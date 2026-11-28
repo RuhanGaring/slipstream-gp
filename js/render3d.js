@@ -6919,14 +6919,19 @@ void main() {
     const skip = o => { for (let p = o; p; p = p.parent) if (p === state.grass) return true; return false; };
     const prog = v => { if (PX.prog) try { PX.prog(v); } catch (e) { /* the loading screen went */ } };
     PX.busy = (async () => {
+      let t0 = performance.now();
       let data = await R.load(key);
+      U.measure('reflections: ' + (data && data.v === R.VERSION ? 'stored copy read' : 'no stored copy'), t0);
       if (!data || data.v !== R.VERSION) {
         // (within 300 m of the circuit: 50 m cells marked round every point of it)
         const tr = state.tr, near = new Set(), C = 50, Rc = 6;
         for (let i = 0; i < tr.N; i += 2) { const cx = Math.floor(tr.x[i] / C), cz = Math.floor(tr.y[i] / C); for (let a = -Rc; a <= Rc; a++) for (let b = -Rc; b <= Rc; b++) if (a * a + b * b <= Rc * Rc + 1) near.add((cx + a) * 65536 + (cz + b)); }
+        t0 = performance.now();
         data = await R.build(renderer, root, cell, skip, prog, (x, z) => near.has(Math.floor(x / C) * 65536 + Math.floor(z / C)));
+        U.measure('reflections: built', t0);
         R.save(key, data);
       }
+      t0 = performance.now();
       if (PX.root !== root || PX.key !== key) return;
       PX.scene = R.meshes(data);
       PX.stats = data.stats || null;
@@ -6936,6 +6941,7 @@ void main() {
       // (its programs now, not on the race's first frame: the copy's, the sky behind it and the
       // filter's cube input, by drawing one cube from the start line)
       probeWarm();
+      U.measure('reflections: meshes and first cube', t0);
     })().catch(e => { console.warn('reflections:', e); }).finally(() => { PX.busy = null; PX.prog = null; });
     return PX.busy;
   }
