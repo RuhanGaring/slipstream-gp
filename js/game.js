@@ -1140,12 +1140,19 @@
   // a venue's sky and light probe, loaded before a circuit there is built (js/r3-textures.js T.venue)
   const lookOf = id => Tracks.lookOf(Race.getTrack(id));
   const venueFor = id => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(lookOf(id)) : Promise.resolve());
-  function attractPick(want) {
-    // (among the circuits whose venue is in already: the others follow a few seconds after the menu)
-    const ok = Tracks.DEFS.filter(d => !R3ok || !F1.R3T || !F1.R3T.venueLoaded || F1.R3T.venueLoaded(d.look || d.id));
-    const ids = (ok.length ? ok : Tracks.DEFS).map(d => d.id);
-    return want || Game.previewId || ids[Math.floor(Math.random() * ids.length)];
+  // The menu's backdrop race (seen behind team and driver select) runs on the circuit the player most
+  // likely races next: the next round of the championship or career last played, else the last
+  // race's circuit, else Kestrel (the first race). A race there then finds its world built and its
+  // shaders compiled, and coming back to the menu after a race builds nothing.
+  function likelyNext() {
+    const premade = id => Tracks.DEFS.some(d => d.id === id);
+    const n = store.get('slip_next', null);
+    if (n && n.champ) { const c = Game.champSaved(n.champ); if (c && Tracks.DEFS[c.round]) return Tracks.DEFS[c.round].id; }
+    if (n && premade(n.track)) return n.track;
+    const l = Game.lastRun();
+    return l && premade(l.track) ? l.track : 'kestrel';
   }
+  const attractPick = want => want || Game.previewId || likelyNext();
   function startAttract(want) {
     const id = attractPick(want);
     const race = newRace({ track: id, mode: 'arcade', laps: 3, difficulty: 3, team: 0, driver: 0, grid: 'random', field: 20 });
@@ -1481,6 +1488,7 @@
     if (launching) return;
     launching = true;
     if (F1.Offline) F1.Offline.hold(true); // (the background download waits for the race: js/offline.js)
+    store.set('slip_next', { track: o.track, champ: o.round != null ? (Game.flow.career ? 'career' : 'champ') : null }); // (likelyNext)
     const def = Tracks.byId(o.track);
     if (def.gen && F1.LearnJob) F1.LearnJob.restore(def.id);
     Audio.ui.select();
@@ -1511,7 +1519,9 @@
         const cfg = cfgFromFlow(o);
         // (the automatic quality's heavier changes, held back through the last race)
         { const was = heavyStep; autoHeavy(); if (heavyStep !== was && R3ok) R3.setQuality(autoGfx()); }
+        const tB = performance.now();
         const race = newRace(cfg);
+        U.measure('race: build', tB);
         if (cfg.ttArcade) {
           // arcade handling in time trial: same assists as the arcade race
           Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 2, abs: true, autoGear: true, tyreSim: false });
@@ -1572,10 +1582,13 @@
         const shown = p => { loadAt(0.45 + 0.35 * p); if (!el) return; el.style.setProperty('--p', p); el.textContent = `PREPARING REFLECTIONS  ${Math.round(p * 100)}%`; el.classList.toggle('on', p < 1); };
         // (and every shader this circuit and its twenty cars use, compiled here and not on the grid:
         // done on first draw, it was a second of stalls in the race's first frames)
+        // (each part's time on the performance timeline, for tools/loadbench.py)
+        let tP = performance.now();
+        const lap = name => { U.measure('race: ' + name, tP); tP = performance.now(); };
         Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {})
-          .then(() => (R3ok ? R3.precompile(race.cars, race) : null)).catch(() => {})
-          .then(() => settle()).catch(() => {})
-          .then(() => { shown(1); loadAt(1); setTimeout(goRace, 300); });
+          .then(() => { lap('reflections'); return R3ok ? R3.precompile(race.cars, race) : null; }).catch(() => {})
+          .then(() => { lap('shaders'); return settle(); }).catch(() => {})
+          .then(() => { lap('settle'); shown(1); loadAt(1); setTimeout(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,
       // so nobody ever races the unlearned AI
@@ -1607,7 +1620,9 @@
       // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
       // part, once the venue's sky and light probe are in)
       venueFor(def.id).then(() => afterPaint(() => {
+        const tL = performance.now();
         startLoadScene(def.id, Game.flow.team || 0);
+        U.measure('race: loading scene', tL);
         loadAt(0.3);
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
         afterBuild();
@@ -2311,8 +2326,17 @@
       [0.89, 'Preparing the cars', () => F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))], (n, of) => boot(0.89, 'Preparing the cars', n + ' / ' + of))],
       [0.9, 'Building the circuit', () => { const id = attractPick(); return venueFor(id).then(() => { HUD.init(); UIm.init(); startAttract(id); }); }],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
-      // the GPU compiles the shaders in the background while this screen keeps moving
-      [0.95, 'Compiling shaders', () => (R3ok ? R3.precompile(Game.race && Game.race.cars) : null)],
+      // The GPU compiles the shaders in the background while this screen keeps moving. Meanwhile the
+      // page, idle while it waits on them, makes what the race on this circuit (likelyNext) would
+      // otherwise make on its loading screen: the reflection copy (js/r3-reflect.js) and, for a race
+      // with full damage, every car model bound to its crash structure (js/r3-damage.js)
+      [0.95, 'Compiling shaders', () => {
+        if (!R3ok) return null;
+        const t0 = performance.now(), pc = R3.precompile(Game.race && Game.race.cars), R = Game.raceDefaults;
+        const refl = Promise.resolve(R3.prepareReflections ? R3.prepareReflections() : null).catch(() => {}).then(() => U.measure('boot: reflections', t0));
+        const bind = R.damage === 'full' || R.damageArcade === 'full' ? Promise.resolve(F1.R3D && F1.R3D.prebind ? F1.R3D.prebind([...R3.liveCars().values()].map(m => m.userData.body), R.crash === 'beam' ? 'beam' : 'std') : null).catch(() => {}).then(() => U.measure('boot: damage binding', t0)) : null;
+        return Promise.all([pc, refl, bind]);
+      }],
       [0.99, 'Almost there', () => requestAnimationFrame(frame)],
     ];
     G.__bootLog = [['scripts', Math.round(performance.now())]]; // how long each step took (ms since the page opened)
@@ -2321,7 +2345,8 @@
       boot(steps[k][0], steps[k][1]);
       setTimeout(() => {
         // a step may hand back a promise (the shader compile); the next waits for it
-        Promise.resolve().then(steps[k][2]).then(() => { G.__bootLog.push([steps[k][1], Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]); run(k + 1); }).catch(err => {
+        const t0 = performance.now();
+        Promise.resolve().then(steps[k][2]).then(() => { U.measure('boot: ' + steps[k][1], t0); G.__bootLog.push([steps[k][1], Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]); run(k + 1); }).catch(err => {
           console.error(err);
           boot(steps[k][0], 'Could not start. Reload the page to try again.');
         });
