@@ -49,7 +49,8 @@
     uWet: { value: 0 }, // how wet the road is, 0..1
     uRooms: { value: 1 }, // rooms behind town windows, 1 on, 0 off
     // the venue's turf map (render3d.js turfMap): r how dry the site is (0.5 neutral), g wear
-    // beside the track; uTurfB its world rectangle (x0, z0, width, depth)
+    // beside the track, b metres from the tarmac edge (x4), a how much wheels and feet wear it into
+    // dead patches; uTurfB its world rectangle (x0, z0, width, depth)
     uTurf: { value: null },
     uTurfB: { value: new THREE.Vector4(0, 0, 1, 1) },
     uWindT: { value: 0 }, // seconds, for the wind's gusts over the field
@@ -79,14 +80,18 @@
     uGHue: { value: new THREE.Vector4(0, 1, 1, 0) }, uGSatTrk: { value: 1 }, uGTint: { value: new THREE.Color(1, 1, 1) },
     uGAlgA: { value: new THREE.Vector4(1, 1, 1, 1) }, uGAlgB: { value: new THREE.Vector4(1, 1, 1, 1) },
     uGAlgC: { value: new THREE.Vector4(1, 1, 1, 1) }, uGFar: { value: new THREE.Vector4(1, 1, 1, 1) },
+    // dead patches (F7 'Grass patterns'): x amount, y patch size (x)
+    uGDead: { value: new THREE.Vector4(1, 1, 0, 0) },
     uGrassMask: { value: null }, uGrassMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, // strength of the lawn colour variation (debug: larger exaggerates it to inspect the pattern)
   };
-  { const t = new THREE.DataTexture(new Uint8Array([128, 0, 0, 255]), 1, 1); t.needsUpdate = true; U.uTurf.value = t; }
+  { const t = new THREE.DataTexture(new Uint8Array([128, 0, 0, 0]), 1, 1); t.needsUpdate = true; U.uTurf.value = t; }
   { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; U.uGrassMask.value = t; }
   // value noise for the lawn: random texels, read with bilinear filtering
   {
     const n = 256, d = new Uint8Array(n * n * 4), r = F1.U.rng(1187);
     for (let k = 0; k < d.length; k += 4) d[k] = Math.floor(r() * 256);
+    // (green: a second, independent noise, so one read gives the dead patches' warp both its axes)
+    { const r2 = F1.U.rng(2293); for (let k = 1; k < d.length; k += 4) d[k] = Math.floor(r2() * 256); }
     const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     U.uTfTex = { value: t };
@@ -118,6 +123,14 @@
   //   compacted or shallow soil, disease, or something left lying on it), irregular in outline,
   //   with a slightly paler rim where it fades into the green. Rare, and not evenly spread.
   // - wear: the strip beside the track, where cars run wide, is scuffed toward soil.
+  // - dead patches (lawnDeadF): turf killed outright, gone to brown-tan straw with darker thatch
+  //   at the core, a frayed edge and the odd green tuft surviving in it, 1 to 8 m across. They
+  //   gather where real circuits get them (the turf map's traffic: behind the exit kerbs, past the
+  //   apex, the run-on of a braking zone, round the marshal posts) and on the driest ground
+  //   (crests, slopes facing the sun), sparse elsewhere and absent from whole areas. Warped noise
+  //   at two scales draws them, thresholded by how prone the spot is, so more wear makes more and
+  //   bigger patches rather than a uniform tint. The grass blades thin and shorten over them and
+  //   take the same colour (js/r3-grass.js works the field out per clump in its vertex stages).
   // - mowing stripes: blades laid in alternate directions read light along their lay and dark
   //   against it, as from a grandstand.
   // lawnFar (the ground only): past the 3D grass the ground stands in for it. Tufts at two
@@ -128,9 +141,30 @@
   // lawnBreak: the ground photo again at 11.3 m and rotated, as brightness only, so its
   // 3.2 m tile stops repeating visibly across a field.
   const LAWN_ROUGH = 0.78;
+  // the dead patch field (> 0 inside a patch), site from uTurf: its a is how prone the spot is (the
+  // traffic, the driest ground, a regional patchiness: render3d.js turfMap), which lowers the
+  // threshold the warped two-scale noise is cut at (a patch is 1 to 8 m across)
+  const LAWN_DEADF = [
+    'float lawnDeadF(vec2 w, vec4 site) {',
+    '  float P = site.a * uGDead.x;',
+    // (too little wear here for the noise ever to reach the threshold: the rest is skipped)
+    '  if (P < 0.07) return -1.0;',
+    // (value noise is bilinear on a square lattice: a row of high texels cut at a threshold left a
+    // dead strip between two straight lines. A stronger warp and the finer octave turned 37 degrees
+    // to the coarse one break the lattice up; read at full size, as the patches are metres across
+    // and a grazing angle's mip flattened them toward the mean)
+    '  vec2 p = w / (3.8 * uGDead.y); p += (textureLod(uTfTex, (p * 0.37 + 3.1) / 256.0, 0.0).rg - 0.5) * 3.2;',
+    '  return textureLod(uTfTex, p / 256.0, 0.0).r * 0.62 + textureLod(uTfTex, (mat2(0.8, -0.6, 0.6, 0.8) * p * 2.3 + 4.2) / 256.0, 0.0).r * 0.38 - mix(0.95, 0.55, clamp(P, 0.0, 1.0));',
+    '}',
+  ].join('\n');
+  // the same for a vertex stage (the grass, js/r3-grass.js), the turf map read there too
+  const LAWN_V = ['uniform sampler2D uTfTex; uniform sampler2D uTurf; uniform vec4 uTurfB; uniform vec4 uGDead;',
+    'float tfN(vec2 p) { return texture2D(uTfTex, p / 256.0).r; }', LAWN_DEADF,
+    'float lawnDeadAt(vec2 w) { if (uGDead.x <= 0.0) return -1.0; vec4 site = texture2D(uTurf, clamp((w - uTurfB.xy) / uTurfB.zw, 0.0, 1.0)); return lawnDeadF(w, site); }'].join('\n');
   const LAWN = [
-    'uniform sampler2D uGrassMask; uniform vec4 uGrassMaskB; uniform vec4 uGHue; uniform float uGSatTrk; uniform vec3 uGTint; uniform vec4 uGAlgA; uniform vec4 uGAlgB; uniform vec4 uGAlgC; uniform vec4 uGFar;',
+    'uniform sampler2D uGrassMask; uniform vec4 uGrassMaskB; uniform vec4 uGDead; uniform vec4 uGHue; uniform float uGSatTrk; uniform vec3 uGTint; uniform vec4 uGAlgA; uniform vec4 uGAlgB; uniform vec4 uGAlgC; uniform vec4 uGFar;',
     'uniform vec4 uLawn; uniform sampler2D uTurf; uniform vec4 uTurfB; uniform float uLawnK; uniform float uWindT; uniform vec4 uLawnGrade; uniform vec4 uFarLawn; uniform sampler2D uFarTex; uniform vec4 uRingH; uniform vec3 uFootT; uniform float uFieldK;',
+    'float lawnDeadK = 0.0, lawnDeadC = 0.0;', // (how dead, and how far into the patch: set by lawnTint, used by lawnGrade)
     // the venue grade: tint, then part of the way toward a grey olive of the same brightness
     'uniform vec2 uGNight;\nvec3 lawnTune(vec3 c) { const vec3 LW = vec3(0.2126, 0.7152, 0.0722); float l;',
     // (the tuning: warmth keeps the brightness, the hue turns in YIQ, which keeps it too)
@@ -138,11 +172,17 @@
     '  { float a = radians(uGHue.x), cs = cos(a), sn = sin(a); vec3 q = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312) * c;',
     '    q.yz = vec2(q.y * cs - q.z * sn, q.y * sn + q.z * cs) * uGHue.y * uGSatTrk; c = max(mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703) * q, 0.0); }',
     '  c *= uGTint * uGHue.z; l = dot(c, LW); return mix(c, vec3(l), uGNight.y) * uGNight.x; }',
-    'vec3 lawnGrade(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return lawnTune(mix(c * uLawnGrade.rgb, vec3(l) * vec3(0.98, 1.04, 0.80), uLawnGrade.w)); }',
+    'vec3 lawnGrade(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = lawnTune(mix(c * uLawnGrade.rgb, vec3(l) * vec3(0.98, 1.04, 0.80), uLawnGrade.w));',
+    // a dead patch: the turf's own brightness detail kept, its colour replaced by straw (lighter than
+    // the live sward), browner and a little darker toward the core where the thatch lies matted
+    '  if (lawnDeadK > 0.0) { l = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec3 dc = mix(vec3(1.08, 1.0, 0.84) * 1.5, vec3(1.12, 0.98, 0.82) * 1.12, lawnDeadC);',
+    '    c = mix(c, l * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y), lawnDeadK); }',
+    '  return c; }',
     'float tfH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'uniform sampler2D uTfTex;',
     'float tfN(vec2 p) { return texture2D(uTfTex, p / 256.0).r; }',
     'float tfF(vec2 p) { return tfN(p) * 0.5 + tfN(p * 2.03 + 7.1) * 0.3 + tfN(p * 4.07 + 3.3) * 0.2; }',
+    LAWN_DEADF,
     'float lawnFarK(vec3 wp, vec3 eye) { vec3 v = normalize(eye - wp); return smoothstep(5.0, 32.0, distance(wp.xz, eye.xz)) * (0.45 + 0.55 * (1.0 - clamp(v.y, 0.0, 1.0))); }',
     'float lawnTuft(vec2 w) { return tfN(w * 1.7) * 0.4 + tfN(w * 3.9 + 2.0) * 0.35 + tfN(w * 8.3 + 5.1) * 0.25; }',
     'vec3 lawnFar(vec2 w, vec3 wp, vec3 eye, vec3 sunDir) {',
@@ -179,7 +219,7 @@
     '  float yv = tfN(yq) * 0.7 + tfN(yq * 2.6 + 1.9) * 0.3;',
     '  float ya = smoothstep(0.25, 0.6, tfN(w / 45.0 + 3.7));',
     // the patch is broken up by green growing through it, at a few centimetres
-    '  float ybr = smoothstep(0.3, 0.62, tfN(w * 4.3 + 1.1) * 0.6 + tfN(w * 11.0) * 0.4);',
+    '  float yfine = tfN(w * 4.3 + 1.1) * 0.6 + tfN(w * 11.0) * 0.4, ybr = smoothstep(0.3, 0.62, yfine);',
     '  float yp = smoothstep(0.66, 0.70, yv) * ya * ybr;',
     '  c *= mix(vec3(1.0), vec3(1.22, 1.02, 0.56), clamp(yp * 0.9 * uGAlgA.w, 0.0, 1.0));',
     // wear beside the track: patchy, toward bare soil
@@ -188,7 +228,20 @@
     // the worn strip at the edge of the track: wheels running wide and the mower turning there
     // leave a ragged band, under a metre to two wide, of thin tired grass over sandy soil
     '  float sdE = site.b * 63.75;',
-    '  float ew = (1.0 - smoothstep(0.1, 1.4 + 1.6 * tfN(w * 0.45 + 8.0), sdE)) * smoothstep(0.3, 0.62, tfN(w * 2.7 + 1.3) * 0.6 + tfN(w * 9.0) * 0.4 + 0.12);',
+    '  float efine = tfN(w * 2.7 + 1.3) * 0.6 + tfN(w * 9.0) * 0.4;',
+    '  float ew = (1.0 - smoothstep(0.1, 1.4 + 1.6 * tfN(w * 0.45 + 8.0), sdE)) * smoothstep(0.3, 0.62, efine + 0.12);',
+    // dead patches (the blades pass the field from their vertex stage, worked out per clump)
+    '#ifdef LAWN_DEAD_V',
+    '  float dF = vGDeadF;',
+    '#else',
+    '  float dF = -1.0; if (uGDead.x > 0.0) dF = lawnDeadF(w, site);', // (the panel at 0 skips the work)
+    '#endif',
+    // (an edge frayed at the scale of tufts; a few green tufts still growing through, most near the rim)
+    '  float dOn = min(uGDead.x * 4.0, 1.0);',
+    '  lawnDeadK = smoothstep(-0.03, 0.07, dF + (yfine - 0.5) * 0.16) * dOn;',
+    '  c *= mix(vec3(1.0), vec3(1.07, 1.02, 0.84), smoothstep(-0.09, -0.01, dF) * (1.0 - lawnDeadK) * dOn);',
+    '  lawnDeadK *= 1.0 - 0.6 * smoothstep(0.62, 0.8, efine) * (1.0 - smoothstep(0.02, 0.14, dF));',
+    '  lawnDeadC = smoothstep(0.03, 0.16, dF) * (0.7 + 0.6 * efine);',
     '  c *= mix(vec3(1.0), vec3(1.04, 0.86, 0.58), clamp(ew * 0.75 * uGAlgB.z, 0.0, 1.0));',
     '  { float rg = smoothstep(14.0, 34.0, site.b * 63.75 + (tfN(w / 11.0) - 0.5) * 12.0);',
     '    c *= mix(vec3(1.0), mix(vec3(1.12, 1.02, 0.74), vec3(0.94, 0.95, 0.8), tfN(w / 6.0)), rg * 0.8); }',
@@ -848,5 +901,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { setFlood, flood: FLOOD, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, zinc: zincTone, barrier: barrierWear } };
+  F1.R3S = { setFlood, flood: FLOOD, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, zinc: zincTone, barrier: barrierWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

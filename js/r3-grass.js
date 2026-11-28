@@ -387,7 +387,7 @@
     'uniform vec2 uGOrigin; uniform float uGCell; uniform float uGR; uniform float uGTime; uniform float uGNear; uniform float uGDens; uniform float uGIn; uniform float uGSize;',
     'uniform sampler2D uGMask; uniform vec4 uGMaskB; uniform sampler2D uGHeight; uniform vec4 uGHeightB;',
     'uniform sampler2D uGMacro;',
-    'varying vec2 vGWp; varying float vGShade;',
+    'varying vec2 vGWp; varying float vGShade; varying float vGDeadF;',
     // (a sin()-based hash falls apart at world coordinates of hundreds of metres)
     'float gHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }',
     // is a root (plus a margin for the clump's size) on screen? one projection, before any other work
@@ -400,17 +400,19 @@
     '  vec2 gWp = gBase + (vec2(gHash(gBase), gHash(gBase + 3.17)) - 0.5) * uGCell * 1.1;',
     '  float gH = texture2D(uGHeight, (gWp - uGHeightB.xy) / uGHeightB.zw).r;',
     '  bool gCull = !gOnScreen(vec3(gWp.x, gH + 0.1, gWp.y), 0.4 * uGSize);',
-    '  vGWp = gWp; vGShade = 1.0;',
+    '  vGWp = gWp; vGShade = 1.0; vGDeadF = -1.0;',
     '  if (!gCull) {',
     '  float gDens = clamp((texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw).r - 0.2) / 0.8, 0.0, 1.0);',
     '  float gDist = distance(gWp, cameraPosition.xz);',
     '  float gKeep = step(0.05, gDens) * step(gHash(gBase + 7.7), gDens) * (1.0 - smoothstep(uGR * (uGSize > 1.0 ? 0.75 : 0.55), uGR, gDist));',
     // the cards start where the modelled blades fade (they cross over between 8 and 12 m)
     '  gKeep *= smoothstep(uGNear * 0.6, uGNear * 0.92, gDist);',
+    // over a dead patch (js/r3-shaders.js lawnDeadF) the sward is thin, short and flattened
+    '  float gDd = 0.0; if (gKeep > 0.0) { vGDeadF = lawnDeadAt(gWp); gDd = smoothstep(-0.02, 0.05, vGDeadF) * min(uGDead.x * 4.0, 1.0); gKeep *= step(gHash(gBase + 21.7), 1.0 - 0.55 * gDd); }',
     '  float gSc = gKeep * (0.75 + 0.5 * gHash(gBase + 5.3));',
     '  float gA = gHash(gBase + 9.1) * 6.2831;',
     '  transformed.xz = mat2(cos(gA), -sin(gA), sin(gA), cos(gA)) * transformed.xz;',
-    '  transformed *= vec3(gSc * uGSize, gSc * (0.75 + 0.45 * gDens), gSc * uGSize);',
+    '  transformed *= vec3(gSc * uGSize, gSc * (0.75 + 0.45 * gDens) * (1.0 - 0.4 * gDd), gSc * uGSize);',
     '  transformed.xz += vec2(sin(uGTime * 1.8 + gWp.x * 0.33 + gWp.y * 0.21), cos(uGTime * 1.4 + gWp.y * 0.29)) * 0.012 * transformed.y / 0.08;',
     '  transformed += vec3(gWp.x, gH + 0.02, gWp.y);',
     // the turf takes the ground's own colour: the fragment shader projects the ground photo
@@ -429,7 +431,7 @@
     '  vec2 gWp = gBase + (vec2(gHash(gBase), gHash(gBase + 3.17)) - 0.5) * uGCell * 1.1;',
     '  float gH = texture2D(uGHeight, (gWp - uGHeightB.xy) / uGHeightB.zw).r;',
     '  bool gCull = !gOnScreen(vec3(gWp.x, gH + 0.06, gWp.y), 0.25);',
-    '  vGWp = gWp; vBT = bT; vGView = vec3(0.0, 0.0, 1.0); vGShade = 1.0; vGType = 0.0; vGFl = 0.0;',
+    '  vGWp = gWp; vBT = bT; vGView = vec3(0.0, 0.0, 1.0); vGShade = 1.0; vGType = 0.0; vGFl = 0.0; vGDeadF = -1.0;',
     '  if (!gCull) {',
     '  float gDens = clamp((texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw).r - 0.2) / 0.8, 0.0, 1.0);',
     '  float gDist = distance(gWp, cameraPosition.xz);',
@@ -439,6 +441,8 @@
     '  float gFall = mix(1.0, 0.42, smoothstep(2.5, ' + NRADIUS.toFixed(1) + ', gDist));',
     '  float gRing = uGIn > 0.0 ? smoothstep(uGIn * 0.8, uGIn, gDist) : 1.0;',
     '  float gSc = gKeep * gRing * step(bI, uGDens * gFall) * (0.8 + 0.4 * gHash(gBase + 5.3)) * (1.0 - smoothstep(uGR * (uGIn > 0.0 ? 0.7 : 0.8), uGR, gDist));',
+    // over a dead patch the sward is thin, short and flattened (worked out only for a blade that is drawn)
+    '  float gDd = 0.0; if (gSc > 0.0) { vGDeadF = lawnDeadAt(gWp); gDd = smoothstep(-0.02, 0.05, vGDeadF) * min(uGDead.x * 4.0, 1.0); gSc *= step(gHash(gBase + 21.7), 1.0 - 0.55 * gDd); }',
     '  float gA = gHash(gBase + 9.1) * 6.2831; mat2 gR = mat2(cos(gA), -sin(gA), sin(gA), cos(gA));',
     '  transformed.xz = gR * transformed.xz;',
     // what grows in this clump: mostly the sward; now and then a coarser, taller rough-grass
@@ -447,7 +451,7 @@
     '  float gRough = step(0.985, gT), gClov = step(gT, 0.04) * step(0.0, gT), gFlow = 0.0;',
     '  vGType = gRough - gClov; vGFl = gFlow * step(0.78, bI) * step(0.85, bT);',
     '  float gTy = mix(1.0, 1.4, gRough) * mix(1.0, 0.6, gClov), gTx = mix(1.0, 1.25, gRough) * mix(1.0, 1.7, gClov);',
-    '  transformed.y *= gSc * (0.8 + 0.35 * gDens) * gTy; transformed.xz *= max(gSc, 0.001) * gTx;',
+    '  transformed.y *= gSc * (0.8 + 0.35 * gDens) * gTy * (1.0 - 0.45 * gDd); transformed.xz *= max(gSc, 0.001) * gTx;',
     // wind: gusts roll across the field, bending the blades over as they pass, with a quicker
     // flutter on top; the bend grows with the square of height up the blade
     '  float gg = gGust(gWp, uGTime);',
@@ -474,11 +478,12 @@
     '  vSDens = clamp((texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw).r - 0.2) / 0.8, 0.0, 1.0) * (1.0 - smoothstep(uGR * 0.45, uGR * 0.95, distance(gWp, cameraPosition.xz)));',
     '  transformed = vec3(gWp.x, gH + 0.003 + sL * ' + (SHELL_H * SHELLS).toFixed(4) + ', gWp.y);',
     '  vGWp = gWp; vSL = sL; vGShade = 1.0;',
+    '  vGDeadF = vSDens > 0.0 ? lawnDeadAt(gWp) : -1.0; vSDens *= 1.0 - 0.5 * smoothstep(-0.02, 0.05, vGDeadF) * min(uGDead.x * 4.0, 1.0);',
   ].join('\n');
   function patchShells(sh, u) {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = VERT_PARS + '\nattribute float sL; varying float vSL; varying float vSDens;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERTS);
-    sh.fragmentShader = 'varying vec2 vGWp; varying float vGShade; varying float vSL; varying float vSDens; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
+    sh.vertexShader = VERT_PARS + '\n' + F1.R3S.LAWN_V + '\nattribute float sL; varying float vSL; varying float vSDens;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERTS);
+    sh.fragmentShader = '#define LAWN_DEAD_V\nvarying float vGDeadF; varying vec2 vGWp; varying float vGShade; varying float vSL; varying float vSDens; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
         '  { vec2 sp = vGWp * 260.0, sc = floor(sp); float sh0 = tfH(sc), sh1 = tfH(sc + 17.3);',
@@ -494,8 +499,8 @@
     if (u.uGBlade) return patchBlades(sh, u);
     if (u.uGShell) return patchShells(sh, u);
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = VERT_PARS + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT).replace('#include <project_vertex>', CULL_OUT);
-    sh.fragmentShader = 'varying vec2 vGWp; varying float vGShade; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
+    sh.vertexShader = VERT_PARS + '\n' + F1.R3S.LAWN_V + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT).replace('#include <project_vertex>', CULL_OUT);
+    sh.fragmentShader = '#define LAWN_DEAD_V\nvarying float vGDeadF; varying vec2 vGWp; varying float vGShade; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= texture2D(uGGround, vGWp / 3.2).rgb * vGShade * uGNorm * lawnTint(uGMacro, vGWp, cameraPosition) * lawnBreak(uGGround, vGWp);\n  diffuseColor.rgb = lawnGrade(diffuseColor.rgb);')
       // both faces of a card take the ground's up normal (a flipped back face would go dark)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
@@ -506,7 +511,7 @@
 
   function patchBlades(sh, u) {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = VERT_PARS + '\nattribute float bT; attribute float bI; varying float vBT; varying vec3 vGView; varying float vGType; varying float vGFl;\n' + sh.vertexShader
+    sh.vertexShader = VERT_PARS + '\n' + F1.R3S.LAWN_V + '\nattribute float bT; attribute float bI; varying float vBT; varying vec3 vGView; varying float vGType; varying float vGFl;\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', [
         '#include <beginnormal_vertex>',
         // turn the normal with the clump, and lean it halfway to the sky, as AAA grass does, so
@@ -516,7 +521,7 @@
         '    objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.5)); }'].join('\n'))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERTB)
       .replace('#include <project_vertex>', CULL_OUT);
-    sh.fragmentShader = 'varying vec2 vGWp; varying float vGShade; varying float vBT; varying vec3 vGView; varying float vGType; varying float vGFl; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
+    sh.fragmentShader = '#define LAWN_DEAD_V\nvarying float vGDeadF; varying vec2 vGWp; varying float vGShade; varying float vBT; varying vec3 vGView; varying float vGType; varying float vGFl; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
         // the ground's own colour and variation, darker toward the root where the sward shades

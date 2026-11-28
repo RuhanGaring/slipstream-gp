@@ -2044,7 +2044,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       MATS['ground_' + style] = gm;
       const grid = (x0, z0, x1, z1, cell, fine) => {
         const nxv = Math.ceil((x1 - x0) / cell) + 1, nzv = Math.ceil((z1 - z0) / cell) + 1;
-        if (fine) { hgrid = { x0, z0, cell, nx: nxv, nz: nzv, y: new Float32Array(nxv * nzv), edge: new Float32Array(nxv * nzv) }; hgrid.edge.fill(99); }
+        if (fine) { hgrid = { x0, z0, cell, nx: nxv, nz: nzv, y: new Float32Array(nxv * nzv), edge: new Float32Array(nxv * nzv), near: new Int32Array(nxv * nzv) }; hgrid.edge.fill(99); }
         const pos = new Float32Array(nxv * nzv * 3), uv = new Float32Array(nxv * nzv * 2), idx = new Uint32Array((nxv - 1) * (nzv - 1) * 6);
         const Yv = fine ? new Float32Array(nxv * nzv) : null, Wv = fine ? new Float32Array(nxv * nzv) : null, Bv = fine ? new Float32Array(nxv * nzv) : null;
         const RV = fine && VG ? new Float32Array(nxv * nzv).fill(NaN) : null; // the verge's height over a grid point kept up under it
@@ -2083,6 +2083,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               const sag = bd > 3600 ? 0 : Math.min(0.9, 0.1 + Math.abs(tr.ddz[bi]) * cell * cell * 0.6 + Math.abs(tr.bank[bi]) * 2);
               Wv[k] = bd < 3600 ? 1 - U.smooth((Math.abs(dl) - tr.hw) / 9) : 0;
               hgrid.edge[k] = Math.abs(dl) - tr.hw; // metres from the edge of the tarmac
+              hgrid.near[k] = (bi + 1) * (dl > 0 ? 1 : -1); // the nearest point of the lap, signed by the side (+ the driver's right)
               y -= sag * Wv[k];
               // (a town: the ground by the circuit stays at the road's level out past the barrier,
               // the cutting held by the retaining wall; an 8 m grid drawn up its face would show
@@ -2239,7 +2240,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (va.k) add(va.geo(), gm, { order: 4 });
       }
-      turf = turfMap(hgrid, tr);
+      turf = turfMap(hgrid, tr, kerbE, W2);
       const size = span + 9000;
       add(grid(cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, 90, false), gn || gm, { order: 5 });
     }
@@ -4375,8 +4376,58 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // terrain's curvature over 14 m), steeper ground drains faster, and slopes turned toward the
   // venue's sun dry out sooner than those turned away. g, wear: the first five metres of grass
   // beside the tarmac, where cars run wide.
-  function turfMap(hg, tr) {
+  // a, how prone the turf is to dead patches here (js/r3-shaders.js
+  // lawnDeadF). On a real circuit the dead patches gather where cars drop wheels: the grass behind the
+  // outside kerb on a corner's exit, where they run out wide on the power, the inside past the apex
+  // kerb, where they cut it, and the outside of a braking zone, where a locked car runs on; and round
+  // the marshal posts, where people stand and walk. Fast and long corners and kerbed ones wear most;
+  // along the lap it comes and goes in stretches of tens of metres, so no two corners look alike.
+  function turfMap(hg, tr, kerbE, W2) {
     const { nx, nz, cell, y } = hg, data = new Uint8Array(nx * nz * 4);
+    const N = tr.N, ds = tr.ds, kap = tr.kap, trf = [new Float32Array(N), new Float32Array(N)];
+    {
+      const cK = k => U.smooth((k - 1 / 450) / (1 / 70 - 1 / 450)), M = m => Math.max(1, Math.round(m / ds));
+      const wEx0 = M(10), wEx1 = M(80), wAp = M(18), wBr = M(70);
+      const nz1 = U.rng((tr.def.seed || 7) * 131 + 17), cut = new Float32Array(Math.ceil(tr.L / 45) + 2).map(() => nz1());
+      const raw = new Float32Array(N);
+      for (const s of [0, 1]) {
+        const ins = s ? 1 : -1; // kap > 0: a right-hand corner, inside on the right (+n)
+        for (let q = 0; q < N; q++) {
+          let ex = 0, ap = 0, br = 0;
+          for (let o = wEx0; o <= wEx1; o += 2) ex = Math.max(ex, -kap[(q - o + N) % N] * ins);
+          for (let o = -wAp; o <= wAp; o += 2) ap = Math.max(ap, kap[(q + o + N) % N] * ins);
+          for (let o = M(15); o <= wBr; o += 2) br = Math.max(br, -kap[(q + o) % N] * ins);
+          const kb = kerbE && kerbE[s][q] > 0 ? 1 : 0.55, gr = tr.runT[s][q] === F1.SURF.GRASS ? 0.25 : 0;
+          raw[q] = Math.min(1, (0.95 * cK(ex) + 0.6 * cK(ap)) * kb + 0.3 * cK(br) + gr + 0.04);
+        }
+        // eased along the lap over 10 m, and worn more at some stretches than others
+        const sm = M(10);
+        for (let q = 0; q < N; q++) {
+          let a = 0; for (let o = -sm; o <= sm; o++) a += raw[(q + o + N) % N];
+          const u = q * ds / 45 + s * 0.5, i0 = Math.floor(u), f = U.smooth(u - i0), v = cut[i0 % cut.length] * (1 - f) + cut[(i0 + 1) % cut.length] * f;
+          trf[s][q] = a / (2 * sm + 1) * (0.5 + 1.0 * v);
+        }
+      }
+    }
+    const foot = new Float32Array(nx * nz), pr = new Float32Array(nx * nz);
+    if (!(W2 && W2.town)) for (let i = Math.round(90 / ds), n = 0; i < N; i += Math.round(190 / ds), n++) {
+      // (where buildTrack puts the marshal posts: behind the barrier, every 190 m, sides taking turns)
+      const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 2.4), px = tr.x[i] + tr.nx[i] * o, pz = tr.y[i] + tr.ny[i] * o;
+      const ci = Math.round((px - hg.x0) / cell), cj = Math.round((pz - hg.z0) / cell);
+      for (let j = cj - 2; j <= cj + 2; j++) for (let i2 = ci - 2; i2 <= ci + 2; i2++) {
+        if (i2 < 0 || j < 0 || i2 >= nx || j >= nz) continue;
+        const d = Math.hypot(hg.x0 + i2 * cell - px, hg.z0 + j * cell - pz), k = j * nx + i2;
+        foot[k] = Math.max(foot[k], 0.8 * (1 - U.smooth((d - 2) / 10)));
+      }
+    }
+    // a regional patchiness (value noise over 45 m): whole areas spared, others prone
+    const RC = 45, rnx = Math.ceil(nx * cell / RC) + 2, rg = new Float32Array(rnx * (Math.ceil(nz * cell / RC) + 2)), rr = U.rng((tr.def.seed || 7) * 71 + 3);
+    for (let k = 0; k < rg.length; k++) rg[k] = rr();
+    const region = (i, j) => {
+      const u = i * cell / RC, v = j * cell / RC, i0 = Math.floor(u), j0 = Math.floor(v), fu = U.smooth(u - i0), fv = U.smooth(v - j0), R = (a, b) => rg[b * rnx + a];
+      const n = (R(i0, j0) * (1 - fu) + R(i0 + 1, j0) * fu) * (1 - fv) + (R(i0, j0 + 1) * (1 - fu) + R(i0 + 1, j0 + 1) * fu) * fv;
+      return U.smooth((n - 0.3) / 0.45);
+    };
     const L = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel, el = L.sunEl * Math.PI / 180, az = L.sunAz * Math.PI / 180;
     const sx = Math.cos(el) * Math.cos(az), sz = Math.cos(el) * Math.sin(az);
     const Y = (i, j) => y[U.clamp(j, 0, nz - 1) * nx + U.clamp(i, 0, nx - 1)];
@@ -4390,8 +4441,23 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const e = hg.edge[k];
       data[k * 4 + 1] = e > -1 && e < 6 ? Math.round((1 - U.smooth(e / 6)) * 255) : 0;
       data[k * 4 + 2] = Math.round(U.clamp(e * 4, 0, 255)); // quarter metres from the tarmac edge (to 63 m), for the mowing stripes
-      data[k * 4 + 3] = 255;
+      let ta = foot[k];
+      const nb = hg.near ? hg.near[k] : 0;
+      if (nb !== 0 && e < 16) ta = Math.max(ta, trf[nb > 0 ? 1 : 0][Math.abs(nb) - 1] * (1 - U.smooth((e - 4) / 12)));
+      // how prone to dead patches: the traffic, more where the region allows, or the driest ground
+      // (crests, sun-facing slopes) where the region allows, and a little anywhere it does
+      const reg = region(i, j), P = Math.max(ta * (0.85 + 0.4 * reg), U.smooth((0.5 + 0.5 * d - 0.56) / 0.3) * 0.9 * reg) + 0.28 * reg * reg;
+      pr[k] = U.clamp(P * 1.35, 0, 1.4); // (headroom for the blur below, which lowers the peaks)
     }
+    // (blurred over two cells each way, so the wear fades in over tens of metres: a steep step from
+    // one 7 m sample to the next, round a marshal post or between two parts of the lap, would draw
+    // the patches' outline along the samples' straight edges instead of the noise's)
+    for (let pass = 0; pass < 2; pass++) {
+      const W5 = [1, 4, 6, 4, 1], tmp = new Float32Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let a = 0; for (let o = -2; o <= 2; o++) a += W5[o + 2] * (pass ? pr[U.clamp(j + o, 0, nz - 1) * nx + i] : pr[j * nx + U.clamp(i + o, 0, nx - 1)]); tmp[j * nx + i] = a / 16; }
+      pr.set(tmp);
+    }
+    for (let k = 0; k < nx * nz; k++) data[k * 4 + 3] = Math.round(Math.min(pr[k], 1) * 255);
     const t = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat);
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     return { tex: t, b: new THREE.Vector4(hg.x0 - cell / 2, hg.z0 - cell / 2, nx * cell, nz * cell) };
