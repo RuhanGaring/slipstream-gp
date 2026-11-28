@@ -102,13 +102,8 @@ def run(profile, track, cpu=False):
         if cpu:
             res['cpuBoot'] = summarize(cdp.send('Profiler.stop')['profile'])
             cdp.send('Profiler.start')
-        # the boot's shaders may still be building behind the menu (__game.compiling): the menu is
-        # usable meanwhile, and a race started then waits for them. Measured to their end, so the
-        # race start below is the race's own work
-        pg.wait_for_function('!(window.__game.compiling && window.__game.compiling())', timeout=900000, polling=50)
-        res['idle'] = round(pg.evaluate('performance.now()'))
-        # the menu's backdrop circuit: a race there reuses its world and shaders
-        res['attract'] = pg.evaluate('__game.Game.race && __game.Game.race.track.id')
+        # the circuit already built when the menu comes up: a race there reuses its world and shaders
+        res['built'] = pg.evaluate('(__game.Game.world && __game.Game.world.tr && __game.Game.world.tr.id) || null')
         if track:
             # a moment on the menu first, as a player would spend
             time.sleep(1.5)
@@ -138,7 +133,7 @@ try:
     result['cold'] = run(prof, tracks[0], CPUPROF)
     done += 1
     c = result['cold']
-    print(f"  cold: menu {c['ready']} ms, race {tracks[0]} {c.get('race')} ms (menu circuit {c.get('attract')}), {c['bytes'] / 1048576:.1f} MB over the wire, errors {len(c['errors'])}", flush=True)
+    print(f"  cold: menu {c['ready']} ms, race {tracks[0]} {c.get('race')} ms (built at boot: {c.get('built')}), {c['bytes'] / 1048576:.1f} MB over the wire, errors {len(c['errors'])}", flush=True)
     for t in tracks:
         result['warm'][t] = []
         for k in range(RUNS):
@@ -146,7 +141,7 @@ try:
             r = run(prof, t)
             done += 1
             result['warm'][t].append(r)
-            print(f"  warm {t}: menu {r['ready']} ms, race {r['race']} ms (menu circuit {r.get('attract')}), {r['bytes'] / 1048576:.1f} MB, fps {r['fps']}, errors {len(r['errors'])}", flush=True)
+            print(f"  warm {t}: menu {r['ready']} ms, race {r['race']} ms (built at boot: {r.get('built')}), {r['bytes'] / 1048576:.1f} MB, fps {r['fps']}, errors {len(r['errors'])}", flush=True)
     progress('done')
 finally:
     if not keep:

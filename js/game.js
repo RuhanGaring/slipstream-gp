@@ -1159,27 +1159,41 @@
   }
   // Everything a race on that circuit makes on its loading screen, made at boot instead, while the
   // boot screen is still up (never under a menu: building a circuit holds the page for seconds).
-  // build(): its world, and the cars of a stand-in race there on the grid (the race's own settings);
-  // then warm(): every shader of that scene compiled and drawn once, the reflection copy made, and
-  // for a race with full damage the car models bound to their crash structure. The world stays
-  // built: launch finds it (buildWorld), and the race's own cars share the stand-ins' materials,
-  // shaders and bindings. Nothing is kept of the stand-in race itself.
+  // build(): its world, and a stand-in race there with the race's own settings, its cars on the grid;
+  // then warm(): every shader of that scene compiled and drawn once, the reflection copy made, for a
+  // race with full damage the car models bound to their crash structure, and the circuit's loading
+  // scene and a frame of the stand-in race drawn for real, off screen behind the boot screen (the
+  // first frames through the whole picture build what nothing else does). The world stays built:
+  // launch finds it (buildWorld), and the race's own cars share the stand-ins' materials, shaders
+  // and bindings. Nothing is kept of the stand-in race itself.
   const prebuild = {
-    cars: null,
+    id: null, race: null,
     build() {
       const id = likelyNext(), R = Game.raceDefaults, mode = store.get('slip_mode', null) === 'sim' ? 'sim' : 'arcade';
       return venueFor(id).then(() => {
-        const tr = Race.getTrack(id);
-        buildWorld(tr);
-        prebuild.cars = Race.create({ track: id, mode, laps: R.laps, difficulty: R.difficulty, team: 0, driver: 0, grid: R.grid, field: R.field }).cars;
+        buildWorld(Race.getTrack(id));
+        prebuild.id = id;
+        prebuild.race = Race.create({ track: id, mode, laps: R.laps, difficulty: R.difficulty, team: 0, driver: 0, grid: R.grid, field: R.field });
       });
     },
     warm() {
-      if (!R3ok || !prebuild.cars) return null;
-      const t0 = performance.now(), pc = R3.precompile(prebuild.cars), R = Game.raceDefaults;
+      const race = prebuild.race;
+      if (!R3ok || !race) return null;
+      const t0 = performance.now(), pc = R3.precompile(race.cars), R = Game.raceDefaults;
       const refl = Promise.resolve(R3.prepareReflections ? R3.prepareReflections() : null).catch(() => {}).then(() => U.measure('boot: reflections', t0));
       const bind = R.damage === 'full' || R.damageArcade === 'full' ? Promise.resolve(F1.R3D && F1.R3D.prebind ? F1.R3D.prebind([...R3.liveCars().values()].map(m => m.userData.body), R.crash === 'beam' ? 'beam' : 'std') : null).catch(() => {}).then(() => U.measure('boot: damage binding', t0)) : null;
-      return Promise.all([pc.then(() => U.measure('boot: circuit shaders', t0)), refl, bind]).then(() => { prebuild.cars = null; });
+      return Promise.all([pc.then(() => U.measure('boot: circuit shaders', t0)), refl, bind]).then(() => {
+        const t1 = performance.now();
+        try {
+          startLoadScene(prebuild.id, Game.flow.team || 0);
+          for (let k = 0; k < 3; k++) { stepLoadScene(1 / 60); drawLoadScene(1 / 60); }
+          render3d(race, 1 / 60);
+        } catch (e) { console.warn('prebuild frame:', e); }
+        load.on = false; FX.parts.length = 0;
+        clearOverlay();
+        U.measure('boot: first frames', t1);
+        prebuild.race = null;
+      });
     },
   };
 
