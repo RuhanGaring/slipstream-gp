@@ -1,9 +1,11 @@
 // The 2026 cars: loading and decoding the car files written by tools/car_prep26.mjs. Each file
 // holds a JSON header (materials, texture names, the layout of every mesh) and one binary block
 // of vertex data: positions and UVs as 16-bit steps over their own range, normals as bytes.
-// They ship as script files (tools/car_pack.py: js/assets/cars/ID.js, the textures in tex.js,
-// base64), because a script loads everywhere: from the web, from the offline cache (sw.js), and
-// from the game opened straight from its folder (file://), where fetch is not allowed.
+// They ship twice (tools/car_pack.py). Over http(s) as bytes: js/assets/cars/ID.carz (gzip, which
+// the browser unpacks off the page) and the textures as js/assets/cars/tex/*.webp, fetched through
+// the offline cache (js/offline.js), all at once. And as script files, base64 (js/assets/cars/ID.js,
+// the textures in tex.js), for the game opened straight from its folder (file://), where fetch is
+// not allowed, and for a browser that cannot unpack gzip: a third larger, and decoded on the page.
 (function (G) {
   'use strict';
   const F1 = G.F1 = G.F1 || {}, THREE = G.THREE;
@@ -31,6 +33,32 @@
     for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
     return u;
   }
+  // the binary copies wherever they can be fetched and unpacked; the offline download keeps only
+  // the copy this browser loads
+  const BIN = /^https?:$/.test(location.protocol) && typeof DecompressionStream === 'function' && !!(F1.Offline && F1.Offline.get);
+  if (F1.Offline && F1.Offline.unused) F1.Offline.unused(BIN ? p => /^js\/assets\/cars\/[^/]+\.js$/.test(p) : p => /^js\/assets\/cars\/(.+\.carz$|tex\/)/.test(p));
+  async function unpack(blob) {
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    if (head[0] !== 0x1f || head[1] !== 0x8b) return blob.arrayBuffer(); // (a server that unpacked it already)
+    return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
+  // a car file's bytes and a texture's: from the binary copy, else from the script one
+  async function carBytes(id) {
+    if (BIN) {
+      try { return await unpack(await F1.Offline.get('js/assets/cars/' + id + '.carz')); } catch (e) { console.warn('car', id, 'from its script copy:', e); }
+    }
+    await script('js/assets/cars/' + id + '.js');
+    const b = bytes(F1.CarFiles[id]).buffer;
+    delete F1.CarFiles[id]; // the decoded bytes are all that is kept
+    return b;
+  }
+  async function texBlob(file) {
+    if (BIN) {
+      try { return new Blob([await F1.Offline.get('js/assets/cars/tex/' + file)], { type: 'image/webp' }); } catch (e) { console.warn('car texture', file, 'from the script copy:', e); }
+    }
+    await script('js/assets/cars/tex.js');
+    return new Blob([bytes(F1.CarTex[file])], { type: 'image/webp' });
+  }
 
   function parse(buf) {
     const dv = new DataView(buf);
@@ -44,8 +72,7 @@
   function texture(file, normal) {
     const key = file + (normal ? '|n' : '');
     if (texCache.has(key)) return texCache.get(key);
-    const p = script('js/assets/cars/tex.js').then(async () => {
-      const b = new Blob([bytes(F1.CarTex[file])], { type: 'image/webp' });
+    const p = texBlob(file).then(async b => {
       const full = +(file.match(/_(\d+)\.webp$/) || [0, 0])[1];
       const opt = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
       let img;
@@ -93,9 +120,7 @@
 
   async function load(id) {
     if (cars.has(id)) return cars.get(id);
-    await script('js/assets/cars/' + id + '.js');
-    const { meta, bin } = parse(bytes(F1.CarFiles[id]).buffer);
-    delete F1.CarFiles[id]; // the decoded bytes are all that is kept
+    const { meta, bin } = parse(await carBytes(id));
     const normal = new Set(meta.mats.filter(m => m.nmap >= 0).map(m => m.nmap));
     const tex = await Promise.all(meta.tex.map((f, i) => texture(f, normal.has(i))));
     const geos = new WeakMap();
@@ -107,14 +132,12 @@
     return car;
   }
 
-  // every car of the grid, one after the other (each decode holds the page for a moment)
+  // every car of the grid, all at once: the fetches overlap, and the unpacking and the textures'
+  // decoding run off the page
   async function loadAll(ids, onProgress) {
     let n = 0;
-    for (const id of ids) {
-      try { await load(id); } catch (e) { console.warn('car', id, e); }
-      if (onProgress) onProgress(++n, ids.length);
-    }
-    // every texture is decoded now: the base64 copies can go
+    await Promise.all(ids.map(id => load(id).catch(e => { console.warn('car', id, e); }).then(() => { if (onProgress) onProgress(++n, ids.length); })));
+    // every texture is decoded now: the base64 copies (if any) can go
     await Promise.all(texCache.values()).catch(() => {});
     delete F1.CarTex;
   }
