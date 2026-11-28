@@ -198,19 +198,33 @@
   }
 
   // ---------- spatial hash for proximity queries ----------
+  // A dense grid over the points' bounds, each cell's points in one flat list (in index order, so
+  // the callbacks see the points in the same order as ever). Building a circuit's scenery asks it
+  // millions of times: a Map keyed by 'cx,cy' strings spent seconds of every load making keys.
   function makeHash(xs, ys, cell) {
-    const map = new Map();
-    for (let i = 0; i < xs.length; i++) {
-      const k = Math.floor(xs[i] / cell) + ',' + Math.floor(ys[i] / cell);
-      let a = map.get(k); if (!a) map.set(k, a = []); a.push(i);
+    const n = xs.length;
+    let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+    const cx = new Int32Array(n), cy = new Int32Array(n), ok = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(xs[i] / cell), b = Math.floor(ys[i] / cell);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue; // (a point that is not one is never near anything)
+      ok[i] = 1; cx[i] = a; cy[i] = b;
+      if (a < gx0) gx0 = a; if (a > gx1) gx1 = a;
+      if (b < gy0) gy0 = b; if (b > gy1) gy1 = b;
     }
+    const W = gx1 >= gx0 ? gx1 - gx0 + 1 : 0, H = W ? gy1 - gy0 + 1 : 0;
+    const start = new Int32Array(W * H + 1), list = new Int32Array(n);
+    for (let i = 0; i < n; i++) if (ok[i]) start[(cx[i] - gx0) * H + (cy[i] - gy0) + 1]++;
+    for (let k = 0; k < W * H; k++) start[k + 1] += start[k];
+    const fill = start.slice(0, W * H);
+    for (let i = 0; i < n; i++) if (ok[i]) list[fill[(cx[i] - gx0) * H + (cy[i] - gy0)]++] = i;
     return {
       near(x, y, r, fn) {
-        const c0 = Math.floor((x - r) / cell), c1 = Math.floor((x + r) / cell);
-        const r0 = Math.floor((y - r) / cell), r1 = Math.floor((y + r) / cell);
-        for (let cx = c0; cx <= c1; cx++) for (let cy = r0; cy <= r1; cy++) {
-          const a = map.get(cx + ',' + cy);
-          if (a) for (const i of a) fn(i);
+        const c0 = Math.max(gx0, Math.floor((x - r) / cell)), c1 = Math.min(gx1, Math.floor((x + r) / cell));
+        const r0 = Math.max(gy0, Math.floor((y - r) / cell)), r1 = Math.min(gy1, Math.floor((y + r) / cell));
+        for (let a = c0; a <= c1; a++) for (let b = r0; b <= r1; b++) {
+          const k = (a - gx0) * H + (b - gy0);
+          for (let j = start[k], e = start[k + 1]; j < e; j++) fn(list[j]);
         }
       },
     };

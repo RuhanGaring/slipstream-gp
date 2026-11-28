@@ -453,5 +453,22 @@
   };
   T.image = key => { if (!imgs[key]) T.photo(key); return imgs[key]; };
 
+  // ---- a venue's sky photo and light probe ----
+  // js/assets/sky_ID.js and hdr_ID.js, a megabyte or so each for ten venues: each venue's pair is
+  // loaded just before a circuit there is built (T.venue), not all of them with the page; the
+  // others follow once the menu is up (T.venuesLater), so a race never waits on more than its own.
+  const VENUES = ['kestrel', 'varenna', 'lucerne', 'hakone', 'rimal', 'ileverte', 'sierra', 'bahia', 'nordwald', 'lonestar'];
+  const venueP = {};
+  const venueFile = (src, n = 0) => new Promise(ok => {
+    const s = document.createElement('script'); s.src = src + ver + (n ? (ver ? '&' : '?') + 'again=' + n : '');
+    s.onload = ok; s.onerror = () => { if (n < 2) later(400).then(() => venueFile(src, n + 1)).then(ok); else { console.warn('Slipstream: venue file missing', src); ok(); } };
+    document.head.appendChild(s);
+  });
+  T.venue = look => {
+    if (!VENUES.includes(look)) return Promise.resolve();
+    return venueP[look] || (venueP[look] = Promise.all(['sky_', 'hdr_'].filter(k => !(F1.Assets && F1.Assets[k + look])).map(k => venueFile('js/assets/' + k + look + '.js'))));
+  };
+  T.venuesLater = () => VENUES.reduce((p, v) => p.then(() => T.venue(v)), Promise.resolve());
+
   F1.R3T = T;
 })(typeof window !== 'undefined' ? window : globalThis);

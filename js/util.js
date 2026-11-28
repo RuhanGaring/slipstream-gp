@@ -52,4 +52,9 @@
   };
 
   U.kmh = ms => ms * 3.6;
+
+  // a named span of the loading on the browser's performance timeline (tools/loadbench.py reads them)
+  U.measure = (name, start, end) => {
+    try { performance.measure(name, { start, end: end == null ? performance.now() : end }); } catch (e) { /* no User Timing here */ }
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
