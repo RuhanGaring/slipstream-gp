@@ -80,7 +80,7 @@
     for (const d of defs) row(G1, 'satP_' + d.id, d.name, PIC[d.id] || 1);
     row(G1, 'satP_city', 'Generated city circuits', 0.9);
     row(G1, 'satP_gen', 'Other generated circuits', 1);
-    row(G2, 'satGAll', 'Every track (x)', 1);
+    row(G2, 'satGAll', 'Every track (x)', 0.85); // (0.85: a sunlit lawn's lime read as a video game)
     row(G2, 'satGAuto', 'Per-track strength (0 off)', 1);
     for (const d of defs) row(G2, 'satG_' + d.id, d.name, GR[d.id] || 1);
     row(G2, 'satG_gen', 'Generated circuits', 1);
