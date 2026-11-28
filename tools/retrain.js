@@ -5,6 +5,9 @@
 //  2. tools/coach.js FRESH=DIR/learn: the coach starts from those limits with an uncoached circuit's
 //     margins and finds the fastest plan by driving, on race fuel and part-worn tyres (COACH_WEAR,
 //     COACH_FUEL as in the last retrain), saved to DIR/coach/<track>.json
+// START=stored skips step 1 and coaches on from the plan stored in js/limits.js instead, the other
+// way to bring a coached circuit up to new physics (the stored plan's corner speeds may still hold
+// where the fresh limits, with their margins, start lower).
 // Nothing is written into js/: store the result with `node tools/coach_apply.js DIR/coach [tracks]`
 // once races have shown it is better (tools/abrace.js). A step whose file exists is not run again, so
 // a stopped run carries on where it was. One progress bar with the time left covers the whole job;
@@ -16,7 +19,7 @@ const F1 = require('./load')(['util.js', 'tracks.js']);
 const DIR = path.resolve(process.argv[2] || path.join(__dirname, 'data', 'retrain'));
 const ids = !process.argv[3] || process.argv[3] === 'all' ? F1.Tracks.DEFS.map(d => d.id) : process.argv[3].split(',');
 const ROUNDS = +process.argv[4] || 14, NT = +process.env.THREADS || 10;
-const LEARN = path.join(DIR, 'learn'), COACH = path.join(DIR, 'coach');
+const LEARN = path.join(DIR, 'learn'), COACH = path.join(DIR, 'coach'), STORED = process.env.START === 'stored';
 for (const d of [LEARN, COACH]) fs.mkdirSync(d, { recursive: true });
 const log = fs.createWriteStream(path.join(DIR, 'retrain.log'), { flags: 'a' });
 
@@ -24,7 +27,7 @@ const log = fs.createWriteStream(path.join(DIR, 'retrain.log'), { flags: 'a' });
 // kind has taken so far
 const todo = [];
 for (const id of ids) {
-  if (!fs.existsSync(path.join(LEARN, id + '.json'))) todo.push({ id, kind: 'learn' });
+  if (!STORED && !fs.existsSync(path.join(LEARN, id + '.json'))) todo.push({ id, kind: 'learn' });
   if (!fs.existsSync(path.join(COACH, id + '.json'))) todo.push({ id, kind: 'coach' });
 }
 const t0 = Date.now(), spent = { learn: [0, 0], coach: [0, 0] }; // seconds, units done
@@ -45,7 +48,7 @@ function run(j) {
     const env = Object.assign({}, process.env, { THREADS: String(NT) });
     let args;
     if (j.kind === 'learn') { args = ['learnpar.js', j.id, String(NT)]; Object.assign(env, { KEEPLINE: '1', OUT: path.join(LEARN, j.id + '.json') }); }
-    else { args = ['coach.js', j.id, String(ROUNDS)]; Object.assign(env, { FRESH: LEARN, OUT: COACH, COACH_WEAR: process.env.COACH_WEAR || '0.3', COACH_FUEL: process.env.COACH_FUEL || '22' }); }
+    else { args = ['coach.js', j.id, String(ROUNDS)]; Object.assign(env, { FRESH: STORED ? '' : LEARN, OUT: COACH, COACH_WEAR: process.env.COACH_WEAR || '0.3', COACH_FUEL: process.env.COACH_FUEL || '22' }); }
     const p = spawn(process.execPath, args, { cwd: __dirname, env });
     let ts = Date.now(), tail = '';
     j.left = units(j);
@@ -69,8 +72,9 @@ function run(j) {
   for (const j of todo) { label = `${j.id} ${j.kind}`; bar(); log.write(`\n=== ${j.id} ${j.kind} ${new Date().toISOString()}\n`); await run(j); }
   console.log('\n');
   for (const id of ids) {
-    const l = JSON.parse(fs.readFileSync(path.join(LEARN, id + '.json'), 'utf8')), c = JSON.parse(fs.readFileSync(path.join(COACH, id + '.json'), 'utf8'));
-    console.log(`${id.padEnd(12)} learned sim grip x${l.stats.modes.sim.mean.toFixed(3)}  coached lap ${c.first.toFixed(3)} -> ${c.best.toFixed(3)} s`);
+    const c = JSON.parse(fs.readFileSync(path.join(COACH, id + '.json'), 'utf8'));
+    const l = STORED ? null : JSON.parse(fs.readFileSync(path.join(LEARN, id + '.json'), 'utf8'));
+    console.log(`${id.padEnd(12)} ${l ? 'learned sim grip x' + l.stats.modes.sim.mean.toFixed(3) + '  ' : ''}coached lap ${c.first.toFixed(3)} -> ${c.best.toFixed(3)} s`);
   }
   log.end();
 })().catch(e => { console.error('\n' + e.message); process.exit(1); });
