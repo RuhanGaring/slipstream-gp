@@ -2307,6 +2307,7 @@
   {
     const boot = (p, t, n) => { if (G.__boot) G.__boot(p, t, n); };
     const MB = b => (b / 1048576).toFixed(1);
+    let carsP = null;
     const steps = [
       // the game's files against the offline cache (js/offline.js): changed code is fetched now,
       // everything else in the background once the menu is up (offlineRest)
@@ -2323,20 +2324,22 @@
       }, () => {})],
       // GPU-compressed photo textures where the browser can take them, else the JPEG copies
       [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? F1.R3T.ready(R3.renderer) : null)],
-      [0.89, 'Preparing the cars', () => F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))], (n, of) => boot(0.89, 'Preparing the cars', n + ' / ' + of))],
+      // the cars load (fetched, unpacked and decoded off the page) while the circuit is built; the
+      // shaders wait for them
+      [0.89, 'Preparing the cars', () => { const t0 = performance.now(); carsP = F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]).then(() => U.measure('boot: cars', t0)); }],
       [0.9, 'Building the circuit', () => { const id = attractPick(); return venueFor(id).then(() => { HUD.init(); UIm.init(); startAttract(id); }); }],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
       // The GPU compiles the shaders in the background while this screen keeps moving. Meanwhile the
       // page, idle while it waits on them, makes what the race on this circuit (likelyNext) would
       // otherwise make on its loading screen: the reflection copy (js/r3-reflect.js) and, for a race
       // with full damage, every car model bound to its crash structure (js/r3-damage.js)
-      [0.95, 'Compiling shaders', () => {
+      [0.95, 'Compiling shaders', () => carsP.then(() => {
         if (!R3ok) return null;
         const t0 = performance.now(), pc = R3.precompile(Game.race && Game.race.cars), R = Game.raceDefaults;
         const refl = Promise.resolve(R3.prepareReflections ? R3.prepareReflections() : null).catch(() => {}).then(() => U.measure('boot: reflections', t0));
         const bind = R.damage === 'full' || R.damageArcade === 'full' ? Promise.resolve(F1.R3D && F1.R3D.prebind ? F1.R3D.prebind([...R3.liveCars().values()].map(m => m.userData.body), R.crash === 'beam' ? 'beam' : 'std') : null).catch(() => {}).then(() => U.measure('boot: damage binding', t0)) : null;
         return Promise.all([pc, refl, bind]);
-      }],
+      })],
       [0.99, 'Almost there', () => requestAnimationFrame(frame)],
     ];
     G.__bootLog = [['scripts', Math.round(performance.now())]]; // how long each step took (ms since the page opened)
