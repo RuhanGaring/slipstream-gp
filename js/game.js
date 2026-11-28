@@ -1137,9 +1137,17 @@
     return race;
   }
 
+  // a venue's sky and light probe, loaded before a circuit there is built (js/r3-textures.js T.venue)
+  const lookOf = id => Tracks.lookOf(Race.getTrack(id));
+  const venueFor = id => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(lookOf(id)) : Promise.resolve());
+  function attractPick(want) {
+    // (among the circuits whose venue is in already: the others follow a few seconds after the menu)
+    const ok = Tracks.DEFS.filter(d => !R3ok || !F1.R3T || !F1.R3T.venueLoaded || F1.R3T.venueLoaded(d.look || d.id));
+    const ids = (ok.length ? ok : Tracks.DEFS).map(d => d.id);
+    return want || Game.previewId || ids[Math.floor(Math.random() * ids.length)];
+  }
   function startAttract(want) {
-    const ids = Tracks.DEFS.map(d => d.id);
-    const id = want || Game.previewId || ids[Math.floor(Math.random() * ids.length)];
+    const id = attractPick(want);
     const race = newRace({ track: id, mode: 'arcade', laps: 3, difficulty: 3, team: 0, driver: 0, grid: 'random', field: 20 });
     race.autoPlayer = true;
     // skip the grid in the attract loop: start already racing
@@ -1596,13 +1604,14 @@
     };
     setTimeout(() => {
       showLoading();
-      // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy part)
-      afterPaint(() => {
+      // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
+      // part, once the venue's sky and light probe are in)
+      venueFor(def.id).then(() => afterPaint(() => {
         startLoadScene(def.id, Game.flow.team || 0);
         loadAt(0.3);
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
         afterBuild();
-      });
+      }));
     }, 380);
   }
   // Loading leaves some hundreds of megabytes of used-up working data behind, and the browser cleared
@@ -1949,14 +1958,16 @@
   let last = performance.now();
   let perf = { frames: 0, t: 0, fps: 0 };
   let booted = 0;
-  // The rest of the offline copy (js/offline.js) downloads in the background once the menu is up;
-  // a race loading meanwhile has the network to itself (launch holds it).
+  // What the menu does not need comes in the background once it is up: the other venues' skies and
+  // light probes (js/r3-textures.js), then the rest of the offline copy (js/offline.js; a race
+  // loading meanwhile has the network to itself, launch holds it).
   let offlineRest = null;
   function offlineLater() {
     const rest = offlineRest;
     offlineRest = null;
     setTimeout(() => {
-      Promise.resolve(rest && rest()).catch(e => console.warn('offline download:', e));
+      Promise.resolve(R3ok && F1.R3T && F1.R3T.venuesLater ? F1.R3T.venuesLater() : null).catch(() => {})
+        .then(() => rest && rest()).catch(e => console.warn('offline download:', e));
     }, 2000);
   }
   let frameFails = 0, miniN = 0;
@@ -2298,7 +2309,7 @@
       // GPU-compressed photo textures where the browser can take them, else the JPEG copies
       [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? F1.R3T.ready(R3.renderer) : null)],
       [0.89, 'Preparing the cars', () => F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))], (n, of) => boot(0.89, 'Preparing the cars', n + ' / ' + of))],
-      [0.9, 'Building the circuit', () => { HUD.init(); UIm.init(); startAttract(); }],
+      [0.9, 'Building the circuit', () => { const id = attractPick(); return venueFor(id).then(() => { HUD.init(); UIm.init(); startAttract(id); }); }],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
       // the GPU compiles the shaders in the background while this screen keeps moving
       [0.95, 'Compiling shaders', () => (R3ok ? R3.precompile(Game.race && Game.race.cars) : null)],
