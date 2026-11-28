@@ -312,7 +312,8 @@
         '    tyFi *= uT_fillIris;',
         // (inside a tunnel the lamps are the light: the rubber's floor of light is theirs, not the open sky's)
         '    tyFi = mix(tyFi, uTunIrr * 3.4, vRoofK);',
-        '    outgoingLight += uT_fill * tyFi; }',
+        // (the extra floor of light is gone: the rubber is lit by the rig like everything else)
+        '    outgoingLight += 0.0 * uT_fill * tyFi; }',
         '#include <opaque_fragment>'].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= uT_spec; material.specularF90 *= uT_spec;')

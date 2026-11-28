@@ -1641,9 +1641,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uDispK.value = 1 / Math.pow(Math.max(1, state.todExp), 0.85);
     if (fx.assist) fx.assist.material.color.setScalar(S3.uDispK.value);
     const nk = fl * (1 - U.smooth(e / 8));
-    S3.uFloodCar.value = 1 + 0.08 * nk; // (the fill that lit the white panels flat is held back a little)
+    S3.uFloodCar.value = 1; // (no extra floodlight fill on the cars: the rig's light alone)
     F1.R3Post.setShadeK(1 - 0.05 * nk); // (a clear contact shadow under the car, as it always was; the hard rectangle was the floor of it, now left soft)
-    S3.uCarNight.value.set(1 + 0.03 * nk, 1); // (the cars' reflection at its normal level; the paint lifted so the cars are not darker than the lit track round them)
+    S3.uCarNight.value.set(1, 1); // (no paint lift at night: the rig's light alone)
     state.nightK = nk; // (white panels clipped at three times, and at 2.2)
     state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0); // (with live reflections the cars mirror the real towers: probeStep)
     // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
@@ -5980,6 +5980,7 @@ void main() {
     }
     F1.R3S.patchTree(outer);
     F1.R3S.splitTwoSided(outer);
+    rigScenery(outer); // (the cars' sky reflection under the rig's fill too, not 9% over the scenery's)
     scene.add(outer);
     live.set(car, outer);
     if (F1.R3CarShade && body.userData.shadowGeo) F1.R3CarShade.bake(body.userData.carId, body.userData.shadowGeo);
@@ -7074,7 +7075,7 @@ void main() {
       const ea = G.__easeOff ? 1 : Math.min(1, dt * 40); // (a hair of smoothing, 25 ms: at 80 m/s each 0.1 s of easing was 8 m of lag behind the lighting, which is itself in the place)
       state.carLampE = (state.carLampE || 0) + (lk - (state.carLampE || 0)) * ea; state.carRoofE = (state.carRoofE || 0) + (rk - (state.carRoofE || 0)) * ea;
       if (state.carLampE < 0.002) state.carLampE = 0; if (state.carRoofE < 0.002) state.carRoofE = 0; }
-    if (F1.R3Tyre && F1.R3Tyre.setNight) F1.R3Tyre.setNight(1 + (G.__tyK != null ? G.__tyK : 1.6) * Math.max(state.nightK || 0, (G.__tunT != null ? G.__tunT : 1.6) * (state.carLampE || 0) * (state.carRoofE || 0) * tunRefl().wheel / Math.max(0.05, tunRefl().car))); // (rubber mirrors the lamps' light at night and in the tunnel, where they are the light)
+    if (F1.R3Tyre && F1.R3Tyre.setNight) F1.R3Tyre.setNight(1); // (no extra night or tunnel boost on the rubber: the rig's light alone)
     F1.R3S.U.uTunIrr.value.copy(TUN_LAMP).multiplyScalar(1.75 * 1.35 / (1 + tunOpen()) * F1.R3S.U.uAmbK.value * (G.__tunI || 1)); // (sodium orange, a little stronger than the open iris alone would have it: from outside the mouth shows it)
     if (k !== state.tunApplied) {
       state.tunApplied = k;
