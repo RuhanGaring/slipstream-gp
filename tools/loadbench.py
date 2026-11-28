@@ -30,8 +30,14 @@ class Q(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
-socketserver.ThreadingTCPServer.allow_reuse_address = True
-srv = socketserver.ThreadingTCPServer(('127.0.0.1', int(os.environ.get('PORT', 0))), functools.partial(Q, directory=str(ROOT)))
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 256  # (the page asks for some hundred files at once: the default 5 refused some)
+    def handle_error(self, request, client_address): pass  # (a browser closing a connection early)
+
+
+srv = Server(('127.0.0.1', int(os.environ.get('PORT', 0))), functools.partial(Q, directory=str(ROOT)))
 port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']
@@ -87,6 +93,9 @@ def run(profile, track, cpu=False):
         pg.wait_for_function('window.__game && window.__game.ready', timeout=900000, polling=50)
         res['ready'] = pg.evaluate('(__bootLog.find(e => e[0] === "frame 3") || [0, performance.now()])[1]')
         res['bootLog'] = pg.evaluate('__bootLog')
+        # (a run where the 3D renderer did not come up measured the 2D fallback: not a result)
+        if not pg.evaluate('!!(F1.R3 && F1.R3.renderer)'):
+            raise RuntimeError('no 3D renderer in this run: ' + '; '.join(errs[:4]))
         res['marks'] = pg.evaluate('performance.getEntriesByType("measure").map(m => [m.name, Math.round(m.startTime), Math.round(m.duration)])')
         res['bytes'] = pg.evaluate('performance.getEntriesByType("resource").reduce((s, r) => s + (r.transferSize || 0), 0)')
         res['decoded'] = pg.evaluate('performance.getEntriesByType("resource").reduce((s, r) => s + (r.decodedBodySize || 0), 0)')

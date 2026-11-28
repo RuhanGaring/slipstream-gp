@@ -468,7 +468,6 @@
     if (!VENUES.includes(look)) return Promise.resolve();
     return venueP[look] || (venueP[look] = Promise.all(['sky_', 'hdr_'].filter(k => !(F1.Assets && F1.Assets[k + look])).map(k => venueFile('js/assets/' + k + look + '.js'))));
   };
-  T.venueLoaded = look => !VENUES.includes(look) || ['sky_', 'hdr_'].every(k => F1.Assets && F1.Assets[k + look]);
   T.venuesLater = () => VENUES.reduce((p, v) => p.then(() => T.venue(v)), Promise.resolve());
 
   F1.R3T = T;
