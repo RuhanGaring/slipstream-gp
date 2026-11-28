@@ -6870,6 +6870,7 @@ void main() {
         }
       });
     }
+    if (F1.R3Post.warmVel) F1.R3Post.warmVel(camera); // (the motion-blur velocity pass draws its own scene)
     bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
     restore();
     // (no frame is drawn meanwhile: it would use the programs before they are ready)
