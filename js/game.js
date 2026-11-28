@@ -1472,6 +1472,7 @@
   function launch(o) {
     if (launching) return;
     launching = true;
+    if (F1.Offline) F1.Offline.hold(true); // (the background download waits for the race: js/offline.js)
     const def = Tracks.byId(o.track);
     if (def.gen && F1.LearnJob) F1.LearnJob.restore(def.id);
     Audio.ui.select();
@@ -1521,6 +1522,7 @@
         const goRace = () => {
           if (went) return;
           went = true;
+          if (F1.Offline) F1.Offline.hold(false);
           fade.classList.add('on');
           setTimeout(() => {
             load.on = false;
@@ -1947,6 +1949,16 @@
   let last = performance.now();
   let perf = { frames: 0, t: 0, fps: 0 };
   let booted = 0;
+  // The rest of the offline copy (js/offline.js) downloads in the background once the menu is up;
+  // a race loading meanwhile has the network to itself (launch holds it).
+  let offlineRest = null;
+  function offlineLater() {
+    const rest = offlineRest;
+    offlineRest = null;
+    setTimeout(() => {
+      Promise.resolve(rest && rest()).catch(e => console.warn('offline download:', e));
+    }, 2000);
+  }
   let frameFails = 0, miniN = 0;
   function frame(now) {
     // frame rate limit (advanced graphics): skip display refreshes until the next frame is due
@@ -1964,7 +1976,7 @@
     // the boot screen (index.html) goes once the first frames are on screen (the very first
     // one also compiles every shader, so it is slow)
     if (booted < 3 && G.__bootLog) G.__bootLog.push(['frame ' + (booted + 1), Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]);
-    if (booted < 3 && ++booted === 3) { if (G.__bootDone) G.__bootDone(); if (G.__game) G.__game.ready = true; }
+    if (booted < 3 && ++booted === 3) { if (G.__bootDone) G.__bootDone(); if (G.__game) G.__game.ready = true; offlineLater(); }
     requestAnimationFrame(frame);
   }
 
@@ -2270,9 +2282,10 @@
     const boot = (p, t, n) => { if (G.__boot) G.__boot(p, t, n); };
     const MB = b => (b / 1048576).toFixed(1);
     const steps = [
-      // every file of the game into the offline cache (js/offline.js), then the cars decoded
+      // the game's files against the offline cache (js/offline.js): changed code is fetched now,
+      // everything else in the background once the menu is up (offlineRest)
       [0.88, 'Checking game files', () => F1.Offline.sync((done, total, left) => {
-        boot(0.88 * done / Math.max(1, total), left ? 'Downloading game files for offline play' : 'Game files ready for offline play', MB(done) + ' / ' + MB(total) + ' MB');
+        boot(0.88 * done / Math.max(1, total), left ? 'Updating the game' : 'Game files ready', MB(done) + ' / ' + MB(total) + ' MB');
       }).then(r => {
         // new code was downloaded: run it (once; the cache now holds it)
         // (sessionStorage can be blocked; the game still runs)
@@ -2280,6 +2293,7 @@
           if (r && r.codeChanged && !sessionStorage.getItem('sgpReloaded')) { sessionStorage.setItem('sgpReloaded', '1'); location.reload(); return new Promise(() => {}); }
           sessionStorage.removeItem('sgpReloaded');
         } catch (e) { /* no session storage */ }
+        offlineRest = r && r.rest;
       }, () => {})],
       // GPU-compressed photo textures where the browser can take them, else the JPEG copies
       [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? F1.R3T.ready(R3.renderer) : null)],
