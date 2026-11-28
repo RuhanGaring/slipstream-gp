@@ -1104,9 +1104,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // tools: E:/f1/env/lightcards.sh renders the card table for every venue x moment against a baseline
   // (greyTarget 0.22: the median of the ten venues' 18% grey in the sun before the rig, 0.16 at
   // Sierra to 0.29 at Kestrel; the rig brings every one to it)
-  // (2026-11-29, owner: the sun on sunny maps a little too bright: sunK 0.92, was 1.04, so the sunlit side
-  // stands less far over the shade, and the grey card 0.22, was 0.24)
-  const RIG = { sunK: 0.92, fill: 0.92, hemiK: 0.3, greyTarget: 0.22, sunHue: 0.7, ev: {} };
+  // (2026-11-29, owner: the sun on sunny maps a little too bright, with the ambient light kept as it was.
+  // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
+  // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
+  const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, sunHue: 0.7, ev: {} };
   const _sunHue = new THREE.Color();
   const SUN_K = RIG.sunK, FILL_K = RIG.fill;
   function applyLook(id) {
@@ -1179,7 +1180,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the light rig: a firmer sun against less sky fill. Shade lit nearly as bright as sun is what
     // reads as a video game; in broadcast and F1 game footage the sunlit side is some four times the
     // shaded side, which models the cars and the ground. SUN_K and FILL_K set the balance)
-    if (H0 && !rivi) sun.intensity *= RIG.sunK;
+    // (every venue dimmed by the same share against the sun it was exposed for: the photo-probe ones were
+    // at sunRef, the painted-sky and harbour ones at 1)
+    sun.intensity *= RIG.sunK / (H0 && !rivi ? 1 : RIG.sunRef);
     scene.environment = envRT.texture;
     S3.uSunDir.value.copy(state.sunDir); S3.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     S3.uRoadSky.value = L.roadSky || 3.2; S3.uRoadGlare.value = L.roadGlare || 100;
@@ -6810,6 +6813,7 @@ void main() {
       } catch (e) { /* best effort */ }
     }
     bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
+    try { lightCards(true); } catch (e) { /* best effort: compiles the light cards' shaders now, not mid-race */ }
     const p = new Promise(res => {
       const t0 = performance.now();
       (function wait() {
@@ -7385,21 +7389,28 @@ void main() {
   function rigExposure() {
     // (under the venue's own cloud cover as applyWeather has set it: an overcast venue is exposed for
     // its soft light, not for a sun it never shows)
-    const g = lightCards(true).cards.grey_up_sun;
+    const s0 = sun.intensity; sun.intensity = s0 * RIG.sunRef / RIG.sunK;
+    let g; try { g = lightCards(true).cards.grey_up_sun; } finally { sun.intensity = s0; }
     const id = state.lookId;
     if (!(g > 1e-5)) return;
     state.exposure = RIG.greyTarget / g * Math.pow(2, RIG.ev[id] || 0);
     state.rigCal = { id, grey: g, exposure: state.exposure };
   }
-  function lightCards(raw) {
+  function lcKit() {
     const LYR = 7, rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.FloatType });
-    const mk = (n, o) => { const m = n === 'paint' ? new THREE.MeshPhysicalMaterial(Object.assign({ color: 0x7f7f7f, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }, o)) : new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o)); return m; };
+    const mk = (n, o) => n === 'paint' ? new THREE.MeshPhysicalMaterial(Object.assign({ color: 0x7f7f7f, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }, o)) : new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
     const lin = v => new THREE.Color().setRGB(v, v, v, THREE.LinearSRGBColorSpace);
     const cards = [['grey', mk('grey', { color: lin(0.18) })], ['white', mk('white', { color: lin(0.85) })], ['rubber', mk('rubber', { color: lin(0.04), roughness: 0.75 })], ['paint', mk('paint', { color: lin(0.5) })], ['asphalt', mk('asphalt', { color: lin(0.09), roughness: 0.85 })]];
-    const envK = MATS.asphalt ? MATS.asphalt.envMapIntensity : 1;
-    for (const [, m] of cards) m.envMapIntensity = envK;
     const geo = new THREE.PlaneGeometry(1, 1), cam = new THREE.PerspectiveCamera(10, 1, 0.1, 50);
     cam.layers.set(LYR);
+    return { LYR, rt, cards, geo, cam };
+  }
+  function lightCards(raw) {
+    // (the cards, their target and camera are made once and kept: made per call, their shaders
+    // compiled on the race's fifth frame, a stall mid-race; the loading screen warms them, warmUp)
+    const LC = lightCards.kit || (lightCards.kit = lcKit()), LYR = LC.LYR, rt = LC.rt, cards = LC.cards, geo = LC.geo, cam = LC.cam;
+    const envK = MATS.asphalt ? MATS.asphalt.envMapIntensity : 1;
+    for (const [, m] of cards) m.envMapIntensity = envK;
     const lights = []; scene.traverse(o => { if (o.isLight) { lights.push([o, o.layers.mask]); o.layers.enable(LYR); } });
     const fog = scene.fog, bg = scene.background, sv = sun.visible, tm = renderer.toneMapping, prev = renderer.getRenderTarget(), S3 = F1.R3S.U, fd = S3.uFogDensity.value;
     scene.fog = null; scene.background = null; S3.uFogDensity.value = 0; renderer.toneMapping = THREE.NoToneMapping;
@@ -7417,11 +7428,11 @@ void main() {
         out.cards[n + '_' + o + (lit ? '_sun' : '_shade')] = +(l / 64 * out.exp).toFixed(4);
       }
     } finally {
-      scene.remove(mesh); geo.dispose(); for (const [, m] of cards) m.dispose(); rt.dispose();
+      scene.remove(mesh);
       for (const [o, mask] of lights) o.layers.mask = mask;
       sun.visible = sv; scene.fog = fog; scene.background = bg; S3.uFogDensity.value = fd; renderer.toneMapping = tm; renderer.setRenderTarget(prev);
     }
     return out;
   }
-  F1.R3 = { liveCars: () => live, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, diagnose, project, setQuality, setScale, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; } };
+  F1.R3 = { liveCars: () => live, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, diagnose, project, setQuality, setScale, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);
