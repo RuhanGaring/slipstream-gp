@@ -471,7 +471,12 @@
     sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', [
       '#include <aomap_fragment>',
       '  { float ckWell = ' + CK_REGION + ' * smoothstep(0.83, 0.4, cP.y);',
-      '    float ckAO = 1.0 - uCkAO * ckWell; reflectedLight.indirectDiffuse *= ckAO; reflectedLight.indirectSpecular *= ckAO; }'].join('\n'));
+      '    float ckAO = 1.0 - uCkAO * ckWell; reflectedLight.indirectDiffuse *= ckAO; reflectedLight.indirectSpecular *= ckAO;',
+      // (a clear coat's mirror of the sky is that same light: three keeps it apart, so it is faded too)
+      '#ifdef USE_CLEARCOAT',
+      '    clearcoatSpecularIndirect *= ckAO;',
+      '#endif',
+      '  }'].join('\n'));
   }
   // Thumb holes placed by hand where the finder cannot see them: on the W17 the shift paddle sits
   // right behind the opening, so seen through the wheel the opening looks filled. [x, y, w, h] in
@@ -1533,7 +1538,15 @@
     if (!_tubMat) {
       const cf = F1.R3T.carbon(), wm = cf.map.clone(), wn = cf.normal.clone();
       wm.repeat.set(9, 9); wn.repeat.set(9, 9); wm.needsUpdate = wn.needsUpdate = true;
-      _tubMat = new THREE.MeshPhysicalMaterial({ map: wm, normalMap: wn, normalScale: new THREE.Vector2(0.3, 0.3), color: 0xb4b7bc, roughness: 0.5, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.25, envMapIntensity: 3, side: THREE.DoubleSide });
+      // The tub lies deep in the cockpit well. The environment map (and on High and Ultra the live
+      // reflection cube) is the world seen from outside the car, with no car in it, so the tub takes
+      // it at the bodywork's level, not three times over, and with the same fade with depth below the
+      // rim as the well's painted sides (cockpitPatch). At 3x and unshaded, its floor, sides and front
+      // bulkhead mirrored the open sky and the grass (bright green on Medium) and, from the T-cam
+      // tilted down, where the driver's legs are not drawn, showed as a pale gap in the cockpit floor.
+      _tubMat = new THREE.MeshPhysicalMaterial({ map: wm, normalMap: wn, normalScale: new THREE.Vector2(0.3, 0.3), color: 0xb4b7bc, roughness: 0.5, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.25, side: THREE.DoubleSide });
+      _tubMat.userData.patchKey = 'tub';
+      _tubMat.userData.patchExtra = sh => cockpitPatch(sh, false);
       // energy-absorbing padding covered in black suede (the open cockpit is lit mostly by sky
       // bounce, so these take a little more of the environment than the bodywork)
       _padMat = new THREE.MeshPhysicalMaterial({ color: 0x3b3e44, roughness: 0.9, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x7a7e88), envMapIntensity: 3 });
@@ -1588,8 +1601,9 @@
     const bs = new THREE.Shape(), bt = LIP_Y(1.02) - 0.015;
     bs.moveTo(-0.16, 0.42); bs.lineTo(0.16, 0.42); bs.lineTo(0.16, bt); bs.lineTo(-0.16, bt); bs.lineTo(-0.16, 0.42);
     const hole = new THREE.Path(); hole.absellipse(0, 0.52, 0.12, 0.075, 0, Math.PI * 2, true); bs.holes.push(hole);
-    const bulk = mesh(new THREE.ShapeGeometry(bs, 16), K.tub, false);
-    bulk.rotation.y = -Math.PI / 2; bulk.position.x = 1.02; grp.add(bulk);
+    // (placed in the geometry, not by the mesh: the tub's shading reads positions in the car's frame)
+    const bulk = mesh(new THREE.ShapeGeometry(bs, 16).rotateY(-Math.PI / 2).translate(1.02, 0, 0), K.tub, false);
+    grp.add(bulk);
     const tunnel = mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 20, 1, true), K.M.cockpit, false);
     tunnel.rotation.z = Math.PI / 2; tunnel.scale.z = 0.625; tunnel.position.set(1.27, 0.52, 0); grp.add(tunnel);
     // the driver as seen from their own eyes: chest and stomach lying back under the wheel,
