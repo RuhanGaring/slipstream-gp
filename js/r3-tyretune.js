@@ -27,7 +27,7 @@
     { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.7, u: 'uCarSelfK' },
     { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.7, u: 'uCarAOK' },
     // auto exposure: the picture's brightness measured and eased toward a target, no part left too dark or bright
-    { group: 'Auto exposure', key: 'autoExp', label: 'Strength (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.43, q: 'autoExp' },
+    { group: 'Auto exposure', key: 'autoExp', label: 'Strength (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'autoExp' },
     { group: 'Auto exposure', key: 'aeKey', label: 'Target brightness', type: 'f', min: 0.05, max: 0.6, step: 0.005, def: 0.2, q: 'aeKey' },
     { group: 'Auto exposure', key: 'aeMin', label: 'Darkest it may go (x)', type: 'f', min: 0.2, max: 1, step: 0.01, def: 0.6, q: 'aeMin' },
     { group: 'Auto exposure', key: 'aeMax', label: 'Brightest it may go (x)', type: 'f', min: 1, max: 4, step: 0.01, def: 2.2, q: 'aeMax' },
@@ -80,7 +80,7 @@
     for (const d of defs) row(G1, 'satP_' + d.id, d.name, PIC[d.id] || 1);
     row(G1, 'satP_city', 'Generated city circuits', 0.9);
     row(G1, 'satP_gen', 'Other generated circuits', 1);
-    row(G2, 'satGAll', 'Every track (x)', 0.85); // (0.85: a sunlit lawn's lime read as a video game)
+    row(G2, 'satGAll', 'Every track (x)', 1); // (0.85: a sunlit lawn's lime read as a video game)
     row(G2, 'satGAuto', 'Per-track strength (0 off)', 1);
     for (const d of defs) row(G2, 'satG_' + d.id, d.name, GR[d.id] || 1);
     row(G2, 'satG_gen', 'Generated circuits', 1);
