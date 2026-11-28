@@ -74,16 +74,22 @@
   // behind a car before trying something, how hard they defend. They have a rhythm from lap to lap
   // and now and then get one wrong, more often under pressure. skill is 0
   // to 1: the better the driver, the closer to the plan and the less often they miss it.
+  // The habits are small, as in real racing: every driver takes much the same line (a field runs
+  // single file through the corners, each car in the tracks of the one ahead), brakes within a few
+  // metres of the same mark and seldom gets a corner wrong. A driver leaves the line to attack, to
+  // defend, to let a faster car by or to miss trouble, not to look different. (Until 2026-11-29 the
+  // own line drifted up to 0.85 m either side, a close follower sat 0.6 m to the inside, and a weak
+  // driver got one stop in twenty wrong: the field wandered all over the road.)
   function styleOf(b, skill, aggr) {
     const r = b.rng, g = () => r() + r() + r() - 1.5, nerve = U.clamp(aggr * (0.75 + r() * 0.5), 0, 1.2);
     return {
       skill, nerve,
       brk: U.clamp(1 + g() * 0.03 * (1.3 - skill), 0.95, 1.04),       // share of P.brkOn: over 1 is later
-      brkVar: 0.04 - 0.025 * skill,                                   // corner to corner
-      lat: 0.85 - 0.35 * skill,                                       // metres off the line, on a straight
+      brkVar: 0.03 - 0.02 * skill,                                    // corner to corner
+      lat: 0.2 - 0.12 * skill,                                        // metres off the line, on a straight
       slow: 1 + g() * 0.008 * (1.2 - skill), fast: 1 + g() * 0.008 * (1.2 - skill), // corner speed by kind of corner
       rhythm: 0.005 * (1.25 - skill),                                 // lap to lap
-      err: 0.002 + 0.045 * (1 - skill) ** 1.6,                        // a stop that goes wrong
+      err: 0.001 + 0.012 * (1 - skill) ** 1.6,                        // a stop that goes wrong
       defP: 0.4 + 0.5 * U.clamp(nerve, 0, 1),                         // chance of covering a given corner
       latK: 0, a: null, b: null, c: 1, s: 0, lap: -1, form: 1,
     };
@@ -956,7 +962,7 @@
     wetPlan(race, car, b);
     // per-lap braking noise: small variations so AI lap times are not identical
     b.noiseT -= dt;
-    if (b.noiseT <= 0) { b.noiseT = 2 + b.rng() * 3; b.noise = 1 + (b.rng() - 0.5) * 0.012 * (1.4 - b.aggr); }
+    if (b.noiseT <= 0) { b.noiseT = 2 + b.rng() * 3; b.noise = 1 + (b.rng() - 0.5) * 0.006 * (1.4 - b.aggr); }
     if (P.live && race.green) readGrip(car, b, tr, i);
     const leadIdx = (i + Math.round((v * P.leadT + 2) / tr.ds)) % tr.N;
     // pace learned live (js/race.js THINK): a speed factor per 10 m the look-ahead has found the car can
@@ -1089,16 +1095,16 @@
       if (!st.a) styleLine(tr, b);
       if (st.lap !== car.lap) { st.lap = car.lap; const ph = b.rng() * 6.283; st.c = Math.cos(ph); st.s = Math.sin(ph); }
     }
-    // off the line by choice: his own line, or close behind a car a little to the inside, out of
-    // the worst of the dirty air and showing a nose; and off it by mistake, a missed apex
-    const dodge = b.style && b.closeFollow ? 0.6 * (nextCornerSign(tr, i, 150) || 0) : 0;
+    // off the line by habit, his own line within a hand's width of it, and by mistake, a missed apex. (Close
+    // behind another car a driver stays in its tracks: dirty air costs the same anywhere within a car's
+    // width of it, js/race.js aeroMods, and a car half a lane over loses the tow and blocks the road)
     let miss = 0;
     if (b.wideA != null) { const w = Tracks.fwd(tr, b.wideA, car.loc.s); if (w < 110) miss = b.wide * Math.sin(Math.PI * w / 110); else if (w < tr.L - 220) b.wideA = null; }
     // the line learned live (js/race.js THINK): metres toward the inside of the bend, per 10 m, and the
     // shift being tried now
     const lineK = b.lineF || b.lineMem ? insideOf(tr) : null;
     const lineAt = lineK ? j => ((b.lineF || 0) + (b.lineMem ? b.lineMem[Math.floor(j * tr.ds / 10) % b.lineMem.length] : 0)) * lineK[j] : () => 0;
-    let latFn = b.style ? j => U.clamp(LL.clamp(j, tr.line.off[j] + (dodge ? dodge * tr.styleEnv[j] : styleAt(b, j)) + miss + lineAt(j)), lo, hi) : j => U.clamp(LL.clamp(j, tr.line.off[j] + lineAt(j)), lo, hi);
+    let latFn = b.style ? j => U.clamp(LL.clamp(j, tr.line.off[j] + styleAt(b, j) + miss + lineAt(j)), lo, hi) : j => U.clamp(LL.clamp(j, tr.line.off[j] + lineAt(j)), lo, hi);
     if (b.pit && b.pit.phase === 'approach') {
       const d = Tracks.fwd(tr, car.loc.s, tr.pit.sIn);
       const past = Tracks.fwd(tr, tr.pit.sIn, car.loc.s), near = past < pitOpen(tr);
