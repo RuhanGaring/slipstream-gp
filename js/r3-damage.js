@@ -483,13 +483,44 @@
       const d = ex * ex + ey * ey + ez * ez;
       if (d < b1) { b2 = b1; k2 = k1; t2 = t1; b1 = d; k1 = k; t1 = t; } else if (d < b2) { b2 = d; k2 = k; t2 = t; }
     };
+    // A vertex with fewer than two pieces that close goes through the whole structure. There each
+    // piece whose bounding box is already farther than a known second-nearest distance is passed
+    // over, unmeasured: it could not have been taken (the pieces taken are the two nearest, the
+    // earlier of equals first, and that does not change for leaving out pieces farther than both).
+    // The known distance: the cell's own second nearest, or the previous vertex's two pieces.
+    const qx0 = new Float64Array(nc), qx1 = new Float64Array(nc), qy0 = new Float64Array(nc), qy1 = new Float64Array(nc), qz0 = new Float64Array(nc), qz1 = new Float64Array(nc);
+    for (let k = 0; k < nc; k++) {
+      qx0[k] = Math.min(ax[k], ax[k] + dx[k]); qx1[k] = Math.max(ax[k], ax[k] + dx[k]);
+      qy0[k] = Math.min(ay[k], ay[k] + dy[k]); qy1[k] = Math.max(ay[k], ay[k] + dy[k]);
+      qz0[k] = Math.min(az[k], az[k] + dz[k]); qz1[k] = Math.max(az[k], az[k] + dz[k]);
+    }
+    const dist = (k, x, y, z) => {
+      let t = ll[k] > 0 ? ((x - ax[k]) * dx[k] + (y - ay[k]) * dy[k] + (z - az[k]) * dz[k]) / ll[k] : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = ax[k] + dx[k] * t - x, ey = ay[k] + dy[k] * t - y, ez = az[k] + dz[k] * t - z;
+      return ex * ex + ey * ey + ez * ez;
+    };
+    // (a piece is measured only when its box is no farther than the second nearest so far, nor than
+    // far: a hair over both, so a rounding in the box can never leave out a piece that counts)
+    const near = (k, x, y, z, far) => {
+      const ex = qx0[k] > x ? qx0[k] - x : x > qx1[k] ? x - qx1[k] : 0;
+      const ey = qy0[k] > y ? qy0[k] - y : y > qy1[k] ? y - qy1[k] : 0;
+      const ez = qz0[k] > z ? qz0[k] - z : z > qz1[k] ? z - qz1[k] : 0;
+      if (ex * ex + ey * ey + ez * ez <= Math.min(far, b2 + 1e-9)) test(k, x, y, z);
+    };
+    let p1 = 0, p2 = nc > 1 ? 1 : 0;
     for (let v = 0; v < nv; v++) {
       const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
       b1 = 1e9; b2 = 1e9; k1 = 0; k2 = 0; t1 = 0; t2 = 0;
       const ci = Math.floor((x - x0) / BIND_C), cj = Math.floor((y - y0) / BIND_C), ck = Math.floor((z - z0) / BIND_C);
       const list = ci >= 0 && ci < gx && cj >= 0 && cj < gy && ck >= 0 && ck < gz ? cells[(ci * gy + cj) * gz + ck] : null;
-      if (list) for (const k of list) test(k, x, y, z);
-      if (!list || b2 > BIND_R * BIND_R) { b1 = 1e9; b2 = 1e9; for (let k = 0; k < nc; k++) test(k, x, y, z); }
+      if (list) for (let j = 0; j < list.length; j++) near(list[j], x, y, z, 1e9);
+      if (!list || b2 > BIND_R * BIND_R) {
+        const far = Math.min(b2, p1 !== p2 ? Math.max(dist(p1, x, y, z), dist(p2, x, y, z)) : 1e9) + 1e-9;
+        b1 = 1e9; b2 = 1e9;
+        for (let k = 0; k < nc; k++) near(k, x, y, z, far);
+      }
+      if (k1 !== k2) { p1 = k1; p2 = k2; }
       // blend only within one part: a vertex shared out between, say, the rear wing and the
       // chassis would be stretched between them; this way parts move whole and tear at seams
       const g1 = T.grp[t1 < 0.5 ? ca[k1] : cb[k1]], g2 = T.grp[t2 < 0.5 ? ca[k2] : cb[k2]];
@@ -501,6 +532,21 @@
     B = { ia, ib, tt, ww, prim, src: Float32Array.from(pos.array) };
     binds.set(key, B);
     return B;
+  }
+
+  // Every body mesh of these cars bound to the crash structure ahead of a race (kind: the race's
+  // structure), one mesh per task: done while the page waits on the GPU at boot, the race's own
+  // binding (syncSoft, on its first frame) finds them all made. Resolves when done.
+  async function prebind(bodies, kind) {
+    if (!F1.Soft) return;
+    const seen = new Set();
+    for (const body of bodies) for (const m of bodyMeshes(body)) {
+      const g = m.userData.bindSrc || m.geometry;
+      if (seen.has(g)) continue;
+      seen.add(g);
+      await new Promise(r => setTimeout(r, 0));
+      bindGeo(g, kind);
+    }
   }
 
   // bring one mesh to the structure's present shape
@@ -791,6 +837,6 @@
     }
   }
 
-  Object.assign(R3D, { sync, stepDebris, clearDebris, trimDebris, dent, dbgLaunch: launch, get debris() { return debris; } });
+  Object.assign(R3D, { sync, prebind, stepDebris, clearDebris, trimDebris, dent, dbgLaunch: launch, get debris() { return debris; } });
   F1.R3D = R3D;
 })(typeof window !== 'undefined' ? window : globalThis);
