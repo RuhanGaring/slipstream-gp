@@ -6298,7 +6298,7 @@ void main() {
     if (F.skidN < fx.skidN) clearFx();
     const pos = fx.skid.geometry.attributes.position, cl = fx.skid.geometry.attributes.color;
     let k = fx.skidHead, wrote = 0;
-    const S = F.skid;
+    const S = F.skid, k0 = k;
     while (k !== F.skidHead && wrote < 9000) {
       const o = k * 5;
       const x1 = S[o], z1 = S[o + 1], x2 = S[o + 2], z2 = S[o + 3], kind = S[o + 4];
@@ -6314,7 +6314,14 @@ void main() {
       for (let q = 0; q < 4; q++) cl.setXYZW(k * 4 + q, c[0], c[1], c[2], c[3]);
       k = (k + 1) % (F.cap || 9000); wrote++;
     }
-    if (wrote) { pos.needsUpdate = true; cl.needsUpdate = true; }
+    if (wrote) {
+      // only the marks written this frame go to the GPU (the whole ring was some 1 MB a frame while a car
+      // slid): one range from the first to the last slot, or the whole ring when the writes wrapped round
+      const whole = k < k0 || wrote >= (F.cap || 9000);
+      pos.updateRange.offset = whole ? 0 : k0 * 12; pos.updateRange.count = whole ? -1 : wrote * 12;
+      cl.updateRange.offset = whole ? 0 : k0 * 16; cl.updateRange.count = whole ? -1 : wrote * 16;
+      pos.needsUpdate = true; cl.needsUpdate = true;
+    }
     fx.skidHead = F.skidHead; fx.skidN = F.skidN;
 
     // debris
