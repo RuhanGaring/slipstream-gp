@@ -1,6 +1,6 @@
 // Worker thread for tools/learnpar.js: runs js/learncore.js jobs.
 const { parentPort } = require('worker_threads');
-const F1 = require('./load')(['util.js', 'tracks.js', 'car.js', 'raceline.js', 'lines.js', 'data.js', 'ai.js', 'race.js', 'learncore.js']);
+const F1 = require('./load')(['util.js', 'tracks.js', 'car.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'learncore.js']);
 if (process.env.NO_STORED) { F1.Lines = { stride: 2 }; }
 parentPort.on('message', ({ k, msg }) => {
   try {

@@ -1,12 +1,18 @@
 // Learns a circuit (racing line + AI grip limits) in parallel with js/learncore.js, the
 // same code the game runs in Web Workers for procedural circuits.
 // usage: node tools/learnpar.js <track|gen-SEED> [threads]   (WRITE=1 stores the result
-// into js/lines.js and js/limits.js; NO_STORED=1 ignores a stored racing line)
+// into js/lines.js and js/limits.js; NO_STORED=1 ignores a stored racing line; KEEPLINE=1 races
+// the stored line as it is and learns only the grip limits, as js/learncore.js deepTrack does for
+// a circuit that has a line; OUT=file.json saves the result)
+// js/limits.js is loaded as well: what a circuit has stored there decides how its line and its
+// curvature are read (js/raceline.js prepare and speedProfile), so the limits are learned on the
+// very plan the game will drive them with.
 const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const F1 = require('./load')(['util.js', 'tracks.js', 'car.js', 'raceline.js', 'lines.js', 'data.js', 'ai.js', 'race.js', 'learncore.js']);
+const F1 = require('./load')(['util.js', 'tracks.js', 'car.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'learncore.js']);
 if (process.env.NO_STORED) { F1.Lines = { stride: 2 }; }
+if (process.env.KEEPLINE && !(F1.Lines && F1.Lines[process.argv[2]])) throw new Error('KEEPLINE: no stored line for ' + process.argv[2]);
 const id = process.argv[2] || 'gen-1';
 const n = +process.argv[3] || Math.max(2, os.cpus().length - 2);
 
@@ -22,7 +28,7 @@ const pool = { size: n, call: (w, msg) => new Promise((res, rej) => { const k = 
 (async () => {
   const t0 = Date.now();
   let last = -1;
-  const out = await F1.LearnCore.learnTrack(pool, id, { watch: process.env.WATCH ? Math.round(+process.env.WATCH / F1.Race.getTrack(id).ds) : null, lineIters: +process.env.ITERS || undefined, lineBatch: +process.env.BATCH || undefined, debug: process.env.DBG ? (r, b, m, s) => console.log('round', r, 'base', b.toFixed(2), 'merged', m.toFixed(2), 'best single', s.toFixed(2)) : null, start: process.env.STARTFROM ? JSON.parse(require('fs').readFileSync(process.env.STARTFROM, 'utf8')).line : undefined, line: process.env.LINEFROM ? JSON.parse(require('fs').readFileSync(process.env.LINEFROM, 'utf8')).line : undefined, converge: process.env.CONVERGE ? +process.env.CONVERGE : undefined, onRound: process.env.CONVERGE ? (r, t) => process.stdout.write(`
+  const out = await F1.LearnCore.learnTrack(pool, id, { watch: process.env.WATCH ? Math.round(+process.env.WATCH / F1.Race.getTrack(id).ds) : null, lineIters: +process.env.ITERS || undefined, lineBatch: +process.env.BATCH || undefined, debug: process.env.DBG ? (r, b, m, s) => console.log('round', r, 'base', b.toFixed(2), 'merged', m.toFixed(2), 'best single', s.toFixed(2)) : null, start: process.env.STARTFROM ? JSON.parse(require('fs').readFileSync(process.env.STARTFROM, 'utf8')).line : undefined, line: process.env.LINEFROM ? JSON.parse(require('fs').readFileSync(process.env.LINEFROM, 'utf8')).line : process.env.KEEPLINE ? Array.from(F1.Lines[id]) : undefined, converge: process.env.CONVERGE ? +process.env.CONVERGE : undefined, onRound: process.env.CONVERGE ? (r, t) => process.stdout.write(`
  round ${r + 1} model lap ${F1.U.fmtTime(t)}  `) : undefined, modes: process.env.LINEONLY || process.env.SIMONLY ? ['sim'] : undefined, gens: process.env.LINEONLY ? 1 : undefined, checks: process.env.LINEONLY ? 0 : undefined, progress: (p, stage) => { const q = Math.floor(p * 10); if (q !== last) { last = q; process.stdout.write(`${stage} ${Math.round(p * 100)}%  `); } } });
   console.log(`\n${id}: ${((Date.now() - t0) / 1000).toFixed(1)} s on ${n} threads`);
   console.log(' line model lap', F1.U.fmtTime(out.stats.line.from), '->', F1.U.fmtTime(out.stats.line.to), 'in', (out.stats.line.ms / 1000).toFixed(1), 's');
