@@ -975,6 +975,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // built with compileAsync (parallel, off the main thread where the driver allows) while the
   // canvas holds its last frame, instead of all compiling inside the next render call.
   let progKey = '', compiling = null, rawDpr = 1;
+  let precompiling = 0; // (precompile: its programs are being built, no frame is drawn)
   // Dynamic resolution's own change: the render scale and nothing else. setQuality goes over the whole
   // scene (every material's filtering, the scenery, the shadow maps) and is far too much to do in the
   // middle of a race for a step of five per cent.
@@ -6738,7 +6739,9 @@ void main() {
     // here, the first contact of a race built them on the spot, half a second and more for each.)
     // (a clock that runs through the race: the other side of the day as well, at the near level)
     const hours = pendRace && +pendRace.cfg.todRate > 0 ? [12, 0] : [];
-    for (const step of (bodies.length ? [2, 1, 0, -1, -2] : [0]).concat(hours.flatMap(h => (bodies.length ? [2, 1, 0, -1, -2] : [0]).map(L => [L, h])))) {
+    const steps = (bodies.length ? [2, 1, 0, -1, -2] : [0]).concat(hours.flatMap(h => (bodies.length ? [2, 1, 0, -1, -2] : [0]).map(L => [L, h])));
+    // the scene as one step shows it (a detail level, an hour), every hidden object shown, for fn
+    const pose = (step, fn) => {
       const L = Array.isArray(step) ? step[0] : step;
       if (Array.isArray(step)) { const t0 = G.__tod; G.__tod = step[1]; try { applyTod(pendRace); } catch (e) { /* as it stands */ } G.__tod = t0; probeWarm(); }
       const apart = L < 0, nw = G.__noWheelMerge, nm = G.__noMid;
@@ -6747,62 +6750,18 @@ void main() {
       bodies.forEach(b => F1.R3Car.setLod(b, apart ? -1 - L : L, true));
       const hid = [];
       scene.traverse(o => { if (!o.visible && o !== state.grass) { hid.push(o); o.visible = true; } });
-      try { renderer.compile(scene, camera); } catch (e) { /* compile is best effort */ }
-      if (probeEnv) {
-        const env = scene.environment;
-        scene.environment = probeEnv;
-        try { for (const m of live.values()) renderer.compile(m, camera, scene); } catch (e) { /* best effort */ } finally { scene.environment = env; }
+      try { fn(probeEnv); } finally {
+        hid.forEach(o => { o.visible = false; });
+        if (apart) { G.__noWheelMerge = nw; G.__noMid = nm; }
       }
-      // And drawn once for real, off screen, into the target the frame draws into: on Direct3D
-      // (ANGLE) a program's final form is only built at its first draw call, so a program that is
-      // compiled and linked still held the frame the first time anything used it: the grid's first
-      // frames, and later the first car to change level, the first smoke. Nothing is culled for
-      // this draw, so every mesh in the scene goes through its program at each level.
-      if (F1.R3Post.Q.on && F1.R3Post.sceneTarget) {
-        // (and what draws nothing until it is needed, the smoke, the sparks, the debris, draws one
-        // point or one instance: their first real draw was a second after the lights went out)
-        const unc = [], was = LP.ready, empty = [];
-        scene.traverse(o => {
-          if (o.frustumCulled) { o.frustumCulled = false; unc.push(o); }
-          const g = o.geometry;
-          if (!g || !(o.isMesh || o.isPoints || o.isLine)) return;
-          if (g.drawRange.count === 0) { empty.push([g.drawRange, 'count', 0]); g.drawRange.count = o.isPoints ? 1 : 3; }
-          if (o.isInstancedMesh && o.count === 0) { empty.push([o, 'count', 0]); o.count = 1; }
-          if (g.isInstancedBufferGeometry && g.instanceCount === 0) { empty.push([g, 'instanceCount', 0]); g.instanceCount = 1; }
-        });
-        LP.ready = !!probeEnv;
-        // (the shadow maps are drawn for it too: once as the race draws them, the cars as their
-        // batched stand-ins, and once with every car in full, as a car beside the camera is)
-        const SH = F1.R3Shadow && F1.R3Shadow.S, full = G.__shFull;
-        try {
-          for (const whole of [false, true]) {
-            if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
-            G.__shFull = whole;
-            renderer.setRenderTarget(F1.R3Post.sceneTarget()); renderer.render(scene, camera);
-          }
-        } catch (e) { /* best effort */ }
-        G.__shFull = full;
-        LP.ready = was;
-        for (const o of unc) o.frustumCulled = true;
-        for (const [o, k, v] of empty) o[k] = v;
-      }
-      hid.forEach(o => { o.visible = false; });
-      if (apart) { G.__noWheelMerge = nw; G.__noMid = nm; }
-    }
-    if (hours.length) { try { applyTod(pendRace); } catch (e) { /* as it stands */ } probeWarm(); }
-    // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
-    // first tunnel of the race)
-    if (probeOf()) {
-      try {
-        probeStep(null);
-        const off = [];
-        PX.scene.traverse(o => { if (o.userData.keep && !o.visible) { off.push(o); o.visible = true; } });
-        renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(LP.rt, 0); renderer.render(PX.scene, LP.cam.children[0]);
-        off.forEach(o => { o.visible = false; });
-      } catch (e) { /* best effort */ }
-    }
-    bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
-    const p = new Promise(res => {
+    };
+    const target = () => {
+      renderer.setRenderTarget(F1.R3Post.Q.on ? rt : null);
+      renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    };
+    const restore = () => { renderer.toneMapping = tm; renderer.setRenderTarget(prev); };
+    // every program not ready yet (a program that failed is not waited for), 30 s at most
+    const allReady = () => new Promise(res => {
       const t0 = performance.now();
       (function wait() {
         let ok = true;
@@ -6810,13 +6769,89 @@ void main() {
         if (ok || performance.now() - t0 > 30000) res(); else setTimeout(wait, 10);
       })();
     });
-    renderer.toneMapping = tm;
-    renderer.setRenderTarget(prev);
-    // (dynamic resolution's other sizes, js/game.js DRS, so a step in the race makes nothing)
-    if (F1.R3Post.Q.on && GFX.drs && F1.Game && F1.Game.settings && F1.Game.settings.autoQ !== false && F1.Game.drs) { try { F1.R3Post.prewarm(F1.Game.drs.LEVELS.map(k => k / F1.Game.drs.k)); } catch (e) { /* made when first needed */ } }
-    // the cars' textures go up here too, not on the frame a car first comes close
-    if (renderer.initTexture) for (const m of live.values()) m.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const q of ms) for (const k of TEX_KEYS) { const t = q[k]; if (t && t.isTexture && t.image && t.image.close && t.image.width && !t.r3Up) { t.r3Up = true; try { renderer.initTexture(t); } catch (e) { /* best effort */ } } } });
-    return Promise.all([p.catch(() => {}), F1.R3Post.Q.on ? F1.R3Post.precompile() : null]).then(() => rt.dispose());
+    // First every step's programs are handed to the driver, none of them waited for: it builds them
+    // side by side on its own threads (KHR_parallel_shader_compile) while the page stays free. The
+    // draws below come only once they are all built; drawn at once, each draw held the page until
+    // that program was ready, one level after the other.
+    const t0 = performance.now(), n0 = (renderer.info.programs || []).length;
+    for (const step of steps) {
+      pose(step, probeEnv => {
+        try { renderer.compile(scene, camera); } catch (e) { /* compile is best effort */ }
+        if (probeEnv) {
+          const env = scene.environment;
+          scene.environment = probeEnv;
+          try { for (const m of live.values()) renderer.compile(m, camera, scene); } catch (e) { /* best effort */ } finally { scene.environment = env; }
+        }
+      });
+    }
+    bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
+    restore();
+    // (no frame is drawn meanwhile: it would use the programs before they are ready)
+    precompiling++;
+    const t1 = performance.now(), n1 = (renderer.info.programs || []).length;
+    U.measure('shaders: compile ' + (n1 - n0) + ' programs', t0, t1);
+    const drawn = allReady().then(() => {
+      const t2 = performance.now();
+      U.measure('shaders: wait', t1, t2);
+      target();
+      for (const step of steps) {
+        pose(step, probeEnv => {
+          // And drawn once for real, off screen, into the target the frame draws into: on Direct3D
+          // (ANGLE) a program's final form is only built at its first draw call, so a program that is
+          // compiled and linked still held the frame the first time anything used it: the grid's first
+          // frames, and later the first car to change level, the first smoke. Nothing is culled for
+          // this draw, so every mesh in the scene goes through its program at each level.
+          if (!F1.R3Post.Q.on || !F1.R3Post.sceneTarget) return;
+          // (and what draws nothing until it is needed, the smoke, the sparks, the debris, draws one
+          // point or one instance: their first real draw was a second after the lights went out)
+          const unc = [], was = LP.ready, empty = [];
+          scene.traverse(o => {
+            if (o.frustumCulled) { o.frustumCulled = false; unc.push(o); }
+            const g = o.geometry;
+            if (!g || !(o.isMesh || o.isPoints || o.isLine)) return;
+            if (g.drawRange.count === 0) { empty.push([g.drawRange, 'count', 0]); g.drawRange.count = o.isPoints ? 1 : 3; }
+            if (o.isInstancedMesh && o.count === 0) { empty.push([o, 'count', 0]); o.count = 1; }
+            if (g.isInstancedBufferGeometry && g.instanceCount === 0) { empty.push([g, 'instanceCount', 0]); g.instanceCount = 1; }
+          });
+          LP.ready = !!probeEnv;
+          // (the shadow maps are drawn for it too: once as the race draws them, the cars as their
+          // batched stand-ins, and once with every car in full, as a car beside the camera is)
+          const SH = F1.R3Shadow && F1.R3Shadow.S, full = G.__shFull;
+          try {
+            for (const whole of [false, true]) {
+              if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
+              G.__shFull = whole;
+              renderer.setRenderTarget(F1.R3Post.sceneTarget()); renderer.render(scene, camera);
+            }
+          } catch (e) { /* best effort */ }
+          G.__shFull = full;
+          LP.ready = was;
+          for (const o of unc) o.frustumCulled = true;
+          for (const [o, k, v] of empty) o[k] = v;
+        });
+      }
+      if (hours.length) { try { applyTod(pendRace); } catch (e) { /* as it stands */ } probeWarm(); }
+      // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
+      // first tunnel of the race)
+      if (probeOf()) {
+        try {
+          probeStep(null);
+          const off = [];
+          PX.scene.traverse(o => { if (o.userData.keep && !o.visible) { off.push(o); o.visible = true; } });
+          renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(LP.rt, 0); renderer.render(PX.scene, LP.cam.children[0]);
+          off.forEach(o => { o.visible = false; });
+        } catch (e) { /* best effort */ }
+      }
+      bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
+      restore();
+      // (dynamic resolution's other sizes, js/game.js DRS, so a step in the race makes nothing)
+      if (F1.R3Post.Q.on && GFX.drs && F1.Game && F1.Game.settings && F1.Game.settings.autoQ !== false && F1.Game.drs) { try { F1.R3Post.prewarm(F1.Game.drs.LEVELS.map(k => k / F1.Game.drs.k)); } catch (e) { /* made when first needed */ } }
+      // the cars' textures go up here too, not on the frame a car first comes close
+      if (renderer.initTexture) for (const m of live.values()) m.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const q of ms) for (const k of TEX_KEYS) { const t = q[k]; if (t && t.isTexture && t.image && t.image.close && t.image.width && !t.r3Up) { t.r3Up = true; try { renderer.initTexture(t); } catch (e) { /* best effort */ } } } });
+      U.measure('shaders: draw', t2, performance.now());
+    }).finally(() => { precompiling--; });
+    // (what the draws built: the shadow maps' own programs among them)
+    return Promise.all([drawn.then(allReady).catch(() => {}), F1.R3Post.Q.on ? F1.R3Post.precompile() : null]).then(() => { rt.dispose(); U.measure('shaders: all', t0, performance.now()); });
   }
 
   // Live reflections (GFX.liveRefl: 1 on High, 2 on Ultra, 0 off). The cars otherwise reflect the
@@ -7151,7 +7186,7 @@ void main() {
   }
   let ctxLost = false;
   function render(o) {
-    if (!renderer || !state.tr || compiling || ctxLost) return;
+    if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
     clock += dt;
