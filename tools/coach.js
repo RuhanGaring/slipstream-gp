@@ -6,6 +6,10 @@
 // single lap tests every corner at once and a corner is judged on what it does for the straight
 // after it too. Runs on every thread the machine has.
 // usage: node tools/coach.js <track,track|all> [rounds]    writes OUT/<track>.json (default tools/data/coach)
+// env: THREADS=n (default: cores - 1); COACH_WEAR, COACH_FUEL (the test car's tyres and tank);
+//      FRESH=dir: start from the grip limits tools/learnpar.js saved in dir/<track>.json (OUT=), with an
+//      uncoached circuit's margins, instead of from the stored plan (after a change to the car's physics
+//      the stored plan is a guess for another car); rounds 0 only times the plan as it stands
 const { Worker, isMainThread, workerData, parentPort } = require('worker_threads');
 const fs = require('fs'), os = require('os'), path = require('path');
 const LOAD = ['util.js', 'tracks.js', 'car.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js'];
@@ -15,6 +19,7 @@ if (!isMainThread) {
   const { id } = workerData;
   const race = F1.Race.create({ track: id, mode: 'tt', laps: 4, difficulty: 4, team: 0, driver: 0, seed: 7, field: 1, assists: {} });
   race.autoPlayer = true;
+  race.thinkOff = true; // (the plan the base driving holds is what is coached; the look-ahead sits on top of it, as in js/learncore.js)
   const c = race.player, tr = race.track, E = F1.Raceline.lineLimits(tr);
   const lap = (g, gB, segEnd) => {
     // one lap to settle on this plan, then a flying lap timed stretch by stretch
@@ -46,15 +51,19 @@ if (!isMainThread) {
 } else {
   const F1 = require('./load')(LOAD);
   const ids = !process.argv[2] || process.argv[2] === 'all' ? F1.Tracks.DEFS.map(d => d.id) : process.argv[2].split(',');
-  const ROUNDS = +process.argv[3] || 14, OUT = process.env.OUT || path.join(__dirname, 'data', 'coach');
-  const NT = Math.max(2, os.cpus().length - 1);
+  const ROUNDS = process.argv[3] != null ? +process.argv[3] : 14, OUT = process.env.OUT || path.join(__dirname, 'data', 'coach');
+  const NT = +process.env.THREADS || Math.max(2, os.cpus().length - 1);
   fs.mkdirSync(OUT, { recursive: true });
   const coach = async id => {
-    const tr = F1.Race.getTrack(id), N = tr.N, g0 = F1.Race.learnedGrip(tr, 'sim') || new Float64Array(N).fill(1);
+    const tr = F1.Race.getTrack(id), N = tr.N;
+    // (a fresh start: the learned limits, every 5 samples, spread over the circuit as js/race.js does)
+    const fresh = process.env.FRESH ? JSON.parse(fs.readFileSync(path.join(process.env.FRESH, id + '.json'), 'utf8')).limits.sim : null;
+    const expand = L => { const st = F1.Limits.stride, g = new Float64Array(N); for (let i = 0; i < N; i++) { const f = i / st, k = Math.floor(f) % L.length, t = f - Math.floor(f); g[i] = L[k] + (L[(k + 1) % L.length] - L[k]) * t; } return g; };
+    const g0 = fresh ? expand(fresh) : F1.Race.learnedGrip(tr, 'sim') || new Float64Array(N).fill(1);
     const ws = await Promise.all(Array.from({ length: NT }, () => new Promise(res => { const w = new Worker(__filename, { workerData: { id } }); w.once('message', () => res(w)); })));
     const call = (w, msg) => new Promise(res => { const f = m => { if (m.k === msg.k) { w.off('message', f); res(m.r); } }; w.on('message', f); w.postMessage(msg); });
     // (a circuit already coached carries on from where it got to)
-    const gB0 = F1.Race.learnedBrake(tr), base0 = Float64Array.from(g0, x => x * (gB0 ? 1 : 0.95)), baseB0 = gB0 ? Float64Array.from(gB0) : Float64Array.from(g0, x => x * 0.85);
+    const gB0 = fresh ? null : F1.Race.learnedBrake(tr), base0 = Float64Array.from(g0, x => x * (gB0 ? 1 : 0.95)), baseB0 = gB0 ? Float64Array.from(gB0) : Float64Array.from(g0, x => x * 0.85);
     // stretches: from a little before one braking point to a little before the next
     const prof = F1.Raceline.speedProfile(tr, tr.line, F1.Car.SPEC, { pace: 1, grip: base0, gripB: baseB0, brakePace: 1, brake: 1 });
     const stops = [];
