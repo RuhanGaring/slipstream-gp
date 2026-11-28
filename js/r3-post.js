@@ -545,11 +545,12 @@
     // "punchy" look in the AgX log domain: a power curve for contrast plus saturation
     '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
     // (the punch is for the mid tones: full strength in the shadows crushed foliage to black)
-    '  vec3 tSh = smoothstep(vec3(0.12), vec3(0.42), max(c, 0.0)); c = pow(max(c, 0.0), 1.0 + 0.3 * tSh);',
+    // (owner, against F1 25 footage: the picture was too contrasty. The punch is 0.1, was 0.3)
+    '  vec3 tSh = smoothstep(vec3(0.12), vec3(0.42), max(c, 0.0)); c = pow(max(c, 0.0), 1.0 + 0.1 * tSh);',
     '  l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
     // (1.1, was 1.3: the extra saturation on top of AgX read as a video game, neon grass and kerbs;
     // broadcast and the F1 games keep colour close to the camera's own)
-    '  c = l + 1.1 * (c - l);',
+    '  c = l + 1.0 * (c - l);',
     '  c = outset * c;',
     '  c = pow(max(c, 0.0), vec3(2.2));',
     '  return clamp(R2020_SRGB * c, 0.0, 1.0);',
@@ -629,7 +630,7 @@
     ...(F1.R3Shadow ? { uOccCar: F1.R3Shadow.U.uOccCar, uOccN: F1.R3Shadow.U.uOccN, uOccSt: F1.R3Shadow.U.uOccSt, uOccBC: F1.R3Shadow.U.uOccBC, uOccBR: F1.R3Shadow.U.uOccBR } : {}),
     ...(F1.R3CarShade ? F1.R3CarShade.U : { uShadeOn: { value: 0 } }),
     uShadeAmt: { value: 0.7 }, uShadeFloor: { value: 0.03 }, uShadeK: { value: 1 },
-    tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.04 }, uContrast: { value: 1.15 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
+    tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
     uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
   });
 

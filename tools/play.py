@@ -20,19 +20,26 @@ W, H = int(os.environ.get("VW", 1600)), int(os.environ.get("VH", 900))
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 handler = functools.partial(Quiet, directory=str(ROOT))
-srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+# (PORT and PROFILE: a fixed origin and a kept browser profile, so the game's offline cache
+# survives between runs and a batch does not download every asset again each time)
+socketserver.ThreadingTCPServer.allow_reuse_address = True
+srv = socketserver.ThreadingTCPServer(("127.0.0.1", int(os.environ.get("PORT", 0))), handler)
 port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 args = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"]
 with sync_playwright() as p:
-    b = p.chromium.launch(headless=True, args=args)
-    pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=float(os.environ.get("DPR", 1)))
+    if os.environ.get("PROFILE"):
+        b = p.chromium.launch_persistent_context(os.environ["PROFILE"], headless=True, args=args, viewport={"width": W, "height": H}, device_scale_factor=float(os.environ.get("DPR", 1)))
+        pg = b.new_page()
+    else:
+        b = p.chromium.launch(headless=True, args=args)
+        pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=float(os.environ.get("DPR", 1)))
     logs = []
     pg.on("console", lambda m: logs.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
     pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
     pg.goto(f"http://127.0.0.1:{port}/index.html?t={time.time()}", timeout=120000)
-    pg.wait_for_function("window.__game && window.__game.ready", timeout=60000)
+    pg.wait_for_function("window.__game && window.__game.ready", timeout=180000)
     n = 0
     for s in steps:
         kind, _, arg = s.partition(":")
