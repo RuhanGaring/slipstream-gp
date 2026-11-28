@@ -41,9 +41,9 @@
     rock: { potato: true, rock: true, lite: true, post: false, taa: false, fxaa: false, scale: 0.4, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'minimal' },
     potato: { potato: true, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: 0.5, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'sparse' },
     low: { potato: false, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: 0.7, msaa: 0, shadows: 'low', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'reduced' },
-    medium: { potato: false, rock: false, lite: false, post: true, taa: true, fxaa: true, scale: 1, msaa: 2, shadows: 'medium', ssao: false, bloom: true, shafts: false, motion: false, lens: true, scenery: 'full' },
-    high: { potato: false, rock: false, lite: false, post: true, taa: true, fxaa: true, scale: 1, msaa: 2, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
-    ultra: { potato: false, rock: false, lite: false, post: true, taa: true, fxaa: true, scale: 1, msaa: 4, shadows: 'ultra', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
+    medium: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'medium', ssao: false, bloom: true, shafts: false, motion: false, lens: true, scenery: 'full' },
+    high: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
+    ultra: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 4, shadows: 'ultra', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
   };
   // Advanced graphics (Settings > Advanced graphics): every other knob that trades speed for
   // looks, with each preset's value. A preset sets all of these; touching one makes it CUSTOM.
@@ -117,6 +117,11 @@
       if (sv.boot === undefined) sv.boot = sv.preset === 'rock' || sv.preset === 'potato' ? sv.preset : '';
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
+  // (2026-11-29, owner: TAA and FXAA off by default on every preset, and Ultra's shadow maps at 200%.
+  // Applied once to saved settings too; the player can turn them back on after)
+  if (!Game.settings.gfx.def1129) {
+    const g = Game.settings.gfx; g.taa = false; g.fxaa = false; if (g.preset === 'ultra') g.shadowRes = 2; g.def1129 = true;
+  }
   // (the look was graded for ACES in November 2026: saves made before then move across once)
   if (!(Game.settings.gfx.lodV >= 1)) { const g = Game.settings.gfx; if (g.carNear === 50) g.carNear = 34; if (g.carFar === 300) g.carFar = 130; g.lodV = 1; }
   // (the far model is far lighter since 2026-11-24 and meant for further off; the mid one is now lighter than the far one was)

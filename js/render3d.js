@@ -1104,7 +1104,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // tools: E:/f1/env/lightcards.sh renders the card table for every venue x moment against a baseline
   // (greyTarget 0.22: the median of the ten venues' 18% grey in the sun before the rig, 0.16 at
   // Sierra to 0.29 at Kestrel; the rig brings every one to it)
-  const RIG = { sunK: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
+  // (2026-11-29, owner: the sun on sunny maps a little too bright: sunK 0.92, was 1.04, so the sunlit side
+  // stands less far over the shade, and the grey card 0.22, was 0.24)
+  const RIG = { sunK: 0.92, fill: 0.92, hemiK: 0.3, greyTarget: 0.22, sunHue: 0.7, ev: {} };
+  const _sunHue = new THREE.Color();
   const SUN_K = RIG.sunK, FILL_K = RIG.fill;
   function applyLook(id) {
     const L = LOOKS[id] || LOOKS.kestrel;
@@ -1166,6 +1169,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // photograph, sunlit fronts against streets in shade)
     // (against the broadcast pictures of Monaco: a lower, warmer sun, sunlit whites held under the
     // clip, and far less fill, so one side of a street stands in real shade)
+    // the sun's colour from physics more than from the probe: the solar spectrum (about 5800 K) through
+    // the air mass at the sun's height. The probes' clipped suns ran from white to orange at the same
+    // height; this is the warm-white of a midday sun and the honey of a low one (RIG.sunHue of the way)
+    { const e = Math.asin(U.clamp(state.sunDir.y, -1, 1)) / D2R, t = sunT(Math.max(e, 2)), c = [1.0 * t[0], 0.962 * t[1], 0.918 * t[2]], l = lumOf(c);
+      sun.color.lerp(_sunHue.setRGB(c[0] / l, c[1] / l, c[2] / l, THREE.LinearSRGBColorSpace), RIG.sunHue); }
     if (rivi) { sun.intensity *= 1.36; sun.color.multiply(RIVI_SUN); }
 
     // (the light rig: a firmer sun against less sky fill. Shade lit nearly as bright as sun is what
