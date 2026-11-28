@@ -604,7 +604,6 @@
         onFocus: () => {
           const tr = peek(d.id);
           setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${flow.kind === 'champ' ? `ROUND ${k + 1} OF ${F1.Tracks.DEFS.length}` : `CIRCUIT ${k + 1} OF ${F1.Tracks.DEFS.length}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
-          F1.Game.previewTrack(d.id);
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },
@@ -959,8 +958,8 @@
     return e;
   }
 
-  // Team select: the grid as a list on the left; the camera rides alongside the team in focus
-  // (the live race behind the menus), with its card at the lower right.
+  // Team select: the grid as a list on the left; the team in focus has its car on the showroom's
+  // turntable behind the menus (js/r3-showroom.js), and its card at the lower right.
   S.team = () => {
     const el = h('div', 'wk tm');
     const flow = F1.Game.flow;

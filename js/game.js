@@ -1,5 +1,5 @@
-// Game controller: main loop, input, camera, effects, race lifecycle, attract mode,
-// championship and persistence.
+// Game controller: main loop, input, camera, effects, race lifecycle, championship and
+// persistence.
 (function (G) {
   'use strict';
   const F1 = G.F1;
@@ -639,7 +639,7 @@
   if (Game.raceDefaults.damage === true) Game.raceDefaults.damage = 'full'; // the old ON becomes the full model
   if (!CAMS.includes(Game.settings.camera)) Game.settings.camera = 'chase';
   const ZOOM_STEPS = [{ name: 'NEAR', k: 1.35 }, { name: 'STANDARD', k: 1 }, { name: 'FAR', k: 0.66 }];
-  const cam = { x: 0, y: 0, angle: -Math.PI / 2, zoom: 8, shake: 0, mode: 'chase', tvTarget: null, tvT: 0 };
+  const cam = { x: 0, y: 0, angle: -Math.PI / 2, zoom: 8, shake: 0, mode: 'chase' };
   function updateCamera(dt, target, mode) {
     const sp = target.speed;
     const step = ZOOM_STEPS[Game.settings.zoomStep == null ? 1 : Game.settings.zoomStep] || ZOOM_STEPS[1];
@@ -858,13 +858,17 @@
   // (the overlay is cleared only when something was drawn on it: clearing a full-screen canvas
   // every frame, with nothing on it, still marks it changed and has it composited again)
   let overlayInk = true;
-  function render3d(race, dt, mode) {
+  // the 2D canvas over the 3D picture (name tags, the loading scene's grade): cleared once its ink is stale
+  function clearOverlay() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (overlayInk) { ctx.clearRect(0, 0, W, H); overlayInk = false; }
+  }
+  function render3d(race, dt, mode) {
+    clearOverlay();
     if (!Game.world || !race) return;
     const p = race.player;
     let assist = null;
-    if (p && mode !== 'tv' && mode !== 'show' && mode !== 'view') {
+    if (p && mode !== 'view') {
       const lineMode = race.mode === 'arcade' ? Game.raceDefaults.lineArcade : Game.raceDefaults.lineSim;
       if (!race.assistProf) {
         const handling = race.handling === 'arcade' || race.mode === 'arcade' ? 'arcade' : 'sim';
@@ -877,9 +881,9 @@
     // in a replay, a car not yet damaged at this moment is drawn clean (js/replay.js)
     const RP = Game.state === 'replay' && Game.replay;
     if (vw && RP) vw.focus = RP.view(vw.focus);
-    const camMode = vw ? vw.mode : mode === 'tv' || mode === 'show' ? mode : Game.settings.camera;
+    const camMode = vw ? vw.mode : Game.settings.camera;
     camKeys(camMode, dt);
-    const focus = vw ? vw.focus : mode === 'tv' || mode === 'show' ? cam.tvTarget || race.cars[0] : p;
+    const focus = vw ? vw.focus : p;
     const step = ZOOM_STEPS[Game.settings.zoomStep == null ? 1 : Game.settings.zoomStep] || ZOOM_STEPS[1];
     // (crashes kept and played back in a flashback, js/r3-damage.js: the race clock while racing,
     // and the moment on show while rewinding)
@@ -887,14 +891,14 @@
     const tR3 = F1.Perf ? F1.Perf.t0() : 0;
     R3.render({
       cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo, dt: Game.paused ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
-      assist: camMode === 'tv' || camMode === 'show' ? null : assist, ghost: vw ? null : ghostPose(race),
+      assist: camMode === 'tv' ? null : assist, ghost: vw ? null : ghostPose(race),
       lightsOn: Game.state === 'replay' ? race.lightsOn : race.phase === 'lights' || race.phase === 'grid' ? race.lightsOn : 0,
       weather: race, sc: race.sc, free: vw && vw.free, snap: vw && vw.snap,
     });
     if (F1.Perf) F1.Perf.r3(tR3);
     if (vw) F1.Viewer.afterRender();
     // name tags over the other cars
-    if (Game.settings.tags && mode !== 'tv' && mode !== 'show' && p && !(vw && F1.Viewer.V.overlay === false)) {
+    if (Game.settings.tags && p && !(vw && F1.Viewer.V.overlay === false)) {
       ctx.font = '700 11px Titillium Web, Segoe UI, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const me = vw ? vw.focus : p;
@@ -937,7 +941,7 @@
     Render.drawBarriers(ctx, W2, view);
     drawFx(view);
     const p = race.player;
-    if (p && mode !== 'tv' && mode !== 'show') {
+    if (p) {
       const lineMode = race.mode === 'arcade' ? Game.raceDefaults.lineArcade : race.mode === 'tt' ? Game.raceDefaults.lineSim : Game.raceDefaults.lineSim;
       // braking cues show the plan the fastest AI really drives
       if (!race.assistProf) {
@@ -955,7 +959,7 @@
     drawParticles();
     drawGantry(race.track, race);
     // name tags in screen space
-    if (Game.settings.tags && mode !== 'tv' && mode !== 'show') {
+    if (Game.settings.tags) {
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.font = '700 11px Titillium Web, Segoe UI, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1114,14 +1118,11 @@
     if (R3ok) R3.setTrack(tr, Game.world);
   }
 
-  // The menu background keeps its own attract race. (Moving it to the circuit in focus was
-  // tried: building a circuit's 3D world blocks the page for two to three seconds, which
-  // showed as the menu freezing behind a dim whenever a card was hovered. The circuit card
-  // and its map carry the preview instead.)
-  Game.previewTrack = id => { void id; };
-  // Team and driver select: the camera rides alongside that team's car (null: back to the TV director)
+  // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
+  // (null: the showroom goes, and the menus' own background comes back)
   Game.showcase = (team, driver) => {
-    Game.show = team == null ? null : { team, driver: driver || 0, t0: performance.now() };
+    Game.show = team == null ? null : { team, driver: driver || 0 };
+    if (!Game.show && F1.R3Show) F1.R3Show.hide();
   };
 
   let thinkPool = null;
@@ -1140,20 +1141,6 @@
     trace.cur = []; trace.best = null;
     for (const c of race.cars) c.onShift = d => { if (c === (race.lodFocus || race.player)) Audio.shiftClack(d); };
     return race;
-  }
-
-  function startAttract(want) {
-    const ids = Tracks.DEFS.map(d => d.id);
-    const id = want || Game.previewId || ids[Math.floor(Math.random() * ids.length)];
-    const race = newRace({ track: id, mode: 'arcade', laps: 3, difficulty: 3, team: 0, driver: 0, grid: 'random', field: 20 });
-    race.autoPlayer = true;
-    // skip the grid in the attract loop: start already racing
-    race.phase = 'lights'; race.lightsOn = 5; race.holdT = 0;
-    Game.race = race; Game.state = 'menu';
-    cam.mode = 'tv'; cam.tvT = 0;
-    const p = race.cars[0];
-    cam.x = p.x; cam.y = p.y; cam.zoom = H / 1080 * 7;
-    for (let k = 0; k < 240 * 6; k++) Race.step(race, DT);
   }
 
   // the first time the game opens it asks what kind of driver this is, sets everything for that
@@ -1652,14 +1639,12 @@
     setTimeout(() => {
       document.getElementById('hud').classList.add('off');
       Game.paused = false;
-      // (the menu first, then the race behind it: building that race's circuit can hold the page
-      // for seconds, which showed as black while the fade was still on)
+      // (the race's circuit stays built: racing it again does not build it again)
       Game.race = null; Game.state = 'menu';
       document.getElementById('shade').className = 'on';
       UIm.go('main');
       Audio.musicStart();
       fade.classList.remove('on');
-      afterPaint(() => { if (Game.state === 'menu' && !Game.race) startAttract(); });
     }, 380);
   };
 
@@ -2004,26 +1989,24 @@
     const race = Game.race;
     // the worker holds whenever the race does not run live: the page's copy is the race meanwhile
     if (simLink && (simLink.race !== race || Game.state !== 'race' || Game.paused)) simLink.hold();
-    // behind the menus and the loading screen: the slats (js/menubg.js). Only team and driver select
-    // show the car itself; under the picture the race stands still and is not drawn.
-    const bgKind = Game.state === 'loading' ? 'load' : Game.state === 'menu' && !Game.show ? 'menu' : null;
-    if (F1.MenuBg) F1.MenuBg.set(bgKind);
-    const covered = bgKind === 'menu' && F1.MenuBg && F1.MenuBg.covers();
-    if (race && !covered && (Game.state === 'race' && !Game.paused || Game.state === 'menu')) {
+    // behind the menus and the loading screen: the slats (js/menubg.js). Team and driver select show
+    // the car instead, in the showroom (js/r3-showroom.js), where there is a 3D renderer.
+    const showroom = Game.state === 'menu' && Game.show && R3ok && F1.R3Show;
+    if (F1.MenuBg) F1.MenuBg.set(Game.state === 'loading' ? 'load' : Game.state === 'menu' && !showroom ? 'menu' : null);
+    if (race && Game.state === 'race' && !Game.paused) {
       // (just after a flashback the race eases back up to speed)
       let flow = 1;
-      if (fb.slowT > 0 && Game.state === 'race') { fb.slowT -= dt; flow = U.lerp(1, 0.3, U.clamp(fb.slowT / FB_SLOW, 0, 1)); }
+      if (fb.slowT > 0) { fb.slowT -= dt; flow = U.lerp(1, 0.3, U.clamp(fb.slowT / FB_SLOW, 0, 1)); }
       acc += dt * flow;
       let n = 0;
-      // the home-screen race is only a backdrop: after a slow frame it does not rush to catch up
-      // (that makes the next frame slower still); it runs a little behind real time instead.
-      // On the potato and rock presets (phones) a race does the same below 30 fps: catching up
-      // there spirals (more steps, a slower frame, more steps), a touch of slow motion does not
-      const maxSteps = Game.state === 'menu' ? 7 : Game.settings.gfx.catchup || 40;
+      // after a slow frame the race catches up at most this many steps. On the potato and rock presets
+      // (phones) it is low: catching up there spirals (more steps, a slower frame, more steps), a touch
+      // of slow motion does not
+      const maxSteps = Game.settings.gfx.catchup || 40;
       const PF = F1.Perf, tSim = PF ? PF.t0() : 0;
       // on the sim's own thread: this frame's steps (and the player's controls for each) are asked
       // for, the answer to the last request is drawn (js/simworker.js)
-      const W = simLink && simLink.race === race && simLink.usable && Game.state === 'race' ? simLink : null;
+      const W = simLink && simLink.race === race && simLink.usable ? simLink : null;
       if (W) {
         W.run();
         const want = Math.min(maxSteps, Math.floor(acc / DT)), ctls = [];
@@ -2032,29 +2015,29 @@
         if (r.sent > 0) { acc -= r.sent * DT; n = r.sent; if (PF) for (let s = 0; s < n; s++) PF.step(); }
         if (acc > maxSteps * DT) acc = maxSteps * DT; // (a worker that falls behind: the race slows rather than piling up steps)
       } else while (acc >= DT && n < maxSteps) {
-        if (Game.state === 'race' && !Game.spectate) applyInput(race.player, DT, pad, wh);
+        if (!Game.spectate) applyInput(race.player, DT, pad, wh);
         snapPoses(race);
         Race.step(race, DT);
         if (PF) PF.step();
         acc -= DT; n++;
       }
       if (PF) PF.add('sim', tSim);
-      if (!W && n >= maxSteps) acc = Game.state === 'menu' ? acc % DT : 0;
+      if (!W && n >= maxSteps) acc = 0;
       // the replay recorder: every car, twenty times a second
-      if (Game.state === 'race' && race.rec) { race.rec.capture(); for (const f of race.fx) race.rec.contact(f); }
-      if (Game.state === 'race' && fb.ring && race.green && !race.done) fb.ring.capture();
+      if (race.rec) { race.rec.capture(); for (const f of race.fx) race.rec.contact(f); }
+      if (fb.ring && race.green && !race.done) fb.ring.capture();
       // effects
       for (const c of race.cars) carEffects(c, dt);
       for (const f of race.fx) {
         impactFx(f);
-        if (Game.state === 'race' && race.stats && (f.car === race.player || f.other === race.player)) {
+        if (race.stats && (f.car === race.player || f.other === race.player)) {
           const st = race.stats;
           if (f.type === 'wall' && f.power > 3 && race.time - st.wallT > 1.5) { st.wallT = race.time; st.walls++; if (F1.Hints) F1.Hints.wall(race, f); }
           if (f.type === 'car' && f.power > 3 && race.time - st.hitT > 1.5) { st.hitT = race.time; st.hits++; if (F1.Hints) F1.Hints.wall(race, f); }
         }
-        if (Game.state === 'race' && f.type === 'break' && f.car === race.player) Audio.crack(f.power);
-        if (Game.state === 'race' && (f.car === race.player || f.other === race.player)) { Audio.impact(f.power); cam.shake = Math.min(1.2, cam.shake + f.power / 20); }
-        else if (Game.state === 'race' && f.power > 3 && f.x != null) { const L = race.lodFocus || race.player; if (L) Audio.impactAt(f.x, f.y, L.x, L.y, f.power); }
+        if (f.type === 'break' && f.car === race.player) Audio.crack(f.power);
+        if (f.car === race.player || f.other === race.player) { Audio.impact(f.power); cam.shake = Math.min(1.2, cam.shake + f.power / 20); }
+        else if (f.power > 3 && f.x != null) { const L = race.lodFocus || race.player; if (L) Audio.impactAt(f.x, f.y, L.x, L.y, f.power); }
       }
       race.fx.length = 0;
       stepFx(dt);
@@ -2120,39 +2103,17 @@
       }
       Audio.updateRace(race, p, cam, Game.paused);
     }
-    if (covered) { /* nothing of the race shows */ }
-    else if (race && Game.state === 'menu' && Game.show) {
-      // showcase: the chosen team's car (that driver's, when one is chosen)
-      const team = F1.Data.TEAMS[Game.show.team];
-      const mine = race.cars.filter(c => c.team && c.team.id === team.id && !c.retired);
-      cam.tvTarget = mine[Math.min(Game.show.driver, mine.length - 1)] || cam.tvTarget || race.cars[0];
-      updateCamera(dt, cam.tvTarget, 'tv');
-      cam.mode = 'tv';
-      if (race.done || race.time > 240) startAttract();
-    } else if (race && Game.state === 'menu') {
-      // TV director: follow a car near the front, cut every few seconds
-      cam.tvT -= dt;
-      if (cam.tvT <= 0 || !cam.tvTarget) {
-        const pool = race.order.slice(0, 8);
-        cam.tvTarget = pool[Math.floor(Math.random() * pool.length)];
-        cam.tvT = 7 + Math.random() * 4;
-        cam.x = cam.tvTarget.x; cam.y = cam.tvTarget.y;
-      }
-      updateCamera(dt, cam.tvTarget, 'tv');
-      cam.mode = 'tv';
-      if (race.done || race.time > 240) startAttract();
-    }
-    if (Game.state === 'loading' && load.on) { stepLoadScene(dt); drawLoadScene(dt); }
-    else if (!race || covered) { /* (the menu: its picture covers the race, or the race is not built yet) */ }
-    else {
+    if (showroom) { clearOverlay(); F1.R3Show.render(dt, F1.Data.TEAMS[Game.show.team], Game.show.driver); }
+    else if (Game.state === 'loading' && load.on) { stepLoadScene(dt); drawLoadScene(dt); }
+    else if (race && Game.state !== 'menu') {
       // draw the cars where they are between the last two fixed physics steps, not where the
       // last step left them: the number of steps per frame varies, and so would the motion
-      const live = race && (Game.state === 'race' && !Game.paused || Game.state === 'menu');
+      const live = Game.state === 'race' && !Game.paused;
       // (on the sim's own thread the copy drawn is the frame before's: js/simworker.js drawAt)
-      const WD = live && Game.state === 'race' && simLink && simLink.race === race && simLink.usable && !simLink.held ? simLink : null;
+      const WD = live && simLink && simLink.race === race && simLink.usable && !simLink.held ? simLink : null;
       if (live) { if (WD) blendPoses(race, WD.drawAt(acc / DT), 12); else blendPoses(race, acc / DT); }
       const viewing = Game.state === 'replay' || (Game.state === 'race' && Game.spectate);
-      render(race, Game.state === 'replay' ? (Game.replay.playing ? dt * Math.abs(Game.replay.rate) : 0) : dt, Game.state === 'menu' ? (Game.show ? 'show' : 'tv') : viewing ? 'view' : 'chase');
+      render(race, Game.state === 'replay' ? (Game.replay.playing ? dt * Math.abs(Game.replay.rate) : 0) : dt, viewing ? 'view' : 'chase');
       if (live) restorePoses(race);
     }
   }
@@ -2289,10 +2250,11 @@
       // GPU-compressed photo textures where the browser can take them, else the JPEG copies
       [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? F1.R3T.ready(R3.renderer) : null)],
       [0.89, 'Preparing the cars', () => F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))], (n, of) => boot(0.89, 'Preparing the cars', n + ' / ' + of))],
-      [0.9, 'Building the circuit', () => { HUD.init(); UIm.init(); startAttract(); }],
+      [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); Game.state = 'menu'; }],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
-      // the GPU compiles the shaders in the background while this screen keeps moving
-      [0.95, 'Compiling shaders', () => (R3ok ? R3.precompile(Game.race && Game.race.cars) : null)],
+      // the team select showroom's cars, their shaders compiled by the GPU in the background while
+      // this screen keeps moving (no circuit is built until a race is chosen)
+      [0.95, 'Compiling shaders', () => (R3ok && F1.R3Show ? F1.R3Show.warm() : null)],
       [0.99, 'Almost there', () => requestAnimationFrame(frame)],
     ];
     G.__bootLog = [['scripts', Math.round(performance.now())]]; // how long each step took (ms since the page opened)
