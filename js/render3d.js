@@ -3064,7 +3064,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // Every part of the venue is tagged with a category (userData.cat) so the scenery setting
     // can thin or hide it as a whole: road and ground stay; stands, buildings, trees, boards...
     let mark = 0;
-    const tag = cat => { for (let i = mark; i < root.children.length; i++) root.children[i].userData.cat = cat; mark = root.children.length; };
+    const tag = cat => { for (let i = mark; i < root.children.length; i++) if (!root.children[i].userData.cat) root.children[i].userData.cat = cat; mark = root.children.length; };
     tag('base');
     // grandstands
     {
@@ -3364,7 +3364,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!W2.town) buildFans(tr, W2, add, venue);
     tag('stands');
     const gantry = buildGantry(root, tr); tag('gantry');
-    buildBoards(root, W2, tr); tag('boards');
+    // (the old striped boards on a pole, W2.boards, are drawn by the 2D view only: the 3D boards are
+    // built with the corners' dress, buildCornerDress)
+    if (W2.town || tr.def.style === 'street') { buildBoards(root, W2, tr); tag('boards'); }
     buildBackdrop(root, W2, tr);
     const tvCams = buildTvCams(tr);
     if (water) water.userData.noSplit = true;
@@ -4995,55 +4997,103 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
 
-    // braking boards: 150, 100, 50 m before the turn-in of each heavy stop (a slow corner at the end of
-    // a straight of 180 m or more), on the outside of the approach, 3.5 m off the track (FIA: at least
-    // 3 m), on two posts; faced to the oncoming cars
+    // Braking boards, as F1 circuits stand them (photographs of Barcelona, Bahrain, Monza, the Red
+    // Bull Ring): 150, 100 and 50 m before the turn-in of every real stop, on the outside of the
+    // approach, 3.5 m off the track (FIA: at least 3 m). Each is a panel 1.5 m by 1 m and 8 cm
+    // thick: a charcoal face with big white numerals, a thin white border and a sponsor band, the
+    // lower edge spray-dirtied by the cars; on a black steel frame (two legs, a rail, a brace
+    // behind), its foot 30 cm off the ground, turned 10 degrees in toward the cars. The corners
+    // that get them: a slow corner at the end of a long straight, or wherever the cars brake hard
+    // (tr.brakeZones, a drop of 65 km/h or more). They replace the old striped boards on a pole.
     {
-      const panel = new Acc(), post = new Batch(false), pg = new THREE.BoxGeometry(1, 1, 1);
+      const panel = new Acc(), frame = new Batch(false), bx = new THREE.BoxGeometry(1, 1, 1);
+      const zones = (tr.brakeZones || []).filter(z => z.vIn - z.vOut >= 18).map(z => z.s0);
+      const near = c => zones.some(s0 => { const d = ((c.ti * ds - s0) % tr.L + tr.L) % tr.L; return d < 160; });
       let n = 0;
+      // the board's atlas: three faces (150, 100, 50) and the back, each 512 by 342 (1.5 by 1 m)
+      const TW = 512, TH = 342, u = q => q / 4;
       for (const c of C) {
-        if (c.app < 180 || c.R > 140) continue;
+        if (!((c.app >= 180 && c.R <= 140) || (c.app >= 120 && near(c)))) continue;
         const side = 1 - c.inS, sg = side ? 1 : -1;
         [150, 100, 50].forEach((dist, tile) => {
           if (dist > c.app - 20) return;
           const i = c.ti - ms(dist), k = mod(i, N);
           if (side === pS && pitBad[k]) return;
-          const ad = Math.min(hw + Math.max(kerbE[side][k], 0) + 3.5, tr.barr[side][k] - 0.9);
+          const ad = Math.min(hw + Math.max(kerbE[side][k], 0) + 3.5, tr.barr[side][k] - 1.1);
           if (ad < hw + 3) return;
           const x = tr.x[k] + tr.nx[k] * sg * ad, z = tr.y[k] + tr.ny[k] * sg * ad, y = surfY(side, k, ad, x, z);
-          const tx = tr.tx[k], tz = tr.ty[k], px = -tz, pz = tx; // across the track (local x of the board)
-          const W = 1.3, y0 = y + 0.55, y1 = y0 + 1.0, hx = px * W / 2, hz = pz * W / 2;
-          // the face, toward the cars coming (-t), then the plain back
-          for (const [f, nx, nz, u0, u1] of [[-0.04, -tx, -tz, tile / 4, (tile + 1) / 4], [0.04, tx, tz, 0.76, 0.99]]) {
-            const cx = x + tx * f, cz = z + tz * f, b = panel.k, flip = f < 0 ? 1 : -1;
-            panel.v(cx - hx * flip, y0, cz - hz * flip, nx, 0, nz, u0, 0); panel.v(cx + hx * flip, y0, cz + hz * flip, nx, 0, nz, u1, 0);
-            panel.v(cx + hx * flip, y1, cz + hz * flip, nx, 0, nz, u1, 1); panel.v(cx - hx * flip, y1, cz - hz * flip, nx, 0, nz, u0, 1);
-            panel.t(b, b + 1, b + 2); panel.t(b, b + 2, b + 3);
+          // the board's own frame: f faces the oncoming cars, turned 10 degrees in toward the track;
+          // r runs across its face (to the right as the driver sees it)
+          const toe = sg * 10 * Math.PI / 180, ca = Math.cos(toe), sa = Math.sin(toe);
+          const tx = tr.tx[k], tz = tr.ty[k], fx = -(tx * ca - tz * sa), fz = -(tz * ca + tx * sa);
+          const rx = fz, rz = -fx;
+          const W = 1.5, H = 1.0, T = 0.08, y0 = y + 0.3, y1 = y0 + H;
+          const P = (a, h, d) => [x + rx * a + fx * d, h, z + rz * a + fz * d];
+          // a face: corners from left-bottom, counter-clockwise as seen from outside, with its uv box
+          const face = (p0, p1, p2, p3, nx, ny, nz, U0, U1, V0, V1) => {
+            const b0 = panel.k;
+            panel.v(p0[0], p0[1], p0[2], nx, ny, nz, U0, V0); panel.v(p1[0], p1[1], p1[2], nx, ny, nz, U1, V0);
+            panel.v(p2[0], p2[1], p2[2], nx, ny, nz, U1, V1); panel.v(p3[0], p3[1], p3[2], nx, ny, nz, U0, V1);
+            panel.t(b0, b0 + 1, b0 + 2); panel.t(b0, b0 + 2, b0 + 3);
+          };
+          const hw2 = W / 2, F = T / 2;
+          // front (toward the cars), back, and the four edges (the back tile's dark rim)
+          face(P(-hw2, y0, F), P(hw2, y0, F), P(hw2, y1, F), P(-hw2, y1, F), fx, 0, fz, u(tile), u(tile + 1), 0, 1);
+          face(P(hw2, y0, -F), P(-hw2, y0, -F), P(-hw2, y1, -F), P(hw2, y1, -F), -fx, 0, -fz, u(3), u(4), 0, 1);
+          const rim = [u(3) + 0.002, u(3) + 0.004];
+          face(P(-hw2, y1, F), P(hw2, y1, F), P(hw2, y1, -F), P(-hw2, y1, -F), 0, 1, 0, rim[0], rim[1], 0.01, 0.02);
+          face(P(hw2, y0, F), P(-hw2, y0, F), P(-hw2, y0, -F), P(hw2, y0, -F), 0, -1, 0, rim[0], rim[1], 0.01, 0.02);
+          face(P(hw2, y0, F), P(hw2, y0, -F), P(hw2, y1, -F), P(hw2, y1, F), rx, 0, rz, rim[0], rim[1], 0.01, 0.02);
+          face(P(-hw2, y0, -F), P(-hw2, y0, F), P(-hw2, y1, F), P(-hw2, y1, -F), -rx, 0, -rz, rim[0], rim[1], 0.01, 0.02);
+          // the frame: two legs from the ground to the top of the board just behind it, a rail
+          // across under the board, and a brace from each leg's top back down to the ground
+          const ry = Math.atan2(fx, fz), gy = y - 0.05;
+          for (const e of [-0.55, 0.55]) {
+            const q = P(e, 0, -F - 0.04);
+            frame.add(bx, mat(q[0], (gy + y1 - 0.05) / 2, q[2], ry, 0.06, y1 - 0.05 - gy, 0.06));
+            const qb = P(e, 0, -F - 0.45);
+            frame.add(bx, mat((q[0] + qb[0]) / 2, (gy + y1 - 0.1) / 2, (q[2] + qb[2]) / 2, ry, 0.04, Math.hypot(y1 - 0.1 - gy, 0.41), 0.04, Math.atan2(0.41, y1 - 0.1 - gy)));
           }
-          const ry = -Math.atan2(tz, tx);
-          for (const e of [-0.45, 0.45]) post.add(pg, mat(x + px * e * W, y + 0.3, z + pz * e * W, ry, 0.08, 0.6, 0.08));
+          { const q = P(0, 0, -F - 0.04); frame.add(bx, mat(q[0], y0 + 0.08, q[2], ry, 1.2, 0.05, 0.04)); }
           n++;
         });
       }
       if (n) {
-        if (!M.brakeBoard) {
-          const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
-          const g = c.getContext('2d');
-          ['150', '100', '50'].forEach((t, k) => {
-            g.fillStyle = '#f2f2ee'; g.fillRect(k * 256, 0, 256, 256);
-            g.fillStyle = '#16224a'; g.fillRect(k * 256, 0, 256, 54);
-            g.fillStyle = '#f2f2ee'; g.font = 'italic 900 36px Titillium Web, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillText('SLIPSTREAM', k * 256 + 128, 29, 220);
-            g.fillStyle = '#121212'; g.font = '900 150px Titillium Web, Segoe UI, sans-serif';
-            g.fillText(t, k * 256 + 128, 160, 230);
-            g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 6; g.strokeRect(k * 256 + 3, 3, 250, 250);
+        const brands = [['AUREX', '#1d5c37', '#f4f1e6'], ['MERIDIAN', '#1d615d', '#ece9e0'], ['HALCYON', '#1b2646', '#d98a45'], ['KODIAK', '#22346f', '#dcc05a'], ['FERRO CORSA', '#8f1d2a', '#f1ede4']];
+        const br = brands[Math.abs(Math.round((tr.def && tr.def.seed) || tr.N)) % brands.length], key = 'brakeBoard_' + br[0];
+        if (!M[key]) {
+          const c = document.createElement('canvas'); c.width = TW * 4; c.height = TH;
+          const g = c.getContext('2d'), r = U.rng(41);
+          ['150', '100', '50'].forEach((t, q) => {
+            const X = q * TW;
+            g.fillStyle = '#17181b'; g.fillRect(X, 0, TW, TH);
+            // the sponsor band across the top, then a thin white border round the number field
+            g.fillStyle = br[1]; g.fillRect(X, 0, TW, 64);
+            g.fillStyle = br[2]; g.font = 'italic 800 38px Titillium Web, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText(br[0], X + TW / 2, 34, TW - 80);
+            g.strokeStyle = '#e9e8e2'; g.lineWidth = 5; g.strokeRect(X + 16, 80, TW - 32, TH - 96);
+            g.fillStyle = '#f1f0ea'; g.font = '800 224px Titillium Web, Segoe UI, sans-serif';
+            g.fillText(t, X + TW / 2, 80 + (TH - 96) / 2 + 8, TW - 70);
+            // weather and spray: a fine speckle over the face, and a grey film rising from the
+            // bottom edge where the cars' spray and dust land
+            const gr = g.createLinearGradient(0, TH, 0, TH * 0.55);
+            gr.addColorStop(0, 'rgba(120,112,98,0.32)'); gr.addColorStop(1, 'rgba(120,112,98,0)');
+            g.fillStyle = gr; g.fillRect(X, TH * 0.55, TW, TH * 0.45);
+            for (let s2 = 0; s2 < 900; s2++) { g.fillStyle = r() < 0.6 ? 'rgba(0,0,0,0.12)' : 'rgba(200,190,170,0.1)'; const w = 1 + r() * 2.5; g.fillRect(X + r() * TW, r() * TH, w, w); }
+            // scuffs on the edges, where it was carried and bolted
+            g.fillStyle = 'rgba(90,90,90,0.5)'; for (let s2 = 0; s2 < 18; s2++) { const e = r() < 0.5; g.fillRect(X + (e ? (r() < 0.5 ? 2 : TW - 6) : r() * TW), e ? r() * TH : (r() < 0.5 ? 66 : TH - 4), 4, 4 + r() * 10); }
           });
-          g.fillStyle = '#d9d9d4'; g.fillRect(768, 0, 256, 256);
+          // the back: grey galvanised sheet with the frame's bolts, a dark rim along its left edge
+          { const X = 3 * TW; g.fillStyle = '#7d8084'; g.fillRect(X, 0, TW, TH); g.fillStyle = '#232427'; g.fillRect(X, 0, 10, TH);
+            for (let s2 = 0; s2 < 500; s2++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.06)'; g.fillRect(X + r() * TW, r() * TH, 2, 2); }
+            g.fillStyle = '#4b4d51'; for (const bxp of [0.13, 0.87]) for (const byp of [0.2, 0.8]) { g.beginPath(); g.arc(X + bxp * TW, byp * TH, 7, 0, 7); g.fill(); } }
           const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = true;
-          M.brakeBoard = std({ map: t, roughness: 0.7 });
+          M[key] = std({ map: t, roughness: 0.55, envMapIntensity: 0.6 });
         }
-        add(panel.geo(), M.brakeBoard, { cast: true, far: 420 });
-        add(post.geo(), M.steel, { cast: true, far: 300 });
+        const pm = add(panel.geo(), M[key], { cast: true, far: 420 });
+        const fm = add(frame.geo(), M.frameBlack || (M.frameBlack = std({ color: '#1d1e21', roughness: 0.6, metalness: 0.3 })), { cast: true, far: 300 });
+        // (in the 'Trackside boards' setting's group, as the old ones were)
+        for (const m of [pm, fm]) if (m) m.userData.cat = 'boards';
       }
     }
     return { tec };
