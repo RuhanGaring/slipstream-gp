@@ -869,6 +869,7 @@
   const _M = new THREE.Matrix4();
   // a wheel's spoked metal rim where the model keeps it with the upright (by its material's name: the
   // carbon brake drum and duct stay on the car)
+  const DISC = /disc/i;
   function rimsOf(d) {
     if (d.crewRims) return d.crewRims;
     const r = [];
@@ -932,6 +933,9 @@
         const ci = (w.position.x > 0 ? 0 : 2) + (w.position.z > 0 ? 1 : 0);
         for (const [arr, set] of [[n, 'n'], [o, 'o'], [f, 'f']]) {
           const g = w.userData.lods[0].clone(true);
+          // (a wheel off the car has no brake disc: the disc stays on the hub. Leaving it out of the
+          // copies is also a draw less for each of the forty spares standing in the garages)
+          for (const q of g.children.slice()) if (q.isMesh && DISC.test((q.material && q.material.name) || '')) g.remove(q);
           // (whole: its spoked metal rim as well)
           for (const m of rimsOf(w.userData)) if (m.parent === w.userData.hubs[0]) { const q = m.clone(); q.position.set(0, 0, 0); g.add(q); }
           g.visible = false; g.matrixAutoUpdate = false;

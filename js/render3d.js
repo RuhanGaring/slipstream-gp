@@ -408,6 +408,9 @@
     if (ph) { MATS.dark.normalScale.set(0.3, 0.3); MATS.white.normalScale.set(0.3, 0.3); }
     MATS.crowd = std({ map: T.crowd(), roughness: 0.9 });
     MATS.vcol = std({ vertexColors: true, roughness: 0.45, metalness: 0 });
+    // (the same surface for instanced meshes: three gives a material another shader for those, so one
+    // material on both kinds switched shader between them twice a frame, with a program lookup each time)
+    MATS.vcolInst = std({ vertexColors: true, roughness: 0.45, metalness: 0 });
     MATS.vcolMetal = std({ vertexColors: true, roughness: 0.3, metalness: 0.5 });
     MATS.interior = std({ color: '#1c1e22', roughness: 0.85 });
     MATS.foliage = std({ roughness: 0.75, flatShading: true });
@@ -901,6 +904,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // js/vendor/three.min.js (WebGLUniforms.upload, patched): a tagged value is skipped when that
     // program last took this same value object in this render call. Samplers are never skipped
     // (their texture units are handed out per draw). Values must not change during a render call.
+    // Also patched there, for the frame's main-thread time and its garbage (the collector's pauses
+    // were the long hitches mid-race): upload reads a material's uniform objects from a list made
+    // once (r3a) instead of looking each up by name; a single uniform's last value is kept in a
+    // Float64Array (r3Cache) and float uniforms go to the GPU from reused typed arrays (r3U1..4),
+    // as a plain array and separate numbers boxed every float into a new heap object; the attribute
+    // names of a geometry are listed once (r3keys); and the shadow pass keeps a depth material per
+    // kind of caster (r3dv) so one shared material no longer changes shader between casters.
+    // Debug: self.__noUpCache, self.__noR3Cache, self.__noDepthVar.
     // Live reflections (probeStep): the cars' materials (lodFade, js/r3-car.js) take the probe's
     // map as their environment, everything else keeps the sky's. three reads the environment per
     // draw from the scene it is handed, so it is swapped in round each car draw.
@@ -979,6 +990,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // canvas holds its last frame, instead of all compiling inside the next render call.
   let progKey = '', compiling = null, rawDpr = 1;
   let precompiling = 0; // (precompile: its programs are being built, no frame is drawn)
+  // The processor's share of the frame, eased when it runs short (js/game.js cpuStep): each level
+  // draws a little less, and nothing that rebuilds a shader or a buffer. probe: the live reflection
+  // cube every n-th frame (a car's surroundings a frame or two old are not seen); near and far: the
+  // car detail distances (carNear, carFar) times these.
+  const CPU_LEVELS = [{ probe: 1, near: 1, far: 1 }, { probe: 2, near: 1, far: 1 }, { probe: 2, near: 0.8, far: 0.8 }, { probe: 3, near: 0.62, far: 0.65 }, { probe: 4, near: 0.45, far: 0.5 }];
+  let cpuK = CPU_LEVELS[0], probeN = 0;
+  function setCpuLevel(k) { cpuK = CPU_LEVELS[Math.max(0, Math.min(CPU_LEVELS.length - 1, k | 0))]; }
   // Dynamic resolution's own change: the render scale and nothing else. setQuality goes over the whole
   // scene (every material's filtering, the scenery, the shadow maps) and is far too much to do in the
   // middle of a race for a step of five per cent.
@@ -4589,7 +4607,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const rnd = U.rng(91);
     for (let n = 0; n < items.length; n += step) {
       const it = items[n];
-      const TS = 450, key = Math.floor(it.x / TS) + ',' + Math.floor(it.y / TS);
+      // (900 m tiles: each is a draw per tree variant in the view and in every shadow map it touches,
+      // and the far model is a hundred triangles a tree, so a draw costs the page more than the
+      // trees it could have culled cost the GPU; at 450 m the woods were sixty draws a frame)
+      const TS = 900, key = Math.floor(it.x / TS) + ',' + Math.floor(it.y / TS);
       let t = tiles.get(key); if (!t) tiles.set(key, t = []);
       t.push(it);
     }
@@ -5661,7 +5682,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // gondolas: a cabin in one of four colours under a white roof, hung from the rim
         const gb = new Batch(true); gb.add(box, mat(0, -1.7, 0, 0, 2.2, 2.0, 1.8), null); gb.add(box, mat(0, -0.55, 0, 0, 2.4, 0.25, 2.0), col('#f4f4f0')); gb.add(box, mat(0, -0.25, 0, 0, 0.12, 0.6, 0.12), col('#8a8d90'));
         const gg = gb.geo();
-        const gon = new THREE.InstancedMesh(gg, M.vcol, 18), gc = ['#c8102e', '#1f4e9e', '#f2a900', '#1f6f5c'];
+        const gon = new THREE.InstancedMesh(gg, M.vcolInst, 18), gc = ['#c8102e', '#1f4e9e', '#f2a900', '#1f6f5c'];
         for (let s = 0; s < 18; s++) gon.setColorAt(s, col(gc[s % 4]));
         gon.position.y = HUB; gon.frustumCulled = false; grp.add(gon);
         grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
@@ -5707,7 +5728,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     g.position.set(x, tr.z[2], y); g.rotation.y = -h;
     const k = Math.floor(4 / tr.ds);
     const dl = -(tr.barr[0][k] + 1.2), dr = tr.barr[1][k] + 1.2;
-    const box = (w, hh, d, px, py, pz, m) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); mesh.position.set(px, py, pz); mesh.castShadow = true; g.add(mesh); return mesh; };
+    // (its fifty-odd pieces joined into one mesh per material: a draw each, not one a piece; the
+    // pods' lamps keep a material per pod, which the start sequence lights)
+    const byMat = new Map(), put = (geo, m, mx, cast) => { const k = byMat.get(m) || byMat.set(m, { geos: [], cast }).get(m); k.geos.push(geo.clone().applyMatrix4(mx)); };
+    const at = (px, py, pz, ry = 0, sx = 1, sy = 1) => mat(px, py, pz, ry, sx, sy, 1);
+    const box = (w, hh, d, px, py, pz, m) => put(new THREE.BoxGeometry(w, hh, d), m, at(px, py, pz), true);
     // The start gantry as F1's: two towers, a deep beam carrying the series' name on both faces, and
     // under it five light pods, each four red lamps (the start sequence lights them a pod at a time)
     // over a pair that stays dark; the pods' foot 4.8 m over the road (FIA: at least 4.5 m)
@@ -5717,7 +5742,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const span = dr - dl + 1.0, sp = new THREE.PlaneGeometry(1, 1), uv = sp.attributes.uv;
       for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * span / 6);
       const adM = M.adwall0 || (M.adwall0 = F1.R3S.wear.barrier(std({ map: adTexture(0), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
-      for (const sx of [-1, 1]) { const pm = new THREE.Mesh(sp, adM); pm.scale.set(span, 1.2, 1); pm.rotation.y = sx * Math.PI / 2; pm.position.set(sx * 0.66, 7.85, (dl + dr) / 2); g.add(pm); }
+      for (const sx of [-1, 1]) put(sp, adM, at(sx * 0.66, 7.85, (dl + dr) / 2, sx * Math.PI / 2, span, 1.2), false);
     }
     box(0.5, 0.35, 6.4, 0, 6.95, 0, M.dark);
     const lamp = new THREE.CylinderGeometry(0.15, 0.15, 0.1, 14); lamp.rotateZ(Math.PI / 2);
@@ -5727,8 +5752,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const m = std({ color: '#2a0a08', emissive: '#ff2414', emissiveIntensity: 0, roughness: 0.3 }), zc = -2.4 + c * 1.2;
       mats.push(m);
       box(0.42, 2.0, 0.9, 0, 5.8, zc, M.dark);
-      for (const yy of [6.45, 6.0, 5.5, 5.05]) for (const dz of [-0.2, 0.2]) { const l = new THREE.Mesh(lamp, yy < 5.8 ? m : off); l.position.set(-0.24, yy, zc + dz); g.add(l); }
+      for (const yy of [6.45, 6.0, 5.5, 5.05]) for (const dz of [-0.2, 0.2]) put(lamp, yy < 5.8 ? m : off, at(-0.24, yy, zc + dz), false);
     }
+    for (const [m, { geos, cast }] of byMat) { const mesh = new THREE.Mesh(F1.R3Car.merge(geos), m); mesh.castShadow = cast; g.add(mesh); }
     root.add(g);
     return mats;
   }
@@ -6314,7 +6340,7 @@ void main() {
         const d2 = (c.x - camera.position.x) ** 2 + (c.y - camera.position.z) ** 2;
         // full detail close up, the low-detail model further out, then the merged far mesh
         // (one draw call); in Rock even the player's car is low detail outside the cockpit
-        const n0 = GFX.carNear || 50, n1 = Math.max(n0, GFX.carFar || 300);
+        const n0 = (GFX.carNear || 50) * cpuK.near, n1 = Math.max(n0, (GFX.carFar || 300) * cpuK.far);
         // those distances are for a 60 degree lens on a 1080p picture: what counts is how many
         // pixels the car covers, so a broadcast zoom keeps the full car and a small screen drops it sooner
         const pxK = U.clamp(Math.tan(camera.fov * Math.PI / 360) / 0.57735 * 1080 / Math.max(360, H * DPR * (GFX.scale || 1)), 0.05, 2.2);
@@ -6517,6 +6543,8 @@ void main() {
   const ACOL = {
     red: [1, 0.23, 0.19, 0.85], amber: [1, 0.77, 0, 0.75], green: [0.25, 0.86, 0.47, 0.55],
   };
+  // (scratch, not a new array per point each frame)
+  const NO_COL = [0, 0, 0, 0], _ap = [0, 0];
   function updateAssist(a) {
     const show = a && a.mode !== 'off' && a.car;
     fx.assist.visible = !!show;
@@ -6541,13 +6569,13 @@ void main() {
       pos.setXYZ(k * 2, x - tr.nx[i] * w, hy, z - tr.ny[i] * w);
       pos.setXYZ(k * 2 + 1, x + tr.nx[i] * w, hy, z + tr.ny[i] * w);
       const fade = Math.min(1, k / 6) * (1 - Math.max(0, (k - n + 25) / 25));
-      const col4 = c || [0, 0, 0, 0];
+      const col4 = c || NO_COL;
       for (let q = 0; q < 2; q++) cc.setXYZW(k * 2 + q, col4[0], col4[1], col4[2], col4[3] * fade);
     }
     pos.needsUpdate = true; cc.needsUpdate = true;
     if (!a.marks) return;
     const ahead = i => (((i - i0) % tr.N) + tr.N) % tr.N * tr.ds;
-    const P = i => [tr.x[i] + tr.nx[i] * tr.line.off[i], tr.y[i] + tr.ny[i] * tr.line.off[i]];
+    const P = i => { _ap[0] = tr.x[i] + tr.nx[i] * tr.line.off[i]; _ap[1] = tr.y[i] + tr.ny[i] * tr.line.off[i]; return _ap; };
     let nb = 0, nd = 6;
     const dot = (i, hex, r) => {
       if (nd >= fx.marks.length) return;
@@ -7472,7 +7500,7 @@ void main() {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
     }
-    probeStep(o.focus);
+    if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)
   }
 
@@ -7642,5 +7670,5 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { liveCars: () => live, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+  F1.R3 = { liveCars: () => live, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);

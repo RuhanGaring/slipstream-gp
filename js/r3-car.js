@@ -331,13 +331,51 @@
     if (root.userData.tyComp && F1.R3Tyre) root.userData.tyComp.value.copy(F1.R3Tyre.compColor(comp)); // (the 2026 tyre's painted markings)
     for (const w of root.userData.wheels) for (const s of w.userData.stripes || [w.userData.stripe]) s.material = compoundMat(comp);
   }
-
   // ---------- the 2026 cars (tools/car_prep26.mjs, decoded by js/carmodels.js) ----------
   // Each team races its own car, built from a downloaded model (see CREDITS.md) with all of
   // its own materials and textures. A car file holds two detail levels of the body and the
   // wheels, a one-mesh far level with the textures baked into vertex colours, and the steering
   // wheel in its own frame. A team may run its car in other colours (team.hue: a hue turn in
   // degrees applied to every textured surface).
+  // The rim's own pieces that the car files list as not turning. The prep tool (tools/car_prep26.mjs
+  // spinsWith) takes a piece as turning only if it is round about the axle by itself, so the spokes,
+  // bolts and valve, each of them off the axle, stood still while the rim's barrel and the tyre
+  // turned. Every piece in the rim's material belongs to the rim: at full detail (the level where a
+  // turning wheel shows) they move into the turning parts, in the wheel's own cambered frame. Done
+  // before retyre, so the 2026 tyre's width change takes them along with the rest of the rim.
+  const isRimMat = n => /wheel_hub|_wheel(\.|$)/i.test(n);
+  function respin(MD) {
+    const L = MD.lods[0], q = new THREE.Quaternion();
+    for (const W of Object.values(L.wheels)) {
+      const move = W.hub.filter(p => isRimMat(MD.mats[p.m].name || ''));
+      if (!move.length) continue;
+      q.fromArray(W.q).invert(); // (hub parts hang in the wheel's upright frame, turning ones in the cambered one)
+      W.hub = W.hub.filter(p => !move.includes(p));
+      // (joined to the turning part of the same material where there is one: a draw, not two)
+      for (const p of move) {
+        const g = p.G.clone().applyQuaternion(q), k = W.parts.findIndex(x => x.m === p.m);
+        const j = k < 0 ? null : joinGeo(W.parts[k].G, g);
+        if (j) W.parts[k] = { G: j, m: p.m }; else { g.computeBoundingSphere(); W.parts.push({ G: g, m: p.m }); }
+      }
+    }
+  }
+  // two indexed geometries with the same attributes as one
+  function joinGeo(a, b) {
+    const g = new THREE.BufferGeometry(), na = a.attributes.position.count;
+    for (const k in a.attributes) {
+      const A = a.attributes[k], B = b.attributes[k];
+      if (!B) return null;
+      const arr = new A.array.constructor(A.array.length + B.array.length);
+      arr.set(A.array, 0); arr.set(B.array, A.array.length);
+      g.setAttribute(k, new THREE.BufferAttribute(arr, A.itemSize, A.normalized));
+    }
+    const ia = a.index.array, ib = b.index.array, n = na + b.attributes.position.count;
+    const idx = n > 65535 ? new Uint32Array(ia.length + ib.length) : new Uint16Array(ia.length + ib.length);
+    idx.set(ia, 0); for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + na;
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
   // The 2026 tyre (js/r3-tyre.js) in place of each model's own, at every detail level: the model's
   // tyre meshes go, and the rest of the spinning wheel (rim, cover, disc) is narrowed about its
   // middle to the new width, its face a little inside the sidewall's bulge. The bead sits where the
@@ -385,6 +423,7 @@
       // the tail light (flashes with the pit limiter and in the rain)
       rear: meta.mats.findIndex(o => /rear_light|rtt_light/i.test(o.n)),
     };
+    respin(MD);
     retyre(MD);
     MD.grip = gripOf(MD.swParts);
     MD.hole = HOLE_AT[id] || (MD.grip ? holeOf(MD.swParts, MD.grip) : null);
@@ -665,6 +704,7 @@
       // (the clear coat's own highlight and reflection too: on the paint they are most of the gloss)
       .replace('#include <aomap_fragment>', '  reflectedLight.directSpecular *= uBdA.x; reflectedLight.indirectSpecular *= uBdA.y; reflectedLight.directDiffuse *= uBdC.x; reflectedLight.indirectDiffuse *= uBdC.y;\n#ifdef USE_CLEARCOAT\n  clearcoatSpecularDirect *= uBdA.x; clearcoatSpecularIndirect *= uBdA.y;\n#endif\n#include <aomap_fragment>');
   }
+  const DECAL = /decal/i;
   function carMat(o, C, hue, BU) {
     const T = i => (i >= 0 ? C.tex[i] : null), kind = surface(o.n);
     const p = Object.assign({
@@ -678,6 +718,10 @@
     if (p.transparent) {
       // decals lie on the paint: drawn after it, pulled toward the eye so they never fight it
       m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
+      // (a decal's two faces in one pass: it lies flat on opaque bodywork, which hides whichever
+      // face is behind it, so the back-then-front order three draws two-sided see-through things in
+      // changes nothing on it and was a second draw per decal; glass keeps it)
+      if (DECAL.test(o.n)) m.forceSinglePass = true;
     }
     m.name = o.n;
     const a = (hue * Math.PI) / 180, turn = hue && p.map;
@@ -730,7 +774,7 @@
   const meta2 = MD => (MD.meta.shadow ? MD.C.geo(MD.meta.shadow) : MD.farG[0][0]);
   function farMaterial(MD, decal) {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 0.9, side: THREE.DoubleSide, transparent: decal });
-    if (decal) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
+    if (decal) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.forceSinglePass = true; } // (one pass: see carMat)
     m.name = 'far' + (decal ? '_decal' : '');
     m.userData.carAO = { lift: 0, k: 0.55 };
     m.userData.patchKey = 'farA' + (decal ? 'd' : '');

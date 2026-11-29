@@ -2023,10 +2023,12 @@
     last = now;
     const PF = F1.Perf;
     if (PF) PF.frameBegin();
+    const w0 = performance.now();
     try { tick(dt); frameFails = 0; } catch (err) {
       console.error(err);
       if (++frameFails === 30) HUD.message('SOMETHING WENT WRONG', 'red', 'THE GAME MAY NEED A RELOAD', 8);
     }
+    CPU.last = performance.now() - w0;
     if (PF) PF.frameEnd();
     // the boot screen (index.html) goes once the first frames are on screen (the very first
     // one also compiles every shader, so it is slow)
@@ -2144,7 +2146,7 @@
       const p = race.player;
       if (!Game.paused) {
         handleEvents(race);
-        if (R3ok && Game.settings.autoQ !== false && !document.hidden) { drsStep(dt); autoStep(dt); }
+        if (R3ok && Game.settings.autoQ !== false && !document.hidden) { cpuStep(dt); drsStep(dt); autoStep(dt); }
         // lap delta against the best lap trace (10 m resolution)
         if (race.green && p.dist > 0) {
           const k = Math.floor((p.dist % race.track.L) / 10);
@@ -2221,7 +2223,7 @@
     DRS.t = 0; DRS.n = 0;
     if (DRS.skip > 0) { DRS.skip--; return; } // (the second after a change: new render targets)
     let k = DRS.k;
-    if (fps < target * 0.93) {
+    if (fps < target * 0.93 && !CPU.bound) {
       k = DRS.LEVELS.find(v => v < k - 1e-3) || DRS.MIN; DRS.good = 0;
       if (DRS.probing) { DRS.probe = Math.min(64, DRS.probe * 2); DRS.probing = false; }
     } else if (fps > target * 0.97 && k < 1) {
@@ -2231,6 +2233,34 @@
     if (k !== DRS.k) { DRS.k = k; DRS.skip = 1; const q = autoGfx(); if (!R3.setScale || !R3.setScale(q.scale)) R3.setQuality(q); }
   }
   Game.drs = DRS;
+  // The processor's share of each frame (frame(): the game's own work, start to end). A laptop's
+  // processor slows when it runs hot or the graphics card takes the power, and a frame that does not
+  // finish inside the screen's refresh is shown twice: a stutter. When the work stays over BUSY of
+  // the refresh, the renderer is asked to draw a little less (R3.setCpuLevel, js/render3d.js
+  // CPU_LEVELS); under EASY for a while it tries a level back, and a try it has to take back at once
+  // makes the next one wait twice as long (as dynamic resolution's probe does). While the frame is the
+  // processor's, dynamic resolution and the ladder stay where they are: a smaller picture or an effect
+  // less costs the processor the same, so they would give up the look for nothing.
+  const CPU = { t: 0, n: 0, sum: 0, last: 0, level: 0, good: 0, probe: 4, probing: false, bound: false, BUSY: 0.72, EASY: 0.5 };
+  function cpuStep(dt) {
+    if (AQ.wait > 0) { CPU.t = 0; CPU.n = 0; CPU.sum = 0; return; } // (a race start compiles: not the machine's speed)
+    CPU.t += dt; CPU.n++; CPU.sum += CPU.last;
+    if (CPU.t < 1) return;
+    const target = Game.settings.gfx.fpsCap || Game.settings.autoTarget || 60, budget = 1000 / target, avg = CPU.sum / CPU.n;
+    CPU.t = 0; CPU.n = 0; CPU.sum = 0;
+    CPU.bound = avg > budget * CPU.BUSY;
+    let L = CPU.level;
+    if (CPU.bound) {
+      if (L < (R3.cpuLevels || 1) - 1) L++;
+      CPU.good = 0;
+      if (CPU.probing) { CPU.probe = Math.min(64, CPU.probe * 2); CPU.probing = false; }
+    } else {
+      CPU.probing = false;
+      if (avg < budget * CPU.EASY && L > 0) { if (++CPU.good >= CPU.probe) { L--; CPU.good = 0; CPU.probing = true; } } else CPU.good = 0;
+    }
+    if (L !== CPU.level) { CPU.level = L; if (R3.setCpuLevel) R3.setCpuLevel(L); }
+  }
+  Game.cpu = CPU;
   // the graphics driver dropped the picture (js/render3d.js webglcontextlost)
   Game.gfxLost = () => {
     Game.paused = true;
@@ -2274,7 +2304,7 @@
     if (AQ.wait > 0) { AQ.wait -= 2.5; return; } // (new shaders and a race start are not the machine's speed)
     // dynamic resolution goes first: effects are only turned off once it is at its floor
     const drsLeft = Game.settings.gfx.drs && DRS.k > DRS.MIN + 1e-3;
-    AQ.low = fps < target * 0.87 && !drsLeft ? AQ.low + 1 : 0;
+    AQ.low = fps < target * 0.87 && !drsLeft && !CPU.bound ? AQ.low + 1 : 0;
     const s = Game.settings.autoStep || 0;
     if (AQ.low >= 2 && s < LADDER.length - 1) {
       Game.settings.autoStep = s + 1; AQ.low = 0; AQ.wait = 7.5;
