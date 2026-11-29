@@ -366,11 +366,14 @@
       m.userData.patchExtra = sh => { if (prev) prev(sh); sh.uniforms.uRoadSky = F1.R3S.U.uRoadSky; sh.fragmentShader = 'uniform float uRoadSky; uniform float uRoadGlare;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRoadSky;\n  if (uRoadGlare < 50.0) { vec3 rgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float rgL = max(rgS.r, max(rgS.g, rgS.b)), rgK = uRoadGlare * (1.0 - exp(-rgL / uRoadGlare)) / max(rgL, 1e-4); reflectedLight.directSpecular *= rgK; reflectedLight.indirectSpecular *= rgK; }').replace('#include <opaque_fragment>', 'outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 0.5);\n#include <opaque_fragment>'); };
     }
     const aN = ph ? T.photo('asphalt_n', 9 / 2, false) : null;
-    // kerbs: painted concrete; UVs run 1.5 m along and across the kerb
-    MATS.kerb = std({ vertexColors: true, roughness: ph ? 0.85 : 0.55 });
+    // kerbs: painted concrete; uv.x counts the kerb's blocks, uv.y runs 1.5 m across it (the paint,
+    // its grit, the ribs, rubber and dust are all drawn in js/r3-shaders.js kerbWear)
+    MATS.kerb = std({ vertexColors: true, roughness: 1 });
     MATS.kerb.userData.wetK = [0.7, 1];
     MATS.asphalt.userData.wetK = [1, 1]; MATS.pitlane.userData.wetK = [1, 1]; MATS.gravel.userData.wetK = [0.8, 0.5];
-    if (ph) { MATS.kerb.normalMap = T.photo('kerb_n', 1, false); MATS.kerb.roughnessMap = T.photo('kerb_arm', 1, false); MATS.kerb.aoMap = MATS.kerb.roughnessMap; }
+    // (the concrete photo's normal only, softened, for the cast surface's slow undulation: its ARM map
+    // put glinting orange flakes of 'chipped paint' on the red; the shader chips the paint itself)
+    if (ph) { MATS.kerb.normalMap = T.photo('kerb_n', 1, false); MATS.kerb.normalScale.set(0.45, 0.45); }
     F1.R3S.wear.kerb(MATS.kerb);
     // road paint: thermoplastic over the asphalt grain, a little glossier than the road
     MATS.paint = std({ vertexColors: true, roughness: 0.55, normalMap: aN });
@@ -2658,12 +2661,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // at each end instead of stopping square. A street circuit has two kinds (the Monaco onboard):
     // wide low aprons at the apexes, and a narrow stone kerb painted at the foot of the barrier.
     {
-      const kb = new Acc(true), red = col('#c81e28'), wht = col('#eeeeea'), STEP = 0.5;
+      const kb = new Acc(true), red = col('#ae2329'), wht = col('#e9e8e2'), STEP = 0.5;   // (FIA kerb red is a deep crimson, a little greyed by weather; a brighter one read orange in the sun)
       const sweep = (s0, s1, dOf, prof, blk, ease) => {
-        const n = Math.max(1, Math.ceil((s1 - s0) / STEP));
-        let prev = -1, lastB = null;
-        for (let q = 0; q <= n; q++) {
-          const sq = s0 + (s1 - s0) * q / n, k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, e = Math.min(sq - s0, s1 - sq), t = ease ? U.smooth(Math.min(1, e / ease)) : 1, bId = Math.floor(sq / blk + 1e-6), c = bId % 2 ? red : wht;
+        // (a row on every half metre and one exactly on each block's end, where the paint changes:
+        // the change fell on the next half-metre row, so blocks came out uneven and the shader's
+        // paint edges and joints, which sit at whole blocks of uv.x, missed it)
+        const n = Math.max(1, Math.ceil((s1 - s0) / STEP)), at = [];
+        for (let q = 0; q <= n; q++) at.push(s0 + (s1 - s0) * q / n);
+        for (let bq = Math.ceil(s0 / blk + 1e-6) * blk; bq < s1 - 1e-3; bq += blk) at.push(bq);
+        at.sort((x, y) => x - y);
+        let prev = -1, lastB = null, lastS = -1e9;
+        for (const sq of at) {
+          if (sq - lastS < 1e-3) continue;
+          lastS = sq;
+          const k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, e = Math.min(sq - s0, s1 - sq), t = ease ? U.smooth(Math.min(1, e / ease)) : 1, bId = Math.floor(sq / blk + 1e-6), c = bId % 2 ? red : wht;
           const row = [], base = kb.k;
           const hard = lastB != null && bId !== lastB;
           for (let copy = 0; copy < (hard ? 2 : 1); copy++) {
@@ -2671,7 +2682,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             for (const pr of prof) {
               const d = dOf(pr[0], t, k), w = Tracks.pointAt(tr, sq, d), fk = ((sq % tr.L) + tr.L) % tr.L / tr.ds - Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds), k2 = (k + 1) % N;
               const yb = U.lerp(Tracks.surfZ(tr, k, d), Tracks.surfZ(tr, k2, d), fk) + 0.004;
-              row.push(kb.v(w[0], yb + pr[1] * t, w[1], tr.nx[k] * pr[2] * Math.sign(d || 1), pr[3], tr.ny[k] * pr[2] * Math.sign(d || 1), sq / 1.5, pr[0] / 1.5, cc));
+              row.push(kb.v(w[0], yb + pr[1] * t, w[1], tr.nx[k] * pr[2] * Math.sign(d || 1), pr[3], tr.ny[k] * pr[2] * Math.sign(d || 1), sq / blk, pr[0] / 1.5, cc));
             }
           }
           const m = prof.length;
@@ -4912,17 +4923,26 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         } else strip(turf, side, i0, i1 - 1, a, gw, 0.012, null, true);
       }
     }
-    if (pa.k) add(pa.geo(), M.paint, { receive: true, order: 1 });
+    if (pa.k) {
+      // (its own material: the road paint's pits read as confetti over a strip this wide, and the
+      // run-off paint takes the asphalt's own grain, js/r3-shaders.js runPaintWear)
+      if (!M.runPaint) {
+        const ph = T.has('asphalt');
+        M.runPaint = std({ vertexColors: true, roughness: 1, map: ph ? T.photo('asphalt', 9 / 2) : null, normalMap: ph ? T.photo('asphalt_n', 9 / 2, false) : null });
+        if (ph) M.runPaint.normalScale.set(0.75, 0.75);
+        M.runPaint.depthWrite = false; M.runPaint.userData.wetK = [0.4, 1];
+        F1.R3S.wear.runPaint(M.runPaint);
+      }
+      add(pa.geo(), M.runPaint, { receive: true, order: 1 });
+    }
     if (turf.k) {
       if (!M.astro) {
-        // artificial grass: a uniform bright green, a lighter stripe every 0.9 m roll, fine and matt
-        const c = document.createElement('canvas'); c.width = 64; c.height = 256;
-        const g = c.getContext('2d'), r = U.rng(5);
-        g.fillStyle = '#1f4a24'; g.fillRect(0, 0, 64, 256);
-        g.fillStyle = 'rgba(150,200,110,0.08)'; g.fillRect(0, 0, 64, 112);
-        for (let q = 0; q < 1400; q++) { g.fillStyle = r() < 0.5 ? 'rgba(20,60,20,0.18)' : 'rgba(190,230,150,0.12)'; g.fillRect(r() * 64, r() * 256, 1, 2); }
-        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-        M.astro = std({ map: t, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        // artificial grass, drawn in js/r3-shaders.js astroWear (the old one was a 64 by 256 canvas:
+        // a smeared bright green up close); the white map only carries the strip's uv to the shader
+        const c = document.createElement('canvas'); c.width = c.height = 4;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4);
+        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        M.astro = F1.R3S.wear.astro(std({ map: t, roughness: 0.95, envMapIntensity: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
         M.astro.userData.wetK = [0.5, 0.3];
       }
       add(turf.geo(), M.astro, { receive: true, order: 1 });

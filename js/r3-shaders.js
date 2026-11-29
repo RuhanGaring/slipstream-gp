@@ -729,35 +729,188 @@
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor *= (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK) * (1.0 - 0.12 * pIn + 0.1 * pSeal);');
     });
   }
-  // Kerbs: paint chipped back to concrete in patches, black tyre rubber smeared along the
-  // kerb (uv.x runs along it), and grime.
+  // Kerbs, from close-up photos of modern circuits' kerbs: precast blocks painted in an anti-slip
+  // paint whose grit catches the light, cast ribs across the kerb that throw their own shading,
+  // a dark joint between blocks, paint chipped back to the concrete along the lip that tyres hit
+  // and at the block edges, black rubber laid in curved tracks where cars cut across the kerb and
+  // in streaks along its road side, and dust gathered toward the back.
+  // uv.x counts blocks along the kerb (a block is about 1.5 m), uv.y runs across it, 1/1.5 per
+  // fraction of its width. The ribs and the grit are put into the lighting as relief (the normal),
+  // not painted on as lines, and each fades out where a pixel is too coarse to hold it.
   function kerbWear(m) {
     return ext(m, 'kerb', sh => {
       // (uRoadGlare: the kerb beside a road whose glare is rolled off takes the same ceiling)
-      sh.fragmentShader = 'uniform float uKerbRidge; uniform float uRoadGlare;\n' + NOISE + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + FAR_AVG).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  if (uRoadGlare < 50.0) { vec3 kgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float kgL = max(kgS.r, max(kgS.g, kgS.b)), kgK = uRoadGlare * (1.0 - exp(-kgL / uRoadGlare)) / max(kgL, 1e-4); reflectedLight.directSpecular *= kgK; reflectedLight.indirectSpecular *= kgK; }').replace('#include <color_fragment>', [
+      sh.fragmentShader = 'uniform float uKerbRidge; uniform float uRoadGlare;\n' + NOISE + '\n' +
+        'float kSs(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }\n' +
+        'float kDs(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return 6.0 * t * (1.0 - t) / (b - a); }\n' +
+        'float kHash(vec2 c) { return textureLod(uTfTex, (c + 0.5) / 256.0, 0.0).r; }\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' + FAR_AVG)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  if (uRoadGlare < 50.0) { vec3 kgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float kgL = max(kgS.r, max(kgS.g, kgS.b)), kgK = uRoadGlare * (1.0 - exp(-kgL / uRoadGlare)) / max(kgL, 1e-4); reflectedLight.directSpecular *= kgK; reflectedLight.indirectSpecular *= kgK; }')
+        .replace('#include <color_fragment>', [
         '#include <color_fragment>',
         '  vec2 kW = vFogWorld.xz;',
-        // (flakes a hand wide: as blotches half a metre across they read as airbrush smudges)
-        '  float kN = wNoise(kW * 2.6) * 0.55 + wNoise(kW * 9.0) * 0.45;',
-        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.29, 0.27), smoothstep(0.66, 0.8, kN) * 0.5);',
         '#if defined( USE_NORMALMAP )',
         '  vec2 kU = vNormalMapUv;',
         '#else',
-        '  vec2 kU = kW;',
+        '  vec2 kU = kW / 1.5;',
         '#endif',
-        // the cast ridges across the kerb, four to a 1.5 m block: each a step with a dark foot and a
-        // tread that lightens toward the next one; left out where a pixel cannot hold a ridge
-        '  float kRf = fwidth(kU.x * 4.0), kRp = fract(kU.x * 4.0), kRk = uKerbRidge * (1.0 - smoothstep(0.25, 0.7, kRf));',
-        '  diffuseColor.rgb *= 1.0 - 0.55 * kRk * (1.0 - smoothstep(0.0, 0.1 + kRf, min(kRp, 1.0 - kRp)));',
-        '  diffuseColor.rgb *= 1.0 + 0.16 * kRk * (smoothstep(0.15, 1.0, kRp) - 0.5);',
-        // tyre rubber: thin black streaks along the direction of travel, gathered in bands a tyre
-        // wide, heaviest on the third of the kerb next to the road (uv.y is 0 at the road's edge)
-        '  float kNear = 1.0 - smoothstep(0.12, 0.5, kU.y);',
-        '  float kBand = smoothstep(0.5, 0.72, wNoise(vec2(kU.y * 9.0, kU.x * 0.11) + 3.0));',
-        '  float kS = wNoise(vec2(kU.y * 70.0, kU.x * 0.3)) * 0.6 + wNoise(vec2(kU.y * 170.0, kU.x * 0.9)) * 0.4;',
-        '  diffuseColor.rgb *= 1.0 - (kBand * (0.35 + 0.65 * kNear) * smoothstep(0.3, 0.7, kS) * 0.62 + 0.08 + 0.1 * kNear);',
-        '  diffuseColor.rgb *= mix(0.86, 1.0, wNoise(kW * 0.35));',
+        // metres along, fraction across (0 at the road's lip, 1 at the back), ground per pixel (m)
+        '  float kA = kU.x * 1.5, kC = clamp(kU.y * 1.5, 0.0, 1.0), kPx = max(length(fwidth(kW)), 1e-5);',
+        '  bool kRed = diffuseColor.r > diffuseColor.g + 0.3;',
+        // block edges: the paint of the next block bleeds over a ragged line a centimetre or two
+        // wide, and a thin dark joint runs between the precast blocks
+        '  float kBf = fract(kU.x), kBe = min(kBf, 1.0 - kBf) * 1.5;',
+        '  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - kSs(0.0, 0.003 + kPx * 1.5, kBe)) * (1.0 - kSs(0.01, 0.05, kPx));',
+        // the paint itself: a little uneven in tone, as a hand-rolled coat is
+        '  diffuseColor.rgb *= 0.94 + 0.08 * wNoise(kW * 3.1) + 0.04 * wNoise(kW * 17.0);',
+        '  float kGrit = wNoise(kW * 140.0) * 0.6 + wNoise(kW * 410.0 + 31.0) * 0.4;',
+        '  diffuseColor.rgb *= 0.88 + 0.24 * kGrit;',
+        // the cast ribs, four to a block, flat-topped with a rounded groove between; their height
+        // and slope (along) go to the normal below, the grooves hold dirt and shade
+        '  float kRp = fract(kU.x * 4.0), kRfw = fwidth(kU.x * 4.0);',
+        '  float kRk = uKerbRidge * kSs(0.03, 0.12, kC) * (1.0 - kSs(0.84, 0.95, kC)) * (1.0 - kSs(0.05, 0.16, kRfw));',
+        '  float kR1 = kSs(0.0, 0.16, kRp), kR2 = kSs(0.8, 1.0, kRp), kRh = kR1 * (1.0 - kR2);',
+        '  float kRd = kDs(0.0, 0.16, kRp) * (1.0 - kR2) - kR1 * kDs(0.8, 1.0, kRp);',
+        '  float kRibS = kRk * 0.008 * kRd * 4.0 / 1.5;',   // (m of height per m along: an 8 mm rib)
+        '  diffuseColor.rgb *= 1.0 - 0.08 * kRk * (1.0 - kRh);',
+        // chips: paint broken back to grey concrete, mostly on the lip and the first third, where
+        // tyres strike it, and along the block edges
+        '  float kChW = (1.0 - kSs(0.15, 0.45, kC)) * 0.7 + 0.3 * kSs(0.55, 0.8, wNoise(kW * 0.6 + 7.0)) + (1.0 - kSs(0.02, 0.09, kBe)) * 0.5;',
+        '  float kChN = wNoise(kW * 34.0) * 0.6 + wNoise(kW * 90.0) * 0.4, kChF = 0.012 + kPx * 20.0;',
+        '  float kChip = kSs(0.9 - 0.16 * kChW, 0.9 - 0.16 * kChW + kChF, kChN) * (1.0 - kSs(0.006, 0.03, kPx) * 0.6);',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.295, 0.28) * (0.8 + 0.4 * wNoise(kW * 40.0)), kChip);',
+        // rubber, 1: streaks along the road side of the kerb, in bands a tyre wide
+        '  float kNear = 1.0 - kSs(0.1, 0.45, kC);',
+        '  float kBand = kSs(0.5, 0.72, wNoise(vec2(kC * 6.0, kA * 0.07) + 3.0));',
+        '  float kS = wNoise(vec2(kC * 47.0, kA * 0.2)) * 0.6 + wNoise(vec2(kC * 113.0, kA * 0.6)) * 0.4;',
+        '  float kRub = kBand * (0.3 + 0.7 * kNear) * kSs(0.3, 0.7, kS) * 0.55;',
+        // rubber, 2: the tracks of tyres that cut across the kerb, each a shallow arc from the
+        // road's edge in to a depth and back out, a tyre wide, broken along its length by the tread
+        '  float kTr = 0.0;',
+        '  for (int q = -1; q <= 1; q++) {',
+        '    float kCell = floor(kA / 4.0) + float(q), h1 = kHash(vec2(kCell, 3.0)), h2 = kHash(vec2(kCell, 11.0)), h3 = kHash(vec2(kCell, 19.0)), h4 = kHash(vec2(kCell, 29.0));',
+        '    if (h4 > 0.72) continue;',
+        '    float a0 = (kCell + h1) * 4.0, H = 1.6 + 2.6 * h2, cm = 0.25 + 0.65 * h3, x = (kA - a0) / H;',
+        '    float cT = cm * (1.0 - x * x);',
+        '    if (cT <= 0.0) continue;',
+        '    float d = (kC - cT) * 1.3, w = 0.11 + 0.05 * h1;',
+        '    float tr = 1.0 - kSs(w * 0.25, w + kPx, abs(d));',
+        '    tr *= 0.6 + 0.4 * wNoise(vec2(d * 90.0, kA * 0.8) + kCell * 13.0);',
+        '    tr *= 0.7 + 0.3 * wNoise(vec2(kA * 0.9, kCell * 5.0));',
+        '    kTr = max(kTr, tr * (0.4 + 0.35 * h2) * (1.0 - 0.7 * kSs(0.3, 1.0, abs(x))));',
+        '  }',
+        '  kRub = max(kRub, kTr) + 0.05 + 0.08 * kNear;',
+        '  diffuseColor.rgb *= 1.0 - kRub;',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.058, 0.056), kSs(0.2, 0.6, kTr) * 0.25);',
+        // dust and grit gathered at the back of the kerb and on its rounded back edge, and a
+        // general grime that varies over a few metres
+        '  float kDust = kSs(0.75, 1.0, kC) * (0.35 + 0.65 * wNoise(kW * 2.2 + 5.0)) * (kRed ? 0.25 : 1.0);',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.325, 0.3) * (0.85 + 0.3 * wNoise(kW * 30.0)), kDust * 0.4);',
+        '  float kGrime = wNoise(kW * 0.35) * 0.6 + wNoise(kW * 1.3) * 0.4;',
+        '  diffuseColor.rgb *= mix(0.84, 1.0, kGrime);',
+      ].join('\n'))
+        // the paint is a satin coat; rubber, chips and dust are duller, the grooves dullest
+        .replace('#include <roughnessmap_fragment>', [
+        '#include <roughnessmap_fragment>',
+        '  roughnessFactor = mix(0.5, 0.64, kGrime) + 0.08 * (1.0 - kRh) * kRk + 0.12 * (kGrit - 0.5);',
+        '  roughnessFactor = mix(roughnessFactor, 0.86, max(kChip, kDust * 0.8));',
+        '  roughnessFactor = mix(roughnessFactor, 0.78, clamp(kRub * 1.4, 0.0, 1.0));',
+      ].join('\n'))
+        // the relief: ribs (along) and the paint's grit (both ways) as slopes in the kerb's own
+        // frame, the grit read from the noise a few centimetres and a few millimetres across
+        .replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '#if defined( USE_NORMALMAP_TANGENTSPACE )',
+        '  {',
+        '    vec2 kG = vec2(-kRibS, 0.0);',
+        '    float kGk = 1.0 - kSs(0.004, 0.014, kPx), kGk2 = 1.0 - kSs(0.0012, 0.004, kPx);',
+        '    if (kGk > 0.0) {',
+        '      vec2 p1 = vec2(kA, kC * 1.3) * 70.0;',
+        '      float n0 = wNoise(p1), nx = wNoise(p1 + vec2(0.5, 0.0)), ny = wNoise(p1 + vec2(0.0, 0.5));',
+        '      kG -= vec2(nx - n0, ny - n0) * 140.0 * 0.0011 * kGk;',
+        '      if (kGk2 > 0.0) { vec2 p2 = p1 * 3.7 + 17.0; float m0 = wNoise(p2), mx = wNoise(p2 + vec2(0.5, 0.0)), my = wNoise(p2 + vec2(0.0, 0.5));',
+        '        kG -= vec2(mx - m0, my - m0) * 518.0 * 0.00035 * kGk2; }',
+        '    }',
+        '    normal = normalize(normal + tbn[0] * kG.x + tbn[1] * kG.y);',
+        '  }',
+        '#endif',
       ].join('\n'));
+    });
+  }
+  // Run-off paint (the green strip behind the kerbs, the red and white bands): a coat rolled onto
+  // asphalt, so it takes the road's own grain: the stones' tops carry the paint, the gaps between
+  // them stay dark, and the asphalt's relief lights through it. Over that: a tone that varies as a
+  // hand-rolled coat does, paint faded and greyed in patches by sun and tyres, rubber from cars
+  // running wide, and dust gathered toward its outer edge. No holes punched through (the road
+  // paint's pits read as confetti over a strip this wide).
+  // The geometry's uv is world x/9, z/9 and the asphalt maps repeat 9/2: the road's own 2 m tile.
+  function runPaintWear(m) {
+    return ext(m, 'runpaint', sh => {
+      sh.vertexShader = '#define R3_ZK 1.006\n' + sh.vertexShader;
+      sh.fragmentShader = NOISE + '\n' + sh.fragmentShader
+        .replace('#include <logdepthbuf_fragment>', '#include <logdepthbuf_fragment>\n#if defined( USE_LOGDEPTHBUF ) && defined( USE_LOGDEPTHBUF_EXT )\n  gl_FragDepthEXT -= 0.0012;\n#endif')
+        .replace('#include <map_fragment>', [
+        '#ifdef USE_MAP',
+        // (the photo is read for its light and dark only: where the stones stand and where the gaps are)
+        '  float rpL = dot(texture2D(map, vMapUv).rgb, ' + LUM + ');',
+        '#else',
+        '  float rpL = 0.3;',
+        '#endif',
+      ].join('\n'))
+        .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        '  vec2 rpW = vFogWorld.xz;',
+        '  diffuseColor.rgb *= mix(0.38, 1.12, smoothstep(0.04, 0.36, rpL));',
+        '  diffuseColor.rgb *= 0.92 + 0.1 * wNoise(rpW * 0.9) + 0.05 * wNoise(rpW * 4.0);',
+        // faded and greyed by sun and wear, in drifts a few metres long
+        '  float rpFade = smoothstep(0.45, 0.85, wNoise(rpW * 0.22 + 4.0) * 0.6 + wNoise(rpW * 1.1) * 0.4);',
+        '  float rpLum = dot(diffuseColor.rgb, ' + LUM + ');',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(rpLum) * 1.25 + 0.02, rpFade * 0.35);',
+        // rubber: streaks and smears where cars run wide over it
+        '  float rpR = smoothstep(0.62, 0.82, wNoise(rpW * 0.35 + 17.0)) * (0.5 + 0.5 * wNoise(rpW * 7.0));',
+        '  diffuseColor.rgb *= 1.0 - rpR * 0.45;',
+        // grit and dust: fine pale speckle, heavier in patches
+        '  float rpD = smoothstep(0.55, 0.9, wNoise(rpW * 0.5 + 9.0)) * 0.3 + 0.12 * smoothstep(0.7, 0.9, wNoise(rpW * 160.0));',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.36, 0.32), rpD);',
+      ].join('\n'))
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(0.58 + 0.25 * rpFade + 0.2 * rpD + 0.12 * rpR + 0.15 * (0.3 - rpL), 0.45, 0.95);');
+    });
+  }
+  // Artificial grass, as laid behind the kerbs of park circuits: synthetic blades tufted in rows a
+  // couple of centimetres apart, a bluish green less even than a lawn, dark rubber and sand infill
+  // showing between the tufts, blades combed flat and paler where cars run over it, and the seams
+  // between rolls. All of it from noise read in world space; the noise texture's own mip levels
+  // blur the finest of it away with distance, so it never sparkles. uv.y runs across the strip,
+  // a unit to 2 m.
+  function astroWear(m) {
+    return ext(m, 'astro', sh => {
+      sh.fragmentShader = NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        '  vec2 asW = vFogWorld.xz; float asPx = max(length(fwidth(asW)), 1e-5);',
+        '  float asM = wNoise(asW * 0.25) * 0.55 + wNoise(asW * 0.9 + 3.0) * 0.45;',
+        '  vec3 asC = mix(vec3(0.022, 0.062, 0.03), vec3(0.042, 0.11, 0.048), asM);',
+        // the blades: fine bright and dark flecks, finer still close up
+        '  float asB = wNoise(asW * 180.0) * 0.55 + wNoise(asW * 520.0 + 7.0) * 0.45;',
+        '  float asL = wNoise(vec2(vMapUv.y * 2.0 * 220.0, vMapUv.x * 4.0 * 30.0)) * 0.6 + wNoise(vec2(vMapUv.y * 2.0 * 610.0, vMapUv.x * 4.0 * 70.0) + 9.0) * 0.4;',
+        '  asC *= (0.5 + 1.0 * asB) * (0.6 + 0.8 * asL);',
+        // tufted rows along the roll (uv.x along the strip), fading where a pixel cannot hold one
+        '  float asRow = fract(vMapUv.y * 2.0 / 0.019), asRk = 1.0 - smoothstep(0.004, 0.012, asPx);',
+        '  asC *= 1.0 - 0.18 * asRk * (1.0 - smoothstep(0.0, 0.35, min(asRow, 1.0 - asRow)));',
+        // infill between the tufts: black rubber crumb and pale sand
+        '  float asI = wNoise(asW * 260.0 + 13.0);',
+        '  asC = mix(asC, vec3(0.018), smoothstep(0.72, 0.84, asI) * 0.6);',
+        '  asC = mix(asC, vec3(0.22, 0.2, 0.15), smoothstep(0.8, 0.92, wNoise(asW * 140.0 + 41.0)) * 0.35);',
+        // combed flat and pale where cars run over it (most near the kerb), with tyre tracks
+        '  float asNear = 1.0 - smoothstep(0.1, 0.7, vMapUv.y * 2.0);',
+        '  float asF = smoothstep(0.5, 0.8, wNoise(vec2(vMapUv.y * 9.0, vMapUv.x * 0.6) + 5.0)) * (0.4 + 0.6 * asNear);',
+        '  asC = mix(asC, vec3(0.06, 0.1, 0.065), asF * 0.35);',
+        '  asC *= 1.0 - 0.3 * smoothstep(0.7, 0.88, wNoise(vec2(vMapUv.y * 14.0, vMapUv.x * 0.25) + 23.0)) * asNear;',
+        // a seam between rolls every 2 m across, a thin darker line
+        '  float asS = abs(fract(vMapUv.y + 0.37) - 0.5) * 2.0;',
+        '  asC *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.006 + asPx * 0.6, asS)) * (1.0 - smoothstep(0.02, 0.06, asPx));',
+        '  diffuseColor.rgb = asC;',
+      ].join('\n'))
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(0.94 - 0.12 * asF + 0.06 * (asB - 0.5), 0.7, 1.0);');
     });
   }
   // Road paint: worn through to the asphalt where wheels cross it, with dirt and rubber.
@@ -901,5 +1054,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { setFlood, flood: FLOOD, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, zinc: zincTone, barrier: barrierWear } };
+  F1.R3S = { setFlood, flood: FLOOD, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear } };
 })(typeof window !== 'undefined' ? window : globalThis);
