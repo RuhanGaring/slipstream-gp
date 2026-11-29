@@ -1,0 +1,138 @@
+<!doctype html><html><body style="margin:0;background:#8fb0d0">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","ez":"./node_modules/@dgreenheck/ez-tree/build/ez-tree.es.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { Tree } from 'ez';
+// --- a level per branch vertex: wrap generateBranch (each call pushes only its own branch's rings)
+const gb = Tree.prototype.generateBranch;
+Tree.prototype.generateBranch = function (branch) { const v0 = this.branches.verts.length / 3; gb.call(this, branch); const v1 = this.branches.verts.length / 3; (this.__lvl || (this.__lvl = [])).push([v0, v1, branch.level]); };
+// atlas cells (u0, v0, u1, v1) in uv space (v up; the canvas's top row is v = 1)
+const CELL = { oak: [0, 0.5, 0.5, 1], ash: [0.5, 0.5, 1, 1], pine: [0, 0, 0.5, 0.5] };
+const BARK = { oak: [0.5, 0, 0.75, 0.5], pine: [0.75, 0, 1, 0.5] };
+const rngOf = s => () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function bakeOne(spec) {
+  const t = new Tree(); t.loadPreset(spec.preset); t.__lvl = [];
+  const deep = (o, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'object') deep(o[k], s[k]); else o[k] = s[k]; } };
+  deep(t.options, spec.opt || {}); t.options.seed = spec.seed; t.__lvl = []; t.generate();
+  const rnd = rngOf(spec.seed * 7 + 3);
+  const B = t.branchesMesh.geometry, L = t.leavesMesh.geometry;
+  // unit height, base at 0
+  const box = new THREE.Box3().setFromBufferAttribute(B.attributes.position).union(new THREE.Box3().setFromBufferAttribute(L.attributes.position));
+  const H = box.max.y - box.min.y, cx = 0, cz = 0, y0 = box.min.y;
+  const norm = (g) => { const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setXYZ(k, (p.getX(k) - cx) / H, (p.getY(k) - y0) / H, (p.getZ(k) - cz) / H); };
+  norm(B); norm(L);
+  // ---- leaves: crown volume, bent normals, occlusion, colour jitter, detail distance
+  const lp = L.attributes.position, ln = L.attributes.normal, lu = L.attributes.uv, nq = lp.count / 4;
+  const cen = []; let mx = 0, my = 0, mz = 0;
+  for (let q = 0; q < nq; q++) { let x = 0, y = 0, z = 0; for (let v = 0; v < 4; v++) { x += lp.getX(q * 4 + v) / 4; y += lp.getY(q * 4 + v) / 4; z += lp.getZ(q * 4 + v) / 4; } cen.push([x, y, z]); mx += x / nq; my += y / nq; mz += z / nq; }
+  let rx = 0, ry = 0, rz = 0; for (const c of cen) { rx = Math.max(rx, Math.abs(c[0] - mx)); ry = Math.max(ry, Math.abs(c[1] - my)); rz = Math.max(rz, Math.abs(c[2] - mz)); }
+  const rh = Math.max(rx, rz) * 0.92 + 1e-4; ry = ry * 0.92 + 1e-4;
+  let ylo = 1e9, yhi = -1e9; for (const c of cen) { ylo = Math.min(ylo, c[1]); yhi = Math.max(yhi, c[1]); }
+  const cell = CELL[spec.leaf], N = { p: [], n: [], u: [], c: [], l: [], w: [] }, I = [];
+  for (let q = 0; q < nq; q++) {
+    const c = cen[q], dx = (c[0] - mx) / rh, dy = (c[1] - my) / ry, dz = (c[2] - mz) / rh, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const out = new THREE.Vector3(dx, dy * 0.8 + 0.25, dz).normalize();
+    // occlusion: deep inside and low in the crown darker, the outer shell lighter
+    const hfr = (c[1] - ylo) / Math.max(1e-4, yhi - ylo);
+    const ao = (0.38 + 0.62 * sm(0.15, 1.0, d)) * (0.72 + 0.28 * hfr);
+    // per card tint: a little more yellow or blue-green, lighter or darker (each leaf cluster its own)
+    const j = rnd(), lk = 0.86 + rnd() * 0.28, tr = 1 + (j - 0.5) * 0.16, tb = 1 - (j - 0.5) * 0.18;
+    const main = d > 0.62 || rnd() < 0.3; // the shell and a share of the fill stay at any distance
+    const lod = main ? 1e9 : 45 + rnd() * 50;
+    const base = N.p.length / 3;
+    for (let v = 0; v < 4; v++) {
+      const k = q * 4 + v, n0 = new THREE.Vector3(ln.getX(k), ln.getY(k), ln.getZ(k));
+      // a card's own facing a quarter, the crown's rounded volume three quarters
+      const nb = n0.multiplyScalar(n0.dot(out) < 0 ? -0.25 : 0.25).add(out.clone().multiplyScalar(0.75)).normalize();
+      N.p.push(lp.getX(k), lp.getY(k), lp.getZ(k)); N.n.push(nb.x, nb.y, nb.z);
+      N.u.push(cell[0] + lu.getX(k) * (cell[2] - cell[0]), cell[1] + lu.getY(k) * (cell[3] - cell[1]));
+      N.c.push(ao * lk * tr, ao * lk, ao * lk * tb); N.l.push(lod);
+      // wind: the crown's outer cards move most, the leaf's tip more than its stem
+      N.w.push(0.35 + 0.65 * Math.min(1, d) + (lu.getY(k) > 0.5 ? 0.3 : 0));
+    }
+    const li = L.index.array; // EZ's quad indices: i, i+1, i+2, i, i+2, i+3
+    I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    void li;
+  }
+  const leafN = I.length;
+  // ---- bark: per level occlusion and detail distance, uvs into the bark strip
+  const bp = B.attributes.position, bn = B.attributes.normal, bu = B.attributes.uv, lv = new Uint8Array(bp.count);
+  for (const [a, b, l] of t.__lvl) lv.fill(l, a, b);
+  const bark = BARK[spec.bark], bb = N.p.length / 3;
+  for (let k = 0; k < bp.count; k++) {
+    N.p.push(bp.getX(k), bp.getY(k), bp.getZ(k)); N.n.push(bn.getX(k), bn.getY(k), bn.getZ(k));
+    N.u.push(bark[0] + bu.getX(k) * (bark[2] - bark[0]), bark[1] + 0.02 + bu.getY(k) * (bark[3] - bark[1] - 0.04));
+    const y = bp.getY(k), ao = (0.55 + 0.45 * sm(0, 0.35, y)) * (lv[k] >= 2 ? 0.8 : 1);
+    N.c.push(ao, ao, ao); N.l.push(lv[k] <= 1 ? 1e9 : lv[k] === 2 ? 140 : 60); N.w.push(lv[k] * 0.3);
+  }
+  const bi = B.index.array, trunkTri = [];
+  for (let k = 0; k < bi.length; k += 3) { I.push(bb + bi[k], bb + bi[k + 1], bb + bi[k + 2]); }
+  // ---- lighter models from the same tree: a spread-out share of its leaves (each leaf is a crossed
+  // pair of cards), grown so the crown keeps its mass, and the trunk with its main limbs
+  const pairs = nq / 2, pc = []; for (let q = 0; q < pairs; q++) pc.push(cen[q * 2]);
+  const pick = n => { // farthest-point sampling over the leaves' centres
+    n = Math.min(n, pairs); const sel = [Math.floor(rnd() * pairs)], dmin = new Float32Array(pairs).fill(1e9);
+    while (sel.length < n) { const l = pc[sel[sel.length - 1]]; let bi = 0, bd = -1; for (let q = 0; q < pairs; q++) { const c = pc[q], d = (c[0] - l[0]) ** 2 + (c[1] - l[1]) ** 2 + (c[2] - l[2]) ** 2; if (d < dmin[q]) dmin[q] = d; if (dmin[q] > bd) { bd = dmin[q]; bi = q; } } sel.push(bi); }
+    return sel;
+  };
+  const lighter = (n, grow, barkLvl, low) => {
+    const sel = pick(n), k0 = Math.min(4.2, Math.sqrt(nq / sel.length) * grow), base = N.p.length / 3, idx = [];
+    for (const q2 of sel) for (const q of [q2 * 2 + (rnd() < 0.5 ? 0 : 1)]) {
+      const c = cen[q], b0 = N.p.length / 3;
+      for (let v = 0; v < 4; v++) {
+        const s0 = q * 4 + v; // the source vertex's slot in the leaf arrays of the full model
+        const px = N.p[s0 * 3], py = N.p[s0 * 3 + 1], pz = N.p[s0 * 3 + 2];
+        // grow about the leaf's stem end (its lower edge: uv.y 0), not its middle, so it stays on its twig
+        N.p.push(c[0] + (px - c[0]) * k0, c[1] + (py - c[1]) * k0, c[2] + (pz - c[2]) * k0);
+        N.n.push(N.n[s0 * 3], N.n[s0 * 3 + 1], N.n[s0 * 3 + 2]); N.u.push(N.u[s0 * 2], N.u[s0 * 2 + 1]);
+        N.c.push(N.c[s0 * 3], N.c[s0 * 3 + 1], N.c[s0 * 3 + 2]); N.l.push(1e9); N.w.push(N.w[s0]);
+      }
+      idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+    }
+    if (low) idx.push(...lowTrunk());
+    else for (let k = leafN; k < I.length; k += 3) if (lv[I[k] - bb] <= barkLvl) idx.push(I[k], I[k + 1], I[k + 2]);
+    return idx;
+  };
+  // a three-sided trunk of three segments for the far model, following the real trunk's centre
+  // line (the trunk's rings: level 0 vertices, segments per ring) and its radius, tapering
+  const lowTrunk = () => {
+    const segs = t.options.branch.segments[0], idx = [], t0 = t.__lvl.find(e => e[2] === 0);
+    if (!t0) return idx;
+    const ringN = Math.floor((t0[1] - t0[0]) / segs), rings = [];
+    for (let r = 0; r < ringN; r++) { let x = 0, y = 0, z = 0; for (let j = 0; j < segs; j++) { const k = t0[0] + r * segs + j; x += bp.getX(k) / segs; y += bp.getY(k) / segs; z += bp.getZ(k) / segs; } let rad = 0; for (let j = 0; j < segs; j++) { const k = t0[0] + r * segs + j; rad += Math.hypot(bp.getX(k) - x, bp.getZ(k) - z) / segs; } rings.push([x, y, z, rad]); }
+    const pickR = [0, Math.round(ringN * 0.33), Math.round(ringN * 0.66), ringN - 1].map(r => rings[Math.min(ringN - 1, Math.max(0, r))]);
+    const base = N.p.length / 3, bark = BARK[spec.bark];
+    pickR.forEach((rg, ri) => { for (let j = 0; j <= 3; j++) { const an = j / 3 * Math.PI * 2, nx = Math.cos(an), nz = Math.sin(an), rr = rg[3] * 1.15;
+      N.p.push(rg[0] + nx * rr, rg[1], rg[2] + nz * rr); N.n.push(nx, 0, nz); N.u.push(bark[0] + j / 3 * (bark[2] - bark[0]), bark[1] + 0.02 + (ri / 3) * (bark[3] - bark[1] - 0.04)); const ao = 0.55 + 0.45 * Math.min(1, rg[1] / 0.35); N.c.push(ao, ao, ao); N.l.push(1e9); N.w.push(0); } });
+    for (let ri = 0; ri < 3; ri++) for (let j = 0; j < 3; j++) { const a = base + ri * 4 + j, b2 = a + 1, c = a + 4, d = c + 1; idx.push(a, c, b2, b2, c, d); }
+    return idx;
+  };
+  const isPine = spec.leaf === 'pine';
+  const mid = lighter(isPine ? 300 : 150, isPine ? 0.72 : 0.62, isPine ? 0 : 1), far = lighter(isPine ? 46 : 34, isPine ? 0.8 : 0.7, 0, true);
+  return { name: spec.name, kind: spec.kind, p: N.p, n: N.n, u: N.u, c: N.c, l: N.l, w: N.w, i: I, mid, far, leafN, midTris: mid.length / 3, nv: N.p.length / 3, tris: I.length / 3, farTris: far.length / 3, aspect: (2 * rh) };
+}
+const f32 = a => { const b = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (let k = 0; k < b.length; k += 32768) s += String.fromCharCode.apply(null, b.subarray(k, k + 32768)); return btoa(s); };
+const u32 = a => { const b = new Uint8Array(new Uint32Array(a).buffer); let s = ''; for (let k = 0; k < b.length; k += 32768) s += String.fromCharCode.apply(null, b.subarray(k, k + 32768)); return btoa(s); };
+window.bake = specs => specs.map(s => { const r = bakeOne(s); return { name: r.name, kind: r.kind, nv: r.nv, tris: r.tris, midTris: r.midTris, farTris: r.farTris, aspect: r.aspect, p: f32(r.p), n: f32(r.n), u: f32(r.u), c: f32(r.c), l: f32(r.l), w: f32(r.w), i: u32(r.i), mid: u32(r.mid), far: u32(r.far) }; });
+// --- a preview with a game-like material (atlas, occlusion colours, cut-out)
+window.preview = async (specs, mode) => {
+  const R = window.__R || (window.__R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
+  R.setSize(1600, 900); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.AgXToneMapping; R.shadowMap.enabled = true; document.body.appendChild(R.domElement);
+  const tex = await new THREE.TextureLoader().loadAsync('out/eztrees.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
+  const sc = new THREE.Scene(); sc.background = new THREE.Color('#a8c4dc');
+  sc.add(new THREE.HemisphereLight('#cfe3ff', '#59603f', 1.1)); const s = new THREE.DirectionalLight('#fff1dc', 3.2); s.position.set(30, 45, 25); s.castShadow = true; s.shadow.mapSize.set(2048, 2048); Object.assign(s.shadow.camera, { left: -60, right: 60, top: 40, bottom: -10 }); sc.add(s);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: '#56663a' })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; sc.add(g);
+  specs.forEach((sp, i) => {
+    const r = bakeOne(sp), ge = new THREE.BufferGeometry();
+    ge.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(r.u, 2)); ge.setAttribute('color', new THREE.Float32BufferAttribute(r.c, 3));
+    ge.setIndex(mode === 'far' ? r.far : mode === 'mid' ? r.mid : r.i);
+    const m = new THREE.Mesh(ge, mat); const h = sp.kind === 'fir' ? 14 : 11; m.scale.setScalar(h); m.position.x = (i - (specs.length - 1) / 2) * 13; m.castShadow = m.receiveShadow = true; sc.add(m);
+  });
+  const cam = new THREE.PerspectiveCamera(mode === 'close' ? 50 : 38, 16 / 9, 0.1, 1000);
+  if (mode === 'close') { cam.position.set(-6, 3, 14); cam.lookAt(-6, 6, 0); } else { cam.position.set(0, 6, 30 + specs.length * 5); cam.lookAt(0, 6, 0); }
+  R.render(sc, cam); return R.domElement.toDataURL('image/jpeg', 0.9);
+};
+window.ready = true;
+</script></body></html>

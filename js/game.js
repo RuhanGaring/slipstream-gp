@@ -2328,7 +2328,8 @@
         offlineRest = r && r.rest;
       }, () => {})],
       // GPU-compressed photo textures where the browser can take them, else the JPEG copies
-      [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? F1.R3T.ready(R3.renderer) : null)],
+      // (and the EZ-Tree models, js/r3-eztree.js, fetched alongside: the circuit is built with them)
+      [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? Promise.all([F1.R3T.ready(R3.renderer), F1.R3EzTree ? F1.R3EzTree.load() : null]) : null)],
       // the cars load (fetched, unpacked and decoded off the page) while the menus and the likely
       // circuit are built; the shaders wait for them
       [0.89, 'Preparing the cars', () => { const t0 = performance.now(); carsP = F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]).then(() => U.measure('boot: cars', t0)); }],

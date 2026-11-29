@@ -1044,6 +1044,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!root) return;
     const k = GFX.trees != null ? GFX.trees : DENS[GFX.scenery || 'full'] || 1;
     state.dens = [];
+    root.userData.ezDens = k;
     for (const o of root.children) {
       const n0 = o.userData.dens;
       if (n0) {
@@ -4558,6 +4559,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       mtLeaf.userData.patchExtra = MT.leafPatch; mtLeaf.userData.patchKey = 'mtree';
       if (!M.bark.map && T.has('bark')) { M.bark.map = T.photo('bark', [1, 3]); M.bark.color.set('#b7a894'); M.bark.needsUpdate = true; }
     }
+    // the EZ-Tree models (js/r3-eztree.js) when their bake loaded: near ring + mid and far tile models
+    const EZ = MT && F1.R3EzTree && F1.R3EzTree.ok ? F1.R3EzTree : null, EZV = EZ ? EZ.variants(conifer ? 'fir' : 'broad') : null;
+    const EZS = EZ && EZV.length ? EZ.ringSet(root, EZV, std) : null;
     const tiles = new Map();
     let items = W2.decor.filter(it => it.type === 'tree' || it.type === 'palm');
     if (avoid && avoid.length) items = items.filter(it => !avoid.some(f => Math.hypot(f.x - it.x, f.y - it.y) < f.r + (it.r || 3) * 0.7));
@@ -4596,23 +4600,39 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const trees = list.filter(i => i.type === 'tree'), palms = list.filter(i => i.type === 'palm');
       if (trees.length && MT) {
         // modelled trees (js/r3-modeltree.js): one leaf mesh and one bark mesh per variant
-        const VA = MT.variants(conifer ? 'fir' : 'broad'), groups = VA.map(() => []);
+        const VA = EZS ? EZV : MT.variants(conifer ? 'fir' : 'broad'), groups = VA.map(() => []);
         trees.forEach(it => groups[Math.floor(rnd() * VA.length)].push(it));
+        // (EZ trees: each tile's trees nearest the track first. The camera is nearly always on the
+        // track, so its draw runs front to back and the depth test turns away the leaf layers behind;
+        // and the scenery setting, which keeps a tile's first share, thins the far woods first)
+        if (EZS) { const loc = { i: -1 }; for (const g of groups) { for (const it of g) { if (it.td == null) { Tracks.locate(tr, it.x, it.y, null, loc); it.td = loc.i == null || loc.i < 0 ? 1e9 : Math.abs(loc.d); } } g.sort((u, v) => u.td - v.td); } }
         groups.forEach((g, vi) => {
           if (!g.length) return;
-          const leaves = new THREE.InstancedMesh(VA[vi].full, mtLeaf, g.length); leaves.customDepthMaterial = MT.depth(mtLeaf.map);
-          const leavesF = new THREE.InstancedMesh(VA[vi].far, mtLeaf, g.length); leavesF.customDepthMaterial = leaves.customDepthMaterial;
+          // (EZ trees: the tile holds only the far model; the near and mid rings draw the rest)
+          const lm = EZS ? EZ.material('far', std) : mtLeaf;
+          const leaves = EZS ? null : new THREE.InstancedMesh(VA[vi].full, lm, g.length); if (leaves) leaves.customDepthMaterial = MT.depth(mtLeaf.map);
+          const leavesF = new THREE.InstancedMesh(VA[vi].far, lm, g.length); leavesF.customDepthMaterial = EZS ? EZ.depth('far') : leaves.customDepthMaterial;
           g.forEach((it, k) => {
             const H = it.shrub ? 1.5 + rnd() * 3 : (conifer ? 6 + it.r * 2.1 : 5 + it.r * 1.55) * (conifer ? 0.65 + rnd() * 0.7 : 0.6 + rnd() * 0.8), wk = it.shrub ? 1.3 + rnd() * 0.9 : conifer ? 0.9 + rnd() * 0.25 : 0.85 + rnd() * 0.35;
+            const wkE = EZS ? (it.shrub ? 1.4 + rnd() * 0.5 : 0.9 + rnd() * 0.25) : wk;
             const gy = Tracks.groundAt(tr, it.x, it.y);
-            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wk, H, H * wk); tmp.updateMatrix();
-            leaves.setMatrixAt(k, tmp.matrix); leavesF.setMatrixAt(k, tmp.matrix);
+            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); tmp.updateMatrix();
+            if (leaves) leaves.setMatrixAt(k, tmp.matrix); leavesF.setMatrixAt(k, tmp.matrix);
             // per tree colour: spruce near-black blue-green; broadleaf from yellow-green to deep green, a few copper or pale ones
             if (conifer && !it.shrub) c.setHSL(0.36 + rnd() * 0.08, 0.2 + rnd() * 0.14, 0.56 + (rnd() - 0.5) * 0.16);
             else { const q = rnd(); c.setHSL(q < 0.05 ? 0.04 : q < 0.13 ? 0.19 : 0.28 + (rnd() - 0.5) * 0.06, q < 0.05 ? 0.35 : 0.1 + rnd() * 0.18, q < 0.05 ? 0.55 : 0.66 + (rnd() - 0.5) * 0.34); }
-            leaves.setColorAt(k, c); leavesF.setColorAt(k, c);
+            // (the EZ trees' atlas is already coloured: their tint stays near white, a little warmer or
+            // cooler, lighter or darker; a few autumn-touched ones on the broadleaf circuits)
+            if (EZS) { const q = rnd(), l = it.shrub ? 0.85 + rnd() * 0.2 : 0.82 + rnd() * 0.3; if (!conifer && q < 0.04) c.setRGB(1.18 * l, 0.92 * l, 0.62 * l); else { const w = (rnd() - 0.5) * 0.14; c.setRGB(l * (1 + w), l, l * (1 - w * 1.2)); } }
+            if (leaves) leaves.setColorAt(k, c); leavesF.setColorAt(k, c);
+            // (a shrub keeps its mid model up close: the full one's thousands of triangles would be lost
+            // on a bush a few metres high, and the forests' skirts hold hundreds of them)
+            if (EZS) EZ.addTree(EZS, vi, it.x, it.y, tmp.matrix, c, k, g.length, it.shrub);
           });
-          for (const m of [leaves, leavesF]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dens = g.length; root.add(m); }
+          for (const m of leaves ? [leaves, leavesF] : [leavesF]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dens = g.length; root.add(m); }
+          // (the far EZ trees take no shadow: at that range the soft-shadow lookups on their many leaf
+          // cards cost a millisecond on a forested circuit and change nothing a pixel can show)
+          if (EZS) { leavesF.receiveShadow = false; return; }
           // near and far models of this tile, switched by the camera's distance each frame (treeLod)
           const bs = leaves.boundingSphere; (root.userData.treeLod || (root.userData.treeLod = [])).push({ c: bs.center.clone(), r: bs.radius, near: [leaves], far: [leavesF], isNear: null });
         });
@@ -7419,6 +7439,7 @@ void main() {
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
+    if (F1.R3EzTree) F1.R3EzTree.ringUpdate(state.root, camera, clock, state.root ? state.root.userData.ezDens || 1 : 1);
     const tunK = tunnelLight(dt);
     if (F1.R3S && F1.R3S.U.uGSatTrk) F1.R3S.U.uGSatTrk.value = grassSatOf(state.tr);
     if (state.calExp && state.base && !state.todOn && (state.rainS || 0) < 0.05 && ++state.calExp > 4) { state.calExp = 0; try { rigExposure(); } catch (e) { G.__rigErr = String(e && e.stack || e); } }
