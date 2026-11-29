@@ -440,10 +440,11 @@
     return 'paint'; // liveries, decals, details, generics, numbers, the T-cam pod
   }
   const SURF = {
-    // gloss livery: a dielectric base coat under a clear coat
-    paint: { metalness: 0, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.06 },
+    // gloss livery: a dielectric base coat under a clear coat (a touch satin, its sky reflection a
+    // little under full: a race car's coat is dulled by dust, wax haze and fine wear)
+    paint: { metalness: 0, roughness: 0.47, clearcoat: 1, clearcoatRoughness: 0.085, envMapIntensity: 0.88 },
     // carbon fibre: resin-filled weave under a clear resin coat
-    carbon: { metalness: 0, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.18 },
+    carbon: { metalness: 0, roughness: 0.49, clearcoat: 0.6, clearcoatRoughness: 0.21, envMapIntensity: 0.88 },
     tyre: { metalness: 0, roughness: 0.86 },
     rim: { metalness: 0.75, roughness: 0.36, clearcoat: 0.3, clearcoatRoughness: 0.3 },
     disc: { metalness: 0.6, roughness: 0.55 },
@@ -693,7 +694,7 @@
   }
   const meta2 = MD => (MD.meta.shadow ? MD.C.geo(MD.meta.shadow) : MD.farG[0][0]);
   function farMaterial(MD, decal) {
-    const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide, transparent: decal });
+    const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 0.9, side: THREE.DoubleSide, transparent: decal });
     if (decal) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
     m.name = 'far' + (decal ? '_decal' : '');
     m.userData.carAO = { lift: 0, k: 0.55 };
