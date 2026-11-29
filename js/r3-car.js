@@ -372,10 +372,10 @@
     const key = id + '|' + (team.hue || 0);
     if (built.has(key)) return built.get(key);
     const C = CM.get(id), meta = C.meta;
-    const mats = meta.mats.map(o => carMat(o, C, team.hue || 0));
+    const mats = meta.mats.map(o => carMat(o, C, team.hue || 0, bodyU(key)));
     const part = p => ({ G: C.geo(p), m: p.m });
     const MD = {
-      id, C, meta, mats, hue: team.hue || 0,
+      id, key, C, meta, mats, hue: team.hue || 0,
       lods: meta.lods.map(L => ({
         body: L.body.map(part),
         wheels: Object.fromEntries(Object.entries(L.wheels).map(([k, w]) => [k, { c: w.c, r: w.r, w: w.w, q: w.q || [0, 0, 0, 1], parts: w.parts.map(part), hub: (w.hub || []).map(part) }])),
@@ -630,7 +630,42 @@
         '    vec3 tyAx = normalize(vTyAx) * sign(vTyP.z + 1e-6), tySh = normalize(tyNn.x * normalize(vTyRad) + tyNn.y * tyAx); tySh *= sign(dot(tySh, normal) + 1e-4);',
         '    normal = normalize(mix(mix(normal, tyRn, smoothstep(0.35, 0.95, tyTread)), tySh, tyShape)); }'].join('\n'));
   }
-  function carMat(o, C, hue) {
+  // Body shading tweaks (the F7 panel, js/r3-tyretune.js): per team (a car model in a team's hue),
+  // on top of the values for all cars. Every body material of a car (not its tyres, rims or discs)
+  // reads its team's uniforms, at the near, mid and far levels alike, so a change shows at once.
+  //   uBdA: sun highlight (x), sky reflection (x), clear coat (x), clear coat roughness (+)
+  //   uBdB: roughness (+), metalness (+), colour brightness (x), colour saturation (x)
+  //   uBdC: sunlit diffuse light (x), shade diffuse light (x)
+  const BODY_DEF = { spec: 1, env: 1, cc: 1, ccr: 0, rough: 0, metal: 0, bright: 1, sat: 1, sun: 1, shade: 1 }, BODY_ADD = { ccr: 1, rough: 1, metal: 1 };
+  const BODY = new Map(), BODY_CAR = new Map(), BODY_ALL = Object.assign({}, BODY_DEF);
+  const bodyKey = team => team.car + '|' + (team.hue || 0);
+  function bodyApply(key) {
+    const u = BODY.get(key); if (!u) return;
+    const c = BODY_CAR.get(key) || {}, v = {};
+    for (const k in BODY_DEF) { const b = c[k] != null ? c[k] : BODY_DEF[k]; v[k] = BODY_ADD[k] ? BODY_ALL[k] + b : BODY_ALL[k] * b; }
+    u.uBdA.value.set(v.spec, v.env, v.cc, v.ccr); u.uBdB.value.set(v.rough, v.metal, v.bright, v.sat); u.uBdC.value.set(v.sun, v.shade, 0, 0);
+  }
+  function bodyU(key) {
+    if (!BODY.has(key)) { BODY.set(key, { uBdA: { value: new THREE.Vector4() }, uBdB: { value: new THREE.Vector4() }, uBdC: { value: new THREE.Vector4() } }); bodyApply(key); }
+    return BODY.get(key);
+  }
+  // team null: the values for all cars
+  function bodyTune(team, vals) {
+    if (!team) { Object.assign(BODY_ALL, vals); for (const k of BODY.keys()) bodyApply(k); return; }
+    const key = bodyKey(team); BODY_CAR.set(key, Object.assign(BODY_CAR.get(key) || {}, vals)); bodyApply(key);
+  }
+  function bodyPatch(sh, U) {
+    Object.assign(sh.uniforms, U);
+    sh.fragmentShader = 'uniform vec4 uBdA; uniform vec4 uBdB; uniform vec4 uBdC;\n' + sh.fragmentShader
+      // (the colour after its texture and hue turn, before the cockpit's own)
+      .replace('#include <color_fragment>', '  { float bdL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = max(mix(vec3(bdL), diffuseColor.rgb, uBdB.w) * uBdB.z, 0.0); }\n#include <color_fragment>')
+      .replace('#include <lights_physical_fragment>', '  roughnessFactor = clamp(roughnessFactor + uBdB.x, 0.0, 1.0); metalnessFactor = clamp(metalnessFactor + uBdB.y, 0.0, 1.0);\n#include <lights_physical_fragment>')
+      // (after every other setting of the clear coat: the far level's per-vertex one, the cockpit's)
+      .replace('#include <lights_fragment_begin>', '#ifdef USE_CLEARCOAT\n  material.clearcoat = clamp(material.clearcoat * uBdA.z, 0.0, 1.0); material.clearcoatRoughness = clamp(material.clearcoatRoughness + uBdA.w, 0.0525, 1.0);\n#endif\n#include <lights_fragment_begin>')
+      // (the clear coat's own highlight and reflection too: on the paint they are most of the gloss)
+      .replace('#include <aomap_fragment>', '  reflectedLight.directSpecular *= uBdA.x; reflectedLight.indirectSpecular *= uBdA.y; reflectedLight.directDiffuse *= uBdC.x; reflectedLight.indirectDiffuse *= uBdC.y;\n#ifdef USE_CLEARCOAT\n  clearcoatSpecularDirect *= uBdA.x; clearcoatSpecularIndirect *= uBdA.y;\n#endif\n#include <aomap_fragment>');
+  }
+  function carMat(o, C, hue, BU) {
     const T = i => (i >= 0 ? C.tex[i] : null), kind = surface(o.n);
     const p = Object.assign({
       color: new THREE.Color().setRGB(o.c[0], o.c[1], o.c[2]), map: T(o.map), normalMap: o.ns ? T(o.nmap) : null,
@@ -654,7 +689,7 @@
     m.userData.patchExtra = sh => {
       // (not on the wheels: the cockpit's region is in the car's frame, but a wheel's mesh sits in its
       // own, where the region's hard edges fell across the tyre as a line)
-      if (kind !== 'tyre' && kind !== 'rim' && kind !== 'disc') cockpitPatch(sh, kind === 'paint');
+      if (kind !== 'tyre' && kind !== 'rim' && kind !== 'disc') { cockpitPatch(sh, kind === 'paint'); if (BU) bodyPatch(sh, BU); }
       if (kind === 'tyre') tyrePatch(sh, null);
       // a team running this car in its own colours: the base colour's hue turned (luma kept)
       if (turn) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', [
@@ -699,7 +734,7 @@
     m.name = 'far' + (decal ? '_decal' : '');
     m.userData.carAO = { lift: 0, k: 0.55 };
     m.userData.patchKey = 'farA' + (decal ? 'd' : '');
-    m.userData.patchExtra = sh => farPatch(sh, MD.farU, !decal);
+    m.userData.patchExtra = sh => { farPatch(sh, MD.farU, !decal); bodyPatch(sh, bodyU(MD.key)); };
     return m;
   }
   // one square chart per surface, each a power of two in size, sized by how much of the car it covers
@@ -2488,5 +2523,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { model: team => modelFor(team), thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { model: team => modelFor(team), bodyTune, BODY_DEF, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  // (the F7 panel's body values, loaded before this file was)
+  if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);

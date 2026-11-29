@@ -1,7 +1,9 @@
-// Tyre shader tuning panel. F7 shows or hides it. Every value of the tyre's shader (js/r3-tyre.js
-// SCHEMA), grouped, each with a slider and a number box (colours with a picker); changes show at once
-// on every car. Double-click a value's name to put it back to its default; a dot marks values that
-// differ from the defaults. Preview: pin the tyres' wear, show a compound, freeze the game.
+// Shader tuning panel. F7 shows or hides it. Tabs: Cars (each team's body shading, on top of the
+// values for all cars, and the tunnel's reflections), Tyres (every value of js/r3-tyre.js SCHEMA, with
+// a wear and compound preview), Light, Picture, Grass and Tracks (the scene's own values). Each value
+// has a slider and a number box (colours a picker); changes show at once. Double-click a name, or
+// its reset arrow, to put it back to its default; a value off its default is marked, and the tabs,
+// sections and team chips count them. A search box finds any value in any tab.
 // Save writes tyre-shader.json (all values) to the downloads folder, to be sent back and made the
 // defaults; Load reads such a file back in. The values also stay in this browser between visits,
 // until the defaults change.
@@ -88,13 +90,42 @@
     for (const d of defs) row(G2, 'satG_' + d.id, d.name, GR[d.id] || 1);
     row(G2, 'satG_gen', 'Generated circuits', 1);
   }
+  // The car bodies' shading (js/r3-car.js bodyTune): for all cars, then each team's own on top
+  // (multipliers multiply, the + values add). Everything but the tyres, rims and brake discs.
+  // (the defaults for all cars: the sun's highlight and the sky's reflection a little under full,
+  // the gloss read as a showroom's rather than a race car's in the open)
+  const BODY = [
+    ['spec', 'Sun highlight (specular, x)', 0, 2, 0.8], ['env', 'Sky reflection (x)', 0, 2, 0.85],
+    ['cc', 'Clear coat amount (x)', 0, 2, 1], ['ccr', 'Clear coat roughness (+)', -0.2, 0.6, 0],
+    ['rough', 'Roughness (+)', -0.4, 0.6, 0], ['metal', 'Metalness (+)', -0.5, 1, 0],
+    ['bright', 'Colour brightness (x)', 0.3, 2, 1], ['sat', 'Colour saturation (x)', 0, 2, 1],
+    ['sun', 'Sunlit light (x)', 0, 2, 1], ['shade', 'Shade light (x)', 0, 3, 1],
+  ];
+  const TEAMS = ((F1.Data && F1.Data.TEAMS) || []).filter(t => t.car);
+  {
+    const rows = [];
+    for (const [p, label, min, max, def] of BODY) rows.push({ group: 'Car body: all cars', key: 'bd__' + p, label, type: 'f', min, max, step: 0.005, def, bd: '', p });
+    for (const t of TEAMS) for (const [p, label, min, max] of BODY) {
+      const add = /^(ccr|rough|metal)$/.test(p);
+      rows.push({ group: 'Car body: ' + t.name + ' (' + t.car + ')', key: 'bd_' + t.id + '_' + p, label, type: 'f', min, max, step: 0.005, def: add ? 0 : 1, bd: t.id, p });
+    }
+    SC_SCHEMA.unshift(...rows);
+  }
+  function applyBody() {
+    const R = F1.R3Car; if (!R || !R.bodyTune) return;
+    const by = new Map();
+    for (const d of SC_SCHEMA) if (d.bd != null) { if (!by.has(d.bd)) by.set(d.bd, {}); by.get(d.bd)[d.p] = SC.values[d.key]; }
+    R.bodyTune(null, by.get('') || {});
+    for (const t of TEAMS) if (by.has(t.id)) R.bodyTune(t, by.get(t.id));
+  }
   const SC = { SCHEMA: SC_SCHEMA, DEFAULTS: Object.fromEntries(SC_SCHEMA.map(d => [d.key, d.def])), values: Object.fromEntries(SC_SCHEMA.map(d => [d.key, d.def])),
     set(o) { const U = F1.R3S && F1.R3S.U; for (const d of SC_SCHEMA) { if (!o || o[d.key] == null) continue; this.values[d.key] = d.type === 'c' ? String(o[d.key]) : +o[d.key];
         const uu = U && d.u && U[d.u]; if (!uu) continue;
         if (d.type === 'c') uu.value.set(this.values[d.key]); else if (d.c != null) uu.value.setComponent(d.c, this.values[d.key]); else uu.value = this.values[d.key]; }
       const P = F1.R3Post; if (P && P.Q) for (const d of SC_SCHEMA) if (d.q) P.Q[d.q] = this.values[d.key];
-      if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.Q) P.Q.aoK = this.values.ssao; } } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize)/.test(k)))]);
+      if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.Q) P.Q.aoK = this.values.ssao; }
+      applyBody(); } };
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {
@@ -110,42 +141,89 @@
     } catch (e) {}
   }
 
+  // ---- the panel ----
+  // Tabs by subject; on Cars a chip per team (and one for all cars) picks whose body values show.
+  // A search box finds a value in any tab. The header drags the panel; the minus folds it to its
+  // title. Where it stands, its tab and its team stay in this browser.
+  const UIKEY = 'slip_tyretune_ui';
+  const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', x: null, y: null, min: false }; } })();
+  const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
+  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['light', 'Light'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Grass/.test(d.group) ? 'grass'
+    : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
+
   const CSS = `
-  #tytune { position: fixed; top: 10px; right: 10px; width: 360px; max-height: calc(100vh - 20px); overflow: auto; z-index: 99999;
-    background: rgba(12,14,18,0.95); color: #e6e8eb; font: 12px/1.35 system-ui, "Segoe UI", sans-serif; border: 1px solid #2c323a;
-    border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
-  #tytune header { position: sticky; top: 0; background: #12161c; padding: 10px 12px 8px; border-bottom: 1px solid #2c323a; z-index: 1; }
-  #tytune h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; display: flex; justify-content: space-between; align-items: center; }
-  #tytune h3 small { font-weight: 400; color: #8a939e; }
-  #tytune .tt-bar { display: flex; flex-wrap: wrap; gap: 6px; }
-  #tytune button { background: #232a33; color: #e6e8eb; border: 1px solid #3a434e; border-radius: 5px; padding: 4px 9px; font: inherit; cursor: pointer; }
+  #tytune { --bg: rgba(13,15,19,0.96); --bg2: #161a21; --line: #262c35; --tx: #e6e8eb; --mut: #8a939e; --acc: #3d8bff; --chg: #f0b429;
+    position: fixed; top: 10px; right: 10px; width: 412px; max-height: calc(100vh - 20px); display: flex; flex-direction: column; z-index: 99999;
+    background: var(--bg); color: var(--tx); font: 12px/1.35 system-ui, "Segoe UI", sans-serif; border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,0.55); overflow: hidden; }
+  #tytune * { box-sizing: border-box; }
+  #tytune .tt-head { background: var(--bg2); border-bottom: 1px solid var(--line); padding: 8px 10px; cursor: move; user-select: none; }
+  #tytune .tt-title { display: flex; align-items: center; gap: 8px; }
+  #tytune .tt-title b { font-size: 13px; letter-spacing: 0.02em; flex: 1; }
+  #tytune .tt-title small { color: var(--mut); }
+  #tytune .tt-x { width: 24px; height: 22px; padding: 0; line-height: 1; text-align: center; }
+  #tytune .tt-tools { display: flex; gap: 6px; margin-top: 8px; cursor: default; }
+  #tytune .tt-tools input { flex: 1; min-width: 0; }
+  #tytune .tt-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; cursor: default; }
+  #tytune button { background: #232a33; color: var(--tx); border: 1px solid #3a434e; border-radius: 5px; padding: 4px 9px; font: inherit; cursor: pointer; }
   #tytune button:hover { background: #2d3641; }
-  #tytune button.tt-main { background: #1f6feb; border-color: #1f6feb; }
-  #tytune button.tt-on { background: #3a434e; border-color: #8a939e; }
-  #tytune details { border-bottom: 1px solid #222830; }
-  #tytune summary { padding: 8px 12px; cursor: pointer; font-weight: 600; color: #c9d1d9; user-select: none; }
-  #tytune .tt-rows { padding: 2px 12px 10px; }
-  #tytune .tt-row { display: grid; grid-template-columns: 1fr 96px 62px; gap: 6px; align-items: center; margin: 4px 0; }
-  #tytune .tt-row.tt-c { grid-template-columns: 1fr 40px 118px; }
-  #tytune .tt-row label { color: #aeb6bf; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #tytune .tt-row label.tt-chg::before { content: '\\25CF  '; color: #f0b429; }
-  #tytune input[type=range] { width: 96px; }
-  #tytune input[type=number], #tytune input[type=text] { width: 100%; box-sizing: border-box; background: #0b0d10; color: #e6e8eb; border: 1px solid #333b45; border-radius: 4px; padding: 2px 4px; font: inherit; }
+  #tytune button.tt-main { background: var(--acc); border-color: var(--acc); }
+  #tytune button.tt-on { background: #3a434e; border-color: var(--mut); }
+  #tytune .tt-msg { color: #7ee787; min-height: 1em; margin-top: 4px; font-size: 11px; }
+  #tytune.tt-min .tt-tools, #tytune.tt-min .tt-bar, #tytune.tt-min .tt-msg, #tytune.tt-min .tt-tabs, #tytune.tt-min .tt-body { display: none; }
+  #tytune .tt-tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--bg2); }
+  #tytune .tt-tab { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 2px 6px; color: var(--mut); }
+  #tytune .tt-tab:hover { background: #1c222a; color: var(--tx); }
+  #tytune .tt-tab.tt-act { color: var(--tx); border-bottom-color: var(--acc); }
+  #tytune .tt-tab i { font-style: normal; color: var(--chg); font-size: 10px; margin-left: 3px; }
+  #tytune .tt-body { overflow: auto; flex: 1; min-height: 0; }
+  #tytune .tt-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 12px 4px; }
+  #tytune .tt-chip { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 5px; border-radius: 12px; font-size: 11px; }
+  #tytune .tt-chip.tt-act { border-color: var(--acc); background: #1b2b45; }
+  #tytune .tt-chip s { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); display: inline-block; text-decoration: none; }
+  #tytune .tt-chip.tt-chg::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--chg); }
+  #tytune .tt-scope { display: flex; gap: 6px; align-items: center; padding: 4px 12px 2px; color: var(--mut); }
+  #tytune .tt-scope span { flex: 1; }
+  #tytune details { border-bottom: 1px solid #1e232b; }
+  #tytune summary { padding: 8px 12px; cursor: pointer; font-weight: 600; color: #c9d1d9; user-select: none; list-style: none; display: flex; gap: 6px; }
+  #tytune summary::before { content: '\\25B8'; color: var(--mut); }
+  #tytune details[open] > summary::before { content: '\\25BE'; }
+  #tytune summary em { color: var(--mut); font-style: normal; font-weight: 400; margin-left: auto; }
+  #tytune .tt-rows { padding: 0 12px 8px; }
+  #tytune .tt-row { display: grid; grid-template-columns: minmax(0,1fr) 112px 58px 16px; gap: 6px; align-items: center; margin: 3px 0; }
+  #tytune .tt-row.tt-c { grid-template-columns: minmax(0,1fr) 40px 118px 16px; }
+  #tytune .tt-row label { color: #aeb6bf; line-height: 1.2; overflow-wrap: anywhere; cursor: default; }
+  #tytune .tt-row.tt-chg label { color: var(--tx); }
+  #tytune .tt-row .tt-rs { visibility: hidden; color: var(--chg); cursor: pointer; text-align: center; font-size: 13px; }
+  #tytune .tt-row.tt-chg .tt-rs { visibility: visible; }
+  #tytune input[type=range] { -webkit-appearance: none; appearance: none; width: 112px; height: 4px; border-radius: 2px; margin: 0;
+    background: linear-gradient(90deg, var(--acc) var(--p, 0%), #333b46 var(--p, 0%)); }
+  #tytune .tt-chg input[type=range] { background: linear-gradient(90deg, var(--chg) var(--p, 0%), #333b46 var(--p, 0%)); }
+  #tytune input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #e6e8eb; border: 0; cursor: pointer; }
+  #tytune input[type=number], #tytune input[type=text], #tytune input[type=search] { width: 100%; background: #0b0d10; color: var(--tx); border: 1px solid #333b45; border-radius: 4px; padding: 3px 5px; font: inherit; }
   #tytune input[type=color] { width: 40px; height: 22px; padding: 0; border: 1px solid #333b45; background: none; }
-  #tytune .tt-note { color: #8a939e; padding: 6px 12px 10px; }
-  #tytune .tt-msg { color: #7ee787; min-height: 1em; margin-top: 6px; }`;
+  #tytune .tt-note { color: var(--mut); padding: 8px 12px 12px; }
+  #tytune .tt-none { color: var(--mut); padding: 14px 12px; display: none; }
+  #tytune .tt-pv { padding: 8px 12px; border-bottom: 1px solid #1e232b; }
+  #tytune .tt-pv .tt-row { grid-template-columns: minmax(0,1fr) 112px 58px 16px; }`;
 
   function build() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     panel = document.createElement('div'); panel.id = 'tytune';
-    // (typing in the panel must not drive the car)
+    // (typing in the panel must not drive the car, nor the wheel turn the camera)
     for (const ev of ['keydown', 'keyup', 'keypress']) panel.addEventListener(ev, e => { if (e.code !== 'F7') e.stopPropagation(); });
     panel.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
-    const head = document.createElement('header');
-    head.innerHTML = '<h3>Tyre shader <small>F7 hides</small></h3><div class="tt-bar"></div><div class="tt-msg"></div>';
+    const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+    // header: title, search, file buttons
+    const head = el('div', 'tt-head');
+    head.innerHTML = '<div class="tt-title"><b>Shader tuning</b><small>F7</small><button class="tt-x" title="Fold">&#8722;</button><button class="tt-x" title="Close (F7)">&#215;</button></div>'
+      + '<div class="tt-tools"><input type="search" placeholder="Search every value..." spellcheck="false"><button class="tt-frz">Freeze</button></div><div class="tt-bar"></div><div class="tt-msg"></div>';
+    const [foldB, closeB] = head.querySelectorAll('.tt-x'), search = head.querySelector('input'), frz = head.querySelector('.tt-frz');
     const bar = head.querySelector('.tt-bar'), msg = head.querySelector('.tt-msg');
     const say = t => { msg.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { msg.textContent = ''; }, 4000); };
-    const btn = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; bar.appendChild(b); return b; };
+    const btn = (label, fn, cls, title) => { const b = el('button', cls, null); b.textContent = label; if (title) b.title = title; b.onclick = fn; bar.appendChild(b); return b; };
     const file = () => JSON.stringify({ kind: 'slipstream-shader-tuning', version: 2, saved: new Date().toISOString(), values: T().values, scene: SC.values }, null, 2);
     btn('Save file', () => {
       const a = document.createElement('a');
@@ -163,74 +241,148 @@
     head.appendChild(pick);
     btn('Load file', () => pick.click());
     btn('Copy', () => { navigator.clipboard.writeText(file()).then(() => say('Copied the values.'), () => say('Copy was blocked; use Save file.')); });
-    btn('Reset all', () => { T().set(T().DEFAULTS); SC.set(SC.DEFAULTS); store(); refresh(); say('Back to the defaults.'); });
+    btn('Reset tab', () => { resetWhere(r => r.tab === ui.tab && (ui.tab !== 'cars' || r.d.bd == null || r.d.bd === ui.scope)); say('This tab is back to its defaults' + (ui.tab === 'cars' ? ' (' + scopeName(ui.scope) + ').' : '.')); }, '', 'On Cars: the team shown');
+    btn('Reset all', () => { T().set(T().DEFAULTS); SC.set(SC.DEFAULTS); store(); refresh(); say('Everything is back to the defaults.'); });
     panel.appendChild(head);
+    foldB.onclick = () => { ui.min = !ui.min; panel.classList.toggle('tt-min', ui.min); foldB.innerHTML = ui.min ? '&#43;' : '&#8722;'; uiStore(); };
+    closeB.onclick = () => toggle();
+    frz.onclick = () => { const g = G.__game && G.__game.Game; if (!g) return; g.paused = !g.paused; frz.classList.toggle('tt-on', g.paused); };
 
-    // preview: wear, compound, freeze
-    const pv = document.createElement('details'); pv.open = true;
-    pv.innerHTML = '<summary>Preview (not saved)</summary><div class="tt-rows"></div>';
-    const pr = pv.querySelector('.tt-rows');
+    // dragging by the header (not its inputs and buttons)
+    head.addEventListener('pointerdown', e => {
+      if (e.target.closest('button, input')) return;
+      const r = panel.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+      const mv = ev => { ui.x = Math.max(0, Math.min(innerWidth - 60, ev.clientX - ox)); ui.y = Math.max(0, Math.min(innerHeight - 30, ev.clientY - oy)); place(); };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); uiStore(); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); e.preventDefault();
+    });
+    const place = () => { if (ui.x == null) return; panel.style.left = ui.x + 'px'; panel.style.top = ui.y + 'px'; panel.style.right = 'auto'; };
+    place(); if (ui.min) { panel.classList.add('tt-min'); foldB.innerHTML = '&#43;'; }
+
+    // tabs
+    const tabs = el('div', 'tt-tabs'), body = el('div', 'tt-body'), tabEl = {}, pane = {};
+    for (const [id, name] of TABS) {
+      const b = el('button', 'tt-tab', name + '<i></i>'); b.onclick = () => { ui.tab = id; uiStore(); search.value = ''; view(); };
+      tabs.appendChild(b); tabEl[id] = b;
+      pane[id] = el('div', 'tt-pane'); body.appendChild(pane[id]);
+    }
+    const none = el('div', 'tt-none', 'Nothing matches.'); body.appendChild(none);
+    panel.append(tabs, body);
+
+    // Cars: whose body values show
+    const scopeName = s => (s ? (TEAMS.find(t => t.id === s) || {}).name || s : 'All cars');
+    const chips = el('div', 'tt-chips'), chipEl = {};
+    const chip = (id, name, col) => { const b = el('button', 'tt-chip', (col ? '<s style="background:' + col + '"></s>' : '') + name); b.onclick = () => { ui.scope = id; uiStore(); view(); }; chips.appendChild(b); chipEl[id] = b; };
+    chip('', 'All cars', 'linear-gradient(135deg,#c8102e,#ff8000 40%,#0e8f86 70%,#1a2f8f)');
+    for (const t of TEAMS) chip(t.id, t.short || t.name, t.base);
+    const scopeRow = el('div', 'tt-scope', '<span></span>');
+    const camB = el('button', '', null); camB.textContent = 'Camera car'; camB.title = 'Show the team of the car the camera follows';
+    camB.onclick = () => {
+      const g = G.__game && G.__game.Game, R = g && g.race; if (!R) return say('No race running.');
+      const V = F1.Viewer && F1.Viewer.V, id = (V && V.on && V.focusId) || (R.player && R.player.id) || (R.cars[0] && R.cars[0].id);
+      const c = R.cars.find(x => x.id === id) || R.cars[0], tm = c && (c.team && c.team.id ? c.team.id : c.team);
+      if (TEAMS.some(t => t.id === tm)) { ui.scope = tm; uiStore(); view(); }
+    };
+    scopeRow.appendChild(camB);
+    pane.cars.append(chips, scopeRow);
+
+    // Tyres: the preview (not saved)
     {
-      const row = document.createElement('div'); row.className = 'tt-row';
-      row.innerHTML = '<label>Wear (0 new, 1 spent)</label><input type="range" min="0" max="1" step="0.01"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox"> live</label>';
+      const pv = el('div', 'tt-pv');
+      const row = el('div', 'tt-row', '<label>Preview wear (0 new, 1 spent)</label><input type="range" min="0" max="1" step="0.01"><label style="display:flex;gap:3px;align-items:center;overflow:visible"><input type="checkbox">live</label><span></span>');
       const [rg, cb] = row.querySelectorAll('input');
-      const sync = () => { G.__tyWear = cb.checked ? null : +rg.value; };
-      cb.checked = G.__tyWear == null; rg.value = G.__tyWear != null ? G.__tyWear : 0;
+      const sync = () => { G.__tyWear = cb.checked ? null : +rg.value; rg.style.setProperty('--p', (+rg.value * 100) + '%'); };
+      cb.checked = G.__tyWear == null; rg.value = G.__tyWear != null ? G.__tyWear : 0; sync();
       rg.oninput = () => { cb.checked = false; sync(); }; cb.onchange = sync;
-      pr.appendChild(row);
-    }
-    {
-      const row = document.createElement('div'); row.className = 'tt-bar'; row.style.margin = '6px 0';
-      const lab = document.createElement('span'); lab.textContent = 'Compound:'; lab.style.cssText = 'color:#aeb6bf;align-self:center;margin-right:4px'; row.appendChild(lab);
+      const cr = el('div', 'tt-bar'); cr.style.marginTop = '6px';
+      const lab = el('span', null, 'Show compound:'); lab.style.cssText = 'color:#aeb6bf;align-self:center;margin-right:2px'; cr.appendChild(lab);
       for (const [id, name] of [['S', 'Soft'], ['M', 'Medium'], ['H', 'Hard']]) {
-        const b = document.createElement('button'); b.textContent = name;
+        const b = el('button', null, null); b.textContent = name;
         b.onclick = () => { for (const m of (F1.R3 && F1.R3.carModels ? F1.R3.carModels.values() : [])) { const u = m.userData.body && m.userData.body.userData; if (u && u.tyComp) u.tyComp.value.copy(T().compColor(id)); } say(name + ' markings on every car (until a pit stop changes them).'); };
-        row.appendChild(b);
+        cr.appendChild(b);
       }
-      const fz = document.createElement('button'); fz.textContent = 'Freeze game';
-      fz.onclick = () => { const g = G.__game && G.__game.Game; if (!g) return; g.paused = !g.paused; fz.classList.toggle('tt-on', g.paused); };
-      row.appendChild(fz);
-      pr.appendChild(row);
+      pv.append(row, cr); pane.tyres.appendChild(pv);
     }
-    panel.appendChild(pv);
 
-    // the values, by group
-    const inputs = [];
-    const groups = new Map();
+    // the values: a section per group (on Cars, per group and team), a row per value
+    const rows = [], secs = [];
+    const secOf = new Map();
     for (const [A, d] of SC_SCHEMA.map(x => [SC, x]).concat(T().SCHEMA.map(x => [T(), x]))) {
-      if (!groups.has(d.group)) {
-        const g = document.createElement('details'); g.open = groups.size < 2;
-        g.innerHTML = `<summary>${d.group}</summary><div class="tt-rows"></div>`;
-        panel.appendChild(g); groups.set(d.group, g.querySelector('.tt-rows'));
+      const tab = tabOf(A, d), skey = tab + '|' + (d.bd != null ? 'body' : d.group) + '|' + (d.bd != null ? d.bd : '');
+      let sec = secOf.get(skey);
+      if (!sec) {
+        const det = el('details', null, `<summary>${d.bd != null ? 'Body shading' : d.group}<em></em></summary><div class="tt-rows"></div>`); det.open = true;
+        sec = { det, rows: det.querySelector('.tt-rows'), cnt: det.querySelector('em'), tab, bd: d.bd, items: [] };
+        secOf.set(skey, sec); secs.push(sec); pane[tab].appendChild(det);
       }
-      const row = document.createElement('div'); row.className = 'tt-row' + (d.type === 'c' ? ' tt-c' : '');
-      const lab = document.createElement('label'); lab.textContent = d.label; lab.title = d.key + ' (double-click: default ' + d.def + ')';
-      row.appendChild(lab);
-      const put = v => { A.set({ [d.key]: v }); store(); show(); };
+      const row = el('div', 'tt-row' + (d.type === 'c' ? ' tt-c' : ''));
+      const lab = el('label', null, null); lab.textContent = d.label; lab.title = d.label + '  [' + d.key + ']  default ' + d.def + ' (double-click to reset)';
+      const rs = el('span', 'tt-rs', '&#8634;'); rs.title = 'Back to ' + d.def;
+      const r = { A, d, tab, row, sec, text: (d.label + ' ' + d.group + ' ' + d.key).toLowerCase() };
+      const put = v => { A.set({ [d.key]: v }); store(); show(); counts(); };
+      const isChg = () => (d.type === 'c' ? String(A.values[d.key]).toLowerCase() !== String(d.def).toLowerCase() : Math.abs(A.values[d.key] - d.def) > 1e-9);
       let show;
       if (d.type === 'c') {
-        const col = document.createElement('input'); col.type = 'color';
-        const hex = document.createElement('input'); hex.type = 'text'; hex.spellcheck = false;
+        const col = el('input'); col.type = 'color';
+        const hex = el('input'); hex.type = 'text'; hex.spellcheck = false;
         col.oninput = () => put(col.value);
         hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) put(v[0] === '#' ? v : '#' + v); else show(); };
-        show = () => { const v = A.values[d.key]; col.value = v; hex.value = v; lab.classList.toggle('tt-chg', v.toLowerCase() !== String(d.def).toLowerCase()); };
-        row.append(col, hex);
+        show = () => { const v = A.values[d.key]; col.value = v; hex.value = v; row.classList.toggle('tt-chg', isChg()); };
+        row.append(lab, col, hex, rs);
       } else {
-        const rg = document.createElement('input'); rg.type = 'range'; rg.min = d.min; rg.max = d.max; rg.step = d.step;
-        const nb = document.createElement('input'); nb.type = 'number'; nb.step = d.step;
+        const rg = el('input'); rg.type = 'range'; rg.min = d.min; rg.max = d.max; rg.step = d.step;
+        const nb = el('input'); nb.type = 'number'; nb.step = d.step;
         rg.oninput = () => put(+rg.value);
         nb.onchange = () => { if (nb.value !== '' && isFinite(+nb.value)) put(+nb.value); else show(); };
-        show = () => { const v = A.values[d.key]; rg.value = v; nb.value = +(+v).toFixed(5); lab.classList.toggle('tt-chg', Math.abs(v - d.def) > 1e-9); };
-        row.append(rg, nb);
+        show = () => { const v = +A.values[d.key]; rg.value = v; nb.value = +v.toFixed(5); rg.style.setProperty('--p', Math.max(0, Math.min(100, (v - d.min) / (d.max - d.min) * 100)) + '%'); row.classList.toggle('tt-chg', isChg()); };
+        row.append(lab, rg, nb, rs);
       }
-      lab.ondblclick = () => put(d.def);
-      inputs.push(show); show();
-      groups.get(d.group).appendChild(row);
+      lab.ondblclick = rs.onclick = () => put(d.def);
+      r.show = show; r.isChg = isChg; show();
+      rows.push(r); sec.items.push(r); sec.rows.appendChild(row);
     }
-    const note = document.createElement('div'); note.className = 'tt-note';
-    note.textContent = 'Save file, then send tyre-shader.json back to have these made the defaults.';
-    panel.appendChild(note);
-    panel.refresh = () => inputs.forEach(f => f());
+    const note = el('div', 'tt-note', 'Save file, then send tyre-shader.json back to have these made the defaults. The Cars values for a team multiply (x) or add to (+) the values for all cars.');
+    body.appendChild(note);
+
+    function resetWhere(f) {
+      const o = new Map();
+      for (const r of rows) if (f(r)) { if (!o.has(r.A)) o.set(r.A, {}); o.get(r.A)[r.d.key] = r.d.def; }
+      for (const [A, v] of o) A.set(v);
+      store(); refresh();
+    }
+    // changed-value counts: per tab, per section, per team chip
+    function counts() {
+      const tc = {}, sc = new Map(), bc = {};
+      for (const r of rows) if (r.isChg()) { tc[r.tab] = (tc[r.tab] || 0) + 1; sc.set(r.sec, (sc.get(r.sec) || 0) + 1); if (r.d.bd != null) bc[r.d.bd] = 1; }
+      for (const [id] of TABS) tabEl[id].querySelector('i').textContent = tc[id] ? '●' + tc[id] : '';
+      for (const s of secs) s.cnt.textContent = sc.get(s) ? sc.get(s) + ' changed' : '';
+      for (const id in chipEl) chipEl[id].classList.toggle('tt-chg', !!bc[id]);
+    }
+    // what shows: the tab (on Cars, the team picked), or every match of the search
+    function view() {
+      const q = search.value.trim().toLowerCase();
+      for (const [id] of TABS) tabEl[id].classList.toggle('tt-act', !q && ui.tab === id);
+      for (const id in chipEl) chipEl[id].classList.toggle('tt-act', ui.scope === id);
+      scopeRow.querySelector('span').textContent = ui.scope ? scopeName(ui.scope) + ': on top of All cars' : 'All cars: every team';
+      let any = false;
+      for (const [id] of TABS) pane[id].style.display = q || ui.tab === id ? '' : 'none';
+      chips.style.display = scopeRow.style.display = q ? 'none' : '';
+      pane.tyres.querySelector('.tt-pv').style.display = q ? 'none' : '';
+      for (const s of secs) {
+        let n = 0;
+        for (const r of s.items) { const ok = !q || r.text.includes(q); r.row.style.display = ok ? '' : 'none'; n += ok; }
+        const on = q ? n > 0 : s.bd == null || s.bd === ui.scope;
+        s.det.style.display = on ? '' : 'none';
+        if (q && on) s.det.open = true;
+        if (q && on && s.bd != null) s.det.querySelector('summary').firstChild.textContent = 'Body shading: ' + scopeName(s.bd);
+        else if (s.bd != null) s.det.querySelector('summary').firstChild.textContent = 'Body shading';
+        any = any || (on && n > 0);
+      }
+      none.style.display = q && !any ? 'block' : 'none';
+      note.style.display = q ? 'none' : '';
+    }
+    search.addEventListener('input', view);
+    panel.refresh = () => { rows.forEach(r => r.show()); counts(); view(); };
     document.body.appendChild(panel);
   }
   function refresh() { if (panel) panel.refresh(); }
@@ -246,5 +398,5 @@
   { const P = F1.R3Post; if (P && P.setQuality) { const sq = P.setQuality; P.setQuality = function () { const r = sq.apply(this, arguments); if (P.Q) P.Q.aoK = SC.values.ssao; return r; }; } }
   SC.set(SC.DEFAULTS); // (defaults applied: the post stack's and the shade's values live outside this file)
   restore();
-  F1.TyreTune = { toggle, restore, sc: SC.values };
+  F1.TyreTune = { toggle, restore, applyBody, sc: SC.values };
 })(window);
