@@ -1003,7 +1003,7 @@
     // flat-out kinks, where the tyres have grip to spare. (The rear lets go with no warning in
     // the tyre itself, so this has to come from the plan: easing on rear slip came too late.)
     {
-      const over = Math.max(car.wheels[2].temp, car.wheels[3].temp) - car.compound.topt;
+      const over = Math.max(car.wheels[2].temp, car.wheels[3].temp) - F1.Car.toptOf(car, tr);
       b.hotRear = over > 15 ? Math.min(1, (over - 15) / 25) : 0;
       if (b.hotRear && (tr.brk[leadIdx] || (kl > 1 / 500 && loadAt(b.prof, leadIdx) > HOT_LOAD))) vt *= 1 - 0.06 * b.hotRear;
     }

@@ -62,7 +62,7 @@
     g.fillStyle = '#2bd66b'; g.fillRect(w / 2 + 2, by, bw * thr, 4);
   }
   // the car from above: tyres by temperature, a tyre drains as it wears, broken parts go red
-  function drawCar(p, tyre) {
+  function drawCar(p, tyre, topt) {
     const g = H.cg, W = 72, H2 = 118, c = W / 2;
     g.clearRect(0, 0, W, H2);
     const dm = p.dm, part = (k, f) => { const v = dm ? (dm.off[k] ? 1 : dm.p[k] || 0) : f; return v > 0.08 ? `rgb(${Math.round(120 + 135 * v)},${Math.round(90 - 60 * v)},${Math.round(90 - 60 * v)})` : 'rgba(255,255,255,.28)'; };
@@ -74,7 +74,7 @@
     const pos = [[6, 20], [52, 20], [4, 74], [50, 74]];
     p.wheels.forEach((w, k) => {
       const [x, y] = pos[k], tw = k < 2 ? 14 : 18, th = 28, hw = th * U.clamp(w.wear, 0, 1);
-      g.fillStyle = tyre(w.temp, 0, p.compound.topt); g.fillRect(x, y, tw, th);
+      g.fillStyle = tyre(w.temp, 0, topt); g.fillRect(x, y, tw, th);
       if (hw > 0.5) { g.fillStyle = 'rgba(8,8,12,.72)'; g.fillRect(x, y, tw, hw); }
       if (dm && dm.puncture[k]) { g.strokeStyle = '#ff3b30'; g.lineWidth = 2; g.strokeRect(x - 1, y - 1, tw + 2, th + 2); }
     });
@@ -281,8 +281,10 @@
     }
     if (race.sim && H.slowT <= 0) {
       H.slowT = 0.25;
-      p.wheels.forEach((w, k) => { setBg(e.tyreEls[k], tyreColor(w.temp, w.wear, p.compound.topt)); });
-      if (!document.body.classList.contains('mobile')) drawCar(p, tyreColor);
+      // (the window of this compound at this circuit: js/car.js toptOf)
+      const topt = F1.Car.toptOf(p, race.track);
+      p.wheels.forEach((w, k) => { setBg(e.tyreEls[k], tyreColor(w.temp, w.wear, topt)); });
+      if (!document.body.classList.contains('mobile')) drawCar(p, tyreColor, topt);
       if (document.body.classList.contains('mobile')) {
         const mi = $('m-info'), worst = Math.round(Math.max(...p.wheels.map(w => w.wear)) * 100), hurt = p.dm ? Object.keys(p.dm.p).filter(k => p.dm.p[k] > 0.25 || p.dm.off[k]).length : p.wingDmg > 0.1 ? 1 : 0;
         const txt = `${p.compound.id} ${worst}%${hurt ? '  DAMAGE' : ''}`;
@@ -291,7 +293,9 @@
       setT(e.comp, p.compound.name);
       setC(e.comp, 'c-' + p.compound.id);
       const wr = Math.max(...p.wheels.map(w => w.wear));
-      setT(e.wear, `WEAR ${Math.round(wr * 100)}%  ${Math.round(p.wheels.reduce((a, w) => a + w.temp, 0) / 4)}°C`);
+      // (graining or blistering, once either costs grip worth noticing)
+      const gr = Math.max(...p.wheels.map(w => w.grain || 0)), bl = Math.max(...p.wheels.map(w => w.blister || 0));
+      setT(e.wear, `WEAR ${Math.round(wr * 100)}%  ${Math.round(p.wheels.reduce((a, w) => a + w.temp, 0) / 4)}°C` + (bl > 0.15 ? '  BLISTERING' : gr > 0.25 ? '  GRAINING' : ''));
       if (p.dm) {
         // the full model: the worst-hit parts, a hot engine, punctures and failures
         const dm = p.dm, N = { fwL: 'FRONT WING L', fwR: 'FRONT WING R', nose: 'NOSE', sFL: 'SUSP FL', sFR: 'SUSP FR', sRL: 'SUSP RL', sRR: 'SUSP RR', podL: 'SIDEPOD L', podR: 'SIDEPOD R', floor: 'FLOOR', rw: 'REAR WING', gbox: 'GEARBOX' };

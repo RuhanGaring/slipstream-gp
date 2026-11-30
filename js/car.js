@@ -61,27 +61,108 @@
     brakeMax: 34900, brakeBias: 0.6, brakeMig: 0.06,
     // tyres
     mu: 1.78, muLoadK: 0.11, Fz0: 4000, muX: 1.04,
-    alphaPk: 0.105, kappaPk: 0.1, shapeC: 1.35, relax: 0.35, muRear: 1.07,
+    alphaPk: 0.105, kappaPk: 0.1, relax: 0.35, muRear: 1.07,
     B: 15.5, C: 1.45, // legacy lateral shape, kept for the speed planner's calibration
     pColdF: 21.5, pColdR: 19.5, pOptF: 25.5, pOptR: 23.5, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
     // the car setup's own effects (js/setup.js): static toe against the base car (rad, front out and
     // rear in), tyre wear and heat from camber and toe, and each wheel's cold pressure if set apart
     toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null, toeGain: 0,
     // suspension (wheel rates, N/m) and anti-roll bars
-    kF: 220e3, kR: 190e3, cF: 6500, cR: 6000, arbF: 50e3, arbR: 95e3,
+    // (rear bar 95k to 170k in the 2026-12-01 steering-geometry rework: with the slow-corner grip help
+    // gone, the stiffer rear bar is the setup that balances the car, skidpad front/rear saturation 0.8
+    // at 60 km/h, 1.0 to 1.1 from 90 to 250)
+    kF: 220e3, kR: 190e3, cF: 6500, cR: 6000, arbF: 50e3, arbR: 170e3,
     // differential
     diffPre: 80, diffPower: 0.35, diffCoast: 0.25, diffK: 200,
     lockF: 0.41, // steering lock (front wheel, rad)
-    // mechanical balance in slow corners: extra front cornering grip, full below lowV0 and gone
-    // at lowV1 (m/s), where the wings set the balance. Without it the front washes out with the rear far
-    // from its limit. Arcade takes less, as its yaw assist already helps the car rotate
-    lowTurn: 0.14, lowGrip: 0.06, lowDown: 0.2, lowAbs: 0.7, lowV0: 20, lowV1: 42, steerRateLow: 1.6,
+    // slow-corner helps, all off since the 2026-12-01 tyre and steering-geometry rework: lowTurn was
+    // extra front cornering grip below lowV1 (m/s), standing in for the steering geometry the model
+    // did not have (steerGeometry now does it from caster, kingpin and Ackermann); lowGrip and lowDown
+    // were extra grip and downforce on every wheel with no physical cause. Skidpad 60 km/h: 1.87 g, was
+    // 2.06 with them. (Kept as settings for tests.) lowAbs is the ABS letting the fronts give up
+    // braking slip in slow corners, and steerRateLow the quicker steering there: controls, not grip.
+    lowTurn: 0, lowGrip: 0, lowDown: 0, lowAbs: 0.7, lowV0: 20, lowV1: 42, steerRateLow: 1.6,
     // the front's slow-corner help fades out by turnV1 (m/s), and the throttle takes lowTurnThr of it
     turnV1: 55, lowTurnThr: 0.3,
   };
-  // magic-formula shape for the normalised slip: peak 1 at s = 1, about 0.85 when sliding
-  const MF_B = Math.tan(Math.PI / (2 * SPEC.shapeC));
-  const mf = s => Math.sin(SPEC.shapeC * Math.atan(MF_B * s));
+  // The tyre's force curve: Pacejka's magic formula, normalised so the peak is 1 at s = 1 (s is the
+  // slip over the peak slip, braking and cornering combined). Braking and driving (x) and cornering
+  // (y) have their own shape: C sets how far the force falls once the tyre slides, E how round the
+  // knee is. Pacejka recommends C about 1.65 longitudinal and 1.3 lateral; racing slicks hold more
+  // past the lateral peak (the plateau that lets a slide be caught), and a locked or spinning wheel
+  // keeps about seven tenths of its peak (x: 0.94 at twice the peak slip, 0.71 locked; y: 0.97 at
+  // twice, 0.91 sliding). A slip in between blends the two by its direction. (Was one shape for both,
+  // C 1.35: a lock kept 0.88 of the peak.)
+  const MF_X = { C: 1.6, E: 0.5 }, MF_Y = { C: 1.3, E: -0.5 };
+  function mfB(C, E) { // B that puts the peak at s = 1
+    const tgt = Math.tan(Math.PI / (2 * C)); let lo = 0.01, hi = 50;
+    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (m - E * (m - Math.atan(m)) < tgt) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  const MF_N = 16, MF_TAB = new Float64Array((MF_N + 1) * 3); // C, E, B against the lateral share of the slip
+  for (let i = 0; i <= MF_N; i++) {
+    const w = i / MF_N, C = MF_X.C + (MF_Y.C - MF_X.C) * w, E = MF_X.E + (MF_Y.E - MF_X.E) * w;
+    MF_TAB[i * 3] = C; MF_TAB[i * 3 + 1] = E; MF_TAB[i * 3 + 2] = mfB(C, E);
+  }
+  function mf(s, wy) {
+    const j = Math.round(wy * MF_N) * 3, C = MF_TAB[j], E = MF_TAB[j + 1], Bs = MF_TAB[j + 2] * s;
+    return Math.sin(C * Math.atan(Bs - E * (Bs - Math.atan(Bs))));
+  }
+  // The peak slip moves with the load: a tyre pressed harder needs more slip to reach its peak (its
+  // stiffness grows less than its grip does). The peak slip angle goes as the load to PK_QA and the
+  // peak slip ratio to PK_QK, from SPEC's alphaPk and kappaPk at PK_FZ newtons (a tyre's load in a
+  // medium-speed corner, where the old fixed peaks were set). So the heavily loaded outside front in a
+  // fast downforce corner wants more lock, and a light inside wheel lets go sooner.
+  const PK_FZ = 5000, PK_QA = 0.3, PK_QK = 0.15;
+  function peakScale(Fz, q) { return Math.pow(U.clamp(Fz / PK_FZ, 0.25, 3), q); }
+
+  // Grip against tyre temperature. The rubber's grip follows its bulk temperature more than the
+  // surface's (the surface swings 30 degrees down a long straight, the bulk hardly moves): the
+  // temperature that sets the grip is TBULK of the core and the rest the surface. Around the
+  // compound's window the loss is about 1 per cent 5 degrees off the peak and 3 to 4 per cent 10
+  // off (Pat Symonds and Pirelli's Mario Isola), and it levels out further away: a tyre 35 degrees cold
+  // has about three quarters of its grip, one 20 degrees hot about nine tenths. The cold side is the
+  // steeper. (Was a parabola worth 3 per cent at 20 degrees either way, five times too forgiving.)
+  const TBULK = 0.7, TW_COLD = { L: 0.3, s2: 750 }, TW_HOT = { L: 0.25, s2: 780 };
+  function tempGrip(dT) {
+    const w = dT < 0 ? TW_COLD : TW_HOT;
+    return 1 - w.L * (1 - Math.exp(-dT * dT / w.s2));
+  }
+  // The window for a compound at a circuit: Pirelli brings softer compounds (lower windows) to the
+  // slow, low-energy circuits and harder ones where the tyres work hardest, in steps of a compound
+  // (about 5 degrees). tr.tyreShift, js/raceline.js tyreShiftOf. Rain tyres keep theirs.
+  function toptOf(c, tr) { return c.compound.topt + (c.compound.wet ? 0 : (tr && tr.tyreShift) || 0); }
+  // Graining: rubber loaded and slid while its bulk is cold and stiff tears at the surface and rolls
+  // into grains that ride on the tread (w.grain, 0 to 1, up to GRAIN_LOSS of the grip); once the bulk
+  // is up to temperature the tread scrubs them off again in a couple of laps. Blistering: a bulk far
+  // over its window boils gas out through the surface (w.blister, 0 to 1): it stays, costs up to
+  // BLISTER_LOSS of the grip and wears the tyre faster.
+  const CAMBER_THRUST = 0.6, BRAKE_TO_TYRE = 0.0012, CAM_OPT_F = -2.5, CAM_OPT_R = -1.5;
+  // Steering geometry of the front wheels. Each front wheel turns about a kingpin axis leaning back
+  // by CASTER and in by KPI (degrees; F1 25's handling file has 9.5 and 17), so steering also leans and
+  // lifts it:
+  //  - camber: caster leans the outside wheel's top into the turn and the inside wheel's out, by about
+  //    CASTER x sin(steer); kingpin inclination leans both tops outward by KPI x (1 - cos(steer));
+  //  - jacking: about the caster axis the inside wheel is pushed down and the outside one rises
+  //    relative to the body, by TRAIL x sin(steer) (TRAIL, m: where the axis meets the road ahead of
+  //    the contact patch). Through the springs that moves load onto the inside front and the outside
+  //    rear (the diagonal: why touring cars lift an inside rear wheel), which shares the front's load
+  //    more evenly and helps it turn in slow corners;
+  //  - Ackermann: the inside wheel turns ACKER of the true Ackermann difference more than the outside
+  //    one (F1 runs it slightly reversed, so the loaded outside tyre takes more slip angle).
+  // (steerGeometry sets each front wheel's angle w.dl, camber change w.steerCam and lift w.jack.)
+  const CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
+  function steerGeometry(c, sp) {
+    const d = c.steer, ad = Math.abs(d), sd = Math.sin(ad), cd = Math.cos(d);
+    for (let k = 0; k < 2; k++) {
+      const w = c.wheels[k];
+      const inner = d !== 0 && Math.sign(w.y) === Math.sign(d) ? 1 : -1;
+      w.dl = d + Math.sign(w.y) * ACKER * sp.trackF * d * d / (2 * sp.wb);
+      w.steerCam = (inner > 0 ? CASTER : -CASTER) * sd + KPI * (1 - cd);
+      w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
+    }
+  }
+  const GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
   const SURF_PROPS = [];
   SURF_PROPS[SURF.ASPHALT] = { mu: 1.0, roll: 0.012 };
@@ -180,7 +261,7 @@
       const front = k < 2;
       c.wheels.push({
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
-        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, wx: 0, wy: 0,
+        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
         brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0,
       });
@@ -257,12 +338,13 @@
     return true;
   }
 
-  // tyre force for a slip state (combined, normalised slip vector)
-  function tyreForce(kappa, tanA, Dx, Dy, sp, out) {
-    const sx = kappa / sp.kappaPk, sy = tanA / Math.tan(sp.alphaPk);
-    const s = Math.hypot(sx, sy);
+  // tyre force for a slip state (combined, normalised slip vector), against this wheel's peak slips
+  // (kPk: slip ratio, tPk: tangent of the slip angle)
+  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out) {
+    const sx = kappa / kPk, sy = tanA / tPk;
+    const s2 = sx * sx + sy * sy, s = Math.sqrt(s2);
     if (s < 1e-6) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
-    const f = mf(s);
+    const f = mf(s, sy * sy / s2);
     out[0] = Dx * f * sx / s;
     out[1] = -Dy * f * sy / s;
     out[2] = s;
@@ -389,9 +471,10 @@
       w.roadPrev = w.road; w.road = h - plane;
     }
     const comp = [0, 0, 0, 0];
+    steerGeometry(c, sp);
     for (let k = 0; k < 4; k++) {
       const w = W[k];
-      const dzBody = c.zh + c.pitch * w.x - c.roll * w.y;
+      const dzBody = c.zh + c.pitch * w.x - c.roll * w.y + (w.front ? w.jack : 0);
       // the tyre's own compliance and the unsprung mass round off sharp inputs (kerb edges)
       w.roadF = w.roadF == null ? w.road : w.roadF + (w.road - w.roadF) * Math.min(1, dt / 0.012);
       comp[k] = w.s0 - dzBody + w.roadF;
@@ -543,6 +626,7 @@
     let latSlipSum = 0, longSlipSum = 0, gripF = 0, gripR = 0;
     const tyreSim = a.tyreSim;
     const lineOff = tr.line ? tr.line.off[i0] : 0;
+    const topt = toptOf(c, tr);
     const rub = tr.rubber ? tr.rubber[i0] : 0.6;
     for (let k = 0; k < 4; k++) {
       const w = W[k];
@@ -556,9 +640,7 @@
       let condF = 1;
       if (tyreSim) {
         const cp = c.compound;
-        const dT = w.temp - cp.topt;
-        let fT = 1 - 0.00008 * dT * dT;
-        if (fT < 0.8) fT = 0.8;
+        const fT = tempGrip(TBULK * w.tC + (1 - TBULK) * w.tS - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
         let fW = 1 - 0.09 * w.wear;
         if (w.wear > 0.7) fW -= 1.4 * (w.wear - 0.7) * (w.wear - 0.7);
         const pOpt = w.front ? sp.pOptF : sp.pOptR;
@@ -579,22 +661,28 @@
         mu *= dl < 1.8 ? 0.975 + 0.035 * rub : 1 - 0.025 * Math.max(0, rub - 0.4);
       }
       // camber: body roll tilts the wheels; the loaded outside tyre likes about -1 degree
-      w.camber = (w.front ? sp.camberF : sp.camberR) + c.roll * 57.3 * sp.camberGain * Math.sign(w.y) + (D ? (D.camber ? D.camber[k] : D.p[F1.Damage.CORNER[k]] * 5 * Math.sign(w.y)) : 0);
-      const muY = mu * (1 - 0.006 * (w.camber + 1) * (w.camber + 1)) * (w.front ? turnF : 1);
+      w.camber = (w.front ? sp.camberF + w.steerCam : sp.camberR) + c.roll * 57.3 * sp.camberGain * Math.sign(w.y) + (D ? (D.camber ? D.camber[k] : D.p[F1.Damage.CORNER[k]] * 5 * Math.sign(w.y)) : 0);
+      // (cornering grip peaks with the wheel leaning in by CAM_OPT: wide F1 slicks roll their tread onto
+      // the outer shoulder under load, so teams run the most negative static camber Pirelli allows; the
+      // optimum was -1, which cost the outside front 7 per cent at hairpin lock once caster leaned it)
+      const cOpt = w.front ? CAM_OPT_F : CAM_OPT_R;
+      const muY = mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
       const muXc = mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
       const Dy = muY * Fz, Dx = muXc * Fz;
+      // this wheel's peak slips at its load (w.kPk and w.aPk are read by ABS, TC and the HUD's slide)
+      const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = sp.alphaPk * peakScale(Fz, PK_QA), tPk = Math.tan(aPk);
 
       // contact patch velocity in the wheel frame
       const vxb = c.u - c.r * w.y, vyb = c.v + c.r * w.x;
       let vxw = vxb, vyw = vyb;
       const toe = (D ? (D.toe ? D.toe[k] : D.p[F1.Damage.CORNER[k]] * 0.07 * D.toeSign[k]) : 0) + (w.front ? sp.toeF : -sp.toeR) * Math.sign(w.y) + (w.front && sp.toeGain ? sp.toeGain * c.steer * Math.max(0, 1 - Math.abs(c.steer) / 0.15) : 0);
-      let cw = cs, sw = ss;
+      let cw = w.front ? Math.cos(w.dl) : cs, sw = w.front ? Math.sin(w.dl) : ss;
       // a wheel whose track rod (or toe link) has broken is no longer held: it swivels freely on its
       // upright and trails the way that corner is going, so it takes no side load and no steering;
       // the other front wheel still steers through the rack
       const flop = !!(D && D.noSteer && D.noSteer[k]);
       if (flop) { const ang = U.clamp(Math.atan2(vyb, Math.max(Math.abs(vxb), 1)) * Math.sign(vxb || 1), -0.6, 0.6); w.flop = ang; cw = Math.cos(ang); sw = Math.sin(ang); }
-      else if (toe) { const ang = (w.front ? c.steer : 0) + toe; cw = Math.cos(ang); sw = Math.sin(ang); }
+      else if (toe) { const ang = (w.front ? w.dl : 0) + toe; cw = Math.cos(ang); sw = Math.sin(ang); }
       if (w.front || toe || flop) { vxw = vxb * cw + vyb * sw; vyw = -vxb * sw + vyb * cw; }
       // slip angle with relaxation length
       const alphaKin = Math.atan2(vyw, Math.max(Math.abs(vxw), 2.5));
@@ -611,8 +699,8 @@
       if (!w.front) Tb = Math.max(0, Tb - regenT);
       Tb += S.roll * Fz * sp.R * 0.3; // rolling resistance as a drag torque
       const kap0 = (w.omega * sp.R - vxw) / vDen;
-      tyreForce(kap0, tanA, Dx, Dy, sp, TF);
-      tyreForce(kap0 + 0.004, tanA, Dx, Dy, sp, TF2);
+      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF);
+      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2);
       const slope = Math.max(0, (TF2[0] - TF[0]) / 0.004);
       const denom = I / dt + sp.R * sp.R * slope / vDen;
       const Tnet = Tdrive[k] - sp.R * TF[0];
@@ -624,19 +712,23 @@
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
-      tyreForce(w.kappa, tanA, Dx, Dy, sp, TF);
+      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF);
       let fx = TF[0], fy = TF[1];
+      // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
+      // per cent per degree, a wide slick's share), fading as the tyre slides. Left and right cancel on a
+      // straight; in a corner the loaded outside wheel's lean helps the car turn.
+      fy += CAMBER_THRUST * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
       // rolling resistance and dirt drag
       fx -= S.roll * Fz * 0.7 * Math.sign(vxw) * Math.min(1, Math.abs(vxw));
       if (S.dig) fy -= S.dig * Fz * U.clamp(vyw / 2, -1, 1);
       if (D && D.puncture[k]) fx -= FLAT_ROLL * Fz * Math.sign(vxw) * Math.min(1, Math.abs(vxw)); // a flat tyre's carcass flexing
       // ABS and TC controllers act on slip, like the real systems
-      const over = w.kappa / sp.kappaPk;
+      const over = w.kappa / kPk;
       // ABS as a slip controller: pressure eases off in proportion as the slip approaches the
       // peak, before the wheel overshoots into a lock (rears held shorter, to keep side grip)
       if (brake > 0.05) {
         // (in a slow corner the fronts are turning too, so they give up braking slip to keep steering)
-        const lim = (w.front ? 0.92 : 0.72) * (w.front ? 1 - sp.lowAbs * lowK * Math.min(1, Math.abs(tanA) / Math.tan(sp.alphaPk)) : 1), start = lim - 0.15;
+        const lim = (w.front ? 0.92 : 0.72) * (w.front ? 1 - sp.lowAbs * lowK * Math.min(1, Math.abs(tanA) / tPk) : 1), start = lim - 0.15;
         const target = U.clamp(1 - (-over - start) / (lim - start) * 0.6 - Math.max(0, -over - lim) * 3, 0.12, 1);
         w.bmod += (target - w.bmod) * Math.min(1, (target < w.bmod ? 45 : 12) * dt);
       } else w.bmod = Math.min(1, w.bmod + 7 * dt);
@@ -662,15 +754,24 @@
         const pCold = sp.pCold ? sp.pCold[k] : w.front ? sp.pColdF : sp.pColdR;
         // an under-inflated tyre flexes more, and a stiffer one less
         const flex = Fz * Math.abs(vxw) * (1 + 0.044 * ((w.front ? SPEC.pColdF : SPEC.pColdR) - pCold)), wearK = w.front ? sp.wearF : sp.wearR;
-        const warm = w.temp < c.compound.topt ? c.compound.warm : 1;
+        const warm = w.temp < topt ? c.compound.warm : 1;
         const amb = c.ambient || 32;
         w.tS += ((pSlip * wearK / 4200 + flex * 5e-6) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
-        w.tC += ((flex * 8e-6) * warm + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb)) * dt;
+        // (and from the brakes: the disc heats the rim and the rim the tyre's inside, which is what keeps
+        // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
+        w.tC += ((flex * 8e-6) * warm + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
         w.temp = 0.6 * w.tS + 0.4 * w.tC;
         w.press = pCold * (w.tC + 273) / 298;
         // rain tyres on a dry track overheat and chew themselves up
         const dryK = c.compound.wet ? 1 + 3.2 * Math.pow(Math.max(0, 1 - (c.wetness || 0) / 0.4), 2) : 1;
-        w.wear = Math.min(1, w.wear + pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * 3.0e-10 * dt * 60);
+        w.wear = Math.min(1, w.wear + pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * 3.0e-10 * dt * 60);
+        // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
+        // blistering builds while the bulk is far over its window, and stays
+        const cold = topt - GRAIN_COLD - w.tC;
+        if (cold > 0) w.grain = Math.min(1, (w.grain || 0) + pSlip * Math.min(1, cold / 15) * 1.2e-7 * dt);
+        else if (w.grain) w.grain = Math.max(0, w.grain - (0.004 + 2e-9 * pSlip) * dt);
+        const hot = w.tC - topt - BLISTER_HOT;
+        if (hot > 0) w.blister = Math.min(1, (w.blister || 0) + Math.min(1, hot / 15) * 0.006 * dt);
       }
       // carbon brakes: heat from braking power, cooled by airflow
       w.brakeT += (Tb * Math.abs(w.omega) / 1100 - (0.5 + 0.07 * speed) * (w.brakeT - 60) * 0.011) * dt;
@@ -679,7 +780,7 @@
     // Traction control reads the rear tyres' combined slip, wheelspin and sideways slide together:
     // on wheelspin alone it let full lock and full throttle at 60 to 90 km/h spin the car, the
     // power pushing a rear already near its cornering limit past it without the wheels spinning
-    const comb = w => Math.hypot(Math.max(0, w.kappa) / sp.kappaPk, (w.alpha || 0) / sp.alphaPk);
+    const comb = w => Math.hypot(Math.max(0, w.kappa) / (w.kPk || sp.kappaPk), (w.alpha || 0) / (w.aPk || sp.alphaPk));
     const rearOver = Math.max(comb(W[2]), comb(W[3]));
     // (and a rear stepping out: body slip growing on the throttle)
     const stepping = Math.abs(c.beta || 0) > (a.tc > 1 ? 0.05 : 0.08) && (c.beta || 0) * (c.r || 0) < 0;
@@ -691,7 +792,7 @@
     c.slideF = axleSlide(W[0], W[1]); c.slideR = axleSlide(W[2], W[3]);
     // lateral saturation of each axle (slip angle over its peak, load weighted) and body slip:
     // these say whether the car is sliding sideways, which is what a driver feels
-    const latSat = (a2, b2) => (Math.abs(a2.alpha) * a2.Fz + Math.abs(b2.alpha) * b2.Fz) / Math.max(1, a2.Fz + b2.Fz) / sp.alphaPk;
+    const latSat = (a2, b2) => (Math.abs(a2.alpha) / (a2.aPk || sp.alphaPk) * a2.Fz + Math.abs(b2.alpha) / (b2.aPk || sp.alphaPk) * b2.Fz) / Math.max(1, a2.Fz + b2.Fz);
     c.satF = latSat(W[0], W[1]); c.satR = latSat(W[2], W[3]);
     c.beta = Math.atan2(c.v, Math.max(1, Math.abs(c.u)));
     c.surfMask = mask; c.onKerb = kerb; c.offTrack = off;
@@ -790,5 +891,5 @@
     Tracks.locate(tr, c.x, c.y, c.loc.i, c.loc);
   }
 
-  F1.Car = { SPEC, COMPOUNDS, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, RHO, GRAV };
+  F1.Car = { SPEC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);

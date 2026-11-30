@@ -244,6 +244,60 @@
     return out;
   }
 
+  // Minimum-curvature line, solved as a box-constrained quadratic program (the method of TUM's
+  // global race trajectory optimisation, Heilmeier et al. 2019, written afresh here). Each point
+  // of the line is the centreline point moved along its normal by an offset; the bend of the line at
+  // a point is its second difference, which is linear in the offsets, so the sum of squared bends is
+  // a quadratic in them and has one minimum inside the track's limits (lineLimits). Solved by
+  // projected Gauss-Seidel: each offset in turn set to its own exact minimum and clamped, on a coarse
+  // grid first (the long sweeps of a lap settle slowly on the fine one) and then on every sample.
+  // The second difference stands in for curvature where the samples are evenly spaced, as they are
+  // here; TUM re-linearises a few times to correct the rest, which the iterate option repeats.
+  function minCurvature(tr, opt = {}) {
+    const N = tr.N, lim = opt.lim || lineLimits(tr);
+    const off = new Float64Array(N);
+    if (opt.from) off.set(opt.from);
+    const solve = (h, sweeps) => {
+      const n = Math.floor(N / h), idx = i => ((i % n) + n) % n * h;
+      // centreline second differences and normals at this spacing
+      const cx = new Float64Array(n), cy = new Float64Array(n), nx = new Float64Array(n), ny = new Float64Array(n), o = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n);
+      for (let j = 0; j < n; j++) {
+        const i = idx(j), a = idx(j - 1), b = idx(j + 1);
+        cx[j] = tr.x[a] - 2 * tr.x[i] + tr.x[b]; cy[j] = tr.y[a] - 2 * tr.y[i] + tr.y[b];
+        nx[j] = tr.nx[i]; ny[j] = tr.ny[i]; o[j] = off[i]; lo[j] = -lim.L[i]; hi[j] = lim.R[i];
+      }
+      // the bend at j: r_j = c_j + n_{j-1} o_{j-1} - 2 n_j o_j + n_{j+1} o_{j+1}
+      const W = (j, k) => nx[(j + n) % n] * nx[(k + n) % n] + ny[(j + n) % n] * ny[(k + n) % n];
+      const rx = new Float64Array(n), ry = new Float64Array(n);
+      for (let j = 0; j < n; j++) {
+        const a = (j - 1 + n) % n, b = (j + 1) % n;
+        rx[j] = cx[j] + nx[a] * o[a] - 2 * nx[j] * o[j] + nx[b] * o[b];
+        ry[j] = cy[j] + ny[a] * o[a] - 2 * ny[j] * o[j] + ny[b] * o[b];
+      }
+      for (let s = 0; s < sweeps; s++) {
+        for (let j = 0; j < n; j++) {
+          // o_j appears in bends j-1 (coef n_j), j (-2 n_j), j+1 (n_j)
+          const a = (j - 1 + n) % n, b = (j + 1) % n;
+          const g = nx[j] * (rx[a] - 2 * rx[j] + rx[b]) + ny[j] * (ry[a] - 2 * ry[j] + ry[b]);
+          let v = o[j] - g / 6, d;
+          v = v < lo[j] ? lo[j] : v > hi[j] ? hi[j] : v;
+          d = v - o[j];
+          if (d !== 0) {
+            o[j] = v;
+            rx[a] += nx[j] * d; ry[a] += ny[j] * d; rx[j] -= 2 * nx[j] * d; ry[j] -= 2 * ny[j] * d; rx[b] += nx[j] * d; ry[b] += ny[j] * d;
+          }
+        }
+      }
+      // back to every sample, linear between grid points
+      for (let j = 0; j < n; j++) {
+        const i0 = j * h, i1 = j + 1 < n ? (j + 1) * h : N, o1 = o[(j + 1) % n];
+        for (let i = i0; i < i1; i++) { const t = (i - i0) / (i1 - i0); off[i] = Math.max(-lim.L[i], Math.min(lim.R[i], o[j] + (o1 - o[j]) * t)); }
+      }
+    };
+    for (const [h, sw] of opt.grids || [[16, 4000], [8, 3000], [4, 3000], [2, 3000], [1, 3000]]) if (N / h >= 8) solve(h, sw);
+    return lineFromOffsets(tr, off);
+  }
+
   // Geometry of a line given its lateral offsets: points, segment lengths, curvature.
   function lineFromOffsets(tr, off) {
     const N = tr.N;
@@ -408,6 +462,18 @@
     let E = 0;
     for (const z of zones) E += 350e3 * (z.vIn - z.vOut) / 40;
     return Math.min(9, Math.max(5, Math.round((4.7 + 1.1 * E / 1e6) * 2) / 2)) * 1e6;
+  }
+
+  // How far this circuit moves the tyres' temperature window, the way Pirelli picks softer or harder
+  // compounds for it (degrees, in steps of 5, about one compound). The tyres' bulk settles with the
+  // lap's average speed on the model line (measured with E:/f1/env/stint.js over Mont-Aurele, Lucerne,
+  // Kestrel and Varenna, both axles, with brake heat reaching the tyres: 71.8 + 0.482 x average m/s,
+  // 88 to 120 C); the choice takes four fifths of the gap to the medium's own window, so a circuit can
+  // still run its tyres a little off.
+  function tyreShiftOf(tr) {
+    if (!tr.refLap || !tr.L) return 0;
+    const bulk = 71.8 + 0.482 * tr.L / tr.refLap;
+    return U.clamp(Math.round(0.8 * (bulk - 104) / 5) * 5, -20, 15) + 0; // (+ 0: no minus zero)
   }
 
   function brakingZones(tr, prof) {
@@ -640,8 +706,9 @@
     let t = 0;
     for (let i = 0; i < tr.N; i++) t += tr.line.dsl[i] / Math.max(5, tr.prof[i]);
     tr.refLap = t;
+    tr.tyreShift = tyreShiftOf(tr);
     return tr;
   }
 
-  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, prepare, applyLine, straighten };
+  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);
