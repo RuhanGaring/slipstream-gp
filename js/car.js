@@ -44,7 +44,11 @@
     mass: 768, fuelMax: 40, wb: 3.4, cgFront: 0.455, cgH: 0.27, trackF: 1.54, trackR: 1.48,
     Iz: 890, Iyy: 940, Ixx: 260, R: 0.36, len: 5.6, wid: 2.0,
     // aero (Z-mode, cornering); X-mode on straights is lower drag and lower downforce
-    ClA: 4.53, aeroBal: 0.465, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
+    // (aeroBal: the front's share of the downforce. 0.465 until 2026-12-01: with the slow-corner grip
+    // helps gone and the rear bar stiffer it left the car neutral at speed, so a fast corner taken past
+    // the limit spun it where it should push wide; 0.42, inside the 40 to 45 per cent teams run, gives
+    // the mild high-speed understeer that keeps a car stable: E:/f1/env/hiturn.js)
+    ClA: 4.53, aeroBal: 0.42, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
     rh0F: 0.045, rh0R: 0.085, hRef: 0.05, hStall: 0.012, geGain: 0.45,
     // power unit: spec.power is the nominal total used by the speed planner
     power: 750000, iceShare: 0.533, rpmPeak: 11200, rpmLimit: 12300, rpmIdle: 4000,
