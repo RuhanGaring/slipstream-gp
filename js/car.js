@@ -54,7 +54,11 @@
     // closer together than they did
     gears: [16.7, 12.4, 10.12, 8.56, 7.42, 6.47, 5.6, 4.78], rev: 15,
     Ie: 0.07, IwF: 0.9, IwR: 1.15,
-    brakeMax: 42000, brakeBias: 0.6,
+    // brakes: the line force at full pedal (setup's brake pressure scales it), the front's share, and
+    // the brake-by-wire's migration forward as the car slows. Sized so full pedal from 320 km/h on
+    // warm brakes sits at the edge of a front lock (2026-11-30: it locked from 83 per cent, where an F1
+    // sim racer expects 100 at top speed; tools in E:/f1/env/lockup.js)
+    brakeMax: 34900, brakeBias: 0.6, brakeMig: 0.06,
     // tyres
     mu: 1.78, muLoadK: 0.11, Fz0: 4000, muX: 1.04,
     alphaPk: 0.105, kappaPk: 0.1, shapeC: 1.35, relax: 0.35, muRear: 1.07,
@@ -91,19 +95,42 @@
   SURF_PROPS[SURF.GRASS] = { mu: 0.48, roll: 0.1, dirt: 1, dig: 0.14 };
   SURF_PROPS[SURF.GRAVEL] = { mu: 0.5, roll: 0.42, dirt: 2, dig: 0.4 };
 
+  // The 2026 power unit's energy. The MGU-K's 350 kW (kMax) is power at the battery, both ways;
+  // recharging, the machine and inverter lose some 5 per cent (ETA). Deployment follows the pedal as
+  // the engine's power does, from DEPLOY_MIN up (the driver's torque demand rises with the pedal and the
+  // power unit fills it from both; deployment from 3 per cent, as the simulators' deploy maps do).
+  // The most a car may recover in a lap is set per circuit by the FIA (5 MJ at Monza, 6 in Austria,
+  // 8 in Melbourne, up to 9 where the stops are many): tr.harvestCap, js/raceline.js harvestCapOf;
+  // HARVEST_LAP where a circuit has none. Overtake mode adds HARVEST_OT to that lap's allowance. On a
+  // lift the regeneration's drag on the rear axle is held to LIFT_GRIP of the rears' grip: at speed the
+  // downforce leaves room for the full 350 kW, a lift in a slower corner takes less; and it eases off
+  // as the rears use their grip sideways.
+  // (feedback 2026-11-30 from an F1 sim racer: a lift in 8th should put some 30 per cent of the store
+  // back in 4 seconds; it put 22. The drag cap was a flat 4.2 kN, short of 350 kW below 300 km/h, and
+  // any steer over 6 degrees cut it off.)
+  const HARVEST_LAP = 7.0e6, HARVEST_OT = 0.5e6, DEPLOY_MIN = 0.03, ETA = 0.95, LIFT_GRIP = 0.45;
   // Energy modes (the driver's choice, c.ersMode). floor and band: the charge below which deployment
   // is metered back (it reaches nothing at floor, full at floor + band); deploy: a cap on it; clip:
-  // the charge below which the car super-clips at speed; part and lift: how hard it harvests at part
-  // throttle and lifting off; top: the speed (km/h) from which it clips at the end of a straight.
-  // the throttle position that splits deploying from recharging; the most a car may recover in a
-  // lap (J: the 2026 rules' 7 MJ, after the season's cut from 8.5); and the most drag (N) that
-  // harvesting on a lift may put on the rear axle
-  const ERS_SPLIT = 0.75, HARVEST_LAP = 7.0e6, LIFT_F = 4200;
+  // the charge below which the car super-clips at speed; part: the charge below which part throttle
+  // (under 90 per cent) recharges instead of deploying, the engine running harder than the pedal asks
+  // and the MGU-K taking the difference; lift: how hard it harvests lifting off; top: the speed (km/h)
+  // from which it clips at the end of a straight.
   const ERS_MODES = [
-    { id: 'balanced', name: 'BALANCED', floor: 0.3, band: 0.25, deploy: 1, clip: 0.3, part: 0.7, lift: 1, top: 285 },
-    { id: 'hotlap', name: 'HOTLAP', floor: 0.03, band: 0.08, deploy: 1, clip: 0.04, part: 0, lift: 0.5, top: 0 },
-    { id: 'charge', name: 'CHARGE', floor: 0.45, band: 0.3, deploy: 0.45, clip: 0.6, part: 1, lift: 1, top: 250 },
+    { id: 'balanced', name: 'BALANCED', floor: 0.3, band: 0.25, deploy: 1, clip: 0.3, part: 0.4, lift: 1, top: 285 },
+    { id: 'hotlap', name: 'HOTLAP', floor: 0.03, band: 0.08, deploy: 1, clip: 0.04, part: 0, lift: 0.8, top: 0 },
+    { id: 'charge', name: 'CHARGE', floor: 0.45, band: 0.3, deploy: 0.45, clip: 0.6, part: 1.01, lift: 1, top: 250 },
   ];
+  // the most a car may recover this lap (the circuit's allowance, and Overtake's extra on a lap it was used)
+  // Carbon brake friction against disc temperature (C): F1 25's handling file for its cars (a tenth
+  // down from cold, full between 675 and 900, fading past 1100). Mild when cold because the pads bite
+  // from the first application; the fade at the top is what punishes cooking the brakes.
+  const BRAKE_T = [0, 225, 450, 675, 900, 1125, 1350, 1575], BRAKE_E = [0.9, 0.96, 0.99, 0.999, 1, 0.98, 0.88, 0.7];
+  function brakeEff(t) {
+    if (t <= 0) return BRAKE_E[0];
+    for (let i = 1; i < BRAKE_T.length; i++) if (t < BRAKE_T[i]) return BRAKE_E[i - 1] + (BRAKE_E[i] - BRAKE_E[i - 1]) * (t - BRAKE_T[i - 1]) / (BRAKE_T[i] - BRAKE_T[i - 1]);
+    return Math.max(0.55, BRAKE_E[BRAKE_E.length - 1] - (t - 1575) / 1000);
+  }
+  const harvestCap = (c, tr) => ((tr && tr.harvestCap) || HARVEST_LAP) + (c.otLap === c.lap ? HARVEST_OT : 0);
 
   const COMPOUNDS = {
     // wl / wq: grip lost as the track gets wet, linearly and quadratically (aquaplaning). A slick
@@ -409,6 +436,10 @@
     const kScale = sp.power / SPEC.power;
     let Pice = 0, Pk = 0;
     const kmh = speed * 3.6;
+    // Brake migration: the brake-by-wire moves the balance forward as the car slows (by brakeMig at
+    // 100 km/h and below, from nothing at 250), as the teams map it: with the downforce gone the rears
+    // would otherwise lock before the fronts.
+    const bias = sp.brakeBias + (sp.brakeMig || 0) * U.clamp((250 - kmh) / 150, 0, 1);
     if (c.shiftT <= 0 && throttle > 0) {
       Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * throttle * (D ? D.power : 1);
       if (rpm >= sp.rpmLimit) Pice *= 0.05;
@@ -420,26 +451,27 @@
       // driver's energy mode (c.ersMode: ERS_MODES) sets how low it may go and how much it deploys.
       const EM = ERS_MODES[c.ersMode || 0];
       const budget = c.overtake ? U.clamp((c.soc - 0.03) / 0.1, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
-      // The pedal splits at ERS_SPLIT (75 per cent): above it the MGU-K deploys, reaching full power
-      // by 95 per cent; below it the car recharges. (Not in the rules, which leave the maps to the
-      // teams: the split is how simulators drive it, and a driver can feel where it is.)
+      // The MGU-K deploys with the pedal, from DEPLOY_MIN to full power at 97 per cent, as the engine's
+      // own power follows it. (It deployed only above 75 per cent and recharged below: a sim racer's
+      // Assetto Corsa F1 car deploys from 3 per cent, and the rules ask only that the torque the driver
+      // asks for rise with the pedal.)
       // (none on the grid: a car held on its brakes before the start keeps its charge however the
       // throttle is pressed; launch revs come from the engine alone)
-      if (throttle > ERS_SPLIT && !(speed < 1 && brake > 0.5)) Pk = sp.kMax * kScale * U.clamp((throttle - ERS_SPLIT) / (0.95 - ERS_SPLIT), 0, 1) * taper * cut * budget * (D && D.failed === 'ENGINE' ? 0 : 1);
-      const canHarvest = c.soc < 1 && (c.lapHarv || 0) < HARVEST_LAP;
+      if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5)) Pk = sp.kMax * kScale * U.clamp((throttle - DEPLOY_MIN) / (0.97 - DEPLOY_MIN), 0, 1) * taper * cut * budget * (D && D.failed === 'ENGINE' ? 0 : 1);
+      const canHarvest = c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr);
       // super-clipping: with an almost flat battery the MGU-K harvests at full throttle at speed
       if (c.soc < EM.clip && !c.overtake && kmh > 270 && canHarvest) Pk = -200000 * kScale;
       // End-of-straight clipping: near the top speed, where the deployment has tapered away anyway,
       // the MGU-K turns round and harvests with the pedal still flat, up to 250 kW (the 2026 rules'
       // super-clipping allowance); off below EM.top or with a full battery
       else if (EM.top && !c.overtake && kmh > EM.top && throttle > 0.85 && c.soc < 0.9 && canHarvest) Pk = Math.min(Pk, -250000 * kScale * U.clamp((kmh - EM.top) / 35, 0, 1));
-      // Part-throttle harvesting: below the split the engine runs harder than the driver asks and
-      // the MGU-K takes the difference as charge, so the wheels get exactly what the pedal says
-      // (2026 power units recharge this way through corners and on exits). It grows as the pedal
-      // comes back from the split, up to the MGU-K's 350 kW.
-      else if (throttle > 0.05 && throttle < ERS_SPLIT && kmh > 60 && canHarvest && EM.part > 0) {
+      // Part-throttle harvesting, when the mode asks for charge (the battery under EM.part): the engine
+      // runs harder than the driver asks and the MGU-K takes the difference as charge, so the wheels get
+      // exactly what the pedal says (2026 power units recharge this way through corners and on exits).
+      // It grows as the pedal comes back from 90 per cent, up to the MGU-K's 350 kW.
+      else if (throttle > 0.05 && throttle < 0.9 && kmh > 60 && canHarvest && c.soc < EM.part) {
         const full = sp.power * sp.iceShare * powerFrac(rpm, sp) * (D ? D.power : 1);
-        const extra = Math.min(sp.kMax * kScale, full * (1 - throttle)) * EM.part * U.clamp((ERS_SPLIT - throttle) / 0.1, 0, 1);
+        const extra = Math.min(sp.kMax * kScale, full * (1 - throttle)) * U.clamp((0.9 - throttle) / 0.1, 0, 1);
         Pice += extra; Pk = -extra;
       }
     }
@@ -457,27 +489,31 @@
     const omA = Math.abs(omAxle);
     if (throttle < 0.05 && omA > 8) {
       const EM = ERS_MODES[c.ersMode || 0];
-      // Lifting off: the MGU-K recharges up to its full 350 kW (lift and coast), held to a drag of
-      // LIFT_F newtons on the rear axle so a lift in a slower corner is not a sudden brake on the
-      // rears (350 kW is about 0.55 g at 300 km/h, and would be twice that at 150)
-      const liftHarvest = Math.min(sp.kMax * kScale, LIFT_F * speed) * EM.lift * U.clamp((kmh - 60) / 40, 0, 1) * U.clamp(1 - Math.abs(c.steer) * 10, 0, 1);
+      // Lifting off: the MGU-K recharges at up to its full 350 kW at the battery (lift and coast), the
+      // drag on the rear axle held to LIFT_GRIP of the rears' grip and eased as they turn the car
+      // (their sideways use of last step, 0 to 1: full harvest under 0.6, none at the limit)
+      const rearGrip = (W[2].Fz + W[3].Fz) * sp.mu * (sp.muRear || 1), sideUse = Math.max(W[2].use || 0, W[3].use || 0);
+      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * U.clamp((kmh - 40) / 40, 0, 1) * U.clamp((1 - sideUse) / 0.4, 0, 1);
       // (under braking the MGU-K takes all it can, up to its full power: brake-by-wire takes it out of
       // what the rear brakes were asked for, so the braking itself is the same)
-      const want = (brake > 0.05 ? sp.kMax * kScale : liftHarvest) * (c.soc < 1 && (c.lapHarv || 0) < HARVEST_LAP ? 1 : 0);
+      const want = (brake > 0.05 ? sp.kMax * kScale / ETA : liftHarvest) * (c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr) ? 1 : 0);
       // (under braking only as much as the rear brakes were asked for: ABS trims the friction brakes,
       // which is what stops a rear lock, and the regen comes out of what they would have done)
-      const Tdem = brake > 0.05 ? sp.brakeMax * brake * (1 - sp.brakeBias) * sp.R * Math.min(W[2].bmod, W[3].bmod) : 1e9;
+      const Tdem = brake > 0.05 ? sp.brakeMax * brake * (1 - bias) * sp.R * Math.min(W[2].bmod, W[3].bmod) : 1e9;
       regenAxleT = Math.min(3600, want / Math.max(30, omA), Tdem) * U.clamp((omA - 8) / 30, 0, 1);
       regenP = regenAxleT * omA;
       Tengine -= (550 * U.clamp(omA / 40, 0, 1) + regenAxleT) * Math.sign(omAxle);
     }
     if (c.gear < 0) Tengine = -Math.abs(Tengine) * 0.35 * (throttle > 0 ? 1 : 0);
     // battery
-    // deploying drains the battery; clipping and regeneration charge it at 85 % efficiency
-    c.soc = U.clamp(c.soc + (Pk > 0 ? -Pk * dt : -Pk * dt * 0.85) / sp.battery + regenP * dt * 0.85 / sp.battery, 0, 1);
-    // energy recovered this lap, against the rules' cap (HARVEST_LAP)
+    // deploying drains the battery; clipping and regeneration charge it at ETA (at most kMax at the battery)
+    const inP = Math.min(sp.kMax * kScale, ((Pk < 0 ? -Pk : 0) + regenP) * ETA);
+    c.soc = U.clamp(c.soc + ((Pk > 0 ? -Pk : 0) + inP) * dt / sp.battery, 0, 1);
+    // energy recovered this lap (at the battery, as the rules count it), against the circuit's allowance
     if (c.harvLap !== c.lap) { c.harvLap = c.lap; c.lapHarv = 0; }
-    c.lapHarv += ((Pk < 0 ? -Pk : 0) + regenP) * dt;
+    c.lapHarv += inP * dt;
+    if (c.overtake) c.otLap = c.lap; // (Overtake mode on this lap: its extra allowance)
+    c.harvCap = harvestCap(c, tr); // (read by the HUD)
     c.deploy = Pk > 0 ? Pk / sp.kMax : 0; c.harvest = regenP > 0 || Pk < 0 ? 1 : 0;
     // traction control trims engine torque when the rears slip past the peak
     if (a.tc > 0 && Tengine > 0) Tengine *= c.tcMod;
@@ -568,8 +604,8 @@
 
       // wheel spin: drive, brake and tyre torques, solved implicitly (stiff at low speed)
       const I = (w.front ? sp.IwF : sp.IwR) + (w.front ? 0 : Ieng);
-      const bshare = w.front ? sp.brakeBias / 2 : (1 - sp.brakeBias) / 2;
-      const bEff = w.brakeT < 300 ? 0.8 + 0.2 * w.brakeT / 300 : w.brakeT > 1100 ? Math.max(0.55, 1 - (w.brakeT - 1100) / 700) : 1;
+      const bshare = w.front ? bias / 2 : (1 - bias) / 2;
+      const bEff = brakeEff(w.brakeT);
       let Tb = brkF * bshare * sp.R * bEff;
       if (a.abs) Tb *= w.bmod;
       if (!w.front) Tb = Math.max(0, Tb - regenT);

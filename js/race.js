@@ -137,11 +137,17 @@
 
   const HL = 2.8, HW = 1.0, BOX_OFF = 0.25; // collision box half extents, centre offset forward
 
+  // A team's car: the performance ladder (team.power, team.aero) on the base car, then the team's own
+  // physics from its F1 25 file (js/data.js teamPhys: its mass, with the yaw inertia scaled to it, and
+  // its wing's extra downforce)
   function teamSpec(team) {
+    const ph = Data.teamPhys(team);
     return {
       power: Car.SPEC.power * team.power,
-      ClA: Car.SPEC.ClA * team.aero,
+      ClA: Car.SPEC.ClA * team.aero * ph.wing,
       CdA: Car.SPEC.CdA * (1 - (team.aero - 0.96) * 0.5),
+      mass: ph.mass,
+      Iz: Car.SPEC.Iz * ph.mass / Car.SPEC.mass,
     };
   }
 

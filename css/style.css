@@ -773,6 +773,7 @@ body:not(.mobile) #ers { position: absolute; left: 20px; top: 38px; width: 100px
 body:not(.mobile) #ers i { display: none; }
 body:not(.mobile) #ers b { font-size: 25px; font-weight: 700; color: #fff; min-width: 0; line-height: 1.1; }
 body:not(.mobile) #ers .lbl { font-size: 9px; letter-spacing: .06em; color: #cfd2da; }
+#ers.cap .lbl { color: #ffd400; }
 body:not(.mobile) #dash-flags { position: absolute; left: 0; right: 0; bottom: 132px; margin: 0; min-height: 0; justify-content: center; flex-wrap: nowrap; }
 .chip { border: 0; border-radius: 2px; padding: 2px 8px; background: var(--h-panel); color: #fff; font-size: 11px; }
 body:not(.mobile) #tyres { position: fixed; right: 20px; bottom: 16px; margin: 0; grid-template-columns: 54px auto; gap: 10px; align-items: center; width: 226px; padding: 7px 10px; background: var(--h-panel); }

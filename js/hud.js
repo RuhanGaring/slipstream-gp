@@ -253,8 +253,9 @@
       const pct = Math.round(p.soc * 100);
       if (e.ersPct._v !== pct) { e.ersPct.textContent = pct + '%'; e.ersPct._v = pct; }
       // the energy mode as the battery's label (BALANCED keeps the plain BATTERY)
-      const md = p.ersMode || 0;
-      if (e.ersBox._m !== md) { e.ersBox._m = md; const l = e.ersBox.querySelector('.lbl'); if (l) l.textContent = md === 1 ? 'HOTLAP' : md === 2 ? 'CHARGE' : 'BATTERY'; e.ersBox.classList.toggle('hot', md === 1); e.ersBox.classList.toggle('chg', md === 2); }
+      // (HARVEST LIMIT once this lap's allowance is recovered: no more charge until the line)
+      const capped = p.harvCap > 0 && (p.lapHarv || 0) >= p.harvCap, md = (p.ersMode || 0) + (capped ? 10 : 0);
+      if (e.ersBox._m !== md) { e.ersBox._m = md; const m = md % 10, l = e.ersBox.querySelector('.lbl'); if (l) l.textContent = capped ? 'HARVEST LIMIT' : m === 1 ? 'HOTLAP' : m === 2 ? 'CHARGE' : 'BATTERY'; e.ersBox.classList.toggle('hot', m === 1); e.ersBox.classList.toggle('chg', m === 2); e.ersBox.classList.toggle('cap', capped); }
     }
     e.lim.classList.toggle('show', !!p.limiter); e.lim.classList.toggle('on', !!p.limiter);
     const boxing = p.brain && p.brain.pit;

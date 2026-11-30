@@ -399,6 +399,17 @@
   }
 
   // Braking zones (for distance boards and the racing-line colouring).
+  // The most energy a car may recover in a lap on this circuit (J). The FIA sets it per circuit from
+  // how much braking a lap has: 5 MJ at Monza's few long stops, 6 in Austria, 8 in Melbourne, 9 where
+  // the stops are many and close (Monaco, Hungary). Here from the stops themselves: the energy the
+  // MGU-K's 350 kW could take over the time the car spends slowing in them (at some 4 g), mapped so
+  // a Monza-like lap of two stops gets 5 and a lap of a dozen heavy ones 9, in half megajoules.
+  function harvestCapOf(zones) {
+    let E = 0;
+    for (const z of zones) E += 350e3 * (z.vIn - z.vOut) / 40;
+    return Math.min(9, Math.max(5, Math.round((4.7 + 1.1 * E / 1e6) * 2) / 2)) * 1e6;
+  }
+
   function brakingZones(tr, prof) {
     const N = tr.N, out = [];
     const brk = new Uint8Array(N);
@@ -625,11 +636,12 @@
     }
     const bz = brakingZones(tr, tr.prof);
     tr.brakeZones = bz.zones; tr.brk = bz.brk;
+    tr.harvestCap = harvestCapOf(bz.zones);
     let t = 0;
     for (let i = 0; i < tr.N; i++) t += tr.line.dsl[i] / Math.max(5, tr.prof[i]);
     tr.refLap = t;
     return tr;
   }
 
-  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, prepare, applyLine, straighten };
+  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);
