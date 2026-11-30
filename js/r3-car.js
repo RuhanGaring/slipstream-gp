@@ -1397,6 +1397,20 @@
     if (Math.abs(k - 1) < 1e-6) return;
     for (let i = 0; i < 9; i++) e[i] *= k;
   }
+  // Every group levels() can take out of the scene graph, in it or out of it now. A car's teardown
+  // (js/render3d.js freeCar) has to reach them all: walking the scene graph alone missed the parts
+  // unhooked at that moment (the levels not in use, the cockpit of a car seen from outside), and
+  // every race left their buffers and textures on the GPU.
+  function allParts(root) {
+    const u = root.userData, out = [root];
+    if (!u.lodGroups) return out;
+    out.push(...u.lodGroups);
+    for (const w of u.wheels) out.push(...(w.userData.lods || []), ...(w.userData.hubs || []));
+    for (const g of [u.whl, u.wheelsLow, u.midG, u.farG]) if (g) out.push(g);
+    const ck = u.cockpit;
+    if (ck) { out.push(ck.group); for (const { ch } of ck.kids) out.push(ch); }
+    return out;
+  }
   // Which parts stand in the scene for the levels in mask (bit 0 full, bit 1 low, bit 2 far).
   // Parts not in use are taken out of the scene graph, or three would still update every matrix
   // inside them each frame (the full-detail body, wheels and cockpit of twenty cars is thousands
@@ -2567,7 +2581,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { model: team => modelFor(team), bodyTune, BODY_DEF, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { model: team => modelFor(team), bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);

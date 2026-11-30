@@ -6202,9 +6202,16 @@ void main() {
   // has parts of its own (helmet, cockpit, number), which must go when the car goes or every race
   // leaves another few hundred buffers on the GPU. What only ever had one user is freed with it.
   const carRes = new Map(); // geometry, material or texture -> [users now, most users ever]
+  // every node of a car, the parts out of the scene graph just now included (js/r3-car.js allParts)
+  function eachNode(o, fn) {
+    const seen = new Set(), visit = m => { if (!seen.has(m)) { seen.add(m); fn(m); } };
+    o.traverse(visit);
+    const body = o.userData.body;
+    if (body && RC && RC.allParts) for (const g of RC.allParts(body)) g.traverse(visit);
+  }
   function eachRes(o, fn) {
     const seen = new Set();
-    o.traverse(m => {
+    eachNode(o, m => {
       if (m.geometry) seen.add(m.geometry);
       for (const mt of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
         seen.add(mt);
@@ -6216,7 +6223,7 @@ void main() {
   function holdCar(o) { eachRes(o, r => { const e = carRes.get(r) || [0, 0]; e[0]++; e[1] = Math.max(e[1], e[0]); carRes.set(r, e); }); }
   function freeCar(o) {
     // a skinned part's bone matrices live in a small float texture of its own
-    o.traverse(m => { if (m.isSkinnedMesh && m.skeleton && m.skeleton.boneTexture) { m.skeleton.boneTexture.dispose(); m.skeleton.boneTexture = null; } });
+    eachNode(o, m => { if (m.isSkinnedMesh && m.skeleton && m.skeleton.boneTexture) { m.skeleton.boneTexture.dispose(); m.skeleton.boneTexture = null; } });
     { const w = o.userData.body && o.userData.body.userData.whl; if (w) { for (const q of w.children) { if (q.customDepthMaterial) q.customDepthMaterial.dispose(); q.material.dispose(); } } } // (the merged wheels' own copies)
     eachRes(o, r => {
       // (a car-model texture is decoded once and its pixels then dropped: it could never be re-uploaded)
