@@ -21,6 +21,10 @@
     { group: 'Sun colour', key: 'sunHaze', label: 'Haze (aerosol depth)', type: 'f', min: 0, max: 0.4, step: 0.005, def: 0.03, sun: true },
     { group: 'Sun colour', key: 'sunAlpha', label: 'Haze grain (Angstrom exponent)', type: 'f', min: 0, max: 2.5, step: 0.05, def: 1.3, sun: true },
     { group: 'Sun colour', key: 'sunSat', label: 'Colour strength', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, sun: true },
+    // the sun's glare: the light shafts from it, the bloom round every bright thing, the halo in the sky
+    { group: 'Sun glare', key: 'glareShaft', label: 'Sun rays (light shafts, x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
+    { group: 'Sun glare', key: 'glareBloom', label: 'Bloom (glow round bright light, x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.8 },
+    { group: 'Sun glare', key: 'glareSky', label: 'Halo round the sun in the sky (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
     { group: 'Sun colour', key: 'sunFloodFrom', label: 'Floodlights take over below (deg)', type: 'f', min: 0, max: 14, step: 0.5, def: 4, sun: true },
     // the tunnel's reflections, as multipliers of the level they stand at now (1 = as it is): the car's paint and the tyres, by day
     // and by night (the two blend with the time of day). The tyres' value is their own brightness, whatever the car's is.
@@ -133,7 +137,7 @@
       if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.Q) P.Q.aoK = this.values.ssao; }
       applyBody();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {

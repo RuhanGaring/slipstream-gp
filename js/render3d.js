@@ -680,7 +680,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // ---------- init ----------
   const SKY_VS = 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const SKY_FS = [
-    'uniform vec3 top; uniform vec3 hor; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float cloud; uniform float haze; uniform float time;',
+    'uniform vec3 top; uniform vec3 hor; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float cloud; uniform float haze; uniform float time; uniform float glow;',
     'uniform float alpha; uniform float gain; uniform float night; uniform float stars; uniform vec3 moonDir; uniform vec3 cloudCol;',
     'varying vec3 vDir;',
     'float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
@@ -691,7 +691,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '  vec3 d = normalize(vDir); float y = d.y;',
     '  vec3 c = y > 0.0 ? mix(hor, top, pow(clamp(y, 0.0, 1.0), 0.48)) : mix(hor, bot, clamp(-y * 6.0, 0.0, 1.0));',
     '  float s = max(dot(d, sunDir), 0.0);',
-    '  c += sunCol * (pow(s, 5.0) * 0.22 * haze + pow(s, 60.0) * 0.4);',
+    '  c += sunCol * (pow(s, 5.0) * 0.22 * haze + pow(s, 60.0) * 0.4) * glow;', // (the halo round the sun; glow: the F7 Sun tab's)
     '  float cl = 0.0;',
     '  if (y > 0.0) {',
     '    vec2 uv = d.xz / (y + 0.1) * 1.4;',
@@ -938,7 +938,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     scene.add(sun, sun.target);
     F1.R3Shadow.init(scene);
     skyMat = new THREE.ShaderMaterial({
-      uniforms: { top: { value: col('#6c8db5') }, hor: { value: col('#d5dde6') }, bot: { value: col('#888') }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: col('#fff') }, cloud: { value: 0.5 }, haze: { value: 1 }, time: { value: 0 },
+      uniforms: { top: { value: col('#6c8db5') }, hor: { value: col('#d5dde6') }, bot: { value: col('#888') }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: col('#fff') }, cloud: { value: 0.5 }, haze: { value: 1 }, time: { value: 0 }, glow: { value: 0.6 },
         alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') } },
       // (blended over the photographed sky by alpha: the time of day paints twilight and night in front of it)
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
@@ -7463,6 +7463,7 @@ void main() {
   }
   let ctxLost = false;
   function render(o) {
+    if (skyMat) skyMat.uniforms.glow.value = SV('glareSky', 0.6);
     if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
@@ -7543,7 +7544,7 @@ void main() {
       renderer.toneMapping = THREE.NoToneMapping;
       const mode = C.mode;
       F1.R3Post.render(scene, camera, {
-        exposure, dt: o.dt || 0, sunDir: state.sunDir, sunCol: sun.color, shaftK: (state.look && state.look.shaftK != null ? state.look.shaftK : 1) * (state.todShaft != null ? state.todShaft : 1), bloomK: state.todBloom != null ? state.todBloom : 1, aoK: state.todAO != null ? state.todAO : 1,
+        exposure, dt: o.dt || 0, sunDir: state.sunDir, sunCol: sun.color, shaftK: (state.look && state.look.shaftK != null ? state.look.shaftK : 1) * (state.todShaft != null ? state.todShaft : 1) * SV('glareShaft', 0.6), bloomK: (state.todBloom != null ? state.todBloom : 1) * SV('glareBloom', 0.8), // (glare: F7 Sun tab) aoK: state.todAO != null ? state.todAO : 1,
         motionNear: ['tv', 'load', 'orbit', 'free', 'top', 'map', 'heli', 'blimp'].includes(mode) ? 1e6 : mode === 'cockpit' || mode === 'helmet' || mode === 'tcam' || mode === 'nose' || mode === 'side' ? 3.5 : 9.5,
         vel: G.__noVel ? null : velMovers(o.cars || []),
         staticNear: mode === 'cockpit' || mode === 'helmet' ? 1.3 : 0, // (the tub and the hands move with the eye)
