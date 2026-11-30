@@ -12,6 +12,11 @@
 //   post    the post stack's passes (velocity, TAA, AO, bloom, composite)
 //   gpu     the GPU's own time for the whole frame (EXT_disjoint_timer_query_webgl2, when the
 //           browser offers it; a few frames late)
+// Under the buckets: game's own parts (input, recorder, effects, events, camera, hud, hints,
+// minimap, audio, poses, other; js/game.js tick, P.part), the main thread's long tasks outside the
+// frames (garbage collection, worker messages), and what the frame runs on: the build, the graphics
+// chip the browser draws with, the picture size, the cars at each detail level, the automatic
+// quality (processor level, render scale, ladder step) and the JS heap. One screenshot says it all.
 // F1.Perf.snapshot() returns the same averages, for test tools.
 (function (G) {
   'use strict';
@@ -22,7 +27,7 @@
   const N = 240; // frames of history
 
   const P = { on: false, cur: null, hist: [], el: null, cv: null, txt: null, t: 0 };
-  const blank = () => ({ sim: 0, game: 0, scene: 0, shadow: 0, main: 0, post: 0, steps: 0, frame: 0, cpu: 0, gpu: -1, calls: 0, shCalls: 0, tris: 0 });
+  const blank = () => ({ sim: 0, game: 0, scene: 0, shadow: 0, main: 0, post: 0, steps: 0, frame: 0, cpu: 0, gpu: -1, calls: 0, shCalls: 0, tris: 0, parts: {} });
   P.cur = blank();
 
   // ---- hooks the game calls (each a no-op while the readout is off) ----
@@ -51,6 +56,11 @@
   P.t0 = () => (P.on ? now() : 0);
   P.add = (k, t) => { if (P.on && t) P.cur[k] += now() - t; };
   P.step = () => { if (P.on) P.cur.steps++; };
+  // a part of the game bucket, from t to now; returns now for the next part (0 while off)
+  P.part = (k, t) => { if (!P.on || !t) return 0; const n = now(), q = P.cur.parts; q[k] = (q[k] || 0) + n - t; return n; };
+  // the main thread's long tasks (over 50 ms, the browser's own measure), whatever ran them
+  const LT = [];
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) { LT.push([e.startTime, e.duration]); if (LT.length > 200) LT.shift(); } }).observe({ entryTypes: ['longtask'] }); } catch (e) { /* not offered */ }
   // the renderer's whole frame (scene = this minus what three.js spent submitting)
   P.r3 = t => { if (!P.on || !t) return; tR3 = now() - t; P.cur.scene = Math.max(0, tR3 - subT); };
 
@@ -125,6 +135,7 @@
     o.p95 = ft.length ? ft[Math.floor(ft.length * 0.95)] : 0;
     o.max = {}; for (const k of KEYS.concat(['cpu'])) o.max[k] = h.reduce((s, c) => Math.max(s, c[k]), 0);
     o.submit = o.shadow + o.main + o.post;
+    o.parts = {}; for (const c of h) for (const k in c.parts) o.parts[k] = (o.parts[k] || 0) + c.parts[k] / n;
     o.fps = o.frame ? 1000 / o.frame : 0;
     return o;
   }
@@ -149,6 +160,36 @@
     P.el = el; P.txt = txt; P.cv = cv;
   }
   const f = (x, d = 1) => (x < 0 ? ' -- ' : x.toFixed(d).padStart(5));
+  // what the frame runs on (worked out once, or each readout for what changes)
+  let chip = null;
+  function chipName() {
+    if (chip != null) return chip;
+    const r = R(); if (!r) return '?';
+    try { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); chip = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : 'hidden'; } catch (e) { chip = '?'; }
+    chip = chip.replace(/^ANGLE \(/, '').replace(/Direct3D11.*$/, '').replace(/\(0x[0-9A-F]+\)/gi, '').replace(/, *$/, '').replace(/^[^,]*, */, '').replace(/\s+/g, ' ').trim();
+    return chip;
+  }
+  function context(s) {
+    const g = F1.R3 && F1.R3.GFX, Gm = G.__game && G.__game.Game, r = R(), out = [];
+    const src = (document.querySelector('script[src*="game.js"]') || {}).src || '', v = (src.match(/v=(\d+)/) || [])[1] || 'dev';
+    out.push('build ' + v + (location.protocol === 'file:' ? ' (file)' : '') + '  ' + chipName().slice(0, 40));
+    if (r) { const b = r.getDrawingBufferSize(new G.THREE.Vector2()); out.push('picture ' + b.x + 'x' + b.y + '  scale ' + (g ? g.scale : '?') + '  dpr ' + (G.devicePixelRatio || 1).toFixed(2)); }
+    if (F1.R3 && F1.R3.carModels) {
+      const L = [0, 0, 0, 0];
+      for (const m of F1.R3.carModels.values()) { const b = m.userData.body || m, u = b.userData; if (!m.parent || !m.visible || !b.visible) { L[3]++; continue; } L[u.lod === 0 ? 0 : u.lod === 2 ? 2 : 1]++; }
+      out.push('cars ' + (L[0] + L[1] + L[2] + L[3]) + ': near ' + L[0] + ' mid ' + L[1] + ' far ' + L[2] + ' off ' + L[3]);
+    }
+    if (Gm) {
+      const st = Gm.settings, cpu = Gm.cpu;
+      out.push('auto ' + (st.autoQ === false ? 'off' : 'on step ' + (st.autoStep || 0)) + '  cpu lvl ' + (cpu ? cpu.level : '-') + '  ' + (g ? g.preset || 'custom' : '') + '  refl ' + (g ? g.liveRefl : '-'));
+      out.push('cam ' + st.camera + '  engine ' + (st.engineSound || 'synth') + '  field ' + (Gm.race ? Gm.race.cars.length : 0));
+    }
+    const t = now(), lt = LT.filter(e => t - e[0] < 5000);
+    out.push('long tasks 5 s: ' + lt.length + (lt.length ? ' (' + Math.round(lt.reduce((a, e) => a + e[1], 0)) + ' ms, max ' + Math.round(Math.max(...lt.map(e => e[1]))) + ')' : '') +
+      (performance.memory ? '  heap ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : ''));
+    out.push('idle per frame ' + f(Math.max(0, s.frame - s.cpu)) + ' ms (waiting for the screen)');
+    return out.join('\n');
+  }
   function draw() {
     if (!P.el) build();
     const t = now();
@@ -165,7 +206,9 @@
       sw('shadow') + 'shadow ' + f(s.shadow, 2) + '  max ' + f(s.max.shadow) + '\n' +
       sw('main') + 'main   ' + f(s.main, 2) + '  max ' + f(s.max.main) + '\n' +
       sw('post') + 'post   ' + f(s.post, 2) + '  max ' + f(s.max.post) + '\n' +
-      'draws ' + Math.round(s.calls) + ' (shadow ' + Math.round(s.shCalls) + ')  tris ' + (s.tris / 1e6).toFixed(2) + ' M';
+      'draws ' + Math.round(s.calls) + ' (shadow ' + Math.round(s.shCalls) + ')  tris ' + (s.tris / 1e6).toFixed(2) + ' M\n' +
+      'game: ' + Object.entries(s.parts).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => k + ' ' + v.toFixed(2)).join('  ') + '\n' +
+      context(s);
     // stacked bars, one per frame; the line is 16.7 ms, the dots are the GPU time
     const c = P.cv.getContext('2d'), H = P.cv.height, k = H / 25;
     c.clearRect(0, 0, N, H);

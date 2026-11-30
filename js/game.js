@@ -2061,10 +2061,13 @@
 
   function tick(dt) {
     showTouch();
+    const PF = F1.Perf, part = PF ? PF.part : () => {};
+    let tp = PF ? PF.t0() : 0;
     perf.frames++; perf.t += dt;
     if (perf.t > 1) { perf.fps = perf.frames / perf.t; perf.frames = 0; perf.t = 0; }
     const pad = pollPad();
     const wh = pollWheel(dt);
+    tp = part('input', tp);
     const race = Game.race;
     // the worker holds whenever the race does not run live: the page's copy is the race meanwhile
     if (simLink && (simLink.race !== race || Game.state !== 'race' || Game.paused)) simLink.hold();
@@ -2082,7 +2085,7 @@
       // (phones) it is low: catching up there spirals (more steps, a slower frame, more steps), a touch
       // of slow motion does not
       const maxSteps = Game.settings.gfx.catchup || 40;
-      const PF = F1.Perf, tSim = PF ? PF.t0() : 0;
+      const tSim = PF ? PF.t0() : 0;
       // on the sim's own thread: this frame's steps (and the player's controls for each) are asked
       // for, the answer to the last request is drawn (js/simworker.js)
       const W = simLink && simLink.race === race && simLink.usable ? simLink : null;
@@ -2101,10 +2104,12 @@
         acc -= DT; n++;
       }
       if (PF) PF.add('sim', tSim);
+      tp = PF ? PF.t0() : 0;
       if (!W && n >= maxSteps) acc = 0;
       // the replay recorder: every car, twenty times a second
       if (race.rec) { race.rec.capture(); for (const f of race.fx) race.rec.contact(f); }
       if (fb.ring && race.green && !race.done) fb.ring.capture();
+      tp = part('recorder', tp);
       // effects
       for (const c of race.cars) carEffects(c, dt);
       for (const f of race.fx) {
@@ -2120,6 +2125,7 @@
       }
       race.fx.length = 0;
       stepFx(dt);
+      tp = part('effects', tp);
     }
     if (race && Game.state === 'race' && Game.spectate) {
       // spectating: the viewer follows whoever it likes; the race ends with the last car home
@@ -2147,6 +2153,7 @@
       if (!Game.paused) {
         handleEvents(race);
         if (R3ok && Game.settings.autoQ !== false && !document.hidden) { cpuStep(dt); drsStep(dt); autoStep(dt); }
+        tp = part('events', tp);
         // lap delta against the best lap trace (10 m resolution)
         if (race.green && p.dist > 0) {
           const k = Math.floor((p.dist % race.track.L) / 10);
@@ -2158,12 +2165,17 @@
           const k = Math.floor((p.dist % race.track.L) / 10);
           if (trace.best[k] != null) delta = (race.time - p.lapStart) - trace.best[k];
         }
+        tp = part('events', tp);
         updateCamera(dt, p, Game.settings.camera);
         cam.mode = Game.settings.camera;
+        tp = part('camera', tp);
         HUD.update(race, p, dt, Game.settings, { delta });
+        tp = part('hud', tp);
         if (F1.Hints && !Game.spectate) F1.Hints.update(race, p, dt);
+        tp = part('hints', tp);
         drawMouseGauge();
         if ((miniN = (miniN + 1) % 3) === 0) Render.drawMini(miniCtx, Game.world, race, 220, miniCv.width / 220);
+        tp = part('minimap', tp);
         // the flag, or a car that will not go on: a few seconds to take it in, then the results
         if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
           Race.classifyRest(race);
@@ -2180,7 +2192,9 @@
           setTimeout(endQuali, 2600);
         }
       }
+      tp = part('results', tp);
       Audio.updateRace(race, p, cam, Game.paused);
+      tp = part('audio', tp);
     }
     if (showroom) { clearOverlay(); F1.R3Show.render(dt, F1.Data.TEAMS[Game.show.team], Game.show.driver); }
     else if (Game.state === 'loading' && load.on) { stepLoadScene(dt); drawLoadScene(dt); }
@@ -2190,7 +2204,9 @@
       const live = Game.state === 'race' && !Game.paused;
       // (on the sim's own thread the copy drawn is the frame before's: js/simworker.js drawAt)
       const WD = live && simLink && simLink.race === race && simLink.usable && !simLink.held ? simLink : null;
+      tp = part('other', tp);
       if (live) { if (WD) blendPoses(race, WD.drawAt(acc / DT), 12); else blendPoses(race, acc / DT); }
+      tp = part('poses', tp);
       const viewing = Game.state === 'replay' || (Game.state === 'race' && Game.spectate);
       render(race, Game.state === 'replay' ? (Game.replay.playing ? dt * Math.abs(Game.replay.rate) : 0) : dt, viewing ? 'view' : 'chase');
       if (live) restorePoses(race);
