@@ -61,6 +61,27 @@
   // the main thread's long tasks (over 50 ms, the browser's own measure), whatever ran them
   const LT = [];
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) { LT.push([e.startTime, e.duration]); if (LT.length > 200) LT.shift(); } }).observe({ entryTypes: ['longtask'] }); } catch (e) { /* not offered */ }
+  // the browser's own account of each slow frame (Long Animation Frames, Chrome 123 on): which scripts
+  // ran in it (file, function, what called them), and its style, layout and drawing; time no script
+  // accounts for is the browser's (garbage collection, the compositor). The worst of the last 15 s.
+  const LOAF = [], NL = String.fromCharCode(10);
+  try {
+    new PerformanceObserver(l => {
+      for (const e of l.getEntries()) {
+        const sc = (e.scripts || []).map(x => ({ d: x.duration, f: ((x.sourceURL || '').split('/').pop().split('?')[0] || '?') + (x.sourceFunctionName ? ' ' + x.sourceFunctionName : '') + (x.sourceCharPosition >= 0 ? '@' + x.sourceCharPosition : ''), inv: x.invokerType || x.invoker || '', lay: x.forcedStyleAndLayoutDuration || 0 }));
+        LOAF.push({ t: e.startTime, d: e.duration, block: e.blockingDuration || 0, render: e.renderStart ? e.startTime + e.duration - e.renderStart : 0, style: e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0, sc });
+        if (LOAF.length > 300) LOAF.shift();
+      }
+    }).observe({ type: 'long-animation-frame', buffered: false });
+  } catch (e) { /* not offered */ }
+  function worstLoaf() {
+    const t = now(), L = LOAF.filter(e => t - e.t < 15000);
+    if (!L.length) return 'slow frames 15 s: none';
+    const w = L.reduce((a, e) => (e.d > a.d ? e : a)), ss = w.sc.slice().sort((a, b) => b.d - a.d), inS = ss.reduce((a, x) => a + x.d, 0);
+    return ['slow frames 15 s: ' + L.length + '  worst ' + Math.round(w.d) + ' ms',
+      '  scripts ' + Math.round(inS) + '  render ' + Math.round(w.render) + '  style/layout ' + Math.round(w.style) + '  unaccounted ' + Math.max(0, Math.round(w.d - inS - w.render))]
+      .concat(ss.slice(0, 3).map(x => '  ' + Math.round(x.d) + ' ms ' + x.f.slice(0, 40) + ' (' + String(x.inv).slice(0, 18) + ')' + (x.lay > 1 ? ' forced layout ' + Math.round(x.lay) : ''))).join(NL);
+  }
   // the renderer's whole frame (scene = this minus what three.js spent submitting)
   P.r3 = t => { if (!P.on || !t) return; tR3 = now() - t; P.cur.scene = Math.max(0, tR3 - subT); };
 
@@ -188,6 +209,7 @@
     out.push('long tasks 5 s: ' + lt.length + (lt.length ? ' (' + Math.round(lt.reduce((a, e) => a + e[1], 0)) + ' ms, max ' + Math.round(Math.max(...lt.map(e => e[1]))) + ')' : '') +
       (performance.memory ? '  heap ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : ''));
     out.push('idle per frame ' + f(Math.max(0, s.frame - s.cpu)) + ' ms (waiting for the screen)');
+    out.push(worstLoaf());
     return out.join('\n');
   }
   function draw() {
