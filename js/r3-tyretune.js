@@ -15,6 +15,13 @@
   // The scene's own values (not the tyres'): the ambient (shade) light every lit surface takes, a
   // multiplier on the sky and bounce light, and a lift added by a share of the surface's colour.
   const SC_SCHEMA = [
+    // the sun's colour (js/render3d.js sunPhys): the solar spectrum through the air at the sun's height
+    { group: 'Sun colour', key: 'sunPhys', label: 'Physical colour (share; 0: the photograph)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, sun: true },
+    { group: 'Sun colour', key: 'sunWB', label: 'Camera white balance (K)', type: 'f', min: 4000, max: 7500, step: 50, def: 5500, sun: true },
+    { group: 'Sun colour', key: 'sunHaze', label: 'Haze (aerosol depth)', type: 'f', min: 0, max: 0.4, step: 0.005, def: 0.03, sun: true },
+    { group: 'Sun colour', key: 'sunAlpha', label: 'Haze grain (Angstrom exponent)', type: 'f', min: 0, max: 2.5, step: 0.05, def: 1.3, sun: true },
+    { group: 'Sun colour', key: 'sunSat', label: 'Colour strength', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, sun: true },
+    { group: 'Sun colour', key: 'sunFloodFrom', label: 'Floodlights take over below (deg)', type: 'f', min: 0, max: 14, step: 0.5, def: 4, sun: true },
     // the tunnel's reflections, as multipliers of the level they stand at now (1 = as it is): the car's paint and the tyres, by day
     // and by night (the two blend with the time of day). The tyres' value is their own brightness, whatever the car's is.
     { group: 'Tunnel reflections (x current)', key: 'tunCarDay', label: 'Car, by day', type: 'f', min: 0, max: 4, step: 0.01, def: 0.73 },
@@ -124,8 +131,9 @@
         if (d.type === 'c') uu.value.set(this.values[d.key]); else if (d.c != null) uu.value.setComponent(d.c, this.values[d.key]); else uu.value = this.values[d.key]; }
       const P = F1.R3Post; if (P && P.Q) for (const d of SC_SCHEMA) if (d.q) P.Q[d.q] = this.values[d.key];
       if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.Q) P.Q.aoK = this.values.ssao; }
-      applyBody(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_)/.test(k)))]);
+      applyBody();
+      if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {
@@ -148,8 +156,8 @@
   const UIKEY = 'slip_tyretune_ui';
   const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['light', 'Light'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
-  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Grass/.test(d.group) ? 'grass'
+  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['light', 'Light'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Grass/.test(d.group) ? 'grass'
     : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   const CSS = `
@@ -304,6 +312,21 @@
       pv.append(row, cr); pane.tyres.appendChild(pv);
     }
 
+    // Sun: the hour previewed (not saved): the race's clock pinned there, through G.__tod (js/render3d.js
+    // todHour), so the light can be looked at from noon to sunset without waiting for it
+    {
+      const pv = el('div', 'tt-pv');
+      const row = el('div', 'tt-row', '<label>Preview hour</label><input type="range" min="4" max="20.5" step="0.05"><input type="number" step="0.1"><span></span>');
+      const [rg, nb] = row.querySelectorAll('input');
+      const off = el('button', null, 'Race clock'); off.title = 'Back to the time of day the race has';
+      const put = v => { G.__tod = v; rg.value = v; nb.value = +(+v).toFixed(2); rg.style.setProperty('--p', ((v - 4) / 16.5 * 100) + '%'); off.classList.toggle('tt-on', false); };
+      rg.oninput = () => put(+rg.value); nb.onchange = () => { if (isFinite(+nb.value) && nb.value !== '') put(Math.max(0, Math.min(24, +nb.value))); };
+      off.onclick = () => { G.__tod = null; nb.value = ''; off.classList.add('tt-on'); };
+      if (G.__tod != null) put(G.__tod); else { rg.value = 12; rg.style.setProperty('--p', (8 / 16.5 * 100) + '%'); off.classList.add('tt-on'); }
+      const bar2 = el('div', 'tt-bar'); bar2.style.marginTop = '6px'; bar2.append(off);
+      const note2 = el('div', null, 'Pins the time of day to see the sun from noon to sunset (not saved).'); note2.style.cssText = 'color:#8a939e;margin-top:6px';
+      pv.append(row, bar2, note2); pane.sun.appendChild(pv);
+    }
     // the values: a section per group (on Cars, per group and team), a row per value
     const rows = [], secs = [];
     const secOf = new Map();
@@ -367,7 +390,7 @@
       let any = false;
       for (const [id] of TABS) pane[id].style.display = q || ui.tab === id ? '' : 'none';
       chips.style.display = scopeRow.style.display = q ? 'none' : '';
-      pane.tyres.querySelector('.tt-pv').style.display = q ? 'none' : '';
+      for (const p of [pane.tyres, pane.sun]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
       for (const s of secs) {
         let n = 0;
         for (const r of s.items) { const ok = !q || r.text.includes(q); r.row.style.display = ok ? '' : 'none'; n += ok; }

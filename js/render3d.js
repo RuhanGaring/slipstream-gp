@@ -1130,8 +1130,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // (2026-11-29, owner: the sun on sunny maps a little too bright, with the ambient light kept as it was.
   // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
   // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
-  const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, sunHue: 0.7, ev: {} };
-  const _sunHue = new THREE.Color();
+  const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
   const SUN_K = RIG.sunK, FILL_K = RIG.fill;
   function applyLook(id) {
     const L = LOOKS[id] || LOOKS.kestrel;
@@ -1193,12 +1192,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // photograph, sunlit fronts against streets in shade)
     // (against the broadcast pictures of Monaco: a lower, warmer sun, sunlit whites held under the
     // clip, and far less fill, so one side of a street stands in real shade)
-    // the sun's colour from physics more than from the probe: the solar spectrum (about 5800 K) through
-    // the air mass at the sun's height. The probes' clipped suns ran from white to orange at the same
-    // height; this is the warm-white of a midday sun and the honey of a low one (RIG.sunHue of the way)
-    { const e = Math.asin(U.clamp(state.sunDir.y, -1, 1)) / D2R, t = sunT(Math.max(e, 2)), c = [1.0 * t[0], 0.962 * t[1], 0.918 * t[2]], l = lumOf(c);
-      sun.color.lerp(_sunHue.setRGB(c[0] / l, c[1] / l, c[2] / l, THREE.LinearSRGBColorSpace), RIG.sunHue); }
-    if (rivi) { sun.intensity *= 1.36; sun.color.multiply(RIVI_SUN); }
+    // the sun's colour from physics (sunPhys): the probes' clipped suns ran from white to orange at the
+    // same height. (The harbour towns kept a yellow tint of their own on top, RIVI_SUN, which turned a
+    // 34 degree sun yellow; the physics alone gives the warm white a sun at that height is.)
+    state.sunProbe = sun.color.clone();
+    sunColour(Math.asin(U.clamp(state.sunDir.y, -1, 1)) / D2R, state.sunProbe, sun.color);
+    if (rivi) sun.intensity *= 1.36;
 
     // (the light rig: a firmer sun against less sky fill. Shade lit nearly as bright as sun is what
     // reads as a video game; in broadcast and F1 game footage the sunlit side is some four times the
@@ -1287,7 +1286,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.wxExp = 1 - 0.18 * k;
     if (state.wx) state.wx.update(k, camera, dt, clock, S3.uFogCol.value);
   }
-  const WX_GREY = new THREE.Color(0.28, 0.3, 0.33), WX_C = new THREE.Color(), RIVI_SUN = new THREE.Color(1.05, 0.985, 0.86), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
+  const WX_GREY = new THREE.Color(0.28, 0.3, 0.33), WX_C = new THREE.Color(), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
 
   // ---------- time of day ----------
   // The race's clock (Race setup > Time of day: race.cfg.tod is 'track' for the circuit's own light or
@@ -1304,6 +1303,60 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const FLOOD_C = new THREE.Color(0.985, 0.99, 1.0); // (metal halide and LED floodlights, about 5000 K)
   const airmass = e => 1 / (Math.sin(Math.max(-1, e) * D2R) + 0.50572 * Math.pow(Math.max(0.01, e + 6.07995), -1.6364));
   const TAU = [0.12, 0.19, 0.36];
+  // The sun's colour, from physics: the solar spectrum (a 5900 K black body, what the sun's visible
+  // light comes to above the air) through the air at the sun's height (Rayleigh scattering, optical
+  // depth 0.008735 lambda^-4.08 with lambda in micrometres, and haze, Angstrom's beta lambda^-alpha,
+  // along the Kasten-Young air mass), seen through the CIE 1931 observer (Wyman, Sloan and Shirley's
+  // fit) in linear sRGB, by a camera balanced for daylight of the white-balance temperature. A high
+  // sun is a near-white 5300 K, at 34 degrees a warm white, at 10 degrees honey, at the horizon
+  // orange-red. The F7 panel's Sun tab sets the haze, the balance, the colour's strength and how much
+  // of the light's colour this decides (the rest is the circuit's photograph, whose clipped sun is
+  // unreliable). Kept as a table by elevation, made again when those values change.
+  const SUN_SPEC = (() => {
+    const g = (l, m, a, b) => { const t = (l - m) / (l < m ? a : b); return Math.exp(-0.5 * t * t); }, L = [], cmf = [];
+    for (let l = 380; l <= 780; l += 5) {
+      L.push(l);
+      cmf.push([1.056 * g(l, 599.8, 37.9, 31.0) + 0.362 * g(l, 442.0, 16.0, 26.7) - 0.065 * g(l, 501.1, 20.4, 26.2),
+        0.821 * g(l, 568.8, 46.9, 40.5) + 0.286 * g(l, 530.9, 16.3, 31.1),
+        1.217 * g(l, 437.0, 11.8, 36.0) + 0.681 * g(l, 459.0, 26.0, 13.8)]);
+    }
+    return { L, cmf };
+  })();
+  const planck = (l, T) => Math.pow(l, -5) / (Math.exp(1.4388e7 / (l * T)) - 1);
+  function specRGB(f) {
+    let X = 0, Y = 0, Z = 0;
+    SUN_SPEC.L.forEach((l, i) => { const v = f(l), c = SUN_SPEC.cmf[i]; X += v * c[0]; Y += v * c[1]; Z += v * c[2]; });
+    return [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.2040 * Y + 1.0570 * Z];
+  }
+  const SUN_TAB = { key: '', rgb: null }, SUN_E0 = -2, SUN_DE = 0.5, SUN_N = 185;
+  // the physical sun colour at elevation e (degrees), luminance 1, in linear sRGB
+  function sunPhys(e, out) {
+    const beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5500), sat = SV('sunSat', 1), key = beta + '|' + alpha + '|' + wb + '|' + sat;
+    if (SUN_TAB.key !== key) {
+      const w = specRGB(l => planck(l, wb)), T = new Float32Array(SUN_N * 3);
+      for (let k = 0; k < SUN_N; k++) {
+        const m = Math.min(40, airmass(SUN_E0 + k * SUN_DE));
+        const c = specRGB(l => { const um = l / 1000; return planck(l, 5900) * Math.exp(-(0.008735 * Math.pow(um, -4.08) + beta * Math.pow(um, -alpha)) * m); })
+          .map((v, i) => Math.max(1e-6, v / w[i]));
+        const lum = lumOf(c);
+        for (let i = 0; i < 3; i++) T[k * 3 + i] = Math.max(0, 1 + (c[i] / lum - 1) * sat);
+        const l2 = lumOf([T[k * 3], T[k * 3 + 1], T[k * 3 + 2]]);
+        for (let i = 0; i < 3; i++) T[k * 3 + i] /= l2;
+      }
+      SUN_TAB.key = key; SUN_TAB.rgb = T;
+    }
+    const x = U.clamp((e - SUN_E0) / SUN_DE, 0, SUN_N - 1), k = Math.min(SUN_N - 2, Math.floor(x)), f = x - k, T = SUN_TAB.rgb;
+    return out.setRGB(T[k * 3] + (T[k * 3 + 3] - T[k * 3]) * f, T[k * 3 + 1] + (T[k * 3 + 4] - T[k * 3 + 1]) * f, T[k * 3 + 2] + (T[k * 3 + 5] - T[k * 3 + 2]) * f, THREE.LinearSRGBColorSpace);
+  }
+  const _sunP = new THREE.Color();
+  // the light's colour at elevation e: the circuit's own (base) toward the physical by the panel's share
+  const sunColour = (e, base, out) => out.copy(base).lerp(sunPhys(e, _sunP), SV('sunPhys', 1));
+  // the panel's sun values changed: the light takes them now
+  function refreshSun() {
+    if (state.todOn && state.tod0) { state.tod0.key = null; return; } // (applyTod works it out again next frame)
+    if (!state.sunProbe) return;
+    sunColour(Math.asin(U.clamp(state.sunDir.y, -1, 1)) / D2R, state.sunProbe, sun.color);
+  }
   const sunT = e => { const m = Math.min(40, airmass(e)); return TAU.map(t => Math.exp(-t * m)); };
   const lumOf = c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
   const skyLux = e => (e >= 0 ? 600 + 17000 * Math.pow(Math.sin(e * D2R), 0.85) : 600 * Math.pow(10, 0.4 * e)) + 0.03;
@@ -1319,7 +1372,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     _tTop.set(a[1]).lerp(_ta.set(b[1]), f); _tHor.set(a[2]).lerp(_tb.set(b[2]), f);
   }
   function todHour(race) {
-    if (G.__tod != null) return ((+G.__tod % 24) + 24) % 24; // debug: an hour
+    if (G.__tod != null && state.hdr && state.base) return ((+G.__tod % 24) + 24) % 24; // (an hour pinned: the F7 panel's Sun preview, or a debug run; only where the circuit has its light probe)
     const cfg = race && race.cfg;
     if (!cfg || !state.hdr || !state.base) return null;
     const tod = cfg.tod, rate = +cfg.todRate || 0, def = tod == null || tod === 'track';
@@ -1631,7 +1684,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const tE = sunT(e), rgb = tE.map((t, i) => t / T0.tDef[i]), lr = lumOf(rgb), lim = U.smooth((e + 1.2) / 1.7);
     const sunI = T0.base.sunI * lr * lim;
     _kc.setRGB(rgb[0] / lr, rgb[1] / lr, rgb[2] / lr, THREE.LinearSRGBColorSpace);
-    const sunC = T0.sunCol.clone().multiply(_kc);
+    const sunC = sunColour(e, T0.sunCol.clone().multiply(_kc), new THREE.Color());
     const skyR = skyLux(e) / skyLux(T0.eDef);
     // The light on level ground in the scene's own units: by day the sun's and the sky's (the probe's
     // sky, through the shade light's gain, and the fill light), most of it from the sky. The
@@ -1640,7 +1693,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // their fill from many towers at once.
     const B0 = T0.base, skyDef = Math.PI * T0.Lsky * (S3.uAmbK ? S3.uAmbK.value : 1.4) + B0.hemi;
     const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh = FLOOD_K * Dr;
-    const fl = 1 - U.smooth((e - 2) / 12);
+    // (the floodlights take the key over only once the sun is low: on the night's level, FLOOD_K, they
+    // stand for the camera opened up, and real ones give some 2 to 5 per cent of a noon sun on the
+    // track, so a sun even a few degrees up outshines them. From 14 degrees they had half the key at 8
+    // and most of it at 3, and the orange of a low sun came out a pale yellow-white. Now from the
+    // panel's height (F7 Sun, sunFloodFrom: 4 degrees) to a degree under the horizon)
+    const fFrom = SV('sunFloodFrom', 4), fl = 1 - U.smooth((e + 1) / Math.max(0.5, fFrom + 1));
     const keyI = fl * 0.4 * Fh / Math.sin(85 * D2R), ambI = fl * 0.6 * Fh;
     _fd.set(Math.cos(85 * D2R) * Math.cos(T0.azNoon + 1.3), Math.sin(85 * D2R), Math.cos(85 * D2R) * Math.sin(T0.azNoon + 1.3));
     // (the key light is the sun's and the floodlights' together: todKey, from applyWeather, which
@@ -7677,5 +7735,5 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { liveCars: () => live, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+  F1.R3 = { liveCars: () => live, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
