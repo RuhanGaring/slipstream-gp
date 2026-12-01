@@ -1523,7 +1523,7 @@
       mandatory: R.mandatory !== false, weather: sim && o.mode !== 'tt' ? R.weather || 'dry' : 'dry', safetyCar: R.safetyCar || 'on',
       // the physics model (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2): the overhaul by
       // default since 2026-12-02, the earlier tuned physics only when chosen
-      phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? undefined : 'v2',
+      phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? 'classic' : 'v2',
       // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour; todRate x real time
       tod: R.tod == null ? 'track' : R.tod, todRate: +R.todRate || 0,
       track: o.track, mode: o.mode === 'tt' ? 'tt' : o.mode, laps: R.laps, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0,

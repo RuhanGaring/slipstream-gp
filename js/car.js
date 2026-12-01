@@ -39,7 +39,9 @@
   // times a racing tyre's resistance.
   const BODY_TILT = 0.6, BUMP = 0.075; // (rad, m: see the vertical model)
   const STUB_DROP = 0.07, STUB_K = 4e5, STUB_C = 6e3, STUB_MU = 0.5, FLAT_KT = 7e4, FLAT_ROLL = 0.05;
-  const SPEC = {
+  // (the earlier tuned car: the default until 2026-12-02, kept as the 'classic' physics; SPEC, the car every
+  // planner and tool uses, is now the overhaul, below)
+  const SPEC_CLASSIC = {
     // 2026 car: 3.4 m wheelbase and 1.9 m wide (track 1.54 / 1.48 m); centre of mass about 27 cm up
     mass: 768, fuelMax: 40, wb: 3.4, cgFront: 0.455, cgH: 0.27, trackF: 1.54, trackR: 1.48,
     Iz: 890, Iyy: 940, Ixx: 260, R: 0.36, len: 5.6, wid: 2.0,
@@ -150,6 +152,8 @@
     rcF: 0.154, rcR: 0.147,
 
   };
+  // the default car is the overhaul (owner, 2026-12-02); the classic one only when a race asks for it (cfg.phys 'classic')
+  const SPEC = Object.assign({}, SPEC_CLASSIC, SPEC_V2);
   const muFit = (c3, Fz) => { const q = Math.min(16, Math.max(0.06, Fz / 1000)); return c3[0] + c3[1] * q + c3[2] * q * q; };
   // grip against camber (degrees), the reference's shape: a gain peaking at camOpt, less for positive camber
   function camberGrip(cam, front) {
@@ -329,8 +333,10 @@
   }
 
   function makeCar(opts) {
-    const v2 = opts.phys === 'v2' || !!(opts.spec && opts.spec.phys === 'v2');
-    const spec = Object.assign({}, SPEC, v2 ? SPEC_V2 : null, opts.spec || {});
+    const classic = opts.phys === 'classic' || !!(opts.spec && opts.spec.phys === 'classic');
+    const spec = Object.assign({}, classic ? SPEC_CLASSIC : SPEC, opts.spec || {});
+    if (classic) delete spec.phys;
+    const v2 = spec.phys === 'v2';
     const lf = spec.wb * (1 - spec.cgFront), lr = spec.wb * spec.cgFront;
     const c = {
       id: opts.id, spec, lf, lr, v2,
@@ -1046,5 +1052,5 @@
     Tracks.locate(tr, c.x, c.y, c.loc.i, c.loc);
   }
 
-  F1.Car = { SPEC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -191,7 +191,7 @@
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
     ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.48],
-    ['Surface', 'roughSide', 'Sidewall: rougher by', -0.6, 0.4, 0.01, 0.13],
+    ['Surface', 'roughSide', 'Sidewall: rougher by', -0.6, 0.4, 0.01, -0.6],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0],
     // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
     // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
@@ -215,7 +215,7 @@
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
     // of colour: the moulded skin goes, the rubber turns rough and dull with a fine torn texture
-    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 9],
+    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 2.5],
     ['Wear: amount', 'scrub', 'Overall strength', 0, 2, 0.01, 2],
     // where across the tread the wear shows: -1 the inner shoulder (toward the car), 0 the middle,
     // 1 the outer shoulder; full wear between the two edges, fading out past them over the softness
@@ -225,9 +225,9 @@
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
-    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.1],
-    ['Wear: surface', 'wearRoughVar', 'Roughness variation (blotchy)', 0, 0.4, 0.01, 0],
-    ['Wear: surface', 'kWearRough', 'Roughness blotches (per turn)', 10, 1500, 5, 10],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.05],
+    ['Wear: surface', 'wearRoughVar', 'Roughness variation (blotchy)', 0, 0.4, 0.01, 0.03],
+    ['Wear: surface', 'kWearRough', 'Roughness blotches (per turn)', 10, 1500, 5, 235],
     ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0],
