@@ -327,7 +327,7 @@
       let best = 0;
       for (let g = 1; g <= spec.gears.length; g++) {
         const rpm = Math.max(v / spec.R * spec.gears[g - 1] * 60 / (2 * Math.PI), g === 1 ? 9000 : 0);
-        if (rpm > spec.rpmLimit) continue;
+        if (rpm > (spec.rpmShift ? spec.rpmShift + 350 : spec.rpmLimit)) continue; // (where the gearbox changes up, not the cut)
         const P = spec.power * Car.powerFrac(rpm, spec);
         const F = P / (rpm * 2 * Math.PI / 60) * spec.gears[g - 1] * 0.92 / spec.R;
         best = Math.max(best, F);

@@ -27,7 +27,7 @@
     F('rhF', 'Front ride height', 'Suspension', 10, 40, 1, 20, ' mm', 0, 'Lower brings the floor closer to the road and makes more downforce, until the plank bottoms and the floor stalls under braking and at top speed.'),
     F('rhR', 'Rear ride height', 'Suspension', 40, 100, 1, 42, ' mm', 0, 'Higher than the front gives rake: the aero balance moves forward and the car turns better, at a cost in drag. Too much and the floor runs out of its working range.'),
     F('bP', 'Brake pressure', 'Brakes', 80, 100, 1, 100, '%', 0, 'Maximum brake line pressure at full pedal. Lower is easier to hold at the limit without assists, and lengthens the stop.'),
-    F('bB', 'Front brake bias', 'Brakes', 50, 70, 0.5, 60, '%', 1, 'Share of braking on the front axle. Forward stabilises the car and locks the fronts first. Rearward helps it rotate on the way in and can spin it.'),
+    F('bB', 'Front brake bias', 'Brakes', 50, 70, 0.5, 57, '%', 1, 'Share of braking on the front axle. Forward stabilises the car and locks the fronts first. Rearward helps it rotate on the way in and can spin it.'),
     F('pFL', 'Front left tyre pressure', 'Tyres', 22.5, 29.5, 0.1, 24.7, ' psi', 1, 'Pressure on the blanket, before the run. Higher runs cooler and sharper with a smaller contact patch, and loses grip past the window. Lower flexes and heats more.'),
     F('pFR', 'Front right tyre pressure', 'Tyres', 22.5, 29.5, 0.1, 24.7, ' psi', 1, 'Pressure on the blanket, before the run. Higher runs cooler and sharper with a smaller contact patch, and loses grip past the window. Lower flexes and heats more.'),
     F('pRL', 'Rear left tyre pressure', 'Tyres', 20.5, 26.5, 0.1, 22.4, ' psi', 1, 'Pressure on the blanket, before the run. Lower gives a bigger contact patch for traction, and overheats sooner. Higher saves heat and wears the middle of the tread.'),
@@ -44,8 +44,8 @@
   const PRESETS = {
     balanced: { name: 'Balanced', v: {} },
     low: { name: 'Low downforce', v: { fw: 12, rw: 6, sF: 29, sR: 27, rhF: 17, rhR: 44, camF: -3, camR: -1.6, toeF: 0.02, toeR: 0.1, dOn: 60, dOff: 30, pFL: 25.8, pFR: 25.8, pRL: 23, pRR: 23 } },
-    high: { name: 'High downforce', v: { fw: 39, rw: 42, sF: 15, sR: 13, arF: 9, arR: 10, rhF: 24, rhR: 50, camF: -3.4, camR: -2.1, toeF: 0.08, toeR: 0.2, dOn: 45, dOff: 35, bB: 57, pFL: 24.2, pFR: 24.2, pRL: 21.8, pRR: 21.8 } },
-    wet: { name: 'Wet', v: { fw: 40, rw: 45, sF: 9, sR: 7, arF: 7, arR: 7, rhF: 30, rhR: 56, camF: -2.8, camR: -1.2, toeF: 0.05, toeR: 0.2, dOn: 35, dOff: 40, bP: 92, bB: 56.5, pFL: 26, pFR: 26, pRL: 23.6, pRR: 23.6 } },
+    high: { name: 'High downforce', v: { fw: 39, rw: 42, sF: 15, sR: 13, arF: 9, arR: 10, rhF: 24, rhR: 50, camF: -3.4, camR: -2.1, toeF: 0.08, toeR: 0.2, dOn: 45, dOff: 35, bB: 54, pFL: 24.2, pFR: 24.2, pRL: 21.8, pRR: 21.8 } },
+    wet: { name: 'Wet', v: { fw: 40, rw: 45, sF: 9, sR: 7, arF: 7, arR: 7, rhF: 30, rhR: 56, camF: -2.8, camR: -1.2, toeF: 0.05, toeR: 0.2, dOn: 35, dOff: 40, bP: 92, bB: 53.5, pFL: 26, pFR: 26, pRL: 23.6, pRR: 23.6 } },
   };
 
   function clean(s) {

@@ -57,7 +57,10 @@
     ClA: 4.53, aeroBal: 0.42, aeroMig: 0.055, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
     rh0F: 0.045, rh0R: 0.085, hRef: 0.05, hStall: 0.012, geGain: 0.45,
     // power unit: spec.power is the nominal total used by the speed planner
-    power: 750000, iceShare: 0.533, rpmPeak: 11200, rpmLimit: 12300, rpmIdle: 4000,
+    // (rpmLimit 12300 until 2026-12-01: a manual shifter hit the cut where a 2026 engine keeps pulling; the
+    // rules allow 15000 but the fuel-flow cap flattens the power past 10500, so the teams cut far below it.
+    // The automatic box still changes up at rpmShift, where the drivers do)
+    power: 750000, iceShare: 0.533, rpmPeak: 11200, rpmLimit: 13000, rpmShift: 11950, rpmIdle: 4000,
     battery: 4.0e6, kMax: 350000,
     // gears: top gear reaches the limiter at about 350 km/h (a low-drag setup with Overtake), so the
     // car's own top speed (some 320 km/h) falls near the engine's peak in 8th; the upper gears stand
@@ -68,7 +71,14 @@
     // the brake-by-wire's migration forward as the car slows. Sized so full pedal from 320 km/h on
     // warm brakes sits at the edge of a front lock (2026-11-30: it locked from 83 per cent, where an F1
     // sim racer expects 100 at top speed; tools in E:/f1/env/lockup.js)
-    brakeMax: 34900, brakeBias: 0.6, brakeMig: 0.06,
+    // (2026-12-01 evening, from a sim racer: an F1 car lets you stand on the brakes at speed and trail off
+    // as the downforce goes; full pedal had to come off almost at once, a fresh stop from 250 km/h locking
+    // from 78 per cent. Now full pedal from top speed is under the tyres' limit and holds without a lock
+    // to about 210 km/h, the first second of a big stop, as onboard and iRacing traces show, and a stop
+    // from 250 locks from 96 per cent. The front share 0.57 (teams run 54 to 58) migrating forward by 0.08
+    // as the downforce goes keeps the fronts locking first at every speed. 4.3 g from 320 km/h, a 2026
+    // car's downforce. E:/f1/env/brakecurve.js and lockup.js)
+    brakeMax: 30000, brakeBias: 0.57, brakeMig: 0.08,
     // tyres
     mu: 1.78, muLoadK: 0.11, Fz0: 4000, muX: 1.04,
     alphaPk: 0.105, kappaPk: 0.1, relax: 0.35, muRear: 1.07,
@@ -135,7 +145,17 @@
   // off (Pat Symonds and Pirelli's Mario Isola), and it levels out further away: a tyre 35 degrees cold
   // has about three quarters of its grip, one 20 degrees hot about nine tenths. The cold side is the
   // steeper. (Was a parabola worth 3 per cent at 20 degrees either way, five times too forgiving.)
-  const TBULK = 0.7, TW_COLD = { L: 0.3, s2: 750 }, TW_HOT = { L: 0.25, s2: 780 };
+  // (hot side: L 0.25 until 2026-12-01 evening, so a rear 20 degrees over lost 9 per cent and the car let go in a
+  // run of fast corners; an overheated slick fades by a few per cent and slides progressively: 0.14, 5 per cent
+  // at 20 over, 9 at 30)
+  const TBULK = 0.7, TW_COLD = { L: 0.3, s2: 750 }, TW_HOT = { L: 0.14, s2: 780 };
+  // The rear tyres are a size bigger than the fronts and built to carry the downforce, so the load the
+  // downforce puts on them flexes them less than the car's own weight does: their flexing heat is cut by
+  // REAR_AERO of the share of their load that is downforce. Built as one with the fronts, the rears carrying
+  // most of the downforce ran 25 degrees hotter than the fronts at a fast circuit and let go in a run of
+  // fast corners (E:/f1/env/stint.js); at a slow circuit, where there is little downforce, they keep
+  // their heat (a flat cut ran them cold there).
+  const REAR_AERO = 0.35;
   function tempGrip(dT) {
     const w = dT < 0 ? TW_COLD : TW_HOT;
     return 1 - w.L * (1 - Math.exp(-dT * dT / w.s2));
@@ -431,10 +451,10 @@
       // the car sat in 7th at 285 km/h, never reaching 8th)
       const plateau = r > sp.rpmPeak && Math.abs(c.ax) < 0.4 && c.gear < sp.gears.length && wheelRpm(c, c.gear + 1) > sp.rpmPeak * 0.8;
       c.upHold = Math.max(0, (c.upHold || 0) - dt);
-      if ((r > sp.rpmLimit - 350 || plateau) && c.gear < sp.gears.length && throttle > 0.1) { if (shift(c, 1)) c.upHold = 0.8; }
+      if ((r > sp.rpmShift || plateau) && c.gear < sp.gears.length && throttle > 0.1) { if (shift(c, 1)) c.upHold = 0.8; }
       else if (c.gear > 1) {
         const down = wheelRpm(c, c.gear - 1);
-        const thr = brake > 0.1 ? sp.rpmLimit - 900 : sp.rpmLimit - 2600;
+        const thr = brake > 0.1 ? sp.rpmShift - 550 : sp.rpmShift - 2250;
         // On the throttle it only goes down when the engine is labouring, and never just after going
         // up: with the rears spinning (traction control off) the revs rose to the shift point, the
         // wheels bit in the next gear, the revs fell and it went straight back down, ten times over
@@ -791,10 +811,11 @@
         const flex = Fz * Math.abs(vxw) * (1 + 0.044 * ((w.front ? SPEC.pColdF : SPEC.pColdR) - pCold)), wearK = w.front ? sp.wearF : sp.wearR;
         const warm = w.temp < topt ? c.compound.warm : 1;
         const amb = c.ambient || 32;
-        w.tS += ((pSlip * wearK / 4200 + flex * 5e-6) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
+        const hK = w.front ? 1 : 1 - REAR_AERO * U.clamp(downR / 2 / Math.max(Fz, 1), 0, 1);
+        w.tS += ((pSlip * wearK / 4200 + flex * 5e-6 * hK) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
         // (and from the brakes: the disc heats the rim and the rim the tyre's inside, which is what keeps
         // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
-        w.tC += ((flex * 8e-6) * warm + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
+        w.tC += ((flex * 8e-6) * warm * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
         w.temp = 0.6 * w.tS + 0.4 * w.tC;
         w.press = pCold * (w.tC + 273) / 298;
         // rain tyres on a dry track overheat and chew themselves up
