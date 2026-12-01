@@ -7039,7 +7039,7 @@ void main() {
       (function wait() {
         let ok = true;
         for (const q of renderer.info.programs || []) { try { if (q.isReady && !q.isReady()) { ok = false; break; } } catch (e) { /* a program that failed: not waited for */ } }
-        if (ok || performance.now() - t0 > 30000) res(); else setTimeout(wait, 10);
+        if (ok || performance.now() - t0 > 30000) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
       })();
     });
     // First every step's programs are handed to the driver, none of them waited for: it builds them
@@ -7064,11 +7064,16 @@ void main() {
     precompiling++;
     const t1 = performance.now(), n1 = (renderer.info.programs || []).length;
     U.measure('shaders: compile ' + (n1 - n0) + ' programs', t0, t1);
-    const drawn = allReady().then(() => {
+    // (each step's draws in its own task, so the loading screen moves between them: drawn in one go
+    // they held it for seconds on a town circuit)
+    const drawn = allReady().then(async () => {
       const t2 = performance.now();
       U.measure('shaders: wait', t1, t2);
-      target();
+      let first = true;
       for (const step of steps) {
+        if (!first) await U.wait(0);
+        first = false;
+        target();
         pose(step, probeEnv => {
           // And drawn once for real, off screen, into the target the frame draws into: on Direct3D
           // (ANGLE) a program's final form is only built at its first draw call, so a program that is

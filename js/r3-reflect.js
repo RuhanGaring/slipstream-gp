@@ -157,7 +157,7 @@
   // a pause for the page once a slice of main-thread work has run on long enough
   function pacer(ms) {
     let t = performance.now();
-    return async () => { if (performance.now() - t < ms) return; await new Promise(r => setTimeout(r, 0)); t = performance.now(); };
+    return async () => { if (performance.now() - t < ms) return; await new Promise(r => F1.U.later(r, 0)); t = performance.now(); };
   }
 
   // ---------- a texture's average colour, on the GPU ----------
@@ -383,7 +383,7 @@
     try {
       const d = await db(), track = key.split('|')[0];
       const run = fn => new Promise(res => { const tx = d.transaction(STORE, 'readwrite'); fn(tx.objectStore(STORE)); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
-      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const wait = ms => new Promise(r => F1.U.later(r, ms));
       // (one copy per circuit: an older build's, or another level's, goes first)
       await run(st => { const c = st.openKeyCursor(); c.onsuccess = () => { const cur = c.result; if (!cur) return; const k = String(cur.key); if (k.split('|')[0] === track) st.delete(cur.key); cur.continue(); }; });
       for (let i = 0; i < data.tiles.length; i++) { await run(st => st.put(data.tiles[i], key + '#' + i)); await wait(120); }

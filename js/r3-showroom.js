@@ -242,13 +242,21 @@ void main(){
     return new Promise(res => {
       const t0 = performance.now();
       const poll = () => {
-        if (!cars.every(ready) && performance.now() - t0 < 30000) { setTimeout(poll, 15); return; }
-        const prev = R.getRenderTarget();
-        studioUniforms(true);
-        try { R.setRenderTarget(S.rt); R.render(S.scene, S.cam); } catch (e) { /* drawn on first show instead */ } finally { studioUniforms(false); R.setRenderTarget(prev); }
-        for (const o of cars) S.table.remove(o);
-        S.car = null;
-        res();
+        if (!cars.every(ready) && performance.now() - t0 < 30000) { F1.U.later(poll, 15); return; }
+        // (one car drawn per task, so the boot screen moves between them: on Direct3D each first
+        // draw finishes its programs, and the whole grid in one draw held the page for seconds)
+        let k = 0;
+        const draw = () => {
+          const prev = R.getRenderTarget();
+          studioUniforms(true);
+          cars.forEach((o, i) => { o.visible = i === k; });
+          try { R.setRenderTarget(S.rt); R.render(S.scene, S.cam); } catch (e) { /* drawn on first show instead */ } finally { studioUniforms(false); R.setRenderTarget(prev); }
+          if (++k < cars.length) { F1.U.later(draw, 0); return; }
+          for (const o of cars) { o.visible = true; S.table.remove(o); }
+          S.car = null;
+          res();
+        };
+        draw();
       };
       poll();
     });

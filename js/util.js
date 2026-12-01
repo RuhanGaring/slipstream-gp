@@ -53,6 +53,30 @@
 
   U.kmh = ms => ms * 3.6;
 
+  // A timer the browser does not slow down in a hidden tab. There (minimised, or another tab in
+  // front) it runs page timers at most once a second, and after five minutes once a minute, so a
+  // loading screen that waits on timers between its steps all but stopped. Hidden, the time is kept
+  // by a tiny worker (workers are not slowed) and its reply runs the callback; visible, setTimeout.
+  {
+    let w = null, n = 0;
+    const cb = new Map(), hidden = () => typeof document !== 'undefined' && document.hidden;
+    const fail = () => { w = false; for (const f of cb.values()) setTimeout(f, 0); cb.clear(); };
+    const make = () => {
+      try {
+        w = new Worker(URL.createObjectURL(new Blob(['onmessage = e => setTimeout(() => postMessage(e.data[0]), e.data[1]);'], { type: 'text/javascript' })));
+        w.onmessage = e => { const f = cb.get(e.data); cb.delete(e.data); if (f) f(); };
+        w.onerror = fail;
+      } catch (e) { w = false; }
+      return w;
+    };
+    U.later = (fn, ms) => {
+      if (!hidden() || typeof Worker === 'undefined' || !(w === null ? make() : w)) return setTimeout(fn, ms || 0);
+      cb.set(++n, fn); w.postMessage([n, ms || 0]); return -n;
+    };
+    U.wait = ms => new Promise(r => U.later(r, ms));
+    G.__later = U.later; // (three's compileAsync polls with it: js/vendor/three.min.js)
+  }
+
   // a named span of the loading on the browser's performance timeline (tools/loadbench.py reads them)
   U.measure = (name, start, end) => {
     try { performance.measure(name, { start, end: end == null ? performance.now() : end }); } catch (e) { /* no User Timing here */ }

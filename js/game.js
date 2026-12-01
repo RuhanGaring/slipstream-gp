@@ -1019,6 +1019,7 @@
     load.cx = ax; load.cy = ay;
     load.ang = eh + Math.PI / 2 - 0.35 * hero.side;
     load.grade = GRADES[trackId] || GRADES.kestrel;
+    load.ready = false; load.cleared = false; // (drawn once its shaders are built: drawLoadScene)
     load.on = true;
     FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0;
   }
@@ -1058,7 +1059,11 @@
     load.f = (load.f || 0) + 1;
     if (t > 2 && load.f % 4) return;
     if (R3ok) {
-      R3.render({ cars: load.cars, focus: null, mode: 'load', load, dt, fx: FX });
+      // (the circuit behind the loading card is drawn only once its shaders are built, R3.precompile:
+      // drawn before, every new shader was built on the spot, holding the loading screen for seconds.
+      // Until then that canvas is cleared once and left black: the card covers nearly all of it)
+      if (load.ready) R3.render({ cars: load.cars, focus: null, mode: 'load', load, dt, fx: FX });
+      else if (!load.cleared) { load.cleared = true; try { R3.renderer.setRenderTarget(null); R3.renderer.clear(); } catch (e) { /* as it was */ } }
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.clearRect(0, 0, W, H);
       overlayInk = true; // (the bars: the race's first frame clears them)
@@ -1186,6 +1191,7 @@
         const t1 = performance.now();
         try {
           startLoadScene(prebuild.id, Game.flow.team || 0);
+          load.ready = true; // (its shaders were built just above)
           for (let k = 0; k < 3; k++) { stepLoadScene(1 / 60); drawLoadScene(1 / 60); }
           render3d(race, 1 / 60);
         } catch (e) { console.warn('prebuild frame:', e); }
@@ -1570,6 +1576,8 @@
         let went = false;
         const goRace = () => {
           if (went) return;
+          // (loaded in a hidden tab: the race starts when the game is looked at again, not unseen)
+          if (document.hidden) { const vis = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', vis); setTimeout(goRace, 300); }; document.addEventListener('visibilitychange', vis); return; }
           went = true;
           if (F1.Offline) F1.Offline.hold(false);
           fade.classList.add('on');
@@ -1618,8 +1626,8 @@
         const lap = name => { U.measure('race: ' + name, tP); tP = performance.now(); };
         Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {})
           .then(() => { lap('reflections'); return R3ok ? R3.precompile(race.cars, race) : null; }).catch(() => {})
-          .then(() => { lap('shaders'); return settle(); }).catch(() => {})
-          .then(() => { lap('settle'); shown(1); loadAt(1); setTimeout(goRace, 300); });
+          .then(() => { lap('shaders'); load.ready = true; return settle(); }).catch(() => {})
+          .then(() => { lap('settle'); shown(1); loadAt(1); U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,
       // so nobody ever races the unlearned AI
@@ -1637,16 +1645,16 @@
         };
         const off = F1.LearnJob.onChange(show);
         show(F1.LearnJob.status(def.id));
-        const go = () => { off(); if (el) el.classList.remove('on'); setTimeout(build, 60); };
+        const go = () => { off(); if (el) el.classList.remove('on'); U.later(build, 60); };
         // (a run that failed goes again; only after three does the race go ahead without it, as the
         // alternative is a loading screen that never ends)
         const learn = left => F1.LearnJob.start(def.id).then(() => {
           if (F1.LearnJob.status(def.id).state === 'done' || !left) go(); else learn(left - 1);
         }, () => { if (left) learn(left - 1); else go(); });
         learn(2);
-      } else setTimeout(build, 60);
+      } else U.later(build, 60);
     };
-    setTimeout(() => {
+    U.later(() => {
       showLoading();
       // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
       // part, once the venue's sky and light probe are in)
@@ -1674,14 +1682,23 @@
     settleTok = null;
     while (settled === was && performance.now() - t0 < 2500) {
       try { const b = new Uint8Array(64 << 20); b[0] = 1; } catch (e) { break; } // (no room: leave it)
-      await new Promise(r => setTimeout(r, 12));
+      await U.wait(12);
     }
     Game.settleMs = Math.round(performance.now() - t0);
     settleTok = { n: settled };
   }
   // how far the loading is, for the picture behind it
   const loadAt = p => { if (F1.MenuBg) F1.MenuBg.progress(p); };
-  const afterPaint = fn => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(fn, 480)));
+  // (in a hidden tab the browser paints nothing and runs no animation frames: waiting on them stopped
+  // the loading until the game was looked at again. There is nothing to paint, so it goes on at once)
+  const afterPaint = fn => {
+    let done = false;
+    const go = () => { if (done) return; done = true; document.removeEventListener('visibilitychange', vis); fn(); };
+    const vis = () => { if (document.hidden) U.later(go, 0); };
+    document.addEventListener('visibilitychange', vis);
+    if (document.hidden) U.later(go, 0);
+    else requestAnimationFrame(() => requestAnimationFrame(() => U.later(go, 480)));
+  };
 
   Game.restart = () => {
     setBlur(false);
@@ -2391,7 +2408,7 @@
     const run = k => {
       if (k >= steps.length) return;
       boot(steps[k][0], steps[k][1]);
-      setTimeout(() => {
+      U.later(() => {
         // a step may hand back a promise (the shader compile); the next waits for it
         const t0 = performance.now();
         Promise.resolve().then(steps[k][2]).then(() => { U.measure('boot: ' + steps[k][1], t0); G.__bootLog.push([steps[k][1], Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]); run(k + 1); }).catch(err => {

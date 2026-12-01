@@ -68,14 +68,14 @@
         try { r = job.gen.next(); } catch (e) { queue.shift(); job.rej(e); continue; }
         if (r.done) { queue.shift(); job.res(r.value); } else queue.push(queue.shift());
       }
-      if (queue.length && !closed) timer = setTimeout(pump, 6);
+      if (queue.length && !closed) timer = F1.U.later(pump, 6);
     };
     return {
       size, kind: 'local',
       call: (w, msg) => new Promise((res, rej) => {
         if (closed) { rej(new Error('cancelled')); return; }
         queue.push({ gen: LC().handle(msg, ctxs[w]), res, rej });
-        if (!timer) timer = setTimeout(pump, 0);
+        if (!timer) timer = F1.U.later(pump, 0);
       }),
       close: () => { closed = true; queue.splice(0).forEach(j => j.rej(new Error('cancelled'))); },
     };
