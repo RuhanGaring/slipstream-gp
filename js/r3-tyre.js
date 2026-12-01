@@ -193,9 +193,11 @@
     ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.48],
     ['Surface', 'roughSide', 'Sidewall: rougher by', -0.6, 0.4, 0.01, 0.13],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0],
-    ['Surface', 'spec', 'Specular strength (F0 x)', 0, 2, 0.01, 1.3],
+    // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
+    // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
+    ['Surface', 'spec', 'Specular strength (F0 x)', 0, 2, 0.01, 0.96],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
-    ['Surface', 'envSide', 'Sky reflection (sidewall: the glossy moulded rubber)', 0, 3, 0.01, 1.25],
+    ['Surface', 'envSide', 'Sky reflection (sidewall: the glossy moulded rubber)', 0, 3, 0.01, 1.13],
     ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 0.15],
     ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
@@ -227,7 +229,7 @@
     ['Wear: surface', 'wearRoughVar', 'Roughness variation (blotchy)', 0, 0.4, 0.01, 0],
     ['Wear: surface', 'kWearRough', 'Roughness blotches (per turn)', 10, 1500, 5, 10],
     ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0],
-    ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0.5],
+    ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0],
     ['Wear: surface', 'scrubCol', 'Worn rubber colour', 'c', 0, 0, '#696969'],
     ['Wear: surface', 'wearBump', 'Torn texture: relief', 0, 4, 0.01, 1],
@@ -424,7 +426,24 @@
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; material.specularColor *= uT_spec * tyWs; material.specularF90 *= uT_spec * tyWs; }')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide) * uT_envNight;\n#endif\n  iblIrradiance *= uT_envDiff;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectSpecular += uT_sheen * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * iblIrradiance * 0.3;');
+      // Roughness spreads the reflection, it does not take light away. The usual model (one bounce
+      // off the surface's microscopic facets) loses the light that strikes a second facet: about half
+      // of it at full roughness, so a rougher tyre went darker. Here what it reflects is divided by
+      // what a white surface would keep (Ess, from the fit three uses), so a rough tyre reflects as
+      // much as a smooth one, spread wider (the energy-conserving, multiple-scattering answer; three's
+      // own smaller correction is taken out again so it is not counted twice)
+      .replace('#include <lights_fragment_end>', [
+        '#include <lights_fragment_end>',
+        '  { vec2 tyFab = DFGApprox(geometryNormal, geometryViewDir, material.roughness); float tyEc = 1.0 / max(tyFab.x + tyFab.y, 0.08) - 1.0;',
+        '    reflectedLight.directSpecular *= 1.0 + tyEc;',
+        '#if defined( RE_IndirectSpecular )',
+        '    vec3 tySS = vec3(0.0), tyMS = vec3(0.0);',
+        '    computeMultiscattering(geometryNormal, geometryViewDir, material.specularColor, material.specularF90, material.roughness, tySS, tyMS);',
+        '    reflectedLight.indirectSpecular += radiance * tySS * tyEc - tyMS * iblIrradiance * RECIPROCAL_PI;',
+        '#endif',
+        '  }',
+        '  reflectedLight.indirectSpecular += uT_sheen * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * iblIrradiance * 0.3;',
+      ].join('\n'));
   }
   // the material every car model's tyres share (each car takes its own copy, for its wear and compound)
   function material() {
