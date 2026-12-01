@@ -214,19 +214,21 @@
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
     // of colour: the moulded skin goes, the rubber turns rough and dull with a fine torn texture
     ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 9],
-    ['Wear: amount', 'scrub', 'Overall strength', 0, 2, 0.01, 0.55],
-    ['Wear: amount', 'zoneIn', 'Inner shoulder (x)', 0, 2, 0.01, 2],
-    ['Wear: amount', 'zoneMid', 'Middle (x)', 0, 2, 0.01, 1.03],
-    ['Wear: amount', 'zoneOut', 'Outer shoulder (x)', 0, 2, 0.01, 0],
+    ['Wear: amount', 'scrub', 'Overall strength', 0, 2, 0.01, 2],
+    // where across the tread the wear shows: -1 the inner shoulder (toward the car), 0 the middle,
+    // 1 the outer shoulder; full wear between the two edges, fading out past them over the softness
+    ['Wear: amount', 'wearInner', 'Worn area: inner edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -1],
+    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -0.15],
+    ['Wear: amount', 'wearSoft', 'Worn area: border softness', 0.01, 1.5, 0.01, 0.8],
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
-    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.16],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.1],
     ['Wear: surface', 'wearRoughVar', 'Roughness variation (blotchy)', 0, 0.4, 0.01, 0],
     ['Wear: surface', 'kWearRough', 'Roughness blotches (per turn)', 10, 1500, 5, 10],
     ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0.5],
-    ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 1],
+    ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0],
     ['Wear: surface', 'scrubCol', 'Worn rubber colour', 'c', 0, 0, '#696969'],
     ['Wear: surface', 'wearBump', 'Torn texture: relief', 0, 4, 0.01, 1],
     ['Wear: surface', 'kWearTex', 'Torn texture (per turn)', 100, 4000, 10, 900],
@@ -244,11 +246,11 @@
     ['Wear: blisters', 'kBlister', 'Pits (per turn)', 40, 1200, 5, 420],
     // over the whole stint (the tyre's wear, all across the tread)
     ['Wear: whole stint', 'band', 'Scuffed bands', 0, 1.5, 0.01, 0],
-    ['Wear: whole stint', 'grain', 'Grain lines', 0, 1, 0.01, 0.18],
-    ['Wear: whole stint', 'pick', 'Picked-up rubber', 0, 1, 0.01, 1],
-    ['Wear: whole stint', 'pickFrom', 'Picked-up rubber: coverage (lower more)', 0.4, 0.95, 0.01, 0.74],
-    ['Wear: whole stint', 'wRoughOfs', 'Roughness offset', -0.4, 0.4, 0.01, 0.09],
-    ['Wear: whole stint', 'wRoughBand', 'Roughness by band', 0, 0.6, 0.01, 0.17],
+    ['Wear: whole stint', 'grain', 'Grain lines', 0, 1, 0.01, 0],
+    ['Wear: whole stint', 'pick', 'Picked-up rubber', 0, 1, 0.01, 0],
+    ['Wear: whole stint', 'pickFrom', 'Picked-up rubber: coverage (lower more)', 0.4, 0.95, 0.01, 0.4],
+    ['Wear: whole stint', 'wRoughOfs', 'Roughness offset', -0.4, 0.4, 0.01, 0],
+    ['Wear: whole stint', 'wRoughBand', 'Roughness by band', 0, 0.6, 0.01, 0.19],
     ['Wear: whole stint', 'wRoughPick', 'Roughness by pick-up', 0, 1, 0.01, 0],
     ['Pattern sizes', 'kDust', 'Dust speckle (per turn)', 40, 2000, 1, 383],
     ['Pattern sizes', 'kBand', 'Scuff bands (per turn)', 1, 80, 0.5, 30],
@@ -304,7 +306,7 @@
     const gp = pv && pv.grain, bp = pv && pv.blister;
     for (let i = 0; i < 4; i++) {
       const w = PW[i] || {}, z = pin != null ? [pin * 1.4, pin * 0.8, pin * 0.45] : w.wz || [0, 0, 0];
-      U2.uTyZi.value.setComponent(i, sc(z[0]) * v.zoneIn); U2.uTyZm.value.setComponent(i, sc(z[1]) * v.zoneMid); U2.uTyZo.value.setComponent(i, sc(z[2]) * v.zoneOut);
+      U2.uTyZi.value.setComponent(i, sc(z[0])); U2.uTyZm.value.setComponent(i, sc(z[1])); U2.uTyZo.value.setComponent(i, sc(z[2]));
       U2.uTyGr.value.setComponent(i, gp != null ? gp : pin != null ? 0 : Math.min(1, (w.grain || 0) * 1.5));
       U2.uTyBl.value.setComponent(i, bp != null ? bp : pin != null ? 0 : Math.min(1, (w.blister || 0) * 1.5));
     }
@@ -348,6 +350,9 @@
         '  float tyX = clamp(tyZn * dot(uTyOut, tySel), -1.0, 1.0), tzI = dot(uTyZi, tySel), tzM = dot(uTyZm, tySel), tzO = dot(uTyZo, tySel);',
         '  float tyScr = max(tzM + 0.5 * tyX * (tzO - tzI) + 0.5 * tyX * tyX * (tzO + tzI - 2.0 * tzM), 0.0);',
         '  tyScr = mix(tyScr, (tzI + tzM + tzO) / 3.0, uT_wearSpread);',
+        // (the worn area the panel sets: full between its edges, a soft fall past them)
+        '  float tyWl = min(uT_wearInner, uT_wearOuter), tyWh = max(uT_wearInner, uT_wearOuter);',
+        '  tyScr *= smoothstep(tyWl - uT_wearSoft, tyWl, tyX) * (1.0 - smoothstep(tyWh, tyWh + uT_wearSoft, tyX));',
         '  float tyPz = vTyP.z * uT_kWearPatch * 0.44;',
         '  float tyPn = tyC(tyCs, uT_kWearPatch, tyPz + 13.0) * 0.65 + tyC(tyCs, uT_kWearPatch * 2.3, tyPz * 2.3 + 17.0) * 0.35;',
         '  tyScr *= mix(1.0, smoothstep(0.2, 0.8, tyPn) * 2.0, uT_wearPatch);',
