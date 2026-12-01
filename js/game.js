@@ -117,6 +117,8 @@
       if (sv.boot === undefined) sv.boot = sv.preset === 'rock' || sv.preset === 'potato' ? sv.preset : '';
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
+  // (the overhauled physics is the default, owner 2026-12-02: only a save that chose the earlier physics keeps it)
+  if (Game.settings.gfx.physModel !== 'classic') Game.settings.gfx.physModel = 'v2';
   // (2026-11-29, owner: TAA and FXAA off by default on every preset, and Ultra's shadow maps at 200%.
   // Applied once to saved settings too; the player can turn them back on after)
   if (!Game.settings.gfx.def1129) {
@@ -1519,8 +1521,9 @@
     if (!o.spectate) Object.assign(assists, help);
     return {
       mandatory: R.mandatory !== false, weather: sim && o.mode !== 'tt' ? R.weather || 'dry' : 'dry', safetyCar: R.safetyCar || 'on',
-      // the physics model, a debug switch (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2)
-      phys: Game.settings.gfx && Game.settings.gfx.physModel === 'v2' ? 'v2' : undefined,
+      // the physics model (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2): the overhaul by
+      // default since 2026-12-02, the earlier tuned physics only when chosen
+      phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? undefined : 'v2',
       // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour; todRate x real time
       tod: R.tod == null ? 'track' : R.tod, todRate: +R.todRate || 0,
       track: o.track, mode: o.mode === 'tt' ? 'tt' : o.mode, laps: R.laps, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0,
