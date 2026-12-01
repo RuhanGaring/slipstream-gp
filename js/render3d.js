@@ -6437,7 +6437,7 @@ void main() {
   // metres of road height at distance s along the lap, on side lane
   const roadH = (s, lane) => noise1(s / 5.5 + lane) * 0.0072 + noise1(s / 1.6 + lane * 2.3) * 0.0038 + noise1(s / 0.42 + lane * 4.1) * 0.0015;
   function roadFeel(c, ud, body, dt) {
-    const k0 = F1.Game && F1.Game.settings && F1.Game.settings.roadFeel != null ? F1.Game.settings.roadFeel : 1, W = c.wheels;
+    const k0 = F1.Game && F1.Game.settings && F1.Game.settings.roadFeel != null ? F1.Game.settings.roadFeel : 0.6, W = c.wheels; // (LOW by default, owner 2026-12-02)
     body.userData.feelP = body.userData.feelR = 0; // (what the helmet rides, r3-car updateHead)
     if (!k0 || !c.loc || !W || W.length !== 4) return;
     const dx = c.x - camera.position.x, dz = c.y - camera.position.z;
