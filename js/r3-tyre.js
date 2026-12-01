@@ -2,9 +2,11 @@
 // size and carry the old markings). Sizes from the 2026 rules: front 280 mm wide and 705 mm across,
 // rear 375 mm wide and 710 mm across, on the same 18 inch rim.
 //
-// The shape is a lathe: the cross-section turned about the axle. The section's outer half is a
-// superellipse, so the tread is flat across its middle and rolls over a big round shoulder into the
-// sidewall, which bulges a little past the rim and curls in to the bead behind the rim's flange.
+// The shape is a lathe: the cross-section turned about the axle. The tread is flat across its middle
+// and rolls over a big round shoulder into a sidewall that is one convex curve all the way down:
+// widest about half way (the section's full width, the rules' 280 and 375 mm), then curling in to the
+// bead behind the rim's flange, as a balloon of an 18 inch tyre does. (Until 2026-12-01 the sidewall
+// stood straight from the shoulder to near the bead: the photos show it bowed.)
 // Normals come from the section's own tangent, so the tyre shades as one smooth surface at every
 // detail level. Three levels: 64, 28 and 20 facets round, 2 x 11, 2 x 5 and 2 x 4 bands across
 // (about 2800, 560 and 320 triangles: the full level as many as the model's own tyre had, in one
@@ -23,17 +25,20 @@
   const F1 = G.F1, THREE = G.THREE, TAU = Math.PI * 2;
   const SIZE = { F: { R: 0.3525, hw: 0.14 }, R: { R: 0.355, hw: 0.1875 } };
   const ART_R = 0.36, TYK = 1 / (2 * ART_R); // the texture spans the wheel out to ART_R
-  const LEVEL = [{ n: 64, up: 8, lo: 3 }, { n: 28, up: 4, lo: 1 }, { n: 20, up: 3, lo: 1 }];
-  const SE = 3.4; // the shoulder's squareness (2 an ellipse, higher squarer)
+  const LEVEL = [{ n: 64, up: 9, lo: 5 }, { n: 28, up: 4, lo: 2 }, { n: 20, up: 3, lo: 1 }];
+  // The upper section (tread, shoulder and upper sidewall) is a superellipse with its own exponent each
+  // way: across the tread Q_TREAD (higher: flatter tread), down the sidewall P_SIDE (2: the sidewall
+  // bows as an ellipse does). The lower sidewall goes on as a quarter ellipse down to the bead.
+  const Q_TREAD = 4.2, P_SIDE = 2.1, BULGE = 0.5; // (BULGE: where the widest point sits, the share of the way down from tread to bead)
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
-    const rm = (R + rb) / 2, A = R - rm, e = 2 / SE;
+    const rm = R - BULGE * (R - rb), A = R - rm;
     // the upper part, densely, then picked out evenly by length plus turning (the shoulder gets most)
     const D = 240, pts = [];
     for (let i = 0; i <= D; i++) {
       const t = (i / D) * Math.PI / 2, c = Math.cos(t), s = Math.sin(t);
-      pts.push([rm + A * Math.pow(c, e), hw * Math.pow(s, e)]);
+      pts.push([rm + A * Math.pow(c, 2 / P_SIDE), hw * Math.pow(s, 2 / Q_TREAD)]);
     }
     const w = [0];
     for (let i = 1; i <= D; i++) {
@@ -51,10 +56,11 @@
       out.push([pts[i][0] + (pts[j][0] - pts[i][0]) * f, pts[i][1] + (pts[j][1] - pts[i][1]) * f]);
     }
     out[0] = [R, 0]; out[up] = [rm, hw];
-    // the lower sidewall: down to the bead, curling in behind the rim flange at the end
+    // the lower sidewall: a quarter ellipse down to the bead, so it keeps bowing and curls in behind
+    // the rim flange at the end (spaced finer toward the bead, where it turns fastest)
     for (let k = 1; k <= lo; k++) {
-      const t = k / lo;
-      out.push([rm - (rm - rb) * t, zr + (hw - zr) * (1 - Math.pow(t, 4))]);
+      const t = Math.sin((k / lo) * Math.PI / 2);
+      out.push([rm - (rm - rb) * t, zr + (hw - zr) * Math.sqrt(Math.max(0, 1 - t * t))]);
     }
     // normals from the tangent (central differences), pointing out of the tyre
     return out.map((p, i) => {
@@ -184,11 +190,12 @@
   // each is one shared uniform, so every car's tyres take it at once.
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.51],
-    ['Surface', 'roughSide', 'Sidewall: rougher by', -0.2, 0.4, 0.01, -0.2],
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.64],
+    ['Surface', 'roughSide', 'Sidewall: rougher by', -0.6, 0.4, 0.01, -0.54],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0],
-    ['Surface', 'spec', 'Specular strength (F0 x)', 0, 2, 0.01, 2],
-    ['Surface', 'envSpec', 'Sky reflection', 0, 3, 0.01, 0.4],
+    ['Surface', 'spec', 'Specular strength (F0 x)', 0, 2, 0.01, 1.3],
+    ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
+    ['Surface', 'envSide', 'Sky reflection (sidewall: the glossy moulded rubber)', 0, 3, 0.01, 1.25],
     ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 0.15],
     ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
@@ -196,26 +203,59 @@
     ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.58],
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 1],
     ['Shade', 'fill', 'Light floor in shade (added)', 0, 0.3, 0.002, 0.004],
-    ['Surface', 'sideLo', 'Tread/sidewall split from', 0, 1, 0.01, 0.93],
-    ['Surface', 'sideHi', 'Tread/sidewall split to', 0, 1, 0.01, 0],
-    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#0f0f0f'],
-    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#121212'],
-    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#3c3c3d'],
+    ['Surface', 'sideLo', 'Tread/sidewall split from', 0, 1, 0.01, 0.42],
+    ['Surface', 'sideHi', 'Tread/sidewall split to', 0, 1, 0.01, 0.78],
+    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#1d1d1d'],
+    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#232221'],
+    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#0a0a0b'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
-    ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0.26],
-    ['Wear', 'band', 'Scuffed bands', 0, 1.5, 0.01, 0.23],
-    ['Wear', 'grain', 'Graining', 0, 1, 0.01, 0.18],
-    ['Wear', 'pick', 'Picked-up rubber', 0, 1, 0.01, 1],
-    ['Wear', 'pickFrom', 'Picked-up rubber: coverage (lower more)', 0.4, 0.95, 0.01, 0.74],
-    ['Wear', 'wRoughOfs', 'Worn tread: roughness offset', -0.4, 0.4, 0.01, 0.09],
-    ['Wear', 'wRoughBand', 'Worn tread: roughness by band', 0, 0.6, 0.01, 0.09],
-    ['Wear', 'wRoughPick', 'Worn tread: roughness by pick-up', 0, 1, 0.01, 0.6],
+    ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0.1],
+    // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
+    // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
+    // of colour: the moulded skin goes, the rubber turns rough and dull with a fine torn texture
+    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 9],
+    ['Wear: amount', 'scrub', 'Overall strength', 0, 2, 0.01, 1],
+    ['Wear: amount', 'zoneIn', 'Inner shoulder (x)', 0, 2, 0.01, 1],
+    ['Wear: amount', 'zoneMid', 'Middle (x)', 0, 2, 0.01, 1],
+    ['Wear: amount', 'zoneOut', 'Outer shoulder (x)', 0, 2, 0.01, 1],
+    ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0.3],
+    ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0.45],
+    ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 26],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.3],
+    ['Wear: surface', 'wearRoughVar', 'Roughness variation (blotchy)', 0, 0.4, 0.01, 0.12],
+    ['Wear: surface', 'kWearRough', 'Roughness blotches (per turn)', 10, 1500, 5, 180],
+    ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0.35],
+    ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0.5],
+    ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0.15],
+    ['Wear: surface', 'scrubCol', 'Worn rubber colour', 'c', 0, 0, '#3c3b39'],
+    ['Wear: surface', 'wearBump', 'Torn texture: relief', 0, 4, 0.01, 1],
+    ['Wear: surface', 'kWearTex', 'Torn texture (per turn)', 100, 4000, 10, 900],
+    ['Wear: surface', 'wearTexStretch', 'Torn texture: stretched round the tyre (0 even, 1 streaks)', 0, 1, 0.01, 0.4],
+    ['Wear: surface', 'wearTexRough', 'Torn texture too fine to see: rougher by', 0, 0.4, 0.01, 0.1],
+    ['Wear: graining', 'grainDepth', 'Ridges: colour contrast', 0, 1.5, 0.01, 0.4],
+    ['Wear: graining', 'grainBump', 'Ridges: relief', 0, 4, 0.01, 1.5],
+    ['Wear: graining', 'grainRough', 'Rougher by', 0, 0.5, 0.01, 0.15],
+    ['Wear: graining', 'grainWhere', 'Spread (0 hottest part only, 1 whole worn area)', 0, 1, 0.01, 0.4],
+    ['Wear: graining', 'kGrainRidge', 'Ridges (per turn)', 100, 3000, 10, 1300],
+    ['Wear: blisters', 'blisterDark', 'Pits: darkness', 0, 1, 0.01, 0.5],
+    ['Wear: blisters', 'blisterBump', 'Pits: depth', 0, 4, 0.01, 2],
+    ['Wear: blisters', 'blisterRough', 'Rougher by', 0, 0.5, 0.01, 0.12],
+    ['Wear: blisters', 'blisterSize', 'Pit size (share of surface)', 0.02, 0.5, 0.01, 0.12],
+    ['Wear: blisters', 'kBlister', 'Pits (per turn)', 40, 1200, 5, 420],
+    // over the whole stint (the tyre's wear, all across the tread)
+    ['Wear: whole stint', 'band', 'Scuffed bands', 0, 1.5, 0.01, 0],
+    ['Wear: whole stint', 'grain', 'Grain lines', 0, 1, 0.01, 0.18],
+    ['Wear: whole stint', 'pick', 'Picked-up rubber', 0, 1, 0.01, 1],
+    ['Wear: whole stint', 'pickFrom', 'Picked-up rubber: coverage (lower more)', 0.4, 0.95, 0.01, 0.74],
+    ['Wear: whole stint', 'wRoughOfs', 'Roughness offset', -0.4, 0.4, 0.01, 0.09],
+    ['Wear: whole stint', 'wRoughBand', 'Roughness by band', 0, 0.6, 0.01, 0],
+    ['Wear: whole stint', 'wRoughPick', 'Roughness by pick-up', 0, 1, 0.01, 0.6],
     ['Pattern sizes', 'kDust', 'Dust speckle (per turn)', 40, 2000, 1, 383],
     ['Pattern sizes', 'kBand', 'Scuff bands (per turn)', 1, 80, 0.5, 30],
     ['Pattern sizes', 'kGrain', 'Grain lines (per turn)', 200, 4000, 10, 820],
     ['Pattern sizes', 'kPick', 'Pick-up spots (per turn)', 50, 4000, 5, 1500],
-    ['Markings', 'paint', 'Compound paint brightness', 0, 1.5, 0.01, 0.78],
-    ['Markings', 'paintRough', 'Paint roughness', 0, 1, 0.01, 0.62],
+    ['Markings', 'paint', 'Compound paint brightness', 0, 1.5, 0.01, 1],
+    ['Markings', 'paintRough', 'Paint roughness', 0, 1, 0.01, 0.42],
     ['Markings', 'paintDust', 'Paint dulled by wear', 0, 1, 0.01, 0.2],
     ['Markings', 'label', 'Barcode label brightness', 0, 1, 0.01, 0.7],
     ['Markings', 'emboss', 'Moulded lettering: lighter by', 0, 2, 0.01, 0.4],
@@ -245,17 +285,42 @@
   const COMP = { S: 0xff2d2d, M: 0xffd400, H: 0xf2f2f2 };
   const compColor = id => new THREE.Color(COMP[id] || COMP.M);
   const TY_NEW = { value: new THREE.Vector4() }, TY_COMP = { value: compColor('M') };
+  // Across the tread, per wheel (FL FR RL RR in x y z w): how far the inner shoulder, the middle and
+  // the outer shoulder are scrubbed (0 new to 1), graining and blisters, and the sign that turns the
+  // wheel's axle (its z) toward the outside of the car. One set per car (js/r3-car.js), filled each
+  // frame from the physics by setTread (js/render3d.js).
+  const TREAD_KEYS = ['uTyZi', 'uTyZm', 'uTyZo', 'uTyGr', 'uTyBl', 'uTyOut'];
+  function treadUniforms(out) {
+    const u = Object.fromEntries(TREAD_KEYS.map(k => [k, { value: new THREE.Vector4() }]));
+    u.uTyOut.value.fromArray(out || [1, 1, 1, 1]);
+    return { u };
+  }
+  const TREAD_NONE = treadUniforms();
+  // the physics' wheels (js/car.js: w.wz, w.grain, w.blister) into a car's tread uniforms; pv: the
+  // F7 panel's preview (js/r3-tyretune.js): wear (drawn as a negative-camber tyre would wear it),
+  // graining and blisters, each null for the physics' own
+  function setTread(T, PW, pv) {
+    const v = values, k = v.scrubK, sc = z => 1 - Math.exp(-k * z), U2 = T.u, pin = pv && pv.wear;
+    const gp = pv && pv.grain, bp = pv && pv.blister;
+    for (let i = 0; i < 4; i++) {
+      const w = PW[i] || {}, z = pin != null ? [pin * 1.4, pin * 0.8, pin * 0.45] : w.wz || [0, 0, 0];
+      U2.uTyZi.value.setComponent(i, sc(z[0]) * v.zoneIn); U2.uTyZm.value.setComponent(i, sc(z[1]) * v.zoneMid); U2.uTyZo.value.setComponent(i, sc(z[2]) * v.zoneOut);
+      U2.uTyGr.value.setComponent(i, gp != null ? gp : pin != null ? 0 : Math.min(1, (w.grain || 0) * 1.5));
+      U2.uTyBl.value.setComponent(i, bp != null ? bp : pin != null ? 0 : Math.min(1, (w.blister || 0) * 1.5));
+    }
+  }
   // wear: per wheel FL FR RL RR, 0 new to 1 spent (js/render3d.js updateCars); comp: the compound's colour
   function patch(sh, wear, comp) {
     sh.uniforms.uTyWear = wear || TY_NEW;
     sh.uniforms.uTyComp = comp || TY_COMP;
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, TREAD_NONE.u);
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
     sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS;\n'
       + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTyP = position - aWc; vTyN = normal; vTyWi = aWi; vTyS = aTyS;');
     sh.fragmentShader = [
       'varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; uniform vec4 uTyWear; uniform vec3 uTyComp;',
+      'uniform vec4 uTyZi; uniform vec4 uTyZm; uniform vec4 uTyZo; uniform vec4 uTyGr; uniform vec4 uTyBl; uniform vec4 uTyOut;',
       DECL,
       'float tyH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }',
       'float tyN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
@@ -276,7 +341,33 @@
         '  float tyBand = tyC(tyCs, uT_kBand, vTyP.z * 55.0) * 0.6 + tyC(tyCs, uT_kBand * 3.0, vTyP.z * 140.0 + 7.0) * 0.4;',
         '  float tyGrain = tyC(tyCs, uT_kGrain, vTyP.z * 22.0);',
         '  float tyPick = smoothstep(uT_pickFrom, min(uT_pickFrom + 0.18, 1.0), tyC(tyCs, uT_kPick, vTyP.z * 180.0 + 3.0));',
-        '  float tyW = clamp(dot(uTyWear, vec4(equal(vec4(floor(vTyWi + 0.5)), vec4(0.0, 1.0, 2.0, 3.0)))), 0.0, 1.0);',
+        '  vec4 tySel = vec4(equal(vec4(floor(vTyWi + 0.5)), vec4(0.0, 1.0, 2.0, 3.0)));',
+        '  float tyW = clamp(dot(uTyWear, tySel), 0.0, 1.0);',
+        // across the tread: -1 the inner edge, +1 the outer; the wear there, a smooth curve through the
+        // three zones (no edges between them), eased toward the even mean, broken into soft patches
+        '  float tyX = clamp(tyZn * dot(uTyOut, tySel), -1.0, 1.0), tzI = dot(uTyZi, tySel), tzM = dot(uTyZm, tySel), tzO = dot(uTyZo, tySel);',
+        '  float tyScr = max(tzM + 0.5 * tyX * (tzO - tzI) + 0.5 * tyX * tyX * (tzO + tzI - 2.0 * tzM), 0.0);',
+        '  tyScr = mix(tyScr, (tzI + tzM + tzO) / 3.0, uT_wearSpread);',
+        '  float tyPz = vTyP.z * uT_kWearPatch * 0.44;',
+        '  float tyPn = tyC(tyCs, uT_kWearPatch, tyPz + 13.0) * 0.65 + tyC(tyCs, uT_kWearPatch * 2.3, tyPz * 2.3 + 17.0) * 0.35;',
+        '  tyScr *= mix(1.0, smoothstep(0.2, 0.8, tyPn) * 2.0, uT_wearPatch);',
+        '  float tyScrA = clamp(tyScr * uT_scrub, 0.0, 1.0);',
+        // (graining and blisters gather where the tread works hardest)
+        '  float tyHot = tyScr / max(max(tzI, tzO), max(tzM, 0.05));',
+        '  float tyGrA = clamp(dot(uTyGr, tySel), 0.0, 1.0) * smoothstep(0.85 - 0.8 * uT_grainWhere, 1.0, tyHot), tyBlA = clamp(dot(uTyBl, tySel), 0.0, 1.0) * smoothstep(0.6, 1.0, tyHot);',
+        // the torn surface of worn rubber (fine, stretched round the tyre as it slid), graining ridges
+        // (torn rubber rolled up across the tread) and blister pits; each fades out where it is finer
+        // than a pixel, and its relief turns into roughness there
+        '  float tyFp = length(fwidth(vTyP)), tyCirc = 6.2831853 * tyRho;',
+        '  float tyKt = uT_kWearTex * (1.0 - 0.85 * uT_wearTexStretch);',
+        '  float tyTex = tyC(tyCs, tyKt, vTyP.z * uT_kWearTex * 0.44 + 31.0) * 0.65 + tyC(tyCs, tyKt * 2.2, vTyP.z * uT_kWearTex * 0.97 + 37.0) * 0.35;',
+        '  float tyFt = 1.0 - smoothstep(0.35, 1.0, tyFp * uT_kWearTex / tyCirc);',
+        '  float tyRid = smoothstep(0.35, 0.75, tyC(tyCs, uT_kGrainRidge, vTyP.z * 30.0 + 11.0));',
+        '  float tyFg = 1.0 - smoothstep(0.35, 1.0, tyFp * uT_kGrainRidge / tyCirc);',
+        '  float tyPit = smoothstep(1.0 - uT_blisterSize, 1.0 - uT_blisterSize * 0.55, tyC(tyCs, uT_kBlister, vTyP.z * uT_kBlister * 0.44 + 21.0));',
+        '  float tyFb = 1.0 - smoothstep(0.35, 1.0, tyFp * uT_kBlister / tyCirc);',
+        '  float tyRv = tyC(tyCs, uT_kWearRough, vTyP.z * uT_kWearRough * 0.44 + 43.0);',
+        '  float tyHt = (uT_wearBump * tyScrA * (tyTex - 0.5) * tyFt + uT_grainBump * tyGrA * (tyRid - 0.5) * tyFg - uT_blisterBump * tyBlA * tyPit * tyFb) * 0.0004;',
         // the tread's pinholes (vents from the mould): a few in every cell of a grid round the tyre
         '  vec2 tyQ = vec2(atan(vTyP.y, vTyP.x) * 19.0986, tyZn * 5.0), tyI = floor(tyQ), tyF = fract(tyQ) - 0.5;',
         '  vec2 tyO = vec2(tyH(vec3(tyI, 7.7)), tyH(vec3(tyI, 9.3))) - 0.5;',
@@ -285,6 +376,9 @@
         // the rubber: new, one even charcoal; worn, the scuffed bands, grain and picked-up rubber
         '  vec3 tySw = uT_side + uT_dust * smoothstep(0.55, 0.95, tyDust) * mix(uT_dustNew, 1.0, tyW);',
         '  vec3 tyTr = mix(uT_treadNew, uT_treadWorn * (1.0 - uT_band + 2.0 * uT_band * tyBand) * (1.0 - uT_grain + 2.0 * uT_grain * tyGrain) * (1.0 - uT_pick * tyPick), tyW);',
+        '  tyTr = mix(tyTr, uT_scrubCol, tyScrA * uT_wearTint);',
+        '  tyTr *= 1.0 + uT_grainDepth * tyGrA * (tyRid - 0.45) * tyFg;',
+        '  tyTr *= 1.0 - uT_blisterDark * tyBlA * tyPit * tyFb;',
         '  vec3 tyCol = mix(tySw, tyTr, tyTread) * (1.0 + uT_emboss * tyA.b) * (1.0 - uT_holeDark * tyHole);',
         // the compound's paint (dulled by dust as the tyre wears) and the label
         '  tyCol = mix(tyCol, uTyComp * uT_paint * (1.0 - uT_paintDust * tyW * tyDust), clamp(tyA.r, 0.0, 1.0));',
@@ -294,7 +388,7 @@
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
-        '  roughnessFactor = mix(uT_rough + uT_roughSide + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW), tyTread);',
+        '  roughnessFactor = mix(uT_rough + uT_roughSide + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + uT_wearRoughVar * (tyRv - 0.5) * 2.0 + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
         '  roughnessFactor = clamp(mix(roughnessFactor, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
       ].join('\n'))
       // (a floor of light, added last, after the car's shade and occlusion: the rubber is near black,
@@ -315,9 +409,16 @@
         // (the extra floor of light is gone: the rubber is lit by the rig like everything else)
         '    outgoingLight += 0.0 * uT_fill * tyFi; }',
         '#include <opaque_fragment>'].join('\n'))
-      // (rubber is a plain dielectric: F0 about 0.04, scaled here)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= uT_spec; material.specularF90 *= uT_spec;')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= uT_envSpec * uT_envNight;\n#endif\n  iblIrradiance *= uT_envDiff;')
+      // the worn surface's relief (Mikkelsen's screen-space bump, as the drivers' sleeves)
+      .replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '  { float tyHs = tyHt * tyTread; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
+        '    vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1) * faceDirection;',
+        '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
+      ].join('\n'))
+      // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; material.specularColor *= uT_spec * tyWs; material.specularF90 *= uT_spec * tyWs; }')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide) * uT_envNight;\n#endif\n  iblIrradiance *= uT_envDiff;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectSpecular += uT_sheen * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * iblIrradiance * 0.3;');
   }
   // the material every car model's tyres share (each car takes its own copy, for its wear and compound)
@@ -333,5 +434,5 @@
     return m;
   }
 
-  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, SCHEMA, DEFAULTS, values, set, setIris: k => { U.uT_fillIris.value = k; }, setNight: k => { U.uT_envNight.value = k; } };
+  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setIris: k => { U.uT_fillIris.value = k; }, setNight: k => { U.uT_envNight.value = k; } };
 })(window);

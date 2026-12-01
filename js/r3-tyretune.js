@@ -301,11 +301,18 @@
     // Tyres: the preview (not saved)
     {
       const pv = el('div', 'tt-pv');
-      const row = el('div', 'tt-row', '<label>Preview wear (0 new, 1 spent)</label><input type="range" min="0" max="1" step="0.01"><label style="display:flex;gap:3px;align-items:center;overflow:visible"><input type="checkbox">live</label><span></span>');
-      const [rg, cb] = row.querySelectorAll('input');
-      const sync = () => { G.__tyWear = cb.checked ? null : +rg.value; rg.style.setProperty('--p', (+rg.value * 100) + '%'); };
-      cb.checked = G.__tyWear == null; rg.value = G.__tyWear != null ? G.__tyWear : 0; sync();
-      rg.oninput = () => { cb.checked = false; sync(); }; cb.onchange = sync;
+      // a slider per preview (wear, graining, blisters), each with "live": the physics' own value
+      const pvRow = (label, key) => {
+        const row = el('div', 'tt-row', '<label>' + label + '</label><input type="range" min="0" max="1" step="0.01"><label style="display:flex;gap:3px;align-items:center;overflow:visible"><input type="checkbox">live</label><span></span>');
+        const [rg, cb] = row.querySelectorAll('input');
+        const sync = () => { G[key] = cb.checked ? null : +rg.value; rg.style.setProperty('--p', (+rg.value * 100) + '%'); };
+        cb.checked = G[key] == null; rg.value = G[key] != null ? G[key] : 0; sync();
+        rg.oninput = () => { cb.checked = false; sync(); }; cb.onchange = sync;
+        pv.appendChild(row);
+      };
+      pvRow('Preview wear (0 new, 1 spent)', '__tyWear');
+      pvRow('Preview graining', '__tyGrain');
+      pvRow('Preview blisters', '__tyBlister');
       const cr = el('div', 'tt-bar'); cr.style.marginTop = '6px';
       const lab = el('span', null, 'Show compound:'); lab.style.cssText = 'color:#aeb6bf;align-self:center;margin-right:2px'; cr.appendChild(lab);
       for (const [id, name] of [['S', 'Soft'], ['M', 'Medium'], ['H', 'Hard']]) {
@@ -313,7 +320,7 @@
         b.onclick = () => { for (const m of (F1.R3 && F1.R3.carModels ? F1.R3.carModels.values() : [])) { const u = m.userData.body && m.userData.body.userData; if (u && u.tyComp) u.tyComp.value.copy(T().compColor(id)); } say(name + ' markings on every car (until a pit stop changes them).'); };
         cr.appendChild(b);
       }
-      pv.append(row, cr); pane.tyres.appendChild(pv);
+      pv.append(cr); pane.tyres.appendChild(pv);
     }
 
     // Sun: the hour previewed (not saved): the race's clock pinned there, through G.__tod (js/render3d.js

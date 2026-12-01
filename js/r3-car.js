@@ -1195,12 +1195,19 @@
     // the tyres: this car's own copies of the model's tyre materials, which carry its tyres' wear
     const tyWear = new THREE.Vector4(), tyHold = { value: tyWear }, tyMats = new Map();
     const tyComp = { value: F1.R3Tyre ? F1.R3Tyre.compColor(comp) : new THREE.Color(0xffd400) };
+    // (where across the tread each wheel has worn, and its graining and blisters: js/car.js w.wz,
+    // w.grain, w.blister, set each frame by js/render3d.js; and which way each wheel's axle points
+    // out of the car, so the shader knows its inner shoulder from its outer)
+    const tyZ = F1.R3Tyre && F1.R3Tyre.treadUniforms ? F1.R3Tyre.treadUniforms(['FL', 'FR', 'RL', 'RR'].map(key => {
+      const W0 = MD.lods[0].wheels[key], ax = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion().fromArray(W0.q));
+      return Math.sign(ax.z * W0.c[2]) || 1;
+    })) : null;
     const tyMat = m => {
       if (tyMats.has(m)) return tyMats.get(m);
       const src = MD.mats[m], t = src.clone(), ud = Object.assign({}, src.userData);
       delete ud.r3s; // (patched afresh, js/r3-shaders.js)
       const ex = src.userData.patchExtra;
-      ud.patchExtra = sh => { if (ex) ex(sh); sh.uniforms.uTyWear = tyHold; sh.uniforms.uTyComp = tyComp; };
+      ud.patchExtra = sh => { if (ex) ex(sh); sh.uniforms.uTyWear = tyHold; sh.uniforms.uTyComp = tyComp; if (tyZ) Object.assign(sh.uniforms, tyZ.u); };
       t.userData = ud;
       tyMats.set(m, t);
       return t;
@@ -1362,7 +1369,7 @@
     { const e = G.__helmetEye || [-0.12, 1.46, -6.2]; hEye.position.set(e[0], e[1], 0); hLook.position.set(30, e[2], 0); }
     root.add(hEye, hLook); // bolted to the chassis, not the head
     root.add(tcamEye, tcamLook);
-    root.userData = { wheels, wheelsLow: wl, flapPivot: new THREE.Group(), rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
+    root.userData = { wheels, wheelsLow: wl, flapPivot: new THREE.Group(), rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
     // Who fades with what when the level changes. A mesh points at its set's fade value; the car's
     // materials are shared with the team mate, so the value reaches the shader per draw (lodHook).
     const u = root.userData, sL = u.sL = [{ v: 0 }, { v: 0 }, { v: 0 }], sC = u.sC = { v: 0 }, sI = u.sI = { v: 0 };

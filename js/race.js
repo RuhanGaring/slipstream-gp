@@ -1034,7 +1034,7 @@
     const comp = Car.COMPOUNDS[plan.compound || c.compound.id];
     c.compound = comp;
     c.tyreHist.push(comp.id);
-    c.wheels.forEach(w => { w.wear = 0; Car.setTyreTemp(w, 90); }); // off the blankets
+    c.wheels.forEach(w => { w.wear = 0; w.wz = [0, 0, 0]; w.grain = 0; w.blister = 0; Car.setTyreTemp(w, 90); }); // off the blankets (a fresh set: no wear, grain or blisters)
     if (c.wingDmg > 0.05) { c.wingDmg = 0; }
     if (c.dm) F1.Damage.repair(c);
     c.pitStops++;

@@ -6335,6 +6335,8 @@ void main() {
   const ROAD_U = {};
   const ONBOARD = new Set(['tcam', 'cockpit', 'helmet', 'nose', 'side', 'orbit', 'chase']);
   let focusCar = null, camMode = '', keepCars = null, pendRace = null;
+  // the F7 panel's tyre preview (js/r3-tyretune.js): wear, graining, blisters; null for the physics'
+  const TY_PV = { wear: null, grain: null, blister: null };
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
@@ -6375,6 +6377,8 @@ void main() {
         const wr = G.__tyWear != null ? G.__tyWear : PW && PW[k] && PW[k].wear || 0;
         bu.tyWear.setComponent(k, Math.min(1, (0.09 * wr + (wr > 0.7 ? 1.4 * (wr - 0.7) ** 2 : 0)) / 0.216));
       }
+      // (and across the tread: the scuffed band where the tyre has worked, its graining and blisters)
+      if (bu.tyZ && PW) { TY_PV.wear = G.__tyWear; TY_PV.grain = G.__tyGrain; TY_PV.blister = G.__tyBlister; F1.R3Tyre.setTread(bu.tyZ, PW, TY_PV); }
       bu.wheels.forEach((w, k) => {
         const pw = PW && PW[k], wd = w.userData;
         // each wheel turns at its own speed: lockups stop it, wheelspin races it

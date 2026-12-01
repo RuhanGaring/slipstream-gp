@@ -166,6 +166,7 @@
       w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
     }
   }
+  const TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
   const GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
   const SURF_PROPS = [];
@@ -265,7 +266,7 @@
       const front = k < 2;
       c.wheels.push({
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
-        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, grain: 0, blister: 0, wx: 0, wy: 0,
+        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
         brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0,
       });
@@ -768,7 +769,21 @@
         w.press = pCold * (w.tC + 273) / 298;
         // rain tyres on a dry track overheat and chew themselves up
         const dryK = c.compound.wet ? 1 + 3.2 * Math.pow(Math.max(0, 1 - (c.wetness || 0) / 0.4), 2) : 1;
-        w.wear = Math.min(1, w.wear + pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * 3.0e-10 * dt * 60);
+        const dWear = pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * 3.0e-10 * dt * 60;
+        w.wear = Math.min(1, w.wear + dWear);
+        // Where across the tread it wears (w.wz: inner shoulder, middle, outer shoulder; their mean is
+        // w.wear): the work goes where the contact patch presses hardest. Negative camber leans the
+        // tyre onto its inner shoulder (the usual place for an F1 tyre to grain and wear); the cornering
+        // force rolls the tread toward the outer shoulder of a loaded tyre, and a locked or spinning
+        // wheel scrubs the middle. TREAD_CAM and TREAD_FY say how far each moves the centre of pressure
+        // (-1 the inner edge, +1 the outer). Read by the renderer for the scuffed band, graining and
+        // blisters (js/r3-tyre.js).
+        if (dWear > 0) {
+          const fyIn = -fy * Math.sign(w.y), useY = Fz > 50 ? U.clamp(fyIn / Math.max(1, mu * Fz), -1, 1) : 0;
+          const b = U.clamp(TREAD_CAM * w.camber + TREAD_FY * useY, -1, 1), z = w.wz || (w.wz = [w.wear, w.wear, w.wear]);
+          const g0 = Math.exp(-(b + 1) * (b + 1) / TREAD_SPREAD), g1 = Math.exp(-b * b / TREAD_SPREAD), g2 = Math.exp(-(b - 1) * (b - 1) / TREAD_SPREAD), gs = 3 * dWear / (g0 + g1 + g2);
+          z[0] = Math.min(1, z[0] + g0 * gs); z[1] = Math.min(1, z[1] + g1 * gs); z[2] = Math.min(1, z[2] + g2 * gs);
+        }
         // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
         // blistering builds while the bulk is far over its window, and stays
         const cold = topt - GRAIN_COLD - w.tC;

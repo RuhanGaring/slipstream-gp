@@ -144,7 +144,7 @@
     const prof = c.brain.prof;
     const n = segEnd.length, t = new Float64Array(n), bad = new Uint8Array(n);
     // (every test on the same fresh tyres and the same tank, or a long session drifts away from itself)
-    for (const w of c.wheels) w.wear = 0;
+    for (const w of c.wheels) { w.wear = 0; w.wz = [0, 0, 0]; w.grain = 0; w.blister = 0; }
     c.fuel = 10; c.wingDmg = 0;
     const wait0 = c.lapTimes.length; let g0 = 0;
     while (c.lapTimes.length === wait0 && g0++ < 240 * 400) { F1.Race.step(race, DT); race.fx.length = 0; if ((g0 & 511) === 0) yield; }
