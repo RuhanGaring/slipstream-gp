@@ -330,12 +330,16 @@
     side: THREE.DoubleSide,
   });
   // tr: the circuit; root: its scenery. Returns { tex, L, d0, dw } or null.
-  function bakeRoad(tr, root) {
+  // (in steps, js/render3d.js setTrackG: a stop every 256 rows of points and after each direction's draw;
+  // made in one go it held a town circuit's loading screen for seconds)
+  const bakeRoad = (tr, root) => { const it = bakeRoadG(tr, root); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function* bakeRoadG(tr, root) {
     if (!R || !R.capabilities.isWebGL2 || !R.extensions.get('EXT_color_buffer_float')) return null;
     const t0 = performance.now(), L = tr.L, NS = Math.min(8192, Math.ceil(L / 0.5)), ND = 48, half = tr.hw + 1.2, d0 = -half, dw = half * 2;
     // the grid's points on the road surface
     const P = new Float32Array(NS * ND * 4);
     for (let i = 0; i < NS; i++) {
+      if ((i & 255) === 255) yield 'road shade points';
       const s = (i + 0.5) / NS * L;
       for (let j = 0; j < ND; j++) {
         const d = d0 + (j + 0.5) / ND * dw, xz = F1.Tracks.pointAt(tr, s, d), y = F1.Tracks.surfS(tr, s, d), o = (j * NS + i) * 4;
@@ -357,8 +361,8 @@
     const DM = 2048, dRT = new THREE.WebGLRenderTarget(DM, DM, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000); cam.layers.enableAll();
     const SEC = Math.max(1, Math.round(L / 600)), per = Math.ceil(NS / SEC), ctr = new THREE.Vector3(), q = new THREE.Vector3();
-    withState(() => {
-      R.setRenderTarget(acc); R.setClearColor(BLACK, 1); R.clear(true, false, false);
+    withState(() => { R.setRenderTarget(acc); R.setClearColor(BLACK, 1); R.clear(true, false, false); });
+    {
       for (let sec = 0; sec < SEC; sec++) {
         const i0 = sec * per, i1 = Math.min(NS, i0 + per);
         if (i0 >= i1) break;
@@ -372,21 +376,25 @@
         const u = roadAcc.uniforms;
         u.uU.value.set(i0 / NS, (i1 - i0) / NS); u.uW.value = 1 / ROAD_DIRS.length;
         for (const d of ROAD_DIRS) {
-          cam.position.copy(ctr).addScaledVector(d, rad + 300); cam.up.set(d.y > 0.99 ? 1 : 0, d.y > 0.99 ? 0 : 1, 0); cam.lookAt(ctr); cam.updateMatrixWorld();
-          R.setRenderTarget(dRT); R.setClearColor(BLACK, 1); R.clear(true, true, false);
-          R.render(occ, cam);
-          u.tP.value = tP; u.tD.value = dRT.texture; u.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uV.value.copy(cam.matrixWorldInverse);
-          acc.viewport.set(i0, 0, i1 - i0, ND); acc.scissor.set(i0, 0, i1 - i0, ND); acc.scissorTest = true;
-          quad.material = roadAcc; R.setRenderTarget(acc); R.render(qScene, quadCam);
+          yield 'road shade';
+          withState(() => {
+            cam.position.copy(ctr).addScaledVector(d, rad + 300); cam.up.set(d.y > 0.99 ? 1 : 0, d.y > 0.99 ? 0 : 1, 0); cam.lookAt(ctr); cam.updateMatrixWorld();
+            R.setRenderTarget(dRT); R.setClearColor(BLACK, 1); R.clear(true, true, false);
+            R.render(occ, cam);
+            u.tP.value = tP; u.tD.value = dRT.texture; u.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uV.value.copy(cam.matrixWorldInverse);
+            acc.viewport.set(i0, 0, i1 - i0, ND); acc.scissor.set(i0, 0, i1 - i0, ND); acc.scissorTest = true;
+            quad.material = roadAcc; R.setRenderTarget(acc); R.render(qScene, quadCam);
+            quad.material = accMat;
+          });
         }
       }
       acc.scissorTest = false; acc.viewport.set(0, 0, NS, ND); acc.scissor.set(0, 0, NS, ND);
       quad.material = accMat;
-    });
+    }
     tP.dispose(); dRT.dispose();
     G.__roadSkyMs = Math.round(performance.now() - t0);
     return { tex: acc.texture, rt: acc, L, d0, dw };
   }
 
-  F1.R3CarShade = { U, GLSL, init, bake, bakeSelf, bakeRoad, live, rowOf, ROWS, MODEL_ROWS, NX, NZ, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
+  F1.R3CarShade = { U, GLSL, init, bake, bakeSelf, bakeRoad, bakeRoadG, live, rowOf, ROWS, MODEL_ROWS, NX, NZ, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
 })(typeof window !== 'undefined' ? window : globalThis);

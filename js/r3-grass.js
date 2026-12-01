@@ -197,7 +197,7 @@
     return out;
   }
 
-  function grassMap(tr, W2, ext, extra, scn) {
+  function* grassMapG(tr, W2, ext, extra, scn) {
     const W = Math.ceil(ext.w), H = Math.ceil(ext.h);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -218,6 +218,7 @@
         g.closePath(); g.fill();
       }
     };
+    yield 'grass map';
     for (const side of [0, 1]) {
       // clear of the barrier's foot and trimmed back from the kerbs; which ground is turf (and
       // not gravel or tarmac run-off) comes from the rendered surfaces (surfaceMask)
@@ -225,11 +226,13 @@
       band(side, k => tr.barr[side][k] - 0.25, 'rgb(235,235,235)');
       band(side, k => tr.hw + tr.kerbW + 0.15, '#000');
     }
+    yield 'grass map';
     // the whole road and its kerbs, painted solid over the seam where the two sides meet
     g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hw + tr.kerbW + 0.15);
     g.beginPath();
     for (let i = 0; i <= tr.N; i++) { const k = i % tr.N; if (i) g.lineTo(X(tr.x[k]), Z(tr.y[k])); else g.moveTo(X(tr.x[k]), Z(tr.y[k])); }
     g.stroke();
+    yield 'grass map';
     // pit lane, garages and every built footprint
     const pit = tr.pit;
     g.strokeStyle = '#000'; g.lineWidth = pit.lane + 14;
@@ -257,6 +260,7 @@
     }
     for (const it of extra || []) rect(it.x, it.y, it.w + 8, it.d + 8, it.h);
     if (W2.water) g.fillRect(0, Z(W2.water.y) - 2, W, H);
+    yield 'grass map';
     // and only where the turf ground is what is actually drawn
     if (scn) {
       const m = surfaceMask(scn, ext, W, H);
@@ -266,6 +270,7 @@
         g.putImageData(img, 0, 0);
       }
     }
+    yield 'grass map';
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
     t.flipY = false; // canvas rows run with +z, the same way the shader samples
@@ -282,11 +287,15 @@
   }
 
   // build the grass for a circuit; returns null where the venue has none (street, desert)
-  function build(tr, W2, hg, extra, scn) {
+  // (in steps: js/render3d.js builds it within its own steps, buildG; build does it in one go)
+  function build(tr, W2, hg, extra, scn) { const it = buildG(tr, W2, hg, extra, scn); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  function* buildG(tr, W2, hg, extra, scn) {
     if (tr.def.style !== 'park') return null;
     const pad = 40;
     const ext = { x0: hg.x0 + pad, z0: hg.z0 + pad, w: (hg.nx - 1) * hg.cell - 2 * pad, h: (hg.nz - 1) * hg.cell - 2 * pad };
     const geo = clumpGeometry();
+    const gMask = yield* grassMapG(tr, W2, ext, extra, scn);
+    yield 'grass';
     const uniforms = {
       uGOrigin: { value: new THREE.Vector2() },
       uGCell: { value: CELL },
@@ -294,7 +303,7 @@
       uGNear: { value: NRADIUS }, // where the modelled blades hand over to these cards
       uGSize: { value: 1 }, // card width multiplier (the far ring's are wider)
       uGTime: { value: 0 },
-      uGMask: { value: grassMap(tr, W2, ext, extra, scn) },
+      uGMask: { value: gMask },
       uGMaskB: { value: new THREE.Vector4(ext.x0, ext.z0, ext.w, ext.h) },
       uGHeight: { value: heightMap(hg) },
       uGHeightB: { value: new THREE.Vector4(hg.x0 - hg.cell / 2, hg.z0 - hg.cell / 2, hg.nx * hg.cell, hg.nz * hg.cell) },
@@ -544,5 +553,5 @@
         '    reflectedLight.directSpecular = reflectedLight.directSpecular * (0.06 + 0.5 * diffuseColor.rgb) + uSunCol * r3SunVis * r3FloodK() * 0.05 * gs * smoothstep(0.3, 1.0, vBT); }'].join('\n'));
   }
 
-  F1.R3Grass = { build, update, patchShader, setQuality, surfaceMask };
+  F1.R3Grass = { build, buildG, update, patchShader, setQuality, surfaceMask };
 })(typeof window !== 'undefined' ? window : globalThis);

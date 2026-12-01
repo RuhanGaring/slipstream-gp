@@ -15,6 +15,9 @@
     if (F1.MapNames && F1.MapNames[id]) trackCache[id].name = F1.MapNames[id]; // the player's own name for a saved circuit
     return trackCache[id];
   }
+  // a circuit built on another thread (js/gen2pool.js track), kept as if it had been built here
+  function adoptTrack(id, tr) { if (!trackCache[id]) trackCache[id] = tr; return getTrack(id); }
+  const hasTrack = id => !!trackCache[id];
   function renameTrack(id, name) { if (trackCache[id]) trackCache[id].name = name; }
 
   // Per-sample grip the AI learned it can use on this circuit (js/limits.js,
@@ -1714,7 +1717,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

@@ -36,7 +36,10 @@
 
   const CHUNK = 50;
 
-  function build(tr, ctx) {
+  // (built in steps: each yield a place where it may stop for the page to draw, js/game.js buildWorldAsync;
+  // build runs it whole)
+  const build = (tr, ctx) => { const it = buildG(tr, ctx); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function* buildG(tr, ctx) {
     const style = tr.def.style;
     const theme = THEMES[style];
     const W = { tr, theme, chunks: [], decor: [], buckets: new Map(), pats: Sprites.makePatterns(ctx, theme) };
@@ -44,6 +47,7 @@
     const P = (i, d) => { i = (i + N) % N; return [tr.x[i] + tr.nx[i] * d, tr.y[i] + tr.ny[i] * d]; };
 
     for (let a = 0; a < N; a += CHUNK) {
+      yield '2d chunks';
       const b = Math.min(N, a + CHUNK); // inclusive end index b (wraps)
       const ch = { a, b, minx: 1e9, miny: 1e9, maxx: -1e9, maxy: -1e9 };
       const strip = (fo, fi, i0 = a, i1 = b + 1) => { // polygon between two offset functions (1 sample overlap hides seams)
@@ -197,7 +201,8 @@
       }
     }
 
-    buildScenery(W);
+    yield* buildSceneryG(W);
+    yield '2d minimap';
     // minimap
     W.mini = buildMini(tr);
     return W;
@@ -276,7 +281,7 @@
     }
   }
 
-  function buildScenery(W) {
+  function* buildSceneryG(W) {
     const tr = W.tr, th = W.theme, rnd = U.rng(tr.def.seed || 1);
     let mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9;
     for (let i = 0; i < tr.N; i++) { mnx = Math.min(mnx, tr.x[i]); mny = Math.min(mny, tr.y[i]); mxx = Math.max(mxx, tr.x[i]); mxy = Math.max(mxy, tr.y[i]); }
@@ -355,7 +360,7 @@
     // trees / palms / city blocks
     const area = (W.bounds.x1 - W.bounds.x0) * (W.bounds.y1 - W.bounds.y0);
     W.crownGuard = !!(town || th.city);
-    if (town) townScenery(W, town, rnd);
+    if (town) yield* townSceneryG(W, town, rnd);
     else if (th.city) {
       const cell = 34;
       for (let gx = W.bounds.x0; gx < W.bounds.x1; gx += cell) for (let gy = W.bounds.y0; gy < W.bounds.y1; gy += cell) {
@@ -388,6 +393,7 @@
       const n = Math.floor(area / (th.palms ? 16000 : 520));
       const grove = (x, y) => Math.sin(x / 190 + 1.3) * Math.sin(y / 150 + 0.7) + 0.5 * Math.sin((x + y) / 95) + 0.35 * Math.sin((x - y * 0.6) / 40);
       for (let k = 0; k < (th.palms ? n : n * 2); k++) {
+        if ((k & 63) === 63) yield '2d trees';
         // clumps
         const cx = W.bounds.x0 + rnd() * (W.bounds.x1 - W.bounds.x0), cy = W.bounds.y0 + rnd() * (W.bounds.y1 - W.bounds.y0);
         if (!th.palms && grove(cx, cy) < 0.15) continue;   // (woods and copses with open fields between)
@@ -425,7 +431,7 @@
           const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
           return (h(ix, iy) * (1 - sx) + h(ix + 1, iy) * sx) * (1 - sy) + (h(ix, iy + 1) * (1 - sx) + h(ix + 1, iy + 1) * sx) * sy;
         };
-        for (let i = 0; i < tr.N; i += Math.max(1, Math.round(6 / tr.ds))) for (let side = 0; side < 2; side++) {
+        for (let i = 0; i < tr.N; i += Math.max(1, Math.round(6 / tr.ds))) for (let side = 0, _yj = side === 0 && (i & 15) === 0 ? yield '2d edge' : 0; side < 2; side++) {
           const sg = side ? 1 : -1, b0 = tr.barr[side][i];
           for (let o = 0; o < 85; o += 8 + rnd() * 3.5) {
             const x0 = tr.x[i] + tr.nx[i] * sg * (b0 + 12 + o), y0 = tr.y[i] + tr.ny[i] * sg * (b0 + 12 + o);
@@ -458,7 +464,7 @@
           const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
           return (h(ix, iy) * (1 - sx) + h(ix + 1, iy) * sx) * (1 - sy) + (h(ix, iy + 1) * (1 - sx) + h(ix + 1, iy + 1) * sx) * sy;
         };
-        for (let i = 0; i < tr.N; i += Math.max(1, Math.round(10 / tr.ds))) for (let side = 0; side < 2; side++) {
+        for (let i = 0; i < tr.N; i += Math.max(1, Math.round(10 / tr.ds))) for (let side = 0, _yj = side === 0 && (i & 15) === 0 ? yield '2d edge' : 0; side < 2; side++) {
           const sg = side ? 1 : -1, b0 = tr.barr[side][i];
           for (let o = 0; o < 18; o += 10 + rnd() * 4) {
             const x = tr.x[i] + tr.nx[i] * sg * (b0 + 10 + o) + (rnd() - 0.5) * 5, y = tr.y[i] + tr.ny[i] * sg * (b0 + 10 + o) + (rnd() - 0.5) * 5;
@@ -488,7 +494,7 @@
   // A generated town: its buildings (turned to their streets), trees along the pavements, palms
   // on the seafront and quays, yachts at the marina's berths and along the outer quays. The sea,
   // the streets, the quays and the tunnel are the 3D renderer's (render3d buildTown).
-  function townScenery(W, town, rnd) {
+  function* townSceneryG(W, town, rnd) {
     const tr = W.tr, site = town.site;
     W.town = town;
     const roofs = ['#c9a27a', '#b9805a', '#d8cfc2', '#a7a39b', '#c4b59f', '#9c6b4e', '#e3ddd2', '#b4775a'];
@@ -496,6 +502,7 @@
     // (only those over the detailed ground the 3D view lays round the circuit)
     const B = W.bounds, far = 880;
     for (const b of town.city.buildings) {
+      yield '2d buildings';
       if (b.c[0] < B.x0 - far || b.c[0] > B.x1 + far || b.c[1] < B.y0 - far || b.c[1] > B.y1 + far) continue;
       let front = false;
       tr.hash.near(b.c[0], b.c[1], 40 + b.rad, () => { front = true; });
@@ -554,6 +561,7 @@
     };
     // street trees on the pavements; palms within a block of the shore
     for (const rd of site.roads) {
+      yield '2d roads';
       if (rd.kind === 'rail' || rd.kind === 'steps') continue;
       for (let k = 0; k < rd.pts.length - 1; k++) {
         const a = rd.pts[k], b = rd.pts[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -601,6 +609,7 @@
       }
     }
     // yachts: at the pontoons' berths, and the big ones along the breakwaters
+    yield '2d fingers';
     for (const f of site.fingers || []) {
       if (rnd() < 0.15) continue;
       const [a, b] = f, l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
@@ -626,6 +635,7 @@
     // The hotel over the tunnel (js/trackgen2.js cityTunnel), as at Monaco: a block of stucco
     // and balconies standing on the tunnel's roof, wider than the road, in segments that follow
     // its bend. Last, so nothing placed before it moves; its own dice.
+    yield '2d tunnel';
     if (town.tunnel) {
       const T = town.tunnel, N = tr.N, hr = U.rng(4211 + T.i0), roofTop = 6.4 + 1.2;
       const seg = Math.max(4, Math.round(16 / tr.ds)), hgt = 15 + Math.floor(hr() * 4) * 3.3;
@@ -1085,5 +1095,5 @@
     }
   }
 
-  F1.Render = { THEMES, build, drawWorld, drawBarriers, drawUpperDecor, drawCar, drawCarShadow, drawGhost, drawAssistLine, drawMini };
+  F1.Render = { THEMES, build, buildG, drawWorld, drawBarriers, drawUpperDecor, drawCar, drawCarShadow, drawGhost, drawAssistLine, drawMini };
 })(typeof window !== 'undefined' ? window : globalThis);

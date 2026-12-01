@@ -297,13 +297,18 @@
       for (const q of rav) hh -= q.d * Math.exp(-(((x - q.x - q.k * y - q.m * Math.sin(y / q.l + q.x)) / q.w) ** 2)) * U.smooth((uu - flat - 20) / 160) * (1 - wr);
       h[k] = Math.max(hh, 2 + 0.02 * uu);
     }
+    const { H, inland, grad } = gridFns(h, u2, X0, Y0, C, nx, ny);
+    return { L, s, D, Wb, th, Wr, Hr, hTilt, sx, rav, pr, flat, slope, xv, rockH, cl, prom, H, inland, grad, X0, X1, Y0, Y1, C, u: u2, h, nx, ny };
+  }
+  // the terrain grid's lookups (cityTerrain; rehydrate builds them again from the same grids)
+  function gridFns(h, u2, X0, Y0, C, nx, ny) {
     const bil = (f, x, y) => {
       const fx = U.clamp((x - X0) / C, 0, nx - 1.001), fy = U.clamp((y - Y0) / C, 0, ny - 1.001), i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, k = j * nx + i;
       return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + nx] * (1 - a) + f[k + nx + 1] * a) * b;
     };
     const H = (x, y) => bil(h, x, y), inland = (x, y) => bil(u2, x, y);
     const grad = (x, y) => [(H(x + 6, y) - H(x - 6, y)) / 12, (H(x, y + 6) - H(x, y - 6)) / 12];
-    return { L, s, D, Wb, th, Wr, Hr, hTilt, sx, rav, pr, flat, slope, xv, rockH, cl, prom, H, inland, grad, X0, X1, Y0, Y1, C, u: u2, h, nx, ny };
+    return { H, inland, grad };
   }
   const polyLen = pl => { let l = 0; for (let i = 1; i < pl.length; i++) l += Math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1]); return l; };
   // the polyline again with its points every step metres
@@ -356,17 +361,25 @@
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, fl = L(9, 14);
       for (let t = 18; t < l - 4; t += L(12, 16)) for (const sd of [-1, 1]) { const q = [a[0] + ux * t, a[1] + uy * t]; fingers.push([q, [q[0] - uy * sd * fl, q[1] + ux * sd * fl]]); }
     }
-    const pierDist = (x, y) => { let best = Infinity; for (const pl of piers) for (let k = 0; k < pl.length - 1; k++) best = Math.min(best, pseg(x, y, pl[k], pl[k + 1])); return best; };
-    const H = (x, y) => { const q = Lc(x, y); let h = T.H(q[0], q[1]); if (h < 2.6 && pierDist(q[0], q[1]) < pierW / 2) h = 2.6; return h; };
-    const inland = (x, y) => { const q = Lc(x, y); return T.inland(q[0], q[1]); };
+    const { H, inland, park, sea } = siteFns(T, xf, piers, pierW);
     const roads = S.roads.filter(rd => !rd.dead).map(rd => ({ pts: mirror(rd.pts), w: rd.w, kind: rd.kind, lap: !!rd.lap, cls: rd.cls }));
     return {
       H, inland, roads, piers: piers.map(mirror), pierW, pontoons: pontoons.map(mirror), fingers: fingers.map(mirror), plaza: W(town.plaza), townEdge: 900,
       rail: (town.rail || []).map(q => ({ pts: mirror(q.pts), tunnel: q.tunnel })),
-      park: (x, y) => { const q = Lc(x, y); return fbm(q[0] / 230, q[1] / 230, T.s + 21, 2) < -0.42 && T.inland(q[0], q[1]) > 60; },
-      sea: (x, y) => inland(x, y) < 0, xf,
+      park, sea, xf,
+      // (what its functions are made from: a thread that gets this site as data builds them again, rehydrate)
+      $rh: { h: T.h, u: T.u, X0: T.X0, Y0: T.Y0, C: T.C, nx: T.nx, ny: T.ny, s: T.s, piers, pierW },
       squares: (town.squares || []).map(q => { const w = W(q); return [w[0], w[1], q[2]]; }),
     };
+  }
+  function siteFns(T, xf, piers, pierW) {
+    const Lc = xf.toLocal;
+    const pierDist = (x, y) => { let best = Infinity; for (const pl of piers) for (let k = 0; k < pl.length - 1; k++) best = Math.min(best, pseg(x, y, pl[k], pl[k + 1])); return best; };
+    const H = (x, y) => { const q = Lc(x, y); let h = T.H(q[0], q[1]); if (h < 2.6 && pierDist(q[0], q[1]) < pierW / 2) h = 2.6; return h; };
+    const inland = (x, y) => { const q = Lc(x, y); return T.inland(q[0], q[1]); };
+    const park = (x, y) => { const q = Lc(x, y); return fbm(q[0] / 230, q[1] / 230, T.s + 21, 2) < -0.42 && T.inland(q[0], q[1]) > 60; };
+    const sea = (x, y) => inland(x, y) < 0;
+    return { H, inland, park, sea };
   }
   // the route as corner vertices for the track builder: the polyline simplified (within 0.8 m),
   // each vertex given the radius the street turns at there, no wider than a street corner of
@@ -1386,6 +1399,7 @@
   }
 
   // ---------- one candidate ----------
+  const xfOf = (ca, sa, m) => ({ toWorld: p => [ca * m * p[0] - sa * p[1], sa * m * p[0] + ca * p[1]], toLocal: (x, y) => [(ca * x + sa * y) * m, -sa * x + ca * y], $p: [ca, sa, m] });
   function candidate(r, seed, style) {
     const st = STYLES[style];
     let lay, s0, town = null, m = 1, xf = null;
@@ -1397,7 +1411,7 @@
       if (!laps.length) return { fail: 'no lap in the streets' };
       m = r() < 0.5 ? 1 : -1;
       const ang = r() * 2 * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
-      xf = { toWorld: p => [ca * m * p[0] - sa * p[1], sa * m * p[0] + ca * p[1]], toLocal: (x, y) => [(ca * x + sa * y) * m, -sa * x + ca * y] };
+      xf = xfOf(ca, sa, m);
       // the first lap with a long enough easy stretch to line a grid up on: 240 m behind the line
       // and 90 ahead of it with no real corner
       for (const lp of laps) {
@@ -1792,5 +1806,22 @@
     tr.id = def.id; tr.name = def.name;
     return tr;
   }
-  F1.TrackGenFixed = { premade, _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf }, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
+  // The functions a built circuit holds (a town's ground, sea and parks, its turn, the road-blended
+  // ground and the spatial hash) cannot cross between threads: a circuit built on a worker comes
+  // over as data (js/gen2pool.js track) and gets them back here, made by the same code from the same
+  // numbers, so it is the circuit this thread would have built. The paths it fills, for the caller
+  // to check against what the worker had to leave out.
+  const REHYDRATED = ['tr.hash.near', 'tr.H', 'tr.H2', 'tr.gen2.site.H', 'tr.gen2.site.inland', 'tr.gen2.site.park', 'tr.gen2.site.sea', 'tr.gen2.site.xf.toWorld', 'tr.gen2.site.xf.toLocal'];
+  function rehydrate(tr) {
+    const res = tr.gen2, s0 = res && res.site, R = s0 && s0.$rh;
+    if (!R || !s0.xf || !s0.xf.$p || !STYLES[res.style]) return false;
+    Object.assign(s0.xf, xfOf(s0.xf.$p[0], s0.xf.$p[1], s0.xf.$p[2]));
+    const T = Object.assign({ h: R.h, u: R.u, X0: R.X0, Y0: R.Y0, C: R.C, nx: R.nx, ny: R.ny, s: R.s }, gridFns(R.h, R.u, R.X0, R.Y0, R.C, R.nx, R.ny));
+    Object.assign(s0, siteFns(T, s0.xf, R.piers, R.pierW));
+    tr.hash = F1.Tracks.makeHash(tr.x, tr.y, 40);
+    tr.H = s0.H;
+    tr.H2 = groundFn(tr, s0.H, STYLES[res.style].slope);
+    return true;
+  }
+  F1.TrackGenFixed = { premade, rehydrate, REHYDRATED, _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf }, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
 })(typeof window !== 'undefined' ? window : globalThis);

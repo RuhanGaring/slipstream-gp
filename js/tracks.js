@@ -852,5 +852,5 @@
   // which trees line the circuit: firs, quiver trees or broadleaf
   const treesOf = tr => (tr.def && tr.def.trees) || ({ hakone: 'fir', rimal: 'quiver' })[lookOf(tr)] || 'broad';
 
-  F1.Tracks = { DEFS, byId, lookOf, treesOf, build, locate, surfaceAt, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
+  F1.Tracks = { DEFS, byId, lookOf, treesOf, build, makeHash, locate, surfaceAt, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
 })(typeof window !== 'undefined' ? window : globalThis);

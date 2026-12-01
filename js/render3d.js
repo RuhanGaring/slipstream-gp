@@ -49,6 +49,10 @@
   const mod = (i, n) => ((i % n) + n) % n;
 
   // ---------- geometry helpers ----------
+  // (a generator run to its end in one go: see stepG below)
+  function runGen(it) { for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // (a merge in steps where the thing merged has them, Batch.geoG, else in one go)
+  function* geoOf(x) { return x.geoG ? yield* x.geoG() : x.geo(); }
   function Acc(colored) { this.p = []; this.n = []; this.uv = []; this.c = colored ? [] : null; this.ix = []; this.k = 0; }
   Acc.prototype.v = function (x, y, z, nx, ny, nz, u, v, c) {
     this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v);
@@ -56,6 +60,7 @@
     return this.k++;
   };
   Acc.prototype.t = function (a, b, c) { this.ix.push(a, b, c); };
+  Acc.prototype.geoG = function* () { return this.geo(); };
   Acc.prototype.geo = function () {
     if (!this.k) return null;
     const g = new THREE.BufferGeometry();
@@ -71,19 +76,24 @@
   // Batch: merge many transformed geometries into one draw call (optionally coloured).
   function Batch(colored) { this.parts = []; this.colored = colored; }
   Batch.prototype.add = function (geo, m, c) { this.parts.push([geo, m, c]); };
-  Batch.prototype.geo = function () {
+  // (geoG: the same merge in steps, a stop every 64 parts, for the generators that build a circuit)
+  Batch.prototype.geo = function () { return runGen(this.geoG()); };
+  Batch.prototype.geoG = function* () {
     if (!this.parts.length) return null;
     let n = 0;
-    const list = this.parts.map(([g0, m, c]) => {
+    const list = [];
+    for (const [g0, m, c] of this.parts) {
+      if ((list.length & 63) === 63) yield 'batch parts';
       const g = g0.index ? g0.toNonIndexed() : g0.clone();
       if (m) g.applyMatrix4(m);
       if (!g.attributes.normal) g.computeVertexNormals();
       n += g.attributes.position.count;
-      return [g, c];
-    });
+      list.push([g, c]);
+    }
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), cc = this.colored ? new Float32Array(n * 3) : null;
-    let o = 0;
+    let o = 0, o2 = 0;
     for (const [g, c] of list) {
+      if ((++o2 & 255) === 255) yield 'batch copy';
       const m = g.attributes.position.count;
       pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
       if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
@@ -109,8 +119,10 @@
   // are sorted by tile in one index buffer, and each tile is a mesh with its own draw range and bounds,
   // sharing the one set of vertex buffers. Then only the tiles in a view are drawn.
   const CHUNK = 12000;
-  function partition(root) {
+  const partition = root => runGen(partitionG(root));
+  function* partitionG(root) {
     for (const m of root.children.slice()) {
+      yield 'partition';
       if (!m.isMesh || m.isInstancedMesh || m.geometry.isInstancedBufferGeometry || m.userData.noSplit || m.customDepthMaterial || Array.isArray(m.material) || m.material.userData.grass) continue;
       const g = m.geometry, pos = g.attributes.position, P = pos.array, I = g.index ? g.index.array : null, tn = (I ? I.length : pos.count) / 3;
       if (tn < CHUNK * 1.5 || pos.itemSize !== 3 || pos.isInterleavedBufferAttribute) continue;
@@ -155,7 +167,7 @@
   // are copied here, positions only, into one mesh per 200 m cell and face side, on a layer only
   // the shadow cameras draw (R3Shadow.SHADOW_ONLY), and the originals stop casting. The same
   // triangles reach the shadow maps, in fewer draws.
-  function shadowProxies(root) {
+  function* shadowProxiesG(root) {
     if (G.__noShadowProxy) return; // (debug: the casters as they were)
     const cells = new Map(), M = new THREE.Matrix4(), v = new THREE.Vector3(), c = new THREE.Vector3();
     for (const m of root.children.slice()) {
@@ -175,6 +187,7 @@
     }
     const LAYER = F1.R3Shadow.SHADOW_ONLY;
     for (const cell of cells.values()) {
+      yield 'shadow proxies';
       if (cell.meshes.length < 2) continue;
       const pos = [], idx = [];
       for (const m of cell.meshes) {
@@ -919,6 +932,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const rbd = renderer.renderBufferDirect.bind(renderer);
       renderer.renderBufferDirect = (cam, sc, geo, mat, obj, grp) => {
         const env = LP.ready && sc === scene && mat.userData.lodFade && !state.todNightEnv ? LP.out.texture : null; // (the race's scene only: not the showroom's)
+        if (drawList) { drawList.push([obj, mat, sc, env, renderer.getRenderTarget(), renderer.toneMapping]); return; } // (precompile: listed, not drawn)
         if (!env) return rbd(cam, sc, geo, mat, obj, grp);
         const was = sc.environment;
         sc.environment = env;
@@ -1930,22 +1944,56 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (b.turf && b.turf.tex) texs.add(b.turf.tex); // (held by a shared shader uniform, not by a material)
     for (const t of texs) if (!t.isRenderTargetTexture && !state.keepTex.has(t)) t.dispose();
   }
-  function setTrack(tr, W2) {
+  // ---------- a circuit built in steps ----------
+  // A circuit's world is built by generators (function*): each yield is a place where the building
+  // may stop for the page to draw a frame. Run whole (runG) it is the build it always was; stepped
+  // (stepG, a few milliseconds at a time) the loading screen keeps moving while it builds: built in
+  // one go it held the page still for seconds. (window.__ylog, when set to an array, gets every
+  // step's label and milliseconds, for the test tools.)
+  const runG = it => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function stepG(it, budget = 8) {
+    return new Promise((resolve, reject) => {
+      const step = () => {
+        const t0 = performance.now(), log = G.__ylog;
+        try {
+          for (;;) {
+            const s0 = performance.now(), r = it.next();
+            if (log) log.push([r.done ? 'done' : String(r.value), Math.round((performance.now() - s0) * 10) / 10]);
+            if (r.done) { resolve(r.value); return; }
+            if (performance.now() - t0 > budget) break;
+          }
+        } catch (e) { reject(e); return; }
+        U.later(step, 0);
+      };
+      step();
+    });
+  }
+  const setTrack = (tr, W2) => runG(setTrackG(tr, W2));
+  // the same, built a few milliseconds at a time (one build per circuit at once)
+  const stepping = new Map();
+  function setTrackAsync(tr, W2) {
+    if (state.tr === tr) return Promise.resolve();
+    if (!stepping.has(tr)) stepping.set(tr, stepG(setTrackG(tr, W2)).finally(() => stepping.delete(tr)));
+    return stepping.get(tr);
+  }
+  function* setTrackG(tr, W2) {
     materials();
     if (!state.keepTex) { state.keepTex = new Set(); for (const k in MATS) for (const f in MATS[k]) { const v = MATS[k][f]; if (v && v.isTexture) state.keepTex.add(v); } }
     if (state.tr === tr) return;
+    let built = state.cache.get(tr.id);
+    if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (!built) built = yield* buildTrackG(tr, W2);
+    if (state.tr === tr) return; // (built whole meanwhile)
     if (state.root) scene.remove(state.root);
     if (F1.R3D) F1.R3D.clearDebris(scene);
-    let built = state.cache.get(tr.id);
-    if (built && built.tr !== tr) { dropBuilt(built); built = null; }
-    if (!built) built = buildTrack(tr, W2);
     // the circuits kept ready are the last few used: each holds about 80 MB and its GPU buffers, and
     // a long session (the home screen shows a new circuit each visit) would otherwise fill the tab
     state.cache.delete(tr.id); state.cache.set(tr.id, built);
     while (state.cache.size > KEEP_TRACKS) { const k = state.cache.keys().next().value; dropBuilt(state.cache.get(k)); state.cache.delete(k); }
     // the circuit's traced sky shade on the road, made once per built circuit (not on the
     // phone presets, which have no post-processing and little time to spare while loading)
-    if (built.roadSky === undefined) built.roadSky = F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false ? F1.R3CarShade.bakeRoad(tr, built.root) : null;
+    yield 'setTrack bake';
+    if (built.roadSky === undefined) built.roadSky = F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false ? (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) : null;
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
@@ -1973,7 +2021,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const hx = tr.x[3] - tr.x[0], hz = tr.y[3] - tr.y[0], l = Math.hypot(hx, hz) || 1; F1.R3S.U.uLawn.value.set(hx / l, hz / l, 4, 0); }
     scene.add(built.root);
     applyLook(Tracks.lookOf(tr));
-    backdropFor(Tracks.lookOf(tr), built.root);
+    yield 'setTrack backdrop';
+    yield* backdropForG(Tracks.lookOf(tr), built.root);
     {
       const ft = built.root.userData.foot, S3 = F1.R3S.U;
       S3.uRingH.value.set(ft ? ft.x : 0, ft ? ft.z : 0, ft ? ft.r : 1e9, ft ? ft.on : 0);
@@ -1984,7 +2033,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     clearFx();
   }
 
-  function buildTrack(tr, W2) {
+  function* buildTrackG(tr, W2) {
     const pitOuter = k => pitOuterOf(tr, k);
     const M = materials();
     const root = new THREE.Group();
@@ -2046,9 +2095,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (a street circuit's tarmac runs to the foot of its walls: its verge starts there, behind them;
     // a town keeps its own pavements, js townGround)
     const STREET = style === 'street';
-    const VG = W2.town ? null : (() => {
+    yield 'verge';
+    const VG = W2.town ? null : yield* (function* () {
       const E = [new Float32Array(N), new Float32Array(N)], out = [new Float32Array(N), new Float32Array(N)], m = new Float32Array(N), meet = [new Float32Array(N).fill(NaN), new Float32Array(N).fill(NaN)];
       for (let k = 0; k < N; k++) {
+        if ((k & 15) === 15) yield 'verge';
         // (how far under the verge the grid points stay: a 7 m chord across a dip or a banked edge)
         m[k] = Math.min(0.3, 0.04 + Math.abs(tr.ddz[k]) * 49 * 0.2 + Math.abs(tr.bank[k]) * 0.6);
         for (const side of [0, 1]) {
@@ -2115,6 +2166,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
     // the garages' footprints: their floors are level at the ground under each one's centre, and on
     // a slope the terrain stood through them (the ground is kept just under each, all over)
+    yield 'garages';
     const garFoot = VG ? W2.decor.filter(it => it.type === 'garage').map(it => ({ x: it.x, z: it.y, c: Math.cos(it.h), s: Math.sin(it.h), y: Tracks.groundAt(tr, it.x, it.y) })) : [];
 
     // ground: the venue's terrain, cut and filled to meet the circuit
@@ -2122,6 +2174,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let hgrid = null; // the fine terrain samples, kept for the grass
     let turf = null;  // the lawn's site conditions (turfMap)
     const waterZ = W2.water ? W2.water.y : null;
+    yield 'ground';
     {
       let gm;
       if (T.has('grass')) {
@@ -2134,13 +2187,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       } else gm = std({ map: style === 'park' ? T.grass(th.grassA, th.grassB) : T.ground(th.ground, th.groundN), roughness: 0.97 });
       gm.userData.wetK = [0.55, 0.25];
       MATS['ground_' + style] = gm;
-      const grid = (x0, z0, x1, z1, cell, fine) => {
+      const grid = function* (x0, z0, x1, z1, cell, fine) {
         const nxv = Math.ceil((x1 - x0) / cell) + 1, nzv = Math.ceil((z1 - z0) / cell) + 1;
         if (fine) { hgrid = { x0, z0, cell, nx: nxv, nz: nzv, y: new Float32Array(nxv * nzv), edge: new Float32Array(nxv * nzv), near: new Int32Array(nxv * nzv) }; hgrid.edge.fill(99); }
         const pos = new Float32Array(nxv * nzv * 3), uv = new Float32Array(nxv * nzv * 2), idx = new Uint32Array((nxv - 1) * (nzv - 1) * 6);
         const Yv = fine ? new Float32Array(nxv * nzv) : null, Wv = fine ? new Float32Array(nxv * nzv) : null, Bv = fine ? new Float32Array(nxv * nzv) : null;
         const RV = fine && VG ? new Float32Array(nxv * nzv).fill(NaN) : null; // the verge's height over a grid point kept up under it
-        for (let j = 0; j < nzv; j++) for (let i = 0; i < nxv; i++) {
+        for (let j = 0; j < nzv; j++) { yield 'grid rows'; for (let i = 0; i < nxv; i++) {
           const x = x0 + i * cell, z = z0 + j * cell, k = j * nxv + i;
           let y = fine ? Tracks.groundAt(tr, x, z) - 0.07 : tr.H(x, z) - 0.6;
           if (fine) Bv[k] = y; // the landform itself, before any sinking under the road (lights the turf)
@@ -2224,10 +2277,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
           if (fine) hgrid.y[k] = y + 0.07;
           uv[k * 2] = x / 36; uv[k * 2 + 1] = z / 36;
-        }
+        } }
         // (the town's streets lie on the ground, not in it)
         if (fine && W2.town && W2.town.site.net) {
           for (const e of W2.town.site.net.edges) {
+            yield 'grid streets';
             const R = e.w / 2 + 3.6, P = e.pts;
             for (let q = 0; q < P.length - 1; q++) {
               const l = Math.hypot(P[q + 1][0] - P[q][0], P[q + 1][1] - P[q][1]);
@@ -2246,7 +2300,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // Adaptive: near the road every ground point also drops to the lowest of its eight
           // neighbours (and a little more), so no triangle between them can rise above the road
           // however it slopes or banks. The road's own surface hides what is below it.
-          for (let j = 0; j < nzv; j++) for (let i = 0; i < nxv; i++) {
+          for (let j = 0; j < nzv; j++) for (let i = 0, _yj = (j & 15) === 15 ? yield 'grid sink' : 0; i < nxv; i++) {
             const k = j * nxv + i, w = Wv[k];
             if (w <= 0) continue;
             let m = Yv[k];
@@ -2269,14 +2323,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         g.setIndex(new THREE.BufferAttribute(idx, 1));
+        yield 'grid geometry';
         g.computeVertexNormals(); g.computeBoundingSphere();
+        yield 'grid normals';
         if (fine) {
           // The ground is sunk in places to stay under the road, kerbs and gravel; lit with those
           // facets' normals, slivers of turf would face a low sun like little walls and glare
           // white. It is lit by the landform instead (central differences of the unsunk heights).
           const nr = g.attributes.normal;
           const B = (i, j) => Bv[Math.min(nzv - 1, Math.max(0, j)) * nxv + Math.min(nxv - 1, Math.max(0, i))];
-          for (let j = 0; j < nzv; j++) for (let i = 0; i < nxv; i++) {
+          for (let j = 0; j < nzv; j++) for (let i = 0, _yj = (j & 15) === 15 ? yield 'grid normals' : 0; i < nxv; i++) {
             const gx = (B(i + 1, j) - B(i - 1, j)) / (2 * cell), gz = (B(i, j + 1) - B(i, j - 1)) / (2 * cell), l = Math.hypot(gx, 1, gz);
             nr.setXYZ(j * nxv + i, -gx / l, 1 / l, -gz / l);
           }
@@ -2289,9 +2345,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // and the hills above are scrub)
       const gn = W2.town && T.has('grass') ? (MATS.ground_scrub || (MATS.ground_scrub = macro(pbr('grass', 36 / 3.2, { color: '#6e6c50' }), 110, 0.24, 0.1, false))) : null;
       if (gn) gn.userData.wetK = [0.55, 0.25];
-      const fineG = grid(b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad, W2.town ? 8 : 7, true);
+      const fineG = yield* grid(b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad, W2.town ? 8 : 7, true);
+      yield 'ground';
       if (gn) townGround(fineG, W2, tr, gm);
       add(fineG, gm, { order: 4 });
+      yield 'verge strip';
       if (VG) {
         // the verge strip: six rows across, level with the track at its inner edge, on the ground's own
         // triangles at its outer edge (and never under them in between), lit with the ground's normals
@@ -2330,13 +2388,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             prev = base;
           }
         }
-        if (va.k) add(va.geo(), gm, { order: 4 });
+        if (va.k) add((yield* geoOf(va)), gm, { order: 4 });
       }
+      yield 'turf';
       turf = turfMap(hgrid, tr, kerbE, W2);
+      yield 'outer ground';
       const size = span + 9000;
-      add(grid(cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, 90, false), gn || gm, { order: 5 });
+      add(yield* grid(cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, 90, false), gn || gm, { order: 5 });
     }
     // water for the harbour circuit
+    yield 'water';
     let water = null;
     if (W2.water) {
       const wy = W2.water.y;
@@ -2360,12 +2421,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         cabin.add(cb, mat(it.x - Math.cos(it.h) * l * 0.05, SEA + 0.9, it.y - Math.sin(it.h) * l * 0.05, ry, l * 0.36, 1.1, w * 0.62), col(rnd() < 0.5 ? '#e9ecef' : '#c9ced4'));
         if (rnd() < 0.4) mast.add(mg, mat(it.x, SEA + 0.4, it.y, 0, 1, l * 0.9, 1));
       }
-      add(hull.geo(), M.vcol, { cast: true }); add(cabin.geo(), M.vcol, { cast: true }); add(mast.geo(), M.white);
+      add((yield* geoOf(hull)), M.vcol, { cast: true }); add((yield* geoOf(cabin)), M.vcol, { cast: true }); add((yield* geoOf(mast)), M.white);
     }
 
-    if (W2.town) water = buildTown(root, tr, W2, add, M);
+    yield 'town';
+    if (W2.town) water = yield* buildTownG(root, tr, W2, add, M);
 
     // run-off: gravel traps and tarmac, per side
+    yield 'run-off';
     {
       const gr = new Acc(), ta = new Acc(), ve = new Acc(), gs = new Acc(); // (gs: the strip before a gravel trap, painted green as Monza's)
       // (a town's lap has a pavement either side; only its pit lane keeps the circuit's surfaces: inPit)
@@ -2398,7 +2461,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           else ribbon(ta, tr, 0, N, fa, fb, -0.025, 10);
         }
       }
-      add(gr.geo(), M.gravel);
+      add((yield* geoOf(gr)), M.gravel);
       // worn verges: a strip of sandy soil and thinned turf where the grass meets the track or
       // the run-off, 0.25 to 0.8 m wide and broken up toward the grass (a decal over the lawn)
       if (style !== 'street') {
@@ -2424,7 +2487,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
         if (!M.wear) { M.wear = std({ map: T.wear(), transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); M.wear.userData.maskK = 0.5; }
-        add(wa.geo(), M.wear, { order: 1, far: 300 });
+        add((yield* geoOf(wa)), M.wear, { order: 1, far: 300 });
         // Gravel spilt over the edges of every trap: thrown on to the grass behind it and on to the
         // tarmac strip in front by the cars that went in and came out (the surveyed circuits model
         // this as a band of their own over each edge of the gravel, Sakhir's "gravaborde"). Ours
@@ -2457,27 +2520,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (sp.k) {
           if (!M.spill) { M.spill = std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); M.spill.userData.wetK = [0.8, 0.5]; M.spill.userData.maskK = 0.3; M.spill.name = 'spill'; } // (no grass blades over it: js/r3-grass.js surfaceMask)
-          add(sp.geo(), M.spill, { order: 1, far: 220 });
+          add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
       }
       {
         const tm = std({ map: T.runoff(th.runoff), roughness: 0.96 }); tm.userData.wetK = [1, 1];
         // sealed run-off is dull: a low sun gives it a sheen, not a mirror
         tm.userData.patchKey = 'runoffDull'; tm.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.2;'); };
-        add(ta.geo(), tm);
+        add((yield* geoOf(ta)), tm);
         if (gs.k) {
           const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData); gm.userData.patchKey = 'runoffDull';
-          add(gs.geo(), gm);
+          add((yield* geoOf(gs)), gm);
         }
       }
-      add(ve.geo(), T.has('grass') ? macro(pbr('grass', 10 / 3.2), 140, 0.1, 0.1, true) : std({ map: T.grass(th.grassA, th.grassB), roughness: 0.97 }));
+      add((yield* geoOf(ve)), T.has('grass') ? macro(pbr('grass', 10 / 3.2), 140, 0.1, 0.1, true) : std({ map: T.grass(th.grassA, th.grassB), roughness: 0.97 }));
     }
 
     // asphalt, rubber line, pit lane
+    yield 'b2477';
     {
       const a = new Acc();
       ribbon(a, tr, 0, N, () => -hw, () => hw, 0, 9);
-      const ag = a.geo();
+      const ag = (yield* geoOf(a));
       // track coordinates for the wear shader (two vertices per sample, edge to edge):
       // distance along the lap, lateral offset, racing line offset, and the load there,
       // from the sharpest curvature within 120 m ahead (braking zones and the corner itself)
@@ -2506,7 +2570,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // (its coordinates for the asphalt's shader: along the lap, across, and a racing line 40 m off)
         for (let i = i0; i <= i1 - 1; i++) { const k = mod(i, N), a = fa(k), b = fb(k); ln.push(i * tr.ds, a, a + 40, 0, i * tr.ds, b, b + 40, 0); }
       }
-      const pg = p.geo();
+      const pg = (yield* geoOf(p));
       if (pg) { pg.setAttribute('trk', new THREE.Float32BufferAttribute(ln, 4)); add(pg, M.asphalt); }
     }
 
@@ -2517,6 +2581,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // off line, followed, defended. Each tyre is a soft-edged strip (fading out at its sides
     // and ends, broken up along its length) a few millimetres over the asphalt; all of them are
     // one mesh, one draw call.
+    yield 'b2520';
     {
       const r = U.rng((tr.def.seed || 7) * 977 + 13), mk = { p: [], c: [], a: [], ix: [] };
       const look = Math.round(140 / tr.ds), kapAhead = new Float32Array(N), kapBehind = new Float32Array(N);
@@ -2631,6 +2696,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
 
     // painted lines: edges, pit lane, start, grid, DRS, pit boxes
+    yield 'b2634';
     {
       const pa = new Acc(true), white = col('#f2f3f4');
       if (!W2.town) {
@@ -2666,7 +2732,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               ribbon(gt, tr, i0, i1 - 1, k => (sg > 0 ? wall(k) - 0.42 : -wall(k)), k => (sg > 0 ? wall(k) : -wall(k) + 0.42), 0.006, 3);
             }
           }
-          if (gt.k) add(gt.geo(), M.gutter, { receive: true, far: 360 });
+          if (gt.k) add((yield* geoOf(gt)), M.gutter, { receive: true, far: 360 });
         }
       }
       if (W2.town) {
@@ -2721,7 +2787,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         rect(-3.2, 3.2, -1.4, -1.25, c); rect(-3.2, 3.2, 1.25, 1.4, c); rect(-3.2, -3.05, -1.4, 1.4, c); rect(3.05, 3.2, -1.4, 1.4, c);
         rect(-1.75, -1.57, -1.0, 1.0, white); rect(1.55, 1.73, -1.0, 1.0, white);
       }
-      add(pa.geo(), M.paint, { receive: true, order: 1, far: W2.town ? 340 : 0 });
+      add((yield* geoOf(pa)), M.paint, { receive: true, order: 1, far: W2.town ? 340 : 0 });
       // chequered start line
       const ck = new Acc();
       const s0 = -0.8, s1 = 0.8;
@@ -2730,13 +2796,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ck.v(q[0], 0.014 + Tracks.groundAt(tr, q[0], q[1]), q[1], 0, 1, 0, (d + hw) / 6.4, v, null);
       }
       ck.t(0, 1, 2); ck.t(1, 3, 2);
-      add(ck.geo(), std({ map: T.checker(), roughness: 0.6 }));
+      add((yield* geoOf(ck)), std({ map: T.checker(), roughness: 0.6 }));
     }
 
     // Kerbs, drawn finely: a rounded section swept every half metre along the road's own curve, so
     // no bend shows as a polygon, painted in blocks with clean edges, easing in and out of the road
     // at each end instead of stopping square. A street circuit has two kinds (the Monaco onboard):
     // wide low aprons at the apexes, and a narrow stone kerb painted at the foot of the barrier.
+    yield 'b2740';
     {
       const kb = new Acc(true), red = col('#ae2329'), wht = col('#e9e8e2'), STEP = 0.5;   // (FIA kerb red is a deep crimson, a little greyed by weather; a brighter one read orange in the sun)
       const sweep = (s0, s1, dOf, prof, blk, ease) => {
@@ -2797,14 +2864,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      const g = kb.geo();
+      const g = (yield* geoOf(kb));
       if (g) add(g, M.kerb);
     }
 
     // paint, artificial grass, sponsors and braking boards at the corners
+    yield 'dress';
     const dress = !W2.town && style !== 'street' ? buildCornerDress(tr, add, M, { kerbE, runE, VG, style }) : null;
 
     // barriers
+    yield 'b2808';
     {
       const tp = new Acc(), belt = new Acc(), fpost = new Batch(false), armW = new Acc(), orn = new Acc(), nose = new Acc(), cab = new Acc(), conc = new Acc(), ad = new Acc(), arm = new Acc(), tyr = new Acc(), fen = new Acc(), hoard = new Acc(), posts = new Batch(false);
       const pit = tr.pit, ps = pit.side > 0 ? 1 : 0;
@@ -2943,20 +3012,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (adRuns) wallRun(adRuns[0], tr, i0, i1 - 1, d, -0.07, 1.1, 4.4, 1.12, 0.6); else boardRun(ad, tr, i0, i1 - 1, d, -0.07, 1.1, 1.12, 0.6, [adPal[0]], rnB, true);
         wallRun(fen, tr, i0, i1 - 1, k => d(k) + pit.side * 0.3, 1.1, 3.6, 1.6, 1.6, 0);
       }
-      add(conc.geo(), M.concrete, { cast: true }); add(ad.geo(), M.adwall, { cast: true }); add(hoard.geo(), M.adwall, { cast: true });
+      add((yield* geoOf(conc)), M.concrete, { cast: true }); add((yield* geoOf(ad)), M.adwall, { cast: true }); add((yield* geoOf(hoard)), M.adwall, { cast: true });
       if (adRuns) adRuns.forEach((a, k) => { if (!a.k) return; const m = M['adwall' + k] || (M['adwall' + k] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); m.normalScale.copy(M.adwall.normalScale); add(a.geo(), m, { cast: true }); });
-      add(arm.geo(), M.armco, { cast: true }); add(tyr.geo(), M.tyres, { cast: true });
-      if (belt.k) add(belt.geo(), M.belt || (M.belt = std({ map: beltTex(), roughness: 0.82, side: THREE.DoubleSide })), { cast: true });
-      if (tp.k) add(tp.geo(), M.tecpro || (M.tecpro = std({ map: tecproTex(), roughness: 0.55, side: THREE.DoubleSide })), { cast: true });
-      if (armW.k) add(armW.geo(), M.railW || (M.railW = std({ color: '#cfd4d2', roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide, normalMap: T.corrugation() })), { cast: true });
-      if (orn.k) add(orn.geo(), M.orangeEnd || (M.orangeEnd = std({ map: absorberTex(), roughness: 0.7, side: THREE.DoubleSide })), { cast: true });
-      if (nose.k) add(nose.geo(), M.stripeEnd || (M.stripeEnd = std({ map: stripeTex(), roughness: 0.5, side: THREE.DoubleSide })), { cast: true });
-      if (cab.k) add(cab.geo(), M.dark, { cast: false, far: 160 });
-      if (fpost.parts.length) add(fpost.geo(), M.fencePost || (M.fencePost = std({ color: '#5f6c64', roughness: 0.6, metalness: 0.3 })), { cast: true });
-      add(fen.geo(), fenceMat(M, W2), { cast: false, far: 260 });
-      if (fcab.k) posts.add(fcab.geo());
+      add((yield* geoOf(arm)), M.armco, { cast: true }); add((yield* geoOf(tyr)), M.tyres, { cast: true });
+      if (belt.k) add((yield* geoOf(belt)), M.belt || (M.belt = std({ map: beltTex(), roughness: 0.82, side: THREE.DoubleSide })), { cast: true });
+      if (tp.k) add((yield* geoOf(tp)), M.tecpro || (M.tecpro = std({ map: tecproTex(), roughness: 0.55, side: THREE.DoubleSide })), { cast: true });
+      if (armW.k) add((yield* geoOf(armW)), M.railW || (M.railW = std({ color: '#cfd4d2', roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide, normalMap: T.corrugation() })), { cast: true });
+      if (orn.k) add((yield* geoOf(orn)), M.orangeEnd || (M.orangeEnd = std({ map: absorberTex(), roughness: 0.7, side: THREE.DoubleSide })), { cast: true });
+      if (nose.k) add((yield* geoOf(nose)), M.stripeEnd || (M.stripeEnd = std({ map: stripeTex(), roughness: 0.5, side: THREE.DoubleSide })), { cast: true });
+      if (cab.k) add((yield* geoOf(cab)), M.dark, { cast: false, far: 160 });
+      if (fpost.parts.length) add((yield* geoOf(fpost)), M.fencePost || (M.fencePost = std({ color: '#5f6c64', roughness: 0.6, metalness: 0.3 })), { cast: true });
+      add((yield* geoOf(fen)), fenceMat(M, W2), { cast: false, far: 260 });
+      if (fcab.k) posts.add((yield* geoOf(fcab)));
       tr.__adAcc = scrim; // (drawn with the billboards and bridge panels, one mesh: buildTrackside)
-      add(posts.geo(), M.steel, { cast: true });
+      add((yield* geoOf(posts)), M.steel, { cast: true });
       // floodlight masts: 36 m poles with a lamp bank, every 90 m round a modern venue
       if (style === 'modern') {
         const pole = new Batch(false), bank = new Batch(false), cg = new THREE.CylinderGeometry(0.16, 0.3, 1, 6, 1, true), b = new THREE.BoxGeometry(1, 1, 1);
@@ -2973,7 +3042,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           bank.add(b, head.clone().multiply(mat(0, 0, 0, 0, 0.3, 3.6, 4.4)));
           for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) bank.add(b, head.clone().multiply(mat(0.32, -1.32 + r * 0.88, -1.62 + c * 1.08, 0, 0.35, 0.62, 0.8)));
         }
-        add(pole.geo(), M.steel, { cast: true }); add(bank.geo(), M.steel, { cast: false });
+        add((yield* geoOf(pole)), M.steel, { cast: true }); add((yield* geoOf(bank)), M.steel, { cast: false });
       }
       // hedgerows: dark field boundaries running off across the open ground
       if (L0hedge(tr)) {
@@ -2988,7 +3057,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             hg.add(b, mat(x, Tracks.groundAt(tr, x, z) + 1.1, z, -a, seg + 0.6, 2.2 + rh() * 1.1, 1.7 + rh() * 0.6), col(tones[Math.floor(rh() * 4)]));
           }
         }
-        add(hg.geo(), M.vcol, { cast: true });
+        add((yield* geoOf(hg)), M.vcol, { cast: true });
       }
       // marshal posts: a white cabin with an orange roof behind the barrier every 190 m (the FIA's
       // circuit maps: some 31 posts on a 5.3 to 5.9 km lap), each with its digital light panel on the
@@ -3026,12 +3095,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             mp.add(b, mat(lx, y + 2.67, lz, ry, 0.08, 0.14, 0.08), col('#5b6067'));
           }
         }
-        add(mp.geo(), M.vcol, { cast: true });
-        if (mk.parts.length) add(mk.geo(), fansMat(), { cast: false, far: 300 });
+        add((yield* geoOf(mp)), M.vcol, { cast: true });
+        if (mk.parts.length) add((yield* geoOf(mk)), fansMat(), { cast: false, far: 300 });
       }
     }
 
     // pit complex: garages, pit building
+    yield 'b3035';
     {
       // The garages are one building, as on a real pit lane: each team's garage meets the next, its
       // door a real opening 6 m deep with the garage lit inside (the tool wall, the epoxy floor, the
@@ -3103,8 +3173,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           stand.add(box, sa(mat(0, 3.18, tz * 0.95, 0, 6.4, 0.38, 0.06)), col(it.team.base));
         }
       }
-      add(shell.geo(), M.pitPanel || (M.pitPanel = std({ map: pitTex('panel'), roughness: 0.55, metalness: 0.15 })), { cast: true });
-      add(paint.geo(), M.vcolMetal, { cast: false });
+      add((yield* geoOf(shell)), M.pitPanel || (M.pitPanel = std({ map: pitTex('panel'), roughness: 0.55, metalness: 0.15 })), { cast: true });
+      add((yield* geoOf(paint)), M.vcolMetal, { cast: false });
       if (G.length) {
         // (a garage is lit inside: its walls and ceiling glow a little, the strips brightly)
         if (!M.garageIn) {
@@ -3114,10 +3184,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           M.garageCeil = std({ map: pitTex('ceil'), emissive: '#ffffff', emissiveMap: pitTex('ceil'), emissiveIntensity: 0.9, roughness: 0.8 });
           M.pitLens = new THREE.MeshBasicMaterial({ vertexColors: true });
         }
-        add(floor.geo(), M.garageFloor); add(backW.geo(), M.garageBack); add(sideW.geo(), M.garageIn); add(ceil.geo(), M.garageCeil);
-        add(glass.geo(), M.pitGlaze || (M.pitGlaze = (() => { const t = pitTex('band').clone(); t.repeat.set(1 / 12, 1 / 3.6); t.needsUpdate = true; return capGlare(std({ map: t, roughness: 0.22, metalness: 0.4, envMapIntensity: 1.3 }), 0.9); })()), { cast: true });
-        add(canopy.geo(), M.white, { cast: true }); add(kit.geo(), M.vcol, { cast: true, far: 260 }); add(boom.geo(), M.steel, { far: 260 }); add(lens.geo(), M.pitLens, { far: 260 });
-        if (stand.parts.length) add(stand.geo(), M.vcol, { cast: true, far: 400 });
+        add((yield* geoOf(floor)), M.garageFloor); add((yield* geoOf(backW)), M.garageBack); add((yield* geoOf(sideW)), M.garageIn); add((yield* geoOf(ceil)), M.garageCeil);
+        add((yield* geoOf(glass)), M.pitGlaze || (M.pitGlaze = (() => { const t = pitTex('band').clone(); t.repeat.set(1 / 12, 1 / 3.6); t.needsUpdate = true; return capGlare(std({ map: t, roughness: 0.22, metalness: 0.4, envMapIntensity: 1.3 }), 0.9); })()), { cast: true });
+        add((yield* geoOf(canopy)), M.white, { cast: true }); add((yield* geoOf(kit)), M.vcol, { cast: true, far: 260 }); add((yield* geoOf(boom)), M.steel, { far: 260 }); add((yield* geoOf(lens)), M.pitLens, { far: 260 });
+        if (stand.parts.length) add((yield* geoOf(stand)), M.vcol, { cast: true, far: 400 });
       }
       for (const it of W2.decor) {
         if (it.type !== 'poly') continue;
@@ -3136,6 +3206,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
 
     // the teams' pit crews, at their boxes (js/r3-pitcrew.js)
+    yield 'crew';
     if (F1.R3Crew) F1.R3Crew.build(tr, W2, root, { std, col });
 
     // Every part of the venue is tagged with a category (userData.cat) so the scenery setting
@@ -3144,6 +3215,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const tag = cat => { for (let i = mark; i < root.children.length; i++) if (!root.children[i].userData.cat) root.children[i].userData.cat = cat; mark = root.children.length; };
     tag('base');
     // grandstands
+    yield 'b3147';
     {
       const conc = new Batch(false), crowd = new Batch(false), roof = new Batch(false), steel = new Batch(false), fascia = new Batch(true), scrim = new Batch(false), lattice = new Batch(false);
       const box = new THREE.BoxGeometry(1, 1, 1);
@@ -3223,10 +3295,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const x of [-12, -4, 4, 12]) steel.add(col0, at(mat(x, 6.6, 6.2, 0, 1, 13.2, 1)));
         fascia.add(box, at(mat(0, 12.6, -3.0, 0, 29.5, 1.0, 0.25, -0.06)), col(ads[n++ % ads.length]));
       }
-      if (lattice.parts.length) add(lattice.geo(), M.standEnd || (M.standEnd = std({ map: standEndTex(), roughness: 0.92, side: THREE.DoubleSide })), { cast: true });
-      if (endsPlain.parts.length) add(endsPlain.geo(), M.alu || (M.alu = std({ color: '#b9bec4', roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide })), { cast: true });
-      if (canopy.parts.length) add(canopy.geo(), M.fabric || (M.fabric = std({ color: '#f2f1ec', roughness: 0.8, side: THREE.DoubleSide, emissive: '#26251f' })), { cast: true });
-      if (banners.parts.length) add(banners.geo(), M.adwall, { cast: false, far: 600 });
+      if (lattice.parts.length) add((yield* geoOf(lattice)), M.standEnd || (M.standEnd = std({ map: standEndTex(), roughness: 0.92, side: THREE.DoubleSide })), { cast: true });
+      if (endsPlain.parts.length) add((yield* geoOf(endsPlain)), M.alu || (M.alu = std({ color: '#b9bec4', roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide })), { cast: true });
+      if (canopy.parts.length) add((yield* geoOf(canopy)), M.fabric || (M.fabric = std({ color: '#f2f1ec', roughness: 0.8, side: THREE.DoubleSide, emissive: '#26251f' })), { cast: true });
+      if (banners.parts.length) add((yield* geoOf(banners)), M.adwall, { cast: false, far: 600 });
       // Giant screens: an LED wall on a scaffold tower across the track from each of the three biggest
       // groups of stands, facing them (the crowd watches the rest of the race on it)
       if (!W2.town) {
@@ -3260,18 +3332,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           made++;
         }
         if (made) {
-          add(tower.geo(), M.steel, { cast: true }); add(frame.geo(), M.dark || M.steel, { cast: true });
+          add((yield* geoOf(tower)), M.steel, { cast: true }); add((yield* geoOf(frame)), M.dark || M.steel, { cast: true });
           if (!M.bigScreen) { const t = bigScreenTex(); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.35 }); }
-          add(face.geo(), M.bigScreen);
+          add((yield* geoOf(face)), M.bigScreen);
         }
       }
-      add(conc.geo(), M.standShell || (M.standShell = T.has('stand') ? pbr('stand', 1 / 6, { color: '#c4c6c8' }) : T.has('concrete') ? pbr('concrete', 4, { color: '#9da2a8' }) : std({ color: '#6d727a', roughness: 0.8 })), { cast: true }); add(crowd.geo(), M.crowd, { cast: false });
+      add((yield* geoOf(conc)), M.standShell || (M.standShell = T.has('stand') ? pbr('stand', 1 / 6, { color: '#c4c6c8' }) : T.has('concrete') ? pbr('concrete', 4, { color: '#9da2a8' }) : std({ color: '#6d727a', roughness: 0.8 })), { cast: true }); add((yield* geoOf(crowd)), M.crowd, { cast: false });
       // the roof: profiled steel sheet (the corrugation runs down the slope)
-      add(roof.geo(), T.has('clad') ? (M.standRoof || (M.standRoof = pbr('clad', [6, 2], { color: '#dfe3e7' }))) : M.white, { cast: true }); add(steel.geo(), M.steel, { cast: true }); add(fascia.geo(), M.vcol);
+      add((yield* geoOf(roof)), T.has('clad') ? (M.standRoof || (M.standRoof = pbr('clad', [6, 2], { color: '#dfe3e7' }))) : M.white, { cast: true }); add((yield* geoOf(steel)), M.steel, { cast: true }); add((yield* geoOf(fascia)), M.vcol);
     }
 
     tag('stands');
     // city blocks (street circuit)
+    yield 'b3275';
     {
       const walls = new Batch(true), roofs = new Batch(true), relief = new Batch(true), ub = new THREE.BoxGeometry(1, 1, 1);
       const hipG = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1, true); hipG.rotateY(Math.PI / 4); hipG.translate(0, 0.5, 0);
@@ -3287,6 +3360,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const tints = ['#f2e6d0', '#e8d2b0', '#f6efe4', '#e4c8a8', '#d9c3a5', '#efe1cf', '#e9d9c2', '#eec2a4', '#f1ddb0', '#e6b9a6', '#f3e3c8'];
       const cityB = W2.town && T.has('city_facA') ? ['city_facA', 'city_facB', 'city_facC', 'city_facD', 'city_facE', 'city_facF'].filter(k => T.has(k)).map(k => [k, new Batch(true)]) : null;
       for (const it of W2.decor) {
+        yield 'b3275 decor';
         if (it.type !== 'building') continue;
         const r = U.rng(it.seed);
         const hgt = it.hgt || 10 + r() * 26 + (r() < 0.12 ? 25 : 0);
@@ -3408,18 +3482,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      add(relief.geo(), M.vcol, { cast: true, far: 480 });
-      if (shops && shops.parts.length) add(shops.geo(), M.cityShop || (M.cityShop = interiors(pbr('city_shop', 1, { envMapIntensity: 0.8 }), 6.4)), { cast: false });
-      if (cityB) for (const [k, b] of cityB) add(b.parts.length ? b.geo() : null, M[k] || (M[k] = interiors(pbr(k, 1, { vertexColors: true, envMapIntensity: 0.8 }), 6.4)), { cast: true });
-      add(walls.geo(), T.has('facade') ? pbr('facade', 1, { vertexColors: true }) : std({ map: repTex(T.windows(), 1, 1), vertexColors: true, roughness: 0.75 }), { cast: true });
-      add(roofs.geo(), M.roofs || (M.roofs = std({ vertexColors: true, roughness: 0.8, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
+      add((yield* geoOf(relief)), M.vcol, { cast: true, far: 480 });
+      if (shops && shops.parts.length) add((yield* geoOf(shops)), M.cityShop || (M.cityShop = interiors(pbr('city_shop', 1, { envMapIntensity: 0.8 }), 6.4)), { cast: false });
+      if (cityB) for (const [k, b] of cityB) add(b.parts.length ? (yield* geoOf(b)) : null, M[k] || (M[k] = interiors(pbr(k, 1, { vertexColors: true, envMapIntensity: 0.8 }), 6.4)), { cast: true });
+      add((yield* geoOf(walls)), T.has('facade') ? pbr('facade', 1, { vertexColors: true }) : std({ map: repTex(T.windows(), 1, 1), vertexColors: true, roughness: 0.75 }), { cast: true });
+      add((yield* geoOf(roofs)), M.roofs || (M.roofs = std({ vertexColors: true, roughness: 0.8, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       const VMc = venueMats(), kindMat = { office: VMc.office, glass: VMc.glass, glasslit: VMc.lit };
-      for (const [k, , bt] of kinds) add(bt.parts.length ? bt.geo() : null, kindMat[k], { cast: true });
-      for (const [k, , bt] of mids) add(bt.parts.length ? bt.geo() : null, VMc[k], { cast: true });
+      for (const [k, , bt] of kinds) add(bt.parts.length ? (yield* geoOf(bt)) : null, kindMat[k], { cast: true });
+      for (const [k, , bt] of mids) add(bt.parts.length ? (yield* geoOf(bt)) : null, VMc[k], { cast: true });
     }
 
     tag('city');
     // car parks
+    yield 'decor';
     for (const it of W2.decor) {
       if (it.type !== 'lot') continue;
       const g = new THREE.PlaneGeometry(it.w, it.h); g.rotateX(-Math.PI / 2); g.translate(it.x, Tracks.groundAt(tr, it.x, it.y) + 0.02, it.y);
@@ -3429,29 +3504,42 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
     tag('lots');
     // (the venue first: the trees keep out of the buildings and trucks it places)
+    yield 'venue';
     const venue = buildVenue(root, tr, W2); tag('venue');
+    yield 'trackside';
     buildTrackside(tr, W2, add, venue);
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
-    buildTrees(root, W2, tr, venue); tag('trees');
-    const grass = F1.R3Grass && hgrid ? F1.R3Grass.build(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style] }) : null;
+    yield 'trees';
+    yield* buildTreesG(root, W2, tr, venue); tag('trees');
+    yield 'grass';
+    const grass = F1.R3Grass && hgrid ? (F1.R3Grass.buildG ? yield* F1.R3Grass.buildG(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style] }) : F1.R3Grass.build(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style] })) : null;
     if (grass) root.add(grass);
     tag('grass');
     // (after the grass, which would otherwise leave bald patches under the fans' feet)
-    if (!W2.town) buildFans(tr, W2, add, venue);
+    yield 'fans';
+    if (!W2.town) yield* buildFansG(tr, W2, add, venue);
     tag('stands');
+    yield 'gantry';
     const gantry = buildGantry(root, tr); tag('gantry');
     // (the old striped boards on a pole, W2.boards, are drawn by the 2D view only: the 3D boards are
     // built with the corners' dress, buildCornerDress)
+    yield 'boards';
     if (W2.town || tr.def.style === 'street') { buildBoards(root, W2, tr); tag('boards'); }
+    yield 'backdrop';
     buildBackdrop(root, W2, tr);
+    yield 'tvcams';
     const tvCams = buildTvCams(tr);
     if (water) water.userData.noSplit = true;
-    partition(root);
+    yield 'partition';
+    yield* partitionG(root);
+    yield 'split';
     F1.R3S.splitTwoSided(root);
     // the scenery never moves: its matrices are made once, and the frame's walk skips it
     root.updateMatrixWorld(true);
-    shadowProxies(root);
+    yield 'shadow proxies';
+    yield* shadowProxiesG(root);
+    yield 'traverse';
     root.traverse(o => { o.matrixAutoUpdate = false; });
     root.matrixWorldAutoUpdate = false;
     ownInstanced(root);
@@ -3550,7 +3638,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // its streets, curving round each corner; the kerbs and the pavements run on unbroken round the
   // blocks. The lap is not a separate road: its streets are drawn here like all the others, and only
   // the barriers (from the sim's limits) and the race's rubber say where it goes.
-  function townRoads(tr, W2, add, M, inside) {
+  function* townRoadsG(tr, W2, add, M, inside) {
     const site = W2.town.site, N = tr.N, rnd = U.rng(5503);
     if (!site.net) return { side: [new Uint8Array(N), new Uint8Array(N)], list: [] };
     const { nodes, edges } = site.net;
@@ -3586,6 +3674,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return out;
     };
     // ---- junctions: how far each street stops short, and the kerb round each corner ----
+    yield 'tr arms';
     const arms = nodes.map(() => []);
     edges.forEach(e => {
       e.L = len(e.pts);
@@ -3623,6 +3712,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return o;
     };
     // what is carriageway: samples of every street, so a kerb or pavement never lies across one
+    yield 'tr cg';
     const cg = new Map(), ck = (x, z) => Math.floor(x / 14) + ',' + Math.floor(z / 14);
     for (const e of edges) for (let k = 0; k < e.pts.length - 1; k++) {
       const a = e.pts[k], b = e.pts[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -3662,7 +3752,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (manhole covers: rough cast iron of their own, not the glossy paint, whose sky reflection turned them blue)
     const hole = new Acc(true);
     const manhole = (p, R) => { const y = paintY(p[0], p[1]) + 0.002, n = 14, c = hole.v(p[0], y, p[1], 0, 1, 0, 0, 0, iron), vs = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; vs.push(hole.v(p[0] + Math.cos(a) * R, y, p[1] + Math.sin(a) * R, 0, 1, 0, 0, 0, iron)); } for (let k = 0; k < n; k++) hole.t(c, vs[(k + 1) % n], vs[k]); const rim = col('#45454a'), vr = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; vr.push(hole.v(p[0] + Math.cos(a) * (R + 0.07), y + 0.001, p[1] + Math.sin(a) * (R + 0.07), 0, 1, 0, 0, 0, rim), hole.v(p[0] + Math.cos(a) * R, y + 0.001, p[1] + Math.sin(a) * R, 0, 1, 0, 0, 0, rim)); } for (let k = 0; k < n; k++) { const a0 = vr[k * 2], a1 = vr[k * 2 + 1], b0 = vr[(k + 1) % n * 2], b1 = vr[(k + 1) % n * 2 + 1]; hole.t(a0, a1, b0); hole.t(a1, b1, b0); } };
+    yield 'tr edges';
     for (const e of edges) {
+      yield 'tr edges';
       const s0 = setOf(e, 0), s1 = e.L - setOf(e, 1);
       if (s1 - s0 < 1) continue;
       const C = cut(e.pts, s0, s1), hw = e.w / 2, Lf = rib(C, 1, hw), Rt = rib(C, -1, hw);
@@ -3679,11 +3771,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       kerbLine(Lf, 1, pw, e.lap); kerbLine(Rt, -1, pw, e.lap);
     }
     // ---- the junctions themselves ----
+    yield 'tr dead';
     const dead = [];
-    arms.forEach((A, n) => {
-      if (!A.length) return;
+    for (const [n, A] of arms.entries()) {
+      yield 'tr node';
+      if (!A.length) continue;
       const O = nodes[n];
-      if (!inside(O.x, O.y) || site.inland(O.x, O.y) < 1) return;
+      if (!inside(O.x, O.y) || site.inland(O.x, O.y) < 1) continue;
       const onP = a => cut(a.pts, 0, Math.min(a.e.L, Math.max(a.set, 0.5) + 0.01)), endAt = a => { const c = onP(a), p = c[c.length - 1], q = c[Math.max(0, c.length - 2)], u = unit(p[0] - q[0], p[1] - q[1]); return { p, u }; };
       const ring = [];
       if (A.length === 1) {
@@ -3711,12 +3805,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       const yO = yRoad(O.x, O.y), c = road.v(O.x, yO, O.y, 0, 1, 0, O.x / 9, O.y / 9), vs = ring.map(p => road.v(p[0], yRoad(p[0], p[1]), p[1], 0, 1, 0, p[0] / 9, p[1] / 9));
       for (let k = 0; k < vs.length; k++) road.t(c, vs[(k + 1) % vs.length], vs[k]);
-    });
+    }
     // Road markings, as a town lays them: a road is a chain of streets that carries on through its
     // junctions, and is painted end to end in one go, so its lines hold one offset and one rhythm
     // for its whole length. Its centre line runs on through the junctions it has priority at; its
     // edge lines break at each side road. The road that gives way stops at a line, with a crossing
     // in front of it where the town has one. None of this knows where the race goes.
+    yield 'tr 3720';
     {
       const idx = new Map(edges.map((e, k) => [e, k])), used = new Set(), STEP = 1.6;
       let tone = white, flaky = 0;
@@ -3743,6 +3838,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const bez = (a, c, b, n = 10) => Array.from({ length: n + 1 }, (_, k) => { const t = k / n, g = 1 - t; return [g * g * a[0] + 2 * g * t * c[0] + t * t * b[0], g * g * a[1] + 2 * g * t * c[1] + t * t * b[1]]; });
       const onward = (e, n) => { const t = nodes[n].through, k = idx.get(e); if (!t || !t.includes(k)) return null; const o = edges[t[0] === k ? t[1] : t[0]]; return used.has(o) || o === e ? null : o; };
       for (const e0 of edges) {
+        yield 'tr 3720 edges';
         if (used.has(e0)) continue;
         used.add(e0);
         const parts = [{ e: e0, rev: false }];
@@ -3926,28 +4022,32 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (none half under a wall: where the circuit's barrier closes a street off, a cover by it is left out)
       for (const q of holes) if (lineDist(q[0], q[1]) > 1.1) { const r0 = rnd() < 0.3 ? 0.5 : 0.4, mw = lap(q[0], q[1]); if (!(mw && mw.bar > -0.1 - r0 && mw.bar < 1 + r0)) manhole(q, r0); } // (the same draws as before, so the rest of the town is unchanged)
       W2.townLineDist = lineDist;
-      if (wordA.k) add(wordA.geo(), M.roadWords || (M.roadWords = F1.R3S.wear.paint(std({ map: wordsTex(), color: '#a8a8a2', transparent: true, depthWrite: false, roughness: 0.6 }))), { receive: true, order: 2 });
+      if (wordA.k) add((yield* geoOf(wordA)), M.roadWords || (M.roadWords = F1.R3S.wear.paint(std({ map: wordsTex(), color: '#a8a8a2', transparent: true, depthWrite: false, roughness: 0.6 }))), { receive: true, order: 2 });
     }
-    const rg = road.geo();
+    yield 'tr geo';
+    const rg = (yield* geoOf(road));
     if (rg) { rg.setAttribute('trk', offLine(rg)); add(rg, M.asphalt); }
+    yield 'tr 3933';
     {
       const ap = new Acc(), pS = tr.pit.side > 0 ? 1 : 0, wd = (sd, k) => (sd === pS && !isNaN(tr.pit.off[k]) ? tr.hw + 0.3 : tr.barr[sd][k] + 0.6);
       ribbon(ap, tr, 0, N, k => -wd(0, k), () => -tr.hw + 0.2, -0.02, 9);
       ribbon(ap, tr, 0, N, () => tr.hw - 0.2, k => wd(1, k), -0.02, 9);
-      const ag = ap.geo();
+      const ag = (yield* geoOf(ap));
       if (ag) { ag.setAttribute('trk', offLine(ag)); add(ag, M.asphalt); }
     }
-    add(kerb.geo(), M.kerbStone || (M.kerbStone = std({ map: stoneKerbTex(), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.4 })), { far: 480 });
-    add(gut.geo(), M.gutter || (M.gutter = std({ color: '#c9c6bc', roughness: 0.95, side: THREE.DoubleSide, envMapIntensity: 0.3 })), { far: 360 });
+    yield 'tr kerb';
+    add((yield* geoOf(kerb)), M.kerbStone || (M.kerbStone = std({ map: stoneKerbTex(), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.4 })), { far: 480 });
+    add((yield* geoOf(gut)), M.gutter || (M.gutter = std({ color: '#c9c6bc', roughness: 0.95, side: THREE.DoubleSide, envMapIntensity: 0.3 })), { far: 360 });
     if (!M.townPave) { M.townPave = T.has('city_tile') ? pbr('city_tile', 1, { color: '#8f8b80', side: THREE.DoubleSide, envMapIntensity: 0.25 }) : M.concrete; if (M.townPave.roughnessMap) { M.townPave.roughnessMap = null; M.townPave.metalnessMap = null; M.townPave.roughness = 0.96; M.townPave.metalness = 0; } }
-    add(pave.geo(), M.townPave);
-    add(mark.geo(), M.paint, { receive: true, order: 1, far: 300 });
-    if (hole.k) add(hole.geo(), M.castIron || (M.castIron = F1.R3S.wear.paint(std({ vertexColors: true, roughness: 0.92, metalness: 0.25, envMapIntensity: 0.35, depthWrite: false }))), { receive: true, order: 1, far: 300 });
+    add((yield* geoOf(pave)), M.townPave);
+    add((yield* geoOf(mark)), M.paint, { receive: true, order: 1, far: 300 });
+    if (hole.k) add((yield* geoOf(hole)), M.castIron || (M.castIron = F1.R3S.wear.paint(std({ vertexColors: true, roughness: 0.92, metalness: 0.25, envMapIntensity: 0.35, depthWrite: false }))), { receive: true, order: 1, far: 300 });
     // ---- what a town closed for a race looks like (from the Monaco onboard, frame by frame) ----
     // A side street has no closure of its own: the ordinary barrier carries straight on along the
     // kerb line, with asphalt and paint running under it, and only what stands beyond says a street
     // is there: a no-entry disc on its usual post, a truck, a crane, marshals. Every 160 m or so a
     // short bare rail gate breaks the printed barrier, with red and white poles and a marshal group.
+    yield 'tr side';
     const side = [new Uint8Array(N), new Uint8Array(N)], list = [], unitM = [new Uint8Array(N), new Uint8Array(N)], absorb = [new Uint8Array(N), new Uint8Array(N)], units = [];
     for (const A of arms) {
       if (!A.some(a => a.e.lap)) continue;
@@ -3965,6 +4065,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     // nothing the town or the race puts out may stand on the road side of any barrier
     const clear = (x, z, m0 = 0.7) => { const m = lap(x, z); return !m || m.bar > m0; };
+    yield 'tr 3968';
     {
       // bare gates, alternating sides, now and then a pair opposite each other; three or four
       // longer bare runs, the marshals right behind them
@@ -3986,6 +4087,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // an orange absorber, or a striped nose, at about one mouth in three; 5 m of it
       list.forEach((g, k) => { if (k % 3 === 0) for (let q = 0, e = Math.round((k % 2 ? 2.5 : 5) / tr.ds); q <= e; q++) absorb[g.side][mod(g.i - g.n + q, N)] = k % 2 ? 2 : 1; });
     }
+    yield 'tr 3989';
     {
       const steel = new Batch(false), paint = new Batch(true), people = new Batch(true), glassB = new Batch(false), gb = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.04, 0.04, 1, 6, 1, true), head = new THREE.IcosahedronGeometry(0.115, 1), wheel = new THREE.CylinderGeometry(0.46, 0.46, 0.3, 10);
       wheel.rotateZ(Math.PI / 2);
@@ -4020,6 +4122,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       };
       const fits = (x, z, ry, L) => { const sn = Math.sin(ry), cs = Math.cos(ry); for (const d of [-L / 2, 0, L / 2]) for (const o of [-1.3, 1.3]) { const px = x + cs * d + sn * o, pz = z - sn * d + cs * o; if (!clear(px, pz, 1.2)) return false; } return true; };
       for (const g of units) {
+        yield 'tr units';
         const sg = g.side ? 1 : -1, k = g.i, o = sg * (tr.barr[g.side][k] + 1.2), ux = tr.tx[k], uz = tr.ty[k], tl = Math.hypot(ux, uz) || 1, x = tr.x[k] + tr.nx[k] * o, z = tr.y[k] + tr.ny[k] * o;
         for (const q of [-0.65, 0.65]) {
           const px = x + ux / tl * q, pz = z + uz / tl * q, y = yb(px, pz);
@@ -4029,7 +4132,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let m = 0, n = 2 + Math.floor(rnd() * 5); m < n; m++) { const d = 1.2 + m * 0.7, px = x + ux / tl * d + tr.nx[k] * sg * (m % 2) * 0.5, pz = z + uz / tl * d + tr.ny[k] * sg * (m % 2) * 0.5; if (clear(px, pz, 0.4)) person(px, pz, rnd() * 6, or, helmet); }
       }
       let lastCrane = -1e9;
-      list.forEach((g, n) => {
+      for (const [n, g] of list.entries()) {
+        yield 'tr list';
         const tx = -g.uz, tz = g.ux, ry = -Math.atan2(tz, tx), s0 = g.i * tr.ds;
         // one no-entry disc to a street, on the pavement at its corner, facing up the closed street
         if (n % 2 === 0) {
@@ -4047,7 +4151,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const vx = bx - tx * g.w * 0.2, vz = bz - tz * g.w * 0.2, r1 = ry + Math.PI / 2 * (rnd() < 0.7 ? 1 : 0), L = 5.8 + rnd() * 2;
           if (fits(vx, vz, r1, L)) vehicle(vx, vz, r1, L, col(['#d7c23a', '#2f5d8a', '#d8d8d4'][n % 3]));
         } else for (let m = 0, c = 2 + Math.floor(rnd() * 3); m < c; m++) { const px = bx + tx * m * 0.8, pz = bz + tz * m * 0.8; if (clear(px, pz, 0.5)) person(px, pz, rnd() * 6, or, helmet); }
-      });
+      }
       // the crowd: at the slow corners, behind white steel barriers on the pavement
       {
         const pan = new Batch(false), N2 = Math.round(2.5 / tr.ds);
@@ -4070,7 +4174,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             }
           }
         }
-        if (pan.parts.length) add(pan.geo(), M.white, { cast: false, far: 220 });
+        if (pan.parts.length) add((yield* geoOf(pan)), M.white, { cast: false, far: 220 });
       }
       // overhead banners on trusses, every 450 m or so
       {
@@ -4089,13 +4193,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         banK.forEach((a, k) => { if (a.k) add(a.geo(), M['banner' + k] || (M['banner' + k] = std({ map: adTexture(k * 2 + 1), roughness: 0.5, side: THREE.DoubleSide })), { cast: true }); });
       }
-      if (paint.parts.length) add(paint.geo(), M.vcol, { cast: true, far: 520 });
-      if (people.parts.length) add(people.geo(), M.vcol, { cast: true, far: 190 });
-      if (steel.parts.length) add(steel.geo(), M.steel, { cast: true });
-      if (glassB.parts.length) add(glassB.geo(), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false });
-      if (discs.parts.length) add(discs.geo(), M.noEntry || (M.noEntry = new THREE.MeshBasicMaterial({ map: noEntryTex(), side: THREE.DoubleSide })), { cast: false, far: 200 });
+      if (paint.parts.length) add((yield* geoOf(paint)), M.vcol, { cast: true, far: 520 });
+      if (people.parts.length) add((yield* geoOf(people)), M.vcol, { cast: true, far: 190 });
+      if (steel.parts.length) add((yield* geoOf(steel)), M.steel, { cast: true });
+      if (glassB.parts.length) add((yield* geoOf(glassB)), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false });
+      if (discs.parts.length) add((yield* geoOf(discs)), M.noEntry || (M.noEntry = new THREE.MeshBasicMaterial({ map: noEntryTex(), side: THREE.DoubleSide })), { cast: false, far: 200 });
     }
     // street lamps down every street of any size, staggered side to side
+    yield 'tr 4099';
     {
       const pole = new Batch(false), g0 = new THREE.CylinderGeometry(0.05, 0.08, 1, 6, 1, true), arm = new THREE.BoxGeometry(1, 0.05, 0.1);
       let n = 0;
@@ -4112,9 +4217,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           n++;
         }
       }
-      if (n) add(pole.geo(), M.dark, { cast: false, far: 420 });
+      if (n) add((yield* geoOf(pole)), M.dark, { cast: false, far: 420 });
     }
     // cars parked along the streets; the streets nearest the race first
+    yield 'tr 4118';
     {
       const prof = (pts, w) => { const sh = new THREE.Shape(pts.map(q => new THREE.Vector2(q[0], q[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, steps: 1, curveSegments: 1 }); g.translate(0, 0, -w / 2); return g; };
       const bodyG = prof([[-2.1, 0.32], [-2.14, 0.72], [-1.3, 0.84], [-0.62, 1.36], [0.72, 1.4], [1.4, 0.9], [2.1, 0.8], [2.14, 0.32]], 1.76);
@@ -4125,6 +4231,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const order = edges.filter(e => !e.lap && e.w >= 5).map(e => [close(e) ? 0 : 1, e]).sort((p, q) => p[0] - q[0]);
       let parked = 0;
       for (const [, e] of order) {
+        yield 'tr parked';
         if (parked > 620) break;
         const sd = rc() < 0.5 ? -1 : 1, s0 = setOf(e, 0) + 4, s1 = e.L - setOf(e, 1) - 4;
         if (s1 - s0 < 6) continue;
@@ -4143,8 +4250,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           run -= l;
         }
       }
-      if (parked) { add(body.geo(), M.vcolMetal, { cast: true, far: 420 }); add(glass.geo(), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false }); }
+      if (parked) { add((yield* geoOf(body)), M.vcolMetal, { cast: true, far: 420 }); add((yield* geoOf(glass)), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false }); }
     }
+    yield 'tr end';
     return { side, list, unit: unitM, absorb, net: true };
   }
 
@@ -4213,7 +4321,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // A generated town's sea, streets, quay walls, breakwaters and marina, its yachts and the
   // tunnel the lap runs through (js/trackgen2.js; render.js townScenery places the buildings and
   // trees). Returns the sea's mesh.
-  function buildTown(root, tr, W2, add, M) {
+  function* buildTownG(root, tr, W2, add, M) {
     const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049);
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, pad = 900;
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
@@ -4222,13 +4330,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate(cx, 0.15, cz);
     const water = add(sg, M.water);
     // the whole road system: the graph's mesh, with the barriers' openings at every side street
-    W2.townGates = tr.townGates = townRoads(tr, W2, add, M, inside);
+    W2.townGates = tr.townGates = yield* townRoadsG(tr, W2, add, M, inside);
+    yield 'town gy';
     const gy = (x, z) => Tracks.groundAt(tr, x, z);
     // quay walls along the shore: the land's edge drawn as a vertical stone face from below the
     // water to the quayside (marching squares on the distance inland, every 4 m)
+    yield 'town quay';
     {
       const q = new Acc(), cope = new Acc(), C = 4, nx = Math.ceil((X1 - X0) / C), nz = Math.ceil((Z1 - Z0) / C), u = new Float32Array((nx + 1) * (nz + 1));
-      for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) u[j * (nx + 1) + i] = site.inland(X0 + i * C, Z0 + j * C);
+      for (let j = 0; j <= nz; j++) for (let i = 0, _yj = (j & 15) === 15 ? yield 'quay u' : 0; i <= nx; i++) u[j * (nx + 1) + i] = site.inland(X0 + i * C, Z0 + j * C);
       const seg = (ax, az, bx, bz) => {
         const l = Math.hypot(bx - ax, bz - az); if (l < 0.2) return;
         const ya = Math.max(1.8, gy(ax, az)), yb = Math.max(1.8, gy(bx, bz)), nxx = (bz - az) / l, nzz = -(bx - ax) / l;
@@ -4239,7 +4349,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         cope.t(c0, c1, c2); cope.t(c0, c2, c3);
       };
       const at = (i0, j0, i1, j1) => { const a = u[j0 * (nx + 1) + i0], c = u[j1 * (nx + 1) + i1], t = a / (a - c); return [X0 + (i0 + (i1 - i0) * t) * C, Z0 + (j0 + (j1 - j0) * t) * C]; };
-      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
         const e = [], L0 = u[j * (nx + 1) + i] > 0, L1 = u[j * (nx + 1) + i + 1] > 0, L2 = u[(j + 1) * (nx + 1) + i + 1] > 0, L3 = u[(j + 1) * (nx + 1) + i] > 0;
         if (L0 !== L1) e.push(at(i, j, i + 1, j));
         if (L1 !== L2) e.push(at(i + 1, j, i + 1, j + 1));
@@ -4248,10 +4358,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (e.length === 2) seg(e[0][0], e[0][1], e[1][0], e[1][1]);
         else if (e.length === 4) { seg(e[0][0], e[0][1], e[1][0], e[1][1]); seg(e[2][0], e[2][1], e[3][0], e[3][1]); }
       }
-      add(q.geo(), M.concrete, { cast: false });
-      if (cope.k) add(cope.geo(), M.townPave, { cast: false });
+      add((yield* geoOf(q)), M.concrete, { cast: false });
+      if (cope.k) add((yield* geoOf(cope)), M.townPave, { cast: false });
     }
     // breakwaters (rubble-faced concrete), pontoons and their berths
+    yield 'town 4255';
     {
       const dk = new Batch(false), box = new THREE.BoxGeometry(1, 1, 1), rock = new Batch(true), rk = new THREE.DodecahedronGeometry(1, 0);
       const strip = (B, a, c, w, y0, y1) => { const l = Math.hypot(c[0] - a[0], c[1] - a[1]); B.add(box, mat((a[0] + c[0]) / 2, (y0 + y1) / 2, (a[1] + c[1]) / 2, -Math.atan2(c[1] - a[1], c[0] - a[0]), l + w * 0.5, y1 - y0, w)); };
@@ -4265,9 +4376,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       for (const pl of site.pontoons || []) strip(dk, pl[0], pl[1], 2.6, 0.2, 0.75);
       for (const pl of site.fingers || []) strip(dk, pl[0], pl[1], 1.1, 0.25, 0.65);
-      add(dk.geo(), M.concrete, { cast: true }); add(rock.geo(), M.vcol, { cast: true });
+      add((yield* geoOf(dk)), M.concrete, { cast: true }); add((yield* geoOf(rock)), M.vcol, { cast: true });
     }
     // yachts: white hulls, a deckhouse or two (the big ones three), the odd mast
+    yield 'town 4271';
     {
       const hull = new Batch(true), cabin = new Batch(true), mast = new Batch(false), glass = new Batch(false);
       const hs = new THREE.Shape(); [[-0.5, -0.5], [0.2, -0.5], [0.5, 0], [0.2, 0.5], [-0.5, 0.5]].forEach(([x, y], k) => (k ? hs.lineTo(x, y) : hs.moveTo(x, y)));
@@ -4292,12 +4404,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (!it.big && rnd() < 0.3) { const [x, , z] = f(0.05, 0); mast.add(mg, mat(x, fb, z, 0, 1, l * 1.1, 1)); }
       }
-      add(hull.geo(), M.vcol, { cast: true }); add(cabin.geo(), M.vcol, { cast: true }); add(mast.geo(), M.white);
-      add(glass.geo(), M.dark);
+      add((yield* geoOf(hull)), M.vcol, { cast: true }); add((yield* geoOf(cabin)), M.vcol, { cast: true }); add((yield* geoOf(mast)), M.white);
+      add((yield* geoOf(glass)), M.dark);
     }
     // the tunnel, after Monaco's: smooth painted concrete walls behind the barriers, pale on the
     // lower metre and grey above, a dark slab ceiling, and a nearly unbroken strip of warm lamps
     // along the top of each wall
+    yield 'town tunnel';
     if (town.tunnel) {
       const { i0, i1 } = town.tunnel, N = tr.N, wl = new Acc(true), ceil = new Acc(), rail = new Batch(true), lamps = new Batch(false), lg = new THREE.BoxGeometry(0.2, 0.14, 1), pb = new THREE.BoxGeometry(1, 1, 1), railC = col('#8f949a'), postC = col('#6f7379');
       const off = (k, sd) => sd * ((sd > 0 ? tr.barr[1][k] : tr.barr[0][k]) + 0.4), H = 6.4;
@@ -4356,16 +4469,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!M.tunnelWall) { M.tunnelWall = std({ color: '#d3c3a6', map: tunnelWallTex(), roughness: 0.72, metalness: 0, vertexColors: true, side: THREE.DoubleSide }); M.tunnelWall.color.setRGB(1.3, 1.16, 0.92); M.tunnelWall.userData.noSky = true; M.tunnelWall.userData.patchKey = 'tunWall'; M.tunnelWall.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float tnUp = step(0.5, inverseTransformDirection(normal, viewMatrix).y); reflectedLight.directDiffuse *= tnUp; reflectedLight.directSpecular *= tnUp;'); tunFlat(sh, 'tnUp'); }; }
       // (the slab is the darkest thing in the pictures of the tunnel: it stood lit beige)
       if (!M.tunnelCeil) { M.tunnelCeil = std({ color: '#3d3a35', emissive: '#080503', roughness: 0.95, metalness: 0, side: THREE.DoubleSide }); M.tunnelCeil.userData.noSky = true; M.tunnelCeil.userData.patchKey = 'tunCeil'; M.tunnelCeil.userData.patchExtra = sh => tunFlat(sh, '0.0'); } // (the lamps' spill: in the slab's own shadow nothing else reaches it)
-      const tm = add(wl.geo(), M.tunnelWall, { cast: true }); if (tm) { tm.userData.noProxy = true; tm.userData.tunWalls = true; }
-      const tc = add(ceil.geo(), M.tunnelCeil, { cast: true }); if (tc) tc.userData.noProxy = true;
-      if (rb.k) rail.add(rb.geo(), null);
-      add(rail.geo(), M.vcol2 || (M.vcol2 = std({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), { cast: false });
+      const tm = add((yield* geoOf(wl)), M.tunnelWall, { cast: true }); if (tm) { tm.userData.noProxy = true; tm.userData.tunWalls = true; }
+      const tc = add((yield* geoOf(ceil)), M.tunnelCeil, { cast: true }); if (tc) tc.userData.noProxy = true;
+      if (rb.k) rail.add((yield* geoOf(rb)), null);
+      add((yield* geoOf(rail)), M.vcol2 || (M.vcol2 = std({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), { cast: false });
       if (!M.tunnelLamp) M.tunnelLamp = new THREE.MeshStandardMaterial({ color: '#ffc890', emissive: '#ff9238', emissiveIntensity: 1.9, roughness: 0.5 });
-      { const tlm = add(lamps.geo(), M.tunnelLamp, { cast: false, receive: false }); if (tlm) tlm.userData.tunLamps = true; }
+      { const tlm = add((yield* geoOf(lamps)), M.tunnelLamp, { cast: false, receive: false }); if (tlm) tlm.userData.tunLamps = true; }
     }
     // Flags along the seafront, as round Monaco's harbour on a race weekend: a white pole every
     // 18 m on the water side of the lap, its flag stiff in the sea breeze; and cafe terraces on
     // the town side's pavements, parasols over little tables. Merged; drawn to 420 and 220 m.
+    yield 'town 4369';
     {
       const fl = new Batch(true), cafe = new Batch(true), pole = new THREE.CylinderGeometry(0.05, 0.07, 1, 6), bx = new THREE.BoxGeometry(1, 1, 1);
       const para = new THREE.ConeGeometry(1, 1, 8, 1, true); para.translate(0, 0.5, 0);
@@ -4396,15 +4510,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      if (fl.parts.length) add(fl.geo(), M.vcol, { cast: true, far: 420 });
-      if (cafe.parts.length) add(cafe.geo(), M.vcol2 || (M.vcol2 = std({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), { cast: true, far: 220 });
+      if (fl.parts.length) add((yield* geoOf(fl)), M.vcol, { cast: true, far: 420 });
+      if (cafe.parts.length) add((yield* geoOf(cafe)), M.vcol2 || (M.vcol2 = std({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), { cast: true, far: 220 });
     }
     // street lamps along the circuit: a slim pole behind the barrier every 28 m, alternating sides,
     // its arm and lantern reaching out over the road
+    yield 'town 4404';
     {
       const pole = new Batch(false), head = new Batch(false), cg = new THREE.CylinderGeometry(0.07, 0.11, 1, 6), bx = new THREE.BoxGeometry(1, 1, 1), N = tr.N;
       const tun = k => town.tunnel && k >= town.tunnel.i0 - 4 && k <= town.tunnel.i1 + 4;
       for (let i = 0, n = 0; i < N; i += Math.max(1, Math.round(28 / tr.ds)), n++) {
+        yield 'town 4424';
         const sd = n % 2 ? 1 : -1, k = i;
         if (tun(k)) continue;
         const o = sd * ((sd > 0 ? tr.barr[1][k] : tr.barr[0][k]) + 1.0), x = tr.x[k] + tr.nx[k] * o, z = tr.y[k] + tr.ny[k] * o;
@@ -4415,12 +4531,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         head.add(bx, mat(x + ax * 0.8, y + Hh - 0.1, z + az * 0.8, -Math.atan2(az, ax), 1.6, 0.08, 0.08));
         head.add(bx, mat(x + ax * 1.6, y + Hh - 0.25, z + az * 1.6, -Math.atan2(az, ax), 0.7, 0.18, 0.32));
       }
-      add(pole.geo(), M.steel || M.concrete, { cast: true }); add(head.geo(), M.dark || M.concrete, { cast: true });
+      add((yield* geoOf(pole)), M.steel || M.concrete, { cast: true }); add((yield* geoOf(head)), M.dark || M.concrete, { cast: true });
     }
     // retaining walls: where the lap is cut into the hill, the ground beside it held back just
     // behind the barrier, in dressed stone with garage doors let into it; a cut
     // deeper than 4 m is terraced, a lower wall of at most 3.6 m, a planted ledge 2.6 m deep and a
     // second wall behind it, each capped in stone
+    yield 'town 4424';
     {
       const wl = new Acc(), cap = new Acc(), hedge = new Batch(true), doors = new Batch(true), hb = new THREE.BoxGeometry(1, 1, 1), N = tr.N, step = Math.max(1, Math.round(2 / tr.ds));
       const tun = k => town.tunnel && k >= town.tunnel.i0 - 4 && k <= town.tunnel.i1 + 4;
@@ -4431,6 +4548,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         let along = 0, hPrev = 0;
         const prev = [null, null];
         for (let i = 0; i <= N; i += step) {
+          yield 'town walls';
           const k = i % N; along += tr.ds * step;
           const b0 = (sd > 0 ? tr.barr[1][k] : tr.barr[0][k]) + 1.4, y = tr.z[k];
           let top = -1e9;
@@ -4466,10 +4584,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      add(wl.geo(), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
-      add(cap.geo(), M.concrete, { cast: true });
-      add(hedge.geo(), M.vcol, { cast: true }); add(doors.geo(), M.vcol, { cast: true });
+      add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
+      add((yield* geoOf(cap)), M.concrete, { cast: true });
+      add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });
     }
+    yield 'town end';
     return water;
   }
 
@@ -4566,7 +4685,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // trees, conifers and palms, instanced and split into tiles so they cull
-  function buildTrees(root, W2, tr, avoid) {
+  function* buildTreesG(root, W2, tr, avoid) {
     const M = materials();
     const conifer = Tracks.treesOf(tr) === 'fir';
     const crownG = new THREE.IcosahedronGeometry(1, 1);
@@ -4592,7 +4711,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const cx = Math.sqrt(1 - u * u) * Math.cos(a) * rr, cy = u * rr * 0.8, cz = Math.sqrt(1 - u * u) * Math.sin(a) * rr;
         b.add(g, mat(cx, cy, cz, r() * Math.PI * 2, 1, 1, 1, (r() - 0.5) * 1.6, (r() - 0.5) * 0.8));
       }
-      crownCards = b.geo();
+      crownCards = (yield* geoOf(b));
       const p = crownCards.attributes.position, nn = crownCards.attributes.normal;
       for (let k = 0; k < p.count; k++) {
         const v = V(p.getX(k), p.getY(k) + 0.25, p.getZ(k)).normalize();
@@ -4604,7 +4723,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // conifer: three crossed vertical cards
       const cb = new Batch(false);
       for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(1, 2.8); g.translate(0, 1.4, 0); cb.add(g, mat(0, 0, 0, k * Math.PI / 3)); }
-      coneG = cb.geo();
+      coneG = (yield* geoOf(cb));
       const cp = coneG.attributes.position, cn = coneG.attributes.normal;
       for (let k = 0; k < cp.count; k++) { const v = V(cp.getX(k), 0.6, cp.getZ(k)).normalize(); cn.setXYZ(k, v.x, v.y, v.z); }
       coneMat = std({ map: T.photo('conifer'), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.7, emissive: '#ffffff', emissiveMap: T.photo('conifer'), emissiveIntensity: 0.08 });
@@ -4649,7 +4768,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const it of trs) { const k = Math.floor(it.x / C) + ',' + Math.floor(it.y / C); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(it); }
       const near = it => { let n = 0; const gx = Math.floor(it.x / C), gz = Math.floor(it.y / C); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = grid.get((gx + a) + ',' + (gz + b)); if (l) for (const o of l) if (o !== it && Math.hypot(o.x - it.x, o.y - it.y) < C) n++; } return n; };
       const loc = { i: -1 }, rr = U.rng(5), add = [];
+      let yn = 0;
       for (const it of trs) {
+        if ((++yn & 127) === 0) yield 'trees forest';
         Tracks.locate(tr, it.x, it.y, null, loc);
         if (loc.i == null || loc.i < 0) continue;
         const s = loc.d >= 0 ? 1 : -1, nx = tr.nx[loc.i] * s, nz = tr.ny[loc.i] * s, tx = -nz, tz = nx, ad = Math.abs(loc.d);
@@ -4664,6 +4785,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const step = Math.max(1, Math.ceil(items.length / (MT ? 16000 : 9000)));
     const rnd = U.rng(91);
     for (let n = 0; n < items.length; n += step) {
+      yield 'trees items';
       const it = items[n];
       // (900 m tiles: each is a draw per tree variant in the view and in every shadow map it touches,
       // and the far model is a hundred triangles a tree, so a draw costs the page more than the
@@ -4674,6 +4796,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     const tmp = new THREE.Object3D(), c = new THREE.Color();
     for (const list of tiles.values()) {
+      yield 'trees tiles';
       // shuffled, so a thinned tile (scenery setting) keeps a random share spread over it
       for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; }
       const trees = list.filter(i => i.type === 'tree'), palms = list.filter(i => i.type === 'palm');
@@ -5328,7 +5451,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     return MATS.fans;
   }
-  function buildFans(tr, W2, add, venue) {
+  function* buildFansG(tr, W2, add, venue) {
     const N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 131 + 17);
     const ms = x => Math.round(x / ds);
     // one figure: legs and head (their own colours), the shirt (coloured per person)
@@ -5369,6 +5492,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const sfen = new Acc(), swire = new Acc(), spost = new Batch(false), spG = new THREE.CylinderGeometry(0.04, 0.04, 1, 4, 1, true);
     let made = 0;
     for (const c of tr.apexes || []) {
+      yield 'fans';
       if (Math.abs(c.k) < 1 / 400) continue;
       const oS = c.k > 0 ? 0 : 1, sg = oS ? 1 : -1, R = 1 / Math.abs(c.k);
       const want = Math.round(U.clamp(140 + 9000 / R, 140, 420));
@@ -5411,15 +5535,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
       }
       // (skin tone per corner group is the rest's own colour; a few tones across the groups)
-      const g2 = heads.geo(), cc = g2.attributes.color, sk = col(skins[made % skins.length]);
+      const g2 = (yield* geoOf(heads)), cc = g2.attributes.color, sk = col(skins[made % skins.length]);
       for (let q = 0; q < cc.count; q++) if (cc.getX(q) > 0.5) cc.setXYZ(q, sk.r, sk.g, sk.b);
       fansMat();
-      add(body.geo(), MATS.fans, { cast: false, far: 520 });
+      add((yield* geoOf(body)), MATS.fans, { cast: false, far: 520 });
       add(g2, MATS.fans, { cast: false, far: 520 });
       made++;
     }
-    if (swire.k) spost.add(swire.geo());
-    if (sfen.k) { const Mm = materials(); add(sfen.geo(), fenceMat(Mm, W2), { cast: false, far: 260 }); add(spost.geo(), Mm.steel, { cast: false, far: 400 }); }
+    if (swire.k) spost.add((yield* geoOf(swire)));
+    if (sfen.k) { const Mm = materials(); add((yield* geoOf(sfen)), fenceMat(Mm, W2), { cast: false, far: 260 }); add((yield* geoOf(spost)), Mm.steel, { cast: false, far: 400 }); }
   }
 
   // ---------- what stands behind the fences ----------
@@ -5875,7 +5999,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
     return (crownT = t);
   }
-  function backdropFor(id, root) {
+  const backdropFor = (id, root) => runGen(backdropForG(id, root));
+  function* backdropForG(id, root) {
     const L = LOOKS[id] || LOOKS.kestrel, bd = root.userData.backdrop;
     if (!bd || root.userData.backdropMesh) return;
     const tr = bd.tr, seed = id.length * 131 + id.charCodeAt(0) * 7;
@@ -5937,6 +6062,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const gC = tr && tr.H ? tr.H(bd.cx, bd.cz) : 0;
     const nv = A * NR, pos = new Float32Array(nv * 3), colr = new Float32Array(nv * 3), hh = new Float32Array(nv), sea = new Uint8Array(nv);
     for (let j = 0; j < NR; j++) {
+      yield 'backdrop rows';
       const t = j / (NR - 1), rho = Ri + (Ro - Ri) * Math.pow(t, 1.35);
       for (let i = 0; i < A; i++) {
         const th = i / A * Math.PI * 2, x = bd.cx + Math.cos(th) * rho, z = bd.cz + Math.sin(th) * rho;
@@ -5973,6 +6099,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const snowLine = real ? 1e9 : id === 'hakone' ? peak * 0.62 : 1e9; // real places: as in the racing season, no snow
     const c = new THREE.Color(), seaC = col(desert ? '#b4c6cc' : '#2d5468');
     for (let k = 0; k < nv; k++) {
+      if ((k & 4095) === 4095) yield 'backdrop colours';
       const x = pos[k * 3], z = pos[k * 3 + 2], h = hh[k], slope = 1 - nr.getY(k), hf = h / peak;
       const n1 = vn(x / 140, z / 140), n2 = vn(x / 37, z / 37);
       // vegetation: darker in the valleys, lighter and thinner up the slopes
@@ -5998,6 +6125,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return pos[(j * A + i) * 3 + 1];
     };
     for (let k = 0; k < nv; k++) {
+      if ((k & 4095) === 4095) yield 'backdrop shade';
       const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
       let vis = 1;
       for (let q = 0, dd = 90; q < 14 && vis > 0; q++, dd *= 1.42) {
@@ -6160,7 +6288,7 @@ void main() {
       });
       const far = new THREE.Mesh(sg, sm); far.frustumCulled = false; far.castShadow = false; far.receiveShadow = false;
       hills.add(far);
-      partition(hills);
+      yield* partitionG(hills);
       hills.traverse(o => { o.renderOrder = 6; if (o.isMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); });
       far.frustumCulled = false;
       root.updateMatrixWorld(true);
@@ -6976,7 +7104,10 @@ void main() {
   // Compile every shader program the scene needs before the first frame, in the background
   // where the browser supports it (KHR_parallel_shader_compile via three's compileAsync). Done
   // inside the first render instead, the compiles hold the page for many seconds.
+  // (precompile: while set, every draw is listed here instead of drawn, js renderBufferDirect above)
+  let drawList = null;
   function precompile(cars, race) {
+    const tIn = performance.now();
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) F1.R3S.setFlood(!!(race && race.cfg && ((race.cfg.tod != null && race.cfg.tod !== 'track') || +race.cfg.todRate > 0)));
     if (!renderer || !state.tr || !renderer.compileAsync) return Promise.resolve();
@@ -7046,33 +7177,129 @@ void main() {
     // side by side on its own threads (KHR_parallel_shader_compile) while the page stays free. The
     // draws below come only once they are all built; drawn at once, each draw held the page until
     // that program was ready, one level after the other.
+    // Which programs: every draw of each step, listed without drawing (the frame as the draws below
+    // make it: the shadow passes' depth materials, made only at their first draw, among them) and
+    // every object of the scene. Each is compiled on a stand-in for its object (Object.create: it reads
+    // as the object, with that draw's material), against the scene, target, tone mapping and sky the
+    // draw has, so it is the program the draw will look up; a few at a time, the loading screen moving
+    // between. Compiled in one go (renderer.compile) the page stood still for seconds on a town
+    // circuit, and the programs made at their first draw each held it until built.
     const t0 = performance.now(), n0 = (renderer.info.programs || []).length;
-    for (const step of steps) {
-      pose(step, probeEnv => {
-        try { renderer.compile(scene, camera); } catch (e) { /* compile is best effort */ }
-        if (probeEnv) {
-          const env = scene.environment;
-          scene.environment = probeEnv;
-          try { for (const m of live.values()) renderer.compile(m, camera, scene); } catch (e) { /* best effort */ } finally { scene.environment = env; }
-        }
-      });
-    }
-    if (F1.R3Post.warmVel) F1.R3Post.warmVel(camera); // (the motion-blur velocity pass draws its own scene)
-    bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
-    restore();
     // (no frame is drawn meanwhile: it would use the programs before they are ready)
     precompiling++;
-    const t1 = performance.now(), n1 = (renderer.info.programs || []).length;
-    U.measure('shaders: compile ' + (n1 - n0) + ' programs', t0, t1);
+    const gsig = new WeakMap(), seen = new Set();
+    const geoSig = g => {
+      if (!g) return '';
+      let v = gsig.get(g);
+      if (v === undefined) { const A = g.attributes, mo = g.morphAttributes || {}; v = Object.keys(A).map(k => k + A[k].itemSize).join(',') + (mo.position ? 'm' + mo.position.length : '') + (mo.normal ? 'n' : '') + (mo.color ? 'c' : ''); gsig.set(g, v); }
+      return v;
+    };
+    const ctxOf = j => (j[2] ? j[2].uuid : '-') + (j[3] ? j[3].uuid : '-') + (j[4] ? 'T' : '-') + j[5];
+    const keyOf = (j, hr) => j[1].uuid + '|' + (j[0].isInstancedMesh ? 'I' + (j[0].instanceColor ? 'c' : '') : '') + (j[0].isSkinnedMesh ? 'S' : '') + (j[0].isBatchedMesh ? 'B' : '') +
+      (j[0].isPoints ? 'P' : j[0].isLine ? 'L' : j[0].isSprite ? 'Sp' : '') + '|' + geoSig(j[0].geometry) + '|' + ctxOf(j) + '|' + hr;
+    // a step's draws (as the draw pass below makes them) and its scene's objects, those not listed before
+    const listDraws = (probeEnv, hr, whole, scenery) => {
+      const unc = [], was = LP.ready, empty = [], SH = F1.R3Shadow && F1.R3Shadow.S, full = G.__shFull, out = [];
+      const SM = renderer.shadowMap, lights = SH && SH.all ? SH.all.filter(l => l.castShadow) : [], rootVis = state.root ? state.root.visible : true;
+      scene.traverse(o => {
+        if (o.frustumCulled) { o.frustumCulled = false; unc.push(o); }
+        const g = o.geometry;
+        if (!g || !(o.isMesh || o.isPoints || o.isLine)) return;
+        if (g.drawRange.count === 0) { empty.push([g.drawRange, 'count', 0]); g.drawRange.count = o.isPoints ? 1 : 3; }
+        if (o.isInstancedMesh && o.count === 0) { empty.push([o, 'count', 0]); o.count = 1; }
+        if (g.isInstancedBufferGeometry && g.instanceCount === 0) { empty.push([g, 'instanceCount', 0]); g.instanceCount = 1; }
+      });
+      LP.ready = !!probeEnv;
+      drawList = out;
+      const nu = SM.needsUpdate;
+      try {
+        if (state.root && !scenery) state.root.visible = false;
+        if (SM.enabled && lights.length) {
+          for (const l of lights) l.shadow.needsUpdate = true;
+          G.__shFull = whole; SM.needsUpdate = true;
+          SM.render(lights, scene, camera);
+        }
+      } catch (e) { /* best effort */ } finally { drawList = null; SM.needsUpdate = nu; if (state.root) state.root.visible = rootVis; }
+      G.__shFull = full; LP.ready = was;
+      for (const o of unc) o.frustumCulled = true;
+      for (const [o, k, v] of empty) o[k] = v;
+      if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
+      // (and everything in the scene, drawn or not, as renderer.compile took it; the cars with the probe's sky too)
+      if (!whole) return out;
+      target();
+      const tg = renderer.getRenderTarget(), tm2 = renderer.toneMapping;
+      scene.traverse(o => { const m = o.material; if (m) for (const q of Array.isArray(m) ? m : [m]) out.push([o, q, scene, null, tg, tm2]); });
+      if (probeEnv) for (const c of live.values()) c.traverse(o => { const m = o.material; if (m) for (const q of Array.isArray(m) ? m : [m]) out.push([o, q, scene, probeEnv, tg, tm2]); });
+      return out;
+    };
+    const newJobs = (out, hr) => {
+      const jobs = [];
+      for (const j of out) { const k = keyOf(j, hr); if (!seen.has(k)) { seen.add(k); jobs.push(j); } }
+      jobs.sort((a, b) => (ctxOf(a) < ctxOf(b) ? -1 : ctxOf(a) > ctxOf(b) ? 1 : 0));
+      return jobs;
+    };
+    const firstOfHour = step => { const hr = Array.isArray(step) ? step[1] : 'now'; return steps.find(q => (Array.isArray(q) ? q[1] : 'now') === hr) === step; };
+    // up to four jobs of one context compiled together (one pass over the scene's lights)
+    const compileJobs = js => {
+      const j0 = js[0], ts = j0[2] || scene; // (the shadow passes draw with no scene: compiled against the race's, for its lights)
+      const grp = new THREE.Group();
+      grp.children = js.map(j => { const pr = Object.create(j[0]); pr.material = j[1]; pr.children = []; pr.parent = null; pr.visible = true; return pr; });
+      const wasEnv = ts.environment, wasT = renderer.getRenderTarget(), wasTm = renderer.toneMapping;
+      try { if (j0[3]) ts.environment = j0[3]; renderer.setRenderTarget(j0[4]); renderer.toneMapping = j0[5]; renderer.compile(grp, camera, ts); }
+      catch (e) { /* compile is best effort */ } finally { ts.environment = wasEnv; renderer.setRenderTarget(wasT); renderer.toneMapping = wasTm; }
+    };
+    const ylog = (label, t) => { if (G.__ylog) G.__ylog.push(['pc ' + label, Math.round((performance.now() - t) * 10) / 10]); };
+    const listed = (async () => {
+      await U.wait(0);
+      for (const step of steps) {
+        const hr = Array.isArray(step) ? step[1] : 'now';
+        let out = [];
+        for (const whole of [false, true]) {
+          const tl = performance.now();
+          target();
+          pose(step, probeEnv => { out = out.concat(listDraws(probeEnv, hr, whole, !whole && firstOfHour(step))); });
+          restore();
+          ylog('list ' + whole, tl);
+          await U.wait(0);
+        }
+        const jobs = newJobs(out, hr);
+        for (let k = 0; k < jobs.length;) {
+          const tc = performance.now();
+          pose(step, () => {
+            while (k < jobs.length && performance.now() - tc < 8) {
+              const c = ctxOf(jobs[k]), js = [];
+              while (k < jobs.length && js.length < 4 && ctxOf(jobs[k]) === c) js.push(jobs[k++]);
+              compileJobs(js);
+            }
+          });
+          ylog('compile', tc);
+          await U.wait(0);
+        }
+      }
+      target();
+      if (F1.R3Post.warmVel) F1.R3Post.warmVel(camera); // (the motion-blur velocity pass draws its own scene)
+      bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
+      restore();
+      const t1 = performance.now(), n1 = (renderer.info.programs || []).length;
+      U.measure('shaders: compile ' + (n1 - n0) + ' programs', t0, t1);
+      return t1;
+    })();
     // (each step's draws in its own task, so the loading screen moves between them: drawn in one go
     // they held it for seconds on a town circuit)
-    const drawn = allReady().then(async () => {
+    const drawn = listed.then(t1 => allReady().then(async () => {
       const t2 = performance.now();
       U.measure('shaders: wait', t1, t2);
-      let first = true;
+      const passes = [], nCars = Math.max(1, live.size), CARS = 4;
       for (const step of steps) {
-        if (!first) await U.wait(0);
-        first = false;
+        const kids = state.root ? state.root.children.length : 0, CH = 150;
+        // (the scenery's chunks with no cars; then the cars, without the scenery)
+        if (firstOfHour(step) && kids) for (let a = 0; a < kids; a += CH) passes.push([step, false, [a, Math.min(kids, a + CH)], [0, 0]]);
+        for (let c = 0; c < nCars; c += CARS) passes.push([step, false, null, [c, c + CARS]]);
+        for (let c = 0; c < nCars; c += CARS) passes.push([step, true, null, [c, c + CARS]]);
+      }
+      for (const [step, whole, chunk, cars] of passes) {
+        await U.wait(0);
+        const td = performance.now();
         target();
         pose(step, probeEnv => {
           // And drawn once for real, off screen, into the target the frame draws into: on Direct3D
@@ -7096,13 +7323,21 @@ void main() {
           // (the shadow maps are drawn for it too: once as the race draws them, the cars as their
           // batched stand-ins, and once with every car in full, as a car beside the camera is)
           const SH = F1.R3Shadow && F1.R3Shadow.S, full = G.__shFull;
+          // (the scenery a chunk of it at a time, or not at all: only the cars change between levels)
+          const R = state.root, rootVis = R ? R.visible : true, kidVis = [], carVis = [];
+          if (R && chunk) R.children.forEach((o, i) => { kidVis.push(o.visible); o.visible = o.visible && i >= chunk[0] && i < chunk[1]; });
+          else if (R) R.visible = false;
+          if (cars) [...live.values()].forEach((o, i) => { carVis.push([o, o.visible]); o.visible = o.visible && i >= cars[0] && i < cars[1]; });
           try {
-            for (const whole of [false, true]) {
-              if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
-              G.__shFull = whole;
-              renderer.setRenderTarget(F1.R3Post.sceneTarget()); renderer.render(scene, camera);
-            }
-          } catch (e) { /* best effort */ }
+            if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
+            G.__shFull = whole;
+            renderer.setRenderTarget(F1.R3Post.sceneTarget()); renderer.render(scene, camera);
+          } catch (e) { /* best effort */ } finally {
+            if (R && chunk) R.children.forEach((o, i) => { o.visible = kidVis[i]; });
+            if (R) R.visible = rootVis;
+            for (const [o, v] of carVis) o.visible = v;
+          }
+          ylog('draw ' + whole + ' ' + (chunk ? chunk.join('-') : 'cars ' + (cars ? cars.join('-') : '')), td);
           G.__shFull = full;
           LP.ready = was;
           for (const o of unc) o.frustumCulled = true;
@@ -7129,9 +7364,11 @@ void main() {
       // the cars' textures go up here too, not on the frame a car first comes close
       if (renderer.initTexture) for (const m of live.values()) m.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const q of ms) for (const k of TEX_KEYS) { const t = q[k]; if (t && t.isTexture && t.image && t.image.close && t.image.width && !t.r3Up) { t.r3Up = true; try { renderer.initTexture(t); } catch (e) { /* best effort */ } } } });
       U.measure('shaders: draw', t2, performance.now());
-    }).finally(() => { precompiling--; });
+    })).finally(() => { precompiling--; });
     // (what the draws built: the shadow maps' own programs among them)
-    return Promise.all([drawn.then(allReady).catch(() => {}), F1.R3Post.Q.on ? F1.R3Post.precompile() : null]).then(() => { rt.dispose(); U.measure('shaders: all', t0, performance.now()); });
+    const tq = performance.now(), postP = F1.R3Post.Q.on ? F1.R3Post.precompile() : null;
+    ylog('post', tq); ylog('sync part', tIn);
+    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => { rt.dispose(); U.measure('shaders: all', t0, performance.now()); });
   }
 
   // Live reflections (GFX.liveRefl: 1 on High, 2 on Ultra, 0 off). The cars otherwise reflect the
@@ -7745,5 +7982,5 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { liveCars: () => live, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+  F1.R3 = { liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);

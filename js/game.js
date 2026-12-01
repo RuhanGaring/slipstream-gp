@@ -1122,6 +1122,14 @@
     Game.world = Render.build(tr, ctx);
     if (R3ok) R3.setTrack(tr, Game.world);
   }
+  // the same, built a few milliseconds at a time (js/render3d.js setTrackAsync), so a loading
+  // screen keeps moving while it is built: built in one go it held the page for seconds
+  function buildWorldAsync(tr) {
+    if (Game.world && Game.world.tr === tr) return Promise.resolve();
+    if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
+    return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
+      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (!(Game.world && Game.world.tr === tr)) Game.world = W2; }));
+  }
 
   // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
   // (null: the showroom goes, and the menus' own background comes back)
@@ -1149,8 +1157,10 @@
   }
 
   // a venue's sky and light probe, loaded before a circuit there is built (js/r3-textures.js T.venue)
+  // (the circuit first: a premade town circuit is built on a worker, js/gen2pool.js track)
+  const trackFor = id => (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : Promise.resolve().then(() => Race.getTrack(id)));
   const lookOf = id => Tracks.lookOf(Race.getTrack(id));
-  const venueFor = id => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(lookOf(id)) : Promise.resolve());
+  const venueFor = id => trackFor(id).then(() => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(lookOf(id)) : null));
   // The circuit the player most likely races next: the next round of the championship or career
   // last played, else the last race's circuit, else Kestrel (the first race). The boot builds it
   // behind its loading screen (prebuild), so a race there starts in seconds.
@@ -1175,7 +1185,7 @@
     id: null, race: null,
     build() {
       const id = likelyNext(), R = Game.raceDefaults, mode = store.get('slip_mode', null) === 'sim' ? 'sim' : 'arcade';
-      return venueFor(id).then(() => {
+      return venueFor(id).then(() => buildWorldAsync(Race.getTrack(id)).catch(e => console.warn('prebuild: stepped build failed, building whole', e))).then(() => {
         buildWorld(Race.getTrack(id));
         prebuild.id = id;
         prebuild.race = Race.create({ track: id, mode, laps: R.laps, difficulty: R.difficulty, team: 0, driver: 0, grid: R.grid, field: R.field });
@@ -1658,13 +1668,17 @@
       showLoading();
       // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
       // part, once the venue's sky and light probe are in)
+      // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
+      // a few milliseconds at a time, so the map keeps moving)
       venueFor(def.id).then(() => afterPaint(() => {
         const tL = performance.now();
-        startLoadScene(def.id, Game.flow.team || 0);
-        U.measure('race: loading scene', tL);
-        loadAt(0.3);
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
-        afterBuild();
+        buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e)).then(() => {
+          startLoadScene(def.id, Game.flow.team || 0);
+          U.measure('race: loading scene', tL);
+          loadAt(0.3);
+          afterBuild();
+        });
       }));
     }, 380);
   }

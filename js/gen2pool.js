@@ -92,5 +92,57 @@
     return Promise.all(P.map(run));
   }
 
-  F1.Gen2Pool = { make, batch, start, threads: () => start().length };
+  // A premade town circuit, built on a worker of its own: on the page it held the loading screen
+  // still for seconds (the loading map stopped). Its functions cannot cross threads, so the worker
+  // leaves them out and names them, and the page makes them again from the circuit's own numbers
+  // (js/trackgen2-fixed.js rehydrate): the same circuit the page would have built. Anything else (a
+  // circuit built in a moment, no workers, a worker that fails) is built on the page as before.
+  let trackUrl = null;
+  const trackJobs = new Map();
+  const TRACK_MAIN = `
+    self.onmessage = e => {
+      const m = e.data, F1 = self.F1;
+      try {
+        F1.Lines = F1.Lines || {};
+        if (m.line) { F1.Lines.stride = m.stride; F1.Lines[m.id] = m.line; }
+        if (m.roadOnly) F1.roadOnly = true;
+        const tr = F1.Raceline.prepare(F1.Tracks.build(F1.Tracks.byId(m.id) || F1.Tracks.DEFS[0]));
+        const fns = [], seen = new Set();
+        (function strip(v, p) {
+          if (!v || typeof v !== 'object' || seen.has(v) || ArrayBuffer.isView(v)) return;
+          seen.add(v);
+          for (const k of Object.keys(v)) { if (typeof v[k] === 'function') { fns.push(p + '.' + k); delete v[k]; } else strip(v[k], p + '.' + k); }
+        })(tr, 'tr');
+        postMessage({ ok: true, tr, fns });
+      } catch (err) { postMessage({ ok: false, err: String((err && err.message) || err) }); }
+    };`;
+  function track(id) {
+    const Race = F1.Race, TF = F1.TrackGenFixed, def = F1.Tracks.byId(id);
+    const here = () => Race.getTrack(id);
+    if (Race.hasTrack(id)) return Promise.resolve(here());
+    if (!def || !def.fixed || !TF || !TF.rehydrate || broken || typeof Worker === 'undefined' || !G.Blob || !G.URL) return Promise.resolve().then(here);
+    if (trackJobs.has(id)) return trackJobs.get(id);
+    const job = new Promise(resolve => {
+      let w;
+      try {
+        if (!trackUrl) trackUrl = URL.createObjectURL(new Blob([(G.F1simMods || []).map(fn => '(' + fn.toString() + ')(self);').join('\n') + TRACK_MAIN], { type: 'text/javascript' }));
+        w = new Worker(trackUrl);
+      } catch (e) { resolve(null); return; }
+      const done = v => { try { w.terminate(); } catch (e) { /* gone */ } resolve(v); };
+      w.onmessage = e => done(e.data);
+      w.onerror = err => { console.warn('track worker failed, building on the page', err.message || err); done(null); };
+      w.postMessage({ id, line: (F1.Lines && F1.Lines[id]) || null, stride: F1.Lines && F1.Lines.stride, roadOnly: !!F1.roadOnly });
+    }).then(m => {
+      trackJobs.delete(id);
+      if (Race.hasTrack(id)) return here(); // (built on the page meanwhile)
+      if (!m || !m.ok) { if (m) console.warn('track worker:', m.err); return here(); }
+      const want = TF.REHYDRATED.slice().sort().join(), got = m.fns.slice().sort().join();
+      if (want !== got || !TF.rehydrate(m.tr)) { console.warn('track worker: functions it could not make again', got); return here(); }
+      return Race.adoptTrack(id, m.tr);
+    });
+    trackJobs.set(id, job);
+    return job;
+  }
+
+  F1.Gen2Pool = { make, batch, start, track, threads: () => start().length };
 })(typeof window !== 'undefined' ? window : globalThis);
