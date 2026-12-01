@@ -227,7 +227,7 @@
       // (the player's car too when it drives itself, spectating)
       // (and the player's, unless he chose a tyre himself)
       if (sim && (!isPlayer || cfg.spectate || !cfg.compound || cfg.compound === 'auto') && race.wet > 0.22) { startComp = race.wet > 0.65 ? 'W' : 'I'; startPlan = null; }
-      const car = Car.makeCar({ id: race.cars.length, spec, assist: assists, compound: startComp, fuel: !sim ? 0 : mode === 'tt' ? 10 : Math.min(Car.SPEC.fuelMax * 2.5, 12 + race.laps * 1.6) });
+      const car = Car.makeCar({ id: race.cars.length, phys: cfg.phys, spec, assist: assists, compound: startComp, fuel: !sim ? 0 : mode === 'tt' ? 10 : Math.min(Car.SPEC.fuelMax * 2.5, 12 + race.laps * 1.6) });
       car.isPlayer = isPlayer;
       car.team = r.team;
       car.driver = { first: r.d[0], last: r.d[1], code: r.d[2], num: r.d[3], skill: r.d[4] };

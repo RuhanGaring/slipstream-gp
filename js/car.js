@@ -107,6 +107,67 @@
     // the front's slow-corner help fades out by turnV1 (m/s), and the throttle takes lowTurnThr of it
     turnV1: 55, lowTurnThr: 0.3,
   };
+  // ---------- the overhauled physics (debug switch: Settings > Advanced graphics > Physics model) ----------
+  // A second model of the whole car, built from a detailed 2026 F1 reference car for Assetto Corsa (its
+  // tyre, brake, engine, gearbox, differential and suspension data read off the car's own files and
+  // refitted here, E:/f1/env/vrc): chosen per race (cfg.phys 'v2'), the current model untouched beside it.
+  //  - tyres: grip against load per axle and per direction, fitted to the reference's curves (a quadratic
+  //    in kN, each within 0.02 of it over 0 to 14 kN); the rear a size bigger (6 per cent more grip at a
+  //    load, a 5.8 degree peak slip angle against the front's 6.6, its rolling and sliding heat 0.8 and 0.9
+  //    of the front's); longitudinal grip less load-sensitive than lateral (so braking at speed has more in
+  //    hand); grip against temperature far flatter (2 per cent 20 degrees off the window either way); camber
+  //    worth up to 5 per cent at its best angle (-2.5 front, -2.25 rear); camber thrust 0.14 to 0.15 of the
+  //    load per radian; a sliding or locked tyre keeps 0.87 of its peak; relaxation 0.10 / 0.12 m;
+  //  - brakes: 33.6 kN at full pedal, 59 per cent front, the brake-by-wire moving it rearward by brakeMigP as
+  //    the pedal comes off (forward at full pedal at speed, as the reference's migration maps); carbon brakes
+  //    at full bite from 400 to 950 C, 0.63 stone cold;
+  //  - engine: the reference's power curve (peak at 10500 rpm, down 7 per cent by 12000 and 37 by 13000),
+  //    the gearbox's change up at 11500; its eight gears (wheel speed at the cut 148 km/h in 1st, 375 in 8th);
+  //  - differential 0.18 on power, 0.45 off it, no preload;
+  //  - suspension: corner springs plus heave springs per axle (kHF, kHR: the share each wheel sees), the anti-roll
+  //    bars 107.5k / 13.5k (roll stiffness about 77 per cent front, as F1 cars run for the aero platform),
+  //    static camber -2.7 / -0.9, tracks 1.567 / 1.481, weight 46 per cent front, steering lock 20 degrees.
+  const SPEC_V2 = {
+    phys: 'v2', mass: 770, cgFront: 0.46, trackF: 1.567, trackR: 1.481, R: 0.355, IwF: 1.37, IwR: 1.534, Ie: 0.08,
+    camberF: -2.7, camberR: -0.9, kF: 101.8e3, kR: 66.8e3, kHF: 44.75e3, kHR: 113.1e3, cF: 4500, cR: 5800, arbF: 107.5e3, arbR: 13.5e3,
+    diffPre: 0, diffPower: 0.18, diffCoast: 0.45, lockF: 0.349,
+    gears: [11.756, 9.665, 8.091, 6.959, 6.169, 5.521, 5.042, 4.639], rpmPeak: 10500, rpmLimit: 13000, rpmShift: 11500,
+    pwr: [[4000, 0.394], [5000, 0.542], [6000, 0.681], [7000, 0.776], [8000, 0.865], [9000, 0.933], [10000, 0.987], [10500, 1], [11000, 0.992], [11500, 0.98], [12000, 0.932], [12500, 0.815], [13000, 0.628], [13500, 0.378], [14000, 0.212]],
+    // (the reference's base 0.56 plus its balance maps' offset: 0.59 at full pedal, which a 1.7 g stop at low speed
+    // needs for the fronts to lock first; 0.03 rearward as the pedal comes off)
+    brakeMax: 33600, brakeBias: 0.59, brakeMig: 0, brakeMigP: 0.02,
+    relaxF: 0.10, relaxR: 0.12, alphaPkF: 0.1157, alphaPkR: 0.1019, pkQA: 0.15, camThrF: 0.143, camThrR: 0.153,
+    // grip against load, kN (mu0 + mu1 q + mu2 q^2, medium compound): lateral front, rear; longitudinal front, rear
+    muYF: [1.9950, -0.05451, -0.000642], muYR: [2.0854, -0.05121, -0.001065], muXF: [1.9372, -0.05087, 0.000081], muXR: [2.0173, -0.04617, -0.000317],
+    // (aero: the reference's ride-height maps give 4.2 to 4.7 at the heights a car runs, 43 to 47 per cent front:
+    // the current model's 4.53 total kept, its balance 0.44; the maps themselves need the reference's own
+    // ride-height datum, so they are not used)
+    // (rear heat: the reference's ratios are 0.83 sliding and 0.6 rolling, set for its own thermal model; in this one
+    // they ran the rears 15 to 25 degrees under the fronts, so 0.9 and 0.8: rears level with the fronts at Kestrel)
+    heatSlipR: 0.9, heatFlexR: 0.8, aeroBal: 0.44, aeroMig: 0,
+    // roll centre heights (m), from the reference's wishbone points: about 55 per cent of each axle's side
+    // load moves through the links, so the bars split only the rest (front share of the transfer about 60)
+    rcF: 0.154, rcR: 0.147,
+
+  };
+  const muFit = (c3, Fz) => { const q = Math.min(16, Math.max(0.06, Fz / 1000)); return c3[0] + c3[1] * q + c3[2] * q * q; };
+  // grip against camber (degrees), the reference's shape: a gain peaking at camOpt, less for positive camber
+  function camberGrip(cam, front) {
+    if (cam <= 0) { const x = -cam / (front ? 2.5 : 2.25); return 1 + (front ? 0.054 : 0.042) * x * Math.exp(1 - x); }
+    return 1 - 0.02 * (1 - Math.exp(-cam / 0.7)) - 0.0024 * cam;
+  }
+  // grip against temperature, flatter than the current model's (the reference: 1 per cent 12 degrees off
+  // the window, 2 at 20, 5 at 37 hot or 32 cold, levelling at 11 to 14 per cent far off)
+  const TW2_COLD = { L: 0.115, s2: 1850 }, TW2_HOT = { L: 0.14, s2: 5200 };
+  function tempGrip2(dT) { const w = dT < 0 ? TW2_COLD : TW2_HOT; return 1 - w.L * (1 - Math.exp(-dT * dT / w.s2)); }
+  // carbon brakes' bite against temperature, the reference's curve
+  const BRAKE2_T = [0, 400, 950, 1150, 1600], BRAKE2_E = [0.625, 1, 1, 0.932, 0.386];
+  function brakeEff2(t) {
+    if (t <= 0) return BRAKE2_E[0];
+    for (let i = 1; i < BRAKE2_T.length; i++) if (t < BRAKE2_T[i]) return BRAKE2_E[i - 1] + (BRAKE2_E[i] - BRAKE2_E[i - 1]) * (t - BRAKE2_T[i - 1]) / (BRAKE2_T[i] - BRAKE2_T[i - 1]);
+    return Math.max(0.3, BRAKE2_E[BRAKE2_E.length - 1] - (t - 1600) / 2000);
+  }
+
   // The tyre's force curve: Pacejka's magic formula, normalised so the peak is 1 at s = 1 (s is the
   // slip over the peak slip, braking and cornering combined). Braking and driving (x) and cornering
   // (y) have their own shape: C sets how far the force falls once the tyre slides, E how round the
@@ -126,7 +187,10 @@
     const w = i / MF_N, C = MF_X.C + (MF_Y.C - MF_X.C) * w, E = MF_X.E + (MF_Y.E - MF_X.E) * w;
     MF_TAB[i * 3] = C; MF_TAB[i * 3 + 1] = E; MF_TAB[i * 3 + 2] = mfB(C, E);
   }
-  function mf(s, wy) {
+  // (the overhaul's: C 1.34 both ways, the reference's falloff: 0.97 at twice the peak slip, 0.87 sliding or locked)
+  const MF2 = { C: 1.34, E: -0.2 }, MF2_B = mfB(MF2.C, MF2.E);
+  function mf(s, wy, v2) {
+    if (v2) { const Bs = MF2_B * s; return Math.sin(MF2.C * Math.atan(Bs - MF2.E * (Bs - Math.atan(Bs)))); }
     const j = Math.round(wy * MF_N) * 3, C = MF_TAB[j], E = MF_TAB[j + 1], Bs = MF_TAB[j + 2] * s;
     return Math.sin(C * Math.atan(Bs - E * (Bs - Math.atan(Bs))));
   }
@@ -265,10 +329,11 @@
   }
 
   function makeCar(opts) {
-    const spec = Object.assign({}, SPEC, opts.spec || {});
+    const v2 = opts.phys === 'v2' || !!(opts.spec && opts.spec.phys === 'v2');
+    const spec = Object.assign({}, SPEC, v2 ? SPEC_V2 : null, opts.spec || {});
     const lf = spec.wb * (1 - spec.cgFront), lr = spec.wb * spec.cgFront;
     const c = {
-      id: opts.id, spec, lf, lr,
+      id: opts.id, spec, lf, lr, v2,
       x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0,
       u: 0, v: 0, speed: 0,
       ax: 0, ay: 0, // filtered body accelerations
@@ -310,7 +375,7 @@
     const W = c.wheels;
     for (const w of W) {
       const axle = w.front ? m * GRAV * c.lr / sp.wb : m * GRAV * c.lf / sp.wb;
-      w.s0 = axle / 2 / (w.front ? sp.kF : sp.kR);
+      w.s0 = axle / 2 / ((w.front ? sp.kF : sp.kR) + ((w.front ? sp.kHF : sp.kHR) || 0));
       w.comp = w.s0; w.Fz = axle / 2;
     }
     c.zh = c.zhv = c.pitch = c.pitchv = c.roll = c.rollv = 0;
@@ -330,6 +395,12 @@
 
   // Combustion engine power fraction vs rpm: broad turbo plateau, falls off near the limiter.
   function powerFrac(rpm, spec) {
+    const P = spec.pwr;
+    if (P) {
+      if (rpm <= P[0][0]) return Math.max(0.12, P[0][1] * rpm / P[0][0]);
+      for (let i = 1; i < P.length; i++) if (rpm < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (rpm - P[i - 1][0]) / (P[i][0] - P[i - 1][0]);
+      return 0;
+    }
     const x = rpm / spec.rpmPeak;
     if (x < 1) return Math.max(0.12, 1 - 1.15 * (1 - x) * (1 - x) - 0.05 * (1 - x));
     return Math.max(0, 1 - 2.2 * (x - 1) * (x - 1));
@@ -391,11 +462,11 @@
 
   // tyre force for a slip state (combined, normalised slip vector), against this wheel's peak slips
   // (kPk: slip ratio, tPk: tangent of the slip angle)
-  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out) {
+  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2) {
     const sx = kappa / kPk, sy = tanA / tPk;
     const s2 = sx * sx + sy * sy, s = Math.sqrt(s2);
     if (s < 1e-6) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
-    const f = mf(s, sy * sy / s2);
+    const f = mf(s, sy * sy / s2, v2);
     out[0] = Dx * f * sx / s;
     out[1] = -Dy * f * sy / s;
     out[2] = s;
@@ -545,8 +616,13 @@
       const rate = (comp[k] - w.comp) / dt;
       const o = k ^ 1; // the other wheel on this axle
       const arb = (w.front ? sp.arbF : sp.arbR) * (comp[k] - comp[o]);
-      let F = kS * comp[k] + cD * U.clamp(rate, -3, 3) + arb;
+      // (heave spring, the overhaul: the axle's mean travel, so it carries load and pitch but not roll)
+      const kH = w.front ? sp.kHF : sp.kHR, heave = kH ? kH * (comp[k] + comp[o]) / 2 : 0;
+      let F = kS * comp[k] + cD * U.clamp(rate, -3, 3) + arb + heave;
       w.comp = comp[k];
+      // (the overhaul: the axle's side force, through its roll centre, loads the outside wheel through the
+      // links, outside the springs; the body rolls only on what is left, cgH less the roll centre)
+      if (sp.rcF && c.FyAx) F -= c.FyAx[w.front ? 0 : 1] * (w.front ? sp.rcF / sp.trackF : sp.rcR / sp.trackR) * Math.sign(w.y);
       w.Fz = D && D.wheelOff[k] ? 0 : Math.max(0, F);
       // with the wheel gone the corner sinks until the upright and the floor's edge reach the road,
       // which then carry that corner (and drag along it, below)
@@ -577,7 +653,7 @@
     // Brake migration: the brake-by-wire moves the balance forward as the car slows (by brakeMig at
     // 100 km/h and below, from nothing at 250), as the teams map it: with the downforce gone the rears
     // would otherwise lock before the fronts.
-    const bias = sp.brakeBias + (sp.brakeMig || 0) * U.clamp((250 - kmh) / 150, 0, 1);
+    const bias = sp.brakeBias + (sp.brakeMig || 0) * U.clamp((250 - kmh) / 150, 0, 1) - (sp.brakeMigP || 0) * (1 - U.clamp(brake, 0, 1));
     if (c.shiftT <= 0 && throttle > 0) {
       Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * throttle * (D ? D.power : 1);
       if (rpm >= sp.rpmLimit) Pice *= 0.05;
@@ -623,7 +699,7 @@
     // (the maps scale lift-off harvesting back in slow and turning phases to keep the rear stable)
     // Regen torque is capped by the MGU-K and fades at low wheel speed; on the rear axle ABS
     // throttles it together with the friction brakes (otherwise regen alone can lock the rears).
-    let regenAxleT = 0;
+    let regenAxleT = 0, ebAxleT = 0;
     const omA = Math.abs(omAxle);
     if (throttle < 0.05 && omA > 8) {
       const EM = ERS_MODES[c.ersMode || 0];
@@ -640,7 +716,8 @@
       const Tdem = brake > 0.05 ? sp.brakeMax * brake * (1 - bias) * sp.R * Math.min(W[2].bmod, W[3].bmod) : 1e9;
       regenAxleT = Math.min(3600, want / Math.max(30, omA), Tdem) * U.clamp((omA - 8) / 30, 0, 1);
       regenP = regenAxleT * omA;
-      Tengine -= (550 * U.clamp(omA / 40, 0, 1) + regenAxleT) * Math.sign(omAxle);
+      ebAxleT = 550 * U.clamp(omA / 40, 0, 1);
+      Tengine -= (ebAxleT + regenAxleT) * Math.sign(omAxle);
     }
     if (c.gear < 0) Tengine = -Math.abs(Tengine) * 0.35 * (throttle > 0 ? 1 : 0);
     // battery
@@ -674,10 +751,13 @@
 
     // --- brakes (brake-by-wire: rear friction torque tops up what regen does not take) ---
     const brkF = sp.brakeMax * brake;
-    const regenT = regenAxleT / 2; // per rear wheel, taken off the friction brake (brake-by-wire)
+    // per rear wheel, taken off the friction brake (brake-by-wire); the overhaul's also takes the engine's own
+    // braking off, as the reference's brake-by-wire keeps the set balance (without it a light stop at low
+    // speed locked the rears first)
+    const regenT = (regenAxleT + (c.v2 && brake > 0.05 ? ebAxleT : 0)) / 2;
 
     // --- tyres ---
-    let Fx = 0, Fy = 0, Mz = 0, FxT = 0, FyT = 0;
+    let Fx = 0, Fy = 0, Mz = 0, FxT = 0, FyT = 0, FyAxF = 0, FyAxR = 0;
     let latSlipSum = 0, longSlipSum = 0, gripF = 0, gripR = 0;
     const tyreSim = a.tyreSim;
     const lineOff = tr.line ? tr.line.off[i0] : 0;
@@ -689,13 +769,16 @@
       const Fz = Math.max(0, w.Fz);
       // grip: load sensitivity, surface, compound, temperature, wear, pressure, camber, rubber
       const wetT = c.wetness || 0;
-      let mu = sp.mu * (1 + sp.lowGrip * lowK) * (w.front ? 1 : sp.muRear) * S.mu * (wetT > 0 ? surfWet(w.surf, wetT) : 1) * a.gripMul * (1 - sp.muLoadK * (Math.max(Fz, 60) / sp.Fz0 - 1));
+      // (the overhaul: this axle's own lateral curve against load, its longitudinal one below as muLX;
+      // the fits are the medium compound, set against the compounds' grip by its 0.972)
+      const muLX = c.v2 ? muFit(w.front ? sp.muXF : sp.muXR, Fz) / muFit(w.front ? sp.muYF : sp.muYR, Fz) : 1;
+      let mu = (c.v2 ? muFit(w.front ? sp.muYF : sp.muYR, Fz) / 0.972 : sp.mu * (1 + sp.lowGrip * lowK) * (w.front ? 1 : sp.muRear) * (1 - sp.muLoadK * (Math.max(Fz, 60) / sp.Fz0 - 1))) * S.mu * (wetT > 0 ? surfWet(w.surf, wetT) : 1) * a.gripMul;
       mu = Math.max(sp.mu * 0.55 * S.mu, mu);
       if (D && D.puncture[k]) mu *= 0.35; // a deflated tyre rolls on its rim edge
       let condF = 1;
       if (tyreSim) {
         const cp = c.compound;
-        const fT = tempGrip(TBULK * w.tC + (1 - TBULK) * w.tS - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
+        const fT = (c.v2 ? tempGrip2 : tempGrip)(TBULK * w.tC + (1 - TBULK) * w.tS - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
         let fW = 1 - 0.09 * w.wear;
         if (w.wear > 0.7) fW -= 1.4 * (w.wear - 0.7) * (w.wear - 0.7);
         const pOpt = w.front ? sp.pOptF : sp.pOptR;
@@ -721,11 +804,11 @@
       // the outer shoulder under load, so teams run the most negative static camber Pirelli allows; the
       // optimum was -1, which cost the outside front 7 per cent at hairpin lock once caster leaned it)
       const cOpt = w.front ? CAM_OPT_F : CAM_OPT_R;
-      const muY = mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
-      const muXc = mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
+      const muY = c.v2 ? mu * camberGrip(w.camber, w.front) : mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
+      const muXc = c.v2 ? mu * muLX * (1 - 0.001 * w.camber * w.camber) : mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
       const Dy = muY * Fz, Dx = muXc * Fz;
       // this wheel's peak slips at its load (w.kPk and w.aPk are read by ABS, TC and the HUD's slide)
-      const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = sp.alphaPk * peakScale(Fz, PK_QA), tPk = Math.tan(aPk);
+      const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = (sp.alphaPkF ? (w.front ? sp.alphaPkF : sp.alphaPkR) : sp.alphaPk) * peakScale(Fz, sp.pkQA || PK_QA), tPk = Math.tan(aPk);
 
       // contact patch velocity in the wheel frame
       const vxb = c.u - c.r * w.y, vyb = c.v + c.r * w.x;
@@ -741,21 +824,21 @@
       if (w.front || toe || flop) { vxw = vxb * cw + vyb * sw; vyw = -vxb * sw + vyb * cw; }
       // slip angle with relaxation length
       const alphaKin = Math.atan2(vyw, Math.max(Math.abs(vxw), 2.5));
-      w.alpha += (alphaKin - w.alpha) * Math.min(1, (Math.abs(vxw) + 3) * dt / sp.relax);
+      w.alpha += (alphaKin - w.alpha) * Math.min(1, (Math.abs(vxw) + 3) * dt / (sp.relaxF ? (w.front ? sp.relaxF : sp.relaxR) : sp.relax));
       const tanA = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
       const vDen = Math.max(Math.abs(vxw), 3);
 
       // wheel spin: drive, brake and tyre torques, solved implicitly (stiff at low speed)
       const I = (w.front ? sp.IwF : sp.IwR) + (w.front ? 0 : Ieng);
       const bshare = w.front ? bias / 2 : (1 - bias) / 2;
-      const bEff = brakeEff(w.brakeT);
+      const bEff = c.v2 ? brakeEff2(w.brakeT) : brakeEff(w.brakeT);
       let Tb = brkF * bshare * sp.R * bEff;
       if (a.abs) Tb *= w.bmod;
       if (!w.front) Tb = Math.max(0, Tb - regenT);
       Tb += S.roll * Fz * sp.R * 0.3; // rolling resistance as a drag torque
       const kap0 = (w.omega * sp.R - vxw) / vDen;
-      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF);
-      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2);
+      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
+      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2);
       const slope = Math.max(0, (TF2[0] - TF[0]) / 0.004);
       const denom = I / dt + sp.R * sp.R * slope / vDen;
       const Tnet = Tdrive[k] - sp.R * TF[0];
@@ -767,12 +850,12 @@
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
-      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF);
+      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
       let fx = TF[0], fy = TF[1];
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
       // per cent per degree, a wide slick's share), fading as the tyre slides. Left and right cancel on a
       // straight; in a corner the loaded outside wheel's lean helps the car turn.
-      fy += CAMBER_THRUST * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
+      fy += (c.v2 ? (w.front ? sp.camThrF : sp.camThrR) : CAMBER_THRUST) * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
       // rolling resistance and dirt drag
       fx -= S.roll * Fz * 0.7 * Math.sign(vxw) * Math.min(1, Math.abs(vxw));
       if (S.dig) fy -= S.dig * Fz * U.clamp(vyw / 2, -1, 1);
@@ -800,6 +883,7 @@
       if (w.front || toe || flop) { bx = fx * cw - fy * sw; by = fx * sw + fy * cw; }
       Fx += bx; Fy += by;
       FxT += bx; FyT += by;
+      if (w.front) FyAxF += by; else FyAxR += by;
       Mz += w.x * by - w.y * bx;
 
       // tyre thermal model: surface heats from slip, core from flexing; they exchange heat
@@ -811,8 +895,8 @@
         const flex = Fz * Math.abs(vxw) * (1 + 0.044 * ((w.front ? SPEC.pColdF : SPEC.pColdR) - pCold)), wearK = w.front ? sp.wearF : sp.wearR;
         const warm = w.temp < topt ? c.compound.warm : 1;
         const amb = c.ambient || 32;
-        const hK = w.front ? 1 : 1 - REAR_AERO * U.clamp(downR / 2 / Math.max(Fz, 1), 0, 1);
-        w.tS += ((pSlip * wearK / 4200 + flex * 5e-6 * hK) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
+        const hK = w.front ? 1 : c.v2 ? sp.heatFlexR : 1 - REAR_AERO * U.clamp(downR / 2 / Math.max(Fz, 1), 0, 1), hS = c.v2 && !w.front ? sp.heatSlipR : 1;
+        w.tS += ((pSlip * wearK / 4200 * hS + flex * 5e-6 * hK) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
         // (and from the brakes: the disc heats the rim and the rim the tyre's inside, which is what keeps
         // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
         w.tC += ((flex * 8e-6) * warm * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
@@ -909,6 +993,7 @@
     for (let k = 0; k < 4; k++) { const w = W[k], Fv = w.Fz + w.Fst; pm += Fv * w.x; rm -= Fv * w.y; }
     pm += floorF * 0.2 + FxT * sp.cgH - downF * c.lf + downR * c.lr;
     rm += -FyT * sp.cgH;
+    c.FyAx = c.FyAx || [0, 0]; c.FyAx[0] = FyAxF; c.FyAx[1] = FyAxR; // (the overhaul's roll centres use them next step)
     c.pitchv += (pm / sp.Iyy) * dt;
     c.rollv += (rm / sp.Ixx) * dt;
     c.zh += c.zhv * dt; c.pitch += c.pitchv * dt; c.roll += c.rollv * dt;

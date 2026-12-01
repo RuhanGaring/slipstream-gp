@@ -1519,6 +1519,8 @@
     if (!o.spectate) Object.assign(assists, help);
     return {
       mandatory: R.mandatory !== false, weather: sim && o.mode !== 'tt' ? R.weather || 'dry' : 'dry', safetyCar: R.safetyCar || 'on',
+      // the physics model, a debug switch (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2)
+      phys: Game.settings.gfx && Game.settings.gfx.physModel === 'v2' ? 'v2' : undefined,
       // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour; todRate x real time
       tod: R.tod == null ? 'track' : R.tod, todRate: +R.todRate || 0,
       track: o.track, mode: o.mode === 'tt' ? 'tt' : o.mode, laps: R.laps, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0,
