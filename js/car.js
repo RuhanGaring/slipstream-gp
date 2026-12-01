@@ -48,7 +48,13 @@
     // helps gone and the rear bar stiffer it left the car neutral at speed, so a fast corner taken past
     // the limit spun it where it should push wide; 0.42, inside the 40 to 45 per cent teams run, gives
     // the mild high-speed understeer that keeps a car stable: E:/f1/env/hiturn.js)
-    ClA: 4.53, aeroBal: 0.42, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
+    // (aeroMig: how far the balance moves forward in slow corners, as an F1 car's does: the floor and
+    // the front wing load up at the higher ride height of a slow corner and the car turns in, while at
+    // speed the platform settles and the balance goes rearward for stability. Full below MIG_V0, none
+    // above MIG_V1 (m/s), so the fast corners keep aeroBal. Without it (2026-12-01) the car pushed
+    // wide in the 90 to 150 km/h corners: skidpad front/rear saturation 1.41 / 1.61 / 1.73 at 90 / 120 /
+    // 150 km/h, now 1.10 / 1.38 / 1.59, 200 and 250 km/h unchanged near 1.9.)
+    ClA: 4.53, aeroBal: 0.42, aeroMig: 0.055, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
     rh0F: 0.045, rh0R: 0.085, hRef: 0.05, hStall: 0.012, geGain: 0.45,
     // power unit: spec.power is the nominal total used by the speed planner
     power: 750000, iceShare: 0.533, rpmPeak: 11200, rpmLimit: 12300, rpmIdle: 4000,
@@ -75,7 +81,9 @@
     // (rear bar 95k to 170k in the 2026-12-01 steering-geometry rework: with the slow-corner grip help
     // gone, the stiffer rear bar is the setup that balances the car, skidpad front/rear saturation 0.8
     // at 60 km/h, 1.0 to 1.1 from 90 to 250)
-    kF: 220e3, kR: 190e3, cF: 6500, cR: 6000, arbF: 50e3, arbR: 170e3,
+    // (2026-12-01 evening: bars 45k / 135k with the slow-corner aero shift, aeroMig: 50k / 170k cost the rear
+    // its grip under power from 140 to 160 km/h, E:/f1/env/balsweep.sh)
+    kF: 220e3, kR: 190e3, cF: 6500, cR: 6000, arbF: 45e3, arbR: 135e3,
     // differential
     diffPre: 80, diffPower: 0.35, diffCoast: 0.25, diffK: 200,
     lockF: 0.41, // steering lock (front wheel, rad)
@@ -156,6 +164,7 @@
   //    one (F1 runs it slightly reversed, so the loaded outside tyre takes more slip angle).
   // (steerGeometry sets each front wheel's angle w.dl, camber change w.steerCam and lift w.jack.)
   const CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
+  const MIG_V0 = 25, MIG_V1 = 52; // (aeroMig: full below 90 km/h, gone by 187)
   function steerGeometry(c, sp) {
     const d = c.steer, ad = Math.abs(d), sd = Math.sin(ad), cd = Math.cos(d);
     for (let k = 0; k < 2; k++) {
@@ -321,7 +330,10 @@
     const down = 0.5 * RHO * sp.ClA * v * v;
     const aMax = sp.mu * c.assist.gripMul * (GRAV + down / (sp.mass + c.fuel));
     const kin = Math.atan(sp.wb * aMax / (v * v));
-    const peakAlpha = sp.alphaPk;
+    // (the front tyres' own peak at their load, js tyre step w.aPk: since the peak moved with the load
+    // a light front in a slow corner peaks at three quarters of SPEC's alphaPk, and a cap from the fixed
+    // value sent keys and pads well past it, the fronts scrubbing wide)
+    const W = c.wheels, peakAlpha = W && W[0].aPk && W[1].aPk ? (W[0].aPk + W[1].aPk) / 2 : sp.alphaPk;
     // assisted: stop short of peak front slip, which keeps the rear planted on a keyboard (all or
     // nothing). With analogue steering (mouse, stick) the driver modulates the angle, and a cap
     // at 60 % of the peak made every medium-speed corner understeer: the cap is the peak itself
@@ -329,7 +341,21 @@
     // the rear planted on keys without the understeer)
     const k0 = c.assist.stability ? 0.8 : c.assist.steerAssist ? 0.75 : 1.4;
     const k = c.ctl.analog ? Math.max(k0, 1.0) : k0;
-    return Math.min(sp.lockF, kin + peakAlpha * k);
+    let lim = Math.min(sp.lockF, kin + peakAlpha * k);
+    // Closed on the fronts' own slip, as a driver steers to the feel of the front: the angle the front
+    // axle is already travelling at (the steering less its tyres' slip) plus KF of their peak. The
+    // estimate above alone put the fronts at two to five times their peak in slow and fast corners
+    // alike on keys and pads, once the peak moved with the load (2026-12-01): they scrubbed wide.
+    if (W && W[0].aPk && c.ctl.steer * c.steer > 0 && Math.abs(c.u) > 8) {
+      let KF = c.assist.stability ? 0.85 : c.assist.steerAssist ? 0.95 : c.ctl.analog ? 1.2 : 1.15;
+      // (and unwound as a driver unwinds once the rear steps out, the steering still into the corner: a key
+      // held through a lift at speed otherwise spun the car)
+      const rS = Math.max(Math.abs(W[2].alpha || 0) / (W[2].aPk || sp.alphaPk), Math.abs(W[3].alpha || 0) / (W[3].aPk || sp.alphaPk));
+      if (rS > 1 && c.ctl.steer * (c.beta || 0) < 0) KF *= U.clamp(1.6 - 0.6 * rS, 0.3, 1);
+      const aF = (Math.abs(W[0].alpha || 0) + Math.abs(W[1].alpha || 0)) / 2;
+      lim = Math.min(lim, Math.max(0, Math.abs(c.steer) - aF) + KF * peakAlpha);
+    }
+    return lim;
   }
 
   function shift(c, dir) {
@@ -377,9 +403,12 @@
       // Opposite lock is never capped short of the slide: steering into a slide on keys, pad or
       // touch may go as far as the car's body slip plus the tyre's peak, so a rear that steps out
       // can be caught (the grip cap held it to a few degrees, and the car spun with full opposite lock)
+      // (only once the rear is past its peak, a real slide: a slow corner's own body slip, the front
+      // running wide of the rear by the geometry alone, met the old test and wound the steering on to
+      // full lock, the fronts scrubbing at four or five times their peak, 2026-12-01)
       let lim = steerLimit(c);
-      const beta = c.beta || 0;
-      if (ctl.steer * beta > 0 && Math.abs(beta) > 0.03 && speed > 8) lim = Math.max(lim, Math.min(sp.lockF, Math.abs(beta) + sp.alphaPk));
+      const beta = c.beta || 0, rSlide = Math.max(Math.abs(W[2].alpha || 0) / (W[2].aPk || sp.alphaPk), Math.abs(W[3].alpha || 0) / (W[3].aPk || sp.alphaPk));
+      if (ctl.steer * beta > 0 && Math.abs(beta) > 0.03 && speed > 8 && rSlide > 1) lim = Math.max(lim, Math.min(sp.lockF, Math.abs(beta) + sp.alphaPk));
       target = ctl.steer * lim;
     }
     if (a.stability > 0 && speed > 8 && ctl.steerDirect == null) {
@@ -439,7 +468,8 @@
     const ClA = sp.ClA * (xm ? sp.xModeCl : 1) * ge * (1 + sp.lowDown * lowK);
     const down = ClA * q;
     const dirty = 1 - c.dfMul; // wake from a car ahead costs the front more than the rear
-    let balF = sp.aeroBal + U.clamp(1.2 * ((c.rhR - c.rhF) - (sp.rh0R - sp.rh0F)), -0.05, 0.05);
+    const mV0 = sp.migV0 || MIG_V0, mV1 = sp.migV1 || MIG_V1, mig = (sp.aeroMig || 0) * (1 - U.smooth(U.clamp((speed - mV0) / (mV1 - mV0), 0, 1)));
+    let balF = sp.aeroBal + mig + U.clamp(1.2 * ((c.rhR - c.rhF) - (sp.rh0R - sp.rh0F)), -0.05, 0.05);
     const balR0 = 1 - balF;
     balF = balF * (1 - c.wingDmg * 0.45) - (xm ? 0.03 : 0);
     const D = c.dm; // full damage model (js/damage.js), when it is on
