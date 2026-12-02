@@ -1781,7 +1781,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const S3 = F1.R3S.U;
     // (the fill comes from the towers themselves, each lighting what faces it and fading with distance;
     // a share stays even, the light bounced off the track and the run-off. Night tab)
-    { const FBt = state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
+    { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
       S3.uFloodBounce.value = FBt ? bo : 1;
       if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * FBt.norm * tk); }
       else { S3.uTowerI.value.setRGB(0, 0, 0); S3.uTowerGrid.value.w = 0; } }
@@ -7233,6 +7233,8 @@ void main() {
       // would need more texture units than a shader has)
       const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && !(+cfg.todRate > 0) && (h >= 20 || h < 5);
       F1.R3S.setFlood(nf);
+      // (the towers' own fill needs a texture unit only the night-hour race has free: js/r3-shaders.js setTowerFill)
+      if (F1.R3S.setTowerFill) F1.R3S.setTowerFill(night);
       if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(night);
       towerLights(nf, night);
     }
