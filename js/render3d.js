@@ -7859,6 +7859,7 @@ void main() {
       F1.R3Shadow.setCars(G.__noCarOcc ? [] : near.slice(0, 8).map(([, car, m]) => ({ x: car.x, y: m.userData.gy || 0, z: car.y, h: car.h, steer: car.steer || 0 })));
       carShade(G.__noCarOcc ? [] : near.slice(0, 8));
       floodShade(G.__noCarOcc ? [] : near.slice(0, 8));
+      roadTune();
       towerAim(o.focus || (near[0] && near[0][1]) || null);
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
@@ -7948,6 +7949,14 @@ void main() {
     U.uShadeOn.value = 1;
   }
 
+  // The road's photo from the F7 Road tab: its tile (the grain's size; the ribbon's uv runs in 9 m units,
+  // so the repeat is 9 over the tile) and its relief. Only when a value moves
+  function roadTune() {
+    const m = MATS.asphalt; if (!m || !m.map) return;
+    const tile = U.clamp(SV('roadTile', 1.25), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
+    if (m.userData.rdRep !== rep) { m.userData.rdRep = rep; for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) t.repeat.set(rep, rep); }
+    if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
+  }
   // Night: each near car's shadows from the two floodlight towers nearest it (js/r3-carshade.js
   // r3FloodShade), where the cascades are off: the tower's lamp head in the road frame under the car,
   // and the shift that puts the car's footprint where its shadow falls (toward the tower by the car's

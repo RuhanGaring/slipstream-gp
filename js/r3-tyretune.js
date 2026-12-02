@@ -83,6 +83,20 @@
     { group: 'Auto exposure', key: 'aeSpeed', label: 'Adapt speed', type: 'f', min: 0.1, max: 6, step: 0.05, def: 1.2, q: 'aeSpeed' },
     { group: 'Auto exposure', key: 'aeCenter', label: 'Weight to the middle of the picture', type: 'f', min: 0, max: 1, step: 0.01, def: 0.6, q: 'aeCenter' },
     { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.03, post: 'bl' },
+    // the road (js/r3-shaders.js asphaltWear, js/render3d.js roadTune): its photo's tile and relief, and
+    // how the shader lifts and wears it in; the Road tab
+    { group: 'Road: texture', key: 'roadTile', label: 'Grain size: the photo’s tile (m; smaller is finer)', type: 'f', min: 0.3, max: 4, step: 0.05, def: 1.25 },
+    { group: 'Road: texture', key: 'roadNormal', label: 'Relief of the stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
+    { group: 'Road: texture', key: 'roadGrain', label: 'Grain contrast: light and dark stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdGrain' },
+    { group: 'Road: shading', key: 'roadGain', label: 'Brightness (the photo’s lift)', type: 'f', min: 1, max: 12, step: 0.05, def: 5.5, u: 'uRdGain' },
+    { group: 'Road: shading', key: 'roadSat', label: 'Colour left in the photo (0 grey)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.3, u: 'uRdSat' },
+    { group: 'Road: shading', key: 'roadTint', label: 'Tint', type: 'c', def: '#ffffff', u: 'uRdTint' },
+    { group: 'Road: shading', key: 'roadRough', label: 'Roughness (x)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 1, u: 'uRdRough' },
+    { group: 'Road: wear', key: 'roadRub', label: 'Rubber on the racing line (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdRub' },
+    { group: 'Road: wear', key: 'roadMarb', label: 'Marbles off the line (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdMarb' },
+    { group: 'Road: wear', key: 'roadPatch', label: 'Repair patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdPatch' },
+    { group: 'Road: wear', key: 'roadSeal', label: 'Tar seal round the patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdSeal' },
+    { group: 'Road: wear', key: 'roadDrift', label: 'Slow drift of tone along the road (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, u: 'uRdDrift' },
     { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.03, post: 'ct' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
     // luminance-saturation curve: colour fades as brightness falls (and a little at the very top)
@@ -196,8 +210,8 @@
   const UIKEY = 'slip_tyretune_ui';
   const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
-  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Grass/.test(d.group) ? 'grass'
+  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
     : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   const CSS = `
