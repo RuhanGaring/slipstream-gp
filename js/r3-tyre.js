@@ -27,14 +27,16 @@
   const ART_R = 0.36, TYK = 1 / (2 * ART_R); // the texture spans the wheel out to ART_R
   const LEVEL = [{ n: 64, up: 22, lo: 5 }, { n: 28, up: 10, lo: 2 }, { n: 20, up: 7, lo: 1 }];
   // The section, fitted to the 2026 rear tyre's photo seen end on (its outline measured at six heights,
-  // matched within about 2 px of 250): the tread flat across the middle, then from ARC_FROM of the way
-  // out the shoulder falls away in one arc (CROWN lower at the edge, as a power P_CROWN of the way
-  // across), the edge at EDGE of the half width.
+  // matched within about 2 px of 250): the top of the tread as traced from the photo (smoothed), then
+  // from ARC_FROM of the half width the shoulder falls away in one arc (CROWN lower at the edge in
+  // all), the edge at EDGE of the half width.
   // There the tread meets the sidewall at an angle, a crease rounded over FILLET metres: the sidewall
   // (the glossy band with the lettering, which shows from in front) bows on out to its widest point,
   // BULGE of the way down from tread to bead, then is a near flat face (exponent P_LOWER) that curls
   // in at the bead. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
-  const EDGE = 0.92, CROWN = 0.05, ARC_FROM = 0.6, P_CROWN = 1.6, BULGE = 0.9, SIDE_OUT = 0.6, SIDE_UP = 0.1, FILLET = 0.005, P_LOWER = 2.6;
+  // (the top of the tread traced from the photo and smoothed: TOP_A x (z / half width)^TOP_P lower,
+  // 13 mm down at 0.72 of the half width on the rear; past ARC_FROM the shoulder's arc adds the rest)
+  const EDGE = 0.92, CROWN = 0.05, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, BULGE = 0.9, SIDE_OUT = 0.6, SIDE_UP = 0.1, FILLET = 0.005, P_LOWER = 2.6;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
@@ -43,7 +45,9 @@
     // the upper part, densely: the crowned tread, then the sidewall out to its widest point (a cubic
     // from the tread's edge, leaving it steeply down, arriving upright)
     const D = 240, DT = 120, raw = [];
-    for (let i = 0; i < DT; i++) { const u = i / DT; raw.push([R - cr * Math.pow(Math.max(0, (u - ARC_FROM) / (1 - ARC_FROM)), P_CROWN), zE * u]); }
+    const ta = TOP_A * k, extra = cr - ta * Math.pow(EDGE, TOP_P);
+    const dropAt = zs => ta * Math.pow(zs, TOP_P) + (zs > ARC_FROM ? extra * Math.pow((zs - ARC_FROM) / (EDGE - ARC_FROM), P_ARC) : 0);
+    for (let i = 0; i < DT; i++) { const u = i / DT; raw.push([R - dropAt(EDGE * u), zE * u]); }
     const P1 = [E[0] - SIDE_OUT * dr, E[1] + SIDE_UP * dz], P2 = [rm + 0.5 * dr, hw];
     for (let i = 0; i <= D - DT; i++) {
       const t = i / (D - DT), a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, d = t ** 3;
