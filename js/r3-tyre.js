@@ -299,11 +299,12 @@
     ['Pinholes', 'holeDark', 'Hole darkness', 0, 1, 0.01, 0.55],
     // the mould's seam round the middle of a new tread: a fine ridge, worn off in the first laps
     // (fading out between two levels of the tyre's wear, 0 new to 1 spent)
-    // fine moulded rings round the tyre at the crease, where the tread meets the sidewall: grooves
-    // spaced along the section from the crease (below 0 up on the shoulder, above 0 down the sidewall)
-    ['Crease rings', 'ringN', 'Number of rings (0 off)', 0, 6, 1, 3],
-    ['Crease rings', 'ringFirst', 'First ring from the crease (mm)', -10, 10, 0.1, -1.5],
-    ['Crease rings', 'ringGap', 'Spacing (mm)', 0.5, 10, 0.1, 2.5],
+    // fine moulded rings round the tyre either side of the crease, where the tread meets the sidewall:
+    // by default one half an inch up on the tread and one half an inch down the sidewall (distances
+    // along the section from the crease, below 0 up on the tread, above 0 down the sidewall)
+    ['Crease rings', 'ringN', 'Number of rings (0 off)', 0, 6, 1, 2],
+    ['Crease rings', 'ringFirst', 'First ring from the crease (mm)', -40, 40, 0.1, -12.7],
+    ['Crease rings', 'ringGap', 'Spacing (mm)', 0.5, 60, 0.1, 25.4],
     ['Crease rings', 'ringWidth', 'Width (mm)', 0.1, 3, 0.05, 1],
     ['Crease rings', 'ringDepth', 'Groove depth (mm)', 0, 1.5, 0.01, 0.3],
     ['Crease rings', 'ringCol', 'Ring colour (moulded line catching the light)', 'c', 0, 0, '#8c8c90'],
