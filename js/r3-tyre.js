@@ -31,28 +31,31 @@
   // from ARC_FROM of the half width the shoulder falls away in one arc (CROWN lower at the edge in
   // all), the edge at EDGE of the half width.
   // There the tread meets the sidewall at an angle, a crease rounded over FILLET metres: the sidewall
-  // (the glossy moulded face with the lettering) leaves it down and outward and bulges out, one convex
-  // curve, to its widest point WIDEST of the way from the bead up to the crease, then curls back in to
-  // the bead (exponent P_LOWER), as the 2026 photos show it. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
+  // (the glossy moulded face with the lettering) is one even arc, a circle's, from the crease out to
+  // the full width and back in to the bead, its curve the same all the way (not bunched in the middle),
+  // as the 2026 photos show it. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
   // (the top of the tread traced from the photo and smoothed: TOP_A x (z / half width)^TOP_P lower,
   // 13 mm down at 0.72 of the half width on the rear; past ARC_FROM the shoulder's arc adds the rest)
-  const EDGE = 0.88, CROWN = 0.034, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, WIDEST = 0.5, SIDE_OUT = 0.45, SIDE_UP = 0.55, FILLET = 0.005, P_LOWER = 2.2;
+  const EDGE = 0.88, CROWN = 0.034, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, FILLET = 0.005;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
     const k = hw / 0.1875, zE = EDGE * hw, cr = CROWN * k;
-    const E = [R - cr, zE], rm = rb + WIDEST * (E[0] - rb), dr = E[0] - rm, dz = hw - zE;
-    // the upper part, densely: the crowned tread, then the sidewall bulging out to its widest point half
-    // way down to the bead (a cubic from the crease, leaving it down and outward, arriving upright)
+    const E = [R - cr, zE];
+    // the sidewall's circle: through the crease and the bead, its outermost point at the full width
+    // (centre [rc, hw - rad]; rc found by halving between the bead and the crease)
+    const radOf = (P, rc) => ((P[0] - rc) ** 2 + (hw - P[1]) ** 2) / (2 * (hw - P[1]));
+    let lo0 = rb, hi0 = E[0];
+    for (let it = 0; it < 60; it++) { const m = (lo0 + hi0) / 2; if (radOf(E, m) > radOf([rb, zr], m)) lo0 = m; else hi0 = m; }
+    const rm = (lo0 + hi0) / 2, rad = radOf(E, rm), zc = hw - rad;
+    const aE = Math.atan2(E[1] - zc, E[0] - rm), aB = Math.atan2(zr - zc, rb - rm);
+    const onArc = a => [rm + rad * Math.cos(a), zc + rad * Math.sin(a)];
+    // the upper part, densely: the crowned tread, then the sidewall's arc out to the full width
     const D = 240, DT = 120, raw = [];
     const ta = TOP_A * k, extra = cr - ta * Math.pow(EDGE, TOP_P);
     const dropAt = zs => ta * Math.pow(zs, TOP_P) + (zs > ARC_FROM ? extra * Math.pow((zs - ARC_FROM) / (EDGE - ARC_FROM), P_ARC) : 0);
     for (let i = 0; i < DT; i++) { const u = i / DT; raw.push([R - dropAt(EDGE * u), zE * u]); }
-    const P1 = [E[0] - SIDE_OUT * dr, E[1] + SIDE_UP * dz], P2 = [rm + 0.5 * dr, hw];
-    for (let i = 0; i <= D - DT; i++) {
-      const t = i / (D - DT), a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, d = t ** 3;
-      raw.push([a * E[0] + b * P1[0] + c * P2[0] + d * rm, a * E[1] + b * P1[1] + c * P2[1] + d * hw]);
-    }
+    for (let i = 0; i <= D - DT; i++) raw.push(onArc(aE + (Math.PI / 2 - aE) * (i / (D - DT))));
     // the crease rounded: points within FILLET of it (along the section) averaged with their neighbours
     const sl = [0]; for (let i = 1; i < raw.length; i++) sl.push(sl[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
     const sE = sl[DT], fil = FILLET * k, pts = raw.map((p, i) => {
@@ -79,12 +82,8 @@
     goals.push(...keep); goals.sort((a, b) => a - b);
     const out = goals.map(g => at(w, g));
     out[0] = [R, 0]; out[out.length - 1] = [rm, hw];
-    // the lower sidewall: a near flat face down from the widest point that curls in behind the rim
-    // flange at the end (spaced finer toward the bead, where it turns fastest)
-    for (let q = 1; q <= lo; q++) {
-      const t = Math.sin((q / lo) * Math.PI / 2);
-      out.push([rm - (rm - rb) * t, zr + (hw - zr) * Math.pow(Math.max(0, 1 - Math.pow(t, P_LOWER)), 1 / P_LOWER)]);
-    }
+    // the lower sidewall: the same arc on, from the full width in to the bead behind the rim flange
+    for (let q = 1; q <= lo; q++) out.push(onArc(Math.PI / 2 + (aB - Math.PI / 2) * (q / lo)));
     // normals from the tangent (central differences), pointing out of the tyre
     return out.map((p, i) => {
       const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
@@ -300,6 +299,16 @@
     ['Pinholes', 'holeDark', 'Hole darkness', 0, 1, 0.01, 0.55],
     // the mould's seam round the middle of a new tread: a fine ridge, worn off in the first laps
     // (fading out between two levels of the tyre's wear, 0 new to 1 spent)
+    // fine moulded rings round the tyre at the crease, where the tread meets the sidewall: grooves
+    // spaced along the section from the crease (below 0 up on the shoulder, above 0 down the sidewall)
+    ['Crease rings', 'ringN', 'Number of rings (0 off)', 0, 6, 1, 3],
+    ['Crease rings', 'ringFirst', 'First ring from the crease (mm)', -10, 10, 0.1, -1.5],
+    ['Crease rings', 'ringGap', 'Spacing (mm)', 0.5, 10, 0.1, 2.5],
+    ['Crease rings', 'ringWidth', 'Width (mm)', 0.1, 3, 0.05, 1],
+    ['Crease rings', 'ringDepth', 'Groove depth (mm)', 0, 1.5, 0.01, 0.3],
+    ['Crease rings', 'ringCol', 'Ring colour (moulded line catching the light)', 'c', 0, 0, '#5a5a5c'],
+    ['Crease rings', 'ringShade', 'Ring colour strength', 0, 1, 0.01, 0.55],
+    ['Crease rings', 'ringRough', 'Roughness change (below 0 shinier: catches the light)', -0.6, 0.6, 0.01, -0.25],
     ['Seam', 'seamOn', 'Centre seam strength (0 off)', 0, 1, 0.01, 1],
     ['Seam', 'seamWidth', 'Width (mm)', 0.2, 8, 0.1, 1.5],
     ['Seam', 'seamBump', 'Ridge height (mm)', 0, 2, 0.01, 0.3],
@@ -358,10 +367,10 @@
     Object.assign(sh.uniforms, U, TREAD_NONE.u);
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
-    sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS;\n'
-      + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTyP = position - aWc; vTyN = normal; vTyWi = aWi; vTyS = aTyS;');
+    sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR;\n'
+      + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTyP = position - aWc; vTyN = normal; vTyWi = aWi; vTyS = aTyS; vTyR = length(vTyP.xy);');
     sh.fragmentShader = [
-      'varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; uniform vec4 uTyWear; uniform vec3 uTyComp;',
+      'varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; uniform vec4 uTyWear; uniform vec3 uTyComp;',
       'uniform vec4 uTyZi; uniform vec4 uTyZm; uniform vec4 uTyZo; uniform vec4 uTyGr; uniform vec4 uTyBl; uniform vec4 uTyOut;',
       DECL,
       'float tyH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }',
@@ -436,6 +445,15 @@
         '  float tySeam = uT_seamOn * tyTread * (1.0 - smoothstep(uT_seamFadeFrom, max(uT_seamFadeTo, uT_seamFadeFrom + 0.001), tyW));',
         '  float tySeamC = tySeam * (1.0 - smoothstep(1.0 - tySaa, 1.0 + tySaa, tySa)) / max(1.0, tySaa);',
         '  tyHt += uT_seamBump * 0.001 * tySeam * max(0.0, 1.0 - tySa * tySa) * (1.0 - smoothstep(0.5, 1.5, tySaa));',
+        // the crease's rings: distance along the section from the crease (its circle at the tread's edge),
+        // negative up on the shoulder, positive down the sidewall (vTyR: the radius as the section has it,
+        // not the flat facets', whose half millimetre of sag made the rings dashed); each ring a fine
+        // groove, fading where it is finer than a pixel
+        `  float tyKs = vTyS.y / 0.1875, tyRe = vTyS.x - ${CROWN.toFixed(4)} * tyKs, tyAz = abs(vTyP.z);`,
+        '  float tySc = (tyAz >= tyZe ? 1.0 : -1.0) * length(vec2(vTyR - tyRe, tyAz - tyZe)) * 1000.0, tySca = max(fwidth(tySc), 1e-4), tyRing = 0.0;',
+        '  for (int i = 0; i < 6; i++) { if (float(i) >= uT_ringN) break; float d = abs(tySc - uT_ringFirst - float(i) * uT_ringGap);',
+        '    tyRing += (1.0 - smoothstep(uT_ringWidth * 0.5 - tySca * 0.5, uT_ringWidth * 0.5 + tySca * 0.5, d)) * min(1.0, uT_ringWidth / tySca); }',
+        '  tyRing = min(tyRing, 1.0); float tyRingB = tyRing * (1.0 - smoothstep(0.12, 0.3, tySca / uT_ringWidth));', // (relief only where a ring is several pixels wide: thinner, it shimmered in a dotted line)
         // the tread's pinholes (vents from the mould): a few in every cell of a grid round the tyre
         '  vec2 tyQ = vec2(atan(vTyP.y, vTyP.x) * 19.0986, tyZn * 5.0), tyI = floor(tyQ), tyF = fract(tyQ) - 0.5;',
         '  vec2 tyO = vec2(tyH(vec3(tyI, 7.7)), tyH(vec3(tyI, 9.3))) - 0.5;',
@@ -449,6 +467,7 @@
         '  tyTr *= 1.0 - uT_blisterDark * tyBlA * tyPit * tyFb;',
         '  tyTr *= 1.0 + uT_seamTone * tySeamC;',
         '  vec3 tyCol = mix(tySw, tyTr, tyTread) * (1.0 + uT_emboss * tyA.b) * (1.0 - uT_holeDark * tyHole);',
+        '  tyCol = mix(tyCol, uT_ringCol, uT_ringShade * tyRing);',
         // the compound's paint (dulled by dust as the tyre wears) and the label
         '  tyCol = mix(tyCol, uTyComp * uT_paint * (1.0 - uT_paintDust * tyW * tyDust), clamp(tyA.r, 0.0, 1.0));',
         '  tyCol = mix(tyCol, vec3(uT_label), clamp(tyA.g, 0.0, 1.0));',
@@ -458,7 +477,7 @@
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
         '  roughnessFactor = mix(uT_rough + uT_roughSide + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
-        '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
+        '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC + uT_ringRough * tyRing, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
       ].join('\n'))
       // (a floor of light, added last, after the car's shade and occlusion: the rubber is near black,
       // and under a building the wheel went pitch black while the paint round it did not. It is a
@@ -481,7 +500,7 @@
       // the worn surface's relief (Mikkelsen's screen-space bump, as the drivers' sleeves)
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
-        '  { float tyHs = tyHt * tyTread; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
+        '  { float tyHs = tyHt * tyTread - uT_ringDepth * 0.001 * tyRingB; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
         '    vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1) * faceDirection;',
         '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
       ].join('\n'))
