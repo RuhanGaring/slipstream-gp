@@ -213,14 +213,14 @@
   // each is one shared uniform, so every car's tyres take it at once.
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.48],
-    ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0],
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.33],
+    ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
     // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
     ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 0.96],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
-    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.04],
+    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.34],
     ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 0.96],
     ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1.13],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
@@ -233,11 +233,11 @@
     ['Shade', 'fill', 'Light floor in shade (added)', 0, 0.3, 0.002, 0.004],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0012],
-    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#1d1d1d'],
-    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#232221'],
+    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#2b2b2b'],
+    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#2b2b2b'],
     ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#0a0a0b'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
-    ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0.1],
+    ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0.24],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
     // of colour: the moulded skin goes, the rubber turns rough and dull with a fine torn texture
@@ -254,10 +254,10 @@
     ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.05],
     ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0.09],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
-    ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0.35],
+    ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0.83],
     ['Wear: surface', 'wearRoughVar2', 'Blotches 2: roughness variation', 0, 0.4, 0.01, 0.4],
     ['Wear: surface', 'kWearRough2', 'Blotches 2: size (per turn)', 10, 1500, 5, 535],
-    ['Wear: surface', 'wearRoughFrom2', 'Blotches 2: show from wear level', 0, 1, 0.01, 0.73],
+    ['Wear: surface', 'wearRoughFrom2', 'Blotches 2: show from wear level', 0, 1, 0.01, 0.81],
     ['Wear: surface', 'wearRoughFade', 'Blotches: fade-in width (wear level)', 0.01, 0.5, 0.01, 0.34],
     ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0],
@@ -291,7 +291,7 @@
     ['Pattern sizes', 'kPick', 'Pick-up spots (per turn)', 50, 4000, 5, 1500],
     ['Markings', 'paint', 'Compound paint brightness', 0, 1.5, 0.01, 1],
     ['Markings', 'paintRough', 'Paint roughness', 0, 1, 0.01, 0.42],
-    ['Markings', 'paintDust', 'Paint dulled by wear', 0, 1, 0.01, 0.2],
+    ['Markings', 'paintDust', 'Paint dulled by wear', 0, 1, 0.01, 1],
     ['Markings', 'label', 'Barcode label brightness', 0, 1, 0.01, 0.7],
     ['Markings', 'emboss', 'Moulded lettering: lighter by', 0, 2, 0.01, 0.4],
     ['Markings', 'embossRough', 'Moulded lettering: smoother by', -0.3, 0.3, 0.01, 0.05],
@@ -314,7 +314,7 @@
     ['Crease rings', 'ringShade', 'Ring colour strength', 0, 1, 0.01, 0.45],
     ['Crease rings', 'ringRough', 'Roughness change (below 0 shinier, above 0 duller)', -0.6, 0.6, 0.01, 0.15],
     ['Seam', 'seamOn', 'Centre seam strength (0 off)', 0, 1, 0.01, 1],
-    ['Seam', 'seamWidth', 'Width (mm)', 0.2, 8, 0.1, 1.5],
+    ['Seam', 'seamWidth', 'Width (mm)', 0.2, 8, 0.1, 2.8],
     ['Seam', 'seamBump', 'Ridge height (mm)', 0, 2, 0.01, 0.3],
     ['Seam', 'seamTone', 'Shade (below 0 darker, above lighter)', -1, 1, 0.01, 0.25],
     ['Seam', 'seamRough', 'Roughness change (below 0 shinier)', -0.5, 0.5, 0.01, -0.08],
