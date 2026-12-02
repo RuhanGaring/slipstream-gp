@@ -503,7 +503,9 @@
       // (only once the rear is past its peak, a real slide: a slow corner's own body slip, the front
       // running wide of the rear by the geometry alone, met the old test and wound the steering on to
       // full lock, the fronts scrubbing at four or five times their peak, 2026-12-01)
-      let lim = steerLimit(c);
+      // (only with steering assist or stability on: with both off the keys, pad and touch reach the full lock at
+      // any speed, as a wheel does; the speed-based cap applied with the assist off too until 2026-12-02, owner)
+      let lim = a.steerAssist || a.stability ? steerLimit(c) : sp.lockF;
       const beta = c.beta || 0, rSlide = Math.max(Math.abs(W[2].alpha || 0) / (W[2].aPk || sp.alphaPk), Math.abs(W[3].alpha || 0) / (W[3].aPk || sp.alphaPk));
       if (ctl.steer * beta > 0 && Math.abs(beta) > 0.03 && speed > 8 && rSlide > 1) lim = Math.max(lim, Math.min(sp.lockF, Math.abs(beta) + sp.alphaPk));
       target = ctl.steer * lim;
