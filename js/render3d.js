@@ -1635,6 +1635,38 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0); }',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const glare = new THREE.Points(gg, glareMat);
+    // the towers as lights (js/r3-shaders.js uTowerTex): for each 16 m cell over the circuit, its four
+    // nearest towers, head and aim; and how much light a point on the track gets from them, so their
+    // strength can be set to give the floodlights' fill there
+    const towerGrid = (() => {
+      const nT = glow.length / 3; if (!nT) return null;
+      const cell = 16, gx0 = x0 - 40, gz0 = z0 - 40, gw = Math.ceil((x1 - x0 + 80) / cell), gh = Math.ceil((z1 - z0 + 80) / cell);
+      const data = new Float32Array(gw * 8 * gh * 4), near = (x, z) => {
+        const b = [];
+        for (let k = 0; k < nT; k++) { const d = (glow[k * 3] - x) ** 2 + (glow[k * 3 + 2] - z) ** 2; if (b.length < 4 || d < b[3][0]) { b.push([d, k]); b.sort((p, q) => p[0] - q[0]); if (b.length > 4) b.pop(); } }
+        return b;
+      };
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+        near(gx0 + (i + 0.5) * cell, gz0 + (j + 0.5) * cell).forEach(([, k], s) => {
+          const o = ((j * gw * 8) + i * 8 + s * 2) * 4;
+          data.set([glow[k * 3], glow[k * 3 + 1], glow[k * 3 + 2], 1, aim[k * 3], aim[k * 3 + 1], aim[k * 3 + 2], 0], o);
+        });
+      }
+      const tex = new THREE.DataTexture(data, gw * 8, gh, THREE.RGBAFormat, THREE.FloatType);
+      tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
+      // (the mean, over the track, of the sum the shader takes: N up, the same cone)
+      let sum = 0, cnt = 0;
+      const sm = (a, b, x) => { const t = U.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+      for (let q = 0; q < tr.N; q += Math.max(1, Math.round(10 / tr.ds))) {
+        const px = tr.x[q], pz = tr.y[q], py = Tracks.groundAt(tr, px, pz); let s = 0;
+        for (const [, k] of near(px, pz)) {
+          const lx = glow[k * 3] - px, ly = glow[k * 3 + 1] - py, lz = glow[k * 3 + 2] - pz, d2 = Math.max(lx * lx + ly * ly + lz * lz, 36), il = 1 / Math.sqrt(d2);
+          s += Math.max(ly * il, 0) * sm(0.15, 0.75, -(lx * aim[k * 3] + ly * aim[k * 3 + 1] + lz * aim[k * 3 + 2]) * il) / d2;
+        }
+        sum += s; cnt++;
+      }
+      return { tex, grid: new THREE.Vector4(gx0, gz0, cell, gw), norm: cnt && sum > 0 ? cnt / sum : 0 };
+    })();
     if (beacon.length) {
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacon, 3));
       const bm = new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 } },
@@ -1661,7 +1693,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? [pole, frame, lamp] : [pole, frame, lamp, glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14 };
+    root.userData.flood = { towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14 };
     return root.userData.flood;
   }
   // The tunnel as a place: its footprint seen from above (r), full between its mouths and fading over the
@@ -1741,7 +1773,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.sunDir.normalize();
     sun.color.copy(T0.sunC).multiplyScalar(sunPart).add(_kc.copy(FLOOD_C).multiplyScalar(floodPart)).multiplyScalar(1 / Math.max(I, 1e-9));
     S3.uSunDir.value.copy(state.sunDir);
-    S3.uFloodOn.value = I > 0 ? floodPart / I : 0;
+    // (with the overhead key handed to the towers' own lights there is no key left, but the floodlights'
+    // fill, map and towers must still be on: all of it is floodlight then)
+    S3.uFloodOn.value = I > 1e-6 ? floodPart / I : ((state.nightK || 0) > 0.01 ? 1 : 0);
+  }
+  function towerFill(ambI) {
+    const S3 = F1.R3S.U;
+    // (the fill comes from the towers themselves, each lighting what faces it and fading with distance;
+    // a share stays even, the light bounced off the track and the run-off. Night tab)
+    { const FBt = state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
+      S3.uFloodBounce.value = FBt ? bo : 1;
+      if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * FBt.norm * tk); }
+      else { S3.uTowerI.value.setRGB(0, 0, 0); S3.uTowerGrid.value.w = 0; } }
   }
   function applyTod(race) {
     const h = todHour(race);
@@ -1785,6 +1828,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const I = sunI + keyI;
     T0.sd = _sd.clone(); T0.fd = _fd.clone(); T0.sunC = sunC;
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
+    towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     S3.uLiftK.value = Math.min(1, skyR); S3.uLiftF.value = ambI / Math.max(1e-6, skyDef);
     S3.uFloodEnv.value = 1 - U.smooth((e + 8) / 8); // (the probe's light is the venue's, not the sky's: it stays on the circuit)
@@ -1858,6 +1902,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (FB.grp.userData.beaconMat) FB.grp.userData.beaconMat.uniforms.uK.value = 3 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       if (FB.grp.userData.farMat) FB.grp.userData.farMat.uniforms.uK.value = 0.5 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       S3.uFloodMap.value = FB.tex; S3.uFloodBox.value.copy(FB.box); S3.uFloodH.value.copy(FB.hgt);
+      towerFill(ambI);
     }
     // the light probe, when the hour has moved it far enough
     const ek = e >= 10 ? 'h' + Math.round(e / (e > 24 ? 4 : 1.5)) : 'p' + Math.round(e * 2) + '_' + Math.round(fl * 10);

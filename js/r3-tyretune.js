@@ -34,6 +34,8 @@
     { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightKey', label: 'Overhead share (direct light from above; the rest is fill)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4, sun: true },
     { group: 'Night: floodlights', key: 'nightKeyEl', label: 'Overhead light height (deg)', type: 'f', min: 20, max: 90, step: 1, def: 85, sun: true },
+    { group: 'Night: floodlights', key: 'nightBounce', label: 'Even fill (bounced light; the rest comes from the towers themselves)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
+    { group: 'Night: floodlights', key: 'nightTowerFill', label: 'Light from each tower (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightFill', label: 'Fill from many towers (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightShadow', label: 'Full shadow maps from the overhead light (1 on: slower)', type: 'f', min: 0, max: 1, step: 1, def: 0, sun: true },
     { group: 'Night: towers', key: 'nightTowers', label: 'The towers as lights of their own: share of the floodlights\u2019 direct light (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.8, sun: true },
