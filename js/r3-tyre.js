@@ -25,20 +25,25 @@
   const F1 = G.F1, THREE = G.THREE, TAU = Math.PI * 2;
   const SIZE = { F: { R: 0.3525, hw: 0.14 }, R: { R: 0.355, hw: 0.1875 } };
   const ART_R = 0.36, TYK = 1 / (2 * ART_R); // the texture spans the wheel out to ART_R
-  const LEVEL = [{ n: 64, up: 9, lo: 5 }, { n: 28, up: 4, lo: 2 }, { n: 20, up: 3, lo: 1 }];
-  // The upper section (tread, shoulder and upper sidewall) is a superellipse with its own exponent each
-  // way: across the tread Q_TREAD (higher: flatter tread), down the sidewall P_SIDE (2: the sidewall
-  // bows as an ellipse does). The lower sidewall goes on as a quarter ellipse down to the bead.
-  const Q_TREAD = 4.2, P_SIDE = 2.1, BULGE = 0.5; // (BULGE: where the widest point sits, the share of the way down from tread to bead)
+  const LEVEL = [{ n: 64, up: 12, lo: 5 }, { n: 28, up: 5, lo: 2 }, { n: 20, up: 3, lo: 1 }];
+  // The section, after the 2026 rear tyre seen end on: the tread a little crowned across its middle
+  // (CROWN lower at the edge of the flat, TREAD_FLAT of the half width), rolling over a big round
+  // shoulder (a quarter superellipse of exponent P_SHOULDER, 2 an ellipse) that bows on out into the
+  // sidewall's widest point, BULGE of the way down from tread to bead; below it the sidewall is a near
+  // flat face (where the lettering sits, exponent P_LOWER: higher, flatter) that curls in at the bead.
+  // (Until 2026-12-02 a superellipse with a flat tread and a tight corner, its lower sidewall a cone.)
+  const TREAD_FLAT = 0.6, CROWN = 0.005, P_SHOULDER = 2.0, P_LOWER = 2.6, BULGE = 0.7;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
-    const rm = R - BULGE * (R - rb), A = R - rm;
-    // the upper part, densely, then picked out evenly by length plus turning (the shoulder gets most)
-    const D = 240, pts = [];
-    for (let i = 0; i <= D; i++) {
-      const t = (i / D) * Math.PI / 2, c = Math.cos(t), s = Math.sin(t);
-      pts.push([rm + A * Math.pow(c, 2 / P_SIDE), hw * Math.pow(s, 2 / Q_TREAD)]);
+    const rm = R - BULGE * (R - rb), zt = TREAD_FLAT * hw, rt = R - CROWN, A = rt - rm, B = hw - zt;
+    // the upper part, densely (the crowned tread, then the shoulder), then picked out evenly by length
+    // plus turning (the shoulder gets most)
+    const D = 240, DT = 60, pts = [];
+    for (let i = 0; i < DT; i++) { const u = i / DT; pts.push([R - CROWN * u * u, zt * u]); }
+    for (let i = 0; i <= D - DT; i++) {
+      const t = (i / (D - DT)) * Math.PI / 2, c = Math.cos(t), s = Math.sin(t);
+      pts.push([rm + A * Math.pow(c, 2 / P_SHOULDER), zt + B * Math.pow(s, 2 / P_SHOULDER)]);
     }
     const w = [0];
     for (let i = 1; i <= D; i++) {
@@ -56,11 +61,11 @@
       out.push([pts[i][0] + (pts[j][0] - pts[i][0]) * f, pts[i][1] + (pts[j][1] - pts[i][1]) * f]);
     }
     out[0] = [R, 0]; out[up] = [rm, hw];
-    // the lower sidewall: a quarter ellipse down to the bead, so it keeps bowing and curls in behind
-    // the rim flange at the end (spaced finer toward the bead, where it turns fastest)
+    // the lower sidewall: a near flat face down from the widest point that curls in behind the rim
+    // flange at the end (spaced finer toward the bead, where it turns fastest)
     for (let k = 1; k <= lo; k++) {
       const t = Math.sin((k / lo) * Math.PI / 2);
-      out.push([rm - (rm - rb) * t, zr + (hw - zr) * Math.sqrt(Math.max(0, 1 - t * t))]);
+      out.push([rm - (rm - rb) * t, zr + (hw - zr) * Math.pow(Math.max(0, 1 - Math.pow(t, P_LOWER)), 1 / P_LOWER)]);
     }
     // normals from the tangent (central differences), pointing out of the tyre
     return out.map((p, i) => {
@@ -274,6 +279,15 @@
     ['Pinholes', 'holeShare', 'Share of cells with a hole', 0, 1, 0.01, 0.3],
     ['Pinholes', 'holeSize', 'Hole radius (m)', 0, 0.004, 0.0001, 0.0015],
     ['Pinholes', 'holeDark', 'Hole darkness', 0, 1, 0.01, 0.55],
+    // the mould's seam round the middle of a new tread: a fine ridge, worn off in the first laps
+    // (fading out between two levels of the tyre's wear, 0 new to 1 spent)
+    ['Seam', 'seamOn', 'Centre seam strength (0 off)', 0, 1, 0.01, 1],
+    ['Seam', 'seamWidth', 'Width (mm)', 0.2, 8, 0.1, 1.5],
+    ['Seam', 'seamBump', 'Ridge height (mm)', 0, 2, 0.01, 0.3],
+    ['Seam', 'seamTone', 'Shade (below 0 darker, above lighter)', -1, 1, 0.01, 0.25],
+    ['Seam', 'seamRough', 'Roughness change (below 0 shinier)', -0.5, 0.5, 0.01, -0.08],
+    ['Seam', 'seamFadeFrom', 'Starts fading at wear', 0, 0.5, 0.001, 0.003],
+    ['Seam', 'seamFadeTo', 'Gone at wear (about 0.012 a lap)', 0, 0.5, 0.001, 0.03],
   ].map(([group, key, label, a, b, c, def]) => (a === 'c' ? { group, key, label, type: 'c', def } : { group, key, label, type: 'f', min: a, max: b, step: c, def }));
   const DEFAULTS = Object.fromEntries(SCHEMA.map(d => [d.key, d.def]));
   const U = Object.fromEntries(SCHEMA.map(d => ['uT_' + d.key, { value: d.type === 'c' ? new THREE.Color(d.def) : d.def }]));
@@ -396,6 +410,13 @@
         '  float tyRv = (tyR(tyCs, uT_kWearRough, vTyP.z * uT_kWearRough * 0.44 + 43.0) - 0.5) * 2.0 * uT_wearRoughVar * smoothstep(uT_wearRoughFrom, uT_wearRoughFrom + uT_wearRoughFade, tyScr)',
         '    + (tyR(tyCs, uT_kWearRough2, vTyP.z * uT_kWearRough2 * 0.44 + 91.0) - 0.5) * 2.0 * uT_wearRoughVar2 * smoothstep(uT_wearRoughFrom2, uT_wearRoughFrom2 + uT_wearRoughFade, tyScr);',
         '  float tyHt = (uT_wearBump * tyScrA * (tyTex - 0.5) * tyFt + uT_grainBump * tyGrA * (tyRid - 0.5) * tyFg - uT_blisterBump * tyBlA * tyPit * tyFb) * 0.0004;',
+        // the mould's centre seam: a fine raised ridge round the middle of the tread, there while the tyre
+        // is new and worn off as its wear passes the panel's two levels; shade and shine as a hairline
+        // where it is finer than a pixel, its relief only where it is wide enough to show
+        '  float tySw0 = max(uT_seamWidth * 0.0005, 1e-5), tySa = abs(vTyP.z) / tySw0, tySaa = fwidth(vTyP.z) / tySw0;',
+        '  float tySeam = uT_seamOn * tyTread * (1.0 - smoothstep(uT_seamFadeFrom, max(uT_seamFadeTo, uT_seamFadeFrom + 0.001), tyW));',
+        '  float tySeamC = tySeam * (1.0 - smoothstep(1.0 - tySaa, 1.0 + tySaa, tySa)) / max(1.0, tySaa);',
+        '  tyHt += uT_seamBump * 0.001 * tySeam * max(0.0, 1.0 - tySa * tySa) * (1.0 - smoothstep(0.5, 1.5, tySaa));',
         // the tread's pinholes (vents from the mould): a few in every cell of a grid round the tyre
         '  vec2 tyQ = vec2(atan(vTyP.y, vTyP.x) * 19.0986, tyZn * 5.0), tyI = floor(tyQ), tyF = fract(tyQ) - 0.5;',
         '  vec2 tyO = vec2(tyH(vec3(tyI, 7.7)), tyH(vec3(tyI, 9.3))) - 0.5;',
@@ -407,6 +428,7 @@
         '  tyTr = mix(tyTr, uT_scrubCol, tyScrA * uT_wearTint);',
         '  tyTr *= 1.0 + uT_grainDepth * tyGrA * (tyRid - 0.45) * tyFg;',
         '  tyTr *= 1.0 - uT_blisterDark * tyBlA * tyPit * tyFb;',
+        '  tyTr *= 1.0 + uT_seamTone * tySeamC;',
         '  vec3 tyCol = mix(tySw, tyTr, tyTread) * (1.0 + uT_emboss * tyA.b) * (1.0 - uT_holeDark * tyHole);',
         // the compound's paint (dulled by dust as the tyre wears) and the label
         '  tyCol = mix(tyCol, uTyComp * uT_paint * (1.0 - uT_paintDust * tyW * tyDust), clamp(tyA.r, 0.0, 1.0));',
@@ -417,7 +439,7 @@
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
         '  roughnessFactor = mix(uT_rough + uT_roughSide + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
-        '  roughnessFactor = clamp(mix(roughnessFactor, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
+        '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
       ].join('\n'))
       // (a floor of light, added last, after the car's shade and occlusion: the rubber is near black,
       // and under a building the wheel went pitch black while the paint round it did not. It is a
