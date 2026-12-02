@@ -232,26 +232,26 @@
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 1],
     ['Shade', 'fill', 'Light floor in shade (added)', 0, 0.3, 0.002, 0.004],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
-    ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0012],
+    ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
     ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#2b2b2b'],
     ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#2b2b2b'],
     ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#0a0a0b'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
-    ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0.24],
+    ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
     // of colour: the moulded skin goes, the rubber turns rough and dull with a fine torn texture
-    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 2.5],
+    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 1],
     ['Wear: amount', 'scrub', 'Overall strength', 0, 2, 0.01, 2],
     // where across the tread the wear shows: -1 the inner shoulder (toward the car), 0 the middle,
     // 1 the outer shoulder; full wear between the two edges, fading out past them over the softness
     ['Wear: amount', 'wearInner', 'Worn area: inner edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -1],
-    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -0.22],
-    ['Wear: amount', 'wearSoft', 'Worn area: border softness', 0.01, 1.5, 0.01, 1.24],
+    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, 0.09],
+    ['Wear: amount', 'wearSoft', 'Worn area: border softness', 0.01, 1.5, 0.01, 0.57],
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
-    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.05],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.24],
     ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0.09],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
     ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0.83],
