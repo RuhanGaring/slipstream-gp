@@ -1162,6 +1162,16 @@
   // (the circuit first: a premade town circuit is built on a worker, js/gen2pool.js track)
   const trackFor = id => (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : Promise.resolve().then(() => Race.getTrack(id)));
   const lookOf = id => Tracks.lookOf(Race.getTrack(id));
+  // Race setup's weather into the race's: weather 'dry' (the circuit's own sky), 'sunny', 'cloudy',
+  // 'rain' or 'mixed' (the older 'light' and 'heavy' are rain at 0.4 and 0.9); cloud the cover chosen
+  // (null: the circuit's own); rainLv how hard it rains
+  function wxCfg(R, rainOk) {
+    let k = R.weather || 'dry', lv = R.rainLv;
+    if (k === 'light' || k === 'heavy') { if (lv == null) lv = k === 'light' ? 0.4 : 0.9; k = 'rain'; }
+    if (!rainOk && (k === 'rain' || k === 'mixed')) k = 'cloudy';
+    const cloud = k === 'sunny' ? 0 : k === 'cloudy' ? (R.cloudLv == null ? 0.75 : +R.cloudLv) : null;
+    return { weather: k, cloud, rainLv: lv == null ? 0.6 : +lv };
+  }
   const venueFor = id => trackFor(id).then(() => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(lookOf(id)) : null));
   // The circuit the player most likely races next: the next round of the championship or career
   // last played, else the last race's circuit, else Kestrel (the first race). The boot builds it
@@ -1520,7 +1530,10 @@
     assists.crash = R.crash === 'beam' ? 'beam' : 'std';
     if (!o.spectate) Object.assign(assists, help);
     return {
-      mandatory: R.mandatory !== false, weather: sim && o.mode !== 'tt' ? R.weather || 'dry' : 'dry', safetyCar: R.safetyCar || 'on',
+      mandatory: R.mandatory !== false, safetyCar: R.safetyCar || 'on',
+      // the weather (Race setup > Weather): the sky (the circuit's own, sunny, or cloudy with its cover)
+      // in every mode; rain, set or changeable, in simulation races only (as before)
+      ...wxCfg(R, sim && o.mode !== 'tt'),
       // the physics model (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2): the overhaul by
       // default since 2026-12-02, the earlier tuned physics only when chosen
       phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? 'classic' : 'v2',

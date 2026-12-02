@@ -1046,7 +1046,20 @@
       add(optRow('Time of day', 'The hour the race starts. At dusk and at night the circuit\'s floodlights are on', TOD_H, () => (R.tod == null ? 'track' : R.tod), v => { R.tod = v; updSummary(); }, TOD_NAME), sec);
       add(optRow('Time passes', 'How fast the clock runs during the session: a long race can go from sunset into the night', [0, 1, 10, 30, 60], () => +R.todRate || 0, v => { R.todRate = v; updSummary(); }, v => (v ? (v === 1 ? 'REAL TIME' : v + 'x') : 'STOPPED')));
     };
-    if (!sim) addTod('Conditions');
+    // the weather: the sky (the circuit's own, sunny, or cloudy at a cover) and, in simulation races,
+    // rain at a strength or a changeable day (the older 'light' and 'heavy' read as rain at 0.4 and 0.9)
+    const WX_NAME = { dry: 'CIRCUIT SKY', sunny: 'SUNNY', cloudy: 'CLOUDY', rain: 'RAIN', mixed: 'CHANGEABLE' };
+    const wxGet = () => (R.weather === 'light' || R.weather === 'heavy' ? 'rain' : R.weather || 'dry');
+    const CLOUD_LV = [0.25, 0.5, 0.75, 1], CLOUD_NAME = { 0.25: 'LIGHT', 0.5: 'HALF', 0.75: 'MOSTLY CLOUDY', 1: 'OVERCAST' };
+    const RAIN_LV = [0.2, 0.4, 0.6, 0.8, 1], RAIN_NAME = { 0.2: 'DRIZZLE', 0.4: 'LIGHT', 0.6: 'MODERATE', 0.8: 'HEAVY', 1: 'STORM' };
+    const addWx = rainOk => {
+      const kinds = rainOk ? ['dry', 'sunny', 'cloudy', 'rain', 'mixed'] : ['dry', 'sunny', 'cloudy'];
+      add(optRow('Weather', rainOk ? 'The sky of the circuit, sunny, cloudy, rain, or a changeable day' : 'The sky of the circuit, sunny or cloudy', kinds,
+        () => { const k = wxGet(); return kinds.includes(k) ? k : 'cloudy'; }, v => { if (v === 'rain' && R.rainLv == null) R.rainLv = R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6; R.weather = v; updSummary(); }, v => WX_NAME[v]));
+      add(optRow('Cloud cover', 'How much of the sky is cloud when the weather is cloudy', CLOUD_LV, () => (R.cloudLv == null ? 0.75 : R.cloudLv), v => { R.cloudLv = v; updSummary(); }, v => CLOUD_NAME[v]));
+      if (rainOk) add(optRow('Rain intensity', 'How hard it rains when the weather is rain', RAIN_LV, () => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv), v => { R.rainLv = v; updSummary(); }, v => RAIN_NAME[v]));
+    };
+    if (!sim) { addTod('Conditions'); addWx(false); }
     if (sim) {
       add(optRow('Starting tyre', 'Auto takes what the engineer would, and rain tyres on a wet grid', ['auto', 'S', 'M', 'H'], () => R.compound, v => { R.compound = v; updSummary(); }, v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name)), 'Car');
       if (kind !== 'spectate') {
@@ -1055,7 +1068,7 @@
         add({ el: ed, activate: () => { R.setupOn = true; go('carsetup'); } });
       }
       addTod('Conditions');
-      if (kind !== 'tt') add(optRow('Weather', 'Dry, light or heavy rain, or a changeable day', ['dry', 'light', 'heavy', 'mixed'], () => R.weather || 'dry', v => { R.weather = v; updSummary(); }, v => v.toUpperCase()));
+      addWx(kind !== 'tt');
       if (kind !== 'tt') add(optRow('Safety car', 'A crash can bring it out', ['on', 'off', 'always'], () => R.safetyCar || 'on', v => { R.safetyCar = v; }, v => v.toUpperCase()));
       if (kind !== 'tt') add(optRow('Mandatory pit stop', 'Use two compounds in races of 5 laps or more', [true, false], () => R.mandatory !== false, v => { R.mandatory = v; }, v => (v ? 'ON' : 'OFF')));
       if (kind !== 'spectate') add(optRow('ABS', 'Prevents wheel lock under braking', [true, false], () => R.abs, v => { R.abs = v; }, v => (v ? 'ON' : 'OFF')), 'Assists');
@@ -1086,7 +1099,8 @@
       const t = Data.TEAMS[flow.team || 0], d = t.drivers[flow.driver || 0];
       const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.DEFS[0];
       teamVars(sum, t);
-      const wx = { dry: 'Dry', light: 'Light rain', heavy: 'Heavy rain', mixed: 'Changeable' }[R.weather || 'dry'];
+      const wk = wxGet(), wx = wk === 'rain' ? RAIN_NAME[R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv].toLowerCase().replace(/^./, c => c.toUpperCase()) + ' rain'
+        : wk === 'cloudy' ? 'Cloudy, ' + CLOUD_NAME[R.cloudLv == null ? 0.75 : R.cloudLv].toLowerCase() : { dry: 'Circuit sky', sunny: 'Sunny', mixed: 'Changeable' }[wk];
       info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${def.name}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${def.country.toUpperCase()}</span></div></div><canvas></canvas></div>`
           : `<div class="wk-trk"><div><div class="wk-nm">${F1.Tracks.DEFS.length} rounds</div><div class="wk-ct"><span>${F1.Tracks.DEFS.map(x => x.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
         ${kind === 'spectate' ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
@@ -1095,7 +1109,7 @@
           ${kind === 'weekend' || kind === 'champ' ? `<div><span>Format</span><b>${{ race: 'Race only', quali: 'Qualifying, race', full: 'Practice, qualifying, race' }[kind === 'champ' ? R.chFmt || 'race' : R.wkFmt || 'full']}</b></div>` : ''}
           ${kind !== 'tt' ? `<div><span>Distance</span><b>${R.laps} laps</b></div><div><span>${kind === 'spectate' ? 'Field' : 'Opponents'}</span><b>${kind === 'spectate' ? R.field : R.field - 1}, ${Data.DIFFICULTY[R.difficulty].name.toLowerCase()}</b></div>` : ''}
           ${sim ? `<div><span>Tyre</span><b class="c-${R.compound}">${R.compound === 'auto' ? 'auto' : F1.Car.COMPOUNDS[R.compound].name.toLowerCase()}</b></div>` : ''}
-          ${sim && kind !== 'tt' ? `<div><span>Weather</span><b>${wx}</b></div>` : ''}
+          <div><span>Weather</span><b>${wx}</b></div>
           ${sim && kind !== 'spectate' ? `<div><span>Car setup</span><b>${R.setupOn ? 'Custom' : 'Default'}</b></div>` : ''}
         </div>`;
       const cv = info.querySelector('canvas');

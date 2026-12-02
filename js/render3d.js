@@ -35,7 +35,7 @@
       ridge: ['#b3a07c', '#9a8a68', '#7f7258'], ridgeH: 45, jag: 3 },
   };
 
-  let renderer = null, scene, camera, sun, hemi, skyMesh, skyMat, envScene, pmrem, envRT = null;
+  let renderer = null, scene, camera, sun, hemi, skyMesh, skyMat, deckMesh = null, deckMat = null, envScene, pmrem, envRT = null;
   let W = 1, H = 1;
   let sortFrame = 0; // (the opaque sort's cache of program ids, renewed each frame)
   const state = { tr: null, look: null, root: null, gantry: [], cache: new Map(), water: null, tvCams: [] };
@@ -692,6 +692,31 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
   // ---------- init ----------
   const SKY_VS = 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  // The chosen weather's cloud (Race setup > Weather, cloudy or rain): a deck of cloud drawn over the
+  // circuit's photographed sky, as much of it as the cover, grey-white where the light comes through
+  // and darker at the base, darker still in rain, thinning into the haze at the horizon
+  const DECK_FS = [
+    'uniform float cover; uniform float time; uniform float rain; uniform vec3 lit; uniform vec3 base; uniform vec3 haze; uniform vec3 sunDir;',
+    'varying vec3 vDir;',
+    'float dh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }',
+    'float dn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(mix(dh(i), dh(i + vec2(1.0, 0.0)), f.x), mix(dh(i + vec2(0.0, 1.0)), dh(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    'float dfbm(vec2 p){ float s = 0.0, a = 0.5; mat2 m = mat2(0.8, -0.6, 0.6, 0.8); for (int k = 0; k < 5; k++){ s += a * dn(p); p = m * p * 2.03 + 11.7; a *= 0.5; } return s; }',
+    'void main(){',
+    '  vec3 d = normalize(vDir); if (d.y <= 0.0) discard;',
+    '  vec2 uv = d.xz / (d.y + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);',
+    '  float n = dfbm(uv), n2 = dfbm(uv * 2.3 + 5.1);',
+    '  float e0 = 1.0 - cover * 1.05;',
+    '  float cl = smoothstep(e0, e0 + 0.28 + 0.2 * (1.0 - cover), n * 0.75 + n2 * 0.25 + 0.12 * cover);',
+    '  float sh = smoothstep(0.35, 0.85, n2) * (0.5 + 0.5 * cover);', // (the thicker parts darker beneath)
+    '  float s = pow(max(dot(d, sunDir), 0.0), 8.0) * (1.0 - cover);',
+    '  vec3 c = mix(lit * (1.0 + 0.5 * s), base, sh) * (1.0 - 0.4 * rain);',
+    '  float h = smoothstep(0.0, 0.22, d.y);',
+    '  c = mix(haze, c, h);',
+    '  gl_FragColor = vec4(c, clamp(cl, 0.0, 1.0) * mix(0.55, 0.97, h) * min(1.0, cover * 4.0));',
+    '  #include <tonemapping_fragment>',
+    '  #include <colorspace_fragment>',
+    '}'].join('\n');
   const SKY_FS = [
     'uniform vec3 top; uniform vec3 hor; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float cloud; uniform float haze; uniform float time; uniform float glow;',
     'uniform float alpha; uniform float gain; uniform float night; uniform float stars; uniform vec3 moonDir; uniform vec3 cloudCol;',
@@ -962,6 +987,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     skyMesh.renderOrder = -10; skyMesh.frustumCulled = false;
     if (POT) skyMesh.scale.setScalar(FAR / 9000 * 0.75); // inside the shorter far plane (setView keeps it there)
     scene.add(skyMesh);
+    deckMat = new THREE.ShaderMaterial({
+      uniforms: { cover: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: SKY_VS, fragmentShader: DECK_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    });
+    deckMesh = new THREE.Mesh(new THREE.SphereGeometry(8800, 32, 16), deckMat);
+    deckMesh.renderOrder = -9; deckMesh.frustumCulled = false; deckMesh.visible = false;
+    deckMesh.scale.copy(skyMesh.scale);
+    scene.add(deckMesh);
     envScene = new THREE.Scene();
     envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMat));
     pmrem = new THREE.PMREMGenerator(renderer);
@@ -1101,6 +1135,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const far = Math.max(800, Math.min(POT ? 3000 : 20000, GFX.viewDist || FAR));
     if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
     skyMesh.scale.setScalar(Math.min(1, far / 9000 * 0.75));
+    if (deckMesh) deckMesh.scale.copy(skyMesh.scale);
     if (state.look) {
       // (times the circuit's own haze, applyLook: without it any change of settings mid-session
       // cleared a harbour town's air)
@@ -1277,7 +1312,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // Overcast: the cloud spreads the sun over the sky, so the direct light (and its hard shadow)
     // fades with the cover and comes back as soft skylight from above; rain adds to it. Under a
     // clear sky (cloud under about 0.45) nothing changes.
-    const L = state.look || {}, oc = U.clamp(U.smooth(((L.cloud || 0) - 0.45) / 0.3) + 0.9 * k, 0, 1);
+    // (the weather chosen in Race setup: cfg.cloud 0 a clear sky, up to 1 overcast; null the circuit's own)
+    const cfg = wx && wx.cfg, cov = cfg && cfg.cloud != null ? +cfg.cloud : null;
+    const L = state.look || {}, oc = U.clamp((cov != null ? U.smooth((cov - 0.15) / 0.85) : U.smooth(((L.cloud || 0) - 0.45) / 0.3)) + 0.9 * k, 0, 1);
+    // the cloud drawn over the photographed sky: the cover chosen, and in rain at least the rain's
+    const dk = Math.max(cov || 0, Math.min(1, k * 1.1)), gk = Math.max(k, 0.55 * (cov || 0));
+    state.deckS = (state.deckS || 0) + (dk - (state.deckS || 0)) * a;
     sun.intensity = B.sunI * (1 - 0.8 * k) * (1 - 0.88 * oc);
     if (state.todOn) { const fp = (B.floodKey || 0) * (1 - 0.15 * k); todKey(sun.intensity, fp); sun.intensity += fp; }
     // (a harbour town's shade is filled by its pale sky and by the sun thrown back off stucco and
@@ -1292,15 +1332,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     if (state.todOn && state.tod0 && state.tod0.sunC) S3.uSunOnly.value.copy(state.tod0.sunC).multiplyScalar(state.todSunPart || 0); else S3.uSunOnly.value.copy(S3.uSunCol.value);
     S3.uFogDensity.value = B.fogD * (1 + 0.9 * k);
-    S3.uFogCol.value.copy(B.fog).lerp(WX_GREY, 0.35 * k);
+    S3.uFogCol.value.copy(B.fog).lerp(WX_GREY, 0.35 * gk);
     if (scene.fog) { scene.fog.density = B.fogD * (1 + 0.9 * k); scene.fog.color.copy(S3.uFogCol.value); }
-    if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * k);
+    if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * gk);
+    if (deckMesh) {
+      deckMesh.visible = state.deckS > 0.02 && !(skyMat.uniforms.night.value > 0.5);
+      if (deckMesh.visible) {
+        const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
+        du.haze.value.copy(S3.uFogCol.value);
+        du.lit.value.copy(S3.uFogCol.value).lerp(WX_WHITE, 0.25).multiplyScalar(1.15 * (1 - 0.25 * state.deckS));
+        du.base.value.copy(S3.uFogCol.value).lerp(WX_GREY, 0.5).multiplyScalar(0.75);
+      }
+    }
     S3.uWet.value = state.wetS;
     F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null);
-    state.wxExp = 1 - 0.18 * k;
+    state.wxExp = 1 - 0.18 * gk;
     if (state.wx) state.wx.update(k, camera, dt, clock, S3.uFogCol.value);
   }
-  const WX_GREY = new THREE.Color(0.28, 0.3, 0.33), WX_C = new THREE.Color(), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
+  const WX_GREY = new THREE.Color(0.28, 0.3, 0.33), WX_WHITE = new THREE.Color(1, 1, 1), WX_C = new THREE.Color(), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
 
   // ---------- time of day ----------
   // The race's clock (Race setup > Time of day: race.cfg.tod is 'track' for the circuit's own light or
@@ -7756,6 +7805,7 @@ void main() {
     // sky follows the camera; shadows follow the point of interest
     skyMesh.position.copy(camera.position);
     skyMat.uniforms.time.value = clock;
+    if (deckMesh) { deckMesh.position.copy(camera.position); deckMat.uniforms.time.value = clock; }
     if (state.grass && state.grass.visible) F1.R3Grass.update(state.grass, camera, clock);
     F1.R3S.U.uWindT.value = clock; // the same gusts on the ground as in the 3D grass
     // the sun: a direction (its light needs no position); its shadow comes from the cascades,

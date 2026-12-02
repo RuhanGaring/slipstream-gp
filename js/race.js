@@ -1232,6 +1232,7 @@
     const kind = cfg.weather || 'dry', rng = race.rng, T = Math.max(150, race.laps * race.track.refLap);
     let key = [[0, 0]];
     if (kind === 'light') key = [[0, 0.4]];
+    else if (kind === 'rain') key = [[0, U.clamp(cfg.rainLv == null ? 0.6 : +cfg.rainLv, 0.05, 1)]];
     else if (kind === 'heavy') key = [[0, 0.9]];
     else if (kind === 'mixed') {
       if (rng() < 0.6) { const t1 = T * (0.18 + 0.3 * rng()), pk = 0.45 + 0.5 * rng(), hold = T * (0.25 + 0.3 * rng()); key = [[0, 0], [t1, 0], [t1 + 45, pk], [t1 + 45 + hold, pk], [t1 + 105 + hold, rng() < 0.5 ? 0 : pk * 0.3]]; }
@@ -1298,7 +1299,7 @@
   function makeSafetyCar(race, cfg) {
     race.sc = { state: 'none', fired: false, x: 0, y: 0, h: 0, vis: false, v: 0, dist: 0 };
     if (cfg.safetyCar === 'off' || race.mode === 'tt' || race.laps < 3) return;
-    const wetter = cfg.weather === 'heavy' || cfg.weather === 'mixed';
+    const wetter = cfg.weather === 'heavy' || cfg.weather === 'mixed' || (cfg.weather === 'rain' && cfg.rainLv >= 0.7);
     if (race.rng() > (cfg.safetyCar === 'always' ? 2 : (wetter ? 0.9 : 0.65) * Math.min(1, race.laps / 12))) return;
     race.sc.at = race.laps * race.track.refLap * (0.22 + 0.38 * race.rng());
   }
