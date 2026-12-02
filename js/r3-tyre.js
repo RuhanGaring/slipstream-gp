@@ -31,19 +31,19 @@
   // from ARC_FROM of the half width the shoulder falls away in one arc (CROWN lower at the edge in
   // all), the edge at EDGE of the half width.
   // There the tread meets the sidewall at an angle, a crease rounded over FILLET metres: the sidewall
-  // (the glossy band with the lettering, which shows from in front) bows on out to its widest point,
-  // BULGE of the way down from tread to bead, then is a near flat face (exponent P_LOWER) that curls
-  // in at the bead. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
+  // (the glossy moulded face with the lettering) leaves it down and outward and bulges out, one convex
+  // curve, to its widest point WIDEST of the way from the bead up to the crease, then curls back in to
+  // the bead (exponent P_LOWER), as the 2026 photos show it. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
   // (the top of the tread traced from the photo and smoothed: TOP_A x (z / half width)^TOP_P lower,
   // 13 mm down at 0.72 of the half width on the rear; past ARC_FROM the shoulder's arc adds the rest)
-  const EDGE = 0.88, CROWN = 0.034, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, BULGE = 0.9, SIDE_OUT = 0.6, SIDE_UP = 0.1, FILLET = 0.005, P_LOWER = 2.6;
+  const EDGE = 0.88, CROWN = 0.034, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, WIDEST = 0.5, SIDE_OUT = 0.45, SIDE_UP = 0.55, FILLET = 0.005, P_LOWER = 2.2;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
-    const k = hw / 0.1875, zE = EDGE * hw, cr = CROWN * k, rm = R - BULGE * (R - rb);
-    const E = [R - cr, zE], dr = E[0] - rm, dz = hw - zE;
-    // the upper part, densely: the crowned tread, then the sidewall out to its widest point (a cubic
-    // from the tread's edge, leaving it steeply down, arriving upright)
+    const k = hw / 0.1875, zE = EDGE * hw, cr = CROWN * k;
+    const E = [R - cr, zE], rm = rb + WIDEST * (E[0] - rb), dr = E[0] - rm, dz = hw - zE;
+    // the upper part, densely: the crowned tread, then the sidewall bulging out to its widest point half
+    // way down to the bead (a cubic from the crease, leaving it down and outward, arriving upright)
     const D = 240, DT = 120, raw = [];
     const ta = TOP_A * k, extra = cr - ta * Math.pow(EDGE, TOP_P);
     const dropAt = zs => ta * Math.pow(zs, TOP_P) + (zs > ARC_FROM ? extra * Math.pow((zs - ARC_FROM) / (EDGE - ARC_FROM), P_ARC) : 0);
