@@ -130,7 +130,15 @@
 
   const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _c = new THREE.Vector3(), _o = new THREE.Vector3(), _up = new THREE.Vector3();
   // fit the slices to the camera; sunDir points toward the sun
+  // night under the floodlights (js/render3d.js applyTod): no sun to cast a shadow, so the maps are not
+  // drawn at all and every point reads as lit (r3ShadowEnd ~0: past the shadows' reach everywhere)
+  function setOff(b) { if (S.off === !!b) return; S.off = !!b; force = true; }
   function update(camera, sunDir) {
+    if (S.off) {
+      for (const l of S.all) if (l.shadow) l.shadow.needsUpdate = false;
+      U.r3ShadowEnd.value = 0.001;
+      return;
+    }
     if (!S.on || !camera.isPerspectiveCamera) return;
     { const l0 = S.lights[0], sc = l0.shadow.camera; U.r3Pcss.value.set(Math.max(1, sc.far - sc.near), Math.max(1e-4, (sc.right - sc.left) / l0.shadow.mapSize.x)); }
     const ends = S.q.ends;
@@ -421,5 +429,5 @@
 
   // shadow-casting lights in use; their count is baked into every lit shader
   function casters() { return S.on ? S.q.n + (S.q.n > 1 ? S.q.n - 1 : 0) : 0; }
-  F1.R3Shadow = { SHADOW_ONLY, CAR_FN, setSoften, casters, init, setQuality, update, lightsChunk, PARS, U, S, OCC_PARS, setCars };
+  F1.R3Shadow = { SHADOW_ONLY, CAR_FN, setSoften, setOff, casters, init, setQuality, update, lightsChunk, PARS, U, S, OCC_PARS, setCars };
 })(typeof window !== 'undefined' ? window : globalThis);

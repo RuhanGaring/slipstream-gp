@@ -26,6 +26,33 @@
     { group: 'Sun glare', key: 'glareBloom', label: 'Bloom (glow round bright light, x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.8 },
     { group: 'Sun glare', key: 'glareSky', label: 'Halo round the sun in the sky (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
     { group: 'Sun colour', key: 'sunFloodFrom', label: 'Floodlights take over below (deg)', type: 'f', min: 0, max: 14, step: 0.5, def: 4, sun: true },
+    // night (js/render3d.js applyTod), on the panel's Night tab: every value works live; the hour can be
+    // pinned at dusk, night or midnight there to look at it (night mode)
+    { group: 'Night: exposure', key: 'nightLv', label: 'Overall brightness (what the camera exposes for, x)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 0.5, sun: true },
+    { group: 'Night: exposure', key: 'nightAeMax', label: 'Auto exposure: most it opens up (x)', type: 'f', min: 0.5, max: 6, step: 0.05, def: 2.2, sun: true },
+    { group: 'Night: exposure', key: 'nightCity', label: 'Harbour town street lamps (x of circuit floodlights)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 0.84, sun: true },
+    { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightKey', label: 'Overhead share (direct light from above; the rest is fill)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4, sun: true },
+    { group: 'Night: floodlights', key: 'nightKeyEl', label: 'Overhead light height (deg)', type: 'f', min: 20, max: 90, step: 1, def: 85, sun: true },
+    { group: 'Night: floodlights', key: 'nightFill', label: 'Fill from many towers (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightShadow', label: 'Shadows from the floodlights (0 off: faster)', type: 'f', min: 0, max: 1, step: 1, def: 0, sun: true },
+    { group: 'Night: floodlights', key: 'nightSoft', label: 'Shadow softness when on (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightFar', label: 'Distant lamps and beacons (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: sky', key: 'nightSky', label: 'Night sky brightness (x)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.3, sun: true },
+    { group: 'Night: sky', key: 'nightStars', label: 'Stars (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
+    { group: 'Night: sky', key: 'nightHorizon', label: 'Floodlit glow on the horizon (x)', type: 'f', min: 0, max: 6, step: 0.01, def: 0.3, sun: true },
+    { group: 'Night: sky', key: 'nightHaze', label: 'Floodlit haze in the air (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: surfaces', key: 'nightGrass', label: 'Grass under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.58, sun: true },
+    { group: 'Night: surfaces', key: 'nightGrassGrey', label: 'Grass under floodlights: greyer by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
+    { group: 'Night: surfaces', key: 'nightGravel', label: 'Gravel under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
+    { group: 'Night: surfaces', key: 'nightBoards', label: 'Advertising boards glow (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: surfaces', key: 'nightCockpit', label: 'Cockpit lifted (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
+    { group: 'Night: picture', key: 'nightSat', label: 'Colour saturation lift', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
+    { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.12, sun: true },
+    { group: 'Night: picture', key: 'nightAO', label: 'Ambient occlusion (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.55, sun: true },
+    { group: 'Night: picture', key: 'nightContact', label: 'Contact shadow under the cars lighter by', type: 'f', min: 0, max: 0.5, step: 0.005, def: 0.05, sun: true },
+    { group: 'Night: picture', key: 'nightSmoke', label: 'Smoke and dust brightness (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     // the tunnel's reflections, as multipliers of the level they stand at now (1 = as it is): the car's paint and the tyres, by day
     // and by night (the two blend with the time of day). The tyres' value is their own brightness, whatever the car's is.
     { group: 'Tunnel reflections (x current)', key: 'tunCarDay', label: 'Car, by day', type: 'f', min: 0, max: 4, step: 0.01, def: 0.73 },
@@ -160,8 +187,8 @@
   const UIKEY = 'slip_tyretune_ui';
   const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['light', 'Light'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
-  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Grass/.test(d.group) ? 'grass'
+  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Grass/.test(d.group) ? 'grass'
     : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   const CSS = `
@@ -323,20 +350,30 @@
       pv.append(cr); pane.tyres.appendChild(pv);
     }
 
+    let syncNight = () => {};
     // Sun: the hour previewed (not saved): the race's clock pinned there, through G.__tod (js/render3d.js
     // todHour), so the light can be looked at from noon to sunset without waiting for it
     {
       const pv = el('div', 'tt-pv');
-      const row = el('div', 'tt-row', '<label>Preview hour</label><input type="range" min="4" max="20.5" step="0.05"><input type="number" step="0.1"><span></span>');
+      const row = el('div', 'tt-row', '<label>Preview hour</label><input type="range" min="0" max="24" step="0.05"><input type="number" step="0.1"><span></span>');
       const [rg, nb] = row.querySelectorAll('input');
       const off = el('button', null, 'Race clock'); off.title = 'Back to the time of day the race has';
-      const put = v => { G.__tod = v; rg.value = v; nb.value = +(+v).toFixed(2); rg.style.setProperty('--p', ((v - 4) / 16.5 * 100) + '%'); off.classList.toggle('tt-on', false); };
+      const put = v => { G.__tod = v; rg.value = v; nb.value = +(+v).toFixed(2); rg.style.setProperty('--p', (v / 24 * 100) + '%'); syncNight(); off.classList.toggle('tt-on', false); };
       rg.oninput = () => put(+rg.value); nb.onchange = () => { if (isFinite(+nb.value) && nb.value !== '') put(Math.max(0, Math.min(24, +nb.value))); };
-      off.onclick = () => { G.__tod = null; nb.value = ''; off.classList.add('tt-on'); };
-      if (G.__tod != null) put(G.__tod); else { rg.value = 12; rg.style.setProperty('--p', (8 / 16.5 * 100) + '%'); off.classList.add('tt-on'); }
+      off.onclick = () => { G.__tod = null; nb.value = ''; off.classList.add('tt-on'); syncNight(); };
+      if (G.__tod != null) put(G.__tod); else { rg.value = 12; rg.style.setProperty('--p', '50%'); off.classList.add('tt-on'); }
       const bar2 = el('div', 'tt-bar'); bar2.style.marginTop = '6px'; bar2.append(off);
-      const note2 = el('div', null, 'Pins the time of day to see the sun from noon to sunset (not saved).'); note2.style.cssText = 'color:#8a939e;margin-top:6px';
+      const note2 = el('div', null, 'Pins the time of day to look at the light at any hour (not saved).'); note2.style.cssText = 'color:#8a939e;margin-top:6px';
       pv.append(row, bar2, note2); pane.sun.appendChild(pv);
+      // the Night tab's night mode: the same pinned hour, at dusk, in the night or at midnight
+      const nv = el('div', 'tt-pv'), nbar = el('div', 'tt-bar');
+      const NM = [['Dusk 19:30', 19.5], ['Night 21:00', 21], ['Midnight', 0], ['Before dawn 04:30', 4.5]];
+      const nbs = NM.map(([t, h]) => { const b = el('button', null, t); b.onclick = () => put(h); nbar.appendChild(b); return [b, h]; });
+      const nOff = el('button', null, 'Race clock'); nOff.title = 'Back to the time of day the race has'; nOff.onclick = () => off.onclick(); nbar.appendChild(nOff);
+      const nNote = el('div', null, 'Night mode: pins the race to a night hour to set the values below live (not saved). Only in a race on a circuit with its light probe.'); nNote.style.cssText = 'color:#8a939e;margin-top:6px';
+      nv.append(nbar, nNote); pane.night.appendChild(nv);
+      syncNight = () => { for (const [b, h] of nbs) b.classList.toggle('tt-on', G.__tod === h); nOff.classList.toggle('tt-on', G.__tod == null); };
+      syncNight();
     }
     // the values: a section per group (on Cars, per group and team), a row per value
     const rows = [], secs = [];
@@ -401,7 +438,7 @@
       let any = false;
       for (const [id] of TABS) pane[id].style.display = q || ui.tab === id ? '' : 'none';
       chips.style.display = scopeRow.style.display = q ? 'none' : '';
-      for (const p of [pane.tyres, pane.sun]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
+      for (const p of [pane.tyres, pane.sun, pane.night]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
       for (const s of secs) {
         let n = 0;
         for (const r of s.items) { const ok = !q || r.text.includes(q); r.row.style.display = ok ? '' : 'none'; n += ok; }
