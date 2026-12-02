@@ -214,13 +214,16 @@
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
     ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.48],
-    ['Surface', 'roughSide', 'Sidewall: rougher by', -0.6, 0.4, 0.01, -0.6],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0],
     // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
     // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
-    ['Surface', 'spec', 'Specular strength (F0 x)', 0, 2, 0.01, 0.96],
+    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 0.96],
+    // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
+    // roughSide, an offset from the tread's roughness, is read into sideRough by set())
+    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.04],
+    ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 0.96],
+    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1.13],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
-    ['Surface', 'envSide', 'Sky reflection (sidewall: the glossy moulded rubber)', 0, 3, 0.01, 1.13],
     ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 0.15],
     ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
@@ -305,7 +308,7 @@
     ['Crease rings', 'ringN', 'Number of rings (0 off)', 0, 6, 1, 2],
     ['Crease rings', 'ringFirst', 'First ring from the crease (mm)', -40, 40, 0.1, -19],
     ['Crease rings', 'ringGap', 'Spacing (mm)', 0.5, 80, 0.1, 38],
-    ['Crease rings', 'ringWidth', 'Width (mm)', 0.1, 3, 0.05, 1],
+    ['Crease rings', 'ringWidth', 'Width (mm)', 0.1, 6, 0.05, 2.2],
     ['Crease rings', 'ringDepth', 'Groove depth (mm)', 0, 1.5, 0.01, 0.3],
     ['Crease rings', 'ringCol', 'Ring colour', 'c', 0, 0, '#000000'],
     ['Crease rings', 'ringShade', 'Ring colour strength', 0, 1, 0.01, 0.45],
@@ -323,6 +326,7 @@
   const values = Object.assign({}, DEFAULTS);
   // set some or all values (unknown keys ignored); the tyres change at once
   function set(o) {
+    if (o && o.roughSide != null && o.sideRough == null) o = Object.assign({}, o, { sideRough: Math.max(0.04, (o.rough != null ? +o.rough : values.rough) + +o.roughSide) });
     for (const d of SCHEMA) {
       if (!o || o[d.key] == null) continue;
       values[d.key] = d.type === 'c' ? String(o[d.key]) : +o[d.key];
@@ -477,7 +481,7 @@
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
-        '  roughnessFactor = mix(uT_rough + uT_roughSide + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
+        '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
         '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC + uT_ringRough * tyRing, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
       ].join('\n'))
       // (a floor of light, added last, after the car's shade and occlusion: the rubber is near black,
@@ -506,7 +510,7 @@
         '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
       ].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; material.specularColor *= uT_spec * tyWs; material.specularF90 *= uT_spec * tyWs; }')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 *= tySp; }')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide) * uT_envNight;\n#endif\n  iblIrradiance *= uT_envDiff;')
       // Roughness spreads the reflection, it does not take light away. The usual model (one bounce
       // off the surface's microscopic facets) loses the light that strikes a second facet: about half
