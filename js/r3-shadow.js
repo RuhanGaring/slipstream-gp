@@ -65,7 +65,7 @@
   const lastPos = [new THREE.Vector3(1e9, 0, 0), new THREE.Vector3(1e9, 0, 0), new THREE.Vector3(1e9, 0, 0)];
   const lastSun = new THREE.Vector3();
   // a layer drawn only into the shadow maps (js/render3d.js shadowProxies)
-  const SHADOW_ONLY = 2;
+  const SHADOW_ONLY = 2, CAR_SH = 9; // (CAR_SH: the cars' shadow casters alone, for the floodlight towers' lights, js/render3d.js towerLights)
   function init(scene) {
     for (let i = 0; i < N; i++) {
       const l = new THREE.DirectionalLight(0xffffff, 0);
@@ -88,9 +88,13 @@
 
   // o (advanced graphics): res, dist and soft multiply the level's map sizes, slice reach and
   // filter radius
+  // a race at a fixed night hour (js/render3d.js precompile): no sun, so no cascades compiled in at all;
+  // their texture units go to the floodlight towers' own shadows
+  function setNightOnly(b) { if (!!S.nightOnly === !!b) return; S.nightOnly = !!b; if (S.lastQ) setQuality(...S.lastQ); }
   function setQuality(level, o = {}) {
+    S.lastQ = [level, o];
     const q0 = Q[level];
-    S.on = !!q0;
+    S.on = !!q0 && !S.nightOnly;
     const base = q0 || Q.high, res = o.res || 1, dist = o.dist || 1, soft = o.soft || 1;
     S.q = { n: base.n, size: base.size.map(z => Math.max(256, Math.min(MAXMAP, Math.round(z * res)))), ends: base.ends.map(e => e * dist) };
     S.all = S.lights.concat(S.cars);
@@ -134,7 +138,7 @@
   // drawn at all and every point reads as lit (r3ShadowEnd ~0: past the shadows' reach everywhere)
   function setOff(b) { if (S.off === !!b) return; S.off = !!b; force = true; }
   function update(camera, sunDir) {
-    if (S.off) {
+    if (S.off || S.nightOnly) {
       for (const l of S.all) if (l.shadow) l.shadow.needsUpdate = false;
       U.r3ShadowEnd.value = 0.001;
       return;
@@ -429,5 +433,5 @@
 
   // shadow-casting lights in use; their count is baked into every lit shader
   function casters() { return S.on ? S.q.n + (S.q.n > 1 ? S.q.n - 1 : 0) : 0; }
-  F1.R3Shadow = { SHADOW_ONLY, CAR_FN, setSoften, setOff, casters, init, setQuality, update, lightsChunk, PARS, U, S, OCC_PARS, setCars };
+  F1.R3Shadow = { SHADOW_ONLY, CAR_SH, CAR_FN, setSoften, setOff, setNightOnly, casters, init, setQuality, update, lightsChunk, PARS, U, S, OCC_PARS, setCars };
 })(typeof window !== 'undefined' ? window : globalThis);

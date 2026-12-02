@@ -1152,7 +1152,7 @@
     if (F1.R3Shadow) for (const s of whlGeo(MD).shadow) {
       const q = new THREE.Mesh(s.G, new THREE.MeshBasicMaterial({ side: s.side, colorWrite: false, depthWrite: false }));
       q.material.shadowSide = s.shadowSide != null ? s.shadowSide : null;
-      q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY);
+      q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
       q.userData.shOnly = true; q.userData.noSplit = true;
       const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
       d.onBeforeCompile = sh => whlPatch(sh, hold);
@@ -1237,7 +1237,7 @@
     if (!G.__noShadowBody && F1.R3Shadow) {
       for (const { g, m } of shadowBody(MD)) {
         const q = new THREE.Mesh(g, m);
-        q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY);
+        q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
         q.userData.shOnly = true; q.userData.noSplit = true;
         lodGroups[0].add(q); shBody.meshes.push(q);
       }

@@ -780,7 +780,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const kinds = new WeakMap();
     gl.createShader = t => { const o = realMk(t); kinds.set(o, t); return o; };
     gl.shaderSource = (o, src) => {
-      if (kinds.get(o) === gl.VERTEX_SHADER && src.includes('projectionMatrix')) {
+      // (not the shadow maps' depth shaders, the ones with vHighPrecisionZW: they are drawn with the depth the right way
+      // round, and a perspective one, a floodlight tower's, needs its real depth to test against)
+      if (kinds.get(o) === gl.VERTEX_SHADER && src.includes('projectionMatrix') && !src.includes('vHighPrecisionZW')) {
         const e = src.lastIndexOf('}');
         src = src.slice(0, e) + `\n#ifndef R3_ZK\n#define R3_ZK 1.0\n#endif\n  if (projectionMatrix[3][3] == 0.0) gl_Position.z = ${NEAR} * R3_ZK;\n` + src.slice(e);
       }
@@ -909,6 +911,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         let filled = false;
         for (const l of lights) {
           if (!l.shadow.needsUpdate) continue;
+          if (l.isSpotLight) {
+            // a floodlight tower's map (night, towerLights): the scenery's casters as they are, every car
+            // as its one-mesh stand-in, batched: a handful of draws for the whole field, not a few
+            // dozen per car (its shadow from 30 m up is no finer than the stand-in)
+            for (const o of live.values()) if (o.visible && o.userData.body && o.userData.body.userData.shadowProxy) { o.visible = false; hid.push(o); }
+            const tw = batch(pools.near, o => hid.includes(o)).slice();
+            for (const t of tw) { t.parent = sc; sc.children.push(t); }
+            try { smRender([l], sc, cam); } finally { for (const o of hid) o.visible = true; hid.length = 0; sc.children.length -= tw.length; for (const t of tw) t.parent = null; }
+            continue;
+          }
           if (SH.cars.includes(l)) {
             if (!filled) { fillCars(); filled = true; }
             smRender([l], carScene, cam);
@@ -1319,7 +1331,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const dk = Math.max(cov || 0, Math.min(1, k * 1.1)), gk = Math.max(k, 0.55 * (cov || 0));
     state.deckS = (state.deckS || 0) + (dk - (state.deckS || 0)) * a;
     sun.intensity = B.sunI * (1 - 0.8 * k) * (1 - 0.88 * oc);
-    if (state.todOn) { const fp = (B.floodKey || 0) * (1 - 0.15 * k); todKey(sun.intensity, fp); sun.intensity += fp; }
+    if (state.todOn) { const fp0 = (B.floodKey || 0) * (1 - 0.15 * k), tw = towersOn() ? U.clamp(SV('nightTowers', 0.8), 0, 1) : 0, fp = fp0 * (1 - tw); state.towerKey = fp0 * tw * Math.sin(U.clamp(SV('nightKeyEl', 85), 5, 90) * D2R); todKey(sun.intensity, fp); sun.intensity += fp; }
     // (a harbour town's shade is filled by its pale sky and by the sun thrown back off stucco and
     // paving, warm from below: with the haze's blue-grey and the lake venue's ground it stood blue-black)
     if (B.hemiC) { hemi.color.copy(B.hemiC); hemi.groundColor.copy(B.hemiG); } else { hemi.color.copy(S3.uFogCol.value).multiplyScalar(1 / (L.hazeK || 1)); hemi.groundColor.set(L.bot || '#777777'); }
@@ -1416,7 +1428,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const sunColour = (e, base, out) => out.copy(base).lerp(sunPhys(e, _sunP), SV('sunPhys', 1));
   // the panel's sun values changed: the light takes them now
   function refreshSun() {
-    if (state.todOn && state.tod0) { state.tod0.key = null; return; } // (applyTod works it out again next frame)
+    if (state.todOn && state.tod0) { state.tod0.key = null; state.tod0.envKey = null; return; } // (applyTod works it out again next frame)
     if (!state.sunProbe) return;
     sunColour(Math.asin(U.clamp(state.sunDir.y, -1, 1)) / D2R, state.sunProbe, sun.color);
   }
@@ -1493,11 +1505,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         envScene.add(g); state.envVenue = g;
       }
       state.envLamps.visible = state.envVenue.visible = keyI > 1e-4;
-      state.envLamps.children[0].material.color.copy(FLOOD_C).multiplyScalar(keyI * 70);
+      const rl = SV('nightReflLamps', 0.45); // (the lamps' reflection on the cars' paint: the Night tab's; at 1 the lamps blazed on every panel)
+      state.envLamps.children[0].material.color.copy(FLOOD_C).multiplyScalar(keyI * 70 * rl);
       { const Fh = (T0.Fh || 0) * (keyI > 0 ? 1 : 0), V = state.envVenue.children; // (the floodlights' level, whatever the panel's split of it)
         V[0].material.color.copy(FLOOD_C).multiplyScalar(Fh * 0.14 / Math.PI); // (lit tarmac, albedo about 0.14)
         V[1].material.color.copy(FLOOD_C).multiplyScalar(Fh * 0.22 / Math.PI); // (barriers, boards, stands)
-        V[2].material.color.copy(FLOOD_C).multiplyScalar(keyI * 7); V[3].material.color.copy(FLOOD_C).multiplyScalar(keyI * 10); V[4].material.color.copy(FLOOD_C).multiplyScalar(keyI * 8); V[5].material.color.copy(FLOOD_C).multiplyScalar(keyI * 6); }
+        V[2].material.color.copy(FLOOD_C).multiplyScalar(keyI * 7 * rl); V[3].material.color.copy(FLOOD_C).multiplyScalar(keyI * 10 * rl); V[4].material.color.copy(FLOOD_C).multiplyScalar(keyI * 8 * rl); V[5].material.color.copy(FLOOD_C).multiplyScalar(keyI * 6 * rl); }
       const a = skyMat.uniforms.alpha.value; skyMat.uniforms.alpha.value = 1;
       envRT = pmrem.fromScene(envScene, 0.02);
       skyMat.uniforms.alpha.value = a;
@@ -7168,7 +7181,16 @@ void main() {
   function precompile(cars, race) {
     const tIn = performance.now();
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
-    if (race !== undefined) F1.R3S.setFlood(!!(race && race.cfg && ((race.cfg.tod != null && race.cfg.tod !== 'track') || +race.cfg.todRate > 0)));
+    if (race !== undefined) {
+      const cfg = race && race.cfg, nf = !!(cfg && ((cfg.tod != null && cfg.tod !== 'track') || +cfg.todRate > 0));
+      // (a race held at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; one
+      // that runs on into the night keeps the sun's, and its towers light without shadows, as both
+      // would need more texture units than a shader has)
+      const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && !(+cfg.todRate > 0) && (h >= 20 || h < 5);
+      F1.R3S.setFlood(nf);
+      if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(night);
+      towerLights(nf, night);
+    }
     if (!renderer || !state.tr || !renderer.compileAsync) return Promise.resolve();
     updateCars(cars || state.lastCars || [], 0, null); // the car models join the scene here
     if (cars && race) keepCars = new Set(cars);
@@ -7837,6 +7859,7 @@ void main() {
       F1.R3Shadow.setCars(G.__noCarOcc ? [] : near.slice(0, 8).map(([, car, m]) => ({ x: car.x, y: m.userData.gy || 0, z: car.y, h: car.h, steer: car.steer || 0 })));
       carShade(G.__noCarOcc ? [] : near.slice(0, 8));
       floodShade(G.__noCarOcc ? [] : near.slice(0, 8));
+      towerAim(o.focus || (near[0] && near[0][1]) || null);
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
@@ -7937,7 +7960,7 @@ void main() {
     const U2 = CS.U, on = !!(state.todOn && FB && FB.grp.visible && FB.lampPos && F1.R3Shadow.S && F1.R3Shadow.S.off && CS.U.uShadeOn.value > 0.5);
     U2.uLampOn.value = on ? 1 : 0;
     if (!on) return;
-    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.75) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 1), HC = 0.55;
+    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 1), HC = 0.55;
     sel.forEach(([, car], i) => {
       let a = -1, b = -1, da = 1e18, db = 1e18;
       for (let k = 0; k < n; k++) {
@@ -7957,6 +7980,77 @@ void main() {
       });
     });
     for (let i = sel.length; i < 8; i++) { U2.uLampO.value[i * 2].w = 0; U2.uLampO.value[i * 2 + 1].w = 0; }
+  }
+
+  // The floodlight towers as lights of their own (night): three spot lights, each on one of the three
+  // towers nearest the camera's point of interest, aimed at it, with a shadow map of the cars alone
+  // (their shadow casters' own layer, R3Shadow.CAR_SH: three small passes, the cascades being off at
+  // night). They carry the share of the floodlights' direct light the Night tab gives them (the
+  // overhead key keeps the rest), so near the camera the light comes from real towers, in the real
+  // direction, and every car casts a shadow from each. As the camera moves on, a tower that is about
+  // to give way to a nearer one fades out first (by how far the fourth nearest is), so nothing jumps.
+  // They are in the scene only for a race that sees night (precompile, with the floodlights), as a light
+  // added later would rebuild every shader.
+  const TOWER_N = 3, TOWERS = [];
+  let towerFrame = 0;
+  let towersIn = false;
+  function towerLights(on, shadows) {
+    if (!scene) return;
+    for (const s of TOWERS) s.castShadow = !!shadows;
+    TOWERS.shadows = !!shadows;
+    if (on === towersIn) return;
+    towersIn = on;
+    if (!TOWERS.length) for (let i = 0; i < TOWER_N; i++) {
+      const s = new THREE.SpotLight(0xffffff, 0, 0, 0.6, 0.5, 0);
+      s.castShadow = !!shadows; s.shadow.autoUpdate = false; s.shadow.needsUpdate = false;
+      s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; s.shadow.radius = 1.5;
+      s.shadow.camera.near = 4; s.shadow.camera.far = 160;
+      s.shadow.camera.layers.set(F1.R3Shadow.CAR_SH);
+      s.userData.w = 0; TOWERS.push(s);
+    }
+    for (const s of TOWERS) { if (on) scene.add(s, s.target); else { scene.remove(s, s.target); s.intensity = 0; } }
+  }
+  const towersOn = () => towersIn && state.todOn && (state.nightK || 0) > 0.02 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
+  const _tf = new THREE.Vector3();
+  function towerAim(focus) {
+    if (!towersIn) return;
+    const on = towersOn();
+    if (!on) { for (const s of TOWERS) { s.intensity = 0; s.shadow.needsUpdate = false; } return; }
+    const FB = state.root.userData.flood, P = FB.lampPos, n = P.length / 3;
+    // the point of interest: the car followed, else a little ahead of the camera, on the ground
+    if (focus && focus.x != null) _tf.set(focus.x, 0, focus.y);
+    else { camera.getWorldDirection(_tf); _tf.y = 0; _tf.normalize().multiplyScalar(18).add(camera.position); }
+    _tf.y = state.tr ? Tracks.groundAt(state.tr, _tf.x, _tf.z) : 0;
+    const best = [];
+    for (let k = 0; k < n; k++) {
+      const d = Math.hypot(P[k * 3] - _tf.x, P[k * 3 + 2] - _tf.z);
+      if (best.length < TOWER_N + 1 || d < best[best.length - 1][0]) { best.push([d, k]); best.sort((a, b) => a[0] - b[0]); if (best.length > TOWER_N + 1) best.pop(); }
+    }
+    const d4 = best[TOWER_N] ? best[TOWER_N][0] : 1e9, reach = SV('nightTowerCone', 35), soft = SV('nightTowerSoft', 0.5);
+    const ms = Math.round(U.clamp(SV('nightTowerMap', 1024), 512, 2048) / 512) * 512, rad = SV('nightTowerShadow', 1.5);
+    let wsum = 0;
+    const ws = best.slice(0, TOWER_N).map(([d]) => { const w = U.smooth((d4 - d) / Math.max(4, 0.3 * d4)) * (1 - U.smooth((d - 120) / 60)); wsum += w; return w; });
+    const E = (state.towerKey || 0) * SV('nightTowerBoost', 1);
+    TOWERS.forEach((s, i) => {
+      const b = best[i];
+      if (!b || !(ws[i] > 0)) { s.intensity = 0; s.shadow.needsUpdate = false; return; }
+      const k = b[1];
+      s.position.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
+      s.target.position.copy(_tf); s.target.updateMatrixWorld(); s.updateMatrixWorld();
+      const dist = s.position.distanceTo(_tf), cosI = Math.max(0.25, (s.position.y - _tf.y) / Math.max(1, dist));
+      s.angle = U.clamp(Math.atan(reach / Math.max(5, dist)), 0.15, 1.3); s.penumbra = soft;
+      s.color.copy(FLOOD_C);
+      // (each tower's share of the direct light the towers carry, by its weight; the light it gives the
+      // ground is its intensity times the cosine of how steeply it comes down: made up for)
+      s.intensity = E * ws[i] / Math.max(1e-6, Math.max(wsum, 1)) / cosI;
+      if (s.shadow.mapSize.x !== ms) { s.shadow.mapSize.set(ms, ms); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } }
+      s.shadow.radius = rad;
+      s.shadow.camera.far = dist + reach + 20;
+      // (the nearest tower's map every frame; the other two on alternate frames, as the sun's outer
+      // slices are: half their passes, and a car's shadow from them a frame behind at most)
+      s.shadow.needsUpdate = !!TOWERS.shadows && (i === 0 || (towerFrame & 1) === (i & 1));
+    });
+    towerFrame++;
   }
 
   // cars for the motion blur's and TAA's velocity pass: only those within 60 m of the camera
@@ -8077,5 +8171,5 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+  F1.R3 = { towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
