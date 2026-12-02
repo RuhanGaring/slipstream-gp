@@ -36,7 +36,7 @@
   // in at the bead. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
   // (the top of the tread traced from the photo and smoothed: TOP_A x (z / half width)^TOP_P lower,
   // 13 mm down at 0.72 of the half width on the rear; past ARC_FROM the shoulder's arc adds the rest)
-  const EDGE = 0.92, CROWN = 0.05, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, BULGE = 0.9, SIDE_OUT = 0.6, SIDE_UP = 0.1, FILLET = 0.005, P_LOWER = 2.6;
+  const EDGE = 0.88, CROWN = 0.034, TOP_A = 0.0336, TOP_P = 2.8, ARC_FROM = 0.718, P_ARC = 2, BULGE = 0.9, SIDE_OUT = 0.6, SIDE_UP = 0.1, FILLET = 0.005, P_LOWER = 2.6;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
@@ -166,32 +166,33 @@
     };
     const BOLD = 'italic 900 # "Arial Black", "Arial", sans-serif', PLAIN = '700 # "Arial", sans-serif';
     // the thin line round the rim, all the way
-    band(0.2508, 0.2568, 0, 359.99, RED);
+    band(0.2508, 0.2558, 0, 359.99, RED);
     // the thick arc down the leading side
-    band(0.2705, 0.2855, 118, 212, RED);
+    band(0.2605, 0.2735, 118, 212, RED);
     // brand across the top, the tyre's name across the bottom (letter tops outward)
-    arcText('PIRELLI', 0.2665, 0.03, 72, RED, BOLD, 0.02);
-    arcText('P ZERO', 0.2625, 0.038, 292, RED, BOLD, 0.08);
-    arcText('TM', 0.2945, 0.006, 254, RED, PLAIN);
+    arcText('PIRELLI', 0.2870, 0.026, 72, RED, BOLD, 0.02);
+    arcText('P ZERO', 0.2830, 0.030, 292, RED, BOLD, 0.08);
+    arcText('TM', 0.2985, 0.006, 254, RED, PLAIN);
     // the forest mark: a small tree and its letters
-    { const [tx, ty] = P(0.2835, deg(226)); x.fillStyle = RED; x.beginPath(); x.arc(tx, ty, 0.005 * S, 0, TAU); x.fill(); }
-    arcText('FSC', 0.2715, 0.005, 226, RED, PLAIN);
+    { const [tx, ty] = P(0.2905, deg(226)); x.fillStyle = RED; x.beginPath(); x.arc(tx, ty, 0.005 * S, 0, TAU); x.fill(); }
+    arcText('FSC', 0.2785, 0.005, 226, RED, PLAIN);
     // moulded lettering, small, in rubber
-    arcText('MADE IN ITALY   280/705 R18   TUBELESS', 0.2625, 0.0042, 160, BLUE, PLAIN, 0.05);
-    arcText('PIRELLI  F1  2026   DOT 2026', 0.2885, 0.0048, 345, BLUE, PLAIN, 0.08);
-    arcText('P ZERO   SLICK', 0.2625, 0.0042, 20, BLUE, PLAIN, 0.06);
-    // the shoulder: a fine mould line and short ticks all round
-    x.strokeStyle = BLUE; x.lineWidth = 0.0014 * S;
-    x.beginPath(); x.arc(C, C, 0.2985 * S, 0, TAU); x.stroke();
-    x.lineWidth = 0.0018 * S;
+    arcText('MADE IN ITALY   280/705 R18   TUBELESS', 0.2985, 0.0042, 160, BLUE, PLAIN, 0.05);
+    arcText('PIRELLI  F1  2026   DOT 2026', 0.2985, 0.0048, 345, BLUE, PLAIN, 0.08);
+    arcText('P ZERO   SLICK', 0.2655, 0.0042, 20, BLUE, PLAIN, 0.06);
+    // the shoulder band, the glossy strip just under the crease (where the tread's rubber ends): short
+    // radial ticks all round between two fine mould rings, as on the 2026 tyre
+    x.strokeStyle = BLUE; x.lineWidth = 0.0012 * S;
+    for (const r of [0.3035, 0.3185]) { x.beginPath(); x.arc(C, C, r * S, 0, TAU); x.stroke(); }
+    x.lineWidth = 0.0016 * S;
     for (let k = 0; k < 120; k++) {
-      const a = (k / 120) * TAU, [x0, y0] = P(0.3015, a), [x1, y1] = P(0.313, a);
+      const a = (k / 120) * TAU, [x0, y0] = P(0.3065, a), [x1, y1] = P(0.3160, a);
       x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
     }
     // the barcode label: white paper, black bars (drawn over the masks)
     x.globalCompositeOperation = 'source-over';
     {
-      const a = deg(238), [lx, ly] = P(0.2735, a);
+      const a = deg(238), [lx, ly] = P(0.2820, a);
       x.save(); x.translate(lx, ly); x.rotate(Math.PI / 2 - a);
       const w = 0.012 * S, h = 0.03 * S;
       x.fillStyle = 'rgb(0,255,0)'; x.fillRect(-w / 2, -h / 2, w, h);
@@ -228,8 +229,8 @@
     ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.58],
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 1],
     ['Shade', 'fill', 'Light floor in shade (added)', 0, 0.3, 0.002, 0.004],
-    ['Surface', 'sideLo', 'Tread/sidewall split from', 0, 1, 0.01, 0.76],
-    ['Surface', 'sideHi', 'Tread/sidewall split to', 0, 1, 0.01, 0.88],
+    // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
+    ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0012],
     ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#1d1d1d'],
     ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#232221'],
     ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#0a0a0b'],
@@ -386,7 +387,7 @@
     ].join('\n') + '\n' + sh.fragmentShader
       .replace('#include <map_fragment>', [
         '  float tyRho = length(vTyP.xy); vec3 tyNl = normalize(vTyN);',
-        '  float tySide = smoothstep(uT_sideLo, max(uT_sideHi, uT_sideLo + 0.001), abs(tyNl.z)), tyTread = 1.0 - tySide;',
+        `  float tyZe = ${EDGE.toFixed(4)} * vTyS.y, tySide = smoothstep(tyZe - uT_creaseSoft, tyZe + uT_creaseSoft, abs(vTyP.z)), tyTread = 1.0 - tySide;`,
         '  vec2 tyCs = vTyP.xy / max(tyRho, 1e-4); float tyZn = vTyP.z / max(vTyS.y, 0.05);',
         // the markings, laid flat over the side (u turned over on the inner side)
         `  float tySg = vTyP.z < 0.0 ? -1.0 : 1.0; const float TYK = ${TYK.toFixed(5)};`,
