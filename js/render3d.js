@@ -1648,7 +1648,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? [pole, frame, lamp] : [pole, frame, lamp, glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14 };
+    root.userData.flood = { lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14 };
     return root.userData.flood;
   }
   // The tunnel as a place: its footprint seen from above (r), full between its mouths and fading over the
@@ -1792,7 +1792,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // night a fifth as bright as the others. Between the two, by the floodlights' share of the light.)
     const natural = B0.sunI * lr * lim * Math.max(0, Math.sin(e * D2R)) + skyDef * skyR, dayExp = Math.pow(Dr / Math.max(natural, 1e-9), 0.82);
     const cityK = state.tr && state.tr.gen2 && state.tr.gen2.city ? SV('nightCity', 0.84) : 1;
-    const floodExp = FLOOD_LV * cityK * SV('nightLv', 0.5) / (Fh0 * T0.exp), w = fl * Fh / (fl * Fh + natural + 1e-9);
+    const floodExp = FLOOD_LV * cityK * SV('nightLv', 1) / (Fh0 * T0.exp), w = fl * Fh / (fl * Fh + natural + 1e-9);
     state.todExp = U.clamp(1 / ((1 - w) / dayExp + w / floodExp), 0.33, 60);
     state.todShaft = (I > 0 ? sunI / I : 0) * U.smooth((e - 1) / 6);
     // (glowing things lit by themselves, not by the scene: the night's exposure would blow them out)
@@ -1819,7 +1819,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : 1) < 0.03);
     // (the auto exposure would bring the darker night straight back up to the day's level: its aim goes
     // down with the night's level too)
-    if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 0.5)), 1 + nk * (SV('nightAeMax', 2.2) / 2.2 - 1));
+    if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 1)), 1 + nk * (SV('nightAeMax', 2.2) / 2.2 - 1));
     state.todBloom = 1 - (1 - SV('nightBloom', 0.12)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
     state.todAO = 1 - (1 - SV('nightAO', 0.55)) * fl * (1 - U.smooth(e / 8)); // (light from many towers: the screen-space occlusion boxed the car's shadow in)
     // the painted sky, in front of the photograph from 14 degrees down
@@ -7836,6 +7836,7 @@ void main() {
       near.sort((a, b) => a[0] - b[0]);
       F1.R3Shadow.setCars(G.__noCarOcc ? [] : near.slice(0, 8).map(([, car, m]) => ({ x: car.x, y: m.userData.gy || 0, z: car.y, h: car.h, steer: car.steer || 0 })));
       carShade(G.__noCarOcc ? [] : near.slice(0, 8));
+      floodShade(G.__noCarOcc ? [] : near.slice(0, 8));
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
@@ -7922,6 +7923,40 @@ void main() {
       U.uShadeRow.value[i] = i < rows.length ? rows[i] : bu.shadowGeo ? CS.bake(bu.carId, bu.shadowGeo) : -1;
     });
     U.uShadeOn.value = 1;
+  }
+
+  // Night: each near car's shadows from the two floodlight towers nearest it (js/r3-carshade.js
+  // r3FloodShade), where the cascades are off: the tower's lamp head in the road frame under the car,
+  // and the shift that puts the car's footprint where its shadow falls (toward the tower by the car's
+  // height over the lamp's: the ground point whose view of the lamp the car covers). The nearer tower
+  // casts the darker shadow. Values on the Night tab (shadow strength, length)
+  const _lp = new THREE.Vector3();
+  function floodShade(sel) {
+    const CS = F1.R3CarShade, FB = state.root && state.root.userData.flood;
+    if (!CS || !CS.U.uLampO) return;
+    const U2 = CS.U, on = !!(state.todOn && FB && FB.grp.visible && FB.lampPos && F1.R3Shadow.S && F1.R3Shadow.S.off && CS.U.uShadeOn.value > 0.5);
+    U2.uLampOn.value = on ? 1 : 0;
+    if (!on) return;
+    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.75) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 1), HC = 0.55;
+    sel.forEach(([, car], i) => {
+      let a = -1, b = -1, da = 1e18, db = 1e18;
+      for (let k = 0; k < n; k++) {
+        const d = (P[k * 3] - car.x) ** 2 + (P[k * 3 + 2] - car.y) ** 2;
+        if (d < da) { db = da; b = a; da = d; a = k; } else if (d < db) { db = d; b = k; }
+      }
+      [[a, da], [b, db]].forEach(([k, d], j) => {
+        const o = U2.uLampO.value[i * 2 + j];
+        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); return; }
+        _lp.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]).applyMatrix4(U2.uShadeInv.value[i]);
+        const h = Math.max(2, _lp.y), s = Math.min(1, HC * len / h);
+        let ox = _lp.x * s, oz = _lp.z * s; const ol = Math.hypot(ox, oz), cap = 3.5;
+        if (ol > cap) { ox *= cap / ol; oz *= cap / ol; }
+        // (the nearer of the two the darker; each fades out by 90 m)
+        const fall = 1 - U.smooth((Math.sqrt(d) - 30) / 60);
+        o.set(ox, oz, 0, str * (j ? 0.6 : 1) * fall);
+      });
+    });
+    for (let i = sel.length; i < 8; i++) { U2.uLampO.value[i * 2].w = 0; U2.uLampO.value[i * 2 + 1].w = 0; }
   }
 
   // cars for the motion blur's and TAA's velocity pass: only those within 60 m of the camera

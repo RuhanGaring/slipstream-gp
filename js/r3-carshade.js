@@ -38,6 +38,10 @@
     // per car near the camera (the same order as js/r3-shadow.js uOccCar): the inverse of the
     // road frame under it, and its atlas row (-1: none)
     uShadeInv: { value: Array.from({ length: 8 }, () => new THREE.Matrix4()) }, uShadeRow: { value: new Array(8).fill(-1) },
+    // night: each car's shadows from the two floodlight towers nearest it (js/render3d.js floodShade):
+    // per car and tower, where the shadow falls (x, z: the shift, in the road frame under the car, from
+    // the car's footprint to its shadow) and how dark (w); uLampOn 0 by day
+    uLampO: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLampOn: { value: 0 },
   };
   // for the composite: the sky left to a road point near the cars, from the atlas
   const GLSL = [
@@ -63,6 +67,35 @@
     '          vec2 e = min(f, 1.0 - f) * uShadeExt.zw;',
     '          v = mix(1.0, v, smoothstep(0.0, 0.3, min(e.x, e.y)));',
     '          vis *= mix(1.0, v, w);',
+    '        }',
+    '      }',
+    '    }',
+    '  }',
+    '  return vis;',
+    '}',
+    // The floodlights' shadows of the cars (night): no shadow maps. A tower's light reaches a road point
+    // past the car unless the car stands between them; seen from the road the car then covers the
+    // tower, which is the car's own footprint moved toward the tower by the car's height over the
+    // lamp's (a long shadow from a low lamp, a short one from a tall tower). So each tower's shadow is
+    // the baked footprint (the sky shade above, the car's real shape) read once more, shifted: two
+    // reads per car near the camera, soft as the many lamps on a head make it
+    'uniform vec4 uLampO[16]; uniform float uLampOn;',
+    'float r3FloodShade(vec3 wp, vec3 wn) {',
+    '  float vis = 1.0;',
+    '  for (int i = 0; i < 8; i++) {',
+    '    if (i < uOccN && uShadeRow[i] >= 0.0) {',
+    '      vec3 lp = (uShadeInv[i] * vec4(wp, 1.0)).xyz;',
+    '      vec3 ln = normalize(mat3(uShadeInv[i]) * wn);',
+    '      float w = (1.0 - smoothstep(0.06, 0.2, lp.y)) * smoothstep(0.3, 0.7, ln.y);',
+    '      if (w > 0.0) for (int j = 0; j < 2; j++) {',
+    '        vec4 o = uLampO[i * 2 + j];',
+    '        vec2 f = (lp.xz + o.xy - uShadeExt.xy) / uShadeExt.zw;',
+    '        if (o.w > 0.0 && all(greaterThan(f, vec2(0.0))) && all(lessThan(f, vec2(1.0)))) {',
+    '          float v = textureLod(uShadeMap, vec2(f.x, (uShadeRow[i] + f.y) / uShadeRows), 0.0).r;',
+    '          vec2 e = min(f, 1.0 - f) * uShadeExt.zw;',
+    '          v = mix(1.0, v, smoothstep(0.0, 0.3, min(e.x, e.y)));',
+    // (the sky shade's darkest, right under the floor, is about a fifth: taken as full cover)
+    '          vis *= 1.0 - o.w * w * clamp((1.0 - v) * 1.3, 0.0, 1.0);',
     '        }',
     '      }',
     '    }',

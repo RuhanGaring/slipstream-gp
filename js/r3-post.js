@@ -504,7 +504,8 @@
     F1.R3CarShade ? F1.R3CarShade.GLSL : 'float r3CarShade(vec3 p, vec3 n) { return 1.0; }',
     'uniform float uShadeOn; uniform float uShadeAmt; uniform float uShadeFloor; uniform float uShadeK;',
     // (the traced or baked shade of js/r3-carshade.js; the boxes of js/r3-shadow.js where there is none)
-    'float carSky(vec2 uv, vec2 tx) {',
+    'float carSky(vec2 uv, vec2 tx, out float fs) {',
+    '  fs = 1.0;',
     '  if (uOccN == 0) return 1.0;',
     '  float w = viewW(uv);',
     '  if (w > 150.0) return 1.0;',
@@ -520,6 +521,8 @@
     '  if (dot(n, p) > 0.0) n = -n;',
     '  vec3 wn = normalize((uInvView * vec4(n, 0.0)).xyz);',
     '  float k = uShadeOn > 0.5 ? r3CarShade(wp, wn) : r3CarSky(wp, wn);',
+    // (night: the cars' shadows from the floodlight towers, on the floodlights' direct light only)
+    '  if (uShadeOn > 0.5 && uLampOn > 0.5) fs = r3FloodShade(wp, wn);',
     // A pixel on the edge of a tyre (or any car part) against the road behind it holds some of
     // that road's colour (MSAA and TAA blend across the edge) but only the near surface's depth,
     // so it would take the near surface's (unshaded) value and its road share stays bright: a
@@ -604,7 +607,7 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, vUv).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(vUv); c *= dirS + (1.0 - dirS) * mix(1.0, max(o.r, 0.2), uAO) * carSky(vUv, uSrcTexel); }',
+    '  { float dirS = clamp(texture2D(tSun, vUv).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(vUv); float fsh; float cs = carSky(vUv, uSrcTexel, fsh); c *= dirS * fsh + (1.0 - dirS) * mix(1.0, max(o.r, 0.2), uAO) * cs; }',
     '  c += texture2D(tBloom, vUv).rgb * uBloom;',
     '  c += texture2D(tShaft, vUv).rgb * uShaftCol * uShaft;',
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
@@ -635,7 +638,7 @@
     // grain doubles as dither, which also hides 8-bit banding in skies and fog
     '  float g = hash(vUv * uRes + fract(uTime) * 61.0) - 0.5;',
     '  c += g * (uLens > 0.5 ? 0.016 : 0.006) * uGrain;',
-    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel)); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg)
+    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) { float fsd; c = vec3(carSky(vUv, uSrcTexel, fsd) * fsd); } else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg)
     '  gl_FragColor = vec4(c, 1.0);',
     '}'].join('\n'), {
     tScene: { value: null }, tAO: { value: null }, tBloom: { value: null }, tShaft: { value: null }, tSun: { value: null }, uDbg: { value: 0 }, uAOSize: { value: new THREE.Vector2(1, 1) }, uSunK: { value: 1 }, uSharp: { value: 0 }, uSrcTexel: { value: new THREE.Vector2(1, 1) }, uRain: { value: 0 }, uRainV: { value: 0 },
