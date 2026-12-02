@@ -32,7 +32,7 @@
   // sidewall's widest point, BULGE of the way down from tread to bead; below it the sidewall is a near
   // flat face (where the lettering sits, exponent P_LOWER: higher, flatter) that curls in at the bead.
   // (Until 2026-12-02 a superellipse with a flat tread and a tight corner, its lower sidewall a cone.)
-  const TREAD_FLAT = 0.6, CROWN = 0.005, P_SHOULDER = 2.0, P_LOWER = 2.6, BULGE = 0.7;
+  const TREAD_FLAT = 0.6, CROWN = 0.004, P_SHOULDER = 1.7, P_LOWER = 2.6, BULGE = 0.9;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
