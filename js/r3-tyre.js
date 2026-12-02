@@ -25,46 +25,60 @@
   const F1 = G.F1, THREE = G.THREE, TAU = Math.PI * 2;
   const SIZE = { F: { R: 0.3525, hw: 0.14 }, R: { R: 0.355, hw: 0.1875 } };
   const ART_R = 0.36, TYK = 1 / (2 * ART_R); // the texture spans the wheel out to ART_R
-  const LEVEL = [{ n: 64, up: 12, lo: 5 }, { n: 28, up: 5, lo: 2 }, { n: 20, up: 3, lo: 1 }];
-  // The section, after the 2026 rear tyre seen end on: the tread a little crowned across its middle
-  // (CROWN lower at the edge of the flat, TREAD_FLAT of the half width), rolling over a big round
-  // shoulder (a quarter superellipse of exponent P_SHOULDER, 2 an ellipse) that bows on out into the
-  // sidewall's widest point, BULGE of the way down from tread to bead; below it the sidewall is a near
-  // flat face (where the lettering sits, exponent P_LOWER: higher, flatter) that curls in at the bead.
-  // (Until 2026-12-02 a superellipse with a flat tread and a tight corner, its lower sidewall a cone.)
-  const TREAD_FLAT = 0.6, CROWN = 0.004, P_SHOULDER = 1.7, P_LOWER = 2.6, BULGE = 0.9;
+  const LEVEL = [{ n: 64, up: 22, lo: 5 }, { n: 28, up: 10, lo: 2 }, { n: 20, up: 7, lo: 1 }];
+  // The section, fitted to the 2026 rear tyre's photo seen end on (its outline measured at six heights,
+  // matched within about 2 px of 250): the tread flat across the middle, then from ARC_FROM of the way
+  // out the shoulder falls away in one arc (CROWN lower at the edge, as a power P_CROWN of the way
+  // across), the edge at EDGE of the half width.
+  // There the tread meets the sidewall at an angle, a crease rounded over FILLET metres: the sidewall
+  // (the glossy band with the lettering, which shows from in front) bows on out to its widest point,
+  // BULGE of the way down from tread to bead, then is a near flat face (exponent P_LOWER) that curls
+  // in at the bead. (Until 2026-12-02 a superellipse: a flat tread and a tight corner, no crease.)
+  const EDGE = 0.92, CROWN = 0.05, ARC_FROM = 0.6, P_CROWN = 1.6, BULGE = 0.9, SIDE_OUT = 0.6, SIDE_UP = 0.1, FILLET = 0.005, P_LOWER = 2.6;
 
   // the half section from the middle of the tread out to the bead: [rho, z, nRho, nZ]
   function section(R, hw, rb, zr, up, lo) {
-    const rm = R - BULGE * (R - rb), zt = TREAD_FLAT * hw, rt = R - CROWN, A = rt - rm, B = hw - zt;
-    // the upper part, densely (the crowned tread, then the shoulder), then picked out evenly by length
-    // plus turning (the shoulder gets most)
-    const D = 240, DT = 60, pts = [];
-    for (let i = 0; i < DT; i++) { const u = i / DT; pts.push([R - CROWN * u * u, zt * u]); }
+    const k = hw / 0.1875, zE = EDGE * hw, cr = CROWN * k, rm = R - BULGE * (R - rb);
+    const E = [R - cr, zE], dr = E[0] - rm, dz = hw - zE;
+    // the upper part, densely: the crowned tread, then the sidewall out to its widest point (a cubic
+    // from the tread's edge, leaving it steeply down, arriving upright)
+    const D = 240, DT = 120, raw = [];
+    for (let i = 0; i < DT; i++) { const u = i / DT; raw.push([R - cr * Math.pow(Math.max(0, (u - ARC_FROM) / (1 - ARC_FROM)), P_CROWN), zE * u]); }
+    const P1 = [E[0] - SIDE_OUT * dr, E[1] + SIDE_UP * dz], P2 = [rm + 0.5 * dr, hw];
     for (let i = 0; i <= D - DT; i++) {
-      const t = (i / (D - DT)) * Math.PI / 2, c = Math.cos(t), s = Math.sin(t);
-      pts.push([rm + A * Math.pow(c, 2 / P_SHOULDER), zt + B * Math.pow(s, 2 / P_SHOULDER)]);
+      const t = i / (D - DT), a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, d = t ** 3;
+      raw.push([a * E[0] + b * P1[0] + c * P2[0] + d * rm, a * E[1] + b * P1[1] + c * P2[1] + d * hw]);
     }
+    // the crease rounded: points within FILLET of it (along the section) averaged with their neighbours
+    const sl = [0]; for (let i = 1; i < raw.length; i++) sl.push(sl[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+    const sE = sl[DT], fil = FILLET * k, pts = raw.map((p, i) => {
+      const off = Math.abs(sl[i] - sE); if (off > fil) return p;
+      let x = 0, y = 0, ws = 0;
+      for (let j = 0; j < raw.length; j++) { const q = Math.abs(sl[j] - sl[i]); if (q > fil - off + 1e-9) continue; const wt = 1 - q / (fil - off + 1e-9) + 1e-6; x += raw[j][0] * wt; y += raw[j][1] * wt; ws += wt; }
+      return [x / ws, y / ws];
+    });
     const w = [0];
     for (let i = 1; i <= D; i++) {
       const ds = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       const a0 = i > 1 ? Math.atan2(pts[i - 1][1] - pts[i - 2][1], pts[i - 1][0] - pts[i - 2][0]) : Math.PI / 2;
       const a1 = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
       let da = Math.abs(a1 - a0); if (da > Math.PI) da = TAU - da;
-      w.push(w[i - 1] + ds + 0.05 * da);
+      w.push(w[i - 1] + ds + 0.15 * da);
     }
-    const out = [];
-    for (let k = 0, i = 0; k <= up; k++) {
-      const goal = (k / up) * w[D];
-      while (i < D && w[i + 1] < goal) i++;
-      const f = i < D ? (goal - w[i]) / Math.max(1e-9, w[i + 1] - w[i]) : 0, j = Math.min(D, i + 1);
-      out.push([pts[i][0] + (pts[j][0] - pts[i][0]) * f, pts[i][1] + (pts[j][1] - pts[i][1]) * f]);
-    }
-    out[0] = [R, 0]; out[up] = [rm, hw];
+    // rows picked out evenly by length plus turning, with three always on the crease (its middle and
+    // the two ends of its rounding), so the edge is as crisp at every detail level
+    const at = (arr, wt) => { let i = 0; while (i < D && arr[i + 1] < wt) i++; const f = i < D ? (wt - arr[i]) / Math.max(1e-9, arr[i + 1] - arr[i]) : 0, j = Math.min(D, i + 1); return [pts[i][0] + (pts[j][0] - pts[i][0]) * f, pts[i][1] + (pts[j][1] - pts[i][1]) * f]; };
+    const wOf = s => { let i = 0; while (i < D && sl[i + 1] < s) i++; const f = i < D ? (s - sl[i]) / Math.max(1e-9, sl[i + 1] - sl[i]) : 0; return w[i] + (w[Math.min(D, i + 1)] - w[i]) * f; };
+    const keep = [wOf(sE - fil), wOf(sE), wOf(sE + fil)], gap = (keep[2] - keep[0]) * 0.15;
+    const goals = [];
+    for (let q = 0; q <= up - 3; q++) { const g = (q / (up - 3)) * w[D]; if (g < keep[0] - gap || g > keep[2] + gap || q === 0 || q === up - 3) goals.push(g); }
+    goals.push(...keep); goals.sort((a, b) => a - b);
+    const out = goals.map(g => at(w, g));
+    out[0] = [R, 0]; out[out.length - 1] = [rm, hw];
     // the lower sidewall: a near flat face down from the widest point that curls in behind the rim
     // flange at the end (spaced finer toward the bead, where it turns fastest)
-    for (let k = 1; k <= lo; k++) {
-      const t = Math.sin((k / lo) * Math.PI / 2);
+    for (let q = 1; q <= lo; q++) {
+      const t = Math.sin((q / lo) * Math.PI / 2);
       out.push([rm - (rm - rb) * t, zr + (hw - zr) * Math.pow(Math.max(0, 1 - Math.pow(t, P_LOWER)), 1 / P_LOWER)]);
     }
     // normals from the tangent (central differences), pointing out of the tyre
