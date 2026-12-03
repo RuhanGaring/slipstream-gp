@@ -407,6 +407,42 @@
     }
     MD.retyred = true;
   }
+  // Pieces of a model's own steering wheel that are taken off (owner 2026-12-03): on the Mercedes
+  // (w17), the two round knobs on stems on top of the wheel behind its face, and the small dark
+  // part standing 2 cm proud of the display. In the wheel's frame (x right, y up, z toward the
+  // driver): a material dropped whole, and boxes that drop every separate piece lying wholly inside.
+  const SW_DROP = { w17: { mats: /^generics\.007$/, boxes: [[-0.045, 0.068, -0.035, 0.045, 0.09, -0.015]] } };
+  function dropSwParts(id, meta, parts) {
+    const D = SW_DROP[id];
+    if (!D) return parts;
+    return parts.filter(p => !(D.mats && D.mats.test(meta.mats[p.m].n))).map(p => {
+      const G = p.G, P = G.attributes.position, I = G.index;
+      if (!I || !D.boxes) return p;
+      // pieces: triangles joined through shared corners (corners matched by position, 0.5 mm)
+      const ids = new Map(), par = [], vid = new Int32Array(P.count);
+      const f = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+      for (let i = 0; i < P.count; i++) {
+        const k = Math.round(P.getX(i) * 2000) + ',' + Math.round(P.getY(i) * 2000) + ',' + Math.round(P.getZ(i) * 2000);
+        if (!ids.has(k)) { ids.set(k, par.length); par.push(par.length); }
+        vid[i] = ids.get(k);
+      }
+      for (let t = 0; t < I.count; t += 3) { const r = f(vid[I.getX(t)]); par[f(vid[I.getX(t + 1)])] = r; par[f(vid[I.getX(t + 2)])] = r; }
+      const bb = new Map();
+      for (let i = 0; i < P.count; i++) {
+        const r = f(vid[i]); let b = bb.get(r);
+        if (!b) bb.set(r, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]);
+        const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], x); b[4] = Math.max(b[4], y); b[5] = Math.max(b[5], z);
+      }
+      const inside = b => D.boxes.some(q => b[0] >= q[0] && b[1] >= q[1] && b[2] >= q[2] && b[3] <= q[3] && b[4] <= q[4] && b[5] <= q[5]);
+      const gone = new Set([...bb].filter(([, b]) => inside(b)).map(([r]) => r));
+      if (!gone.size) return p;
+      const keep = [];
+      for (let t = 0; t < I.count; t += 3) if (!gone.has(f(vid[I.getX(t)]))) keep.push(I.getX(t), I.getX(t + 1), I.getX(t + 2));
+      const g = G.clone(); g.setIndex(keep);
+      return { G: g, m: p.m };
+    });
+  }
   const built = new Map(); // car id + hue -> shared geometries and materials
   function modelFor(team) {
     const id = team && team.car, CM = F1.CarModels;
@@ -423,7 +459,7 @@
         wheels: Object.fromEntries(Object.entries(L.wheels).map(([k, w]) => [k, { c: w.c, r: w.r, w: w.w, q: w.q || [0, 0, 0, 1], parts: w.parts.map(part), hub: (w.hub || []).map(part) }])),
       })),
       farL: meta.farL ? { body: meta.farL.body.map(part), wheels: Object.fromEntries(Object.entries(meta.farL.wheels).map(([k, w]) => [k, { c: w.c, r: w.r, w: w.w, q: w.q || [0, 0, 0, 1], parts: w.parts.map(part), hub: (w.hub || []).map(part) }])) } : null,
-      sw: meta.sw, swParts: meta.sw.parts.map(part),
+      sw: meta.sw, swParts: dropSwParts(id, meta, meta.sw.parts.map(part)),
       // the tail light (flashes with the pit limiter and in the rain)
       rear: meta.mats.findIndex(o => /rear_light|rtt_light/i.test(o.n)),
     };
