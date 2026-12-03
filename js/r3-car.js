@@ -380,6 +380,7 @@
   // tyre meshes go, and the rest of the spinning wheel (rim, cover, disc) is narrowed about its
   // middle to the new width, its face a little inside the sidewall's bulge. The bead sits where the
   // model's did, behind the rim's flange. Debug: G.__oldTyres (before a car is first built).
+  const RIM_R = 0.2455; // (an 18 inch rim's bead seat, 228.6 mm, and its flange, about 17 mm)
   function retyre(MD) {
     const T = F1.R3Tyre;
     if (!T || G.__oldTyres) return;
@@ -395,10 +396,13 @@
         const P = p.G.attributes.position;
         for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); rb = Math.min(rb, Math.hypot(v.x, v.y)); hwOld = Math.max(hwOld, Math.abs(v.z)); }
       }
-      const S = T.SIZE[key[0]], k = (S.hw - 0.012) / hwOld;
-      W.parts = W.parts.filter(p => !isTyre(MD, p.m)).map(p => { const g = p.G.clone(); g.scale(1, 1, k); return { G: g, m: p.m }; });
+      // (the 2026 rules' 18 inch rim: its flange's edge, where the tyre's sidewall meets it, at
+      // RIM_R. Some models' rims were drawn about 3% small, their flange at 238 mm: their rim, cover
+      // and disc are scaled out to it, so every tyre sits on the same rim)
+      const S = T.SIZE[key[0]], k = (S.hw - 0.012) / hwOld, kr = Math.abs(RIM_R / rb - 1) > 0.004 ? RIM_R / rb : 1;
+      W.parts = W.parts.filter(p => !isTyre(MD, p.m)).map(p => { const g = p.G.clone(); g.scale(kr, kr, k); return { G: g, m: p.m }; });
       // (each wheel its own copy: its wear attribute marks which wheel it is)
-      W.parts.push({ G: T.geometry(S.R, S.hw, rb, S.hw - 0.02, lvl).clone(), m: ti });
+      W.parts.push({ G: T.geometry(S.R, S.hw, kr === 1 ? rb : RIM_R, S.hw - 0.02, lvl).clone(), m: ti });
       W.r = S.R; W.w = S.hw * 2;
     }
     MD.retyred = true;
