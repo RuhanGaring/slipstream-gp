@@ -72,8 +72,18 @@
   function texture(file, normal) {
     const key = file + (normal ? '|n' : '');
     if (texCache.has(key)) return texCache.get(key);
-    const p = texBlob(file).then(async b => {
-      const full = +(file.match(/_(\d+)\.webp$/) || [0, 0])[1];
+    const full = +(file.match(/_(\d+)\.webp$/) || [0, 0])[1];
+    // colour maps of 256 px and up go to BC7 (js/bc7.js): a quarter of the video memory. A copy
+    // made earlier in this browser is used straight away, without decoding the WebP at all.
+    const bc7 = !normal && !small && full >= 256 && F1.BC7 && F1.BC7.supported();
+    const dress = t => {
+      t.flipY = false; // glTF texture space
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = normal ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+      t.anisotropy = small ? 4 : 8;
+      return t;
+    };
+    const p = (bc7 ? F1.BC7.cached(file) : Promise.resolve(null)).then(c => c ? dress(F1.BC7.apply(new THREE.Texture(), c)) : texBlob(file).then(async b => {
       const opt = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
       let img;
       try {
@@ -82,16 +92,14 @@
         // older browsers: no options, or no WebP in createImageBitmap
         img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(b); });
       }
-      const t = new THREE.Texture(img);
-      t.flipY = false; // glTF texture space
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.colorSpace = normal ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-      t.anisotropy = small ? 4 : 8;
+      const t = dress(new THREE.Texture(img));
       t.needsUpdate = true;
       // (once on the GPU the decoded copy is only memory: nearly a gigabyte over nine cars)
       if (img.close) t.onUpdate = () => { if (t.image && t.image.close) t.image.close(); };
+      // first time in this browser: encoded in the background, then swapped in place
+      if (bc7) F1.BC7.upgrade(t, file, b, true);
       return t;
-    });
+    }));
     texCache.set(key, p);
     return p;
   }
