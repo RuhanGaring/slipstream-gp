@@ -1351,14 +1351,14 @@
     const tcamEye = new THREE.Object3D(), tcamLook = new THREE.Object3D();
     // (without a pod of its own (fw48, vf26) the camera goes where the other models' pods put it: at
     // -0.44 it sat inside the airbox, whose glossy inside, mirroring the sky, filled the cockpit)
-    tcamEye.position.set(0.05, 1.215, 0); tcamLook.position.set(30, -0.6, 0);
+    tcamEye.position.set(0.05, 1.14, 0); tcamLook.position.set(30, -0.6, 0); // (owner 2026-12-03: a few inches lower, 7.5 cm)
     // the model has its own T-cam pod (the part in the driver's colour): the camera sits on its nose
     {
       const pod = MD.lods[0].body.find(p => /driver_?colou?r|colordriver|_color(\.|$)/i.test(MD.mats[p.m].name));
       if (pod) {
         if (!pod.G.boundingBox) pod.G.computeBoundingBox();
         const b = pod.G.boundingBox;
-        tcamEye.position.set(b.max.x + 0.02, b.max.y + 0.035, 0);
+        tcamEye.position.set(b.max.x + 0.02, b.max.y - 0.04, 0);
       }
     }
     const eyeA = new THREE.Object3D(), lookA = new THREE.Object3D();
