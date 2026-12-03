@@ -364,8 +364,9 @@
     t.minFilter = T.LinearMipmapLinearFilter;
     t.flipY = false;
     t.unpackAlignment = 4;
-    // (once on the GPU the bytes are only memory)
-    t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.mipmaps = []; };
+    // The bytes stay in memory (a quarter of the decoded size): three.js uploads them again whenever a
+    // fresh GL texture is made for this source (a copy with other sampling, a re-show after dispose),
+    // and an empty mip list there throws ("reading 'width'", seen once in four night races).
     t.needsUpdate = true;
     t.userData.bc7 = true;
     return t;
