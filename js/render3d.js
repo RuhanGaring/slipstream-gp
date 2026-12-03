@@ -6750,7 +6750,7 @@ void main() {
     fx.skidHead = 0; fx.skidN = 0;
     fx.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 0.6), new THREE.MeshStandardMaterial({ color: '#1b1c20', roughness: 0.5 }), 200);
     fx.debris.count = 0; fx.debris.frustumCulled = false; fx.debris.castShadow = true;
-    scene.add(fx.debris);
+    fx.debris.visible = false; // (not drawn, see the fx update)
     // assist ribbon + markers
     const an = 140;
     const ag = new THREE.BufferGeometry();
@@ -6837,16 +6837,9 @@ void main() {
     }
     fx.skidHead = F.skidHead; fx.skidN = F.skidN;
 
-    // debris
-    let nd = 0;
-    const tmp = debrisTmp || (debrisTmp = new THREE.Object3D());
-    for (const d of F.debris) {
-      if (d.t > 4 || nd >= 200) continue;
-      tmp.position.set(d.x, 0.05 + (d.z || 0), d.y); tmp.rotation.set(0, d.a, 0); tmp.scale.set(d.s * 2, 1, d.s * 2); tmp.updateMatrix();
-      fx.debris.setMatrixAt(nd++, tmp.matrix);
-    }
-    if (nd || fx.debris.count) fx.debris.instanceMatrix.needsUpdate = true;
-    fx.debris.count = nd;
+    // (the flat dark box pieces once drawn for the sim's crash debris were removed, owner 2026-12-03: a
+    // crash shows only the car's own broken parts)
+    fx.debris.count = 0;
     void dt;
   }
 
