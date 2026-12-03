@@ -289,6 +289,7 @@
     if (mode === 'tt' && !cfg.noGhost) race.ghost = loadGhost(tr.id, cfg.ttArcade ? 'arcade' : 'sim');
     race.servicePit = c => servicePit(race, c);
     race.recover = c => recover(race, c);
+    if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race);
     return race;
   }
 
@@ -1723,6 +1724,7 @@
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);
     race.recover = c => recover(race, c);
+    if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race);
     return race;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

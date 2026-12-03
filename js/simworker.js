@@ -30,7 +30,7 @@
   // version counter (the crash structure) whole when its version moved.
   function codecModule(G) {
     const F1 = G.F1, LARGE = 256;
-    const SKIP_CAR = new Set(['track', 'spec', 'team', 'driver', 'onShift', 'profFor', 'ghost', 'rec', '_pp', '_real', 'style', 'prof']);
+    const SKIP_CAR = new Set(['track', 'spec', '_baseSpec', 'team', 'driver', 'onShift', 'profFor', 'ghost', 'rec', '_pp', '_real', 'style', 'prof']);
     const SKIP_RACE = new Set(['cfg', 'track', 'cars', 'player', 'thinkPool', 'thinkPage', 'rec', 'stats', 'events', 'fx', '_carSet', '_thinking',
       'lodFocus', 'autoPlayer', 'physLod', 'physLodDist', 'ghost', 'ghostRec', 'handling', 'recover']);
     function ctx(race) {
@@ -449,6 +449,7 @@
           // (data files the page loads that are not sim modules: the grip model's trees, the AI's seed memory)
           if (m.grip) F1.GripModelData = m.grip;
           if (m.aimem) F1.AIMem = m.aimem;
+          if (m.physTune && F1.Car && F1.Car.tuneState) Object.assign(F1.Car.tuneState, m.physTune);
           race = R.create(m.cfg);
           race.thinkPage = false;
           race.thinkPool = F1.ThinkPool ? F1.ThinkPool.forRace(race) : null;
@@ -474,6 +475,8 @@
           }
           const a = snapshot(m.rid, performance.now() - t0, m.chk);
           postMessage(a, [a.buf.buffer, a.pp.buffer]);
+        } else if (m.k === 'physTune') {
+          if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race, m.vals, m.defs, m.scope);
         } else if (m.k === 'stop') {
           if (race && race.thinkPool) race.thinkPool.close();
           race = null; close();
@@ -512,6 +515,7 @@
       const id = race.cfg.track;
       const plain = o => { const r = {}; for (const k in o) if (typeof o[k] !== 'function') r[k] = o[k]; return r; };
       this.w.postMessage({ k: 'init', gen: this.gen, cfg: JSON.parse(JSON.stringify(race.cfg)), think: plain(F1.Race.THINK),
+        physTune: F1.Car && F1.Car.tuneState && F1.Car.tuneState.vals ? { vals: F1.Car.tuneState.vals, defs: F1.Car.tuneState.defs, scope: F1.Car.tuneState.scope } : null,
         line: F1.Lines && F1.Lines[id] || null, lineStride: F1.Lines && F1.Lines.stride, limits: F1.Limits && F1.Limits[id] || null, limStride: F1.Limits && F1.Limits.stride,
         grip: F1.GripModelData || null, aimem: F1.AIMem || null });
     }

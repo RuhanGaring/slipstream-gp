@@ -135,6 +135,35 @@
     { group: 'Grass from afar', key: 'gGust', label: 'Wind gust bands', type: 'f', min: 0, max: 5, step: 0.01, def: 3, u: 'uGFar', c: 1 },
     { group: 'Grass from afar', key: 'gSheen', label: 'Low-sun sheen', type: 'f', min: 0, max: 5, step: 0.01, def: 0, u: 'uGFar', c: 2 },
     { group: 'Grass from afar', key: 'gMoist', label: 'Wet and dry ground swing', type: 'f', min: 0, max: 3, step: 0.01, def: 1.65, u: 'uGFar', c: 3 },
+    // car physics (js/car.js applyTune): live deltas/multipliers on top of each car's base spec,
+    // synced to both main-thread and SimWorker races. Units are human-readable (deg, % front, kN/m, kN, kg).
+    { group: 'Physics: Steering & turn-in', key: 'physLock', label: 'Max steering lock (deg)', type: 'f', min: 15, max: 34, step: 0.5, def: 22.9, phys: true },
+    { group: 'Physics: Steering & turn-in', key: 'physSteerRate', label: 'Steering speed (x)', type: 'f', min: 0.5, max: 2.5, step: 0.05, def: 1, phys: true },
+    { group: 'Physics: Steering & turn-in', key: 'physSteerLow', label: 'Low-speed steering quickness (x)', type: 'f', min: 1, max: 2.6, step: 0.05, def: 1.75, phys: true },
+    { group: 'Physics: Steering & turn-in', key: 'physSteerCap', label: 'Assisted steering bite (peak slip x)', type: 'f', min: 0.6, max: 1.4, step: 0.02, def: 1, phys: true },
+    { group: 'Physics: Steering & turn-in', key: 'physLowTurn', label: 'Extra slow-corner front bite (0 = pure)', type: 'f', min: 0, max: 0.35, step: 0.01, def: 0, phys: true },
+    { group: 'Physics: Tyre grip & balance', key: 'physGripF', label: 'Front tyre grip (x)', type: 'f', min: 0.75, max: 1.35, step: 0.005, def: 1, phys: true },
+    { group: 'Physics: Tyre grip & balance', key: 'physGripR', label: 'Rear tyre grip (x)', type: 'f', min: 0.75, max: 1.35, step: 0.005, def: 1, phys: true },
+    { group: 'Physics: Tyre grip & balance', key: 'physSlipF', label: 'Front peak slip angle (deg)', type: 'f', min: 4, max: 10, step: 0.1, def: 6.6, phys: true },
+    { group: 'Physics: Tyre grip & balance', key: 'physSlipR', label: 'Rear peak slip angle (deg)', type: 'f', min: 4, max: 10, step: 0.1, def: 5.8, phys: true },
+    { group: 'Physics: Tyre grip & balance', key: 'physLoadSens', label: 'Load sensitivity (lower = more outer grip)', type: 'f', min: 0.5, max: 1.5, step: 0.02, def: 1, phys: true },
+    { group: 'Physics: Aero & speed balance', key: 'physDownforce', label: 'Total downforce (ClA)', type: 'f', min: 2.5, max: 6.5, step: 0.05, def: 4.53, phys: true },
+    { group: 'Physics: Aero & speed balance', key: 'physAeroBal', label: 'Aero balance at speed (% front)', type: 'f', min: 35, max: 55, step: 0.25, def: 44.5, phys: true },
+    { group: 'Physics: Aero & speed balance', key: 'physAeroMig', label: 'Low-speed forward aero shift (+% front)', type: 'f', min: -5, max: 12, step: 0.25, def: 4.5, phys: true },
+    { group: 'Physics: Aero & speed balance', key: 'physDrag', label: 'Aero drag (CdA)', type: 'f', min: 0.7, max: 1.6, step: 0.02, def: 1.12, phys: true },
+    { group: 'Physics: Suspension & roll balance', key: 'physArbF', label: 'Front anti-roll bar (kN/m; softer = turn-in)', type: 'f', min: 10, max: 160, step: 1, def: 70, phys: true },
+    { group: 'Physics: Suspension & roll balance', key: 'physArbR', label: 'Rear anti-roll bar (kN/m; stiffer = rotation)', type: 'f', min: 10, max: 160, step: 1, def: 50, phys: true },
+    { group: 'Physics: Suspension & roll balance', key: 'physSpringF', label: 'Front spring rate (kN/m)', type: 'f', min: 50, max: 260, step: 2, def: 101.8, phys: true },
+    { group: 'Physics: Suspension & roll balance', key: 'physSpringR', label: 'Rear spring rate (kN/m)', type: 'f', min: 40, max: 240, step: 2, def: 66.8, phys: true },
+    { group: 'Physics: Suspension & roll balance', key: 'physCgFront', label: 'Weight distribution (% front)', type: 'f', min: 42, max: 50, step: 0.25, def: 46, phys: true },
+    { group: 'Physics: Differential & rotation', key: 'physDiffCoast', label: 'Off-throttle diff lock (%; lower = freer entry)', type: 'f', min: 0, max: 80, step: 1, def: 25, phys: true },
+    { group: 'Physics: Differential & rotation', key: 'physDiffPower', label: 'On-throttle diff lock (%; higher = exit drive)', type: 'f', min: 0, max: 80, step: 1, def: 18, phys: true },
+    { group: 'Physics: Differential & rotation', key: 'physDiffPre', label: 'Diff preload (Nm)', type: 'f', min: 0, max: 200, step: 5, def: 0, phys: true },
+    { group: 'Physics: Brakes & power', key: 'physBrakeMax', label: 'Peak brake force (kN)', type: 'f', min: 20, max: 45, step: 0.5, def: 33.6, phys: true },
+    { group: 'Physics: Brakes & power', key: 'physBrakeBias', label: 'Brake bias (% front)', type: 'f', min: 50, max: 66, step: 0.25, def: 59, phys: true },
+    { group: 'Physics: Brakes & power', key: 'physBrakeMig', label: 'Brake migration (% rear off-pedal)', type: 'f', min: 0, max: 8, step: 0.25, def: 2, phys: true },
+    { group: 'Physics: Brakes & power', key: 'physPower', label: 'Engine & ERS power (x)', type: 'f', min: 0.7, max: 1.4, step: 0.01, def: 1, phys: true },
+    { group: 'Physics: Brakes & power', key: 'physMass', label: 'Car dry mass (kg)', type: 'f', min: 680, max: 900, step: 2, def: 770, phys: true },
   ];
   // The track's own saturation: a fixed factor per circuit (set from measured frames, nothing is measured
   // while driving), on the whole picture and on the grass, times the boost a low sun brings. The strengths
@@ -181,6 +210,16 @@
     R.bodyTune(null, by.get('') || {});
     for (const t of TEAMS) if (by.has(t.id)) R.bodyTune(t, by.get(t.id));
   }
+  function applyPhys() {
+    if (!F1.Car || !F1.Car.applyTuneAll) return;
+    const vals = {}, defs = {};
+    for (const d of SC_SCHEMA) if (d.phys) { vals[d.key] = SC.values[d.key]; defs[d.key] = d.def; }
+    const scope = (typeof ui !== 'undefined' && ui.physScope) || 'player';
+    const race = G.__game && G.__game.Game && G.__game.Game.race;
+    F1.Car.applyTuneAll(race, vals, defs, scope);
+    const lk = F1.SimWorker && F1.SimWorker.Link && F1.SimWorker.Link.last;
+    if (lk && !lk.dead && lk.w) { try { lk.w.postMessage({ k: 'physTune', vals, defs, scope }); } catch (e) {} }
+  }
   const SC = { SCHEMA: SC_SCHEMA, DEFAULTS: Object.fromEntries(SC_SCHEMA.map(d => [d.key, d.def])), values: Object.fromEntries(SC_SCHEMA.map(d => [d.key, d.def])),
     set(o) { const U = F1.R3S && F1.R3S.U; for (const d of SC_SCHEMA) { if (!o || o[d.key] == null) continue; this.values[d.key] = d.type === 'c' ? String(o[d.key]) : +o[d.key];
         const uu = U && d.u && U[d.u]; if (!uu) continue;
@@ -188,8 +227,9 @@
       const P = F1.R3Post; if (P && P.Q) for (const d of SC_SCHEMA) if (d.q) P.Q[d.q] = this.values[d.key];
       if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.Q) P.Q.aoK = this.values.ssao; }
       applyBody();
+      if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {
@@ -210,15 +250,15 @@
   // A search box finds a value in any tab. The header drags the panel; the minus folds it to its
   // title. Where it stands, its tab and its team stay in this browser.
   const UIKEY = 'slip_tyretune_ui';
-  const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', x: null, y: null, min: false }; } })();
+  const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
-  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
+  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
     : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   const CSS = `
   #tytune { --bg: rgba(13,15,19,0.96); --bg2: #161a21; --line: #262c35; --tx: #e6e8eb; --mut: #8a939e; --acc: #3d8bff; --chg: #f0b429;
-    position: fixed; top: 10px; right: 10px; width: 412px; max-height: calc(100vh - 20px); display: flex; flex-direction: column; z-index: 99999;
+    position: fixed; top: 10px; right: 10px; width: 472px; max-height: calc(100vh - 20px); display: flex; flex-direction: column; z-index: 99999;
     background: var(--bg); color: var(--tx); font: 12px/1.35 system-ui, "Segoe UI", sans-serif; border: 1px solid var(--line);
     border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,0.55); overflow: hidden; }
   #tytune * { box-sizing: border-box; }
@@ -400,6 +440,35 @@
       syncNight = () => { for (const [b, h] of nbs) b.classList.toggle('tt-on', G.__tod === h); nOff.classList.toggle('tt-on', G.__tod == null); };
       syncNight();
     }
+    // Physics tab header: scope toggle (player car vs all cars) and quick handling presets
+    {
+      const pv = el('div', 'tt-pv'), sbar = el('div', 'tt-bar'), pbar = el('div', 'tt-bar');
+      pbar.style.marginTop = '6px';
+      const bP = el('button', null, 'Player car only'), bA = el('button', null, 'All cars');
+      const syncScope = () => { bP.classList.toggle('tt-on', ui.physScope !== 'all'); bA.classList.toggle('tt-on', ui.physScope === 'all'); };
+      bP.onclick = () => { ui.physScope = 'player'; uiStore(); syncScope(); applyPhys(); say('Physics applies to player car'); };
+      bA.onclick = () => { ui.physScope = 'all'; uiStore(); syncScope(); applyPhys(); say('Physics applies to all cars'); };
+      syncScope();
+      sbar.append(bP, bA);
+      const PRESETS = [
+        ['Balanced', {}],
+        ['Pointy', { physArbF: 56, physArbR: 64, physAeroBal: 45.5, physAeroMig: 6, physDiffCoast: 18, physGripF: 1.02, physSteerCap: 1.08 }],
+        ['Sharp slow', { physArbF: 60, physArbR: 60, physAeroMig: 7.5, physDiffCoast: 16, physLock: 25, physSteerLow: 1.95, physLowTurn: 0.08 }],
+        ['Planted', { physArbF: 88, physArbR: 34, physAeroBal: 43, physAeroMig: 2.5, physDiffCoast: 35, physGripR: 1.02 }],
+      ];
+      for (const [name, patch] of PRESETS) {
+        const b = el('button', null, name);
+        b.onclick = () => {
+          const o = {};
+          for (const d of SC_SCHEMA) if (d.phys) o[d.key] = patch[d.key] != null ? patch[d.key] : d.def;
+          SC.set(o); store(); refresh(); say('Preset: ' + name);
+        };
+        pbar.appendChild(b);
+      }
+      const pNote = el('div', null, 'Changes apply live mid-lap (no restart needed). Save exports all tabs including Physics.');
+      pNote.style.cssText = 'color:#8a939e;margin-top:6px';
+      pv.append(sbar, pbar, pNote); pane.physics.appendChild(pv);
+    }
     // the values: a section per group (on Cars, per group and team), a row per value
     const rows = [], secs = [];
     const secOf = new Map();
@@ -463,7 +532,7 @@
       let any = false;
       for (const [id] of TABS) pane[id].style.display = q || ui.tab === id ? '' : 'none';
       chips.style.display = scopeRow.style.display = q ? 'none' : '';
-      for (const p of [pane.tyres, pane.sun, pane.night]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
+      for (const p of [pane.tyres, pane.sun, pane.night, pane.physics]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
       for (const s of secs) {
         let n = 0;
         for (const r of s.items) { const ok = !q || r.text.includes(q); r.row.style.display = ok ? '' : 'none'; n += ok; }
@@ -494,5 +563,6 @@
   { const P = F1.R3Post; if (P && P.setQuality) { const sq = P.setQuality; P.setQuality = function () { const r = sq.apply(this, arguments); if (P.Q) P.Q.aoK = SC.values.ssao; return r; }; } }
   SC.set(SC.DEFAULTS); // (defaults applied: the post stack's and the shade's values live outside this file)
   restore();
-  F1.TyreTune = { toggle, restore, applyBody, sc: SC.values };
+  applyPhys();
+  F1.TyreTune = { toggle, restore, applyBody, applyPhys, sc: SC.values };
 })(window);

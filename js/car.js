@@ -131,8 +131,8 @@
   //    static camber -2.7 / -0.9, tracks 1.567 / 1.481, weight 46 per cent front, steering lock 20 degrees.
   const SPEC_V2 = {
     phys: 'v2', mass: 770, cgFront: 0.46, trackF: 1.567, trackR: 1.481, R: 0.355, IwF: 1.37, IwR: 1.534, Ie: 0.08,
-    camberF: -2.7, camberR: -0.9, kF: 101.8e3, kR: 66.8e3, kHF: 44.75e3, kHR: 113.1e3, cF: 4500, cR: 5800, arbF: 107.5e3, arbR: 13.5e3,
-    diffPre: 0, diffPower: 0.18, diffCoast: 0.45, lockF: 0.349,
+    camberF: -2.7, camberR: -0.9, kF: 101.8e3, kR: 66.8e3, kHF: 44.75e3, kHR: 113.1e3, cF: 4500, cR: 5800, arbF: 70e3, arbR: 50e3,
+    diffPre: 0, diffPower: 0.18, diffCoast: 0.25, lockF: 0.40, steerRateLow: 1.75,
     gears: [11.756, 9.665, 8.091, 6.959, 6.169, 5.521, 5.042, 4.639], rpmPeak: 10500, rpmLimit: 13000, rpmShift: 11500,
     pwr: [[4000, 0.394], [5000, 0.542], [6000, 0.681], [7000, 0.776], [8000, 0.865], [9000, 0.933], [10000, 0.987], [10500, 1], [11000, 0.992], [11500, 0.98], [12000, 0.932], [12500, 0.815], [13000, 0.628], [13500, 0.378], [14000, 0.212]],
     // (the reference's base 0.56 plus its balance maps' offset: 0.59 at full pedal, which a 1.7 g stop at low speed
@@ -142,11 +142,11 @@
     // grip against load, kN (mu0 + mu1 q + mu2 q^2, medium compound): lateral front, rear; longitudinal front, rear
     muYF: [1.9950, -0.05451, -0.000642], muYR: [2.0854, -0.05121, -0.001065], muXF: [1.9372, -0.05087, 0.000081], muXR: [2.0173, -0.04617, -0.000317],
     // (aero: the reference's ride-height maps give 4.2 to 4.7 at the heights a car runs, 43 to 47 per cent front:
-    // the current model's 4.53 total kept, its balance 0.44; the maps themselves need the reference's own
-    // ride-height datum, so they are not used)
+    // the current model's 4.53 total kept, its balance 0.445 with 0.045 slow-corner forward shift so mid-low speed
+    // corners turn in cleanly while fast corners stay planted)
     // (rear heat: the reference's ratios are 0.83 sliding and 0.6 rolling, set for its own thermal model; in this one
     // they ran the rears 15 to 25 degrees under the fronts, so 0.9 and 0.8: rears level with the fronts at Kestrel)
-    heatSlipR: 0.9, heatFlexR: 0.8, aeroBal: 0.44, aeroMig: 0,
+    heatSlipR: 0.9, heatFlexR: 0.8, aeroBal: 0.445, aeroMig: 0.045,
     // roll centre heights (m), from the reference's wishbone points: about 55 per cent of each axle's side
     // load moves through the links, so the bars split only the rest (front share of the transfer about 60)
     rcF: 0.154, rcR: 0.147,
@@ -436,15 +436,16 @@
     // at 60 % of the peak made every medium-speed corner understeer: the cap is the peak itself
     // (the assisted cap was 0.6 of the peak, which pushed every mid-speed corner wide; 0.75 keeps
     // the rear planted on keys without the understeer)
-    const k0 = c.assist.stability ? 0.8 : c.assist.steerAssist ? 0.75 : 1.4;
-    const k = c.ctl.analog ? Math.max(k0, 1.0) : k0;
+    const capMul = sp.steerCapMul || 1;
+    const k0 = (c.assist.stability ? 0.85 : c.assist.steerAssist ? 0.85 : 1.4) * capMul;
+    const k = c.ctl.analog ? Math.max(k0, 1.0 * capMul) : k0;
     let lim = Math.min(sp.lockF, kin + peakAlpha * k);
     // Closed on the fronts' own slip, as a driver steers to the feel of the front: the angle the front
     // axle is already travelling at (the steering less its tyres' slip) plus KF of their peak. The
     // estimate above alone put the fronts at two to five times their peak in slow and fast corners
     // alike on keys and pads, once the peak moved with the load (2026-12-01): they scrubbed wide.
     if (W && W[0].aPk && c.ctl.steer * c.steer > 0 && Math.abs(c.u) > 8) {
-      let KF = c.assist.stability ? 0.85 : c.assist.steerAssist ? 0.95 : c.ctl.analog ? 1.2 : 1.15;
+      let KF = (c.assist.stability ? 0.92 : c.assist.steerAssist ? 1.02 : c.ctl.analog ? 1.2 : 1.15) * capMul;
       // (and unwound as a driver unwinds once the rear steps out, the steering still into the corner: a key
       // held through a lift at speed otherwise spun the car)
       const rS = Math.max(Math.abs(W[2].alpha || 0) / (W[2].aPk || sp.alphaPk), Math.abs(W[3].alpha || 0) / (W[3].aPk || sp.alphaPk));
@@ -516,7 +517,7 @@
     }
     // (the low speed factor is the quicker turn-in of a human on keys, pad or touch; direct steering already has it)
     const quick = ctl.steerDirect != null ? 1.6 : U.lerp(sp.steerRateLow, 1, U.clamp((speed - sp.lowV0) / (sp.lowV1 - sp.lowV0), 0, 1));
-    const rate = (Math.abs(target) < Math.abs(c.steer) ? 3.2 : 2.2) * quick;
+    const rate = (Math.abs(target) < Math.abs(c.steer) ? 3.2 : 2.2) * quick * (sp.steerRateMul || 1);
     c.steer = U.approach(c.steer, target, rate * dt);
 
     // --- gearbox ---
@@ -1054,5 +1055,79 @@
     Tracks.locate(tr, c.x, c.y, c.loc.i, c.loc);
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, RHO, GRAV };
+  // Live physics tuning from the F7 panel (js/r3-tyretune.js Physics tab): each car keeps its base
+  // spec (including team and garage setup offsets) in _baseSpec, and deltas/multipliers from the
+  // panel's defaults are applied cleanly on top so sliders never drift or compound.
+  const tuneState = { vals: null, defs: null, scope: 'player' };
+  const D2R = Math.PI / 180;
+  function cloneSpec(s) {
+    const o = Object.assign({}, s);
+    for (const k of ['muYF', 'muYR', 'muXF', 'muXR', 'gears', 'pCold']) if (Array.isArray(s[k])) o[k] = s[k].slice();
+    return o;
+  }
+  function applyTune(c, vals, defs) {
+    if (!c || !c.spec || !vals || !defs) return;
+    if (!c._baseSpec) c._baseSpec = cloneSpec(c.spec);
+    const b = c._baseSpec, sp = c.spec, P = vals, D = defs;
+    const d = k => (P[k] != null && D[k] != null) ? (P[k] - D[k]) : 0;
+    const m = k => (P[k] != null && D[k]) ? (P[k] / D[k]) : 1;
+    // steering & turn-in
+    sp.lockF = U.clamp(b.lockF + d('physLock') * D2R, 0.22, 0.65);
+    sp.steerRateMul = P.physSteerRate != null ? P.physSteerRate : 1;
+    sp.steerRateLow = U.clamp(b.steerRateLow + d('physSteerLow'), 0.8, 3.0);
+    sp.steerCapMul = P.physSteerCap != null ? P.physSteerCap : 1;
+    sp.lowTurn = U.clamp((b.lowTurn || 0) + d('physLowTurn'), 0, 0.5);
+    // tyre grip & balance
+    const gF = P.physGripF != null ? P.physGripF : 1, gR = P.physGripR != null ? P.physGripR : 1;
+    const lS = P.physLoadSens != null ? P.physLoadSens : 1;
+    if (b.muYF) {
+      sp.muYF = [b.muYF[0] * gF, b.muYF[1] * gF * lS, b.muYF[2] * gF * lS];
+      sp.muXF = [b.muXF[0] * gF, b.muXF[1] * gF * lS, b.muXF[2] * gF * lS];
+      sp.muYR = [b.muYR[0] * gR, b.muYR[1] * gR * lS, b.muYR[2] * gR * lS];
+      sp.muXR = [b.muXR[0] * gR, b.muXR[1] * gR * lS, b.muXR[2] * gR * lS];
+    } else {
+      sp.mu = b.mu * gF;
+      sp.muRear = b.muRear * (gR / Math.max(0.1, gF));
+      sp.muLoadK = b.muLoadK * lS;
+    }
+    if (b.alphaPkF) {
+      sp.alphaPkF = U.clamp(b.alphaPkF + d('physSlipF') * D2R, 0.05, 0.22);
+      sp.alphaPkR = U.clamp(b.alphaPkR + d('physSlipR') * D2R, 0.05, 0.22);
+    } else {
+      sp.alphaPk = U.clamp(b.alphaPk + d('physSlipF') * D2R, 0.05, 0.22);
+    }
+    // aero
+    sp.ClA = U.clamp(b.ClA * m('physDownforce'), 1.5, 8.0);
+    sp.aeroBal = U.clamp(b.aeroBal + d('physAeroBal') / 100, 0.25, 0.65);
+    sp.aeroMig = U.clamp((b.aeroMig || 0) + d('physAeroMig') / 100, -0.1, 0.18);
+    sp.CdA = U.clamp(b.CdA * m('physDrag'), 0.5, 2.0);
+    // suspension & roll balance
+    sp.arbF = U.clamp(b.arbF + d('physArbF') * 1000, 5000, 250000);
+    sp.arbR = U.clamp(b.arbR + d('physArbR') * 1000, 5000, 250000);
+    sp.kF = U.clamp(b.kF + d('physSpringF') * 1000, 30000, 350000);
+    sp.kR = U.clamp(b.kR + d('physSpringR') * 1000, 30000, 350000);
+    sp.cgFront = U.clamp(b.cgFront + d('physCgFront') / 100, 0.38, 0.54);
+    // differential
+    sp.diffCoast = U.clamp(b.diffCoast + d('physDiffCoast') / 100, 0, 1);
+    sp.diffPower = U.clamp(b.diffPower + d('physDiffPower') / 100, 0, 1);
+    sp.diffPre = U.clamp(b.diffPre + d('physDiffPre'), 0, 300);
+    // brakes & power & mass
+    sp.brakeMax = U.clamp(b.brakeMax * m('physBrakeMax'), 15000, 55000);
+    sp.brakeBias = U.clamp(b.brakeBias + d('physBrakeBias') / 100, 0.45, 0.72);
+    if (b.phys === 'v2') sp.brakeMigP = U.clamp((b.brakeMigP || 0) + d('physBrakeMig') / 100, 0, 0.12);
+    else sp.brakeMig = U.clamp((b.brakeMig || 0) + d('physBrakeMig') / 100, 0, 0.15);
+    sp.power = b.power * (P.physPower != null ? P.physPower : 1);
+    sp.mass = U.clamp(b.mass + d('physMass'), 600, 1000);
+  }
+  function applyTuneAll(race, vals, defs, scope) {
+    if (vals && defs) { tuneState.vals = vals; tuneState.defs = defs; if (scope) tuneState.scope = scope; }
+    if (!race || !race.cars || !tuneState.vals || !tuneState.defs) return;
+    const sc = scope || tuneState.scope || 'player';
+    for (const c of race.cars) {
+      if (sc === 'all' || c === race.player) applyTune(c, tuneState.vals, tuneState.defs);
+      else if (c._baseSpec) Object.assign(c.spec, cloneSpec(c._baseSpec));
+    }
+  }
+
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);
