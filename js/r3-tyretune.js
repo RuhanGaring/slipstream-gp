@@ -452,6 +452,7 @@
       sbar.append(bP, bA);
       const PRESETS = [
         ['Balanced', {}],
+        ['Original', { physArbF: 107.5, physArbR: 13.5, physAeroBal: 44, physAeroMig: 0, physDiffCoast: 45, physLock: 20, physSteerLow: 1.6, physSteerCap: 0.9 }],
         ['Pointy', { physArbF: 56, physArbR: 64, physAeroBal: 45.5, physAeroMig: 6, physDiffCoast: 18, physGripF: 1.02, physSteerCap: 1.08 }],
         ['Sharp slow', { physArbF: 60, physArbR: 60, physAeroMig: 7.5, physDiffCoast: 16, physLock: 25, physSteerLow: 1.95, physLowTurn: 0.08 }],
         ['Planted', { physArbF: 88, physArbR: 34, physAeroBal: 43, physAeroMig: 2.5, physDiffCoast: 35, physGripR: 1.02 }],
