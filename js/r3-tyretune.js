@@ -28,10 +28,10 @@
     { group: 'Sun colour', key: 'sunFloodFrom', label: 'Floodlights take over below (deg)', type: 'f', min: 0, max: 14, step: 0.5, def: 4, sun: true },
     // night (js/render3d.js applyTod), on the panel's Night tab: every value works live; the hour can be
     // pinned at dusk, night or midnight there to look at it (night mode)
-    { group: 'Night: exposure', key: 'nightLv', label: 'Overall brightness (what the camera exposes for, x)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 1, sun: true },
+    { group: 'Night: exposure', key: 'nightLv', label: 'Overall brightness (what the camera exposes for, x)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 0.67, sun: true },
     { group: 'Night: exposure', key: 'nightAeMax', label: 'Auto exposure: most it opens up (x)', type: 'f', min: 0.5, max: 6, step: 0.05, def: 2.2, sun: true },
     { group: 'Night: exposure', key: 'nightCity', label: 'Harbour town street lamps (x of circuit floodlights)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 0.84, sun: true },
-    { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 2.76, sun: true },
     { group: 'Night: floodlights', key: 'nightKey', label: 'Overhead share (direct light from above; the rest is fill)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4, sun: true },
     { group: 'Night: floodlights', key: 'nightKeyEl', label: 'Overhead light height (deg)', type: 'f', min: 20, max: 90, step: 1, def: 85, sun: true },
     { group: 'Night: floodlights', key: 'nightBounce', label: 'Even fill (bounced light; the rest comes from the towers themselves)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
@@ -44,8 +44,8 @@
     { group: 'Night: towers', key: 'nightTowerSoft', label: 'Tower lights: cone edge softness', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
     { group: 'Night: towers', key: 'nightTowerShadow', label: 'Tower shadows: softness (texels)', type: 'f', min: 0, max: 8, step: 0.1, def: 1.5, sun: true },
     { group: 'Night: towers', key: 'nightTowerMap', label: 'Tower shadows: sharpness (map size, 512 to 2048)', type: 'f', min: 512, max: 2048, step: 512, def: 1024, sun: true },
-    { group: 'Night: floodlights', key: 'nightCarShadow', label: 'Cars: soft footprint shadows from the two nearest towers (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
-    { group: 'Night: floodlights', key: 'nightShadowLen', label: 'Cars: those footprint shadows\u2019 length (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightCarShadow', label: 'Cars: soft footprint shadows from the two nearest towers (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.84, sun: true },
+    { group: 'Night: floodlights', key: 'nightShadowLen', label: 'Cars: those footprint shadows\u2019 length (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0, sun: true },
     { group: 'Night: floodlights', key: 'nightSoft', label: 'Shadow softness when on (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightReflLamps', label: 'Floodlights reflected in the cars’ paint (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, sun: true },
     { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
@@ -87,13 +87,13 @@
     { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.03, post: 'bl' },
     // the road (js/r3-shaders.js asphaltWear, js/render3d.js roadTune): its photo's tile and relief, and
     // how the shader lifts and wears it in; the Road tab
-    { group: 'Road: texture', key: 'roadTile', label: 'Grain size: the photo’s tile (m; smaller is finer)', type: 'f', min: 0.3, max: 4, step: 0.05, def: 1.25 },
+    { group: 'Road: texture', key: 'roadTile', label: 'Grain size: the photo’s tile (m; smaller is finer)', type: 'f', min: 0.3, max: 4, step: 0.05, def: 1.65 },
     { group: 'Road: texture', key: 'roadNormal', label: 'Relief of the stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
-    { group: 'Road: texture', key: 'roadGrain', label: 'Grain contrast: light and dark stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdGrain' },
+    { group: 'Road: texture', key: 'roadGrain', label: 'Grain contrast: light and dark stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1.92, u: 'uRdGrain' },
     { group: 'Road: shading', key: 'roadGain', label: 'Brightness (the photo’s lift)', type: 'f', min: 1, max: 12, step: 0.05, def: 5.5, u: 'uRdGain' },
     { group: 'Road: shading', key: 'roadSat', label: 'Colour left in the photo (0 grey)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.3, u: 'uRdSat' },
     { group: 'Road: shading', key: 'roadTint', label: 'Tint', type: 'c', def: '#ffffff', u: 'uRdTint' },
-    { group: 'Road: shading', key: 'roadRough', label: 'Roughness (x)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 1, u: 'uRdRough' },
+    { group: 'Road: shading', key: 'roadRough', label: 'Roughness (x)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 0.81, u: 'uRdRough' },
     { group: 'Road: wear', key: 'roadRub', label: 'Rubber on the racing line (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdRub' },
     { group: 'Road: wear', key: 'roadMarb', label: 'Marbles off the line (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdMarb' },
     { group: 'Road: wear', key: 'roadPatch', label: 'Repair patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdPatch' },
@@ -187,9 +187,9 @@
   // (the defaults for all cars: the sun's highlight and the sky's reflection a little under full,
   // the gloss read as a showroom's rather than a race car's in the open)
   const BODY = [
-    ['spec', 'Sun highlight (specular, x)', 0, 2, 0.8], ['env', 'Sky reflection (x)', 0, 2, 0.85],
+    ['spec', 'Sun highlight (specular, x)', 0, 2, 2], ['env', 'Sky reflection (x)', 0, 2, 0.85],
     ['cc', 'Clear coat amount (x)', 0, 2, 1], ['ccr', 'Clear coat roughness (+)', -0.2, 0.6, 0],
-    ['rough', 'Roughness (+)', -0.4, 0.6, 0], ['metal', 'Metalness (+)', -0.5, 1, 0],
+    ['rough', 'Roughness (+)', -0.4, 0.6, -0.4], ['metal', 'Metalness (+)', -0.5, 1, -0.5],
     ['bright', 'Colour brightness (x)', 0.3, 2, 1], ['sat', 'Colour saturation (x)', 0, 2, 1],
     ['sun', 'Sunlit light (x)', 0, 2, 1], ['shade', 'Shade light (x)', 0, 3, 1],
   ];

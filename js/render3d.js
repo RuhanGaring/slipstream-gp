@@ -1813,7 +1813,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // bright as day on the circuit itself, black beyond it. Their key comes from high up (60 degrees),
     // their fill from many towers at once.
     const B0 = T0.base, skyDef = Math.PI * T0.Lsky * (S3.uAmbK ? S3.uAmbK.value : 1.4) + B0.hemi;
-    const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh0 = FLOOD_K * Dr, Fh = Fh0 * SV('nightFlood', 1);
+    const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh0 = FLOOD_K * Dr, Fh = Fh0 * SV('nightFlood', 2.76);
     // (the floodlights take the key over only once the sun is low: on the night's level, FLOOD_K, they
     // stand for the camera opened up, and real ones give some 2 to 5 per cent of a noon sun on the
     // track, so a sun even a few degrees up outshines them. From 14 degrees they had half the key at 8
@@ -1849,7 +1849,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // night a fifth as bright as the others. Between the two, by the floodlights' share of the light.)
     const natural = B0.sunI * lr * lim * Math.max(0, Math.sin(e * D2R)) + skyDef * skyR, dayExp = Math.pow(Dr / Math.max(natural, 1e-9), 0.82);
     const cityK = state.tr && state.tr.gen2 && state.tr.gen2.city ? SV('nightCity', 0.84) : 1;
-    const floodExp = FLOOD_LV * cityK * SV('nightLv', 1) / (Fh0 * T0.exp), w = fl * Fh / (fl * Fh + natural + 1e-9);
+    const floodExp = FLOOD_LV * cityK * SV('nightLv', 0.67) / (Fh0 * T0.exp), w = fl * Fh / (fl * Fh + natural + 1e-9);
     state.todExp = U.clamp(1 / ((1 - w) / dayExp + w / floodExp), 0.33, 60);
     state.todShaft = (I > 0 ? sunI / I : 0) * U.smooth((e - 1) / 6);
     // (glowing things lit by themselves, not by the scene: the night's exposure would blow them out)
@@ -1876,7 +1876,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : 1) < 0.03);
     // (the auto exposure would bring the darker night straight back up to the day's level: its aim goes
     // down with the night's level too)
-    if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 1)), 1 + nk * (SV('nightAeMax', 2.2) / 2.2 - 1));
+    if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 0.67)), 1 + nk * (SV('nightAeMax', 2.2) / 2.2 - 1));
     state.todBloom = 1 - (1 - SV('nightBloom', 0.12)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
     state.todAO = 1 - (1 - SV('nightAO', 0.55)) * fl * (1 - U.smooth(e / 8)); // (light from many towers: the screen-space occlusion boxed the car's shadow in)
     // the painted sky, in front of the photograph from 14 degrees down
@@ -7993,7 +7993,7 @@ void main() {
   // so the repeat is 9 over the tile) and its relief. Only when a value moves
   function roadTune() {
     const m = MATS.asphalt; if (!m || !m.map) return;
-    const tile = U.clamp(SV('roadTile', 1.25), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
+    const tile = U.clamp(SV('roadTile', 1.65), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
     if (m.userData.rdRep !== rep) { m.userData.rdRep = rep; for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) t.repeat.set(rep, rep); }
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }
@@ -8009,7 +8009,7 @@ void main() {
     const U2 = CS.U, on = !!(state.todOn && FB && FB.grp.visible && FB.lampPos && F1.R3Shadow.S && F1.R3Shadow.S.off && CS.U.uShadeOn.value > 0.5);
     U2.uLampOn.value = on ? 1 : 0;
     if (!on) return;
-    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 1), HC = 0.55;
+    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.84) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 0), HC = 0.55;
     sel.forEach(([, car], i) => {
       let a = -1, b = -1, da = 1e18, db = 1e18;
       for (let k = 0; k < n; k++) {

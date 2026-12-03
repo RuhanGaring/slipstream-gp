@@ -213,7 +213,7 @@
   // each is one shared uniform, so every car's tyres take it at once.
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.33],
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.2],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
     // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
@@ -241,7 +241,7 @@
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
     // of colour: the moulded skin goes, the rubber turns rough and dull with a fine torn texture
-    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 1],
+    ['Wear: amount', 'scrubK', 'Wear shows after (higher: sooner)', 1, 30, 0.5, 30],
     ['Wear: amount', 'scrub', 'Overall strength', 0, 2, 0.01, 2],
     // where across the tread the wear shows: -1 the inner shoulder (toward the car), 0 the middle,
     // 1 the outer shoulder; full wear between the two edges, fading out past them over the softness
@@ -254,11 +254,11 @@
     ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.24],
     ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0.09],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
-    ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0.83],
+    ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearRoughVar2', 'Blotches 2: roughness variation', 0, 0.4, 0.01, 0.4],
-    ['Wear: surface', 'kWearRough2', 'Blotches 2: size (per turn)', 10, 1500, 5, 535],
-    ['Wear: surface', 'wearRoughFrom2', 'Blotches 2: show from wear level', 0, 1, 0.01, 0.81],
-    ['Wear: surface', 'wearRoughFade', 'Blotches: fade-in width (wear level)', 0.01, 0.5, 0.01, 0.34],
+    ['Wear: surface', 'kWearRough2', 'Blotches 2: size (per turn)', 10, 1500, 5, 580],
+    ['Wear: surface', 'wearRoughFrom2', 'Blotches 2: show from wear level', 0, 1, 0.01, 0.86],
+    ['Wear: surface', 'wearRoughFade', 'Blotches: fade-in width (wear level)', 0.01, 0.5, 0.01, 0.5],
     ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0],
@@ -314,12 +314,12 @@
     ['Crease rings', 'ringShade', 'Ring colour strength', 0, 1, 0.01, 0.45],
     ['Crease rings', 'ringRough', 'Roughness change (below 0 shinier, above 0 duller)', -0.6, 0.6, 0.01, 0.15],
     ['Seam', 'seamOn', 'Centre seam strength (0 off)', 0, 1, 0.01, 1],
-    ['Seam', 'seamWidth', 'Width (mm)', 0.2, 8, 0.1, 2.8],
-    ['Seam', 'seamBump', 'Ridge height (mm)', 0, 2, 0.01, 0.3],
-    ['Seam', 'seamTone', 'Shade (below 0 darker, above lighter)', -1, 1, 0.01, 0.25],
+    ['Seam', 'seamWidth', 'Width (mm)', 0.2, 8, 0.1, 3],
+    ['Seam', 'seamBump', 'Ridge height (mm)', 0, 2, 0.01, 0.45],
+    ['Seam', 'seamTone', 'Shade (below 0 darker, above lighter)', -1, 1, 0.01, 0.23],
     ['Seam', 'seamRough', 'Roughness change (below 0 shinier)', -0.5, 0.5, 0.01, -0.08],
-    ['Seam', 'seamFadeFrom', 'Starts fading at wear', 0, 0.5, 0.001, 0.003],
-    ['Seam', 'seamFadeTo', 'Gone at wear (about 0.012 a lap)', 0, 0.5, 0.001, 0.03],
+    ['Seam', 'seamFadeFrom', 'Starts fading at wear', 0, 0.5, 0.001, 0.001],
+    ['Seam', 'seamFadeTo', 'Gone at wear (about 0.012 a lap)', 0, 0.5, 0.001, 0.003],
   ].map(([group, key, label, a, b, c, def]) => (a === 'c' ? { group, key, label, type: 'c', def } : { group, key, label, type: 'f', min: a, max: b, step: c, def }));
   const DEFAULTS = Object.fromEntries(SCHEMA.map(d => [d.key, d.def]));
   const U = Object.fromEntries(SCHEMA.map(d => ['uT_' + d.key, { value: d.type === 'c' ? new THREE.Color(d.def) : d.def }]));
