@@ -252,7 +252,7 @@
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
     ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.24],
-    ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0.09],
+    ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
     ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearRoughVar2', 'Blotches 2: roughness variation', 0, 0.4, 0.01, 0.4],
