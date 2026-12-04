@@ -605,6 +605,37 @@
       tr.apexes = merged;
       tr.corners = merged.length;
     }
+    // Escape roads. Where a long straight ends in a hairpin or a chicane, real circuits pave a lane
+    // straight on across the gravel, so a car that misses its braking point runs on to tarmac and
+    // comes to a stop, not into the trap (Monza's first chicane and Turn 4, the Red Bull Ring's
+    // Turn 3, Imola's Variante Tamburello; the study, E:/f1/env/circuitstudy RULES.md 6.6). The lane
+    // leaves the lap where the corner begins and runs on along the straight's line, about as wide
+    // as the track; it is tarmac only inside the run-off (the barriers and the rest stay as they
+    // were). Parkland circuits only: a modern venue's run-off is all tarmac anyway.
+    tr.esc = []; tr.escI = new Int16Array(N);
+    if (def.style !== 'street' && def.style !== 'modern') {
+      const A = tr.apexes, straightK = 1 / 400;
+      for (let q = 0; q < A.length; q++) {
+        const a = A[q], R = 1 / Math.abs(a.k), nxt = A[(q + 1) % A.length];
+        const chic = R < 160 && nxt && Math.sign(nxt.k) !== Math.sign(a.k) && ((nxt.i - a.i + N) % N) * ds < 95 && 1 / Math.abs(nxt.k) < 160;
+        if (!(R < 80 || chic)) continue;
+        // where the corner begins, and the straight before it
+        let e0 = a.i, n = 0;
+        while (n++ < N && Math.abs(kap[(e0 - 1 + N) % N]) > straightK) e0 = (e0 - 1 + N) % N;
+        let app = 0; for (let k = e0 - 1; app < 600 && Math.abs(kap[(k + N) % N]) <= straightK * 1.6; k--) app += ds;
+        if (app < 300) continue;
+        // (on the corner's outside, and only where that side is a trap)
+        const side = a.k > 0 ? 0 : 1, sg = side ? 1 : -1;
+        if (runT[side][a.i] !== SURF.GRAVEL) continue;
+        const w = Math.max(5, hw * 0.85), off = sg * hw * 0.35;
+        const e = { side, ux: tx[e0], uy: ty[e0], ex: x[e0] + nx[e0] * off, ey: y[e0] + ny[e0] * off, len: 170, w };
+        const id = tr.esc.push(e);
+        for (let k = e0 - Math.round(10 / ds); k <= e0 + Math.round(240 / ds); k++) {
+          const kk = (k + N) % N, sp = escSpan(tr, e, kk);
+          if (sp && !tr.escI[kk]) tr.escI[kk] = id;
+        }
+      }
+    }
     tr.hash = hash;
     topography(tr);
     return tr;
@@ -813,8 +844,33 @@
     const e = ad - tr.hw;
     const kerb = side ? tr.kerbR[i] : tr.kerbL[i];
     if (kerb && e < tr.kerbW) return SURF.KERB;
+    if (tr.escI && tr.escI[i] && e < tr.runW[side][i]) {
+      const sp = escSpan(tr, tr.esc[tr.escI[i] - 1], i);
+      if (sp && d >= sp[0] && d <= sp[1]) return SURF.TARMAC;
+    }
     if (e < tr.runW[side][i]) return tr.runS && e < tr.runS[side][i] ? SURF.TARMAC : tr.runT[side][i];
     return tr.def.style === 'street' ? SURF.TARMAC : (tr.def.style === 'modern' ? SURF.GRAVEL : SURF.GRASS);
+  }
+
+  // An escape road's span across the lap's cross-section at sample i: [d0, d1] (signed, as d), or
+  // null where it does not cross. The lane is a straight strip (Tracks.build: tr.esc), the section a
+  // line through the centreline along its normal; both of the strip's bounds are linear in d.
+  function escSpan(tr, e, i) {
+    if (!e) return null;
+    const px = tr.x[i] - e.ex, py = tr.y[i] - e.ey, nx = tr.nx[i], ny = tr.ny[i];
+    let lo = -1e9, hi = 1e9;
+    const lim = (c, g, a, b) => { // a <= c + g d <= b
+      if (Math.abs(g) < 1e-9) { if (c < a || c > b) { lo = 1; hi = 0; } return; }
+      let d0 = (a - c) / g, d1 = (b - c) / g; if (d0 > d1) { const t = d0; d0 = d1; d1 = t; }
+      lo = Math.max(lo, d0); hi = Math.min(hi, d1);
+    };
+    lim(px * e.ux + py * e.uy, nx * e.ux + ny * e.uy, 0, e.len);
+    lim(-px * e.uy + py * e.ux, -nx * e.uy + ny * e.ux, -e.w, e.w);
+    // (only on the escape's own side, beyond the track and its kerb, inside the run-off)
+    const sg = e.side ? 1 : -1, kb = (e.side ? tr.kerbR[i] : tr.kerbL[i]) ? tr.kerbW : 0;
+    const a0 = tr.hw + kb, a1 = tr.hw + tr.runW[e.side][i];
+    if (sg > 0) { lo = Math.max(lo, a0); hi = Math.min(hi, a1); } else { lo = Math.max(lo, -a1); hi = Math.min(hi, -a0); }
+    return hi - lo > 0.3 ? [lo, hi] : null;
   }
 
   function pointAt(tr, s, d) {
@@ -852,5 +908,5 @@
   // which trees line the circuit: firs, quiver trees or broadleaf
   const treesOf = tr => (tr.def && tr.def.trees) || ({ hakone: 'fir', rimal: 'quiver' })[lookOf(tr)] || 'broad';
 
-  F1.Tracks = { DEFS, byId, lookOf, treesOf, build, makeHash, locate, surfaceAt, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
+  F1.Tracks = { DEFS, byId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
 })(typeof window !== 'undefined' ? window : globalThis);

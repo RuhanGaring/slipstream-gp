@@ -2551,7 +2551,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // run-off: gravel traps and tarmac, per side
     yield 'run-off';
     {
-      const gr = new Acc(), ta = new Acc(), ve = new Acc(), gs = new Acc(); // (gs: the strip before a gravel trap, painted green as Monza's)
+      const gr = new Acc(), ta = new Acc(), ve = new Acc(), gs = new Acc(), es = new Acc(); // (gs: the strip before a gravel trap, painted green as Monza's)
       // (a town's own streets are drawn 2 cm under the lap's surface, out to the kerbs: the run-off
       // ribbons lay in that same plane, and Mont-Aurele's roadsides flickered between the two. In a
       // town they go under the street, which is what shows there; where no street is, they still do)
@@ -2576,6 +2576,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               ribbon(gs, tr, j0, j1, k => (sg < 0 ? -se(k) : hw - 0.3), k => (sg < 0 ? -hw + 0.3 : se(k)), -0.02, 10);
             }
           }
+        }
+        // the escape roads (Tracks.build: tr.esc), paved straight on across the trap, as the run-off's
+        // own tarmac, a hair above the gravel and the grass
+        if (tr.esc && tr.esc.length) for (const [i0, i1] of runs(N, k => tr.escI[k] && tr.esc[tr.escI[k] - 1].side === side && inPit(side, k))) {
+          const sp = k => Tracks.escSpan(tr, tr.esc[tr.escI[mod(k, N)] - 1], mod(k, N));
+          const mid = k => { const s = sp(k); return s ? (s[0] + s[1]) / 2 : sg * hw; };
+          ribbon(es, tr, i0, i1, k => { const s = sp(k); return s ? s[0] : mid(k); }, k => { const s = sp(k); return s ? s[1] : mid(k); }, -0.012 - townSink, 10);
         }
         // (modern venues had a teal band painted along every edge of the lap: no circuit is. The paint
         // goes where real ones put it, behind the kerbs at the corners: buildCornerDress)
@@ -2653,6 +2660,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // sealed run-off is dull: a low sun gives it a sheen, not a mirror
         tm.userData.patchKey = 'runoffDull'; tm.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.2;'); };
         add((yield* geoOf(ta)), tm);
+        // (an escape road is laid like the track itself: the same grey asphalt, a little less worn)
+        if (es.k) {
+          const em = std({ map: T.asphalt(), color: '#d4d4d6', roughness: 0.86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+          em.userData.wetK = [0.8, 0.7];
+          add((yield* geoOf(es)), em, { receive: true });
+        }
         if (gs.k) {
           const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData); gm.userData.patchKey = 'runoffDull';
           add((yield* geoOf(gs)), gm);
