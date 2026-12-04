@@ -122,7 +122,7 @@
 
   // ---------- sites ----------
   // natural ground height (m) for a style; city sites also return the coastline
-  function site(r, style, box) {
+  function site(r, style, box, lv) {
     const s = 1 + Math.floor(r() * 1e6);
     const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2, wx = box[2] - box[0], wy = box[3] - box[1];
     const L = (a, b) => a + (b - a) * r();
@@ -145,7 +145,10 @@
       // Spa, the Red Bull Ring, Suzuka, Interlagos: a hillside with one or two big landforms
       tilt = L(0.012, 0.035); small = L(1.8, 3.8); swl = L(170, 320);
       const n = r() < 0.55 ? 2 : 1;
-      for (let k = 0; k < n; k++) { const t = r(); if (t < 0.45) scarp(L(22, 62) * (r() < 0.5 ? -1 : 1), L(160, 420)); else if (t < 0.75) valley(L(18, 48), L(110, 260)); else hill(L(18, 45), L(300, 650)); }
+      // (layout 4 folds its laps tighter, and the profile is levelled where two parts pass close,
+      // so its landforms stand a quarter higher or most laps climb less than a real mountain lap)
+      const up = lv >= 4 ? 1.25 : 1;
+      for (let k = 0; k < n; k++) { const t = r(); if (t < 0.45) scarp(L(22, 62) * up * (r() < 0.5 ? -1 : 1), L(160, 420)); else if (t < 0.75) valley(L(18, 48) * up, L(110, 260)); else hill(L(18, 45) * up, L(300, 650)); }
     } else if (style === 'modern') {
       // Bahrain, Shanghai, Abu Dhabi, Qatar are near flat; COTA and Istanbul have one big hill
       tilt = L(0, 0.006); small = L(1.0, 2.6); swl = L(150, 300);
@@ -640,10 +643,10 @@
   // fourth layout is its own copy of the walk, tuned against the real circuits by measurement
   // (E:/f1/env/layoutloop: 200 laps a style against the 24 real centrelines of the 2026 season).
   const WALK4 = {
-    mountain: { len: [4400, 5900], main: [660, 950], second: [320, 480], rest: 430, cw: 0.66, fold: 1.27, solid: 0.72, near: 0.1, aspect: [1.15, 3.4], s: [0.5, [0.45, 20, 40, 160, 300, 1], [0.45, 65, 95, 28, 48], [0.1, 60, 95, 16, 24]], bow: [300, 600, 0.55], chic: [42, 68, 0], sq: [11, 22], fast: [30, 50, 100, 170] },
-    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.55, [0.35, 55, 85, 14, 24], [0.65, 40, 70, 35, 70]], bow: [380, 800, 0.65], chic: [55, 85, 0.33], sq: [16, 40] },
-    modern: { len: [5420, 5720], main: [1000, 1200], second: [400, 580], rest: 400, cw: 0.5, fold: 1.32, solid: 0.66, near: 0.16, aspect: [1.45, 3.4], s: [0.55, [0.3, 60, 95, 14, 24], [0.65, 50, 85, 40, 70], [0.05, 30, 50, 80, 130]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22] },
-    classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [350, 900, 0.6], chic: [42, 68, 0], sq: [14, 30] },
+    mountain: { len: [4300, 5800], main: [660, 950], second: [320, 480], rest: 430, cw: 0.66, fold: 1.27, solid: 0.72, near: 0.1, aspect: [1.15, 3.4], s: [0.45, [0.45, 20, 40, 160, 300, 1], [0.45, 65, 95, 28, 48], [0.1, 60, 95, 16, 24]], bow: [300, 600, 0.55], chic: [55, 80, 0], sq: [10, 17], fast: [30, 50, 100, 170], bendR: [380, 650] },
+    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.55, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 70, 120] },
+    modern: { len: [5420, 5720], main: [1000, 1200], second: [400, 580], rest: 310, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.6, [0.4, 60, 95, 14, 24], [0.6, 50, 85, 40, 70]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 65, 110] },
+    classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 70, 120] },
   };
   const MAIN4 = [0, 0];
   // (q: the sections; a sign of 1 turns the way the lap goes round, -1 against it; W: the style.
@@ -657,7 +660,7 @@
       },
       // (Shanghai: the main straight runs into a corner that goes on round and tightens)
       snail(q, W) {
-        q.snail(MAIN4, 1); if (q.b(1)) q.med(W.second, -1, 60, 95, 25, 55); else q.fast(W.second, -1);
+        q.snail(MAIN4, 1); if (q.b(1)) q.med(W.second, -1, 60, 95, 18, 40); else q.fast(W.second, -1);
         q.tech([100, 220], 1, 2, 13, 22); q.car([150, 330], 1, 110, 150, 80, 120); q.fast([180, 380], -1); q.ess([60, 140], 1, 2);
         q.fing([150, 300], q.s()); q.med([200, 420], 1); q.sq([180, 400], 1);
       },
@@ -678,7 +681,7 @@
         const hp = q.b(0);
         if (hp) q.hair(MAIN4, 1, 150, 166, 14, 24); else q.med(MAIN4, 1, 90, 130, 15, 26);
         q.bend([200, 380], -1); q.ess([180, 380], q.s(), 3); q.fast([280, 470], q.s()); q.med([220, 430], 1, 60, 100, 60, 110);
-        q.car([150, 320], 1, 150, 188); q.med([150, 320], -1, 60, 95, 20, 45);
+        q.car([150, 320], 1, 150, 188); q.sq([150, 320], -1, 75, 110);
         if (hp) q.car([200, 400], -1, 110, 150); else q.hair([200, 400], -1, 148, 165, 14, 22);
         q.bend([250, 450], q.s());
         q.car([200, 420], 1, 120, 160, 60, 100); q.bend([280, 460], -1); q.bend([280, 460], -1); q.chic([280, 470], 1);
@@ -696,7 +699,7 @@
         const hp = q.b(0);
         q.chic(MAIN4, 1); q.bend([280, 460], -1); q.bend([280, 460], -1); q.car([200, 420], 1, 120, 160, 60, 100); q.bend([250, 450], q.s());
         if (hp) q.car([200, 400], -1, 110, 150); else q.hair([200, 400], -1, 148, 165, 14, 22);
-        q.med([150, 320], -1, 60, 95, 20, 45); q.car([150, 320], 1, 150, 188); q.med([220, 430], 1, 60, 100, 60, 110);
+        q.sq([150, 320], -1, 75, 110); q.car([150, 320], 1, 150, 188); q.med([220, 430], 1, 60, 100, 60, 110);
         q.fast([280, 470], q.s()); q.ess([180, 380], q.s(), 3); q.bend([200, 380], -1);
         if (hp) q.hair([200, 380], 1, 146, 164, 14, 24); else q.med([200, 380], 1, 90, 130, 20, 35);
       },
@@ -792,7 +795,7 @@
         sq: (lead, s, lo = 82, hi = 118, r0 = W.sq[0], r1 = W.sq[1]) => K(lead, s * R(lo, hi), R(r0, r1)),
         med: (lead, s, lo = 65, hi = 115, r0 = 35, r1 = 100) => K(lead, s * R(lo, hi), R(r0, r1)),
         fast: (lead, s) => { const F = W.fast || [22, 44, 110, 190]; K(lead, s * R(F[0], F[1]), R(F[2], F[3])); },
-        bend: (lead, s, lo = 10, hi = 28) => K(lead, s * R(lo, hi), R(260, 440)),
+        bend: (lead, s, lo = 10, hi = 28) => K(lead, s * R(lo, hi), R(W.bendR ? W.bendR[0] : 260, W.bendR ? W.bendR[1] : 440)),
         // a long corner held at one radius; a U turn whose legs run side by side; a long corner
         // that tightens or opens; one that goes on round for two thirds of a circle and more,
         // tightening, with a slow corner the other way straight after it (Shanghai's first four)
@@ -809,7 +812,7 @@
           if (r() < C[2]) { K(lead, s * R(60, 75), R(13, 20), { sig: 'three part chicane' }); K([20, 40], -s * R(80, 95), R(13, 20), { lmin: 20, lmax: 45 }); K([20, 40], s * R(40, 52), R(13, 20), { lmin: 20, lmax: 45 }); }
           else { K(lead, s * a, R(13, 22), { sig: 'chicane' }); K([25, 48], -s * a * R(0.9, 1.1), R(13, 22), { lmin: 20, lmax: 55 }); }
         },
-        tech: (lead, s, m, r0 = 16, r1 = 42) => { for (let j = 0; j < m; j++) { K(j ? [70, 180] : lead, s * R(65, 125), R(r0, r1)); if (r() < 0.7) s = -s; } },
+        tech: (lead, s, m, r0 = 16, r1 = 42) => { for (let j = 0; j < m; j++) { K(j ? [70, 180] : lead, s * R(65, 125), R(r0, r1)); if (r() < 0.5) s = -s; } },
         // a finger toward the inside of the lap (s = 1) or out of it: in, a U turn, back out
         fing: (lead, s, wide, d0 = 180, d1 = 400) => {
           const d = R(d0, d1);
@@ -824,9 +827,9 @@
         // four; else Sakhir's first three corners, a U turn wide enough for the straight out of
         // it to run beside the one into it (Shanghai's last) or one medium corner (Lusail's first)
         open: W => {
-          if (open < 0.25) { q.hair(MAIN4, 1, 140, 158, 18, 30); q.med(W.second, -1, 60, 95, 25, 55); }
+          if (open < 0.25) { q.hair(MAIN4, 1, 140, 158, 18, 30); q.med(W.second, -1, 60, 95, 18, 40); }
           else if (open < 0.55) { q.sq(MAIN4, 1, 95, 120, 16, 24); K([40, 80], -R(40, 60), R(35, 60), { lmin: 30, lmax: 110 }); K([60, 100], R(30, 50), R(45, 80), { lmin: 40, lmax: 140 }); q.fast(W.second, -1); }
-          else if (open < 0.7) { q.u2(MAIN4, 1); q.med(W.second, -1, 60, 95, 25, 55); }
+          else if (open < 0.7) { q.u2(MAIN4, 1); q.med(W.second, -1, 60, 95, 18, 40); }
           else { q.med(MAIN4, 1, 80, 110, 45, 70); q.fast(W.second, q.s()); }
         },
       };
@@ -880,6 +883,9 @@
           cs.push(j ? { th, rad, t, link: true } : { th, rad, t, l: k.l, lmin: k.lmin, lmax: k.lmax, main: k.main, bow: k.bow });
         }
       }
+      // (a walk of more than 30 corner vertices builds into more corners than the style allows:
+      // measured, every one of them over 32 fails the corner count after the costly build)
+      if (cs.reduce((a, c) => a + (!c.bow && c.rad < 200 ? 1 : 0), 0) > 30) continue;
       const n = cs.length, ux = [], uy = [], len = [], lo = [], hi = [], fixed = [];
       let h = h0;
       for (let i = 0; i < n; i++) {
@@ -2530,7 +2536,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       if (lay.fail) return { fail: lay.fail };
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const p of lay.v) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
-      s0 = site(r, style, [x0, y0, x1, y1]);
+      s0 = site(r, style, [x0, y0, x1, y1], lv);
     }
     let width = Math.round(U.lerp(st.width[0], st.width[1], r()));
     if (town) width = Math.min(width, Math.max(7.8, Math.min(...town.lp.hs.map(h => h.e.w)) - 0.6));
