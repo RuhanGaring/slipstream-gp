@@ -2429,6 +2429,10 @@
       // circuit are built; the shaders wait for them
       [0.89, 'Preparing the cars', () => { const t0 = performance.now(); carsP = F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]).then(() => U.measure('boot: cars', t0)); }],
       [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); Game.state = 'menu'; }],
+      // the sound, built here behind the loading screen (about 0.3 s: its rooms' echoes and their
+      // reverbs); it waits, paused, for the first click or key, which then only starts it. Built on
+      // that click it was a 0.3 s freeze, in the race when the race was the first thing touched
+      [0.905, 'Preparing the sound', () => { try { Audio.init(); } catch (e) { console.warn('audio init:', e); } }],
       [0.91, 'Building the circuit', () => prebuild.build()],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
       // the team select showroom's cars and the likely circuit's whole scene, their shaders compiled
