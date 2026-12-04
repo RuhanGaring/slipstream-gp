@@ -644,9 +644,9 @@
   // (E:/f1/env/layoutloop: 200 laps a style against the 24 real centrelines of the 2026 season).
   const WALK4 = {
     mountain: { len: [4300, 5800], main: [660, 950], second: [320, 480], rest: 430, cw: 0.66, fold: 1.27, solid: 0.72, near: 0.1, aspect: [1.15, 3.4], s: [0.45, [0.45, 20, 40, 160, 300, 1], [0.45, 65, 95, 28, 48], [0.1, 60, 95, 16, 24]], bow: [300, 600, 0.55], chic: [55, 80, 0], sq: [10, 17], fast: [30, 50, 100, 170], bendR: [380, 650] },
-    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.55, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 70, 120] },
-    modern: { len: [5420, 5720], main: [1000, 1200], second: [400, 580], rest: 310, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.6, [0.4, 60, 95, 14, 24], [0.6, 50, 85, 40, 70]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 65, 110] },
-    classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 70, 120] },
+    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.7, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 85, 140] },
+    modern: { len: [5430, 5680], main: [1000, 1200], second: [400, 580], rest: 310, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.45, [0.4, 70, 100, 14, 24], [0.6, 60, 90, 40, 70]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 85, 140] },
+    classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 85, 140] },
   };
   const MAIN4 = [0, 0];
   // (q: the sections; a sign of 1 turns the way the lap goes round, -1 against it; W: the style.
@@ -764,6 +764,8 @@
   RECIPES4.park.lakeside.gate = { fold: 1.04, solid: 0.8, near: 0, aspect: [1.7, 2.8] };
   RECIPES4.park.lakeside.main = [640, 760];
   RECIPES4.mountain.ring.gate = { fold: 1.05, solid: 0.9, near: 0, aspect: [1.3, 3.2] };
+  // (layout 4: the ring's runs curve round the hillside, so its sides are not ruler lines)
+  RECIPES4.mountain.ring.walk = { bow: [220, 380, 0.9], bendR: [220, 380] };
   RECIPES4.modern.marina.gate = { fold: 1.3, solid: 0.74, near: 0.16, aspect: [2.1, 3.2] };
   // (the classic layouts are parkland circuits too: Silverstone, Zandvoort and Barcelona sit in
   // farmland and dunes; in version 4 the park style walks them with their own parameters)
