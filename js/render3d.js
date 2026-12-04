@@ -5857,9 +5857,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) return false; }
       for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) return false;
       for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) return false;
-      if (W2.roadCells && W2.roadCells.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4))) return false; // (never on the service road)
+      // (never on the service road: the exact distance to its points nearby, not its coarse cells,
+      // which reached past the strip the crowd stands on behind it)
+      if (W2.roadCells && W2.roadCells.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4))) {
+        for (const r of W2.service) for (const p of r.pts) if (Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 3.6) return false;
+      }
       return true;
     };
+    // Where the service road runs behind the barrier (Render.build: W2.service, 8 m back), the public
+    // stand behind it, as at Monza and the Red Bull Ring: barrier, catch fence, the road, then their
+    // own fence and the crowd. roadK[side][k]: the road passes sample k on that side.
+    const roadK = [new Uint8Array(N), new Uint8Array(N)];
+    for (const r of W2.service || []) if (!r.access) { const st = Math.max(1, Math.round(4 / ds)); for (const p of r.pts) if (p[2] >= 0) for (let q = -st; q <= st; q++) roadK[r.side][mod(p[2] + q, N)] = 1; }
+    const fenceBack = (side, k) => (roadK[side][k] ? 11.8 : 4.0);
     // outside every barrier of the lap, by 2 m
     const outside = (x, z) => {
       let ok = true;
@@ -5880,7 +5890,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const i = c.i + Math.round((rn() * 2 - 1) * ms(75)), k = mod(i, N);
         if (oS === pS && !isNaN(tr.pit.off[k])) continue;
         const depth = -Math.log(1 - rn() * 0.95) * 4.5; // most at the fence, a few far back
-        const d = sg * (tr.barr[oS][k] + 4.5 + depth), j0 = (rn() - 0.5) * 1.5, j1 = (rn() - 0.5) * 0.6, x = tr.x[k] + tr.nx[k] * (d + sg * Math.abs(j1)) + tr.tx[k] * j0, z = tr.y[k] + tr.ny[k] * (d + sg * Math.abs(j1)) + tr.ty[k] * j0; // (scattered along the fence and back from it, never in front of it)
+        const d = sg * (tr.barr[oS][k] + fenceBack(oS, k) + 0.5 + depth), j0 = (rn() - 0.5) * 1.5, j1 = (rn() - 0.5) * 0.6, x = tr.x[k] + tr.nx[k] * (d + sg * Math.abs(j1)) + tr.tx[k] * j0, z = tr.y[k] + tr.ny[k] * (d + sg * Math.abs(j1)) + tr.ty[k] * j0; // (scattered along the fence and back from it, never in front of it)
         if (W2.water && z < W2.water.y + 3) continue;
         if (!outside(x, z) || !away(x, z)) continue;
         const y = Tracks.groundAt(tr, x, z) - 0.04, th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
@@ -5897,7 +5907,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // strands of barbed wire along the top (the surveyed circuits' second fence line, 2 to 5 m
       // behind the catch fence; ours had the crowd on open grass right behind it)
       {
-        const d = k => sg * (tr.barr[oS][k] + 4.0), i0 = c.i - ms(80), i1 = c.i + ms(80); // (4 m back: the surveyed circuits keep the public 3 to 5 m behind the catch fence)
+        const d = k => sg * (tr.barr[oS][k] + fenceBack(oS, k)), i0 = c.i - ms(80), i1 = c.i + ms(80); // (4 m back: the surveyed circuits keep the public 3 to 5 m behind the catch fence; behind the service road where there is one)
         const okK = k => !(oS === pS && !isNaN(tr.pit.off[k])) && outside(tr.x[k] + tr.nx[k] * d(k), tr.y[k] + tr.ny[k] * d(k));
         for (let i = i0, a = -1; i <= i1 + 1; i++) {
           const on = i <= i1 && okK(mod(i, N));
