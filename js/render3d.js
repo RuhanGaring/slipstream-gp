@@ -5458,7 +5458,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (no lap-long edge band and no blue paint: the owner cancelled both on 2026-11-26)
     const KP = kerbPal(tr), GREEN = col(KP.strip), // (the circuit's own run-off colour: green, a deep dark one; real run-off paint is not a toy green)
       BANDS = KP.bands ? KP.bands.map(([f, c]) => [f, col(c)]) : null, BANDW = 5.9;
-    const pa = new Acc(true), turf = new Acc();
+    // (pw: the wedges and the exit bands, kept fresh, one even coat: the run-off paint's wear read as
+    // camouflage blotches over fields this size)
+    const pa = new Acc(true), turf = new Acc(), pw = new Acc(true);
     // a strip from offset a(k) to a(k) + w(k) on one side, heights from surfY plus lift
     const strip = (acc, side, i0, i1, a, w, lift, c, uv) => {
       const sg = side ? 1 : -1;
@@ -5488,7 +5490,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const gw = (i, k) => { const r = mod(k - i0, N); return want[side][k] * U.smooth(Math.min(1, Math.min(r, i1 - 1 - i0 - r) * ds / 8)); };
         const a = (i, k) => hw + kerbE[side][k] - 0.03;
         if (modern) {
-          strip(pa, side, i0, i1 - 1, a, gw, 0.007, GREEN);
+          strip(KP.strip === '#2f6a4f' ? pa : pw, side, i0, i1 - 1, a, gw, 0.007, GREEN); // (a red or blue strip worn reads as a smear)
           // the red and white bands beyond, out of the slower corners, where the run-off is wide enough
           const bOk = k => BANDS && bands[side][k] && runE[side][k] >= kerbE[side][k] + want[side][k] + BANDW + 1;
           for (const [j0, j1] of runs(N, k => bOk(k) && Tracks.inRange(tr, k * ds, i0 * ds, (i1 - 1) * ds))) {
@@ -5497,7 +5499,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             let off = 0;
             for (const [f, c] of BANDS) {
               const o0 = off;
-              strip(pa, side, j0, j1 - 1, (i, k) => a(i, k) + gw(i, k) + tw(i) * o0, i => tw(i) * f, 0.007, c);
+              strip(pw, side, j0, j1 - 1, (i, k) => a(i, k) + gw(i, k) + tw(i) * o0, i => tw(i) * f, 0.007, c);
               off += f;
             }
           }
@@ -5520,8 +5522,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (!(top > 6)) continue;
         const tri = i => (i <= ip ? (i - i0) / Math.max(1, ip - i0) : (i1 - i) / Math.max(1, i1 - ip));
         const a = (i, k) => hw + Math.max(kerbE[oS][k], 0) + 0.25, w = i => top * U.smooth(U.clamp(tri(i), 0, 1));
-        strip(pa, oS, i0, i1, a, (i, k) => w(i), 0.005, WEDGE);
-        strip(pa, oS, i0, i1, (i, k) => a(i, k) + w(i), (i) => (w(i) > 0.3 ? 0.22 : 0), 0.006, YEL);
+        strip(pw, oS, i0, i1, a, (i, k) => w(i), 0.005, WEDGE);
+        strip(pw, oS, i0, i1, (i, k) => a(i, k) + w(i), (i) => (w(i) > 0.3 ? 0.22 : 0), 0.006, YEL);
       }
     }
     if (pa.k) {
@@ -5535,6 +5537,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         F1.R3S.wear.runPaint(M.runPaint);
       }
       add(pa.geo(), M.runPaint, { receive: true, order: 1 });
+    }
+    if (pw.k) {
+      if (!M.wedgePaint) {
+        const ph = T.has('asphalt');
+        M.wedgePaint = std({ vertexColors: true, roughness: 0.9, normalMap: ph ? T.photo('asphalt_n', 9 / 2, false) : null });
+        if (ph) M.wedgePaint.normalScale.set(0.6, 0.6);
+        M.wedgePaint.depthWrite = false; M.wedgePaint.userData.wetK = [0.4, 1];
+      }
+      add(pw.geo(), M.wedgePaint, { receive: true, order: 1 });
     }
     if (turf.k) {
       if (!M.astro) {
