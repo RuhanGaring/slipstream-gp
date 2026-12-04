@@ -2660,11 +2660,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // sealed run-off is dull: a low sun gives it a sheen, not a mirror
         tm.userData.patchKey = 'runoffDull'; tm.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.2;'); };
         add((yield* geoOf(ta)), tm);
-        // (an escape road is laid like the track itself: the same grey asphalt, a little less worn)
+        // (an escape road is paved as the run-off is, drawn over the trap: no fighting with it)
         if (es.k) {
-          const em = std({ map: T.asphalt(), color: '#d4d4d6', roughness: 0.86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-          em.userData.wetK = [0.8, 0.7];
-          add((yield* geoOf(es)), em, { receive: true });
+          const em = tm.clone(); em.userData = Object.assign({}, tm.userData); em.polygonOffset = true; em.polygonOffsetFactor = -1; em.polygonOffsetUnits = -1;
+          add((yield* geoOf(es)), em);
         }
         if (gs.k) {
           const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData); gm.userData.patchKey = 'runoffDull';
@@ -5370,10 +5369,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     GB: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
     IT: { kerb: ['#e9e8e2', '#2c7a45', '#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.33, '#2c7a45'], [0.34, '#ebebe6'], [0.33, '#c4262e']], wedge: '#2f6a4f', sausage: ['#efa31b', '#17181b'], row2: ['#2a2b2e', '#e2b01e'] },
     BR: { kerb: ['#f0c419', '#2b8a3e'], strip: '#1f8a85', bands: [[0.5, '#1f8a85'], [0.5, '#2da39c']], wedge: '#1f8a85' },
-    US: { kerb: ['#e9e8e2', '#ae2329'], strip: '#a8262c', bands: [[0.33, '#c4262e'], [0.34, '#ebebe6'], [0.33, '#2a4e98']], wedge: '#a8262c' },
+    US: { kerb: ['#e9e8e2', '#ae2329'], strip: '#a8262c', bands: [[0.33, '#c4262e'], [0.34, '#ebebe6'], [0.33, '#2a4e98']], wedge: '#8e2126' },
     ES: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.28, '#c4262e'], [0.72, '#2f6a4f']], wedge: '#2f6a4f' },
     JP: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[1, '#2f6a4f']], wedge: '#2f6a4f', tribute: ['#f0c419', '#17181b'] },
-    AE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#c4262e' },
+    AE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#9a2227' },
     CA: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
     DE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.5, '#2f6a4f'], [0.5, '#c4262e']], wedge: '#2f6a4f' },
     MC: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
