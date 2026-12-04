@@ -508,12 +508,42 @@
           }
         }
       }
-      // car parks / service roads for the modern venue
-      if (th.palms) {
-        for (let k = 0; k < 14; k++) {
-          const x = W.bounds.x0 + rnd() * (W.bounds.x1 - W.bounds.x0), y = W.bounds.y0 + rnd() * (W.bounds.y1 - W.bounds.y0);
-          if (!clearance(tr, x, y, 50, W)) continue;
-          addDecor(W, { type: 'lot', x, y, w: 60 + rnd() * 50, h: 40 + rnd() * 30, seed: Math.floor(rnd() * 1e6), r: 70 });
+      // Car parks: every permanent circuit has them, about 22 ha in all, as a band 150 to 600 m out
+      // along the circuit, nearly all of it outside the loop (12 % inside, staff and VIP only; the
+      // study of 13 F1 circuits, R9.4). Laid 150 to 250 m behind the barriers (our ground reaches
+      // 260 m past the circuit), outside the loop, apart from each other; trees under one go.
+      {
+        const inLoop = (x, y) => { let c = false; for (let i = 0, j = tr.N - 1; i < tr.N; j = i++) { const yi = tr.y[i], yj = tr.y[j]; if ((yi > y) !== (yj > y) && x < (tr.x[j] - tr.x[i]) * (y - yi) / (yj - yi) + tr.x[i]) c = !c; } return c; };
+        const want = th.palms ? 8 : 5;
+        let made = 0;
+        for (let k = 0; k < 120 && made < want; k++) {
+          const i = Math.floor(rnd() * tr.N), side = rnd() < 0.5 ? 0 : 1, sg = side ? 1 : -1, back = 150 + rnd() * 100;
+          const [x, y] = Tracks.pointAt(tr, i * tr.ds, sg * (tr.barr[side][i] + back));
+          const w = 70 + rnd() * 60, h = 45 + rnd() * 35;
+          if (x - w / 2 < W.bounds.x0 + 10 || x + w / 2 > W.bounds.x1 - 10 || y - h / 2 < W.bounds.y0 + 10 || y + h / 2 > W.bounds.y1 - 10) continue;
+          if (W.water && y - h / 2 < W.water.y + 6) continue;
+          if (inLoop(x, y) || !clearance(tr, x, y, Math.max(w, h) * 0.6 + 20, W)) continue;
+          if (W.decor.some(d => d.type === 'lot' && Math.hypot(d.x - x, d.y - y) < 150)) continue;
+          for (const d of W.decor) if ((d.type === 'tree' || d.type === 'palm') && Math.abs(d.x - x) < w / 2 + 5 && Math.abs(d.y - y) < h / 2 + 5) d.type = 'gone';
+          addDecor(W, { type: 'lot', x, y, w, h, seed: Math.floor(rnd() * 1e6), r: Math.hypot(w, h) / 2 });
+          W.solid.push({ x, y, r: Math.hypot(w, h) / 2 });
+          made++;
+          // its access road: from the car park's nearest edge to the nearest point of the service road,
+          // straight across the field (trees on the way go), unless something stands in the way
+          let best = null;
+          for (const r of W.service || []) for (const p of r.pts) { const d = Math.hypot(p[0] - x, p[1] - y); if (!best || d < best.d) best = { d, p }; }
+          if (best && best.d < 420) {
+            const dx = best.p[0] - x, dy = best.p[1] - y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+            const e = Math.min(Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : 1e9);
+            const pts = [];
+            for (let q = e; q <= L; q += 4) pts.push([x + ux * q, y + uy * q, -1]);
+            const blocked = pts.some(([px, py]) => W.solid.some(b => b.r < 60 && Math.hypot(b.x - px, b.y - py) < b.r) || !clearance(tr, px, py, 2));
+            if (!blocked && pts.length > 2) {
+              for (const d of W.decor) if ((d.type === 'tree' || d.type === 'palm') && pts.some(([px, py]) => Math.hypot(d.x - px, d.y - py) < 5)) d.type = 'gone';
+              W.service.push({ side: -1, pts, access: true });
+              for (const [px, py] of pts) for (let ddx = -4; ddx <= 4; ddx += 4) for (let ddy = -4; ddy <= 4; ddy += 4) W.roadCells && W.roadCells.add(Math.floor((px + ddx) / 4) * 65536 + Math.floor((py + ddy) / 4));
+            }
+          }
         }
       }
     }

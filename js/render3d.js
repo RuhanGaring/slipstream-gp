@@ -3711,12 +3711,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     tag('city');
     // car parks
     yield 'decor';
+    let lotCars = null; const lotBox = new THREE.BoxGeometry(1, 1, 1);
     for (const it of W2.decor) {
       if (it.type !== 'lot') continue;
       const g = new THREE.PlaneGeometry(it.w, it.h); g.rotateX(-Math.PI / 2); g.translate(it.x, Tracks.groundAt(tr, it.x, it.y) + 0.02, it.y);
       const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * it.w / 30, uv.getY(k) * it.h / 30);
       add(g, M.lot);
+      // on a race weekend it is full: rows of parked cars nose to nose, 2.6 m a bay, an aisle every
+      // second row, in the colours cars come in (mostly white, grey, black and silver)
+      if (!W2.town) {
+        const cars = lotCars || (lotCars = new Batch(true)), r = U.rng(it.seed || 7), CC = ['#e9e9e6', '#e9e9e6', '#c9ccd0', '#8e9399', '#2a2c30', '#17181b', '#5c6168', '#9b2a2a', '#2a4a7a', '#c7c1b4'];
+        const y0 = Tracks.groundAt(tr, it.x, it.y);
+        for (let row = -it.h / 2 + 3; row < it.h / 2 - 2.5; row += 5.2 + (Math.floor((row + it.h / 2) / 5.2) % 2 ? 6.5 : 0)) {
+          for (let bay = -it.w / 2 + 2; bay < it.w / 2 - 2; bay += 2.6) {
+            if (r() < 0.18) continue;
+            const cx = it.x + bay, cz = it.y + row, c = CC[Math.floor(r() * CC.length)];
+            cars.add(lotBox, mat(cx, y0 + 0.62, cz, 0, 1.8, 0.75, 4.3), col(c));
+            cars.add(lotBox, mat(cx, y0 + 1.22, cz - 0.15, 0, 1.6, 0.5, 2.2), col(c).multiplyScalar(0.55));
+          }
+        }
+      }
     }
+    if (lotCars && lotCars.parts.length) add((yield* geoOf(lotCars)), M.vcol, { cast: true, far: 700 });
 
     tag('lots');
     // (the venue first: the trees keep out of the buildings and trucks it places)
@@ -6072,6 +6088,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         venue.push({ x, y: z, w: 6, d: 2, h: 6.6, r: 3.5 });
       }
     }
+    const inLoop = (x, y) => { let c = false; for (let i = 0, j = N - 1; i < N; j = i++) { const yi = tr.y[i], yj = tr.y[j]; if ((yi > y) !== (yj > y) && x < (tr.x[j] - tr.x[i]) * (y - yi) / (yj - yi) + tr.x[i]) c = !c; } return c; };
     // Campsites, as on the fields round Monza, Spa and Silverstone on a race weekend: three or four
     // clusters 50 to 90 m behind a barrier, each a scatter of dome tents in a dozen colours, camper
     // vans and cars parked among them, and a flag or two on a pole (fansMat, waving with the crowd's)
@@ -6082,7 +6099,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const cand = [];
       for (let i = 0; i < N; i += Math.max(1, Math.round(60 / ds))) for (const side of [0, 1]) {
         if (side === pS && !isNaN(tr.pit.off[i])) continue;
-        const sg = side ? 1 : -1, back = 50 + rn() * 40, [x, z] = at(i, sg * (tr.barr[side][i] + back), 0);
+        // (real campsites lie 400 to 1000 m out, on farmland edges or by woods, beside the car parks, at
+        // rural circuits only (the study, R9.5); ours as far out as the ground goes, 150 to 240 m, and
+        // never inside the loop)
+        const sg = side ? 1 : -1, back = 150 + rn() * 90, [x, z] = at(i, sg * (tr.barr[side][i] + back), 0);
+        if (tr.def.style === 'modern' || inLoop(x, z)) continue;
         if (!clear(x, z, 40) || !away(x, z, 20)) continue;
         cand.push([i, side, x, z]);
       }
