@@ -5256,6 +5256,51 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const x = it.x - Math.sin(it.h) * back + Math.cos(it.h) * 18, y = it.y + Math.cos(it.h) * back + Math.sin(it.h) * 18;
         if (place(x, y, it.h, 14, 14, 7, 'glass')) break;
       }
+      // The medical centre and its helipad, at one end of the paddock, as at Imola, the Red Bull Ring
+      // and COTA (the study, R3.6: the helipad 60 to 120 m from the track, 140 to 600 m from the pit
+      // building): a low white block with a red cross on its roof, and beside it a pad of concrete
+      // with the white ring and H, a windsock on its mast.
+      if (!W2.town && garages.length > 1) {
+        const ends = [garages[0], garages[garages.length - 1]];
+        const dirOf = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+        let done = false;
+        for (const [a, b] of [[ends[0], ends[1]], [ends[1], ends[0]]]) {
+          if (done) break;
+          const [ux, uy] = dirOf(a, b), bx = -Math.sin(a.h) * -f, by = Math.cos(a.h) * -f;
+          for (const along of [160, 200, 240, 120]) {
+            for (const back of [80, 60, 100]) {
+              const hx = a.x + ux * along + bx * back, hy = a.y + uy * along + by * back;
+              if (!clear(hx, hy, 34, 34, a.h, false)) continue;
+              let near = 1e9; tr.hash.near(hx, hy, 140, i => { near = Math.min(near, Math.hypot(tr.x[i] - hx, tr.y[i] - hy)); });
+              if (near < 60 || near > 130) continue;
+              const mx = hx - ux * 32, my = hy - uy * 32;
+              if (!clear(mx, my, 24, 16, a.h, false)) continue;
+              // the medical centre
+              if (!place(mx, my, a.h, 24, 16, 1, 'office')) continue;
+              const gy = Tracks.groundAt(tr, mx, my), cross = new Batch(true), bxg = new THREE.BoxGeometry(1, 1, 1);
+              { const cx2 = mx - Math.cos(a.h) * 6.5, cz2 = my - Math.sin(a.h) * 6.5; // (on the roof, clear of the plant box)
+                cross.add(bxg, mat(cx2, gy + 3.78, cz2, -a.h, 6, 0.06, 2), col('#d4262c'));
+                cross.add(bxg, mat(cx2, gy + 3.78, cz2, -a.h, 2, 0.06, 6), col('#d4262c')); }
+              // the pad: a concrete disc, its white ring and H, draped 5 cm on the ground
+              const py0 = Tracks.groundAt(tr, hx, hy);
+              const pad = new THREE.CylinderGeometry(15, 15, 0.3, 40); pad.translate(hx, py0 + 0.05, hy);
+              { const pm = new THREE.Mesh(pad, M.pitlane); pm.receiveShadow = true; root.add(pm); }
+              const ring = new THREE.RingGeometry(11.2, 12, 48); ring.rotateX(-Math.PI / 2); ring.translate(hx, py0 + 0.22, hy);
+              { const rm = new THREE.Mesh(ring, M.white); rm.receiveShadow = true; root.add(rm); }
+              for (const [lx, lz, w, d] of [[-2.2, 0, 0.9, 7], [2.2, 0, 0.9, 7], [0, 0, 3.5, 0.9]]) cross.add(bxg, mat(hx + Math.cos(a.h) * lx - Math.sin(a.h) * lz, py0 + 0.22, hy + Math.sin(a.h) * lx + Math.cos(a.h) * lz, -a.h, w, 0.03, d), col('#f2f2ee'));
+              // the windsock on its mast, at the pad's edge
+              const wx = hx + 19, wy = hy;
+              cross.add(bxg, mat(wx, Tracks.groundAt(tr, wx, wy) + 3, wy, 0, 0.12, 6, 0.12), col('#c9ccd0'));
+              cross.add(bxg, mat(wx + 0.9, Tracks.groundAt(tr, wx, wy) + 5.7, wy, 0, 1.8, 0.45, 0.45), col('#f07a1a'));
+              const mm = new THREE.Mesh(cross.geo(), M.vcol); mm.castShadow = true; mm.receiveShadow = true; root.add(mm);
+              foot.push({ x: hx, y: hy, w: 34, d: 34, h: a.h, r: 20 });
+              tr.__heli = [hx, hy];
+              done = true; break;
+            }
+            if (done) break;
+          }
+        }
+      }
     }
     // sponsor footbridge across the start straight, ahead of the grid
     {
