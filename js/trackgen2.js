@@ -651,8 +651,8 @@
   // (E:/f1/env/layoutloop: 200 laps a style against the 24 real centrelines of the 2026 season).
   const WALK4 = {
     mountain: { len: [4300, 5800], main: [660, 950], second: [320, 480], rest: 430, cw: 0.66, fold: 1.27, solid: 0.72, near: 0.1, aspect: [1.15, 3.4], s: [0.45, [0.45, 20, 40, 160, 300, 1], [0.45, 65, 95, 28, 48], [0.1, 60, 95, 16, 24]], bow: [300, 600, 0.55], chic: [55, 80, 0], sq: [10, 17], fast: [30, 50, 100, 170], bendR: [380, 650] },
-    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.7, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], bowA: [12, 30], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 85, 140] },
-    modern: { len: [5430, 5680], main: [1000, 1200], second: [400, 580], rest: 310, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.5, [0.3, 70, 100, 14, 24], [0.4, 60, 90, 40, 70], [0.3, 40, 70, 40, 80, 0, 1]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 85, 140] },
+    park: { len: [4200, 5500], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.7, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], bowA: [12, 30], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 85, 140] },
+    modern: { len: [5430, 5680], main: [1000, 1200], second: [420, 600], rest: 320, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.5, [0.4, 70, 100, 14, 24], [0.3, 60, 90, 40, 70], [0.3, 40, 70, 40, 80, 0, 1]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 85, 140] },
     classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 85, 140] },
   };
   const MAIN4 = [0, 0];
@@ -767,7 +767,8 @@
   };
   // (Barcelona is a long band, its fold on one side only; Albert Park is a loop round a lake;
   // the Red Bull Ring a plain ring; a marina circuit a strip of straights side by side)
-  RECIPES4.classic.catalunya.gate = { fold: 1.1, solid: 0.8, near: 0.05, aspect: [1.9, 3.6] };
+  RECIPES4.classic.catalunya.gate = { fold: 1.18, solid: 0.8, near: 0.05, aspect: [1.9, 3.6] };
+  RECIPES4.classic.airfield.gate = { fold: 1.32, solid: 0.78, near: 0.08, aspect: [1.0, 3.6] };
   RECIPES4.park.lakeside.gate = { fold: 1.04, solid: 0.8, near: 0, aspect: [1.7, 2.8] };
   RECIPES4.park.lakeside.main = [640, 760];
   RECIPES4.mountain.ring.gate = { fold: 1.05, solid: 0.9, near: 0, aspect: [1.3, 3.2] };
