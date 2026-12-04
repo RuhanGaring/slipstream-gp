@@ -3184,7 +3184,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       add((yield* geoOf(conc)), M.concrete, { cast: true }); add((yield* geoOf(ad)), M.adwall, { cast: true }); add((yield* geoOf(hoard)), M.adwall, { cast: true });
       if (adRuns) adRuns.forEach((a, k) => { if (!a.k) return; const m = M['adwall' + k] || (M['adwall' + k] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); m.normalScale.copy(M.adwall.normalScale); add(a.geo(), m, { cast: true }); });
       add((yield* geoOf(arm)), M.armco, { cast: true }); add((yield* geoOf(tyr)), M.tyres, { cast: true });
-      if (belt.k) add((yield* geoOf(belt)), M.belt || (M.belt = std({ map: beltTex(), roughness: 0.82, side: THREE.DoubleSide })), { cast: true });
+      // (the band along its top in the circuit's own colours, as its kerbs: red and yellow at Spa,
+      // blue and white at the Red Bull Ring, red and white at most)
+      if (belt.k) { const KP = kerbPal(tr), bc = KP.belt || [KP.kerb[KP.kerb.length - 1], KP.kerb[0]], key = 'belt' + bc.join(''); add((yield* geoOf(belt)), M[key] || (M[key] = std({ map: beltTex(bc[0], bc[1]), roughness: 0.82, side: THREE.DoubleSide })), { cast: true }); }
       if (tp.k) add((yield* geoOf(tp)), M.tecpro || (M.tecpro = std({ map: tecproTex(), roughness: 0.55, side: THREE.DoubleSide })), { cast: true });
       if (armW.k) add((yield* geoOf(armW)), M.railW || (M.railW = std({ color: '#cfd4d2', roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide, normalMap: T.corrugation() })), { cast: true });
       if (orn.k) add((yield* geoOf(orn)), M.orangeEnd || (M.orangeEnd = std({ map: absorberTex(), roughness: 0.7, side: THREE.DoubleSide })), { cast: true });
@@ -5374,10 +5376,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     JP: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[1, '#2f6a4f']], wedge: '#2f6a4f', tribute: ['#f0c419', '#17181b'] },
     AE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#9a2227' },
     CA: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
-    DE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.5, '#2f6a4f'], [0.5, '#c4262e']], wedge: '#2f6a4f' },
+    DE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.5, '#2f6a4f'], [0.5, '#c4262e']], wedge: '#2f6a4f', belt: ['#2a4e98', '#e3e3dc'] },
     MC: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
     NL: { kerb: ['#ece9e1', '#e5701f'], strip: '#2f6a4f', bands: [[0.5, '#e5701f'], [0.5, '#ebebe6']], wedge: '#2f6a4f' },
-    BE: { kerb: ['#e2b81f', '#ae2329'], strip: '#2f6a4f', bands: [[0.25, '#e2b81f'], [0.25, '#c4262e'], [0.25, '#ebebe6'], [0.25, '#1d1e21']], wedge: '#2f6a4f' },
+    BE: { kerb: ['#e2b81f', '#ae2329'], strip: '#2f6a4f', bands: [[0.25, '#e2b81f'], [0.25, '#c4262e'], [0.25, '#ebebe6'], [0.25, '#1d1e21']], wedge: '#2f6a4f', belt: ['#b52a2a', '#e2b81f'] },
     FR: { kerb: ['#e9e8e2', '#ae2329'], strip: '#22489a', bands: [[0.5, '#22489a'], [0.5, '#c4262e']], wedge: '#22489a' },
   };
   const KPAL_GEN = ['std', 'IT', 'BR', 'US', 'ES', 'JP', 'NL', 'BE', 'FR', 'DE', 'AE'];
@@ -5738,13 +5740,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // circuits wears one). Black rubber in 1.5 m lengths lapped over each other, bolted through to the
   // tyres in three rows, scuffed; a red and white band along the top, as most circuits paint them.
   // The repeat is two lengths: 3 m by 0.92 m.
-  function beltTex() {
+  function beltTex(ca = '#b52a2a', cb = '#e3e3dc') {
     const c = document.createElement('canvas'); c.width = 512; c.height = 160;
     const g = c.getContext('2d'), r = U.rng(4711);
     g.fillStyle = '#1d1e20'; g.fillRect(0, 0, 512, 160);
     for (let k = 0; k < 2; k++) {
       const x0 = k * 256;
-      g.fillStyle = k ? '#e3e3dc' : '#b52a2a'; g.fillRect(x0, 0, 256, 26);
+      g.fillStyle = k ? cb : ca; g.fillRect(x0, 0, 256, 26);
       const sh = g.createLinearGradient(0, 26, 0, 160); sh.addColorStop(0, 'rgba(255,255,255,0.06)'); sh.addColorStop(1, 'rgba(0,0,0,0.25)');
       g.fillStyle = sh; g.fillRect(x0, 26, 256, 134);
       g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x0, 0, 4, 160); g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(x0 + 4, 0, 2, 160); // the lap joint
