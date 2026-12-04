@@ -3293,6 +3293,43 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const G = W2.decor.filter(it => it.type === 'garage');
       const H = 5.8, D = 9, OH = 4.6, RD = 6.2, f = pit.side > 0 ? -1 : 1; // f: local z of the face that looks onto the pit lane
       const dim = (c, k) => { const q = col(c); return q.multiplyScalar(k); };
+      // A real pit building is far longer than its ten teams' garages: a single block of about 450 m
+      // (268 to 639 m at 12 permanent F1 circuits; the study, R3.2), the rest support series' garages,
+      // the FIA's and the tyre supplier's, their shutters down, the same glass floor of suites above.
+      // It runs on from both ends of the teams' row for as long as the pit lane runs straight beside it.
+      if (G.length > 1 && !W2.town) {
+        const sOf = it => Tracks.locate(tr, it.x, it.y, -1).s, ss = G.map(sOf), L = tr.L;
+        const sMid = ss[0], rel = s => ((s - sMid + L * 1.5) % L) - L / 2;
+        const r0 = Math.min(...ss.map(rel)), r1 = Math.max(...ss.map(rel)), WS = 18;
+        const k0 = Math.floor(((sMid + r0) % L + L) % L / tr.ds) % N, off0 = pit.off[k0];
+        const target = 450, row = r1 - r0 + WS, ext = Math.max(0, (target - row) / 2);
+        const slots = [];
+        for (const dir of [-1, 1]) for (let q = 1; q * WS <= ext + 1; q++) {
+          const s = sMid + (dir < 0 ? r0 : r1) + dir * q * WS, i = Math.floor(((s % L) + L) % L / tr.ds) % N;
+          let ok = true;
+          for (let dq = -2; dq <= 2 && ok; dq++) { const j = mod(i + Math.round(dq * 5 / tr.ds), N), o = pit.off[j]; if (!(o === o) || Math.abs(o - off0) > 0.6) ok = false; }
+          if (!ok) break;
+          const [x, y, h] = Tracks.pointAt(tr, s, pit.off[i] + pit.side * (pit.lane / 2 + 5.5));
+          slots.push({ x, y, h, s });
+        }
+        for (const it of slots) {
+          const W = WS + 0.15, OW = 12.4, pw = (W - OW) / 2, gy = Tracks.groundAt(tr, it.x, it.y);
+          const B = new THREE.Matrix4().compose(V(it.x, gy, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -it.h, 0)), V(1, 1, 1));
+          const at = m => B.clone().multiply(m), u = v => f * v;
+          for (const sx of [-1, 1]) shell.add(facadeBox(pw, H + 1, D, 7, 6.8), at(mat(sx * (OW / 2 + pw / 2), (H - 1) / 2, 0)));
+          shell.add(facadeBox(OW, H - OH, D, 7, 6.8), at(mat(0, (OH + H) / 2, 0)));
+          shell.add(facadeBox(OW, OH + 1, D - 0.6, 7, 6.8), at(mat(0, (OH - 1) / 2, u(-0.3))));
+          shell.add(facadeBox(W, 0.45, D, 7, 6.8), at(mat(0, H + 3.85, 0)));
+          // (the shutter, ribbed light grey, and the lintel's band in the circuit's own grey and white)
+          paint.add(box, at(mat(0, OH / 2, u(D / 2 - 0.25), 0, OW - 0.2, OH - 0.1, 0.06)), col('#9ea2a6'));
+          for (let r = 0.35; r < OH - 0.2; r += 0.35) paint.add(box, at(mat(0, r, u(D / 2 - 0.2), 0, OW - 0.25, 0.04, 0.05)), col('#868a8f'));
+          paint.add(box, at(mat(0, (OH + H) / 2 + 0.05, u(D / 2 + 0.06), 0, W - 0.1, H - OH - 0.35, 0.12)), col('#2b2e33'));
+          paint.add(box, at(mat(0, OH + 0.12, u(D / 2 + 0.07), 0, W - 0.1, 0.16, 0.13)), col('#e8e8e4'));
+          glass.add(facadeBox(W, 3.4, D - 1.2, 1, 1), at(mat(0, H + 1.7, u(-0.6))));
+          canopy.add(box, at(mat(0, H - 0.05, u(D / 2 + 1.1), 0, W, 0.22, 2.2)));
+        }
+        tr.__pitRow = { from: r0 - ext + sMid, to: r1 + ext + sMid, slots: slots.length };
+      }
       for (const it of G) {
         // (as wide as the gap to the next garage: no slots of sky between them)
         let W = 18; for (const o of G) if (o !== it) W = Math.min(W, Math.hypot(o.x - it.x, o.y - it.y));
