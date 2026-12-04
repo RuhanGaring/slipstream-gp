@@ -2552,6 +2552,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'run-off';
     {
       const gr = new Acc(), ta = new Acc(), ve = new Acc(), gs = new Acc(); // (gs: the strip before a gravel trap, painted green as Monza's)
+      // (a town's own streets are drawn 2 cm under the lap's surface, out to the kerbs: the run-off
+      // ribbons lay in that same plane, and Mont-Aurele's roadsides flickered between the two. In a
+      // town they go under the street, which is what shows there; where no street is, they still do)
+      const townSink = W2.town ? 0.025 : 0;
       // (a town's lap has a pavement either side; only its pit lane keeps the circuit's surfaces: inPit)
       for (const side of [0, 1]) {
         const sg = side ? 1 : -1;
@@ -2564,7 +2568,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             const st = k => (t === SURF.GRAVEL && tr.runS && tr.runS[side][k] > 0 ? Math.min(hw + tr.runS[side][k], hw + gw(k)) : hw - 0.3);
             const fa = k => (sg < 0 ? -(hw + gw(k)) : st(k));
             const fb = k => (sg < 0 ? -st(k) : hw + gw(k));
-            ribbon(acc, tr, i0, i1, fa, fb, t === SURF.GRAVEL ? -0.035 : -0.02, 10);
+            ribbon(acc, tr, i0, i1, fa, fb, (t === SURF.GRAVEL ? -0.035 : -0.02) - townSink, 10);
             // the strip itself, inside the trap (and a hand under its inner edge: no gap between them)
             if (t === SURF.GRAVEL && tr.runS) for (const [j0, j1] of runs(N, k => tr.runT[side][k] === t && tr.runS[side][k] > 0 && inPit(side, k))) {
               if (mod(j0 - i0, N) > mod(i1 - i0, N)) continue; // (each strip with its own trap)
@@ -2578,8 +2582,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // street circuits: tarmac right up to the wall
         if (style === 'street') {
           const fa = k => (sg < 0 ? -(tr.barr[0][k] + 0.2) : hw - 0.3), fb = k => (sg < 0 ? -hw + 0.3 : tr.barr[1][k] + 0.2);
-          if (Tg) { for (const [i0, i1] of runs(N, k => inPit(side, k))) ribbon(ta, tr, i0, i1, fa, fb, -0.025, 10); }
-          else ribbon(ta, tr, 0, N, fa, fb, -0.025, 10);
+          if (Tg) { for (const [i0, i1] of runs(N, k => inPit(side, k))) ribbon(ta, tr, i0, i1, fa, fb, -0.025 - townSink, 10); }
+          else ribbon(ta, tr, 0, N, fa, fb, -0.025 - townSink, 10);
         }
       }
       add((yield* geoOf(gr)), M.gravel);
