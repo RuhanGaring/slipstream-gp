@@ -4147,8 +4147,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'tr 3933';
     {
       const ap = new Acc(), pS = tr.pit.side > 0 ? 1 : 0, wd = (sd, k) => (sd === pS && !isNaN(tr.pit.off[k]) ? tr.hw + 0.3 : tr.barr[sd][k] + 0.6);
-      ribbon(ap, tr, 0, N, k => -wd(0, k), () => -tr.hw + 0.2, -0.02, 9);
-      ribbon(ap, tr, 0, N, () => tr.hw - 0.2, k => wd(1, k), -0.02, 9);
+      // (in two strips: one 0.6 m wide under the track's edge, then out to the wall. As one strip its
+      // triangles spanned the whole street, their slope across it tilted off the track's own, and in
+      // wedges every 2 m along the walls it stood above the track's edge and fought it)
+      const eo = tr.hw + 0.4;
+      ribbon(ap, tr, 0, N, k => -Math.max(wd(0, k), eo), () => -eo, -0.02, 9);
+      ribbon(ap, tr, 0, N, () => -eo, () => -tr.hw + 0.2, -0.02, 9);
+      ribbon(ap, tr, 0, N, () => tr.hw - 0.2, () => eo, -0.02, 9);
+      ribbon(ap, tr, 0, N, () => eo, k => Math.max(wd(1, k), eo), -0.02, 9);
       const ag = (yield* geoOf(ap));
       if (ag) { ag.setAttribute('trk', offLine(ag)); add(ag, M.asphalt); }
     }
