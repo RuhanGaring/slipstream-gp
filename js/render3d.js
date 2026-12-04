@@ -1348,12 +1348,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (scene.fog) { scene.fog.density = B.fogD * (1 + 0.9 * k); scene.fog.color.copy(S3.uFogCol.value); }
     if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * gk);
     if (deckMesh) {
-      deckMesh.visible = state.deckS > 0.02 && !(skyMat.uniforms.night.value > 0.5);
+      // (the cloud takes the sky's light: near black at night, where lit by day's rule it glowed white)
+      const dkL = 1 - SV('nightCloud', 0.96) * (state.todDark || 0);
+      deckMesh.visible = state.deckS > 0.02;
       if (deckMesh.visible) {
         const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
         du.haze.value.copy(S3.uFogCol.value);
-        du.lit.value.copy(S3.uFogCol.value).lerp(WX_WHITE, 0.25).multiplyScalar(1.15 * (1 - 0.25 * state.deckS));
-        du.base.value.copy(S3.uFogCol.value).lerp(WX_GREY, 0.5).multiplyScalar(0.75);
+        du.lit.value.copy(S3.uFogCol.value).lerp(WX_WHITE, 0.25 * dkL).multiplyScalar(1.15 * (1 - 0.25 * state.deckS) * dkL);
+        du.base.value.copy(S3.uFogCol.value).lerp(WX_GREY, 0.5).multiplyScalar(0.75 * dkL);
+        du.haze.value.multiplyScalar(dkL);
       }
     }
     S3.uWet.value = state.wetS;
@@ -1744,7 +1747,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (envRT) envRT.dispose();
     const probe = F1.R3S.hdrTexture(state.hdr); envRT = pmrem.fromEquirectangular(probe); probe.dispose(); scene.environment = envRT.texture;
-    skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady;
+    skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady; state.todDark = 0;
     if (state.root && state.root.userData.flood) state.root.userData.flood.grp.visible = false;
     state.todExp = 1; state.todShaft = 1; state.todSoft = 0; state.todBloom = 1; state.todAO = 1;
     T0.key = T0.envKey = null;
@@ -1886,9 +1889,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     u.top.value.copy(_tTop); u.hor.value.copy(_tHor).add(_kc.copy(FLOOD_C).multiplyScalar(fl * 0.02 * SV('nightHorizon', 0.3) * (1 - U.smooth((e + 4) / 6)))); u.bot.value.copy(_tHor).multiplyScalar(0.35);
     u.sunDir.value.copy(_sd); u.sunCol.value.copy(sunC).multiplyScalar(lr * lim * 1.4);
     u.cloud.value = L.cloud != null ? L.cloud : 0.4; u.haze.value = L.haze != null ? L.haze : 1;
-    u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1);
-    const night = 1 - U.smooth((e + 9) / 6);
-    u.night.value = night * 0.65 * SV('nightSky', 0.3) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    const night = 1 - U.smooth((e + 9) / 6), dark = 1 - U.smooth((e + 2) / 8); state.todDark = dark;
+    // (night: the painted sky held down to near black, as the night's exposure brought its blue back up)
+    u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1) * (1 - (1 - SV('nightSkyLv', 0.12)) * dark);
+    u.night.value = night * 0.65 * SV('nightSky', 0.1) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
