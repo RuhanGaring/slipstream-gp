@@ -6592,9 +6592,21 @@ void main() {
   let focusCar = null, camMode = '', keepCars = null, pendRace = null;
   // the F7 panel's tyre preview (js/r3-tyretune.js): wear, graining, blisters; null for the physics'
   const TY_PV = { wear: null, grain: null, blister: null };
+  // (full detail for the nearest few cars only: on the grid, or a pack bunched in front of the camera,
+  // every car sat inside the full-detail distance at once and the frame's draw calls doubled; the rest
+  // take the mid level, which at that distance looks the same. GFX.carNearMax: how many, 0 no limit)
+  const NEAR_D2 = [], nearOk = new Set();
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
+    nearOk.clear();
+    { const nm = GFX.carNearMax == null ? 5 : GFX.carNearMax | 0;
+      if (nm > 0 && cars.length > nm) {
+        NEAR_D2.length = 0;
+        for (const c of cars) NEAR_D2.push([(c.x - camera.position.x) ** 2 + (c.y - camera.position.z) ** 2, c]);
+        NEAR_D2.sort((a, b) => a[0] - b[0]);
+        for (let i = 0; i < nm; i++) nearOk.add(NEAR_D2[i][1]);
+      } else for (const c of cars) nearOk.add(c); }
     for (const c of cars) {
       const o = modelFor(c), ud = o.userData, body = ud.body, bu = body.userData;
       ud.seen = frameNo;
@@ -6678,6 +6690,7 @@ void main() {
         let L = dPx2 > up(n1, 1) ** 2 ? 2 : dPx2 > up(n0, 0) ** 2 ? 1 : 0;
         // a long way off the decals are under a pixel: the far level's second draw call goes
         if (bu.farG && bu.farG.children[1]) bu.farG.children[1].visible = dPx2 < (n1 * 2.4) ** 2;
+        if (L === 0 && !nearOk.has(c) && c !== focusCar) L = 1;
         const ride = c === focusCar && ONBOARD.has(camMode);
         if (ride) L = 0;
         ud.lodL = L;

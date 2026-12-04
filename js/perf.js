@@ -373,5 +373,6 @@
     if (want) P.on = true;
     window.addEventListener('keydown', e => { if (e.code === 'F8' && !e.repeat) { e.preventDefault(); P.toggle(); } });
   }
+  P.hitchLog = HITCH; P.loafLog = LOAF; // (test tools)
   F1.Perf = P;
 })(typeof window !== 'undefined' ? window : globalThis);
