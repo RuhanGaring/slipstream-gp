@@ -3257,6 +3257,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
 
+    // the service roads behind the barriers (Render.build: W2.service), plain worn tarmac on the
+    // ground as it lies there (the verge's levelled ground near the track, the terrain beyond)
+    if (W2.service && W2.service.length) {
+      const sr = new Acc(), RW = 2.3;
+      const gy = (x, z, h) => { const L = Tracks.locate(tr, x, z, h), k = L.i, side = L.d > 0 ? 1 : 0, ad = Math.abs(L.d); if (VG && VG.E[side][k] === VG.E[side][k] && ad >= VG.E[side][k] && ad <= VG.out[side][k]) return VG.at(k, side, ad, x, z, 0); return Tracks.groundAt(tr, x, z); };
+      for (const r of W2.service) {
+        const P = r.pts;
+        let prev = -1, len = 0;
+        for (let q = 0; q < P.length; q++) {
+          const [x, z] = P[q], a = P[Math.max(0, q - 1)], b = P[Math.min(P.length - 1, q + 1)];
+          let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+          if (q) len += Math.hypot(x - P[q - 1][0], z - P[q - 1][1]);
+          const base = sr.k;
+          for (const sd of [-1, 1]) { const vx = x - tz * RW * sd, vz = z + tx * RW * sd; sr.v(vx, gy(vx, vz, P[q][2]) + 0.05, vz, 0, 1, 0, len / 3.5, (sd + 1) * 0.66); }
+          if (prev >= 0) { sr.t(prev, prev + 1, base); sr.t(prev + 1, base + 1, base); } // (front faces up: three turns a back face's normal over, and the road came out black)
+          prev = base;
+        }
+      }
+      if (!M.service) { const ph = T.has('asphalt'); M.service = std({ color: ph ? '#9b9b97' : '#5c5e60', map: ph ? T.photo('asphalt', 1) : null, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); M.service.userData.wetK = [0.7, 0.6]; }
+      add((yield* geoOf(sr)), M.service, { receive: true, far: 900 });
+    }
+
     // pit complex: garages, pit building
     yield 'b3035';
     {
@@ -5723,6 +5745,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) return false; }
       for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) return false;
       for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) return false;
+      if (W2.roadCells && W2.roadCells.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4))) return false; // (never on the service road)
       return true;
     };
     // outside every barrier of the lap, by 2 m
@@ -5808,6 +5831,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const away = (x, z, r) => {
       for (const it of decor) { const q = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < q + r) return false; }
       for (const f of venue) if (Math.hypot(f.x - x, f.y - z) < f.r + r) return false;
+      if (W2.roadCells) for (let q = 0; q < 8; q++) { const ax = x + Math.cos(q * 0.785) * r * 0.8, az = z + Math.sin(q * 0.785) * r * 0.8; if (W2.roadCells.has(Math.floor(ax / 4) * 65536 + Math.floor(az / 4))) return false; } // (nothing on the service road)
       return !(W2.water && z < W2.water.y + 6);
     };
     // clear of every barrier of the lap by m metres (and of the track itself)

@@ -213,6 +213,7 @@
     // true if the point is clear of the circuit (beyond barriers + extra) and of buildings
     let ok = true;
     if (W && W.solid) for (const b of W.solid) if ((x - b.x) ** 2 + (y - b.y) ** 2 < b.r * b.r) return false;
+    if (W && W.roadCells && W.roadCells.has(Math.floor(x / 4) * 65536 + Math.floor(y / 4))) return false;
     tr.hash.near(x, y, 80, i => {
       if (!ok) return;
       const dx = x - tr.x[i], dy = y - tr.y[i];
@@ -356,6 +357,33 @@
         addDecor(W, { type: 'stand', x: ok[0], y: ok[1], h, w: 28, d: 12, side: st.side, seed, r: 18 });
         W.solid.push({ x: ok[0], y: ok[1], r: 22 });
       }
+    }
+    // The service roads: on every real circuit a road runs right behind the barriers and fences, on
+    // both sides, for nearly the whole lap (median 100 % of the lap has one within 100 m, about 27 m
+    // from the centreline; the study of 13 permanent F1 circuits, E:/f1/env/circuitstudy RULES.md
+    // R9.2): marshals, recovery trucks and ambulances use it, and the marshal posts stand on it. Laid
+    // 8 m behind the barrier (past the fence and the posts), broken where something stands in the way
+    // (the pits and paddock, a grandstand, another part of the lap). Trees and the rest keep off it.
+    W.service = [];
+    if (!town && !th.city && tr.def.style !== 'street') {
+      const N = tr.N, step = Math.max(1, Math.round(4 / tr.ds));
+      for (const side of [0, 1]) {
+        const sg = side ? 1 : -1;
+        let cur = null;
+        for (let i = 0; i <= N + step; i += step) {
+          const k = i % N, [x, y] = Tracks.pointAt(tr, k * tr.ds, sg * (tr.barr[side][k] + 8));
+          if (i <= N && clearance(tr, x, y, 4.5, W)) { if (!cur) W.service.push(cur = { side, pts: [] }); cur.pts.push([x, y, k]); }
+          else cur = null;
+        }
+      }
+      // (the ring's two ends meet at the lap's start: one piece)
+      for (const side of [0, 1]) {
+        const P = W.service.filter(r => r.side === side);
+        if (P.length > 1) { const a = P[0], z = P[P.length - 1]; if (a.pts[0][2] === 0 && z.pts[z.pts.length - 1][2] >= tr.N - step) { z.pts.push(...a.pts); W.service.splice(W.service.indexOf(a), 1); } }
+      }
+      W.service = W.service.filter(r => r.pts.length * 4 >= 40);
+      W.roadCells = new Set();
+      for (const r of W.service) for (const [x, y] of r.pts) for (let dx = -4; dx <= 4; dx += 4) for (let dy = -4; dy <= 4; dy += 4) W.roadCells.add(Math.floor((x + dx) / 4) * 65536 + Math.floor((y + dy) / 4));
     }
     // trees / palms / city blocks
     const area = (W.bounds.x1 - W.bounds.x0) * (W.bounds.y1 - W.bounds.y0);
