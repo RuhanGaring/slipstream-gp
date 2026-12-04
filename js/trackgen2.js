@@ -85,8 +85,15 @@
     const R = Math.ceil(sig * 3), w = [];
     let ws = 0;
     for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sig) ** 2); w.push(v); ws += v; }
-    const out = new Float64Array(n);
-    for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[((i + k) % n + n) % n] * w[k + R]; out[i] = s / ws; }
+    const out = new Float64Array(n), wf = Float64Array.from(w), R2 = 2 * R;
+    // (the same products summed in the same order as the wrapped loop, so the result is the same
+    // to the last bit; away from the ends the indices need no wrapping, which is most of the cost)
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      if (i >= R && i + R < n) { const b = i - R; for (let k = 0; k <= R2; k++) s += a[b + k] * wf[k]; }
+      else for (let k = -R; k <= R; k++) s += a[((i + k) % n + n) % n] * w[k + R];
+      out[i] = s / ws;
+    }
     return out;
   }
   function minFilter(a, r) {
@@ -644,8 +651,8 @@
   // (E:/f1/env/layoutloop: 200 laps a style against the 24 real centrelines of the 2026 season).
   const WALK4 = {
     mountain: { len: [4300, 5800], main: [660, 950], second: [320, 480], rest: 430, cw: 0.66, fold: 1.27, solid: 0.72, near: 0.1, aspect: [1.15, 3.4], s: [0.45, [0.45, 20, 40, 160, 300, 1], [0.45, 65, 95, 28, 48], [0.1, 60, 95, 16, 24]], bow: [300, 600, 0.55], chic: [55, 80, 0], sq: [10, 17], fast: [30, 50, 100, 170], bendR: [380, 650] },
-    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.7, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 85, 140] },
-    modern: { len: [5430, 5680], main: [1000, 1200], second: [400, 580], rest: 310, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.45, [0.4, 70, 100, 14, 24], [0.6, 60, 90, 40, 70]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 85, 140] },
+    park: { len: [4400, 5800], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.7, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], bowA: [12, 30], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 85, 140] },
+    modern: { len: [5430, 5680], main: [1000, 1200], second: [400, 580], rest: 310, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.5, [0.3, 70, 100, 14, 24], [0.4, 60, 90, 40, 70], [0.3, 40, 70, 40, 80, 0, 1]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 85, 140] },
     classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 85, 140] },
   };
   const MAIN4 = [0, 0];
@@ -766,13 +773,16 @@
   RECIPES4.mountain.ring.gate = { fold: 1.05, solid: 0.9, near: 0, aspect: [1.3, 3.2] };
   // (layout 4: the ring's runs curve round the hillside, so its sides are not ruler lines)
   RECIPES4.mountain.ring.walk = { bow: [220, 380, 0.9], bendR: [220, 380] };
+  RECIPES4.mountain.ring.weight = 1;
   RECIPES4.modern.marina.gate = { fold: 1.3, solid: 0.74, near: 0.16, aspect: [2.1, 3.2] };
   // (the classic layouts are parkland circuits too: Silverstone, Zandvoort and Barcelona sit in
   // farmland and dunes; in version 4 the park style walks them with their own parameters)
   for (const k of ['airfield', 'dunes', 'catalunya']) { const f = RECIPES4.classic[k], g = (q, W) => f(q, W); g.walk = WALK4.classic; if (f.gate) g.gate = f.gate; RECIPES4.park[k] = g; }
   function walkLayout4(r, style, st) {
     const W0 = WALK4[style], D2R = Math.PI / 180, R = (a, b) => a + (b - a) * r();
-    const names = Object.keys(RECIPES4[style]);
+    // (a recipe with a weight is drawn that many times as often as one without: the plain ring
+    // of the Red Bull Ring is one mountain lap in seven, not one in four)
+    const names = Object.keys(RECIPES4[style]).flatMap(k => Array(RECIPES4[style][k].weight || 2).fill(k));
     const dir = r() < W0.cw ? 1 : -1;   // (on the map y points down, so a positive turn is clockwise)
     // (the recipe from the draw's low bits: its top bits lean to one side on seeds a step apart)
     const h0 = R(0, 2 * Math.PI), pick = Math.floor(r() * 4096) % names.length, coins = Math.floor(r() * 4096), open = r();
@@ -848,7 +858,8 @@
           for (let j = 1; j < S3.length; j++) { kd = S3[j]; if (x < kd[0]) break; x -= kd[0]; }
           const a = R(kd[1], kd[2]), rad = R(kd[3], kd[4]), s = r() < 0.5 ? -1 : 1, l1 = k.l * R(0.3, 0.6);
           ks.push({ l: l1, lmin: 30, lmax: k.lmax, a: s * a, rad });
-          if (!kd[5]) ks.push({ l: R(35, 80), lmin: 25, lmax: 110, a: -s * a * R(0.9, 1.1), rad });
+          // (a kind with a seventh entry turns the same way twice: a corner in two bites)
+          if (!kd[5]) ks.push({ l: R(35, 80), lmin: 25, lmax: 110, a: (kd[6] ? s : -s) * a * R(0.9, 1.1), rad });
           k.l -= l1; k.lmin = Math.min(k.lmin, 40);
           ks.push(k);
         }
@@ -861,7 +872,7 @@
         const all = ks.splice(0);
         for (const k of all) {
           if (k.main || k.l < 200 || r() > W.bow[2]) { ks.push(k); continue; }
-          const f = R(0.4, 0.6), a = R(8, 22) * (r() < 0.67 ? 1 : -1);
+          const f = R(0.4, 0.6), a = R(W.bowA ? W.bowA[0] : 8, W.bowA ? W.bowA[1] : 22) * (r() < 0.67 ? 1 : -1);
           ks.push({ l: k.l * f, lmin: Math.max(45, k.lmin * f), lmax: Math.max(70, k.lmax * f), a, rad: W.bow[0], bow: 1 });
           k.l *= 1 - f; k.lmin = Math.max(45, k.lmin * (1 - f)); k.lmax = Math.max(70, k.lmax * (1 - f));
           ks.push(k);
