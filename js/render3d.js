@@ -2930,8 +2930,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // wide low aprons at the apexes, and a narrow stone kerb painted at the foot of the barrier.
     yield 'b2740';
     {
-      const kb = new Acc(true), red = col('#ae2329'), wht = col('#e9e8e2'), STEP = 0.5;   // (FIA kerb red is a deep crimson, a little greyed by weather; a brighter one read orange in the sun)
-      const sweep = (s0, s1, dOf, prof, blk, ease) => {
+      const kb = new Acc(true), KP = kerbPal(tr), KC = KP.kerb.map(col), STEP = 0.5;   // (FIA kerb red is a deep crimson, a little greyed by weather; a brighter one read orange in the sun)
+      const sweep = (s0, s1, dOf, prof, blk, ease, cols = KC) => {
+        const cAt = b => cols[((b % cols.length) + cols.length) % cols.length];
         // (a row on every half metre and one exactly on each block's end, where the paint changes:
         // the change fell on the next half-metre row, so blocks came out uneven and the shader's
         // paint edges and joints, which sit at whole blocks of uv.x, missed it)
@@ -2943,11 +2944,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const sq of at) {
           if (sq - lastS < 1e-3) continue;
           lastS = sq;
-          const k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, e = Math.min(sq - s0, s1 - sq), t = ease ? U.smooth(Math.min(1, e / ease)) : 1, bId = Math.floor(sq / blk + 1e-6), c = bId % 2 ? red : wht;
+          const k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, e = Math.min(sq - s0, s1 - sq), t = ease ? U.smooth(Math.min(1, e / ease)) : 1, bId = Math.floor(sq / blk + 1e-6), c = cAt(bId);
           const row = [], base = kb.k;
           const hard = lastB != null && bId !== lastB;
           for (let copy = 0; copy < (hard ? 2 : 1); copy++) {
-            const cc = copy === 0 && hard ? (lastB % 2 ? red : wht) : c;
+            const cc = copy === 0 && hard ? cAt(lastB) : c;
             for (const pr of prof) {
               const d = dOf(pr[0], t, k), w = Tracks.pointAt(tr, sq, d), fk = ((sq % tr.L) + tr.L) % tr.L / tr.ds - Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds), k2 = (k + 1) % N;
               const yb = U.lerp(Tracks.surfZ(tr, k, d), Tracks.surfZ(tr, k2, d), fk) + 0.004;
@@ -2973,9 +2974,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // a street circuit's apex, whatever the wall behind it does: the wall may stand back across a
         // junction's mouth or close in on it; the outside of a bend has only the kerb at the wall's foot)
         const on = k => arr[k] && (!W2.town || (tr.kap[k] * sg > 1 / 45 && !folds(side, k, () => hw + kw, false)));
+        const trib = KP.tribute && !W2.town ? cornersOf(tr).filter(c => c.R < 160)[1] : null;
         for (const [i0, i1] of runs(N, on)) {
           if ((i1 - i0) * tr.ds < 6) continue;
-          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hw; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : 0.75 * tr.ds, W2.town ? 5 : 9);   // (blocks of 1.5 m, as cast kerbs are; they were 4 m)
+          const tc = trib && Tracks.inRange(tr, trib.i * tr.ds, i0 * tr.ds, i1 * tr.ds) ? KP.tribute.map(col) : KC;
+          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hw; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : 0.75 * tr.ds, W2.town ? 5 : 9, tc);   // (blocks of 1.5 m, as cast kerbs are; they were 4 m)
         }
         // a town's narrow painted kerb, 28 cm wide and 12 high, standing at the foot of the barrier
         if (W2.town) {
@@ -2986,6 +2989,35 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (const [i0, i1] of runs(N, near)) {
             if ((i1 - i0) * tr.ds < 10) continue;
             sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => sg * (tr.barr[side][k] + 0.42 + u), foot, 1.2, 1.2);
+          }
+        }
+      }
+      // Each corner its own kerbs, as the kind of corner has them on real circuits (the study's section
+      // 6): at a chicane a second, raised row behind the apex kerb and rows of sausage kerbs across the
+      // cut (yellow, or yellow and black; Monza, Imola, Monaco's swimming pool); at a fast corner a long,
+      // flat painted exit kerb where the car runs wide (the Red Bull Ring's middle sector, Monza's Curva
+      // Grande). Drawn only: the car's physics and the AI's learned data stay as they were.
+      if (!W2.town && style !== 'street') {
+        const ms = x => Math.round(x / tr.ds), kw = tr.kerbW;
+        const row2 = KP.row2 ? KP.row2.map(col) : KC, SC = KP.sausage.map(col);
+        const rowP = [[0, 0, 0, 1], [0.05, 0.03, -0.45, 0.89], [0.25, 0.07, -0.1, 0.99], [0.8, 0.07, 0.1, 0.99], [0.95, 0.03, 0.45, 0.89], [1, 0.002, 0.5, 0.86]];
+        const sausP = [[0, 0, -1, 0.1], [0.04, 0.05, -0.85, 0.53], [0.22, 0.1, -0.45, 0.89], [0.5, 0.12, 0, 1], [0.78, 0.1, 0.45, 0.89], [0.96, 0.05, 0.85, 0.53], [1, 0, 1, 0.1]];
+        const flatP = [[0, 0.002, 0, 1], [1, 0.002, 0, 1]];
+        for (const c of cornersOf(tr)) {
+          const sg = c.inS ? 1 : -1, ins = c.inS ? tr.kerbR : tr.kerbL;
+          if (c.chicane && ins[c.i]) {
+            sweep((c.i - ms(11)) * tr.ds, (c.i + ms(11)) * tr.ds, (u, t) => sg * (hw + kw + 0.02 + u * 0.75 * t), rowP, 0.45, 2.5, row2);
+            for (const [o0, half] of [[1.05, 4.5], [2.4, 3]]) sweep((c.i - ms(half)) * tr.ds, (c.i + ms(half)) * tr.ds, (u, t) => sg * (hw + kw + o0 + u * 0.3 * t), sausP, 0.5, 0.6, SC);
+          }
+          if (c.kind === 'fast') {
+            const oS = 1 - c.inS, so = oS ? 1 : -1, out = oS ? tr.kerbR : tr.kerbL;
+            const k0 = c.i + ms(10), k1 = c.te + ms(Math.min(90, 40 + c.R * 0.1));
+            let a = -1;
+            for (let i = k0; i <= k1 + 1; i++) {
+              const free = i <= k1 && !out[mod(i, N)] && isNaN(tr.pit.off[mod(i, N)]);
+              if (free && a < 0) a = i;
+              if (!free && a >= 0) { if ((i - a) * tr.ds > 20) sweep(a * tr.ds, i * tr.ds, (u, t) => so * (hw + u * 1.25 * t), flatP, 1.0, 8); a = -1; }
+            }
           }
         }
       }
@@ -5191,6 +5223,66 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   //  - braking boards at 150, 100 and 50 m before the turn-in of the heavy stops, on the outside of
   //    the approach, at least 3 m off the track
   // All of it is paint and props: what the cars feel (Tracks.surfaceAt) is the surface underneath.
+  // ---- each circuit's own colours, and what kind each corner is ----
+  // From the study of real circuits (aerial imagery of Monza, Imola, the Red Bull Ring, Spa, Suzuka,
+  // Barcelona, Zandvoort, Interlagos, COTA, Montreal, Monaco; E:/f1/env/circuitstudy/RULES.md, section
+  // 7): kerbs are red and white unless the country's colours replace or join them (Monza red, white
+  // and green; Interlagos yellow and green; Zandvoort orange); a circuit paints all its run-off in
+  // one palette of its own (green at Monza, Suzuka and Barcelona, flag bands at the Red Bull Ring and
+  // COTA, teal at Interlagos); sausage kerbs are yellow or yellow and black. A kerb's colours do not
+  // change from corner to corner, only its shape and length, but for a one-off tribute corner
+  // (Suzuka's black and yellow, 2023). Kerb colours run in the order the blocks are laid.
+  const KPAL = {
+    std: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
+    GB: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
+    IT: { kerb: ['#e9e8e2', '#2c7a45', '#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.33, '#2c7a45'], [0.34, '#ebebe6'], [0.33, '#c4262e']], wedge: '#2f6a4f', sausage: ['#efa31b', '#17181b'], row2: ['#2a2b2e', '#e2b01e'] },
+    BR: { kerb: ['#f0c419', '#2b8a3e'], strip: '#1f8a85', bands: [[0.5, '#1f8a85'], [0.5, '#2da39c']], wedge: '#1f8a85' },
+    US: { kerb: ['#e9e8e2', '#ae2329'], strip: '#a8262c', bands: [[0.33, '#c4262e'], [0.34, '#ebebe6'], [0.33, '#2a4e98']], wedge: '#a8262c' },
+    ES: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.28, '#c4262e'], [0.72, '#2f6a4f']], wedge: '#2f6a4f' },
+    JP: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[1, '#2f6a4f']], wedge: '#2f6a4f', tribute: ['#f0c419', '#17181b'] },
+    AE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#c4262e' },
+    CA: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
+    DE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.5, '#2f6a4f'], [0.5, '#c4262e']], wedge: '#2f6a4f' },
+    MC: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
+    NL: { kerb: ['#ece9e1', '#e5701f'], strip: '#2f6a4f', bands: [[0.5, '#e5701f'], [0.5, '#ebebe6']], wedge: '#2f6a4f' },
+    BE: { kerb: ['#e2b81f', '#ae2329'], strip: '#2f6a4f', bands: [[0.25, '#e2b81f'], [0.25, '#c4262e'], [0.25, '#ebebe6'], [0.25, '#1d1e21']], wedge: '#2f6a4f' },
+    FR: { kerb: ['#e9e8e2', '#ae2329'], strip: '#22489a', bands: [[0.5, '#22489a'], [0.5, '#c4262e']], wedge: '#22489a' },
+  };
+  const KPAL_GEN = ['std', 'IT', 'BR', 'US', 'ES', 'JP', 'NL', 'BE', 'FR', 'DE', 'AE'];
+  function kerbPal(tr) {
+    if (tr._kpal) return tr._kpal;
+    const d = tr.def || {}, fixed = !d.gen2 && KPAL[d.flag];
+    let key = fixed ? d.flag : null;
+    if (!key) { let h = 7; for (const ch of String(d.id || tr.id || '')) h = (h * 31 + ch.charCodeAt(0)) % 100003; key = KPAL_GEN[(h + (d.seed || 0)) % KPAL_GEN.length]; }
+    const P = Object.assign({ sausage: ['#e8b31c', '#17181b'], row2: null }, KPAL.std, KPAL[key]);
+    P.key = key;
+    return (tr._kpal = P);
+  }
+  // the corners, each with its kind, as the study sorts them: hairpin (under 35 m radius), slow
+  // (under 80), medium, fast (over 220); a chicane is two bends the opposite way within 95 m; a
+  // corner after a straight of 380 m or more is where the circuit builds its heaviest corner
+  function cornersOf(tr) {
+    if (tr._corners) return tr._corners;
+    const N = tr.N, ds = tr.ds, ms = x => Math.round(x / ds), C = [];
+    for (const c of tr.apexes || []) {
+      if (Math.abs(c.k) < 1 / 600) continue;
+      const same = i => { const v = tr.kap[mod(i, N)]; return Math.abs(v) > 1 / 700 && Math.sign(v) === Math.sign(c.k); };
+      let ti = c.i, te = c.i;
+      for (let q = 0; q < ms(500) && same(ti - 1); q++) ti--;
+      for (let q = 0; q < ms(500) && same(te + 1); q++) te++;
+      let app = 0;
+      for (let q = 1; q < ms(1500) && Math.abs(tr.kap[mod(ti - q, N)]) < 1 / 300; q++) app += ds;
+      const R = 1 / Math.abs(c.k);
+      C.push({ i: c.i, R, ti, te, app, inS: c.k > 0 ? 1 : 0, kind: R < 35 ? 'hairpin' : R < 80 ? 'slow' : R < 220 ? 'medium' : 'fast' });
+    }
+    C.sort((a, b) => a.i - b.i);
+    for (let q = 0; C.length > 1 && q < C.length; q++) {
+      const a = C[q], b = C[(q + 1) % C.length], gap = mod(b.i - a.i, N) * ds;
+      if (a.inS !== b.inS && gap < 95 && a.R < 160 && b.R < 160) { a.chicane = b.chicane = true; }
+    }
+    for (const c of C) c.afterStraight = c.app >= 380;
+    return (tr._corners = C);
+  }
   function buildCornerDress(tr, add, M, o) {
     const N = tr.N, hw = tr.hw, ds = tr.ds, { kerbE, runE, VG, style } = o, modern = style === 'modern';
     const ms = x => Math.round(x / ds), pS = tr.pit.side > 0 ? 1 : 0;
@@ -5230,8 +5322,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (modern && c.R < 260) for (let i = c.i + ms(5); i <= c.te + ms(extra * 0.9); i++) bands[oS][mod(i, N)] = 1;
     }
     // (no lap-long edge band and no blue paint: the owner cancelled both on 2026-11-26)
-    const GREEN = col('#2f6a4f'), // (deeper and greyer: real run-off paint is a dark green, the brighter one read as a toy)
-      RED = col('#c4262e'), WHITE = col('#ebebe6'), BANDW = 5.9;
+    const KP = kerbPal(tr), GREEN = col(KP.strip), // (the circuit's own run-off colour: green, a deep dark one; real run-off paint is not a toy green)
+      BANDS = KP.bands ? KP.bands.map(([f, c]) => [f, col(c)]) : null, BANDW = 5.9;
     const pa = new Acc(true), turf = new Acc();
     // a strip from offset a(k) to a(k) + w(k) on one side, heights from surfY plus lift
     const strip = (acc, side, i0, i1, a, w, lift, c, uv) => {
@@ -5264,18 +5356,38 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (modern) {
           strip(pa, side, i0, i1 - 1, a, gw, 0.007, GREEN);
           // the red and white bands beyond, out of the slower corners, where the run-off is wide enough
-          const bOk = k => bands[side][k] && runE[side][k] >= kerbE[side][k] + want[side][k] + BANDW + 1;
+          const bOk = k => BANDS && bands[side][k] && runE[side][k] >= kerbE[side][k] + want[side][k] + BANDW + 1;
           for (const [j0, j1] of runs(N, k => bOk(k) && Tracks.inRange(tr, k * ds, i0 * ds, (i1 - 1) * ds))) {
             if ((j1 - j0) * ds < 20) continue;
             const tw = i => BANDW * U.smooth(Math.min(1, Math.min(i - j0, j1 - 1 - i) * ds / 18));
             let off = 0;
-            for (const [f, c] of [[0.41, RED], [0.18, WHITE], [0.41, RED]]) {
+            for (const [f, c] of BANDS) {
               const o0 = off;
               strip(pa, side, j0, j1 - 1, (i, k) => a(i, k) + gw(i, k) + tw(i) * o0, i => tw(i) * f, 0.007, c);
               off += f;
             }
           }
         } else strip(turf, side, i0, i1 - 1, a, gw, 0.012, null, true);
+      }
+    }
+    // The heaviest-built corner on a real circuit, the slow one at the end of a long straight (Monza
+    // T1, the Red Bull Ring's T3, COTA T1; the study's section 6.1): the run-off straight on is paved
+    // and painted in the circuit's colour as a wedge, widest where a car that missed its braking
+    // would run, edged with a yellow guide line. On the paved run-offs of a modern venue only, so the
+    // paint lies on what the car's physics already takes for tarmac.
+    if (modern && KP.wedge) {
+      const WEDGE = col(KP.wedge), YEL = col('#e6c01d');
+      for (const c of C) {
+        if (!(c.R < 80 && c.app >= 380)) continue;
+        const oS = 1 - c.inS, i0 = c.ti - ms(34), i1 = c.i - ms(6), ip = c.ti;
+        if (i1 - i0 < ms(15)) continue;
+        let room = 1e9; for (let i = i0; i <= i1; i++) { const k = mod(i, N); if (tr.runT[oS][k] !== SURF.TARMAC || (oS === pS && pitBad[k])) { room = 0; break; } room = Math.min(room, runE[oS][k] - kerbE[oS][k]); }
+        const top = Math.min(room - 2, 26);
+        if (!(top > 6)) continue;
+        const tri = i => (i <= ip ? (i - i0) / Math.max(1, ip - i0) : (i1 - i) / Math.max(1, i1 - ip));
+        const a = (i, k) => hw + Math.max(kerbE[oS][k], 0) + 0.25, w = i => top * U.smooth(U.clamp(tri(i), 0, 1));
+        strip(pa, oS, i0, i1, a, (i, k) => w(i), 0.005, WEDGE);
+        strip(pa, oS, i0, i1, (i, k) => a(i, k) + w(i), (i) => (w(i) > 0.3 ? 0.22 : 0), 0.006, YEL);
       }
     }
     if (pa.k) {
@@ -8247,5 +8359,5 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+  F1.R3 = { cornersOf, kerbPal, towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
