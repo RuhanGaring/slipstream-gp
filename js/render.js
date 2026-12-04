@@ -335,8 +335,27 @@
       for (let q = -10; q < 20; q++) k += tr.kap[(i0 + q + tr.N) % tr.N];
       stands.push({ s: z.s1 - 30, len: 90, side: k > 0 ? -1 : 1 });
     }
+    // Infield stands: where two parts of the lap pass 75 to 220 m apart with open ground between,
+    // real circuits put a stand there that watches both (the Red Bull Ring's middle sector, Suzuka's
+    // chicane, inside La Source at Spa; the study, R5.5). Up to two, by a slow corner, 600 m apart.
+    if (!W.town && tr.def.style2 !== 'city' && tr.def.style !== 'street' && tr.hash) {
+      const inf = [], N = tr.N, ds = tr.ds, step = Math.max(1, Math.round(10 / ds)), r150 = Math.round(150 / ds);
+      const slowNear = i => { for (let q = -r150; q <= r150; q += step) if (Math.abs(tr.kap[(i + q + N) % N]) > 1 / 120) return true; return false; };
+      for (let i = 0; i < N && inf.length < 2; i += step) {
+        if (!isNaN(tr.pit.off[i])) continue;
+        let best = null;
+        tr.hash.near(tr.x[i], tr.y[i], 220, j => { let sep = Math.abs(i - j); sep = Math.min(sep, N - sep) * ds; if (sep < 500) return; const d = Math.hypot(tr.x[j] - tr.x[i], tr.y[j] - tr.y[i]); if (d < 75 || d > 220) return; if (!best || d < best.d) best = { j, d }; });
+        if (!best || !slowNear(i)) continue;
+        const dl = (tr.x[best.j] - tr.x[i]) * tr.nx[i] + (tr.y[best.j] - tr.y[i]) * tr.ny[i], side = dl > 0 ? 1 : -1;
+        if (Math.abs(dl) - tr.barr[side > 0 ? 1 : 0][i] - Math.max(tr.barr[0][best.j], tr.barr[1][best.j]) < 40) continue;
+        if (inf.some(o => Math.abs(o.s - i * ds) < 600)) continue;
+        inf.push({ s: i * ds, len: 60, side });
+      }
+      stands.splice(1, 0, ...inf);
+      W.infield = inf;
+    }
     // (a town has room for a few temporary stands only: the start, and the three slowest corners)
-    for (const st of W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, 10)) {
+    for (const st of W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, 12)) {
       for (let s = st.s - st.len / 2; s < st.s + st.len / 2; s += 30) {
         const i = Math.floor(((s % tr.L) + tr.L) % tr.L / tr.ds) % tr.N;
         const side = st.side > 0 ? 1 : 0;
