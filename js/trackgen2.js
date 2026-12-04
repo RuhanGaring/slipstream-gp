@@ -85,8 +85,15 @@
     const R = Math.ceil(sig * 3), w = [];
     let ws = 0;
     for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sig) ** 2); w.push(v); ws += v; }
-    const out = new Float64Array(n);
-    for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[((i + k) % n + n) % n] * w[k + R]; out[i] = s / ws; }
+    const out = new Float64Array(n), wf = Float64Array.from(w), R2 = 2 * R;
+    // (the same products summed in the same order as the wrapped loop, so the result is the same
+    // to the last bit; away from the ends the indices need no wrapping, which is most of the cost)
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      if (i >= R && i + R < n) { const b = i - R; for (let k = 0; k <= R2; k++) s += a[b + k] * wf[k]; }
+      else for (let k = -R; k <= R; k++) s += a[((i + k) % n + n) % n] * w[k + R];
+      out[i] = s / ws;
+    }
     return out;
   }
   function minFilter(a, r) {
@@ -122,7 +129,7 @@
 
   // ---------- sites ----------
   // natural ground height (m) for a style; city sites also return the coastline
-  function site(r, style, box) {
+  function site(r, style, box, lv) {
     const s = 1 + Math.floor(r() * 1e6);
     const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2, wx = box[2] - box[0], wy = box[3] - box[1];
     const L = (a, b) => a + (b - a) * r();
@@ -145,7 +152,10 @@
       // Spa, the Red Bull Ring, Suzuka, Interlagos: a hillside with one or two big landforms
       tilt = L(0.012, 0.035); small = L(1.8, 3.8); swl = L(170, 320);
       const n = r() < 0.55 ? 2 : 1;
-      for (let k = 0; k < n; k++) { const t = r(); if (t < 0.45) scarp(L(22, 62) * (r() < 0.5 ? -1 : 1), L(160, 420)); else if (t < 0.75) valley(L(18, 48), L(110, 260)); else hill(L(18, 45), L(300, 650)); }
+      // (layout 4 folds its laps tighter, and the profile is levelled where two parts pass close,
+      // so its landforms stand a quarter higher or most laps climb less than a real mountain lap)
+      const up = lv >= 4 ? 1.25 : 1;
+      for (let k = 0; k < n; k++) { const t = r(); if (t < 0.45) scarp(L(22, 62) * up * (r() < 0.5 ? -1 : 1), L(160, 420)); else if (t < 0.75) valley(L(18, 48) * up, L(110, 260)); else hill(L(18, 45) * up, L(300, 650)); }
     } else if (style === 'modern') {
       // Bahrain, Shanghai, Abu Dhabi, Qatar are near flat; COTA and Istanbul have one big hill
       tilt = L(0, 0.006); small = L(1.0, 2.6); swl = L(150, 300);
@@ -635,6 +645,326 @@
     }
     return { fail: 'no closed walk' };
   }
+  // ---------- layout version 4 (ids ending -4) ----------
+  // Version 3 is frozen as it was (circuits saved with -3 ids must rebuild bit for bit), so the
+  // fourth layout is its own copy of the walk, tuned against the real circuits by measurement
+  // (E:/f1/env/layoutloop: 200 laps a style against the 24 real centrelines of the 2026 season).
+  const WALK4 = {
+    mountain: { len: [4300, 5800], main: [660, 950], second: [320, 480], rest: 430, cw: 0.66, fold: 1.27, solid: 0.72, near: 0.1, aspect: [1.15, 3.4], s: [0.45, [0.45, 20, 40, 160, 300, 1], [0.45, 65, 95, 28, 48], [0.1, 60, 95, 16, 24]], bow: [300, 600, 0.55], chic: [55, 80, 0], sq: [10, 17], fast: [30, 50, 100, 170], bendR: [380, 650] },
+    park: { len: [4200, 5500], main: [780, 1150], second: [330, 560], rest: 480, dom: 0.95, cw: 0.8, fold: 1.06, solid: 0.88, near: 0.02, aspect: [1.5, 3.6], s: [0.7, [0.35, 55, 85, 14, 24], [0.65, 50, 80, 35, 70]], bow: [280, 470, 0.65], bowA: [12, 30], chic: [55, 85, 0.33], sq: [16, 40], fast: [25, 45, 85, 140] },
+    modern: { len: [5430, 5680], main: [1000, 1200], second: [420, 600], rest: 320, cw: 0.5, fold: 1.33, solid: 0.65, near: 0.16, aspect: [1.4, 3.4], s: [0.5, [0.4, 70, 100, 14, 24], [0.3, 60, 90, 40, 70], [0.3, 40, 70, 40, 80, 0, 1]], bow: [330, 560, 0.75], chic: [42, 68, 0], sq: [11, 22], fast: [28, 48, 85, 140] },
+    classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 85, 140] },
+  };
+  const MAIN4 = [0, 0];
+  // (q: the sections; a sign of 1 turns the way the lap goes round, -1 against it; W: the style.
+  // q.b(i) is a coin tossed once for the candidate, so a recipe's alternative sections hold
+  // while it is walked and two seeds of one recipe are not the same skeleton)
+  const RECIPES4 = {
+    modern: {
+      wedge(q, W) {
+        q.open(W); q.tech([100, 220], 1, 3, 13, 22); q.fing([150, 300], q.s()); q.fast([180, 380], -1); q.ess([60, 140], 1, 2);
+        q.car([150, 330], 1, 120, 175, 80, 120); q.med([200, 420], 1); q.sq([180, 400], 1);
+      },
+      // (Shanghai: the main straight runs into a corner that goes on round and tightens)
+      snail(q, W) {
+        q.snail(MAIN4, 1); if (q.b(1)) q.med(W.second, -1, 60, 95, 18, 40); else q.fast(W.second, -1);
+        q.tech([100, 220], 1, 2, 13, 22); q.car([150, 330], 1, 110, 150, 80, 120); q.fast([180, 380], -1); q.ess([60, 140], 1, 2);
+        q.fing([150, 300], q.s()); q.med([200, 420], 1); q.sq([180, 400], 1);
+      },
+      stadium(q, W) {
+        q.open(W); q.u([150, 300], 1); q.u([200, 360], -1); q.fast([150, 300], q.s()); q.ess([60, 140], q.s(), 2);
+        q.car([200, 380], 1, 120, 170, 80, 120); q.tech([120, 260], 1, 3, 16, 26); q.med([200, 420], 1, 40, 65);
+      },
+      // (Yas Marina, Miami: a long strip, its straights side by side)
+      marina(q, W) {
+        if (q.b(2)) q.hair(MAIN4, 1, 148, 162, 18, 30); else q.u2(MAIN4, 1);
+        q.chic(W.second, -1); q.u([60, 150], -1); q.fast(W.second, 1); q.car([150, 330], 1, 150, 185, 80, 120);
+        q.tech([150, 330], q.s(), 3, 16, 26); q.ess([120, 260], q.s(), 2); q.sq([200, 380], 1); q.med([200, 380], 1, 60, 100);
+      },
+    },
+    mountain: {
+      valley(q, W) {
+        // (the hairpin stands against the main straight on one lap in two, else inside the lap)
+        const hp = q.b(0);
+        if (hp) q.hair(MAIN4, 1, 150, 166, 14, 24); else q.med(MAIN4, 1, 90, 130, 15, 26);
+        q.bend([200, 380], -1); q.ess([180, 380], q.s(), 3); q.fast([280, 470], q.s()); q.med([220, 430], 1, 60, 100, 60, 110);
+        q.car([150, 320], 1, 150, 188); q.sq([150, 320], -1, 75, 110);
+        if (hp) q.car([200, 400], -1, 110, 150); else q.hair([200, 400], -1, 148, 165, 14, 22);
+        q.bend([250, 450], q.s());
+        q.car([200, 420], 1, 120, 160, 60, 100); q.bend([280, 460], -1); q.bend([280, 460], -1); q.chic([280, 470], 1);
+        // (a kink between the chicane and the start straight: the pit lane leaves the road 400 m
+        // before the line, and must not leave it inside the chicane)
+        q.fast([170, 320], 1);
+      },
+      infield(q, W) {
+        if (q.b(0)) { q.hair(MAIN4, 1, 148, 165, 14, 24); q.bend([260, 450], q.s()); q.med(W.second, 1, 60, 100, 35, 60); }
+        else { q.sq(MAIN4, 1, 85, 115); q.bend([260, 450], q.s()); q.car(W.second, 1, 105, 140, 35, 60); }
+        q.bend([240, 420], q.s());
+        q.fing([120, 260], 1, 2, 360, 540); q.car([140, 300], 1, 110, 160); q.ess([120, 260], -1, 2); q.fast([220, 400], q.s()); q.med([200, 400], 1, 70, 105);
+      },
+      spoon(q, W) {
+        const hp = q.b(0);
+        q.chic(MAIN4, 1); q.bend([280, 460], -1); q.bend([280, 460], -1); q.car([200, 420], 1, 120, 160, 60, 100); q.bend([250, 450], q.s());
+        if (hp) q.car([200, 400], -1, 110, 150); else q.hair([200, 400], -1, 148, 165, 14, 22);
+        q.sq([150, 320], -1, 75, 110); q.car([150, 320], 1, 150, 188); q.med([220, 430], 1, 60, 100, 60, 110);
+        q.fast([280, 470], q.s()); q.ess([180, 380], q.s(), 3); q.bend([200, 380], -1);
+        if (hp) q.hair([200, 380], 1, 146, 164, 14, 24); else q.med([200, 380], 1, 90, 130, 20, 35);
+      },
+      // (the Red Bull Ring: nine or ten corners round a hillside, no fold in the middle)
+      ring(q, W) {
+        q.sq(MAIN4, 1, 90, 115, 14, 24); q.bend(W.second, -1); q.hair(W.second, 1, 150, 165, 14, 24); q.med(W.second, 1, 85, 115, 18, 34);
+        q.car([180, 380], -1, 100, 140, 50, 80); q.med([100, 240], -1, 40, 70, 35, 60); q.fast([200, 400], 1);
+        q.med([200, 400], 1, 75, 105, 20, 40); q.med([120, 260], 1, 75, 105, 22, 44);
+      },
+    },
+    park: {
+      island(q, W) {
+        q.chic(MAIN4, -1); q.bend(W.second, 1); q.chic(W.second, 1);
+        q.hair(W.second, 1, 150, 168, 14, 24);
+        q.fast(W.second, q.s()); if (q.b(1)) q.chic(W.second, q.s()); else q.ess(W.second, q.s(), 2, 1);
+        q.sq(W.second, 1); q.med([150, 320], 1, 60, 95, 60, 110);
+      },
+      royal(q, W) {
+        if (q.b(0)) q.chic(MAIN4, 1); else { q.sq(MAIN4, 1, 70, 100); q.med([40, 90], -1, 35, 60, 30, 60); }
+        q.bend([300, 600], 1, 45, 80);
+        if (q.b(1)) q.chic([250, 500], -1); else q.fast([250, 500], -1);
+        if (q.b(2)) { q.med([300, 600], 1, 55, 80, 55, 90); q.med([150, 280], 1, 55, 80, 55, 90); } else q.car([300, 600], 1, 110, 150, 60, 100);
+        q.bend(W.second, -1);
+        if (q.b(3)) q.ess(W.second, -1, 3, 1); else q.chic(W.second, -1);
+        if (q.b(4)) q.car(W.second, 1, 150, 185, 70, 110); else { q.med(W.second, 1, 75, 100, 40, 70); q.med([120, 260], 1, 75, 100, 50, 90); }
+      },
+      lake(q, W) {
+        q.sq(MAIN4, 1); q.med([60, 150], -1, 40, 70); q.sq([200, 420], 1); q.bend(W.second, 1); q.fast(W.second, -1); q.chic(W.second, 1); q.bend(W.second, 1);
+        q.fing([120, 260], 1); q.sq([200, 420], 1); q.med([150, 320], -1, 40, 70); q.fast([300, 600], 1);
+      },
+      // (Albert Park: a rounded loop with a waist, round a lake; no straight over 760 m)
+      lakeside(q, W) {
+        q.sq(MAIN4, 1, 75, 100); q.fast([50, 120], -1); q.sq([280, 480], 1, 75, 100); q.med([60, 140], -1, 45, 70, 30, 60);
+        q.car([150, 320], 1, 60, 110, 90, 160); q.sq([200, 380], 1, 70, 100); q.bend(W.second, 1, 30, 60);
+        if (q.b(0)) q.chic(W.second, -1); else q.ess(W.second, -1, 2, 1);
+        q.sq([150, 320], 1, 75, 100); q.med([150, 300], 1, 55, 80, 35, 60); q.sq([150, 300], -1, 75, 100); q.sq([60, 140], 1, 75, 100);
+      },
+    },
+    classic: {
+      airfield(q, W) {
+        if (q.b(0)) q.med(MAIN4, 1, 70, 100, 55, 85); else q.sq(MAIN4, 1, 75, 105, 16, 30);
+        q.sq([120, 260], -1, 70, 100); q.car([100, 220], 1, 130, 170, 45, 70); q.med([200, 400], 1, 30, 55, 16, 30); q.med([120, 260], 1, 90, 110, 18, 30);
+        q.u([80, 180], -1); q.med([120, 260], -1, 30, 55, 16, 30); q.med(W.second, -1, 80, 110, 45, 70); q.u([60, 150], 1); q.fast([150, 300], 1);
+        q.med([250, 430], 1, 70, 90, 90, 110); q.ess([100, 220], -1, 3 + q.b(1), q.b(2));
+      },
+      dunes(q, W) {
+        q.u(MAIN4, 1); q.med([150, 320], -1, 50, 80, 25, 60); q.u([120, 260], -1); q.fast([150, 320], 1); q.med([200, 400], 1, 80, 105, 45, 75); q.med([150, 320], 1, 80, 100, 20, 32);
+        q.med([150, 320], -1, 90, 110, 22, 38); q.car([150, 300], 1, 110, 150, 45, 60); q.chic(W.second, 1); q.car([200, 400], 1, 100, 140, 70, 100);
+      },
+      catalunya(q, W) {
+        if (q.b(0)) q.med(MAIN4, 1, 70, 90, 50, 70); else q.sq(MAIN4, 1, 75, 100, 20, 32);
+        q.med([30, 70], -1, 40, 60, 50, 80); q.car([60, 160], 1, 150, 185, 75, 105); q.fast([200, 380], -1); q.med([150, 300], 1, 50, 80, 45, 60);
+        q.med([150, 300], -1, 60, 95, 45, 70); q.med(W.second, 1, 60, 90, 90, 110); q.sq([200, 400], -1, 70, 100, 16, 28);
+        if (q.b(1)) q.u([120, 260], 1); else q.car([120, 260], 1, 150, 180, 80, 110);
+        q.fast([150, 300], q.s()); q.med([150, 300], 1, 70, 100, 40, 70);
+      },
+    },
+  };
+  // (Barcelona is a long band, its fold on one side only; Albert Park is a loop round a lake;
+  // the Red Bull Ring a plain ring; a marina circuit a strip of straights side by side)
+  RECIPES4.classic.catalunya.gate = { fold: 1.18, solid: 0.8, near: 0.05, aspect: [1.9, 3.6] };
+  RECIPES4.classic.airfield.gate = { fold: 1.32, solid: 0.78, near: 0.08, aspect: [1.0, 3.6] };
+  RECIPES4.park.lakeside.gate = { fold: 1.04, solid: 0.8, near: 0, aspect: [1.7, 2.8] };
+  RECIPES4.park.lakeside.main = [640, 760];
+  RECIPES4.mountain.ring.gate = { fold: 1.05, solid: 0.9, near: 0, aspect: [1.3, 3.2] };
+  // (layout 4: the ring's runs curve round the hillside, so its sides are not ruler lines)
+  RECIPES4.mountain.ring.walk = { bow: [220, 380, 0.9], bendR: [220, 380] };
+  RECIPES4.mountain.ring.weight = 1;
+  RECIPES4.modern.marina.gate = { fold: 1.3, solid: 0.74, near: 0.16, aspect: [2.1, 3.2] };
+  // (the classic layouts are parkland circuits too: Silverstone, Zandvoort and Barcelona sit in
+  // farmland and dunes; in version 4 the park style walks them with their own parameters)
+  for (const k of ['airfield', 'dunes', 'catalunya']) { const f = RECIPES4.classic[k], g = (q, W) => f(q, W); g.walk = WALK4.classic; if (f.gate) g.gate = f.gate; RECIPES4.park[k] = g; }
+  function walkLayout4(r, style, st) {
+    const W0 = WALK4[style], D2R = Math.PI / 180, R = (a, b) => a + (b - a) * r();
+    // (a recipe with a weight is drawn that many times as often as one without: the plain ring
+    // of the Red Bull Ring is one mountain lap in seven, not one in four)
+    const names = Object.keys(RECIPES4[style]).flatMap(k => Array(RECIPES4[style][k].weight || 2).fill(k));
+    const dir = r() < W0.cw ? 1 : -1;   // (on the map y points down, so a positive turn is clockwise)
+    // (the recipe from the draw's low bits: its top bits lean to one side on seeds a step apart)
+    const h0 = R(0, 2 * Math.PI), pick = Math.floor(r() * 4096) % names.length, coins = Math.floor(r() * 4096), open = r();
+    for (let tries = 0; tries < 2700; tries++) {
+      // the lap's corners in order: clear straight before it (and its limits), turn in degrees
+      // (positive the way the lap goes round), radius
+      const ks = [], name = names[(pick + Math.floor(tries / 900)) % names.length], RC = RECIPES4[style][name], W = RC.walk ? Object.assign({}, W0, RC.walk) : W0, mainR = RC.main || W.main;
+      const K = (lead, a, rad, o) => {
+        let k;
+        // (the main straight keeps the length drawn for it, within 4 percent, so the closing
+        // solve cannot push every lap's to one end of the range)
+        if (lead === MAIN4) { const l = R(mainR[0], mainR[1]); k = { l, lmin: l * 0.96, lmax: l * 1.04, main: true }; }
+        else k = { l: R(lead[0], lead[1]), lmin: lead[0] * 0.4, lmax: lead === W.second ? lead[1] : Math.min(lead[1] * 2.2, W.rest) };
+        k.a = a; k.rad = rad;
+        if (o) Object.assign(k, o);
+        ks.push(k);
+      };
+      const q = {
+        s: () => (r() < 0.5 ? -1 : 1), n: m => Math.floor(r() * m), b: i => (coins >> i) & 1,
+        // a tight hairpin; a slow square corner; a medium corner; a flat out kink; a bend in a run
+        hair: (lead, s, lo = 150, hi = 168, r0 = 12, r1 = 20) => K(lead, s * R(lo, hi), R(r0, r1), { fixA: 1 }),
+        sq: (lead, s, lo = 82, hi = 118, r0 = W.sq[0], r1 = W.sq[1]) => K(lead, s * R(lo, hi), R(r0, r1)),
+        med: (lead, s, lo = 65, hi = 115, r0 = 35, r1 = 100) => K(lead, s * R(lo, hi), R(r0, r1)),
+        fast: (lead, s) => { const F = W.fast || [22, 44, 110, 190]; K(lead, s * R(F[0], F[1]), R(F[2], F[3])); },
+        bend: (lead, s, lo = 10, hi = 28) => K(lead, s * R(lo, hi), R(W.bendR ? W.bendR[0] : 260, W.bendR ? W.bendR[1] : 440)),
+        // a long corner held at one radius; a U turn whose legs run side by side; a long corner
+        // that tightens or opens; one that goes on round for two thirds of a circle and more,
+        // tightening, with a slow corner the other way straight after it (Shanghai's first four)
+        car: (lead, s, lo = 115, hi = 185, r0 = 45, r1 = 90) => K(lead, s * R(lo, hi), R(r0, r1), { fixA: 1 }),
+        u: (lead, s) => K(lead, s * R(168, 186), R(38, 54), { fixA: 1 }),
+        u2: (lead, s) => K(lead, s * R(166, 184), R(41, 47), { fixA: 1 }),
+        multi: (lead, s) => { const a = R(55, 85), b = a * R(0.45, 0.7), t = r() < 0.7; K(lead, s * R(165, 250), t ? a : b, { fixA: 1, rad2: t ? b : a }); },
+        snail: (lead, s) => { K(lead, s * R(235, 285), R(105, 140), { fixA: 1, rad2: R(30, 38), sig: 'snail' }); K([20, 50], -s * R(80, 120), R(20, 30), { lmin: 20, lmax: 60, fixA: 1 }); },
+        // esses (fast ones swing less at a wider radius); a chicane, of two parts or of three;
+        // a winding infield
+        ess: (lead, s, m, fst) => { for (let j = 0; j < m; j++) { K(j ? [45, 100] : lead, s * (fst ? R(40, 65) : R(48, 78)), fst ? R(80, 130) : R(50, 105), m > 2 && !j ? { sig: 'esses' } : null); s = -s; } },
+        chic: (lead, s) => {
+          const C = W.chic, a = R(C[0], C[1]);
+          if (r() < C[2]) { K(lead, s * R(60, 75), R(13, 20), { sig: 'three part chicane' }); K([20, 40], -s * R(80, 95), R(13, 20), { lmin: 20, lmax: 45 }); K([20, 40], s * R(40, 52), R(13, 20), { lmin: 20, lmax: 45 }); }
+          else { K(lead, s * a, R(13, 22), { sig: 'chicane' }); K([25, 48], -s * a * R(0.9, 1.1), R(13, 22), { lmin: 20, lmax: 55 }); }
+        },
+        tech: (lead, s, m, r0 = 16, r1 = 42) => { for (let j = 0; j < m; j++) { K(j ? [70, 180] : lead, s * R(65, 125), R(r0, r1)); if (r() < 0.5) s = -s; } },
+        // a finger toward the inside of the lap (s = 1) or out of it: in, a U turn, back out
+        fing: (lead, s, wide, d0 = 180, d1 = 400) => {
+          const d = R(d0, d1);
+          K(lead, s * R(68, 100), R(25, 55));
+          // (its end a U turn, a hairpin or, wide, a loop of 190 to 220 degrees the legs close in from)
+          if (wide === 2) K([d * 0.8, d], -s * R(190, 220), R(52, 78), { fixA: 1, lmax: d * 1.2 });
+          else if (wide || r() < 0.5) K([d * 0.8, d], -s * R(168, 186), R(38, 54), { fixA: 1 });
+          else K([d * 0.8, d], -s * R(142, 160), R(12, 20), { fixA: 1 });
+          K([d * 0.6, d * 0.95], s * R(55, 95), R(28, 70), wide === 2 ? { lmax: d * 1.1 } : null);
+        },
+        // how a modern lap's main straight ends: the needle of Yas Marina's hairpin one time in
+        // four; else Sakhir's first three corners, a U turn wide enough for the straight out of
+        // it to run beside the one into it (Shanghai's last) or one medium corner (Lusail's first)
+        open: W => {
+          if (open < 0.25) { q.hair(MAIN4, 1, 140, 158, 18, 30); q.med(W.second, -1, 60, 95, 18, 40); }
+          else if (open < 0.55) { q.sq(MAIN4, 1, 95, 120, 16, 24); K([40, 80], -R(40, 60), R(35, 60), { lmin: 30, lmax: 110 }); K([60, 100], R(30, 50), R(45, 80), { lmin: 40, lmax: 140 }); q.fast(W.second, -1); }
+          else if (open < 0.7) { q.u2(MAIN4, 1); q.med(W.second, -1, 60, 95, 18, 40); }
+          else { q.med(MAIN4, 1, 80, 110, 45, 70); q.fast(W.second, q.s()); }
+        },
+      };
+      RC(q, W);
+      // Real corners come in groups with short runs between them, not one at the end of every
+      // straight: a run of 260 m or more (the main and second straights apart) is as often as
+      // not broken by an S bend, the way a real lap fills its middle length straights. Its
+      // kind is drawn for each run: a tight S, a faster one, or a single kink
+      {
+        const all = ks.splice(0), S3 = W.s;
+        for (const k of all) {
+          if (k.main || k.l < 260 || k.lmax > W.rest || r() > S3[0]) { ks.push(k); continue; }
+          let x = r(), kd = S3[1];
+          for (let j = 1; j < S3.length; j++) { kd = S3[j]; if (x < kd[0]) break; x -= kd[0]; }
+          const a = R(kd[1], kd[2]), rad = R(kd[3], kd[4]), s = r() < 0.5 ? -1 : 1, l1 = k.l * R(0.3, 0.6);
+          ks.push({ l: l1, lmin: 30, lmax: k.lmax, a: s * a, rad });
+          // (a kind with a seventh entry turns the same way twice: a corner in two bites)
+          if (!kd[5]) ks.push({ l: R(35, 80), lmin: 25, lmax: 110, a: (kd[6] ? s : -s) * a * R(0.9, 1.1), rad });
+          k.l -= l1; k.lmin = Math.min(k.lmin, 40);
+          ks.push(k);
+        }
+      }
+      // A road is seldom dead straight for long. Most runs of 200 m or more but the main
+      // straight get a bend of 8 to 22 degrees part way along it, two times in three bulging
+      // outward (the way a road goes round a lake or a hill); its radius is set once the walk
+      // has closed, so that its arc fills most of the run however long that came out
+      {
+        const all = ks.splice(0);
+        for (const k of all) {
+          if (k.main || k.l < 200 || r() > W.bow[2]) { ks.push(k); continue; }
+          const f = R(0.4, 0.6), a = R(W.bowA ? W.bowA[0] : 8, W.bowA ? W.bowA[1] : 22) * (r() < 0.67 ? 1 : -1);
+          ks.push({ l: k.l * f, lmin: Math.max(45, k.lmin * f), lmax: Math.max(70, k.lmax * f), a, rad: W.bow[0], bow: 1 });
+          k.l *= 1 - f; k.lmin = Math.max(45, k.lmin * (1 - f)); k.lmax = Math.max(70, k.lmax * (1 - f));
+          ks.push(k);
+        }
+      }
+      // the turns add up to one full turn round, the difference taken from every corner but the
+      // long ones in proportion
+      let S = 0, wsum = 0;
+      for (const k of ks) { S += k.a; if (!k.fixA) wsum += Math.abs(k.a); }
+      const need = 360 - S;
+      if (Math.abs(need) > 0.5 * wsum) continue;
+      for (const k of ks) if (!k.fixA) k.a += need * Math.abs(k.a) / wsum;
+      // the vertices: a corner of more than 78 degrees is two or more, their arcs meeting
+      const cs = [];
+      for (const k of ks) {
+        const m = Math.max(1, Math.ceil(Math.abs(k.a) / 78));
+        for (let j = 0; j < m; j++) {
+          const rad = k.rad2 && m > 1 ? k.rad + (k.rad2 - k.rad) * j / (m - 1) : k.rad, th = dir * k.a / m * D2R;
+          // (a run's bend takes no room until its radius is known)
+          const t = k.bow ? 0 : rad * Math.tan(Math.abs(th) / 2);
+          cs.push(j ? { th, rad, t, link: true } : { th, rad, t, l: k.l, lmin: k.lmin, lmax: k.lmax, main: k.main, bow: k.bow });
+        }
+      }
+      // (a walk of more than 30 corner vertices builds into more corners than the style allows:
+      // measured, every one of them over 32 fails the corner count after the costly build)
+      if (cs.reduce((a, c) => a + (!c.bow && c.rad < 200 ? 1 : 0), 0) > 30) continue;
+      const n = cs.length, ux = [], uy = [], len = [], lo = [], hi = [], fixed = [];
+      let h = h0;
+      for (let i = 0; i < n; i++) {
+        const c = cs[i], T = cs[(i - 1 + n) % n].t + c.t;
+        ux.push(Math.cos(h)); uy.push(Math.sin(h)); h += c.th;
+        if (c.link) { len.push(T * 1.022 + 1); lo.push(0); hi.push(0); fixed.push(true); }
+        else { len.push(c.l + T); lo.push(Math.max(c.lmin, 25) + T); hi.push(c.lmax + T); fixed.push(false); }
+      }
+      // close the walk at a length drawn for it: the least weighted change of the straights that
+      // brings it home and to that length (longer straights give more), each kept within its
+      // limits (one that reaches a limit is held there and the rest solved again)
+      const want = R(W.len[0], W.len[1]);
+      let okc = false;
+      for (let it = 0; it < 24; it++) {
+        let ex = 0, ey = 0, el = -want;
+        for (let i = 0; i < n; i++) { ex += len[i] * ux[i]; ey += len[i] * uy[i]; el += len[i]; }
+        if (Math.hypot(ex, ey) < 0.5 && Math.abs(el) < 40) { okc = true; break; }
+        let a = 0, b = 0, c = 0, d = 0, f = 0, g = 0;
+        for (let i = 0; i < n; i++) if (!fixed[i]) { const w = len[i]; a += w * ux[i] * ux[i]; b += w * ux[i] * uy[i]; c += w * ux[i]; d += w * uy[i] * uy[i]; f += w * uy[i]; g += w; }
+        // (the three by three system [a b c; b d f; c f g] by its cofactors)
+        const A = d * g - f * f, B = c * f - b * g, C = b * f - c * d, det = a * A + b * B + c * C;
+        if (Math.abs(det) < 1e-3) break;
+        const lx = (A * ex + B * ey + C * el) / det, ly = (B * ex + (a * g - c * c) * ey + (b * c - a * f) * el) / det, ll = (C * ex + (b * c - a * f) * ey + (a * d - b * b) * el) / det;
+        for (let i = 0; i < n; i++) if (!fixed[i]) {
+          len[i] -= len[i] * (ux[i] * lx + uy[i] * ly + ll);
+          if (len[i] < lo[i]) { len[i] = lo[i]; fixed[i] = true; } else if (len[i] > hi[i]) { len[i] = hi[i]; fixed[i] = true; }
+        }
+      }
+      if (!okc) continue;
+      let L = 0;
+      for (let i = 0; i < n; i++) L += len[i];
+      if (L < W.len[0] || L > W.len[1]) continue;
+      // the curve of each long run, now its length is known: an arc over three quarters of the
+      // shorter of its two halves, at a radius inside the style's range where that fits
+      for (let i = 0; i < n; i++) {
+        const c = cs[i];
+        if (!c.bow) continue;
+        const room = Math.min(len[i] - cs[(i - 1 + n) % n].t, len[(i + 1) % n] - cs[(i + 1) % n].t), tn = Math.tan(Math.abs(c.th) / 2);
+        c.rad = Math.max(Math.min(0.76 * room / tn, W.bow[1]), Math.min(W.bow[0], (room - 8) / tn));
+        c.t = c.rad * tn;
+      }
+      // the main straight is the longest by a clear margin (a run whose bend is wide enough to
+      // count as straight is measured whole)
+      let second = 0, run = 0;
+      for (let i = 1; i < n; i++) {
+        const p = cs[i - 1];
+        run = p.bow && p.rad >= 480 ? run + len[i] : len[i] - p.t;
+        if (!(cs[i].bow && cs[i].rad >= 480)) second = Math.max(second, run - cs[i].t);
+      }
+      if (second > (len[0] - cs[n - 1].t - cs[0].t) * (W.dom || 0.85)) continue;
+      const v = [];
+      let x = 0, y = 0;
+      for (let i = 0; i < n; i++) { x += len[i] * ux[i]; y += len[i] * uy[i]; v.push([x, y, cs[i].rad]); }
+      if (segsCross(v)) continue;
+      const sh = lapShape(v, cs, ux, uy, st.sep + 3), G = RC.gate || W;
+      if (!sh || sh.fold < G.fold || sh.solid > G.solid || sh.near < G.near || sh.aspect < G.aspect[0] || sh.aspect > G.aspect[1]) continue;
+      // what marks the lap: its recipe, then its set pieces
+      const feat = [name];
+      for (const k of ks) if (k.sig && !feat.includes(k.sig)) feat.push(k.sig);
+      for (const k of ks) { if (k.rad2) feat.push('tightening corner'); else if (k.fixA && k.rad > 30 && Math.abs(k.a) > 165) feat.push('u turn'); else if (k.fixA && k.rad > 30) feat.push('long corner'); }
+      const rd = p => Math.round(p * 10) / 10;
+      return { v: v.map(p => [rd(p[0]), rd(p[1]), rd(p[2])]), pitSides: [1, -1], features: feat, shape: sh, tries: tries + 1 };
+    }
+    return { fail: 'no closed walk' };
+  }
   // The lap a vertex list will be built into (straights and the arcs between them), sampled about
   // every 20 m, and its shape: null when two parts of it more than 300 m apart along the lap
   // come within `sep`; otherwise its length over the perimeter of its convex hull (fold), its
@@ -691,6 +1021,7 @@
     return { L, fold: L / hp, solid: Math.abs(area) / Math.abs(ha), near: near / m, aspect };
   }
   function openLayout(r, style, st, lv) {
+    if (lv >= 4) return walkLayout4(r, style, st);
     if (lv >= 3) return walkLayout3(r, style, st);
     if (lv >= 2) return walkLayout(r, style, st);
     const TG = F1.TrackGen;
@@ -2219,7 +2550,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       if (lay.fail) return { fail: lay.fail };
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const p of lay.v) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
-      s0 = site(r, style, [x0, y0, x1, y1]);
+      s0 = site(r, style, [x0, y0, x1, y1], lv);
     }
     let width = Math.round(U.lerp(st.width[0], st.width[1], r()));
     if (town) width = Math.min(width, Math.max(7.8, Math.min(...town.lp.hs.map(h => h.e.w)) - 0.6));
@@ -2476,7 +2807,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // order and on any number of threads (js/gen2pool.js, tools/gen2batch.js): the circuit for a
   // seed is always its lowest-numbered candidate that passes every check.
   const MAX_TRIES = 800;
-  const LV = 3;   // the layout new circuits are made with (see walkLayout3, and lapsOf3 for a town)
+  const LV = 4;   // the layout new circuits are made with (see walkLayout4, and lapsOf3 for a town)
   const normSeed = seed => Math.max(1, Math.floor(Math.abs(seed)) % 1000000);
   function stream(seed, k) {
     const r = U.rng(((Math.imul(seed, 2654435761) ^ Math.imul(k + 7, 0x9e3779b1)) >>> 0) || 1);
@@ -2489,6 +2820,8 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     seed = normSeed(seed); style = styleOf(seed, style);
     if (lv == null) lv = LV;
     if (style === 'classic' && lv < 3) lv = 3;   // (the style came with the third layout)
+    // (the fourth layout is the open styles' walk only: a town and the classic style stay on the third)
+    if ((style === 'city' || style === 'classic') && lv > 3) lv = 3;
     let res;
     try { res = candidate(stream(seed, k), seed, style, lv); } catch (e) { res = { fail: 'exception: ' + e.message }; }
     if (res.fail) return { ok: false, why: [res.fail], detail: res.detail };
@@ -2524,7 +2857,8 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     classic: { suf: ['Circuit', 'Ring', 'Raceway', 'Motor Circuit'], regions: ['Midland Downs', 'Northern Isles', 'Low Country', 'Upper Plains'], kind: 'Classic circuit' },
   };
   // (an open circuit laid out by the second layout, walkLayout, carries -2 on the end, one by the
-  // third, walkLayout3, carries -3, and so does a town with the boulevard lap, lapsOf3; ids
+  // third, walkLayout3, carries -3, and so does a town with the boulevard lap, lapsOf3; one by
+  // the fourth, walkLayout4 (open styles only), carries -4; ids
   // without a number rebuild with the first, so circuits saved before a layout came stay as
   // they were)
   const idOf = (style, seed, cand, lv) => 'gen2-' + style + '-' + seed + '-' + cand + (lv >= 2 ? '-' + lv : '');
@@ -2566,5 +2900,5 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     return rebuild(id).tr;
   }
 
-  F1.TrackGen2 = { _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf, lapsOf3 }, _walk3: walkLayout3, LV, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
+  F1.TrackGen2 = { _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf, lapsOf3 }, _walk3: walkLayout3, _walk4: walkLayout4, _stream: stream, _openLayout: openLayout, LV, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
 })(typeof window !== 'undefined' ? window : globalThis);
