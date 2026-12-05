@@ -87,6 +87,7 @@
     { group: 'Auto exposure', key: 'aeSpeed', label: 'Adapt speed', type: 'f', min: 0.1, max: 6, step: 0.05, def: 1.2, q: 'aeSpeed' },
     { group: 'Auto exposure', key: 'aeCenter', label: 'Weight to the middle of the picture', type: 'f', min: 0, max: 1, step: 0.01, def: 0.6, q: 'aeCenter' },
     { group: 'Auto exposure', key: 'aeSky', label: 'Weight to the top of the picture (the sky)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.35, q: 'aeSky' },
+    { group: 'Auto exposure', key: 'aeSun', label: 'Close down with the sun in the picture (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'aeSun' },
     { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.03, post: 'bl' },
     // the road (js/r3-shaders.js asphaltWear, js/render3d.js roadTune): its photo's tile and relief, and
     // how the shader lifts and wears it in; the Road tab
