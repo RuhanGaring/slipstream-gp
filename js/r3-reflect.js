@@ -366,8 +366,7 @@
   }
   // A copy is some 20 MB of arrays. Written as one record it was copied whole on the page's own
   // thread at the moment the race began (up to 0.8 s of stall the first time a circuit loaded). So
-  // it is kept as a small header and one record per tile, and the tiles are written one at a time
-  // with a pause between: a few milliseconds each, spread over the race's first seconds.
+  // it is kept as a small header and one record per tile, each tile copied in its own task.
   async function load(key) {
     try {
       const d = await db();
@@ -382,13 +381,22 @@
   async function save(key, data) {
     try {
       const d = await db(), track = key.split('|')[0];
-      const run = fn => new Promise(res => { const tx = d.transaction(STORE, 'readwrite'); fn(tx.objectStore(STORE)); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
-      const wait = ms => new Promise(r => F1.U.later(r, ms));
-      // (one copy per circuit: an older build's, or another level's, goes first)
-      await run(st => { const c = st.openKeyCursor(); c.onsuccess = () => { const cur = c.result; if (!cur) return; const k = String(cur.key); if (k.split('|')[0] === track) st.delete(cur.key); cur.continue(); }; });
-      for (let i = 0; i < data.tiles.length; i++) { await run(st => st.put(data.tiles[i], key + '#' + i)); await wait(120); }
-      // (the header last: a copy without it is not there)
-      await run(st => st.put({ v: data.v, n: data.tiles.length, stats: data.stats || null }, key));
+      // One transaction, so a copy is stored whole or not at all (a page closed halfway used to
+      // leave tiles without their header, and the next run deleted them and built it all again).
+      // Each tile is put from the previous put's success callback: every structured copy is its
+      // own short task on this thread, and the transaction stays open across them.
+      await new Promise(res => {
+        const tx = d.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE);
+        tx.oncomplete = res; tx.onerror = res; tx.onabort = res;
+        let i = 0;
+        const next = () => {
+          if (i < data.tiles.length) { const q = st.put(data.tiles[i], key + '#' + i); i++; q.onsuccess = next; return; }
+          st.put({ v: data.v, n: data.tiles.length, stats: data.stats || null }, key);
+        };
+        // (one copy per circuit: an older build's, or another level's, goes first)
+        const c = st.openKeyCursor();
+        c.onsuccess = () => { const cur = c.result; if (!cur) { next(); return; } const k = String(cur.key); if (k.split('|')[0] === track && k !== key && !k.startsWith(key + '#')) st.delete(cur.key); cur.continue(); };
+      });
     } catch (e) { /* no storage: built again next time */ }
   }
 

@@ -7517,6 +7517,22 @@ void main() {
   // inside the first render instead, the compiles hold the page for many seconds.
   // (precompile: while set, every draw is listed here instead of drawn, js renderBufferDirect above)
   let drawList = null;
+  // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
+  // first tunnel of the race. Needs the copy: precompile runs it if the copy is there, and the race's
+  // load runs it again once both are done, since they are made side by side)
+  function probeKeepWarm() {
+    if (!(LP.out && PX.scene && (GFX.liveRefl | 0)) || PX.keepWarm === PX.scene) return;
+    const prev = renderer.getRenderTarget(), tm = renderer.toneMapping;
+    try {
+      probeStep(null);
+      const off = [];
+      PX.scene.traverse(o => { if (o.userData.keep && !o.visible) { off.push(o); o.visible = true; } });
+      renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(LP.rt, 0); renderer.render(PX.scene, LP.cam.children[0]);
+      off.forEach(o => { o.visible = false; });
+      PX.keepWarm = PX.scene;
+    } catch (e) { /* best effort */ }
+    renderer.toneMapping = tm; renderer.setRenderTarget(prev);
+  }
   function precompile(cars, race) {
     const tIn = performance.now();
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
@@ -7560,6 +7576,19 @@ void main() {
     // renderBufferDirect in init): compiled against it here too, so they do not all look their
     // program up again on the race's first frame.
     const probeOf = () => (LP.out && PX.scene && (GFX.liveRefl | 0) ? LP.out.texture : null);
+    // (the cars' probe programs depend only on the probe map's kind and size, not on what it shows:
+    // a blank one stands in while the copy is still being read or built, so the shaders and the
+    // reflections are made side by side and the probe programs are no longer left to the race)
+    const probeTex = () => {
+      if (!(GFX.liveRefl | 0) || !envRT) return null;
+      if (!LP.out) {
+        const n = Math.round(envRT.texture.image.height / 4);
+        if (n !== LP.size) probeInit(n);
+        if (!LP.rt) return null;
+        try { LP.out = pmrem.fromCubemap(LP.rt.texture, LP.out); } catch (e) { return null; }
+      }
+      return LP.out.texture;
+    };
     // (-1 and -2: a damaged car's own parts at each level. It goes back from the merged wheels and the mid level to
     // its separate wheels and the low-detail model, whose shaders nothing else draws with: left out
     // here, the first contact of a race built them on the spot, half a second and more for each.)
@@ -7571,7 +7600,7 @@ void main() {
       const L = Array.isArray(step) ? step[0] : step;
       if (Array.isArray(step)) { const t0 = G.__tod; G.__tod = step[1]; try { applyTod(pendRace); } catch (e) { /* as it stands */ } G.__tod = t0; probeWarm(); }
       const apart = L < 0, nw = G.__noWheelMerge, nm = G.__noMid;
-      const probeEnv = probeOf();
+      const probeEnv = probeTex();
       if (apart) { G.__noWheelMerge = true; G.__noMid = true; }
       bodies.forEach(b => F1.R3Car.setLod(b, apart ? -1 - L : L, true));
       const hid = [];
@@ -7661,7 +7690,7 @@ void main() {
       return jobs;
     };
     const firstOfHour = step => { const hr = Array.isArray(step) ? step[1] : 'now'; return steps.find(q => (Array.isArray(q) ? q[1] : 'now') === hr) === step; };
-    // up to four jobs of one context compiled together (one pass over the scene's lights)
+    // up to twelve jobs of one context compiled together (one pass over the scene's lights)
     const compileJobs = js => {
       const j0 = js[0], ts = j0[2] || scene; // (the shadow passes draw with no scene: compiled against the race's, for its lights)
       const grp = new THREE.Group();
@@ -7686,15 +7715,19 @@ void main() {
         }
         const jobs = newJobs(out, hr);
         for (let k = 0; k < jobs.length;) {
-          const tc = performance.now();
+          const tp = performance.now();
+          // (the slice's 8 ms count from inside pose: posing walks the whole scene, and counted in
+          // it left a town circuit's slices room for one batch each. Batches of up to 12 of one
+          // context: each compile call walks the scene's lights once)
           pose(step, () => {
+            const tc = performance.now();
             while (k < jobs.length && performance.now() - tc < 8) {
               const c = ctxOf(jobs[k]), js = [];
-              while (k < jobs.length && js.length < 4 && ctxOf(jobs[k]) === c) js.push(jobs[k++]);
+              while (k < jobs.length && js.length < 12 && ctxOf(jobs[k]) === c) js.push(jobs[k++]);
               compileJobs(js);
             }
           });
-          ylog('compile', tc);
+          ylog('compile', tp);
           await U.wait(0);
         }
       }
@@ -7769,15 +7802,7 @@ void main() {
       if (hours.length) { try { applyTod(pendRace); } catch (e) { /* as it stands */ } probeWarm(); }
       // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
       // first tunnel of the race)
-      if (probeOf()) {
-        try {
-          probeStep(null);
-          const off = [];
-          PX.scene.traverse(o => { if (o.userData.keep && !o.visible) { off.push(o); o.visible = true; } });
-          renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(LP.rt, 0); renderer.render(PX.scene, LP.cam.children[0]);
-          off.forEach(o => { o.visible = false; });
-        } catch (e) { /* best effort */ }
-      }
+      probeKeepWarm();
       bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
       try { lightCards(true); } catch (e) { /* best effort: compiles the light cards' shaders now, not mid-race */ }
       restore();
@@ -7815,9 +7840,27 @@ void main() {
     // (the fog has most of the scenery by 300 m, and the sky behind takes over there)
     if (!LP.cam) LP.cam = new THREE.CubeCamera(0.3, 300, new THREE.WebGLCubeRenderTarget(1));
   }
-  const STAMP = (() => { try { const s = document.querySelector('script[src*="render3d.js"]'); return (s && (s.src.split('v=')[1] || '')) || ''; } catch (e) { return ''; } })();
+  // The key names the scenery itself, not the build: a signature of what the copy is made from
+  // (meshes, vertices, where they are, their colours). It used to carry render3d.js's stamp, so
+  // every deploy threw away every player's copies, 20 to 35 s each to build again.
+  function scenerySig(root) {
+    // (once per circuit: probeStep asks every frame)
+    if (root.userData.__sig) return root.userData.__sig;
+    let n = 0, v = 0, h = 0;
+    root.traverse(o => {
+      if (!o.isMesh || !o.geometry) return;
+      const p = o.geometry.attributes && o.geometry.attributes.position;
+      if (!p) return;
+      n++; v += p.count;
+      const a = p.array, L = a.length, q = o.position; // (not matrixWorld: it may not be updated yet)
+      h = (h * 31 + Math.round((a[0] + a[L >> 1] + a[L - 1]) * 8 + (q.x + q.y * 3 + q.z * 7) * 4)) | 0;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (m && m.color) h = (h * 31 + m.color.getHex()) | 0;
+    });
+    return (root.userData.__sig = n + '.' + v + '.' + (h >>> 0).toString(36));
+  }
   function proxyKey() {
-    return [state.tr.id, GFX.liveRefl | 0, GFX.scenery, GFX.trees, GFX.boards ? 1 : 0, STAMP].join('|');
+    return [state.tr.id, GFX.liveRefl | 0, GFX.scenery, GFX.trees, GFX.boards ? 1 : 0, scenerySig(state.root)].join('|');
   }
   function proxyDrop() {
     if (PX.scene) PX.scene.traverse(o => { if (o.isMesh && !o.userData.keep) o.geometry.dispose(); });
@@ -8521,5 +8564,5 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { cornersOf, kerbPal, towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+  F1.R3 = { cornersOf, kerbPal, towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);

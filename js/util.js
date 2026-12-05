@@ -69,7 +69,14 @@
       } catch (e) { w = false; }
       return w;
     };
+    // A yield with no delay goes through a MessageChannel: nested setTimeout(0) (a loop that yields
+    // from inside the last yield) is held 4 ms each time by the browser, which added up to half again
+    // on the loading's sliced work. A message has no such floor and still lets the browser draw
+    // between tasks (the way React's scheduler yields).
+    const mq = [], mc = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+    if (mc) mc.port1.onmessage = () => { const f = mq.shift(); if (f) f(); };
     U.later = (fn, ms) => {
+      if (!ms && mc && !hidden()) { mq.push(fn); mc.port2.postMessage(0); return -1e9 - mq.length; } // (a true id: callers test it)
       if (!hidden() || typeof Worker === 'undefined' || !(w === null ? make() : w)) return setTimeout(fn, ms || 0);
       cb.set(++n, fn); w.postMessage([n, ms || 0]); return -n;
     };

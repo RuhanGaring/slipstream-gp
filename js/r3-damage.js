@@ -436,17 +436,17 @@
   // with their weighted displacement, so the panels crumple, bend and tear with the beams under
   // them. The binding is made once per model geometry and shared by every car.
   const binds = new Map();
-  const mx = (p, i) => p[i * 3], my = (p, i) => p[i * 3 + 2], mz = (p, i) => p[i * 3 + 1]; // structure (x fwd, y right, z up) -> model (x, y up, z right)
+  // (structure: x fwd, y right, z up; model: x, y up, z right, see mx my mz in bindCore)
   // (the search goes through a grid: each piece is listed in every cell within BIND_R of it, so the
   // pieces within BIND_R of a vertex are all in that vertex's own cell; the nearest two are taken
   // from there when both lie that close, and from the whole structure otherwise. The dense
   // structure's two thousand beams made the plain search take tens of seconds per model)
-  const BIND_C = 0.3, BIND_R = 0.3;
-  function bindGeo(g, kind) {
-    const key = g.uuid + (kind === 'beam' ? ':beam' : '');
-    let B = binds.get(key);
-    if (B) return B;
-    const T = F1.Soft.template(kind), R = T.rest, pos = g.attributes.position, nv = pos.count;
+  // The binding itself, a pure function of the vertex positions (P: x y z each) and the structure
+  // (T: rest, a, b, nb, n, fixed, grp). Self-contained (its constants inside), so the worker pool
+  // below runs this very function from its source text.
+  function bindCore(P, nv, T) {
+    const BIND_C = 0.3, BIND_R = 0.3, R = T.rest;
+    const mx = (p, i) => p[i * 3], my = (p, i) => p[i * 3 + 2], mz = (p, i) => p[i * 3 + 1];
     // candidate pieces: beams, and the anchored nodes (which have no beams among themselves)
     const ca = [], cb = [];
     for (let e = 0; e < T.nb; e++) { ca.push(T.a[e]); cb.push(T.b[e]); }
@@ -510,7 +510,7 @@
     };
     let p1 = 0, p2 = nc > 1 ? 1 : 0;
     for (let v = 0; v < nv; v++) {
-      const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
+      const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
       b1 = 1e9; b2 = 1e9; k1 = 0; k2 = 0; t1 = 0; t2 = 0;
       const ci = Math.floor((x - x0) / BIND_C), cj = Math.floor((y - y0) / BIND_C), ck = Math.floor((z - z0) / BIND_C);
       const list = ci >= 0 && ci < gx && cj >= 0 && cj < gy && ck >= 0 && ck < gz ? cells[(ci * gy + cj) * gz + ck] : null;
@@ -529,7 +529,22 @@
       ia[v * 2 + 1] = ca[k2]; ib[v * 2 + 1] = cb[k2]; tt[v * 2 + 1] = t2; ww[v * 2 + 1] = w2 / sw;
       prim[v] = t1 < 0.5 ? ca[k1] : cb[k1]; // the node the vertex belongs to (for parts coming off)
     }
-    B = { ia, ib, tt, ww, prim, src: Float32Array.from(pos.array) };
+    return { ia, ib, tt, ww, prim };
+  }
+  const flatPos = pos => {
+    if (!pos.isInterleavedBufferAttribute && pos.itemSize === 3 && pos.array instanceof Float32Array && !pos.normalized) return pos.array;
+    const n = pos.count, P = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) { P[v * 3] = pos.getX(v); P[v * 3 + 1] = pos.getY(v); P[v * 3 + 2] = pos.getZ(v); }
+    return P;
+  };
+  const bindKey = (g, kind) => g.uuid + (kind === 'beam' ? ':beam' : '');
+  function bindGeo(g, kind) {
+    const key = bindKey(g, kind);
+    let B = binds.get(key);
+    if (B) return B;
+    const pos = g.attributes.position;
+    B = bindCore(flatPos(pos), pos.count, F1.Soft.template(kind));
+    B.src = Float32Array.from(pos.array);
     binds.set(key, B);
     return B;
   }
@@ -537,16 +552,55 @@
   // Every body mesh of these cars bound to the crash structure ahead of a race (kind: the race's
   // structure), one mesh per task: done while the page waits on the GPU at boot, the race's own
   // binding (syncSoft, on its first frame) finds them all made. Resolves when done.
+  // The pool: bindCore's own source in a few workers (made from a blob, so nothing more to load or
+  // stamp), each mesh one job. It took 12 to 19 s of the page's own thread at boot; now the page
+  // only copies each mesh's positions out and the arrays back. Where workers fail, here as before.
+  let bpool = null;
+  function bindPool() {
+    if (bpool !== null) return bpool;
+    try {
+      if (typeof Worker === 'undefined' || G.__bindSync) return (bpool = false);
+      const NL = String.fromCharCode(10);
+      const src = ['const bindCore = ' + bindCore.toString() + ';', 'const T = {};', 'onmessage = e => { const m = e.data; if (m.T) { T[m.kind] = m.T; return; } const B = bindCore(m.P, m.nv, T[m.kind]); postMessage({ id: m.id, B }, [B.ia.buffer, B.ib.buffer, B.tt.buffer, B.ww.buffer, B.prim.buffer]); };'].join(NL);
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+      bpool = Array.from({ length: n }, () => ({ w: new Worker(url), kinds: new Set(), busy: 0 }));
+    } catch (e) { bpool = false; }
+    return bpool;
+  }
+  const tplMsg = kind => { const T = F1.Soft.template(kind); return { rest: T.rest, a: T.a, b: T.b, nb: T.nb, n: T.n, fixed: T.fixed, grp: T.grp }; };
   async function prebind(bodies, kind) {
     if (!F1.Soft) return;
-    const seen = new Set();
+    const seen = new Set(), todo = [];
     for (const body of bodies) for (const m of bodyMeshes(body)) {
       const g = m.userData.bindSrc || m.geometry;
-      if (seen.has(g)) continue;
-      seen.add(g);
-      await new Promise(r => setTimeout(r, 0));
-      bindGeo(g, kind);
+      if (seen.has(g) || binds.has(bindKey(g, kind))) continue;
+      seen.add(g); todo.push(g);
     }
+    const pool = todo.length > 1 ? bindPool() : false;
+    if (!pool) {
+      for (const g of todo) { await new Promise(r => F1.U.later(r, 0)); bindGeo(g, kind); }
+      return;
+    }
+    let id = 0;
+    const one = (wk, g) => new Promise(res => {
+      const pos = g.attributes.position, me = ++id, key = bindKey(g, kind);
+      if (!wk.kinds.has(kind)) { wk.kinds.add(kind); wk.w.postMessage({ kind, T: tplMsg(kind) }); }
+      const on = e => {
+        if (e.data.id !== me) return;
+        wk.w.removeEventListener('message', on); wk.w.removeEventListener('error', bad);
+        if (!binds.has(key)) { const B = e.data.B; B.src = Float32Array.from(pos.array); binds.set(key, B); }
+        res();
+      };
+      const bad = () => { wk.w.removeEventListener('message', on); wk.w.removeEventListener('error', bad); res(); }; // (bound here on the race's first frame instead)
+      wk.w.addEventListener('message', on); wk.w.addEventListener('error', bad);
+      wk.w.postMessage({ id: me, kind, nv: pos.count, P: flatPos(pos) });
+    });
+    // each worker takes the next mesh as it finishes one (the biggest first, so none is left last)
+    todo.sort((p, q) => q.attributes.position.count - p.attributes.position.count);
+    let k = 0;
+    await Promise.all(pool.map(async wk => { while (k < todo.length) { const g = todo[k++]; await one(wk, g); } }));
+    for (const g of todo) if (!binds.has(bindKey(g, kind))) bindGeo(g, kind); // (a job a worker could not do)
   }
 
   // bring one mesh to the structure's present shape

@@ -1172,7 +1172,14 @@
     const cloud = k === 'sunny' ? 0 : k === 'cloudy' ? (R.cloudLv == null ? 0.75 : +R.cloudLv) : null;
     return { weather: k, cloud, rainLv: lv == null ? 0.6 : +lv };
   }
-  const venueFor = id => trackFor(id).then(() => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(lookOf(id)) : null));
+  // (a premade circuit's look is known from its entry: its venue files load beside the circuit's build,
+  // not after it. A generated one's look comes with the circuit, so it waits for it as before)
+  const venueFor = id => {
+    const ven = look => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(look) : null);
+    const def = Tracks.DEFS.find(d => d.id === id);
+    if (def && !def.gen) return Promise.all([trackFor(id), Promise.resolve(ven(def.look || def.id)).catch(() => null)]).then(() => null);
+    return trackFor(id).then(() => ven(lookOf(id)));
+  };
   // The circuit the player most likely races next: the next round of the championship or career
   // last played, else the last race's circuit, else Kestrel (the first race). The boot builds it
   // behind its loading screen (prebuild), so a race there starts in seconds.
@@ -1652,9 +1659,12 @@
         // (each part's time on the performance timeline, for tools/loadbench.py)
         let tP = performance.now();
         const lap = name => { U.measure('race: ' + name, tP); tP = performance.now(); };
-        Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {})
-          .then(() => { lap('reflections'); return R3ok ? R3.precompile(race.cars, race) : null; }).catch(() => {})
-          .then(() => { lap('shaders'); load.ready = true; return settle(); }).catch(() => {})
+        // (side by side: the cars' probe programs no longer wait for the copy, see probeTex)
+        const t0 = performance.now();
+        const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
+        const pc = Promise.resolve(R3ok ? R3.precompile(race.cars, race) : null).catch(() => {}).then(() => U.measure('race: shaders', t0));
+        Promise.all([refl, pc])
+          .then(() => { tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           .then(() => { lap('settle'); shown(1); loadAt(1); U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,

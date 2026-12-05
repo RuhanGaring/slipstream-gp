@@ -34,7 +34,10 @@
     // gain in raw units, the read noise as a share of their fit to real cameras, the raw white point in scene units
     camNoiseShot: 0.00002, camNoiseRead: 1, camNoiseWhite: 2,
     camHal: 0.12, camHalR: 1, camHalG: 0.32, camHalB: 0.12, // halation: strength and tint
-    camGhost: 0.6, camStar: 1, camStarLen: 0.35, camVeil: 0.01, camSunRef: 0.6 }; // flare: the sun's ghosts, its star, the veil
+    // flare: ghosts (1 = as the lens's coatings give), the star, its length, the veil, the sun's
+    // blown core, lens dirt, and the sun's brightness against the sky round it (sets everything's scale)
+    camGhost: 1, camStar: 1.4, camStarLen: 0.35, camVeil: 0.01, camCore: 0.35, camDirt: 0.006, camGrad: 1, // (camGrad: the onboard cameras' graduated ND, stops at the top)
+    camSunRatio: 20000 };
   // Lenses measured for the Lensfun database (lensfun.github.io, data/db): ptlens distortion (a, b, c), poly3
   // lateral chromatic aberration (vr, br, vb, bb), pa vignetting (k1, k2, k3) at its widest measured aperture,
   // and the aspect of the sensor it was measured on (Lensfun's unit radius is half its shorter side)
@@ -49,7 +52,21 @@
   // the kind of camera behind each view: its lens (none: a long broadcast zoom, straight lines stay
   // straight), its sensor (a single sensor behind a Bayer filter, or a broadcast camera's three, one
   // per colour, behind a prism) and how noisy it is (a small onboard sensor gathers less light)
-  const CAMS = { onboard: { lens: 'wide', bayer: 1, iso: 2 }, chase: { lens: 'mid', bayer: 1, iso: 1 }, drone: { lens: 'drone', bayer: 1, iso: 1.5 }, broadcast: { lens: null, bayer: 0, iso: 0.6 } };
+  // (flare: the prescription its ghosts come from; blades: the iris (0: a fixed round aperture, no
+  // star); dirt: how dirty the front of the lens gets)
+  const CAMS = { onboard: { lens: 'wide', bayer: 1, iso: 1.1, flare: 'wide', dirt: 1 }, chase: { lens: 'mid', bayer: 1, iso: 1, flare: 'mid', dirt: 0.6 }, drone: { lens: 'drone', bayer: 1, iso: 1.5, flare: 'mid', blades: 0, dirt: 0.3 }, broadcast: { lens: null, bayer: 0, iso: 0.6, flare: 'tele', dirt: 0.15 } };
+  // FLARE-BEGIN (tools/flaregen.py)
+  const FLARE = {"wide":{"f":21.727,"fnum":5.6,"blades":0,"round":1.0,"n":14,"g":[[2.2399,1.6948,0.3414,0.0442],[-0.1048,-0.4208,0.1566,-0.0085],[1.6607,0.3595,0.8336,0.0388],[1.6607,0.3343,0.8336,0.036],[-0.4959,-0.5576,0.9649,0.0696],[-3.0428,-2.5362,0.3173,-0.041],[-0.4959,-0.4911,0.9649,0.0613],[-0.9283,-1.3666,0.2745,0.0355],[-2.9213,0.6122,2.213,-0.2862],[-1.475,-1.4551,1.189,0.2238],[-1.4537,-0.2726,0.6895,0.0243],[-2.2955,0.8456,1.9673,-0.2544],[0.5479,-0.2713,0.3865,-0.0136],[-0.647,1.155,1.1286,-0.146]],"c":[[0.0001895,0.0002726,0.001048],[0.003013,0.002008,0.002661],[0.0004269,0.0003898,0.0004803],[0.0004239,0.0003898,0.0004845],[0.0002356,0.0001699,0.0002457],[0.000372,0.0001438,0.000393],[0.0002339,0.0001699,0.0002478],[0.0002568,5.815e-05,0.0004001],[5.662e-07,4.87e-06,3.488e-05],[4.09e-05,2.378e-05,3.653e-05],[9.949e-06,5.864e-05,0.0002821],[9.13e-07,4.267e-06,2.383e-05],[0.0004372,0.0002485,0.0003566],[3.979e-05,1.745e-05,2.296e-05]],"s":[[1.0584,0.9345],[0.7685,1.2543],[1.0499,0.9444],[1.0536,0.9404],[0.9989,0.9986],[1.1411,0.8448],[1.0024,0.9944],[0.9213,1.0882],[0.9957,1.005],[0.9993,1.0001],[1.0721,0.9193],[0.9894,1.0117],[0.8655,1.1469],[0.9893,1.0119]]},"mid":{"f":49.9,"fnum":8,"blades":7,"round":0.25,"n":14,"g":[[-1.1675,-1.1932,0.0162,0.004],[1.2992,1.2979,0.0008,0.0002],[0.9478,1.0825,0.085,-0.021],[0.7935,1.1574,0.1864,-0.0534],[-0.9175,-0.9992,0.0516,0.0128],[-1.1057,-1.29,0.1162,0.0288],[-0.6458,-1.0053,0.2267,0.0561],[0.4282,0.9121,0.2542,-0.0574],[-1.0992,-0.9068,0.1414,0.0317],[-0.5999,-1.0646,0.2929,0.0725],[0.0773,1.1537,0.4812,-0.1374],[-0.3663,-1.0281,0.4173,0.1033],[-0.3249,-1.0694,0.4694,0.1162],[0.4565,1.058,0.3792,-0.0939]],"c":[[0.006433,0.009941,0.04337],[0.1775,0.03385,0.05263],[0.0001832,0.0002499,0.00153],[4.019e-05,9.927e-05,0.0005175],[0.001711,0.001189,0.002158],[6.472e-05,0.0001143,0.0008828],[2.807e-05,7.058e-05,0.0003741],[1.541e-05,4.803e-05,0.0003082],[0.0001587,0.0001975,0.0004796],[1.18e-05,2.5e-05,0.0001784],[4.572e-06,1.072e-05,6.911e-05],[8.815e-06,1.666e-05,8.87e-05],[4.857e-06,7.789e-06,5.623e-05],[2.687e-05,2.31e-05,5.117e-05]],"s":[[0.8237,1.1966],[4.9858,3.4228],[0.9252,1.0823],[0.9619,1.0419],[0.8758,1.1369],[0.9473,1.0578],[0.9958,1.0048],[0.9977,1.0026],[1.0256,0.9715],[0.9832,1.0184],[0.9889,1.0121],[0.9868,1.0145],[0.9777,1.0245],[0.9993,1.0009]]},"tele":{"f":247.07,"fnum":8,"blades":9,"round":0.45,"n":14,"g":[[0.935,0.9943,0.0922,-0.0599],[-2.7338,-0.6123,0.4882,0.1943],[0.0983,3.2751,0.9596,-2.0434],[-3.7915,-0.4584,0.7085,0.2112],[4.8558,-0.2894,1.2181,-0.5198],[7.1364,-0.2185,1.5866,-0.5112],[1.6095,0.8066,0.9609,0.5039],[0.0624,-2.084,1.639,2.2208],[-9.5316,-0.4669,2.0535,0.6234],[-13.6217,-0.348,2.7988,0.6332],[-3.8505,-3.5995,0.3905,-0.2539],[7.8062,7.3432,0.7201,0.4682],[9.7896,0.2843,0.8123,0.1501],[-32.4967,0.1311,2.7943,-0.5417]],"c":[[6.235e-05,7.852e-05,0.0002512],[2.247e-06,3.84e-06,1.259e-05],[1.097e-06,1.252e-06,2.381e-06],[1.048e-06,1.515e-06,4.937e-06],[6.663e-07,6.822e-07,1.316e-06],[3.857e-07,3.341e-07,6.408e-07],[3.876e-08,5.324e-08,9.518e-08],[2.45e-08,2.024e-08,2.138e-08],[8.312e-09,1.023e-08,1.854e-08],[4.394e-09,4.576e-09,8.248e-09],[4.38e-09,5.464e-09,1.005e-08],[1.26e-09,1.335e-09,2.452e-09],[1.031e-09,1.438e-09,2.619e-09],[1.599e-10,1.344e-10,1.45e-10]],"s":[[0.9965,1.0042],[1.0049,0.9945],[0.9956,1.0049],[1.0055,0.9938],[1.0012,0.9986],[1.0018,0.9979],[0.9973,1.003],[0.9954,1.0051],[1.0023,0.9973],[1.0031,0.9965],[1.009,0.9899],[1.0115,0.9871],[1.0052,0.9939],[1.0043,0.9949]]}};
+  // FLARE-END
+  // each lens's ghosts as typed arrays for the shader, the f-number folded in: a ghost's brightness
+  // against the sky's image is (sun/sky) x the sun's solid angle x R_i R_j / C^2 x 4 N^2 / pi
+  const FL = {};
+  function flareOf(k) {
+    if (FL[k]) return FL[k];
+    const t = FLARE[k], n = Math.min(14, t.n), gh = new Float32Array(56), gc = new Float32Array(42), gs = new Float32Array(28), K = 4 * t.fnum * t.fnum / Math.PI;
+    for (let i = 0; i < n; i++) { gh.set(t.g[i], i * 4); gc.set(t.c[i].map(v => v * K), i * 3); gs.set(t.s[i], i * 2); }
+    return (FL[k] = { gh, gc, gs, n, blades: t.blades, round: t.round });
+  }
   const camOf = m => ['cockpit', 'helmet', 'tcam', 'nose', 'side'].includes(m) ? CAMS.onboard : m === 'chase' || m === 'far' ? CAMS.chase : m === 'orbit' || m === 'free' ? CAMS.drone : CAMS.broadcast;
   // the colour matrix between sRGB (linear) and a camera's raw colours (Brooks et al.: an xyz2cam matrix
   // of a real camera times sRGB to XYZ, rows normalised so white stays white), its inverse, and the
@@ -631,7 +648,7 @@
     '  return mix(1.0, max(1.0 + r2 * (uVig.x + r2 * (uVig.y + r2 * uVig.z)), 0.0), uVig.w);',
     '}',
     // halation (tint times strength) and the lens ghosts
-    'uniform sampler2D tHal; uniform vec3 uHalT; uniform float uGhost; uniform float uStarRot;',
+    'uniform sampler2D tHal; uniform vec3 uHalT;',
     // Catmull-Rom in five bilinear reads (Jimenez): the lens's resampling without the blur of a plain bilinear read
     'vec3 sharpTap(vec2 uv){',
     '  vec2 sz = 1.0 / uSrcTexel, p = uv * sz, t1 = floor(p - 0.5) + 0.5, f = p - t1;',
@@ -641,55 +658,67 @@
     '    + texture2D(tScene, t12).rgb * w12.x * w12.y + texture2D(tScene, vec2(t3.x, t12.y)).rgb * w3.x * w12.y + texture2D(tScene, vec2(t12.x, t3.y)).rgb * w12.x * w3.y;',
     '  return max(r / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.0);',
     '}',
-    // the sun's glare: its place, how much it shows (0 none), its colour; x star spikes, y their length, z veil, w the glow round it
-    'uniform sampler2D tSunV; uniform vec2 uSunUV; uniform float uSunOn; uniform vec3 uSunC; uniform vec4 uStarK; uniform float uSunRef;',
-    'vec3 sunGlare(vec2 uv){',
+    // ---------- the sun's flare, from real lenses (tools/flaregen.py) ----------
+    // Ghosts: the sun reflected twice inside the lens, once per pair of reflecting surfaces, traced
+    // through a real prescription. Each lands where two images overlap: the front element's clear
+    // disc and the iris (a polygon of its blades), each centred on the line through the sun and the
+    // middle of the picture at its own place: the clipped, lens-shaped ghosts of real footage. Its
+    // brightness is the coatings' reflectances over the beam's spread (R_i R_j / C^2, per colour,
+    // so each ghost takes its coatings' residual tint, and dispersion gives each colour its own size).
+    // (uGh: centre of the disc, centre of the iris image, disc radius, iris scale, signed (an inverted
+    // image), in half frames at tan(half field) 1; uGc: per colour brightness; uGs: red's and blue's size)
+    'uniform sampler2D tSunV; uniform vec2 uSunUV; uniform float uSunOn; uniform vec3 uSunC;',
+    'uniform vec4 uGh[14]; uniform vec3 uGc[14]; uniform vec2 uGs[14]; uniform int uGn; uniform float uTanH;',
+    // (uIris: blades (0 round), rounding, turn; uStarK: lines through the sun, strength, length, veil;
+    // uFlK: ghosts, the sun's core and scatter, lens dirt, the sun-to-sky ratio)
+    'uniform vec4 uIris; uniform vec4 uStarK; uniform vec4 uFlK; uniform vec4 uGrad;',
+    // (distance to the iris image: a regular polygon of circumradius R, its blades a little rounded)
+    'float irisD(vec2 q, float R){',
+    '  float l = length(q);',
+    '  if (uIris.x < 0.5) return l - R;',
+    '  float sec = 6.2831853 / uIris.x, a = mod(atan(q.y, q.x) - uIris.z + 0.5 * sec, sec) - 0.5 * sec;',
+    '  return mix(l * cos(a) / cos(0.5 * sec) - R, l - R, uIris.y);',
+    '}',
+    // returns the flare (rgb, scene light before exposure) and how strongly the sun lights the front of the lens (a)
+    'vec4 sunGlare(vec2 uv){',
     '  vec4 sv = texture2D(tSunV, vec2(0.5));',
-    '  float I = sv.r * clamp(sv.g * uExposure / uSunRef, 0.0, 1.0) * uSunOn;',
-    '  if (I <= 0.001) return vec3(0.0);',
-    '  vec2 asp = vec2(uRes.x / uRes.y, 1.0), S = (uSunUV - 0.5) * asp, p = (uv - 0.5) * asp;',
-    // Ghosts: the sun reflected between the lens's elements and focused short or long, so each is
-    // an out-of-focus image of the aperture (a hexagon, turned as the star is), strung along the
-    // line from the sun through the middle of the picture. A defocused disc is brighter at its rim;
-    // each edge splits a little into colour (red outermost), and each ghost takes the faint colour
-    // of the coatings it bounced off (green, amber, violet: a camera's ghosts are not white).
-    // (t: place along the line, 1 the sun, negative past the middle; r: radius; tint)
-    '  vec3 acc = vec3(0.0);',
-    '  const vec4 GA = vec4(-0.42, 0.055, 0.0, 0.0), GB = vec4(-0.95, 0.16, 0.0, 0.0), GC = vec4(0.38, 0.03, 0.0, 0.0), GD = vec4(-1.55, 0.09, 0.0, 0.0), GE = vec4(-0.18, 0.022, 0.0, 0.0), GF = vec4(-2.3, 0.26, 0.0, 0.0);',
-    '  vec4 Gt[6]; Gt[0] = GA; Gt[1] = GB; Gt[2] = GC; Gt[3] = GD; Gt[4] = GE; Gt[5] = GF;',
-    '  vec3 Gc[6]; Gc[0] = vec3(0.45, 1.0, 0.55); Gc[1] = vec3(1.0, 0.7, 0.35); Gc[2] = vec3(0.75, 0.55, 1.0); Gc[3] = vec3(0.5, 0.85, 1.0); Gc[4] = vec3(1.0, 0.9, 0.6); Gc[5] = vec3(0.7, 1.0, 0.8);',
-    '  float cr = cos(uStarRot), sr = sin(uStarRot);',
-    '  for (int i = 0; i < 6; i++) {',
-    '    vec2 q = p - S * Gt[i].x; q = vec2(cr * q.x + sr * q.y, -sr * q.x + cr * q.y);',
-    '    float R = Gt[i].y;',
-    // (a hexagon's distance: |q| folded into one sixth; most of the picture is nowhere near a ghost)
-    '    vec2 a = abs(q); float hx = max(dot(a, vec2(0.8660254, 0.5)), a.y) - R;',
-    '    if (hx > R * 0.2 + 0.003) continue;',
-    // (each colour's disc a little larger than the next, red outermost: the distance shifted per channel)
-    '    vec3 hc = hx - R * vec3(0.05, 0.025, 0.0);',
-    '    float soft = R * 0.12 + 0.002;',
-    '    vec3 g = (1.0 - smoothstep(-soft, soft, hc)) * (0.35 + 0.65 * exp(-abs(hc + soft) / (R * 0.08 + 0.001)));',
-    // (fainter the larger: the same light over a bigger disc; and dimmer away from the axis's middle)
-    '    acc += g * Gc[i] * 0.0012 / (Gt[i].y * Gt[i].y + 0.0008);',
+    '  float I = sv.r * uSunOn;', // (the share of the sun's disc in open sky)
+    '  if (I <= 0.001) return vec4(0.0);',
+    '  float Ls = sv.g * I;', // (the sky's light round the sun: clouds and haze dim the sun with it)
+    '  vec2 asp = vec2(uRes.x / uRes.y, 1.0), S = (uSunUV - 0.5) * 2.0 * asp, p = (uv - 0.5) * 2.0 * asp;',
+    '  float px = 2.0 / uRes.y; vec3 acc = vec3(0.0);',
+    '  for (int i = 0; i < 14; i++) {',
+    '    if (i >= uGn) break;',
+    '    vec4 g = uGh[i]; float rA = g.z / uTanH, rB = g.w / uTanH, ra = abs(rB), m = min(rA, ra);',
+    '    vec2 qA = p - S * g.x, qB = p - S * g.y;',
+    '    float soft = 0.05 * m + 1.5 * px;',
+    // (most of the picture is nowhere near a ghost: two circle tests and on)
+    '    if (dot(qA, qA) > (rA + soft) * (rA + soft) || dot(qB, qB) > (ra + soft) * (ra + soft)) continue;',
+    '    float d = max(length(qA) - rA, irisD(rB < 0.0 ? -qB : qB, ra));',
+    '    vec3 dc = d - m * (vec3(uGs[i].x, 1.0, uGs[i].y) - 1.0);', // (red's image a touch larger: colour on the edges)
+    '    acc += (1.0 - smoothstep(-soft, soft, dc)) * uGc[i] * (0.85 + 0.15 * smoothstep(-0.25 * m, 0.0, d));', // (the rim a little brighter, as a real ghost's caustic)
     '  }',
-    '  vec2 d = p - S; float r = length(d);',
-    // The star: light diffracting round the aperture's six straight blades spreads the sun into six
-    // spikes, the Fourier transform of the opening. Each is a line a pixel or so wide (its width
-    // set in screen pixels, so it stays crisp at any size), fading as a power of the distance, and
-    // longer the longer the wavelength: red reaches further than blue, so the tips run to colour.
-    '  float px = 1.0 / uRes.y, star = 0.0; vec3 st = vec3(0.0);',
-    '  for (int i = 0; i < 3; i++) {',
-    '    float a = uStarRot + float(i) * 1.0471976; vec2 n = vec2(-sin(a), cos(a));',
-    '    float across = dot(d, n) / px;',
-    '    st += exp(-across * across * 0.35) * vec3(1.0);',
+    // The star: light diffracting off the iris's straight blade edges, a thin line through the sun
+    // across each edge (an even number of blades: as many spikes; odd: twice as many). Along a line
+    // it fades as 1/r^2 and reaches further the longer the wavelength (diffraction grows with it),
+    // so the tips run warm. Rounded blades spread it into a glow, so they weaken it.
+    '  vec2 d = p - S; float r = length(d) + 1e-5; vec3 st = vec3(0.0);',
+    '  if (uStarK.x > 0.0 && r < uStarK.z * 12.0) {',
+    '    float w = 0.0;',
+    '    for (int i = 0; i < 9; i++) {',
+    '      if (float(i) >= uStarK.x) break;',
+    '      float a = uIris.z + 1.5707963 + float(i) * 3.1415927 / uStarK.x;',
+    '      float across = dot(d, vec2(-sin(a), cos(a))) / px; w += exp(-across * across * 0.7);',
+    '    }',
+    '    st = w * uStarK.y / (1.0 + r * r / (uStarK.z * uStarK.z * vec3(1.37, 1.0, 0.77))) * smoothstep(0.004, 0.02, r);',
     '  }',
-    '  vec3 fall = 1.0 / (1.0 + pow(vec3(r) / (uStarK.y * vec3(0.105, 0.09, 0.075)), vec3(1.6)));',
-    '  vec3 starC = st * fall * smoothstep(0.004, 0.012, r);', // (from the edge of the disc out: the disc itself is the sun's own)
-    '  float veil = 0.5 + 0.5 * exp(-r * 2.5);', // (stray light over the whole frame, most toward the sun)
-    // (the sky's sun is not bright enough to pass the bloom's threshold, so its halation is drawn
-    // here: the red-orange rim just outside the disc)
-    '  vec3 halo = uHalT * 0.5 * exp(-max(r - 0.02, 0.0) / 0.014) * smoothstep(0.012, 0.024, r);',
-    '  return uSunC * I * (uGhost * acc * 0.02 + uStarK.x * starC + uStarK.z * veil) + halo * I;',
+    // the sun's own image: clipped far past white on any sensor, a blown core wider than the disc,
+    // and the lens's scatter round it (falling as about 1/r^2), then a veil over the whole frame
+    '  float core = uFlK.y * (exp(-r / 0.014) + 0.06 / (1.0 + r * r / 0.0016));',
+    '  float veil = uStarK.w * (0.5 + 0.5 * exp(-r * 2.5));',
+    '  vec3 halo = uHalT * 0.5 * exp(-max(r - 0.02, 0.0) / 0.014) * smoothstep(0.012, 0.024, r);', // (halation: the sky's sun is under the bloom's threshold)
+    '  vec3 col = uSunC * Ls * uFlK.w * (acc * uFlK.x + st + core + veil) + halo * I;',
+    '  return vec4(col, Ls * uFlK.w * (0.06 + exp(-r * 3.0)));',
     '}',
     // The sensor's noise, as a real camera makes it (Brooks et al. 2019, fitted to real raw files).
     // In the raw colours, each photosite's noise has variance x * shot + read: shot noise from
@@ -745,6 +774,19 @@
     '  }',
     '  return acc;',
     '}',
+    // Dirt on the front of the lens (or its window): specks and smears, invisible until the sun
+    // lights them from the side, then soft bright blobs (out of focus, so wide and soft). Two sizes
+    // of cells, most of them clean; p in half frames.
+    'float lensDirt(vec2 p){',
+    '  float acc = 0.0;',
+    '  for (int L = 0; L < 2; L++) {',
+    '    float fl = float(L), sc = 4.5 + fl * 7.0; vec2 q = p * sc + fl * 17.3, id = floor(q), f = fract(q) - 0.5;',
+    '    if (rh(id + fl * 7.1) < 0.78) continue;',
+    '    vec2 c = (vec2(rh(id + 1.3), rh(id + 4.7)) - 0.5) * 0.45; float rz = rh(id + 9.9), rad = 0.06 + 0.32 * rz * rz;',
+    '    acc += (1.0 - smoothstep(rad * 0.45, rad, length(f - c))) * (0.35 + 0.65 * rh(id + 2.2)) * (1.0 - 0.4 * fl);',
+    '  }',
+    '  return acc;',
+    '}',
     'vec2 aoUp(vec2 uv) {',
     '  vec2 g = uv * uAOSize - 0.5, b = floor(g), f = g - b; float w0 = viewW(uv), ws = 0.0; vec2 s = vec2(0.0);',
     '  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {',
@@ -796,8 +838,11 @@
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
     '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
     '  c *= uExposure * aeM;',
-    '  if (uSunOn > 0.0) c += sunGlare(uvL);',
-    '  if (uLfS.w > 0.5) c *= lensVig(vUv);', // (the lens's own vignetting, on the light before it reaches the sensor)
+    '  if (uSunOn > 0.0) { vec4 sg = sunGlare(uvL); c += (sg.rgb + uSunC * sg.a * uFlK.z * lensDirt((vUv - 0.5) * 2.0 * vec2(uRes.x / uRes.y, 1.0))) * uExposure * aeM; }',
+    '  if (uLfS.w > 0.5) c *= lensVig(vUv);',
+    // F1's onboard cameras carry a graduated ND filter that darkens the sky and keeps the car's
+    // own exposure (motorsinside.com on FOM's onboards): a soft fade over the top of the picture
+    '  if (uGrad.x > 0.0) c *= mix(1.0, uGrad.y, smoothstep(uGrad.z, uGrad.w, vUv.y));', // (the lens's own vignetting, on the light before it reaches the sensor)
     '  if (uGrain > 0.0 && uNz.x > 0.0) c = sensorNoise(c, uExposure * aeM);',
     // (a lift of the darkest values, before tone mapping: the scene's deep shade sits at 0.003 to 0.03 linear and the tone curve crushed it to flat black, where real footage never goes below about 12 of 255)
     '  c += uBlackLift * exp(-dot(c, vec3(0.3333)) * 24.0);', // (fades out by about 0.1: the shadows come up, the mid tones stay)
@@ -835,8 +880,10 @@
     ...(F1.R3CarShade ? F1.R3CarShade.U : { uShadeOn: { value: 0 } }),
     uShadeAmt: { value: 0.7 }, uShadeFloor: { value: 0.03 }, uShadeK: { value: 1 },
     tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
-    uLfA: { value: new THREE.Vector4() }, uLfS: { value: new THREE.Vector4() }, uTca: { value: new THREE.Vector4(1, 0, 1, 0) }, uVig: { value: new THREE.Vector4() }, tHal: { value: null }, uHalT: { value: new THREE.Vector3() }, uGhost: { value: 0 }, uStarRot: { value: 0.3 },
-    tSunV: { value: null }, uSunUV: { value: new THREE.Vector2() }, uSunOn: { value: 0 }, uSunC: { value: new THREE.Color(1, 1, 1) }, uStarK: { value: new THREE.Vector4() }, uSunRef: { value: 0.6 },
+    uLfA: { value: new THREE.Vector4() }, uLfS: { value: new THREE.Vector4() }, uTca: { value: new THREE.Vector4(1, 0, 1, 0) }, uVig: { value: new THREE.Vector4() }, tHal: { value: null }, uHalT: { value: new THREE.Vector3() },
+    tSunV: { value: null }, uSunUV: { value: new THREE.Vector2() }, uSunOn: { value: 0 }, uSunC: { value: new THREE.Color(1, 1, 1) },
+    uGh: { value: new Float32Array(56) }, uGc: { value: new Float32Array(42) }, uGs: { value: new Float32Array(28) }, uGn: { value: 0 }, uTanH: { value: 1 },
+    uIris: { value: new THREE.Vector4() }, uGrad: { value: new THREE.Vector4() }, uStarK: { value: new THREE.Vector4() }, uFlK: { value: new THREE.Vector4() },
     uNz: { value: new THREE.Vector4() }, uR2C: { value: new THREE.Matrix3().set(...CAM_R2C) }, uC2R: { value: CAM_C2R }, uWB: { value: new THREE.Vector3(...CAM_WB) }, uFrameN: { value: 0 },
     uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
   });
@@ -1090,7 +1137,7 @@
     u.uRes.value.set(R.domElement.width, R.domElement.height);
     // the camera: distortion by the kind of camera (TV cameras are long lenses: none), halation,
     // ghosts, the sun's glare and the sensor's noise
-    const cam = camOf(view.mode || ''), lens = Q.lensDist && cam.lens ? LENSES[cam.lens] : null;
+    const cam = (G.__camKind && CAMS[G.__camKind]) || camOf(view.mode || ''), lens = Q.lensDist && cam.lens ? LENSES[cam.lens] : null;
     if (lens) {
       // the picture: the sensor's full width, cropped to the screen's shape (or its full height, on a narrower screen)
       const asp = R.domElement.width / R.domElement.height, hx = asp >= lens.as ? lens.as : asp, hy = asp >= lens.as ? lens.as / asp : 1;
@@ -1101,9 +1148,16 @@
       u.uVig.value.set(lens.v[0], lens.v[1], lens.v[2], Q.camVig);
     } else u.uLfS.value.w = 0;
     u.tHal.value = hal; u.uHalT.value.set(Q.camHalR, Q.camHalG, Q.camHalB).multiplyScalar(Q.halation && hal !== black ? Q.camHal : 0);
-    u.uGhost.value = Q.camGhost; u.uStarRot.value = Q.camStarRot;
+    { const m = view.mode || '', on = Q.camGrad > 0 && (m === 'tcam' || m === 'nose' || m === 'side' || G.__camKind === 'onboard'); u.uGrad.value.set(on ? 1 : 0, Math.pow(2, -Q.camGrad), 0.5, 0.92); }
     u.tSunV.value = RT.sunv.texture; u.uSunOn.value = sunOn; if (view.sunCol) u.uSunC.value.copy(view.sunCol);
-    u.uStarK.value.set(Q.camStar, Q.camStarLen, Q.camVeil, 0); u.uSunRef.value = Q.camSunRef;
+    if (sunOn > 0) {
+      // the flare of this camera's lens (the tables are typed arrays: three sends them as they are)
+      const fl = flareOf(cam.flare), bl = cam.blades != null ? cam.blades : fl.blades, rd = cam.blades != null ? 0 : fl.round;
+      u.uGh.value = fl.gh; u.uGc.value = fl.gc; u.uGs.value = fl.gs; u.uGn.value = fl.n; u.uTanH.value = Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1);
+      u.uIris.value.set(bl, rd, Q.camStarRot, 0);
+      u.uStarK.value.set(bl < 1 ? 0 : bl % 2 ? bl : bl / 2, Q.camStar * (1 - rd) * (cam.star != null ? cam.star : 1), Q.camStarLen * 0.1, Q.camVeil);
+      u.uFlK.value.set(Q.camGhost, Q.camCore, Q.camDirt * cam.dirt, Q.camSunRatio * 6.8e-5);
+    }
     u.uNz.value.set(Q.camNoiseShot * cam.iso, Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     const cw = R.domElement.width, ch = R.domElement.height;
