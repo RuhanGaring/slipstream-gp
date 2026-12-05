@@ -23,7 +23,39 @@
   const F1 = G.F1;
 
   let R = null, W = 2, H = 2;
-  const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 2.2, aeSpeed: 1.2, aeCenter: 0.6 };
+  const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 2.2, aeSpeed: 1.2, aeCenter: 0.6,
+    // The camera (Settings: lens distortion, glare and lens flare, halation, sensor noise; the F7 panel's
+    // Picture tab holds the amounts, keys cam*): what a real camera does to the light on its way to the picture.
+    lensDist: true, flare: true, halation: true,
+    camStarRot: 0.3,
+    // the lens: real lenses measured for the Lensfun database (LENSES below); 1 = as measured
+    camDist: 1, camTca: 1, camVig: 0.4, // distortion, colour fringing (lateral CA), vignetting (the rest is the camera's own shading correction)
+    // the sensor (Brooks et al. 2019, "Unprocessing Images for Learned Raw Denoising"): shot noise at unit
+    // gain in raw units, the read noise as a share of their fit to real cameras, the raw white point in scene units
+    camNoiseShot: 0.00002, camNoiseRead: 1, camNoiseWhite: 2,
+    camHal: 0.12, camHalR: 1, camHalG: 0.32, camHalB: 0.12, // halation: strength and tint
+    camGhost: 0.6, camStar: 1, camStarLen: 0.35, camVeil: 0.01, camSunRef: 0.6 }; // flare: the sun's ghosts, its star, the veil
+  // Lenses measured for the Lensfun database (lensfun.github.io, data/db): ptlens distortion (a, b, c), poly3
+  // lateral chromatic aberration (vr, br, vb, bb), pa vignetting (k1, k2, k3) at its widest measured aperture,
+  // and the aspect of the sensor it was measured on (Lensfun's unit radius is half its shorter side)
+  const LENSES = {
+    // Sony DT 16-50mm f/2.8 SSM at 16 mm (APS-C): a wide zoom, for the onboard cameras
+    wide: { d: [0.0313950, -0.0812810, 0.0164699], t: [1.0005348, 0.0000214, 1.0000420, -0.0000256], v: [-0.5400, 0.3424, -0.1866], as: 1.5 },
+    // DJI MFT 15mm f/1.7 ASPH (Micro Four Thirds): the chase cameras
+    mid: { d: [0.0155789, -0.065273, 0.0103711], t: [1.0002528, -0.0001022, 0.9999074, 0.0001266], v: [-0.3124699, 0.0160399, -0.0638997], as: 4 / 3 },
+    // DJI FC3411 (a drone's built-in camera, 1/2.3 inch): the free and orbit cameras
+    drone: { d: [0.014878, -0.0317787, -0.000777849], t: [1.0003052, -0.0000204, 1.0000320, -0.0000365], v: [-1.3024, 0.0998, 0.3900], as: 4 / 3 },
+  };
+  // the kind of camera behind each view: its lens (none: a long broadcast zoom, straight lines stay
+  // straight), its sensor (a single sensor behind a Bayer filter, or a broadcast camera's three, one
+  // per colour, behind a prism) and how noisy it is (a small onboard sensor gathers less light)
+  const CAMS = { onboard: { lens: 'wide', bayer: 1, iso: 2 }, chase: { lens: 'mid', bayer: 1, iso: 1 }, drone: { lens: 'drone', bayer: 1, iso: 1.5 }, broadcast: { lens: null, bayer: 0, iso: 0.6 } };
+  const camOf = m => ['cockpit', 'helmet', 'tcam', 'nose', 'side'].includes(m) ? CAMS.onboard : m === 'chase' || m === 'far' ? CAMS.chase : m === 'orbit' || m === 'free' ? CAMS.drone : CAMS.broadcast;
+  // the colour matrix between sRGB (linear) and a camera's raw colours (Brooks et al.: an xyz2cam matrix
+  // of a real camera times sRGB to XYZ, rows normalised so white stays white), its inverse, and the
+  // white balance gains a daylight raw needs (red and blue: the middle of their measured ranges)
+  const CAM_R2C = [0.6337, 0.2249, 0.1414, 0.0788, 0.7403, 0.1809, 0.0058, 0.2224, 0.7718];
+  const CAM_C2R = new THREE.Matrix3().set(...CAM_R2C).invert(), CAM_WB = [2.15, 1, 1.7];
   const RT = {};
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quadGeo = new THREE.BufferGeometry();
@@ -317,6 +349,34 @@
     '  gl_FragColor = vec4(c / 16.0, 1.0);',
     '}'].join('\n'), { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
 
+  // ---------- the camera: halation ----------
+  // Read from the bloom's first three levels before the upsample adds the wider ones in: B0 the
+  // highlights at half size, B1 and B2 the same blurred by a few and by a dozen pixels.
+  // Halation: light through the film's emulsion bounces off its base and comes back into the red
+  // layer, so the brightest things get a soft red-orange rim OUTSIDE them, their own core left
+  // white: the wide blur less the sharp highlight, a ring. Quarter size.
+  const halCopyMat = mk([
+    'varying vec2 vUv; uniform sampler2D tB0; uniform sampler2D tB1; uniform sampler2D tB2;',
+    'void main(){',
+    '  vec3 h = 0.6 * texture2D(tB1, vUv).rgb + 0.4 * texture2D(tB2, vUv).rgb;',
+    '  gl_FragColor = vec4(max(h - 0.85 * texture2D(tB0, vUv).rgb, 0.0), 1.0);',
+    '}'].join('\n'), { tB0: { value: null }, tB1: { value: null }, tB2: { value: null } });
+  // How much of the sun's disc is open sky, and how bright it is there (clouds dim it): 32 taps of
+  // the depth and the scene round the sun's place, into one pixel the composite reads (no readback).
+  const sunVisMat = mk([
+    'varying vec2 vUv;', DEPTH, 'uniform sampler2D tScene; uniform vec2 uSun; uniform float uFar; uniform float uAsp;',
+    'void main(){',
+    '  float sky = 0.0, L = 0.0;',
+    '  for (int i = 0; i < 32; i++) {',
+    '    float t = (float(i) + 0.5) / 32.0, a = float(i) * 2.3999632;',
+    '    vec2 uv = uSun + vec2(cos(a), sin(a)) * sqrt(t) * 0.01 / vec2(uAsp, 1.0);',
+    '    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;',
+    '    float s = step(uFar * 0.8, viewW(uv));',
+    '    sky += s; L += s * min(dot(texture2D(tScene, uv).rgb, vec3(0.2126, 0.7152, 0.0722)), 64.0);',
+    '  }',
+    '  gl_FragColor = vec4(sky / 32.0, L / max(sky, 1.0), 0.0, 1.0);',
+    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, uSun: { value: new THREE.Vector2() }, uFar: { value: 14000 }, uAsp: { value: 1 } }));
+
   // ---------- sun shafts ----------
   const shaftMaskMat = mk([
     'varying vec2 vUv;', DEPTH, 'uniform sampler2D tScene; uniform vec2 uSun; uniform float uFar; uniform float uAspect;',
@@ -543,6 +603,124 @@
     'uniform vec2 uAOSize; uniform float uSunK; uniform float uSharp; uniform vec2 uSrcTexel;',
     // lens rain: how much (0 none), the car's speed (m/s), the time
     'uniform float uRain; uniform float uRainV;',
+    // The lens, from a real lens's Lensfun profile. Distortion (ptlens): a point at radius r on a
+    // perfect (rectilinear) picture lands at r (a r^3 + b r^2 + c r + 1 - a - b - c), r in units of
+    // half the sensor's shorter side. The scene is drawn perfect, so each pixel of the picture looks
+    // up where its light came from: that polynomial inverted, by Newton's method (two steps from the
+    // pixel's own radius: the distortion is a few per cent). The picture is a 16:9 crop of the sensor,
+    // and the lens's magnification m keeps its corners on the scene's corners.
+    // (uLfA: a, b, c, m; uLfS: the picture's half size in Lensfun units, 1 / the sensor's half
+    // diagonal, on; uTca: red's and blue's magnification against green, v + b r^2)
+    'uniform vec4 uLfA; uniform vec4 uLfS; uniform vec4 uTca; uniform vec4 uVig;',
+    'float lfF(float r){ return r * (((uLfA.x * r + uLfA.y) * r + uLfA.z) * r + 1.0 - uLfA.x - uLfA.y - uLfA.z); }',
+    'float lfD(float r){ return ((4.0 * uLfA.x * r + 3.0 * uLfA.y) * r + 2.0 * uLfA.z) * r + 1.0 - uLfA.x - uLfA.y - uLfA.z; }',
+    'vec2 lfUV(vec2 p){ return clamp(0.5 + p * 0.5 / uLfS.xy, vec2(0.0005), vec2(0.9995)); }',
+    // (green, then red and blue: lateral chromatic aberration, each colour's image a touch larger or
+    // smaller than green's, a Newton step on from green's answer)
+    'void lensUV3(vec2 uv, out vec2 uG, out vec2 uR, out vec2 uB){',
+    '  if (uLfS.w < 0.5) { uG = uv; uR = uv; uB = uv; return; }',
+    '  vec2 p = (uv - 0.5) * 2.0 * uLfS.xy; float l = max(length(p), 1e-6), rd = l * uLfA.w, ru = rd;',
+    '  ru -= (lfF(ru) - rd) / lfD(ru); ru -= (lfF(ru) - rd) / lfD(ru);',
+    '  float dd = 1.0 / lfD(ru), rr = ru + (rd / (uTca.x + uTca.y * rd * rd) - rd) * dd, rb = ru + (rd / (uTca.z + uTca.w * rd * rd) - rd) * dd;',
+    '  vec2 e = p / l; uG = lfUV(e * ru); uR = lfUV(e * rr); uB = lfUV(e * rb);',
+    '}',
+    // vignetting (pa): the light falling off toward the corners, 1 + k1 r^2 + k2 r^4 + k3 r^6 with r
+    // a share of the sensor's half diagonal; w: how much of it is left after the camera's own correction
+    'float lensVig(vec2 uv){',
+    '  vec2 p = (uv - 0.5) * 2.0 * uLfS.xy; float r2 = dot(p, p) * uLfA.w * uLfA.w * uLfS.z * uLfS.z;',
+    '  return mix(1.0, max(1.0 + r2 * (uVig.x + r2 * (uVig.y + r2 * uVig.z)), 0.0), uVig.w);',
+    '}',
+    // halation (tint times strength) and the lens ghosts
+    'uniform sampler2D tHal; uniform vec3 uHalT; uniform float uGhost; uniform float uStarRot;',
+    // Catmull-Rom in five bilinear reads (Jimenez): the lens's resampling without the blur of a plain bilinear read
+    'vec3 sharpTap(vec2 uv){',
+    '  vec2 sz = 1.0 / uSrcTexel, p = uv * sz, t1 = floor(p - 0.5) + 0.5, f = p - t1;',
+    '  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);',
+    '  vec2 w12 = w1 + w2, t0 = (t1 - 1.0) * uSrcTexel, t3 = (t1 + 2.0) * uSrcTexel, t12 = (t1 + w2 / w12) * uSrcTexel;',
+    '  vec3 r = texture2D(tScene, vec2(t12.x, t0.y)).rgb * w12.x * w0.y + texture2D(tScene, vec2(t0.x, t12.y)).rgb * w0.x * w12.y',
+    '    + texture2D(tScene, t12).rgb * w12.x * w12.y + texture2D(tScene, vec2(t3.x, t12.y)).rgb * w3.x * w12.y + texture2D(tScene, vec2(t12.x, t3.y)).rgb * w12.x * w3.y;',
+    '  return max(r / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.0);',
+    '}',
+    // the sun's glare: its place, how much it shows (0 none), its colour; x star spikes, y their length, z veil, w the glow round it
+    'uniform sampler2D tSunV; uniform vec2 uSunUV; uniform float uSunOn; uniform vec3 uSunC; uniform vec4 uStarK; uniform float uSunRef;',
+    'vec3 sunGlare(vec2 uv){',
+    '  vec4 sv = texture2D(tSunV, vec2(0.5));',
+    '  float I = sv.r * clamp(sv.g * uExposure / uSunRef, 0.0, 1.0) * uSunOn;',
+    '  if (I <= 0.001) return vec3(0.0);',
+    '  vec2 asp = vec2(uRes.x / uRes.y, 1.0), S = (uSunUV - 0.5) * asp, p = (uv - 0.5) * asp;',
+    // Ghosts: the sun reflected between the lens's elements and focused short or long, so each is
+    // an out-of-focus image of the aperture (a hexagon, turned as the star is), strung along the
+    // line from the sun through the middle of the picture. A defocused disc is brighter at its rim;
+    // each edge splits a little into colour (red outermost), and each ghost takes the faint colour
+    // of the coatings it bounced off (green, amber, violet: a camera's ghosts are not white).
+    // (t: place along the line, 1 the sun, negative past the middle; r: radius; tint)
+    '  vec3 acc = vec3(0.0);',
+    '  const vec4 GA = vec4(-0.42, 0.055, 0.0, 0.0), GB = vec4(-0.95, 0.16, 0.0, 0.0), GC = vec4(0.38, 0.03, 0.0, 0.0), GD = vec4(-1.55, 0.09, 0.0, 0.0), GE = vec4(-0.18, 0.022, 0.0, 0.0), GF = vec4(-2.3, 0.26, 0.0, 0.0);',
+    '  vec4 Gt[6]; Gt[0] = GA; Gt[1] = GB; Gt[2] = GC; Gt[3] = GD; Gt[4] = GE; Gt[5] = GF;',
+    '  vec3 Gc[6]; Gc[0] = vec3(0.45, 1.0, 0.55); Gc[1] = vec3(1.0, 0.7, 0.35); Gc[2] = vec3(0.75, 0.55, 1.0); Gc[3] = vec3(0.5, 0.85, 1.0); Gc[4] = vec3(1.0, 0.9, 0.6); Gc[5] = vec3(0.7, 1.0, 0.8);',
+    '  float cr = cos(uStarRot), sr = sin(uStarRot);',
+    '  for (int i = 0; i < 6; i++) {',
+    '    vec2 q = p - S * Gt[i].x; q = vec2(cr * q.x + sr * q.y, -sr * q.x + cr * q.y);',
+    '    float R = Gt[i].y;',
+    // (a hexagon's distance: |q| folded into one sixth; most of the picture is nowhere near a ghost)
+    '    vec2 a = abs(q); float hx = max(dot(a, vec2(0.8660254, 0.5)), a.y) - R;',
+    '    if (hx > R * 0.2 + 0.003) continue;',
+    // (each colour's disc a little larger than the next, red outermost: the distance shifted per channel)
+    '    vec3 hc = hx - R * vec3(0.05, 0.025, 0.0);',
+    '    float soft = R * 0.12 + 0.002;',
+    '    vec3 g = (1.0 - smoothstep(-soft, soft, hc)) * (0.35 + 0.65 * exp(-abs(hc + soft) / (R * 0.08 + 0.001)));',
+    // (fainter the larger: the same light over a bigger disc; and dimmer away from the axis's middle)
+    '    acc += g * Gc[i] * 0.0012 / (Gt[i].y * Gt[i].y + 0.0008);',
+    '  }',
+    '  vec2 d = p - S; float r = length(d);',
+    // The star: light diffracting round the aperture's six straight blades spreads the sun into six
+    // spikes, the Fourier transform of the opening. Each is a line a pixel or so wide (its width
+    // set in screen pixels, so it stays crisp at any size), fading as a power of the distance, and
+    // longer the longer the wavelength: red reaches further than blue, so the tips run to colour.
+    '  float px = 1.0 / uRes.y, star = 0.0; vec3 st = vec3(0.0);',
+    '  for (int i = 0; i < 3; i++) {',
+    '    float a = uStarRot + float(i) * 1.0471976; vec2 n = vec2(-sin(a), cos(a));',
+    '    float across = dot(d, n) / px;',
+    '    st += exp(-across * across * 0.35) * vec3(1.0);',
+    '  }',
+    '  vec3 fall = 1.0 / (1.0 + pow(vec3(r) / (uStarK.y * vec3(0.105, 0.09, 0.075)), vec3(1.6)));',
+    '  vec3 starC = st * fall * smoothstep(0.004, 0.012, r);', // (from the edge of the disc out: the disc itself is the sun's own)
+    '  float veil = 0.5 + 0.5 * exp(-r * 2.5);', // (stray light over the whole frame, most toward the sun)
+    // (the sky's sun is not bright enough to pass the bloom's threshold, so its halation is drawn
+    // here: the red-orange rim just outside the disc)
+    '  vec3 halo = uHalT * 0.5 * exp(-max(r - 0.02, 0.0) / 0.014) * smoothstep(0.012, 0.024, r);',
+    '  return uSunC * I * (uGhost * acc * 0.02 + uStarK.x * starC + uStarK.z * veil) + halo * I;',
+    '}',
+    // The sensor's noise, as a real camera makes it (Brooks et al. 2019, fitted to real raw files).
+    // In the raw colours, each photosite's noise has variance x * shot + read: shot noise from
+    // counting photons, read noise from the electronics. Both grow with the gain (the exposure,
+    // and the auto exposure lifting a dark scene: night is a high ISO), and the read noise follows
+    // the shot noise by their fit, log read = 2.18 log shot + 1.20. A single sensor sees one colour
+    // per photosite behind its Bayer filter (red, green, green, blue) and the camera fills in the
+    // other two from the neighbours (bilinear demosaicing), so the colours' noise is shared between
+    // neighbours and softer. Then the white balance (raw red and blue need about twice the gain of
+    // green: their noise grows with it) and the colour matrix, whose negative terms turn it into the
+    // familiar magenta and green speckle. A broadcast camera has three sensors behind a prism, one
+    // per colour: each pixel's three colours are its own, and independent.
+    // (uNz: shot noise at unit gain, read noise share of the fit, raw white in scene units, Bayer)
+    'uniform vec4 uNz; uniform mat3 uR2C; uniform mat3 uC2R; uniform vec3 uWB; uniform float uFrameN;',
+    'uvec3 pcg3(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }',
+    // (a unit normal from three uniforms summed, per photosite and frame)
+    'float gn(uvec2 q, uint f){ uvec3 h = pcg3(uvec3(q, f)); return float((h.x & 0xffffu) + (h.y & 0xffffu) + (h.z & 0xffffu)) * (2.0 / 65535.0) - 3.0; }',
+    'vec3 sensorNoise(vec3 c, float gain){',
+    '  float shot = uNz.x * gain, rdn = uNz.y * exp(2.18 * log(shot) + 1.20);',
+    '  vec3 sg = sqrt(max(uR2C * c, 0.0) / (uWB * uNz.z) * shot + rdn);', // (each raw colour's spread, from this pixel's light)
+    '  uvec2 q = uvec2(gl_FragCoord.xy); uint f = uint(uFrameN) * 3u; vec3 n;',
+    '  if (uNz.w < 0.5) n = vec3(gn(q, f), gn(q, f + 1u), gn(q, f + 2u));',
+    '  else {',
+    '    float n0 = gn(q, f), nl = gn(q - uvec2(1u, 0u), f), nr = gn(q + uvec2(1u, 0u), f), nd = gn(q - uvec2(0u, 1u), f), nu = gn(q + uvec2(0u, 1u), f);',
+    '    float dg = 0.25 * (gn(q - uvec2(1u, 1u), f) + gn(q + uvec2(1u, 1u), f) + gn(uvec2(q.x + 1u, q.y - 1u), f) + gn(uvec2(q.x - 1u, q.y + 1u), f));',
+    '    float cr = 0.25 * (nl + nr + nd + nu), hz = 0.5 * (nl + nr), vt = 0.5 * (nd + nu);',
+    '    bool ex = (q.x & 1u) == 0u, ey = (q.y & 1u) == 0u;', // (R at even, even; B at odd, odd; G between)
+    '    n = ex && ey ? vec3(n0, cr, dg) : (!ex && !ey) ? vec3(dg, cr, n0) : ey ? vec3(hz, n0, vt) : vec3(vt, n0, hz);',
+    '  }',
+    '  return max(c + uC2R * (n * sg * uWB) * uNz.z, 0.0);',
+    '}',
     'float rh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     // the drops over this pixel: the offset they bend the view by (xy) and how much drop is here (z).
     // Three layers of cells; each cell may hold a drop that lands, sits and fades, sliding down,
@@ -583,9 +761,13 @@
     'void main(){',
     '  vec2 d = vUv - 0.5;',
     '  vec3 c;',
-    '  vec2 suv = vUv; float drop = 0.0;',
-    '  if (uRain > 0.01) { vec3 ld = lensDrops(vUv, uTime); suv = clamp(vUv - ld.xy, vec2(0.001), vec2(0.999)); drop = ld.z; }',
-    '  if (uLens > 0.5) {', // lateral chromatic aberration, strongest toward the corners
+    '  vec2 uvL, uvR, uvB; lensUV3(vUv, uvL, uvR, uvB);', // (where this pixel's light comes from through the lens: every read of the scene goes there)
+    '  vec2 suv = uvL; float drop = 0.0;',
+    '  if (uRain > 0.01) { vec3 ld = lensDrops(vUv, uTime); suv = clamp(uvL - ld.xy, vec2(0.001), vec2(0.999)); uvR -= ld.xy; uvB -= ld.xy; drop = ld.z; }',
+    // (through a profiled lens: its own colour fringing; the sharp read for green, which carries most
+    // of the detail, as resampling through the distortion would soften it; red and blue plainly)
+    '  if (uLfS.w > 0.5) c = vec3(texture2D(tScene, uvR).r, sharpTap(suv).g, texture2D(tScene, uvB).b);',
+    '  else if (uLens > 0.5) {', // lateral chromatic aberration, strongest toward the corners
     '    vec2 ca = d * dot(d, d) * 0.0015;', // (a third of what it was: thin posts carried red and cyan edges well inside the frame)
     '    c = vec3(texture2D(tScene, suv - ca).r, texture2D(tScene, suv).g, texture2D(tScene, suv + ca).b);',
     '  } else c = texture2D(tScene, suv).rgb;',
@@ -607,14 +789,19 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, vUv).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(vUv); float fsh; float cs = carSky(vUv, uSrcTexel, fsh); c *= dirS * fsh + (1.0 - dirS) * mix(1.0, max(o.r, 0.2), uAO) * cs; }',
-    '  c += texture2D(tBloom, vUv).rgb * uBloom;',
-    '  c += texture2D(tShaft, vUv).rgb * uShaftCol * uShaft;',
+    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float fsh; float cs = carSky(uvL, uSrcTexel, fsh); c *= dirS * fsh + (1.0 - dirS) * mix(1.0, max(o.r, 0.2), uAO) * cs; }',
+    '  c += texture2D(tBloom, uvL).rgb * uBloom;',
+    '  c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft;',
+    '  c += texture2D(tHal, uvL).rgb * uHalT;',
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
-    '  c *= uExposure * mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
+    '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
+    '  c *= uExposure * aeM;',
+    '  if (uSunOn > 0.0) c += sunGlare(uvL);',
+    '  if (uLfS.w > 0.5) c *= lensVig(vUv);', // (the lens's own vignetting, on the light before it reaches the sensor)
+    '  if (uGrain > 0.0 && uNz.x > 0.0) c = sensorNoise(c, uExposure * aeM);',
     // (a lift of the darkest values, before tone mapping: the scene's deep shade sits at 0.003 to 0.03 linear and the tone curve crushed it to flat black, where real footage never goes below about 12 of 255)
     '  c += uBlackLift * exp(-dot(c, vec3(0.3333)) * 24.0);', // (fades out by about 0.1: the shadows come up, the mid tones stay)
-    '  if (uLens > 0.5) c *= mix(1.0, smoothstep(1.0, 0.3, length(d * vec2(1.0, 0.8))), 0.18);', // optical vignetting
+    '  if (uLens > 0.5 && uLfS.w < 0.5) c *= mix(1.0, smoothstep(1.0, 0.3, length(d * vec2(1.0, 0.8))), 0.18);', // optical vignetting (a profiled lens has its own)
     '  c = uTone == 1 ? aces(c) : agx(c);',
     // a circuit's own grade (Q.grade, off by default): the black point set a little deeper,
     // saturation, and an S-curve on the display values for mid-tone contrast
@@ -637,7 +824,8 @@
     '    c = clamp(lL + ls * (c - lL), 0.0, 1.0); }',
     // grain doubles as dither, which also hides 8-bit banding in skies and fog
     '  float g = hash(vUv * uRes + fract(uTime) * 61.0) - 0.5;',
-    '  c += g * (uLens > 0.5 ? 0.016 : 0.006) * uGrain;',
+    // (with the sensor noise on, the grain is only the dither: the noise is the camera's own now)
+    '  c += g * (uNz.x > 0.0 ? 1.0 / 255.0 : (uLens > 0.5 ? 0.016 : 0.006)) * uGrain;',
     '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) { float fsd; c = vec3(carSky(vUv, uSrcTexel, fsd) * fsd); } else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg)
     '  gl_FragColor = vec4(c, 1.0);',
     '}'].join('\n'), {
@@ -647,6 +835,9 @@
     ...(F1.R3CarShade ? F1.R3CarShade.U : { uShadeOn: { value: 0 } }),
     uShadeAmt: { value: 0.7 }, uShadeFloor: { value: 0.03 }, uShadeK: { value: 1 },
     tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
+    uLfA: { value: new THREE.Vector4() }, uLfS: { value: new THREE.Vector4() }, uTca: { value: new THREE.Vector4(1, 0, 1, 0) }, uVig: { value: new THREE.Vector4() }, tHal: { value: null }, uHalT: { value: new THREE.Vector3() }, uGhost: { value: 0 }, uStarRot: { value: 0.3 },
+    tSunV: { value: null }, uSunUV: { value: new THREE.Vector2() }, uSunOn: { value: 0 }, uSunC: { value: new THREE.Color(1, 1, 1) }, uStarK: { value: new THREE.Vector4() }, uSunRef: { value: 0.6 },
+    uNz: { value: new THREE.Vector4() }, uR2C: { value: new THREE.Matrix3().set(...CAM_R2C) }, uC2R: { value: CAM_C2R }, uWB: { value: new THREE.Vector3(...CAM_WB) }, uFrameN: { value: 0 },
     uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
   });
 
@@ -701,6 +892,8 @@
     RT.bloom = [];
     for (let k = 1; k <= 6; k++) RT.bloom.push(target(w >> k, h >> k));
     RT.shaftA = target(w >> 2, h >> 2); RT.shaftB = target(w >> 2, h >> 2);
+    RT.hal = target(w >> 2, h >> 2);
+    RT.sunv = target(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     RT.taa = Q.taa ? [target(w, h), target(w, h)] : [];
     RT.aoH = Q.taa ? [target(w >> 1, h >> 1), target(w >> 1, h >> 1)] : []; // (half float: b holds the depth)
     RT.ae = [target(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), target(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })]; aeI = 0;
@@ -825,13 +1018,15 @@
       }
     }
     // 4. bloom
-    let bloom = black;
+    let bloom = black, hal = black;
     if (Q.bloom) {
       const B = RT.bloom;
       preMat.uniforms.tSrc.value = src; preMat.uniforms.uTexel.value.set(1 / w, 1 / h);
       preMat.uniforms.uThresh.value = 1.6 / view.exposure;
       pass(preMat, B[0]);
       for (let k = 1; k < B.length; k++) { downMat.uniforms.tSrc.value = B[k - 1].texture; downMat.uniforms.uTexel.value.set(1 / B[k - 1].width, 1 / B[k - 1].height); pass(downMat, B[k]); }
+      // (the camera: the highlights at quarter size, before the upsample adds the wide levels in)
+      if (Q.halation) { const hu = halCopyMat.uniforms; hu.tB0.value = B[0].texture; hu.tB1.value = B[1].texture; hu.tB2.value = B[2].texture; pass(halCopyMat, RT.hal); hal = RT.hal.texture; }
       R.autoClear = false;
       for (let k = B.length - 1; k > 0; k--) { upMat.uniforms.tSrc.value = B[k].texture; upMat.uniforms.uTexel.value.set(1 / B[k].width, 1 / B[k].height); pass(upMat, B[k - 1]); }
       R.autoClear = true;
@@ -857,6 +1052,19 @@
         }
       }
     }
+    // 5a. the sun's glare: where it is on the screen, and how much of it shows
+    let sunOn = 0;
+    if (Q.flare && view.sunDir && !sunVisMat.userData.broken) {
+      SUN.copy(view.sunDir).multiplyScalar(5000).add(camera.position).project(camera);
+      const facing = _fw.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(view.sunDir);
+      if (SUN.z < 1 && facing > 0.1 && Math.abs(SUN.x) < 1.1 && Math.abs(SUN.y) < 1.1) {
+        _su.set(SUN.x * 0.5 + 0.5, SUN.y * 0.5 + 0.5);
+        setDepth(sunVisMat);
+        sunVisMat.uniforms.tScene.value = src; sunVisMat.uniforms.uSun.value.copy(_su); sunVisMat.uniforms.uFar.value = camera.far; sunVisMat.uniforms.uAsp.value = w / h;
+        pass(sunVisMat, RT.sunv);
+        if (!sunVisMat.userData.broken) { sunOn = Math.min(1, (facing - 0.1) * 4); compMat.uniforms.uSunUV.value.copy(_su); }
+      }
+    }
     // 5b. auto exposure: measure, then ease the stored multiplier toward the target
     let aeOn = 0;
     if (Q.autoExp > 0 && RT.ae && !aeMat.userData.broken) {
@@ -880,6 +1088,23 @@
     { const gr = view.grade || [0, 1, 0]; u.uGrade.value.set(gr[0], gr[1], gr[2]); }
     u.uLens.value = Q.lens ? 1 : 0; u.uTime.value = performance.now() / 1000; u.uTone.value = (view.tone || Q.tone) === 'aces' ? 1 : 0;
     u.uRes.value.set(R.domElement.width, R.domElement.height);
+    // the camera: distortion by the kind of camera (TV cameras are long lenses: none), halation,
+    // ghosts, the sun's glare and the sensor's noise
+    const cam = camOf(view.mode || ''), lens = Q.lensDist && cam.lens ? LENSES[cam.lens] : null;
+    if (lens) {
+      // the picture: the sensor's full width, cropped to the screen's shape (or its full height, on a narrower screen)
+      const asp = R.domElement.width / R.domElement.height, hx = asp >= lens.as ? lens.as : asp, hy = asp >= lens.as ? lens.as / asp : 1;
+      const k = Q.camDist, a = lens.d[0] * k, b = lens.d[1] * k, c0 = lens.d[2] * k, rc = Math.hypot(hx, hy);
+      const fr = r => r * (((a * r + b) * r + c0) * r + 1 - a - b - c0);
+      u.uLfA.value.set(a, b, c0, fr(rc) / rc); u.uLfS.value.set(hx, hy, 1 / Math.hypot(lens.as, 1), 1);
+      const t = Q.camTca; u.uTca.value.set(1 + (lens.t[0] - 1) * t, lens.t[1] * t, 1 + (lens.t[2] - 1) * t, lens.t[3] * t);
+      u.uVig.value.set(lens.v[0], lens.v[1], lens.v[2], Q.camVig);
+    } else u.uLfS.value.w = 0;
+    u.tHal.value = hal; u.uHalT.value.set(Q.camHalR, Q.camHalG, Q.camHalB).multiplyScalar(Q.halation && hal !== black ? Q.camHal : 0);
+    u.uGhost.value = Q.camGhost; u.uStarRot.value = Q.camStarRot;
+    u.tSunV.value = RT.sunv.texture; u.uSunOn.value = sunOn; if (view.sunCol) u.uSunC.value.copy(view.sunCol);
+    u.uStarK.value.set(Q.camStar, Q.camStarLen, Q.camVeil, 0); u.uSunRef.value = Q.camSunRef;
+    u.uNz.value.set(Q.camNoiseShot * cam.iso, Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     const cw = R.domElement.width, ch = R.domElement.height;
     if (Q.fxaa && !fxaaMat.userData.broken) {
@@ -932,7 +1157,7 @@
   }
   // how wet the road is (0..1) and where the road is (see wetMask in js/render3d.js)
   function setWet(k, mask) { WET.k = k; WET.mask = mask || null; }
-  F1.R3Post = { setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
+  F1.R3Post = { setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);

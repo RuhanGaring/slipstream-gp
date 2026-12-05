@@ -101,6 +101,23 @@
     { group: 'Road: wear', key: 'roadPatch', label: 'Repair patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdPatch' },
     { group: 'Road: wear', key: 'roadSeal', label: 'Tar seal round the patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdSeal' },
     { group: 'Road: wear', key: 'roadDrift', label: 'Slow drift of tone along the road (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, u: 'uRdDrift' },
+    // the camera (js/r3-post.js): lens distortion, sensor noise, halation, glare and flare (keys cam*: kept out of the saved-values check)
+    { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 1, q: 'camDist' },
+    { group: 'Picture: lens', key: 'camTca', label: 'Colour fringing (1 = the real lens)', type: 'f', min: 0, max: 10, step: 0.1, def: 1, q: 'camTca' },
+    { group: 'Picture: lens', key: 'camVig', label: 'Vignetting left after correction', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4, q: 'camVig' },
+    { group: 'Picture: sensor noise', key: 'camNoiseShot', label: 'Shot noise at base ISO', type: 'f', min: 0, max: 0.002, step: 0.00001, def: 0.00002, q: 'camNoiseShot' },
+    { group: 'Picture: sensor noise', key: 'camNoiseRead', label: 'Read noise (1 = real cameras)', type: 'f', min: 0, max: 5, step: 0.05, def: 1, q: 'camNoiseRead' },
+    { group: 'Picture: sensor noise', key: 'camNoiseWhite', label: 'Sensor clip (scene brightness)', type: 'f', min: 0.5, max: 8, step: 0.1, def: 2, q: 'camNoiseWhite' },
+    { group: 'Picture: halation', key: 'camHal', label: 'Strength', type: 'f', min: 0, max: 2, step: 0.01, def: 0.12, q: 'camHal' },
+    { group: 'Picture: halation', key: 'camHalR', label: 'Tint: red', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'camHalR' },
+    { group: 'Picture: halation', key: 'camHalG', label: 'Tint: green', type: 'f', min: 0, max: 1, step: 0.01, def: 0.32, q: 'camHalG' },
+    { group: 'Picture: halation', key: 'camHalB', label: 'Tint: blue', type: 'f', min: 0, max: 1, step: 0.01, def: 0.12, q: 'camHalB' },
+    { group: 'Picture: glare and flare', key: 'camStar', label: 'Sun: star spikes', type: 'f', min: 0, max: 6, step: 0.05, def: 1, q: 'camStar' },
+    { group: 'Picture: glare and flare', key: 'camStarLen', label: 'Sun: spike length', type: 'f', min: 0.05, max: 3, step: 0.01, def: 0.35, q: 'camStarLen' },
+    { group: 'Picture: glare and flare', key: 'camStarRot', label: 'Aperture turn (radians)', type: 'f', min: 0, max: 1.05, step: 0.01, def: 0.3, q: 'camStarRot' },
+    { group: 'Picture: glare and flare', key: 'camGhost', label: 'Sun: lens ghosts', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6, q: 'camGhost' },
+    { group: 'Picture: glare and flare', key: 'camVeil', label: 'Sun: veil over the picture', type: 'f', min: 0, max: 0.2, step: 0.001, def: 0.01, q: 'camVeil' },
+    { group: 'Picture: glare and flare', key: 'camSunRef', label: 'Sun: brightness for full glare', type: 'f', min: 0.1, max: 4, step: 0.05, def: 0.6, q: 'camSunRef' },
     { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.03, post: 'ct' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
     // luminance-saturation curve: colour fades as brightness falls (and a little at the very top)
@@ -231,7 +248,7 @@
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|cam)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {
