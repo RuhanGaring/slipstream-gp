@@ -8,6 +8,12 @@
 
   // shared uniform objects: the same {value} is referenced by every patched program
   const U = {
+    // grass lit by the sun is brighter with the sun behind the camera and darker looking into it
+    // (each blade's lit side faces the sun: into a low sun the camera sees their shaded sides, and
+    // the turf reads dark under a bright sky, as in every photograph against the light. Measured
+    // canopy reflectance runs some two to three times higher in the backscatter than forward.)
+    // The sun's direct light on the lawn is scaled by 1 + k * cos(phase), held to +k/4 with the sun behind.
+    uGrassHot: { value: 0.5 },
     // the circuit's traced sky shade on the road (js/r3-carshade.js bakeRoad): lap length, the
     // grid's first lateral offset and width; off until a circuit has one
     uRoadShade: { value: null }, uRoadShadeP: { value: new THREE.Vector3(1, -8, 16) }, uRoadShadeOn: { value: 0 },
@@ -448,9 +454,10 @@
           // turf is a matte tangle of blades: the photo's own 0.55 left a glassy sky sheen on it
           (mac.lawn ? `\n  roughnessFactor = max(roughnessFactor, ${f(LAWN_ROUGH)});` : ''));
       if (mac.lawn) {
+        sh.fragmentShader = 'uniform float uGrassHot;\n' + sh.fragmentShader;
         // turf is a matte tangle: no mirror-like glancing reflection off it toward a low sun
         sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef USE_FOG\n  if (uRingH.w > 0.0) { float rP = textureLod(uFarTex, vFogWorld.xz / 2300.0, 2.0).g, rQ = textureLod(uFarTex, vFogWorld.xz / 640.0 + 0.3, 1.0).g; vec3 rC = uFogCol * uFootT * (0.82 + rP * 0.2 + rQ * 0.2); rC = mix(rC, rC * vec3(0.84, 0.84, 0.8), smoothstep(0.36, 0.72, rP * 0.6 + rQ * 0.6)); rC = mix(rC, vec3(0.03, 0.042, 0.026), smoothstep(0.53, 0.62, rP * 0.7 + rQ * 0.46) * step(0.75, uRingH.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, rC, smoothstep(uRingH.z * 0.62, uRingH.z * 0.86, length(vFogWorld.xz - uRingH.xy))); }\n#endif');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.06 + 0.5 * diffuseColor.rgb; reflectedLight.indirectSpecular *= 0.15 + 0.6 * diffuseColor.rgb;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.06 + 0.5 * diffuseColor.rgb; reflectedLight.indirectSpecular *= 0.15 + 0.6 * diffuseColor.rgb;\n  { float gC = dot(normalize(cameraPosition - vFogWorld), uSunDir); reflectedLight.directDiffuse *= 1.0 + uGrassHot * clamp(gC, -1.0, 0.25) * smoothstep(-0.02, 0.1, uSunDir.y); }');
         // the tufts tilt the surface: the gradient of the tuft field, in world space, into the view-space normal
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', [
           '#include <normal_fragment_maps>',

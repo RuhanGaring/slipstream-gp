@@ -23,7 +23,7 @@
   const F1 = G.F1;
 
   let R = null, W = 2, H = 2;
-  const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 2.2, aeSpeed: 1.2, aeCenter: 0.6,
+  const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 3.2, aeSpeed: 1.2, aeCenter: 0.6, aeSky: 0.35,
     // The camera (Settings: lens distortion, glare and lens flare, halation, sensor noise; the F7 panel's
     // Picture tab holds the amounts, keys cam*): what a real camera does to the light on its way to the picture.
     lensDist: true, flare: true, halation: true,
@@ -516,15 +516,18 @@
   // that would bring that average to aeKey, limits it to [aeMin, aeMax] and moves the stored value
   // toward it (rate: blend per frame, from the frame's time). The composite reads the stored value.
   // No readback: it stays on the GPU. (Q.autoExp is the strength, 0 off.)
+  // (aeSky: the weight of the top of the picture, where the sky mostly is. A broadcast camera's
+  // operator sets the iris for the track and the cars and lets the sky go pale; metered with the
+  // sky at full weight, a midday frame half sky came out with the tarmac and grass too dark.)
   let aeNightK = 1, aeNightMax = 1; // (night: the floodlit circuit's brightness the exposure aims for, as a share of the day's; js/render3d.js)
   const aeMat = mk([
-    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter;',
+    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW;',
     'void main() {',
     '  float sum = 0.0, wsum = 0.0;',
     '  for (int j = 0; j < 9; j++) for (int i = 0; i < 16; i++) {',
     '    vec2 uv = (vec2(float(i), float(j)) + 0.5) / vec2(16.0, 9.0);',
     '    vec2 d = (uv - 0.5) * vec2(1.0, 0.7);',
-    '    float w = mix(1.0, exp(-dot(d, d) * 9.0), uCenter);',
+    '    float w = mix(1.0, exp(-dot(d, d) * 9.0), uCenter) * mix(1.0, uSkyW, smoothstep(0.5, 0.8, uv.y));',
     '    vec3 c = texture2D(tScene, uv).rgb;',
     '    float l = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 8.0);',
     '    sum += w * log2(l + 0.002); wsum += w;',
@@ -533,7 +536,7 @@
     '  float k = clamp(uKey / max(avg, 1e-4), uMin, uMax);',
     '  float prev = max(texture2D(tPrev, vec2(0.5)).r, 0.05);',
     '  gl_FragColor = vec4(exp2(mix(log2(prev), log2(k), uRate)), avg, k, 1.0);',
-    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 } });
+    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 } });
   // the tone curves (AgX and ACES) and the sRGB encoding, shared with the team select showroom (js/r3-showroom.js)
   const TONE = [
     'const mat3 SRGB_2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));',
@@ -1117,7 +1120,7 @@
     if (Q.autoExp > 0 && RT.ae && !aeMat.userData.broken) {
       const a = aeMat.uniforms, speed = view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0;
       a.tScene.value = src; a.tPrev.value = RT.ae[aeI].texture; a.uKey.value = Q.aeKey * aeNightK; a.uMin.value = Q.aeMin * aeNightK; a.uMax.value = Math.max(Q.aeMax * aeNightMax, Q.aeMin * aeNightK);
-      a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter;
+      a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter; a.uSkyW.value = Q.aeSky;
       pass(aeMat, RT.ae[1 - aeI]); aeI = 1 - aeI; aeOn = Math.min(1, Q.autoExp);
     }
     // 6. composite to the canvas

@@ -22,7 +22,14 @@
   const F1 = G.F1, THREE = G.THREE;
   const E = { ok: false, R1: 55, B1: 3.5, R2: 170, B2: 10 };
   let data = null, atlas = null, loadP = null;
-  const U = { uEzR: { value: new THREE.Vector4(E.R1, E.B1, E.R2, E.B2) }, uEzT: { value: 0 } };
+  const U = { uEzR: { value: new THREE.Vector4(E.R1, E.B1, E.R2, E.B2) }, uEzT: { value: 0 }, uEzTrans: { value: 0.15 }, uEzFog: { value: new THREE.Vector2(3000, 0.5) } };
+  // (uEzFog: the woods' own extra fade toward the haze, over the scene's fog: distance scale and most of
+  // it. At 1400 m and 0.75 a TV camera's woods a couple of hundred metres off came out milky behind a
+  // crisp fence; the far ring still melts into the backdrop)
+  // (uEzTrans: sunlight through the leaves toward the sun. A leaf passes some 10 to 20 per cent; at
+  // 0.45, on every leaf of the crown, the inner ones too, a tree against a low sun glowed lime from
+  // edge to edge where a photograph shows it dark with a lit rim)
+  E.U = U;
 
   async function unpack(blob) {
     const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
@@ -94,7 +101,7 @@
     '  }',
     '#endif',
   ].join('\n');
-  const FRAG_PARS = 'varying vec2 vEzS;\nfloat ezDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
+  const FRAG_PARS = 'varying vec2 vEzS; uniform float uEzTrans; uniform vec2 uEzFog;\nfloat ezDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
   function patch(kind) {
     return sh => {
       Object.assign(sh.uniforms, U);
@@ -102,8 +109,8 @@
       sh.fragmentShader = FRAG_PARS + '\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  ' + DROP[kind])
         // a little light into the shade side (sky and grass bounce), light through the leaves toward
         // the sun, and distant woods fading toward the haze (as js/r3-modeltree.js leafPatch)
-        .replace('#include <opaque_fragment>', '  outgoingLight += diffuseColor.rgb * 0.06 * (uLiftK + uLiftF * r3FloodM());\n#ifdef USE_FOG\n  { float bl = pow(max(dot(normalize(vFogWorld - cameraPosition), uSunDir), 0.0), 6.0); outgoingLight += diffuseColor.rgb * uSunCol * bl * 0.45; }\n#endif\n#include <opaque_fragment>')
-        .replace('#include <dithering_fragment>', '#ifdef USE_FOG\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogCol, (1.0 - exp(-distance(vFogWorld, cameraPosition) / 1400.0)) * 0.75 * (1.0 - 0.6 * pow(max(dot(normalize(vFogWorld - cameraPosition), uSunDir), 0.0), 4.0)));\n#endif\n#include <dithering_fragment>');
+        .replace('#include <opaque_fragment>', '  outgoingLight += diffuseColor.rgb * 0.06 * (uLiftK + uLiftF * r3FloodM());\n#ifdef USE_FOG\n  { float bl = pow(max(dot(normalize(vFogWorld - cameraPosition), uSunDir), 0.0), 6.0); outgoingLight += diffuseColor.rgb * uSunCol * bl * uEzTrans; }\n#endif\n#include <opaque_fragment>')
+        .replace('#include <dithering_fragment>', '#ifdef USE_FOG\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogCol, (1.0 - exp(-distance(vFogWorld, cameraPosition) / uEzFog.x)) * uEzFog.y * (1.0 - 0.6 * pow(max(dot(normalize(vFogWorld - cameraPosition), uSunDir), 0.0), 4.0)));\n#endif\n#include <dithering_fragment>');
     };
   }
   const mats = {};
