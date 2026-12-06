@@ -15,30 +15,28 @@
   // runs straight between vertices and each vertex is rounded with a tangent arc,
   // which is how real circuits are drawn: straights, then a corner of known radius.
   const DEFS = [
+    // (2026-12-06: every circuit but Hakone Ridge is a premade generated one, built by a frozen
+    // copy of the generator from its seed and candidate: js/trackgen2-fixed2.js, layout version 5,
+    // for the open circuits (fixed.v 2), js/trackgen2-fixed.js for the town ones. ed 2: rebuilt on
+    // new ground under the old id, so best laps, ghosts and learned lines saved on the hand-made
+    // circuit are not used: Tracks.saveId)
     {
       id: 'kestrel', name: 'Kestrel Park', country: 'United Kingdom', flag: 'GB',
-      blurb: 'Old airfield circuit. Fast sweepers, a flat-out esses complex and gravel that punishes greed.',
-      width: 15, style: 'park', seed: 11,
-      startAt: 0.5, pit: { side: 1, entry: -420, exit: 260, offset: 22, lane: 12 },
-      v: [[1300, 0, 120], [1480, 170, 260], [1420, 340, 110], [1520, 490, 110], [1440, 640, 110],
-        [1540, 790, 70], [1150, 1060, 55], [380, 1090, 85], [150, 860, 40], [230, 560, 150],
-        [60, 330, 55], [-160, 0, 80]],
+      blurb: 'Old airfield circuit. Fast sweepers along the old runways, an esses complex and two slow U turns that reward a late brake.',
+      width: 15, style: 'park', look: 'kestrel', seed: 200, ed: 2,
+      fixed: { style: 'park', seed: 200, cand: 0, v: 2 },
     },
     {
       id: 'varenna', name: 'Autodromo di Varenna', country: 'Italy', flag: 'IT',
-      blurb: 'The cathedral of speed. Minimum downforce, maximum courage, and three chicanes that decide everything.',
-      width: 14, style: 'park', seed: 23,
-      startAt: 0.55, pit: { side: 1, entry: -380, exit: 220, offset: 22, lane: 12 },
-      v: [[935, 0, 16], [968, 33, 16], [1394, 98, 350], [1468, 459, 22], [1509, 500, 22], [1525, 738, 70], [1394, 861, 60], [779, 918, 50], [697, 968, 50], [615, 959, 60], [-344, 836, 120], [-394, 246, 250], [-262, 0, 250]],
+      blurb: 'Royal park circuit among the trees. Low downforce, long straights into heavy stops and fast esses in the woods.',
+      width: 14, style: 'park', look: 'varenna', seed: 212, ed: 2,
+      fixed: { style: 'park', seed: 212, cand: 0, v: 2 },
     },
     {
       id: 'lucerne', name: 'Port Lucerne', country: 'Riviera', flag: 'MC',
       blurb: 'Harbourfront street circuit. Walls a hand-width away, no room for mistakes, qualifying is everything.',
-      width: 11, style: 'street', seed: 37,
-      startAt: 0.55, pit: { side: 1, entry: -300, exit: 200, offset: 16, lane: 10 },
-      v: [[760, 0, 20], [770, 220, 18], [960, 230, 18], [980, 520, 22], [420, 620, 11],
-        [700, 760, 20], [690, 980, 22], [250, 1000, 25], [240, 700, 18], [60, 690, 18],
-        [70, 420, 25], [20, 260, 25], [-10, 0, 20]],
+      width: 10, style: 'street', look: 'lucerne', seed: 310, ed: 2,
+      fixed: { style: 'city', seed: 310, cand: 7 },
     },
     {
       id: 'hakone', name: 'Hakone Ridge', country: 'Japan', flag: 'JP',
@@ -51,53 +49,39 @@
     },
     {
       id: 'rimal', name: 'Qasr Al Rimal', country: 'Arabian Gulf', flag: 'AE',
-      blurb: 'Modern desert venue. Two huge straights, big stops into hairpins and acres of painted run-off.',
-      width: 15, style: 'modern', seed: 53,
-      startAt: 0.55, pit: { side: 1, entry: -420, exit: 260, offset: 24, lane: 12 },
-      v: [[1100, 0, 25], [1110, 180, 35], [1300, 220, 90], [1330, 700, 15], [350, 460, 22],
-        [250, 560, 22], [-40, 700, 50], [10, 380, 40], [-60, 200, 40], [-40, 0, 45]],
+      blurb: 'Modern desert venue. Long straights laid side by side, joined by hairpins, big stops and acres of painted run-off.',
+      width: 15, style: 'modern', look: 'rimal', seed: 205, ed: 2,
+      fixed: { style: 'modern', seed: 205, cand: 0, v: 2 },
     },
-    // the second half of the calendar, laid out with tools/trackdesign.js (tools/designs.js)
     {
       id: 'ileverte', name: 'Circuit Île Verte', country: 'Canada', flag: 'CA', trees: 'broad',
-      blurb: 'A lap of a river island. Long straights between concrete walls, a slow hairpin and a last chicane that bites anyone who clips it.',
-      width: 12, style: 'street', seed: 61,
-      startAt: 0.542, pit: { side: 1, entry: -320, exit: 220, offset: 17, lane: 10 },
-      v: [[380, 0, 22], [425, -54, 24], [669, 35, 220], [884, 215, 60], [1053, 230, 35], [1100, 330, 15], [781, 415, 140],
-        [381, 415, 22], [344, 441, 22], [-571, 441, 60], [-744, 341, 40], [-744, 29, 25], [-484, 29, 18], [-450, 0, 18]],
+      blurb: 'A lap of a river island. Long straights end in hard stops, a three part chicane and a slow corner at the far end.',
+      width: 15, style: 'park', look: 'ileverte', seed: 234, ed: 2,
+      fixed: { style: 'park', seed: 234, cand: 0, v: 2 },
     },
     {
       id: 'sierra', name: 'Sierra Alta', country: 'Spain', flag: 'ES',
-      blurb: 'High in the mountains. Climbing esses, a blind crest taken flat, a hairpin at the top and a long fast plunge back down.',
-      width: 14, style: 'park', seed: 67,
-      startAt: 0.45, pit: { side: 1, entry: -320, exit: 240, offset: 22, lane: 12 },
-      v: [[900, 0, 25], [940, 190, 60], [1090, 310, 70], [1110, 480, 80], [1420, 720, 250], [1480, 1080, 16], [1080, 780, 60],
-        [880, 960, 45], [480, 1120, 150], [100, 1000, 90], [-160, 700, 40], [-230, 330, 200], [-80, 0, 60]],
+      blurb: 'High in the mountains. Climbing esses, long corners round the hillside and a fast plunge back down.',
+      width: 13, style: 'park', look: 'sierra', seed: 209, ed: 2,
+      fixed: { style: 'mountain', seed: 209, cand: 0, v: 2 },
     },
     {
       id: 'bahia', name: 'Autódromo Bahia Dourada', country: 'Brazil', flag: 'BR', trees: 'broad',
-      blurb: 'Anticlockwise in a natural bowl. A plunging left-right off the line, a knot of slow infield corners and a flat-out curving climb to the flag.',
-      width: 14, style: 'park', seed: 71,
-      startAt: 0.45, pit: { side: -1, entry: -300, exit: 230, offset: 22, lane: 12 },
-      v: [[700, 0, 35], [830, -110, 40], [1100, -200, 220], [1180, -560, 300], [1100, -900, 45], [760, -960, 60], [520, -780, 22],
-        [640, -520, 25], [380, -420, 30], [160, -640, 35], [-200, -560, 160], [-320, -220, 250], [-340, 0, 150]],
+      blurb: 'In a bowl above the bay. Two long U turns, flowing corners that run into each other and a stop at the end of every straight.',
+      width: 15, style: 'park', look: 'bahia', seed: 218, ed: 2,
+      fixed: { style: 'park', seed: 218, cand: 0, v: 2 },
     },
     {
-      id: 'nordwald', name: 'Nordwald Ring', country: 'Germany', flag: 'DE', trees: 'fir', banks: 11,
-      blurb: 'Deep in the pine forest. A long run out through the trees, chicanes to break the slipstream, the great far curve, and a tight stadium in front of the stands.',
-      width: 15, style: 'park', seed: 73,
-      startAt: 0.5, pit: { side: 1, entry: -330, exit: 240, offset: 22, lane: 12 },
-      v: [[560, 0, 60], [1300, 360, 600], [1656, 562, 18], [1699, 547, 18], [2088, 756, 150], [2124, 1008, 150], [1584, 900, 600],
-        [1080, 756, 18], [1037, 778, 18], [648, 648, 250], [288, 590, 22], [144, 432, 20], [-72, 446, 18], [-180, 288, 40],
-        [-216, 108, 90], [-252, 0, 70]],
+      id: 'nordwald', name: 'Nordwald Ring', country: 'Germany', flag: 'DE', trees: 'fir',
+      blurb: 'Deep in the pine forest. Down the valley through long corners and esses, a U turn at the far end and back up through the trees.',
+      width: 13, style: 'park', look: 'nordwald', seed: 219, ed: 2,
+      fixed: { style: 'mountain', seed: 219, cand: 0, v: 2 },
     },
     {
       id: 'lonestar', name: 'Lone Star Motor Course', country: 'United States', flag: 'US', trees: 'broad',
-      blurb: 'Big modern venue on the prairie. A steep climb to a first-corner hairpin, fast esses, a kilometre back straight and a stadium finish.',
-      width: 15, style: 'modern', seed: 79,
-      startAt: 0.45, pit: { side: -1, entry: -340, exit: 260, offset: 24, lane: 12 },
-      v: [[780, 0, 22], [580, -160, 70], [540, -320, 80], [420, -420, 80], [380, -580, 70], [200, -700, 40], [-900, -760, 18],
-        [-650, -560, 40], [-560, -380, 30], [-720, -300, 25], [-640, -150, 30], [-420, -120, 120], [-380, 0, 80]],
+      blurb: 'Big modern venue on the prairie. Two U turns, a long back straight and a twisting stadium section in front of the stands.',
+      width: 15, style: 'modern', look: 'lonestar', seed: 218, ed: 2,
+      fixed: { style: 'modern', seed: 218, cand: 0, v: 2 },
     },
     {
       id: 'montaurele', name: 'Circuit de Mont-Aurele', country: 'Riviera', flag: 'MC',
@@ -234,7 +218,9 @@
 
   function build(def) {
     // a premade generated circuit comes from the frozen generator its AI data was learned on
-    if (def.fixed && F1.TrackGenFixed) return F1.TrackGenFixed.premade(def);
+    // (v 2: the open circuits of layout version 5, js/trackgen2-fixed2.js)
+    if (def.fixed && def.fixed.v === 2 && F1.TrackGenFixed2) return F1.TrackGenFixed2.premade(def);
+    if (def.fixed && !def.fixed.v && F1.TrackGenFixed) return F1.TrackGenFixed.premade(def);
     // a finished elevation-aware circuit comes from its generator, profile, ground and town
     if (def.gen2 && def.gen2.cand != null && F1.TrackGen2) return F1.TrackGen2.trackById(def.id);
     const tt = fillet(def.v);
@@ -908,5 +894,8 @@
   // which trees line the circuit: firs, quiver trees or broadleaf
   const treesOf = tr => (tr.def && tr.def.trees) || ({ hakone: 'fir', rimal: 'quiver' })[lookOf(tr)] || 'broad';
 
-  F1.Tracks = { DEFS, byId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
+  // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
+  // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
+  const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
+  F1.Tracks = { DEFS, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
 })(typeof window !== 'undefined' ? window : globalThis);

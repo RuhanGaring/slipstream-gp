@@ -120,7 +120,8 @@
     const Race = F1.Race, TF = F1.TrackGenFixed, def = F1.Tracks.byId(id);
     const here = () => Race.getTrack(id);
     if (Race.hasTrack(id)) return Promise.resolve(here());
-    if (!def || !def.fixed || !TF || !TF.rehydrate || broken || typeof Worker === 'undefined' || !G.Blob || !G.URL) return Promise.resolve().then(here);
+    // (only the town premades come back from a worker: the open ones, def.fixed.v 2, build here)
+    if (!def || !def.fixed || def.fixed.v || !TF || !TF.rehydrate || broken || typeof Worker === 'undefined' || !G.Blob || !G.URL) return Promise.resolve().then(here);
     if (trackJobs.has(id)) return trackJobs.get(id);
     const job = new Promise(resolve => {
       let w;

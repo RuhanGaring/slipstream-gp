@@ -1116,7 +1116,7 @@
   let finishT = -1, retireT = -1, launching = false;
   const trace = { cur: [], best: null };
 
-  function bestKey(id, mode) { return 'slip_best_' + id + '_' + (mode === 'arcade' ? 'arcade' : 'sim'); }
+  function bestKey(id, mode) { return 'slip_best_' + F1.Tracks.saveId(id) + '_' + (mode === 'arcade' ? 'arcade' : 'sim'); }
   Game.bestLap = (id, mode) => store.get(bestKey(id, mode), null);
 
   function buildWorld(tr) {

@@ -51,6 +51,7 @@ if (!isMainThread) {
   }
   const fin = race.cars.filter(c => c.finished).map(c => c.finishTime), bests = race.cars.filter(c => c.bestLap).map(c => c.bestLap).sort((a, b) => a - b);
   parentPort.postMessage(Object.assign({ walls, contacts, resets, offs, passes, ret: race.cars.filter(c => c.retired).length, wheels: race.cars.filter(c => c.dm && c.dm.wheelOff && c.dm.wheelOff.some(Boolean)).length, win: fin.length ? Math.min(...fin) : NaN, best: bests.length ? bests[bests.length >> 1] : NaN }, dev.summary()));
+  setTimeout(() => process.exit(0), 50); // (util.js's MessageChannel keeps the worker alive)
 } else {
   const args = process.argv.slice(2), builds = [], nums = [];
   for (const a of args) (/^\d+$/.test(a) ? nums : builds).push(a);

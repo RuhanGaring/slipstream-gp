@@ -297,9 +297,11 @@
 
   function loadGhost(id, kind) {
     // (a ghost saved before there was one per handling is still a good ghost)
+    id = F1.Tracks.saveId(id);
     try { const g = JSON.parse(localStorage.getItem('slip_ghost_' + id + '_' + kind) || localStorage.getItem('slip_ghost_' + id)); return g && g.pts ? g : null; } catch (e) { return null; }
   }
   function saveGhost(id, kind, g) {
+    id = F1.Tracks.saveId(id);
     try { localStorage.setItem('slip_ghost_' + id + '_' + kind, JSON.stringify(g)); } catch (e) { /* storage unavailable */ }
   }
 
@@ -469,7 +471,11 @@
   // off. With its base driving among the choices it can only do better than that driving, and it
   // finds what the stored plan gets wrong: Mont-Aurele 87.1 to 77.9 s solo, with no wall touched.
   // The car is put back exactly as it was after each try (its own objects only, copied in place).
-  const THINK = { on: true, skip: true, minPace: 0.95, di: 0.25, offW: 0.7, offK: 300, endK: 60, gamble: 0.75,  h: 3, hz: 240, keep: 0.05, acts: [null, [1, 0], [0, 0], [0, 0.6], { f: 1.05 }, { f: 0.95 }, { l: 0.6 }, { l: -0.6 }], learn: 0.3, memLo: 0.85, memHi: 1.3, lineMax: 2.5, sec: 200, nearM: 400, diFar: 0.5, share: false };
+  const THINK = { on: true, skip: true, minPace: 0.95, di: 0.25, offW: 0.7, offK: 300, endK: 60, gamble: 0.75,  h: 3, hz: 240, keep: 0.05, acts: [null, [1, 0], [0, 0], [0, 0.6], { f: 1.05 }, { f: 0.95 }, { l: 0.6 }, { l: -0.6 }], learn: 0.3, memLo: 0.85, memHi: 1.3, lineMax: 2.5, sec: 200, nearM: 400, diFar: 0.5, share: false,
+    // (the tries meet the walls: a car's side 1 m from its centre touching a barrier face is a hit, and one
+    // over the race's own hit speed, WALL_HIT, ends the try as a wreck; tailHz: the try's steps after its
+    // first window; prune: a try this far behind the car's own driving at these times is dropped)
+    wallR: 1.0, wreck: 2000, touchK: 40, tailHz: 120, prune: [1, 2], pruneM: 40, honest: true };
   const THINK_CARS = ['near', 'nds', 'ahead', 'behind', 'alongside', 'target', 'rival', 'hazard', 'blk'];
   const THINK_SKIP = new Set(['track', 'spec', 'team', 'driver', 'compound', 'prof', 'style', 'dm', 'rng', 'profFor', 'ghost', 'rec',
     'near', 'nds', 'ahead', 'behind', 'alongside', 'target', 'rival', 'hazard', 'blk', 'onShift', 'think', 'plan', 'pitPlan', 'strategy']);
@@ -499,16 +505,20 @@
   }
   // one try: score is the distance covered plus a little for the speed carried, less a price for
   // running wide of the road, near a wall, or sideways
-  function tryAct(solo, c, act) {
-    const tr = solo.track, dt = 1 / THINK.hz, n1 = Math.round(THINK.di / dt), n2 = Math.round(THINK.h / dt);
-    let dist = 0, pen = 0, prevS = c.loc.s;
+  function tryAct(solo, c, act, rec, ref) {
+    const tr = solo.track, dt0 = 1 / THINK.hz, n1 = Math.round(THINK.di / dt0), H = THINK.honest;
+    const dtT = H && THINK.tailHz ? 1 / THINK.tailHz : dt0, T = THINK.h;
+    let dist = 0, pen = 0, prevS = c.loc.s, prevD = c.loc.d, t = 0, k = 0, cp = 0, maxStop = 0;
     // (a pace choice holds for the whole try: a faster or slower corner, brake point and all)
     c.brain.paceF = act && act.f ? act.f : 1; c.brain.lineF = act && act.l ? act.l : 0;
-    for (let k = 0; k < n2; k++) {
-      solo.time += dt;
+    const marks = H && THINK.prune ? THINK.prune : null;
+    while (t < T - 1e-9) {
+      const dt = k < n1 ? dt0 : dtT;
+      solo.time += dt; t += dt;
       AI.drive(solo, c, dt);
       if (k < n1 && act && act.length) { c.ctl.throttle = act[0]; c.ctl.brake = act[1]; }
       Car.step(c, tr, dt);
+      k++;
       const xz = tr.xzone ? tr.xzone[c.loc.i] : 0;
       c.aeroX = !!xz && c.ctl.brake < 0.05 && Math.abs(c.steer) < 0.05;
       let ds = c.loc.s - prevS; if (ds > tr.L / 2) ds -= tr.L; else if (ds < -tr.L / 2) ds += tr.L;
@@ -516,17 +526,32 @@
       const i = c.loc.i, d = c.loc.d;
       const off = Math.abs(d) - (tr.hw + THINK.offW);
       if (off > 0) pen += THINK.offK * off * dt;
-      const wall = Math.min(barrierFace(tr, 1, i) - d, barrierFace(tr, 0, i) + d);
+      const fL = barrierFace(tr, 1, i) - d, fR = barrierFace(tr, 0, i) + d, wall = Math.min(fL, fR);
       if (wall < 1.3) pen += (1.3 - wall) * 400 * dt;
+      if (H && wall < THINK.wallR) {
+        // the try reaches the wall: how hard (its speed toward that face)
+        const vn = (fL < fR ? d - prevD : prevD - d) / dt;
+        if (vn > WALL_HIT) return { s: dist - THINK.wreck - 100 * vn, wreck: true };
+        pen += THINK.touchK * 10 * (1 + Math.max(0, vn)) * dt;
+      }
+      prevD = d;
       const beta = Math.abs(Math.atan2(c.v, Math.max(1, Math.abs(c.u))));
       if (beta > 0.2) pen += (beta - 0.2) * 200 * dt;
+      // (honest: arriving too fast for a stop is counted where it happens, not only at the end)
+      if (H && k > n1 && c.brain.stopR > maxStop) maxStop = c.brain.stopR;
       if (c.u < 1) break;
+      if (marks && cp < marks.length && t >= marks[cp] - 1e-9) {
+        const sc = dist + 0.5 * c.u - pen;
+        if (ref && ref.length > cp && sc < ref[cp] - THINK.pruneM) return { s: sc - THINK.pruneM, pruned: true };
+        if (rec) rec.push(sc);
+        cp++;
+      }
     }
     // past the horizon: arriving too fast for the next corner to stop for it (the driving's own
     // check of the stop, js/ai.js) is a run-off still to come
-    const b = c.brain;
-    if (b.stopR > 1) pen += (b.stopR - 1) * THINK.endK;
-    return dist + 0.5 * c.u - pen;
+    const b = c.brain, sr = Math.max(b.stopR || 0, maxStop);
+    if (sr > 1) pen += (sr - 1) * THINK.endK;
+    return { s: dist + 0.5 * c.u - pen };
   }
   // Lap-to-lap learning is checked against the clock: the track is cut into THINK.sec metre sectors,
   // and a sector's changed pace is kept only when the sector went quicker than its best (and put back
@@ -644,11 +669,14 @@
     // (into a stop the car can only just make, staying on the power is a gamble a tiny difference loses:
     // there it may only choose to brake more)
     const late = b.stopR > THINK.gamble;
+    let ref0 = null;
     for (let k = 0; k < THINK.acts.length; k++) {
       const ak = THINK.acts[k];
       if (late && ak && (ak.length ? !(ak[1] > 0) : ak.f > 1)) continue;
       solo.time = race.time; alone();
-      const sc = tryAct(solo, c, THINK.acts[k]);
+      // (the car's own driving goes first and leaves its score at the prune marks, so a try that is
+      // already well behind it is not driven to the end)
+      const res = tryAct(solo, c, THINK.acts[k], k === 0 ? (ref0 = []) : null, k ? ref0 : null), sc = res.s;
       if (THINK.log) (scores || (scores = [])).push([sc, c.u]);
       put();
       if (sc > bs + (k ? THINK.keep : 0)) { bs = sc; best = k; }

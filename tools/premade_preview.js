@@ -15,3 +15,4 @@ for (const d of F1.Tracks.DEFS) {
 }
 js += "  };\n})(typeof window !== 'undefined' ? window : globalThis);\n";
 fs.writeFileSync(path.join(__dirname, '..', 'js', 'premade.js'), js);
+setTimeout(() => process.exit(0), 50); // (util.js's MessageChannel keeps the process alive)

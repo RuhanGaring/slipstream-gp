@@ -76,6 +76,9 @@
   .tl-btn:hover { background: #e9e9ef; } .tl-btn.go { background: var(--f1, #e10600); color: #fff; } .tl-btn.go:hover { background: #ff2a22; }
   .tl-btn.alt { background: rgba(255,255,255,.1); color: #fff; } .tl-btn.alt:hover { background: rgba(255,255,255,.2); }
   .tl-btn[hidden], .tl-set[hidden], .tl-chips[hidden] { display: none; }
+  .tl-ls { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 13px; color: #c9cad4; }
+  .tl-ls small { color: #8d8f9c; font-size: 12px; line-height: 1.35; }
+  .tl-ls[hidden] { display: none; }
   .tl-res { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; }
   .tl-res b { display: block; font-size: 26px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; } .tl-res span { font-size: 11px; letter-spacing: .12em; color: var(--m-ink-3, #9a9aa8); font-weight: 700; text-transform: uppercase; }
   .tl-res .arrow { font-size: 22px; color: var(--m-ink-3, #9a9aa8); } .tl-res .good b { color: #2bd66b; }
@@ -160,6 +163,7 @@
             <div class="tl-card" data-k="ctl">
               <h3>Training</h3>
               <div class="tl-chips" data-k="presets"></div>
+              <div class="tl-ls" data-k="ls" hidden><span>Racing line start</span><span class="tl-chips" data-k="lsChips"></span><small data-k="lsNote"></small></div>
               <div class="tl-set" data-k="set"></div>
               <div class="tl-note" data-k="est"></div>
               <div class="tl-btns"><button class="tl-btn go" data-k="start"></button><button class="tl-btn alt" data-k="more" hidden>Train further</button><button class="tl-btn alt" data-k="stop" hidden>Stop and keep best</button><button class="tl-btn alt" data-k="reset" hidden>Reset training</button></div>
@@ -193,6 +197,9 @@
       // presets and own settings
       const pc = q('presets');
       this.presetBtns = Object.entries(LJ().PRESETS).map(([k, P]) => { const b = $('button', 'tl-chip', P.label); b.onclick = () => { this.preset = k; this.custom = Object.assign({}, P); this.syncSet(); }; pc.appendChild(b); return [k, b]; });
+      // the line search's start (generated open circuits): the usual one, or the Bonn network's line
+      // (js/bonn.js); a line learned from the other one is searched again
+      this.lsBtns = [['standard', 'Standard'], ['bonn', 'Bonn network']].map(([k, label]) => { const b = $('button', 'tl-chip', label); b.onclick = () => { if (F1.Bonn) F1.Bonn.setMode(k); this.syncSet(); }; q('lsChips').appendChild(b); return [k, b]; });
       const set = q('set');
       this.sets = [['gens', 'Grip search generations', 3, 9], ['checks', 'Grip check laps', 3, 10], ['coachRounds', 'Coach rounds', 4, 48]].map(([k, label, a, b]) => {
         const l = $('label', null, label), o = $('output'), r = $('input'); r.type = 'range'; r.min = a; r.max = b; r.step = 1; r.setAttribute('aria-label', label);
@@ -221,10 +228,19 @@
     syncSet() {
       for (const { k, r, o } of this.sets) { r.value = this.custom[k]; o.textContent = this.custom[k]; }
       for (const [k, b] of this.presetBtns) b.classList.toggle('on', this.preset === k);
+      const ls = this.el.querySelector('[data-k="ls"]'), can = !!(F1.Bonn && F1.Bonn.eligible(this.id));
+      ls.hidden = !can;
+      if (can) {
+        const m = F1.Bonn.mode(), from = LJ().lineFrom(this.id);
+        for (const [k, b] of this.lsBtns) b.classList.toggle('on', m === k);
+        this.el.querySelector('[data-k="lsNote"]').textContent = (from === 'bonn' ? 'The line was learned from the Bonn network line.' : 'The line was learned from the usual start.') + (m !== from ? ' Training searches it again from the ' + (m === 'bonn' ? 'network line' : 'usual start') + '.' : '');
+      }
       this.dirty.panel = true;
     }
     start(resume) {
       const cfg = Object.assign({}, this.custom, { resume });
+      // (the line start switch: a line learned from the other start is searched again)
+      if (!resume && F1.Bonn && F1.Bonn.eligible(this.id) && F1.Bonn.mode() !== LJ().lineFrom(this.id)) cfg.lineStart = F1.Bonn.mode();
       this.view = null; this.tab = null; this.pin = null;
       LJ().startDeep(this.id, cfg);
     }
@@ -502,7 +518,7 @@
       q('start').textContent = trained ? 'Retrain from scratch' : 'Start training';
       q('more').hidden = !(trained && D.info.C || trained && D.info.rounds);
       q('reset').hidden = !trained; if (!this.confirmReset) q('reset').textContent = 'Reset training';
-      q('ctl').querySelector('.tl-set').hidden = running; q('presets').hidden = running;
+      q('ctl').querySelector('.tl-set').hidden = running; q('presets').hidden = running; q('ls').hidden = running || !(F1.Bonn && F1.Bonn.eligible(this.id));
       this.rp.textContent = this.replay.speed ? 'Replay x' + this.replay.speed : 'Replay off';
       const km = this.tr.L / 1000, thr = +q('threads').textContent || 6, c = this.custom;
       const est = km * ((c.gens + c.checks) * 2.4 + c.coachRounds * 2.4) * (6 / Math.max(2, thr));

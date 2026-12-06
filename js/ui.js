@@ -756,7 +756,7 @@
       aiEl.style.setProperty('--p', st.p || 0);
       aiEl.querySelector('span').textContent =
         st.state === 'done' ? (di && !di.partial && !di.none ? 'AI FULLY TRAINED ON THIS CIRCUIT' : 'AI DRIVERS KNOW THIS CIRCUIT')
-          : st.state === 'running' ? `AI LEARNING ${st.stage === 'line' ? 'THE RACING LINE' : 'THE LIMITS'}  ${Math.round(st.p * 100)}%`
+          : st.state === 'running' ? `AI LEARNING ${st.stage === 'net' ? 'THE RACING LINE (NETWORK START)' : st.stage === 'line' ? 'THE RACING LINE' : 'THE LIMITS'}  ${Math.round(st.p * 100)}%`
             : st.state === 'failed' ? 'AI LEARNING FAILED: THEY WILL DRIVE IT CAUTIOUSLY'
               : 'AI DRIVERS WILL LEARN THIS CIRCUIT';
     };

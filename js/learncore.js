@@ -482,7 +482,9 @@
   // opts: gens, checks, coachRounds, on(event), cancelled()
   async function deepTrack(pool, id, opts = {}) {
     const ev = opts.on || (() => {}), cancelled = opts.cancelled || (() => false);
-    const start = F1.Lines && F1.Lines[id] ? Array.from(F1.Lines[id]) : null; // (carries on from the line it has)
+    // (carries on from the line it has; opts.lineStart 'fresh' or a start line, the Training Lab's
+    // line start switch, searches again)
+    const start = opts.lineStart ? null : F1.Lines && F1.Lines[id] ? Array.from(F1.Lines[id]) : null;
     // opts.resume: a result stored earlier ({ line, limits }): only the coach runs, on from its plan
     let quick = opts.resume ? { version: VERSION, id, N: opts.resume.N, line: opts.resume.line, limits: opts.resume.limits, stats: opts.resume.stats } : null;
     if (!quick) {
@@ -491,7 +493,7 @@
       // was no better, but it ran the corners wider, and in races the AI then drove all four wheels past the
       // white line (laps deleted, warnings, time penalties). Only a circuit with no line yet searches for one.
       quick = await learnTrack(pool, id, start ? { line: start, gens: opts.gens, checks: opts.checks, on: ev, cancelled }
-        : { lineIters: opts.lineIters, gens: opts.gens, checks: opts.checks, on: ev, cancelled });
+        : { lineIters: opts.lineIters, gens: opts.gens, checks: opts.checks, on: ev, cancelled, start: Array.isArray(opts.lineStart) ? opts.lineStart : undefined });
       if (!quick || cancelled()) return null;
       ev({ type: 'quick', res: quick });
     }

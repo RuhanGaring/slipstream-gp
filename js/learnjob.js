@@ -12,7 +12,7 @@
   'use strict';
   const F1 = G.F1;
   const LC = () => F1.LearnCore;
-  const key = id => 'slipstream.learn.' + LC().VERSION + '.' + id;
+  const key = id => 'slipstream.learn.' + LC().VERSION + '.' + F1.Tracks.saveId(id);
   const jobs = new Map();
   const listeners = new Set();
   let active = null; // the job currently running (one at a time: it uses every thread)
@@ -136,19 +136,24 @@
     const job = { id, state: 'running', p: 0, stage: 'line', cancelled: false, t0: performance.now() };
     jobs.set(id, job);
     active = job;
+    // (an open generated circuit first gets the Bonn network's line, js/bonn.js, as the start of the
+    // line search: the first fifth of the bar. Without it, or if it fails, the usual start)
+    const NET = F1.Bonn && F1.Bonn.use(id) ? 0.2 : 0;
     const run = pool => {
       job.pool = pool; job.kind = pool.kind;
       return LC().learnTrack(pool, id, {
-        progress: (p, stage) => { job.p = p; job.stage = stage; emit(job); },
+        start: job.start || undefined,
+        progress: (p, stage) => { job.p = NET + (1 - NET) * p; job.stage = stage; emit(job); },
         cancelled: () => job.cancelled,
         // the line is ready long before the limits: race on it already if asked to
         onLine: line => { if (job.cancelled) return; LC().applyLine(id, line); saveLine(id, line); job.lineReady = true; emit(job); },
         lineIters: pool.kind === 'local' ? 12000 : undefined,
       });
     };
-    job.promise = run(workerPool() || localPool(2))
+    const first = NET ? (job.stage = 'net', F1.Bonn.start(id, { cancelled: () => job.cancelled, progress: q => { if (job.stage === 'net') { job.p = NET * q; emit(job); } } })) : Promise.resolve(null);
+    job.promise = first.then(st => { job.start = st; job.net = !!st; if (job.cancelled) throw new Error('cancelled'); job.stage = 'line'; return run(workerPool() || localPool(2)); })
       .catch(err => {
-        if (job.cancelled || job.pool.kind !== 'workers') throw err;
+        if (job.cancelled || !job.pool || job.pool.kind !== 'workers') throw err;
         job.pool.close();
         return run(localPool(2)); // workers refused: do it on the page instead
       })
@@ -157,6 +162,7 @@
         if (!res || job.cancelled) return false;
         save(res);
         LC().apply(res);
+        setLineFrom(id, job.net ? 'bonn' : 'standard');
         job.state = 'done'; job.p = 1; job.ms = performance.now() - job.t0;
         if (active === job) active = null;
         emit(job);
@@ -173,7 +179,11 @@
   const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 
   // ---------- deep training ----------
-  const dkey = id => 'slipstream.deep.' + LC().VERSION + '.' + id;
+  const dkey = id => 'slipstream.deep.' + LC().VERSION + '.' + F1.Tracks.saveId(id);
+  // where a circuit's learned line started from: 'bonn' (the network's line) or 'standard'
+  const fkey = id => 'slipstream.linefrom.' + F1.Tracks.saveId(id);
+  const lineFrom = id => { try { return G.localStorage.getItem(fkey(id)) || 'standard'; } catch (e) { return 'standard'; } };
+  const setLineFrom = (id, v) => { try { G.localStorage.setItem(fkey(id), v); } catch (e) { /* not kept */ } };
   const PRESETS = {
     short: { label: 'Short', gens: 4, checks: 5, coachRounds: 8 },
     standard: { label: 'Standard', gens: 5, checks: 6, coachRounds: 16 },
@@ -274,11 +284,19 @@
     const run = pool => {
       job.pool = pool; job.kind2 = pool.kind; job.threads = pool.size;
       const counted = { size: pool.size, kind: pool.kind, close: () => pool.close(), call: (w, msg) => { if (msg.cmd === 'lap' || msg.cmd === 'cLap') job.laps++; return pool.call(w, msg); } };
-      return LC().deepTrack(counted, id, Object.assign({}, P, { on, cancelled: () => job.cancelled, resume: stored || undefined, lineIters: pool.kind === 'local' ? 12000 : undefined }));
+      return LC().deepTrack(counted, id, Object.assign({}, P, { on, cancelled: () => job.cancelled, resume: stored || undefined, lineIters: pool.kind === 'local' ? 12000 : undefined, lineStart: job.lineStart }));
     };
-    job.promise = run(workerPool() || localPool(2))
+    // (cfg.lineStart, the Training Lab's switch: 'bonn' searches the line again from the Bonn
+    // network's, js/bonn.js; 'standard' from the usual start; none keeps the learned line)
+    let first = Promise.resolve(null);
+    if (!stored && cfg.lineStart === 'bonn' && F1.Bonn && F1.Bonn.eligible(id)) {
+      note(job, 'The Bonn network draws a first racing line...');
+      first = F1.Bonn.start(id, { cancelled: () => job.cancelled, progress: q => { job.netP = q; demit(); } })
+        .then(st => { note(job, st ? 'Network line ready (' + ((F1.Bonn.last && F1.Bonn.last.ms || 0) / 1000).toFixed(0) + ' s): the line search starts from it.' : 'The network could not draw a line: the usual start is used.', st ? 'ok' : 'warn'); return st || 'fresh'; });
+    } else if (!stored && cfg.lineStart === 'standard') first = Promise.resolve('fresh');
+    job.promise = first.then(ls => { job.lineStart = ls || undefined; if (job.cancelled) throw new Error('cancelled'); return run(workerPool() || localPool(2)); })
       .catch(err => {
-        if (job.cancelled || job.pool.kind !== 'workers') throw err;
+        if (job.cancelled || !job.pool || job.pool.kind !== 'workers') throw err;
         job.pool.close();
         note(job, 'Worker threads refused: running on the page instead (slow).', 'warn');
         return run(localPool(2));
@@ -289,6 +307,7 @@
         if (job.cancelled || !res) { job.state = job.saved ? 'stopped' : 'idle'; note(job, job.saved ? 'Stopped: the best plan so far is kept.' : 'Stopped: nothing changed.', 'warn'); }
         else {
           saveDeep(res); LC().apply(res);
+          if (job.lineStart) setLineFrom(id, Array.isArray(job.lineStart) ? 'bonn' : 'standard');
           job.result = res.deep; job.state = 'done'; job.p = 1;
           note(job, res.deep.none ? 'No coaching gain found: the learned line and limits are kept.' : 'Done: lap ' + res.deep.first.toFixed(2) + ' s to ' + res.deep.best.toFixed(2) + ' s.', 'ok');
         }
@@ -325,5 +344,5 @@
   }
   const onDeep = fn => { dlisteners.add(fn); return () => dlisteners.delete(fn); };
 
-  F1.LearnJob = { start, status, restore, cancel, onChange, startDeep, stopDeep, onDeep, deepInfo, deepOf, forgetDeep, resetDeep, PRESETS };
+  F1.LearnJob = { lineFrom, start, status, restore, cancel, onChange, startDeep, stopDeep, onDeep, deepInfo, deepOf, forgetDeep, resetDeep, PRESETS };
 })(typeof window !== 'undefined' ? window : globalThis);
