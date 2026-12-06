@@ -83,7 +83,7 @@
       t.anisotropy = small ? 4 : 8;
       return t;
     };
-    const p = (bc7 ? F1.BC7.cached(file) : Promise.resolve(null)).then(c => c ? dress(F1.BC7.apply(new THREE.Texture(), c)) : texBlob(file).then(async b => {
+    const p = (bc7 ? F1.BC7.cached(file) : Promise.resolve(null)).then(c => c ? dress(F1.BC7.apply(new THREE.Texture(), c, file)) : texBlob(file).then(async b => {
       const opt = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
       let img;
       try {
@@ -150,5 +150,5 @@
     delete F1.CarTex;
   }
 
-  F1.CarModels = { load, loadAll, has: id => cars.has(id), get: id => cars.get(id), small };
+  F1.CarModels = { load, loadAll, has: id => cars.has(id), get: id => cars.get(id), small, texBlob };
 })(typeof window !== 'undefined' ? window : globalThis);

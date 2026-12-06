@@ -352,11 +352,12 @@
   }
   // a three texture made into (or turned into) the compressed copy, in place: every material that
   // holds it takes the new copy, and the old upload is freed with its source
-  function apply(t, val) {
+  function apply(t, val, file) {
     const T = G.THREE;
     const mips = val.levels.map(l => ({ data: new Uint8Array(l.data), width: l.w, height: l.h }));
     t.source = new T.Source({ width: val.w, height: val.h });
     t.mipmaps = mips;
+    if (file) hold(t, file, mips);
     t.isCompressedTexture = true;
     t.format = T.RGBA_BPTC_Format;
     t.type = T.UnsignedByteType;
@@ -364,12 +365,70 @@
     t.minFilter = T.LinearMipmapLinearFilter;
     t.flipY = false;
     t.unpackAlignment = 4;
-    // The bytes stay in memory (a quarter of the decoded size): three.js uploads them again whenever a
-    // fresh GL texture is made for this source (a copy with other sampling, a re-show after dispose),
-    // and an empty mip list there throws ("reading 'width'", seen once in four night races).
+    // The mip list itself always stays (an empty list throws in three.js, "reading 'width'", seen
+    // once in four night races); its bytes go after the upload and come back on demand (hold).
     t.needsUpdate = true;
     t.userData.bc7 = true;
     return t;
+  }
+  // ---- the bytes after upload ----
+  // Once a texture is on the GPU its bytes in memory are only a spare copy: about 300 MB over the
+  // nine cars. They are let go after the upload and read back from IndexedDB when three.js needs to
+  // upload again: the texture marked for update (filtering changed: js/render3d.js applyAniso), or
+  // disposed (a car no longer raced: js/render3d.js freeCar) and shown again later.
+  // How a second upload waits for the bytes: while they are away the image says it is incomplete,
+  // so three.js skips the upload and keeps the GPU copy it has. needsUpdate is held back until
+  // the bytes are home (so three never sees a bump it cannot serve), and a dispose starts the read
+  // at once, long before the car can be raced again. If the browser has emptied the cache, the
+  // texture is encoded again from its WebP (seconds; the GPU copy meanwhile stays as it was).
+  const ENT = new Map(); // file -> { levels, src, texes, waiting, dropped, pending }
+  const NU = () => Object.getOwnPropertyDescriptor(G.THREE.Texture.prototype, 'needsUpdate').set;
+  const api2 = { free: true, dropped: 0, restored: 0, reencoded: 0 };
+  function hold(t, file, levels) {
+    let e = ENT.get(file);
+    if (!e || e.levels !== levels) { e = { file, levels, src: t.source, texes: new Set(), waiting: new Set(), dropped: false, pending: null }; ENT.set(file, e); }
+    hook(t, e);
+  }
+  function hook(t, e) {
+    if (e.texes.has(t)) return;
+    e.texes.add(t);
+    t.userData.bc7File = e.file;
+    t.onUpdate = () => afterUpload(e, t);
+    Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v) { if (!v) return; if (e.dropped) want(e, t); else NU().call(t, true); } });
+    t.addEventListener('dispose', () => { if (e.dropped) want(e, null); });
+    // a copy (texture.clone) shares the levels: it is followed the same way, and fetches the bytes
+    // if they are away when it is made
+    t.clone = function () { const c = G.THREE.Texture.prototype.clone.call(this); hook(c, e); if (e.dropped) want(e, c); return c; };
+  }
+  function afterUpload(e, t) {
+    if (!api2.free || e.dropped) return;
+    // every texture on these bytes must be uploaded first (a copy made but not drawn yet keeps them);
+    // the one uploading now is marked done by three.js just after this call
+    const R = G.F1.R3 && G.F1.R3.renderer; if (!R) return;
+    for (const x of e.texes) { if (x === t) continue; const p = R.properties.get(x); if (x.version > 0 && p.__version !== x.version) return; }
+    for (const l of e.levels) l.data = null;
+    e.src.data.complete = false;
+    e.dropped = true; api2.dropped++;
+  }
+  function want(e, t) {
+    if (t) e.waiting.add(t);
+    if (e.pending) return;
+    e.pending = cached(e.file).then(c => c || again(e.file)).then(c => {
+      e.pending = null;
+      if (!c || c.levels.length !== e.levels.length) { console.warn('BC7: no bytes for', e.file); return; }
+      c.levels.forEach((l, i) => { e.levels[i].data = new Uint8Array(l.data); });
+      delete e.src.data.complete;
+      e.dropped = false; api2.restored++;
+      const set = NU(); for (const x of e.waiting) set.call(x, true); e.waiting.clear();
+    }).catch(err => { e.pending = null; console.warn('BC7 restore', e.file, err); });
+  }
+  // the cache was emptied: encode again from the WebP
+  async function again(file) {
+    const b = G.F1.CarModels && G.F1.CarModels.texBlob && await G.F1.CarModels.texBlob(file);
+    if (!b) return null;
+    const val = await encode(b, true); api2.reencoded++;
+    store(file, { w: val.w, h: val.h, levels: val.levels });
+    return val;
   }
   // stats for F8 and the tools
   const stats = { cached: 0, encoded: 0, swapped: 0, failed: 0, ms: 0 };
@@ -378,14 +437,14 @@
   async function upgrade(t, file, blob, srgb) {
     if (!supported() || !t) return false;
     const c = await cached(file);
-    if (c) { apply(t, c); stats.cached++; return true; }
+    if (c) { apply(t, c, file); stats.cached++; return true; }
     const t0 = performance.now();
     encode(blob, srgb).then(val => {
       stats.encoded++; stats.ms += performance.now() - t0;
       store(file, { w: val.w, h: val.h, levels: val.levels });
-      apply(t, val); stats.swapped++;
+      apply(t, val, file); stats.swapped++;
     }).catch(e => { stats.failed++; console.warn('BC7', file, e); });
     return false;
   }
-  G.F1.BC7 = Object.assign(G.F1.BC7 || {}, api, { supported, cached, upgrade, apply, stats, pending: () => waiting.length + jobs.size });
+  G.F1.BC7 = Object.assign(G.F1.BC7 || {}, api, { supported, cached, upgrade, apply, stats, mem: api2, pending: () => waiting.length + jobs.size });
 })(typeof window !== 'undefined' ? window : globalThis);
