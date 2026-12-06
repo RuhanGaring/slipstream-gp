@@ -56,4 +56,5 @@ const pool = { size: n, call: (w, msg) => new Promise((res, rej) => { const k = 
   }
   if (process.env.OUT) require('fs').writeFileSync(process.env.OUT, JSON.stringify(out));
   workers.forEach(w => w.terminate());
+  setTimeout(() => process.exit(0), 50); // (util.js's MessageChannel keeps the process alive)
 })().catch(e => { console.error(e); process.exit(1); });

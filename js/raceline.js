@@ -417,6 +417,7 @@
       v[i] = den <= 1e-6 ? vtop : Math.min(vtop, Math.sqrt(Car.GRAV * (mi + bankHelp(i)) / den));
     }
     const brakeEff = opt.brake || 0.92;
+    const ggvOn = F1.GGV && (opt.ggv != null ? opt.ggv : !(F1.AI && F1.AI.P && F1.AI.P.ggvPlan === 0));
     for (let loop = 0; loop < 3; loop++) {
       // forward: acceleration
       for (let k = 0; k < N; k++) {
@@ -439,7 +440,12 @@
         const aLat = vj * vj * Math.abs(line.kap[j]);
         const left = Math.sqrt(Math.max(0, aGrip * aGrip - aLat * aLat));
         const drag = 0.5 * Car.RHO * spec.CdA * vj * vj / m;
-        const a = Math.max(2, left * brakeEff + drag + Car.GRAV * grade(j));
+        let a = Math.max(2, left * brakeEff + drag + Car.GRAV * grade(j));
+        // never harder than the car really stops at this speed (js/ggv.js, measured: the grip formula
+        // above counts all the downforce, but the fixed brake balance runs one axle out of grip first,
+        // 36 m/s^2 at 250 km/h against the 53 it promised), scaled by the share of the grip the plan
+        // brakes on here and by what the cornering leaves
+        if (ggvOn && aGrip > 0) a = Math.min(a, Math.max(2, F1.GGV.brk(spec.phys, vj) * (left / aGrip) * Math.min(1, muBrk(j) / (spec.mu * MU_G)) + Car.GRAV * grade(j)));
         const vn = Math.sqrt(vj * vj + 2 * a * line.dsl[i]);
         if (vn < v[i]) v[i] = vn;
       }

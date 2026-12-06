@@ -5,7 +5,10 @@ const vm = require('vm');
 const CORE = ['util.js', 'tracks.js', 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'ai.js', 'race.js'];
 module.exports = function load(files = CORE) {
   // generated circuits ride along with the track module everywhere
-  if (files.includes('tracks.js') && !files.includes('trackgen.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'trackgen.js', 'trackgen2-fixed.js'] : [f]));
+  // (GEN2=1: the live generator as well, js/trackgen2.js, for runs on freshly generated gen2-* circuits)
+  if (files.includes('tracks.js') && !files.includes('trackgen.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'trackgen.js'].concat(process.env.GEN2 ? ['trackgen2.js'] : [], ['trackgen2-fixed.js']) : [f]));
+  // the measured braking and acceleration table rides along with the racing line (js/ggv.js)
+  if (files.includes('raceline.js') && !files.includes('ggv.js')) files = files.flatMap(f => (f === 'raceline.js' ? ['ggv.js', f] : [f]));
   for (const f of files) {
     const p = path.join(__dirname, '..', 'js', f);
     if (!fs.existsSync(p)) continue;

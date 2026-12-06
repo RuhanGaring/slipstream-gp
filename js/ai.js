@@ -22,8 +22,13 @@
     trailOn: 0.25, underWide: 0.6, ersCut: 260, horEvery: 1,
     // braking on the car's real stopping power (see stopCap): share of the model it trusts, how far
     // ahead the pedal goes on (s), where the pedal ramps in (share of the room the stop needs), and
-    // how far over the plan's corner speed it lets itself arrive (the plan is conservative there)
-    stopK: 1, stopLead: 0.06, stopRamp: 0.97, stopTol: 1.15, trailA: 1.2, trailB: 1.163, thr0: 0.2568, thrErr: 0.5, rearThr: 1.4,
+    // how far over the plan's corner speed it lets itself arrive (the plan is conservative there).
+    // ggvStop: the stop check also holds the decel to the car's measured braking (js/ggv.js); without
+    // it the model promised 53 m/s^2 at 250 km/h against a real 36, and at Mont-Aurele the field
+    // braked too late for the hairpin at 815 m and lost wheels in the wall, 18 retirements a race.
+    // ggvPlan (the speed plan on the table) lost 2.6 s over the circuits on their current coaching,
+    // and aCapG (the brake threshold on it) gained nothing (tools/sololab.js): both off.
+    stopK: 1, stopAero: 1, ggvStop: 1, ggvPlan: 0, aCapG: 0, stopLead: 0.06, stopRamp: 0.97, stopTol: 1.15, trailA: 1.2, trailB: 1.163, thr0: 0.2568, thrErr: 0.5, rearThr: 1.4,
     thrRamp: 1.997, thrLoad: 0.2654, leadT: 0.09159,
     // wet track: the share of the tyres' grip the plan uses, a margin on top, and how far in from
     // the edge (metres, at full wet) the car keeps (tuned on heavy-rain races: recoveries 151 to 22)
@@ -731,11 +736,31 @@
     const sp = car.spec, m = sp.mass + car.fuel, mu = sp.mu * (sp.muX || 1);
     const g = (car.grip == null ? 0.972 : car.grip) / 0.972;
     STOP.A0 = mu * 9.81 * g;
-    STOP.A1 = (mu * g * 0.5 * 1.225 * sp.ClA * (car.dfMul == null ? 1 : car.dfMul) + 0.5 * 1.225 * sp.CdA) / m;
+    STOP.A1 = (P.stopAero * mu * g * 0.5 * 1.225 * sp.ClA * (car.dfMul == null ? 1 : car.dfMul) + 0.5 * 1.225 * sp.CdA) / m;
     STOP.k = P.stopK * (b.brkK || 1) * (b.gapAhead < 40 ? P.trafBrk : 1) * (car.wetness > 0.02 ? 0.92 : 1);
+    STOP.mu0 = mu; STOP.D = P.ggvStop && F1.GGV ? stopTable(STOP, sp.phys) : null;
     return STOP;
   }
-  function stopDist(sc, v, w) { return Math.log((sc.A0 + sc.A1 * v * v) / (sc.A0 + sc.A1 * w * w)) / (2 * sc.k * sc.A1); }
+  // With P.ggvStop the decel is also held to what the car was measured to make (js/ggv.js), so the
+  // distance is summed from a table: D[u] = metres from u m/s down to a stop, for this grip, downforce
+  // and physics (cached; most cars share one)
+  const STOPD = new Map();
+  function stopTable(sc, phys) {
+    const key = phys + '|' + Math.round(sc.A0 * 100) + '|' + Math.round(sc.A1 * 1e6);
+    let D = STOPD.get(key);
+    if (!D) {
+      if (STOPD.size > 64) STOPD.clear();
+      D = new Float64Array(102); const g = sc.A0 / (sc.mu0 * 9.81);
+      for (let u = 1; u <= 101; u++) { const um = u - 0.5, a = Math.min(sc.A0 + sc.A1 * um * um, F1.GGV.brk(phys, um) * g); D[u] = D[u - 1] + um / Math.max(1, a); }
+      STOPD.set(key, D);
+    }
+    return D;
+  }
+  const dAt = (D, v) => { const f = Math.max(0, Math.min(100.999, v)), i = Math.floor(f); return D[i] + (D[i + 1] - D[i]) * (f - i); };
+  function stopDist(sc, v, w) {
+    if (sc.D) return (dAt(sc.D, v) - dAt(sc.D, w)) / sc.k;
+    return Math.log((sc.A0 + sc.A1 * v * v) / (sc.A0 + sc.A1 * w * w)) / (2 * sc.k * sc.A1);
+  }
   // Steering + pedals toward lateral offset `lat` and speed `vt`.
   function control(race, car, latAt, vt, dt) {
     const tr = race.track, b = car.brain;
@@ -789,7 +814,8 @@
     // the car can do, then hit the brakes hard in a straight line. As speed bleeds off
     // the demand falls, so the pedal comes off progressively into the apex (trail
     // braking) while the steering takes over the grip.
-    let aCap = (P.aCap0 + P.aCapV * u * u) * Math.min(1, 820 / (car.spec.mass + car.fuel));
+    // (P.aCapG: the same scale on the car's measured braking at this speed instead, js/ggv.js)
+    let aCap = (P.aCapG && F1.GGV ? P.aCapG * F1.GGV.brk(car.spec.phys, Math.max(0, u)) : P.aCap0 + P.aCapV * u * u) * Math.min(1, 820 / (car.spec.mass + car.fuel));
     if (car.wetness > 0.02) aCap *= Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972); // wet brakes bite less
     const aReq = b && b.aReq != null ? b.aReq : 0;
     let thr = 0, brk = 0;
