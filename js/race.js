@@ -143,12 +143,14 @@
   // A team's car: the performance ladder (team.power, team.aero) on the base car, then the team's own
   // physics from its F1 25 file (js/data.js teamPhys: its mass, with the yaw inertia scaled to it, and
   // its wing's extra downforce)
+  // (AI.P.teamK: the share of the gap between teams that is kept, 1 as rated)
+  const tk = r => 1 - (1 - r) * AI.P.teamK;
   function teamSpec(team) {
     const ph = Data.teamPhys(team);
     return {
-      power: Car.SPEC.power * team.power,
-      ClA: Car.SPEC.ClA * team.aero * ph.wing,
-      CdA: Car.SPEC.CdA * (1 - (team.aero - 0.96) * 0.5),
+      power: Car.SPEC.power * tk(team.power),
+      ClA: Car.SPEC.ClA * tk(team.aero) * ph.wing,
+      CdA: Car.SPEC.CdA * (1 - (tk(team.aero) - 0.96) * 0.5),
       mass: ph.mass,
       Iz: Car.SPEC.Iz * ph.mass / Car.SPEC.mass,
     };
@@ -234,13 +236,13 @@
       car.wearRate = wearRate;
       car.fuelRate = 1;
       car.wheels.forEach(w => Car.setTyreTemp(w, sim ? 78 : 95));
-      const pace = isPlayer && !cfg.spectate ? 0.9 : diff.pace * (0.97 + (r.d[4] - 0.95) * 0.75) / 0.9875 * (r.team.rating > 0 ? 1 : 1);
+      const pace = isPlayer && !cfg.spectate ? 0.9 : diff.pace * (0.97 + (r.d[4] - 0.95) * AI.P.skillK) / (0.97 + 0.0175 / 0.75 * AI.P.skillK) * (r.team.rating > 0 ? 1 : 1);
       // arcade cars carry extra grip, so their target speeds scale with it
       const gripK = sim ? 1 : 1.12;
       car.profPace = U.clamp(pace, 0.5, 1.0) * gripK;
       car.basePace = pace;
       car.brain = AI.makeBrain(car, profFor(r.team, car.profPace), {
-        pace: 1, aggr: diff.aggr * (0.8 + rng() * 0.4), seed: 100 + race.cars.length * 7, react: 0.18 + rng() * 0.25 + (1 - diff.pace) * 0.6,
+        pace: 1, aggr: diff.aggr * (0.8 + rng() * 0.4), seed: 100 + race.cars.length * 7, react: AI.P.reactMin + rng() * AI.P.reactVar + (1 - diff.pace) * AI.P.reactDiff,
         // (a time trial's ghost and the player's autopilot drive the plan as it is)
         skill: (isPlayer && !cfg.spectate) || mode === 'tt' || cfg.noStyle ? null : U.clamp((diff.pace - 0.62) / 0.38 * 0.7 + (r.d[4] - 0.9) * 3, 0, 1),
       });
@@ -1483,7 +1485,7 @@
       }
       // the player cannot out-run the safety car queue, and can see why (js/hud.js)
       if (c.isPlayer && c.scCap != null && !c.inPit && c.u > c.scCap) { c.ctl.throttle = 0; c.ctl.brake = Math.max(c.ctl.brake, Math.min(0.6, (c.u - c.scCap) * 0.06)); }
-      if (!race.green && race.mode !== 'tt') { c.ctl.brake = Math.max(c.ctl.brake, 1); if (!c.isPlayer) c.ctl.throttle = race.lightsOn > 0 ? 0.55 : 0; }
+      if (!race.green && race.mode !== 'tt') { c.ctl.brake = Math.max(c.ctl.brake, 1); if (!c.isPlayer) c.ctl.throttle = race.lightsOn > 0 ? AI.P.launchRev : 0; }
       // arcade: pit lane speed limit is automatic, no stop
       if (!race.sim && !c.inPit) {
         c.limiter = Tracks.inRange(tr, c.loc.s, tr.pit.limitIn, tr.pit.limitOut) && !isNaN(tr.pit.off[c.loc.i]) && Math.abs(c.loc.d - tr.pit.off[c.loc.i]) < tr.pit.lane / 2 + 1;

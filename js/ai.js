@@ -29,7 +29,15 @@
     // the edge (metres, at full wet) the car keeps (tuned on heavy-rain races: recoveries 151 to 22)
     wetK: 0.82, wetMargin: 0.05, wetEdge: 0.6,
     // racecraft margins, tuned on full 20-car races (tools/racetune.js)
-    mpc: 0, mpcTrig: 60, mpcCorner: 3.5, mpcCare: 1.6, mpcKeep: 1.5, mpcPass: 8, hitK: 0.5, trafK: 0.975, lap1K: 0.97, lap1T: 35, lap1Gap: 1.6, lap1Brk: 0.68, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
+    mpc: 0, mpcTrig: 60, mpcCorner: 3.5, mpcCare: 1.6, mpcKeep: 1.5, mpcPass: 8, hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1.2, lap1Brk: 0.72, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
+    // race starts: reaction from lights out to the clutch, seconds (a quickest base, a spread from driver
+    // to driver and start to start, more for a lower difficulty) and the revs held on the grid. Real
+    // F1 getaways are 0.15 to 0.3 s; the player's car moves the instant the lights go out, so the old
+    // 0.18 to 0.43 s at Legend (0.4 to 0.7 s at Beginner) left every AI car 20 m down by 5 s.
+    reactMin: 0.12, reactVar: 0.12, reactDiff: 0.25, launchRev: 0.9,
+    // the field's spread: how much of a driver's rating (js/data.js) shows in his corner speed, and the
+    // share of the gap between teams' cars that is kept (js/race.js teamSpec)
+    skillK: 0.75, teamK: 1,
     dirtyK: 0.5, // how much of the downforce lost in dirty air the corner speed allows for
     // live grip reading: on, tyre load that counts as past the limit, metres off line that count as
     // running wide, load below which there is grip to spare, the step down and up, the limits
@@ -932,10 +940,10 @@
     car.ctl.steer = 0;
     // pre-start: hold on the brakes with launch revs
     if (!race.green) {
-      car.ctl.steerDirect = 0; car.ctl.brake = 1; car.ctl.throttle = race.lightsOn > 0 ? 0.55 : 0;
+      car.ctl.steerDirect = 0; car.ctl.brake = 1; car.ctl.throttle = race.lightsOn > 0 ? P.launchRev : 0;
       return;
     }
-    if (race.time < race.startTime + b.react) { car.ctl.brake = 1; car.ctl.throttle = race.mode === 'tt' ? 0 : 0.6; car.ctl.steerDirect = 0; return; }
+    if (race.time < race.startTime + b.react) { car.ctl.brake = 1; car.ctl.throttle = race.mode === 'tt' ? 0 : P.launchRev; car.ctl.steerDirect = 0; return; }
 
     if (car.incident) { F1.Race.incidentDrive(race, car, dt, control); return; }
     if (b.pit && b.pit.phase !== 'approach') { pitDrive(race, car, dt); return; }

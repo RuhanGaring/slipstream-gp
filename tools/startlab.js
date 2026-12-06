@@ -40,6 +40,7 @@ if (!isMainThread) {
     d10: back.reduce((a, c) => a + (d10.get(c) || 0), 0) / back.length,
     lap1: lap1[lap1.length >> 1], lap1last: lap1[lap1.length - 1], walls, contacts, resets,
   });
+  setTimeout(() => process.exit(0), 50); // (util.js's MessageChannel keeps the thread alive)
 } else {
   const variants = JSON.parse(process.argv[2] || '{"now":{}}');
   const seeds = +(process.argv[3] || 6), tracks = (process.argv[4] || 'montaurele,kestrel,hakone,bahia').split(',');
