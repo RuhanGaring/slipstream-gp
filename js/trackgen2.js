@@ -725,7 +725,9 @@
         q.sq(W.second, 1); q.med([150, 320], 1, 60, 95, 60, 110);
       },
       royal(q, W) {
-        if (q.b(0)) q.chic(MAIN4, 1); else { q.sq(MAIN4, 1, 70, 100); q.med([40, 90], -1, 35, 60, 30, 60); }
+        // (from the fifth layout the square corner's opposite partner comes a run later, not as a
+        // second chicane corner straight after it)
+        if (q.b(0)) q.chic(MAIN4, 1); else { q.sq(MAIN4, 1, 70, 100); q.med(q.lv >= 5 ? [140, 260] : [40, 90], -1, 35, 60, 30, 60); }
         q.bend([300, 600], 1, 45, 80);
         if (q.b(1)) q.chic([250, 500], -1); else q.fast([250, 500], -1);
         if (q.b(2)) { q.med([300, 600], 1, 55, 80, 55, 90); q.med([150, 280], 1, 55, 80, 55, 90); } else q.car([300, 600], 1, 110, 150, 60, 100);
@@ -779,7 +781,7 @@
   // (the classic layouts are parkland circuits too: Silverstone, Zandvoort and Barcelona sit in
   // farmland and dunes; in version 4 the park style walks them with their own parameters)
   for (const k of ['airfield', 'dunes', 'catalunya']) { const f = RECIPES4.classic[k], g = (q, W) => f(q, W); g.walk = WALK4.classic; if (f.gate) g.gate = f.gate; RECIPES4.park[k] = g; }
-  function walkLayout4(r, style, st) {
+  function walkLayout4(r, style, st, lv = 4) {
     const W0 = WALK4[style], D2R = Math.PI / 180, R = (a, b) => a + (b - a) * r();
     // (a recipe with a weight is drawn that many times as often as one without: the plain ring
     // of the Red Bull Ring is one mountain lap in seven, not one in four)
@@ -801,7 +803,7 @@
         if (o) Object.assign(k, o);
         ks.push(k);
       };
-      const q = {
+      const q = { lv,
         s: () => (r() < 0.5 ? -1 : 1), n: m => Math.floor(r() * m), b: i => (coins >> i) & 1,
         // a tight hairpin; a slow square corner; a medium corner; a flat out kink; a bend in a run
         hair: (lead, s, lo = 150, hi = 168, r0 = 12, r1 = 20) => K(lead, s * R(lo, hi), R(r0, r1), { fixA: 1 }),
@@ -821,6 +823,10 @@
         // a winding infield
         ess: (lead, s, m, fst) => { for (let j = 0; j < m; j++) { K(j ? [45, 100] : lead, s * (fst ? R(40, 65) : R(48, 78)), fst ? R(80, 130) : R(50, 105), m > 2 && !j ? { sig: 'esses' } : null); s = -s; } },
         chic: (lead, s) => {
+          // (from the fifth layout a chicane at the end of a long straight, Monza's first two
+          // corners, is kept one time in four and is otherwise a pair of fast esses, which turn
+          // the lap the same net nothing: it had come on a third of the park and mountain laps)
+          if (lv >= 5 && (lead === MAIN4 || lead === W.second || lead[1] >= 300) && r() > 0.25) { q.ess(lead, s, 2, true); return; }
           const C = W.chic, a = R(C[0], C[1]);
           if (r() < C[2]) { K(lead, s * R(60, 75), R(13, 20), { sig: 'three part chicane' }); K([20, 40], -s * R(80, 95), R(13, 20), { lmin: 20, lmax: 45 }); K([20, 40], s * R(40, 52), R(13, 20), { lmin: 20, lmax: 45 }); }
           else { K(lead, s * a, R(13, 22), { sig: 'chicane' }); K([25, 48], -s * a * R(0.9, 1.1), R(13, 22), { lmin: 20, lmax: 55 }); }
@@ -1021,7 +1027,7 @@
     return { L, fold: L / hp, solid: Math.abs(area) / Math.abs(ha), near: near / m, aspect };
   }
   function openLayout(r, style, st, lv) {
-    if (lv >= 4) return walkLayout4(r, style, st);
+    if (lv >= 4) return walkLayout4(r, style, st, lv);
     if (lv >= 3) return walkLayout3(r, style, st);
     if (lv >= 2) return walkLayout(r, style, st);
     const TG = F1.TrackGen;
@@ -2807,7 +2813,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // order and on any number of threads (js/gen2pool.js, tools/gen2batch.js): the circuit for a
   // seed is always its lowest-numbered candidate that passes every check.
   const MAX_TRIES = 800;
-  const LV = 4;   // the layout new circuits are made with (see walkLayout4, and lapsOf3 for a town)
+  const LV = 5;   // the layout new circuits are made with (see walkLayout4, and lapsOf3 for a town)
   const normSeed = seed => Math.max(1, Math.floor(Math.abs(seed)) % 1000000);
   function stream(seed, k) {
     const r = U.rng(((Math.imul(seed, 2654435761) ^ Math.imul(k + 7, 0x9e3779b1)) >>> 0) || 1);
