@@ -1717,14 +1717,18 @@
   // can do most of the work alongside. Where it cannot be seen, or does not come, 2.5 seconds at most.
   let settleTok = typeof FinalizationRegistry !== 'undefined' ? { n: 0 } : null, settled = 0;
   const settleReg = settleTok ? new FinalizationRegistry(() => { settled++; }) : null;
+  let SETTLE_GAP = 60; Game.setSettleGap = v => { SETTLE_GAP = v; }; // (tests)
   async function settle() {
     if (!settleReg) return;
     settleReg.register(settleTok, 1);
     const was = settled, t0 = performance.now();
     settleTok = null;
+    // (a block at a time with time between: room taken while the collection is under way counts as in
+    // use and outlives it; 12 ms apart, two or three blocks, up to 192 MB, went into the race that way,
+    // for the browser to clear mid-race. Smaller blocks do not start a collection at all.)
     while (settled === was && performance.now() - t0 < 2500) {
       try { const b = new Uint8Array(64 << 20); b[0] = 1; } catch (e) { break; } // (no room: leave it)
-      await U.wait(12);
+      await U.wait(SETTLE_GAP);
     }
     Game.settleMs = Math.round(performance.now() - t0);
     settleTok = { n: settled };
