@@ -2452,6 +2452,8 @@
     const ghost = shadowOnly();
     const hs = mesh(new THREE.SphereGeometry(0.13, 16, 12), ghost); hs.scale.set(1.12, 1, 0.95); hs.position.copy(shell.position); head.add(hs);
     const ts = mesh(torso.geometry, ghost); ts.position.copy(torso.position); ts.quaternion.copy(torso.quaternion); ts.scale.copy(torso.scale); group.add(ts);
+    // (only the shadow cameras see them: in the picture they drew nothing, but each cost a draw a car)
+    if (F1.R3Shadow) for (const m of [hs, ts]) { m.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) m.layers.enable(F1.R3Shadow.CAR_SH); }
     // arms: the scanned, dressed arms (makeArm), shoulders low in the tub
     const arms = [];
     for (const sd of [-1, 1]) {
