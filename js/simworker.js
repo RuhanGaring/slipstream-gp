@@ -498,7 +498,7 @@
 
   // ---------- the page side ----------
   const K = F1.SimCodec;
-  const INPUT = ['steer', 'throttle', 'brake', 'drs', 'analog', 'steerDirect', 'wheelSteer', 'wheelDeg', 'wheelLock', 'byWheel'];
+  const INPUT = ['steer', 'throttle', 'brake', 'drs', 'clutch', 'analog', 'steerDirect', 'wheelSteer', 'wheelDeg', 'wheelLock', 'byWheel'];
   let gens = 0;
   class Link {
     constructor(race) {

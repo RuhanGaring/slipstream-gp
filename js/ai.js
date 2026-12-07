@@ -37,7 +37,7 @@
     mpc: 0, mpcTrig: 60, mpcCorner: 3.5, mpcCare: 1.6, mpcKeep: 1.5, mpcPass: 8, hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1.2, lap1Brk: 0.72, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
     // race starts: reaction from lights out to the clutch, seconds (a quickest base, a spread from driver
     // to driver and start to start, more for a lower difficulty) and the revs held on the grid. Real
-    // F1 getaways are 0.15 to 0.3 s; the player's car moves the instant the lights go out, so the old
+    // F1 getaways are 0.15 to 0.3 s (the player's own reaction counts too: js/race.js startClutch); the old
     // 0.18 to 0.43 s at Legend (0.4 to 0.7 s at Beginner) left every AI car 20 m down by 5 s.
     reactMin: 0.12, reactVar: 0.12, reactDiff: 0.25, launchRev: 0.9,
     // the field's spread: how much of a driver's rating (js/data.js) shows in his corner speed, and the

@@ -602,6 +602,7 @@
       inp.brk = Math.max(wh.pedals ? wh.brk : 0, brkK ? 1 : 0, pad && pad.active ? pad.brk : 0);
       p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
       p.ctl.drs = keys.has('Space') || wh.drs || (pad && pad.drs) || false;
+      p.ctl.clutch = wh.clu || 0;
       return;
     }
     if (p.ctl.byWheel) { p.ctl.steerDirect = p.ctl.wheelSteer = p.ctl.wheelDeg = null; p.ctl.byWheel = false; }
@@ -629,6 +630,7 @@
     }
     p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
     p.ctl.drs = keys.has('Space') || (pad && pad.drs) || touch.drs || false;
+    p.ctl.clutch = 0;
     // analogue steering (mouse, stick, touch, tilt): the driver can hold the front at its limit,
     // so the steering assist lets the tyres reach their peak (see steerLimit in js/car.js)
     p.ctl.analog = !!((pad && pad.active) || (ms != null && st === 0) || (Game.mobile() && st === 0));
@@ -1987,13 +1989,22 @@
   Game.champNext = () => { if (launching) return; Game.champ.round++; saveChamp(); launchRound(); };
 
   // ---------- events -> HUD / audio ----------
+  // the start's clutch on the device in use (the overtake control doubles as it on the grid)
+  function clutchName() {
+    const dev = Game.wheelDev;
+    if (Game.inputSrc === 'wheel' && dev) return dev.prof && dev.prof.cal && dev.prof.cal.clu ? 'THE CLUTCH' : 'THE OVERTAKE BUTTON';
+    if (Game.mobile()) return 'OVERTAKE';
+    if (Game.usingPad) return 'A';
+    return Game.keyName('drs') || 'SPACE';
+  }
   function handleEvents(race) {
     const p = race.player;
     while (evIdx < race.events.length) {
       const e = race.events[evIdx++];
       const mine = e.car === p;
       switch (e.type) {
-        case 'light': Audio.light(e.n); break;
+        case 'light': Audio.light(e.n); if (e.n === 1 && race.mode !== 'tt' && !race.autoPlayer && !Game.spectate) HUD.message('CLUTCH START', 'blue', 'HOLD ' + clutchName() + ' AND THE THROTTLE, LET GO AT LIGHTS OUT', 4); break;
+        case 'start': if (mine) { if (e.bog) HUD.message('BOGGED DOWN', 'yellow', 'HOLD ' + clutchName() + ' WITH THE THROTTLE, LET GO AT LIGHTS OUT', 3); else HUD.message('REACTION ' + e.react.toFixed(3) + ' S', e.react < 0.25 ? 'green' : '', '', 1.8); } break;
         case 'go': Audio.go(); Audio.crowdRoar(1); if (race.mode !== 'tt') HUD.big('GO GO GO', '#2bd66b'); break;
         case 'fastest': HUD.message('FASTEST LAP', 'purple', `${e.car.driver.first} ${e.car.driver.last.toUpperCase()}  ${U.fmtTime(e.car.lastLap)}`); break;
         case 'lap':

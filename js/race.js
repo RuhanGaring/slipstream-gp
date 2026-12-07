@@ -1446,7 +1446,7 @@
     }
 
     if (race.adapt && race.adapt.queue.length) adaptStep(race);
-    { const p = race.player; if (p && !race.autoPlayer) p.stuckT = race.green && p.speed < 3 && !p.inPit && !p.finished && !p.retired ? (p.stuckT || 0) + dt : 0; }
+    { const p = race.player; if (p && !race.autoPlayer) p.stuckT = race.green && p.startSt !== 'held' && p.speed < 3 && !p.inPit && !p.finished && !p.retired ? (p.stuckT || 0) + dt : 0; }
 
     race.aeroT = (race.aeroT || 0) - dt;
     if (race.aeroT <= 0) { race.aeroT = 1 / 20; aeroMods(race); }
@@ -1513,7 +1513,10 @@
       }
       // the player cannot out-run the safety car queue, and can see why (js/hud.js)
       if (c.isPlayer && c.scCap != null && !c.inPit && c.u > c.scCap) { c.ctl.throttle = 0; c.ctl.brake = Math.max(c.ctl.brake, Math.min(0.6, (c.u - c.scCap) * 0.06)); }
-      if (!race.green && race.mode !== 'tt') { c.ctl.brake = Math.max(c.ctl.brake, 1); if (!c.isPlayer) c.ctl.throttle = race.lightsOn > 0 ? AI.P.launchRev : 0; }
+      if (c.isPlayer && !race.autoPlayer && race.mode !== 'tt' && c.startSt !== 'gone') startClutch(race, c);
+      if ((!race.green || c.startSt === 'held') && race.mode !== 'tt') { c.ctl.brake = Math.max(c.ctl.brake, 1); if (!c.isPlayer) c.ctl.throttle = race.lightsOn > 0 ? AI.P.launchRev : 0; }
+      // (throttle held through lights out without the clutch: the anti-stall bogs the engine down)
+      if (c.bogT > 0) { c.bogT -= dt; c.ctl.throttle = Math.min(c.ctl.throttle, 0.1); }
       // arcade: pit lane speed limit is automatic, no stop
       if (!race.sim && !c.inPit) {
         c.limiter = Tracks.inRange(tr, c.loc.s, tr.pit.limitIn, tr.pit.limitOut) && !isNaN(tr.pit.off[c.loc.i]) && Math.abs(c.loc.d - tr.pit.off[c.loc.i]) < tr.pit.lane / 2 + 1;
@@ -1524,8 +1527,8 @@
       const hx = c.x, hy = c.y, hh = c.h;
       Car.step(c, tr, dt);
       { const po = tr.pit.off[c.loc.i]; c.inLane = !isNaN(po) && Math.abs(c.loc.d - po) < tr.pit.lane / 2 + 0.3 && Math.abs(c.loc.d) > tr.hw + 0.8; }
-      if (!race.green && race.mode !== 'tt') {
-        // held on the grid: revs build, the car does not creep
+      if ((!race.green || c.startSt === 'held') && race.mode !== 'tt') {
+        // held on the grid (or on the clutch after lights out): revs build, the car does not creep
         c.x = hx; c.y = hy; c.h = hh; c.vx = c.vy = c.r = 0; c.gear = 1; c.revT = 0;
       }
       wallCollide(race, c);
@@ -1578,6 +1581,25 @@
     }
   }
 
+  // The player's start is a clutch start, as in the F1 games: the clutch (js/game.js: the overtake
+  // key, pad A, the wheel's clutch pedal or overtake button) held with revs holds the car, and
+  // letting it out after the lights go out is the getaway, so the reaction is the player's own.
+  // Letting it out with revs before then is a jump start. startSt: 'armed' (clutch in on the grid),
+  // 'held' (still in after lights out), 'jump', 'gone' (away).
+  function startClutch(race, c) {
+    const cl = !!c.ctl.drs || (c.ctl.clutch || 0) > 0.5;
+    if (!race.green) {
+      if (c.startSt === 'jump') return;
+      if (cl) c.startSt = 'armed';
+      else if (c.startSt === 'armed') {
+        if (c.ctl.throttle > 0.3 && race.phase === 'lights') { c.startSt = 'jump'; c.penalty += 5; event(race, 'penalty', c, 'JUMP START  +5 SEC PENALTY'); }
+        else c.startSt = null;
+      }
+      return;
+    }
+    if (c.startSt === 'held' && !cl) { c.startSt = 'gone'; event(race, 'start', c, '', { react: race.time - race.startTime }); }
+  }
+
   function goGreen(race) {
     if (race.sim && race.mode !== 'tt' && race.player) {
       const c = race.player, p = c.plan = planFor(race, c, race.laps);
@@ -1589,6 +1611,13 @@
       c.lapStart = race.time; c.secStart = race.time;
       // launch: revs held at the right point give a clean getaway, none gives a bog-down
       c.launch = c.isPlayer ? U.clamp(c.ctl.throttle, 0.25, 1) : 1;
+      if (c.isPlayer && !race.autoPlayer && race.mode !== 'tt') {
+        if (c.startSt === 'armed') c.startSt = 'held';
+        else {
+          if (c.startSt !== 'jump' && c.ctl.throttle > 0.3) { c.bogT = 1.2; event(race, 'start', c, '', { bog: true }); }
+          c.startSt = 'gone';
+        }
+      }
     }
     event(race, 'go', null, '');
   }
