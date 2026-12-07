@@ -6868,6 +6868,8 @@ void main() {
   const ROAD_U = {};
   const ONBOARD = new Set(['tcam', 'cockpit', 'helmet', 'nose', 'side', 'orbit', 'chase']);
   let focusCar = null, camMode = '', keepCars = null, pendRace = null;
+  // a mesh out of every camera's sight (and back with the layers it had): see the small things below
+  const layerOn = (m, on) => { if (!on) { if (m.layers.mask) m.userData.lm0 = m.layers.mask; m.layers.mask = 0; } else if (!m.layers.mask) m.layers.mask = m.userData.lm0 || 1; };
   // the F7 panel's tyre preview (js/r3-tyretune.js): wear, graining, blisters; null for the physics'
   const TY_PV = { wear: null, grain: null, blister: null };
   // (full detail for the nearest few cars only: on the grid, or a pack bunched in front of the camera,
@@ -6974,6 +6976,17 @@ void main() {
         ud.lodL = L;
         // the cockpit interior only close by (or for the car being driven from inside)
         RC.setLod(body, L, dPx2 < 196 || c === hideHelmet, ride || c === hideHelmet ? 0 : Math.max(dt, 0.004));
+        // Small things only close by (owner's call 2026-12-07, about 10% of the car draws): the
+        // steering wheel's buttons, lamps and screen show on the car being driven or watched and on
+        // cars within 4 m; the number on the nose goes past 30 m, where it is a few pixels. Hidden
+        // by layer mask, so the detail levels (js/r3-car.js levels) keep their say over visibility.
+        {
+          const ck = bu.cockpit, mine = c === focusCar || c === hideHelmet;
+          const fine = mine || dPx2 < (ud.swFineOn ? 4.4 : 4) ** 2;
+          if (ck && ck.swFine && ck.swFine.length && fine !== ud.swFineOn) { ud.swFineOn = fine; for (const m of ck.swFine) layerOn(m, fine); }
+          const num = mine || dPx2 < (ud.noseOn !== false ? 33 : 30) ** 2;
+          if (bu.nose && num !== ud.noseOn) { ud.noseOn = num; layerOn(bu.nose, num); }
+        }
         // car draw distance (potato 350 m, rock 250 m): further cars are a few pixels; skip them
         body.visible = !(GFX.carDraw > 0) || d2 < GFX.carDraw * GFX.carDraw || c === o.focus;
         if (body.userData.cockpit) body.userData.cockpit.buzzK = c === buzzCar ? 2.2 : 1; // (seen from the T-cam pod's distance the buzz needs more swing to read)

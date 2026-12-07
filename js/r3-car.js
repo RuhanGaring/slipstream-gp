@@ -1959,7 +1959,11 @@
         mat = screenMat({ t });
         mat.userData.dispView = disp.views.length - 1; (disp.mats = disp.mats || []).push(mat);
       }
-      spin.add(mesh(p.G, mat, !mat.transparent));
+      const q = mesh(p.G, mat, !mat.transparent);
+      // (the small parts: buttons, lamps, the screen, the printed face. js/render3d.js shows them
+      // only on the car being driven or watched and on cars within a few metres of the camera)
+      if (p.G.index && p.G.index.count / 3 < 1500) (disp.fine = disp.fine || []).push(q);
+      spin.add(q);
     }
   }
   function buildWheel(spin, K, disp, mesh) {
@@ -2472,7 +2476,7 @@
     const grip = (MD && MD.grip) || [GRIP_X, -0.019, 0];
     // a car's own hand pose rests the hand on the handle (turned and moved in the hand's frame)
     const HP = MD && handPose(MD.id), settle = HP ? new THREE.Matrix4().makeBasis(...HP.rot.map(c => new THREE.Vector3(...c))).setPosition(...HP.off) : null;
-    return { group, pivot, spin, arms, grip, settle, steer: null, helmet, povOnly: inner.povOnly, disp, head, neck: NECK, hs: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, t: 0, ph: Math.random() * 6.28 } };
+    return { group, pivot, spin, arms, grip, settle, steer: null, helmet, povOnly: inner.povOnly, disp, swFine: disp.fine || [], head, neck: NECK, hs: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, t: 0, ph: Math.random() * 6.28 } };
   }
 
   // orient a unit-height mesh (Y axis) from a to b
