@@ -38,7 +38,7 @@ while (race.time < secs) {
   F1.Race.step(race, DT);
   for (const f of race.fx) if (f.type === 'wall' && f.power > 3) walls++;
   race.fx.length = 0;
-  const off = Math.abs(p.loc.d) > tr.hw + 1;
+  const off = Math.abs(p.loc.d) > tr.hwA[p.loc.i] + 1;
   if (off && !wasOff) offs++;
   wasOff = off;
   const head = Math.atan2(tr.ty[p.loc.i], tr.tx[p.loc.i]);

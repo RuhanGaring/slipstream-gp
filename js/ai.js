@@ -208,7 +208,7 @@
     if (past < tr.pit.len) return 1;
     return ease01(1 - Tracks.fwd(tr, s, tr.pit.sIn) / pitRun(tr));
   }
-  const pitTarget = (tr, j) => { const o = tr.pit.off[j]; return isNaN(o) ? tr.pit.side * (tr.hw - 1.8) : o; };
+  const pitTarget = (tr, j) => { const o = tr.pit.off[j]; return isNaN(o) ? tr.pit.side * (tr.hwA[j] - 1.8) : o; };
   function pitLaneV(tr) {
     const pit = tr.pit;
     if (pit.vLane) return pit.vLane;
@@ -339,7 +339,7 @@
     if (v) for (let i = 0; i < tr.N; i++) {
       const kmh = v[i] * 3.6;
       if (kmh <= KERB_V0) continue;
-      const cap = tr.hw + 0.45 - KERB_TRIM * Math.min(1, (kmh - KERB_V0) / (KERB_V1 - KERB_V0));
+      const cap = tr.hwA[i] + 0.45 - KERB_TRIM * Math.min(1, (kmh - KERB_V0) / (KERB_V1 - KERB_V0));
       if (E.L[i] > cap) E.L[i] = cap;
       if (E.R[i] > cap) E.R[i] = cap;
     }
@@ -419,7 +419,7 @@
   function plan(race, car, dt) {
     const b = car.brain, tr = race.track, i = car.loc.i;
     const lineOff = tr.line.off[i];
-    const lim = tr.hw - 1.25; // where another car's lane may be aimed for when passing
+    const lim = tr.hwA[i] - 1.25; // where another car's lane may be aimed for when passing
     // the corridor reaches out as far as the racing line does over the next stretch, so the
     // line is never trimmed where it uses a kerb (see Raceline.lineLimits), while a car
     // squeezed by another is not pushed past the asphalt where there is no kerb
@@ -438,7 +438,7 @@
     // in the wet, off the painted kerbs (near ice) and a metre clear of the edge: the car runs
     // wide on less grip, and a wheel on the grass or in the gravel there is a spin
     if (car.wetness > 0.05) {
-      const wl = tr.hw - 0.55 - P.wetEdge * Math.min(1, car.wetness * 1.5);
+      const wl = tr.hwA[i] - 0.55 - P.wetEdge * Math.min(1, car.wetness * 1.5);
       lo = Math.max(lo, -wl); hi = Math.min(hi, wl);
     }
     const v = Math.max(0, car.u);
@@ -590,7 +590,7 @@
         let straightNow = true;
         for (let q = 0; straightNow && q * tr.ds < 70; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 400) straightNow = false;
         if (straightNow && br.room > 40) {
-          const yl = b.yieldSide * Math.max(1.2, tr.hw - 2.4);
+          const yl = b.yieldSide * Math.max(1.2, tr.hwA[i] - 2.4);
           // (only into a lane nobody else is using or about to use)
           let free = true;
           for (let k = 0; k < b.near.length && free; k++) { const o = b.near[k]; if (o !== y && b.nds[k] > -30 && b.nds[k] < 20 && Math.abs(o.loc.d - yl) < 3) free = false; }
@@ -627,7 +627,7 @@
     if (b.mode === 'defend') {
       if (b.alongside && Math.sign(b.alongside.loc.d - car.loc.d) === b.defSide) b.mode = 'race';
       else if (b.defLat != null) { lo = Math.max(lo, b.defLat - 0.8); hi = Math.min(hi, b.defLat + 0.8); }
-      else if (b.defSide > 0) lo = Math.max(lo, tr.hw - 3.4); else hi = Math.min(hi, -(tr.hw - 3.4));
+      else if (b.defSide > 0) lo = Math.max(lo, tr.hwA[i] - 3.4); else hi = Math.min(hi, -(tr.hwA[i] - 3.4));
       // hold the inside until the braking point, then drive the corner normally
       const toZone = Tracks.fwd(tr, car.loc.s, b.defZone.s0);
       let bend = false;
@@ -775,14 +775,14 @@
     // (a car on its way to the pits too, until its last run to the entry: half the resets at
     // Bahia were cars on an in-lap)
     const toPit = b && b.pit && b.pit.phase === 'approach' && !car.inPit ? Tracks.fwd(tr, car.loc.s, tr.pit.sIn) : -1;
-    if (b && (!b.pit || toPit > pitRun(tr) + 40) && Math.abs(car.loc.d) < tr.hw + 1) {
+    if (b && (!b.pit || toPit > pitRun(tr) + 40) && Math.abs(car.loc.d) < tr.hwA[car.loc.i] + 1) {
       const e0 = car.loc.d - tr.line.off[i], e = lat - tr.line.off[j];
       const maxShift = 0.4 + 5 * look / Math.max(8, v);
       lat = tr.line.off[j] + U.clamp(e, e0 - maxShift, e0 + maxShift);
     }
     // back onto the road from the grass at a shallow angle, not straight for the line: on the
     // low grip out there a sharp turn back is a spin into the traffic
-    if (b && !car.inPit && Math.abs(car.loc.d) >= tr.hw + 1) lat = car.loc.d + U.clamp(lat - car.loc.d, -REJOIN * look, REJOIN * look);
+    if (b && !car.inPit && Math.abs(car.loc.d) >= tr.hwA[car.loc.i] + 1) lat = car.loc.d + U.clamp(lat - car.loc.d, -REJOIN * look, REJOIN * look);
     const px = tr.x[j] + tr.nx[j] * lat, py = tr.y[j] + tr.ny[j] * lat;
     const dx = px - car.x, dy = py - car.y;
     const ch = Math.cos(car.h), sh = Math.sin(car.h);
@@ -845,7 +845,7 @@
         const kl = tr.line.kap[i];
         if (Math.abs(kl) > 1 / 300) {
           const out = -Math.sign(kl);
-          const room = tr.hw - 0.9 - dNow * out, toward = b.dRate * out;
+          const room = tr.hwA[car.loc.i] - 0.9 - dNow * out, toward = b.dRate * out;
           // (only when it is running wide of the line: on the exit the line itself heads for the
           // outside kerb, and braking there for the planned drift out cost 60 km/h at Kestrel)
           const wideOf = (dNow - tr.line.off[i]) * out;
@@ -893,8 +893,8 @@
     const box = pit.boxS[car.team.idx];
     const toLimit = Tracks.fwd(tr, s, pit.limitIn);
     const inLimit = Tracks.inRange(tr, s, pit.limitIn, pit.limitOut);
-    const workLat = i => (isNaN(pit.off[i]) ? pit.side * (tr.hw - 2) : pit.off[i] + pit.side * 2.6);
-    const laneLat = i => (isNaN(pit.off[i]) ? pit.side * (tr.hw - 2) : pit.off[i] - pit.side * 1.8);
+    const workLat = i => (isNaN(pit.off[i]) ? pit.side * (tr.hwA[i] - 2) : pit.off[i] + pit.side * 2.6);
+    const laneLat = i => (isNaN(pit.off[i]) ? pit.side * (tr.hwA[i] - 2) : pit.off[i] - pit.side * 1.8);
     // A car at rest or facing backwards on its way in or out, spun by a touch on the entry road say.
     // drive() never runs for it, so without this it sits there for good and the field, which queues
     // behind a stopped car rather than call itself stuck, sits behind it and the race never ends.
@@ -1054,7 +1054,7 @@
     // running out of road on the exit: lift
     const kNow = tr.line.kap[i];
     // (past where the line itself goes: it may use the exit kerb on purpose)
-    if (Math.abs(kNow) > 1 / 400 && Math.sign(car.loc.d) === -Math.sign(kNow) && Math.abs(car.loc.d) > Math.max(tr.hw - 0.4, Math.abs(tr.line.off[i]) + 0.35)) vt = Math.min(vt, v * 0.96);
+    if (Math.abs(kNow) > 1 / 400 && Math.sign(car.loc.d) === -Math.sign(kNow) && Math.abs(car.loc.d) > Math.max(tr.hwA[i] - 0.4, Math.abs(tr.line.off[i]) + 0.35)) vt = Math.min(vt, v * 0.96);
 
     // follow / avoid: the nearest car ahead that sits in our lane (now or where we are heading)
     if (b.near) {
@@ -1068,7 +1068,7 @@
         if (o === b.hazard && Math.abs(o.loc.d - car.loc.d) > 2.4) continue; // round it already
         // where our own line takes us by the time we get there: a car beside our lane
         // now is in it if the line swings across before we reach it
-        const there = ds < 40 ? U.clamp(tr.line.off[o.loc.i], b.lo == null ? -tr.hw : b.lo, b.hi == null ? tr.hw : b.hi) : planLat;
+        const there = ds < 40 ? U.clamp(tr.line.off[o.loc.i], b.lo == null ? -tr.hwA[o.loc.i] : b.lo, b.hi == null ? tr.hwA[o.loc.i] : b.hi) : planLat;
         if ((Math.abs(o.loc.d - myLat) < side || Math.abs(o.loc.d - planLat) < side || Math.abs(o.loc.d - there) < side) && ds < bds) { blk = o; bds = ds; }
       }
       if (blk) {
@@ -1121,7 +1121,7 @@
       car.pitPlan = { compound: race.mandatory && new Set(car.tyreHist).size < 2 && !car.compound.wet ? (car.compound.id === 'S' ? 'M' : 'S') : car.compound.id };
     }
     // pit approach: get over to the pit side before the entry
-    const lo = b.lo == null ? -tr.hw : b.lo, hi = b.hi == null ? tr.hw : b.hi;
+    const lo = b.lo == null ? -tr.hwA[i] : b.lo, hi = b.hi == null ? tr.hwA[i] : b.hi;
     const LL = edgeOf(tr);
     // (each lap the driver's own line turns a little toward another shape)
     if (b.style) {
@@ -1156,7 +1156,7 @@
     }
     // recovering from an off: slow down until we are back on the asphalt, braking gently (on the
     // grass a full stop, wheels locked, with the car turning back, spun it)
-    if (Math.abs(car.loc.d) > tr.hw + 1.2 && !car.inPit) vt = Math.min(vt, Math.max(30, car.u - 5));
+    if (Math.abs(car.loc.d) > tr.hwA[i] + 1.2 && !car.inPit) vt = Math.min(vt, Math.max(30, car.u - 5));
     // look down the road for the hardest braking this approach needs (same modifiers
     // as the target speed: pace noise, line offset, damage, tyre condition)
     // (every P.horEvery steps: the answer moves slowly and this is the costliest part of driving)
@@ -1222,12 +1222,12 @@
     const wrongWay = Math.abs(U.wrapAngle(car.h - head)) > 1.9;
     // lost = well off the circuit (not merely far from the racing line: on a wide straight a
     // car passing on the other side is 12 m from it and perfectly fine)
-    const lost = Math.abs(car.loc.d) > tr.hw + 4;
+    const lost = Math.abs(car.loc.d) > tr.hwA[i] + 4;
     // (a car waiting in a queue, behind another that is stopped or crawling, is not stuck)
     const queued = car.speed < 2.5 && !wrongWay && !lost && b.ahead && b.gapAhead < 22 && b.ahead.speed < 5;
     if ((car.speed < 2.5 || wrongWay || lost) && !car.finished && !queued) b.stuckT += dt; else b.stuckT = Math.max(0, b.stuckT - dt);
     // a car stopped on the racing line is a hazard: clear it quickly
-    const onLine = Math.abs(car.loc.d) < tr.hw;
+    const onLine = Math.abs(car.loc.d) < tr.hwA[i];
     if (b.stuckT > (car.speed < 1.5 && onLine ? 1.2 : 3) && !b.helpOnly) { race.recover(car); b.stuckT = 0; }
   }
 

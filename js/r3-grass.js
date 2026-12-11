@@ -224,11 +224,11 @@
       // not gravel or tarmac run-off) comes from the rendered surfaces (surfaceMask)
       band(side, k => tr.barr[side][k] + 0.6, '#000');
       band(side, k => tr.barr[side][k] - 0.25, 'rgb(235,235,235)');
-      band(side, k => tr.hw + tr.kerbW + 0.15, '#000');
+      band(side, k => tr.hwA[k] + tr.kerbW + 0.15, '#000');
     }
     yield 'grass map';
     // the whole road and its kerbs, painted solid over the seam where the two sides meet
-    g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hw + tr.kerbW + 0.15);
+    g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hwA.reduce((m, v) => Math.min(m, v), tr.hw) + tr.kerbW + 0.15);
     g.beginPath();
     for (let i = 0; i <= tr.N; i++) { const k = i % tr.N; if (i) g.lineTo(X(tr.x[k]), Z(tr.y[k])); else g.moveTo(X(tr.x[k]), Z(tr.y[k])); }
     g.stroke();

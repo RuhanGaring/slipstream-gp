@@ -128,12 +128,12 @@
   // per point 2 m apart: curvature (left positive), minus the room on the left, the room on the
   // right (each plus the 1 m margin the network was trained with)
   function features(tr) {
-    const n = tr.N, x = tr.x, y = tr.y, geo = new Float32Array(n * 3), psi = new Float64Array(n), seg = new Float64Array(n), w = tr.hw + 1;
+    const n = tr.N, x = tr.x, y = tr.y, geo = new Float32Array(n * 3), psi = new Float64Array(n), seg = new Float64Array(n);
     for (let i = 0; i < n; i++) { const a = (i - 1 + n) % n, b = (i + 1) % n; psi[i] = Math.atan2(y[b] - y[a], x[b] - x[a]); seg[i] = Math.hypot(x[b] - x[i], y[b] - y[i]); }
     for (let i = 0; i < n; i++) {
       const a = (i - 1 + n) % n, b = (i + 1) % n; let dp = psi[b] - psi[a];
       while (dp > Math.PI) dp -= 2 * Math.PI; while (dp < -Math.PI) dp += 2 * Math.PI;
-      geo[i * 3] = dp / (seg[i] + seg[a]); geo[i * 3 + 1] = -w; geo[i * 3 + 2] = w;
+      geo[i * 3] = dp / (seg[i] + seg[a]); geo[i * 3 + 1] = -(tr.hwA[i] + 1); geo[i * 3 + 2] = tr.hwA[i] + 1;
     }
     return geo;
   }

@@ -36,7 +36,7 @@ for (const id of ids) {
     if (steps % 24 === 0) {
       dev.sample();
       for (const c of race.cars) {
-        const o = Math.abs(c.loc.d) > race.track.hw + 1.5 && !c.inPit;
+        const o = Math.abs(c.loc.d) > race.track.hwA[c.loc.i] + 1.5 && !c.inPit;
         if (o && !offState.get(c)) offs++;
         offState.set(c, o);
       }

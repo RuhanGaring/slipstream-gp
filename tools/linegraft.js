@@ -83,7 +83,7 @@ if (!isMainThread) {
       const ss = (s + L) % L, k = Math.round(ss / ds / st) % out.length, o = sm[ss];
       if (isNaN(o)) continue;
       const w = Math.min(1, (s - a) / ramp, (b - s) / ramp);
-      const lim = tr.hw - 0.6;
+      const lim = tr.hwA[(k * st) % tr.N] - 0.6;
       out[k] = +(arr[k] + (Math.max(-lim, Math.min(lim, o)) - arr[k]) * (0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, w)))).toFixed(3);
     }
     return out;

@@ -180,7 +180,7 @@
     for (const c of race.cars) {
       if (c === p || c.hidden || c.inPit) continue;
       const ahead = ((c.loc.s - p.loc.s) % L + L) % L, behind = L - ahead;
-      if (c.speed < 12 && !c.finished && ahead < 400 && Math.abs(c.loc.d) < hw + 2.5) stop = Math.min(stop, ahead);
+      if (c.speed < 12 && !c.finished && ahead < 400 && Math.abs(c.loc.d) < race.track.hwA[c.loc.i] + 2.5) stop = Math.min(stop, ahead);
       if (!c.retired && !c.finished && behind < 90 && c.dist - p.dist > L * 0.5) blue = true;
     }
     if (stop < 400) return 'YELLOW FLAG  ' + Math.round(stop / 10) * 10 + ' M';

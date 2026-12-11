@@ -61,7 +61,7 @@
     // (a tip already up goes as soon as the car is out or home: it sat under the RETIRED banner)
     if (S.cur) { S.t -= dt; if (S.t <= 0 || !on || p.retired || p.finished) { hide(); S.wait = GAP; } return; }
     if (!on || !race.green || p.retired || p.finished) return;
-    const tr = race.track, off = Math.abs(p.loc.d) > tr.hw + 1.2;
+    const tr = race.track, off = Math.abs(p.loc.d) > tr.hwA[p.loc.i] + 1.2;
     if (off && !S.wasOff) S.offs++;
     S.wasOff = off;
     // a spin counts as a bad moment too

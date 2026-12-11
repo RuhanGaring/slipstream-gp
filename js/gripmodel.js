@@ -42,8 +42,8 @@
       f[9] = 1 - R.kerbGrip(tr, i, off, kap);
       f[10] = tr.def && tr.def.style === 'street' ? 1 : 0;
       f[11] = (at(v, i + w5) - at(v, i - w5)) / (2 * w5 * ds);
-      f[12] = tr.hw;
-      f[13] = tr.hw - Math.abs(off);
+      f[12] = tr.hwA[i];
+      f[13] = tr.hwA[i] - Math.abs(off);
     }
     return out;
   }

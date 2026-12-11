@@ -13,7 +13,7 @@
 
   function computeLine(tr) {
     const N = tr.N;
-    const lim = tr.hw - 0.55; // car centre limit: outer wheels just onto the kerb
+    const hwA = tr.hwA; // car centre limit, hwA[i] - 0.55: outer wheels just onto the kerb
     const off = new Float64Array(N);
     const px = new Float64Array(N), py = new Float64Array(N);
     const strides = [24, 12, 6, 3, 2, 1];
@@ -25,7 +25,7 @@
           const a = (i - h + N) % N, b = (i + h) % N;
           const mx = (px[a] + px[b]) / 2, my = (py[a] + py[b]) / 2;
           const o = (mx - tr.x[i]) * tr.nx[i] + (my - tr.y[i]) * tr.ny[i];
-          off[i] = U.clamp(off[i] + (o - off[i]) * 0.9, -lim, lim);
+          off[i] = U.clamp(off[i] + (o - off[i]) * 0.9, 0.55 - hwA[i], hwA[i] - 0.55);
           px[i] = tr.x[i] + tr.nx[i] * off[i]; py[i] = tr.y[i] + tr.ny[i] * off[i];
         }
       }
@@ -34,7 +34,7 @@
     for (let pass = 0; pass < 3; pass++) {
       const o2 = new Float64Array(N);
       for (let i = 0; i < N; i++) o2[i] = (off[(i - 1 + N) % N] + 2 * off[i] + off[(i + 1) % N]) / 4;
-      for (let i = 0; i < N; i++) off[i] = U.clamp(o2[i], -lim, lim);
+      for (let i = 0; i < N; i++) off[i] = U.clamp(o2[i], 0.55 - hwA[i], hwA[i] - 0.55);
     }
     return lineFromOffsets(tr, off);
   }
@@ -65,8 +65,8 @@
       // keeps 1.45 m in from the edge, so the whole outer tyre stays inside the painted white
       // line even running a little wide; next to paved run-off or a street wall 0.55 m)
       const soft = side => { const t = tr.runT && tr.runT[side] ? tr.runT[side][i] : SURF.GRASS; return t === SURF.GRASS || t === SURF.GRAVEL; };
-      L[i] = under(tr.kerbL, i) ? tr.hw + over : tr.hw - (soft(0) ? 1.45 : 0.55);
-      R[i] = under(tr.kerbR, i) ? tr.hw + over : tr.hw - (soft(1) ? 1.45 : 0.55);
+      L[i] = under(tr.kerbL, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(0) ? 1.45 : 0.55);
+      R[i] = under(tr.kerbR, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(1) ? 1.45 : 0.55);
       // (and never so near a street's barrier that the car brushes it: half its width and a hand)
       if (tr.barr) { L[i] = Math.min(L[i], tr.barr[0][i] - 1.3); R[i] = Math.min(R[i], tr.barr[1][i] - 1.3); }
     }
@@ -83,7 +83,7 @@
   function kerbGrip(tr, i, o, kap) {
     const a = Math.abs(o), kb = o > 0 ? tr.kerbR[i] : tr.kerbL[i];
     if (!kb) return 1;
-    const fo = U.clamp((a + HALF_TRACK - tr.hw) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - tr.hw) / 0.35, 0, 1);
+    const fo = U.clamp((a + HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1);
     const h = tr.kerbH ? tr.kerbH[i] / 0.035 : 1;
     const inside = kap != null && Math.abs(kap) > 1 / 1500 && Math.sign(kap) === Math.sign(o);
     const share = kap == null || Math.abs(kap) <= 1 / 1500 ? 0.5 : inside ? 0.35 : 0.65;

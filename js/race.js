@@ -524,7 +524,7 @@
       let ds = c.loc.s - prevS; if (ds > tr.L / 2) ds -= tr.L; else if (ds < -tr.L / 2) ds += tr.L;
       dist += ds; prevS = c.loc.s;
       const i = c.loc.i, d = c.loc.d;
-      const off = Math.abs(d) - (tr.hw + THINK.offW);
+      const off = Math.abs(d) - (tr.hwA[i] + THINK.offW);
       if (off > 0) pen += THINK.offK * off * dt;
       const fL = barrierFace(tr, 1, i) - d, fR = barrierFace(tr, 0, i) + d, wall = Math.min(fL, fR);
       if (wall < 1.3) pen += (1.3 - wall) * 400 * dt;
@@ -578,7 +578,7 @@
     memInit(race, b);
     const NS = Math.ceil(tr.L / THINK.sec), si = Math.floor(c.loc.s / THINK.sec) % NS;
     if (!b.secBest || b.secBest.length !== NS) { b.secBest = new Float32Array(NS).fill(1e9); b.paceBest = Float32Array.from(b.paceMem); b.lineBest = Float32Array.from(b.lineMem); b.secI = si; b.secT0 = race.time; b.secDirty = true; }
-    if (b.gapAhead < 50 || b.alongside || b.hot || b.wideA != null || b.pit || c.inPit || Math.abs(c.loc.d) > tr.hw + 1 || !race.green) b.secDirty = true;
+    if (b.gapAhead < 50 || b.alongside || b.hot || b.wideA != null || b.pit || c.inPit || Math.abs(c.loc.d) > tr.hwA[c.loc.i] + 1 || !race.green) b.secDirty = true;
     if (si === b.secI) return;
     // (in practice, the laps the look-ahead explores on are not judged: the next lap, driven on what
     // was learned alone, is; so what is kept works without the look-ahead too)
@@ -609,7 +609,7 @@
     // crowd itself driving them, which raced twice the contacts below Legend)
     if (THINK.learn && !race.thinkOff && race.diff && race.diff.pace >= THINK.minPace) sectorClock(race, c);
     if (!THINK.on || race.thinkOff || !(race.diff && race.diff.pace >= THINK.minPace) || !race.green || c.isPlayer && !race.autoPlayer || c.finished || c.retired || c.incident || c.inPit || b.pit
-      || (race.sc && race.sc.state !== 'none') || Math.abs(c.loc.d) > race.track.hw + 1 || c.speed < 15) { b.think = null; b.paceF = 1; b.lineF = 0; return; }
+      || (race.sc && race.sc.state !== 'none') || Math.abs(c.loc.d) > race.track.hwA[c.loc.i] + 1 || c.speed < 15) { b.think = null; b.paceF = 1; b.lineF = 0; return; }
     if (b.think && race.time > b.thinkUntil) { b.think = null; b.paceF = 1; b.lineF = 0; }
     if (b.thinkT > race.time) return;
     // (cars near the one on screen think every THINK.di, the rest half as often: the cost is the field's)
@@ -1415,11 +1415,11 @@
   // an AI car that has crashed: brakes, runs off the road and stops there for good
   function incidentDrive(race, car, dt, control) {
     const tr = race.track, i = car.loc.i, sg = car.loc.d >= 0 ? 1 : -1;
-    control(race, car, () => sg * (tr.hw + 2.5), 0, dt);
+    control(race, car, () => sg * (tr.hwA[car.loc.i] + 2.5), 0, dt);
     car.ctl.throttle = 0; car.ctl.brake = Math.max(car.ctl.brake, 0.6);
     if (car.speed < 1.5 && !car.retired) {
-      if (Math.abs(car.loc.d) < tr.hw + 1.5) { // stopped on the track: it is pushed to the verge
-        const pt = Tracks.pointAt(tr, car.loc.s, sg * (tr.hw + 2.6));
+      if (Math.abs(car.loc.d) < tr.hwA[car.loc.i] + 1.5) { // stopped on the track: it is pushed to the verge
+        const pt = Tracks.pointAt(tr, car.loc.s, sg * (tr.hwA[car.loc.i] + 2.6));
         Car.place(car, pt[0], pt[1], car.h); Tracks.locate(tr, pt[0], pt[1], i, car.loc);
       }
       car.vx = car.vy = car.r = 0; car.retired = true;
@@ -1476,7 +1476,7 @@
         // a car that has stopped for good (no engine or a wheel gone) is out of the race
         if (c.dm.failed && c.speed < 1 && !c.retired && (c.isPlayer || c.incident)) {
           if (!c.incident) { c.retired = true; event(race, 'retire', c, 'RETIRED'); }
-          if (Math.abs(c.loc.d) < race.track.hw + 1) scTrigger(race, c);
+          if (Math.abs(c.loc.d) < race.track.hwA[c.loc.i] + 1) scTrigger(race, c);
         }
       }
       // (a broken wing is a stop for a new one; this is a car that can no longer be driven)
@@ -1495,7 +1495,7 @@
         if (c.assist.brakeHelp || c.assist.steerHelp) drivingHelp(race, c, dt);
         if (c.brain.pit && c.brain.pit.phase === 'approach') {
           const i = c.loc.i;
-          if (!isNaN(tr.pit.off[i]) && Tracks.fwd(tr, tr.pit.sIn, c.loc.s) < 150 && Math.abs(c.loc.d - tr.pit.off[i]) < tr.pit.lane / 2 + 1 && Math.abs(c.loc.d) > tr.hw - 1 && (!AI.canJoinLane || AI.canJoinLane(tr, c))) {
+          if (!isNaN(tr.pit.off[i]) && Tracks.fwd(tr, tr.pit.sIn, c.loc.s) < 150 && Math.abs(c.loc.d - tr.pit.off[i]) < tr.pit.lane / 2 + 1 && Math.abs(c.loc.d) > tr.hwA[i] - 1 && (!AI.canJoinLane || AI.canJoinLane(tr, c))) {
             c.brain.pit.phase = 'in'; c.inPit = true;
             event(race, 'pitentry', c, 'PIT LANE  AUTOPILOT ENGAGED');
           }
@@ -1505,7 +1505,7 @@
       if (c.isPlayer && race.sim && !c.inPit && !c.finished && !c.brain.pit) {
         const i = c.loc.i;
         const u = Tracks.fwd(tr, tr.pit.sIn, c.loc.s);
-        if (u < 140 && !isNaN(tr.pit.off[i]) && Math.abs(c.loc.d - tr.pit.off[i]) < tr.pit.lane / 2 && Math.abs(c.loc.d) > tr.hw + 1 && (!AI.canJoinLane || AI.canJoinLane(tr, c))) {
+        if (u < 140 && !isNaN(tr.pit.off[i]) && Math.abs(c.loc.d - tr.pit.off[i]) < tr.pit.lane / 2 && Math.abs(c.loc.d) > tr.hwA[i] + 1 && (!AI.canJoinLane || AI.canJoinLane(tr, c))) {
           c.brain.pit = { phase: 'in', service: 2.6, served: false };
           c.inPit = true;
           event(race, 'pitentry', c, 'PIT LANE  AUTOPILOT ENGAGED');
@@ -1526,7 +1526,7 @@
       const prevDist = c.dist;
       const hx = c.x, hy = c.y, hh = c.h;
       Car.step(c, tr, dt);
-      { const po = tr.pit.off[c.loc.i]; c.inLane = !isNaN(po) && Math.abs(c.loc.d - po) < tr.pit.lane / 2 + 0.3 && Math.abs(c.loc.d) > tr.hw + 0.8; }
+      { const po = tr.pit.off[c.loc.i]; c.inLane = !isNaN(po) && Math.abs(c.loc.d - po) < tr.pit.lane / 2 + 0.3 && Math.abs(c.loc.d) > tr.hwA[c.loc.i] + 0.8; }
       if ((!race.green || c.startSt === 'held') && race.mode !== 'tt') {
         // held on the grid (or on the clutch after lights out): revs build, the car does not creep
         c.x = hx; c.y = hy; c.h = hh; c.vx = c.vy = c.r = 0; c.gear = 1; c.revT = 0;

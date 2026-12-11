@@ -368,7 +368,7 @@
   const bakeRoad = (tr, root) => { const it = bakeRoadG(tr, root); for (;;) { const r = it.next(); if (r.done) return r.value; } };
   function* bakeRoadG(tr, root) {
     if (!R || !R.capabilities.isWebGL2 || !R.extensions.get('EXT_color_buffer_float')) return null;
-    const t0 = performance.now(), L = tr.L, NS = Math.min(8192, Math.ceil(L / 0.5)), ND = 48, half = tr.hw + 1.2, d0 = -half, dw = half * 2;
+    const t0 = performance.now(), L = tr.L, NS = Math.min(8192, Math.ceil(L / 0.5)), ND = 48, half = tr.hwA.reduce((m, v) => Math.max(m, v), 0) + 1.2, d0 = -half, dw = half * 2;
     // the grid's points on the road surface
     const P = new Float32Array(NS * ND * 4);
     for (let i = 0; i < NS; i++) {

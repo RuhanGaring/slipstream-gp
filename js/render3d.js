@@ -254,7 +254,8 @@
   function pitOuterOf(tr, k) {
     const pit = tr.pit, L2 = pit.lane / 2, full = Math.abs(pit.off[k]) + L2;
     const u = mod(k * tr.ds - pit.sIn, tr.L), t = U.smooth(Math.min(u, pit.len - u) / 50);
-    return Math.max(tr.hw, tr.hw + (full - tr.hw) * t);
+    const h = tr.hwA[k];
+    return Math.max(h, h + (full - h) * t);
   }
 
   // vertical faces along an offset path: inner face (and top + outer face when thick)
@@ -1542,10 +1543,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (three soft bands: full light over the track and run-off, a falling edge, the last spill)
     // (full light over the track and 15 m either side, a trace left 45 m out: on a real floodlit circuit
     // the lit ribbon drops to black within a few tens of metres of the barriers; a town's lamps reach less)
-    const reach = city ? 12 : 15;
-    g.filter = 'blur(' + Math.max(1, 12 * k) + 'px)'; stroke(main, 2 * tr.hw + reach * 6, 0.12);
-    g.filter = 'blur(' + Math.max(1, 8 * k) + 'px)'; stroke(main, 2 * tr.hw + reach * 4, 0.4);
-    g.filter = 'blur(' + Math.max(1, 4 * k) + 'px)'; stroke(main, 2 * tr.hw + reach * 2, 1);
+    const reach = city ? 12 : 15, hwMax = tr.hwA.reduce((m, v) => Math.max(m, v), 0);
+    g.filter = 'blur(' + Math.max(1, 12 * k) + 'px)'; stroke(main, 2 * hwMax + reach * 6, 0.12);
+    g.filter = 'blur(' + Math.max(1, 8 * k) + 'px)'; stroke(main, 2 * hwMax + reach * 4, 0.4);
+    g.filter = 'blur(' + Math.max(1, 4 * k) + 'px)'; stroke(main, 2 * hwMax + reach * 2, 1);
     if (tr.pit && tr.pit.off) {
       let run = [];
       for (let i = 0; i <= tr.N; i++) {
@@ -1564,7 +1565,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const hr = Math.max(1, hmax - hmin), cv2 = document.createElement('canvas'); cv2.width = cw; cv2.height = ch;
     const g2 = cv2.getContext('2d');
     g2.fillStyle = '#000'; g2.fillRect(0, 0, cw, ch); g2.lineCap = 'round';
-    for (const [bl, wid] of [[30, 2 * tr.hw + reach * 3.2], [8, 2 * tr.hw + reach * 1.2]]) {
+    for (const [bl, wid] of [[30, 2 * hwMax + reach * 3.2], [8, 2 * hwMax + reach * 1.2]]) {
       g2.filter = 'blur(' + Math.max(1, bl * k) + 'px)'; g2.lineWidth = Math.max(1, wid * k);
       const st = Math.max(1, Math.round(8 / tr.ds));
       for (let i = 0; i < tr.N; i += st) {
@@ -1592,9 +1593,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return true;
     };
     for (let i = 0, n = 0; i < tr.N; i += n % 2 ? step : 0, n++) {
-      const side = n % 2 ? 1 : -1, off = side * (tr.hw + (city ? 1.4 : 13 + rnd() * 6)), sj = city ? 0 : (rnd() - 0.5) * 14;
+      const side = n % 2 ? 1 : -1, off = side * (tr.hwA[i] + (city ? 1.4 : 13 + rnd() * 6)), sj = city ? 0 : (rnd() - 0.5) * 14;
       const p = Tracks.pointAt(tr, i * tr.ds + sj, off), c = Tracks.pointAt(tr, i * tr.ds + sj, 0); // (aimed straight across the track, so the lamps face the cars coming and going)
-      if (!clear(p[0], p[1], i, tr.hw + (city ? 2 : 9))) continue;
+      if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
       if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) continue; // (not in front of a TV camera)
       if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) continue;
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
@@ -1999,7 +2000,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const stroke = (pts, wid) => { if (pts.length < 2) return; g.lineWidth = Math.max(1, wid * k); g.beginPath(); pts.forEach((p, j) => (j ? g.lineTo((p[0] - x0) * k, (p[1] - z0) * k) : g.moveTo((p[0] - x0) * k, (p[1] - z0) * k))); g.stroke(); };
     const main = [];
     for (let i = 0; i <= tr.N; i++) { const q = i % tr.N; main.push([tr.x[q], tr.y[q]]); }
-    stroke(main, 2 * tr.hw + 0.6);
+    if (tr.hwA.every(v => v === tr.hw)) stroke(main, 2 * tr.hw + 0.6);
+    else for (let i = 0; i < tr.N; i++) stroke([main[i], main[i + 1]], 2 * tr.hwA[i] + 0.6);
     if (tr.pit && tr.pit.off) {
       let run = [];
       for (let i = 0; i <= tr.N; i++) {
@@ -2158,7 +2160,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const pitOuter = k => pitOuterOf(tr, k);
     const M = materials();
     const root = new THREE.Group();
-    const N = tr.N, hw = tr.hw, style = tr.def.style, th = F1.Render.THEMES[style];
+    const N = tr.N, hw = tr.hw, hwA = tr.hwA, style = tr.def.style, th = F1.Render.THEMES[style];
     const add = (geo, m, o = {}) => {
       if (!geo) return null;
       const mesh = new THREE.Mesh(geo, m);
@@ -2228,16 +2230,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // (beside the pit lane where it runs alongside the track, as it joins and leaves: the verge
           // starts past the lane; none where the pit wall stands between them, that is the pit's own)
           const po = side === pS ? tr.pit.off[k] : NaN, L2 = tr.pit.lane / 2;
-          if (!STREET && po === po && Math.abs(po) - L2 > tr.hw + kerbE[side][k] + 0.5) {
+          if (!STREET && po === po && Math.abs(po) - L2 > hwA[k] + kerbE[side][k] + 0.5) {
             // (where the pit wall stands between the track and the lane: the strip between them, level
             // from the track's edge to the lane's; it was the sunk ground, the main straight's edge
             // standing over it)
-            const e0 = tr.hw + Math.max(kerbE[side][k], runE[side][k]), o0 = Math.abs(po) - L2 - 0.02;
+            const e0 = hwA[k] + Math.max(kerbE[side][k], runE[side][k]), o0 = Math.abs(po) - L2 - 0.02;
             if (o0 - e0 < 0.15) { E[side][k] = NaN; continue; }
             E[side][k] = e0; out[side][k] = o0; meet[side][k] = Tracks.surfZ(tr, k, sg * o0) - 0.006;
             continue;
           }
-          const e = STREET ? tr.barr[side][k] + 0.2 : Math.max(tr.hw + Math.max(kerbE[side][k], runE[side][k]), po === po ? pitOuter(k) + 0.2 : 0); // (the lane as drawn: narrower where it peels off the track)
+          const e = STREET ? tr.barr[side][k] + 0.2 : Math.max(hwA[k] + Math.max(kerbE[side][k], runE[side][k]), po === po ? pitOuter(k) + 0.2 : 0); // (the lane as drawn: narrower where it peels off the track)
           // (10.5 m: a grid cell and a half past the last thing drawn, where the ground is the
           // terrain's own again, metres above or below it in a cutting or on a bank; the verge is the
           // slope between; never into another part of the lap)
@@ -2260,12 +2262,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               const dx = qx - tr.x[j], dz = qz - tr.y[j], al = dx * tr.tx[j] + dz * tr.ty[j];
               if (Math.abs(al) > 1.5 * tr.ds) return;
               const dlj = dx * tr.nx[j] + dz * tr.ny[j], sj = dlj > 0 ? 1 : 0, aj = Math.abs(dlj);
-              if (aj < tr.hw + Math.max(kerbE[sj][j], runE[sj][j])) hit = { j, dlj, sj, aj, al };
+              if (aj < hwA[j] + Math.max(kerbE[sj][j], runE[sj][j])) hit = { j, dlj, sj, aj, al };
             });
             if (hit) {
               o = Math.max(e, ad - 0.5);
-              const { j, sj, aj, al } = hit, dj = (sj ? 1 : -1) * Math.max(tr.hw, aj - 0.5);
-              meet[side][k] = Tracks.surfZ(tr, j, dj) + tr.dz[j] * al + (aj - 0.5 > tr.hw + kerbE[sj][j] && runE[sj][j] > 0 ? (tr.runT[sj][j] === SURF.GRAVEL ? -0.035 : -0.02) : 0);
+              const { j, sj, aj, al } = hit, dj = (sj ? 1 : -1) * Math.max(hwA[j], aj - 0.5);
+              meet[side][k] = Tracks.surfZ(tr, j, dj) + tr.dz[j] * al + (aj - 0.5 > hwA[j] + kerbE[sj][j] && runE[sj][j] > 0 ? (tr.runT[sj][j] === SURF.GRAVEL ? -0.035 : -0.02) : 0);
               break;
             }
           }
@@ -2337,7 +2339,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               if (dd < bd) { bd = dd; bi = q; }
               const al = dx * tr.tx[q] + dz * tr.ty[q];
               if (al > -1.5 * tr.ds && al < 1.5 * tr.ds) {
-                const dlq = dx * tr.nx[q] + dz * tr.ny[q], sq = dlq > 0 ? 1 : 0, rw = Math.max(runE[sq][q], kerbE[sq][q]), lim = STREET ? tr.barr[sq][q] + 0.2 : tr.hw + rw, aq = Math.abs(dlq);
+                const dlq = dx * tr.nx[q] + dz * tr.ny[q], sq = dlq > 0 ? 1 : 0, rw = Math.max(runE[sq][q], kerbE[sq][q]), lim = STREET ? tr.barr[sq][q] + 0.2 : hwA[q] + rw, aq = Math.abs(dlq);
                 if (aq < lim + cell + 0.5 && (STREET || !(sq === pS && !isNaN(tr.pit.off[q])))) cov = Math.min(cov, Tracks.surfZ(tr, q, (sq ? 1 : -1) * Math.min(aq, lim)) + al * tr.dz[q] - (runE[sq][q] > 0 && tr.runT[sq][q] === F1.SURF.GRAVEL ? 0.25 : 0.12));
                 // (the pit lane and its apron to the garage doors, likewise: a hillside stood through them)
                 const po = tr.pit.off[q];
@@ -2347,14 +2349,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             if (bi >= 0) {
               const dl = (x - tr.x[bi]) * tr.nx[bi] + (z - tr.y[bi]) * tr.ny[bi];
               const sag = bd > 3600 ? 0 : Math.min(0.9, 0.1 + Math.abs(tr.ddz[bi]) * cell * cell * 0.6 + Math.abs(tr.bank[bi]) * 2);
-              Wv[k] = bd < 3600 ? 1 - U.smooth((Math.abs(dl) - tr.hw) / 9) : 0;
-              hgrid.edge[k] = Math.abs(dl) - tr.hw; // metres from the edge of the tarmac
+              Wv[k] = bd < 3600 ? 1 - U.smooth((Math.abs(dl) - hwA[bi]) / 9) : 0;
+              hgrid.edge[k] = Math.abs(dl) - hwA[bi]; // metres from the edge of the tarmac
               hgrid.near[k] = (bi + 1) * (dl > 0 ? 1 : -1); // the nearest point of the lap, signed by the side (+ the driver's right)
               y -= sag * Wv[k];
               // (a town: the ground by the circuit stays at the road's level out past the barrier,
               // the cutting held by the retaining wall; an 8 m grid drawn up its face would show
               // as a ramp in front of the wall)
-              if (W2.town && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][bi] + 9) y = Math.min(y, Tracks.surfZ(tr, bi, Math.sign(dl) * Math.min(Math.abs(dl), tr.hw)) - 0.05);
+              if (W2.town && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][bi] + 9) y = Math.min(y, Tracks.surfZ(tr, bi, Math.sign(dl) * Math.min(Math.abs(dl), hwA[bi])) - 0.05);
               // A wide run-off (gravel, tarmac, grass ribbon) lies in the road's own plane; out across it a
               // rising hillside stood through it, in a staircase of turf or sand (9 m out the grid was no
               // longer sunk, and a gravel trap's ground went no more than 1.5 m under the terrain). The
@@ -2363,7 +2365,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               {
                 const sdr = dl > 0 ? 1 : 0, rw = runE[sdr][bi];
                 if (bd < 3600 && rw > 0) {
-                  const wr = 1 - U.smooth((Math.abs(dl) - tr.hw - rw - 0.5) / 3);
+                  const wr = 1 - U.smooth((Math.abs(dl) - hwA[bi] - rw - 0.5) / 3);
                   if (wr > 0) {
                     const under = Math.max(Tracks.surfZ(tr, bi, dl) - (tr.runT[sdr][bi] === F1.SURF.GRAVEL ? 0.25 : 0.12), y - 8);
                     if (y > under) y += (under - y) * wr;
@@ -2565,15 +2567,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (const [i0, i1] of runs(N, k => tr.runT[side][k] === t && inPit(side, k))) {
             const gw = k => runGw(side, t, i0, i1, k);
             // (a gravel trap begins beyond its tarmac strip, tr.runS, which is paved like the run-off)
-            const st = k => (t === SURF.GRAVEL && tr.runS && tr.runS[side][k] > 0 ? Math.min(hw + tr.runS[side][k], hw + gw(k)) : hw - 0.3);
-            const fa = k => (sg < 0 ? -(hw + gw(k)) : st(k));
-            const fb = k => (sg < 0 ? -st(k) : hw + gw(k));
+            const st = k => (t === SURF.GRAVEL && tr.runS && tr.runS[side][k] > 0 ? Math.min(hwA[k] + tr.runS[side][k], hwA[k] + gw(k)) : hwA[k] - 0.3);
+            const fa = k => (sg < 0 ? -(hwA[k] + gw(k)) : st(k));
+            const fb = k => (sg < 0 ? -st(k) : hwA[k] + gw(k));
             ribbon(acc, tr, i0, i1, fa, fb, (t === SURF.GRAVEL ? -0.035 : -0.02) - townSink, 10);
             // the strip itself, inside the trap (and a hand under its inner edge: no gap between them)
             if (t === SURF.GRAVEL && tr.runS) for (const [j0, j1] of runs(N, k => tr.runT[side][k] === t && tr.runS[side][k] > 0 && inPit(side, k))) {
               if (mod(j0 - i0, N) > mod(i1 - i0, N)) continue; // (each strip with its own trap)
-              const se = k => Math.max(hw, st(k) + 0.08);
-              ribbon(gs, tr, j0, j1, k => (sg < 0 ? -se(k) : hw - 0.3), k => (sg < 0 ? -hw + 0.3 : se(k)), -0.02, 10);
+              const se = k => Math.max(hwA[k], st(k) + 0.08);
+              ribbon(gs, tr, j0, j1, k => (sg < 0 ? -se(k) : hwA[k] - 0.3), k => (sg < 0 ? -hwA[k] + 0.3 : se(k)), -0.02, 10);
             }
           }
         }
@@ -2581,14 +2583,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // own tarmac, a hair above the gravel and the grass
         if (tr.esc && tr.esc.length) for (const [i0, i1] of runs(N, k => tr.escI[k] && tr.esc[tr.escI[k] - 1].side === side && inPit(side, k))) {
           const sp = k => Tracks.escSpan(tr, tr.esc[tr.escI[mod(k, N)] - 1], mod(k, N));
-          const mid = k => { const s = sp(k); return s ? (s[0] + s[1]) / 2 : sg * hw; };
+          const mid = k => { const s = sp(k); return s ? (s[0] + s[1]) / 2 : sg * hwA[mod(k, N)]; };
           ribbon(es, tr, i0, i1, k => { const s = sp(k); return s ? s[0] : mid(k); }, k => { const s = sp(k); return s ? s[1] : mid(k); }, -0.012 - townSink, 10);
         }
         // (modern venues had a teal band painted along every edge of the lap: no circuit is. The paint
         // goes where real ones put it, behind the kerbs at the corners: buildCornerDress)
         // street circuits: tarmac right up to the wall
         if (style === 'street') {
-          const fa = k => (sg < 0 ? -(tr.barr[0][k] + 0.2) : hw - 0.3), fb = k => (sg < 0 ? -hw + 0.3 : tr.barr[1][k] + 0.2);
+          const fa = k => (sg < 0 ? -(tr.barr[0][k] + 0.2) : hwA[k] - 0.3), fb = k => (sg < 0 ? -hwA[k] + 0.3 : tr.barr[1][k] + 0.2);
           if (Tg) { for (const [i0, i1] of runs(N, k => inPit(side, k))) ribbon(ta, tr, i0, i1, fa, fb, -0.025 - townSink, 10); }
           else ribbon(ta, tr, 0, N, fa, fb, -0.025 - townSink, 10);
         }
@@ -2602,7 +2604,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const sg = side ? 1 : -1;
           // (behind the kerb and the run-off as drawn: the decal must never lie over the paint, and it
           // lies on the verge, which is level with the track there)
-          const edge = k => hw + Math.max(kerbE[side][k], runE[side][k]) + 0.04;
+          const edge = k => hwA[k] + Math.max(kerbE[side][k], runE[side][k]) + 0.04;
           const yAt = (k, d) => tr.z[k] + Tracks.crossZ(tr, k, d) + 0.02;
           let prev = -1, len = 0, px = 0, pz = 0;
           for (let i = 0; i <= N; i++) {
@@ -2629,9 +2631,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const sg = side ? 1 : -1;
           for (const [i0, i1] of runs(N, k => tr.runT[side][k] === SURF.GRAVEL && inPit(side, k))) {
             const gw = k => runGw(side, SURF.GRAVEL, i0, i1, k);
-            const inner = k => (tr.runS && tr.runS[side][k] > 0 ? hw + Math.min(tr.runS[side][k], gw(k)) : NaN);
+            const inner = k => (tr.runS && tr.runS[side][k] > 0 ? hwA[k] + Math.min(tr.runS[side][k], gw(k)) : NaN);
             // (v runs 0 at the gravel's edge to 1 out over the ground; on either edge)
-            for (const [eOf, w0, w1, dy] of [[k => hw + gw(k), -0.25, 1.6, 0.025], [inner, 0.15, -1.1, 0.012]]) {
+            for (const [eOf, w0, w1, dy] of [[k => hwA[k] + gw(k), -0.25, 1.6, 0.025], [inner, 0.15, -1.1, 0.012]]) {
               let prev = -1, len = 0, px = 0, pz = 0;
               for (let i = i0; i <= i1; i++) {
                 const k = mod(i, N), e = eOf(k);
@@ -2677,7 +2679,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'b2477';
     {
       const a = new Acc();
-      ribbon(a, tr, 0, N, () => -hw, () => hw, 0, 9);
+      ribbon(a, tr, 0, N, k => -hwA[k], k => hwA[k], 0, 9);
       const ag = (yield* geoOf(a));
       // track coordinates for the wear shader (two vertices per sample, edge to edge):
       // distance along the lap, lateral offset, racing line offset, and the load there,
@@ -2687,7 +2689,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let k = 0; k < N; k++) { let m = 0; for (let q = -6; q <= look; q++) m = Math.max(m, Math.abs(tr.kap[(k + q + N) % N])); load[k] = Math.min(1, m * 55); }
         for (let i = 0; i <= N; i++) {
           const k = i % N, lo = tr.line ? tr.line.off[k] : 0;
-          trk.set([i * tr.ds, -hw, lo, load[k], i * tr.ds, hw, lo, load[k]], i * 8);
+          trk.set([i * tr.ds, -hwA[k], lo, load[k], i * tr.ds, hwA[k], lo, load[k]], i * 8);
         }
         ag.setAttribute('trk', new THREE.Float32BufferAttribute(trk, 4));
       }
@@ -2728,13 +2730,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         kapAhead[k] = a1; kapBehind[k] = b1;
       }
       const lineAt = k => (tr.line ? tr.line.off[k] : 0);
-      const hwm = hw - 0.05;
+      const hwm = hw - 0.05, hwmA = k => hwA[k] - 0.05;
       // one tyre's strip along a path given as (s, d) at t in 0..1, with an alpha profile
       const strip = (s0, len, dOf, w, alphaOf, step) => {
         // a point every 0.45 m on a short mark, up to every 2.2 m on the long gentle ones
         const n = Math.max(2, Math.ceil(len / (step || U.clamp(len / 22, 0.5, 3)))), base = mk.p.length / 3;
         for (let q = 0; q <= n; q++) {
-          const t = q / n, sq = s0 + t * len, d = U.clamp(dOf(t), -hwm, hwm), k = Math.round(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N;
+          const t = q / n, sq = s0 + t * len, k = Math.round(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, d = U.clamp(dOf(t), -hwmA(k), hwmA(k));
           const al = U.clamp(alphaOf(t), 0, 1);
           // (a mark narrows to a point at both ends, as a tyre comes on to and off its edge: at full
           // width to the last point they ended in a square cut, like a stamp)
@@ -2764,12 +2766,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (kind < 0.5) {
           // sweeping lines through the corners, crossing each other and the whole road: a car
           // off the line, sliding, catching it (thin and crisp, one tyre or a pair)
-          const k = pickK(), len = 18 + r() * 75, d0 = lineAt(k) + (r() * 2 - 1) * hw * 0.9, cross = (r() * 2 - 1) * hw * 1.3;
+          const k = pickK(), len = 18 + r() * 75, d0 = lineAt(k) + (r() * 2 - 1) * hwA[k] * 0.9, cross = (r() * 2 - 1) * hwA[k] * 1.3;
           const A1 = r() * 2.2, f1 = 0.3 + r() * 1.2, a0 = 0.22 + r() * 0.45, w = 0.14 + r() * 0.1, b = brk(ph, 25 + r() * 40);
           pair(k * tr.ds - len * r() * 0.6, len, t => d0 + cross * t * t * (3 - 2 * t) + A1 * Math.sin(t * f1 * 6.283 + ph), w, t => a0 * fade(t, 0.12, 0.2) * b(t), 1.55, r() < 0.55 ? one() : 0);
         } else if (kind < 0.62) {
           // spins: tight arcs scrubbed sideways, often out over the kerb
-          const k = pickK(), len = 8 + r() * 22, d0 = lineAt(k) + (r() * 2 - 1) * hw * 0.7, sweep = one() * (4 + r() * 7), a0 = 0.35 + r() * 0.35;
+          const k = pickK(), len = 8 + r() * 22, d0 = lineAt(k) + (r() * 2 - 1) * hwA[k] * 0.7, sweep = one() * (4 + r() * 7), a0 = 0.35 + r() * 0.35;
           pair(k * tr.ds, len, t => d0 + sweep * Math.pow(t, 1.6 + r() * 0.0), 0.16 + r() * 0.12, t => a0 * fade(t, 0.08, 0.2), 1.2 + r() * 0.6, r() < 0.4 ? one() : 0);
         } else if (kind < 0.74) {
           // lock-ups: into a braking zone (where a sharp bend lies ahead), straight and black
@@ -2783,7 +2785,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           pair(k * tr.ds, len, t => d0 + Math.sin(t * len / per * 6.283 + ph) * wav * (1 - t), W2.town ? 0.3 : 0.22 + 0.22 * ((ph * 3.71) % 1), t => a0 * U.smooth(t / (W2.town ? 0.04 : 0.12)) * Math.pow(1 - t, 1.3));
         } else if (kind < 0.95) {
           // long faint pairs wandering anywhere on the lap
-          const k0 = Math.floor(r() * N), len = 60 + r() * 220, d0 = lineAt(k0) + (r() + r() + r() - 1.5) * hw * 0.8, A1 = 0.6 + r() * 2.2, f1 = 0.6 + r() * 1.8, drift = (r() - 0.5) * hw;
+          const k0 = Math.floor(r() * N), len = 60 + r() * 220, d0 = lineAt(k0) + (r() + r() + r() - 1.5) * hwA[k0] * 0.8, A1 = 0.6 + r() * 2.2, f1 = 0.6 + r() * 1.8, drift = (r() - 0.5) * hwA[k0];
           const a0 = 0.07 + r() * 0.14, b = brk(ph, 30 + r() * 30);
           pair(k0 * tr.ds, len, t => d0 + drift * t + A1 * Math.sin(t * f1 * 6.283 + ph), W2.town ? 0.26 : 0.2 + 0.2 * ((ph * 5.3) % 1), t => a0 * fade(t, 0.15, 0.2) * b(t));
         } else {
@@ -2796,7 +2798,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // road: short curving single lines and pairs, faint to dark (each only 6 to 12 points)
       const scatter = Math.round(tr.L / (W2.town ? 28 : 7));
       for (let m = 0; m < scatter; m++) {
-        const k = Math.floor(r() * N), len = 3 + r() * r() * 30, d0 = (r() * 2 - 1) * hw, bend = (r() * 2 - 1) * (0.3 + r() * 3);
+        const k = Math.floor(r() * N), len = 3 + r() * r() * 30, d0 = (r() * 2 - 1) * hwA[k], bend = (r() * 2 - 1) * (0.3 + r() * 3);
         const a0 = 0.12 + r() * r() * 0.5, ph = r() * 6.283;
         pair(k * tr.ds, len, t => d0 + bend * t * t + Math.sin(t * 3 + ph) * 0.2, 0.13 + r() * 0.12, t => a0 * fade(t, 0.15, 0.25), 1.5, r() < 0.7 ? one() : 0, Math.max(0.6, len / 9));
       }
@@ -2837,8 +2839,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     {
       const pa = new Acc(true), white = col('#f2f3f4');
       if (!W2.town) {
-        ribbon(pa, tr, 0, N, () => -hw + 0.05, () => -hw + 0.32, 0.012, 9, white);
-        ribbon(pa, tr, 0, N, () => hw - 0.32, () => hw - 0.05, 0.012, 9, white);
+        ribbon(pa, tr, 0, N, k => -hwA[k] + 0.05, k => -hwA[k] + 0.32, 0.012, 9, white);
+        ribbon(pa, tr, 0, N, k => hwA[k] - 0.32, k => hwA[k] - 0.05, 0.012, 9, white);
       }
       const L2 = tr.pit.lane / 2;
       // the lane's two lines: the inner one only where the lane has left the track (it starts at the
@@ -2846,7 +2848,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // the drawn edge once it stands clear of the track's own edge line
       for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {
         const sdp = tr.pit.side > 0 ? 1 : -1, inn = k => Math.abs(tr.pit.off[k]) - L2;
-        const inL = (k, e) => (inn(k) < hw - 0.02 ? NaN : sdp * (inn(k) + e)), outL = (k, e) => (pitOuter(k) < hw + 0.35 ? NaN : sdp * (pitOuter(k) - e));
+        const inL = (k, e) => (inn(k) < hwA[mod(k, N)] - 0.02 ? NaN : sdp * (inn(k) + e)), outL = (k, e) => (pitOuter(k) < hwA[mod(k, N)] + 0.35 ? NaN : sdp * (pitOuter(k) - e));
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? inL(k, 0.05) : inL(k, 0.3)), k => (sdp > 0 ? inL(k, 0.3) : inL(k, 0.05)), 0.008, 9, white);
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? outL(k, 0.3) : outL(k, 0.05)), k => (sdp > 0 ? outL(k, 0.05) : outL(k, 0.3)), 0.008, 9, white);
       }
@@ -2876,11 +2878,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const yl = col('#d9b02a'), sdp = tr.pit.side > 0 ? 1 : -1, innerOf = k => tr.pit.off[k] - sdp * L2;
         let last = -1; for (let k = 0; k < N; k++) if (!isNaN(tr.pit.off[k]) && isNaN(tr.pit.off[(k + 1) % N])) last = k;
         if (last >= 0) {
-          let back = 0; while (back < N / 4 && !isNaN(tr.pit.off[mod(last - back - 1, N)]) && Math.abs(innerOf(mod(last - back - 1, N))) < hw + 0.3) back++;
-          const m = Math.round(240 / tr.ds), keep = sdp * (hw - 0.62), d0 = U.clamp(innerOf(mod(last - back, N)), -hw + 0.5, hw - 0.5), span = Math.max(1, back + Math.round(120 / tr.ds));
+          let back = 0; while (back < N / 4 && !isNaN(tr.pit.off[mod(last - back - 1, N)]) && Math.abs(innerOf(mod(last - back - 1, N))) < hwA[mod(last - back - 1, N)] + 0.3) back++;
+          const m = Math.round(240 / tr.ds), keep = sdp * (hwA[mod(last + Math.round(240 / tr.ds), N)] - 0.62), d0 = U.clamp(innerOf(mod(last - back, N)), -hwA[mod(last - back, N)] + 0.5, hwA[mod(last - back, N)] - 0.5), span = Math.max(1, back + Math.round(120 / tr.ds));
           const off = k => { const t = U.smooth(mod(k - last + back, N) / span); return d0 + (keep - d0) * t; };
           ribbon(pa, tr, last - back, last + m, k => off(k) - 0.1, k => off(k) + 0.1, 0.016, 9, yl);
-          quad((last + m) * tr.ds, (last + m) * tr.ds + 0.15, -hw + 0.3, hw - 0.3, white, 0.016);
+          quad((last + m) * tr.ds, (last + m) * tr.ds + 0.15, -hwA[mod(last + m, N)] + 0.3, hwA[mod(last + m, N)] - 0.3, white, 0.016);
         }
         // green paint a race lays on the run out of its slowest corners
         const green = col('#4f7168');
@@ -2888,7 +2890,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const out = c.k > 0 ? -1 : 1, sd = out > 0 ? 1 : 0, i0 = c.i + Math.round(8 / tr.ds), i1 = i0 + Math.round(30 / tr.ds), bad = k => !isNaN(tr.pit.off[mod(k, N)]) || W2.townGates.side[sd][mod(k, N)];
           let clear = true; for (let k = i0; k <= i1; k++) if (bad(k)) clear = false;
           if (!clear) continue;
-          const e = k => tr.barr[sd][k] + 0.1, f = k => Math.max(hw - 0.4, e(k) - 2);
+          const e = k => tr.barr[sd][k] + 0.1, f = k => Math.max(hwA[mod(k, N)] - 0.4, e(k) - 2);
           ribbon(pa, tr, i0, i1, k => (out > 0 ? f(k) : -e(k)), k => (out > 0 ? e(k) : -f(k)), 0.014, 9, green);
           for (let b = 0; b < 3; b++) { const t = (c.i - 34 / tr.ds) * tr.ds + b * 3.4, k0 = mod(Math.floor(t / tr.ds), N); if (bad(k0)) continue; const w = tr.barr[sd][k0]; quad(t, t + 0.4, out * (w - 3), out * w, green, 0.014); }
         }
@@ -2900,8 +2902,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         quad(g.s + 1.9, g.s + 2.9, g.d + 1.0, g.d + 1.15, white);
       }
       for (const z of tr.drs) for (const s of [z.act, z.det]) for (let k = 0; k < 8; k++) {
-        const d0 = -hw + (k + 0.25) * tr.w / 8;
-        quad(s, s + 0.2, d0, d0 + tr.w / 16, white);
+        const hs = hwA[mod(Math.round(s / tr.ds), N)], d0 = -hs + (k + 0.25) * 2 * hs / 8;
+        quad(s, s + 0.2, d0, d0 + 2 * hs / 16, white);
       }
       // the pit lane's speed limit, where it starts and ends: a white line across the lane (F1 Sporting
       // Regulations, art. 34), at the very places the race enforces it (tr.pit.limitIn, limitOut)
@@ -2928,9 +2930,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // chequered start line
       const ck = new Acc();
       const s0 = -0.8, s1 = 0.8;
-      for (const [s, v] of [[s0, 0], [s1, 1]]) for (const d of [-hw, hw]) {
+      const h0 = hwA[0];
+      for (const [s, v] of [[s0, 0], [s1, 1]]) for (const d of [-h0, h0]) {
         const q = Tracks.pointAt(tr, s, d);
-        ck.v(q[0], 0.014 + Tracks.groundAt(tr, q[0], q[1]), q[1], 0, 1, 0, (d + hw) / 6.4, v, null);
+        ck.v(q[0], 0.014 + Tracks.groundAt(tr, q[0], q[1]), q[1], 0, 1, 0, (d + h0) / 6.4, v, null);
       }
       ck.t(0, 1, 2); ck.t(1, 3, 2);
       add((yield* geoOf(ck)), std({ map: T.checker(), roughness: 0.6 }));
@@ -2985,12 +2988,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // (in a town an apron lies on the inside of a corner along the edge of the racing road, as at
         // a street circuit's apex, whatever the wall behind it does: the wall may stand back across a
         // junction's mouth or close in on it; the outside of a bend has only the kerb at the wall's foot)
-        const on = k => arr[k] && (!W2.town || (tr.kap[k] * sg > 1 / 45 && !folds(side, k, () => hw + kw, false)));
+        const on = k => arr[k] && (!W2.town || (tr.kap[k] * sg > 1 / 45 && !folds(side, k, i => hwA[i] + kw, false)));
         const trib = KP.tribute && !W2.town ? cornersOf(tr).filter(c => c.R < 160)[1] : null;
         for (const [i0, i1] of runs(N, on)) {
           if ((i1 - i0) * tr.ds < 6) continue;
           const tc = trib && Tracks.inRange(tr, trib.i * tr.ds, i0 * tr.ds, i1 * tr.ds) ? KP.tribute.map(col) : KC;
-          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hw; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : 0.75 * tr.ds, W2.town ? 5 : 9, tc);   // (blocks of 1.5 m, as cast kerbs are; they were 4 m)
+          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hwA[k]; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : 0.75 * tr.ds, W2.town ? 5 : 9, tc);   // (blocks of 1.5 m, as cast kerbs are; they were 4 m)
         }
         // a town's narrow painted kerb, 28 cm wide and 12 high, standing at the foot of the barrier
         if (W2.town) {
@@ -3018,8 +3021,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const c of cornersOf(tr)) {
           const sg = c.inS ? 1 : -1, ins = c.inS ? tr.kerbR : tr.kerbL;
           if (c.chicane && ins[c.i]) {
-            sweep((c.i - ms(11)) * tr.ds, (c.i + ms(11)) * tr.ds, (u, t) => sg * (hw + kw + 0.02 + u * 0.75 * t), rowP, 0.45, 2.5, row2);
-            for (const [o0, half] of [[1.05, 4.5], [2.4, 3]]) sweep((c.i - ms(half)) * tr.ds, (c.i + ms(half)) * tr.ds, (u, t) => sg * (hw + kw + o0 + u * 0.3 * t), sausP, 0.5, 0.6, SC);
+            sweep((c.i - ms(11)) * tr.ds, (c.i + ms(11)) * tr.ds, (u, t, k) => sg * (hwA[k] + kw + 0.02 + u * 0.75 * t), rowP, 0.45, 2.5, row2);
+            for (const [o0, half] of [[1.05, 4.5], [2.4, 3]]) sweep((c.i - ms(half)) * tr.ds, (c.i + ms(half)) * tr.ds, (u, t, k) => sg * (hwA[k] + kw + o0 + u * 0.3 * t), sausP, 0.5, 0.6, SC);
           }
           if (c.kind === 'fast') {
             const oS = 1 - c.inS, so = oS ? 1 : -1, out = oS ? tr.kerbR : tr.kerbL;
@@ -3028,7 +3031,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             for (let i = k0; i <= k1 + 1; i++) {
               const free = i <= k1 && !out[mod(i, N)] && isNaN(tr.pit.off[mod(i, N)]);
               if (free && a < 0) a = i;
-              if (!free && a >= 0) { if ((i - a) * tr.ds > 20) sweep(a * tr.ds, i * tr.ds, (u, t) => so * (hw + u * 1.25 * t), flatP, 1.0, 8); a = -1; }
+              if (!free && a >= 0) { if ((i - a) * tr.ds > 20) sweep(a * tr.ds, i * tr.ds, (u, t, k) => so * (hwA[k] + u * 1.25 * t), flatP, 1.0, 8); a = -1; }
             }
           }
         }
@@ -3246,7 +3249,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // (inside a tight bend the barrier stands close in and the cabin, 2.4 m behind it, came out on the
           // kerb of the road round the bend: nowhere nearer any part of the lap than its kerbs and 2.5 m)
           let clear = true;
-          tr.hash.near(x, z, 40, j => { if (Math.hypot(tr.x[j] - x, tr.y[j] - z) < tr.hw + tr.kerbW + 2.5) clear = false; });
+          tr.hash.near(x, z, 40, j => { if (Math.hypot(tr.x[j] - x, tr.y[j] - z) < tr.hwA[j] + tr.kerbW + 2.5) clear = false; });
           // (nor on the inside of a tight bend, where the wall comes in close and the cabin stood
           // at the apex kerb; the post moves to the outside, as a real one does)
           { let ins = 0; for (let q = -12; q <= 12; q++) ins = Math.max(ins, tr.kap[(i + q + N) % N] * sd); if (ins > 1 / 80) continue; }
@@ -3902,7 +3905,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     };
     const yRoad = (x, z) => roadY(tr, x, z);
     // the pit lane and its buildings take the ground beside the straight: no street is drawn there
-    const inPits = (x, z) => { const m = lap(x, z); return !!m && !isNaN(tr.pit.off[m.i]) && m.dl * tr.pit.side > tr.hw; };
+    const inPits = (x, z) => { const m = lap(x, z); return !!m && !isNaN(tr.pit.off[m.i]) && m.dl * tr.pit.side > tr.hwA[m.i]; };
     const unit = (x, z) => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
     const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
     const len = p => { let s = 0; for (let k = 1; k < p.length; k++) s += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); return s; };
@@ -4275,15 +4278,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (rg) { rg.setAttribute('trk', offLine(rg)); add(rg, M.asphalt); }
     yield 'tr 3933';
     {
-      const ap = new Acc(), pS = tr.pit.side > 0 ? 1 : 0, wd = (sd, k) => (sd === pS && !isNaN(tr.pit.off[k]) ? tr.hw + 0.3 : tr.barr[sd][k] + 0.6);
+      const ap = new Acc(), pS = tr.pit.side > 0 ? 1 : 0, wd = (sd, k) => (sd === pS && !isNaN(tr.pit.off[k]) ? tr.hwA[k] + 0.3 : tr.barr[sd][k] + 0.6);
       // (in two strips: one 0.6 m wide under the track's edge, then out to the wall. As one strip its
       // triangles spanned the whole street, their slope across it tilted off the track's own, and in
       // wedges every 2 m along the walls it stood above the track's edge and fought it)
-      const eo = tr.hw + 0.4;
-      ribbon(ap, tr, 0, N, k => -Math.max(wd(0, k), eo), () => -eo, -0.02, 9);
-      ribbon(ap, tr, 0, N, () => -eo, () => -tr.hw + 0.2, -0.02, 9);
-      ribbon(ap, tr, 0, N, () => tr.hw - 0.2, () => eo, -0.02, 9);
-      ribbon(ap, tr, 0, N, () => eo, k => Math.max(wd(1, k), eo), -0.02, 9);
+      const eo = k => tr.hwA[k] + 0.4;
+      ribbon(ap, tr, 0, N, k => -Math.max(wd(0, k), eo(k)), k => -eo(k), -0.02, 9);
+      ribbon(ap, tr, 0, N, k => -eo(k), k => -tr.hwA[k] + 0.2, -0.02, 9);
+      ribbon(ap, tr, 0, N, k => tr.hwA[k] - 0.2, k => eo(k), -0.02, 9);
+      ribbon(ap, tr, 0, N, k => eo(k), k => Math.max(wd(1, k), eo(k)), -0.02, 9);
       const ag = (yield* geoOf(ap));
       if (ag) { ag.setAttribute('trk', offLine(ag)); add(ag, M.asphalt); }
     }
@@ -5418,7 +5421,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return (tr._corners = C);
   }
   function buildCornerDress(tr, add, M, o) {
-    const N = tr.N, hw = tr.hw, ds = tr.ds, { kerbE, runE, VG, style } = o, modern = style === 'modern';
+    const N = tr.N, hw = tr.hw, hwA = tr.hwA, ds = tr.ds, { kerbE, runE, VG, style } = o, modern = style === 'modern';
     const ms = x => Math.round(x / ds), pS = tr.pit.side > 0 ? 1 : 0;
     const pitBad = new Uint8Array(N);
     for (let k = 0; k < N; k++) if (!isNaN(tr.pit.off[k])) for (let q = -10; q <= 10; q++) pitBad[mod(k + q, N)] = 1;
@@ -5437,7 +5440,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the surface beside the road at offset ad on a side, as drawn: run-off ribbon, verge or ground
     const runY = { [SURF.GRAVEL]: -0.035, [SURF.TARMAC]: -0.02, [SURF.GRASS]: -0.02 };
     const surfY = (side, k, ad, x, z) => {
-      const e = hw + runE[side][k];
+      const e = hwA[k] + runE[side][k];
       if (ad <= e && runE[side][k] > 0) return Tracks.surfZ(tr, k, (side ? 1 : -1) * ad) + (runY[tr.runT[side][k]] || -0.02);
       if (VG && VG.E[side][k] === VG.E[side][k] && ad >= VG.E[side][k] && ad <= VG.out[side][k]) return VG.at(k, side, ad, x, z, 0);
       return Tracks.groundAt(tr, x, z);
@@ -5488,7 +5491,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // (it narrows to a point at both ends, over 8 m)
         // (by k: the bands' runs count their indices from elsewhere round the loop)
         const gw = (i, k) => { const r = mod(k - i0, N); return want[side][k] * U.smooth(Math.min(1, Math.min(r, i1 - 1 - i0 - r) * ds / 8)); };
-        const a = (i, k) => hw + kerbE[side][k] - 0.03;
+        const a = (i, k) => hwA[k] + kerbE[side][k] - 0.03;
         if (modern) {
           strip(KP.strip === '#2f6a4f' ? pa : pw, side, i0, i1 - 1, a, gw, 0.007, GREEN); // (a red or blue strip worn reads as a smear)
           // the red and white bands beyond, out of the slower corners, where the run-off is wide enough
@@ -5521,7 +5524,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const top = Math.min(room - 2, 26);
         if (!(top > 6)) continue;
         const tri = i => (i <= ip ? (i - i0) / Math.max(1, ip - i0) : (i1 - i) / Math.max(1, i1 - ip));
-        const a = (i, k) => hw + Math.max(kerbE[oS][k], 0) + 0.25, w = i => top * U.smooth(U.clamp(tri(i), 0, 1));
+        const a = (i, k) => hwA[k] + Math.max(kerbE[oS][k], 0) + 0.25, w = i => top * U.smooth(U.clamp(tri(i), 0, 1));
         strip(pw, oS, i0, i1, a, (i, k) => w(i), 0.005, WEDGE);
         strip(pw, oS, i0, i1, (i, k) => a(i, k) + w(i), (i) => (w(i) > 0.3 ? 0.22 : 0), 0.006, YEL);
       }
@@ -5581,7 +5584,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const slot = Math.floor(rn() * slots), sg = p.oS ? 1 : -1;
           let prev = -1;
           for (let i = p.k0; i <= p.k1; i++) {
-            const k = mod(i, N), a0 = hw + kerbE[p.oS][k] + 2.5 + BANDW + 1.5, t = (i - p.k0) / (p.k1 - p.k0);
+            const k = mod(i, N), a0 = hwA[k] + kerbE[p.oS][k] + 2.5 + BANDW + 1.5, t = (i - p.k0) / (p.k1 - p.k0);
             // (read from the track: the name runs the way the cars go on the left, against it on the right)
             const u = (slot + 0.02 + 0.96 * (p.oS ? 1 - t : t)) / slots, base = lg.k;
             for (const [ad, v] of p.oS ? [[a0, 0], [a0 + 5, 1]] : [[a0 + 5, 1], [a0, 0]]) {
@@ -5629,8 +5632,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (dist > c.app - 20) return;
           const i = c.ti - ms(dist), k = mod(i, N);
           if (side === pS && pitBad[k]) return;
-          const ad = Math.min(hw + Math.max(kerbE[side][k], 0) + 3.5, tr.barr[side][k] - 1.1);
-          if (ad < hw + 3) return;
+          const ad = Math.min(hwA[k] + Math.max(kerbE[side][k], 0) + 3.5, tr.barr[side][k] - 1.1);
+          if (ad < hwA[k] + 3) return;
           const x = tr.x[k] + tr.nx[k] * sg * ad, z = tr.y[k] + tr.ny[k] * sg * ad, y = surfY(side, k, ad, x, z);
           // the board's own frame: f faces the oncoming cars, turned 10 degrees in toward the track;
           // r runs across its face (to the right as the driver sees it)
@@ -5884,7 +5887,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // outside every barrier of the lap, by 2 m
     const outside = (x, z) => {
       let ok = true;
-      tr.hash.near(x, z, 70, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 2 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 2) ok = false; if (Math.hypot(dx, dz) < tr.hw + 3) ok = false; });
+      tr.hash.near(x, z, 70, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 2 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 2) ok = false; if (Math.hypot(dx, dz) < tr.hwA[j] + 3) ok = false; });
       return ok;
     };
     const pS = tr.pit.side > 0 ? 1 : 0;
@@ -5970,7 +5973,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // clear of every barrier of the lap by m metres (and of the track itself)
     const clear = (x, z, m) => {
       let ok = true;
-      tr.hash.near(x, z, 90, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + m) ok = false; if (Math.hypot(dx, dz) < tr.hw + m + 2) ok = false; });
+      tr.hash.near(x, z, 90, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + m) ok = false; if (Math.hypot(dx, dz) < tr.hwA[j] + m + 2) ok = false; });
       if (ok && !isNaN(tr.pit.off[0])) { /* (the pit side is checked through the barrier, which stands beyond the lane) */ }
       return ok;
     };
@@ -6709,7 +6712,7 @@ void main() {
       for (let q = 0; q < Math.round(120 / tr.ds); q++) kk += tr.kap[(i + q) % tr.N];
       const side = kk > 0 ? 0 : 1, sg = side ? 1 : -1;
       // on a gantry just inside the barrier, high enough to see over fences and walls
-      const d = sg * Math.max(tr.hw + 2.5, tr.barr[side][i] - 2.5);
+      const d = sg * Math.max(tr.hwA[i] + 2.5, tr.barr[side][i] - 2.5);
       const cxp = tr.x[i] + tr.nx[i] * d, czp = tr.y[i] + tr.ny[i] * d;
       cams.push({ s: i * tr.ds, x: cxp, z: czp, y: 7.5 + (i * 7 % 4) + Tracks.groundAt(tr, cxp, czp) });
     }
@@ -7472,7 +7475,7 @@ void main() {
     const bar = tr.barr[out][L.hero.minI];
     if (tr.def.style === 'street') {
       // crane shot over the corner: the walls are too close for a trackside camera
-      const [hx, hz] = Tracks.pointAt(tr, L.apexS + 6 + t * 0.6, -side * (tr.hw - 1.2));
+      const [hx, hz] = Tracks.pointAt(tr, L.apexS + 6 + t * 0.6, -side * (tr.hwA[L.hero.minI] - 1.2));
       camera.position.set(hx, 7.5 - t * 0.25 + Tracks.groundAt(tr, hx, hz), hz);
       const ld = L.cars[0];
       C.look.set(ld.x, 0.6 + Tracks.groundAt(tr, ld.x, ld.y), ld.y); camera.lookAt(C.look);
@@ -7480,7 +7483,7 @@ void main() {
       setFov(U.clamp(2 * Math.atan(9 / dd) * 180 / Math.PI, 8, 45), dt, true);
       return;
     }
-    const [x, z] = Tracks.pointAt(tr, s, -side * Math.min(bar - 0.8, Math.max(tr.hw + 3, bar - 1.8)));
+    const [x, z] = Tracks.pointAt(tr, s, -side * Math.min(bar - 0.8, Math.max(tr.hwA[L.hero.minI] + 3, bar - 1.8)));
     camera.position.set(x, 1.4 + t * 0.12 + Tracks.groundAt(tr, x, z), z);
     const lead = L.cars[1] || L.cars[0];
     C.look.set(lead.x, 0.7 + Tracks.groundAt(tr, lead.x, lead.y), lead.y);

@@ -58,7 +58,7 @@ if (!isMainThread) {
           hold(); F1.Race.step(race, 1 / 240);
           for (const f of race.fx) if (f.type === 'wall') walls++;
           race.fx.length = 0;
-          if (Math.abs(c.loc.d) > tr.hw + 0.8) off += 1 / 240;
+          if (Math.abs(c.loc.d) > tr.hwA[c.loc.i] + 0.8) off += 1 / 240;
         }
         parentPort.postMessage({ t: race.time - t0, v: c.speed, walls, off });
       } else if (m.kind === 'lap') {

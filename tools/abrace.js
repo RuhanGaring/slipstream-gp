@@ -41,7 +41,7 @@ if (!isMainThread) {
     if (++n % 24 === 0) {
       dev.sample();
       // (off the track: the car's centre more than 1.5 m past the edge of the road, as tools/simrace.js counts it)
-      for (const c of race.cars) { const o = Math.abs(c.loc.d) > tr.hw + 1.5 && !c.inPit; if (o && !offState.get(c)) offs++; offState.set(c, o); }
+      for (const c of race.cars) { const o = Math.abs(c.loc.d) > tr.hwA[c.loc.i] + 1.5 && !c.inPit; if (o && !offState.get(c)) offs++; offState.set(c, o); }
     }
     if (n % 48 === 0 && race.green && race.time - race.startTime > 30) {
       const ord = race.order.filter(c => !c.retired && !c.inPit && !(c.brain && c.brain.pit)).map(c => c.id);

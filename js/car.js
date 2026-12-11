@@ -599,7 +599,7 @@
       mask |= 1 << w.surf;
       if (S.bump) kerb++;
       if (w.surf >= SURF.TARMAC && w.surf !== SURF.PIT) off++;
-      w.outside = Math.abs(dW) > tr.hw + 0.1 && w.surf !== SURF.PIT ? 1 : 0;
+      w.outside = Math.abs(dW) > tr.hwA[i0] + 0.1 && w.surf !== SURF.PIT ? 1 : 0;
       // road height relative to the plane through the car's contact point
       const h = Tracks.roadZ(tr, i0, along, dW, w.surf, c.loc.s + along);
       const plane = roadC + grade * along + bank * (dW - c.loc.d);

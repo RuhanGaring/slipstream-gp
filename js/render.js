@@ -71,8 +71,7 @@
           ch.miny = Math.min(ch.miny, q[1]); ch.maxy = Math.max(ch.maxy, q[1]);
         }
       }
-      const hw = tr.hw;
-      ch.asphalt = strip(() => -hw, () => hw);
+      ch.asphalt = strip(k => -tr.hwA[k], k => tr.hwA[k]);
       // run-off bands by surface, per side, as runs
       ch.gravel = new Path2D(); ch.tarmac = new Path2D(); ch.verge = new Path2D();
       for (const side of [0, 1]) {
@@ -156,9 +155,9 @@
     // start line, grid boxes, DRS lines, braking boards
     W.marks = new Path2D(); W.checker = [];
     {
-      const hw = tr.hw;
+      const hw = tr.hwA[0];
       // start / finish: chequered band
-      for (let r = 0; r < 2; r++) for (let k = 0; k < Math.ceil(tr.w / 0.8); k++) {
+      for (let r = 0; r < 2; r++) for (let k = 0; k < Math.ceil(2 * hw / 0.8); k++) {
         if ((k + r) % 2) continue;
         const d0 = -hw + k * 0.8, d1 = Math.min(hw, d0 + 0.8);
         const s0 = r * 0.8 - 0.8;
@@ -176,7 +175,7 @@
       for (const z of tr.drs) {
         for (const s of [z.act, z.det]) {
           for (let k = 0; k < 8; k++) {
-            const d0 = -hw + (k + 0.25) * tr.w / 8, d1 = d0 + tr.w / 16;
+            const hs = tr.hwA[Math.round(s / tr.ds) % tr.N], d0 = -hs + (k + 0.25) * 2 * hs / 8, d1 = d0 + 2 * hs / 16;
             const q1 = Tracks.pointAt(tr, s, d0), q2 = Tracks.pointAt(tr, s, d1);
             W.drsLines.moveTo(q1[0], q1[1]); W.drsLines.lineTo(q2[0], q2[1]);
           }
@@ -193,7 +192,7 @@
         [150, 100, 50].forEach((m, n) => {
           const s = (z.s0 - m + 40 + tr.L) % tr.L;
           const i = Math.floor(s / tr.ds) % tr.N;
-          const d = side * (tr.hw + tr.kerbW + 2.2);
+          const d = side * (tr.hwA[i] + tr.kerbW + 2.2);
           const [x, y, h] = Tracks.pointAt(tr, s, d);
           W.boards.push({ x, y, h, n: 3 - n });
           void i;
@@ -328,12 +327,16 @@
       }
     }
     // grandstands: along the main straight (opposite the pits) and at the slow and medium corners
-    const stands = [{ s: tr.L - 120, len: 180, side: -tr.pit.side }];
+    // (def.crowd, sixth-layout circuits: how built up the venue is. Real ones range from a few stands
+    // along the start and two corners (Spa, Imola) to stands all round the stadium sections and the
+    // main straight (Silverstone, COTA, Mexico City). Without it: as before, 12 stands at most)
+    const CR = tr.def.crowd || 'normal', lenK = CR === 'big' ? 1.5 : CR === 'sparse' ? 0.7 : 1, nMax = CR === 'big' ? 15 : CR === 'sparse' ? 6 : 12;
+    const stands = [{ s: tr.L - 120, len: 180 * lenK, side: -tr.pit.side }];
     for (const z of tr.brakeZones) if (z.vOut < 45) {
       let k = 0;
       const i0 = Math.floor(z.s1 / tr.ds);
       for (let q = -10; q < 20; q++) k += tr.kap[(i0 + q + tr.N) % tr.N];
-      stands.push({ s: z.s1 - 30, len: 90, side: k > 0 ? -1 : 1 });
+      stands.push({ s: z.s1 - 30, len: 90 * lenK, side: k > 0 ? -1 : 1 });
     }
     // Infield stands: where two parts of the lap pass 75 to 220 m apart with open ground between,
     // real circuits put a stand there that watches both (the Red Bull Ring's middle sector, Suzuka's
@@ -355,7 +358,7 @@
       W.infield = inf;
     }
     // (a town has room for a few temporary stands only: the start, and the three slowest corners)
-    for (const st of W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, 12)) {
+    for (const st of W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax)) {
       for (let s = st.s - st.len / 2; s < st.s + st.len / 2; s += 30) {
         const i = Math.floor(((s % tr.L) + tr.L) % tr.L / tr.ds) % tr.N;
         const side = st.side > 0 ? 1 : 0;

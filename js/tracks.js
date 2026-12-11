@@ -256,6 +256,25 @@
       kap[i] = U.wrapAngle(h2 - h1) / (2 * ds);
     }
     const w = def.width, hw = w / 2;
+    // The road's half width at every sample. A real circuit is not one width all the way round:
+    // measured on the surveys (E:/f1/env/variation), Sakhir runs 12 to 23 m (its start straight and
+    // first corner the widest), Monza 8 to 15, Monaco 8 to 13 (wide on the harbour front, narrow up
+    // the hill). def.widths, when a circuit has it, is a list of points [fraction of the lap, width in
+    // metres] in order round the lap: between two points the width eases from one to the next (two
+    // points of one width hold it). Without it the road is def.width all the way, as before.
+    const hwA = new Float64Array(N).fill(hw);
+    const WP = Array.isArray(def.widths) && def.widths.length ? def.widths : null;
+    if (WP) {
+      const n = WP.length;
+      for (let i = 0; i < N; i++) {
+        const f = i * ds / L;
+        // (the last point at or before f, round the lap)
+        let k = n - 1;
+        for (let q = 0; q < n; q++) if (WP[q][0] <= f) k = q;
+        const a = WP[k], b = WP[(k + 1) % n], span = ((b[0] - a[0]) % 1 + 1) % 1 || 1, t = (((f - a[0]) % 1 + 1) % 1) / span;
+        hwA[i] = Math.max(3.6, U.lerp(a[1], b[1], U.smooth(t)) / 2);
+      }
+    }
 
     // --- kerbs: anywhere the corner is tighter than ~300 m radius ---
     const kerbL = new Uint8Array(N), kerbR = new Uint8Array(N);
@@ -343,6 +362,11 @@
     // a car that runs wide puts its wheels on to paving first and the gravel is not dragged on to the
     // track. ours began at the white line. runS: where the strip ends, measured like runW from the edge.
     const runS = [new Float64Array(N), new Float64Array(N)];
+    // A circuit's run-off policy and room (sixth-layout circuits; older ones have neither and build as
+    // before): real circuits differ widely here, Monza and Suzuka gravel, Sakhir and Abu Dhabi paved,
+    // most a mix; the barrier stands 1 to 2 m out at Monaco, about 21 m at Monza, 33 at Sakhir.
+    // ROOM scales a corner's run-off depth and the barrier's distance beyond it.
+    const RO = def.runoff || null, ROOM = def.room || 1;
     for (let i = 0; i < N; i++) {
       for (let side = 0; side < 2; side++) {
         const sgn = side ? 1 : -1;
@@ -357,16 +381,23 @@
         if (def.style === 'street') {
           t = SURF.TARMAC; rw = 0.6; extra = 0;
         } else if (def.style === 'modern') {
-          if (outside) { t = SURF.TARMAC; rw = 14 + Math.min(26, absK[i] * 900); extra = 6; }
-          else { t = SURF.TARMAC; rw = 5; extra = fixedB || crowd[i] ? 8 : 3 + 16 * Math.pow(lie(i, side), 1.3); }
+          // (def.runoff 'mixed', sixth-layout circuits: gravel back on the outside of the fast
+          // corners, as Lusail and Yas Marina keep it, the slow ones paved)
+          if (outside && RO === 'mixed' && absK[i] > 1 / 260 && absK[i] < 1 / 90) { t = SURF.GRAVEL; rw = 12 + Math.min(26, absK[i] * 900) * ROOM; extra = 4 * ROOM; runS[side][i] = kb + 1.5; }
+          else if (outside) { t = SURF.TARMAC; rw = 14 + Math.min(26, absK[i] * 900) * ROOM; extra = 6 * ROOM; }
+          else { t = SURF.TARMAC; rw = 5; extra = fixedB || crowd[i] ? 8 * ROOM : 3 + 16 * Math.pow(lie(i, side), 1.3); }
         } else {
           if (outside && absK[i] > 1 / 260) {
+            // (def.runoff: 'tarmac' paves every trap, 'mixed' the slow corners' only, where the heavy
+            // braking is, as most circuits rebuilt since 2000 do; old circuits keep gravel)
+            const paved = RO === 'tarmac' || (RO === 'mixed' && absK[i] > 1 / 70);
             const st = 1.0 + 1.5 * lie(i * 3, side + 4);
-            t = SURF.GRAVEL; rw = (fixedB ? 0 : st) + 12 + Math.min(26, absK[i] * 900); extra = 4; runS[side][i] = kb + st;
-          } else { t = SURF.GRASS; rw = 4; extra = fixedB || crowd[i] ? 8 : 1 + 13 * Math.pow(lie(i, side), 1.4); }
+            if (paved) { t = SURF.TARMAC; rw = 12 + Math.min(26, absK[i] * 900) * ROOM; extra = 5 * ROOM; }
+            else { t = SURF.GRAVEL; rw = (fixedB ? 0 : st) + 12 + Math.min(26, absK[i] * 900) * ROOM; extra = 4 * ROOM; runS[side][i] = kb + st; }
+          } else { t = SURF.GRASS; rw = 4; extra = fixedB || crowd[i] ? 8 * ROOM : 1 + 13 * Math.pow(lie(i, side), 1.4); }
         }
         runT[side][i] = t; runW[side][i] = kb + rw;
-        barr[side][i] = hw + kb + rw + extra;
+        barr[side][i] = hwA[i] + kb + rw + extra;
       }
     }
     // Smooth barrier distance (max-filter then box blur) so walls run in long lines.
@@ -388,8 +419,8 @@
       const u = (s - pit.sIn + L) % L; // distance along the pit lane
       if (u > pit.len) continue;
       let o = pit.offset;
-      if (u < blend) o = U.lerp(hw - 1, pit.offset, U.smooth(u / blend));
-      else if (u > pit.len - blend) o = U.lerp(pit.offset, hw - 1, U.smooth((u - (pit.len - blend)) / blend));
+      if (u < blend) o = U.lerp(hwA[i] - 1, pit.offset, U.smooth(u / blend));
+      else if (u > pit.len - blend) o = U.lerp(pit.offset, hwA[i] - 1, U.smooth((u - (pit.len - blend)) / blend));
       pitOff[i] = o * pit.side;
     }
     // (where the lane joins or leaves on the inside of a tight bend it may not run out towards the
@@ -402,7 +433,7 @@
         const u = (i * ds - pit.sIn + L) % L;
         if (u >= blend && u <= pit.len - blend) continue;
         const c = insideK(i, pit.side);
-        if (c > 1e-4) { const lim = Math.max(hw - 1, 0.8 / c - pit.lane / 2 - 1); if (Math.abs(pitOff[i]) > lim) { pitOff[i] = lim * pit.side; cut = true; } }
+        if (c > 1e-4) { const lim = Math.max(hwA[i] - 1, 0.8 / c - pit.lane / 2 - 1); if (Math.abs(pitOff[i]) > lim) { pitOff[i] = lim * pit.side; cut = true; } }
       }
       // (and eases to that: no faster than 0.3 m sideways a metre)
       if (cut) for (let pass = 0; pass < 2; pass++) {
@@ -427,7 +458,7 @@
       if (isNaN(pitOff[i])) continue;
       const o = Math.abs(pitOff[i]);
       barr[ps][i] = Math.max(barr[ps][i], o + pit.lane / 2 + 1.0);
-      if (o > hw + pit.lane / 2 + 1.5) pitWall[i] = Math.min(o - pit.lane / 2 - 0.4, hw + 4.5);
+      if (o > hwA[i] + pit.lane / 2 + 1.5) pitWall[i] = Math.min(o - pit.lane / 2 - 0.4, hwA[i] + 4.5);
       runT[ps][i] = def.style === 'street' ? SURF.TARMAC : SURF.GRASS;
     }
     pit.wall = pitWall;
@@ -447,10 +478,10 @@
           const lat = (dx * nx[i] + dy * ny[i]) * sgn;
           if (lat <= 0) return;
           const half = lat / 2;
-          if (half < lim) lim = Math.max(hw + 1.2, half);
+          if (half < lim) lim = Math.max(hwA[i] + 1.2, half);
         });
         barr[side][i] = lim;
-        runW[side][i] = Math.min(runW[side][i], lim - hw - 0.5);
+        runW[side][i] = Math.min(runW[side][i], lim - hwA[i] - 0.5);
       }
     }
     // --- on the inside of a tight bend no wall stands out past two thirds of its radius ---
@@ -461,9 +492,9 @@
       for (let i = 0; i < N; i++) {
         const c = insideK(i, sgn);
         if (c <= 1e-4) continue;
-        const need = side === ps && !isNaN(pitOff[i]) ? Math.abs(pitOff[i]) + pit.lane / 2 + 0.3 : hw + 0.3;
+        const need = side === ps && !isNaN(pitOff[i]) ? Math.abs(pitOff[i]) + pit.lane / 2 + 0.3 : hwA[i] + 0.3;
         const lim = Math.max(need, 0.65 / c);
-        if (barr[side][i] > lim) { barr[side][i] = lim; runW[side][i] = Math.min(runW[side][i], lim - hw - 0.5); }
+        if (barr[side][i] > lim) { barr[side][i] = lim; runW[side][i] = Math.min(runW[side][i], lim - hwA[i] - 0.5); }
       }
     }
     // --- and a wall closes in on the road no faster than 0.7 m a metre ---
@@ -488,7 +519,7 @@
           if (Math.abs(dx * tx[i] + dy * ty[i]) > 25) return;
           const lat = (dx * nx[i] + dy * ny[i]) * sgn;
           if (lat <= 0) return;
-          if (lat / 2 < lim) lim = Math.max(hw + 1.2, lat / 2);
+          if (lat / 2 < lim) lim = Math.max(hwA[i] + 1.2, lat / 2);
         });
         barr[side][i] = lim;
       }
@@ -502,7 +533,7 @@
       for (let i = 0; i < N; i++) {
         // (the pit lane keeps the room it needs)
         if (side === ps && !isNaN(pitOff[i])) b[i] = Math.max(b[i], Math.min(keep[i], Math.abs(pitOff[i]) + pit.lane / 2 + 1.0));
-        if (b[i] < keep[i]) runW[side][i] = Math.min(runW[side][i], b[i] - hw - 0.5);
+        if (b[i] < keep[i]) runW[side][i] = Math.min(runW[side][i], b[i] - hwA[i] - 0.5);
       }
     }
     // the tarmac strip: only in front of gravel, easing to nothing over the trap's first and last 10 m
@@ -557,7 +588,7 @@
 
     const tr = {
       def, id: def.id, name: def.name, N, L, ds, x, y, tx, ty, nx, ny, kap,
-      w, hw, kerbL, kerbR, kerbW, kerbH, runT, runW, runS, barr, barrG, pit, sectors, drs, grid,
+      w, hw, hwA, kerbL, kerbR, kerbW, kerbH, runT, runW, runS, barr, barrG, pit, sectors, drs, grid,
       filletWarn: tt.warn, dir: tt.dir,
       corners: 0,
     };
@@ -613,7 +644,7 @@
         // (on the corner's outside, and only where that side is a trap)
         const side = a.k > 0 ? 0 : 1, sg = side ? 1 : -1;
         if (runT[side][a.i] !== SURF.GRAVEL) continue;
-        const w = Math.max(5, hw * 0.85), off = sg * hw * 0.35;
+        const w = Math.max(5, hwA[e0] * 0.85), off = sg * hwA[e0] * 0.35;
         const e = { side, ux: tx[e0], uy: ty[e0], ex: x[e0] + nx[e0] * off, ey: y[e0] + ny[e0] * off, len: 170, w };
         const id = tr.esc.push(e);
         for (let k = e0 - Math.round(10 / ds); k <= e0 + Math.round(240 / ds); k++) {
@@ -705,7 +736,7 @@
 
   // cross-slope with banking, tapering back to level beyond the kerbs
   function crossZ(tr, i, d) {
-    const E = tr.hw + tr.kerbW, b = tr.bank[i], ad = Math.abs(d);
+    const E = tr.hwA[i] + tr.kerbW, b = tr.bank[i], ad = Math.abs(d);
     if (ad <= E) return b * d;
     const e = Math.min(ad - E, 12);
     return Math.sign(d) * b * (E + e - e * e / 24);
@@ -714,7 +745,7 @@
   function kerbZ(tr, i, d) {
     const side = d > 0 ? tr.kerbR : tr.kerbL;
     if (!side[i]) return 0;
-    const e = Math.abs(d) - tr.hw;
+    const e = Math.abs(d) - tr.hwA[i];
     if (e < -0.05 || e > tr.kerbW) return 0;
     const kw = tr.kerbW, t = (e + 0.05) / (0.3 * kw + 0.05);
     return (tr.kerbH ? tr.kerbH[i] : 0.035) * Math.min(1, Math.max(0, t)) * (e > kw - 0.1 ? (kw - e) / 0.1 : 1);
@@ -826,8 +857,8 @@
     const side = d > 0 ? 1 : 0;
     const po = tr.pit.off[i];
     if (!isNaN(po) && Math.abs(d - po) < tr.pit.lane / 2) return SURF.PIT;
-    if (ad <= tr.hw) return SURF.ASPHALT;
-    const e = ad - tr.hw;
+    if (ad <= tr.hwA[i]) return SURF.ASPHALT;
+    const e = ad - tr.hwA[i];
     const kerb = side ? tr.kerbR[i] : tr.kerbL[i];
     if (kerb && e < tr.kerbW) return SURF.KERB;
     if (tr.escI && tr.escI[i] && e < tr.runW[side][i]) {
@@ -854,7 +885,7 @@
     lim(-px * e.uy + py * e.ux, -nx * e.uy + ny * e.ux, -e.w, e.w);
     // (only on the escape's own side, beyond the track and its kerb, inside the run-off)
     const sg = e.side ? 1 : -1, kb = (e.side ? tr.kerbR[i] : tr.kerbL[i]) ? tr.kerbW : 0;
-    const a0 = tr.hw + kb, a1 = tr.hw + tr.runW[e.side][i];
+    const a0 = tr.hwA[i] + kb, a1 = tr.hwA[i] + tr.runW[e.side][i];
     if (sg > 0) { lo = Math.max(lo, a0); hi = Math.min(hi, a1); } else { lo = Math.max(lo, -a1); hi = Math.min(hi, -a0); }
     return hi - lo > 0.3 ? [lo, hi] : null;
   }
