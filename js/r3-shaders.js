@@ -443,7 +443,7 @@
           '  float wxW = 1.0 - exp(-wxMm / 0.4); wxW = clamp(wxW * (1.0 + (0.44 * wxB + 0.16 * wxF) * (1.0 - wxW)), 0.0, 1.0);',
           '  float wxLv = clamp((wxMm - 0.35) / 2.05, 0.0, 1.0), wxSh = max(1.05 - 0.45 * wxLv, 1.25 - 5.45 * wxLv);',
           '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
-          '  float wxP = wxMm > 0.02 ? smoothstep(wxSh, wxSh + 0.035, wxRel) : 0.0;',
+          '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
           '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
           '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.58 * uWetDark.x + 0.2 * wxP), 0.05);',
           '#else',

@@ -2136,10 +2136,31 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const ln = []; for (let i = 0; i <= tr.N; i++) { const q = i % tr.N; ln.push(Tracks.pointAt(tr, q * tr.ds, tr.line.off[q])); }
       [[4.5, 85], [3.1, 170], [2.2, 255]].forEach(([w, v]) => { g.strokeStyle = 'rgb(0,' + v + ',0)'; stroke(ln, w); });
     }
-    if (rel) for (let i = 0; i < tr.N; i += Math.max(1, Math.round(3 / tr.ds))) {
-      const v = Math.round(rel[i] * 255); if (v < 8) continue;
-      const j = Math.min(tr.N, i + Math.max(1, Math.round(3 / tr.ds)));
-      g.strokeStyle = 'rgb(0,0,' + v + ')'; g.lineCap = 'butt'; stroke([main[i], main[j]], 2 * tr.hwA[i]); g.lineCap = 'round';
+    // b: where water stands, as the road's own shader works it out (R3_TRK in js/r3-shaders.js), so the
+    // reflections lie in the same puddles the road darkens and smooths (2026-12-13: they were blocks of
+    // 3 m with their own edge rule, and the mirror patches sat apart from the wet ones, looking laid on
+    // top of the road): the dips along the lap read as that shader reads its 1D texture (waterTexOf,
+    // linearly between texels), each track sample its own stroke, and the camber's water at the edges,
+    // 0.85 * smoothstep(0.66, 0.98, |offset| / half width), drawn on a canvas of its own (narrowest
+    // stroke last, so each pixel keeps the value of its own offset) and the larger of the two kept
+    if (rel) {
+      const n = Math.max(64, Math.min(2048, Math.ceil(tr.L / 3))), relAt = sx => { const f = sx / tr.L * n - 0.5, k0 = Math.floor(f), a = f - k0, r = q => rel[Math.floor((((q % n) + n) % n) / n * tr.N) % tr.N]; return r(k0) * (1 - a) + r(k0 + 1) * a; };
+      g.lineCap = 'butt';
+      for (let i = 0; i < tr.N; i++) {
+        const v = Math.round(relAt((i + 0.5) * tr.ds) * 255); if (v < 3) continue;
+        g.strokeStyle = 'rgb(0,0,' + v + ')'; stroke([main[i], main[i + 1]], 2 * tr.hwA[i] + 0.6);
+      }
+      g.lineCap = 'round';
+      const ec = document.createElement('canvas'); ec.width = cw; ec.height = ch;
+      const e = ec.getContext('2d'); e.fillStyle = '#000'; e.fillRect(0, 0, cw, ch); e.lineJoin = 'round'; e.lineCap = 'round';
+      const sm = x => { const t = Math.min(1, Math.max(0, (x - 0.66) / 0.32)); return t * t * (3 - 2 * t); };
+      const same = tr.hwA.every(v => v === tr.hw);
+      for (let x = 1.06; x >= 0.64; x -= 0.02) {
+        e.strokeStyle = 'rgb(0,0,' + Math.round(0.85 * sm(x) * 255) + ')';
+        const ln = (pts, wid) => { e.lineWidth = Math.max(1, wid * k); e.beginPath(); pts.forEach((p, j) => (j ? e.lineTo((p[0] - x0) * k, (p[1] - z0) * k) : e.moveTo((p[0] - x0) * k, (p[1] - z0) * k))); e.stroke(); };
+        if (same) ln(main, 2 * tr.hw * x); else for (let i = 0; i < tr.N; i++) ln([main[i], main[i + 1]], 2 * tr.hwA[i] * x);
+      }
+      g.drawImage(ec, 0, 0);
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
