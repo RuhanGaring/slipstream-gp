@@ -26,6 +26,13 @@
     // tone, and roughness
     uRdGain: { value: 5.5 }, uRdSat: { value: 0.3 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 },
     uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 },
+    // (2026-12-12, from road photos: the dust that lies along the road's edges, off the cars' paths, and the
+    // joints between the paver's lanes running along the lap with each lane's own shade)
+    uRdEdge: { value: 1 }, uRdLane: { value: 1 },
+    // the baked tyre marks (tools/marks_bake.py: R lock-ups, G corner paths, B wheelspin, A faint pairs, in
+    // racing-line coordinates, 128 m along by 16 m across) and where on the lap each kind lies
+    // (js/render3d.js markZones: braking, cornering, accelerating out of slow corners, one texel a sample)
+    uMarks: { value: null }, uZones: { value: null }, uZoneL: { value: 1 }, uRdMarks: { value: 1 },
     uKerbRidge: { value: 1 }, // the cast ridges across a circuit's kerbs, 0 on a town's flat ones
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     // Night: the circuit's floodlights (render3d.js time of day). uFloodMap holds, seen from above,
@@ -718,9 +725,11 @@
   // rubbered in, and tyre streaks run along the lap, densest on the line and heaviest where
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
   function asphaltWear(m, gain) {
-    if (!U.uRubber) U.uRubber = { value: F1.R3T.photo('rubber', 1, false) };
+    if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {
-      sh.vertexShader = 'attribute vec4 trk; varying vec4 vTrk;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrk = trk;');
+      // (vHw: the road's half width, its two edge vertices sit at -hw and +hw; none on the pit lane, whose
+      // line offset is 40 m out, nor on the run-off and side streets, offLine's lateral 11)
+      sh.vertexShader = 'attribute vec4 trk; varying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform sampler2D uZones; uniform float uZoneL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrk = trk; vHw = (abs(trk.z) > 20.0 || trk.y == 11.0) ? 1e4 : abs(trk.y);\n  vZone = texture2D(uZones, vec2(trk.x / uZoneL, 0.5)).rgb;');
       // (the circuit's traced sky shade on the racing road, js/r3-carshade.js bakeRoad: the sky
       // light and its reflection dimmed at the foot of walls, under bridges, between buildings;
       // side streets carry a lateral 11 m, outside the grid, and are left alone)
@@ -730,7 +739,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = 'varying vec4 vTrk;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           FAR_AVG,
@@ -751,14 +760,19 @@
           '  float aBreak = 0.55 + 0.45 * smoothstep(0.25, 0.8, wNoise(vec2(vTrk.y * 4.0, vTrk.x * 0.09)) * 0.65 + wNoise(vec2(vTrk.y * 13.0, vTrk.x * 0.3) + 9.0) * 0.35);',
           '  float aLoad = 0.3 + 0.7 * aW;',
           '  float aSkid = smoothstep(0.72, 0.95, wNoise(vec2(vTrk.y * 3.2, vTrk.x * 0.03) + 41.0)) * aW * aWide;',
-          // many separate tyre-track pairs, each a car's own path, baked (tools/rubber_bake.py)
-          '  float aMany = texture2D(uRubber, vec2(vTrk.x / 512.0, clamp(aL / 20.0 + 0.5, 0.01, 0.99))).r * 0.5;',
+          // the tyre marks, baked (tools/marks_bake.py) and laid where each kind belongs on the lap
+          // (vZone: braking, cornering, wheelspin). Many separate tyre-track pairs, each a car's own
+          // path, the faint ones (a) everywhere: what tools/rubber_bake.py's texture did, now from this one
+          '  vec4 aMk = texture2D(uMarks, vec2(vTrk.x / 128.0, clamp(aL / 16.0 + 0.5, 0.01, 0.99))) * step(abs(aL), 7.9);',
+          '  float aMany = aMk.a * 1.2;',
           // (aCirc: 1 on a circuit, 0 on a town's streets, which keep the faint rubber they had. On a
           // circuit the line is rubbered down the straights too: a band darker than the road, where it
           // was a paler one, the polished strip mirroring the sky more than the rubber darkened it)
           '  float aCirc = clamp((uRubK - 0.3) / 0.7, 0.0, 1.0);',
           '  float aRub = aTr * aBreak * (0.28 + 0.5 * aLoad) + aBand * (0.14 * aLoad + 0.08 * aCirc) + aWide * (0.1 + 0.05 * aCirc) + aWider * 0.05 + aSkid * 0.35 + aMany * (0.5 + 0.5 * aLoad);',
           '  diffuseColor.rgb *= (1.0 - clamp(aRub * uRubK * uRdRub, 0.0, 0.5));',
+          '  float aMkD = clamp((aMk.r * vZone.x + aMk.g * vZone.y + aMk.b * vZone.z) * uRdMarks * (0.55 + 0.45 * aCirc), 0.0, 0.8);',
+          '  diffuseColor.rgb *= 1.0 - aMkD;',
           '  float aMar = smoothstep(2.4, 4.5, abs(aL)) * (1.0 - smoothstep(0.0, 1.3, min(abs(vTrk.y) - 0.0, 20.0) * 0.0)) * (0.35 + 0.65 * aW) * smoothstep(0.45, 0.85, wNoise(vec2(vTrk.y * 5.0, vTrk.x * 0.35) + 3.0));',
           '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.32) * dot(diffuseColor.rgb, vec3(0.333)) * 3.0, clamp(aMar * 0.28 * uRubK * uRdMarb, 0.0, 1.0));',
           // A street that has been dug up and patched for decades: irregular repairs of darker,
@@ -769,10 +783,37 @@
           '  float pFw = max(fwidth(pN), 1e-4);',
           '  float pIn = smoothstep(0.615 - pFw, 0.615 + pFw, pN);',
           '  float pSeal = 1.0 - smoothstep(0.0, 0.006 + pFw, abs(pN - 0.615));',
-          '  diffuseColor.rgb *= mix(1.0, 0.82 + 0.08 * wNoise(pW * 0.35 + 3.0), pIn * uRdPatch) * (1.0 - clamp(0.45 * pSeal * uRdSeal, 0.0, 1.0));',
+          // (a circuit is resurfaced in rectangles, a lane or two wide and 6 to 24 m long, cut square
+          // along the lap and sealed round the cut, about one stretch in six: the round blobs above
+          // read as diamonds and lozenges on a circuit. Town streets keep them)
+          '  { float cL = floor(vTrk.x / 37.0), hR = fract(sin(cL * 12.9898 + 4.1) * 43758.5453);',
+          '    float h2 = fract(hR * 91.7), h3 = fract(hR * 53.3), h4 = fract(hR * 17.1), h5 = fract(hR * 7.7);',
+          '    float len = 6.0 + h3 * 18.0, xc = cL * 37.0 + 2.0 + h2 * (33.0 - len) + len * 0.5;',
+          '    vec2 dd = vec2(abs(vTrk.x - xc) - len * 0.5, abs(vTrk.y - (h4 - 0.5) * 5.0) - (1.7 + h5 * 1.8));',
+          '    float sd = max(dd.x, dd.y), sw = max(fwidth(sd), 1e-3), on = step(hR, 0.17) * step(0.5, aCirc) * step(0.5, abs(vTrk.x) + abs(vTrk.y));',
+          '    pIn = mix(pIn, on * (1.0 - smoothstep(-sw, sw, sd)), step(0.5, aCirc));',
+          '    pSeal = mix(pSeal, on * (1.0 - smoothstep(0.0, 0.04 + sw, abs(sd))) * (0.55 + 0.45 * wNoise(vTrk.xy * vec2(0.7, 2.0) + 17.0)), step(0.5, aCirc)); }',
+          '  diffuseColor.rgb *= mix(1.0, 0.82 + 0.08 * wNoise(pW * 0.35 + 3.0), pIn * uRdPatch) * (1.0 - clamp(0.3 * pSeal * uRdSeal, 0.0, 1.0));',
           '  diffuseColor.rgb *= 1.0 + uRdDrift * (0.12 * wNoise(pW * 0.012 + 11.0) - 0.06);',
+          // The paver lays a circuit in lanes about 4.4 m wide along the lap: each lane a shade of its own
+          // and a sealed joint between them, a thin dark line (off within 0.8 m of the edges). By the
+          // edges, where no car runs, dust settles: paler and warmer, broken up along the lap.
+          '  float eD = vHw - abs(vTrk.y);',
+          '  if (eD < 50.0) {',
+          '    float lq = vHw + vTrk.y - 1.5, lI = floor(lq / 4.4), lJ = abs(lq - 4.4 * floor(lq / 4.4 + 0.5)), lFw = max(fwidth(lq), 1e-4);',
+          '    float lLine = (1.0 - smoothstep(0.0, max(0.03, lFw), lJ)) * clamp(0.06 / lFw, 0.0, 1.0) * smoothstep(0.8, 1.2, eD) * (0.6 + 0.4 * wNoise(vec2(vTrk.x * 0.4, lI * 7.0)));',
+          '    diffuseColor.rgb *= (1.0 + uRdLane * (wNoise(vec2(lI * 13.0 + 5.0, vTrk.x * 0.004)) - 0.5) * 0.11) * (1.0 - 0.2 * uRdLane * lLine);',
+          '    float eN = wNoise(vec2(vTrk.x * 0.21, vTrk.y * 1.3) + 23.0);',
+          '    float eDust = (1.0 - smoothstep(0.1, 0.9 + 1.4 * eN, eD)) * (0.5 + 0.5 * eN);',
+          '    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.25, 1.16), clamp(eDust * uRdEdge, 0.0, 1.0));',
+          '  }',
         ].join('\n'))
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
+        // (the sky in the road: dry asphalt holds no picture of the clouds. At the road's own roughness,
+        // brought down on the polished line, the sky's reflection kept the cloud bands of an overcast
+        // sky as dark stripes across the road ahead; its reflection of the sky is read at least this
+        // blurred, the sun's sheen on the line keeps the road's roughness)
+        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, 0.9 ) )'))
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }
   // Kerbs, from close-up photos of modern circuits' kerbs: precast blocks painted in an anti-slip

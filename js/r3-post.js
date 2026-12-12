@@ -121,10 +121,18 @@
     'void main(){',
     '  float w = viewW(vUv);',
     '  if (w > uFar * 0.8) { gl_FragColor = vec4(1.0); return; }',
-    '  vec3 p = viewPos(vUv);',
-    '  vec3 dx1 = viewPos(vUv + vec2(uTexel.x, 0.0)) - p, dx2 = p - viewPos(vUv - vec2(uTexel.x, 0.0));',
-    '  vec3 dy1 = viewPos(vUv + vec2(0.0, uTexel.y)) - p, dy2 = p - viewPos(vUv - vec2(0.0, uTexel.y));',
-    '  vec3 n = normalize(cross(dot(dx1, dx1) < dot(dx2, dx2) ? dx1 : dx2, dot(dy1, dy1) < dot(dy2, dy2) ? dy1 : dy2));',
+    // (the surface's normal from the depth of the pixel and its neighbours, read at a depth texel's
+    // centre: this pass runs at half size, its pixel centres on the corners between depth texels,
+    // and on some rows the neighbour one texel away rounded to the same texel. A zero step made the
+    // normal nothing, the road read as fully occluded there: thin dark stripes across the road
+    // ahead, one every few rows. A step under a tenth of the larger one is never taken either)
+    '  vec2 uc = (floor(vUv / uTexel) + 0.5) * uTexel;',
+    '  vec3 p = viewPos(uc);',
+    '  vec3 dx1 = viewPos(uc + vec2(uTexel.x, 0.0)) - p, dx2 = p - viewPos(uc - vec2(uTexel.x, 0.0));',
+    '  vec3 dy1 = viewPos(uc + vec2(0.0, uTexel.y)) - p, dy2 = p - viewPos(uc - vec2(0.0, uTexel.y));',
+    '  float lx1 = dot(dx1, dx1), lx2 = dot(dx2, dx2), ly1 = dot(dy1, dy1), ly2 = dot(dy2, dy2);',
+    '  vec3 dx = (lx1 < lx2 && lx1 > 0.01 * lx2) || lx2 < 0.01 * lx1 ? dx1 : dx2, dy = (ly1 < ly2 && ly1 > 0.01 * ly2) || ly2 < 0.01 * ly1 ? dy1 : dy2;',
+    '  vec3 n = normalize(cross(dx, dy) + vec3(0.0, 0.0, 1e-12));',
     '  if (dot(n, p) > 0.0) n = -n;',
     // inside the cockpit a 1.5 m radius spans the whole tub and blacks it out: the radius shrinks
     // with distance under a couple of metres, so close surfaces keep only their own creases
@@ -859,7 +867,13 @@
     // a circuit's own grade (Q.grade, off by default): the black point set a little deeper,
     // saturation, and an S-curve on the display values for mid-tone contrast
     '  c = max(c - uGrade.z, 0.0) / (1.0 - uGrade.z);',
-    '  { float gL = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(gL + uGrade.y * (c - gL), 0.0); }',
+    // (the boost eases off as a colour nears the edge of the gamut, so it never clips a channel: at the
+    // owner's 1.6 a clear blue sky lost all its red and turned teal, 2026-12-12. sMax is the most this
+    // pixel takes before its lowest channel reaches zero; a soft minimum of the boost and 0.9 of that
+    // headroom leaves grass, kerbs and paint near their full boost and keeps the sky's own hue)
+    '  { float gL = dot(c, vec3(0.2126, 0.7152, 0.0722)), mn = min(c.r, min(c.g, c.b)), sg = uGrade.y;',
+    '    if (sg > 1.0) { float hd = max(0.9 * gL / max(gL - mn, 1e-5) - 1.0, 1e-4), k = sg - 1.0, k4 = k * k * k * k, h4 = hd * hd * hd * hd; sg = 1.0 + k * hd / pow(k4 + h4, 0.25); }',
+    '    c = max(gL + sg * (c - gL), 0.0); }',
     '  c = toSRGB(c);',
     // contrast about a low pivot (display values), so the lifted shadows stay lifted and the mids and highlights open up
     '  c = clamp((c - uPivot) * uContrast + uPivot, 0.0, 1.0);',
@@ -1124,7 +1138,7 @@
     // 5b. auto exposure: measure, then ease the stored multiplier toward the target
     let aeOn = 0;
     if (Q.autoExp > 0 && RT.ae && !aeMat.userData.broken) {
-      const a = aeMat.uniforms, speed = view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0;
+      const a = aeMat.uniforms, speed = Q.aeSnap ? 1 : view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0; // (aeSnap: a still-frame tool, E:/f1/env/studio, settles the meter at once on a paused race)
       a.tScene.value = src; a.tPrev.value = RT.ae[aeI].texture; a.uKey.value = Q.aeKey * aeNightK; a.uMin.value = Q.aeMin * aeNightK; a.uMax.value = Math.max(Q.aeMax * aeNightMax, Q.aeMin * aeNightK);
       a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter; a.uSkyW.value = Q.aeSky; a.tSunV.value = RT.sunv ? RT.sunv.texture : null; a.uSunAE.value = RT.sunv ? sunOn * Q.aeSun : 0;
       pass(aeMat, RT.ae[1 - aeI]); aeI = 1 - aeI; aeOn = Math.min(1, Q.autoExp);
@@ -1220,7 +1234,7 @@
   }
   // how wet the road is (0..1) and where the road is (see wetMask in js/render3d.js)
   function setWet(k, mask) { WET.k = k; WET.mask = mask || null; }
-  F1.R3Post = { setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
+  F1.R3Post = { _comp: () => compMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);

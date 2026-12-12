@@ -116,10 +116,11 @@
   const mats = {};
   E.material = (kind, std) => {
     if (mats[kind]) return mats[kind];
-    // (the far ring and the shrubs are lit by the cheaper Lambert model: no specular or sky
-    // reflection to work out on every leaf layer of a forest wall, where it would not show)
+    // (the mid and far rings and the shrubs are lit by the cheaper Lambert model: no specular or sky
+    // reflection to work out on every leaf layer of a forest wall, where it would not show; the mid
+    // ring too since the denser crowns of 2026-12-12, past 55 m a leaf's highlight is under a pixel)
     const o = { map: atlas, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true };
-    const m = kind === 'far' || kind === 'mid0' ? new THREE.MeshLambertMaterial(o) : std(Object.assign(o, { roughness: 0.88, envMapIntensity: 0.35, metalness: 0 }));
+    const m = kind === 'far' || kind === 'mid0' || kind === 'mid' ? new THREE.MeshLambertMaterial(o) : std(Object.assign(o, { roughness: 0.88, envMapIntensity: 0.35, metalness: 0 }));
     m.userData.patchExtra = patch(kind); m.userData.patchKey = 'eztree_' + kind;
     return (mats[kind] = m);
   };

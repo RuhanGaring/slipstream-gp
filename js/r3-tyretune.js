@@ -102,6 +102,9 @@
     { group: 'Road: wear', key: 'roadMarb', label: 'Marbles off the line (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdMarb' },
     { group: 'Road: wear', key: 'roadPatch', label: 'Repair patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdPatch' },
     { group: 'Road: wear', key: 'roadSeal', label: 'Tar seal round the patches (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 1, u: 'uRdSeal' },
+    { group: 'Road: wear', key: 'roadMarks', label: 'Tyre marks: braking, corners, wheelspin (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdMarks' },
+    { group: 'Road: wear', key: 'roadEdge', label: 'Dust along the edges (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdEdge' },
+    { group: 'Road: wear', key: 'roadLane', label: 'Paving lanes and their joints (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdLane' },
     { group: 'Road: wear', key: 'roadDrift', label: 'Slow drift of tone along the road (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, u: 'uRdDrift' },
     // the camera (js/r3-post.js): lens distortion, sensor noise, halation, glare and flare (keys cam*: kept out of the saved-values check)
     { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 1, q: 'camDist' },

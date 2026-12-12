@@ -290,7 +290,7 @@
   // (in steps: js/render3d.js builds it within its own steps, buildG; build does it in one go)
   function build(tr, W2, hg, extra, scn) { const it = buildG(tr, W2, hg, extra, scn); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   function* buildG(tr, W2, hg, extra, scn) {
-    if (tr.def.style !== 'park') return null;
+    if (tr.def.style !== 'park' && tr.def.look !== 'lonestar') return null; // (the Texan modern venue is mown grass)
     const pad = 40;
     const ext = { x0: hg.x0 + pad, z0: hg.z0 + pad, w: (hg.nx - 1) * hg.cell - 2 * pad, h: (hg.nz - 1) * hg.cell - 2 * pad };
     const geo = clumpGeometry();

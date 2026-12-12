@@ -57,7 +57,7 @@
     {
       id: 'ileverte', name: 'Circuit Île Verte', country: 'Canada', flag: 'CA', trees: 'broad',
       blurb: 'A lap of a river island. Long straights end in hard stops, a slow hairpin at the far end and a tight chicane on the way back.',
-      width: 15, style: 'park', look: 'ileverte', seed: 286, ed: 3,
+      width: 15, style: 'park', look: 'ileverte', seed: 286, ed: 4, walls: 1, // (ed 4: walled as Montreal, 2026-12-12; saved bests and ghosts from the open layout are not comparable)
       fixed: { style: 'park', seed: 286, cand: 0, v: 2 }, landmark: 'tower',
     },
     {
@@ -217,10 +217,50 @@
 
   const SURF = F1.SURF = { ASPHALT: 0, KERB: 1, TARMAC: 2, GRASS: 3, GRAVEL: 4, PIT: 5, WALL: 6 };
 
+  // A walled park circuit (def.walls, Montreal's island: 2026-12-12 owner and judges): a strip of grass
+  // 2.5 to 5 m wide, then a concrete wall topped by a fence, all round the lap; no gravel. Paved escape
+  // run-off is kept only on the outside of the slow corners (radius under 45 m: the hairpin, the first
+  // corner and the final chicane), as it stood. Applied after the frozen generator built the circuit:
+  // its ground was cut to the old walls and keeps them (barrG), the racing line and the AI's learned
+  // grip are measured inside the white lines and do not change. The physics reads runT and barr.
+  function walled(tr, def) {
+    if (!def.walls || !tr) return tr;
+    const N = tr.N, ds = tr.ds, kap = tr.kap, ps = tr.pit.side > 0 ? 1 : 0;
+    const keep = n => { const r = Math.round(n / ds), out = new Uint8Array(N);
+      for (let i = 0; i < N; i++) for (let side = 0; side < 2; side++) {
+        // the outside of a slow corner within 60 m ahead or 20 m behind: its escape run-off stays
+        let kk = 0; for (let k = -Math.round(20 / ds); k <= r; k++) { const v = kap[(i + k + N) % N]; if (Math.abs(v) > Math.abs(kk)) kk = v; }
+        if (Math.abs(kk) > 1 / 45 && Math.sign(kk) !== (side ? 1 : -1) && tr.runT[side][i] !== SURF.GRASS) out[i] |= 1 << side;
+      }
+      return out; };
+    const esc = keep(60), seed = (def.seed || 1) * 0.37;
+    for (let side = 0; side < 2; side++) {
+      const b = tr.barr[side], T = tr.runT[side], W = tr.runW[side], S = tr.runS[side], kb0 = side ? tr.kerbR : tr.kerbL;
+      const want = new Float64Array(N);
+      for (let i = 0; i < N; i++) {
+        if (esc[i] & (1 << side)) { T[i] = SURF.TARMAC; S[i] = 0; want[i] = b[i]; continue; }
+        const kb = kb0[i] ? tr.kerbW : 0, g = 2.5 + 2.5 * (0.5 + 0.5 * Math.sin(i * ds / 97 + seed + side * 1.7));
+        T[i] = SURF.GRASS; S[i] = 0; W[i] = kb + g; want[i] = tr.hwA[i] + kb + g + 0.6;
+        // (the pit lane keeps the room it needs)
+        if (side === ps && !isNaN(tr.pit.off[i])) want[i] = Math.max(want[i], Math.min(b[i], Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1.0));
+      }
+      // walls run in long lines and close in no faster than 0.7 m a metre, as the build's own
+      const m = 0.7 * ds;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (want[j] > want[i] + m) want[j] = want[i] + m; }
+        for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (want[i] > want[j] + m) want[i] = want[j] + m; }
+      }
+      for (let i = 0; i < N; i++) { b[i] = Math.min(b[i], want[i]); if (T[i] !== SURF.GRASS) W[i] = Math.min(W[i], b[i] - tr.hwA[i] - 0.5); else W[i] = Math.min(W[i], b[i] - tr.hwA[i] - 0.4); }
+    }
+    // escape roads ran across gravel traps that are gone
+    tr.esc = []; tr.escI = new Int16Array(N);
+    tr.walled = true;
+    return tr;
+  }
   function build(def) {
     // a premade generated circuit comes from the frozen generator its AI data was learned on
     // (v 2: the open circuits of layout version 5, js/trackgen2-fixed2.js)
-    if (def.fixed && def.fixed.v === 2 && F1.TrackGenFixed2) return F1.TrackGenFixed2.premade(def);
+    if (def.fixed && def.fixed.v === 2 && F1.TrackGenFixed2) return walled(F1.TrackGenFixed2.premade(def), def);
     if (def.fixed && !def.fixed.v && F1.TrackGenFixed) return F1.TrackGenFixed.premade(def);
     // a finished elevation-aware circuit comes from its generator, profile, ground and town
     if (def.gen2 && def.gen2.cand != null && F1.TrackGen2) return F1.TrackGen2.trackById(def.id);
