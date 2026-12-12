@@ -6,6 +6,7 @@ usage: python tools/perfbench.py OUT.json TRACK [TRACK ...]
        SECONDS     seconds measured per circuit (default 24, in 4 windows round the lap)
        PRESET      graphics preset (default high); auto quality and dynamic resolution are off
        VW, VH      viewport (default 1920x1080)
+       WX          weather: 'rain' at RAINLV (default 0.9), or any Race setup weather key
        SHOTS       a folder: also saves one paused frame per fixed view round the lap (free
                    camera at driver height), the same views every run, to compare builds by eye
 Timings are best compared by running builds alternately: other load on the machine moves the
@@ -21,6 +22,8 @@ SECS = float(os.environ.get('SECONDS', 24))
 PRESET = os.environ.get('PRESET', 'high')
 W, H = int(os.environ.get('VW', 1920)), int(os.environ.get('VH', 1080))
 SHOTS = os.environ.get('SHOTS')
+WX = os.environ.get('WX') or None
+RAINLV = float(os.environ.get('RAINLV', 0.9))
 WIN = 4
 
 
@@ -45,14 +48,14 @@ def bar(label):
     print(f'\r[{"#" * int(k * 30):<30}] {k * 100:5.1f}%  ETA {eta:5.0f}s  {label:<40}', end='', flush=True)
 
 
-START = r"""([t, P]) => {
+START = r"""([t, P, WX, LV]) => {
   localStorage.setItem('slip_seen', 'true');
   const G = __game.Game;
   G.settings.autoQ = false;
   Object.assign(G.settings.gfx, G.GFX_PRESETS[P], { preset: P, drs: false, fpsCap: 0 });
   G.settings.camera = 'chase';
   G.applySettings();
-  __game.quick({ flow: { track: t }, race: { laps: 30, difficulty: 4, field: 20, grid: 10 } });
+  __game.quick({ flow: Object.assign({ track: t }, WX ? { mode: 'sim' } : {}), race: Object.assign({ laps: 30, difficulty: 4, field: 20, grid: 10 }, WX ? { weather: WX, rainLv: LV } : {}) });
   // (circuit learning before the race is not what is measured)
   setInterval(() => { try { F1.LearnJob && F1.LearnJob.cancel(); } catch (e) {} }, 200);
 }"""
@@ -77,7 +80,7 @@ with sync_playwright() as p:
         pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
         pg.goto(f'http://127.0.0.1:{port}/index.html?t={time.time()}', timeout=120000)
         pg.wait_for_function('window.__game && window.__game.ready', timeout=120000)
-        pg.evaluate(START, [track, PRESET])
+        pg.evaluate(START, [track, PRESET, WX, RAINLV])
         pg.wait_for_function("t => { const G = __game.Game; return G.state === 'race' && G.race && G.race.track.id === t && G.race.green; }", arg=track, timeout=400000)
         pg.evaluate("() => { __game.Game.race.autoPlayer = true; F1.Perf.set(true); }")
         time.sleep(5)

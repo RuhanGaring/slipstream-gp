@@ -1370,7 +1370,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function applyWeather(wx, dt) {
     const B = state.base; if (!B) return;
-    const r = wx ? wx.rain : 0, w = wx ? wx.wet : 0, a = Math.min(1, dt * 1.5);
+    const r = wx ? wx.rain : 0, w = wx ? (wx.wetOff != null ? wx.wetOff : wx.wet) : 0, a = Math.min(1, dt * 1.5); // (off the line: the line's own water is the road shader's)
     state.rainS = (state.rainS || 0) + (r - (state.rainS || 0)) * a;
     state.wetS = (state.wetS || 0) + (w - (state.wetS || 0)) * a;
     const k = state.rainS, S3 = F1.R3S.U, tk = state.tunApplied || 0;
@@ -1418,10 +1418,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     S3.uWet.value = state.wetS;
-    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null);
+    waterUpdate(wx, dt);
+    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0);
     state.wxExp = 1 - 0.18 * gk;
-    if (state.wx) state.wx.update(k, camera, dt, clock, S3.uFogCol.value);
+    if (state.wx) {
+      state.wx.alphaK = SV('rainStreak', 1);
+      // (the drops are sized in the scene target's pixels)
+      const rh = F1.R3Post.Q.on && F1.R3Post.height ? F1.R3Post.height : renderer.getDrawingBufferSize(WX_RES).y;
+      state.wx.res = WX_RES.set(rh * camera.aspect, rh);
+      state.wx.update(k, camera, dt, clock, S3.uFogCol.value);
+    }
   }
+  const WX_RES = new THREE.Vector2(1280, 720);
   const WX_GREY = new THREE.Color(0.28, 0.3, 0.33), WX_WHITE = new THREE.Color(1, 1, 1), WX_C = new THREE.Color(), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
 
   // ---------- time of day ----------
@@ -2098,7 +2106,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // circuit, and a disposed geometry or texture would simply upload again if something still used it
   // Where the road is, seen from above (about a metre a texel): the wet-road reflections in the
   // post stack (js/r3-post.js) show only on it. Made the first time a circuit gets wet.
-  function wetMask(tr) {
+  function wetMask(tr, rel) {
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
     for (let i = 0; i < tr.N; i++) { x0 = Math.min(x0, tr.x[i]); x1 = Math.max(x1, tr.x[i]); z0 = Math.min(z0, tr.y[i]); z1 = Math.max(z1, tr.y[i]); }
     x0 -= 60; z0 -= 60; x1 += 60; z1 += 60;
@@ -2106,7 +2114,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
     const g = cv.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
-    g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.lineCap = 'round';
+    // r the road; g the racing line (the line's water share, which the cars clear, applies there); b where
+    // water stands along the lap (reliefOf): each channel drawn to its own maximum, so they keep apart
+    g.globalCompositeOperation = 'lighten';
+    g.strokeStyle = '#f00'; g.lineJoin = 'round'; g.lineCap = 'round';
     const stroke = (pts, wid) => { if (pts.length < 2) return; g.lineWidth = Math.max(1, wid * k); g.beginPath(); pts.forEach((p, j) => (j ? g.lineTo((p[0] - x0) * k, (p[1] - z0) * k) : g.moveTo((p[0] - x0) * k, (p[1] - z0) * k))); g.stroke(); };
     const main = [];
     for (let i = 0; i <= tr.N; i++) { const q = i % tr.N; main.push([tr.x[q], tr.y[q]]); }
@@ -2121,14 +2132,64 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       stroke(run, tr.pit.lane || 6);
     }
+    if (tr.line && tr.line.off) {
+      const ln = []; for (let i = 0; i <= tr.N; i++) { const q = i % tr.N; ln.push(Tracks.pointAt(tr, q * tr.ds, tr.line.off[q])); }
+      [[4.5, 85], [3.1, 170], [2.2, 255]].forEach(([w, v]) => { g.strokeStyle = 'rgb(0,' + v + ',0)'; stroke(ln, w); });
+    }
+    if (rel) for (let i = 0; i < tr.N; i += Math.max(1, Math.round(3 / tr.ds))) {
+      const v = Math.round(rel[i] * 255); if (v < 8) continue;
+      const j = Math.min(tr.N, i + Math.max(1, Math.round(3 / tr.ds)));
+      g.strokeStyle = 'rgb(0,0,' + v + ')'; g.lineCap = 'butt'; stroke([main[i], main[j]], 2 * tr.hwA[i]); g.lineCap = 'round';
+    }
     const tex = new THREE.CanvasTexture(cv);
     tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     return { tex, b: new THREE.Vector4(x0, z0, cw / k, ch / k) };
   }
+  // Where water stands on a circuit (0..1 a track sample): dips along the lap, the road lower than
+  // its surroundings over some 9 m (4 to 35 mm of sag), and a few broad shallow basins along it, as a
+  // real surface has. The edges, where the camber carries the water, are added in the shaders.
+  function reliefOf(tr) {
+    const N = tr.N, rel = new Float32Array(N), win = Math.max(1, Math.round(9 / tr.ds)), z = tr.z;
+    for (let i = 0; i < N; i++) {
+      let sag = 0;
+      if (z) { let m = 0; for (let q = -win; q <= win; q++) m += z[(i + q + N) % N]; sag = (m / (2 * win + 1) - z[i]) * 1000; }
+      const sx = i * tr.ds, bas = Math.max(0, Math.sin(sx * 0.019 + 1.3) * Math.sin(sx * 0.0061 + 0.4));
+      rel[i] = Math.max(U.clamp((sag - 4) / 31, 0, 1), 0.7 * bas * bas * bas);
+    }
+    return rel;
+  }
+  // the water on the track for the road's shader: r where it stands, g the racing line's share of the
+  // depth, sector by sector (js/race.js water), about one texel each 3 m of the lap
+  function waterTexOf(b, tr) {
+    if (b.waterTex) return b.waterTex;
+    const n = Math.max(64, Math.min(2048, Math.ceil(tr.L / 3))), d = new Uint8Array(n * 4), rel = b.relief || (b.relief = reliefOf(tr));
+    for (let i = 0; i < n; i++) { const k = Math.floor(i / n * tr.N) % tr.N; d[i * 4] = Math.round(rel[k] * 255); d[i * 4 + 1] = 255; d[i * 4 + 3] = 255; }
+    const t = new THREE.DataTexture(d, n, 1); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
+    return (b.waterTex = { tex: t, n, d, t: 0 });
+  }
+  function waterUpdate(wx, dt) {
+    const S3 = F1.R3S.U, tr = state.tr, b = tr && state.cache.get(tr.id);
+    if (!b) return;
+    const W = wx && wx.water, mm = W ? W.mm : (wx ? (wx.wetOff != null ? wx.wetOff : wx.wet || 0) * 2.3 : 0);
+    state.mmS = (state.mmS || 0) + (mm - (state.mmS || 0)) * Math.min(1, dt * 1.5);
+    const wt = waterTexOf(b, tr);
+    let la = 1;
+    if (W && W.line) {
+      let m = 0; for (let k = 0; k < W.line.length; k++) m += W.line[k]; la = m / W.line.length;
+      if ((wt.t -= dt) <= 0) {
+        wt.t = 0.25;
+        const L = W.line, ns = L.length, n = wt.n;
+        for (let i = 0; i < n; i++) { const f = i / n * ns - 0.5, k0 = Math.floor(f), a = f - k0; wt.d[i * 4 + 1] = Math.round(255 * (L[(k0 + ns) % ns] * (1 - a) + L[(k0 + 1) % ns] * a)); }
+        wt.tex.needsUpdate = true;
+      }
+    }
+    S3.uWaterTex.value = wt.tex; S3.uWaterP.value.set(tr.L, state.mmS, state.rainS || 0, la);
+    state.waterLine = la;
+  }
   function wetMaskNow() {
     const b = state.tr && state.cache.get(state.tr.id);
     if (!b) return null;
-    if (!b.wetMask) b.wetMask = wetMask(state.tr);
+    if (!b.wetMask) b.wetMask = wetMask(state.tr, b.relief || (b.relief = reliefOf(state.tr)));
     return b.wetMask;
   }
 
@@ -2164,6 +2225,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function dropBuilt(b) {
     if (b.wetMask) { b.wetMask.tex.dispose(); b.wetMask = null; }
+    if (b.waterTex) { b.waterTex.tex.dispose(); b.waterTex = null; }
     if (b.tunMask) { b.tunMask.tex.dispose(); b.tunMask = null; }
     if (b.root && b.root.userData.flood) { b.root.userData.flood.tex.dispose(); b.root.userData.flood = null; }
     if (b.roadSky) { b.roadSky.rt.dispose(); b.roadSky = null; }
@@ -7365,9 +7427,9 @@ void main() {
   // ---------- effects: smoke, dust, sparks, skid marks, debris ----------
   const fx = {};
   const PT_VS = [
-    'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale;',
+    'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale; varying float vW;',
     '#include <common>', '#include <logdepthbuf_pars_vertex>',
-    'void main(){ vC = rgba; vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+    'void main(){ vC = rgba; vec4 mv = modelViewMatrix * vec4(position, 1.0); vW = -mv.z;',
     '  vC.a *= smoothstep(size * 0.6, size * 0.6 + 6.0, -mv.z);', // fade puffs that would fill the lens
     // A point is drawn at least 2 pixels across. One smaller than that on screen (a 5 cm spark a
     // hundred metres off covers a twentieth of a pixel) keeps its true light by fading in
@@ -7377,20 +7439,25 @@ void main() {
     '  float ps = size * scale / -mv.z, pd = max(2.0, ps); vC.a *= min(1.0, ps * ps / (pd * pd));',
     '  gl_PointSize = pd; gl_Position = projectionMatrix * mv;', '#include <logdepthbuf_vertex>', '}'].join('\n');
   const PT_FS = [
-    'uniform sampler2D map; uniform float gain; varying vec4 vC;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
+    'uniform sampler2D map; uniform float gain; varying vec4 vC; varying float vW;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
+    // (drawn in the post stack's smoke layer, js/r3-post.js FXU, with no depth buffer: hidden by the
+    // scene's depth here, faded over the last metre so a puff meets the road softly)
+    'uniform sampler2D tDepth; uniform float uLogFar; uniform vec2 uFxRes; uniform float uFxSoft;',
+    'float fxW(vec2 uv){ float d = texture2D(tDepth, uv).x; return uLogFar < 0.0 ? -uLogFar / max(d, 1e-7) : exp2(d * uLogFar) - 1.0; }',
     // (colour and alpha kept in range: a spark past its life once came in with a negative colour,
     // which pow() turned into NaN, and a negative alpha, and the additive draw wrote a pixel
     // hundreds of times too bright, or below zero, onto the road; the bloom spread it into a
     // one-frame flash, yellow, white or green)
-    'void main(){', '#include <logdepthbuf_fragment>', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain, clamp(vC.a * a, 0.0, 1.0));',
+    'void main(){', '#include <logdepthbuf_fragment>', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
     '#include <colorspace_fragment>', '}'].join('\n');
+  const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
   function pointsLayer(n, additive) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('rgba', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
-      uniforms: { map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 } }, vertexShader: PT_VS, fragmentShader: PT_FS,
+      uniforms: Object.assign({ map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
@@ -7440,9 +7507,12 @@ void main() {
     fx.skidHead = 0; fx.skidN = 0;
   }
 
+  let SPRAY_K = 1.25;
   const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
   function updateFx(F, dt) {
     if (!F) return;
+    if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 1), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
+    SPRAY_K = SV('sprayLit', 1.25);
     // smoke / dust and sparks (the game owns the particles; we only draw them)
     const sm = fx.smoke.geometry.attributes, sp = fx.sparks.geometry.attributes;
     let ns = 0, nk = 0;
@@ -7450,12 +7520,14 @@ void main() {
       const f = Math.min(1, p.t / p.life); // (a particle can outlive its life by a step before it is removed)
       if (p.kind === 0 && ns < 1000) {
         const r = U.lerp(p.r0, p.r1, Math.sqrt(f));
-        sm.position.setXYZ(ns, p.x, (p.z || 0) + 0.25 + r * 0.45 + f * 1.4, p.y);
-        // grass and gravel dust is fine, low and brownish; tyre smoke is denser and grey
-        const dirt = p.col === '120,140,70' || p.col === '214,196,150';
+        sm.position.setXYZ(ns, p.x, (p.z || 0) + 0.25 + r * 0.45 + f * (p.up || 1.4), p.y);
+        // grass and gravel dust is fine, low and brownish; tyre smoke is denser and grey. Spray (p.up
+        // set, js/game.js spray) is water lit by the overcast sky: in photos of wet races it stands out
+        // pale against the wet road; drawn at the smoke's grey it was as dark as the road and unseen
+        const dirt = p.col === '120,140,70' || p.col === '214,196,150', wet = p.up != null;
         sm.size.setX(ns, r * (dirt ? 1.2 : 1.5));
-        const rgb = dirt ? DIRT_RGB : (p.rgb || (p.rgb = p.col.split(',').map(Number)));
-        sm.rgba.setXYZW(ns, rgb[0] / 255 * 0.8, rgb[1] / 255 * 0.8, rgb[2] / 255 * 0.8, p.a * (1 - f) * (dirt ? 0.5 : 0.55));
+        const rgb = dirt ? DIRT_RGB : (p.rgb || (p.rgb = p.col.split(',').map(Number))), lv = wet ? 0.8 * SPRAY_K : 0.8;
+        sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 : wet ? 0.8 : 0.55));
         ns++;
       } else if (p.kind === 1 && nk < 600) {
         sp.position.setXYZ(nk, p.x, (p.z || 0) + 0.12 + f * 0.3, p.y);
@@ -7464,11 +7536,11 @@ void main() {
         nk++;
       }
     }
-    fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
+    fx.smokeN = ns; fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
     if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = true; }
     if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = true; }
     const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(new THREE.Vector2()).y) * camera.projectionMatrix.elements[5] / 2;
-    fx.smoke.material.uniforms.scale.value = scale; fx.sparks.material.uniforms.scale.value = scale;
+    fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
 
     // skid marks: append what the game added since last frame
     if (F.skidN < fx.skidN) clearFx();
@@ -8635,6 +8707,15 @@ void main() {
     const exposure = state.lastExp = (state.exposure || 1) * Math.pow(2, GFX.ev || 0) * (state.wxExp || 1) * Math.pow(state.todExp || 1, 1 - tunK) * (state.todOn && camMode === 'cockpit' && (state.todExp || 1) > 2 ? 1.23 : 1) * (1 + tunOpen() * tunK);
     if (F1.R3Tyre && F1.R3Tyre.setIris) F1.R3Tyre.setIris(1 / (1 + tunOpen() * tunK));
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
+    // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in
+    // the scene without it. G.__fxInScene: the old way, for comparison)
+    const fxL = !!(F1.R3Post.Q.on && F1.R3Post.FXU && fx.smoke && !G.__fxInScene);
+    if (fx.smoke) {
+      if (!fx.layer) fx.layer = new THREE.Scene();
+      const want = fxL ? fx.layer : scene;
+      if (fx.smoke.parent !== want) want.add(fx.smoke);
+      fx.smoke.material.uniforms.uFxSoft.value = fxL ? 1 : 0;
+    }
     if (F1.R3Post.Q.on) {
       renderer.toneMapping = THREE.NoToneMapping;
       const mode = C.mode;
@@ -8654,6 +8735,7 @@ void main() {
         wheels: GFX.wheelBlur === false ? null : wheelsOf(o.cars || [], !(o.dt > 0)),
         lensRain: ['chase', 'tcam', 'nose', 'side', 'cockpit', 'helmet', 'far'].includes(mode) ? (state.rainS || 0) : 0,
         speed: o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0),
+        fx: fxL && fx.smokeN ? fx.layer : null,
       });
     } else {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;

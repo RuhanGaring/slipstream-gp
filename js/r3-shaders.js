@@ -72,6 +72,8 @@
     // lawn: xy the direction the mower laid the stripes, z stripe width (m), w stripe strength
     uLawn: { value: new THREE.Vector4(1, 0, 10, 0) },
     uWet: { value: 0 }, // how wet the road is, 0..1
+    uWaterTex: { value: null }, uWaterP: { value: new THREE.Vector4(1, 0, 0, 1) }, // (the water on the track: js/render3d.js waterUpdate; P: lap length, mm off the line, rain, the line's mean share)
+    uWetDark: { value: new THREE.Vector3(1, 0.3, 0.4) }, // (wet road: x how much darker than the old wet tone, y the least blur of the sky's reflection; F7 Road: rain)
     uRooms: { value: 1 }, // rooms behind town windows, 1 on, 0 off
     // the venue's turf map (render3d.js turfMap): r how dry the site is (0.5 neutral), g wear
     // beside the track, b metres from the tarmac edge (x4), a how much wheels and feet wear it into
@@ -421,13 +423,47 @@
       // a wet surface: darker, and glassy where water collects in puddles (low spots are
       // noise in world space), so the sky and the lights reflect in it
       const WF = [
-        'uniform float uWet; uniform vec2 uWetK;',
+        'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
         'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
       ].join('\n');
       sh.fragmentShader = WF + '\n' + sh.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4);\n  diffuseColor.rgb *= 1.0 - uWet * uWetK.x * (0.36 + 0.24 * wxP);')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, mix(roughnessFactor * 0.32, 0.03, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));');
+        .replace('#include <map_fragment>', ['#include <map_fragment>',
+          // The track's own asphalt (R3_TRK, js/r3-shaders.js asphaltWear: it has the track coordinates) reads the water
+          // on it (js/race.js water, 2026-12-12): the depth off the line (uWaterP.y, mm), the line's share of it here
+          // (uWaterTex g, from the cars clearing it), and where it stands (r: dips along the lap; the edges, where
+          // the camber carries it; broad and fine patches in the surface). Three stages, as wet asphalt goes:
+          // damp (darker, still matt, patchy), a film (the texture filled, glossy), standing water (puddles,
+          // a mirror), the deepest hollows filling first as the depth rises.
+          '#ifdef R3_TRK',
+          '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
+          '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
+          '  float wxMm = uWaterP.y * (1.0 - wxOn * (1.0 - wxQ.g));',
+          '  float wxB = wxN(vFogWorld.xz * 0.11) - 0.5, wxF = wxN(vFogWorld.xz * 0.43) - 0.5;',
+          '  float wxW = 1.0 - exp(-wxMm / 0.4); wxW = clamp(wxW * (1.0 + (0.44 * wxB + 0.16 * wxF) * (1.0 - wxW)), 0.0, 1.0);',
+          '  float wxLv = clamp((wxMm - 0.35) / 2.05, 0.0, 1.0), wxSh = max(1.05 - 0.45 * wxLv, 1.25 - 5.45 * wxLv);',
+          '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
+          '  float wxP = wxMm > 0.02 ? smoothstep(wxSh, wxSh + 0.035, wxRel) : 0.0;',
+          '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
+          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.58 * uWetDark.x + 0.2 * wxP), 0.05);',
+          '#else',
+          '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
+          '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (0.36 + 0.24 * wxP), 0.05);',
+          '#endif'].join('\n'))
+        .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
+          '#ifdef R3_TRK',
+          // (damp: toward 0.36; under a film 0.08 and a little rougher in rain, the drops pitting it; standing water near a mirror)
+          '  roughnessFactor = mix(roughnessFactor, 0.36, smoothstep(0.05, 0.5, wxW) * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.08 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.03 + 0.035 * uWaterP.z, wxP);',
+          '#else',
+          '  roughnessFactor = mix(roughnessFactor, mix(roughnessFactor * 0.32, 0.03, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
+          '#endif'].join('\n'))
+        .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
+          // (the water fills the stones: the surface's bumps go flat in puddles and mostly under a film)
+          '#if defined( R3_TRK ) && !defined( FLAT_SHADED )',
+          '  normal = normalize(mix(normal, normalize(vNormal) * faceDirection, clamp(0.9 * wxP + 0.45 * wxFilm * wxW, 0.0, 1.0)));',
+          '#endif'].join('\n'));
     }
     if (ao) {
       // skylight occlusion near the road: height above the car's own ground (the mesh's origin
@@ -739,7 +775,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = 'varying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           FAR_AVG,
@@ -811,8 +847,10 @@
         // (the sky in the road: dry asphalt holds no picture of the clouds. At the road's own roughness,
         // brought down on the polished line, the sky's reflection kept the cloud bands of an overcast
         // sky as dark stripes across the road ahead; its reflection of the sky is read at least this
-        // blurred, the sun's sheen on the line keeps the road's roughness)
-        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, 0.9 ) )'))
+        // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
+        // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
+        // glassy film took an even blur of the whole bright sky at full strength and the track went white)
+        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, uWetDark.y, wxK ), 0.08, wxP ) ) ) * mix( 1.0, uWetDark.z, wxK )'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }

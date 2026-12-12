@@ -708,15 +708,20 @@
     fxZ = c.zRoad || 0;
     const k = Math.min(1, (wet - 0.08) * 1.4) * Math.min(1, (c.speed - 12) / 55);
     const ch = Math.cos(c.h), sh = Math.sin(c.h);
+    // (up: how far a puff rises over its life, js/render3d.js updateFx: the plume off a rear tyre
+    // stands to the rear wing's height within a car length, the mist behind to some 5 m, as in photos
+    // of wet races; the plume puffs are many and small so it reads as a dense fan, not a few balls)
     for (const side of [-1, 1]) {
-      if (Math.random() < dt * 34 * k) {
+      if (Math.random() < dt * 52 * k) {
         const x = c.x - ch * 2.3 - sh * side * 0.78, y = c.y - sh * 2.3 + ch * side * 0.78;
-        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.5, 2.6 + Math.random() * 1.6, 0.55 + Math.random() * 0.35, '214,220,226', 0.34 * k + 0.08);
+        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.45, 2.2 + Math.random() * 1.4, 0.5 + Math.random() * 0.3, '214,220,226', 0.42 * k + 0.08);
+        if (FX.parts.length) FX.parts[FX.parts.length - 1].up = 1.6;
       }
     }
-    if (Math.random() < dt * 9 * k) {
+    if (Math.random() < dt * 11 * k) {
       const x = c.x - ch * 5, y = c.y - sh * 5;
-      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2, 6.5 + Math.random() * 3, 1.4 + Math.random() * 0.8, '200,206,212', 0.16 * k + 0.03);
+      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2, 6 + Math.random() * 3, 1.5 + Math.random() * 0.8, '200,206,212', 0.11 * k + 0.02);
+      if (FX.parts.length) FX.parts[FX.parts.length - 1].up = 3.2;
     }
   }
   function carEffects(c, dt) {
@@ -725,7 +730,7 @@
     const cx = R3ok && R3.camera ? R3.camera.position.x : cam.x, cy = R3ok && R3.camera ? R3.camera.position.z : cam.y;
     const near = Math.hypot(c.x - cx, c.y - cy) < 260;
     if (!near) { c.wheels.forEach(w => { w.lmx = null; }); return; }
-    if (Game.race && Game.race.wet) spray(c, dt, Game.race.wet);
+    if (Game.race && Game.race.wet) spray(c, dt, c.wetness != null ? c.wetness : Game.race.wet); // (the water where the car is: less on a drying line)
     const SURF = F1.SURF;
     for (const w of c.wheels) {
       const hard = w.lock > 0.35 || w.spin > 0.35 || w.slide > 0.9;

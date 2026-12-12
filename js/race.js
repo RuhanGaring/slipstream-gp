@@ -1257,8 +1257,16 @@
   // ---------------- main step ----------------
   // ---------------- weather ----------------
   // race.rain is the rain falling (0..1), race.wet how wet the track is (0..1). A schedule of
-  // [seconds into the race, rain] keyframes drives the rain; the track wets quickly under it
-  // and dries slowly after. 'mixed' starts dry and rains, or starts wet and dries out.
+  // [seconds into the race, rain] keyframes drives the rain. 'mixed' starts dry and rains, or starts wet and dries out.
+  // The water on the track (race.water, 2026-12-12) is a film depth in millimetres with a real
+  // balance: rain falls on it (heavy rain is some 10 mm an hour), it runs off the camber faster the
+  // deeper it stands (drainage rising as depth^1.67, the usual sheet-flow law, so a soaked road sheds
+  // standing water in minutes but stays damp for long) and it evaporates, faster with the rain gone.
+  // The racing line is drier: each car along it throws some of the water off (spray), rain refills
+  // it, so a dry line forms lap by lap as the rain eases. Its share of the full depth is kept in 64
+  // sectors of the lap. race.wet is the depth on the line as 0..1 of 2.3 mm (the depth heavy rain
+  // settles at), the scale the grip, the AI and the tyre calls were tuned to; each car's own
+  // wetness is the depth where it is. The road's look follows the same numbers (js/render3d.js).
   function makeWeather(race, cfg) {
     const kind = cfg.weather || 'dry', rng = race.rng, T = Math.max(150, race.laps * race.track.refLap);
     let key = [[0, 0]];
@@ -1271,9 +1279,41 @@
     }
     race.wx = { kind, key };
     race.rain = key[0][1];
-    race.wet = Math.min(1, race.rain * 1.15);
+    race.water = { mm: waterEq(race.rain), line: new Float32Array(WSEC).fill(1) };
+    race.wet = wetIdx(race.water.mm); race.wetOff = race.wet;
     race.wetRace = race.wet > 0.2;
     race.rainOn = race.rain > 0.08;
+  }
+  const WSEC = 64, WMM = 2.3;
+  const wetIdx = mm => Math.min(1, Math.max(0, mm / WMM));
+  // (the depth rain settles at: falling in = 12 r^2 mm/h against running off = 2 h^1.67 mm/h)
+  const waterEq = r => (r > 0.01 ? Math.pow(6 * r * r, 0.6) : 0);
+  // the water depth at a place on the track: d its lateral offset, line the racing line's there
+  function waterAt(race, s, d, line) {
+    const W = race.water; if (!W || W.mm <= 0) return 0;
+    const L = race.track.L, k = Math.floor(((s % L) + L) % L / L * WSEC) % WSEC, dl = d - line;
+    return W.mm * (1 - Math.exp(-dl * dl / 8.8) * (1 - W.line[k]));
+  }
+  function waterStep(race, dt) {
+    const W = race.water; if (!W) return;
+    const r = race.rain, h = W.mm, tr = race.track;
+    // mm an hour: rain in; run-off; evaporation, quicker once the rain stops (sun and wind)
+    const evap = (0.3 + 0.6 * Math.max(0, 1 - r * 4)) * (1 - 0.8 * r);
+    W.mm = Math.max(0, h + (12 * r * r - 2 * Math.pow(h, 1.67) - evap) * dt / 3600);
+    if (W.mm < 0.005) { W.line.fill(1); return; }
+    // the line: rain refills it toward the full depth; each car on it (within 2.4 m) clears 4.5% of what
+    // stands there per pass, more at speed (a pass at 80 m/s and up clears the most)
+    const fill = 1 - Math.exp(-0.04 * r * dt), sl = tr.L / WSEC;
+    for (let k = 0; k < WSEC; k++) W.line[k] += (1 - W.line[k]) * fill;
+    if (race.green) for (const c of race.cars) {
+      if (c.retired || c.inPit || !c.loc) continue;
+      const v = Math.hypot(c.vx || 0, c.vy || 0); if (v < 5) continue;
+      const i = c.loc.i != null ? c.loc.i : Math.floor(c.loc.s / tr.ds) % tr.N;
+      const lo = tr.line ? tr.line.off[((i % tr.N) + tr.N) % tr.N] : 0;
+      if (Math.abs(c.loc.d - lo) > 2.4) continue;
+      const k = Math.floor(((c.loc.s % tr.L) + tr.L) % tr.L / tr.L * WSEC) % WSEC;
+      W.line[k] *= Math.exp(-0.045 * Math.min(v, 80) * dt / sl);
+    }
   }
   function weatherStep(race, dt) {
     const w = race.wx; if (!w) return;
@@ -1282,13 +1322,19 @@
     if (t <= k[0][0]) r = k[0][1];
     else for (let i = 1; i < k.length; i++) if (t <= k[i][0]) { r = k[i - 1][1] + (k[i][1] - k[i - 1][1]) * (t - k[i - 1][0]) / Math.max(1e-6, k[i][0] - k[i - 1][0]); break; }
     race.rain = r;
-    const target = Math.min(1, r * 1.15);
-    if (target > race.wet) race.wet += (target - race.wet) * Math.min(1, dt / 35);
-    else if (r < 0.05) race.wet = Math.max(0, race.wet - dt / 140);
+    if (!race.water) race.water = { mm: 0, line: new Float32Array(WSEC).fill(1) };
+    waterStep(race, dt);
+    { let m = 0; for (let k = 0; k < WSEC; k++) m += race.water.line[k]; race.wet = wetIdx(race.water.mm * m / WSEC); race.wetOff = wetIdx(race.water.mm); }
     if (r > 0.3) race.wetRace = true;
     if (!race.rainOn && r > 0.12) { race.rainOn = true; if (race.green) event(race, 'rain', null, 'RAIN STARTING'); }
     else if (race.rainOn && r < 0.04) { race.rainOn = false; if (race.green) event(race, 'rainstop', null, 'RAIN HAS STOPPED'); }
-    for (const c of race.cars) { c.wetness = race.wet; c.ambient = 32 - 12 * r; }
+    const tr = race.track;
+    for (const c of race.cars) {
+      c.ambient = 32 - 12 * r;
+      if (!c.loc) { c.wetness = race.wet; continue; }
+      const i = Math.floor(c.loc.s / tr.ds), lo = tr.line ? tr.line.off[((i % tr.N) + tr.N) % tr.N] : 0;
+      c.wetness = wetIdx(waterAt(race, c.loc.s, c.loc.d, lo));
+    }
     // AI: check the tyres every few seconds, so a change in the weather is answered mid-lap
     if (race.sim && race.green && (race.wet > 0.05 || race.rainOn)) for (const c of race.cars) {
       if ((c.isPlayer && !race.autoPlayer) || c.retired || c.finished || c.inPit || c.brain.pit || c.incident) continue;
