@@ -101,12 +101,15 @@
     '  }',
     '#endif',
   ].join('\n');
-  const FRAG_PARS = 'varying vec2 vEzS; uniform float uEzTrans; uniform vec2 uEzFog;\nfloat ezDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
+  const FRAG_PARS = 'varying vec2 vEzS; uniform float uEzTrans; uniform vec2 uEzFog; uniform vec2 uTNight;\nfloat ezDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
   function patch(kind) {
     return sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = VERT_PARS + '\n' + sh.vertexShader.replace('#include <begin_vertex>', vert(kind, true));
       sh.fragmentShader = FRAG_PARS + '\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  ' + DROP[kind])
+        // (under floodlights: darker and greyer, as the grass, js/render3d.js applyTod; leaves lit by lamps at night
+        // photograph as dark olive, not the day's green)
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), uTNight.y) * uTNight.x;')
         // a little light into the shade side (sky and grass bounce), light through the leaves toward
         // the sun, and distant woods fading toward the haze (as js/r3-modeltree.js leafPatch)
         .replace('#include <opaque_fragment>', '  outgoingLight += diffuseColor.rgb * 0.06 * (uLiftK + uLiftF * r3FloodM());\n#ifdef USE_FOG\n  { float bl = pow(max(dot(normalize(vFogWorld - cameraPosition), uSunDir), 0.0), 6.0); outgoingLight += diffuseColor.rgb * uSunCol * bl * uEzTrans; }\n#endif\n#include <opaque_fragment>')

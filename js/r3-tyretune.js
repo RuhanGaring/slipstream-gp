@@ -57,6 +57,8 @@
     { group: 'Night: sky', key: 'nightHorizon', label: 'Floodlit glow on the horizon (x)', type: 'f', min: 0, max: 6, step: 0.01, def: 0.3, sun: true },
     { group: 'Night: sky', key: 'nightHaze', label: 'Floodlit haze in the air (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: surfaces', key: 'nightGrass', label: 'Grass under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.58, sun: true },
+    { group: 'Night: surfaces', key: 'nightTree', label: 'Tree leaves at night: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.35, sun: true },
+    { group: 'Night: surfaces', key: 'nightTreeGrey', label: 'Tree leaves at night: greyer by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
     { group: 'Night: surfaces', key: 'nightGrassGrey', label: 'Grass under floodlights: greyer by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
     { group: 'Night: surfaces', key: 'nightGravel', label: 'Gravel under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
     { group: 'Night: surfaces', key: 'nightBoards', label: 'Advertising boards glow (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },

@@ -52,7 +52,7 @@
     uFloodH: { value: new THREE.Vector3(0, 1, 26) }, // (the light map's ground height: lowest, range; and the lamps' height)
     uNtOff: { value: 0 }, // (1: the road's no-repeat photo reads off, one plain read; a switch for timing it in a running race)
     uFloodGain: { value: 1 }, // (the light map's red times this: the baked pools reach past 1, js/render3d.js floodBuild ampK)
-    uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
+    uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, uTNight: { value: new THREE.Vector2(1, 0) }, // (uTNight: the same for the trees' leaves) // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
     uCarNight: { value: new THREE.Vector2(1, 1) }, // (night: the cars' diffuse and reflection scales)
     uFloodCar: { value: 1 }, // (night: the cars' share of the floodlights' fill, raised)
     uDispK: { value: 1 }, // (self-lit screens, js/r3-car.js: held down under the night's exposure)

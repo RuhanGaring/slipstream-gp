@@ -1851,7 +1851,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     sun.color.copy(T0.sunCol); state.sunDir.copy(T0.sd0); S3.uSunDir.value.copy(state.sunDir);
     state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value.set(1, 1); F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
     if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
-    S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
+    S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (envRT) envRT.dispose();
     const probe = F1.R3S.hdrTexture(state.hdr); envRT = pmrem.fromEquirectangular(probe); probe.dispose(); scene.environment = envRT.texture;
     skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady; state.todDark = 0;
@@ -1945,6 +1945,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uFloodEnv.value = 1 - U.smooth((e + 8) / 8); // (the probe's light is the venue's, not the sky's: it stays on the circuit)
     // the grass and the gravel under floodlights: darker and greyer than the tarmac, as photographed
     S3.uGNight.value.set(1 - SV('nightGrass', 0.58) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', 0.2) * fl * (1 - U.smooth(e / 8)));
+    S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0.5) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
     const B = state.base;
@@ -8575,6 +8576,22 @@ void main() {
     state.gantry.forEach((m, k) => { m.emissiveIntensity = k < lit ? 7 : 0; });
     skyReady();
     if (o.mode !== 'load') pendRace = null; // (while a race with its own hour loads, the loading scene stands in that hour's light too)
+    // An hour pinned (the F7 panel's Sun or Night preview) in a race with no clock of its own, or let go
+    // again: the floodlights come into or leave every lit shader, so all of them are built again. Done in
+    // the background like a graphics change, the canvas holding its last frame; inside this frame's draw
+    // the whole circuit's shaders compiled one after another and the game stood still for many seconds.
+    // (the race is held meanwhile, as the panel's freeze button does: it would run on unseen for those seconds)
+    if (!pendRace && progKey && (todHour(o.weather) != null) !== !!state.todOn) {
+      applyTod(o.weather); probeWarm();
+      const gm = G.__game && G.__game.Game, held = gm && !gm.paused;
+      if (held) gm.paused = true;
+      const t0 = performance.now(), job = compiling = precompile().catch(() => {}).then(() => {
+        if (compiling === job) { compiling = null; if (heldSize) { const z = heldSize; heldSize = null; resize(z[0], z[1], z[2]); } }
+        if (held) gm.paused = false;
+        G.__todSwitchMs = Math.round(performance.now() - t0);
+      });
+      return;
+    }
     applyTod(pendRace || o.weather);
     updateCamera(o);
     applyWeather(G.__wx || o.weather, dt); // (G.__wx: a debug weather, { rain, wet }, for the light-card test)
