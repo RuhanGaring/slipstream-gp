@@ -217,7 +217,7 @@
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
     // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
-    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 0.96],
+    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1.5],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
     ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.34],
