@@ -1943,8 +1943,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     S3.uLiftK.value = Math.min(1, skyR); S3.uLiftF.value = ambI / Math.max(1e-6, skyDef);
     S3.uFloodEnv.value = 1 - U.smooth((e + 8) / 8); // (the probe's light is the venue's, not the sky's: it stays on the circuit)
-    // the grass and the gravel under floodlights: darker and greyer than the tarmac, as photographed
-    S3.uGNight.value.set(1 - SV('nightGrass', 0.58) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', 0.2) * fl * (1 - U.smooth(e / 8)));
+    // the grass and the gravel under floodlights: darker than the tarmac and a deeper olive green, as
+    // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
+    // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
+    S3.uGNight.value.set(1 - SV('nightGrass', 0.84) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.45) * fl * (1 - U.smooth(e / 8)));
     S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0.5) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
