@@ -249,7 +249,7 @@
       g.save(); g.translate(X(x), Z(z)); g.rotate(h || 0); g.fillRect(-w / 2, -d / 2, w, d); g.restore();
     };
     for (const it of W2.decor) {
-      if (it.type === 'stand') rect(it.x, it.y, 34, 26, it.h);
+      if (it.type === 'stand') rect(it.x, it.y, (it.w || 28) + 6, 26, it.h);
       else if (it.type === 'garage') rect(it.x, it.y, it.w + 6, it.d + 30, it.h);
       else if (it.type === 'building') rect(it.x, it.y, it.w + 4, it.h + 4, 0);
       else if (it.type === 'lot') rect(it.x, it.y, it.w, it.h, 0);

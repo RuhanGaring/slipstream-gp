@@ -118,13 +118,14 @@
     g.fillStyle = 'rgba(60,64,68,1)'; g.fillRect(0, 0, 128, 4); g.fillRect(0, 0, 4, 128);
     const t = tex(c); return t;
   });
-  T.crowd = () => get('crowd', () => {
+  // (v: the seats' colour, as stands differ: 0 grey, 1 blue, 2 red, 3 green; each its own crowd)
+  T.crowd = v => get('crowd' + (v || ''), () => {
     // spectators on stepped seating, as a photograph of a full stand shows them: a dark, uneven
     // mass (most people wear navy, black and grey), pale faces and caps as specks, the odd bright
     // jacket or team shirt, empty seats in ones and in clumps, two stair aisles and a rail along
     // the front. The rows under the roof are in its shade (the top of the canvas is the back of
     // the stand); the front rows stand in the open.
-    const c = cv(1024, 512), g = c.getContext('2d'), r = U.rng(17);
+    const c = cv(1024, 512), g = c.getContext('2d'), r = U.rng(17 + 7 * (v || 0));
     g.fillStyle = '#2a2e33'; g.fillRect(0, 0, 1024, 512);
     const pick = a => a[Math.floor(r() * a.length)];
     const dark = ['#1b2030', '#141518', '#23262b', '#1d2a44', '#2b2f36', '#30343c', '#1f2c26', '#33291f', '#272c3f', '#3a3f48', '#151a24'];
@@ -134,7 +135,8 @@
     const skin = ['#d9b08c', '#c4946c', '#a5714c', '#7a4f33', '#e6c3a3', '#b98a63'];
     const hair = ['#17130f', '#2a2019', '#3b2c1e', '#5a4630', '#8a8478', '#c9c2b4', '#101012'];
     const caps = ['#15171a', '#e9e7e0', '#b8322a', '#1d2a44', '#d2691e', '#3a3f48', '#1f6f5c'];
-    const seat = ['#4f5a5c', '#566163', '#4a5557'];
+    const seat = [['#4f5a5c', '#566163', '#4a5557'], ['#2c4f86', '#2a4a7d', '#30558f'], ['#8c2b2b', '#832828', '#933130'], ['#2f6a45', '#2b6240', '#33714a']][v || 0];
+    const fill = [0.2, 0.26, 0.17, 0.3][v || 0]; // (how many seats stand empty)
     // where a block of seats is empty: a slow random field, so empties come in clumps
     const gw = 26, gh = 22, fld = new Float32Array(gw * gh); for (let k = 0; k < fld.length; k++) fld[k] = r();
     const empty = (x, row) => { const fx = x / 1024 * (gw - 1), i = Math.floor(fx), t = fx - i; return fld[row * gw + i] * (1 - t) + fld[row * gw + Math.min(gw - 1, i + 1)] * t; };
@@ -149,7 +151,7 @@
         const w = 8.5 + r() * 3.5, cx = x + w / 2;
         if (aisle(cx)) { x += w; continue; }
         const e = empty(cx, row);
-        if (e < 0.2 || r() < 0.07) {
+        if (e < fill || r() < 0.07) {
           // an empty seat: its back and the tipped-up squab
           g.fillStyle = pick(seat); g.fillRect(x + 1, y + 7, w - 2, 9);
           g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + 1, y + 14, w - 2, 2);

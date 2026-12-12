@@ -358,26 +358,68 @@
       W.infield = inf;
     }
     // (a town has room for a few temporary stands only: the start, and the three slowest corners)
-    for (const st of W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax)) {
-      for (let s = st.s - st.len / 2; s < st.s + st.len / 2; s += 30) {
-        const i = Math.floor(((s % tr.L) + tr.L) % tr.L / tr.ds) % tr.N;
-        const side = st.side > 0 ? 1 : 0;
-        const off = st.side * (tr.barr[side][i] + 9);
-        const [x, y, h] = Tracks.pointAt(tr, s, off);
-        if (!clearance(tr, x, y, 4)) continue;
-        const seed = Math.floor(rnd() * 1e6);
-        // A stand is a straight 28 m box, and at a corner its ends can reach the road (its own
-        // stretch curving away or another part of the lap): checked along its whole footprint,
-        // stepped back from the wall until it is clear, and left out if 6 m is not enough.
-        // (its front is 6.1 m before its centre, its back 6.4 m behind; h is the track's heading)
-        let ok = null;
-        for (let back = 0; back <= 6 && !ok; back += 1.5) {
-          const [bx, by, bh] = Tracks.pointAt(tr, s, off + st.side * back), cx = bx + 0.15 * st.side * -Math.sin(h), cy = by + 0.15 * st.side * Math.cos(h);
-          if (boxGap(tr, cx, cy, 28, 12.5, h) >= 1) ok = [bx, by, bh];
+    // A stand is built along the barrier line in 8 m segments, so it bends with the track as the
+    // stands round a real circuit's corners do, and runs as long as the ground allows: its length is
+    // drawn per site (main straight 145 to 270 m, a corner 40 to 140 m), a site's line breaks where a
+    // segment would reach the road (its own stretch curving away, another part of the lap) and a long
+    // line is sometimes split by an access gap. Every segment of a stand carries its run number and
+    // place (it.run, it.seq), and render3d.js builds each run as one continuous stand. (They were
+    // straight 28 m boxes every 30 m, alike in length, each with its own end walls.)
+    const sel = W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
+    // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
+    // keep their places only if as many are drawn here)
+    for (const st of sel) for (let s = st.s - st.len / 2; s < st.s + st.len / 2; s += 30) {
+      const i = Math.floor(((s % tr.L) + tr.L) % tr.L / tr.ds) % tr.N, side = st.side > 0 ? 1 : 0;
+      const [x, y] = Tracks.pointAt(tr, s, st.side * (tr.barr[side][i] + 9));
+      if (clearance(tr, x, y, 4)) rnd();
+    }
+    const SEG = 8, wrap = s => ((s % tr.L) + tr.L) % tr.L;
+    let runN = 0;
+    for (let si = 0; si < sel.length; si++) {
+      const st = sel[si], sr = U.rng(Math.floor(st.s * 7 + 101 * (tr.def.seed || 1)) + si), side = st.side > 0 ? 1 : 0;
+      const len = st.len * (si === 0 ? 0.8 + 0.7 * sr() : 0.45 + 1.1 * sr());
+      const n = Math.max(3, Math.round(len / SEG)), s0 = st.s - n * SEG / 2;
+      // the line: 9 m behind the barrier, held at the deepest barrier within 24 m and eased, so the
+      // stand steps back smoothly where the run-off widens instead of in jumps
+      const base = [];
+      for (let k = 0; k < n; k++) { const ss = s0 + (k + 0.5) * SEG, i = Math.floor(wrap(ss) / tr.ds) % tr.N; base.push(tr.barr[side][i] + 9); }
+      const held = base.map((_, k) => { let m = 0; for (let q = -3; q <= 3; q++) m = Math.max(m, base[Math.min(n - 1, Math.max(0, k + q))]); return m; });
+      const line = held.map((_, k) => { let a = 0, c = 0; for (let q = -2; q <= 2; q++) { a += held[Math.min(n - 1, Math.max(0, k + q))]; c++; } return Math.max(base[k], a / c); });
+      // each segment: the least extra set-back (0 to 6 m) that clears it, eased over its neighbours
+      const need = line.map((o, k) => {
+        const ss = s0 + (k + 0.5) * SEG;
+        for (let back = 0; back <= 6; back += 1.5) {
+          const [bx, by, h] = Tracks.pointAt(tr, ss, st.side * (o + back));
+          if (!clearance(tr, bx, by, 4)) continue;
+          if (boxGap(tr, bx + 0.15 * st.side * -Math.sin(h), by + 0.15 * st.side * Math.cos(h), SEG + 0.6, 12.5, h) >= 1) return back;
         }
-        if (!ok) continue;
-        addDecor(W, { type: 'stand', x: ok[0], y: ok[1], h, w: 28, d: 12, side: st.side, seed, r: 18 });
-        W.solid.push({ x: ok[0], y: ok[1], r: 22 });
+        return null;
+      });
+      const back = need.map((_, k) => { let m = need[k]; if (m == null) return null; for (let q = -2; q <= 2; q++) { const v = need[k + q]; if (v != null) m = Math.max(m, v); } return m; });
+      // runs of clear segments; a run of 3 segments at least, a long one now and then split by a gap
+      const runs = []; let cur = null;
+      for (let k = 0; k < n; k++) { if (back[k] == null) { cur = null; continue; } if (!cur) runs.push(cur = []); cur.push(k); }
+      const parts = [];
+      for (const r of runs) {
+        if (r.length > 18 && sr() < 0.55) { const c = Math.floor(r.length * (0.35 + 0.3 * sr())); parts.push(r.slice(0, c), r.slice(c + 1)); }
+        else parts.push(r);
+      }
+      for (const r of parts) {
+        if (r.length < 3) continue;
+        const run = ++runN, seed = Math.floor(sr() * 1e6);
+        // (the stand's line, eased over 64 m so it bends and steps back as one; never nearer the
+        // track than a segment needs: segments set back by different amounts had made a sawtooth)
+        const o = r.map(k => line[k] + back[k]), L = o.length;
+        const mx = o.map((_, q) => { let m = 0; for (let d = -4; d <= 4; d++) m = Math.max(m, o[Math.min(L - 1, Math.max(0, q + d))]); return m; });
+        const sm = mx.map((_, q) => { let a = 0; for (let d = -4; d <= 4; d++) a += mx[Math.min(L - 1, Math.max(0, q + d))]; return Math.max(o[q], a / 9); });
+        // (each segment faces along the stand's own line, prev to next: where the line steps back it
+        // runs at an angle to the track, and segments square to the track made a staircase)
+        const P = r.map((k, q) => Tracks.pointAt(tr, s0 + (k + 0.5) * SEG, st.side * sm[q]));
+        P.forEach(([x, y], q) => {
+          const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)], h = Math.atan2(B[1] - A[1], B[0] - A[0]);
+          addDecor(W, { type: 'stand', x, y, h, w: SEG, d: 12, side: st.side, seed: seed + q, r: 10, run, seq: q, n: r.length });
+          W.solid.push({ x, y, r: 13 });
+        });
       }
     }
     // The service roads: on every real circuit a road runs right behind the barriers and fences, on

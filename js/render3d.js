@@ -3671,77 +3671,139 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (a harbour town's stands are seen from further off and in shade: the crowd is drawn 1.6 times
       // finer there, a speckle of heads and shirts, not seat-sized tiles of colour)
       const cf = W2.town ? 1.6 : 1;
-      const slope = (() => {
-        const R = 14, h = 8.5 / R, t = 12 / R, P = [], Nn = [], UV = [], I = [];
+      // (rows R rising H m over the 12 m depth, from local x -a to +b: stands differ in height and
+      // length, and the units of a long stand join into one)
+      // (u0: how far along its stand the segment's centre is, so the crowd runs on across the joins)
+      const slopeOf = (R, H, a, b, u0) => {
+        let g;
+        const h = H / R, t = 12 / R, P = [], Nn = [], UV = [], I = [];
         // (one painted row of the crowd texture a step, js/r3-textures.js T.crowd: rows 24 px of its
         // 512, the people on the riser, the painted tread on the tread; 21 rows had been spread over
         // the 14 steps, people cut across the step edges and stretched up the risers)
-        const v = (x, y, z, nx, ny, nz, vv) => { P.push(x, y, z); Nn.push(nx, ny, nz); UV.push((x + 14) / 28 * 0.6 * cf, vv); return P.length / 3 - 1; };
+        const v = (x, y, z, nx, ny, nz, vv) => { P.push(x, y, z); Nn.push(nx, ny, nz); UV.push((x + u0) / 28 * 0.6 * cf, vv); return P.length / 3 - 1; };
         for (let r = 0; r < R; r++) {
           const y0 = 1.35 + r * h, z0 = -6 + r * t, vb = (24 * r + 3) / 512, vt = (24 * r + 24) / 512, vf = (24 * r + 6) / 512;
-          let a = v(-14, y0, z0, 0, 0, -1, vb); v(14, y0, z0, 0, 0, -1, vb); v(14, y0 + h, z0, 0, 0, -1, vt); v(-14, y0 + h, z0, 0, 0, -1, vt);
-          I.push(a, a + 2, a + 1, a, a + 3, a + 2);
-          a = v(-14, y0 + h, z0, 0, 1, 0, vf); v(14, y0 + h, z0, 0, 1, 0, vf); v(14, y0 + h, z0 + t, 0, 1, 0, vb); v(-14, y0 + h, z0 + t, 0, 1, 0, vb);
-          I.push(a, a + 2, a + 1, a, a + 3, a + 2);
+          let q = v(-a, y0, z0, 0, 0, -1, vb); v(b, y0, z0, 0, 0, -1, vb); v(b, y0 + h, z0, 0, 0, -1, vt); v(-a, y0 + h, z0, 0, 0, -1, vt);
+          I.push(q, q + 2, q + 1, q, q + 3, q + 2);
+          q = v(-a, y0 + h, z0, 0, 1, 0, vf); v(b, y0 + h, z0, 0, 1, 0, vf); v(b, y0 + h, z0 + t, 0, 1, 0, vb); v(-a, y0 + h, z0 + t, 0, 1, 0, vb);
+          I.push(q, q + 2, q + 1, q, q + 3, q + 2);
         }
-        const g = new THREE.BufferGeometry();
+        g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
         g.setIndex(I);
         return g;
-      })();
+      };
       // the front: sponsors' banners along the parapet, 4 m each (the hoarding atlas, read from the track)
       const bannerG = [0, 1, 2, 3, 4, 5, 6, 7].map(sl => { const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (sl + 0.03 + 0.94 * uv.getX(k)) / 8); return g; });
       const banners = new Batch(false);
-      const sideS = new THREE.Shape([new THREE.Vector2(-6, 0), new THREE.Vector2(6.3, 0), new THREE.Vector2(6.3, 10.5), new THREE.Vector2(-6, 1.4)]);
-      const side = new THREE.ExtrudeGeometry(sideS, { depth: 0.35, bevelEnabled: false });
-      side.rotateY(Math.PI / 2); // shape x -> -z, extrusion -> +x
+      const sideC = new Map(), sideOf = H => {
+        let g = sideC.get(H); if (g) return g;
+        g = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-6, 0), new THREE.Vector2(6.3, 0), new THREE.Vector2(6.3, H + 2), new THREE.Vector2(-6, 1.4)]), { depth: 0.35, bevelEnabled: false });
+        g.rotateY(Math.PI / 2); // shape x -> -z, extrusion -> +x
+        sideC.set(H, g); return g;
+      };
       const col0 = new THREE.CylinderGeometry(0.18, 0.18, 1, 6), cone4 = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); cone4.rotateY(Math.PI / 4);
       // (roof edges: weathered off-white and galvanised grey sheet, one dull green among them; the
       // pure red, yellow, teal and navy they had are colours a stand roof does not come in)
       const ads = ['#cfcdc4', '#aeb3b5', '#d6d4cc', '#5f7468', '#b9bcbd'];
       // Three kinds of stand, as the surveyed circuits mix them (Monza's long open aluminium
-      // bleachers, Sakhir's white fabric canopies, roofed stands): ours were one design repeated.
-      // A stretch of 150 m of the lap holds one kind, so the units of a group match.
-      const canopy = new Batch(false), endsPlain = new Batch(false), kindAt = it => {
-        const L = Tracks.locate(tr, it.x, it.y, -1), b = Math.floor((L.s || 0) / 150), h = Math.sin((b + 1) * 12.9898 + (tr.def.seed || 1) * 78.233) * 43758.5453;
-        const f = h - Math.floor(h); return f < 0.4 ? 0 : f < 0.7 ? 1 : 2;
-      };
-      let n = 0;
-      for (const it of W2.decor) {
-        if (it.type !== 'stand') continue;
-        const kind = W2.town ? 0 : kindAt(it);
-        const ry = -it.h + (it.side > 0 ? 0 : Math.PI);
-        const base = new THREE.Matrix4().compose(V(it.x, Tracks.groundAt(tr, it.x, it.y), it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), V(1, 1, 1));
-        const at = m => base.clone().multiply(m);
-        crowd.add(slope, base);
-        conc.add(box, at(mat(0, 0.7, -6.1, 0, 28, 1.4, 0.3)));
-        { const rb = U.rng(it.seed || 1); let sl = Math.floor(rb() * 8); for (let q = 0; q < 7; q++) { if (rb() < 0.3) sl = Math.floor(rb() * 8); banners.add(bannerG[sl], at(mat(-12 + q * 4, 0.72, -6.27, Math.PI, 3.96, 1.2, 1))); } }
-        conc.add(box, at(mat(0, 5.4, 6.4, 0, 28, 10.8, 0.4)));
-        // (the ends: scaffold wrapped in printed scrim, the event's colours; no lettering, which would
-        // read backwards from one side)
-        if (kind === 1) {
-          // open bleachers: bare aluminium ends, no roof
-          endsPlain.add(side, at(mat(-14.2, 0, 0))); endsPlain.add(side, at(mat(13.85, 0, 0)));
-          for (const x of [-10, -3.5, 3.5, 10]) steel.add(col0, at(mat(x, 5.2, 6.0, 0, 0.6, 10.4, 0.6)));
-          n++;
-          continue;
+      // bleachers, Sakhir's white fabric canopies, roofed stands). A stand is a run of 8 m segments
+      // along the barrier line (js/render.js), so it bends with the track and is as long as its site
+      // allows; the run picks its kind, its height (8 to 22 rows), its roof, the colour of its seats
+      // and of its roof edge. Each segment reaches half way to its neighbours, mitred by the wedge
+      // the bend opens between them; end walls only at the run's two ends.
+      const canopy = new Batch(false), endsPlain = new Batch(false), crowdV = [crowd, new Batch(false), new Batch(false), new Batch(false)];
+      const byRun = new Map();
+      for (const it of W2.decor) if (it.type === 'stand') { const k = it.run != null ? it.run : 'u' + byRun.size; (byRun.get(k) || byRun.set(k, []).get(k)).push(it); }
+      const hash = (x, k) => { const h = Math.sin(x * 12.9898 + k * 78.233 + (tr.def.seed || 1) * 37.719) * 43758.5453; return h - Math.floor(h); };
+      const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+      for (const g0 of byRun.values()) {
+        const g = g0.slice().sort((p, q) => (p.seq || 0) - (q.seq || 0));
+        const U3 = g.map(it => { const ry = -it.h + (it.side > 0 ? 0 : Math.PI); return { it, ry, ex: Math.cos(ry), ez: -Math.sin(ry), a: (it.w || 28) / 2, b: (it.w || 28) / 2 }; });
+        // the joins: half the gap to each neighbour, plus the wedge (12.4 m deep stand, turned by dr)
+        for (let k = 0; k + 1 < U3.length; k++) {
+          const p = U3[k], q = U3[k + 1], dx = q.it.x - p.it.x, dz = q.it.y - p.it.y, e = 6.5 * Math.tan(Math.abs(wrapA(q.ry - p.ry)) / 2) + 0.03;
+          const pa = dx * p.ex + dz * p.ez, qa = -(dx * q.ex + dz * q.ez);
+          if (pa > 0) { p.b = Math.abs(pa) / 2 + e; p.jb = 1; } else { p.a = Math.abs(pa) / 2 + e; p.ja = 1; }
+          if (qa > 0) { q.b = Math.abs(qa) / 2 + e; q.jb = 1; } else { q.a = Math.abs(qa) / 2 + e; q.ja = 1; }
         }
-        // (the printed scrim on one roofed stand in three; it was on every stand, the same navy and
-        // red at every corner. The rest: concrete ends under a roof, bare aluminium under a canopy)
-        const endB = kind === 2 ? endsPlain : (Math.floor((Tracks.locate(tr, it.x, it.y, -1).s || 0) / 150) % 3 === 0 ? lattice : conc); // (by the 150 m stretch, so a row of stands matches)
-        endB.add(side, at(mat(-14.2, 0, 0)));
-        endB.add(side, at(mat(13.85, 0, 0)));
-        if (kind === 2) {
-          // fabric canopy: three white peaks on masts over the seats
-          for (const x of [-9.4, 0, 9.4]) { canopy.add(cone4, at(mat(x, 14.4, 1.2, 0, 9.6, 2.6, 13))); steel.add(col0, at(mat(x, 7.6, 6.6, 0, 1, 15.2, 1))); }
-          canopy.add(box, at(mat(0, 13.1, 1.2, 0, 29.2, 0.12, 13)));
-          n++;
-          continue;
+        // One level stand on a base: a real stand stands on a level platform. On sloping ground it is
+        // built level all along and stands on a base (a podium) where the ground falls away under it,
+        // as the Raidillon stand at Spa does, glazed rooms in the base where it is a storey or more
+        // tall. Only a hillside too steep even for that (over 8 m of fall under one stand) splits it
+        // into level blocks, each on its own base.
+        for (const u of U3) {
+          const sx = Math.sin(u.ry), sz = Math.cos(u.ry); let hi = -1e9, lo = 1e9;
+          for (const lx of [-u.a, 0, u.b]) for (const lz of [-6.2, 0, 6.6]) { const y = Tracks.groundAt(tr, u.it.x + u.ex * lx + sx * lz, u.it.y + u.ez * lx + sz * lz); hi = Math.max(hi, y); lo = Math.min(lo, y); }
+          let lf = 1e9; for (const lx of [-u.a, 0, u.b]) lf = Math.min(lf, Tracks.groundAt(tr, u.it.x + u.ex * lx - sx * 6.2, u.it.y + u.ez * lx - sz * 6.2));
+          u.hi = hi; u.lo = lo; u.loF = lf;
         }
-        roof.add(box, at(mat(0, 13.2, 2.0, 0, 29.5, 0.35, 10, -0.06)));
-        for (const x of [-12, -4, 4, 12]) steel.add(col0, at(mat(x, 6.6, 6.2, 0, 1, 13.2, 1)));
-        fascia.add(box, at(mat(0, 12.6, -3.0, 0, 29.5, 1.0, 0.25, -0.06)), col(ads[n++ % ads.length]));
+        // (greedy along the stand: a block holds while its ground spans 8 m at most; a block of one
+        // piece, 8 m, would stand on a cliff and is left out)
+        for (let k = 0; k < U3.length;) {
+          let j = k, hi = U3[k].hi, lo = U3[k].hi;
+          while (j + 1 < U3.length && Math.max(hi, U3[j + 1].hi) - Math.min(lo, U3[j + 1].hi) <= 8) { j++; hi = Math.max(hi, U3[j].hi); lo = Math.min(lo, U3[j].hi); }
+          for (let q = k; q <= j; q++) { const u = U3[q]; u.floor = hi; u.skip = j === k; }
+          if (k > 0) { U3[k - 1].endHere = 1; U3[k].startHere = 1; }
+          k = j + 1;
+        }
+        // (where a block ends its end walls stand, and its pieces reach only half way, no mitre)
+        for (let k = 0; k + 1 < U3.length; k++) if (U3[k].endHere) {
+          const p = U3[k], q = U3[k + 1], dx = q.it.x - p.it.x, dz = q.it.y - p.it.y, pa = dx * p.ex + dz * p.ez, qa = -(dx * q.ex + dz * q.ez);
+          if (pa > 0) { p.b = Math.abs(pa) / 2 - 0.2; p.jb = 0; } else { p.a = Math.abs(pa) / 2 - 0.2; p.ja = 0; }
+          if (qa > 0) { q.b = Math.abs(qa) / 2 - 0.2; q.jb = 0; } else { q.a = Math.abs(qa) / 2 - 0.2; q.ja = 0; }
+        }
+        for (let k = 0; k < U3.length; k++) { const u = U3[k]; if (!u.skip) continue; for (const n of [U3[k - 1], U3[k + 1]]) if (n) { const dx = u.it.x - n.it.x, dz = u.it.y - n.it.y; if (dx * n.ex + dz * n.ez > 0) n.jb = 0; else n.ja = 0; } }
+        const s0 = Math.round(Tracks.locate(tr, g[0].x, g[0].y, -1).s || 0), runLen = U3.reduce((t, u) => t + u.a + u.b, 0) - 0.06 * U3.length;
+        const f = hash(s0, 1), kind = W2.town ? 0 : f < 0.42 ? 0 : f < 0.72 ? 1 : 2;
+        // rows: open bleachers run low, roofed stands tallest; a long stand is a main stand, taller
+        const rowsK = [[10, 12, 14, 16, 18, 20], [8, 9, 10, 12, 14], [10, 12, 14, 16]][kind];
+        const R = Math.min(20, rowsK[Math.floor(hash(s0, 2) * rowsK.length)] + (runLen > 140 ? 2 : 0)), H = R * 0.61, top = 1.35 + H;
+        const seatV = Math.floor(hash(s0, 3) * 4), edge = ads[Math.floor(hash(s0, 4) * ads.length)];
+        const halfRoof = kind === 0 && hash(s0, 5) < 0.4; // (a roof over the back rows only)
+        const endB = kind === 2 || kind === 1 ? endsPlain : hash(s0, 6) < 0.34 ? lattice : conc;
+        let along = 0, colAt = 0;
+        for (let k = 0; k < U3.length; k++) {
+          const u = U3[k], it = u.it, a = u.a, b = u.b, w = a + b, cx = (b - a) / 2;
+          // (the run's own direction may be either way round in a segment's frame)
+          const fwd = k + 1 < U3.length ? ((U3[k + 1].it.x - it.x) * u.ex + (U3[k + 1].it.y - it.y) * u.ez > 0) : k > 0 ? ((it.x - U3[k - 1].it.x) * u.ex + (it.y - U3[k - 1].it.y) * u.ez > 0) : true;
+          const lead = fwd ? a : b; along += lead;
+          if (u.skip) { along += fwd ? b : a; continue; }
+          const base = new THREE.Matrix4().compose(V(it.x, u.floor, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, u.ry, 0)), V(1, 1, 1));
+          const at = m => base.clone().multiply(m);
+          crowdV[seatV].add(slopeOf(R, H, a, b, fwd ? along : -along), base);
+          // the plinth: concrete from below the lowest ground under the piece up to the block's floor
+          if (u.floor - u.lo > 0.1) {
+            const dep = u.floor - u.lo + 0.4; conc.add(box, at(mat(cx, -dep / 2 + 0.02, 0.25, 0, w, dep, 12.9)));
+            // (a storey of glazed rooms every 3.6 m down the base's track face, where the ground allows)
+            for (let yb = -1.7; yb - 1.1 > u.loF - u.floor + 0.4; yb -= 3.6) fascia.add(box, at(mat(cx, yb, -6.24, 0, w + 0.02, 2.2, 0.1)), col('#28343e'));
+          }
+          conc.add(box, at(mat(cx, 0.7, -6.1, 0, w, 1.4, 0.3)));
+          { const rb = U.rng(it.seed || 1), nb = Math.max(1, Math.floor(w / 4)); const sl = Math.floor(rb() * 8); for (let q = 0; q < nb; q++) banners.add(bannerG[(sl + (q && rb() < 0.3 ? 1 : 0)) % 8], at(mat(cx - (nb - 1) * 2 + q * 4, 0.72, -6.27, Math.PI, 3.96, 1.2, 1))); }
+          conc.add(box, at(mat(cx, top / 2 + 0.2, 6.4, 0, w, top + 0.4, 0.4)));
+          const sd = sideOf(H);
+          if (!u.ja) endB.add(sd, at(mat(-a - 0.2, 0, 0)));
+          if (!u.jb) endB.add(sd, at(mat(b - 0.15, 0, 0)));
+          // (masts and props every 16 m or so along the stand, not every segment)
+          const post = along - lead + w / 2 >= colAt;
+          if (post) colAt = along - lead + w / 2 + 15.5;
+          if (kind === 1) {
+            if (post) steel.add(col0, at(mat(cx, top / 2, 6.0, 0, 0.6, top, 0.6)));
+          } else if (kind === 2) {
+            // fabric canopy: a white peak a segment, on a mast every other
+            canopy.add(cone4, at(mat(cx, top + 4.55, 1.2, 0, w, 2.6, 13)));
+            if (post) steel.add(col0, at(mat(cx, (top + 5.35) / 2, 6.6, 0, 1, top + 5.35, 1)));
+            canopy.add(box, at(mat(cx, top + 3.25, 1.2, 0, w + 0.05, 0.12, 13)));
+          } else {
+            const rz = halfRoof ? 3.6 : 2.0, rd = halfRoof ? 6.4 : 10, ry0 = top + 3.4;
+            roof.add(box, at(mat(cx, ry0, rz, 0, w + 0.05, 0.35, rd, -0.06)));
+            if (post) steel.add(col0, at(mat(cx, ry0 / 2, 6.2, 0, 1, ry0, 1)));
+            fascia.add(box, at(mat(cx, ry0 - 0.6, rz - rd / 2 - 0.05, 0, w + 0.05, 1.0, 0.25, -0.06)), col(edge));
+          }
+          along += fwd ? b : a;
+        }
       }
+      for (let v = 1; v < 4; v++) if (crowdV[v].parts.length) add((yield* geoOf(crowdV[v])), M['crowd' + v] || (M['crowd' + v] = std({ map: T.crowd(v), roughness: 0.9 })), { cast: false });
       if (lattice.parts.length) add((yield* geoOf(lattice)), M.standEnd || (M.standEnd = std({ map: standEndTex(), roughness: 0.92, side: THREE.DoubleSide })), { cast: true });
       if (endsPlain.parts.length) add((yield* geoOf(endsPlain)), M.alu || (M.alu = std({ color: '#b9bec4', roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide })), { cast: true });
       if (canopy.parts.length) add((yield* geoOf(canopy)), M.fabric || (M.fabric = std({ color: '#f2f1ec', roughness: 0.8, side: THREE.DoubleSide, emissive: '#26251f' })), { cast: true });
