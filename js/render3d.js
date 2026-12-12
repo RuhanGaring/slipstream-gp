@@ -1946,7 +1946,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the grass and the gravel under floodlights: darker than the tarmac and a deeper olive green, as
     // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
     // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
-    S3.uGNight.value.set(1 - SV('nightGrass', 0.84) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.45) * fl * (1 - U.smooth(e / 8)));
+    S3.uGNight.value.set(1 - SV('nightGrass', 0.78) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
     S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0.5) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
