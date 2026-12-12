@@ -583,11 +583,15 @@
     'vec3 agxCurve(vec3 x){ vec3 x2 = x * x, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }',
     // AgX (Troy Sobotka): a log encoding with a sigmoid, so bright saturated colours roll off to
     // white the way film does instead of skewing hue
-    'vec3 agx(vec3 c){',
+    // (k: the player's AgX contrast, Graphics settings. A slope in the log domain about mid grey
+    // (0.18 sits at 0.606), so mid grey keeps its brightness while shadows deepen and highlights
+    // reach white sooner, the way a film's contrast grade works. 0 is the default look.)
+    'vec3 agxK(vec3 c, float k){',
     '  const mat3 inset = mat3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));',
     '  const mat3 outset = mat3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));',
     '  c = inset * (SRGB_2020 * c);',
     '  c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);',
+    '  c = clamp(0.606 + (c - 0.606) * (1.0 + k), 0.0, 1.0);',
     '  c = agxCurve(c);',
     // "punchy" look in the AgX log domain: a power curve for contrast plus saturation
     '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
@@ -602,6 +606,7 @@
     '  c = pow(max(c, 0.0), vec3(2.2));',
     '  return clamp(R2020_SRGB * c, 0.0, 1.0);',
     '}',
+    'vec3 agx(vec3 c){ return agxK(c, 0.0); }',
     'vec3 aces(vec3 c){',
     '  const mat3 i = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));',
     '  const mat3 o = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));',
@@ -654,7 +659,7 @@
     '  return mix(1.0, uShadeFloor + (1.0 - uShadeFloor) * k, uShadeAmt * uShadeK);',
     '}',
     'uniform sampler2D tAE; uniform float uAE; uniform float uBlackLift; uniform float uContrast; uniform float uPivot; uniform float uExposure; uniform float uAO; uniform float uBloom; uniform float uShaft; uniform vec3 uShaftCol; uniform int uDbg;',
-    'uniform float uLens; uniform float uTime; uniform int uTone; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat;',
+    'uniform float uLens; uniform float uTime; uniform int uTone; uniform float uAgxK; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat;',
     // The AO target is half size. Read plainly (bilinear), along a silhouette it mixes the near
     // surface's value into the far one's: the road beside a car took the car's own (unoccluded)
     // value, a pale outline round the car against its shadow. Each of the four half-size texels
@@ -891,7 +896,7 @@
     // (a lift of the darkest values, before tone mapping: the scene's deep shade sits at 0.003 to 0.03 linear and the tone curve crushed it to flat black, where real footage never goes below about 12 of 255)
     '  c += uBlackLift * exp(-dot(c, vec3(0.3333)) * 24.0);', // (fades out by about 0.1: the shadows come up, the mid tones stay)
     '  if (uLens > 0.5 && uLfS.w < 0.5) c *= mix(1.0, smoothstep(1.0, 0.3, length(d * vec2(1.0, 0.8))), 0.18);', // optical vignetting (a profiled lens has its own)
-    '  c = uTone == 1 ? aces(c) : agx(c);',
+    '  c = uTone == 1 ? aces(c) : agxK(c, uAgxK);',
     // a circuit's own grade (Q.grade, off by default): the black point set a little deeper,
     // saturation, and an S-curve on the display values for mid-tone contrast
     '  c = max(c - uGrade.z, 0.0) / (1.0 - uGrade.z);',
@@ -936,7 +941,7 @@
     uGh: { value: new Float32Array(56) }, uGc: { value: new Float32Array(42) }, uGs: { value: new Float32Array(28) }, uGn: { value: 0 }, uTanH: { value: 1 },
     uIris: { value: new THREE.Vector4() }, uGrad: { value: new THREE.Vector4() }, uStarK: { value: new THREE.Vector4() }, uFlK: { value: new THREE.Vector4() },
     uNz: { value: new THREE.Vector4() }, uR2C: { value: new THREE.Matrix3().set(...CAM_R2C) }, uC2R: { value: CAM_C2R }, uWB: { value: new THREE.Vector3(...CAM_WB) }, uFrameN: { value: 0 },
-    uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
+    uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uAgxK: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
   });
 
   // ---------- targets ----------
@@ -1200,7 +1205,7 @@
     u.uShaft.value = shaftK * Q.shaftK * (view.shaftK != null ? view.shaftK : 1); if (view.sunCol) u.uShaftCol.value.copy(view.sunCol);
     u.uGrain.value = view.dt > 0 && Q.grain ? 1 : 0; // no grain on the frozen frame behind the pause menu
     { const gr = view.grade || [0, 1, 0]; u.uGrade.value.set(gr[0], gr[1], gr[2]); }
-    u.uLens.value = Q.lens ? 1 : 0; u.uTime.value = performance.now() / 1000; u.uTone.value = (view.tone || Q.tone) === 'aces' ? 1 : 0;
+    u.uLens.value = Q.lens ? 1 : 0; u.uTime.value = performance.now() / 1000; u.uTone.value = (view.tone || Q.tone) === 'aces' ? 1 : 0; u.uAgxK.value = Q.agxK || 0;
     u.uRes.value.set(R.domElement.width, R.domElement.height);
     // the camera: distortion by the kind of camera (TV cameras are long lenses: none), halation,
     // ghosts, the sun's glare and the sensor's noise

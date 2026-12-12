@@ -1339,6 +1339,7 @@
       add(optRow('Motion blur', 'Camera motion only', [true, false], () => gx.motion, v => setG('motion', v), onOff));
       add(optRow('Lens effects', 'Vignette, chromatic aberration, grain', [true, false], () => gx.lens, v => setG('lens', v), onOff));
       add(optRow('Tone mapping', 'AgX keeps bright colours natural', ['agx', 'aces'], () => gx.tone, v => setG('tone', v), v => (v === 'agx' ? 'AGX' : 'ACES FILMIC')));
+      add(optRow('AgX contrast', 'Deeper shadows and brighter highlights, mid grey unchanged. AgX only', [-0.1, 0, 0.1, 0.2, 0.3, 0.4], () => gx.agxContrast || 0, v => { gx.agxContrast = v; touched(); }, v => (v ? (v > 0 ? '+' : '') + Math.round(v * 100) + '%' : 'DEFAULT')));
       add(optRow('Exposure', '', [-1, -0.5, 0, 0.5, 1], () => gx.ev, v => { gx.ev = v; touched(); }, v => (v > 0 ? '+' : '') + v.toFixed(1) + ' EV'));
       const adv = h('div', 'btn', '<span>ADVANCED GRAPHICS</span><span class="arrow">&#8594;</span>');
       adv.style.marginTop = '14px';
@@ -1401,6 +1402,7 @@
     ['halation', 'Halation', 'A soft red-orange rim round the brightest highlights, as film gives. Needs bloom', [true, false], onOffF],
     ['grain', 'Sensor noise', 'The camera\u2019s own noise, modelled on real sensors: fine in daylight, stronger in shade and at night, with colour speckle on the single-sensor onboard cameras', [true, false], onOffF],
     ['tone', 'Tone mapping', 'AgX keeps bright colours natural', ['agx', 'aces'], v => (v === 'agx' ? 'AGX' : 'ACES FILMIC')],
+    ['agxContrast', 'AgX contrast', 'Deeper shadows and brighter highlights, mid grey unchanged. AgX only', [-0.1, 0, 0.1, 0.2, 0.3, 0.4], v => (v ? (v > 0 ? '+' : '') + Math.round(v * 100) + '%' : 'DEFAULT'), true],
     ['ev', 'Exposure', '', [-1, -0.5, 0, 0.5, 1], v => (v > 0 ? '+' : '') + v.toFixed(1) + ' EV', true],
     ['WORLD'],
     ['viewDist', 'View distance', 'The fog closes in to meet it. Potato and Rock stop at 3 km', [1600, 2400, 3000, 5000, 8000, 14000], v => (v / 1000).toFixed(1) + ' KM'],
