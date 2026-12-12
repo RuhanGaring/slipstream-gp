@@ -173,3 +173,20 @@ for e in ev:
         print(f"  {e['t']:8.1f} s  {e['k']}: " + json.dumps({k: v for k, v in e.items() if k not in ('k', 't')})[:150])
 sh = [e for e in ev if e['k'] == 'shaders']
 if sh: print(f"  shaders compiled in {len(sh)} frames ({sum(e['n'] for e in sh)} in all); mid-race ones are stutters: " + ', '.join(f"{e['t']:.0f} s" for e in sh[:12]))
+
+# ---- what the slow race frames line up with ----
+hdr('slow race frames: draws and collections')
+rf = [r for r in rows if (lambda s: s.get('state') == 'race' and not s.get('paused'))(at(r[tcol]))]
+if len(rf) > 300:
+    for lo, hi in ((0, 200), (200, 300), (300, 400), (400, 10000)):
+        s = [r for r in rf if lo <= r[col['calls']] < hi]
+        if s: print(f"  draws {lo}-{hi if hi < 10000 else ''}: {len(s):5d} frames  cpu {S.median([r[col['cpu']] for r in s]):5.1f}  main {S.median([r[col['main']] for r in s]):5.1f}  over 25 ms {100 * sum(r[col['frame']] > 25 for r in s) / len(s):4.0f}%")
+    import bisect
+    hh = [(r[tcol], r[col['heap']]) for r in rows]
+    drops = [hh[i][0] for i in range(1, len(hh)) if hh[i][1] < hh[i - 1][1] - 2]
+    def near(t):
+        j = bisect.bisect_left(drops, t); return (j < len(drops) and drops[j] - t < 0.3) or (j > 0 and t - drops[j - 1] < 0.3)
+    slow = [r for r in rf if r[col['frame']] > 25]
+    if drops and slow:
+        a = 100 * sum(near(r[tcol]) for r in rf) / len(rf); b = 100 * sum(near(r[tcol]) for r in slow) / len(slow)
+        print(f"  near a collection (0.3 s): all race frames {a:.0f}%, slow ones {b:.0f}%  " + ('(collections DO line up with the slow frames)' if b > a + 10 else '(no more than chance: collections are not the cause)'))
