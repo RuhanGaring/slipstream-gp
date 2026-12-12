@@ -46,6 +46,9 @@
     // share there); 0 when drawing straight to the screen, where alpha is left alone (Edge
     // composites a WebGL canvas with the alpha written into it, and the page behind is black)
     r3SunA: { value: 0 },
+    // the sun shadow's filter taps turn by a new angle each frame while TAA runs (js/r3-post.js sets
+    // it), so the temporal pass averages them into a smooth edge; r3ShRot 0 is three's fixed grid
+    r3ShFrame: { value: 0 }, r3ShRot: { value: 1 },
   };
 
   // Cost control. The near slice draws every caster in full (it holds the cockpit, the hands
@@ -218,7 +221,7 @@
     '        #if ( UNROLLED_LOOP_INDEX == 0 )',
     '        r3s = r3PCSS( directionalShadowMap[ i ], r3Sh.shadowMapSize, r3Sh.shadowBias, r3Sh.shadowRadius, vDirectionalShadowCoord[ i ] );',
     '        #else',
-    '        r3s = getShadow( directionalShadowMap[ i ], r3Sh.shadowMapSize, r3Sh.shadowBias, r3Sh.shadowRadius, vDirectionalShadowCoord[ i ] );',
+    '        r3s = r3Pcf( directionalShadowMap[ i ], r3Sh.shadowMapSize, r3Sh.shadowBias, r3Sh.shadowRadius, vDirectionalShadowCoord[ i ] );',
     '        #endif',
     '        r3w = r3Casc[ i ].x < r3Casc[ i ].y ? smoothstep( r3Casc[ i ].x, r3Casc[ i ].y, r3D ) : 1.0;',
     '        r3SunVis = mix( r3SunVis, r3s, r3w );',
@@ -279,6 +282,30 @@
   // filter: five probes over the filter's square (its corners and centre) that find no car mean
   // the pixel is lit. (Cleared texels unpack to depth 1; a car is never near the far plane.)
   const CAR_FN = [
+    // The shadow edge. three's filter reads 17 points on a fixed square grid around the pixel, each
+    // a hard in-or-out against a map read without interpolation, so an edge came out in texel steps
+    // (30 cm ones in the far slice: the stands' and trees' shadows looked pixelated). Here the same
+    // budget, 16 reads, on a disc (Vogel's spiral, evenly spread) turned by a different angle at
+    // every pixel and, with TAA, every frame: the steps become a fine grain that the temporal pass
+    // and the next frames average out into a smooth edge of the same width.
+    '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0',
+    'uniform float r3ShFrame; uniform float r3ShRot;',
+    'float r3Ign( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }',
+    'float r3Pcf( sampler2D m, vec2 size, float bias, float radius, vec4 sc ) {',
+    '  if ( r3ShRot < 0.5 ) return getShadow( m, size, bias, radius, sc );',
+    '  vec3 c = sc.xyz / sc.w; float zr = c.z + bias;',
+    '  if ( c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || zr > 1.0 ) return 1.0;',
+    '  float a = r3Ign( gl_FragCoord.xy + r3ShFrame * 5.588238 ) * 6.2831853;',
+    // (the disc 1.25 times the grid's half width: the same spread of light to dark across the edge)
+    '  vec2 t = 1.25 * radius / size; mat2 R = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) ); float s = 0.0;',
+    '  for ( int k = 0; k < 16; k ++ ) {',
+    '    float fk = float( k ), th = fk * 2.3999632;',
+    '    vec2 o = R * ( vec2( cos( th ), sin( th ) ) * sqrt( ( fk + 0.5 ) / 16.0 ) ) * t;',
+    '    s += step( zr, unpackRGBAToDepth( textureLod( m, c.xy + o, 0.0 ) ) );',
+    '  }',
+    '  return s / 16.0;',
+    '}',
+    '#endif',
     // Contact-hardening sun shadow for the near slice (PCSS): the sun is half a degree across, so
     // a shadow blurs by about 9 mm for every metre between the thing casting it and the surface
     // it falls on. Nine taps find the depth of what stands in front of this point; the filter is
@@ -295,8 +322,10 @@
     '  }',
     '  if ( n < 0.5 ) return 1.0;',
     '  float gap = ( zr - sum / n ) * r3Pcss.x;',
-    '  float rad = clamp( gap * 0.0093 / r3Pcss.y, radius * 0.35, radius * 2.5 );',
-    '  return getShadow( m, size, bias, rad, sc );',
+    // (never under one texel: the near slice's texel is about 5 mm, six screen pixels on the cockpit
+    // at arm's length, and an edge narrower than that came out in visible steps)
+    '  float rad = clamp( gap * 0.0093 / r3Pcss.y, max( radius * 0.35, 1.0 ), radius * 2.5 );',
+    '  return r3Pcf( m, size, bias, rad, sc );',
     '}',
     '#endif',
     '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 4',
@@ -305,7 +334,7 @@
     '  float z = min( min( unpackRGBAToDepth( textureLod( m, c.xy, 0.0 ) ), unpackRGBAToDepth( textureLod( m, c.xy + o, 0.0 ) ) ),',
     '    min( min( unpackRGBAToDepth( textureLod( m, c.xy - o, 0.0 ) ), unpackRGBAToDepth( textureLod( m, c.xy + vec2( o.x, -o.y ), 0.0 ) ) ),',
     '      unpackRGBAToDepth( textureLod( m, c.xy + vec2( -o.x, o.y ), 0.0 ) ) ) );',
-    '  return z > 0.999 ? 1.0 : getShadow( m, size, bias, radius, sc );',
+    '  return z > 0.999 ? 1.0 : r3Pcf( m, size, bias, radius, sc );',
     '}',
     '#endif',
   ].join('\n');

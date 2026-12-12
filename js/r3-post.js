@@ -978,6 +978,7 @@
     camera.updateMatrixWorld();
     const taa = Q.taa && RT.taa.length > 0 && !taaMat.userData.broken;
     frame = (frame + 1) % 4096;
+    if (F1.R3Shadow) F1.R3Shadow.U.r3ShFrame.value = taa ? frame % 64 : 0; // (the sun shadow's filter turns with TAA, before the scene is drawn)
     // a camera cut (a new TV camera, a replay jump) starts the history again
     _dir.set(0, 0, -1).applyQuaternion(camera.quaternion);
     // (a change of camera mode is a cut even when the new camera is close by: chase to T camera)
