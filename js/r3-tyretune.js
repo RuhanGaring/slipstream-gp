@@ -371,6 +371,9 @@
     btn('Load file', () => pick.click());
     btn('Copy', () => { navigator.clipboard.writeText(file()).then(() => say('Copied the values.'), () => say('Copy was blocked; use Save file.')); });
     btn('Reset tab', () => { resetWhere(r => r.tab === ui.tab && (ui.tab !== 'cars' || r.d.bd == null || r.d.bd === ui.scope)); say('This tab is back to its defaults' + (ui.tab === 'cars' ? ' (' + scopeName(ui.scope) + ').' : '.')); }, '', 'On Cars: the team shown');
+    // (the performance flight recorder, js/perf.js: the last ten minutes of frames, what the game was
+    // doing each second, and every spike and its cause, as one file for tools/perflog.py)
+    btn('Perf log', () => { if (F1.Perf && F1.Perf.logDownload) F1.Perf.logDownload(say); else say('The recorder is not loaded.'); }, null, 'Save the last ten minutes of performance (frame times, causes of spikes, what the game was doing) as a file');
     btn('Reset all', () => { T().set(T().DEFAULTS); SC.set(SC.DEFAULTS); store(); refresh(); say('Everything is back to the defaults.'); });
     panel.appendChild(head);
     foldB.onclick = () => { ui.min = !ui.min; panel.classList.toggle('tt-min', ui.min); foldB.innerHTML = ui.min ? '&#43;' : '&#8722;'; uiStore(); };

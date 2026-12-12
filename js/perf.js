@@ -23,6 +23,14 @@
 // the median) are logged with what grew in them: a bucket, a shader compiled mid-race, the browser's
 // own pause (garbage collection), or the GPU.
 // F1.Perf.snapshot() returns the same averages, for test tools.
+//
+// The flight recorder (P.log, on unless slip_perflog is '0'): the same frame buckets are kept with
+// the readout off, at the cost of a few clock reads a frame (the per-draw timing and the GPU timer
+// queries stay with the readout), for the last ten minutes, with a line a second on what the game
+// was doing (circuit, camera, cars at each detail level, quality, picture size, weather, heap,
+// battery, tab hidden) and the events (spikes and their cause, long tasks, the browser's slow-frame
+// reports with the scripts in them, shaders compiled, errors, quality changes). The F7 panel's
+// "Perf log" button saves it all as one file (tools/perflog.py reads it).
 (function (G) {
   'use strict';
   const F1 = G.F1 || (G.F1 = {});
@@ -31,9 +39,118 @@
   const COL = { sim: '#ff5a4e', game: '#ffb347', scene: '#ffe066', shadow: '#7fd6a0', main: '#5ab0ff', post: '#b58cff' };
   const N = 240; // frames of history
 
-  const P = { on: false, cur: null, hist: [], el: null, cv: null, txt: null, t: 0 };
+  const P = { on: false, log: true, cur: null, hist: [], el: null, cv: null, txt: null, t: 0 };
+  const live = () => P.on || P.log;
   const blank = () => ({ sim: 0, game: 0, scene: 0, shadow: 0, main: 0, post: 0, steps: 0, frame: 0, cpu: 0, gpu: -1, gp: null, calls: 0, shCalls: 0, tris: 0, progs: 0, parts: {} });
+  // (a frame's record: the oldest one in the history, cleared and used again, so keeping the
+  // history makes no garbage of its own; a new one while a test tool holds every frame in P.rec)
+  function nextCur() {
+    if (P.hist.length < N || P.rec) return blank();
+    const c = P.hist.shift();
+    c.sim = c.game = c.scene = c.shadow = c.main = c.post = c.steps = c.frame = c.cpu = c.calls = c.shCalls = c.tris = c.progs = 0;
+    c.gpu = -1; c.gp = null; c.drawT = 0; c.walk = 0; c.draws = undefined; c.drawN = undefined;
+    for (const k in c.parts) c.parts[k] = 0;
+    return c;
+  }
   P.cur = blank();
+
+  // ---- the flight recorder ----
+  // Frames: one row each in a ring of typed arrays (ten minutes at 60 fps, 2.3 MB, written in place).
+  // Seconds: what the game was doing, a line a second for fifteen minutes. Events: as they happen.
+  const LF = ['t', 'frame', 'cpu', 'sim', 'game', 'scene', 'shadow', 'main', 'post', 'steps', 'calls', 'shCalls', 'tris', 'gpu', 'progs', 'heap'];
+  const LN = 36000, NSEC = 900, NEV = 4000;
+  const LOG = { buf: new Float32Array(LN * LF.length), n: 0, w: 0, sec: [], ev: [], tSec: 0, tHeap: 0, heap: 0, last: null, bat: null, t0: now() };
+  LOG.event = (k, o, t) => {
+    if (!P.log) return;
+    o = o || {}; o.k = k; o.t = +(((t == null ? now() : t) - LOG.t0) / 1000).toFixed(3);
+    LOG.ev.push(o); if (LOG.ev.length > NEV) LOG.ev.splice(0, LOG.ev.length - NEV);
+  };
+  LOG.frame = c => {
+    const t = now();
+    // (the heap, four times a second: reading it makes a small object of its own)
+    if (t - LOG.tHeap > 250 && performance.memory) { LOG.tHeap = t; LOG.heap = performance.memory.usedJSHeapSize / 1048576; }
+    const b = LOG.buf, o = LOG.w * LF.length;
+    b[o] = (t - LOG.t0) / 1000; b[o + 1] = c.frame; b[o + 2] = c.cpu; b[o + 3] = c.sim; b[o + 4] = c.game; b[o + 5] = c.scene;
+    b[o + 6] = c.shadow; b[o + 7] = c.main; b[o + 8] = c.post; b[o + 9] = c.steps; b[o + 10] = c.calls; b[o + 11] = c.shCalls;
+    b[o + 12] = c.tris / 1e6; b[o + 13] = c.gpu; b[o + 14] = c.progs; b[o + 15] = LOG.heap;
+    LOG.w = (LOG.w + 1) % LN; if (LOG.n < LN) LOG.n++;
+    if (c.progs) LOG.event('shaders', { n: c.progs, d: +c.frame.toFixed(1) });
+    if (t - LOG.tSec >= 1000) { LOG.tSec = t; try { LOG.second(); } catch (e) { /* never let the recorder break a frame */ } }
+  };
+  // what the game is doing right now (also the recorder's line a second)
+  function situation() {
+    const Gm = G.__game && G.__game.Game, g = F1.R3 && F1.R3.GFX, r = R(), o = {};
+    if (Gm) {
+      o.state = Gm.state; o.paused = !!Gm.paused; o.cam = Gm.settings.camera; o.spect = !!Gm.spectate;
+      o.autoQ = Gm.settings.autoQ !== false; o.autoStep = Gm.settings.autoStep || 0; o.cpuLvl = Gm.cpu ? Gm.cpu.level : null;
+      o.fpsCap = (Gm.settings.gfx && Gm.settings.gfx.fpsCap) || 0;
+      const Rc = Gm.race;
+      if (Rc) {
+        o.track = Rc.track && Rc.track.id; o.field = Rc.cars.length; o.wet = Rc.wet != null ? +(+Rc.wet).toFixed(2) : null;
+        o.lap = Rc.player ? Rc.player.lap : null; o.green = !!Rc.green;
+        if (Rc.tod != null) o.tod = typeof Rc.tod === 'number' ? +Rc.tod.toFixed(2) : Rc.tod;
+      }
+    }
+    if (g) { o.preset = g.preset || 'custom'; o.scale = g.scale; o.refl = g.liveRefl; }
+    if (r) { const v = r.getDrawingBufferSize(V2 || (V2 = new G.THREE.Vector2())); o.pic = [v.x, v.y]; const m = r.info.memory || {}; o.tex = m.textures; o.geo = m.geometries; o.progs = r.info.programs ? r.info.programs.length : 0; }
+    if (F1.R3 && F1.R3.carModels) {
+      const L = [0, 0, 0, 0];
+      for (const m of F1.R3.carModels.values()) { const bd = m.userData.body || m, u = bd.userData; if (!m.parent || !m.visible || !bd.visible) { L[3]++; continue; } L[u.lod === 0 ? 0 : u.lod === 2 ? 2 : 1]++; }
+      o.cars = L;
+    }
+    if (F1.R3 && F1.R3.todState) { const st = F1.R3.todState(); if (st && st.todOn) o.night = +(st.nightK || 0).toFixed(2); }
+    o.dpr = +(G.devicePixelRatio || 1).toFixed(2); o.win = [G.innerWidth, G.innerHeight];
+    o.hidden = document.hidden; o.focus = document.hasFocus();
+    if (performance.memory) { o.heap = Math.round(performance.memory.usedJSHeapSize / 1048576); o.heapTot = Math.round(performance.memory.totalJSHeapSize / 1048576); }
+    if (LOG.bat) { o.bat = Math.round(LOG.bat.level * 100); o.chg = LOG.bat.charging; }
+    return o;
+  }
+  let V2 = null;
+  LOG.second = () => {
+    const o = situation(), t = +((now() - LOG.t0) / 1000).toFixed(1);
+    // (changes worth an event of their own: the game's state, the camera, quality, picture size)
+    const L = LOG.last;
+    if (L) for (const k of ['state', 'track', 'cam', 'preset', 'scale', 'autoStep', 'cpuLvl', 'refl', 'hidden', 'focus', 'chg']) {
+      if (JSON.stringify(L[k]) !== JSON.stringify(o[k])) LOG.event('change', { what: k, from: L[k], to: o[k] });
+    }
+    if (L && o.pic && L.pic && (o.pic[0] !== L.pic[0] || o.pic[1] !== L.pic[1])) LOG.event('change', { what: 'pic', from: L.pic, to: o.pic });
+    LOG.last = o; o.t = t;
+    LOG.sec.push(o); if (LOG.sec.length > NSEC) LOG.sec.shift();
+  };
+  if (typeof window !== 'undefined') {
+    try { if (localStorage.getItem('slip_perflog') === '0') P.log = false; } catch (e) { /* private window */ }
+    window.addEventListener('error', e => LOG.event('error', { msg: String(e.message).slice(0, 200), at: ((e.filename || '').split('/').pop().split('?')[0]) + ':' + e.lineno }));
+    window.addEventListener('unhandledrejection', e => LOG.event('error', { msg: String(e.reason && (e.reason.message || e.reason)).slice(0, 200), at: 'promise' }));
+    try { navigator.getBattery && navigator.getBattery().then(b => { LOG.bat = b; b.addEventListener('chargingchange', () => LOG.event('battery', { charging: b.charging, level: Math.round(b.level * 100) })); }); } catch (e) { /* none */ }
+  }
+  // the whole recording, as one object (the frames oldest first, two decimals)
+  P.logData = () => {
+    const nf = LF.length, rows = [], start = LOG.n < LN ? 0 : LOG.w;
+    for (let i = 0; i < LOG.n; i++) { const o = ((start + i) % LN) * nf; for (let j = 0; j < nf; j++) rows.push(Math.round(LOG.buf[o + j] * 100) / 100); }
+    const Gm = G.__game && G.__game.Game, src = (document.querySelector('script[src*="game.js"]') || {}).src || '';
+    const clone = x => { try { return JSON.parse(JSON.stringify(x)); } catch (e) { return null; } };
+    let caps = null;
+    try { const r = R(), gl = r && r.getContext(); if (gl) caps = { maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE), timer: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'), webgl: gl.getParameter(gl.VERSION) }; } catch (e) { /* none */ }
+    return {
+      kind: 'slipstream-perf-log', version: 1, saved: new Date().toISOString(), uptime: +((now() - LOG.t0) / 1000).toFixed(1),
+      build: (src.match(/v=(\d+)/) || [])[1] || 'dev', chip: chipName(), ua: navigator.userAgent, cores: navigator.hardwareConcurrency || null,
+      memGB: navigator.deviceMemory || null, screen: [screen.width, screen.height], dpr: G.devicePixelRatio || 1, caps,
+      readout: P.on, settings: Gm ? clone(Gm.settings) : null, gfx: clone(F1.R3 && F1.R3.GFX), now: situation(),
+      fields: LF, frames: rows, seconds: LOG.sec, events: LOG.ev, spikes: HITCH.map(e => ({ t: +((e.t - LOG.t0) / 1000).toFixed(2), d: Math.round(e.d), why: e.why })),
+      detail: P.on && P.hist.length ? P.snapshot(Math.min(240, P.hist.length)) : null,
+    };
+  };
+  // saved to the downloads folder, gzipped where the browser can (a ten-minute file: about 1 MB)
+  P.logDownload = async say => {
+    const name = 'slipstream-perf-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json';
+    let blob = new Blob([JSON.stringify(P.logData())], { type: 'application/json' }), file = name;
+    try { if (typeof CompressionStream !== 'undefined') { blob = await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob(); file = name + '.gz'; } } catch (e) { /* plain JSON then */ }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if (say) say('Saved ' + file + ' (' + Math.round(LOG.n / 60) + ' s of frames) to your downloads.');
+    return file;
+  };
+  P.setLog = on => { P.log = !!on; try { localStorage.setItem('slip_perflog', P.log ? '1' : '0'); } catch (e) { /* private window */ } };
 
   // ---- hooks the game calls (each a no-op while the readout is off) ----
   let tFrame = 0, tPrev = 0, tR3 = 0, subT = 0, depth = 0, progN = -1, firstDraw = -1;
@@ -61,9 +178,20 @@
   }
   // spikes: a frame over twice the recent median (and over 25 ms), with what grew in it
   const HITCH = [];
+  // (the median frame of the last 60, worked out every 30 frames into one reused array: the
+  // recorder runs all the time and must not make garbage of its own)
+  const MED = new Float64Array(60); let medV = 0, medN = 0;
+  function median() {
+    const h = P.hist, n = Math.min(60, h.length);
+    if (--medN > 0 && medV) return medV;
+    medN = 30;
+    for (let i = 0; i < n; i++) MED[i] = h[h.length - n + i].frame;
+    const v = MED.subarray(0, n); v.sort(); medV = v[n >> 1];
+    return medV;
+  }
   function hitch(c) {
     const h = P.hist; if (h.length < 30) return;
-    const fs = h.slice(-60).map(x => x.frame).sort((a, b) => a - b), med = fs[fs.length >> 1];
+    const med = median();
     if (!(c.frame > Math.max(25, 2 * med))) return;
     const avg = k => h.slice(-60).reduce((s, x) => s + x[k], 0) / Math.min(60, h.length);
     const grew = KEYS.map(k => [k, c[k] - avg(k)]).sort((a, b) => b[1] - a[1]);
@@ -75,19 +203,20 @@
     if (lt.length) why.push('long task ' + Math.round(Math.max(...lt.map(e => e[1]))) + ' ms');
     HITCH.push({ t, d: c.frame, why: why.length ? why.join(', ') : 'spread over everything' });
     if (HITCH.length > 40) HITCH.shift();
+    LOG.event('spike', { d: +c.frame.toFixed(1), why: HITCH[HITCH.length - 1].why, med: +med.toFixed(1) });
   }
   P.frameBegin = () => {
-    if (!P.on) return;
+    if (!live()) return;
     hook();
     const t = now();
-    P.cur = blank();
+    P.cur = nextCur();
     P.cur.frame = tPrev ? t - tPrev : 0; tPrev = t; tFrame = t;
     subT = 0;
-    gpuBegin();
+    if (P.on) gpuBegin();
   };
   P.frameEnd = () => {
-    if (!P.on || !tFrame) return;
-    gpuEnd();
+    if (!live() || !tFrame) return;
+    if (P.on) gpuEnd();
     const c = P.cur;
     c.cpu = now() - tFrame;
     c.game = Math.max(0, c.cpu - c.sim - tR3);
@@ -96,17 +225,18 @@
     P.hist.push(c); if (P.hist.length > N) P.hist.shift();
     if (P.rec) P.rec.push(c); // (test tools: every frame, set P.rec = [])
     tR3 = 0; tFrame = 0;
-    draw();
+    if (P.log) LOG.frame(c);
+    if (P.on) draw();
   };
   // time spent in one bucket: const t = P.t0(); ... P.add('sim', t)
-  P.t0 = () => (P.on ? now() : 0);
-  P.add = (k, t) => { if (P.on && t) P.cur[k] += now() - t; };
-  P.step = () => { if (P.on) P.cur.steps++; };
+  P.t0 = () => (live() ? now() : 0);
+  P.add = (k, t) => { if (live() && t) P.cur[k] += now() - t; };
+  P.step = () => { if (live()) P.cur.steps++; };
   // a part of the game bucket, from t to now; returns now for the next part (0 while off)
-  P.part = (k, t) => { if (!P.on || !t) return 0; const n = now(), q = P.cur.parts; q[k] = (q[k] || 0) + n - t; return n; };
+  P.part = (k, t) => { if (!live() || !t) return 0; const n = now(), q = P.cur.parts; q[k] = (q[k] || 0) + n - t; return n; };
   // the main thread's long tasks (over 50 ms, the browser's own measure), whatever ran them
   const LT = [];
-  try { new PerformanceObserver(l => { for (const e of l.getEntries()) { LT.push([e.startTime, e.duration]); if (LT.length > 200) LT.shift(); } }).observe({ entryTypes: ['longtask'] }); } catch (e) { /* not offered */ }
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) { LT.push([e.startTime, e.duration]); if (LT.length > 200) LT.shift(); LOG.event('longtask', { d: Math.round(e.duration) }, e.startTime); } }).observe({ entryTypes: ['longtask'] }); } catch (e) { /* not offered */ }
   // the browser's own account of each slow frame (Long Animation Frames, Chrome 123 on): which scripts
   // ran in it (file, function, what called them), and its style, layout and drawing; time no script
   // accounts for is the browser's (garbage collection, the compositor). The worst of the last 15 s.
@@ -117,6 +247,8 @@
         const sc = (e.scripts || []).map(x => ({ d: x.duration, f: ((x.sourceURL || '').split('/').pop().split('?')[0] || '?') + (x.sourceFunctionName ? ' ' + x.sourceFunctionName : '') + (x.sourceCharPosition >= 0 ? '@' + x.sourceCharPosition : ''), inv: x.invokerType || x.invoker || '', lay: x.forcedStyleAndLayoutDuration || 0 }));
         LOAF.push({ t: e.startTime, d: e.duration, block: e.blockingDuration || 0, render: e.renderStart ? e.startTime + e.duration - e.renderStart : 0, style: e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0, sc });
         if (LOAF.length > 300) LOAF.shift();
+        // (the recorder keeps the slow ones, over 60 ms, with their three longest scripts)
+        if (e.duration > 60) { const L = LOAF[LOAF.length - 1], inS = sc.reduce((a, x) => a + x.d, 0); LOG.event('slowframe', { d: Math.round(e.duration), block: Math.round(L.block), render: Math.round(L.render), style: Math.round(L.style), unacc: Math.max(0, Math.round(e.duration - inS - L.render)), sc: sc.slice().sort((a, b) => b.d - a.d).slice(0, 3).map(x => [Math.round(x.d), x.f.slice(0, 60), String(x.inv).slice(0, 24), Math.round(x.lay)]) }, e.startTime); }
       }
     }).observe({ type: 'long-animation-frame', buffered: false });
   } catch (e) { /* not offered */ }
@@ -129,18 +261,20 @@
       .concat(ss.slice(0, 3).map(x => '  ' + Math.round(x.d) + ' ms ' + x.f.slice(0, 40) + ' (' + String(x.inv).slice(0, 18) + ')' + (x.lay > 1 ? ' forced layout ' + Math.round(x.lay) : ''))).join(NL);
   }
   // the renderer's whole frame (scene = this minus what three.js spent submitting)
-  P.r3 = t => { if (!P.on || !t) return; tR3 = now() - t; P.cur.scene = Math.max(0, tR3 - subT); };
+  P.r3 = t => { if (!live() || !t) return; tR3 = now() - t; P.cur.scene = Math.max(0, tR3 - subT); };
 
   const R = () => F1.R3 && F1.R3.renderer;
   // three.js's render and shadow-map entry points, timed by wrapping them (installed once, the
   // first time the readout is on; the wrappers already in place in js/render3d.js stay inside)
-  let hooked = null;
+  let hooked = null, smW = null;
   function hook() {
     const r = R();
-    if (!r || hooked === r) return;
+    if (!r) return;
+    // (the recorder hooks in on the first frame, before js/render3d.js puts its own wrapper on the
+    // shadow maps' render; should that replace ours, it is wrapped again, around theirs)
+    if (hooked === r) { if (smW && r.shadowMap.render !== smW) hookShadow(r); return; }
     hooked = r;
-    const rr = r.render, sm = r.shadowMap, sr = sm.render, rbd = r.renderBufferDirect;
-    let inShadow = 0;
+    const rr = r.render, rbd = r.renderBufferDirect;
     // every draw call timed on the CPU, and put to its object and material: the slowest of them are
     // listed (a draw that takes a millisecond is a new shader, a big upload or a costly uniform set)
     r.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
@@ -156,7 +290,7 @@
       }
     };
     r.render = function (sc, cam) {
-      if (!P.on || depth) return rr.call(this, sc, cam);
+      if (!live() || depth) return rr.call(this, sc, cam);
       depth++;
       const t = now(), c0 = P.cur, sh0 = c0.shadow, main0 = F1.R3 && sc === F1.R3.scene;
       gpuSeg(main0 ? 'main' : 'post');
@@ -172,8 +306,15 @@
         c.calls += r.info.render.calls; c.tris += r.info.render.triangles;
       }
     };
-    sm.render = function (l, sc, cam) {
-      if (!P.on || inShadow) return sr.call(this, l, sc, cam);
+    hookShadow(r);
+  }
+
+  // the shadow maps' render, timed (a function of its own: hooked again when replaced)
+  let inShadow = 0;
+  function hookShadow(r) {
+    const sm = r.shadowMap, sr = sm.render;
+    smW = sm.render = function (l, sc, cam) {
+      if (!live() || inShadow) return sr.call(this, l, sc, cam);
       inShadow++;
       const t = now(), k0 = r.info.render.calls, was = seg;
       gpuSeg('shadow');
@@ -363,7 +504,7 @@
   P.set = on => {
     P.on = !!on;
     try { localStorage.setItem('slip_perf', P.on ? '1' : '0'); } catch (e) { /* private window */ }
-    if (!P.on) { if (P.el) P.el.style.display = 'none'; tPrev = 0; P.hist.length = 0; }
+    if (!P.on) { if (P.el) P.el.style.display = 'none'; if (!P.log) { tPrev = 0; P.hist.length = 0; } }
     else if (P.el) P.el.style.display = '';
   };
   P.toggle = () => P.set(!P.on);
