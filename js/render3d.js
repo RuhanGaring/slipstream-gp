@@ -1811,7 +1811,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? [pole, frame, lamp] : [pole, frame, lamp, glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14 };
+    root.userData.flood = { ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // The tunnel as a place: its footprint seen from above (r), full between its mouths and fading over the
@@ -8927,7 +8927,11 @@ void main() {
     }
     for (const s of TOWERS) { if (on) scene.add(s, s.target); else { scene.remove(s, s.target); s.intensity = 0; } }
   }
-  const towersOn = () => towersIn && state.todOn && (state.nightK || 0) > 0.02 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
+  // (not on a town circuit: its "towers" are street lamps 20 to 30 m apart, so the three nearest the
+  // car changed every second at speed and their wide beams made the buildings and the road ahead
+  // pulse in time with the car's speed. There the towers' share goes back to the even overhead key,
+  // and the lamps' own pools stay baked into the ground)
+  const towersOn = () => towersIn && !(state.root && state.root.userData.flood && state.root.userData.flood.city) && state.todOn && (state.nightK || 0) > 0.02 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
   const _tf = new THREE.Vector3();
   function towerAim(focus) {
     if (!towersIn) return;
