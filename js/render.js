@@ -83,7 +83,7 @@
           while (j < b && tr.runT[side][j % N] === t) j++;
           const path = t === SURF.GRAVEL ? ch.gravel : t === SURF.TARMAC ? ch.tarmac : ch.verge;
           if (path !== ch.verge || style !== 'park') {
-            path.addPath(strip(k => sg * (hw + 0.2), k => sg * (hw + tr.runW[side][k]), i, Math.min(b, j)));
+            path.addPath(strip(k => sg * (tr.hwA[k] + 0.2), k => sg * (tr.hwA[k] + tr.runW[side][k]), i, Math.min(b, j)));
           }
           i = j;
         }
@@ -94,15 +94,15 @@
         const sg = side ? 1 : -1, kb = side ? tr.kerbR : tr.kerbL;
         for (let i = a; i < b; i++) {
           if (!kb[i % N]) continue;
-          const p1 = P(i, sg * (hw - 0.05)), p2 = P(i + 1, sg * (hw - 0.05)), p3 = P(i + 1, sg * (hw + tr.kerbW)), p4 = P(i, sg * (hw + tr.kerbW));
+          const h0 = tr.hwA[i % N], h1 = tr.hwA[(i + 1) % N], p1 = P(i, sg * (h0 - 0.05)), p2 = P(i + 1, sg * (h1 - 0.05)), p3 = P(i + 1, sg * (h1 + tr.kerbW)), p4 = P(i, sg * (h0 + tr.kerbW));
           const path = (i % 2) ? ch.kerbR : ch.kerbW;
           path.moveTo(p1[0], p1[1]); path.lineTo(p2[0], p2[1]); path.lineTo(p3[0], p3[1]); path.lineTo(p4[0], p4[1]); path.closePath();
         }
       }
       // white edge lines
       ch.lines = new Path2D();
-      ch.lines.addPath(strip(() => -hw + 0.05, () => -hw + 0.32));
-      ch.lines.addPath(strip(() => hw - 0.32, () => hw - 0.05));
+      ch.lines.addPath(strip(k => -tr.hwA[k] + 0.05, k => -tr.hwA[k] + 0.32));
+      ch.lines.addPath(strip(k => tr.hwA[k] - 0.32, k => tr.hwA[k] - 0.05));
       // rubbered-in racing line
       if (tr.line) ch.rubber = strip(k => tr.line.off[k] - 1.15, k => tr.line.off[k] + 1.15);
       // barriers

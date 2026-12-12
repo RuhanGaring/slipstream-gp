@@ -58,6 +58,8 @@
   const REAL = {"city": {"from": ["Circuit de Monaco", "Baku City Circuit", "Circuito de Madring"], "range": [26.95, 47.04], "g100": [4.05, 14.69], "share4": [7.86, 62.45], "ratio": [1.48, 2.69], "climbs": [2, 5], "crestR": 444}, "park": {"from": ["Circuit de Barcelona-Catalunya", "Silverstone Circuit", "Hockenheimring", "Hungaroring", "Autodromo Nazionale Monza", "Autodromo Enzo e Dino Ferrari", "Aut\u00f3dromo Internacional do Algarve", "Circuit Zandvoort", "Circuit de Nevers Magny-Cours", "Aut\u00f3dromo do Estoril", "Aut\u00f3dromo Internacional Nelson Piquet", "Indianapolis Motor Speedway"], "range": [2.89, 42.9], "g100": [0.5, 11.88], "share4": [0.0, 33.82], "ratio": [1.17, 3.79], "climbs": [1, 7], "crestR": 972}, "mountain": {"from": ["Red Bull Ring", "Circuit de Spa-Francorchamps", "Suzuka International Racing Course", "Aut\u00f3dromo Jos\u00e9 Carlos Pace - Interlagos", "N\u00fcrburgring", "Autodromo Internazionale del Mugello", "Kyalami Grand Prix Circuit", "Watkins Glen International"], "range": [36.38, 117.49], "g100": [4.25, 20.3], "share4": [11.34, 62.57], "ratio": [1.03, 2.7], "climbs": [1, 7], "crestR": 529}, "modern": {"from": ["Bahrain International Circuit", "Shanghai International Circuit", "Circuit Paul Ricard", "Circuit of the Americas", "Yas Marina Circuit", "Sepang International Circuit", "Intercity Istanbul Park", "Losail International Circuit"], "range": [4.17, 45.47], "g100": [1.75, 11.56], "share4": [0.0, 49.8], "ratio": [1.33, 6.13], "climbs": [1, 7], "crestR": 798}};
   // </real>
   const GRAV = 9.81;
+  // the widest the road gets round a lap (js/tracks.js: tr.hwA, a half width at every sample)
+  const hwMax = tr => { let m = 0; for (let i = 0; i < tr.N; i++) if (tr.hwA[i] > m) m = tr.hwA[i]; return m; };
 
   // ---------- noise ----------
   function hash2(ix, iy, s) {
@@ -660,6 +662,44 @@
     classic: { len: [4400, 5900], main: [680, 1150], second: [400, 620], rest: 430, cw: 0.8, fold: 1.22, solid: 0.78, near: 0.08, aspect: [1.0, 3.6], s: [0.45, [1, 45, 80, 14, 30]], bow: [300, 520, 0.6], chic: [42, 68, 0], sq: [14, 30], fast: [25, 45, 85, 140] },
   };
   const MAIN4 = [0, 0];
+  // ---------- layout version 6: a circuit's character ----------
+  // Real circuits differ from one another far more than one style's laps did. Measured over the
+  // 40 real centrelines (tools/data/f1_layout.json) against 40 laps a style of the fifth layout
+  // (E:/f1/env/variation/genvar.js): the real calendar runs 3.3 to 7.0 km (ours 4.4 to 5.6, a
+  // modern lap always 5.3 to 5.5), its longest straight 375 m at the tenth shortest to 1105 m at the
+  // tenth longest (ours never past about 830, a modern one always about 580). What spreads them is
+  // character: power circuits (Monza, Baku, Jeddah, Mexico City, Spa) are long laps of few corners
+  // and very long straights; technical ones (Hungaroring, Monaco, Zandvoort, Singapore) are short
+  // laps of short straights and many slow corners; flowing ones (Suzuka, Silverstone, COTA's first
+  // sector) run on fast sweeping corners. From the sixth layout each lap draws one, which scales its
+  // style's walk: the main and second straights, the longest the other runs may stretch to, the
+  // lap's length, and how often a long run is broken by a bend.
+  const CHARS6 = {
+    // weights per style: power, technical, flowing, balanced (as the fifth layout)
+    w: { park: [0.22, 0.26, 0.28, 0.24], mountain: [0.16, 0.3, 0.3, 0.24], modern: [0.3, 0.3, 0.14, 0.26], classic: [0.22, 0.26, 0.28, 0.24] },
+    names: ['power', 'technical', 'flowing', 'balanced'],
+    power: { main: 1.28, second: 1.35, rest: 1.4, len: [1.06, 1.2], sK: 0.5, bowK: 0.6 },
+    technical: { main: 0.74, second: 0.74, rest: 0.72, len: [0.76, 0.88], sK: 1.3, bowK: 1 },
+    flowing: { main: 1, second: 1, rest: 1.1, len: [1.0, 1.08], sK: 0.8, bowK: 1.2, fastR: 1.25 },
+    balanced: null,
+  };
+  function pickChar6(r, style) {
+    const w = CHARS6.w[style] || CHARS6.w.park;
+    let x = r() * w.reduce((a, b) => a + b, 0), k = 0;
+    while (k < w.length - 1 && x >= w[k]) { x -= w[k]; k++; }
+    return CHARS6.names[k];
+  }
+  // a style's walk scaled to a character (a copy; the style's own table is never changed)
+  function charWalk(W, name, lenF) {
+    const C = CHARS6[name];
+    if (!C) return W;
+    const sc = (a, f) => [a[0] * f, a[1] * f];
+    const o = Object.assign({}, W, { main: sc(W.main, C.main), second: sc(W.second, C.second), rest: W.rest * C.rest, len: sc(W.len, lenF) });
+    o.s = [Math.min(0.95, W.s[0] * C.sK)].concat(W.s.slice(1));
+    o.bow = [W.bow[0], W.bow[1], Math.min(0.95, W.bow[2] * C.bowK)];
+    if (C.fastR) { const F = W.fast || [22, 44, 110, 190]; o.fast = [F[0], F[1], F[2] * C.fastR, F[3] * C.fastR]; }
+    return o;
+  }
   // (q: the sections; a sign of 1 turns the way the lap goes round, -1 against it; W: the style.
   // q.b(i) is a coin tossed once for the candidate, so a recipe's alternative sections hold
   // while it is walked and two seeds of one recipe are not the same skeleton)
@@ -786,7 +826,10 @@
   // farmland and dunes; in version 4 the park style walks them with their own parameters)
   for (const k of ['airfield', 'dunes', 'catalunya']) { const f = RECIPES4.classic[k], g = (q, W) => f(q, W); g.walk = WALK4.classic; if (f.gate) g.gate = f.gate; RECIPES4.park[k] = g; }
   function walkLayout4(r, style, st, lv = 4) {
-    const W0 = WALK4[style], D2R = Math.PI / 180, R = (a, b) => a + (b - a) * r();
+    const D2R = Math.PI / 180, R = (a, b) => a + (b - a) * r();
+    // (from the sixth layout the lap's character first, and the share of its style's length it runs)
+    const ch = lv >= 6 ? pickChar6(r, style) : null, chC = ch && CHARS6[ch], lenF = chC ? R(chC.len[0], chC.len[1]) : 1;
+    const W0 = WALK4[style];
     // (a recipe with a weight is drawn that many times as often as one without: the plain ring
     // of the Red Bull Ring is one mountain lap in seven, not one in four)
     const names = Object.keys(RECIPES4[style]).flatMap(k => Array(RECIPES4[style][k].weight || 2).fill(k));
@@ -796,7 +839,9 @@
     for (let tries = 0; tries < 2700; tries++) {
       // the lap's corners in order: clear straight before it (and its limits), turn in degrees
       // (positive the way the lap goes round), radius
-      const ks = [], name = names[(pick + Math.floor(tries / 900)) % names.length], RC = RECIPES4[style][name], W = RC.walk ? Object.assign({}, W0, RC.walk) : W0, mainR = RC.main || W.main;
+      const ks = [], name = names[(pick + Math.floor(tries / 900)) % names.length], RC = RECIPES4[style][name];
+      const W = ch ? charWalk(RC.walk ? Object.assign({}, W0, RC.walk) : W0, ch, lenF) : RC.walk ? Object.assign({}, W0, RC.walk) : W0;
+      const mainR = RC.main ? (chC ? [RC.main[0] * chC.main, RC.main[1] * chC.main] : RC.main) : W.main;
       const K = (lead, a, rad, o) => {
         let k;
         // (the main straight keeps the length drawn for it, within 4 percent, so the closing
@@ -971,7 +1016,7 @@
       for (const k of ks) if (k.sig && !feat.includes(k.sig)) feat.push(k.sig);
       for (const k of ks) { if (k.rad2) feat.push('tightening corner'); else if (k.fixA && k.rad > 30 && Math.abs(k.a) > 165) feat.push('u turn'); else if (k.fixA && k.rad > 30) feat.push('long corner'); }
       const rd = p => Math.round(p * 10) / 10;
-      return { v: v.map(p => [rd(p[0]), rd(p[1]), rd(p[2])]), pitSides: [1, -1], features: feat, shape: sh, tries: tries + 1 };
+      return { v: v.map(p => [rd(p[0]), rd(p[1]), rd(p[2])]), pitSides: [1, -1], features: feat, shape: sh, tries: tries + 1, character: ch };
     }
     return { fail: 'no closed walk' };
   }
@@ -1365,7 +1410,7 @@
       for (let t = 0; t < l; t += 3) put(a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l, rd.w / 2);
     }
     for (let i = 0; i < tr.N; i += 2) {
-      put(tr.x[i], tr.y[i], tr.hw + 2);
+      put(tr.x[i], tr.y[i], tr.hwA[i] + 2);
       if (!isNaN(tr.pit.off[i])) put(tr.x[i] + tr.nx[i] * tr.pit.off[i], tr.y[i] + tr.ny[i] * tr.pit.off[i], tr.pit.lane / 2 + 5);
     }
     // (only ever asked whether a street is within a metre or two: the search reaches 12 m, past the
@@ -1409,7 +1454,7 @@
       if (Math.max(...hs) - Math.min(...hs) > (nearT ? 24 : rad > 25 ? 18 : 13)) return null;   // (a block steps down its slope)
       const k0 = Math.floor(cx / 40), k1 = Math.floor(cy / 40);
       for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const o of bgrid.get((k0 + a) + ',' + (k1 + b)) || []) if (Math.hypot(o.c[0] - cx, o.c[1] - cy) < o.rad + rad && overlap(o.poly, poly)) return null;
-      if (!polyClear(tr, poly, tr.hw + 4.5)) return null;
+      if (!polyClear(tr, poly, hwMax(tr) + 4.5)) return null;
       // (the blocks on the circuit are four to eight storeys; a tower needs a broad plot set back from it)
       if (lv > 8) {
         let mn = Infinity; poly.forEach((a, k) => { const b = poly[(k + 1) % poly.length]; mn = Math.min(mn, Math.hypot(b[0] - a[0], b[1] - a[1])); });
@@ -1433,7 +1478,7 @@
       if (Math.max(...hs) - Math.min(...hs) > (f * d > 1200 ? 14 : 10)) return false;   // (a big block steps down its slope)
       const k0 = Math.floor(cx / 40), k1 = Math.floor(cy / 40), sh = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + ax * p * (f / 2 - 0.9) + bx * q * (d / 2 - 0.9), cy + ay * p * (f / 2 - 0.9) + by * q * (d / 2 - 0.9)]);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of bgrid.get((k0 + a) + ',' + (k1 + b)) || []) if (overlap(o.poly, sh)) return false;
-      if (!polyClear(tr, poly, tr.hw + 4.5)) return false;
+      if (!polyClear(tr, poly, hwMax(tr) + 4.5)) return false;
       const bd = { poly, h: Math.round(lv * 3.1 + 1.5), tone: r(), c: [cx, cy], rad: Math.hypot(f, d) / 2, tower: lv >= 16, levels: lv };
       out.push(bd);
       const kk = bkey(cx, cy);
@@ -1481,7 +1526,7 @@
       for (const side of [-1, 1]) {
         // how deep the block is behind the street at s: to the middle of the way to the next street
         // (or the shore, or ground too steep to build on), at most 35 m (16 m for a villa plot)
-        const back = rd.lap ? Math.max(rd.w * 0.65, tr.hw + 4.6) + L(1.5, 3) : rd.w / 2 + L(0.6, 1.6);   // (at the back of the pavement)
+        const back = rd.lap ? Math.max(rd.w * 0.65, hwMax(tr) + 4.6) + L(1.5, 3) : rd.w / 2 + L(0.6, 1.6);   // (at the back of the pavement)
         const depthAt = s => {
           const p = at(s), nx = -p[3] * side, ny = p[2] * side, vil = villa(p[0], p[1]), dmax = vil ? 30 : L(34, 48);
           for (let d = 2; d <= dmax * 2; d += 2) {
@@ -2284,7 +2329,16 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // back, which gives the cluster of tight corners every real one has. The laps found are
   // scored as drives: length, a long unbroken run, about three and a half corners a kilometre,
   // few U turns.
-  function lapsOf3(net, T, r, st) {
+  // (sixth layout: a town lap's character. Street circuits split into slow old-town laps, Monaco and
+  // Marina Bay, and fast boulevard ones, Baku, Jeddah, Las Vegas, whose longest flat-out run is 1.9 to
+  // 2.2 km: 'boulevard' prices narrow and winding streets up and wants fewer corners and longer
+  // straights of the lap, 'oldtown' the reverse; none is the third layout's balance)
+  const TOWN6 = {
+    boulevard: { n7: 1.6, n9: 0.8, cls0: 0.35, tw: 140, hill: 1, perKm: 2.6, longK: 1200 },
+    oldtown: { n7: 0.3, n9: 0, cls0: 0.2, tw: 45, hill: 0.5, perKm: 4.3, longK: 800 },
+  };
+  function lapsOf3(net, T, r, st, mode) {
+    const TM = (mode && TOWN6[mode]) || { n7: 0.9, n9: 0.3, cls0: 0.2, tw: 70, hill: 1, perKm: 3.5, longK: 800 };
     // (the streets a lap takes are widened for it, so every street but a lane may carry it: the
     // wide ones behind the seafront are often not joined to each other except by narrower ones)
     const M = raceMap(net, 5), out = new Map(), found = [];
@@ -2307,7 +2361,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       const P = h.e.pts, l = polyLen(P), mid = P[P.length >> 1], inl = T.inland(mid[0], mid[1]);
       let tw = 0;
       for (let k = 2; k < P.length; k++) tw += Math.abs(U.wrapAngle(hd(P[k - 1], P[k]) - hd(P[k - 2], P[k - 1])));
-      cost.set(h.e, l * (1 + (h.e.w < 7.9 ? 0.9 : h.e.w < 9 ? 0.3 : 0) - (h.e.cls === 0 ? 0.2 : 0) + (inl < 120 ? 2 : 0) + (inl > 460 ? 1 : 0)) + 70 * tw);
+      cost.set(h.e, l * (1 + (h.e.w < 7.9 ? TM.n7 : h.e.w < 9 ? TM.n9 : 0) - (h.e.cls === 0 ? TM.cls0 : 0) + (inl < 120 ? 2 : 0) + (inl > 460 ? TM.hill : 0)) + TM.tw * tw);
     }
     const turn = (a, b) => { const p = a.pts[Math.max(0, a.pts.length - 3)], q = a.pts[a.pts.length - 1], c = b.pts[Math.min(2, b.pts.length - 1)]; return Math.abs(U.wrapAngle(hd(q, c) - hd(p, q))); };
     const tc = t => (t < 0.3 ? 0 : 80 + 180 * Math.min(1, t / 1.6));
@@ -2382,7 +2436,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       if (last != null) longest = Math.max(longest, (first + m - last) * 16);
       if (turns < 7 || uturns > 3) return -1;
       const perKm = turns / (lp.len / 1000);
-      return 2 * Math.min(1, (zmax - zmin) / 40) - Math.abs(perKm - 3.5) * 0.5 - Math.max(0, uturns - 2) * 1.2 + 2.5 * Math.min(1, longest / 800) + 2 * U.clamp((lp.len - 3400) / 1200, 0, 1) + 4;
+      return 2 * Math.min(1, (zmax - zmin) / 40) - Math.abs(perKm - TM.perKm) * 0.5 - Math.max(0, uturns - 2) * 1.2 + 2.5 * Math.min(1, longest / TM.longK) + 2 * U.clamp((lp.len - 3400) / 1200, 0, 1) + 4;
     };
     const nodes = [chain[0].from].concat(chain.map(h => h.to)), cum = [0];
     for (const h of chain) cum.push(cum[cum.length - 1] + polyLen(h.pts));
@@ -2468,40 +2522,111 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     for (const side of [0, 1]) {
       const sg = side ? 1 : -1, b = new Float64Array(N);
       for (let i = 0; i < N; i++) {
-        let d = tr.hw - 0.4;
+        let d = tr.hwA[i] - 0.4;
         while (d < 40 && inside(tr.x[i] + tr.nx[i] * sg * d, tr.y[i] + tr.ny[i] * sg * d)) d += 0.3;
-        b[i] = Math.max(tr.hw + 0.3, d - 0.7);
+        b[i] = Math.max(tr.hwA[i] + 0.3, d - 0.7);
       }
       // on the inside of a tight bend the wall may not stand out past two thirds of the bend's
       // radius: beyond its centre the offset line folds back on itself, and the wall, its kerb and
       // the pavement behind it would be drawn as a crumpled loop (a junction's mouth at a hairpin)
-      const fold = i => { let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, tr.kap[(i + q + N) % N] * sg); return c > 1e-4 ? Math.max(tr.hw + 0.3, 0.65 / c) : 1e9; };
+      const fold = i => { let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, tr.kap[(i + q + N) % N] * sg); return c > 1e-4 ? Math.max(tr.hwA[i] + 0.3, 0.65 / c) : 1e9; };
       const lim = new Float64Array(N); for (let i = 0; i < N; i++) { lim[i] = fold(i); b[i] = Math.min(b[i], lim[i]); }
       // the wall has no steps: it closes in on the road no faster than it can bend, both ways round
       for (let pass = 0; pass < 2; pass++) {
         for (let i = 0; i < N; i++) b[(i + 1) % N] = Math.min(b[(i + 1) % N], b[i] + 0.45 * tr.ds);
         for (let i = N - 1; i >= 0; i--) b[i] = Math.min(b[i], b[(i + 1) % N] + 0.45 * tr.ds);
       }
-      for (let i = 0; i < N; i++) b[i] = Math.max(b[i], tr.hw + 0.3);
+      for (let i = 0; i < N; i++) b[i] = Math.max(b[i], tr.hwA[i] + 0.3);
       // a light smoothing; the pit lane's opening is left as built
       for (let i = 0; i < N; i++) {
         let m = 0; for (let q = -2; q <= 2; q++) m += b[(i + q + N) % N];
         const v = Math.min(m / 5, lim[i]);
-        if (isNaN(tr.pit.off[i])) { tr.barr[side][i] = v; if (tr.barrG) tr.barrG[side][i] = v; tr.runT[side][i] = F1.SURF.TARMAC; tr.runW[side][i] = Math.max(0, v - tr.hw); }
+        if (isNaN(tr.pit.off[i])) { tr.barr[side][i] = v; if (tr.barrG) tr.barrG[side][i] = v; tr.runT[side][i] = F1.SURF.TARMAC; tr.runW[side][i] = Math.max(0, v - tr.hwA[i]); }
       }
     }
   }
 
   // ---------- one candidate ----------
   const CITY3_MAX = 1650;
+  // ---------- the road's width round the lap (sixth layout) ----------
+  // Measured on the surveys of Sakhir, Monza and Monaco (E:/f1/env/variation/widths.js, the asphalt
+  // between the white lines every 100 m): a real circuit is widest on its start straight and into
+  // its first corner (Sakhir 16 to 23 m there, 12 to 14 elsewhere; COTA's first corner is wider
+  // still; across the calendar the heaviest braking zones run 30 to 60 % over the lap's width), often narrower on its oldest stretches (Monza's back of the lap 8.3 m against 11 to 12 on
+  // the straights), and a street circuit is as wide as each street it uses (Monaco 8.3 m up the hill,
+  // 12 to 13 on the harbour front). Base widths: FIA grade one asks 12 m of a new circuit; older ones
+  // run 10 to 12 (Monza, Imola, Spa), modern ones 13 to 16 (Yas Marina, Shanghai, Lusail).
+  const WID6 = { park: [12, 15], mountain: [11, 14], modern: [13, 16], classic: [12, 15] };
+  function widthPlan6(r, tr, style, character, town, xf) {
+    const N = tr.N, ds = tr.ds, L = tr.L, base = tr.w, R = (a, b) => a + (b - a) * r();
+    const tw = new Float64Array(N).fill(base), idx = s => ((Math.round(s / ds) % N) + N) % N;
+    const span = (s0, s1, f) => { for (let s = s0; s <= s1; s += ds) { const i = idx(s); tw[i] = f(tw[i]); } };
+    if (town) {
+      // each sample takes the width of the street it runs on, less a little room at the walls
+      const segs = [];
+      for (const h of town.lp.hs) for (let k = 0; k < h.pts.length - 1; k++) segs.push({ a: xf.toWorld(h.pts[k]), b: xf.toWorld(h.pts[k + 1]), h });
+      const owner = new Array(N);
+      for (let i = 0; i < N; i++) {
+        let best = Infinity, who = null;
+        for (const q of segs) {
+          const ex = q.b[0] - q.a[0], ey = q.b[1] - q.a[1], l2 = ex * ex + ey * ey || 1, t = U.clamp(((tr.x[i] - q.a[0]) * ex + (tr.y[i] - q.a[1]) * ey) / l2, 0, 1);
+          const d = Math.hypot(tr.x[i] - q.a[0] - ex * t, tr.y[i] - q.a[1] - ey * t);
+          if (d < best) { best = d; who = q.h; }
+        }
+        owner[i] = who;
+      }
+      // (the grid and the pit straight: the street they stand on is at least 10.6 m, as before)
+      for (let s = L - 300; s <= L + 140; s += ds) { const h = owner[idx(s)]; if (h) h.e.w = Math.max(h.e.w, 10.6); }
+      for (let i = 0; i < N; i++) tw[i] = owner[i] ? U.clamp(owner[i].e.w - 0.6, 9, 13.5) : base;
+    } else {
+      const kap = tr.kap, bendAt = i => Math.abs(kap[i]) > 1 / 160;
+      // the pit straight, wider most of the time
+      if (r() < 0.75) { const w = base + R(1, 4); span(L - 320, L + 160, v => Math.max(v, w)); }
+      // the first corner: the widest braking zone on the lap, one time in two
+      let i1 = idx(170); for (let n = 0; n < N && !bendAt(i1); n++) i1 = (i1 + 1) % N;
+      if (r() < 0.6) { const w = Math.min(21, base * R(1.25, 1.55)), s1 = i1 * ds; span(s1 - 150, s1 + 50, v => Math.max(v, w)); }
+      // the other corners at the end of a long straight: a little wider, now and then
+      for (let i = 0, run = 0; i < N; i++) {
+        if (!bendAt(i)) { run += ds; continue; }
+        if (run >= 450 && i !== i1 && r() < 0.35) { const w = Math.min(20, base * R(1.12, 1.35)), s1 = i * ds; span(s1 - 120, s1 + 30, v => Math.max(v, w)); }
+        run = 0;
+      }
+      // an old, narrower stretch, away from the start and the first corner (parkland and hills)
+      if (style !== 'modern' && r() < (character === 'technical' ? 0.7 : 0.5)) {
+        const len = R(350, 900), s0 = R(300 + i1 * ds, L - 450 - len), w = Math.max(10, base - R(1, 2.2));
+        if (s0 > i1 * ds + 100) span(s0, s0 + len, v => Math.min(v, w));
+      }
+    }
+    // the widths as points round the lap: each run of one width held between two points, eased
+    // into the next over up to 30 m (less on a short run)
+    for (let i = 0; i < N; i++) tw[i] = Math.round(tw[i] * 2) / 2;
+    let start = 0; while (start < N - 1 && tw[start] === tw[(start - 1 + N) % N]) start++;
+    if (start === N - 1 && tw.every(v => v === tw[0])) return null;
+    const runs = [];
+    for (let q = 0; q < N;) {
+      const i0 = (start + q) % N; let n = 1;
+      while (q + n < N && tw[(start + q + n) % N] === tw[i0]) n++;
+      runs.push({ i0, n, w: tw[i0] }); q += n;
+    }
+    // (runs under 20 m join the run before them: a street's mouth is not a width of its own)
+    for (let k = runs.length - 1; k > 0; k--) if (runs[k].n * ds < 20) { runs[k - 1].n += runs[k].n; runs.splice(k, 1); }
+    const pts = [];
+    for (const u of runs) {
+      const e = Math.min(30, u.n * ds / 4) / ds;
+      pts.push([+(((u.i0 + e) % N) / N).toFixed(5), u.w], [+(((u.i0 + u.n - e) % N) / N).toFixed(5), u.w]);
+    }
+    pts.sort((a, b) => a[0] - b[0]);
+    return pts;
+  }
   function candidate(r, seed, style, lv) {
     const st = STYLES[style];
-    let lay, s0, town = null, m = 1, xf = null;
+    let lay, s0, town = null, m = 1, xf = null, townMode = null;
     if (style === 'city') {
       const T = cityTerrain(r, lv), net = roadSystem(T, r, lv);
       if (!net) return { fail: 'shore road' };
       roadMarks(net, T.s + 77);
-      const laps = lv >= 3 ? lapsOf3(net, T, r, st) : lapsOf(net, T, r, st);
+      if (lv >= 6) { const x = r(); townMode = x < 0.35 ? 'boulevard' : x < 0.7 ? 'oldtown' : null; }
+      const laps = lv >= 3 ? lapsOf3(net, T, r, st, townMode) : lapsOf(net, T, r, st);
       if (!laps.length) return { fail: 'no lap in the streets' };
       m = r() < 0.5 ? 1 : -1;
       const ang = r() * 2 * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
@@ -2511,7 +2636,9 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       for (const lp of laps) {
         // (a town races on the streets wide enough for it: the ones a lap uses are its broad ones)
         const was = lp.hs.map(h => h.e.w);
-        for (const h of lp.hs) h.e.w = Math.max(h.e.w, 10.6);
+        // (from the sixth layout the lap keeps its narrower streets, 9.6 m and up, as Monaco runs
+        // 8 to 13 m between its kerbs; the grid's stretch is widened once it is known: widthPlan6)
+        for (const h of lp.hs) h.e.w = Math.max(h.e.w, lv >= 6 ? 9.6 : 10.6);
         const vt0 = lapVertices(lp), n = vt0.length, ls = [];
         let tot = 0;
         for (let k = 0; k < n; k++) { const l = Math.hypot(vt0[(k + 1) % n][0] - vt0[k][0], vt0[(k + 1) % n][1] - vt0[k][1]); ls.push(l); tot += l; }
@@ -2532,6 +2659,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
         break;
       }
       if (!lay) return { fail: 'no straight' };
+      if (lv >= 6) lay.character = townMode === 'boulevard' ? 'power' : townMode === 'oldtown' ? 'technical' : 'balanced';
       town = { T, net, lp: lay.lp };
       {
         const lapE = new Set(lay.lp.hs.map(h => h.e)), mouths = [];
@@ -2563,6 +2691,8 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       s0 = site(r, style, [x0, y0, x1, y1], lv);
     }
     let width = Math.round(U.lerp(st.width[0], st.width[1], r()));
+    // (sixth layout: an open circuit's width from its style and character, measured on real ones)
+    if (lv >= 6 && !town) { const Wd = WID6[style] || WID6.park, t = lay.character === 'technical' ? -1 : 0; width = Math.round((Wd[0] + t + (Wd[1] - Wd[0]) * r()) * 2) / 2; }
     if (town) width = Math.min(width, Math.max(7.8, Math.min(...town.lp.hs.map(h => h.e.w)) - 0.6));
     const look = st.looks[Math.floor(r() * st.looks.length)];
     const city = style === 'city';
@@ -2573,6 +2703,14 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       pit: city ? { side: 1, entry: -200, exit: 140, offset: 15, lane: 9 } : { side: 1, entry: -400, exit: 240, offset: 22, lane: 12 },
       terrain: { amp: 0, wl: 1000, bank: city ? 0.012 : 0.03 },
     };
+    // (sixth layout, open circuits: how its run-off is surfaced and how much room it has, js/tracks.js)
+    if (lv >= 6 && !city) {
+      const x = r(), ch = lay.character, R = (a, b) => a + (b - a) * r();
+      def.runoff = style === 'modern' ? (x < 0.55 ? 'tarmac' : 'mixed') : x < 0.45 ? 'gravel' : x < 0.85 ? 'mixed' : 'tarmac';
+      def.room = +(ch === 'technical' ? R(0.7, 0.95) : ch === 'power' ? R(1.05, 1.4) : R(0.85, 1.2)).toFixed(2);
+      const y = r();
+      def.crowd = style === 'modern' || ch === 'power' ? (y < 0.45 ? 'big' : y < 0.85 ? 'normal' : 'sparse') : ch === 'technical' || style === 'mountain' ? (y < 0.4 ? 'sparse' : y < 0.85 ? 'normal' : 'big') : (y < 0.25 ? 'sparse' : y < 0.75 ? 'normal' : 'big');
+    }
     // build with each pit side and keep the one whose lane is clear
     let tr = null, why = 'build';
     for (const side of lay.pitSides) {
@@ -2582,6 +2720,13 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       tr = null; why = 'pit lane';
     }
     if (!tr) return { fail: why };
+    // the road's width round the lap (sixth layout): built once at one width to find where its
+    // straights, corners and streets are, then again to the plan
+    if (lv >= 6) {
+      def.widths = widthPlan6(r, tr, style, lay.character, town, xf);
+      try { tr = F1.Tracks.build(def); } catch (e) { return { fail: 'build: ' + e.message }; }
+      if (!pitClear(tr, city ? 12 : 30)) return { fail: 'pit lane' };
+    }
     {
       const g = verify({ tr, st, style, lv, geomOnly: true });
       if (!g.ok) return { fail: g.fails[0].split(':')[0], detail: g.fails.join(' | ') };
@@ -2610,7 +2755,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     tr.H2 = groundFn(tr, s0.H, st.slope);
     tr.H = s0.H;          // the natural ground (the renderer's outer terrain)
     tr.waterY = null;     // a town's sea comes from its coastline, not the first generator's harbour
-    const res = { def, tr, style, st, site: s0, raw, gl: gr.gl, speed: gr.v, seed, lv, features: lay.features || [] };
+    const res = { def, tr, style, st, site: s0, raw, gl: gr.gl, speed: gr.v, seed, lv, features: lay.features || [], character: lay.character || null };
     if (city) {
       res.city = { buildings: F1.roadOnly ? [] : cityBuildings(r, tr, s0), roads: s0.roads };
       // (version 3: no more buildings than the towns of the first version ever had; the ones
@@ -2660,7 +2805,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
           if (!lapNode.has(n)) continue;
           const nd = net.nodes[n];
           F1.Tracks.locate(tr, nd.x, nd.y, null, loc);
-          if (Math.abs(loc.d) > tr.hw + 14) continue;
+          if (Math.abs(loc.d) > tr.hwA[loc.i] + 14) continue;
           for (let q = -Math.round(16 / ds); q <= Math.round(16 / ds); q++) ok[(loc.i + q + N) % N] = 0;
         }
       }
@@ -2801,11 +2946,11 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       const site = res.site;
       for (let i = 0; i < N; i += 2) {
         const u = site.inland(tr.x[i], tr.y[i]);
-        if (u < tr.hw + 8) { fail('in the sea', 'sample ' + i + ' only ' + u.toFixed(0) + ' m inland'); break; }
+        if (u < tr.hwA[i] + 8) { fail('in the sea', 'sample ' + i + ' only ' + u.toFixed(0) + ' m inland'); break; }
         if (tr.z[i] < 1.0) { fail('below sea level', tr.z[i].toFixed(1) + ' m'); break; }
       }
       const B = res.city.buildings;
-      for (const b of B) if (!polyClear(tr, b.poly, tr.hw + 4) || b.poly.some(p => site.inland(p[0], p[1]) < 2.5)) { fail('building on the road'); break; }
+      for (const b of B) if (!polyClear(tr, b.poly, hwMax(tr) + 4) || b.poly.some(p => site.inland(p[0], p[1]) < 2.5)) { fail('building on the road'); break; }
       info.buildings = B.length;
       if (B.length < 150 && !F1.roadOnly) fail('too few buildings', String(B.length));
     }
@@ -2817,7 +2962,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // order and on any number of threads (js/gen2pool.js, tools/gen2batch.js): the circuit for a
   // seed is always its lowest-numbered candidate that passes every check.
   const MAX_TRIES = 800;
-  const LV = 5;   // the layout new circuits are made with (see walkLayout4, and lapsOf3 for a town)
+  const LV = 6;   // the layout new circuits are made with (see walkLayout4 and CHARS6, and lapsOf3 for a town)
   const normSeed = seed => Math.max(1, Math.floor(Math.abs(seed)) % 1000000);
   function stream(seed, k) {
     const r = U.rng(((Math.imul(seed, 2654435761) ^ Math.imul(k + 7, 0x9e3779b1)) >>> 0) || 1);
@@ -2831,7 +2976,9 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     if (lv == null) lv = LV;
     if (style === 'classic' && lv < 3) lv = 3;   // (the style came with the third layout)
     // (the fourth layout is the open styles' walk only: a town and the classic style stay on the third)
-    if ((style === 'city' || style === 'classic') && lv > 3) lv = 3;
+    // (a town's lap is the third layout's, lapsOf3; from the sixth its road takes each street's width)
+    if (style === 'city' && lv > 3 && lv < 6) lv = 3;
+    if (style === 'classic' && lv > 3) lv = 3;
     let res;
     try { res = candidate(stream(seed, k), seed, style, lv); } catch (e) { res = { fail: 'exception: ' + e.message }; }
     if (res.fail) return { ok: false, why: [res.fail], detail: res.detail };
@@ -2884,7 +3031,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     Object.assign(d, {
       id: idOf(style, seed, cand, res.lv), gen: seed, gen2: { style, seed, cand, lv: res.lv },
       name: word + ' ' + suf, country: nm.regions[Math.floor(r() * nm.regions.length)], flag: word.slice(0, 2).toUpperCase(),
-      blurb: `${nm.kind} built from seed ${seed}. ${km} km, ${info.corners} corners, climbing ${Math.round(info.range)} m with ${(info.gMax * 100).toFixed(0)} % at its steepest.`,
+      blurb: `${res.character ? 'A ' + res.character + ' ' + nm.kind.toLowerCase() : nm.kind} built from seed ${seed}. ${km} km, ${info.corners} corners, climbing ${Math.round(info.range)} m with ${(info.gMax * 100).toFixed(0)} % at its steepest.`,
     });
     res.tr.id = d.id; res.tr.name = d.name;
     defs.set(d.id, d);
@@ -2918,6 +3065,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     Object.assign(d, { id: def.id, name: def.name, country: def.country, flag: def.flag, blurb: def.blurb });
     if (def.look) d.look = def.look;
     if (def.trees) d.trees = def.trees;
+    if (def.landmark) d.landmark = def.landmark; // (the scenery's landmark: drawn only, the road never sees it)
     delete d.gen;
     tr.id = def.id; tr.name = def.name;
     return tr;

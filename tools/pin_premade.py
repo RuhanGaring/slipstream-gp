@@ -13,8 +13,8 @@ Run this only when a premade circuit is being rebuilt on purpose, then learn it 
 There are two frozen copies. js/trackgen2-fixed.js (F1.TrackGenFixed) builds the town circuits
 (def.fixed without v) and holds rehydrate(), added by hand, for building them on a worker: pinning
 it again would drop that. js/trackgen2-fixed2.js (F1.TrackGenFixed2, "python tools/pin_premade.py 2")
-is layout version 5 and builds the open circuits (def.fixed.v === 2). A def's look and trees, when
-it has them, replace the ones the generator drew, so a premade keeps its venue's sky and scenery.
+is layout version 6 and builds the open circuits (def.fixed.v === 2). A def's look, trees and landmark,
+when it has them, replace the ones the generator drew, so a premade keeps its venue's sky and scenery.
 """
 import pathlib, sys
 V2 = len(sys.argv) > 1 and sys.argv[1] == '2'
@@ -35,6 +35,7 @@ tail = """  // a premade circuit: one candidate of one seed, under its own id an
     Object.assign(d, { id: def.id, name: def.name, country: def.country, flag: def.flag, blurb: def.blurb });
     if (def.look) d.look = def.look;
     if (def.trees) d.trees = def.trees;
+    if (def.landmark) d.landmark = def.landmark; // (the scenery's landmark: drawn only, the road never sees it)
     delete d.gen;
     tr.id = def.id; tr.name = def.name;
     return tr;

@@ -43,6 +43,8 @@
     // there), so its lamp light belongs to the place and not to where the camera is; uTunIrr the lamps' light.
     uTunMap: { value: null }, uTunBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTunH: { value: new THREE.Vector2(0, 1) }, uTunIrr: { value: new THREE.Color(0, 0, 0) },
     uFloodH: { value: new THREE.Vector3(0, 1, 26) }, // (the light map's ground height: lowest, range; and the lamps' height)
+    uNtOff: { value: 0 }, // (1: the road's no-repeat photo reads off, one plain read; a switch for timing it in a running race)
+    uFloodGain: { value: 1 }, // (the light map's red times this: the baked pools reach past 1, js/render3d.js floodBuild ampK)
     uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
     uCarNight: { value: new THREE.Vector2(1, 1) }, // (night: the cars' diffuse and reflection scales)
     uFloodCar: { value: 1 }, // (night: the cars' share of the floodlights' fill, raised)
@@ -290,7 +292,7 @@
     '  return mix(1.0, dot(s, vec3(0.2126, 0.7152, 0.0722)) / 0.0921, 0.15);',
     '}'].join('\n');
 
-  const FOG_VERT_PARS = 'varying vec3 vFogWorld; varying float vTunK; varying float vRoofK;\n#ifdef R3_TUN\nuniform sampler2D uTunMap; uniform vec4 uTunBox; uniform vec2 uTunH;\n#endif\nuniform float uFloodOn; varying float vFloodM; varying float vFloodG;\n#ifdef R3_FLOOD\nuniform sampler2D uFloodMap; uniform vec4 uFloodBox; uniform vec3 uFloodH;\n#endif\n';
+  const FOG_VERT_PARS = 'varying vec3 vFogWorld; varying float vTunK; varying float vRoofK;\n#ifdef R3_TUN\nuniform sampler2D uTunMap; uniform vec4 uTunBox; uniform vec2 uTunH;\n#endif\nuniform float uFloodOn; varying float vFloodM; varying float vFloodG;\n#ifdef R3_FLOOD\nuniform sampler2D uFloodMap; uniform vec4 uFloodBox; uniform vec3 uFloodH; uniform float uFloodGain;\n#endif\n';
   const FOG_VERT = [
     '#include <fog_vertex>',
     '#ifdef USE_INSTANCING',
@@ -302,7 +304,7 @@
     // spare on some materials, and the map is soft over tens of metres)
     '  vFloodM = 0.0; vFloodG = -1e4;',
     '#ifdef R3_FLOOD',
-    '  if (uFloodOn > 0.0) { vec2 fq = (vFogWorld.xz - uFloodBox.xy) * uFloodBox.zw; if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x <= 1.0 && fq.y <= 1.0) { vec2 fm = texture2D(uFloodMap, fq).rg; vFloodM = fm.r;',
+    '  if (uFloodOn > 0.0) { vec2 fq = (vFogWorld.xz - uFloodBox.xy) * uFloodBox.zw; if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x <= 1.0 && fq.y <= 1.0) { vec2 fm = texture2D(uFloodMap, fq).rg; vFloodM = fm.r * uFloodGain;',
     // (fading out above the lamps: their beams are aimed down at the track)
     '    vFloodG = uFloodH.x + fm.g * uFloodH.y; } }',
     '#endif',
@@ -1011,9 +1013,60 @@
     '  vec4 a = textureGrad(s, uv + oa, gx, gy), b = textureGrad(s, uv + ob, gx, gy);',
     '  return mix(a, b, smoothstep(0.2, 0.8, f - 0.1 * dot(a - b, vec4(1.0))));',
     '}'].join('\n');
+  // The same, for a material whose photo maps all share one repeat (pbr): the noise, the two shifts
+  // and the gradients worked out once per pixel at the top of main (ntPrep) instead of once per map,
+  // and the packed occlusion/roughness/metal photo, one texture under three names, read once (ntArm)
+  // instead of three times.
+  const NOTILE_ONE = [
+    'vec2 ntGX, ntGY, ntOA, ntOB; float ntF, ntK; vec4 ntArm;',
+    // (d: the pixel's distance from the eye. Within 10 m a tile fills the view and no repeat can be
+    // seen, and that near road is most of the screen: there the photo is read once, as it was, and
+    // the shifted copies fade in from 10 to 18 m, where several tiles are in view at once)
+    'uniform float uNtOff;',
+    'void ntPrep(vec2 uv, float d) {',
+    '  ntK = uNtOff > 0.5 ? 0.0 : smoothstep(10.0, 18.0, d);',
+    '  float k = ntN(uv * 0.55) * 0.65 + ntN(uv * 1.9 + 5.3) * 0.35;',
+    '  ntGX = dFdx(uv); ntGY = dFdy(uv);',
+    '  float l = k * 9.0, ia = floor(l); ntF = fract(l);',
+    '  ntOA = sin(vec2(3.0, 7.0) * ia); ntOB = sin(vec2(3.0, 7.0) * (ia + 1.0)); }',
+    // (two reads only in the seam between one shifted copy and the next, a fifth of the surface;
+    // elsewhere one, the copy that would have won the blend anyway. Reading both everywhere cost
+    // 1.7 ms at 1080p: on the road at a low angle every read is a full anisotropic one. Explicit
+    // gradients, so a read inside the branch filters as it would outside it)
+    'vec4 noTile2(sampler2D s, vec2 uv) {',
+    '  if (ntF < 0.38) return textureGrad(s, uv + ntOA, ntGX, ntGY);',
+    '  if (ntF > 0.62) return textureGrad(s, uv + ntOB, ntGX, ntGY);',
+    '  vec4 a = textureGrad(s, uv + ntOA, ntGX, ntGY), b = textureGrad(s, uv + ntOB, ntGX, ntGY);',
+    '  return mix(a, b, smoothstep(0.42, 0.58, ntF - 0.04 * dot(a - b, vec4(1.0))));',
+    '}',
+    'vec4 noTile1(sampler2D s, vec2 uv) {',
+    '  if (ntK <= 0.0) return textureGrad(s, uv, ntGX, ntGY);',
+    '  if (ntK >= 1.0) return noTile2(s, uv);',
+    '  return mix(textureGrad(s, uv, ntGX, ntGY), noTile2(s, uv), ntK);',
+    '}'].join('\n');
+  // (do the maps line up: the same repeat, offset, rotation and uv channel)
+  const sameUv = ts => ts.every(t => t.repeat.equals(ts[0].repeat) && t.offset.equals(ts[0].offset) && t.rotation === ts[0].rotation && t.center.equals(ts[0].center) && (t.channel | 0) === (ts[0].channel | 0));
   function noTile(m, bump) {
     const prev = m.userData.patchExtra || null, key = m.userData.patchKey || '';
     if (bump) { m.bumpMap = m.map; m.bumpScale = bump; }
+    const maps = [m.map, m.normalMap, m.roughnessMap, m.aoMap, m.metalnessMap].filter(Boolean);
+    const arm = m.aoMap && m.aoMap === m.roughnessMap && m.aoMap === m.metalnessMap;
+    if (!bump && m.map && sameUv(maps)) {
+      m.userData.patchKey = key + '_nt1' + (arm ? 'a' : '');
+      m.userData.patchExtra = sh => {
+        if (prev) prev(sh);
+        const C = THREE.ShaderChunk, swap = (chunk, from, to) => C[chunk].split(from).join(to);
+        sh.fragmentShader = NOTILE + '\n' + NOTILE_ONE + '\n' + sh.fragmentShader
+          .replace('void main() {', 'void main() {\n  ntPrep(vMapUv, length(vViewPosition));' + (arm ? ' ntArm = noTile1(aoMap, vAoMapUv);' : ''))
+          .replace('#include <map_fragment>', swap('map_fragment', 'texture2D( map,', 'noTile1( map,'))
+          .replace('#include <normal_fragment_maps>', swap('normal_fragment_maps', 'texture2D( normalMap,', 'noTile1( normalMap,'))
+          .replace('#include <roughnessmap_fragment>', arm ? swap('roughnessmap_fragment', 'texture2D( roughnessMap, vRoughnessMapUv )', 'ntArm') : swap('roughnessmap_fragment', 'texture2D( roughnessMap,', 'noTile1( roughnessMap,'))
+          .replace('#include <metalnessmap_fragment>', arm ? swap('metalnessmap_fragment', 'texture2D( metalnessMap, vMetalnessMapUv )', 'ntArm') : swap('metalnessmap_fragment', 'texture2D( metalnessMap,', 'noTile1( metalnessMap,'))
+          .replace('#include <aomap_fragment>', arm ? swap('aomap_fragment', 'texture2D( aoMap, vAoMapUv )', 'ntArm') : swap('aomap_fragment', 'texture2D( aoMap,', 'noTile1( aoMap,'));
+      };
+      m.needsUpdate = true;
+      return m;
+    }
     m.userData.patchKey = key + '_nt' + (bump || '');
     m.userData.patchExtra = sh => {
       if (prev) prev(sh);
@@ -1022,7 +1075,11 @@
         .replace('#include <map_fragment>', swap('map_fragment', 'texture2D( map,', 'noTile( map,'))
         .replace('#include <roughnessmap_fragment>', swap('roughnessmap_fragment', 'texture2D( roughnessMap,', 'noTile( roughnessMap,'))
         .replace('#include <normal_fragment_maps>', swap('normal_fragment_maps', 'texture2D( normalMap,', 'noTile( normalMap,'))
-        .replace('#include <bumpmap_pars_fragment>', swap('bumpmap_pars_fragment', 'texture2D( bumpMap,', 'noTile( bumpMap,'));
+        .replace('#include <bumpmap_pars_fragment>', swap('bumpmap_pars_fragment', 'texture2D( bumpMap,', 'noTile( bumpMap,'))
+        // (the ARM photo's occlusion and metal too, read through the same shifted copies: left as they
+        // were, the occlusion's dark pits stayed on the 2 m grid while the colour moved off it)
+        .replace('#include <metalnessmap_fragment>', swap('metalnessmap_fragment', 'texture2D( metalnessMap,', 'noTile( metalnessMap,'))
+        .replace('#include <aomap_fragment>', swap('aomap_fragment', 'texture2D( aoMap,', 'noTile( aoMap,'));
     };
     m.needsUpdate = true;
     return m;

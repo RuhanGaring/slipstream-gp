@@ -16,21 +16,22 @@
   // which is how real circuits are drawn: straights, then a corner of known radius.
   const DEFS = [
     // (2026-12-06: every circuit but Hakone Ridge is a premade generated one, built by a frozen
-    // copy of the generator from its seed and candidate: js/trackgen2-fixed2.js, layout version 5,
+    // copy of the generator from its seed and candidate: js/trackgen2-fixed2.js, layout version 6
+    // since 2026-12-12 (each its own character, widths and run-off; ed 3),
     // for the open circuits (fixed.v 2), js/trackgen2-fixed.js for the town ones. ed 2: rebuilt on
     // new ground under the old id, so best laps, ghosts and learned lines saved on the hand-made
     // circuit are not used: Tracks.saveId)
     {
       id: 'kestrel', name: 'Kestrel Park', country: 'United Kingdom', flag: 'GB',
-      blurb: 'Old airfield circuit. Fast sweepers along the old runways, an esses complex and two slow U turns that reward a late brake.',
-      width: 15, style: 'park', look: 'kestrel', seed: 200, ed: 2,
-      fixed: { style: 'park', seed: 200, cand: 0, v: 2 },
+      blurb: 'Old airfield circuit. A long runway straight, fast open sweepers round the perimeter and a tight infield of slow corners that reward a late brake.',
+      width: 15, style: 'park', look: 'kestrel', seed: 251, ed: 3,
+      fixed: { style: 'park', seed: 251, cand: 1, v: 2 }, landmark: 'wheel',
     },
     {
       id: 'varenna', name: 'Autodromo di Varenna', country: 'Italy', flag: 'IT',
-      blurb: 'Royal park circuit among the trees. Low downforce, long straights into heavy stops and fast esses in the woods.',
-      width: 14, style: 'park', look: 'varenna', seed: 212, ed: 2,
-      fixed: { style: 'park', seed: 212, cand: 0, v: 2 },
+      blurb: 'Royal park circuit among the trees. Low downforce: long straights into heavy stops, fast sweepers and a twisting section in the woods.',
+      width: 14, style: 'park', look: 'varenna', seed: 232, ed: 3,
+      fixed: { style: 'park', seed: 232, cand: 1, v: 2 }, landmark: 'castle',
     },
     {
       id: 'lucerne', name: 'Port Lucerne', country: 'Riviera', flag: 'MC',
@@ -49,39 +50,39 @@
     },
     {
       id: 'rimal', name: 'Qasr Al Rimal', country: 'Arabian Gulf', flag: 'AE',
-      blurb: 'Modern desert venue. Long straights laid side by side, joined by hairpins, big stops and acres of painted run-off.',
-      width: 15, style: 'modern', look: 'rimal', seed: 205, ed: 2,
-      fixed: { style: 'modern', seed: 205, cand: 0, v: 2 },
+      blurb: 'Modern desert venue. Some of the longest straights anywhere, joined by hairpins and big stops, with acres of paved run-off.',
+      width: 15, style: 'modern', look: 'rimal', seed: 234, ed: 3,
+      fixed: { style: 'modern', seed: 234, cand: 0, v: 2 }, landmark: 'hotel',
     },
     {
       id: 'ileverte', name: 'Circuit Île Verte', country: 'Canada', flag: 'CA', trees: 'broad',
-      blurb: 'A lap of a river island. Long straights end in hard stops, a three part chicane and a slow corner at the far end.',
-      width: 15, style: 'park', look: 'ileverte', seed: 234, ed: 2,
-      fixed: { style: 'park', seed: 234, cand: 0, v: 2 },
+      blurb: 'A lap of a river island. Long straights end in hard stops, a slow hairpin at the far end and a tight chicane on the way back.',
+      width: 15, style: 'park', look: 'ileverte', seed: 286, ed: 3,
+      fixed: { style: 'park', seed: 286, cand: 0, v: 2 }, landmark: 'tower',
     },
     {
       id: 'sierra', name: 'Sierra Alta', country: 'Spain', flag: 'ES',
-      blurb: 'High in the mountains. Climbing esses, long corners round the hillside and a fast plunge back down.',
-      width: 13, style: 'park', look: 'sierra', seed: 209, ed: 2,
-      fixed: { style: 'mountain', seed: 209, cand: 0, v: 2 },
+      blurb: 'High in the hills. A tight hairpin complex after the start, a long climb to a hairpin at the summit, a plunge into the valley and fast sweepers climbing back to the line.',
+      width: 13, style: 'park', look: 'sierra', seed: 202, ed: 3,
+      fixed: { style: 'mountain', seed: 202, cand: 1, v: 2 }, landmark: 'mast',
     },
     {
       id: 'bahia', name: 'Autódromo Bahia Dourada', country: 'Brazil', flag: 'BR', trees: 'broad',
-      blurb: 'In a bowl above the bay. Two long U turns, flowing corners that run into each other and a stop at the end of every straight.',
-      width: 15, style: 'park', look: 'bahia', seed: 218, ed: 2,
-      fixed: { style: 'park', seed: 218, cand: 0, v: 2 },
+      blurb: 'In a bowl above the bay. A long start straight, a fast sweeping arc round the back and a slow infield that climbs and loops back on itself.',
+      width: 15, style: 'park', look: 'bahia', seed: 260, ed: 3,
+      fixed: { style: 'park', seed: 260, cand: 2, v: 2 }, landmark: 'wheel',
     },
     {
       id: 'nordwald', name: 'Nordwald Ring', country: 'Germany', flag: 'DE', trees: 'fir',
-      blurb: 'Deep in the pine forest. Down the valley through long corners and esses, a U turn at the far end and back up through the trees.',
-      width: 13, style: 'park', look: 'nordwald', seed: 219, ed: 2,
-      fixed: { style: 'mountain', seed: 219, cand: 0, v: 2 },
+      blurb: 'Deep in the pine forest on a narrow old road. Down the valley through long corners, a tight twisting section at the bottom and back up through the trees.',
+      width: 13, style: 'park', look: 'nordwald', seed: 255, ed: 3,
+      fixed: { style: 'mountain', seed: 255, cand: 0, v: 2 }, landmark: 'castle',
     },
     {
       id: 'lonestar', name: 'Lone Star Motor Course', country: 'United States', flag: 'US', trees: 'broad',
-      blurb: 'Big modern venue on the prairie. Two U turns, a long back straight and a twisting stadium section in front of the stands.',
-      width: 15, style: 'modern', look: 'lonestar', seed: 218, ed: 2,
-      fixed: { style: 'modern', seed: 218, cand: 0, v: 2 },
+      blurb: 'Big modern venue on the prairie. A wide first corner, a long back straight and a twisting stadium section in front of the stands.',
+      width: 15, style: 'modern', look: 'lonestar', seed: 215, ed: 3,
+      fixed: { style: 'modern', seed: 215, cand: 1, v: 2 }, landmark: 'tower',
     },
     {
       id: 'montaurele', name: 'Circuit de Mont-Aurele', country: 'Riviera', flag: 'MC',
