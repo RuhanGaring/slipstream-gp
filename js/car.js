@@ -254,15 +254,19 @@
   //    more evenly and helps it turn in slow corners;
   //  - Ackermann: the inside wheel turns ACKER of the true Ackermann difference more than the outside
   //    one (F1 runs it slightly reversed, so the loaded outside tyre takes more slip angle).
+  //  - compliance: the rack, column and uprights are not rigid, so each front wheel's own side force turns it back
+  //    toward straight ahead by COMPLY (rad per N; 0.05 deg per kN, LibreCorsa's figure for a 2026 car: about
+  //    0.25 deg a wheel at 3 g). A physical understeer gradient that grows with the load, read from the last
+  //    step's force (one 240 Hz step late; its loop gain is under a tenth, so it cannot ring).
   // (steerGeometry sets each front wheel's angle w.dl, camber change w.steerCam and lift w.jack.)
-  let CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
+  let CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15, COMPLY = 0.05 / 57.29578 / 1000;
   let MIG_V0 = 25, MIG_V1 = 52; // (aeroMig: full below 90 km/h, gone by 187)
   function steerGeometry(c, sp) {
     const d = c.steer, ad = Math.abs(d), sd = Math.sin(ad), cd = Math.cos(d);
     for (let k = 0; k < 2; k++) {
       const w = c.wheels[k];
       const inner = d !== 0 && Math.sign(w.y) === Math.sign(d) ? 1 : -1;
-      w.dl = d + Math.sign(w.y) * ACKER * sp.trackF * d * d / (2 * sp.wb);
+      w.dl = d + Math.sign(w.y) * ACKER * sp.trackF * d * d / (2 * sp.wb) - COMPLY * w.Fy;
       w.steerCam = (inner > 0 ? CASTER : -CASTER) * sd + KPI * (1 - cd);
       w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
     }
@@ -1213,7 +1217,7 @@
     TBULK: [() => TBULK, v => { TBULK = v; }], REAR_AERO: [() => REAR_AERO, v => { REAR_AERO = v; }],
     CAMBER_THRUST: [() => CAMBER_THRUST, v => { CAMBER_THRUST = v; }], BRAKE_TO_TYRE: [() => BRAKE_TO_TYRE, v => { BRAKE_TO_TYRE = v; }],
     CAM_OPT_F: [() => CAM_OPT_F, v => { CAM_OPT_F = v; }], CAM_OPT_R: [() => CAM_OPT_R, v => { CAM_OPT_R = v; }],
-    CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }],
+    CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }], COMPLY: [() => COMPLY, v => { COMPLY = v; }],
     MIG_V0: [() => MIG_V0, v => { MIG_V0 = v; }], MIG_V1: [() => MIG_V1, v => { MIG_V1 = v; }],
     TREAD_CAM: [() => TREAD_CAM, v => { TREAD_CAM = v; }], TREAD_FY: [() => TREAD_FY, v => { TREAD_FY = v; }], TREAD_SPREAD: [() => TREAD_SPREAD, v => { TREAD_SPREAD = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
@@ -1332,6 +1336,7 @@
     add(g, 'g:KPI', 'Kingpin inclination (deg)', 0, 25, 0.1);
     add(g, 'g:TRAIL', 'Mechanical trail / jacking (mm)', 0, 80, 0.5, 1000);
     add(g, 'g:ACKER', 'Ackermann (share of true; below 0 anti)', -1, 1, 0.01);
+    add(g, 'g:COMPLY', 'Steering compliance (deg per kN of side force)', 0, 0.3, 0.005, 57.29578 * 1000);
     add(g, 's:lowV0', 'Slow-corner aids: full below (km/h)', 20, 200, 1, 3.6);
     add(g, 's:lowV1', 'Slow-corner aids: gone above (km/h)', 40, 260, 1, 3.6);
     add(g, 's:turnV1', 'Slow-corner front bite: gone above (km/h)', 60, 300, 1, 3.6);

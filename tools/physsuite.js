@@ -22,6 +22,10 @@
 //  - force feedback: the steering torque peaks before the front's limit and sliding keeps at most 45 per cent of
 //    the peak (a brush tyre's aligning moment is gone at full sliding; what is left is the mechanical trail)
 //  - stability: no NaN after a long mixed drive; step cost per car (22 cars at 240 Hz) under 40 microseconds
+//  - LibreCorsa's plausibility bands for their 2026 car (verify-f12026-car): 0-100 km/h in 2.4 to 3.4 s and 0-200
+//    in 4.4 to 6.0 s; 300 to 100 km/h braking in 75 to 130 m at a 4 to 6.5 g peak; a steering step's yaw overshoot
+//    at most 30 per cent (25 per cent for a 70 per cent step); steering past the limit at 200, 250 and 290 km/h
+//    washes wide; trail braking into a fast corner keeps body slip under 10 degrees
 const path = require('path');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const ROOT = path.resolve(process.argv[2] && !/^-/.test(process.argv[2]) ? process.argv[2] : path.join(__dirname, '..'));
@@ -140,6 +144,75 @@ for (const V of [200, 300]) {
     return { pass: x >= lo && x <= hi, value: x.toFixed(1) + ' m' + (locked ? ' (locked)' : ''), target: `${lo} to ${hi} m` };
   };
 }
+// LibreCorsa's plausibility bands for a 2026 car (verify-f12026-car, numbers only)
+CASES['launch 0-100 / 0-200'] = ({ F1, tr }) => {
+  const c = car(F1, 0, { tc: 1 }, { fuel: 10 }); c.soc = 0.9; c.ersMode = 1;
+  let t100 = 0, t200 = 0;
+  for (let t = 0; t < 12 && !t200; t += DT) {
+    c.ctl.throttle = 1; c.ctl.brake = 0; c.ctl.steerDirect = 0; c.aeroX = c.speed > 30;
+    F1.Car.step(c, tr, DT);
+    if (!t100 && c.speed * 3.6 >= 100) t100 = t; if (!t200 && c.speed * 3.6 >= 200) t200 = t;
+  }
+  const ok = t100 >= 2.4 && t100 <= 3.4 && t200 >= 4.4 && t200 <= 6.0;
+  return { pass: ok, value: `${t100.toFixed(3)} s / ${t200.toFixed(3)} s`, target: '2.4-3.4 s / 4.4-6.0 s' };
+};
+CASES['braking 300-100'] = ({ F1, tr }) => {
+  const c = car(F1, 300, { abs: true, tc: 1 }, { fuel: 20 });
+  for (const w of c.wheels) w.brakeT = 500;
+  let x = 0, pk = 0, vx = c.vx, vy = c.vy;
+  for (let t = 0; t < 10 && c.speed > 100 / 3.6; t += DT) {
+    c.ctl.throttle = 0; c.ctl.brake = 1; c.ctl.steerDirect = 0;
+    vx = c.vx; vy = c.vy; F1.Car.step(c, tr, DT); x += c.speed * DT;
+    if (t > 0.1) pk = Math.max(pk, Math.hypot(c.vx - vx, c.vy - vy) / DT / 9.81);
+  }
+  return { pass: x >= 75 && x <= 130 && pk >= 4 && pk <= 6.5, value: `${x.toFixed(1)} m, peak ${pk.toFixed(2)} g`, target: '75-130 m, peak 4-6.5 g' };
+};
+// a steering step on the wheel at 200 km/h: the yaw rate's overshoot over its settled value (ISO 7401 style).
+// 2.8 deg is about 70 per cent of the angle that reaches the limit there (hiturn 200/4 is at it)
+for (const [ST, MAX] of [[1.5, 0.30], [2.8, 0.25]]) {
+  CASES[`step steer 200 ${ST} deg`] = ({ F1, tr }) => {
+    const c = car(F1, 200, { tc: 1 }, { fuel: 20 }), s = {};
+    let pk = 0, sum = 0, n = 0;
+    for (let t = 0; t < 4; t += DT) {
+      holdSpeed(c, 200 / 3.6, s);
+      c.ctl.steerDirect = t > 0.5 ? ST * D2R : 0;
+      F1.Car.step(c, tr, DT);
+      const r = Math.abs(c.r);
+      if (t > 0.5) pk = Math.max(pk, r);
+      if (t > 3) { sum += r; n++; }
+    }
+    const ov = pk / (sum / n) - 1;
+    return { pass: ov <= MAX, value: `overshoot ${(ov * 100).toFixed(0)}%`, target: `<= ${MAX * 100}%` };
+  };
+}
+// steering well past the limit at speed: the front washes wide (fronts past their peak, rears not), no spin
+for (const V of [200, 250, 290]) {
+  CASES[`over-limit ${V}`] = ({ F1, tr }) => {
+    const c = car(F1, V, { tc: 1 }, { fuel: 20 }), s = {};
+    let b = 0, uF = 0, uR = 0;
+    for (let t = 0; t < 3; t += DT) {
+      holdSpeed(c, V / 3.6, s);
+      c.ctl.steerDirect = 10 * D2R * Math.min(1, t / 0.4);
+      F1.Car.step(c, tr, DT);
+      b = Math.max(b, Math.abs(c.beta) * 57.3);
+      if (t > 1) { uF = Math.max(uF, c.wheels[0].use, c.wheels[1].use); uR = Math.max(uR, c.wheels[2].use, c.wheels[3].use); }
+    }
+    return { pass: b < 10 && uF > uR, value: `beta ${b.toFixed(1)} use F ${uF.toFixed(2)} R ${uR.toFixed(2)}`, target: 'beta < 10, use F > R' };
+  };
+}
+// trail braking into a fast corner (brake in turn, ISO 7975 style): body slip under 10 degrees
+CASES['trail brake 250'] = ({ F1, tr }) => {
+  const c = car(F1, 250, { abs: true, tc: 1 }, { fuel: 20 });
+  for (const w of c.wheels) w.brakeT = 500;
+  let b = 0;
+  for (let t = 0; t < 3; t += DT) {
+    c.ctl.throttle = 0; c.ctl.brake = t > 0.6 && t < 2.2 ? 0.7 : 0;
+    c.ctl.steerDirect = 3 * D2R * Math.min(1, t / 0.6);
+    F1.Car.step(c, tr, DT);
+    b = Math.max(b, Math.abs(c.beta) * 57.3);
+  }
+  return { pass: b < 10, value: `beta ${b.toFixed(1)}`, target: '< 10 deg' };
+};
 CASES['lockup 320 ABS off'] = ({ F1, tr }) => {
   const c = car(F1, 320, { abs: false, tc: 1 }, { fuel: 20 });
   for (const w of c.wheels) { F1.Car.setTyreTemp(w, 95); w.brakeT = 500; }

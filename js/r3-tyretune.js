@@ -357,6 +357,7 @@
     'g:KPI': 'Kingpin inclination. Steering with it leans both front wheels\u2019 tops outward and lifts the car, which matters at large steering angles.',
     'g:TRAIL': 'Mechanical trail of the front axis. Steering jacks the inside front down and the outside up through it, moving load diagonally (inside front, outside rear), which helps slow corners.',
     'g:ACKER': 'Ackermann: how much more the inside front wheel turns than the outside one, as a share of true Ackermann. F1 runs slightly negative (anti), so the loaded outside tyre takes more slip.',
+    'g:COMPLY': 'Steering compliance: how far each front wheel\u2019s own side force turns it back toward straight ahead, in degrees per kN. The rack, column and uprights all give a little. It is a real source of understeer that grows with load: about 0.25 degrees a wheel at 3 g with the default 0.05 (LibreCorsa\u2019s 2026 car). 0 = a perfectly rigid rack.',
     's:lowV0': 'Below this speed the slow-corner aids (ABS steering, steering speed) are fully on.',
     's:lowV1': 'Above this speed the slow-corner aids are gone.',
     's:turnV1': 'The extra slow-corner front bite fades out by this speed.',
