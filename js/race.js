@@ -79,7 +79,9 @@
   // estimate and then from what the car has actually measured this stint.
   const Strategy = {
     wearGrip(w) { let f = 1 - 0.09 * w; if (w > 0.7) f -= 1.4 * (w - 0.7) * (w - 0.7); return f; },
-    lap(base, comp, wear) { return base * (1 + 0.6 * (1 - Car.COMPOUNDS[comp].mu * this.wearGrip(wear))); },
+    // (lap time per unit of grip: 0.22, measured on the 2026-12-13 tyre model, about 0.2 s per 1 per cent of grip on a
+    // 92 s lap; it was 0.6, which made the soft look 0.9 s a lap quicker than the medium where it is 0.36)
+    lap(base, comp, wear) { return base * (1 + 0.22 * (1 - Car.COMPOUNDS[comp].mu * this.wearGrip(wear))); },
     pitLoss(tr) { const p = tr.pit, l = (p.limitOut - p.limitIn + tr.L) % tr.L; return l / p.limit - l / 62 + 2.6 + 4; },
     wearEstimate(tr, comp, rate) { return 4.4e-6 * tr.L * Car.COMPOUNDS[comp].wear * rate; },
     // o: { base, laps, comp (null = free choice of start tyre), wear, wpl: {S,M,H}, loss, bias: {S,M,H} }
