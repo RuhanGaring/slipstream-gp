@@ -479,7 +479,7 @@
       steerT: 0, ffbN: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
-      zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, ahF: spec.rh0F, ahR: spec.rh0R, aeroG: 1, bottoming: 0,
+      zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, ahF: spec.rh0F, ahR: spec.rh0R, aeroG: 1, chq: new Float64Array(Q_N), chqN: 0, bottoming: 0,
       soc: SOC0, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0],
     };
     const tf = spec.trackF / 2, trr = spec.trackR / 2;
@@ -524,6 +524,7 @@
     }
     c.zh = c.zhv = c.pitch = c.pitchv = c.roll = c.rollv = 0;
     c.rhF = c.ahF = sp.rh0F; c.rhR = c.ahR = sp.rh0R;
+    if (c.chq) chassisConsts(c);
   }
 
   // The floor's gain on one axle against that axle's height h (m): sens per metre down from the reference height
@@ -632,22 +633,131 @@
   const DZB = new Float64Array(4), VB = new Float64Array(4), RDOT = new Float64Array(4), KS = new Float64Array(4), CDM = new Float64Array(4), KT = new Float64Array(4), CT = new Float64Array(4),
     LINK = new Float64Array(4), OFF = new Uint8Array(4), COMP = new Float64Array(4), CB = new Float64Array(4), CR = new Float64Array(4),
     BRG = new Float64Array(4), BRK = new Float64Array(4);
-  // (the last helper's force and its slope against travel or speed: two numbers without an allocation)
-  let hF = 0, hS = 0;
-  // a rubber (bump rubber or packer) x past its touch: k x^2 / (x + soft), the rate rising further by the
-  // travel over prog (1 + x / prog: twice the rate prog in), and its slope
-  function rubber(x, k, soft, prog) {
-    if (x <= 0) { hF = hS = 0; return; }
-    const d = x + soft, g = k * x * x / d, p = 1 + x / prog;
-    hF = g * p; hS = k * x * (x + 2 * soft) / (d * d) * p + g / prog;
-  }
+  // a rubber (bump rubber or packer) x past its touch (x > 0): k x^2 / (x + soft), the rate rising further by the
+  // travel over prog (1 + x / prog: twice the rate prog in), and its slope against x
+  function rubF(x, k, soft, prog) { return k * x * x / (x + soft) * (1 + x / prog); }
+  function rubS(x, k, soft, prog) { const d = x + soft; return k * x * (x + 2 * soft) / (d * d) * (1 + x / prog) + k * x * x / d / prog; }
   // a two-stage damper at v (m/s, compression positive): rate cb in bump and cr in rebound up to knee, hi times
-  // those past it, and nothing more past 3 m/s (the old limit)
-  function damper(v, cb, cr, hi, knee) {
-    const c = v >= 0 ? cb : cr, a = v >= 0 ? v : -v;
-    let f, sl;
-    if (a <= knee) { f = c * a; sl = c; } else if (a <= 3) { f = c * (knee + hi * (a - knee)); sl = c * hi; } else { f = c * (knee + hi * (3 - knee)); sl = 0; }
-    hF = v >= 0 ? f : -f; hS = sl;
+  // those past it, and nothing more past 3 m/s (the old limit); its force and its slope against v
+  function dampF(v, cb, cr, hi, knee) {
+    const c = v >= 0 ? cb : cr, a = Math.min(3, v >= 0 ? v : -v), f = a <= knee ? c * a : c * (knee + hi * (a - knee));
+    return v >= 0 ? f : -f;
+  }
+  function dampS(v, cb, cr, hi, knee) { const a = v >= 0 ? v : -v, c = v >= 0 ? cb : cr; return a <= knee ? c : a <= 3 ? c * hi : 0; }
+
+  // The chassis and aero values the step reads, copied out of the car's spec into a fixed array (c.chq) every eighth
+  // of a second and at settle(). A spec holds 140 fields, so V8 keeps it as a dictionary and every sp.field read is
+  // a hash lookup; the hub solve and the ride-height map read about 90 of them a step, which cost 15 per cent of
+  // Car.step until 2026-12-13. A change in the F7 panel or the setup reaches the car within 1/8 s.
+  // Per axle (front at 0, rear at QA): spring, damper, tyre damping, bump rubber gap and rate, tyre rate, its gain
+  // per psi and its pressure, rebound ratio, hub mass, heave spring, bar, high-speed damper share, packer rate and
+  // gap, roll centre over track. Then the scalars.
+  const QA = 16, Q_KAD = 32, Q_SOFT = 33, Q_PROG = 34, Q_KNEE = 35, Q_LAGF = 36, Q_LAGR = 37, Q_HF = 38, Q_HR = 39, Q_SF = 40, Q_SR = 41,
+    Q_PKF = 42, Q_PKR = 43, Q_BF = 44, Q_BR = 45, Q_BMAX = 46, Q_CDK = 47, Q_XT = 48, Q_XCL = 49, Q_XCD = 50, Q_N = 51;
+  function chassisConsts(c) {
+    const sp = c.spec, Q = c.chq;
+    for (let a = 0; a < 2; a++) {
+      const o = a * QA, f = a === 0;
+      Q[o] = f ? sp.kF : sp.kR; Q[o + 1] = f ? sp.cF : sp.cR; Q[o + 2] = f ? sp.cTF : sp.cTR;
+      Q[o + 3] = f ? sp.brGapF : sp.brGapR; Q[o + 4] = f ? sp.brKF : sp.brKR; Q[o + 5] = f ? sp.kTF : sp.kTR;
+      Q[o + 6] = f ? sp.kTPF : sp.kTPR; Q[o + 7] = f ? sp.pTF : sp.pTR; Q[o + 8] = f ? sp.dRebF : sp.dRebR;
+      Q[o + 9] = f ? sp.mHubF : sp.mHubR; Q[o + 10] = (f ? sp.kHF : sp.kHR) || 0; Q[o + 11] = f ? sp.arbF : sp.arbR;
+      Q[o + 12] = f ? sp.dHiF : sp.dHiR; Q[o + 13] = f ? sp.pkKF : sp.pkKR; Q[o + 14] = f ? sp.pkGapF : sp.pkGapR;
+      Q[o + 15] = f ? (sp.rcF || 0) / sp.trackF : (sp.rcR || 0) / sp.trackR;
+    }
+    Q[Q_KAD] = (sp.antiDive || 0) * sp.cgH / (sp.wb * Math.max(0.3, sp.brakeBias));
+    Q[Q_SOFT] = sp.rubSoft; Q[Q_PROG] = sp.rubProg; Q[Q_KNEE] = sp.dKnee;
+    Q[Q_LAGF] = sp.aeroLagF; Q[Q_LAGR] = sp.aeroLagR; Q[Q_HF] = sp.aeroHF; Q[Q_HR] = sp.aeroHR; Q[Q_SF] = sp.aeroSF; Q[Q_SR] = sp.aeroSR;
+    Q[Q_PKF] = sp.aeroPkF; Q[Q_PKR] = sp.aeroPkR; Q[Q_BF] = sp.aeroBF; Q[Q_BR] = sp.aeroBR; Q[Q_BMAX] = sp.aeroBMax; Q[Q_CDK] = sp.aeroCdK;
+    Q[Q_XT] = sp.xModeT; Q[Q_XCL] = sp.xModeCl; Q[Q_XCD] = sp.xModeCd;
+    c.chqN = 30;
+  }
+
+  // The suspension and the hubs for one step (see step(): the hub solve), its own function so the step's optimiser
+  // keeps its budget for the rest. Leaves each wheel's Fz (tyre load), Fs (push on the body), comp and hub state.
+  function hubs(c, sp, W, D, dt, uT, aRoad) {
+    const Q = c.chq;
+    const rcKF = c.FyAx ? c.FyAx[0] * Q[15] : 0, rcKR = c.FyAx ? c.FyAx[1] * Q[QA + 15] : 0, kAD = Q[Q_KAD];
+    // (the road the tyre feels, over distance; at a standstill a slow settle in time, so a car put down somewhere new finds the road)
+    const fRoad = Math.min(1, Math.max(Math.abs(uT) * dt / ROAD_ENV, dt / 0.05));
+    for (let k = 0; k < 4; k++) {
+      const w = W[k], front = k < 2, o = front ? 0 : QA;
+      DZB[k] = c.zh + c.pitch * w.x - c.roll * w.y + (front ? w.jack : 0);
+      VB[k] = c.zhv + c.pitchv * w.x - c.rollv * w.y;
+      // the tyre's own enveloping rounds off sharp inputs (kerb edges)
+      const r0 = w.roadF;
+      w.roadF = r0 + (w.road - r0) * fRoad;
+      RDOT[k] = (w.roadF - r0) / dt;
+      KS[k] = Q[o]; CDM[k] = Q[o + 1]; CT[k] = Q[o + 2];
+      BRG[k] = w.s0 + Q[o + 3]; BRK[k] = Q[o + 4];
+      KT[k] = Q[o + 5] + Q[o + 6] * (w.press - Q[o + 7]);
+      if (KT[k] < 5e4) KT[k] = 5e4; // (a guard against a tuned-down rate going soft or negative)
+      // (the links' share of the axle's side force, through its roll centre: the outside wheel is loaded and the
+      // inside one lifted at once, outside the springs; the body rolls only on what is left, cgH less the roll centre)
+      LINK[k] = -(front ? rcKF : rcKR) * (w.y > 0 ? 1 : -1);
+      if (front && w.Fx < 0) LINK[k] -= kAD * w.Fx; // (anti-dive: the brake's reaction through the front links)
+      OFF[k] = 0;
+      if (D) {
+        const bent = D.p[F1.Damage.CORNER[k]];
+        KS[k] *= 1 - 0.45 * bent; CDM[k] *= 1 - 0.5 * bent;
+        // a deflated tyre's carcass is a soft spring: the corner settles a few centimetres lower, more so under downforce
+        if (D.puncture[k]) { KT[k] = FLAT_KT; CDM[k] *= 0.6; }
+        // (with the wheel gone the hub is gone with it: the corner's springs act on nothing, and the corner rests on
+        // its upright once it is low enough, below)
+        if (D.wheelOff[k]) { OFF[k] = 1; w.zu = w.roadF; w.vu = RDOT[k]; }
+      }
+      { const reb = Q[o + 8]; CB[k] = 2 * CDM[k] / (1 + reb); CR[k] = CB[k] * reb; }
+      COMP[k] = w.s0 - DZB[k] + w.zu;
+    }
+    const h = dt, soft = Q[Q_SOFT], prog = Q[Q_PROG], knee = Q[Q_KNEE];
+    for (let i = 0; i < 4; i += 2) {
+      const j = i + 1, wi = W[i], wj = W[j];
+      const o = i ? QA : 0, mu = Q[o + 9], kH = Q[o + 10], arbK = Q[o + 11], gm = mu * (GRAV + aRoad);
+      const hi = Q[o + 12], pkK = Q[o + 13], pkG = (wi.s0 + wj.s0) / 2 + Q[o + 14];
+      // the forces now, and their slopes against each hub's height (K) and speed (C)
+      const ci = COMP[i], cj = COMP[j], hv = kH * (ci + cj) / 2, ar = arbK * (ci - cj);
+      const xp = (ci + cj) / 2 - pkG, xi = ci - BRG[i], xj = cj - BRG[j], vi = wi.vu - VB[i], vj = wj.vu - VB[j];
+      const pk = xp > 0 ? rubF(xp, pkK, soft, prog) : 0, pkS = xp > 0 ? rubS(xp, pkK, soft, prog) : 0;
+      const bri = xi > 0 ? rubF(xi, BRK[i], soft, prog) : 0, brSi = xi > 0 ? rubS(xi, BRK[i], soft, prog) : 0;
+      const brj = xj > 0 ? rubF(xj, BRK[j], soft, prog) : 0, brSj = xj > 0 ? rubS(xj, BRK[j], soft, prog) : 0;
+      const dmi = dampF(vi, CB[i], CR[i], hi, knee), dSi = dampS(vi, CB[i], CR[i], hi, knee);
+      const dmj = dampF(vj, CB[j], CR[j], hi, knee), dSj = dampS(vj, CB[j], CR[j], hi, knee);
+      const di = wi.d0 + wi.roadF - wi.zu, dj = wj.d0 + wj.roadF - wj.zu, oni = di > 0 && !OFF[i], onj = dj > 0 && !OFF[j];
+      const Fi = KS[i] * ci + dmi + ar + hv + pk + bri + LINK[i];
+      const Fj = KS[j] * cj + dmj - ar + hv + pk + brj + LINK[j];
+      const Ti = oni ? Math.max(0, KT[i] * di + CT[i] * (RDOT[i] - wi.vu)) : 0, Tj = onj ? Math.max(0, KT[j] * dj + CT[j] * (RDOT[j] - wj.vu)) : 0;
+      const Ci = (oni ? CT[i] : 0) + dSi, Cj = (onj ? CT[j] : 0) + dSj;
+      const kX = kH / 2 + pkS / 2;
+      // (mu + h C + h^2 K) v' = mu v + h F0 + h C v for each hub, the two coupled by the bar, the heave spring and the packers
+      let A11 = mu + h * Ci + h * h * ((oni ? KT[i] : 0) + KS[i] + arbK + kX + brSi), A22 = mu + h * Cj + h * h * ((onj ? KT[j] : 0) + KS[j] + arbK + kX + brSj);
+      let A12 = h * h * (kX - arbK), A21 = A12;
+      let b1 = (mu + h * Ci) * wi.vu + h * (Ti - Fi - gm), b2 = (mu + h * Cj) * wj.vu + h * (Tj - Fj - gm);
+      if (OFF[i]) { A11 = 1; A12 = 0; b1 = wi.vu; }
+      if (OFF[j]) { A22 = 1; A21 = 0; b2 = wj.vu; }
+      const det = A11 * A22 - A12 * A21, v1 = (b1 * A22 - A12 * b2) / det, v2 = (A11 * b2 - A21 * b1) / det;
+      // (the forces at the new place from the same slopes the solve used: what it assumed, without working them out again)
+      const dzi = OFF[i] ? 0 : h * v1, dzj = OFF[j] ? 0 : h * v2, dvi = v1 - wi.vu, dvj = v2 - wj.vu;
+      wi.vu = v1; wj.vu = v2; wi.zu += dzi; wj.zu += dzj;
+      COMP[i] = wi.s0 - DZB[i] + wi.zu; COMP[j] = wj.s0 - DZB[j] + wj.zu;
+      // the suspension's push on the body (the rubbers never pull: they only ever leave the road)
+      const pk2 = Math.max(0, pk + pkS * (dzi + dzj) / 2), bri2 = Math.max(0, bri + brSi * dzi), brj2 = Math.max(0, brj + brSj * dzj);
+      const kc = kH / 2 - arbK;
+      wi.Fs = OFF[i] ? 0 : Fi - pk - bri + (KS[i] + arbK + kH / 2) * dzi + kc * dzj + dSi * dvi + pk2 + bri2;
+      wj.Fs = OFF[j] ? 0 : Fj - pk - brj + (KS[j] + arbK + kH / 2) * dzj + kc * dzi + dSj * dvj + pk2 + brj2;
+      wi.pack = pk2 + bri2; wj.pack = pk2 + brj2;
+      const di2 = wi.d0 + wi.roadF - wi.zu, dj2 = wj.d0 + wj.roadF - wj.zu;
+      wi.Fz = OFF[i] || di2 <= 0 ? 0 : Math.max(0, KT[i] * di2 + CT[i] * (RDOT[i] - v1));
+      wj.Fz = OFF[j] || dj2 <= 0 ? 0 : Math.max(0, KT[j] * dj2 + CT[j] * (RDOT[j] - v2));
+    }
+    for (let k = 0; k < 4; k++) {
+      const w = W[k];
+      w.comp = COMP[k];
+      // with the wheel gone the corner sinks until the upright and the floor's edge reach the road,
+      // which then carry that corner (and drag along it, below)
+      w.Fst = 0;
+      if (OFF[k]) { const pen = COMP[k] - w.s0 - STUB_DROP; if (pen > 0) w.Fst = Math.max(0, STUB_K * pen + STUB_C * U.clamp(RDOT[k] - VB[k], -3, 3)); }
+      w.zw = w.zu; // (the hub's height against the road plane, for the renderer)
+    }
   }
 
   // One physics step.
@@ -730,26 +840,28 @@
 
     // --- aero (ground effect on ride height, active aero mode, dirty air) ---
     const q = 0.5 * RHO * speed * speed;
+    if (--c.chqN < 0) chassisConsts(c);
+    const Q = c.chq;
     // the active aero: how far open the flaps are, 0 (cornering) to 1 (straight-line), moving at their own pace
     const xOpen = c.aeroX && c.wingDmg < 0.5 && brake < 0.05 && throttle > 0.2; // (a lift: under a fifth of the pedal)
-    const xm = c.xm = xOpen ? Math.min(1, c.xm + dt / sp.xModeT) : Math.max(0, c.xm - dt / sp.xModeT);
+    const xm = c.xm = xOpen ? Math.min(1, c.xm + dt / Q[Q_XT]) : Math.max(0, c.xm - dt / Q[Q_XT]);
     // the heights the air is answering, each axle's a little behind the car's (the lags, at SPEC_CLASSIC)
-    c.ahF += (c.rhF - c.ahF) * Math.min(1, dt / sp.aeroLagF);
-    c.ahR += (c.rhR - c.ahR) * Math.min(1, dt / sp.aeroLagR);
-    const ge = c.aeroG = Math.max(0.3, 1 + floorGain(c.ahF, sp.aeroHF, sp.aeroSF, sp.aeroPkF) + floorGain(c.ahR, sp.aeroHR, sp.aeroSR, sp.aeroPkR));
-    const ClA = sp.ClA * (1 - xm * (1 - sp.xModeCl)) * ge * (1 + sp.lowDown * lowK);
+    c.ahF += (c.rhF - c.ahF) * Math.min(1, dt / Q[Q_LAGF]);
+    c.ahR += (c.rhR - c.ahR) * Math.min(1, dt / Q[Q_LAGR]);
+    const ge = c.aeroG = Math.max(0.3, 1 + floorGain(c.ahF, Q[Q_HF], Q[Q_SF], Q[Q_PKF]) + floorGain(c.ahR, Q[Q_HR], Q[Q_SR], Q[Q_PKR]));
+    const ClA = sp.ClA * (1 - xm * (1 - Q[Q_XCL])) * ge * (1 + sp.lowDown * lowK);
     const down = ClA * q;
     const dirty = 1 - c.dfMul; // wake from a car ahead costs the front more than the rear
     const mV0 = sp.migV0 || MIG_V0, mV1 = sp.migV1 || MIG_V1, mig = (sp.aeroMig || 0) * (1 - U.smooth(U.clamp((speed - mV0) / (mV1 - mV0), 0, 1)));
     // (the balance: forward as the front comes down or the rear goes up, held within aeroBMax by a soft limit)
-    const bm = sp.aeroBMax, bx = sp.aeroBF * (sp.aeroHF - c.ahF) + sp.aeroBR * (c.ahR - sp.aeroHR);
+    const bm = Q[Q_BMAX], bx = Q[Q_BF] * (Q[Q_HF] - c.ahF) + Q[Q_BR] * (c.ahR - Q[Q_HR]);
     let balF = sp.aeroBal + mig + bm * Math.tanh(bx / bm);
     const balR0 = 1 - balF;
     balF = balF * (1 - c.wingDmg * 0.45) - 0.03 * xm;
     const D = c.dm; // full damage model (js/damage.js), when it is on
     const wingK = D ? 0 : c.wingDmg;
     const downF = down * balF * (1 - dirty * 1.5) * (1 - wingK * 0.4) * (D ? D.kDownF : 1), downR = down * Math.min(1 - balF, balR0 + 0.03 * xm) * (1 - dirty * 0.55) * (D ? D.kDownR : 1);
-    const drag = sp.CdA * (1 - xm * (1 - sp.xModeCd)) * (1 + sp.aeroCdK * (ge - 1)) * (1 + wingK * 0.07) * c.dragMul * q * (D ? D.kDrag : 1);
+    const drag = sp.CdA * (1 - xm * (1 - Q[Q_XCD])) * (1 + Q[Q_CDK] * (ge - 1)) * (1 + wingK * 0.07) * c.dragMul * q * (D ? D.kDrag : 1);
     // a bent corner moves its wheel: the hub stands where the damaged structure has put it
     // (js/damage.js D.hub, x forward and y right in metres; all zero on a car that has not been hit)
     if (D && D.hub) for (let k = 0; k < 4; k++) { const w = W[k]; if (w.x0 == null) { w.x0 = w.x; w.y0 = w.y; } w.x = w.x0 + D.hub[k * 2]; w.y = w.y0 + D.hub[k * 2 + 1]; }
@@ -788,91 +900,7 @@
     // moves on the suspension's push. The wheel's load is the tyre's force, nothing once it leaves the road.
     steerGeometry(c, sp);
     const aRoad = uT * uT * tr.ddz[i0]; // the road curving up (compression) or away (crest)
-    const rcKF = sp.rcF && c.FyAx ? c.FyAx[0] * sp.rcF / sp.trackF : 0, rcKR = sp.rcR && c.FyAx ? c.FyAx[1] * sp.rcR / sp.trackR : 0;
-    // (over distance; at a standstill a slow settle in time, so a car put down somewhere new finds the road)
-    const kAD = (sp.antiDive || 0) * sp.cgH / (sp.wb * Math.max(0.3, sp.brakeBias));
-    const fRoad = Math.min(1, Math.max(Math.abs(uT) * dt / ROAD_ENV, dt / 0.05));
-    for (let k = 0; k < 4; k++) {
-      const w = W[k], front = k < 2;
-      DZB[k] = c.zh + c.pitch * w.x - c.roll * w.y + (front ? w.jack : 0);
-      VB[k] = c.zhv + c.pitchv * w.x - c.rollv * w.y;
-      // the tyre's own enveloping rounds off sharp inputs (kerb edges)
-      const r0 = w.roadF;
-      w.roadF = r0 + (w.road - r0) * fRoad;
-      RDOT[k] = (w.roadF - r0) / dt;
-      KS[k] = front ? sp.kF : sp.kR; CDM[k] = front ? sp.cF : sp.cR; CT[k] = front ? sp.cTF : sp.cTR;
-      BRG[k] = w.s0 + (front ? sp.brGapF : sp.brGapR); BRK[k] = front ? sp.brKF : sp.brKR;
-      KT[k] = front ? sp.kTF + sp.kTPF * (w.press - sp.pTF) : sp.kTR + sp.kTPR * (w.press - sp.pTR);
-      if (KT[k] < 5e4) KT[k] = 5e4; // (a guard against a tuned-down rate going soft or negative)
-      // (the links' share of the axle's side force, through its roll centre: the outside wheel is loaded and the
-      // inside one lifted at once, outside the springs; the body rolls only on what is left, cgH less the roll centre)
-      LINK[k] = -(front ? rcKF : rcKR) * (w.y > 0 ? 1 : -1);
-      if (front && w.Fx < 0) LINK[k] -= kAD * w.Fx; // (anti-dive: the brake's reaction through the front links)
-      OFF[k] = 0;
-      if (D) {
-        const bent = D.p[F1.Damage.CORNER[k]];
-        KS[k] *= 1 - 0.45 * bent; CDM[k] *= 1 - 0.5 * bent;
-        // a deflated tyre's carcass is a soft spring: the corner settles a few centimetres lower, more so under downforce
-        if (D.puncture[k]) { KT[k] = FLAT_KT; CDM[k] *= 0.6; }
-        // (with the wheel gone the hub is gone with it: the corner's springs act on nothing, and the corner rests on
-        // its upright once it is low enough, below)
-        if (D.wheelOff[k]) { OFF[k] = 1; w.zu = w.roadF; w.vu = RDOT[k]; }
-      }
-      { const reb = front ? sp.dRebF : sp.dRebR; CB[k] = 2 * CDM[k] / (1 + reb); CR[k] = CB[k] * reb; }
-      COMP[k] = w.s0 - DZB[k] + w.zu;
-    }
-    const h = dt, soft = sp.rubSoft, prog = sp.rubProg, knee = sp.dKnee;
-    for (let i = 0; i < 4; i += 2) {
-      const j = i + 1, wi = W[i], wj = W[j];
-      const mu = i ? sp.mHubR : sp.mHubF, kH = (i ? sp.kHR : sp.kHF) || 0, arbK = i ? sp.arbR : sp.arbF, gm = mu * (GRAV + aRoad);
-      const hi = i ? sp.dHiR : sp.dHiF, pkK = i ? sp.pkKR : sp.pkKF, pkG = (wi.s0 + wj.s0) / 2 + (i ? sp.pkGapR : sp.pkGapF);
-      // the forces now, and their slopes against each hub's height (K) and speed (C)
-      const ci = COMP[i], cj = COMP[j], hv = kH * (ci + cj) / 2, ar = arbK * (ci - cj);
-      rubber((ci + cj) / 2 - pkG, pkK, soft, prog); const pk = hF, pkS = hS;
-      rubber(ci - BRG[i], BRK[i], soft, prog); const bri = hF, brSi = hS;
-      rubber(cj - BRG[j], BRK[j], soft, prog); const brj = hF, brSj = hS;
-      damper(wi.vu - VB[i], CB[i], CR[i], hi, knee); const dmi = hF, dSi = hS;
-      damper(wj.vu - VB[j], CB[j], CR[j], hi, knee); const dmj = hF, dSj = hS;
-      const di = wi.d0 + wi.roadF - wi.zu, dj = wj.d0 + wj.roadF - wj.zu, oni = di > 0 && !OFF[i], onj = dj > 0 && !OFF[j];
-      const Fi = KS[i] * ci + dmi + ar + hv + pk + bri + LINK[i];
-      const Fj = KS[j] * cj + dmj - ar + hv + pk + brj + LINK[j];
-      const Ti = oni ? Math.max(0, KT[i] * di + CT[i] * (RDOT[i] - wi.vu)) : 0, Tj = onj ? Math.max(0, KT[j] * dj + CT[j] * (RDOT[j] - wj.vu)) : 0;
-      const Ci = (oni ? CT[i] : 0) + dSi, Cj = (onj ? CT[j] : 0) + dSj;
-      const kX = kH / 2 + pkS / 2;
-      // (mu + h C + h^2 K) v' = mu v + h F0 + h C v for each hub, the two coupled by the bar, the heave spring and the packers
-      let A11 = mu + h * Ci + h * h * ((oni ? KT[i] : 0) + KS[i] + arbK + kX + brSi), A22 = mu + h * Cj + h * h * ((onj ? KT[j] : 0) + KS[j] + arbK + kX + brSj);
-      let A12 = h * h * (kX - arbK), A21 = A12;
-      let b1 = (mu + h * Ci) * wi.vu + h * (Ti - Fi - gm), b2 = (mu + h * Cj) * wj.vu + h * (Tj - Fj - gm);
-      if (OFF[i]) { A11 = 1; A12 = 0; b1 = wi.vu; }
-      if (OFF[j]) { A22 = 1; A21 = 0; b2 = wj.vu; }
-      const det = A11 * A22 - A12 * A21, v1 = (b1 * A22 - A12 * b2) / det, v2 = (A11 * b2 - A21 * b1) / det;
-      wi.vu = v1; wj.vu = v2;
-      if (!OFF[i]) wi.zu += h * v1;
-      if (!OFF[j]) wj.zu += h * v2;
-      COMP[i] = wi.s0 - DZB[i] + wi.zu; COMP[j] = wj.s0 - DZB[j] + wj.zu;
-      // the forces at the hubs' new place: the tyre's load on the road and the suspension's push on the body
-      const ci2 = COMP[i], cj2 = COMP[j], hv2 = kH * (ci2 + cj2) / 2, ar2 = arbK * (ci2 - cj2);
-      rubber((ci2 + cj2) / 2 - pkG, pkK, soft, prog); const pk2 = hF;
-      rubber(ci2 - BRG[i], BRK[i], soft, prog); const bri2 = hF;
-      rubber(cj2 - BRG[j], BRK[j], soft, prog); const brj2 = hF;
-      damper(v1 - VB[i], CB[i], CR[i], hi, knee); const dmi2 = hF;
-      damper(v2 - VB[j], CB[j], CR[j], hi, knee); const dmj2 = hF;
-      wi.Fs = OFF[i] ? 0 : KS[i] * ci2 + dmi2 + ar2 + hv2 + pk2 + bri2 + LINK[i];
-      wj.Fs = OFF[j] ? 0 : KS[j] * cj2 + dmj2 - ar2 + hv2 + pk2 + brj2 + LINK[j];
-      wi.pack = pk2 + bri2; wj.pack = pk2 + brj2;
-      const di2 = wi.d0 + wi.roadF - wi.zu, dj2 = wj.d0 + wj.roadF - wj.zu;
-      wi.Fz = OFF[i] || di2 <= 0 ? 0 : Math.max(0, KT[i] * di2 + CT[i] * (RDOT[i] - v1));
-      wj.Fz = OFF[j] || dj2 <= 0 ? 0 : Math.max(0, KT[j] * dj2 + CT[j] * (RDOT[j] - v2));
-    }
-    for (let k = 0; k < 4; k++) {
-      const w = W[k];
-      w.comp = COMP[k];
-      // with the wheel gone the corner sinks until the upright and the floor's edge reach the road,
-      // which then carry that corner (and drag along it, below)
-      w.Fst = 0;
-      if (OFF[k]) { const pen = COMP[k] - w.s0 - STUB_DROP; if (pen > 0) w.Fst = Math.max(0, STUB_K * pen + STUB_C * U.clamp(RDOT[k] - VB[k], -3, 3)); }
-      w.zw = w.zu; // (the hub's height against the road plane, for the renderer)
-    }
+    hubs(c, sp, W, D, dt, uT, aRoad);
     // ride heights and the plank
     c.rhF = sp.rh0F + c.zh + c.pitch * c.lf;
     c.rhR = sp.rh0R + c.zh - c.pitch * c.lr;
@@ -1249,11 +1277,11 @@
     // --- vertical model: heave, pitch and roll on the suspension ---
     // (the body is the sprung mass: the car less its four hubs, carried by the suspension; the hubs' own weight
     // rests on the tyres, and the sprung mass's centre sits where the hubs' weights leave it, hence the last term)
-    const ms = m - 2 * sp.mHubF - 2 * sp.mHubR;
+    const ms = m - 2 * Q[9] - 2 * Q[QA + 9];
     let Fs = floorF, pm = 0, rm = 0;
     for (let k = 0; k < 4; k++) { const w = W[k], Fv = w.Fs + w.Fst; Fs += Fv; pm += Fv * w.x; rm -= Fv * w.y; }
     c.zhv += ((Fs - ms * GRAV - downF - downR - ms * aRoad) / ms) * dt;
-    pm += floorF * 0.2 + FxT * sp.cgH - downF * c.lf + downR * c.lr + 2 * GRAV * (sp.mHubF * c.lf - sp.mHubR * c.lr);
+    pm += floorF * 0.2 + FxT * sp.cgH - downF * c.lf + downR * c.lr + 2 * GRAV * (Q[9] * c.lf - Q[QA + 9] * c.lr);
     rm += -FyT * sp.cgH;
     c.FyAx = c.FyAx || [0, 0]; c.FyAx[0] = FyAxF; c.FyAx[1] = FyAxR; // (the overhaul's roll centres use them next step)
     c.pitchv += (pm / sp.Iyy) * dt;
