@@ -296,11 +296,41 @@
   // back in 4 seconds; it put 22. The drag cap was a flat 4.2 kN, short of 350 kW below 300 km/h, and
   // any steer over 6 degrees cut it off.)
   let SOC0 = 0.85; // (the battery's charge at the start)
-  // the steering's own geometry for the steering torque (c.steerT, force feedback): trail (m) of the pneumatic
-  // trail at 5 kN, slide: the combined slip (1 = the peak) where it is gone, tneg: its floor sliding (share),
-  // mech: mechanical (caster) trail, m; scrub: scrub radius, m; jack: centring from kingpin lean and caster, m;
-  // ratio: steering wheel turns per road wheel turn; assist: the power steering's share
-  const FFBK = { trail: 0.035, slide: 1.25, tneg: -0.12, mech: 0.024, scrub: 0.012, jack: 0.01, ratio: 6.5, assist: 0.72 };
+  // The steering torque (c.steerT, N m at the driver's hands: the force feedback's source, js/ffb.js).
+  // Each front wheel's moment about its kingpin:
+  //  - the cornering force acts behind the contact centre by the pneumatic trail. With no slip it is a third of the
+  //    contact patch's half-length (a brush tyre's result; FFBK.trail at 5 kN, about 35 mm for an F1 front, and the
+  //    patch length grows as the square root of the load). As the slip grows the rear of the patch slides first and
+  //    the trail shrinks as the brush model's (1 - u)^3 / (1 - u + u^2 / 3), u the combined slip over FFBK.slide of
+  //    the peak: the aligning moment peaks at about a third of the peak slip and is all but gone by three quarters
+  //    of it, so the wheel goes light before the front lets go, which is what a driver feels. Past the slide point
+  //    the trail turns slightly negative (FFBK.tneg, reached half a peak further on), the sliding patch pulling in;
+  //  - the caster puts the contact patch a further mechanical trail behind the kingpin (FFBK.mech, the whole side
+  //    force, camber thrust included; 12 mm, LibreCorsa's figure where a car's data has none: F1 uprights keep it
+  //    short, so the pneumatic trail dominates and the weight really drops at the limit. 24 mm until 2026-12-13
+  //    kept 59 per cent of the peak torque with the front sliding at 120 km/h);
+  //  - braking and drive forces act at the scrub radius outboard of it (a locked or spinning wheel tugs the rim);
+  //  - the kingpin's lean and caster lift the car as the wheels turn, a centring that grows with load.
+  // The column: both kingpins over the steering ratio (FFBK.ratio, or with 0 the car's real ratio: the player's
+  // wheel rotation over the lock, steerRatio, 7.9:1 at the defaults; a fixed 6.5 until 2026-12-13 made the torque a
+  // fifth heavier than the rim the player turns), then the hydraulic power steering. Its valve boosts the driver's
+  // effort by FFBK.assist at low force, but the pump and ram can add at most FFBK.boost (N m at the rim), so the
+  // help saturates: hairpins and slow corners are light, fast corners keep their weight (the 2026 rules allow only
+  // a hydraulic, engine-driven assist). Taken off smoothly: boost x tanh(assist x T / boost).
+  const FFBK = { trail: 0.035, slide: 1.0, tneg: -0.2, mech: 0.012, scrub: 0.012, jack: 0.01, ratio: 0, assist: 0.72, boost: 20 };
+  function kingpinMoment(w, Fz, Fy, fy, fx, s) {
+    const u = s / FFBK.slide;
+    const sh = u < 1 ? (1 - u) * (1 - u) * (1 - u) / (1 - u + u * u / 3) : FFBK.tneg * Math.min(1, (u - 1) / 0.5);
+    return -(FFBK.trail * Math.sqrt(Fz / 5000) * sh * Fy + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0);
+  }
+  function columnTorque(c, W, vxw) {
+    const T = (W[0].mk + W[1].mk) / (FFBK.ratio > 0 ? FFBK.ratio : steerRatio(c));
+    const B = Math.max(1e-3, FFBK.boost);
+    // (slip terms fade out at walking pace, where the slip angles mean nothing; every step's value is kept in a small
+    // ring for the force feedback's 2 ms player, js/ffb.js)
+    c.steerT = (T - B * Math.tanh(FFBK.assist * T / B)) * U.clamp((Math.abs(vxw) - 0.4) / 0.8, 0, 1);
+    if (c.ffbBuf) c.ffbBuf[(++c.ffbN) & 15] = c.steerT;
+  }
   // how the charge is used and made (the F7 panel's 'ERS: charge and deploy logic'): deployment fades from topV (km/h)
   // over topW (Overtake: otTopV, otTopW) and reaches full at deployFull of the pedal; Overtake may drain to otFloor
   // (fading over otBand); super-clipping on a near-flat battery harvests sclipP (W) above sclipV; end-of-straight
@@ -1009,24 +1039,11 @@
       w.slide = U.clamp((TF[2] - 1.0) * 1.5, 0, 1);
       w.use = TF[2]; // (how much of the tyre's grip is in use, 1 at the peak: read by the AI, no effect here)
       w.Fx = fx; w.Fy = fy;
-      // Steering torque (force feedback): each front wheel's moment about its kingpin. The cornering force acts
-      // behind the contact centre by the pneumatic trail, which is about a sixth of the contact patch (so grows
-      // as the square root of the load) and shrinks as the tyre nears its peak, reaching nothing a little past
-      // it (FFBK.slide of the peak slip) and going slightly negative sliding (FFBK.tneg): the wheel goes light
-      // before the front lets go, which is what a driver feels. The caster puts the contact patch a further
-      // mechanical trail behind the kingpin (the whole force, camber thrust included); braking and drive forces
-      // act at the scrub radius outboard of it (a locked or spinning wheel tugs the rim); and the kingpin's
-      // lean and caster lift the car as the wheels turn, a centring that grows with load. In N m at the wheel.
+      // Steering torque (force feedback): each front wheel's moment about its kingpin (kingpinMoment), and the
+      // column through the steering ratio and the power steering (columnTorque)
       if (k < 2) {
-        const t0 = FFBK.trail * Math.sqrt(Fz / 5000), tp = t0 * Math.max(FFBK.tneg, 1 - TF[2] / FFBK.slide);
-        w.mk = -(tp * TF[1] + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0);
-        // the column: both kingpins through the steering ratio, less the power steering's share (N m at the driver's hands)
-        if (k === 1) {
-          // (slip terms fade out at walking pace, where the slip angles mean nothing; every step's value is kept in
-          // a small ring for the force feedback's 2 ms player, js/ffb.js)
-          c.steerT = (W[0].mk + w.mk) / FFBK.ratio * (1 - FFBK.assist) * U.clamp((Math.abs(vxw) - 0.4) / 0.8, 0, 1);
-          if (c.ffbBuf) c.ffbBuf[(++c.ffbN) & 15] = c.steerT;
-        }
+        w.mk = kingpinMoment(w, Fz, TF[1], fy, fx, TF[2]);
+        if (k === 1) columnTorque(c, W, vxw);
       }
       latSlipSum += Math.abs(vyw);
       longSlipSum += Math.abs(w.kappa) * Math.abs(vxw);
@@ -1411,13 +1428,14 @@
     add(g, 'g:FLAT_ROLL', 'Flat tyre rolling resistance (share of load)', 0, 0.3, 0.002);
     g = 'Steering torque (force feedback source)';
     add(g, 'g:FFBK.trail', 'Pneumatic trail at 5 kN load (mm)', 0, 100, 0.5, 1000);
-    add(g, 'g:FFBK.slide', 'Pneumatic trail gone at this share of peak slip', 0.6, 3, 0.01);
-    add(g, 'g:FFBK.tneg', 'Pneumatic trail floor when sliding (share; below 0 pulls in)', -0.5, 0.3, 0.01);
+    add(g, 'g:FFBK.slide', 'Pneumatic trail fully gone at this share of peak slip', 0.5, 3, 0.01);
+    add(g, 'g:FFBK.tneg', 'Pneumatic trail when sliding (share; below 0 pulls in)', -0.6, 0.3, 0.01);
     add(g, 'g:FFBK.mech', 'Mechanical (caster) trail (mm)', 0, 80, 0.5, 1000);
     add(g, 'g:FFBK.scrub', 'Scrub radius (mm; braking and drive tug)', -40, 60, 0.5, 1000);
     add(g, 'g:FFBK.jack', 'Kingpin and caster weight centring (mm)', 0, 60, 0.5, 1000);
-    add(g, 'g:FFBK.ratio', 'Steering ratio (steering wheel turns per road wheel turn)', 3, 20, 0.1);
-    add(g, 'g:FFBK.assist', 'Power steering assist (share taken off the driver)', 0, 0.95, 0.01);
+    add(g, 'g:FFBK.ratio', 'Steering ratio override (0 = the wheel rotation over the lock)', 0, 20, 0.1);
+    add(g, 'g:FFBK.assist', 'Power steering: share of the effort it takes at low force', 0, 0.95, 0.01);
+    add(g, 'g:FFBK.boost', 'Power steering: most it can take off (Nm at the rim)', 1, 80, 0.5);
     g = 'Assists: ABS and traction control levels';
     for (let i = 1; i < AIDS.absShare.length; i++) add(g, 'g:AIDS.absShare.' + i, 'ABS level ' + i + ': braking slip allowed (share of peak)', 0.3, 2.5, 0.01);
     for (let i = 1; i < AIDS.tcShare.length; i++) add(g, 'g:AIDS.tcShare.' + i, 'TC level ' + i + ': rear slip allowed (share of peak)', 0.3, 3, 0.01);
