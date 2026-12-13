@@ -267,6 +267,10 @@
       w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
     }
   }
+  // Relaxation length (tyre step): its growth with load saturates at RELAX_PTY2 x RELAX_FZ (N; MF 6.1's PTY2,
+  // about 2 in published passenger and racing tyre fits), it is RELAX_SMALL times the spec's value at small slip,
+  // and RELAX_V0 (m/s) keeps a slow wheel's lag finite (as before)
+  let RELAX_FZ = 4000, RELAX_PTY2 = 2, RELAX_SMALL = 2, RELAX_V0 = 3;
   let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
   let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
@@ -852,9 +856,22 @@
       if (flop) { const ang = U.clamp(Math.atan2(vyb, Math.max(Math.abs(vxb), 1)) * Math.sign(vxb || 1), -0.6, 0.6); w.flop = ang; cw = Math.cos(ang); sw = Math.sin(ang); }
       else if (toe) { const ang = (w.front ? w.dl : 0) + toe; cw = Math.cos(ang); sw = Math.sin(ang); }
       if (w.front || toe || flop) { vxw = vxb * cw + vyb * sw; vyw = -vxb * sw + vyb * cw; }
-      // slip angle with relaxation length
+      // Slip angle with relaxation length: the tread must roll this far before its side force catches up with
+      // a new slip angle (a first-order lag in distance, so its time constant is sigma / speed). Integrated
+      // exactly over the step (1 - exp(-x)): the old explicit factor min(1, x) saturated above about 75 km/h
+      // at 240 Hz, so the lag vanished at speed. The length (Pacejka, Tyre and Vehicle Dynamics ch. 7 and
+      // MF 6.1's sin(2 atan(Fz / (PTY2 Fz0)))) grows with load as the contact patch lengthens and saturates
+      // at RELAX_PTY2 x RELAX_FZ; written as the same curve without trig, 2x / (1 + x^2), and scaled so the
+      // spec's relaxF / relaxR hold at RELAX_FZ. It also shrinks as the tyre slides, with the local slope of
+      // the force curve (a brush tyre's falls as (1 - s)^2, s the slip over the peak): RELAX_SMALL times the
+      // spec's length at small slip, the spec's own at the peak and past it (a sliding tread follows at once;
+      // the reference tyre's 0.10 / 0.12 m is that sliding value, and twice it at small slip is the usual
+      // racing-slick figure). Lateral only: the longitudinal slip comes out of the implicit wheel-speed solve
+      // below. (w.use is last step's combined slip over the peak.)
+      const sig0 = sp.relaxF ? (w.front ? sp.relaxF : sp.relaxR) : sp.relax, xr = Fz / (RELAX_PTY2 * RELAX_FZ), xr0 = 1 / RELAX_PTY2;
+      const sl1 = 1 - Math.min(1, w.use || 0), sig = Math.max(0.004, sig0 * (xr / (1 + xr * xr)) * ((1 + xr0 * xr0) / xr0) * (1 + (RELAX_SMALL - 1) * sl1 * sl1));
       const alphaKin = Math.atan2(vyw, Math.max(Math.abs(vxw), 2.5));
-      w.alpha += (alphaKin - w.alpha) * Math.min(1, (Math.abs(vxw) + 3) * dt / (sp.relaxF ? (w.front ? sp.relaxF : sp.relaxR) : sp.relax));
+      w.alpha += (alphaKin - w.alpha) * (1 - Math.exp(-(Math.abs(vxw) + RELAX_V0) * dt / sig));
       const tanA = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
       const vDen = Math.max(Math.abs(vxw), 3);
 
@@ -1122,6 +1139,8 @@
     HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
     DEPLOY_MIN: [() => DEPLOY_MIN, v => { DEPLOY_MIN = v; }], ETA: [() => ETA, v => { ETA = v; }], LIFT_GRIP: [() => LIFT_GRIP, v => { LIFT_GRIP = v; }],
     SHIFT_T: [() => SHIFT_T, v => { SHIFT_T = v; }], SOC0: [() => SOC0, v => { SOC0 = v; }],
+    RELAX_FZ: [() => RELAX_FZ, v => { RELAX_FZ = v; }], RELAX_PTY2: [() => RELAX_PTY2, v => { RELAX_PTY2 = v; }],
+    RELAX_SMALL: [() => RELAX_SMALL, v => { RELAX_SMALL = v; }], RELAX_V0: [() => RELAX_V0, v => { RELAX_V0 = v; }],
   };
   function gPath(path) { const a = path.split('.'); let o = GOBJ[a[0]]; for (let i = 1; i < a.length - 1; i++) o = o[a[i]]; return [o, a[a.length - 1]]; }
   function getGlobal(path) { if (GSCAL[path]) return GSCAL[path][0](); const [o, k] = gPath(path); return o[k]; }
@@ -1249,8 +1268,8 @@
     add(g, 's:pkQA', 'Peak slip angle growth with load (exponent)', 0, 0.6, 0.01);
     add(g, 'g:PK_QK', 'Peak slip ratio growth with load (exponent)', 0, 0.6, 0.01);
     add(g, 'g:PK_FZ', 'Reference load for the peak slips (N)', 1000, 12000, 50);
-    add(g, 's:relaxF', 'Front relaxation length (m; slip build-up lag)', 0.02, 0.6, 0.005);
-    add(g, 's:relaxR', 'Rear relaxation length (m)', 0.02, 0.6, 0.005);
+    add(g, 's:relaxF', 'Front relaxation length at the peak (m; slip build-up lag)', 0.02, 0.6, 0.005);
+    add(g, 's:relaxR', 'Rear relaxation length at the peak (m)', 0.02, 0.6, 0.005);
     add(g, 'g:MF2.C', 'Force curve C: grip kept past the peak (lower keeps more)', 1.0, 2.0, 0.01);
     add(g, 'g:MF2.E', 'Force curve E: roundness of the knee', -2, 1, 0.01);
     add(g, 's:camThrF', 'Front camber thrust (share of load per rad)', 0, 1, 0.005);
@@ -1336,6 +1355,11 @@
     add(g, 'g:FFBK.jack', 'Kingpin and caster weight centring (mm)', 0, 60, 0.5, 1000);
     add(g, 'g:FFBK.ratio', 'Steering ratio (steering wheel turns per road wheel turn)', 3, 20, 0.1);
     add(g, 'g:FFBK.assist', 'Power steering assist (share taken off the driver)', 0, 0.95, 0.01);
+    g = 'Tyres: relaxation (transient lag)';
+    add(g, 'g:RELAX_SMALL', 'Lag at small slip (x the length at the peak)', 1, 4, 0.05);
+    add(g, 'g:RELAX_FZ', 'Load where the relaxation lengths hold (N)', 1000, 10000, 50);
+    add(g, 'g:RELAX_PTY2', 'Lag growth with load saturates at (x that load)', 0.5, 5, 0.05);
+    add(g, 'g:RELAX_V0', 'Lag floor speed (m/s; keeps a slow wheel responsive)', 0.5, 10, 0.1);
     g = 'World';
     add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
     add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
