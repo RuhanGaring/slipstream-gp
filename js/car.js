@@ -65,7 +65,30 @@
     // wide in the 90 to 150 km/h corners: skidpad front/rear saturation 1.41 / 1.61 / 1.73 at 90 / 120 /
     // 150 km/h, now 1.10 / 1.38 / 1.59, 200 and 250 km/h unchanged near 1.9.)
     ClA: 4.53, aeroBal: 0.42, aeroMig: 0.055, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
-    rh0F: 0.045, rh0R: 0.085, hRef: 0.05, hStall: 0.012, geGain: 0.45,
+    rh0F: 0.045, rh0R: 0.085,
+    // The floor's ride-height map (2026-12-13; it was one gain on the mean height with a stall below 12 mm, a step
+    // that dropped 28 per cent of the downforce over a few millimetres). Now each axle's height has its own effect,
+    // in the shape wind-tunnel maps of ground-effect cars have (LibreCorsa's 2026 map, the reference car's floor
+    // tables aero_FRONTGHCL / aero_REARGHCL):
+    //  - ClA and aeroBal are the values at the reference heights aeroHF / aeroHR (30 / 70 mm: the old 50 mm
+    //    reference mean, at the car's own 40 mm of rake), so at those heights nothing changed;
+    //  - lowering the front gains 0.55 per cent of the total a millimetre (LibreCorsa); lowering the rear gains 0.15
+    //    per cent a millimetre (the reference's rear table: 2.30 at 60 mm to 2.89 at the road, about a quarter of
+    //    the front's rate);
+    //  - the balance moves with rake: forward 0.12 points for each millimetre the front comes down or the rear goes
+    //    up, the old model's figure. LibreCorsa's map moves it 0.29 a millimetre of front and 0.20 of rear; its
+    //    difference, a forward shift as the whole car comes down at speed, is left out, as this car's slow-corner
+    //    shift (aeroMig) already sets how the balance moves with speed and hiturn.js spun with it (250 km/h, full
+    //    throttle). The soft limit aeroBMax replaces the old hard 5 points;
+    //  - each axle's gain peaks smoothly (no cliff) near the road: the front at 6 mm, where the reference's table
+    //    flattens and the plank is about to touch, the rear at 30 mm (LibreCorsa's peak), and below a peak the gain
+    //    falls back at the same rate it rose, the floor's flow choking as the gap closes;
+    //  - the air takes time to answer a change of height: 45 ms at the front, 30 ms at the rear (LibreCorsa's
+    //    first-order lags), so a kerb or a bump does not flick the downforce on and off within a step;
+    //  - drag changes by a quarter of the floor's share change in downforce: with the car's ClA over CdA near 4,
+    //    that is a lift-to-drag of about 16 on the margin, as a ground-effect floor makes its load cheaply.
+    aeroHF: 0.030, aeroHR: 0.070, aeroSF: 5.5, aeroSR: 1.5, aeroPkF: 0.006, aeroPkR: 0.030,
+    aeroBF: 1.2, aeroBR: 1.2, aeroBMax: 0.07, aeroLagF: 0.045, aeroLagR: 0.030, aeroCdK: 0.25,
     // power unit: spec.power is the nominal total used by the speed planner
     // (rpmLimit 12300 until 2026-12-01: a manual shifter hit the cut where a 2026 engine keeps pulling; the
     // rules allow 15000 but the fuel-flow cap flattens the power past 10500, so the teams cut far below it.
@@ -403,7 +426,7 @@
       steerT: 0, ffbN: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
-      zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
+      zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, ahF: spec.rh0F, ahR: spec.rh0R, aeroG: 1, bottoming: 0,
       soc: SOC0, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0],
     };
     const tf = spec.trackF / 2, trr = spec.trackR / 2;
@@ -447,6 +470,15 @@
       w.comp = w.s0; w.Fz = load; w.Fs = load - (w.front ? sp.mHubF : sp.mHubR) * GRAV; w.zu = w.vu = 0;
     }
     c.zh = c.zhv = c.pitch = c.pitchv = c.roll = c.rollv = 0;
+    c.rhF = c.ahF = sp.rh0F; c.rhR = c.ahR = sp.rh0R;
+  }
+
+  // The floor's gain on one axle against that axle's height h (m): sens per metre down from the reference height
+  // h0, peaking at pk and falling back below it at the same rate, smoothly (a parabola through the peak)
+  function floorGain(h, h0, sens, pk) {
+    if (h >= pk) return sens * (h0 - h);
+    const d = Math.min(pk - h, 2 * pk + 0.01);
+    return sens * (h0 - pk) + sens * d - sens * d * d / pk;
   }
 
   function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; }
@@ -628,20 +660,23 @@
     // --- aero (ground effect on ride height, active aero mode, dirty air) ---
     const q = 0.5 * RHO * speed * speed;
     const xm = c.aeroX && c.wingDmg < 0.5 ? 1 : 0;
-    const hMean = (c.rhF + c.rhR) / 2;
-    let ge = 1 + sp.geGain * (1 - U.clamp(hMean / sp.hRef, 0, 2));
-    if (hMean < sp.hStall) ge *= U.lerp(0.72, 1, U.clamp(hMean / sp.hStall, 0, 1)); // floor stalls
+    // the heights the air is answering, each axle's a little behind the car's (the lags, at SPEC_CLASSIC)
+    c.ahF += (c.rhF - c.ahF) * Math.min(1, dt / sp.aeroLagF);
+    c.ahR += (c.rhR - c.ahR) * Math.min(1, dt / sp.aeroLagR);
+    const ge = c.aeroG = Math.max(0.3, 1 + floorGain(c.ahF, sp.aeroHF, sp.aeroSF, sp.aeroPkF) + floorGain(c.ahR, sp.aeroHR, sp.aeroSR, sp.aeroPkR));
     const ClA = sp.ClA * (xm ? sp.xModeCl : 1) * ge * (1 + sp.lowDown * lowK);
     const down = ClA * q;
     const dirty = 1 - c.dfMul; // wake from a car ahead costs the front more than the rear
     const mV0 = sp.migV0 || MIG_V0, mV1 = sp.migV1 || MIG_V1, mig = (sp.aeroMig || 0) * (1 - U.smooth(U.clamp((speed - mV0) / (mV1 - mV0), 0, 1)));
-    let balF = sp.aeroBal + mig + U.clamp(1.2 * ((c.rhR - c.rhF) - (sp.rh0R - sp.rh0F)), -0.05, 0.05);
+    // (the balance: forward as the front comes down or the rear goes up, held within aeroBMax by a soft limit)
+    const bm = sp.aeroBMax, bx = sp.aeroBF * (sp.aeroHF - c.ahF) + sp.aeroBR * (c.ahR - sp.aeroHR);
+    let balF = sp.aeroBal + mig + bm * Math.tanh(bx / bm);
     const balR0 = 1 - balF;
     balF = balF * (1 - c.wingDmg * 0.45) - (xm ? 0.03 : 0);
     const D = c.dm; // full damage model (js/damage.js), when it is on
     const wingK = D ? 0 : c.wingDmg;
     const downF = down * balF * (1 - dirty * 1.5) * (1 - wingK * 0.4) * (D ? D.kDownF : 1), downR = down * Math.min(1 - balF, balR0 + (xm ? 0.03 : 0)) * (1 - dirty * 0.55) * (D ? D.kDownR : 1);
-    const drag = sp.CdA * (xm ? sp.xModeCd : 1) * (1 + wingK * 0.07) * c.dragMul * q * (D ? D.kDrag : 1);
+    const drag = sp.CdA * (xm ? sp.xModeCd : 1) * (1 + sp.aeroCdK * (ge - 1)) * (1 + wingK * 0.07) * c.dragMul * q * (D ? D.kDrag : 1);
     // a bent corner moves its wheel: the hub stands where the damaged structure has put it
     // (js/damage.js D.hub, x forward and y right in metres; all zero on a car that has not been hit)
     if (D && D.hub) for (let k = 0; k < 4; k++) { const w = W[k]; if (w.x0 == null) { w.x0 = w.x; w.y0 = w.y; } w.x = w.x0 + D.hub[k * 2]; w.y = w.y0 + D.hub[k * 2 + 1]; }
@@ -1243,12 +1278,22 @@
     add(g, 's:xModeCd', 'Straight mode (X-mode / DRS): drag kept (share)', 0.3, 1, 0.01);
     add(g, 's:rh0F', 'Static front ride height (mm)', 15, 90, 0.5, 1000);
     add(g, 's:rh0R', 'Static rear ride height (mm)', 30, 140, 0.5, 1000);
-    add(g, 's:hRef', 'Ground effect: reference ride height (mm)', 15, 100, 0.5, 1000);
-    add(g, 's:hStall', 'Ground effect: floor stalls below (mm)', 0, 40, 0.5, 1000);
-    add(g, 's:geGain', 'Ground effect: downforce gain as the floor nears the road', 0, 1.5, 0.01);
     add(g, 's:lowDown', 'Extra slow-corner downforce (aid, 0 = none)', 0, 0.5, 0.01);
     add(g, 'g:MIG_V0', 'Slow-corner aero shift: full below (km/h)', 30, 250, 1, 3.6);
     add(g, 'g:MIG_V1', 'Slow-corner aero shift: gone above (km/h)', 60, 330, 1, 3.6);
+    g = 'Aero: ride-height map';
+    add(g, 's:aeroHF', 'Map reference front ride height (mm)', 10, 60, 0.5, 1000);
+    add(g, 's:aeroHR', 'Map reference rear ride height (mm)', 30, 110, 0.5, 1000);
+    add(g, 's:aeroSF', 'Downforce gained per mm lower at the front (%)', 0, 1.5, 0.01, 0.1);
+    add(g, 's:aeroSR', 'Downforce gained per mm lower at the rear (%)', 0, 1.0, 0.01, 0.1);
+    add(g, 's:aeroPkF', 'Front floor peaks at (mm)', 0, 30, 0.5, 1000);
+    add(g, 's:aeroPkR', 'Rear floor peaks at (mm)', 0, 60, 0.5, 1000);
+    add(g, 's:aeroBF', 'Balance forward per mm lower at the front (points)', 0, 0.8, 0.01, 0.1);
+    add(g, 's:aeroBR', 'Balance forward per mm higher at the rear (points)', 0, 0.8, 0.01, 0.1);
+    add(g, 's:aeroBMax', 'Most the ride heights move the balance (points)', 0, 15, 0.5, 100);
+    add(g, 's:aeroLagF', 'Front downforce lag behind ride height (ms)', 1, 150, 1, 1000);
+    add(g, 's:aeroLagR', 'Rear downforce lag behind ride height (ms)', 1, 150, 1, 1000);
+    add(g, 's:aeroCdK', 'Share of the floor\u2019s downforce change seen in drag', 0, 1, 0.01);
     g = 'Engine, torque curve & gearbox';
     add(g, 's:iceShare', 'Combustion engine share of total power (rest is MGU-K)', 0.3, 0.8, 0.005);
     add(g, 's:rpmPeak', 'Peak power rpm', 8000, 13000, 50);
