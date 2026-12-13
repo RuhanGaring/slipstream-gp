@@ -84,7 +84,7 @@
     const a = Math.abs(o), kb = o > 0 ? tr.kerbR[i] : tr.kerbL[i];
     if (!kb) return 1;
     const fo = U.clamp((a + HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1);
-    const h = tr.kerbH ? tr.kerbH[i] / 0.035 : 1;
+    const h = tr.kerbH ? tr.kerbH[i] / 0.022 : 1; // (0.35 to 1 of the tallest, 22 mm: the line keeps its old kerb costs)
     const inside = kap != null && Math.abs(kap) > 1 / 1500 && Math.sign(kap) === Math.sign(o);
     const share = kap == null || Math.abs(kap) <= 1 / 1500 ? 0.5 : inside ? 0.35 : 0.65;
     const loss = 0.1 + 0.06 * h;
@@ -747,7 +747,7 @@
       for (let i = 0; i < tr.N; i++) {
         let v = 1e9;
         for (let k = -W; k <= W; k++) v = Math.min(v, tr.prof[(i + k + tr.N) % tr.N]);
-        tr.kerbH[i] = 0.012 + 0.023 * Math.min(1, Math.max(0, (230 - v * 3.6) / 120));
+        tr.kerbH[i] = 0.008 + 0.014 * Math.min(1, Math.max(0, (230 - v * 3.6) / 120)); // (8 mm fast to 22 mm slow; was 12 to 35)
       }
     }
     const bz = brakingZones(tr, tr.prof);

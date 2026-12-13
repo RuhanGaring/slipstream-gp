@@ -376,7 +376,7 @@
       absK[i] = m;
     }
     // kerb heights: refined from the corner speeds once the racing line exists (Raceline.prepare)
-    const kerbH = new Float32Array(N).fill(0.035);
+    const kerbH = new Float32Array(N).fill(0.015);
     // Surveyed Grand Prix circuits (Sakhir, Monza, Monaco, from their Assetto Corsa track files) put
     // the barrier along a straight anywhere from 2 to 28 m beyond the track's edge (Monza: a tenth
     // nearer than 2 m, half nearer than 5 m, a tenth beyond 19 m; Sakhir 7.5, 11 and 29 m), never at
@@ -782,14 +782,20 @@
     const e = Math.min(ad - E, 12);
     return Math.sign(d) * b * (E + e - e * e / 24);
   }
-  // raised kerb: ramps up over the inner 30 %, flat top with ridges, drops at the outer edge
+  // A modern circuit's kerb is almost flat: it starts flush with the track, rises gently across its inner half (the
+  // FIA describes the first part of the Red Bull Ring's kerbs as "almost flat") to a low crown, and its outer edge
+  // eases back down to meet the run-off flush, so nothing a car runs onto is a step. Tall kerbs launch cars, which
+  // is why the FIA keeps them low. kerbH is the crown, 8 mm in fast corners to 22 mm in slow ones (js/raceline.js).
+  // (Until 2026-12-13 it climbed to its full height over the inner 30 per cent, 12 to 35 mm, and dropped off in the
+  // last 10 cm: a step that looked and rode like a raised block.)
   function kerbZ(tr, i, d) {
     const side = d > 0 ? tr.kerbR : tr.kerbL;
     if (!side[i]) return 0;
     const e = Math.abs(d) - tr.hwA[i];
     if (e < -0.05 || e > tr.kerbW) return 0;
-    const kw = tr.kerbW, t = (e + 0.05) / (0.3 * kw + 0.05);
-    return (tr.kerbH ? tr.kerbH[i] : 0.035) * Math.min(1, Math.max(0, t)) * (e > kw - 0.1 ? (kw - e) / 0.1 : 1);
+    const kw = tr.kerbW, u = Math.min(1, Math.max(0, (e + 0.05) / (0.55 * kw + 0.05)));
+    const out = e > kw - 0.3 ? Math.max(0, (kw - e) / 0.3) : 1;
+    return (tr.kerbH ? tr.kerbH[i] : 0.015) * u * u * (3 - 2 * u) * out * out * (3 - 2 * out);
   }
   function surfZ(tr, i, d) { return tr.z[i] + crossZ(tr, i, d) + kerbZ(tr, i, d); }
   // the same surface, interpolated continuously along the lap (for anything that moves)
@@ -835,7 +841,7 @@
     const j = (i + 1) % tr.N, f = U.clamp(along / tr.ds, -1, 1);
     let h = surfZ(tr, i, d) + (f > 0 ? (tr.z[j] - tr.z[i]) * f : (tr.z[i] - tr.z[(i - 1 + tr.N) % tr.N]) * f);
     let amp = tr.rough, wl = 7;
-    if (surf === SURF.KERB) { h += 0.004 * Math.sin(s * Math.PI * 2 / 0.9); amp = 0.004; }
+    if (surf === SURF.KERB) { h += 0.0025 * Math.sin(s * Math.PI * 2 / 0.9); amp = 0.003; } // (the cast ribs, a few mm)
     else if (surf === SURF.GRASS) { amp = 0.02; wl = 3; }
     else if (surf === SURF.GRAVEL) { amp = 0.028; wl = 1.6; }
     h += amp * (vnoise(s / wl + d * 0.17) + 0.5 * vnoise(s / (wl * 0.37) - d * 0.29 + 40));
