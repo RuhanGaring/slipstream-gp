@@ -365,7 +365,7 @@
       steer: 0, // actual front wheel angle
       ctl: { steer: 0, throttle: 0, brake: 0, steerDirect: null, drs: false },
       gear: 1, rpm: spec.rpmIdle, shiftT: 0, shiftDir: 0, revT: 0,
-      assist: Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {}),
+      assist: aidLevels(Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {})),
       compound: COMPOUNDS[opts.compound || 'M'],
       fuel: opts.fuel != null ? opts.fuel : spec.fuelMax * 0.5,
       wingDmg: 0, // 0..1 front wing damage
@@ -540,6 +540,64 @@
     }
     const ax = Math.abs(x), keep = a.stability ? Math.max(1 - ax, SAS.stabSelf * a.stability) : 1 - ax;
     return U.clamp((x !== 0 ? x * steerLimit(c, d) : 0) + keep * self, -sp.lockF, sp.lockF);
+  }
+
+  // ---------- ABS and traction control: levels on one scale for every car ----------
+  // Each level is a share of the tyre's own peak slip at its load (w.kPk, w.aPk from the tyre model), so a level
+  // means the same on every car, compound and load. 0 is off. (The idea of one universal scale is LibreCorsa's,
+  // tc-levels and abs-levels; the shares here are ours, set so the old settings carry on exactly: ABS on was
+  // level 7, 0.92 of the peak braking slip at the fronts; TC 1 was level 6, the rears' combined slip at its peak,
+  // and TC 2 level 8, 0.85 of it.)
+  //  - ABS, per wheel: the brake pressure eases off over absBand (a share of the target) below the target braking
+  //    slip, and falls fast past it, as before. The rears are held to absRear of the fronts' share (a locked rear
+  //    spins the car; 0.72 of the peak until 2026-12-13 left much of their braking unused), and the fronts give up
+  //    braking slip in slow corners to keep steering (s:lowAbs). On a wet track the share counts the cornering slip
+  //    too (combined slip: the tyre's grip budget is one circle, and in the wet there is little to spare) and the
+  //    pressure comes back at absWet of its dry rate.
+  //  - TC: the engine torque is trimmed while the rears' combined slip (wheelspin and slide together) passes the
+  //    level's share, or while the rear steps out on the throttle (body slip past a level's tcBeta against the
+  //    yaw). It never cuts below tcFloor of the torque: a dead throttle out of a slide (it went to zero when the
+  //    rear stepped out until 2026-12-13) is worse than a little drive. On a wet track the torque comes back at
+  //    tcWet of its dry rate and the share is tcWetK lower when flooded.
+  const AIDS = {
+    absShare: [0, 1.5, 1.3, 1.15, 1.05, 1.0, 0.96, 0.92, 0.88, 0.84, 0.8],
+    tcShare: [0, 2.0, 1.6, 1.35, 1.2, 1.1, 1.0, 0.93, 0.85, 0.78, 0.7],
+    absRear: 0.9, absBand: 0.163, absFloor: 0.12, absDrop: 45, absBack: 12, absWet: 0.5,
+    tcFloor: 0.15, tcCut: 12, tcBack: 5, tcWet: 0.33, tcWetK: 0.1, tcBeta6: 0.08, tcBetaStep: 0.015,
+  };
+  const ABS_ON = 7, TC_OLD = [0, 6, 8], AID_MAX = 10;
+  // the levels from an assist object, old saves included (abs true or false, tc 0, 1 or 2): absL and tcL, with the
+  // old fields kept in step for anything that reads them (abs on or off, tc 0 off)
+  function aidLevels(a) {
+    if (a.absL == null) a.absL = a.abs === true ? ABS_ON : typeof a.abs === 'number' ? U.clamp(Math.round(a.abs), 0, AID_MAX) : 0;
+    if (a.tcL == null) a.tcL = a.tc === true ? TC_OLD[1] : typeof a.tc === 'number' ? (TC_OLD[a.tc] != null ? TC_OLD[a.tc] : U.clamp(Math.round(a.tc), 0, AID_MAX)) : 0;
+    a.abs = a.absL > 0; a.tc = a.tcL;
+    return a;
+  }
+  // one wheel's ABS (sx: braking slip over its peak, sy: cornering slip over its peak). With ABS off the pressure
+  // share is still worked out at level 7 for the brake-by-wire's regeneration on the rears, as before.
+  function absWheel(c, w, sx, sy, brake, lowK, dt) {
+    if (!(brake > 0.05)) { w.bmod = Math.min(1, w.bmod + 7 * dt); return; }
+    const sp = c.spec, L = c.assist.absL > 0 ? Math.min(AID_MAX, c.assist.absL | 0) : ABS_ON, wet = U.clamp((c.wetness || 0) / 0.3, 0, 1);
+    // (in a slow corner the fronts are turning too, so they give up braking slip to keep steering)
+    let lim = AIDS.absShare[L] * (w.front ? 1 - sp.lowAbs * lowK * Math.min(1, Math.abs(sy)) : AIDS.absRear);
+    if (wet > 0) lim = Math.sqrt(Math.max(0.09 * lim * lim, lim * lim - wet * sy * sy));
+    const start = lim * (1 - AIDS.absBand);
+    const target = U.clamp(1 - (sx - start) / (lim - start) * 0.6 - Math.max(0, sx - lim) * 3, AIDS.absFloor, 1);
+    w.bmod += (target - w.bmod) * Math.min(1, (target < w.bmod ? AIDS.absDrop : AIDS.absBack * (1 - (1 - AIDS.absWet) * wet)) * dt);
+  }
+  // the traction control's torque share (c.tcMod), after the tyre step
+  function tcUpdate(c, dt) {
+    const sp = c.spec, W = c.wheels, L = Math.min(AID_MAX, c.assist.tcL | 0), wet = U.clamp((c.wetness || 0) / 0.3, 0, 1);
+    if (!(L > 0)) { c.tcMod = Math.min(1, c.tcMod + AIDS.tcBack * dt); return; }
+    // (the rear tyres' combined slip, wheelspin and sideways slide together: on wheelspin alone full lock and full
+    // throttle at 60 to 90 km/h spun the car, the power pushing a rear already near its cornering limit past it)
+    const comb = w => Math.hypot(Math.max(0, w.kappa) / (w.kPk || sp.kappaPk), (w.alpha || 0) / (w.aPk || sp.alphaPk));
+    const over = Math.max(comb(W[2]), comb(W[3])) > AIDS.tcShare[L] * (1 - AIDS.tcWetK * wet);
+    // (and a rear stepping out: body slip growing on the throttle)
+    const stepping = Math.abs(c.beta || 0) > Math.max(0.02, AIDS.tcBeta6 - AIDS.tcBetaStep * (L - 6)) && (c.beta || 0) * (c.r || 0) < 0;
+    if (over || stepping) c.tcMod = Math.max(AIDS.tcFloor, c.tcMod - AIDS.tcCut * dt);
+    else c.tcMod = Math.min(1, c.tcMod + AIDS.tcBack * (1 - (1 - AIDS.tcWet) * wet) * dt);
   }
 
   let SHIFT_T = 0.045; // (s: a gear change)
@@ -814,7 +872,7 @@
     c.harvCap = harvestCap(c, tr); // (read by the HUD)
     c.deploy = Pk > 0 ? Pk / sp.kMax : 0; c.harvest = regenP > 0 || Pk < 0 ? 1 : 0;
     // traction control trims engine torque when the rears slip past the peak
-    if (a.tc > 0 && Tengine > 0) Tengine *= c.tcMod;
+    if (a.tcL > 0 && Tengine > 0) Tengine *= c.tcMod;
     // limited-slip differential: a clutch pack resists speed difference up to a locking torque
     const Tlock = sp.diffPre + (Tengine >= 0 ? sp.diffPower : sp.diffCoast) * Math.abs(Tengine);
     const Tbias = U.clamp(sp.diffK * (W[2].omega - W[3].omega), -Tlock, Tlock);
@@ -945,14 +1003,7 @@
       if (D && D.puncture[k]) fx -= FLAT_ROLL * Fz * Math.sign(vxw) * Math.min(1, Math.abs(vxw)); // a flat tyre's carcass flexing
       // ABS and TC controllers act on slip, like the real systems
       const over = w.kappa / kPk;
-      // ABS as a slip controller: pressure eases off in proportion as the slip approaches the
-      // peak, before the wheel overshoots into a lock (rears held shorter, to keep side grip)
-      if (brake > 0.05) {
-        // (in a slow corner the fronts are turning too, so they give up braking slip to keep steering)
-        const lim = (w.front ? 0.92 : 0.72) * (w.front ? 1 - sp.lowAbs * lowK * Math.min(1, Math.abs(tanA) / tPk) : 1), start = lim - 0.15;
-        const target = U.clamp(1 - (-over - start) / (lim - start) * 0.6 - Math.max(0, -over - lim) * 3, 0.12, 1);
-        w.bmod += (target - w.bmod) * Math.min(1, (target < w.bmod ? 45 : 12) * dt);
-      } else w.bmod = Math.min(1, w.bmod + 7 * dt);
+      absWheel(c, w, -over, tanA / tPk, brake, lowK, dt); // (ABS, by level: absWheel)
       w.lock = U.clamp((-over - 1.05) * 2, 0, 1);
       w.spin = U.clamp((over - 1.05) * 2, 0, 1);
       w.slide = U.clamp((TF[2] - 1.0) * 1.5, 0, 1);
@@ -1032,16 +1083,7 @@
       // carbon brakes: heat from braking power, cooled by airflow
       w.brakeT += (Tb * Math.abs(w.omega) / 1100 - (0.5 + 0.07 * speed) * (w.brakeT - 60) * 0.011) * dt;
     }
-    // traction control: trim engine torque while the rears are over the slip peak
-    // Traction control reads the rear tyres' combined slip, wheelspin and sideways slide together:
-    // on wheelspin alone it let full lock and full throttle at 60 to 90 km/h spin the car, the
-    // power pushing a rear already near its cornering limit past it without the wheels spinning
-    const comb = w => Math.hypot(Math.max(0, w.kappa) / (w.kPk || sp.kappaPk), (w.alpha || 0) / (w.aPk || sp.alphaPk));
-    const rearOver = Math.max(comb(W[2]), comb(W[3]));
-    // (and a rear stepping out: body slip growing on the throttle)
-    const stepping = Math.abs(c.beta || 0) > (a.tc > 1 ? 0.05 : 0.08) && (c.beta || 0) * (c.r || 0) < 0;
-    if (a.tc > 0 && (rearOver > (a.tc > 1 ? 0.85 : 1.0) || stepping)) c.tcMod = Math.max(stepping ? 0 : 0.15, c.tcMod - 12 * dt);
-    else c.tcMod = Math.min(1, c.tcMod + 5 * dt);
+    tcUpdate(c, dt); // (traction control, by level)
     // axle slide, weighted by load: a light inside wheel spinning up over a kerb or on exit
     // is not the car sliding; the loaded tyres are what hold it
     const axleSlide = (a2, b2) => (a2.slide * a2.Fz + b2.slide * b2.Fz) / Math.max(1, a2.Fz + b2.Fz);
@@ -1144,7 +1186,7 @@
   // moves as a delta on top of each car's own (team and garage setup kept); a global moves for every car. sc is the
   // panel's unit against the engine's (57.3: radians shown in degrees, 100: shares in per cent, 1000: m in mm).
   // (2026-12-13, owner: "add ALL physics parameters to the f7 tab")
-  const GOBJ = { E2, FFBK, SIN, SAS, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
+  const GOBJ = { E2, FFBK, SIN, SAS, AIDS, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
   const GSCAL = {
     RHO: [() => RHO, v => { RHO = v; }], GRAV: [() => GRAV, v => { GRAV = v; }],
     BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }],
@@ -1376,6 +1418,22 @@
     add(g, 'g:FFBK.jack', 'Kingpin and caster weight centring (mm)', 0, 60, 0.5, 1000);
     add(g, 'g:FFBK.ratio', 'Steering ratio (steering wheel turns per road wheel turn)', 3, 20, 0.1);
     add(g, 'g:FFBK.assist', 'Power steering assist (share taken off the driver)', 0, 0.95, 0.01);
+    g = 'Assists: ABS and traction control levels';
+    for (let i = 1; i < AIDS.absShare.length; i++) add(g, 'g:AIDS.absShare.' + i, 'ABS level ' + i + ': braking slip allowed (share of peak)', 0.3, 2.5, 0.01);
+    for (let i = 1; i < AIDS.tcShare.length; i++) add(g, 'g:AIDS.tcShare.' + i, 'TC level ' + i + ': rear slip allowed (share of peak)', 0.3, 3, 0.01);
+    add(g, 'g:AIDS.absRear', 'ABS: rears held to (x the fronts\u2019 share)', 0.5, 1.2, 0.01);
+    add(g, 'g:AIDS.absBand', 'ABS: pressure starts easing this far below the target (share)', 0.02, 0.5, 0.005);
+    add(g, 'g:AIDS.absFloor', 'ABS: least brake pressure kept (share)', 0, 0.6, 0.01);
+    add(g, 'g:AIDS.absDrop', 'ABS: pressure release rate (per s)', 5, 200, 1);
+    add(g, 'g:AIDS.absBack', 'ABS: pressure reapply rate (per s)', 1, 80, 0.5);
+    add(g, 'g:AIDS.absWet', 'ABS: reapply rate on a wet track (x dry)', 0.1, 1, 0.01);
+    add(g, 'g:AIDS.tcFloor', 'TC: least engine torque kept (share)', 0, 0.8, 0.01);
+    add(g, 'g:AIDS.tcCut', 'TC: torque cut rate (per s)', 1, 60, 0.5);
+    add(g, 'g:AIDS.tcBack', 'TC: torque return rate (per s)', 0.5, 30, 0.1);
+    add(g, 'g:AIDS.tcWet', 'TC: torque return on a wet track (x dry)', 0.1, 1, 0.01);
+    add(g, 'g:AIDS.tcWetK', 'TC: slip allowed tightened when flooded (share)', 0, 0.5, 0.01);
+    add(g, 'g:AIDS.tcBeta6', 'TC: body slip that counts as stepping out, level 6 (deg)', 0.5, 15, 0.1, D);
+    add(g, 'g:AIDS.tcBetaStep', 'TC: that body slip smaller per level above 6 (deg)', 0, 3, 0.05, D);
     g = 'Steering assist (keys, pad, mouse, touch)';
     add(g, 'g:SAS.kfKeys', 'Keys: front slip at full input (share of peak)', 0.5, 1.5, 0.01);
     add(g, 'g:SAS.kfPad', 'Stick, mouse, touch: front slip at full input (share of peak)', 0.5, 1.5, 0.01);
@@ -1519,5 +1577,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);

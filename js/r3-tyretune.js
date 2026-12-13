@@ -221,6 +221,19 @@
     'g:FFBK.jack': 'Weight jacking from kingpin inclination and caster: turning lifts the car, so its weight pushes the wheel back to centre, even when parked. Mainly felt at low speed and on full lock.',
     'g:FFBK.ratio': 'Steering wheel angle per road wheel angle. A higher ratio divides the front tyres\' twisting torque more before it reaches your hands: lighter but slower steering.',
     'g:FFBK.assist': 'Share of the steering torque the power steering takes off the driver. 0 = unassisted rack (very heavy in an F1 car), 0.72 = a typical F1 setting. Affects only the force feedback, not the car\'s handling.',
+    'g:AIDS.absRear': 'ABS: the rear tyres are held to this multiple of the level\u2019s share, because a locked rear spins the car where a locked front only runs wide. 1 treats them the same as the fronts; the old ABS held them to 0.78, which left much of their braking unused.',
+    'g:AIDS.absBand': 'ABS: how far below the target slip (as a share of the target) the brake pressure starts to ease, before the tyre gets there. Wider is smoother and gives up a little braking; narrower brakes closer to the limit.',
+    'g:AIDS.absFloor': 'ABS: the least brake pressure it keeps however much a wheel slips, as a share of what the pedal asks.',
+    'g:AIDS.absDrop': 'ABS: how fast the pressure is released when a wheel passes its target slip (share per second). Faster catches a lock sooner.',
+    'g:AIDS.absBack': 'ABS: how fast the pressure comes back once the wheel has spun up again (share per second).',
+    'g:AIDS.absWet': 'ABS on a wet track: the pressure comes back at this multiple of its dry rate, and the target counts the cornering slip too (combined slip), since a wet tyre has little grip to spare.',
+    'g:AIDS.tcFloor': 'Traction control: the least engine torque it ever leaves, as a share of what the pedal asks. Never zero: a dead throttle out of a slide is worse than a little drive.',
+    'g:AIDS.tcCut': 'Traction control: how fast the torque is cut while the rears slip past the level\u2019s share or the car steps out (share per second).',
+    'g:AIDS.tcBack': 'Traction control: how fast the torque comes back once the rears are under the limit (share per second).',
+    'g:AIDS.tcWet': 'Traction control on a wet track: the torque comes back at this multiple of its dry rate, so it does not light the rears up again.',
+    'g:AIDS.tcWetK': 'Traction control: how much tighter the allowed rear slip gets on a flooded track (share, scaled by the water up to fully wet).',
+    'g:AIDS.tcBeta6': 'Traction control: the body slip angle (degrees, with the car yawing against it: the rear stepping out) at which TC level 6 starts trimming the power, whatever the wheels are doing.',
+    'g:AIDS.tcBetaStep': 'Traction control: how much smaller that body slip gets for each level above 6 (and larger below), so higher levels catch a slide earlier.',
     'g:SAS.kfKeys': 'Steering assist on keys: full A or D turns each front wheel to where its contact patch is already travelling plus this share of the tyre\u2019s peak slip angle at its load. 1 = exactly at the peak (most grip, most scrub); 0.95 keeps the fronts just under it, so a held key never washes wide. It works only on your steering, never on the car.',
     'g:SAS.kfPad': 'The same limit for a stick, the mouse and touch at full input. An analogue input can be held part way, so it may go to the peak itself (1).',
     'g:SAS.kfStab': 'The same limit with the arcade stability assist on: a little under the peak, so the car is easy to drive.',
@@ -440,6 +453,8 @@
       mu: 'Grip of this surface, as a multiplier of the tyre\u2019s grip.',
       roll: 'Rolling resistance on this surface, as a share of the wheel\u2019s load: how hard the surface drags the car back.',
       dig: 'Ploughing: how hard this surface pushes back on a wheel sliding sideways, as a share of the load. Pulls a sliding car straight rather than letting it spin.' })[m[2]] || '';
+    if ((m = /^g:AIDS\.absShare\.(\d+)$/.exec(k))) return 'ABS level ' + m[1] + ' (Settings > Race aids): the braking slip each tyre may reach, as a share of its own peak braking slip at its load, before the brake pressure is eased. The same level means the same on every car, compound and load. Above 1 lets the tyre pass its peak (a little more bite, flat-spot risk); below 1 stops short of it. Level 7 was the old ABS ON (0.92).';
+    if ((m = /^g:AIDS\.tcShare\.(\d+)$/.exec(k))) return 'Traction control level ' + m[1] + ': the rear tyres\u2019 combined slip (wheelspin and sideways slide together) allowed before the engine torque is trimmed, as a share of their own peak. Above 1 allows wheelspin and slides; below 1 trims early. Level 6 was the old TC MEDIUM (1.0), level 8 TC FULL (0.85).';
     if ((m = /^g:BRAKE2_E\.(\d)$/.exec(k))) return 'Carbon brake bite at this disc temperature, as a share of full. Cold carbon brakes bite less; overheated ones fade. Points in between are blended.';
     if ((m = /^g:BRAKE_E\.(\d)$/.exec(k))) return 'Earlier model: brake bite at this disc temperature.';
     return '';

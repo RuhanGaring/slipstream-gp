@@ -135,6 +135,10 @@
   Game.settings.gfx.rock = Game.settings.gfx.preset === 'rock';
   // (the starting tyre became AUTO so a wet start is not on slicks: saves move across once)
   if (Game.raceDefaults.compoundV !== 2) { Game.raceDefaults.compound = 'auto'; Game.raceDefaults.compoundV = 2; }
+  // ABS and TC are levels now (0 off, 1 to 10: js/car.js AIDS); saves from before keep their setting: ABS on is
+  // level 7, TC medium level 6 and full level 8, the same controllers as they had
+  Game.aidSync = R => { R.abs = R.absL > 0; R.tc = R.tcL > 0 ? (R.tcL >= 8 ? 2 : 1) : 0; };
+  { const R = Game.raceDefaults; if (R.absL == null || R.tcL == null) { const L = F1.Car.aidLevels({ abs: R.abs, tc: R.tc }); if (R.absL == null) R.absL = L.absL; if (R.tcL == null) R.tcL = L.tcL; } }
   if (Game.settings.gfx.lite === undefined) Game.settings.gfx.lite = Game.settings.gfx.preset === 'low';
 
   // ---------- canvas ----------
@@ -1548,7 +1552,7 @@
     const f = Game.flow, R = Object.assign({}, Game.raceDefaults, o.over || {});
     const sim = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim');
     const help = { brakeHelp: R.brakeHelp | 0, steerHelp: R.steerHelp | 0 };
-    const assists = sim ? { abs: R.abs, tc: R.tc, autoGear: R.autoGear, steerAssist: R.steerAssist ? 1 : 0, stability: 0, damage: R.damage === 'full' ? 'full' : R.damage === false || R.damage === 'off' ? false : true, gripMul: 1 }
+    const assists = sim ? { abs: R.absL > 0, tc: R.tcL, absL: R.absL, tcL: R.tcL, autoGear: R.autoGear, steerAssist: R.steerAssist ? 1 : 0, stability: 0, damage: R.damage === 'full' ? 'full' : R.damage === false || R.damage === 'off' ? false : true, gripMul: 1 }
       : { abs: true, tc: 2, autoGear: true, steerAssist: 1, stability: 1, gripMul: 1.12, damage: R.damageArcade === 'full' ? 'full' : false };
     // (the crash structure, js/softbody.js: 'std' the original, 'beam' the dense soft-body one)
     assists.crash = R.crash === 'beam' ? 'beam' : 'std';
@@ -1613,7 +1617,7 @@
         U.measure('race: build', tB);
         if (cfg.ttArcade) {
           // arcade handling in time trial: same assists as the arcade race
-          Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 2, abs: true, autoGear: true, tyreSim: false });
+          Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
           race.sim = false;
         }
         race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';

@@ -213,7 +213,7 @@
       // the whole field runs with the player's damage setting
       const dmgMode = (cfg.assists || {}).damage;
       const assists = isPlayer ? Object.assign({}, cfg.assists || {}) : { abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, damage: dmgMode === 'full' ? 'full' : dmgMode !== false, crash: (cfg.assists || {}).crash };
-      if (!sim) Object.assign(assists, { gripMul: 1.12, abs: true, tc: 2, autoGear: true, stability: isPlayer ? 1 : 0 });
+      if (!sim) Object.assign(assists, { gripMul: 1.12, abs: true, tc: 8, absL: 7, tcL: 8, autoGear: true, stability: isPlayer ? 1 : 0 });
       assists.tyreSim = sim;
       // AI start tyre: the planner's choice for the whole race, with a little personal preference
       const stratBias = { S: (rng() - 0.5) * 1.2, M: (rng() - 0.5) * 0.8, H: (rng() - 0.5) * 1.2, k: (rng() - 0.5) * 1.6 }; // k: leans to an earlier or later stop
