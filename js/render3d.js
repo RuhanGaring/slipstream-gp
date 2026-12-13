@@ -3469,6 +3469,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const mp = new Batch(true), b = new THREE.BoxGeometry(1, 1, 1);
         // (the light panels' faces, one quad a panel, lit from the race: flagPanels)
         const fpA = new Acc(false), fpS = [];
+        const mfG = { p: [], n: [], uv: [], piv: [], ax: [] }, mfS = [];
         // (and the cabins' two marshals in orange, standing by the cabin's track side, shifting on their feet:
         // fansMat, uv x their phase, y the height up the body)
         const mk = new Batch(true), hd = new THREE.SphereGeometry(0.5, 6, 4), rmk = U.rng((tr.def.seed || 7) * 37 + 5);
@@ -3482,6 +3483,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           mp.add(b, mat(x, y + 2.6, z, ry, 2.8, 0.14, 2.6), col('#e2641c'));
           mp.add(b, mat(x - tr.nx[i] * sd * 1.02, y + 1.6, z - tr.ny[i] * sd * 1.02, ry, 1.5, 0.8, 0.04), col('#2a3440'));
           for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l; mk.add(tagM(body, ph), mat(mx, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)), mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
+          // the flag in the second marshal's hand, shown only while the post has one out (marshalFlagMat)
+          { const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * 1.6, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * 1.6;
+            marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35, mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
+            mfS.push({ i, s: i * tr.ds }); }
         }
         // the light panels: a face 1.0 by 0.9 m, its foot 2.8 m over the track, on a mast of its own (FIA 3504-2019)
         for (const P of ML.panels) {
@@ -3493,10 +3498,34 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           fpA.t(k0, k0 + 1, k0 + 2); fpA.t(k0, k0 + 2, k0 + 3);
           fpS.push({ i, s: i * tr.ds });
         }
-        for (const C of ML.cranes) (C.tall ? tallCrane : truckCrane)(mp, b, tr, C);
+        const CX = { bea: [], lab: [] };
+        ML.cranes.forEach((C, k) => { C.n = 11 + k * 3; (C.tall ? tallCrane : truckCrane)(mp, b, tr, C, CX); });
+        // the cranes' amber beacons, turning (a flash about once a second, each its own phase), and fleet boards
+        if (CX.bea.length) { const bb = new Batch(false); for (const p of CX.bea) bb.add(b, mat(p.x, p.y, p.z, 0, 0.16, 0.16, 0.16)); add((yield* geoOf(bb)), beaconMat(), { cast: false, far: 500 }); }
+        if (CX.lab.length) {
+          const cv = document.createElement('canvas'), RH = 64; cv.width = 512; cv.height = RH * CX.lab.length;
+          const g2 = cv.getContext('2d'), la = new Acc(false);
+          CX.lab.forEach((l, k) => {
+            g2.fillStyle = l.bg; g2.fillRect(0, k * RH, 512, RH);
+            g2.fillStyle = l.fg; g2.font = 'bold 40px Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(l.txt, 256, k * RH + RH / 2 + 2);
+            for (let q = 0; q < 6; q++) { g2.fillStyle = q % 2 ? '#151515' : '#e6c21a'; g2.fillRect(q * 12, k * RH, 12, RH); g2.fillRect(440 + q * 12, k * RH, 12, RH); }
+            const v0 = 1 - (k + 1) / CX.lab.length, v1 = 1 - k / CX.lab.length, [A, B2, C2, D] = l.q, e1 = B2.clone().sub(A), e2 = D.clone().sub(A), nn = e1.clone().cross(e2).normalize().negate(), k0 = la.k;
+            [[A, 0, v0], [B2, 1, v0], [C2, 1, v1], [D, 0, v1]].forEach(([pt, u, v]) => la.v(pt.x + nn.x * 0.01, pt.y, pt.z + nn.z * 0.01, nn.x, nn.y, nn.z, u, v));
+            la.t(k0, k0 + 1, k0 + 2); la.t(k0, k0 + 2, k0 + 3);
+          });
+          const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+          add(la.geo(), std({ map: tx, roughness: 0.6, side: THREE.DoubleSide }), { cast: false, far: 250 });
+        }
         add((yield* geoOf(mp)), M.vcol, { cast: true });
         if (mk.parts.length) add((yield* geoOf(mk)), fansMat(), { cast: false, far: 300 });
         if (fpS.length) { const fm = add(fpA.geo(), flagPanelMat(fpS.length), { cast: false, receive: false }); if (fm) fm.userData.flagPosts = { posts: fpS, mat: fm.material, st: fpS.map(() => ({ m: 0, until: 0 })) }; }
+        if (mfS.length) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(mfG.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(mfG.n, 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(mfG.uv, 2)); g.setAttribute('aPiv', new THREE.Float32BufferAttribute(mfG.piv, 3)); g.setAttribute('aAx', new THREE.Float32BufferAttribute(mfG.ax, 3));
+          g.computeBoundingSphere(); g.boundingSphere.radius += 3;
+          const mm = add(g, marshalFlagMat(mfS.length), { cast: false, far: 400 }); if (mm) { mm.frustumCulled = false; mm.userData.marshFlags = { posts: mfS, mat: mm.material, st: mfS.map(() => ({ m: 0, until: 0 })) }; }
+        }
       }
     }
 
@@ -6423,13 +6452,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const h = new THREE.Matrix4().makeBasis(_cX, _cY, _cZ); h.scale(_cS.set(r, w + 0.04, r)); h.setPosition(P(a, r, o));
       B.add(_cyl, h, col('#8d9096'));
     };
-    return { put, rod, wheel };
+    return { put, rod, wheel, P };
   }
   // A permanent circuit's recovery machine (Bahrain's five, Singapore's): a telehandler, 6.4 m long, 2.35 m wide and
   // 2.55 m tall on four 1.3 m wheels 2.95 m apart; the cab on its left, the boom lying along its right, pivoted at the
   // back 2 m up and resting on the front; parked on the service road along the track.
-  function truckCrane(B, box, tr, C) {
-    const y = Tracks.groundAt(tr, C.x, C.z), { put, rod, wheel } = craneFrame(B, box, tr, C, y);
+  function truckCrane(B, box, tr, C, CX) {
+    const y = Tracks.groundAt(tr, C.x, C.z), { put, rod, wheel, P } = craneFrame(B, box, tr, C, y);
     const red = '#b8232b', dk = '#2a2c30', glass = '#7f95a3';
     put(0, 1.05, 0, 5.6, 0.8, 1.7, red);                       // the chassis
     put(-2.95, 0.95, 0, 0.45, 1.0, 2.2, '#4a4d52');             // the rear counterweight
@@ -6443,7 +6472,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     put(-0.25, 1.95, -1.1, 1.9, 0.08, 0.1, dk); put(0.7, 2.25, -0.62, 0.1, 0.08, 1.0, dk);
     for (const o of [-0.95, 0.95]) { put(2.98, 1.0, o, 0.06, 0.16, 0.3, '#f2efe4'); put(-3.2, 1.2, o, 0.06, 0.14, 0.26, '#a01818'); }
     put(-0.25, 1.32, -0.62, 1.95, 0.25, 1.0, red);
-    put(0.3, 2.82, -0.62, 0.22, 0.12, 0.22, '#f5a000');           // the beacon
+    put(0.3, 2.79, -0.62, 0.16, 0.06, 0.16, '#2a2c30'); CX.bea.push(P(0.3, 2.9, -0.62).clone());    // the beacon
+    // the fleet board on the chassis's track side
+    CX.lab.push({ q: [P(-2.6, 0.72, -0.87).clone(), P(-0.7, 0.72, -0.87).clone(), P(-0.7, 1.38, -0.87).clone(), P(-2.6, 1.38, -0.87).clone()], txt: 'RECOVERY ' + String(C.n).padStart(2, '0'), bg: '#b8232b', fg: '#ffffff' });
     // the engine cover and the boom: a box section 0.5 by 0.6, its inner stage out at the front, the carriage
     put(-1.7, 1.75, 0.5, 2.0, 0.6, 1.05, red);
     rod(-2.7, 2.05, 0.5, 2.6, 1.55, 0.5, 0.55, red);
@@ -6456,8 +6487,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // side along the track 3.6 m behind the barrier, outriggers out; the superstructure slewed square to the track
   // and its boom raised at about 67 degrees over the barrier, the tip 24 to 35 m up above the road's edge, the hook
   // hanging under it. The boom one box section in four stepped stages (1.0, 0.85, 0.7, 0.55 m), never a lattice.
-  function tallCrane(B, box, tr, C) {
-    const y = Math.max(tr.z[C.i], Tracks.groundAt(tr, C.x, C.z)), { put, rod, wheel } = craneFrame(B, box, tr, C, y);
+  function tallCrane(B, box, tr, C, CX) {
+    const y = Math.max(tr.z[C.i], Tracks.groundAt(tr, C.x, C.z)), { put, rod, wheel, P } = craneFrame(B, box, tr, C, y);
     const yel = '#c9a03a', grey = '#b9bcbf', dk = '#2b2d31', glass = '#7f95a3';
     const H = 24 + ((C.i * 7) % 12), th = (23 + ((C.i * 3) % 5) - 2) * Math.PI / 180, L = (H - 5) / Math.cos(th);
     // the carrier: chassis, deck, driver's cab at the front, eight wheels
@@ -6477,7 +6508,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     put(0, 3.75, 0.9, 2.7, 1.7, 4.6, grey);
     put(0, 3.6, 3.55, 2.7, 1.5, 1.1, '#4a4d52');
     put(-1.75, 3.85, -0.5, 0.95, 1.9, 1.9, glass); put(-1.75, 4.85, -0.5, 1.0, 0.1, 2.0, grey); // the operator's cab
-    put(0.9, 4.75, 1.9, 0.2, 0.2, 0.2, '#f5a000');                                              // the beacon
+    for (const a of [0.9, -0.9]) CX.bea.push(P(a, 4.72, 1.9).clone());                                // the beacons
+    put(4.7, 3.82, 0.1, 0.3, 0.1, 1.6, dk); for (const o of [-0.6, 0.8]) CX.bea.push(P(4.7, 3.93, o).clone());
+    // the fleet board along the carrier's track side, as Monaco's 'POWER LIFTER 23'
+    CX.lab.push({ q: [P(-3.6, 1.2, -1.39).clone(), P(1.2, 1.2, -1.39).clone(), P(1.2, 2.3, -1.39).clone(), P(-3.6, 2.3, -1.39).clone()], txt: 'RECOVERY ' + String(C.n).padStart(2, '0'), bg: '#c9a03a', fg: '#151515' });
     // the boom: pivot 5 m up at the superstructure's front, out over the barrier toward the track (th from the
     // upright: raised 65 to 69 degrees)
     const pu = 5.0, po = -0.2, du = Math.cos(th), dO = -Math.sin(th), seg = [1.0, 0.85, 0.7, 0.55], sl = L / 4 + 0.9;
@@ -6495,6 +6529,67 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // grid of LEDs, dark until race control lights them. One texel a post in a small texture, set by
   // flagPanels each tenth of a second: rgb the colour, alpha the mode (0 off, 1 steady, 2 flashing,
   // 3 double yellow, the halves flashing in turn, 4 the letters SC).
+  // A marshal's flag (FIA Appendix H: waved for a double yellow or a blue, held still for a single yellow or green):
+  // a pole 1.6 m from the hand and a cloth 0.8 by 0.6 m at its top, out toward the track, facing the oncoming cars.
+  // Each vertex keeps the hand (aPiv) and the track's direction there (aAx): the flag swings about that axis, in
+  // the drivers' view. uv x is the post's number plus how far out along the cloth; uv y below 0 marks the pole.
+  function marshalFlag(G, idx, px, py, pz, tx, tz, ox, oz) {
+    const V = (x, y, z, nx, ny, nz, u, v) => { G.p.push(x, y, z); G.n.push(nx, ny, nz); G.uv.push(idx + u, v); G.piv.push(px, py, pz); G.ax.push(tx, 0, tz); };
+    const quad = (a, b, c, d) => { for (const q of [a, b, c, a, c, d]) V(...q); };
+    // the pole: two crossed strips 3.5 cm wide, from 0.3 m below the hand to 1.6 m above, leaning out toward the track
+    const lean = 0.25, top = [px + ox * lean, py + 1.6, pz + oz * lean], bot = [px - ox * 0.05, py - 0.3, pz - oz * 0.05];
+    for (const [wx, wz, nx, nz] of [[tx * 0.018, tz * 0.018, ox, oz], [ox * 0.018, oz * 0.018, tx, tz]])
+      quad([bot[0] - wx, bot[1], bot[2] - wz, nx, 0, nz, 0, -1], [bot[0] + wx, bot[1], bot[2] + wz, nx, 0, nz, 0, -1], [top[0] + wx, top[1], top[2] + wz, nx, 0, nz, 0, -1], [top[0] - wx, top[1], top[2] - wz, nx, 0, nz, 0, -1]);
+    // the cloth: 6 by 4 cells, from the pole's top out 0.8 m and down 0.6 m
+    const NU = 6, NV = 4, P = (a, b) => [top[0] + ox * 0.8 * a, top[1] - 0.6 * b, top[2] + oz * 0.8 * a];
+    for (let a = 0; a < NU; a++) for (let b = 0; b < NV; b++) {
+      const u0 = a / NU, u1 = (a + 1) / NU, v0 = b / NV, v1 = (b + 1) / NV, c = (u, v) => { const q = P(u, v); return [q[0], q[1], q[2], tx, 0, tz, Math.min(0.999, u), 1 - v]; };
+      quad(c(u0, v0), c(u1, v0), c(u1, v1), c(u0, v1));
+    }
+  }
+  function marshalFlagMat(n) {
+    const data = new Uint8Array(n * 4), tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
+    const m = std({ color: '#ffffff', roughness: 0.85, side: THREE.DoubleSide });
+    const U2 = { uMfTex: { value: tex }, uMfN: { value: n }, uMfT: F1.R3S.U.uWindT };
+    m.userData.flagTex = tex; m.userData.patchKey = 'marshalFlag';
+    m.userData.patchExtra = sh => {
+      Object.assign(sh.uniforms, U2);
+      sh.vertexShader = 'attribute vec3 aPiv; attribute vec3 aAx; uniform sampler2D uMfTex; uniform float uMfN, uMfT; varying vec3 vMfC;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  { float idx = floor(uv.x), u = fract(uv.x);
+    vec4 st = texture2D(uMfTex, vec2((idx + 0.5) / uMfN, 0.5));
+    float mode = floor(st.a * 255.0 + 0.5), ph = idx * 1.7;
+    vec3 p = transformed - aPiv;
+    if (mode < 0.5) p *= 0.0;
+    else {
+      // waved in arcs for a double yellow, a blue or under the safety car; held out, stirring, for a yellow or green
+      float wave = (mode > 2.5 || st.b > st.r) ? 1.0 : 0.0;
+      float ang = mix(0.35 + 0.08 * sin(uMfT * 1.4 + ph), 0.95 * sin(uMfT * 3.4 + ph), wave);
+      if (uv.y >= 0.0) p += aAx * sin(uMfT * (8.0 + 4.0 * wave) - u * 6.0 + ph) * 0.09 * u;
+      float c = cos(ang), s = sin(ang);
+      p = p * c + cross(aAx, p) * s + aAx * dot(aAx, p) * (1.0 - c);
+    }
+    transformed = aPiv + p;
+    vMfC = uv.y < 0.0 ? vec3(0.55) : st.rgb; }`);
+      sh.fragmentShader = 'varying vec3 vMfC;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vMfC;');
+    };
+    return m;
+  }
+  // the recovery cranes' beacons: amber, a turning lamp's flash about once a second, each beacon its own phase (from
+  // where it stands); bright enough to read at night
+  function beaconMat() {
+    if (!MATS.beacon) {
+      MATS.beacon = std({ color: '#5a3a00', emissive: '#ff9a10', emissiveIntensity: 1, roughness: 0.3 });
+      MATS.beacon.userData.patchKey = 'beacon1';
+      MATS.beacon.userData.patchExtra = sh => {
+        sh.uniforms.uBcT = F1.R3S.U.uWindT;
+        sh.vertexShader = 'varying float vBcPh;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBcPh = fract(sin(dot(floor((modelMatrix * vec4(position, 1.0)).xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);');
+        sh.fragmentShader = 'uniform float uBcT; varying float vBcPh;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float f = fract(uBcT * 1.1 + vBcPh); totalEmissiveRadiance *= 0.15 + 9.0 * smoothstep(0.0, 0.08, f) * smoothstep(0.35, 0.12, f); }');
+      };
+    }
+    return MATS.beacon;
+  }
   function flagPanelMat(n) {
     const data = new Uint8Array(n * 4), tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
     tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
@@ -6529,51 +6624,64 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // within a second and a half of it; SC on every panel while the safety car is out. A flag stays at least 2 s.
   const FLAG_COL = { y: [255, 199, 0], b: [0, 96, 255], g: [0, 255, 70] };
   function flagPanels(race, now) {
-    const fp = state.flagPosts;
-    if (!fp || !fp.mat || now - (fp.t || 0) < 0.1) return;
-    fp.t = now;
-    const tr = state.tr, L = tr.L, P = fp.posts, S = fp.st, d = fp.mat.userData.flagTex.image.data;
+    const fp = state.flagPosts, mf = state.marshFlags;
+    if ((!fp || !fp.mat) && (!mf || !mf.mat)) return;
+    const st0 = fp || mf;
+    if (now - (st0.t || 0) < 0.1) return;
+    st0.t = now;
+    const tr = state.tr, L = tr.L;
     const fwd = (a, b) => ((b - a) % L + L) % L;
-    const want = P.map(() => 0), colr = P.map(() => null);
     const live = race && race.green && !race.done && race.mode !== 'tt' && race.time - race.startTime > 8;
     const sc = live && race.sc && race.sc.state !== 'none' && race.sc.state !== 'pending';
-    if (sc) for (let k = 0; k < P.length; k++) { want[k] = 4; colr[k] = 'y'; }
-    else if (live) {
-      const inc = [];
+    // what is happening on the lap, once for the panels and the marshals' flags
+    const inc = [], lapped = [];
+    if (live && !sc) {
       for (const c of race.cars) {
         if (c.hidden || c.inPit || c.finished || !c.loc) continue;
         const off = Math.abs(c.loc.d) - tr.hwA[c.loc.i];
-        if (c.speed < 12 && off < 8) inc.push({ s: c.loc.s, on: off < 0.5 });
-      }
-      for (const e of inc) {
-        let near = -1, nd = 1e9;
-        for (let k = 0; k < P.length; k++) {
-          const a = fwd(P[k].s, e.s), b = fwd(e.s, P[k].s);
-          if (a < 400) { if (want[k] < 2) { want[k] = 2; colr[k] = 'y'; } if (a < nd) { nd = a; near = k; } }
-          else if (b < 250 && !want[k]) { want[k] = 1; colr[k] = 'g'; }
-        }
-        if (near >= 0 && e.on) { want[near] = 3; colr[near] = 'y'; }
+        // (slow for a second or more: a car through Mont-Aurele's hairpin runs at 12 to 14 m/s for a moment)
+        const sl = st0.slow || (st0.slow = new WeakMap());
+        if (c.speed < 12 && off < 8) { if (!sl.has(c)) sl.set(c, now); if (now - sl.get(c) >= 1) inc.push({ s: c.loc.s, on: off < 0.5 }); }
+        else sl.delete(c);
       }
       // (a car being lapped: the one ahead on the road, more than half a lap behind in distance)
       for (const B of race.cars) {
         if (B.hidden || B.inPit || B.finished || B.retired || !B.loc) continue;
         for (const A of race.cars) {
           if (A === B || A.hidden || A.inPit || A.retired || !A.loc || A.dist - B.dist < L * 0.5) continue;
-          const gap = fwd(A.loc.s, B.loc.s);
-          if (gap > Math.max(15, A.speed * 1.5)) continue;
-          for (let k = 0; k < P.length; k++) if (!want[k] && fwd(B.loc.s, P[k].s) < 160) { want[k] = 2; colr[k] = 'b'; }
+          if (fwd(A.loc.s, B.loc.s) <= Math.max(15, A.speed * 1.5)) { lapped.push(B.loc.s); break; }
         }
       }
     }
-    let dirty = false;
-    for (let k = 0; k < P.length; k++) {
-      const s = S[k];
-      if (want[k]) { if (s.m !== want[k] || s.c !== colr[k]) { s.m = want[k]; s.c = colr[k]; dirty = true; } s.until = now + 2; }
-      else if (s.m && now > s.until) { s.m = 0; s.c = null; dirty = true; }
-      if (dirty || s.m) { const c = s.m ? FLAG_COL[s.c] : [0, 0, 0]; d[k * 4] = c[0]; d[k * 4 + 1] = c[1]; d[k * 4 + 2] = c[2]; d[k * 4 + 3] = s.m; }
-    }
-    if (dirty) fp.mat.userData.flagTex.needsUpdate = true;
-    fp.mat.userData.flagU.uFlagK.value = 6 - 3.5 * (state.nightK || 0);
+    // (yellow at the stations up to 400 m before an incident and always at the nearest one before it, however far:
+    // the panels stand 150 to 450 m apart; double yellow there when the car is on the track; green at the first past it)
+    const apply = (F, isPanel) => {
+      if (!F || !F.mat) return;
+      const P = F.posts, S = F.st, d = F.mat.userData.flagTex.image.data, want = P.map(() => 0), colr = P.map(() => null);
+      if (sc) for (let k = 0; k < P.length; k++) { want[k] = isPanel ? 4 : 2; colr[k] = 'y'; }
+      for (const e of inc) {
+        let near = -1, nd = 1e9, after = -1, ad = 1e9;
+        for (let k = 0; k < P.length; k++) {
+          const a = fwd(P[k].s, e.s), b = fwd(e.s, P[k].s);
+          if (a < nd) { nd = a; near = k; }
+          if (b < ad) { ad = b; after = k; }
+          if (a < 400 && want[k] < 2) { want[k] = 2; colr[k] = 'y'; }
+        }
+        if (near >= 0) { if (want[near] < 2) { want[near] = 2; colr[near] = 'y'; } if (e.on) { want[near] = 3; colr[near] = 'y'; } }
+        if (after >= 0 && ad < 600 && !want[after]) { want[after] = 1; colr[after] = 'g'; }
+      }
+      for (const sB of lapped) for (let k = 0; k < P.length; k++) if (!want[k] && fwd(sB, P[k].s) < (isPanel ? 400 : 160)) { want[k] = 2; colr[k] = 'b'; if (isPanel) break; }
+      let dirty = false;
+      for (let k = 0; k < P.length; k++) {
+        const s = S[k];
+        if (want[k]) { if (s.m !== want[k] || s.c !== colr[k]) { s.m = want[k]; s.c = colr[k]; dirty = true; } s.until = now + 2; }
+        else if (s.m && now > s.until) { s.m = 0; s.c = null; dirty = true; }
+        if (dirty || s.m) { const c = s.m ? FLAG_COL[s.c] : [0, 0, 0]; d[k * 4] = c[0]; d[k * 4 + 1] = c[1]; d[k * 4 + 2] = c[2]; d[k * 4 + 3] = s.m; }
+      }
+      if (dirty) F.mat.userData.flagTex.needsUpdate = true;
+    };
+    apply(fp, true); apply(mf, false);
+    if (fp && fp.mat) fp.mat.userData.flagU.uFlagK.value = 6 - 3.5 * (state.nightK || 0);
   }
   function fansMat() {
     if (!MATS.fans) {
@@ -8976,8 +9084,8 @@ void main() {
     updateAssist(o.assist);
     const lit = o.lightsOn || 0;
     state.gantry.forEach((m, k) => { m.emissiveIntensity = k < lit ? 7 : 0; });
-    if (state.root && state.flagOf !== state.root) { state.flagOf = state.root; state.flagPosts = null; state.root.traverse(m => { if (m.userData.flagPosts) state.flagPosts = m.userData.flagPosts; }); }
-    if (state.flagPosts) flagPanels(G.__game && G.__game.Game && G.__game.Game.race, clock);
+    if (state.root && state.flagOf !== state.root) { state.flagOf = state.root; state.flagPosts = state.marshFlags = null; state.root.traverse(m => { if (m.userData.flagPosts) state.flagPosts = m.userData.flagPosts; if (m.userData.marshFlags) state.marshFlags = m.userData.marshFlags; }); }
+    if (state.flagPosts || state.marshFlags) flagPanels(G.__game && G.__game.Game && G.__game.Game.race, clock);
     skyReady();
     if (o.mode !== 'load') pendRace = null; // (while a race with its own hour loads, the loading scene stands in that hour's light too)
     // An hour pinned (the F7 panel's Sun or Night preview) in a race with no clock of its own, or let go
