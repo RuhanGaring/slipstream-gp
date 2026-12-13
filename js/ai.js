@@ -59,6 +59,14 @@
     yellowZK: 0.95, yellowDK: 0.8, yellowGap: 10,
     // blue flags: braking for the next corner a little early while conceding its inside to the lapping car
     yieldBrk: 0.94,
+    // racecraft over several corners (2026-12-13): stuck behind a car (exitStuck s) into a corner that opens onto
+    // a run of over exitStr m, or a move there just called off (the cutback), a driver drops back exitK * v
+    // metres more through it for a clean exit and the run down the straight; side by side into a corner, the
+    // car on the inside whose nose is up to its middle owns it and the outside car gives way (cede).
+    // Both OFF: measured on abrace NOTHINK=1 against flags-only (cebae04), the exit setup cost passes in the duel
+    // lab (3.5 to 2.5 a run) and ownership doubled contacts at Hakone and Lone Star over 9 seeds (0.4 to 0.9 a
+    // race, recoveries 0.2 to 0.6), so they stay here as switches only
+    exitStr: 300, exitK: 0, exitStuck: 3, cede: 0,
     live: 1, gripHot: 1.12, gripWide: 2, gripRoom: 0.92, gripDn: 0.008, gripUp: 0.004, gripMin: 0.95, gripMax: 1.04,
   };
 
@@ -272,6 +280,12 @@
     if (tr.bk10 && tr.bk10.n === n) return tr.bk10;
     const o = new Int32Array(tr.N); for (let j = 0; j < tr.N; j++) o[j] = Math.floor(j * tr.ds / 10) % n;
     o.n = n; return (tr.bk10 = o);
+  }
+  // the flat run after a braking zone: from its end to the next braking point (worked out once per zone)
+  function runAfter(tr, z) {
+    if (z.runAfter != null) return z.runAfter;
+    const n = upcomingZone(tr, (z.s1 + 1) % tr.L, tr.L);
+    return (z.runAfter = n && n !== z ? Tracks.fwd(tr, z.s1, n.s0) : tr.L);
   }
   function nextCornerSign(tr, i, range) {
     const n = Math.round(range / tr.ds);
@@ -615,10 +629,17 @@
       const flagged = b.noPass && !yields && o && !hazard(o) && ds > 1.5;
       if (!o || ds < -7 || ds > 45 || b.passT > (yields ? 14 : 9) || Math.abs(lat) > lim + 0.3 || late || stalled || flagged || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) {
         if (o && ds > -7) b.coolT = 1.5; // not past: no fresh lunge straight away
+        if (late && br.z) b.calledOff = br.z; // (then the cutback: this corner for the exit)
         b.mode = 'race'; b.target = null;
       } else if (b.side > 0) lo = Math.max(lo, Math.min(lim, lat));
       else hi = Math.min(hi, Math.max(-lim, lat));
     }
+    // the exit: stuck behind into a corner that opens onto a long straight, or a move there just called off,
+    // this corner is driven for the exit from a little further back (drive: the gap kept) and the run comes on
+    // the straight after it, in the tow (the cutback when the car ahead has covered the inside)
+    if (P.exitK && br.z && b.exitZ !== br.z && b.ahead && b.gapAhead < 30 && !b.noPass && !b.yield && !b.hazard
+      && ((b.stuckBehind || 0) > P.exitStuck || b.calledOff === br.z) && runAfter(tr, br.z) > P.exitStr) b.exitZ = br.z;
+    if (b.exitZ) { const past = Tracks.fwd(tr, b.exitZ.s1, car.loc.s); if (past < tr.L / 2 && past > 80) b.exitZ = null; }
     // Letting a faster car by. A car about to be lapped (blue flags), or one too slow to race (damage,
     // or far off the pace of the car behind), does not fight: on a straight it moves off the line to
     // the side the faster car is not on and lifts once it is alongside, so the pass is done before the
@@ -698,6 +719,16 @@
       let bend = false;
       for (let q = 0; q < Math.round(40 / tr.ds); q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 600) bend = true;
       if (toZone > tr.L - 40 || toZone < 25 || bend) b.mode = 'race';
+    }
+    // side by side into a corner with the inside car's nose up to this one's middle: its corner. The car on the
+    // outside gives way (brakes a touch early and tucks in behind, see drive) instead of turning in on it
+    b.cede = null;
+    if (P.cede && b.alongside && sinceStart > 2 && (tr.brk[i] || br.room < 50)) {
+      const al = b.alongside, ins = nextCornerSign(tr, i, 150);
+      if (ins && Math.sign(al.loc.d - car.loc.d) === ins && relS(tr, car, al) > -car.spec.len * 0.5) {
+        b.cede = al;
+        if (b.mode === 'pass' || b.mode === 'defend') { b.mode = 'race'; b.target = null; }
+      }
     }
     // the run to the first corner: hold the grid lane, then fan out
     if (sinceStart < 8 && car.gridD != null) {
@@ -1123,6 +1154,8 @@
     // (v up to the car ahead's speed plus what a gentle 6 m/s^2 closes over the gap beyond yellowGap)
     if (b.noPass && b.ahead && !hazard(b.ahead) && !yieldsTo(race, b.ahead, car) && b.gapAhead < 60 && Math.abs(b.ahead.loc.d - car.loc.d) < 4)
       vt = Math.min(vt, b.ahead.speed + Math.sqrt(2 * 6 * Math.max(0, b.gapAhead - P.yellowGap)));
+    // giving the corner to the car on the inside: until tucked in behind it
+    if (b.cede && relS(tr, car, b.cede) > -car.spec.len - 1) vt = Math.min(vt, b.cede.speed - 1.5);
     // running out of road on the exit: lift
     const kNow = tr.line.kap[i];
     // (past where the line itself goes: it may use the exit kerb on purpose)
@@ -1155,7 +1188,9 @@
         // contacts, but over whole 20-car races it cost contacts, retirements and 2 s to the winner,
         // and gentler settings were no better: tools/startlab.js, tools/abrace.js NOTHINK=1)
         const launchPh = race.time - race.startTime < P.launchT;
-        const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + (nearBrake ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
+        // (setting up the exit: further back through the corner, see plan)
+        const exitW = b.exitZ && (nearBrake || Math.abs(tr.line.kap[i]) > 1 / 500) ? P.exitK * v : 0;
+        const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
         const closing = v - blk.speed;
         // (the car ahead braking caps this one to its speed; P.capClose: only while this one is
         // actually closing on it, so a queue does not brake in a cascade, earlier and earlier down
