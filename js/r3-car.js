@@ -1052,7 +1052,7 @@
       out.computeBoundingSphere(); out.computeBoundingBox();
       L.merged.push({ G: out, m, cast });
     }
-    if (L === MD.lods[0]) splitFlap(MD, L.merged);
+    if (L === MD.lods[0]) { splitFlap(MD, L.merged); splitHalo(MD, L.merged); }
     return L.merged;
   }
 
@@ -1073,6 +1073,64 @@
     const F = R.filter(w => w.hi[0] < cut);
     let x = 9, y = -9; for (const w of F) { x = Math.min(x, w.lo[0]); y = Math.max(y, w.hi[1]); }
     return { F: new Set(F), x, y };
+  }
+  // The halo's centre pillar, foot and all (2026-12-13), cut out of the full-detail body the same way, so the
+  // driver's view can lose it whole (Settings: Halo, js/r3-shaders.js HALO_PILLAR) and not by boxes, which left
+  // its curved foot on the dash. The halo's islands: high (above 0.88 m) and not below 0.6 m, from about the
+  // driver's back to no further than 1.35 m, within 0.45 m of the centre line (some models build the pillar
+  // alone, some the whole halo in one or two pieces), and the narrow pieces on the pillar itself, its decals
+  // (within 12 cm of the centre line, ahead of 0.75 m, above 0.75 m). Of those, the triangles ahead of 0.8 m,
+  // within 12 cm of the centre line and below the halo's top bar (4 cm under its highest point) are the
+  // pillar: the bar where the hoop's arms meet stays with the hoop, whole when see-through.
+  function splitHalo(MD, merged) {
+    if (MD.haloDone) return; MD.haloDone = true;
+    const out = [], cand = []; let yTop = -1;
+    for (const p of merged.slice()) {
+      if (p.flap) continue;
+      const P = p.G.attributes.position, I = p.G.index.array, nv = P.count, par = new Int32Array(nv);
+      for (let i = 0; i < nv; i++) par[i] = i;
+      const f = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+      for (let t = 0; t < I.length; t += 3) { const a = f(I[t]); par[f(I[t + 1])] = a; par[f(I[t + 2])] = a; }
+      const box = new Map();
+      for (let v = 0; v < nv; v++) {
+        const r = f(v); let b = box.get(r); if (!b) box.set(r, b = [9, -9, 9, -9, 0]);
+        const X = P.getX(v), Y = P.getY(v), Z = Math.abs(P.getZ(v));
+        if (X < b[0]) b[0] = X; if (X > b[1]) b[1] = X; if (Y < b[2]) b[2] = Y; if (Y > b[3]) b[3] = Y; if (Z > b[4]) b[4] = Z;
+      }
+      const halo = new Set();
+      for (const [r, b] of box) if (b[2] > 0.6 && b[1] < 1.35 && (b[3] > 0.88 && b[0] > -0.15 && b[1] > 0.85 && b[4] < 0.45 || b[4] < 0.12 && b[0] > 0.75 && b[3] > 0.75)) { halo.add(r); if (b[4] > 0.12) yTop = Math.max(yTop, b[3]); }
+      if (halo.size) cand.push({ p, f, halo });
+    }
+    if (yTop < 0) yTop = 0.95;
+    for (const { p, f, halo } of cand) {
+      const P = p.G.attributes.position, I = p.G.index.array;
+      const keep = [], pil = [];
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t], b = I[t + 1], c = I[t + 2];
+        const cx = (P.getX(a) + P.getX(b) + P.getX(c)) / 3, cy = (P.getY(a) + P.getY(b) + P.getY(c)) / 3, cz = Math.abs((P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3);
+        (halo.has(f(a)) && cx > 0.8 && cz < 0.12 && cy < yTop - 0.04 ? pil : keep).push(a, b, c);
+      }
+      if (!pil.length) continue;
+      const T = I.constructor, G2 = new THREE.BufferGeometry();
+      for (const k of Object.keys(p.G.attributes)) G2.setAttribute(k, p.G.attributes[k]);
+      G2.setIndex(new THREE.BufferAttribute(T.from(pil), 1)); G2.computeBoundingSphere();
+      p.G.setIndex(new THREE.BufferAttribute(T.from(keep), 1)); p.G.computeBoundingSphere();
+      out.push({ G: G2, m: p.m, cast: p.cast, pillar: true });
+    }
+    merged.push(...out);
+  }
+  // a material's copy for the pillar: the same in every way but the HALO_PILLAR define
+  function pillarMat(MD, m) {
+    const pm = MD.pillarMats || (MD.pillarMats = new Map());
+    if (pm.has(m)) return pm.get(m);
+    const src = MD.mats[m], ud = src.userData; src.userData = {};
+    const c = src.clone(); src.userData = ud;
+    c.userData = Object.assign({}, ud);
+    for (const k of ['defaultAttributeValues', 'onBeforeRender', 'onBeforeCompile']) c[k] = src[k];
+    if (src.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) c.customProgramCacheKey = src.customProgramCacheKey;
+    c.defines = Object.assign({}, src.defines, { HALO_PILLAR: '' });
+    pm.set(m, c);
+    return c;
   }
   function splitFlap(MD, merged) {
     if (MD.flapDone) return; MD.flapDone = true;
@@ -1319,6 +1377,7 @@
       // vertex formats differ, so the picture and the shadows are the same as before)
       for (const p of mergedBody(MD, L)) {
         const q = meshOf(p.G, p.m); q.castShadow = p.cast;
+        if (p.pillar) q.material = pillarMat(MD, p.m);
         // (the flap's parts hang from its hinge, flapPivot, which js/render3d.js turns)
         if (p.flap) { if (!flapPivot.parent) { flapPivot.position.set(MD.flap.x, MD.flap.y, 0); g.add(flapPivot); } q.position.set(-MD.flap.x, -MD.flap.y, 0); flapPivot.add(q); } else g.add(q);
       }

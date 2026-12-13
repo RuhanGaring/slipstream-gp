@@ -526,7 +526,15 @@
   // car's own frame (the hoop's sides round the cockpit opening, its top and the centre pillar down
   // to the nose, much the same on every car model), cut only within arm's reach of the camera, so
   // every other car keeps its halo. A stipple keeps a share of it when see-through.
+  // (HALO_PILLAR: the halo's centre pillar itself, foot and all, cut out of the body by js/r3-car.js splitHalo:
+  // gone when hidden, an even veil when see-through, without any of the boxes below)
   const HALO_CUT = [
+    '#ifdef HALO_PILLAR',
+    '  if (uHalo.x > 0.5 && length(vViewPosition) < 1.7) {',
+    '    if (uHalo.x > 1.5) discard;',
+    '    if (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uLodJit * 7.0, vec2(0.06711056, 0.00583715)))) > uHalo.y) discard;',
+    '  }',
+    '#else',
     '  if (uHalo.x > 0.5 && length(vViewPosition) < 1.7) {',
     '    vec3 hp = vHaloP; float az = abs(hp.z), py = 0.97 - 0.69 * (hp.x - 0.75);',
     // (all of the car above 0.8 m ahead of the driver's head; beside and behind it only the hoop's
@@ -545,7 +553,8 @@
     '      float keep = mix(1.0, uHalo.y, m);',
     '      if (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uLodJit * 7.0, vec2(0.06711056, 0.00583715)))) > keep) discard;',
     '    }',
-    '  }'].join('\n');
+    '  }',
+    '#endif'].join('\n');
   // (the scale also carries the car's row in the soft-body texture, three per row: fade + 3 x row)
   function patchLodFade(sh) {
     sh.uniforms.uLodJit = U.uLodJit; sh.uniforms.uHalo = U.uHalo;
