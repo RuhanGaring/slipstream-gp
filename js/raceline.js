@@ -349,7 +349,7 @@
   // the push the car has. Used when timing a lap to compare lines (opt.real), so the search
   // values a fast exit for what it is really worth; the AI's own speed targets keep the plain
   // model, so it never lifts on a straight where the car (with a tow, DRS) could go faster.
-  const ACC_CAL = [0.95, 0.95, 0.95, 0.95, 0.95, 0.955, 0.899, 0.854, 0.778, 0.662, 0.572, 0.593, 0.574, 0.563, 0.532, 0.515, 0.496, 0.466, 0.437, 0.399, 0.337, 0.273, 0.187, 0.1, 0, 0, 0];
+  const ACC_CAL = [0.68, 0.68, 0.68, 0.679, 0.71, 0.699, 0.684, 0.672, 0.646, 0.624, 0.655, 0.727, 0.706, 0.72, 0.66, 0.67, 0.631, 0.532, 0.43, 0.367, 0.317, 0.242, 0.187, 0.1, 0, 0, 0]; // (tools/accelcal.js on the 2026-12-13 physics; the top bins kept from before, too few samples)
   const accCal = v => { const f = U.clamp((v - 2) / 4, 0, ACC_CAL.length - 1), k = Math.floor(f), t = f - k; return ACC_CAL[k] + ((ACC_CAL[k + 1] == null ? ACC_CAL[k] : ACC_CAL[k + 1]) - ACC_CAL[k]) * t; };
 
   // Speed profile along the racing line. pace scales the grip used (0.85..1.0).

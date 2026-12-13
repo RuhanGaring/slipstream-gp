@@ -17,7 +17,7 @@
   const F1 = G.F1;
   const U = F1.U;
   const DT = 1 / 240;
-  const VERSION = 8;     // bump when physics or AI changes make stored results stale
+  const VERSION = 9;     // bump when physics or AI changes make stored results stale (9: the 2026-12-13 physics overhaul)
   const STRIDE_LINE = 2, STRIDE_GRIP = 5;
   const G_MIN = 0.8, G_MAX = 1.4;
   const LINE_SLOTS = 14; // racing-line searchers, the most threads a browser is given
