@@ -200,6 +200,29 @@ CASES['key flick 180'] = ({ F1, tr }) => {
   }
   return { pass: b < 8, value: `beta ${b.toFixed(1)}`, target: '< 8 deg' };
 };
+// arcade (stability on, extra grip): keys held through a lift at 200 km/h, then a flick, must not spin
+CASES['arcade keys lift+flick 200'] = ({ F1, tr }) => {
+  const c = car(F1, 200, { steerAssist: 1, stability: 1, gripMul: 1.12, tc: 2 }); const st = { v: 0 }; let b = 0;
+  for (let t = 0; t < 5; t += DT) {
+    c.ctl.throttle = t < 1.6 ? 0.8 : t < 3 ? 0 : 0.7; c.ctl.brake = 0;
+    c.ctl.steerDirect = null; c.ctl.analog = false; c.ctl.steer = keyIn(F1, c, st, t < 3 ? 1 : t < 3.6 ? -1 : t < 4.2 ? 1 : 0, DT);
+    F1.Car.step(c, tr, DT); b = Math.max(b, Math.abs(c.beta) * 57.3);
+  }
+  return { pass: b < 8, value: `beta ${b.toFixed(1)}`, target: '< 8 deg' };
+};
+// a stick held fully over at 150 km/h: the same front use as keys
+CASES['pad held 150'] = ({ F1, tr }) => {
+  const c = car(F1, 150, { steerAssist: 1 }, { fuel: 20 }); const s = {}; let x = 0, set = 0, n = 0, b = 0;
+  for (let t = 0; t < 5; t += DT) {
+    holdSpeed(c, 150 / 3.6, s);
+    x = F1.Car.padSteer ? F1.Car.padSteer(x, t > 0.5 ? 1 : 0, DT, 1) : t > 0.5 ? 1 : 0;
+    c.ctl.steerDirect = null; c.ctl.analog = true; c.ctl.steer = x;
+    F1.Car.step(c, tr, DT); for (const w of c.wheels) F1.Car.setTyreTemp(w, 100);
+    if (t > 3) { set += frontUse(c); n++; } b = Math.max(b, Math.abs(c.beta) * 57.3);
+  }
+  set /= n;
+  return { pass: set >= 0.84 && set <= 1.10 && b < 8, value: `set ${set.toFixed(2)} beta ${b.toFixed(1)}`, target: 'set 0.84-1.10, beta < 8' };
+};
 // force feedback: column torque against front use, steering wound in slowly at 120 km/h (E:/f1/env/ffbcheck.js)
 CASES['ffb 120'] = ({ F1, tr }) => {
   const c = car(F1, 120, { tc: 1 }); c.gear = 4;
