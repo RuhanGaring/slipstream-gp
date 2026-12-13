@@ -55,7 +55,8 @@
     // breakdown of the body (tub, engine, gearbox, fuel and driver in a core some 0.6 m square, about 30; sidepods,
     // floor, wings and the inner links out at the sides, about 30; the airbox and driver's head up high, about 10)
     // gives 70 to 80: 80. Pitch: the whole car 860 (the box) to about 1100 (a parts breakdown), of which the four
-    // hubs at the axles carry 433: 600 for the body.)
+    // hubs at the axles carry 433: 600 for the body. Yaw 890 is the whole car, as the plane motion turns the hubs too:
+    // the reference's box gives 885, so it stays.)
     Iz: 890, Iyy: 600, Ixx: 80, R: 0.36, len: 5.6, wid: 2.0,
     // aero (Z-mode, cornering); X-mode on straights is lower drag and lower downforce
     // (aeroBal: the front's share of the downforce. 0.465 until 2026-12-01: with the slow-corner grip
@@ -230,6 +231,14 @@
     // Was 154 / 147 until 2026-12-13, more than half the side load through the links; now 18 and 43 per cent
     // of each axle's, the springs and bars carrying the rest
     rcF: 0.049, rcR: 0.116,
+    // anti-dive (share): under braking the front wishbones' side-view slope carries this much of the car's
+    // pitch-wise load transfer to the front tyres directly, without pitching the body (the front link force is the
+    // front brake force times antiDive cgH / (wb brakeBias)). 22 per cent, LibreCorsa's 2026 figure; the reference
+    // car's raw hardpoints give an implausible 300 per cent (its wishbone points are not drawn for side-view
+    // geometry), so they were not used. 0 until 2026-12-13. The spring and damper rates (kF, kR, cF, cR, the bars,
+    // heave springs, rubbers and packers) are all wheel rates, the motion ratios already in them as the
+    // reference's are, so no motion ratio is applied anywhere.
+    antiDive: 0.22,
 
   };
   // the default car is the overhaul (owner, 2026-12-02); the classic one only when a race asks for it (cfg.phys 'classic')
@@ -781,6 +790,7 @@
     const aRoad = uT * uT * tr.ddz[i0]; // the road curving up (compression) or away (crest)
     const rcKF = sp.rcF && c.FyAx ? c.FyAx[0] * sp.rcF / sp.trackF : 0, rcKR = sp.rcR && c.FyAx ? c.FyAx[1] * sp.rcR / sp.trackR : 0;
     // (over distance; at a standstill a slow settle in time, so a car put down somewhere new finds the road)
+    const kAD = (sp.antiDive || 0) * sp.cgH / (sp.wb * Math.max(0.3, sp.brakeBias));
     const fRoad = Math.min(1, Math.max(Math.abs(uT) * dt / ROAD_ENV, dt / 0.05));
     for (let k = 0; k < 4; k++) {
       const w = W[k], front = k < 2;
@@ -797,6 +807,7 @@
       // (the links' share of the axle's side force, through its roll centre: the outside wheel is loaded and the
       // inside one lifted at once, outside the springs; the body rolls only on what is left, cgH less the roll centre)
       LINK[k] = -(front ? rcKF : rcKR) * (w.y > 0 ? 1 : -1);
+      if (front && w.Fx < 0) LINK[k] -= kAD * w.Fx; // (anti-dive: the brake's reaction through the front links)
       OFF[k] = 0;
       if (D) {
         const bent = D.p[F1.Damage.CORNER[k]];
@@ -1450,6 +1461,7 @@
     add(g, 's:cR', 'Rear damper (N s/m)', 1000, 15000, 50);
     add(g, 's:rcF', 'Front roll centre height (mm)', 0, 300, 1, 1000);
     add(g, 's:rcR', 'Rear roll centre height (mm)', 0, 300, 1, 1000);
+    add(g, 's:antiDive', 'Front anti-dive under braking (%)', 0, 80, 1, 100);
     add(g, 'g:BODY_TILT', 'Body tilt limit (deg)', 5, 60, 0.5, D);
     add(g, 'g:BUMP', 'Bump stop: travel past static (mm)', 20, 200, 1, 1000);
     g = 'Chassis: road texture';

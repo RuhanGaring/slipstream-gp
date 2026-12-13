@@ -339,6 +339,7 @@
     's:cR': 'Rear damper rate. Stiffer gives a crisper rear in transitions; softer gives traction over bumps.',
     's:rcF': 'Front roll centre height, from the wishbone geometry (the reference car\u2019s points give 49 mm). Higher sends more cornering load transfer through the suspension links (instantly, without roll) and less through the springs and bars, so the front takes its load sooner on turn-in and the body rolls less.',
     's:rcR': 'Rear roll centre height, from the wishbone geometry (the reference car\u2019s points give 116 mm). Same effect at the rear: higher loads the rear through its links at once, shifting the load transfer rearward (looser) and the timing earlier.',
+    's:antiDive': 'How much of the braking load transfer the front suspension links carry straight to the front tyres, so the nose dives less (22 per cent, a 2026 car\u2019s figure). More keeps the floor higher and steadier under braking (the downforce holds) and loads the fronts a touch sooner; too much makes the brake pedal feel wooden and hides the car\u2019s pitch from the driver.',
     'g:BODY_TILT': 'The most the body may roll or pitch before it is held, a safety limit for crashes and big kerbs.',
     'g:BUMP': 'How far past its static height a corner travels before the bump stop. Smaller bottoms out sooner on kerbs and under downforce.',
     'g:CASTER': 'Caster angle of the front kingpin axis. Steering with caster leans the outside wheel\u2019s top into the turn (useful negative camber) and adds self-centring.',
