@@ -198,8 +198,8 @@
     { group: 'Physics: Suspension & roll balance', key: 'physSpringR', label: 'Rear spring rate (kN/m)', type: 'f', min: 40, max: 240, step: 2, def: 66.8, phys: true },
     { group: 'Physics: Suspension & roll balance', key: 'physCgFront', label: 'Weight distribution (% front)', type: 'f', min: 42, max: 50, step: 0.25, def: 46, phys: true },
     { group: 'Physics: Differential & rotation', key: 'physDiffCoast', label: 'Off-throttle diff lock (%; lower = freer entry)', type: 'f', min: 0, max: 80, step: 1, def: 25, phys: true },
-    { group: 'Physics: Differential & rotation', key: 'physDiffPower', label: 'On-throttle diff lock (%; higher = exit drive)', type: 'f', min: 0, max: 80, step: 1, def: 18, phys: true },
-    { group: 'Physics: Differential & rotation', key: 'physDiffPre', label: 'Diff preload (Nm)', type: 'f', min: 0, max: 200, step: 5, def: 0, phys: true },
+    { group: 'Physics: Differential & rotation', key: 'physDiffPower', label: 'On-throttle diff lock (%; higher = exit drive)', type: 'f', min: 0, max: 80, step: 1, def: 8, phys: true },
+    { group: 'Physics: Differential & rotation', key: 'physDiffPre', label: 'Diff preload (Nm)', type: 'f', min: 0, max: 200, step: 5, def: 45, phys: true },
     { group: 'Physics: Brakes & power', key: 'physBrakeMax', label: 'Peak brake force (kN)', type: 'f', min: 20, max: 45, step: 0.5, def: 33.6, phys: true },
     { group: 'Physics: Brakes & power', key: 'physBrakeBias', label: 'Brake bias (% front)', type: 'f', min: 50, max: 66, step: 0.25, def: 59, phys: true },
     { group: 'Physics: Brakes & power', key: 'physBrakeMig', label: 'Brake migration (% rear off-pedal)', type: 'f', min: 0, max: 8, step: 0.25, def: 2, phys: true },
@@ -606,8 +606,9 @@
     try {
       const o = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (o && o.base === baseOf() && o.values) {
-        // (a tunnel value still at an earlier default was never touched: it takes the new default)
-        const OLD = { tunCarDay: 0.53 }, sc = Object.assign({}, o.scene);
+        // (a tunnel value still at an earlier default was never touched: it takes the new default; the diff rows'
+        // defaults show the 2026 car's own clutch pack since 2026-12-13, 8 per cent and 45 Nm)
+        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0 }, sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
         T().set(o.values); SC.set(sc);
       }
