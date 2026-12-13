@@ -579,6 +579,7 @@
     return r;
   }
 
+  const keySt = { lin: 0, out: 0, src: '' };
   function applyInput(p, dt, pad, wh) {
     const arcade = Game.race.mode === 'arcade';
     // A wheel steers the car directly while it is the device in use. The last device touched
@@ -610,8 +611,12 @@
     let st = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const thrK = keys.has('KeyW') || keys.has('ArrowUp'), brkK = keys.has('KeyS') || keys.has('ArrowDown');
     const ms = mouse.on ? mouseSteer(dt) : null;
+    // (which device steered last step: the key filter starts from wherever another device left the steering)
+    const src = pad && pad.active ? 'pad' : 'other';
     if (pad && pad.active) {
-      inp.steer = pad.steer; inp.thr = pad.thr; inp.brk = pad.brk;
+      // the stick through a short smoother (js/car.js padSteer; Settings > Gamepad > Stick smoothing)
+      inp.steer = F1.Car.padSteer(inp.steer, pad.steer, dt, Game.settings.padSmooth == null ? 1 : Game.settings.padSmooth);
+      inp.thr = pad.thr; inp.brk = pad.brk;
     } else if (Game.mobile() && useTilt() && Game.tiltSteer() !== null) {
       inp.steer = U.approach(inp.steer, Game.tiltSteer(), 12 * dt);
       inp.thr = U.approach(inp.thr, touch.thr ? 1 : 0, (touch.thr ? 6 : 12) * dt);
@@ -622,13 +627,17 @@
       inp.thr = U.approach(inp.thr, touch.thr ? 1 : 0, (touch.thr ? 6 : 12) * dt);
       inp.brk = U.approach(inp.brk, touch.brk ? 1 : 0, (touch.brk ? 7 : 14) * dt);
     } else {
-      const toward = st === 0 ? 7 : (Math.sign(st) !== Math.sign(inp.steer) && inp.steer !== 0 ? 9 : (arcade ? 4.2 : 3.8) * U.lerp(1.4, 1, U.clamp((p.speed - 20) / 22, 0, 1))); // (quicker into a slow corner)
-      inp.steer = U.approach(inp.steer, st, toward * dt);
+      // keys through the S-curve ramp, quicker in slow corners (js/car.js keySteer; Settings > Controls >
+      // Key steering speed); it carries on from wherever the mouse, a stick or touch left the steering
+      if (keySt.src !== 'keys' || Math.abs(keySt.out - inp.steer) > 1e-9) { keySt.lin = keySt.out = inp.steer; }
+      inp.steer = F1.Car.keySteer(keySt, st, p.speed, dt, (Game.settings.keySpeed || 1) * (arcade ? 1.1 : 1));
+      keySt.src = 'keys';
       inp.thr = U.approach(inp.thr, thrK ? 1 : 0, (thrK ? 6 : 12) * dt);
       inp.brk = U.approach(inp.brk, brkK ? 1 : 0, (brkK ? 7 : 14) * dt);
       // the mouse steers unless A / D are held
-      if (ms != null && st === 0) inp.steer = ms;
+      if (ms != null && st === 0) { inp.steer = ms; keySt.src = 'mouse'; }
     }
+    if (src === 'pad') keySt.src = 'pad';
     p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
     p.ctl.drs = keys.has('Space') || (pad && pad.drs) || touch.drs || false;
     p.ctl.clutch = 0;

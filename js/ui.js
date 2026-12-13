@@ -1304,9 +1304,11 @@
     add(optRow('Self-centring', 'Pulls the wheel back when the mouse is still', fineRange(0, 4, 0.1), () => st.mCentre, v => { st.mCentre = v; touched(); }, v => (v ? v.toFixed(1) : 'OFF')));
     add(optRow('Smoothing', 'Time the steering takes to follow the mouse', fineRange(0, 0.2, 0.01), () => st.mSmooth, v => { st.mSmooth = v; touched(); }, v => (v ? Math.round(v * 1000) + ' MS' : 'OFF')));
     add(optRow('Invert', '', [false, true], () => st.mInvert, v => { st.mInvert = v; touched(); }, v => (v ? 'ON' : 'OFF')));
+    add(optRow('Key steering speed', 'How quickly A / D wind the steering on and off. A tap always nudges, a held key rolls onto the grip limit', fineRange(0.6, 1.6, 0.05), () => st.keySpeed || 1, v => { st.keySpeed = v; touched(); }, v => Math.round(v * 100) + '%'), 'KEYBOARD');
     add(optRow('Stick sensitivity', 'Above 100% reaches full lock before the stick does', fineRange(0.5, 2, 0.1), () => st.padSens || 1, v => { st.padSens = v; touched(); }, v => Math.round(v * 100) + '%'), 'GAMEPAD');
     add(optRow('Stick deadzone', 'Movement ignored around the centre', fineRange(0, 0.3, 0.02), () => (st.padDead == null ? 0.08 : st.padDead), v => { st.padDead = v; touched(); }, v => Math.round(v * 100) + '%'));
     add(optRow('Stick curve', 'Progressive is gentler around the centre, for high-speed corners', [1, 1.5, 2.2], () => st.padCurve || 1, v => { st.padCurve = v; touched(); }, v => ({ 1: 'LINEAR', 1.5: 'PROGRESSIVE', 2.2: 'STRONG' })[v] || v));
+    add(optRow('Stick smoothing', 'Rounds off quick stick movements before they reach the steering', [0, 0.5, 1, 2], () => (st.padSmooth == null ? 1 : st.padSmooth), v => { st.padSmooth = v; touched(); }, v => ({ 0: 'OFF', 0.5: 'LOW', 1: 'STANDARD', 2: 'HIGH' })[v]));
     if (tab === 'controls') {
       const wb = h('div', 'btn', '<span>WHEEL SETTINGS</span><span class="arrow">&#8594;</span>');
       wb.style.marginTop = '14px';

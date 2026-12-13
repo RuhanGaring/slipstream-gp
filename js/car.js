@@ -440,6 +440,42 @@
     return vRef / c.spec.R * gearRatio(c, gear) * 60 / (2 * Math.PI);
   }
 
+  // ---------- steering input from keys and pads (js/game.js feeds ctl.steer through these; a wheel goes to the rack) ----------
+  // A key is on or off, so it is shaped before it reaches the car: a linear ramp toward full input followed by a
+  // first-order smoother, which together make an S-curve. A short tap only nudges the steering (a 90 ms tap at
+  // 200 km/h stays under 0.9 g, the bound LibreCorsa's keyboard tests hold), and a held key rolls smoothly onto
+  // the assist's limit. SIN.rise: seconds from centre to full input at the reference speed; ret: seconds back to
+  // centre (a driver lets go faster than he winds on); tau: the smoother's time constant (s). The rise is quicker
+  // in slow corners and slower at speed, as a driver turns in: slowK x the rate at or below slowV km/h, fastK x at
+  // or above fastV, blended geometrically over a smoothstep between (the 2026 open-wheelers' profile in
+  // LibreCorsa's keyboard-steer, numbers only: 1.3 and 0.8 at 60 and 200 km/h, rise 0.22 s). A stick is smoothed
+  // with padTau (s), so a flick reaches the car as a quick roll rather than a step.
+  // The rack itself (keys, pad, mouse and touch; never a wheel rim or the AI) turns no faster than rimRate degrees
+  // a second at the steering wheel, through the car's steering ratio (rot: the rim's rotation lock to lock that
+  // keys and pads stand for, the wheel settings' default 360 degrees; with the lock of 22.9 degrees a 7.9:1
+  // ratio, so about 2 rad/s at the road wheels; 900 deg/s is a quick driver's hands, LibreCorsa's rack limit)
+  const SIN = { rise: 0.22, ret: 0.12, tau: 0.05, slowK: 1.3, fastK: 0.8, slowV: 60, fastV: 200, padTau: 0.045, rot: 360, rimRate: 900 };
+  // keys: st {lin, out} carried between steps; key -1, 0 or 1; mul: the player's steering speed setting
+  function keySteer(st, key, speed, dt, mul) {
+    const q = U.smooth(U.clamp((speed * 3.6 - SIN.slowV) / (SIN.fastV - SIN.slowV), 0, 1));
+    const k = Math.pow(SIN.slowK, 1 - q) * Math.pow(SIN.fastK, q) * (mul || 1);
+    let lin = st.lin || 0, out = st.out != null ? st.out : st.v || 0;
+    if (key !== 0 && lin * key >= 0) lin = U.approach(lin, key, k / SIN.rise * dt);
+    else lin = U.approach(lin, 0, (mul || 1) / SIN.ret * dt);
+    out += (lin - out) * (1 - Math.exp(-dt / Math.max(1e-3, SIN.tau)));
+    if (Math.abs(out) < 1e-5 && lin === 0) out = 0;
+    st.lin = lin; st.out = st.v = out;
+    return out;
+  }
+  // a stick: x the stick's steering (-1 to 1, after its deadzone, curve and sensitivity); mul: the smoothing setting
+  function padSteer(cur, x, dt, mul) {
+    const tau = SIN.padTau * (mul == null ? 1 : mul);
+    return tau > 1e-4 ? cur + (x - cur) * (1 - Math.exp(-dt / tau)) : x;
+  }
+  // the steering ratio (steering wheel turns per road wheel turn): a wheel's own soft lock (ctl.wheelLock, degrees
+  // either way) over the car's lock, or the default rotation for keys and pads
+  function steerRatio(c) { return Math.max(3, (c.ctl.wheelLock || SIN.rot / 2) / (c.spec.lockF * 57.29578)); }
+
   // Grip-limited steering angle at the current speed, for human drivers.
   function steerLimit(c) {
     const sp = c.spec;
@@ -538,7 +574,9 @@
     }
     // (the low speed factor is the quicker turn-in of a human on keys, pad or touch; direct steering already has it)
     const quick = ctl.steerDirect != null ? 1.6 : U.lerp(sp.steerRateLow, 1, U.clamp((speed - sp.lowV0) / (sp.lowV1 - sp.lowV0), 0, 1));
-    const rate = (Math.abs(target) < Math.abs(c.steer) ? 3.2 : 2.2) * quick * (sp.steerRateMul || 1);
+    let rate = (Math.abs(target) < Math.abs(c.steer) ? 3.2 : 2.2) * quick * (sp.steerRateMul || 1);
+    // (keys, pad, mouse and touch: the rack's own rate, a driver's hands at the rim through the steering ratio)
+    if (ctl.steerDirect == null) rate = Math.min(rate, SIN.rimRate / 57.29578 / steerRatio(c));
     c.steer = U.approach(c.steer, target, rate * dt);
 
     // --- gearbox ---
@@ -1104,7 +1142,7 @@
   // moves as a delta on top of each car's own (team and garage setup kept); a global moves for every car. sc is the
   // panel's unit against the engine's (57.3: radians shown in degrees, 100: shares in per cent, 1000: m in mm).
   // (2026-12-13, owner: "add ALL physics parameters to the f7 tab")
-  const GOBJ = { E2, FFBK, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
+  const GOBJ = { E2, FFBK, SIN, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
   const GSCAL = {
     RHO: [() => RHO, v => { RHO = v; }], GRAV: [() => GRAV, v => { GRAV = v; }],
     BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }],
@@ -1336,6 +1374,17 @@
     add(g, 'g:FFBK.jack', 'Kingpin and caster weight centring (mm)', 0, 60, 0.5, 1000);
     add(g, 'g:FFBK.ratio', 'Steering ratio (steering wheel turns per road wheel turn)', 3, 20, 0.1);
     add(g, 'g:FFBK.assist', 'Power steering assist (share taken off the driver)', 0, 0.95, 0.01);
+    g = 'Steering input (keys, pad, rack)';
+    add(g, 'g:SIN.rise', 'Key: centre to full input (s, at the reference speed)', 0.05, 0.8, 0.005);
+    add(g, 'g:SIN.ret', 'Key: back to centre on release (s)', 0.03, 0.5, 0.005);
+    add(g, 'g:SIN.tau', 'Key: S-curve smoothing time (s)', 0, 0.2, 0.002);
+    add(g, 'g:SIN.slowK', 'Key: turn-in quicker in slow corners (x rate)', 0.5, 2.5, 0.01);
+    add(g, 'g:SIN.fastK', 'Key: turn-in slower at speed (x rate)', 0.3, 1.5, 0.01);
+    add(g, 'g:SIN.slowV', 'Key: slow-corner rate up to (km/h)', 20, 150, 1);
+    add(g, 'g:SIN.fastV', 'Key: high-speed rate from (km/h)', 100, 320, 1);
+    add(g, 'g:SIN.padTau', 'Stick: smoothing time (s)', 0, 0.2, 0.002);
+    add(g, 'g:SIN.rot', 'Keys and pad: steering wheel rotation they stand for (deg lock to lock)', 180, 1080, 10);
+    add(g, 'g:SIN.rimRate', 'Keys and pad: fastest rack, as hands at the rim (deg/s)', 200, 2500, 10);
     g = 'World';
     add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
     add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
@@ -1456,5 +1505,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);
