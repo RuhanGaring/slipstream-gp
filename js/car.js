@@ -45,7 +45,14 @@
   const SPEC_CLASSIC = {
     // 2026 car: 3.4 m wheelbase and 1.9 m wide (track 1.54 / 1.48 m); centre of mass about 27 cm up
     mass: 768, fuelMax: 40, wb: 3.4, cgFront: 0.455, cgH: 0.27, trackF: 1.54, trackR: 1.48,
-    Iz: 890, Iyy: 940, Ixx: 260, R: 0.36, len: 5.6, wid: 2.0,
+    // (inertias, kg m^2: yaw of the whole car, as the plane motion turns everything; pitch and roll of the sprung
+    // body alone, since the hubs are their own masses. Roll 260 and pitch 940 until 2026-12-13 counted the wheels
+    // in. Roll: the reference car's inertia box (car.ini INERTIA 0.88 x 0.63 x 3.608 m, 770 kg) gives 75; a
+    // breakdown of the body (tub, engine, gearbox, fuel and driver in a core some 0.6 m square, about 30; sidepods,
+    // floor, wings and the inner links out at the sides, about 30; the airbox and driver's head up high, about 10)
+    // gives 70 to 80: 80. Pitch: the whole car 860 (the box) to about 1100 (a parts breakdown), of which the four
+    // hubs at the axles carry 433: 600 for the body.)
+    Iz: 890, Iyy: 600, Ixx: 80, R: 0.36, len: 5.6, wid: 2.0,
     // aero (Z-mode, cornering); X-mode on straights is lower drag and lower downforce
     // (aeroBal: the front's share of the downforce. 0.465 until 2026-12-01: with the slow-corner grip
     // helps gone and the rear bar stiffer it left the car neutral at speed, so a fast corner taken past
@@ -141,9 +148,12 @@
   //  - suspension: corner springs plus heave springs per axle (kHF, kHR: the share each wheel sees), the anti-roll
   //    bars 107.5k / 13.5k (roll stiffness about 77 per cent front, as F1 cars run for the aero platform),
   //    static camber -2.7 / -0.9, tracks 1.567 / 1.481, weight 46 per cent front, steering lock 20 degrees.
+  //    (the bars ran 70k / 50k until 2026-12-13; 117k / 40k since the roll centres came down to the reference's
+  //    49 / 116 mm, so the front's share of the cornering load transfer, links, springs and bars together with
+  //    the tyres' own spring in series, stays where it was: 50 per cent)
   const SPEC_V2 = {
     phys: 'v2', mass: 770, cgFront: 0.46, trackF: 1.567, trackR: 1.481, R: 0.355, IwF: 1.37, IwR: 1.534, Ie: 0.08,
-    camberF: -2.7, camberR: -0.9, kF: 101.8e3, kR: 66.8e3, kHF: 44.75e3, kHR: 113.1e3, cF: 4500, cR: 5800, arbF: 70e3, arbR: 50e3,
+    camberF: -2.7, camberR: -0.9, kF: 101.8e3, kR: 66.8e3, kHF: 44.75e3, kHR: 113.1e3, cF: 4500, cR: 5800, arbF: 117e3, arbR: 40e3,
     diffPre: 0, diffPower: 0.18, diffCoast: 0.25, lockF: 0.40, steerRateLow: 1.75,
     gears: [11.756, 9.665, 8.091, 6.959, 6.169, 5.521, 5.042, 4.639], rpmPeak: 10500, rpmLimit: 13000, rpmShift: 11500,
     pwr: [[4000, 0.394], [5000, 0.542], [6000, 0.681], [7000, 0.776], [8000, 0.865], [9000, 0.933], [10000, 0.987], [10500, 1], [11000, 0.992], [11500, 0.98], [12000, 0.932], [12500, 0.815], [13000, 0.628], [13500, 0.378], [14000, 0.212]],
@@ -159,9 +169,13 @@
     // (rear heat: the reference's ratios are 0.83 sliding and 0.6 rolling, set for its own thermal model; in this one
     // they ran the rears 15 to 25 degrees under the fronts, so 0.9 and 0.8: rears level with the fronts at Kestrel)
     heatSlipR: 0.9, heatFlexR: 0.8, aeroBal: 0.445, aeroMig: 0.045,
-    // roll centre heights (m), from the reference's wishbone points: about 55 per cent of each axle's side
-    // load moves through the links, so the bars split only the rest (front share of the transfer about 60)
-    rcF: 0.154, rcR: 0.147,
+    // roll centre heights (m), from the reference's wishbone points (suspensions.ini WBCAR / WBTYRE, x inboard
+    // and y up from the wheel centre): each wishbone's plane cut at the axle gives a line in the front view, the
+    // two meet at the instant centre, and the line from the contact patch to it crosses the car's centre line at
+    // 49 mm front and 116 mm rear (the same construction on LibreCorsa's moved points gives its quoted 45 / 80).
+    // Was 154 / 147 until 2026-12-13, more than half the side load through the links; now 18 and 43 per cent
+    // of each axle's, the springs and bars carrying the rest
+    rcF: 0.049, rcR: 0.116,
 
   };
   // the default car is the overhaul (owner, 2026-12-02); the classic one only when a race asks for it (cfg.phys 'classic')
@@ -1216,8 +1230,8 @@
     add(g, 's:trackF', 'Front track width (m)', 1.3, 1.8, 0.005);
     add(g, 's:trackR', 'Rear track width (m)', 1.3, 1.8, 0.005);
     add(g, 's:Iz', 'Yaw inertia (kg m\u00b2; lower = rotates quicker)', 300, 2000, 10);
-    add(g, 's:Iyy', 'Pitch inertia (kg m\u00b2)', 300, 2000, 10);
-    add(g, 's:Ixx', 'Roll inertia (kg m\u00b2)', 80, 800, 5);
+    add(g, 's:Iyy', 'Pitch inertia (kg m\u00b2)', 250, 1500, 10);
+    add(g, 's:Ixx', 'Roll inertia (kg m\u00b2)', 30, 400, 5);
     add(g, 's:len', 'Body length for contact and gaps (m)', 4.5, 6.5, 0.05);
     g = 'Wheels & drivetrain inertia';
     add(g, 's:R', 'Tyre rolling radius (m)', 0.3, 0.42, 0.001);
