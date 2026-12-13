@@ -424,7 +424,7 @@
     blade.translate(0, 0, hw - 0.08);
     const ang = Math.PI / 2 - 0.45, sx = R * Math.cos(ang), sy = R * Math.sin(ang);
     const strut = new THREE.BoxGeometry(0.05, sy - 0.14, 0.006).translate(sx, (sy + 0.14) / 2, hw + 0.004);
-    const parts = [blade.toNonIndexed(), strut.toNonIndexed()];
+    const parts = [blade.index ? blade.toNonIndexed() : blade, strut.toNonIndexed()];
     for (const g of parts) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     const g = merge(parts);
     // inboard is +z on the left wheel, -z on the right
