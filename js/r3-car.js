@@ -407,48 +407,6 @@
     }
     MD.retyred = true;
   }
-  // The front wheels' brows (owner 2026-12-14: the deflector over each front tyre, which none of the
-  // 2026 models has): a thin carbon blade curving over the inboard part of the tyre's top and front, 3 cm
-  // clear of the tread, on a short strut from the brake duct. Made in the wheel's own frame (centre, car
-  // axes) and put with the brake ducts (hub), so it steers with the wheel and does not spin. The model's
-  // own carbon is its material. Full and middle detail; the far level has none.
-  function browGeo(r, hw, sd) {
-    const R = r + 0.03, T = 0.005, a0 = Math.PI / 2 - 0.87, a1 = Math.PI / 2 - 0.09; // (5 to 50 degrees ahead of the top)
-    const sh = new THREE.Shape();
-    sh.moveTo((R + T) * Math.cos(a0), (R + T) * Math.sin(a0));
-    sh.absarc(0, 0, R + T, a0, a1, false);
-    sh.lineTo(R * Math.cos(a1), R * Math.sin(a1));
-    sh.absarc(0, 0, R, a1, a0, true);
-    const blade = new THREE.ExtrudeGeometry(sh, { depth: 0.09, bevelEnabled: false, curveSegments: 12 });
-    // (over the inboard part of the tyre: from 1 cm inboard of its inner edge to 8 cm across it)
-    blade.translate(0, 0, hw - 0.08);
-    const ang = Math.PI / 2 - 0.45, sx = R * Math.cos(ang), sy = R * Math.sin(ang);
-    const strut = new THREE.BoxGeometry(0.05, sy - 0.14, 0.006).translate(sx, (sy + 0.14) / 2, hw + 0.004);
-    const parts = [blade.index ? blade.toNonIndexed() : blade, strut.toNonIndexed()];
-    for (const g of parts) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-    const g = merge(parts);
-    // inboard is +z on the left wheel, -z on the right
-    if (sd < 0) { g.scale(1, 1, -1); const I = g.index; if (I) for (let i = 0; i < I.count; i += 3) { const t = I.getX(i + 1); I.setX(i + 1, I.getX(i + 2)); I.setX(i + 2, t); } else { const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv; for (let i = 0; i < P.count; i += 3) for (const A of [P, N, U]) { if (!A) continue; const it = A.itemSize; for (let c = 0; c < it; c++) { const t = A.array[(i + 1) * it + c]; A.array[(i + 1) * it + c] = A.array[(i + 2) * it + c]; A.array[(i + 2) * it + c] = t; } } } }
-    g.computeVertexNormals();
-    // (indexed like every model part: the wheel merge reads the index)
-    const n = g.attributes.position.count, ix = new Uint16Array(n);
-    for (let i = 0; i < n; i++) ix[i] = i;
-    g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingSphere();
-    return g;
-  }
-  function addBrows(MD) {
-    let m = MD.meta.mats.findIndex(o => /carbon/i.test(o.n) && !/white|gloss/i.test(o.n));
-    if (m < 0) m = MD.meta.mats.findIndex(o => /carbon/i.test(o.n));
-    if (m < 0) return;
-    MD.lods.forEach((L, lvl) => {
-      if (lvl > 1) return;
-      for (const key of ['FL', 'FR']) {
-        const W = L.wheels[key];
-        if (!W) continue;
-        W.hub = W.hub.concat([{ G: browGeo(W.r, W.w / 2, key === 'FL' ? 1 : -1), m, brow: true }]);
-      }
-    });
-  }
   // Pieces of a model's own steering wheel that are taken off (owner 2026-12-03): on the Mercedes
   // (w17), the two round knobs on stems on top of the wheel behind its face, and the small dark
   // part standing 2 cm proud of the display. In the wheel's frame (x right, y up, z toward the
@@ -507,7 +465,6 @@
     };
     respin(MD);
     retyre(MD);
-    addBrows(MD);
     MD.grip = gripOf(MD.swParts);
     MD.hole = HOLE_AT[id] || (MD.grip ? holeOf(MD.swParts, MD.grip) : null);
     MD.thumb = handPose(id) ? THUMB.slice(0, 3).concat(handPose(id).thumb) : thumbFor(MD);
