@@ -1592,7 +1592,9 @@
         if (await W.connect()) { W.setRange(Math.min(p.rot, p.hw)); ffbBtn.querySelector('span').textContent = 'FORCE FEEDBACK CONNECTED'; }
         else ffbBtn.querySelector('span').textContent = 'CONNECT FORCE FEEDBACK';
       });
-      if (!dev.logitech) ffbBtn.classList.add('dim');
+      if (!W.hidOK()) ffbBtn.classList.add('dim');
+      // (a pull right then left at a quarter force: if it goes left first, turn Invert on)
+      button(c1, 'TEST FORCE DIRECTION', () => { if (!F1.FFB || !F1.FFB.testDirection(p)) ffbEl.textContent = 'FORCE FEEDBACK: CONNECT IT FIRST'; }, '&#8596;');
       button(c1, 'RESET TO DEFAULTS', () => {
         const keep = { cal: p.cal, binds: p.binds };
         Object.assign(p, JSON.parse(JSON.stringify(W.DEFAULTS)), keep, { hw: (W.KNOWN.find(k => k[2] === dev.name) || [0, 0, 0, 900])[3] });
@@ -1609,13 +1611,19 @@
       row(c2, 'Brake deadzone', '', 'bDead', range(0, 30, 1), pct);
       row(c2, 'Brake linearity', 'Higher gives finer control of light braking', 'bLin', range(0, 100, 1), pct);
       row(c2, 'Brake saturation', 'Full braking before the pedal is fully down', 'bSat', range(0, 50, 1), pct);
-      row(c2, 'Vibration & force feedback', dev.logitech ? 'Needs CONNECT FORCE FEEDBACK (Chrome or Edge)' : 'Logitech G29 / G27 / G25 / DFGT only in a browser', 'ffb', [true, false], onOff, 'VIBRATION & FORCE FEEDBACK');
-      row(c2, 'Vibration & force feedback strength', '', 'ffbK', range(0, 150, 1), pct);
-      row(c2, 'On track effects', 'The front tyres’ grip through the wheel', 'ffbTrack', range(0, 100, 1), pct);
-      row(c2, 'Rumble strip effects', '', 'ffbKerb', range(0, 100, 1), pct);
+      row(c2, 'Vibration & force feedback', 'Needs CONNECT FORCE FEEDBACK (Chrome or Edge). MOZA and other direct drive bases: turn the centring spring off in the wheel’s own software', 'ffb', [true, false], onOff, 'VIBRATION & FORCE FEEDBACK');
+      row(c2, 'Vibration & force feedback strength', 'Overall strength. Past 100 the peaks are rounded off, not clipped', 'ffbK', range(0, 150, 1), pct);
+      row(c2, 'On track effects', 'The steering torque from the tyres (50 = as calculated)', 'ffbTrack', range(0, 100, 1), pct);
+      row(c2, 'Full-scale steering torque', 'The car’s steering torque (N m at the rim) that plays at full force. Lower for a weaker wheel, higher for a strong direct drive', 'ffbFull', range(6, 60, 1), v => v + ' Nm');
+      row(c2, 'Minimum force', 'Lifts small forces over a geared or belted wheel’s dead zone. 0 for direct drive', 'ffbMin', range(0, 20, 1), pct);
+      row(c2, 'Smoothing', 'Filters the force (ms). 0 is the rawest and most detailed', 'ffbSmooth', range(0, 50, 1), v => v + ' ms');
+      row(c2, 'Rumble strip effects', 'Kerb strikes, from the front tyres’ load', 'ffbKerb', range(0, 100, 1), pct);
       row(c2, 'Off track effects', 'Grass and gravel', 'ffbOff', range(0, 100, 1), pct);
-      row(c2, 'Wheel damper', 'Resists fast wheel movement', 'ffbDamp', range(0, 100, 1), pct);
-      row(c2, 'Invert force feedback', 'If the wheel pushes the wrong way', 'ffbInv', [false, true], onOff);
+      row(c2, 'Slip and lock-up vibration', 'The fronts past their grip or locked, the rears spinning', 'ffbSlip', range(0, 100, 1), pct);
+      row(c2, 'ABS vibration', 'A buzz while ABS works', 'ffbAbs', range(0, 100, 1), pct);
+      row(c2, 'Wheel damper', 'Resists fast wheel movement, more with speed', 'ffbDamp', range(0, 100, 1), pct);
+      row(c2, 'Soft lock', 'A stop where the steering reaches full lock', 'ffbLock', [true, false], onOff);
+      row(c2, 'Invert force feedback', 'If the wheel pushes the wrong way (use TEST FORCE DIRECTION: right first)', 'ffbInv', [false, true], onOff);
       const cal = p.cal || {};
       if (!cal.clu) panel.querySelector('.clu').classList.add('off');
       live(el, () => {
@@ -1631,7 +1639,7 @@
         setMeter(panel.querySelector('.thr'), r.thrR, r.thr, Math.round(r.thr * 100) + '%');
         setMeter(panel.querySelector('.brk'), r.brkR, r.brk, Math.round(r.brk * 100) + '%');
         setMeter(panel.querySelector('.clu'), r.cluR, r.clu, Math.round(r.clu * 100) + '%');
-        ffbEl.textContent = W.FFB.dev ? 'FORCE FEEDBACK: CONNECTED' : W.FFB.err ? 'FORCE FEEDBACK: ' + W.FFB.err.toUpperCase() : dev.logitech ? 'FORCE FEEDBACK: NOT CONNECTED' : 'FORCE FEEDBACK: NOT AVAILABLE FOR THIS WHEEL IN A BROWSER';
+        if (!/CONNECT IT FIRST/.test(ffbEl.textContent) || W.FFB.dev) ffbEl.textContent = 'FORCE FEEDBACK: ' + (F1.FFB ? F1.FFB.status() : 'NOT AVAILABLE').toUpperCase();
       });
     }
     // a wheel plugged in (or out) while the screen is up rebuilds it

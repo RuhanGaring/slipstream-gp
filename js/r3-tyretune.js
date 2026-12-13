@@ -213,6 +213,14 @@
   // keys ('s:field', 'g:NAME'); families (gears, power curve points, ERS modes, compounds, surfaces, brake curves,
   // grip coefficients) by pattern in physTip.
   const PHYS_TIPS = {
+    'g:FFBK.trail': 'How far behind the contact patch centre the tyre\'s side force acts at 5 kN load (it grows with the square root of load). Longer trail = heavier steering and more self-centring. This is the main force you feel through a force feedback wheel.',
+    'g:FFBK.slide': 'Where the pneumatic trail has fully collapsed, as a share of the tyre\'s peak slip. Lower = the wheel goes light earlier, warning of understeer sooner; higher = the weight holds on until the tyre is well past its peak.',
+    'g:FFBK.tneg': 'What is left of the pneumatic trail once the front tyres slide (share of the full trail). Slightly negative makes a sliding wheel go light and even pull inward, as a real tyre does past the limit.',
+    'g:FFBK.mech': 'Mechanical trail from the caster angle: the side force times this arm always centres the wheel, sliding or not. Adds weight that does not drop off at the limit.',
+    'g:FFBK.scrub': 'Distance from the kingpin axis to the contact patch centre at the ground. Braking and drive forces act through it: uneven grip left to right tugs the wheel under braking or over bumps.',
+    'g:FFBK.jack': 'Weight jacking from kingpin inclination and caster: turning lifts the car, so its weight pushes the wheel back to centre, even when parked. Mainly felt at low speed and on full lock.',
+    'g:FFBK.ratio': 'Steering wheel angle per road wheel angle. A higher ratio divides the front tyres\' twisting torque more before it reaches your hands: lighter but slower steering.',
+    'g:FFBK.assist': 'Share of the steering torque the power steering takes off the driver. 0 = unassisted rack (very heavy in an F1 car), 0.72 = a typical F1 setting. Affects only the force feedback, not the car\'s handling.',
     physLock: 'The most the front wheels can turn, in degrees at the road wheel. More lets you take hairpins tighter and catch bigger slides; F1 cars run about 20 to 23. Your wheel or keys reach this at full input.',
     physSteerRate: 'How fast the front wheels follow your input, as a multiplier. Higher feels sharper and twitchier; lower smooths keyboard and pad steering but lags in quick direction changes.',
     physSteerLow: 'Extra steering speed at low speed (hairpins, chicanes), on top of the steering speed. Real racks are the same ratio everywhere, but low-speed corners need far more lock, so this keeps them reachable on keys and pads.',

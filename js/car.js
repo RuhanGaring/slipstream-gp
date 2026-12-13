@@ -296,6 +296,11 @@
   // back in 4 seconds; it put 22. The drag cap was a flat 4.2 kN, short of 350 kW below 300 km/h, and
   // any steer over 6 degrees cut it off.)
   let SOC0 = 0.85; // (the battery's charge at the start)
+  // the steering's own geometry for the steering torque (c.steerT, force feedback): trail (m) of the pneumatic
+  // trail at 5 kN, slide: the combined slip (1 = the peak) where it is gone, tneg: its floor sliding (share),
+  // mech: mechanical (caster) trail, m; scrub: scrub radius, m; jack: centring from kingpin lean and caster, m;
+  // ratio: steering wheel turns per road wheel turn; assist: the power steering's share
+  const FFBK = { trail: 0.035, slide: 1.25, tneg: -0.12, mech: 0.024, scrub: 0.012, jack: 0.01, ratio: 6.5, assist: 0.72 };
   // how the charge is used and made (the F7 panel's 'ERS: charge and deploy logic'): deployment fades from topV (km/h)
   // over topW (Overtake: otTopV, otTopW) and reaches full at deployFull of the pedal; Overtake may drain to otFloor
   // (fading over otBand); super-clipping on a near-flat battery harvests sclipP (W) above sclipV; end-of-straight
@@ -369,6 +374,7 @@
       loc: { i: -1, s: 0, d: 0 },
       wheels: [],
       surfMask: 0, onKerb: 0, offTrack: 0, sparks: 0,
+      steerT: 0, ffbN: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
       zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
@@ -382,7 +388,7 @@
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
         slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
-        brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0,
+        brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0, mk: 0,
       });
     }
     settle(c);
@@ -899,6 +905,25 @@
       w.slide = U.clamp((TF[2] - 1.0) * 1.5, 0, 1);
       w.use = TF[2]; // (how much of the tyre's grip is in use, 1 at the peak: read by the AI, no effect here)
       w.Fx = fx; w.Fy = fy;
+      // Steering torque (force feedback): each front wheel's moment about its kingpin. The cornering force acts
+      // behind the contact centre by the pneumatic trail, which is about a sixth of the contact patch (so grows
+      // as the square root of the load) and shrinks as the tyre nears its peak, reaching nothing a little past
+      // it (FFBK.slide of the peak slip) and going slightly negative sliding (FFBK.tneg): the wheel goes light
+      // before the front lets go, which is what a driver feels. The caster puts the contact patch a further
+      // mechanical trail behind the kingpin (the whole force, camber thrust included); braking and drive forces
+      // act at the scrub radius outboard of it (a locked or spinning wheel tugs the rim); and the kingpin's
+      // lean and caster lift the car as the wheels turn, a centring that grows with load. In N m at the wheel.
+      if (k < 2) {
+        const t0 = FFBK.trail * Math.sqrt(Fz / 5000), tp = t0 * Math.max(FFBK.tneg, 1 - TF[2] / FFBK.slide);
+        w.mk = -(tp * TF[1] + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0);
+        // the column: both kingpins through the steering ratio, less the power steering's share (N m at the driver's hands)
+        if (k === 1) {
+          // (slip terms fade out at walking pace, where the slip angles mean nothing; every step's value is kept in
+          // a small ring for the force feedback's 2 ms player, js/ffb.js)
+          c.steerT = (W[0].mk + w.mk) / FFBK.ratio * (1 - FFBK.assist) * U.clamp((Math.abs(vxw) - 0.4) / 0.8, 0, 1);
+          if (c.ffbBuf) c.ffbBuf[(++c.ffbN) & 15] = c.steerT;
+        }
+      }
       latSlipSum += Math.abs(vyw);
       longSlipSum += Math.abs(w.kappa) * Math.abs(vxw);
 
@@ -1079,7 +1104,7 @@
   // moves as a delta on top of each car's own (team and garage setup kept); a global moves for every car. sc is the
   // panel's unit against the engine's (57.3: radians shown in degrees, 100: shares in per cent, 1000: m in mm).
   // (2026-12-13, owner: "add ALL physics parameters to the f7 tab")
-  const GOBJ = { E2, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
+  const GOBJ = { E2, FFBK, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
   const GSCAL = {
     RHO: [() => RHO, v => { RHO = v; }], GRAV: [() => GRAV, v => { GRAV = v; }],
     BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }],
@@ -1302,6 +1327,15 @@
     add(g, 'g:STUB_MU', 'Upright scraping friction', 0.1, 1.2, 0.01);
     add(g, 'g:FLAT_KT', 'Flat tyre carcass stiffness (kN/m)', 10, 300, 1, 1e-3);
     add(g, 'g:FLAT_ROLL', 'Flat tyre rolling resistance (share of load)', 0, 0.3, 0.002);
+    g = 'Steering torque (force feedback source)';
+    add(g, 'g:FFBK.trail', 'Pneumatic trail at 5 kN load (mm)', 0, 100, 0.5, 1000);
+    add(g, 'g:FFBK.slide', 'Pneumatic trail gone at this share of peak slip', 0.6, 3, 0.01);
+    add(g, 'g:FFBK.tneg', 'Pneumatic trail floor when sliding (share; below 0 pulls in)', -0.5, 0.3, 0.01);
+    add(g, 'g:FFBK.mech', 'Mechanical (caster) trail (mm)', 0, 80, 0.5, 1000);
+    add(g, 'g:FFBK.scrub', 'Scrub radius (mm; braking and drive tug)', -40, 60, 0.5, 1000);
+    add(g, 'g:FFBK.jack', 'Kingpin and caster weight centring (mm)', 0, 60, 0.5, 1000);
+    add(g, 'g:FFBK.ratio', 'Steering ratio (steering wheel turns per road wheel turn)', 3, 20, 0.1);
+    add(g, 'g:FFBK.assist', 'Power steering assist (share taken off the driver)', 0, 0.95, 0.01);
     g = 'World';
     add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
     add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
@@ -1342,7 +1376,7 @@
     c.lf = sp.wb * (1 - sp.cgFront); c.lr = sp.wb * sp.cgFront;
     const tf = sp.trackF / 2, trr = sp.trackR / 2, pos = [[c.lf, -tf], [c.lf, tf], [-c.lr, -trr], [-c.lr, trr]];
     c.wheels.forEach((w, k) => {
-      w.x = pos[k][0]; w.y = pos[k][1];
+      w.x = pos[k][0]; w.y = pos[k][1]; if (w.x0 != null) { w.x0 = w.x; w.y0 = w.y; }
       const axle = w.front ? m * GRAV * c.lr / sp.wb : m * GRAV * c.lf / sp.wb;
       w.s0 = axle / 2 / ((w.front ? sp.kF : sp.kR) + ((w.front ? sp.kHF : sp.kHR) || 0));
     });

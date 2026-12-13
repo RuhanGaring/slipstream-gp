@@ -14,12 +14,10 @@
 // vibration and force feedback group (strength, on-track, rumble strip and off-track effects,
 // wheel damper). They are kept per wheel (by USB vendor and product), as the games do.
 //
-// Force feedback. The Gamepad API cannot drive a wheel's motor. On Chromium browsers a Logitech
-// G29 / G27 / G25 / Driving Force GT (the "classic" Logitech protocol, also used by the G923 for
-// PlayStation) can be driven over WebHID once the player allows it (Settings > Wheel > Connect
-// force feedback): the game streams a constant force worked out from the front tyres (the
-// aligning torque that goes light as they slide), kerbs, grass and gravel, and a damper. Other
-// wheels drive without force feedback; their own driver settings (centring spring) still apply.
+// Force feedback (js/ffb.js): the Gamepad API cannot drive a wheel's motor, so the browser talks to it over WebHID
+// once the player allows it (Settings > Wheel > Connect force feedback): any HID PID base (MOZA, Simucube, VRS,
+// Simagic, Cammus, OpenFFBoard and others) and the classic Logitech protocol (G29, G27, G25, DFGT, G923 for
+// PlayStation). The force is the car's own steering column torque from the tyre physics.
 (function (G) {
   'use strict';
   const F1 = G.F1, U = F1.U;
@@ -68,6 +66,7 @@
     bDead: 0, bLin: 0, bSat: 0,
     cDead: 0, cSat: 0,
     ffb: true, ffbK: 70, ffbTrack: 50, ffbKerb: 50, ffbOff: 50, ffbDamp: 20, ffbInv: false,
+    ffbFull: 22, ffbMin: 0, ffbSmooth: 0, ffbSlip: 50, ffbAbs: 30, ffbLock: true,
     cal: null, binds: {},
   };
   function cfgOf() {
@@ -257,76 +256,16 @@
     return null;
   }
 
-  // ---------- force feedback (Logitech classic protocol over WebHID) ----------
-  // 7-byte output reports, as the Linux hid-lg4ff driver sends them: 0x11 0x08 F 0x80 plays a
-  // constant force F (0x80 none, 0x00 and 0xff full either way) in slot 1; 0xf5 turns the
-  // driver's centring spring off; 0xf8 0x81 lo hi sets the rotation range (G25, G27, G29, DFGT)
-  const FFB = { dev: null, last: 0x80, t: 0, ok: false, err: '', vel: 0, prevDeg: null, kerbT: 0 };
-  const hidOK = () => !!(navigator.hid && navigator.hid.requestDevice);
-  async function hidOpen(d) {
-    if (!d.opened) await d.open();
-    FFB.dev = d; FFB.ok = true; FFB.err = ''; FFB.last = -1;
-    await send([0xf5, 0, 0, 0, 0, 0, 0]);
-    return true;
-  }
-  // asks the player for the wheel (must run from a key press or click)
-  async function connect() {
-    if (!hidOK()) { FFB.err = 'This browser has no WebHID (use Chrome or Edge)'; return false; }
-    try {
-      const list = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x046d }] });
-      if (!list || !list.length) { FFB.err = 'No wheel chosen'; return false; }
-      return await hidOpen(list[0]);
-    } catch (e) { FFB.err = String(e && e.message || e); FFB.ok = false; return false; }
-  }
-  // a wheel allowed before reconnects by itself
-  async function reconnect() {
-    if (!hidOK() || FFB.dev) return;
-    try { const list = await navigator.hid.getDevices(); const d = list.find(x => x.vendorId === 0x046d); if (d) await hidOpen(d); } catch (e) { /* not allowed yet */ }
-  }
-  async function send(bytes) {
-    if (!FFB.dev) return;
-    try { await FFB.dev.sendReport(0, new Uint8Array(bytes)); } catch (e) { FFB.err = String(e && e.message || e); FFB.ok = false; FFB.dev = null; }
-  }
-  function setRange(deg) { send([0xf8, 0x81, deg & 0xff, (deg >> 8) & 0xff, 0, 0, 0]); }
-  function force(f) {
-    // f: -1 (pull left) to 1 (pull right)
-    const b = Math.round(0x80 - U.clamp(f, -1, 1) * 127);
-    if (b === FFB.last) return;
-    FFB.last = b;
-    send([0x11, 0x08, b, 0x80, 0, 0, 0]);
-  }
-  function ffbStop() { if (FFB.dev) { FFB.last = -1; force(0); } }
-  // the force for this frame: the front tyres' aligning torque (it peaks before the tyres do and
-  // fades as they slide, which is what tells a driver the front is going), kerb and surface
-  // effects, and a damper against fast wheel movement
-  function ffbUpdate(dev, car, dt, r) {
-    if (!FFB.dev) return;
-    const p = dev.prof;
-    if (!p.ffb || !car) { force(0); return; }
-    FFB.t += dt;
-    if (FFB.prevDeg != null && dt > 0) FFB.vel = U.expDamp(FFB.vel, (r.deg - FFB.prevDeg) / dt, 25, dt);
-    FFB.prevDeg = r.deg;
-    const sp = car.spec, W = car.wheels, fr = W.filter(w => w.front);
-    let mz = 0, fz = 0;
-    for (const w of fr) {
-      // pneumatic trail falls to nothing a little past the peak slip angle
-      const trail = Math.max(0, 1 - Math.abs(w.alpha) / (sp.alphaPk * 2.4));
-      mz += w.Fy * trail; fz += w.Fz;
-    }
-    // normalised: the aligning force at the peak of a 4 g corner is about full scale
-    let f = -mz / Math.max(4000, fz * 1.6) * (p.ffbTrack / 50);
-    // kerbs: a buzz at a rate that rises with speed; grass and gravel: a rougher, slower shake
-    const v = Math.min(1, car.speed / 60);
-    if (car.onKerb) f += Math.sin(FFB.t * (40 + 60 * v) * 6.283) * 0.18 * (p.ffbKerb / 50) * (0.4 + 0.6 * v);
-    if (car.surfMask & 0b11000) f += (Math.sin(FFB.t * 23) * 0.6 + Math.sin(FFB.t * 61) * 0.4) * 0.14 * (p.ffbOff / 50) * v;
-    f -= FFB.vel / 900 * (p.ffbDamp / 40);
-    f *= p.ffbK / 100;
-    if (p.ffbInv) f = -f;
-    force(U.clamp(f, -1, 1));
-  }
-
-  // a wheel the player allowed in an earlier session gets its force feedback back by itself
-  if (typeof navigator !== 'undefined') setTimeout(reconnect, 0);
+  // ---------- force feedback: js/ffb.js (HID PID wheels such as MOZA, and the Logitech classic protocol) ----------
+  const FX = () => F1.FFB;
+  const FFB = typeof F1.FFB !== 'undefined' ? F1.FFB.S : {};
+  const hidOK = () => !!(FX() && FX().hidOK());
+  const connect = () => FX() ? FX().connect() : Promise.resolve(false);
+  const reconnect = () => FX() ? FX().reconnect() : Promise.resolve();
+  const setRange = deg => { if (FX()) FX().setRange(deg); };
+  function ffbUpdate(dev, car, dt, r) { if (FX()) FX().update(dev.prof, car, dt, r); }
+  function ffbStop() { if (FX()) FX().idle(); }
+  function force() { ffbStop(); }
 
   F1.Wheel = {
     KNOWN, DEFAULTS, ACTIONS, find, pads, read, pressed, held, sync, bindName, snapshot, detectControl, movedAxis, axisNow, profile, cfgOf, ids, isWheel,
