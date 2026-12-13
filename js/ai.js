@@ -66,6 +66,10 @@
     // Both OFF: measured on abrace NOTHINK=1 against flags-only (cebae04), the exit setup cost passes in the duel
     // lab (3.5 to 2.5 a run) and ownership doubled contacts at Hakone and Lone Star over 9 seeds (0.4 to 0.9 a
     // race, recoveries 0.2 to 0.6), so they stay here as switches only
+    // defending by the rules (2026-12-13): one move per straight, made on the throttle before the braking point,
+    // never across a car already alongside, and the line held through the braking zone to the turn-in (defHold;
+    // it used to give the inside up 25 m before the braking point and drift back across under braking)
+    defHold: 1,
     exitStr: 300, exitK: 0, exitStuck: 3, cede: 0,
     live: 1, gripHot: 1.12, gripWide: 2, gripRoom: 0.92, gripDn: 0.008, gripUp: 0.004, gripMin: 0.95, gripMax: 1.04,
   };
@@ -687,7 +691,7 @@
       }
     }
     // defend: one move to the inside when someone is close before a braking zone
-    if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
+    if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && !b.noPass && !b.alongside && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
       const z = br.z;
       // only on a true straight that runs all the way to the braking zone
       let onStraight = br.room < 300;
@@ -705,7 +709,8 @@
     // he picked, once, while he is still behind (moving across a car already alongside is a crash)
     if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.aggr > 0.3 && sinceStart > 4 && br.z && b.defended !== br.z.s0) {
       const a = b.behind, rel = a.loc.d - car.loc.d;
-      if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && a.speed > v + 0.5 && br.room > 60 && br.room < 450) {
+      if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && a.speed > v + 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
+        && br.room > v * v / (2 * 38) * (1 - (br.z.vOut * br.z.vOut) / Math.max(1, v * v)) + 15) {
         b.defended = br.z.s0;
         if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z; b.defLat = U.clamp(a.loc.d, -lim, lim); }
       }
@@ -718,7 +723,8 @@
       const toZone = Tracks.fwd(tr, car.loc.s, b.defZone.s0);
       let bend = false;
       for (let q = 0; q < Math.round(40 / tr.ds); q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 600) bend = true;
-      if (toZone > tr.L - 40 || toZone < 25 || bend) b.mode = 'race';
+      const past = Tracks.fwd(tr, b.defZone.s0, car.loc.s);
+      if (bend || (P.defHold ? past < tr.L / 2 && past > 250 : toZone > tr.L - 40 || toZone < 25)) b.mode = 'race';
     }
     // side by side into a corner with the inside car's nose up to this one's middle: its corner. The car on the
     // outside gives way (brakes a touch early and tucks in behind, see drive) instead of turning in on it
