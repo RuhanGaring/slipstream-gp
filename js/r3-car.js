@@ -1081,7 +1081,7 @@
   // alone, some the whole halo in one or two pieces), and the narrow pieces on the pillar itself, its decals
   // (within 12 cm of the centre line, ahead of 0.75 m, above 0.75 m). Of those, the triangles ahead of 0.8 m,
   // within 12 cm of the centre line and below the halo's top bar (4 cm under its highest point) are the
-  // pillar: the bar where the hoop's arms meet stays with the hoop, whole when see-through.
+  // pillar: the bar where the hoop's arms meet stays with the hoop.
   function splitHalo(MD, merged) {
     if (MD.haloDone) return; MD.haloDone = true;
     const out = [], cand = []; let yTop = -1;
