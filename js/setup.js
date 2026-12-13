@@ -18,7 +18,7 @@
     F('dOff', 'Differential off throttle', 'Transmission', 10, 100, 5, 30, '%', 0, 'Locking on a closed throttle. Higher steadies the rear into braking zones and stops the inside wheel locking. Lower lets the car rotate on entry.'),
     F('camF', 'Front camber', 'Suspension geometry', -3.5, -2.5, 0.05, -3.2, '°', 2, 'More negative keeps the loaded front tyre flat in hard cornering, and costs braking grip and front tyre life.'),
     F('camR', 'Rear camber', 'Suspension geometry', -2.2, -0.7, 0.05, -2, '°', 2, 'More negative holds the rear in fast corners. Less negative gives a bigger contact patch for traction and kinder rear tyres.'),
-    F('toeF', 'Front toe-out', 'Suspension geometry', 0, 0.5, 0.01, 0.05, '°', 2, 'Toe-out quickens the turn-in, as the loaded outside wheel already points into the corner. Every hundredth scrubs the tyres on the straights, adding heat, wear and drag.'),
+    F('toeF', 'Front toe-out', 'Suspension geometry', 0, 0.5, 0.01, 0.05, '°', 2, 'Toe-out turns each front wheel out a touch: the inside wheel points into the corner before the lock does, the loaded outside wheel a little less. A fine tool for the feel of the first degrees of lock; every hundredth scrubs the tyres on the straights, adding heat, wear and drag.'),
     F('toeR', 'Rear toe-in', 'Suspension geometry', 0, 0.5, 0.01, 0.15, '°', 2, 'Toe-in steadies the rear under power and over bumps, and makes the car lazier to rotate. It scrubs too: more heat, wear and drag at the rear.'),
     F('sF', 'Front suspension', 'Suspension', 1, 41, 1, 21, '', 0, 'Spring and damper rate. Stiffer holds the floor at its working height and answers the wheel faster, and rides kerbs and bumps worse. Softer finds grip over rough surfaces.'),
     F('sR', 'Rear suspension', 'Suspension', 1, 41, 1, 21, '', 0, 'Spring and damper rate. Softer at the rear helps traction on exit. Stiffer keeps the rake and the rear ride height steady at speed.'),
@@ -78,9 +78,10 @@
     out.diffPower = sp.diffPower * s.dOn / BASE.dOn; out.diffCoast = sp.diffCoast * s.dOff / BASE.dOff;
     out.camberF = s.camF; out.camberR = s.camR;
     out.toeF = (s.toeF - BASE.toeF) * DEG; out.toeR = (s.toeR - BASE.toeR) * DEG;
-    // toe holds the front tyres out of the soft zone a tyre has around zero slip, so the first
-    // degrees of lock bite sooner: a small gain on the steering that fades as the lock goes on
-    out.toeGain = 0.5 * (s.toeF - BASE.toeF);
+    // (toe works only through the wheels' own angles, js/car.js: each front wheel is turned out by
+    // toeF, so on turn-in the inside wheel already points into the corner and the outside one,
+    // carrying the load, steers less. A steering gain that faked the quicker turn-in on top went
+    // 2026-12-13: it added up to 0.5 x the toe to the lock, which no real rack does)
     // a tyre run at more camber rides on its inner shoulder: hotter and quicker to wear
     out.wearF = 1 + 0.22 * (BASE.camF - s.camF) + 0.8 * Math.abs(s.toeF - BASE.toeF);
     out.wearR = 1 + 0.22 * (BASE.camR - s.camR) + 0.8 * Math.abs(s.toeR - BASE.toeR);

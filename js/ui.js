@@ -152,6 +152,12 @@
   }
 
   // evenly spaced values, rounded so they compare equal to what was saved
+  // ABS and traction control levels (js/car.js AIDS): 0 off, 1 the least help to 10 the most; ON was 7, TC medium
+  // 6 and full 8
+  const AID_LV = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const aidName = v => (v ? 'LEVEL ' + v : 'OFF');
+  const ABS_TIP = 'Level 1 to 10 of each tyre\u2019s peak braking slip: low lets the tyres reach and pass their peak, high stops well short of a lock';
+  const TC_TIP = 'Level 1 to 10 of each rear tyre\u2019s peak slip: low allows wheelspin and slides, high trims the power early. Never cuts it all';
   const fineRange = (a, b, st) => { const r = []; for (let k = 0; a + k * st <= b + 1e-9; k++) r.push(Math.round((a + k * st) * 1000) / 1000); return r; };
 
   // ---------- option row ----------
@@ -1071,8 +1077,8 @@
       addWx(kind !== 'tt');
       if (kind !== 'tt') add(optRow('Safety car', 'A crash can bring it out', ['on', 'off', 'always'], () => R.safetyCar || 'on', v => { R.safetyCar = v; }, v => v.toUpperCase()));
       if (kind !== 'tt') add(optRow('Mandatory pit stop', 'Use two compounds in races of 5 laps or more', [true, false], () => R.mandatory !== false, v => { R.mandatory = v; }, v => (v ? 'ON' : 'OFF')));
-      if (kind !== 'spectate') add(optRow('ABS', 'Prevents wheel lock under braking', [true, false], () => R.abs, v => { R.abs = v; }, v => (v ? 'ON' : 'OFF')), 'Assists');
-      if (kind !== 'spectate') add(optRow('Traction control', '', [0, 1, 2], () => R.tc, v => { R.tc = v; }, v => ['OFF', 'MEDIUM', 'FULL'][v]));
+      if (kind !== 'spectate') add(optRow('ABS', ABS_TIP, AID_LV, () => R.absL | 0, v => { R.absL = v; F1.Game.aidSync(R); }, aidName), 'Assists');
+      if (kind !== 'spectate') add(optRow('Traction control', TC_TIP, AID_LV, () => R.tcL | 0, v => { R.tcL = v; F1.Game.aidSync(R); }, aidName));
       if (kind !== 'spectate') add(optRow('Gearbox', '', [true, false], () => R.autoGear, v => { R.autoGear = v; }, v => (v ? 'AUTOMATIC' : 'MANUAL  E / Q')));
       if (kind !== 'spectate') add(optRow('Steering assist', 'Limits lock to the grip available', [true, false], () => R.steerAssist, v => { R.steerAssist = v; }, v => (v ? 'ON' : 'OFF')));
     }
@@ -1286,8 +1292,10 @@
       const G = F1.Game, race = G && G.race, p = race && race.player;
       if (p && race.sim && G.state === 'race' && !G.spectate) {
         const setA = (k, v, rk, rv) => { p.assist[k] = v; if (G.simAct) G.simAct('set', p, ['assist', k], v); G.raceDefaults[rk] = rv; G.saveSettings && G.saveSettings(); };
-        add(optRow('ABS', 'This race, at once: prevents wheel lock under braking', [true, false], () => !!p.assist.abs, v => setA('abs', v, 'abs', v), onOff0), 'THIS RACE');
-        add(optRow('Traction control', 'This race, at once: cuts power when the rear tyres spin', [0, 1, 2], () => p.assist.tc | 0, v => setA('tc', v, 'tc', v), v => ['OFF', 'MEDIUM', 'FULL'][v]));
+        // (levels: the car's absL / tcL, with its old abs / tc fields kept in step, js/car.js aidLevels)
+        const setL = (k, v) => { setA(k + 'L', v, k + 'L', v); setA(k, k === 'abs' ? v > 0 : v, k, k === 'abs' ? v > 0 : v); F1.Game.aidSync(G.raceDefaults); G.saveSettings && G.saveSettings(); };
+        add(optRow('ABS', 'This race, at once. ' + ABS_TIP, AID_LV, () => p.assist.absL | 0, v => setL('abs', v), aidName), 'THIS RACE');
+        add(optRow('Traction control', 'This race, at once. ' + TC_TIP, AID_LV, () => p.assist.tcL | 0, v => setL('tc', v), aidName));
         add(optRow('Steering assist', 'This race, at once: limits lock to the grip available on keys and pad', [true, false], () => !!p.assist.steerAssist, v => setA('steerAssist', v ? 1 : 0, 'steerAssist', v), onOff0));
       }
     }
@@ -1304,9 +1312,11 @@
     add(optRow('Self-centring', 'Pulls the wheel back when the mouse is still', fineRange(0, 4, 0.1), () => st.mCentre, v => { st.mCentre = v; touched(); }, v => (v ? v.toFixed(1) : 'OFF')));
     add(optRow('Smoothing', 'Time the steering takes to follow the mouse', fineRange(0, 0.2, 0.01), () => st.mSmooth, v => { st.mSmooth = v; touched(); }, v => (v ? Math.round(v * 1000) + ' MS' : 'OFF')));
     add(optRow('Invert', '', [false, true], () => st.mInvert, v => { st.mInvert = v; touched(); }, v => (v ? 'ON' : 'OFF')));
+    add(optRow('Key steering speed', 'How quickly A / D wind the steering on and off. A tap always nudges, a held key rolls onto the grip limit', fineRange(0.6, 1.6, 0.05), () => st.keySpeed || 1, v => { st.keySpeed = v; touched(); }, v => Math.round(v * 100) + '%'), 'KEYBOARD');
     add(optRow('Stick sensitivity', 'Above 100% reaches full lock before the stick does', fineRange(0.5, 2, 0.1), () => st.padSens || 1, v => { st.padSens = v; touched(); }, v => Math.round(v * 100) + '%'), 'GAMEPAD');
     add(optRow('Stick deadzone', 'Movement ignored around the centre', fineRange(0, 0.3, 0.02), () => (st.padDead == null ? 0.08 : st.padDead), v => { st.padDead = v; touched(); }, v => Math.round(v * 100) + '%'));
     add(optRow('Stick curve', 'Progressive is gentler around the centre, for high-speed corners', [1, 1.5, 2.2], () => st.padCurve || 1, v => { st.padCurve = v; touched(); }, v => ({ 1: 'LINEAR', 1.5: 'PROGRESSIVE', 2.2: 'STRONG' })[v] || v));
+    add(optRow('Stick smoothing', 'Rounds off quick stick movements before they reach the steering', [0, 0.5, 1, 2], () => (st.padSmooth == null ? 1 : st.padSmooth), v => { st.padSmooth = v; touched(); }, v => ({ 0: 'OFF', 0.5: 'LOW', 1: 'STANDARD', 2: 'HIGH' })[v]));
     if (tab === 'controls') {
       const wb = h('div', 'btn', '<span>WHEEL SETTINGS</span><span class="arrow">&#8594;</span>');
       wb.style.marginTop = '14px';

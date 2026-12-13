@@ -135,6 +135,10 @@
   Game.settings.gfx.rock = Game.settings.gfx.preset === 'rock';
   // (the starting tyre became AUTO so a wet start is not on slicks: saves move across once)
   if (Game.raceDefaults.compoundV !== 2) { Game.raceDefaults.compound = 'auto'; Game.raceDefaults.compoundV = 2; }
+  // ABS and TC are levels now (0 off, 1 to 10: js/car.js AIDS); saves from before keep their setting: ABS on is
+  // level 7, TC medium level 6 and full level 8, the same controllers as they had
+  Game.aidSync = R => { R.abs = R.absL > 0; R.tc = R.tcL > 0 ? (R.tcL >= 8 ? 2 : 1) : 0; };
+  { const R = Game.raceDefaults; if (R.absL == null || R.tcL == null) { const L = F1.Car.aidLevels({ abs: R.abs, tc: R.tc }); if (R.absL == null) R.absL = L.absL; if (R.tcL == null) R.tcL = L.tcL; } }
   if (Game.settings.gfx.lite === undefined) Game.settings.gfx.lite = Game.settings.gfx.preset === 'low';
 
   // ---------- canvas ----------
@@ -579,6 +583,7 @@
     return r;
   }
 
+  const keySt = { lin: 0, out: 0, src: '' };
   function applyInput(p, dt, pad, wh) {
     const arcade = Game.race.mode === 'arcade';
     // A wheel steers the car directly while it is the device in use. The last device touched
@@ -610,8 +615,12 @@
     let st = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const thrK = keys.has('KeyW') || keys.has('ArrowUp'), brkK = keys.has('KeyS') || keys.has('ArrowDown');
     const ms = mouse.on ? mouseSteer(dt) : null;
+    // (which device steered last step: the key filter starts from wherever another device left the steering)
+    const src = pad && pad.active ? 'pad' : 'other';
     if (pad && pad.active) {
-      inp.steer = pad.steer; inp.thr = pad.thr; inp.brk = pad.brk;
+      // the stick through a short smoother (js/car.js padSteer; Settings > Gamepad > Stick smoothing)
+      inp.steer = F1.Car.padSteer(inp.steer, pad.steer, dt, Game.settings.padSmooth == null ? 1 : Game.settings.padSmooth);
+      inp.thr = pad.thr; inp.brk = pad.brk;
     } else if (Game.mobile() && useTilt() && Game.tiltSteer() !== null) {
       inp.steer = U.approach(inp.steer, Game.tiltSteer(), 12 * dt);
       inp.thr = U.approach(inp.thr, touch.thr ? 1 : 0, (touch.thr ? 6 : 12) * dt);
@@ -622,13 +631,17 @@
       inp.thr = U.approach(inp.thr, touch.thr ? 1 : 0, (touch.thr ? 6 : 12) * dt);
       inp.brk = U.approach(inp.brk, touch.brk ? 1 : 0, (touch.brk ? 7 : 14) * dt);
     } else {
-      const toward = st === 0 ? 7 : (Math.sign(st) !== Math.sign(inp.steer) && inp.steer !== 0 ? 9 : (arcade ? 4.2 : 3.8) * U.lerp(1.4, 1, U.clamp((p.speed - 20) / 22, 0, 1))); // (quicker into a slow corner)
-      inp.steer = U.approach(inp.steer, st, toward * dt);
+      // keys through the S-curve ramp, quicker in slow corners (js/car.js keySteer; Settings > Controls >
+      // Key steering speed); it carries on from wherever the mouse, a stick or touch left the steering
+      if (keySt.src !== 'keys' || Math.abs(keySt.out - inp.steer) > 1e-9) { keySt.lin = keySt.out = inp.steer; }
+      inp.steer = F1.Car.keySteer(keySt, st, p.speed, dt, (Game.settings.keySpeed || 1) * (arcade ? 1.1 : 1));
+      keySt.src = 'keys';
       inp.thr = U.approach(inp.thr, thrK ? 1 : 0, (thrK ? 6 : 12) * dt);
       inp.brk = U.approach(inp.brk, brkK ? 1 : 0, (brkK ? 7 : 14) * dt);
       // the mouse steers unless A / D are held
-      if (ms != null && st === 0) inp.steer = ms;
+      if (ms != null && st === 0) { inp.steer = ms; keySt.src = 'mouse'; }
     }
+    if (src === 'pad') keySt.src = 'pad';
     p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
     p.ctl.drs = keys.has('Space') || (pad && pad.drs) || touch.drs || false;
     p.ctl.clutch = 0;
@@ -1539,7 +1552,7 @@
     const f = Game.flow, R = Object.assign({}, Game.raceDefaults, o.over || {});
     const sim = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim');
     const help = { brakeHelp: R.brakeHelp | 0, steerHelp: R.steerHelp | 0 };
-    const assists = sim ? { abs: R.abs, tc: R.tc, autoGear: R.autoGear, steerAssist: R.steerAssist ? 1 : 0, stability: 0, damage: R.damage === 'full' ? 'full' : R.damage === false || R.damage === 'off' ? false : true, gripMul: 1 }
+    const assists = sim ? { abs: R.absL > 0, tc: R.tcL, absL: R.absL, tcL: R.tcL, autoGear: R.autoGear, steerAssist: R.steerAssist ? 1 : 0, stability: 0, damage: R.damage === 'full' ? 'full' : R.damage === false || R.damage === 'off' ? false : true, gripMul: 1 }
       : { abs: true, tc: 2, autoGear: true, steerAssist: 1, stability: 1, gripMul: 1.12, damage: R.damageArcade === 'full' ? 'full' : false };
     // (the crash structure, js/softbody.js: 'std' the original, 'beam' the dense soft-body one)
     assists.crash = R.crash === 'beam' ? 'beam' : 'std';
@@ -1604,7 +1617,7 @@
         U.measure('race: build', tB);
         if (cfg.ttArcade) {
           // arcade handling in time trial: same assists as the arcade race
-          Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 2, abs: true, autoGear: true, tyreSim: false });
+          Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
           race.sim = false;
         }
         race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';

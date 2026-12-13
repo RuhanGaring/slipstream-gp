@@ -88,7 +88,7 @@
     pColdF: 21.5, pColdR: 19.5, pOptF: 25.5, pOptR: 23.5, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
     // the car setup's own effects (js/setup.js): static toe against the base car (rad, front out and
     // rear in), tyre wear and heat from camber and toe, and each wheel's cold pressure if set apart
-    toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null, toeGain: 0,
+    toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null,
     // suspension (wheel rates, N/m) and anti-roll bars
     // (rear bar 95k to 170k in the 2026-12-01 steering-geometry rework: with the slow-corner grip help
     // gone, the stiffer rear bar is the setup that balances the car, skidpad front/rear saturation 0.8
@@ -254,15 +254,19 @@
   //    more evenly and helps it turn in slow corners;
   //  - Ackermann: the inside wheel turns ACKER of the true Ackermann difference more than the outside
   //    one (F1 runs it slightly reversed, so the loaded outside tyre takes more slip angle).
+  //  - compliance: the rack, column and uprights are not rigid, so each front wheel's own side force turns it back
+  //    toward straight ahead by COMPLY (rad per N; 0.05 deg per kN, LibreCorsa's figure for a 2026 car: about
+  //    0.25 deg a wheel at 3 g). A physical understeer gradient that grows with the load, read from the last
+  //    step's force (one 240 Hz step late; its loop gain is under a tenth, so it cannot ring).
   // (steerGeometry sets each front wheel's angle w.dl, camber change w.steerCam and lift w.jack.)
-  let CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
+  let CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15, COMPLY = 0.05 / 57.29578 / 1000;
   let MIG_V0 = 25, MIG_V1 = 52; // (aeroMig: full below 90 km/h, gone by 187)
   function steerGeometry(c, sp) {
     const d = c.steer, ad = Math.abs(d), sd = Math.sin(ad), cd = Math.cos(d);
     for (let k = 0; k < 2; k++) {
       const w = c.wheels[k];
       const inner = d !== 0 && Math.sign(w.y) === Math.sign(d) ? 1 : -1;
-      w.dl = d + Math.sign(w.y) * ACKER * sp.trackF * d * d / (2 * sp.wb);
+      w.dl = d + Math.sign(w.y) * ACKER * sp.trackF * d * d / (2 * sp.wb) - COMPLY * w.Fy;
       w.steerCam = (inner > 0 ? CASTER : -CASTER) * sd + KPI * (1 - cd);
       w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
     }
@@ -296,11 +300,41 @@
   // back in 4 seconds; it put 22. The drag cap was a flat 4.2 kN, short of 350 kW below 300 km/h, and
   // any steer over 6 degrees cut it off.)
   let SOC0 = 0.85; // (the battery's charge at the start)
-  // the steering's own geometry for the steering torque (c.steerT, force feedback): trail (m) of the pneumatic
-  // trail at 5 kN, slide: the combined slip (1 = the peak) where it is gone, tneg: its floor sliding (share),
-  // mech: mechanical (caster) trail, m; scrub: scrub radius, m; jack: centring from kingpin lean and caster, m;
-  // ratio: steering wheel turns per road wheel turn; assist: the power steering's share
-  const FFBK = { trail: 0.035, slide: 1.25, tneg: -0.12, mech: 0.024, scrub: 0.012, jack: 0.01, ratio: 6.5, assist: 0.72 };
+  // The steering torque (c.steerT, N m at the driver's hands: the force feedback's source, js/ffb.js).
+  // Each front wheel's moment about its kingpin:
+  //  - the cornering force acts behind the contact centre by the pneumatic trail. With no slip it is a third of the
+  //    contact patch's half-length (a brush tyre's result; FFBK.trail at 5 kN, about 35 mm for an F1 front, and the
+  //    patch length grows as the square root of the load). As the slip grows the rear of the patch slides first and
+  //    the trail shrinks as the brush model's (1 - u)^3 / (1 - u + u^2 / 3), u the combined slip over FFBK.slide of
+  //    the peak: the aligning moment peaks at about a third of the peak slip and is all but gone by three quarters
+  //    of it, so the wheel goes light before the front lets go, which is what a driver feels. Past the slide point
+  //    the trail turns slightly negative (FFBK.tneg, reached half a peak further on), the sliding patch pulling in;
+  //  - the caster puts the contact patch a further mechanical trail behind the kingpin (FFBK.mech, the whole side
+  //    force, camber thrust included; 12 mm, LibreCorsa's figure where a car's data has none: F1 uprights keep it
+  //    short, so the pneumatic trail dominates and the weight really drops at the limit. 24 mm until 2026-12-13
+  //    kept 59 per cent of the peak torque with the front sliding at 120 km/h);
+  //  - braking and drive forces act at the scrub radius outboard of it (a locked or spinning wheel tugs the rim);
+  //  - the kingpin's lean and caster lift the car as the wheels turn, a centring that grows with load.
+  // The column: both kingpins over the steering ratio (FFBK.ratio, or with 0 the car's real ratio: the player's
+  // wheel rotation over the lock, steerRatio, 7.9:1 at the defaults; a fixed 6.5 until 2026-12-13 made the torque a
+  // fifth heavier than the rim the player turns), then the hydraulic power steering. Its valve boosts the driver's
+  // effort by FFBK.assist at low force, but the pump and ram can add at most FFBK.boost (N m at the rim), so the
+  // help saturates: hairpins and slow corners are light, fast corners keep their weight (the 2026 rules allow only
+  // a hydraulic, engine-driven assist). Taken off smoothly: boost x tanh(assist x T / boost).
+  const FFBK = { trail: 0.035, slide: 1.0, tneg: -0.2, mech: 0.012, scrub: 0.012, jack: 0.01, ratio: 0, assist: 0.72, boost: 20 };
+  function kingpinMoment(w, Fz, Fy, fy, fx, s) {
+    const u = s / FFBK.slide;
+    const sh = u < 1 ? (1 - u) * (1 - u) * (1 - u) / (1 - u + u * u / 3) : FFBK.tneg * Math.min(1, (u - 1) / 0.5);
+    return -(FFBK.trail * Math.sqrt(Fz / 5000) * sh * Fy + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0);
+  }
+  function columnTorque(c, W, vxw) {
+    const T = (W[0].mk + W[1].mk) / (FFBK.ratio > 0 ? FFBK.ratio : steerRatio(c));
+    const B = Math.max(1e-3, FFBK.boost);
+    // (slip terms fade out at walking pace, where the slip angles mean nothing; every step's value is kept in a small
+    // ring for the force feedback's 2 ms player, js/ffb.js)
+    c.steerT = (T - B * Math.tanh(FFBK.assist * T / B)) * U.clamp((Math.abs(vxw) - 0.4) / 0.8, 0, 1);
+    if (c.ffbBuf) c.ffbBuf[(++c.ffbN) & 15] = c.steerT;
+  }
   // how the charge is used and made (the F7 panel's 'ERS: charge and deploy logic'): deployment fades from topV (km/h)
   // over topW (Overtake: otTopV, otTopW) and reaches full at deployFull of the pedal; Overtake may drain to otFloor
   // (fading over otBand); super-clipping on a near-flat battery harvests sclipP (W) above sclipV; end-of-straight
@@ -365,7 +399,7 @@
       steer: 0, // actual front wheel angle
       ctl: { steer: 0, throttle: 0, brake: 0, steerDirect: null, drs: false },
       gear: 1, rpm: spec.rpmIdle, shiftT: 0, shiftDir: 0, revT: 0,
-      assist: Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {}),
+      assist: aidLevels(Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {})),
       compound: COMPOUNDS[opts.compound || 'M'],
       fuel: opts.fuel != null ? opts.fuel : spec.fuelMax * 0.5,
       wingDmg: 0, // 0..1 front wing damage
@@ -440,40 +474,166 @@
     return vRef / c.spec.R * gearRatio(c, gear) * 60 / (2 * Math.PI);
   }
 
-  // Grip-limited steering angle at the current speed, for human drivers.
-  function steerLimit(c) {
-    const sp = c.spec;
-    const v = Math.max(4, Math.abs(c.u));
-    const down = 0.5 * RHO * sp.ClA * v * v;
-    const aMax = sp.mu * c.assist.gripMul * (GRAV + down / (sp.mass + c.fuel));
-    const kin = Math.atan(sp.wb * aMax / (v * v));
-    // (the front tyres' own peak at their load, js tyre step w.aPk: since the peak moved with the load
-    // a light front in a slow corner peaks at three quarters of SPEC's alphaPk, and a cap from the fixed
-    // value sent keys and pads well past it, the fronts scrubbing wide)
-    const W = c.wheels, peakAlpha = W && W[0].aPk && W[1].aPk ? (W[0].aPk + W[1].aPk) / 2 : sp.alphaPk;
-    // assisted: stop short of peak front slip, which keeps the rear planted on a keyboard (all or
-    // nothing). With analogue steering (mouse, stick) the driver modulates the angle, and a cap
-    // at 60 % of the peak made every medium-speed corner understeer: the cap is the peak itself
-    // (the assisted cap was 0.6 of the peak, which pushed every mid-speed corner wide; 0.75 keeps
-    // the rear planted on keys without the understeer)
-    const capMul = sp.steerCapMul || 1;
-    const k0 = (c.assist.stability ? 0.85 : c.assist.steerAssist ? 0.85 : 1.4) * capMul;
-    const k = c.ctl.analog ? Math.max(k0, 1.0 * capMul) : k0;
-    let lim = Math.min(sp.lockF, kin + peakAlpha * k);
-    // Closed on the fronts' own slip, as a driver steers to the feel of the front: the angle the front
-    // axle is already travelling at (the steering less its tyres' slip) plus KF of their peak. The
-    // estimate above alone put the fronts at two to five times their peak in slow and fast corners
-    // alike on keys and pads, once the peak moved with the load (2026-12-01): they scrubbed wide.
-    if (W && W[0].aPk && c.ctl.steer * c.steer > 0 && Math.abs(c.u) > 8) {
-      let KF = (c.assist.stability ? 0.92 : c.assist.steerAssist ? 1.02 : c.ctl.analog ? 1.2 : 1.15) * capMul;
-      // (and unwound as a driver unwinds once the rear steps out, the steering still into the corner: a key
-      // held through a lift at speed otherwise spun the car)
-      const rS = Math.max(Math.abs(W[2].alpha || 0) / (W[2].aPk || sp.alphaPk), Math.abs(W[3].alpha || 0) / (W[3].aPk || sp.alphaPk));
-      if (rS > 1 && c.ctl.steer * (c.beta || 0) < 0) KF *= U.clamp(1.6 - 0.6 * rS, 0.3, 1);
-      const aF = (Math.abs(W[0].alpha || 0) + Math.abs(W[1].alpha || 0)) / 2;
-      lim = Math.min(lim, Math.max(0, Math.abs(c.steer) - aF) + KF * peakAlpha);
+  // ---------- steering input from keys and pads (js/game.js feeds ctl.steer through these; a wheel goes to the rack) ----------
+  // A key is on or off, so it is shaped before it reaches the car: a linear ramp toward full input followed by a
+  // first-order smoother, which together make an S-curve. A short tap only nudges the steering (a 90 ms tap at
+  // 200 km/h stays under 0.9 g, the bound LibreCorsa's keyboard tests hold), and a held key rolls smoothly onto
+  // the assist's limit. SIN.rise: seconds from centre to full input at the reference speed; ret: seconds back to
+  // centre (a driver lets go faster than he winds on); tau: the smoother's time constant (s). The rise is quicker
+  // in slow corners and slower at speed, as a driver turns in: slowK x the rate at or below slowV km/h, fastK x at
+  // or above fastV, blended geometrically over a smoothstep between (the 2026 open-wheelers' profile in
+  // LibreCorsa's keyboard-steer, numbers only: 1.3 and 0.8 at 60 and 200 km/h, rise 0.22 s). A stick is smoothed
+  // with padTau (s), so a flick reaches the car as a quick roll rather than a step.
+  // The rack itself (keys, pad, mouse and touch; never a wheel rim or the AI) turns no faster than rimRate degrees
+  // a second at the steering wheel, through the car's steering ratio (rot: the rim's rotation lock to lock that
+  // keys and pads stand for, the wheel settings' default 360 degrees; with the lock of 22.9 degrees a 7.9:1
+  // ratio, so about 2 rad/s at the road wheels; 900 deg/s is a quick driver's hands, LibreCorsa's rack limit)
+  const SIN = { rise: 0.22, ret: 0.12, tau: 0.05, slowK: 1.3, fastK: 0.8, slowV: 60, fastV: 200, padTau: 0.045, rot: 360, rimRate: 900 };
+  // keys: st {lin, out} carried between steps; key -1, 0 or 1; mul: the player's steering speed setting
+  function keySteer(st, key, speed, dt, mul) {
+    const q = U.smooth(U.clamp((speed * 3.6 - SIN.slowV) / (SIN.fastV - SIN.slowV), 0, 1));
+    const k = Math.pow(SIN.slowK, 1 - q) * Math.pow(SIN.fastK, q) * (mul || 1);
+    let lin = st.lin || 0, out = st.out != null ? st.out : st.v || 0;
+    if (key !== 0 && lin * key >= 0) lin = U.approach(lin, key, k / SIN.rise * dt);
+    else lin = U.approach(lin, 0, (mul || 1) / SIN.ret * dt);
+    out += (lin - out) * (1 - Math.exp(-dt / Math.max(1e-3, SIN.tau)));
+    if (Math.abs(out) < 1e-5 && lin === 0) out = 0;
+    st.lin = lin; st.out = st.v = out;
+    return out;
+  }
+  // a stick: x the stick's steering (-1 to 1, after its deadzone, curve and sensitivity); mul: the smoothing setting
+  function padSteer(cur, x, dt, mul) {
+    const tau = SIN.padTau * (mul == null ? 1 : mul);
+    return tau > 1e-4 ? cur + (x - cur) * (1 - Math.exp(-dt / tau)) : x;
+  }
+  // the steering ratio (steering wheel turns per road wheel turn): a wheel's own soft lock (ctl.wheelLock, degrees
+  // either way) over the car's lock, or the default rotation for keys and pads
+  function steerRatio(c) { return Math.max(3, (c.ctl.wheelLock || SIN.rot / 2) / (c.spec.lockF * 57.29578)); }
+
+  // ---------- the steering assist for keys, pads, mouse and touch (driver input only) ----------
+  // It works only on the steering the driver asks for, never on the car: the physics is the same for keys, pad,
+  // wheel and AI (until 2026-12-13 the assist also put a yaw torque on the body, which no real car has).
+  //  - full input reaches a limit, not the lock: each front wheel's own travel angle (where its contact patch is
+  //    going, from the body's sideways speed and yaw rate) plus SAS.kf* of that wheel's peak slip angle at its load
+  //    (w.aPk, exact from the tyre model, so nothing has to be learned), less its Ackermann and toe on top of the
+  //    rack. So the fronts sit just under their peak in any corner at any speed, and opposite lock opens up by
+  //    itself as the front axle's travel swings into a slide;
+  //  - a yaw-rate guard: yawing toward the steering faster than yawK x the lateral grip over the speed (the most a
+  //    car can turn steadily) shrinks the limit by yawCut x the steering angle that excess is worth;
+  //  - self-steer: with the input centred the front wheels turn toward the rear axle's direction of travel (then
+  //    the fronts only push against the rotation, as a driver catching a slide does), plus selfDamp of the yaw
+  //    rate, held to selfMax; it fades as the driver steers;
+  //  - slide catch (keys; any input with the arcade stability): with the rear sliding out past catch0 to catch1 of
+  //    its peak while the steering is into the turn, the input hands over to the self-steer until the rear grips.
+  // (an idea from LibreCorsa's steering assist, after the MIT AC-Advanced-Gamepad-Assist, numbers only)
+  const SAS = { kfKeys: 0.95, kfPad: 1.0, kfStab: 0.9, yawK: 1.1, yawCut: 2.5, self: 1, selfDamp: 0.3, selfMax: 0.35, catch0: 1.0, catch1: 1.5, stabSelf: 0.5 };
+  // the tyres' cornering grip now, over the mass (m/s^2): the fitted grip against load at each wheel's load (the
+  // classic car: its mu and load sensitivity), times the compound, temperature, wear and wet (c.grip) and the
+  // arcade grip. (Was spec.mu 1.78, the classic tyre's, on every car.)
+  function latAccMax(c) {
+    const sp = c.spec, W = c.wheels; let F = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = W[k], Fz = Math.max(0, w.Fz);
+      F += (c.v2 ? muFit(w.front ? sp.muYF : sp.muYR, Fz) / 0.972 : sp.mu * (w.front ? 1 : sp.muRear) * (1 - sp.muLoadK * (Math.max(Fz, 60) / sp.Fz0 - 1))) * Fz;
     }
-    return lim;
+    return F * c.assist.gripMul * (c.grip > 0 ? c.grip : 0.972) / (sp.mass + c.fuel);
+  }
+  // the most the rack may be turned toward side dir (+1 or -1; the input's side when left out), for human drivers
+  function steerLimit(c, dir) {
+    const sp = c.spec, W = c.wheels, ctl = c.ctl, a = c.assist, D = c.dm;
+    const d = dir || (ctl.steer < 0 ? -1 : 1), u = c.u;
+    if (!(u > 4) || !W[0].aPk) return sp.lockF; // (parking, backwards or before the first step: the full lock)
+    const KF = (a.stability ? SAS.kfStab : ctl.analog ? SAS.kfPad : SAS.kfKeys) * (sp.steerCapMul || 1);
+    let lim = sp.lockF;
+    for (let k = 0; k < 2; k++) {
+      const w = W[k];
+      if (D && D.noSteer && D.noSteer[k]) continue;
+      const th = Math.atan2(c.v + c.r * w.x, Math.max(Math.abs(u - c.r * w.y), 2.5));
+      const off = (w.dl != null ? w.dl - c.steer : 0) + sp.toeF * Math.sign(w.y) + (D && D.toe ? D.toe[k] : 0);
+      lim = Math.min(lim, d * (th - off) + KF * w.aPk);
+    }
+    // the yaw-rate guard
+    const ex = d * c.r - SAS.yawK * latAccMax(c) / u;
+    if (ex > 0) lim -= SAS.yawCut * ex * sp.wb / u;
+    // (and the full lock again as the car slows to walking pace)
+    return U.lerp(sp.lockF, U.clamp(lim, 0, sp.lockF), U.smooth((u - 4) / 4));
+  }
+  // the rack angle the assist asks for, input in (-1 to 1) from keys, pad, mouse or touch
+  function steerAssisted(c, inp) {
+    const sp = c.spec, W = c.wheels, a = c.assist, u = c.u;
+    const d = inp < 0 ? -1 : 1;
+    let x = inp, self = 0;
+    if (u > 4) {
+      const th = Math.atan2(c.v - c.r * c.lr, Math.max(Math.abs(u), 2.5)); // the rear axle's travel
+      self = U.clamp(th - SAS.selfDamp * c.r * sp.wb / u, -SAS.selfMax, SAS.selfMax) * SAS.self * U.smooth((u - 4) / 6);
+      // slide catch: the rear out past its peak, the steering still into the turn
+      if (inp !== 0 && (!c.ctl.analog || a.stability) && d * th < 0) {
+        const pkR = ((W[2].aPk || sp.alphaPk) + (W[3].aPk || sp.alphaPk)) / 2;
+        x *= 1 - U.smooth((Math.abs(th) / pkR - SAS.catch0) / (SAS.catch1 - SAS.catch0));
+      }
+    }
+    const ax = Math.abs(x), keep = a.stability ? Math.max(1 - ax, SAS.stabSelf * a.stability) : 1 - ax;
+    return U.clamp((x !== 0 ? x * steerLimit(c, d) : 0) + keep * self, -sp.lockF, sp.lockF);
+  }
+
+  // ---------- ABS and traction control: levels on one scale for every car ----------
+  // Each level is a share of the tyre's own peak slip at its load (w.kPk, w.aPk from the tyre model), so a level
+  // means the same on every car, compound and load. 0 is off. (The idea of one universal scale is LibreCorsa's,
+  // tc-levels and abs-levels; the shares here are ours, set so the old settings carry on exactly: ABS on was
+  // level 7, 0.92 of the peak braking slip at the fronts; TC 1 was level 6, the rears' combined slip at its peak,
+  // and TC 2 level 8, 0.85 of it.)
+  //  - ABS, per wheel: the brake pressure eases off over absBand (a share of the target) below the target braking
+  //    slip, and falls fast past it, as before. The rears are held to absRear of the fronts' share (a locked rear
+  //    spins the car; 0.72 of the peak until 2026-12-13 left much of their braking unused), and the fronts give up
+  //    braking slip in slow corners to keep steering (s:lowAbs). On a wet track the share counts the cornering slip
+  //    too (combined slip: the tyre's grip budget is one circle, and in the wet there is little to spare) and the
+  //    pressure comes back at absWet of its dry rate.
+  //  - TC: the engine torque is trimmed while the rears' combined slip (wheelspin and slide together) passes the
+  //    level's share, or while the rear steps out on the throttle (body slip past a level's tcBeta against the
+  //    yaw). It never cuts below tcFloor of the torque: a dead throttle out of a slide (it went to zero when the
+  //    rear stepped out until 2026-12-13) is worse than a little drive. The floor is 5 per cent: with 15, full
+  //    throttle at full lock in second gear (E:/f1/env/keypad.js at 50 to 90 km/h) still spun the car, where the
+  //    old cut to zero held it at 8 degrees; 5 holds it at 2 to 7. On a wet track the torque comes back at
+  //    tcWet of its dry rate and the share is tcWetK lower when flooded.
+  const AIDS = {
+    absShare: [0, 1.5, 1.3, 1.15, 1.05, 1.0, 0.96, 0.92, 0.88, 0.84, 0.8],
+    tcShare: [0, 2.0, 1.6, 1.35, 1.2, 1.1, 1.0, 0.93, 0.85, 0.78, 0.7],
+    absRear: 0.9, absBand: 0.163, absFloor: 0.12, absDrop: 45, absBack: 12, absWet: 0.5,
+    tcFloor: 0.05, tcCut: 12, tcBack: 5, tcWet: 0.33, tcWetK: 0.1, tcBeta6: 0.08, tcBetaStep: 0.015,
+  };
+  const ABS_ON = 7, TC_OLD = [0, 6, 8], AID_MAX = 10;
+  // the levels from an assist object, old saves included (abs true or false, tc 0, 1 or 2): absL and tcL, with the
+  // old fields kept in step for anything that reads them (abs on or off, tc 0 off)
+  function aidLevels(a) {
+    if (a.absL == null) a.absL = a.abs === true ? ABS_ON : typeof a.abs === 'number' ? U.clamp(Math.round(a.abs), 0, AID_MAX) : 0;
+    if (a.tcL == null) a.tcL = a.tc === true ? TC_OLD[1] : typeof a.tc === 'number' ? (TC_OLD[a.tc] != null ? TC_OLD[a.tc] : U.clamp(Math.round(a.tc), 0, AID_MAX)) : 0;
+    a.abs = a.absL > 0; a.tc = a.tcL;
+    return a;
+  }
+  // one wheel's ABS (sx: braking slip over its peak, sy: cornering slip over its peak). With ABS off the pressure
+  // share is still worked out at level 7 for the brake-by-wire's regeneration on the rears, as before.
+  function absWheel(c, w, sx, sy, brake, lowK, dt) {
+    if (!(brake > 0.05)) { w.bmod = Math.min(1, w.bmod + 7 * dt); return; }
+    const sp = c.spec, L = c.assist.absL > 0 ? Math.min(AID_MAX, c.assist.absL | 0) : ABS_ON, wet = U.clamp((c.wetness || 0) / 0.3, 0, 1);
+    // (in a slow corner the fronts are turning too, so they give up braking slip to keep steering)
+    let lim = AIDS.absShare[L] * (w.front ? 1 - sp.lowAbs * lowK * Math.min(1, Math.abs(sy)) : AIDS.absRear);
+    if (wet > 0) lim = Math.sqrt(Math.max(0.09 * lim * lim, lim * lim - wet * sy * sy));
+    const start = lim * (1 - AIDS.absBand);
+    const target = U.clamp(1 - (sx - start) / (lim - start) * 0.6 - Math.max(0, sx - lim) * 3, AIDS.absFloor, 1);
+    w.bmod += (target - w.bmod) * Math.min(1, (target < w.bmod ? AIDS.absDrop : AIDS.absBack * (1 - (1 - AIDS.absWet) * wet)) * dt);
+  }
+  // the traction control's torque share (c.tcMod), after the tyre step
+  function tcUpdate(c, dt) {
+    const sp = c.spec, W = c.wheels, L = Math.min(AID_MAX, c.assist.tcL | 0), wet = U.clamp((c.wetness || 0) / 0.3, 0, 1);
+    if (!(L > 0)) { c.tcMod = Math.min(1, c.tcMod + AIDS.tcBack * dt); return; }
+    // (the rear tyres' combined slip, wheelspin and sideways slide together: on wheelspin alone full lock and full
+    // throttle at 60 to 90 km/h spun the car, the power pushing a rear already near its cornering limit past it)
+    const comb = w => Math.hypot(Math.max(0, w.kappa) / (w.kPk || sp.kappaPk), (w.alpha || 0) / (w.aPk || sp.alphaPk));
+    const over = Math.max(comb(W[2]), comb(W[3])) > AIDS.tcShare[L] * (1 - AIDS.tcWetK * wet);
+    // (and a rear stepping out: body slip growing on the throttle)
+    const stepping = Math.abs(c.beta || 0) > Math.max(0.02, AIDS.tcBeta6 - AIDS.tcBetaStep * (L - 6)) && (c.beta || 0) * (c.r || 0) < 0;
+    if (over || stepping) c.tcMod = Math.max(AIDS.tcFloor, c.tcMod - AIDS.tcCut * dt);
+    else c.tcMod = Math.min(1, c.tcMod + AIDS.tcBack * (1 - (1 - AIDS.tcWet) * wet) * dt);
   }
 
   let SHIFT_T = 0.045; // (s: a gear change)
@@ -518,27 +678,14 @@
     // --- steering ---
     let target;
     if (ctl.steerDirect != null) target = U.clamp(ctl.steerDirect, -sp.lockF, sp.lockF);
-    else {
-      // Opposite lock is never capped short of the slide: steering into a slide on keys, pad or
-      // touch may go as far as the car's body slip plus the tyre's peak, so a rear that steps out
-      // can be caught (the grip cap held it to a few degrees, and the car spun with full opposite lock)
-      // (only once the rear is past its peak, a real slide: a slow corner's own body slip, the front
-      // running wide of the rear by the geometry alone, met the old test and wound the steering on to
-      // full lock, the fronts scrubbing at four or five times their peak, 2026-12-01)
-      // (only with steering assist or stability on: with both off the keys, pad and touch reach the full lock at
-      // any speed, as a wheel does; the speed-based cap applied with the assist off too until 2026-12-02, owner)
-      let lim = a.steerAssist || a.stability ? steerLimit(c) : sp.lockF;
-      const beta = c.beta || 0, rSlide = Math.max(Math.abs(W[2].alpha || 0) / (W[2].aPk || sp.alphaPk), Math.abs(W[3].alpha || 0) / (W[3].aPk || sp.alphaPk));
-      if (ctl.steer * beta > 0 && Math.abs(beta) > 0.03 && speed > 8 && rSlide > 1) lim = Math.max(lim, Math.min(sp.lockF, Math.abs(beta) + sp.alphaPk));
-      target = ctl.steer * lim;
-    }
-    if (a.stability > 0 && speed > 8 && ctl.steerDirect == null) {
-      const beta = Math.atan2(c.v, Math.abs(c.u));
-      target += beta * 0.7 * a.stability;
-    }
+    // keys, pad, mouse and touch through the steering assist; with steering assist and stability both off they reach
+    // the full lock at any speed, as a wheel does (owner, 2026-12-02)
+    else target = a.steerAssist || a.stability ? steerAssisted(c, ctl.steer) : ctl.steer * sp.lockF;
     // (the low speed factor is the quicker turn-in of a human on keys, pad or touch; direct steering already has it)
     const quick = ctl.steerDirect != null ? 1.6 : U.lerp(sp.steerRateLow, 1, U.clamp((speed - sp.lowV0) / (sp.lowV1 - sp.lowV0), 0, 1));
-    const rate = (Math.abs(target) < Math.abs(c.steer) ? 3.2 : 2.2) * quick * (sp.steerRateMul || 1);
+    let rate = (Math.abs(target) < Math.abs(c.steer) ? 3.2 : 2.2) * quick * (sp.steerRateMul || 1);
+    // (keys, pad, mouse and touch: the rack's own rate, a driver's hands at the rim through the steering ratio)
+    if (ctl.steerDirect == null) rate = Math.min(rate, SIN.rimRate / 57.29578 / steerRatio(c));
     c.steer = U.approach(c.steer, target, rate * dt);
 
     // --- gearbox ---
@@ -761,7 +908,7 @@
     c.harvCap = harvestCap(c, tr); // (read by the HUD)
     c.deploy = Pk > 0 ? Pk / sp.kMax : 0; c.harvest = regenP > 0 || Pk < 0 ? 1 : 0;
     // traction control trims engine torque when the rears slip past the peak
-    if (a.tc > 0 && Tengine > 0) Tengine *= c.tcMod;
+    if (a.tcL > 0 && Tengine > 0) Tengine *= c.tcMod;
     // limited-slip differential: a clutch pack resists speed difference up to a locking torque
     const Tlock = sp.diffPre + (Tengine >= 0 ? sp.diffPower : sp.diffCoast) * Math.abs(Tengine);
     const Tbias = U.clamp(sp.diffK * (W[2].omega - W[3].omega), -Tlock, Tlock);
@@ -843,7 +990,7 @@
       // contact patch velocity in the wheel frame
       const vxb = c.u - c.r * w.y, vyb = c.v + c.r * w.x;
       let vxw = vxb, vyw = vyb;
-      const toe = (D ? (D.toe ? D.toe[k] : D.p[F1.Damage.CORNER[k]] * 0.07 * D.toeSign[k]) : 0) + (w.front ? sp.toeF : -sp.toeR) * Math.sign(w.y) + (w.front && sp.toeGain ? sp.toeGain * c.steer * Math.max(0, 1 - Math.abs(c.steer) / 0.15) : 0);
+      const toe = (D ? (D.toe ? D.toe[k] : D.p[F1.Damage.CORNER[k]] * 0.07 * D.toeSign[k]) : 0) + (w.front ? sp.toeF : -sp.toeR) * Math.sign(w.y);
       let cw = w.front ? Math.cos(w.dl) : cs, sw = w.front ? Math.sin(w.dl) : ss;
       // a wheel whose track rod (or toe link) has broken is no longer held: it swivels freely on its
       // upright and trails the way that corner is going, so it takes no side load and no steering;
@@ -892,37 +1039,17 @@
       if (D && D.puncture[k]) fx -= FLAT_ROLL * Fz * Math.sign(vxw) * Math.min(1, Math.abs(vxw)); // a flat tyre's carcass flexing
       // ABS and TC controllers act on slip, like the real systems
       const over = w.kappa / kPk;
-      // ABS as a slip controller: pressure eases off in proportion as the slip approaches the
-      // peak, before the wheel overshoots into a lock (rears held shorter, to keep side grip)
-      if (brake > 0.05) {
-        // (in a slow corner the fronts are turning too, so they give up braking slip to keep steering)
-        const lim = (w.front ? 0.92 : 0.72) * (w.front ? 1 - sp.lowAbs * lowK * Math.min(1, Math.abs(tanA) / tPk) : 1), start = lim - 0.15;
-        const target = U.clamp(1 - (-over - start) / (lim - start) * 0.6 - Math.max(0, -over - lim) * 3, 0.12, 1);
-        w.bmod += (target - w.bmod) * Math.min(1, (target < w.bmod ? 45 : 12) * dt);
-      } else w.bmod = Math.min(1, w.bmod + 7 * dt);
+      absWheel(c, w, -over, tanA / tPk, brake, lowK, dt); // (ABS, by level: absWheel)
       w.lock = U.clamp((-over - 1.05) * 2, 0, 1);
       w.spin = U.clamp((over - 1.05) * 2, 0, 1);
       w.slide = U.clamp((TF[2] - 1.0) * 1.5, 0, 1);
       w.use = TF[2]; // (how much of the tyre's grip is in use, 1 at the peak: read by the AI, no effect here)
       w.Fx = fx; w.Fy = fy;
-      // Steering torque (force feedback): each front wheel's moment about its kingpin. The cornering force acts
-      // behind the contact centre by the pneumatic trail, which is about a sixth of the contact patch (so grows
-      // as the square root of the load) and shrinks as the tyre nears its peak, reaching nothing a little past
-      // it (FFBK.slide of the peak slip) and going slightly negative sliding (FFBK.tneg): the wheel goes light
-      // before the front lets go, which is what a driver feels. The caster puts the contact patch a further
-      // mechanical trail behind the kingpin (the whole force, camber thrust included); braking and drive forces
-      // act at the scrub radius outboard of it (a locked or spinning wheel tugs the rim); and the kingpin's
-      // lean and caster lift the car as the wheels turn, a centring that grows with load. In N m at the wheel.
+      // Steering torque (force feedback): each front wheel's moment about its kingpin (kingpinMoment), and the
+      // column through the steering ratio and the power steering (columnTorque)
       if (k < 2) {
-        const t0 = FFBK.trail * Math.sqrt(Fz / 5000), tp = t0 * Math.max(FFBK.tneg, 1 - TF[2] / FFBK.slide);
-        w.mk = -(tp * TF[1] + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0);
-        // the column: both kingpins through the steering ratio, less the power steering's share (N m at the driver's hands)
-        if (k === 1) {
-          // (slip terms fade out at walking pace, where the slip angles mean nothing; every step's value is kept in
-          // a small ring for the force feedback's 2 ms player, js/ffb.js)
-          c.steerT = (W[0].mk + w.mk) / FFBK.ratio * (1 - FFBK.assist) * U.clamp((Math.abs(vxw) - 0.4) / 0.8, 0, 1);
-          if (c.ffbBuf) c.ffbBuf[(++c.ffbN) & 15] = c.steerT;
-        }
+        w.mk = kingpinMoment(w, Fz, TF[1], fy, fx, TF[2]);
+        if (k === 1) columnTorque(c, W, vxw);
       }
       latSlipSum += Math.abs(vyw);
       longSlipSum += Math.abs(w.kappa) * Math.abs(vxw);
@@ -979,16 +1106,7 @@
       // carbon brakes: heat from braking power, cooled by airflow
       w.brakeT += (Tb * Math.abs(w.omega) / 1100 - (0.5 + 0.07 * speed) * (w.brakeT - 60) * 0.011) * dt;
     }
-    // traction control: trim engine torque while the rears are over the slip peak
-    // Traction control reads the rear tyres' combined slip, wheelspin and sideways slide together:
-    // on wheelspin alone it let full lock and full throttle at 60 to 90 km/h spin the car, the
-    // power pushing a rear already near its cornering limit past it without the wheels spinning
-    const comb = w => Math.hypot(Math.max(0, w.kappa) / (w.kPk || sp.kappaPk), (w.alpha || 0) / (w.aPk || sp.alphaPk));
-    const rearOver = Math.max(comb(W[2]), comb(W[3]));
-    // (and a rear stepping out: body slip growing on the throttle)
-    const stepping = Math.abs(c.beta || 0) > (a.tc > 1 ? 0.05 : 0.08) && (c.beta || 0) * (c.r || 0) < 0;
-    if (a.tc > 0 && (rearOver > (a.tc > 1 ? 0.85 : 1.0) || stepping)) c.tcMod = Math.max(stepping ? 0 : 0.15, c.tcMod - 12 * dt);
-    else c.tcMod = Math.min(1, c.tcMod + 5 * dt);
+    tcUpdate(c, dt); // (traction control, by level)
     // axle slide, weighted by load: a light inside wheel spinning up over a kerb or on exit
     // is not the car sliding; the loaded tyres are what hold it
     const axleSlide = (a2, b2) => (a2.slide * a2.Fz + b2.slide * b2.Fz) / Math.max(1, a2.Fz + b2.Fz);
@@ -1021,19 +1139,6 @@
     }
     const gxW = -GRAV * (grade * tx + bank * nx), gyW = -GRAV * (grade * ty + bank * ny);
     Fx += m * (gxW * ch + gyW * sh); Fy += m * (-gxW * sh + gyW * ch);
-    // steering assist on keys, pad or touch: a mild damper on yaw beyond what the steering asks for,
-    // only while the car rotates faster than that (oversteer). On/off keys cannot meter the steering
-    // a rear slide needs; a wheel can, and gets none of this.
-    if (a.steerAssist && !(a.stability > 0) && ctl.steerDirect == null && speed > 5) {
-      const rKin = c.u * Math.tan(c.steer) / sp.wb, over = c.r - rKin;
-      if (over * c.r > 0) Mz -= over * sp.Iz * 0.6;
-    }
-    // arcade stability: yaw damping beyond what the steering asks for
-    if (a.stability > 0 && speed > 5) {
-      const rKin = c.u * Math.tan(c.steer) / sp.wb;
-      Mz -= (c.r - rKin) * sp.Iz * 2.4 * a.stability;
-    }
-
     // --- vertical model: heave, pitch and roll on the suspension ---
     const Fs = FzF + FzR + floorF;
     const aRoad = uT * uT * tr.ddz[i0]; // the road curving up (compression) or away (crest)
@@ -1104,7 +1209,7 @@
   // moves as a delta on top of each car's own (team and garage setup kept); a global moves for every car. sc is the
   // panel's unit against the engine's (57.3: radians shown in degrees, 100: shares in per cent, 1000: m in mm).
   // (2026-12-13, owner: "add ALL physics parameters to the f7 tab")
-  const GOBJ = { E2, FFBK, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
+  const GOBJ = { E2, FFBK, SIN, SAS, AIDS, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
   const GSCAL = {
     RHO: [() => RHO, v => { RHO = v; }], GRAV: [() => GRAV, v => { GRAV = v; }],
     BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }],
@@ -1114,7 +1219,7 @@
     TBULK: [() => TBULK, v => { TBULK = v; }], REAR_AERO: [() => REAR_AERO, v => { REAR_AERO = v; }],
     CAMBER_THRUST: [() => CAMBER_THRUST, v => { CAMBER_THRUST = v; }], BRAKE_TO_TYRE: [() => BRAKE_TO_TYRE, v => { BRAKE_TO_TYRE = v; }],
     CAM_OPT_F: [() => CAM_OPT_F, v => { CAM_OPT_F = v; }], CAM_OPT_R: [() => CAM_OPT_R, v => { CAM_OPT_R = v; }],
-    CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }],
+    CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }], COMPLY: [() => COMPLY, v => { COMPLY = v; }],
     MIG_V0: [() => MIG_V0, v => { MIG_V0 = v; }], MIG_V1: [() => MIG_V1, v => { MIG_V1 = v; }],
     TREAD_CAM: [() => TREAD_CAM, v => { TREAD_CAM = v; }], TREAD_FY: [() => TREAD_FY, v => { TREAD_FY = v; }], TREAD_SPREAD: [() => TREAD_SPREAD, v => { TREAD_SPREAD = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
@@ -1233,6 +1338,7 @@
     add(g, 'g:KPI', 'Kingpin inclination (deg)', 0, 25, 0.1);
     add(g, 'g:TRAIL', 'Mechanical trail / jacking (mm)', 0, 80, 0.5, 1000);
     add(g, 'g:ACKER', 'Ackermann (share of true; below 0 anti)', -1, 1, 0.01);
+    add(g, 'g:COMPLY', 'Steering compliance (deg per kN of side force)', 0, 0.3, 0.005, 57.29578 * 1000);
     add(g, 's:lowV0', 'Slow-corner aids: full below (km/h)', 20, 200, 1, 3.6);
     add(g, 's:lowV1', 'Slow-corner aids: gone above (km/h)', 40, 260, 1, 3.6);
     add(g, 's:turnV1', 'Slow-corner front bite: gone above (km/h)', 60, 300, 1, 3.6);
@@ -1265,7 +1371,6 @@
     add(g, 's:camberGain', 'Camber gain with body roll (deg per deg)', 0, 2, 0.01);
     add(g, 's:toeF', 'Front toe (deg, + out)', -1, 1, 0.01, D);
     add(g, 's:toeR', 'Rear toe (deg, + in)', -1, 1, 0.01, D);
-    add(g, 's:toeGain', 'Toe effect on wear and heat (x)', 0, 3, 0.01);
     add(g, 'g:CAM_OPT_F', 'Earlier model: best front camber for grip (deg)', -5, 0, 0.05);
     add(g, 'g:CAM_OPT_R', 'Earlier model: best rear camber for grip (deg)', -5, 0, 0.05);
     g = 'Tyres: temperature, wear, graining';
@@ -1308,12 +1413,12 @@
       if (p.dig != null) add(gg, 'g:SURF.' + i + '.dig', 'Ploughing drag on a sideways wheel (share of load)', 0, 1, 0.005);
     });
     g = 'Earlier (classic) tyre model and helpers';
-    add(g, 's:mu', 'Base grip \u03bc (also the steering assist\u2019s grip estimate)', 1, 2.6, 0.005);
+    add(g, 's:mu', 'Base grip \u03bc (classic car; also its steering assist grip)', 1, 2.6, 0.005);
     add(g, 's:muLoadK', 'Load sensitivity', 0, 0.4, 0.002);
     add(g, 's:Fz0', 'Load sensitivity reference load (N)', 1000, 10000, 50);
     add(g, 's:muX', 'Braking/traction grip against cornering (x)', 0.7, 1.4, 0.005);
     add(g, 's:muRear', 'Rear grip (x front)', 0.8, 1.3, 0.005);
-    add(g, 's:alphaPk', 'Peak slip angle (deg; also the steering assist\u2019s estimate)', 3, 12, 0.05, D);
+    add(g, 's:alphaPk', 'Peak slip angle (deg)', 3, 12, 0.05, D);
     add(g, 's:relax', 'Relaxation length (m)', 0.05, 1, 0.005);
     add(g, 'g:CAMBER_THRUST', 'Camber thrust (share of load per rad)', 0, 1.5, 0.01);
     add(g, 'g:MF_X.C', 'Force curve C, braking/traction', 1, 2, 0.01);
@@ -1329,13 +1434,53 @@
     add(g, 'g:FLAT_ROLL', 'Flat tyre rolling resistance (share of load)', 0, 0.3, 0.002);
     g = 'Steering torque (force feedback source)';
     add(g, 'g:FFBK.trail', 'Pneumatic trail at 5 kN load (mm)', 0, 100, 0.5, 1000);
-    add(g, 'g:FFBK.slide', 'Pneumatic trail gone at this share of peak slip', 0.6, 3, 0.01);
-    add(g, 'g:FFBK.tneg', 'Pneumatic trail floor when sliding (share; below 0 pulls in)', -0.5, 0.3, 0.01);
+    add(g, 'g:FFBK.slide', 'Pneumatic trail fully gone at this share of peak slip', 0.5, 3, 0.01);
+    add(g, 'g:FFBK.tneg', 'Pneumatic trail when sliding (share; below 0 pulls in)', -0.6, 0.3, 0.01);
     add(g, 'g:FFBK.mech', 'Mechanical (caster) trail (mm)', 0, 80, 0.5, 1000);
     add(g, 'g:FFBK.scrub', 'Scrub radius (mm; braking and drive tug)', -40, 60, 0.5, 1000);
     add(g, 'g:FFBK.jack', 'Kingpin and caster weight centring (mm)', 0, 60, 0.5, 1000);
-    add(g, 'g:FFBK.ratio', 'Steering ratio (steering wheel turns per road wheel turn)', 3, 20, 0.1);
-    add(g, 'g:FFBK.assist', 'Power steering assist (share taken off the driver)', 0, 0.95, 0.01);
+    add(g, 'g:FFBK.ratio', 'Steering ratio override (0 = the wheel rotation over the lock)', 0, 20, 0.1);
+    add(g, 'g:FFBK.assist', 'Power steering: share of the effort it takes at low force', 0, 0.95, 0.01);
+    add(g, 'g:FFBK.boost', 'Power steering: most it can take off (Nm at the rim)', 1, 80, 0.5);
+    g = 'Assists: ABS and traction control levels';
+    for (let i = 1; i < AIDS.absShare.length; i++) add(g, 'g:AIDS.absShare.' + i, 'ABS level ' + i + ': braking slip allowed (share of peak)', 0.3, 2.5, 0.01);
+    for (let i = 1; i < AIDS.tcShare.length; i++) add(g, 'g:AIDS.tcShare.' + i, 'TC level ' + i + ': rear slip allowed (share of peak)', 0.3, 3, 0.01);
+    add(g, 'g:AIDS.absRear', 'ABS: rears held to (x the fronts\u2019 share)', 0.5, 1.2, 0.01);
+    add(g, 'g:AIDS.absBand', 'ABS: pressure starts easing this far below the target (share)', 0.02, 0.5, 0.005);
+    add(g, 'g:AIDS.absFloor', 'ABS: least brake pressure kept (share)', 0, 0.6, 0.01);
+    add(g, 'g:AIDS.absDrop', 'ABS: pressure release rate (per s)', 5, 200, 1);
+    add(g, 'g:AIDS.absBack', 'ABS: pressure reapply rate (per s)', 1, 80, 0.5);
+    add(g, 'g:AIDS.absWet', 'ABS: reapply rate on a wet track (x dry)', 0.1, 1, 0.01);
+    add(g, 'g:AIDS.tcFloor', 'TC: least engine torque kept (share)', 0, 0.8, 0.01);
+    add(g, 'g:AIDS.tcCut', 'TC: torque cut rate (per s)', 1, 60, 0.5);
+    add(g, 'g:AIDS.tcBack', 'TC: torque return rate (per s)', 0.5, 30, 0.1);
+    add(g, 'g:AIDS.tcWet', 'TC: torque return on a wet track (x dry)', 0.1, 1, 0.01);
+    add(g, 'g:AIDS.tcWetK', 'TC: slip allowed tightened when flooded (share)', 0, 0.5, 0.01);
+    add(g, 'g:AIDS.tcBeta6', 'TC: body slip that counts as stepping out, level 6 (deg)', 0.5, 15, 0.1, D);
+    add(g, 'g:AIDS.tcBetaStep', 'TC: that body slip smaller per level above 6 (deg)', 0, 3, 0.05, D);
+    g = 'Steering assist (keys, pad, mouse, touch)';
+    add(g, 'g:SAS.kfKeys', 'Keys: front slip at full input (share of peak)', 0.5, 1.5, 0.01);
+    add(g, 'g:SAS.kfPad', 'Stick, mouse, touch: front slip at full input (share of peak)', 0.5, 1.5, 0.01);
+    add(g, 'g:SAS.kfStab', 'Arcade stability: front slip at full input (share of peak)', 0.5, 1.5, 0.01);
+    add(g, 'g:SAS.yawK', 'Yaw guard: allowed yaw rate (x steady-state grip limit)', 0.8, 2, 0.01);
+    add(g, 'g:SAS.yawCut', 'Yaw guard: steering taken off per unit of excess (x)', 0, 8, 0.05);
+    add(g, 'g:SAS.self', 'Self-steer toward the rear axle\u2019s travel (x)', 0, 2, 0.01);
+    add(g, 'g:SAS.selfDamp', 'Self-steer: yaw damping (share of yaw rate x wheelbase / speed)', 0, 2, 0.01);
+    add(g, 'g:SAS.selfMax', 'Self-steer: most angle (deg)', 0, 30, 0.1, D);
+    add(g, 'g:SAS.catch0', 'Slide catch: starts at rear slip (x its peak)', 0.5, 3, 0.01);
+    add(g, 'g:SAS.catch1', 'Slide catch: full at rear slip (x its peak)', 0.6, 4, 0.01);
+    add(g, 'g:SAS.stabSelf', 'Arcade stability: self-steer kept at full input (share)', 0, 1, 0.01);
+    g = 'Steering input (keys, pad, rack)';
+    add(g, 'g:SIN.rise', 'Key: centre to full input (s, at the reference speed)', 0.05, 0.8, 0.005);
+    add(g, 'g:SIN.ret', 'Key: back to centre on release (s)', 0.03, 0.5, 0.005);
+    add(g, 'g:SIN.tau', 'Key: S-curve smoothing time (s)', 0, 0.2, 0.002);
+    add(g, 'g:SIN.slowK', 'Key: turn-in quicker in slow corners (x rate)', 0.5, 2.5, 0.01);
+    add(g, 'g:SIN.fastK', 'Key: turn-in slower at speed (x rate)', 0.3, 1.5, 0.01);
+    add(g, 'g:SIN.slowV', 'Key: slow-corner rate up to (km/h)', 20, 150, 1);
+    add(g, 'g:SIN.fastV', 'Key: high-speed rate from (km/h)', 100, 320, 1);
+    add(g, 'g:SIN.padTau', 'Stick: smoothing time (s)', 0, 0.2, 0.002);
+    add(g, 'g:SIN.rot', 'Keys and pad: steering wheel rotation they stand for (deg lock to lock)', 180, 1080, 10);
+    add(g, 'g:SIN.rimRate', 'Keys and pad: fastest rack, as hands at the rim (deg/s)', 200, 2500, 10);
     g = 'World';
     add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
     add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
@@ -1456,5 +1601,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);
