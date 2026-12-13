@@ -24,7 +24,7 @@ const floor = s => { const c = make(s, 70); const v = 70; let dn = 0, n = 0, bot
 // neutral can simply spin, which says nothing about the gradient)
 const steady = s => { const c = make(s, 42); let r = 0; run(c, 4, (q, t) => { const e = 42 - q.u; q.ctl.throttle = U.clamp(0.3 + e * 0.5, 0, 1); q.ctl.brake = 0; q.ctl.steerDirect = 0.045; if (t > 3) r = Math.abs(q.r); }); return r; };
 const turnIn = s => { const c = make(s, 45); let r = 0; run(c, 0.5, (q, t) => { q.ctl.throttle = 0.25; q.ctl.steerDirect = 0.05; if (t > 0.05 && t < 0.2) r = Math.max(r, Math.abs(q.r)); }); return r; };
-const scrub = s => { const c = make(s, 60); run(c, 40, (q, t) => { const e = 60 - q.u; q.ctl.throttle = U.clamp(0.3 + e * 0.5, 0, 1); q.ctl.brake = 0; q.ctl.steerDirect = 0.012 * Math.sin(t * 1.3); }); return [(c.wheels[0].wear + c.wheels[1].wear) / 2, (c.wheels[2].wear + c.wheels[3].wear) / 2, c.wheels[0].tS, c.wheels[2].tS]; };
+const scrub = s => { const c = make(s, 60); run(c, 40, (q, t) => { const e = 60 - q.u; q.ctl.throttle = U.clamp(0.3 + e * 0.5, 0, 1); q.ctl.brake = 0; q.ctl.steerDirect = 0.012 * Math.sin(t * 1.3); }); return [(c.wheels[0].wear + c.wheels[1].wear) / 2, (c.wheels[2].wear + c.wheels[3].wear) / 2, c.wheels[0].tS, c.wheels[2].tS, (c.wheels[0].wz[0] + c.wheels[1].wz[0]) / 2]; };
 const traction = s => { const c = make(s, 20, { tc: 0, autoGear: false }); c.gear = 3; let spin = 0, n = 0; run(c, 1.2, (q, t) => { q.ctl.throttle = 1; q.ctl.brake = 0; q.ctl.steerDirect = 0.09; if (t > 0.2) { spin += Math.abs(q.wheels[2].omega - q.wheels[3].omega); n++; } }); return [c.u, spin / n]; };
 const coast = s => { const c = make(s, 45); let spin = 0, n = 0; run(c, 1.2, (q, t) => { q.ctl.throttle = 0; q.ctl.brake = 0; q.ctl.steerDirect = 0.05; if (t > 0.3) { spin += Math.abs(q.wheels[2].omega - q.wheels[3].omega); n++; } }); return spin / n; };
 
@@ -62,7 +62,8 @@ check('stiffer rear bar: less understeer', r0, steady({ arR: 21 }), (a, b) => b 
 const sc = scrub(null), scT = scrub({ toeF: 0.45, toeR: 0.45 }), scC = scrub({ camF: -3.5, camR: -2.2 });
 check('toe: front tyres wear faster', sc[0], scT[0], (a, b) => b > a);
 check('toe: rear tyres run hotter', sc[3], scT[3], (a, b) => b > a);
-check('more camber: front wear up', sc[0], scC[0], (a, b) => b > a);
+// (camber wears the inner shoulder: the car model's tread strips, w.wz[0], not a setup multiplier)
+check('more camber: front inner shoulder wears more', sc[4] * 1e3, scC[4] * 1e3, (a, b) => b > a);
 const tr0 = traction({ dOn: 20 }), tr1 = traction({ dOn: 100 });
 check('diff on throttle up: rears held together', tr0[1], tr1[1], (a, b) => b < a);
 check('diff off throttle up: rears held on a lift', coast({ dOff: 15 }), coast({ dOff: 90 }), (a, b) => b < a);

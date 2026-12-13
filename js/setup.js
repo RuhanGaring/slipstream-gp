@@ -82,9 +82,11 @@
     // toe holds the front tyres out of the soft zone a tyre has around zero slip, so the first
     // degrees of lock bite sooner: a small gain on the steering that fades as the lock goes on
     out.toeGain = 0.5 * (s.toeF - BASE.toeF);
-    // a tyre run at more camber rides on its inner shoulder: hotter and quicker to wear
-    out.wearF = 1 + 0.22 * (BASE.camF - s.camF) + 0.8 * Math.abs(s.toeF - BASE.toeF);
-    out.wearR = 1 + 0.22 * (BASE.camR - s.camR) + 0.8 * Math.abs(s.toeR - BASE.toeR);
+    // toe scrubs the tyres: hotter and quicker to wear. (Camber's own effect, the tyre riding on its inner
+    // shoulder, hotter there and quicker to wear it, comes out of the car model's three tread strips since
+    // 2026-12-13; the flat 22 per cent more wear per degree that stood in for it here is gone.)
+    out.wearF = 1 + 0.8 * Math.abs(s.toeF - BASE.toeF);
+    out.wearR = 1 + 0.8 * Math.abs(s.toeR - BASE.toeR);
     out.brakeMax = sp.brakeMax * s.bP / 100; out.brakeBias = s.bB / 100;
     // left and right set apart; the model's window sits at the base hot pressure
     out.pCold = [toCold(s.pFL), toCold(s.pFR), toCold(s.pRL), toCold(s.pRR)];

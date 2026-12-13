@@ -284,7 +284,12 @@
   // and RELAX_V0 (m/s) keeps a slow wheel's lag finite (as before)
   let RELAX_FZ = 4000, RELAX_PTY2 = 2, RELAX_SMALL = 2, RELAX_V0 = 3;
   let CAM_V0 = 3; // (m/s: the overhaul's camber thrust fades in over the first CAM_V0 of rolling)
-  let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
+  let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45, TREAD_CROWN = 0.04, TREAD_COND = 0.17;
+  // wear per joule of sliding work (x the compound's and the setup's factors), its growth per degree over the
+  // window, and its floor share on a cold tyre
+  let WEAR_K = 1.8e-8, WEAR_T = 0.02, WEAR_T_LO = 0.75;
+  // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
+  function wearGrip(z) { return z > 0.7 ? 1 - 0.09 * z - 1.4 * (z - 0.7) * (z - 0.7) : 1 - 0.09 * z; }
   let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
   const SURF_PROPS = [];
@@ -403,7 +408,7 @@
       const front = k < 2;
       c.wheels.push({
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
-        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
+        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, tz: [85, 85, 85], tp: [1 / 3, 1 / 3, 1 / 3], use: 0, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
         brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0, mk: 0,
       });
@@ -424,7 +429,7 @@
     c.zh = c.zhv = c.pitch = c.pitchv = c.roll = c.rollv = 0;
   }
 
-  function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; }
+  function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; if (w.tz) w.tz[0] = w.tz[1] = w.tz[2] = t; else w.tz = [t, t, t]; }
   // wheels rolling at the car's speed (after the car is moved or launched by code)
   function syncWheels(c) { const u = c.vx * Math.cos(c.h) + c.vy * Math.sin(c.h); for (const w of c.wheels) { w.omega = u / c.spec.R; w.kappa = 0; } }
 
@@ -833,9 +838,14 @@
       let condF = 1;
       if (tyreSim) {
         const cp = c.compound;
-        const fT = (c.v2 ? tempGrip2 : tempGrip)(TBULK * w.tC + (1 - TBULK) * w.tS - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
-        let fW = 1 - 0.09 * w.wear;
-        if (w.wear > 0.7) fW -= 1.4 * (w.wear - 0.7) * (w.wear - 0.7);
+        // the three tread strips (inner shoulder, middle, outer shoulder), each weighted by its share of the
+        // contact pressure (w.tp, set in the thermal model below from camber, side force and pressure): the
+        // surface temperature the grip reads is the pressed strips', and the wear grip each strip's own, so
+        // the strip the camber leans on reaches the wear cliff first. (The window is flat over a few degrees,
+        // so the grip of the weighted temperature stands in for the weighted grip of the three.)
+        const tz = w.tz || (w.tz = [w.tS, w.tS, w.tS]), tp = w.tp || (w.tp = [1 / 3, 1 / 3, 1 / 3]), wz = w.wz || (w.wz = [w.wear, w.wear, w.wear]);
+        const fT = (c.v2 ? tempGrip2 : tempGrip)(TBULK * w.tC + (1 - TBULK) * (tp[0] * tz[0] + tp[1] * tz[1] + tp[2] * tz[2]) - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
+        const fW = tp[0] * wearGrip(wz[0]) + tp[1] * wearGrip(wz[1]) + tp[2] * wearGrip(wz[2]);
         const pOpt = w.front ? sp.pOptF : sp.pOptR;
         const fP = 1 - 0.003 * (w.press - pOpt) * (w.press - pOpt);
         const wg = wetT > 0 ? wetGrip(cp, wetT) : 1;
@@ -1000,7 +1010,25 @@
         const warm = w.temp < topt ? c.compound.warm : 1;
         const amb = c.ambient || 32;
         const hK = w.front ? 1 : c.v2 ? sp.heatFlexR : 1 - REAR_AERO * U.clamp(downR / 2 / Math.max(Fz, 1), 0, 1), hS = c.v2 && !w.front ? sp.heatSlipR : 1;
-        w.tS += ((pSlip * wearK / 4200 * hS + flex * 5e-6 * hK) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
+        // Three tread strips (w.tz: inner shoulder, middle, outer shoulder surface temperatures; w.tS their
+        // mean). The contact pressure across the tread (w.tp, shares summing to 1) is a Gaussian about a centre
+        // b (-1 the inner edge, +1 the outer): negative camber leans the tyre onto its inner shoulder (TREAD_CAM
+        // per degree), the cornering force rolls the tread toward the outer shoulder of a loaded tyre (TREAD_FY
+        // per unit of grip used sideways), and pressure over the optimum crowns the middle (TREAD_CROWN per psi).
+        // The sliding heat goes into each strip by its share, the flexing heat evenly; each strip cools to the
+        // air and passes heat to the core, and a little sideways to its neighbours (TREAD_COND per second: the
+        // ratio of band-to-band to surface-to-bulk conductance in multi-band tyre models, about a fifth).
+        const tz = w.tz, tp = w.tp, t0 = tz[0], t1 = tz[1], t2 = tz[2];
+        const fyIn = -fy * Math.sign(w.y), useY = Fz > 50 ? U.clamp(fyIn / Math.max(1, mu * Fz), -1, 1) : 0;
+        const b = U.clamp(TREAD_CAM * w.camber + TREAD_FY * useY, -1, 1);
+        const pOptW = w.front ? sp.pOptF : sp.pOptR, crown = U.clamp(1 + TREAD_CROWN * (w.press - pOptW), 0.5, 2);
+        const g0 = Math.exp(-(b + 1) * (b + 1) / TREAD_SPREAD), g1 = Math.exp(-b * b / TREAD_SPREAD) * crown, g2 = Math.exp(-(b - 1) * (b - 1) / TREAD_SPREAD), gn = 1 / (g0 + g1 + g2);
+        tp[0] = g0 * gn; tp[1] = g1 * gn; tp[2] = g2 * gn;
+        const qS = 3 * pSlip * wearK / 4200 * hS * warm, qF = flex * 5e-6 * hK * warm, cool = 0.035 + 0.0013 * speed;
+        tz[0] = t0 + (qS * tp[0] + qF - cool * (t0 - amb) - 0.9 * (t0 - w.tC) + TREAD_COND * (t1 - t0)) * dt;
+        tz[1] = t1 + (qS * tp[1] + qF - cool * (t1 - amb) - 0.9 * (t1 - w.tC) + TREAD_COND * (t0 + t2 - 2 * t1)) * dt;
+        tz[2] = t2 + (qS * tp[2] + qF - cool * (t2 - amb) - 0.9 * (t2 - w.tC) + TREAD_COND * (t1 - t2)) * dt;
+        w.tS = (tz[0] + tz[1] + tz[2]) / 3;
         // (and from the brakes: the disc heats the rim and the rim the tyre's inside, which is what keeps
         // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
         w.tC += ((flex * 8e-6) * warm * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
@@ -1008,20 +1036,18 @@
         w.press = hotPress(pCold, w.tC);
         // rain tyres on a dry track overheat and chew themselves up
         const dryK = c.compound.wet ? 1 + 3.2 * Math.pow(Math.max(0, 1 - (c.wetness || 0) / 0.4), 2) : 1;
-        const dWear = pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * 3.0e-10 * dt * 60;
-        w.wear = Math.min(1, w.wear + dWear);
-        // Where across the tread it wears (w.wz: inner shoulder, middle, outer shoulder; their mean is
-        // w.wear): the work goes where the contact patch presses hardest. Negative camber leans the
-        // tyre onto its inner shoulder (the usual place for an F1 tyre to grain and wear); the cornering
-        // force rolls the tread toward the outer shoulder of a loaded tyre, and a locked or spinning
-        // wheel scrubs the middle. TREAD_CAM and TREAD_FY say how far each moves the centre of pressure
-        // (-1 the inner edge, +1 the outer). Read by the renderer for the scuffed band, graining and
-        // blisters (js/r3-tyre.js).
+        // Wear: the sliding work, shared over the strips by their contact pressure, each strip wearing faster
+        // the hotter its rubber (WEAR_T per degree over the window: about 2 per cent, Veith's measurements of
+        // tread wear against temperature; at least WEAR_T_LO of the rate when cold, at most 3 times). w.wear is
+        // the strips' mean; w.wz is also what the renderer draws (js/r3-tyre.js). WEAR_K per joule is the old
+        // constant (3e-10 x 60): a medium in its window wears per lap as before (Kestrel 5 laps 28.3 vs 28.8 %).
+        const dWear = pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * WEAR_K * dt;
         if (dWear > 0) {
-          const fyIn = -fy * Math.sign(w.y), useY = Fz > 50 ? U.clamp(fyIn / Math.max(1, mu * Fz), -1, 1) : 0;
-          const b = U.clamp(TREAD_CAM * w.camber + TREAD_FY * useY, -1, 1), z = w.wz || (w.wz = [w.wear, w.wear, w.wear]);
-          const g0 = Math.exp(-(b + 1) * (b + 1) / TREAD_SPREAD), g1 = Math.exp(-b * b / TREAD_SPREAD), g2 = Math.exp(-(b - 1) * (b - 1) / TREAD_SPREAD), gs = 3 * dWear / (g0 + g1 + g2);
-          z[0] = Math.min(1, z[0] + g0 * gs); z[1] = Math.min(1, z[1] + g1 * gs); z[2] = Math.min(1, z[2] + g2 * gs);
+          const z = w.wz, tb = TBULK * w.tC - topt, k3 = 3 * dWear, s1 = 1 - TBULK;
+          z[0] = Math.min(1, z[0] + k3 * tp[0] * U.clamp(1 + WEAR_T * (tb + s1 * tz[0]), WEAR_T_LO, 3));
+          z[1] = Math.min(1, z[1] + k3 * tp[1] * U.clamp(1 + WEAR_T * (tb + s1 * tz[1]), WEAR_T_LO, 3));
+          z[2] = Math.min(1, z[2] + k3 * tp[2] * U.clamp(1 + WEAR_T * (tb + s1 * tz[2]), WEAR_T_LO, 3));
+          w.wear = (z[0] + z[1] + z[2]) / 3;
         }
         // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
         // blistering builds while the bulk is far over its window, and stays
@@ -1172,6 +1198,8 @@
     CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }],
     MIG_V0: [() => MIG_V0, v => { MIG_V0 = v; }], MIG_V1: [() => MIG_V1, v => { MIG_V1 = v; }],
     TREAD_CAM: [() => TREAD_CAM, v => { TREAD_CAM = v; }], TREAD_FY: [() => TREAD_FY, v => { TREAD_FY = v; }], TREAD_SPREAD: [() => TREAD_SPREAD, v => { TREAD_SPREAD = v; }],
+    TREAD_CROWN: [() => TREAD_CROWN, v => { TREAD_CROWN = v; }], TREAD_COND: [() => TREAD_COND, v => { TREAD_COND = v; }],
+    WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
     GRAIN_COLD: [() => GRAIN_COLD, v => { GRAIN_COLD = v; }], BLISTER_HOT: [() => BLISTER_HOT, v => { BLISTER_HOT = v; }],
     HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
@@ -1346,7 +1374,13 @@
     add(g, 's:wearR', 'Rear wear rate (x)', 0, 3, 0.01);
     add(g, 'g:TREAD_CAM', 'Tread zone spread from camber', 0, 0.6, 0.005);
     add(g, 'g:TREAD_FY', 'Tread zone spread from cornering force', 0, 1.5, 0.01);
-    add(g, 'g:TREAD_SPREAD', 'Tread heat shared across zones', 0, 1, 0.01);
+    add(g, 'g:TREAD_SPREAD', 'Contact pressure spread across the tread (higher = more even)', 0.05, 1, 0.01);
+    g = 'Tyres: tread strips & wear';
+    add(g, 'g:TREAD_CROWN', 'Over-inflation crowns the middle strip (share per psi)', 0, 0.2, 0.002);
+    add(g, 'g:TREAD_COND', 'Heat passed between neighbouring strips (per s)', 0, 2, 0.01);
+    add(g, 'g:WEAR_K', 'Wear per joule of sliding work (x 1e-9, medium)', 1, 60, 0.1, 1e9);
+    add(g, 'g:WEAR_T', 'Wear growth per degree over the window (%)', 0, 6, 0.05, 100);
+    add(g, 'g:WEAR_T_LO', 'Wear on a cold tyre: at least (share of the rate)', 0.1, 1, 0.01);
     add(g, 'g:GRAIN_LOSS', 'Graining: grip lost at full (share)', 0, 0.3, 0.005);
     add(g, 'g:GRAIN_COLD', 'Graining: starts this far under the window (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:BLISTER_LOSS', 'Blistering: grip lost at full (share)', 0, 0.3, 0.005);
