@@ -1334,25 +1334,92 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.calExp = 1;
   }
 
-  // the safety car: a low dark wedge with a light bar, driven round the track by the race
-  let scCar = null;
-  function updateSC(sc, dt) {
-    void dt;
-    if (!scCar) {
-      scCar = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.9, 1.9), new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.35, metalness: 0.4 }));
-      body.position.y = 0.65; const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 1.6), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.2 })); cab.position.set(-0.2, 1.3, 0);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 1.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3, 0) })); bar.position.set(-0.2, 1.65, 0);
-      scCar.add(body, cab, bar);
-      for (const sx of [-1.5, 1.5]) for (const sz of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.3, 14), new THREE.MeshStandardMaterial({ color: 0x111111 })); w.rotation.x = Math.PI / 2; w.position.set(sx, 0.36, sz * 0.95); scCar.add(w); }
-      scene.add(scCar);
+  // The safety car (2026-12-13): "CarConcept" by Eric Chadwick, Darmstadt Graphics Group (Khronos glTF sample
+  // assets, CC BY 4.0), converted by tools/sc_prep.js into js/assets/safetycar.js: 4.4 m long, 2.8 m between the
+  // axles, the body and its four wheels in parts by kind, every kind given its own plain material here. The livery is
+  // the game's own: silver with black panels and yellow callipers, a roof light bar (two amber lamps taking turns
+  // while it leads the field, out on its last lap; a green one between), headlamps flashing in turn, SAFETY CAR on
+  // the doors. The file is loaded when the browser is next idle after the first race frame; until then no car.
+  // Frame: x forward, y up, z to the car's right; the race gives sc.x, sc.y (the ground's x, z) and sc.h.
+  let scCar = null, scLoad = null, scAsked = false;
+  function scText(txt, w, h, fg) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * h / w);
+    const c = cv.getContext('2d');
+    c.fillStyle = fg; c.font = `italic 900 ${Math.round(cv.height * 0.74)}px Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, cv.width / 2, cv.height / 2 + 2);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  }
+  function scLoadFile() {
+    if (scLoad) return scLoad;
+    const t = document.querySelector('script[src*="render3d.js"]'), m = t && t.src.match(/\?v=\w+/);
+    scLoad = new Promise((res, rej) => { const el = document.createElement('script'); el.src = 'js/assets/safetycar.js' + (m ? m[0] : ''); el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+    scLoad.then(() => { scCar = buildSafetyCar(F1.SCFile); delete F1.SCFile; scCar.visible = false; scene.add(scCar); }, e => console.warn('safety car model:', e));
+    return scLoad;
+  }
+  function buildSafetyCar(F) {
+    const raw = atob(F.b), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+    const std = (c, r, m, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m }, o || {}));
+    const lamp = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+    const M = {
+      paint1: std(0x9a9ea4, 0.28, 0.85), paint2: std(0x111214, 0.3, 0.5), glass: std(0x07090b, 0.04, 0, { transparent: true, opacity: 0.82 }),
+      mirror: std(0xd8d8d8, 0.05, 1), head: lamp(1.6, 1.6, 1.5), tail: lamp(1.4, 0.04, 0.02), signal: lamp(0.5, 0.25, 0),
+      caliper: std(0xf2b705, 0.35, 0.1), disc: std(0x6a6c70, 0.45, 0.8), tyre: std(0x141414, 0.85, 0), rimc: std(0xc6c9ce, 0.15, 0.95),
+      rimd: std(0x1b1c1e, 0.35, 0.6), seat: std(0x2a2b2e, 0.6, 0), metal: std(0x55575b, 0.4, 0.7), trim: std(0x0c0c0d, 0.55, 0.1)
+    };
+    // the parts merged by kind: the body's, and each wheel's
+    const groups = new Map();
+    for (const [kind, wheel, nv, ni, io, po, no] of F.parts) {
+      const key = wheel + ':' + kind; let g = groups.get(key); if (!g) groups.set(key, g = { kind, wheel, P: [], N: [], I: [], n: 0 });
+      const I = new Uint16Array(u8.buffer, io, ni), Q = new Int16Array(u8.buffer, po, nv * 3), Nn = new Int8Array(u8.buffer, no, nv * 3);
+      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
+      for (let k = 0; k < P.length; k++) { P[k] = Q[k] / 32767 * F.S; N[k] = Nn[k] / 127; }
+      const J = new Uint32Array(ni); for (let k = 0; k < ni; k++) J[k] = I[k] + g.n;
+      g.P.push(P); g.N.push(N); g.I.push(J); g.n += nv;
     }
+    const cat = (A, T) => { const r = new T(A.reduce((s, a) => s + a.length, 0)); let o = 0; for (const a of A) { r.set(a, o); o += a.length; } return r; };
+    const G2 = new THREE.Group(), wheels = [0, 1, 2, 3].map(w => { const W = new THREE.Group(); W.position.fromArray(F.wheels[w]); G2.add(W); return W; });
+    const lamps = {};
+    for (const g of groups.values()) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(cat(g.P, Float32Array), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(cat(g.N, Float32Array), 3));
+      geo.setIndex(new THREE.BufferAttribute(cat(g.I, Uint32Array), 1)); geo.computeBoundingSphere();
+      const mat = g.kind === 'head' ? M.head.clone() : M[g.kind] || M.trim, o = new THREE.Mesh(geo, mat);
+      o.castShadow = g.kind !== 'glass'; (g.wheel >= 0 ? wheels[g.wheel] : G2).add(o);
+      if (g.kind === 'head') lamps.head = o;
+    }
+    // the headlamps, split left and right so they can flash in turn
+    if (lamps.head) {
+      const o = lamps.head, P = o.geometry.attributes.position.array, I = o.geometry.index.array, side = [[], []];
+      for (let k = 0; k < I.length; k += 3) side[P[I[k] * 3 + 2] < 0 ? 0 : 1].push(I[k], I[k + 1], I[k + 2]);
+      o.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(side[0]), 1));
+      const o2 = new THREE.Mesh(o.geometry.clone(), M.head.clone()); o2.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(side[1]), 1)); G2.add(o2);
+      lamps.heads = [o, o2];
+    }
+    // the light bar on the roof: a black bar, amber lamps at each end taking turns, the green one between
+    const box = (x, y, z, sx, sy, sz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); G2.add(o); return o; };
+    box(-0.3, 1.17, 0, 0.32, 0.06, 1.06, M.trim);
+    for (const z of [-0.42, 0.42]) box(-0.3, 1.155, z, 0.1, 0.05, 0.05, M.trim);
+    const amb = [-1, 1].map(z => box(-0.3, 1.225, z * 0.33, 0.24, 0.06, 0.32, lamp(0.3, 0.15, 0)));
+    const grn = box(-0.3, 1.225, 0, 0.24, 0.06, 0.24, lamp(0, 0.25, 0.05));
+    // lettering on the doors, read front to back on both sides
+    for (const z of [-1, 1]) { const t = scText('SAFETY CAR', 1.5, 0.22, '#f2b705'); t.position.set(0.15, 0.55, z * 1.13); t.rotation.y = z > 0 ? 0 : Math.PI; G2.add(t); }
+    G2.userData = { amb, grn, head: lamps.heads || [], wheels, r: F.wheels[0][1] };
+    return G2;
+  }
+  function updateSC(sc, dt) {
+    if (!scAsked && sc) { scAsked = true; const go = () => scLoadFile(); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 500); }
+    if (!scCar) return;
     scCar.visible = !!(sc && sc.vis && state.tr);
     if (!scCar.visible) return;
     scCar.position.set(sc.x, Tracks.groundAt(state.tr, sc.x, sc.y), sc.y); scCar.rotation.y = -sc.h;
-    scCar.children[2].material.color.setRGB(Math.floor(clock * 4) % 2 ? 5 : 0.4, Math.floor(clock * 4) % 2 ? 3 : 0.2, 0);
+    const U2 = scCar.userData, ph = Math.floor(clock * 5) % 2, on = sc.state === 'deployed';
+    // (the amber lamps flash while it leads the field and go out on the lap it comes in, as the rules have it;
+    // the green one stays dark: it is lit only to wave lapped cars past)
+    U2.amb[0].material.color.setRGB(on && ph ? 4 : 0.25, on && ph ? 2.2 : 0.12, 0); U2.amb[1].material.color.setRGB(on && !ph ? 4 : 0.25, on && !ph ? 2.2 : 0.12, 0);
+    const hp = Math.floor(clock * 6) % 2; if (U2.head.length === 2) { U2.head[0].material.color.setScalar(on && hp ? 3 : 1.2); U2.head[1].material.color.setScalar(on && !hp ? 3 : 1.2); }
+    // (the wheels roll with the car: its speed over their radius)
+    const sp = (sc.v || 0) * (dt || 0) / U2.r; for (const W of U2.wheels) W.rotation.z -= sp;
   }
-
   // Rain dims and greys the light, thickens the fog, wets the road and draws the drops.
   // rain and wet are 0..1; they are smoothed here so a shower arrives and leaves gradually.
   // (L.roadEnv: the share of the sky probe the asphalt reflects. Most of a road's brightness is that
@@ -9468,6 +9535,6 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), // (flagPanels: for the test tools)
+  F1.R3 = { cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -28,6 +28,19 @@ game is not affiliated with or endorsed by any of them. The source files' textur
 them came from earlier community mods, so check the provenance before any commercial use. The teams,
 drivers and circuits in the game are fictional.
 
+
+## Safety car
+
+`js/assets/safetycar.js` is "CarConcept" by **Eric Chadwick, Darmstadt Graphics Group GmbH** (from a public domain
+model by Unity Fan), one of the Khronos glTF Sample Assets, under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/):
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+
+Changes made for this game (`tools/sc_prep.js`): turned into the game's axes and placed on the ground; the engine,
+pedals, floor mats, axles and the licence plate (which carries the Khronos logos) removed; every texture dropped and
+each part given a plain material; the front wheels straightened; repainted in the game's own safety car livery with a
+roof light bar and lettering.
+
 ## Textures, skies and foliage (CC0, no attribution required, credited with thanks)
 
 - Poly Haven (https://polyhaven.com): asphalt_track, asphalt_pit_lane, gravel_floor_02, concrete_wall_008,
