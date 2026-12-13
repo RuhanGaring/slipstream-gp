@@ -206,6 +206,217 @@
     { group: 'Physics: Brakes & power', key: 'physPower', label: 'Engine & ERS power (x)', type: 'f', min: 0.7, max: 1.4, step: 0.01, def: 1, phys: true },
     { group: 'Physics: Brakes & power', key: 'physMass', label: 'Car dry mass (kg)', type: 'f', min: 680, max: 900, step: 2, def: 770, phys: true },
   ];
+  // every other value of the physics engine (js/car.js TUNE): the car spec as deltas on each car's own, and the
+  // engine's global constants (tyre curve, temperature windows, steering geometry, ERS modes, brakes, compounds,
+  // surfaces), all live in the Physics tab under 'Physics+'
+  // Hover help for every physics value (the label's tooltip). Keys: the curated rows' own keys, and js/car.js TUNE
+  // keys ('s:field', 'g:NAME'); families (gears, power curve points, ERS modes, compounds, surfaces, brake curves,
+  // grip coefficients) by pattern in physTip.
+  const PHYS_TIPS = {
+    physLock: 'The most the front wheels can turn, in degrees at the road wheel. More lets you take hairpins tighter and catch bigger slides; F1 cars run about 20 to 23. Your wheel or keys reach this at full input.',
+    physSteerRate: 'How fast the front wheels follow your input, as a multiplier. Higher feels sharper and twitchier; lower smooths keyboard and pad steering but lags in quick direction changes.',
+    physSteerLow: 'Extra steering speed at low speed (hairpins, chicanes), on top of the steering speed. Real racks are the same ratio everywhere, but low-speed corners need far more lock, so this keeps them reachable on keys and pads.',
+    physSteerCap: 'How far past the front tyres\u2019 grip peak the steering assist lets you go on keys and pads, as a multiple of the peak slip angle. Above 1 gives more bite and more scrub; below 1 keeps the front just under its limit.',
+    physLowTurn: 'Extra front cornering grip in slow corners only, an aid with no physical cause. 0 is the pure model. Raise it if slow corners push wide; it fades out with speed and throttle.',
+    physGripF: 'Front tyre grip multiplier (cornering and braking). Raising it adds front bite and moves the balance toward oversteer; lowering it gives understeer.',
+    physGripR: 'Rear tyre grip multiplier (cornering and traction). Raising it plants the rear and gives understeer; lowering it makes the rear step out under power and on entry.',
+    physSlipF: 'The slip angle at which the front tyres reach their peak cornering force. A larger angle gives a softer, more progressive front that needs more lock; a smaller one is sharper and lets go sooner.',
+    physSlipR: 'The rear tyres\u2019 peak slip angle. Larger makes slides slower and easier to catch; smaller makes the rear snap.',
+    physLoadSens: 'How much grip per kilo the tyres lose as load rises (load sensitivity). Lower keeps more grip on the loaded outside tyres, so weight transfer costs less; higher punishes stiff bars and heavy cars.',
+    physDownforce: 'Total downforce coefficient (lift coefficient x frontal area, m\u00b2). Downforce grows with speed squared: more ClA means more grip in fast corners and harder braking, at the cost of the drag that comes with it in reality (drag is its own slider here).',
+    physAeroBal: 'Share of the downforce on the front axle at high speed. More front gives a pointy, oversteering car in fast corners; less front makes fast corners stable with mild understeer (teams run 40 to 45 per cent).',
+    physAeroMig: 'How far the aero balance moves forward in slow corners (below about 90 km/h, gone by 187), as a real floor does at the higher ride height there. More helps slow-corner turn-in; negative makes slow corners understeer.',
+    physDrag: 'Drag coefficient x frontal area (m\u00b2). Sets top speed and how hard the car slows when you lift: higher drag, lower top speed and quicker deceleration.',
+    physArbF: 'Front anti-roll bar stiffness (kN/m at the wheel). Stiffer moves load transfer to the front axle in corners, giving understeer and sharper response; softer gives more front grip mid-corner.',
+    physArbR: 'Rear anti-roll bar stiffness. Stiffer transfers more load across the rear, which loses rear grip and gives rotation (oversteer); softer plants the rear.',
+    physSpringF: 'Front corner spring rate (kN/m at the wheel). Stiffer holds the front ride height for the floor and sharpens response but rides kerbs worse and transfers load faster.',
+    physSpringR: 'Rear corner spring rate. Stiffer gives a firmer rear platform and quicker transitions; softer adds traction over bumps and on exits.',
+    physCgFront: 'Share of the car\u2019s weight on the front axle. More front weight adds front grip and stability under braking but gives slow-corner understeer and less traction.',
+    physDiffCoast: 'How much the differential locks off the throttle (per cent). Lower lets the rear wheels turn at different speeds on entry for easier rotation; higher stabilises braking and entry but pushes the car straight.',
+    physDiffPower: 'How much the differential locks on the throttle. Higher gives better drive out of slow corners but pushes on exit or snaps the rear if you overdo it; lower lets the inside wheel spin.',
+    physDiffPre: 'Differential preload (Nm): a lock that is always there, before the power or coast lock adds to it. More makes the car stable but stubborn mid-corner.',
+    physBrakeMax: 'Brake force at full pedal (kN, all four wheels). More shortens stops at high speed where downforce gives grip, but locks wheels sooner at low speed.',
+    physBrakeBias: 'Share of braking on the front axle. More front is stable but locks the fronts and pushes on entry; more rear helps rotation on entry but locks the rears and can spin the car.',
+    physBrakeMig: 'Brake-by-wire migration: how far the bias moves rearward as you come off the pedal (per cent). More helps the car rotate as you trail-brake into the apex.',
+    physPower: 'Total power multiplier (engine and MGU-K together). Changes acceleration and top speed.',
+    physMass: 'Car mass without fuel (kg). Heavier is slower everywhere: it accelerates, brakes and turns with less g for the same grip, and works the tyres harder.',
+    's:fuelMax': 'The fuel tank\u2019s capacity (kg). Sets the most fuel a car can start with; fuel weight adds to the mass and burns off through the race.',
+    's:wb': 'Distance between the front and rear axles. Longer is more stable and slower to rotate; shorter turns in quicker and is twitchier. Moves the wheels in the physics live.',
+    's:cgH': 'Height of the centre of mass above the road. Higher means more load transfer in braking, acceleration and cornering, so less total grip and more pitch and roll.',
+    's:trackF': 'Width between the front tyres\u2019 centres. Wider transfers less load across the front in corners, so more front grip.',
+    's:trackR': 'Width between the rear tyres\u2019 centres. Wider gives more rear grip in corners.',
+    's:Iz': 'Resistance to rotating in yaw (kg m\u00b2). Lower makes the car change direction and spin faster; higher makes it lazy but easier to catch.',
+    's:Iyy': 'Resistance to pitching (kg m\u00b2). Lower lets the nose dive and squat faster under braking and power.',
+    's:Ixx': 'Resistance to rolling (kg m\u00b2). Lower makes the body roll settle quicker on turn-in.',
+    's:len': 'The car\u2019s length as the contact checks, gaps and AI spacing see it.',
+    's:R': 'The tyre\u2019s rolling radius. Larger means more road speed per wheel turn: effectively taller gearing and less torque at the road.',
+    's:IwF': 'Spin inertia of each front wheel with its tyre and brake disc. Higher makes the fronts slower to lock and slower to recover from a lock.',
+    's:IwR': 'Spin inertia of each rear wheel. Higher makes wheelspin build and fade slower.',
+    's:Ie': 'Inertia of the engine and its gears, felt at the rear wheels through the gear ratio. Higher slows revving, softens downshifts and makes the rear wheels harder to spin up in low gears.',
+    's:xModeCl': 'Downforce kept when the wings open on the straights (2026 X-mode, the DRS equivalent), as a share of normal.',
+    's:xModeCd': 'Drag kept when the wings open on the straights, as a share of normal. Lower gives more straight-line speed when the mode is active.',
+    's:rh0F': 'Front ride height with the car at rest. The floor\u2019s downforce depends on ride height; lower front shifts aero balance forward.',
+    's:rh0R': 'Rear ride height at rest. More rake (rear higher than front) moves balance forward and changes how the floor works.',
+    's:hRef': 'The ride height the ground-effect downforce is measured at. Running lower than this gains downforce, higher loses it.',
+    's:hStall': 'Below this ride height the floor stalls and loses downforce (the real reason cars are not run on the ground). Bumps and compression below it cost grip.',
+    's:geGain': 'How strongly the floor\u2019s downforce rises as it nears the road. Higher makes the car more sensitive to ride height, bumps and pitch.',
+    's:lowDown': 'Extra downforce in slow corners only, an aid with no physical cause. 0 is the pure model.',
+    'g:MIG_V0': 'Below this speed the slow-corner aero balance shift is fully on.',
+    'g:MIG_V1': 'Above this speed the slow-corner aero balance shift is gone, so fast corners use the high-speed balance.',
+    's:iceShare': 'Share of the total power from the combustion engine; the rest is the MGU-K (the 2026 cars are about 53 / 47). The combustion part is always there, the electric part depends on the battery.',
+    's:rpmPeak': 'The engine speed of peak power (the earlier model only; the overhauled model uses the power curve below).',
+    's:rpmLimit': 'The rev limiter. Holding a gear past it cuts power; changing up later needs this higher.',
+    's:rpmShift': 'Where the automatic gearbox changes up. Change at or just past peak power for the fastest acceleration.',
+    's:rpmIdle': 'The lowest engine speed: idle, and what the clutch holds at a launch.',
+    's:rev': 'Overall reverse gear ratio (engine turns per wheel turn).',
+    'g:SHIFT_T': 'Time for a gear change, during which no drive reaches the wheels. Real seamless F1 boxes take a few hundredths of a second.',
+    'g:E2.deployFull': 'Pedal position at which the MGU-K deploys its full power. Deployment rises with the pedal from the start point to here, so lower gives the full electric push earlier in the pedal travel.',
+    'g:E2.topV': 'Speed toward which electric deployment tapers to nothing at the end of a straight (the 2026 rules ramp the MGU-K down at high speed). Higher keeps the electric push to a higher top speed and drains more charge.',
+    'g:E2.topW': 'Width of that taper: deployment starts fading this many km/h below the speed above. Wider fades it more gently.',
+    'g:E2.otTopV': 'With Overtake mode on: speed toward which deployment tapers (Overtake keeps full power later than normal).',
+    'g:E2.otTopW': 'With Overtake mode on: width of that taper.',
+    'g:E2.otFloor': 'With Overtake mode on, the charge the battery may be drained down to before deployment stops.',
+    'g:E2.otBand': 'With Overtake mode on, the charge range above that floor over which deployment fades in.',
+    'g:E2.sclipP': 'Super-clipping: with the battery below the energy mode’s clip level, the MGU-K harvests this much at full throttle at speed, costing top speed to recover charge.',
+    'g:E2.sclipV': 'Super-clipping happens only above this speed.',
+    'g:E2.eclipP': 'End-of-straight clipping: near top speed, where deployment has tapered away anyway, the MGU-K harvests up to this much with the pedal still flat.',
+    'g:E2.eclipRamp': 'End-of-straight clipping reaches its full harvest this many km/h past the energy mode’s clip speed.',
+    'g:E2.eclipThr': 'End-of-straight clipping only with the pedal pressed past this.',
+    'g:E2.eclipSoc': 'End-of-straight clipping only with the battery under this charge.',
+    'g:E2.partThr': 'Part-throttle charging: below this pedal position (and with the battery under the mode’s part level), the engine runs harder than the pedal asks and the MGU-K stores the difference. The wheels still get exactly what the pedal asks.',
+    'g:E2.partV': 'Part-throttle charging only above this speed.',
+    'g:E2.liftV': 'Lift-off harvesting starts at this speed and reaches its full strength at twice this speed.',
+    'g:E2.liftSide': 'Lift-off harvesting is eased off as the rear tyres use their grip sideways, so the regen drag does not spin the car mid-corner. Smaller keeps full harvest closer to the rears’ limit.',
+    'g:E2.regenT': 'The most braking torque the MGU-K may put on the rear axle while harvesting. Limits charging at low speed and in low gears.',
+    'g:E2.ebT': 'Engine braking off the throttle, as torque at the rear axle. More slows the car on a lift and loads the rears on entry.',
+    'g:E2.drive': 'Share of engine and MGU-K power that reaches the rear axle through the gearbox and differential (the rest is friction loss).',
+    's:battery': 'The battery energy the car can use between empty and full (MJ). A bigger store lets you deploy for longer before clipping.',
+    's:kMax': 'The MGU-K\u2019s power both deploying and harvesting (kW; 350 in 2026). Higher gives more electric shove and faster recharging under braking.',
+    'g:SOC0': 'The battery\u2019s charge when a car is made at the start of a session. Takes effect for the next race or restart.',
+    'g:HARVEST_LAP': 'The most energy a car may recover in a lap, for circuits without their own limit (the FIA sets it per circuit, 5 to 9 MJ).',
+    'g:HARVEST_OT': 'Extra energy that may be recovered on a lap where Overtake mode was used.',
+    'g:DEPLOY_MIN': 'Pedal position where electric deployment starts. Below it only the combustion engine drives.',
+    'g:ETA': 'How much of the harvested energy reaches the battery (machine and inverter losses).',
+    'g:LIFT_GRIP': 'The most braking the regeneration may put on the rear axle when you lift, as a share of the rear tyres\u2019 grip. Higher recharges faster on a lift but can unsettle the rear.',
+    's:brakeMig': 'Earlier model: how far the bias moves forward as speed falls (per cent). The overhauled model uses the pedal migration above instead.',
+    'g:BRAKE_TO_TYRE': 'How much brake disc heat soaks into the tyre. Higher heats the tyres more in heavy braking zones.',
+    's:lowAbs': 'With ABS on: how much braking slip the front tyres give up in slow corners so they keep steering. Higher steers better while braking, but stops slower.',
+    's:diffK': 'How strongly the differential resists a speed difference between the rear wheels once it is locking. Higher makes the lock act sooner and harder.',
+    's:kHF': 'Front heave spring (kN/m): resists both front wheels rising together (downforce squat) without stiffening roll. Holds the platform for the floor at speed.',
+    's:kHR': 'Rear heave spring (kN/m): holds the rear ride height under downforce without touching roll stiffness.',
+    's:cF': 'Front damper rate (N s/m). Stiffer controls bounce and pitch quicker but skips over kerbs and bumps; softer keeps the tyre on the road.',
+    's:cR': 'Rear damper rate. Stiffer gives a crisper rear in transitions; softer gives traction over bumps.',
+    's:rcF': 'Front roll centre height. Higher sends more cornering load transfer through the suspension links (instantly, without roll) and less through the springs and bars.',
+    's:rcR': 'Rear roll centre height. Same effect at the rear: changes how quickly the rear takes its load in corners.',
+    'g:BODY_TILT': 'The most the body may roll or pitch before it is held, a safety limit for crashes and big kerbs.',
+    'g:BUMP': 'How far past its static height a corner travels before the bump stop. Smaller bottoms out sooner on kerbs and under downforce.',
+    'g:CASTER': 'Caster angle of the front kingpin axis. Steering with caster leans the outside wheel\u2019s top into the turn (useful negative camber) and adds self-centring.',
+    'g:KPI': 'Kingpin inclination. Steering with it leans both front wheels\u2019 tops outward and lifts the car, which matters at large steering angles.',
+    'g:TRAIL': 'Mechanical trail of the front axis. Steering jacks the inside front down and the outside up through it, moving load diagonally (inside front, outside rear), which helps slow corners.',
+    'g:ACKER': 'Ackermann: how much more the inside front wheel turns than the outside one, as a share of true Ackermann. F1 runs slightly negative (anti), so the loaded outside tyre takes more slip.',
+    's:lowV0': 'Below this speed the slow-corner aids (ABS steering, steering speed) are fully on.',
+    's:lowV1': 'Above this speed the slow-corner aids are gone.',
+    's:turnV1': 'The extra slow-corner front bite fades out by this speed.',
+    's:lowTurnThr': 'How much of the extra slow-corner front bite the throttle takes away (applying power in a slow corner gives it back to the rear).',
+    's:lowGrip': 'Extra grip on every wheel in slow corners, an aid with no physical cause. 0 is the pure model.',
+    's:kappaPk': 'Slip ratio of peak braking and traction force (how much faster or slower than the road the tyre turns). Higher needs more slip for the peak, so locks and wheelspin come later but softer.',
+    's:pkQA': 'How much the peak slip angle grows with load. Higher means the loaded outside tyre wants more steering and a light inside tyre lets go sooner.',
+    'g:PK_QK': 'How much the peak slip ratio grows with load (braking and traction).',
+    'g:PK_FZ': 'The tyre load at which the peak slips are what their own sliders say; above it they grow, below they shrink.',
+    's:relaxF': 'Distance the front tyre rolls before its cornering force catches up with a new slip angle. Longer feels lazier on turn-in and in quick changes; shorter is crisper.',
+    's:relaxR': 'Relaxation length of the rear tyre. Longer delays the rear\u2019s response, which can feel like a slow-building slide.',
+    'g:MF2.C': 'Shape of the tyre\u2019s force curve past its peak (Pacejka C). Lower keeps more force when sliding, so slides are gentler; higher makes the tyre drop off sharply once it goes past the limit.',
+    'g:MF2.E': 'Curvature of the tyre force curve near its peak (Pacejka E). Lower gives a rounder, more progressive knee; higher gives a sharper peak.',
+    's:camThrF': 'Sideways force from the front tyres\u2019 camber (the lean of the wheel), per radian, as a share of the load. More helps the car turn as negative camber pushes it inward.',
+    's:camThrR': 'Camber thrust of the rear tyres.',
+    's:pColdF': 'Front cold tyre pressure (psi). Pressures rise as the tyres heat; grip is best near the optimum hot pressure.',
+    's:pColdR': 'Rear cold tyre pressure (psi).',
+    's:pOptF': 'The hot front pressure that gives the most grip. Running above it gives a smaller contact patch, below it a squirmy tyre.',
+    's:pOptR': 'The hot rear pressure that gives the most grip.',
+    's:camberF': 'Front static camber (degrees; negative = wheel tops lean in). More negative gives grip in corners and heats the inside of the tread, at the cost of braking grip.',
+    's:camberR': 'Rear static camber. More negative gives cornering grip; less gives traction and braking.',
+    's:camberGain': 'How much the camber changes as the body rolls. Higher keeps the outside tyre more upright in corners.',
+    's:toeF': 'Front static toe (degrees, positive = toe-out). Toe-out sharpens turn-in; it also scrubs and heats the tyres.',
+    's:toeR': 'Rear static toe (positive = toe-in). Toe-in stabilises the rear; it costs a little speed and heats the tyres.',
+    's:toeGain': 'How much toe affects tyre wear and heat.',
+    'g:CAM_OPT_F': 'Earlier model: the front camber that gives the most grip.',
+    'g:CAM_OPT_R': 'Earlier model: the rear camber that gives the most grip.',
+    'g:TBULK': 'How much the grip follows the tyre\u2019s core temperature rather than its surface. Higher makes grip steadier; lower makes it swing with every slide and straight.',
+    'g:TW2_COLD.L': 'How much grip a tyre loses when far below its temperature window. Higher makes cold tyres (out-laps, safety car) much slipperier.',
+    'g:TW2_COLD.s2': 'How wide the cold side of the temperature window is. Higher is flatter: a few degrees cold barely matters.',
+    'g:TW2_HOT.L': 'How much grip a tyre loses when far above its window (overheating).',
+    'g:TW2_HOT.s2': 'How wide the hot side of the window is. Higher is more forgiving of overheating.',
+    'g:TW_COLD.L': 'Earlier model: grip lost far under the window.',
+    'g:TW_COLD.s2': 'Earlier model: cold side width.',
+    'g:TW_HOT.L': 'Earlier model: grip lost far over the window.',
+    'g:TW_HOT.s2': 'Earlier model: hot side width.',
+    's:heatSlipR': 'Heat the rear tyres take from sliding, as a multiple of the fronts\u2019.',
+    's:heatFlexR': 'Heat the rear tyres take from flexing under load, as a multiple of the fronts\u2019.',
+    'g:REAR_AERO': 'How much less the rear tyres heat from load that comes from downforce (they are built for it), as a share.',
+    's:wearF': 'Front tyre wear rate multiplier.',
+    's:wearR': 'Rear tyre wear rate multiplier.',
+    'g:TREAD_CAM': 'How much camber moves heat and wear across the tread (inside, middle, outside).',
+    'g:TREAD_FY': 'How much cornering force moves heat and wear toward the tread\u2019s outer edge.',
+    'g:TREAD_SPREAD': 'How much heat spreads between the tread zones.',
+    'g:GRAIN_LOSS': 'Grip lost by a fully grained tyre. Graining comes from sliding on a cold tyre and clears in a couple of laps once warm.',
+    'g:GRAIN_COLD': 'How far under its window the tyre must be for sliding to grain it.',
+    'g:BLISTER_LOSS': 'Grip lost by a fully blistered tyre. Blisters come from overheating the core and do not clear.',
+    'g:BLISTER_HOT': 'How far over its window the core must be to start blistering.',
+    's:mu': 'Earlier tyre model: base grip. The steering assist also uses it in both models to estimate how much the car can turn.',
+    's:muLoadK': 'Earlier model: load sensitivity (grip lost per extra load).',
+    's:Fz0': 'Earlier model: the load the load sensitivity is measured from.',
+    's:muX': 'Earlier model: braking and traction grip relative to cornering grip.',
+    's:muRear': 'Earlier model: rear grip relative to the front. Also used for the lift-off regen cap.',
+    's:alphaPk': 'Earlier model: peak slip angle. Both models\u2019 steering assist use it as a fallback estimate.',
+    's:relax': 'Earlier model: relaxation length.',
+    'g:CAMBER_THRUST': 'Earlier model: camber thrust.',
+    'g:MF_X.C': 'Earlier model: force curve shape C for braking and traction.',
+    'g:MF_X.E': 'Earlier model: force curve curvature E for braking and traction.',
+    'g:MF_Y.C': 'Earlier model: force curve shape C for cornering.',
+    'g:MF_Y.E': 'Earlier model: force curve curvature E for cornering.',
+    'g:STUB_DROP': 'With full damage, how far a corner whose wheel came off drops before the upright and floor hit the road.',
+    'g:STUB_K': 'Stiffness of that upright-on-road contact.',
+    'g:STUB_C': 'Damping of that contact.',
+    'g:STUB_MU': 'Friction of the upright and floor scraping the road (carbon and titanium on asphalt).',
+    'g:FLAT_KT': 'Stiffness of a punctured tyre\u2019s carcass. Lower sits the corner further down.',
+    'g:FLAT_ROLL': 'Rolling resistance of a flat tyre, as a share of its load.',
+    'g:RHO': 'Air density. Downforce and drag scale with it: lower (hot day, altitude, Mexico) gives less of both.',
+    'g:GRAV': 'Gravity. Changes the weight of the car and so its mechanical grip.',
+  };
+  function physTip(k) {
+    if (PHYS_TIPS[k]) return PHYS_TIPS[k];
+    let m;
+    if ((m = /^s:gears:(\d+)$/.exec(k))) return 'Overall ratio of gear ' + (+m[1] + 1) + ' (engine turns per wheel turn, final drive included). Higher is shorter: more acceleration and less speed in that gear; the gaps between gears decide where each change lands on the power curve.';
+    if ((m = /^s:pwr:(\d+)$/.exec(k))) return 'A point on the engine\u2019s power curve: the share of peak combustion power at this rpm. Torque is power divided by rpm, so raising points at low rpm gives more low-down torque for slow-corner exits; raising high-rpm points gives more top end. Points in between are blended.';
+    if ((m = /^s:mu(Y|X)(F|R):(\d)$/.exec(k))) {
+      const what = (m[2] === 'F' ? 'front' : 'rear') + ' tyres\u2019 ' + (m[1] === 'Y' ? 'cornering' : 'braking and traction') + ' grip';
+      return ['The ' + what + ' at no load (the curve\u2019s constant). Raises or lowers that grip at every load.', 'How the ' + what + ' changes per kN of load (negative: the load sensitivity that makes weight transfer cost grip). Closer to 0 keeps more grip on heavily loaded tyres in fast corners.', 'How the ' + what + ' bends with the square of the load: shapes the curve at high loads (downforce corners).'][+m[3]];
+    }
+    if ((m = /^g:ERS\.(\d)\.(\w+)$/.exec(k))) return ({
+      floor: 'In this energy mode: the battery charge at which deployment has stopped completely.',
+      band: 'In this energy mode: the charge range above the floor over which deployment fades in, so the battery is never emptied abruptly.',
+      deploy: 'In this energy mode: the most of the MGU-K\u2019s power that may be deployed.',
+      clip: 'In this energy mode: below this charge the car super-clips at speed (harvests at full throttle at the end of a straight).',
+      part: 'In this energy mode: below this charge, part throttle (under 90 per cent) recharges instead of deploying, the engine running harder than the pedal asks.',
+      lift: 'In this energy mode: how hard the MGU-K harvests when you lift off.',
+      top: 'In this energy mode: the speed from which the car clips at the end of a straight (0: never).' })[m[2]] || '';
+    if ((m = /^g:CMP\.(\w)\.(\w+)$/.exec(k))) return ({
+      mu: 'This compound\u2019s grip, as a multiplier. Softer compounds grip more and wear faster.',
+      wear: 'This compound\u2019s wear rate, as a multiplier.',
+      topt: 'The centre of this compound\u2019s temperature window (\u00b0C): the core temperature of best grip. A circuit can shift it a step.',
+      warm: 'How quickly this compound comes up to temperature.',
+      wl: 'Grip this compound loses as the track gets wet, in proportion to the water. Slicks lose a lot; rain tyres little.',
+      wq: 'Extra grip lost with the square of the water (aquaplaning in standing water).' })[m[2]] || '';
+    if ((m = /^g:SURF\.(\d)\.(\w+)$/.exec(k))) return ({
+      mu: 'Grip of this surface, as a multiplier of the tyre\u2019s grip.',
+      roll: 'Rolling resistance on this surface, as a share of the wheel\u2019s load: how hard the surface drags the car back.',
+      dig: 'Ploughing: how hard this surface pushes back on a wheel sliding sideways, as a share of the load. Pulls a sliding car straight rather than letting it spin.' })[m[2]] || '';
+    if ((m = /^g:BRAKE2_E\.(\d)$/.exec(k))) return 'Carbon brake bite at this disc temperature, as a share of full. Cold carbon brakes bite less; overheated ones fade. Points in between are blended.';
+    if ((m = /^g:BRAKE_E\.(\d)$/.exec(k))) return 'Earlier model: brake bite at this disc temperature.';
+    return '';
+  }
+  for (const d of SC_SCHEMA) if (d.phys) d.tip = physTip(d.key);
+  if (F1.Car && F1.Car.TUNE) for (const t of F1.Car.TUNE) SC_SCHEMA.push({ group: t.group, key: t.id, label: t.label, type: 'f', min: t.min, max: t.max, step: t.step, def: t.def, phys: true, tip: physTip(t.key) });
   // The track's own saturation: a fixed factor per circuit (set from measured frames, nothing is measured
   // while driving), on the whole picture and on the grass, times the boost a low sun brings. The strengths
   // say how much of that applies (0: every circuit as 1). Read each frame by js/render3d.js satOf, grassSatOf.
@@ -270,7 +481,7 @@
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|cam)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {
@@ -521,12 +732,12 @@
       const tab = tabOf(A, d), skey = tab + '|' + (d.bd != null ? 'body' : d.group) + '|' + (d.bd != null ? d.bd : '');
       let sec = secOf.get(skey);
       if (!sec) {
-        const det = el('details', null, `<summary>${d.bd != null ? 'Body shading' : d.group}<em></em></summary><div class="tt-rows"></div>`); det.open = true;
+        const det = el('details', null, `<summary>${d.bd != null ? 'Body shading' : d.group}<em></em></summary><div class="tt-rows"></div>`); det.open = !/^Physics\+/.test(d.group); // (the full physics list starts folded)
         sec = { det, rows: det.querySelector('.tt-rows'), cnt: det.querySelector('em'), tab, bd: d.bd, items: [] };
         secOf.set(skey, sec); secs.push(sec); pane[tab].appendChild(det);
       }
       const row = el('div', 'tt-row' + (d.type === 'c' ? ' tt-c' : ''));
-      const lab = el('label', null, null); lab.textContent = d.label; lab.title = d.label + '  [' + d.key + ']  default ' + d.def + ' (double-click to reset)';
+      const lab = el('label', null, null); lab.textContent = d.label; lab.title = (d.tip ? d.label + '\n\n' + d.tip + '\n\n' : d.label + '  ') + '[' + d.key + ']  default ' + d.def + ' (double-click to reset)'; if (d.tip) row.title = lab.title;
       const rs = el('span', 'tt-rs', '&#8634;'); rs.title = 'Back to ' + d.def;
       const r = { A, d, tab, row, sec, text: (d.label + ' ' + d.group + ' ' + d.key).toLowerCase() };
       const put = v => { A.set({ [d.key]: v }); store(); show(); counts(); };

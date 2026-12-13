@@ -30,15 +30,15 @@
   const Tracks = F1.Tracks;
   const SURF = F1.SURF;
 
-  const RHO = 1.225, GRAV = 9.81;
+  let RHO = 1.225, GRAV = 9.81; // (let, as every constant below: the F7 panel's Physics tab can change them, setGlobal)
 
   // Broken corners (full damage): with a wheel gone, the corner rests on its upright and the floor's
   // edge once it has dropped STUB_DROP (m) from its static height, on a stiff contact (N/m, N s/m)
   // that drags with carbon-and-titanium-on-asphalt friction. A flat tyre's carcass is a soft spring
   // (FLAT_KT, N/m: about 3.5 cm more under a corner's static load) and rolls with about four
   // times a racing tyre's resistance.
-  const BODY_TILT = 0.6, BUMP = 0.075; // (rad, m: see the vertical model)
-  const STUB_DROP = 0.07, STUB_K = 4e5, STUB_C = 6e3, STUB_MU = 0.5, FLAT_KT = 7e4, FLAT_ROLL = 0.05;
+  let BODY_TILT = 0.6, BUMP = 0.075; // (rad, m: see the vertical model)
+  let STUB_DROP = 0.07, STUB_K = 4e5, STUB_C = 6e3, STUB_MU = 0.5, FLAT_KT = 7e4, FLAT_ROLL = 0.05;
   // (the earlier tuned car: the default until 2026-12-02, kept as the 'classic' physics; SPEC, the car every
   // planner and tool uses, is now the overhaul, below)
   const SPEC_CLASSIC = {
@@ -187,12 +187,16 @@
     return (lo + hi) / 2;
   }
   const MF_N = 16, MF_TAB = new Float64Array((MF_N + 1) * 3); // C, E, B against the lateral share of the slip
-  for (let i = 0; i <= MF_N; i++) {
-    const w = i / MF_N, C = MF_X.C + (MF_Y.C - MF_X.C) * w, E = MF_X.E + (MF_Y.E - MF_X.E) * w;
-    MF_TAB[i * 3] = C; MF_TAB[i * 3 + 1] = E; MF_TAB[i * 3 + 2] = mfB(C, E);
+  function mfBuild() {
+    for (let i = 0; i <= MF_N; i++) {
+      const w = i / MF_N, C = MF_X.C + (MF_Y.C - MF_X.C) * w, E = MF_X.E + (MF_Y.E - MF_X.E) * w;
+      MF_TAB[i * 3] = C; MF_TAB[i * 3 + 1] = E; MF_TAB[i * 3 + 2] = mfB(C, E);
+    }
+    MF2_B = mfB(MF2.C, MF2.E);
   }
   // (the overhaul's: C 1.34 both ways, the reference's falloff: 0.97 at twice the peak slip, 0.87 sliding or locked)
-  const MF2 = { C: 1.34, E: -0.2 }, MF2_B = mfB(MF2.C, MF2.E);
+  const MF2 = { C: 1.34, E: -0.2 }; let MF2_B = 1;
+  mfBuild();
   function mf(s, wy, v2) {
     if (v2) { const Bs = MF2_B * s; return Math.sin(MF2.C * Math.atan(Bs - MF2.E * (Bs - Math.atan(Bs)))); }
     const j = Math.round(wy * MF_N) * 3, C = MF_TAB[j], E = MF_TAB[j + 1], Bs = MF_TAB[j + 2] * s;
@@ -203,7 +207,7 @@
   // peak slip ratio to PK_QK, from SPEC's alphaPk and kappaPk at PK_FZ newtons (a tyre's load in a
   // medium-speed corner, where the old fixed peaks were set). So the heavily loaded outside front in a
   // fast downforce corner wants more lock, and a light inside wheel lets go sooner.
-  const PK_FZ = 5000, PK_QA = 0.3, PK_QK = 0.15;
+  let PK_FZ = 5000, PK_QA = 0.3, PK_QK = 0.15;
   function peakScale(Fz, q) { return Math.pow(U.clamp(Fz / PK_FZ, 0.25, 3), q); }
 
   // Grip against tyre temperature. The rubber's grip follows its bulk temperature more than the
@@ -216,14 +220,14 @@
   // (hot side: L 0.25 until 2026-12-01 evening, so a rear 20 degrees over lost 9 per cent and the car let go in a
   // run of fast corners; an overheated slick fades by a few per cent and slides progressively: 0.14, 5 per cent
   // at 20 over, 9 at 30)
-  const TBULK = 0.7, TW_COLD = { L: 0.3, s2: 750 }, TW_HOT = { L: 0.14, s2: 780 };
+  let TBULK = 0.7; const TW_COLD = { L: 0.3, s2: 750 }, TW_HOT = { L: 0.14, s2: 780 };
   // The rear tyres are a size bigger than the fronts and built to carry the downforce, so the load the
   // downforce puts on them flexes them less than the car's own weight does: their flexing heat is cut by
   // REAR_AERO of the share of their load that is downforce. Built as one with the fronts, the rears carrying
   // most of the downforce ran 25 degrees hotter than the fronts at a fast circuit and let go in a run of
   // fast corners (E:/f1/env/stint.js); at a slow circuit, where there is little downforce, they keep
   // their heat (a flat cut ran them cold there).
-  const REAR_AERO = 0.35;
+  let REAR_AERO = 0.35;
   function tempGrip(dT) {
     const w = dT < 0 ? TW_COLD : TW_HOT;
     return 1 - w.L * (1 - Math.exp(-dT * dT / w.s2));
@@ -237,7 +241,7 @@
   // is up to temperature the tread scrubs them off again in a couple of laps. Blistering: a bulk far
   // over its window boils gas out through the surface (w.blister, 0 to 1): it stays, costs up to
   // BLISTER_LOSS of the grip and wears the tyre faster.
-  const CAMBER_THRUST = 0.6, BRAKE_TO_TYRE = 0.0012, CAM_OPT_F = -2.5, CAM_OPT_R = -1.5;
+  let CAMBER_THRUST = 0.6, BRAKE_TO_TYRE = 0.0012, CAM_OPT_F = -2.5, CAM_OPT_R = -1.5;
   // Steering geometry of the front wheels. Each front wheel turns about a kingpin axis leaning back
   // by CASTER and in by KPI (degrees; F1 25's handling file has 9.5 and 17), so steering also leans and
   // lifts it:
@@ -251,8 +255,8 @@
   //  - Ackermann: the inside wheel turns ACKER of the true Ackermann difference more than the outside
   //    one (F1 runs it slightly reversed, so the loaded outside tyre takes more slip angle).
   // (steerGeometry sets each front wheel's angle w.dl, camber change w.steerCam and lift w.jack.)
-  const CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
-  const MIG_V0 = 25, MIG_V1 = 52; // (aeroMig: full below 90 km/h, gone by 187)
+  let CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
+  let MIG_V0 = 25, MIG_V1 = 52; // (aeroMig: full below 90 km/h, gone by 187)
   function steerGeometry(c, sp) {
     const d = c.steer, ad = Math.abs(d), sd = Math.sin(ad), cd = Math.cos(d);
     for (let k = 0; k < 2; k++) {
@@ -263,8 +267,8 @@
       w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
     }
   }
-  const TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
-  const GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
+  let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
+  let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
   const SURF_PROPS = [];
   SURF_PROPS[SURF.ASPHALT] = { mu: 1.0, roll: 0.012 };
@@ -291,7 +295,17 @@
   // (feedback 2026-11-30 from an F1 sim racer: a lift in 8th should put some 30 per cent of the store
   // back in 4 seconds; it put 22. The drag cap was a flat 4.2 kN, short of 350 kW below 300 km/h, and
   // any steer over 6 degrees cut it off.)
-  const HARVEST_LAP = 7.0e6, HARVEST_OT = 0.5e6, DEPLOY_MIN = 0.03, ETA = 0.95, LIFT_GRIP = 0.45;
+  let SOC0 = 0.85; // (the battery's charge at the start)
+  // how the charge is used and made (the F7 panel's 'ERS: charge and deploy logic'): deployment fades from topV (km/h)
+  // over topW (Overtake: otTopV, otTopW) and reaches full at deployFull of the pedal; Overtake may drain to otFloor
+  // (fading over otBand); super-clipping on a near-flat battery harvests sclipP (W) above sclipV; end-of-straight
+  // clipping takes up to eclipP over eclipRamp km/h past the mode's top, the pedal past eclipThr and the charge under
+  // eclipSoc; part-throttle charging under partThr of the pedal above partV km/h; lift-off harvest from liftV km/h
+  // (full at twice that), eased as the rears use more than 1 - liftSide sideways; the most regen torque at the axle
+  // regenT (Nm); engine braking ebT (Nm at the axle); drive: the driveline's efficiency
+  const E2 = { topV: 345, topW: 55, otTopV: 355, otTopW: 18, deployFull: 0.97, otFloor: 0.03, otBand: 0.1, sclipP: 200000, sclipV: 270,
+    eclipP: 250000, eclipRamp: 35, eclipThr: 0.85, eclipSoc: 0.9, partThr: 0.9, partV: 60, liftV: 40, liftSide: 0.4, regenT: 3600, ebT: 550, drive: 0.93 };
+  let HARVEST_LAP = 7.0e6, HARVEST_OT = 0.5e6, DEPLOY_MIN = 0.03, ETA = 0.95, LIFT_GRIP = 0.45;
   // Energy modes (the driver's choice, c.ersMode). floor and band: the charge below which deployment
   // is metered back (it reaches nothing at floor, full at floor + band); deploy: a cap on it; clip:
   // the charge below which the car super-clips at speed; part: the charge below which part throttle
@@ -358,7 +372,7 @@
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
       zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
-      soc: 0.85, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0],
+      soc: SOC0, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0],
     };
     const tf = spec.trackF / 2, trr = spec.trackR / 2;
     const pos = [[lf, -tf], [lf, tf], [-lr, -trr], [-lr, trr]]; // FL FR RL RR (x fwd, y right)
@@ -456,13 +470,14 @@
     return lim;
   }
 
+  let SHIFT_T = 0.045; // (s: a gear change)
   function shift(c, dir) {
     if (c.shiftT > 0) return;
     if (c.dm && c.dm.stuck) return; // a broken gearbox stays in the gear it has
     const g = c.gear + dir;
     if (g < 1 || g > c.spec.gears.length) return;
     if (dir < 0 && wheelRpm(c, g) > c.spec.rpmLimit + 200) return;
-    c.gear = g; c.shiftT = 0.045 * (c.dm ? c.dm.shiftK : 1); c.shiftDir = dir;
+    c.gear = g; c.shiftT = SHIFT_T * (c.dm ? c.dm.shiftK : 1); c.shiftDir = dir;
     if (c.onShift) c.onShift(dir);
     return true;
   }
@@ -667,41 +682,41 @@
       Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * throttle * (D ? D.power : 1);
       if (rpm >= sp.rpmLimit) Pice *= 0.05;
       // MGU-K deployment at full throttle, tapering above 290 km/h (Overtake keeps it to 337)
-      const taper = c.overtake ? U.clamp((355 - kmh) / 18, 0, 1) : U.clamp((345 - kmh) / 55, 0, 1);
+      const taper = c.overtake ? U.clamp((E2.otTopV - kmh) / E2.otTopW, 0, 1) : U.clamp((E2.topV - kmh) / E2.topW, 0, 1);
       // (an AI energy plan may hold the deployment back above a speed, keeping charge for the exits)
       const cut = c.ersCut && !c.overtake ? U.clamp((c.ersCut - kmh) / 20, 0, 1) : 1;
       // energy management meters deployment against the charge left (Overtake opens it up). The
       // driver's energy mode (c.ersMode: ERS_MODES) sets how low it may go and how much it deploys.
       const EM = ERS_MODES[c.ersMode || 0];
-      const budget = c.overtake ? U.clamp((c.soc - 0.03) / 0.1, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
+      const budget = c.overtake ? U.clamp((c.soc - E2.otFloor) / E2.otBand, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
       // The MGU-K deploys with the pedal, from DEPLOY_MIN to full power at 97 per cent, as the engine's
       // own power follows it. (It deployed only above 75 per cent and recharged below: a sim racer's
       // Assetto Corsa F1 car deploys from 3 per cent, and the rules ask only that the torque the driver
       // asks for rise with the pedal.)
       // (none on the grid: a car held on its brakes before the start keeps its charge however the
       // throttle is pressed; launch revs come from the engine alone)
-      if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5)) Pk = sp.kMax * kScale * U.clamp((throttle - DEPLOY_MIN) / (0.97 - DEPLOY_MIN), 0, 1) * taper * cut * budget * (D && D.failed === 'ENGINE' ? 0 : 1);
+      if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5)) Pk = sp.kMax * kScale * U.clamp((throttle - DEPLOY_MIN) / (E2.deployFull - DEPLOY_MIN), 0, 1) * taper * cut * budget * (D && D.failed === 'ENGINE' ? 0 : 1);
       const canHarvest = c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr);
       // super-clipping: with an almost flat battery the MGU-K harvests at full throttle at speed
-      if (c.soc < EM.clip && !c.overtake && kmh > 270 && canHarvest) Pk = -200000 * kScale;
+      if (c.soc < EM.clip && !c.overtake && kmh > E2.sclipV && canHarvest) Pk = -E2.sclipP * kScale;
       // End-of-straight clipping: near the top speed, where the deployment has tapered away anyway,
       // the MGU-K turns round and harvests with the pedal still flat, up to 250 kW (the 2026 rules'
       // super-clipping allowance); off below EM.top or with a full battery
-      else if (EM.top && !c.overtake && kmh > EM.top && throttle > 0.85 && c.soc < 0.9 && canHarvest) Pk = Math.min(Pk, -250000 * kScale * U.clamp((kmh - EM.top) / 35, 0, 1));
+      else if (EM.top && !c.overtake && kmh > EM.top && throttle > E2.eclipThr && c.soc < E2.eclipSoc && canHarvest) Pk = Math.min(Pk, -E2.eclipP * kScale * U.clamp((kmh - EM.top) / E2.eclipRamp, 0, 1));
       // Part-throttle harvesting, when the mode asks for charge (the battery under EM.part): the engine
       // runs harder than the driver asks and the MGU-K takes the difference as charge, so the wheels get
       // exactly what the pedal says (2026 power units recharge this way through corners and on exits).
       // It grows as the pedal comes back from 90 per cent, up to the MGU-K's 350 kW.
-      else if (throttle > 0.05 && throttle < 0.9 && kmh > 60 && canHarvest && c.soc < EM.part) {
+      else if (throttle > 0.05 && throttle < E2.partThr && kmh > E2.partV && canHarvest && c.soc < EM.part) {
         const full = sp.power * sp.iceShare * powerFrac(rpm, sp) * (D ? D.power : 1);
-        const extra = Math.min(sp.kMax * kScale, full * (1 - throttle)) * U.clamp((0.9 - throttle) / 0.1, 0, 1);
+        const extra = Math.min(sp.kMax * kScale, full * (1 - throttle)) * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
         Pice += extra; Pk = -extra;
       }
     }
     let Tengine = 0;
     if (Pice + Pk !== 0) {
       const omegaE = Math.max(rpm, 3000) * 2 * Math.PI / 60;
-      Tengine = (Pice + Pk) / omegaE * ratio * 0.93; // at the axle
+      Tengine = (Pice + Pk) / omegaE * ratio * E2.drive; // at the axle
     }
     // engine braking and regeneration off the throttle; brake-by-wire regen under braking
     let regenP = 0;
@@ -716,16 +731,16 @@
       // drag on the rear axle held to LIFT_GRIP of the rears' grip and eased as they turn the car
       // (their sideways use of last step, 0 to 1: full harvest under 0.6, none at the limit)
       const rearGrip = (W[2].Fz + W[3].Fz) * sp.mu * (sp.muRear || 1), sideUse = Math.max(W[2].use || 0, W[3].use || 0);
-      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * U.clamp((kmh - 40) / 40, 0, 1) * U.clamp((1 - sideUse) / 0.4, 0, 1);
+      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * U.clamp((kmh - E2.liftV) / E2.liftV, 0, 1) * U.clamp((1 - sideUse) / E2.liftSide, 0, 1);
       // (under braking the MGU-K takes all it can, up to its full power: brake-by-wire takes it out of
       // what the rear brakes were asked for, so the braking itself is the same)
       const want = (brake > 0.05 ? sp.kMax * kScale / ETA : liftHarvest) * (c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr) ? 1 : 0);
       // (under braking only as much as the rear brakes were asked for: ABS trims the friction brakes,
       // which is what stops a rear lock, and the regen comes out of what they would have done)
       const Tdem = brake > 0.05 ? sp.brakeMax * brake * (1 - bias) * sp.R * Math.min(W[2].bmod, W[3].bmod) : 1e9;
-      regenAxleT = Math.min(3600, want / Math.max(30, omA), Tdem) * U.clamp((omA - 8) / 30, 0, 1);
+      regenAxleT = Math.min(E2.regenT, want / Math.max(30, omA), Tdem) * U.clamp((omA - 8) / 30, 0, 1);
       regenP = regenAxleT * omA;
-      ebAxleT = 550 * U.clamp(omA / 40, 0, 1);
+      ebAxleT = E2.ebT * U.clamp(omA / 40, 0, 1);
       Tengine -= (ebAxleT + regenAxleT) * Math.sign(omAxle);
     }
     if (c.gear < 0) Tengine = -Math.abs(Tengine) * 0.35 * (throttle > 0 ? 1 : 0);
@@ -1058,6 +1073,280 @@
   // Live physics tuning from the F7 panel (js/r3-tyretune.js Physics tab): each car keeps its base
   // spec (including team and garage setup offsets) in _baseSpec, and deltas/multipliers from the
   // panel's defaults are applied cleanly on top so sliders never drift or compound.
+  // ---------- every physics value on the F7 panel's Physics tab ----------
+  // TUNE lists each value the engine has: the car's own spec ('s:field', 's:field:i' for a list's i-th entry, 's:pwr:i'
+  // the power curve's share at its i-th rpm) and the engine's global constants ('g:NAME', 'g:OBJ.path'). A spec value
+  // moves as a delta on top of each car's own (team and garage setup kept); a global moves for every car. sc is the
+  // panel's unit against the engine's (57.3: radians shown in degrees, 100: shares in per cent, 1000: m in mm).
+  // (2026-12-13, owner: "add ALL physics parameters to the f7 tab")
+  const GOBJ = { E2, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
+  const GSCAL = {
+    RHO: [() => RHO, v => { RHO = v; }], GRAV: [() => GRAV, v => { GRAV = v; }],
+    BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }],
+    STUB_DROP: [() => STUB_DROP, v => { STUB_DROP = v; }], STUB_K: [() => STUB_K, v => { STUB_K = v; }], STUB_C: [() => STUB_C, v => { STUB_C = v; }],
+    STUB_MU: [() => STUB_MU, v => { STUB_MU = v; }], FLAT_KT: [() => FLAT_KT, v => { FLAT_KT = v; }], FLAT_ROLL: [() => FLAT_ROLL, v => { FLAT_ROLL = v; }],
+    PK_FZ: [() => PK_FZ, v => { PK_FZ = v; }], PK_QA: [() => PK_QA, v => { PK_QA = v; }], PK_QK: [() => PK_QK, v => { PK_QK = v; }],
+    TBULK: [() => TBULK, v => { TBULK = v; }], REAR_AERO: [() => REAR_AERO, v => { REAR_AERO = v; }],
+    CAMBER_THRUST: [() => CAMBER_THRUST, v => { CAMBER_THRUST = v; }], BRAKE_TO_TYRE: [() => BRAKE_TO_TYRE, v => { BRAKE_TO_TYRE = v; }],
+    CAM_OPT_F: [() => CAM_OPT_F, v => { CAM_OPT_F = v; }], CAM_OPT_R: [() => CAM_OPT_R, v => { CAM_OPT_R = v; }],
+    CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }],
+    MIG_V0: [() => MIG_V0, v => { MIG_V0 = v; }], MIG_V1: [() => MIG_V1, v => { MIG_V1 = v; }],
+    TREAD_CAM: [() => TREAD_CAM, v => { TREAD_CAM = v; }], TREAD_FY: [() => TREAD_FY, v => { TREAD_FY = v; }], TREAD_SPREAD: [() => TREAD_SPREAD, v => { TREAD_SPREAD = v; }],
+    GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
+    GRAIN_COLD: [() => GRAIN_COLD, v => { GRAIN_COLD = v; }], BLISTER_HOT: [() => BLISTER_HOT, v => { BLISTER_HOT = v; }],
+    HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
+    DEPLOY_MIN: [() => DEPLOY_MIN, v => { DEPLOY_MIN = v; }], ETA: [() => ETA, v => { ETA = v; }], LIFT_GRIP: [() => LIFT_GRIP, v => { LIFT_GRIP = v; }],
+    SHIFT_T: [() => SHIFT_T, v => { SHIFT_T = v; }], SOC0: [() => SOC0, v => { SOC0 = v; }],
+  };
+  function gPath(path) { const a = path.split('.'); let o = GOBJ[a[0]]; for (let i = 1; i < a.length - 1; i++) o = o[a[i]]; return [o, a[a.length - 1]]; }
+  function getGlobal(path) { if (GSCAL[path]) return GSCAL[path][0](); const [o, k] = gPath(path); return o[k]; }
+  function setGlobal(path, v) {
+    if (!isFinite(v)) return;
+    if (GSCAL[path]) GSCAL[path][1](v); else { const [o, k] = gPath(path); o[k] = v; }
+    if (/^MF/.test(path)) mfBuild();
+  }
+  const TUNE = [];
+  {
+    const D = 57.29578;
+    const add = (group, key, label, min, max, step, sc) => TUNE.push({ group: 'Physics+: ' + group, key, label, min, max, step, sc: sc || 1 });
+    // car body
+    let g = 'Chassis & mass (car spec)';
+    add(g, 's:fuelMax', 'Fuel tank capacity (kg)', 10, 120, 1);
+    add(g, 's:wb', 'Wheelbase (m)', 2.8, 4.0, 0.01);
+    add(g, 's:cgH', 'Centre of mass height (m)', 0.15, 0.45, 0.005);
+    add(g, 's:trackF', 'Front track width (m)', 1.3, 1.8, 0.005);
+    add(g, 's:trackR', 'Rear track width (m)', 1.3, 1.8, 0.005);
+    add(g, 's:Iz', 'Yaw inertia (kg m\u00b2; lower = rotates quicker)', 300, 2000, 10);
+    add(g, 's:Iyy', 'Pitch inertia (kg m\u00b2)', 300, 2000, 10);
+    add(g, 's:Ixx', 'Roll inertia (kg m\u00b2)', 80, 800, 5);
+    add(g, 's:len', 'Body length for contact and gaps (m)', 4.5, 6.5, 0.05);
+    g = 'Wheels & drivetrain inertia';
+    add(g, 's:R', 'Tyre rolling radius (m)', 0.3, 0.42, 0.001);
+    add(g, 's:IwF', 'Front wheel inertia (kg m\u00b2)', 0.3, 3, 0.01);
+    add(g, 's:IwR', 'Rear wheel inertia (kg m\u00b2)', 0.3, 3, 0.01);
+    add(g, 's:Ie', 'Engine and crank inertia (kg m\u00b2, through the gears)', 0.02, 0.3, 0.005);
+    g = 'Aero details';
+    add(g, 's:xModeCl', 'Straight mode (X-mode / DRS): downforce kept (share)', 0.3, 1, 0.01);
+    add(g, 's:xModeCd', 'Straight mode (X-mode / DRS): drag kept (share)', 0.3, 1, 0.01);
+    add(g, 's:rh0F', 'Static front ride height (mm)', 15, 90, 0.5, 1000);
+    add(g, 's:rh0R', 'Static rear ride height (mm)', 30, 140, 0.5, 1000);
+    add(g, 's:hRef', 'Ground effect: reference ride height (mm)', 15, 100, 0.5, 1000);
+    add(g, 's:hStall', 'Ground effect: floor stalls below (mm)', 0, 40, 0.5, 1000);
+    add(g, 's:geGain', 'Ground effect: downforce gain as the floor nears the road', 0, 1.5, 0.01);
+    add(g, 's:lowDown', 'Extra slow-corner downforce (aid, 0 = none)', 0, 0.5, 0.01);
+    add(g, 'g:MIG_V0', 'Slow-corner aero shift: full below (km/h)', 30, 250, 1, 3.6);
+    add(g, 'g:MIG_V1', 'Slow-corner aero shift: gone above (km/h)', 60, 330, 1, 3.6);
+    g = 'Engine, torque curve & gearbox';
+    add(g, 's:iceShare', 'Combustion engine share of total power (rest is MGU-K)', 0.3, 0.8, 0.005);
+    add(g, 's:rpmPeak', 'Peak power rpm', 8000, 13000, 50);
+    add(g, 's:rpmLimit', 'Rev limiter (rpm)', 10000, 15500, 50);
+    add(g, 's:rpmShift', 'Automatic upshift (rpm)', 9000, 15000, 50);
+    add(g, 's:rpmIdle', 'Idle / launch floor (rpm)', 2000, 8000, 50);
+    SPEC.pwr.forEach((p, i) => add(g, 's:pwr:' + i, 'Power (torque x rpm) at ' + p[0] + ' rpm (share of peak)', 0, 1.3, 0.005));
+    SPEC.gears.forEach((r, i) => add(g, 's:gears:' + i, 'Gear ' + (i + 1) + ' overall ratio (engine turns per wheel turn)', 2, 25, 0.01));
+    add(g, 's:rev', 'Reverse overall ratio', 5, 30, 0.1);
+    add(g, 'g:SHIFT_T', 'Gear change time (ms)', 10, 300, 1, 1000);
+    g = 'ERS & battery';
+    add(g, 's:battery', 'Battery usable store (MJ)', 1, 8, 0.05, 1e-6);
+    add(g, 's:kMax', 'MGU-K power both ways (kW)', 100, 600, 5, 1e-3);
+    add(g, 'g:SOC0', 'Battery charge at the start (%; new cars and the next race)', 0, 100, 1, 100);
+    add(g, 'g:HARVEST_LAP', 'Recovery allowed per lap, circuits without their own (MJ)', 2, 12, 0.1, 1e-6);
+    add(g, 'g:HARVEST_OT', 'Overtake mode: extra recovery that lap (MJ)', 0, 3, 0.05, 1e-6);
+    add(g, 'g:DEPLOY_MIN', 'Deployment starts at pedal (%)', 0, 40, 0.5, 100);
+    add(g, 'g:ETA', 'MGU-K and inverter efficiency recharging', 0.7, 1, 0.005);
+    add(g, 'g:LIFT_GRIP', 'Lift-off regen drag cap (share of rear grip)', 0, 1, 0.01);
+    g = 'ERS: charge and deploy logic';
+    add(g, 'g:E2.deployFull', 'Full deployment reached at pedal (%)', 30, 100, 0.5, 100);
+    add(g, 'g:E2.topV', 'Deployment fades out toward (km/h)', 250, 400, 1);
+    add(g, 'g:E2.topW', 'Deployment fade width (km/h)', 5, 150, 1);
+    add(g, 'g:E2.otTopV', 'Overtake: deployment fades out toward (km/h)', 250, 420, 1);
+    add(g, 'g:E2.otTopW', 'Overtake: fade width (km/h)', 5, 150, 1);
+    add(g, 'g:E2.otFloor', 'Overtake: may drain the battery down to (%)', 0, 50, 0.5, 100);
+    add(g, 'g:E2.otBand', 'Overtake: fade band above that (%)', 1, 50, 0.5, 100);
+    add(g, 'g:E2.sclipP', 'Super-clip harvest on a near-flat battery (kW)', 0, 400, 5, 1e-3);
+    add(g, 'g:E2.sclipV', 'Super-clip only above (km/h)', 100, 340, 1);
+    add(g, 'g:E2.eclipP', 'End-of-straight clipping harvest (kW)', 0, 400, 5, 1e-3);
+    add(g, 'g:E2.eclipRamp', 'End-of-straight clipping: full this far past the mode’s top (km/h)', 1, 100, 1);
+    add(g, 'g:E2.eclipThr', 'End-of-straight clipping: pedal above (%)', 50, 100, 0.5, 100);
+    add(g, 'g:E2.eclipSoc', 'End-of-straight clipping: only with charge under (%)', 10, 100, 0.5, 100);
+    add(g, 'g:E2.partThr', 'Part-throttle charging: pedal below (%)', 20, 100, 0.5, 100);
+    add(g, 'g:E2.partV', 'Part-throttle charging: only above (km/h)', 0, 200, 1);
+    add(g, 'g:E2.liftV', 'Lift-off harvest: starts at (km/h; full at twice)', 5, 150, 1);
+    add(g, 'g:E2.liftSide', 'Lift-off harvest: eased once the rears corner past (1 - this) of grip', 0.05, 1, 0.01);
+    add(g, 'g:E2.regenT', 'Most regen torque at the rear axle (Nm)', 500, 8000, 50);
+    add(g, 'g:E2.ebT', 'Engine braking torque at the axle, off throttle (Nm)', 0, 2000, 10);
+    add(g, 'g:E2.drive', 'Driveline efficiency (share of power reaching the axle)', 0.7, 1, 0.005);
+    for (let i = 0; i < ERS_MODES.length; i++) {
+      const n = ERS_MODES[i].name, gg = 'ERS mode ' + n;
+      add(gg, 'g:ERS.' + i + '.floor', 'Charge where deployment stops (%)', 0, 90, 0.5, 100);
+      add(gg, 'g:ERS.' + i + '.band', 'Deployment fade band above that (%)', 1, 60, 0.5, 100);
+      add(gg, 'g:ERS.' + i + '.deploy', 'Deployment cap (%)', 0, 100, 1, 100);
+      add(gg, 'g:ERS.' + i + '.clip', 'Super-clip at speed below charge (%)', 0, 100, 0.5, 100);
+      add(gg, 'g:ERS.' + i + '.part', 'Part throttle recharges below charge (%)', 0, 101, 0.5, 100);
+      add(gg, 'g:ERS.' + i + '.lift', 'Lift-off harvest strength (x)', 0, 1.5, 0.01);
+      add(gg, 'g:ERS.' + i + '.top', 'Clips from (km/h; 0 never)', 0, 350, 1);
+    }
+    g = 'Brakes';
+    add(g, 's:brakeMig', 'Forward migration as speed falls (earlier model, % front)', 0, 15, 0.25, 100);
+    add(g, 'g:BRAKE_TO_TYRE', 'Brake heat soaking into the tyre', 0, 0.005, 0.00005);
+    BRAKE2_T.forEach((t, i) => add(g, 'g:BRAKE2_E.' + i, 'Carbon bite at ' + t + ' \u00b0C (share)', 0.2, 1.1, 0.005));
+    BRAKE_T.forEach((t, i) => add(g, 'g:BRAKE_E.' + i, 'Earlier model: bite at ' + t + ' \u00b0C (share)', 0.2, 1.1, 0.005));
+    add(g, 's:lowAbs', 'ABS: front slip given up in slow corners (share)', 0, 1, 0.01);
+    g = 'Differential';
+    add(g, 's:diffK', 'Lock stiffness (Nm per rad/s of wheel speed difference)', 10, 1000, 5);
+    g = 'Suspension details';
+    add(g, 's:kHF', 'Front heave spring (kN/m)', 0, 250, 0.5, 1e-3);
+    add(g, 's:kHR', 'Rear heave spring (kN/m)', 0, 250, 0.5, 1e-3);
+    add(g, 's:cF', 'Front damper (N s/m)', 1000, 15000, 50);
+    add(g, 's:cR', 'Rear damper (N s/m)', 1000, 15000, 50);
+    add(g, 's:rcF', 'Front roll centre height (mm)', 0, 300, 1, 1000);
+    add(g, 's:rcR', 'Rear roll centre height (mm)', 0, 300, 1, 1000);
+    add(g, 'g:BODY_TILT', 'Body tilt limit (deg)', 5, 60, 0.5, D);
+    add(g, 'g:BUMP', 'Bump stop: travel past static (mm)', 20, 200, 1, 1000);
+    g = 'Steering geometry & slow-corner aids';
+    add(g, 'g:CASTER', 'Caster angle (deg)', 0, 20, 0.1);
+    add(g, 'g:KPI', 'Kingpin inclination (deg)', 0, 25, 0.1);
+    add(g, 'g:TRAIL', 'Mechanical trail / jacking (mm)', 0, 80, 0.5, 1000);
+    add(g, 'g:ACKER', 'Ackermann (share of true; below 0 anti)', -1, 1, 0.01);
+    add(g, 's:lowV0', 'Slow-corner aids: full below (km/h)', 20, 200, 1, 3.6);
+    add(g, 's:lowV1', 'Slow-corner aids: gone above (km/h)', 40, 260, 1, 3.6);
+    add(g, 's:turnV1', 'Slow-corner front bite: gone above (km/h)', 60, 300, 1, 3.6);
+    add(g, 's:lowTurnThr', 'Slow-corner front bite: throttle takes (share)', 0, 1, 0.01);
+    add(g, 's:lowGrip', 'Extra slow-corner grip, all wheels (aid, 0 = none)', 0, 0.4, 0.01);
+    g = 'Tyres: grip against load (fitted curves)';
+    for (const [k, n] of [['muYF', 'Front cornering'], ['muYR', 'Rear cornering'], ['muXF', 'Front braking/traction'], ['muXR', 'Rear braking/traction']]) {
+      add(g, 's:' + k + ':0', n + ' grip: base \u03bc', 1, 3, 0.005);
+      add(g, 's:' + k + ':1', n + ' grip: change per kN of load', -0.15, 0.05, 0.0005);
+      add(g, 's:' + k + ':2', n + ' grip: change per kN\u00b2 of load', -0.005, 0.003, 0.00002);
+    }
+    g = 'Tyres: slip, stiffness & force curve';
+    add(g, 's:kappaPk', 'Peak slip ratio braking/traction (%)', 4, 25, 0.1, 100);
+    add(g, 's:pkQA', 'Peak slip angle growth with load (exponent)', 0, 0.6, 0.01);
+    add(g, 'g:PK_QK', 'Peak slip ratio growth with load (exponent)', 0, 0.6, 0.01);
+    add(g, 'g:PK_FZ', 'Reference load for the peak slips (N)', 1000, 12000, 50);
+    add(g, 's:relaxF', 'Front relaxation length (m; slip build-up lag)', 0.02, 0.6, 0.005);
+    add(g, 's:relaxR', 'Rear relaxation length (m)', 0.02, 0.6, 0.005);
+    add(g, 'g:MF2.C', 'Force curve C: grip kept past the peak (lower keeps more)', 1.0, 2.0, 0.01);
+    add(g, 'g:MF2.E', 'Force curve E: roundness of the knee', -2, 1, 0.01);
+    add(g, 's:camThrF', 'Front camber thrust (share of load per rad)', 0, 1, 0.005);
+    add(g, 's:camThrR', 'Rear camber thrust (share of load per rad)', 0, 1, 0.005);
+    g = 'Tyres: pressure, camber & toe';
+    add(g, 's:pColdF', 'Front cold pressure (psi)', 15, 30, 0.1);
+    add(g, 's:pColdR', 'Rear cold pressure (psi)', 15, 30, 0.1);
+    add(g, 's:pOptF', 'Front optimum hot pressure (psi)', 18, 32, 0.1);
+    add(g, 's:pOptR', 'Rear optimum hot pressure (psi)', 18, 32, 0.1);
+    add(g, 's:camberF', 'Front static camber (deg)', -5, 1, 0.05);
+    add(g, 's:camberR', 'Rear static camber (deg)', -5, 1, 0.05);
+    add(g, 's:camberGain', 'Camber gain with body roll (deg per deg)', 0, 2, 0.01);
+    add(g, 's:toeF', 'Front toe (deg, + out)', -1, 1, 0.01, D);
+    add(g, 's:toeR', 'Rear toe (deg, + in)', -1, 1, 0.01, D);
+    add(g, 's:toeGain', 'Toe effect on wear and heat (x)', 0, 3, 0.01);
+    add(g, 'g:CAM_OPT_F', 'Earlier model: best front camber for grip (deg)', -5, 0, 0.05);
+    add(g, 'g:CAM_OPT_R', 'Earlier model: best rear camber for grip (deg)', -5, 0, 0.05);
+    g = 'Tyres: temperature, wear, graining';
+    add(g, 'g:TBULK', 'Grip follows core temperature (share; rest surface)', 0, 1, 0.01);
+    add(g, 'g:TW2_COLD.L', 'Grip lost far under the window (share)', 0, 0.6, 0.005);
+    add(g, 'g:TW2_COLD.s2', 'Cold side width (\u00b0C\u00b2; higher = flatter)', 100, 8000, 25);
+    add(g, 'g:TW2_HOT.L', 'Grip lost far over the window (share)', 0, 0.6, 0.005);
+    add(g, 'g:TW2_HOT.s2', 'Hot side width (\u00b0C\u00b2)', 100, 12000, 25);
+    add(g, 'g:TW_COLD.L', 'Earlier model: cold loss (share)', 0, 0.6, 0.005);
+    add(g, 'g:TW_COLD.s2', 'Earlier model: cold width (\u00b0C\u00b2)', 100, 8000, 25);
+    add(g, 'g:TW_HOT.L', 'Earlier model: hot loss (share)', 0, 0.6, 0.005);
+    add(g, 'g:TW_HOT.s2', 'Earlier model: hot width (\u00b0C\u00b2)', 100, 8000, 25);
+    add(g, 's:heatSlipR', 'Rear sliding heat (x front)', 0.3, 1.5, 0.01);
+    add(g, 's:heatFlexR', 'Rear flexing heat (x front)', 0.3, 1.5, 0.01);
+    add(g, 'g:REAR_AERO', 'Rear flex heat cut by the downforce share', 0, 1, 0.01);
+    add(g, 's:wearF', 'Front wear rate (x)', 0, 3, 0.01);
+    add(g, 's:wearR', 'Rear wear rate (x)', 0, 3, 0.01);
+    add(g, 'g:TREAD_CAM', 'Tread zone spread from camber', 0, 0.6, 0.005);
+    add(g, 'g:TREAD_FY', 'Tread zone spread from cornering force', 0, 1.5, 0.01);
+    add(g, 'g:TREAD_SPREAD', 'Tread heat shared across zones', 0, 1, 0.01);
+    add(g, 'g:GRAIN_LOSS', 'Graining: grip lost at full (share)', 0, 0.3, 0.005);
+    add(g, 'g:GRAIN_COLD', 'Graining: starts this far under the window (\u00b0C)', 0, 40, 0.5);
+    add(g, 'g:BLISTER_LOSS', 'Blistering: grip lost at full (share)', 0, 0.3, 0.005);
+    add(g, 'g:BLISTER_HOT', 'Blistering: starts this far over the window (\u00b0C)', 5, 60, 0.5);
+    for (const id of Object.keys(COMPOUNDS)) {
+      const gg = 'Compound ' + COMPOUNDS[id].name;
+      add(gg, 'g:CMP.' + id + '.mu', 'Grip (x)', 0.5, 1.3, 0.002);
+      add(gg, 'g:CMP.' + id + '.wear', 'Wear rate (x)', 0, 4, 0.01);
+      add(gg, 'g:CMP.' + id + '.topt', 'Window centre (\u00b0C)', 40, 140, 0.5);
+      add(gg, 'g:CMP.' + id + '.warm', 'Warm-up speed (x)', 0.2, 3, 0.01);
+      add(gg, 'g:CMP.' + id + '.wl', 'Wet grip loss (linear)', 0, 1, 0.005);
+      add(gg, 'g:CMP.' + id + '.wq', 'Wet grip loss (aquaplaning, squared)', 0, 1, 0.005);
+    }
+    const SN = []; for (const k in SURF) SN[SURF[k]] = k.charAt(0) + k.slice(1).toLowerCase();
+    SURF_PROPS.forEach((p, i) => {
+      if (!p) return;
+      const gg = 'Surface ' + (SN[i] || i);
+      add(gg, 'g:SURF.' + i + '.mu', 'Grip (x)', 0.1, 1.3, 0.005);
+      add(gg, 'g:SURF.' + i + '.roll', 'Rolling resistance (share of load)', 0, 0.8, 0.001);
+      if (p.dig != null) add(gg, 'g:SURF.' + i + '.dig', 'Ploughing drag on a sideways wheel (share of load)', 0, 1, 0.005);
+    });
+    g = 'Earlier (classic) tyre model and helpers';
+    add(g, 's:mu', 'Base grip \u03bc (also the steering assist\u2019s grip estimate)', 1, 2.6, 0.005);
+    add(g, 's:muLoadK', 'Load sensitivity', 0, 0.4, 0.002);
+    add(g, 's:Fz0', 'Load sensitivity reference load (N)', 1000, 10000, 50);
+    add(g, 's:muX', 'Braking/traction grip against cornering (x)', 0.7, 1.4, 0.005);
+    add(g, 's:muRear', 'Rear grip (x front)', 0.8, 1.3, 0.005);
+    add(g, 's:alphaPk', 'Peak slip angle (deg; also the steering assist\u2019s estimate)', 3, 12, 0.05, D);
+    add(g, 's:relax', 'Relaxation length (m)', 0.05, 1, 0.005);
+    add(g, 'g:CAMBER_THRUST', 'Camber thrust (share of load per rad)', 0, 1.5, 0.01);
+    add(g, 'g:MF_X.C', 'Force curve C, braking/traction', 1, 2, 0.01);
+    add(g, 'g:MF_X.E', 'Force curve E, braking/traction', -2, 1, 0.01);
+    add(g, 'g:MF_Y.C', 'Force curve C, cornering', 1, 2, 0.01);
+    add(g, 'g:MF_Y.E', 'Force curve E, cornering', -2, 1, 0.01);
+    g = 'Damage: broken corners & flats';
+    add(g, 'g:STUB_DROP', 'Corner drop before the upright touches (mm)', 10, 200, 1, 1000);
+    add(g, 'g:STUB_K', 'Upright contact stiffness (kN/m)', 50, 2000, 10, 1e-3);
+    add(g, 'g:STUB_C', 'Upright contact damping (N s/m)', 500, 30000, 100);
+    add(g, 'g:STUB_MU', 'Upright scraping friction', 0.1, 1.2, 0.01);
+    add(g, 'g:FLAT_KT', 'Flat tyre carcass stiffness (kN/m)', 10, 300, 1, 1e-3);
+    add(g, 'g:FLAT_ROLL', 'Flat tyre rolling resistance (share of load)', 0, 0.3, 0.002);
+    g = 'World';
+    add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
+    add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
+    // defaults, keys and readers
+    for (const t of TUNE) {
+      const a = t.key.split(':');
+      t.kind = a[0]; t.f = a[1]; t.i = a.length > 2 ? +a[2] : -1;
+      t.id = 'px_' + t.key.replace(/[:.]/g, '_');
+      t.base = t.kind === 'g' ? getGlobal(t.f) : t.f === 'pwr' ? SPEC.pwr[t.i][1] : t.i >= 0 ? SPEC[t.f][t.i] : SPEC[t.f];
+      t.def = +(t.base * t.sc).toPrecision(6);
+    }
+  }
+  // a spec value with its delta: the car's base value (or one the curated rows above set) plus (panel - default) / sc
+  function tuneSpec(c, P, D) {
+    const sp = c.spec;
+    for (const t of TUNE) {
+      if (t.kind !== 's') continue;
+      const v = P[t.id], d0 = D[t.id];
+      if (v == null || d0 == null || v === d0) continue;
+      const dl = (v - d0) / t.sc;
+      if (t.f === 'pwr') { if (sp.pwr && sp.pwr[t.i]) { if (sp.pwr === c._baseSpec.pwr) sp.pwr = sp.pwr.map(p => p.slice()); sp.pwr[t.i][1] = Math.max(0, sp.pwr[t.i][1] + dl); } }
+      else if (t.i >= 0) { if (Array.isArray(sp[t.f]) && sp[t.f][t.i] != null) sp[t.f][t.i] += dl; }
+      else if (typeof sp[t.f] === 'number') sp[t.f] += dl;
+    }
+  }
+  function tuneGlobals(P, D) {
+    for (const t of TUNE) {
+      if (t.kind !== 'g') continue;
+      const v = P && P[t.id], d0 = D && D[t.id];
+      setGlobal(t.f, v != null && d0 != null ? t.base + (v - d0) / t.sc : t.base);
+    }
+  }
+  // geometry and the static spring compression follow the spec (wheelbase, weight split, tracks, mass, springs)
+  const geoSig = c => { const s = c.spec; return [s.wb, s.cgFront, s.trackF, s.trackR, s.mass, s.kF, s.kR, s.kHF, s.kHR].join(); };
+  function rederive(c, was) {
+    if (geoSig(c) === was) return;
+    const sp = c.spec, m = sp.mass + (c.fuel || 0);
+    c.lf = sp.wb * (1 - sp.cgFront); c.lr = sp.wb * sp.cgFront;
+    const tf = sp.trackF / 2, trr = sp.trackR / 2, pos = [[c.lf, -tf], [c.lf, tf], [-c.lr, -trr], [-c.lr, trr]];
+    c.wheels.forEach((w, k) => {
+      w.x = pos[k][0]; w.y = pos[k][1];
+      const axle = w.front ? m * GRAV * c.lr / sp.wb : m * GRAV * c.lf / sp.wb;
+      w.s0 = axle / 2 / ((w.front ? sp.kF : sp.kR) + ((w.front ? sp.kHF : sp.kHR) || 0));
+    });
+  }
   const tuneState = { vals: null, defs: null, scope: 'player' };
   const D2R = Math.PI / 180;
   function cloneSpec(s) {
@@ -1068,7 +1357,8 @@
   function applyTune(c, vals, defs) {
     if (!c || !c.spec || !vals || !defs) return;
     if (!c._baseSpec) c._baseSpec = cloneSpec(c.spec);
-    const b = c._baseSpec, sp = c.spec, P = vals, D = defs;
+    const b = c._baseSpec, sp = c.spec, P = vals, D = defs, was = geoSig(c);
+    Object.assign(sp, cloneSpec(b)); // (from the base each time, so no value compounds)
     const d = k => (P[k] != null && D[k] != null) ? (P[k] - D[k]) : 0;
     const m = k => (P[k] != null && D[k]) ? (P[k] / D[k]) : 1;
     // steering & turn-in
@@ -1118,16 +1408,19 @@
     else sp.brakeMig = U.clamp((b.brakeMig || 0) + d('physBrakeMig') / 100, 0, 0.15);
     sp.power = b.power * (P.physPower != null ? P.physPower : 1);
     sp.mass = U.clamp(b.mass + d('physMass'), 600, 1000);
+    tuneSpec(c, P, D);
+    rederive(c, was);
   }
   function applyTuneAll(race, vals, defs, scope) {
     if (vals && defs) { tuneState.vals = vals; tuneState.defs = defs; if (scope) tuneState.scope = scope; }
+    if (tuneState.vals && tuneState.defs) tuneGlobals(tuneState.vals, tuneState.defs);
     if (!race || !race.cars || !tuneState.vals || !tuneState.defs) return;
     const sc = scope || tuneState.scope || 'player';
     for (const c of race.cars) {
       if (sc === 'all' || c === race.player) applyTune(c, tuneState.vals, tuneState.defs);
-      else if (c._baseSpec) Object.assign(c.spec, cloneSpec(c._baseSpec));
+      else if (c._baseSpec) { const was = geoSig(c); Object.assign(c.spec, cloneSpec(c._baseSpec)); rederive(c, was); }
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);
