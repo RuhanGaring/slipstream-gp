@@ -11,11 +11,15 @@ module.exports = function load(files = CORE) {
   if (files.includes('trackgen2-fixed.js') && !files.includes('trackgen2-fixed2.js')) files = files.flatMap(f => (f === 'trackgen2-fixed.js' ? [f, 'trackgen2-fixed2.js'] : [f]));
   // the measured braking and acceleration table rides along with the racing line (js/ggv.js)
   if (files.includes('raceline.js') && !files.includes('ggv.js')) files = files.flatMap(f => (f === 'raceline.js' ? ['ggv.js', f] : [f]));
+  // (js/util.js yields through a MessageChannel when one exists; in Node its open port keeps the process
+  // alive for ever after a test ends, so the rigs never exited. Hidden while loading: plain timers instead)
+  const MC = globalThis.MessageChannel; globalThis.MessageChannel = undefined;
   for (const f of files) {
     const p = path.join(__dirname, '..', 'js', f);
     if (!fs.existsSync(p)) continue;
     vm.runInThisContext(fs.readFileSync(p, 'utf8'), { filename: p });
   }
+  globalThis.MessageChannel = MC;
   // driving-technique overrides for tuning runs (tools/drivetune.js), workers included
   if (process.env.AIP && globalThis.F1 && globalThis.F1.AI) Object.assign(globalThis.F1.AI.P, JSON.parse(process.env.AIP));
   return globalThis.F1;
