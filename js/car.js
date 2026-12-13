@@ -374,9 +374,15 @@
     // the full wet as moving 85 litres a second and the intermediate 30 at that speed: over a tread about 30 cm
     // wide at 83 m/s those clear 3.4 and 1.2 mm. A slick has no grooves; the asphalt's own texture drains about
     // half a millimetre (racing surfaces run about 0.5 to 1 mm of macrotexture).
-    S: { id: 'S', name: 'SOFT', color: '#ff2d2d', mu: 1.0, wear: 1.7, topt: 98, warm: 1.25, wl: 0.45, wq: 0.2, aq: 0.5 },
+    // The dry spread, against Pirelli's 2026 race previews (soft to medium 0.3 to 0.8 s a lap: Hungary 0.8,
+    // Monza about 0.5, Monaco 0.3; medium to hard 0.2 to 0.5: Monza 0.2, Monaco 0.5; coffeecornermotorsport.com
+    // Italian and Monaco GP 2026 tyre strategy, f1technical.net news 29017) and their tread life (about 4, 7 and
+    // 10 km of a race distance's work, so soft 1.75 and hard 0.7 of the medium's wear). The grip steps are
+    // smaller than they were (soft 1.0, hard 0.945): with the hard now warming to its running temperature
+    // (warm, below), the Kestrel stint gives soft 0.4 to 0.5 s and hard 0.6 to 0.8 s a lap off the medium.
+    S: { id: 'S', name: 'SOFT', color: '#ff2d2d', mu: 0.990, wear: 1.7, topt: 98, warm: 1.25, wl: 0.45, wq: 0.2, aq: 0.5 },
     M: { id: 'M', name: 'MEDIUM', color: '#ffd400', mu: 0.972, wear: 1.0, topt: 104, warm: 1.0, wl: 0.45, wq: 0.2, aq: 0.5 },
-    H: { id: 'H', name: 'HARD', color: '#f2f2f2', mu: 0.945, wear: 0.58, topt: 110, warm: 0.8, wl: 0.45, wq: 0.2, aq: 0.5 },
+    H: { id: 'H', name: 'HARD', color: '#f2f2f2', mu: 0.962, wear: 0.70, topt: 110, warm: 0.8, wl: 0.45, wq: 0.2, aq: 0.5 },
     I: { id: 'I', name: 'INTER', color: '#2bd66b', mu: 0.90, wear: 1.15, topt: 78, warm: 1.1, wl: 0.12, wq: 0.12, aq: 1.2, wet: 1 },
     W: { id: 'W', name: 'WET', color: '#2b7bff', mu: 0.80, wear: 0.8, topt: 66, warm: 1.1, wl: 0.02, wq: 0.06, aq: 3.4, wet: 1 },
   };
@@ -1061,7 +1067,11 @@
         const pCold = sp.pCold ? sp.pCold[k] : w.front ? sp.pColdF : sp.pColdR;
         // an under-inflated tyre flexes more, and a stiffer one less
         const flex = Fz * Math.abs(vxw) * (1 + 0.044 * ((w.front ? SPEC.pColdF : SPEC.pColdR) - pCold)), wearK = w.front ? sp.wearF : sp.wearR;
-        const warm = w.temp < topt ? c.compound.warm : 1;
+        // (warm, below the window: how quickly the compound comes up to temperature. It scales the whole rate of
+        // change, heating and cooling alike, so a slow-warming compound takes longer to reach the same running
+        // temperature; it used to scale only the heating, which also made a hard tyre settle 20 per cent of its
+        // heat short of where a medium would, 20 to 30 degrees under its window at Kestrel)
+        const warm = w.temp < topt ? c.compound.warm : 1, dtW = dt * warm;
         const amb = c.ambient || 32;
         const hK = w.front ? 1 : c.v2 ? sp.heatFlexR : 1 - REAR_AERO * U.clamp(downR / 2 / Math.max(Fz, 1), 0, 1), hS = c.v2 && !w.front ? sp.heatSlipR : 1;
         // Three tread strips (w.tz: inner shoulder, middle, outer shoulder surface temperatures; w.tS their
@@ -1081,14 +1091,14 @@
         // (water on the track cools the tread: WET_COOL more at full wet, the spray and film carrying heat away;
         // and a rain tyre on a dry track overheats, its soft tread blocks squirming: WET_DRYHEAT more slip heat)
         const wetC = c.wetness || 0, dryH = c.compound.wet ? 1 + WET_DRYHEAT * Math.pow(Math.max(0, 1 - wetC / 0.4), 2) : 1;
-        const qS = 3 * pSlip * wearK / 4200 * hS * warm * dryH, qF = flex * 5e-6 * hK * warm, cool = (0.035 + 0.0013 * speed) * (1 + WET_COOL * wetC);
-        tz[0] = t0 + (qS * tp[0] + qF - cool * (t0 - amb) - 0.9 * (t0 - w.tC) + TREAD_COND * (t1 - t0)) * dt;
-        tz[1] = t1 + (qS * tp[1] + qF - cool * (t1 - amb) - 0.9 * (t1 - w.tC) + TREAD_COND * (t0 + t2 - 2 * t1)) * dt;
-        tz[2] = t2 + (qS * tp[2] + qF - cool * (t2 - amb) - 0.9 * (t2 - w.tC) + TREAD_COND * (t1 - t2)) * dt;
+        const qS = 3 * pSlip * wearK / 4200 * hS * dryH, qF = flex * 5e-6 * hK, cool = (0.035 + 0.0013 * speed) * (1 + WET_COOL * wetC);
+        tz[0] = t0 + (qS * tp[0] + qF - cool * (t0 - amb) - 0.9 * (t0 - w.tC) + TREAD_COND * (t1 - t0)) * dtW;
+        tz[1] = t1 + (qS * tp[1] + qF - cool * (t1 - amb) - 0.9 * (t1 - w.tC) + TREAD_COND * (t0 + t2 - 2 * t1)) * dtW;
+        tz[2] = t2 + (qS * tp[2] + qF - cool * (t2 - amb) - 0.9 * (t2 - w.tC) + TREAD_COND * (t1 - t2)) * dtW;
         w.tS = (tz[0] + tz[1] + tz[2]) / 3;
         // (and from the brakes: the disc heats the rim and the rim the tyre's inside, which is what keeps
         // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
-        w.tC += ((flex * 8e-6) * warm * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
+        w.tC += ((flex * 8e-6) * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dtW;
         w.temp = 0.6 * w.tS + 0.4 * w.tC;
         w.press = hotPress(pCold, w.tC);
         // rain tyres on a dry track overheat and chew themselves up

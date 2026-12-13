@@ -440,7 +440,7 @@
       mu: 'This compound\u2019s grip, as a multiplier. Softer compounds grip more and wear faster.',
       wear: 'This compound\u2019s wear rate, as a multiplier.',
       topt: 'The centre of this compound\u2019s temperature window (\u00b0C): the core temperature of best grip. A circuit can shift it a step.',
-      warm: 'How quickly this compound comes up to temperature.',
+      warm: 'How quickly this compound comes up to temperature: below its window every heating and cooling rate is multiplied by this, so a low number warms slowly but still settles where the others would.',
       wl: 'Grip this compound loses as the track gets wet, in proportion to the water. Slicks lose a lot; rain tyres little.',
       wq: 'Extra grip lost with the square of the water film on the surface (standing water deep enough to lift the tyre is the aquaplaning row below).',
       aq: 'How deep the water can stand (mm) before this tyre starts to aquaplane at the clearing speed (300 km/h). Pirelli\u2019s full wet moves about 85 litres a second and the intermediate 30 at that speed, which clears about 3.4 and 1.2 mm; a slick has only the asphalt\u2019s texture, about half a millimetre. Less at higher speed and on a worn rain tyre.' })[m[2]] || '';
