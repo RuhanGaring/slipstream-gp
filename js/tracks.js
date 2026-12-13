@@ -836,15 +836,41 @@
     out.z = za + (zb - za) * t; out.dz = L(tr.dz); out.bank = L(tr.bank); out.tx = tx / l; out.ty = ty / l; out.d = d; out.i = i; out.t = t;
     return out;
   }
+  // The road's fine unevenness (2026-12-13), laid out over distance the way ISO 8608 measures roads: a displacement
+  // spectrum Gd(n) = Gd(n0) (n / n0)^-2 with n0 = 0.1 cycles per metre, built here from five octaves of noise at
+  // 16, 8, 4, 2 and 1 m wavelengths, each octave's height the spectrum's share of it (n0 sqrt(0.71 Gd wavelength)).
+  // gd 5.7e-6 m^3 for a circuit's asphalt keeps the old texture's height (1.1 mm RMS), smooth for ISO class A
+  // (up to 32e-6, typical 16e-6); street circuits 17e-6, class A's middle, as their old texture was 1.75 times
+  // rougher. A tyre feels the road averaged over its contact patch (patch, 0.2 m long), which takes out what is
+  // shorter: each octave is scaled by the patch's own average over a wave, sin(x) / x with x = pi patch / wavelength
+  // (0.76 at 1 m). The car's end of it, the tyre enveloping a kerb edge over distance, is js/car.js ROAD_ENV.
+  const ROAD = { gd: 5.7e-6, gdStreet: 17e-6, patch: 0.2 };
+  const ROAD_WL = [16, 8, 4, 2, 1], ROAD_SIG = 0.2487; // (the noise's own RMS, measured)
+  function roadOct(tr) {
+    const key = ROAD.gd + ROAD.gdStreet * 7 + ROAD.patch * 13 + (tr.rough || 0);
+    if (tr.roadOct && tr.roadKey === key) return tr.roadOct;
+    const gd = (tr.def && tr.def.style === 'street') || tr.rough > 0.005 ? ROAD.gdStreet : ROAD.gd, o = new Float64Array(ROAD_WL.length);
+    for (let k = 0; k < o.length; k++) {
+      const wl = ROAD_WL[k], x = Math.PI * ROAD.patch / wl;
+      o[k] = 0.1 * Math.sqrt(0.707 * gd * wl) / ROAD_SIG * (x > 1e-6 ? Math.sin(x) / x : 1);
+    }
+    tr.roadOct = o; tr.roadKey = key;
+    return o;
+  }
   // what a tyre feels: surface height plus fine roughness by surface type (physics only)
   function roadZ(tr, i, along, d, surf, s) {
     const j = (i + 1) % tr.N, f = U.clamp(along / tr.ds, -1, 1);
     let h = surfZ(tr, i, d) + (f > 0 ? (tr.z[j] - tr.z[i]) * f : (tr.z[i] - tr.z[(i - 1 + tr.N) % tr.N]) * f);
-    let amp = tr.rough, wl = 7;
+    let amp = 0, wl = 7;
     if (surf === SURF.KERB) { h += 0.0025 * Math.sin(s * Math.PI * 2 / 0.9); amp = 0.003; } // (the cast ribs, a few mm)
     else if (surf === SURF.GRASS) { amp = 0.02; wl = 3; }
     else if (surf === SURF.GRAVEL) { amp = 0.028; wl = 1.6; }
-    h += amp * (vnoise(s / wl + d * 0.17) + 0.5 * vnoise(s / (wl * 0.37) - d * 0.29 + 40));
+    if (amp) h += amp * (vnoise(s / wl + d * 0.17) + 0.5 * vnoise(s / (wl * 0.37) - d * 0.29 + 40));
+    else {
+      const o = roadOct(tr);
+      h += o[0] * vnoise(s / 16 + d * 0.04) + o[1] * vnoise(s / 8 - d * 0.09 + 40) + o[2] * vnoise(s / 4 + d * 0.17 + 80)
+        + o[3] * vnoise(s / 2 - d * 0.29 + 120) + o[4] * vnoise(s + d * 0.53 + 160);
+    }
     return h;
   }
   // ground height anywhere: the road surface near the circuit, blended out to the terrain
@@ -975,5 +1001,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ };
+  F1.Tracks = { DEFS, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);
