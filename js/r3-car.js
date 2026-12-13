@@ -1250,8 +1250,10 @@
       if (!p.cast || p.flap || mat.alphaTest > 0 || mat.alphaMap || mat.transparent) continue;
       // (the halo's centre pillar casts in a draw of its own, so the driver's view can lose its shadow on
       // the nose along with the pillar: Settings > Halo, hidden)
-      const key = (p.pillar ? 'halo|' : '') + mat.side + '|' + mat.shadowSide;
-      if (!by.has(key)) by.set(key, { side: mat.side, shadowSide: mat.shadowSide, pos: [], idx: [], halo: !!p.pillar });
+      // (the halo pillar stays in the merged shadow: a draw of its own per car cost ten shadow draws for a
+      // shadow on the nose nobody could see with the halo hidden)
+      const key = mat.side + '|' + mat.shadowSide;
+      if (!by.has(key)) by.set(key, { side: mat.side, shadowSide: mat.shadowSide, pos: [], idx: [], halo: false });
       const b = by.get(key), P = p.G.attributes.position, I = p.G.index, base = b.pos.length / 3;
       for (let i = 0; i < P.count; i++) { _sv.fromBufferAttribute(P, i); b.pos.push(_sv.x, _sv.y, _sv.z); }
       for (let i = 0; i < I.count; i++) b.idx.push(base + I.getX(i));
