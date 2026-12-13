@@ -104,7 +104,7 @@
     // condition (drought stress, wear by the track, the worn edge strip, the field's big patches);
     // uGAlgC sizes and stripes (clump size x, yellow patch size x, mowing stripes, overall variation);
     // uGFar the field seen from afar (tuft contrast, wind gust bands, low-sun sheen, moisture swing)
-    uGHue: { value: new THREE.Vector4(0, 1, 1, 0) }, uGSatTrk: { value: 1 }, uGTint: { value: new THREE.Color(1, 1, 1) },
+    uGHue: { value: new THREE.Vector4(0, 1, 1, 0) }, uTHue: { value: new THREE.Vector4(0, 1, 1, 0) }, /* (the same for the trees' leaves, js/r3-eztree.js) */ uGSatTrk: { value: 1 }, uGTint: { value: new THREE.Color(1, 1, 1) },
     uGAlgA: { value: new THREE.Vector4(1, 1, 1, 1) }, uGAlgB: { value: new THREE.Vector4(1, 1, 1, 1) },
     uGAlgC: { value: new THREE.Vector4(1, 1, 1, 1) }, uGFar: { value: new THREE.Vector4(1, 1, 1, 1) },
     // dead patches (F7 'Grass patterns'): x amount, y patch size (x)
