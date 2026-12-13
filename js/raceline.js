@@ -459,15 +459,59 @@
   }
 
   // Braking zones (for distance boards and the racing-line colouring).
-  // The most energy a car may recover in a lap on this circuit (J). The FIA sets it per circuit from
-  // how much braking a lap has: 5 MJ at Monza's few long stops, 6 in Austria, 8 in Melbourne, 9 where
-  // the stops are many and close (Monaco, Hungary). Here from the stops themselves: the energy the
-  // MGU-K's 350 kW could take over the time the car spends slowing in them (at some 4 g), mapped so
-  // a Monza-like lap of two stops gets 5 and a lap of a dozen heavy ones 9, in half megajoules.
-  function harvestCapOf(zones) {
-    let E = 0;
-    for (const z of zones) E += 350e3 * (z.vIn - z.vOut) / 40;
-    return Math.min(9, Math.max(5, Math.round((4.7 + 1.1 * E / 1e6) * 2) / 2)) * 1e6;
+  // The most energy a car may recover in a lap on this circuit (J), by session, and the other per-circuit energy
+  // figures the power unit reads (FIA 2026 F1 Regulations, C5.2.10 and C5.12.6; the FIA's Race Director gives them to
+  // the teams before each event in its Power Unit Information, B7.2.1 b).
+  //  - The rule is 8.5 MJ a lap (PU Technical Regulations issue 6, 5.4.10, down from the 9 of earlier drafts), which the
+  //    FIA may lower where a lap cannot harvest that much, plus 0.5 MJ on a race lap with Overtake. Since the Miami 2026
+  //    changes it may set it under 7 MJ at up to twelve events, and qualifying's usual figure fell from 8 to 7 MJ (FIA,
+  //    20 April 2026). The 2026 events' documents run from Monaco (8.5 race, 9.0 qualifying and practice: Document 4,
+  //    3 June 2026) through the Red Bull Ring (8.0 race, 6.0 qualifying, 8.5 practice: Document 5, 25 June 2026) to the
+  //    low-braking Monza class (7 in the race, qualifying near the 4 MJ floor), as LibreCorsa's f1-energy-circuits
+  //    quotes them.
+  //  - Here the class comes from how the lap is driven, on the model line: the share of it at full power (the speed
+  //    rising, or within a tenth of the lap's top) and the time spent braking. (The earlier figures, 5 MJ at Monza and
+  //    6 in Austria, were early or qualifying-style figures; Austria's race figure is 8.0.)
+  //  - plLong: over 3.5 km of the lap power limited, where the power-limited cut may fall only 50 kW per second
+  //    (C5.12.6 a; 5.14.8 a in issue 6). The FIA's power-limited distance runs some 16 per cent under the model's
+  //    full-power distance (LibreCorsa's comparison of the two at Monaco and the Red Bull Ring).
+  function energyRulesOf(tr, prof, zones) {
+    const N = tr.N, ds = tr.ds; let top = 0;
+    for (let i = 0; i < N; i++) top = Math.max(top, prof[i]);
+    let flatM = 0, brakingS = 0;
+    for (let i = 0; i < N; i++) {
+      const dv = prof[(i + 1) % N] - prof[i];
+      if (dv > 0.002 || (Math.abs(dv) <= 0.002 && prof[i] > 0.9 * top)) flatM += ds;
+      if (dv < -0.05) brakingS += ds / Math.max(1, prof[i]);
+    }
+    const flatShare = flatM / (N * ds);
+    let r;
+    if (flatShare < 0.58) r = [8.5, 9.0, 9.0]; // Monaco, Hungary, Singapore class
+    else if (flatShare < 0.7) r = [8.5, 7.0, 9.0]; // Suzuka, Barcelona class (qualifying at the post-Miami 7)
+    else if (flatShare < 0.8) r = [8.0, 6.0, 8.5]; // the Red Bull Ring class
+    else if (brakingS < 16) r = [7.0, 4.5, 7.5]; // Monza class: little braking to recover from
+    else r = [8.0, 6.0, 8.5]; // long straights into heavy stops (Las Vegas)
+    return { race: r[0] * 1e6, quali: r[1] * 1e6, practice: r[2] * 1e6, flatShare, brakingS, plLong: 0.84 * flatM > 3500 ? 1 : 0 };
+  }
+  // (kept for the tools: the race figure)
+  function harvestCapOf(tr, prof, zones) { return energyRulesOf(tr, prof, zones).race; }
+  // Per sample, for the power unit's energy management: the distance to the next braking zone (m; what a joule
+  // deployed here is worth depends on how long the speed it adds lasts) and the energy the braking zones still to
+  // come this lap will recover (J at the battery: the MGU-K's 350 kW over the time spent slowing in each, at some 4 g,
+  // the same estimate the allowance used to come from), which clipping and part-throttle charging leave room for.
+  function energyMaps(tr, zones) {
+    const N = tr.N, ds = tr.ds, L = N * ds, next = new Float32Array(N), rem = new Float32Array(N);
+    if (!zones.length) { next.fill(1e6); return { next, rem }; }
+    const starts = zones.map(z => z.s0).sort((a, b) => a - b);
+    for (let i = 0; i < N; i++) {
+      const s = i * ds; let d = 1e9;
+      for (const z of starts) { const dd = (z - s + L) % L; if (dd < d) d = dd; }
+      next[i] = d;
+      let e = 0;
+      for (const z of zones) if (z.s0 >= s) e += 350e3 * (z.vIn - z.vOut) / 40;
+      rem[i] = e;
+    }
+    return { next, rem };
   }
 
   // How far this circuit moves the tyres' temperature window, the way Pirelli picks softer or harder
@@ -708,7 +752,9 @@
     }
     const bz = brakingZones(tr, tr.prof);
     tr.brakeZones = bz.zones; tr.brk = bz.brk;
-    tr.harvestCap = harvestCapOf(bz.zones);
+    const er = energyRulesOf(tr, tr.prof, bz.zones), em = energyMaps(tr, bz.zones);
+    tr.harvestCap = er.race; tr.harvestCapQ = er.quali; tr.harvestCapP = er.practice; tr.plLong = er.plLong;
+    tr.brkNext = em.next; tr.brkRem = em.rem;
     let t = 0;
     for (let i = 0; i < tr.N; i++) t += tr.line.dsl[i] / Math.max(5, tr.prof[i]);
     tr.refLap = t;
@@ -716,5 +762,5 @@
     return tr;
   }
 
-  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);

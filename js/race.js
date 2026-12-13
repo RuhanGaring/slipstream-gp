@@ -1236,6 +1236,9 @@
     // braking or turning; the old DRS detection grants Overtake mode (extra deployment)
     const xz = tr.xzone ? tr.xzone[c.loc.i] : 0;
     c.aeroX = !!xz && c.ctl.brake < 0.05 && Math.abs(c.steer) < 0.05 && (race.green || race.mode === 'tt');
+    // the session, for the power unit's recharge allowance and Overtake's curve (js/car.js harvestCap): 0 a race,
+    // 1 qualifying or a time trial, 2 practice
+    c.ersSess = race.mode !== 'tt' ? 0 : race.practice ? 2 : 1;
     if (!race.sim && race.mode !== 'arcade') return;
     c.drsAvail = false;
     if (race.sc && race.sc.state !== 'none') { c.drsOpen = false; c.overtake = false; return; }

@@ -290,9 +290,9 @@
   // recharging, the machine and inverter lose some 5 per cent (ETA). Deployment follows the pedal as
   // the engine's power does, from DEPLOY_MIN up (the driver's torque demand rises with the pedal and the
   // power unit fills it from both; deployment from 3 per cent, as the simulators' deploy maps do).
-  // The most a car may recover in a lap is set per circuit by the FIA (5 MJ at Monza, 6 in Austria,
-  // 8 in Melbourne, up to 9 where the stops are many): tr.harvestCap, js/raceline.js harvestCapOf;
-  // HARVEST_LAP where a circuit has none. Overtake mode adds HARVEST_OT to that lap's allowance. On a
+  // The most a car may recover in a lap is set per circuit and session by the FIA from the rules' 8.5 MJ
+  // (C5.2.10: 7 to 8.5 in a race, as little as 4.5 in qualifying at a Monza-like circuit): tr.harvestCap,
+  // harvestCapQ and harvestCapP, js/raceline.js energyRulesOf; HARVEST_LAP where a circuit has none. Overtake mode adds HARVEST_OT to that lap's allowance. On a
   // lift the regeneration's drag on the rear axle is held to LIFT_GRIP of the rears' grip: at speed the
   // downforce leaves room for the full 350 kW, a lift in a slower corner takes less; and it eases off
   // as the rears use their grip sideways.
@@ -307,7 +307,7 @@
   const FFBK = { trail: 0.035, slide: 1.25, tneg: -0.12, mech: 0.024, scrub: 0.012, jack: 0.01, ratio: 6.5, assist: 0.72 };
   // how the charge is used and made (the F7 panel's 'ERS: charge and deploy logic'): deployment reaches full at
   // deployFull of the pedal; Overtake may drain to otFloor (fading over otBand); super-clipping on a near-flat battery
-  // harvests sclipP (W) above sclipV; end-of-straight clipping takes up to eclipP over eclipRamp km/h past the mode's
+  // harvests sclipP (W) above sclipV; end-of-straight clipping takes up to eclipP, ramped in at clipRamp (W per s), past the mode's
   // top, the pedal past eclipThr and the charge under eclipSoc; part-throttle charging under partThr of the pedal above
   // partV km/h; lift-off harvest from liftV km/h (full at twice that), eased as the rears use more than 1 - liftSide
   // sideways; the most regen torque at the axle regenT (Nm); engine braking ebT (Nm at the axle); drive: the
@@ -331,8 +331,13 @@
   //    driver lifts (or uses Overtake). The speed curve above is not a cut: it applies at once.
   // (the 210 km/h, the 150 kW step and its 1 s hold are the merged Section C's figures as LibreCorsa quotes them,
   // Section C issue 21; issue 6 had the 100 and 50 kW per second rates and the 3500 m test word for word)
-  const E2 = { otTopV: 355, deployFull: 0.97, otFloor: 0.03, otBand: 0.1, sclipP: 200000, sclipV: 270,
-    eclipP: 250000, eclipRamp: 35, eclipThr: 0.85, eclipSoc: 0.9, partThr: 0.9, partV: 60, liftV: 40, liftSide: 0.4, regenT: 3600, ebT: 550, drive: 0.93,
+  // Super-clipping (harvesting with the pedal flat) at up to 350 kW since the FIA's Miami 2026 changes (250 before: FIA,
+  // 20 April 2026), ramped in at clipRamp (about 0.7 s to full, so the reversal from driving to braking the rear axle
+  // never slams the driveline), and only once the power-limited cut has taken deployment away. Clipping and
+  // part-throttle charging leave room in the lap's allowance for what the braking zones still to come will recover
+  // (resK of the circuit's estimate, tr.brkRem: braking recovers about four fifths of it, E:/f1/env/soc.js).
+  const E2 = { otTopV: 355, deployFull: 0.97, otFloor: 0.03, otBand: 0.1, sclipP: 350000, sclipV: 270,
+    eclipP: 350000, clipRamp: 500000, resK: 0.8, eclipThr: 0.85, eclipSoc: 0.9, partThr: 0.9, partV: 60, liftV: 40, liftSide: 0.4, regenT: 3600, ebT: 550, drive: 0.93,
     k1A: 1800, k1B: 5, kKnee: 340, k2A: 6900, k2B: 20, topV: 345, otA: 7100, otB: 20,
     ktMax: 500, kConv: 0.97, ssV: 50, plV: 210, plFlat: 0.95, plStep: 150000, plHold: 1, plRate: 100000, plRateL: 50000, plFree: 100000 };
   // C5.2.8: the most DC power (W) the MGU-K may use to propel the car at a speed (km/h), Overtake or not
@@ -347,11 +352,18 @@
   // the charge below which the car super-clips at speed; part: the charge below which part throttle
   // (under 90 per cent) recharges instead of deploying, the engine running harder than the pedal asks
   // and the MGU-K taking the difference; lift: how hard it harvests lifting off; top: the speed (km/h)
-  // from which it clips at the end of a straight.
+  // from which it may clip at the end of a straight.
+  // dv and cv: the energy management's bars on what a joule is worth where the car is (s of lap time per MJ). A
+  // joule deployed at speed v (m/s) adds speed that lasts to the next braking zone d metres on, worth about
+  // d / (m v^3) seconds (1e6 d / (m v^3) per MJ): most out of a slow corner onto a long straight, least at the top of
+  // a straight just before the brakes. The management deploys where that is over dv and cuts the deployment (at the
+  // rules' pace) where it falls under; where it falls under cv it super-clips. That is the shape of the 2026 cars'
+  // speed traces: full power off the corners, the speed flattening and falling with the pedal flat at the end of
+  // the long straights. (The value and the idea of bars on it as in LibreCorsa's ers-2026; ours are set on our laps.)
   const ERS_MODES = [
-    { id: 'balanced', name: 'BALANCED', floor: 0.3, band: 0.25, deploy: 1, clip: 0.3, part: 0.4, lift: 1, top: 285 },
-    { id: 'hotlap', name: 'HOTLAP', floor: 0.03, band: 0.08, deploy: 1, clip: 0.04, part: 0, lift: 0.8, top: 0 },
-    { id: 'charge', name: 'CHARGE', floor: 0.45, band: 0.3, deploy: 0.45, clip: 0.6, part: 1.01, lift: 1, top: 250 },
+    { id: 'balanced', name: 'BALANCED', floor: 0.3, band: 0.25, deploy: 1, clip: 0.3, part: 0.4, lift: 1, top: 240, dv: 0.8, cv: 0.4 },
+    { id: 'hotlap', name: 'HOTLAP', floor: 0.03, band: 0.08, deploy: 1, clip: 0.04, part: 0, lift: 0.8, top: 0, dv: 0, cv: 0 },
+    { id: 'charge', name: 'CHARGE', floor: 0.45, band: 0.3, deploy: 0.45, clip: 0.6, part: 1.01, lift: 1, top: 210, dv: 2, cv: 1.2 },
   ];
   // the most a car may recover this lap (the circuit's allowance, and Overtake's extra on a lap it was used)
   // Carbon brake friction against disc temperature (C): F1 25's handling file for its cars (a tenth
@@ -363,7 +375,9 @@
     for (let i = 1; i < BRAKE_T.length; i++) if (t < BRAKE_T[i]) return BRAKE_E[i - 1] + (BRAKE_E[i] - BRAKE_E[i - 1]) * (t - BRAKE_T[i - 1]) / (BRAKE_T[i] - BRAKE_T[i - 1]);
     return Math.max(0.55, BRAKE_E[BRAKE_E.length - 1] - (t - 1575) / 1000);
   }
-  const harvestCap = (c, tr) => ((tr && tr.harvestCap) || HARVEST_LAP) + (c.otLap === c.lap ? HARVEST_OT : 0);
+  // (by session, c.ersSess: 0 a race, 1 qualifying or a time trial, 2 practice; js/race.js drsLogic sets it. The 0.5 MJ
+  // of Overtake is a race lap's only, C5.2.10 iii and B7.2.1 b v)
+  const harvestCap = (c, tr) => ((tr && (c.ersSess === 1 ? tr.harvestCapQ : c.ersSess === 2 ? tr.harvestCapP : tr.harvestCap)) || HARVEST_LAP) + (c.otLap === c.lap && !c.ersSess ? HARVEST_OT : 0);
 
   const COMPOUNDS = {
     // wl / wq: grip lost as the track gets wet, linearly and quadratically (aquaplaning). A slick
@@ -413,6 +427,9 @@
       // (the 2026 rules' state: ssLock 1 from a standing start until ssV, kLvl the power unit's own deployment
       // ceiling (DC W) under the power-limited rules, kHold the 1 s hold of a cut's first step, kCut 1 inside a cut)
       ssLock: 1, kLvl: 0, kHold: 0, kCut: 0,
+      // (kSc: the super-clipping harvest as it ramps in, W; ersSess: the session, for the recharge allowance and
+      // Overtake's curve, which is on all the time outside a race, B7.2.3; kVal: what a joule is worth here, s per MJ)
+      kSc: 0, ersSess: 0, kVal: 0,
     };
     const tf = spec.trackF / 2, trr = spec.trackR / 2;
     const pos = [[lf, -tf], [lf, tf], [-lr, -trr], [-lr, trr]]; // FL FR RL RR (x fwd, y right)
@@ -448,7 +465,7 @@
   function place(c, x, y, h) {
     c.x = x; c.y = y; c.h = h; c.vx = c.vy = c.r = 0; c.u = c.v = c.speed = 0;
     c.steer = 0; c.gear = 1; c.rpm = c.spec.rpmIdle; c.ax = c.ay = 0;
-    c.kLvl = c.kHold = c.kCut = 0; // (ssLock stays as it was: a car recovered onto the road rolling is no standing start)
+    c.kLvl = c.kHold = c.kCut = c.kSc = 0; // (ssLock stays as it was: a car recovered onto the road rolling is no standing start)
     c.loc.i = -1;
     for (const w of c.wheels) { w.alpha = 0; w.slide = w.lock = w.spin = 0; w.omega = 0; w.kappa = 0; w.bmod = 1; }
     settle(c);
@@ -731,49 +748,59 @@
       // sets how low it may go and how much it deploys; an AI energy plan may hold it back above a speed, keeping
       // charge for the exits (c.ersCut). The store is never run so low that a cut at the rules' rate could not
       // finish before it empties: the ceiling stays under sqrt(plFree^2 + 2 rate E), E the charge above the floor.
+      // Where a joule is worth less than the mode's bar (EM.dv) it deploys nothing, and with the battery under the
+      // mode's clip level at speed it stops deploying to clip.
       const floor = c.overtake ? E2.otFloor : EM.floor;
       const budget = c.overtake ? U.clamp((c.soc - E2.otFloor) / E2.otBand, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
       const cut = c.ersCut && !c.overtake ? U.clamp((c.ersCut - kmh) / 20, 0, 1) : 1;
       const rate = tr.plLong ? E2.plRateL : E2.plRate, eAbove = (c.soc - floor) * sp.battery;
       const safe = eAbove > 0 ? Math.sqrt(E2.plFree * E2.plFree + 2 * rate * eAbove) : 0;
-      const want = Math.min(sp.kMax * kScale * budget * cut, safe);
+      const val = c.kVal = tr.brkNext ? 1e6 * tr.brkNext[c.loc.i] / (m * Math.pow(Math.max(5, speed), 3)) : 1e9;
+      const starved = !c.overtake && c.soc < EM.clip && kmh > E2.sclipV;
+      const want = c.overtake || (val >= EM.dv && !starved) ? Math.min(sp.kMax * kScale * budget * cut, safe) : 0;
       // The power-limited rules (C5.12.4 to C5.12.7): flat out above plV the ceiling may only come down at their
       // pace (a first step of at most plStep held plHold, then plRate, free under plFree); off the pedal or slower it
       // follows the management at once. Overtake may raise it (C5.12.5); in a gearshift it may drop at once.
       if (throttle < E2.plFlat || kmh < E2.plV || c.overtake) { c.kLvl = want; c.kCut = 0; c.kHold = 0; }
       else if (want < c.kLvl - 1) {
-        if (!c.kCut) { c.kLvl = Math.max(want, c.kLvl - E2.plStep); c.kCut = 1; c.kHold = E2.plHold; }
+        if (c.shiftT > 0) c.kLvl = want;
+        else if (!c.kCut) { c.kLvl = Math.max(want, c.kLvl - E2.plStep); c.kHold = E2.plHold; }
         else if (c.kHold > 0) c.kHold -= dt;
         else c.kLvl = Math.max(want, c.kLvl - rate * dt);
+        c.kCut = 1;
         if (c.kLvl < E2.plFree) c.kLvl = want;
       } else if (!c.kCut) c.kLvl = want; // (inside a cut nothing is given back until the driver lifts)
       // The MGU-K deploys with the pedal, from DEPLOY_MIN to full power at 97 per cent, as the engine's
       // own power follows it. (It deployed only above 75 per cent and recharged below: a sim racer's
       // Assetto Corsa F1 car deploys from 3 per cent, and the rules ask only that the torque the driver
-      // asks for rise with the pedal.) Under the rules' speed curve, the crank torque cap and the team's
-      // traction map for the gear (sp.kGear), and nothing from a standing start until 50 km/h.
+      // asks for rise with the pedal.) Under the rules' speed curve (Overtake's all the time outside a race),
+      // the crank torque cap and the team's traction map for the gear (sp.kGear), and nothing from a standing
+      // start until 50 km/h.
       // (none on the grid: a car held on its brakes before the start keeps its charge however the
       // throttle is pressed; launch revs come from the engine alone)
       const kGear = sp.kGear && c.gear > 0 ? sp.kGear[Math.min(c.gear, sp.kGear.length) - 1] : 1;
-      const kCap = Math.min(kCurve(kmh, c.overtake) * kScale, c.kLvl, kTorqueW / E2.kConv) * kGear;
+      const kCap = Math.min(kCurve(kmh, c.overtake || c.ersSess > 0) * kScale, c.kLvl, kTorqueW / E2.kConv) * kGear;
       if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5) && !c.ssLock) Pk = kCap * U.clamp((throttle - DEPLOY_MIN) / (E2.deployFull - DEPLOY_MIN), 0, 1) * (D && D.failed === 'ENGINE' ? 0 : 1);
-      const canHarvest = c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr);
-      // super-clipping: with an almost flat battery the MGU-K harvests at full throttle at speed
-      if (c.soc < EM.clip && !c.overtake && kmh > E2.sclipV && canHarvest) Pk = -Math.min(E2.sclipP * kScale, kTorqueW);
-      // End-of-straight clipping: near the top speed, where the deployment has tapered away anyway,
-      // the MGU-K turns round and harvests with the pedal still flat, up to 250 kW (the 2026 rules'
-      // super-clipping allowance); off below EM.top or with a full battery
-      else if (EM.top && !c.overtake && kmh > EM.top && throttle > E2.eclipThr && c.soc < E2.eclipSoc && canHarvest) Pk = Math.min(Pk, -Math.min(kTorqueW, E2.eclipP * kScale * U.clamp((kmh - EM.top) / E2.eclipRamp, 0, 1)));
+      // the room the lap's allowance leaves for clipping and part-throttle charging, after the braking still to come (J)
+      const room = harvestCap(c, tr) - (c.lapHarv || 0) - (tr.brkRem ? E2.resK * tr.brkRem[c.loc.i] : 0);
+      const canClip = c.soc < 1 && room > 0;
+      // Super-clipping, flat out once the cut is done: with an almost flat battery at speed (starved), or at the end of
+      // a straight where a joule is worth under the mode's clip bar (above the mode's top speed, the charge under
+      // eclipSoc). Ramped in at clipRamp; at most what the room leaves this step.
+      const clipOn = canClip && !c.overtake && throttle > E2.eclipThr && c.kLvl <= 0 && Pk <= 0 && kmh >= E2.plV &&
+        (starved || (EM.top && kmh > EM.top && val < EM.cv && c.soc < E2.eclipSoc));
+      c.kSc = clipOn ? Math.min(starved ? E2.sclipP : E2.eclipP, c.kSc + E2.clipRamp * dt) : Math.max(0, c.kSc - E2.clipRamp * dt);
+      if (c.kSc > 0 && canClip && throttle > E2.eclipThr) Pk = -Math.min(c.kSc * kScale, kTorqueW, room / ETA / dt);
       // Part-throttle harvesting, when the mode asks for charge (the battery under EM.part): the engine
       // runs harder than the driver asks and the MGU-K takes the difference as charge, so the wheels get
       // exactly what the pedal says (2026 power units recharge this way through corners and on exits).
       // It grows as the pedal comes back from 90 per cent, up to the MGU-K's 350 kW.
-      else if (throttle > 0.05 && throttle < E2.partThr && kmh > E2.partV && canHarvest && c.soc < EM.part) {
+      else if (throttle > 0.05 && throttle < E2.partThr && kmh > E2.partV && canClip && c.soc < EM.part) {
         const full = sp.power * sp.iceShare * powerFrac(rpm, sp) * (D ? D.power : 1);
-        const extra = Math.min(sp.kMax * kScale, kTorqueW, full * (1 - throttle)) * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
+        const extra = Math.min(sp.kMax * kScale, kTorqueW, full * (1 - throttle), room / ETA / dt) * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
         Pice += extra; Pk = -extra;
       }
-    } else if (throttle <= 0) { c.kLvl = 0; c.kCut = 0; c.kHold = 0; } // (a gearshift keeps a cut under way)
+    } else if (throttle <= 0) { c.kLvl = 0; c.kCut = 0; c.kHold = 0; c.kSc = 0; } // (a gearshift keeps a cut under way)
     let Tengine = 0;
     // (deploying, Pk is the battery's DC power and the shaft gets kConv of it; harvesting, Pk is the shaft's)
     const PkM = Pk > 0 ? Pk * E2.kConv : Pk;
@@ -1241,7 +1268,8 @@
     add(g, 'g:E2.sclipP', 'Super-clip harvest on a near-flat battery (kW)', 0, 400, 5, 1e-3);
     add(g, 'g:E2.sclipV', 'Super-clip only above (km/h)', 100, 340, 1);
     add(g, 'g:E2.eclipP', 'End-of-straight clipping harvest (kW)', 0, 400, 5, 1e-3);
-    add(g, 'g:E2.eclipRamp', 'End-of-straight clipping: full this far past the mode’s top (km/h)', 1, 100, 1);
+    add(g, 'g:E2.clipRamp', 'Super-clipping ramps in at (kW per s)', 50, 5000, 10, 1e-3);
+    add(g, 'g:E2.resK', 'Clipping leaves room for this share of the braking still to come', 0, 1.5, 0.01);
     add(g, 'g:E2.eclipThr', 'End-of-straight clipping: pedal above (%)', 50, 100, 0.5, 100);
     add(g, 'g:E2.eclipSoc', 'End-of-straight clipping: only with charge under (%)', 10, 100, 0.5, 100);
     add(g, 'g:E2.partThr', 'Part-throttle charging: pedal below (%)', 20, 100, 0.5, 100);
@@ -1282,6 +1310,8 @@
       add(gg, 'g:ERS.' + i + '.part', 'Part throttle recharges below charge (%)', 0, 101, 0.5, 100);
       add(gg, 'g:ERS.' + i + '.lift', 'Lift-off harvest strength (x)', 0, 1.5, 0.01);
       add(gg, 'g:ERS.' + i + '.top', 'Clips from (km/h; 0 never)', 0, 350, 1);
+      add(gg, 'g:ERS.' + i + '.dv', 'Deploys where a joule buys over (s per MJ)', 0, 10, 0.05);
+      add(gg, 'g:ERS.' + i + '.cv', 'Super-clips where a joule buys under (s per MJ)', 0, 10, 0.05);
     }
     g = 'Brakes';
     add(g, 's:brakeMig', 'Forward migration as speed falls (earlier model, % front)', 0, 15, 0.25, 100);
