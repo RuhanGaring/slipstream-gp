@@ -407,6 +407,48 @@
     }
     MD.retyred = true;
   }
+  // The front wheels' brows (owner 2026-12-14: the deflector over each front tyre, which none of the
+  // 2026 models has): a thin carbon blade curving over the inboard part of the tyre's top and front, 3 cm
+  // clear of the tread, on a short strut from the brake duct. Made in the wheel's own frame (centre, car
+  // axes) and put with the brake ducts (hub), so it steers with the wheel and does not spin. The model's
+  // own carbon is its material. Full and middle detail; the far level has none.
+  function browGeo(r, hw, sd) {
+    const R = r + 0.03, T = 0.005, a0 = Math.PI / 2 - 0.87, a1 = Math.PI / 2 - 0.09; // (5 to 50 degrees ahead of the top)
+    const sh = new THREE.Shape();
+    sh.moveTo((R + T) * Math.cos(a0), (R + T) * Math.sin(a0));
+    sh.absarc(0, 0, R + T, a0, a1, false);
+    sh.lineTo(R * Math.cos(a1), R * Math.sin(a1));
+    sh.absarc(0, 0, R, a1, a0, true);
+    const blade = new THREE.ExtrudeGeometry(sh, { depth: 0.09, bevelEnabled: false, curveSegments: 12 });
+    // (over the inboard part of the tyre: from 1 cm inboard of its inner edge to 8 cm across it)
+    blade.translate(0, 0, hw - 0.08);
+    const ang = Math.PI / 2 - 0.45, sx = R * Math.cos(ang), sy = R * Math.sin(ang);
+    const strut = new THREE.BoxGeometry(0.05, sy - 0.14, 0.006).translate(sx, (sy + 0.14) / 2, hw + 0.004);
+    const parts = [blade.toNonIndexed(), strut.toNonIndexed()];
+    for (const g of parts) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    const g = merge(parts);
+    // inboard is +z on the left wheel, -z on the right
+    if (sd < 0) { g.scale(1, 1, -1); const I = g.index; if (I) for (let i = 0; i < I.count; i += 3) { const t = I.getX(i + 1); I.setX(i + 1, I.getX(i + 2)); I.setX(i + 2, t); } else { const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv; for (let i = 0; i < P.count; i += 3) for (const A of [P, N, U]) { if (!A) continue; const it = A.itemSize; for (let c = 0; c < it; c++) { const t = A.array[(i + 1) * it + c]; A.array[(i + 1) * it + c] = A.array[(i + 2) * it + c]; A.array[(i + 2) * it + c] = t; } } } }
+    g.computeVertexNormals();
+    // (indexed like every model part: the wheel merge reads the index)
+    const n = g.attributes.position.count, ix = new Uint16Array(n);
+    for (let i = 0; i < n; i++) ix[i] = i;
+    g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingSphere();
+    return g;
+  }
+  function addBrows(MD) {
+    let m = MD.meta.mats.findIndex(o => /carbon/i.test(o.n) && !/white|gloss/i.test(o.n));
+    if (m < 0) m = MD.meta.mats.findIndex(o => /carbon/i.test(o.n));
+    if (m < 0) return;
+    MD.lods.forEach((L, lvl) => {
+      if (lvl > 1) return;
+      for (const key of ['FL', 'FR']) {
+        const W = L.wheels[key];
+        if (!W) continue;
+        W.hub = W.hub.concat([{ G: browGeo(W.r, W.w / 2, key === 'FL' ? 1 : -1), m, brow: true }]);
+      }
+    });
+  }
   // Pieces of a model's own steering wheel that are taken off (owner 2026-12-03): on the Mercedes
   // (w17), the two round knobs on stems on top of the wheel behind its face, and the small dark
   // part standing 2 cm proud of the display. In the wheel's frame (x right, y up, z toward the
@@ -465,6 +507,7 @@
     };
     respin(MD);
     retyre(MD);
+    addBrows(MD);
     MD.grip = gripOf(MD.swParts);
     MD.hole = HOLE_AT[id] || (MD.grip ? holeOf(MD.swParts, MD.grip) : null);
     MD.thumb = handPose(id) ? THUMB.slice(0, 3).concat(handPose(id).thumb) : thumbFor(MD);
@@ -1052,7 +1095,7 @@
       out.computeBoundingSphere(); out.computeBoundingBox();
       L.merged.push({ G: out, m, cast });
     }
-    if (L === MD.lods[0]) { splitFlap(MD, L.merged); splitHalo(MD, L.merged); }
+    if (L === MD.lods[0]) { splitFlap(MD, L.merged); splitHalo(MD, L.merged); trimColumn(MD, L.merged); }
     return L.merged;
   }
 
@@ -1119,6 +1162,35 @@
     }
     merged.push(...out);
   }
+  // The model's own steering column (2026-12-13): a thin rod on the centre line, 1 to 3 cm across, running
+  // from the dash back to where the model's own wheel stood. The game puts its wheel at WHEEL_C.x and
+  // WHEEL_Y, up to 5 cm off the model's, so on some models (the Mercedes: its tip at 0.77 m) the rod's end
+  // came out through the face of the wheel. The rod's front end is pulled back to 2 cm behind the wheel's
+  // centre on every model, inside the wheel's back.
+  function trimColumn(MD, merged) {
+    if (MD.colDone) return; MD.colDone = true;
+    const xCut = WHEEL_C.x + 0.02;
+    for (const p of merged) {
+      if (p.flap || p.pillar) continue;
+      const P = p.G.attributes.position, I = p.G.index.array, nv = P.count, par = new Int32Array(nv);
+      for (let i = 0; i < nv; i++) par[i] = i;
+      const f = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+      for (let t = 0; t < I.length; t += 3) { const a = f(I[t]); par[f(I[t + 1])] = a; par[f(I[t + 2])] = a; }
+      const box = new Map();
+      for (let v = 0; v < nv; v++) {
+        const r = f(v); let b = box.get(r); if (!b) box.set(r, b = [9, -9, 9, -9, 0]);
+        const X = P.getX(v), Y = P.getY(v), Z = Math.abs(P.getZ(v));
+        if (X < b[0]) b[0] = X; if (X > b[1]) b[1] = X; if (Y < b[2]) b[2] = Y; if (Y > b[3]) b[3] = Y; if (Z > b[4]) b[4] = Z;
+      }
+      const rod = new Set();
+      for (const [r, b] of box) if (b[4] < 0.016 && b[1] - b[0] > 0.15 && b[0] < xCut && b[0] > 0.6 && b[2] > 0.55 && b[3] < 0.75 && b[3] - b[2] < 0.05) rod.add(r);
+      if (!rod.size) continue;
+      // (its long triangles run the rod's whole length, so its front end is pulled back, not cut off)
+      let moved = 0;
+      for (let v = 0; v < nv; v++) if (rod.has(f(v)) && P.getX(v) < xCut) { P.setX(v, xCut); moved++; }
+      if (moved) { P.needsUpdate = true; p.G.computeBoundingSphere(); }
+    }
+  }
   // a material's copy for the pillar: the same in every way but the HALO_PILLAR define
   function pillarMat(MD, m) {
     const pm = MD.pillarMats || (MD.pillarMats = new Map());
@@ -1176,8 +1248,10 @@
     for (const p of mergedBody(MD, MD.lods[0])) {
       const mat = MD.mats[p.m];
       if (!p.cast || p.flap || mat.alphaTest > 0 || mat.alphaMap || mat.transparent) continue;
-      const key = mat.side + '|' + mat.shadowSide;
-      if (!by.has(key)) by.set(key, { side: mat.side, shadowSide: mat.shadowSide, pos: [], idx: [] });
+      // (the halo's centre pillar casts in a draw of its own, so the driver's view can lose its shadow on
+      // the nose along with the pillar: Settings > Halo, hidden)
+      const key = (p.pillar ? 'halo|' : '') + mat.side + '|' + mat.shadowSide;
+      if (!by.has(key)) by.set(key, { side: mat.side, shadowSide: mat.shadowSide, pos: [], idx: [], halo: !!p.pillar });
       const b = by.get(key), P = p.G.attributes.position, I = p.G.index, base = b.pos.length / 3;
       for (let i = 0; i < P.count; i++) { _sv.fromBufferAttribute(P, i); b.pos.push(_sv.x, _sv.y, _sv.z); }
       for (let i = 0; i < I.count; i++) b.idx.push(base + I.getX(i));
@@ -1189,9 +1263,18 @@
       g.computeBoundingSphere();
       const m = new THREE.MeshBasicMaterial({ side: b.side, colorWrite: false, depthWrite: false });
       m.shadowSide = b.shadowSide != null ? b.shadowSide : null;
-      return { g, m };
+      return { g, m, halo: b.halo };
     });
     return MD.shBody;
+  }
+  // The halo pillar's shadow, off while the driver's view hides the halo (render3d, the car in focus).
+  // With the merged shadow body off (a damaged car) the pillar's own draws cast: those go off too.
+  function haloShadow(u, off) {
+    if (!!u.haloShOff === off) return;
+    u.haloShOff = off;
+    const sb = u.shBody;
+    if (sb) for (const q of sb.halo) q.castShadow = !off;
+    if (u.lodGroups) for (const q of u.lodGroups[0].children) if (q.isMesh && q.material && q.material.defines && 'HALO_PILLAR' in q.material.defines && (!sb || !sb.on)) q.castShadow = !off;
   }
   // a damaged car's body loses parts, which the merged mesh would still shadow: its parts cast again
   function shadowBodyOff(u) {
@@ -1200,6 +1283,7 @@
     sb.on = false;
     for (const q of sb.meshes) q.visible = false;
     for (const m of sb.parts) m.castShadow = true;
+    u.haloShOff = false; // (haloShadow applies again to the parts)
   }
 
   // The full-detail wheels of all four corners in one draw per material (some 14 to 20 draws a car
@@ -1386,13 +1470,14 @@
       lodGroups.push(g);
     });
     // (the full-detail body's shadow in one draw, see shadowBody; G.__noShadowBody: part by part)
-    const shBody = { on: false, meshes: [], parts: [] };
+    const shBody = { on: false, meshes: [], parts: [], halo: [] };
     if (!G.__noShadowBody && F1.R3Shadow) {
-      for (const { g, m } of shadowBody(MD)) {
+      for (const { g, m, halo } of shadowBody(MD)) {
         const q = new THREE.Mesh(g, m);
         q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
         q.userData.shOnly = true; q.userData.noSplit = true;
         lodGroups[0].add(q); shBody.meshes.push(q);
+        if (halo) shBody.halo.push(q);
       }
       if (shBody.meshes.length) {
         for (const q of lodGroups[0].children) {
@@ -1849,10 +1934,14 @@
   // own chest and the six-point harness under the wheel (povOnly: shown only from inside,
   // where the outside-view torso is hidden).
   const LIP_Y = x => 0.782 - Math.max(0, x - 0.55) * 0.06; // top of the front bulkhead, under the line of sight
-  function cockpitInterior(K, mesh) {
+  // Each 2026 model's bodywork over the front bulkhead (x 1.02 m, across its 32 cm, the halo left out):
+  // its lowest point, measured off the converted models (2026-12-13). The bulkhead's top stays 1.2 cm under
+  // it; at the one height for all (0.739 m) it stood up to 5 cm through the dash on 7 of the 9 cars.
+  const BULK_SKIN = { amr26: 0.715, fw48: 0.687, vf26: 0.687, mac26: 0.713, mcl40: 0.713, r26: 0.700, rb22: 0.721, sf26: 0.739, w17: 0.741 };
+  function cockpitInterior(K, mesh, id) {
     const grp = new THREE.Group(), povOnly = [];
     // front bulkhead with the leg tunnel's dark mouth
-    const bs = new THREE.Shape(), bt = LIP_Y(1.02) - 0.015;
+    const bs = new THREE.Shape(), bt = Math.min(LIP_Y(1.02) - 0.015, (BULK_SKIN[id] || 9) - 0.012);
     bs.moveTo(-0.16, 0.42); bs.lineTo(0.16, 0.42); bs.lineTo(0.16, bt); bs.lineTo(-0.16, bt); bs.lineTo(-0.16, 0.42);
     const hole = new THREE.Path(); hole.absellipse(0, 0.52, 0.12, 0.075, 0, Math.PI * 2, true); bs.holes.push(hole);
     // (placed in the geometry, not by the mesh: the tub's shading reads positions in the car's frame)
@@ -2542,7 +2631,7 @@
       group.add(col);
     }
     group.add(mesh(tubGeo(), K.tub, false));
-    const inner = cockpitInterior(K, mesh);
+    const inner = cockpitInterior(K, mesh, MD && MD.id);
     group.add(inner.grp);
     // --- driver: reclined torso (outside views only), helmet, arms reaching the grips ---
     // (eye level is EYE.y, the height of the cockpit camera: the helmet's visor sits level with it)
@@ -2747,7 +2836,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { model: team => modelFor(team), bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);

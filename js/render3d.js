@@ -7805,6 +7805,8 @@ void main() {
     for (const c of cars) {
       const o = modelFor(c), ud = o.userData, body = ud.body, bu = body.userData;
       ud.seen = frameNo;
+      // the halo hidden from the driver's seat takes its pillar's shadow on the nose with it
+      if (bu.shBody) F1.R3Car.haloShadow(bu, !!focusCar && c.id === focusCar.id && F1.R3S.U.uHalo.value.x > 1.5);
       if (!o.visible) o.visible = true;
       // on the road surface, tilted to its grade and banking; the chassis then heaves,
       // pitches and rolls on its suspension exactly as the physics has it
