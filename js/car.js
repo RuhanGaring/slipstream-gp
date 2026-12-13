@@ -333,6 +333,19 @@
   // (steerGeometry sets each front wheel's angle w.dl, camber change w.steerCam and lift w.jack.)
   let CASTER = 9.5, KPI = 17, TRAIL = 0.02, ACKER = -0.15;
   let MIG_V0 = 25, MIG_V1 = 52; // (aeroMig: full below 90 km/h, gone by 187)
+  // The wake behind a car (2026-12-13; js/race.js aeroMods sums it over every car ahead). Until then only the nearest
+  // car ahead within 60 m and 3 m to the side counted, with linear edges: 30 per cent less drag fading to none at
+  // 60 m, 14 per cent less downforce fading to none at 30 m. Now each car ahead leaves a smooth field; the tows of a
+  // train of cars multiply (it pulls harder than one car), the dirty air is the worst single wake:
+  //  - tow: drag down by towK e^(-gap / towL) on the wake's centre line, fitted to the old figures where it mattered
+  //    (25 per cent less at 10 m, 15 at 30 m), so 9 per cent is left at 50 m and 7 at 60 instead of a cut;
+  //  - dirty air: downforce down by dirtK e^(-gap / dirtL), fitted to the old 9 per cent at 10 m and 5 at 20 m
+  //    (13 per cent at 5 m), the front losing more than the rear as before (js/car.js aero);
+  //  - across the track both fall off as a bell curve whose width grows with the gap, as a wake spreads: tow
+  //    w0 + wSpread gap (1.2 m at 10 m), the turbulent air wider, dw0 + dwSpread gap (1.7 m at 10 m);
+  //  - a car alongside (under 1 m ahead) leaves no wake on this one, fading in over the next 3 m, and the field
+  //    ends smoothly over the last 20 m before range.
+  const WAKE = { towK: 0.32, towL: 39, dirtK: 0.18, dirtL: 15, w0: 1.0, wSpread: 0.02, dw0: 1.5, dwSpread: 0.02, range: 90 };
   function steerGeometry(c, sp) {
     const d = c.steer, ad = Math.abs(d), sd = Math.sin(ad), cd = Math.cos(d);
     for (let k = 0; k < 2; k++) {
@@ -1314,6 +1327,7 @@
     if (GSCAL[path]) GSCAL[path][1](v); else { const [o, k] = gPath(path); o[k] = v; }
     if (/^MF/.test(path)) mfBuild();
   }
+  GOBJ.WAKE = WAKE;
   const TUNE = [];
   {
     const D = 57.29578;
@@ -1338,6 +1352,16 @@
     add(g, 's:xModeCl', 'Straight mode (X-mode / DRS): downforce kept (share)', 0.3, 1, 0.01);
     add(g, 's:xModeCd', 'Straight mode (X-mode / DRS): drag kept (share)', 0.3, 1, 0.01);
     add(g, 's:xModeT', 'Straight mode: flaps open or close in (ms)', 20, 1000, 5, 1000);
+    g = 'Aero: wake, tow and dirty air';
+    add(g, 'g:WAKE.towK', 'Tow: drag cut right behind a car (%)', 0, 60, 0.5, 100);
+    add(g, 'g:WAKE.towL', 'Tow: fades by e every (m)', 5, 150, 1);
+    add(g, 'g:WAKE.dirtK', 'Dirty air: downforce lost right behind a car (%)', 0, 50, 0.5, 100);
+    add(g, 'g:WAKE.dirtL', 'Dirty air: fades by e every (m)', 2, 80, 0.5);
+    add(g, 'g:WAKE.w0', 'Tow wake half-width at the car (m)', 0.3, 4, 0.05);
+    add(g, 'g:WAKE.wSpread', 'Tow wake widens per metre behind (m)', 0, 0.2, 0.002);
+    add(g, 'g:WAKE.dw0', 'Dirty air half-width at the car (m)', 0.3, 5, 0.05);
+    add(g, 'g:WAKE.dwSpread', 'Dirty air widens per metre behind (m)', 0, 0.2, 0.002);
+    add(g, 'g:WAKE.range', 'Wake ends at (m)', 30, 200, 1);
     add(g, 's:rh0F', 'Static front ride height (mm)', 15, 90, 0.5, 1000);
     add(g, 's:rh0R', 'Static rear ride height (mm)', 30, 140, 0.5, 1000);
     add(g, 's:lowDown', 'Extra slow-corner downforce (aid, 0 = none)', 0, 0.5, 0.01);
@@ -1678,4 +1702,5 @@
   }
 
   F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1211,19 +1211,21 @@
 
   // ---------------- per-car modifiers: slipstream, dirty air, DRS ----------------
   function aeroMods(race) {
-    const tr = race.track;
+    // every car ahead leaves a wake: less drag (the tow) and less downforce (dirty air), both strongest on its centre
+    // line close behind (the field's shape and its numbers: js/car.js WAKE). The tows of a train of cars add up
+    // (multiply); the dirty air is the worst single wake, as a car's wake already carries those ahead of it
+    const tr = race.track, Wk = Car.WAKE;
     for (const c of race.cars) {
-      let gap = 1e9, lat = 0;
+      let drag = 1, df = 1;
       for (const o of race.cars) {
         if (o === c || o.inPit) continue;
         const ds = AI.relS(tr, c, o);
-        if (ds > 3 && ds < 60 && ds < gap) { gap = ds; lat = Math.abs(o.loc.d - c.loc.d); }
-      }
-      let drag = 1, df = 1;
-      if (gap < 60 && lat < 3) {
-        const k = 1 - gap / 60;
-        drag = 1 - 0.3 * k * (1 - lat / 3);
-        df = 1 - 0.14 * Math.max(0, 1 - gap / 30);
+        if (ds <= 1 || ds >= Wk.range) continue;
+        const lat = o.loc.d - c.loc.d, l2 = lat * lat;
+        const a = Math.min(1, (ds - 1) / 3), b = Math.min(1, (Wk.range - ds) / 20), f = a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
+        const sw = Wk.w0 + Wk.wSpread * ds, sd = Wk.dw0 + Wk.dwSpread * ds;
+        drag *= 1 - Wk.towK * f * Math.exp(-ds / Wk.towL - l2 / (2 * sw * sw));
+        df = Math.min(df, 1 - Wk.dirtK * f * Math.exp(-ds / Wk.dirtL - l2 / (2 * sd * sd)));
       }
       c.dragMul = drag; c.dfMul = df;
       c.slip = 1 - drag;
