@@ -41,6 +41,12 @@
   let STUB_DROP = 0.07, STUB_K = 4e5, STUB_C = 6e3, STUB_MU = 0.5, FLAT_KT = 7e4, FLAT_ROLL = 0.05;
   // (the earlier tuned car: the default until 2026-12-02, kept as the 'classic' physics; SPEC, the car every
   // planner and tool uses, is now the overhaul, below)
+  // the tyre gas law on absolute pressure: P_ATM (psi) is the air's own pressure, T_COLD and T_BLANKET (C) the
+  // temperatures the cold and the blanket pressures are quoted at
+  let P_ATM = 14.7;
+  const T_COLD = 25, T_BLANKET = 70;
+  function hotPress(pCold, t) { return (pCold + P_ATM) * (t + 273.15) / (T_COLD + 273.15) - P_ATM; }
+  function blanketToCold(p) { return (p + P_ATM) * (T_COLD + 273.15) / (T_BLANKET + 273.15) - P_ATM; }
   const SPEC_CLASSIC = {
     // 2026 car: 3.4 m wheelbase and 1.9 m wide (track 1.54 / 1.48 m); centre of mass about 27 cm up
     mass: 768, fuelMax: 40, wb: 3.4, cgFront: 0.455, cgH: 0.27, trackF: 1.54, trackR: 1.48,
@@ -85,7 +91,13 @@
     mu: 1.78, muLoadK: 0.11, Fz0: 4000, muX: 1.04,
     alphaPk: 0.105, kappaPk: 0.1, relax: 0.35, muRear: 1.07,
     B: 15.5, C: 1.45, // legacy lateral shape, kept for the speed planner's calibration
-    pColdF: 21.5, pColdR: 19.5, pOptF: 25.5, pOptR: 23.5, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
+    // Tyre pressures (psi, gauge). pCold is the pressure at 25 C; the tyre is set on its blanket at 70 C to the
+    // setup's 24.7 / 22.4 (js/setup.js BASE; Pirelli's 2026 minimum starting pressures run 24 to 29 front, 24 to 28
+    // rear, FIA event notes). The gas law acts on the absolute pressure (gauge + P_ATM), so a tyre warming from 25 to
+    // 104 C gains 9 psi, not the 5.6 the gauge law gave. (Until 2026-12-13 the law was applied to gauge pressure with
+    // pCold 21.5 / 19.5 and the optimum 25.5 / 23.5; the optimum is re-centred so a tyre at its window, 104 C, keeps
+    // the grip it had: 26.9 / 24.9 hot.)
+    pColdF: blanketToCold(24.7), pColdR: blanketToCold(22.4), pOptF: 26.9, pOptR: 24.9, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
     // the car setup's own effects (js/setup.js): static toe against the base car (rad, front out and
     // rear in), tyre wear and heat from camber and toe, and each wheel's cold pressure if set apart
     toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null,
@@ -292,7 +304,29 @@
       w.jack = d === 0 ? 0 : -inner * TRAIL * sd; // (body lower over the inside wheel: more load on it)
     }
   }
-  let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
+  // Relaxation length (tyre step): its growth with load saturates at RELAX_PTY2 x RELAX_FZ (N; MF 6.1's PTY2,
+  // about 2 in published passenger and racing tyre fits), it is RELAX_SMALL times the spec's value at small slip,
+  // and RELAX_V0 (m/s) keeps a slow wheel's lag finite (as before)
+  let RELAX_FZ = 4000, RELAX_PTY2 = 2, RELAX_SMALL = 2, RELAX_V0 = 3;
+  let CAM_V0 = 3; // (m/s: the overhaul's camber thrust fades in over the first CAM_V0 of rolling)
+  let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45, TREAD_CROWN = 0.04, TREAD_COND = 0.17;
+  // wear per joule of sliding work (x the compound's and the setup's factors), its growth per degree over the
+  // window, and its floor share on a cold tyre
+  let WEAR_K = 1.8e-8, WEAR_T = 0.02, WEAR_T_LO = 0.75;
+  // flat spots: a lock is the wheel turning under FLAT_LOCK of the road speed above FLAT_V m/s; severity 1 at
+  // FLAT_FULL of the tread worn deeper in one patch; at full severity the patch costs FLAT_GRIP of the grip, the
+  // tyre's load ripples by FLAT_FZ once a turn and each front kingpin shakes by FLAT_VIB N m
+  let FLAT_LOCK = 0.35, FLAT_V = 4, FLAT_FULL = 0.03, FLAT_GRIP = 0.02, FLAT_FZ = 0.08, FLAT_VIB = 25;
+  const TWO_PI = 2 * Math.PI;
+  // aquaplaning (each compound's aq: the depth cleared at AQ_V) and the water's cooling
+  // the racing line's rubber: build-up per car passing (of the 0.3 green to 1 fully rubbered range's scale), and the
+  // time (s) a full downpour takes to wash the line most of the way back to green (lighter rain in proportion slower)
+  let RUBBER_PASS = 0.008, RUBBER_WASH = 1200;
+  // dirt on the tyres after an off, and the heat history (see the tyre loop)
+  let DIRT_PICK = 20, DIRT_SHED = 120, DIRT_LOSS = 0.12, COOK_OVER = 12, COOK_K = 0.0025, COOK_MAX = 0.08;
+  let AQ_V = 83.3, AQ_EXP = 0.7, AQ_ON = 0.7, AQ_W = 0.8, AQ_LOSS = 0.8, AQ_TREAD = 0.5, WET_COOL = 0.6, WET_DRYHEAT = 0.4;
+  // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
+  function wearGrip(z) { return z > 0.7 ? 1 - 0.09 * z - 1.4 * (z - 0.7) * (z - 0.7) : 1 - 0.09 * z; }
   let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
   const SURF_PROPS = [];
@@ -446,11 +480,21 @@
     // wl / wq: grip lost as the track gets wet, linearly and quadratically (aquaplaning). A slick
     // is at its best dry and falls apart in the rain; the intermediate is best on a damp track and
     // the full wet in standing water. wet: 1 marks the rain tyres (they wear fast on a dry track).
-    S: { id: 'S', name: 'SOFT', color: '#ff2d2d', mu: 1.0, wear: 1.7, topt: 98, warm: 1.25, wl: 0.45, wq: 0.2 },
-    M: { id: 'M', name: 'MEDIUM', color: '#ffd400', mu: 0.972, wear: 1.0, topt: 104, warm: 1.0, wl: 0.45, wq: 0.2 },
-    H: { id: 'H', name: 'HARD', color: '#f2f2f2', mu: 0.945, wear: 0.58, topt: 110, warm: 0.8, wl: 0.45, wq: 0.2 },
-    I: { id: 'I', name: 'INTER', color: '#2bd66b', mu: 0.90, wear: 1.15, topt: 78, warm: 1.1, wl: 0.12, wq: 0.12, wet: 1 },
-    W: { id: 'W', name: 'WET', color: '#2b7bff', mu: 0.80, wear: 0.8, topt: 66, warm: 1.1, wl: 0.02, wq: 0.06, wet: 1 },
+    // aq: the water depth (mm) the tread clears at 300 km/h before the tyre starts to ride up on it. Pirelli give
+    // the full wet as moving 85 litres a second and the intermediate 30 at that speed: over a tread about 30 cm
+    // wide at 83 m/s those clear 3.4 and 1.2 mm. A slick has no grooves; the asphalt's own texture drains about
+    // half a millimetre (racing surfaces run about 0.5 to 1 mm of macrotexture).
+    // The dry spread, against Pirelli's 2026 race previews (soft to medium 0.3 to 0.8 s a lap: Hungary 0.8,
+    // Monza about 0.5, Monaco 0.3; medium to hard 0.2 to 0.5: Monza 0.2, Monaco 0.5; coffeecornermotorsport.com
+    // Italian and Monaco GP 2026 tyre strategy, f1technical.net news 29017) and their tread life (about 4, 7 and
+    // 10 km of a race distance's work, so soft 1.75 and hard 0.7 of the medium's wear). The grip steps are
+    // smaller than they were (soft 1.0, hard 0.945): with the hard now warming to its running temperature
+    // (warm, below), the Kestrel stint gives soft 0.4 to 0.5 s and hard 0.6 to 0.8 s a lap off the medium.
+    S: { id: 'S', name: 'SOFT', color: '#ff2d2d', mu: 0.990, wear: 1.7, topt: 98, warm: 1.25, wl: 0.45, wq: 0.2, aq: 0.5 },
+    M: { id: 'M', name: 'MEDIUM', color: '#ffd400', mu: 0.972, wear: 1.0, topt: 104, warm: 1.0, wl: 0.45, wq: 0.2, aq: 0.5 },
+    H: { id: 'H', name: 'HARD', color: '#f2f2f2', mu: 0.962, wear: 0.70, topt: 110, warm: 0.8, wl: 0.45, wq: 0.2, aq: 0.5 },
+    I: { id: 'I', name: 'INTER', color: '#2bd66b', mu: 0.90, wear: 1.15, topt: 78, warm: 1.1, wl: 0.12, wq: 0.12, aq: 1.2, wet: 1 },
+    W: { id: 'W', name: 'WET', color: '#2b7bff', mu: 0.80, wear: 0.8, topt: 66, warm: 1.1, wl: 0.02, wq: 0.06, aq: 3.4, wet: 1 },
   };
   // grip multiplier of a compound on a track that is `wet` (0 dry to 1 flooded)
   function wetGrip(cp, wet) { return wet > 0 ? Math.max(0.15, 1 - cp.wl * wet - cp.wq * wet * wet) : 1; }
@@ -482,7 +526,7 @@
       loc: { i: -1, s: 0, d: 0 },
       wheels: [],
       surfMask: 0, onKerb: 0, offTrack: 0, sparks: 0,
-      steerT: 0, ffbN: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
+      waterMm: 0, steerT: 0, ffbN: 0, ffbVib: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
       zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
@@ -500,7 +544,7 @@
       const front = k < 2;
       c.wheels.push({
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
-        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
+        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, tz: [85, 85, 85], tp: [1 / 3, 1 / 3, 1 / 3], use: 0, rot: 0, flat: new Float32Array(16), flatSev: 0, flatAng: 0, flatVib: 0, dirt: 0, cook: 0, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
         brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0, mk: 0, den: 0, tq: 0, tb: 0,
       });
@@ -521,7 +565,19 @@
     c.zh = c.zhv = c.pitch = c.pitchv = c.roll = c.rollv = 0;
   }
 
-  function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; }
+  // a new set of tyres on a wheel: no wear, graining, blisters, flat spot, dirt or heat history (pit stops, js/race.js; test laps)
+  function freshTyres(w) {
+    w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
+    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0; w.dirt = 0; w.cook = 0;
+  }
+  // rain washes the rubber off the racing line, back toward a green track (0.3): in RUBBER_WASH seconds at full
+  // rain, slower in lighter rain (js/race.js calls it every half second or so with the time since)
+  function washRubber(tr, rain, dt) {
+    const R = tr && tr.rubber; if (!R || !(rain > 0.02)) return;
+    const k = 1 - Math.exp(-rain * dt / RUBBER_WASH);
+    for (let i = 0; i < R.length; i++) R[i] += (0.3 - R[i]) * k;
+  }
+  function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; if (w.tz) w.tz[0] = w.tz[1] = w.tz[2] = t; else w.tz = [t, t, t]; }
   // wheels rolling at the car's speed (after the car is moved or launched by code)
   function syncWheels(c) { const u = c.vx * Math.cos(c.h) + c.vy * Math.sin(c.h); for (const w of c.wheels) { w.omega = u / c.spec.R; w.kappa = 0; } }
 
@@ -732,12 +788,20 @@
   }
 
   // tyre force for a slip state (combined, normalised slip vector), against this wheel's peak slips
-  // (kPk: slip ratio, tPk: tangent of the slip angle)
-  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2) {
+  // (kPk: slip ratio, tPk: tangent of the slip angle; vx: the wheel's forward speed the slips are taken over)
+  // Rubber's friction falls as it slides faster (Grosch's master curves: past its peak, a few per cent per
+  // ten m/s on rough asphalt, more as the flash temperature rises), so past the peak the curve is divided by
+  // 1 + SLIDE_K x the sliding speed beyond what the peak slip itself slides (vs (1 - 1 / s), m/s). At and
+  // below the peak the force is the fitted curve's, which the reference tyre data already holds (its own
+  // speed sensitivity is 0.0001): so a slow drift keeps 0.87 of the peak and a lock at 250 km/h about 0.75.
+  // SLIDE_K 0.0025 per m/s is the post-peak value Assetto Corsa F1 tyre sets use (0.0018 to 0.0025).
+  let SLIDE_K = 0.0025;
+  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2, vx) {
     const sx = kappa / kPk, sy = tanA / tPk;
     const s2 = sx * sx + sy * sy, s = Math.sqrt(s2);
     if (s < 1e-6) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
-    const f = mf(s, sy * sy / s2, v2);
+    let f = mf(s, sy * sy / s2, v2);
+    if (s > 1) f /= 1 + SLIDE_K * vx * Math.sqrt(kappa * kappa + tanA * tanA) * (1 - 1 / s);
     out[0] = Dx * f * sx / s;
     out[1] = -Dy * f * sy / s;
     out[2] = s;
@@ -1082,16 +1146,52 @@
       let mu = (c.v2 ? muFit(w.front ? sp.muYF : sp.muYR, Fz) / 0.972 : sp.mu * (1 + sp.lowGrip * lowK) * (w.front ? 1 : sp.muRear) * (1 - sp.muLoadK * (Math.max(Fz, 60) / sp.Fz0 - 1))) * S.mu * (wetT > 0 ? surfWet(w.surf, wetT) : 1) * a.gripMul;
       mu = Math.max(sp.mu * 0.55 * S.mu, mu);
       if (D && D.puncture[k]) mu *= 0.35; // a deflated tyre rolls on its rim edge
-      let condF = 1;
+      let condF = 1, rip = 1;
       if (tyreSim) {
         const cp = c.compound;
-        const fT = (c.v2 ? tempGrip2 : tempGrip)(TBULK * w.tC + (1 - TBULK) * w.tS - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
-        let fW = 1 - 0.09 * w.wear;
-        if (w.wear > 0.7) fW -= 1.4 * (w.wear - 0.7) * (w.wear - 0.7);
+        // the three tread strips (inner shoulder, middle, outer shoulder), each weighted by its share of the
+        // contact pressure (w.tp, set in the thermal model below from camber, side force and pressure): the
+        // surface temperature the grip reads is the pressed strips', and the wear grip each strip's own, so
+        // the strip the camber leans on reaches the wear cliff first. (The window is flat over a few degrees,
+        // so the grip of the weighted temperature stands in for the weighted grip of the three.)
+        const tz = w.tz || (w.tz = [w.tS, w.tS, w.tS]), tp = w.tp || (w.tp = [1 / 3, 1 / 3, 1 / 3]), wz = w.wz || (w.wz = [w.wear, w.wear, w.wear]);
+        // (w.wear is the strips' mean; a tool or an old save that set w.wear alone moves the strips with it)
+        const wm = (wz[0] + wz[1] + wz[2]) / 3;
+        if (w.wear !== wm) { if (wm > 0) { const r = w.wear / wm; wz[0] *= r; wz[1] *= r; wz[2] *= r; } else wz[0] = wz[1] = wz[2] = w.wear; }
+        const fT = (c.v2 ? tempGrip2 : tempGrip)(TBULK * w.tC + (1 - TBULK) * (tp[0] * tz[0] + tp[1] * tz[1] + tp[2] * tz[2]) - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
+        const fW = tp[0] * wearGrip(wz[0]) + tp[1] * wearGrip(wz[1]) + tp[2] * wearGrip(wz[2]);
         const pOpt = w.front ? sp.pOptF : sp.pOptR;
         const fP = 1 - 0.003 * (w.press - pOpt) * (w.press - pOpt);
         const wg = wetT > 0 ? wetGrip(cp, wetT) : 1;
         condF = cp.mu * fT * fW * Math.max(0.9, fP) * wg;
+        // Dirt picked up off the road (w.dirt, 0 to 1, below) costs up to DIRT_LOSS of the grip until it is
+        // scrubbed off; and a tyre cooked over its window for long (w.cook, kelvin seconds over the window's top)
+        // has lost some grip for good: COOK_K per root of 1000 K s, at most COOK_MAX (a multi-band racing tyre
+        // model's figures, 0.25 per cent and 8 per cent).
+        if (w.dirt > 0) condF *= 1 - DIRT_LOSS * w.dirt;
+        if (w.cook > 0) condF *= 1 - Math.min(COOK_MAX, COOK_K * Math.sqrt(w.cook / 1000));
+        // Aquaplaning: water deeper than the tread can clear lifts the tyre on a wedge of water. What it clears
+        // falls with speed (the water has less time to get out of the way; AQ_EXP, between no change and the
+        // inverse of speed, as the hydroplaning speed rises only with the root of the tyre pressure), and a rain
+        // tyre's grooves shrink as it wears. Past AQ_ON of that depth grip fades out, AQ_LOSS of it gone at AQ_ON +
+        // AQ_W. (The wl/wq loss above is the thin film on the surface; this is the standing water on top.)
+        if (wetT > 0) {
+          const mm = c.waterMm || wetT * 2.3, v = Math.max(Math.abs(c.u), 10);
+          const cap = (cp.aq || 0.5) * Math.pow(AQ_V / v, AQ_EXP) * (cp.wet ? 1 - AQ_TREAD * w.wear : 1);
+          const x = U.clamp((mm / cap - AQ_ON) / AQ_W, 0, 1);
+          if (x > 0) condF *= 1 - AQ_LOSS * x * x * (3 - 2 * x);
+        }
+        // A flat spot (from a lock-up, below): the worn patch's rubber is glazed (FLAT_GRIP of the grip at full
+        // severity), and once a turn the shallower patch comes round and the tyre's load drops, then returns
+        // (FLAT_FZ of the load, felt in the tyre's force only: the suspension is not shaken). w.flatVib is that
+        // ripple, -1 to 1 times the severity, for the force feedback: FLAT_VIB of it is added to the wheel's
+        // kingpin moment, the same way on both sides (a real car's two flat spots are never in step, so their
+        // shakes do not cancel at the rack the way two identical locks in the model would).
+        if (w.flatSev > 0) {
+          const cph = Math.cos(w.rot - w.flatAng);
+          w.flatVib = w.flatSev * cph; rip = 1 - FLAT_FZ * w.flatVib;
+          condF *= 1 - FLAT_GRIP * w.flatSev;
+        }
         mu *= condF;
         if (w.front) gripF += cp.mu * fT * fW * wg; else gripR += cp.mu * fT * fW * wg;
       } else {
@@ -1111,9 +1211,8 @@
       // the outer shoulder under load, so teams run the most negative static camber Pirelli allows; the
       // optimum was -1, which cost the outside front 7 per cent at hairpin lock once caster leaned it)
       const cOpt = w.front ? CAM_OPT_F : CAM_OPT_R;
-      const muY = c.v2 ? mu * camberGrip(w.camber, w.front) : mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
       const muXc = c.v2 ? mu * muLX * (1 - 0.001 * w.camber * w.camber) : mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
-      const Dy = muY * Fz, Dx = muXc * Fz;
+      const Dx = muXc * Fz * rip;
       // this wheel's peak slips at its load (w.kPk and w.aPk are read by ABS, TC and the HUD's slide)
       const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = (sp.alphaPkF ? (w.front ? sp.alphaPkF : sp.alphaPkR) : sp.alphaPk) * peakScale(Fz, sp.pkQA || PK_QA), tPk = Math.tan(aPk);
 
@@ -1129,10 +1228,40 @@
       if (flop) { const ang = U.clamp(Math.atan2(vyb, Math.max(Math.abs(vxb), 1)) * Math.sign(vxb || 1), -0.6, 0.6); w.flop = ang; cw = Math.cos(ang); sw = Math.sin(ang); }
       else if (toe) { const ang = (w.front ? w.dl : 0) + toe; cw = Math.cos(ang); sw = Math.sin(ang); }
       if (w.front || toe || flop) { vxw = vxb * cw + vyb * sw; vyw = -vxb * sw + vyb * cw; }
-      // slip angle with relaxation length
+      // Slip angle with relaxation length: the tread must roll this far before its side force catches up with
+      // a new slip angle (a first-order lag in distance, so its time constant is sigma / speed). Integrated
+      // exactly over the step (1 - exp(-x)): the old explicit factor min(1, x) saturated above about 75 km/h
+      // at 240 Hz, so the lag vanished at speed. The length (Pacejka, Tyre and Vehicle Dynamics ch. 7 and
+      // MF 6.1's sin(2 atan(Fz / (PTY2 Fz0)))) grows with load as the contact patch lengthens and saturates
+      // at RELAX_PTY2 x RELAX_FZ; written as the same curve without trig, 2x / (1 + x^2), and scaled so the
+      // spec's relaxF / relaxR hold at RELAX_FZ. It also shrinks as the tyre slides, with the local slope of
+      // the force curve (a brush tyre's falls as (1 - s)^2, s the slip over the peak): RELAX_SMALL times the
+      // spec's length at small slip, the spec's own at the peak and past it (a sliding tread follows at once;
+      // the reference tyre's 0.10 / 0.12 m is that sliding value, and twice it at small slip is the usual
+      // racing-slick figure). Lateral only: the longitudinal slip comes out of the implicit wheel-speed solve
+      // below. (w.use is last step's combined slip over the peak.)
+      const sig0 = sp.relaxF ? (w.front ? sp.relaxF : sp.relaxR) : sp.relax, xr = Fz / (RELAX_PTY2 * RELAX_FZ), xr0 = 1 / RELAX_PTY2;
+      const sl1 = 1 - Math.min(1, w.use || 0), sig = Math.max(0.004, sig0 * (xr / (1 + xr * xr)) * ((1 + xr0 * xr0) / xr0) * (1 + (RELAX_SMALL - 1) * sl1 * sl1));
       const alphaKin = Math.atan2(vyw, Math.max(Math.abs(vxw), 2.5));
-      w.alpha += (alphaKin - w.alpha) * Math.min(1, (Math.abs(vxw) + 3) * dt / (sp.relaxF ? (w.front ? sp.relaxF : sp.relaxR) : sp.relax));
-      const tanA = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
+      w.alpha += (alphaKin - w.alpha) * (1 - Math.exp(-(Math.abs(vxw) + RELAX_V0) * dt / sig));
+      const tanA0 = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
+      // Camber, the overhaul's: what matters is the wheel's lean against the way its side force pushes (the
+      // reference tyre's DCAMBER grip and CAMBER_GAIN thrust are both taken that way). gam: the lean, degrees,
+      // its top toward +y (right) positive; dirF: the side force's direction from the slip, full at a quarter of
+      // the peak slip. A wheel leaning into its force (the loaded outside one, its top toward the corner) gets
+      // camberGrip's gain; the inside wheel, leaning away, gets the loss for the other side, where before every
+      // wheel got the gain of its lean toward the car. On a straight (no side force) the lean gives nothing.
+      // The camber thrust is inside the slip curve, as an equivalent slip angle (the thrust over the cornering
+      // stiffness): it shares the tyre's grip with the slip, and moves the peak to a smaller slip angle on the
+      // side the wheel leans (it was a separate force, faded by hand to nothing at the peak). Faded in over the
+      // first CAM_V0 m/s, so a parked car's wheels do not push against each other.
+      let muY, tanA = tanA0;
+      if (c.v2) {
+        const gam = w.camber * (w.y < 0 ? -1 : 1), dirF = U.clamp(-4 * tanA0 / tPk, -1, 1);
+        muY = mu * camberGrip(-gam * dirF, w.front);
+        tanA = tanA0 - (w.front ? sp.camThrF : sp.camThrR) * (gam / 57.3) * tPk / (muY * MF2_B * MF2.C) * Math.min(1, Math.abs(vxw) / CAM_V0);
+      } else muY = mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
+      const Dy = muY * Fz * rip;
       const vDen = Math.max(Math.abs(vxw), 3);
 
       // wheel spin: drive, brake and tyre torques, solved implicitly (stiff at low speed)
@@ -1144,8 +1273,8 @@
       if (!w.front) Tb = Math.max(0, Tb - regenT);
       Tb += S.roll * Fz * sp.R * 0.3; // rolling resistance as a drag torque
       const kap0 = (w.omega * sp.R - vxw) / vDen;
-      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
-      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2);
+      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen);
+      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2, vDen);
       const slope = Math.max(0, (TF2[0] - TF[0]) / 0.004);
       const denom = I / dt + sp.R * sp.R * slope / vDen;
       const Tnet = Tdrive[k] - sp.R * TF[0];
@@ -1154,16 +1283,19 @@
       const dB = Tb / denom;
       if (Math.abs(om) <= dB) om = 0; else om -= Math.sign(om) * dB;
       w.omega = om; w.den = denom; w.tb = Tb; // (the differential's next solve reads them)
+      // (the wheel's turn, radians, for where a flat spot is: the angle of the tread now on the road)
+      w.rot = (w.rot || 0) + om * dt; if (w.rot >= TWO_PI || w.rot < 0) w.rot -= TWO_PI * Math.floor(w.rot / TWO_PI);
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
-      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
+      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen);
       let fx = TF[0], fy = TF[1];
       w.tq = sp.R * fx;
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
       // per cent per degree, a wide slick's share), fading as the tyre slides. Left and right cancel on a
       // straight; in a corner the loaded outside wheel's lean helps the car turn.
-      fy += (c.v2 ? (w.front ? sp.camThrF : sp.camThrR) : CAMBER_THRUST) * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
+      // (the earlier model's; the overhaul's is inside the slip curve, above)
+      if (!c.v2) fy += CAMBER_THRUST * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
       // rolling resistance and dirt drag
       fx -= S.roll * Fz * 0.7 * Math.sign(vxw) * Math.min(1, Math.abs(vxw));
       if (S.dig) fy -= S.dig * Fz * U.clamp(vyw / 2, -1, 1);
@@ -1179,8 +1311,11 @@
       // Steering torque (force feedback): each front wheel's moment about its kingpin (kingpinMoment), and the
       // column through the steering ratio and the power steering (columnTorque)
       if (k < 2) {
-        w.mk = kingpinMoment(w, Fz, TF[1], fy, fx, TF[2]);
-        if (k === 1) columnTorque(c, W, vxw);
+        w.mk = kingpinMoment(w, Fz, TF[1], fy, fx, TF[2]) + FLAT_VIB * (w.flatVib || 0);
+        if (k === 1) {
+          columnTorque(c, W, vxw);
+          c.ffbVib = Math.max(Math.abs(W[0].flatVib || 0), Math.abs(w.flatVib || 0)); // (the front flat spots' shake now, 0 to 1)
+        }
       }
       latSlipSum += Math.abs(vyw);
       longSlipSum += Math.abs(w.kappa) * Math.abs(vxw);
@@ -1200,32 +1335,77 @@
         const pCold = sp.pCold ? sp.pCold[k] : w.front ? sp.pColdF : sp.pColdR;
         // an under-inflated tyre flexes more, and a stiffer one less
         const flex = Fz * Math.abs(vxw) * (1 + 0.044 * ((w.front ? SPEC.pColdF : SPEC.pColdR) - pCold)), wearK = w.front ? sp.wearF : sp.wearR;
-        const warm = w.temp < topt ? c.compound.warm : 1;
+        // (warm, below the window: how quickly the compound comes up to temperature. It scales the whole rate of
+        // change, heating and cooling alike, so a slow-warming compound takes longer to reach the same running
+        // temperature; it used to scale only the heating, which also made a hard tyre settle 20 per cent of its
+        // heat short of where a medium would, 20 to 30 degrees under its window at Kestrel)
+        const warm = w.temp < topt ? c.compound.warm : 1, dtW = dt * warm;
         const amb = c.ambient || 32;
         const hK = w.front ? 1 : c.v2 ? sp.heatFlexR : 1 - REAR_AERO * U.clamp(downR / 2 / Math.max(Fz, 1), 0, 1), hS = c.v2 && !w.front ? sp.heatSlipR : 1;
-        w.tS += ((pSlip * wearK / 4200 * hS + flex * 5e-6 * hK) * warm - (0.035 + 0.0013 * speed) * (w.tS - amb) - 0.9 * (w.tS - w.tC)) * dt;
+        // Three tread strips (w.tz: inner shoulder, middle, outer shoulder surface temperatures; w.tS their
+        // mean). The contact pressure across the tread (w.tp, shares summing to 1) is a Gaussian about a centre
+        // b (-1 the inner edge, +1 the outer): negative camber leans the tyre onto its inner shoulder (TREAD_CAM
+        // per degree), the cornering force rolls the tread toward the outer shoulder of a loaded tyre (TREAD_FY
+        // per unit of grip used sideways), and pressure over the optimum crowns the middle (TREAD_CROWN per psi).
+        // The sliding heat goes into each strip by its share, the flexing heat evenly; each strip cools to the
+        // air and passes heat to the core, and a little sideways to its neighbours (TREAD_COND per second: the
+        // ratio of band-to-band to surface-to-bulk conductance in multi-band tyre models, about a fifth).
+        const tz = w.tz, tp = w.tp, t0 = tz[0], t1 = tz[1], t2 = tz[2];
+        const fyIn = -fy * Math.sign(w.y), useY = Fz > 50 ? U.clamp(fyIn / Math.max(1, mu * Fz), -1, 1) : 0;
+        const b = U.clamp(TREAD_CAM * w.camber + TREAD_FY * useY, -1, 1);
+        const pOptW = w.front ? sp.pOptF : sp.pOptR, crown = U.clamp(1 + TREAD_CROWN * (w.press - pOptW), 0.5, 2);
+        const g0 = Math.exp(-(b + 1) * (b + 1) / TREAD_SPREAD), g1 = Math.exp(-b * b / TREAD_SPREAD) * crown, g2 = Math.exp(-(b - 1) * (b - 1) / TREAD_SPREAD), gn = 1 / (g0 + g1 + g2);
+        tp[0] = g0 * gn; tp[1] = g1 * gn; tp[2] = g2 * gn;
+        // (water on the track cools the tread: WET_COOL more at full wet, the spray and film carrying heat away;
+        // and a rain tyre on a dry track overheats, its soft tread blocks squirming: WET_DRYHEAT more slip heat)
+        const wetC = c.wetness || 0, dryH = c.compound.wet ? 1 + WET_DRYHEAT * Math.pow(Math.max(0, 1 - wetC / 0.4), 2) : 1;
+        const qS = 3 * pSlip * wearK / 4200 * hS * dryH, qF = flex * 5e-6 * hK, cool = (0.035 + 0.0013 * speed) * (1 + WET_COOL * wetC);
+        tz[0] = t0 + (qS * tp[0] + qF - cool * (t0 - amb) - 0.9 * (t0 - w.tC) + TREAD_COND * (t1 - t0)) * dtW;
+        tz[1] = t1 + (qS * tp[1] + qF - cool * (t1 - amb) - 0.9 * (t1 - w.tC) + TREAD_COND * (t0 + t2 - 2 * t1)) * dtW;
+        tz[2] = t2 + (qS * tp[2] + qF - cool * (t2 - amb) - 0.9 * (t2 - w.tC) + TREAD_COND * (t1 - t2)) * dtW;
+        w.tS = (tz[0] + tz[1] + tz[2]) / 3;
         // (and from the brakes: the disc heats the rim and the rim the tyre's inside, which is what keeps
         // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
-        w.tC += ((flex * 8e-6) * warm * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
+        w.tC += ((flex * 8e-6) * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dtW;
         w.temp = 0.6 * w.tS + 0.4 * w.tC;
-        w.press = pCold * (w.tC + 273) / 298;
+        w.press = hotPress(pCold, w.tC);
         // rain tyres on a dry track overheat and chew themselves up
         const dryK = c.compound.wet ? 1 + 3.2 * Math.pow(Math.max(0, 1 - (c.wetness || 0) / 0.4), 2) : 1;
-        const dWear = pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * 3.0e-10 * dt * 60;
-        w.wear = Math.min(1, w.wear + dWear);
-        // Where across the tread it wears (w.wz: inner shoulder, middle, outer shoulder; their mean is
-        // w.wear): the work goes where the contact patch presses hardest. Negative camber leans the
-        // tyre onto its inner shoulder (the usual place for an F1 tyre to grain and wear); the cornering
-        // force rolls the tread toward the outer shoulder of a loaded tyre, and a locked or spinning
-        // wheel scrubs the middle. TREAD_CAM and TREAD_FY say how far each moves the centre of pressure
-        // (-1 the inner edge, +1 the outer). Read by the renderer for the scuffed band, graining and
-        // blisters (js/r3-tyre.js).
+        // Wear: the sliding work, shared over the strips by their contact pressure, each strip wearing faster
+        // the hotter its rubber (WEAR_T per degree over the window: about 2 per cent, Veith's measurements of
+        // tread wear against temperature; at least WEAR_T_LO of the rate when cold, at most 3 times). w.wear is
+        // the strips' mean; w.wz is also what the renderer draws (js/r3-tyre.js). WEAR_K per joule is the old
+        // constant (3e-10 x 60): a medium in its window wears per lap as before (Kestrel 5 laps 28.3 vs 28.8 %).
+        const dWear = pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * WEAR_K * dt;
         if (dWear > 0) {
-          const fyIn = -fy * Math.sign(w.y), useY = Fz > 50 ? U.clamp(fyIn / Math.max(1, mu * Fz), -1, 1) : 0;
-          const b = U.clamp(TREAD_CAM * w.camber + TREAD_FY * useY, -1, 1), z = w.wz || (w.wz = [w.wear, w.wear, w.wear]);
-          const g0 = Math.exp(-(b + 1) * (b + 1) / TREAD_SPREAD), g1 = Math.exp(-b * b / TREAD_SPREAD), g2 = Math.exp(-(b - 1) * (b - 1) / TREAD_SPREAD), gs = 3 * dWear / (g0 + g1 + g2);
-          z[0] = Math.min(1, z[0] + g0 * gs); z[1] = Math.min(1, z[1] + g1 * gs); z[2] = Math.min(1, z[2] + g2 * gs);
+          const z = w.wz, tb = TBULK * w.tC - topt, k3 = 3 * dWear, s1 = 1 - TBULK;
+          z[0] = Math.min(1, z[0] + k3 * tp[0] * U.clamp(1 + WEAR_T * (tb + s1 * tz[0]), WEAR_T_LO, 3));
+          z[1] = Math.min(1, z[1] + k3 * tp[1] * U.clamp(1 + WEAR_T * (tb + s1 * tz[1]), WEAR_T_LO, 3));
+          z[2] = Math.min(1, z[2] + k3 * tp[2] * U.clamp(1 + WEAR_T * (tb + s1 * tz[2]), WEAR_T_LO, 3));
+          w.wear = (z[0] + z[1] + z[2]) / 3;
+          // Flat spot: a wheel locked (turning at under FLAT_LOCK of the road speed, above FLAT_V) slides on one
+          // patch, so that patch takes the whole tyre's wear. w.flat holds the extra depth worn in each of 16
+          // sectors round the tread (a patch is about a sixteenth of the circumference, so the patch's depth grows
+          // 16 times the tyre's mean: half in its own sector, a quarter in each neighbour, as the lock-up is rarely
+          // at one exact angle). The severity w.flatSev is the deepest sector over the shallowest, against FLAT_FULL;
+          // it stays until the tyre is changed (freshTyres).
+          if (Math.abs(vxw) > FLAT_V && Math.abs(w.omega * sp.R) < FLAT_LOCK * Math.abs(vxw)) {
+            const f = w.flat || (w.flat = new Float32Array(16)), j = Math.floor(w.rot * 16 / TWO_PI) & 15, d = 16 * dWear;
+            f[j] += 0.5 * d; f[(j + 1) & 15] += 0.25 * d; f[(j + 15) & 15] += 0.25 * d;
+            let hi = 0, lo = 1, jh = 0;
+            for (let q = 0; q < 16; q++) { if (f[q] > hi) { hi = f[q]; jh = q; } if (f[q] < lo) lo = f[q]; }
+            w.flatSev = Math.min(1, (hi - lo) / FLAT_FULL); w.flatVib = w.flatVib || 0; w.flatAng = (jh + 0.5) * TWO_PI / 16;
+          }
         }
+        // Dirt: grass and gravel coat the tread (full after DIRT_PICK metres of grass, gravel twice as fast; the
+        // surface's dirt), and it scrubs off on the road, most of it within three DIRT_SHED (an e-folding distance,
+        // m: about 350 m to clean, the figure a racing tyre model uses). Heat history: kelvin seconds of the bulk
+        // over the window's top (topt + COOK_OVER).
+        const dS = Math.abs(vxw) * dt;
+        if (S.dirt) w.dirt = Math.min(1, (w.dirt || 0) + S.dirt * dS / DIRT_PICK);
+        else if (w.dirt > 0) w.dirt = w.dirt > 1e-3 ? w.dirt * Math.exp(-dS / DIRT_SHED) : 0;
+        const cookT = TBULK * w.tC + (1 - TBULK) * w.tS - topt - COOK_OVER;
+        if (cookT > 0) w.cook = (w.cook || 0) + cookT * dt;
         // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
         // blistering builds while the bulk is far over its window, and stays
         const cold = topt - GRAIN_COLD - w.tC;
@@ -1331,8 +1511,11 @@
     c.x += c.vx * dt; c.y += c.vy * dt; c.h += c.r * dt;
     if (c.h > Math.PI) c.h -= 2 * Math.PI; else if (c.h < -Math.PI) c.h += 2 * Math.PI;
 
-    // rubber goes down where the cars run
-    if (tr.rubber && speed > 20 && Math.abs(c.loc.d - lineOff) < 1.8) tr.rubber[i0] = Math.min(1, tr.rubber[i0] + 0.0009);
+    // Rubber goes down where the cars run: RUBBER_PASS of the build-up per car passing over a stretch of the line,
+    // laid by the metre (it was a fixed amount per physics step, so a slow corner, where a car spends more steps
+    // per metre, rubbered in up to three times as fast as a fast one; at 200 km/h the two agree). None on a wet
+    // track: the water carries the rubber dust away (and rain washes the line, washRubber). (Not while an AI's
+    // look-ahead tries its futures on the real track, tr.noRubber: those passes never happen.)
     // fuel burn: by the engine's power (fuelFull kg/s at full power, fuelIdle with none), where it was by the pedal
     // (0.026 kg/s flat out, 94 kg/h: more than the rules let through)
     if (a.tyreSim) c.fuel = Math.max(0, c.fuel - (c.v2 ? E2.fuelFull * Math.max(0, Pice) / (sp.power * sp.iceShare) + E2.fuelIdle : throttle * 0.026) * (c.fuelRate || 1) * dt);
@@ -1361,11 +1544,23 @@
     CASTER: [() => CASTER, v => { CASTER = v; }], KPI: [() => KPI, v => { KPI = v; }], TRAIL: [() => TRAIL, v => { TRAIL = v; }], ACKER: [() => ACKER, v => { ACKER = v; }], COMPLY: [() => COMPLY, v => { COMPLY = v; }],
     MIG_V0: [() => MIG_V0, v => { MIG_V0 = v; }], MIG_V1: [() => MIG_V1, v => { MIG_V1 = v; }],
     TREAD_CAM: [() => TREAD_CAM, v => { TREAD_CAM = v; }], TREAD_FY: [() => TREAD_FY, v => { TREAD_FY = v; }], TREAD_SPREAD: [() => TREAD_SPREAD, v => { TREAD_SPREAD = v; }],
+    TREAD_CROWN: [() => TREAD_CROWN, v => { TREAD_CROWN = v; }], TREAD_COND: [() => TREAD_COND, v => { TREAD_COND = v; }],
+    FLAT_LOCK: [() => FLAT_LOCK, v => { FLAT_LOCK = v; }], FLAT_V: [() => FLAT_V, v => { FLAT_V = v; }], FLAT_FULL: [() => FLAT_FULL, v => { FLAT_FULL = v; }],
+    FLAT_GRIP: [() => FLAT_GRIP, v => { FLAT_GRIP = v; }], FLAT_FZ: [() => FLAT_FZ, v => { FLAT_FZ = v; }], FLAT_VIB: [() => FLAT_VIB, v => { FLAT_VIB = v; }],
+    AQ_V: [() => AQ_V, v => { AQ_V = v; }], AQ_EXP: [() => AQ_EXP, v => { AQ_EXP = v; }], AQ_ON: [() => AQ_ON, v => { AQ_ON = v; }], AQ_W: [() => AQ_W, v => { AQ_W = v; }],
+    AQ_LOSS: [() => AQ_LOSS, v => { AQ_LOSS = v; }], AQ_TREAD: [() => AQ_TREAD, v => { AQ_TREAD = v; }], WET_COOL: [() => WET_COOL, v => { WET_COOL = v; }], WET_DRYHEAT: [() => WET_DRYHEAT, v => { WET_DRYHEAT = v; }],
+    RUBBER_PASS: [() => RUBBER_PASS, v => { RUBBER_PASS = v; }], RUBBER_WASH: [() => RUBBER_WASH, v => { RUBBER_WASH = v; }],
+    DIRT_PICK: [() => DIRT_PICK, v => { DIRT_PICK = v; }], DIRT_SHED: [() => DIRT_SHED, v => { DIRT_SHED = v; }], DIRT_LOSS: [() => DIRT_LOSS, v => { DIRT_LOSS = v; }],
+    COOK_OVER: [() => COOK_OVER, v => { COOK_OVER = v; }], COOK_K: [() => COOK_K, v => { COOK_K = v; }], COOK_MAX: [() => COOK_MAX, v => { COOK_MAX = v; }],
+    WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
     GRAIN_COLD: [() => GRAIN_COLD, v => { GRAIN_COLD = v; }], BLISTER_HOT: [() => BLISTER_HOT, v => { BLISTER_HOT = v; }],
     HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
     DEPLOY_MIN: [() => DEPLOY_MIN, v => { DEPLOY_MIN = v; }], ETA: [() => ETA, v => { ETA = v; }], LIFT_GRIP: [() => LIFT_GRIP, v => { LIFT_GRIP = v; }],
     SHIFT_T: [() => SHIFT_T, v => { SHIFT_T = v; }], SOC0: [() => SOC0, v => { SOC0 = v; }],
+    P_ATM: [() => P_ATM, v => { P_ATM = v; }], CAM_V0: [() => CAM_V0, v => { CAM_V0 = v; }], SLIDE_K: [() => SLIDE_K, v => { SLIDE_K = v; }],
+    RELAX_FZ: [() => RELAX_FZ, v => { RELAX_FZ = v; }], RELAX_PTY2: [() => RELAX_PTY2, v => { RELAX_PTY2 = v; }],
+    RELAX_SMALL: [() => RELAX_SMALL, v => { RELAX_SMALL = v; }], RELAX_V0: [() => RELAX_V0, v => { RELAX_V0 = v; }],
   };
   function gPath(path) { const a = path.split('.'); let o = GOBJ[a[0]]; for (let i = 1; i < a.length - 1; i++) o = o[a[i]]; return [o, a[a.length - 1]]; }
   function getGlobal(path) { if (GSCAL[path]) return GSCAL[path][0](); const [o, k] = gPath(path); return o[k]; }
@@ -1528,17 +1723,20 @@
     add(g, 's:pkQA', 'Peak slip angle growth with load (exponent)', 0, 0.6, 0.01);
     add(g, 'g:PK_QK', 'Peak slip ratio growth with load (exponent)', 0, 0.6, 0.01);
     add(g, 'g:PK_FZ', 'Reference load for the peak slips (N)', 1000, 12000, 50);
-    add(g, 's:relaxF', 'Front relaxation length (m; slip build-up lag)', 0.02, 0.6, 0.005);
-    add(g, 's:relaxR', 'Rear relaxation length (m)', 0.02, 0.6, 0.005);
+    add(g, 's:relaxF', 'Front relaxation length at the peak (m; slip build-up lag)', 0.02, 0.6, 0.005);
+    add(g, 's:relaxR', 'Rear relaxation length at the peak (m)', 0.02, 0.6, 0.005);
     add(g, 'g:MF2.C', 'Force curve C: grip kept past the peak (lower keeps more)', 1.0, 2.0, 0.01);
     add(g, 'g:MF2.E', 'Force curve E: roundness of the knee', -2, 1, 0.01);
+    add(g, 'g:SLIDE_K', 'Grip lost per m/s of sliding past the peak (per mille)', 0, 10, 0.05, 1000);
     add(g, 's:camThrF', 'Front camber thrust (share of load per rad)', 0, 1, 0.005);
     add(g, 's:camThrR', 'Rear camber thrust (share of load per rad)', 0, 1, 0.005);
+    add(g, 'g:CAM_V0', 'Camber thrust fades in over the first (m/s)', 0.5, 10, 0.1);
     g = 'Tyres: pressure, camber & toe';
     add(g, 's:pColdF', 'Front cold pressure (psi)', 15, 30, 0.1);
     add(g, 's:pColdR', 'Rear cold pressure (psi)', 15, 30, 0.1);
     add(g, 's:pOptF', 'Front optimum hot pressure (psi)', 18, 32, 0.1);
     add(g, 's:pOptR', 'Rear optimum hot pressure (psi)', 18, 32, 0.1);
+    add(g, 'g:P_ATM', 'Atmospheric pressure for the tyre gas law (psi; 14.7 at sea level)', 10, 16, 0.05);
     add(g, 's:camberF', 'Front static camber (deg)', -5, 1, 0.05);
     add(g, 's:camberR', 'Rear static camber (deg)', -5, 1, 0.05);
     add(g, 's:camberGain', 'Camber gain with body roll (deg per deg)', 0, 2, 0.01);
@@ -1563,7 +1761,38 @@
     add(g, 's:wearR', 'Rear wear rate (x)', 0, 3, 0.01);
     add(g, 'g:TREAD_CAM', 'Tread zone spread from camber', 0, 0.6, 0.005);
     add(g, 'g:TREAD_FY', 'Tread zone spread from cornering force', 0, 1.5, 0.01);
-    add(g, 'g:TREAD_SPREAD', 'Tread heat shared across zones', 0, 1, 0.01);
+    add(g, 'g:TREAD_SPREAD', 'Contact pressure spread across the tread (higher = more even)', 0.05, 1, 0.01);
+    g = 'Tyres: tread strips & wear';
+    add(g, 'g:TREAD_CROWN', 'Over-inflation crowns the middle strip (share per psi)', 0, 0.2, 0.002);
+    add(g, 'g:TREAD_COND', 'Heat passed between neighbouring strips (per s)', 0, 2, 0.01);
+    add(g, 'g:WEAR_K', 'Wear per joule of sliding work (x 1e-9, medium)', 1, 60, 0.1, 1e9);
+    add(g, 'g:WEAR_T', 'Wear growth per degree over the window (%)', 0, 6, 0.05, 100);
+    add(g, 'g:WEAR_T_LO', 'Wear on a cold tyre: at least (share of the rate)', 0.1, 1, 0.01);
+    g = 'Tyres: flat spots';
+    add(g, 'g:FLAT_LOCK', 'Locked: wheel turning under (share of road speed)', 0.05, 0.9, 0.01);
+    add(g, 'g:FLAT_V', 'Locked: only above (m/s)', 0, 30, 0.5);
+    add(g, 'g:FLAT_FULL', 'Full flat spot at extra patch wear (%)', 0.5, 20, 0.1, 100);
+    add(g, 'g:FLAT_GRIP', 'Grip lost at full flat spot (%)', 0, 10, 0.1, 100);
+    add(g, 'g:FLAT_FZ', 'Load ripple at full flat spot (%)', 0, 30, 0.5, 100);
+    add(g, 'g:FLAT_VIB', 'Steering shake at full flat spot (N m per kingpin)', 0, 100, 1);
+    g = 'Tyres: aquaplaning & rain';
+    add(g, 'g:AQ_V', 'Compound clearing depths are at (km/h)', 100, 400, 1, 3.6);
+    add(g, 'g:AQ_EXP', 'Clearing falls with speed (power)', 0, 1.5, 0.01);
+    add(g, 'g:AQ_ON', 'Aquaplaning starts at (share of clearing depth)', 0.2, 2, 0.01);
+    add(g, 'g:AQ_W', 'Aquaplaning complete over (share more)', 0.1, 3, 0.01);
+    add(g, 'g:AQ_LOSS', 'Grip lost fully aquaplaning (%)', 0, 100, 1, 100);
+    add(g, 'g:AQ_TREAD', 'Rain tyre clearing lost when worn out (%)', 0, 100, 1, 100);
+    add(g, 'g:WET_COOL', 'Extra tread cooling on a fully wet track (x)', 0, 8, 0.05);
+    add(g, 'g:WET_DRYHEAT', 'Rain tyre on a dry track: extra slip heat (x)', 0, 3, 0.01);
+    add(g, 'g:RUBBER_PASS', 'Rubber laid on the line per car passing (per mille)', 0, 40, 0.1, 1000);
+    add(g, 'g:RUBBER_WASH', 'Downpour washes the line back to green in (min)', 1, 120, 0.5, 1 / 60);
+    g = 'Tyres: dirt & heat history';
+    add(g, 'g:DIRT_PICK', 'Tyres fully dirty after (m of grass)', 2, 200, 1);
+    add(g, 'g:DIRT_SHED', 'Dirt scrubs off over (m, e-folding)', 10, 1000, 5);
+    add(g, 'g:DIRT_LOSS', 'Grip lost fully dirty (%)', 0, 40, 0.5, 100);
+    add(g, 'g:COOK_OVER', 'Heat history counts above the window by (\u00b0C)', 0, 40, 0.5);
+    add(g, 'g:COOK_K', 'Grip lost per root of 1000 K s cooked (%)', 0, 2, 0.01, 100);
+    add(g, 'g:COOK_MAX', 'Grip lost to heat history at most (%)', 0, 30, 0.5, 100);
     add(g, 'g:GRAIN_LOSS', 'Graining: grip lost at full (share)', 0, 0.3, 0.005);
     add(g, 'g:GRAIN_COLD', 'Graining: starts this far under the window (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:BLISTER_LOSS', 'Blistering: grip lost at full (share)', 0, 0.3, 0.005);
@@ -1575,7 +1804,8 @@
       add(gg, 'g:CMP.' + id + '.topt', 'Window centre (\u00b0C)', 40, 140, 0.5);
       add(gg, 'g:CMP.' + id + '.warm', 'Warm-up speed (x)', 0.2, 3, 0.01);
       add(gg, 'g:CMP.' + id + '.wl', 'Wet grip loss (linear)', 0, 1, 0.005);
-      add(gg, 'g:CMP.' + id + '.wq', 'Wet grip loss (aquaplaning, squared)', 0, 1, 0.005);
+      add(gg, 'g:CMP.' + id + '.wq', 'Wet grip loss (thin film, squared)', 0, 1, 0.005);
+      add(gg, 'g:CMP.' + id + '.aq', 'Water cleared before aquaplaning (mm)', 0, 6, 0.05);
     }
     const SN = []; for (const k in SURF) SN[SURF[k]] = k.charAt(0) + k.slice(1).toLowerCase();
     SURF_PROPS.forEach((p, i) => {
@@ -1654,6 +1884,11 @@
     add(g, 'g:SIN.padTau', 'Stick: smoothing time (s)', 0, 0.2, 0.002);
     add(g, 'g:SIN.rot', 'Keys and pad: steering wheel rotation they stand for (deg lock to lock)', 180, 1080, 10);
     add(g, 'g:SIN.rimRate', 'Keys and pad: fastest rack, as hands at the rim (deg/s)', 200, 2500, 10);
+    g = 'Tyres: relaxation (transient lag)';
+    add(g, 'g:RELAX_SMALL', 'Lag at small slip (x the length at the peak)', 1, 4, 0.05);
+    add(g, 'g:RELAX_FZ', 'Load where the relaxation lengths hold (N)', 1000, 10000, 50);
+    add(g, 'g:RELAX_PTY2', 'Lag growth with load saturates at (x that load)', 0.5, 5, 0.05);
+    add(g, 'g:RELAX_V0', 'Lag floor speed (m/s; keeps a slow wheel responsive)', 0.5, 10, 0.1);
     g = 'World';
     add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
     add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
@@ -1774,5 +2009,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
 })(typeof window !== 'undefined' ? window : globalThis);

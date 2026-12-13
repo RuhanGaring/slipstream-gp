@@ -35,8 +35,9 @@
   ];
   const BASE = Object.fromEntries(FIELDS.map(f => [f.k, f.base]));
   const GROUPS = [...new Set(FIELDS.map(f => f.group))];
-  // tyre gas law: the car model's cold pressure is at 25 C, a blanket holds the tyre at 70 C
-  const BLANKET = (70 + 273) / 298;
+  // tyre gas law, on absolute pressure (js/car.js hotPress): the car model's cold pressure is at 25 C, a blanket
+  // holds the tyre at 70 C. (Until 2026-12-13 a ratio on gauge pressure, (70 + 273) / 298.)
+  const toCold = p => F1.Car.blanketToCold(p), hot104 = p => F1.Car.hotPress(p, 104);
   const DEG = Math.PI / 180;
   const FW_K = 0.0088, RW_K = 0.012; // share of an axle's downforce per click of wing
   const FW_D = 0.002, RW_D = 0.0062; // share of total drag per click
@@ -82,13 +83,15 @@
     // toeF, so on turn-in the inside wheel already points into the corner and the outside one,
     // carrying the load, steers less. A steering gain that faked the quicker turn-in on top went
     // 2026-12-13: it added up to 0.5 x the toe to the lock, which no real rack does)
-    // a tyre run at more camber rides on its inner shoulder: hotter and quicker to wear
-    out.wearF = 1 + 0.22 * (BASE.camF - s.camF) + 0.8 * Math.abs(s.toeF - BASE.toeF);
-    out.wearR = 1 + 0.22 * (BASE.camR - s.camR) + 0.8 * Math.abs(s.toeR - BASE.toeR);
+    // toe scrubs the tyres: hotter and quicker to wear. (Camber's own effect, the tyre riding on its inner
+    // shoulder, hotter there and quicker to wear it, comes out of the car model's three tread strips since
+    // 2026-12-13; the flat 22 per cent more wear per degree that stood in for it here is gone.)
+    out.wearF = 1 + 0.8 * Math.abs(s.toeF - BASE.toeF);
+    out.wearR = 1 + 0.8 * Math.abs(s.toeR - BASE.toeR);
     out.brakeMax = sp.brakeMax * s.bP / 100; out.brakeBias = s.bB / 100;
     // left and right set apart; the model's window sits at the base hot pressure
-    out.pCold = [s.pFL / BLANKET, s.pFR / BLANKET, s.pRL / BLANKET, s.pRR / BLANKET];
-    out.pColdF = (s.pFL + s.pFR) / 2 / BLANKET; out.pColdR = (s.pRL + s.pRR) / 2 / BLANKET;
+    out.pCold = [toCold(s.pFL), toCold(s.pFR), toCold(s.pRL), toCold(s.pRR)];
+    out.pColdF = toCold((s.pFL + s.pFR) / 2); out.pColdR = toCold((s.pRL + s.pRR) / 2);
     return out;
   }
 
@@ -110,7 +113,7 @@
       mech: roll(o) / (roll(o) + rollR(o)) * 100,
       rake: (o.rh0R - o.rh0F) * 1000,
       brake: o.brakeMax / 1000,
-      hotF: o.pColdF * (104 + 273) / 298, hotR: o.pColdR * (104 + 273) / 298, optF: sp.pOptF, optR: sp.pOptR,
+      hotF: hot104(o.pColdF), hotR: hot104(o.pColdR), optF: sp.pOptF, optR: sp.pOptR,
     };
   }
 
