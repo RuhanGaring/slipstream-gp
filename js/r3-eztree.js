@@ -20,7 +20,7 @@
 (function (G) {
   'use strict';
   const F1 = G.F1, THREE = G.THREE;
-  const E = { ok: false, R1: 55, B1: 3.5, R2: 170, B2: 10 };
+  const E = { ok: false, R1: 55, B1: 3.5, R2: 125, B2: 15 }; // (R2 170 to 125 with the impostors, 2026-12-13: they hold up from there, and the mid ring was half the trees' cost)
   let data = null, atlas = null, loadP = null;
   const U = { uEzR: { value: new THREE.Vector4(E.R1, E.B1, E.R2, E.B2) }, uEzT: { value: 0 }, uEzTrans: { value: 0.15 }, uEzFog: { value: new THREE.Vector2(3000, 0.5) } };
   // (uEzFog: the woods' own extra fade toward the haze, over the scene's fog: distance scale and most of
@@ -64,6 +64,19 @@
       E.ok = !!(data.broad.length && data.fir.length);
     } catch (e) { console.warn('Slipstream: EZ trees unavailable, using the modelled ones', e); E.ok = false; }
   })());
+  // (the studio's tree lab, E:/f1/env/studio/treelab.py: a new bake swapped into the running game,
+  // the same geometry objects given the new attributes and indices, so every ring and tile mesh
+  // draws it at once, with no reload. Never called by the game itself.)
+  E.swap = async (bin, img) => {
+    if (!data) return 'no trees';
+    const nd = parse(await unpack(new Blob([bin])));
+    for (const kind of ['broad', 'fir']) (nd[kind] || []).forEach((v, i) => { const o = data[kind][i]; if (!o) return;
+      for (const key of ['full', 'mid', 'far']) { const a = o[key], b = v[key]; a.dispose(); for (const n in a.attributes) a.deleteAttribute(n); for (const n in b.attributes) a.setAttribute(n, b.attributes[n]); a.setIndex(b.index); a.boundingSphere = b.boundingSphere; }
+      o.aspect = v.aspect; });
+    if (img) { atlas.image = await createImageBitmap(new Blob([img]), { imageOrientation: 'flipY' }); atlas.needsUpdate = true; }
+    if (E._r && IMP.built > 0) E.impBuild(E._r);
+    return 'swapped';
+  };
   E.variants = kind => (data && (data[kind === 'fir' ? 'fir' : 'broad'])) || [];
 
   // ---- materials, one per ring: 'near' (full, inside R1), 'mid' (R1 to R2), 'mid0' (shrubs: 0 to
@@ -82,6 +95,7 @@
     mid0: 'if (ezDither(gl_FragCoord.xy) < vEzS.y) discard;',
     far: 'if (ezDither(gl_FragCoord.xy) >= vEzS.y) discard;',
   };
+  DROP.imp = DROP.far;
   const vert = (kind, flutter) => [
     '#include <begin_vertex>',
     '#ifdef USE_INSTANCING',
@@ -102,11 +116,63 @@
     '#endif',
   ].join('\n');
   const FRAG_PARS = 'varying vec2 vEzS; uniform float uEzTrans; uniform vec2 uEzFog; uniform vec2 uTNight; uniform vec4 uTHue;\nfloat ezDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
+  // ---- impostors (2026-12-13, owner: "i want a full tree overhaul"): beyond the mid ring every tree is
+  // one card facing the camera, showing the full model as seen from that side: pictures of each variant
+  // from 16 directions round it at two heights (level and 35 degrees down), baked on the GPU at load
+  // from the same models and atlas (impBuild), colour (as its square root, for 8 bits in the darks) in
+  // one texture and the crown's bent normals in another, so the card is lit by the scene's own sun, sky
+  // and floodlights like the near trees. Neighbouring directions cross-fade; the two heights trade by
+  // dither. The old far model (a few grown cards, about 118 triangles) read as a spray of loose leaf
+  // blobs from the track.
+  const IMPU = { uImpA: { value: null }, uImpN: { value: null }, uImpG: { value: new THREE.Vector3(16, 1, 35 * Math.PI / 180) }, uImpK: { value: new THREE.Vector4(0.38, 1.3, 0.68, 0) } };
+  // (uImpK: the card's direct light with a high sun (x) and a low one (z), and its sky light (y). A crown shades most of its own leaves from the sun, which
+  // the near and mid models get from the shadow map and a flat card cannot: matched to them by eye and
+  // by mean brightness at the hand-over, E:/f1/env/studio/lvl.py)
+  E.IMPU = IMPU;
+  const IMP_VPARS = 'attribute vec4 aImp; uniform vec3 uImpG; varying vec2 vImpUv; varying vec4 vImpF; varying vec3 vImpX; varying vec3 vImpY; varying vec3 vImpZ; varying float vImpRow;';
+  const IMP_VERT = [
+    '#include <begin_vertex>',
+    '#ifdef USE_INSTANCING',
+    '  {',
+    '    mat4 IM = modelMatrix * instanceMatrix;',
+    '    float sx = length(IM[0].xyz), sy = length(IM[1].xyz), sz = length(IM[2].xyz);',
+    '    vec3 C = (IM * vec4(0.0, 0.5, 0.0, 1.0)).xyz, V = normalize(cameraPosition - C);',
+    '    float d = length(C.xz - cameraPosition.xz);',
+    '    vEzS = vec2(smoothstep(uEzR.x - uEzR.y, uEzR.x, d), smoothstep(uEzR.z - uEzR.w, uEzR.z, d));',
+    '    vec3 R = normalize(cross(vec3(0.0, 1.0, 0.0), V)), Up = cross(V, R);',
+    '    vec3 P = C + R * position.x * aImp.y * sx + Up * position.y * aImp.z * sy;',
+    '    transformed = d < uEzR.z - uEzR.w ? vec3(0.0) : (inverse(IM) * vec4(P, 1.0)).xyz;',
+    '    vImpX = IM[0].xyz / sx; vImpY = IM[1].xyz / sy; vImpZ = IM[2].xyz / sz;',
+    '    float az = atan(dot(V, vImpZ), dot(V, vImpX)), el = asin(clamp(dot(V, vImpY), -1.0, 1.0));',
+    '    float fa = fract(az / 6.2831853) * uImpG.x, i0 = floor(fa);',
+    '    vImpF = vec4(i0, mod(i0 + 1.0, uImpG.x), fa - i0, clamp(el / uImpG.z, 0.0, 1.0));',
+    '    vImpUv = position.xy * 0.5 + 0.5; vImpRow = aImp.x;',
+    '  }',
+    '#endif',
+  ].join('\n');
+  const IMP_FPARS = 'uniform vec4 uImpK; uniform sampler2D uImpA; uniform sampler2D uImpN; uniform vec3 uImpG; varying vec2 vImpUv; varying vec4 vImpF; varying vec3 vImpX; varying vec3 vImpY; varying vec3 vImpZ; varying float vImpRow;';
+  const IMP_MAP = [
+    // (the frame cells: a column per direction, a row per height; the alpha kept up as the mips
+    // shrink, or a distant tree would thin to nothing)
+    '  float impRow = vImpRow + (ezDither(gl_FragCoord.yx) < vImpF.w ? 1.0 : 0.0);',
+    '  vec2 impU0 = vec2((vImpF.x + vImpUv.x) / uImpG.x, (impRow + vImpUv.y) / uImpG.y), impU1 = vec2((vImpF.y + vImpUv.x) / uImpG.x, impU0.y);',
+    '  vec4 impA0 = texture2D(uImpA, impU0), impA1 = texture2D(uImpA, impU1);',
+    // (premultiplied: the frames are cleared to nothing, so a mip's colour at the edge is the leaves' own, not a grey fringe)
+    '  float impW0 = impA0.a * (1.0 - vImpF.z), impW1 = impA1.a * vImpF.z, impWs = max(impW0 + impW1, 1e-4);',
+    '  { vec2 tsz = vec2(textureSize(uImpA, 0)), dx = dFdx(impU0 * tsz), dy = dFdy(impU0 * tsz); float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));',
+    '    vec3 ic = (impA0.rgb * (1.0 - vImpF.z) + impA1.rgb * vImpF.z) / impWs; diffuseColor *= vec4(ic * ic, (impW0 + impW1) * (1.0 + 0.25 * lod)); }',
+  ].join('\n');
+  const IMP_NORM = [
+    '  { vec4 n0 = texture2D(uImpN, impU0), n1 = texture2D(uImpN, impU1); vec3 nl = (n0.xyz / max(n0.a, 1e-3) * 2.0 - 1.0) * impW0 + (n1.xyz / max(n1.a, 1e-3) * 2.0 - 1.0) * impW1;',
+    '    vec3 nw = vImpX * nl.x + vImpY * nl.y + vImpZ * nl.z; normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz + vec3(0.0, 1e-5, 0.0)); }',
+  ].join('\n');
   function patch(kind) {
+    const imp = kind === 'imp';
     return sh => {
-      Object.assign(sh.uniforms, U);
-      sh.vertexShader = VERT_PARS + '\n' + sh.vertexShader.replace('#include <begin_vertex>', vert(kind, true));
-      sh.fragmentShader = FRAG_PARS + '\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  ' + DROP[kind])
+      Object.assign(sh.uniforms, U); if (imp) Object.assign(sh.uniforms, IMPU);
+      sh.vertexShader = VERT_PARS + (imp ? IMP_VPARS : '') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', imp ? IMP_VERT : vert(kind, true));
+      const fs0 = imp ? sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse * mix(uImpK.z, uImpK.x, smoothstep(0.3, 0.85, uSunDir.y)) + reflectedLight.indirectDiffuse * uImpK.y + totalEmissiveRadiance;\n#include <opaque_fragment>').replace('#include <map_fragment>', IMP_MAP).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + IMP_NORM) : sh.fragmentShader;
+      sh.fragmentShader = FRAG_PARS + (imp ? IMP_FPARS : '') + '\n' + fs0.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  ' + DROP[kind])
         // (under floodlights: darker and greyer, as the grass, js/render3d.js applyTod; leaves lit by lamps at night
         // photograph as dark olive, not the day's green)
         // (the day's colour first, F7 Tree colour: warmth, hue turn in YIQ, saturation and brightness, as the
@@ -121,6 +187,7 @@
   const mats = {};
   E.material = (kind, std) => {
     if (mats[kind]) return mats[kind];
+    if (kind === 'imp') { const m = new THREE.MeshLambertMaterial({ alphaTest: 0.5 }); m.userData.patchExtra = patch('imp'); m.userData.patchKey = 'eztree_imp'; return (mats[kind] = m); }
     // (the mid and far rings and the shrubs are lit by the cheaper Lambert model: no specular or sky
     // reflection to work out on every leaf layer of a forest wall, where it would not show; the mid
     // ring too since the denser crowns of 2026-12-12, past 55 m a leaf's highlight is under a pixel)
@@ -139,6 +206,57 @@
     return (deps[kind] = d);
   };
 
+  // the impostor pictures, from the models now loaded (again after E.swap). Each variant's frame is an
+  // orthographic view of its unit-height model, centred half way up, wide enough for its widest
+  // branch and tall enough for the steeper height's view.
+  const IMP = { F: 128, AZ: 16, EL: [0, 35], rt: null, rtN: null, built: 0, list: null };
+  E.impBuild = renderer => {
+    if (!data || !atlas || !renderer) return false;
+    const list = ['broad', 'fir'].flatMap(k => data[k]), F = IMP.F, W = F * IMP.AZ, H = F * IMP.EL.length * list.length;
+    if (!IMP.rt || IMP.rt.width !== W || IMP.rt.height !== H) {
+      if (IMP.rt) { IMP.rt.dispose(); IMP.rtN.dispose(); }
+      const mk = () => new THREE.WebGLRenderTarget(W, H, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
+      IMP.rt = mk(); IMP.rtN = mk();
+    }
+    const vs = 'varying vec2 vUv; varying vec3 vC; varying vec3 vN; void main() { vUv = uv; vC = color; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    const mA = new THREE.ShaderMaterial({ uniforms: { map: { value: atlas } }, vertexColors: true, side: THREE.DoubleSide, vertexShader: vs,
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vC; varying vec3 vN; void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.42) discard; gl_FragColor = vec4(sqrt(max(t.rgb * vC, 0.0)), 1.0); }' });
+    const mN = new THREE.ShaderMaterial({ uniforms: { map: { value: atlas } }, vertexColors: true, side: THREE.DoubleSide, vertexShader: vs,
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vC; varying vec3 vN; void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.42) discard; gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }' });
+    const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10), mesh = new THREE.Mesh(list[0].full, mA); mesh.frustumCulled = false; sc.add(mesh);
+    const prev = { rt: renderer.getRenderTarget(), ac: renderer.autoClear, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.autoUpdate };
+    renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+    const C = new THREE.Vector3(0, 0.5, 0), cA = new THREE.Color(0, 0, 0), cN = new THREE.Color(0, 0, 0);
+    list.forEach((v, vi) => {
+      const p = v.full.attributes.position; let r = 0; for (let k = 0; k < p.count; k++) r = Math.max(r, Math.hypot(p.getX(k), p.getZ(k)));
+      const hw = r * 1.03, e1 = IMP.EL[IMP.EL.length - 1] * Math.PI / 180, hh = Math.max(0.5, 0.5 * Math.cos(e1) + hw * Math.sin(e1)) * 1.03;
+      v.imp = { row: vi * IMP.EL.length, hw, hh };
+      mesh.geometry = v.full; Object.assign(cam, { left: -hw, right: hw, top: hh, bottom: -hh }); cam.updateProjectionMatrix();
+      IMP.EL.forEach((eD, ei) => { const e = eD * Math.PI / 180;
+        for (let a = 0; a < IMP.AZ; a++) { const az = a / IMP.AZ * Math.PI * 2;
+          cam.position.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).multiplyScalar(4).add(C); cam.up.set(0, 1, 0); cam.lookAt(C); cam.updateMatrixWorld();
+          for (const [rt, m, cc] of [[IMP.rt, mA, cA], [IMP.rtN, mN, cN]]) {
+            rt.viewport.set(a * F, (v.imp.row + ei) * F, F, F); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
+            renderer.setRenderTarget(rt); renderer.setClearColor(cc, 0); renderer.clear(); mesh.material = m; renderer.render(sc, cam);
+          } } });
+    });
+    renderer.setRenderTarget(prev.rt); renderer.autoClear = prev.ac; renderer.setClearColor(prev.cc, prev.ca); renderer.shadowMap.autoUpdate = prev.sh;
+    mA.dispose(); mN.dispose();
+    IMPU.uImpA.value = IMP.rt.texture; IMPU.uImpN.value = IMP.rtN.texture; IMPU.uImpG.value.set(IMP.AZ, list.length * IMP.EL.length, e1of());
+    for (const v of list) { const g = v.impGeo || (v.impGeo = impQuad()); const a = g.attributes.aImp; for (let k = 0; k < 4; k++) a.setXYZW(k, v.imp.row, v.imp.hw, v.imp.hh, 0); a.needsUpdate = true;
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), Math.hypot(v.imp.hw, v.imp.hh)); }
+    IMP.built++; E._r = renderer; return true;
+  };
+  const e1of = () => IMP.EL[IMP.EL.length - 1] * Math.PI / 180;
+  function impQuad() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    g.setAttribute('aImp', new THREE.Float32BufferAttribute(new Float32Array(16), 4)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    return g;
+  }
+  // the impostor card of a variant (null if the pictures could not be made: the old far model then)
+  E.impOf = (v, renderer) => { if (!IMP.built) { try { E.impBuild(renderer); } catch (e) { console.warn('Slipstream: tree impostors failed', e); IMP.built = -1; } } return IMP.built > 0 ? v.impGeo : null; };
   // ---- the rings: every tree as (variant, position, matrix, colour, shrub) on a 50 m grid
   const CELL = 50, CAP = { near: 96, mid: 1024, mid0: 1024 };
   E.ringSet = (root, variants, std) => {

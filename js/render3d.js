@@ -5394,7 +5394,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // (EZ trees: the tile holds only the far model; the near and mid rings draw the rest)
           const lm = EZS ? EZ.material('far', std) : mtLeaf;
           const leaves = EZS ? null : new THREE.InstancedMesh(VA[vi].full, lm, g.length); if (leaves) leaves.customDepthMaterial = MT.depth(mtLeaf.map);
-          const leavesF = new THREE.InstancedMesh(VA[vi].far, lm, g.length); leavesF.customDepthMaterial = EZS ? EZ.depth('far') : leaves.customDepthMaterial;
+          // (EZ trees: the far model is the impostor card, js/r3-eztree.js, when its pictures could be made)
+          const impG = EZS ? EZ.impOf(VA[vi], renderer) : null;
+          const leavesF = new THREE.InstancedMesh(impG || VA[vi].far, impG ? EZ.material('imp', std) : lm, g.length); leavesF.customDepthMaterial = EZS ? EZ.depth('far') : leaves.customDepthMaterial;
           g.forEach((it, k) => {
             const H = it.shrub ? 1.5 + rnd() * 3 : (conifer ? 6 + it.r * 2.1 : 5 + it.r * 1.55) * (conifer ? 0.65 + rnd() * 0.7 : 0.6 + rnd() * 0.8), wk = it.shrub ? 1.3 + rnd() * 0.9 : conifer ? 0.9 + rnd() * 0.25 : 0.85 + rnd() * 0.35;
             const wkE = EZS ? (it.shrub ? 1.4 + rnd() * 0.5 : 0.9 + rnd() * 0.25) : wk;
@@ -5415,7 +5417,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (const m of leaves ? [leaves, leavesF] : [leavesF]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dens = g.length; root.add(m); }
           // (the far EZ trees take no shadow: at that range the soft-shadow lookups on their many leaf
           // cards cost a millisecond on a forested circuit and change nothing a pixel can show)
-          if (EZS) { leavesF.receiveShadow = false; return; }
+          if (EZS) { leavesF.receiveShadow = false; if (impG) leavesF.castShadow = false; return; }
           // near and far models of this tile, switched by the camera's distance each frame (treeLod)
           const bs = leaves.boundingSphere; (root.userData.treeLod || (root.userData.treeLod = [])).push({ c: bs.center.clone(), r: bs.radius, near: [leaves], far: [leavesF], isNear: null });
         });
