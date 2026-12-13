@@ -611,7 +611,8 @@
     // crowd itself driving them, which raced twice the contacts below Legend)
     if (THINK.learn && !race.thinkOff && race.diff && race.diff.pace >= THINK.minPace) sectorClock(race, c);
     if (!THINK.on || race.thinkOff || !(race.diff && race.diff.pace >= THINK.minPace) || !race.green || c.isPlayer && !race.autoPlayer || c.finished || c.retired || c.incident || c.inPit || b.pit
-      || (race.sc && race.sc.state !== 'none') || Math.abs(c.loc.d) > race.track.hwA[c.loc.i] + 1 || c.speed < 15) { b.think = null; b.paceF = 1; b.lineF = 0; return; }
+      || (race.sc && race.sc.state !== 'none') || b.noPass || Math.abs(c.loc.d) > race.track.hwA[c.loc.i] + 1 || c.speed < 15) { b.think = null; b.paceF = 1; b.lineF = 0; return; }
+    // (nor under a waved yellow or before the restart line, b.noPass: no lanes to try, no places to gain)
     if (b.think && race.time > b.thinkUntil) { b.think = null; b.paceF = 1; b.lineF = 0; }
     if (b.thinkT > race.time) return;
     // (cars near the one on screen think every THINK.di, the rest half as often: the cost is the field's)
@@ -1397,6 +1398,54 @@
     race.sc.at = race.laps * race.track.refLap * (0.22 + 0.38 * race.rng());
   }
   const SC_DIST_LEADER = 24, SC_DIST_CAR = 11;
+
+  // ---------------- flags ----------------
+  // The marshals' flags as race state (2026-12-13; until now they lived only in the renderer's light panels),
+  // worked out every 0.1 s as plain data, so the sim worker's copy carries them to the page:
+  //  flags.yellow: [{ s, s0, s1, dbl, car }] for a car stopped, spun or crawling (under FLAG_V for FLAG_HOLD s)
+  //    within 8 m of the road and not in the pits: yellow from FLAG_BEFORE m before it (the posts that far back
+  //    show it) to FLAG_AFTER m past it (the green at the first post after), double while it is on the road.
+  //    A car that retired is cleared away after FLAG_CLEAR s;
+  //  flags.blue: the ids of cars about to be lapped: one more than half a lap ahead on distance is within
+  //    max(15 m, 1.5 s) behind (not under the safety car, not in the pits);
+  //  flags.sc: the safety car's state; flags.restartLap: after the safety car, the lap a car must start
+  //    before it may pass (the race restarts at the line, each car's own crossing of it).
+  const FLAG_DT = 0.1, FLAG_V = 10, FLAG_HOLD = 1, FLAG_BEFORE = 400, FLAG_AFTER = 60, FLAG_CLEAR = 25;
+  function flagStep(race, dt) {
+    const tr = race.track, L = tr.L;
+    const F = race.flags || (race.flags = { yellow: [], blue: [], sc: 'none', restartLap: 0, acc: 0 });
+    F.acc += dt;
+    if (F.acc < FLAG_DT) return;
+    const h = F.acc; F.acc = 0;
+    F.sc = race.sc ? race.sc.state : 'none';
+    const yel = [], blue = [];
+    if (race.green && !race.chequered && race.mode !== 'tt' && race.time - race.startTime > 8) {
+      for (const c of race.cars) {
+        const off = Math.abs(c.loc.d) - tr.hwA[c.loc.i];
+        if (c.retired) { c.flagRetT = (c.flagRetT || 0) + h; if (c.flagRetT > FLAG_CLEAR) continue; }
+        const slow = !c.inPit && !c.finished && off < 8 && (c.incident || c.retired || c.speed < FLAG_V);
+        c.flagSlowT = slow ? (c.flagSlowT || 0) + h : 0;
+        if (c.flagSlowT >= FLAG_HOLD) { const s = c.loc.s; yel.push({ s, s0: (s - FLAG_BEFORE + L) % L, s1: (s + FLAG_AFTER) % L, dbl: off < 0.5, car: c.id }); }
+      }
+      if (F.sc === 'none') for (const c of race.cars) {
+        if (c.retired || c.finished || c.inPit) continue;
+        for (const a of race.cars) {
+          if (a === c || a.retired || a.finished || a.inPit || a.dist < c.dist + L * 0.5) continue;
+          const g = (c.loc.s - a.loc.s + L) % L;
+          if (g < Math.max(15, 1.5 * a.speed)) { blue.push(c.id); break; }
+        }
+      }
+    }
+    F.yellow = yel; F.blue = blue;
+  }
+  // in a yellow zone (flags.yellow): the zone, or null
+  function yellowAt(race, s) {
+    const F = race.flags, L = race.track.L;
+    if (!F) return null;
+    let z = null;
+    for (const y of F.yellow) { const into = (s - y.s0 + L) % L, len = (y.s1 - y.s0 + L) % L; if (into <= len && (!z || y.dbl)) z = y; }
+    return z;
+  }
   function scStep(race, dt) {
     const sc = race.sc, tr = race.track;
     if (!sc) return;
@@ -1446,6 +1495,7 @@
     if (sc.state === 'ending' && lead && lead.lap > sc.endLap) {
       sc.state = 'none'; sc.vis = false;
       race.scClearT = race.time; // (Match my pace waits a lap after this: see sectorDone)
+      if (race.flags) race.flags.restartLap = sc.endLap + 1; // (no passing before each car's own line)
       race.cars.forEach(c => { c.scCap = null; });
       event(race, 'green', null, 'GREEN FLAG');
       return;
@@ -1495,6 +1545,7 @@
     race.time += dt;
     weatherStep(race, dt);
     if (race.green) scStep(race, dt);
+    flagStep(race, dt);
     // start sequence
     if (race.phase === 'grid') {
       race.lightsT += dt;
@@ -1840,7 +1891,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);
