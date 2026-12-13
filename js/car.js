@@ -505,12 +505,20 @@
   }
 
   // tyre force for a slip state (combined, normalised slip vector), against this wheel's peak slips
-  // (kPk: slip ratio, tPk: tangent of the slip angle)
-  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2) {
+  // (kPk: slip ratio, tPk: tangent of the slip angle; vx: the wheel's forward speed the slips are taken over)
+  // Rubber's friction falls as it slides faster (Grosch's master curves: past its peak, a few per cent per
+  // ten m/s on rough asphalt, more as the flash temperature rises), so past the peak the curve is divided by
+  // 1 + SLIDE_K x the sliding speed beyond what the peak slip itself slides (vs (1 - 1 / s), m/s). At and
+  // below the peak the force is the fitted curve's, which the reference tyre data already holds (its own
+  // speed sensitivity is 0.0001): so a slow drift keeps 0.87 of the peak and a lock at 250 km/h about 0.75.
+  // SLIDE_K 0.0025 per m/s is the post-peak value Assetto Corsa F1 tyre sets use (0.0018 to 0.0025).
+  let SLIDE_K = 0.0025;
+  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2, vx) {
     const sx = kappa / kPk, sy = tanA / tPk;
     const s2 = sx * sx + sy * sy, s = Math.sqrt(s2);
     if (s < 1e-6) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
-    const f = mf(s, sy * sy / s2, v2);
+    let f = mf(s, sy * sy / s2, v2);
+    if (s > 1) f /= 1 + SLIDE_K * vx * Math.sqrt(kappa * kappa + tanA * tanA) * (1 - 1 / s);
     out[0] = Dx * f * sx / s;
     out[1] = -Dy * f * sy / s;
     out[2] = s;
@@ -896,8 +904,8 @@
       if (!w.front) Tb = Math.max(0, Tb - regenT);
       Tb += S.roll * Fz * sp.R * 0.3; // rolling resistance as a drag torque
       const kap0 = (w.omega * sp.R - vxw) / vDen;
-      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
-      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2);
+      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen);
+      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2, vDen);
       const slope = Math.max(0, (TF2[0] - TF[0]) / 0.004);
       const denom = I / dt + sp.R * sp.R * slope / vDen;
       const Tnet = Tdrive[k] - sp.R * TF[0];
@@ -909,7 +917,7 @@
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
-      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
+      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen);
       let fx = TF[0], fy = TF[1];
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
       // per cent per degree, a wide slick's share), fading as the tyre slides. Left and right cancel on a
@@ -1151,7 +1159,7 @@
     HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
     DEPLOY_MIN: [() => DEPLOY_MIN, v => { DEPLOY_MIN = v; }], ETA: [() => ETA, v => { ETA = v; }], LIFT_GRIP: [() => LIFT_GRIP, v => { LIFT_GRIP = v; }],
     SHIFT_T: [() => SHIFT_T, v => { SHIFT_T = v; }], SOC0: [() => SOC0, v => { SOC0 = v; }],
-    P_ATM: [() => P_ATM, v => { P_ATM = v; }],
+    P_ATM: [() => P_ATM, v => { P_ATM = v; }], SLIDE_K: [() => SLIDE_K, v => { SLIDE_K = v; }],
     RELAX_FZ: [() => RELAX_FZ, v => { RELAX_FZ = v; }], RELAX_PTY2: [() => RELAX_PTY2, v => { RELAX_PTY2 = v; }],
     RELAX_SMALL: [() => RELAX_SMALL, v => { RELAX_SMALL = v; }], RELAX_V0: [() => RELAX_V0, v => { RELAX_V0 = v; }],
   };
@@ -1285,6 +1293,7 @@
     add(g, 's:relaxR', 'Rear relaxation length at the peak (m)', 0.02, 0.6, 0.005);
     add(g, 'g:MF2.C', 'Force curve C: grip kept past the peak (lower keeps more)', 1.0, 2.0, 0.01);
     add(g, 'g:MF2.E', 'Force curve E: roundness of the knee', -2, 1, 0.01);
+    add(g, 'g:SLIDE_K', 'Grip lost per m/s of sliding past the peak (per mille)', 0, 10, 0.05, 1000);
     add(g, 's:camThrF', 'Front camber thrust (share of load per rad)', 0, 1, 0.005);
     add(g, 's:camThrR', 'Rear camber thrust (share of load per rad)', 0, 1, 0.005);
     g = 'Tyres: pressure, camber & toe';
