@@ -3459,50 +3459,41 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         add((yield* geoOf(hg)), M.vcol, { cast: true });
       }
-      // marshal posts: a white cabin with an orange roof behind the barrier every 190 m (the FIA's
-      // circuit maps: some 31 posts on a 5.3 to 5.9 km lap), each with its digital light panel on the
-      // roof, faced to the oncoming cars (FIA: at every flag point on a Grade 1 circuit since 2023)
+      // Marshal posts, their light panels and the recovery cranes, laid out as the FIA's 2024 circuit maps and the
+      // surveyed circuits have them (marshalLayout): a post on the outside of every corner just past its apex and more
+      // along the straights; the digital light panels on their own masts behind the catch fence, 100 to 200 m before
+      // the corners; a recovery crane beside a corner's post (a truck crane on the service road at a permanent
+      // circuit, a tall fixed crane with its jib over the barrier at a street circuit, as Monaco's).
       {
+        const ML = marshalLayout(tr, W2);
         const mp = new Batch(true), b = new THREE.BoxGeometry(1, 1, 1);
-        // (the light panels' faces, one quad a post, lit from the race: js/render3d.js flagPanels)
+        // (the light panels' faces, one quad a panel, lit from the race: flagPanels)
         const fpA = new Acc(false), fpS = [];
-        // (and its two marshals in orange, standing by the cabin's track side, shifting on their feet:
+        // (and the cabins' two marshals in orange, standing by the cabin's track side, shifting on their feet:
         // fansMat, uv x their phase, y the height up the body)
         const mk = new Batch(true), hd = new THREE.SphereGeometry(0.5, 6, 4), rmk = U.rng((tr.def.seed || 7) * 37 + 5);
         const tagM = (g, ph) => { g = g.index ? g.toNonIndexed() : g.clone(); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = Math.min(Math.max(p.getY(q), 0) / 1.8, 1.0); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
         const body = (() => { const g = new Batch(true); g.add(b, mat(0, 0.45, 0, 0, 0.36, 0.9, 0.22), col('#e2641c')); g.add(b, mat(0, 1.18, 0, 0, 0.48, 0.62, 0.28), col('#ef6c1f')); g.add(b, mat(0, 1.15, 0, 0, 0.62, 0.5, 0.18), col('#e2641c')); g.add(hd, mat(0, 1.6, 0, 0, 0.23, 0.27, 0.25), col('#f2f2ee')); return g.geo(); })();
-        for (let i = Math.round(90 / tr.ds), n = 0; i < N; i += Math.round(190 / tr.ds), n++) {
-          const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.7), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
-          if (W2.town && (W2.town.site.inland(x, z) < 6 || (W2.town.tunnel && i >= W2.town.tunnel.i0 - 8 && i <= W2.town.tunnel.i1 + 8))) continue;
-          // (inside a tight bend the barrier stands close in and the cabin, 2.4 m behind it, came out on the
-          // kerb of the road round the bend: nowhere nearer any part of the lap than its kerbs and 2.5 m)
-          let clear = true;
-          tr.hash.near(x, z, 40, j => { if (Math.hypot(tr.x[j] - x, tr.y[j] - z) < tr.hwA[j] + tr.kerbW + 2.5) clear = false; });
-          // (nor on the inside of a tight bend, where the wall comes in close and the cabin stood
-          // at the apex kerb; the post moves to the outside, as a real one does)
-          { let ins = 0; for (let q = -12; q <= 12; q++) ins = Math.max(ins, tr.kap[(i + q + N) % N] * sd); if (ins > 1 / 80) continue; }
-          // (nor inside another part of the lap's barrier: in a hairpin's infield it stood on the
-          // apex kerb, between the two legs' walls)
-          tr.hash.near(x, z, 60, j => { if (!clear) return; let sp = Math.abs(i - j); sp = Math.min(sp, N - sp) * tr.ds; if (sp < 20) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 2 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 1.5) clear = false; });
-          if (!clear) continue;
+        for (const P of ML.posts) {
+          const { i, sd, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           const y = Math.max(tr.z[i], Tracks.groundAt(tr, x, z));
+          // (the cabin stands clear behind the catch fence, 0.9 to 2.05 m behind the barrier: at 2.4 m the fence went through it)
           mp.add(b, mat(x, y + 1.25, z, ry, 2.2, 2.5, 2.0), col('#e9e9e4'));
           mp.add(b, mat(x, y + 2.6, z, ry, 2.8, 0.14, 2.6), col('#e2641c'));
           mp.add(b, mat(x - tr.nx[i] * sd * 1.02, y + 1.6, z - tr.ny[i] * sd * 1.02, ry, 1.5, 0.8, 0.04), col('#2a3440'));
           for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l; mk.add(tagM(body, ph), mat(mx, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)), mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
-          if (!W2.town) {
-            const PH = 4.95, lx = x - tr.nx[i] * sd * 0.7 - tr.tx[i] * 0.9, lz = z - tr.ny[i] * sd * 0.7 - tr.ty[i] * 0.9;
-            // (the cabin stands clear behind the catch fence, which runs 0.9 to 2.05 m behind the barrier: at 2.4 m the
-            // fence went through it; the panel rides on a mast above the fence's top, where the drivers see it)
-            mp.add(b, mat(lx, y + PH, lz, ry, 0.1, 0.85, 1.0), col('#17191c'));
-            // the panel's face, toward the oncoming cars (u across from their left, v up)
-            { const W = 0.86, H = 0.72, cx = lx - tr.tx[i] * 0.056, cz = lz - tr.ty[i] * 0.056, rx = -tr.ty[i], rz = tr.tx[i], idx = fpS.length, k0 = fpA.k;
-              for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) fpA.v(cx + rx * W * (u - 0.5), y + PH + H * (v - 0.5), cz + rz * W * (u - 0.5), -tr.tx[i], 0, -tr.ty[i], idx + 0.001 + u * 0.998, v);
-              fpA.t(k0, k0 + 1, k0 + 2); fpA.t(k0, k0 + 2, k0 + 3);
-              fpS.push({ i, s: i * tr.ds }); }
-            mp.add(b, mat(lx, y + (2.6 + PH - 0.42) / 2, lz, ry, 0.09, PH - 0.42 - 2.6, 0.09), col('#5b6067'));
-          }
         }
+        // the light panels: a face 1.0 by 0.9 m, its foot 2.8 m over the track, on a mast of its own (FIA 3504-2019)
+        for (const P of ML.panels) {
+          const { i, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]), g = Tracks.groundAt(tr, x, z), yc = tr.z[i] + 3.25, W = 1.0, H = 0.9;
+          mp.add(b, mat(x, yc, z, ry, 0.12, H + 0.1, W + 0.1), col('#17191c'));
+          mp.add(b, mat(x + tr.tx[i] * 0.02, (g + yc - H / 2) / 2, z + tr.ty[i] * 0.02, ry, 0.1, Math.max(0.2, yc - H / 2 - g), 0.1), col('#5b6067'));
+          const cx = x - tr.tx[i] * 0.066, cz = z - tr.ty[i] * 0.066, rx = -tr.ty[i], rz = tr.tx[i], idx = fpS.length, k0 = fpA.k;
+          for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) fpA.v(cx + rx * W * (u - 0.5), yc + H * (v - 0.5), cz + rz * W * (u - 0.5), -tr.tx[i], 0, -tr.ty[i], idx + 0.001 + u * 0.998, v);
+          fpA.t(k0, k0 + 1, k0 + 2); fpA.t(k0, k0 + 2, k0 + 3);
+          fpS.push({ i, s: i * tr.ds });
+        }
+        for (const C of ML.cranes) (C.tall ? tallCrane : truckCrane)(mp, b, tr, C);
         add((yield* geoOf(mp)), M.vcol, { cast: true });
         if (mk.parts.length) add((yield* geoOf(mk)), fansMat(), { cast: false, far: 300 });
         if (fpS.length) { const fm = add(fpA.geo(), flagPanelMat(fpS.length), { cast: false, receive: false }); if (fm) fm.userData.flagPosts = { posts: fpS, mat: fm.material, st: fpS.map(() => ({ m: 0, until: 0 })) }; }
@@ -5195,9 +5186,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     const foot = new Float32Array(nx * nz), pr = new Float32Array(nx * nz);
-    if (!(W2 && W2.town)) for (let i = Math.round(90 / ds), n = 0; i < N; i += Math.round(190 / ds), n++) {
-      // (where buildTrack puts the marshal posts: behind the barrier, every 190 m, sides taking turns)
-      const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.7), px = tr.x[i] + tr.nx[i] * o, pz = tr.y[i] + tr.ny[i] * o;
+    if (!(W2 && W2.town)) for (const P of marshalLayout(tr, W2).posts) {
+      // (where buildTrack puts the marshal posts, marshalLayout)
+      const px = P.x, pz = P.z;
       const ci = Math.round((px - hg.x0) / cell), cj = Math.round((pz - hg.z0) / cell);
       for (let j = cj - 2; j <= cj + 2; j++) for (let i2 = ci - 2; i2 <= ci + 2; i2++) {
         if (i2 < 0 || j < 0 || i2 >= nx || j >= nz) continue;
@@ -6326,6 +6317,122 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // a mesh so the ones out of view or far off are not drawn. Never inside a barrier, on a stand,
   // a building, the paddock or the pit side by the garages.
   // the crowd's material, its figures and flags moving on the wind clock (see buildFans)
+  // Where the marshal posts, light panels and recovery cranes stand (2026-12-13, the FIA's circuit rules and 2024
+  // circuit maps, the surveyed circuits; side-session notes trackside-study.md):
+  //  - posts: one on the outside of each corner, 15 m past its apex, and more along the straights so none is more
+  //    than 160 m from the next (110 m at a street circuit: Monaco 83, Singapore 141, Monza 105, Bahrain 187), each
+  //    3.7 m behind the barrier, clear of the catch fence;
+  //  - light panels: 150 m before each corner tighter than 300 m radius, on its outside, and one in the middle of each
+  //    straight over 500 m; none nearer another than 120 m, at most 22 a lap (real laps 16 to 22); just behind the
+  //    catch fence (2.65 m behind the barrier at a parkland circuit's armco, 1.5 m behind a wall);
+  //  - cranes: beside the post on the outside of the slow corners (radius under 120 m), nearest 110 m past the apex;
+  //    about one a km at a permanent circuit (a truck crane on the service road 9 m behind the barrier), up to nine at
+  //    a street circuit (a tall fixed crane right behind the barrier, Monaco's 23 to 35 m).
+  // Kept on the track (tr.__ml): the field's worn ground round the posts (buildGrassField) reads the same list.
+  function marshalLayout(tr, W2) {
+    if (tr.__ml) return tr.__ml;
+    const N = tr.N, ds = tr.ds, street = tr.def.style === 'street' || !!(W2 && W2.town), park = tr.def.style === 'park';
+    const cyc = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d) * ds; };
+    const at = (i, sd, back) => { const o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + back); return [tr.x[i] + tr.nx[i] * o, tr.y[i] + tr.ny[i] * o]; };
+    const fits = (i, sd, back, room) => {
+      const [x, z] = at(i, sd, back);
+      if (W2 && W2.town && (W2.town.site.inland(x, z) < 6 || (W2.town.tunnel && i >= W2.town.tunnel.i0 - 8 && i <= W2.town.tunnel.i1 + 8))) return null;
+      if (!isNaN(tr.pit.off[i]) && sd === (tr.pit.side > 0 ? 1 : -1)) return null;
+      // (nowhere nearer any part of the lap than its kerbs and the room; not on the inside of a tight bend, where the
+      // wall closes in; not inside another part of the lap's barrier, as in a hairpin's infield)
+      let ok = true;
+      tr.hash.near(x, z, 40, j => { if (cyc(i, j) < 25 && Math.abs((x - tr.x[j]) * tr.nx[j] + (z - tr.y[j]) * tr.ny[j]) > tr.barr[sd > 0 ? 1 : 0][j]) return; if (Math.hypot(tr.x[j] - x, tr.y[j] - z) < tr.hwA[j] + tr.kerbW + room) ok = false; });
+      // (its own stretch of the lap is behind its barrier: a panel on a street circuit's wall top is a hand from the kerb)
+      { let ins = 0; for (let q = -12; q <= 12; q++) ins = Math.max(ins, tr.kap[(i + q + N) % N] * sd); if (ins > 1 / 80) return null; }
+      tr.hash.near(x, z, 60, j => { if (!ok) return; if (cyc(i, j) < 20) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 2 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 1.5) ok = false; });
+      return ok ? [x, z] : null;
+    };
+    const near = (i0, sd, back, room, far) => { for (const q of far ? [0, 6, -6, 12, -12, 20, -20, 30, -30, 45, -45] : [0, 5, -5, 10, -10, 16, -16]) { const i = mod(i0 + Math.round(q / ds), N), p = fits(i, sd, back, room); if (p) return { i, sd, x: p[0], z: p[1] }; } return null; };
+    const apx = (tr.apexes || []).filter(a => Math.abs(a.k) > 1 / 400), outS = a => (a.k > 0 ? -1 : 1);
+    // posts: the corners first, then the straights filled
+    const posts = [], gap = street ? 110 : 160;
+    for (const a of apx) { const p = near(mod(a.i + Math.round(15 / ds), N), outS(a), 3.7, 2.5); if (p && !posts.some(q => cyc(q.i, p.i) < 45)) { p.apex = a; posts.push(p); } }
+    posts.sort((p, q) => p.i - q.i);
+    if (!posts.length) { const p = near(0, 1, 3.7, 2.5) || near(0, -1, 3.7, 2.5); if (p) posts.push(p); }
+    for (let k = 0, n0 = posts.length; k < n0; k++) {
+      const A = posts[k], B = posts[(k + 1) % n0], len = ((B.i - A.i + N) % N || N) * ds, n = Math.ceil(len / gap) - 1;
+      for (let m = 1; m <= n; m++) {
+        const i = mod(A.i + Math.round(len * m / (n + 1) / ds), N), sd = tr.barr[1][i] >= tr.barr[0][i] ? 1 : -1;
+        const p = near(i, sd, 3.7, 2.5) || near(i, -sd, 3.7, 2.5);
+        if (p && !posts.some(q => cyc(q.i, p.i) < 45)) posts.push(p);
+      }
+    }
+    posts.sort((p, q) => p.i - q.i);
+    // light panels
+    const pc = [], back = park ? 2.65 : street ? 0.35 : 1.5, room = street ? 0.5 : 1.2;
+    // (at a street circuit the panel stands on the barrier's top, the fence fixed to it: there is no room behind)
+    // (and on the side where the barrier is nearer, if the corner's outside has a run-off of 20 m or more: a panel 1 m
+    // across is lost 40 m out, where Paul Ricard's and Bahrain's stand at the run-off's inner edge on the other side)
+    const pside = (i, sd) => { const bo = tr.barr[sd > 0 ? 1 : 0][i], bi = tr.barr[sd > 0 ? 0 : 1][i]; return bo - tr.hwA[i] > 20 && bi < bo ? -sd : sd; };
+    for (const a of apx) if (Math.abs(a.k) > 1 / 300) { const i = mod(a.i - Math.round(150 / ds), N), p = near(i, pside(i, outS(a)), back, room, true); if (p) { p.w = Math.abs(a.k); pc.push(p); } }
+    for (let i = 0, run = 0; i < 2 * N; i++) {
+      const k = i % N; if (Math.abs(tr.kap[k]) < 1 / 900) { run++; continue; }
+      if (run * ds > 500 && i - run < N) { const m = mod(i - Math.round(run / 2), N), sd = tr.barr[1][m] <= tr.barr[0][m] ? 1 : -1, p = near(m, sd, back, room, true) || near(m, -sd, back, room, true); if (p) { p.w = 0; pc.push(p); } }
+      run = 0;
+    }
+    pc.sort((p, q) => q.w - p.w);
+    const panels = [];
+    for (const p of pc) { if (panels.length >= 22) break; if (!panels.some(q => cyc(q.i, p.i) < 120)) panels.push(p); }
+    panels.sort((p, q) => p.i - q.i);
+    // cranes
+    const cranes = [], want = street ? Math.min(9, Math.max(3, Math.round(tr.L / 330))) : Math.max(2, Math.round(tr.L / 1000));
+    for (const a of apx.filter(a => Math.abs(a.k) > 1 / 120).sort((p, q) => Math.abs(q.k) - Math.abs(p.k))) {
+      if (cranes.length >= want) break;
+      const sd = outS(a);
+      let best = null, bd = 1e9;
+      for (const p of posts) { if (p.sd !== sd) continue; const f = ((p.i - a.i + N) % N) * ds, b2 = ((a.i - p.i + N) % N) * ds, d = f < 200 ? Math.abs(f - 110) : b2 < 200 ? Math.abs(b2 - 120) + 10 : 1e9; if (d < bd) { bd = d; best = p; } }
+      if (!best) continue;
+      const c = street ? near(mod(best.i + Math.round(8 / ds), N), sd, 1.2, 1.5) : near(mod(best.i + Math.round(9 / ds), N), sd, 9, 3);
+      if (!c || cranes.some(q => cyc(q.i, c.i) < 150)) continue;
+      c.tall = street; cranes.push(c);
+    }
+    return (tr.__ml = { posts, panels, cranes });
+  }
+  // a truck crane parked on the service road, its boom folded down over the cab, outriggers out
+  function truckCrane(B, box, tr, C) {
+    const { i: k, sd, x, z } = C, ry = -Math.atan2(tr.ty[k], tr.tx[k]), y = Tracks.groundAt(tr, x, z), ca = Math.cos(-ry), sa = Math.sin(-ry);
+    const put = (px, py, pz, sx, sy, sz, c) => B.add(box, mat(px, py, pz, ry, sx, sy, sz), col(c));
+    const P = (l, w) => [x + ca * l + tr.nx[k] * sd * w, z + sa * l + tr.ny[k] * sd * w], yel = '#e9b21b';
+    put(x, y + 1.05, z, 9, 1.0, 2.5, yel);
+    { const [cx, cz] = P(3.6, 0); put(cx, y + 2.0, cz, 1.9, 1.5, 2.45, yel); put(cx + ca * 0.96, y + 2.2, cz + sa * 0.96, 0.04, 0.8, 2.1, '#26303a'); }
+    for (const l of [-3.2, -1.6, 2.2, 3.4]) { const [wx, wz] = P(l, 0); put(wx, y + 0.52, wz, 1.05, 1.05, 2.7, '#1a1b1d'); }
+    { const [tx2, tz2] = P(-2.2, 0); put(tx2, y + 2.0, tz2, 2.6, 1.0, 2.3, '#d39c12'); }
+    { const [bx, bz] = P(0.4, 0); put(bx, y + 2.75, bz, 8.6, 0.75, 0.75, yel); put(bx + ca * 4.3, y + 2.6, bz + sa * 4.3, 0.5, 0.9, 0.5, '#3b3f44'); }
+    for (const l of [-3.9, 2.9]) for (const w of [-2.3, 2.3]) { const [ox, oz] = P(l, w); put(ox, y + 0.45, oz, 0.5, 0.9, 0.5, '#d39c12'); }
+    { const [bx, bz] = P(-4.3, 0); put(bx, y + 1.5, bz, 0.3, 0.5, 2.4, '#c8102e'); }
+  }
+  // a street circuit's fixed recovery crane (Monaco's: 23 to 35 m tall, right behind the barrier): a square mast on a
+  // concrete footing, the slewing cab on top and its jib raised out over the barrier toward the track, a counter-jib
+  // with its weights behind, the hook hanging from the jib's head
+  const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _cv = new THREE.Vector3(), _cs = new THREE.Vector3();
+  function tallCrane(B, box, tr, C) {
+    const { i: k, sd, x, z } = C, ry = -Math.atan2(tr.ty[k], tr.tx[k]), y = Math.max(tr.z[k], Tracks.groundAt(tr, x, z)), H = 24 + ((k * 7) % 9);
+    const put = (px, py, pz, sx, sy, sz, c) => B.add(box, mat(px, py, pz, ry, sx, sy, sz), col(c));
+    const yel = '#e9b21b', grey = '#3b3f44';
+    put(x, y + 0.3, z, 2.6, 0.6, 2.6, '#bdb8ad');
+    put(x, y + 0.6 + H / 2, z, 1.15, H, 1.15, yel);
+    for (let h = 3; h < H; h += 3) put(x, y + 0.6 + h, z, 1.25, 0.12, 1.25, '#c99612'); // (the mast's lattice bands)
+    const top = y + 0.6 + H, dx = -tr.nx[k] * sd, dz = -tr.ny[k] * sd, yaw = Math.atan2(-dz, dx);
+    put(x, top + 1.0, z, 2.4, 2.0, 2.4, grey);
+    const beam = (l0, len, pitch, th, c) => {
+      _ce.set(0, yaw, pitch, 'YXZ'); _cq.setFromEuler(_ce);
+      const m = len / 2 + l0, ux = Math.cos(pitch) * m;
+      _cv.set(x + dx * ux, top + 1.6 + Math.sin(pitch) * m, z + dz * ux); _cs.set(len, th, th);
+      B.add(box, new THREE.Matrix4().compose(_cv, _cq, _cs), col(c));
+      return [x + dx * Math.cos(pitch) * (l0 + len), top + 1.6 + Math.sin(pitch) * (l0 + len), z + dz * Math.cos(pitch) * (l0 + len)];
+    };
+    const tip = beam(0.8, 15, 0.26, 0.7, yel);
+    beam(-6.5, 5.5, 0, 0.6, yel);
+    put(x - dx * 6, top + 1.0, z - dz * 6, 1.6, 1.6, 1.6, '#8c8f93'); // the counterweight
+    const hook = Math.max(6, tip[1] - tr.z[k] - 7);
+    B.add(box, mat(tip[0], tip[1] - hook / 2, tip[2], ry, 0.05, hook, 0.05), col('#202225'));
+    put(tip[0], tip[1] - hook - 0.3, tip[2], 0.5, 0.7, 0.5, '#c8102e');
+  }
   // The marshal posts' digital light panels (FIA: at every flag point on a Grade 1 circuit since 2023): a
   // grid of LEDs, dark until race control lights them. One texel a post in a small texture, set by
   // flagPanels each tenth of a second: rgb the colour, alpha the mode (0 off, 1 steady, 2 flashing,
@@ -6600,25 +6707,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           groups++;
         }
       }
-      // a recovery crane by a gravel trap, its boom folded down over the cab, outriggers out
-      const kG = mod(c.i + Math.round(25 / ds), N);
-      if (cranes < 4 && tr.runT[oS][kG] === SURF.GRAVEL && rn() < 0.8) {
-        const k = kG, d = sg * (tr.barr[oS][k] + 9), [x, z] = at(k, d, 0), ry = ry0(k);
-        if (clear(x, z, 6) && away(x, z, 7)) {
-          const y = Tracks.groundAt(tr, x, z), ca = Math.cos(-ry), sa = Math.sin(-ry);
-          const P = (l, w) => [x + ca * l - sa * w * sg * 0 + tr.nx[k] * sg * w, z + sa * l + tr.ny[k] * sg * w];
-          const yel = '#e9b21b';
-          put(box, x, y + 1.05, z, ry, 9, 1.0, 2.5, yel);                       // the carrier
-          { const [cx, cz] = P(3.6, 0); put(box, cx, y + 2.0, cz, ry, 1.9, 1.5, 2.45, yel); put(box, cx + ca * 0.96, y + 2.2, cz + sa * 0.96, ry, 0.04, 0.8, 2.1, '#26303a'); } // cab, windscreen
-          for (const l of [-3.2, -1.6, 2.2, 3.4]) { const [wx, wz] = P(l, 0); put(box, wx, y + 0.52, wz, ry, 1.05, 1.05, 2.7, '#1a1b1d'); } // wheels
-          { const [tx2, tz2] = P(-2.2, 0); put(box, tx2, y + 2.0, tz2, ry, 2.6, 1.0, 2.3, '#d39c12'); } // turntable
-          { const [bx, bz] = P(0.4, 0); put(box, bx, y + 2.75, bz, ry, 8.6, 0.75, 0.75, yel); put(box, bx + ca * 4.3, y + 2.6, bz + sa * 4.3, ry, 0.5, 0.9, 0.5, '#3b3f44'); } // boom and hook block
-          for (const l of [-3.9, 2.9]) for (const w of [-2.3, 2.3]) { const [ox, oz] = P(l, w); put(box, ox, y + 0.45, oz, ry, 0.5, 0.9, 0.5, '#d39c12'); } // outriggers
-          { const [bx, bz] = P(-4.3, 0); put(box, bx, y + 1.5, bz, ry, 0.3, 0.5, 2.4, '#c8102e'); } // tail lights bar
-          venue.push({ x, y: z, w: 10, d: 3, h: 3.2, r: 6.5 });
-          cranes++;
-        }
-      }
+      // (the recovery cranes stand by the marshal posts: marshalLayout)
     }
     // Footbridges over the track: real Grand Prix venues span the lap with one to four of them
     // (Monza's overpasses, Sakhir's and Monaco's sponsor bridges in the surveys), a deck some 6.5 m

@@ -670,7 +670,11 @@
     // leaves the lap where the corner begins and runs on along the straight's line, about as wide
     // as the track; it is tarmac only inside the run-off (the barriers and the rest stay as they
     // were). Parkland circuits only: a modern venue's run-off is all tarmac anyway.
+    // (2026-12-13, the FIA's 2024 circuit maps and the surveyed circuits: a parkland lap has two to four, where a
+    // straight of 500 m or so ends in a hairpin or a chicane; the longest approaches first, any from 450 m, topped up
+    // to two from 250 m. It took every one from 300 m: Varenna and Bahia had seven, Ile Verte and Sierra none.)
     tr.esc = []; tr.escI = new Int16Array(N);
+    const escCand = [];
     if (def.style !== 'street' && def.style !== 'modern') {
       const A = tr.apexes, straightK = 1 / 400;
       for (let q = 0; q < A.length; q++) {
@@ -681,10 +685,16 @@
         let e0 = a.i, n = 0;
         while (n++ < N && Math.abs(kap[(e0 - 1 + N) % N]) > straightK) e0 = (e0 - 1 + N) % N;
         let app = 0; for (let k = e0 - 1; app < 600 && Math.abs(kap[(k + N) % N]) <= straightK * 1.6; k--) app += ds;
-        if (app < 300) continue;
+        if (app < 250) continue;
         // (on the corner's outside, and only where that side is a trap)
         const side = a.k > 0 ? 0 : 1, sg = side ? 1 : -1;
         if (runT[side][a.i] !== SURF.GRAVEL) continue;
+        if (escCand.some(c => Math.abs(c.e0 - e0) * ds < 60 || Math.abs(c.e0 - e0) * ds > tr.L - 60)) continue;
+        escCand.push({ e0, app, side, sg });
+      }
+      escCand.sort((p, q) => q.app - p.app);
+      const pick = escCand.filter((c, n) => n < 4 && (c.app >= 450 || n < 2));
+      for (const { e0, side, sg } of pick) {
         const w = Math.max(5, hwA[e0] * 0.85), off = sg * hwA[e0] * 0.35;
         const e = { side, ux: tx[e0], uy: ty[e0], ex: x[e0] + nx[e0] * off, ey: y[e0] + ny[e0] * off, len: 170, w };
         const id = tr.esc.push(e);
@@ -692,6 +702,47 @@
           const kk = (k + N) % N, sp = escSpan(tr, e, kk);
           if (sp && !tr.escI[kk]) tr.escI[kk] = id;
         }
+      }
+    }
+    // A street circuit's escape roads (Monaco's Ste Devote, Mirabeau and the Nouvelle chicane, Baku's Turns 1 and 3,
+    // the FIA's 2024 maps): three to six a lap, where the approach to a slow corner lines up with a side street. A lane
+    // 8 m wide runs straight on from where the corner begins, 25 to 45 m long and closed at its end: the wall on the
+    // corner's outside opens round it, and its floor is the street's tarmac. (tr.escStreet: for the renderer)
+    // (not in a generated town, tr.gen2.city: its walls are the town's own, built from its streets by the frozen
+    // generator, and an opening here would be in the physics only)
+    tr.escStreet = [];
+    if (def.style === 'street' && !(tr.gen2 && tr.gen2.city) && !def.gen2) {
+      const A = tr.apexes, cand = [];
+      for (let q = 0; q < A.length; q++) {
+        const a = A[q]; if (1 / Math.abs(a.k) > 70) continue;
+        let e0 = a.i, n = 0;
+        while (n++ < N && Math.abs(kap[(e0 - 1 + N) % N]) > 1 / 300) e0 = (e0 - 1 + N) % N;
+        let app = 0; for (let k = e0 - 1; app < 600 && Math.abs(kap[(k + N) % N]) <= 1 / 250; k--) app += ds;
+        if (app < 120) continue;
+        const side = a.k > 0 ? 0 : 1;
+        if (!isNaN(tr.pit.off[e0]) && side === (tr.pit.side > 0 ? 1 : 0)) continue;
+        if (cand.some(c => Math.abs(c.e0 - e0) * ds < 80)) continue;
+        cand.push({ e0, app, side });
+      }
+      cand.sort((p, q) => q.app - p.app);
+      for (const c of cand.slice(0, 5)) {
+        const { e0, side } = c, sg = side ? 1 : -1, W = 8, len = 25 + Math.min(20, c.app / 20);
+        // the lane: from the track's outside edge where the corner begins, straight on along the approach
+        const ux = tx[e0], uy = ty[e0], cx0 = x[e0] + nx[e0] * sg * hwA[e0] * 0.45, cy0 = y[e0] + ny[e0] * sg * hwA[e0] * 0.45;
+        const lo = Math.max(0, e0 - Math.round(15 / ds)), hi = e0 + Math.round((len + 60) / ds), b = tr.barr[side], open = [];
+        for (let a2 = 0; a2 <= len; a2 += 1) for (let c2 = -W / 2; c2 <= W / 2; c2 += 1) {
+          const px = cx0 + ux * a2 - uy * c2, py = cy0 + uy * a2 + ux * c2;
+          let bj = -1, bd = 1e18;
+          for (let k = lo; k <= hi; k++) { const kk = k % N, q2 = (px - x[kk]) ** 2 + (py - y[kk]) ** 2; if (q2 < bd) { bd = q2; bj = kk; } }
+          const dd = (px - x[bj]) * nx[bj] + (py - y[bj]) * ny[bj];
+          if (Math.sign(dd) !== sg) continue;
+          const need = Math.abs(dd) + 0.6;
+          if (need > b[bj]) { open.push(bj); b[bj] = need; }
+        }
+        if (!open.length) continue;
+        // (its floor: the street's tarmac out to the opened wall)
+        for (const j of open) { runT[side][j] = SURF.TARMAC; tr.runW[side][j] = Math.max(tr.runW[side][j], b[j] - hwA[j] - 0.5); }
+        tr.escStreet.push({ side, i0: Math.min(...open), i1: Math.max(...open), e0, len, w: W, x: cx0, y: cy0, ux, uy });
       }
     }
     tr.hash = hash;
