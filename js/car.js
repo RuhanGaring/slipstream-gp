@@ -335,6 +335,11 @@
   // in every gear). Its torque follows the pedal with a lag, iceUp seconds rising (the turbo spooling: there is
   // no MGU-H from 2026 to spin it up) and iceDn falling, about 80 and 50 ms. The MGU-K cannot cover the rise: at
   // full pedal it is already at the rules' limit.
+  // Fuel: the 2026 rules cap the fuel's energy flow at 3000 MJ/h (PU Technical Regulations 5.4.3; less below
+  // 10500 rpm, 5.4.4), which a power unit uses at full power: at about 43 MJ/kg (a petrol's lower heating value,
+  // the 2026 sustainable fuels' is close) that is 70 kg/h, fuelFull 0.0194 kg/s, the engine's power out of it
+  // about 48 per cent. Burn follows the engine's power, including what it makes for part-throttle charging;
+  // fuelIdle (an estimate) is what it burns at idle and on the overrun.
   // The 2026 rules on the MGU-K (FIA 2026 F1 Regulations, Section C: Technical; PU Technical Regulations issue 6 of
   // 29 March 2024 numbers them 5.4.6 to 5.4.12 and 5.14.6 to 5.14.9, the merged Section C as C5.2.7 to C5.2.12 and
   // C5.12.4 to C5.12.7):
@@ -361,7 +366,7 @@
   // (resK of the circuit's estimate, tr.brkRem: braking recovers about four fifths of it, E:/f1/env/soc.js).
   const E2 = { otTopV: 355, deployFull: 0.97, otFloor: 0.03, otBand: 0.1, sclipP: 350000, sclipV: 270,
     eclipP: 350000, clipRamp: 500000, resK: 0.8, eclipThr: 0.85, eclipSoc: 0.9, partThr: 0.9, partV: 60, liftV: 40, liftSide: 0.4, regenT: 3600, ebT: 550, drive: 0.93,
-    ebC0: 12.3, ebC1: 3.18, iceUp: 0.08, iceDn: 0.05,
+    ebC0: 12.3, ebC1: 3.18, iceUp: 0.08, iceDn: 0.05, fuelFull: 0.0194, fuelIdle: 0.0004,
     k1A: 1800, k1B: 5, kKnee: 340, k2A: 6900, k2B: 20, topV: 345, otA: 7100, otB: 20,
     ktMax: 500, kConv: 0.97, ssV: 50, plV: 210, plFlat: 0.95, plStep: 150000, plHold: 1, plRate: 100000, plRateL: 50000, plFree: 100000 };
   // C5.2.8: the most DC power (W) the MGU-K may use to propel the car at a speed (km/h), Overtake or not
@@ -1223,8 +1228,9 @@
 
     // rubber goes down where the cars run
     if (tr.rubber && speed > 20 && Math.abs(c.loc.d - lineOff) < 1.8) tr.rubber[i0] = Math.min(1, tr.rubber[i0] + 0.0009);
-    // fuel burn
-    if (a.tyreSim) c.fuel = Math.max(0, c.fuel - throttle * 0.026 * (c.fuelRate || 1) * dt);
+    // fuel burn: by the engine's power (fuelFull kg/s at full power, fuelIdle with none), where it was by the pedal
+    // (0.026 kg/s flat out, 94 kg/h: more than the rules let through)
+    if (a.tyreSim) c.fuel = Math.max(0, c.fuel - (c.v2 ? E2.fuelFull * Math.max(0, Pice) / (sp.power * sp.iceShare) + E2.fuelIdle : throttle * 0.026) * (c.fuelRate || 1) * dt);
     Tracks.locate(tr, c.x, c.y, c.loc.i, c.loc);
   }
 
@@ -1335,6 +1341,8 @@
     add(g, 'g:E2.ebC1', 'Engine braking at the crank, per 1000 rpm (Nm)', 0, 15, 0.05);
     add(g, 'g:E2.iceUp', 'Engine torque lag, pedal going down (ms)', 0, 400, 1, 1000);
     add(g, 'g:E2.iceDn', 'Engine torque lag, pedal coming up (ms)', 0, 400, 1, 1000);
+    add(g, 'g:E2.fuelFull', 'Fuel burn at full engine power (kg/h)', 20, 150, 0.5, 3600);
+    add(g, 'g:E2.fuelIdle', 'Fuel burn at idle and on the overrun (kg/h)', 0, 10, 0.1, 3600);
     g = 'ERS: charge and deploy logic';
     add(g, 'g:E2.drive', 'Driveline efficiency (share of power reaching the axle)', 0.7, 1, 0.005);
     g = 'ERS rules (FIA 2026)';

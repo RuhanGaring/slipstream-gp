@@ -325,6 +325,8 @@
     'g:E2.ebC1': 'Engine braking that grows with engine speed, newtons-metres per 1000 rpm at the crankshaft. With the base this gives about 25 Nm at 4000 rpm and 60 at 15000: about 450 Nm at the rear axle in 2nd, 230 in 8th. More makes lift-offs and downshifts load the rears harder.',
     'g:E2.iceUp': 'How long the engine takes to answer the pedal going down (milliseconds, the time to get most of the way). In 2026 the turbo has no electric motor to spin it up, so the engine lags a little; the MGU-K cannot cover the lag at full pedal, it is already at the rules\u2019 limit. 0 answers at once.',
     'g:E2.iceDn': 'How long the engine takes to drop its torque when the pedal comes up (milliseconds). 0 drops it at once.',
+    'g:E2.fuelFull': 'Fuel the engine burns at full power (kilograms an hour; races are run in simulation mode with fuel on). The 2026 rules let 3000 MJ of fuel energy an hour into the engine, about 70 kg/h; burn follows the engine\u2019s power, so lifting, coasting and super-clipping save fuel and part-throttle charging costs some. Lighter cars are quicker, so this sets how much the fuel load matters through a race.',
+    'g:E2.fuelIdle': 'Fuel burnt with the engine making no power, at idle or on the overrun (kilograms an hour).',
     'g:E2.drive': 'Share of engine and MGU-K power that reaches the rear axle through the gearbox and differential (the rest is friction loss).',
     's:battery': 'The battery energy the car can use between empty and full (MJ). A bigger store lets you deploy for longer before clipping.',
     's:kMax': 'The MGU-K\u2019s power both deploying and harvesting (kW; 350 in 2026). Higher gives more electric shove and faster recharging under braking.',
