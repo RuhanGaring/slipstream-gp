@@ -41,6 +41,12 @@
   let STUB_DROP = 0.07, STUB_K = 4e5, STUB_C = 6e3, STUB_MU = 0.5, FLAT_KT = 7e4, FLAT_ROLL = 0.05;
   // (the earlier tuned car: the default until 2026-12-02, kept as the 'classic' physics; SPEC, the car every
   // planner and tool uses, is now the overhaul, below)
+  // the tyre gas law on absolute pressure: P_ATM (psi) is the air's own pressure, T_COLD and T_BLANKET (C) the
+  // temperatures the cold and the blanket pressures are quoted at
+  let P_ATM = 14.7;
+  const T_COLD = 25, T_BLANKET = 70;
+  function hotPress(pCold, t) { return (pCold + P_ATM) * (t + 273.15) / (T_COLD + 273.15) - P_ATM; }
+  function blanketToCold(p) { return (p + P_ATM) * (T_COLD + 273.15) / (T_BLANKET + 273.15) - P_ATM; }
   const SPEC_CLASSIC = {
     // 2026 car: 3.4 m wheelbase and 1.9 m wide (track 1.54 / 1.48 m); centre of mass about 27 cm up
     mass: 768, fuelMax: 40, wb: 3.4, cgFront: 0.455, cgH: 0.27, trackF: 1.54, trackR: 1.48,
@@ -85,7 +91,13 @@
     mu: 1.78, muLoadK: 0.11, Fz0: 4000, muX: 1.04,
     alphaPk: 0.105, kappaPk: 0.1, relax: 0.35, muRear: 1.07,
     B: 15.5, C: 1.45, // legacy lateral shape, kept for the speed planner's calibration
-    pColdF: 21.5, pColdR: 19.5, pOptF: 25.5, pOptR: 23.5, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
+    // Tyre pressures (psi, gauge). pCold is the pressure at 25 C; the tyre is set on its blanket at 70 C to the
+    // setup's 24.7 / 22.4 (js/setup.js BASE; Pirelli's 2026 minimum starting pressures run 24 to 29 front, 24 to 28
+    // rear, FIA event notes). The gas law acts on the absolute pressure (gauge + P_ATM), so a tyre warming from 25 to
+    // 104 C gains 9 psi, not the 5.6 the gauge law gave. (Until 2026-12-13 the law was applied to gauge pressure with
+    // pCold 21.5 / 19.5 and the optimum 25.5 / 23.5; the optimum is re-centred so a tyre at its window, 104 C, keeps
+    // the grip it had: 26.9 / 24.9 hot.)
+    pColdF: blanketToCold(24.7), pColdR: blanketToCold(22.4), pOptF: 26.9, pOptR: 24.9, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
     // the car setup's own effects (js/setup.js): static toe against the base car (rad, front out and
     // rear in), tyre wear and heat from camber and toe, and each wheel's cold pressure if set apart
     toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null, toeGain: 0,
@@ -967,7 +979,7 @@
         // fronts warm at stop-start circuits; BRAKE_TO_TYRE per second per degree of difference)
         w.tC += ((flex * 8e-6) * warm * hK + 0.45 * (w.tS - w.tC) - 0.006 * (w.tC - amb) + BRAKE_TO_TYRE * Math.max(0, w.brakeT - w.tC)) * dt;
         w.temp = 0.6 * w.tS + 0.4 * w.tC;
-        w.press = pCold * (w.tC + 273) / 298;
+        w.press = hotPress(pCold, w.tC);
         // rain tyres on a dry track overheat and chew themselves up
         const dryK = c.compound.wet ? 1 + 3.2 * Math.pow(Math.max(0, 1 - (c.wetness || 0) / 0.4), 2) : 1;
         const dWear = pSlip * wearK * c.compound.wear * dryK * (c.wearRate || 1) * (1 + 1.5 * (w.blister || 0)) * 3.0e-10 * dt * 60;
@@ -1139,6 +1151,7 @@
     HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
     DEPLOY_MIN: [() => DEPLOY_MIN, v => { DEPLOY_MIN = v; }], ETA: [() => ETA, v => { ETA = v; }], LIFT_GRIP: [() => LIFT_GRIP, v => { LIFT_GRIP = v; }],
     SHIFT_T: [() => SHIFT_T, v => { SHIFT_T = v; }], SOC0: [() => SOC0, v => { SOC0 = v; }],
+    P_ATM: [() => P_ATM, v => { P_ATM = v; }],
     RELAX_FZ: [() => RELAX_FZ, v => { RELAX_FZ = v; }], RELAX_PTY2: [() => RELAX_PTY2, v => { RELAX_PTY2 = v; }],
     RELAX_SMALL: [() => RELAX_SMALL, v => { RELAX_SMALL = v; }], RELAX_V0: [() => RELAX_V0, v => { RELAX_V0 = v; }],
   };
@@ -1279,6 +1292,7 @@
     add(g, 's:pColdR', 'Rear cold pressure (psi)', 15, 30, 0.1);
     add(g, 's:pOptF', 'Front optimum hot pressure (psi)', 18, 32, 0.1);
     add(g, 's:pOptR', 'Rear optimum hot pressure (psi)', 18, 32, 0.1);
+    add(g, 'g:P_ATM', 'Atmospheric pressure for the tyre gas law (psi; 14.7 at sea level)', 10, 16, 0.05);
     add(g, 's:camberF', 'Front static camber (deg)', -5, 1, 0.05);
     add(g, 's:camberR', 'Rear static camber (deg)', -5, 1, 0.05);
     add(g, 's:camberGain', 'Camber gain with body roll (deg per deg)', 0, 2, 0.01);
@@ -1480,5 +1494,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, hotPress, blanketToCold, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);
