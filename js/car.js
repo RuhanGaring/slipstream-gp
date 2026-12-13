@@ -132,7 +132,13 @@
   const SPEC_V2 = {
     phys: 'v2', mass: 770, cgFront: 0.46, trackF: 1.567, trackR: 1.481, R: 0.355, IwF: 1.37, IwR: 1.534, Ie: 0.08,
     camberF: -2.7, camberR: -0.9, kF: 101.8e3, kR: 66.8e3, kHF: 44.75e3, kHR: 113.1e3, cF: 4500, cR: 5800, arbF: 70e3, arbR: 50e3,
-    diffPre: 0, diffPower: 0.18, diffCoast: 0.25, lockF: 0.40, steerRateLow: 1.75,
+    // (diffPre 45 Nm, the clutch pack's preload in the 2026 reference mods' data as LibreCorsa reads it: 0 until the
+    // differential became a real clutch pack, 2026-12-13, when a viscous model needed none. diffPower 0.08 since
+    // then, from 0.18: a real clutch pack at 0.18 holds the rears locked through a whole corner on power, and the
+    // inside tyre, nearly unloaded, then breaks away: E:/f1/env/hitrans.js lift-off at 200 km/h went from 6 to
+    // 14 degrees of slip. 0.08 gives 4.7, and slow-corner exits put the power down better (keypad.js). The mods'
+    // 0.20 is a ramp on a different tyre model and is not a number to copy.)
+    diffPre: 45, diffPower: 0.08, diffCoast: 0.25, lockF: 0.40, steerRateLow: 1.75,
     gears: [11.756, 9.665, 8.091, 6.959, 6.169, 5.521, 5.042, 4.639], rpmPeak: 10500, rpmLimit: 13000, rpmShift: 11500,
     // (the team's traction map: the share of the MGU-K's power it deploys in each gear. Not a rule but every
     // 2026 team runs one, since the rears cannot use 750 kW in the low gears; the Assetto Corsa 2026 reference
@@ -423,7 +429,7 @@
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
       zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
-      soc: SOC0, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0],
+      soc: SOC0, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0], diffLock: 0,
       // (the 2026 rules' state: ssLock 1 from a standing start until ssV, kLvl the power unit's own deployment
       // ceiling (DC W) under the power-limited rules, kHold the 1 s hold of a cut's first step, kCut 1 inside a cut)
       ssLock: 1, kLvl: 0, kHold: 0, kCut: 0,
@@ -439,7 +445,7 @@
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
         slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
-        brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0, mk: 0,
+        brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0, mk: 0, den: 0, tq: 0, tb: 0,
       });
     }
     settle(c);
@@ -843,9 +849,24 @@
     c.deploy = Pk > 0 ? Pk / sp.kMax : 0; c.harvest = regenP > 0 || Pk < 0 ? 1 : 0;
     // traction control trims engine torque when the rears slip past the peak
     if (a.tc > 0 && Tengine > 0) Tengine *= c.tcMod;
-    // limited-slip differential: a clutch pack resists speed difference up to a locking torque
+    // Limited-slip differential, a clutch pack (as F1 cars run, with ramps setting the lock): the clutches hold the
+    // two rear wheels together until the torque it takes to do so passes their capacity, Tlock = diffPre + diffPower
+    // (on power) or diffCoast (off it, the engine and MGU-K braking) times the torque through the differential. Under
+    // it the wheels turn as one (the diff is locked, c.diffLock 1); past it they slip and the clutches pass exactly
+    // Tlock from the faster wheel to the slower. The torque that would hold them together this step comes from each
+    // wheel's own implicit spin solve of the last step (w.den: its inertia over the step plus its tyre's stiffness,
+    // w.tq the tyre's torque on it, w.tb its brake), so a locked diff holds without chatter. (Was a viscous coupling
+    // clipped at Tlock, 200 Nm per rad/s of difference: it never locked, so diffPower and diffCoast only mattered
+    // once a wheel was spinning, and the corner's own speed difference dragged on the car even with no preload.)
     const Tlock = sp.diffPre + (Tengine >= 0 ? sp.diffPower : sp.diffCoast) * Math.abs(Tengine);
-    const Tbias = U.clamp(sp.diffK * (W[2].omega - W[3].omega), -Tlock, Tlock);
+    let Tbias = 0;
+    {
+      const a2 = W[2], a3 = W[3], d2 = a2.den || 1e9, d3 = a3.den || 1e9, Th = Tengine / 2;
+      const f2 = a2.omega + (Th - a2.tq - Math.sign(a2.omega) * a2.tb) / d2, f3 = a3.omega + (Th - a3.tq - Math.sign(a3.omega) * a3.tb) / d3;
+      const Tx = (f2 - f3) / (1 / d2 + 1 / d3); // (moved from the left rear to the right to bring them to one speed)
+      c.diffLock = Math.abs(Tx) <= Tlock ? 1 : 0;
+      Tbias = c.diffLock ? Tx : Math.sign(Tx) * Tlock;
+    }
     const Tdrive = [0, 0, Tengine / 2 - Tbias, Tengine / 2 + Tbias];
     // A rear wheel gone leaves its driveshaft turning nothing. The clutch pack can then pass the
     // wheel still on the road only the torque it holds across the two sides (pre + k T, the input
@@ -957,12 +978,13 @@
       // friction brake: can stop the wheel but never spin it backwards
       const dB = Tb / denom;
       if (Math.abs(om) <= dB) om = 0; else om -= Math.sign(om) * dB;
-      w.omega = om;
+      w.omega = om; w.den = denom; w.tb = Tb; // (the differential's next solve reads them)
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
       tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2);
       let fx = TF[0], fy = TF[1];
+      w.tq = sp.R * fx;
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
       // per cent per degree, a wide slick's share), fading as the tyre slides. Left and right cancel on a
       // straight; in a corner the loaded outside wheel's lean helps the car turn.
@@ -1319,8 +1341,6 @@
     BRAKE2_T.forEach((t, i) => add(g, 'g:BRAKE2_E.' + i, 'Carbon bite at ' + t + ' \u00b0C (share)', 0.2, 1.1, 0.005));
     BRAKE_T.forEach((t, i) => add(g, 'g:BRAKE_E.' + i, 'Earlier model: bite at ' + t + ' \u00b0C (share)', 0.2, 1.1, 0.005));
     add(g, 's:lowAbs', 'ABS: front slip given up in slow corners (share)', 0, 1, 0.01);
-    g = 'Differential';
-    add(g, 's:diffK', 'Lock stiffness (Nm per rad/s of wheel speed difference)', 10, 1000, 5);
     g = 'Suspension details';
     add(g, 's:kHF', 'Front heave spring (kN/m)', 0, 250, 0.5, 1e-3);
     add(g, 's:kHR', 'Rear heave spring (kN/m)', 0, 250, 0.5, 1e-3);

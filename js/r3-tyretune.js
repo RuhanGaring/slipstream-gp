@@ -333,7 +333,6 @@
     's:brakeMig': 'Earlier model: how far the bias moves forward as speed falls (per cent). The overhauled model uses the pedal migration above instead.',
     'g:BRAKE_TO_TYRE': 'How much brake disc heat soaks into the tyre. Higher heats the tyres more in heavy braking zones.',
     's:lowAbs': 'With ABS on: how much braking slip the front tyres give up in slow corners so they keep steering. Higher steers better while braking, but stops slower.',
-    's:diffK': 'How strongly the differential resists a speed difference between the rear wheels once it is locking. Higher makes the lock act sooner and harder.',
     's:kHF': 'Front heave spring (kN/m): resists both front wheels rising together (downforce squat) without stiffening roll. Holds the platform for the floor at speed.',
     's:kHR': 'Rear heave spring (kN/m): holds the rear ride height under downforce without touching roll stiffness.',
     's:cF': 'Front damper rate (N s/m). Stiffer controls bounce and pitch quicker but skips over kerbs and bumps; softer keeps the tyre on the road.',
