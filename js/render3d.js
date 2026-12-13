@@ -6326,8 +6326,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   //    straight over 500 m; none nearer another than 120 m, at most 22 a lap (real laps 16 to 22); just behind the
   //    catch fence (2.65 m behind the barrier at a parkland circuit's armco, 1.5 m behind a wall);
   //  - cranes: beside the post on the outside of the slow corners (radius under 120 m), nearest 110 m past the apex;
-  //    about one a km at a permanent circuit (a truck crane on the service road 9 m behind the barrier), up to nine at
-  //    a street circuit (a tall fixed crane right behind the barrier, Monaco's 23 to 35 m).
+  //    about one a km at a permanent circuit (a telehandler on the service road 9 m behind the barrier, as Bahrain's),
+  //    up to nine at a street circuit (a mobile telescopic crane 3.6 m behind the barrier, Monaco's, its boom tip 24 to 35 m up).
   // Kept on the track (tr.__ml): the field's worn ground round the posts (buildGrassField) reads the same list.
   function marshalLayout(tr, W2) {
     if (tr.__ml) return tr.__ml;
@@ -6387,51 +6387,109 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       let best = null, bd = 1e9;
       for (const p of posts) { if (p.sd !== sd) continue; const f = ((p.i - a.i + N) % N) * ds, b2 = ((a.i - p.i + N) % N) * ds, d = f < 200 ? Math.abs(f - 110) : b2 < 200 ? Math.abs(b2 - 120) + 10 : 1e9; if (d < bd) { bd = d; best = p; } }
       if (!best) continue;
-      const c = street ? near(mod(best.i + Math.round(8 / ds), N), sd, 1.2, 1.5) : near(mod(best.i + Math.round(9 / ds), N), sd, 9, 3);
+      const c = street ? near(mod(best.i + Math.round(10 / ds), N), sd, 3.6, 2, true) : near(mod(best.i + Math.round(9 / ds), N), sd, 9, 3);
       if (!c || cranes.some(q => cyc(q.i, c.i) < 150)) continue;
       c.tall = street; cranes.push(c);
     }
     return (tr.__ml = { posts, panels, cranes });
   }
-  // a truck crane parked on the service road, its boom folded down over the cab, outriggers out
-  function truckCrane(B, box, tr, C) {
-    const { i: k, sd, x, z } = C, ry = -Math.atan2(tr.ty[k], tr.tx[k]), y = Tracks.groundAt(tr, x, z), ca = Math.cos(-ry), sa = Math.sin(-ry);
-    const put = (px, py, pz, sx, sy, sz, c) => B.add(box, mat(px, py, pz, ry, sx, sy, sz), col(c));
-    const P = (l, w) => [x + ca * l + tr.nx[k] * sd * w, z + sa * l + tr.ny[k] * sd * w], yel = '#e9b21b';
-    put(x, y + 1.05, z, 9, 1.0, 2.5, yel);
-    { const [cx, cz] = P(3.6, 0); put(cx, y + 2.0, cz, 1.9, 1.5, 2.45, yel); put(cx + ca * 0.96, y + 2.2, cz + sa * 0.96, 0.04, 0.8, 2.1, '#26303a'); }
-    for (const l of [-3.2, -1.6, 2.2, 3.4]) { const [wx, wz] = P(l, 0); put(wx, y + 0.52, wz, 1.05, 1.05, 2.7, '#1a1b1d'); }
-    { const [tx2, tz2] = P(-2.2, 0); put(tx2, y + 2.0, tz2, 2.6, 1.0, 2.3, '#d39c12'); }
-    { const [bx, bz] = P(0.4, 0); put(bx, y + 2.75, bz, 8.6, 0.75, 0.75, yel); put(bx + ca * 4.3, y + 2.6, bz + sa * 4.3, 0.5, 0.9, 0.5, '#3b3f44'); }
-    for (const l of [-3.9, 2.9]) for (const w of [-2.3, 2.3]) { const [ox, oz] = P(l, w); put(ox, y + 0.45, oz, 0.5, 0.9, 0.5, '#d39c12'); }
-    { const [bx, bz] = P(-4.3, 0); put(bx, y + 1.5, bz, 0.3, 0.5, 2.4, '#c8102e'); }
-  }
-  // a street circuit's fixed recovery crane (Monaco's: 23 to 35 m tall, right behind the barrier): a square mast on a
-  // concrete footing, the slewing cab on top and its jib raised out over the barrier toward the track, a counter-jib
-  // with its weights behind, the hook hanging from the jib's head
-  const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _cv = new THREE.Vector3(), _cs = new THREE.Vector3();
-  function tallCrane(B, box, tr, C) {
-    const { i: k, sd, x, z } = C, ry = -Math.atan2(tr.ty[k], tr.tx[k]), y = Math.max(tr.z[k], Tracks.groundAt(tr, x, z)), H = 24 + ((k * 7) % 9);
-    const put = (px, py, pz, sx, sy, sz, c) => B.add(box, mat(px, py, pz, ry, sx, sy, sz), col(c));
-    const yel = '#e9b21b', grey = '#3b3f44';
-    put(x, y + 0.3, z, 2.6, 0.6, 2.6, '#bdb8ad');
-    put(x, y + 0.6 + H / 2, z, 1.15, H, 1.15, yel);
-    for (let h = 3; h < H; h += 3) put(x, y + 0.6 + h, z, 1.25, 0.12, 1.25, '#c99612'); // (the mast's lattice bands)
-    const top = y + 0.6 + H, dx = -tr.nx[k] * sd, dz = -tr.ny[k] * sd, yaw = Math.atan2(-dz, dx);
-    put(x, top + 1.0, z, 2.4, 2.0, 2.4, grey);
-    const beam = (l0, len, pitch, th, c) => {
-      _ce.set(0, yaw, pitch, 'YXZ'); _cq.setFromEuler(_ce);
-      const m = len / 2 + l0, ux = Math.cos(pitch) * m;
-      _cv.set(x + dx * ux, top + 1.6 + Math.sin(pitch) * m, z + dz * ux); _cs.set(len, th, th);
-      B.add(box, new THREE.Matrix4().compose(_cv, _cq, _cs), col(c));
-      return [x + dx * Math.cos(pitch) * (l0 + len), top + 1.6 + Math.sin(pitch) * (l0 + len), z + dz * Math.cos(pitch) * (l0 + len)];
+  // The recovery machines, built to the circuits' own (2026-12-13, measured on the surveyed Monaco, Monaco 2019 and
+  // Bahrain crane models; trackside-study.md section 6). Each is laid out in its own frame: a along the track, u up,
+  // o out from the track; craneFrame turns those into the world.
+  const _cX = new THREE.Vector3(), _cY = new THREE.Vector3(), _cZ = new THREE.Vector3(), _cP = new THREE.Vector3(), _cS = new THREE.Vector3();
+  const _cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
+  function craneFrame(B, box, tr, C, y0) {
+    const k = C.i, sd = C.sd, ax = tr.tx[k], az = tr.ty[k], ox = tr.nx[k] * sd, oz = tr.ny[k] * sd;
+    const P = (a, u, o) => _cP.set(C.x + ax * a + ox * o, y0 + u, C.z + az * a + oz * o);
+    // a box from local centre (a, u, o), sizes along / up / out, its length axis optionally tipped by th from up
+    // toward the track (-o), as a boom is
+    const put = (a, u, o, sa, su, so, c, th = 0) => {
+      _cX.set(ax, 0, az); _cY.set(-ox * Math.sin(th), Math.cos(th), -oz * Math.sin(th)); _cZ.crossVectors(_cX, _cY);
+      const m = new THREE.Matrix4().makeBasis(_cX, _cY, _cZ); m.scale(_cS.set(sa, su, so)); m.setPosition(P(a, u, o));
+      B.add(box, m, col(c));
     };
-    const tip = beam(0.8, 15, 0.26, 0.7, yel);
-    beam(-6.5, 5.5, 0, 0.6, yel);
-    put(x - dx * 6, top + 1.0, z - dz * 6, 1.6, 1.6, 1.6, '#8c8f93'); // the counterweight
-    const hook = Math.max(6, tip[1] - tr.z[k] - 7);
-    B.add(box, mat(tip[0], tip[1] - hook / 2, tip[2], ry, 0.05, hook, 0.05), col('#202225'));
-    put(tip[0], tip[1] - hook - 0.3, tip[2], 0.5, 0.7, 0.5, '#c8102e');
+    // a box between two local points (a strut, a ram, a cable): its section w by w
+    const rod = (a0, u0, o0, a1, u1, o1, w, c) => {
+      const p0 = P(a0, u0, o0).clone(), p1 = P(a1, u1, o1).clone(), d = p1.clone().sub(p0), L = d.length();
+      _cY.copy(d).divideScalar(L); _cX.set(ax, 0, az); _cZ.crossVectors(_cX, _cY).normalize(); _cX.crossVectors(_cY, _cZ);
+      const m = new THREE.Matrix4().makeBasis(_cX, _cY, _cZ); m.scale(_cS.set(w, L, w)); m.setPosition(p0.add(p1).multiplyScalar(0.5));
+      B.add(box, m, col(c));
+    };
+    // a wheel: its axle out from the track
+    const wheel = (a, o, r, w) => {
+      _cX.set(ax, 0, az); _cY.set(ox, 0, oz); _cZ.crossVectors(_cX, _cY);
+      const m = new THREE.Matrix4().makeBasis(_cX, _cY, _cZ); m.scale(_cS.set(2 * r, w, 2 * r)); m.setPosition(P(a, r, o));
+      B.add(_cyl, m, col('#1b1c1e'));
+      const h = new THREE.Matrix4().makeBasis(_cX, _cY, _cZ); h.scale(_cS.set(r, w + 0.04, r)); h.setPosition(P(a, r, o));
+      B.add(_cyl, h, col('#8d9096'));
+    };
+    return { put, rod, wheel };
+  }
+  // A permanent circuit's recovery machine (Bahrain's five, Singapore's): a telehandler, 6.4 m long, 2.35 m wide and
+  // 2.55 m tall on four 1.3 m wheels 2.95 m apart; the cab on its left, the boom lying along its right, pivoted at the
+  // back 2 m up and resting on the front; parked on the service road along the track.
+  function truckCrane(B, box, tr, C) {
+    const y = Tracks.groundAt(tr, C.x, C.z), { put, rod, wheel } = craneFrame(B, box, tr, C, y);
+    const red = '#b8232b', dk = '#2a2c30', glass = '#7f95a3';
+    put(0, 1.05, 0, 5.6, 0.8, 1.7, red);                       // the chassis
+    put(-2.95, 0.95, 0, 0.45, 1.0, 2.2, '#4a4d52');             // the rear counterweight
+    put(2.9, 0.75, 0, 0.3, 0.35, 2.2, dk);                      // the front bumper
+    for (const a of [-1.475, 1.475]) for (const o of [-1.0, 1.0]) wheel(a, o, 0.65, 0.5);
+    for (const a of [-1.475, 1.475]) put(a, 1.42, 0, 1.6, 0.12, 2.35, red); // the wings over the wheels
+    // the cab, on the track side, glazed all round under its roof
+    put(-0.25, 1.95, -0.62, 1.9, 1.45, 0.95, glass);
+    put(-0.25, 2.72, -0.62, 2.0, 0.1, 1.05, red);
+    for (const a of [-1.2, 0.7]) for (const o of [-1.1, -0.14]) put(a, 1.95, o, 0.1, 1.45, 0.1, dk);
+    put(-0.25, 1.95, -1.1, 1.9, 0.08, 0.1, dk); put(0.7, 2.25, -0.62, 0.1, 0.08, 1.0, dk);
+    for (const o of [-0.95, 0.95]) { put(2.98, 1.0, o, 0.06, 0.16, 0.3, '#f2efe4'); put(-3.2, 1.2, o, 0.06, 0.14, 0.26, '#a01818'); }
+    put(-0.25, 1.32, -0.62, 1.95, 0.25, 1.0, red);
+    put(0.3, 2.82, -0.62, 0.22, 0.12, 0.22, '#f5a000');           // the beacon
+    // the engine cover and the boom: a box section 0.5 by 0.6, its inner stage out at the front, the carriage
+    put(-1.7, 1.75, 0.5, 2.0, 0.6, 1.05, red);
+    rod(-2.7, 2.05, 0.5, 2.6, 1.55, 0.5, 0.55, red);
+    rod(2.2, 1.6, 0.5, 3.35, 1.45, 0.5, 0.42, '#d8d8d2');
+    put(3.45, 1.0, 0.25, 0.18, 1.1, 1.5, dk);
+    for (const o of [-0.25, 0.75]) put(3.85, 0.42, o, 0.9, 0.08, 0.14, '#55585c');
+    rod(0.9, 1.35, 0.5, 1.9, 1.85, 0.5, 0.18, '#9a9da1');       // the lift ram
+  }
+  // A street circuit's recovery crane (Monaco's): a mobile telescopic crane parked for the race weekend, its long
+  // side along the track 3.6 m behind the barrier, outriggers out; the superstructure slewed square to the track
+  // and its boom raised at about 67 degrees over the barrier, the tip 24 to 35 m up above the road's edge, the hook
+  // hanging under it. The boom one box section in four stepped stages (1.0, 0.85, 0.7, 0.55 m), never a lattice.
+  function tallCrane(B, box, tr, C) {
+    const y = Math.max(tr.z[C.i], Tracks.groundAt(tr, C.x, C.z)), { put, rod, wheel } = craneFrame(B, box, tr, C, y);
+    const yel = '#c9a03a', grey = '#b9bcbf', dk = '#2b2d31', glass = '#7f95a3';
+    const H = 24 + ((C.i * 7) % 12), th = (23 + ((C.i * 3) % 5) - 2) * Math.PI / 180, L = (H - 5) / Math.cos(th);
+    // the carrier: chassis, deck, driver's cab at the front, eight wheels
+    put(0, 1.75, 0, 10.8, 1.3, 2.75, yel);
+    put(4.7, 2.85, 0.1, 1.5, 1.6, 2.6, glass); put(4.7, 3.7, 0.1, 1.6, 0.12, 2.7, yel);
+    for (const a of [-4.0, -2.6, 1.6, 3.0]) for (const o of [-1.2, 1.2]) wheel(a, o, 0.62, 0.6);
+    // outriggers: beams out to 3.4 m each side, jacks to the ground on pads, the ends in hazard stripes
+    for (const a of [-4.9, 4.9]) {
+      put(a, 1.45, 0, 0.45, 0.38, 6.9, yel);
+      for (const o of [-3.25, 3.25]) {
+        put(a, 0.75, o, 0.32, 1.45, 0.32, dk); put(a, 0.04, o, 0.9, 0.08, 0.9, '#3a3c40');
+        for (let q = 0; q < 4; q++) put(a, 1.45, o + Math.sign(o) * (q * 0.16 - 0.24), 0.47, 0.4, 0.15, q % 2 ? dk : '#e6c21a');
+      }
+    }
+    // the slewing ring and superstructure, square to the track: the counterweight out at the back
+    put(0, 2.65, 0.3, 2.4, 0.5, 2.4, dk);
+    put(0, 3.75, 0.9, 2.7, 1.7, 4.6, grey);
+    put(0, 3.6, 3.55, 2.7, 1.5, 1.1, '#4a4d52');
+    put(-1.75, 3.85, -0.5, 0.95, 1.9, 1.9, glass); put(-1.75, 4.85, -0.5, 1.0, 0.1, 2.0, grey); // the operator's cab
+    put(0.9, 4.75, 1.9, 0.2, 0.2, 0.2, '#f5a000');                                              // the beacon
+    // the boom: pivot 5 m up at the superstructure's front, out over the barrier toward the track (th from the
+    // upright: raised 65 to 69 degrees)
+    const pu = 5.0, po = -0.2, du = Math.cos(th), dO = -Math.sin(th), seg = [1.0, 0.85, 0.7, 0.55], sl = L / 4 + 0.9;
+    for (let q = 0; q < 4; q++) { const c0 = q * (L / 4), mid = c0 + sl / 2 > L ? L - sl / 2 : c0 + sl / 2, w = seg[q]; put(0, pu + du * mid, po + dO * mid, w, sl, w * 1.08, q === 3 ? grey : yel, th); }
+    const tu = pu + du * L, to = po + dO * L;
+    put(0, tu + 0.1, to, 0.7, 1.0, 0.9, dk);                                                 // the head and its sheaves
+    rod(0, 2.9, -0.6, 0, pu + du * L * 0.38, po + dO * L * 0.38, 0.42, '#8d9096');          // the luffing ram
+    // the hook block on its ropes
+    const hk = 4 + ((C.i * 5) % 3);
+    for (const a of [-0.12, 0.12]) rod(a, tu - 0.3, to, a, tu - hk, to, 0.04, '#1e2023');
+    put(0, tu - hk - 0.45, to, 0.5, 0.9, 0.5, '#e6c21a');
+    put(0, tu - hk - 1.05, to, 0.12, 0.35, 0.12, dk);
   }
   // The marshal posts' digital light panels (FIA: at every flag point on a Grade 1 circuit since 2023): a
   // grid of LEDs, dark until race control lights them. One texel a post in a small texture, set by
