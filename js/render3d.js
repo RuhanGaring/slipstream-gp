@@ -3472,7 +3472,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const tagM = (g, ph) => { g = g.index ? g.toNonIndexed() : g.clone(); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = Math.min(Math.max(p.getY(q), 0) / 1.8, 1.0); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
         const body = (() => { const g = new Batch(true); g.add(b, mat(0, 0.45, 0, 0, 0.36, 0.9, 0.22), col('#e2641c')); g.add(b, mat(0, 1.18, 0, 0, 0.48, 0.62, 0.28), col('#ef6c1f')); g.add(b, mat(0, 1.15, 0, 0, 0.62, 0.5, 0.18), col('#e2641c')); g.add(hd, mat(0, 1.6, 0, 0, 0.23, 0.27, 0.25), col('#f2f2ee')); return g.geo(); })();
         for (let i = Math.round(90 / tr.ds), n = 0; i < N; i += Math.round(190 / tr.ds), n++) {
-          const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 2.4), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
+          const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.7), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           if (W2.town && (W2.town.site.inland(x, z) < 6 || (W2.town.tunnel && i >= W2.town.tunnel.i0 - 8 && i <= W2.town.tunnel.i1 + 8))) continue;
           // (inside a tight bend the barrier stands close in and the cabin, 2.4 m behind it, came out on the
           // kerb of the road round the bend: nowhere nearer any part of the lap than its kerbs and 2.5 m)
@@ -3491,14 +3491,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           mp.add(b, mat(x - tr.nx[i] * sd * 1.02, y + 1.6, z - tr.ny[i] * sd * 1.02, ry, 1.5, 0.8, 0.04), col('#2a3440'));
           for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l; mk.add(tagM(body, ph), mat(mx, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)), mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
           if (!W2.town) {
-            const lx = x - tr.nx[i] * sd * 0.7 - tr.tx[i] * 0.9, lz = z - tr.ny[i] * sd * 0.7 - tr.ty[i] * 0.9;
-            mp.add(b, mat(lx, y + 3.15, lz, ry, 0.1, 0.85, 1.0), col('#17191c'));
+            const PH = 4.95, lx = x - tr.nx[i] * sd * 0.7 - tr.tx[i] * 0.9, lz = z - tr.ny[i] * sd * 0.7 - tr.ty[i] * 0.9;
+            // (the cabin stands clear behind the catch fence, which runs 0.9 to 2.05 m behind the barrier: at 2.4 m the
+            // fence went through it; the panel rides on a mast above the fence's top, where the drivers see it)
+            mp.add(b, mat(lx, y + PH, lz, ry, 0.1, 0.85, 1.0), col('#17191c'));
             // the panel's face, toward the oncoming cars (u across from their left, v up)
             { const W = 0.86, H = 0.72, cx = lx - tr.tx[i] * 0.056, cz = lz - tr.ty[i] * 0.056, rx = -tr.ty[i], rz = tr.tx[i], idx = fpS.length, k0 = fpA.k;
-              for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) fpA.v(cx + rx * W * (u - 0.5), y + 3.15 + H * (v - 0.5), cz + rz * W * (u - 0.5), -tr.tx[i], 0, -tr.ty[i], idx + 0.001 + u * 0.998, v);
+              for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) fpA.v(cx + rx * W * (u - 0.5), y + PH + H * (v - 0.5), cz + rz * W * (u - 0.5), -tr.tx[i], 0, -tr.ty[i], idx + 0.001 + u * 0.998, v);
               fpA.t(k0, k0 + 1, k0 + 2); fpA.t(k0, k0 + 2, k0 + 3);
               fpS.push({ i, s: i * tr.ds }); }
-            mp.add(b, mat(lx, y + 2.67, lz, ry, 0.08, 0.14, 0.08), col('#5b6067'));
+            mp.add(b, mat(lx, y + (2.6 + PH - 0.42) / 2, lz, ry, 0.09, PH - 0.42 - 2.6, 0.09), col('#5b6067'));
           }
         }
         add((yield* geoOf(mp)), M.vcol, { cast: true });
@@ -5195,7 +5197,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const foot = new Float32Array(nx * nz), pr = new Float32Array(nx * nz);
     if (!(W2 && W2.town)) for (let i = Math.round(90 / ds), n = 0; i < N; i += Math.round(190 / ds), n++) {
       // (where buildTrack puts the marshal posts: behind the barrier, every 190 m, sides taking turns)
-      const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 2.4), px = tr.x[i] + tr.nx[i] * o, pz = tr.y[i] + tr.ny[i] * o;
+      const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.7), px = tr.x[i] + tr.nx[i] * o, pz = tr.y[i] + tr.ny[i] * o;
       const ci = Math.round((px - hg.x0) / cell), cj = Math.round((pz - hg.z0) / cell);
       for (let j = cj - 2; j <= cj + 2; j++) for (let i2 = ci - 2; i2 <= ci + 2; i2++) {
         if (i2 < 0 || j < 0 || i2 >= nx || j >= nz) continue;
