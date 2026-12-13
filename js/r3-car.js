@@ -1052,7 +1052,57 @@
       out.computeBoundingSphere(); out.computeBoundingBox();
       L.merged.push({ G: out, m, cast });
     }
+    if (L === MD.lods[0]) splitFlap(MD, L.merged);
     return L.merged;
+  }
+
+  // The rear wing's top flap, which opens in straight mode (2026-12-13). In these models it is part of the body's
+  // meshes, so it is found here by shape, once per model, in the full-detail body: the triangles fall into islands
+  // (vertices shared), and the flap is the islands at the back, high, wide across the car and short front to back,
+  // whose leading edges lie behind the biggest gap in the wing's leading edges (the main plane's edges lie ahead of
+  // it). Its triangles go into geometries of their own (the same vertex buffers, an index of their own) that turn
+  // about its trailing edge, MD.flap = { x, y }: the leading edge lifts and the slot opens, as on the real cars.
+  function flapPick(isl) {
+    const W = isl.filter(s => s.hi[0] < -1.5 && s.lo[1] > 0.55 && s.hi[2] - s.lo[2] > 0.3 && s.hi[0] - s.lo[0] < 0.35);
+    if (!W.length) return null;
+    const yT = Math.max(...W.map(w => w.hi[1])), R = W.filter(w => w.hi[1] > yT - 0.2), xR = Math.min(...R.map(w => w.lo[0]));
+    const hx = R.map(w => w.hi[0]).filter(v => v < xR + 0.3).sort((a, b) => a - b);
+    let gap = 0, cut = null;
+    for (let k = 1; k < hx.length; k++) if (hx[k] - hx[k - 1] > gap) { gap = hx[k] - hx[k - 1]; cut = (hx[k] + hx[k - 1]) / 2; }
+    if (cut == null || gap < 0.03) return null;
+    const F = R.filter(w => w.hi[0] < cut);
+    let x = 9, y = -9; for (const w of F) { x = Math.min(x, w.lo[0]); y = Math.max(y, w.hi[1]); }
+    return { F: new Set(F), x, y };
+  }
+  function splitFlap(MD, merged) {
+    if (MD.flapDone) return; MD.flapDone = true;
+    const isl = [];
+    for (const p of merged) {
+      const P = p.G.attributes.position, I = p.G.index.array, nv = P.count, par = new Int32Array(nv);
+      for (let i = 0; i < nv; i++) par[i] = i;
+      const f = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+      for (let t = 0; t < I.length; t += 3) { const a = f(I[t]); par[f(I[t + 1])] = a; par[f(I[t + 2])] = a; }
+      const by = new Map();
+      for (let v = 0; v < nv; v++) {
+        const r = f(v); let s = by.get(r); if (!s) by.set(r, s = { p, root: r, lo: [9, 9, 9], hi: [-9, -9, -9] });
+        const X = P.getX(v), Y = P.getY(v), Z = P.getZ(v);
+        if (X < s.lo[0]) s.lo[0] = X; if (X > s.hi[0]) s.hi[0] = X; if (Y < s.lo[1]) s.lo[1] = Y; if (Y > s.hi[1]) s.hi[1] = Y; if (Z < s.lo[2]) s.lo[2] = Z; if (Z > s.hi[2]) s.hi[2] = Z;
+      }
+      p.par = f; isl.push(...by.values());
+    }
+    const pick = flapPick(isl);
+    for (const p of merged) { const f = p.par; delete p.par; if (!pick) continue;
+      const roots = new Set([...pick.F].filter(s => s.p === p).map(s => s.root));
+      if (!roots.size) continue;
+      const I = p.G.index.array, keep = [], flap = [];
+      for (let t = 0; t < I.length; t += 3) (roots.has(f(I[t])) ? flap : keep).push(I[t], I[t + 1], I[t + 2]);
+      const T = I.constructor, G2 = new THREE.BufferGeometry();
+      for (const k of Object.keys(p.G.attributes)) G2.setAttribute(k, p.G.attributes[k]);
+      G2.setIndex(new THREE.BufferAttribute(T.from(flap), 1)); G2.computeBoundingSphere();
+      p.G.setIndex(new THREE.BufferAttribute(T.from(keep), 1)); p.G.computeBoundingSphere();
+      merged.push({ G: G2, m: p.m, cast: p.cast, flap: true });
+    }
+    if (pick) MD.flap = { x: pick.x, y: pick.y };
   }
 
   // The full-detail body's shadow in one draw. A car close to the camera is drawn into the near
@@ -1067,7 +1117,7 @@
     const by = new Map();
     for (const p of mergedBody(MD, MD.lods[0])) {
       const mat = MD.mats[p.m];
-      if (!p.cast || mat.alphaTest > 0 || mat.alphaMap || mat.transparent) continue;
+      if (!p.cast || p.flap || mat.alphaTest > 0 || mat.alphaMap || mat.transparent) continue;
       const key = mat.side + '|' + mat.shadowSide;
       if (!by.has(key)) by.set(key, { side: mat.side, shadowSide: mat.shadowSide, pos: [], idx: [] });
       const b = by.get(key), P = p.G.attributes.position, I = p.G.index, base = b.pos.length / 3;
@@ -1228,7 +1278,7 @@
   function makeModelCar(team, num, comp) {
     const MD = modelFor(team);
     const root = new THREE.Group();
-    const lodGroups = [], wheels = [];
+    const lodGroups = [], wheels = [], flapPivot = new THREE.Group();
     // the tail light: this car's own copy of the model's material, so it can flash alone
     const rainMat = MD.rear >= 0 ? MD.mats[MD.rear].clone() : new THREE.MeshStandardMaterial({ color: 0x400808 });
     rainMat.emissive = new THREE.Color(0xff2010); rainMat.emissiveIntensity = 0;
@@ -1267,7 +1317,11 @@
       // (the body's parts merged by material, once per model: a draw per material instead of one
       // per part. Parts that cast shadows and parts that do not stay apart, as do parts whose
       // vertex formats differ, so the picture and the shadows are the same as before)
-      for (const p of mergedBody(MD, L)) { const q = meshOf(p.G, p.m); q.castShadow = p.cast; g.add(q); }
+      for (const p of mergedBody(MD, L)) {
+        const q = meshOf(p.G, p.m); q.castShadow = p.cast;
+        // (the flap's parts hang from its hinge, flapPivot, which js/render3d.js turns)
+        if (p.flap) { if (!flapPivot.parent) { flapPivot.position.set(MD.flap.x, MD.flap.y, 0); g.add(flapPivot); } q.position.set(-MD.flap.x, -MD.flap.y, 0); flapPivot.add(q); } else g.add(q);
+      }
       g.visible = lod === 0;
       root.add(g);
       lodGroups.push(g);
@@ -1409,7 +1463,7 @@
     { const e = G.__helmetEye || [-0.12, 1.46, -6.2]; hEye.position.set(e[0], e[1], 0); hLook.position.set(30, e[2], 0); }
     root.add(hEye, hLook); // bolted to the chassis, not the head
     root.add(tcamEye, tcamLook);
-    root.userData = { wheels, wheelsLow: wl, flapPivot: new THREE.Group(), rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
+    root.userData = { wheels, wheelsLow: wl, flapPivot, rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
     // Who fades with what when the level changes. A mesh points at its set's fade value; the car's
     // materials are shared with the team mate, so the value reaches the shader per draw (lodHook).
     const u = root.userData, sL = u.sL = [{ v: 0 }, { v: 0 }, { v: 0 }], sC = u.sC = { v: 0 }, sI = u.sI = { v: 0 };

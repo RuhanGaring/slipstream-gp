@@ -1341,6 +1341,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // while it leads the field, out on its last lap; a green one between), headlamps flashing in turn, SAFETY CAR on
   // the doors. The file is loaded when the browser is next idle after the first race frame; until then no car.
   // Frame: x forward, y up, z to the car's right; the race gives sc.x, sc.y (the ground's x, z) and sc.h.
+  const FLAP_OPEN = 0.7; // (the models' flap, opened: radians about its trailing edge)
   let scCar = null, scLoad = null, scAsked = false;
   function scText(txt, w, h, fg) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * h / w);
@@ -7852,7 +7853,11 @@ void main() {
       });
       // (a stop's wheels off and on, js/r3-pitcrew.js)
       if (F1.R3Crew) F1.R3Crew.wheels(c, bu.wheels, o, body);
-      ud.flap += ((c.drsOpen ? -0.85 : 0) - ud.flap) * Math.min(1, dt * 12);
+      // (the rear flap opens with straight mode, c.xm, as the 2026 rules have it: Overtake, c.drsOpen, is
+      // electric power only. The models' flaps turn about their trailing edge, the leading edge lifting;
+      // the old built car's about its leading edge. js/r3-car.js splitFlap. Debug: G.__flapOpen pins it)
+      const xo = G.__flapOpen != null ? G.__flapOpen : c.xm || 0;
+      ud.flap += ((bu.flapPivot.children.length && bu.lodGroups ? FLAP_OPEN : -0.85) * xo - ud.flap) * Math.min(1, dt * 12);
       bu.flapPivot.rotation.z = ud.flap;
       bu.rainMat.emissiveIntensity = c.limiter ? (Math.floor(performance.now() / 120) % 2 ? 5 : 0) : 0;
       if (c.compound) RC.setCompound(body, c.compound.id);
