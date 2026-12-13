@@ -65,6 +65,12 @@
     // wide in the 90 to 150 km/h corners: skidpad front/rear saturation 1.41 / 1.61 / 1.73 at 90 / 120 /
     // 150 km/h, now 1.10 / 1.38 / 1.59, 200 and 250 km/h unchanged near 1.9.)
     ClA: 4.53, aeroBal: 0.42, aeroMig: 0.055, CdA: 1.12, xModeCl: 0.74, xModeCd: 0.68,
+    // (the straight-line mode moves its flaps over xModeT, 0.25 s, opening on a straight at full throttle and
+    // closing the moment the driver brakes or lifts, as the 2026 rules have it (FIA: the flaps return to the
+    // cornering position on braking). Its 0.68 drag with the cornering mode's 1.12 CdA is 0.76, for the FIA's
+    // stated aim of about 55 per cent less drag than a 2025 car with the flaps open (a 2025 car's CdA of about
+    // 1.5, a drag coefficient near 1 on 1.5 m^2, less 55 per cent is about 0.7); 0.74 of the downforce kept.)
+    xModeT: 0.25,
     rh0F: 0.045, rh0R: 0.085,
     // The floor's ride-height map (2026-12-13; it was one gain on the mean height with a stall below 12 mm, a step
     // that dropped 28 per cent of the downforce over a few millimetres). Now each axle's height has its own effect,
@@ -439,7 +445,7 @@
       compound: COMPOUNDS[opts.compound || 'M'],
       fuel: opts.fuel != null ? opts.fuel : spec.fuelMax * 0.5,
       wingDmg: 0, // 0..1 front wing damage
-      dragMul: 1, dfMul: 1, drsOpen: false, aeroX: false,
+      dragMul: 1, dfMul: 1, drsOpen: false, aeroX: false, xm: 0,
       limiter: false, limitSpeed: 80 / 3.6,
       loc: { i: -1, s: 0, d: 0 },
       wheels: [],
@@ -698,12 +704,14 @@
 
     // --- aero (ground effect on ride height, active aero mode, dirty air) ---
     const q = 0.5 * RHO * speed * speed;
-    const xm = c.aeroX && c.wingDmg < 0.5 ? 1 : 0;
+    // the active aero: how far open the flaps are, 0 (cornering) to 1 (straight-line), moving at their own pace
+    const xOpen = c.aeroX && c.wingDmg < 0.5 && brake < 0.05 && throttle > 0.2; // (a lift: under a fifth of the pedal)
+    const xm = c.xm = xOpen ? Math.min(1, c.xm + dt / sp.xModeT) : Math.max(0, c.xm - dt / sp.xModeT);
     // the heights the air is answering, each axle's a little behind the car's (the lags, at SPEC_CLASSIC)
     c.ahF += (c.rhF - c.ahF) * Math.min(1, dt / sp.aeroLagF);
     c.ahR += (c.rhR - c.ahR) * Math.min(1, dt / sp.aeroLagR);
     const ge = c.aeroG = Math.max(0.3, 1 + floorGain(c.ahF, sp.aeroHF, sp.aeroSF, sp.aeroPkF) + floorGain(c.ahR, sp.aeroHR, sp.aeroSR, sp.aeroPkR));
-    const ClA = sp.ClA * (xm ? sp.xModeCl : 1) * ge * (1 + sp.lowDown * lowK);
+    const ClA = sp.ClA * (1 - xm * (1 - sp.xModeCl)) * ge * (1 + sp.lowDown * lowK);
     const down = ClA * q;
     const dirty = 1 - c.dfMul; // wake from a car ahead costs the front more than the rear
     const mV0 = sp.migV0 || MIG_V0, mV1 = sp.migV1 || MIG_V1, mig = (sp.aeroMig || 0) * (1 - U.smooth(U.clamp((speed - mV0) / (mV1 - mV0), 0, 1)));
@@ -711,11 +719,11 @@
     const bm = sp.aeroBMax, bx = sp.aeroBF * (sp.aeroHF - c.ahF) + sp.aeroBR * (c.ahR - sp.aeroHR);
     let balF = sp.aeroBal + mig + bm * Math.tanh(bx / bm);
     const balR0 = 1 - balF;
-    balF = balF * (1 - c.wingDmg * 0.45) - (xm ? 0.03 : 0);
+    balF = balF * (1 - c.wingDmg * 0.45) - 0.03 * xm;
     const D = c.dm; // full damage model (js/damage.js), when it is on
     const wingK = D ? 0 : c.wingDmg;
-    const downF = down * balF * (1 - dirty * 1.5) * (1 - wingK * 0.4) * (D ? D.kDownF : 1), downR = down * Math.min(1 - balF, balR0 + (xm ? 0.03 : 0)) * (1 - dirty * 0.55) * (D ? D.kDownR : 1);
-    const drag = sp.CdA * (xm ? sp.xModeCd : 1) * (1 + sp.aeroCdK * (ge - 1)) * (1 + wingK * 0.07) * c.dragMul * q * (D ? D.kDrag : 1);
+    const downF = down * balF * (1 - dirty * 1.5) * (1 - wingK * 0.4) * (D ? D.kDownF : 1), downR = down * Math.min(1 - balF, balR0 + 0.03 * xm) * (1 - dirty * 0.55) * (D ? D.kDownR : 1);
+    const drag = sp.CdA * (1 - xm * (1 - sp.xModeCd)) * (1 + sp.aeroCdK * (ge - 1)) * (1 + wingK * 0.07) * c.dragMul * q * (D ? D.kDrag : 1);
     // a bent corner moves its wheel: the hub stands where the damaged structure has put it
     // (js/damage.js D.hub, x forward and y right in metres; all zero on a car that has not been hit)
     if (D && D.hub) for (let k = 0; k < 4; k++) { const w = W[k]; if (w.x0 == null) { w.x0 = w.x; w.y0 = w.y; } w.x = w.x0 + D.hub[k * 2]; w.y = w.y0 + D.hub[k * 2 + 1]; }
@@ -1329,6 +1337,7 @@
     g = 'Aero details';
     add(g, 's:xModeCl', 'Straight mode (X-mode / DRS): downforce kept (share)', 0.3, 1, 0.01);
     add(g, 's:xModeCd', 'Straight mode (X-mode / DRS): drag kept (share)', 0.3, 1, 0.01);
+    add(g, 's:xModeT', 'Straight mode: flaps open or close in (ms)', 20, 1000, 5, 1000);
     add(g, 's:rh0F', 'Static front ride height (mm)', 15, 90, 0.5, 1000);
     add(g, 's:rh0R', 'Static rear ride height (mm)', 30, 140, 0.5, 1000);
     add(g, 's:lowDown', 'Extra slow-corner downforce (aid, 0 = none)', 0, 0.5, 0.01);

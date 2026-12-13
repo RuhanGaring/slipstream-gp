@@ -263,6 +263,7 @@
     's:Ie': 'Inertia of the engine and its gears, felt at the rear wheels through the gear ratio. Higher slows revving, softens downshifts and makes the rear wheels harder to spin up in low gears.',
     's:xModeCl': 'Downforce kept when the wings open on the straights (2026 X-mode, the DRS equivalent), as a share of normal.',
     's:xModeCd': 'Drag kept when the wings open on the straights, as a share of normal. Lower gives more straight-line speed when the mode is active.',
+    's:xModeT': 'How long the wing flaps take to move between the cornering and straight-line positions. They open on a straight at full throttle and start closing the moment you brake or lift, so the downforce comes back over this time: longer leaves the car light for the first metres of a braking zone.',
     's:rh0F': 'Front ride height with the car at rest. The floor\u2019s downforce depends on ride height; lower front shifts aero balance forward.',
     's:rh0R': 'Rear ride height at rest. More rake (rear higher than front) moves balance forward and changes how the floor works.',
     's:aeroHF': 'The front ride height the downforce map is measured at (the car\u2019s ClA and aero balance are their values here, with the rear at its own reference). Running lower at the front than this gains downforce; higher loses it.',
