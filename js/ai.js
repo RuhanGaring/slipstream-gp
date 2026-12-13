@@ -53,6 +53,12 @@
     // (yellowM metres before a stopped or spun car: lift to yellowK and no passing), and the pass that
     // cannot get alongside before the corner left alone (feasK: the share of the stop counted on)
     errK: 8, knockP: 3, knockT0: 0.12, knockTs: 0.14, cautionT: 20, yellowM: 350, yellowK: 0.94, feasK: 0.6,
+    // the marshals' yellows (race.flags, js/race.js flagStep): through a waved zone the car lifts to yellowZK of
+    // its pace, to yellowDK under a double yellow (the car is on the road: be ready to stop), and does not pass
+    // or defend; following another car there it holds a gap of yellowGap metres rather than closing on it
+    yellowZK: 0.95, yellowDK: 0.8, yellowGap: 10,
+    // blue flags: braking for the next corner a little early while conceding its inside to the lapping car
+    yieldBrk: 0.94,
     live: 1, gripHot: 1.12, gripWide: 2, gripRoom: 0.92, gripDn: 0.008, gripUp: 0.004, gripMin: 0.95, gripMax: 1.04,
   };
 
@@ -307,6 +313,11 @@
     b.near.length = 0;
     let along = 1e9;
     b.yellow = null;
+    // (the marshals' flags: in a waved yellow zone, or not yet across the line after a safety car restart)
+    const yz = F1.Race.yellowAt ? F1.Race.yellowAt(race, car.loc.s) : null;
+    b.yZone = yz && yz.car !== car.id ? yz : null;
+    b.noPass = !!b.yZone || !!(race.flags && car.lap < race.flags.restartLap);
+    if (b.yZone) b.yellow = (b.yZone.s - car.loc.s + tr.L) % tr.L;
     for (const o of race.cars) {
       if (o === car || o.retired || o.ghostT > 0) continue;
       if (o.inLane !== car.inLane && !isNaN(tr.pit.wall[o.loc.i])) continue; // the pit wall separates us
@@ -323,6 +334,10 @@
       if (Math.abs(ds) < 7.5 && Math.abs(o.loc.d - car.loc.d) < 4.8 && Math.abs(ds) < along) { along = Math.abs(ds); b.alongside = o; }
     }
   }
+
+  // a hazard, not a car racing: crashed, retired or crawling (the stopped car a yellow is waved for is passed,
+  // on the clear side, never followed or held behind)
+  function hazard(o) { return o.incident || o.retired || o.speed < 12; }
 
   // Distance until we must start braking for the next corner.
   function brakeRoom(tr, car) {
@@ -547,7 +562,7 @@
           }
         }
         // after causing contact, or under a local yellow: no attacking
-        if ((b.cautionT > 0 && !yields) || (b.yellow != null && !yields)) go = false;
+        if ((b.cautionT > 0 && !yields) || ((b.yellow != null || b.noPass) && !yields && !hazard(o))) go = false;
         // (waved through: no run needed, only road)
         if (yields && !braking) go = true;
         if (go) {
@@ -596,7 +611,9 @@
       // leave room); otherwise not far enough up to stay there
       // (a car letting us by is slower into the corner as well: alongside, the move is on)
       const late = br.room < needBrake + 15 && ds > (yields ? 6 : b.side === b.inside ? 4.5 : 2.5);
-      if (!o || ds < -7 || ds > 45 || b.passT > (yields ? 14 : 9) || Math.abs(lat) > lim + 0.3 || late || stalled || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) {
+      // (a yellow waved, or the restart line still to come: a move not yet alongside is called off)
+      const flagged = b.noPass && !yields && o && !hazard(o) && ds > 1.5;
+      if (!o || ds < -7 || ds > 45 || b.passT > (yields ? 14 : 9) || Math.abs(lat) > lim + 0.3 || late || stalled || flagged || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) {
         if (o && ds > -7) b.coolT = 1.5; // not past: no fresh lunge straight away
         b.mode = 'race'; b.target = null;
       } else if (b.side > 0) lo = Math.max(lo, Math.min(lim, lat));
@@ -637,11 +654,19 @@
           if (free) { if (b.yieldSide > 0) lo = Math.max(lo, Math.min(hi, yl - 0.6)); else hi = Math.min(hi, Math.max(lo, yl + 0.6)); }
           // (the lift once it is beside, not while it is still lined up behind)
           b.yieldLift = yds0 > -12 && yds0 < 6 && Math.abs(y.loc.d - car.loc.d) > 1.2;
+        } else if (yds0 > -30 && yds0 < 2 && br.room < 160) {
+          // into a corner with it right behind: the inside of the corner is conceded (the outside held to
+          // the apex, the brakes a touch early), so it is by on the way in instead of a queue to the next
+          // straight (blue flags: let the leaders by within the next few corners)
+          const ins = nextCornerSign(tr, i, 200);
+          if (ins > 0) hi = Math.min(hi, Math.max(lo, U.clamp(car.loc.d, -lim, lim), -0.3));
+          else if (ins < 0) lo = Math.max(lo, Math.min(hi, U.clamp(car.loc.d, -lim, lim), 0.3));
+          b.brkK = Math.min(b.brkK || 1, P.yieldBrk);
         }
       }
     }
     // defend: one move to the inside when someone is close before a braking zone
-    if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
+    if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
       const z = br.z;
       // only on a true straight that runs all the way to the braking zone
       let onStraight = br.room < 300;
@@ -657,7 +682,7 @@
     }
     // cover: an attacker with a run who pulls out of the tow gets the door shut on the side
     // he picked, once, while he is still behind (moving across a car already alongside is a crash)
-    if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && b.aggr > 0.3 && sinceStart > 4 && br.z && b.defended !== br.z.s0) {
+    if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.aggr > 0.3 && sinceStart > 4 && br.z && b.defended !== br.z.s0) {
       const a = b.behind, rel = a.loc.d - car.loc.d;
       if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && a.speed > v + 0.5 && br.room > 60 && br.room < 450) {
         b.defended = br.z.s0;
@@ -1092,7 +1117,12 @@
       if (car.wetness > 0.05) vt *= 1 - P.wetMargin * Math.min(1, car.wetness * 1.2); // a careful margin on a slippery road
     }
     // a local yellow: a car stopped, spun or crawling on the road ahead; lift through the zone
-    if (b.yellow != null && b.yellow < 150) vt *= P.yellowK;
+    if (b.yZone) vt *= b.yZone.dbl ? P.yellowDK : P.yellowZK;
+    else if (b.yellow != null && b.yellow < 150) vt *= P.yellowK;
+    // no passing under a yellow or before the restart line: behind a car that is racing, hold station
+    // (v up to the car ahead's speed plus what a gentle 6 m/s^2 closes over the gap beyond yellowGap)
+    if (b.noPass && b.ahead && !hazard(b.ahead) && !yieldsTo(race, b.ahead, car) && b.gapAhead < 60 && Math.abs(b.ahead.loc.d - car.loc.d) < 4)
+      vt = Math.min(vt, b.ahead.speed + Math.sqrt(2 * 6 * Math.max(0, b.gapAhead - P.yellowGap)));
     // running out of road on the exit: lift
     const kNow = tr.line.kap[i];
     // (past where the line itself goes: it may use the exit kerb on purpose)
