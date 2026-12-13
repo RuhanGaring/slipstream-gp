@@ -148,6 +148,17 @@
     // (the reference's base 0.56 plus its balance maps' offset: 0.59 at full pedal, which a 1.7 g stop at low speed
     // needs for the fronts to lock first; 0.03 rearward as the pedal comes off)
     brakeMax: 33600, brakeBias: 0.59, brakeMig: 0, brakeMigP: 0.02,
+    // Carbon discs by axle: heat capacity (J/K), how open the cooling ducts are (share of the front's airflow) and
+    // the area radiating heat (m2, emissivity 0.88 applied in the step). Braking in 2026 puts nearly all the rear
+    // axle's work into the MGU-K (up to 350 kW): over a lap at Kestrel a rear disc takes 0.17 MJ to a front's
+    // 2.4 (E:/f1/env/_brkheat.js), so with front-size ducts the rears sat near 100 C and bit at 70 per cent.
+    // Teams run the rear ducts nearly shut for this: brkCoolR 0.08 keeps the rears in the carbon window (400 to
+    // 950 C), 450 to 550 over a lap at Kestrel and Varenna (E:/f1/env/braketemp2.js), hotter at Hakone (to 640 by
+    // the 4th lap) where the lap's recharge allowance runs out before the last stops and the friction brakes
+    // then do all the rear's work. Radiation took the fronts down by about 40 C. The rear disc is the smaller and
+    // lighter one (heat capacity and area here are estimates scaled from the front's); radiation from the faces and
+    // vanes, emissivity 0.88 and 0.135 m2 a front disc, the figures LibreCorsa's brake model uses.
+    brkCapF: 1100, brkCapR: 750, brkCoolF: 1, brkCoolR: 0.08, brkRadF: 0.135, brkRadR: 0.09,
     relaxF: 0.10, relaxR: 0.12, alphaPkF: 0.1157, alphaPkR: 0.1019, pkQA: 0.15, camThrF: 0.143, camThrR: 0.153,
     // grip against load, kN (mu0 + mu1 q + mu2 q^2, medium compound): lateral front, rear; longitudinal front, rear
     muYF: [1.9950, -0.05451, -0.000642], muYR: [2.0854, -0.05121, -0.001065], muXF: [1.9372, -0.05087, 0.000081], muXR: [2.0173, -0.04617, -0.000317],
@@ -1080,7 +1091,14 @@
         if (hot > 0) w.blister = Math.min(1, (w.blister || 0) + Math.min(1, hot / 15) * 0.006 * dt);
       }
       // carbon brakes: heat from braking power, cooled by airflow
-      w.brakeT += (Tb * Math.abs(w.omega) / 1100 - (0.5 + 0.07 * speed) * (w.brakeT - 60) * 0.011) * dt;
+      if (!c.v2) w.brakeT += (Tb * Math.abs(w.omega) / 1100 - (0.5 + 0.07 * speed) * (w.brakeT - 60) * 0.011) * dt;
+      else {
+        // (by axle: the ducts' airflow, 12.1 W/K per (0.5 + 0.07 v) at full duct, and radiation, sigma 5.67e-8
+        // times emissivity 0.88 times the disc's area, to surroundings at 60 C)
+        const fr = k < 2, tK = w.brakeT + 273, tK2 = tK * tK;
+        w.brakeT += (Tb * Math.abs(w.omega) - 12.1 * (fr ? sp.brkCoolF : sp.brkCoolR) * (0.5 + 0.07 * speed) * (w.brakeT - 60)
+          - 4.99e-8 * (fr ? sp.brkRadF : sp.brkRadR) * (tK2 * tK2 - 1.23e10)) / (fr ? sp.brkCapF : sp.brkCapR) * dt;
+      }
     }
     // traction control: trim engine torque while the rears are over the slip peak
     // Traction control reads the rear tyres' combined slip, wheelspin and sideways slide together:
@@ -1341,6 +1359,13 @@
     BRAKE2_T.forEach((t, i) => add(g, 'g:BRAKE2_E.' + i, 'Carbon bite at ' + t + ' \u00b0C (share)', 0.2, 1.1, 0.005));
     BRAKE_T.forEach((t, i) => add(g, 'g:BRAKE_E.' + i, 'Earlier model: bite at ' + t + ' \u00b0C (share)', 0.2, 1.1, 0.005));
     add(g, 's:lowAbs', 'ABS: front slip given up in slow corners (share)', 0, 1, 0.01);
+    g = 'Brakes: disc temperature';
+    add(g, 's:brkCoolF', 'Front duct opening (share of full airflow)', 0, 2, 0.01);
+    add(g, 's:brkCoolR', 'Rear duct opening (share of the front\u2019s airflow)', 0, 1, 0.005);
+    add(g, 's:brkCapF', 'Front disc heat capacity (J/K)', 300, 3000, 10);
+    add(g, 's:brkCapR', 'Rear disc heat capacity (J/K)', 300, 3000, 10);
+    add(g, 's:brkRadF', 'Front disc radiating area (m2)', 0, 0.4, 0.005);
+    add(g, 's:brkRadR', 'Rear disc radiating area (m2)', 0, 0.4, 0.005);
     g = 'Suspension details';
     add(g, 's:kHF', 'Front heave spring (kN/m)', 0, 250, 0.5, 1e-3);
     add(g, 's:kHR', 'Rear heave spring (kN/m)', 0, 250, 0.5, 1e-3);
