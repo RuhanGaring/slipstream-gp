@@ -591,13 +591,15 @@
   //  - TC: the engine torque is trimmed while the rears' combined slip (wheelspin and slide together) passes the
   //    level's share, or while the rear steps out on the throttle (body slip past a level's tcBeta against the
   //    yaw). It never cuts below tcFloor of the torque: a dead throttle out of a slide (it went to zero when the
-  //    rear stepped out until 2026-12-13) is worse than a little drive. On a wet track the torque comes back at
+  //    rear stepped out until 2026-12-13) is worse than a little drive. The floor is 5 per cent: with 15, full
+  //    throttle at full lock in second gear (E:/f1/env/keypad.js at 50 to 90 km/h) still spun the car, where the
+  //    old cut to zero held it at 8 degrees; 5 holds it at 2 to 7. On a wet track the torque comes back at
   //    tcWet of its dry rate and the share is tcWetK lower when flooded.
   const AIDS = {
     absShare: [0, 1.5, 1.3, 1.15, 1.05, 1.0, 0.96, 0.92, 0.88, 0.84, 0.8],
     tcShare: [0, 2.0, 1.6, 1.35, 1.2, 1.1, 1.0, 0.93, 0.85, 0.78, 0.7],
     absRear: 0.9, absBand: 0.163, absFloor: 0.12, absDrop: 45, absBack: 12, absWet: 0.5,
-    tcFloor: 0.15, tcCut: 12, tcBack: 5, tcWet: 0.33, tcWetK: 0.1, tcBeta6: 0.08, tcBetaStep: 0.015,
+    tcFloor: 0.05, tcCut: 12, tcBack: 5, tcWet: 0.33, tcWetK: 0.1, tcBeta6: 0.08, tcBetaStep: 0.015,
   };
   const ABS_ON = 7, TC_OLD = [0, 6, 8], AID_MAX = 10;
   // the levels from an assist object, old saves included (abs true or false, tc 0, 1 or 2): absL and tcL, with the
