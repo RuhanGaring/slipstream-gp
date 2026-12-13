@@ -3464,6 +3464,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // roof, faced to the oncoming cars (FIA: at every flag point on a Grade 1 circuit since 2023)
       {
         const mp = new Batch(true), b = new THREE.BoxGeometry(1, 1, 1);
+        // (the light panels' faces, one quad a post, lit from the race: js/render3d.js flagPanels)
+        const fpA = new Acc(false), fpS = [];
         // (and its two marshals in orange, standing by the cabin's track side, shifting on their feet:
         // fansMat, uv x their phase, y the height up the body)
         const mk = new Batch(true), hd = new THREE.SphereGeometry(0.5, 6, 4), rmk = U.rng((tr.def.seed || 7) * 37 + 5);
@@ -3491,12 +3493,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (!W2.town) {
             const lx = x - tr.nx[i] * sd * 0.7 - tr.tx[i] * 0.9, lz = z - tr.ny[i] * sd * 0.7 - tr.ty[i] * 0.9;
             mp.add(b, mat(lx, y + 3.15, lz, ry, 0.1, 0.85, 1.0), col('#17191c'));
-            mp.add(b, mat(lx - tr.tx[i] * 0.03, y + 3.15, lz - tr.ty[i] * 0.03, ry, 0.06, 0.72, 0.86), col('#24272b'));
+            // the panel's face, toward the oncoming cars (u across from their left, v up)
+            { const W = 0.86, H = 0.72, cx = lx - tr.tx[i] * 0.056, cz = lz - tr.ty[i] * 0.056, rx = -tr.ty[i], rz = tr.tx[i], idx = fpS.length, k0 = fpA.k;
+              for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) fpA.v(cx + rx * W * (u - 0.5), y + 3.15 + H * (v - 0.5), cz + rz * W * (u - 0.5), -tr.tx[i], 0, -tr.ty[i], idx + 0.001 + u * 0.998, v);
+              fpA.t(k0, k0 + 1, k0 + 2); fpA.t(k0, k0 + 2, k0 + 3);
+              fpS.push({ i, s: i * tr.ds }); }
             mp.add(b, mat(lx, y + 2.67, lz, ry, 0.08, 0.14, 0.08), col('#5b6067'));
           }
         }
         add((yield* geoOf(mp)), M.vcol, { cast: true });
         if (mk.parts.length) add((yield* geoOf(mk)), fansMat(), { cast: false, far: 300 });
+        if (fpS.length) { const fm = add(fpA.geo(), flagPanelMat(fpS.length), { cast: false, receive: false }); if (fm) fm.userData.flagPosts = { posts: fpS, mat: fm.material, st: fpS.map(() => ({ m: 0, until: 0 })) }; }
       }
     }
 
@@ -6317,6 +6324,90 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // a mesh so the ones out of view or far off are not drawn. Never inside a barrier, on a stand,
   // a building, the paddock or the pit side by the garages.
   // the crowd's material, its figures and flags moving on the wind clock (see buildFans)
+  // The marshal posts' digital light panels (FIA: at every flag point on a Grade 1 circuit since 2023): a
+  // grid of LEDs, dark until race control lights them. One texel a post in a small texture, set by
+  // flagPanels each tenth of a second: rgb the colour, alpha the mode (0 off, 1 steady, 2 flashing,
+  // 3 double yellow, the halves flashing in turn, 4 the letters SC).
+  function flagPanelMat(n) {
+    const data = new Uint8Array(n * 4), tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
+    const m = std({ color: '#0d0e10', emissive: '#ffffff', emissiveIntensity: 1, roughness: 0.32, side: THREE.DoubleSide });
+    const U2 = { uFlagTex: { value: tex }, uFlagN: { value: n }, uFlagT: F1.R3S.U.uWindT, uFlagK: { value: 6 } };
+    m.userData.flagTex = tex; m.userData.flagU = U2; m.userData.patchKey = 'flagPanel';
+    m.userData.patchExtra = sh => {
+      Object.assign(sh.uniforms, U2);
+      sh.vertexShader = 'varying vec2 vFlg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFlg = uv;');
+      sh.fragmentShader = 'varying vec2 vFlg; uniform sampler2D uFlagTex; uniform float uFlagN, uFlagT, uFlagK;\n' +
+        'float flgSC(vec2 c) { int cx = int(c.x) - 2, cy = 9 - int(c.y); if (cy < 0 || cy > 6) return 0.0; int r = 0, col = 0;\n' +
+        '  int S[7] = int[7](15, 16, 16, 14, 1, 1, 30), C[7] = int[7](15, 16, 16, 16, 16, 16, 15);\n' +
+        '  if (cx >= 0 && cx < 5) { r = S[cy]; col = cx; } else if (cx >= 6 && cx < 11) { r = C[cy]; col = cx - 6; } else return 0.0;\n' +
+        '  return float((r >> (4 - col)) & 1); }\n' +
+        sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  { float idx = floor(vFlg.x); vec2 p = vec2(fract(vFlg.x), vFlg.y);
+    vec4 st = texture2D(uFlagTex, vec2((idx + 0.5) / uFlagN, 0.5));
+    float mode = floor(st.a * 255.0 + 0.5);
+    vec2 g = p * vec2(15.0, 13.0), cell = floor(g), f = fract(g) - 0.5;
+    float led = smoothstep(0.44, 0.26, length(f)), on = 0.0, fl = step(0.5, fract(uFlagT * 1.5));
+    if (mode > 0.5 && mode < 1.5) on = 1.0;
+    else if (mode < 2.5) on = fl;
+    else if (mode < 3.5) on = cell.y < 6.5 ? fl : 1.0 - fl;
+    else if (mode < 4.5) on = flgSC(cell);
+    totalEmissiveRadiance = st.rgb * (on * led * uFlagK) + vec3(0.012) * led; }`);
+    };
+    return m;
+  }
+  // Which flag each post shows (every tenth of a second): yellow, flashing, at the posts up to 400 m before a car stopped
+  // or crawling on or by the road, double yellow at the last post before it when it is on the track itself, green at
+  // the first post past it; blue, flashing, where a car about to be lapped is coming up to the post with the leader
+  // within a second and a half of it; SC on every panel while the safety car is out. A flag stays at least 2 s.
+  const FLAG_COL = { y: [255, 199, 0], b: [0, 96, 255], g: [0, 255, 70] };
+  function flagPanels(race, now) {
+    const fp = state.flagPosts;
+    if (!fp || !fp.mat || now - (fp.t || 0) < 0.1) return;
+    fp.t = now;
+    const tr = state.tr, L = tr.L, P = fp.posts, S = fp.st, d = fp.mat.userData.flagTex.image.data;
+    const fwd = (a, b) => ((b - a) % L + L) % L;
+    const want = P.map(() => 0), colr = P.map(() => null);
+    const live = race && race.green && !race.done && race.mode !== 'tt' && race.time - race.startTime > 8;
+    const sc = live && race.sc && race.sc.state !== 'none' && race.sc.state !== 'pending';
+    if (sc) for (let k = 0; k < P.length; k++) { want[k] = 4; colr[k] = 'y'; }
+    else if (live) {
+      const inc = [];
+      for (const c of race.cars) {
+        if (c.hidden || c.inPit || c.finished || !c.loc) continue;
+        const off = Math.abs(c.loc.d) - tr.hwA[c.loc.i];
+        if (c.speed < 12 && off < 8) inc.push({ s: c.loc.s, on: off < 0.5 });
+      }
+      for (const e of inc) {
+        let near = -1, nd = 1e9;
+        for (let k = 0; k < P.length; k++) {
+          const a = fwd(P[k].s, e.s), b = fwd(e.s, P[k].s);
+          if (a < 400) { if (want[k] < 2) { want[k] = 2; colr[k] = 'y'; } if (a < nd) { nd = a; near = k; } }
+          else if (b < 250 && !want[k]) { want[k] = 1; colr[k] = 'g'; }
+        }
+        if (near >= 0 && e.on) { want[near] = 3; colr[near] = 'y'; }
+      }
+      // (a car being lapped: the one ahead on the road, more than half a lap behind in distance)
+      for (const B of race.cars) {
+        if (B.hidden || B.inPit || B.finished || B.retired || !B.loc) continue;
+        for (const A of race.cars) {
+          if (A === B || A.hidden || A.inPit || A.retired || !A.loc || A.dist - B.dist < L * 0.5) continue;
+          const gap = fwd(A.loc.s, B.loc.s);
+          if (gap > Math.max(15, A.speed * 1.5)) continue;
+          for (let k = 0; k < P.length; k++) if (!want[k] && fwd(B.loc.s, P[k].s) < 160) { want[k] = 2; colr[k] = 'b'; }
+        }
+      }
+    }
+    let dirty = false;
+    for (let k = 0; k < P.length; k++) {
+      const s = S[k];
+      if (want[k]) { if (s.m !== want[k] || s.c !== colr[k]) { s.m = want[k]; s.c = colr[k]; dirty = true; } s.until = now + 2; }
+      else if (s.m && now > s.until) { s.m = 0; s.c = null; dirty = true; }
+      if (dirty || s.m) { const c = s.m ? FLAG_COL[s.c] : [0, 0, 0]; d[k * 4] = c[0]; d[k * 4 + 1] = c[1]; d[k * 4 + 2] = c[2]; d[k * 4 + 3] = s.m; }
+    }
+    if (dirty) fp.mat.userData.flagTex.needsUpdate = true;
+    fp.mat.userData.flagU.uFlagK.value = 6 - 3.5 * (state.nightK || 0);
+  }
   function fansMat() {
     if (!MATS.fans) {
       MATS.fans = std({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
@@ -8736,6 +8827,8 @@ void main() {
     updateAssist(o.assist);
     const lit = o.lightsOn || 0;
     state.gantry.forEach((m, k) => { m.emissiveIntensity = k < lit ? 7 : 0; });
+    if (state.root && state.flagOf !== state.root) { state.flagOf = state.root; state.flagPosts = null; state.root.traverse(m => { if (m.userData.flagPosts) state.flagPosts = m.userData.flagPosts; }); }
+    if (state.flagPosts) flagPanels(G.__game && G.__game.Game && G.__game.Game.race, clock);
     skyReady();
     if (o.mode !== 'load') pendRace = null; // (while a race with its own hour loads, the loading scene stands in that hour's light too)
     // An hour pinned (the F7 panel's Sun or Night preview) in a race with no clock of its own, or let go
