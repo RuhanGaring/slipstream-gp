@@ -138,6 +138,27 @@
     // about as soft as the suspension, so it carries a good part of the car's squat at speed (10 to 15
     // mm under full downforce) and is what lets a wheel hop off a kerb and land again.
     mHubF: 34.65, mHubR: 40.68, kTF: 251900, kTR: 272100, kTPF: 7190, kTPR: 7673, pTF: 22, pTR: 20, cTF: 571, cTR: 592,
+    // Travel limits that come in progressively (2026-12-13), rates from the reference car (suspensions.ini). Gaps
+    // are wheel travel past the static position.
+    //  - bump rubbers at each corner (brK: BUMP_STOP_RATE 86790 / 75398 N/m at the wheel), touching the corner
+    //    alone, so they stiffen the loaded outside wheel in fast corners and a corner over a kerb. Gaps 24 / 28 mm:
+    //    the reference's PACKER_RANGE (34 / 37) less the static compression of the springs here (about 10 mm);
+    //  - heave packers on each axle's heave element (pkK: the share each wheel sees of its 176984 / 154123), which
+    //    act only as the two wheels go up together: the aero load at speed and the dive under braking, holding the
+    //    floor off the road (the platform an F1 car runs on at the end of a straight). Teams set these gaps so the
+    //    car lands on them at speed; 8 / 14 mm here hold the floor where the car without its tyre spring ran it
+    //    (front 12 mm at 300 km/h in the cornering mode, 21 mm at 250), and the downforce at 250 km/h at 14.4 kN
+    //    (14.2 before). With the reference's own gaps (24 / 34) the plank rode on the road from 280 km/h;
+    //  - both come in softly over the first rubSoft of contact (k x^2 / (x + rubSoft): no rate at the touch) and
+    //    then stiffen with travel, the rate doubling every rubProg (rubber in compression, and stacked packers).
+    brGapF: 0.024, brGapR: 0.028, brKF: 86790, brKR: 75398, pkGapF: 0.008, pkGapR: 0.014, pkKF: 88490, pkKR: 77060, rubSoft: 0.003, rubProg: 0.006,
+    // Dampers in two stages (2026-12-13), as the reference's: cF / cR stay the low-speed rate (the mean of bump and
+    // rebound: the reference's 3938 / 5147 front and 4970 / 6744 rear average 4540 and 5860, these 4500 / 5800);
+    // rebound is dReb times bump (5147 / 3938 = 1.31 front, 6744 / 4970 = 1.36 rear); past dKnee (0.05 m/s, its
+    // DAMP_FAST_BUMPTHRESHOLD) the rate falls to dHi of the slow one (2192 / 3938 and 3018 / 5147 average 0.57 front;
+    // 2242 / 4970 and 4046 / 6744 average 0.53 rear), so kerbs and bumps hit through the damper much less hard
+    // while the body's slow movements keep their control.
+    dRebF: 1.31, dRebR: 1.36, dHiF: 0.57, dHiR: 0.53, dKnee: 0.05,
     // differential
     diffPre: 80, diffPower: 0.35, diffCoast: 0.25, diffK: 200,
     lockF: 0.41, // steering lock (front wheel, rad)
@@ -440,7 +461,7 @@
         brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, roadF: 0, zw: 0, mk: 0,
         // (the hub: its height zu and speed vu against its place at rest, m and m/s; d0 the tyre's squash at
         // rest, m; Fs the suspension's push on the body, N)
-        zu: 0, vu: 0, d0: 0, Fs: 0,
+        zu: 0, vu: 0, d0: 0, Fs: 0, pack: 0,
       });
     }
     settle(c);
@@ -577,7 +598,25 @@
   const TF = [0, 0, 0], TF2 = [0, 0, 0];
   // (the suspension's per-corner work arrays, reused every step)
   const DZB = new Float64Array(4), VB = new Float64Array(4), RDOT = new Float64Array(4), KS = new Float64Array(4), CDM = new Float64Array(4), KT = new Float64Array(4), CT = new Float64Array(4),
-    LINK = new Float64Array(4), OFF = new Uint8Array(4), COMP = new Float64Array(4);
+    LINK = new Float64Array(4), OFF = new Uint8Array(4), COMP = new Float64Array(4), CB = new Float64Array(4), CR = new Float64Array(4),
+    BRG = new Float64Array(4), BRK = new Float64Array(4);
+  // (the last helper's force and its slope against travel or speed: two numbers without an allocation)
+  let hF = 0, hS = 0;
+  // a rubber (bump rubber or packer) x past its touch: k x^2 / (x + soft), the rate rising further by the
+  // travel over prog (1 + x / prog: twice the rate prog in), and its slope
+  function rubber(x, k, soft, prog) {
+    if (x <= 0) { hF = hS = 0; return; }
+    const d = x + soft, g = k * x * x / d, p = 1 + x / prog;
+    hF = g * p; hS = k * x * (x + 2 * soft) / (d * d) * p + g / prog;
+  }
+  // a two-stage damper at v (m/s, compression positive): rate cb in bump and cr in rebound up to knee, hi times
+  // those past it, and nothing more past 3 m/s (the old limit)
+  function damper(v, cb, cr, hi, knee) {
+    const c = v >= 0 ? cb : cr, a = v >= 0 ? v : -v;
+    let f, sl;
+    if (a <= knee) { f = c * a; sl = c; } else if (a <= 3) { f = c * (knee + hi * (a - knee)); sl = c * hi; } else { f = c * (knee + hi * (3 - knee)); sl = 0; }
+    hF = v >= 0 ? f : -f; hS = sl;
+  }
 
   // One physics step.
   function step(c, tr, dt) {
@@ -726,6 +765,7 @@
       w.roadF = r0 + (w.road - r0) * fRoad;
       RDOT[k] = (w.roadF - r0) / dt;
       KS[k] = front ? sp.kF : sp.kR; CDM[k] = front ? sp.cF : sp.cR; CT[k] = front ? sp.cTF : sp.cTR;
+      BRG[k] = w.s0 + (front ? sp.brGapF : sp.brGapR); BRK[k] = front ? sp.brKF : sp.brKR;
       KT[k] = front ? sp.kTF + sp.kTPF * (w.press - sp.pTF) : sp.kTR + sp.kTPR * (w.press - sp.pTR);
       if (KT[k] < 5e4) KT[k] = 5e4; // (a guard against a tuned-down rate going soft or negative)
       // (the links' share of the axle's side force, through its roll centre: the outside wheel is loaded and the
@@ -741,23 +781,30 @@
         // its upright once it is low enough, below)
         if (D.wheelOff[k]) { OFF[k] = 1; w.zu = w.roadF; w.vu = RDOT[k]; }
       }
+      { const reb = front ? sp.dRebF : sp.dRebR; CB[k] = 2 * CDM[k] / (1 + reb); CR[k] = CB[k] * reb; }
       COMP[k] = w.s0 - DZB[k] + w.zu;
     }
-    const h = dt;
+    const h = dt, soft = sp.rubSoft, prog = sp.rubProg, knee = sp.dKnee;
     for (let i = 0; i < 4; i += 2) {
       const j = i + 1, wi = W[i], wj = W[j];
       const mu = i ? sp.mHubR : sp.mHubF, kH = (i ? sp.kHR : sp.kHF) || 0, arbK = i ? sp.arbR : sp.arbF, gm = mu * (GRAV + aRoad);
+      const hi = i ? sp.dHiR : sp.dHiF, pkK = i ? sp.pkKR : sp.pkKF, pkG = (wi.s0 + wj.s0) / 2 + (i ? sp.pkGapR : sp.pkGapF);
       // the forces now, and their slopes against each hub's height (K) and speed (C)
       const ci = COMP[i], cj = COMP[j], hv = kH * (ci + cj) / 2, ar = arbK * (ci - cj);
+      rubber((ci + cj) / 2 - pkG, pkK, soft, prog); const pk = hF, pkS = hS;
+      rubber(ci - BRG[i], BRK[i], soft, prog); const bri = hF, brSi = hS;
+      rubber(cj - BRG[j], BRK[j], soft, prog); const brj = hF, brSj = hS;
+      damper(wi.vu - VB[i], CB[i], CR[i], hi, knee); const dmi = hF, dSi = hS;
+      damper(wj.vu - VB[j], CB[j], CR[j], hi, knee); const dmj = hF, dSj = hS;
       const di = wi.d0 + wi.roadF - wi.zu, dj = wj.d0 + wj.roadF - wj.zu, oni = di > 0 && !OFF[i], onj = dj > 0 && !OFF[j];
-      const Fi = KS[i] * ci + CDM[i] * U.clamp(wi.vu - VB[i], -3, 3) + ar + hv + LINK[i];
-      const Fj = KS[j] * cj + CDM[j] * U.clamp(wj.vu - VB[j], -3, 3) - ar + hv + LINK[j];
+      const Fi = KS[i] * ci + dmi + ar + hv + pk + bri + LINK[i];
+      const Fj = KS[j] * cj + dmj - ar + hv + pk + brj + LINK[j];
       const Ti = oni ? Math.max(0, KT[i] * di + CT[i] * (RDOT[i] - wi.vu)) : 0, Tj = onj ? Math.max(0, KT[j] * dj + CT[j] * (RDOT[j] - wj.vu)) : 0;
-      const Ci = (oni ? CT[i] : 0) + CDM[i], Cj = (onj ? CT[j] : 0) + CDM[j];
-      const Kc = KS[i] + arbK + kH / 2;
-      // (mu + h C + h^2 K) v' = mu v + h F0 + h C v for each hub, the two coupled by the bar and the heave spring
-      let A11 = mu + h * Ci + h * h * ((oni ? KT[i] : 0) + Kc), A22 = mu + h * Cj + h * h * ((onj ? KT[j] : 0) + KS[j] + arbK + kH / 2);
-      let A12 = h * h * (kH / 2 - arbK), A21 = A12;
+      const Ci = (oni ? CT[i] : 0) + dSi, Cj = (onj ? CT[j] : 0) + dSj;
+      const kX = kH / 2 + pkS / 2;
+      // (mu + h C + h^2 K) v' = mu v + h F0 + h C v for each hub, the two coupled by the bar, the heave spring and the packers
+      let A11 = mu + h * Ci + h * h * ((oni ? KT[i] : 0) + KS[i] + arbK + kX + brSi), A22 = mu + h * Cj + h * h * ((onj ? KT[j] : 0) + KS[j] + arbK + kX + brSj);
+      let A12 = h * h * (kX - arbK), A21 = A12;
       let b1 = (mu + h * Ci) * wi.vu + h * (Ti - Fi - gm), b2 = (mu + h * Cj) * wj.vu + h * (Tj - Fj - gm);
       if (OFF[i]) { A11 = 1; A12 = 0; b1 = wi.vu; }
       if (OFF[j]) { A22 = 1; A21 = 0; b2 = wj.vu; }
@@ -768,8 +815,14 @@
       COMP[i] = wi.s0 - DZB[i] + wi.zu; COMP[j] = wj.s0 - DZB[j] + wj.zu;
       // the forces at the hubs' new place: the tyre's load on the road and the suspension's push on the body
       const ci2 = COMP[i], cj2 = COMP[j], hv2 = kH * (ci2 + cj2) / 2, ar2 = arbK * (ci2 - cj2);
-      wi.Fs = OFF[i] ? 0 : KS[i] * ci2 + CDM[i] * U.clamp(v1 - VB[i], -3, 3) + ar2 + hv2 + LINK[i];
-      wj.Fs = OFF[j] ? 0 : KS[j] * cj2 + CDM[j] * U.clamp(v2 - VB[j], -3, 3) - ar2 + hv2 + LINK[j];
+      rubber((ci2 + cj2) / 2 - pkG, pkK, soft, prog); const pk2 = hF;
+      rubber(ci2 - BRG[i], BRK[i], soft, prog); const bri2 = hF;
+      rubber(cj2 - BRG[j], BRK[j], soft, prog); const brj2 = hF;
+      damper(v1 - VB[i], CB[i], CR[i], hi, knee); const dmi2 = hF;
+      damper(v2 - VB[j], CB[j], CR[j], hi, knee); const dmj2 = hF;
+      wi.Fs = OFF[i] ? 0 : KS[i] * ci2 + dmi2 + ar2 + hv2 + pk2 + bri2 + LINK[i];
+      wj.Fs = OFF[j] ? 0 : KS[j] * cj2 + dmj2 - ar2 + hv2 + pk2 + brj2 + LINK[j];
+      wi.pack = pk2 + bri2; wj.pack = pk2 + brj2;
       const di2 = wi.d0 + wi.roadF - wi.zu, dj2 = wj.d0 + wj.roadF - wj.zu;
       wi.Fz = OFF[i] || di2 <= 0 ? 0 : Math.max(0, KT[i] * di2 + CT[i] * (RDOT[i] - v1));
       wj.Fz = OFF[j] || dj2 <= 0 ? 0 : Math.max(0, KT[j] * dj2 + CT[j] * (RDOT[j] - v2));
@@ -1372,6 +1425,22 @@
     add(g, 's:kTPR', 'Rear tyre rate gain per psi (kN/m per psi)', 0, 20, 0.05, 1e-3);
     add(g, 's:cTF', 'Front tyre vertical damping (N s/m)', 0, 3000, 10);
     add(g, 's:cTR', 'Rear tyre vertical damping (N s/m)', 0, 3000, 10);
+    g = 'Chassis: bump rubbers, packers & dampers';
+    add(g, 's:brGapF', 'Front bump rubber: gap from static (mm of wheel travel)', 2, 60, 0.5, 1000);
+    add(g, 's:brGapR', 'Rear bump rubber: gap from static (mm)', 2, 60, 0.5, 1000);
+    add(g, 's:brKF', 'Front bump rubber rate at the wheel (kN/m)', 0, 400, 1, 1e-3);
+    add(g, 's:brKR', 'Rear bump rubber rate at the wheel (kN/m)', 0, 400, 1, 1e-3);
+    add(g, 's:pkGapF', 'Front heave packer: gap from static (mm of axle travel)', 0, 60, 0.5, 1000);
+    add(g, 's:pkGapR', 'Rear heave packer: gap from static (mm)', 0, 60, 0.5, 1000);
+    add(g, 's:pkKF', 'Front heave packer rate, each wheel\u2019s share (kN/m)', 0, 500, 1, 1e-3);
+    add(g, 's:pkKR', 'Rear heave packer rate, each wheel\u2019s share (kN/m)', 0, 500, 1, 1e-3);
+    add(g, 's:rubSoft', 'Rubbers and packers: soft first contact (mm)', 0.5, 10, 0.1, 1000);
+    add(g, 's:rubProg', 'Rubbers and packers: rate doubles every (mm)', 1, 50, 0.5, 1000);
+    add(g, 's:dRebF', 'Front dampers: rebound over bump (ratio)', 0.5, 3, 0.01);
+    add(g, 's:dRebR', 'Rear dampers: rebound over bump (ratio)', 0.5, 3, 0.01);
+    add(g, 's:dHiF', 'Front dampers: high-speed rate over low-speed (ratio)', 0.1, 1.5, 0.01);
+    add(g, 's:dHiR', 'Rear dampers: high-speed rate over low-speed (ratio)', 0.1, 1.5, 0.01);
+    add(g, 's:dKnee', 'Dampers: low to high-speed knee (mm/s)', 10, 300, 1, 1000);
     g = 'Steering geometry & slow-corner aids';
     add(g, 'g:CASTER', 'Caster angle (deg)', 0, 20, 0.1);
     add(g, 'g:KPI', 'Kingpin inclination (deg)', 0, 25, 0.1);
