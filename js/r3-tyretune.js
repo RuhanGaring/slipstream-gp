@@ -391,6 +391,8 @@
     'g:AQ_TREAD': 'A worn-out intermediate or full wet clears this much less water, its grooves shallower.',
     'g:WET_COOL': 'Water on the track cools the tread: its cooling to the air is this many times greater again on a fully wet track. Slicks in the wet go cold and lose grip; rain tyres are made for it.',
     'g:WET_DRYHEAT': 'An intermediate or full wet on a drying track overheats as its soft tread blocks squirm: this much more heat from sliding when fully dry, fading out by a damp track.',
+    'g:RUBBER_PASS': 'How much grip-building rubber each car leaves on a stretch of the racing line as it passes, laid by the metre whatever the speed. The line starts every session green and is fully rubbered in after a few laps of a full field; more makes it come in sooner. Nothing goes down on a wet track.',
+    'g:RUBBER_WASH': 'Rain washes the rubber off the line: in a full downpour the line goes most of the way back to green in this many minutes, in lighter rain more slowly. After the rain the grip has to build up again.',
     'g:WEAR_T_LO': 'The least share of the wear rate a cold tread strip keeps, however far under its window it runs.',
     'g:GRAIN_LOSS': 'Grip lost by a fully grained tyre. Graining comes from sliding on a cold tyre and clears in a couple of laps once warm.',
     'g:GRAIN_COLD': 'How far under its window the tyre must be for sliding to grain it.',

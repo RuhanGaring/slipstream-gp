@@ -294,6 +294,9 @@
   let FLAT_LOCK = 0.35, FLAT_V = 4, FLAT_FULL = 0.03, FLAT_GRIP = 0.02, FLAT_FZ = 0.08, FLAT_VIB = 25;
   const TWO_PI = 2 * Math.PI;
   // aquaplaning (each compound's aq: the depth cleared at AQ_V) and the water's cooling
+  // the racing line's rubber: build-up per car passing (of the 0.3 green to 1 fully rubbered range's scale), and the
+  // time (s) a full downpour takes to wash the line most of the way back to green (lighter rain in proportion slower)
+  let RUBBER_PASS = 0.008, RUBBER_WASH = 1200;
   let AQ_V = 83.3, AQ_EXP = 0.7, AQ_ON = 0.7, AQ_W = 0.8, AQ_LOSS = 0.8, AQ_TREAD = 0.5, WET_COOL = 0.6, WET_DRYHEAT = 0.4;
   // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
   function wearGrip(z) { return z > 0.7 ? 1 - 0.09 * z - 1.4 * (z - 0.7) * (z - 0.7) : 1 - 0.09 * z; }
@@ -444,6 +447,13 @@
   function freshTyres(w) {
     w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
     w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0;
+  }
+  // rain washes the rubber off the racing line, back toward a green track (0.3): in RUBBER_WASH seconds at full
+  // rain, slower in lighter rain (js/race.js calls it every half second or so with the time since)
+  function washRubber(tr, rain, dt) {
+    const R = tr && tr.rubber; if (!R || !(rain > 0.02)) return;
+    const k = 1 - Math.exp(-rain * dt / RUBBER_WASH);
+    for (let i = 0; i < R.length; i++) R[i] += (0.3 - R[i]) * k;
   }
   function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; if (w.tz) w.tz[0] = w.tz[1] = w.tz[2] = t; else w.tz = [t, t, t]; }
   // wheels rolling at the car's speed (after the car is moved or launched by code)
@@ -1229,8 +1239,12 @@
     c.x += c.vx * dt; c.y += c.vy * dt; c.h += c.r * dt;
     if (c.h > Math.PI) c.h -= 2 * Math.PI; else if (c.h < -Math.PI) c.h += 2 * Math.PI;
 
-    // rubber goes down where the cars run
-    if (tr.rubber && speed > 20 && Math.abs(c.loc.d - lineOff) < 1.8) tr.rubber[i0] = Math.min(1, tr.rubber[i0] + 0.0009);
+    // Rubber goes down where the cars run: RUBBER_PASS of the build-up per car passing over a stretch of the line,
+    // laid by the metre (it was a fixed amount per physics step, so a slow corner, where a car spends more steps
+    // per metre, rubbered in up to three times as fast as a fast one; at 200 km/h the two agree). None on a wet
+    // track: the water carries the rubber dust away (and rain washes the line, washRubber). (Not while an AI's
+    // look-ahead tries its futures on the real track, tr.noRubber: those passes never happen.)
+    if (tr.rubber && !tr.noRubber && speed > 5 && Math.abs(c.loc.d - lineOff) < 1.8) tr.rubber[i0] = Math.min(1, tr.rubber[i0] + RUBBER_PASS * speed * dt / (tr.ds || 2) * (1 - (c.wetness || 0)));
     // fuel burn
     if (a.tyreSim) c.fuel = Math.max(0, c.fuel - throttle * 0.026 * (c.fuelRate || 1) * dt);
     Tracks.locate(tr, c.x, c.y, c.loc.i, c.loc);
@@ -1263,6 +1277,7 @@
     FLAT_GRIP: [() => FLAT_GRIP, v => { FLAT_GRIP = v; }], FLAT_FZ: [() => FLAT_FZ, v => { FLAT_FZ = v; }], FLAT_VIB: [() => FLAT_VIB, v => { FLAT_VIB = v; }],
     AQ_V: [() => AQ_V, v => { AQ_V = v; }], AQ_EXP: [() => AQ_EXP, v => { AQ_EXP = v; }], AQ_ON: [() => AQ_ON, v => { AQ_ON = v; }], AQ_W: [() => AQ_W, v => { AQ_W = v; }],
     AQ_LOSS: [() => AQ_LOSS, v => { AQ_LOSS = v; }], AQ_TREAD: [() => AQ_TREAD, v => { AQ_TREAD = v; }], WET_COOL: [() => WET_COOL, v => { WET_COOL = v; }], WET_DRYHEAT: [() => WET_DRYHEAT, v => { WET_DRYHEAT = v; }],
+    RUBBER_PASS: [() => RUBBER_PASS, v => { RUBBER_PASS = v; }], RUBBER_WASH: [() => RUBBER_WASH, v => { RUBBER_WASH = v; }],
     WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
     GRAIN_COLD: [() => GRAIN_COLD, v => { GRAIN_COLD = v; }], BLISTER_HOT: [() => BLISTER_HOT, v => { BLISTER_HOT = v; }],
@@ -1461,6 +1476,8 @@
     add(g, 'g:AQ_TREAD', 'Rain tyre clearing lost when worn out (%)', 0, 100, 1, 100);
     add(g, 'g:WET_COOL', 'Extra tread cooling on a fully wet track (x)', 0, 8, 0.05);
     add(g, 'g:WET_DRYHEAT', 'Rain tyre on a dry track: extra slip heat (x)', 0, 3, 0.01);
+    add(g, 'g:RUBBER_PASS', 'Rubber laid on the line per car passing (per mille)', 0, 40, 0.1, 1000);
+    add(g, 'g:RUBBER_WASH', 'Downpour washes the line back to green in (min)', 1, 120, 0.5, 1 / 60);
     add(g, 'g:GRAIN_LOSS', 'Graining: grip lost at full (share)', 0, 0.3, 0.005);
     add(g, 'g:GRAIN_COLD', 'Graining: starts this far under the window (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:BLISTER_LOSS', 'Blistering: grip lost at full (share)', 0, 0.3, 0.005);
@@ -1637,5 +1654,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, hotPress, blanketToCold, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, freshTyres, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, hotPress, blanketToCold, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, freshTyres, washRubber, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);

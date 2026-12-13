@@ -670,6 +670,8 @@
     // there it may only choose to brake more)
     const late = b.stopR > THINK.gamble;
     let ref0 = null;
+    // (the tries drive on the real track: they must not lay rubber on it, js/car.js)
+    race.track.noRubber = true;
     for (let k = 0; k < THINK.acts.length; k++) {
       const ak = THINK.acts[k];
       if (late && ak && (ak.length ? !(ak[1] > 0) : ak.f > 1)) continue;
@@ -682,6 +684,7 @@
       if (sc > bs + (k ? THINK.keep : 0)) { bs = sc; best = k; }
     }
     if (THINK.log) THINK.log(c, scores, THINK.acts[best]);
+    race.track.noRubber = false;
     race.fx.length = fx; race.events.length = ev;
     return best;
   }
@@ -1280,7 +1283,7 @@
     }
     race.wx = { kind, key };
     race.rain = key[0][1];
-    race.water = { mm: waterEq(race.rain), line: new Float32Array(WSEC).fill(1) };
+    race.water = { mm: waterEq(race.rain), wash: 0, line: new Float32Array(WSEC).fill(1) };
     race.wet = wetIdx(race.water.mm); race.wetOff = race.wet;
     race.wetRace = race.wet > 0.2;
     race.rainOn = race.rain > 0.08;
@@ -1323,8 +1326,10 @@
     if (t <= k[0][0]) r = k[0][1];
     else for (let i = 1; i < k.length; i++) if (t <= k[i][0]) { r = k[i - 1][1] + (k[i][1] - k[i - 1][1]) * (t - k[i - 1][0]) / Math.max(1e-6, k[i][0] - k[i - 1][0]); break; }
     race.rain = r;
-    if (!race.water) race.water = { mm: 0, line: new Float32Array(WSEC).fill(1) };
+    if (!race.water) race.water = { mm: 0, wash: 0, line: new Float32Array(WSEC).fill(1) };
     waterStep(race, dt);
+    // (rain washes the rubber off the line: js/car.js washRubber, every half second)
+    if ((race.water.wash = (race.water.wash || 0) + dt) > 0.5) { Car.washRubber(race.track, r, race.water.wash); race.water.wash = 0; }
     { let m = 0; for (let k = 0; k < WSEC; k++) m += race.water.line[k]; race.wet = wetIdx(race.water.mm * m / WSEC); race.wetOff = wetIdx(race.water.mm); }
     if (r > 0.3) race.wetRace = true;
     if (!race.rainOn && r > 0.12) { race.rainOn = true; if (race.green) event(race, 'rain', null, 'RAIN STARTING'); }
