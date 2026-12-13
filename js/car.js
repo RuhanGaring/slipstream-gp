@@ -88,7 +88,7 @@
     pColdF: 21.5, pColdR: 19.5, pOptF: 25.5, pOptR: 23.5, camberF: -3.2, camberR: -2.0, camberGain: 0.8,
     // the car setup's own effects (js/setup.js): static toe against the base car (rad, front out and
     // rear in), tyre wear and heat from camber and toe, and each wheel's cold pressure if set apart
-    toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null, toeGain: 0,
+    toeF: 0, toeR: 0, wearF: 1, wearR: 1, pCold: null,
     // suspension (wheel rates, N/m) and anti-roll bars
     // (rear bar 95k to 170k in the 2026-12-01 steering-geometry rework: with the slow-corner grip help
     // gone, the stiffer rear bar is the setup that balances the car, skidpad front/rear saturation 0.8
@@ -984,7 +984,7 @@
       // contact patch velocity in the wheel frame
       const vxb = c.u - c.r * w.y, vyb = c.v + c.r * w.x;
       let vxw = vxb, vyw = vyb;
-      const toe = (D ? (D.toe ? D.toe[k] : D.p[F1.Damage.CORNER[k]] * 0.07 * D.toeSign[k]) : 0) + (w.front ? sp.toeF : -sp.toeR) * Math.sign(w.y) + (w.front && sp.toeGain ? sp.toeGain * c.steer * Math.max(0, 1 - Math.abs(c.steer) / 0.15) : 0);
+      const toe = (D ? (D.toe ? D.toe[k] : D.p[F1.Damage.CORNER[k]] * 0.07 * D.toeSign[k]) : 0) + (w.front ? sp.toeF : -sp.toeR) * Math.sign(w.y);
       let cw = w.front ? Math.cos(w.dl) : cs, sw = w.front ? Math.sin(w.dl) : ss;
       // a wheel whose track rod (or toe link) has broken is no longer held: it swivels freely on its
       // upright and trails the way that corner is going, so it takes no side load and no steering;
@@ -1364,7 +1364,6 @@
     add(g, 's:camberGain', 'Camber gain with body roll (deg per deg)', 0, 2, 0.01);
     add(g, 's:toeF', 'Front toe (deg, + out)', -1, 1, 0.01, D);
     add(g, 's:toeR', 'Rear toe (deg, + in)', -1, 1, 0.01, D);
-    add(g, 's:toeGain', 'Toe effect on wear and heat (x)', 0, 3, 0.01);
     add(g, 'g:CAM_OPT_F', 'Earlier model: best front camber for grip (deg)', -5, 0, 0.05);
     add(g, 'g:CAM_OPT_R', 'Earlier model: best rear camber for grip (deg)', -5, 0, 0.05);
     g = 'Tyres: temperature, wear, graining';

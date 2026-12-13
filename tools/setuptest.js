@@ -54,7 +54,9 @@ check('ride height up: less load at 250', fl[0], fHigh[0], (a, b) => b < a);
 const fSoft = floor({ sF: 1, sR: 1, rhF: 10, rhR: 40 }), fStiff = floor({ sF: 41, sR: 41, rhF: 10, rhR: 40 });
 check('softer: floor runs lower at speed (m)', fStiff[2], fSoft[2], (a, b) => b < a);
 const t0 = turnIn(null);
-check('front toe-out: quicker turn-in', t0, turnIn({ toeF: 0.4 }), (a, b) => b > a);
+// (front toe acts through the wheels' own angles only: the inside wheel's extra slip and the loaded outside
+// wheel's lesser slip nearly cancel, so turn-in moves little. Until 2026-12-13 a steering gain faked a quicker one)
+check('front toe-out: turn-in within 8 % (wheel angles only)', t0, turnIn({ toeF: 0.4 }), (a, b) => Math.abs(b / a - 1) < 0.08);
 check('rear toe-in: lazier turn-in', t0, turnIn({ toeR: 0.45 }), (a, b) => b < a);
 const r0 = steady(null);
 check('stiffer front bar: more understeer', r0, steady({ arF: 21 }), (a, b) => b < a);

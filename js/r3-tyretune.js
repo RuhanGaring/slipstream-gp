@@ -381,7 +381,6 @@
     's:camberGain': 'How much the camber changes as the body rolls. Higher keeps the outside tyre more upright in corners.',
     's:toeF': 'Front static toe (degrees, positive = toe-out). Toe-out sharpens turn-in; it also scrubs and heats the tyres.',
     's:toeR': 'Rear static toe (positive = toe-in). Toe-in stabilises the rear; it costs a little speed and heats the tyres.',
-    's:toeGain': 'How much toe affects tyre wear and heat.',
     'g:CAM_OPT_F': 'Earlier model: the front camber that gives the most grip.',
     'g:CAM_OPT_R': 'Earlier model: the rear camber that gives the most grip.',
     'g:TBULK': 'How much the grip follows the tyre\u2019s core temperature rather than its surface. Higher makes grip steadier; lower makes it swing with every slide and straight.',
