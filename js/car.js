@@ -288,6 +288,11 @@
   // wear per joule of sliding work (x the compound's and the setup's factors), its growth per degree over the
   // window, and its floor share on a cold tyre
   let WEAR_K = 1.8e-8, WEAR_T = 0.02, WEAR_T_LO = 0.75;
+  // flat spots: a lock is the wheel turning under FLAT_LOCK of the road speed above FLAT_V m/s; severity 1 at
+  // FLAT_FULL of the tread worn deeper in one patch; at full severity the patch costs FLAT_GRIP of the grip, the
+  // tyre's load ripples by FLAT_FZ once a turn and each front kingpin shakes by FLAT_VIB N m
+  let FLAT_LOCK = 0.35, FLAT_V = 4, FLAT_FULL = 0.03, FLAT_GRIP = 0.02, FLAT_FZ = 0.08, FLAT_VIB = 25;
+  const TWO_PI = 2 * Math.PI;
   // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
   function wearGrip(z) { return z > 0.7 ? 1 - 0.09 * z - 1.4 * (z - 0.7) * (z - 0.7) : 1 - 0.09 * z; }
   let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
@@ -396,7 +401,7 @@
       loc: { i: -1, s: 0, d: 0 },
       wheels: [],
       surfMask: 0, onKerb: 0, offTrack: 0, sparks: 0,
-      steerT: 0, ffbN: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
+      steerT: 0, ffbN: 0, ffbVib: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
       zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
@@ -408,7 +413,7 @@
       const front = k < 2;
       c.wheels.push({
         x: pos[k][0], y: pos[k][1], front, Fz: 0, alpha: 0, Fx: 0, Fy: 0, kappa: 0, omega: 0,
-        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, tz: [85, 85, 85], tp: [1 / 3, 1 / 3, 1 / 3], use: 0, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
+        slide: 0, lock: 0, spin: 0, surf: SURF.ASPHALT, temp: 85, tS: 85, tC: 85, tz: [85, 85, 85], tp: [1 / 3, 1 / 3, 1 / 3], use: 0, rot: 0, flat: new Float32Array(16), flatSev: 0, flatAng: 0, flatVib: 0, wear: 0, wz: [0, 0, 0], grain: 0, blister: 0, wx: 0, wy: 0,
         press: spec.pCold ? spec.pCold[k] : front ? spec.pColdF : spec.pColdR, camber: front ? spec.camberF : spec.camberR,
         brakeT: 300, bmod: 1, comp: 0, road: 0, roadPrev: 0, zw: 0, mk: 0,
       });
@@ -429,6 +434,11 @@
     c.zh = c.zhv = c.pitch = c.pitchv = c.roll = c.rollv = 0;
   }
 
+  // a new set of tyres on a wheel: no wear, graining, blisters or flat spot (pit stops, js/race.js; test laps)
+  function freshTyres(w) {
+    w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
+    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0;
+  }
   function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; if (w.tz) w.tz[0] = w.tz[1] = w.tz[2] = t; else w.tz = [t, t, t]; }
   // wheels rolling at the car's speed (after the car is moved or launched by code)
   function syncWheels(c) { const u = c.vx * Math.cos(c.h) + c.vy * Math.sin(c.h); for (const w of c.wheels) { w.omega = u / c.spec.R; w.kappa = 0; } }
@@ -835,7 +845,7 @@
       let mu = (c.v2 ? muFit(w.front ? sp.muYF : sp.muYR, Fz) / 0.972 : sp.mu * (1 + sp.lowGrip * lowK) * (w.front ? 1 : sp.muRear) * (1 - sp.muLoadK * (Math.max(Fz, 60) / sp.Fz0 - 1))) * S.mu * (wetT > 0 ? surfWet(w.surf, wetT) : 1) * a.gripMul;
       mu = Math.max(sp.mu * 0.55 * S.mu, mu);
       if (D && D.puncture[k]) mu *= 0.35; // a deflated tyre rolls on its rim edge
-      let condF = 1;
+      let condF = 1, rip = 1;
       if (tyreSim) {
         const cp = c.compound;
         // the three tread strips (inner shoulder, middle, outer shoulder), each weighted by its share of the
@@ -844,12 +854,26 @@
         // the strip the camber leans on reaches the wear cliff first. (The window is flat over a few degrees,
         // so the grip of the weighted temperature stands in for the weighted grip of the three.)
         const tz = w.tz || (w.tz = [w.tS, w.tS, w.tS]), tp = w.tp || (w.tp = [1 / 3, 1 / 3, 1 / 3]), wz = w.wz || (w.wz = [w.wear, w.wear, w.wear]);
+        // (w.wear is the strips' mean; a tool or an old save that set w.wear alone moves the strips with it)
+        const wm = (wz[0] + wz[1] + wz[2]) / 3;
+        if (w.wear !== wm) { if (wm > 0) { const r = w.wear / wm; wz[0] *= r; wz[1] *= r; wz[2] *= r; } else wz[0] = wz[1] = wz[2] = w.wear; }
         const fT = (c.v2 ? tempGrip2 : tempGrip)(TBULK * w.tC + (1 - TBULK) * (tp[0] * tz[0] + tp[1] * tz[1] + tp[2] * tz[2]) - topt) * (1 - GRAIN_LOSS * (w.grain || 0)) * (1 - BLISTER_LOSS * (w.blister || 0));
         const fW = tp[0] * wearGrip(wz[0]) + tp[1] * wearGrip(wz[1]) + tp[2] * wearGrip(wz[2]);
         const pOpt = w.front ? sp.pOptF : sp.pOptR;
         const fP = 1 - 0.003 * (w.press - pOpt) * (w.press - pOpt);
         const wg = wetT > 0 ? wetGrip(cp, wetT) : 1;
         condF = cp.mu * fT * fW * Math.max(0.9, fP) * wg;
+        // A flat spot (from a lock-up, below): the worn patch's rubber is glazed (FLAT_GRIP of the grip at full
+        // severity), and once a turn the shallower patch comes round and the tyre's load drops, then returns
+        // (FLAT_FZ of the load, felt in the tyre's force only: the suspension is not shaken). w.flatVib is that
+        // ripple, -1 to 1 times the severity, for the force feedback: FLAT_VIB of it is added to the wheel's
+        // kingpin moment, the same way on both sides (a real car's two flat spots are never in step, so their
+        // shakes do not cancel at the rack the way two identical locks in the model would).
+        if (w.flatSev > 0) {
+          const cph = Math.cos(w.rot - w.flatAng);
+          w.flatVib = w.flatSev * cph; rip = 1 - FLAT_FZ * w.flatVib;
+          condF *= 1 - FLAT_GRIP * w.flatSev;
+        }
         mu *= condF;
         if (w.front) gripF += cp.mu * fT * fW * wg; else gripR += cp.mu * fT * fW * wg;
       } else {
@@ -870,7 +894,7 @@
       // optimum was -1, which cost the outside front 7 per cent at hairpin lock once caster leaned it)
       const cOpt = w.front ? CAM_OPT_F : CAM_OPT_R;
       const muXc = c.v2 ? mu * muLX * (1 - 0.001 * w.camber * w.camber) : mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
-      const Dx = muXc * Fz;
+      const Dx = muXc * Fz * rip;
       // this wheel's peak slips at its load (w.kPk and w.aPk are read by ABS, TC and the HUD's slide)
       const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = (sp.alphaPkF ? (w.front ? sp.alphaPkF : sp.alphaPkR) : sp.alphaPk) * peakScale(Fz, sp.pkQA || PK_QA), tPk = Math.tan(aPk);
 
@@ -919,7 +943,7 @@
         muY = mu * camberGrip(-gam * dirF, w.front);
         tanA = tanA0 - (w.front ? sp.camThrF : sp.camThrR) * (gam / 57.3) * tPk / (muY * MF2_B * MF2.C) * Math.min(1, Math.abs(vxw) / CAM_V0);
       } else muY = mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
-      const Dy = muY * Fz;
+      const Dy = muY * Fz * rip;
       const vDen = Math.max(Math.abs(vxw), 3);
 
       // wheel spin: drive, brake and tyre torques, solved implicitly (stiff at low speed)
@@ -941,6 +965,8 @@
       const dB = Tb / denom;
       if (Math.abs(om) <= dB) om = 0; else om -= Math.sign(om) * dB;
       w.omega = om;
+      // (the wheel's turn, radians, for where a flat spot is: the angle of the tread now on the road)
+      w.rot = (w.rot || 0) + om * dt; if (w.rot >= TWO_PI || w.rot < 0) w.rot -= TWO_PI * Math.floor(w.rot / TWO_PI);
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
@@ -980,13 +1006,14 @@
       // lean and caster lift the car as the wheels turn, a centring that grows with load. In N m at the wheel.
       if (k < 2) {
         const t0 = FFBK.trail * Math.sqrt(Fz / 5000), tp = t0 * Math.max(FFBK.tneg, 1 - TF[2] / FFBK.slide);
-        w.mk = -(tp * TF[1] + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0);
+        w.mk = -(tp * TF[1] + FFBK.mech * fy) - Math.sign(w.y) * FFBK.scrub * fx - Fz * FFBK.jack * Math.sin(w.dl || 0) + FLAT_VIB * (w.flatVib || 0);
         // the column: both kingpins through the steering ratio, less the power steering's share (N m at the driver's hands)
         if (k === 1) {
           // (slip terms fade out at walking pace, where the slip angles mean nothing; every step's value is kept in
           // a small ring for the force feedback's 2 ms player, js/ffb.js)
           c.steerT = (W[0].mk + w.mk) / FFBK.ratio * (1 - FFBK.assist) * U.clamp((Math.abs(vxw) - 0.4) / 0.8, 0, 1);
           if (c.ffbBuf) c.ffbBuf[(++c.ffbN) & 15] = c.steerT;
+          c.ffbVib = Math.max(Math.abs(W[0].flatVib || 0), Math.abs(w.flatVib || 0)); // (the front flat spots' shake now, 0 to 1)
         }
       }
       latSlipSum += Math.abs(vyw);
@@ -1048,6 +1075,19 @@
           z[1] = Math.min(1, z[1] + k3 * tp[1] * U.clamp(1 + WEAR_T * (tb + s1 * tz[1]), WEAR_T_LO, 3));
           z[2] = Math.min(1, z[2] + k3 * tp[2] * U.clamp(1 + WEAR_T * (tb + s1 * tz[2]), WEAR_T_LO, 3));
           w.wear = (z[0] + z[1] + z[2]) / 3;
+          // Flat spot: a wheel locked (turning at under FLAT_LOCK of the road speed, above FLAT_V) slides on one
+          // patch, so that patch takes the whole tyre's wear. w.flat holds the extra depth worn in each of 16
+          // sectors round the tread (a patch is about a sixteenth of the circumference, so the patch's depth grows
+          // 16 times the tyre's mean: half in its own sector, a quarter in each neighbour, as the lock-up is rarely
+          // at one exact angle). The severity w.flatSev is the deepest sector over the shallowest, against FLAT_FULL;
+          // it stays until the tyre is changed (freshTyres).
+          if (Math.abs(vxw) > FLAT_V && Math.abs(w.omega * sp.R) < FLAT_LOCK * Math.abs(vxw)) {
+            const f = w.flat || (w.flat = new Float32Array(16)), j = Math.floor(w.rot * 16 / TWO_PI) & 15, d = 16 * dWear;
+            f[j] += 0.5 * d; f[(j + 1) & 15] += 0.25 * d; f[(j + 15) & 15] += 0.25 * d;
+            let hi = 0, lo = 1, jh = 0;
+            for (let q = 0; q < 16; q++) { if (f[q] > hi) { hi = f[q]; jh = q; } if (f[q] < lo) lo = f[q]; }
+            w.flatSev = Math.min(1, (hi - lo) / FLAT_FULL); w.flatVib = w.flatVib || 0; w.flatAng = (jh + 0.5) * TWO_PI / 16;
+          }
         }
         // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
         // blistering builds while the bulk is far over its window, and stays
@@ -1199,6 +1239,8 @@
     MIG_V0: [() => MIG_V0, v => { MIG_V0 = v; }], MIG_V1: [() => MIG_V1, v => { MIG_V1 = v; }],
     TREAD_CAM: [() => TREAD_CAM, v => { TREAD_CAM = v; }], TREAD_FY: [() => TREAD_FY, v => { TREAD_FY = v; }], TREAD_SPREAD: [() => TREAD_SPREAD, v => { TREAD_SPREAD = v; }],
     TREAD_CROWN: [() => TREAD_CROWN, v => { TREAD_CROWN = v; }], TREAD_COND: [() => TREAD_COND, v => { TREAD_COND = v; }],
+    FLAT_LOCK: [() => FLAT_LOCK, v => { FLAT_LOCK = v; }], FLAT_V: [() => FLAT_V, v => { FLAT_V = v; }], FLAT_FULL: [() => FLAT_FULL, v => { FLAT_FULL = v; }],
+    FLAT_GRIP: [() => FLAT_GRIP, v => { FLAT_GRIP = v; }], FLAT_FZ: [() => FLAT_FZ, v => { FLAT_FZ = v; }], FLAT_VIB: [() => FLAT_VIB, v => { FLAT_VIB = v; }],
     WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
     GRAIN_COLD: [() => GRAIN_COLD, v => { GRAIN_COLD = v; }], BLISTER_HOT: [() => BLISTER_HOT, v => { BLISTER_HOT = v; }],
@@ -1381,6 +1423,13 @@
     add(g, 'g:WEAR_K', 'Wear per joule of sliding work (x 1e-9, medium)', 1, 60, 0.1, 1e9);
     add(g, 'g:WEAR_T', 'Wear growth per degree over the window (%)', 0, 6, 0.05, 100);
     add(g, 'g:WEAR_T_LO', 'Wear on a cold tyre: at least (share of the rate)', 0.1, 1, 0.01);
+    g = 'Tyres: flat spots';
+    add(g, 'g:FLAT_LOCK', 'Locked: wheel turning under (share of road speed)', 0.05, 0.9, 0.01);
+    add(g, 'g:FLAT_V', 'Locked: only above (m/s)', 0, 30, 0.5);
+    add(g, 'g:FLAT_FULL', 'Full flat spot at extra patch wear (%)', 0.5, 20, 0.1, 100);
+    add(g, 'g:FLAT_GRIP', 'Grip lost at full flat spot (%)', 0, 10, 0.1, 100);
+    add(g, 'g:FLAT_FZ', 'Load ripple at full flat spot (%)', 0, 30, 0.5, 100);
+    add(g, 'g:FLAT_VIB', 'Steering shake at full flat spot (N m per kingpin)', 0, 100, 1);
     add(g, 'g:GRAIN_LOSS', 'Graining: grip lost at full (share)', 0, 0.3, 0.005);
     add(g, 'g:GRAIN_COLD', 'Graining: starts this far under the window (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:BLISTER_LOSS', 'Blistering: grip lost at full (share)', 0, 0.3, 0.005);
@@ -1556,5 +1605,5 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, hotPress, blanketToCold, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, hotPress, blanketToCold, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, powerFrac, setTyreTemp, freshTyres, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV };
 })(typeof window !== 'undefined' ? window : globalThis);
