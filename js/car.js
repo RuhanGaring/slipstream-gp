@@ -39,6 +39,10 @@
   // (FLAT_KT, N/m: about 3.5 cm more under a corner's static load) and rolls with about four
   // times a racing tyre's resistance.
   let BODY_TILT = 0.6, BUMP = 0.075; // (rad, m: see the vertical model)
+  // (m) the tyre envelops a step in the road (a kerb's edge) over about this much rolling: the road it feels follows
+  // the true one with this distance constant, so the same at any speed (the patch's average of the road texture is
+  // js/tracks.js ROAD). Until 2026-12-13 a 12 ms time filter: 0.8 m of road at 250 km/h, 0.17 m at 50
+  let ROAD_ENV = 0.25;
   let STUB_DROP = 0.07, STUB_K = 4e5, STUB_C = 6e3, STUB_MU = 0.5, FLAT_KT = 7e4, FLAT_ROLL = 0.05;
   // (the earlier tuned car: the default until 2026-12-02, kept as the 'classic' physics; SPEC, the car every
   // planner and tool uses, is now the overhaul, below)
@@ -776,7 +780,8 @@
     steerGeometry(c, sp);
     const aRoad = uT * uT * tr.ddz[i0]; // the road curving up (compression) or away (crest)
     const rcKF = sp.rcF && c.FyAx ? c.FyAx[0] * sp.rcF / sp.trackF : 0, rcKR = sp.rcR && c.FyAx ? c.FyAx[1] * sp.rcR / sp.trackR : 0;
-    const fRoad = Math.min(1, dt / 0.012);
+    // (over distance; at a standstill a slow settle in time, so a car put down somewhere new finds the road)
+    const fRoad = Math.min(1, Math.max(Math.abs(uT) * dt / ROAD_ENV, dt / 0.05));
     for (let k = 0; k < 4; k++) {
       const w = W[k], front = k < 2;
       DZB[k] = c.zh + c.pitch * w.x - c.roll * w.y + (front ? w.jack : 0);
@@ -1304,7 +1309,7 @@
   const GOBJ = { E2, FFBK, MF_X, MF_Y, MF2, TW_COLD, TW_HOT, TW2_COLD, TW2_HOT, BRAKE_E, BRAKE2_E, SURF: SURF_PROPS, ERS: ERS_MODES, CMP: COMPOUNDS };
   const GSCAL = {
     RHO: [() => RHO, v => { RHO = v; }], GRAV: [() => GRAV, v => { GRAV = v; }],
-    BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }],
+    BODY_TILT: [() => BODY_TILT, v => { BODY_TILT = v; }], BUMP: [() => BUMP, v => { BUMP = v; }], ROAD_ENV: [() => ROAD_ENV, v => { ROAD_ENV = v; }],
     STUB_DROP: [() => STUB_DROP, v => { STUB_DROP = v; }], STUB_K: [() => STUB_K, v => { STUB_K = v; }], STUB_C: [() => STUB_C, v => { STUB_C = v; }],
     STUB_MU: [() => STUB_MU, v => { STUB_MU = v; }], FLAT_KT: [() => FLAT_KT, v => { FLAT_KT = v; }], FLAT_ROLL: [() => FLAT_ROLL, v => { FLAT_ROLL = v; }],
     PK_FZ: [() => PK_FZ, v => { PK_FZ = v; }], PK_QA: [() => PK_QA, v => { PK_QA = v; }], PK_QK: [() => PK_QK, v => { PK_QK = v; }],
@@ -1327,7 +1332,7 @@
     if (GSCAL[path]) GSCAL[path][1](v); else { const [o, k] = gPath(path); o[k] = v; }
     if (/^MF/.test(path)) mfBuild();
   }
-  GOBJ.WAKE = WAKE;
+  GOBJ.WAKE = WAKE; GOBJ.ROAD = Tracks.ROAD;
   const TUNE = [];
   {
     const D = 57.29578;
@@ -1447,6 +1452,11 @@
     add(g, 's:rcR', 'Rear roll centre height (mm)', 0, 300, 1, 1000);
     add(g, 'g:BODY_TILT', 'Body tilt limit (deg)', 5, 60, 0.5, D);
     add(g, 'g:BUMP', 'Bump stop: travel past static (mm)', 20, 200, 1, 1000);
+    g = 'Chassis: road texture';
+    add(g, 'g:ROAD.gd', 'Circuit asphalt roughness, ISO 8608 Gd(n0) (10\u207b\u2076 m\u00b3)', 0, 64, 0.1, 1e6);
+    add(g, 'g:ROAD.gdStreet', 'Street circuit roughness, ISO 8608 Gd(n0) (10\u207b\u2076 m\u00b3)', 0, 64, 0.1, 1e6);
+    add(g, 'g:ROAD.patch', 'Tyre contact patch length the texture is averaged over (mm)', 0, 400, 5, 1000);
+    add(g, 'g:ROAD_ENV', 'Tyre envelops a step over (mm of rolling)', 20, 1000, 5, 1000);
     g = 'Chassis: hubs & tyre spring';
     add(g, 's:mHubF', 'Front unsprung mass per corner (kg)', 15, 60, 0.1);
     add(g, 's:mHubR', 'Rear unsprung mass per corner (kg)', 15, 60, 0.1);
