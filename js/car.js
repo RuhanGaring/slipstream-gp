@@ -327,8 +327,14 @@
   // harvests sclipP (W) above sclipV; end-of-straight clipping takes up to eclipP, ramped in at clipRamp (W per s), past the mode's
   // top, the pedal past eclipThr and the charge under eclipSoc; part-throttle charging under partThr of the pedal above
   // partV km/h; lift-off harvest from liftV km/h (full at twice that), eased as the rears use more than 1 - liftSide
-  // sideways; the most regen torque at the axle regenT (Nm); engine braking ebT (Nm at the axle); drive: the
-  // driveline's efficiency.
+  // sideways; the most regen torque at the axle regenT (Nm); engine braking ebT (Nm at the axle, earlier physics);
+  // drive: the driveline's efficiency.
+  // The engine's own drag with the throttle shut (friction and pumping), at the crank: ebC0 + ebC1 per 1000 rpm, so
+  // about 25 Nm at 4000 rpm and 60 at 15000 (an estimate for a 1.6 litre V6, the figures LibreCorsa's 2026 model
+  // uses), times the gear's ratio at the axle: about 450 Nm in 2nd at 10000 rpm, 230 in 8th at 11000 (it was 550
+  // in every gear). Its torque follows the pedal with a lag, iceUp seconds rising (the turbo spooling: there is
+  // no MGU-H from 2026 to spin it up) and iceDn falling, about 80 and 50 ms. The MGU-K cannot cover the rise: at
+  // full pedal it is already at the rules' limit.
   // The 2026 rules on the MGU-K (FIA 2026 F1 Regulations, Section C: Technical; PU Technical Regulations issue 6 of
   // 29 March 2024 numbers them 5.4.6 to 5.4.12 and 5.14.6 to 5.14.9, the merged Section C as C5.2.7 to C5.2.12 and
   // C5.12.4 to C5.12.7):
@@ -355,6 +361,7 @@
   // (resK of the circuit's estimate, tr.brkRem: braking recovers about four fifths of it, E:/f1/env/soc.js).
   const E2 = { otTopV: 355, deployFull: 0.97, otFloor: 0.03, otBand: 0.1, sclipP: 350000, sclipV: 270,
     eclipP: 350000, clipRamp: 500000, resK: 0.8, eclipThr: 0.85, eclipSoc: 0.9, partThr: 0.9, partV: 60, liftV: 40, liftSide: 0.4, regenT: 3600, ebT: 550, drive: 0.93,
+    ebC0: 12.3, ebC1: 3.18, iceUp: 0.08, iceDn: 0.05,
     k1A: 1800, k1B: 5, kKnee: 340, k2A: 6900, k2B: 20, topV: 345, otA: 7100, otB: 20,
     ktMax: 500, kConv: 0.97, ssV: 50, plV: 210, plFlat: 0.95, plStep: 150000, plHold: 1, plRate: 100000, plRateL: 50000, plFree: 100000 };
   // C5.2.8: the most DC power (W) the MGU-K may use to propel the car at a speed (km/h), Overtake or not
@@ -443,7 +450,7 @@
       soc: SOC0, deploy: 0, harvest: 0, overtake: false, tcMod: 1, Fsum: [0, 0], diffLock: 0,
       // (the 2026 rules' state: ssLock 1 from a standing start until ssV, kLvl the power unit's own deployment
       // ceiling (DC W) under the power-limited rules, kHold the 1 s hold of a cut's first step, kCut 1 inside a cut)
-      ssLock: 1, kLvl: 0, kHold: 0, kCut: 0,
+      ssLock: 1, kLvl: 0, kHold: 0, kCut: 0, iceLvl: 0,
       // (kSc: the super-clipping harvest as it ramps in, W; ersSess: the session, for the recharge allowance and
       // Overtake's curve, which is on all the time outside a race, B7.2.3; kVal: what a joule is worth here, s per MJ)
       kSc: 0, ersSess: 0, kVal: 0,
@@ -482,7 +489,7 @@
   function place(c, x, y, h) {
     c.x = x; c.y = y; c.h = h; c.vx = c.vy = c.r = 0; c.u = c.v = c.speed = 0;
     c.steer = 0; c.gear = 1; c.rpm = c.spec.rpmIdle; c.ax = c.ay = 0;
-    c.kLvl = c.kHold = c.kCut = c.kSc = 0; // (ssLock stays as it was: a car recovered onto the road rolling is no standing start)
+    c.kLvl = c.kHold = c.kCut = c.kSc = c.iceLvl = 0; // (ssLock stays as it was: a car recovered onto the road rolling is no standing start)
     c.loc.i = -1;
     for (const w of c.wheels) { w.alpha = 0; w.slide = w.lock = w.spin = 0; w.omega = 0; w.kappa = 0; w.bmod = 1; }
     settle(c);
@@ -545,7 +552,9 @@
     return lim;
   }
 
-  let SHIFT_T = 0.045; // (s: a gear change)
+  // (s: a gear change's torque gap. A seamless-shift box overlaps the gears and cuts drive for 15 to 20 ms
+  // (teams' figures as quoted in LibreCorsa's 2026 model); 45 ms until 2026-12-13)
+  let SHIFT_T = 0.02;
   function shift(c, dir) {
     if (c.shiftT > 0) return;
     if (c.dm && c.dm.stuck) return; // a broken gearbox stays in the gear it has
@@ -757,8 +766,11 @@
     const omegaE = Math.max(rpm, 3000) * 2 * Math.PI / 60, kTorqueW = E2.ktMax * omegaE;
     if (c.ssLock && kmh >= E2.ssV) c.ssLock = 0; // (C5.2.12: deployment from a standing start only from 50 km/h)
     const EM = ERS_MODES[c.ersMode || 0];
+    // (the engine's torque lags the pedal: iceUp rising, iceDn falling; a gearshift's cut is the ignition's, not this)
+    if (c.v2) c.iceLvl += (throttle - c.iceLvl) * Math.min(1, dt / (throttle > c.iceLvl ? E2.iceUp : E2.iceDn));
+    else c.iceLvl = throttle;
     if (c.shiftT <= 0 && throttle > 0) {
-      Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * throttle * (D ? D.power : 1);
+      Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * c.iceLvl * (D ? D.power : 1);
       if (rpm >= sp.rpmLimit) Pice *= 0.05;
       // The power unit's own deployment ceiling (DC W): what the energy management wants of the MGU-K. It meters
       // deployment against the charge left (Overtake opens it up): the driver's energy mode (c.ersMode: ERS_MODES)
@@ -844,7 +856,7 @@
       // (and never past the MGU-K's 500 Nm at the crank, C5.2.11: ktMax through this gear's ratio)
       regenAxleT = Math.min(E2.regenT, E2.ktMax * ratio, want / Math.max(30, omA), Tdem) * U.clamp((omA - 8) / 30, 0, 1);
       regenP = regenAxleT * omA;
-      ebAxleT = E2.ebT * U.clamp(omA / 40, 0, 1);
+      ebAxleT = (c.v2 ? (E2.ebC0 + E2.ebC1 * rpm / 1000) * ratio : E2.ebT) * U.clamp(omA / 40, 0, 1);
       Tengine -= (ebAxleT + regenAxleT) * Math.sign(omAxle);
     }
     if (c.gear < 0) Tengine = -Math.abs(Tengine) * 0.35 * (throttle > 0 ? 1 : 0);
@@ -1317,7 +1329,13 @@
     add(g, 'g:E2.liftV', 'Lift-off harvest: starts at (km/h; full at twice)', 5, 150, 1);
     add(g, 'g:E2.liftSide', 'Lift-off harvest: eased once the rears corner past (1 - this) of grip', 0.05, 1, 0.01);
     add(g, 'g:E2.regenT', 'Most regen torque at the rear axle (Nm)', 500, 8000, 50);
-    add(g, 'g:E2.ebT', 'Engine braking torque at the axle, off throttle (Nm)', 0, 2000, 10);
+    add(g, 'g:E2.ebT', 'Earlier physics: engine braking torque at the axle, off throttle (Nm)', 0, 2000, 10);
+    g = 'Power: engine response';
+    add(g, 'g:E2.ebC0', 'Engine braking at the crank, base (Nm)', 0, 100, 0.5);
+    add(g, 'g:E2.ebC1', 'Engine braking at the crank, per 1000 rpm (Nm)', 0, 15, 0.05);
+    add(g, 'g:E2.iceUp', 'Engine torque lag, pedal going down (ms)', 0, 400, 1, 1000);
+    add(g, 'g:E2.iceDn', 'Engine torque lag, pedal coming up (ms)', 0, 400, 1, 1000);
+    g = 'ERS: charge and deploy logic';
     add(g, 'g:E2.drive', 'Driveline efficiency (share of power reaching the axle)', 0.7, 1, 0.005);
     g = 'ERS rules (FIA 2026)';
     add(g, 'g:E2.k1A', 'Speed curve: power limit k1A - k1B v below the knee (kW at 0 km/h)', 1000, 3000, 10);
