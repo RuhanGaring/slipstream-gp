@@ -1140,8 +1140,8 @@
       if (brk || slower) {
         // distance-aware: red if braking is needed right now
         const dist = k * tr.ds;
-        const need = (v * v - prof[i] * prof[i]) / (2 * 38);
-        col = need > dist - 25 ? 'rgba(255,58,48,0.85)' : 'rgba(255,196,0,0.75)';
+        const need = F1.Raceline.brakeDist(car.spec && car.spec.phys, v, prof[i]);
+        col = need > dist - 10 ? 'rgba(255,58,48,0.85)' : 'rgba(255,196,0,0.75)';
       } else col = mode === 'brake' ? null : 'rgba(64,220,120,0.55)';
       if (!col) { last = null; continue; }
       if (col !== last) { if (last) ctx.stroke(); ctx.beginPath(); ctx.strokeStyle = col; ctx.moveTo(tr.x[i] + tr.nx[i] * tr.line.off[i], tr.y[i] + tr.ny[i] * tr.line.off[i]); last = col; }
@@ -1156,8 +1156,10 @@
       for (const m of marks) {
         const dA = ahead(m.apex);
         if (dA > 330 && ahead(m.exit) > 330) continue;
-        if (m.brake >= 0 && ahead(m.brake) < 330) {
-          const i = m.brake, p = P(i);
+        // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
+        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+        if (bI >= 0 && ahead(bI) < 330 && ahead(bI) < ahead(m.apex)) {
+          const i = bI, p = P(i);
           ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(tr.ty[i], tr.tx[i]));
           ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(-0.75, -2.75, 1.5, 5.5);
           ctx.fillStyle = '#ff3b30'; ctx.fillRect(-0.5, -2.5, 1.0, 5.0);

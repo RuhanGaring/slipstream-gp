@@ -186,6 +186,32 @@
   // The driver's reference points for each corner on a given line and speed plan:
   // where braking starts, where the car turns in, where it clips the apex (closest to
   // the inside edge) and where it runs out to the exit (closest to the outside edge).
+  // The guide drawn for the speed the car really has (2026-12-14). The plan's own approach speed comes from an
+  // acceleration model that runs past the real car (350 km/h at the end of Kestrel's main straight, where the car
+  // makes about 305, the power unit clipping), so a bar fixed where the plan starts braking stood up to 50 m
+  // early. brakeDist: metres to slow from v to vt as the car really brakes in a braking zone (js/ggv.js
+  // brkZone; the AI's table where there is none). liveBar: the red bar for corner mark m, where the braking
+  // curve ahead meets the speed the car will have by then (its speed now, plus what full throttle still adds
+  // on the way, while it is on the throttle).
+  function brakeDist(phys, v, vt) {
+    if (!(v > vt)) return 0;
+    const G2 = F1.GGV, f = G2 && (G2.brkZone || G2.brk);
+    let d = 0;
+    for (let k = 0; k < 8; k++) { const a = v - (v - vt) * k / 8, b = v - (v - vt) * (k + 1) / 8, m = (a + b) / 2, acc = f ? f(phys, m) : 38; d += (a * a - b * b) / (2 * Math.max(5, acc)); }
+    return d;
+  }
+  function liveBar(tr, prof, m, car) {
+    if (m.brake < 0) return -1;
+    const N = tr.N, fwd = (a, b) => ((b - a) % N + N) % N, span = fwd(m.brake, m.minI);
+    const G2 = F1.GGV, phys = car.spec && car.spec.phys, on = car.ctl && car.ctl.throttle > 0.5;
+    const find = vE => { for (let q = 0; q <= span; q++) { const i = (m.brake + q) % N; if (prof[i] <= vE) return i; } return m.minI; };
+    let bar = m.brake;
+    for (let it = 0; it < 2; it++) {
+      const d = fwd(car.loc.i, bar) * tr.ds, acc = on && G2 && G2.acc ? Math.max(0, G2.acc(phys, car.speed)) : 0;
+      bar = find(Math.sqrt(car.speed * car.speed + 2 * acc * Math.min(d, 600)));
+    }
+    return bar;
+  }
   function cornerMarks(tr, line, prof) {
     const N = tr.N, ds = tr.ds, out = [];
     for (const c of cornersOf(tr)) {
@@ -445,7 +471,13 @@
         // above counts all the downforce, but the fixed brake balance runs one axle out of grip first,
         // 36 m/s^2 at 250 km/h against the 53 it promised), scaled by the share of the grip the plan
         // brakes on here and by what the cornering leaves
-        if (ggvOn && aGrip > 0) a = Math.min(a, Math.max(2, F1.GGV.brk(spec.phys, vj) * (left / aGrip) * Math.min(1, muBrk(j) / (spec.mu * MU_G)) + Car.GRAV * grade(j)));
+        if (opt.zone && F1.GGV && F1.GGV.brkZone && aGrip > 0) {
+          // the player's guide (js/game.js guideProfile): the braking the car really makes in a braking zone
+          // (js/ggv.js brkZone, measured), less what the bend takes. The formula above runs about 15 per cent
+          // under it below 200 km/h and far over it above, and the AI's table (brk) was read before the
+          // downforce loads the tyres
+          a = Math.max(2, F1.GGV.brkZone(spec.phys, vj) * (left / aGrip) + Car.GRAV * grade(j));
+        } else if (ggvOn && aGrip > 0) a = Math.min(a, Math.max(2, F1.GGV.brk(spec.phys, vj) * (left / aGrip) * Math.min(1, muBrk(j) / (spec.mu * MU_G)) + Car.GRAV * grade(j)));
         const vn = Math.sqrt(vj * vj + 2 * a * line.dsl[i]);
         if (vn < v[i]) v[i] = vn;
       }
@@ -762,5 +794,5 @@
     return tr;
   }
 
-  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);

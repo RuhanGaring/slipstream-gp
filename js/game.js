@@ -157,6 +157,17 @@
   // ---------- input ----------
   const keys = new Set();
   const inp = { steer: 0, thr: 0, brk: 0 };
+  // the brake key's pedal: full, or with ABS off (and the setting on) let off as the car slows (js/car.js keyBrake)
+  // The racing-line guide's speed plan (the red bar, the braking colour). In sim handling it brakes as the car
+  // really stops in a braking zone (js/ggv.js brkZone) on the full grip the line corners on, not on the AI's
+  // table read before the downforce loads the tyres and its 15 per cent braking margin: the bar stood 20 to 30
+  // per cent of the braking zone early (owner, 2026-12-14)
+  const guideProfile = (race, p, handling) => {
+    const sim = handling !== 'arcade', o = Race.planOpts(race.track, sim, sim ? 1 : 0.94 * 1.12);
+    if (sim) { o.gripB = o.grip; o.zone = true; }
+    return F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o);
+  };
+  const keyBrakeAt = p => (Game.settings.keyBrake !== 'full' && p.assist && !(p.assist.absL > 0) && F1.Car.keyBrake ? F1.Car.keyBrake(p.speed) : 1);
   // Keyboard mapping (Controls > Keyboard). Every action keeps a default key that the game's own
   // code reads; a key the player has moved is translated to that default as it arrives, during
   // a race only (menus always use the keys they show). The arrow keys stay as extra driving keys.
@@ -605,7 +616,7 @@
       const thrK = keys.has('KeyW') || keys.has('ArrowUp'), brkK = keys.has('KeyS') || keys.has('ArrowDown');
       inp.steer = wh.steer;
       inp.thr = Math.max(wh.pedals ? wh.thr : 0, thrK ? 1 : 0, pad && pad.active ? pad.thr : 0);
-      inp.brk = Math.max(wh.pedals ? wh.brk : 0, brkK ? 1 : 0, pad && pad.active ? pad.brk : 0);
+      inp.brk = Math.max(wh.pedals ? wh.brk : 0, brkK ? keyBrakeAt(p) : 0, pad && pad.active ? pad.brk : 0);
       p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
       p.ctl.drs = keys.has('Space') || wh.drs || (pad && pad.drs) || false;
       p.ctl.clutch = wh.clu || 0;
@@ -637,7 +648,10 @@
       inp.steer = F1.Car.keySteer(keySt, st, p.speed, dt, (Game.settings.keySpeed || 1) * (arcade ? 1.1 : 1));
       keySt.src = 'keys';
       inp.thr = U.approach(inp.thr, thrK ? 1 : 0, (thrK ? 6 : 12) * dt);
-      inp.brk = U.approach(inp.brk, brkK ? 1 : 0, (brkK ? 7 : 14) * dt);
+      // (with ABS off the held key lets the pedal off as the car slows, as a driver does: js/car.js keyBrake;
+      // Settings > Controls > Brake key)
+      const kb = brkK ? keyBrakeAt(p) : 0;
+      inp.brk = U.approach(inp.brk, kb, (kb >= inp.brk ? 7 : 14) * dt);
       // the mouse steers unless A / D are held
       if (ms != null && st === 0) { inp.steer = ms; keySt.src = 'mouse'; }
     }
@@ -895,7 +909,7 @@
       const lineMode = race.mode === 'arcade' ? Game.raceDefaults.lineArcade : Game.raceDefaults.lineSim;
       if (!race.assistProf) {
         const handling = race.handling === 'arcade' || race.mode === 'arcade' ? 'arcade' : 'sim';
-        race.assistProf = F1.Raceline.speedProfile(race.track, race.track.line, p.spec, Race.planOpts(race.track, handling !== 'arcade', handling === 'arcade' ? 0.94 * 1.12 : 1));
+        race.assistProf = guideProfile(race, p, handling);
       }
       if (!race.cornerMarks) race.cornerMarks = F1.Raceline.cornerMarks(race.track, race.track.line, race.assistProf);
       assist = { tr: race.track, car: p, mode: lineMode, prof: race.assistProf, marks: race.cornerMarks };
@@ -969,7 +983,7 @@
       // braking cues show the plan the fastest AI really drives
       if (!race.assistProf) {
         const handling = race.handling === 'arcade' || race.mode === 'arcade' ? 'arcade' : 'sim';
-        race.assistProf = F1.Raceline.speedProfile(race.track, race.track.line, p.spec, Race.planOpts(race.track, handling !== 'arcade', handling === 'arcade' ? 0.94 * 1.12 : 1));
+        race.assistProf = guideProfile(race, p, handling);
       }
       if (!race.cornerMarks) race.cornerMarks = F1.Raceline.cornerMarks(race.track, race.track.line, race.assistProf);
       Render.drawAssistLine(ctx, race.track, p, lineMode, race.assistProf, race.cornerMarks);

@@ -755,6 +755,22 @@
   // ratio, so about 2 rad/s at the road wheels; 900 deg/s is a quick driver's hands, LibreCorsa's rack limit)
   const SIN = { rise: 0.22, ret: 0.12, tau: 0.05, slowK: 1.3, fastK: 0.8, slowV: 60, fastV: 200, padTau: 0.045, rot: 360, rimRate: 900 };
   // keys: st {lin, out} carried between steps; key -1, 0 or 1; mul: the player's steering speed setting
+  // The brake key with ABS off (2026-12-14, owner on a keyboard): a key is all or nothing, where a driver
+  // stands on the pedal at the top of the straight and lets it off as the speed, and the downforce with it,
+  // falls. Held, the key follows that: the most pedal that keeps the fronts from locking on a straight (from
+  // E:/f1/env/brkguide: a stop from 330 km/h at each fixed pedal, where a front first locks), set back 25 km/h
+  // for the wheel's lag and to 98.5 per cent (98.5 at the top too). It stops 6 to 7 per cent longer than ABS and never locks on a
+  // straight; braking while turning, on a kerb or a bump, on cold tyres or in the wet still locks them.
+  // km/h, pedal. Below 11 km/h the full pedal, as a stopped car reverses on it.
+  const KEY_BRAKE = [[25,0.443],[69,0.492],[122,0.591],[137,0.64],[156,0.69],[176,0.739],[192,0.788],[207,0.837],[220,0.886],[231,0.936],[241,0.985]];
+  function keyBrake(speed) {
+    const k = speed * 3.6, T = KEY_BRAKE;
+    if (k < 11) return 1;
+    if (k >= T[T.length - 1][0]) return T[T.length - 1][1];
+    if (k <= T[0][0]) return T[0][1];
+    for (let i = 1; i < T.length; i++) if (k < T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (k - T[i - 1][0]) / (T[i][0] - T[i - 1][0]);
+    return 1;
+  }
   function keySteer(st, key, speed, dt, mul) {
     const q = U.smooth(U.clamp((speed * 3.6 - SIN.slowV) / (SIN.fastV - SIN.slowV), 0, 1));
     const k = Math.pow(SIN.slowK, 1 - q) * Math.pow(SIN.fastK, q) * (mul || 1);
@@ -2304,6 +2320,6 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

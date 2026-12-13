@@ -37,7 +37,25 @@ for (const phys of ['v2', 'classic']) {
   };
   const brk = VS.map(v => measure(v, true)), acc = VS.map(v => measure(v, false));
   brk[0] = brk[1]; acc[0] = acc[1];
-  out[phys] = { brk, acc };
+  // (2026-12-14) brk above is read 0.12 s after the car is put down at speed, before its downforce has the tyres
+  // loaded: above 180 km/h it is 20 to 30 per cent short of what the car stops at in a real braking zone. brkZone
+  // is that: a full stop from 360 km/h on the flat pad after a second at speed (as tools/physsuite.js's braking
+  // rigs), ABS on, the mean deceleration in each 5 m/s band. The player's racing-line guide brakes on it; the
+  // AI's plan keeps brk.
+  const flat = require('./flat.js')(F1), DT = 1 / 240, bins = {};
+  F1.Car.place(c, 0, 0, 0); c.vx = c.u = c.speed = 100.5; c.vy = c.v = 0; c.r = 0; c.h = 0; F1.Car.syncWheels(c); c.gear = c.spec.gears.length;
+  c.wheels.forEach(w => { F1.Car.setTyreTemp(w, 98); w.brakeT = 550; }); c.fuel = 40; c.soc = 0.6; c.tcMod = 1;
+  for (let t = 0; t < 1; t += DT) { c.ctl.throttle = 1; c.ctl.brake = 0; c.ctl.steer = 0; c.ctl.steerDirect = 0; F1.Car.step(c, flat, DT); }
+  for (let t = 0; t < 12 && c.speed > 2; t += DT) {
+    const u0 = c.u; c.ctl.throttle = 0; c.ctl.brake = 1; c.ctl.steer = 0; c.ctl.steerDirect = 0; F1.Car.step(c, flat, DT);
+    if (t < 0.15) continue;
+    const b = Math.round(c.speed / 5); (bins[b] = bins[b] || []).push((u0 - c.u) / DT);
+  }
+  const brkZone = VS.map((v, k) => bins[k] ? +(bins[k].reduce((a, b) => a + b) / bins[k].length).toFixed(2) : null);
+  for (let k = 0; k < VS.length; k++) if (brkZone[k] == null && k > 0 && brkZone[k - 1] != null) brkZone[k] = +(brkZone[k - 1] + (brkZone[k - 1] - (brkZone[k - 2] || brkZone[k - 1]))).toFixed(2);
+  if (brkZone[0] == null) brkZone[0] = brkZone[1];
+  out[phys] = { brk, acc, brkZone };
+  console.log(phys, 'brkZone', JSON.stringify(brkZone));
   const sp = c.spec, m = sp.mass + c.fuel, mu = sp.mu * (sp.muX || 1);
   const A0 = mu * 9.81, A1 = (mu * 0.5 * 1.225 * sp.ClA + 0.5 * 1.225 * sp.CdA) / m;
   const tab = F1.Raceline.accelTable ? F1.Raceline.accelTable(sp, sp.mu * 1.0) : null;
@@ -49,14 +67,15 @@ if (process.env.WRITE === '1') {
   fs.writeFileSync(P, `// The car's measured longitudinal limits (tools/ggv.js): full braking and full-throttle acceleration,
 // m/s^2, every 5 m/s from 0 to 100 m/s, straight, tyres and brakes at race temperature, 40 kg of fuel.
 // The AI's speed plan (js/raceline.js) and its stop check (js/ai.js) brake on these instead of the
-// grip-and-downforce formula, which promised 54 m/s^2 at 250 km/h where the car makes 36.
+// grip-and-downforce formula, which promised 54 m/s^2 at 250 km/h where the car makes 36. brkZone is the
+// braking in a real braking zone, after a second at speed (the player's racing-line guide brakes on it).
 (function simModule(G) {
   'use strict';
   (G.F1simMods = G.F1simMods || []).push(simModule); // the race and learning workers rebuild the sim from these
   const F1 = G.F1 = G.F1 || {};
   const T = ${JSON.stringify(out)};
   const at = (a, v) => { const f = Math.max(0, Math.min(a.length - 1.001, v / 5)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); };
-  F1.GGV = { T, step: 5, brk: (phys, v) => at(T[phys === 'v2' ? 'v2' : 'classic'].brk, v), acc: (phys, v) => at(T[phys === 'v2' ? 'v2' : 'classic'].acc, v) };
+  F1.GGV = { T, step: 5, brk: (phys, v) => at(T[phys === 'v2' ? 'v2' : 'classic'].brk, v), brkZone: (phys, v) => { const t = T[phys === 'v2' ? 'v2' : 'classic']; return at(t.brkZone || t.brk, v); }, acc: (phys, v) => at(T[phys === 'v2' ? 'v2' : 'classic'].acc, v) };
 })(typeof window !== 'undefined' ? window : globalThis);
 `);
   console.log('wrote', P);

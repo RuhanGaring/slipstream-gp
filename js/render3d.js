@@ -8112,8 +8112,8 @@ void main() {
       const slower = prof[i] < v - 3;
       let c = null;
       if (brk || slower) {
-        const dist = (k + 3) * tr.ds, need = (v * v - prof[i] * prof[i]) / (2 * 38);
-        c = need > dist - 25 ? ACOL.red : ACOL.amber;
+        const dist = (k + 3) * tr.ds, need = F1.Raceline.brakeDist(car.spec && car.spec.phys, v, prof[i]);
+        c = need > dist - 10 ? ACOL.red : ACOL.amber;
       } else if (mode !== 'brake') c = ACOL.green;
       const off = tr.line.off[i];
       const x = tr.x[i] + tr.nx[i] * off, z = tr.y[i] + tr.ny[i] * off;
@@ -8137,8 +8137,10 @@ void main() {
     for (const m of a.marks) {
       const dA = ahead(m.apex);
       if (dA > 330 && ahead(m.exit) > 330) continue;
-      if (m.brake >= 0 && ahead(m.brake) < 330 && nb < 6) {
-        const mk = fx.marks[nb++], i = m.brake, p = P(i);
+      // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
+      const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+      if (bI >= 0 && ahead(bI) < 330 && ahead(bI) < dA && nb < 6) {
+        const mk = fx.marks[nb++], i = bI, p = P(i);
         mk.visible = true; mk.position.set(p[0], 0.04 + Tracks.surfZ(tr, i, tr.line.off[i]), p[1]); mk.rotation.y = -Math.atan2(tr.ty[i], tr.tx[i]); mk.material.color.set(LINE.brake);
       }
       if (mode !== 'full') continue;
