@@ -3204,8 +3204,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const folds = (side, k, off, steep) => { const sg = side ? 1 : -1; for (let q = -2; q <= 2; q++) { const i = mod(k + q, N), j = mod(i + 1, N), d0 = sg * off(i), d1 = sg * off(j); if (((tr.x[j] + tr.nx[j] * d1 - tr.x[i] - tr.nx[i] * d0) * tr.tx[i] + (tr.y[j] + tr.ny[j] * d1 - tr.y[i] - tr.ny[i] * d0) * tr.ty[i]) < (steep ? 0.25 : 0.08) * tr.ds || (steep && Math.abs(d1 - d0) > 0.3 * tr.ds)) return true; } return false; };
       for (const side of [0, 1]) {
         const sg = side ? 1 : -1, arr = side ? tr.kerbR : tr.kerbL, kw = W2.town ? 1.05 : tr.kerbW;
-        // the apron's section: a lip up from the road, a low crown, a rounded back edge
-        const apron = [[-0.06, 0, 0, 1], [0.02, 0.012, -0.5, 0.86], [0.1, 0.03, -0.35, 0.94], [0.3, 0.052, -0.08, 1], [0.72, 0.056, 0.06, 1], [0.94, 0.03, 0.4, 0.92], [1, 0.002, 0.5, 0.86]];
+        // the apron's section: a painted skin over the kerb's own shape (Tracks.surfZ already carries the physics
+        // kerb, flush at the road, a low crown, eased back down at its outer edge), so what is drawn is exactly
+        // what the car drives on; the normals lean as that shape does. (Until 2026-12-13 a 56 mm block with a lip
+        // was laid on top of the physics kerb as well: about 9 cm tall where the car felt 1 to 3)
+        const apron = [[-0.06, 0, 0, 1], [0.02, 0.001, -0.03, 1], [0.3, 0.002, -0.03, 1], [0.6, 0.002, 0, 1], [0.85, 0.002, 0.04, 1], [1, 0.001, 0.06, 1]];
         // (in a town an apron lies on the inside of a corner along the edge of the racing road, as at
         // a street circuit's apex, whatever the wall behind it does: the wall may stand back across a
         // junction's mouth or close in on it; the outside of a bend has only the kerb at the wall's foot)
@@ -3236,7 +3239,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!W2.town && style !== 'street') {
         const ms = x => Math.round(x / tr.ds), kw = tr.kerbW;
         const row2 = KP.row2 ? KP.row2.map(col) : KC, SC = KP.sausage.map(col);
-        const rowP = [[0, 0, 0, 1], [0.05, 0.03, -0.45, 0.89], [0.25, 0.07, -0.1, 0.99], [0.8, 0.07, 0.1, 0.99], [0.95, 0.03, 0.45, 0.89], [1, 0.002, 0.5, 0.86]];
+        const rowP = [[0, 0, 0, 1], [0.05, 0.02, -0.45, 0.89], [0.25, 0.045, -0.1, 0.99], [0.8, 0.045, 0.1, 0.99], [0.95, 0.02, 0.45, 0.89], [1, 0.002, 0.5, 0.86]]; // (the chicanes' raised second row, 45 mm)
         const sausP = [[0, 0, -1, 0.1], [0.04, 0.05, -0.85, 0.53], [0.22, 0.1, -0.45, 0.89], [0.5, 0.12, 0, 1], [0.78, 0.1, 0.45, 0.89], [0.96, 0.05, 0.85, 0.53], [1, 0, 1, 0.1]];
         const flatP = [[0, 0.002, 0, 1], [1, 0.002, 0, 1]];
         for (const c of cornersOf(tr)) {

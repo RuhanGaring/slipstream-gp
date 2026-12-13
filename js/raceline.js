@@ -703,7 +703,7 @@
       for (let i = 0; i < tr.N; i++) {
         let v = 1e9;
         for (let k = -W; k <= W; k++) v = Math.min(v, tr.prof[(i + k + tr.N) % tr.N]);
-        tr.kerbH[i] = 0.012 + 0.023 * Math.min(1, Math.max(0, (230 - v * 3.6) / 120));
+        tr.kerbH[i] = 0.008 + 0.014 * Math.min(1, Math.max(0, (230 - v * 3.6) / 120)); // (8 mm fast to 22 mm slow; was 12 to 35)
       }
     }
     const bz = brakingZones(tr, tr.prof);
