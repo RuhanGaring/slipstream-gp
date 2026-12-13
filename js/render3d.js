@@ -8203,6 +8203,18 @@ void main() {
     }
     return true;
   }
+  // The player's own shift of the T-cam and the cockpit eye (Settings, Display: camOff), metres in the
+  // car's frame, x forward, y up, z to the right; the point looked at moves with it, so the view keeps its
+  // direction. Saved settings without it, or with a part missing, shift nothing.
+  const _cs = new THREE.Vector3(), _csq = new THREE.Quaternion();
+  function camShift(mode, om) {
+    const gs = F1.Game && F1.Game.settings, v = gs && gs.camOff && gs.camOff[mode];
+    if (!v || !om) return;
+    const x = +v[0] || 0, y = +v[1] || 0, z = +v[2] || 0;
+    if (!x && !y && !z) return;
+    _cs.set(x, y, z).applyQuaternion(om.userData.body.getWorldQuaternion(_csq));
+    camera.position.add(_cs); C.look.add(_cs); camera.lookAt(C.look);
+  }
   function updateCamera(o) {
     const car = o.focus, dt = o.dt || 0.016;
     let mode = o.mode;
@@ -8236,6 +8248,7 @@ void main() {
         bu.tcamLook.getWorldPosition(C.look);
         camera.up.set(0, 1, 0).applyQuaternion(om.userData.body.getWorldQuaternion(new THREE.Quaternion()));
         camera.lookAt(C.look);
+        camShift('tcam', om);
       } else onboard(car, -0.95, 1.22, 30, 0.75);
       setFov(62, dt, true);
     } else if (mode === 'cockpit') {
@@ -8249,6 +8262,7 @@ void main() {
         bu.eyeA.getWorldPosition(camera.position); bu.lookA.getWorldPosition(C.look);
         camera.up.set(0, 1, 0).applyQuaternion(bu.eyeA.getWorldQuaternion(new THREE.Quaternion())).lerp(_worldUp, 0.5).normalize();
         camera.lookAt(C.look);
+        camShift('cockpit', om);
       } else onboard(car, ov ? ov[0] : hm ? 0.3 : 0.24, ov ? ov[1] : hm ? 0.9 : 0.84, 30, ov ? ov[2] : hm ? 0.8 : 0.5);
       setFov(G.__cockpitFov || (hm ? 64 : 74), dt, snap); // a wide onboard lens, about 96 degrees across on 16:9
       const gs = F1.Game && F1.Game.settings;
