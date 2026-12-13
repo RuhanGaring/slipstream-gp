@@ -895,6 +895,7 @@
     if (b.dm && F1.Damage.impact(race, b, best.x, best.y, nx, ny, power * F1.AI.P.hitK, 0.55, -rvx, -rvy)) race.fx.push({ type: 'break', x: best.x, y: best.y, power, car: b });
     if (power > 1.5) {
       race.fx.push({ type: 'car', x: best.x, y: best.y, power, car: a, other: b });
+      if (F1.AI && F1.AI.onContact) F1.AI.onContact(race, a, b, power);
       for (const c of [a, b]) {
         c.contactT = 1;
         if (!c.dm && race.sim && power > 9) {
