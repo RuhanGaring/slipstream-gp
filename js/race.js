@@ -1332,9 +1332,10 @@
     const tr = race.track;
     for (const c of race.cars) {
       c.ambient = 32 - 12 * r;
-      if (!c.loc) { c.wetness = race.wet; continue; }
+      if (!c.loc) { c.wetness = race.wet; c.waterMm = race.wet * WMM; continue; }
       const i = Math.floor(c.loc.s / tr.ds), lo = tr.line ? tr.line.off[((i % tr.N) + tr.N) % tr.N] : 0;
-      c.wetness = wetIdx(waterAt(race, c.loc.s, c.loc.d, lo));
+      c.waterMm = waterAt(race, c.loc.s, c.loc.d, lo); // (mm: the tyres' aquaplaning, js/car.js)
+      c.wetness = wetIdx(c.waterMm);
     }
     // AI: check the tyres every few seconds, so a change in the weather is answered mid-lap
     if (race.sim && race.green && (race.wet > 0.05 || race.rainOn)) for (const c of race.cars) {
@@ -1357,8 +1358,10 @@
     // a downpour soaks the track within a lap: count it as wetter than it is yet
     const w = Math.max(race.wet, race.rain > 0.3 ? Math.min(1, race.rain * 1.15) : 0), id = c.compound.id;
     if (id === 'W') return w < 0.1 ? 'M' : w < 0.42 ? 'I' : null;
-    if (id === 'I') return w > 0.8 ? 'W' : w < 0.08 ? 'M' : null;
-    return w > 0.65 ? 'W' : w > 0.24 ? 'I' : null;
+    // (crossovers from the tyres' aquaplaning, js/car.js: a slick starts to float on straights past about half a
+    // millimetre, an intermediate past about 1.4)
+    if (id === 'I') return w > 0.6 ? 'W' : w < 0.08 ? 'M' : null;
+    return w > 0.65 ? 'W' : w > 0.2 ? 'I' : null;
   }
 
   // a car stopped on the track: bring out the safety car if it is not already out

@@ -383,6 +383,14 @@
     'g:FLAT_GRIP': 'Grip a tyre loses with a full flat spot: the glazed, overheated patch grips less. Stays until the tyres are changed.',
     'g:FLAT_FZ': 'Once a wheel turn, the flat patch comes round and the tyre\u2019s load drops, then returns. This is the size of that load ripple at full severity, felt in the tyre\u2019s grip (the suspension is not shaken).',
     'g:FLAT_VIB': 'Steering shake from a front flat spot at full severity, in newton metres at each kingpin, once per wheel turn (about 30 times a second at 200 km/h). Only felt through force feedback; also given to the rest of the game as the car\u2019s ffbVib.',
+    'g:AQ_V': 'The speed at which each compound\u2019s clearing depth (its aq row) is measured. Slower, the tread has more time and clears more; faster, less.',
+    'g:AQ_EXP': 'How fast the depth a tyre clears falls with speed: 0 none, 1 in inverse proportion. About 0.7: a tyre\u2019s hydroplaning speed rises only with the root of its pressure, and the grooves pump harder at speed.',
+    'g:AQ_ON': 'A tyre starts to ride up on the water once it stands this share of the depth the tread can clear at that speed.',
+    'g:AQ_W': 'How much deeper again the water must be for full aquaplaning: the fade from first slither to the tyre floating.',
+    'g:AQ_LOSS': 'Grip a fully aquaplaning tyre loses. Never all of it: the tyre\u2019s back edge still touches.',
+    'g:AQ_TREAD': 'A worn-out intermediate or full wet clears this much less water, its grooves shallower.',
+    'g:WET_COOL': 'Water on the track cools the tread: its cooling to the air is this many times greater again on a fully wet track. Slicks in the wet go cold and lose grip; rain tyres are made for it.',
+    'g:WET_DRYHEAT': 'An intermediate or full wet on a drying track overheats as its soft tread blocks squirm: this much more heat from sliding when fully dry, fading out by a damp track.',
     'g:WEAR_T_LO': 'The least share of the wear rate a cold tread strip keeps, however far under its window it runs.',
     'g:GRAIN_LOSS': 'Grip lost by a fully grained tyre. Graining comes from sliding on a cold tyre and clears in a couple of laps once warm.',
     'g:GRAIN_COLD': 'How far under its window the tyre must be for sliding to grain it.',
@@ -432,7 +440,8 @@
       topt: 'The centre of this compound\u2019s temperature window (\u00b0C): the core temperature of best grip. A circuit can shift it a step.',
       warm: 'How quickly this compound comes up to temperature.',
       wl: 'Grip this compound loses as the track gets wet, in proportion to the water. Slicks lose a lot; rain tyres little.',
-      wq: 'Extra grip lost with the square of the water (aquaplaning in standing water).' })[m[2]] || '';
+      wq: 'Extra grip lost with the square of the water film on the surface (standing water deep enough to lift the tyre is the aquaplaning row below).',
+      aq: 'How deep the water can stand (mm) before this tyre starts to aquaplane at the clearing speed (300 km/h). Pirelli\u2019s full wet moves about 85 litres a second and the intermediate 30 at that speed, which clears about 3.4 and 1.2 mm; a slick has only the asphalt\u2019s texture, about half a millimetre. Less at higher speed and on a worn rain tyre.' })[m[2]] || '';
     if ((m = /^g:SURF\.(\d)\.(\w+)$/.exec(k))) return ({
       mu: 'Grip of this surface, as a multiplier of the tyre\u2019s grip.',
       roll: 'Rolling resistance on this surface, as a share of the wheel\u2019s load: how hard the surface drags the car back.',

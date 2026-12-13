@@ -293,6 +293,8 @@
   // tyre's load ripples by FLAT_FZ once a turn and each front kingpin shakes by FLAT_VIB N m
   let FLAT_LOCK = 0.35, FLAT_V = 4, FLAT_FULL = 0.03, FLAT_GRIP = 0.02, FLAT_FZ = 0.08, FLAT_VIB = 25;
   const TWO_PI = 2 * Math.PI;
+  // aquaplaning (each compound's aq: the depth cleared at AQ_V) and the water's cooling
+  let AQ_V = 83.3, AQ_EXP = 0.7, AQ_ON = 0.7, AQ_W = 0.8, AQ_LOSS = 0.8, AQ_TREAD = 0.5, WET_COOL = 0.6, WET_DRYHEAT = 0.4;
   // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
   function wearGrip(z) { return z > 0.7 ? 1 - 0.09 * z - 1.4 * (z - 0.7) * (z - 0.7) : 1 - 0.09 * z; }
   let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
@@ -365,11 +367,15 @@
     // wl / wq: grip lost as the track gets wet, linearly and quadratically (aquaplaning). A slick
     // is at its best dry and falls apart in the rain; the intermediate is best on a damp track and
     // the full wet in standing water. wet: 1 marks the rain tyres (they wear fast on a dry track).
-    S: { id: 'S', name: 'SOFT', color: '#ff2d2d', mu: 1.0, wear: 1.7, topt: 98, warm: 1.25, wl: 0.45, wq: 0.2 },
-    M: { id: 'M', name: 'MEDIUM', color: '#ffd400', mu: 0.972, wear: 1.0, topt: 104, warm: 1.0, wl: 0.45, wq: 0.2 },
-    H: { id: 'H', name: 'HARD', color: '#f2f2f2', mu: 0.945, wear: 0.58, topt: 110, warm: 0.8, wl: 0.45, wq: 0.2 },
-    I: { id: 'I', name: 'INTER', color: '#2bd66b', mu: 0.90, wear: 1.15, topt: 78, warm: 1.1, wl: 0.12, wq: 0.12, wet: 1 },
-    W: { id: 'W', name: 'WET', color: '#2b7bff', mu: 0.80, wear: 0.8, topt: 66, warm: 1.1, wl: 0.02, wq: 0.06, wet: 1 },
+    // aq: the water depth (mm) the tread clears at 300 km/h before the tyre starts to ride up on it. Pirelli give
+    // the full wet as moving 85 litres a second and the intermediate 30 at that speed: over a tread about 30 cm
+    // wide at 83 m/s those clear 3.4 and 1.2 mm. A slick has no grooves; the asphalt's own texture drains about
+    // half a millimetre (racing surfaces run about 0.5 to 1 mm of macrotexture).
+    S: { id: 'S', name: 'SOFT', color: '#ff2d2d', mu: 1.0, wear: 1.7, topt: 98, warm: 1.25, wl: 0.45, wq: 0.2, aq: 0.5 },
+    M: { id: 'M', name: 'MEDIUM', color: '#ffd400', mu: 0.972, wear: 1.0, topt: 104, warm: 1.0, wl: 0.45, wq: 0.2, aq: 0.5 },
+    H: { id: 'H', name: 'HARD', color: '#f2f2f2', mu: 0.945, wear: 0.58, topt: 110, warm: 0.8, wl: 0.45, wq: 0.2, aq: 0.5 },
+    I: { id: 'I', name: 'INTER', color: '#2bd66b', mu: 0.90, wear: 1.15, topt: 78, warm: 1.1, wl: 0.12, wq: 0.12, aq: 1.2, wet: 1 },
+    W: { id: 'W', name: 'WET', color: '#2b7bff', mu: 0.80, wear: 0.8, topt: 66, warm: 1.1, wl: 0.02, wq: 0.06, aq: 3.4, wet: 1 },
   };
   // grip multiplier of a compound on a track that is `wet` (0 dry to 1 flooded)
   function wetGrip(cp, wet) { return wet > 0 ? Math.max(0.15, 1 - cp.wl * wet - cp.wq * wet * wet) : 1; }
@@ -401,7 +407,7 @@
       loc: { i: -1, s: 0, d: 0 },
       wheels: [],
       surfMask: 0, onKerb: 0, offTrack: 0, sparks: 0,
-      steerT: 0, ffbN: 0, ffbVib: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
+      waterMm: 0, steerT: 0, ffbN: 0, ffbVib: 0, ffbBuf: new Float32Array(16), // (steering column torque, N m, and the last 16 steps of it: js/ffb.js)
       slipLat: 0, slipLong: 0,
       // vertical model (relative to the road plane under the car)
       zh: 0, zhv: 0, pitch: 0, pitchv: 0, roll: 0, rollv: 0, rhF: spec.rh0F, rhR: spec.rh0R, bottoming: 0,
@@ -863,6 +869,17 @@
         const fP = 1 - 0.003 * (w.press - pOpt) * (w.press - pOpt);
         const wg = wetT > 0 ? wetGrip(cp, wetT) : 1;
         condF = cp.mu * fT * fW * Math.max(0.9, fP) * wg;
+        // Aquaplaning: water deeper than the tread can clear lifts the tyre on a wedge of water. What it clears
+        // falls with speed (the water has less time to get out of the way; AQ_EXP, between no change and the
+        // inverse of speed, as the hydroplaning speed rises only with the root of the tyre pressure), and a rain
+        // tyre's grooves shrink as it wears. Past AQ_ON of that depth grip fades out, AQ_LOSS of it gone at AQ_ON +
+        // AQ_W. (The wl/wq loss above is the thin film on the surface; this is the standing water on top.)
+        if (wetT > 0) {
+          const mm = c.waterMm || wetT * 2.3, v = Math.max(Math.abs(c.u), 10);
+          const cap = (cp.aq || 0.5) * Math.pow(AQ_V / v, AQ_EXP) * (cp.wet ? 1 - AQ_TREAD * w.wear : 1);
+          const x = U.clamp((mm / cap - AQ_ON) / AQ_W, 0, 1);
+          if (x > 0) condF *= 1 - AQ_LOSS * x * x * (3 - 2 * x);
+        }
         // A flat spot (from a lock-up, below): the worn patch's rubber is glazed (FLAT_GRIP of the grip at full
         // severity), and once a turn the shallower patch comes round and the tyre's load drops, then returns
         // (FLAT_FZ of the load, felt in the tyre's force only: the suspension is not shaken). w.flatVib is that
@@ -1051,7 +1068,10 @@
         const pOptW = w.front ? sp.pOptF : sp.pOptR, crown = U.clamp(1 + TREAD_CROWN * (w.press - pOptW), 0.5, 2);
         const g0 = Math.exp(-(b + 1) * (b + 1) / TREAD_SPREAD), g1 = Math.exp(-b * b / TREAD_SPREAD) * crown, g2 = Math.exp(-(b - 1) * (b - 1) / TREAD_SPREAD), gn = 1 / (g0 + g1 + g2);
         tp[0] = g0 * gn; tp[1] = g1 * gn; tp[2] = g2 * gn;
-        const qS = 3 * pSlip * wearK / 4200 * hS * warm, qF = flex * 5e-6 * hK * warm, cool = 0.035 + 0.0013 * speed;
+        // (water on the track cools the tread: WET_COOL more at full wet, the spray and film carrying heat away;
+        // and a rain tyre on a dry track overheats, its soft tread blocks squirming: WET_DRYHEAT more slip heat)
+        const wetC = c.wetness || 0, dryH = c.compound.wet ? 1 + WET_DRYHEAT * Math.pow(Math.max(0, 1 - wetC / 0.4), 2) : 1;
+        const qS = 3 * pSlip * wearK / 4200 * hS * warm * dryH, qF = flex * 5e-6 * hK * warm, cool = (0.035 + 0.0013 * speed) * (1 + WET_COOL * wetC);
         tz[0] = t0 + (qS * tp[0] + qF - cool * (t0 - amb) - 0.9 * (t0 - w.tC) + TREAD_COND * (t1 - t0)) * dt;
         tz[1] = t1 + (qS * tp[1] + qF - cool * (t1 - amb) - 0.9 * (t1 - w.tC) + TREAD_COND * (t0 + t2 - 2 * t1)) * dt;
         tz[2] = t2 + (qS * tp[2] + qF - cool * (t2 - amb) - 0.9 * (t2 - w.tC) + TREAD_COND * (t1 - t2)) * dt;
@@ -1241,6 +1261,8 @@
     TREAD_CROWN: [() => TREAD_CROWN, v => { TREAD_CROWN = v; }], TREAD_COND: [() => TREAD_COND, v => { TREAD_COND = v; }],
     FLAT_LOCK: [() => FLAT_LOCK, v => { FLAT_LOCK = v; }], FLAT_V: [() => FLAT_V, v => { FLAT_V = v; }], FLAT_FULL: [() => FLAT_FULL, v => { FLAT_FULL = v; }],
     FLAT_GRIP: [() => FLAT_GRIP, v => { FLAT_GRIP = v; }], FLAT_FZ: [() => FLAT_FZ, v => { FLAT_FZ = v; }], FLAT_VIB: [() => FLAT_VIB, v => { FLAT_VIB = v; }],
+    AQ_V: [() => AQ_V, v => { AQ_V = v; }], AQ_EXP: [() => AQ_EXP, v => { AQ_EXP = v; }], AQ_ON: [() => AQ_ON, v => { AQ_ON = v; }], AQ_W: [() => AQ_W, v => { AQ_W = v; }],
+    AQ_LOSS: [() => AQ_LOSS, v => { AQ_LOSS = v; }], AQ_TREAD: [() => AQ_TREAD, v => { AQ_TREAD = v; }], WET_COOL: [() => WET_COOL, v => { WET_COOL = v; }], WET_DRYHEAT: [() => WET_DRYHEAT, v => { WET_DRYHEAT = v; }],
     WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
     GRAIN_COLD: [() => GRAIN_COLD, v => { GRAIN_COLD = v; }], BLISTER_HOT: [() => BLISTER_HOT, v => { BLISTER_HOT = v; }],
@@ -1430,6 +1452,15 @@
     add(g, 'g:FLAT_GRIP', 'Grip lost at full flat spot (%)', 0, 10, 0.1, 100);
     add(g, 'g:FLAT_FZ', 'Load ripple at full flat spot (%)', 0, 30, 0.5, 100);
     add(g, 'g:FLAT_VIB', 'Steering shake at full flat spot (N m per kingpin)', 0, 100, 1);
+    g = 'Tyres: aquaplaning & rain';
+    add(g, 'g:AQ_V', 'Compound clearing depths are at (km/h)', 100, 400, 1, 3.6);
+    add(g, 'g:AQ_EXP', 'Clearing falls with speed (power)', 0, 1.5, 0.01);
+    add(g, 'g:AQ_ON', 'Aquaplaning starts at (share of clearing depth)', 0.2, 2, 0.01);
+    add(g, 'g:AQ_W', 'Aquaplaning complete over (share more)', 0.1, 3, 0.01);
+    add(g, 'g:AQ_LOSS', 'Grip lost fully aquaplaning (%)', 0, 100, 1, 100);
+    add(g, 'g:AQ_TREAD', 'Rain tyre clearing lost when worn out (%)', 0, 100, 1, 100);
+    add(g, 'g:WET_COOL', 'Extra tread cooling on a fully wet track (x)', 0, 8, 0.05);
+    add(g, 'g:WET_DRYHEAT', 'Rain tyre on a dry track: extra slip heat (x)', 0, 3, 0.01);
     add(g, 'g:GRAIN_LOSS', 'Graining: grip lost at full (share)', 0, 0.3, 0.005);
     add(g, 'g:GRAIN_COLD', 'Graining: starts this far under the window (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:BLISTER_LOSS', 'Blistering: grip lost at full (share)', 0, 0.3, 0.005);
@@ -1441,7 +1472,8 @@
       add(gg, 'g:CMP.' + id + '.topt', 'Window centre (\u00b0C)', 40, 140, 0.5);
       add(gg, 'g:CMP.' + id + '.warm', 'Warm-up speed (x)', 0.2, 3, 0.01);
       add(gg, 'g:CMP.' + id + '.wl', 'Wet grip loss (linear)', 0, 1, 0.005);
-      add(gg, 'g:CMP.' + id + '.wq', 'Wet grip loss (aquaplaning, squared)', 0, 1, 0.005);
+      add(gg, 'g:CMP.' + id + '.wq', 'Wet grip loss (thin film, squared)', 0, 1, 0.005);
+      add(gg, 'g:CMP.' + id + '.aq', 'Water cleared before aquaplaning (mm)', 0, 6, 0.05);
     }
     const SN = []; for (const k in SURF) SN[SURF[k]] = k.charAt(0) + k.slice(1).toLowerCase();
     SURF_PROPS.forEach((p, i) => {
