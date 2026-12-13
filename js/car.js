@@ -283,6 +283,7 @@
   // about 2 in published passenger and racing tyre fits), it is RELAX_SMALL times the spec's value at small slip,
   // and RELAX_V0 (m/s) keeps a slow wheel's lag finite (as before)
   let RELAX_FZ = 4000, RELAX_PTY2 = 2, RELAX_SMALL = 2, RELAX_V0 = 3;
+  let CAM_V0 = 3; // (m/s: the overhaul's camber thrust fades in over the first CAM_V0 of rolling)
   let TREAD_CAM = 0.16, TREAD_FY = 0.55, TREAD_SPREAD = 0.45;
   let GRAIN_LOSS = 0.07, BLISTER_LOSS = 0.08, GRAIN_COLD = 12, BLISTER_HOT = 26;
 
@@ -858,9 +859,8 @@
       // the outer shoulder under load, so teams run the most negative static camber Pirelli allows; the
       // optimum was -1, which cost the outside front 7 per cent at hairpin lock once caster leaned it)
       const cOpt = w.front ? CAM_OPT_F : CAM_OPT_R;
-      const muY = c.v2 ? mu * camberGrip(w.camber, w.front) : mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
       const muXc = c.v2 ? mu * muLX * (1 - 0.001 * w.camber * w.camber) : mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
-      const Dy = muY * Fz, Dx = muXc * Fz;
+      const Dx = muXc * Fz;
       // this wheel's peak slips at its load (w.kPk and w.aPk are read by ABS, TC and the HUD's slide)
       const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = (sp.alphaPkF ? (w.front ? sp.alphaPkF : sp.alphaPkR) : sp.alphaPk) * peakScale(Fz, sp.pkQA || PK_QA), tPk = Math.tan(aPk);
 
@@ -892,7 +892,24 @@
       const sl1 = 1 - Math.min(1, w.use || 0), sig = Math.max(0.004, sig0 * (xr / (1 + xr * xr)) * ((1 + xr0 * xr0) / xr0) * (1 + (RELAX_SMALL - 1) * sl1 * sl1));
       const alphaKin = Math.atan2(vyw, Math.max(Math.abs(vxw), 2.5));
       w.alpha += (alphaKin - w.alpha) * (1 - Math.exp(-(Math.abs(vxw) + RELAX_V0) * dt / sig));
-      const tanA = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
+      const tanA0 = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
+      // Camber, the overhaul's: what matters is the wheel's lean against the way its side force pushes (the
+      // reference tyre's DCAMBER grip and CAMBER_GAIN thrust are both taken that way). gam: the lean, degrees,
+      // its top toward +y (right) positive; dirF: the side force's direction from the slip, full at a quarter of
+      // the peak slip. A wheel leaning into its force (the loaded outside one, its top toward the corner) gets
+      // camberGrip's gain; the inside wheel, leaning away, gets the loss for the other side, where before every
+      // wheel got the gain of its lean toward the car. On a straight (no side force) the lean gives nothing.
+      // The camber thrust is inside the slip curve, as an equivalent slip angle (the thrust over the cornering
+      // stiffness): it shares the tyre's grip with the slip, and moves the peak to a smaller slip angle on the
+      // side the wheel leans (it was a separate force, faded by hand to nothing at the peak). Faded in over the
+      // first CAM_V0 m/s, so a parked car's wheels do not push against each other.
+      let muY, tanA = tanA0;
+      if (c.v2) {
+        const gam = w.camber * (w.y < 0 ? -1 : 1), dirF = U.clamp(-4 * tanA0 / tPk, -1, 1);
+        muY = mu * camberGrip(-gam * dirF, w.front);
+        tanA = tanA0 - (w.front ? sp.camThrF : sp.camThrR) * (gam / 57.3) * tPk / (muY * MF2_B * MF2.C) * Math.min(1, Math.abs(vxw) / CAM_V0);
+      } else muY = mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
+      const Dy = muY * Fz;
       const vDen = Math.max(Math.abs(vxw), 3);
 
       // wheel spin: drive, brake and tyre torques, solved implicitly (stiff at low speed)
@@ -922,7 +939,8 @@
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
       // per cent per degree, a wide slick's share), fading as the tyre slides. Left and right cancel on a
       // straight; in a corner the loaded outside wheel's lean helps the car turn.
-      fy += (c.v2 ? (w.front ? sp.camThrF : sp.camThrR) : CAMBER_THRUST) * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
+      // (the earlier model's; the overhaul's is inside the slip curve, above)
+      if (!c.v2) fy += CAMBER_THRUST * (w.camber / 57.3) * Fz * Math.sign(w.y) * Math.max(0, 1 - TF[2]);
       // rolling resistance and dirt drag
       fx -= S.roll * Fz * 0.7 * Math.sign(vxw) * Math.min(1, Math.abs(vxw));
       if (S.dig) fy -= S.dig * Fz * U.clamp(vyw / 2, -1, 1);
@@ -1159,7 +1177,7 @@
     HARVEST_LAP: [() => HARVEST_LAP, v => { HARVEST_LAP = v; }], HARVEST_OT: [() => HARVEST_OT, v => { HARVEST_OT = v; }],
     DEPLOY_MIN: [() => DEPLOY_MIN, v => { DEPLOY_MIN = v; }], ETA: [() => ETA, v => { ETA = v; }], LIFT_GRIP: [() => LIFT_GRIP, v => { LIFT_GRIP = v; }],
     SHIFT_T: [() => SHIFT_T, v => { SHIFT_T = v; }], SOC0: [() => SOC0, v => { SOC0 = v; }],
-    P_ATM: [() => P_ATM, v => { P_ATM = v; }], SLIDE_K: [() => SLIDE_K, v => { SLIDE_K = v; }],
+    P_ATM: [() => P_ATM, v => { P_ATM = v; }], CAM_V0: [() => CAM_V0, v => { CAM_V0 = v; }], SLIDE_K: [() => SLIDE_K, v => { SLIDE_K = v; }],
     RELAX_FZ: [() => RELAX_FZ, v => { RELAX_FZ = v; }], RELAX_PTY2: [() => RELAX_PTY2, v => { RELAX_PTY2 = v; }],
     RELAX_SMALL: [() => RELAX_SMALL, v => { RELAX_SMALL = v; }], RELAX_V0: [() => RELAX_V0, v => { RELAX_V0 = v; }],
   };
@@ -1296,6 +1314,7 @@
     add(g, 'g:SLIDE_K', 'Grip lost per m/s of sliding past the peak (per mille)', 0, 10, 0.05, 1000);
     add(g, 's:camThrF', 'Front camber thrust (share of load per rad)', 0, 1, 0.005);
     add(g, 's:camThrR', 'Rear camber thrust (share of load per rad)', 0, 1, 0.005);
+    add(g, 'g:CAM_V0', 'Camber thrust fades in over the first (m/s)', 0.5, 10, 0.1);
     g = 'Tyres: pressure, camber & toe';
     add(g, 's:pColdF', 'Front cold pressure (psi)', 15, 30, 0.1);
     add(g, 's:pColdR', 'Rear cold pressure (psi)', 15, 30, 0.1);
