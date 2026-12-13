@@ -84,7 +84,7 @@
     const a = Math.abs(o), kb = o > 0 ? tr.kerbR[i] : tr.kerbL[i];
     if (!kb) return 1;
     const fo = U.clamp((a + HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1);
-    const h = tr.kerbH ? tr.kerbH[i] / 0.035 : 1;
+    const h = tr.kerbH ? tr.kerbH[i] / 0.022 : 1; // (0.35 to 1 of the tallest, 22 mm: the line keeps its old kerb costs)
     const inside = kap != null && Math.abs(kap) > 1 / 1500 && Math.sign(kap) === Math.sign(o);
     const share = kap == null || Math.abs(kap) <= 1 / 1500 ? 0.5 : inside ? 0.35 : 0.65;
     const loss = 0.1 + 0.06 * h;
