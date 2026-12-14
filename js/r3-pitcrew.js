@@ -43,21 +43,26 @@
   const NQ = []; // (and its wheel-on man)
   ROLES.forEach((R, q) => { if (R.r === 'o') OQ[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)] = q; if (R.r === 'n') NQ[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)] = q; });
 
-  // Parts, each an instanced mesh over every crew. Low-poly but shaped as a person is: a torso wider
-  // at the shoulders than the waist, hips, a rounded helmet with its dark visor, upper arms and
-  // forearms with gloved hands, thighs and shins with boots. Limbs are unit long and hang from their
-  // top (their length is a scale); their widths taper.
-  const PARTS = ['torso', 'pelvis', 'head', 'visor', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'legL', 'legR', 'shinL', 'shinR', 'bootL', 'bootR', 'tyre', 'rim', 'gun', 'jack'];
+  // Parts, each an instanced mesh over every crew. Low-poly but shaped as a person in race overalls
+  // is: a neck and sloping shoulders over a deep chest, the waist narrower, hips; a full-face helmet
+  // (its visor, chin vent and crown stripe drawn by its shader); upper arms and forearms with gloved
+  // hands; loose trouser legs over shaped boots. Limbs are unit long and hang from their top (their
+  // length is a scale); their widths taper.
+  const PARTS = ['torso', 'pelvis', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'legL', 'legR', 'shinL', 'shinR', 'bootL', 'bootR', 'tyre', 'rim', 'gun', 'jack'];
   const SUIT = ['torso', 'pelvis', 'uarmL', 'uarmR', 'farmL', 'farmR', 'legL', 'legR', 'shinL', 'shinR'];
   let S = null; // the lap's crews: { meshes, crews, tr }
   const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), PV = new THREE.Vector3(), SC = new THREE.Vector3();
   const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
   const TYW = []; // per person, where the wheel in their hands is (world), or null
+  // a fixed number 0..1 for any number (each person's build, rhythm and habits)
+  const hsh = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const wrapA0 = a => Math.atan2(Math.sin(a), Math.cos(a));
   // A limb or trunk from y 0 down to -1: an n-sided ring at each [t, width, depth] of its profile (t 0 at
   // the top, 1 at the bottom), smooth shaded, so it reads round in the light at a few dozen triangles.
   function limb(prof, n) {
     const rows = prof.length, pos = [], idx = [];
-    for (const [t, w, d] of prof) for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * Math.PI * 2; pos.push(Math.sin(a) * w / 2, -t, Math.cos(a) * d / 2); }
+    // (a row's fourth value moves it forward: a chest ahead of the back, a thigh's front)
+    for (const [t, w, d, zo] of prof) for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * Math.PI * 2; pos.push(Math.sin(a) * w / 2, -t, Math.cos(a) * d / 2 + (zo || 0)); }
     for (let r = 0; r < rows - 1; r++) for (let k = 0; k < n; k++) { const a = r * n + k, b = r * n + (k + 1) % n, c = a + n, d = b + n; idx.push(a, c, b, b, c, d); }
     // (the ends closed by a fan round a centre point)
     const top = pos.length / 3; pos.push(0, -prof[0][0], 0);
@@ -93,48 +98,177 @@
         }`);
     };
     const rimM = std({ color: '#ffffff', roughness: 0.38, metalness: 0.6 });
-    // (overalls: a chest deeper than the waist and shoulders rounded off at the top; the helmet smooth,
-    // its visor a band wrapped round its front)
-    const torsoG = limb([[0, 0.3, 0.17], [0.08, 0.44, 0.23], [0.3, 0.46, 0.26], [0.65, 0.4, 0.23], [1, 0.35, 0.21]], 8);
-    const pelvisG = limb([[0, 0.35, 0.21], [0.6, 0.36, 0.23], [1, 0.3, 0.2]], 8);
-    const headG = new THREE.SphereGeometry(0.135, 10, 8); headG.scale(1, 1.08, 1.12);
-    const visorG = new THREE.SphereGeometry(0.139, 9, 3, Math.PI / 2 - 0.85, 1.7, 1.25, 0.42); visorG.scale(1, 1.08, 1.12); visorG.translate(0, 0.005, -0.135);
-    const uarmG = limb([[0, 0.1, 0.11], [0.15, 0.115, 0.115], [1, 0.085, 0.09]], 6), farmG = limb([[0, 0.085, 0.09], [0.35, 0.09, 0.09], [1, 0.07, 0.065]], 6);
-    const handG = limb([[0, 0.07, 0.06], [0.5, 0.085, 0.07], [1, 0.06, 0.05]], 6); handG.scale(1, 0.11, 1);
-    const thighG = limb([[0, 0.17, 0.18], [0.25, 0.165, 0.18], [1, 0.12, 0.13]], 7), shinG = limb([[0, 0.12, 0.13], [0.3, 0.125, 0.14], [1, 0.085, 0.095]], 7);
-    const bootG = new THREE.BoxGeometry(0.12, 0.09, 0.27); bootG.translate(0, 0.045, 0.05);
-    const unit = new THREE.BoxGeometry(1, 1, 1);
-    const geo = { torso: torsoG, pelvis: pelvisG, head: headG, visor: visorG, uarmL: uarmG, uarmR: uarmG, farmL: farmG, farmR: farmG, handL: handG, handR: handG, legL: thighG, legR: thighG, shinL: shinG, shinR: shinG, bootL: bootG, bootR: bootG, tyre: tyreG, rim: rimG, gun: unit, jack: unit };
     const n = boxes.length * NPER;
-    // Overalls black, as the teams' are, with lines in the team's colour (the instance colour): down the
-    // outside of each arm and leg and the sides of the body, and a yoke over the shoulders. Drawn by the
-    // surface's own direction and height in the part (its normal and position before placing), so the
-    // lines cost no geometry. kind: 0 limb, 1 torso, 2 hips.
+    // Each person's team accent (the stripes, the helmet's crown stripe), an instanced attribute every
+    // kit part shares, beside the instance colour (the overalls' and helmet's main colour); and on
+    // each limb which side is its outside (-1 left, 1 right, 0 both), for the stripe down it.
+    const kit = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+    const kitG = (g, out) => {
+      if (out != null) g.setAttribute('aOut', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(out), 1));
+      g.setAttribute('aKit', kit); return g;
+    };
+    // Race overalls, loose as the crews' are: a neck inside the helmet, the shoulders sloping out to
+    // the arms, a chest deeper and further forward than the back, the waist in, the seat; sleeves and
+    // trouser legs cut straight and a little baggy, gathered at the cuffs, the legs falling over the
+    // boots.
+    const torsoG = kitG(limb([[-0.1, 0.12, 0.12, 0.01], [0, 0.15, 0.14, 0.01], [0.05, 0.3, 0.19], [0.12, 0.44, 0.24], [0.22, 0.45, 0.27, 0.012], [0.4, 0.42, 0.26, 0.012], [0.62, 0.38, 0.23], [0.82, 0.38, 0.235], [1, 0.36, 0.22]], 12), 0);
+    const pelvisG = kitG(limb([[0, 0.37, 0.23], [0.4, 0.385, 0.25, -0.005], [0.75, 0.37, 0.25, -0.01], [1, 0.31, 0.2]], 10), 0);
+    const UAP = [[0, 0.11, 0.11], [0.12, 0.125, 0.12], [0.45, 0.115, 0.11], [0.85, 0.1, 0.1], [1, 0.095, 0.095]];
+    const FAP = [[0, 0.1, 0.1], [0.25, 0.105, 0.1], [0.8, 0.085, 0.08], [0.88, 0.088, 0.083], [1, 0.075, 0.07]];
+    const THP = [[0, 0.185, 0.19], [0.15, 0.185, 0.195, 0.005], [0.6, 0.16, 0.17, 0.008], [0.9, 0.135, 0.14, 0.006], [1, 0.13, 0.135]];
+    const SHP = [[0, 0.13, 0.135], [0.08, 0.135, 0.145, 0.008], [0.35, 0.135, 0.14], [0.8, 0.125, 0.13], [1, 0.13, 0.14, 0.01]];
+    const uarmGL = kitG(limb(UAP, 8), -1), uarmGR = kitG(limb(UAP, 8), 1), farmGL = kitG(limb(FAP, 8), -1), farmGR = kitG(limb(FAP, 8), 1);
+    const thighGL = kitG(limb(THP, 9), -1), thighGR = kitG(limb(THP, 9), 1), shinGL = kitG(limb(SHP, 9), -1), shinGR = kitG(limb(SHP, 9), 1);
+    // A full-face helmet: rounder than a head, longer front to back, the chin bar forward and the rim
+    // drawn in under the jaw.
+    const headG = new THREE.SphereGeometry(0.14, 16, 12);
+    {
+      const a = headG.attributes.position;
+      for (let k = 0; k < a.count; k++) {
+        let x = a.getX(k) * 0.93, y = a.getY(k) * 1.03, z = a.getZ(k) * 1.1;
+        if (z > 0 && y < 0) z += 0.03 * (-y / 0.144) * (z / 0.154);
+        if (y < -0.1) y = -0.1 + (y + 0.1) * 0.45;
+        a.setXYZ(k, x, y, z);
+      }
+      headG.computeVertexNormals();
+    }
+    kitG(headG);
+    // a glove: the palm wide and flat, the fingers together and curled a little in
+    const handG = limb([[0, 0.07, 0.055], [0.3, 0.092, 0.05, 0.004], [0.7, 0.088, 0.042, 0.01], [1, 0.065, 0.03, 0.018]], 6); handG.scale(1, 0.17, 1);
+    // A boot: a ring lofted from the heel to the toe, its ankle higher than the toe, the sole flat.
+    const bootG = (() => {
+      const R = [[0, 0.085, 0.13], [0.12, 0.096, 0.135], [0.4, 0.1, 0.1], [0.7, 0.102, 0.078], [0.9, 0.088, 0.058], [1, 0.05, 0.036]], L = 0.29;
+      const g = limb(R, 8), a = g.attributes.position;
+      for (let k = 0; k < a.count; k++) {
+        const t = -a.getY(k), x = a.getX(k), h = a.getZ(k);
+        // (each ring's height from its row; the two end centres after the rings)
+        const d = R[k < R.length * 8 ? Math.floor(k / 8) : k === R.length * 8 ? 0 : R.length - 1][2];
+        const yy = (h < 0 ? h * 0.25 : h) + d * 0.125;
+        a.setXYZ(k, x, yy, t * L - 0.09);
+      }
+      g.computeVertexNormals(); return g;
+    })();
+    const unit = new THREE.BoxGeometry(1, 1, 1);
+    // A wheel gun as the crews' are, its nose (the socket) forward along +z, 0.18 m from its middle:
+    // the body in the team's colour (the instance colour), the socket, rear cap, pistol grip, front
+    // handle and the air hose's stub dark. One geometry, its colours by vertex.
+    const gunG = (() => {
+      const parts = [];
+      const add = (g, x, y, z, shade, rx, rz) => { g = g.toNonIndexed(); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); parts.push([g, shade]); };
+      add(new THREE.CylinderGeometry(0.048, 0.052, 0.2, 12), 0, 0, -0.02, 1, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.034, 0.036, 0.1, 12), 0, 0, 0.13, 0.09, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.042, 0.048, 0.04, 12), 0, 0, -0.14, 0.08, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.036, 0.11, 0.046), 0, -0.085, -0.075, 0.07, -0.25);
+      add(new THREE.CylinderGeometry(0.015, 0.015, 0.11, 8), -0.085, 0.015, 0.06, 0.07, 0, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 8), 0, 0, -0.21, 0.06, Math.PI / 2);
+      let n = 0; for (const [g] of parts) n += g.attributes.position.count;
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
+      let o = 0;
+      for (const [g, sh] of parts) { g.computeVertexNormals(); P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.fill(sh, o * 3, (o + g.attributes.position.count) * 3); o += g.attributes.position.count; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+      return g;
+    })();
+    const geo = { torso: torsoG, pelvis: pelvisG, head: headG, uarmL: uarmGL, uarmR: uarmGR, farmL: farmGL, farmR: farmGR, handL: handG, handR: handG, legL: thighGL, legR: thighGR, shinL: shinGL, shinR: shinGR, bootL: bootG, bootR: bootG, tyre: tyreG, rim: rimG, gun: gunG, jack: unit };
+    // The overalls in the team's colour (the instance colour) with its accent (aKit) in stripes down
+    // the outside of each sleeve and leg and the body's sides and over the shoulders, as the crews'
+    // are; the collar, cuffs and belt dark; sponsors' patches in white on the chest, belly, back and
+    // upper arms (blocks of lettering, at this size). All drawn from the surface's place in its part
+    // before placing, so they cost no geometry. kind: T torso, H hips, UA FA arms, TH SH legs.
+    const SUITK = {
+      T: `float bk = step(P.z, -0.05), fr = step(0.05, P.z);
+          col = mix(col, acc, smoothstep(0.965, 0.978, abs(dxz.x)) * step(y, -0.16));
+          col = mix(col, acc, step(0.12, abs(P.x)) * smoothstep(-0.14, -0.13, y) * (1.0 - smoothstep(-0.1, -0.09, y)));
+          col = mix(col, trim, step(-0.035, y));
+          col = mix(col, white, fr * box2(P.xy, vec2(0.06, -0.31), vec2(0.15, -0.23)) * txt);
+          col = mix(col, acc, fr * box2(P.xy, vec2(-0.15, -0.31), vec2(-0.07, -0.21)));
+          col = mix(col, white, fr * box2(P.xy, vec2(-0.13, -0.52), vec2(0.13, -0.43)) * txt);
+          col = mix(col, white, bk * box2(P.xy, vec2(-0.15, -0.24), vec2(0.15, -0.14)) * txt);
+          col = mix(col, trim, fr * step(abs(P.x), 0.004) * step(-0.7, y) * step(y, -0.04));`,
+      H: `col = mix(col, acc, smoothstep(0.95, 0.97, abs(dxz.x)) * step(y, -0.3));
+          float belt = step(-0.3, y);
+          col = mix(col, trim, belt);
+          col = mix(col, vec3(0.55), belt * step(0.05, P.z) * step(abs(P.x), 0.03) * step(y, -0.06));`,
+      UA: `col = mix(col, acc, smoothstep(0.955, 0.97, outS));
+          col = mix(col, white, step(0.35, dxz.x * vOut) * step(0.6, dxz.y) * step(-0.55, y) * step(y, -0.25) * txt);`,
+      FA: `col = mix(col, acc, smoothstep(0.955, 0.97, outS) * step(-0.84, y));
+          col = mix(col, trim, step(y, -0.86));`,
+      TH: `col = mix(col, acc, smoothstep(0.96, 0.975, outS));`,
+      SH: `col = mix(col, acc, smoothstep(0.96, 0.975, outS));
+          col *= mix(0.7, 1.0, step(-0.95, y));`,
+    };
     const suit = kind => {
-      const m = std({ color: '#ffffff', roughness: 0.7 });
-      m.userData.patchKey = 'crewSuit' + kind;
+      const m = std({ color: '#ffffff', roughness: 0.82 });
+      m.userData.patchKey = 'crewKit' + kind;
       m.userData.patchExtra = sh => {
-        const VAR = '#include <common>\nvarying vec3 vSuitP; varying vec3 vSuitN;';
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', VAR)
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSuitP = position; vSuitN = normal;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', VAR)
+        const VAR = '#include <common>\nvarying vec3 vSuitP; varying vec3 vKit; varying float vOut;';
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', VAR + '\nattribute vec3 aKit; attribute float aOut;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSuitP = position; vKit = aKit; vOut = aOut;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', VAR + `
+          float kitH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float box2(vec2 p, vec2 a, vec2 b) { return step(a.x, p.x) * step(p.x, b.x) * step(a.y, p.y) * step(p.y, b.y); }`)
           .replace('#include <color_fragment>', `#include <color_fragment>
           {
-            vec3 sn = normalize(vSuitN);
-            float line = smoothstep(${kind === 2 ? '0.97, 0.985' : '0.88, 0.91'}, abs(sn.x));
-            ${kind === 1 ? 'line = max(line, smoothstep(-0.17, -0.15, vSuitP.y));' : ''}
-            diffuseColor.rgb = mix(vec3(0.022, 0.024, 0.028), diffuseColor.rgb, line);
+            vec3 P = vSuitP; float y = P.y;
+            vec2 dxz = normalize(P.xz + vec2(1e-5, 0.0));
+            float outS = vOut == 0.0 ? abs(dxz.x) : dxz.x * vOut;
+            vec3 col = max(diffuseColor.rgb, vec3(0.012)), acc = vKit, trim = vec3(0.016, 0.017, 0.02), white = vec3(0.82);
+            // (lettering: bold letters, a gap between each, a wider one between words, some letters
+            // with a counter or a bar knocked out of them)
+            vec2 tc = vec2(P.x * 75.0, P.y * 30.0); vec2 lc = floor(tc), lf = fract(tc);
+            float lh = kitH(lc + 3.1);
+            float txt = step(0.16, lf.x) * step(0.14, kitH(vec2(floor(tc.x / 5.0), lc.y)))
+              * (1.0 - step(0.55, lh) * step(0.4, lf.x) * step(lf.x, 0.75) * step(0.35, lf.y) * step(lf.y, 0.65))
+              * (1.0 - step(0.85, lh) * step(0.45, lf.y) * step(lf.y, 0.55));
+            ${SUITK[kind]}
+            // (the folds gathered at the joints a little darker)
+            ${kind === 'T' || kind === 'H' ? '' : 'col *= mix(0.84, 1.0, smoothstep(0.0, 0.1, min(-y, 1.0 + y)));'}
+            diffuseColor.rgb = col;
           }`);
       };
       return m;
     };
-    const mat = std({ color: '#ffffff', roughness: 0.6 }), suitL = suit(0), suitT = suit(1), suitH = suit(2);
-    const dark = std({ color: '#ffffff', roughness: 0.45, metalness: 0.15 });
+    const KITM = { torso: suit('T'), pelvis: suit('H'), uarmL: suit('UA'), farmL: suit('FA'), legL: suit('TH'), shinL: suit('SH') };
+    KITM.uarmR = KITM.uarmL; KITM.farmR = KITM.farmL; KITM.legR = KITM.legL; KITM.shinR = KITM.shinL;
+    // The helmet in the team's colour, glossy, with its accent stripe over the crown, a dark smoked
+    // visor across its face (glassy: smooth, a little metallic), the chin vent below it and the rim.
+    const helmM = std({ color: '#ffffff', roughness: 0.3, metalness: 0.05 });
+    helmM.userData.patchKey = 'crewHelmet';
+    helmM.userData.patchExtra = sh => {
+      const VAR = '#include <common>\nvarying vec3 vHelmP; varying vec3 vKit;';
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', VAR + '\nattribute vec3 aKit;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHelmP = position; vKit = aKit;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', VAR)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 hD = normalize(vHelmP);
+        float hVis = smoothstep(0.36, 0.44, hD.z) * smoothstep(-0.3, -0.24, hD.y) * (1.0 - smoothstep(0.3, 0.36, hD.y + 0.35 * hD.x * hD.x));
+        float hVent = smoothstep(0.7, 0.76, hD.z) * smoothstep(-0.62, -0.58, hD.y) * (1.0 - smoothstep(-0.46, -0.42, hD.y)) * step(abs(hD.x), 0.2);
+        float hStripe = step(abs(vHelmP.x), 0.017) * step(-0.1, hD.y) * step(hD.z, 0.5 - hD.y * 0.2);
+        float hRim = 1.0 - smoothstep(-0.093, -0.088, vHelmP.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vKit, hStripe);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.025), max(hVent, hRim));
+        float hEdge = smoothstep(0.33, 0.36, hD.z) * (1.0 - smoothstep(0.38, 0.4, hD.z)) * smoothstep(-0.32, -0.28, hD.y) * (1.0 - smoothstep(0.34, 0.38, hD.y + 0.35 * hD.x * hD.x));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35), hEdge * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.17, 0.19), hVis);`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, hVis);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 1.0, hVis);');
+    };
+    // boots in a darker shade of the kit, their soles light
+    const bootM = std({ color: '#ffffff', roughness: 0.55 });
+    bootM.userData.patchKey = 'crewBoot';
+    bootM.userData.patchExtra = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBootY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBootY = position.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBootY;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.72), diffuseColor.rgb, smoothstep(0.017, 0.023, vBootY));');
+    };
+    const dark = std({ color: '#ffffff', roughness: 0.5, metalness: 0.15 });
+    const glove = std({ color: '#ffffff', roughness: 0.75 });
+    const gunM = std({ color: '#ffffff', roughness: 0.4, metalness: 0.55, vertexColors: true });
     const meshes = {};
     for (const p of PARTS) {
-      const im = new THREE.InstancedMesh(geo[p], p === 'tyre' ? tyreM : p === 'rim' ? rimM : p === 'torso' ? suitT : p === 'pelvis' ? suitH : SUIT.includes(p) ? suitL : p === 'head' ? mat : dark, n);
+      const im = new THREE.InstancedMesh(geo[p], p === 'tyre' ? tyreM : p === 'rim' ? rimM : KITM[p] || (p === 'head' ? helmM : p === 'bootL' || p === 'bootR' ? bootM : p === 'handL' || p === 'handR' ? glove : p === 'gun' ? gunM : dark), n);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      im.castShadow = p !== 'visor' && p !== 'handL' && p !== 'handR'; im.receiveShadow = true;
+      im.castShadow = p !== 'handL' && p !== 'handR'; im.receiveShadow = true;
       im.userData.cat = 'venue';
       meshes[p] = im;
       root.add(im);
@@ -146,15 +280,17 @@
     for (const p of PARTS) meshes[p].boundingSphere = new THREE.Sphere(V(cx, cy, cz), rad + 30);
     const c = new THREE.Color();
     const crews = boxes.map((b, k) => {
-      // per person: the lines on the overalls and the helmet in the team's colour (its accent where the
-      // colour itself is near black), visor, gloves and boots dark
-      const team = b.team, lum = new THREE.Color(team.base).getHSL({}).l, line = lum < 0.16 ? (team.accent || '#ffffff') : team.base;
+      // per person: overalls and helmet in the team's colour, its accent in the stripes; gloves dark,
+      // boots a darker shade of the kit
+      const team = b.team, main = new THREE.Color(team.base), acc = new THREE.Color(team.accent || '#ffffff');
+      const boot = main.clone().lerp(new THREE.Color('#0e0f11'), 0.55);
       for (let q = 0; q < NPER; q++) {
         const i = k * NPER + q;
-        c.set(line); for (const p of SUIT) meshes[p].setColorAt(i, c);
-        meshes.head.setColorAt(i, c);
-        c.set('#101215'); for (const p of ['visor', 'handL', 'handR', 'bootL', 'bootR', 'jack']) meshes[p].setColorAt(i, c);
-        c.set('#c9ccd0'); meshes.gun.setColorAt(i, c);
+        for (const p of SUIT) meshes[p].setColorAt(i, main);
+        meshes.head.setColorAt(i, main); kit.setXYZ(i, acc.r, acc.g, acc.b);
+        meshes.bootL.setColorAt(i, boot); meshes.bootR.setColorAt(i, boot);
+        c.set('#16181b'); for (const p of ['handL', 'handR', 'jack']) meshes[p].setColorAt(i, c);
+        meshes.gun.setColorAt(i, main);
         c.set('#26292e'); meshes.rim.setColorAt(i, c);
         c.set('#ffd400'); meshes.tyre.setColorAt(i, c);
       }
@@ -162,6 +298,7 @@
       return { k, team, box: b, gy, side: tr.pit.side, state: 'idle', t: 0, w: 0, dirty: true, car: null, cur: [], settling: false };
     });
     for (const p of PARTS) { if (meshes[p].instanceColor) meshes[p].instanceColor.needsUpdate = true; }
+    kit.needsUpdate = true;
     S = { meshes, crews, tr, time: 0, root };
     for (const cr of crews) pose(cr, 0);
     for (const p of PARTS) meshes[p].instanceMatrix.needsUpdate = true;
@@ -183,12 +320,18 @@
     const ms = S.meshes, i = cr.k * NPER + q;
     E.set(0, P.yaw, 0); Q.setFromEuler(E);
     _R.compose(_P.set(P.x, P.y, P.z), Q, SC.set(1, 1, 1));
+    // (each person their own build and rhythm: broader or slighter, thicker or thinner in the limbs;
+    // never taller or shorter, which the legs' and arms' reach is solved for)
+    const bw = 0.93 + 0.13 * hsh(i * 7.13 + 1.37), lt = 0.94 + 0.12 * hsh(i * 7.13 + 2.74);
+    let THK = lt;
     // a part at a pivot (person frame), turned rx about x then rz about z, its length a y scale
     const put = (name, ox, oy, oz, rx, rz, len) => {
       _E2.set(rx, 0, rz); _Q2.setFromEuler(_E2);
-      M5.compose(PV.set(ox, oy, oz), _Q2, SC.set(1, len, 1));
+      M5.compose(PV.set(ox, oy, oz), _Q2, SC.set(THK, len, THK));
       ms[name].setMatrixAt(i, M4.multiplyMatrices(_R, M5));
     };
+    // (and one turned by a quaternion, scaled on each axis)
+    const putQ = (name, o, qq, sx, sy, sz) => { M5.compose(o, qq, SC.set(sx, sy, sz)); ms[name].setMatrixAt(i, M4.multiplyMatrices(_R, M5)); };
     const end = (ox, oy, oz, rx, rz, len) => T(0, -len, 0).applyEuler(_E3.set(rx, 0, rz)).add(T(ox, oy, oz));
     const amp = U.clamp(P.walkAmp || 0, 0, 1), ph = P.walk || 0, spd = P.spd || 0;
     // (nobody walks on their knees: walking stands a person up)
@@ -196,6 +339,17 @@
     const TH = 0.45, SL = 0.47, ANK = 0.06;
     // the body's rise and fall: lowest as the weight passes from one foot to the other
     let hip = 0.95 - 0.44 * c + amp * 0.028 * (Math.cos(2 * (ph - 0.6 * Math.PI)) - 1) / 2 - amp * 0.05 * U.smooth((spd - 2) / 2.5);
+    // Never quite still. Standing, the weight rests on one leg and then the other every several
+    // seconds, the hips moving over the standing leg and the other hip dropping, its knee easing;
+    // and they breathe. Walking, the hips swing over each foot in turn, drop on the side of the
+    // swinging leg and turn with it, the shoulders turning against them.
+    const still = (1 - amp) * (1 - U.smooth(c / 0.3)), tS = S.time;
+    const ws = Math.tanh(2.5 * Math.sin(tS * (0.6 + 0.45 * hsh(i * 3.1 + 0.4)) + hsh(i * 5.7 + 0.9) * 6.28)) * still;
+    const br = Math.sin(tS * (1.45 + 0.5 * hsh(i * 2.3 + 0.2)) + hsh(i * 9.1) * 6.28);
+    const hipX = -0.022 * amp * Math.sin(ph) + 0.03 * ws, roll = 2.2 * hipX, pY = 0.11 * amp * Math.cos(ph);
+    hip -= 0.01 * Math.abs(ws);
+    // (a hip joint, the pelvis turned and tilted)
+    const hj = hx => T(hipX + hx * Math.cos(pY), hip + hx * Math.sin(roll), -hx * Math.sin(pY));
     // Feet where they stand: kneeling, the front knee up and the back knee on the ground; squatting
     // between (the same pose as ever, its feet the targets below)
     const tF0 = -(c * 1.3), kF0 = end(-0.1, hip, 0, tF0, 0, TH);
@@ -222,9 +376,9 @@
         return T(f0.x + (lx - f0.x) * wl, y0 + fw.lift * wl, f0.z + (lz - f0.z) * wl);
       };
       const leg = (nT, nS, nB, hx, f0, u0, kneel) => {
-        const H = T(hx, hip, 0), F = foot(f0, hx, u0);
+        const H = hj(hx), F = foot(f0, hx, u0);
         // (and never further from under the hip than a long stride, whatever the footfalls ask)
-        { const ex = F.x - hx, ez = F.z, el = Math.hypot(ex, ez), mx = 0.7; if (el > mx) { F.x = hx + ex * mx / el; F.z = ez * mx / el; } }
+        { const ex = F.x - H.x, ez = F.z - H.z, el = Math.hypot(ex, ez), mx = 0.7; if (el > mx) { F.x = H.x + ex * mx / el; F.z = H.z + ez * mx / el; } }
         const D = TC(F).sub(H), d = U.clamp(D.length(), 0.05, TH + SL - 0.002); D.normalize();
         // (a foot out of reach is drawn at the end of the straight leg, never the leg stretched to it)
         { const fd = Math.min(F.distanceTo(H), TH + SL); F.copy(H).addScaledVector(D, fd); }
@@ -237,7 +391,7 @@
         put(nS, K.x, K.y, K.z, Math.atan2(-sD.z, -sD.y), Math.asin(U.clamp(sD.x, -1, 1)), sl);
         // (the boot flat on the ground in stance, toe down a little as it swings)
         const toe = F.y - Math.max(f0.y, ANK) > 0.005 ? -0.25 * U.clamp((F.y - Math.max(f0.y, ANK)) / 0.1, 0, 1) : 0;
-        put(nB, F.x, Math.max(0, F.y - ANK), F.z, kneel + toe, 0, 1);
+        THK = 1; put(nB, F.x, Math.max(0, F.y - ANK), F.z, kneel + toe, 0, 1); THK = lt;
       };
       leg('legL', 'shinL', 'bootL', -0.1, fF0, ph, 0);
       leg('legR', 'shinR', 'bootR', 0.1, fB0, ph + Math.PI, sLB0 * 0.85);
@@ -258,14 +412,35 @@
     if (P.tyre && P.tyreW) Wc = toLocal(P.tyreW, _wl);
     else if (P.tyre) Wc = _wl.copy(P.tyreAt || T(0, 1.0, 0.38));
     else if (R0.r === 'o' && atCar && u < 0.17 && hubW) Wc = toLocal(hubW, _wl); // (on the car, about to come off)
+    // (how far the wheel is on its hub: 1 seated, 0 in the hands; a wheel on the car is held there by
+    // its top and its near edge, as the wheel-off man takes hold of it, and the hold moves round to
+    // the tread's sides, the carrying hold, as it comes off; and back as a new one goes on)
+    const hubK = P.lerpG != null ? P.lerpG : R0.r === 'o' && atCar && u < 0.17 && hubW ? 1 : 0;
     if (Wc) {
-      if (Wc.y < TYRE_R + 0.08) { gL = T(Wc.x - 0.15, Wc.y + 0.31, Wc.z - 0.05); gR = T(Wc.x + 0.15, Wc.y + 0.31, Wc.z - 0.05); }
-      else { gL = T(Wc.x - 0.33, Wc.y + 0.05, Wc.z - 0.02); gR = T(Wc.x + 0.33, Wc.y + 0.05, Wc.z - 0.02); }
+      if (Wc.y < TYRE_R + 0.08 && hubK <= 0) { gL = T(Wc.x - 0.15, Wc.y + 0.31, Wc.z - 0.05); gR = T(Wc.x + 0.15, Wc.y + 0.31, Wc.z - 0.05); }
+      else {
+        gL = T(Wc.x - 0.33, Wc.y + 0.05, Wc.z - 0.02); gR = T(Wc.x + 0.33, Wc.y + 0.05, Wc.z - 0.02);
+        if (hubK > 0) {
+          const sg = Wc.x > 0 ? -1 : 1, top = T(Wc.x + sg * 0.14, Wc.y + 0.31, Wc.z - 0.05), edge = T(Wc.x + sg * 0.33, Wc.y + 0.08, Wc.z - 0.07);
+          gL.lerp(sg > 0 ? top : edge, hubK); gR.lerp(sg > 0 ? edge : top, hubK);
+        }
+      }
     }
-    // the gun: nose on the nut (the hub as the car stands), else held ready before the chest
+    // The gun: its nose on the wheel nut, at the hub's outer face (0.17 m out from its middle), else
+    // held ready before the chest. While the wheel is off (the old one pulled out along the axle, the
+    // new one slid on) it is drawn back and up, clear of the axle and the wheels going by, and put on
+    // again to do the new one up.
     let gunC = null;
     if (P.gun) {
-      const tip = atCar && hubW && u < 0.88 ? toLocal(hubW, _gl).add(_gt.set(0, 0, -0.18)) : _gl.set(0.06, 1.02, 0.5);
+      const ret = U.smooth((u - 0.15) / 0.08) * (1 - U.smooth((u - 0.52) / 0.08));
+      // (taken from the chest to the nut and back on a spring, some 0.3 s, lifted a little on the
+      // way over the tyre: put straight there, it leapt onto the wheel the moment the car stopped)
+      const on = atCar && hubW && u < 0.84 ? 1 : 0;
+      { let gk = P.gnK || 0, gv = P.gnV || 0; const nn = DT > 0 ? Math.max(1, Math.ceil(DT / 0.02)) : 0, hh = nn ? DT / nn : 0;
+        if (!nn) { gk = on; gv = 0; } else for (let k = 0; k < nn; k++) { gv += (121 * (on - gk) - 22 * gv) * hh; gk += gv * hh; }
+        P.gnK = gk; P.gnV = gv; }
+      const gk = U.clamp(P.gnK, 0, 1), tip = _gl.set(0.06, 1.02, 0.5);
+      if (hubW && gk > 0) tip.lerp(toLocal(hubW, _gt).add(T(0, 0.26 * ret, -0.17 - 0.4 * ret)), gk).y += 0.12 * Math.sin(Math.PI * gk);
       gunC = TC(tip).add(_gt.set(0, 0, -0.18));
       gR = T(gunC.x + 0.07, gunC.y - 0.07, gunC.z - 0.1); gL = T(gunC.x - 0.07, gunC.y + 0.02, gunC.z + 0.08);
     }
@@ -280,6 +455,14 @@
     }
     if (!gL && atCar && R0.r === 's' && u < 0.92) { gL = T(-0.2, 0.74, 0.46); gR = T(0.2, 0.74, 0.46); }
     if (!gL && atCar && R0.r === 'w' && u > 0.08 && u < 0.72) { gL = T(-0.22, 0.36, 0.4); gR = T(0.22, 0.36, 0.4); }
+    // Standing about with nothing in their hands: hands on the hips, one hand on a hip, or held
+    // together in front (P.idleArm 1..3; 0 the arms hanging), as people stand and wait.
+    const work = !!(gL || gR);
+    if (!gL && !gR && P.idleArm) {
+      const ia = P.idleArm;
+      if (ia === 1 || ia === 3) { gR = T(hipX + 0.21, hip + 0.1, 0.02); if (ia === 1) gL = T(hipX - 0.21, hip + 0.1, 0.02); }
+      else { gL = T(hipX + 0.03, hip + 0.02, 0.2); gR = T(hipX - 0.035, hip + 0.04, 0.21); }
+    }
     // (a signalling arm raised: that hand lets go)
     if ((P.armR || 0) < -0.3) gR = null;
     if ((P.armL || 0) < -0.3) gL = null;
@@ -297,10 +480,22 @@
       (P[kp] || (P[kp] = new THREE.Vector3())).copy(g).add(off);
     };
     hold(gL, 'gpL', 'grL', 'goL', 'gwL'); hold(gR, 'gpR', 'grR', 'goR', 'gwR');
-    // hips, then the torso leaning forward from them, the helmet on top with its visor ahead; bent
-    // further, as far as it must be, for the hands to reach their holds
-    const lean0 = 0.3 * c + (P.lean || 0) * (1 - amp) + amp * (0.05 + 0.12 * U.smooth((spd - 1.5) / 3));
-    const shAt = (ln, sd) => T(sd * 0.235, -0.07 * Math.cos(ln) + 0.6 * Math.cos(ln) + hip + 0.06, -0.07 * Math.sin(ln) + 0.6 * Math.sin(ln));
+    // The spine. The hips tilt with the bend (a third of it) and turn and drop as they walk; the
+    // chest leans forward from them, bends to the side against the hips' drop, and turns: against the
+    // hips as they walk, toward the hands' work, toward where they look. Breathing lifts it a little.
+    // Bent further, as far as it must be, for the hands to reach their holds.
+    const lean0 = 0.3 * c + (P.lean || 0) * (1 - amp) + amp * (0.05 + 0.12 * U.smooth((spd - 1.5) / 3)) + 0.012 * br * still;
+    const busy = work ? Math.max(P.gwL || 0, P.gwR || 0) : 0;
+    let twH = 0;
+    if (busy > 0.01) {
+      const cx = ((P.gpL ? P.gpL.x : 0) + (P.gpR ? P.gpR.x : 0)) / ((P.gpL ? 1 : 0) + (P.gpR ? 1 : 0) || 1) - hipX;
+      const cz = ((P.gpL ? P.gpL.z : 0) + (P.gpR ? P.gpR.z : 0)) / ((P.gpL ? 1 : 0) + (P.gpR ? 1 : 0) || 1);
+      twH = U.clamp(Math.atan2(cx, Math.max(0.15, cz)) * 0.45, -0.3, 0.3);
+    }
+    const twL = U.clamp(wrapA0(P.lkY || 0) * 0.35, -0.38, 0.38);
+    const tw = -pY * 1.25 + twL * (1 - busy) + twH * busy, sb = -0.55 * roll;
+    const base = T(hipX, hip + 0.06, 0);
+    const shAt = (ln, sd) => { _Q2.setFromEuler(_E3.set(ln, tw, sb, 'XYZ')); return T(sd * 0.235 * bw, 0.53, 0).applyQuaternion(_Q2).add(base); };
     let leanN = lean0;
     if (P.gpL || P.gpR) {
       // (the least bend that reaches, found to a hundredth of a radian, so it moves smoothly as the
@@ -318,26 +513,46 @@
     // (the bend, likewise: a jump in it fades out rather than snapping the back)
     if (P.lnRaw != null && Math.abs(lean - P.lnRaw) > 0.06) P.lnOff = (P.lnOff || 0) + P.lnRaw - lean;
     P.lnOff = (P.lnOff || 0) * fadeK; P.lnRaw = lean; lean += P.lnOff;
-    put('pelvis', 0, hip + 0.12, 0, 0, 0, 0.2);
-    E.set(lean, 0, 0); Q.setFromEuler(E);
-    const top = T(0, 0.6, 0).applyQuaternion(Q).add(T(0, hip + 0.06, 0));
-    put('torso', top.x, top.y, top.z, lean, 0, 0.58);
-    const hl = lean * 0.55, hc = T(0, 0.19, 0.01).applyEuler(_E3.set(hl, 0, 0)).add(top);
-    _E2.set(hl, 0, 0); _Q2.setFromEuler(_E2);
-    ms.head.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(hc, _Q2, SC.set(1, 1, 1))));
-    const vc = T(0, -0.005, 0.135).applyEuler(_E3.set(hl, 0, 0)).add(hc);
-    ms.visor.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(vc, _Q2, SC.set(1, 1, 1))));
+    _Q2.setFromEuler(_E3.set(0.3 * lean, pY, roll, 'YXZ'));
+    putQ('pelvis', T(hipX, hip + 0.12, 0), _Q2, bw, 0.2, bw);
+    Q.setFromEuler(_E3.set(lean, tw, sb, 'XYZ'));
+    const top = T(0, 0.6 + 0.004 * br * still, 0).applyQuaternion(Q).add(base);
+    putQ('torso', top, Q, bw, 0.58, bw * (1 + 0.012 * br * still));
+    // The head on its neck: looking where there is something to see (P.look: the hub they work at,
+    // the car coming in, the lane, a team-mate), else ahead as the chest faces, a little down as it
+    // bends. It turns quickly and settles (a spring), within a neck's reach of the chest.
+    const nk = T(0, 0.05, 0.01).applyQuaternion(Q).add(top);
+    let hyD = tw, hpD = lean * 0.55;
+    if (P.look) {
+      const L = toLocal(P.look, _gt), dx = L.x - nk.x, dy = L.y - nk.y - 0.12, dz = L.z - nk.z;
+      hyD = tw + U.clamp(wrapA0(Math.atan2(dx, dz) - tw), -1.15, 1.15);
+      hpD = U.clamp(Math.atan2(-dy, Math.hypot(dx, dz)), -0.45, 0.95);
+      hpD = U.clamp(hpD, lean - 1.15, lean + 0.45);
+    }
+    {
+      const nn = DT > 0 ? Math.max(1, Math.ceil(DT / 0.02)) : 0, hh = nn ? DT / nn : 0, wk = 13 + 4 * hsh(i * 4.4);
+      if (!nn || P.lkY == null) { P.lkY = hyD; P.lkP = hpD; P.lkYv = P.lkPv = 0; }
+      else for (let k = 0; k < nn; k++) {
+        P.lkYv += (wk * wk * wrapA0(hyD - P.lkY) - 2 * wk * P.lkYv) * hh; P.lkY += P.lkYv * hh;
+        P.lkPv += (wk * wk * (hpD - P.lkP) - 2 * wk * P.lkPv) * hh; P.lkP += P.lkPv * hh;
+      }
+    }
+    _Q2.setFromEuler(_E3.set(P.lkP, P.lkY, 0, 'YXZ'));
+    const hc = T(0, 0.135, 0.012).applyQuaternion(_Q2).add(nk);
+    putQ('head', hc, _Q2, 1, 1, 1);
     // Arms: hanging and swinging as they walk, or reaching their holds (shoulder to elbow to wrist, the
     // elbows down and out); the change between eased, so a hand comes to its hold and leaves it.
     const UA = 0.3, FA = 0.28;
     const dirOf = (rx, rz) => T(Math.sin(rz), -Math.cos(rz) * Math.cos(rx), -Math.cos(rz) * Math.sin(rx));
     const put2 = (name, o, d, len) => put(name, o.x, o.y, o.z, Math.atan2(-d.z, -d.y), Math.asin(U.clamp(d.x, -1, 1)), len);
     const arm = (side, name1, name2, nameH, raise, gw, gp) => {
-      const sh = T(side * 0.235, -0.07, 0).applyQuaternion(Q).add(top);
+      const sh = T(side * 0.235 * bw, -0.07, 0).applyQuaternion(Q).add(top);
       const up = raise < -0.3;
+      // (hanging, a little out from the body; the elbow bending as the arm swings forward, and bent
+      // to a right angle running)
       const sA = up ? raise : -(0.15 + lean * 0.6) + side * sw * 0.55 + (raise || 0);
-      const eA = up ? -0.15 : -0.3;
-      let dU = dirOf(sA, side * -0.1), dF = dirOf(sA + eA, side * -0.05);
+      const eA = up ? -0.15 : -0.22 - 0.55 * U.clamp(-(sA + 0.05), 0, 0.9) - 0.75 * amp * U.smooth((spd - 2.5) / 1.5);
+      let dU = dirOf(sA, side * 0.1), dF = dirOf(sA + eA, side * 0.05);
       if (gw > 0.001 && gp) {
         const D = TC(gp).sub(sh), dl = D.length(), d = U.clamp(dl, 0.05, UA + FA - 0.002); D.normalize();
         const a = Math.acos(U.clamp((UA * UA + d * d - FA * FA) / (2 * UA * d), -1, 1));
@@ -368,7 +583,7 @@
     if (P.tyre) (TYW[i] || (TYW[i] = new THREE.Vector3())).setFromMatrixPosition(M4); else TYW[i] = null;
     const tyM = P.tyre && !P.carried && !(cr.cl && (ROLES[q].r === 'o' || ROLES[q].r === 'n')) ? M4 : HIDE;
     ms.tyre.setMatrixAt(i, tyM); ms.rim.setMatrixAt(i, tyM);
-    if (gunC) ms.gun.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(gunC, _Q2.identity(), SC.set(0.1, 0.15, 0.36))));
+    if (gunC) ms.gun.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(gunC, _Q2.identity(), SC.set(1, 1, 1))));
     else ms.gun.setMatrixAt(i, HIDE);
     if (jC) {
       _Q2.setFromUnitVectors(_gt.set(0, 0, 1), jD);
@@ -408,9 +623,10 @@
   function planOf(cr, q, gun, jack, tyre) {
     const L = cr._P || (cr._P = []);
     let P = L[q];
-    if (!P) P = L[q] = { crouch: 0, arms: 0, yaw: 0, gun: false, jack: null, tyre: false, lean: undefined, armR: undefined, tyreAt: undefined, lerpT: undefined, carried: undefined, x: 0.5, y: 0.5, z: 0.5, away: undefined, tyreW: undefined, _ta: new THREE.Vector3(), _lt: { from: '', f: 0.5 }, _hw: new THREE.Vector3(), _tw: new THREE.Vector3(), _ax: new THREE.Vector3() };
+    if (!P) P = L[q] = { crouch: 0, arms: 0, yaw: 0, gun: false, jack: null, tyre: false, lean: undefined, armR: undefined, tyreAt: undefined, lerpT: undefined, carried: undefined, x: 0.5, y: 0.5, z: 0.5, away: undefined, tyreW: undefined, _ta: new THREE.Vector3(), _lt: { from: '', f: 0.5 }, _hw: new THREE.Vector3(), _tw: new THREE.Vector3(), _ax: new THREE.Vector3(), _lk: new THREE.Vector3(), look: null, idleArm: 0 };
     P.crouch = 0; P.arms = 0; P.yaw = 0; P.gun = gun; P.jack = jack; P.tyre = tyre;
     P.lean = undefined; P.armR = undefined; P.tyreAt = undefined; P.lerpT = undefined; P.carried = undefined; P.away = undefined; P.tyreW = undefined;
+    P.look = null; P.idleArm = 0; P._hub = null; P._out = null;
     return P;
   }
   function lerpOf(P, from, f) { const o = P._lt; o.from = from; o.f = f; return o; }
@@ -474,7 +690,9 @@
       const R = ROLES[q];
       // where this person is: their place at the car (lx, ly, in the car's frame F) and their place in
       // the garage's mouth (the box's frame), in between by cr.w (0 waiting .. 1 at the car)
-      const wa = waitAt(cr, q), w = U.smooth(U.clamp(cr.w, 0, 1));
+      // (each sets off and arrives in their own time, not the crew as one block)
+      const wa0 = 0.12 * hsh(cr.k * 31 + q * 3.1), wb0 = 0.12 * hsh(cr.k * 17 + q * 5.3);
+      const wa = waitAt(cr, q), w = U.smooth(U.clamp((cr.w - wa0) / (1 - wa0 - wb0), 0, 1));
       let lx = R.x, ly = R.gs ? R.y * cr.side : R.y;
       const P = planOf(cr, q, R.r === 'g', R.r === 'j' ? 0 : null, R.r === 'n' && st === 'ready');
       // facing: toward the lane while waiting, their role's way at the box
@@ -492,6 +710,8 @@
           P.crouch = 0.75; P.arms = 0.95;
           const off = U.smooth((s - 0.17) / 0.12);
           if (st === 'stop' && s > 0.17 && s < 0.55) P.carried = true;
+          // (in to the wheel as the gun comes on, close enough to take hold of it, then back with it)
+          if (st === 'stop') { const inK = U.smooth((s - 0.03) / 0.1) * (1 - off); lx -= 0.12 * inK; ly -= R.corner[1] * 0.2 * inK; }
           if (s > 0.17) { P.tyre = true; P.tyreAt = P._ta.set(0, 1.0, 0.38); ly += R.corner[1] * 0.75 * off; lx += 0.25 * off; if (st === 'stop') P.lerpT = lerpOf(P, 'hub', U.smooth((s - 0.17) / 0.13)); }
         } else if (R.r === 'n') {
           // the new wheel held upright at hub height, slid onto the hub (0.4..0.55)
@@ -515,7 +735,7 @@
         else if (R.r === 'c') { P.arms = 0.15; if (st === 'stop' && s > 0.93) P.armR = -2.4 * U.smooth((s - 0.93) / 0.05); }
       } else if (st === 'release') {
         // stepping back from the car as it goes
-        const back = U.smooth(cr.t / 0.6);
+        const back = U.smooth((cr.t - 0.22 * hsh(cr.k * 13 + q * 2.9)) / 0.6);
         // (everyone at least 1.8 m out from the car's axis, the old wheels carried back with them)
         const sg = Math.sign(R.y || cr.side);
         ly += sg * Math.max(0, (sg === -cr.side ? 2.5 : 1.9) - Math.abs(R.y)) * back; if (R.r === 'j') lx += (R.front ? 0 : -1) * back, ly += R.front ? cr.side * 1.5 : 0;
@@ -523,7 +743,7 @@
       } else if (st === 'back' && R.r === 'o') {
         // (the old wheels carried back to the garage)
         P.tyre = true; P.tyreAt = P._ta.set(0, 1.0, 0.38);
-        P.crouch = R.r === 'g' ? 1 - back : 0; P.gun = R.r === 'g'; P.arms = 0.3;
+        P.crouch = 0; P.arms = 0.3;
       }
       // Waiting in the garage the wheel-on men stand with their new wheels, upright on the floor in
       // front of them, hands on top (and the wheel-off men with the old ones they brought back); they lift
@@ -536,7 +756,9 @@
       if (st === 'ready' || st === 'stop') {
         const back = st === 'ready' ? 1 : 1 - U.smooth(u / 0.08);
         if (back > 0) {
-          if (Math.abs(ly) > 0.6 && R.r !== 'c') ly += Math.sign(ly) * 0.55 * back;
+          // (the wheel men only a short step back: crouched at their wheels as it stops, as the real
+          // ones are, not still walking in when the wheel should be in their hands)
+          if (Math.abs(ly) > 0.6 && R.r !== 'c') ly += Math.sign(ly) * (R.r === 'g' || R.r === 'o' || R.r === 'n' ? 0.3 : 0.55) * back;
           if (lx > 2.3 && R.r !== 'c') lx += 0.8 * back;
         }
       }
@@ -570,33 +792,53 @@
         }
       }
       // (walking: facing the way they go)
-      if (cr.moving && Math.hypot(ax - bx, az - bz) > 0.3) yaw = Math.atan2((az - bz) * cr.dir, (ax - bx) * cr.dir) - F.h;
+      if (cr.moving && w > 0 && w < 1 && Math.hypot(ax - bx, az - bz) > 0.3) yaw = Math.atan2((az - bz) * cr.dir, (ax - bx) * cr.dir) - F.h;
       // (a wheel carried at the waist, lower and further out as they crouch over their work)
       // (the crouch as it is: walking stands a person up)
       const cE = (P.crouch || 0) * (1 - ((cr.cur[q] && cr.cur[q].up) || 0));
       if (P.tyre && P.tyreAt && P.tyreAt.y > 0.9) P.tyreAt.set(0, 1.0 - 0.5 * cE, 0.38 + 0.15 * cE);
+      // Where they look. At their work through the stop (the hub, the car's nose or tail, its wing);
+      // at the car as it comes in and as it goes; the release controller up the lane for traffic.
+      // Waiting, now and then up the lane, down it, at a team-mate or nowhere in particular, each on
+      // their own few-second rhythm; and their hands, now on the hips, now held in front.
+      {
+        const lk = P._lk, gy = cr.gy, car = cr.car, dd = car && SET.get(car);
+        const look = (x, y, z) => { P.look = lk.set(x, y, z); };
+        const atF = (lx2, ly2, h) => look(twX(F, lx2, ly2), gy + h, twY(F, lx2, ly2));
+        const atCarNow = h => { if (car && car.x != null) look(dd ? dd.x : car.x, gy + h, dd ? dd.y : car.y); };
+        const slot = Math.floor(S.time / (2.6 + 2.4 * hsh(cr.k * 7 + q)) + hsh(q * 1.9 + cr.k)), gr = hsh(slot * 3.7 + q * 1.31 + cr.k * 0.77);
+        const hubs = car && HUBS.get(car), hub = R.corner && hubs && hubs[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)];
+        if (st === 'stop') {
+          if (hub && (R.r === 'g' || R.r === 'o' || R.r === 'n') && u < 0.86) look(hub.x, hub.y, hub.z);
+          else if (R.r === 'j') atF(R.front ? 2.9 : -2.5, 0, 0.35);
+          else if (R.r === 's') atF(0.3, 0, 0.75);
+          else if (R.r === 'w') atF(2.75, ly * 0.45, 0.3);
+          else if (R.r === 'c') { if (u < 0.55 || u > 0.85) look(twX(BF, -28, -cr.side * 3), gy + 1, twY(BF, -28, -cr.side * 3)); else atF(0, 0, 0.8); }
+          else atF(0, 0, 0.7);
+        } else if (st === 'ready') {
+          if (car && car.inPit) atCarNow(0.6); else look(twX(BF, -30 - 20 * gr, -cr.side * 3), gy + 1, twY(BF, -30 - 20 * gr, -cr.side * 3));
+        } else if (st === 'release') atCarNow(0.6);
+        else if (st === 'idle' && w < 0.02) {
+          if (gr < 0.3) look(twX(BF, -25 - 30 * gr, -cr.side * 3), gy + 1.1, twY(BF, -25 - 30 * gr, -cr.side * 3));
+          else if (gr < 0.42) look(twX(BF, 25, -cr.side * 3), gy + 1.1, twY(BF, 25, -cr.side * 3));
+          else if (gr < 0.72) { const o = cr.cur[(q + 1 + Math.floor(gr * 11)) % NPER]; if (o && o.x != null) look(o.x, gy + 1.55, o.z); }
+          if ((R.r === 's' || R.r === 'w' || R.r === 'c' || R.r === 'o' && !P.tyre) && !P.tyre) {
+            const ha = hsh(Math.floor(S.time / (7 + 6 * hsh(q + cr.k * 5))) * 2.3 + q * 0.7 + cr.k);
+            P.idleArm = ha < 0.35 ? 0 : ha < 0.6 ? 1 : ha < 0.8 ? 2 : 3;
+          }
+        }
+      }
       // three's y rotation: local +z to (sin, cos); a person faces local +z
       const hW = F.h + yaw;
       P.yaw = Math.PI / 2 - hW;
       // a wheel on its way between the car's hub and the hands (the car's own wheel is hidden
-      // meanwhile, wheels() below): the hub of this corner as the car is drawn
+      // meanwhile, wheels() below): the hub of this corner as the car is drawn. Its path is worked
+      // out below, once the body has moved this frame: from the hands as they really are, never from
+      // where the body is headed (which it reaches some 0.3 s later on its spring: a path to there ran
+      // the wheel off ahead of the man pulling it, his hands chasing it).
       if (P.lerpT && R.corner) {
-        const hubs = cr.car && HUBS.get(cr.car), hub = hubs && hubs[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)];
-        if (hub) {
-          const cz = 0.38 + 0.15 * cE, cyy = 1.0 - 0.5 * cE;
-          const hw = P._hw.set(P.x + Math.sin(P.yaw) * cz, P.y + cyy, P.z + Math.cos(P.yaw) * cz), f = P.lerpT.f;
-          // A wheel goes on and off along its axle, as a real one slides over the hub: brought square
-          // to a point on the axle line just outboard of the hub (AXLE_OUT), then pushed straight in;
-          // taken off, pulled straight out to that point first, then carried away. (g: 0 in the hands,
-          // 1 seated on the hub.)
-          const out = hubs.out && hubs.out[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)];
-          const g = P.lerpT.from === 'hub' ? 1 - f : f;
-          if (out) {
-            const A = P._ax.copy(out).multiplyScalar(AXLE_OUT).add(hub);
-            if (g < AXLE_G) P.tyreW = P._tw.copy(hw).lerp(A, U.smooth(g / AXLE_G));
-            else P.tyreW = P._tw.copy(A).lerp(hub, U.smooth((g - AXLE_G) / (1 - AXLE_G)));
-          } else P.tyreW = P._tw.copy(hw).lerp(hub, g);
-        }
+        const hubs = cr.car && HUBS.get(cr.car), ci = (R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0), hub = hubs && hubs[ci];
+        if (hub) { P._hub = hub; P._out = hubs.out && hubs.out[ci]; P.tyreW = P._tw; }
       }
       // Every change of plan eased, never jumped to: the frame moving from the painted box to where
       // the car really stopped, everyone standing up at the release, the step back, the walk home.
@@ -616,7 +858,7 @@
       const ox = C.x, oz = C.z;
       if (!n) { C.x = P.x; C.z = P.z; C.mvx = C.mvz = 0; }
       else for (let i = 0; i < n; i++) {
-        const w = P.away ? 12 : 7; // (quicker out of a car's way)
+        const w = P.away ? 12 : st === 'stop' ? 11 : 7; // (quicker out of a car's way, and into place at a stopped car)
         let ax = w * w * (P.x - C.x) - 2 * w * (C.mvx || 0), az = w * w * (P.z - C.z) - 2 * w * (C.mvz || 0);
         const al = Math.hypot(ax, az); if (al > 7) { ax *= 7 / al; az *= 7 / al; }
         let vx = (C.mvx || 0) + ax * h, vz = (C.mvz || 0) + az * h;
@@ -637,7 +879,7 @@
         C.vx = (C.vx || 0) + (vx - (C.vx || 0)) * kv; C.vz = (C.vz || 0) + (vz - (C.vz || 0)) * kv;
       }
       C.spd = Math.hypot(C.vx || 0, C.vz || 0);
-      const stepL = U.clamp(0.3 + 0.18 * C.spd, 0.3, 0.75);
+      const stepL = U.clamp(0.3 + 0.18 * C.spd, 0.3, 0.75) * (0.93 + 0.14 * hsh(cr.k * NPER + q + 0.5));
       // (come to a stop with a foot still out: one more step or two, in place, to bring it under)
       const dW = Math.hypot(C.x - ox, C.z - oz) / (2 * stepL) * 2 * Math.PI;
       C.walk = (C.walk == null ? q * 0.9 : C.walk) + (C.far && (P.crouch || 0) < 0.3 ? Math.max(dW, dt * 2 * Math.PI * 0.9) : dW);
@@ -645,13 +887,29 @@
       // (getting up off a knee to walk, or down onto it, takes a person a good part of a second)
       C.up = C.up == null ? C.walkAmp || 0 : C.up + ((C.walkAmp || 0) - C.up) * (dt > 0 ? 1 - Math.exp(-dt / 0.22) : 1);
       C.walkAmp += (Math.max(U.smooth((C.spd - 0.12) / 0.45), C.far && (P.crouch || 0) < 0.3 ? 0.6 : 0) - C.walkAmp) * (dt > 0 ? 1 - Math.exp(-dt / 0.12) : 1);
+      // (the wheel between hub and hands: from the hands' place on the body as drawn now)
+      if (P.tyreW && P._hub) {
+        const cEc = U.clamp(C.crouch || 0, 0, 1) * (1 - (C.up || 0)), cz = 0.38 + 0.15 * cEc, cyy = 1.0 - 0.5 * cEc;
+        const hw = P._hw.set(C.x + Math.sin(C.yaw) * cz, C.y + cyy, C.z + Math.cos(C.yaw) * cz), hub = P._hub, out = P._out, f = P.lerpT.f;
+        // A wheel goes on and off along its axle, as a real one slides over the hub: brought square
+        // to a point on the axle line just outboard of the hub (AXLE_OUT), then pushed straight in;
+        // taken off, pulled straight out to that point first, then carried away. (g: 0 in the hands,
+        // 1 seated on the hub.)
+        const g = P.lerpT.from === 'hub' ? 1 - f : f;
+        if (out) {
+          const A = P._ax.copy(out).multiplyScalar(AXLE_OUT).add(hub);
+          if (g < AXLE_G) P._tw.copy(hw).lerp(A, U.smooth(g / AXLE_G));
+          else P._tw.copy(A).lerp(hub, U.smooth((g - AXLE_G) / (1 - AXLE_G)));
+        } else P._tw.copy(hw).lerp(hub, g);
+        C.lerpG = g;
+      } else C.lerpG = null;
       C.tyre = P.tyre; C.tyreW = P.tyreW;
       // (a wheel lifted or set down, not jumped)
       if (P.tyreAt) {
         if (!C.tyreAt || !C.tyre0) { C.tyreAt = P.tyreAt.clone(); C.tav = new THREE.Vector3(); }
         else for (let i = 0; i < n; i++) { const w = 8; C.tav.x += (w * w * (P.tyreAt.x - C.tyreAt.x) - 2 * w * C.tav.x) * h; C.tav.y += (w * w * (P.tyreAt.y - C.tyreAt.y) - 2 * w * C.tav.y) * h; C.tav.z += (w * w * (P.tyreAt.z - C.tyreAt.z) - 2 * w * C.tav.z) * h; C.tyreAt.addScaledVector(C.tav, h); }
       } else C.tyreAt = null;
-      C.tyre0 = P.tyre; C.carried = P.carried; C.gun = P.gun;
+      C.tyre0 = P.tyre; C.carried = P.carried; C.gun = P.gun; C.look = P.look; C.idleArm = P.idleArm;
       // (still settling: keep posing this crew)
       // (walking while their place moves under them by more than a stroll)
       const mv = Math.hypot(P.x - C.x, P.z - C.z);
@@ -712,7 +970,14 @@
         if (inLane && (c.x - cr.box.x) ** 2 + (c.y - cr.box.y) ** 2 < 900) { near = true; break; }
       }
       cr.posed = false;
-      if (near || cr.moving || cr.settling || cr.state === 'stop' || cr.state === 'release' || was !== cr.state || cr.dirty) { cr.settling = false; pose(cr, dt); cr.dirty = false; any = true; cr.posed = true; }
+      // (a crew within 30 m of the camera is alive even standing about, breathing, shifting its
+      // weight and looking round: re-posed 20 times a second; further off they stand as they are)
+      const cp = F1.R3 && F1.R3.camera && F1.R3.camera.position;
+      const seen = !!cp && (cp.x - cr.box.x) ** 2 + (cp.z - cr.box.y) ** 2 < 900;
+      cr.lacc = (cr.lacc || 0) + dt;
+      if (near || cr.moving || cr.settling || cr.state === 'stop' || cr.state === 'release' || was !== cr.state || cr.dirty || seen && cr.lacc >= 1 / 20) {
+        cr.settling = false; pose(cr, dt > 0 ? Math.min(cr.lacc, 0.1) : 0); cr.lacc = 0; cr.dirty = false; any = true; cr.posed = true;
+      }
     }
     // (the wheels in hand placed again only when the crew moved, or a spare is waiting to be stood
     // or a dropped one to go: a crew standing still leaves them where they are)
