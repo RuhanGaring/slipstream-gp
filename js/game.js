@@ -2145,26 +2145,29 @@
   }
 
   // ---- pose interpolation between fixed physics steps ----
-  const POSE = ['x', 'y', 'h', 'zh', 'pitch', 'roll'];
   function snapPoses(race) {
-    for (const c of race.cars) { const q = c._pp || (c._pp = {}); for (const k of POSE) q[k] = c[k]; }
+    for (const c of race.cars) savePose(c._pp || (c._pp = {}), c);
   }
   // (max over 1: the poses carried on past the last step, while the sim's thread's answer is on its way)
   function blendPoses(race, a, max = 1) {
     if (window.__noInterp) return;
     a = Math.max(0, Math.min(max, a));
+    // (each car keeps its one record of the real pose, marked on while the blend stands in for it; the
+    // fields by name: made each frame, and read through a field name in a variable, it was a new object
+    // and a new list per car a frame and a fresh number for every value)
     for (const c of race.cars) {
-      const q = c._pp; if (!q || (c.x - q.x) ** 2 + (c.y - q.y) ** 2 > 25) { c._real = null; continue; } // teleported: no blend
-      const r = c._real || (c._real = {});
-      for (const k of POSE) r[k] = c[k];
+      const q = c._pp; if (!q || (c.x - q.x) ** 2 + (c.y - q.y) ** 2 > 25) { if (c._real) c._real.on = false; continue; } // teleported: no blend
+      const r = c._real || (c._real = { on: false, x: 0.5, y: 0.5, h: 0.5, zh: 0.5, pitch: 0.5, roll: 0.5 });
+      savePose(r, c); r.on = true;
       c.x = q.x + (c.x - q.x) * a; c.y = q.y + (c.y - q.y) * a;
       c.h = q.h + U.wrapAngle(c.h - q.h) * a;
-      for (const k of ['zh', 'pitch', 'roll']) c[k] = q[k] + (c[k] - q[k]) * a;
+      c.zh = q.zh + (c.zh - q.zh) * a; c.pitch = q.pitch + (c.pitch - q.pitch) * a; c.roll = q.roll + (c.roll - q.roll) * a;
     }
   }
   function restorePoses(race) {
-    for (const c of race.cars) { const r = c._real; if (r) { for (const k of POSE) c[k] = r[k]; c._real = null; } }
+    for (const c of race.cars) { const r = c._real; if (r && r.on) { c.x = r.x; c.y = r.y; c.h = r.h; c.zh = r.zh; c.pitch = r.pitch; c.roll = r.roll; r.on = false; } }
   }
+  function savePose(q, c) { q.x = c.x; q.y = c.y; q.h = c.h; q.zh = c.zh; q.pitch = c.pitch; q.roll = c.roll; }
 
   function tick(dt) {
     showTouch();

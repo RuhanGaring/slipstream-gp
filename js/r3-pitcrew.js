@@ -169,7 +169,14 @@
   // what they carry. (About x a negative turn takes a hanging limb forward, to +z, the way they face.)
   const _wl = new THREE.Vector3(), _gl = new THREE.Vector3(), _gt = new THREE.Vector3();
   const _R = new THREE.Matrix4(), _P = new THREE.Vector3(), _Q2 = new THREE.Quaternion(), _E2 = new THREE.Euler();
+  // (scratch vectors and an Euler for person(): made anew there, some sixty a person a frame, they were
+  // most of a pit stop's garbage; T a fresh one set to x, y, z, TC a copy, all handed back at each call)
+  const TP = [], _E3 = new THREE.Euler();
+  let tpi = 0;
+  function T(x, y, z) { const v = TP[tpi] || (TP[tpi] = new THREE.Vector3()); tpi++; return v.set(x, y, z); }
+  function TC(o) { const v = TP[tpi] || (TP[tpi] = new THREE.Vector3()); tpi++; return v.copy(o); }
   function person(cr, q, P) {
+    tpi = 0; // (the scratch vectors below are this call's own: none is kept past it)
     const ms = S.meshes, i = cr.k * NPER + q;
     E.set(0, P.yaw, 0); Q.setFromEuler(E);
     _R.compose(_P.set(P.x, P.y, P.z), Q, SC.set(1, 1, 1));
@@ -179,7 +186,7 @@
       M5.compose(PV.set(ox, oy, oz), _Q2, SC.set(1, len, 1));
       ms[name].setMatrixAt(i, M4.multiplyMatrices(_R, M5));
     };
-    const end = (ox, oy, oz, rx, rz, len) => V(0, -len, 0).applyEuler(new THREE.Euler(rx, 0, rz)).add(V(ox, oy, oz));
+    const end = (ox, oy, oz, rx, rz, len) => T(0, -len, 0).applyEuler(_E3.set(rx, 0, rz)).add(T(ox, oy, oz));
     const amp = U.clamp(P.walkAmp || 0, 0, 1), ph = P.walk || 0, spd = P.spd || 0;
     // (nobody walks on their knees: walking stands a person up)
     const c = U.clamp(P.crouch || 0, 0, 1) * (1 - (P.up == null ? amp : P.up));
@@ -204,24 +211,24 @@
       const cyw = Math.cos(P.yaw), syw = Math.sin(P.yaw);
       const foot = (f0, side, u0) => {
         const fw = P.fw && P.fw[side < 0 ? 0 : 1];
-        if (!fw || amp <= 0.001) return f0.clone();
+        if (!fw || amp <= 0.001) return TC(f0);
         const dx = fw.x - P.x, dz = fw.z - P.z, lx = dx * cyw - dz * syw, lz = dx * syw + dz * cyw;
         const wl = U.smooth(amp / 0.35) * (1 - U.smooth((c - 0.25) / 0.3));
         // (the ankle its own height off the ground, so a lifted foot clears it by the whole lift)
         const y0 = Math.max(f0.y, ANK * wl);
-        return V(f0.x + (lx - f0.x) * wl, y0 + fw.lift * wl, f0.z + (lz - f0.z) * wl);
+        return T(f0.x + (lx - f0.x) * wl, y0 + fw.lift * wl, f0.z + (lz - f0.z) * wl);
       };
       const leg = (nT, nS, nB, hx, f0, u0, kneel) => {
-        const H = V(hx, hip, 0), F = foot(f0, hx, u0);
+        const H = T(hx, hip, 0), F = foot(f0, hx, u0);
         // (and never further from under the hip than a long stride, whatever the footfalls ask)
         { const ex = F.x - hx, ez = F.z, el = Math.hypot(ex, ez), mx = 0.7; if (el > mx) { F.x = hx + ex * mx / el; F.z = ez * mx / el; } }
-        const D = F.clone().sub(H), d = U.clamp(D.length(), 0.05, TH + SL - 0.002); D.normalize();
+        const D = TC(F).sub(H), d = U.clamp(D.length(), 0.05, TH + SL - 0.002); D.normalize();
         // (a foot out of reach is drawn at the end of the straight leg, never the leg stretched to it)
         { const fd = Math.min(F.distanceTo(H), TH + SL); F.copy(H).addScaledVector(D, fd); }
         const a = Math.acos(U.clamp((TH * TH + d * d - SL * SL) / (2 * TH * d), -1, 1));
-        const pole = V(0, 0, 1).addScaledVector(D, -D.z); if (pole.lengthSq() < 1e-6) pole.set(0, 1, 0); pole.normalize();
-        const tD = D.clone().multiplyScalar(Math.cos(a)).addScaledVector(pole, Math.sin(a));
-        const K = H.clone().addScaledVector(tD, TH), sD = F.clone().sub(K); const sl = sD.length(); sD.divideScalar(sl || 1);
+        const pole = T(0, 0, 1).addScaledVector(D, -D.z); if (pole.lengthSq() < 1e-6) pole.set(0, 1, 0); pole.normalize();
+        const tD = TC(D).multiplyScalar(Math.cos(a)).addScaledVector(pole, Math.sin(a));
+        const K = TC(H).addScaledVector(tD, TH), sD = TC(F).sub(K); const sl = sD.length(); sD.divideScalar(sl || 1);
         // (a unit limb hanging down, turned rx about x then rz about z, points (sin rz, -cos rz cos rx, -cos rz sin rx))
         put(nT, H.x, H.y, H.z, Math.atan2(-tD.z, -tD.y), Math.asin(U.clamp(tD.x, -1, 1)), TH);
         put(nS, K.x, K.y, K.z, Math.atan2(-sD.z, -sD.y), Math.asin(U.clamp(sD.x, -1, 1)), sl);
@@ -246,30 +253,30 @@
     // the wheel: where it is (in the world between hub and hands, else in the hands' frame)
     let Wc = null;
     if (P.tyre && P.tyreW) Wc = toLocal(P.tyreW, _wl);
-    else if (P.tyre) Wc = _wl.copy(P.tyreAt || V(0, 1.0, 0.38));
+    else if (P.tyre) Wc = _wl.copy(P.tyreAt || T(0, 1.0, 0.38));
     else if (R0.r === 'o' && atCar && u < 0.17 && hubW) Wc = toLocal(hubW, _wl); // (on the car, about to come off)
     if (Wc) {
-      if (Wc.y < TYRE_R + 0.08) { gL = V(Wc.x - 0.15, Wc.y + 0.31, Wc.z - 0.05); gR = V(Wc.x + 0.15, Wc.y + 0.31, Wc.z - 0.05); }
-      else { gL = V(Wc.x - 0.33, Wc.y + 0.05, Wc.z - 0.02); gR = V(Wc.x + 0.33, Wc.y + 0.05, Wc.z - 0.02); }
+      if (Wc.y < TYRE_R + 0.08) { gL = T(Wc.x - 0.15, Wc.y + 0.31, Wc.z - 0.05); gR = T(Wc.x + 0.15, Wc.y + 0.31, Wc.z - 0.05); }
+      else { gL = T(Wc.x - 0.33, Wc.y + 0.05, Wc.z - 0.02); gR = T(Wc.x + 0.33, Wc.y + 0.05, Wc.z - 0.02); }
     }
     // the gun: nose on the nut (the hub as the car stands), else held ready before the chest
     let gunC = null;
     if (P.gun) {
       const tip = atCar && hubW && u < 0.88 ? toLocal(hubW, _gl).add(_gt.set(0, 0, -0.18)) : _gl.set(0.06, 1.02, 0.5);
-      gunC = tip.clone().add(_gt.set(0, 0, -0.18));
-      gR = V(gunC.x + 0.07, gunC.y - 0.07, gunC.z - 0.1); gL = V(gunC.x - 0.07, gunC.y + 0.02, gunC.z + 0.08);
+      gunC = TC(tip).add(_gt.set(0, 0, -0.18));
+      gR = T(gunC.x + 0.07, gunC.y - 0.07, gunC.z - 0.1); gL = T(gunC.x - 0.07, gunC.y + 0.02, gunC.z + 0.08);
     }
     // the jack's handle: from the hands down to the car (P.jack 0 out .. 1 under it)
-    let jC = null, jD = null;
+    let jC = null, jD = null, jLen = 0;
     if (P.jack != null) {
       // (its foot under the car's nose or tail 1.75 m out, its handle's end at the waist, pulled down
       // a third of a metre to lift the car)
-      const nE = V(0, 1.02 - 0.32 * P.jack, 0.12), fE = V(0, 0.1 + 0.04 * P.jack, 1.75);
-      jD = fE.clone().sub(nE); const jl = jD.length(); jD.divideScalar(jl); jC = nE.clone().add(fE).multiplyScalar(0.5); jC.len = jl;
-      gR = nE.clone().addScaledVector(jD, 0.06).add(_gt.set(0.1, 0, 0)); gL = nE.clone().addScaledVector(jD, 0.4).add(_gt.set(-0.1, 0, 0));
+      const nE = T(0, 1.02 - 0.32 * P.jack, 0.12), fE = T(0, 0.1 + 0.04 * P.jack, 1.75);
+      jD = TC(fE).sub(nE); const jl = jD.length(); jD.divideScalar(jl); jC = TC(nE).add(fE).multiplyScalar(0.5); jLen = jl;
+      gR = TC(nE).addScaledVector(jD, 0.06).add(_gt.set(0.1, 0, 0)); gL = TC(nE).addScaledVector(jD, 0.4).add(_gt.set(-0.1, 0, 0));
     }
-    if (!gL && atCar && R0.r === 's' && u < 0.92) { gL = V(-0.2, 0.74, 0.46); gR = V(0.2, 0.74, 0.46); }
-    if (!gL && atCar && R0.r === 'w' && u > 0.08 && u < 0.72) { gL = V(-0.22, 0.36, 0.4); gR = V(0.22, 0.36, 0.4); }
+    if (!gL && atCar && R0.r === 's' && u < 0.92) { gL = T(-0.2, 0.74, 0.46); gR = T(0.2, 0.74, 0.46); }
+    if (!gL && atCar && R0.r === 'w' && u > 0.08 && u < 0.72) { gL = T(-0.22, 0.36, 0.4); gR = T(0.22, 0.36, 0.4); }
     // (a signalling arm raised: that hand lets go)
     if ((P.armR || 0) < -0.3) gR = null;
     if ((P.armL || 0) < -0.3) gL = null;
@@ -290,7 +297,7 @@
     // hips, then the torso leaning forward from them, the helmet on top with its visor ahead; bent
     // further, as far as it must be, for the hands to reach their holds
     const lean0 = 0.3 * c + (P.lean || 0) * (1 - amp) + amp * (0.05 + 0.12 * U.smooth((spd - 1.5) / 3));
-    const shAt = (ln, sd) => V(sd * 0.235, -0.07 * Math.cos(ln) + 0.6 * Math.cos(ln) + hip + 0.06, -0.07 * Math.sin(ln) + 0.6 * Math.sin(ln));
+    const shAt = (ln, sd) => T(sd * 0.235, -0.07 * Math.cos(ln) + 0.6 * Math.cos(ln) + hip + 0.06, -0.07 * Math.sin(ln) + 0.6 * Math.sin(ln));
     let leanN = lean0;
     if (P.gpL || P.gpR) {
       // (the least bend that reaches, found to a hundredth of a radian, so it moves smoothly as the
@@ -310,36 +317,36 @@
     P.lnOff = (P.lnOff || 0) * fadeK; P.lnRaw = lean; lean += P.lnOff;
     put('pelvis', 0, hip + 0.12, 0, 0, 0, 0.2);
     E.set(lean, 0, 0); Q.setFromEuler(E);
-    const top = V(0, 0.6, 0).applyQuaternion(Q).add(V(0, hip + 0.06, 0));
+    const top = T(0, 0.6, 0).applyQuaternion(Q).add(T(0, hip + 0.06, 0));
     put('torso', top.x, top.y, top.z, lean, 0, 0.58);
-    const hl = lean * 0.55, hc = V(0, 0.19, 0.01).applyEuler(new THREE.Euler(hl, 0, 0)).add(top);
+    const hl = lean * 0.55, hc = T(0, 0.19, 0.01).applyEuler(_E3.set(hl, 0, 0)).add(top);
     _E2.set(hl, 0, 0); _Q2.setFromEuler(_E2);
     ms.head.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(hc, _Q2, SC.set(1, 1, 1))));
-    const vc = V(0, -0.005, 0.135).applyEuler(new THREE.Euler(hl, 0, 0)).add(hc);
+    const vc = T(0, -0.005, 0.135).applyEuler(_E3.set(hl, 0, 0)).add(hc);
     ms.visor.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(vc, _Q2, SC.set(1, 1, 1))));
     // Arms: hanging and swinging as they walk, or reaching their holds (shoulder to elbow to wrist, the
     // elbows down and out); the change between eased, so a hand comes to its hold and leaves it.
     const UA = 0.3, FA = 0.28;
-    const dirOf = (rx, rz) => V(Math.sin(rz), -Math.cos(rz) * Math.cos(rx), -Math.cos(rz) * Math.sin(rx));
+    const dirOf = (rx, rz) => T(Math.sin(rz), -Math.cos(rz) * Math.cos(rx), -Math.cos(rz) * Math.sin(rx));
     const put2 = (name, o, d, len) => put(name, o.x, o.y, o.z, Math.atan2(-d.z, -d.y), Math.asin(U.clamp(d.x, -1, 1)), len);
     const arm = (side, name1, name2, nameH, raise, gw, gp) => {
-      const sh = V(side * 0.235, -0.07, 0).applyQuaternion(Q).add(top);
+      const sh = T(side * 0.235, -0.07, 0).applyQuaternion(Q).add(top);
       const up = raise < -0.3;
       const sA = up ? raise : -(0.15 + lean * 0.6) + side * sw * 0.55 + (raise || 0);
       const eA = up ? -0.15 : -0.3;
       let dU = dirOf(sA, side * -0.1), dF = dirOf(sA + eA, side * -0.05);
       if (gw > 0.001 && gp) {
-        const D = gp.clone().sub(sh), dl = D.length(), d = U.clamp(dl, 0.05, UA + FA - 0.002); D.normalize();
+        const D = TC(gp).sub(sh), dl = D.length(), d = U.clamp(dl, 0.05, UA + FA - 0.002); D.normalize();
         const a = Math.acos(U.clamp((UA * UA + d * d - FA * FA) / (2 * UA * d), -1, 1));
-        const pole = V(side * 0.8, -0.6, -0.2); pole.addScaledVector(D, -pole.dot(D)).normalize();
-        const iU = D.clone().multiplyScalar(Math.cos(a)).addScaledVector(pole, Math.sin(a));
-        const W = sh.clone().addScaledVector(D, Math.min(dl, UA + FA)), iF = W.sub(sh.clone().addScaledVector(iU, UA)).normalize();
+        const pole = T(side * 0.8, -0.6, -0.2); pole.addScaledVector(D, -pole.dot(D)).normalize();
+        const iU = TC(D).multiplyScalar(Math.cos(a)).addScaledVector(pole, Math.sin(a));
+        const W = TC(sh).addScaledVector(D, Math.min(dl, UA + FA)), iF = W.sub(TC(sh).addScaledVector(iU, UA)).normalize();
         dU.lerp(iU, gw).normalize(); dF.lerp(iF, gw).normalize();
       }
       put2(name1, sh, dU, UA);
-      const el = sh.clone().addScaledVector(dU, UA);
+      const el = TC(sh).addScaledVector(dU, UA);
       put2(name2, el, dF, FA);
-      const hd = el.clone().addScaledVector(dF, FA);
+      const hd = TC(el).addScaledVector(dF, FA);
       put2(nameH, hd, dF, 1);
       return hd;
     };
@@ -352,7 +359,7 @@
       E.set(0, P.yaw, 0); Q.setFromEuler(E);
       M4.compose(P.tyreW, Q, SC.set(1, 1, 1));
     } else if (P.tyre) {
-      const tp = P.tyreAt || V(0, 1.0, 0.38);
+      const tp = P.tyreAt || T(0, 1.0, 0.38);
       M4.multiplyMatrices(_R, M5.makeTranslation(tp.x, tp.y, tp.z));
     }
     if (P.tyre) (TYW[i] || (TYW[i] = new THREE.Vector3())).setFromMatrixPosition(M4); else TYW[i] = null;
@@ -362,7 +369,7 @@
     else ms.gun.setMatrixAt(i, HIDE);
     if (jC) {
       _Q2.setFromUnitVectors(_gt.set(0, 0, 1), jD);
-      ms.jack.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(jC, _Q2, SC.set(0.08, 0.08, jC.len))));
+      ms.jack.setMatrixAt(i, M4.multiplyMatrices(_R, M5.compose(jC, _Q2, SC.set(0.08, 0.08, jLen))));
     } else ms.jack.setMatrixAt(i, HIDE);
   }
 
@@ -371,17 +378,47 @@
   // box when the car left moved the whole crew a metre or two at once)
   // (always the box: the car as drawn ends its stop square in the box, settle() below, and placing
   // the crew from the car while it eased in made them slide along with it)
+  // (each crew's frames kept and written over: pose() runs every frame of a stop)
   function frame(cr) {
-    const b = cr.box;
-    return { x: b.x, y: b.y, h: b.h, gy: cr.gy };
+    const b = cr.box, f = cr._fr || (cr._fr = { x: 0.5, y: 0.5, h: 0.5, gy: 0.5 });
+    f.x = b.x; f.y = b.y; f.h = b.h; f.gy = cr.gy;
+    return f;
   }
-  const toWorld = (F, lx, ly) => [F.x + Math.cos(F.h) * lx - Math.sin(F.h) * ly, F.y + Math.sin(F.h) * lx + Math.cos(F.h) * ly];
+  function boxFrame(cr) {
+    const b = cr.box, f = cr._bf || (cr._bf = { x: 0.5, y: 0.5, h: 0.5 });
+    f.x = b.x; f.y = b.y; f.h = b.h;
+    return f;
+  }
+  function twX(F, lx, ly) { return F.x + Math.cos(F.h) * lx - Math.sin(F.h) * ly; }
+  function twY(F, lx, ly) { return F.y + Math.sin(F.h) * lx + Math.cos(F.h) * ly; }
 
   // each role's waiting place, in the garage's mouth (box frame)
+  const WA = [0.5, 0.5]; // (waitAt's answer, read at once by its callers)
   function waitAt(cr, q) {
     const side = cr.side, row = q % 2, col = Math.floor(q / 2);
-    return [-4.2 + col * 1.2, side * (4.4 + row * 0.9)];
+    WA[0] = -4.2 + col * 1.2; WA[1] = side * (4.4 + row * 0.9);
+    return WA;
   }
+  // A person's plan for this frame (pose() below): one record each, kept and cleared every frame,
+  // with its own vectors for the wheel's place and path. (Made anew, with their vectors, they were a
+  // pit stop's next biggest garbage after person())
+  function planOf(cr, q, gun, jack, tyre) {
+    const L = cr._P || (cr._P = []);
+    let P = L[q];
+    if (!P) P = L[q] = { crouch: 0, arms: 0, yaw: 0, gun: false, jack: null, tyre: false, lean: undefined, armR: undefined, tyreAt: undefined, lerpT: undefined, carried: undefined, x: 0.5, y: 0.5, z: 0.5, away: undefined, tyreW: undefined, _ta: new THREE.Vector3(), _lt: { from: '', f: 0.5 }, _hw: new THREE.Vector3(), _tw: new THREE.Vector3() };
+    P.crouch = 0; P.arms = 0; P.yaw = 0; P.gun = gun; P.jack = jack; P.tyre = tyre;
+    P.lean = undefined; P.armR = undefined; P.tyreAt = undefined; P.lerpT = undefined; P.carried = undefined; P.away = undefined; P.tyreW = undefined;
+    return P;
+  }
+  function lerpOf(P, from, f) { const o = P._lt; o.from = from; o.f = f; return o; }
+  const SPRING_KEYS = ['y', 'crouch', 'arms', 'lean', 'armR', 'armL'];
+  function springK(C, key, w, tgt, n, h) {
+    if (!n) { C[key] = tgt; C.sv[key] = 0; return; }
+    let x = C[key] == null ? tgt : C[key], v = C.sv[key] || 0;
+    for (let i = 0; i < n; i++) { v += (w * w * (tgt - x) - 2 * w * v) * h; x += v * h; }
+    C[key] = x; C.sv[key] = v;
+  }
+  function svMoving(sv) { for (const k in sv) if (Math.abs(sv[k]) > 0.005) return true; return false; }
 
   // Footfalls, in the world. A foot in its stance stays where it was put down while the body walks
   // over it; in its swing it travels from where it lifted to where it will land, the place under the
@@ -429,14 +466,14 @@
   }
 
   function pose(cr, dt) {
-    const F = frame(cr), BF = { x: cr.box.x, y: cr.box.y, h: cr.box.h }, st = cr.state, u = cr.u || 0;
+    const F = frame(cr), BF = boxFrame(cr), st = cr.state, u = cr.u || 0;
     for (let q = 0; q < NPER; q++) {
       const R = ROLES[q];
       // where this person is: their place at the car (lx, ly, in the car's frame F) and their place in
       // the garage's mouth (the box's frame), in between by cr.w (0 waiting .. 1 at the car)
       const wa = waitAt(cr, q), w = U.smooth(U.clamp(cr.w, 0, 1));
       let lx = R.x, ly = R.gs ? R.y * cr.side : R.y;
-      const P = { crouch: 0, arms: 0, yaw: 0, gun: R.r === 'g', jack: R.r === 'j' ? 0 : null, tyre: R.r === 'n' && st === 'ready' };
+      const P = planOf(cr, q, R.r === 'g', R.r === 'j' ? 0 : null, R.r === 'n' && st === 'ready');
       // facing: toward the lane while waiting, their role's way at the box
       const yawBox = R.yaw, yawWait = cr.side > 0 ? -Math.PI / 2 : Math.PI / 2;
       let yaw = w > 0.5 ? yawBox : yawWait;
@@ -452,14 +489,14 @@
           P.crouch = 0.75; P.arms = 0.95;
           const off = U.smooth((s - 0.17) / 0.12);
           if (st === 'stop' && s > 0.17 && s < 0.55) P.carried = true;
-          if (s > 0.17) { P.tyre = true; P.tyreAt = V(0, 1.0, 0.38); ly += R.corner[1] * 0.75 * off; lx += 0.25 * off; if (st === 'stop') P.lerpT = { from: 'hub', f: U.smooth((s - 0.17) / 0.13) }; }
+          if (s > 0.17) { P.tyre = true; P.tyreAt = P._ta.set(0, 1.0, 0.38); ly += R.corner[1] * 0.75 * off; lx += 0.25 * off; if (st === 'stop') P.lerpT = lerpOf(P, 'hub', U.smooth((s - 0.17) / 0.13)); }
         } else if (R.r === 'n') {
           // the new wheel held upright at hub height, slid onto the hub (0.4..0.55)
           P.crouch = 0.65; P.arms = 0.95; P.tyre = st === 'ready' || s < 0.55;
           const on = U.smooth((s - 0.4) / 0.15);
           if (st === 'stop') { ly -= R.corner[1] * 0.38 * on; lx += 0.3 * on; }
-          if (P.tyre) P.tyreAt = V(0, 1.0, 0.38);
-          if (st === 'stop' && s > 0.4 && P.tyre) P.lerpT = { from: 'hand', f: on };
+          if (P.tyre) P.tyreAt = P._ta.set(0, 1.0, 0.38);
+          if (st === 'stop' && s > 0.4 && P.tyre) P.lerpT = lerpOf(P, 'hand', on);
         } else if (R.r === 'j') {
           const up = R.front ? U.smooth(s / 0.14) : U.smooth((s - 0.06) / 0.12), down = U.smooth((s - 0.94) / 0.03);
           P.jack = st === 'stop' ? up * (1 - down) : 0; P.lean = 0.3 + 0.3 * P.jack; P.arms = 0.65;
@@ -479,17 +516,17 @@
         // (everyone at least 1.8 m out from the car's axis, the old wheels carried back with them)
         const sg = Math.sign(R.y || cr.side);
         ly += sg * Math.max(0, (sg === -cr.side ? 2.5 : 1.9) - Math.abs(R.y)) * back; if (R.r === 'j') lx += (R.front ? 0 : -1) * back, ly += R.front ? cr.side * 1.5 : 0;
-        if (R.r === 'o') { P.tyre = true; P.tyreAt = V(0, 1.0, 0.38); ly += Math.sign(R.y) * 0.75; }
+        if (R.r === 'o') { P.tyre = true; P.tyreAt = P._ta.set(0, 1.0, 0.38); ly += Math.sign(R.y) * 0.75; }
       } else if (st === 'back' && R.r === 'o') {
         // (the old wheels carried back to the garage)
-        P.tyre = true; P.tyreAt = V(0, 1.0, 0.38);
+        P.tyre = true; P.tyreAt = P._ta.set(0, 1.0, 0.38);
         P.crouch = R.r === 'g' ? 1 - back : 0; P.gun = R.r === 'g'; P.arms = 0.3;
       }
       // Waiting in the garage the wheel-on men stand with their new wheels, upright on the floor in
       // front of them, hands on top (and the wheel-off men with the old ones they brought back); they lift
       // them to walk out.
       if (st === 'idle' && (R.r === 'n' || R.r === 'o' && cr.oldHeld)) {
-        P.tyre = true; P.tyreAt = V(0, TYRE_R, 0.5); P.crouch = 0.25; P.arms = 0.55; P.lean = 0.15;
+        P.tyre = true; P.tyreAt = P._ta.set(0, TYRE_R, 0.5); P.crouch = 0.25; P.arms = 0.55; P.lean = 0.15;
       }
       // Their marks while the car comes in are a step back from their places at it (out from its side,
       // ahead of its nose); they step in as it comes to rest, in the stop's first 0.2 s or so.
@@ -509,7 +546,7 @@
         ly += sg * Math.max(0, (sg === -cr.side ? 2.5 : 1.95) - Math.abs(ly)) * cl;
         if (R.r === 'g') P.crouch = 1 - 0.7 * cl;
       }
-      const [ax, az] = toWorld(F, lx, ly), [bx, bz] = toWorld(BF, wa[0], wa[1]);
+      const ax = twX(F, lx, ly), az = twY(F, lx, ly), bx = twX(BF, wa[0], wa[1]), bz = twY(BF, wa[0], wa[1]);
       P.x = bx + (ax - bx) * w; P.y = cr.gy; P.z = bz + (az - bz) * w;
       // Make way: nobody stands where a moving car is, or is about to be. Each car's footprint (its
       // 5.6 m by 2 m and a margin) runs further ahead the faster it goes; a person inside it goes to
@@ -544,8 +581,8 @@
         const hubs = cr.car && HUBS.get(cr.car), hub = hubs && hubs[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)];
         if (hub) {
           const cz = 0.38 + 0.15 * cE, cyy = 1.0 - 0.5 * cE;
-          const hw = V(P.x + Math.sin(P.yaw) * cz, P.y + cyy, P.z + Math.cos(P.yaw) * cz), f = P.lerpT.f;
-          P.tyreW = P.lerpT.from === 'hub' ? hub.clone().lerp(hw, f) : hw.lerp(hub, f);
+          const hw = P._hw.set(P.x + Math.sin(P.yaw) * cz, P.y + cyy, P.z + Math.cos(P.yaw) * cz), f = P.lerpT.f;
+          P.tyreW = P.lerpT.from === 'hub' ? P._tw.copy(hub).lerp(hw, f) : hw.lerp(hub, f);
         }
       }
       // Every change of plan eased, never jumped to: the frame moving from the painted box to where
@@ -562,13 +599,7 @@
       const k = dt > 0 ? 1 - Math.exp(-dt / 0.11) : 1;
       C.sv = C.sv || {};
       const n = dt > 0 ? Math.max(1, Math.ceil(dt / 0.02)) : 0, h = n ? dt / n : 0;
-      const spring = (key, w, tgt) => {
-        if (!n) { C[key] = tgt; C.sv[key] = 0; return; }
-        let x = C[key] == null ? tgt : C[key], v = C.sv[key] || 0;
-        for (let i = 0; i < n; i++) { v += (w * w * (tgt - x) - 2 * w * v) * h; x += v * h; }
-        C[key] = x; C.sv[key] = v;
-      };
-      for (const key of ['y', 'crouch', 'arms', 'lean', 'armR', 'armL']) spring(key, 10, P[key] || 0);
+      for (let j = 0; j < SPRING_KEYS.length; j++) { const key = SPRING_KEYS[j]; springK(C, key, 10, P[key] || 0, n, h); }
       const ox = C.x, oz = C.z;
       if (!n) { C.x = P.x; C.z = P.z; C.mvx = C.mvz = 0; }
       else for (let i = 0; i < n; i++) {
@@ -585,7 +616,7 @@
         if (!n) C.yaw = P.yaw;
         C.sv.yaw = yv;
       }
-      if (P.jack == null) C.jack = null; else { if (C.jack == null) C.jack = P.jack; spring('jack', 12, P.jack); }
+      if (P.jack == null) C.jack = null; else { if (C.jack == null) C.jack = P.jack; springK(C, 'jack', 12, P.jack, n, h); }
       // The walk: how fast they really go (eased a little), the way they go in their own frame, and the
       // stride's phase run on by the ground covered, so the feet keep pace with the body.
       if (dt > 0) {
@@ -611,7 +642,7 @@
       // (still settling: keep posing this crew)
       // (walking while their place moves under them by more than a stroll)
       const mv = Math.hypot(P.x - C.x, P.z - C.z);
-      if (mv + Math.abs(Math.atan2(Math.sin(P.yaw - C.yaw), Math.cos(P.yaw - C.yaw))) + Math.abs((P.crouch || 0) - C.crouch) > 0.002 || Math.hypot(C.mvx || 0, C.mvz || 0) > 0.005 || Object.values(C.sv).some(v => Math.abs(v) > 0.005) || C.walkAmp > 0.01 || Math.abs(C.up - C.walkAmp) > 0.01) cr.settling = true;
+      if (mv + Math.abs(Math.atan2(Math.sin(P.yaw - C.yaw), Math.cos(P.yaw - C.yaw))) + Math.abs((P.crouch || 0) - C.crouch) > 0.002 || Math.hypot(C.mvx || 0, C.mvz || 0) > 0.005 || svMoving(C.sv) || C.walkAmp > 0.01 || Math.abs(C.up - C.walkAmp) > 0.01) cr.settling = true;
       person(cr, q, C);
     }
   }
@@ -894,7 +925,7 @@
   // where a wheel-on man's wheel stands while he waits: half a metre ahead of his place in the garage
   const TYRE_R = 0.362, _spot = new THREE.Vector3();
   function spareSpot(cr, q) {
-    const wa = waitAt(cr, q), BF = { x: cr.box.x, y: cr.box.y, h: cr.box.h }, [x, z] = toWorld(BF, wa[0], wa[1]);
+    const wa = waitAt(cr, q), BF = boxFrame(cr), x = twX(BF, wa[0], wa[1]), z = twY(BF, wa[0], wa[1]);
     const yaw = Math.PI / 2 - (cr.box.h + (cr.side > 0 ? -Math.PI / 2 : Math.PI / 2));
     return _spot.set(x + Math.sin(yaw) * 0.5, cr.gy + TYRE_R, z + Math.cos(yaw) * 0.5);
   }
