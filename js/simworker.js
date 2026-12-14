@@ -171,11 +171,14 @@
       // looked up by name; the ones that come and go are loose)
       const dict = new Map(), misses = new Map();
       let st = null, buf = new Float64Array(16384), p = 0, vals = [], bad = null, shapes = [], jS = [], jV = [];
+      // (text goes as a number: its place in a table of every string sent so far, each sent once. Sent
+      // as itself every frame, the page made each one anew: some 180 a frame, only a dozen distinct)
+      let sid = new Map(), newS = [];
       this.rebuilt = 0; // (for tests)
       // (what the large parts have been sent, with a way back: a car whose shape turns out to have
       // changed is packed again from its start)
       const memo2 = () => { const sent = new WeakSet(), ver = new WeakMap(); return { sent: { has: v => sent.has(v), add: v => { sent.add(v); jS.push(v); }, del: v => sent.delete(v) }, ver: { get: v => ver.get(v), set: (v, n) => { jV.push(v, ver.get(v)); ver.set(v, n); }, back: (v, n) => { if (n === undefined) ver.delete(v); else ver.set(v, n); } } }; };
-      this.reset = () => { st = memo2(); shapes = []; };
+      this.reset = () => { st = memo2(); shapes = []; sid = new Map(); newS = []; };
       this.reset();
       const tree = v => { const e = enc(v, X, st, false, null, new Set()); return e === undefined ? UNDEF : e; };
       function build(v, path, skip, seen) {
@@ -216,7 +219,12 @@
         switch (s) {
           case 'n': if (typeof v !== 'number') return miss(path, v === undefined ? 0 : 'T'); buf[p++] = v; return true;
           case 'b': if (typeof v !== 'boolean') return miss(path, v === undefined ? 0 : 'T'); buf[p++] = v ? 1 : 0; return true;
-          case 's': if (v !== null && typeof v !== 'string') return miss(path, v !== undefined && X.cars.has(v) ? 'C' : v === undefined ? 0 : 'T'); vals.push(v); return true;
+          case 's': {
+            if (v !== null && typeof v !== 'string') return miss(path, v !== undefined && X.cars.has(v) ? 'C' : v === undefined ? 0 : 'T');
+            if (v === null) { buf[p++] = -1; return true; }
+            let i = sid.get(v); if (i === undefined) { i = sid.size; sid.set(v, i); newS.push(v); }
+            buf[p++] = i; return true;
+          }
           case 'C': { if (v === null) { buf[p++] = -1; return true; } const i = X.cars.get(v); if (i === undefined) return miss(path, v === undefined ? 0 : 'T'); buf[p++] = i; return true; }
           case 'K': { const i = X.comps.get(v); if (i === undefined) return miss(path, 'T'); vals.push(i); return true; }
           case 'V': if (v === null || typeof v !== 'object') return miss(path, 'T'); vals.push(tree(v)); return true;
@@ -321,7 +329,8 @@
           vals.push(r);
         });
         root(-1, race, SKIP_RACE, 'race', out, this);
-        const res = { buf, vals, shapes: out.size ? [...out] : null };
+        const res = { buf, vals, shapes: out.size ? [...out] : null, strs: null };
+        if (newS.length) { res.strs = newS; newS = []; }
         buf = new Float64Array(0); // (handed over)
         return res;
       };
@@ -330,16 +339,17 @@
     function Unpacker(race) {
       const shapes = new Map(), TA = { Float64Array, Float32Array, Int32Array, Int16Array, Int8Array, Uint32Array, Uint16Array, Uint8Array, Uint8ClampedArray };
       let B = null, p = 0, vals = null;
-      const H = { vi: 0, vals: null, cars: null, TA, plain: y => plainObj(y) && !isCar.has(y), one: (o, k, c, inArr, p0) => { p = p0; one(o, k, c, inArr); return p; } };
+      const strs = []; // (the packer's string table, as it has been sent)
+      const H = { vi: 0, vals: null, strs, cars: null, TA, plain: y => plainObj(y) && !isCar.has(y), one: (o, k, c, inArr, p0) => { p = p0; one(o, k, c, inArr); return p; } };
       if (!race._carSetW) { race._carSetW = new Set(race.cars); race._fromW = new WeakSet(); }
       const cars = race.cars, isCar = race._carSetW;
       H.cars = cars;
-      this.reset = () => shapes.clear();
+      this.reset = () => { shapes.clear(); strs.length = 0; };
       function one(o, k, s, inArr) {
         switch (s) {
           case 'n': { const x = B[p++]; if (o[k] !== x) o[k] = x; return; }
           case 'b': { const x = B[p++] === 1; if (o[k] !== x) o[k] = x; return; }
-          case 's': { const x = vals[H.vi++]; if (o[k] !== x) o[k] = x; return; }
+          case 's': { const i = B[p++], x = i < 0 ? null : strs[i]; if (o[k] !== x) o[k] = x; return; }
           case 'C': { const i = B[p++], x = i < 0 ? null : cars[i]; if (o[k] !== x) o[k] = x; return; }
           case 'K': { const x = F1.Car.COMPOUNDS[vals[H.vi++]]; if (o[k] !== x) o[k] = x; return; }
           case 'V': case 'T': {
@@ -369,7 +379,7 @@
           const c = s.c[i], k = arr ? String(i) : JSON.stringify(s.k[i]), at = `y[${k}]`;
           if (c === 'n') L.push(`x = B[p++]; if (${at} !== x) ${at} = x;`);
           else if (c === 'b') L.push(`x = B[p++] === 1; if (${at} !== x) ${at} = x;`);
-          else if (c === 's') L.push(`x = H.vals[H.vi++]; if (${at} !== x) ${at} = x;`);
+          else if (c === 's') L.push(`x = B[p++]; x = x < 0 ? null : H.strs[x]; if (${at} !== x) ${at} = x;`);
           else if (c === 'C') L.push(`x = B[p++]; x = x < 0 ? null : H.cars[x]; if (${at} !== x) ${at} = x;`);
           else if (typeof c === 'string') { if (arr || !'PXFU'.includes(c)) L.push(`p = H.one(y, ${k}, '${c}', ${arr}, p);`); } else if (c.t === 'Y') {
             L.push(`x = ${at}; if (!ArrayBuffer.isView(x) || x.length !== ${c.n} || x.constructor.name !== '${c.y}') x = ${at} = new H.TA.${c.y}(${c.n}); for (let i = 0; i < ${c.n}; i++) x[i] = B[p++];`);
@@ -384,6 +394,7 @@
       }
       this.unpack = function (m) {
         if (m.shapes) for (const [i, s] of m.shapes) { s.f = fn(s); shapes.set(i, s); }
+        if (m.strs) for (let i = 0; i < m.strs.length; i++) strs.push(m.strs[i]);
         B = m.buf; vals = H.vals = m.vals; p = 0; H.vi = 0;
         for (let i = 0; i < cars.length; i++) {
           const c = cars[i], off = c.dm && c.dm.off ? c.dm : null;
@@ -430,7 +441,7 @@
       const pp = new Float64Array(race.cars.length * 6);
       race.cars.forEach((c, i) => { const q = c._pp || c; for (let k = 0; k < 6; k++) pp[i * 6 + k] = q[POSE[k]]; });
       const f = pk.pack(spare); spare = null;
-      const out = { k: 'snap', gen, rid, buf: f.buf, vals: f.vals, shapes: f.shapes, ev, fx, pp, ms, soft: T.soft, acts: T.acts, rebuilt: pk.rebuilt };
+      const out = { k: 'snap', gen, rid, buf: f.buf, vals: f.vals, strs: f.strs, shapes: f.shapes, ev, fx, pp, ms, soft: T.soft, acts: T.acts, rebuilt: pk.rebuilt };
       // (tests: the same answer as a tree beside it, to compare)
       if (chk) { out.cars = race.cars.map(c => K.encCar(race, c, X, K.memo(), true)); out.race = K.encRace(race, X, K.memo(), true); }
       T.soft = 0;
@@ -595,16 +606,18 @@
     }
     take(m) {
       const race = this.race;
-      const gears = race.cars.map(c => c.gear);
+      const cs = race.cars, gears = this.gears || (this.gears = []);
+      gears.length = cs.length; for (let i = 0; i < cs.length; i++) gears[i] = cs[i].gear;
       try { this.un.unpack(m); } catch (e) { this.fail(String((e && e.stack) || e)); return 0; }
       this.spare = m.buf;
       if (Link.check && m.cars) Link.check(this, m);
       for (const e of m.ev) race.events.push(K.dec(e, race));
       for (const f of m.fx) race.fx.push(K.dec(f, race));
       // (the poses before the last step, for the page's blend between steps)
-      race.cars.forEach((c, i) => { const q = c._pp || (c._pp = {}); q.x = m.pp[i * 6]; q.y = m.pp[i * 6 + 1]; q.h = m.pp[i * 6 + 2]; q.zh = m.pp[i * 6 + 3]; q.pitch = m.pp[i * 6 + 4]; q.roll = m.pp[i * 6 + 5]; });
+      const pp = m.pp;
+      for (let i = 0; i < cs.length; i++) { const c = cs[i], q = c._pp || (c._pp = {}); q.x = pp[i * 6]; q.y = pp[i * 6 + 1]; q.h = pp[i * 6 + 2]; q.zh = pp[i * 6 + 3]; q.pitch = pp[i * 6 + 4]; q.roll = pp[i * 6 + 5]; }
       // (the gear-change sound is the page's: the worker's cars have no onShift)
-      race.cars.forEach((c, i) => { if (c.onShift && c.gear !== gears[i] && gears[i] != null) c.onShift(c.gear > gears[i] ? 1 : -1); });
+      for (let i = 0; i < cs.length; i++) { const c = cs[i]; if (c.onShift && c.gear !== gears[i] && gears[i] != null) c.onShift(c.gear > gears[i] ? 1 : -1); }
       this.ms = m.ms; this.softMs = m.soft; this.actsDone = m.acts;
       return 1;
     }
