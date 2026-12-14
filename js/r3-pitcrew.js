@@ -21,6 +21,9 @@
   // yaw: the way a person faces, turned from the car's heading (+pi/2 to its right); gs: y is taken on
   // the garage's side
   const AX = 1.8; // the axles from the car's centre (a 3.6 m wheelbase)
+  // A wheel going on or off: lined up on the axle AXLE_OUT m outboard of its seat (clear of the hub,
+  // a tyre being some 0.4 m wide), then slid along it; AXLE_G of the move is the lining up.
+  const AXLE_OUT = 0.32, AXLE_G = 0.55;
   const ROLES = [];
   for (const [fx, sx] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
     ROLES.push({ r: 'g', x: fx * AX, y: sx * 1.6, yaw: -sx * Math.PI / 2, corner: [fx, sx] }); // (far enough out for the gun's length to the nut)
@@ -405,7 +408,7 @@
   function planOf(cr, q, gun, jack, tyre) {
     const L = cr._P || (cr._P = []);
     let P = L[q];
-    if (!P) P = L[q] = { crouch: 0, arms: 0, yaw: 0, gun: false, jack: null, tyre: false, lean: undefined, armR: undefined, tyreAt: undefined, lerpT: undefined, carried: undefined, x: 0.5, y: 0.5, z: 0.5, away: undefined, tyreW: undefined, _ta: new THREE.Vector3(), _lt: { from: '', f: 0.5 }, _hw: new THREE.Vector3(), _tw: new THREE.Vector3() };
+    if (!P) P = L[q] = { crouch: 0, arms: 0, yaw: 0, gun: false, jack: null, tyre: false, lean: undefined, armR: undefined, tyreAt: undefined, lerpT: undefined, carried: undefined, x: 0.5, y: 0.5, z: 0.5, away: undefined, tyreW: undefined, _ta: new THREE.Vector3(), _lt: { from: '', f: 0.5 }, _hw: new THREE.Vector3(), _tw: new THREE.Vector3(), _ax: new THREE.Vector3() };
     P.crouch = 0; P.arms = 0; P.yaw = 0; P.gun = gun; P.jack = jack; P.tyre = tyre;
     P.lean = undefined; P.armR = undefined; P.tyreAt = undefined; P.lerpT = undefined; P.carried = undefined; P.away = undefined; P.tyreW = undefined;
     return P;
@@ -582,7 +585,17 @@
         if (hub) {
           const cz = 0.38 + 0.15 * cE, cyy = 1.0 - 0.5 * cE;
           const hw = P._hw.set(P.x + Math.sin(P.yaw) * cz, P.y + cyy, P.z + Math.cos(P.yaw) * cz), f = P.lerpT.f;
-          P.tyreW = P.lerpT.from === 'hub' ? P._tw.copy(hub).lerp(hw, f) : hw.lerp(hub, f);
+          // A wheel goes on and off along its axle, as a real one slides over the hub: brought square
+          // to a point on the axle line just outboard of the hub (AXLE_OUT), then pushed straight in;
+          // taken off, pulled straight out to that point first, then carried away. (g: 0 in the hands,
+          // 1 seated on the hub.)
+          const out = hubs.out && hubs.out[(R.corner[0] > 0 ? 0 : 2) + (R.corner[1] > 0 ? 1 : 0)];
+          const g = P.lerpT.from === 'hub' ? 1 - f : f;
+          if (out) {
+            const A = P._ax.copy(out).multiplyScalar(AXLE_OUT).add(hub);
+            if (g < AXLE_G) P.tyreW = P._tw.copy(hw).lerp(A, U.smooth(g / AXLE_G));
+            else P.tyreW = P._tw.copy(A).lerp(hub, U.smooth((g - AXLE_G) / (1 - AXLE_G)));
+          } else P.tyreW = P._tw.copy(hw).lerp(hub, g);
         }
       }
       // Every change of plan eased, never jumped to: the frame moving from the painted box to where
@@ -830,21 +843,10 @@
   // off the hub (u 0.17, the crew carries a wheel away from there) to the moment the new one is on
   // (u 0.55); and the hubs' places noted for the crew. wheels: the model's four, front left, front
   // right, rear left, rear right; o the car's root, body its body.
-  const _v = new THREE.Vector3(), YAX = new THREE.Vector3(0, 1, 0);
+  const _v = new THREE.Vector3(), YAX = new THREE.Vector3(0, 1, 0), _Mh = new THREE.Matrix4();
   function wheels(c, wl, o, body) {
     const p = c.brain && c.brain.pit;
     const stop = p && p.phase === 'stop' && p.service, u = stop ? 1 - (p.serviceT || 0) / p.service : -1;
-    if (stop) {
-      const hubs = HUBS.get(c) || []; HUBS.set(c, hubs);
-      wl.forEach((w, k) => {
-        const h = w.userData.crewHome;
-        const hx = h ? h.x : w.position.x, hz = h ? h.y : w.position.z;
-        _v.set(hx, w.position.y + body.position.y, hz).applyAxisAngle(YAX, o.rotation.y).add(o.position);
-        // (by where it sits: front or rear, and the car's right, +z, or left)
-        const ci = (hx > 0 ? 0 : 2) + (hz > 0 ? 1 : 0);
-        (hubs[ci] || (hubs[ci] = new THREE.Vector3())).copy(_v);
-      });
-    }
     // The planned run in: the front wheels steered to its path, and the car's nose dipping under its
     // braking and rising back, a little past level, as it comes to rest (a spring, lightly damped),
     // in place of what the race's own braking would make of it
@@ -857,6 +859,23 @@
       if (pl && p && !p.served) body.rotation.z += sd.pitch - (c.pitch || 0) * 1;
       else { body.rotation.z += sd.pitch; if (Math.abs(sd.pitch) < 1e-4 && Math.abs(sd.pv) < 1e-3) sd.pitch = 0; }
       if (pl && pl.steer) for (const w of wl) if (w.userData && w.userData.front) w.rotation.y = -pl.steer;
+    }
+    // (the hubs as the car is drawn this frame, its pitch and lift included: where a new wheel is pushed
+    // onto must be where the car's own wheel then shows, or it drops into place at the hand-over)
+    if (stop) {
+      const hubs = HUBS.get(c) || []; HUBS.set(c, hubs);
+      o.updateMatrix(); body.updateMatrix(); _Mh.multiplyMatrices(o.matrix, body.matrix);
+      wl.forEach(w => {
+        const h = w.userData.crewHome;
+        const hx = h ? h.x : w.position.x, hz = h ? h.y : w.position.z;
+        _v.set(hx, w.position.y, hz).applyMatrix4(_Mh);
+        // (by where it sits: front or rear, and the car's right, +z, or left)
+        const ci = (hx > 0 ? 0 : 2) + (hz > 0 ? 1 : 0);
+        (hubs[ci] || (hubs[ci] = new THREE.Vector3())).copy(_v);
+        // (and the axle's outward way at this corner, for a wheel sliding on or off it)
+        const ho = hubs.out || (hubs.out = []);
+        (ho[ci] || (ho[ci] = new THREE.Vector3())).set(0, 0, hz > 0 ? 1 : -1).applyAxisAngle(YAX, o.rotation.y);
+      });
     }
     // The car's own wheels come off: from the moment its wheel-off man pulls it (u 0.17) until the new
     // one is on (u 0.55) each wheel goes where his hands have it, out from the hub and away (the wheel
