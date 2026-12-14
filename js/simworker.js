@@ -212,7 +212,7 @@
         }
         return { t: 'O', k, c, p: path, d: !!D };
       }
-      const count = s => (typeof s === 'string' ? 1 : s.t === 'Y' ? s.n : s.c.reduce((a, x) => a + count(x), 0));
+      const count = s => (typeof s === 'string' ? (s === 'T' ? 2 : 1) : s.t === 'Y' ? s.n : s.c.reduce((a, x) => a + count(x), 0));
       function miss(path, how, node) { bad = [path, how, node]; return false; }
       // one value against its shape: written, or false where it no longer fits
       function leaf(v, s, path) {
@@ -228,7 +228,18 @@
           case 'C': { if (v === null) { buf[p++] = -1; return true; } const i = X.cars.get(v); if (i === undefined) return miss(path, v === undefined ? 0 : 'T'); buf[p++] = i; return true; }
           case 'K': { const i = X.comps.get(v); if (i === undefined) return miss(path, 'T'); vals.push(i); return true; }
           case 'V': if (v === null || typeof v !== 'object') return miss(path, 'T'); vals.push(tree(v)); return true;
-          case 'T': vals.push(tree(v)); return true;
+          case 'T': {
+            // (a field of no fixed kind: two numbers, a tag and the value, unless it is an object. Sent as
+            // trees beside the block they were some 500 values a frame, every one made anew on the page:
+            // tag 1 a number, 2 null, 3 undefined, 4 true/false, 5 text (the string table), 6 a car, 0 a tree)
+            if (typeof v === 'number') { buf[p++] = 1; buf[p++] = v; return true; }
+            if (v === null) { buf[p++] = 2; buf[p++] = 0; return true; }
+            if (v === undefined) { buf[p++] = 3; buf[p++] = 0; return true; }
+            if (typeof v === 'boolean') { buf[p++] = 4; buf[p++] = v ? 1 : 0; return true; }
+            if (typeof v === 'string') { let i = sid.get(v); if (i === undefined) { i = sid.size; sid.set(v, i); newS.push(v); } buf[p++] = 5; buf[p++] = i; return true; }
+            const ci = X.cars.get(v); if (ci !== undefined) { buf[p++] = 6; buf[p++] = ci; return true; }
+            buf[p++] = 0; buf[p++] = 0; vals.push(tree(v)); return true;
+          }
           case 'X': return v !== null && typeof v === 'object' && !X.cars.has(v) ? true : miss(path, 0);
           case 'F': return typeof v === 'function' ? true : miss(path, 0);
           case 'U': return v === undefined ? true : miss(path, 0);
@@ -352,7 +363,16 @@
           case 's': { const i = B[p++], x = i < 0 ? null : strs[i]; if (o[k] !== x) o[k] = x; return; }
           case 'C': { const i = B[p++], x = i < 0 ? null : cars[i]; if (o[k] !== x) o[k] = x; return; }
           case 'K': { const x = F1.Car.COMPOUNDS[vals[H.vi++]]; if (o[k] !== x) o[k] = x; return; }
-          case 'V': case 'T': {
+          case 'T': {
+            const tg = B[p++], v = B[p++];
+            if (tg !== 0) {
+              if (tg === 3) { if (inArr) o[k] = null; return; }
+              const x = tg === 1 ? v : tg === 2 ? null : tg === 4 ? v === 1 : tg === 5 ? strs[v] : cars[v];
+              if (o[k] !== x) o[k] = x;
+              return;
+            }
+          } // falls through: an object, from the trees beside the block
+          case 'V': {
             const x = vals[H.vi++];
             if (x === UNDEF) { if (inArr) o[k] = null; return; }
             if (x === null || typeof x !== 'object') { if (o[k] !== x) o[k] = x; return; }
