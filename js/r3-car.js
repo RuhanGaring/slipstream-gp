@@ -1023,14 +1023,45 @@
   // A model level's body parts, merged: one geometry per (material, casts a shadow, vertex format),
   // the parts concatenated in their original order (so transparent ones keep their draw order).
   function castsShadow(G2, mat) { return !mat.transparent && (G2.boundingSphere.radius > 0.3 || G2.index.count > 1500); }
+  // A model's mirror materials that are the same in every setting (the left and right mirror
+  // heads, each its own copy in the file: same texture, same finish) are drawn as one, so the
+  // body merge below puts both heads in one draw. Only opaque mirror-class materials, which
+  // nothing changes by name later; anything else keeps its own index. canonMat(MD, m): the index to use.
+  function matSig(x) {
+    const o = [x.type];
+    for (const k of Object.keys(x).sort()) {
+      if (k === 'uuid' || k === 'name' || k === 'id' || k === 'version' || k[0] === '_') continue;
+      const v = x[k];
+      o.push(k + '=' + (v == null ? String(v) : v.isTexture ? 't' + v.uuid : v.isColor ? 'c' + v.getHex() : v.toArray ? 'v' + v.toArray().join(',') : typeof v === 'function' ? 'f' : typeof v === 'object' ? (k === 'userData' ? Object.keys(v).sort().join(',') + JSON.stringify(v) : JSON.stringify(v)) : String(v)));
+    }
+    return o.join('|');
+  }
+  function canonMat(MD, m) {
+    if (!MD.canon) {
+      MD.canon = MD.mats.map((x, i) => i);
+      const seen = new Map();
+      MD.mats.forEach((x, i) => {
+        if (!x || x.transparent || i === MD.rear || surface(x.name || '') !== 'mirror') return;
+        const key = matSig(x);
+        const k0 = seen.get(key);
+        if (k0 == null) { seen.set(key, i); return; }
+        const y = MD.mats[k0];
+        // (each material has its own copies of the shader hooks, closures over the same model's values:
+        // the same source, with the patch key in userData already compared, is the same shader)
+        const same = f => String(y[f]) === String(x[f]);
+        if (String(y.userData.patchExtra) === String(x.userData.patchExtra) && same('onBeforeCompile') && same('customProgramCacheKey') && same('onBeforeRender')) MD.canon[i] = k0;
+      });
+    }
+    return G.__noMatCanon ? m : MD.canon[m];
+  }
   function mergedBody(MD, L) {
     if (L.merged) return L.merged;
     const groups = new Map();
     for (const p of L.body) {
-      const mat = MD.mats[p.m], cast = castsShadow(p.G, mat), A = p.G.attributes;
+      const pm = canonMat(MD, p.m), mat = MD.mats[pm], cast = castsShadow(p.G, mat), A = p.G.attributes;
       const sig = Object.keys(A).sort().map(k => k + A[k].itemSize + A[k].array.constructor.name + (A[k].normalized ? 'n' : '')).join(',');
-      const key = p.m + '|' + cast + '|' + sig + '|' + !!p.G.index;
-      if (!groups.has(key)) groups.set(key, { m: p.m, cast, parts: [] });
+      const key = pm + '|' + cast + '|' + sig + '|' + !!p.G.index;
+      if (!groups.has(key)) groups.set(key, { m: pm, cast, parts: [] });
       groups.get(key).parts.push(p.G);
     }
     L.merged = [];
@@ -1234,6 +1265,45 @@
     const sb = u.shBody;
     if (sb) for (const q of sb.halo) q.castShadow = !off;
     if (u.lodGroups) for (const q of u.lodGroups[0].children) if (q.isMesh && q.material && q.material.defines && 'HALO_PILLAR' in q.material.defines && (!sb || !sb.on)) q.castShadow = !off;
+  }
+  // Shadow casters that hang from one moving frame (the steering wheel's spin, the wing flap's
+  // hinge), merged the way shadowBody merges the body: the parent's direct children that cast and
+  // need no texture for their depth go into one position-only mesh per kind of face culling, in
+  // the parent's frame, which only the shadow cameras see (layer SHADOW_ONLY); the parts stop
+  // casting. Same triangles in the same places, same depth sides: the same shadow, in fewer draws
+  // (2026-12-14: the driven car's near shadow map took 21 draws, eight of them the wheel's parts).
+  // Returns { meshes, parts }; nothing to merge, nothing changed.
+  function mergeCasters(parent, list) {
+    const by = new Map(), parts = [], meshes = [];
+    for (const q of list) {
+      const mat = q.material, g = q.geometry;
+      if (!q.isMesh || q.isSkinnedMesh || q.isInstancedMesh || q.parent !== parent || !q.castShadow || q.customDepthMaterial || Array.isArray(mat) || !mat) continue;
+      if (mat.transparent || mat.alphaTest > 0 || mat.alphaMap || mat.displacementMap || g.morphAttributes.position || !g.attributes.position) continue;
+      const key = mat.side + '|' + mat.shadowSide;
+      if (!by.has(key)) by.set(key, { side: mat.side, shadowSide: mat.shadowSide, pos: [], idx: [] });
+      const b = by.get(key), P = g.attributes.position, I = g.index, base = b.pos.length / 3;
+      q.updateMatrix();
+      for (let i = 0; i < P.count; i++) { _sv.fromBufferAttribute(P, i).applyMatrix4(q.matrix); b.pos.push(_sv.x, _sv.y, _sv.z); }
+      if (I) for (let i = 0; i < I.count; i++) b.idx.push(base + I.getX(i));
+      else for (let i = 0; i < P.count; i++) b.idx.push(base + i);
+      parts.push(q);
+    }
+    if (parts.length < 2) return { meshes, parts: [] };
+    for (const b of by.values()) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+      g.setIndex(b.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(b.idx, 1) : new THREE.Uint16BufferAttribute(b.idx, 1));
+      g.computeBoundingSphere();
+      const m = new THREE.MeshBasicMaterial({ side: b.side, colorWrite: false, depthWrite: false });
+      m.shadowSide = b.shadowSide != null ? b.shadowSide : null;
+      const q = new THREE.Mesh(g, m);
+      q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
+      q.userData.shOnly = true; q.userData.noSplit = true;
+      parent.add(q); meshes.push(q);
+    }
+    for (const q of parts) q.castShadow = false;
+    for (const q of meshes) q.userData.mergedFrom = parts; // (debug: tools can cast the parts again to compare)
+    return { meshes, parts };
   }
   // a damaged car's body loses parts, which the merged mesh would still shadow: its parts cast again
   function shadowBodyOff(u) {
@@ -1446,6 +1516,9 @@
           q.castShadow = false; shBody.parts.push(q);
         }
         shBody.on = true;
+        // (the wing flap's parts, which turn on their hinge, in one draw of their own: mergeCasters;
+        // a damaged car's flap parts cast again with the rest, shadowBodyOff)
+        if (flapPivot.children.length > 1 && !G.__noCasterMerge) { const r = mergeCasters(flapPivot, flapPivot.children.slice()); shBody.meshes.push(...r.meshes); shBody.parts.push(...r.parts); }
       }
     }
     // A model's tyre is two meshes (tread over the shoulders, and sidewall) meeting in a ring, each
@@ -2627,6 +2700,18 @@
       arm.shoulder = new THREE.Vector3(0.34, 0.54, 0.115); // the right one; the left is solved mirrored
       group.add(arm.mesh);
       arms.push(arm);
+    }
+    // The steering wheel's shadow in two draws instead of one per part (mergeCasters): the big parts,
+    // and the small ones (buttons, lamps, the screen), whose merged caster joins disp.fine so that
+    // js/render3d.js switches its layers with theirs (only near the camera, see swFine)
+    if (F1.R3Shadow && !G.__noCasterMerge) {
+      const fineSet = new Set(disp.fine || []), kids = spin.children.slice();
+      mergeCasters(spin, kids.filter(q => !fineSet.has(q)));
+      const r = mergeCasters(spin, kids.filter(q => fineSet.has(q)));
+      if (r.meshes.length) disp.fine = (disp.fine || []).concat(r.meshes);
+      // the outside-view torso's shadow is the stand-in's (ts, the same geometry in the same place,
+      // which casts in every view): the torso casting as well drew the same shadow twice
+      if (torso.material.side === ts.material.side && torso.material.shadowSide == null) { torso.castShadow = false; torso.userData.castDup = true; }
     }
     // --- T-cam pod on a short mast over the roll hoop ---
     // the camera looks out of the pod's front face, so the pod sits just behind and below the lens point
