@@ -234,7 +234,7 @@
       // distance is hidden only for now)
       if (!o.layers.isEnabled(0)) continue;
       let p = o, gone = false;
-      for (; p && p !== root; p = p.parent) if (p.visible === false && !p.userData.far) { gone = true; break; }
+      for (; p && p !== root; p = p.parent) if (p.visible === false && !p.userData.far && !p.userData.impStand) { gone = true; break; } // (impStand: an impostor tile hidden only because the merged mesh draws it)
       if (gone && !o.userData.far) continue;
       const g = o.geometry, PA = g.attributes.position;
       if (!PA || PA.count < 3) continue;

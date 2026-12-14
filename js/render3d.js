@@ -1156,8 +1156,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const root = state.root;
     if (!root) return;
     const k = GFX.trees != null ? GFX.trees : DENS[GFX.scenery || 'full'] || 1;
-    state.dens = [];
+    state.dens = []; state.impAll = [];
     root.userData.ezDens = k;
+    const td = GFX.treeDist > 0;
     for (const o of root.children) {
       const n0 = o.userData.dens;
       if (n0) {
@@ -1165,6 +1166,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (o.isInstancedMesh) o.count = n; else o.geometry.instanceCount = n;
         o.visible = o.userData.on = n > 0;
         if (n > 0) state.dens.push(o);
+        // (EZ impostor tiles: drawn only under a tree draw distance; else the merged meshes stand in, impMerge)
+        if (o.userData.impTile) { o.visible = o.userData.on && td; o.userData.impStand = o.userData.on && !td; }
+      }
+      const K = o.userData.impAll;
+      if (K) {
+        let lo = 0, hi = K.length;
+        while (lo < hi) { const h = (lo + hi) >> 1; if (K[h] <= k) lo = h + 1; else hi = h; }
+        o.count = lo; o.userData.on = lo > 0; o.visible = o.userData.on && !td;
+        state.impAll.push(o);
       }
       if (o.userData.cat === 'boards') o.visible = GFX.boards !== false;
     }
@@ -5337,6 +5347,36 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // trees, conifers and palms, instanced and split into tiles so they cull
+
+  // The far EZ trees (impostor cards) drawn as one mesh per variant instead of one per 900 m tile
+  // and variant: the cards cost the GPU next to nothing, so culling them by tile saved less than
+  // the thirty-odd draws cost the page (2026-12-14, 32 draws to 4 on Kestrel). The tile meshes
+  // stay, hidden, for the tree draw distance setting (which skips far tiles: the merged mesh is
+  // hidden then and the tiles shown) and for the reflection copy. The scenery setting's thinning
+  // draws a tile's first round(n0 * k) trees; a card's key (k + 0.5) / n0 is at most the share k
+  // exactly when it is one of them, so with the cards sorted by key that share is a prefix.
+  function impMerge(root, impAll) {
+    for (const tl of impAll) {
+      if (!tl || !tl.length) continue;
+      const list = [];
+      for (const t of tl) for (let k = 0; k < t.count; k++) list.push([(k + 0.5) / t.count, t, k]);
+      list.sort((a, b) => a[0] - b[0]);
+      const m0 = tl[0], m = new THREE.InstancedMesh(m0.geometry, m0.material, list.length);
+      const keys = new Float64Array(list.length), IM = m.instanceMatrix.array;
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+      const IC = m.instanceColor.array;
+      list.forEach(([key, t, k], j) => {
+        keys[j] = key;
+        IM.set(t.instanceMatrix.array.subarray(k * 16, k * 16 + 16), j * 16);
+        IC.set(t.instanceColor.array.subarray(k * 3, k * 3 + 3), j * 3);
+      });
+      m.customDepthMaterial = m0.customDepthMaterial;
+      m.castShadow = false; m.receiveShadow = false;
+      m.computeBoundingSphere();
+      m.userData.impAll = keys;
+      root.add(m);
+    }
+  }
   function* buildTreesG(root, W2, tr, avoid) {
     const M = materials();
     const conifer = Tracks.treesOf(tr) === 'fir';
@@ -5476,6 +5516,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       t.push(it);
     }
     const tmp = new THREE.Object3D(), c = new THREE.Color();
+    // (EZ impostors: every tile's cards of a variant are also drawn as one mesh, impMerge below)
+    const impAll = [];
     for (const list of tiles.values()) {
       yield 'trees tiles';
       // shuffled, so a thinned tile (scenery setting) keeps a random share spread over it
@@ -5517,7 +5559,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (const m of leaves ? [leaves, leavesF] : [leavesF]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dens = g.length; root.add(m); }
           // (the far EZ trees take no shadow: at that range the soft-shadow lookups on their many leaf
           // cards cost a millisecond on a forested circuit and change nothing a pixel can show)
-          if (EZS) { leavesF.receiveShadow = false; if (impG) leavesF.castShadow = false; return; }
+          if (EZS) {
+            leavesF.receiveShadow = false;
+            if (impG) { leavesF.castShadow = false; leavesF.userData.impTile = true; (impAll[vi] || (impAll[vi] = [])).push(leavesF); }
+            return;
+          }
           // near and far models of this tile, switched by the camera's distance each frame (treeLod)
           const bs = leaves.boundingSphere; (root.userData.treeLod || (root.userData.treeLod = [])).push({ c: bs.center.clone(), r: bs.radius, near: [leaves], far: [leavesF], isNear: null });
         });
@@ -5555,6 +5601,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const m of [trunks, tops]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dens = palms.length; root.add(m); }
       }
     }
+    impMerge(root, impAll);
   }
 
   // ---------- venue buildings ----------
@@ -8822,7 +8869,7 @@ void main() {
     if (root.userData.__sig) return root.userData.__sig;
     let n = 0, v = 0, h = 0;
     root.traverse(o => {
-      if (!o.isMesh || !o.geometry) return;
+      if (!o.isMesh || !o.geometry || o.userData.impAll) return;
       const p = o.geometry.attributes && o.geometry.attributes.position;
       if (!p) return;
       n++; v += p.count;
@@ -8851,7 +8898,7 @@ void main() {
     proxyDrop();
     const root = state.root, cell = (GFX.liveRefl | 0) >= 2 ? 1.0 : 1.5;
     PX.root = root; PX.key = key;
-    const skip = o => { for (let p = o; p; p = p.parent) if (p === state.grass) return true; return false; };
+    const skip = o => { if (o.userData.impAll) return true; for (let p = o; p; p = p.parent) if (p === state.grass) return true; return false; }; // (the merged impostors: the copy takes the tiles they stand in for)
     const prog = v => { if (PX.prog) try { PX.prog(v); } catch (e) { /* the loading screen went */ } };
     PX.busy = (async () => {
       let t0 = performance.now();
@@ -9171,8 +9218,10 @@ void main() {
       const bs = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere; // the tile's own sphere, not one tree's
       if (!bs) continue;
       m.visible = camera.position.distanceTo(bs.center) - bs.radius < GFX.treeDist;
-    } else if (state.dens && state.densCulled) for (const m of state.dens) m.visible = true;
+    } else if (state.dens && state.densCulled) for (const m of state.dens) m.visible = !m.userData.impTile;
     if (state.dens) state.densCulled = GFX.treeDist > 0;
+    if (state.impAll) for (const m of state.impAll) { const td = GFX.treeDist > 0; m.visible = m.userData.on && !td; }
+    if (state.dens && state.impTd !== GFX.treeDist > 0) { state.impTd = GFX.treeDist > 0; for (const m of state.dens) if (m.userData.impTile) m.userData.impStand = m.userData.on && !state.impTd; }
     // the forest curtains (r3-trees.js) are a painted wall that reads as forest only from track
     // level: from the TV towers, the heli, the blimp and the other cameras off the cars they show
     // for what they are, so there they are hidden (the trees in front of them stay)
