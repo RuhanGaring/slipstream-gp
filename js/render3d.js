@@ -7790,7 +7790,15 @@ void main() {
   // (full detail for the nearest few cars only: on the grid, or a pack bunched in front of the camera,
   // every car sat inside the full-detail distance at once and the frame's draw calls doubled; the rest
   // take the mid level, which at that distance looks the same. GFX.carNearMax: how many, 0 no limit)
-  const NEAR_D2 = [], nearOk = new Set();
+  const NEAR_D2 = [], NEAR_P = [], nearOk = new Set();
+  // (per frame, made once: each car's distance as { d, c } from a kept pool, sorted by this; and the
+  // sweep of models whose car is gone. Made inside updateCars they were new closures and pairs a frame)
+  const byD = (a, b) => a.d - b.d;
+  function sweepLive(o, car) {
+    if (o.userData.seen === frameNo) return;
+    if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
+    scene.remove(o); for (const q of o.userData.velParts) velScene.remove(q); live.delete(car); freeCar(o);
+  }
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
@@ -7798,9 +7806,13 @@ void main() {
     { const nm = GFX.carNearMax == null ? 5 : GFX.carNearMax | 0;
       if (nm > 0 && cars.length > nm) {
         NEAR_D2.length = 0;
-        for (const c of cars) NEAR_D2.push([(c.x - camera.position.x) ** 2 + (c.y - camera.position.z) ** 2, c]);
-        NEAR_D2.sort((a, b) => a[0] - b[0]);
-        for (let i = 0; i < nm; i++) nearOk.add(NEAR_D2[i][1]);
+        for (let i = 0; i < cars.length; i++) {
+          const c = cars[i], e = NEAR_P[i] || (NEAR_P[i] = { d: 0, c: null });
+          e.d = (c.x - camera.position.x) ** 2 + (c.y - camera.position.z) ** 2; e.c = c; NEAR_D2.push(e);
+        }
+        NEAR_D2.sort(byD);
+        for (let i = 0; i < nm; i++) nearOk.add(NEAR_D2[i].c);
+        for (let i = 0; i < cars.length; i++) NEAR_P[i].c = null; // (no hold on cars of a race gone)
       } else for (const c of cars) nearOk.add(c); }
     for (const c of cars) {
       const o = modelFor(c), ud = o.userData, body = ud.body, bu = body.userData;
@@ -7843,8 +7855,8 @@ void main() {
       }
       // (and across the tread: the scuffed band where the tyre has worked, its graining and blisters)
       if (bu.tyZ && PW) { TY_PV.wear = G.__tyWear; TY_PV.grain = G.__tyGrain; TY_PV.blister = G.__tyBlister; F1.R3Tyre.setTread(bu.tyZ, PW, TY_PV); }
-      bu.wheels.forEach((w, k) => {
-        const pw = PW && PW[k], wd = w.userData;
+      for (let k = 0, WS = bu.wheels; k < WS.length; k++) {
+        const w = WS[k], pw = PW && PW[k], wd = w.userData;
         // each wheel turns at its own speed: lockups stop it, wheelspin races it
         wd.ang = (wd.ang || 0) + (pw && pw.omega != null ? pw.omega : (c.u != null ? c.u : c.speed || 0) / 0.36) * dt;
         wd.spin.rotation.z = -wd.ang;
@@ -7852,7 +7864,7 @@ void main() {
         // suspension travel
         if (wd.baseY == null) wd.baseY = w.position.y;
         w.position.y = wd.baseY + (pw && pw.s0 != null ? U.clamp(pw.comp - pw.s0, -0.05, 0.05) : 0);
-      });
+      }
       // (a stop's wheels off and on, js/r3-pitcrew.js)
       if (F1.R3Crew) F1.R3Crew.wheels(c, bu.wheels, o, body);
       // (the rear flap opens with straight mode, c.xm, as the 2026 rules have it: Overtake, c.drsOpen, is
@@ -7887,8 +7899,8 @@ void main() {
         // sidepod, helmet, cockpit) is always full detail: the camera is placed after this, so
         // at speed the distance here is a frame stale, a metre or more out
         const prev = ud.lodL == null ? 1 : ud.lodL, h = 1.12;
-        const up = (n, L) => (prev > L ? n / h : n * h); // easier to stay at the level it has
-        let L = dPx2 > up(n1, 1) ** 2 ? 2 : dPx2 > up(n0, 0) ** 2 ? 1 : 0;
+        const u1 = prev > 1 ? n1 / h : n1 * h, u0 = prev > 0 ? n0 / h : n0 * h; // easier to stay at the level it has
+        let L = dPx2 > u1 * u1 ? 2 : dPx2 > u0 * u0 ? 1 : 0;
         // a long way off the decals are under a pixel: the far level's second draw call goes
         if (bu.farG && bu.farG.children[1]) bu.farG.children[1].visible = dPx2 < (n1 * 2.4) ** 2;
         if (L === 0 && !nearOk.has(c) && c !== focusCar) L = 1;
@@ -7919,7 +7931,7 @@ void main() {
     // the loading scene draws cars of its own, and the race's twenty were thrown away for it with every
     // shader only they used, and all built again on the race's first frame, most of a second of it)
     if (keepCars && cars.some(c => keepCars.has(c))) keepCars = null;
-    for (const [car, o] of live) if (o.userData.seen !== frameNo) { if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; o.userData.velParts.forEach(q => { q.visible = false; }); } continue; } scene.remove(o); for (const q of o.userData.velParts) velScene.remove(q); live.delete(car); freeCar(o); }
+    live.forEach(sweepLive);
   }
 
   let ghostModel = null;
@@ -7999,7 +8011,7 @@ void main() {
     const aix = [];
     for (let k = 0; k < an - 1; k++) { const b = k * 2; aix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
     ag.setIndex(aix);
-    fx.assist = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    fx.assist = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true })); // (flat: one pass draws the same, and three does not look its shader up twice a frame)
     fx.assist.frustumCulled = false; fx.assist.renderOrder = 3; fx.assistN = an;
     scene.add(fx.assist);
     fx.marks = [];
@@ -8126,30 +8138,30 @@ void main() {
     }
     pos.needsUpdate = true; cc.needsUpdate = true;
     if (!a.marks) return;
-    const ahead = i => (((i - i0) % tr.N) + tr.N) % tr.N * tr.ds;
-    const P = i => { _ap[0] = tr.x[i] + tr.nx[i] * tr.line.off[i]; _ap[1] = tr.y[i] + tr.ny[i] * tr.line.off[i]; return _ap; };
+    // (no closures made a frame: the helpers below take what they need)
+    const N = tr.N, ds = tr.ds, ML = fx.marks.length;
     let nb = 0, nd = 6;
-    const dot = (i, hex, r) => {
-      if (nd >= fx.marks.length) return;
-      const m = fx.marks[nd++], p = P(i);
-      m.visible = true; m.position.set(p[0], 0.04 + Tracks.surfZ(tr, i, tr.line.off[i]), p[1]); m.scale.set(r, 1, r); m.material.color.set(hex);
-    };
     for (const m of a.marks) {
-      const dA = ahead(m.apex);
-      if (dA > 330 && ahead(m.exit) > 330) continue;
+      const dA = aheadOf(m.apex, i0, N, ds);
+      if (dA > 330 && aheadOf(m.exit, i0, N, ds) > 330) continue;
       // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
       const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
-      if (bI >= 0 && ahead(bI) < 330 && ahead(bI) < dA && nb < 6) {
-        const mk = fx.marks[nb++], i = bI, p = P(i);
-        mk.visible = true; mk.position.set(p[0], 0.04 + Tracks.surfZ(tr, i, tr.line.off[i]), p[1]); mk.rotation.y = -Math.atan2(tr.ty[i], tr.tx[i]); mk.material.color.set(LINE.brake);
+      if (bI >= 0 && aheadOf(bI, i0, N, ds) < 330 && aheadOf(bI, i0, N, ds) < dA && nb < 6) {
+        const mk = fx.marks[nb++];
+        markOnLine(mk, tr, bI); mk.rotation.y = -Math.atan2(tr.ty[bI], tr.tx[bI]); mk.material.color.set(LINE.brake);
       }
       if (mode !== 'full') continue;
-      const far = i => Math.abs(i - m.apex) * tr.ds > 14;
-      if (ahead(m.turnIn) < 330 && far(m.turnIn)) dot(m.turnIn, LINE.turn, 0.9);
-      if (dA < 330) dot(m.apex, LINE.apex, 1.05);
-      if (ahead(m.exit) < 330 && far(m.exit)) dot(m.exit, LINE.exit, 0.9);
+      if (aheadOf(m.turnIn, i0, N, ds) < 330 && Math.abs(m.turnIn - m.apex) * ds > 14 && nd < ML) dotOnLine(fx.marks[nd++], tr, m.turnIn, LINE.turn, 0.9);
+      if (dA < 330 && nd < ML) dotOnLine(fx.marks[nd++], tr, m.apex, LINE.apex, 1.05);
+      if (aheadOf(m.exit, i0, N, ds) < 330 && Math.abs(m.exit - m.apex) * ds > 14 && nd < ML) dotOnLine(fx.marks[nd++], tr, m.exit, LINE.exit, 0.9);
     }
   }
+  function aheadOf(i, i0, N, ds) { return (((i - i0) % N) + N) % N * ds; }
+  function markOnLine(mk, tr, i) {
+    const off = tr.line.off[i];
+    mk.visible = true; mk.position.set(tr.x[i] + tr.nx[i] * off, 0.04 + Tracks.surfZ(tr, i, off), tr.y[i] + tr.ny[i] * off);
+  }
+  function dotOnLine(mk, tr, i, hex, r) { markOnLine(mk, tr, i); mk.scale.set(r, 1, r); mk.material.color.set(hex); }
 
   // ---------- cameras ----------
   const C = { yaw: 0, mode: '', look: V(0, 0, 0), tv: null, fov: 60, last: null };
@@ -8982,7 +8994,7 @@ void main() {
       PX.scene.backgroundIntensity = 1 - 0.97 * re;
       if (!PX.mat.userData.sunOwn) { PX.mat.uniforms.uSunCol = { value: new THREE.Color() }; PX.mat.userData.sunOwn = true; }
       PX.mat.uniforms.uSunCol.value.copy(F1.R3S.U.uSunOnly.value).multiplyScalar(1 - 0.97 * re);
-      if (!PX.ceil) { PX.ceil = new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050403, fog: false, side: THREE.DoubleSide, transparent: true, depthWrite: false })); PX.ceil.userData.keep = true; PX.ceil.frustumCulled = false; PX.ceil.renderOrder = -1; }
+      if (!PX.ceil) { PX.ceil = new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050403, fog: false, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false })); PX.ceil.userData.keep = true; PX.ceil.frustumCulled = false; PX.ceil.renderOrder = -1; }
       if (PX.ceil.parent !== PX.scene) PX.scene.add(PX.ceil);
       PX.ceil.visible = re > 0.01; PX.ceil.material.opacity = re; PX.ceil.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunC != null ? G.__tunC : 0.021) * tunRefl().car);
       const fm = focus && live.get(focus); if (fm) PX.ceil.position.set(fm.position.x, fm.position.y + 5.6, fm.position.z);

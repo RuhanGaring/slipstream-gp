@@ -472,7 +472,7 @@
     if (R.wheelLfo) { try { R.wheelLfo.lfo.stop(); R.wheelLfo.dep.disconnect(); } catch (x) { /* ignore */ } R.wheelLfo = null; }
     if (R.refl) { R.refl.forEach(r => { try { r.g.disconnect(); r.dl.disconnect(); } catch (x) { /* ignore */ } }); R.refl = null; }
     if (R.carBus) { const b = R.carBus; setTimeout(() => { try { b.disconnect(); } catch (x) { /* ignore */ } }, 300); R.carBus = null; }
-    R.dist = {};
+    R.dist = new Map();
     R.failed = false;
   }
 
@@ -490,6 +490,7 @@
     side: { level: 0.95, shelf: -13, shelfF: 340, boom: -10, eq: 1, eqF: 2200, lp: 0, room: 0.1, verb: 0.7, air: 0.35 },
     out: { level: 1, shelf: -6, shelfF: 260, boom: -3, eq: 2.5, eqF: 2400, lp: 0, room: 0.06, verb: 0.5, air: 0.85 },
   };
+  const SRC_ME = { d: 0, dop: 1, lat: 0, fwd: 0 }, SRC_O = { d: 0, dop: 1, lat: 0, fwd: 0 }; // (src's answers, reused)
   // listener = the player's car; cam = the game camera ({ mode, ... })
   function updateRace(race, p, cam, paused) {
     if (!A.on || !R.engine || !R.loops) return;
@@ -525,18 +526,20 @@
       const e = C3.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, lr = Math.hypot(e[0], e[2]) || 1;
       fx = -e[8] / l; fy = -e[10] / l; rx = e[0] / lr; ry = e[2] / lr;
     }
-    if (R.lastMode !== mode) { R.dist = {}; R.lastMode = mode; }
-    const src = (key, sx, sy) => {
-      const dx = sx - lx, dy = sy - ly, d = Math.max(0.5, Math.hypot(dx, dy)), D = R.dist || (R.dist = {});
-      const prev = D[key];
+    if (R.lastMode !== mode) { R.dist = new Map(); R.lastMode = mode; }
+    // (each source's distance kept per car (or 'me') and updated in place, the answer written into the
+    // caller's object: a new record and a new answer per car a frame, and a 'c' + id name to find it by)
+    const src = (key, sx, sy, out) => {
+      const dx = sx - lx, dy = sy - ly, d = Math.max(0.5, Math.hypot(dx, dy)), D = R.dist || (R.dist = new Map());
+      const prev = D.get(key);
       let vr = prev ? (d - prev.d) / Math.max(1e-3, dt) : 0;
       if (Math.abs(vr) > 160) vr = 0; // a cut or a teleport, not motion
       const vs = prev ? prev.v + (vr - prev.v) * Math.min(1, dt * 8) : 0;
-      D[key] = { d, v: vs };
-      const lat = (dx * rx + dy * ry) / d, fwd = (dx * fx + dy * fy) / d;
-      return { d, dop: U.clamp(343 / (343 + vs), 0.7, 1.4), lat, fwd };
+      if (prev) { prev.d = d; prev.v = vs; } else D.set(key, { d, v: vs });
+      out.d = d; out.dop = U.clamp(343 / (343 + vs), 0.7, 1.4); out.lat = (dx * rx + dy * ry) / d; out.fwd = (dx * fx + dy * fy) / d;
+      return out;
     };
-    const me = src('me', p.x, p.y);
+    const me = src('me', p.x, p.y, SRC_ME);
     if (F1.AudioSpace && race.track && (!R.space || R.space.tr !== race.track) && F1.Game && F1.Game.world && F1.Game.world.tr === race.track) {
       R.space = { tr: race.track, map: F1.AudioSpace.build(race.track, F1.Game.world) };
     }
@@ -678,7 +681,7 @@
     R.others.forEach(e => {
       const c = e.car, n = c && { c, d: dOf.get(c) };
       if (!n) { e.out.gain.setTargetAtTime(0, t, 0.1); return; }
-      const s0 = src('c' + c.id, c.x, c.y), dop = s0.dop, lat = s0.lat, fwd = s0.fwd;
+      const s0 = src(c, c.x, c.y, SRC_O), dop = s0.dop, lat = s0.lat, fwd = s0.fwd;
       const cdead = c.dm && c.dm.failed === 'ENGINE';
       setVoice(e, { rpm: cdead ? 700 : c.rpm, thr: cdead ? 0 : (c.throttleOut != null ? c.throttleOut : 0.5), speed: c.speed, gear: c.gear, dop: +dop.toFixed(3), kers: 0, view: 1, on: cdead ? 0 : 1, gain: 1 });
       // level falls with distance; the air takes the top end off far-away cars; behind is duller

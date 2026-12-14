@@ -757,7 +757,7 @@
     // (near the camera that draws the picture: the 3D one when there is one)
     const cx = R3ok && R3.camera ? R3.camera.position.x : cam.x, cy = R3ok && R3.camera ? R3.camera.position.z : cam.y;
     const near = Math.hypot(c.x - cx, c.y - cy) < 260;
-    if (!near) { c.wheels.forEach(w => { w.lmx = null; }); return; }
+    if (!near) { const W = c.wheels; for (let k = 0; k < W.length; k++) W[k].lmx = null; return; }
     if (Game.race && Game.race.wet) spray(c, dt, c.wetness != null ? c.wetness : Game.race.wet); // (the water where the car is: less on a drying line)
     const SURF = F1.SURF;
     for (const w of c.wheels) {

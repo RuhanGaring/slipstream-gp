@@ -202,13 +202,16 @@
   }
   function liveBar(tr, prof, m, car) {
     if (m.brake < 0) return -1;
-    const N = tr.N, fwd = (a, b) => ((b - a) % N + N) % N, span = fwd(m.brake, m.minI);
+    const N = tr.N, span = ((m.minI - m.brake) % N + N) % N;
     const G2 = F1.GGV, phys = car.spec && car.spec.phys, on = car.ctl && car.ctl.throttle > 0.5;
-    const find = vE => { for (let q = 0; q <= span; q++) { const i = (m.brake + q) % N; if (prof[i] <= vE) return i; } return m.minI; };
     let bar = m.brake;
     for (let it = 0; it < 2; it++) {
-      const d = fwd(car.loc.i, bar) * tr.ds, acc = on && G2 && G2.acc ? Math.max(0, G2.acc(phys, car.speed)) : 0;
-      bar = find(Math.sqrt(car.speed * car.speed + 2 * acc * Math.min(d, 600)));
+      const d = ((bar - car.loc.i) % N + N) % N * tr.ds, acc = on && G2 && G2.acc ? Math.max(0, G2.acc(phys, car.speed)) : 0;
+      // (the first point from the braking point on where the plan is down to the speed the car will have)
+      const vE = Math.sqrt(car.speed * car.speed + 2 * acc * Math.min(d, 600));
+      let at = m.minI;
+      for (let q = 0; q <= span; q++) { const i = (m.brake + q) % N; if (prof[i] <= vE) { at = i; break; } }
+      bar = at;
     }
     return bar;
   }
