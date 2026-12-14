@@ -258,6 +258,7 @@
         jumped: false, topSpeed: 0, contactT: 0,
       });
       if (F1.Damage && F1.Damage.mode(car)) { F1.Damage.init(car); car.dm.rng = (car.dm.rng ^ (rng() * 4294967296)) >>> 0; }
+      Car.warmNum(car); // (the race's own fields as well: js/car.js warmNum)
       race.cars.push(car);
     }
     race.player = race.cars.find(c => c.isPlayer);

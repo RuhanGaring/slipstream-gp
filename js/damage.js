@@ -44,6 +44,7 @@
       toe: null, camber: null, soft: null,
     };
     if (F1.Soft) { c.dm.soft = F1.Soft.init(c, c.assist && c.assist.crash); c.dm.toe = [0, 0, 0, 0]; c.dm.camber = [0, 0, 0, 0]; c.dm.hub = new Float32Array(8); c.dm.noSteer = [false, false, false, false]; } // (hub, noSteer: there from the start, so a flashback snapshot holds them)
+    if (F1.Car && F1.Car.warmNum) { const W = F1.Car.warmNum; W(c.dm); W(c.dm.p); if (c.dm.soft) W(c.dm.soft); } // (js/car.js warmNum)
     return c.dm;
   }
   // mulberry32: fine-grained enough for per-step failure chances of one in millions

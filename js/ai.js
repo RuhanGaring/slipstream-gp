@@ -160,6 +160,7 @@
       brkK: 1, zoneK: null,
     };
     if (opts.skill != null) b.style = styleOf(b, opts.skill, b.aggr);
+    if (F1.Car && F1.Car.warmNum) F1.Car.warmNum(b); // (whole numbers given a fraction once: js/car.js warmNum)
     return b;
   }
 

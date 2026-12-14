@@ -655,7 +655,21 @@
       });
     }
     settle(c);
+    warmNum(c); warmNum(c.ctl); warmNum(c.loc); for (const w of c.wheels) warmNum(w);
     return c;
+  }
+  // (V8 keeps a field that has only held whole numbers as a small integer; the first fraction
+  // written to it changes the object's shape, which retires the shape of every car built the same
+  // way and throws away the compiled code of each function that used one: ~6000 such changes in a
+  // minute of racing, the physics, render and sound code sent back to slow code that makes garbage
+  // of every number. Each whole number here is given a fraction once, then its value back, so the
+  // change is made while the car is built)
+  function warmNum(o) {
+    for (const k in o) {
+      if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+      const v = o[k];
+      if (typeof v === 'number' && Number.isInteger(v)) { o[k] = 0.5; o[k] = v; }
+    }
   }
 
   // the tyre's vertical rate (N/m) at its present pressure: a hotter, fuller tyre is stiffer
@@ -2320,6 +2334,6 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);
