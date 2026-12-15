@@ -3906,7 +3906,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // Three kinds of stand, as the surveyed circuits mix them (Monza's long open aluminium
       // bleachers, Sakhir's white fabric canopies, roofed stands). A stand is a run of 8 m segments
       // along the barrier line (js/render.js), so it bends with the track and is as long as its site
-      // allows; the run picks its kind, its height (8 to 22 rows), its roof, the colour of its seats
+      // allows; the run picks its kind, its height (6 to 20 rows), its roof, the colour of its seats
       // and of its roof edge. Each segment reaches half way to its neighbours, mitred by the wedge
       // the bend opens between them; end walls only at the run's two ends.
       const canopy = new Batch(false), endsPlain = new Batch(false), crowdV = [crowd, new Batch(false), new Batch(false), new Batch(false)];
@@ -3951,11 +3951,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (qa > 0) { q.b = Math.abs(qa) / 2 - 0.2; q.jb = 0; } else { q.a = Math.abs(qa) / 2 - 0.2; q.ja = 0; }
         }
         for (let k = 0; k < U3.length; k++) { const u = U3[k]; if (!u.skip) continue; for (const n of [U3[k - 1], U3[k + 1]]) if (n) { const dx = u.it.x - n.it.x, dz = u.it.y - n.it.y; if (dx * n.ex + dz * n.ez > 0) n.jb = 0; else n.ja = 0; } }
-        const s0 = Math.round(Tracks.locate(tr, g[0].x, g[0].y, -1).s || 0), runLen = U3.reduce((t, u) => t + u.a + u.b, 0) - 0.06 * U3.length;
+        const s0 = Math.round(Tracks.locate(tr, g[0].x, g[0].y, -1).s || 0);
         const f = hash(s0, 1), kind = W2.town ? 0 : f < 0.42 ? 0 : f < 0.72 ? 1 : 2;
-        // rows: open bleachers run low, roofed stands tallest; a long stand is a main stand, taller
-        const rowsK = [[10, 12, 14, 16, 18, 20], [8, 9, 10, 12, 14], [10, 12, 14, 16]][kind];
-        const R = Math.min(20, rowsK[Math.floor(hash(s0, 2) * rowsK.length)] + (runLen > 140 ? 2 : 0)), H = R * 0.61, top = 1.35 + H;
+        // rows: open bleachers run low, roofed stands tallest. The surveyed permanent circuits' stands
+        // are 11 m tall (p50; 18.5 m p90, the main stands): 8 to 14 rows under a roof (10 to 14 m to
+        // the roof), 6 to 12 open (5 to 8.7 m), 8 to 12 under a canopy (12 to 14.5 m to its peak). Only
+        // the main straight's stand (js/render.js: main) has 14 to 20 rows. They had 10 to 20 everywhere,
+        // 16 m tall at the corners.
+        const main = g.some(it => it.main);
+        const rowsK = main ? [14, 16, 18, 20] : [[8, 10, 12, 14], [6, 8, 10, 12], [8, 10, 12]][kind];
+        // (the draw leans to the lower rows, half the stands at a corner the lowest of their kind, so
+        // with the canopies' peaks and the bases on sloping ground the median stays near 11 m)
+        const R = rowsK[Math.floor(Math.pow(hash(s0, 2), main ? 1 : 2.2) * rowsK.length)], H = R * 0.61, top = 1.35 + H;
         const seatV = Math.floor(hash(s0, 3) * 4), edge = ads[Math.floor(hash(s0, 4) * ads.length)];
         const halfRoof = kind === 0 && hash(s0, 5) < 0.4; // (a roof over the back rows only)
         const endB = kind === 2 || kind === 1 ? endsPlain : hash(s0, 6) < 0.34 ? lattice : conc;
@@ -4230,6 +4237,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const venue = buildVenue(root, tr, W2); tag('venue');
     yield 'trackside';
     buildTrackside(tr, W2, add, venue);
+    if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
     yield 'trees';
@@ -5546,7 +5554,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         items = items.concat(add);
       }
     }
-    if (avoid && avoid.length) items = items.filter(it => !avoid.some(f => Math.hypot(f.x - it.x, f.y - it.y) < f.r + (it.r || 3) * 0.7));
+    // (off the venue's buildings and kit, on a 25 m grid of them: the forests' additions below as well,
+    // which had been put after this test and could stand a sapling in a cabin)
+    const AG = 25, aGrid = new Map();
+    for (const f of avoid || []) { const R = f.r + 10; for (let gx = Math.floor((f.x - R) / AG); gx <= Math.floor((f.x + R) / AG); gx++) for (let gz = Math.floor((f.y - R) / AG); gz <= Math.floor((f.y + R) / AG); gz++) { const k = gx * 65536 + gz; let l = aGrid.get(k); if (!l) aGrid.set(k, l = []); l.push(f); } }
+    const avoided = it => { const l = aGrid.get(Math.floor(it.x / AG) * 65536 + Math.floor(it.y / AG)); return !!l && l.some(f => Math.hypot(f.x - it.x, f.y - it.y) < f.r + (it.r || 3) * 0.7); };
+    if (aGrid.size) items = items.filter(it => !avoided(it));
     // forests as masses, not rows: a tree inside a stand (two or more others within 15 m) gets two
     // more behind it, away from the track, and the edge facing the track a skirt of shrubs and saplings
     // (kept clear of the barrier)
@@ -5565,13 +5578,58 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (conifer || near(it) >= 2) for (let k = 0; k < 2; k++) { const o = (conifer ? 2.5 + rr() * 2.5 + k * 3.8 : 5 + rr() * 9 + k * 7), l = (rr() - 0.5) * 10; add.push({ type: 'tree', x: it.x + nx * o + tx * l, y: it.y + nz * o + tz * l, r: it.r * (0.7 + rr() * 0.6) }); }
         for (let k = 0; k < 5; k++) { const o = k < 3 ? -(0.5 + rr() * 4) : 1 + rr() * 6, l = (rr() - 0.5) * 11; if (ad + o > wall) add.push({ type: 'tree', shrub: true, x: it.x + nx * o + tx * l, y: it.y + nz * o + tz * l, r: 1 }); }
       }
-      items = items.concat(add);
+      items = items.concat(aGrid.size ? add.filter(it => !avoided(it)) : add);
     }
     // (the scanned-model impostors of js/r3-trees.js, flat pictures turned to face the camera, and
     // their painted forest walls are off, at the owner's request: every tree is modelled below)
-    const step = Math.max(1, Math.ceil(items.length / (MT ? 16000 : 9000)));
+    // The drawn trees are capped (16,000 modelled, 9,000 plain). Thinned evenly, a park circuit kept
+    // one tree in 10 to 16 everywhere, its front row as thin as the woods 300 m out: 175 trees and
+    // shrubs a km within 40 m of the asphalt, the first 12 m behind the barrier (p10). The surveyed
+    // circuits have 200 to 260 a km there, the first row 5 to 8 m behind the barrier (E:/f1/real/study
+    // ENVIRONMENT.md R6). So the near band is filled first, to 240 a km, three in four of them trees,
+    // drawn at random but weighted to the ones nearest the barrier; the rest of the cap is shared out
+    // at random among those further out.
+    // (as many as the even thinning drew, one in ceil(n / cap): only which trees are kept changes)
+    const cap0 = MT ? 16000 : 9000, cap = Math.ceil(items.length / Math.max(1, Math.ceil(items.length / cap0)));
+    if (items.length > cap) {
+      // the nearest centreline sample to each 6 m cell within 52 m of the asphalt (by its edge)
+      const CG = 6, nearD = 40, x0 = Math.floor((Math.min(...tr.x) - 120) / CG), z0 = Math.floor((Math.min(...tr.y) - 120) / CG);
+      const GW = Math.ceil((Math.max(...tr.x) + 120) / CG) - x0 + 1, GH = Math.ceil((Math.max(...tr.y) + 120) / CG) - z0 + 1;
+      const gD = new Float32Array(GW * GH).fill(1e9), gJ = new Int32Array(GW * GH).fill(-1);
+      for (let j = 0; j < tr.N; j++) {
+        const R = tr.hwA[j] + nearD + 2 * CG, ax = Math.floor((tr.x[j] - R) / CG) - x0, bx = Math.floor((tr.x[j] + R) / CG) - x0, az = Math.floor((tr.y[j] - R) / CG) - z0, bz = Math.floor((tr.y[j] + R) / CG) - z0;
+        for (let gx = Math.max(0, ax); gx <= Math.min(GW - 1, bx); gx++) for (let gz = Math.max(0, az); gz <= Math.min(GH - 1, bz); gz++) {
+          const c = gx * GH + gz, d = Math.hypot((gx + x0 + 0.5) * CG - tr.x[j], (gz + z0 + 0.5) * CG - tr.y[j]) - tr.hwA[j];
+          if (d < gD[c]) { gD[c] = d; gJ[c] = j; }
+        }
+      }
+      // near (within 40 m of the asphalt, exactly: located from the cell's sample) or far; a near one
+      // keyed for a weighted draw (-ln u / w, the smallest first), w by the distance behind the
+      // barrier: the first row, within 9 m of it, nearly always kept (6), then 1 at 9 m, a half at
+      // 19 m, a third at 29 m (the first row is sparse: some 20 to 40 trees a km stand there)
+      const rs = U.rng(97), loc = { i: -1 }, nearT = [], nearS = [], far = [];
+      for (const it of items) {
+        const gx = Math.floor(it.x / CG) - x0, gz = Math.floor(it.y / CG) - z0, c = gx >= 0 && gx < GW && gz >= 0 && gz < GH ? gx * GH + gz : -1;
+        if (c < 0 || gJ[c] < 0 || gD[c] > nearD + CG) { far.push(it); continue; }
+        Tracks.locate(tr, it.x, it.y, gJ[c], loc);
+        const ad = Math.abs(loc.d), side = loc.d >= 0 ? 1 : 0;
+        if (ad - tr.hwA[loc.i] > nearD) { far.push(it); continue; }
+        const b = ad - tr.barr[side][loc.i], w = b < 9 ? 6 : 1 / (1 + (b - 9) / 10);
+        (it.shrub ? nearS : nearT).push([-Math.log(1 - rs()) / w, it]);
+      }
+      const want = Math.round(tr.L / 1000 * 240), byKey = (p, q) => p[0] - q[0];
+      nearT.sort(byKey); nearS.sort(byKey);
+      nearT.length = Math.min(nearT.length, Math.max(Math.round(want * 0.75), want - nearS.length));
+      nearS.length = Math.min(nearS.length, want - nearT.length);
+      // (the far ones: a seeded shuffle and the first n. A stride over the list, as before, picked
+      // the same place in every tree's group of forest additions, all saplings or none)
+      const nF = Math.max(0, Math.min(far.length, cap - nearT.length - nearS.length));
+      for (let k = 0; k < nF; k++) { const j = k + Math.floor(rs() * (far.length - k)), t = far[k]; far[k] = far[j]; far[j] = t; }
+      far.length = nF;
+      items = nearT.concat(nearS).map(p => p[1]).concat(far);
+    }
     const rnd = U.rng(91);
-    for (let n = 0; n < items.length; n += step) {
+    for (let n = 0; n < items.length; n++) {
       yield 'trees items';
       const it = items[n];
       // (900 m tiles: each is a draw per tree variant in the view and in every shadow map it touches,
@@ -5884,7 +5942,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       foot.push({ x: Tracks.pointAt(tr, s, dr + 2)[0], y: Tracks.pointAt(tr, s, dr + 2)[1], w: 5, d: 5, h: hh, r: 4 });
     }
     const addB = (b, m) => { const geo = b.geo(); if (!geo) return; const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; root.add(mesh); };
-    addB(lit, VMt.lit); addB(glass, VMt.glass); addB(office, VMt.office); addB(roof, VMt.roof); addB(clad, VMt.clad); if (VMt.brick) addB(brick, VMt.brick);
+    addB(lit, VMt.lit); addB(glass, VMt.glass); addB(clad, VMt.clad); if (VMt.brick) addB(brick, VMt.brick);
+    // (the office and roof batches stay open for the trackside cabins, buildTrackside, and are closed
+    // by buildTrackG after it, tagged with the venue: the cabins add no draws of their own)
+    tr.__venueB = { office, roof, done: () => { for (const [b, m] of [[office, VMt.office], [roof, VMt.roof]]) { const n = root.children.length; addB(b, m); if (root.children.length > n) root.children[n].userData.cat = 'venue'; } } };
     addB(pitBand, M.pitBand || (M.pitBand = capGlare(std({ map: pitTex('band'), roughness: 0.25, metalness: 0.4, envMapIntensity: 1.3 }), 0.9)));
     return foot;
   }
@@ -7676,6 +7737,84 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
       }
       if (FB.parts.length) add(FB.geo(), fansMat(), { cast: true, far: 900 });
+    }
+    // Small buildings at the slow corners, as the surveyed circuits' race control posts, medical
+    // cabins and TV compounds (ENVIRONMENT.md R10: 16 to 22 m from the edge, ours had none off the
+    // paddock): a single-storey cabin 6 by 3 by 3 m, two side by side, or a TV compound of three with
+    // two dishes and a mast, 12 to 20 m behind the barrier on the outside of a corner slower than
+    // R 120 m, the slowest first, one site a km and at least 250 m apart. Their walls go into the
+    // venue's office cladding and their roofs into its roof batch (buildVenue), the dishes and mast
+    // with the rest here: no draws of their own. Clear of the service road, the stands, the pit lane
+    // and its pocket, everything placed so far; the trees keep off them (venue).
+    {
+      const VB = tr.__venueB, pk = tr.pit && tr.pit.pocket, L = tr.L, cabins = [];
+      if (VB) {
+        const want = U.clamp(Math.round(L / 1000), 2, 7), rc = U.rng((tr.def.seed || 7) * 131 + 17);
+        const slow = cornersOf(tr).filter(c => c.R < 120).sort((a, b) => a.R - b.R), sites = [];
+        // (2.3 m either side of the road's line, and a metre and a half more)
+        const roadOK = (x, z, r) => { for (const sr of W2.service || []) for (const p of sr.pts) if (Math.abs(p[0] - x) < 9 && Math.abs(p[1] - z) < 9 && Math.hypot(p[0] - x, p[1] - z) < 3.8 + r) return false; return true; };
+        const pitNear = (k, side) => {
+          if (side !== pS) return false;
+          for (let q = -Math.round(50 / ds); q <= Math.round(50 / ds); q++) if (!isNaN(tr.pit.off[mod(k + q, N)])) return true;
+          return !!(pk && pk.s1 > pk.s0 && mod(k * ds - (pk.s0 - 50), L) <= pk.s1 - pk.s0 + 100);
+        };
+        const shapes = { one: [[0, 0]], two: [[-3.35, 0], [3.35, 0]], tv: [[-3.35, 0], [3.35, 0], [-3.35, 4.6]] };
+        let tv = 0;
+        for (const c of slow) {
+          if (sites.length >= want) break;
+          const oS = 1 - c.inS, sg = oS ? 1 : -1;
+          if (sites.some(s => Math.min(mod(s.k - c.i, N), mod(c.i - s.k, N)) * ds < 250)) continue;
+          const r0 = rc(), kind = !tv && r0 < 0.35 ? 'tv' : r0 < 0.65 ? 'two' : 'one', back = 12 + rc() * 8;
+          for (const l of [8, -8, 22, -22, 36]) {
+            const k = mod(c.i + Math.round(l / ds), N);
+            if (pitNear(k, oS)) continue;
+            const ry = ry0(k), units = [];
+            let ok = true;
+            for (const [u, v] of shapes[kind]) {
+              const [x, z] = at(k, sg * (tr.barr[oS][k] + back + v), u);
+              if (!clear(x, z, 8) || !away(x, z, 3.4) || !roadOK(x, z, 3.4)) { ok = false; break; }
+              // (level ground: a cabin stands on blocks where it falls by up to a metre)
+              let lo = 1e9, hi = -1e9;
+              for (const [a, b] of [[-3, -1.5], [3, -1.5], [3, 1.5], [-3, 1.5], [0, 0]]) { const gy = Tracks.groundAt(tr, x + Math.cos(ry) * a + Math.sin(ry) * b, z - Math.sin(ry) * a + Math.cos(ry) * b); lo = Math.min(lo, gy); hi = Math.max(hi, gy); }
+              if (hi - lo > 1) { ok = false; break; }
+              units.push([x, z, lo, hi]);
+            }
+            if (!ok) continue;
+            // the dishes and mast of a TV compound, past the back cabin's end
+            let extra = null;
+            if (kind === 'tv') {
+              const [x, z] = at(k, sg * (tr.barr[oS][k] + back + 4.6), 4.2);
+              if (!clear(x, z, 8) || !away(x, z, 2.5) || !roadOK(x, z, 2.5)) continue;
+              extra = [x, z];
+            }
+            for (const [x, z, lo, hi] of units) {
+              const h = hi + 2.9 - (lo - 0.25);
+              VB.office.add(facadeBox(6, h, 3, 28, 28), mat(x, lo - 0.25 + h / 2, z, ry));
+              VB.roof.add(new THREE.BoxGeometry(6.3, 0.18, 3.3), mat(x, hi + 2.99, z, ry));
+              put(box, x - sg * tr.nx[k] * 1.75, hi - 0.05, z - sg * tr.ny[k] * 1.75, ry, 1.4, 0.2, 0.5, '#8d9196'); // the step to its door, on the track side
+              venue.push({ x, y: z, w: 6, d: 3, h: 3.2, r: 3.6 });
+            }
+            if (extra) {
+              const [x, z] = extra, y = Tracks.groundAt(tr, x, z);
+              const dishG = new THREE.CylinderGeometry(1.05, 0.14, 0.3, 12);
+              for (const q of [-1.3, 1.3]) {
+                const dx = x + tr.tx[k] * q, dz = z + tr.ty[k] * q;
+                put(box, dx, y + 0.8, dz, ry, 0.14, 1.6, 0.14, '#9aa0a6');
+                B.add(dishG, mat(dx, y + 1.95, dz, ry, 1, 1, 1, 0.85), col('#e8e9e6')); // a dish, tilted up
+              }
+              const mx = x + sg * tr.nx[k] * 1.6, mz = z + sg * tr.ny[k] * 1.6;
+              put(box, mx, y + 5, mz, ry, 0.28, 10, 0.28, '#b9bcbd'); // the mast, behind the dishes
+              put(box, mx, y + 10.2, mz, ry, 0.5, 0.4, 0.5, '#5d636a');
+              venue.push({ x, y: z, w: 4, d: 3, h: 10.5, r: 3 });
+              tv++;
+            }
+            sites.push({ k, side: oS });
+            for (const [x, z] of units) cabins.push({ x, z, i: k, side: oS, back: +back.toFixed(1), kind });
+            break;
+          }
+        }
+      }
+      tr.cabins = cabins; // (for the test tools)
     }
     if (B.parts.length) add(B.geo(), M.vcol, { cast: true, far: 1400 });
     flushAds();
