@@ -308,7 +308,8 @@
     const bandTracks = () => {
       const e = h('div', 'band bd-trk', `<div class="bd-h"><b>CIRCUITS</b><span>Straight to team select</span></div>`), grid = h('div', 'bd-rail');
       const out = { el: e, items: [], maps: [] };
-      F1.Tracks.DEFS.forEach((d, k) => {
+      // (ours, then the real circuits, js/realtracks.js, numbered on from ours)
+      F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).forEach((d, k) => {
         const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${d.name}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : 'NO TIME'}</div>`);
         grid.appendChild(c);
         out.items.push({ el: c, id: 'trk-' + d.id, fn: () => { F1.Game.flow = { kind: 'race', mode: mode0, track: d.id, team: last ? last.team : 0, driver: last ? last.driver : 0 }; go('team'); } });
@@ -490,6 +491,13 @@
     AE: '<svg viewBox="0 0 12 6" preserveAspectRatio="none"><path fill="#00732f" d="M3 0h9v2H3z"/><path fill="#fff" d="M3 2h9v2H3z"/><path fill="#000" d="M3 4h9v2H3z"/><path fill="#ff0000" d="M0 0h3v6H0z"/></svg>',
     CA: '<svg viewBox="0 0 40 20" preserveAspectRatio="none"><path fill="#d52b1e" d="M0 0h10v20H0zM30 0h10v20H30z"/><path fill="#fff" d="M10 0h20v20H10z"/><path fill="#d52b1e" d="M20 3l1.6 3.2 1.8-.9-.6 4.4 2.6-2.4.5 1.6 2.3-.4-.8 2.6 1.1.6-4.7 3.6.5 1.7-4.1-.6V19h-.4v-2.6l-4.1.6.5-1.7-4.7-3.6 1.1-.6-.8-2.6 2.3.4.5-1.6 2.6 2.4-.6-4.4 1.8.9z"/></svg>',
     ES: '<svg viewBox="0 0 3 2" preserveAspectRatio="none"><path fill="#aa151b" d="M0 0h3v2H0z"/><path fill="#f1bf00" d="M0 .5h3v1H0z"/></svg>',
+    // (the real circuits' countries, js/realtracks.js)
+    BH: '<svg viewBox="0 0 30 18" preserveAspectRatio="none"><path fill="#ce1126" d="M0 0h30v18H0z"/><path fill="#fff" d="M0 0h8l4 1.8-4 1.8 4 1.8-4 1.8 4 1.8-4 1.8 4 1.8-4 1.8 4 1.8L8 18H0z"/></svg>',
+    SA: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#006c35" d="M0 0h30v20H0z"/><path fill="#fff" d="M8 7h14v1.4H8zM8 9.6h14v.8H8zM9 13.4h12v.8H9z"/></svg>',
+    HU: '<svg viewBox="0 0 3 2" preserveAspectRatio="none"><path fill="#cd2a3e" d="M0 0h3v.67H0z"/><path fill="#fff" d="M0 .67h3v.66H0z"/><path fill="#436f4d" d="M0 1.33h3V2H0z"/></svg>',
+    BE: '<svg viewBox="0 0 3 2" preserveAspectRatio="none"><path fill="#000" d="M0 0h1v2H0z"/><path fill="#fdda24" d="M1 0h1v2H1z"/><path fill="#ef3340" d="M2 0h1v2H2z"/></svg>',
+    NL: '<svg viewBox="0 0 3 2" preserveAspectRatio="none"><path fill="#ae1c28" d="M0 0h3v.67H0z"/><path fill="#fff" d="M0 .67h3v.66H0z"/><path fill="#21468b" d="M0 1.33h3V2H0z"/></svg>',
+    AZ: '<svg viewBox="0 0 30 15" preserveAspectRatio="none"><path fill="#00b5e2" d="M0 0h30v5H0z"/><path fill="#ef3340" d="M0 5h30v5H0z"/><path fill="#509e2f" d="M0 10h30v5H0z"/><circle cx="14.2" cy="7.5" r="2.1" fill="#fff"/><circle cx="14.8" cy="7.5" r="1.7" fill="#ef3340"/><circle cx="17.2" cy="7.5" r=".8" fill="#fff"/></svg>',
     BR: '<svg viewBox="0 0 20 14" preserveAspectRatio="none"><path fill="#009c3b" d="M0 0h20v14H0z"/><path fill="#ffdf00" d="M10 1.7L18.3 7 10 12.3 1.7 7z"/><circle cx="10" cy="7" r="3.1" fill="#002776"/><path d="M7 6.3c2-.6 4.3-.4 6 .7" stroke="#fff" stroke-width=".5" fill="none"/></svg>',
     DE: '<svg viewBox="0 0 5 3" preserveAspectRatio="none"><path d="M0 0h5v1H0z"/><path fill="#dd0000" d="M0 1h5v1H0z"/><path fill="#ffce00" d="M0 2h5v1H0z"/></svg>',
     US: `<svg viewBox="0 0 38 20" preserveAspectRatio="none"><path fill="#b22234" d="M0 0h38v20H0z"/><path stroke="#fff" stroke-width="1.54" d="M0 2.3h38M0 5.4h38M0 8.5h38M0 11.5h38M0 14.6h38M0 17.7h38"/><path fill="#3c3b6e" d="M0 0h15.2v10.8H0z"/><g fill="#fff">${[2, 5, 8, 11].map(y => [2, 5, 8, 11, 13.5].map(x => `<circle cx="${x + (y % 2 ? 0 : 1.2) - 0.5}" cy="${y * 0.82 + 0.8}" r=".6"/>`).join('')).join('')}</g></svg>`,
@@ -534,7 +542,7 @@
     const top = h('div', 'pf-stats', stat(P.races, 'Races') + stat(P.wins, 'Wins') + stat(P.podiums, 'Podiums') + stat(P.fastest, 'Fastest laps') + stat(P.laps, 'Laps') + stat(Math.round(P.km).toLocaleString(), 'Km driven') + stat(won + ' / ' + T.length, 'Trophies'));
     wrap.appendChild(top);
     const two = h('div', 'pf-two');
-    const rows = F1.Tracks.DEFS.map(d => {
+    const rows = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).map(d => {
       const r = P.tracks[d.id] || {}, a = F1.Game.bestLap(d.id, 'arcade'), s = F1.Game.bestLap(d.id, 'sim');
       return `<tr><td>${d.name}</td><td>${r.races || 0}</td><td>${r.best ? 'P' + r.best : '-'}</td><td>${a ? U.fmtTime(a) : '-'}</td><td>${s ? U.fmtTime(s) : '-'}</td></tr>`;
     }).join('');
@@ -603,13 +611,16 @@
       wrap.querySelector('.trk-blurb').textContent = blurb;
       wrap.querySelector('.trk-stats').innerHTML = stats;
     };
-    const items = F1.Tracks.DEFS.map((d, k) => {
+    // (ours, then the real circuits, js/realtracks.js: drawn from their light copies, js/real/index.js,
+    // their data loads when one is raced)
+    const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []), nOurs = F1.Tracks.DEFS.length, nReal = ALL.length - nOurs;
+    const items = ALL.map((d, k) => {
       const e = tile(`${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span>`, d.name, d.country.toUpperCase());
       return {
         el: e,
         onFocus: () => {
           const tr = peek(d.id);
-          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${flow.kind === 'champ' ? `ROUND ${k + 1} OF ${F1.Tracks.DEFS.length}` : `CIRCUIT ${k + 1} OF ${F1.Tracks.DEFS.length}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
+          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.real ? `REAL CIRCUIT ${k - nOurs + 1} OF ${nReal}` : flow.kind === 'champ' ? `ROUND ${k + 1} OF ${nOurs}` : `CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },
@@ -630,7 +641,7 @@
       });
     }
     // the small maps on the cards, one per frame so opening the screen does not stall
-    F1.Tracks.DEFS.forEach((d, k) => setTimeout(() => {
+    ALL.forEach((d, k) => setTimeout(() => {
       const c = tiles[k].querySelector('canvas');
       if (c.isConnected) drawTrackMap(c, peek(d.id), { mono: true, w: 2.4, pad: 8, bare: true });
     }, 60 + k * 50));
@@ -639,7 +650,7 @@
     el.appendChild(rail);
     el.appendChild(foot([['&#8592;&#8594;', 'Circuit'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
     const gi = /^gen2?-/.test(flow.track || '') ? items.length - 1 : -1;
-    const idx = gi >= 0 ? gi : Math.max(0, F1.Tracks.DEFS.findIndex(d => d.id === flow.track));
+    const idx = gi >= 0 ? gi : Math.max(0, ALL.findIndex(d => d.id === flow.track));
     const onKey = c => {
       if (c === 'ArrowUp' || c === 'KeyW') { setFocus(UI.focus - 1); return true; }
       if (c === 'ArrowDown' || c === 'KeyS') { setFocus(UI.focus + 1); return true; }

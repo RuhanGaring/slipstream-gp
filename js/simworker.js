@@ -481,6 +481,8 @@
           if (m.grip) F1.GripModelData = m.grip;
           if (m.aimem) F1.AIMem = m.aimem;
           if (m.physTune && F1.Car && F1.Car.tuneState) Object.assign(F1.Car.tuneState, m.physTune);
+          // (a real circuit's survey, which only the page loads: js/realtracks.js)
+          if (m.real && F1.RealTracks) F1.RealTracks.adopt(m.cfg.track, m.real);
           race = R.create(m.cfg);
           race.thinkPage = false;
           race.thinkPool = F1.ThinkPool ? F1.ThinkPool.forRace(race) : null;
@@ -548,7 +550,7 @@
       this.w.postMessage({ k: 'init', gen: this.gen, cfg: JSON.parse(JSON.stringify(race.cfg)), think: plain(F1.Race.THINK),
         physTune: F1.Car && F1.Car.tuneState && F1.Car.tuneState.vals ? { vals: F1.Car.tuneState.vals, defs: F1.Car.tuneState.defs, scope: F1.Car.tuneState.scope } : null,
         line: F1.Lines && F1.Lines[id] || null, lineStride: F1.Lines && F1.Lines.stride, limits: F1.Limits && F1.Limits[id] || null, limStride: F1.Limits && F1.Limits.stride,
-        grip: F1.GripModelData || null, aimem: F1.AIMem || null });
+        grip: F1.GripModelData || null, aimem: F1.AIMem || null, real: F1.RealTracks ? F1.RealTracks.payload(id) : null });
     }
     onMessage(m) {
       if (m.gen !== this.gen || this.dead) return;

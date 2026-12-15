@@ -23,6 +23,7 @@ function thinkPoolModule(G) {
           self.F1.Limits = self.F1.Limits || { stride: m.limStride };
           if (m.limits) { self.F1.Limits.stride = m.limStride; self.F1.Limits[m.cfg.track] = m.limits; }
           Object.assign(R.THINK, m.think);
+          if (m.real && self.F1.RealTracks) self.F1.RealTracks.adopt(m.cfg.track, m.real); // (a real circuit's survey: js/realtracks.js)
           race = R.create(m.cfg); // (the circuit itself is kept from the last race on it)
           race.thinkPool = null;
           postMessage({ gen: m.gen, ok: true, N: race.track.N, L: race.track.L });
@@ -73,6 +74,7 @@ function thinkPoolModule(G) {
         kind: 'init', gen: this.gen, cfg: JSON.parse(JSON.stringify(race.cfg)), think: plainThink(),
         line: F1.Lines && F1.Lines[id] || null, lineStride: F1.Lines && F1.Lines.stride,
         limits: F1.Limits && F1.Limits[id] || null, limStride: F1.Limits && F1.Limits.stride,
+        real: F1.RealTracks ? F1.RealTracks.payload(id) : null,
       };
       this.ws.forEach((w, wi) => this.engage(w, wi));
       this.N = tr.N; this.L = tr.L;

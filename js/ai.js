@@ -222,7 +222,11 @@
     const pit = tr.pit;
     if (pit.vLane) return pit.vLane;
     const N = tr.N, ds = tr.ds, v = new Float32Array(N).fill(1e3);
-    const i0 = Math.floor(pit.sIn / ds), i1 = Math.floor(pit.limitIn / ds), span = ((i1 - i0 + N) % N) + 2;
+    // (the whole lane, not only up to the speed limit: a lane that swings far out from the track
+    // inside its limit, as Monaco's does round the Rascasse, has bends the limit alone does not
+    // make safe; there the speed may fall below the limit)
+    const i0 = Math.floor(pit.sIn / ds), i1 = Math.floor((pit.sOut != null ? pit.sOut : pit.limitIn) / ds), iL = Math.floor(pit.limitIn / ds);
+    const span = ((i1 - i0 + N) % N) + 2, spanL = ((iL - i0 + N) % N);
     const back = Math.round(pitRun(tr) / ds);
     const path = Float64Array.from(tr.line.off), W = new Float64Array(N);
     for (let k = -back; k <= span; k++) {
@@ -232,7 +236,7 @@
     const kp = F1.Raceline.lineFromOffsets(tr, path).kap;
     for (let k = -back; k <= span; k++) {
       const j = (i0 + k + N) % N;
-      if (k >= 0) v[j] = Math.max(pit.limit, Math.min(1e3, Math.sqrt(PIT_LAT / Math.max(Math.abs(kp[j]), 1e-5))));
+      if (k >= 0) v[j] = Math.max(k <= spanL ? pit.limit : 7, Math.min(1e3, Math.sqrt(PIT_LAT / Math.max(Math.abs(kp[j]), 1e-5))));
       else if (W[j] > 0.01) v[j] = Math.max(PIT_VMIN, Math.min(1e3, Math.sqrt(PIT_ACROSS / Math.max(Math.abs(kp[j] - tr.line.kap[j]), 1e-5))));
     }
     // braked back from each point (and on to 400 m before the entry)
@@ -1011,13 +1015,16 @@
     if (p.phase === 'in') {
       vt = toLimit < 400 && !inLimit ? Math.sqrt(pit.limit ** 2 + 2 * 9 * toLimit) : pit.limit;
       if (!inLimit && toLimit > 400) vt = profAt(b, tr, s);
-      if (!inLimit) vt = Math.min(vt, pitLaneV(tr)[car.loc.i]);
+      vt = Math.min(vt, pitLaneV(tr)[car.loc.i]);
       car.limiter = inLimit;
       const toBox = Tracks.fwd(tr, s, box);
+      // (across the lane measured from its line, so where a surveyed lane swings out and back a car
+      // that has run a little wide of it is still the car in front)
+      const rel = c2 => c2.loc.d - (isNaN(pit.off[c2.loc.i]) ? 0 : pit.off[c2.loc.i]);
       for (const o of race.cars) {
         if (o === car || !o.inPit) continue;
         const ds = relS(tr, car, o);
-        if (ds > 0 && ds < 25 && Math.abs(o.loc.d - car.loc.d) < 3.2) { vt = Math.min(vt, o.speed + Math.max(0, ds - 7) * 1.2); if (o.speed < 1) b.stuckT = 0; }
+        if (ds > 0 && ds < 25 && Math.abs(rel(o) - rel(car)) < 3.2) { vt = Math.min(vt, o.speed + Math.max(0, ds - 7) * 1.2); if (o.speed < 1) b.stuckT = 0; }
       }
       if (toBox < 60 && !p.served) {
         vt = Math.min(vt, Math.sqrt(2 * 4.5 * Math.max(0, toBox - 0.5)));

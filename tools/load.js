@@ -7,6 +7,8 @@ module.exports = function load(files = CORE) {
   // generated circuits ride along with the track module everywhere
   // (GEN2=1: the live generator as well, js/trackgen2.js, for runs on freshly generated gen2-* circuits)
   if (files.includes('tracks.js') && !files.includes('trackgen.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'trackgen.js'].concat(process.env.GEN2 ? ['trackgen2.js'] : [], ['trackgen2-fixed.js']) : [f]));
+  // real circuits: the builder (each circuit's data is read when the circuit is first built, below)
+  if (files.includes('tracks.js') && !files.includes('realtracks.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'realtracks.js'] : [f]));
   // (the second frozen generator, for the open premade circuits, wherever the first one goes)
   if (files.includes('trackgen2-fixed.js') && !files.includes('trackgen2-fixed2.js')) files = files.flatMap(f => (f === 'trackgen2-fixed.js' ? [f, 'trackgen2-fixed2.js'] : [f]));
   // the measured braking and acceleration table rides along with the racing line (js/ggv.js)
@@ -20,6 +22,10 @@ module.exports = function load(files = CORE) {
     vm.runInThisContext(fs.readFileSync(p, 'utf8'), { filename: p });
   }
   globalThis.MessageChannel = MC;
+  // (a real circuit's data, js/real/<id>.js, 1 to 2 MB each: read when the circuit is first built, as the page
+  // loads it when it is raced, so a tool that never builds one does not read them all)
+  const RT = globalThis.F1 && globalThis.F1.RealTracks;
+  if (RT) RT.loadSync = id => { const p = path.join(__dirname, '..', 'js', 'real', id + '.js'); if (fs.existsSync(p)) vm.runInThisContext(fs.readFileSync(p, 'utf8'), { filename: p }); };
   // driving-technique overrides for tuning runs (tools/drivetune.js), workers included
   if (process.env.AIP && globalThis.F1 && globalThis.F1.AI) Object.assign(globalThis.F1.AI.P, JSON.parse(process.env.AIP));
   return globalThis.F1;
