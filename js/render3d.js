@@ -2396,7 +2396,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // racing line only faintly rubbered; the barriers alone mark it out)
       const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uTunLamp.value = 0; S3.uGSatTrk.value = grassSatOf(tr);
       // (cast ridges on a circuit's kerbs; a town's kerbs are flat painted aprons and dressed stone)
-      S3.uKerbRidge.value = city || tr.def.style === 'street' || tr.def.style2 === 'city' ? 0 : 1; }
+      S3.uKerbBlk.value = city ? 1.5 : kerbPal(tr).blk; S3.uKerbRidge.value = city || tr.def.style === 'street' || tr.def.style2 === 'city' ? 0 : 1; }
     state.envMats = null; state.tunK = 0; state.tunApplied = 0; state.tunLoc = null; state.carLampE = 0; state.carRoofE = 0;
     { const T = tr.gen2 && tr.gen2.tunnel, S3 = F1.R3S.U;
       if (T) { if (!built.tunMask) built.tunMask = tunMask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
@@ -3253,15 +3253,27 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // (a row on every half metre and one exactly on each block's end, where the paint changes:
         // the change fell on the next half-metre row, so blocks came out uneven and the shader's
         // paint edges and joints, which sit at whole blocks of uv.x, missed it)
+        // (2026-12-15, E:/f1/real/study/KERBS.md: a kerb's blocks are one length measured along the kerb itself, the
+        // same at its inner and outer edge (Baku 0.98 and 0.98 m, Zandvoort 0.82 and 0.82, Silverstone 3.39 and 3.39,
+        // Monza 2.34 and 2.29). Counted along the centreline, as they were, they shrank to 0.64-1.15 m on the insides of
+        // tight bends and grew on the outsides. arcA: metres along the kerb's middle line from s0, every quarter metre.)
+        const nA = Math.max(2, Math.ceil((s1 - s0) / 0.25)), arcA = new Float64Array(nA + 1);
+        for (let q = 0, px = 0, py = 0; q <= nA; q++) {
+          const sq = s0 + (s1 - s0) * q / nA, k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, w = Tracks.pointAt(tr, sq, dOf(0.5, 1, k));
+          if (q) arcA[q] = arcA[q - 1] + Math.hypot(w[0] - px, w[1] - py);
+          px = w[0]; py = w[1];
+        }
+        const arcAt = sq => { const f = Math.min(nA, Math.max(0, (sq - s0) / (s1 - s0) * nA)), q = Math.min(nA - 1, Math.floor(f)); return arcA[q] + (arcA[q + 1] - arcA[q]) * (f - q); };
+        const sAt = a => { let lo = 0, hi = nA; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arcA[m] <= a) lo = m; else hi = m; } return s0 + (s1 - s0) * (lo + (a - arcA[lo]) / Math.max(1e-9, arcA[hi] - arcA[lo])) / nA; };
         const n = Math.max(1, Math.ceil((s1 - s0) / STEP)), at = [];
         for (let q = 0; q <= n; q++) at.push(s0 + (s1 - s0) * q / n);
-        for (let bq = Math.ceil(s0 / blk + 1e-6) * blk; bq < s1 - 1e-3; bq += blk) at.push(bq);
+        for (let bq = blk; bq < arcA[nA] - 1e-3; bq += blk) at.push(sAt(bq));
         at.sort((x, y) => x - y);
         let prev = -1, lastB = null, lastS = -1e9;
         for (const sq of at) {
           if (sq - lastS < 1e-3) continue;
           lastS = sq;
-          const k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, e = Math.min(sq - s0, s1 - sq), t = ease ? U.smooth(Math.min(1, e / ease)) : 1, bId = Math.floor(sq / blk + 1e-6), c = cAt(bId);
+          const k = Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds) % N, e = Math.min(sq - s0, s1 - sq), t = ease ? U.smooth(Math.min(1, e / ease)) : 1, bId = Math.floor(arcAt(sq) / blk + 1e-4), c = cAt(bId);
           const row = [], base = kb.k;
           const hard = lastB != null && bId !== lastB;
           for (let copy = 0; copy < (hard ? 2 : 1); copy++) {
@@ -3269,7 +3281,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             for (const pr of prof) {
               const d = dOf(pr[0], t, k), w = Tracks.pointAt(tr, sq, d), fk = ((sq % tr.L) + tr.L) % tr.L / tr.ds - Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds), k2 = (k + 1) % N;
               const yb = U.lerp(Tracks.surfZ(tr, k, d), Tracks.surfZ(tr, k2, d), fk) + 0.004;
-              row.push(kb.v(w[0], yb + pr[1] * t, w[1], tr.nx[k] * pr[2] * Math.sign(d || 1), pr[3], tr.ny[k] * pr[2] * Math.sign(d || 1), sq / blk, pr[0] / 1.5, cc));
+              row.push(kb.v(w[0], yb + pr[1] * t, w[1], tr.nx[k] * pr[2] * Math.sign(d || 1), pr[3], tr.ny[k] * pr[2] * Math.sign(d || 1), arcAt(sq) / blk, pr[0] / 1.5, cc));
             }
           }
           const m = prof.length;
@@ -3298,7 +3310,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const [i0, i1] of runs(N, on)) {
           if ((i1 - i0) * tr.ds < 6) continue;
           const tc = trib && Tracks.inRange(tr, trib.i * tr.ds, i0 * tr.ds, i1 * tr.ds) ? KP.tribute.map(col) : KC;
-          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hwA[k]; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : 0.75 * tr.ds, W2.town ? 5 : 9, tc);   // (blocks of 1.5 m, as cast kerbs are; they were 4 m)
+          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hwA[k]; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : KP.blk, W2.town ? 5 : 9, tc);   // (blocks of KP.blk along the kerb; 1.5 m along the centreline until 2026-12-15, 4 m before that)
         }
         // a town's narrow painted kerb, 28 cm wide and 12 high, standing at the foot of the barrier
         if (W2.town) {
@@ -3321,13 +3333,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const ms = x => Math.round(x / tr.ds), kw = tr.kerbW;
         const row2 = KP.row2 ? KP.row2.map(col) : KC, SC = KP.sausage.map(col);
         const rowP = [[0, 0, 0, 1], [0.05, 0.02, -0.45, 0.89], [0.25, 0.045, -0.1, 0.99], [0.8, 0.045, 0.1, 0.99], [0.95, 0.02, 0.45, 0.89], [1, 0.002, 0.5, 0.86]]; // (the chicanes' raised second row, 45 mm)
-        const sausP = [[0, 0, -1, 0.1], [0.04, 0.05, -0.85, 0.53], [0.22, 0.1, -0.45, 0.89], [0.5, 0.12, 0, 1], [0.78, 0.1, 0.45, 0.89], [0.96, 0.05, 0.85, 0.53], [1, 0, 1, 0.1]];
+        const sausP = [[0, 0, -1, 0.1], [0.04, 0.03, -0.85, 0.53], [0.22, 0.058, -0.45, 0.89], [0.5, 0.068, 0, 1], [0.78, 0.058, 0.45, 0.89], [0.96, 0.03, 0.85, 0.53], [1, 0, 1, 0.1]]; // (68 mm, was 120)
         const flatP = [[0, 0.002, 0, 1], [1, 0.002, 0, 1]];
         for (const c of cornersOf(tr)) {
           const sg = c.inS ? 1 : -1, ins = c.inS ? tr.kerbR : tr.kerbL;
           if (c.chicane && ins[c.i]) {
             sweep((c.i - ms(11)) * tr.ds, (c.i + ms(11)) * tr.ds, (u, t, k) => sg * (hwA[k] + kw + 0.02 + u * 0.75 * t), rowP, 0.45, 2.5, row2);
-            for (const [o0, half] of [[1.05, 4.5], [2.4, 3]]) sweep((c.i - ms(half)) * tr.ds, (c.i + ms(half)) * tr.ds, (u, t, k) => sg * (hwA[k] + kw + o0 + u * 0.3 * t), sausP, 0.5, 0.6, SC);
+            // (2026-12-15, E:/f1/real/study/KERBS.md: real sausages are separate precast units 2.0-2.5 m long with
+            // gaps of about 5 cm, 0.25-0.3 m wide and 65-70 mm proud of the ground, laid 0.1-0.5 m behind the kerb's
+            // back edge, a second row 0.5 m further back where there is one; they were one continuous 9 m and 6 m
+            // length at 1.05 and 2.4 m behind the kerb. Painted one colour per unit, or 0.5 m blocks at Monaco.)
+            for (const [o0, n] of [[0.15, 4], [0.65, 2]]) for (let j = 0; j < n; j++) {
+              const a = c.i * tr.ds + (j - n / 2) * 2.25;
+              sweep(a + 0.025, a + 2.225, (u, t, k) => sg * (hwA[k] + kw + o0 + u * 0.28 * t), sausP, 0.5, 0.12, SC);
+            }
           }
           if (c.kind === 'fast') {
             const oS = 1 - c.inS, so = oS ? 1 : -1, out = oS ? tr.kerbR : tr.kerbL;
@@ -3338,6 +3357,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               if (free && a < 0) a = i;
               if (!free && a >= 0) { if ((i - a) * tr.ds > 20) sweep(a * tr.ds, i * tr.ds, (u, t, k) => so * (hwA[k] + u * 1.25 * t), flatP, 1.0, 8); a = -1; }
             }
+            // the sawtooth behind the circuit's own exit kerb, over its first 24-60 m (2026-12-15, E:/f1/real/study/KERBS.md:
+            // measured at Silverstone and Barcelona, 1.12-1.3 m wide, 22-33 mm, flush against the back of the exit kerb,
+            // 24-67 m long; teeth 1.1 m apart, white from 3 % of the period at its road side to 45 % at its back. Drawn as
+            // four narrow bands along the lap, each split into green and white by the tooth's width there.)
+            const TG = col('#3a8f6e'), TW = col('#d5d7d6'), toothP = [[0, 0.025, 0, 1], [1, 0.025, 0, 1]];
+            const teeth = (s0, s1, so, kOf) => { for (let b = 0; b < 4; b++) {
+              const u0 = b / 4, u1 = (b + 1) / 4, wf = 0.03 + 0.42 * (b + 0.5) / 4, P = 1.1;
+              for (let a = Math.ceil(s0 / P) * P; a < s1 - P; a += P) {
+                sweep(a, a + P * (1 - wf), (u, t, k) => so * (hwA[k] + kOf(k) + 1.2 * (u0 + (u1 - u0) * u)), toothP, 9, 0, [TG]);
+                sweep(a + P * (1 - wf), a + P, (u, t, k) => so * (hwA[k] + kOf(k) + 1.2 * (u0 + (u1 - u0) * u)), toothP, 9, 0, [TW]);
+              } } };
+            const kx0 = c.i + ms(25), kx1 = Math.min(c.te + ms(60), kx0 + ms(60));
+            if (out[mod(kx0, N)] && out[mod(kx1, N)]) teeth(kx0 * tr.ds, kx1 * tr.ds, so, () => kw + 0.02);
           }
         }
       }
@@ -5847,21 +5879,25 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // COTA, teal at Interlagos); sausage kerbs are yellow or yellow and black. A kerb's colours do not
   // change from corner to corner, only its shape and length, but for a one-off tribute corner
   // (Suzuka's black and yellow, 2023). Kerb colours run in the order the blocks are laid.
+  // (kerb paint, 2026-12-15, E:/f1/real/study/KERBS.md: the surveyed kerbs' sRGB medians are white #bfc1c0 and red
+  // #9a3234, a neutral white and a greyed red; ours came out of kerbWear at #d1d0ca and #9e2126, a warm white 18
+  // levels too bright and a red too saturated. The new values land on the medians after the shader's darkening.)
+  const KW = '#d5d7d6', KR = '#aa3538';
   const KPAL = {
-    std: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
-    GB: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
-    IT: { kerb: ['#e9e8e2', '#2c7a45', '#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.33, '#2c7a45'], [0.34, '#ebebe6'], [0.33, '#c4262e']], wedge: '#2f6a4f', sausage: ['#efa31b', '#17181b'], row2: ['#2a2b2e', '#e2b01e'] },
+    std: { kerb: [KW, KR], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
+    GB: { kerb: [KW, KR], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#2f6a4f' },
+    IT: { kerb: [KW, '#3e6448', KW, KR], strip: '#2f6a4f', bands: [[0.33, '#2c7a45'], [0.34, '#ebebe6'], [0.33, '#c4262e']], wedge: '#2f6a4f', sausage: ['#efa31b', '#17181b'], row2: ['#2a2b2e', '#e2b01e'] },
     BR: { kerb: ['#f0c419', '#2b8a3e'], strip: '#1f8a85', bands: [[0.5, '#1f8a85'], [0.5, '#2da39c']], wedge: '#1f8a85', edge: [1.5, '#1f8a85'] },
-    US: { kerb: ['#e9e8e2', '#ae2329'], strip: '#a8262c', bands: [[0.33, '#c4262e'], [0.34, '#ebebe6'], [0.33, '#2a4e98']], wedge: '#8e2126', edge: [1.0, '#2a4e98'] },
-    ES: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.28, '#c4262e'], [0.72, '#2f6a4f']], wedge: '#2f6a4f', edge: [0.6, '#3f8ed6'] },
-    JP: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[1, '#2f6a4f']], wedge: '#2f6a4f', tribute: ['#f0c419', '#17181b'] },
-    AE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#9a2227', edge: [3.5, '#38979b'] } /* (softer: '#2ba7b4' through the grade read neon, R4 judges) */,
-    CA: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
-    DE: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: [[0.5, '#2f6a4f'], [0.5, '#c4262e']], wedge: '#2f6a4f', belt: ['#2a4e98', '#e3e3dc'], edge: [1.0, '#c4262e'] },
-    MC: { kerb: ['#e9e8e2', '#ae2329'], strip: '#2f6a4f', bands: null, wedge: null },
-    NL: { kerb: ['#ece9e1', '#e5701f'], strip: '#2f6a4f', bands: [[0.5, '#e5701f'], [0.5, '#ebebe6']], wedge: '#2f6a4f' },
-    BE: { kerb: ['#e2b81f', '#ae2329'], strip: '#2f6a4f', bands: [[0.25, '#e2b81f'], [0.25, '#c4262e'], [0.25, '#ebebe6'], [0.25, '#1d1e21']], wedge: '#2f6a4f', belt: ['#b52a2a', '#e2b81f'] },
-    FR: { kerb: ['#e9e8e2', '#ae2329'], strip: '#22489a', bands: [[0.5, '#22489a'], [0.5, '#c4262e']], wedge: '#22489a' },
+    US: { kerb: [KW, KR], strip: '#a8262c', bands: [[0.33, '#c4262e'], [0.34, '#ebebe6'], [0.33, '#2a4e98']], wedge: '#8e2126', edge: [1.0, '#2a4e98'] },
+    ES: { kerb: [KW, KR], strip: '#2f6a4f', bands: [[0.28, '#c4262e'], [0.72, '#2f6a4f']], wedge: '#2f6a4f', edge: [0.6, '#3f8ed6'] },
+    JP: { kerb: [KW, KR], strip: '#2f6a4f', bands: [[1, '#2f6a4f']], wedge: '#2f6a4f', tribute: ['#f0c419', '#17181b'] },
+    AE: { kerb: [KW, KR], strip: '#2f6a4f', bands: [[0.41, '#c4262e'], [0.18, '#ebebe6'], [0.41, '#c4262e']], wedge: '#9a2227', edge: [3.5, '#38979b'] } /* (softer: '#2ba7b4' through the grade read neon, R4 judges) */,
+    CA: { kerb: [KW, KR], strip: '#2f6a4f', bands: null, wedge: null },
+    DE: { kerb: [KW, KR], strip: '#2f6a4f', bands: [[0.5, '#2f6a4f'], [0.5, '#c4262e']], wedge: '#2f6a4f', belt: ['#2a4e98', '#e3e3dc'], edge: [1.0, '#c4262e'] },
+    MC: { kerb: [KW, KR], strip: '#2f6a4f', bands: null, wedge: null },
+    NL: { kerb: [KW, '#e8620b'], strip: '#2f6a4f', bands: [[0.5, '#e5701f'], [0.5, '#ebebe6']], wedge: '#2f6a4f' },
+    BE: { kerb: ['#ffec30', KR], strip: '#2f6a4f', bands: [[0.25, '#e2b81f'], [0.25, '#c4262e'], [0.25, '#ebebe6'], [0.25, '#1d1e21']], wedge: '#2f6a4f', belt: ['#b52a2a', '#e2b81f'] },
+    FR: { kerb: [KW, KR], strip: '#22489a', bands: [[0.5, '#22489a'], [0.5, '#c4262e']], wedge: '#22489a' },
   };
   const KPAL_GEN = ['std', 'IT', 'BR', 'US', 'ES', 'JP', 'NL', 'BE', 'FR', 'DE', 'AE'];
   function kerbPal(tr) {
@@ -5875,6 +5911,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!key) { let h = 7; for (const ch of String(d.id || tr.id || '')) h = (h * 31 + ch.charCodeAt(0)) % 100003; key = KPAL_GEN[(h + (d.seed || 0)) % KPAL_GEN.length]; }
     const P = Object.assign({ sausage: ['#e8b31c', '#17181b'], row2: null }, KPAL.std, KPAL[key]);
     P.key = key;
+    // (each circuit's block length along its kerbs, from the surveys, 2026-12-15: 0.8 m at Spa, Zandvoort and Monaco,
+    // 1.0 at Baku and Jeddah, 1.6 Barcelona, 2.3 Monza, 3.4 Silverstone, 4.1 Sakhir; 1.0 at the median)
+    P.blk = ({ IT: 2.3, ES: 1.6, NL: 0.8, BE: 0.8, MC: 0.8 })[key] || 1.0;
     return (tr._kpal = P);
   }
   // The circuit's landmark: the one big thing seen from much of the lap (the study of the 24 real

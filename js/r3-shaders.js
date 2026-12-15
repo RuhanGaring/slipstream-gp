@@ -36,6 +36,7 @@
     // (js/render3d.js markZones: braking, cornering, accelerating out of slow corners, one texel a sample)
     uMarks: { value: null }, uZones: { value: null }, uZoneL: { value: 1 }, uRdMarks: { value: 1 },
     uKerbRidge: { value: 1 }, // the cast ridges across a circuit's kerbs, 0 on a town's flat ones
+    uKerbBlk: { value: 1.5 }, // metres per kerb block along the kerb (uv.x counts blocks; js/render3d.js kerbPal blk)
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     // Night: the circuit's floodlights (render3d.js time of day). uFloodMap holds, seen from above,
     // where their light falls (1 on the track and its run-off, fading to 0 beyond); uFloodBox its world
@@ -864,7 +865,7 @@
   function kerbWear(m) {
     return ext(m, 'kerb', sh => {
       // (uRoadGlare: the kerb beside a road whose glare is rolled off takes the same ceiling)
-      sh.fragmentShader = 'uniform float uKerbRidge; uniform float uRoadGlare;\n' + NOISE + '\n' +
+      sh.fragmentShader = 'uniform float uKerbRidge; uniform float uKerbBlk; uniform float uRoadGlare;\n' + NOISE + '\n' +
         'float kSs(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }\n' +
         'float kDs(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return 6.0 * t * (1.0 - t) / (b - a); }\n' +
         'float kHash(vec2 c) { return textureLod(uTfTex, (c + 0.5) / 256.0, 0.0).r; }\n' + sh.fragmentShader
@@ -879,24 +880,28 @@
         '  vec2 kU = kW / 1.5;',
         '#endif',
         // metres along, fraction across (0 at the road's lip, 1 at the back), ground per pixel (m)
-        '  float kA = kU.x * 1.5, kC = clamp(kU.y * 1.5, 0.0, 1.0), kPx = max(length(fwidth(kW)), 1e-5);',
+        '  float kA = kU.x * uKerbBlk, kC = clamp(kU.y * 1.5, 0.0, 1.0), kPx = max(length(fwidth(kW)), 1e-5);',
         '  bool kRed = diffuseColor.r > diffuseColor.g + 0.3;',
         // block edges: the paint of the next block bleeds over a ragged line a centimetre or two
         // wide, and a thin dark joint runs between the precast blocks
-        '  float kBf = fract(kU.x), kBe = min(kBf, 1.0 - kBf) * 1.5;',
+        '  float kBf = fract(kU.x), kBe = min(kBf, 1.0 - kBf) * uKerbBlk;',
         '  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - kSs(0.0, 0.003 + kPx * 1.5, kBe)) * (1.0 - kSs(0.01, 0.05, kPx));',
         // the paint itself: a little uneven in tone, as a hand-rolled coat is
         '  diffuseColor.rgb *= 0.94 + 0.08 * wNoise(kW * 3.1) + 0.04 * wNoise(kW * 17.0);',
         '  float kGrit = wNoise(kW * 140.0) * 0.6 + wNoise(kW * 410.0 + 31.0) * 0.4;',
         '  diffuseColor.rgb *= 0.88 + 0.24 * kGrit;',
-        // the cast ribs, four to a block, flat-topped with a rounded groove between; their height
-        // and slope (along) go to the normal below, the grooves hold dirt and shade
-        '  float kRp = fract(kU.x * 4.0), kRfw = fwidth(kU.x * 4.0);',
-        '  float kRk = uKerbRidge * kSs(0.03, 0.12, kC) * (1.0 - kSs(0.84, 0.95, kC)) * (1.0 - kSs(0.05, 0.16, kRfw));',
-        '  float kR1 = kSs(0.0, 0.16, kRp), kR2 = kSs(0.8, 1.0, kRp), kRh = kR1 * (1.0 - kR2);',
-        '  float kRd = kDs(0.0, 0.16, kRp) * (1.0 - kR2) - kR1 * kDs(0.8, 1.0, kRp);',
-        '  float kRibS = kRk * 0.008 * kRd * 4.0 / 1.5;',   // (m of height per m along: an 8 mm rib)
-        '  diffuseColor.rgb *= 1.0 - 0.08 * kRk * (1.0 - kRh);',
+        // the cast relief as measured on nine surveyed circuits (2026-12-15, E:/f1/real/study/KERBS.md): no small ribs
+        // (none in their kerbs' shapes or normal maps), but each precast element one long shallow ramp up and a short
+        // drop to the next, rising over 60-80 % of it: 0.8 m long at Zandvoort, Monza and Spa, 1.0-1.15 m at Jeddah,
+        // Monaco and Silverstone, 18 mm peak to peak at the median (drawn 12: about half the real kerbs have none).
+        // One to a painted block of up to 1.4 m, two or more to a longer one. Its slope goes to the normal below; the
+        // drop's face holds dirt and shade.
+        '  float kRn = max(1.0, floor(uKerbBlk / 0.95 + 0.5)), kRp = fract(kU.x * kRn), kRfw = fwidth(kU.x * kRn);',
+        '  float kRk = uKerbRidge * kSs(0.03, 0.12, kC) * (1.0 - kSs(0.9, 0.98, kC)) * (1.0 - kSs(0.08, 0.25, kRfw));',
+        '  float kRise = 1.0 - kSs(0.8, 0.88, kRp), kRh = kRp < 0.84 ? kRp / 0.84 : (1.0 - kRp) / 0.16;',
+        '  float kRd = kRise / 0.84 - (1.0 - kRise) / 0.16;',
+        '  float kRibS = kRk * 0.012 * kRd * kRn / uKerbBlk;',   // (m of height per m along: a 12 mm ramp)
+        '  diffuseColor.rgb *= 1.0 - 0.1 * kRk * (1.0 - kRise) - 0.03 * kRk * (1.0 - kRh);',
         // chips: paint broken back to grey concrete, mostly on the lip and the first third, where
         // tyres strike it, and along the block edges
         '  float kChW = (1.0 - kSs(0.15, 0.45, kC)) * 0.7 + 0.3 * kSs(0.55, 0.8, wNoise(kW * 0.6 + 7.0)) + (1.0 - kSs(0.02, 0.09, kBe)) * 0.5;',
@@ -913,7 +918,7 @@
         '  float kTr = 0.0;',
         '  for (int q = -1; q <= 1; q++) {',
         '    float kCell = floor(kA / 4.0) + float(q), h1 = kHash(vec2(kCell, 3.0)), h2 = kHash(vec2(kCell, 11.0)), h3 = kHash(vec2(kCell, 19.0)), h4 = kHash(vec2(kCell, 29.0));',
-        '    if (h4 > 0.72) continue;',
+        '    if (h4 > 0.6) continue;',   // (2026-12-15: arcs in 60 % of 4 m cells, was 72 %)
         '    float a0 = (kCell + h1) * 4.0, H = 1.6 + 2.6 * h2, cm = 0.25 + 0.65 * h3, x = (kA - a0) / H;',
         '    float cT = cm * (1.0 - x * x);',
         '    if (cT <= 0.0) continue;',
@@ -929,7 +934,9 @@
         // dust and grit gathered at the back of the kerb and on its rounded back edge, and a
         // general grime that varies over a few metres
         '  float kDust = kSs(0.75, 1.0, kC) * (0.35 + 0.65 * wNoise(kW * 2.2 + 5.0)) * (kRed ? 0.25 : 1.0);',
-        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.325, 0.3) * (0.85 + 0.3 * wNoise(kW * 30.0)), kDust * 0.4);',
+        // (dust only darkens: on red, grey dust brightened the back edge to 1.09-1.22 x the kerb's median luma, where the
+        // surveyed kerbs' back tenth sits at 0.94-0.97, E:/f1/real/study/KERBS.md)
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, vec3(0.34, 0.325, 0.3) * (0.85 + 0.3 * wNoise(kW * 30.0))), kDust * 0.4);',
         '  float kGrime = wNoise(kW * 0.35) * 0.6 + wNoise(kW * 1.3) * 0.4;',
         '  diffuseColor.rgb *= mix(0.84, 1.0, kGrime);',
       ].join('\n'))
