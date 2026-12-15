@@ -3390,7 +3390,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const garageZone = k => !isNaN(pit.off[k]) && Tracks.inRange(tr, k * tr.ds, gz0, gz1);
       const mainStraight = k => { const s = k * tr.ds; return s < 260 || s > tr.L - 320; };
       const postG = new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true);
-      const fenceH = 4.2;
+      // (the debris fence's top: 3.6 m on a wall's top; behind armco 3.25 m, 3.7 m in front of the stands; the
+      // surveyed permanent circuits' fences top out at 2.7 to 4.1 m, median 3.25 m)
+      const fenceH = 3.6, FM = fenceMask(tr, W2), branded = brandedOf(tr);
+      // (the stretches of i0..i1 (unwrapped, as runs gives them) where cond holds, each with the sample after it,
+      // as runs gives its own)
+      const within = (i0, i1, cond) => { const out = []; let a = -1; for (let i = i0; i <= i1 + 1; i++) { const on = i <= i1 && cond(mod(i, N)); if (on && a < 0) a = i; if (!on && a >= 0) { out.push([a, Math.min(i, i1)]); a = -1; } } return out; };
       // (in a town each sponsor buys a sector of 150 to 350 m of wall)
       const adRuns = W2.town ? [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Acc()) : null, rnA = U.rng(911 + (tr.def.seed || 1));
       // (a circuit hangs four of the eight sponsors, the first of them along its pit wall)
@@ -3418,7 +3423,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // sponsors' scrims tied to the fence through the slow corners, where the cameras look
         // (Sakhir's model hangs 72 of them, Monaco's dozens; ours had none on a fence)
         for (let i = i0, a = -1; i <= i1 + 1; i++) {
-          const on = i <= i1 && slowNear[mod(i, N)];
+          const on = i <= i1 && slowNear[mod(i, N)] && (branded || FM.stand[sg > 0 ? 1 : 0][mod(i, N)]); // (a classic circuit's fence carries them only at its stands)
           if (on && a < 0) a = i;
           if (!on && a >= 0) { if (i - 1 - a >= 8) boardRun(scrim, tr, a, i - 1, k => dOf(k) - sg * 0.08, y0 + 0.35, y0 + 1.55, 1.2, 0.02, adPal, rnB); a = -1; } // (0.02 thick: a plain back, read from behind the print came out mirrored)
         }
@@ -3429,6 +3434,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const sg = side ? 1 : -1;
         const skip = k => side === ps && garageZone(k);
         const d = k => sg * (tr.barr[side][k] + 0.45);
+        const fOn = FM.on[side], fSt = FM.stand[side], TZ = tyreZones(tr, W2)[side];
         // concrete (street, modern, every main straight) or armco
         const isConc = k => style !== 'park' || mainStraight(k) || !!tr.walled, // (tr.walled: Montreal's concrete wall and fence all round, js/tracks.js walled)
           Tg2 = W2.townGates && W2.townGates.net ? W2.townGates : null;
@@ -3459,13 +3465,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               if (tec && tec[mod(i, N)]) { let j = i; while (j < i1 && tec[mod(j, N)]) j++; wallRun(tp, tr, i, j, d, -0.07, 1.2, 3, 1.27, 0.6, undefined, true); i = j; continue; }
               let j = Math.min(i1, i + Math.round((90 + rnA() * 140) / tr.ds));
               if (tec) for (let q = i + 1; q < j; q++) if (tec[mod(q, N)]) { j = q; break; }
-              const bought = mainStraight(i) || rnA() < 0.34;
+              // (printed walls on a branded circuit only; a classic one leaves its concrete nearly bare, as Sakhir)
+              const bought = mainStraight(i) || rnA() < (branded ? 0.34 : 0.06);
               if (bought) boardRun(ad, tr, i, j, d, -0.07, 1.05, 1.12, 0.55, adPal, rnB); else wallRun(conc, tr, i, j, d, -0.07, 1.05, 8, 1.12, 0.55);
               i = j;
             }
           } else if (style === 'park') wallRun(conc, tr, i0, i1, d, -0.07, 1.05, 8, 1.12, 0.55);
           else boardRun(ad, tr, i0, i1, d, -0.07, 1.05, 1.12, 0.55, adPal, rnB);
-          if (!Tg2) {
+          // (the fence on the wall's top only where fenceMask fences this side)
+          const fw = Tg2 ? [] : within(i0, i1, k => fOn[k]);
+          for (const [i0, i1] of fw) {
             fenceLine(i0, i1, k => d(k) + sg * 0.45, 1.05, fenceH, sg);
           }
         }
@@ -3491,31 +3500,50 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
         if (style === 'park') {
-          for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k))) {
-            wallRun(arm, tr, i0, i1, d, 0.42, 0.95, 4, 0.53, 0);
-            for (let i = i0; i <= i1; i += 2) { const k = mod(i, N), dd = d(k) + sg * 0.12; posts.add(postG, mat(tr.x[k] + tr.nx[k] * dd, Tracks.surfZ(tr, k, dd) + 0.45, tr.y[k] + tr.ny[k] * dd, 0, 1, 0.95, 1)); }
+          // (behind a tyre wall that is not at a gravel trap (tyreZones) the armco stands 0.95 m further back, the tyres'
+          // face where the barrier's face is, and eases back to its line over 8 m past the tyres' ends)
+          const aOff = new Float32Array(N), dw = d;
+          { const r = Math.max(1, Math.round(8 / tr.ds)); for (let k = 0; k < N; k++) if (TZ[k]) for (let q = -r; q <= r; q++) { const j = mod(k + q, N); aOff[j] = Math.max(aOff[j], 0.95 * (1 - Math.abs(q) / (r + 1))); } for (let k = 0; k < N; k++) if (TZ[k]) aOff[k] = 0.95; }
+          {
+            const d = k => dw(k) + sg * aOff[k];
+            for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k))) {
+              wallRun(arm, tr, i0, i1, d, 0.42, 0.95, 4, 0.53, 0);
+              for (let i = i0; i <= i1; i += 2) { const k = mod(i, N), dd = d(k) + sg * 0.12; posts.add(postG, mat(tr.x[k] + tr.nx[k] * dd, Tracks.surfZ(tr, k, dd) + 0.45, tr.y[k] + tr.ny[k] * dd, 0, 1, 0.95, 1)); }
+            }
           }
-          // sponsor hoardings standing just behind the armco, in runs of a hundred metres or so
-          // with gaps (marshal access, gravel traps keep their catch fence instead)
-          const boardOn = k => { const c = Math.floor(k * tr.ds / 120); return ((c * 7 + side * 3 + (tr.def.seed || 1)) % 5) < 3; };
-          for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && tr.runT[side][k] !== SURF.GRAVEL && boardOn(k))) {
+          // Sponsors. The low hoardings that stood behind the armco along 0.6 to 0.7 of the lap now stand only in
+          // braking zones (adZones: a run of 40 to 120 m before the slower corners); a branded circuit (brandedOf)
+          // prints its sponsors on the armco itself through its corners, as Barcelona's and Spa's covers, a classic
+          // one leaves the rail bare (Silverstone, Monza, Zandvoort: 0.00 to 0.07 of the barrier printed).
+          const AZ = adZones(tr, W2), boardOn = k => AZ.brake[side][k];
+          for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && tr.runT[side][k] !== SURF.GRAVEL && !aOff[k] && boardOn(k))) {
             if (i1 - i0 < 6) continue;
             boardRun(hoard, tr, i0, i1, k => d(k) + sg * 0.9, 0.12, 1.12, 1.12, 0.05, adPal, rnB);
             for (let i = i0; i <= i1; i += 4) { const k = mod(i, N), dd = d(k) + sg * 0.98; posts.add(postG, mat(tr.x[k] + tr.nx[k] * dd, Tracks.surfZ(tr, k, dd) + 0.55, tr.y[k] + tr.ny[k] * dd, 0, 0.7, 1.1, 0.7)); }
           }
-          // catch fence: behind gravel traps, and behind the hoardings everywhere else
-          for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && tr.runT[side][k] !== SURF.GRAVEL)) {
-            fenceLine(i0, i1, k => d(k) + sg * 1.6, 0, fenceH * 0.85, sg);
+          if (branded) for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && tr.runT[side][k] !== SURF.GRAVEL && !aOff[k] && AZ.cover[side][k])) {
+            if (i1 - i0 < 6) continue;
+            boardRun(hoard, tr, i0, i1, k => d(k) - sg * 0.03, 0.42, 0.95, 0.53, 0, adPal, rnB); // (the rail's cover, on its face)
           }
-          for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && tr.runT[side][k] === SURF.GRAVEL)) {
-            fenceLine(i0, i1, k => d(k) + sg * 1.4, 0, fenceH, sg);
+          // The debris fence 1.5 m behind the armco where fenceMask fences this side (0.54 of the barrier, in runs
+          // of about 300 m), 3.25 m high, 3.7 m in front of the stands. It stood all round the lap, 3.6 to 4.2 m.
+          for (const hi of [0, 1]) for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && fOn[k] && fSt[k] === hi)) {
+            fenceLine(i0, i1, k => d(k) + sg * 1.5, 0, hi ? 3.7 : 3.25, sg);
           }
         }
-        // tyre walls in front of the barrier at gravel traps
-        for (const [i0, i1] of runs(N, k => !skip(k) && tr.runT[side][k] === SURF.GRAVEL)) {
-          wallRun(tyr, tr, i0, i1, k => sg * (tr.barr[side][k] - 0.5), -0.05, 0.95, 4, 1.0, 0.9);
-          wallRun(belt, tr, i0, i1, k => sg * (tr.barr[side][k] - 0.53), -0.02, 0.9, 3, 0.92, 0); // its belt
-        }
+        // Tyre walls: at gravel traps (their face 0.5 m inside the barrier line, as js/race.js barrierFace has it)
+        // and along the outsides of the slower bends of a park circuit (tyreZones: their face on the barrier's,
+        // the armco stepped back behind them). 1.6 to 1.9 m of stacked tyres, as the surveyed circuits' (median
+        // 1.6 m; ours were 0.95 m), most behind a plain dark belt, one in three with its top band in the kerbs'
+        // colours. (the dark belt shows only the lower 0.8 of beltTex, under its coloured band)
+        const rtw = U.rng(circHash(tr) * 7 + 31 + side);
+        const tyreWall = (i0, i1, df) => {
+          const H = 1.6 + rtw() * 0.3, band = rtw() < 0.34;
+          wallRun(tyr, tr, i0, i1, df, -0.05, H, 4, 1.0, 0.9);
+          wallRun(belt, tr, i0, i1, k => df(k) - sg * 0.03, -0.02, H - 0.05, 3, band ? H - 0.03 : (H - 0.03) / 0.8, 0); // its belt
+        };
+        for (const [i0, i1] of runs(N, k => !skip(k) && tr.runT[side][k] === SURF.GRAVEL)) tyreWall(i0, i1, k => sg * (tr.barr[side][k] - 0.5));
+        for (const [i0, i1] of runs(N, k => !skip(k) && TZ[k] && tr.runT[side][k] !== SURF.GRAVEL)) if (i1 - i0 >= 4) tyreWall(i0, i1, k => sg * (tr.barr[side][k] + 0.4));
       }
       // pit wall with fence
       for (const [i0, i1] of runs(N, k => !isNaN(pit.wall[k]))) {
@@ -3613,6 +3641,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         const CX = { bea: [], lab: [] };
         ML.cranes.forEach((C, k) => { C.n = 11 + k * 3; (C.tall ? tallCrane : truckCrane)(mp, b, tr, C, CX); });
+        // the TV camera towers, and the service vehicles and marshals' tents by the posts
+        for (const C of ML.cams) camTower(mp, b, tr, C);
+        for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C); else svcVan(mp, b, tr, C, CX);
         // the cranes' amber beacons, turning (a flash about once a second, each its own phase), and fleet boards
         if (CX.bea.length) { const bb = new Batch(false); for (const p of CX.bea) bb.add(b, mat(p.x, p.y, p.z, 0, 0.16, 0.16, 0.16)); add((yield* geoOf(bb)), beaconMat(), { cast: false, far: 500 }); }
         if (CX.lab.length) {
@@ -6387,6 +6418,52 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const m of [pm, fm]) if (m) m.userData.cat = 'boards';
       }
     }
+    // Corner numbers, as Monza's and Zandvoort's signs (the surveyed permanent circuits: 3 to 14 signs a km, their
+    // tops 2.1 to 3.1 m up, 0.1 to 0.3 m behind the barrier): a board 0.8 m square, its top 2.5 m up, on a post just
+    // behind the barrier (behind the tyres where a tyre wall stands, behind a wall's top at a modern circuit) on the
+    // outside of every bend under 250 m radius, at its apex, turned 30 degrees toward the cars coming. The turns are
+    // numbered round the lap from the start line. One mesh and a small atlas of its own (31 numbers and the back).
+    {
+      const turns = (tr.apexes || []).filter(a => Math.abs(a.k) > 1 / 400).sort((a, b) => a.i - b.i), TZn = tyreZones(tr, null);
+      const acc = new Acc(), tile = q => [(q % 8) / 8, ((q % 8) + 1) / 8, 1 - (Math.floor(q / 8) + 1) / 4, 1 - Math.floor(q / 8) / 4];
+      const quad = (p0, p1, p2, p3, nx, nz, T) => { const b0 = acc.k; acc.v(p0[0], p0[1], p0[2], nx, 0, nz, T[0], T[2]); acc.v(p1[0], p1[1], p1[2], nx, 0, nz, T[1], T[2]); acc.v(p2[0], p2[1], p2[2], nx, 0, nz, T[1], T[3]); acc.v(p3[0], p3[1], p3[2], nx, 0, nz, T[0], T[3]); acc.t(b0, b0 + 1, b0 + 2); acc.t(b0, b0 + 2, b0 + 3); };
+      const BK = tile(31), bk = [BK[0] + 0.004, BK[0] + 0.008, BK[2] + 0.004, BK[2] + 0.008];
+      let n = 0;
+      turns.forEach((a, t) => {
+        if (Math.abs(a.k) < 1 / 250 || t > 30) return;
+        const side = a.k > 0 ? 0 : 1, sg = side ? 1 : -1, k = mod(a.i, N);
+        if (side === pS && pitBad[k]) return;
+        const ad = tr.barr[side][k] + (modern ? 1.25 : TZn[side][k] ? 1.5 : 0.8);
+        const x = tr.x[k] + tr.nx[k] * sg * ad, z = tr.y[k] + tr.ny[k] * sg * ad, y = surfY(side, k, ad, x, z);
+        const toe = sg * 30 * Math.PI / 180, ca = Math.cos(toe), sa = Math.sin(toe);
+        const fx = -(tr.tx[k] * ca - tr.ty[k] * sa), fz = -(tr.ty[k] * ca + tr.tx[k] * sa), rx = fz, rz = -fx;
+        const W = 0.8, y1 = y + 2.5, y0 = y1 - W, F = 0.03, P = (a2, h, d) => [x + rx * a2 + fx * d, h, z + rz * a2 + fz * d];
+        quad(P(-W / 2, y0, F), P(W / 2, y0, F), P(W / 2, y1, F), P(-W / 2, y1, F), fx, fz, tile(t));
+        quad(P(W / 2, y0, -F), P(-W / 2, y0, -F), P(-W / 2, y1, -F), P(W / 2, y1, -F), -fx, -fz, tile(31));
+        // its post, 8 cm square, behind the board
+        const e = 0.04, pb = -F - e, g0 = y - 0.05, g1 = y1 - 0.05;
+        for (const [a0, d0, a1, d1, nx, nz] of [[-e, pb - e, e, pb - e, -fx, -fz], [e, pb + e, -e, pb + e, fx, fz], [e, pb - e, e, pb + e, rx, rz], [-e, pb + e, -e, pb - e, -rx, -rz]]) quad(P(a0, g0, d0), P(a1, g0, d1), P(a1, g1, d1), P(a0, g1, d0), nx, nz, bk);
+        n++;
+      });
+      if (n) {
+        if (!M.cornerNum) {
+          const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+          const g = c.getContext('2d');
+          for (let q = 0; q < 32; q++) {
+            const X = (q % 8) * 128, Y = Math.floor(q / 8) * 128;
+            if (q === 31) { g.fillStyle = '#6f7378'; g.fillRect(X, Y, 128, 128); continue; }
+            g.fillStyle = '#1d2a44'; g.fillRect(X, Y, 128, 128);
+            g.strokeStyle = '#eceae2'; g.lineWidth = 5; g.strokeRect(X + 7, Y + 7, 114, 114);
+            g.fillStyle = '#f4f2ea'; g.font = '800 76px Titillium Web, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText(String(q + 1), X + 64, Y + 68, 100);
+          }
+          const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+          M.cornerNum = std({ map: tx, roughness: 0.6, side: THREE.DoubleSide });
+        }
+        const m = add(acc.geo(), M.cornerNum, { cast: true, far: 320 });
+        if (m) m.userData.cat = 'boards';
+      }
+    }
     return { tec };
   }
   // TecPro: polyethylene blocks 1.5 m long and 1.2 m high, red and white, strapped in a row (one
@@ -6515,11 +6592,125 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   //    about one a km at a permanent circuit (a telehandler on the service road 9 m behind the barrier, as Bahrain's),
   //    up to nine at a street circuit (a mobile telescopic crane 3.6 m behind the barrier, Monaco's, its boom tip 24 to 35 m up).
   // Kept on the track (tr.__ml): the field's worn ground round the posts (buildGrassField) reads the same list.
+  // A number of a circuit's own, from its id and seed: for choices that differ from one circuit to another and
+  // stay the same every time a circuit is built.
+  function circHash(tr) { return [...String(tr.id || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7) + Math.abs(Math.round(((tr.def && tr.def.seed) || 0) * 13)) % 99991; }
+  // A branded circuit prints its sponsors on its barriers (in the Assetto Corsa surveys 0.70 of Barcelona's, 0.81
+  // of Spa's, 0.88 of Baku's); a classic one hardly at all (Silverstone, Monza, Zandvoort, Sakhir: 0.00 to 0.07).
+  // A little under half are branded, chosen per circuit.
+  function brandedOf(tr) { return (circHash(tr) * 7919 + 17) % 100 < 45; }
+  // Where the debris fence stands along each side (on[side][k] = 1), and where it stands in front of a stand
+  // (stand[side][k] = 1, built taller). The surveyed permanent circuits fence 0.47 to 0.67 of their barrier length
+  // (median 0.54) in runs of about 310 m; ours fenced all of it. Always in front of the stands and where another
+  // part of the lap lies close behind the barrier; the rest by a score: a smooth seeded noise along the lap, a
+  // little more on the outside of the faster bends and down the fast straights, cut at the level that fences the
+  // wanted share. Gaps under 60 m are then closed and runs under 60 m dropped. A walled circuit (tr.walled, the
+  // concrete wall all round) keeps 0.8 of it, as the street circuits' 0.57 to 0.86.
+  function fenceMask(tr, W2) {
+    if (tr.__fm) return tr.__fm;
+    const N = tr.N, ds = tr.ds, ms = x => Math.max(1, Math.round(x / ds)), rr = U.rng(circHash(tr) * 29 + 3);
+    const cyc = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d) * ds; };
+    const on = [new Uint8Array(N), new Uint8Array(N)], stand = [new Uint8Array(N), new Uint8Array(N)], must = [new Uint8Array(N), new Uint8Array(N)];
+    for (const it of (W2 && W2.decor) || []) {
+      if (it.type !== 'stand') continue;
+      let bi = -1, bd = 1e18;
+      tr.hash.near(it.x, it.y, 150, j => { const q = (tr.x[j] - it.x) ** 2 + (tr.y[j] - it.y) ** 2; if (q < bd) { bd = q; bi = j; } });
+      if (bi < 0) continue;
+      const dl = (it.x - tr.x[bi]) * tr.nx[bi] + (it.y - tr.y[bi]) * tr.ny[bi], side = dl > 0 ? 1 : 0;
+      if (Math.abs(dl) - tr.barr[side][bi] > 80) continue;
+      for (let q = -ms(30); q <= ms(30); q++) { const k = mod(bi + q, N); stand[side][k] = must[side][k] = 1; }
+    }
+    // (the bend's sharpest curvature within 40 m, signed, and whether it is straight for 60 m either way)
+    const kw = new Float32Array(N), fast = new Uint8Array(N);
+    { const r = ms(40), r2 = ms(60); for (let k = 0; k < N; k++) { let m = 0, m2 = 0; for (let q = -r2; q <= r2; q += 2) { const v = tr.kap[mod(k + q, N)]; if (Math.abs(q) <= r && Math.abs(v) > Math.abs(m)) m = v; m2 = Math.max(m2, Math.abs(v)); } kw[k] = m; fast[k] = m2 < 1 / 700 ? 1 : 0; } }
+    const score = [new Float32Array(N), new Float32Array(N)], all = [];
+    for (const side of [0, 1]) {
+      const sg = side ? 1 : -1, nc = Math.max(3, Math.round(tr.L / 230)), cv = Array.from({ length: nc }, () => rr());
+      for (let k = 0; k < N; k++) {
+        if (!(k & 1)) {
+          const o = sg * (tr.barr[side][k] + 1), x = tr.x[k] + tr.nx[k] * o, z = tr.y[k] + tr.ny[k] * o;
+          let hit = false;
+          tr.hash.near(x, z, 70, j => { if (hit || cyc(k, j) < 250) return; const dx = tr.x[j] - x, dz = tr.y[j] - z; if ((dx * tr.nx[k] + dz * tr.ny[k]) * sg > 0 && Math.hypot(dx, dz) < 40 + tr.hwA[j]) hit = true; });
+          if (hit) must[side][k] = must[side][mod(k + 1, N)] = 1;
+        }
+        const s = k / N * nc, c0 = Math.floor(s), w = (1 - Math.cos((s - c0) * Math.PI)) / 2;
+        const nz = cv[c0 % nc] * (1 - w) + cv[(c0 + 1) % nc] * w;
+        const corner = Math.abs(kw[k]) > 1 / 200 && (kw[k] > 0 ? 0 : 1) === side && tr.barr[side][k] - tr.hwA[k] < 25;
+        score[side][k] = nz + (corner ? 0.3 : 0) + (fast[k] ? 0.2 : 0);
+      }
+    }
+    for (const side of [0, 1]) for (let k = 0; k < N; k++) { if (must[side][k]) score[side][k] += 5; all.push(score[side][k]); }
+    all.sort((a, b) => b - a);
+    const t = all[Math.min(all.length - 1, Math.floor((tr.walled ? 0.8 : 0.54) * all.length))];
+    for (const side of [0, 1]) {
+      const b = on[side];
+      for (let k = 0; k < N; k++) b[k] = score[side][k] > t ? 1 : 0;
+      // (on a ring: each stretch of v from where it starts, its length; then too short ones flipped)
+      const pass = (v, n, keep) => {
+        let st = -1; for (let k = 0; k < N; k++) if (b[k] !== v && b[(k + 1) % N] === v) { st = (k + 1) % N; break; }
+        if (st < 0) return;
+        for (let q = 0; q < N;) {
+          const k0 = (st + q) % N; if (b[k0] !== v) { q++; continue; }
+          let len = 0; while (len < N && b[(k0 + len) % N] === v) len++;
+          let kept = false; if (keep) for (let j = 0; j < len; j++) if (keep[(k0 + j) % N]) { kept = true; break; }
+          if (len < n && !kept) for (let j = 0; j < len; j++) b[(k0 + j) % N] = 1 - v;
+          q += len;
+        }
+      };
+      pass(0, ms(60), null); pass(1, ms(60), must[side]);
+    }
+    return (tr.__fm = { on, stand });
+  }
+  // Tyre walls along the outside of the slower bends of a park circuit, in front of its armco, not only at the
+  // gravel traps: the surveyed circuits line 0.14 to 0.46 of their corner barriers with tyres (median 0.27; the
+  // outside of a bend 0.47, the inside 0.07). From 30 m before the turn-in to 40 m past the bend's end, the slower
+  // bends first (radius under 250 m, a seeded shuffle within each band), until the tyres at the barrier line, the
+  // gravel traps' own included, reach 0.3 of the barrier in the bends; a circuit whose gravel traps already line
+  // that much gets none. Not on the main straight's concrete, nor where a gravel trap has its own; pieces under
+  // 30 m dropped. (tyreZones[side][k] = 1)
+  function tyreZones(tr, W2) {
+    if (tr.__tz) return tr.__tz;
+    const N = tr.N, ds = tr.ds, ms = x => Math.round(x / ds), out = [new Uint8Array(N), new Uint8Array(N)];
+    if (tr.def.style !== 'park' || tr.walled || (W2 && W2.town)) return (tr.__tz = out);
+    const rr = U.rng(circHash(tr) * 41 + 9), pS = tr.pit.side > 0 ? 1 : 0;
+    // (the bends' samples: within 15 samples of a curvature over 1/250, as the study measures them)
+    const bend = new Uint8Array(N); for (let k = 0; k < N; k++) if (Math.abs(tr.kap[k]) > 1 / 250) for (let q = -15; q <= 15; q++) bend[mod(k + q, N)] = 1;
+    let nB = 0, nT = 0; for (let k = 0; k < N; k++) if (bend[k]) for (const sd of [0, 1]) { nB++; if (tr.runT[sd][k] === SURF.GRAVEL) nT++; }
+    const cs = cornersOf(tr).filter(c => c.R < 250).map(c => ({ c, o: (c.R < 90 ? 0 : c.R < 160 ? 1 : 2) + rr() })).sort((a, b) => a.o - b.o);
+    for (const { c } of cs) {
+      if (nT >= 0.3 * nB) break;
+      const oS = 1 - c.inS;
+      for (let i = c.ti - ms(30); i <= c.te + ms(40); i++) {
+        const k = mod(i, N), s = k * ds;
+        if (s < 260 || s > tr.L - 320 || tr.runT[oS][k] === SURF.GRAVEL || (oS === pS && !isNaN(tr.pit.off[k])) || out[oS][k]) continue;
+        out[oS][k] = 1; if (bend[k]) nT++;
+      }
+    }
+    for (const side of [0, 1]) for (const [i0, i1] of runs(N, k => out[side][k])) if ((i1 - i0) * ds < 30) for (let i = i0; i < i1; i++) out[side][mod(i, N)] = 0;
+    return (tr.__tz = out);
+  }
+  // Where a park circuit's sponsors go on its barrier: the low hoardings behind the armco only in the braking zones
+  // (brake: 40 to 120 m before the turn-in of a slower corner at the end of a straight, on the outside), and, on a
+  // branded circuit, covers printed on the armco itself (cover): through two in three of its bends, and elsewhere
+  // in stretches of 150 m, one in two of them, as Spa's sponsor rails.
+  function adZones(tr, W2) {
+    if (tr.__az) return tr.__az;
+    const N = tr.N, ds = tr.ds, ms = x => Math.round(x / ds), rr = U.rng(circHash(tr) * 61 + 5), br = brandedOf(tr);
+    const brake = [new Uint8Array(N), new Uint8Array(N)], cover = [new Uint8Array(N), new Uint8Array(N)];
+    for (const c of cornersOf(tr)) {
+      const r1 = rr(), r2 = rr(), r3 = rr(), oS = 1 - c.inS;
+      if (c.R < 120 && c.app >= 150 && r1 < (br ? 0.8 : 0.5)) { const end = c.ti - ms(10); for (let i = end - ms(40 + r2 * 80); i <= end; i++) brake[oS][mod(i, N)] = 1; }
+      if (c.R < 250 && r3 < 0.65) for (let i = c.ti; i <= c.te + ms(30); i++) cover[oS][mod(i, N)] = 1;
+    }
+    for (const side of [0, 1]) { const cell = Array.from({ length: Math.ceil(tr.L / 150) + 1 }, () => rr() < 0.5); for (let k = 0; k < N; k++) if (cell[Math.floor(k * ds / 150)]) cover[side][k] = 1; }
+    void W2;
+    return (tr.__az = { brake, cover });
+  }
   function marshalLayout(tr, W2) {
     if (tr.__ml) return tr.__ml;
     const N = tr.N, ds = tr.ds, street = tr.def.style === 'street' || !!(W2 && W2.town), park = tr.def.style === 'park';
     const cyc = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d) * ds; };
-    const at = (i, sd, back) => { const o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + back); return [tr.x[i] + tr.nx[i] * o, tr.y[i] + tr.ny[i] * o]; };
+    const at = (i, sd, back) => { const o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + (typeof back === 'function' ? back(i, sd) : back)); return [tr.x[i] + tr.nx[i] * o, tr.y[i] + tr.ny[i] * o]; };
     const fits = (i, sd, back, room) => {
       const [x, z] = at(i, sd, back);
       if (W2 && W2.town && (W2.town.site.inland(x, z) < 6 || (W2.town.tunnel && i >= W2.town.tunnel.i0 - 8 && i <= W2.town.tunnel.i1 + 8))) return null;
@@ -6549,21 +6740,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     posts.sort((p, q) => p.i - q.i);
-    // light panels
-    const pc = [], back = park ? 2.65 : street ? 0.35 : 1.5, room = street ? 0.5 : 1.2;
+    // light panels, as the surveyed circuits mount them (13 to 30 a lap, median 18.5; ours had 13, 2.65 m behind the
+    // barrier and 150 m before the corners): on the barrier's own line, a hand behind the armco (behind the tyres
+    // where a tyre wall stands) or on a wall's top, about 55 m before the apex (150 m where the corner ends a
+    // straight of 600 m or more), and every 220 m down the straights; at least 90 m apart
+    const TZ = tyreZones(tr, W2), pc = [], room = street ? 0.5 : 1.2;
+    const back = park ? (i, sd) => (TZ[sd > 0 ? 1 : 0][i] ? 1.45 : 0.6) : street ? 0.35 : 0.7;
     // (at a street circuit the panel stands on the barrier's top, the fence fixed to it: there is no room behind)
     // (and on the side where the barrier is nearer, if the corner's outside has a run-off of 20 m or more: a panel 1 m
     // across is lost 40 m out, where Paul Ricard's and Bahrain's stand at the run-off's inner edge on the other side)
     const pside = (i, sd) => { const bo = tr.barr[sd > 0 ? 1 : 0][i], bi = tr.barr[sd > 0 ? 0 : 1][i]; return bo - tr.hwA[i] > 20 && bi < bo ? -sd : sd; };
-    for (const a of apx) if (Math.abs(a.k) > 1 / 300) { const i = mod(a.i - Math.round(150 / ds), N), p = near(i, pside(i, outS(a)), back, room, true); if (p) { p.w = Math.abs(a.k); pc.push(p); } }
+    for (const c of cornersOf(tr)) { const sd = c.inS ? -1 : 1, i = mod(c.i - Math.round((c.app > 600 ? 150 : 55) / ds), N), p = near(i, pside(i, sd), back, room, true); if (p) { p.w = 1 / c.R; pc.push(p); } }
     for (let i = 0, run = 0; i < 2 * N; i++) {
-      const k = i % N; if (Math.abs(tr.kap[k]) < 1 / 900) { run++; continue; }
-      if (run * ds > 500 && i - run < N) { const m = mod(i - Math.round(run / 2), N), sd = tr.barr[1][m] <= tr.barr[0][m] ? 1 : -1, p = near(m, sd, back, room, true) || near(m, -sd, back, room, true); if (p) { p.w = 0; pc.push(p); } }
+      const k = i % N; if (Math.abs(tr.kap[k]) < 1 / 900 && run < N) { run++; continue; }
+      if (run * ds > 300 && i - run < N) {
+        const n = Math.max(1, Math.floor(run * ds / 220));
+        for (let q = 0; q < n; q++) { const m = mod(i - run + Math.round((q + 0.5) * run / n), N), sd = tr.barr[1][m] <= tr.barr[0][m] ? 1 : -1, p = near(m, sd, back, room, true) || near(m, -sd, back, room, true); if (p) { p.w = 0; pc.push(p); } }
+      }
       run = 0;
     }
     pc.sort((p, q) => q.w - p.w);
-    const panels = [];
-    for (const p of pc) { if (panels.length >= 22) break; if (!panels.some(q => cyc(q.i, p.i) < 120)) panels.push(p); }
+    const panels = [], capP = Math.max(8, Math.round(tr.L / 1000 * (street ? 5 : 3.6)));
+    for (const p of pc) { if (panels.length >= capP) break; if (!panels.some(q => cyc(q.i, p.i) < 90)) panels.push(p); }
     panels.sort((p, q) => p.i - q.i);
     // cranes
     const cranes = [], want = street ? Math.min(9, Math.max(3, Math.round(tr.L / 330))) : Math.max(2, Math.round(tr.L / 1000));
@@ -6577,7 +6775,71 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!c || cranes.some(q => cyc(q.i, c.i) < 150)) continue;
       c.tall = street; cranes.push(c);
     }
-    return (tr.__ml = { posts, panels, cranes });
+    // what is already placed, and the rest of the circuit's furniture near the track (stands, garages, buildings)
+    const taken = [];
+    for (const p of posts) taken.push({ x: p.x, z: p.z, r: 1.8 });
+    for (const p of panels) taken.push({ x: p.x, z: p.z, r: 0.7 });
+    for (const c of cranes) taken.push({ x: c.x, z: c.z, r: street ? 6 : 4.2 });
+    const used = (x, z, r) => taken.some(q => Math.hypot(q.x - x, q.z - z) < q.r + r);
+    const dec = ((W2 && W2.decor) || []).filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
+    const decOK = (x, z, r) => { for (const it of dec) { const q = it.type === 'stand' ? 9 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < q + r) return false; } return true; };
+    // (off the service road, 2.3 m either side of its line, by hw: half the thing's width across)
+    const roadOK = (x, z, hw) => { for (const r of (W2 && W2.service) || []) for (const p of r.pts) if (Math.abs(p[0] - x) < 6 && Math.abs(p[1] - z) < 6 && Math.hypot(p[0] - x, p[1] - z) < 2.4 + hw) return false; return true; };
+    // TV camera towers: an open scaffold 4 to 9 m high with the camera and its operator on top, 16 to 34 m past the
+    // apex on the outside of the sharper bends, 3.6 m behind the barrier (behind the catch fence) or past the
+    // service road at 14.5 m (on a street circuit on the pavement, 2.4 to 3.4 m). The surveyed circuits have 0.2
+    // to 3.2 a km (Silverstone 2.9, Monza 1.2, Spa 0.6, Baku 3.2); ours aim at 1.2 (1.5 in a town). They were coded
+    // before, at 30 m before the apex, and refused everywhere for the service road's cells.
+    const cams = [], rcm = U.rng(circHash(tr) * 23 + 13);
+    {
+      const want = street ? Math.round(tr.L / 1000 * 1.5) : U.clamp(Math.round(tr.L / 1000 * 1.2), 3, 8), backs = street ? [2.4, 3.4] : [3.6, 14.5];
+      for (const a of apx.filter(a => Math.abs(a.k) > 1 / 250).sort((p, q) => Math.abs(q.k) - Math.abs(p.k))) {
+        if (cams.length >= want) break;
+        const sd = outS(a), h = 4 + rcm() * 5;
+        let got = null;
+        for (const l of [22, 28, 16, 34]) {
+          for (const b of backs) {
+            const i = mod(a.i + Math.round(l / ds), N), p = fits(i, sd, b, 2.5);
+            if (!p || used(p[0], p[1], 1.6) || !decOK(p[0], p[1], 1.6) || !roadOK(p[0], p[1], 1.2) || cams.some(q => cyc(q.i, i) < 150)) continue;
+            got = { i, sd, x: p[0], z: p[1], h, r: 1.6 }; break;
+          }
+          if (got) break;
+        }
+        if (got) { cams.push(got); taken.push(got); }
+      }
+    }
+    // Service clutter by the marshal posts, as the surveyed permanent circuits have it (vehicles 1.9 to 7.5 a km,
+    // median 4.5, about 5 m behind the barrier; tents, cabins and gazebos 2.8 to 10.3 a km, median 6.9, the
+    // marshals' own 5 to 6 m behind it), most by the slower corners. Ours had the recovery cranes (1 a km) and the
+    // spectators' gazebo villages 16 to 30 m back, nothing nearer. At a post: a marshals' gazebo or a cabin between
+    // the catch fence and the service road; a pickup, an ambulance or a flatbed recovery truck parked along the
+    // track, on the service road or (one in two) past it. Not at a street circuit, whose town has its own.
+    const clutter = [];
+    if (!street) {
+      const rc = U.rng(circHash(tr) * 53 + 19);
+      const tryAt = (P, along, backs, r, hw) => {
+        for (const l of along) for (const b of backs) {
+          const i = mod(P.i + Math.round(l / ds), N), p = fits(i, P.sd, b, 2.5);
+          if (!p || used(p[0], p[1], r) || !decOK(p[0], p[1], r) || (hw && !roadOK(p[0], p[1], hw))) continue;
+          return { i, sd: P.sd, x: p[0], z: p[1], r };
+        }
+        return null;
+      };
+      for (const P of posts) {
+        const slow = !!P.apex && Math.abs(P.apex.k) > 1 / 120;
+        const rT = rc(), rV = rc(), dir = rc() < 0.5 ? 1 : -1, v1 = rc(), v2 = rc(), v3 = rc();
+        if (rT < (slow ? 0.75 : 0.35)) {
+          const cabin = v1 < 0.35, it = tryAt(P, [dir * 8, dir * 11, -dir * 9, -dir * 13], cabin ? [3.75, 4.1] : [3.9, 4.3], cabin ? 3.2 : 2.2, cabin ? 1.2 : 1.5);
+          if (it) { it.kind = cabin ? 'cabin' : 'gazebo'; it.v = v2; clutter.push(it); taken.push(it); }
+        }
+        if (rV < (slow ? 0.7 : 0.4)) {
+          const far = v3 < 0.5, kind = v2 < 0.45 ? 'pickup' : v2 < 0.75 ? 'ambulance' : 'flatbed', r = kind === 'flatbed' ? 3.8 : 3.2;
+          const it = tryAt(P, [-dir * 14, -dir * 19, dir * 17, dir * 24], far ? [15, 17] : [4.6, 6, 8], r, far ? 1.2 : 0);
+          if (it) { it.kind = kind; it.v = v1; it.flip = (v3 * 10) % 1 < 0.5; clutter.push(it); taken.push(it); }
+        }
+      }
+    }
+    return (tr.__ml = { posts, panels, cranes, cams, clutter });
   }
   // The recovery machines, built to the circuits' own (2026-12-13, measured on the surveyed Monaco, Monaco 2019 and
   // Bahrain crane models; trackside-study.md section 6). Each is laid out in its own frame: a along the track, u up,
@@ -6610,6 +6872,79 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       B.add(_cyl, h, col('#8d9096'));
     };
     return { put, rod, wheel, P };
+  }
+  // (an eight-sided wheel and a four-sided gazebo roof: small things seen from the track)
+  const _cyl8 = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), _cone4 = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); _cone4.rotateY(Math.PI / 4);
+  // A TV camera tower (marshalLayout cams): four scaffold standards 1.8 m apart, ledgers every 1.5 m and a brace up
+  // each side, a boarded platform with handrails, the camera on its post looking back up the track at the corner,
+  // and its operator. In the posts' batch: no draw of its own.
+  function camTower(B, box, tr, C) {
+    const y = Tracks.groundAt(tr, C.x, C.z), { put, rod } = craneFrame(B, box, tr, C, y), h = C.h, st = '#9aa0a6';
+    for (const a of [-0.9, 0.9]) for (const o of [-0.9, 0.9]) put(a, h / 2, o, 0.07, h, 0.07, st);
+    for (let u = 1.5; u < h - 0.4; u += 1.5) { for (const o of [-0.9, 0.9]) put(0, u, o, 1.85, 0.05, 0.05, st); for (const a of [-0.9, 0.9]) put(a, u, 0, 0.05, 0.05, 1.85, st); }
+    for (const o of [-0.9, 0.9]) rod(-0.9, 0.2, o, 0.9, Math.min(h - 0.3, 3.2), o, 0.05, st);
+    put(0, h + 0.05, 0, 2.3, 0.1, 2.3, '#6b4f2e');                                                  // the boards
+    for (const o of [-1.12, 1.12]) put(0, h + 0.62, o, 2.3, 0.06, 0.06, st);                         // the handrails
+    for (const a of [-1.12, 1.12]) put(a, h + 0.62, 0, 0.06, 0.06, 2.3, st);
+    put(0, h + 0.22, 1.13, 2.3, 0.25, 0.04, '#e9b21b');                                             // a toe board
+    put(-0.3, h + 0.62, -0.35, 0.08, 1.0, 0.08, '#2a2c30');                                          // the camera's post
+    put(-0.3, h + 1.3, -0.35, 0.75, 0.42, 0.38, '#1a1b1d'); put(-0.78, h + 1.3, -0.35, 0.25, 0.26, 0.26, '#0f1011'); // the camera, its lens
+    put(0.4, h + 0.95, 0.3, 0.45, 1.7, 0.35, '#ff8000');                                            // the operator
+  }
+  // A service vehicle parked by a marshal post (marshalLayout clutter), along the track, either way round: a marshals'
+  // pickup (5.3 m, a light bar on its cab), an ambulance (6 m, a box body) or a flatbed recovery truck (7 m).
+  function svcVan(B, box, tr, C, CX) {
+    const y = Tracks.groundAt(tr, C.x, C.z), { put, P } = craneFrame(B, box, tr, C, y), f = C.flip ? -1 : 1;
+    const k = C.i, ax = tr.tx[k], az = tr.ty[k], ox = tr.nx[k] * C.sd, oz = tr.ny[k] * C.sd;
+    const q = (a, u, o, sa, su, so, c) => put(a * f, u, o, sa, su, so, c), glass = '#3d4a55';
+    const wheel = (a, o, r) => { const m = new THREE.Matrix4().makeBasis(_cX.set(ax, 0, az), _cY.set(ox, 0, oz), _cZ.crossVectors(_cX, _cY)); m.scale(_cS.set(2 * r, 0.3, 2 * r)); m.setPosition(P(a * f, r, o)); B.add(_cyl8, m, col('#1b1c1e')); };
+    if (C.kind === 'pickup') {
+      const body = C.v < 0.5 ? '#ecece6' : '#e2641c', trim = C.v < 0.5 ? '#e2641c' : '#ecece6';
+      q(0, 0.75, 0, 5.3, 0.55, 1.95, body);                       // the body to the sills
+      q(2.15, 1.18, 0, 1.0, 0.35, 1.9, body);                     // the bonnet
+      q(0.65, 1.42, 0, 2.0, 0.8, 1.88, glass);                    // the cab, glazed
+      q(0.65, 1.86, 0, 2.0, 0.1, 1.92, body);                     // its roof
+      q(0.65, 1.07, 0, 2.0, 0.1, 1.97, trim);                     // a band along the doors
+      for (const o of [-0.92, 0.92]) q(-1.5, 1.2, o, 2.3, 0.4, 0.08, body); // the bed's sides
+      q(-2.62, 1.2, 0, 0.08, 0.4, 1.9, body);                     // its tailgate
+      q(0.65, 1.97, 0, 0.3, 0.12, 1.5, '#d9a21b'); CX.bea.push(P(0.65 * f, 2.1, 0).clone()); // the light bar
+      for (const a of [-1.6, 1.6]) for (const o of [-0.85, 0.85]) wheel(a, o, 0.38);
+    } else if (C.kind === 'ambulance') {
+      q(0, 0.62, 0, 6.0, 0.4, 2.05, '#d9d9d4');                   // the chassis
+      q(-0.75, 1.65, 0, 4.4, 2.0, 2.1, '#f2f2ee');                // the box body
+      q(2.2, 1.2, 0, 1.5, 1.1, 2.0, '#f2f2ee');                   // the cab
+      q(2.05, 1.95, 0, 1.0, 0.55, 1.96, glass);                   // its windscreen and windows
+      q(-0.75, 1.3, 0, 4.42, 0.22, 2.12, '#1f6f3c'); q(-0.75, 1.55, 0, 4.42, 0.12, 2.12, '#e8c21a'); // the livery's bands
+      for (const a of [-1.9, 1.7]) for (const o of [-0.88, 0.88]) wheel(a, o, 0.4);
+    } else {
+      q(2.6, 1.55, 0, 1.8, 1.9, 2.35, '#b8232b');                 // the cab
+      q(3.52, 1.95, 0, 0.06, 0.7, 2.1, glass);                    // its windscreen
+      q(-0.9, 0.75, 0, 5.2, 0.5, 1.2, '#2a2c30');                 // the chassis
+      q(-0.9, 1.15, 0, 5.2, 0.25, 2.4, '#5b6067');                // the deck
+      q(-3.45, 1.45, 0, 0.15, 0.45, 2.4, '#e6c21a');              // its tail bar
+      q(1.5, 1.8, 0, 0.3, 1.1, 0.3, '#2a2c30');                   // the winch post
+      q(2.6, 2.55, 0, 0.3, 0.12, 1.6, '#d9a21b'); CX.bea.push(P(2.6 * f, 2.68, 0).clone());
+      for (const a of [-2.4, -1.3, 2.5]) for (const o of [-0.95, 0.95]) wheel(a, o, 0.48);
+    }
+  }
+  // A marshals' gazebo (3 by 3 m, a pyramid roof in white or a sponsor's colour, a table under it) or a site cabin
+  // (6 by 2.4 by 2.6 m, its windows and door to the track) by a marshal post (marshalLayout clutter).
+  function svcTent(B, box, tr, C) {
+    const y = Tracks.groundAt(tr, C.x, C.z), { put } = craneFrame(B, box, tr, C, y);
+    if (C.kind === 'gazebo') {
+      const h = 2.3, rc = ['#f2f2ee', '#f2f2ee', '#e2641c', '#1d2a44', '#c8102e'][Math.min(4, Math.floor(C.v * 5))];
+      for (const a of [-1.45, 1.45]) for (const o of [-1.45, 1.45]) put(a, h / 2, o, 0.05, h, 0.05, '#c9ccd0');
+      put(0, h + 0.12, 0, 3, 0.24, 3, rc);                                                          // its valance
+      B.add(_cone4, mat(C.x, y + h + 0.24 + 0.55, C.z, -Math.atan2(tr.ty[C.i], tr.tx[C.i]), 3, 1.1, 3), col(rc)); // the roof
+      put(0, 0.4, 0.5, 1.8, 0.8, 0.6, '#d8d4c8');                                                   // a table
+      put(0.9, 0.3, -0.5, 0.5, 0.6, 0.45, '#2f5da8');                                               // a cool box
+    } else {
+      put(0, 1.35, 0, 6.0, 2.5, 2.4, '#dcdcd6');                                                    // the cabin
+      put(0, 2.65, 0, 6.15, 0.12, 2.55, '#a9adb1');                                                 // its roof
+      put(0.8, 1.7, -1.21, 3.2, 0.7, 0.04, '#2a3440');                                              // windows, to the track
+      put(-2.0, 1.15, -1.21, 0.9, 2.0, 0.04, '#8d9096');                                            // the door
+      put(0, 0.1, 0, 6.1, 0.2, 2.45, '#55585c');                                                    // the skids
+    }
   }
   // A permanent circuit's recovery machine (Bahrain's five, Singapore's): a telehandler, 6.4 m long, 2.35 m wide and
   // 2.55 m tall on four 1.3 m wheels 2.95 m apart; the cab on its left, the boom lying along its right, pivoted at the
@@ -6937,7 +7272,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // behind the catch fence; ours had the crowd on open grass right behind it)
       {
         const d = k => sg * (tr.barr[oS][k] + fenceBack(oS, k)), i0 = c.i - ms(80), i1 = c.i + ms(80); // (4 m back: the surveyed circuits keep the public 3 to 5 m behind the catch fence; behind the service road where there is one)
-        const okK = k => !(oS === pS && !isNaN(tr.pit.off[k])) && outside(tr.x[k] + tr.nx[k] * d(k), tr.y[k] + tr.ny[k] * d(k));
+        // (a gap where a tent, a camera tower or a vehicle by the marshal post stands on its line: marshalLayout)
+        const kit = tr.__ml ? tr.__ml.cams.concat(tr.__ml.clutter) : [], kitOK = (x, z) => !kit.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 0.6);
+        const okK = k => !(oS === pS && !isNaN(tr.pit.off[k])) && outside(tr.x[k] + tr.nx[k] * d(k), tr.y[k] + tr.ny[k] * d(k)) && kitOK(tr.x[k] + tr.nx[k] * d(k), tr.y[k] + tr.ny[k] * d(k));
         for (let i = i0, a = -1; i <= i1 + 1; i++) {
           const on = i <= i1 && okK(mod(i, N));
           if (on && a < 0) a = i;
@@ -6976,13 +7313,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // buildTrack, the billboards and the bridges' panels here)
     const adAcc = tr.__adAcc || new Acc(); delete tr.__adAcc;
     const flushAds = () => { if (adAcc.k) add(adAcc.geo(), materials().adwall, { cast: false, far: 800 }); };
+    // (the camera towers and the posts' vehicles and tents, built with the marshal posts: what comes after keeps off them)
+    { const ML = tr.__ml; if (ML) for (const q of (ML.cams || []).concat(ML.clutter || [])) venue.push({ x: q.x, y: q.z, w: 2 * q.r, d: 2 * q.r, h: q.h ? q.h + 2 : 3, r: q.r }); }
     if (W2.town || tr.def.style === 'street') { flushAds(); return; }
     const N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 9) * 313 + 71), M = materials();
     const decor = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
-    const away = (x, z, r) => {
+    const away = (x, z, r, roadHw) => {
       for (const it of decor) { const q = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < q + r) return false; }
       for (const f of venue) if (Math.hypot(f.x - x, f.y - z) < f.r + r) return false;
-      if (W2.roadCells) for (let q = 0; q < 8; q++) { const ax = x + Math.cos(q * 0.785) * r * 0.8, az = z + Math.sin(q * 0.785) * r * 0.8; if (W2.roadCells.has(Math.floor(ax / 4) * 65536 + Math.floor(az / 4))) return false; } // (nothing on the service road)
+      if (roadHw != null) { for (const sr of W2.service || []) for (const p of sr.pts) if (Math.abs(p[0] - x) < 6 && Math.abs(p[1] - z) < 6 && Math.hypot(p[0] - x, p[1] - z) < 2.4 + roadHw) return false; } // (the road's own line, 2.3 m either side: a billboard may stand right by it)
+      else if (W2.roadCells) for (let q = 0; q < 8; q++) { const ax = x + Math.cos(q * 0.785) * r * 0.8, az = z + Math.sin(q * 0.785) * r * 0.8; if (W2.roadCells.has(Math.floor(ax / 4) * 65536 + Math.floor(az / 4))) return false; } // (nothing on the service road)
       return !(W2.water && z < W2.water.y + 6);
     };
     // clear of every barrier of the lap by m metres (and of the track itself)
@@ -7051,6 +7391,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // nothing else of the lap within reach of the span or its towers
         const hx = tr.x[i], hz = tr.y[i]; let clr = true;
         tr.hash.near(hx, hz, 90, j => { let sep = Math.abs(i - j); sep = Math.min(sep, N - sep) * ds; if (sep > 120 && Math.hypot(tr.x[j] - hx, tr.y[j] - hz) < Math.max(bl, br) + 40) clr = false; });
+        // (nor on a camera tower or a vehicle parked by a post: marshalLayout)
+        if (clr && tr.__ml) for (const d of [-(bl + 7.8), br + 7.8]) { const px = hx + tr.nx[i] * d, pz = hz + tr.ny[i] * d; for (const q of tr.__ml.cams.concat(tr.__ml.clutter)) if (Math.hypot(q.x - px, q.z - pz) < q.r + 3) clr = false; }
         if (clr) cand.push([stra[i] + (bl + br) * 1e-5, i]);
       }
       cand.sort((a, b) => a[0] - b[0]);
@@ -7122,54 +7464,43 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       });
       tr.bridges = picked.map(i => i * ds); // (for the test tools)
     }
-    // TV camera scaffolds: an open scaffold tower 4 to 6 m high behind the fence at the bigger
-    // corners, a platform with its camera and operator on top (Sakhir's model has 22 of them)
+    // Billboards on scaffolds behind the fences, as Monza's and Sakhir's: sponsors' panels 6 by 2.5 m
+    // on two scaffold legs, their tops 7 to 9 m up (the surveyed circuits' free-standing boards: 6.7 m
+    // p50, 8.9 m p90), in groups of three or four panels side by side on the outside of most bends,
+    // a little before the apex, facing the cars coming a little, and a group every 260 m or so down
+    // the straights; on about 0.05 of the lap a side, as theirs. They stood in a row every 180 m
+    // round the whole lap, 6.5 m up. (The TV camera towers are built with the marshal posts now:
+    // marshalLayout, camTower.)
     {
-      const SC = new Batch(true);
-      let n = 0;
-      for (const c of corners) {
-        if (n >= 6) break;
-        const oS = c.k > 0 ? 0 : 1, sg = oS ? 1 : -1, k = mod(c.i - Math.round(30 / ds), N);
-        if (oS === pS && !isNaN(tr.pit.off[k])) continue;
-        const [x, z] = at(k, sg * (tr.barr[oS][k] + 5.5), 0);
-        if (!clear(x, z, 4) || !away(x, z, 3)) continue;
-        const y = Tracks.groundAt(tr, x, z), h = 4 + (n % 3), ry = ry0(k);
-        for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) put(box, x + tr.tx[k] * a * 0.9 + tr.nx[k] * b * 0.9, y + h / 2, z + tr.ty[k] * a * 0.9 + tr.ny[k] * b * 0.9, ry, 0.07, h, 0.07, '#9aa0a6');
-        for (let yy = y + 1; yy < y + h; yy += 1.5) put(box, x, yy, z, ry, 1.9, 0.06, 1.9, '#9aa0a6');
-        put(box, x, y + h + 0.05, z, ry, 2.3, 0.1, 2.3, '#6b4f2e');                                  // boards
-        put(box, x, y + h + 0.55, z, ry, 2.3, 0.9, 0.04, '#e9b21b');                                // toe board / rail
-        put(box, x - tr.nx[k] * sg * 0.3, y + h + 0.6, z - tr.ny[k] * sg * 0.3, ry, 0.7, 0.45, 0.4, '#1a1b1d'); // camera
-        put(box, x + tr.nx[k] * sg * 0.35, y + h + 0.95, z + tr.ny[k] * sg * 0.35, ry, 0.45, 1.7, 0.35, '#ff8000'); // operator
-        venue.push({ x, y: z, w: 2.4, d: 2.4, h: h + 1.5, r: 2 });
-        n++;
+      const bb = adAcc, adPal = [0, 1, 2, 3, 4, 5, 6, 7], rb = U.rng((tr.def.seed || 5) * 71 + 3), sites = [];
+      for (const c of corners) { const r1 = rb(), r2 = rb(), r3 = rb(); if (r1 < 0.95) sites.push({ i: mod(c.i - Math.round((10 + r2 * 50) / ds), N), side: c.k > 0 ? 0 : 1, n: r3 < 0.5 ? 4 : 3 }); }
+      for (let i = 0, run = 0, alt = 0; i < 2 * N; i++) {
+        const k = i % N; if (Math.abs(tr.kap[k]) < 1 / 900 && run < N) { run++; continue; }
+        if (run * ds > 250 && i - run < N) { const n = Math.max(1, Math.round(run * ds / 260)); for (let q = 0; q < n; q++) sites.push({ i: mod(i - run + Math.round((q + 0.5) * run / n), N), side: alt++ % 2, n: 2 }); }
+        run = 0;
       }
-      if (SC.parts.length) add(SC.geo(), M.vcol, { cast: true, far: 600 });
-      void SC;
-    }
-    // Billboards on scaffolds behind the fences, as Monza's and Sakhir's: a 6 by 2.5 m sponsor's
-    // panel 4 m up on two scaffold legs, every 180 m or so round the lap, sides alternating, facing
-    // the oncoming cars a little. Ours had sponsors only on the walls.
-    {
-      const bb = adAcc, adPal = [0, 1, 2, 3, 4, 5, 6, 7], rb = U.rng((tr.def.seed || 5) * 71 + 3);
-      for (let i = Math.round(120 / ds), n = 0; i < N; i += Math.round((150 + rb() * 70) / ds), n++) {
-        const side = n % 2, sg = side ? 1 : -1, k = i;
-        if (side === pS && !isNaN(tr.pit.off[k])) continue;
-        // (where the service road runs 8 m behind the barrier, the billboard stands beyond it, as
-        // real ones do behind the perimeter road; before, every one was refused for the road)
-        let x = 0, z = 0, okb = false;
-        for (const off of [4.5, 15, 19]) { [x, z] = at(k, sg * (tr.barr[side][k] + off), 0); if (clear(x, z, 3.5) && away(x, z, 4)) { okb = true; break; } }
-        if (!okb) continue;
-        const y = Tracks.groundAt(tr, x, z), slot = adPal[Math.floor(rb() * 8)];
-        // (turned 25 degrees toward the cars coming)
-        let fx = -sg * tr.nx[k] - 0.45 * tr.tx[k], fz = -sg * tr.ny[k] - 0.45 * tr.ty[k]; const fl = Math.hypot(fx, fz); fx /= fl; fz /= fl; // the face: to the track, a little to the cars coming
-        const ca = fz, sa = fx, yaw = Math.atan2(-(-fx), fz); // (u, the panel's run as read from the track: (fz, -fx))
-        const P = (u, v) => [x + ca * u, y + 4 + v, z - sa * u];
-        for (const [u, v, uu, vv] of [[-3, 0, slot / 8 + 0.004, 0], [3, 0, (slot + 1) / 8 - 0.004, 0], [3, 2.5, (slot + 1) / 8 - 0.004, 1], [-3, 2.5, slot / 8 + 0.004, 1]]) { const q = P(u, v); bb.v(q[0] + fx * 0.06, q[1], q[2] + fz * 0.06, fx, 0, fz, uu, vv); }
-        const a = bb.k - 4; bb.t(a, a + 1, a + 2); bb.t(a, a + 2, a + 3);
-        put(box, x, y + 5.25, z, yaw, 6.1, 2.6, 0.1, '#7a8088');                                        // the back sheet
-        for (const u of [-2.4, 2.4]) put(box, x + ca * u, y + 2.6, z - sa * u, yaw, 0.12, 5.2, 0.12, '#9aa0a6'); // legs
-        for (const u of [-2.4, 2.4]) put(box, x + ca * u - fx * 1.2, y + 2, z - sa * u - fz * 1.2, yaw + 0, 0.08, 0.08, 2.6, '#9aa0a6'); // stays
-        venue.push({ x, y: z, w: 6, d: 2, h: 6.6, r: 3.5 });
+      for (const st of sites) {
+        const side = st.side, sg = side ? 1 : -1, yb = 4.5 + rb() * 2;
+        for (let p = 0; p < st.n; p++) {
+          const k = mod(st.i + Math.round((p - (st.n - 1) / 2) * 6.3 / ds), N);
+          if (side === pS && !isNaN(tr.pit.off[k])) continue;
+          // (where the service road runs 8 m behind the barrier, the billboard stands beyond it, as
+          // real ones do behind the perimeter road; before, every one was refused for the road)
+          let x = 0, z = 0, okb = false;
+          for (const off of [4.0, 13, 16, 19]) { [x, z] = at(k, sg * (tr.barr[side][k] + off), 0); if (clear(x, z, 3.5) && away(x, z, 3.2, 1.2)) { okb = true; break; } }
+          if (!okb) continue;
+          const y = Tracks.groundAt(tr, x, z), slot = adPal[Math.floor(rb() * 8)];
+          // (turned 25 degrees toward the cars coming)
+          let fx = -sg * tr.nx[k] - 0.45 * tr.tx[k], fz = -sg * tr.ny[k] - 0.45 * tr.ty[k]; const fl = Math.hypot(fx, fz); fx /= fl; fz /= fl; // the face: to the track, a little to the cars coming
+          const ca = fz, sa = fx, yaw = Math.atan2(-(-fx), fz); // (u, the panel's run as read from the track: (fz, -fx))
+          const P = (u, v) => [x + ca * u, y + yb + v, z - sa * u];
+          for (const [u, v, uu, vv] of [[-3, 0, slot / 8 + 0.004, 0], [3, 0, (slot + 1) / 8 - 0.004, 0], [3, 2.5, (slot + 1) / 8 - 0.004, 1], [-3, 2.5, slot / 8 + 0.004, 1]]) { const q = P(u, v); bb.v(q[0] + fx * 0.06, q[1], q[2] + fz * 0.06, fx, 0, fz, uu, vv); }
+          const a = bb.k - 4; bb.t(a, a + 1, a + 2); bb.t(a, a + 2, a + 3);
+          put(box, x, y + yb + 1.25, z, yaw, 6.1, 2.6, 0.1, '#7a8088');                                        // the back sheet
+          for (const u of [-2.4, 2.4]) put(box, x + ca * u, y + (yb + 1.2) / 2, z - sa * u, yaw, 0.12, yb + 1.2, 0.12, '#9aa0a6'); // legs
+          for (const u of [-2.4, 2.4]) put(box, x + ca * u - fx * 1.2, y + 2, z - sa * u - fz * 1.2, yaw + 0, 0.08, 0.08, 2.6, '#9aa0a6'); // stays
+          venue.push({ x, y: z, w: 6, d: 2, h: yb + 2.6, r: 3.5 });
+        }
       }
     }
     const inLoop = (x, y) => { let c = false; for (let i = 0, j = N - 1; i < N; j = i++) { const yi = tr.y[i], yj = tr.y[j]; if ((yi > y) !== (yj > y) && x < (tr.x[j] - tr.x[i]) * (y - yi) / (yj - yi) + tr.x[i]) c = !c; } return c; };
@@ -7308,6 +7639,41 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let b = 0; b < 3; b++) { const g = cloth.clone(); g.scale(0.6, 1.2, 1); g.translate(0.08 + b * 0.6, 9.2, 0); uvd(g, ph, X => 2 + (X - 0.08) / 1.8); FB.add(g, m, col(fl[b])); }
         venue.push({ x, y: z, w: 1, d: 1, h: 10, r: 1.5 });
         made++;
+      }
+      // and a group of 5 to 9 poles, 10 to 12 m high and 6 to 10 m apart, beyond one end of every other stand, 13 m
+      // behind the barrier (the surveyed permanent circuits: 2.3 to 7.3 poles a km, in groups of 3 to 12 at the
+      // stands and the start, 18 to 24 m from the track's edge; ours had only the start's row)
+      {
+        const segs = W2.decor.filter(it => it.type === 'stand'), byRun = new Map(), cyc = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d) * ds; };
+        for (const s of segs) (byRun.get(s.run) || byRun.set(s.run, []).get(s.run)).push(s);
+        const near0 = (x, z) => { let bi = -1, bd = 1e18; tr.hash.near(x, z, 150, j => { const q = (tr.x[j] - x) ** 2 + (tr.y[j] - z) ** 2; if (q < bd) { bd = q; bi = j; } }); return bi; };
+        const okF = (x, z) => clear(x, z, 3) && segs.every(s => Math.hypot(s.x - x, s.y - z) > 9) && venue.every(f => Math.hypot(f.x - x, f.y - z) > f.r + 1)
+          && decor.every(it => it.type === 'stand' || Math.hypot(it.x - x, it.y - z) > (it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7))
+          && !(W2.service || []).some(r => r.pts.some(p => Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 3.5));
+        // (the longer stands first, at most one group for each 1.4 km of lap: 3 to 6 poles a km with the start's row)
+        let groups = 0;
+        for (const R of [...byRun.values()].sort((a, b) => b.length - a.length)) {
+          if (groups >= Math.max(2, Math.round(tr.L / 1400)) || R.length < 4) break;
+          R.sort((a, b) => a.seq - b.seq);
+          const end = rf() < 0.5 ? 0 : 1, sgm = R[end ? R.length - 1 : 0], k0 = near0(sgm.x, sgm.y);
+          if (k0 < 0 || cyc(k0, 0) < 140) continue;
+          const other = near0(R[end ? 0 : R.length - 1].x, R[end ? 0 : R.length - 1].y), dir = mod(k0 - other, N) < N / 2 ? 1 : -1;
+          const dl = (sgm.x - tr.x[k0]) * tr.nx[k0] + (sgm.y - tr.y[k0]) * tr.ny[k0], side = dl > 0 ? 1 : 0, sg = side ? 1 : -1;
+          const n = 5 + Math.floor(rf() * 5), sp = 6 + rf() * 4, hP = 10 + rf() * 2, fl0 = Math.floor(rf() * FL.length);
+          let put1 = 0;
+          for (let q = 0; q < n; q++) {
+            const k = mod(k0 + dir * Math.round((12 + q * sp) / ds), N);
+            if (!isNaN(tr.pit.off[k]) && side === pS) continue;
+            const [x, z] = at(k, sg * (tr.barr[side][k] + 13), 0);
+            if (!okF(x, z)) continue;
+            let ph = rf(); while ((ph * 13.7) % 1 > 0.8) ph = rf();
+            const y = Tracks.groundAt(tr, x, z), fl = FL[(fl0 + q) % FL.length], m = mat(x, y, z, wind + (rf() - 0.5) * 0.25);
+            FB.add(uvd(poleG.clone(), ph, () => 0).scale(1, hP / 10, 1), m, col('#eeeeea')); // (a stand's flag pole)
+            for (let b = 0; b < 3; b++) { const g = cloth.clone(); g.scale(0.6, 1.2, 1); g.translate(0.08 + b * 0.6, hP - 0.8, 0); uvd(g, ph, X => 2 + (X - 0.08) / 1.8); FB.add(g, m, col(fl[b])); }
+            venue.push({ x, y: z, w: 1, d: 1, h: hP, r: 1.5 }); put1 = 1;
+          }
+          if (put1) groups++;
+        }
       }
       if (FB.parts.length) add(FB.geo(), fansMat(), { cast: true, far: 900 });
     }
