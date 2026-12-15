@@ -2878,8 +2878,10 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     const easeOf = e => Math.max(50, Math.round(3.5 * e));
     const hwMax = (a, b) => { let m = 0; for (let s = a; s <= b; s += ds) m = Math.max(m, tr.hwA[at(s)]); return m; };
     const kAt = s => tr.kap[at(s)] * sg;   // > 0: the bend turns towards the lane's side (its inside)
-    // (after the line the lane may run on further for its swing, to 700 m at most)
-    const top = 44 - base, zA = [30, 700 - (pit.bOut || 140) - 20], zB = [pit.entry + (pit.bIn || 140) + 10, -230];
+    // (after the line the lane may run on further for its swing, to 760 m at most, and runs straight
+    // for 100 m between the swing and its merge back: with the two back to back, cars on the limiter
+    // cut across the second bend and collided)
+    const top = 44 - base, zA = [30, 760 - (pit.bOut || 140) - 100], zB = [pit.entry + (pit.bIn || 140) + 10, -230];
     const zones = [zA, zB].filter(z => z[1] - z[0] >= 150);
     const ord = ['around', 'terrain', 'corner', 'runoff'];
     for (let i = ord.length - 1; i > 0; i--) { const j = Math.floor(q() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
@@ -2892,7 +2894,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
         if (len > z[1] - z[0]) continue;
         const s0 = z[0] + q() * (z[1] - z[0] - len), s1 = s0 + len, g0 = s0 + ease + mA;
         const kind = Math.abs(g0) < 350 ? (q() < 0.55 ? 'stands' : q() < 0.7 ? 'hospitality' : 'media') : (q() < 0.6 ? 'paddock' : 'stands');
-        const exit = z === zA ? Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 20)) : pit.exit;
+        const exit = z === zA ? Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 100)) : pit.exit;
         return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), ease, cause: why, exit, obj: { kind, s0: Math.round(g0), s1: Math.round(g0 + n * u), units: n, depth: +depth.toFixed(1), d0: +inner.toFixed(1) } };
       }
       if (why === 'terrain' && H && zones.length) {
@@ -2930,8 +2932,8 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
         if (need > top) continue;
         const extra = Math.max(6, 19 - base, need), ease = easeOf(extra), s0 = apex - 40 - ease, s1 = apex + 10 + ease;
         if (s0 < 20) continue;
-        const exit = Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 20));
-        if (exit > 700) continue;
+        const exit = Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 100));
+        if (exit > 760) continue;
         return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), ease, cause: why, exit };
       }
     }
