@@ -4889,9 +4889,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (fits(vx, vz, r1, L)) vehicle(vx, vz, r1, L, col(['#d7c23a', '#2f5d8a', '#d8d8d4'][n % 3]));
         } else for (let m = 0, c = 2 + Math.floor(rnd() * 3); m < c; m++) { const px = bx + tx * m * 0.8, pz = bz + tz * m * 0.8; if (clear(px, pz, 0.5)) person(px, pz, rnd() * 6, or, helmet); }
       }
-      // the crowd: at the slow corners, behind white steel barriers on the pavement
+      // the crowd: at the slow corners, behind white steel barriers on the pavement (each barrier and person kept
+      // on the track, tr.__spect [x, z, r]: the camera towers, placed after, keep off them: marshalLayout)
       {
-        const pan = new Batch(false), N2 = Math.round(2.5 / tr.ds);
+        const pan = new Batch(false), N2 = Math.round(2.5 / tr.ds), spect = tr.__spect = [];
         let seen = 0;
         for (const sd of [0, 1]) {
           const sg = sd ? 1 : -1;
@@ -4903,9 +4904,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             const ry = -Math.atan2(tr.ty[i], tr.tx[i]), y = yb(x, z);
             pan.add(gb, mat(x, y + 1.08, z, ry, 2.4, 0.05, 0.05)); pan.add(gb, mat(x, y + 0.3, z, ry, 2.4, 0.04, 0.04));
             for (let b = -1; b <= 1; b++) pan.add(gb, mat(x + Math.cos(ry) * b * 1.0, y + 0.55, z - Math.sin(ry) * b * 1.0, ry, 0.03, 1.1, 0.03));
+            spect.push([x, z, 1.2]);
             for (let c = 0, cn = 2 + Math.floor(rnd() * 3); c < cn; c++) {
               const d = -1 + rnd() * 2, bk = 0.5 + rnd() * 1.1, px = x + Math.cos(ry) * d + tr.nx[i] * sg * bk, pz = z - Math.sin(ry) * d + tr.ny[i] * sg * bk;
               if (!clear(px, pz, 1.0) || onCarriage(px, pz, -0.2)) continue;
+              spect.push([px, pz, 0.3]);
               person(px, pz, ry + Math.PI / 2 * sg + (rnd() - 0.5), col(shirts[Math.floor(rnd() * shirts.length)]), col(skin[Math.floor(rnd() * 4)]));
               seen++;
             }
@@ -6768,6 +6771,25 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     void W2;
     return (tr.__az = { brake, cover });
   }
+  // Where the crowd stands on the banks (buildFansG), kept on the track (tr.__fb) so that what is placed before
+  // it, the camera towers (marshalLayout), keeps off it: on the outside of every bend sharper than 400 m radius,
+  // from 80 m before its apex to 80 m past (span[side][k] = 1), never by the garages on the pit side, behind the
+  // spectators' own fence, fenceBack(side, k) metres behind the barrier: 4 m, or 11.8 m where the service road
+  // runs behind the barrier (roadK[side][k]), as at Monza and the Red Bull Ring. Not in a town, whose crowd
+  // stands on the pavement at its slow corners (buildTownG, tr.__spect).
+  function fanBanks(tr, W2) {
+    if (tr.__fb) return tr.__fb;
+    const N = tr.N, ds = tr.ds, pS = tr.pit.side > 0 ? 1 : 0, ms = x => Math.round(x / ds);
+    const roadK = [new Uint8Array(N), new Uint8Array(N)], span = [new Uint8Array(N), new Uint8Array(N)];
+    for (const r of W2.service || []) if (!r.access) { const st = Math.max(1, Math.round(4 / ds)); for (const p of r.pts) if (p[2] >= 0) for (let q = -st; q <= st; q++) roadK[r.side][mod(p[2] + q, N)] = 1; }
+    const fenceBack = (side, k) => (roadK[side][k] ? 11.8 : 4.0);
+    if (!W2.town) for (const c of tr.apexes || []) {
+      if (Math.abs(c.k) < 1 / 400) continue;
+      const oS = c.k > 0 ? 0 : 1;
+      for (let q = -ms(80); q <= ms(80); q++) { const k = mod(c.i + q, N); if (!(oS === pS && !isNaN(tr.pit.off[k]))) span[oS][k] = 1; }
+    }
+    return (tr.__fb = { roadK, fenceBack, span });
+  }
   function marshalLayout(tr, W2) {
     if (tr.__ml) return tr.__ml;
     const N = tr.N, ds = tr.ds, street = tr.def.style === 'street' || !!(W2 && W2.town), park = tr.def.style === 'park';
@@ -6852,6 +6874,36 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // service road at 14.5 m (on a street circuit on the pavement, 2.4 to 3.4 m). The surveyed circuits have 0.2
     // to 3.2 a km (Silverstone 2.9, Monza 1.2, Spa 0.6, Baku 3.2); ours aim at 1.2 (1.5 in a town). They were coded
     // before, at 30 m before the apex, and refused everywhere for the service road's cells.
+    // Never among the spectators, with 3 m clear of the tower's own 1.6 m (one had stood in the middle of a bank's
+    // crowd, people at its legs): it may stand in the marshals' strip in front of the crowd's fence, which gaps
+    // for it while the crowd keeps 3 m off it (buildFansG, built after), but not past that fence on a bank the
+    // crowd lines (fanBanks), nor by a town's crowd at its slow corners (buildTownG, built before: tr.__spect),
+    // nor by a stand's 8 by 13 m segment (the pit pocket's stands among them). The next spot is tried, then the
+    // next bend.
+    const FB = fanBanks(tr, W2), spect = tr.__spect || [], CLR = 3;
+    const crowdOK = (x, z, r) => {
+      for (const p of spect) if (Math.abs(p[0] - x) < 12 && Math.abs(p[1] - z) < 12 && Math.hypot(p[0] - x, p[1] - z) < p[2] + r + CLR) return false;
+      for (const it of dec) {
+        if (it.type !== 'stand' || Math.abs(it.x - x) > 30 || Math.abs(it.y - z) > 30) continue;
+        const dx = x - it.x, dz = z - it.y, c = Math.cos(it.h), s = Math.sin(it.h), u = dx * c + dz * s, v = dz * c - dx * s;
+        if (Math.hypot(Math.max(0, Math.abs(u) - 4.5), Math.max(0, Math.abs(v) - 6.6)) < r + CLR) return false;
+      }
+      // (a bank: within its stretch, grown by the clearance, and from its crowd's first row, half a metre behind
+      // its fence, to some 15 m behind that, where the deepest of them stand, and the clearance; a run-off may
+      // put the barrier 45 m out)
+      let ok = true;
+      tr.hash.near(x, z, 90, j => {
+        if (!ok) return;
+        for (const s of [0, 1]) {
+          if (!FB.span[s][j]) continue;
+          const dx = x - tr.x[j], dz = z - tr.y[j];
+          if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) > r + CLR) continue;
+          const b = (s ? 1 : -1) * (dx * tr.nx[j] + dz * tr.ny[j]) - tr.barr[s][j], f = FB.fenceBack(s, j);
+          if (b >= f + 0.5 && b < f + 15 + r + CLR) ok = false;
+        }
+      });
+      return ok;
+    };
     const cams = [], rcm = U.rng(circHash(tr) * 23 + 13);
     {
       const want = street ? Math.round(tr.L / 1000 * 1.5) : U.clamp(Math.round(tr.L / 1000 * 1.2), 3, 8), backs = street ? [2.4, 3.4] : [3.6, 14.5];
@@ -6862,7 +6914,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const l of [22, 28, 16, 34]) {
           for (const b of backs) {
             const i = mod(a.i + Math.round(l / ds), N), p = fits(i, sd, b, 2.5);
-            if (!p || used(p[0], p[1], 1.6) || !decOK(p[0], p[1], 1.6) || !roadOK(p[0], p[1], 1.2) || cams.some(q => cyc(q.i, i) < 150)) continue;
+            if (!p || used(p[0], p[1], 1.6) || !decOK(p[0], p[1], 1.6) || !roadOK(p[0], p[1], 1.2) || !crowdOK(p[0], p[1], 1.6) || cams.some(q => cyc(q.i, i) < 150)) continue;
             got = { i, sd, x: p[0], z: p[1], h, r: 1.6 }; break;
           }
           if (got) break;
@@ -7279,10 +7331,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const FLAGS = [['#009246', '#f4f5f0', '#ce2b37'], ['#0055a4', '#f4f5f0', '#ef4135'], ['#169b62', '#f4f5f0', '#ff883e'], ['#1b1b1b', '#fdda24', '#ef3340'], ['#f77f00', '#f77f00', '#f77f00'], ['#d40000', '#d40000', '#d40000'], ['#1f4e9e', '#f4f5f0', '#1f4e9e']];
     const flagOf = (m, ph, fl) => { const parts = []; for (let b = 0; b < 3; b++) { const g = flagCloth.clone(); g.scale(1 / 3, 1, 1); g.translate(b / 3, 0, 0); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = 2 + p.getX(q); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(0.29, 2.24, 0); g.applyMatrix4(m); parts.push([g, col(fl[b])]); } return parts; };
     const stands = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
+    const cams = (tr.__ml && tr.__ml.cams) || [];
     const away = (x, z) => {
       for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) return false; }
       for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) return false;
       for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) return false;
+      // (and 3 m clear of a camera tower's 2.3 m square, built first: marshalLayout)
+      for (const q of cams) if (Math.abs(q.x - x) < 8 && Math.abs(q.z - z) < 8 && Math.hypot(q.x - x, q.z - z) < q.r + 3.6) return false;
       // (never on the service road: the exact distance to its points nearby, not its coarse cells,
       // which reached past the strip the crowd stands on behind it)
       if (W2.roadCells && W2.roadCells.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4))) {
@@ -7292,10 +7347,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     };
     // Where the service road runs behind the barrier (Render.build: W2.service, 8 m back), the public
     // stand behind it, as at Monza and the Red Bull Ring: barrier, catch fence, the road, then their
-    // own fence and the crowd. roadK[side][k]: the road passes sample k on that side.
-    const roadK = [new Uint8Array(N), new Uint8Array(N)];
-    for (const r of W2.service || []) if (!r.access) { const st = Math.max(1, Math.round(4 / ds)); for (const p of r.pts) if (p[2] >= 0) for (let q = -st; q <= st; q++) roadK[r.side][mod(p[2] + q, N)] = 1; }
-    const fenceBack = (side, k) => (roadK[side][k] ? 11.8 : 4.0);
+    // own fence and the crowd (fanBanks: the camera towers keep off the same banks).
+    const fenceBack = fanBanks(tr, W2).fenceBack;
     // outside every barrier of the lap, by 2 m
     const outside = (x, z) => {
       let ok = true;
