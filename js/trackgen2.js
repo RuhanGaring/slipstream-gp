@@ -917,7 +917,8 @@
           const a = R(kd[1], kd[2]), rad = R(kd[3], kd[4]), s = r() < 0.5 ? -1 : 1, l1 = k.l * R(0.3, 0.6);
           ks.push({ l: l1, lmin: 30, lmax: k.lmax, a: s * a, rad });
           // (a kind with a seventh entry turns the same way twice: a corner in two bites)
-          if (!kd[5]) ks.push({ l: R(35, 80), lmin: 25, lmax: 110, a: (kd[6] ? s : -s) * a * R(0.9, 1.1), rad });
+          // (eighth layout: the two bends 22 to 50 m apart, held under 70, as a real S is)
+          if (!kd[5]) ks.push(lv >= 8 ? { l: R(22, 50), lmin: 20, lmax: 70, a: (kd[6] ? s : -s) * a * R(0.9, 1.1), rad } : { l: R(35, 80), lmin: 25, lmax: 110, a: (kd[6] ? s : -s) * a * R(0.9, 1.1), rad });
           k.l -= l1; k.lmin = Math.min(k.lmin, 40);
           ks.push(k);
         }
