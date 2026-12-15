@@ -1528,10 +1528,18 @@
   // an AI car that has crashed: brakes, runs off the road and stops there for good
   function incidentDrive(race, car, dt, control) {
     const tr = race.track, i = car.loc.i, sg = car.loc.d >= 0 ? 1 : -1;
-    control(race, car, () => sg * (tr.hwA[car.loc.i] + 2.5), 0, dt);
+    // (in the pit lane it stops where it is, not across the pit wall to the track's verge)
+    const d0 = car.loc.d;
+    control(race, car, car.inPit ? () => d0 : () => sg * (tr.hwA[car.loc.i] + 2.5), 0, dt);
     car.ctl.throttle = 0; car.ctl.brake = Math.max(car.ctl.brake, 0.6);
     if (car.speed < 1.5 && !car.retired) {
-      if (Math.abs(car.loc.d) < tr.hwA[car.loc.i] + 1.5) { // stopped on the track: it is pushed to the verge
+      // stopped in the pit lane: the crew push it back into its garage, off the lane, so the cars behind
+      // can go by (it stood in the lane for the rest of the race and the whole field queued behind it)
+      if (car.inPit && tr.pit && tr.pit.boxS) {
+        const P = tr.pit, bs = P.boxS[car.team.idx], bi = Math.floor(bs / tr.ds) % tr.N, o = isNaN(P.off[bi]) ? NaN : P.off[bi] + P.side * (P.lane / 2 - 0.8);
+        if (!isNaN(o)) { const pt = Tracks.pointAt(tr, bs - 6, o), h = Math.atan2(tr.ty[bi], tr.tx[bi]); Car.place(car, pt[0], pt[1], h); Tracks.locate(tr, pt[0], pt[1], bi, car.loc); }
+        car.inPit = false; if (car.brain) car.brain.pit = null;
+      } else if (Math.abs(car.loc.d) < tr.hwA[car.loc.i] + 1.5) { // stopped on the track: it is pushed to the verge
         const pt = Tracks.pointAt(tr, car.loc.s, sg * (tr.hwA[car.loc.i] + 2.6));
         Car.place(car, pt[0], pt[1], car.h); Tracks.locate(tr, pt[0], pt[1], i, car.loc);
       }

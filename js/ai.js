@@ -1022,7 +1022,8 @@
       // that has run a little wide of it is still the car in front)
       const rel = c2 => c2.loc.d - (isNaN(pit.off[c2.loc.i]) ? 0 : pit.off[c2.loc.i]);
       for (const o of race.cars) {
-        if (o === car || !o.inPit) continue;
+        // (a car retired in the lane is pushed into its garage, race.js incidentDrive: nobody queues behind it)
+        if (o === car || !o.inPit || o.retired) continue;
         const ds = relS(tr, car, o);
         if (ds > 0 && ds < 25 && Math.abs(rel(o) - rel(car)) < 3.2) { vt = Math.min(vt, o.speed + Math.max(0, ds - 7) * 1.2); if (o.speed < 1) b.stuckT = 0; }
       }
