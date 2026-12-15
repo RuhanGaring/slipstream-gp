@@ -308,6 +308,25 @@
         K[i] = 0; cut++;
       }
     }
+    // Not every corner has kerbs on both sides (measured on nine Assetto Corsa surveys, 2026-12-15:
+    // apex kerbs on 86 % of the corners at the median, exit kerbs on 76 %; ours had both on every
+    // one). A kerb on the outside of a bend goes one time in five; one on the inside of a fast bend
+    // (no tighter than 150 m) two times in five. Slow corners keep their apex kerbs. Which ones is
+    // fixed by the circuit's id, so a circuit looks the same every time it loads.
+    for (let side = 0; side < 2; side++) {
+      const K = side ? kr : kl, sg = side ? 1 : -1;
+      let s0 = 0; while (s0 < N && K[s0]) s0++;
+      if (s0 >= N) continue;
+      for (let q = 1; q <= N; q++) {
+        const i0 = (s0 + q) % N;
+        if (!K[i0] || K[(i0 - 1 + N) % N]) continue;
+        let n = 0, kk = 0;
+        while (n < N && K[(i0 + n) % N]) { const v = kap[(i0 + n) % N]; if (Math.abs(v) > Math.abs(kk)) kk = v; n++; }
+        const inside = Math.sign(kk) === sg, h = ((sid * 7919 + i0 * 104729 + side * 15485863) % 1000003) / 1000003;
+        const drop = inside ? (Math.abs(kk) < 1 / 150 && h < 0.4) : h < 0.2;
+        if (drop) { for (let k = 0; k < n; k++) K[(i0 + k) % N] = 0; cut++; }
+      }
+    }
     if (cut) { tr.kerbL = kl; tr.kerbR = kr; }
     return tr;
   }

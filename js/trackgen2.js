@@ -842,16 +842,22 @@
         let k;
         // (the main straight keeps the length drawn for it, within 4 percent, so the closing
         // solve cannot push every lap's to one end of the range)
-        if (lead === MAIN4) { const l = R(mainR[0], mainR[1]); k = { l, lmin: l * 0.96, lmax: l * 1.04, main: true }; }
+        // (from the eighth layout no main straight runs past 1.2 km: Monza's, Sakhir's and Shanghai's
+        // back straight are the longest dead straight runs on the calendar, 1.1 to 1.2 km)
+        if (lead === MAIN4) { let l = R(mainR[0], mainR[1]); if (lv >= 8) l = Math.min(l, R(1080, 1200)); k = { l, lmin: l * 0.96, lmax: l * 1.04, main: true }; }
         else k = { l: R(lead[0], lead[1]), lmin: lead[0] * 0.4, lmax: lead === W.second ? lead[1] : Math.min(lead[1] * 2.2, W.rest) };
         k.a = a; k.rad = rad;
         if (o) Object.assign(k, o);
         ks.push(k);
       };
+      // (eighth layout: esses and technical runs packed closer, 28 to 65 m and 40 to 140 m between
+      // their corners, as real ones are; one needle hairpin and one U turn a lap at most, as the judge of the seventh
+      // layout's maps found and the calendar bears out; later ones open out)
+      const one8 = { needle: 0, u: 0 }, late = kind => lv >= 8 && one8[kind]++ >= 1;
       const q = { lv,
         s: () => (r() < 0.5 ? -1 : 1), n: m => Math.floor(r() * m), b: i => (coins >> i) & 1,
         // a tight hairpin; a slow square corner; a medium corner; a flat out kink; a bend in a run
-        hair: (lead, s, lo = 150, hi = 168, r0 = 12, r1 = 20) => K(lead, s * R(lo, hi), R(r0, r1), { fixA: 1 }),
+        hair: (lead, s, lo = 150, hi = 168, r0 = 12, r1 = 20) => (lo >= 135 && late('needle')) ? K(lead, s * R(115, 135), R(16, 28), { fixA: 1 }) : K(lead, s * R(lo, hi), R(r0, r1), { fixA: 1 }),
         sq: (lead, s, lo = 82, hi = 118, r0 = W.sq[0], r1 = W.sq[1]) => K(lead, s * R(lo, hi), R(r0, r1)),
         med: (lead, s, lo = 65, hi = 115, r0 = 35, r1 = 100) => K(lead, s * R(lo, hi), R(r0, r1)),
         fast: (lead, s) => { const F = W.fast || [22, 44, 110, 190]; K(lead, s * R(F[0], F[1]), R(F[2], F[3])); },
@@ -859,14 +865,14 @@
         // a long corner held at one radius; a U turn whose legs run side by side; a long corner
         // that tightens or opens; one that goes on round for two thirds of a circle and more,
         // tightening, with a slow corner the other way straight after it (Shanghai's first four)
-        car: (lead, s, lo = 115, hi = 185, r0 = 45, r1 = 90) => K(lead, s * R(lo, hi), R(r0, r1), { fixA: 1 }),
-        u: (lead, s) => K(lead, s * R(168, 186), R(38, 54), { fixA: 1 }),
-        u2: (lead, s) => K(lead, s * R(166, 184), R(41, 47), { fixA: 1 }),
+        car: (lead, s, lo = 115, hi = 185, r0 = 45, r1 = 90) => { const a = R(lo, hi); K(lead, s * (a > 160 && late('u') ? R(125, 155) : a), R(r0, r1), { fixA: 1 }); },
+        u: (lead, s) => late('u') ? K(lead, s * R(125, 150), R(40, 58), { fixA: 1 }) : K(lead, s * R(168, 186), R(38, 54), { fixA: 1 }),
+        u2: (lead, s) => late('u') ? K(lead, s * R(125, 150), R(40, 58), { fixA: 1 }) : K(lead, s * R(166, 184), R(41, 47), { fixA: 1 }),
         multi: (lead, s) => { const a = R(55, 85), b = a * R(0.45, 0.7), t = r() < 0.7; K(lead, s * R(165, 250), t ? a : b, { fixA: 1, rad2: t ? b : a }); },
         snail: (lead, s) => { K(lead, s * R(235, 285), R(105, 140), { fixA: 1, rad2: R(30, 38), sig: 'snail' }); K([20, 50], -s * R(80, 120), R(20, 30), { lmin: 20, lmax: 60, fixA: 1 }); },
         // esses (fast ones swing less at a wider radius); a chicane, of two parts or of three;
         // a winding infield
-        ess: (lead, s, m, fst) => { for (let j = 0; j < m; j++) { K(j ? [45, 100] : lead, s * (fst ? R(40, 65) : R(48, 78)), fst ? R(80, 130) : R(50, 105), m > 2 && !j ? { sig: 'esses' } : null); s = -s; } },
+        ess: (lead, s, m, fst) => { for (let j = 0; j < m; j++) { K(j ? (lv >= 8 ? [28, 65] : [45, 100]) : lead, s * (fst ? R(40, 65) : R(48, 78)), fst ? R(80, 130) : R(50, 105), m > 2 && !j ? { sig: 'esses' } : null); s = -s; } },
         chic: (lead, s) => {
           // (from the fifth layout a chicane at the end of a long straight, Monza's first two
           // corners, is kept one time in four and is otherwise a pair of fast esses, which turn
@@ -876,15 +882,15 @@
           if (r() < C[2]) { K(lead, s * R(60, 75), R(13, 20), { sig: 'three part chicane' }); K([20, 40], -s * R(80, 95), R(13, 20), { lmin: 20, lmax: 45 }); K([20, 40], s * R(40, 52), R(13, 20), { lmin: 20, lmax: 45 }); }
           else { K(lead, s * a, R(13, 22), { sig: 'chicane' }); K([25, 48], -s * a * R(0.9, 1.1), R(13, 22), { lmin: 20, lmax: 55 }); }
         },
-        tech: (lead, s, m, r0 = 16, r1 = 42) => { for (let j = 0; j < m; j++) { K(j ? [70, 180] : lead, s * R(65, 125), R(r0, r1)); if (r() < 0.5) s = -s; } },
+        tech: (lead, s, m, r0 = 16, r1 = 42) => { for (let j = 0; j < m; j++) { K(j ? (lv >= 8 ? [40, 140] : [70, 180]) : lead, s * R(65, 125), R(r0, r1)); if (r() < 0.5) s = -s; } },
         // a finger toward the inside of the lap (s = 1) or out of it: in, a U turn, back out
         fing: (lead, s, wide, d0 = 180, d1 = 400) => {
           const d = R(d0, d1);
           K(lead, s * R(68, 100), R(25, 55));
           // (its end a U turn, a hairpin or, wide, a loop of 190 to 220 degrees the legs close in from)
           if (wide === 2) K([d * 0.8, d], -s * R(190, 220), R(52, 78), { fixA: 1, lmax: d * 1.2 });
-          else if (wide || r() < 0.5) K([d * 0.8, d], -s * R(168, 186), R(38, 54), { fixA: 1 });
-          else K([d * 0.8, d], -s * R(142, 160), R(12, 20), { fixA: 1 });
+          else if (wide || r() < 0.5) { if (late('u')) K([d * 0.8, d], -s * R(140, 158), R(38, 54), { fixA: 1 }); else K([d * 0.8, d], -s * R(168, 186), R(38, 54), { fixA: 1 }); }
+          else { if (late('needle')) K([d * 0.8, d], -s * R(120, 138), R(16, 26), { fixA: 1 }); else K([d * 0.8, d], -s * R(142, 160), R(12, 20), { fixA: 1 }); }
           K([d * 0.6, d * 0.95], s * R(55, 95), R(28, 70), wide === 2 ? { lmax: d * 1.1 } : null);
         },
         // how a modern lap's main straight ends: the needle of Yas Marina's hairpin one time in
@@ -2965,7 +2971,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // order and on any number of threads (js/gen2pool.js, tools/gen2batch.js): the circuit for a
   // seed is always its lowest-numbered candidate that passes every check.
   const MAX_TRIES = 800;
-  const LV = 7;   // the layout new circuits are made with (7: narrower grassland, WID7) (see walkLayout4 and CHARS6, and lapsOf3 for a town)
+  const LV = 8;   // the layout new circuits are made with (7: narrower grassland, WID7) (see walkLayout4 and CHARS6, and lapsOf3 for a town)
   const normSeed = seed => Math.max(1, Math.floor(Math.abs(seed)) % 1000000);
   function stream(seed, k) {
     const r = U.rng(((Math.imul(seed, 2654435761) ^ Math.imul(k + 7, 0x9e3779b1)) >>> 0) || 1);
