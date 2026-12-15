@@ -65,8 +65,8 @@
       // keeps 1.45 m in from the edge, so the whole outer tyre stays inside the painted white
       // line even running a little wide; next to paved run-off or a street wall 0.55 m)
       const soft = side => { const t = tr.runT && tr.runT[side] ? tr.runT[side][i] : SURF.GRASS; return t === SURF.GRASS || t === SURF.GRAVEL; };
-      L[i] = under(tr.kerbL, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(0) ? 1.45 : 0.55);
-      R[i] = under(tr.kerbR, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(1) ? 1.45 : 0.55);
+      L[i] = under(tr.kerbL0 || tr.kerbL, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(0) ? 1.45 : 0.55);
+      R[i] = under(tr.kerbR0 || tr.kerbR, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(1) ? 1.45 : 0.55);
       // (and never so near a street's barrier that the car brushes it: half its width and a hand)
       if (tr.barr) { L[i] = Math.min(L[i], tr.barr[0][i] - 1.3); R[i] = Math.min(R[i], tr.barr[1][i] - 1.3); }
     }
@@ -81,7 +81,7 @@
   // Used by the line optimiser so kerbs are only taken where they save time.
   const HALF_TRACK = 0.8;
   function kerbGrip(tr, i, o, kap) {
-    const a = Math.abs(o), kb = o > 0 ? tr.kerbR[i] : tr.kerbL[i];
+    const a = Math.abs(o), kb = o > 0 ? (tr.kerbR0 || tr.kerbR)[i] : (tr.kerbL0 || tr.kerbL)[i]; // (as built: the line's own costs)
     if (!kb) return 1;
     const fo = U.clamp((a + HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1);
     const h = tr.kerbH ? tr.kerbH[i] / 0.022 : 1; // (0.35 to 1 of the tallest, 22 mm: the line keeps its old kerb costs)

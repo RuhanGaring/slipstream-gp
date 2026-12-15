@@ -257,7 +257,64 @@
     tr.walled = true;
     return tr;
   }
-  function build(def) {
+  // Where the land beside the track ends at a barrier, as real circuits build it (2026-12-15, owner:
+  // "make the barrier walls of the grassland closer to the road, like Monza or Spa"; and "circuits with
+  // flat wall barriers don't have kerbs there"). Applied after a circuit is built, by whichever
+  // generator, so every saved circuit keeps its own ground (cut to the old barriers, barrG) and its
+  // racing line: the line and its speeds are measured against the kerbs as built (kerbL0/kerbR0).
+  //  - Grassland: along the straights and the insides of bends the barrier stands a few metres beyond
+  //    a strip of grass, nearer or further with the lie of the land (EDGE below); the run-off on the
+  //    outside of the corners stays as it was.
+  //  - A wall at the road's edge (the streets, any barrier nearer than a kerb and a hand): no kerb on
+  //    that side. Kerbs are kept on the insides of the corners' apexes, where the wall stands back.
+  const EDGE = { min: 2.5, span: 12, pow: 2.4, close: 0.25 };
+  function edges(tr, def) {
+    if (!tr || tr.__edges) return tr;
+    tr.__edges = true;
+    const N = tr.N, ds = tr.ds, kap = tr.kap;
+    tr.kerbL0 = tr.kerbL; tr.kerbR0 = tr.kerbR;
+    const grass = def.style !== 'street' && def.style !== 'modern' && !tr.walled && !(tr.gen2 && tr.gen2.city);
+    const sid = [...String(def.id || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 29) + (def.seed || 0);
+    const lieOf = (i, side) => { const s = i * ds, a = sid * 0.517 + side * 1.9, b = sid * 1.337 + side * 3.1;
+      return U.clamp(0.5 + 0.5 * (0.6 * Math.sin(s / 211 + a) + 0.4 * Math.sin(s / 83 + b)), 0, 1); };
+    const ps = tr.pit.side > 0 ? 1 : 0;
+    if (grass) for (let side = 0; side < 2; side++) {
+      const b = tr.barr[side], T = tr.runT[side], W = tr.runW[side], kb0 = side ? tr.kerbR : tr.kerbL;
+      const want = new Float64Array(N);
+      for (let i = 0; i < N; i++) {
+        if (T[i] !== SURF.GRASS) { want[i] = b[i]; continue; }
+        const kb = kb0[i] ? tr.kerbW : 0, g = EDGE.min + EDGE.span * Math.pow(lieOf(i, side), EDGE.pow);
+        want[i] = tr.hwA[i] + kb + g;
+        if (side === ps && !isNaN(tr.pit.off[i])) want[i] = Math.max(want[i], Math.min(b[i], Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1.0));
+      }
+      // (in long lines, closing in on the road no faster than a quarter metre a metre)
+      const m = EDGE.close * ds;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (want[j] > want[i] + m) want[j] = want[i] + m; }
+        for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (want[i] > want[j] + m) want[i] = want[j] + m; }
+      }
+      for (let i = 0; i < N; i++) if (want[i] < b[i]) { b[i] = want[i]; W[i] = Math.min(W[i], b[i] - tr.hwA[i] - 0.4); }
+    }
+    // kerbs against a wall
+    const kl = Uint8Array.from(tr.kerbL), kr = Uint8Array.from(tr.kerbR);
+    let cut = 0;
+    for (let side = 0; side < 2; side++) {
+      const K = side ? kr : kl, sg = side ? 1 : -1, b = tr.barr[side];
+      for (let i = 0; i < N; i++) {
+        if (!K[i] || b[i] - tr.hwA[i] >= tr.kerbW + 1.0) continue;
+        // (the inside of a bend near its apex keeps its kerb)
+        let kk = 0; for (let k = -Math.round(12 / ds); k <= Math.round(12 / ds); k++) { const v = kap[(i + k + N) % N]; if (Math.abs(v) > Math.abs(kk)) kk = v; }
+        if (Math.abs(kk) > 1 / 120 && Math.sign(kk) === sg) continue;
+        K[i] = 0; cut++;
+      }
+    }
+    if (cut) { tr.kerbL = kl; tr.kerbR = kr; }
+    return tr;
+  }
+  // (a generator's own working builds, def.gen2 true, are left as they were: it lays its ground and town
+  // out from them, and the finished circuit it hands back comes through here again)
+  function build(def) { const tr = build0(def); return def.gen2 === true ? tr : edges(tr, def); }
+  function build0(def) {
     // a premade generated circuit comes from the frozen generator its AI data was learned on
     // (v 2: the open circuits of layout version 5, js/trackgen2-fixed2.js)
     if (def.fixed && def.fixed.v === 2 && F1.TrackGenFixed2) return walled(F1.TrackGenFixed2.premade(def), def);
