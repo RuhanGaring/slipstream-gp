@@ -24,8 +24,10 @@
     // the road's look, live from the F7 panel's Road tab (js/r3-tyretune.js): brightness (the photo's
     // lift), colour left in it, a tint, rubber, marbles, patches and their tar seal, the slow drift of
     // tone, and roughness
-    uRdGain: { value: 5.5 }, uRdSat: { value: 0.3 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 },
-    uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 },
+    // (2026-12-15: the road photo now carries its grain, colour and brightness itself, fitted to nine
+    // circuits' measured asphalt, so gain, colour and grain are 1)
+    uRdGain: { value: 1 }, uRdSat: { value: 1 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 },
+    uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 1.92 }, uRdPatchP: { value: 0.05 },
     // (2026-12-12, from road photos: the dust that lies along the road's edges, off the cars' paths, and the
     // joints between the paver's lanes running along the lap with each lane's own shade)
     uRdEdge: { value: 1 }, uRdLane: { value: 1 },
@@ -769,7 +771,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           FAR_AVG,
@@ -820,11 +822,14 @@
           '    float h2 = fract(hR * 91.7), h3 = fract(hR * 53.3), h4 = fract(hR * 17.1), h5 = fract(hR * 7.7);',
           '    float len = 6.0 + h3 * 18.0, xc = cL * 37.0 + 2.0 + h2 * (33.0 - len) + len * 0.5;',
           '    vec2 dd = vec2(abs(vTrk.x - xc) - len * 0.5, abs(vTrk.y - (h4 - 0.5) * 5.0) - (1.7 + h5 * 1.8));',
-          '    float sd = max(dd.x, dd.y), sw = max(fwidth(sd), 1e-3), on = step(hR, 0.17) * step(0.5, aCirc) * step(0.5, abs(vTrk.x) + abs(vTrk.y));',
+          '    float sd = max(dd.x, dd.y), sw = max(fwidth(sd), 1e-3), on = step(hR, uRdPatchP) * step(0.5, aCirc) * step(0.5, abs(vTrk.x) + abs(vTrk.y));',
           '    pIn = mix(pIn, on * (1.0 - smoothstep(-sw, sw, sd)), step(0.5, aCirc));',
           '    pSeal = mix(pSeal, on * (1.0 - smoothstep(0.0, 0.04 + sw, abs(sd))) * (0.55 + 0.45 * wNoise(vTrk.xy * vec2(0.7, 2.0) + 17.0)), step(0.5, aCirc)); }',
           '  diffuseColor.rgb *= mix(1.0, 0.82 + 0.08 * wNoise(pW * 0.35 + 3.0), pIn * uRdPatch) * (1.0 - clamp(0.3 * pSeal * uRdSeal, 0.0, 1.0));',
           '  diffuseColor.rgb *= 1.0 + uRdDrift * (0.12 * wNoise(pW * 0.012 + 11.0) - 0.06);',
+          // (light and dark mottle in 15 cm cells, the 10 cm to 1 m band the measured roads have twice
+          // ours of; faded out where a cell is under a pixel, so it cannot shimmer)
+          '  diffuseColor.rgb *= 1.0 + uRdMottle * (wNoise(pW * 6.67 + 17.0) - 0.5) * 0.12 * clamp(1.5 - fwidth(pW.x * 6.67), 0.0, 1.0);',
           // The paver lays a circuit in lanes about 4.4 m wide along the lap: each lane a shade of its own
           // and a sealed joint between them, a thin dark line (off within 0.8 m of the edges). By the
           // edges, where no car runs, dust settles: paler and warmer, broken up along the lap.

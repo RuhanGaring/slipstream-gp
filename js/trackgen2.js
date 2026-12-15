@@ -2721,12 +2721,23 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       const y = r();
       def.crowd = style === 'modern' || ch === 'power' ? (y < 0.45 ? 'big' : y < 0.85 ? 'normal' : 'sparse') : ch === 'technical' || style === 'mountain' ? (y < 0.4 ? 'sparse' : y < 0.85 ? 'normal' : 'big') : (y < 0.25 ? 'sparse' : y < 0.75 ? 'normal' : 'big');
     }
+    // (eighth layout, open circuits: no two pit lanes alike. Measured on nine surveyed circuits the lane
+    // leaves 40 to 360 m before the line and rejoins 140 to 500 m after it, runs 520 to 860 m, puts the
+    // boxes 12 to 31 m out, and splits off and merges back over anything from a few metres to over a
+    // hundred. Drawn from its own stream so the rest of the circuit is the one layout 8 gave before;
+    // a lane that is not clear falls back to the standard one)
+    const pits = [def.pit];
+    if (lv >= 8 && !city) {
+      let h = (seed * 2654435761 + 977) >>> 0; const q = () => { h = (h + 0x6D2B79F5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const Q = (a, b) => a + (b - a) * q(), entry = -Math.round(Q(60, 380)), exit = Math.round(Math.max(Q(140, 500), 540 + entry + Q(0, 260)));
+      pits.unshift({ side: 1, entry, exit, offset: Math.round(Q(13, 26) * 2) / 2, lane: 12, bIn: Math.round(Q(55, 150)), bOut: Math.round(Q(60, 170)) });
+    }
     // build with each pit side and keep the one whose lane is clear
     let tr = null, why = 'build';
-    for (const side of lay.pitSides) {
-      def.pit.side = side;
+    found: for (const pp of pits) for (const side of lay.pitSides) {
+      def.pit = Object.assign({}, pp, { side });
       try { tr = F1.Tracks.build(def); } catch (e) { tr = null; why = 'build: ' + e.message; continue; }
-      if (pitClear(tr, city ? 12 : 30)) break;
+      if (pitClear(tr, city ? 12 : 30)) break found;
       tr = null; why = 'pit lane';
     }
     if (!tr) return { fail: why };

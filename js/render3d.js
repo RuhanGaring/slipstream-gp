@@ -260,6 +260,9 @@
     const t = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat);
     t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
     S.uZones.value = t; S.uZoneL.value = tr.L;
+    // (patched road: on nine surveyed circuits 0 to 4.4 % of a permanent circuit's asphalt, so one
+    // 37 m cell in twenty; a street circuit keeps its fillers and cuts, one in six)
+    if (S.uRdPatchP) S.uRdPatchP.value = (tr.def && tr.def.style === 'street') || tr.walled || (tr.gen2 && tr.gen2.city) ? 0.17 : 0.05;
     if (old) old.dispose();
   }
 
@@ -389,7 +392,7 @@
     // Roughness and metalness come from measured maps; the constants are only multipliers.
     if (ph) {
       // lifted to a used circuit's mid grey and worn in by F1.R3S.wear.asphalt
-      MATS.asphalt = F1.R3S.wear.asphalt(macro(pbr('asphalt', 9 / 2, { color: '#d2d2d2' }), 70, 0.09, 0.15), 5.5);
+      MATS.asphalt = F1.R3S.wear.asphalt(macro(pbr('asphalt', 9 / 2, { color: '#d2d2d2' }), 70, 0.155, 0.15), 1);
       MATS.pitlane = macro(pbr('pitlane', 9 / 3, { color: '#dedede' }), 50, 0.07);
       // (the colour of a used trap, 169, 155, 143 in the photographs; and the stones' relief half as strong again)
       MATS.gravel = macro(pbr('gravel', 10 / 1.6, { normalMap: T.photo('gravel_n', 10 / 1.6, false), color: '#dcc9bc' }), 45, 0.2);
@@ -7112,8 +7115,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (let i = Math.round(120 / ds), n = 0; i < N; i += Math.round((150 + rb() * 70) / ds), n++) {
         const side = n % 2, sg = side ? 1 : -1, k = i;
         if (side === pS && !isNaN(tr.pit.off[k])) continue;
-        const d = sg * (tr.barr[side][k] + 4.5), [x, z] = at(k, d, 0);
-        if (!clear(x, z, 3.5) || !away(x, z, 4)) continue;
+        // (where the service road runs 8 m behind the barrier, the billboard stands beyond it, as
+        // real ones do behind the perimeter road; before, every one was refused for the road)
+        let x = 0, z = 0, okb = false;
+        for (const off of [4.5, 15, 19]) { [x, z] = at(k, sg * (tr.barr[side][k] + off), 0); if (clear(x, z, 3.5) && away(x, z, 4)) { okb = true; break; } }
+        if (!okb) continue;
         const y = Tracks.groundAt(tr, x, z), slot = adPal[Math.floor(rb() * 8)];
         // (turned 25 degrees toward the cars coming)
         let fx = -sg * tr.nx[k] - 0.45 * tr.tx[k], fz = -sg * tr.ny[k] - 0.45 * tr.ty[k]; const fl = Math.hypot(fx, fz); fx /= fl; fz /= fl; // the face: to the track, a little to the cars coming
@@ -9389,7 +9395,7 @@ void main() {
   // so the repeat is 9 over the tile) and its relief. Only when a value moves
   function roadTune() {
     const m = MATS.asphalt; if (!m || !m.map) return;
-    const tile = U.clamp(SV('roadTile', 1.65), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
+    const tile = U.clamp(SV('roadTile', 2.12), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
     if (m.userData.rdRep !== rep) { m.userData.rdRep = rep; for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) t.repeat.set(rep, rep); }
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }

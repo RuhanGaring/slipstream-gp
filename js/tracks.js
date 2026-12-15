@@ -546,15 +546,17 @@
     // --- pit lane geometry (offset curve on one side of the centreline) ---
     const pit = Object.assign({}, def.pit);
     pit.sIn = (pit.entry + L) % L; pit.sOut = pit.exit; pit.len = (pit.sOut - pit.sIn + L) % L;
-    const blend = 140;
+    // (how long the lane takes to leave and to rejoin: a def may give each, bIn and bOut, as real
+    // lanes differ, from a sharp split off the last corner to a long shallow merge; 140 m otherwise)
+    const blend = 140, bIn = pit.bIn || blend, bOut = pit.bOut || blend;
     const pitOff = new Float64Array(N).fill(NaN);
     for (let i = 0; i < N; i++) {
       const s = i * ds;
       const u = (s - pit.sIn + L) % L; // distance along the pit lane
       if (u > pit.len) continue;
       let o = pit.offset;
-      if (u < blend) o = U.lerp(hwA[i] - 1, pit.offset, U.smooth(u / blend));
-      else if (u > pit.len - blend) o = U.lerp(pit.offset, hwA[i] - 1, U.smooth((u - (pit.len - blend)) / blend));
+      if (u < bIn) o = U.lerp(hwA[i] - 1, pit.offset, U.smooth(u / bIn));
+      else if (u > pit.len - bOut) o = U.lerp(pit.offset, hwA[i] - 1, U.smooth((u - (pit.len - bOut)) / bOut));
       pitOff[i] = o * pit.side;
     }
     // (where the lane joins or leaves on the inside of a tight bend it may not run out towards the
@@ -565,7 +567,7 @@
       for (let i = 0; i < N; i++) {
         if (isNaN(pitOff[i])) continue;
         const u = (i * ds - pit.sIn + L) % L;
-        if (u >= blend && u <= pit.len - blend) continue;
+        if (u >= bIn && u <= pit.len - bOut) continue;
         const c = insideK(i, pit.side);
         if (c > 1e-4) { const lim = Math.max(hwA[i] - 1, 0.8 / c - pit.lane / 2 - 1); if (Math.abs(pitOff[i]) > lim) { pitOff[i] = lim * pit.side; cut = true; } }
       }
@@ -577,7 +579,7 @@
     }
     pit.off = pitOff;
     pit.limit = 80 / 3.6;
-    pit.limitIn = (pit.sIn + blend * 0.7) % L; pit.limitOut = (pit.sOut - blend * 0.6 + L) % L;
+    pit.limitIn = (pit.sIn + bIn * 0.7) % L; pit.limitOut = (pit.sOut - bOut * 0.6 + L) % L;
     // 10 team boxes, the last 40 m before the line. All ten have to lie inside the speed limit, on
     // the lane proper: a city lane is too short for that, so there they sit closer together and
     // run on past the line.
