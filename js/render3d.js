@@ -3959,7 +3959,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // the main straight's stand (js/render.js: main) has 14 to 20 rows. They had 10 to 20 everywhere,
         // 16 m tall at the corners.
         const main = g.some(it => it.main);
-        const rowsK = main ? [14, 16, 18, 20] : [[8, 10, 12, 14], [6, 8, 10, 12], [8, 10, 12]][kind];
+        const rowsK = main ? [14, 16, 18, 20] : [[8, 10, 12, 14], [6, 8, 10, 12], [6, 8, 10]][kind];
         // (the draw leans to the lower rows, half the stands at a corner the lowest of their kind, so
         // with the canopies' peaks and the bases on sloping ground the median stays near 11 m)
         const R = rowsK[Math.floor(Math.pow(hash(s0, 2), main ? 1 : 2.2) * rowsK.length)], H = R * 0.61, top = 1.35 + H;
@@ -3995,9 +3995,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             if (post) steel.add(col0, at(mat(cx, top / 2, 6.0, 0, 0.6, top, 0.6)));
           } else if (kind === 2) {
             // fabric canopy: a white peak a segment, on a mast every other
-            canopy.add(cone4, at(mat(cx, top + 4.55, 1.2, 0, w, 2.6, 13)));
-            if (post) steel.add(col0, at(mat(cx, (top + 5.35) / 2, 6.6, 0, 1, top + 5.35, 1)));
-            canopy.add(box, at(mat(cx, top + 3.25, 1.2, 0, w + 0.05, 0.12, 13)));
+            // (2026-12-15: a lower, flatter peak, 4.4 m over the top row, as the real ones measured)
+            canopy.add(cone4, at(mat(cx, top + 3.4, 1.2, 0, w, 2.0, 13)));
+            if (post) steel.add(col0, at(mat(cx, (top + 4.4) / 2, 6.6, 0, 1, top + 4.4, 1)));
+            canopy.add(box, at(mat(cx, top + 2.4, 1.2, 0, w + 0.05, 0.12, 13)));
           } else {
             const rz = halfRoof ? 3.6 : 2.0, rd = halfRoof ? 6.4 : 10, ry0 = top + 3.4;
             roof.add(box, at(mat(cx, ry0, rz, 0, w + 0.05, 0.35, rd, -0.06)));
