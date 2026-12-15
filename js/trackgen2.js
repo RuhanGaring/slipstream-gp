@@ -2553,6 +2553,10 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // 12 to 13 on the harbour front). Base widths: FIA grade one asks 12 m of a new circuit; older ones
   // run 10 to 12 (Monza, Imola, Spa), modern ones 13 to 16 (Yas Marina, Shanghai, Lusail).
   const WID6 = { park: [12, 15], mountain: [11, 14], modern: [13, 16], classic: [12, 15] };
+  // (seventh layout, 2026-12-15: the grassland styles narrower, as the old circuits they stand for
+  // are. The FIA's licensed widths: Monza, Spa, Suzuka, Imola, Zandvoort 10 m, Silverstone and the
+  // Red Bull Ring 12; Tilke's circuits 12 to 15, kept. Everything else as the sixth)
+  const WID7 = { park: [11, 13], mountain: [10, 12.5], modern: [13, 16], classic: [10.5, 12] };
   function widthPlan6(r, tr, style, character, town, xf) {
     const N = tr.N, ds = tr.ds, L = tr.L, base = tr.w, R = (a, b) => a + (b - a) * r();
     const tw = new Float64Array(N).fill(base), idx = s => ((Math.round(s / ds) % N) + N) % N;
@@ -2616,6 +2620,9 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   }
   function candidate(r, seed, style, lv) {
     const st = STYLES[style];
+    // (the classic style is laid out as the third layout always; from the seventh only its width differs)
+    const w7 = lv >= 7;
+    if (style === 'classic' && lv > 3) lv = 3;
     let lay, s0, town = null, m = 1, xf = null, townMode = null;
     if (style === 'city') {
       const T = cityTerrain(r, lv), net = roadSystem(T, r, lv);
@@ -2688,7 +2695,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     }
     let width = Math.round(U.lerp(st.width[0], st.width[1], r()));
     // (sixth layout: an open circuit's width from its style and character, measured on real ones)
-    if (lv >= 6 && !town) { const Wd = WID6[style] || WID6.park, t = lay.character === 'technical' ? -1 : 0; width = Math.round((Wd[0] + t + (Wd[1] - Wd[0]) * r()) * 2) / 2; }
+    if ((lv >= 6 || w7) && !town) { const WD = w7 ? WID7 : WID6, Wd = WD[style] || WD.park, t = lay.character === 'technical' ? -1 : 0; width = Math.round((Wd[0] + t + (Wd[1] - Wd[0]) * r()) * 2) / 2; }
     if (town) width = Math.min(width, Math.max(7.8, Math.min(...town.lp.hs.map(h => h.e.w)) - 0.6));
     const look = st.looks[Math.floor(r() * st.looks.length)];
     const city = style === 'city';
@@ -2958,7 +2965,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // order and on any number of threads (js/gen2pool.js, tools/gen2batch.js): the circuit for a
   // seed is always its lowest-numbered candidate that passes every check.
   const MAX_TRIES = 800;
-  const LV = 6;   // the layout new circuits are made with (see walkLayout4 and CHARS6, and lapsOf3 for a town)
+  const LV = 7;   // the layout new circuits are made with (7: narrower grassland, WID7) (see walkLayout4 and CHARS6, and lapsOf3 for a town)
   const normSeed = seed => Math.max(1, Math.floor(Math.abs(seed)) % 1000000);
   function stream(seed, k) {
     const r = U.rng(((Math.imul(seed, 2654435761) ^ Math.imul(k + 7, 0x9e3779b1)) >>> 0) || 1);
@@ -2974,7 +2981,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     // (the fourth layout is the open styles' walk only: a town and the classic style stay on the third)
     // (a town's lap is the third layout's, lapsOf3; from the sixth its road takes each street's width)
     if (style === 'city' && lv > 3 && lv < 6) lv = 3;
-    if (style === 'classic' && lv > 3) lv = 3;
+    if (style === 'classic' && lv > 3 && lv < 7) lv = 3;
     let res;
     try { res = candidate(stream(seed, k), seed, style, lv); } catch (e) { res = { fail: 'exception: ' + e.message }; }
     if (res.fail) return { ok: false, why: [res.fail], detail: res.detail };
