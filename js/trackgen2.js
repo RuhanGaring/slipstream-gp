@@ -2873,23 +2873,27 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   function pitSwing(tr, pit, q, H) {
     const N = tr.N, ds = tr.ds, L = tr.L, sg = pit.side, base = pit.offset, lane = pit.lane || 12;
     const Q = (a, b) => a + (b - a) * q(), at = s => Math.floor(((s % L) + L) % L / ds) % N;
+    // (the lane eases out and back over 3.5 m a metre of swing, at least 50 m: steeper, cars on the
+    // limiter ran wide of it into the walls)
+    const easeOf = e => Math.max(50, Math.round(3.5 * e));
     const hwMax = (a, b) => { let m = 0; for (let s = a; s <= b; s += ds) m = Math.max(m, tr.hwA[at(s)]); return m; };
     const kAt = s => tr.kap[at(s)] * sg;   // > 0: the bend turns towards the lane's side (its inside)
-    const top = 44 - base, zA = [30, pit.exit - (pit.bOut || 140) - 20], zB = [pit.entry + (pit.bIn || 140) + 10, -230];
+    // (after the line the lane may run on further for its swing, to 700 m at most)
+    const top = 44 - base, zA = [30, 700 - (pit.bOut || 140) - 20], zB = [pit.entry + (pit.bIn || 140) + 10, -230];
     const zones = [zA, zB].filter(z => z[1] - z[0] >= 150);
     const ord = ['around', 'terrain', 'corner', 'runoff'];
     for (let i = ord.length - 1; i > 0; i--) { const j = Math.floor(q() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
     for (const why of ord) {
       if (why === 'around' && zones.length) {
-        const z = zones[Math.floor(q() * zones.length)], n = q() < 0.5 ? 2 : 3, u = Q(40, 60), depth = Q(12, 16);
-        const mA = Q(20, 45), mB = Q(20, 45), len = n * u + mA + mB + 60;
-        if (len > z[1] - z[0]) continue;
-        const s0 = z[0] + q() * (z[1] - z[0] - len), s1 = s0 + len, g0 = s0 + 30 + mA;
-        const inner = hwMax(s0, s1) + 6.5, need = inner + depth + Q(3, 6) + lane / 2 - base;
+        const z = zones[Math.floor(q() * zones.length)], n = q() < 0.65 ? 2 : 3, u = Q(40, 55), depth = Q(12, 16);
+        const mA = Q(12, 35), mB = Q(12, 35), inner = hwMax(z[0], z[1]) + 6.5, need = inner + depth + Q(3, 6) + lane / 2 - base;
         if (need > top) continue;
-        const extra = Math.max(6, Math.max(19 - base, need));
+        const extra = Math.max(6, Math.max(19 - base, need)), ease = easeOf(extra), len = n * u + mA + mB + 2 * ease;
+        if (len > z[1] - z[0]) continue;
+        const s0 = z[0] + q() * (z[1] - z[0] - len), s1 = s0 + len, g0 = s0 + ease + mA;
         const kind = Math.abs(g0) < 350 ? (q() < 0.55 ? 'stands' : q() < 0.7 ? 'hospitality' : 'media') : (q() < 0.6 ? 'paddock' : 'stands');
-        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), cause: why, obj: { kind, s0: Math.round(g0), s1: Math.round(g0 + n * u), units: n, depth: +depth.toFixed(1), d0: +inner.toFixed(1) } };
+        const exit = z === zA ? Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 20)) : pit.exit;
+        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), ease, cause: why, exit, obj: { kind, s0: Math.round(g0), s1: Math.round(g0 + n * u), units: n, depth: +depth.toFixed(1), d0: +inner.toFixed(1) } };
       }
       if (why === 'terrain' && H && zones.length) {
         const slope = (s, o) => { const i = at(s), x = tr.x[i] + tr.nx[i] * sg * o, y = tr.y[i] + tr.ny[i] * sg * o, x2 = tr.x[i] + tr.nx[i] * sg * (o + 8), y2 = tr.y[i] + tr.ny[i] * sg * (o + 8); return Math.abs(H(x2, y2) - H(x, y)) / 8; };
@@ -2899,7 +2903,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
           const m0 = mean(base - 4); if (m0 < 0.05) continue;
           for (let e = Math.max(6, 19 - base); e <= top; e += 2) { const m = mean(base + e - 4); if (m < m0 * 0.65 && (!best || m / m0 < best.r)) best = { r: m / m0, s0: a, s1: b, e }; }
         }
-        if (best) return { s0: Math.round(best.s0), s1: Math.round(best.s1), extra: best.e, cause: why };
+        if (best) return { s0: Math.round(best.s0 + 50 - easeOf(best.e)), s1: Math.round(best.s1 - 50 + easeOf(best.e)), extra: best.e, ease: easeOf(best.e), cause: why };
         continue;
       }
       if (why === 'corner') {
@@ -2912,9 +2916,9 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
         while (b < -200 && kAt(b) > 1 / 500) b += ds;
         const extra = Math.min(top, 0.7 * R - lane / 2 - base);
         if (extra < Math.max(6, 19 - base) || b > -200) continue;
-        const s0 = a - 20, s1 = Math.min(-200, b + 20), entry = Math.min(pit.entry, Math.round(s0 - (pit.bIn || 140) - 10));
-        if (entry < -720) continue;
-        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), cause: why, entry };
+        const ease = easeOf(extra), s0 = a + 30 - ease, s1 = Math.min(-200, b - 30 + ease), entry = Math.min(pit.entry, Math.round(s0 - (pit.bIn || 140) - 10));
+        if (entry < -720 || s1 - s0 < 2 * ease) continue;
+        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), ease, cause: why, entry };
       }
       if (why === 'runoff') {
         // the first bend after the line turning away from the lane's side: its run-off is on the lane's side
@@ -2924,11 +2928,11 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
         const k = -kAt(apex), want = tr.hwA[at(apex)] + 12 + Math.min(26, k * 900);
         const need = want + 2 + lane / 2 - base;
         if (need > top) continue;
-        const extra = Math.max(6, 19 - base, need), s0 = apex - 90, s1 = apex + 60;
+        const extra = Math.max(6, 19 - base, need), ease = easeOf(extra), s0 = apex - 40 - ease, s1 = apex + 10 + ease;
         if (s0 < 20) continue;
         const exit = Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 20));
         if (exit > 700) continue;
-        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), cause: why, exit };
+        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), ease, cause: why, exit };
       }
     }
     return null;

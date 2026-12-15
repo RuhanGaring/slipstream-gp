@@ -559,9 +559,9 @@
       else if (u > pit.len - bOut) o = U.lerp(pit.offset, hwA[i] - 1, U.smooth((u - (pit.len - bOut)) / bOut));
       // (a swing: where the lane runs further out than its boxes for a stretch, round whatever stands
       // between it and the track, as at Silverstone or Spa; s0 and s1 are metres from the line, signed,
-      // with 50 m to ease out and back)
+      // easing out and back over sw.ease metres, 50 when not given)
       const sw = pit.swing;
-      if (sw) { const r = ((s + L / 2) % L) - L / 2, e = Math.min(r - sw.s0, sw.s1 - r); if (e > 0) o += sw.extra * U.smooth(Math.min(1, e / 50)); }
+      if (sw) { const r = ((s + L / 2) % L) - L / 2, e = Math.min(r - sw.s0, sw.s1 - r); if (e > 0) o += sw.extra * U.smooth(Math.min(1, e / (sw.ease || 50))); }
       pitOff[i] = o * pit.side;
     }
     // (where the lane joins or leaves on the inside of a tight bend it may not run out towards the
@@ -682,6 +682,9 @@
         if (b[i] < keep[i]) runW[side][i] = Math.min(runW[side][i], b[i] - hwA[i] - 0.5);
       }
     }
+    // (a lane drawn by the eighth layout, which may swing out further than any wall stood: the wall on
+    // its far side always clears it, whatever the passes above did; on the lanes before that it does)
+    if (pit.bIn) for (let i = 0; i < N; i++) if (!isNaN(pitOff[i])) barr[ps][i] = Math.max(barr[ps][i], Math.abs(pitOff[i]) + pit.lane / 2 + 1.0);
     // the tarmac strip: only in front of gravel, easing to nothing over the trap's first and last 10 m
     // (where the trap's own drawn edge narrows in, js/render3d.js runGw), never past the trap's far side
     for (let side = 0; side < 2; side++) {
