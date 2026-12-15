@@ -187,6 +187,9 @@
   function* handle(msg, ctx = CTX) {
     // msg.slot: one of several searchers sharing this thread, each with its own state (see
     // LINE_SLOTS: the line must not depend on how many threads the player's CPU has)
+    // (a real circuit's survey comes with the first message about it: the workers are made from the sim
+    // modules, and only the page loads a circuit's data, js/realtracks.js)
+    if (msg.real && F1.RealTracks) F1.RealTracks.adopt(msg.id, msg.real);
     if (msg.slot != null) { const s = ctx.slots || (ctx.slots = {}); ctx = s[msg.slot] || (s[msg.slot] = { runners: {}, opt: {} }); }
     if (msg.cmd === 'optInit') return optInit(ctx.opt, msg.id, msg.off);
     if (msg.cmd === 'optBatch') return yield* optBatch(ctx.opt, msg.moves, msg.n, msg.seed, msg.anneal);

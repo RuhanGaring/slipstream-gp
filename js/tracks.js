@@ -149,13 +149,15 @@
     let ws = 0;
     for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sig) ** 2); w.push(v); ws += v; }
     const out = new Array(n);
+    // (a surveyed centreline carries its height as a third number, smoothed with it)
+    const hz = pts[0].length > 2;
     for (let i = 0; i < n; i++) {
-      let sx = 0, sy = 0;
+      let sx = 0, sy = 0, sz = 0;
       for (let k = -R; k <= R; k++) {
         const p = pts[(i + k + n) % n];
-        sx += p[0] * w[k + R]; sy += p[1] * w[k + R];
+        sx += p[0] * w[k + R]; sy += p[1] * w[k + R]; if (hz) sz += p[2] * w[k + R];
       }
-      out[i] = [sx / ws, sy / ws];
+      out[i] = hz ? [sx / ws, sy / ws, sz / ws] : [sx / ws, sy / ws];
     }
     return out;
   }
@@ -177,7 +179,7 @@
       while (cum[j + 1] < s) j++;
       const a = pts[j], b = pts[(j + 1) % n];
       const t = (s - cum[j]) / (cum[j + 1] - cum[j] || 1);
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      out.push(a.length > 2 ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
     }
     return { out, L, step };
   }
@@ -349,7 +351,13 @@
   }
   // (a generator's own working builds, def.gen2 true, are left as they were: it lays its ground and town
   // out from them, and the finished circuit it hands back comes through here again)
-  function build(def) { const tr = build0(def); return def.gen2 === true ? tr : edges(tr, def); }
+  function build(def) {
+    // A real circuit (js/realtracks.js): built from its survey, its kerbs, run-off and walls where the
+    // surveyed ones are, so it skips the post-pass above (the line is measured against those kerbs, as
+    // built). One known only by its centreline comes back null and is built below like ours.
+    if (def.real && F1.RealTracks) { const tr = F1.RealTracks.build(def); if (tr) { tr.kerbL0 = tr.kerbL; tr.kerbR0 = tr.kerbR; return tr; } }
+    const tr = build0(def); return def.gen2 === true ? tr : edges(tr, def);
+  }
   function build0(def) {
     // a premade generated circuit comes from the frozen generator its AI data was learned on
     // (v 2: the open circuits of layout version 5, js/trackgen2-fixed2.js)
@@ -357,15 +365,16 @@
     if (def.fixed && !def.fixed.v && F1.TrackGenFixed) return F1.TrackGenFixed.premade(def);
     // a finished elevation-aware circuit comes from its generator, profile, ground and town
     if (def.gen2 && def.gen2.cand != null && F1.TrackGen2) return F1.TrackGen2.trackById(def.id);
-    const tt = fillet(def.v);
-    const sm = smoothClosed(tt.pts, def.style === 'street' ? 3 : 5, 0.5);
+    // (def.pts: a surveyed centreline, x, y and height, index 0 on the start line, instead of corner vertices)
+    const tt = def.pts ? { pts: resample(def.pts, 0.5).out, warn: 0, dir: 1 } : fillet(def.v);
+    const sm = smoothClosed(tt.pts, def.pts ? (def.smooth || 4) : def.style === 'street' ? 3 : 5, 0.5);
     let { out: P, L } = resample(sm, DS);
     const N = P.length;
     const ds = L / N;
     // Rotate so index 0 is the start line: a fraction along the straight that
     // ends at the first vertex (the last straight of the vertex loop).
     let startIdx = 0;
-    {
+    if (!def.pts) {
       const vl = def.v[def.v.length - 1], v0 = def.v[0];
       const sx = U.lerp(vl[0], v0[0], def.startAt), sy = U.lerp(vl[1], v0[1], def.startAt);
       let best = 1e18;
@@ -736,7 +745,7 @@
     }
 
     const tr = {
-      def, id: def.id, name: def.name, N, L, ds, x, y, tx, ty, nx, ny, kap,
+      def, id: def.id, name: def.name, N, L, ds, x, y, tx, ty, nx, ny, kap, zline: def.pts ? P.map(p => p[2]) : null,
       w, hw, hwA, kerbL, kerbR, kerbW, kerbH, runT, runW, runS, barr, barrG, pit, sectors, drs, grid,
       filletWarn: tt.warn, dir: tt.dir,
       corners: 0,
@@ -907,10 +916,11 @@
   function topography(tr) {
     const def = tr.def, N = tr.N, T = def.terrain || TERRAIN[def.id] || { bank: 0.02 };
     let minY = 1e9; for (let i = 0; i < N; i++) minY = Math.min(minY, tr.y[i]);
-    tr.H = terrainFn(def, minY);
+    // (a surveyed centreline brings its own heights, and its land from them: def.Hof)
+    tr.H = def.Hof ? def.Hof(tr) : terrainFn(def, minY);
     tr.waterY = def.style === 'street' ? minY - 34 : null;
     const raw = new Float64Array(N);
-    for (let i = 0; i < N; i++) raw[i] = tr.H(tr.x[i], tr.y[i]);
+    for (let i = 0; i < N; i++) raw[i] = tr.zline ? tr.zline[i] : tr.H(tr.x[i], tr.y[i]);
     const z = smoothLoop(raw, 30 / tr.ds);
     const dz = new Float64Array(N), ddz0 = new Float64Array(N), bank0 = new Float64Array(N);
     for (let i = 0; i < N; i++) {
@@ -936,6 +946,7 @@
 
   // cross-slope with banking, tapering back to level beyond the kerbs
   function crossZ(tr, i, d) {
+    if (tr.survey) return F1.RealTracks.profH(tr, i, d); // (a surveyed circuit: its measured ground across, camber and kerbs included)
     const E = tr.hwA[i] + tr.kerbW, b = tr.bank[i], ad = Math.abs(d);
     if (ad <= E) return b * d;
     const e = Math.min(ad - E, 12);
@@ -948,6 +959,7 @@
   // (Until 2026-12-13 it climbed to its full height over the inner 30 per cent, 12 to 35 mm, and dropped off in the
   // last 10 cm: a step that looked and rode like a raised block.)
   function kerbZ(tr, i, d) {
+    if (tr.survey) return 0; // (the survey's heights carry its kerbs already)
     const side = d > 0 ? tr.kerbR : tr.kerbL;
     if (!side[i]) return 0;
     const e = Math.abs(d) - tr.hwA[i];
@@ -1136,7 +1148,9 @@
   const fwd = (tr, s1, s2) => ((s2 - s1) % tr.L + tr.L) % tr.L;
   const inRange = (tr, s, a, b) => fwd(tr, a, s) <= fwd(tr, a, b);
 
-  // hand-made circuits first, then generated ones (made on demand from the seed in the id)
+  // hand-made circuits first, then the real ones (js/realtracks.js adds them here; kept apart from
+  // DEFS, which is also the championship's calendar), then generated ones (made on demand from the seed in the id)
+  const REAL = [];
   const GEN = new Map();
   function byId(id) {
     const d = findDef(id), n = d && F1.MapNames && F1.MapNames[d.id]; // the player's own name for a saved circuit
@@ -1144,7 +1158,7 @@
     return d;
   }
   function findDef(id) {
-    const d = DEFS.find(x => x.id === id) || GEN.get(id);
+    const d = DEFS.find(x => x.id === id) || REAL.find(x => x.id === id) || GEN.get(id);
     if (d) return d;
     const m = /^gen-(\d+)$/.exec(id || '');
     if (m && F1.TrackGen) { const g = F1.TrackGen.make(+m[1]); GEN.set(g.id, g); return g; }
@@ -1160,5 +1174,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ, ROAD };
+  F1.Tracks = { DEFS, REAL, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);

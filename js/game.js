@@ -1195,7 +1195,9 @@
 
   // a venue's sky and light probe, loaded before a circuit there is built (js/r3-textures.js T.venue)
   // (the circuit first: a premade town circuit is built on a worker, js/gen2pool.js track)
-  const trackFor = id => (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : Promise.resolve().then(() => Race.getTrack(id)));
+  // (a real circuit's data, js/realtracks.js, is not loaded with the page: it comes first)
+  const realData = id => (F1.RealTracks ? F1.RealTracks.load(id) : Promise.resolve());
+  const trackFor = id => realData(id).then(() => (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : Race.getTrack(id)));
   const lookOf = id => Tracks.lookOf(Race.getTrack(id));
   // Race setup's weather into the race's: weather 'dry' (the circuit's own sky), 'sunny', 'cloudy',
   // 'rain' or 'mixed' (the older 'light' and 'heavy' are rain at 0.4 and 0.9); cloud the cover chosen
@@ -1211,7 +1213,7 @@
   // not after it. A generated one's look comes with the circuit, so it waits for it as before)
   const venueFor = id => {
     const ven = look => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(look) : null);
-    const def = Tracks.DEFS.find(d => d.id === id);
+    const def = Tracks.DEFS.find(d => d.id === id) || Tracks.REAL.find(d => d.id === id);
     if (def && !def.gen) return Promise.all([trackFor(id), Promise.resolve(ven(def.look || def.id)).catch(() => null)]).then(() => null);
     return trackFor(id).then(() => ven(lookOf(id)));
   };
@@ -1742,7 +1744,14 @@
           loadAt(0.3);
           afterBuild();
         });
-      }));
+      }), err => {
+        // (a real circuit whose data could not be fetched, offline before it was ever downloaded:
+        // back to the menu, not a loading screen that never ends)
+        console.warn('circuit could not be loaded', err);
+        launching = false;
+        if (F1.Offline) F1.Offline.hold(false);
+        Game.quitToMenu();
+      });
     }, 380);
   }
   // Loading leaves some hundreds of megabytes of used-up working data behind, and the browser cleared

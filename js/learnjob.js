@@ -48,9 +48,16 @@
         ws.push(wk);
       }
     } catch (e) { ws.forEach(w => w.terminate()); URL.revokeObjectURL(url); return null; }
+    // (a real circuit's data goes to each worker with its first message about the circuit)
+    const realSent = ws.map(() => new Set());
+    const withReal = (w, msg) => {
+      if (!msg.id || realSent[w].has(msg.id) || !F1.RealTracks || !F1.RealTracks.isReal(msg.id)) return msg;
+      realSent[w].add(msg.id);
+      return Object.assign({}, msg, { real: F1.RealTracks.payload(msg.id) });
+    };
     return {
       size: n, kind: 'workers',
-      call: (w, msg) => new Promise((res, rej) => { const k = ++seq; waits.set(k, { res, rej }); ws[w].postMessage({ k, msg }); }),
+      call: (w, msg) => new Promise((res, rej) => { const k = ++seq; waits.set(k, { res, rej }); ws[w].postMessage({ k, msg: withReal(w, msg) }); }),
       close: () => { ws.forEach(w => w.terminate()); failAll(new Error('cancelled')); URL.revokeObjectURL(url); },
     };
   }
