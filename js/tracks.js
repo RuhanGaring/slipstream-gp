@@ -267,7 +267,7 @@
   //    outside of the corners stays as it was.
   //  - A wall at the road's edge (the streets, any barrier nearer than a kerb and a hand): no kerb on
   //    that side. Kerbs are kept on the insides of the corners' apexes, where the wall stands back.
-  const EDGE = { min: 2.5, span: 12, pow: 2.4, close: 0.25 };
+  const EDGE = { min: 2.5, span: 12, pow: 2.4, close: 0.25, zone: 0.5, pre: 40, post: 60 };
   function edges(tr, def) {
     if (!tr || tr.__edges) return tr;
     tr.__edges = true;
@@ -278,6 +278,12 @@
     const lieOf = (i, side) => { const s = i * ds, a = sid * 0.517 + side * 1.9, b = sid * 1.337 + side * 3.1;
       return U.clamp(0.5 + 0.5 * (0.6 * Math.sin(s / 211 + a) + 0.4 * Math.sin(s / 83 + b)), 0, 1); };
     const ps = tr.pit.side > 0 ? 1 : 0;
+    // the corners' reach: 40 m before a bend tighter than 400 m to 60 m after it
+    const zone = new Uint8Array(N);
+    if (grass) {
+      const pre = Math.round(EDGE.pre / ds), post = Math.round(EDGE.post / ds);
+      for (let i = 0; i < N; i++) if (Math.abs(kap[i]) > 1 / 400) for (let k = -pre; k <= post; k++) zone[(i + k + N) % N] = 1;
+    }
     if (grass) for (let side = 0; side < 2; side++) {
       const b = tr.barr[side], T = tr.runT[side], W = tr.runW[side], kb0 = side ? tr.kerbR : tr.kerbL;
       const want = new Float64Array(N);
@@ -292,6 +298,17 @@
       for (let pass = 0; pass < 2; pass++) {
         for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (want[j] > want[i] + m) want[j] = want[i] + m; }
         for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (want[i] > want[j] + m) want[i] = want[j] + m; }
+      }
+      // (round a corner, from 40 m before it to 60 m after it, the wall stays where it was built: the
+      // nine surveyed circuits have it 15 to 22 m back on the inside of the apex and 25 to 29 m off
+      // the outside of the exit, where the straights' rule had pinched it to 6 to 16; away from a
+      // corner it comes back in toward the road at up to half a metre a metre, a wall angled in at 27
+      // degrees as the real ones at the end of a run-off are)
+      const mz = EDGE.zone * ds;
+      for (let i = 0; i < N; i++) if (zone[i]) want[i] = b[i];
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (!zone[j]) want[j] = Math.min(b[j], Math.max(want[j], want[i] - mz)); }
+        for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (!zone[i]) want[i] = Math.min(b[i], Math.max(want[i], want[j] - mz)); }
       }
       for (let i = 0; i < N; i++) if (want[i] < b[i]) { b[i] = want[i]; W[i] = Math.min(W[i], b[i] - tr.hwA[i] - 0.4); }
     }
