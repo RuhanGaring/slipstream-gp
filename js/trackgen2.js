@@ -2726,11 +2726,15 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     // boxes 12 to 31 m out, and splits off and merges back over anything from a few metres to over a
     // hundred. Drawn from its own stream so the rest of the circuit is the one layout 8 gave before;
     // a lane that is not clear falls back to the standard one)
-    const pits = [def.pit];
+    const pits = [def.pit]; let pq = null;
     if (lv >= 8 && !city) {
-      let h = (seed * 2654435761 + 977) >>> 0; const q = () => { h = (h + 0x6D2B79F5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      let h = (seed * 2654435761 + 977 + style.length * 40503 + style.charCodeAt(0) * 7919) >>> 0; const q = () => { h = (h + 0x6D2B79F5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const Q = (a, b) => a + (b - a) * q(), entry = -Math.round(Q(60, 380)), exit = Math.round(Math.max(Q(140, 500), 540 + entry + Q(0, 260)));
-      pits.unshift({ side: 1, entry, exit, offset: Math.round(Q(13, 26) * 2) / 2, lane: 12, bIn: Math.round(Q(55, 150)), bOut: Math.round(Q(60, 170)) });
+      const pp = { side: 1, entry, exit, offset: Math.round(Q(13, 26) * 2) / 2, lane: 12, bIn: Math.round(Q(55, 150)), bOut: Math.round(Q(60, 170)) };
+      // (the boxes take the last 200 m before the line, so the speed limit has to start well before them:
+      // a lane that left the track 190 m out had cars braking from race speed into the first box)
+      pp.entry = Math.min(pp.entry, -Math.round(260 + 0.7 * pp.bIn)); pp.exit = Math.max(pp.exit, 540 + pp.entry + 200);
+      pits.unshift(pp); pq = q;
     }
     // build with each pit side and keep the one whose lane is clear
     let tr = null, why = 'build';
@@ -2741,11 +2745,16 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       tr = null; why = 'pit lane';
     }
     if (!tr) return { fail: why };
+    // (about four lanes in nine swing out past their boxes for a stretch, each for a reason the map
+    // shows: pitSwing; decided on the circuit as first built, in place for the build to the width plan)
+    if (pq && def.pit.bIn && pq() < 0.45) { const sw = pitSwing(tr, def.pit, pq, s0 && s0.H); if (sw) { if (sw.entry != null) def.pit.entry = sw.entry; if (sw.exit != null) def.pit.exit = sw.exit; delete sw.entry; delete sw.exit; def.pit.swing = sw; } }
     // the road's width round the lap (sixth layout): built once at one width to find where its
     // straights, corners and streets are, then again to the plan
     if (lv >= 6) {
       def.widths = widthPlan6(r, tr, style, lay.character, town, xf);
       try { tr = F1.Tracks.build(def); } catch (e) { return { fail: 'build: ' + e.message }; }
+      // (a swing whose lane is not clear is dropped: the lane it came from was)
+      if (!pitClear(tr, city ? 12 : 30) && def.pit.swing) { const p0 = pits[0]; def.pit = Object.assign({}, p0, { side: def.pit.side }); delete def.pit.swing; try { tr = F1.Tracks.build(def); } catch (e) { return { fail: 'build: ' + e.message }; } }
       if (!pitClear(tr, city ? 12 : 30)) return { fail: 'pit lane' };
     }
     {
@@ -2850,6 +2859,79 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       i = j + 1;
     }
     return best ? { i0: best.i0, i1: best.i1 } : null;
+  }
+  // Why a pit lane swings out past its boxes (eighth layout), one of four reasons a real lane has, tried
+  // in a random order until one fits the circuit; null when none does. s0 and s1 are metres from the
+  // line (signed), extra the metres beyond the box offset at the full swing (50 m to ease in and out);
+  // the lane's peak stays 19 to 44 m from the track, as measured on nine surveyed circuits.
+  //   around   it bends round a group of the circuit's own buildings or stands set between the track
+  //            and the lane (obj: their stretch, units, depth and track-side edge; js/render.js builds
+  //            them with its usual sizes), off-centre in the pocket with room on each side
+  //   terrain  on a slope beside the track it moves out to where the natural ground is flatter
+  //   corner   it cuts across the inside of a sweeping last corner instead of keeping its distance
+  //   runoff   it swings out to leave the run-off the first corner after the line needs on its side
+  function pitSwing(tr, pit, q, H) {
+    const N = tr.N, ds = tr.ds, L = tr.L, sg = pit.side, base = pit.offset, lane = pit.lane || 12;
+    const Q = (a, b) => a + (b - a) * q(), at = s => Math.floor(((s % L) + L) % L / ds) % N;
+    const hwMax = (a, b) => { let m = 0; for (let s = a; s <= b; s += ds) m = Math.max(m, tr.hwA[at(s)]); return m; };
+    const kAt = s => tr.kap[at(s)] * sg;   // > 0: the bend turns towards the lane's side (its inside)
+    const top = 44 - base, zA = [30, pit.exit - (pit.bOut || 140) - 20], zB = [pit.entry + (pit.bIn || 140) + 10, -230];
+    const zones = [zA, zB].filter(z => z[1] - z[0] >= 150);
+    const ord = ['around', 'terrain', 'corner', 'runoff'];
+    for (let i = ord.length - 1; i > 0; i--) { const j = Math.floor(q() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
+    for (const why of ord) {
+      if (why === 'around' && zones.length) {
+        const z = zones[Math.floor(q() * zones.length)], n = q() < 0.5 ? 2 : 3, u = Q(40, 60), depth = Q(12, 16);
+        const mA = Q(20, 45), mB = Q(20, 45), len = n * u + mA + mB + 60;
+        if (len > z[1] - z[0]) continue;
+        const s0 = z[0] + q() * (z[1] - z[0] - len), s1 = s0 + len, g0 = s0 + 30 + mA;
+        const inner = hwMax(s0, s1) + 6.5, need = inner + depth + Q(3, 6) + lane / 2 - base;
+        if (need > top) continue;
+        const extra = Math.max(6, Math.max(19 - base, need));
+        const kind = Math.abs(g0) < 350 ? (q() < 0.55 ? 'stands' : q() < 0.7 ? 'hospitality' : 'media') : (q() < 0.6 ? 'paddock' : 'stands');
+        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), cause: why, obj: { kind, s0: Math.round(g0), s1: Math.round(g0 + n * u), units: n, depth: +depth.toFixed(1), d0: +inner.toFixed(1) } };
+      }
+      if (why === 'terrain' && H && zones.length) {
+        const slope = (s, o) => { const i = at(s), x = tr.x[i] + tr.nx[i] * sg * o, y = tr.y[i] + tr.ny[i] * sg * o, x2 = tr.x[i] + tr.nx[i] * sg * (o + 8), y2 = tr.y[i] + tr.ny[i] * sg * (o + 8); return Math.abs(H(x2, y2) - H(x, y)) / 8; };
+        let best = null;
+        for (const z of zones) for (let a = z[0]; a + 180 <= z[1]; a += 40) {
+          const b = a + 180, mean = o => { let m = 0, c = 0; for (let s = a + 50; s <= b - 50; s += 10) { m += slope(s, o); c++; } return m / c; };
+          const m0 = mean(base - 4); if (m0 < 0.05) continue;
+          for (let e = Math.max(6, 19 - base); e <= top; e += 2) { const m = mean(base + e - 4); if (m < m0 * 0.65 && (!best || m / m0 < best.r)) best = { r: m / m0, s0: a, s1: b, e }; }
+        }
+        if (best) return { s0: Math.round(best.s0), s1: Math.round(best.s1), extra: best.e, cause: why };
+        continue;
+      }
+      if (why === 'corner') {
+        // the last bend before the line, turning towards the lane's side, between 230 and 650 m out
+        let apex = null;
+        for (let s = -260; s > -650; s -= ds) if (kAt(s) > 1 / 200 && (!apex || kAt(s) > kAt(apex))) apex = s;
+        if (apex == null) continue;
+        const R = 1 / kAt(apex); let a = apex, b = apex;
+        while (a > -700 && kAt(a) > 1 / 500) a -= ds;
+        while (b < -200 && kAt(b) > 1 / 500) b += ds;
+        const extra = Math.min(top, 0.7 * R - lane / 2 - base);
+        if (extra < Math.max(6, 19 - base) || b > -200) continue;
+        const s0 = a - 20, s1 = Math.min(-200, b + 20), entry = Math.min(pit.entry, Math.round(s0 - (pit.bIn || 140) - 10));
+        if (entry < -720) continue;
+        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), cause: why, entry };
+      }
+      if (why === 'runoff') {
+        // the first bend after the line turning away from the lane's side: its run-off is on the lane's side
+        let apex = null;
+        for (let s = 60; s < 520; s += ds) if (-kAt(s) > 1 / 260 && (!apex || -kAt(s) > -kAt(apex))) { apex = s; if (-kAt(s + ds) < -kAt(s)) break; }
+        if (apex == null) continue;
+        const k = -kAt(apex), want = tr.hwA[at(apex)] + 12 + Math.min(26, k * 900);
+        const need = want + 2 + lane / 2 - base;
+        if (need > top) continue;
+        const extra = Math.max(6, 19 - base, need), s0 = apex - 90, s1 = apex + 60;
+        if (s0 < 20) continue;
+        const exit = Math.max(pit.exit, Math.round(s1 + (pit.bOut || 140) + 20));
+        if (exit > 700) continue;
+        return { s0: Math.round(s0), s1: Math.round(s1), extra: +extra.toFixed(1), cause: why, exit };
+      }
+    }
+    return null;
   }
   function pitClear(tr, need) {
     const N = tr.N, ds = tr.ds, p = tr.pit;

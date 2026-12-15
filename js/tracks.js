@@ -557,6 +557,11 @@
       let o = pit.offset;
       if (u < bIn) o = U.lerp(hwA[i] - 1, pit.offset, U.smooth(u / bIn));
       else if (u > pit.len - bOut) o = U.lerp(pit.offset, hwA[i] - 1, U.smooth((u - (pit.len - bOut)) / bOut));
+      // (a swing: where the lane runs further out than its boxes for a stretch, round whatever stands
+      // between it and the track, as at Silverstone or Spa; s0 and s1 are metres from the line, signed,
+      // with 50 m to ease out and back)
+      const sw = pit.swing;
+      if (sw) { const r = ((s + L / 2) % L) - L / 2, e = Math.min(r - sw.s0, sw.s1 - r); if (e > 0) o += sw.extra * U.smooth(Math.min(1, e / 50)); }
       pitOff[i] = o * pit.side;
     }
     // (where the lane joins or leaves on the inside of a tight bend it may not run out towards the
@@ -578,6 +583,8 @@
       }
     }
     pit.off = pitOff;
+    // (the ground a swinging lane bends round, for js/render.js to build on: see js/trackgen2.js pitSwing)
+    pit.pocket = pit.swing && pit.swing.obj ? Object.assign({ side: pit.side }, pit.swing.obj) : null;
     pit.limit = 80 / 3.6;
     pit.limitIn = (pit.sIn + bIn * 0.7) % L; pit.limitOut = (pit.sOut - bOut * 0.6 + L) % L;
     // 10 team boxes, the last 40 m before the line. All ten have to lie inside the speed limit, on
@@ -594,8 +601,11 @@
       if (isNaN(pitOff[i])) continue;
       const o = Math.abs(pitOff[i]);
       barr[ps][i] = Math.max(barr[ps][i], o + pit.lane / 2 + 1.0);
-      if (o > hwA[i] + pit.lane / 2 + 1.5) pitWall[i] = Math.min(o - pit.lane / 2 - 0.4, hwA[i] + 4.5);
-      runT[ps][i] = def.style === 'street' ? SURF.TARMAC : SURF.GRASS;
+      // (where the lane swings out to leave a corner its run-off, the pit wall goes beside the lane and
+      // the run-off keeps its surface)
+      const sw = pit.swing, rs = sw && sw.cause === 'runoff' ? ((i * ds + L / 2) % L) - L / 2 : NaN, ro = !!sw && rs >= sw.s0 && rs <= sw.s1;
+      if (o > hwA[i] + pit.lane / 2 + 1.5) pitWall[i] = ro ? o - pit.lane / 2 - 0.4 : Math.min(o - pit.lane / 2 - 0.4, hwA[i] + 4.5);
+      if (!ro) runT[ps][i] = def.style === 'street' ? SURF.TARMAC : SURF.GRASS;
     }
     pit.wall = pitWall;
 
