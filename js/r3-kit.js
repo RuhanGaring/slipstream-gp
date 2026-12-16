@@ -173,6 +173,15 @@
   K.reloadDetail = d => loadDetail(d || K.idx.detail);
 
   // fetched (and kept for offline play) while the game boots, with the trees; never throws
+  // Every atlas ships twice (KTX2 and webp/png): the offline download keeps only the copy this browser
+  // will run. Registered as the script loads, since the download makes its list once the menu is up, before
+  // any race has loaded the kit; decided as js/offline.js decides for the photos (KTX2 where WebAssembly and
+  // workers run). Should the compressed path fail after all, the webp copies load from the network.
+  if (F1.Offline && F1.Offline.unused) {
+    const ktxLikely = typeof WebAssembly === 'object' && typeof Worker === 'function';
+    F1.Offline.unused(ktxLikely ? p => p.startsWith('assets/kit/') && /\.(webp|png)$/.test(p) && !p.startsWith('assets/kit/detail/')
+                                : p => p.startsWith('assets/kit/') && p.endsWith('.ktx2'));
+  }
   K.load = () => loadP || (loadP = (async () => {
     try {
       if (G.__noKit || !/^https?:$/.test(location.protocol) || !(F1.Offline && F1.Offline.get)) return;
@@ -180,9 +189,6 @@
       const A = F1.Assets = F1.Assets || {}, AK = F1.AssetsK = F1.AssetsK || {};
       if (F1.R3T && F1.R3T.readyP) await F1.R3T.readyP.catch(() => {}); // (which copy of the photos this session runs on)
       const ktx = F1.R3T && F1.R3T.compressed && F1.R3T.compressed();
-      // every atlas ships twice (KTX2 and webp/png): the offline download keeps only the copy this browser runs
-      if (F1.Offline.unused) F1.Offline.unused(ktx ? p => /^assets\/kit\/.+\.(webp|png)$/.test(p) && !/^assets\/kit\/detail\//.test(p)
-                                                     : p => /^assets\/kit\/.+\.ktx2$/.test(p));
       // the atlases go through js/r3-textures.js T.photo under 'kit_<group>_<map>': KTX2 where it runs, else
       // the webp/png, decoded by the browser from a blob of the offline copy
       const texP = [];
