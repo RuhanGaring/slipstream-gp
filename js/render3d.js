@@ -3794,7 +3794,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const OW = Math.min(12.4, W - 2.6), pw = (W - OW) / 2, gy = Tracks.groundAt(tr, it.x, it.y);
         const B = new THREE.Matrix4().compose(V(it.x, gy, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -it.h, 0)), V(1, 1, 1));
         const at = m => B.clone().multiply(m), u = v => f * v, face = f > 0 ? 0 : Math.PI;
-        if (KP) kitBay(it, W, gy, kitBays.open);
+        if (KP) kitBay(it, W, gy, kitBays.open).c = col(it.team.base);
         if (!KP) {
         // the shell: two piers, the lintel over the door, the block behind the garage, the roof
         for (const sx of [-1, 1]) shell.add(facadeBox(pw, H + 1, D, 7, 6.8), at(mat(sx * (OW / 2 + pw / 2), (H - 1) / 2, 0)));
@@ -3809,8 +3809,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         paint.add(box, at(mat(0, OH - 0.45, u(D / 2 - RD + 0.04), 0, OW, 0.55, 0.05)), col(it.team.base));
         }
         // the team's name band on the lintel, its accent under it
-        paint.add(box, at(mat(0, (OH + H) / 2 + 0.05, u(D / 2 + 0.06), 0, W - 0.1, H - OH - 0.35, 0.12)), col(it.team.base));
-        paint.add(box, at(mat(0, OH + 0.12, u(D / 2 + 0.07), 0, W - 0.1, 0.16, 0.13)), col(it.team.accent));
+        if (!KP) {
+          paint.add(box, at(mat(0, (OH + H) / 2 + 0.05, u(D / 2 + 0.06), 0, W - 0.1, H - OH - 0.35, 0.12)), col(it.team.base));
+          paint.add(box, at(mat(0, OH + 0.12, u(D / 2 + 0.07), 0, W - 0.1, 0.16, 0.13)), col(it.team.accent));
+        }
         // a floor of glass above (the suites), set back a metre, and the canopy over the lane
         if (!KP) {
           glass.add(facadeBox(W, 3.4, D - 1.2, 1, 1), at(mat(0, H + 1.7, u(-0.6))));
@@ -3847,7 +3849,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             const lat2 = pit.side * (wd + 0.1 + 0.55), [px, pz, ph] = Tracks.pointAt(tr, L.s, lat2), ky = Tracks.surfZ(tr, k, lat2) - 0.006;
             const hd = pit.side > 0 ? Math.PI : 0; // (+Z of the module toward the track)
             const hh = -ph + hd, ex = Math.cos(hh), ez = -Math.sin(hh); // the module's +X in the world
-            kitBays.stand.push({ x: px - ex * 3.6, y: ky, z: pz - ez * 3.6, h: hh });
+            kitBays.stand.push({ x: px - ex * 3.6, y: ky, z: pz - ez * 3.6, h: hh, c: col(it.team.base) });
             continue;
           }
           for (const lx of [-2.8, 2.8]) for (const lz of [-0.6, 0.6]) stand.add(box, sa(mat(lx, 0.6, lz, 0, 0.1, 1.2, 0.1)), grey);
@@ -3873,12 +3875,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           kitBays.endR.push({ x: hi.x + hi.ax * hi.W, y: hi.y, z: hi.z + hi.az * hi.W, h: hi.h });
         }
         const adM = M.kitAd || (M.kitAd = std({ color: '#2a2d32', roughness: 0.5, metalness: 0.1 }));
+        // (the teams' bays and stands: their sign band in the team's colour, one white material tinted per instance,
+        // each instance matched to its bay by position)
+        const adT = M.kitAdTeam || (M.kitAdTeam = std({ color: '#ffffff', roughness: 0.45, metalness: 0.1 }));
+        const tint = (chunks, list) => {
+          const P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), M4 = new THREE.Matrix4();
+          for (const ch of chunks) for (const lod of ch.lods) for (const im of lod) {
+            if (im.material !== adT) continue;
+            for (let i = 0; i < im.count; i++) {
+              im.getMatrixAt(i, M4); M4.decompose(P, Q, S);
+              let best = list[0], bd = 1e18;
+              for (const b of list) { const d = (b.x - P.x) ** 2 + (b.z - P.z) ** 2; if (d < bd) { bd = d; best = b; } }
+              im.setColorAt(i, best.c);
+            }
+            if (im.instanceColor) im.instanceColor.needsUpdate = true;
+          }
+        };
         const o = { adMat: adM, lod: [90, 320], far: 1400 };
-        F1.Kit.instances(root, 'garage_' + kst + '_open', kitBays.open, o);
+        tint(F1.Kit.instances(root, 'garage_' + kst + '_open', kitBays.open, Object.assign({}, o, { adMat: adT })), kitBays.open);
         F1.Kit.instances(root, 'garage_' + kst + '_closed', kitBays.closed, o);
         F1.Kit.instances(root, 'garage_' + kst + '_endL', kitBays.endL, o);
         F1.Kit.instances(root, 'garage_' + kst + '_endR', kitBays.endR, o);
-        if (kitBays.stand.length) F1.Kit.instances(root, 'pit_stand', kitBays.stand, { adMat: adM, far: 500 });
+        if (kitBays.stand.length) tint(F1.Kit.instances(root, 'pit_stand', kitBays.stand, { adMat: adT, far: 500 }), kitBays.stand);
       }
       add((yield* geoOf(shell)), M.pitPanel || (M.pitPanel = std({ map: pitTex('panel'), roughness: 0.55, metalness: 0.15 })), { cast: true });
       add((yield* geoOf(paint)), M.vcolMetal, { cast: false });
