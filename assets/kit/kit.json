@@ -3,7 +3,7 @@
  "groups": {
   "clutter": {
    "layers": 1,
-   "size": 1024,
+   "size": 2048,
    "c": "assets/kit/clutter_c.webp",
    "ktx": {
     "c": "assets/kit/clutter_c.ktx2",
@@ -210,6 +210,34 @@
    ],
    "files": [
     "assets/kit/team_truck_v1.glb"
+   ]
+  },
+  "toilet": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/toilet_v1.glb",
+    "assets/kit/toilet_v2.glb"
+   ]
+  },
+  "bollard_flex": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/bollard_flex_v1.glb"
+   ]
+  },
+  "toilet_row": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/toilet_row_v1.glb"
    ]
   }
  }
