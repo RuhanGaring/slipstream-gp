@@ -3715,8 +3715,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const [i0, i1] of runs(N, k => !skip(k) && TZ[k] && tr.runT[side][k] !== SURF.GRAVEL)) if (i1 - i0 >= 4) tyreWall(i0, i1, k => sg * (tr.barr[side][k] + 0.4));
       }
       // pit wall with fence
+      // (the kit's pit wall, js/r3-kit.js, where it is loaded: its concrete pours, cap and the fence's leaning posts and
+      // cables, the sponsors a thin board on its face, the drawn fence mesh kept between its posts)
+      const KW = F1.Kit && F1.Kit.use(GFX, 'pit_wall', tr) ? F1.Kit : null;
       for (const [i0, i1] of runs(N, k => !isNaN(pit.wall[k]))) {
         const d = k => pit.side * (pit.wall[k] + 0.1);
+        if (KW) {
+          yield* KW.trackRunG(root, 'pit_wall', tr, i0, i1 - 1, d, { seed: 31 + i0 });
+          const db = k => d(k) - pit.side * 0.025;
+          if (adRuns) wallRun(adRuns[0], tr, i0, i1 - 1, db, -0.02, 0.98, 4.4, 1.0, 0.02); else boardRun(ad, tr, i0, i1 - 1, db, -0.02, 0.98, 1.0, 0.02, [adPal[0]], rnB, true);
+          wallRun(fen, tr, i0, i1 - 1, k => d(k) + pit.side * 0.285, 1.13, 3.4, 1.6, 1.6, 0);
+          continue;
+        }
         if (adRuns) wallRun(adRuns[0], tr, i0, i1 - 1, d, -0.07, 1.1, 4.4, 1.12, 0.6); else boardRun(ad, tr, i0, i1 - 1, d, -0.07, 1.1, 1.12, 0.6, [adPal[0]], rnB, true);
         if (KB('debris_fence_25') && i1 - 1 > i0) kitRun('debris_fence_25', i0, i1 - 1, k => d(k) + pit.side * 0.3, { lift: 1.1, adMat: fenceMat(M, W2), adCast: false });
         else wallRun(fen, tr, i0, i1 - 1, k => d(k) + pit.side * 0.3, 1.1, 3.6, 1.6, 1.6, 0);
@@ -3919,6 +3929,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const G = W2.decor.filter(it => it.type === 'garage');
       const H = 5.8, D = 9, OH = 4.6, RD = 6.2, f = pit.side > 0 ? -1 : 1; // f: local z of the face that looks onto the pit lane
       const dim = (c, k) => { const q = col(c); return q.multiplyScalar(k); };
+      // The kit's modelled pit building (E:/f1/kit/pit, js/r3-kit.js) where it is loaded and the preset is not a low
+      // one: a 14 m bay module (open for the teams, shutters down for the support series' garages), stretched to each
+      // garage's width, an end block at each end of the row, the team stands on the pit wall. The drawn shell below
+      // stays for the low presets. Modern circuits get the glass and steel building, the others glass or concrete by seed.
+      const kst = style === 'modern' || ((tr.def.seed | 0) % 2) ? 'modern' : 'concrete';
+      const KP = F1.Kit && F1.Kit.use(GFX, 'garage_' + kst + '_open', tr) ? F1.Kit : null;
+      const kitBays = { open: [], closed: [], endL: [], endR: [], stand: [] }, KW = 14;
+      // (a bay at garage it, W wide: the module's origin, its heading and its +X in the world)
+      const kitBay = (it, W, gy, list) => {
+        const c = Math.cos(it.h), s = Math.sin(it.h), lx = -f * W / 2, lz = f * D / 2;
+        const b = { x: it.x + lx * c - lz * s, y: gy, z: it.y + lx * s + lz * c, h: -it.h + (f < 0 ? Math.PI : 0), s: [W / KW, 1, 1], ax: f * c, az: f * s, W, sAt: it.sAt };
+        list.push(b);
+        return b;
+      };
       // A real pit building is far longer than its ten teams' garages: a single block of about 450 m
       // (268 to 639 m at 12 permanent F1 circuits; the study, R3.2), the rest support series' garages,
       // the FIA's and the tyre supplier's, their shutters down, the same glass floor of suites above.
@@ -3940,6 +3964,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         for (const it of slots) {
           const W = WS + 0.15, OW = 12.4, pw = (W - OW) / 2, gy = Tracks.groundAt(tr, it.x, it.y);
+          if (KP) { kitBay(it, W, gy, kitBays.closed); continue; }
           const B = new THREE.Matrix4().compose(V(it.x, gy, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -it.h, 0)), V(1, 1, 1));
           const at = m => B.clone().multiply(m), u = v => f * v;
           for (const sx of [-1, 1]) shell.add(facadeBox(pw, H + 1, D, 7, 6.8), at(mat(sx * (OW / 2 + pw / 2), (H - 1) / 2, 0)));
@@ -3963,6 +3988,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const OW = Math.min(12.4, W - 2.6), pw = (W - OW) / 2, gy = Tracks.groundAt(tr, it.x, it.y);
         const B = new THREE.Matrix4().compose(V(it.x, gy, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -it.h, 0)), V(1, 1, 1));
         const at = m => B.clone().multiply(m), u = v => f * v, face = f > 0 ? 0 : Math.PI;
+        if (KP) kitBay(it, W, gy, kitBays.open);
+        if (!KP) {
         // the shell: two piers, the lintel over the door, the block behind the garage, the roof
         for (const sx of [-1, 1]) shell.add(facadeBox(pw, H + 1, D, 7, 6.8), at(mat(sx * (OW / 2 + pw / 2), (H - 1) / 2, 0)));
         shell.add(facadeBox(OW, H - OH, D, 7, 6.8), at(mat(0, (OH + H) / 2, 0)));
@@ -3974,12 +4001,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const sx of [-1, 1]) sideW.add(pl, at(mat(sx * (OW / 2 - 0.01), OH / 2, u(D / 2 - RD / 2), -sx * Math.PI / 2, RD, OH, 1)));
         ceil.add(pl, at(mat(0, OH - 0.01, u(D / 2 - RD / 2), 0, OW, RD, 1, Math.PI / 2)));
         paint.add(box, at(mat(0, OH - 0.45, u(D / 2 - RD + 0.04), 0, OW, 0.55, 0.05)), col(it.team.base));
+        }
         // the team's name band on the lintel, its accent under it
         paint.add(box, at(mat(0, (OH + H) / 2 + 0.05, u(D / 2 + 0.06), 0, W - 0.1, H - OH - 0.35, 0.12)), col(it.team.base));
         paint.add(box, at(mat(0, OH + 0.12, u(D / 2 + 0.07), 0, W - 0.1, 0.16, 0.13)), col(it.team.accent));
         // a floor of glass above (the suites), set back a metre, and the canopy over the lane
-        glass.add(facadeBox(W, 3.4, D - 1.2, 1, 1), at(mat(0, H + 1.7, u(-0.6))));
-        canopy.add(box, at(mat(0, H - 0.05, u(D / 2 + 1.1), 0, W, 0.22, 2.2)));
+        if (!KP) {
+          glass.add(facadeBox(W, 3.4, D - 1.2, 1, 1), at(mat(0, H + 1.7, u(-0.6))));
+          canopy.add(box, at(mat(0, H - 0.05, u(D / 2 + 1.1), 0, W, 0.22, 2.2)));
+        }
         // tyres in their blankets, stacks of three at each side of the door (the rubber shows between)
         for (const sx of [-1, 1]) for (const dz of [0.9, 1.7]) {
           const tx = sx * (OW / 2 - 0.65), tzz = u(D / 2 - dz);
@@ -3987,11 +4017,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (let j = 0; j < 3; j++) kit.add(tyre, at(mat(tx, 0.17 + j * 0.32, tzz, 0, 1, 0.27, 1)), dim(it.team.base, 0.85));
         }
         // the team's colour along the garage's walls, and its tool trolleys and a parts bench inside
-        for (const sx of [-1, 1]) {
+        if (!KP) for (const sx of [-1, 1]) {
           paint.add(box, at(mat(sx * (OW / 2 - 0.04), 0.55, u(D / 2 - RD / 2), 0, 0.05, 1.1, RD - 0.2)), dim(it.team.base, 0.9));
           for (let q = 0; q < 3; q++) kit.add(box, at(mat(sx * (OW / 2 - 0.5), 0.5, u(D / 2 - RD + 1.2 + q * 1.35), 0, 0.75, 1.0, 1.15)), q === 1 ? col(it.team.accent) : col('#3a3d42'));
         }
-        kit.add(box, at(mat(0, 0.45, u(D / 2 - RD + 0.55), 0, OW * 0.6, 0.9, 0.8)), col('#2e3136'));
+        if (!KP) kit.add(box, at(mat(0, 0.45, u(D / 2 - RD + 0.55), 0, OW * 0.6, 0.9, 0.8)), col('#2e3136'));
         // the light boom over the pit box (the box is painted 3.4 m out from the door)
         boom.add(box, at(mat(0, 5.05, u(D / 2 + 1.75), 0, 0.12, 0.12, 3.5)));
         boom.add(box, at(mat(0, 4.55, u(D / 2 + 3.4), 0, 0.3, 0.9, 0.35)));
@@ -4005,6 +4035,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const S2 = new THREE.Matrix4().compose(V(sxp, sy, szp), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -sh, 0)), V(1, 1, 1));
           const sa = m => S2.clone().multiply(m), tz = -pit.side; // local z toward the track
           const grey = col('#5b6067'), black = col('#1c1f23');
+          if (KP && F1.Kit.has('pit_stand')) {
+            // (the kit's stand: 6 m from its origin along +X, the desk side (+Z) to the track; the module's track
+            // face 0.55 m behind the wall's, on the lane side)
+            const lat2 = pit.side * (wd + 0.1 + 0.55), [px, pz, ph] = Tracks.pointAt(tr, L.s, lat2), ky = Tracks.surfZ(tr, k, lat2) - 0.006;
+            const hd = pit.side > 0 ? Math.PI : 0; // (+Z of the module toward the track)
+            const hh = -ph + hd, ex = Math.cos(hh), ez = -Math.sin(hh); // the module's +X in the world
+            kitBays.stand.push({ x: px - ex * 3.6, y: ky, z: pz - ez * 3.6, h: hh });
+            continue;
+          }
           for (const lx of [-2.8, 2.8]) for (const lz of [-0.6, 0.6]) stand.add(box, sa(mat(lx, 0.6, lz, 0, 0.1, 1.2, 0.1)), grey);
           stand.add(box, sa(mat(0, 1.24, 0, 0, 6, 0.12, 1.5)), grey);
           stand.add(box, sa(mat(0, 1.66, tz * 0.5, 0, 5.8, 0.72, 0.45)), black);
@@ -4014,6 +4053,26 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           stand.add(box, sa(mat(0, 3.36, 0, 0, 6.4, 0.1, 1.9)), col('#e6e6e2'));
           stand.add(box, sa(mat(0, 3.18, tz * 0.95, 0, 6.4, 0.38, 0.06)), col(it.team.base));
         }
+      }
+      if (KP) {
+        // the row's two ends: the end block on the outer side of each end bay (the bays sorted along the lane)
+        const all = kitBays.open.concat(kitBays.closed);
+        if (all.length) {
+          const cx = all.reduce((a, b) => a + b.x, 0) / all.length, cz = all.reduce((a, b) => a + b.z, 0) / all.length;
+          const ux = all[0].ax, uz = all[0].az, along = b => (b.x - cx) * ux + (b.z - cz) * uz;
+          let lo = all[0], hi = all[0];
+          for (const b of all) { if (along(b) < along(lo)) lo = b; if (along(b) > along(hi)) hi = b; }
+          // (lo: the module's x = 0 edge is the row's outer end, the end block left of it; hi: past its x = W)
+          kitBays.endL.push({ x: lo.x - lo.ax * 4, y: lo.y, z: lo.z - lo.az * 4, h: lo.h });
+          kitBays.endR.push({ x: hi.x + hi.ax * hi.W, y: hi.y, z: hi.z + hi.az * hi.W, h: hi.h });
+        }
+        const adM = M.kitAd || (M.kitAd = std({ color: '#2a2d32', roughness: 0.5, metalness: 0.1 }));
+        const o = { adMat: adM, lod: [90, 320], far: 1400 };
+        F1.Kit.instances(root, 'garage_' + kst + '_open', kitBays.open, o);
+        F1.Kit.instances(root, 'garage_' + kst + '_closed', kitBays.closed, o);
+        F1.Kit.instances(root, 'garage_' + kst + '_endL', kitBays.endL, o);
+        F1.Kit.instances(root, 'garage_' + kst + '_endR', kitBays.endR, o);
+        if (kitBays.stand.length) F1.Kit.instances(root, 'pit_stand', kitBays.stand, { adMat: adM, far: 500 });
       }
       add((yield* geoOf(shell)), M.pitPanel || (M.pitPanel = std({ map: pitTex('panel'), roughness: 0.55, metalness: 0.15 })), { cast: true });
       add((yield* geoOf(paint)), M.vcolMetal, { cast: false });
@@ -6152,6 +6211,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const it of [garages[0], garages[garages.length - 1]]) {
         const back = -f * (it.d / 2 + 14);
         const x = it.x - Math.sin(it.h) * back + Math.cos(it.h) * 18, y = it.y + Math.cos(it.h) * back + Math.sin(it.h) * 18;
+        // (the kit's race control tower, js/r3-kit.js, where it is loaded: 19 x 17 m, its glazed control room to the lane)
+        if (F1.Kit && F1.Kit.use(GFX, 'race_control', tr)) {
+          if (!clear(x, y, 19.2, 17.2, it.h)) continue;
+          const hh = -it.h + (f < 0 ? Math.PI : 0), ex = Math.cos(hh), ez = -Math.sin(hh), zx = Math.sin(hh), zz = Math.cos(hh);
+          F1.Kit.instances(root, 'race_control', [{ x: x - ex * 7.5 + zx * 6.03, y: Tracks.groundAt(tr, x, y) - 0.15, z: y - ez * 7.5 + zz * 6.03, h: hh }],
+            { adMat: M.kitAd || (M.kitAd = new THREE.MeshStandardMaterial({ color: '#2a2d32', roughness: 0.5, metalness: 0.1 })), lod: [120, 400], far: 2400 });
+          foot.push({ x, y, w: 19.2, d: 17.2, h: it.h, r: Math.hypot(19.2, 17.2) / 2 });
+          break;
+        }
         if (place(x, y, it.h, 14, 14, 7, 'glass')) break;
       }
       // The medical centre and its helipad, at one end of the paddock, as at Imola, the Red Bull Ring
