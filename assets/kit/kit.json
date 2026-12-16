@@ -1,0 +1,337 @@
+{
+ "v": 1,
+ "groups": {
+  "pit_garage_concrete": {
+   "layers": 2,
+   "size": 2048,
+   "c": "assets/kit/pit_garage_concrete_c.webp",
+   "ktx": {
+    "c": "assets/kit/pit_garage_concrete_c.ktx2",
+    "n": "assets/kit/pit_garage_concrete_n.ktx2",
+    "arm": "assets/kit/pit_garage_concrete_arm.ktx2"
+   },
+   "n": "assets/kit/pit_garage_concrete_n.webp",
+   "arm": "assets/kit/pit_garage_concrete_arm.webp"
+  },
+  "pit_garage_modern": {
+   "layers": 2,
+   "size": 2048,
+   "c": "assets/kit/pit_garage_modern_c.webp",
+   "ktx": {
+    "c": "assets/kit/pit_garage_modern_c.ktx2",
+    "n": "assets/kit/pit_garage_modern_n.ktx2",
+    "arm": "assets/kit/pit_garage_modern_arm.ktx2"
+   },
+   "n": "assets/kit/pit_garage_modern_n.webp",
+   "arm": "assets/kit/pit_garage_modern_arm.webp"
+  },
+  "pit_pitwall": {
+   "layers": 2,
+   "size": 2048,
+   "c": "assets/kit/pit_pitwall_c.webp",
+   "ktx": {
+    "c": "assets/kit/pit_pitwall_c.ktx2",
+    "n": "assets/kit/pit_pitwall_n.ktx2",
+    "arm": "assets/kit/pit_pitwall_arm.ktx2"
+   },
+   "n": "assets/kit/pit_pitwall_n.webp",
+   "arm": "assets/kit/pit_pitwall_arm.webp"
+  },
+  "pit_racecontrol": {
+   "layers": 2,
+   "size": 2048,
+   "c": "assets/kit/pit_racecontrol_c.webp",
+   "ktx": {
+    "c": "assets/kit/pit_racecontrol_c.ktx2",
+    "n": "assets/kit/pit_racecontrol_n.ktx2",
+    "arm": "assets/kit/pit_racecontrol_arm.ktx2"
+   },
+   "n": "assets/kit/pit_racecontrol_n.webp",
+   "arm": "assets/kit/pit_racecontrol_arm.webp"
+  },
+  "pit_gantry": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/pit_gantry_c.webp",
+   "n": "assets/kit/pit_gantry_n.webp",
+   "arm": "assets/kit/pit_gantry_arm.webp",
+   "ktx": {
+    "c": "assets/kit/pit_gantry_c.ktx2",
+    "n": "assets/kit/pit_gantry_n.ktx2",
+    "arm": "assets/kit/pit_gantry_arm.ktx2"
+   }
+  },
+  "pit_marshal": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/pit_marshal_c.webp",
+   "n": "assets/kit/pit_marshal_n.webp",
+   "arm": "assets/kit/pit_marshal_arm.webp",
+   "ktx": {
+    "c": "assets/kit/pit_marshal_c.ktx2",
+    "n": "assets/kit/pit_marshal_n.ktx2",
+    "arm": "assets/kit/pit_marshal_arm.ktx2"
+   }
+  },
+  "pit_tv": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/pit_tv_c.webp",
+   "n": "assets/kit/pit_tv_n.webp",
+   "arm": "assets/kit/pit_tv_arm.webp",
+   "ktx": {
+    "c": "assets/kit/pit_tv_c.ktx2",
+    "n": "assets/kit/pit_tv_n.ktx2",
+    "arm": "assets/kit/pit_tv_arm.ktx2"
+   }
+  },
+  "pit_flood": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/pit_flood_c.webp",
+   "n": "assets/kit/pit_flood_n.webp",
+   "arm": "assets/kit/pit_flood_arm.webp",
+   "ktx": {
+    "c": "assets/kit/pit_flood_c.ktx2",
+    "n": "assets/kit/pit_flood_n.ktx2",
+    "arm": "assets/kit/pit_flood_arm.ktx2"
+   }
+  }
+ },
+ "assets": {
+  "garage_concrete_closed": {
+   "group": "pit_garage_concrete",
+   "atlases": [
+    "pit_garage_concrete",
+    "pit_garage_concrete_lit",
+    "pit_garage_concrete_lamp"
+   ],
+   "files": [
+    "assets/kit/garage_concrete_closed_v1.glb"
+   ],
+   "len": 14.0
+  },
+  "garage_concrete_endL": {
+   "group": "pit_garage_concrete",
+   "atlases": [
+    "pit_garage_concrete"
+   ],
+   "files": [
+    "assets/kit/garage_concrete_endL_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "garage_concrete_endR": {
+   "group": "pit_garage_concrete",
+   "atlases": [
+    "pit_garage_concrete"
+   ],
+   "files": [
+    "assets/kit/garage_concrete_endR_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "garage_concrete_open": {
+   "group": "pit_garage_concrete",
+   "atlases": [
+    "pit_garage_concrete",
+    "pit_garage_concrete_lit",
+    "pit_garage_concrete_lamp"
+   ],
+   "files": [
+    "assets/kit/garage_concrete_open_v1.glb"
+   ],
+   "len": 14.0
+  },
+  "garage_modern_closed": {
+   "group": "pit_garage_modern",
+   "atlases": [
+    "pit_garage_modern",
+    "pit_garage_modern_lit",
+    "pit_garage_modern_lamp"
+   ],
+   "files": [
+    "assets/kit/garage_modern_closed_v1.glb"
+   ],
+   "len": 14.0
+  },
+  "garage_modern_endL": {
+   "group": "pit_garage_modern",
+   "atlases": [
+    "pit_garage_modern"
+   ],
+   "files": [
+    "assets/kit/garage_modern_endL_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "garage_modern_endR": {
+   "group": "pit_garage_modern",
+   "atlases": [
+    "pit_garage_modern"
+   ],
+   "files": [
+    "assets/kit/garage_modern_endR_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "garage_modern_open": {
+   "group": "pit_garage_modern",
+   "atlases": [
+    "pit_garage_modern",
+    "pit_garage_modern_lit",
+    "pit_garage_modern_lamp"
+   ],
+   "files": [
+    "assets/kit/garage_modern_open_v1.glb"
+   ],
+   "len": 14.0
+  },
+  "pit_stand": {
+   "group": "pit_pitwall",
+   "atlases": [
+    "pit_pitwall",
+    "pit_pitwall_lit"
+   ],
+   "files": [
+    "assets/kit/pit_stand_v1.glb"
+   ]
+  },
+  "pit_wall": {
+   "group": "pit_pitwall",
+   "atlases": [
+    "pit_pitwall"
+   ],
+   "files": [
+    "assets/kit/pit_wall_v1.glb"
+   ],
+   "len": 12.0
+  },
+  "race_control": {
+   "group": "pit_racecontrol",
+   "atlases": [
+    "pit_racecontrol"
+   ],
+   "files": [
+    "assets/kit/race_control_v1.glb"
+   ]
+  },
+  "start_gantry": {
+   "group": "pit_gantry",
+   "atlases": [
+    "start_lamp_1",
+    "start_lamp_2",
+    "start_lamp_3",
+    "start_lamp_4",
+    "start_lamp_5",
+    "pit_gantry",
+    "pit_gantry_lamp"
+   ],
+   "files": [
+    "assets/kit/start_gantry_v1.glb"
+   ]
+  },
+  "marshal_post": {
+   "group": "pit_marshal",
+   "atlases": [
+    "pit_marshal",
+    "pit_marshal_lamp"
+   ],
+   "files": [
+    "assets/kit/marshal_post_v1.glb"
+   ]
+  },
+  "tv_tower": {
+   "group": "pit_tv",
+   "atlases": [
+    "pit_tv"
+   ],
+   "files": [
+    "assets/kit/tv_tower_v1.glb"
+   ]
+  },
+  "flood_pole": {
+   "group": "pit_flood",
+   "atlases": [
+    "pit_flood",
+    "pit_flood_lamp"
+   ],
+   "files": [
+    "assets/kit/flood_pole_v1.glb"
+   ]
+  }
+ },
+ "detail": {
+  "classes": [
+   "painted_steel",
+   "galvanised",
+   "concrete",
+   "plastic",
+   "rubber",
+   "fabric",
+   "glass",
+   "painted_cladding",
+   "timber"
+  ],
+  "tile": [
+   1.0,
+   1.0,
+   2.0,
+   1.0,
+   0.5,
+   0.25,
+   1.0,
+   1.0,
+   2.0
+  ],
+  "stride": 1024.0,
+  "size": 512,
+  "files": {
+   "painted_steel": {
+    "c": "assets/kit/detail/painted_steel_c.webp",
+    "n": "assets/kit/detail/painted_steel_n.webp",
+    "arm": "assets/kit/detail/painted_steel_arm.webp"
+   },
+   "galvanised": {
+    "c": "assets/kit/detail/galvanised_c.webp",
+    "n": "assets/kit/detail/galvanised_n.webp",
+    "arm": "assets/kit/detail/galvanised_arm.webp"
+   },
+   "concrete": {
+    "c": "assets/kit/detail/concrete_c.webp",
+    "n": "assets/kit/detail/concrete_n.webp",
+    "arm": "assets/kit/detail/concrete_arm.webp"
+   },
+   "plastic": {
+    "c": "assets/kit/detail/plastic_c.webp",
+    "n": "assets/kit/detail/plastic_n.webp",
+    "arm": "assets/kit/detail/plastic_arm.webp"
+   },
+   "rubber": {
+    "c": "assets/kit/detail/rubber_c.webp",
+    "n": "assets/kit/detail/rubber_n.webp",
+    "arm": "assets/kit/detail/rubber_arm.webp"
+   },
+   "fabric": {
+    "c": "assets/kit/detail/fabric_c.webp",
+    "n": "assets/kit/detail/fabric_n.webp",
+    "arm": "assets/kit/detail/fabric_arm.webp"
+   },
+   "glass": {
+    "c": "assets/kit/detail/glass_c.webp",
+    "n": "assets/kit/detail/glass_n.webp",
+    "arm": "assets/kit/detail/glass_arm.webp"
+   },
+   "painted_cladding": {
+    "c": "assets/kit/detail/painted_cladding_c.webp",
+    "n": "assets/kit/detail/painted_cladding_n.webp",
+    "arm": "assets/kit/detail/painted_cladding_arm.webp"
+   },
+   "timber": {
+    "c": "assets/kit/detail/timber_c.webp",
+    "n": "assets/kit/detail/timber_n.webp",
+    "arm": "assets/kit/detail/timber_arm.webp"
+   }
+  }
+ }
+}
