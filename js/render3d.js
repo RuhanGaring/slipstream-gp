@@ -2332,6 +2332,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (b.root && b.root.userData.flood) { b.root.userData.flood.tex.dispose(); b.root.userData.flood = null; }
     if (b.roadSky) { b.roadSky.rt.dispose(); b.roadSky = null; }
     const shared = new Set(Object.values(MATS)), mats = new Set(), texs = new Set();
+    if (F1.Kit) for (const m of Object.values(F1.Kit.mats)) shared.add(m); // (the kit's atlases serve every circuit)
     b.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) if (!shared.has(m)) mats.add(m);
@@ -3506,7 +3507,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           { const r = Math.max(1, Math.round(8 / tr.ds)); for (let k = 0; k < N; k++) if (TZ[k]) for (let q = -r; q <= r; q++) { const j = mod(k + q, N); aOff[j] = Math.max(aOff[j], 0.95 * (1 - Math.abs(q) / (r + 1))); } for (let k = 0; k < N; k++) if (TZ[k]) aOff[k] = 0.95; }
           {
             const d = k => dw(k) + sg * aOff[k];
+            // (the kit's modelled armco, js/r3-kit.js, where it is loaded and the preset is not a low one)
+            const KA = F1.Kit && F1.Kit.use(GFX, 'armco', tr) ? F1.Kit : null;
             for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k))) {
+              if (KA) { yield* KA.trackRunG(root, 'armco', tr, i0, i1, d, { seed: 17 + side * 7919 + i0 }); continue; }
               wallRun(arm, tr, i0, i1, d, 0.42, 0.95, 4, 0.53, 0);
               for (let i = i0; i <= i1; i += 2) { const k = mod(i, N), dd = d(k) + sg * 0.12; posts.add(postG, mat(tr.x[k] + tr.nx[k] * dd, Tracks.surfZ(tr, k, dd) + 0.45, tr.y[k] + tr.ny[k] * dd, 0, 1, 0.95, 1)); }
             }
@@ -9816,6 +9820,7 @@ void main() {
     if (state.root && state.root.userData.farList) {
       const cp = camera.position, lift = 1 + Math.max(0, cp.y - (o.focus ? o.focus.z || 0 : 0)) / 40;
       for (const m of state.root.userData.farList) { const b = m.geometry.boundingSphere, c = b.center, dx = c.x - cp.x, dz = c.z - cp.z, r = m.userData.far * lift + b.radius; m.visible = dx * dx + dz * dz < r * r; }
+      if (F1.Kit) F1.Kit.update(state.root, cp, lift); // (the kit's chunks: their level of detail by distance)
     }
     // tree draw distance (advanced graphics; 700 m in Rock): tiles whose nearest edge is further are skipped
     if (GFX.treeDist > 0 && state.dens) for (const m of state.dens) {
