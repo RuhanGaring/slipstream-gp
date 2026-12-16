@@ -364,7 +364,7 @@
             im.setMatrixAt(i, M4.compose(P, Q, S));
           });
           im.computeBoundingSphere();
-          im.castShadow = l === 0 && o.cast !== false; im.receiveShadow = true;
+          im.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); im.receiveShadow = true;
           K.stats.tris += its.length * raws[part].idx.length / 3;
           ms.push(im);
         }
@@ -382,7 +382,8 @@
   // Modules are laid end to end, as many as fit, stretched a little to close the run (o.fit false: their
   // own length, the last one dropped if it would overhang). Each vertex's x becomes a distance along
   // the line, its z an offset toward the track side, its y a height over the ground there.
-  // o: { seed, chunk (m, 150), lod, far, cast, adMat, gap (m between modules), pick(i) variant }
+  // o: { seed, chunk (m, 150), lod, far, cast, adMat, adCast (false: the ad part casts no shadow, as an
+  // alpha-tested mesh), gap (m between modules), pick(i) variant }
   K.runG = function* (root, asset, pts, o = {}) {
     const a = K.assets[asset];
     if (!a || pts.length < 2) return [];
@@ -463,17 +464,17 @@
               for (const nm of ['position', 'normal', 'uv', 'kitUv']) if (b.attributes[nm]) g.setAttribute(nm, b.attributes[nm]);
               g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iC', iC);
               g.instanceCount = n2;
-              meshes[l].push([g, mt]);
+              meshes[l].push([g, mt, part]);
               K.stats.tris += n2 * b.index.count / 3;
             }
           }
         }
         box.expandByScalar(1.5);
         const sph = box.getBoundingSphere(new THREE.Sphere());
-        const ms = meshes.map((list, l) => list.map(([g, mt]) => {
+        const ms = meshes.map((list, l) => list.map(([g, mt, part]) => {
           g.boundingBox = box.clone(); g.boundingSphere = sph.clone();
           const m = new THREE.Mesh(g, mt);
-          m.castShadow = l === 0 && o.cast !== false; m.receiveShadow = true;
+          m.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.receiveShadow = true;
           if (m.castShadow) m.customDepthMaterial = bendDepth();
           return m;
         }));
@@ -527,7 +528,7 @@
           g.setIndex(new THREE.BufferAttribute(b.idx, 1));
           g.computeBoundingSphere();
           const m = new THREE.Mesh(g, mt);
-          m.castShadow = l === 0 && o.cast !== false; m.receiveShadow = true;
+          m.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.receiveShadow = true;
           K.stats.tris += b.i / 3;
           ms.push(m);
         }
