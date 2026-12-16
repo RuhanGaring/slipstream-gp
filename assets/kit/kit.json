@@ -1,0 +1,301 @@
+{
+ "v": 1,
+ "groups": {
+  "barriers_armco": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/barriers_armco_c.webp",
+   "n": "assets/kit/barriers_armco_n.webp",
+   "arm": "assets/kit/barriers_armco_arm.webp",
+   "ktx": {
+    "c": "assets/kit/barriers_armco_c.ktx2",
+    "n": "assets/kit/barriers_armco_n.ktx2",
+    "arm": "assets/kit/barriers_armco_arm.ktx2"
+   }
+  },
+  "barriers_concrete": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/barriers_concrete_c.webp",
+   "n": "assets/kit/barriers_concrete_n.webp",
+   "arm": "assets/kit/barriers_concrete_arm.webp",
+   "ktx": {
+    "c": "assets/kit/barriers_concrete_c.ktx2",
+    "n": "assets/kit/barriers_concrete_n.ktx2",
+    "arm": "assets/kit/barriers_concrete_arm.ktx2"
+   }
+  },
+  "barriers_fence": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/barriers_fence_c.webp",
+   "n": "assets/kit/barriers_fence_n.webp",
+   "arm": "assets/kit/barriers_fence_arm.webp",
+   "ktx": {
+    "c": "assets/kit/barriers_fence_c.ktx2",
+    "n": "assets/kit/barriers_fence_n.ktx2",
+    "arm": "assets/kit/barriers_fence_arm.ktx2"
+   }
+  },
+  "barriers_tecpro": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/barriers_tecpro_c.webp",
+   "n": "assets/kit/barriers_tecpro_n.webp",
+   "arm": "assets/kit/barriers_tecpro_arm.webp",
+   "ktx": {
+    "c": "assets/kit/barriers_tecpro_c.ktx2",
+    "n": "assets/kit/barriers_tecpro_n.ktx2",
+    "arm": "assets/kit/barriers_tecpro_arm.ktx2"
+   }
+  },
+  "barriers_tyre": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/barriers_tyre_c.webp",
+   "n": "assets/kit/barriers_tyre_n.webp",
+   "arm": "assets/kit/barriers_tyre_arm.webp",
+   "ktx": {
+    "c": "assets/kit/barriers_tyre_c.ktx2",
+    "n": "assets/kit/barriers_tyre_n.ktx2",
+    "arm": "assets/kit/barriers_tyre_arm.ktx2"
+   }
+  },
+  "barriers_cushion": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/barriers_cushion_c.webp",
+   "n": "assets/kit/barriers_cushion_n.webp",
+   "arm": "assets/kit/barriers_cushion_arm.webp",
+   "ktx": {
+    "c": "assets/kit/barriers_cushion_c.ktx2",
+    "n": "assets/kit/barriers_cushion_n.ktx2",
+    "arm": "assets/kit/barriers_cushion_arm.ktx2"
+   }
+  }
+ },
+ "assets": {
+  "armco_double_ad": {
+   "group": "barriers_armco",
+   "atlases": [
+    "barriers_armco"
+   ],
+   "files": [
+    "assets/kit/armco_double_ad_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "armco_double": {
+   "group": "barriers_armco",
+   "atlases": [
+    "barriers_armco"
+   ],
+   "files": [
+    "assets/kit/armco_double_v1.glb",
+    "assets/kit/armco_double_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "armco_end": {
+   "group": "barriers_armco",
+   "atlases": [
+    "barriers_armco"
+   ],
+   "files": [
+    "assets/kit/armco_end_v1.glb"
+   ]
+  },
+  "armco_triple": {
+   "group": "barriers_armco",
+   "atlases": [
+    "barriers_armco"
+   ],
+   "files": [
+    "assets/kit/armco_triple_v1.glb",
+    "assets/kit/armco_triple_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "concrete_jersey": {
+   "group": "barriers_concrete",
+   "atlases": [
+    "barriers_concrete"
+   ],
+   "files": [
+    "assets/kit/concrete_jersey_v1.glb",
+    "assets/kit/concrete_jersey_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "concrete_vertical_ad": {
+   "group": "barriers_concrete",
+   "atlases": [
+    "barriers_concrete"
+   ],
+   "files": [
+    "assets/kit/concrete_vertical_ad_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "concrete_vertical_scuff": {
+   "group": "barriers_concrete",
+   "atlases": [
+    "barriers_concrete"
+   ],
+   "files": [
+    "assets/kit/concrete_vertical_scuff_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "concrete_vertical_stripe": {
+   "group": "barriers_concrete",
+   "atlases": [
+    "barriers_concrete"
+   ],
+   "files": [
+    "assets/kit/concrete_vertical_stripe_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "concrete_vertical": {
+   "group": "barriers_concrete",
+   "atlases": [
+    "barriers_concrete"
+   ],
+   "files": [
+    "assets/kit/concrete_vertical_v1.glb",
+    "assets/kit/concrete_vertical_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "debris_fence_25": {
+   "group": "barriers_fence",
+   "atlases": [
+    "barriers_fence"
+   ],
+   "files": [
+    "assets/kit/debris_fence_25_v1.glb",
+    "assets/kit/debris_fence_25_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "debris_fence_30": {
+   "group": "barriers_fence",
+   "atlases": [
+    "barriers_fence"
+   ],
+   "files": [
+    "assets/kit/debris_fence_30_v1.glb",
+    "assets/kit/debris_fence_30_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "debris_fence_33": {
+   "group": "barriers_fence",
+   "atlases": [
+    "barriers_fence"
+   ],
+   "files": [
+    "assets/kit/debris_fence_33_v1.glb",
+    "assets/kit/debris_fence_33_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "debris_fence_37": {
+   "group": "barriers_fence",
+   "atlases": [
+    "barriers_fence"
+   ],
+   "files": [
+    "assets/kit/debris_fence_37_v1.glb",
+    "assets/kit/debris_fence_37_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "debris_fence_41": {
+   "group": "barriers_fence",
+   "atlases": [
+    "barriers_fence"
+   ],
+   "files": [
+    "assets/kit/debris_fence_41_v1.glb",
+    "assets/kit/debris_fence_41_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "debris_fence_49": {
+   "group": "barriers_fence",
+   "atlases": [
+    "barriers_fence"
+   ],
+   "files": [
+    "assets/kit/debris_fence_49_v1.glb",
+    "assets/kit/debris_fence_49_v2.glb"
+   ],
+   "len": 4.0
+  },
+  "tecpro_2row": {
+   "group": "barriers_tecpro",
+   "atlases": [
+    "barriers_tecpro"
+   ],
+   "files": [
+    "assets/kit/tecpro_2row_v1.glb",
+    "assets/kit/tecpro_2row_v2.glb"
+   ],
+   "len": 1.0
+  },
+  "tecpro": {
+   "group": "barriers_tecpro",
+   "atlases": [
+    "barriers_tecpro"
+   ],
+   "files": [
+    "assets/kit/tecpro_v1.glb",
+    "assets/kit/tecpro_v2.glb"
+   ],
+   "len": 1.0
+  },
+  "tyre_wall_belted_ad": {
+   "group": "barriers_tyre",
+   "atlases": [
+    "barriers_tyre"
+   ],
+   "files": [
+    "assets/kit/tyre_wall_belted_ad_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "tyre_wall_belted": {
+   "group": "barriers_tyre",
+   "atlases": [
+    "barriers_tyre"
+   ],
+   "files": [
+    "assets/kit/tyre_wall_belted_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "tyre_wall": {
+   "group": "barriers_tyre",
+   "atlases": [
+    "barriers_tyre"
+   ],
+   "files": [
+    "assets/kit/tyre_wall_v1.glb"
+   ],
+   "len": 4.0
+  },
+  "crash_cushion": {
+   "group": "barriers_cushion",
+   "atlases": [
+    "barriers_cushion"
+   ],
+   "files": [
+    "assets/kit/crash_cushion_v1.glb",
+    "assets/kit/crash_cushion_v2.glb"
+   ],
+   "len": 4.2
+  }
+ }
+}
