@@ -3832,10 +3832,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const CX = { bea: [], lab: [] };
         ML.cranes.forEach((C, k) => { C.n = 11 + k * 3; (C.tall ? tallCrane : truckCrane)(mp, b, tr, C, CX); });
         // the TV camera towers, and the service vehicles and marshals' tents by the posts
-        for (const C of ML.cams) camTower(mp, b, tr, C);
-        // (the kit's modelled gazebo, cabin and recovery truck, js/r3-kit.js, where loaded and the preset is not a low one:
-        // same places and headings, the drawn builders otherwise)
+        // (the kit's modelled gazebo, cabin, recovery truck and camera tower, js/r3-kit.js, where loaded and the preset is
+        // not a low one: same places and headings, the drawn builders otherwise)
         const KL = kitClutter(tr);
+        for (const C of ML.cams) camTower(mp, b, tr, C, KL);
         for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C, KL); else svcVan(mp, b, tr, C, CX, KL);
         kitClutterDone(root, KL);
         // the cranes' amber beacons, turning (a flash about once a second, each its own phase), and fleet boards
@@ -7413,8 +7413,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // A TV camera tower (marshalLayout cams): four scaffold standards 1.8 m apart, ledgers every 1.5 m and a brace up
   // each side, a boarded platform with handrails, the camera on its post looking back up the track at the corner,
   // and its operator. In the posts' batch: no draw of its own.
-  function camTower(B, box, tr, C) {
+  function camTower(B, box, tr, C, KL) {
     const y = Tracks.groundAt(tr, C.x, C.z), { put, rod } = craneFrame(B, box, tr, C, y), h = C.h, st = '#9aa0a6';
+    // (the kit's tower: a 2.5 by 1.3 m bay, its platform 6 m up, its camera side (+Z) to the track; its bay centred
+    // where the drawn tower stood, its height scaled toward the drawn one's within 0.8 to 1.3)
+    if (KL && KL.tv_tower) {
+      const k = C.i, ox = tr.nx[k] * C.sd, oz = tr.ny[k] * C.sd, it = kitAt(tr, C, y, [1, U.clamp(h / 6, 0.8, 1.3), 1], 0);
+      it.x = C.x + oz * 1.25 - ox * 0.65; it.z = C.z - ox * 1.25 - oz * 0.65;
+      KL.tv_tower.push(it);
+      return;
+    }
     for (const a of [-0.9, 0.9]) for (const o of [-0.9, 0.9]) put(a, h / 2, o, 0.07, h, 0.07, st);
     for (let u = 1.5; u < h - 0.4; u += 1.5) { for (const o of [-0.9, 0.9]) put(0, u, o, 1.85, 0.05, 0.05, st); for (const a of [-0.9, 0.9]) put(a, u, 0, 0.05, 0.05, 1.85, st); }
     for (const o of [-0.9, 0.9]) rod(-0.9, 0.2, o, 0.9, Math.min(h - 0.3, 3.2), o, 0.05, st);
@@ -7473,7 +7481,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function kitClutter(tr) {
     if (!(F1.Kit && F1.Kit.use(GFX, null, tr))) return null;
     const L = {};
-    for (const a of ['gazebo', 'cabin', 'toilet_row', 'recovery_truck']) if (F1.Kit.use(GFX, a, tr)) L[a] = [];
+    for (const a of ['gazebo', 'cabin', 'toilet_row', 'recovery_truck', 'tv_tower']) if (F1.Kit.use(GFX, a, tr)) L[a] = [];
     return L;
   }
   function kitClutterDone(root, L) {
@@ -8471,6 +8479,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * span / 6);
       const adM = M.adwall0 || (M.adwall0 = F1.R3S.wear.barrier(std({ map: adTexture(0), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
       for (const sx of [-1, 1]) put(sp, adM, at(sx * 0.66, 7.85, (dl + dr) / 2, sx * Math.PI / 2, span, 1.2), false);
+    }
+    // The kit's modelled gantry (js/r3-kit.js, agent B's start_gantry) where it is loaded and the preset is not a low
+    // one: its two columns, the beam and the light cluster, stretched across to the drawn towers' places. Its twenty
+    // lamps (five pods of four) are drawn with the start sequence's own five pod materials (returned as before), so
+    // the sequence lights them as it lit the drawn pods.
+    if (F1.Kit && F1.Kit.use(GFX, 'start_gantry', tr)) {
+      const KG = F1.Kit, a = KG.assets.start_gantry;
+      // (a copy of the asset with only some of its parts, those renamed 'ad' to take a material of the caller's)
+      const sub = (name, keep, asAd) => KG.assets[name] || (KG.assets[name] = Object.assign({}, a, { name, variants: a.variants.map(va => Object.assign({}, va, {
+        geos: [], lods: va.lods.map(r => { const o = {}; for (const p in r) if (keep(p)) o[asAd ? 'ad' : p] = r[p]; return o; }) })) }));
+      const lampP = p => /^start_lamp_\d$/.test(p);
+      const zc = (dl + dr) / 2, sz = (dr - dl) / 19, ry = -h;
+      const it = [{ x: x + Math.sin(ry) * zc, y: tr.z[2], z: y + Math.cos(ry) * zc, h: ry, s: [1, 1, sz] }], o = { far: 2400, lod: [120, 450] };
+      const adM = M.adwall0 || (M.adwall0 = F1.R3S.wear.barrier(std({ map: adTexture(0), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
+      KG.instances(root, sub('start_gantry#shell', p => !lampP(p)).name, it, Object.assign({ adMat: adM }, o));
+      const mats = [];
+      for (let c = 0; c < 5; c++) {
+        const m = std({ color: '#2a0a08', emissive: '#ff2414', emissiveIntensity: 0, roughness: 0.3 });
+        mats.push(m);
+        KG.instances(root, sub('start_gantry#lamp' + (c + 1), p => p === 'start_lamp_' + (c + 1), true).name, it, Object.assign({ adMat: m, cast: false }, o));
+      }
+      return mats;
     }
     box(0.5, 0.35, 6.4, 0, 6.95, 0, M.dark);
     const lamp = new THREE.CylinderGeometry(0.15, 0.15, 0.1, 14); lamp.rotateZ(Math.PI / 2);
