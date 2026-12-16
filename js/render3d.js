@@ -3584,6 +3584,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // floodlight masts: 36 m poles with a lamp bank, every 90 m round a modern venue
       if (style === 'modern') {
         const pole = new Batch(false), bank = new Batch(false), cg = new THREE.CylinderGeometry(0.16, 0.3, 1, 6, 1, true), b = new THREE.BoxGeometry(1, 1, 1);
+        // (the kit's mast, js/r3-kit.js, where it is loaded: its lamp frame (+Z) turned to the track)
+        const KF = F1.Kit && F1.Kit.use(GFX, 'flood_pole', tr) ? F1.Kit : null, kitF = [];
         for (let i = 0, n = 0; i < N; i += Math.round(90 / tr.ds), n++) {
           const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 7), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o, y = Tracks.groundAt(tr, x, z), ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           // (never inside another part of the lap's barriers: one stood in the middle of a run-off)
@@ -3591,13 +3593,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           tr.hash.near(x, z, 70, j => { if (!clr) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) clr = false; });
           if (!clr || W2.decor.some(it => it.type === 'stand' && Math.hypot(it.x - x, it.y - z) < 24)) continue;
           (tr.__masts || (tr.__masts = [])).push([x, z]); // (the crowd keeps a metre and a half off: buildFans)
+          if (KF) { kitF.push({ x, y, z, h: Math.atan2(-sd * tr.nx[i], -sd * tr.ny[i]) }); continue; }
           pole.add(cg, mat(x, y + 18, z, 0, 1, 36, 1));
           // the head as Sakhir's: a frame of four by four lamps, tipped down toward the track
           const head = new THREE.Matrix4().compose(V(x - tr.nx[i] * sd * 0.6, y + 36.8, z - tr.ny[i] * sd * 0.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), 0.35, 'YXZ')), V(1, 1, 1));
           bank.add(b, head.clone().multiply(mat(0, 0, 0, 0, 0.3, 3.6, 4.4)));
           for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) bank.add(b, head.clone().multiply(mat(0.32, -1.32 + r * 0.88, -1.62 + c * 1.08, 0, 0.35, 0.62, 0.8)));
         }
-        add((yield* geoOf(pole)), M.steel, { cast: true }); add((yield* geoOf(bank)), M.steel, { cast: false });
+        if (kitF.length) KF.instances(root, 'flood_pole', kitF, { far: 2400, lod: [120, 450] });
+        if (pole.parts.length) { add((yield* geoOf(pole)), M.steel, { cast: true }); add((yield* geoOf(bank)), M.steel, { cast: false }); }
       }
       // hedgerows: dark field boundaries running off across the open ground
       if (L0hedge(tr)) {
