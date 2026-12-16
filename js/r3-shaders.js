@@ -115,7 +115,7 @@
     uGrassMask: { value: null }, uGrassMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, // strength of the lawn colour variation (debug: larger exaggerates it to inspect the pattern)
   };
   { const t = new THREE.DataTexture(new Uint8Array([128, 0, 0, 0]), 1, 1); t.needsUpdate = true; U.uTurf.value = t; }
-  { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; U.uGrassMask.value = t; }
+  { const t = new THREE.DataTexture(new Uint8Array([255, 0, 255, 255]), 1, 1); t.needsUpdate = true; U.uGrassMask.value = t; U.uGrassMask.def = t; } // (green: the feet of standing things, none)
   // value noise for the lawn: random texels, read with bilinear filtering
   {
     const n = 256, d = new Uint8Array(n * n * 4), r = F1.U.rng(1187);
@@ -494,8 +494,15 @@
           `  float mcr = texture2D(macroMap, vMacroW / uMacP.x).r * 0.6 + texture2D(macroMap, vMacroW / (uMacP.x * 0.21)).g * 0.4;\n` +
           `  diffuseColor.rgb *= mix(1.0 - uMacP.y, 1.0 + uMacP.y, mcr);` +
           (mac.lawn ? '\n  diffuseColor.rgb *= lawnTint(macroMap, vMacroW, cameraPosition) * lawnBreak(map, vMacroW) * lawnFar(vMacroW, vFogWorld, cameraPosition, uSunDir);\n'
-            + '  { float gm = texture2D(uGrassMask, (vMacroW - uGrassMaskB.xy) / uGrassMaskB.zw).r;\n'
-            + '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.8, 0.62), (1.0 - smoothstep(0.15, 0.75, gm)) * 0.55); }\n'
+            + '  { vec4 gmT = texture2D(uGrassMask, (vMacroW - uGrassMaskB.xy) / uGrassMaskB.zw); float gm = gmT.r;\n'
+            + '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.8, 0.62), (1.0 - smoothstep(0.15, 0.75, gm)) * 0.55);\n'
+            // the feet of what stands on the turf (green: 1 on a footprint, 0 three metres out): the mower
+            // keeps clear, so a ragged ring of longer, darker grass with dry stalks in it, and right at the
+            // foot bare, shaded soil where the strimmer, rain splash and feet have worn it
+            + '    float gc = gmT.g, gcn = tfN(vMacroW * 1.7 + 3.3) * 0.6 + tfN(vMacroW * 5.1) * 0.4;\n'
+            + '    float gcR = smoothstep(0.3, 0.6, gc + (gcn - 0.5) * 0.35), gcP = tfN(vMacroW * 0.42 + 9.1) * 0.7 + gcn * 0.3, gcD = smoothstep(0.76, 0.92, gc + (gcP - 0.5) * 0.5) * (0.35 + 0.65 * smoothstep(0.3, 0.55, gcP));\n'
+            + '    diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.72, 0.8, 0.6), vec3(1.0, 0.9, 0.66), smoothstep(0.66, 0.84, gcn)), gcR * 0.7);\n'
+            + '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.13, 0.095) * (0.75 + 0.5 * gcn), gcD * 0.55); }\n'
             + '  diffuseColor.rgb = lawnGrade(diffuseColor.rgb);\n#ifdef USE_FOG\n  float fFar = smoothstep(110.0, 520.0, length(vFogWorld - cameraPosition));\n  if (fFar > 0.001) {\n    vec2 fW = vFogWorld.xz;\n    float fA = textureLod(uFarTex, fW / 1500.0, 2.0).g, fB = textureLod(uFarTex, fW / 530.0 + 0.4, 1.0).g;\n    vec3 fC = mix(diffuseColor.rgb, lawnTune(uFarLawn.rgb) * (0.5 + dot(diffuseColor.rgb, vec3(1.2))), uFarLawn.a);\n    fC *= 0.64 + fA * 0.76 + smoothstep(0.34, 0.16, fB) * 0.08;\n    fC = mix(fC, fC * vec3(1.16, 1.03, 0.72), smoothstep(0.3, 0.6, fB) * uFarLawn.a);\n    fC = mix(fC, fC * vec3(0.56, 0.6, 0.54), smoothstep(0.34, 0.62, fA * 0.65 + fB * 0.5));\n    fC = mix(fC, vec3(0.74, 0.68, 0.46) * (0.9 + fA * 0.3), smoothstep(650.0, 1500.0, length(vFogWorld - cameraPosition)) * uFarLawn.a * 0.6);\n    diffuseColor.rgb = mix(diffuseColor.rgb, fC, fFar);\n  }\n#endif' : ''))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
           `  roughnessFactor = clamp(roughnessFactor * mix(1.0 - uMacP.z, 1.0 + uMacP.z, 1.0 - mcr), 0.04, 1.0);` +
@@ -1013,6 +1020,99 @@
   // between rolls. All of it from noise read in world space; the noise texture's own mip levels
   // blur the finest of it away with distance, so it never sparkles. uv.y runs across the strip,
   // a unit to 2 m.
+  // Run-off ground: gravel traps and sealed run-off. The ribbons carry gtk = (distance along the lap,
+  // lateral offset, the road's half width there, how far out the ribbon's outer edge lies from the
+  // road's edge) and gtx (how much this spot is the outside of a corner exit or a braking zone,
+  // where cars run wide or go straight on). Judged against the Assetto Corsa traps (2026-12-16):
+  // ours were one flat fill of colour. A trap is raked in lines along the lap, its stones lie in
+  // looser and packed drifts, it is dirtier along both edges (the road's dust and rubber on the inside,
+  // the soil and weeds of the verge on the outside), and here and there a pair of ruts runs out from
+  // the road where a car went in and slowed, curving as the car did. Sealed run-off is patched with
+  // asphalt of different ages and carries the black marks of cars that ran wide. Arithmetic noise only
+  // (no texture unit: the ground shaders are close to the sixteen).
+  const GW_NOISE = [
+    'float gwH1(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }',
+    'float gwH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
+    'float gwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwH2(i), gwH2(i + vec2(1.0, 0.0)), f.x), mix(gwH2(i + vec2(0.0, 1.0)), gwH2(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    // ruts: x the rut's floor, y the stones pushed up either side of it. A car's path out from the road:
+    // it leaves at a shallow angle and turns back toward the road as it slows (pairs 1.6 m apart). In
+    // cells of 26 m along the lap, a hash decides whether a car went off there; dens rises at exits.
+    'vec2 gwRuts(float s, float e, float side, float dens, float pw, float wid, float slK, float lK, float bk) {',
+    '  vec2 r = vec2(0.0); float c0 = floor(s / 26.0);',
+    '  for (int q = -2; q <= 0; q++) {',
+    '    float c = c0 + float(q), sd = side * 31.0, h1 = gwH1(c * 1.7 + sd), h2 = gwH1(c * 2.3 + 5.0 + sd), h3 = gwH1(c * 3.1 + 9.0 + sd), h4 = gwH1(c * 4.7 + 2.0 + sd);',
+    '    float on = smoothstep(0.0, 0.08, dens - h1); if (on <= 0.0) continue;',
+    '    float L = (16.0 + 38.0 * h3) * lK, t = s - (c + h2) * 26.0; if (t < 0.0 || t > L) continue;',
+    '    float u = t / L, sl = (0.1 + 0.22 * h4) * slK, e0 = -1.5 + 2.5 * gwH1(c * 5.3 + sd + 1.0);',
+    '    float ec = e0 + sl * t * (1.0 - u * (0.35 + 0.6 * h2) * bk);',
+    '    float fa = on * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.5, 1.0, u)) * (0.55 + 0.45 * gwN(vec2(t * 0.4, c)));',
+    '    float pair = step(0.3, gwH1(c * 6.1 + sd));',
+    '    for (int w = 0; w < 2; w++) { if (w == 1 && pair < 0.5) break;',
+    '      float de = abs(e - ec - float(w) * 1.6 * (h2 > 0.5 ? 1.0 : -1.0));',
+    '      r = max(r, vec2(1.0 - smoothstep(wid * 0.45, wid * 0.55 + pw, de), smoothstep(wid * 0.5, wid * 0.6 + pw, de) * (1.0 - smoothstep(wid * 0.75, wid + pw, de))) * fa); }',
+    '  }',
+    '  return r;',
+    '}'].join('\n');
+  function groundRunWear(m, kind) {
+    const prev = m.userData.patchExtra || null, key = (m.userData.patchKey || '') + '_gw' + kind;
+    m.userData.patchKey = key;
+    m.userData.patchExtra = sh => {
+      sh.vertexShader = 'attribute vec4 gtk; attribute float gtx; varying vec4 vGtk; varying float vGtx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGtk = gtk; vGtx = gtx;');
+      const gravel = kind === 'G';
+      sh.fragmentShader = '#define GW_' + kind + '\nvarying vec4 vGtk; varying float vGtx; float gwRough = 0.0;\n' + GW_NOISE + '\n' + sh.fragmentShader
+        .replace('#include <color_fragment>', ['#include <color_fragment>',
+          '  { vec2 gW = vFogWorld.xz; float gS = vGtk.x, gSide = vGtk.y > 0.0 ? 1.0 : 0.0, gE = abs(vGtk.y) - vGtk.z, gEo = vGtk.w - gE;',
+          '    float gFw = max(fwidth(gE), 1e-4), gL = dot(diffuseColor.rgb, ' + LUM + ');',
+          '    float gM1 = gwN(gW * 0.9), gM2 = gwN(gW * 3.1 + 7.0), gM3 = gwN(gW * 0.16 + 3.0), gM4 = gwN(gW * 0.045 + 11.0);',
+          ...(gravel ? [
+            // stones in drifts: looser, paler heaps and packed, greyer stretches, at metres and tens of metres
+            '    diffuseColor.rgb *= 0.9 + 0.13 * gM1 + 0.07 * gM2;',
+            '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gL) * vec3(1.04, 1.0, 0.93), 0.3);',
+            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.79), smoothstep(0.45, 0.8, gM3 * 0.65 + gM1 * 0.35));',
+            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.82, 0.75), smoothstep(0.58, 0.82, gwN(gW * 0.33 + 17.0) * 0.7 + gM2 * 0.3) * 0.8);',
+            '    diffuseColor.rgb *= mix(vec3(1.06, 1.04, 1.0), vec3(0.9, 0.89, 0.87), gM4);',
+            // the stones' own speckle carried out to where the photo has blurred to its mean
+            '    { float sk = gwN(gW * 9.0) * 0.4 + gwN(gW * 21.0 + 3.0) * 0.35 + 0.125 + (gwN(gW * 47.0 + 8.0) - 0.5) * 0.25 * (1.0 - smoothstep(0.4, 0.9, length(fwidth(gW)) * 47.0)); float sf = smoothstep(0.02, 0.12, fwidth(gW.x * 21.0)) * (1.0 - smoothstep(1.0, 3.0, fwidth(gW.x * 9.0)));',
+            '      diffuseColor.rgb *= 1.0 + (sk - 0.5) * 0.5 * sf; }',
+            // raked in lines along the lap (a tractor's harrow), the lines wavering and worn away in places
+            '    { float rq = gE / 0.34 + (gwN(vec2(gS * 0.04, gE * 0.1)) - 0.5) * 2.0, rw = max(fwidth(rq), 1e-4);',
+            '      float rk = (abs(fract(rq) - 0.5) * 2.0 - 0.5) * (1.0 - smoothstep(0.25, 0.7, rw)) * smoothstep(0.35, 0.65, gwN(vec2(gS * 0.03, gE * 0.05) + 5.0));',
+            '      diffuseColor.rgb *= 1.0 + 0.07 * rk; }',
+            // the inner edge: road dust and rubber blown in, greyer and darker over the first metres
+            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.81), (1.0 - smoothstep(0.0, 3.5 + 2.0 * gM1, gE)) * 0.55);',
+            // the outer edge: soil washed in from the verge, and weeds rooting in it
+            '    { float eo = 1.0 - smoothstep(0.0, 1.0 + 1.4 * gM2, gEo);',
+            '      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.68, 0.56), eo * 0.6);',
+            '      float wd = smoothstep(0.62, 0.8, gwN(gW * 2.3 + 1.0) * 0.6 + gwN(gW * 7.0) * 0.4) * (eo * 0.9 + 0.08 * smoothstep(0.7, 0.9, gM3));',
+            '      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.2, 0.09) * (0.8 + 0.4 * gM2), wd * 0.75); }',
+            // ruts: the floor dark (the damp, finer layer under the stones turned up), stones heaped either side
+            '    { vec2 rr = gwRuts(gS, gE, gSide, 0.15 + 0.6 * vGtx, gFw, 0.42, 2.0, 0.45, 0.15);',
+            '      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.56, 0.5), rr.x * 0.9) * (1.0 - 0.1 * rr.y);',
+            '      gwRough = rr.x; }',
+          ] : [
+            // sealed run-off: laid in sections at different times, a few a shade darker or paler, with straight seams
+            '    { float cL = floor(gS / 33.0), hr = gwH1(cL * 7.1 + gSide * 3.0), h2 = gwH1(cL * 2.9 + gSide), h3 = gwH1(cL * 5.7 + 1.0 + gSide);',
+            '      float sc = (cL + 0.15 + 0.3 * h2) * 33.0, len = 8.0 + 22.0 * h3, e0 = vGtk.w * (0.15 + 0.4 * h2), e1 = e0 + 3.0 + vGtk.w * 0.6 * h3;',
+            '      float sb = (gM2 - 0.5) * 0.8, inR = smoothstep(sc - 0.6, sc + 0.6, gS + sb) * (1.0 - smoothstep(sc + len - 0.6, sc + len + 0.6, gS + sb)) * smoothstep(e0 - 0.4, e0 + 0.4, gE + sb) * (1.0 - smoothstep(e1 - 0.4, e1 + 0.4, gE + sb)) * step(hr, 0.55);',
+            '      diffuseColor.rgb *= mix(1.0, mix(0.92, 1.07, step(0.5, gwH1(cL * 9.3 + gSide))), inR); }',
+            '    diffuseColor.rgb *= (0.93 + 0.08 * gM1 + 0.04 * gM2) * (0.92 + 0.16 * gM4) * (1.0 - 0.07 * smoothstep(0.55, 0.8, gM3));',
+            // rubber dust by the road, pale dust toward the outer edge
+            '    diffuseColor.rgb *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 4.0 + 3.0 * gM1, gE));',
+            '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gL * 1.25 + 0.03) * vec3(1.03, 1.0, 0.95), (1.0 - smoothstep(0.0, 2.5 + 2.5 * gM2, gEo)) * 0.35 * smoothstep(0.35, 0.65, gM3));',
+            // the black marks of cars that ran wide, thinner than ruts, more of them at the exits
+            '    { vec2 rr = gwRuts(gS, gE, gSide, 0.15 + 0.6 * vGtx, gFw, 0.3, 1.0, 1.0, 1.0);',
+            '      vec2 rr2 = gwRuts(gS + 13.0, gE + 0.7, gSide + 2.0, 0.06 + 0.4 * vGtx, gFw, 0.26, 1.5, 0.8, 0.8);',
+            '      diffuseColor.rgb *= (1.0 - 0.6 * max(rr.x, rr2.x * 0.75)) * (1.0 - 0.12 * max(rr.y, rr2.y)); gwRough = -max(rr.x, rr2.x); }',
+            // where cars run wide most, the rubber smeared into a grey-black haze over the first metres
+            '    diffuseColor.rgb *= 1.0 - 0.22 * vGtx * (1.0 - smoothstep(0.0, 3.0 + 6.0 * gM3, gE)) * smoothstep(0.3, 0.7, gwN(vec2(gS * 0.06, gE * 0.25) + 3.0));',
+          ]),
+          '  }'].join('\n'))
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + (gwRough > 0.0 ? -0.08 * gwRough : 0.1 * gwRough), 0.3, 1.0);');
+      if (prev) prev(sh);
+    };
+    m.needsUpdate = true;
+    return m;
+  }
   function astroWear(m) {
     return ext(m, 'astro', sh => {
       sh.fragmentShader = NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', [
@@ -1240,5 +1340,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear } };
+  F1.R3S = { setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

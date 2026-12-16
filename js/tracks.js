@@ -1045,7 +1045,18 @@
     return h;
   }
   // ground height anywhere: the road surface near the circuit, blended out to the terrain
+  // the renderer's gentle undulation of the land out past the barriers (js/render3d.js undGrid), read
+  // bilinearly; 0 where it has none (the simulation never sets it)
+  function undAt(g, x, y) {
+    const u = (x - g.x0) / g.cell, v = (y - g.z0) / g.cell, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= g.nx - 1 || j >= g.nz - 1) return 0;
+    const fu = u - i, fv = v - j, k = j * g.nx + i, h = g.h;
+    return (h[k] * (1 - fu) + h[k + 1] * fu) * (1 - fv) + (h[k + g.nx] * (1 - fu) + h[k + g.nx + 1] * fu) * fv;
+  }
   function groundAt(tr, x, y) {
+    return tr.und ? groundAt0(tr, x, y) + undAt(tr.und, x, y) : groundAt0(tr, x, y);
+  }
+  function groundAt0(tr, x, y) {
     if (tr.H2) return tr.H2(x, y); // an elevation-aware circuit's own cut-and-filled ground
     let best = -1, bd = 1e18;
     tr.hash.near(x, y, 160, i => { const dd = (x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2; if (dd < bd) { bd = dd; best = i; } });

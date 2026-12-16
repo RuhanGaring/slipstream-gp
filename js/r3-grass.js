@@ -155,17 +155,17 @@
   // kerbs, gravel and tarmac run-off, paint, car parks, buildings, barriers) black, in that
   // order (no depth test, so a surface a few centimetres above or below the turf still counts).
   // Trees and boards are left out: grass grows under them. Returns one byte a pixel, rows +z.
-  function surfaceMask(scn, ext, W, H) {
+  function surfaceMask(scn, ext, W, H, hg) {
     const R = scn.renderer, root = scn.root, ground = scn.ground;
     if (!R || !root || !ground) return null;
     const white = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const black = new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-    const saved = [];
+    const saved = []; let tall = null, hT = null;
     root.traverse(o => {
       if (!o.isMesh) return;
       let p = o, cat = null; while (p && !cat) { cat = p.userData && p.userData.cat; p = p.parent; }
       const skip = cat === 'trees' || cat === 'boards' || o.isInstancedMesh || (o.geometry && o.geometry.isInstancedBufferGeometry);
-      saved.push([o, o.material, o.renderOrder, o.visible]);
+      saved.push([o, o.material, o.renderOrder, o.visible, cat]);
       if (skip) { o.visible = false; return; }
       const isGround = o.material === ground, mk = o.material.userData && o.material.userData.maskK;
       // a decal over the lawn (the worn verge) thins the grass under it instead of clearing it
@@ -189,15 +189,36 @@
       // the target's rows run up the screen, which is -z: flip to rows of +z
       out = new Uint8Array(W * H);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out[(H - 1 - y) * W + x] = px[(y * W + x) * 4] > 127 ? 1 : 0;
+      // Then whatever stands on the ground (stands, buildings, the pit complex, tents and cabins, posts,
+      // fences, boards, instanced ones too), alone, and only where it is more than 0.8 m above the
+      // ground's height grid (so the flat surfaces drop out and only standing things are left): the
+      // footprints the turf meets, for the dirt and the uncut grass at their feet (grassMapG's green)
+      if (hg) {
+        hT = heightMap(hg);
+        tall = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+          uniforms: { hT: { value: hT }, hB: { value: new THREE.Vector4(hg.x0 - hg.cell / 2, hg.z0 - hg.cell / 2, hg.nx * hg.cell, hg.nz * hg.cell) } },
+          vertexShader: 'varying vec3 vW;\nvoid main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n  p = instanceMatrix * p;\n#endif\n  vec4 w = modelMatrix * p; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+          fragmentShader: 'uniform sampler2D hT; uniform vec4 hB; varying vec3 vW;\nvoid main() { if (vW.y < texture2D(hT, (vW.xz - hB.xy) / hB.zw).r + 0.8) discard; gl_FragColor = vec4(1.0); }' });
+        // (hidden ones too: what is far from the camera is switched off while the circuit builds)
+        for (const [o, , , , cat] of saved) {
+          const on = cat !== 'trees' && cat !== 'grass' && o.material !== ground && !(o.geometry && o.geometry.isInstancedBufferGeometry) && !o.isSkinnedMesh;
+          o.visible = on; if (on) { o.material = tall; o.renderOrder = 0; }
+        }
+        R.setClearColor(0x000000, 1); R.clear(); R.shadowMap.autoUpdate = false; R.render(sc, cam); R.shadowMap.autoUpdate = sm;
+        R.readRenderTargetPixels(rt, 0, 0, W, H, px);
+        const ob = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ob[(H - 1 - y) * W + x] = px[(y * W + x) * 4] > 127 ? 1 : 0;
+        out.obj = ob;
+      }
     } catch (e) { console.warn('grass surface mask failed', e); out = null; }
     R.setRenderTarget(prev); R.setClearColor(cc, ca); rt.dispose();
     sc.remove(root); if (parent) parent.add(root);
     for (const [o, mat, ro, vis] of saved) { o.material = mat; o.renderOrder = ro; o.visible = vis; }
-    white.dispose(); black.dispose();
+    white.dispose(); black.dispose(); if (tall) tall.dispose(); if (hT) hT.dispose();
     return out;
   }
 
-  function* grassMapG(tr, W2, ext, extra, scn) {
+  function* grassMapG(tr, W2, ext, extra, scn, hg) {
     const W = Math.ceil(ext.w), H = Math.ceil(ext.h);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -262,19 +283,77 @@
     if (W2.water) g.fillRect(0, Z(W2.water.y) - 2, W, H);
     yield 'grass map';
     // and only where the turf ground is what is actually drawn
-    if (scn) {
-      const m = surfaceMask(scn, ext, W, H);
-      if (m) {
-        const img = g.getImageData(0, 0, W, H), d = img.data;
-        for (let k = 0, q = 0; k < m.length; k++, q += 4) if (!m[k]) d[q] = d[q + 1] = d[q + 2] = 0;
-        g.putImageData(img, 0, 0);
-      }
+    const m = scn ? surfaceMask(scn, ext, W, H, hg) : null;
+    yield 'grass map';
+    const cont = yield* contactMap(tr, W2, ext, extra, W, H, m && m.obj);
+    {
+      const img = g.getImageData(0, 0, W, H), d = img.data;
+      for (let k = 0, q = 0; k < W * H; k++, q += 4) { if (m && !m[k]) d[q] = d[q + 1] = d[q + 2] = 0; d[q + 1] = cont[k]; }
+      g.putImageData(img, 0, 0);
     }
     yield 'grass map';
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
     t.flipY = false; // canvas rows run with +z, the same way the shader samples
     return t;
+  }
+
+  // The feet of everything standing on the turf (green channel of the grass map): 1 on a footprint,
+  // falling to 0 three metres out (a chamfer distance, so a post and a grandstand get the same ring).
+  // From the footprints drawn from above (surfaceMask) plus what that misses: the barriers (their faces
+  // are vertical, a line from above) and the venue's buildings, garages and stands as laid out. The
+  // ground and the grass read it for the dirt, the shade and the uncut grass at their feet.
+  function* contactMap(tr, W2, ext, extra, W, H, obj) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), X = x => x - ext.x0, Z = z => z - ext.z0;
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 1.2; g.lineCap = 'round';
+    const N = tr.N;
+    for (const side of [0, 1]) {
+      const sg = side ? 1 : -1; let on = false, px = 0, pz = 0;
+      g.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const k = i % N, b = tr.barr[side][k];
+        if (!(b > 0 && b < 400)) { on = false; continue; }
+        const x = X(tr.x[k] + tr.nx[k] * sg * b), z = Z(tr.y[k] + tr.ny[k] * sg * b);
+        if (on && Math.hypot(x - px, z - pz) > 12) on = false;
+        if (on) g.lineTo(x, z); else g.moveTo(x, z);
+        on = true; px = x; pz = z;
+      }
+      g.stroke();
+    }
+    // (the service roads: their shoulders, where wheels run off onto the verge, worn the same way)
+    if (W2.service) { g.lineWidth = 4.6; g.lineJoin = 'round'; for (const r of W2.service) { g.beginPath(); r.pts.forEach((p, q) => q ? g.lineTo(X(p[0]), Z(p[1])) : g.moveTo(X(p[0]), Z(p[1]))); g.stroke(); } }
+    const rect = (x, z, w, d, h) => { g.save(); g.translate(X(x), Z(z)); g.rotate(h || 0); g.fillRect(-w / 2, -d / 2, w, d); g.restore(); };
+    for (const it of W2.decor) {
+      if (it.type === 'garage') rect(it.x, it.y, it.w, it.d, it.h);
+      else if (it.type === 'building') rect(it.x, it.y, it.w, it.h, 0);
+      else if (it.type === 'venue') rect(it.x, it.y, it.w, it.d, it.h);
+    }
+    for (const it of extra || []) rect(it.x, it.y, it.w, it.d, it.h);
+    yield 'contact map';
+    const src = g.getImageData(0, 0, W, H).data, n = W * H, D = new Float32Array(n);
+    for (let k = 0; k < n; k++) D[k] = src[k * 4] > 100 || (obj && obj[k]) ? 0 : 1e4;
+    // two-pass chamfer (1, 1.414) distance in metres
+    const a = 1, b = Math.SQRT2;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const k = y * W + x; let v = D[k]; if (v === 0) continue;
+      if (x > 0) v = Math.min(v, D[k - 1] + a);
+      if (y > 0) { v = Math.min(v, D[k - W] + a); if (x > 0) v = Math.min(v, D[k - W - 1] + b); if (x < W - 1) v = Math.min(v, D[k - W + 1] + b); }
+      D[k] = v;
+    }
+    yield 'contact map';
+    const out = new Uint8Array(n);
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+      const k = y * W + x; let v = D[k];
+      if (v !== 0) {
+        if (x < W - 1) v = Math.min(v, D[k + 1] + a);
+        if (y < H - 1) { v = Math.min(v, D[k + W] + a); if (x < W - 1) v = Math.min(v, D[k + W + 1] + b); if (x > 0) v = Math.min(v, D[k + W - 1] + b); }
+        D[k] = v;
+      }
+      out[k] = Math.round(255 * Math.max(0, 1 - v / 3));
+    }
+    return out;
   }
 
   // the ground's height grid (the same samples as the terrain mesh) as a half-float texture
@@ -294,7 +373,7 @@
     const pad = 40;
     const ext = { x0: hg.x0 + pad, z0: hg.z0 + pad, w: (hg.nx - 1) * hg.cell - 2 * pad, h: (hg.nz - 1) * hg.cell - 2 * pad };
     const geo = clumpGeometry();
-    const gMask = yield* grassMapG(tr, W2, ext, extra, scn);
+    const gMask = yield* grassMapG(tr, W2, ext, extra, scn, hg);
     yield 'grass';
     const uniforms = {
       uGOrigin: { value: new THREE.Vector2() },
@@ -411,7 +490,9 @@
     '  bool gCull = !gOnScreen(vec3(gWp.x, gH + 0.1, gWp.y), 0.4 * uGSize);',
     '  vGWp = gWp; vGShade = 1.0; vGDeadF = -1.0;',
     '  if (!gCull) {',
-    '  float gDens = clamp((texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw).r - 0.2) / 0.8, 0.0, 1.0);',
+    '  vec4 gMk = texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw); float gDens = clamp((gMk.r - 0.2) / 0.8, 0.0, 1.0);',
+    // (by the feet of posts, walls and stands the mower keeps clear: the grass stands longer and darker there)
+    '  float gCt = smoothstep(0.3, 0.6, gMk.g + (gHash(gBase + 1.3) - 0.5) * 0.25);',
     '  float gDist = distance(gWp, cameraPosition.xz);',
     '  float gKeep = step(0.05, gDens) * step(gHash(gBase + 7.7), gDens) * (1.0 - smoothstep(uGR * (uGSize > 1.0 ? 0.75 : 0.55), uGR, gDist));',
     // the cards start where the modelled blades fade (they cross over between 8 and 12 m)
@@ -421,7 +502,7 @@
     '  float gSc = gKeep * (0.75 + 0.5 * gHash(gBase + 5.3));',
     '  float gA = gHash(gBase + 9.1) * 6.2831;',
     '  transformed.xz = mat2(cos(gA), -sin(gA), sin(gA), cos(gA)) * transformed.xz;',
-    '  transformed *= vec3(gSc * uGSize, gSc * (0.75 + 0.45 * gDens) * (1.0 - 0.4 * gDd), gSc * uGSize);',
+    '  transformed *= vec3(gSc * uGSize, gSc * (0.75 + 0.45 * gDens) * (1.0 - 0.4 * gDd) * (1.0 + 0.7 * gCt), gSc * uGSize);',
     '  transformed.xz += vec2(sin(uGTime * 1.8 + gWp.x * 0.33 + gWp.y * 0.21), cos(uGTime * 1.4 + gWp.y * 0.29)) * 0.012 * transformed.y / 0.08;',
     '  transformed += vec3(gWp.x, gH + 0.02, gWp.y);',
     // the turf takes the ground's own colour: the fragment shader projects the ground photo
@@ -429,7 +510,7 @@
     // and the ground's large-scale macro variation is applied per clump here
     '  vGWp = transformed.xz;',
     '  float gM = textureLod(uGMacro, gWp / 140.0, 0.0).r * 0.6 + textureLod(uGMacro, gWp / 29.4, 0.0).g * 0.4;',
-    '  vGShade = mix(0.93, 1.07, gM) * (0.96 + 0.08 * gHash(gBase + 11.3));',
+    '  vGShade = mix(0.93, 1.07, gM) * (0.96 + 0.08 * gHash(gBase + 11.3)) * (1.0 - 0.2 * gCt);',
     '  }',
   ].join('\n');
   // the modelled blades: placed like the cards (snapped grid, hashed jitter and turn, ground
@@ -442,7 +523,8 @@
     '  bool gCull = !gOnScreen(vec3(gWp.x, gH + 0.06, gWp.y), 0.25);',
     '  vGWp = gWp; vBT = bT; vGView = vec3(0.0, 0.0, 1.0); vGShade = 1.0; vGType = 0.0; vGFl = 0.0; vGDeadF = -1.0;',
     '  if (!gCull) {',
-    '  float gDens = clamp((texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw).r - 0.2) / 0.8, 0.0, 1.0);',
+    '  vec4 gMk = texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw); float gDens = clamp((gMk.r - 0.2) / 0.8, 0.0, 1.0);',
+    '  float gCt = smoothstep(0.3, 0.6, gMk.g + (gHash(gBase + 1.3) - 0.5) * 0.25);',
     '  float gDist = distance(gWp, cameraPosition.xz);',
     '  float gKeep = step(0.05, gDens) * step(gHash(gBase + 7.7) * 0.85, gDens);',
     // blades thin out with distance (all of them within 2.5 m, under half at the far edge); the
@@ -460,7 +542,7 @@
     '  float gRough = step(0.985, gT), gClov = step(gT, 0.04) * step(0.0, gT), gFlow = 0.0;',
     '  vGType = gRough - gClov; vGFl = gFlow * step(0.78, bI) * step(0.85, bT);',
     '  float gTy = mix(1.0, 1.4, gRough) * mix(1.0, 0.6, gClov), gTx = mix(1.0, 1.25, gRough) * mix(1.0, 1.7, gClov);',
-    '  transformed.y *= gSc * (0.8 + 0.35 * gDens) * gTy * (1.0 - 0.45 * gDd); transformed.xz *= max(gSc, 0.001) * gTx;',
+    '  transformed.y *= gSc * (0.8 + 0.35 * gDens) * gTy * (1.0 - 0.45 * gDd) * (1.0 + 0.8 * gCt); transformed.xz *= max(gSc, 0.001) * gTx;',
     // wind: gusts roll across the field, bending the blades over as they pass, with a quicker
     // flutter on top; the bend grows with the square of height up the blade
     '  float gg = gGust(gWp, uGTime);',
@@ -470,7 +552,7 @@
     '  transformed += vec3(gWp.x, gH + 0.005, gWp.y);',
     '  vGWp = transformed.xz; vBT = bT; vGView = transformed - cameraPosition;',
     '  float gM = textureLod(uGMacro, gWp / 140.0, 0.0).r * 0.6 + textureLod(uGMacro, gWp / 29.4, 0.0).g * 0.4;',
-    '  vGShade *= mix(0.95, 1.05, gM) * (0.95 + 0.1 * gHash(gBase + 11.3));',
+    '  vGShade *= mix(0.95, 1.05, gM) * (0.95 + 0.1 * gHash(gBase + 11.3)) * (1.0 - 0.2 * gCt);',
     '  }',
   ].join('\n');
   // anything dropped by the screen check is sent off screen whole

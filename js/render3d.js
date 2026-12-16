@@ -277,6 +277,8 @@
       const bx = tr.x[k] + tr.nx[k] * db, bz = tr.y[k] + tr.ny[k] * db;
       const a = acc.v(ax, y + Tracks.surfZ(tr, k, da), az, 0, 1, 0, ax / uvs, az / uvs, c);
       acc.v(bx, y + Tracks.surfZ(tr, k, db), bz, 0, 1, 0, bx / uvs, bz / uvs, c);
+      // (the run-off's track coordinates, for its wear shader: F1.R3S.wear.ground)
+      if (acc.tk) { const h = tr.hwA[k], s = i * tr.ds, o = Math.max(Math.abs(da), Math.abs(db)) - h, x = acc.tkX ? acc.tkX(k, da + db) : 0; acc.tk.push(s, da, h, o, s, db, h, o); acc.tx.push(x, x); }
       if (prev >= 0) { acc.t(prev, prev + 1, a); acc.t(prev + 1, a + 1, a); }
       prev = a;
     }
@@ -405,6 +407,8 @@
       MATS.pitlane = std({ map: T.asphalt(), color: '#e3e3e6', roughness: 0.82 });
       MATS.gravel = std({ map: T.gravel(), roughness: 1 });
     }
+    // (raked lines, drifts, dirty edges and the odd pair of ruts: the trap's ribbons carry the track coordinates)
+    F1.R3S.wear.ground(MATS.gravel, 'G');
     // (asphalt stays near grey under a low coloured sun: it scatters more sky than the eye expects;
     // uRoadGlare rolls the mirrored sun and sky off to a ceiling where a look asks for it)
     if (ph) {
@@ -2332,6 +2336,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (b.root && b.root.userData.flood) { b.root.userData.flood.tex.dispose(); b.root.userData.flood = null; }
     if (b.roadSky) { b.roadSky.rt.dispose(); b.roadSky = null; }
     const shared = new Set(Object.values(MATS)), mats = new Set(), texs = new Set();
+    if (F1.Kit) for (const m of Object.values(F1.Kit.mats)) shared.add(m); // (the kit's atlases serve every circuit)
     b.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) if (!shared.has(m)) mats.add(m);
@@ -2405,6 +2410,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (built.turf) { F1.R3S.U.uTurf.value = built.turf.tex; F1.R3S.U.uTurfB.value.copy(built.turf.b); }
     if (built.grass && built.grass.userData.parts) { const gu = built.grass.userData.parts[0].material.userData.grass; F1.R3S.U.uGrassMask.value = gu.uGMask.value; F1.R3S.U.uGrassMaskB.value.copy(gu.uGMaskB.value); }
+    // (no grass map here: back to the plain one, no turf cut and no feet; the last circuit's stayed, and its
+    // footprints fell on this one's grass verges)
+    else if (F1.R3S.U.uGrassMask.def) { F1.R3S.U.uGrassMask.value = F1.R3S.U.uGrassMask.def; F1.R3S.U.uGrassMaskB.value.set(0, 0, 1, 1); }
     {
       // turf under a clear sky is lighter and more yellow-green; under cloud, greyer and more olive
       const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel, oc = U.smooth((L0.cloud - 0.42) / 0.3);
@@ -2430,6 +2438,65 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     clearFx();
   }
 
+  // The land past the barriers was perfectly flat or one smooth slope: real ground rolls a little, a
+  // few tens of centimetres over tens of metres (old spoil, drainage, the farmland the circuit was cut
+  // from). A grid (4 m) of that undulation, which Tracks.groundAt adds to the ground everywhere it is
+  // read, so the terrain mesh, the grass and everything set on the ground follow it alike. Zero up to
+  // six metres past the barriers (and the pit lane), easing in over the next thirty, so nothing a car
+  // can reach and no barrier's foot moves; zero under the stands, garages, buildings and car parks
+  // (with a margin), which are laid out flat. Not in a town or on a street circuit.
+  function undGrid(tr, W2) {
+    tr.und = null;
+    if (W2.town || tr.def.style === 'street' || window.__noUnd) return null;
+    const b = W2.bounds, pad = 260, cell = 4, x0 = b.x0 - pad, z0 = b.y0 - pad;
+    const nx = Math.ceil((b.x1 - b.x0 + 2 * pad) / cell) + 1, nz = Math.ceil((b.y1 - b.y0 + 2 * pad) / cell) + 1;
+    if (nx * nz > 1.6e6) return null;
+    const h = new Float32Array(nx * nz), keep = new Float32Array(nx * nz).fill(1), N = tr.N;
+    // (the venue's laid-out footprints, flattened with an 8 m margin, eased over the next 12)
+    const rects = [];
+    for (const it of W2.decor) {
+      const t = it.type;
+      if (t === 'stand') rects.push([it.x, it.y, (it.w || 28) / 2, 13, it.h || 0]);
+      else if (t === 'garage') rects.push([it.x, it.y, it.w / 2, (it.d + 30) / 2, it.h || 0]);
+      else if (t === 'building') rects.push([it.x, it.y, it.w / 2, it.h / 2, 0]);
+      else if (t === 'lot') rects.push([it.x, it.y, it.w / 2, it.h / 2, 0]);
+      else if (t === 'venue') rects.push([it.x, it.y, it.w / 2, it.d / 2, it.h || 0]);
+      else if (t === 'poly' && it.pts && it.pts.length) { let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (const p of it.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); } rects.push([(ax + bx) / 2, (az + bz) / 2, (bx - ax) / 2, (bz - az) / 2, 0]); }
+    }
+    for (const [cx, cz, hx, hz, hh] of rects) {
+      const c = Math.cos(hh), sn = Math.sin(hh), R = Math.hypot(hx, hz) + 20;
+      const i0 = Math.max(0, Math.floor((cx - R - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((cx + R - x0) / cell));
+      const j0 = Math.max(0, Math.floor((cz - R - z0) / cell)), j1 = Math.min(nz - 1, Math.ceil((cz + R - z0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const dx = x0 + i * cell - cx, dz = z0 + j * cell - cz, lx = Math.abs(dx * c + dz * sn) - hx, lz = Math.abs(-dx * sn + dz * c) - hz;
+        const out = Math.hypot(Math.max(lx, 0), Math.max(lz, 0));
+        const k = j * nx + i; keep[k] = Math.min(keep[k], U.smooth((out - 8) / 12));
+      }
+    }
+    // 2D value noise, seeded by the circuit
+    const seed = (tr.def.seed || 7) * 0.618 + (tr.def.id ? tr.def.id.length * 1.37 : 0);
+    const hsh = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453; return v - Math.floor(v); };
+    const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = U.smooth(x - i), fz = U.smooth(z - j); return (hsh(i, j) * (1 - fx) + hsh(i + 1, j) * fx) * (1 - fz) + (hsh(i, j + 1) * (1 - fx) + hsh(i + 1, j + 1) * fx) * fz - 0.5; };
+    const AMP = window.__undAmp != null ? window.__undAmp : 1.6;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (keep[k] <= 0) continue;
+      const x = x0 + i * cell, z = z0 + j * cell;
+      let best = -1, bd = 1e18;
+      const nb = q => { const dd = (x - tr.x[q]) ** 2 + (z - tr.y[q]) ** 2; if (dd < bd) { bd = dd; best = q; } };
+      tr.hash.near(x, z, 60, nb); if (best < 0) tr.hash.near(x, z, 170, nb);
+      let w = 1;
+      if (best >= 0) {
+        const d = (x - tr.x[best]) * tr.nx[best] + (z - tr.y[best]) * tr.ny[best], side = d > 0 ? 1 : 0;
+        const po = tr.pit.off[best], edge = Math.max(tr.barr[side][best], isNaN(po) ? 0 : Math.abs(po) + tr.pit.lane) + 6;
+        w = U.smooth((Math.abs(d) - edge) / 30);
+      }
+      if (w <= 0) continue;
+      // (two scales: a long swell of about 90 m and smaller mounds of about 28 m)
+      h[k] = AMP * w * keep[k] * (1.1 * vn(x / 90, z / 90) + 0.34 * vn(x / 28 + 7.3, z / 28 - 3.1));
+    }
+    return (tr.und = { x0, z0, cell, nx, nz, h });
+  }
+
   function* buildTrackG(tr, W2) {
     const pitOuter = k => pitOuterOf(tr, k);
     const M = materials();
@@ -2447,6 +2514,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       root.add(mesh);
       return mesh;
     };
+    yield 'undulation';
+    undGrid(tr, W2);
     const b = W2.bounds;
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, span = Math.max(b.x1 - b.x0, b.y1 - b.y0);
 
@@ -2837,6 +2906,27 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'run-off';
     {
       const gr = new Acc(), ta = new Acc(), ve = new Acc(), gs = new Acc(), es = new Acc(); // (gs: the strip before a gravel trap, painted green as Monza's)
+      // where cars leave the road: the outside of a corner's exit, and straight on at the outside of
+      // a braking zone (as turfMap's wear), 0..1 per side, for the ruts and marks in the run-off
+      {
+        const exitK = [new Float32Array(N), new Float32Array(N)], kap = tr.kap, Mm = m => Math.max(1, Math.round(m / tr.ds));
+        const cK = v => U.smooth((v - 1 / 450) / (1 / 70 - 1 / 450));
+        for (const s of [0, 1]) {
+          const ins = s ? 1 : -1;
+          for (let q = 0; q < N; q++) {
+            let ex = 0, br = 0;
+            for (let o = Mm(5); o <= Mm(70); o += 2) ex = Math.max(ex, -kap[(q - o + N * 4) % N] * ins);
+            for (let o = Mm(10); o <= Mm(60); o += 2) br = Math.max(br, -kap[(q + o) % N] * ins);
+            exitK[s][q] = Math.min(1, 0.9 * cK(ex) + 0.5 * cK(br));
+          }
+        }
+        for (const a of [gr, ta, gs, es]) { a.tk = []; a.tx = []; a.tkX = (k, dm) => exitK[dm > 0 ? 1 : 0][k]; }
+      }
+      const gtkGeo = function* (a) {
+        const g = yield* geoOf(a);
+        if (g) { g.setAttribute('gtk', new THREE.Float32BufferAttribute(a.tk, 4)); g.setAttribute('gtx', new THREE.Float32BufferAttribute(a.tx, 1)); }
+        return g;
+      };
       // (a town's own streets are drawn 2 cm under the lap's surface, out to the kerbs: the run-off
       // ribbons lay in that same plane, and Mont-Aurele's roadsides flickered between the two. In a
       // town they go under the street, which is what shows there; where no street is, they still do)
@@ -2883,7 +2973,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // warm tan, Suzuka's grey; a generated circuit takes its look's
       { const GT = { kestrel: '#cbc5bd', varenna: '#e2ddd4', hakone: '#c3bfb9', nordwald: '#bebbb6', sierra: '#e0cdb2', bahia: '#d8c4ae', lonestar: '#e0ceb0', ileverte: '#c7c3bc', rimal: '#e3d5bf' }; // (near neutral: the picture's saturation, 1.6, warms any tint to yellow)
         if (M.gravel.color && M.gravel.map) { M.gravel.color.set(GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
-      add((yield* geoOf(gr)), M.gravel);
+      add((yield* gtkGeo(gr)), M.gravel);
       // worn verges: a strip of sandy soil and thinned turf where the grass meets the track or
       // the run-off, 0.25 to 0.8 m wide and broken up toward the grass (a decal over the lawn)
       if (style !== 'street') {
@@ -2953,15 +3043,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (T.has('asphalt')) { tm.color.setRGB(1.75, 2.24, 2.86); F1.R3S.noTile(tm); } // (balanced to neutral: the photo is warm, 66, 60, 54)
         // sealed run-off is dull: a low sun gives it a sheen, not a mirror
         tm.userData.patchKey = 'runoffDull'; tm.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.2;'); };
-        add((yield* geoOf(ta)), tm);
+        F1.R3S.wear.ground(tm, 'P'); // (sections of different ages, dust, the marks of cars that ran wide: the escape roads and the green strip share it)
+        add((yield* gtkGeo(ta)), tm);
         // (an escape road is paved as the run-off is, drawn over the trap: no fighting with it)
         if (es.k) {
           const em = tm.clone(); em.userData = Object.assign({}, tm.userData); em.polygonOffset = true; em.polygonOffsetFactor = -1; em.polygonOffsetUnits = -1;
-          add((yield* geoOf(es)), em);
+          add((yield* gtkGeo(es)), em);
         }
         if (gs.k) {
-          const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData); gm.userData.patchKey = 'runoffDull';
-          add((yield* geoOf(gs)), gm);
+          const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData);
+          add((yield* gtkGeo(gs)), gm);
         }
       }
       add((yield* geoOf(ve)), T.has('grass') ? macro(pbr('grass', 10 / 3.2), 140, 0.1, 0.1, true) : std({ map: T.grass(th.grassA, th.grassB), roughness: 0.97 }));
@@ -3229,6 +3320,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         rect(-1.75, -1.57, -1.0, 1.0, white); rect(1.55, 1.73, -1.0, 1.0, white);
       }
       add((yield* geoOf(pa)), M.paint, { receive: true, order: 1, far: W2.town ? 340 : 0 });
+      yield* pitStainsG(tr, W2, add);
       // chequered start line
       const ck = new Acc();
       const s0 = -0.8, s1 = 0.8;
@@ -3393,6 +3485,51 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (the debris fence's top: 3.6 m on a wall's top; behind armco 3.25 m, 3.7 m in front of the stands; the
       // surveyed permanent circuits' fences top out at 2.7 to 4.1 m, median 3.25 m)
       const fenceH = 3.6, FM = fenceMask(tr, W2), branded = brandedOf(tr);
+      // The modelled barriers (js/r3-kit.js; E:/f1/kit/barriers: armco, concrete, tyre walls, TecPro, debris
+      // fence, crash cushions) where the kit is loaded and the preset is not a low one, else the drawn
+      // builders. Visual only: the same lines, faces and kinds as the drawn ones, each module's track face on
+      // the line the drawn wall's face stood on. The runs are queued here and laid after the side loop.
+      const KB = a => !!(F1.Kit && F1.Kit.use(GFX, a, tr)), kitJobs = [];
+      const kitRun = (asset, i0, i1, df, o = {}) => { if (i1 > i0) kitJobs.push([asset, i0, i1, df, Object.assign({ seed: 17 + kitJobs.length * 7919 + i0 }, o)]); };
+      // (the kit's wall stands 1.10 m, its top 0.30 m deep: a fence on it stands on its top's middle)
+      const kWall = KB('concrete_vertical'), wallTop = kWall ? 1.1 : 1.05;
+      // the sponsors boardRun would print along i0..i1: [from, to, slot] stretches, drawing from rnd exactly as
+      // it does (so the sponsors after it on the lap fall as they did)
+      const boardSlots = (i0, i1, pal, rnd) => {
+        const nb = Math.max(1, Math.round(4 / tr.ds)), out = [];
+        let slot = pal[Math.floor(rnd() * pal.length)], left = 4 + Math.floor(rnd() * 5), a = i0;
+        for (let i = i0; i < i1; i++) {
+          if ((i - i0) % nb === 0 && i > i0 && --left <= 0) {
+            const was = slot;
+            for (let t = 0; t < 6 && slot === was && pal.length > 1; t++) slot = pal[Math.floor(rnd() * pal.length)];
+            left = 4 + Math.floor(rnd() * 5);
+            if (slot !== was) { out.push([a, i, was]); a = i; }
+          }
+        }
+        if (i1 > a) out.push([a, i1, slot]);
+        return out;
+      };
+      // a kit module's print: one sponsor's slot of the hoarding atlas, 3 per cent left out at each end as boardRun does
+      const slotMat = slot => {
+        const key = 'kitAd' + slot;
+        if (M[key]) return M[key];
+        const src = M.adwall, m = src.clone(), t = src.map.clone();
+        m.userData = Object.assign({}, src.userData); delete m.userData.r3s;
+        t.repeat.set(0.94 / 8, 1); t.offset.set((slot + 0.03) / 8, 0); t.needsUpdate = true;
+        m.map = t; m.normalScale.copy(src.normalScale);
+        return (M[key] = m);
+      };
+      const adwallK = k => {
+        const m = M['adwall' + k] || (M['adwall' + k] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
+        m.normalScale.copy(M.adwall.normalScale);
+        return m;
+      };
+      const beltMat = () => { const KP = kerbPal(tr), bc = KP.belt || [KP.kerb[KP.kerb.length - 1], KP.kerb[0]], key = 'belt' + bc.join(''); return M[key] || (M[key] = std({ map: beltTex(bc[0], bc[1]), roughness: 0.82, side: THREE.DoubleSide })); };
+      // a plain concrete run: the scuffed blocks where cars come off the slower corners, plain ones elsewhere
+      const kitConc = (i0, i1, df) => {
+        let a = i0;
+        for (let i = i0 + 1; i <= i1; i++) if (i === i1 || slowNear[mod(i, N)] !== slowNear[mod(a, N)]) { kitRun(slowNear[mod(a, N)] ? 'concrete_vertical_scuff' : 'concrete_vertical', a, i, df); a = i; }
+      };
       // (the stretches of i0..i1 (unwrapped, as runs gives them) where cond holds, each with the sample after it,
       // as runs gives its own)
       const within = (i0, i1, cond) => { const out = []; let a = -1; for (let i = i0; i <= i1 + 1; i++) { const on = i <= i1 && cond(mod(i, N)); if (on && a < 0) a = i; if (!on && a >= 0) { out.push([a, Math.min(i, i1)]); a = -1; } } return out; };
@@ -3409,7 +3546,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // 6 m, with no cables. (from a height y0 over the ground to h; dOf the mesh's offset, signed;
       // posts and cables go in with the other steel posts: a mesh more is more draws in every tile)
       const fcab = new Acc(), fpG = new THREE.CylinderGeometry(0.06, 0.06, 1, 4, 1, true); // (four sides: 4 m apart, a post is a line)
-      const fenceLine = (i0, i1, dOf, y0, h, sg) => {
+      const fenceLine = (i0, i1, dOf, y0, h, sg, kit) => {
+        // (kit: { asset, dOf, lift }: the modelled fence, its posts, cables and mesh in one; the mesh in the
+        // circuit's own fence material)
+        if (kit) { dOf = kit.dOf || dOf; kitRun(kit.asset, i0, i1, dOf, { lift: kit.lift || 0, adMat: fenceMat(M, W2), adCast: false }); }
+        else fenceBody(i0, i1, dOf, y0, h, sg);
+        // sponsors' scrims tied to the fence through the slow corners, where the cameras look
+        // (Sakhir's model hangs 72 of them, Monaco's dozens; ours had none on a fence)
+        for (let i = i0, a = -1; i <= i1 + 1; i++) {
+          const on = i <= i1 && slowNear[mod(i, N)] && (branded || FM.stand[sg > 0 ? 1 : 0][mod(i, N)]); // (a classic circuit's fence carries them only at its stands)
+          if (on && a < 0) a = i;
+          if (!on && a >= 0) { if (i - 1 - a >= 8) boardRun(scrim, tr, a, i - 1, k => dOf(k) - sg * 0.08, y0 + 0.35, y0 + 1.55, 1.2, 0.02, adPal, rnB); a = -1; } // (0.02 thick: a plain back, read from behind the print came out mirrored)
+        }
+      };
+      const fenceBody = (i0, i1, dOf, y0, h, sg) => {
         wallRun(fen, tr, i0, i1, dOf, y0, h, 1.6, 1.6, 0);
         const span = h - y0;
         for (const f of [0.3, 0.65, 0.97]) wallRun(fcab, tr, i0, i1, k => dOf(k) - sg * 0.03, y0 + span * f, y0 + span * f + 0.022, 4, 1, 0);
@@ -3419,13 +3569,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           posts.add(fpG, mat(x, y + y0 + span / 2, z, 0, 0.95, span, 0.95));
           const nx = -tr.nx[k] * sg, nz = -tr.ny[k] * sg, q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(nx * 0.7, 0.71, nz * 0.7));
           posts.add(fpG, new THREE.Matrix4().compose(V(x + nx * 0.39, y + h + 0.39, z + nz * 0.39), q, V(0.8, 1.1, 0.8)));
-        }
-        // sponsors' scrims tied to the fence through the slow corners, where the cameras look
-        // (Sakhir's model hangs 72 of them, Monaco's dozens; ours had none on a fence)
-        for (let i = i0, a = -1; i <= i1 + 1; i++) {
-          const on = i <= i1 && slowNear[mod(i, N)] && (branded || FM.stand[sg > 0 ? 1 : 0][mod(i, N)]); // (a classic circuit's fence carries them only at its stands)
-          if (on && a < 0) a = i;
-          if (!on && a >= 0) { if (i - 1 - a >= 8) boardRun(scrim, tr, a, i - 1, k => dOf(k) - sg * 0.08, y0 + 0.35, y0 + 1.55, 1.2, 0.02, adPal, rnB); a = -1; } // (0.02 thick: a plain back, read from behind the print came out mirrored)
         }
       };
       const slowNear = new Uint8Array(N), scrim = new Acc();
@@ -3442,9 +3585,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const off = k => (unit && unit[k]) || (abs && abs[k] > 0);
         // (three W-beams, six ribs, no posts on the road side; near white in the sun)
         if (unit) for (const [i0, i1] of runs(N, k => !skip(k) && unit[k])) {
+          if (KB('armco_triple')) { kitRun('armco_triple', i0, i1, k => d(k) + sg * 0.06); continue; }
           for (const y of [0.04, 0.38, 0.72]) wallRun(armW, tr, i0, i1, k => d(k) + sg * 0.06, y, y + 0.31, 4, 0.53, 0);
         }
-        if (abs) for (const v of [1, 2]) for (const [i0, i1] of runs(N, k => !skip(k) && abs[k] === v && !unit[k])) wallRun(v === 1 ? orn : nose, tr, i0, i1, k => d(k) - sg * 0.05, -0.07, 1.05, v === 1 ? 2.4 : 2.6, 1.12, 0.55, undefined, true);
+        // (the absorbers at the gate mouths: the kit's crash cushion, stretched to the run, in both kinds' place)
+        if (abs) for (const v of [1, 2]) for (const [i0, i1] of runs(N, k => !skip(k) && abs[k] === v && !unit[k])) {
+          if (KB('crash_cushion')) kitRun('crash_cushion', i0, i1, k => d(k) - sg * 0.05);
+          else wallRun(v === 1 ? orn : nose, tr, i0, i1, k => d(k) - sg * 0.05, -0.07, 1.05, v === 1 ? 2.4 : 2.6, 1.12, 0.55, undefined, true);
+        }
         // upper tier: a second row of boards standing on the first, at a few places
         if (Tg2) for (let t = 0; t < 3; t++) {
           const i = Math.floor(rnA() * N), n = Math.round((40 + rnA() * 60) / tr.ds);
@@ -3454,28 +3602,33 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const [i0, i1] of runs(N, k => !skip(k) && isConc(k) && !off(k))) {
           if (adRuns && style !== 'park') {
             for (let i = i0; i < i1;) {
-              const j = Math.min(i1, i + Math.round((150 + rnA() * 200) / tr.ds)), bare = false, acc = adRuns[Math.floor(rnA() * 8)];
-              wallRun(acc, tr, i, j, d, -0.07, 1.05, bare ? 8 : 4.4, 1.12, 0.55, undefined, true);
+              const j = Math.min(i1, i + Math.round((150 + rnA() * 200) / tr.ds)), bare = false, ai = Math.floor(rnA() * 8), acc = adRuns[ai];
+              if (KB('concrete_vertical_ad')) kitRun('concrete_vertical_ad', i, j, d, { adMat: adwallK(ai) });
+              else wallRun(acc, tr, i, j, d, -0.07, 1.05, bare ? 8 : 4.4, 1.12, 0.55, undefined, true);
               i = j;
             }
           } else if (style === 'modern') {
             const tec = dress && dress.tec[side];
             for (let i = i0; i < i1;) {
               // (TecPro where the run-off ends at an impact zone, its face where the wall's face is: barrierFace in js/race.js)
-              if (tec && tec[mod(i, N)]) { let j = i; while (j < i1 && tec[mod(j, N)]) j++; wallRun(tp, tr, i, j, d, -0.07, 1.2, 3, 1.27, 0.6, undefined, true); i = j; continue; }
+              if (tec && tec[mod(i, N)]) { let j = i; while (j < i1 && tec[mod(j, N)]) j++; if (KB('tecpro')) kitRun('tecpro', i, j, d); else wallRun(tp, tr, i, j, d, -0.07, 1.2, 3, 1.27, 0.6, undefined, true); i = j; continue; }
               let j = Math.min(i1, i + Math.round((90 + rnA() * 140) / tr.ds));
               if (tec) for (let q = i + 1; q < j; q++) if (tec[mod(q, N)]) { j = q; break; }
               // (printed walls on a branded circuit only; a classic one leaves its concrete nearly bare, as Sakhir)
               const bought = mainStraight(i) || rnA() < (branded ? 0.34 : 0.06);
-              if (bought) boardRun(ad, tr, i, j, d, -0.07, 1.05, 1.12, 0.55, adPal, rnB); else wallRun(conc, tr, i, j, d, -0.07, 1.05, 8, 1.12, 0.55);
+              if (bought && KB('concrete_vertical_ad')) for (const [a, b, sl] of boardSlots(i, j, adPal, rnB)) kitRun('concrete_vertical_ad', a, b, d, { adMat: slotMat(sl) });
+              else if (bought) boardRun(ad, tr, i, j, d, -0.07, 1.05, 1.12, 0.55, adPal, rnB);
+              else if (kWall) kitConc(i, j, d);
+              else wallRun(conc, tr, i, j, d, -0.07, 1.05, 8, 1.12, 0.55);
               i = j;
             }
-          } else if (style === 'park') wallRun(conc, tr, i0, i1, d, -0.07, 1.05, 8, 1.12, 0.55);
+          } else if (style === 'park') { if (kWall) kitConc(i0, i1, d); else wallRun(conc, tr, i0, i1, d, -0.07, 1.05, 8, 1.12, 0.55); }
+          else if (KB('concrete_vertical_ad')) for (const [a, b, sl] of boardSlots(i0, i1, adPal, rnB)) kitRun('concrete_vertical_ad', a, b, d, { adMat: slotMat(sl) });
           else boardRun(ad, tr, i0, i1, d, -0.07, 1.05, 1.12, 0.55, adPal, rnB);
           // (the fence on the wall's top only where fenceMask fences this side)
           const fw = Tg2 ? [] : within(i0, i1, k => fOn[k]);
           for (const [i0, i1] of fw) {
-            fenceLine(i0, i1, k => d(k) + sg * 0.45, 1.05, fenceH, sg);
+            fenceLine(i0, i1, k => d(k) + sg * 0.45, 1.05, fenceH, sg, KB('debris_fence_25') && { asset: 'debris_fence_25', dOf: k => d(k) + sg * (kWall ? 0.15 : 0.45), lift: wallTop });
           }
         }
         if (Tg2) {
@@ -3488,6 +3641,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const TU = W2.town && W2.town.tunnel, inTun = k => !!TU && mod(k - TU.i0 + 4, N) <= TU.i1 - TU.i0 + 8;
           for (const [i0, i1] of runs(N, k => !skip(k) && fast[k] && !unit[k] && !inTun(k))) {
             if (i1 - i0 < Math.round(15 / tr.ds)) continue;
+            if (KB('debris_fence_30')) { kitRun('debris_fence_30', i0, i1, k => d(k) + sg * (kWall ? 0.15 : 0.45), { lift: wallTop, adMat: fenceMat(M, W2), adCast: false }); continue; }
             wallRun(fen, tr, i0, i1, k => d(k) + sg * 0.45, 1.05, fh, 1.6, 1.6, 0);
             for (const y of [1.5, 2.2, 2.9, 3.6]) wallRun(cab, tr, i0, i1, k => d(k) + sg * 0.42, y, y + 0.022, 4, 1, 0);
             for (let i = i0; i <= i1; i += pitch) {
@@ -3502,11 +3656,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (style === 'park') {
           // (behind a tyre wall that is not at a gravel trap (tyreZones) the armco stands 0.95 m further back, the tyres'
           // face where the barrier's face is, and eases back to its line over 8 m past the tyres' ends)
-          const aOff = new Float32Array(N), dw = d;
+          const aOff = new Float32Array(N), dw = d, kArm = KB('armco_double'), armRuns = [], covered = new Set();
           { const r = Math.max(1, Math.round(8 / tr.ds)); for (let k = 0; k < N; k++) if (TZ[k]) for (let q = -r; q <= r; q++) { const j = mod(k + q, N); aOff[j] = Math.max(aOff[j], 0.95 * (1 - Math.abs(q) / (r + 1))); } for (let k = 0; k < N; k++) if (TZ[k]) aOff[k] = 0.95; }
           {
             const d = k => dw(k) + sg * aOff[k];
             for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k))) {
+              if (kArm) { armRuns.push([i0, i1, d]); continue; }
               wallRun(arm, tr, i0, i1, d, 0.42, 0.95, 4, 0.53, 0);
               for (let i = i0; i <= i1; i += 2) { const k = mod(i, N), dd = d(k) + sg * 0.12; posts.add(postG, mat(tr.x[k] + tr.nx[k] * dd, Tracks.surfZ(tr, k, dd) + 0.45, tr.y[k] + tr.ny[k] * dd, 0, 1, 0.95, 1)); }
             }
@@ -3523,12 +3678,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
           if (branded) for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && tr.runT[side][k] !== SURF.GRAVEL && !aOff[k] && AZ.cover[side][k])) {
             if (i1 - i0 < 6) continue;
+            // (the kit's rail carries the cover as its own banner, the sponsor's slot printed on it)
+            if (kArm && KB('armco_double_ad')) { for (const [a, b, sl] of boardSlots(i0, i1, adPal, rnB)) kitRun('armco_double_ad', a, b, d, { adMat: slotMat(sl) }); for (let i = i0; i < i1; i++) covered.add(i); continue; }
             boardRun(hoard, tr, i0, i1, k => d(k) - sg * 0.03, 0.42, 0.95, 0.53, 0, adPal, rnB); // (the rail's cover, on its face)
+          }
+          // the plain rail along the rest of each armco run (a segment i..i+1 is covered by the run that starts it)
+          for (const [r0, r1, df] of armRuns) {
+            let a = -1;
+            for (let i = r0; i <= r1; i++) {
+              const cov = i < r1 && (covered.has(i) || covered.has(i - N) || covered.has(i + N));
+              if (!cov && a < 0) a = i;
+              if ((cov || i === r1) && a >= 0) { kitRun('armco_double', a, i, df); a = -1; }
+            }
           }
           // The debris fence 1.5 m behind the armco where fenceMask fences this side (0.54 of the barrier, in runs
           // of about 300 m), 3.25 m high, 3.7 m in front of the stands. It stood all round the lap, 3.6 to 4.2 m.
           for (const hi of [0, 1]) for (const [i0, i1] of runs(N, k => !skip(k) && !isConc(k) && fOn[k] && fSt[k] === hi)) {
-            fenceLine(i0, i1, k => d(k) + sg * 1.5, 0, hi ? 3.7 : 3.25, sg);
+            const fa = hi ? 'debris_fence_37' : 'debris_fence_33';
+            fenceLine(i0, i1, k => d(k) + sg * 1.5, 0, hi ? 3.7 : 3.25, sg, KB(fa) && { asset: fa });
           }
         }
         // Tyre walls: at gravel traps (their face 0.5 m inside the barrier line, as js/race.js barrierFace has it)
@@ -3539,6 +3706,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const rtw = U.rng(circHash(tr) * 7 + 31 + side);
         const tyreWall = (i0, i1, df) => {
           const H = 1.6 + rtw() * 0.3, band = rtw() < 0.34;
+          // (the kit's belted wall, 1.70 m; a banded belt in the circuit's own belt print)
+          if (KB(band ? 'tyre_wall_belted_ad' : 'tyre_wall_belted')) { kitRun(band ? 'tyre_wall_belted_ad' : 'tyre_wall_belted', i0, i1, df, band ? { adMat: beltMat() } : {}); return; }
           wallRun(tyr, tr, i0, i1, df, -0.05, H, 4, 1.0, 0.9);
           wallRun(belt, tr, i0, i1, k => df(k) - sg * 0.03, -0.02, H - 0.05, 3, band ? H - 0.03 : (H - 0.03) / 0.8, 0); // its belt
         };
@@ -3546,17 +3715,34 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const [i0, i1] of runs(N, k => !skip(k) && TZ[k] && tr.runT[side][k] !== SURF.GRAVEL)) if (i1 - i0 >= 4) tyreWall(i0, i1, k => sg * (tr.barr[side][k] + 0.4));
       }
       // pit wall with fence
+      // (the kit's pit wall, js/r3-kit.js, where it is loaded: its concrete pours, cap and the fence's leaning posts and
+      // cables, the sponsors a thin board on its face, the drawn fence mesh kept between its posts)
+      const KW = F1.Kit && F1.Kit.use(GFX, 'pit_wall', tr) ? F1.Kit : null;
       for (const [i0, i1] of runs(N, k => !isNaN(pit.wall[k]))) {
         const d = k => pit.side * (pit.wall[k] + 0.1);
+        if (KW) {
+          yield* KW.trackRunG(root, 'pit_wall', tr, i0, i1 - 1, d, { seed: 31 + i0 });
+          const db = k => d(k) - pit.side * 0.025;
+          if (adRuns) wallRun(adRuns[0], tr, i0, i1 - 1, db, -0.02, 0.98, 4.4, 1.0, 0.02); else boardRun(ad, tr, i0, i1 - 1, db, -0.02, 0.98, 1.0, 0.02, [adPal[0]], rnB, true);
+          wallRun(fen, tr, i0, i1 - 1, k => d(k) + pit.side * 0.285, 1.13, 3.4, 1.6, 1.6, 0);
+          continue;
+        }
         if (adRuns) wallRun(adRuns[0], tr, i0, i1 - 1, d, -0.07, 1.1, 4.4, 1.12, 0.6); else boardRun(ad, tr, i0, i1 - 1, d, -0.07, 1.1, 1.12, 0.6, [adPal[0]], rnB, true);
-        wallRun(fen, tr, i0, i1 - 1, k => d(k) + pit.side * 0.3, 1.1, 3.6, 1.6, 1.6, 0);
+        if (KB('debris_fence_25') && i1 - 1 > i0) kitRun('debris_fence_25', i0, i1 - 1, k => d(k) + pit.side * 0.3, { lift: 1.1, adMat: fenceMat(M, W2), adCast: false });
+        else wallRun(fen, tr, i0, i1 - 1, k => d(k) + pit.side * 0.3, 1.1, 3.6, 1.6, 1.6, 0);
+      }
+      // the kit's runs, bent along their lines on the GPU (js/r3-kit.js runG)
+      for (const [asset, i0, i1, df, o] of kitJobs) {
+        const pts = F1.Kit.trackPts(tr, i0, i1, df);
+        if (o.lift) for (const p of pts) p.y += o.lift;
+        yield* F1.Kit.runG(root, asset, pts, o);
       }
       add((yield* geoOf(conc)), M.concrete, { cast: true }); add((yield* geoOf(ad)), M.adwall, { cast: true }); add((yield* geoOf(hoard)), M.adwall, { cast: true });
-      if (adRuns) adRuns.forEach((a, k) => { if (!a.k) return; const m = M['adwall' + k] || (M['adwall' + k] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); m.normalScale.copy(M.adwall.normalScale); add(a.geo(), m, { cast: true }); });
+      if (adRuns) adRuns.forEach((a, k) => { if (!a.k) return; add(a.geo(), adwallK(k), { cast: true }); });
       add((yield* geoOf(arm)), M.armco, { cast: true }); add((yield* geoOf(tyr)), M.tyres, { cast: true });
       // (the band along its top in the circuit's own colours, as its kerbs: red and yellow at Spa,
       // blue and white at the Red Bull Ring, red and white at most)
-      if (belt.k) { const KP = kerbPal(tr), bc = KP.belt || [KP.kerb[KP.kerb.length - 1], KP.kerb[0]], key = 'belt' + bc.join(''); add((yield* geoOf(belt)), M[key] || (M[key] = std({ map: beltTex(bc[0], bc[1]), roughness: 0.82, side: THREE.DoubleSide })), { cast: true }); }
+      if (belt.k) add((yield* geoOf(belt)), beltMat(), { cast: true });
       if (tp.k) add((yield* geoOf(tp)), M.tecpro || (M.tecpro = std({ map: tecproTex(), roughness: 0.55, side: THREE.DoubleSide })), { cast: true });
       if (armW.k) add((yield* geoOf(armW)), M.railW || (M.railW = std({ color: '#cfd4d2', roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide, normalMap: T.corrugation() })), { cast: true });
       if (orn.k) add((yield* geoOf(orn)), M.orangeEnd || (M.orangeEnd = std({ map: absorberTex(), roughness: 0.7, side: THREE.DoubleSide })), { cast: true });
@@ -3570,6 +3756,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // floodlight masts: 36 m poles with a lamp bank, every 90 m round a modern venue
       if (style === 'modern') {
         const pole = new Batch(false), bank = new Batch(false), cg = new THREE.CylinderGeometry(0.16, 0.3, 1, 6, 1, true), b = new THREE.BoxGeometry(1, 1, 1);
+        // (the kit's mast, js/r3-kit.js, where it is loaded: its lamp frame (+Z) turned to the track)
+        const KF = F1.Kit && F1.Kit.use(GFX, 'flood_pole', tr) ? F1.Kit : null, kitF = [];
         for (let i = 0, n = 0; i < N; i += Math.round(90 / tr.ds), n++) {
           const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 7), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o, y = Tracks.groundAt(tr, x, z), ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           // (never inside another part of the lap's barriers: one stood in the middle of a run-off)
@@ -3577,13 +3765,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           tr.hash.near(x, z, 70, j => { if (!clr) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) clr = false; });
           if (!clr || W2.decor.some(it => it.type === 'stand' && Math.hypot(it.x - x, it.y - z) < 24)) continue;
           (tr.__masts || (tr.__masts = [])).push([x, z]); // (the crowd keeps a metre and a half off: buildFans)
+          if (KF) { kitF.push({ x, y, z, h: Math.atan2(-sd * tr.nx[i], -sd * tr.ny[i]) }); continue; }
           pole.add(cg, mat(x, y + 18, z, 0, 1, 36, 1));
           // the head as Sakhir's: a frame of four by four lamps, tipped down toward the track
           const head = new THREE.Matrix4().compose(V(x - tr.nx[i] * sd * 0.6, y + 36.8, z - tr.ny[i] * sd * 0.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), 0.35, 'YXZ')), V(1, 1, 1));
           bank.add(b, head.clone().multiply(mat(0, 0, 0, 0, 0.3, 3.6, 4.4)));
           for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) bank.add(b, head.clone().multiply(mat(0.32, -1.32 + r * 0.88, -1.62 + c * 1.08, 0, 0.35, 0.62, 0.8)));
         }
-        add((yield* geoOf(pole)), M.steel, { cast: true }); add((yield* geoOf(bank)), M.steel, { cast: false });
+        if (kitF.length) KF.instances(root, 'flood_pole', kitF, { far: 2400, lod: [120, 450] });
+        if (pole.parts.length) { add((yield* geoOf(pole)), M.steel, { cast: true }); add((yield* geoOf(bank)), M.steel, { cast: false }); }
       }
       // hedgerows: dark field boundaries running off across the open ground
       if (L0hedge(tr)) {
@@ -3643,7 +3833,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ML.cranes.forEach((C, k) => { C.n = 11 + k * 3; (C.tall ? tallCrane : truckCrane)(mp, b, tr, C, CX); });
         // the TV camera towers, and the service vehicles and marshals' tents by the posts
         for (const C of ML.cams) camTower(mp, b, tr, C);
-        for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C); else svcVan(mp, b, tr, C, CX);
+        // (the kit's modelled gazebo, cabin and recovery truck, js/r3-kit.js, where loaded and the preset is not a low one:
+        // same places and headings, the drawn builders otherwise)
+        const KL = kitClutter(tr);
+        for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C, KL); else svcVan(mp, b, tr, C, CX, KL);
+        kitClutterDone(root, KL);
         // the cranes' amber beacons, turning (a flash about once a second, each its own phase), and fleet boards
         if (CX.bea.length) { const bb = new Batch(false); for (const p of CX.bea) bb.add(b, mat(p.x, p.y, p.z, 0, 0.16, 0.16, 0.16)); add((yield* geoOf(bb)), beaconMat(), { cast: false, far: 500 }); }
         if (CX.lab.length) {
@@ -3704,6 +3898,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (the photo is the track's own asphalt, which its shader lifts by the road gain and greys: here
       // it was the raw photo, near black; this gain brings it to the track's grey, a little darker)
       if (M.service.map && !M.service.userData.lift) { M.service.userData.lift = 1; M.service.color.setRGB(6.0, 7.2, 6.6); }
+      // (worn as a service road is: the two wheel tracks darker and polished, a paler, dustier crown
+      // between them, the edges crumbling into soil, patches relaid over the years)
+      if (!M.service.userData.svWear) {
+        M.service.userData.svWear = 1;
+        const prev = M.service.userData.patchExtra || null;
+        M.service.userData.patchKey = (M.service.userData.patchKey || '') + '_svw';
+        M.service.userData.patchExtra = sh => {
+          sh.vertexShader = 'varying vec2 vSvUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSvUv = uv;');
+          sh.fragmentShader = 'varying vec2 vSvUv;\nfloat svH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat svN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(svH(i), svH(i + vec2(1.0, 0.0)), f.x), mix(svH(i + vec2(0.0, 1.0)), svH(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + sh.fragmentShader
+            .replace('#include <color_fragment>', ['#include <color_fragment>',
+              '  { diffuseColor.rgb *= 0.84; float sa = vSvUv.y / 0.66 - 1.0, sl = vSvUv.x * 3.5, sn = svN(vec2(sl * 0.35, sa * 2.0)), sm = svN(vec2(sl * 0.06, 3.0 + sa));',
+              '    float wt = 1.0 - smoothstep(0.1, 0.24, abs(abs(sa) - 0.42 + (sm - 0.5) * 0.12));',
+              '    diffuseColor.rgb *= 1.0 - 0.16 * wt * (0.6 + 0.4 * sn);',
+              '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333)) * 1.12) * vec3(1.04, 1.0, 0.92), (1.0 - smoothstep(0.0, 0.22, abs(sa))) * 0.35 * smoothstep(0.35, 0.7, sm));',
+              '    float pc = floor(sl / 9.0), ph = svH(vec2(pc, 7.0));',
+              '    diffuseColor.rgb *= 1.0 - 0.1 * step(0.7, ph) * step(fract(sl / 9.0), 0.25 + 0.6 * svH(vec2(pc, 3.0)));',
+              '    float ed = smoothstep(0.78, 0.98, abs(sa) + (svN(vec2(sl * 1.3, sa * 3.0)) - 0.5) * 0.25);',
+              '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.12) * (0.8 + 0.4 * sn), ed * 0.85); }'].join('\n'));
+          if (prev) prev(sh);
+        };
+        M.service.needsUpdate = true;
+      }
       add((yield* geoOf(sr)), M.service, { receive: true, far: 900 });
     }
 
@@ -3721,6 +3937,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const G = W2.decor.filter(it => it.type === 'garage');
       const H = 5.8, D = 9, OH = 4.6, RD = 6.2, f = pit.side > 0 ? -1 : 1; // f: local z of the face that looks onto the pit lane
       const dim = (c, k) => { const q = col(c); return q.multiplyScalar(k); };
+      // The kit's modelled pit building (E:/f1/kit/pit, js/r3-kit.js) where it is loaded and the preset is not a low
+      // one: a 14 m bay module (open for the teams, shutters down for the support series' garages), stretched to each
+      // garage's width, an end block at each end of the row, the team stands on the pit wall. The drawn shell below
+      // stays for the low presets. Modern circuits get the glass and steel building, the others glass or concrete by seed.
+      const kst = style === 'modern' || ((tr.def.seed | 0) % 2) ? 'modern' : 'concrete';
+      const KP = F1.Kit && F1.Kit.use(GFX, 'garage_' + kst + '_open', tr) ? F1.Kit : null;
+      const kitBays = { open: [], closed: [], endL: [], endR: [], stand: [] }, KW = 14;
+      // (a bay at garage it, W wide: the module's origin, its heading and its +X in the world)
+      const kitBay = (it, W, gy, list) => {
+        const c = Math.cos(it.h), s = Math.sin(it.h), lx = -f * W / 2, lz = f * D / 2;
+        const b = { x: it.x + lx * c - lz * s, y: gy, z: it.y + lx * s + lz * c, h: -it.h + (f < 0 ? Math.PI : 0), s: [W / KW, 1, 1], ax: f * c, az: f * s, W, sAt: it.sAt };
+        list.push(b);
+        return b;
+      };
       // A real pit building is far longer than its ten teams' garages: a single block of about 450 m
       // (268 to 639 m at 12 permanent F1 circuits; the study, R3.2), the rest support series' garages,
       // the FIA's and the tyre supplier's, their shutters down, the same glass floor of suites above.
@@ -3742,6 +3972,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         for (const it of slots) {
           const W = WS + 0.15, OW = 12.4, pw = (W - OW) / 2, gy = Tracks.groundAt(tr, it.x, it.y);
+          if (KP) { kitBay(it, W, gy, kitBays.closed); continue; }
           const B = new THREE.Matrix4().compose(V(it.x, gy, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -it.h, 0)), V(1, 1, 1));
           const at = m => B.clone().multiply(m), u = v => f * v;
           for (const sx of [-1, 1]) shell.add(facadeBox(pw, H + 1, D, 7, 6.8), at(mat(sx * (OW / 2 + pw / 2), (H - 1) / 2, 0)));
@@ -3765,6 +3996,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const OW = Math.min(12.4, W - 2.6), pw = (W - OW) / 2, gy = Tracks.groundAt(tr, it.x, it.y);
         const B = new THREE.Matrix4().compose(V(it.x, gy, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -it.h, 0)), V(1, 1, 1));
         const at = m => B.clone().multiply(m), u = v => f * v, face = f > 0 ? 0 : Math.PI;
+        if (KP) kitBay(it, W, gy, kitBays.open).c = col(it.team.base);
+        if (!KP) {
         // the shell: two piers, the lintel over the door, the block behind the garage, the roof
         for (const sx of [-1, 1]) shell.add(facadeBox(pw, H + 1, D, 7, 6.8), at(mat(sx * (OW / 2 + pw / 2), (H - 1) / 2, 0)));
         shell.add(facadeBox(OW, H - OH, D, 7, 6.8), at(mat(0, (OH + H) / 2, 0)));
@@ -3776,12 +4009,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const sx of [-1, 1]) sideW.add(pl, at(mat(sx * (OW / 2 - 0.01), OH / 2, u(D / 2 - RD / 2), -sx * Math.PI / 2, RD, OH, 1)));
         ceil.add(pl, at(mat(0, OH - 0.01, u(D / 2 - RD / 2), 0, OW, RD, 1, Math.PI / 2)));
         paint.add(box, at(mat(0, OH - 0.45, u(D / 2 - RD + 0.04), 0, OW, 0.55, 0.05)), col(it.team.base));
+        }
         // the team's name band on the lintel, its accent under it
-        paint.add(box, at(mat(0, (OH + H) / 2 + 0.05, u(D / 2 + 0.06), 0, W - 0.1, H - OH - 0.35, 0.12)), col(it.team.base));
-        paint.add(box, at(mat(0, OH + 0.12, u(D / 2 + 0.07), 0, W - 0.1, 0.16, 0.13)), col(it.team.accent));
+        if (!KP) {
+          paint.add(box, at(mat(0, (OH + H) / 2 + 0.05, u(D / 2 + 0.06), 0, W - 0.1, H - OH - 0.35, 0.12)), col(it.team.base));
+          paint.add(box, at(mat(0, OH + 0.12, u(D / 2 + 0.07), 0, W - 0.1, 0.16, 0.13)), col(it.team.accent));
+        }
         // a floor of glass above (the suites), set back a metre, and the canopy over the lane
-        glass.add(facadeBox(W, 3.4, D - 1.2, 1, 1), at(mat(0, H + 1.7, u(-0.6))));
-        canopy.add(box, at(mat(0, H - 0.05, u(D / 2 + 1.1), 0, W, 0.22, 2.2)));
+        if (!KP) {
+          glass.add(facadeBox(W, 3.4, D - 1.2, 1, 1), at(mat(0, H + 1.7, u(-0.6))));
+          canopy.add(box, at(mat(0, H - 0.05, u(D / 2 + 1.1), 0, W, 0.22, 2.2)));
+        }
         // tyres in their blankets, stacks of three at each side of the door (the rubber shows between)
         for (const sx of [-1, 1]) for (const dz of [0.9, 1.7]) {
           const tx = sx * (OW / 2 - 0.65), tzz = u(D / 2 - dz);
@@ -3789,11 +4027,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (let j = 0; j < 3; j++) kit.add(tyre, at(mat(tx, 0.17 + j * 0.32, tzz, 0, 1, 0.27, 1)), dim(it.team.base, 0.85));
         }
         // the team's colour along the garage's walls, and its tool trolleys and a parts bench inside
-        for (const sx of [-1, 1]) {
+        if (!KP) for (const sx of [-1, 1]) {
           paint.add(box, at(mat(sx * (OW / 2 - 0.04), 0.55, u(D / 2 - RD / 2), 0, 0.05, 1.1, RD - 0.2)), dim(it.team.base, 0.9));
           for (let q = 0; q < 3; q++) kit.add(box, at(mat(sx * (OW / 2 - 0.5), 0.5, u(D / 2 - RD + 1.2 + q * 1.35), 0, 0.75, 1.0, 1.15)), q === 1 ? col(it.team.accent) : col('#3a3d42'));
         }
-        kit.add(box, at(mat(0, 0.45, u(D / 2 - RD + 0.55), 0, OW * 0.6, 0.9, 0.8)), col('#2e3136'));
+        if (!KP) kit.add(box, at(mat(0, 0.45, u(D / 2 - RD + 0.55), 0, OW * 0.6, 0.9, 0.8)), col('#2e3136'));
         // the light boom over the pit box (the box is painted 3.4 m out from the door)
         boom.add(box, at(mat(0, 5.05, u(D / 2 + 1.75), 0, 0.12, 0.12, 3.5)));
         boom.add(box, at(mat(0, 4.55, u(D / 2 + 3.4), 0, 0.3, 0.9, 0.35)));
@@ -3807,6 +4045,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const S2 = new THREE.Matrix4().compose(V(sxp, sy, szp), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -sh, 0)), V(1, 1, 1));
           const sa = m => S2.clone().multiply(m), tz = -pit.side; // local z toward the track
           const grey = col('#5b6067'), black = col('#1c1f23');
+          if (KP && F1.Kit.has('pit_stand')) {
+            // (the kit's stand: 6 m from its origin along +X, the desk side (+Z) to the track; the module's track
+            // face 0.55 m behind the wall's, on the lane side)
+            const lat2 = pit.side * (wd + 0.1 + 0.55), [px, pz, ph] = Tracks.pointAt(tr, L.s, lat2), ky = Tracks.surfZ(tr, k, lat2) - 0.006;
+            const hd = pit.side > 0 ? Math.PI : 0; // (+Z of the module toward the track)
+            const hh = -ph + hd, ex = Math.cos(hh), ez = -Math.sin(hh); // the module's +X in the world
+            kitBays.stand.push({ x: px - ex * 3.6, y: ky, z: pz - ez * 3.6, h: hh, c: col(it.team.base) });
+            continue;
+          }
           for (const lx of [-2.8, 2.8]) for (const lz of [-0.6, 0.6]) stand.add(box, sa(mat(lx, 0.6, lz, 0, 0.1, 1.2, 0.1)), grey);
           stand.add(box, sa(mat(0, 1.24, 0, 0, 6, 0.12, 1.5)), grey);
           stand.add(box, sa(mat(0, 1.66, tz * 0.5, 0, 5.8, 0.72, 0.45)), black);
@@ -3816,6 +4063,42 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           stand.add(box, sa(mat(0, 3.36, 0, 0, 6.4, 0.1, 1.9)), col('#e6e6e2'));
           stand.add(box, sa(mat(0, 3.18, tz * 0.95, 0, 6.4, 0.38, 0.06)), col(it.team.base));
         }
+      }
+      if (KP) {
+        // the row's two ends: the end block on the outer side of each end bay (the bays sorted along the lane)
+        const all = kitBays.open.concat(kitBays.closed);
+        if (all.length) {
+          const cx = all.reduce((a, b) => a + b.x, 0) / all.length, cz = all.reduce((a, b) => a + b.z, 0) / all.length;
+          const ux = all[0].ax, uz = all[0].az, along = b => (b.x - cx) * ux + (b.z - cz) * uz;
+          let lo = all[0], hi = all[0];
+          for (const b of all) { if (along(b) < along(lo)) lo = b; if (along(b) > along(hi)) hi = b; }
+          // (lo: the module's x = 0 edge is the row's outer end, the end block left of it; hi: past its x = W)
+          kitBays.endL.push({ x: lo.x - lo.ax * 4, y: lo.y, z: lo.z - lo.az * 4, h: lo.h });
+          kitBays.endR.push({ x: hi.x + hi.ax * hi.W, y: hi.y, z: hi.z + hi.az * hi.W, h: hi.h });
+        }
+        const adM = M.kitAd || (M.kitAd = std({ color: '#2a2d32', roughness: 0.5, metalness: 0.1 }));
+        // (the teams' bays and stands: their sign band in the team's colour, one white material tinted per instance,
+        // each instance matched to its bay by position)
+        const adT = M.kitAdTeam || (M.kitAdTeam = std({ color: '#ffffff', roughness: 0.45, metalness: 0.1 }));
+        const tint = (chunks, list) => {
+          const P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), M4 = new THREE.Matrix4();
+          for (const ch of chunks) for (const lod of ch.lods) for (const im of lod) {
+            if (im.material !== adT) continue;
+            for (let i = 0; i < im.count; i++) {
+              im.getMatrixAt(i, M4); M4.decompose(P, Q, S);
+              let best = list[0], bd = 1e18;
+              for (const b of list) { const d = (b.x - P.x) ** 2 + (b.z - P.z) ** 2; if (d < bd) { bd = d; best = b; } }
+              im.setColorAt(i, best.c);
+            }
+            if (im.instanceColor) im.instanceColor.needsUpdate = true;
+          }
+        };
+        const o = { adMat: adM, lod: [90, 320], far: 1400 };
+        tint(F1.Kit.instances(root, 'garage_' + kst + '_open', kitBays.open, Object.assign({}, o, { adMat: adT })), kitBays.open);
+        F1.Kit.instances(root, 'garage_' + kst + '_closed', kitBays.closed, o);
+        F1.Kit.instances(root, 'garage_' + kst + '_endL', kitBays.endL, o);
+        F1.Kit.instances(root, 'garage_' + kst + '_endR', kitBays.endR, o);
+        if (kitBays.stand.length) tint(F1.Kit.instances(root, 'pit_stand', kitBays.stand, { adMat: adT, far: 500 }), kitBays.stand);
       }
       add((yield* geoOf(shell)), M.pitPanel || (M.pitPanel = std({ map: pitTex('panel'), roughness: 0.55, metalness: 0.15 })), { cast: true });
       add((yield* geoOf(paint)), M.vcolMetal, { cast: false });
@@ -4237,7 +4520,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'venue';
     const venue = buildVenue(root, tr, W2); tag('venue');
     yield 'trackside';
-    buildTrackside(tr, W2, add, venue);
+    buildTrackside(tr, W2, add, venue, root);
     if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
@@ -5332,6 +5615,86 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return water;
   }
 
+  // Stains where the cars stand still (2026-12-16, against the Assetto Corsa pit lanes, ours as clean as
+  // the day it was laid): in every pit box the dark blot of oil, coolant and brake dust under the car
+  // with a few drips round it, and the black of wheelspin leaving the box toward the fast lane, over
+  // the box's own paint; a faint drip line down the fast lane; a stain on each grid slot. Soft blots
+  // (their outline broken up in the shader) and strips, one mesh, one draw.
+  function* pitStainsG(tr, W2, add) {
+    if (W2.town) return;
+    const r = U.rng((tr.def.seed || 7) * 613 + 29), P = [], C = [], UV = [], IX = [];
+    // a quad centred at x, z, turned to heading h, half sizes a (along) and b (across); uv -1..1;
+    // kind 0 a blot, 1 a strip (soft at its sides and ends)
+    const quad = (x, z, h, a, b, rgb, al, kind) => {
+      const ch = Math.cos(h), sh = Math.sin(h), base = P.length / 3;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const px = x + ch * u * a - sh * v * b, pz = z + sh * u * a + ch * v * b;
+        P.push(px, Tracks.groundAt(tr, px, pz) + 0.011, pz); UV.push(u, v + kind * 4);
+        C.push(rgb[0], rgb[1], rgb[2], Math.round(U.clamp(al, 0, 1) * 255));
+      }
+      IX.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    };
+    const OIL = [14, 13, 12], RUB = [10, 10, 11], DUST = [58, 52, 44];
+    const pit = tr.pit, sd = pit.side > 0 ? 1 : -1;
+    for (const it of W2.decor) {
+      if (it.type !== 'box') continue;
+      const ch = Math.cos(it.h), sh = Math.sin(it.h), at = (lx, lz) => [it.x + ch * lx - sh * lz, it.y + sh * lx + ch * lz];
+      // under the car: engine and gearbox at its back half, a larger, fainter spread of brake dust
+      { const [x, z] = at(-0.4 + r() * 0.6, (r() - 0.5) * 0.3); quad(x, z, it.h + (r() - 0.5) * 0.5, 1.2 + r() * 0.4, 0.65 + r() * 0.2, DUST, 0.2 + r() * 0.1, 0); }
+      { const [x, z] = at(-0.9 + r() * 0.5, (r() - 0.5) * 0.25); quad(x, z, it.h + (r() - 0.5) * 0.8, 0.32 + r() * 0.25, 0.24 + r() * 0.14, OIL, 0.6 + r() * 0.25, 0); }
+      for (let q = 0, n = 1 + Math.floor(r() * 3); q < n; q++) { const [x, z] = at((r() - 0.6) * 4, (r() - 0.5) * 2); const s = 0.12 + r() * 0.3; quad(x, z, r() * 6.28, s, s * (0.6 + r() * 0.4), OIL, 0.5 + r() * 0.35, 0); }
+      // leaving the box: the rear wheels' black, curving out to the fast lane (toward -side)
+      for (const w of [-0.8, 0.8]) {
+        const len = 3 + r() * 4, a0 = 0.42 + r() * 0.25;
+        for (let q = 0; q < 4; q++) {
+          const t0 = q / 4, tm = (q + 0.5) / 4, lx = -1.6 + tm * len, lz = w - sd * 1.5 * tm * tm;
+          const [x, z] = at(lx, lz), hh = it.h - sd * Math.atan2(3 * tm / 4 * 1.5 * 2, len) * 0.5;
+          quad(x, z, hh, len / 8 + 0.06, 0.14, RUB, a0 * (1 - t0 * 0.8), 1);
+        }
+      }
+    }
+    // the fast lane: drips down its middle, broken
+    for (let i = 0; i < tr.N; i += 3) {
+      const o = pit.off[i]; if (isNaN(o) || r() < 0.75) continue;
+      const s = i * tr.ds, [x, z, h] = Tracks.pointAt(tr, s, o + (r() - 0.5) * 0.6);
+      quad(x, z, h, 0.3 + r() * 0.6, 0.15 + r() * 0.12, OIL, 0.12 + r() * 0.12, 0);
+    }
+    // the grid: where each car stood waiting for the start
+    if (tr.grid) for (const g of tr.grid) {
+      if (g.s == null) continue;
+      const [x, z, h] = Tracks.pointAt(tr, g.s - 0.8, g.d + (r() - 0.5) * 0.2);
+      quad(x, z, h, 0.9 + r() * 0.5, 0.5 + r() * 0.2, OIL, 0.26 + r() * 0.16, 0);
+    }
+    yield 'pit stains';
+    if (!IX.length) return;
+    const g = new THREE.BufferGeometry(), nv = P.length / 3, nrm = new Float32Array(nv * 3); for (let k = 0; k < nv; k++) nrm[k * 3 + 1] = 1;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(C), 4, true));
+    g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(IX), 1) : new THREE.BufferAttribute(new Uint16Array(IX), 1)); g.computeBoundingSphere();
+    if (!MATS.stain) {
+      const m = MATS.stain = std({ color: '#ffffff', roughness: 0.7, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      m.userData.patchKey = 'stain';
+      m.userData.patchExtra = sh => {
+        sh.fragmentShader = 'float stH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stH(i), stH(i + vec2(1.0, 0.0)), f.x), mix(stH(i + vec2(0.0, 1.0)), stH(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + sh.fragmentShader
+          .replace('#include <color_fragment>', ['#include <color_fragment>',
+            '  { vec2 su = vec2(vUv.x, vUv.y > 2.0 ? vUv.y - 4.0 : vUv.y); vec2 w = vFogWorld.xz;',
+            '    float n = stN(w * 3.1) * 0.6 + stN(w * 9.0 + 4.0) * 0.4;',
+            '    float k = vUv.y > 2.0',
+            // (a strip: soft across, eased in and out along, broken up along its length)
+            '      ? (1.0 - smoothstep(0.3, 1.0, abs(su.y))) * (1.0 - smoothstep(0.6, 1.0, abs(su.x))) * (0.5 + 0.5 * stN(w * 2.0 + 7.0))',
+            // (a blot: a ragged outline, darker toward the middle, mottled)
+            '      : (1.0 - smoothstep(0.45, 1.0, length(su) + (n - 0.5) * 0.7)) * (0.55 + 0.45 * (1.0 - length(su)) + 0.3 * (n - 0.5));',
+            '    diffuseColor.a *= clamp(k, 0.0, 1.0); }'].join('\n'))
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.5;');
+        sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUv = uv;').replace('void main() {', 'varying vec2 vUv;\nvoid main() {');
+        sh.fragmentShader = 'varying vec2 vUv;\n' + sh.fragmentShader;
+      };
+    }
+    add(g, MATS.stain, { order: 2, far: 260 });
+  }
+
   // The turf map: what the ground does to the grass at each 7 m terrain sample.
   // r, dryness of the site (0.5 neutral): water runs off crests and collects in hollows (the
   // terrain's curvature over 14 m), steeper ground drains faster, and slopes turned toward the
@@ -5874,6 +6237,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const it of [garages[0], garages[garages.length - 1]]) {
         const back = -f * (it.d / 2 + 14);
         const x = it.x - Math.sin(it.h) * back + Math.cos(it.h) * 18, y = it.y + Math.cos(it.h) * back + Math.sin(it.h) * 18;
+        // (the kit's race control tower, js/r3-kit.js, where it is loaded: 19 x 17 m, its glazed control room to the lane)
+        if (F1.Kit && F1.Kit.use(GFX, 'race_control', tr)) {
+          if (!clear(x, y, 19.2, 17.2, it.h)) continue;
+          const hh = -it.h + (f < 0 ? Math.PI : 0), ex = Math.cos(hh), ez = -Math.sin(hh), zx = Math.sin(hh), zz = Math.cos(hh);
+          F1.Kit.instances(root, 'race_control', [{ x: x - ex * 7.5 + zx * 6.03, y: Tracks.groundAt(tr, x, y) - 0.15, z: y - ez * 7.5 + zz * 6.03, h: hh }],
+            { adMat: M.kitAd || (M.kitAd = new THREE.MeshStandardMaterial({ color: '#2a2d32', roughness: 0.5, metalness: 0.1 })), lod: [120, 400], far: 2400 });
+          foot.push({ x, y, w: 19.2, d: 17.2, h: it.h, r: Math.hypot(19.2, 17.2) / 2 });
+          break;
+        }
         if (place(x, y, it.h, 14, 14, 7, 'glass')) break;
       }
       // The medical centre and its helipad, at one end of the paddock, as at Imola, the Red Bull Ring
@@ -7007,8 +7379,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   // A service vehicle parked by a marshal post (marshalLayout clutter), along the track, either way round: a marshals'
   // pickup (5.3 m, a light bar on its cab), an ambulance (6 m, a box body) or a flatbed recovery truck (7 m).
-  function svcVan(B, box, tr, C, CX) {
+  function svcVan(B, box, tr, C, CX, KL) {
     const y = Tracks.groundAt(tr, C.x, C.z), { put, P } = craneFrame(B, box, tr, C, y), f = C.flip ? -1 : 1;
+    if (C.kind !== 'pickup' && C.kind !== 'ambulance' && KL && KL.recovery_truck) {
+      // (the kit's flatbed recovery truck: cab forward as the drawn one, its beacon bar where that one's is)
+      const k = C.i; KL.recovery_truck.push({ x: C.x, y, z: C.z, h: F1.Kit.heading(tr.tx[k] * f, tr.ty[k] * f), v: 0 });
+      CX.bea.push(P(2.85 * f, 3.15, 0).clone());
+      return;
+    }
     const k = C.i, ax = tr.tx[k], az = tr.ty[k], ox = tr.nx[k] * C.sd, oz = tr.ny[k] * C.sd;
     const q = (a, u, o, sa, su, so, c) => put(a * f, u, o, sa, su, so, c), glass = '#3d4a55';
     const wheel = (a, o, r) => { const m = new THREE.Matrix4().makeBasis(_cX.set(ax, 0, az), _cY.set(ox, 0, oz), _cZ.crossVectors(_cX, _cY)); m.scale(_cS.set(2 * r, 0.3, 2 * r)); m.setPosition(P(a * f, r, o)); B.add(_cyl8, m, col('#1b1c1e')); };
@@ -7041,17 +7419,38 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const a of [-2.4, -1.3, 2.5]) for (const o of [-0.95, 0.95]) wheel(a, o, 0.48);
     }
   }
+  // The kit's clutter (E:/f1/kit/clutter: gazebo, cabin, toilet row, recovery truck): lists of instances gathered by
+  // the drawn builders' own placement code, F1.Kit.instances at the end. null where the kit is off (low presets).
+  function kitClutter(tr) {
+    if (!(F1.Kit && F1.Kit.use(GFX, null, tr))) return null;
+    const L = {};
+    for (const a of ['gazebo', 'cabin', 'toilet_row', 'recovery_truck']) if (F1.Kit.use(GFX, a, tr)) L[a] = [];
+    return L;
+  }
+  function kitClutterDone(root, L) {
+    if (L) for (const a in L) if (L[a].length) F1.Kit.instances(root, a, L[a], { cell: 120 });
+  }
+  // an instance at a marshal-post item C (craneFrame's frame: o away from the track), its track side (glTF +Z) to the track
+  function kitAt(tr, C, y, s, v) {
+    const k = C.i, ox = tr.nx[k] * C.sd, oz = tr.ny[k] * C.sd;
+    return { x: C.x, y, z: C.z, h: F1.Kit.heading(-oz, ox), s, v };
+  }
   // A marshals' gazebo (3 by 3 m, a pyramid roof in white or a sponsor's colour, a table under it) or a site cabin
   // (6 by 2.4 by 2.6 m, its windows and door to the track) by a marshal post (marshalLayout clutter).
-  function svcTent(B, box, tr, C) {
+  function svcTent(B, box, tr, C, KL) {
     const y = Tracks.groundAt(tr, C.x, C.z), { put } = craneFrame(B, box, tr, C, y);
     if (C.kind === 'gazebo') {
-      const h = 2.3, rc = ['#f2f2ee', '#f2f2ee', '#e2641c', '#1d2a44', '#c8102e'][Math.min(4, Math.floor(C.v * 5))];
-      for (const a of [-1.45, 1.45]) for (const o of [-1.45, 1.45]) put(a, h / 2, o, 0.05, h, 0.05, '#c9ccd0');
-      put(0, h + 0.12, 0, 3, 0.24, 3, rc);                                                          // its valance
-      B.add(_cone4, mat(C.x, y + h + 0.24 + 0.55, C.z, -Math.atan2(tr.ty[C.i], tr.tx[C.i]), 3, 1.1, 3), col(rc)); // the roof
+      const h = 2.3, ci = Math.min(4, Math.floor(C.v * 5)), rc = ['#f2f2ee', '#f2f2ee', '#e2641c', '#1d2a44', '#c8102e'][ci];
+      if (KL && KL.gazebo) KL.gazebo.push(kitAt(tr, C, y, 1, ci === 3 ? 1 : 0)); // (white, or the blue canopy for the dark ones)
+      else {
+        for (const a of [-1.45, 1.45]) for (const o of [-1.45, 1.45]) put(a, h / 2, o, 0.05, h, 0.05, '#c9ccd0');
+        put(0, h + 0.12, 0, 3, 0.24, 3, rc);                                                          // its valance
+        B.add(_cone4, mat(C.x, y + h + 0.24 + 0.55, C.z, -Math.atan2(tr.ty[C.i], tr.tx[C.i]), 3, 1.1, 3), col(rc)); // the roof
+      }
       put(0, 0.4, 0.5, 1.8, 0.8, 0.6, '#d8d4c8');                                                   // a table
       put(0.9, 0.3, -0.5, 0.5, 0.6, 0.45, '#2f5da8');                                               // a cool box
+    } else if (KL && KL.cabin) {
+      KL.cabin.push(kitAt(tr, C, y, 1, 0));                                                         // (its windows and door to the track)
     } else {
       put(0, 1.35, 0, 6.0, 2.5, 2.4, '#dcdcd6');                                                    // the cabin
       put(0, 2.65, 0, 6.15, 0.12, 2.55, '#a9adb1');                                                 // its roof
@@ -7306,6 +7705,103 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     return MATS.fans;
   }
+  // The crowd as impostors (E:/f1/kit/crowd: 48 procedural people rendered from 8 sides into three
+  // 2048 pages, published by kit_publish as kit_crowd<p>_c colour and kit_crowd<p>_n: view-space
+  // normal x, y and the figure's coverage in blue). One camera-facing quad a person, turned about the
+  // up axis only; the vertex shader picks the cell of the side the camera sees (the person's facing
+  // against the direction to the camera, 45 degree steps; mirrored people read the opposite cell
+  // flipped) and sways and bobs it on the wind clock exactly as fansMat does (uv x phase, y height up
+  // the body / 1.8). Lit as any surface (sun, sky, shadows, night lights) from the stored normal turned
+  // into the world by the quad's own frame. Coverage is scaled up by the mip level read (a quarter a
+  // level) before the 0.5 cut, so the far rows keep their people instead of thinning out (the scene's
+  // alpha carries the sun share for the AO pass, so alpha to coverage is not used). Without the pages,
+  // or on the lite presets, the drawn figures stay (window.__boxFans = true forces them, A/B tests).
+  // CROWD_FIG: per figure [page, row, first column, seated, top m, half width m, pick weight, right hand x, y, z
+  // (figure frame: x its right, y up, z the way it faces)]
+  const CROWD_FIG = [[0,0,0,0,1.70,0.27,1.00,-0.23,0.82,0.01],[0,0,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[0,1,0,0,1.35,0.21,0.35,-0.18,0.64,0.01],[0,1,8,0,1.68,0.27,1.00,-0.22,0.81,0.01],[0,2,0,0,1.78,0.30,1.00,-0.16,0.89,0.05],[0,2,8,0,1.85,0.30,1.00,-0.16,0.92,0.05],[0,3,0,0,1.62,0.27,1.00,0.15,1.15,0.17],[0,3,8,0,1.85,0.29,0.50,0.17,1.31,0.20],[0,4,0,0,1.84,0.29,0.50,-0.16,0.92,0.05],[0,4,8,0,1.78,0.28,1.00,-0.16,0.89,0.05],[0,5,0,0,1.84,0.45,0.80,-0.16,1.00,-0.02],[0,5,8,0,1.50,0.34,0.35,-0.03,1.26,0.31],[0,6,0,0,1.75,0.41,0.50,-0.03,1.49,0.36],[0,6,8,0,2.06,0.45,0.40,-0.09,1.93,0.41],[0,7,0,0,2.00,0.37,0.30,-0.33,1.95,0.03],[0,7,8,0,1.82,0.36,0.35,-0.24,1.78,0.06],[1,0,0,0,1.94,0.49,0.15,-0.45,1.89,0.04],[1,0,8,0,1.84,0.33,0.15,-0.28,1.79,0.08],[1,1,0,0,1.95,0.35,0.15,-0.29,1.90,0.08],[1,1,8,0,2.24,0.76,0.25,-0.03,1.41,0.23],[1,2,0,1,1.41,0.67,0.50,-0.16,0.61,0.53],[1,2,8,1,1.36,0.64,0.50,-0.16,0.59,0.51],[1,3,0,1,1.33,0.63,1.00,-0.15,0.57,0.50],[1,3,8,1,1.23,0.58,0.50,-0.03,0.56,0.36],[1,4,0,1,1.28,0.60,0.50,-0.03,0.58,0.38],[1,4,8,1,1.35,0.64,0.50,-0.03,0.62,0.40],[1,5,0,1,1.35,0.63,0.50,0.16,0.84,0.23],[1,5,8,1,1.27,0.60,1.00,0.15,0.79,0.22],[1,6,0,1,1.36,0.64,0.60,-0.03,1.10,0.42],[1,6,8,1,1.38,0.64,0.60,-0.03,1.10,0.42],[1,7,0,1,1.67,0.64,0.25,-0.34,1.62,0.08],[1,7,8,1,1.54,0.63,0.30,-0.25,1.49,0.11],[2,0,0,0,1.55,0.24,1.00,-0.21,0.75,0.01],[2,0,8,0,1.90,0.30,1.00,-0.17,0.95,0.05],[2,1,0,0,1.81,0.31,1.00,0.17,1.28,0.19],[2,1,8,0,1.78,0.29,1.00,-0.16,0.89,0.05],[2,2,0,0,1.84,0.45,0.40,-0.16,1.00,-0.02],[2,2,8,0,1.54,0.36,1.00,-0.03,1.31,0.32],[2,3,0,0,1.63,0.38,1.00,-0.03,1.39,0.34],[2,3,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[2,4,0,0,1.77,0.35,0.35,-0.23,1.73,0.06],[2,4,8,0,1.73,0.29,1.00,-0.15,0.86,0.05],[2,5,0,1,1.37,0.64,1.00,-0.16,0.59,0.51],[2,5,8,1,1.39,0.65,1.00,-0.03,0.63,0.41],[2,6,0,1,1.30,0.61,1.00,0.16,0.81,0.22],[2,6,8,1,1.30,0.61,0.60,-0.03,1.04,0.40],[2,7,0,1,1.34,0.63,1.00,-0.15,0.58,0.50],[2,7,8,1,1.31,0.61,1.00,-0.03,0.59,0.39]];
+  function crowdImpOK() { return !G.__boxFans && !GFX.lite && T.has('kit_crowd0_c') && T.has('kit_crowd0_n') && T.has('kit_crowd1_c') && T.has('kit_crowd2_c'); }
+  function crowdImpMat(p) {
+    const MI = MATS.crowdImp || (MATS.crowdImp = []);
+    if (MI[p]) return MI[p];
+    const m = std({ map: T.photo('kit_crowd' + p + '_c', 1, true), roughness: 0.85, metalness: 0 }), nT = T.photo('kit_crowd' + p + '_n', 1, false);
+    m.userData.patchKey = 'crowdImp';
+    m.userData.patchExtra = sh => {
+      sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.impN = { value: nT };
+      sh.vertexShader = 'uniform float uFanT; attribute vec4 impA; attribute vec2 impB; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM;\n' + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', [
+          '#include <beginnormal_vertex>',
+          '  vec2 impD = cameraPosition.xz - position.xz; impD = dot(impD, impD) > 1e-6 ? normalize(impD) : vec2(0.0, 1.0);',
+          '  objectNormal = vec3(impD.x, 0.0, impD.y);'].join('\n'))
+        .replace('#include <begin_vertex>', [
+          '#include <begin_vertex>',
+          '  { float s = abs(impA.w), mr = impA.w < 0.0 ? -1.0 : 1.0; vec3 R = vec3(impD.y, 0.0, -impD.x);',
+          '    transformed = position + R * (impA.x * s) + vec3(0.0, impA.y * s, 0.0);',
+          '    vec2 f = vec2(sin(impA.z), cos(impA.z));',
+          '    float a = mod(floor(atan(impD.y * f.x - impD.x * f.y, impD.x * f.x + impD.y * f.y) / 0.785398 + 0.5) + 8.0, 8.0);',
+          '    if (mr < 0.0) a = mod(8.0 - a, 8.0);',
+          '    float u = 0.5 + impA.x / 1.2; if (mr < 0.0) u = 1.0 - u;',
+          '    vImpUv = vec2((impB.x + a + u) / 16.0, (7.0 - impB.y + (impA.y + 0.03) / 2.4) / 8.0);',
+          '#ifdef USE_MAP',
+          '    vMapUv = vImpUv;',
+          '#endif',
+          '    vImpR = R; vImpF = objectNormal; vImpM = mr;',
+          '    float ph = uv.x * 6.2832, fh = min(uv.y, 1.0), beh = fract(uv.x * 13.7);',
+          '    transformed.xz += vec2(sin(uFanT * 1.2 + ph), cos(uFanT * 0.9 + ph * 1.7)) * 0.035 * fh;',
+          '    transformed.y += beh > 0.8 ? max(0.0, sin(uFanT * 6.5 + ph * 3.0)) * 0.11 : 0.0; }'].join('\n'));
+      sh.fragmentShader = 'uniform sampler2D impN; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM; vec4 impNs;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', [
+          '  impNs = texture2D(impN, vImpUv);',
+          '  { vec2 tp = vImpUv * 2048.0, dx = dFdx(tp), dy = dFdy(tp); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));',
+          '    if (impNs.b * (1.0 + max(lod, 0.0) * 0.25) < 0.5) discard; }',
+          '#include <map_fragment>'].join('\n'))
+        .replace('#include <normal_fragment_maps>', [
+          '#include <normal_fragment_maps>',
+          '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= vImpM;',
+          '    vec3 wn = normalize(vImpR * nq.x + vec3(0.0, nq.y, 0.0) + vImpF * sqrt(max(0.0, 1.0 - dot(nq, nq))));',
+          '    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }'].join('\n'));
+    };
+    return (MI[p] = m);
+  }
+  // a set of impostor people, one geometry a page: o.put(fid, x, y, z, yaw, scale, mirror, phase), then
+  // o.flush(add, far) adds a mesh a page (its bounds widened by a person's height; not cut into tiles)
+  function crowdImps() {
+    const P = [[], [], []];
+    return {
+      put(fid, x, y, z, yaw, s, mir, ph) {
+        const F = CROWD_FIG[fid], L = P[F[0]], hw = F[5] + 0.04, top = F[4] + 0.06;
+        for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir ? -s : s, F[2], F[1]);
+      },
+      flush(add, far) {
+        for (let p = 0; p < 3; p++) {
+          const L = P[p], n = L.length / 11;
+          if (!n) continue;
+          const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), iA = new Float32Array(n * 4), iB = new Float32Array(n * 2), nrm = new Int8Array(n * 3);
+          for (let v = 0; v < n; v++) {
+            const o = v * 11;
+            pos[v * 3] = L[o]; pos[v * 3 + 1] = L[o + 1]; pos[v * 3 + 2] = L[o + 2];
+            uv[v * 2] = L[o + 3]; uv[v * 2 + 1] = L[o + 4];
+            iA[v * 4] = L[o + 5]; iA[v * 4 + 1] = L[o + 6]; iA[v * 4 + 2] = L[o + 7]; iA[v * 4 + 3] = L[o + 8];
+            iB[v * 2] = L[o + 9]; iB[v * 2 + 1] = L[o + 10]; nrm[v * 3 + 1] = 127;
+          }
+          const q = n / 4, idx = n > 65535 ? new Uint32Array(q * 6) : new Uint16Array(q * 6);
+          for (let k = 0; k < q; k++) { const b = k * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6); }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+          g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('impA', new THREE.BufferAttribute(iA, 4)); g.setAttribute('impB', new THREE.BufferAttribute(iB, 2));
+          g.setIndex(new THREE.BufferAttribute(idx, 1));
+          g.computeBoundingSphere(); g.boundingSphere.radius += 2.6;
+          const mesh = add(g, crowdImpMat(p), { cast: false, far });
+          if (mesh) { mesh.userData.noSplit = true; mesh.userData.noProxy = true; }
+          L.length = 0;
+        }
+      },
+    };
+  }
+  // the standing figures' cumulative pick weights, and those with a raised right hand to hold a flag (not the
+  // two flag holders, 17 and 18: their own flag is in the picture)
+  const CROWD_STAND = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3]), CROWD_FLAG = [14, 16, 15, 40, 15, 40];
+  const CROWD_CUM = (() => { let t = 0; const c = CROWD_STAND.map(i => (t += CROWD_FIG[i][6])); return c.map(v => v / t); })();
+  const crowdPick = u => { for (let k = 0; k < CROWD_CUM.length; k++) if (u < CROWD_CUM[k]) return CROWD_STAND[k]; return CROWD_STAND[CROWD_STAND.length - 1]; };
   function* buildFansG(tr, W2, add, venue) {
     const N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 131 + 17);
     const ms = x => Math.round(x / ds);
@@ -7356,6 +7852,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return ok;
     };
     const pS = tr.pit.side > 0 ? 1 : 0;
+    // (impostor people where the pages are loaded: crowdImps; the same random draws either way, so the
+    // crowd stands where it stood, the shirt draw picking the person and the cap draw the mirroring)
+    const IMP = crowdImpOK() ? crowdImps() : null;
+    const flagAt = (m, ph, fl, h) => { const parts = []; for (let b = 0; b < 3; b++) { const g = flagCloth.clone(); g.scale(0.8 / 3, 0.8, 1); g.translate(b * 0.8 / 3, 0, 0); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = 2 + p.getX(q) / 0.8; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(h[0] + 0.02, h[1] + 0.95 - 0.25, h[2]); g.applyMatrix4(m); parts.push([g, col(fl[b])]); } return parts; };
     const sfen = new Acc(), swire = new Acc(), spost = new Batch(false), spG = new THREE.CylinderGeometry(0.04, 0.04, 1, 4, 1, true);
     let made = 0;
     for (const c of tr.apexes || []) {
@@ -7375,6 +7875,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const y = Tracks.groundAt(tr, x, z) - 0.04, th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
         const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, th, 0)), V(s, s, s));
         const ph = rp();
+        if (IMP) {
+          // (a person from the pages; a flag in a raised right hand on a 1.1 m stick, the cloth at its top)
+          const u0 = rn(), c2 = rn(), mir = c2 < 0.5;
+          if (c2 < 0.3) rn(); // (the drawn figure's cap colour draw)
+          if (rp() < 0.11) {
+            const fid = CROWD_FLAG[Math.floor(u0 * CROWD_FLAG.length)], F = CROWD_FIG[fid], h = [mir ? -F[7] : F[7], F[8], F[9]];
+            IMP.put(fid, x, y, z, th, s, mir, ph);
+            const st = new THREE.BoxGeometry(0.03, 1.1, 0.03); st.translate(h[0], h[1] + 0.45, h[2]);
+            body.add(tagged(st, ph), m, col('#c9c2b4'));
+            for (const [g, c] of flagAt(m, ph, FLAGS[Math.floor(rp() * FLAGS.length)], h)) body.add(g, null, c);
+          } else IMP.put(crowdPick(u0), x, y, z, th, s, mir, ph);
+          n++;
+          continue;
+        }
         body.add(tagged(torso, ph), m, col(shirts[Math.floor(rn() * shirts.length)]));
         heads.add(tagged(rest, ph), m);
         if (rn() < 0.3) body.add(tagged(cap, ph), m, col(shirts[Math.floor(rn() * 6)]));
@@ -7403,6 +7917,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
+      fansMat();
+      if (IMP) {
+        IMP.flush(add, 520);
+        if (body.parts.length) add((yield* geoOf(body)), MATS.fans, { cast: false, far: 520 });
+        made++;
+        continue;
+      }
       // (skin tone per corner group is the rest's own colour; a few tones across the groups)
       const g2 = (yield* geoOf(heads)), cc = g2.attributes.color, sk = col(skins[made % skins.length]);
       for (let q = 0; q < cc.count; q++) if (cc.getX(q) > 0.5) cc.setXYZ(q, sk.r, sk.g, sk.b);
@@ -7423,7 +7944,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // around it. Placed before the trees, whose footprints list (venue) these join so trees and
   // the crowd keep clear of them. Every piece is boxes and a four-sided cone in vertex colour,
   // merged into one mesh for the circuit.
-  function buildTrackside(tr, W2, add, venue) {
+  function buildTrackside(tr, W2, add, venue, root) {
     // (every sponsor's print round the lap in one mesh, one draw a tile: the fence scrims of
     // buildTrack, the billboards and the bridges' panels here)
     const adAcc = tr.__adAcc || new Acc(); delete tr.__adAcc;
@@ -7454,6 +7975,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const pS = tr.pit.side > 0 ? 1 : 0, ry0 = k => -Math.atan2(tr.ty[k], tr.tx[k]);
     const roofs = ['#f2f2ee', '#f2f2ee', '#f2f2ee', '#eeeeea', '#c8102e', '#1d2a44', '#141518', '#2b5fa8'];
     let groups = 0, cranes = 0;
+    const KL = root ? kitClutter(tr) : null; // (the kit's gazebos and toilet rows where loaded: kitClutter)
     const corners = (tr.apexes || []).filter(c => Math.abs(c.k) > 1 / 400).sort((a, b) => Math.abs(b.k) - Math.abs(a.k));
     for (const c of corners) {
       const oS = c.k > 0 ? 0 : 1, sg = oS ? 1 : -1;
@@ -7467,9 +7989,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const l = along0 + (q - nT / 2) * (sz + 1.2), [x, z] = at(k, d, l);
           if (!clear(x, z, 10) || !away(x, z, sz)) continue;
           const y = Tracks.groundAt(tr, x, z), rc = roofs[Math.floor(rn() * roofs.length)], h = 2.25;
-          for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const [lx, lz] = [x + (a * Math.cos(ry) + b * Math.sin(ry)) * sz * 0.48, z + (-a * Math.sin(ry) + b * Math.cos(ry)) * sz * 0.48]; put(box, lx, y + h / 2, lz, ry, 0.05, h, 0.05, '#c9ccd0'); }
-          put(box, x, y + h + 0.12, z, ry, sz, 0.24, sz, rc); // the valance
-          put(cone, x, y + h + 0.24 + 0.55, z, ry, sz, 1.1, sz, rc);
+          if (KL && KL.gazebo) KL.gazebo.push({ x, y, z, h: F1.Kit.heading(-sg * tr.ny[k], sg * tr.nx[k]), s: sz / 3, v: rc === '#1d2a44' || rc === '#2b5fa8' ? 1 : 0 });
+          else {
+            for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const [lx, lz] = [x + (a * Math.cos(ry) + b * Math.sin(ry)) * sz * 0.48, z + (-a * Math.sin(ry) + b * Math.cos(ry)) * sz * 0.48]; put(box, lx, y + h / 2, lz, ry, 0.05, h, 0.05, '#c9ccd0'); }
+            put(box, x, y + h + 0.12, z, ry, sz, 0.24, sz, rc); // the valance
+            put(cone, x, y + h + 0.24 + 0.55, z, ry, sz, 1.1, sz, rc);
+          }
           if (rn() < 0.6) put(box, x, y + 0.45, z + 0, ry, sz * 0.8, 0.9, 0.6, '#d8d4c8'); // a counter
           venue.push({ x, y: z, w: sz, d: sz, h: 3.4, r: sz * 0.75 });
           placed++;
@@ -7479,7 +8004,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const [x0, z0] = at(k, d + sg * 2, along0 + (nT / 2 + 1.5) * (sz + 1.2));
           if (clear(x0, z0, 10) && away(x0, z0, 4)) {
             const y = Tracks.groundAt(tr, x0, z0);
-            for (let q = 0; q < 4; q++) { const ox = x0 + Math.cos(-ry) * (q - 1.5) * 1.3, oz = z0 + Math.sin(-ry) * (q - 1.5) * 1.3; put(box, ox, y + 1.15, oz, ry, 1.15, 2.3, 1.2, '#2f5da8'); put(box, ox, y + 2.34, oz, ry, 1.25, 0.08, 1.3, '#e8e8e4'); }
+            if (KL && KL.toilet_row) KL.toilet_row.push({ x: x0, y, z: z0, h: F1.Kit.heading(-sg * tr.ny[k], sg * tr.nx[k]), v: 0 }); // (doors to the track)
+            else for (let q = 0; q < 4; q++) { const ox = x0 + Math.cos(-ry) * (q - 1.5) * 1.3, oz = z0 + Math.sin(-ry) * (q - 1.5) * 1.3; put(box, ox, y + 1.15, oz, ry, 1.15, 2.3, 1.2, '#2f5da8'); put(box, ox, y + 2.34, oz, ry, 1.25, 0.08, 1.3, '#e8e8e4'); }
             venue.push({ x: x0, y: z0, w: 5.5, d: 1.6, h: 2.4, r: 3.5 });
           }
           groups++;
@@ -9816,6 +10342,7 @@ void main() {
     if (state.root && state.root.userData.farList) {
       const cp = camera.position, lift = 1 + Math.max(0, cp.y - (o.focus ? o.focus.z || 0 : 0)) / 40;
       for (const m of state.root.userData.farList) { const b = m.geometry.boundingSphere, c = b.center, dx = c.x - cp.x, dz = c.z - cp.z, r = m.userData.far * lift + b.radius; m.visible = dx * dx + dz * dz < r * r; }
+      if (F1.Kit) F1.Kit.update(state.root, cp, lift); // (the kit's chunks: their level of detail by distance)
     }
     // tree draw distance (advanced graphics; 700 m in Rock): tiles whose nearest edge is further are skipped
     if (GFX.treeDist > 0 && state.dens) for (const m of state.dens) {
