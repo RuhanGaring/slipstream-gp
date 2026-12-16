@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "groups": {
+  "crowd0": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/crowd0_c.webp",
+   "ktx": {
+    "c": "assets/kit/crowd0_c.ktx2",
+    "n": "assets/kit/crowd0_n.ktx2",
+    "arm": "assets/kit/crowd0_arm.ktx2"
+   },
+   "n": "assets/kit/crowd0_n.webp",
+   "arm": "assets/kit/crowd0_arm.webp"
+  },
+  "crowd1": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/crowd1_c.webp",
+   "ktx": {
+    "c": "assets/kit/crowd1_c.ktx2",
+    "n": "assets/kit/crowd1_n.ktx2",
+    "arm": "assets/kit/crowd1_arm.ktx2"
+   },
+   "n": "assets/kit/crowd1_n.webp",
+   "arm": "assets/kit/crowd1_arm.webp"
+  },
+  "crowd2": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/crowd2_c.webp",
+   "ktx": {
+    "c": "assets/kit/crowd2_c.ktx2",
+    "n": "assets/kit/crowd2_n.ktx2",
+    "arm": "assets/kit/crowd2_arm.ktx2"
+   },
+   "n": "assets/kit/crowd2_n.webp",
+   "arm": "assets/kit/crowd2_arm.webp"
+  }
+ },
+ "assets": {}
+}
