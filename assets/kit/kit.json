@@ -1,0 +1,216 @@
+{
+ "v": 1,
+ "groups": {
+  "clutter": {
+   "layers": 1,
+   "size": 1024,
+   "c": "assets/kit/clutter_c.webp",
+   "ktx": {
+    "c": "assets/kit/clutter_c.ktx2",
+    "n": "assets/kit/clutter_n.ktx2",
+    "arm": "assets/kit/clutter_arm.ktx2"
+   },
+   "n": "assets/kit/clutter_n.webp",
+   "arm": "assets/kit/clutter_arm.webp"
+  },
+  "clutter_big": {
+   "layers": 1,
+   "size": 2048,
+   "c": "assets/kit/clutter_big_c.webp",
+   "ktx": {
+    "c": "assets/kit/clutter_big_c.ktx2",
+    "n": "assets/kit/clutter_big_n.ktx2",
+    "arm": "assets/kit/clutter_big_arm.ktx2"
+   },
+   "n": "assets/kit/clutter_big_n.webp",
+   "arm": "assets/kit/clutter_big_arm.webp"
+  }
+ },
+ "assets": {
+  "bollard_steel": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/bollard_steel_v1.glb",
+    "assets/kit/bollard_steel_v2.glb"
+   ]
+  },
+  "cabin_stack": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/cabin_stack_v1.glb"
+   ]
+  },
+  "cabin": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/cabin_v1.glb"
+   ]
+  },
+  "cable_protector": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/cable_protector_v1.glb"
+   ]
+  },
+  "concrete_block": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/concrete_block_v1.glb"
+   ]
+  },
+  "cone": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/cone_v1.glb"
+   ]
+  },
+  "fire_point": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/fire_point_v1.glb"
+   ]
+  },
+  "gazebo": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/gazebo_v1.glb",
+    "assets/kit/gazebo_v2.glb"
+   ]
+  },
+  "generator": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/generator_v1.glb"
+   ]
+  },
+  "sign_board": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/sign_board_v1.glb"
+   ]
+  },
+  "sign_post": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/sign_post_v1.glb"
+   ]
+  },
+  "skip": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/skip_v1.glb"
+   ]
+  },
+  "water_barrier": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/water_barrier_v1.glb",
+    "assets/kit/water_barrier_v2.glb"
+   ],
+   "len": 2.0
+  },
+  "wheelie_bin": {
+   "group": "clutter",
+   "atlases": [
+    "clutter"
+   ],
+   "files": [
+    "assets/kit/wheelie_bin_v1.glb",
+    "assets/kit/wheelie_bin_v2.glb"
+   ]
+  },
+  "marquee": {
+   "group": "clutter_big",
+   "atlases": [
+    "clutter_big"
+   ],
+   "files": [
+    "assets/kit/marquee_v1.glb"
+   ]
+  },
+  "medical_unit": {
+   "group": "clutter_big",
+   "atlases": [
+    "clutter_big"
+   ],
+   "files": [
+    "assets/kit/medical_unit_v1.glb"
+   ]
+  },
+  "motorhome": {
+   "group": "clutter_big",
+   "atlases": [
+    "clutter_big"
+   ],
+   "files": [
+    "assets/kit/motorhome_v1.glb"
+   ]
+  },
+  "recovery_truck": {
+   "group": "clutter_big",
+   "atlases": [
+    "clutter_big"
+   ],
+   "files": [
+    "assets/kit/recovery_truck_v1.glb"
+   ]
+  },
+  "service_van": {
+   "group": "clutter_big",
+   "atlases": [
+    "clutter_big"
+   ],
+   "files": [
+    "assets/kit/service_van_v1.glb"
+   ]
+  },
+  "team_truck": {
+   "group": "clutter_big",
+   "atlases": [
+    "clutter_big"
+   ],
+   "files": [
+    "assets/kit/team_truck_v1.glb"
+   ]
+  }
+ }
+}

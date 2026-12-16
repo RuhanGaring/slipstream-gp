@@ -3647,7 +3647,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ML.cranes.forEach((C, k) => { C.n = 11 + k * 3; (C.tall ? tallCrane : truckCrane)(mp, b, tr, C, CX); });
         // the TV camera towers, and the service vehicles and marshals' tents by the posts
         for (const C of ML.cams) camTower(mp, b, tr, C);
-        for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C); else svcVan(mp, b, tr, C, CX);
+        // (the kit's modelled gazebo, cabin and recovery truck, js/r3-kit.js, where loaded and the preset is not a low one:
+        // same places and headings, the drawn builders otherwise)
+        const KL = kitClutter(tr);
+        for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C, KL); else svcVan(mp, b, tr, C, CX, KL);
+        kitClutterDone(root, KL);
         // the cranes' amber beacons, turning (a flash about once a second, each its own phase), and fleet boards
         if (CX.bea.length) { const bb = new Batch(false); for (const p of CX.bea) bb.add(b, mat(p.x, p.y, p.z, 0, 0.16, 0.16, 0.16)); add((yield* geoOf(bb)), beaconMat(), { cast: false, far: 500 }); }
         if (CX.lab.length) {
@@ -4241,7 +4245,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'venue';
     const venue = buildVenue(root, tr, W2); tag('venue');
     yield 'trackside';
-    buildTrackside(tr, W2, add, venue);
+    buildTrackside(tr, W2, add, venue, root);
     if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
@@ -7011,8 +7015,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   // A service vehicle parked by a marshal post (marshalLayout clutter), along the track, either way round: a marshals'
   // pickup (5.3 m, a light bar on its cab), an ambulance (6 m, a box body) or a flatbed recovery truck (7 m).
-  function svcVan(B, box, tr, C, CX) {
+  function svcVan(B, box, tr, C, CX, KL) {
     const y = Tracks.groundAt(tr, C.x, C.z), { put, P } = craneFrame(B, box, tr, C, y), f = C.flip ? -1 : 1;
+    if (C.kind !== 'pickup' && C.kind !== 'ambulance' && KL && KL.recovery_truck) {
+      // (the kit's flatbed recovery truck: cab forward as the drawn one, its beacon bar where that one's is)
+      const k = C.i; KL.recovery_truck.push({ x: C.x, y, z: C.z, h: F1.Kit.heading(tr.tx[k] * f, tr.ty[k] * f), v: 0 });
+      CX.bea.push(P(2.85 * f, 3.15, 0).clone());
+      return;
+    }
     const k = C.i, ax = tr.tx[k], az = tr.ty[k], ox = tr.nx[k] * C.sd, oz = tr.ny[k] * C.sd;
     const q = (a, u, o, sa, su, so, c) => put(a * f, u, o, sa, su, so, c), glass = '#3d4a55';
     const wheel = (a, o, r) => { const m = new THREE.Matrix4().makeBasis(_cX.set(ax, 0, az), _cY.set(ox, 0, oz), _cZ.crossVectors(_cX, _cY)); m.scale(_cS.set(2 * r, 0.3, 2 * r)); m.setPosition(P(a * f, r, o)); B.add(_cyl8, m, col('#1b1c1e')); };
@@ -7045,17 +7055,38 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const a of [-2.4, -1.3, 2.5]) for (const o of [-0.95, 0.95]) wheel(a, o, 0.48);
     }
   }
+  // The kit's clutter (E:/f1/kit/clutter: gazebo, cabin, toilet row, recovery truck): lists of instances gathered by
+  // the drawn builders' own placement code, F1.Kit.instances at the end. null where the kit is off (low presets).
+  function kitClutter(tr) {
+    if (!(F1.Kit && F1.Kit.use(GFX, null, tr))) return null;
+    const L = {};
+    for (const a of ['gazebo', 'cabin', 'toilet_row', 'recovery_truck']) if (F1.Kit.use(GFX, a, tr)) L[a] = [];
+    return L;
+  }
+  function kitClutterDone(root, L) {
+    if (L) for (const a in L) if (L[a].length) F1.Kit.instances(root, a, L[a], { cell: 120 });
+  }
+  // an instance at a marshal-post item C (craneFrame's frame: o away from the track), its track side (glTF +Z) to the track
+  function kitAt(tr, C, y, s, v) {
+    const k = C.i, ox = tr.nx[k] * C.sd, oz = tr.ny[k] * C.sd;
+    return { x: C.x, y, z: C.z, h: F1.Kit.heading(-oz, ox), s, v };
+  }
   // A marshals' gazebo (3 by 3 m, a pyramid roof in white or a sponsor's colour, a table under it) or a site cabin
   // (6 by 2.4 by 2.6 m, its windows and door to the track) by a marshal post (marshalLayout clutter).
-  function svcTent(B, box, tr, C) {
+  function svcTent(B, box, tr, C, KL) {
     const y = Tracks.groundAt(tr, C.x, C.z), { put } = craneFrame(B, box, tr, C, y);
     if (C.kind === 'gazebo') {
-      const h = 2.3, rc = ['#f2f2ee', '#f2f2ee', '#e2641c', '#1d2a44', '#c8102e'][Math.min(4, Math.floor(C.v * 5))];
-      for (const a of [-1.45, 1.45]) for (const o of [-1.45, 1.45]) put(a, h / 2, o, 0.05, h, 0.05, '#c9ccd0');
-      put(0, h + 0.12, 0, 3, 0.24, 3, rc);                                                          // its valance
-      B.add(_cone4, mat(C.x, y + h + 0.24 + 0.55, C.z, -Math.atan2(tr.ty[C.i], tr.tx[C.i]), 3, 1.1, 3), col(rc)); // the roof
+      const h = 2.3, ci = Math.min(4, Math.floor(C.v * 5)), rc = ['#f2f2ee', '#f2f2ee', '#e2641c', '#1d2a44', '#c8102e'][ci];
+      if (KL && KL.gazebo) KL.gazebo.push(kitAt(tr, C, y, 1, ci === 3 ? 1 : 0)); // (white, or the blue canopy for the dark ones)
+      else {
+        for (const a of [-1.45, 1.45]) for (const o of [-1.45, 1.45]) put(a, h / 2, o, 0.05, h, 0.05, '#c9ccd0');
+        put(0, h + 0.12, 0, 3, 0.24, 3, rc);                                                          // its valance
+        B.add(_cone4, mat(C.x, y + h + 0.24 + 0.55, C.z, -Math.atan2(tr.ty[C.i], tr.tx[C.i]), 3, 1.1, 3), col(rc)); // the roof
+      }
       put(0, 0.4, 0.5, 1.8, 0.8, 0.6, '#d8d4c8');                                                   // a table
       put(0.9, 0.3, -0.5, 0.5, 0.6, 0.45, '#2f5da8');                                               // a cool box
+    } else if (KL && KL.cabin) {
+      KL.cabin.push(kitAt(tr, C, y, 1, 0));                                                         // (its windows and door to the track)
     } else {
       put(0, 1.35, 0, 6.0, 2.5, 2.4, '#dcdcd6');                                                    // the cabin
       put(0, 2.65, 0, 6.15, 0.12, 2.55, '#a9adb1');                                                 // its roof
@@ -7427,7 +7458,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // around it. Placed before the trees, whose footprints list (venue) these join so trees and
   // the crowd keep clear of them. Every piece is boxes and a four-sided cone in vertex colour,
   // merged into one mesh for the circuit.
-  function buildTrackside(tr, W2, add, venue) {
+  function buildTrackside(tr, W2, add, venue, root) {
     // (every sponsor's print round the lap in one mesh, one draw a tile: the fence scrims of
     // buildTrack, the billboards and the bridges' panels here)
     const adAcc = tr.__adAcc || new Acc(); delete tr.__adAcc;
@@ -7458,6 +7489,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const pS = tr.pit.side > 0 ? 1 : 0, ry0 = k => -Math.atan2(tr.ty[k], tr.tx[k]);
     const roofs = ['#f2f2ee', '#f2f2ee', '#f2f2ee', '#eeeeea', '#c8102e', '#1d2a44', '#141518', '#2b5fa8'];
     let groups = 0, cranes = 0;
+    const KL = root ? kitClutter(tr) : null; // (the kit's gazebos and toilet rows where loaded: kitClutter)
     const corners = (tr.apexes || []).filter(c => Math.abs(c.k) > 1 / 400).sort((a, b) => Math.abs(b.k) - Math.abs(a.k));
     for (const c of corners) {
       const oS = c.k > 0 ? 0 : 1, sg = oS ? 1 : -1;
@@ -7471,9 +7503,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const l = along0 + (q - nT / 2) * (sz + 1.2), [x, z] = at(k, d, l);
           if (!clear(x, z, 10) || !away(x, z, sz)) continue;
           const y = Tracks.groundAt(tr, x, z), rc = roofs[Math.floor(rn() * roofs.length)], h = 2.25;
-          for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const [lx, lz] = [x + (a * Math.cos(ry) + b * Math.sin(ry)) * sz * 0.48, z + (-a * Math.sin(ry) + b * Math.cos(ry)) * sz * 0.48]; put(box, lx, y + h / 2, lz, ry, 0.05, h, 0.05, '#c9ccd0'); }
-          put(box, x, y + h + 0.12, z, ry, sz, 0.24, sz, rc); // the valance
-          put(cone, x, y + h + 0.24 + 0.55, z, ry, sz, 1.1, sz, rc);
+          if (KL && KL.gazebo) KL.gazebo.push({ x, y, z, h: F1.Kit.heading(-sg * tr.ny[k], sg * tr.nx[k]), s: sz / 3, v: rc === '#1d2a44' || rc === '#2b5fa8' ? 1 : 0 });
+          else {
+            for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const [lx, lz] = [x + (a * Math.cos(ry) + b * Math.sin(ry)) * sz * 0.48, z + (-a * Math.sin(ry) + b * Math.cos(ry)) * sz * 0.48]; put(box, lx, y + h / 2, lz, ry, 0.05, h, 0.05, '#c9ccd0'); }
+            put(box, x, y + h + 0.12, z, ry, sz, 0.24, sz, rc); // the valance
+            put(cone, x, y + h + 0.24 + 0.55, z, ry, sz, 1.1, sz, rc);
+          }
           if (rn() < 0.6) put(box, x, y + 0.45, z + 0, ry, sz * 0.8, 0.9, 0.6, '#d8d4c8'); // a counter
           venue.push({ x, y: z, w: sz, d: sz, h: 3.4, r: sz * 0.75 });
           placed++;
@@ -7483,7 +7518,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const [x0, z0] = at(k, d + sg * 2, along0 + (nT / 2 + 1.5) * (sz + 1.2));
           if (clear(x0, z0, 10) && away(x0, z0, 4)) {
             const y = Tracks.groundAt(tr, x0, z0);
-            for (let q = 0; q < 4; q++) { const ox = x0 + Math.cos(-ry) * (q - 1.5) * 1.3, oz = z0 + Math.sin(-ry) * (q - 1.5) * 1.3; put(box, ox, y + 1.15, oz, ry, 1.15, 2.3, 1.2, '#2f5da8'); put(box, ox, y + 2.34, oz, ry, 1.25, 0.08, 1.3, '#e8e8e4'); }
+            if (KL && KL.toilet_row) KL.toilet_row.push({ x: x0, y, z: z0, h: F1.Kit.heading(-sg * tr.ny[k], sg * tr.nx[k]), v: 0 }); // (doors to the track)
+            else for (let q = 0; q < 4; q++) { const ox = x0 + Math.cos(-ry) * (q - 1.5) * 1.3, oz = z0 + Math.sin(-ry) * (q - 1.5) * 1.3; put(box, ox, y + 1.15, oz, ry, 1.15, 2.3, 1.2, '#2f5da8'); put(box, ox, y + 2.34, oz, ry, 1.25, 0.08, 1.3, '#e8e8e4'); }
             venue.push({ x: x0, y: z0, w: 5.5, d: 1.6, h: 2.4, r: 3.5 });
           }
           groups++;
