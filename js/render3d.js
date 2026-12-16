@@ -3915,6 +3915,27 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // the bend opens between them; end walls only at the run's two ends.
       const canopy = new Batch(false), endsPlain = new Batch(false), crowdV = [crowd, new Batch(false), new Batch(false), new Batch(false)];
       const byRun = new Map();
+      // The kit's modelled stands (E:/f1/kit/stands, js/r3-kit.js) where loaded and the preset is not a low
+      // one: per segment an 8 m bay (every third a variant bay), its seats, end pieces at the block ends,
+      // instanced; the crowd sits on the bay's own seat rows (kit.json stands: rows of seats per piece)
+      const KS = F1.Kit && F1.Kit.use(GFX, null, tr) && F1.Kit.idx && F1.Kit.idx.stands ? F1.Kit : null, kitL = new Map();
+      const kitI = (asset, P, h, s) => { if (KS.has(asset)) (kitL.get(asset) || kitL.set(asset, []).get(asset)).push({ x: P.x, y: P.y, z: P.z, h, s }); };
+      // (the crowd on a piece's seat rows: one card a run of seats, people from the crowd texture's rows,
+      // in the segment's frame: kit x runs from the segment's +b end back to -a, Blender y back from -6.2)
+      const crowdOn = (rows, b, sx, u0) => {
+        const P = [], Nn = [], UV = [], I = [];
+        for (const [x0, x1, y, z, row] of rows) {
+          const xa = b - sx * x0, xb = b - sx * x1, zz = -6.2 + y + 0.08, r = row % 20, vb = (24 * r + 3) / 512, vt = (24 * r + 24) / 512, q = P.length / 3;
+          P.push(xa, z + 0.3, zz, xb, z + 0.3, zz, xb, z + 1.12, zz, xa, z + 1.12, zz);
+          for (let k = 0; k < 4; k++) Nn.push(0, 0, -1);
+          UV.push((xa + u0) / 28 * 0.6 * cf, vb, (xb + u0) / 28 * 0.6 * cf, vb, (xb + u0) / 28 * 0.6 * cf, vt, (xa + u0) / 28 * 0.6 * cf, vt);
+          I.push(q, q + 1, q + 2, q, q + 2, q + 3);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+        g.setIndex(I);
+        return g;
+      };
       for (const it of W2.decor) if (it.type === 'stand') { const k = it.run != null ? it.run : 'u' + byRun.size; (byRun.get(k) || byRun.set(k, []).get(k)).push(it); }
       const hash = (x, k) => { const h = Math.sin(x * 12.9898 + k * 78.233 + (tr.def.seed || 1) * 37.719) * 43758.5453; return h - Math.floor(h); };
       const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -3970,6 +3991,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const seatV = Math.floor(hash(s0, 3) * 4), edge = ads[Math.floor(hash(s0, 4) * ads.length)];
         const halfRoof = kind === 0 && hash(s0, 5) < 0.4; // (a roof over the back rows only)
         const endB = kind === 2 || kind === 1 ? endsPlain : hash(s0, 6) < 0.34 ? lattice : conc;
+        const kA = 'stand_' + (main ? 'main' : ['concrete', 'bleacher', 'canopy'][kind]) + '_r' + R, kb = KS && KS.has(kA + '_bay') ? { n: 0 } : null;
         let along = 0, colAt = 0;
         for (let k = 0; k < U3.length; k++) {
           const u = U3[k], it = u.it, a = u.a, b = u.b, w = a + b, cx = (b - a) / 2;
@@ -3979,6 +4001,22 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (u.skip) { along += fwd ? b : a; continue; }
           const base = new THREE.Matrix4().compose(V(it.x, u.floor, it.y), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, u.ry, 0)), V(1, 1, 1));
           const at = m => base.clone().multiply(m);
+          if (kb) {
+            // (a kit bay: its +X along the segment's -x, its track face 6.2 m in front of the segment's centre
+            // as the drawn stand's parapet, stretched to the segment's width; the plinth below as drawn)
+            if (u.floor - u.lo > 0.1) {
+              const dep = u.floor - u.lo + 0.4; conc.add(box, at(mat(cx, -dep / 2 + 0.02, 0.25, 0, w, dep, 12.9)));
+              for (let yb = -1.7; yb - 1.1 > u.loF - u.floor + 0.4; yb -= 3.6) fascia.add(box, at(mat(cx, yb, -6.24, 0, w + 0.02, 2.2, 0.1)), col('#28343e'));
+            }
+            const pc = kA + (kb.n++ % 3 === 1 && KS.has(kA + '_bayv') ? '_bayv' : '_bay'), hK = u.ry + Math.PI, sx = w / 8, P0 = V(b, 0, -6.2).applyMatrix4(base);
+            kitI(pc, P0, hK, [sx, 1, 1]); kitI(pc + 'seats', P0, hK, [sx, 1, 1]);
+            if (!u.jb) kitI(kA + '_endL', P0, hK, 1);
+            if (!u.ja) kitI(kA + '_endR', V(-a, 0, -6.2).applyMatrix4(base), hK, 1);
+            const st = KS.idx.stands[pc];
+            if (st && st.rows && st.rows.length) crowdV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along), base);
+            along += fwd ? b : a;
+            continue;
+          }
           crowdV[seatV].add(slopeOf(R, H, a, b, fwd ? along : -along), base);
           // the plinth: concrete from below the lowest ground under the piece up to the block's floor
           if (u.floor - u.lo > 0.1) {
@@ -4013,6 +4051,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
       }
       for (let v = 1; v < 4; v++) if (crowdV[v].parts.length) add((yield* geoOf(crowdV[v])), M['crowd' + v] || (M['crowd' + v] = std({ map: T.crowd(v), roughness: 0.9 })), { cast: false });
+      if (kitL.size) {
+        // (the kit's sponsor faces: the hoarding atlas, two of its 4 m slots across an 8 m bay)
+        const adK = M.adwallK || (M.adwallK = (() => { const m = M.adwall.clone(); m.userData = Object.assign({}, M.adwall.userData); delete m.userData.r3s; if (m.map) { m.map = m.map.clone(); m.map.wrapS = THREE.RepeatWrapping; m.map.repeat.set(0.25, 1); m.map.needsUpdate = true; } return m; })());
+        for (const [asset, list] of kitL) {
+          const seats = /seats$/.test(asset);
+          // (the seats only near, without shadows, in the same cells as their bays: past the bay's LOD0
+          // distance the bay's own seat bands stand in)
+          KS.instances(root, asset, list, seats ? { cast: false, lod: [70, 70], far: 70 } : { adMat: adK });
+          yield 'kit stands';
+        }
+      }
       if (lattice.parts.length) add((yield* geoOf(lattice)), M.standEnd || (M.standEnd = std({ map: standEndTex(), roughness: 0.92, side: THREE.DoubleSide })), { cast: true });
       if (endsPlain.parts.length) add((yield* geoOf(endsPlain)), M.alu || (M.alu = std({ color: '#b9bec4', roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide })), { cast: true });
       if (canopy.parts.length) add((yield* geoOf(canopy)), M.fabric || (M.fabric = std({ color: '#f2f1ec', roughness: 0.8, side: THREE.DoubleSide, emissive: '#26251f' })), { cast: true });
