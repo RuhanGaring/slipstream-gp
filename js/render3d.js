@@ -277,6 +277,8 @@
       const bx = tr.x[k] + tr.nx[k] * db, bz = tr.y[k] + tr.ny[k] * db;
       const a = acc.v(ax, y + Tracks.surfZ(tr, k, da), az, 0, 1, 0, ax / uvs, az / uvs, c);
       acc.v(bx, y + Tracks.surfZ(tr, k, db), bz, 0, 1, 0, bx / uvs, bz / uvs, c);
+      // (the run-off's track coordinates, for its wear shader: F1.R3S.wear.ground)
+      if (acc.tk) { const h = tr.hwA[k], s = i * tr.ds, o = Math.max(Math.abs(da), Math.abs(db)) - h, x = acc.tkX ? acc.tkX(k, da + db) : 0; acc.tk.push(s, da, h, o, s, db, h, o); acc.tx.push(x, x); }
       if (prev >= 0) { acc.t(prev, prev + 1, a); acc.t(prev + 1, a + 1, a); }
       prev = a;
     }
@@ -405,6 +407,8 @@
       MATS.pitlane = std({ map: T.asphalt(), color: '#e3e3e6', roughness: 0.82 });
       MATS.gravel = std({ map: T.gravel(), roughness: 1 });
     }
+    // (raked lines, drifts, dirty edges and the odd pair of ruts: the trap's ribbons carry the track coordinates)
+    F1.R3S.wear.ground(MATS.gravel, 'G');
     // (asphalt stays near grey under a low coloured sun: it scatters more sky than the eye expects;
     // uRoadGlare rolls the mirrored sun and sky off to a ceiling where a look asks for it)
     if (ph) {
@@ -2406,6 +2410,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (built.turf) { F1.R3S.U.uTurf.value = built.turf.tex; F1.R3S.U.uTurfB.value.copy(built.turf.b); }
     if (built.grass && built.grass.userData.parts) { const gu = built.grass.userData.parts[0].material.userData.grass; F1.R3S.U.uGrassMask.value = gu.uGMask.value; F1.R3S.U.uGrassMaskB.value.copy(gu.uGMaskB.value); }
+    // (no grass map here: back to the plain one, no turf cut and no feet; the last circuit's stayed, and its
+    // footprints fell on this one's grass verges)
+    else if (F1.R3S.U.uGrassMask.def) { F1.R3S.U.uGrassMask.value = F1.R3S.U.uGrassMask.def; F1.R3S.U.uGrassMaskB.value.set(0, 0, 1, 1); }
     {
       // turf under a clear sky is lighter and more yellow-green; under cloud, greyer and more olive
       const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel, oc = U.smooth((L0.cloud - 0.42) / 0.3);
@@ -2431,6 +2438,65 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     clearFx();
   }
 
+  // The land past the barriers was perfectly flat or one smooth slope: real ground rolls a little, a
+  // few tens of centimetres over tens of metres (old spoil, drainage, the farmland the circuit was cut
+  // from). A grid (4 m) of that undulation, which Tracks.groundAt adds to the ground everywhere it is
+  // read, so the terrain mesh, the grass and everything set on the ground follow it alike. Zero up to
+  // six metres past the barriers (and the pit lane), easing in over the next thirty, so nothing a car
+  // can reach and no barrier's foot moves; zero under the stands, garages, buildings and car parks
+  // (with a margin), which are laid out flat. Not in a town or on a street circuit.
+  function undGrid(tr, W2) {
+    tr.und = null;
+    if (W2.town || tr.def.style === 'street' || window.__noUnd) return null;
+    const b = W2.bounds, pad = 260, cell = 4, x0 = b.x0 - pad, z0 = b.y0 - pad;
+    const nx = Math.ceil((b.x1 - b.x0 + 2 * pad) / cell) + 1, nz = Math.ceil((b.y1 - b.y0 + 2 * pad) / cell) + 1;
+    if (nx * nz > 1.6e6) return null;
+    const h = new Float32Array(nx * nz), keep = new Float32Array(nx * nz).fill(1), N = tr.N;
+    // (the venue's laid-out footprints, flattened with an 8 m margin, eased over the next 12)
+    const rects = [];
+    for (const it of W2.decor) {
+      const t = it.type;
+      if (t === 'stand') rects.push([it.x, it.y, (it.w || 28) / 2, 13, it.h || 0]);
+      else if (t === 'garage') rects.push([it.x, it.y, it.w / 2, (it.d + 30) / 2, it.h || 0]);
+      else if (t === 'building') rects.push([it.x, it.y, it.w / 2, it.h / 2, 0]);
+      else if (t === 'lot') rects.push([it.x, it.y, it.w / 2, it.h / 2, 0]);
+      else if (t === 'venue') rects.push([it.x, it.y, it.w / 2, it.d / 2, it.h || 0]);
+      else if (t === 'poly' && it.pts && it.pts.length) { let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (const p of it.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); } rects.push([(ax + bx) / 2, (az + bz) / 2, (bx - ax) / 2, (bz - az) / 2, 0]); }
+    }
+    for (const [cx, cz, hx, hz, hh] of rects) {
+      const c = Math.cos(hh), sn = Math.sin(hh), R = Math.hypot(hx, hz) + 20;
+      const i0 = Math.max(0, Math.floor((cx - R - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((cx + R - x0) / cell));
+      const j0 = Math.max(0, Math.floor((cz - R - z0) / cell)), j1 = Math.min(nz - 1, Math.ceil((cz + R - z0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const dx = x0 + i * cell - cx, dz = z0 + j * cell - cz, lx = Math.abs(dx * c + dz * sn) - hx, lz = Math.abs(-dx * sn + dz * c) - hz;
+        const out = Math.hypot(Math.max(lx, 0), Math.max(lz, 0));
+        const k = j * nx + i; keep[k] = Math.min(keep[k], U.smooth((out - 8) / 12));
+      }
+    }
+    // 2D value noise, seeded by the circuit
+    const seed = (tr.def.seed || 7) * 0.618 + (tr.def.id ? tr.def.id.length * 1.37 : 0);
+    const hsh = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453; return v - Math.floor(v); };
+    const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = U.smooth(x - i), fz = U.smooth(z - j); return (hsh(i, j) * (1 - fx) + hsh(i + 1, j) * fx) * (1 - fz) + (hsh(i, j + 1) * (1 - fx) + hsh(i + 1, j + 1) * fx) * fz - 0.5; };
+    const AMP = window.__undAmp != null ? window.__undAmp : 1.6;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (keep[k] <= 0) continue;
+      const x = x0 + i * cell, z = z0 + j * cell;
+      let best = -1, bd = 1e18;
+      const nb = q => { const dd = (x - tr.x[q]) ** 2 + (z - tr.y[q]) ** 2; if (dd < bd) { bd = dd; best = q; } };
+      tr.hash.near(x, z, 60, nb); if (best < 0) tr.hash.near(x, z, 170, nb);
+      let w = 1;
+      if (best >= 0) {
+        const d = (x - tr.x[best]) * tr.nx[best] + (z - tr.y[best]) * tr.ny[best], side = d > 0 ? 1 : 0;
+        const po = tr.pit.off[best], edge = Math.max(tr.barr[side][best], isNaN(po) ? 0 : Math.abs(po) + tr.pit.lane) + 6;
+        w = U.smooth((Math.abs(d) - edge) / 30);
+      }
+      if (w <= 0) continue;
+      // (two scales: a long swell of about 90 m and smaller mounds of about 28 m)
+      h[k] = AMP * w * keep[k] * (1.1 * vn(x / 90, z / 90) + 0.34 * vn(x / 28 + 7.3, z / 28 - 3.1));
+    }
+    return (tr.und = { x0, z0, cell, nx, nz, h });
+  }
+
   function* buildTrackG(tr, W2) {
     const pitOuter = k => pitOuterOf(tr, k);
     const M = materials();
@@ -2448,6 +2514,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       root.add(mesh);
       return mesh;
     };
+    yield 'undulation';
+    undGrid(tr, W2);
     const b = W2.bounds;
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, span = Math.max(b.x1 - b.x0, b.y1 - b.y0);
 
@@ -2838,6 +2906,27 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'run-off';
     {
       const gr = new Acc(), ta = new Acc(), ve = new Acc(), gs = new Acc(), es = new Acc(); // (gs: the strip before a gravel trap, painted green as Monza's)
+      // where cars leave the road: the outside of a corner's exit, and straight on at the outside of
+      // a braking zone (as turfMap's wear), 0..1 per side, for the ruts and marks in the run-off
+      {
+        const exitK = [new Float32Array(N), new Float32Array(N)], kap = tr.kap, Mm = m => Math.max(1, Math.round(m / tr.ds));
+        const cK = v => U.smooth((v - 1 / 450) / (1 / 70 - 1 / 450));
+        for (const s of [0, 1]) {
+          const ins = s ? 1 : -1;
+          for (let q = 0; q < N; q++) {
+            let ex = 0, br = 0;
+            for (let o = Mm(5); o <= Mm(70); o += 2) ex = Math.max(ex, -kap[(q - o + N * 4) % N] * ins);
+            for (let o = Mm(10); o <= Mm(60); o += 2) br = Math.max(br, -kap[(q + o) % N] * ins);
+            exitK[s][q] = Math.min(1, 0.9 * cK(ex) + 0.5 * cK(br));
+          }
+        }
+        for (const a of [gr, ta, gs, es]) { a.tk = []; a.tx = []; a.tkX = (k, dm) => exitK[dm > 0 ? 1 : 0][k]; }
+      }
+      const gtkGeo = function* (a) {
+        const g = yield* geoOf(a);
+        if (g) { g.setAttribute('gtk', new THREE.Float32BufferAttribute(a.tk, 4)); g.setAttribute('gtx', new THREE.Float32BufferAttribute(a.tx, 1)); }
+        return g;
+      };
       // (a town's own streets are drawn 2 cm under the lap's surface, out to the kerbs: the run-off
       // ribbons lay in that same plane, and Mont-Aurele's roadsides flickered between the two. In a
       // town they go under the street, which is what shows there; where no street is, they still do)
@@ -2884,7 +2973,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // warm tan, Suzuka's grey; a generated circuit takes its look's
       { const GT = { kestrel: '#cbc5bd', varenna: '#e2ddd4', hakone: '#c3bfb9', nordwald: '#bebbb6', sierra: '#e0cdb2', bahia: '#d8c4ae', lonestar: '#e0ceb0', ileverte: '#c7c3bc', rimal: '#e3d5bf' }; // (near neutral: the picture's saturation, 1.6, warms any tint to yellow)
         if (M.gravel.color && M.gravel.map) { M.gravel.color.set(GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
-      add((yield* geoOf(gr)), M.gravel);
+      add((yield* gtkGeo(gr)), M.gravel);
       // worn verges: a strip of sandy soil and thinned turf where the grass meets the track or
       // the run-off, 0.25 to 0.8 m wide and broken up toward the grass (a decal over the lawn)
       if (style !== 'street') {
@@ -2954,15 +3043,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (T.has('asphalt')) { tm.color.setRGB(1.75, 2.24, 2.86); F1.R3S.noTile(tm); } // (balanced to neutral: the photo is warm, 66, 60, 54)
         // sealed run-off is dull: a low sun gives it a sheen, not a mirror
         tm.userData.patchKey = 'runoffDull'; tm.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.2;'); };
-        add((yield* geoOf(ta)), tm);
+        F1.R3S.wear.ground(tm, 'P'); // (sections of different ages, dust, the marks of cars that ran wide: the escape roads and the green strip share it)
+        add((yield* gtkGeo(ta)), tm);
         // (an escape road is paved as the run-off is, drawn over the trap: no fighting with it)
         if (es.k) {
           const em = tm.clone(); em.userData = Object.assign({}, tm.userData); em.polygonOffset = true; em.polygonOffsetFactor = -1; em.polygonOffsetUnits = -1;
-          add((yield* geoOf(es)), em);
+          add((yield* gtkGeo(es)), em);
         }
         if (gs.k) {
-          const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData); gm.userData.patchKey = 'runoffDull';
-          add((yield* geoOf(gs)), gm);
+          const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData);
+          add((yield* gtkGeo(gs)), gm);
         }
       }
       add((yield* geoOf(ve)), T.has('grass') ? macro(pbr('grass', 10 / 3.2), 140, 0.1, 0.1, true) : std({ map: T.grass(th.grassA, th.grassB), roughness: 0.97 }));
@@ -3230,6 +3320,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         rect(-1.75, -1.57, -1.0, 1.0, white); rect(1.55, 1.73, -1.0, 1.0, white);
       }
       add((yield* geoOf(pa)), M.paint, { receive: true, order: 1, far: W2.town ? 340 : 0 });
+      yield* pitStainsG(tr, W2, add);
       // chequered start line
       const ck = new Acc();
       const s0 = -0.8, s1 = 0.8;
@@ -3708,6 +3799,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (the photo is the track's own asphalt, which its shader lifts by the road gain and greys: here
       // it was the raw photo, near black; this gain brings it to the track's grey, a little darker)
       if (M.service.map && !M.service.userData.lift) { M.service.userData.lift = 1; M.service.color.setRGB(6.0, 7.2, 6.6); }
+      // (worn as a service road is: the two wheel tracks darker and polished, a paler, dustier crown
+      // between them, the edges crumbling into soil, patches relaid over the years)
+      if (!M.service.userData.svWear) {
+        M.service.userData.svWear = 1;
+        const prev = M.service.userData.patchExtra || null;
+        M.service.userData.patchKey = (M.service.userData.patchKey || '') + '_svw';
+        M.service.userData.patchExtra = sh => {
+          sh.vertexShader = 'varying vec2 vSvUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSvUv = uv;');
+          sh.fragmentShader = 'varying vec2 vSvUv;\nfloat svH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat svN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(svH(i), svH(i + vec2(1.0, 0.0)), f.x), mix(svH(i + vec2(0.0, 1.0)), svH(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + sh.fragmentShader
+            .replace('#include <color_fragment>', ['#include <color_fragment>',
+              '  { diffuseColor.rgb *= 0.84; float sa = vSvUv.y / 0.66 - 1.0, sl = vSvUv.x * 3.5, sn = svN(vec2(sl * 0.35, sa * 2.0)), sm = svN(vec2(sl * 0.06, 3.0 + sa));',
+              '    float wt = 1.0 - smoothstep(0.1, 0.24, abs(abs(sa) - 0.42 + (sm - 0.5) * 0.12));',
+              '    diffuseColor.rgb *= 1.0 - 0.16 * wt * (0.6 + 0.4 * sn);',
+              '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333)) * 1.12) * vec3(1.04, 1.0, 0.92), (1.0 - smoothstep(0.0, 0.22, abs(sa))) * 0.35 * smoothstep(0.35, 0.7, sm));',
+              '    float pc = floor(sl / 9.0), ph = svH(vec2(pc, 7.0));',
+              '    diffuseColor.rgb *= 1.0 - 0.1 * step(0.7, ph) * step(fract(sl / 9.0), 0.25 + 0.6 * svH(vec2(pc, 3.0)));',
+              '    float ed = smoothstep(0.78, 0.98, abs(sa) + (svN(vec2(sl * 1.3, sa * 3.0)) - 0.5) * 0.25);',
+              '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.12) * (0.8 + 0.4 * sn), ed * 0.85); }'].join('\n'));
+          if (prev) prev(sh);
+        };
+        M.service.needsUpdate = true;
+      }
       add((yield* geoOf(sr)), M.service, { receive: true, far: 900 });
     }
 
@@ -5334,6 +5447,86 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     yield 'town end';
     return water;
+  }
+
+  // Stains where the cars stand still (2026-12-16, against the Assetto Corsa pit lanes, ours as clean as
+  // the day it was laid): in every pit box the dark blot of oil, coolant and brake dust under the car
+  // with a few drips round it, and the black of wheelspin leaving the box toward the fast lane, over
+  // the box's own paint; a faint drip line down the fast lane; a stain on each grid slot. Soft blots
+  // (their outline broken up in the shader) and strips, one mesh, one draw.
+  function* pitStainsG(tr, W2, add) {
+    if (W2.town) return;
+    const r = U.rng((tr.def.seed || 7) * 613 + 29), P = [], C = [], UV = [], IX = [];
+    // a quad centred at x, z, turned to heading h, half sizes a (along) and b (across); uv -1..1;
+    // kind 0 a blot, 1 a strip (soft at its sides and ends)
+    const quad = (x, z, h, a, b, rgb, al, kind) => {
+      const ch = Math.cos(h), sh = Math.sin(h), base = P.length / 3;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const px = x + ch * u * a - sh * v * b, pz = z + sh * u * a + ch * v * b;
+        P.push(px, Tracks.groundAt(tr, px, pz) + 0.011, pz); UV.push(u, v + kind * 4);
+        C.push(rgb[0], rgb[1], rgb[2], Math.round(U.clamp(al, 0, 1) * 255));
+      }
+      IX.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    };
+    const OIL = [14, 13, 12], RUB = [10, 10, 11], DUST = [58, 52, 44];
+    const pit = tr.pit, sd = pit.side > 0 ? 1 : -1;
+    for (const it of W2.decor) {
+      if (it.type !== 'box') continue;
+      const ch = Math.cos(it.h), sh = Math.sin(it.h), at = (lx, lz) => [it.x + ch * lx - sh * lz, it.y + sh * lx + ch * lz];
+      // under the car: engine and gearbox at its back half, a larger, fainter spread of brake dust
+      { const [x, z] = at(-0.4 + r() * 0.6, (r() - 0.5) * 0.3); quad(x, z, it.h + (r() - 0.5) * 0.5, 1.2 + r() * 0.4, 0.65 + r() * 0.2, DUST, 0.2 + r() * 0.1, 0); }
+      { const [x, z] = at(-0.9 + r() * 0.5, (r() - 0.5) * 0.25); quad(x, z, it.h + (r() - 0.5) * 0.8, 0.32 + r() * 0.25, 0.24 + r() * 0.14, OIL, 0.6 + r() * 0.25, 0); }
+      for (let q = 0, n = 1 + Math.floor(r() * 3); q < n; q++) { const [x, z] = at((r() - 0.6) * 4, (r() - 0.5) * 2); const s = 0.12 + r() * 0.3; quad(x, z, r() * 6.28, s, s * (0.6 + r() * 0.4), OIL, 0.5 + r() * 0.35, 0); }
+      // leaving the box: the rear wheels' black, curving out to the fast lane (toward -side)
+      for (const w of [-0.8, 0.8]) {
+        const len = 3 + r() * 4, a0 = 0.42 + r() * 0.25;
+        for (let q = 0; q < 4; q++) {
+          const t0 = q / 4, tm = (q + 0.5) / 4, lx = -1.6 + tm * len, lz = w - sd * 1.5 * tm * tm;
+          const [x, z] = at(lx, lz), hh = it.h - sd * Math.atan2(3 * tm / 4 * 1.5 * 2, len) * 0.5;
+          quad(x, z, hh, len / 8 + 0.06, 0.14, RUB, a0 * (1 - t0 * 0.8), 1);
+        }
+      }
+    }
+    // the fast lane: drips down its middle, broken
+    for (let i = 0; i < tr.N; i += 3) {
+      const o = pit.off[i]; if (isNaN(o) || r() < 0.75) continue;
+      const s = i * tr.ds, [x, z, h] = Tracks.pointAt(tr, s, o + (r() - 0.5) * 0.6);
+      quad(x, z, h, 0.3 + r() * 0.6, 0.15 + r() * 0.12, OIL, 0.12 + r() * 0.12, 0);
+    }
+    // the grid: where each car stood waiting for the start
+    if (tr.grid) for (const g of tr.grid) {
+      if (g.s == null) continue;
+      const [x, z, h] = Tracks.pointAt(tr, g.s - 0.8, g.d + (r() - 0.5) * 0.2);
+      quad(x, z, h, 0.9 + r() * 0.5, 0.5 + r() * 0.2, OIL, 0.26 + r() * 0.16, 0);
+    }
+    yield 'pit stains';
+    if (!IX.length) return;
+    const g = new THREE.BufferGeometry(), nv = P.length / 3, nrm = new Float32Array(nv * 3); for (let k = 0; k < nv; k++) nrm[k * 3 + 1] = 1;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(C), 4, true));
+    g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(IX), 1) : new THREE.BufferAttribute(new Uint16Array(IX), 1)); g.computeBoundingSphere();
+    if (!MATS.stain) {
+      const m = MATS.stain = std({ color: '#ffffff', roughness: 0.7, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      m.userData.patchKey = 'stain';
+      m.userData.patchExtra = sh => {
+        sh.fragmentShader = 'float stH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stH(i), stH(i + vec2(1.0, 0.0)), f.x), mix(stH(i + vec2(0.0, 1.0)), stH(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + sh.fragmentShader
+          .replace('#include <color_fragment>', ['#include <color_fragment>',
+            '  { vec2 su = vec2(vUv.x, vUv.y > 2.0 ? vUv.y - 4.0 : vUv.y); vec2 w = vFogWorld.xz;',
+            '    float n = stN(w * 3.1) * 0.6 + stN(w * 9.0 + 4.0) * 0.4;',
+            '    float k = vUv.y > 2.0',
+            // (a strip: soft across, eased in and out along, broken up along its length)
+            '      ? (1.0 - smoothstep(0.3, 1.0, abs(su.y))) * (1.0 - smoothstep(0.6, 1.0, abs(su.x))) * (0.5 + 0.5 * stN(w * 2.0 + 7.0))',
+            // (a blot: a ragged outline, darker toward the middle, mottled)
+            '      : (1.0 - smoothstep(0.45, 1.0, length(su) + (n - 0.5) * 0.7)) * (0.55 + 0.45 * (1.0 - length(su)) + 0.3 * (n - 0.5));',
+            '    diffuseColor.a *= clamp(k, 0.0, 1.0); }'].join('\n'))
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.5;');
+        sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUv = uv;').replace('void main() {', 'varying vec2 vUv;\nvoid main() {');
+        sh.fragmentShader = 'varying vec2 vUv;\n' + sh.fragmentShader;
+      };
+    }
+    add(g, MATS.stain, { order: 2, far: 260 });
   }
 
   // The turf map: what the ground does to the grass at each 7 m terrain sample.
