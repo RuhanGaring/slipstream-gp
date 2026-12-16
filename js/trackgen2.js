@@ -174,6 +174,178 @@
     return { H: (x, y) => { let h = (x - cx) * tc + (y - cy) * ts + fbm(x / swl, y / swl, s, 2) * small * 2.5; for (const f of forms) h += f(x, y); return h; } };
   }
 
+  // ---------- layout 9: a mountain circuit on a valley side ----------
+  // Measured on Spa's surveyed land (E:/f1/kit/mountain/TARGETS.md): the lap sits on one side of a
+  // deep valley, on a hillside shelf or with the hill rising on one side over two thirds of its
+  // length; the ground within 300 m of the lap spans 70 to 105 m, within 1.5 km 170 to 195 m and
+  // within 3 km about 250 m; the slopes are long ones of 5 to 13 degrees, steeper (20 to 30) only
+  // in the cuttings and banks the road makes and in the side valleys. So the land is made first,
+  // as land is: a main valley with a meandering floor falling downstream, its two sides rising
+  // over one to two and a half kilometres to rounded crests, side valleys cut into them toward the
+  // floor (deepest where the hillside is highest, so the water has somewhere to go), ridged rock
+  // on the upper slopes and the ranges beyond. The lap is laid onto its side: the stretch of land
+  // it covers is eased to the shelf a circuit is built on (the land's own tilt and forms kept, in
+  // proportion, so the lap climbs a chosen height), and a creek crosses one of the straights that
+  // runs up the hill, near its lower end, so the road drops to the creek and climbs out of it up
+  // the valley side (Eau Rouge and Raidillon). Past the lap's edge the land returns to its own
+  // height over a few hundred metres: the hill goes on up above the track, or falls away under it
+  // to the valley floor. The pit straight stands on a level shelf.
+  const MTN9 = Object.assign({}, STYLES.mountain, { gMax: 0.19, gCorner: 0.13, gHair: 0.07, slope: 1.25, fill: 0.72, walls: 0.03 });
+  function site9(r, box, lay) {
+    const s = 1 + Math.floor(r() * 1e6);
+    const L = (a, b) => a + (b - a) * r(), sm = U.smooth, cl = U.clamp;
+    const v = lay.v, n = v.length;
+    // the lap's middle and long axis (principal axis of its outline)
+    let mx = 0, my = 0; for (const p of v) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+    let sxx = 0, syy = 0, sxy = 0; for (const p of v) { const dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const ax = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    // the valley runs along the lap's long axis, give or take (as Spa's does)
+    const va = ax + L(-0.4, 0.4), ux = Math.cos(va), uy = Math.sin(va);
+    const toU = (x, y) => (x - mx) * ux + (y - my) * uy, toV = (x, y) => -(x - mx) * uy + (y - my) * ux;
+    let hA = 0, uLo = Infinity, uHi = -Infinity; for (const p of v) { hA = Math.max(hA, Math.abs(toV(p[0], p[1]))); const u = toU(p[0], p[1]); uLo = Math.min(uLo, u); uHi = Math.max(uHi, u); }
+    // which side of the floor the lap stands on, how wide the floor is and how far below the lap
+    const sd = r() < 0.5 ? 1 : -1, fw = L(60, 170), straddle = r() < 0.25;
+    const vF = -sd * (straddle ? hA * L(0.35, 0.8) : hA * L(0.75, 1.15) + fw + L(0, 220));
+    const Am = L(70, 240), lm = L(700, 1500), ph1 = L(0, 6.283), ph2 = L(0, 6.283);
+    const vf = u => vF + Am * Math.sin(u / lm + ph1) + 0.35 * Am * Math.sin(u / (0.41 * lm) + ph2);
+    // the floor falls downstream, 0.5 to 1.6 %
+    const fall = L(0.005, 0.016) * (r() < 0.5 ? 1 : -1);
+    // the two sides: the lap's own rises higher and further (a valley side to drive up), the far one
+    const side = [{ H: L(115, 195), W: L(1200, 2200) }, { H: L(100, 185), W: L(1100, 2100) }];
+    const prof = t => (t <= 0 ? 0 : t < 1 ? t * t * (3 - 2 * t) : 1 + Math.min(0.25, 0.12 * (t - 1)));
+    // side valleys into each side, every 0.7 to 1.6 km along it
+    const tribs = [];
+    for (const sg of [1, -1]) for (let u = -6500 + L(0, 900); u < 6500; u += L(700, 1600)) tribs.push({ sg, u, c: L(0.22, 0.5), w: L(110, 260), head: L(0.55, 1.35), wa: L(60, 200), wl: L(300, 600), wp: L(0, 6.283) });
+    const swl = L(170, 320), small = L(1.6, 3.4), med = L(6, 14), lr = L(520, 900), Ar = L(16, 36);
+    // the ranges beyond the valley (what the backdrop ring shows): heights to the horizon
+    const Hfar = L(220, 520), rho0 = 3000 + Math.max(uHi - uLo, 2 * hA) * 0.5, rho1 = rho0 + L(4500, 7000);
+    // the land itself, less the creek: { h, t (0 at the floor, 1 at the crest), floor }
+    const land = (x, y) => {
+      const u = toU(x, y), vv = toV(x, y), dv = vv - vf(u), sgn = dv * sd >= 0 ? 1 : -1, S = side[sgn > 0 ? 0 : 1], ad = Math.abs(dv);
+      const t = (ad - fw) / S.W, pf = prof(t);
+      let h = -fall * u + S.H * pf;
+      // side valleys: troughs down the hillside, deepest where the hill is highest, ending at a head
+      for (const q of tribs) {
+        if (q.sg !== sgn) continue;
+        const du = u - q.u - q.wa * Math.sin(ad / q.wl + q.wp);
+        if (Math.abs(du) > q.w * 3.2) continue;
+        const wt = q.w * (0.55 + 0.45 * cl(ad / S.W, 0, 1.5)), head = 1 - sm((ad / S.W - q.head) / 0.3);
+        h -= q.c * S.H * pf * head * Math.exp(-(du * du) / (wt * wt));
+      }
+      // rock and spurs higher up, rolling ground everywhere
+      h += Ar * (ridged(x / lr, y / lr, s + 3, 4) - 0.55) * (0.25 + Math.min(1, pf));
+      h += fbm(x / 520, y / 520, s + 9, 3) * med + fbm(x / swl, y / swl, s, 2) * small * 2.5;
+      // the ranges past the valley's crests
+      const rho = Math.hypot(x - mx, y - my);
+      if (rho > rho0) h += Hfar * sm((rho - rho0) / (rho1 - rho0)) * (0.35 + 0.65 * ridged(x / 2300, y / 2300, s + 11, 4)) * (0.45 + 0.55 * Math.min(1, pf));
+      return h;
+    };
+    // the lap's outline every 20 m (a polyline through the corners' vertices)
+    const P = [];
+    for (let i = 0; i < n; i++) { const a = v[i], b = v[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / 20)); for (let k = 0; k < m; k++) P.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m, i]); }
+    // the creek: across a straight that runs up the hill, near its lower end (Eau Rouge)
+    let creek = null;
+    {
+      let best = null;
+      for (let i = 0; i < n - 1; i++) {   // (not the main straight, v[n-1] to v[0]: the grid and the pits)
+        const a = v[i], b = v[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 180) continue;
+        const dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l, up = (-dx * uy + dy * ux) * sd;   // + where it climbs away from the floor
+        const sc = Math.abs(up) * Math.min(1, l / 400) * (0.6 + 0.4 * r());
+        if (!best || sc > best.sc) best = { sc, a, b, l, dx, dy, up };
+      }
+      if (best && best.sc > 0.25) {
+        const f = best.up > 0 ? L(0.18, 0.4) : L(0.6, 0.82), cx = best.a[0] + (best.b[0] - best.a[0]) * f, cy = best.a[1] + (best.b[1] - best.a[1]) * f;
+        // (it runs across the straight, the way that falls toward the valley floor along the valley)
+        let ex = -best.dy, ey = best.dx; if ((ex * ux + ey * uy) * fall > 0) { ex = -ex; ey = -ey; }
+        creek = { x: cx, y: cy, ex, ey, D: L(12, 26), w: L(45, 80), A: L(10, 40), l: L(250, 500), p: L(0, 6.283), head: L(500, 1100) };
+      }
+    }
+    const creekH = (x, y) => {
+      if (!creek) return 0;
+      const c = creek, a = (x - c.x) * c.ex + (y - c.y) * c.ey, b = -(x - c.x) * c.ey + (y - c.y) * c.ex - c.A * Math.sin(a / c.l + c.p);
+      if (Math.abs(b) > c.w * 3.5) return 0;
+      return -c.D * sm((a + c.head) / 300) * Math.exp(-(b * b) / (c.w * c.w));
+    };
+    // the shelf the lap is built on: the land's plane over the lap (least squares), its departures
+    // from the plane kept in part, the whole scaled to the height the lap is to climb
+    let n0 = P.length, sx = 0, sy = 0, sz = 0, Sxx = 0, Syy = 0, Sxy = 0, Sxz = 0, Syz = 0;
+    const z0 = P.map(p => land(p[0], p[1]));
+    for (let k = 0; k < n0; k++) { const x = P[k][0] - mx, y = P[k][1] - my, z = z0[k]; sx += x; sy += y; sz += z; Sxx += x * x; Syy += y * y; Sxy += x * y; Sxz += x * z; Syz += y * z; }
+    sx /= n0; sy /= n0; sz /= n0;
+    const cxx = Sxx / n0 - sx * sx, cyy = Syy / n0 - sy * sy, cxy = Sxy / n0 - sx * sy, cxz = Sxz / n0 - sx * sz, cyz = Syz / n0 - sy * sz, det = cxx * cyy - cxy * cxy || 1;
+    const pa = (cxz * cyy - cyz * cxy) / det, pb = (cyz * cxx - cxz * cxy) / det;
+    const plane = (x, y) => sz + pa * (x - mx - sx) + pb * (y - my - sy);
+    const keep = L(0.35, 0.65), want = L(62, 118);
+    const nearAt = (x, y, z, sc) => sz + sc * ((plane(x, y) - sz) + keep * (z - plane(x, y)));
+    let lo = 0.03, hi = 2.5;
+    for (let it = 0; it < 40; it++) {
+      const sc = (lo + hi) / 2;
+      let a = Infinity, b = -Infinity;
+      for (let k = 0; k < n0; k++) { const h = nearAt(P[k][0], P[k][1], z0[k], sc) + creekH(P[k][0], P[k][1]); a = Math.min(a, h); b = Math.max(b, h); }
+      if (b - a > want) hi = sc; else lo = sc;
+    }
+    const scl = (lo + hi) / 2;
+    // On a 20 m grid round the lap: the distance from it, and the hillside's fall across it. A real
+    // lap runs along the hillside for long stretches with the ground rising on one side and falling
+    // on the other (Spa: two thirds of the lap within 60 m of its line); a lap on a plane would have
+    // to climb the whole of that tilt, so the tilt is laid across the road instead: off the lap the
+    // ground rises uphill of it and falls downhill of it by `tilt` a metre (the offset from its
+    // nearest point, taken along the valley side's fall line), nothing on the line itself. Where
+    // another part of the lap is nearly as close (a hairpin's legs, the infield's middle) the tilt
+    // fades out, so two stretches side by side share one shelf.
+    const d0 = L(30, 70), d1 = d0 + L(300, 520), pad = d1 + 80, G = 20, tilt = L(0.09, 0.2);
+    const upx = -uy * sd, upy = ux * sd;
+    const Q = [];
+    for (let i = 0; i < n; i++) { const a = v[i], b = v[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / 10)); for (let k = 0; k < m; k++) Q.push(a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m); }
+    const nq = Q.length / 2, sQ = new Float64Array(nq);
+    for (let k = 1; k < nq; k++) sQ[k] = sQ[k - 1] + Math.hypot(Q[2 * k] - Q[2 * k - 2], Q[2 * k + 1] - Q[2 * k - 1]);
+    const LQ = sQ[nq - 1] + Math.hypot(Q[0] - Q[2 * nq - 2], Q[1] - Q[2 * nq - 1]);
+    const gx0 = box[0] - pad, gy0 = box[1] - pad, gnx = Math.ceil((box[2] - box[0] + 2 * pad) / G) + 1, gny = Math.ceil((box[3] - box[1] + 2 * pad) / G) + 1;
+    const dg = new Float32Array(gnx * gny), tg = new Float32Array(gnx * gny);
+    for (let j = 0; j < gny; j++) for (let i = 0; i < gnx; i++) {
+      const x = gx0 + i * G, y = gy0 + j * G;
+      let d2 = Infinity, kb = 0;
+      for (let k = 0; k < nq; k++) { const dx = x - Q[2 * k], dy = y - Q[2 * k + 1], e = dx * dx + dy * dy; if (e < d2) { d2 = e; kb = k; } }
+      // the nearest point of any other part of the lap (more than 300 m along it from this one)
+      let o2 = Infinity;
+      for (let k = 0; k < nq; k++) { let al = Math.abs(sQ[k] - sQ[kb]); al = Math.min(al, LQ - al); if (al < 300) continue; const dx = x - Q[2 * k], dy = y - Q[2 * k + 1], e = dx * dx + dy * dy; if (e < o2) o2 = e; }
+      const d = Math.sqrt(d2), o = Math.sqrt(o2), kk = j * gnx + i;
+      dg[kk] = d;
+      tg[kk] = ((x - Q[2 * kb]) * upx + (y - Q[2 * kb + 1]) * upy) * sm((o - d - 30) / 160);
+    }
+    // (softened over 60 m: the tilt changes direction where the lap turns)
+    for (let pass = 0; pass < 3; pass++) {
+      const t2 = Float32Array.from(tg);
+      for (let j = 1; j < gny - 1; j++) for (let i = 1; i < gnx - 1; i++) { const k = j * gnx + i; tg[k] = (t2[k] * 4 + t2[k - 1] + t2[k + 1] + t2[k - gnx] + t2[k + gnx]) / 8; }
+    }
+    const look = (g, x, y, out) => {
+      const fx = (x - gx0) / G, fy = (y - gy0) / G, i = Math.floor(fx), j = Math.floor(fy);
+      if (i < 0 || j < 0 || i >= gnx - 1 || j >= gny - 1) return out;
+      const tx = fx - i, ty = fy - j, k = j * gnx + i;
+      return (g[k] * (1 - tx) + g[k + 1] * tx) * (1 - ty) + (g[k + gnx] * (1 - tx) + g[k + gnx + 1] * tx) * ty;
+    };
+    const dist = (x, y) => look(dg, x, y, pad), across = (x, y) => look(tg, x, y, 0);
+    // the pit straight's shelf: level across, 170 m either side of the line from its last corner to its first
+    const pa0 = v[n - 1], pb0 = v[0], pl = Math.hypot(pb0[0] - pa0[0], pb0[1] - pa0[1]), ptx = (pb0[0] - pa0[0]) / pl, pty = (pb0[1] - pa0[1]) / pl;
+    const H = (x, y) => {
+      const z = land(x, y), d = dist(x, y), w = sm((d - d0) / (d1 - d0));
+      let hn = nearAt(x, y, z, scl) + creekH(x, y) + tilt * across(x, y);
+      if (w < 1) {
+        const al = (x - pa0[0]) * ptx + (y - pa0[1]) * pty, ac = Math.abs(-(x - pa0[0]) * pty + (y - pa0[1]) * ptx);
+        if (al > -60 && al < pl + 60 && ac < 260) {
+          const qx = pa0[0] + ptx * cl(al, 0, pl), qy = pa0[1] + pty * cl(al, 0, pl), ws = (1 - sm((ac - 90) / 170)) * (1 - sm(-al / 60)) * (1 - sm((al - pl) / 60));
+          if (ws > 0) hn += (nearAt(qx, qy, land(qx, qy), scl) + creekH(qx, qy) - hn) * ws;
+        }
+      }
+      return hn + (z + creekH(x, y) - hn) * w;
+    };
+    // what grows where, for the trees (README in E:/f1/kit/mountain): the hillside's slope, height
+    // over the valley floor, and a forest mask
+    const info = { kind: 'valley', axis: [ux, uy], centre: [mx, my], side: sd, floor: (x, y) => { const u = toU(x, y); return -fall * u; }, creek, H };
+    return { H, info, land: (x, y) => land(x, y) + creekH(x, y), dist };
+  }
+
   // ---------- open circuits ----------
   // Layout version 2 (ids ending -2). Real circuits are not blobs: measured on 40 real centrelines
   // they turn 250 to 340 degrees a kilometre (twice what the first outlines did), with two or
@@ -1855,7 +2027,9 @@
   // Where the banks of two stretches cross the higher one wins (a retaining wall) and the point
   // is reported.
   const REACH = 170;
-  function groundFn(tr, H, slope) {
+  // (fill: the slope of the banks below the road where it differs from the cuttings', layout 9: rock
+  // cuttings stand at 1.25, grass embankments at 0.72)
+  function groundFn(tr, H, slope, fill = slope) {
     const N = tr.N, edge = new Float64Array(N);
     for (let i = 0; i < N; i++) {
       edge[i] = Math.max((tr.barrG || tr.barr)[0][i], (tr.barrG || tr.barr)[1][i], isNaN(tr.pit.off[i]) ? 0 : Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1) + 4;
@@ -1871,7 +2045,7 @@
         const road = tr.z[i] + tr.bank[i] * U.clamp(d, -edge[i], edge[i]);
         const e = Math.max(0, dist - edge[i]);
         if (dist < best) { best = dist; onRoad = e === 0 ? road : null; }
-        lo = Math.max(lo, road - e * slope); hi = Math.min(hi, road + e * slope);
+        lo = Math.max(lo, road - e * fill); hi = Math.min(hi, road + e * slope);
       });
       if (onRoad != null) { if (info) info.road = true; return onRoad; }
       if (lo > hi) { if (info) info.wall = lo - hi; return lo; }
@@ -2626,7 +2800,8 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     return pts;
   }
   function candidate(r, seed, style, lv) {
-    const st = STYLES[style];
+    // (ninth layout, mountain only: the lap on a valley side, site9, with its own grades and banks)
+    const v9 = style === 'mountain' && lv >= 9, st = v9 ? MTN9 : STYLES[style];
     // (the classic style is laid out as the third layout always; from the seventh only its width differs)
     const w7 = lv >= 7;
     if (style === 'classic' && lv > 3) lv = 3;
@@ -2698,7 +2873,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
       if (lay.fail) return { fail: lay.fail };
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const p of lay.v) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
-      s0 = site(r, style, [x0, y0, x1, y1], lv);
+      s0 = v9 ? site9(r, [x0, y0, x1, y1], lay) : site(r, style, [x0, y0, x1, y1], lv);
     }
     let width = Math.round(U.lerp(st.width[0], st.width[1], r()));
     // (sixth layout: an open circuit's width from its style and character, measured on real ones)
@@ -2782,10 +2957,12 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     if (city) for (let i = 0; i < tr.N; i++) raw[i] = Math.max(raw[i], 2.5);
     const gr = grade(tr, raw, st, city ? 1 : lv);
     applyProfile(tr, gr.z, s0.H, st);
-    tr.H2 = groundFn(tr, s0.H, st.slope);
+    tr.H2 = groundFn(tr, s0.H, st.slope, st.fill);
     tr.H = s0.H;          // the natural ground (the renderer's outer terrain)
     tr.waterY = null;     // a town's sea comes from its coastline, not the first generator's harbour
     const res = { def, tr, style, st, site: s0, raw, gl: gr.gl, speed: gr.v, seed, lv, features: lay.features || [], character: lay.character || null };
+    // (the valley's land and what grows on it, for the renderer and the trees: see terrainInfo)
+    if (v9) tr.mtn9 = s0.info;
     if (city) {
       res.city = { buildings: F1.roadOnly ? [] : cityBuildings(r, tr, s0), roads: s0.roads };
       // (version 3: no more buildings than the towns of the first version ever had; the ones
@@ -3072,6 +3249,7 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // seed is always its lowest-numbered candidate that passes every check.
   const MAX_TRIES = 800;
   const LV = 8;   // the layout new circuits are made with (7: narrower grassland, WID7) (see walkLayout4 and CHARS6, and lapsOf3 for a town)
+  const LV_MTN = 9;   // new mountain circuits: the eighth layout's walk on a valley side (site9)
   const normSeed = seed => Math.max(1, Math.floor(Math.abs(seed)) % 1000000);
   function stream(seed, k) {
     const r = U.rng(((Math.imul(seed, 2654435761) ^ Math.imul(k + 7, 0x9e3779b1)) >>> 0) || 1);
@@ -3082,8 +3260,10 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   // one candidate, built and verified: { ok, res, rep } or { ok: false, why: [reasons] }
   function attempt(seed, style, k, lv) {
     seed = normSeed(seed); style = styleOf(seed, style);
-    if (lv == null) lv = LV;
-    if (style === 'classic' && lv < 3) lv = 3;   // (the style came with the third layout)
+    if (lv == null) lv = style === 'mountain' ? LV_MTN : LV;
+    if (style === 'classic' && lv < 3) lv = 3;
+    // (the ninth layout is the mountain style's only: the others build as the eighth)
+    if (style !== 'mountain' && lv > 8) lv = 8;   // (the style came with the third layout)
     // (the fourth layout is the open styles' walk only: a town and the classic style stay on the third)
     // (a town's lap is the third layout's, lapsOf3; from the sixth its road takes each street's width)
     if (style === 'city' && lv > 3 && lv < 6) lv = 3;
