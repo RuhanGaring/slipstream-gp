@@ -7584,6 +7584,103 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     return MATS.fans;
   }
+  // The crowd as impostors (E:/f1/kit/crowd: 48 procedural people rendered from 8 sides into three
+  // 2048 pages, published by kit_publish as kit_crowd<p>_c colour and kit_crowd<p>_n: view-space
+  // normal x, y and the figure's coverage in blue). One camera-facing quad a person, turned about the
+  // up axis only; the vertex shader picks the cell of the side the camera sees (the person's facing
+  // against the direction to the camera, 45 degree steps; mirrored people read the opposite cell
+  // flipped) and sways and bobs it on the wind clock exactly as fansMat does (uv x phase, y height up
+  // the body / 1.8). Lit as any surface (sun, sky, shadows, night lights) from the stored normal turned
+  // into the world by the quad's own frame. Coverage is scaled up by the mip level read (a quarter a
+  // level) before the 0.5 cut, so the far rows keep their people instead of thinning out (the scene's
+  // alpha carries the sun share for the AO pass, so alpha to coverage is not used). Without the pages,
+  // or on the lite presets, the drawn figures stay (window.__boxFans = true forces them, A/B tests).
+  // CROWD_FIG: per figure [page, row, first column, seated, top m, half width m, pick weight, right hand x, y, z
+  // (figure frame: x its right, y up, z the way it faces)]
+  const CROWD_FIG = [[0,0,0,0,1.70,0.27,1.00,-0.23,0.82,0.01],[0,0,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[0,1,0,0,1.35,0.21,0.35,-0.18,0.64,0.01],[0,1,8,0,1.68,0.27,1.00,-0.22,0.81,0.01],[0,2,0,0,1.78,0.30,1.00,-0.16,0.89,0.05],[0,2,8,0,1.85,0.30,1.00,-0.16,0.92,0.05],[0,3,0,0,1.62,0.27,1.00,0.15,1.15,0.17],[0,3,8,0,1.85,0.29,0.50,0.17,1.31,0.20],[0,4,0,0,1.84,0.29,0.50,-0.16,0.92,0.05],[0,4,8,0,1.78,0.28,1.00,-0.16,0.89,0.05],[0,5,0,0,1.84,0.45,0.80,-0.16,1.00,-0.02],[0,5,8,0,1.50,0.34,0.35,-0.03,1.26,0.31],[0,6,0,0,1.75,0.41,0.50,-0.03,1.49,0.36],[0,6,8,0,2.06,0.45,0.40,-0.09,1.93,0.41],[0,7,0,0,2.00,0.37,0.30,-0.33,1.95,0.03],[0,7,8,0,1.82,0.36,0.35,-0.24,1.78,0.06],[1,0,0,0,1.94,0.49,0.15,-0.45,1.89,0.04],[1,0,8,0,1.84,0.33,0.15,-0.28,1.79,0.08],[1,1,0,0,1.95,0.35,0.15,-0.29,1.90,0.08],[1,1,8,0,2.24,0.76,0.25,-0.03,1.41,0.23],[1,2,0,1,1.41,0.67,0.50,-0.16,0.61,0.53],[1,2,8,1,1.36,0.64,0.50,-0.16,0.59,0.51],[1,3,0,1,1.33,0.63,1.00,-0.15,0.57,0.50],[1,3,8,1,1.23,0.58,0.50,-0.03,0.56,0.36],[1,4,0,1,1.28,0.60,0.50,-0.03,0.58,0.38],[1,4,8,1,1.35,0.64,0.50,-0.03,0.62,0.40],[1,5,0,1,1.35,0.63,0.50,0.16,0.84,0.23],[1,5,8,1,1.27,0.60,1.00,0.15,0.79,0.22],[1,6,0,1,1.36,0.64,0.60,-0.03,1.10,0.42],[1,6,8,1,1.38,0.64,0.60,-0.03,1.10,0.42],[1,7,0,1,1.67,0.64,0.25,-0.34,1.62,0.08],[1,7,8,1,1.54,0.63,0.30,-0.25,1.49,0.11],[2,0,0,0,1.55,0.24,1.00,-0.21,0.75,0.01],[2,0,8,0,1.90,0.30,1.00,-0.17,0.95,0.05],[2,1,0,0,1.81,0.31,1.00,0.17,1.28,0.19],[2,1,8,0,1.78,0.29,1.00,-0.16,0.89,0.05],[2,2,0,0,1.84,0.45,0.40,-0.16,1.00,-0.02],[2,2,8,0,1.54,0.36,1.00,-0.03,1.31,0.32],[2,3,0,0,1.63,0.38,1.00,-0.03,1.39,0.34],[2,3,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[2,4,0,0,1.77,0.35,0.35,-0.23,1.73,0.06],[2,4,8,0,1.73,0.29,1.00,-0.15,0.86,0.05],[2,5,0,1,1.37,0.64,1.00,-0.16,0.59,0.51],[2,5,8,1,1.39,0.65,1.00,-0.03,0.63,0.41],[2,6,0,1,1.30,0.61,1.00,0.16,0.81,0.22],[2,6,8,1,1.30,0.61,0.60,-0.03,1.04,0.40],[2,7,0,1,1.34,0.63,1.00,-0.15,0.58,0.50],[2,7,8,1,1.31,0.61,1.00,-0.03,0.59,0.39]];
+  function crowdImpOK() { return !G.__boxFans && !GFX.lite && T.has('kit_crowd0_c') && T.has('kit_crowd0_n') && T.has('kit_crowd1_c') && T.has('kit_crowd2_c'); }
+  function crowdImpMat(p) {
+    const MI = MATS.crowdImp || (MATS.crowdImp = []);
+    if (MI[p]) return MI[p];
+    const m = std({ map: T.photo('kit_crowd' + p + '_c', 1, true), roughness: 0.85, metalness: 0 }), nT = T.photo('kit_crowd' + p + '_n', 1, false);
+    m.userData.patchKey = 'crowdImp';
+    m.userData.patchExtra = sh => {
+      sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.impN = { value: nT };
+      sh.vertexShader = 'uniform float uFanT; attribute vec4 impA; attribute vec2 impB; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM;\n' + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', [
+          '#include <beginnormal_vertex>',
+          '  vec2 impD = cameraPosition.xz - position.xz; impD = dot(impD, impD) > 1e-6 ? normalize(impD) : vec2(0.0, 1.0);',
+          '  objectNormal = vec3(impD.x, 0.0, impD.y);'].join('\n'))
+        .replace('#include <begin_vertex>', [
+          '#include <begin_vertex>',
+          '  { float s = abs(impA.w), mr = impA.w < 0.0 ? -1.0 : 1.0; vec3 R = vec3(impD.y, 0.0, -impD.x);',
+          '    transformed = position + R * (impA.x * s) + vec3(0.0, impA.y * s, 0.0);',
+          '    vec2 f = vec2(sin(impA.z), cos(impA.z));',
+          '    float a = mod(floor(atan(impD.y * f.x - impD.x * f.y, impD.x * f.x + impD.y * f.y) / 0.785398 + 0.5) + 8.0, 8.0);',
+          '    if (mr < 0.0) a = mod(8.0 - a, 8.0);',
+          '    float u = 0.5 + impA.x / 1.2; if (mr < 0.0) u = 1.0 - u;',
+          '    vImpUv = vec2((impB.x + a + u) / 16.0, (7.0 - impB.y + (impA.y + 0.03) / 2.4) / 8.0);',
+          '#ifdef USE_MAP',
+          '    vMapUv = vImpUv;',
+          '#endif',
+          '    vImpR = R; vImpF = objectNormal; vImpM = mr;',
+          '    float ph = uv.x * 6.2832, fh = min(uv.y, 1.0), beh = fract(uv.x * 13.7);',
+          '    transformed.xz += vec2(sin(uFanT * 1.2 + ph), cos(uFanT * 0.9 + ph * 1.7)) * 0.035 * fh;',
+          '    transformed.y += beh > 0.8 ? max(0.0, sin(uFanT * 6.5 + ph * 3.0)) * 0.11 : 0.0; }'].join('\n'));
+      sh.fragmentShader = 'uniform sampler2D impN; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM; vec4 impNs;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', [
+          '  impNs = texture2D(impN, vImpUv);',
+          '  { vec2 tp = vImpUv * 2048.0, dx = dFdx(tp), dy = dFdy(tp); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));',
+          '    if (impNs.b * (1.0 + max(lod, 0.0) * 0.25) < 0.5) discard; }',
+          '#include <map_fragment>'].join('\n'))
+        .replace('#include <normal_fragment_maps>', [
+          '#include <normal_fragment_maps>',
+          '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= vImpM;',
+          '    vec3 wn = normalize(vImpR * nq.x + vec3(0.0, nq.y, 0.0) + vImpF * sqrt(max(0.0, 1.0 - dot(nq, nq))));',
+          '    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }'].join('\n'));
+    };
+    return (MI[p] = m);
+  }
+  // a set of impostor people, one geometry a page: o.put(fid, x, y, z, yaw, scale, mirror, phase), then
+  // o.flush(add, far) adds a mesh a page (its bounds widened by a person's height; not cut into tiles)
+  function crowdImps() {
+    const P = [[], [], []];
+    return {
+      put(fid, x, y, z, yaw, s, mir, ph) {
+        const F = CROWD_FIG[fid], L = P[F[0]], hw = F[5] + 0.04, top = F[4] + 0.06;
+        for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir ? -s : s, F[2], F[1]);
+      },
+      flush(add, far) {
+        for (let p = 0; p < 3; p++) {
+          const L = P[p], n = L.length / 11;
+          if (!n) continue;
+          const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), iA = new Float32Array(n * 4), iB = new Float32Array(n * 2), nrm = new Int8Array(n * 3);
+          for (let v = 0; v < n; v++) {
+            const o = v * 11;
+            pos[v * 3] = L[o]; pos[v * 3 + 1] = L[o + 1]; pos[v * 3 + 2] = L[o + 2];
+            uv[v * 2] = L[o + 3]; uv[v * 2 + 1] = L[o + 4];
+            iA[v * 4] = L[o + 5]; iA[v * 4 + 1] = L[o + 6]; iA[v * 4 + 2] = L[o + 7]; iA[v * 4 + 3] = L[o + 8];
+            iB[v * 2] = L[o + 9]; iB[v * 2 + 1] = L[o + 10]; nrm[v * 3 + 1] = 127;
+          }
+          const q = n / 4, idx = n > 65535 ? new Uint32Array(q * 6) : new Uint16Array(q * 6);
+          for (let k = 0; k < q; k++) { const b = k * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6); }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+          g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('impA', new THREE.BufferAttribute(iA, 4)); g.setAttribute('impB', new THREE.BufferAttribute(iB, 2));
+          g.setIndex(new THREE.BufferAttribute(idx, 1));
+          g.computeBoundingSphere(); g.boundingSphere.radius += 2.6;
+          const mesh = add(g, crowdImpMat(p), { cast: false, far });
+          if (mesh) { mesh.userData.noSplit = true; mesh.userData.noProxy = true; }
+          L.length = 0;
+        }
+      },
+    };
+  }
+  // the standing figures' cumulative pick weights, and those with a raised right hand to hold a flag (not the
+  // two flag holders, 17 and 18: their own flag is in the picture)
+  const CROWD_STAND = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3]), CROWD_FLAG = [14, 16, 15, 40, 15, 40];
+  const CROWD_CUM = (() => { let t = 0; const c = CROWD_STAND.map(i => (t += CROWD_FIG[i][6])); return c.map(v => v / t); })();
+  const crowdPick = u => { for (let k = 0; k < CROWD_CUM.length; k++) if (u < CROWD_CUM[k]) return CROWD_STAND[k]; return CROWD_STAND[CROWD_STAND.length - 1]; };
   function* buildFansG(tr, W2, add, venue) {
     const N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 131 + 17);
     const ms = x => Math.round(x / ds);
@@ -7634,6 +7731,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return ok;
     };
     const pS = tr.pit.side > 0 ? 1 : 0;
+    // (impostor people where the pages are loaded: crowdImps; the same random draws either way, so the
+    // crowd stands where it stood, the shirt draw picking the person and the cap draw the mirroring)
+    const IMP = crowdImpOK() ? crowdImps() : null;
+    const flagAt = (m, ph, fl, h) => { const parts = []; for (let b = 0; b < 3; b++) { const g = flagCloth.clone(); g.scale(0.8 / 3, 0.8, 1); g.translate(b * 0.8 / 3, 0, 0); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = 2 + p.getX(q) / 0.8; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(h[0] + 0.02, h[1] + 0.95 - 0.25, h[2]); g.applyMatrix4(m); parts.push([g, col(fl[b])]); } return parts; };
     const sfen = new Acc(), swire = new Acc(), spost = new Batch(false), spG = new THREE.CylinderGeometry(0.04, 0.04, 1, 4, 1, true);
     let made = 0;
     for (const c of tr.apexes || []) {
@@ -7653,6 +7754,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const y = Tracks.groundAt(tr, x, z) - 0.04, th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
         const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, th, 0)), V(s, s, s));
         const ph = rp();
+        if (IMP) {
+          // (a person from the pages; a flag in a raised right hand on a 1.1 m stick, the cloth at its top)
+          const u0 = rn(), c2 = rn(), mir = c2 < 0.5;
+          if (c2 < 0.3) rn(); // (the drawn figure's cap colour draw)
+          if (rp() < 0.11) {
+            const fid = CROWD_FLAG[Math.floor(u0 * CROWD_FLAG.length)], F = CROWD_FIG[fid], h = [mir ? -F[7] : F[7], F[8], F[9]];
+            IMP.put(fid, x, y, z, th, s, mir, ph);
+            const st = new THREE.BoxGeometry(0.03, 1.1, 0.03); st.translate(h[0], h[1] + 0.45, h[2]);
+            body.add(tagged(st, ph), m, col('#c9c2b4'));
+            for (const [g, c] of flagAt(m, ph, FLAGS[Math.floor(rp() * FLAGS.length)], h)) body.add(g, null, c);
+          } else IMP.put(crowdPick(u0), x, y, z, th, s, mir, ph);
+          n++;
+          continue;
+        }
         body.add(tagged(torso, ph), m, col(shirts[Math.floor(rn() * shirts.length)]));
         heads.add(tagged(rest, ph), m);
         if (rn() < 0.3) body.add(tagged(cap, ph), m, col(shirts[Math.floor(rn() * 6)]));
@@ -7680,6 +7795,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             a = -1;
           }
         }
+      }
+      fansMat();
+      if (IMP) {
+        IMP.flush(add, 520);
+        if (body.parts.length) add((yield* geoOf(body)), MATS.fans, { cast: false, far: 520 });
+        made++;
+        continue;
       }
       // (skin tone per corner group is the rest's own colour; a few tones across the groups)
       const g2 = (yield* geoOf(heads)), cc = g2.attributes.color, sk = col(skins[made % skins.length]);
