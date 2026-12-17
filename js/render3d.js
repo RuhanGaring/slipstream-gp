@@ -4580,6 +4580,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const venue = buildVenue(root, tr, W2); tag('venue');
     yield 'trackside';
     buildTrackside(tr, W2, add, venue, root);
+    buildFolk(tr, W2, add);
     if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
@@ -8076,6 +8077,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             venue.push({ x: x0, y: z0, w: 5.5, d: 1.6, h: 2.4, r: 3.5 });
           }
           groups++;
+          (tr.__vill || (tr.__vill = [])).push({ k, d, along0, nT, sz, sg }); // (its people: buildFolk)
         }
       }
       // (the recovery cranes stand by the marshal posts: marshalLayout)
@@ -8879,6 +8881,107 @@ void main() {
       far.frustumCulled = false;
       root.updateMatrixWorld(true);
     }
+  }
+
+  // ---------- people about the venue (2026-12-18, the "alive" judge rounds) ----------
+  // A race day's paddock and fan villages are full of people on the move: team staff, guests and
+  // media walking the paddock street between the garages and the hospitality units, small groups
+  // talking by the units, engineers on the pit wall stands, fans strolling past the gazebos and
+  // queueing at the counters (photographs of Silverstone's and Austin's paddocks and pit lane on
+  // race day, E:/f1/kit/alive/refs). Ours had the cars, the crews and the crowd at the fences, and
+  // an empty paddock. The crowd's impostor people (crowdImps); walkers go back and forth along a
+  // short path in the vertex shader (crowdWalkMat: impW = the path's vector, a phase and its rate),
+  // turning round at its ends. A few hundred quads, six draws at most; none on the lite presets.
+  function crowdWalkMat(p) {
+    const MW = MATS.crowdWalk || (MATS.crowdWalk = []);
+    if (MW[p]) return MW[p];
+    const base = crowdImpMat(p), pe = base.userData.patchExtra, m = std({ map: base.map, roughness: 0.85, metalness: 0 });
+    m.userData.patchKey = 'crowdWalk';
+    m.userData.patchExtra = sh => {
+      pe(sh);
+      sh.vertexShader = sh.vertexShader.replace('attribute vec4 impA;', 'attribute vec4 impA; attribute vec4 impW;')
+        .replace('#include <beginnormal_vertex>', ['vec3 wP = position; float wYaw = impA.z;',
+          '{ float u = fract(uFanT * impW.w + impW.z), s = u < 0.5 ? u * 2.0 : 2.0 - u * 2.0;',
+          '  wP.xz += impW.xy * (s - 0.5); if (u >= 0.5) wYaw += 3.14159265;',
+          '  wP.y += abs(sin(uFanT * 5.8 + impW.z * 40.0)) * 0.03; }',
+          '#include <beginnormal_vertex>'].join('\n'))
+        .replace('cameraPosition.xz - position.xz', 'cameraPosition.xz - wP.xz')
+        .replace('transformed = position + R', 'transformed = wP + R')
+        .replace('vec2 f = vec2(sin(impA.z), cos(impA.z));', 'vec2 f = vec2(sin(wYaw), cos(wYaw));');
+    };
+    return (MW[p] = m);
+  }
+  function buildFolk(tr, W2, add) {
+    const vill = tr.__vill || []; delete tr.__vill;
+    if (!crowdImpOK() || GFX.lite || G.__noFolk) return 0;
+    const t0 = performance.now(), N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 733 + 29), pit = tr.pit;
+    const FIG = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3] && i !== 17 && i !== 18 && !CROWD_FLAG.includes(i) && CROWD_FIG[i][4] > 1.5);
+    const fig = () => FIG[Math.floor(rn() * FIG.length)];
+    // off the lap: clear of every part of the track and its barriers by m metres
+    const offLap = (x, z, m) => { let ok = true; tr.hash.near(x, z, 60, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + m) ok = false; }); return ok && !(W2.water && z < W2.water.y + 3); };
+    const still = crowdImps(), P = [[], [], []]; let nW = 0, nS = 0, maxL = 0;
+    const walker = (x, z, ux, uz, len, speed) => {
+      const a = [x - ux * len / 2, z - uz * len / 2], b = [x + ux * len / 2, z + uz * len / 2];
+      if (!offLap(a[0], a[1], 2) || !offLap(b[0], b[1], 2) || !offLap(x, z, 2)) return;
+      const ya = Tracks.groundAt(tr, a[0], a[1]), yb = Tracks.groundAt(tr, b[0], b[1]), y = Tracks.groundAt(tr, x, z);
+      if (Math.abs(ya - yb) > 0.5 || Math.abs(y - (ya + yb) / 2) > 0.3) return;
+      const fid = fig(), F = CROWD_FIG[fid], L = P[F[0]], hw = F[5] + 0.04, top = F[4] + 0.06, s = 0.94 + rn() * 0.12, mir = rn() < 0.5 ? -s : s;
+      const yaw = Math.atan2(ux, uz), ph = (Math.floor(rn() * 13) + rn() * 0.75) / 13.7, wp = rn(), rate = speed / (2 * len);
+      for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y + 0.06, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir, F[2], F[1], ux * len, uz * len, wp, rate);
+      nW++; maxL = Math.max(maxL, len);
+    };
+    const stand = (x, z, yaw) => { if (!offLap(x, z, 1.5)) return; still.put(fig(), x, Tracks.groundAt(tr, x, z) + 0.06, z, yaw, 0.94 + rn() * 0.12, rn() < 0.5, (Math.floor(rn() * 13) + rn() * 0.75) / 13.7); nS++; };
+    // the paddock: the street between the garages' backs and the hospitality units (buildVenue), and the
+    // alley behind the units; engineers at the team stands on the pit wall
+    const garages = W2.decor.filter(it => it.type === 'garage'), f = pit.side > 0 ? -1 : 1;
+    for (const it of garages) {
+      const ch = Math.cos(it.h), sh = Math.sin(it.h), P0 = (lx, lz) => [it.x + ch * lx - sh * lz, it.y + sh * lx + ch * lz];
+      for (let q = 0, n = 3 + Math.floor(rn() * 4); q < n; q++) {
+        const [x, z] = P0((rn() - 0.5) * 16, -f * (it.d / 2 + 3 + rn() * 12)), dir = rn() < 0.85 ? 1 : 0;
+        if (dir) walker(x, z, ch, sh, 14 + rn() * 30, 1.1 + rn() * 0.5); else walker(x, z, -sh, ch, 8 + rn() * 6, 1.0 + rn() * 0.4);
+      }
+      // a group talking in the street, facing each other
+      if (rn() < 0.7) { const [gx, gz] = P0((rn() - 0.5) * 10, -f * (it.d / 2 + 6 + rn() * 8)), n = 2 + Math.floor(rn() * 3);
+        for (let q = 0; q < n; q++) { const a = q / n * 6.283 + rn() * 0.4; stand(gx + Math.cos(a) * 0.7, gz + Math.sin(a) * 0.7, Math.atan2(-Math.cos(a), -Math.sin(a))); } }
+      // two or three by the unit's back door, toward the trucks
+      { const [gx, gz] = P0((rn() - 0.5) * 8, -f * (it.d / 2 + 18 + 13 + 2.2)); for (let q = 0, n = 1 + Math.floor(rn() * 3); q < n; q++) stand(gx + ch * q * 0.8, gz + sh * q * 0.8, Math.atan2(-sh * f, ch * f) + (rn() - 0.5)); }
+      // the pit wall stand: two or three engineers on its deck, facing the track
+      const Lc = Tracks.locate(tr, it.x, it.y, -1), k = Lc.i, wd = pit.wall && pit.wall[k];
+      if (wd === wd && wd != null) {
+        for (let q = 0, n = 2 + Math.floor(rn() * 2); q < n; q++) {
+          const lat = pit.side * (wd + 0.1 + 0.3 + 0.85 + 0.35), [px, pz] = Tracks.pointAt(tr, Lc.s + (q - (n - 1) / 2) * 1.6 + (rn() - 0.5) * 0.4, lat), py = Tracks.surfZ(tr, k, lat) + 1.3;
+          still.put(fig(), px, py, pz, Math.atan2(-pit.side * tr.nx[k], -pit.side * tr.ny[k]), 0.95 + rn() * 0.1, rn() < 0.5, (Math.floor(rn() * 13) + rn() * 0.75) / 13.7); nS++;
+        }
+      }
+    }
+    // the fan villages (buildTrackside): strollers along the row of gazebos, a queue at a counter
+    for (const v of vill) {
+      const { k, d, along0, nT, sz, sg } = v, at = (dd, l) => [tr.x[k] + tr.nx[k] * dd + tr.tx[k] * l, tr.y[k] + tr.ny[k] * dd + tr.ty[k] * l];
+      const span = nT * (sz + 1.2) + 10;
+      for (let q = 0, n = 6 + Math.floor(rn() * 6); q < n; q++) { const [x, z] = at(d - sg * (sz / 2 + 1.5 + rn() * 4), along0 + (rn() - 0.5) * span * 0.6); walker(x, z, tr.tx[k], tr.ty[k], span * (0.5 + rn() * 0.5), 0.9 + rn() * 0.5); }
+      for (let q = 0, n = 2 + Math.floor(rn() * 3); q < n; q++) { const [x, z] = at(d - sg * (sz / 2 + 0.9 + q * 0.75), along0 + (rn() - 0.5) * (nT - 1) * (sz + 1.2)); stand(x, z, Math.atan2(sg * tr.nx[k], sg * tr.ny[k])); }
+    }
+    still.flush(add, 260);
+    for (let p = 0; p < 3; p++) {
+      const L = P[p], n = L.length / 15; if (!n) continue;
+      const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), iA = new Float32Array(n * 4), iB = new Float32Array(n * 2), iW = new Float32Array(n * 4), nrm = new Int8Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        const o = v * 15;
+        pos.set([L[o], L[o + 1], L[o + 2]], v * 3); uv.set([L[o + 3], L[o + 4]], v * 2); iA.set([L[o + 5], L[o + 6], L[o + 7], L[o + 8]], v * 4);
+        iB.set([L[o + 9], L[o + 10]], v * 2); iW.set([L[o + 11], L[o + 12], L[o + 13], L[o + 14]], v * 4); nrm[v * 3 + 1] = 127;
+      }
+      const q = n / 4, idx = n > 65535 ? new Uint32Array(q * 6) : new Uint16Array(q * 6);
+      for (let j = 0; j < q; j++) { const b = j * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], j * 6); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('impA', new THREE.BufferAttribute(iA, 4)); g.setAttribute('impB', new THREE.BufferAttribute(iB, 2)); g.setAttribute('impW', new THREE.BufferAttribute(iW, 4));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.computeBoundingSphere(); g.boundingSphere.radius += 2.6 + maxL / 2;
+      const mesh = add(g, crowdWalkMat(p), { cast: false, far: 260 });
+      if (mesh) { mesh.userData.noSplit = true; mesh.userData.noProxy = true; }
+    }
+    tr.__folk = { walkers: nW, standing: nS, ms: Math.round(performance.now() - t0) }; // (for the test tools)
+    return nW + nS;
   }
 
   // trackside TV cameras: every ~200 m, outside of the next bend, up on a tower
