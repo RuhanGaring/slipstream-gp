@@ -10378,6 +10378,7 @@ void main() {
     g.userData = { rotor, tail, v: new THREE.Vector3(), bank: 0, pitch: 0, yaw: 0, on: false };
     return g;
   }
+  const _hT = new THREE.Vector3(), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(); // (scratch, reused each frame)
   function updateHeli(o, dt) {
     const cars = o.cars || [];
     const want = cars.length && state.tr && !(o.mode === 'heli') && GFX.heli !== false;
@@ -10386,12 +10387,12 @@ void main() {
     const H = heli.userData, lead = cars.find(c => c.pos === 1) || cars[0];
     if (!lead || !isFinite(lead.x)) { heli.visible = false; return; }
     const cx = Math.cos(lead.h), cz = Math.sin(lead.h), g0 = carY(lead);
-    const tgt = V(lead.x - cx * 60 - cz * 30, g0 + 70, lead.y - cz * 60 + cx * 30);
+    const tgt = _hT.set(lead.x - cx * 60 - cz * 30, g0 + 70, lead.y - cz * 60 + cx * 30);
     const p = heli.position;
     if (!H.on || p.distanceToSquared(tgt) > 600 * 600) { p.copy(tgt); H.v.set(0, 0, 0); H.yaw = lead.h; H.on = true; }
     // (a damped spring to the target, moving at the leader's speed: it keeps station on the
     // straights and swings wide and late through the turns)
-    const k = 0.9, sv = lead.speed || 0, acc = tgt.clone().sub(p).multiplyScalar(k * k).add(V(cx * sv - H.v.x, 0, cz * sv - H.v.z).multiplyScalar(2 * k)).addScaledVector(V(0, H.v.y, 0), -2 * k);
+    const k = 0.9, sv = lead.speed || 0, acc = _hA.copy(tgt).sub(p).multiplyScalar(k * k).add(_hB.set(cx * sv - H.v.x, 0, cz * sv - H.v.z).multiplyScalar(2 * k)).addScaledVector(_hB.set(0, H.v.y, 0), -2 * k);
     H.v.addScaledVector(acc, dt); p.addScaledVector(H.v, dt);
     const sp = Math.hypot(H.v.x, H.v.z);
     if (sp > 3) H.yaw += U.wrapAngle(Math.atan2(H.v.z, H.v.x) - H.yaw) * (1 - Math.exp(-2 * dt));
@@ -10402,6 +10403,13 @@ void main() {
     H.rotor.rotation.y += dt * 40; H.tail.rotation.z += dt * 120;
     heli.visible = true;
   }
+  // (kept between frames so the render makes no garbage: the post pass's options, the grade, the eight
+  // nearest cars' slots and their occluder records, and the camera sets)
+  const _postView = {}, _grade = [0.1, 0, 0.012];
+  const _nearS = Array.from({ length: 8 }, () => [0, null, null]), _nearSel = [], _occList = [];
+  const _occCars = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, h: 0, steer: 0 }));
+  const MOTION_FAR = new Set(['tv', 'load', 'orbit', 'free', 'top', 'map', 'heli', 'blimp']);
+  const LENS_RAIN = new Set(['chase', 'tcam', 'nose', 'side', 'cockpit', 'helmet', 'far']);
   let ctxLost = false;
   function render(o) {
     if (skyMat) skyMat.uniforms.glow.value = SV('glareSky', 0.6);
@@ -10485,18 +10493,32 @@ void main() {
     F1.R3Shadow.update(camera, state.sunDir);
     // the cars nearest the camera hide the sky from the road under them
     {
-      const cx = camera.position.x, cz = camera.position.z, near = [];
+      // (the eight nearest kept in order in fixed slots as they are found, a tie keeping the car met
+      // first as the stable sort did: no list to sort, copy or map each frame)
+      const cx = camera.position.x, cz = camera.position.z, S = _nearS;
+      let n = 0;
       for (const [car, m] of live) {
         if (!m.visible || car.retired && car.hidden) continue;
         const d = (car.x - cx) ** 2 + (car.y - cz) ** 2;
-        if (d < 120 * 120) near.push([d, car, m]);
+        if (!(d < 120 * 120) || (n === 8 && d >= S[7][0])) continue;
+        let j = n < 8 ? n++ : 7;
+        const spare = S[j];
+        while (j > 0 && S[j - 1][0] > d) { S[j] = S[j - 1]; j--; }
+        S[j] = spare; spare[0] = d; spare[1] = car; spare[2] = m;
       }
-      near.sort((a, b) => a[0] - b[0]);
-      F1.R3Shadow.setCars(G.__noCarOcc ? [] : near.slice(0, 8).map(([, car, m]) => ({ x: car.x, y: m.userData.gy || 0, z: car.y, h: car.h, steer: car.steer || 0 })));
-      carShade(G.__noCarOcc ? [] : near.slice(0, 8));
-      floodShade(G.__noCarOcc ? [] : near.slice(0, 8));
+      const nearest = n ? S[0][1] : null, k = G.__noCarOcc ? 0 : n;
+      _nearSel.length = k; _occList.length = k;
+      for (let i = 0; i < k; i++) {
+        const car = S[i][1], m = S[i][2], q = _occCars[i];
+        q.x = car.x; q.y = m.userData.gy || 0; q.z = car.y; q.h = car.h; q.steer = car.steer || 0;
+        _nearSel[i] = S[i]; _occList[i] = q;
+      }
+      F1.R3Shadow.setCars(_occList);
+      carShade(_nearSel);
+      floodShade(_nearSel);
       roadTune();
-      towerAim(o.focus || (near[0] && near[0][1]) || null);
+      towerAim(o.focus || nearest || null);
+      for (let i = 0; i < 8; i++) S[i][1] = S[i][2] = null; // (no hold on the cars of a race gone)
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
@@ -10518,25 +10540,28 @@ void main() {
     }
     if (F1.R3Post.Q.on) {
       renderer.toneMapping = THREE.NoToneMapping;
-      const mode = C.mode;
-      F1.R3Post.render(scene, camera, {
-        exposure, dt: o.dt || 0, sunDir: state.sunDir, sunCol: sun.color, shaftK: (state.look && state.look.shaftK != null ? state.look.shaftK : 1) * (state.todShaft != null ? state.todShaft : 1) * SV('glareShaft', 0.6), bloomK: (state.todBloom != null ? state.todBloom : 1) * SV('glareBloom', 0.8), // (glare: F7 Sun tab) aoK: state.todAO != null ? state.todAO : 1,
-        motionNear: ['tv', 'load', 'orbit', 'free', 'top', 'map', 'heli', 'blimp'].includes(mode) ? 1e6 : mode === 'cockpit' || mode === 'helmet' || mode === 'tcam' || mode === 'nose' || mode === 'side' ? 3.5 : 9.5,
-        vel: G.__noVel ? null : velMovers(o.cars || []),
-        staticNear: mode === 'cockpit' || mode === 'helmet' ? 1.3 : 0, // (the tub and the hands move with the eye)
-        mode, // (a change of camera is a cut for the motion blur and the TAA history)
-        // a filmic grade on every circuit: a little S-curve contrast and a real black point (it was the
-        // harbour towns' alone, so the picture's contrast setting, tuned there, read flat everywhere
-        // else); the towns also keep the muted colour of a broadcast camera (the saturated version read
-        // as a toy town)
-        // (saturation per circuit, from measured frames: most sit at a mean of 0.11 to 0.16; Hakone 0.26,
-        // Sierra 0.23 and Mont-Aurele 0.22 read as a postcard, so they come down to about 0.175)
-        grade: G.__grade || [0.1, satOf(state.tr) * 1.05, 0.012], // (G.__grade: a debug override, for tuning sweeps in one load) // (a softer S-curve and black point: F1 25's picture is gentle, shadows open)
-        wheels: GFX.wheelBlur === false ? null : wheelsOf(o.cars || [], !(o.dt > 0)),
-        lensRain: ['chase', 'tcam', 'nose', 'side', 'cockpit', 'helmet', 'far'].includes(mode) ? (state.rainS || 0) : 0,
-        speed: o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0),
-        fx: fxL && fx.smokeN ? fx.layer : null,
-      });
+      // (one object, kept: r3-post reads it within the call and keeps nothing of it; every key is
+      // written every frame. aoK stays unset, as before: the line that once passed it is a comment)
+      const mode = C.mode, V0 = _postView;
+      V0.exposure = exposure; V0.dt = o.dt || 0; V0.sunDir = state.sunDir; V0.sunCol = sun.color;
+      V0.shaftK = (state.look && state.look.shaftK != null ? state.look.shaftK : 1) * (state.todShaft != null ? state.todShaft : 1) * SV('glareShaft', 0.6); V0.bloomK = (state.todBloom != null ? state.todBloom : 1) * SV('glareBloom', 0.8); // (glare: F7 Sun tab)
+      V0.motionNear = MOTION_FAR.has(mode) ? 1e6 : mode === 'cockpit' || mode === 'helmet' || mode === 'tcam' || mode === 'nose' || mode === 'side' ? 3.5 : 9.5;
+      V0.vel = G.__noVel ? null : velMovers(o.cars || []);
+      V0.staticNear = mode === 'cockpit' || mode === 'helmet' ? 1.3 : 0; // (the tub and the hands move with the eye)
+      V0.mode = mode; // (a change of camera is a cut for the motion blur and the TAA history)
+      // a filmic grade on every circuit: a little S-curve contrast and a real black point (it was the
+      // harbour towns' alone, so the picture's contrast setting, tuned there, read flat everywhere
+      // else); the towns also keep the muted colour of a broadcast camera (the saturated version read
+      // as a toy town)
+      // (saturation per circuit, from measured frames: most sit at a mean of 0.11 to 0.16; Hakone 0.26,
+      // Sierra 0.23 and Mont-Aurele 0.22 read as a postcard, so they come down to about 0.175)
+      if (!G.__grade) _grade[1] = satOf(state.tr) * 1.05;
+      V0.grade = G.__grade || _grade; // (G.__grade: a debug override, for tuning sweeps in one load) // (a softer S-curve and black point: F1 25's picture is gentle, shadows open)
+      V0.wheels = GFX.wheelBlur === false ? null : wheelsOf(o.cars || [], !(o.dt > 0));
+      V0.lensRain = LENS_RAIN.has(mode) ? (state.rainS || 0) : 0;
+      V0.speed = o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0);
+      V0.fx = fxL && fx.smokeN ? fx.layer : null;
+      F1.R3Post.render(scene, camera, V0);
     } else {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = exposure;
@@ -10553,20 +10578,27 @@ void main() {
   const _whs = Array.from({ length: 8 }, () => ({ c: new THREE.Vector3(), ax: new THREE.Vector3(), r: 0.37, w: 0 })), _whOut = [], _wq = new THREE.Vector3();
   function wheelsOf(cars, still) {
     _whOut.length = 0;
-    const cp = camera.position, list = [];
-    for (const c of cars) { const m = live.get(c); if (!m || m.visible === false) continue; const d = (c.x - cp.x) ** 2 + (c.y - cp.z) ** 2; if (d < 1600) list.push([d, c, m]); }
-    list.sort((a, b) => a[0] - b[0]);
-    for (const [, c, m] of list.slice(0, 2)) {
-      const bu = m.userData.body.userData;
-      (bu.wheels || []).forEach((w, k) => {
-        const wd = w.userData, sp = wd.spin, e = _whs[_whOut.length];
-        if (!sp || !e) return;
+    // (the two nearest in one pass, a tie keeping the car met first, as the stable sort did)
+    const cp = camera.position;
+    let d0 = Infinity, c0 = null, m0 = null, d1 = Infinity, c1 = null, m1 = null;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i], m = live.get(c); if (!m || m.visible === false) continue;
+      const d = (c.x - cp.x) ** 2 + (c.y - cp.z) ** 2; if (!(d < 1600)) continue;
+      if (d < d0) { d1 = d0; c1 = c0; m1 = m0; d0 = d; c0 = c; m0 = m; } else if (d < d1) { d1 = d; c1 = c; m1 = m; }
+    }
+    for (let q = 0; q < 2; q++) {
+      const c = q ? c1 : c0, m = q ? m1 : m0;
+      if (!c) break;
+      const W = m.userData.body.userData.wheels;
+      if (W) for (let k = 0; k < W.length; k++) {
+        const wd = W[k].userData, sp = wd.spin, e = _whs[_whOut.length];
+        if (!sp || !e) continue;
         sp.matrixWorld.decompose(e.c, _wQ, _wq);
         e.ax.set(sp.matrixWorld.elements[8], sp.matrixWorld.elements[9], sp.matrixWorld.elements[10]).normalize();
         const pw = c.wheels && c.wheels[k];
         e.w = still ? 0 : pw && pw.omega != null ? pw.omega : (c.speed || 0) / 0.36; // (a paused frame, a replay held mid-corner: time stands still, so the blur of a turning wheel goes too)
         _whOut.push(e);
-      });
+      }
     }
     return _whOut;
   }
@@ -10576,22 +10608,24 @@ void main() {
   // picture, or, on Traced, the nearest one traced live from its pose on the suspension.
   // (Matrices are composed here from the cars' local transforms: their world matrices are only
   // brought up to date by the render that follows.)
-  const _gm = new THREE.Matrix4(), _rel = new THREE.Matrix4();
+  const _gm = new THREE.Matrix4(), _rel = new THREE.Matrix4(), _noRows = [];
+  // a car's road patch matrix (the ground under it) in the scene
+  function roadOf(m) { const ud = m.userData; m.updateMatrix(); ud.ground.updateMatrix(); return _gm.multiplyMatrices(m.matrix, ud.ground.matrix); }
   function carShade(sel) {
     const CS = F1.R3CarShade;
     if (!CS || !CS.atlas || !F1.R3Post.Q.on || GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
     const U = CS.U, traced = GFX.carShade === 'traced';
-    const roadOf = m => { const ud = m.userData; m.updateMatrix(); ud.ground.updateMatrix(); return _gm.multiplyMatrices(m.matrix, ud.ground.matrix); };
-    let rows = [];
+    let rows = _noRows;
     if (traced) rows = CS.live(sel.slice(0, 1).map(([, car, m]) => {
       const ud = m.userData; ud.body.updateMatrix(); ud.ground.updateMatrix();
       return { key: car, geo: ud.body.userData.shadowGeo, rel: _rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix).clone() };
     }).filter(it => it.geo));
-    sel.forEach(([, car, m], i) => {
+    for (let i = 0; i < sel.length; i++) {
+      const m = sel[i][2];
       U.uShadeInv.value[i].copy(roadOf(m)).invert();
       const bu = m.userData.body.userData;
       U.uShadeRow.value[i] = i < rows.length ? rows[i] : bu.shadowGeo ? CS.bake(bu.carId, bu.shadowGeo) : -1;
-    });
+    }
     U.uShadeOn.value = 1;
   }
 
@@ -10715,6 +10749,8 @@ void main() {
   // cars for the motion blur's and TAA's velocity pass: only those within 60 m of the camera
   // (80 m with TAA, which would smear a car crossing the view at that range); the rest leave layer 5
   const _vOut = [], _vMeshes = [], _vRes = { scene: null, sync: null, meshes: null }; // (reused each frame)
+  // called by the post pass after the main render has updated the world matrices
+  function velSync() { for (const m of _vOut) { const [sp, hull] = m.userData.velParts; sp.matrix.copy(m.userData.ground.matrixWorld); hull.matrix.copy(m.userData.body.matrixWorld); } }
   function velMovers(cars) {
     _vRes.scene = velScene;
     const out = _vOut; out.length = 0; _vMeshes.length = 0;
@@ -10727,10 +10763,8 @@ void main() {
       if (on) out.push(m);
     }
     if (!out.length) return null;
-    // called by the post pass after the main render has updated the world matrices
-    const sync = () => { for (const m of out) { const [sp, hull] = m.userData.velParts; sp.matrix.copy(m.userData.ground.matrixWorld); hull.matrix.copy(m.userData.body.matrixWorld); } };
     for (const m of out) _vMeshes.push(m.userData.velParts[0], m.userData.velParts[1]);
-    _vRes.sync = sync; _vRes.meshes = _vMeshes;
+    _vRes.sync = velSync; _vRes.meshes = _vMeshes;
     return _vRes;
   }
 
