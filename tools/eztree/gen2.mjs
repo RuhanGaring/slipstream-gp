@@ -257,7 +257,9 @@ function makeTree(S) {
     const nCard = V().crossVectors(f.s, f.d).normalize(); // the card's face (up for a level frond)
     const droop = S.droop2 * f.F, half = f.F * 0.25, rows = [];
     const tk = f.clump ? f.clump : [0, 0];
-    const tint = [1 + tk[0] * 0.07 - tk[1] * 0.03, 1 + tk[1] * 0.05, 1 - tk[0] * 0.08 - tk[1] * 0.02];
+    // (each frond its own shade on top of its clump's: in hard noon sun a crown of evenly lit cards read as cut paper)
+    const fk = 1 + (rnd() - 0.6) * 0.24, fh = (rnd() - 0.5) * 0.06;
+    const tint = [(1 + tk[0] * 0.09 - tk[1] * 0.03 + fh) * fk, (1 + tk[1] * 0.06) * fk, (1 - tk[0] * 0.1 - tk[1] * 0.02 - fh) * fk];
     for (let r = 0; r < 3; r++) {
       const t = r / 2, c = f.p.clone().addScaledVector(f.d, f.F * t).addScaledVector(UP, -droop * t * t).addScaledVector(nCard, f.F * S.cup * (t - t * t));
       const row = [];
@@ -315,7 +317,7 @@ function makeTree(S) {
 
 // ---------------------------------------------------------------- the species (H metres; sizes as shares of H)
 const BROAD = { form: 'broad', kind: 'broad', envP: 2.8, gnarl0: 0.025, gnarl1: 0.09, gnarl2: 0.14, flare: 0.9, barkV: 1.0, lump: 0.16, core: 0.45, coreThin: 0.55,
-  droop2: 0.22, cup: 0.12, nCrown: 0.5, nClump: 0.3, midShare: 0.5, midK: 1.3, midLvl: 1, farN: 48, farK: 2.3, frondStart: 0.15, frondPair: 0.5, frondAng: [25, 60], frondStep: 0.26, frondUp: 0.35, limbFronds: 8, topLimbs: 2, l3: 8, sec2Start: 0.12, sec2Ang: 45, sec2Up: 0.25, sec2Trop: 0.03, sec2Len: 0.42, limbTrop: 0.035 };
+  droop2: 0.22, cup: 0.12, nCrown: 0.4, nClump: 0.3, midShare: 0.5, midK: 1.3, midLvl: 1, farN: 48, farK: 2.3, frondStart: 0.15, frondPair: 0.5, frondAng: [25, 60], frondStep: 0.26, frondUp: 0.35, limbFronds: 8, topLimbs: 2, l3: 8, sec2Start: 0.12, sec2Ang: 45, sec2Up: 0.25, sec2Trop: 0.03, sec2Len: 0.42, limbTrop: 0.035 };
 const SP = [
   // oak: a broad dome on a short stout bole, crooked spreading limbs, leaves crowded at the shoot tips
   { ...BROAD, name: 'oak_large', seed: 11, H: 17, leaf: 'oak', bark: 'oak', trunkR: 0.032, leader: 0.62, cb: 0.24, ce: 0.58, limbs: 6, limbAng: [62, 38], limbLen: [1.05, 0.7], crownR: 0.4, sec2: 8, frond: 1.75, maxF: 4200, gnarl1: 0.13 },

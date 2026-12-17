@@ -26,7 +26,7 @@
 (function (G) {
   'use strict';
   const F1 = G.F1, THREE = G.THREE;
-  const R = { U: { uFoK: { value: new THREE.Vector4(1, 4200, 6500, 1.25) }, uFoV: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+  const R = { U: { uFoK: { value: new THREE.Vector4(1, 4200, 6500, 1.25) }, uFoV: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     uFoAir: { value: new THREE.Vector4(7800, 600, 0, 0) }, uFoTint: { value: new THREE.Color(0.6, 0.74, 1) } } };
   // (uFoAir: the caller's own aerial perspective (opts.air), so the trees on a range fade as the range under them
   // does: x its distance scale, y the height over which it thins, z the base height, w on; uFoTint its far blue)
@@ -35,12 +35,13 @@
   const SHARE = { ultra: 1, high: 1, medium: 0.7, low: 0.45, potato: 0.15, rock: 0 };
   R.SHARE = SHARE;
   let mat = null;
-  const VPARS = 'attribute vec3 aFP; attribute vec4 aFQ; uniform vec4 uFoV[8]; uniform vec4 uFoK; varying vec3 vFoC; varying float vFoSh;\n';
+  const VPARS = 'attribute vec3 aFP; attribute vec4 aFQ; uniform vec4 uFoV[16]; uniform vec4 uFoK; varying vec3 vFoC; varying float vFoSh;\n';
   const VERT = [
     'vec3 transformed = vec3(0.0);',
     '{',
-    '  float b0 = aFQ.x, vi = mod(b0, 8.0), rg = mod(floor(b0 / 8.0), 2.0);',
-    '  vFoSh = mix(0.2, 1.0, floor(b0 / 16.0) / 15.0);',
+    // (the first byte: the variant (4 bits, up to 16: the tree set has 10 since 2026-12-18), in the ring or not, the ridge's shade (3 bits))
+    '  float b0 = aFQ.x, vi = mod(b0, 16.0), rg = mod(floor(b0 / 16.0), 2.0);',
+    '  vFoSh = mix(0.2, 1.0, floor(b0 / 32.0) / 7.0);',
     '  float H = 4.0 + aFQ.y * 0.2, q = (aFQ.z + 0.5) / 256.0, yw = aFQ.w * 0.024543693;',
     // (the tint and the crown's width from the rank and heading bytes: the same numbers the rings' copies get, js below)
     '  float r1 = fract(aFQ.w * 0.381966 + aFQ.z * 0.0517), r2 = fract(aFQ.z * 0.618034 + aFQ.w * 0.2113), wk = 0.9 + 0.25 * fract(aFQ.w * 0.618034 + aFQ.z * 0.137);',
@@ -149,7 +150,7 @@
     const t0 = performance.now();
     const all = E.variants('broad').concat(E.variants('fir')), nB = E.variants('broad').length;
     for (const v of all) if (!E.impOf(v, o.renderer || E._r)) return null;
-    if (all.length > 8) return null;
+    if (all.length > 16) return null;
     all.forEach((v, i) => R.U.uFoV.value[i].set(v.imp.row, v.imp.hw, v.imp.hh, 0));
     const fir0 = F1.Tracks && F1.Tracks.treesOf ? F1.Tracks.treesOf(tr) === 'fir' : false;
     const kind = o.kind || (fir0 ? 'fir' : 'broad'), mixK = o.mix == null ? 0.35 : o.mix, seed = (o.seed | 0) || 7;
@@ -205,7 +206,7 @@
           if (n >= cap) grow(Math.min(MAX, cap * 2));
           const bq = Math.min(255, Math.floor(rank / s * 256)), by = Math.floor(hash2(x, z, seed + 6) * 256) & 255;
           P2[n * 3] = x; P2[n * 3 + 1] = y; P2[n * 3 + 2] = z; DT2[n] = dt;
-          Q2[n * 4] = vi | (ring ? 8 : 0) | (Math.round(vis * 15) << 4); Q2[n * 4 + 1] = Math.max(0, Math.min(255, Math.round((H - 4) / 0.2))); Q2[n * 4 + 2] = bq; Q2[n * 4 + 3] = by;
+          Q2[n * 4] = vi | (ring ? 16 : 0) | (Math.round(vis * 7) << 5); Q2[n * 4 + 1] = Math.max(0, Math.min(255, Math.round((H - 4) / 0.2))); Q2[n * 4 + 2] = bq; Q2[n * 4 + 3] = by;
           if (ring) {
             const Hq = 4 + Q2[n * 4 + 1] * 0.2, wk = wkOf(bq, by);
             tmp.position.set(x, y - 0.15, z); tmp.rotation.set(0, by * 0.024543693, 0); tmp.scale.set(Hq * wk, Hq, Hq * wk); tmp.updateMatrix();
