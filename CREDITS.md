@@ -50,10 +50,12 @@ roof light bar and lettering.
   industrial_sunset_puresky.
 - Poly Haven 3D models (CC0), baked into 8-view tree impostors by tools/assets_trees.py: island_tree_01,
   island_tree_02, tree_small_02, fir_sapling_medium and quiver_tree_01.
-- Trees (assets/eztrees.bin, assets/eztrees.webp): generated with EZ-Tree by Daniel Greenheck
-  (https://github.com/dgreenheck/ez-tree, MIT License, Copyright (c) 2024 Daniel Greenheck), baked and
-  reworked for the game by tools/eztree (bake.html, bake.py, atlas.py). Its leaf textures ship
-  under the same MIT licence; its bark textures are CC0 (Poly Haven bark_brown_02, texturecan pine bark).
+- Trees (assets/eztrees.bin, assets/eztrees.webp, assets/eztrees_n.webp): grown for the game by
+  tools/eztree/gen2.mjs, their leaf and bark atlas made by tools/eztree/atlas6.py, from CC0 scans:
+  ambientCG (https://ambientcg.com) LeafSet016, LeafSet022, LeafSet023, LeafSet024, Bark001, Bark004,
+  Bark009; Poly Haven (https://polyhaven.com) fir_tree_01 and pine_tree_01 leaf textures; texturecan
+  pine bark. (The earlier tree set was generated with EZ-Tree by Daniel Greenheck,
+  https://github.com/dgreenheck/ez-tree, MIT License, Copyright (c) 2024 Daniel Greenheck.)
 - ambientCG (https://ambientcg.com): Grass001, Rubber004, Facade001, Facade002, Facade006, CorrugatedSteel005 (venue buildings, via tools/assets_venue.py).
 - Background terrain: Terrain Tiles on AWS Open Data (https://registry.opendata.aws/terrain-tiles/, Mapzen terrarium format), via tools/terrain_prep.py. Contains SRTM (NASA), GMTED2010 (USGS), NED / 3DEP (USGS), ETOPO1 (NOAA) and other open elevation data; full attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md. Places: Hakone caldera, Serrania de Ronda, Monaco and the Maritime Alps, the Eifel, Interlagos, Montreal, Silverstone, Imola, the Liwa dunes, Austin.
 - Real circuit elevation (calibration of the circuit generator, Track Lab reference profiles): circuit centrelines from bacinger/f1-circuits (MIT, Copyright (c) 2019-2025 Tomislav Bacinger, https://github.com/bacinger/f1-circuits), heights from the same Terrain Tiles on AWS Open Data at zoom 14, via tools/f1elev_prep.py.
