@@ -694,6 +694,32 @@
     // (a lane drawn by the eighth layout, which may swing out further than any wall stood: the wall on
     // its far side always clears it, whatever the passes above did; on the lanes before that it does)
     if (pit.bIn) for (let i = 0; i < N; i++) if (!isNaN(pitOff[i])) barr[ps][i] = Math.max(barr[ps][i], Math.abs(pitOff[i]) + pit.lane / 2 + 1.0);
+    // Deep paved run-off ends in gravel (2026-12-18, alive judges: the slow corners opened onto bare asphalt
+    // pads 30 to 40 m deep; the rebuilt circuits pave the first 20 to 30 m, then a gravel bed to the tyre wall,
+    // as Barcelona's T1 and the Red Bull Ring's T1). runG: where that bed begins, measured like runW from the
+    // edge, 0 where there is none. It never touches runT, runW, runS or the barrier: the racing line, the AI's
+    // soft run-off and the barrier's face stay as they were; only a car more than 22 m off the road meets it.
+    const runG = [new Float32Array(N), new Float32Array(N)];
+    if (def.style !== 'street') for (let side = 0; side < 2; side++) {
+      const Gs = runG[side], T = runT[side], W = runW[side], kb0 = side ? kerbR : kerbL, e = Math.round(12 / ds), m0 = Math.round(24 / ds);
+      for (let i = 0; i < N; i++) {
+        if (T[i] !== SURF.TARMAC || (side === ps && !isNaN(pitOff[i]))) continue;
+        const st = (kb0[i] ? kerbW : 0) + 22 + 6 * lie(i * 5, side + 7);
+        if (W[i] - st > 6) Gs[i] = st;
+      }
+      // (none shorter than 24 m along the lap; the bed's inner edge swings out to the run-off's own edge over its first and last 12 m)
+      const On = Uint8Array.from(Gs, v => (v > 0 ? 1 : 0));
+      for (let i = 0; i < N; i++) {
+        if (!On[i]) continue;
+        let a = 0, b = 0;
+        while (a < N && On[(i - a - 1 + N) % N]) a++;
+        while (b < N && On[(i + b + 1) % N]) b++;
+        if (a + b + 1 < m0) { Gs[i] = 0; continue; }
+        const k = U.smooth(Math.min(a, b, e) / e);
+        Gs[i] = Gs[i] + (W[i] - 0.5 - Gs[i]) * (1 - k);
+        if (W[i] - Gs[i] < 1) Gs[i] = 0;
+      }
+    }
     // the tarmac strip: only in front of gravel, easing to nothing over the trap's first and last 10 m
     // (where the trap's own drawn edge narrows in, js/render3d.js runGw), never past the trap's far side
     for (let side = 0; side < 2; side++) {
@@ -746,7 +772,7 @@
 
     const tr = {
       def, id: def.id, name: def.name, N, L, ds, x, y, tx, ty, nx, ny, kap, zline: def.pts ? P.map(p => p[2]) : null,
-      w, hw, hwA, kerbL, kerbR, kerbW, kerbH, runT, runW, runS, barr, barrG, pit, sectors, drs, grid,
+      w, hw, hwA, kerbL, kerbR, kerbW, kerbH, runT, runW, runS, runG, barr, barrG, pit, sectors, drs, grid,
       filletWarn: tt.warn, dir: tt.dir,
       corners: 0,
     };
@@ -1120,7 +1146,7 @@
       const sp = escSpan(tr, tr.esc[tr.escI[i] - 1], i);
       if (sp && d >= sp[0] && d <= sp[1]) return SURF.TARMAC;
     }
-    if (e < tr.runW[side][i]) return tr.runS && e < tr.runS[side][i] ? SURF.TARMAC : tr.runT[side][i];
+    if (e < tr.runW[side][i]) return tr.runS && e < tr.runS[side][i] ? SURF.TARMAC : tr.runG && tr.runG[side][i] > 0 && e >= tr.runG[side][i] ? SURF.GRAVEL : tr.runT[side][i];
     return tr.def.style === 'street' ? SURF.TARMAC : (tr.def.style === 'modern' ? SURF.GRAVEL : SURF.GRASS);
   }
 

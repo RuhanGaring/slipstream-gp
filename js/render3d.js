@@ -3004,9 +3004,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             const gw = k => runGw(side, t, i0, i1, k);
             // (a gravel trap begins beyond its tarmac strip, tr.runS, which is paved like the run-off)
             const st = k => (t === SURF.GRAVEL && tr.runS && tr.runS[side][k] > 0 ? Math.min(hwA[k] + tr.runS[side][k], hwA[k] + gw(k)) : hwA[k] - 0.3);
-            const fa = k => (sg < 0 ? -(hwA[k] + gw(k)) : st(k));
-            const fb = k => (sg < 0 ? -st(k) : hwA[k] + gw(k));
+            // (a deep paved run-off's gravel bed, tr.runG: the tarmac stops where it begins)
+            const gb = k => (t === SURF.TARMAC && tr.runG && tr.runG[side][k] > 0 ? Math.min(gw(k), tr.runG[side][k]) : gw(k));
+            const fa = k => (sg < 0 ? -(hwA[k] + gb(k)) : st(k));
+            const fb = k => (sg < 0 ? -st(k) : hwA[k] + gb(k));
             ribbon(acc, tr, i0, i1, fa, fb, (t === SURF.GRAVEL ? -0.035 : -0.02) - townSink, 10);
+            if (t === SURF.TARMAC && tr.runG) for (const [j0, j1] of runs(N, k => tr.runG[side][k] > 0 && tr.runT[side][k] === t && inPit(side, k))) {
+              if (mod(j0 - i0, N) > mod(i1 - i0, N)) continue;
+              const ga = k => hwA[k] + Math.min(gw(k), tr.runG[side][k]) - 0.05, gz = k => Math.max(ga(k) + 0.1, hwA[k] + gw(k));
+              ribbon(gr, tr, j0, j1, k => (sg < 0 ? -gz(k) : ga(k)), k => (sg < 0 ? -ga(k) : gz(k)), -0.03 - townSink, 10);
+            }
             // the strip itself, inside the trap (and a hand under its inner edge: no gap between them)
             if (t === SURF.GRAVEL && tr.runS) for (const [j0, j1] of runs(N, k => tr.runT[side][k] === t && tr.runS[side][k] > 0 && inPit(side, k))) {
               if (mod(j0 - i0, N) > mod(i1 - i0, N)) continue; // (each strip with its own trap)
@@ -3885,10 +3892,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             mp.add(b, mat(x, y + 2.6, z, ry, 2.8, 0.14, 2.6), col('#e2641c'));
             mp.add(b, mat(x - tr.nx[i] * sd * 1.02, y + 1.6, z - tr.ny[i] * sd * 1.02, ry, 1.5, 0.8, 0.04), col('#2a3440'));
           }
-          for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l; mk.add(tagM(body, ph), mat(mx, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)), mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
+          // (each marshal on a raised stand, 1.1 m: from the track the posts' people stood hidden behind the barrier
+          // and its hoardings, 2026-12-18 alive judges; the real posts' marshals stand on steps and platforms to see
+          // over the barrier)
+          const PF = G.__aliveOff ? 0 : 1.1;
+          for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l, my = Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz));
+            if (PF) { mp.add(b, mat(mx, my + PF - 0.06, mz, ry, 1.3, 0.12, 1.2), col('#8d9196')); for (const [u, v] of [[-0.55, -0.5], [0.55, -0.5], [-0.55, 0.5], [0.55, 0.5]]) mp.add(b, mat(mx + tr.tx[i] * u + tr.nx[i] * sd * v, my + (PF - 0.12) / 2, mz + tr.ty[i] * u + tr.ny[i] * sd * v, ry, 0.08, PF - 0.12, 0.08), col('#5b6067'));
+              mp.add(b, mat(mx + tr.nx[i] * sd * 0.6, my + PF + 0.5, mz + tr.ny[i] * sd * 0.6, ry, 1.3, 0.05, 0.05), col('#e2641c')); }
+            mk.add(tagM(body, ph), mat(mx, my + PF, mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
           // the flag in the second marshal's hand, shown only while the post has one out (marshalFlagMat)
           { const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * 1.6, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * 1.6;
-            marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35, mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
+            marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35 + (G.__aliveOff ? 0 : 1.1), mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
             mfS.push({ i, s: i * tr.ds }); }
         }
         if (KMP && KMP.length) F1.Kit.instances(root, 'marshal_post', KMP, { cell: 120, adMat: M.kitPostNo || (M.kitPostNo = std({ color: '#f2f2ee', roughness: 0.6 })) });
@@ -6162,6 +6176,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       let t = tiles.get(key); if (!t) tiles.set(key, t = []);
       t.push(it);
     }
+    tr.__treePts = items; // (where the trees stand: the TV cameras' sight test, sight)
     const tmp = new THREE.Object3D(), c = new THREE.Color();
     // (EZ impostors: every tile's cards of a variant are also drawn as one mesh, impMerge below)
     const impAll = [];
@@ -6563,9 +6578,39 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // (tower, hotel), on the highest ground in reach (castle, mast), well behind the barriers and clear
   // of the lap, the stands and the paddock. One or two draws, cast shadows; red air-warning lamps on
   // the tall ones, which glow at night.
+  // The old airfield's runways (2026-12-18, alive judges: "an airfield circuit with no runway"; Silverstone's
+  // three wartime runways still cross its infield and its car parks): two 46 m strips of weathered concrete
+  // crossing at 60 degrees through the middle of the site, laid in 30 m slabs on the ground, none within 8 m
+  // of the lap's barriers or on anything built; faded centre dashes and threshold bars. One mesh, no shadows.
+  function runways(tr, add, away) {
+    const t0 = performance.now(), N = tr.N, rr = U.rng((tr.def.seed || 3) * 557 + 11);
+    let cx = 0, cz = 0; for (let i = 0; i < N; i++) { cx += tr.x[i]; cz += tr.y[i]; } cx /= N; cz /= N;
+    const B = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1), L = 1500, W = 46, S = 30;
+    const free = (x, z) => { let ok = true; tr.hash.near(x, z, 80, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 8) ok = false; }); return ok && away(x, z, 4); };
+    const a0 = rr() * Math.PI; let n = 0;
+    for (const a of [a0, a0 + Math.PI / 3]) {
+      const ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux, ry = -a, c = ['#8f8e88', '#96948d', '#8a8983'][n % 3];
+      for (let s = -L / 2; s < L / 2; s += S) for (const o of [-W / 4, W / 4]) {
+        const x = cx + ux * (s + S / 2) + vx * o, z = cz + uz * (s + S / 2) + vz * o;
+        let ok = true, y0 = Infinity, y = -Infinity;
+        for (const [p, q] of [[-S / 2, -W / 4], [S / 2, -W / 4], [S / 2, W / 4], [-S / 2, W / 4], [0, 0]]) { const px = x + ux * p + vx * q, pz = z + uz * p + vz * q; if (!free(px, pz)) { ok = false; break; } const g = Tracks.groundAt(tr, px, pz); y0 = Math.min(y0, g); y = Math.max(y, g); }
+        if (!ok || y - y0 > 1.2) continue;
+        const sh = 0.9 + rr() * 0.16;
+        B.add(box, mat(x, (y + 0.04 + y0 - 0.4) / 2, z, ry, S - 0.25, y + 0.44 - y0, W / 2 - 0.15), col(c).multiplyScalar(sh));
+        // (the centre line's dashes, faded, and the threshold bars at the strip's ends)
+        if (o > 0 && Math.floor(s / S) % 2 === 0) B.add(box, mat(x - vx * W / 4, y + 0.02, z - vz * W / 4, ry, 18, 0.06, 0.9), col('#c9c8c0'));
+        if (o > 0 && (s < -L / 2 + S || s >= L / 2 - S)) for (let b = -8; b <= 8; b++) if (b) B.add(box, mat(x - vx * W / 4 + vx * b * 2.4, y + 0.02, z - vz * W / 4 + vz * b * 2.4, ry, 20, 0.06, 1.2), col('#cfcec6'));
+        n++;
+      }
+    }
+    if (!n) return;
+    const o = add(B.geo(), materials().vcol, { cast: false });
+    if (o) o.receiveShadow = true;
+    tr.__runways = { slabs: n, ms: Math.round(performance.now() - t0) };
+  }
   function buildLandmark(tr, kind, add, venue, h) {
     const t0 = performance.now(), N = tr.N, ds = tr.ds, M = h.M, rl = U.rng((tr.def.seed || 3) * 131 + 7);
-    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' ? [80, 130] : kind === 'hamlet' ? [190, 260, 340] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : kind === 'hamlet' ? 62 : 22;
+    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' || kind === 'sakhir' ? [80, 130] : kind === 'hamlet' ? [190, 260, 340] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : kind === 'sakhir' ? 40 : kind === 'hamlet' ? 62 : 22;
     // the end of the longest straight: where the cars brake hardest, and where the crowd looks
     let run = 0, best = 0, iEnd = 0;
     for (let i = 0; i < 2 * N; i++) { if (Math.abs(tr.kap[i % N]) < 1 / 400) { run += ds; if (run > best) { best = run; iEnd = i % N; } } else run = 0; }
@@ -6665,6 +6710,23 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       P(cyl(1, 1, 6), 64, 4, 34, 0.09, 8, 0.09, '#e9e9e4');
       B.add(new THREE.ConeGeometry(0.45, 2.6, 10, 1, true), mat(64 + 1.3, 7.6, 34, 0, 1, 1, 1, 0, -Math.PI / 2 - 0.25), col('#ff6a14'));
       top = 0;
+    } else if (kind === 'sakhir') {
+      // the desert circuit's own buildings (2026-12-18, alive judges: "nothing says desert but the sand and the
+      // palms"; Sakhir has its eight-storey VIP tower over the paddock, Losail and Yas their white hospitality
+      // tents): a square tower of sand-coloured stone, tinted glass bands between its floors, a broad flat
+      // canopy on four slim fins over its roof terrace, on a podium; beside it a row of white peaked tents
+      const stone = ['#d9c7a4', '#d4c09b', '#e0cfad'][Math.floor(rl() * 3)], glass = '#3a4b55', H = 40 + rl() * 8;
+      P(box, 0, 2.5, 0, 30, 5, 30, stone);
+      P(box, 0, 5 + H / 2, 0, 15, H, 15, stone);
+      for (let f = 5 + 2.2; f < 5 + H - 1.5; f += 4) for (const [sx, sz, lx, lz] of [[0, 7.55, 13, 0.2], [0, -7.55, 13, 0.2], [7.55, 0, 0.2, 13], [-7.55, 0, 0.2, 13]]) P(box, sx, f, sz, lx, 2.3, lz, glass);
+      for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P(box, cx * 7.9, 5 + H + 3.5, cz * 7.9, 1.2, 7, 1.2, stone);
+      P(box, 0, 5 + H + 7.4, 0, 24, 1.1, 24, '#f2eee4');
+      P(box, 0, 5 + H + 6.7, 0, 24.4, 0.4, 24.4, acc);
+      const pyr = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); pyr.rotateY(Math.PI / 4); pyr.translate(0, 0.5, 0);
+      for (let q = 0; q < 6; q++) { const tx = 22 + (q % 3) * 10.5, tz = q < 3 ? 5.5 : -5.5, w = 9.5, gy = Tracks.groundAt(tr, x + Math.cos(ry) * tx + Math.sin(ry) * tz, z - Math.sin(ry) * tx + Math.cos(ry) * tz) - y - 0.2;
+        P(box, tx, gy + 1.4, tz, w, 2.8, w, '#f4f1ea'); B.add(pyr, mat(tx, gy + 2.8, tz, 0, w + 0.4, 2.6, w + 0.4), col('#fbfaf6'));
+        P(box, tx, gy + 1.1, tz + Math.sign(tz) * (w / 2 + 0.05), 2.4, 2.2, 0.1, '#8a6d4a'); }
+      top = 5 + H + 8;
     } else if (kind === 'hamlet') {
       // a village by the circuit (2026-12-18, alive judges: "nothing beyond the fence, every overview empty to the
       // horizon"; the real venues sit by Biassono, Silverstone village, Francorchamps): two streets crossing, houses
@@ -6720,11 +6782,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (one mesh in the scenery's own frame, as the rest: the group's placement baked in)
     const meshes = [];
     for (const m of g.children) { m.geometry.applyMatrix4(m.matrixWorld); const o = add(m.geometry, m.material, { cast: m.castShadow }); if (o) { o.userData.landmark = 1; meshes.push(o); } }
-    const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : kind === 'hangar' ? 62 : kind === 'hamlet' ? 92 : 12;
+    const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : kind === 'hangar' ? 62 : kind === 'sakhir' ? 50 : kind === 'hamlet' ? 92 : 12;
     venue.push({ x, y: z, w: R * 2, d: R * 2, h: top || 30, r: R + 6 });
     tr.__landmark = { kind, x, z, y, top: top || (kind === 'castle' ? 52 : 0), ms: +(performance.now() - t0).toFixed(2), tris: meshes.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0) };
     if (kind === 'hangar') tr.__hangar = tr.__landmark;
     if (kind === 'hamlet') tr.__hamlet = tr.__landmark;
+    if (kind === 'sakhir') tr.__sakhir = tr.__landmark;
   }
   // the corners, each with its kind, as the study sorts them: hairpin (under 35 m radius), slow
   // (under 80), medium, fast (over 220); a chicane is two bends the opposite way within 95 m; a
@@ -7319,6 +7382,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the bends' samples: within 15 samples of a curvature over 1/250, as the study measures them)
     const bend = new Uint8Array(N); for (let k = 0; k < N; k++) if (Math.abs(tr.kap[k]) > 1 / 250) for (let q = -15; q <= 15; q++) bend[mod(k + q, N)] = 1;
     let nB = 0, nT = 0; for (let k = 0; k < N; k++) if (bend[k]) for (const sd of [0, 1]) { nB++; if (tr.runT[sd][k] === SURF.GRAVEL) nT++; }
+    // (the gravel beds past a paved run-off, tracks.js runG: tyres where the bed meets the barrier, as at a gravel trap)
+    if (tr.runG && !G.__aliveOff) for (const sd of [0, 1]) for (let k = 0; k < N; k++) if (tr.runG[sd][k] > 0 && !(sd === pS && !isNaN(tr.pit.off[k]))) { out[sd][k] = 1; if (bend[k]) nT++; }
     const cs = cornersOf(tr).filter(c => c.R < 250).map(c => ({ c, o: (c.R < 90 ? 0 : c.R < 160 ? 1 : 2) + rr() })).sort((a, b) => a.o - b.o);
     for (const { c } of cs) {
       if (nT >= 0.3 * nB) break;
@@ -7531,6 +7596,23 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
       }
     }
+    // the safety car and the medical car, parked one behind the other beside the pit lane near its exit, ready
+    // to go (2026-12-18, alive judges: no service vehicles to be seen)
+    if (!street && !G.__aliveOff) {
+      const off = tr.pit.off, lane = tr.pit.lane || 12; let iE = -1;
+      for (let i = 0; i < N; i++) if (!isNaN(off[i]) && isNaN(off[(i + 1) % N])) { iE = i; break; }
+      if (iE >= 0) for (let back = 50; back <= 160; back += 10) {
+        const got = [];
+        for (const [kind, l] of [['sc', 0], ['med', 7]]) {
+          const i = mod(iE - Math.round((back + l) / ds), N);
+          if (isNaN(off[i])) break;
+          const o = off[i] + Math.sign(off[i] || 1) * (lane / 2 + 3.4), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o;
+          if (used(x, z, 3.2) || !decOK(x, z, 3.2) || !roadOK(x, z, 1.2)) break;
+          got.push({ i, sd: Math.sign(off[i] || 1), x, z, r: 3.2, kind, v: 0, flip: false });
+        }
+        if (got.length === 2) { for (const it of got) { clutter.push(it); taken.push(it); } break; }
+      }
+    }
     return (tr.__ml = { posts, panels, cranes, cams, clutter });
   }
   // The recovery machines, built to the circuits' own (2026-12-13, measured on the surveyed Monaco, Monaco 2019 and
@@ -7595,7 +7677,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // pickup (5.3 m, a light bar on its cab), an ambulance (6 m, a box body) or a flatbed recovery truck (7 m).
   function svcVan(B, box, tr, C, CX, KL) {
     const y = Tracks.groundAt(tr, C.x, C.z), { put, P } = craneFrame(B, box, tr, C, y), f = C.flip ? -1 : 1;
-    if (C.kind !== 'pickup' && C.kind !== 'ambulance' && KL && KL.recovery_truck) {
+    if (C.kind !== 'pickup' && C.kind !== 'ambulance' && C.kind !== 'sc' && C.kind !== 'med' && KL && KL.recovery_truck) {
       // (the kit's flatbed recovery truck: cab forward as the drawn one, its beacon bar where that one's is)
       const k = C.i; KL.recovery_truck.push({ x: C.x, y, z: C.z, h: F1.Kit.heading(tr.tx[k] * f, tr.ty[k] * f), v: 0 });
       CX.bea.push(P(2.85 * f, 3.15, 0).clone());
@@ -7615,6 +7697,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       q(-2.62, 1.2, 0, 0.08, 0.4, 1.9, body);                     // its tailgate
       q(0.65, 1.97, 0, 0.3, 0.12, 1.5, '#d9a21b'); CX.bea.push(P(0.65 * f, 2.1, 0).clone()); // the light bar
       for (const a of [-1.6, 1.6]) for (const o of [-0.85, 0.85]) wheel(a, o, 0.38);
+    } else if (C.kind === 'sc' || C.kind === 'med') {
+      // the safety car (silver, a green and an orange lamp bar) and the medical car (white, red and yellow bands,
+      // a blue bar), an estate's shape: 4.9 by 1.9 m
+      const sc = C.kind === 'sc', body = sc ? '#c3c7cc' : '#f1f1ec', band = sc ? '#1f8a4c' : '#c8102e';
+      q(0, 0.6, 0, 4.9, 0.55, 1.9, body);                          // the body to the waist
+      q(1.85, 0.93, 0, 1.2, 0.14, 1.86, body);                     // the bonnet
+      q(-0.35, 1.12, 0, 2.9, 0.55, 1.74, glass);                   // the glasshouse
+      q(-0.35, 1.42, 0, 2.9, 0.07, 1.78, body);                    // its roof
+      q(0, 0.72, 0, 4.92, 0.12, 1.92, band);                       // a band along the flanks
+      if (!sc) q(0, 0.55, 0, 4.92, 0.1, 1.92, '#e8c21a');
+      q(-0.2, 1.53, 0, 0.3, 0.12, 1.5, sc ? '#d9a21b' : '#2a5bd8'); CX.bea.push(P(-0.2 * f, 1.62, 0).clone()); // the lamp bar
+      for (const a of [-1.5, 1.45]) for (const o of [-0.84, 0.84]) wheel(a, o, 0.34);
     } else if (C.kind === 'ambulance') {
       q(0, 0.62, 0, 6.0, 0.4, 2.05, '#d9d9d4');                   // the chassis
       q(-0.75, 1.65, 0, 4.4, 2.0, 2.1, '#f2f2ee');                // the box body
@@ -8250,16 +8344,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const flagOf = (m, ph, fl) => { const parts = []; for (let b = 0; b < 3; b++) { const g = flagCloth.clone(); g.scale(1 / 3, 1, 1); g.translate(b / 3, 0, 0); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = 2 + p.getX(q); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(0.29, 2.24, 0); g.applyMatrix4(m); parts.push([g, col(fl[b])]); } return parts; };
     const stands = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
     const cams = (tr.__ml && tr.__ml.cams) || [];
+    const RJ = { why: '' }, FD = tr.__fansDbg = []; // (why each corner's people were turned away: for the test tools)
     const away = (x, z) => {
-      for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) return false; }
-      for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) return false;
-      for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) return false;
+      for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) { RJ.why = 'dec_' + it.type; return false; } }
+      for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) { RJ.why = 'venue'; return false; }
+      for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) { RJ.why = 'mast'; return false; }
       // (and 3 m clear of a camera tower's 2.3 m square, built first: marshalLayout)
-      for (const q of cams) if (Math.abs(q.x - x) < 8 && Math.abs(q.z - z) < 8 && Math.hypot(q.x - x, q.z - z) < q.r + 3.6) return false;
+      for (const q of cams) if (Math.abs(q.x - x) < 8 && Math.abs(q.z - z) < 8 && Math.hypot(q.x - x, q.z - z) < q.r + 3.6) { RJ.why = 'cam'; return false; }
       // (never on the service road: the exact distance to its points nearby, not its coarse cells,
       // which reached past the strip the crowd stands on behind it)
       if (W2.roadCells && W2.roadCells.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4))) {
-        for (const r of W2.service) for (const p of r.pts) if (Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 3.6) return false;
+        for (const r of W2.service) for (const p of r.pts) if (Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 3.6) { RJ.why = 'road'; return false; }
       }
       return true;
     };
@@ -8279,6 +8374,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const IMP = crowdImpOK() ? crowdImps() : null, rb = U.rng((tr.def.seed || 5) * 389 + 5);
     const flagAt = (m, ph, fl, h) => { const parts = []; for (let b = 0; b < 3; b++) { const g = flagCloth.clone(); g.scale(0.8 / 3, 0.8, 1); g.translate(b * 0.8 / 3, 0, 0); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = 2 + p.getX(q) / 0.8; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(h[0] + 0.02, h[1] + 0.95 - 0.25, h[2]); g.applyMatrix4(m); parts.push([g, col(fl[b])]); } return parts; };
     const sfen = new Acc(), swire = new Acc(), spost = new Batch(false), spG = new THREE.CylinderGeometry(0.04, 0.04, 1, 4, 1, true);
+    // The crowd's earth bank (2026-12-18, alive judges: the corner crowds stood on flat ground behind the tyre walls
+    // and fences, hidden from the track but for their flags; the surveyed circuits' general admission stands on
+    // banks): from the spectators' fence a lip to 0.8 m, then up to 2.4 m 9 m back, flat, and down behind. Drawn in
+    // the ground's own material where people stand (bankK), the people lifted onto it.
+    const BM = !G.__aliveOff && !GFX.lite ? MATS['ground_' + tr.def.style] : null, bankK = [new Uint8Array(N), new Uint8Array(N)];
+    const BANK = [[0.2, 0], [0.8, 0.8], [9.4, 2.4], [12.5, 2.4], [17, 0]];
+    const hb = t => { if (!BM) return 0; for (let q = 1; q < BANK.length; q++) if (t <= BANK[q][0]) { const [a0, h0] = BANK[q - 1], [a1, h1] = BANK[q]; return t <= a0 ? h0 : h0 + (h1 - h0) * (t - a0) / (a1 - a0); } return 0; };
     let made = 0;
     for (const c of tr.apexes || []) {
       yield 'fans';
@@ -8288,15 +8390,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // the fence, E:/f1/kit/alive/refs; ours were scattered over open grass with gaps between them)
       const want = G.__aliveOff ? Math.round(U.clamp(140 + 9000 / R, 140, 420)) : Math.round(U.clamp(260 + 16000 / R, 260, 760)); // (__aliveOff: the old crowd, for A/B tests)
       const body = new Batch(true), heads = new Batch(true);
-      let n = 0;
+      let n = 0; const rj = {}; FD.push({ i: c.i, R: Math.round(R), want, rj, get n() { return n; } });
       for (let t = 0; t < want * 3 && n < want; t++) {
         const i = c.i + Math.round((rn() * 2 - 1) * ms(75)), k = mod(i, N);
-        if (oS === pS && !isNaN(tr.pit.off[k])) continue;
+        if (oS === pS && !isNaN(tr.pit.off[k])) { rj.pit = (rj.pit || 0) + 1; continue; }
         const depth = -Math.log(1 - rn() * 0.95) * (G.__aliveOff ? 4.5 : 3.2); // most at the fence, a few far back
         const d = sg * (tr.barr[oS][k] + fenceBack(oS, k) + 0.5 + depth), j0 = (rn() - 0.5) * 1.5, j1 = (rn() - 0.5) * 0.6, x = tr.x[k] + tr.nx[k] * (d + sg * Math.abs(j1)) + tr.tx[k] * j0, z = tr.y[k] + tr.ny[k] * (d + sg * Math.abs(j1)) + tr.ty[k] * j0; // (scattered along the fence and back from it, never in front of it)
-        if (W2.water && z < W2.water.y + 3) continue;
-        if (!outside(x, z) || !away(x, z)) continue;
-        const y = Tracks.groundAt(tr, x, z) - 0.04, th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
+        if (W2.water && z < W2.water.y + 3) { rj.water = (rj.water || 0) + 1; continue; }
+        if (!outside(x, z)) { rj.out = (rj.out || 0) + 1; continue; }
+        if (!away(x, z)) { rj[RJ.why] = (rj[RJ.why] || 0) + 1; continue; }
+        const y = Tracks.groundAt(tr, x, z) - 0.04 + hb(0.5 + depth + Math.abs(j1)), th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
+        if (BM) bankK[oS][k] = 1;
         const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, th, 0)), V(s, s, s));
         const ph = rp();
         if (IMP) {
@@ -8368,6 +8472,37 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       made++;
     }
     if (swire.k) spost.add((yield* geoOf(swire)));
+    if (BM) {
+      // (the bank's runs: where people stand, 3 samples either way, broken where a post, a camera tower or a vehicle
+      // by a post stands within its footprint)
+      const kit = tr.__ml ? tr.__ml.posts.concat(tr.__ml.cams, tr.__ml.clutter) : [], pos = [], uv = [], idx = [];
+      for (const side of [0, 1]) {
+        const sg = side ? 1 : -1, on = new Uint8Array(N), d0 = k => tr.barr[side][k] + fenceBack(side, k);
+        for (let k = 0; k < N; k++) if (bankK[side][k]) for (let q = -3; q <= 3; q++) on[mod(k + q, N)] = 1;
+        for (let k = 0; k < N; k++) if (on[k]) { const dm = sg * (d0(k) + 8), x = tr.x[k] + tr.nx[k] * dm, z = tr.y[k] + tr.ny[k] * dm; if (kit.some(q => Math.hypot(q.x - x, q.z - z) < 10 + (q.r || 2))) on[k] = 0; }
+        for (const [i0, i1] of runs(N, k => on[k])) {
+          if (i1 - i0 < 4) continue;
+          for (let i = i0; i < i1; i++) {
+            const k = mod(i, N), v0 = pos.length / 3;
+            for (const [t, h] of BANK) { const dd = sg * (d0(k) + t), x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd; pos.push(x, Tracks.groundAt(tr, x, z) - 0.06 + h, z); uv.push(x / 36, z / 36); }
+            if (i > i0) for (let q = 0; q < BANK.length - 1; q++) {
+              const a0 = v0 - BANK.length + q, b0 = v0 + q, P = j => [pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]], A = P(a0), B = P(b0), C = P(a0 + 1);
+              // (facing up whichever way the lap runs: the cross product's y)
+              const up = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]) > 0;
+              if (up) idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); else idx.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0);
+            }
+          }
+        }
+      }
+      if (idx.length) {
+        const g = new THREE.BufferGeometry(), nv = pos.length / 3;
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setAttribute('aRock', new THREE.Float32BufferAttribute(new Float32Array(nv), 1)); // (the ground's material reads it: js r3 rockFaces)
+        g.setIndex(idx); g.computeVertexNormals();
+        const o = add(g, BM, { cast: false }); if (o) o.receiveShadow = true;
+        tr.__banks = { verts: nv, tris: idx.length / 3 };
+      }
+    }
     if (sfen.k) { const Mm = materials(); add((yield* geoOf(sfen)), fenceMat(Mm, W2), { cast: false, far: 260 }); add((yield* geoOf(spost)), Mm.steel, { cast: false, far: 400 }); }
   }
 
@@ -8660,9 +8795,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       const LMK = landmarkOf(tr);
       if (tr.def && tr.def.id === 'kestrel' && !G.__aliveOff) buildLandmark(tr, 'hangar', add, venue, { at, clear, away, ry0, pS, M }); // (the old airfield's hangars and tower)
+      if (tr.def && tr.def.look === 'rimal' && !G.__aliveOff) buildLandmark(tr, 'sakhir', add, venue, { at, clear, away, ry0, pS, M }); // (the desert circuit's tower and tents)
       if (LMK !== 'wheel') buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
       if (!G.__aliveOff && !GFX.lite) buildLandmark(tr, 'hamlet', add, venue, { at, clear, away, ry0, pS, M }); // (a village in view of the lap)
-      // (the wheel: 'else' of the landmark above, the village in between must not break that chain)
+      if (tr.def.look === 'kestrel' && !G.__aliveOff && !GFX.lite) runways(tr, add, away); // (the airfield's old runways across the infield)
+      // (the wheel: 'else' of the landmark above, the village and the runways in between must not break that chain)
       if (LMK === 'wheel' && cand.length) {
         const [i, x, z] = cand[Math.floor(rn() * cand.length)], y = Tracks.groundAt(tr, x, z), R = 20, HUB = 23.5;
         const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry0(i);
@@ -10117,6 +10254,18 @@ void main() {
         if (dc * dk <= 0 || Math.abs(dc) >= Math.abs(dk) + 3) continue;
         const t = Math.min(1, dc / dk), yl = c.y + (tr.z[ck] + 0.7 - c.y) * t, rel = yl - tr.z[Math.round(sb / tr.ds) % tr.N];
         if (rel > 3.6 && rel < 11) return false;
+      }
+    }
+    // (nor through a tree's crown: a camera on its tower in a wood filmed leaves, 2026-12-18 judges; the crown
+    // taken as a cylinder of 0.8 times the tree's radius, from 2.5 m up to its height)
+    if (tr.__treePts && !G.__aliveOff) {
+      let TG = tr.__treeG;
+      if (!TG) { TG = tr.__treeG = new Map(); for (const it of tr.__treePts) { if (it.shrub) continue; const key = Math.floor(it.x / 20) * 65536 + Math.floor(it.y / 20); let l = TG.get(key); if (!l) TG.set(key, l = []); l.push(it); } }
+      const cy = car.z != null ? car.z + 0.7 : (car.loc && car.loc.i >= 0 ? tr.z[car.loc.i] + 0.7 : c.y - 8);
+      for (let k = 1; k < 16; k++) {
+        const f = k / 16, x = car.x + (c.x - car.x) * f, z = car.y + (c.z - car.y) * f, y = cy + (c.y - cy) * f;
+        const gx = Math.floor(x / 20), gz = Math.floor(z / 20);
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = TG.get((gx + a) * 65536 + gz + b); if (l) for (const it of l) { const r = (it.r || 4) * 0.8; if ((it.x - x) ** 2 + (it.y - z) ** 2 < r * r) { const g = Tracks.groundAt(tr, it.x, it.y); if (y > g + 2.5 && y < g + 5 + (it.r || 4) * 1.6) return false; } } }
       }
     }
     let hint = car.loc && car.loc.i >= 0 ? car.loc.i : -1;
