@@ -8484,8 +8484,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (i1 - i0 < 4) continue;
           for (let i = i0; i < i1; i++) {
             const k = mod(i, N), v0 = pos.length / 3;
-            for (const [t, h] of BANK) { const dd = sg * (d0(k) + t), x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd; pos.push(x, Tracks.groundAt(tr, x, z) - 0.06 + h, z); uv.push(x / 36, z / 36); }
-            if (i > i0) for (let q = 0; q < BANK.length - 1; q++) {
+            // (a point of it inside any part of the lap's barriers, as across a chicane or where a real circuit's barrier
+            // line jumps, is sunk under the ground; and no strip joins two samples whose barriers are 3 m apart)
+            for (const [t, h] of BANK) { const dd = sg * (d0(k) + t), x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd; pos.push(x, Tracks.groundAt(tr, x, z) - 0.06 + (outside(x, z) ? h : -0.6), z); uv.push(x / 36, z / 36); }
+            if (i > i0 && Math.abs(d0(k) - d0(mod(i - 1, N))) < 3) for (let q = 0; q < BANK.length - 1; q++) {
               const a0 = v0 - BANK.length + q, b0 = v0 + q, P = j => [pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]], A = P(a0), B = P(b0), C = P(a0 + 1);
               // (facing up whichever way the lap runs: the cross product's y)
               const up = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]) > 0;
