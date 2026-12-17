@@ -211,7 +211,7 @@
     // the floor falls downstream, 0.5 to 1.6 %
     const fall = L(0.005, 0.016) * (r() < 0.5 ? 1 : -1);
     // the two sides: the lap's own rises higher and further (a valley side to drive up), the far one
-    const side = [{ H: L(115, 195), W: L(1200, 2200) }, { H: L(100, 185), W: L(1100, 2100) }];
+    const side = [{ H: L(135, 215), W: L(1200, 2200) }, { H: L(115, 200), W: L(1100, 2100) }];
     const prof = t => (t <= 0 ? 0 : t < 1 ? t * t * (3 - 2 * t) : 1 + Math.min(0.25, 0.12 * (t - 1)));
     // side valleys into each side, every 0.7 to 1.6 km along it
     const tribs = [];
@@ -294,7 +294,7 @@
     // nearest point, taken along the valley side's fall line), nothing on the line itself. Where
     // another part of the lap is nearly as close (a hairpin's legs, the infield's middle) the tilt
     // fades out, so two stretches side by side share one shelf.
-    const d0 = L(30, 70), d1 = d0 + L(300, 520), pad = d1 + 80, G = 20, tilt = L(0.09, 0.2);
+    const d0 = L(30, 70), d1 = d0 + L(300, 520), pad = d1 + 80, G = 20, tilt = L(0.09, 0.2), lift = L(16, 34);
     const upx = -uy * sd, upy = ux * sd;
     const Q = [];
     for (let i = 0; i < n; i++) { const a = v[i], b = v[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / 10)); for (let k = 0; k < m; k++) Q.push(a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m); }
@@ -338,7 +338,9 @@
           if (ws > 0) hn += (nearAt(qx, qy, land(qx, qy), scl) + creekH(qx, qy) - hn) * ws;
         }
       }
-      return hn + (z + creekH(x, y) - hn) * w;
+      // (a road follows the land's low lines: measured on Spa the ground 100 to 300 m from the lap stands a
+      // median 14 m above it and 300 m to 1 km out 27 m above, so the land rises away from the lap by `lift`)
+      return hn + (z + creekH(x, y) - hn) * w + lift * sm(d / 320);
     };
     // what grows where, for the trees (README in E:/f1/kit/mountain): the hillside's slope, height
     // over the valley floor, and a forest mask
@@ -1871,7 +1873,34 @@
     }
     return z;
   }
+  // (ninth layout: where a crest or a dip loads the car too much or too little at racing speed the
+  // profile is eased there only. The earlier layouts smoothed the whole lap a little more each time,
+  // which on a mountain lap with one sharp crest flattened every climb round it: a lap whose land
+  // climbs 45 m in 700 m drove it at 2 %)
+  function grade9(tr, raw, st) {
+    const ds = tr.ds, N = tr.N, gl = localGrade(tr, st), v = speedProfile(tr), pairs = levelPairs(tr, (st.slope + (st.fill || st.slope)) / 2);
+    let z = smoothLoop(raw, 30 / ds);
+    for (let it = 0; it < 3; it++) { z = level(z, pairs, ds); z = gradeLimit(z, gl, ds); z = smoothLoop(z, 10 / ds); }
+    z = level(z, pairs, ds); z = gradeLimit(z, gl, ds);
+    const gl2 = gl.map(x => x * 0.985);
+    z = gradeLimit(z, gl2, ds); z = smoothLoop(z, 3 / ds);
+    let n = loads(z, v, ds), sig = 25;
+    for (let tries = 0; tries < 14 && !(n.min >= 0.34 && n.max <= 2.85); tries++) {
+      // where the load is out of bounds, widened by a second at that speed and feathered over 40 m
+      const w = new Float64Array(N);
+      for (let i = 0; i < N; i++) { const q = 1 + v[i] * v[i] * n.ddz[i] / GRAV; if (q < 0.4 || q > 2.75) w[i] = 1; }
+      let wf = maxFilter(w, Math.round(70 / ds));
+      wf = smoothLoop(wf, 40 / ds);
+      const zs = smoothLoop(z, sig / ds);
+      for (let i = 0; i < N; i++) { const t = Math.min(1, wf[i] * 1.5); z[i] += (zs[i] - z[i]) * t; }
+      z = gradeLimit(z, gl2, ds);
+      n = loads(z, v, ds);
+      sig = Math.min(160, sig * 1.25);
+    }
+    return { z, gl, v, n };
+  }
   function grade(tr, raw, st, lv) {
+    if (lv >= 9) return grade9(tr, raw, st);
     const ds = tr.ds, gl = localGrade(tr, st), v = speedProfile(tr);
     const pairs = lv >= 2 ? levelPairs(tr, st.slope) : null;
     let z = smoothLoop(raw, 30 / ds), sig = 10, ok = false, n = null;
@@ -3261,9 +3290,9 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
   function attempt(seed, style, k, lv) {
     seed = normSeed(seed); style = styleOf(seed, style);
     if (lv == null) lv = style === 'mountain' ? LV_MTN : LV;
-    if (style === 'classic' && lv < 3) lv = 3;
+    if (style === 'classic' && lv < 3) lv = 3;   // (the style came with the third layout)
     // (the ninth layout is the mountain style's only: the others build as the eighth)
-    if (style !== 'mountain' && lv > 8) lv = 8;   // (the style came with the third layout)
+    if (style !== 'mountain' && lv > 8) lv = 8;
     // (the fourth layout is the open styles' walk only: a town and the classic style stay on the third)
     // (a town's lap is the third layout's, lapsOf3; from the sixth its road takes each street's width)
     if (style === 'city' && lv > 3 && lv < 6) lv = 3;
