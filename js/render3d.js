@@ -2463,14 +2463,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       else if (t === 'venue') rects.push([it.x, it.y, it.w / 2, it.d / 2, it.h || 0]);
       else if (t === 'poly' && it.pts && it.pts.length) { let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (const p of it.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); } rects.push([(ax + bx) / 2, (az + bz) / 2, (bx - ax) / 2, (bz - az) / 2, 0]); }
     }
+    // (on real land, as Spa's valley sides, the ground under a footprint is also levelled, at the height
+    // of the ground under its middle, with the same margin and easing: a stand or building set on the
+    // slope stood half buried at one end and on stilts at the other. Past the walls only, as the undulation)
+    const pads = tr.dem ? { w: new Float32Array(nx * nz), t: new Float32Array(nx * nz) } : null;
     for (const [cx, cz, hx, hz, hh] of rects) {
-      const c = Math.cos(hh), sn = Math.sin(hh), R = Math.hypot(hx, hz) + 20;
+      const c = Math.cos(hh), sn = Math.sin(hh), R = Math.hypot(hx, hz) + 20, pt = pads ? Tracks.groundAt(tr, cx, cz) : 0;
       const i0 = Math.max(0, Math.floor((cx - R - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((cx + R - x0) / cell));
       const j0 = Math.max(0, Math.floor((cz - R - z0) / cell)), j1 = Math.min(nz - 1, Math.ceil((cz + R - z0) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const dx = x0 + i * cell - cx, dz = z0 + j * cell - cz, lx = Math.abs(dx * c + dz * sn) - hx, lz = Math.abs(-dx * sn + dz * c) - hz;
         const out = Math.hypot(Math.max(lx, 0), Math.max(lz, 0));
-        const k = j * nx + i; keep[k] = Math.min(keep[k], U.smooth((out - 8) / 12));
+        const k = j * nx + i, wk = U.smooth((out - 8) / 12); keep[k] = Math.min(keep[k], wk);
+        if (pads && 1 - wk > pads.w[k]) { pads.w[k] = 1 - wk; pads.t[k] = pt; }
       }
     }
     // 2D value noise, seeded by the circuit
@@ -2479,7 +2484,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = U.smooth(x - i), fz = U.smooth(z - j); return (hsh(i, j) * (1 - fx) + hsh(i + 1, j) * fx) * (1 - fz) + (hsh(i, j + 1) * (1 - fx) + hsh(i + 1, j + 1) * fx) * fz - 0.5; };
     const AMP = window.__undAmp != null ? window.__undAmp : 1.6;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i; if (keep[k] <= 0) continue;
+      const k = j * nx + i, pw = pads ? pads.w[k] : 0; if (keep[k] <= 0 && pw <= 0) continue;
       const x = x0 + i * cell, z = z0 + j * cell;
       let best = -1, bd = 1e18;
       const nb = q => { const dd = (x - tr.x[q]) ** 2 + (z - tr.y[q]) ** 2; if (dd < bd) { bd = dd; best = q; } };
@@ -2493,6 +2498,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (w <= 0) continue;
       // (two scales: a long swell of about 90 m and smaller mounds of about 28 m)
       h[k] = AMP * w * keep[k] * (1.1 * vn(x / 90, z / 90) + 0.34 * vn(x / 28 + 7.3, z / 28 - 3.1));
+      if (pw > 0) h[k] += w * pw * (pads.t[k] - Tracks.groundAt(tr, x, z));
     }
     return (tr.und = { x0, z0, cell, nx, nz, h });
   }
@@ -2869,7 +2875,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       turf = turfMap(hgrid, tr, kerbE, W2);
       yield 'outer ground';
       const size = span + 9000;
-      add(yield* grid(cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, 90, false), gn || gm, { order: 5 });
+      if (tr.dem) {
+        // real land (Spa): its slopes on a 30 m grid (a 90 m one cut across the valley sides), and the
+        // forest where it stands (OpenStreetMap's woods) as a dark tint over the ground's own texture,
+        // so the wooded slopes read as woods out to where the far hills take over
+        const og = yield* grid(cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, 30, false), P = og.attributes.position.array, nv = P.length / 3, cl = new Float32Array(nv * 3);
+        for (let k = 0; k < nv; k++) {
+          const f = tr.dem.density(P[k * 3], P[k * 3 + 2]), v = 0.5 + 0.5 * Math.sin(P[k * 3] * 0.013 + Math.sin(P[k * 3 + 2] * 0.011) * 2);
+          cl[k * 3] = 1 - f * (0.74 - 0.06 * v); cl[k * 3 + 1] = 1 - f * (0.62 - 0.06 * v); cl[k * 3 + 2] = 1 - f * (0.72 - 0.05 * v);
+        }
+        og.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+        const gmo = gm.clone(); gmo.onBeforeCompile = gm.onBeforeCompile; gmo.vertexColors = true;
+        if (gm.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) gmo.customProgramCacheKey = gm.customProgramCacheKey;
+        add(og, gmo, { order: 5 });
+      } else add(yield* grid(cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, 90, false), gn || gm, { order: 5 });
     }
     // water for the harbour circuit
     yield 'water';
@@ -8646,6 +8665,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const C = (tr && tr.gen2 && tr.gen2.city) ? RIVI : MTN[id] || { forA: '#1d2f1e', forB: '#33492a', open: L.ridge[0], rockA: '#8a857b', rockB: '#5d5952', scree: '#a39d90', cover: 0.18, line: 1, mix: 0.5, belt: 1 };
     const A = 640, NR = 84, Ri = bd.Ri, Ro = bd.Ro;
     const gC = tr && tr.H ? tr.H(bd.cx, bd.cz) : 0;
+    // real land round the circuit (tr.dem, Spa): the ring is that land itself at its true heights, lifted
+    // a little clear of the outer ground it overlaps, with the forest where it really stands
+    const DEM = tr && tr.dem;
+    if (DEM) { real = null; let mx = 0; for (let k = 0; k < 64; k++) for (let q = 1; q <= 4; q++) { const th = k / 64 * Math.PI * 2, r = Ri + (Ro - Ri) * q / 4; mx = Math.max(mx, DEM.H(bd.cx + Math.cos(th) * r, bd.cz + Math.sin(th) * r) - gC); } peak = Math.max(60, mx); }
+    const forA = DEM ? new Float32Array(A * NR) : null;
     const nv = A * NR, pos = new Float32Array(nv * 3), colr = new Float32Array(nv * 3), hh = new Float32Array(nv), sea = new Uint8Array(nv);
     for (let j = 0; j < NR; j++) {
       yield 'backdrop rows';
@@ -8657,7 +8681,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // venue's landform is only meant for its own few kilometres)
         const g0 = (tr && tr.H ? tr.H(x, z) - 0.6 : 0) * (1 - rise) + gC * rise, k = j * A + i;
         let h;
-        if (real) {
+        if (DEM) { h = DEM.H(x, z) - g0 + 2.5 * rise; forA[k] = DEM.forest(x, z); }
+        else if (real) {
           const r = real(x, z);
           if (r == null) { sea[k] = 1; h = -4 - g0; }   // the sea: flat, a little below the land
           // heights 1.6 times the real ones, as games and panoramas do: true-scale hills a few
@@ -8724,13 +8749,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
     g.setAttribute('aLand', new THREE.BufferAttribute(Float32Array.from(sea, v => (v ? 0 : 1)), 1));
     g.setAttribute('aH', new THREE.BufferAttribute(Float32Array.from(hh, v => Math.max(0, v)), 1));
+    g.setAttribute('aFor', new THREE.BufferAttribute(forA || new Float32Array(nv), 1));
     const S3 = F1.R3S.U;
     // the valleys hold the trees and the rock shows where slopes are too steep to keep soil
     const lawnish = !!(tr && tr.def && tr.def.style === 'park' || (tr && tr.def && !tr.def.style)), S3Low = { value: lawnish ? C.low || 0 : 0 };
     root.userData.foot = { x: bd.cx, z: bd.cz, r: Ri, on: S3Low.value > 0 ? (C.woods ? 1 : 0.5) : 0, t: C.footT || [1.02, 1, 0.92] };
     const hz = {
       uHaze: S3.uFogCol, uSunDir: S3.uSunDir, uSunCol: S3.uSunOnly, uAmb: { value: new THREE.Color() },
-      uFootHaze: S3Low, uFootT: S3.uFootT, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
+      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
       uHazeD: { value: 7800 }, uHazeH: { value: Math.max(300, peak * 0.9) },
       uBump: { value: C.bump || (desert ? 0.42 : arid ? 1.15 : 1) }, uGully: { value: desert ? 0.3 : 0.62 },
       uRock: { value: C.rk ? new THREE.Vector3(...C.rk) : new THREE.Vector3(arid ? 0.12 : 0.3, arid ? 0.32 : 0.56, desert ? 0.5 : arid ? 0.85 : 0.7) },
@@ -8746,15 +8772,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       uniforms: hz,
       vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
-attribute vec3 color; attribute float aShade, aLand, aH; varying vec3 vW, vN, vC; varying float vS, vLand, vH;
+attribute vec3 color; attribute float aShade, aLand, aH, aFor; varying vec3 vW, vN, vC; varying float vS, vLand, vH, vFor;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normal; vC = color; vS = aShade; vLand = aLand; vH = aH;
+  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normal; vC = color; vS = aShade; vLand = aLand; vH = aH; vFor = aFor;
   gl_Position = projectionMatrix * viewMatrix * w;
   #include <logdepthbuf_vertex>
 }`,
       fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
-varying vec3 vW, vN, vC; varying float vS, vLand, vH;
+varying vec3 vW, vN, vC; varying float vS, vLand, vH, vFor; uniform float uForM;
 uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
 const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(0.28, -0.96, 0.96, 0.28);
 void main() {
@@ -8778,6 +8804,8 @@ void main() {
   float fm = smoothstep(-uSoft.x, uSoft.x, patchN + uCover.x) * (1.0 - smoothstep(tl - 40.0, tl + 70.0, alt)) * (1.0 - smoothstep(0.34, 0.5, slope));
   float rho = length(p - uRing.xy), foot = 1.0 - smoothstep(uRing.z + 150.0, uRing.z + 1000.0 + (b.b - 0.5) * 1200.0, rho);
   fm = max(fm, foot * uRing.w * smoothstep(0.38, 0.52, texture2D(uCrown, R1 * p / 900.0).g));
+  // (real land: the forest where it really stands, its edges broken a little by the stands' grain)
+  fm = mix(fm, smoothstep(0.3, 0.7, vFor + (stand - 0.45) * 0.35 + (crown - 0.45) * 0.2), uForM);
   float stand2 = texture2D(uCrown, R2 * p / 4100.0 + 0.61).g;
   vec3 forest = mix(uForA, uForB, smoothstep(0.3, 0.56, stand2 * 0.7 + stand * 0.3 + (crown - 0.45) * 0.7 - basin * 0.14));
   forest = mix(forest, uForC, 0.45 * smoothstep(0.58, 0.74, stand * 0.45 + stand2 * 0.45 + (crown - 0.45) * 0.5));
