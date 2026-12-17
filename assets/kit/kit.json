@@ -229,545 +229,149 @@
    "n": "assets/kit/clutter_big_n.webp",
    "arm": "assets/kit/clutter_big_arm.webp"
   },
-  "stand_concrete_r8_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_concrete_r8_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r8_v1_far_c.ktx2",
-    "n": "assets/kit/stand_concrete_r8_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r8_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r8_v1_far_n.webp",
-   "arm": "assets/kit/stand_concrete_r8_v1_far_arm.webp"
-  },
-  "stand_canopy_r8_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_canopy_r8_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r8_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_canopy_r8_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r8_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r8_v1_thin_n.webp",
-   "arm": "assets/kit/stand_canopy_r8_v1_thin_arm.webp"
-  },
-  "stand_concrete_r14_v1": {
+  "stand_main_v1": {
    "layers": 1,
    "size": 1024,
-   "c": "assets/kit/stand_concrete_r14_v1_c.webp",
+   "c": "assets/kit/stand_main_v1_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_concrete_r14_v1_c.ktx2",
-    "n": "assets/kit/stand_concrete_r14_v1_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r14_v1_arm.ktx2"
+    "c": "assets/kit/stand_main_v1_c.ktx2",
+    "n": "assets/kit/stand_main_v1_n.ktx2",
+    "arm": "assets/kit/stand_main_v1_arm.ktx2"
    },
-   "n": "assets/kit/stand_concrete_r14_v1_n.webp",
-   "arm": "assets/kit/stand_concrete_r14_v1_arm.webp"
+   "n": "assets/kit/stand_main_v1_n.webp",
+   "arm": "assets/kit/stand_main_v1_arm.webp"
   },
-  "stand_concrete_r10_v1": {
+  "stand_canopy_v1_thin": {
+   "layers": 1,
+   "size": 512,
+   "c": "assets/kit/stand_canopy_v1_thin_c.webp",
+   "ktx": {
+    "c": "assets/kit/stand_canopy_v1_thin_c.ktx2",
+    "n": "assets/kit/stand_canopy_v1_thin_n.ktx2",
+    "arm": "assets/kit/stand_canopy_v1_thin_arm.ktx2"
+   },
+   "n": "assets/kit/stand_canopy_v1_thin_n.webp",
+   "arm": "assets/kit/stand_canopy_v1_thin_arm.webp"
+  },
+  "stand_bleacher_v1": {
    "layers": 1,
    "size": 1024,
-   "c": "assets/kit/stand_concrete_r10_v1_c.webp",
+   "c": "assets/kit/stand_bleacher_v1_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_concrete_r10_v1_c.ktx2",
-    "n": "assets/kit/stand_concrete_r10_v1_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r10_v1_arm.ktx2"
+    "c": "assets/kit/stand_bleacher_v1_c.ktx2",
+    "n": "assets/kit/stand_bleacher_v1_n.ktx2",
+    "arm": "assets/kit/stand_bleacher_v1_arm.ktx2"
    },
-   "n": "assets/kit/stand_concrete_r10_v1_n.webp",
-   "arm": "assets/kit/stand_concrete_r10_v1_arm.webp"
+   "n": "assets/kit/stand_bleacher_v1_n.webp",
+   "arm": "assets/kit/stand_bleacher_v1_arm.webp"
   },
-  "stand_main_r16_v1_far": {
+  "stand_concrete_v1_far": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_main_r16_v1_far_c.webp",
+   "c": "assets/kit/stand_concrete_v1_far_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_main_r16_v1_far_c.ktx2",
-    "n": "assets/kit/stand_main_r16_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_main_r16_v1_far_arm.ktx2"
+    "c": "assets/kit/stand_concrete_v1_far_c.ktx2",
+    "n": "assets/kit/stand_concrete_v1_far_n.ktx2",
+    "arm": "assets/kit/stand_concrete_v1_far_arm.ktx2"
    },
-   "n": "assets/kit/stand_main_r16_v1_far_n.webp",
-   "arm": "assets/kit/stand_main_r16_v1_far_arm.webp"
+   "n": "assets/kit/stand_concrete_v1_far_n.webp",
+   "arm": "assets/kit/stand_concrete_v1_far_arm.webp"
   },
-  "stand_main_r16_v1_thin": {
+  "stand_bleacher_v1_far": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_main_r16_v1_thin_c.webp",
+   "c": "assets/kit/stand_bleacher_v1_far_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_main_r16_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_main_r16_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_main_r16_v1_thin_arm.ktx2"
+    "c": "assets/kit/stand_bleacher_v1_far_c.ktx2",
+    "n": "assets/kit/stand_bleacher_v1_far_n.ktx2",
+    "arm": "assets/kit/stand_bleacher_v1_far_arm.ktx2"
    },
-   "n": "assets/kit/stand_main_r16_v1_thin_n.webp",
-   "arm": "assets/kit/stand_main_r16_v1_thin_arm.webp"
+   "n": "assets/kit/stand_bleacher_v1_far_n.webp",
+   "arm": "assets/kit/stand_bleacher_v1_far_arm.webp"
   },
-  "stand_canopy_r6_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_canopy_r6_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r6_v1_far_c.ktx2",
-    "n": "assets/kit/stand_canopy_r6_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r6_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r6_v1_far_n.webp",
-   "arm": "assets/kit/stand_canopy_r6_v1_far_arm.webp"
-  },
-  "stand_canopy_r8_v1": {
+  "stand_canopy_v1": {
    "layers": 1,
    "size": 1024,
-   "c": "assets/kit/stand_canopy_r8_v1_c.webp",
+   "c": "assets/kit/stand_canopy_v1_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_canopy_r8_v1_c.ktx2",
-    "n": "assets/kit/stand_canopy_r8_v1_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r8_v1_arm.ktx2"
+    "c": "assets/kit/stand_canopy_v1_c.ktx2",
+    "n": "assets/kit/stand_canopy_v1_n.ktx2",
+    "arm": "assets/kit/stand_canopy_v1_arm.ktx2"
    },
-   "n": "assets/kit/stand_canopy_r8_v1_n.webp",
-   "arm": "assets/kit/stand_canopy_r8_v1_arm.webp"
+   "n": "assets/kit/stand_canopy_v1_n.webp",
+   "arm": "assets/kit/stand_canopy_v1_arm.webp"
   },
-  "stand_concrete_r12_v1_far": {
+  "stand_main_v1_far": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_concrete_r12_v1_far_c.webp",
+   "c": "assets/kit/stand_main_v1_far_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_concrete_r12_v1_far_c.ktx2",
-    "n": "assets/kit/stand_concrete_r12_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r12_v1_far_arm.ktx2"
+    "c": "assets/kit/stand_main_v1_far_c.ktx2",
+    "n": "assets/kit/stand_main_v1_far_n.ktx2",
+    "arm": "assets/kit/stand_main_v1_far_arm.ktx2"
    },
-   "n": "assets/kit/stand_concrete_r12_v1_far_n.webp",
-   "arm": "assets/kit/stand_concrete_r12_v1_far_arm.webp"
+   "n": "assets/kit/stand_main_v1_far_n.webp",
+   "arm": "assets/kit/stand_main_v1_far_arm.webp"
   },
-  "stand_main_r14_v1_far": {
+  "stand_bleacher_v1_thin": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_main_r14_v1_far_c.webp",
+   "c": "assets/kit/stand_bleacher_v1_thin_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_main_r14_v1_far_c.ktx2",
-    "n": "assets/kit/stand_main_r14_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_main_r14_v1_far_arm.ktx2"
+    "c": "assets/kit/stand_bleacher_v1_thin_c.ktx2",
+    "n": "assets/kit/stand_bleacher_v1_thin_n.ktx2",
+    "arm": "assets/kit/stand_bleacher_v1_thin_arm.ktx2"
    },
-   "n": "assets/kit/stand_main_r14_v1_far_n.webp",
-   "arm": "assets/kit/stand_main_r14_v1_far_arm.webp"
+   "n": "assets/kit/stand_bleacher_v1_thin_n.webp",
+   "arm": "assets/kit/stand_bleacher_v1_thin_arm.webp"
   },
-  "stand_concrete_r8_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_concrete_r8_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r8_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_concrete_r8_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r8_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r8_v1_thin_n.webp",
-   "arm": "assets/kit/stand_concrete_r8_v1_thin_arm.webp"
-  },
-  "stand_main_r20_v1": {
+  "stand_concrete_v1": {
    "layers": 1,
    "size": 1024,
-   "c": "assets/kit/stand_main_r20_v1_c.webp",
+   "c": "assets/kit/stand_concrete_v1_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_main_r20_v1_c.ktx2",
-    "n": "assets/kit/stand_main_r20_v1_n.ktx2",
-    "arm": "assets/kit/stand_main_r20_v1_arm.ktx2"
+    "c": "assets/kit/stand_concrete_v1_c.ktx2",
+    "n": "assets/kit/stand_concrete_v1_n.ktx2",
+    "arm": "assets/kit/stand_concrete_v1_arm.ktx2"
    },
-   "n": "assets/kit/stand_main_r20_v1_n.webp",
-   "arm": "assets/kit/stand_main_r20_v1_arm.webp"
+   "n": "assets/kit/stand_concrete_v1_n.webp",
+   "arm": "assets/kit/stand_concrete_v1_arm.webp"
   },
-  "stand_canopy_r6_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_canopy_r6_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r6_v1_c.ktx2",
-    "n": "assets/kit/stand_canopy_r6_v1_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r6_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r6_v1_n.webp",
-   "arm": "assets/kit/stand_canopy_r6_v1_arm.webp"
-  },
-  "stand_main_r16_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_main_r16_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r16_v1_c.ktx2",
-    "n": "assets/kit/stand_main_r16_v1_n.ktx2",
-    "arm": "assets/kit/stand_main_r16_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r16_v1_n.webp",
-   "arm": "assets/kit/stand_main_r16_v1_arm.webp"
-  },
-  "stand_concrete_r10_v1_thin": {
+  "stand_main_v1_thin": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_concrete_r10_v1_thin_c.webp",
+   "c": "assets/kit/stand_main_v1_thin_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_concrete_r10_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_concrete_r10_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r10_v1_thin_arm.ktx2"
+    "c": "assets/kit/stand_main_v1_thin_c.ktx2",
+    "n": "assets/kit/stand_main_v1_thin_n.ktx2",
+    "arm": "assets/kit/stand_main_v1_thin_arm.ktx2"
    },
-   "n": "assets/kit/stand_concrete_r10_v1_thin_n.webp",
-   "arm": "assets/kit/stand_concrete_r10_v1_thin_arm.webp"
+   "n": "assets/kit/stand_main_v1_thin_n.webp",
+   "arm": "assets/kit/stand_main_v1_thin_arm.webp"
   },
-  "stand_canopy_r6_v1_thin": {
+  "stand_canopy_v1_far": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_canopy_r6_v1_thin_c.webp",
+   "c": "assets/kit/stand_canopy_v1_far_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_canopy_r6_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_canopy_r6_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r6_v1_thin_arm.ktx2"
+    "c": "assets/kit/stand_canopy_v1_far_c.ktx2",
+    "n": "assets/kit/stand_canopy_v1_far_n.ktx2",
+    "arm": "assets/kit/stand_canopy_v1_far_arm.ktx2"
    },
-   "n": "assets/kit/stand_canopy_r6_v1_thin_n.webp",
-   "arm": "assets/kit/stand_canopy_r6_v1_thin_arm.webp"
+   "n": "assets/kit/stand_canopy_v1_far_n.webp",
+   "arm": "assets/kit/stand_canopy_v1_far_arm.webp"
   },
-  "stand_main_r18_v1_thin": {
+  "stand_concrete_v1_thin": {
    "layers": 1,
    "size": 512,
-   "c": "assets/kit/stand_main_r18_v1_thin_c.webp",
+   "c": "assets/kit/stand_concrete_v1_thin_c.webp",
    "ktx": {
-    "c": "assets/kit/stand_main_r18_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_main_r18_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_main_r18_v1_thin_arm.ktx2"
+    "c": "assets/kit/stand_concrete_v1_thin_c.ktx2",
+    "n": "assets/kit/stand_concrete_v1_thin_n.ktx2",
+    "arm": "assets/kit/stand_concrete_v1_thin_arm.ktx2"
    },
-   "n": "assets/kit/stand_main_r18_v1_thin_n.webp",
-   "arm": "assets/kit/stand_main_r18_v1_thin_arm.webp"
-  },
-  "stand_main_r14_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_main_r14_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r14_v1_c.ktx2",
-    "n": "assets/kit/stand_main_r14_v1_n.ktx2",
-    "arm": "assets/kit/stand_main_r14_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r14_v1_n.webp",
-   "arm": "assets/kit/stand_main_r14_v1_arm.webp"
-  },
-  "stand_main_r18_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_main_r18_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r18_v1_c.ktx2",
-    "n": "assets/kit/stand_main_r18_v1_n.ktx2",
-    "arm": "assets/kit/stand_main_r18_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r18_v1_n.webp",
-   "arm": "assets/kit/stand_main_r18_v1_arm.webp"
-  },
-  "stand_canopy_r10_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_canopy_r10_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r10_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_canopy_r10_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r10_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r10_v1_thin_n.webp",
-   "arm": "assets/kit/stand_canopy_r10_v1_thin_arm.webp"
-  },
-  "stand_concrete_r14_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_concrete_r14_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r14_v1_far_c.ktx2",
-    "n": "assets/kit/stand_concrete_r14_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r14_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r14_v1_far_n.webp",
-   "arm": "assets/kit/stand_concrete_r14_v1_far_arm.webp"
-  },
-  "stand_concrete_r8_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_concrete_r8_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r8_v1_c.ktx2",
-    "n": "assets/kit/stand_concrete_r8_v1_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r8_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r8_v1_n.webp",
-   "arm": "assets/kit/stand_concrete_r8_v1_arm.webp"
-  },
-  "stand_canopy_r10_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_canopy_r10_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r10_v1_far_c.ktx2",
-    "n": "assets/kit/stand_canopy_r10_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r10_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r10_v1_far_n.webp",
-   "arm": "assets/kit/stand_canopy_r10_v1_far_arm.webp"
-  },
-  "stand_main_r20_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_main_r20_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r20_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_main_r20_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_main_r20_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r20_v1_thin_n.webp",
-   "arm": "assets/kit/stand_main_r20_v1_thin_arm.webp"
-  },
-  "stand_concrete_r12_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_concrete_r12_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r12_v1_c.ktx2",
-    "n": "assets/kit/stand_concrete_r12_v1_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r12_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r12_v1_n.webp",
-   "arm": "assets/kit/stand_concrete_r12_v1_arm.webp"
-  },
-  "stand_canopy_r8_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_canopy_r8_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r8_v1_far_c.ktx2",
-    "n": "assets/kit/stand_canopy_r8_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r8_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r8_v1_far_n.webp",
-   "arm": "assets/kit/stand_canopy_r8_v1_far_arm.webp"
-  },
-  "stand_main_r20_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_main_r20_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r20_v1_far_c.ktx2",
-    "n": "assets/kit/stand_main_r20_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_main_r20_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r20_v1_far_n.webp",
-   "arm": "assets/kit/stand_main_r20_v1_far_arm.webp"
-  },
-  "stand_concrete_r14_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_concrete_r14_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r14_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_concrete_r14_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r14_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r14_v1_thin_n.webp",
-   "arm": "assets/kit/stand_concrete_r14_v1_thin_arm.webp"
-  },
-  "stand_canopy_r10_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_canopy_r10_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_canopy_r10_v1_c.ktx2",
-    "n": "assets/kit/stand_canopy_r10_v1_n.ktx2",
-    "arm": "assets/kit/stand_canopy_r10_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_canopy_r10_v1_n.webp",
-   "arm": "assets/kit/stand_canopy_r10_v1_arm.webp"
-  },
-  "stand_main_r14_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_main_r14_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r14_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_main_r14_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_main_r14_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r14_v1_thin_n.webp",
-   "arm": "assets/kit/stand_main_r14_v1_thin_arm.webp"
-  },
-  "stand_concrete_r10_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_concrete_r10_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r10_v1_far_c.ktx2",
-    "n": "assets/kit/stand_concrete_r10_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r10_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r10_v1_far_n.webp",
-   "arm": "assets/kit/stand_concrete_r10_v1_far_arm.webp"
-  },
-  "stand_concrete_r12_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_concrete_r12_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_concrete_r12_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_concrete_r12_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_concrete_r12_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_concrete_r12_v1_thin_n.webp",
-   "arm": "assets/kit/stand_concrete_r12_v1_thin_arm.webp"
-  },
-  "stand_main_r18_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_main_r18_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_main_r18_v1_far_c.ktx2",
-    "n": "assets/kit/stand_main_r18_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_main_r18_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_main_r18_v1_far_n.webp",
-   "arm": "assets/kit/stand_main_r18_v1_far_arm.webp"
-  },
-  "stand_bleacher_r6_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r6_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r6_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r6_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r6_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r6_v1_thin_n.webp",
-   "arm": "assets/kit/stand_bleacher_r6_v1_thin_arm.webp"
-  },
-  "stand_bleacher_r6_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r6_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r6_v1_far_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r6_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r6_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r6_v1_far_n.webp",
-   "arm": "assets/kit/stand_bleacher_r6_v1_far_arm.webp"
-  },
-  "stand_bleacher_r8_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_bleacher_r8_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r8_v1_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r8_v1_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r8_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r8_v1_n.webp",
-   "arm": "assets/kit/stand_bleacher_r8_v1_arm.webp"
-  },
-  "stand_bleacher_r10_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r10_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r10_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r10_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r10_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r10_v1_thin_n.webp",
-   "arm": "assets/kit/stand_bleacher_r10_v1_thin_arm.webp"
-  },
-  "stand_bleacher_r12_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r12_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r12_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r12_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r12_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r12_v1_thin_n.webp",
-   "arm": "assets/kit/stand_bleacher_r12_v1_thin_arm.webp"
-  },
-  "stand_bleacher_r8_v1_thin": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r8_v1_thin_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r8_v1_thin_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r8_v1_thin_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r8_v1_thin_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r8_v1_thin_n.webp",
-   "arm": "assets/kit/stand_bleacher_r8_v1_thin_arm.webp"
-  },
-  "stand_bleacher_r8_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r8_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r8_v1_far_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r8_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r8_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r8_v1_far_n.webp",
-   "arm": "assets/kit/stand_bleacher_r8_v1_far_arm.webp"
-  },
-  "stand_bleacher_r10_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_bleacher_r10_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r10_v1_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r10_v1_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r10_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r10_v1_n.webp",
-   "arm": "assets/kit/stand_bleacher_r10_v1_arm.webp"
-  },
-  "stand_bleacher_r12_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r12_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r12_v1_far_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r12_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r12_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r12_v1_far_n.webp",
-   "arm": "assets/kit/stand_bleacher_r12_v1_far_arm.webp"
-  },
-  "stand_bleacher_r6_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_bleacher_r6_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r6_v1_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r6_v1_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r6_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r6_v1_n.webp",
-   "arm": "assets/kit/stand_bleacher_r6_v1_arm.webp"
-  },
-  "stand_bleacher_r12_v1": {
-   "layers": 1,
-   "size": 1024,
-   "c": "assets/kit/stand_bleacher_r12_v1_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r12_v1_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r12_v1_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r12_v1_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r12_v1_n.webp",
-   "arm": "assets/kit/stand_bleacher_r12_v1_arm.webp"
-  },
-  "stand_bleacher_r10_v1_far": {
-   "layers": 1,
-   "size": 512,
-   "c": "assets/kit/stand_bleacher_r10_v1_far_c.webp",
-   "ktx": {
-    "c": "assets/kit/stand_bleacher_r10_v1_far_c.ktx2",
-    "n": "assets/kit/stand_bleacher_r10_v1_far_n.ktx2",
-    "arm": "assets/kit/stand_bleacher_r10_v1_far_arm.ktx2"
-   },
-   "n": "assets/kit/stand_bleacher_r10_v1_far_n.webp",
-   "arm": "assets/kit/stand_bleacher_r10_v1_far_arm.webp"
+   "n": "assets/kit/stand_concrete_v1_thin_n.webp",
+   "arm": "assets/kit/stand_concrete_v1_thin_arm.webp"
   }
  },
  "assets": {
@@ -1368,855 +972,873 @@
    ]
   },
   "stand_main_r18_bayv": {
-   "group": "stand_main_r18_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r18_v1",
-    "stand_main_r18_v1_far",
-    "stand_main_r18_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r18_bayv_v1.glb"
    ]
   },
   "stand_main_r16_endR": {
-   "group": "stand_main_r16_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r16_v1",
-    "stand_main_r16_v1_far",
-    "stand_main_r16_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r16_endR_v1.glb"
    ]
   },
   "stand_canopy_r10_endL": {
-   "group": "stand_canopy_r10_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r10_v1",
-    "stand_canopy_r10_v1_far",
-    "stand_canopy_r10_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r10_endL_v1.glb"
    ]
   },
   "stand_concrete_r8_endR": {
-   "group": "stand_concrete_r8_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r8_v1",
-    "stand_concrete_r8_v1_far",
-    "stand_concrete_r8_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r8_endR_v1.glb"
    ]
   },
   "stand_main_r18_bay": {
-   "group": "stand_main_r18_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r18_v1",
-    "stand_main_r18_v1_far",
-    "stand_main_r18_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r18_bay_v1.glb"
    ]
   },
   "stand_canopy_r6_endR": {
-   "group": "stand_canopy_r6_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r6_v1",
-    "stand_canopy_r6_v1_far",
-    "stand_canopy_r6_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r6_endR_v1.glb"
    ]
   },
   "stand_concrete_r8_bayv": {
-   "group": "stand_concrete_r8_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r8_v1",
-    "stand_concrete_r8_v1_far",
-    "stand_concrete_r8_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r8_bayv_v1.glb"
    ]
   },
   "stand_concrete_r10_bayv": {
-   "group": "stand_concrete_r10_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r10_v1",
-    "stand_concrete_r10_v1_far",
-    "stand_concrete_r10_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r10_bayv_v1.glb"
    ]
   },
   "stand_concrete_r12_bay": {
-   "group": "stand_concrete_r12_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r12_v1",
-    "stand_concrete_r12_v1_far",
-    "stand_concrete_r12_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r12_bay_v1.glb"
    ]
   },
   "stand_main_r20_bayv": {
-   "group": "stand_main_r20_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r20_v1",
-    "stand_main_r20_v1_far",
-    "stand_main_r20_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r20_bayv_v1.glb"
    ]
   },
   "stand_concrete_r14_endR": {
-   "group": "stand_concrete_r14_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r14_v1",
-    "stand_concrete_r14_v1_far",
-    "stand_concrete_r14_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r14_endR_v1.glb"
    ]
   },
   "stand_main_r18_endR": {
-   "group": "stand_main_r18_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r18_v1",
-    "stand_main_r18_v1_far",
-    "stand_main_r18_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r18_endR_v1.glb"
    ]
   },
   "stand_concrete_r14_bayv": {
-   "group": "stand_concrete_r14_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r14_v1",
-    "stand_concrete_r14_v1_far",
-    "stand_concrete_r14_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r14_bayv_v1.glb"
    ]
   },
   "stand_concrete_r8_endL": {
-   "group": "stand_concrete_r8_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r8_v1",
-    "stand_concrete_r8_v1_far",
-    "stand_concrete_r8_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r8_endL_v1.glb"
    ]
   },
   "stand_concrete_r10_endL": {
-   "group": "stand_concrete_r10_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r10_v1",
-    "stand_concrete_r10_v1_far",
-    "stand_concrete_r10_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r10_endL_v1.glb"
    ]
   },
   "stand_canopy_r8_endL": {
-   "group": "stand_canopy_r8_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r8_v1",
-    "stand_canopy_r8_v1_far",
-    "stand_canopy_r8_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r8_endL_v1.glb"
    ]
   },
   "stand_main_r20_endL": {
-   "group": "stand_main_r20_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r20_v1",
-    "stand_main_r20_v1_far",
-    "stand_main_r20_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r20_endL_v1.glb"
    ]
   },
   "stand_canopy_r10_endR": {
-   "group": "stand_canopy_r10_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r10_v1",
-    "stand_canopy_r10_v1_far",
-    "stand_canopy_r10_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r10_endR_v1.glb"
    ]
   },
   "stand_canopy_r6_bay": {
-   "group": "stand_canopy_r6_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r6_v1",
-    "stand_canopy_r6_v1_far",
-    "stand_canopy_r6_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r6_bay_v1.glb"
    ]
   },
   "stand_concrete_r10_endR": {
-   "group": "stand_concrete_r10_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r10_v1",
-    "stand_concrete_r10_v1_far",
-    "stand_concrete_r10_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r10_endR_v1.glb"
    ]
   },
   "stand_concrete_r14_bay": {
-   "group": "stand_concrete_r14_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r14_v1",
-    "stand_concrete_r14_v1_far",
-    "stand_concrete_r14_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r14_bay_v1.glb"
    ]
   },
   "stand_canopy_r10_bay": {
-   "group": "stand_canopy_r10_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r10_v1",
-    "stand_canopy_r10_v1_far",
-    "stand_canopy_r10_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r10_bay_v1.glb"
    ]
   },
   "stand_concrete_r12_endR": {
-   "group": "stand_concrete_r12_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r12_v1",
-    "stand_concrete_r12_v1_far",
-    "stand_concrete_r12_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r12_endR_v1.glb"
    ]
   },
   "stand_main_r14_bay": {
-   "group": "stand_main_r14_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r14_v1",
-    "stand_main_r14_v1_far",
-    "stand_main_r14_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r14_bay_v1.glb"
    ]
   },
   "stand_concrete_r12_bayv": {
-   "group": "stand_concrete_r12_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r12_v1",
-    "stand_concrete_r12_v1_far",
-    "stand_concrete_r12_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r12_bayv_v1.glb"
    ]
   },
   "stand_main_r18_endL": {
-   "group": "stand_main_r18_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r18_v1",
-    "stand_main_r18_v1_far",
-    "stand_main_r18_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r18_endL_v1.glb"
    ]
   },
   "stand_concrete_r10_bay": {
-   "group": "stand_concrete_r10_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r10_v1",
-    "stand_concrete_r10_v1_far",
-    "stand_concrete_r10_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r10_bay_v1.glb"
    ]
   },
   "stand_concrete_r14_endL": {
-   "group": "stand_concrete_r14_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r14_v1",
-    "stand_concrete_r14_v1_far",
-    "stand_concrete_r14_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r14_endL_v1.glb"
    ]
   },
   "stand_main_r14_bayv": {
-   "group": "stand_main_r14_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r14_v1",
-    "stand_main_r14_v1_far",
-    "stand_main_r14_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r14_bayv_v1.glb"
    ]
   },
   "stand_main_r20_endR": {
-   "group": "stand_main_r20_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r20_v1",
-    "stand_main_r20_v1_far",
-    "stand_main_r20_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r20_endR_v1.glb"
    ]
   },
   "stand_canopy_r8_bay": {
-   "group": "stand_canopy_r8_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r8_v1",
-    "stand_canopy_r8_v1_far",
-    "stand_canopy_r8_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r8_bay_v1.glb"
    ]
   },
   "stand_main_r16_endL": {
-   "group": "stand_main_r16_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r16_v1",
-    "stand_main_r16_v1_far",
-    "stand_main_r16_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r16_endL_v1.glb"
    ]
   },
   "stand_main_r14_endR": {
-   "group": "stand_main_r14_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r14_v1",
-    "stand_main_r14_v1_far",
-    "stand_main_r14_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r14_endR_v1.glb"
    ]
   },
   "stand_concrete_r8_bay": {
-   "group": "stand_concrete_r8_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r8_v1",
-    "stand_concrete_r8_v1_far",
-    "stand_concrete_r8_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r8_bay_v1.glb"
    ]
   },
   "stand_concrete_r12_endL": {
-   "group": "stand_concrete_r12_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r12_v1",
-    "stand_concrete_r12_v1_far",
-    "stand_concrete_r12_v1_thin"
+    "stand_concrete_v1",
+    "stand_concrete_v1_far",
+    "stand_concrete_v1_thin"
    ],
    "files": [
     "assets/kit/stand_concrete_r12_endL_v1.glb"
    ]
   },
   "stand_main_r16_bay": {
-   "group": "stand_main_r16_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r16_v1",
-    "stand_main_r16_v1_far",
-    "stand_main_r16_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r16_bay_v1.glb"
    ]
   },
   "stand_canopy_r6_endL": {
-   "group": "stand_canopy_r6_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r6_v1",
-    "stand_canopy_r6_v1_far",
-    "stand_canopy_r6_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r6_endL_v1.glb"
    ]
   },
   "stand_main_r20_bay": {
-   "group": "stand_main_r20_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r20_v1",
-    "stand_main_r20_v1_far",
-    "stand_main_r20_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r20_bay_v1.glb"
    ]
   },
   "stand_main_r16_bayv": {
-   "group": "stand_main_r16_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r16_v1",
-    "stand_main_r16_v1_far",
-    "stand_main_r16_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r16_bayv_v1.glb"
    ]
   },
   "stand_main_r14_endL": {
-   "group": "stand_main_r14_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r14_v1",
-    "stand_main_r14_v1_far",
-    "stand_main_r14_v1_thin"
+    "stand_main_v1",
+    "stand_main_v1_far",
+    "stand_main_v1_thin"
    ],
    "files": [
     "assets/kit/stand_main_r14_endL_v1.glb"
    ]
   },
   "stand_canopy_r8_endR": {
-   "group": "stand_canopy_r8_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r8_v1",
-    "stand_canopy_r8_v1_far",
-    "stand_canopy_r8_v1_thin"
+    "stand_canopy_v1",
+    "stand_canopy_v1_far",
+    "stand_canopy_v1_thin"
    ],
    "files": [
     "assets/kit/stand_canopy_r8_endR_v1.glb"
    ]
   },
   "stand_bleacher_r6_bayv": {
-   "group": "stand_bleacher_r6_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r6_v1",
-    "stand_bleacher_r6_v1_far",
-    "stand_bleacher_r6_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r6_bayv_v1.glb"
    ]
   },
   "stand_bleacher_r8_endR": {
-   "group": "stand_bleacher_r8_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r8_v1",
-    "stand_bleacher_r8_v1_far",
-    "stand_bleacher_r8_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r8_endR_v1.glb"
    ]
   },
   "stand_bleacher_r10_endR": {
-   "group": "stand_bleacher_r10_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r10_v1",
-    "stand_bleacher_r10_v1_far",
-    "stand_bleacher_r10_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r10_endR_v1.glb"
    ]
   },
   "stand_bleacher_r10_bayv": {
-   "group": "stand_bleacher_r10_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r10_v1",
-    "stand_bleacher_r10_v1_far",
-    "stand_bleacher_r10_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r10_bayv_v1.glb"
    ]
   },
   "stand_bleacher_r8_endL": {
-   "group": "stand_bleacher_r8_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r8_v1",
-    "stand_bleacher_r8_v1_far",
-    "stand_bleacher_r8_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r8_endL_v1.glb"
    ]
   },
   "stand_bleacher_r6_endL": {
-   "group": "stand_bleacher_r6_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r6_v1",
-    "stand_bleacher_r6_v1_far",
-    "stand_bleacher_r6_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r6_endL_v1.glb"
    ]
   },
   "stand_bleacher_r12_endL": {
-   "group": "stand_bleacher_r12_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r12_v1",
-    "stand_bleacher_r12_v1_far",
-    "stand_bleacher_r12_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r12_endL_v1.glb"
    ]
   },
   "stand_bleacher_r10_endL": {
-   "group": "stand_bleacher_r10_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r10_v1",
-    "stand_bleacher_r10_v1_far",
-    "stand_bleacher_r10_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r10_endL_v1.glb"
    ]
   },
   "stand_bleacher_r12_endR": {
-   "group": "stand_bleacher_r12_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r12_v1",
-    "stand_bleacher_r12_v1_far",
-    "stand_bleacher_r12_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r12_endR_v1.glb"
    ]
   },
   "stand_bleacher_r8_bayv": {
-   "group": "stand_bleacher_r8_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r8_v1",
-    "stand_bleacher_r8_v1_far",
-    "stand_bleacher_r8_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r8_bayv_v1.glb"
    ]
   },
   "stand_bleacher_r6_bay": {
-   "group": "stand_bleacher_r6_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r6_v1",
-    "stand_bleacher_r6_v1_far",
-    "stand_bleacher_r6_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r6_bay_v1.glb"
    ]
   },
   "stand_bleacher_r6_endR": {
-   "group": "stand_bleacher_r6_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r6_v1",
-    "stand_bleacher_r6_v1_far",
-    "stand_bleacher_r6_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r6_endR_v1.glb"
    ]
   },
   "stand_bleacher_r12_bay": {
-   "group": "stand_bleacher_r12_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r12_v1",
-    "stand_bleacher_r12_v1_far",
-    "stand_bleacher_r12_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r12_bay_v1.glb"
    ]
   },
   "stand_bleacher_r8_bay": {
-   "group": "stand_bleacher_r8_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r8_v1",
-    "stand_bleacher_r8_v1_far",
-    "stand_bleacher_r8_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r8_bay_v1.glb"
    ]
   },
   "stand_bleacher_r12_bayv": {
-   "group": "stand_bleacher_r12_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r12_v1",
-    "stand_bleacher_r12_v1_far",
-    "stand_bleacher_r12_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r12_bayv_v1.glb"
    ]
   },
   "stand_bleacher_r10_bay": {
-   "group": "stand_bleacher_r10_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r10_v1",
-    "stand_bleacher_r10_v1_far",
-    "stand_bleacher_r10_v1_thin"
+    "stand_bleacher_v1",
+    "stand_bleacher_v1_far",
+    "stand_bleacher_v1_thin"
    ],
    "files": [
     "assets/kit/stand_bleacher_r10_bay_v1.glb"
    ]
   },
   "stand_main_r14_bayseats": {
-   "group": "stand_main_r14_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r14_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r14_bayseats_v1.glb"
    ]
   },
   "stand_main_r16_bayseats": {
-   "group": "stand_main_r16_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r16_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r16_bayseats_v1.glb"
    ]
   },
   "stand_main_r20_bayvseats": {
-   "group": "stand_main_r20_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r20_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r20_bayvseats_v1.glb"
    ]
   },
   "stand_bleacher_r12_bayvseats": {
-   "group": "stand_bleacher_r12_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r12_v1"
+    "stand_bleacher_v1"
    ],
    "files": [
     "assets/kit/stand_bleacher_r12_bayvseats_v1.glb"
    ]
   },
   "stand_concrete_r10_bayvseats": {
-   "group": "stand_concrete_r10_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r10_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r10_bayvseats_v1.glb"
    ]
   },
   "stand_bleacher_r8_bayseats": {
-   "group": "stand_bleacher_r8_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r8_v1"
+    "stand_bleacher_v1"
    ],
    "files": [
     "assets/kit/stand_bleacher_r8_bayseats_v1.glb"
    ]
   },
   "stand_main_r16_bayvseats": {
-   "group": "stand_main_r16_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r16_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r16_bayvseats_v1.glb"
    ]
   },
   "stand_concrete_r14_bayseats": {
-   "group": "stand_concrete_r14_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r14_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r14_bayseats_v1.glb"
    ]
   },
   "stand_bleacher_r10_bayvseats": {
-   "group": "stand_bleacher_r10_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r10_v1"
+    "stand_bleacher_v1"
    ],
    "files": [
     "assets/kit/stand_bleacher_r10_bayvseats_v1.glb"
    ]
   },
   "stand_main_r18_bayvseats": {
-   "group": "stand_main_r18_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r18_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r18_bayvseats_v1.glb"
    ]
   },
   "stand_concrete_r10_bayseats": {
-   "group": "stand_concrete_r10_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r10_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r10_bayseats_v1.glb"
    ]
   },
   "stand_concrete_r8_bayvseats": {
-   "group": "stand_concrete_r8_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r8_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r8_bayvseats_v1.glb"
    ]
   },
   "stand_canopy_r8_bayseats": {
-   "group": "stand_canopy_r8_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r8_v1"
+    "stand_canopy_v1"
    ],
    "files": [
     "assets/kit/stand_canopy_r8_bayseats_v1.glb"
    ]
   },
   "stand_canopy_r10_bayseats": {
-   "group": "stand_canopy_r10_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r10_v1"
+    "stand_canopy_v1"
    ],
    "files": [
     "assets/kit/stand_canopy_r10_bayseats_v1.glb"
    ]
   },
   "stand_concrete_r8_bayseats": {
-   "group": "stand_concrete_r8_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r8_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r8_bayseats_v1.glb"
    ]
   },
   "stand_main_r14_bayvseats": {
-   "group": "stand_main_r14_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r14_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r14_bayvseats_v1.glb"
    ]
   },
   "stand_main_r18_bayseats": {
-   "group": "stand_main_r18_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r18_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r18_bayseats_v1.glb"
    ]
   },
   "stand_concrete_r14_bayvseats": {
-   "group": "stand_concrete_r14_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r14_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r14_bayvseats_v1.glb"
    ]
   },
   "stand_concrete_r12_bayvseats": {
-   "group": "stand_concrete_r12_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r12_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r12_bayvseats_v1.glb"
    ]
   },
   "stand_main_r20_bayseats": {
-   "group": "stand_main_r20_v1",
+   "group": "stand_main_v1",
    "atlases": [
-    "stand_main_r20_v1"
+    "stand_main_v1"
    ],
    "files": [
     "assets/kit/stand_main_r20_bayseats_v1.glb"
    ]
   },
   "stand_bleacher_r12_bayseats": {
-   "group": "stand_bleacher_r12_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r12_v1"
+    "stand_bleacher_v1"
    ],
    "files": [
     "assets/kit/stand_bleacher_r12_bayseats_v1.glb"
    ]
   },
   "stand_canopy_r6_bayseats": {
-   "group": "stand_canopy_r6_v1",
+   "group": "stand_canopy_v1",
    "atlases": [
-    "stand_canopy_r6_v1"
+    "stand_canopy_v1"
    ],
    "files": [
     "assets/kit/stand_canopy_r6_bayseats_v1.glb"
    ]
   },
   "stand_concrete_r12_bayseats": {
-   "group": "stand_concrete_r12_v1",
+   "group": "stand_concrete_v1",
    "atlases": [
-    "stand_concrete_r12_v1"
+    "stand_concrete_v1"
    ],
    "files": [
     "assets/kit/stand_concrete_r12_bayseats_v1.glb"
    ]
   },
   "stand_bleacher_r10_bayseats": {
-   "group": "stand_bleacher_r10_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r10_v1"
+    "stand_bleacher_v1"
    ],
    "files": [
     "assets/kit/stand_bleacher_r10_bayseats_v1.glb"
    ]
   },
   "stand_bleacher_r8_bayvseats": {
-   "group": "stand_bleacher_r8_v1",
+   "group": "stand_bleacher_v1",
    "atlases": [
-    "stand_bleacher_r8_v1"
+    "stand_bleacher_v1"
    ],
    "files": [
     "assets/kit/stand_bleacher_r8_bayvseats_v1.glb"
+   ]
+  },
+  "stand_bleacher_r6_bayvseats": {
+   "group": "stand_bleacher_v1",
+   "atlases": [
+    "stand_bleacher_v1"
+   ],
+   "files": [
+    "assets/kit/stand_bleacher_r6_bayvseats_v1.glb"
+   ]
+  },
+  "stand_bleacher_r6_bayseats": {
+   "group": "stand_bleacher_v1",
+   "atlases": [
+    "stand_bleacher_v1"
+   ],
+   "files": [
+    "assets/kit/stand_bleacher_r6_bayseats_v1.glb"
    ]
   }
  },
@@ -3099,9 +2721,9 @@
   },
   "stand_concrete_r12_bay": {
    "tris": [
-    3352,
-    1480,
-    1168
+    3440,
+    1504,
+    1192
    ],
    "x": [
     -0.35,
@@ -3282,9 +2904,9 @@
   },
   "stand_concrete_r12_bayv": {
    "tris": [
-    3964,
-    1664,
-    1332
+    4052,
+    1688,
+    1356
    ],
    "x": [
     -0.35,
@@ -3943,9 +3565,9 @@
   },
   "stand_concrete_r8_bay": {
    "tris": [
-    2816,
-    1168,
-    944
+    2904,
+    1192,
+    968
    ],
    "x": [
     -0.35,
@@ -4070,9 +3692,9 @@
   },
   "stand_concrete_r8_bayv": {
    "tris": [
-    3428,
-    1352,
-    1108
+    3516,
+    1376,
+    1132
    ],
    "x": [
     -0.35,
@@ -4675,9 +4297,9 @@
   },
   "stand_main_r16_bay": {
    "tris": [
-    6074,
-    2310,
-    1926
+    6072,
+    2308,
+    1924
    ],
    "x": [
     -0.35,
@@ -4914,9 +4536,9 @@
   },
   "stand_main_r16_bayv": {
    "tris": [
-    6688,
-    2476,
-    2064
+    6686,
+    2474,
+    2062
    ],
    "x": [
     -0.35,
@@ -5153,37 +4775,37 @@
   },
   "stand_main_r16_endL": {
    "tris": [
-    994,
-    498,
-    498
+    992,
+    496,
+    496
    ],
    "x": [
     -4.25,
     0.4
    ],
-   "h": 17.08,
+   "h": 16.94,
    "d": 17.87,
    "rows": []
   },
   "stand_main_r16_endR": {
    "tris": [
-    994,
-    498,
-    498
+    992,
+    496,
+    496
    ],
    "x": [
     -0.35,
     4.25
    ],
-   "h": 17.08,
+   "h": 16.94,
    "d": 17.87,
    "rows": []
   },
   "stand_main_r18_bay": {
    "tris": [
-    6330,
-    2454,
-    2010
+    6328,
+    2452,
+    2008
    ],
    "x": [
     -0.35,
@@ -5448,9 +5070,9 @@
   },
   "stand_main_r18_bayv": {
    "tris": [
-    6944,
-    2620,
-    2148
+    6942,
+    2618,
+    2146
    ],
    "x": [
     -0.35,
@@ -5715,29 +5337,29 @@
   },
   "stand_main_r18_endL": {
    "tris": [
-    1098,
-    546,
-    546
+    1096,
+    544,
+    544
    ],
    "x": [
     -4.25,
     0.4
    ],
-   "h": 18.13,
+   "h": 17.99,
    "d": 19.52,
    "rows": []
   },
   "stand_main_r18_endR": {
    "tris": [
-    1098,
-    546,
-    546
+    1096,
+    544,
+    544
    ],
    "x": [
     -0.35,
     4.25
    ],
-   "h": 18.13,
+   "h": 17.99,
    "d": 19.52,
    "rows": []
   },
@@ -6361,339 +5983,339 @@
   },
   "stand_bleacher_r10_bay": {
    "tris": [
-    6762,
-    3230,
-    2582
+    6498,
+    3114,
+    2522
    ],
    "x": [
     0.0,
     8.0
    ],
-   "h": 7.67,
+   "h": 7.27,
    "d": 10.02,
    "rows": [
     [
      0.05,
      3.05,
      1.03,
-     3.4,
+     3.0,
      0
     ],
     [
      4.95,
      7.95,
      1.03,
-     3.4,
+     3.0,
      0
     ],
     [
      0.05,
      3.05,
      1.83,
-     3.75,
+     3.35,
      1
     ],
     [
      4.95,
      7.95,
      1.83,
-     3.75,
+     3.35,
      1
     ],
     [
      0.05,
      3.05,
      2.63,
-     4.1,
+     3.7,
      2
     ],
     [
      4.95,
      7.95,
      2.63,
-     4.1,
+     3.7,
      2
     ],
     [
      0.05,
      3.05,
      3.43,
-     4.45,
+     4.05,
      3
     ],
     [
      4.95,
      7.95,
      3.43,
-     4.45,
+     4.05,
      3
     ],
     [
      0.05,
      3.05,
      4.23,
-     4.8,
+     4.4,
      4
     ],
     [
      4.95,
      7.95,
      4.23,
-     4.8,
+     4.4,
      4
     ],
     [
      0.05,
      3.05,
      5.03,
-     5.15,
+     4.75,
      5
     ],
     [
      4.95,
      7.95,
      5.03,
-     5.15,
+     4.75,
      5
     ],
     [
      0.05,
      3.05,
      5.83,
-     5.5,
+     5.1,
      6
     ],
     [
      4.95,
      7.95,
      5.83,
-     5.5,
+     5.1,
      6
     ],
     [
      0.05,
      3.05,
      6.63,
-     5.85,
+     5.45,
      7
     ],
     [
      4.95,
      7.95,
      6.63,
-     5.85,
+     5.45,
      7
     ],
     [
      0.05,
      3.05,
      7.43,
-     6.2,
+     5.8,
      8
     ],
     [
      4.95,
      7.95,
      7.43,
-     6.2,
+     5.8,
      8
     ],
     [
      0.05,
      3.05,
      8.23,
-     6.55,
+     6.15,
      9
     ],
     [
      4.95,
      7.95,
      8.23,
-     6.55,
+     6.15,
      9
     ]
    ]
   },
   "stand_bleacher_r10_bayv": {
    "tris": [
-    8962,
-    3942,
-    3254
+    8610,
+    3802,
+    3170
    ],
    "x": [
     0.0,
     8.01
    ],
-   "h": 7.67,
+   "h": 7.27,
    "d": 11.35,
    "rows": [
     [
      0.05,
      3.05,
      1.03,
-     3.4,
+     3.0,
      0
     ],
     [
      4.95,
      7.95,
      1.03,
-     3.4,
+     3.0,
      0
     ],
     [
      0.05,
      3.05,
      1.83,
-     3.75,
+     3.35,
      1
     ],
     [
      4.95,
      7.95,
      1.83,
-     3.75,
+     3.35,
      1
     ],
     [
      0.05,
      3.05,
      2.63,
-     4.1,
+     3.7,
      2
     ],
     [
      4.95,
      7.95,
      2.63,
-     4.1,
+     3.7,
      2
     ],
     [
      0.05,
      3.05,
      3.43,
-     4.45,
+     4.05,
      3
     ],
     [
      4.95,
      7.95,
      3.43,
-     4.45,
+     4.05,
      3
     ],
     [
      0.05,
      3.05,
      4.23,
-     4.8,
+     4.4,
      4
     ],
     [
      4.95,
      7.95,
      4.23,
-     4.8,
+     4.4,
      4
     ],
     [
      0.05,
      3.05,
      5.03,
-     5.15,
+     4.75,
      5
     ],
     [
      4.95,
      7.95,
      5.03,
-     5.15,
+     4.75,
      5
     ],
     [
      0.05,
      3.05,
      5.83,
-     5.5,
+     5.1,
      6
     ],
     [
      4.95,
      7.95,
      5.83,
-     5.5,
+     5.1,
      6
     ],
     [
      0.05,
      3.05,
      6.63,
-     5.85,
+     5.45,
      7
     ],
     [
      4.95,
      7.95,
      6.63,
-     5.85,
+     5.45,
      7
     ],
     [
      0.05,
      3.05,
      7.43,
-     6.2,
+     5.8,
      8
     ],
     [
      4.95,
      7.95,
      7.43,
-     6.2,
+     5.8,
      8
     ],
     [
      0.05,
      3.05,
      8.23,
-     6.55,
+     6.15,
      9
     ],
     [
      4.95,
      7.95,
      8.23,
-     6.55,
+     6.15,
      9
     ]
    ]
   },
   "stand_bleacher_r10_endL": {
    "tris": [
-    1708,
-    1356,
-    1356
+    1636,
+    1284,
+    1284
    ],
    "x": [
     -0.11,
     1.0
    ],
-   "h": 7.67,
+   "h": 7.27,
    "d": 10.02,
    "rows": []
   },
   "stand_bleacher_r10_endR": {
    "tris": [
-    1708,
-    1356,
-    1356
+    1636,
+    1284,
+    1284
    ],
    "x": [
     -1.0,
     0.11
    ],
-   "h": 7.67,
+   "h": 7.27,
    "d": 10.02,
    "rows": []
   },
@@ -7093,227 +6715,227 @@
   },
   "stand_bleacher_r6_bay": {
    "tris": [
-    5998,
-    2746,
-    2444
+    4534,
+    2066,
+    1712
    ],
    "x": [
     0.0,
     8.0
    ],
-   "h": 6.27,
+   "h": 5.87,
    "d": 6.82,
    "rows": [
     [
      0.05,
      3.05,
-     1.25,
-     3.4,
+     1.03,
+     3.0,
      0
     ],
     [
      4.95,
      7.95,
-     1.25,
-     3.4,
+     1.03,
+     3.0,
      0
     ],
     [
      0.05,
      3.05,
-     2.05,
-     3.75,
+     1.83,
+     3.35,
      1
     ],
     [
      4.95,
      7.95,
-     2.05,
-     3.75,
+     1.83,
+     3.35,
      1
     ],
     [
      0.05,
      3.05,
-     2.85,
-     4.1,
+     2.63,
+     3.7,
      2
     ],
     [
      4.95,
      7.95,
-     2.85,
-     4.1,
+     2.63,
+     3.7,
      2
     ],
     [
      0.05,
      3.05,
-     3.65,
-     4.45,
+     3.43,
+     4.05,
      3
     ],
     [
      4.95,
      7.95,
-     3.65,
-     4.45,
+     3.43,
+     4.05,
      3
     ],
     [
      0.05,
      3.05,
-     4.45,
-     4.8,
+     4.23,
+     4.4,
      4
     ],
     [
      4.95,
      7.95,
-     4.45,
-     4.8,
+     4.23,
+     4.4,
      4
     ],
     [
      0.05,
      3.05,
-     5.25,
-     5.15,
+     5.03,
+     4.75,
      5
     ],
     [
      4.95,
      7.95,
-     5.25,
-     5.15,
+     5.03,
+     4.75,
      5
     ]
    ]
   },
   "stand_bleacher_r6_bayv": {
    "tris": [
-    7890,
-    3374,
-    3032
+    6294,
+    2658,
+    2264
    ],
    "x": [
     0.0,
     8.01
    ],
-   "h": 6.27,
+   "h": 5.87,
    "d": 8.15,
    "rows": [
     [
      0.05,
      3.05,
-     1.25,
-     3.4,
+     1.03,
+     3.0,
      0
     ],
     [
      4.95,
      7.95,
-     1.25,
-     3.4,
+     1.03,
+     3.0,
      0
     ],
     [
      0.05,
      3.05,
-     2.05,
-     3.75,
+     1.83,
+     3.35,
      1
     ],
     [
      4.95,
      7.95,
-     2.05,
-     3.75,
+     1.83,
+     3.35,
      1
     ],
     [
      0.05,
      3.05,
-     2.85,
-     4.1,
+     2.63,
+     3.7,
      2
     ],
     [
      4.95,
      7.95,
-     2.85,
-     4.1,
+     2.63,
+     3.7,
      2
     ],
     [
      0.05,
      3.05,
-     3.65,
-     4.45,
+     3.43,
+     4.05,
      3
     ],
     [
      4.95,
      7.95,
-     3.65,
-     4.45,
+     3.43,
+     4.05,
      3
     ],
     [
      0.05,
      3.05,
-     4.45,
-     4.8,
+     4.23,
+     4.4,
      4
     ],
     [
      4.95,
      7.95,
-     4.45,
-     4.8,
+     4.23,
+     4.4,
      4
     ],
     [
      0.05,
      3.05,
-     5.25,
-     5.15,
+     5.03,
+     4.75,
      5
     ],
     [
      4.95,
      7.95,
-     5.25,
-     5.15,
+     5.03,
+     4.75,
      5
     ]
    ]
   },
   "stand_bleacher_r6_endL": {
    "tris": [
-    1164,
-    900,
-    900
+    1116,
+    852,
+    852
    ],
    "x": [
     -0.11,
     1.0
    ],
-   "h": 6.27,
+   "h": 5.87,
    "d": 6.82,
    "rows": []
   },
   "stand_bleacher_r6_endR": {
    "tris": [
-    1164,
-    900,
-    900
+    1116,
+    852,
+    852
    ],
    "x": [
     -1.0,
     0.11
    ],
-   "h": 6.27,
+   "h": 5.87,
    "d": 6.82,
    "rows": []
   },
@@ -7643,7 +7265,7 @@
   },
   "stand_canopy_r6_bayseats": {
    "tris": [
-    10656
+    10508
    ],
    "n": 72
   },
@@ -7748,6 +7370,18 @@
     34928
    ],
    "n": 236
+  },
+  "stand_bleacher_r6_bayseats": {
+   "tris": [
+    10656
+   ],
+   "n": 72
+  },
+  "stand_bleacher_r6_bayvseats": {
+   "tris": [
+    10656
+   ],
+   "n": 72
   }
  }
 }

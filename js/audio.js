@@ -124,7 +124,19 @@
     s.loopStart = Math.random(); s.loopEnd = s.loopStart + 3.3 + Math.random() * 0.7; s.playbackRate.value = 0.94 + Math.random() * 0.12;
     return s;
   }
-  const at = (param, v, tc) => param.setTargetAtTime(v, A.ctx.currentTime, tc || 0.04);
+  // Every AudioParam target goes through tgt. A call that repeats the param's last target and time
+  // constant is skipped: setTargetAtTime's approach is memoryless, so restarting it toward the same
+  // value from where it stands is the same curve. Most of the race's sound settings (a camera's EQ,
+  // its sends, a silent loop's zero) repeat every frame; the browser had to queue and process each
+  // as a new automation event. Only valid while nothing else schedules these params: every other
+  // automation call in this file is on a node made for that one sound (blip, noiseBurst, music).
+  const LAST = new WeakMap();
+  function tgt(param, v, t, tc) {
+    const o = LAST.get(param);
+    if (o) { if (o[0] === v && o[1] === tc) return; o[0] = v; o[1] = tc; } else LAST.set(param, [v, tc]);
+    param.setTargetAtTime(v, t, tc);
+  }
+  const at = (param, v, tc) => tgt(param, v, A.ctx.currentTime, tc || 0.04);
 
   // ---------- engine voices ----------
   function makeVoice(cheap, dest, recorded) {
@@ -173,7 +185,7 @@
   }
   function stopVoice(v) {
     if (!v) return;
-    try { v.out.gain.setTargetAtTime(0, A.ctx.currentTime, 0.05); } catch (x) { /* already stopped */ }
+    try { tgt(v.out.gain, 0, A.ctx.currentTime, 0.05); } catch (x) { /* already stopped */ }
     if (v.rec) recStop(v.rec, 0.3);
     setTimeout(() => { try { if (v.legacy) legacyStop(v.legacy); else if (v.node.port) v.node.port.postMessage({ stop: 1 }); v.node.disconnect(); v.out.disconnect(); v.roomSend.disconnect(); v.verbSend.disconnect(); v.airSend.disconnect(); } catch (x) { /* ignore */ } }, 300);
   }
@@ -259,7 +271,7 @@
   function recStop(r, when) {
     if (!r) return;
     const t = A.ctx.currentTime;
-    r.items.forEach(it => { it.g.gain.setTargetAtTime(0, t, 0.03); try { it.src.stop(t + (when || 0.2)); } catch (x) { /* ignore */ } });
+    r.items.forEach(it => { tgt(it.g.gain, 0, t, 0.03); try { it.src.stop(t + (when || 0.2)); } catch (x) { /* ignore */ } });
     setTimeout(() => r.items.forEach(it => { try { it.g.disconnect(); } catch (x) { /* ignore */ } }), ((when || 0.2) + 0.1) * 1000);
   }
   // The recordings are onboard microphone recordings already: most of their sound sits around 1 to
@@ -303,9 +315,9 @@
     });
     for (const it of r.items) {
       const g = k * (it.w[0] * (1 - load) * ES.offLoadGain + it.w[1] * load * ES.onLoadGain);
-      it.g.gain.setTargetAtTime(g, t, 0.025);
+      tgt(it.g.gain, g, t, 0.025);
       // (a silent one keeps its last pitch: nothing to hear, no need to move it)
-      if (g > 1e-4 || !it.rate) { it.rate = U.clamp(rpm / it.rpm * dop, 0.25, 4); it.src.playbackRate.setTargetAtTime(it.rate, t, 0.02); }
+      if (g > 1e-4 || !it.rate) { it.rate = U.clamp(rpm / it.rpm * dop, 0.25, 4); tgt(it.src.playbackRate, it.rate, t, 0.02); }
     }
   }
 
@@ -466,7 +478,7 @@
     R.others.forEach(stopVoice); R.others = [];
     if (R.loops) {
       const t = A.ctx.currentTime;
-      for (const k in R.loops) { const l = R.loops[k]; l.g.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { try { l.s.stop(); l.g.disconnect(); } catch (x) { /* ignore */ } }, 300); }
+      for (const k in R.loops) { const l = R.loops[k]; tgt(l.g.gain, 0, t, 0.05); setTimeout(() => { try { l.s.stop(); l.g.disconnect(); } catch (x) { /* ignore */ } }, 300); }
       R.loops = null;
     }
     if (R.wheelLfo) { try { R.wheelLfo.lfo.stop(); R.wheelLfo.dep.disconnect(); } catch (x) { /* ignore */ } R.wheelLfo = null; }
@@ -497,9 +509,9 @@
     const t = A.ctx.currentTime, dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
     const L = R.loops;
     if (paused) {
-      R.engine.out.gain.setTargetAtTime(0, t, 0.05);
-      R.others.forEach(e => e.out.gain.setTargetAtTime(0, t, 0.05));
-      for (const k in L) L[k].g.gain.setTargetAtTime(0, t, 0.05);
+      tgt(R.engine.out.gain, 0, t, 0.05);
+      R.others.forEach(e => tgt(e.out.gain, 0, t, 0.05));
+      for (const k in L) tgt(L[k].g.gain, 0, t, 0.05);
       if (R.wheelLfo) at(R.wheelLfo.dep.gain, 0, 0.05);
       return;
     }
@@ -554,20 +566,20 @@
     // outside: the level falls past 10 m, the air takes the top end off, and the car sits where it is
     const far = onboard ? 1 : Math.min(1, Math.pow(10 / me.d, 1.25));
     const engLvl = mic.level * far;
-    R.engine.out.gain.setTargetAtTime(dead ? 0 : engLvl, t, 0.03);
+    tgt(R.engine.out.gain, dead ? 0 : engLvl, t, 0.03);
     if (!R.engine.rec) { // (a recorded engine keeps its own tone: recTone)
-      R.engine.eq.gain.setTargetAtTime(mic.eq, t, 0.2);
-      R.engine.eq.frequency.setTargetAtTime(mic.eqF, t, 0.2);
-      R.engine.shelf.gain.setTargetAtTime(mic.shelf, t, 0.2);
-      R.engine.boom.gain.setTargetAtTime(mic.boom, t, 0.2);
-      R.engine.shelf.frequency.setTargetAtTime(mic.shelfF, t, 0.2);
+      tgt(R.engine.eq.gain, mic.eq, t, 0.2);
+      tgt(R.engine.eq.frequency, mic.eqF, t, 0.2);
+      tgt(R.engine.shelf.gain, mic.shelf, t, 0.2);
+      tgt(R.engine.boom.gain, mic.boom, t, 0.2);
+      tgt(R.engine.shelf.frequency, mic.shelfF, t, 0.2);
     }
-    R.engine.roomSend.gain.setTargetAtTime(mic.room, t, 0.3);
-    R.engine.verbSend.gain.setTargetAtTime(mic.verb, t, 0.3);
+    tgt(R.engine.roomSend.gain, mic.room, t, 0.3);
+    tgt(R.engine.verbSend.gain, mic.verb, t, 0.3);
     // the direct sound falls with distance faster than the reverb does
-    R.engine.airSend.gain.setTargetAtTime(mic.air * airK * Math.min(2.5, Math.pow(far, -0.6)), t, 0.2);
+    tgt(R.engine.airSend.gain, mic.air * airK * Math.min(2.5, Math.pow(far, -0.6)), t, 0.2);
     const air = mic.lp || Math.max(1500, 15000 / (1 + me.d / 60)) * (me.fwd < -0.3 ? 0.75 : 1);
-    R.engine.lp.frequency.setTargetAtTime(air, t, 0.1);
+    tgt(R.engine.lp.frequency, air, t, 0.1);
     if (R.engine.pan) at(R.engine.pan.pan, onboard ? 0 : U.clamp(me.lat * 0.85, -1, 1), 0.05);
     if (R.carBus) {
       at(R.carBus.gain, onboard ? 1 : far, 0.05);
@@ -680,7 +692,7 @@
     }
     R.others.forEach(e => {
       const c = e.car, n = c && { c, d: dOf.get(c) };
-      if (!n) { e.out.gain.setTargetAtTime(0, t, 0.1); return; }
+      if (!n) { tgt(e.out.gain, 0, t, 0.1); return; }
       const s0 = src(c, c.x, c.y, SRC_O), dop = s0.dop, lat = s0.lat, fwd = s0.fwd;
       const cdead = c.dm && c.dm.failed === 'ENGINE';
       setVoice(e, { rpm: cdead ? 700 : c.rpm, thr: cdead ? 0 : (c.throttleOut != null ? c.throttleOut : 0.5), speed: c.speed, gear: c.gear, dop: +dop.toFixed(3), kers: 0, view: 1, on: cdead ? 0 : 1, gain: 1 });
