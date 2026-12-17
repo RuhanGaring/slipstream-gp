@@ -8601,7 +8601,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // and read back, so a tree stands where the painting shows woods. Venues with no forested hills get none.
   // (by look: the alpine and forested-hill venues; the flat parks (Monza, Kestrel) and the dry ones keep their painted hills.
   // A circuit's def can set its own (def.forest) or none (false): Baku shares the Riviera look but has no wooded range)
-  const FOREST = { hakone: { kind: 'fir', d0: 420 }, lucerne: { kind: 'mixed', mix: 0.3 }, nordwald: { kind: 'mixed', mix: 0.25 }, sierra: { kind: 'fir', d0: 350 } }, FOREST_NO = { baku: 1 };
+  const FOREST = { hakone: { kind: 'fir' }, lucerne: { kind: 'mixed', mix: 0.3 }, nordwald: { kind: 'mixed', mix: 0.25 }, sierra: { kind: 'fir', d0: 450 } }, FOREST_NO = { baku: 1 };
   const FOREST_N = 1024;
   function* forestG(tr, root) {
     if (!F1.R3Forest || !renderer || root.userData.forest !== undefined) return;
@@ -8613,8 +8613,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // stepped build waits up to 3 s for it, a whole one (runG) does not wait
     const uE = gd.mat.uniforms.uE.value, ready = () => !!(uE.isCompressedTexture || (uE.source && uE.source.data));
     if (stepIn) while (!ready() && performance.now() - t0 < 3000) yield 'forest wait';
+    // (a circuit with its real land (tr.dem: Spa) has its real woods: their density, not the painted cover)
+    const DEM = tr.dem && typeof tr.dem.density === 'function' ? tr.dem : null;
     let mask = null;
-    if (ready()) {
+    if (ready() && !DEM) {
       const fs = gd.mat.fragmentShader, cut = 'rk *= mix(1.0, smoothstep(uHazeH * 0.2, uHazeH * 0.52, vH), uCrest);';
       if (fs.includes(cut)) {
         const mm = new THREE.ShaderMaterial({ uniforms: gd.mat.uniforms, vertexShader: gd.mat.vertexShader, fragmentShader: fs.replace(cut, cut + '\n  gl_FragColor = vec4(clamp(fm * (1.0 - rk), 0.0, 1.0) * step(0.5, vLand), 0.0, 0.0, 1.0); return;') });
@@ -8636,6 +8638,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     yield 'forest mask';
+    const tMask = Math.round(performance.now() - t0);
     // the ranges' height from their own mesh (the triangle under the point), the venue's ground inside them
     const { pos, A, NR } = gd, Ri = bd.Ri, Ro = bd.Ro;
     const height = (x, z) => {
@@ -8668,18 +8671,31 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (S) for (const l of S.grid.values()) for (const it of l) occ.add(Math.floor(it.x / OC) * 65536 + Math.floor(it.z / OC));
     const taken = (x, z) => { const gx = Math.floor(x / OC), gz = Math.floor(z / OC); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (occ.has((gx + a) * 65536 + gz + b)) return true; return false; };
     const water = root.userData.forestWater;
+    // (a ninth-layout mountain circuit (tr.mtn9) stands in a wooded valley: its floor and lower slopes are forest
+    // wherever the ground is not too steep and under the tree line, the painted open ground included, clear of
+    // the creek's bed; the stands thicker than on a venue's own land)
+    const M9 = !!tr.mtn9 && !city, CK = M9 && tr.mtn9.creek, lineY = gd.mat.uniforms.uCover.value.y;
+    const stands = (x, z, k) => U.smooth((tex(L2, x / 1500, z / 1500) * 0.65 + tex(L1, x / 530 + 0.4, z / 530 + 0.4) - k) / 0.22);
+    const valley = (x, z) => {
+      if (CK) { const a = (x - CK.x) * CK.ex + (z - CK.y) * CK.ey, b = -(x - CK.x) * CK.ey + (z - CK.y) * CK.ex - CK.A * Math.sin(a / CK.l + CK.p); if (a > -CK.head - 100 && Math.abs(b) < CK.w * 0.55) return 0; }
+      const h = height(x, z), sx = (height(x + 20, z) - height(x - 20, z)) / 40, sz = (height(x, z + 20) - height(x, z - 20)) / 40;
+      return 0.9 * stands(x, z, 0.32) * (1 - U.smooth((Math.hypot(sx, sz) - 0.7) / 0.35)) * (1 - U.smooth((h - lineY + 60) / 140));
+    };
     const density = (x, z, dt) => {
       const rho = Math.hypot(x - bd.cx, z - bd.cz);
-      if (rho >= Ri) return mask ? mask(x, z) * (FO.cover || 1) : 0;
+      if (DEM) { if (dt < 30 || taken(x, z)) return 0; const l = aG.get(Math.floor(x / AG) * 65536 + Math.floor(z / AG)); if (l && l.some(f => Math.hypot(f.x - x, f.y - z) < (f.r || 10) + 20)) return 0; return DEM.density(x, z); }
+      if (rho >= Ri) { const m = mask ? mask(x, z) * (FO.cover || 1) : 0; return M9 && m < 0.9 ? Math.max(m, valley(x, z)) : m; }
       if (city || dt < 30) return 0;
       if (water && z < water.y + 8) return 0;
       const l = aG.get(Math.floor(x / AG) * 65536 + Math.floor(z / AG)); if (l && l.some(f => Math.hypot(f.x - x, f.y - z) < (f.r || 10) + 20)) return 0;
       if (taken(x, z)) return 0;
-      const fA = tex(L2, x / 1500, z / 1500), fB = tex(L1, x / 530 + 0.4, z / 530 + 0.4);
-      return U.smooth((fA * 0.65 + fB * 0.5 - 0.5) / 0.22) * U.smooth((dt - 30) / 60) * (FO.inner == null ? 0.9 : FO.inner);
+      if (M9) return valley(x, z) * U.smooth((dt - 30) / 60);
+      return stands(x, z, 0.5) * U.smooth((dt - 30) / 60) * (FO.inner == null ? 0.9 : FO.inner);
     };
-    const f = yield* F1.R3Forest.buildG(root, tr, Object.assign({ renderer, seed: id.length * 97 + 13 }, FO, { height, density, shade, extent: { cx: bd.cx, cz: bd.cz, r: ER }, air: { d: gd.mat.uniforms.uHazeD.value, h: gd.mat.uniforms.uHazeH.value, base: gd.mat.uniforms.uBase.value, tint: gd.mat.uniforms.uTint.value } }));
-    if (f) { f.ext = ER; f.ms = Math.round(performance.now() - t0); f.mask = !!mask; F1.R3S.patchTree(f.group); }
+    // (the time each part takes, for the load report: root.userData.forest.tH / tD / tS)
+    const tm = { h: 0, d: 0, s: 0 }, timed = (fn, k) => (x, z, dt) => { const a = performance.now(), v = fn(x, z, dt); tm[k] += performance.now() - a; return v; };
+    const f = yield* F1.R3Forest.buildG(root, tr, Object.assign({ renderer, seed: id.length * 97 + 13 }, FO, { height: timed(height, 'h'), density: timed(density, 'd'), shade: timed(shade, 's'), extent: { cx: bd.cx, cz: bd.cz, r: ER }, air: { d: gd.mat.uniforms.uHazeD.value, h: gd.mat.uniforms.uHazeH.value, base: gd.mat.uniforms.uBase.value, tint: gd.mat.uniforms.uTint.value } }));
+    if (f) { f.ext = ER; f.ms = Math.round(performance.now() - t0); f.tMask = tMask; f.tH = Math.round(tm.h); f.tD = Math.round(tm.d); f.tS = Math.round(tm.s); f.mask = !!mask; F1.R3S.patchTree(f.group); }
   }
   const backdropFor = (id, root) => runGen(backdropForG(id, root));
   function* backdropForG(id, root) {

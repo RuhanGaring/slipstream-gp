@@ -236,11 +236,14 @@
     // shrink, or a distant tree would thin to nothing)
     '  float impRow = vImpRow + (ezDither(gl_FragCoord.yx) < vImpF.w ? 1.0 : 0.0);',
     '  vec2 impU0 = vec2((vImpF.x + vImpUv.x) / uImpG.x, (impRow + vImpUv.y) / uImpG.y), impU1 = vec2((vImpF.y + vImpUv.x) / uImpG.x, impU0.y);',
-    '  vec4 impA0 = texture2D(uImpA, impU0), impA1 = texture2D(uImpA, impU1);',
+    // (the mip level read no further than 3, a frame 16 px across, and the alpha kept up by at most a half: past that a
+    // frame's whole square averages to a faint alpha the boost turned solid, and a far tree (seen from above, the far
+    // forests on the ranges, js/r3-forest.js) drew as a grey-brown box, 2026-12-18)
+    '  float impLod; { vec2 tsz = vec2(textureSize(uImpA, 0)), dx = dFdx(impU0 * tsz), dy = dFdy(impU0 * tsz); impLod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); }',
+    '  vec4 impA0 = textureLod(uImpA, impU0, min(impLod, 3.0)), impA1 = textureLod(uImpA, impU1, min(impLod, 3.0));',
     // (premultiplied: the frames are cleared to nothing, so a mip's colour at the edge is the leaves' own, not a grey fringe)
     '  float impW0 = impA0.a * (1.0 - vImpF.z), impW1 = impA1.a * vImpF.z, impWs = max(impW0 + impW1, 1e-4);',
-    '  { vec2 tsz = vec2(textureSize(uImpA, 0)), dx = dFdx(impU0 * tsz), dy = dFdy(impU0 * tsz); float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));',
-    '    vec3 ic = (impA0.rgb * (1.0 - vImpF.z) + impA1.rgb * vImpF.z) / impWs; diffuseColor *= vec4(ic * ic, (impW0 + impW1) * (1.0 + 0.25 * lod)); }',
+    '  { vec3 ic = (impA0.rgb * (1.0 - vImpF.z) + impA1.rgb * vImpF.z) / impWs; diffuseColor *= vec4(ic * ic, (impW0 + impW1) * (1.0 + 0.25 * min(impLod, 2.0))); }',
   ].join('\n');
   const IMP_NORM = [
     '  { vec4 n0 = texture2D(uImpN, impU0), n1 = texture2D(uImpN, impU1); vec3 nl = (n0.xyz / max(n0.a, 1e-3) * 2.0 - 1.0) * impW0 + (n1.xyz / max(n1.a, 1e-3) * 2.0 - 1.0) * impW1;',

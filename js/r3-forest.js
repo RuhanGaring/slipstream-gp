@@ -8,10 +8,11 @@
 //   opts.density(x, z, dt)  0..1 (dt: the track distance below), the share of the full stand that grows there: 0 keeps clear (road, run-off,
 //                       buildings, water, rock, above the tree line, the near forests already modelled)
 //   opts.extent         { cx, cz, r, r0 }: trees within r (and beyond r0, default 0) of cx, cz
+//   (when the circuit has its real land, tr.dem { H, density, extent }, any of these three left out come from it)
 //   optional: renderer (for the impostor pictures if not yet baked), kind ('fir' | 'broad' | 'mixed', default
 //   the circuit's), mix (the other kind's share where mixed, 0.35), seed, spacing (m between trees in a full
 //   stand, 9), d0 (m from the track within which every tree is kept; past it a share (d0 / d)^2, the kept
-//   cards grown a little, so the canopy holds while the count stays bounded; 450), size ([h0, h1] tree heights),
+//   cards grown a little, so the canopy holds while the count stays bounded; 600), size ([h0, h1] tree heights),
 //   trackDist(x, z) (m from where cameras go; default from tr's centreline), shade(x, z) (0..1, the terrain's own
 //   shade on the trees from the sun, as the caller's ground has it), or else sunDir (a THREE.Vector3: each tree
 //   then checks the ground toward the sun once, so trees on a slope in the ridge's shade stay dark), max (cap,
@@ -79,6 +80,11 @@
         // (the range's air, as js/render3d.js backdropFor: blue scattered first, thinner higher up; in the scene fog's
         // own block (js/r3-shaders.js FOG_FRAG, put in before this patch runs), just before it)
         .replace('  vec3 fRay = vFogWorld - cameraPosition;', '  if (uFoAir.w > 0.0) { float fd = length(vFogWorld - cameraPosition), hk = pow(fd / uFoAir.x, 1.45) * mix(1.1, 0.7, clamp((vFogWorld.y - uFoAir.z) / uFoAir.y, 0.0, 1.0)); vec3 fT = exp(-hk * vec3(0.62, 0.86, 1.34));\n    gl_FragColor.rgb = gl_FragColor.rgb * fT + uFogCol * mix(vec3(1.0), uFoTint, smoothstep(2000.0, 8000.0, fd)) * (1.0 - fT); }\n  vec3 fRay = vFogWorld - cameraPosition;')
+        // (and its fog: half as thick over the high ground, as the range's own (backdropFor fHi); without it a tree on a
+        // slope two kilometres off stood pale against the slope behind it. The woods' own extra fade (uEzFog) is left out
+        // when the air is matched: it was a second haze over the first)
+        .replace('float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine);', 'float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine * mix(1.0, mix(1.0, 0.5, smoothstep(20.0, 260.0, vFogWorld.y - uFoAir.z)), uFoAir.w));')
+        .replace('* uEzFog.y *', '* uEzFog.y * (1.0 - uFoAir.w) *')
         .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vFoC;');
     };
     if (F1.R3S && F1.R3S.patch) F1.R3S.patch(mat);
@@ -131,6 +137,14 @@
 
   R.buildG = function* (root, tr, o) {
     const E = F1.R3EzTree;
+    // (a circuit with its real land, tr.dem { H, density, extent: x0 z0 x1 z1 }: what the caller leaves out comes from it)
+    const D = tr && tr.dem;
+    if (D && o) {
+      o = Object.assign({}, o);
+      if (!o.height && D.H) o.height = (x, z) => D.H(x, z);
+      if (!o.density && D.density) o.density = (x, z) => D.density(x, z);
+      if (!o.extent && D.extent) { const e = D.extent; o.extent = { cx: (e.x0 + e.x1) / 2, cz: (e.z0 + e.z1) / 2, r: Math.min(7000, Math.max(e.x1 - e.x0, e.z1 - e.z0) / 2) }; }
+    }
     if (!E || !E.ok || !o || !o.height || !o.density || !o.extent) return null;
     const t0 = performance.now();
     const all = E.variants('broad').concat(E.variants('fir')), nB = E.variants('broad').length;
@@ -139,7 +153,7 @@
     all.forEach((v, i) => R.U.uFoV.value[i].set(v.imp.row, v.imp.hw, v.imp.hh, 0));
     const fir0 = F1.Tracks && F1.Tracks.treesOf ? F1.Tracks.treesOf(tr) === 'fir' : false;
     const kind = o.kind || (fir0 ? 'fir' : 'broad'), mixK = o.mix == null ? 0.35 : o.mix, seed = (o.seed | 0) || 7;
-    const spacing = o.spacing || 9, d0 = o.d0 || 450, MAX = o.max || 400000;
+    const spacing = o.spacing || 9, d0 = o.d0 || 600, MAX = o.max || 400000;
     const sizeF = o.size || (kind === 'broad' ? [11, 21] : [12, 25]), sizeB = o.size || [11, 21];
     const { cx, cz, r: rOut } = o.extent, r0 = o.extent.r0 || 0;
     // the rings this circuit has (one kind of tree): trees near the track go to them as well
@@ -180,7 +194,7 @@
           const ring = !!S && dt < R2;
           if (ring) fir = !!ringFir;
           const list = fir ? E.variants('fir') : E.variants('broad'), vl = Math.floor(hash2(x, z, seed + 4) * list.length) % list.length, vi = (fir ? nB : 0) + vl;
-          const sz = fir ? sizeF : sizeB, g = Math.min(1.7, Math.pow(s, -0.22));
+          const sz = fir ? sizeF : sizeB, g = Math.min(2, Math.pow(s, -0.25));
           const H = (sz[0] + (sz[1] - sz[0]) * hash2(z, x, seed + 5)) * g;
           // the ground toward the sun: the ridge's shade on the trees, as the backdrop's own (render3d backdropFor)
           let vis = o.shade ? o.shade(x, z) : 1;
@@ -202,6 +216,7 @@
         }
       }
     }
+    const tPlace = Math.round(performance.now() - t0);
     // chunks: one draw each, the trees in each nearest the track first
     const CS = o.chunk || 1500, chunks = new Map();
     for (let k = 0; k < n; k++) { const key = Math.floor(P2[k * 3] / CS) + ',' + Math.floor(P2[k * 3 + 2] / CS); let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(k); }
@@ -233,7 +248,7 @@
     if (o.air) { R.U.uFoAir.value.set(o.air.d || 7800, o.air.h || 600, o.air.base || 0, 1); if (o.air.tint) R.U.uFoTint.value.copy(o.air.tint); } else R.U.uFoAir.value.w = 0;
     if (S) S.last = null; // (the rings fill again with the new trees)
     const ms = Math.round(performance.now() - t0);
-    root.userData.forest = { group, count: n, ringed, tried: dens, ms, chunks: chunks.size, ext: rOut };
+    root.userData.forest = { group, count: n, ringed, tried: dens, ms, tPlace, chunks: chunks.size, ext: rOut };
     return root.userData.forest;
   };
   R.build = (root, tr, o) => { const it = R.buildG(root, tr, o); for (;;) { const r = it.next(); if (r.done) return r.value; } };
