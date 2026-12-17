@@ -546,21 +546,98 @@
     // The land: the lap's own heights spread out (centreTerrain). Near the lap, up to its walls, the
     // surveyed ground (H2, what js/tracks.js groundAt reads); past a wall it eases into the land over
     // 25 m (beyond the walls the survey has stands, buildings and wall tops, not ground).
+    // (a circuit with the real land round it, js/real/<id>_dem.js: that land, made to meet the surveyed
+    // lap within some 150 m of it, and eased into from the walls over 40 m, as the real slopes rise
+    // straight from the barriers at Spa)
     tr.zline = z;
-    const land = centreTerrain(tr);
+    const DM = demOf(def.id);
+    const land = DM ? DM.H : centreTerrain(tr);
     tr.H = land;
+    if (DM) tr.dem = demTr(tr, DM);
+    const ease = DM ? 40 : 25, reach = DM ? 100 : 60; // (reach: past the wall and the whole easing)
     tr.H2 = (px, py) => {
       let best = -1, bd = 1e18;
-      hash.near(px, py, 60, i => { const dd = (px - x[i]) ** 2 + (py - y[i]) ** 2; if (dd < bd) { bd = dd; best = i; } });
+      hash.near(px, py, reach, i => { const dd = (px - x[i]) ** 2 + (py - y[i]) ** 2; if (dd < bd) { bd = dd; best = i; } });
       if (best < 0) return land(px, py);
       const d = (px - x[best]) * nx[best] + (py - y[best]) * ny[best], side = d > 0 ? 1 : 0;
       const lim = Math.min(barr[side][best] - 0.3, -P.lat0 - 0.5), ad = Math.abs(d);
       const hs = z[best] + profH(tr, best, Math.min(ad, lim) * (side ? 1 : -1));
       if (ad <= lim) return hs;
-      const f = U.smooth(Math.min(1, (ad - lim) / 25));
+      const f = U.smooth(Math.min(1, (ad - lim) / ease));
       return hs + (land(px, py) - hs) * f;
     };
+    // (on real land the easing reaches 80 m out, where two parts of the lap at different heights come
+    // that close, the ground stepped metres where the nearer part changed over: between the nearest
+    // part and the nearest other part (80 m or more of lap away) it is shared, half each where they are
+    // equally near, all the nearer's 15 m nearer)
+    if (DM) {
+      const one = tr.H2, gap = Math.round(80 / ds);
+      const at = (i, px, py) => {
+        const d = (px - x[i]) * nx[i] + (py - y[i]) * ny[i], side = d > 0 ? 1 : 0;
+        const lim = Math.min(barr[side][i] - 0.3, -P.lat0 - 0.5), ad = Math.abs(d);
+        const hs = z[i] + profH(tr, i, Math.min(ad, lim) * (side ? 1 : -1));
+        return ad <= lim ? hs : hs + (land(px, py) - hs) * U.smooth(Math.min(1, (ad - lim) / ease));
+      };
+      tr.H2 = (px, py) => {
+        let b1 = -1, d1 = 1e18;
+        hash.near(px, py, reach, i => { const dd = (px - x[i]) ** 2 + (py - y[i]) ** 2; if (dd < d1) { d1 = dd; b1 = i; } });
+        if (b1 < 0) return land(px, py);
+        let b2 = -1, d2 = 1e18;
+        hash.near(px, py, reach, i => { const k = Math.abs(i - b1); if (Math.min(k, N - k) < gap) return; const dd = (px - x[i]) ** 2 + (py - y[i]) ** 2; if (dd < d2) { d2 = dd; b2 = i; } });
+        const h1 = at(b1, px, py);
+        if (b2 < 0) return h1;
+        const w2 = 0.5 * (1 - U.smooth(Math.min(1, (Math.sqrt(d2) - Math.sqrt(d1)) / 15)));
+        return w2 > 0 ? h1 + (at(b2, px, py) - h1) * w2 : h1;
+      };
+      tr.H2one = one;
+    }
     return tr;
+  }
+
+  // ---- the real land round a circuit (js/real/<id>_dem.js) ----
+  // Open elevation data (Copernicus DEM GLO-30), its forest canopy taken out, registered to the surveyed
+  // lap: a fine grid (25 m over 8 km) and a far one (200 m over 28 km), heights in decimetres of game
+  // metres, with forest cover (OpenStreetMap) at 50 and 200 m. H(x, z): the fine grid, easing into the
+  // far one over its last 400 m, the far one's edge held beyond.
+  function demOf(id) {
+    const R = F1.RealDem && F1.RealDem[id];
+    if (!R || !R.fine) return null;
+    if (R.H) return R;
+    const grid = (g, key, Type, k) => ({ x0: g.x0, z0: g.z0, cell: g.cell, n: g.n, a: b64(g[key], Type), k });
+    const F = grid(R.fine, 'h', Int16Array, 0.1), A = grid(R.far, 'h', Int16Array, 0.1);
+    const FF = R.forest ? grid(R.forest, 'd', Uint8Array, 1 / 255) : null, AF = R.farForest ? grid(R.farForest, 'd', Uint8Array, 1 / 255) : null;
+    const bil = (g, px, py) => {
+      const fx = Math.max(0, Math.min(g.n - 1.001, (px - g.x0) / g.cell)), fy = Math.max(0, Math.min(g.n - 1.001, (py - g.z0) / g.cell));
+      const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, n = g.n, a = g.a, q = j * n + i;
+      return ((a[q] * (1 - u) + a[q + 1] * u) * (1 - v) + (a[q + n] * (1 - u) + a[q + n + 1] * u) * v) * g.k;
+    };
+    // (how far inside the fine grid, m: 0 at its edge)
+    const inF = (g, px, py) => Math.min(px - g.x0, g.x0 + (g.n - 1) * g.cell - px, py - g.z0, g.z0 + (g.n - 1) * g.cell - py);
+    const two = (f, a) => (px, py) => {
+      const e = inF(f, px, py);
+      if (e >= 400) return bil(f, px, py);
+      if (e <= 0) return bil(a, px, py);
+      const t = U.smooth(e / 400);
+      return bil(a, px, py) * (1 - t) + bil(f, px, py) * t;
+    };
+    R.H = two(F, A);
+    R.forestAt = FF && AF ? two(FF, AF) : () => 0;
+    const span = (A.n - 1) * A.cell;
+    R.extent = { x0: A.x0, z0: A.z0, x1: A.x0 + span, z1: A.z0 + span, fx0: F.x0, fz0: F.z0, fx1: F.x0 + (F.n - 1) * F.cell, fz1: F.z0 + (F.n - 1) * F.cell };
+    return R;
+  }
+  // what the renderer reads off a circuit's real land: its heights, and where the forest stands
+  // (OpenStreetMap's woods, cleared within 30 to 60 m of the lap and the pit lane)
+  function demTr(tr, R) {
+    const X = tr.x, Y = tr.y, hash = tr.hash;
+    const density = (px, py) => {
+      const f = R.forestAt(px, py);
+      if (f <= 0.01) return 0;
+      let bd = 1e18;
+      hash.near(px, py, 70, i => { const dd = (px - X[i]) ** 2 + (py - Y[i]) ** 2; if (dd < bd) bd = dd; });
+      return f * U.smooth(Math.min(1, Math.max(0, (Math.sqrt(bd) - 30) / 30)));
+    };
+    return { H: R.H, forest: R.forestAt, density, extent: R.extent, src: R.src, fit: R.fit };
   }
 
   // the ground of a venue known by its lap: the lap's own heights spread out across the land, each
@@ -607,7 +684,7 @@
       blurb: 'The old airfield. Copse, then Maggotts, Becketts and Chapel at full commitment, and the long Hangar Straight into Stowe.' },
     { id: 'hungaroring', name: 'Hungaroring', country: 'Hungary', flag: 'HU', style: 'park', look: 'bahia', laps: 70,
       blurb: 'Mogyorod. A twisting bowl of a circuit, hot, dusty and hard to pass on; qualifying decides most of it.' },
-    { id: 'spa', name: 'Circuit de Spa-Francorchamps', country: 'Belgium', flag: 'BE', style: 'park', look: 'nordwald', laps: 44, trees: 'fir', crowd: 'sparse',
+    { id: 'spa', name: 'Circuit de Spa-Francorchamps', country: 'Belgium', flag: 'BE', style: 'park', look: 'nordwald', laps: 44, trees: 'fir', crowd: 'sparse', dem: true,
       blurb: 'Seven kilometres through the Ardennes. La Source, the climb through Eau Rouge and Raidillon, the Kemmel straight, Pouhon and Blanchimont.' },
     { id: 'zandvoort', name: 'Circuit Zandvoort', country: 'Netherlands', flag: 'NL', style: 'park', look: 'kestrel', laps: 72, crowd: 'big',
       blurb: 'In the dunes by the North Sea. Narrow and quick, up and down over the sand, with banked turns at Hugenholtz and the last corner.' },
@@ -629,13 +706,18 @@
     if (loading.has(id)) return loading.get(id);
     if (typeof document === 'undefined') return Promise.reject(new Error('real circuit data not loaded: ' + id));
     const t = document.querySelector('script[src*="realtracks.js"]'), m = t && t.src.match(/\?v=\w+/);
-    const p = new Promise((res, rej) => {
+    const tag = (src, ok) => new Promise((res, rej) => {
       const el = document.createElement('script');
-      el.src = 'js/real/' + id + '.js' + (m ? m[0] : '');
-      el.onload = () => (has(id) ? res() : rej(new Error('real circuit data empty: ' + id)));
-      el.onerror = () => rej(new Error('could not load js/real/' + id + '.js'));
+      el.src = src + (m ? m[0] : '');
+      el.onload = () => (ok() ? res() : rej(new Error('real circuit data empty: ' + id)));
+      el.onerror = () => rej(new Error('could not load ' + src));
       document.head.appendChild(el);
-    }).catch(e => { loading.delete(id); throw e; });
+    });
+    // (and the real land round it, where the circuit has it: without it the circuit still races, on the
+    // land spread from its lap)
+    const def = T0.REAL.find(d => d.id === id);
+    const land = def && def.dem ? tag('js/real/' + id + '_dem.js', () => !!(F1.RealDem && F1.RealDem[id])).catch(e => console.warn(e)) : null;
+    const p = Promise.all([tag('js/real/' + id + '.js', () => has(id)), land]).catch(e => { loading.delete(id); throw e; });
     loading.set(id, p);
     return p;
   }
@@ -650,5 +732,5 @@
     return o;
   }
   function adopt(id, data) { if (data && !RD[id]) RD[id] = data; }
-  F1.RealTracks = { build, profC, profH, centreTerrain, META, load, has, isReal, payload, adopt };
+  F1.RealTracks = { build, profC, profH, centreTerrain, demOf, META, load, has, isReal, payload, adopt };
 })(typeof window !== 'undefined' ? window : globalThis);
