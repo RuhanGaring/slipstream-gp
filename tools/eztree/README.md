@@ -1,4 +1,20 @@
-# EZ-Tree bake
+# Trees (gen2)
+
+Makes `assets/eztrees.bin`, `assets/eztrees.webp` and `assets/eztrees_n.webp`, the trees `js/r3-eztree.js` draws.
+Since 2026-12-18 the trees are grown by our own generator; the EZ-Tree bake below is kept for reference.
+
+Work in `E:/f1/tools/eztree` (the scripts use relative paths: `out/`, `src_dl/`, `src_dl2/`; texture sources in `SOURCES2.txt`).
+
+1. `python atlas6.py`: the frond atlas (`out/eztrees6.webp`, `out/eztrees6_atlas.png`, `out/eztrees6_n.png`). Each leaf cell is a whole leafy branch end (a frond) painted from scanned leaves; four bark strips. Uses `atlas5.py`'s leaf cutting helpers.
+2. `python soft_n.py 6 10`: the leaf normal map with the leaf rims flattened and their thickness raised (`out/eztrees10_n.webp`).
+3. `node gen2.mjs TAG`: the ten variants (`out/eztreesTAG.bin`, gzipped, and `out/prevTAG/*.json`). Species, sizes and budgets are the `SP` / `FIR` tables at the end.
+4. Optional: `blender -b -P blender_prev.py -- TAG line|close|mid|far|grove|midline [names]` renders previews (`out/prevTAG_*.jpg`; copy the atlas png to `out/eztreesTAG_atlas.png` first).
+5. Copy the bin, `eztrees6.webp` and the soft normal map into `assets/` as `eztrees.bin`, `eztrees.webp`, `eztrees_n.webp`, then stamp.
+
+Limits: under 65536 vertices per variant (uint16 indices); the aW byte 89 marks inner crown volumes (the generator never writes it).
+
+# EZ-Tree bake (before 2026-12-18)
+
 
 Makes `assets/eztrees.bin` and `assets/eztrees.webp`, the trees `js/r3-eztree.js` draws.
 

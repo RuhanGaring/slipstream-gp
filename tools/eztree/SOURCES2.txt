@@ -1,0 +1,21 @@
+Tree set 2 (gen2.mjs + atlas6.py, 2026-12-18): sources and licences
+All texture sources are CC0 1.0 (public domain dedication): no attribution required, free for commercial use.
+Downloaded 2026-12-17 (src_dl/) and 2026-12-18 (src_dl2/).
+
+USED IN THE ATLAS (out/eztrees6.webp, out/eztrees6_n.webp)
+- ambientCG LeafSet016 (lobed oak leaves) -> oak frond. https://ambientcg.com/view?id=LeafSet016  CC0 (https://docs.ambientcg.com/license/)
+- ambientCG LeafSet024 (beech-like ovate leaves) -> beech frond. https://ambientcg.com/view?id=LeafSet024  CC0
+- ambientCG LeafSet022 (elongated leaves, as ash leaflets) -> ash frond. https://ambientcg.com/view?id=LeafSet022  CC0
+- ambientCG LeafSet023 (heart-shaped leaves, turned upright) -> lime / plane frond. https://ambientcg.com/view?id=LeafSet023  CC0  (src_dl2/LeafSet023)
+- Poly Haven fir_tree_01 twig atlas (needle sprays) -> spruce spray. https://polyhaven.com/a/fir_tree_01  CC0 (https://polyhaven.com/license)
+- Poly Haven pine_tree_01 twig atlas (needle shoots) -> pine shoot. https://polyhaven.com/a/pine_tree_01  CC0
+- ambientCG Bark001 (grey fissured) -> oak bark strip. https://ambientcg.com/view?id=Bark001  CC0
+- ambientCG Bark009 (pale patchy) -> plane bark strip. https://ambientcg.com/view?id=Bark009  CC0  (src_dl2/Bark009)
+- ambientCG Bark004 (smooth grey) -> beech / ash / fir bark strip. https://ambientcg.com/view?id=Bark004  CC0  (src_dl2/Bark004)
+- EZ-Tree's packaged pine bark photo (pine_color_1k / pine_normal_1k; texturecan pine bark, CC0 per the game's CREDITS.md) -> pine bark strip.
+
+MODELS
+- gen2.mjs: own generator (no third-party geometry). three.js (MIT) for vector maths only.
+
+REFERENCE PHOTOS (refs/, judge only, NEVER shipped): Wikimedia Commons, see refs/urls.txt
+(Eau Rouge, Raidillon, Pouhon, Variante Ascari, Copse).

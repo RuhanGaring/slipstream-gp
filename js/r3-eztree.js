@@ -1,11 +1,16 @@
-// Trees from EZ-Tree (github.com/dgreenheck/ez-tree, MIT), baked offline by E:/f1/tools/eztree
-// (bake.html / bake.py) into assets/eztrees.bin with their atlas assets/eztrees.webp, and made
-// more lifelike in the bake: denser crowns, normals bent to the crown's rounded volume, occlusion
-// and a per-cluster tint in the vertex colour, lighter twigs.
+// Trees grown by E:/f1/tools/eztree/gen2.mjs (2026-12-18, replacing the EZ-Tree bakes of
+// bake.html / bake.py) into assets/eztrees.bin, with their atlas assets/eztrees.webp (atlas6.py).
+// Ten European variants: oak (large, young), beech, ash, lime, plane; Norway spruce (large, young),
+// fir, Scots pine. Each is a trunk with root flare, scaffold limbs, clump branches and twigs, and its
+// leaves are fronds: one card per leafy branch end, painted from scanned leaves (CC0, ambientCG and
+// Poly Haven), bent under their weight and turned to face out of the crown, so the crown reads as
+// lit and shaded clumps with sky between them, not an even mass. Normals blend the crown's volume, the
+// clump's and the card's; occlusion and a per-clump tint sit in the vertex colour; the wind weight
+// runs on from the trunk through the limbs to the frond tips.
 // Each variant (unit height, base at the origin) has three models sharing one vertex set:
-//   full  the whole tree (10 to 18 thousand triangles), for trees (not shrubs) within R1 of the camera
-//   mid   a spread-out share of the leaf cards, grown to keep the crown's mass, with the trunk and
-//         main limbs (about 600 to 1100), for trees out to R2
+//   full  the whole tree (6 to 17 thousand triangles), for trees (not shrubs) within R1 of the camera
+//   mid   about half the outer fronds as single grown cards, with the trunk and main limbs
+//         (about 800 to 3500), for trees out to R2
 //   far   fewer cards on a three-sided stand-in trunk (about 90 to 110), for everything beyond R2
 //         and for shrubs at every range
 // The near and mid models are two rings that follow the camera: one instanced mesh per variant each
@@ -72,15 +77,20 @@
   // (the studio's tree lab, E:/f1/env/studio/treelab.py: a new bake swapped into the running game,
   // the same geometry objects given the new attributes and indices, so every ring and tile mesh
   // draws it at once, with no reload. Never called by the game itself.)
-  E.swap = async (bin, img) => {
+  // (a bake with another number of variants replaces the set whole: it shows from the next track build,
+  // sc load TRACK TOD force. imgN: the leaf detail map, optional)
+  E.swap = async (bin, img, imgN) => {
     if (!data) return 'no trees';
     const nd = parse(await unpack(new Blob([bin])));
-    for (const kind of ['broad', 'fir']) (nd[kind] || []).forEach((v, i) => { const o = data[kind][i]; if (!o) return;
+    const same = ['broad', 'fir'].every(k => (nd[k] || []).length === (data[k] || []).length);
+    if (same) for (const kind of ['broad', 'fir']) (nd[kind] || []).forEach((v, i) => { const o = data[kind][i]; if (!o) return;
       for (const key of ['full', 'mid', 'far']) { const a = o[key], b = v[key]; a.dispose(); for (const n in a.attributes) a.deleteAttribute(n); for (const n in b.attributes) a.setAttribute(n, b.attributes[n]); a.setIndex(b.index); a.boundingSphere = b.boundingSphere; }
       o.aspect = v.aspect; });
+    else { data = nd; IMP.built = 0; }
     if (img) { atlas.image = await createImageBitmap(new Blob([img]), { imageOrientation: 'flipY' }); atlas.needsUpdate = true; }
+    if (imgN) { const t = LF.uLeafN.value, bm = await createImageBitmap(new Blob([imgN]), { imageOrientation: 'flipY' }); if (t && !t.isDataTexture) { t.image = bm; t.needsUpdate = true; } }
     if (E._r && IMP.built > 0) E.impBuild(E._r);
-    return 'swapped';
+    return same ? 'swapped' : 'replaced (reload the track)';
   };
   E.variants = kind => (data && (data[kind === 'fir' ? 'fir' : 'broad'])) || [];
 
@@ -119,6 +129,13 @@
     '    float g = 0.6 + 0.4 * sin(uEzT * 0.37 + ph * 0.5);',
     '    transformed.x += w * 0.011 * g * sin(uEzT * 1.3 + ph);',
     '    transformed.z += w * 0.008 * g * sin(uEzT * 1.07 + ph * 1.3);',
+    // (each limb its own sway on top, 2026-12-18: the bake's wind weight grows from the trunk out along the
+    // limbs to the twig tips, and a field a limb long in the model's space moves each limb and its twigs
+    // together, out of step with the next, as a crown does in a breeze)
+    '    { float wb = aW * aW * g; vec3 q = position * 9.0;',
+    '      transformed.x += wb * 0.0045 * sin(uEzT * 2.1 + q.x + q.y * 0.7 + ph);',
+    '      transformed.z += wb * 0.0045 * sin(uEzT * 1.8 + q.z + q.y * 0.6 + ph * 1.7);',
+    '      transformed.y += wb * 0.002 * sin(uEzT * 2.5 + q.x * 0.8 + q.z + ph); }',
     flutter && kind !== 'far' ? '    transformed += normal * aW * 0.0035 * sin(uEzT * 6.3 + position.x * 41.0 + position.z * 37.0 + ph);' : '',
     '  }',
     '#endif',
@@ -236,11 +253,14 @@
     // shrink, or a distant tree would thin to nothing)
     '  float impRow = vImpRow + (ezDither(gl_FragCoord.yx) < vImpF.w ? 1.0 : 0.0);',
     '  vec2 impU0 = vec2((vImpF.x + vImpUv.x) / uImpG.x, (impRow + vImpUv.y) / uImpG.y), impU1 = vec2((vImpF.y + vImpUv.x) / uImpG.x, impU0.y);',
-    '  vec4 impA0 = texture2D(uImpA, impU0), impA1 = texture2D(uImpA, impU1);',
+    // (the mip level read no further than 3, a frame 16 px across, and the alpha kept up by at most a half: past that a
+    // frame's whole square averages to a faint alpha the boost turned solid, and a far tree (seen from above, the far
+    // forests on the ranges, js/r3-forest.js) drew as a grey-brown box, 2026-12-18)
+    '  float impLod; { vec2 tsz = vec2(textureSize(uImpA, 0)), dx = dFdx(impU0 * tsz), dy = dFdy(impU0 * tsz); impLod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); }',
+    '  vec4 impA0 = textureLod(uImpA, impU0, min(impLod, 3.0)), impA1 = textureLod(uImpA, impU1, min(impLod, 3.0));',
     // (premultiplied: the frames are cleared to nothing, so a mip's colour at the edge is the leaves' own, not a grey fringe)
     '  float impW0 = impA0.a * (1.0 - vImpF.z), impW1 = impA1.a * vImpF.z, impWs = max(impW0 + impW1, 1e-4);',
-    '  { vec2 tsz = vec2(textureSize(uImpA, 0)), dx = dFdx(impU0 * tsz), dy = dFdy(impU0 * tsz); float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));',
-    '    vec3 ic = (impA0.rgb * (1.0 - vImpF.z) + impA1.rgb * vImpF.z) / impWs; diffuseColor *= vec4(ic * ic, (impW0 + impW1) * (1.0 + 0.25 * lod)); }',
+    '  { vec3 ic = (impA0.rgb * (1.0 - vImpF.z) + impA1.rgb * vImpF.z) / impWs; diffuseColor *= vec4(ic * ic, (impW0 + impW1) * (1.0 + 0.25 * min(impLod, 2.0))); }',
   ].join('\n');
   const IMP_NORM = [
     '  { vec4 n0 = texture2D(uImpN, impU0), n1 = texture2D(uImpN, impU1); vec3 nl = (n0.xyz / max(n0.a, 1e-3) * 2.0 - 1.0) * impW0 + (n1.xyz / max(n1.a, 1e-3) * 2.0 - 1.0) * impW1;',
