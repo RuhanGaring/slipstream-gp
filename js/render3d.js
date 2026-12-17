@@ -2683,7 +2683,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (sandy) F1.R3S.noTile(gm, 1.4);
       } else gm = std({ map: lawn ? T.grass((th.grassA ? th : F1.Render.THEMES.park).grassA, (th.grassA ? th : F1.Render.THEMES.park).grassB) : T.ground(th.ground, th.groundN), roughness: 0.97 });
       gm.userData.wetK = [0.55, 0.25];
-      if (tr.mtn9 && !W2.town) rockFaces(gm);
+      if (tr.mtn9 && !W2.town && gm.userData.macro) rockFaces(gm);
       MATS['ground_' + style] = gm;
       // A mountain circuit of the ninth layout (tr.mtn9) stands in a valley whose land rises without a
       // break from the run-off to the ranges: the outer ground is drawn finer (30 m) out to where the

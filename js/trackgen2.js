@@ -294,7 +294,7 @@
     // nearest point, taken along the valley side's fall line), nothing on the line itself. Where
     // another part of the lap is nearly as close (a hairpin's legs, the infield's middle) the tilt
     // fades out, so two stretches side by side share one shelf.
-    const d0 = L(30, 70), d1 = d0 + L(300, 520), pad = d1 + 80, G = 20, tilt = L(0.09, 0.2), lift = L(16, 34);
+    const d0 = L(30, 70), d1 = d0 + L(300, 520), pad = d1 + 80, G = 20, tilt = L(0.15, 0.27), lift = L(24, 42);
     const upx = -uy * sd, upy = ux * sd;
     const Q = [];
     for (let i = 0; i < n; i++) { const a = v[i], b = v[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / 10)); for (let k = 0; k < m; k++) Q.push(a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m); }
