@@ -6502,7 +6502,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the tall ones, which glow at night.
   function buildLandmark(tr, kind, add, venue, h) {
     const t0 = performance.now(), N = tr.N, ds = tr.ds, M = h.M, rl = U.rng((tr.def.seed || 3) * 131 + 7);
-    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' ? [80, 130] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : 22;
+    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' ? [80, 130] : kind === 'hamlet' ? [190, 260, 340] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : kind === 'hamlet' ? 62 : 22;
     // the end of the longest straight: where the cars brake hardest, and where the crowd looks
     let run = 0, best = 0, iEnd = 0;
     for (let i = 0; i < 2 * N; i++) { if (Math.abs(tr.kap[i % N]) < 1 / 400) { run += ds; if (run > best) { best = run; iEnd = i % N; } } else run = 0; }
@@ -6516,7 +6516,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const y = Tracks.groundAt(tr, x, z);
       let gap = Math.abs(i - iEnd); gap = Math.min(gap, N - gap) * ds;
       const slow = Math.abs(tr.kap[i]) > 1 / 60 ? 150 : 0;
-      const score = kind === 'castle' || kind === 'mast' ? y * 4 - gap * 0.02 + rl() * 20 : -Math.max(0, gap - 150) + slow + rl() * 60;
+      const score = kind === 'castle' || kind === 'mast' ? y * 4 - gap * 0.02 + rl() * 20 : kind === 'hamlet' ? -y * 2 + rl() * 80 : -Math.max(0, gap - 150) + slow + rl() * 60;
       cand.push({ i, x, z, y, score });
     }
     if (!cand.length) return;
@@ -6602,6 +6602,29 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       P(cyl(1, 1, 6), 64, 4, 34, 0.09, 8, 0.09, '#e9e9e4');
       B.add(new THREE.ConeGeometry(0.45, 2.6, 10, 1, true), mat(64 + 1.3, 7.6, 34, 0, 1, 1, 1, 0, -Math.PI / 2 - 0.25), col('#ff6a14'));
       top = 0;
+    } else if (kind === 'hamlet') {
+      // a village by the circuit (2026-12-18, alive judges: "nothing beyond the fence, every overview empty to the
+      // horizon"; the real venues sit by Biassono, Silverstone village, Francorchamps): two streets crossing, houses
+      // either side in the region's walls and roofs (TOWN_PAL), a church on the corner; each on its own ground
+      const C = TOWN_PAL[townReg(tr.def.look || '', tr.def.look === 'rimal')], pk = a => a[Math.floor(rl() * a.length)];
+      const pyr = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); pyr.rotateY(Math.PI / 4); pyr.translate(0, 0.5, 0);
+      const cr = Math.cos(ry), sr = Math.sin(ry);
+      const yAt = (lx, lz) => Tracks.groundAt(tr, x + lx * cr + lz * sr, z - lx * sr + lz * cr) - y;
+      const house = (lx, lz, rot) => {
+        const w = 7 + rl() * 4, d = 8 + rl() * 3, fl = rl() < 0.25 ? 3 : 2, H = fl * 2.9, gy = yAt(lx, lz) - 0.3;
+        P(box, lx, gy + H / 2, lz, w, H, d, pk(C.wall), rot);
+        if (rl() < C.flat) P(box, lx, gy + H + 0.25, lz, w + 0.3, 0.5, d + 0.3, pk(C.roof), rot);
+        else B.add(pyr, mat(lx, gy + H, lz, rot, w + 0.8, 2.6 + rl() * 1.4, d + 0.8), col(pk(C.roof)));
+      };
+      for (let q = -6; q <= 6; q++) for (const sd of [-1, 1]) if (rl() < 0.85 && Math.abs(q) > 0) house(q * 12.5 + (rl() - 0.5) * 2, sd * (10 + rl() * 2), 0);
+      for (let q = 1; q <= 4; q++) for (const sd of [-1, 1]) if (rl() < 0.8) house(sd * (10 + rl() * 2), (rl() < 0.5 ? -1 : 1) * q * 12.5, Math.PI / 2);
+      // the church: a nave and a tower with its spire
+      { const gy = yAt(-14, -14) - 0.3; P(box, -16, gy + 4.5, -16, 9, 9, 18, pk(C.wall)); B.add(pyr, mat(-16, gy + 9, -16, 0, 9.6, 4.5, 18.6), col(pk(C.roof)));
+        P(box, -16, gy + 9, -27, 5, 18, 5, pk(C.wall)); B.add(pyr, mat(-16, gy + 18, -27, 0, 5.4, 9, 5.4), col(C.flat > 0.9 ? pk(C.wall) : '#3d4046')); }
+      // the streets: dark strips on the ground, one piece every 12 m so they follow it
+      for (let q = -7; q <= 7; q++) P(box, q * 12.5, yAt(q * 12.5, 0) - 0.12, 0, 12.8, 0.4, 6, '#45474a');
+      for (let q = -4; q <= 4; q++) if (q) P(box, 0, yAt(0, q * 12.5) - 0.12, q * 12.5, 6, 0.4, 12.8, '#45474a');
+      top = 0;
     } else if (kind === 'castle') {
       // (set 260 to 380 m back, was 120 to 180: that close it loomed over the circuit like a stage set,
       // 2026-12-12 judges; the Nurburg stands a kilometre off on its hill)
@@ -6634,10 +6657,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (one mesh in the scenery's own frame, as the rest: the group's placement baked in)
     const meshes = [];
     for (const m of g.children) { m.geometry.applyMatrix4(m.matrixWorld); const o = add(m.geometry, m.material, { cast: m.castShadow }); if (o) { o.userData.landmark = 1; meshes.push(o); } }
-    const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : kind === 'hangar' ? 62 : 12;
+    const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : kind === 'hangar' ? 62 : kind === 'hamlet' ? 92 : 12;
     venue.push({ x, y: z, w: R * 2, d: R * 2, h: top || 30, r: R + 6 });
     tr.__landmark = { kind, x, z, y, top: top || (kind === 'castle' ? 52 : 0), ms: +(performance.now() - t0).toFixed(2), tris: meshes.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0) };
     if (kind === 'hangar') tr.__hangar = tr.__landmark;
+    if (kind === 'hamlet') tr.__hamlet = tr.__landmark;
   }
   // the corners, each with its kind, as the study sorts them: hairpin (under 35 m radius), slow
   // (under 80), medium, fast (over 220); a chicane is two bends the opposite way within 95 m; a
@@ -8574,6 +8598,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const LMK = landmarkOf(tr);
       if (tr.def && tr.def.id === 'kestrel' && !G.__aliveOff) buildLandmark(tr, 'hangar', add, venue, { at, clear, away, ry0, pS, M }); // (the old airfield's hangars and tower)
       if (LMK !== 'wheel') buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
+      if (!G.__aliveOff && !GFX.lite) buildLandmark(tr, 'hamlet', add, venue, { at, clear, away, ry0, pS, M }); // (a village in view of the lap)
       else if (cand.length) {
         const [i, x, z] = cand[Math.floor(rn() * cand.length)], y = Tracks.groundAt(tr, x, z), R = 20, HUB = 23.5;
         const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry0(i);
@@ -8875,6 +8900,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // tower or a water tower, sheds at the edge; on the backdrop ring's flatter low ground from 0.9 to
   // about 4 km out, in the region's colours. Boxes and roof prisms in vertex colour, one draw, no
   // shadows, in the haze like the hills. None on the lite presets or in a town (it has its own).
+  const TOWN_PAL = {   // walls, roofs, flat roofs (a dry country builds flat), what share of roofs are flat
+    warm: { wall: ['#d9c7a2', '#e6d8bb', '#cdb07e', '#efe7d6', '#c99b6a', '#e2cfa8'], roof: ['#a5532f', '#b8643a', '#9a4a2c', '#b4704a'], flat: 0.15 },
+    north: { wall: ['#8a4b3a', '#9b5b44', '#7b4636', '#d8d2c4', '#b9a58a'], roof: ['#4a4d52', '#55504c', '#3d3f44', '#6b4436'], flat: 0.1 },
+    alpine: { wall: ['#ece6d8', '#e2dccb', '#d6cbb1', '#cfc6b6', '#b98d62'], roof: ['#3d3a38', '#8d3b2c', '#4b4743', '#6a3a2c'], flat: 0.05 },
+    desert: { wall: ['#d8c4a0', '#e4d6b8', '#cbb38a', '#efe6d2', '#bfa27a'], roof: ['#d8c4a0', '#e4d6b8'], flat: 1 },
+    prairie: { wall: ['#e8e6e0', '#cfcac0', '#b9b2a4', '#9fa3a6', '#d9cdb5'], roof: ['#5a524a', '#6b6258', '#4a4a4c', '#7a6a58'], flat: 0.3 },
+    japan: { wall: ['#d9d6cf', '#c9c6bf', '#b3b0a8', '#e6e3dc'], roof: ['#4b5560', '#3e4650', '#5d646b', '#6b4a3a'], flat: 0.25 },
+  };
+  const townReg = (id, desert) => desert ? 'desert' : id === 'lonestar' ? 'prairie' : id === 'hakone' ? 'japan' : id === 'nordwald' ? 'alpine' : id === 'kestrel' ? 'north' : 'warm';
   function distantTowns(id, bd, pos, hh, sea, A, NR, peak, desert, real) {
     if (GFX.lite || G.__aliveOff || !bd || !bd.tr || (bd.tr.gen2 && bd.tr.gen2.city) || (bd.tr.def && bd.tr.def.style === 'street')) return null;
     const t0 = performance.now(), Ri = bd.Ri, Ro = bd.Ro, rn = U.rng((id.length * 977 + id.charCodeAt(0) * 31 + ((bd.tr.def && bd.tr.def.seed) || 1) * 7) | 0);
@@ -8888,15 +8922,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const h = (hh[k[0]] * (1 - fi) + hh[k[1]] * fi) * (1 - fj) + (hh[k[2]] * (1 - fi) + hh[k[3]] * fi) * fj;
       return [y, h];
     };
-    const P = {   // walls, roofs, flat roofs (a dry country builds flat), what share of roofs are flat
-      warm: { wall: ['#d9c7a2', '#e6d8bb', '#cdb07e', '#efe7d6', '#c99b6a', '#e2cfa8'], roof: ['#a5532f', '#b8643a', '#9a4a2c', '#b4704a'], flat: 0.15 },
-      north: { wall: ['#8a4b3a', '#9b5b44', '#7b4636', '#d8d2c4', '#b9a58a'], roof: ['#4a4d52', '#55504c', '#3d3f44', '#6b4436'], flat: 0.1 },
-      alpine: { wall: ['#ece6d8', '#e2dccb', '#d6cbb1', '#cfc6b6', '#b98d62'], roof: ['#3d3a38', '#8d3b2c', '#4b4743', '#6a3a2c'], flat: 0.05 },
-      desert: { wall: ['#d8c4a0', '#e4d6b8', '#cbb38a', '#efe6d2', '#bfa27a'], roof: ['#d8c4a0', '#e4d6b8'], flat: 1 },
-      prairie: { wall: ['#e8e6e0', '#cfcac0', '#b9b2a4', '#9fa3a6', '#d9cdb5'], roof: ['#5a524a', '#6b6258', '#4a4a4c', '#7a6a58'], flat: 0.3 },
-      japan: { wall: ['#d9d6cf', '#c9c6bf', '#b3b0a8', '#e6e3dc'], roof: ['#4b5560', '#3e4650', '#5d646b', '#6b4a3a'], flat: 0.25 },
-    };
-    const reg = desert ? 'desert' : id === 'lonestar' ? 'prairie' : id === 'hakone' ? 'japan' : id === 'nordwald' ? 'alpine' : id === 'kestrel' ? 'north' : 'warm';
+    const P = TOWN_PAL;
+    const reg = townReg(id, desert);
     const C = P[reg], pick = a => a[Math.floor(rn() * a.length)];
     const B = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1);
     // a roof prism, its ridge along x, 1 x 1 x 1 (eaves at y 0, ridge at y 1)
@@ -9334,7 +9361,7 @@ void main() {
     const FIG = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3] && i !== 17 && i !== 18 && !CROWD_FLAG.includes(i) && CROWD_FIG[i][4] > 1.5);
     const fig = () => FIG[Math.floor(rn() * FIG.length)];
     // off the lap: clear of every part of the track and its barriers by m metres
-    const inFoot = (x, z) => { for (const f of venue || []) if (Math.abs(f.x - x) < 30 && Math.abs(f.y - z) < 30 && Math.hypot(f.x - x, f.y - z) < (f.r || 1) + 0.4) return true; return false; };
+    const inFoot = (x, z) => { for (const f of venue || []) if (Math.abs(f.x - x) < 30 && Math.abs(f.y - z) < 30 && Math.hypot(f.x - x, f.y - z) < Math.min(f.r || 1, f.w && f.d ? Math.max(f.w, f.d) / 2 : 1e9) + 0.4) return true; return false; }; // (the footprint's half side, not its half diagonal: that kept everyone off the back doors and the truck yard)
     const offLap = (x, z, m) => { if (inFoot(x, z)) return false; let ok = true; tr.hash.near(x, z, 60, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + m) ok = false; }); return ok && !(W2.water && z < W2.water.y + 3); };
     const still = crowdImps(), P = [[], [], []]; let nW = 0, nS = 0, maxL = 0;
     const walker = (x, z, ux, uz, len, speed) => {
@@ -9358,7 +9385,10 @@ void main() {
         if (dir) walker(x, z, ch, sh, 14 + rn() * 30, 1.1 + rn() * 0.5); else walker(x, z, -sh, ch, 8 + rn() * 6, 1.0 + rn() * 0.4);
       }
       // and along the alley between the units and the trucks
-      for (let q = 0, n = 2 + Math.floor(rn() * 3); q < n; q++) { const [x, z] = P0((rn() - 0.5) * 16, -f * (it.d / 2 + 18 + 13 + 2.5 + rn() * 4)); walker(x, z, ch, sh, 10 + rn() * 20, 1.0 + rn() * 0.5); }
+      for (let q = 0, n = 3 + Math.floor(rn() * 3); q < n; q++) { const [x, z] = P0((rn() - 0.5) * 16, -f * (it.d / 2 + 18 + 13 + 0.9 + rn() * 1.6)); walker(x, z, ch, sh, 10 + rn() * 20, 1.0 + rn() * 0.5); }
+      // the truck yard: a crew of two to four at the transporters' tail lifts, and one crossing to the unit
+      { const [gx, gz] = P0((rn() < 0.5 ? -1 : 1) * 3.2, -f * (it.d / 2 + 18 + 13 + 1.6)); for (let q = 0, n = 2 + Math.floor(rn() * 3); q < n; q++) stand(gx + ch * (q - 1) * 0.9, gz + sh * (q - 1) * 0.9, Math.atan2(sh * f, -ch * f) + (rn() - 0.5) * 1.5);
+        const [wx, wz] = P0((rn() - 0.5) * 10, -f * (it.d / 2 + 18 + 13 + 2.4)); walker(wx, wz, -sh, ch, 3, 1.0); }
       // a group talking in the street, facing each other
       if (rn() < 0.7) { const [gx, gz] = P0((rn() - 0.5) * 10, -f * (it.d / 2 + 6 + rn() * 8)), n = 2 + Math.floor(rn() * 3);
         for (let q = 0; q < n; q++) { const a = q / n * 6.283 + rn() * 0.4; stand(gx + Math.cos(a) * 0.7, gz + Math.sin(a) * 0.7, Math.atan2(-Math.cos(a), -Math.sin(a))); } }
