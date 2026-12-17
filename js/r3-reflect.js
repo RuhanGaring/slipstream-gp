@@ -427,7 +427,10 @@
         '  vec4 c = M * vec4(p, 1.0); c.xyz /= c.w; inside = all(greaterThan(c.xy, vec2(0.0))) && all(lessThan(c.xy, vec2(1.0))) && c.z < 1.0;',
         '  return inside ? step(c.z - 0.003, unpackRGBAToDepth(texture2D(m, c.xy))) : 1.0; }',
         'void main() {',
-        '  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);',
+        // (a zero normal, where a vertex's clustered triangles cancel or between two opposed vertex normals, made
+        // normalize() a NaN: six such pixels in one cube face, and the filter spread them over the whole map, so
+        // every car went black for seconds past kestrel's start line, 2026-12-18)
+        '  vec3 n = (dot(vN, vN) > 1e-12 ? normalize(vN) : vec3(0.0, 1.0, 0.0)) * (gl_FrontFacing ? 1.0 : -1.0);',
         '  float ndl = max(dot(n, normalize(uSunDir)), 0.0), vis = 1.0; bool inside = false;',
         '  if (uShOn > 0 && ndl > 0.0) { vec3 p = vW + n * 0.4;',
         '    vis = shadowAt(uSh[0], uShM[0], p, inside);',
@@ -439,13 +442,14 @@
         // its light: its colour is near black (0.012), and the grey the road shows is the sky in it.
         // Matte only, the copy's road was a quarter of the real one's brightness, and it fills the
         // lower half of what every car mirrors: the cars went dark, in the shade most of all.
-        '  vec3 v = normalize(cameraPosition - vW); float nv = clamp(dot(n, v), 0.0, 1.0);',
+        '  vec3 vd = cameraPosition - vW, v = dot(vd, vd) > 1e-12 ? normalize(vd) : n; float nv = clamp(dot(n, v), 0.0, 1.0);',
         '  vec4 dr = 0.8 * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);',
         '  vec2 fab = vec2(-1.04, 1.04) * (min(dr.x * dr.x, exp2(-9.28 * nv)) * dr.x + dr.y) + dr.zw;',
         '  vec3 spec = textureCubeUV(uEnv, reflect(-v, n), 0.8).rgb * uEnvK * (0.04 * fab.x + fab.y) * 0.82;',
         '  vec3 c = vCol * (amb + uSunCol * ndl * vis * RECIPROCAL_PI) + spec + vEm;',
         '  float d = length(vW - cameraPosition), f = exp(-uFogD * uFogD * d * d);',
-        '  gl_FragColor = vec4(mix(uFogCol, c, f), 1.0);',
+        // (and nothing out of range reaches the filter: a NaN or an infinity there spreads over the whole map)
+        '  gl_FragColor = vec4(clamp(mix(uFogCol, c, f), 0.0, 6e4), 1.0);',
         '}',
       ].join('\n'),
     });
