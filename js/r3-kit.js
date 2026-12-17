@@ -561,6 +561,76 @@
   };
   K.trackRunG = function* (root, asset, tr, i0, i1, df, o) { return yield* K.runG(root, asset, K.trackPts(tr, i0, i1, df), o); };
 
+  // ---- small props of several assets merged: one mesh a material a LOD in each cell ----
+  // list: [{ a (asset), x, y, z, h (as instances), s (uniform scale), v (variant), c (THREE.Color for the ad part) }]
+  // o: { cell (m, 300), lod, far, cast, lods (how many LODs to build: 1 for props always seen at LOD0),
+  //      ad: { asset: material } (an asset's print face; none: not drawn) }
+  // Clutter is many assets of one atlas: merged, a cluster of them is a draw per atlas instead of a draw per asset.
+  K.merge = (root, list, o = {}) => {
+    const cell = o.cell || 300, cells = new Map(), out = [];
+    for (const it of list) {
+      if (!K.assets[it.a]) continue;
+      const key = Math.floor(it.x / cell) + ',' + Math.floor(it.z / cell);
+      (cells.get(key) || cells.set(key, []).get(key)).push(it);
+    }
+    for (const its of cells.values()) {
+      let cx = 0, cz = 0, nl = 1;
+      for (const it of its) { cx += it.x; cz += it.z; }
+      cx /= its.length; cz /= its.length;
+      let r = 0;
+      const vaOf = it => { const a = K.assets[it.a]; return a.variants[(it.v | 0) % a.variants.length]; };
+      for (const it of its) { const va = vaOf(it); r = Math.max(r, Math.hypot(it.x - cx, it.z - cz) + Math.max(va.x1 - va.x0, 2)); nl = Math.max(nl, va.lods.length); }
+      if (o.lods) nl = Math.min(nl, o.lods);
+      const meshes = [];
+      for (let l = 0; l < nl; l++) {
+        const by = new Map(); // material -> [ [raw, item] ]
+        for (const it of its) {
+          const a = K.assets[it.a], va = vaOf(it), raws = va.lods[Math.min(l, va.lods.length - 1)];
+          for (const part in raws) {
+            const mt = part === 'ad' ? (o.ad && o.ad[it.a]) || null : K.material(atlasOf(a, part));
+            if (!mt) continue;
+            (by.get(mt) || by.set(mt, []).get(mt)).push([raws[part], it]);
+          }
+        }
+        const ms = [];
+        for (const [mt, parts] of by) {
+          let nv = 0, ni = 0, two = false, colr = false;
+          for (const [rw, it] of parts) { nv += rw.pos.length / 3; ni += rw.idx.length; if (rw.kuv) two = true; if (it.c) colr = true; }
+          const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), kuv = two ? new Float32Array(nv * 2) : null;
+          const cl = colr ? new Float32Array(nv * 3) : null, idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+          let v0 = 0, i0 = 0;
+          for (const [rw, it] of parts) {
+            const c = Math.cos(it.h || 0), s = Math.sin(it.h || 0), k = it.s == null ? 1 : it.s, n = rw.pos.length / 3;
+            for (let q = 0; q < n; q++) {
+              const px = rw.pos[q * 3] * k, py = rw.pos[q * 3 + 1] * k, pz = rw.pos[q * 3 + 2] * k, w = (v0 + q) * 3;
+              pos[w] = it.x + c * px + s * pz; pos[w + 1] = it.y + py; pos[w + 2] = it.z - s * px + c * pz;
+              const nx = rw.nrm[q * 3], nz = rw.nrm[q * 3 + 2];
+              nrm[w] = c * nx + s * nz; nrm[w + 1] = rw.nrm[q * 3 + 1]; nrm[w + 2] = -s * nx + c * nz;
+              if (cl) { const cc = it.c || { r: 1, g: 1, b: 1 }; cl[w] = cc.r; cl[w + 1] = cc.g; cl[w + 2] = cc.b; }
+            }
+            uv.set(rw.uv, v0 * 2);
+            if (kuv && rw.kuv) kuv.set(rw.kuv, v0 * 2);
+            for (let t = 0; t < rw.idx.length; t++) idx[i0 + t] = rw.idx[t] + v0;
+            v0 += n; i0 += rw.idx.length;
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          if (kuv) g.setAttribute('kitUv', new THREE.BufferAttribute(kuv, 2));
+          if (cl) g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+          g.setIndex(new THREE.BufferAttribute(idx, 1));
+          g.computeBoundingSphere();
+          const m = new THREE.Mesh(g, mt);
+          m.castShadow = l === 0 && o.cast !== false; m.receiveShadow = true;
+          K.stats.tris += ni / 3;
+          ms.push(m);
+        }
+        meshes.push(ms);
+      }
+      out.push(chunkOf(root, cx, cz, r, meshes, o));
+    }
+    return out;
+  };
+
   K.parse = buf => variantOf(parseGlb(buf)); // (one glb's variant: for the test tools and the studio)
   F1.Kit = K;
 })(typeof window !== 'undefined' ? window : globalThis);
