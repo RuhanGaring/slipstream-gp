@@ -7604,11 +7604,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
 
     // ---- the service roads' dead ends ----
+    // (only the ends of the longer pieces, at most one every 1.5 km of lap and 300 m apart: Monza's road is thirty-odd
+    // short pieces, and a closure at every end read as road works)
+    const endsAll = [];
     for (const r of W2.service || []) {
-      if (r.access || r.pts.length < 3) continue;
+      if (r.access || r.pts.length < 30) continue; // (120 m and more: 4 m a point)
       const P0 = r.pts[0], P1 = r.pts[r.pts.length - 1];
       if (Math.hypot(P0[0] - P1[0], P0[1] - P1[1]) < 12) continue; // (a ring: no ends)
-      for (const [E, F] of [[r.pts[0], r.pts[1]], [r.pts[r.pts.length - 1], r.pts[r.pts.length - 2]]]) {
+      endsAll.push([r.pts[0], r.pts[1], r.pts.length, rk()], [r.pts[r.pts.length - 1], r.pts[r.pts.length - 2], r.pts.length, rk()]);
+    }
+    endsAll.sort((p, q) => q[2] * (0.6 + q[3]) - p[2] * (0.6 + p[3]));
+    const ends = [], capE = U.clamp(Math.round(tr.L / 1500), 2, 5);
+    for (const e of endsAll) { if (ends.length >= capE) break; if (!ends.some(q => Math.hypot(q[0][0] - e[0][0], q[0][1] - e[0][1]) < 300)) ends.push(e); }
+    {
+      for (const [E, F] of ends) {
         let dx = E[0] - F[0], dz = E[1] - F[1]; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl; // (out of the end)
         const cx = -dz, cz = dx, kind = rk() < 0.55 ? 'water_barrier' : 'concrete_block', v = rk() < 0.5 ? 0 : 1;
         for (const back of [0.6, 4.6, 8.6]) {
@@ -7656,7 +7665,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     };
     venue.push(...late);
     const tag = chs => { for (const ch of chs) for (const l of ch.lods) for (const m of l) m.userData.kitProps = 1; };
-    if (pad.length) tag(K.merge(root, pad, { cell: 400, lod: [120, 420], far: 1800, ad }));
+    if (pad.length) tag(K.merge(root, pad, { cell: 1000, lod: [120, 420], far: 1800, ad }));
     if (lap.length) tag(K.merge(root, lap, { cell: 1e6, lods: 1, far: 1e9, ad }));
     tr.kitProps = { pad: pad.length, lap: lap.length, by: [...pad, ...lap].reduce((o, it) => ((o[it.a] = (o[it.a] || 0) + 1), o), {}), at: [...pad, ...lap].reduce((o, it) => ((o[it.a] = o[it.a] || [it.x, it.y, it.z]), o), {}) }; // (for the test tools)
   }
