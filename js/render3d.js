@@ -8662,7 +8662,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (tr.def && tr.def.id === 'kestrel' && !G.__aliveOff) buildLandmark(tr, 'hangar', add, venue, { at, clear, away, ry0, pS, M }); // (the old airfield's hangars and tower)
       if (LMK !== 'wheel') buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
       if (!G.__aliveOff && !GFX.lite) buildLandmark(tr, 'hamlet', add, venue, { at, clear, away, ry0, pS, M }); // (a village in view of the lap)
-      else if (cand.length) {
+      // (the wheel: 'else' of the landmark above, the village in between must not break that chain)
+      if (LMK === 'wheel' && cand.length) {
         const [i, x, z] = cand[Math.floor(rn() * cand.length)], y = Tracks.groundAt(tr, x, z), R = 20, HUB = 23.5;
         const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry0(i);
         const fr = new Batch(true), wh = new Batch(true);
