@@ -4612,6 +4612,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     buildTrackside(tr, W2, add, venue, root);
     kitProps(root, tr, W2, venue);
     buildFolk(tr, W2, add, venue);
+    buildBirds(tr, add);
     if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
@@ -6501,7 +6502,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the tall ones, which glow at night.
   function buildLandmark(tr, kind, add, venue, h) {
     const t0 = performance.now(), N = tr.N, ds = tr.ds, M = h.M, rl = U.rng((tr.def.seed || 3) * 131 + 7);
-    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' ? [110, 170] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : 22;
+    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' ? [80, 130] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : 22;
     // the end of the longest straight: where the cars brake hardest, and where the crowd looks
     let run = 0, best = 0, iEnd = 0;
     for (let i = 0; i < 2 * N; i++) { if (Math.abs(tr.kap[i % N]) < 1 / 400) { run += ds; if (run > best) { best = run; iEnd = i % N; } } else run = 0; }
@@ -6585,7 +6586,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // control tower, no windsock"; Silverstone and Snetterton keep theirs): two hangars side by side on a
       // concrete apron, arched roofs of corrugated sheet, doors to the apron; the control tower beside them,
       // its glazed cab on a two-storey block; a windsock on its mast
-      P(box, 0, 0.1, 8, 120, 0.3, 74, '#a9a8a2');
+      P(box, 0, -1.25, 8, 120, 3, 74, '#8e8d87'); // (3 m deep: it shows where the ground dips, the turf covers it where it rises)
       const sheet = ['#7d8a86', '#8b8f8a', '#6f7b7c'][Math.floor(rl() * 3)];
       for (const hx of [-27, 27]) {
         const Wd = 44, Ln = 36, h0 = 7, r = Wd / 2;
@@ -6594,9 +6595,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const ez of [-1, 1]) { P(box, hx, h0 * 0.62, ez * (Ln / 2 + 0.05), Wd * 0.86, h0 * 1.24, 0.2, '#5d6468'); P(box, hx, h0 * 1.3, ez * (Ln / 2 + 0.1), Wd * 0.9, 0.5, 0.2, '#e8e6df'); }
       }
       // the tower, by the apron's end
-      P(box, 70, 4, 14, 9, 8, 9, '#e6e3da'); P(box, 70, 8.1, 14, 10, 0.25, 10, '#bdbab2');
-      P(box, 70, 10, 14, 8, 3.6, 8, '#2e3d4c'); P(box, 70, 12, 14, 9.6, 0.5, 9.6, '#f1f1ec');
-      P(cyl(1, 1, 6), 70, 15, 14, 0.1, 6, 0.1, '#d9d9d4');
+      P(box, 66, 5, 14, 12, 10, 12, '#e6e3da'); P(box, 66, 10.1, 14, 13, 0.3, 13, '#bdbab2');
+      P(box, 66, 12.2, 14, 10, 4, 10, '#2e3d4c'); P(box, 66, 14.5, 14, 11.6, 0.6, 11.6, '#f1f1ec');
+      P(cyl(1, 1, 6), 66, 18, 14, 0.12, 6, 0.12, '#d9d9d4');
       // the windsock
       P(cyl(1, 1, 6), 64, 4, 34, 0.09, 8, 0.09, '#e9e9e4');
       B.add(new THREE.ConeGeometry(0.45, 2.6, 10, 1, true), mat(64 + 1.3, 7.6, 34, 0, 1, 1, 1, 0, -Math.PI / 2 - 0.25), col('#ff6a14'));
@@ -6636,6 +6637,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : kind === 'hangar' ? 62 : 12;
     venue.push({ x, y: z, w: R * 2, d: R * 2, h: top || 30, r: R + 6 });
     tr.__landmark = { kind, x, z, y, top: top || (kind === 'castle' ? 52 : 0), ms: +(performance.now() - t0).toFixed(2), tris: meshes.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0) };
+    if (kind === 'hangar') tr.__hangar = tr.__landmark;
   }
   // the corners, each with its kind, as the study sorts them: hairpin (under 35 m radius), slow
   // (under 80), medium, fast (over 220); a chicane is two bends the opposite way within 95 m; a
@@ -9274,6 +9276,56 @@ void main() {
         .replace('vec2 f = vec2(sin(impA.z), cos(impA.z));', 'vec2 f = vec2(sin(wYaw), cos(wYaw));');
     };
     return (MW[p] = m);
+  }
+  // birds over the circuit (2026-12-18, alive judges: "the air is dead"): two or three loose flocks wheeling
+  // 25 to 70 m up and a pair of kites circling high, each bird two wing triangles flapping in the vertex
+  // shader on the wind clock; one mesh, one draw, no shadows; off on the lite presets and at night
+  function buildBirds(tr, add) {
+    if (GFX.lite || G.__aliveOff) return 0;
+    const rn = U.rng((tr.def.seed || 5) * 977 + 41), N = tr.N, pos = [], aO = [], aC = [], aL = [], idx = [];
+    const bird = (cx, cy, cz, ox, oy, oz, ph, R, w, span) => {
+      const b = pos.length / 3;
+      for (const [lx, ly, lz] of [[0, 0, 0.18], [-span / 2, 0.05, -0.12], [span / 2, 0.05, -0.12], [0, 0, -0.32]]) { pos.push(cx, cy, cz); aO.push(ox, oy, oz, ph); aC.push(R, w); aL.push(lx, ly, lz); }
+      idx.push(b + 1, b, b + 3, b, b + 2, b + 3);
+    };
+    let nB = 0, maxR = 0;
+    const nF = 2 + Math.floor(rn() * 2);
+    for (let f = 0; f <= nF; f++) {
+      const i = Math.floor(rn() * N), side = rn() < 0.5 ? -1 : 1, d = side * (60 + rn() * 160);
+      const cx = tr.x[i] + tr.nx[i] * d, cz = tr.y[i] + tr.ny[i] * d, kite = f === nF;
+      const cy = Tracks.groundAt(tr, cx, cz) + (kite ? 70 + rn() * 40 : 25 + rn() * 45), R = kite ? 40 + rn() * 30 : 25 + rn() * 50;
+      const w = (rn() < 0.5 ? -1 : 1) * (kite ? 0.08 + rn() * 0.04 : 0.16 + rn() * 0.12), n = kite ? 2 : 7 + Math.floor(rn() * 9), ph0 = rn() * 6.283;
+      for (let q = 0; q < n; q++) {
+        const sp = kite ? 1.5 : 0.7 + rn() * 0.25;
+        bird(cx, cy, cz, (rn() - 0.5) * (kite ? 30 : 9), (rn() - 0.5) * (kite ? 12 : 4), (rn() - 0.5) * (kite ? 30 : 9), ph0 + (kite ? q * 3.1 : rn() * 0.5), R, w, sp);
+        nB++;
+      }
+      maxR = Math.max(maxR, R + 30);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((v, k) => k % 3 === 1 ? 1 : 0), 3));
+    g.setAttribute('aO', new THREE.Float32BufferAttribute(aO, 4)); g.setAttribute('aC', new THREE.Float32BufferAttribute(aC, 2)); g.setAttribute('aL', new THREE.Float32BufferAttribute(aL, 3));
+    g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += maxR + 20;
+    const m = MATS.birds || (MATS.birds = (() => {
+      const q = std({ color: '#2c2b2a', roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+      q.userData.patchKey = 'birds';
+      q.userData.patchExtra = sh => {
+        sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.uBirdSun = F1.R3S.U.uSunOnly;
+        sh.vertexShader = 'uniform float uFanT; uniform vec3 uBirdSun; attribute vec4 aO; attribute vec2 aC; attribute vec3 aL;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
+          'float bA = uFanT * aC.y + aO.w;',
+          'vec3 bC = position + vec3(cos(bA) * aC.x, sin(uFanT * 0.37 + aO.w * 2.0) * 3.0, sin(bA) * aC.x) + aO.xyz;',
+          'vec2 bD = vec2(-sin(bA), cos(bA)) * sign(aC.y), bS = vec2(bD.y, -bD.x);',
+          'float bF = sin(uFanT * (abs(aC.y) < 0.13 ? 1.3 : 11.0) + aO.w * 7.0) * abs(aL.x) * 0.55;',
+          'vec3 transformed = bC + vec3(bS.x * aL.x + bD.x * aL.z, aL.y + bF, bS.y * aL.x + bD.y * aL.z);',
+          'if (dot(uBirdSun, vec3(0.3, 0.6, 0.1)) < 0.08) transformed = bC; // (roosting by night, the sun gone: the triangles collapse)'].join('\n'));
+      };
+      return q;
+    })());
+    const o = add(g, m, { cast: false, far: 1200 });
+    if (o) { o.userData.noSplit = true; o.userData.noProxy = true; o.userData.birds = 1; }
+    tr.__birds = nB;
+    return nB;
   }
   function buildFolk(tr, W2, add, venue) {
     const vill = tr.__vill || []; delete tr.__vill;
