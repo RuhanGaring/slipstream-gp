@@ -3806,19 +3806,29 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const mk = new Batch(true), hd = new THREE.SphereGeometry(0.5, 6, 4), rmk = U.rng((tr.def.seed || 7) * 37 + 5);
         const tagM = (g, ph) => { g = g.index ? g.toNonIndexed() : g.clone(); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = Math.min(Math.max(p.getY(q), 0) / 1.8, 1.0); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
         const body = (() => { const g = new Batch(true); g.add(b, mat(0, 0.45, 0, 0, 0.36, 0.9, 0.22), col('#e2641c')); g.add(b, mat(0, 1.18, 0, 0, 0.48, 0.62, 0.28), col('#ef6c1f')); g.add(b, mat(0, 1.15, 0, 0, 0.62, 0.5, 0.18), col('#e2641c')); g.add(hd, mat(0, 1.6, 0, 0, 0.23, 0.27, 0.25), col('#f2f2ee')); return g.geo(); })();
+        // (the kit's modelled post, js/r3-kit.js, agent B's marshal_post, where loaded and the preset is not a low one: a
+        // raised cabin 2.8 by 2.0 m, its open front (+Z) to the track, centred where the drawn cabin stood)
+        const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null;
         for (const P of ML.posts) {
           const { i, sd, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           const y = Math.max(tr.z[i], Tracks.groundAt(tr, x, z));
           // (the cabin stands clear behind the catch fence, 0.9 to 2.05 m behind the barrier: at 2.4 m the fence went through it)
-          mp.add(b, mat(x, y + 1.25, z, ry, 2.2, 2.5, 2.0), col('#e9e9e4'));
-          mp.add(b, mat(x, y + 2.6, z, ry, 2.8, 0.14, 2.6), col('#e2641c'));
-          mp.add(b, mat(x - tr.nx[i] * sd * 1.02, y + 1.6, z - tr.ny[i] * sd * 1.02, ry, 1.5, 0.8, 0.04), col('#2a3440'));
+          if (KMP) {
+            const ox = tr.nx[i] * sd, oz = tr.ny[i] * sd, it = kitAt(tr, P, y, 1, 0);
+            it.x = x + oz * 1.4 - ox * 1.0; it.z = z - ox * 1.4 - oz * 1.0;
+            KMP.push(it);
+          } else {
+            mp.add(b, mat(x, y + 1.25, z, ry, 2.2, 2.5, 2.0), col('#e9e9e4'));
+            mp.add(b, mat(x, y + 2.6, z, ry, 2.8, 0.14, 2.6), col('#e2641c'));
+            mp.add(b, mat(x - tr.nx[i] * sd * 1.02, y + 1.6, z - tr.ny[i] * sd * 1.02, ry, 1.5, 0.8, 0.04), col('#2a3440'));
+          }
           for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l; mk.add(tagM(body, ph), mat(mx, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)), mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
           // the flag in the second marshal's hand, shown only while the post has one out (marshalFlagMat)
           { const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * 1.6, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * 1.6;
             marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35, mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
             mfS.push({ i, s: i * tr.ds }); }
         }
+        if (KMP && KMP.length) F1.Kit.instances(root, 'marshal_post', KMP, { cell: 120, adMat: M.kitPostNo || (M.kitPostNo = std({ color: '#f2f2ee', roughness: 0.6 })) });
         // the light panels: a face 1.0 by 0.9 m, its foot 2.8 m over the track, on a mast of its own (FIA 3504-2019)
         for (const P of ML.panels) {
           const { i, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]), g = Tracks.groundAt(tr, x, z), yc = tr.z[i] + 3.25, W = 1.0, H = 0.9;
