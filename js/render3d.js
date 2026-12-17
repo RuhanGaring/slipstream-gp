@@ -4215,6 +4215,31 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         g.setIndex(I);
         return g;
       };
+      // The seated crowd on the kit stands (2026-12-18): a person on each seat from the impostor pages
+      // (crowdImps: the 18 seated figures, mirrored at random, so 36 looks, lit by the scene through their
+      // baked normals), some seats empty, a few people standing at their seat, the fill per stand; near
+      // only (U_CROWDN metres by the preset), the painted rows past that (crowdCardMat). Without the pages
+      // or on the lite presets the painted rows stay everywhere.
+      const SEATI = KS && crowdImpOK() && !G.__noSeatCrowd ? crowdImps() : null, crowdKV = SEATI ? [0, 1, 2, 3].map(() => new Batch(false)) : null;
+      if (SEATI) U_CROWDN.value = GFX.shadows === 'ultra' ? 120 : GFX.shadows === 'high' ? 90 : 60;
+      const seatCrowd = (rows, b, sx, base, ry, seed) => {
+        const rs = U.rng(seed), fill = 0.8 + rs() * 0.17, P = new THREE.Vector3(), face = ry + Math.PI;
+        let prev = -1;
+        for (const [x0, x1, y, z] of rows) {
+          const n = Math.max(1, Math.round((x1 - x0) / 0.5));
+          for (let q = 0; q < n; q++) {
+            if (rs() > fill) { rs(); rs(); continue; }
+            const up = rs() < 0.05, sc = 0.93 + rs() * 0.12, mir = rs() < 0.5;
+            let fid = up ? crowdPick(rs()) : crowdSeatPick(rs());
+            if (fid === prev) fid = up ? crowdPick(rs()) : crowdSeatPick(rs());
+            prev = fid;
+            // (seated: the figure's pivot is its feet, 0.47 m in front of the seat; standing: 0.3 m in front)
+            const xl = b - sx * (x0 + 0.25 + 0.5 * q), dz = up ? 0.3 : 0.47;
+            P.set(xl + (rs() - 0.5) * 0.06, z, -6.2 + y - dz).applyMatrix4(base);
+            SEATI.put(fid, P.x, P.y, P.z, face + (rs() - 0.5) * 0.35, sc, mir, rs());
+          }
+        }
+      };
       for (const it of W2.decor) if (it.type === 'stand') { const k = it.run != null ? it.run : 'u' + byRun.size; (byRun.get(k) || byRun.set(k, []).get(k)).push(it); }
       const hash = (x, k) => { const h = Math.sin(x * 12.9898 + k * 78.233 + (tr.def.seed || 1) * 37.719) * 43758.5453; return h - Math.floor(h); };
       const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -4292,7 +4317,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             if (!u.jb) kitI(kA + '_endL', P0, hK, 1);
             if (!u.ja) kitI(kA + '_endR', V(-a, 0, -6.2).applyMatrix4(base), hK, 1);
             const st = KS.idx.stands[pc];
-            if (st && st.rows && st.rows.length) crowdV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along), base);
+            if (st && st.rows && st.rows.length) {
+              if (SEATI) { seatCrowd(st.rows, b, sx, base, u.ry, (s0 + 1) * 977 + k * 131); crowdKV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along), base); }
+              else crowdV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along), base);
+            }
             along += fwd ? b : a;
             continue;
           }
@@ -4328,7 +4356,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
           along += fwd ? b : a;
         }
+        if (SEATI) SEATI.flush(add, 900, true);
       }
+      if (crowdKV) for (let v = 0; v < 4; v++) if (crowdKV[v].parts.length) add((yield* geoOf(crowdKV[v])), crowdCardMat(v), { cast: false });
       for (let v = 1; v < 4; v++) if (crowdV[v].parts.length) add((yield* geoOf(crowdV[v])), M['crowd' + v] || (M['crowd' + v] = std({ map: T.crowd(v), roughness: 0.9 })), { cast: false });
       if (kitL.size) {
         // (the kit's sponsor faces: the hoarding atlas, two of its 4 m slots across an 8 m bay)
@@ -7777,26 +7807,35 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // (figure frame: x its right, y up, z the way it faces)]
   const CROWD_FIG = [[0,0,0,0,1.70,0.27,1.00,-0.23,0.82,0.01],[0,0,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[0,1,0,0,1.35,0.21,0.35,-0.18,0.64,0.01],[0,1,8,0,1.68,0.27,1.00,-0.22,0.81,0.01],[0,2,0,0,1.78,0.30,1.00,-0.16,0.89,0.05],[0,2,8,0,1.85,0.30,1.00,-0.16,0.92,0.05],[0,3,0,0,1.62,0.27,1.00,0.15,1.15,0.17],[0,3,8,0,1.85,0.29,0.50,0.17,1.31,0.20],[0,4,0,0,1.84,0.29,0.50,-0.16,0.92,0.05],[0,4,8,0,1.78,0.28,1.00,-0.16,0.89,0.05],[0,5,0,0,1.84,0.45,0.80,-0.16,1.00,-0.02],[0,5,8,0,1.50,0.34,0.35,-0.03,1.26,0.31],[0,6,0,0,1.75,0.41,0.50,-0.03,1.49,0.36],[0,6,8,0,2.06,0.45,0.40,-0.09,1.93,0.41],[0,7,0,0,2.00,0.37,0.30,-0.33,1.95,0.03],[0,7,8,0,1.82,0.36,0.35,-0.24,1.78,0.06],[1,0,0,0,1.94,0.49,0.15,-0.45,1.89,0.04],[1,0,8,0,1.84,0.33,0.15,-0.28,1.79,0.08],[1,1,0,0,1.95,0.35,0.15,-0.29,1.90,0.08],[1,1,8,0,2.24,0.76,0.25,-0.03,1.41,0.23],[1,2,0,1,1.41,0.67,0.50,-0.16,0.61,0.53],[1,2,8,1,1.36,0.64,0.50,-0.16,0.59,0.51],[1,3,0,1,1.33,0.63,1.00,-0.15,0.57,0.50],[1,3,8,1,1.23,0.58,0.50,-0.03,0.56,0.36],[1,4,0,1,1.28,0.60,0.50,-0.03,0.58,0.38],[1,4,8,1,1.35,0.64,0.50,-0.03,0.62,0.40],[1,5,0,1,1.35,0.63,0.50,0.16,0.84,0.23],[1,5,8,1,1.27,0.60,1.00,0.15,0.79,0.22],[1,6,0,1,1.36,0.64,0.60,-0.03,1.10,0.42],[1,6,8,1,1.38,0.64,0.60,-0.03,1.10,0.42],[1,7,0,1,1.67,0.64,0.25,-0.34,1.62,0.08],[1,7,8,1,1.54,0.63,0.30,-0.25,1.49,0.11],[2,0,0,0,1.55,0.24,1.00,-0.21,0.75,0.01],[2,0,8,0,1.90,0.30,1.00,-0.17,0.95,0.05],[2,1,0,0,1.81,0.31,1.00,0.17,1.28,0.19],[2,1,8,0,1.78,0.29,1.00,-0.16,0.89,0.05],[2,2,0,0,1.84,0.45,0.40,-0.16,1.00,-0.02],[2,2,8,0,1.54,0.36,1.00,-0.03,1.31,0.32],[2,3,0,0,1.63,0.38,1.00,-0.03,1.39,0.34],[2,3,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[2,4,0,0,1.77,0.35,0.35,-0.23,1.73,0.06],[2,4,8,0,1.73,0.29,1.00,-0.15,0.86,0.05],[2,5,0,1,1.37,0.64,1.00,-0.16,0.59,0.51],[2,5,8,1,1.39,0.65,1.00,-0.03,0.63,0.41],[2,6,0,1,1.30,0.61,1.00,0.16,0.81,0.22],[2,6,8,1,1.30,0.61,0.60,-0.03,1.04,0.40],[2,7,0,1,1.34,0.63,1.00,-0.15,0.58,0.50],[2,7,8,1,1.31,0.61,1.00,-0.03,0.59,0.39]];
   function crowdImpOK() { return !G.__boxFans && !GFX.lite && T.has('kit_crowd0_c') && T.has('kit_crowd0_n') && T.has('kit_crowd1_c') && T.has('kit_crowd2_c'); }
-  function crowdImpMat(p) {
-    const MI = MATS.crowdImp || (MATS.crowdImp = []);
-    if (MI[p]) return MI[p];
+  // (stand: the seated crowd on the kit stands, drawn to U_CROWDN metres and collapsed past it, where the
+  // painted rows take over, crowdCardMat; a few metres of overlap, picked per person by its phase)
+  const U_CROWDN = { value: 140 };
+  F1.crowdN = U_CROWDN; // (tools and A/B tests: 0 shows the painted rows everywhere)
+  function crowdImpMat(p, stand) {
+    const MI = MATS.crowdImp || (MATS.crowdImp = []), ki = p + (stand ? 3 : 0);
+    if (MI[ki]) return MI[ki];
     const m = std({ map: T.photo('kit_crowd' + p + '_c', 1, true), roughness: 0.85, metalness: 0 }), nT = T.photo('kit_crowd' + p + '_n', 1, false);
-    m.userData.patchKey = 'crowdImp';
+    m.userData.patchKey = stand ? 'crowdImpS' : 'crowdImp';
     m.userData.patchExtra = sh => {
-      sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.impN = { value: nT };
-      sh.vertexShader = 'uniform float uFanT; attribute vec4 impA; attribute vec2 impB; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM;\n' + sh.vertexShader
+      sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.impN = { value: nT }; sh.uniforms.uCrowdN = U_CROWDN;
+      sh.vertexShader = (stand ? '#define IMP_STAND\nuniform float uCrowdN;\n' : '') + 'uniform float uFanT; attribute vec4 impA; attribute vec2 impB; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', [
           '#include <beginnormal_vertex>',
           '  vec2 impD = cameraPosition.xz - position.xz; impD = dot(impD, impD) > 1e-6 ? normalize(impD) : vec2(0.0, 1.0);',
           '  objectNormal = vec3(impD.x, 0.0, impD.y);'].join('\n'))
         .replace('#include <begin_vertex>', [
           '#include <begin_vertex>',
-          '  { float s = abs(impA.w), mr = impA.w < 0.0 ? -1.0 : 1.0; vec3 R = vec3(impD.y, 0.0, -impD.x);',
-          '    transformed = position + R * (impA.x * s) + vec3(0.0, impA.y * s, 0.0);',
+          '  { float s = abs(impA.w), mr = impA.w < 0.0 ? -1.0 : 1.0; vec3 R = vec3(impD.y, 0.0, -impD.x), impX = vec3(impA.x);',
+          '#ifdef IMP_STAND',
+          // (a seated person's cell is wide for the legs seen from the side; seen from the front or back the
+          // person fills under half of it: the quad is cropped to the view, which halves the overdraw in a full stand)
+          '    impX *= mix(0.5, 1.0, abs(impD.y * sin(impA.z) - impD.x * cos(impA.z)));',
+          '#endif',
+          '    transformed = position + R * (impX.x * s) + vec3(0.0, impA.y * s, 0.0);',
           '    vec2 f = vec2(sin(impA.z), cos(impA.z));',
           '    float a = mod(floor(atan(impD.y * f.x - impD.x * f.y, impD.x * f.x + impD.y * f.y) / 0.785398 + 0.5) + 8.0, 8.0);',
           '    if (mr < 0.0) a = mod(8.0 - a, 8.0);',
-          '    float u = 0.5 + impA.x / 1.2; if (mr < 0.0) u = 1.0 - u;',
+          '    float u = 0.5 + impX.x / 1.2; if (mr < 0.0) u = 1.0 - u;',
           '    vImpUv = vec2((impB.x + a + u) / 16.0, (7.0 - impB.y + (impA.y + 0.03) / 2.4) / 8.0);',
           '#ifdef USE_MAP',
           '    vMapUv = vImpUv;',
@@ -7804,7 +7843,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '    vImpR = R; vImpF = objectNormal; vImpM = mr;',
           '    float ph = uv.x * 6.2832, fh = min(uv.y, 1.0), beh = fract(uv.x * 13.7);',
           '    transformed.xz += vec2(sin(uFanT * 1.2 + ph), cos(uFanT * 0.9 + ph * 1.7)) * 0.035 * fh;',
-          '    transformed.y += beh > 0.8 ? max(0.0, sin(uFanT * 6.5 + ph * 3.0)) * 0.11 : 0.0; }'].join('\n'));
+          '    transformed.y += beh > 0.8 ? max(0.0, sin(uFanT * 6.5 + ph * 3.0)) * 0.11 : 0.0;',
+          '#ifdef IMP_STAND',
+          '    if (length((modelViewMatrix * vec4(position, 1.0)).xyz) > uCrowdN + fract(uv.x * 7.31) * 6.0) transformed = position;',
+          '#endif',
+          '  }'].join('\n'));
       sh.fragmentShader = 'uniform sampler2D impN; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM; vec4 impNs;\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '  impNs = texture2D(impN, vImpUv);',
@@ -7817,7 +7860,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '    vec3 wn = normalize(vImpR * nq.x + vec3(0.0, nq.y, 0.0) + vImpF * sqrt(max(0.0, 1.0 - dot(nq, nq))));',
           '    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }'].join('\n'));
     };
-    return (MI[p] = m);
+    return (MI[ki] = m);
+  }
+  // the painted crowd rows of the kit stands where the seated people are drawn: only past U_CROWDN metres
+  function crowdCardMat(v) {
+    const MC = MATS.crowdCard || (MATS.crowdCard = []);
+    if (MC[v]) return MC[v];
+    const m = std({ map: T.crowd(v), roughness: 0.9 });
+    m.userData.patchKey = 'crowdCard';
+    m.userData.patchExtra = sh => {
+      sh.uniforms.uCrowdN = U_CROWDN;
+      sh.fragmentShader = 'uniform float uCrowdN;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (length(vViewPosition) < uCrowdN) discard;');
+    };
+    return (MC[v] = m);
   }
   // a set of impostor people, one geometry a page: o.put(fid, x, y, z, yaw, scale, mirror, phase), then
   // o.flush(add, far) adds a mesh a page (its bounds widened by a person's height; not cut into tiles)
@@ -7828,7 +7883,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const F = CROWD_FIG[fid], L = P[F[0]], hw = F[5] + 0.04, top = F[4] + 0.06;
         for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir ? -s : s, F[2], F[1]);
       },
-      flush(add, far) {
+      flush(add, far, stand) {
         for (let p = 0; p < 3; p++) {
           const L = P[p], n = L.length / 11;
           if (!n) continue;
@@ -7847,7 +7902,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('impA', new THREE.BufferAttribute(iA, 4)); g.setAttribute('impB', new THREE.BufferAttribute(iB, 2));
           g.setIndex(new THREE.BufferAttribute(idx, 1));
           g.computeBoundingSphere(); g.boundingSphere.radius += 2.6;
-          const mesh = add(g, crowdImpMat(p), { cast: false, far });
+          const mesh = add(g, crowdImpMat(p, stand), { cast: false, far });
           if (mesh) { mesh.userData.noSplit = true; mesh.userData.noProxy = true; }
           L.length = 0;
         }
@@ -7858,6 +7913,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // two flag holders, 17 and 18: their own flag is in the picture)
   const CROWD_STAND = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3]), CROWD_FLAG = [14, 16, 15, 40, 15, 40];
   const CROWD_CUM = (() => { let t = 0; const c = CROWD_STAND.map(i => (t += CROWD_FIG[i][6])); return c.map(v => v / t); })();
+  const CROWD_SEAT = CROWD_FIG.map((F, i) => i).filter(i => CROWD_FIG[i][3]);
+  // (seated pick weights of their own: in a full stand the orange and mustard shirts of 20, 29, 42 and 43
+  // read as one colour block at the default weights; real stands are mostly dark, white, grey and red)
+  const CROWD_SEATW = { 20: 0.3, 21: 0.8, 22: 0.6, 23: 0.8, 24: 0.8, 25: 0.7, 26: 0.6, 27: 1, 28: 0.7, 29: 0.3, 30: 0.15, 31: 0.15, 42: 0.35, 43: 0.3, 44: 1, 45: 0.7, 46: 1.2, 47: 1 };
+  const CROWD_SCUM = (() => { let t = 0; const c = CROWD_SEAT.map(i => (t += CROWD_SEATW[i] != null ? CROWD_SEATW[i] : CROWD_FIG[i][6])); return c.map(v => v / t); })();
+  const crowdSeatPick = u => { for (let k = 0; k < CROWD_SCUM.length; k++) if (u < CROWD_SCUM[k]) return CROWD_SEAT[k]; return CROWD_SEAT[CROWD_SEAT.length - 1]; };
   const crowdPick = u => { for (let k = 0; k < CROWD_CUM.length; k++) if (u < CROWD_CUM[k]) return CROWD_STAND[k]; return CROWD_STAND[CROWD_STAND.length - 1]; };
   function* buildFansG(tr, W2, add, venue) {
     const N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 131 + 17);
