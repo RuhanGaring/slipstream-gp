@@ -4682,6 +4682,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'trackside';
     buildTrackside(tr, W2, add, venue, root);
     kitProps(root, tr, W2, venue);
+    buildFolk(tr, W2, add, venue);
+    buildBirds(tr, add);
     if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
@@ -4705,6 +4707,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     buildBackdrop(root, W2, tr);
     yield 'tvcams';
     const tvCams = buildTvCams(tr);
+    tr.__spans = [(tr.L - 205 + tr.L) % tr.L, 4].concat(tr.bridges || []); // (what the TV cameras cannot see through: sight)
     if (water) water.userData.noSplit = true;
     yield 'partition';
     yield* partitionG(root);
@@ -6571,7 +6574,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the tall ones, which glow at night.
   function buildLandmark(tr, kind, add, venue, h) {
     const t0 = performance.now(), N = tr.N, ds = tr.ds, M = h.M, rl = U.rng((tr.def.seed || 3) * 131 + 7);
-    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : 22;
+    const back = kind === 'castle' ? [260, 380] : kind === 'mast' ? [90, 150] : kind === 'hangar' ? [80, 130] : kind === 'hamlet' ? [190, 260, 340] : [70, 120], need = kind === 'hotel' ? 34 : kind === 'castle' ? 50 : kind === 'hangar' ? 46 : kind === 'hamlet' ? 62 : 22;
     // the end of the longest straight: where the cars brake hardest, and where the crowd looks
     let run = 0, best = 0, iEnd = 0;
     for (let i = 0; i < 2 * N; i++) { if (Math.abs(tr.kap[i % N]) < 1 / 400) { run += ds; if (run > best) { best = run; iEnd = i % N; } } else run = 0; }
@@ -6585,7 +6588,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const y = Tracks.groundAt(tr, x, z);
       let gap = Math.abs(i - iEnd); gap = Math.min(gap, N - gap) * ds;
       const slow = Math.abs(tr.kap[i]) > 1 / 60 ? 150 : 0;
-      const score = kind === 'castle' || kind === 'mast' ? y * 4 - gap * 0.02 + rl() * 20 : -Math.max(0, gap - 150) + slow + rl() * 60;
+      const score = kind === 'castle' || kind === 'mast' ? y * 4 - gap * 0.02 + rl() * 20 : kind === 'hamlet' ? -y * 2 + rl() * 80 : -Math.max(0, gap - 150) + slow + rl() * 60;
       cand.push({ i, x, z, y, score });
     }
     if (!cand.length) return;
@@ -6650,6 +6653,50 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       P(cyl(0.6, 1, 8), 0, H + 4, 0, 0.35, 8, 0.35, '#f2f2ee');
       lamps.add(box, mat(0, H * 0.5, 0, 0, 1.2, 0.6, 1.2));
       top = H + 8;
+    } else if (kind === 'hangar') {
+      // the old airfield's buildings (2026-12-18, alive judges: "an airfield circuit with no hangars, no
+      // control tower, no windsock"; Silverstone and Snetterton keep theirs): two hangars side by side on a
+      // concrete apron, arched roofs of corrugated sheet, doors to the apron; the control tower beside them,
+      // its glazed cab on a two-storey block; a windsock on its mast
+      P(box, 0, -1.25, 8, 120, 3, 74, '#8e8d87'); // (3 m deep: it shows where the ground dips, the turf covers it where it rises)
+      const sheet = ['#7d8a86', '#8b8f8a', '#6f7b7c'][Math.floor(rl() * 3)];
+      for (const hx of [-27, 27]) {
+        const Wd = 44, Ln = 36, h0 = 7, r = Wd / 2;
+        P(box, hx, h0 / 2, 0, Wd, h0, Ln, sheet);
+        for (let a2 = 0; a2 < 10; a2++) { const ang = -1.2 + (a2 + 0.5) * 2.4 / 10, seg = r * 2.4 / 10 + 0.3; B.add(box, mat(hx + Math.sin(ang) * r * 0.98, h0 + (Math.cos(ang) - Math.cos(1.2)) * r * 0.55, 0, 0, seg, 0.4, Ln + 0.4, 0, -Math.atan(Math.tan(ang) * 0.55)), col(sheet)); }
+        for (const ez of [-1, 1]) { P(box, hx, h0 * 0.62, ez * (Ln / 2 + 0.05), Wd * 0.86, h0 * 1.24, 0.2, '#5d6468'); P(box, hx, h0 * 1.3, ez * (Ln / 2 + 0.1), Wd * 0.9, 0.5, 0.2, '#e8e6df'); }
+      }
+      // the tower, by the apron's end
+      P(box, 66, 5, 14, 12, 10, 12, '#e6e3da'); P(box, 66, 10.1, 14, 13, 0.3, 13, '#bdbab2');
+      P(box, 66, 12.2, 14, 10, 4, 10, '#2e3d4c'); P(box, 66, 14.5, 14, 11.6, 0.6, 11.6, '#f1f1ec');
+      P(cyl(1, 1, 6), 66, 18, 14, 0.12, 6, 0.12, '#d9d9d4');
+      // the windsock
+      P(cyl(1, 1, 6), 64, 4, 34, 0.09, 8, 0.09, '#e9e9e4');
+      B.add(new THREE.ConeGeometry(0.45, 2.6, 10, 1, true), mat(64 + 1.3, 7.6, 34, 0, 1, 1, 1, 0, -Math.PI / 2 - 0.25), col('#ff6a14'));
+      top = 0;
+    } else if (kind === 'hamlet') {
+      // a village by the circuit (2026-12-18, alive judges: "nothing beyond the fence, every overview empty to the
+      // horizon"; the real venues sit by Biassono, Silverstone village, Francorchamps): two streets crossing, houses
+      // either side in the region's walls and roofs (TOWN_PAL), a church on the corner; each on its own ground
+      const C = TOWN_PAL[townReg(tr.def.look || '', tr.def.look === 'rimal')], pk = a => a[Math.floor(rl() * a.length)];
+      const pyr = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); pyr.rotateY(Math.PI / 4); pyr.translate(0, 0.5, 0);
+      const cr = Math.cos(ry), sr = Math.sin(ry);
+      const yAt = (lx, lz) => Tracks.groundAt(tr, x + lx * cr + lz * sr, z - lx * sr + lz * cr) - y;
+      const house = (lx, lz, rot) => {
+        const w = 7 + rl() * 4, d = 8 + rl() * 3, fl = rl() < 0.25 ? 3 : 2, H = fl * 2.9, gy = yAt(lx, lz) - 0.3;
+        P(box, lx, gy + H / 2, lz, w, H, d, pk(C.wall), rot);
+        if (rl() < C.flat) P(box, lx, gy + H + 0.25, lz, w + 0.3, 0.5, d + 0.3, pk(C.roof), rot);
+        else B.add(pyr, mat(lx, gy + H, lz, rot, w + 0.8, 2.6 + rl() * 1.4, d + 0.8), col(pk(C.roof)));
+      };
+      for (let q = -6; q <= 6; q++) for (const sd of [-1, 1]) if (rl() < 0.85 && Math.abs(q) > 0) house(q * 12.5 + (rl() - 0.5) * 2, sd * (10 + rl() * 2), 0);
+      for (let q = 1; q <= 4; q++) for (const sd of [-1, 1]) if (rl() < 0.8) house(sd * (10 + rl() * 2), (rl() < 0.5 ? -1 : 1) * q * 12.5, Math.PI / 2);
+      // the church: a nave and a tower with its spire
+      { const gy = yAt(-14, -14) - 0.3; P(box, -16, gy + 4.5, -16, 9, 9, 18, pk(C.wall)); B.add(pyr, mat(-16, gy + 9, -16, 0, 9.6, 4.5, 18.6), col(pk(C.roof)));
+        P(box, -16, gy + 9, -27, 5, 18, 5, pk(C.wall)); B.add(pyr, mat(-16, gy + 18, -27, 0, 5.4, 9, 5.4), col(C.flat > 0.9 ? pk(C.wall) : '#3d4046')); }
+      // the streets: dark strips on the ground, one piece every 12 m so they follow it
+      for (let q = -7; q <= 7; q++) P(box, q * 12.5, yAt(q * 12.5, 0) - 0.12, 0, 12.8, 0.4, 6, '#45474a');
+      for (let q = -4; q <= 4; q++) if (q) P(box, 0, yAt(0, q * 12.5) - 0.12, q * 12.5, 6, 0.4, 12.8, '#45474a');
+      top = 0;
     } else if (kind === 'castle') {
       // (set 260 to 380 m back, was 120 to 180: that close it loomed over the circuit like a stage set,
       // 2026-12-12 judges; the Nurburg stands a kilometre off on its hill)
@@ -6682,9 +6729,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (one mesh in the scenery's own frame, as the rest: the group's placement baked in)
     const meshes = [];
     for (const m of g.children) { m.geometry.applyMatrix4(m.matrixWorld); const o = add(m.geometry, m.material, { cast: m.castShadow }); if (o) { o.userData.landmark = 1; meshes.push(o); } }
-    const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : 12;
+    const R = kind === 'hotel' ? 40 : kind === 'castle' ? 48 : kind === 'hangar' ? 62 : kind === 'hamlet' ? 92 : 12;
     venue.push({ x, y: z, w: R * 2, d: R * 2, h: top || 30, r: R + 6 });
     tr.__landmark = { kind, x, z, y, top: top || (kind === 'castle' ? 52 : 0), ms: +(performance.now() - t0).toFixed(2), tris: meshes.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0) };
+    if (kind === 'hangar') tr.__hangar = tr.__landmark;
+    if (kind === 'hamlet') tr.__hamlet = tr.__landmark;
   }
   // the corners, each with its kind, as the study sorts them: hairpin (under 35 m radius), slow
   // (under 80), medium, fast (over 220); a chicane is two bends the opposite way within 95 m; a
@@ -8236,7 +8285,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const pS = tr.pit.side > 0 ? 1 : 0;
     // (impostor people where the pages are loaded: crowdImps; the same random draws either way, so the
     // crowd stands where it stood, the shirt draw picking the person and the cap draw the mirroring)
-    const IMP = crowdImpOK() ? crowdImps() : null;
+    const IMP = crowdImpOK() ? crowdImps() : null, rb = U.rng((tr.def.seed || 5) * 389 + 5);
     const flagAt = (m, ph, fl, h) => { const parts = []; for (let b = 0; b < 3; b++) { const g = flagCloth.clone(); g.scale(0.8 / 3, 0.8, 1); g.translate(b * 0.8 / 3, 0, 0); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = 2 + p.getX(q) / 0.8; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(h[0] + 0.02, h[1] + 0.95 - 0.25, h[2]); g.applyMatrix4(m); parts.push([g, col(fl[b])]); } return parts; };
     const sfen = new Acc(), swire = new Acc(), spost = new Batch(false), spG = new THREE.CylinderGeometry(0.04, 0.04, 1, 4, 1, true);
     let made = 0;
@@ -8244,13 +8293,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       yield 'fans';
       if (Math.abs(c.k) < 1 / 400) continue;
       const oS = c.k > 0 ? 0 : 1, sg = oS ? 1 : -1, R = 1 / Math.abs(c.k);
-      const want = Math.round(U.clamp(140 + 9000 / R, 140, 420));
+      // (2026-12-18: about twice as many, packed nearer the fence: race-day banks stand three to six deep at
+      // the fence, E:/f1/kit/alive/refs; ours were scattered over open grass with gaps between them)
+      const want = G.__aliveOff ? Math.round(U.clamp(140 + 9000 / R, 140, 420)) : Math.round(U.clamp(260 + 16000 / R, 260, 760)); // (__aliveOff: the old crowd, for A/B tests)
       const body = new Batch(true), heads = new Batch(true);
       let n = 0;
       for (let t = 0; t < want * 3 && n < want; t++) {
         const i = c.i + Math.round((rn() * 2 - 1) * ms(75)), k = mod(i, N);
         if (oS === pS && !isNaN(tr.pit.off[k])) continue;
-        const depth = -Math.log(1 - rn() * 0.95) * 4.5; // most at the fence, a few far back
+        const depth = -Math.log(1 - rn() * 0.95) * (G.__aliveOff ? 4.5 : 3.2); // most at the fence, a few far back
         const d = sg * (tr.barr[oS][k] + fenceBack(oS, k) + 0.5 + depth), j0 = (rn() - 0.5) * 1.5, j1 = (rn() - 0.5) * 0.6, x = tr.x[k] + tr.nx[k] * (d + sg * Math.abs(j1)) + tr.tx[k] * j0, z = tr.y[k] + tr.ny[k] * (d + sg * Math.abs(j1)) + tr.ty[k] * j0; // (scattered along the fence and back from it, never in front of it)
         if (W2.water && z < W2.water.y + 3) continue;
         if (!outside(x, z) || !away(x, z)) continue;
@@ -8294,6 +8345,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
               wallRun(sfen, tr, a, i - 1, d, 0, 1.8, 1.6, 1.6, 0);
               for (const y of [1.9, 2.05, 2.2]) wallRun(swire, tr, a, i - 1, k => d(k) + sg * 0.02, y, y + 0.015, 4, 1, 0);
               for (let q = a; q <= i - 1; q += Math.max(1, Math.round(2.5 / ds))) { const k = mod(q, N), x = tr.x[k] + tr.nx[k] * d(k), z = tr.y[k] + tr.ny[k] * d(k); spost.add(spG, mat(x, Tracks.surfZ(tr, k, d(k)) + 1.13, z, 0, 0.7, 2.25, 0.7)); }
+              // the fans' own banners tied to their fence, facing the track: flags and bedsheets in
+              // a nation's or a team's colours, one every 15 m or so (race-day photos of Monza,
+              // Silverstone, Zandvoort; ours had none), moving a little on the crowd's wind clock
+              for (let q = a + 2; q <= i - 3; q += Math.max(2, Math.round((5 + rb() * 9) / ds))) {
+                if (rb() < 0.45 || G.__aliveOff) continue;
+                const k = mod(q, N), dd = d(k) - sg * 0.06, x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd, y = Tracks.surfZ(tr, k, d(k));
+                const FL = FLAGS[Math.floor(rb() * FLAGS.length)], bw = 1.6 + rb() * 1.6, bh = 0.8 + rb() * 0.4, ph = (Math.floor(rb() * 13) + rb() * 0.75) / 13.7, th = Math.atan2(-sg * tr.nx[k], -sg * tr.ny[k]);
+                const bm = new THREE.Matrix4().compose(V(x, y + 0.25 + bh / 2 + rb() * 0.3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, th, (rb() - 0.5) * 0.08)), V(1, 1, 1));
+                const across = rb() < 0.5; // (stripes up and down, or along)
+                for (let b2 = 0; b2 < 3; b2++) { const g = new THREE.BoxGeometry(across ? bw / 3 : bw, across ? bh : bh / 3, 0.02); g.translate(across ? (b2 - 1) * bw / 3 : 0, across ? 0 : (1 - b2) * bh / 3, 0); body.add(tagged(g, ph), bm, col(FL[b2])); }
+              }
             }
             a = -1;
           }
@@ -8391,6 +8453,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             venue.push({ x: x0, y: z0, w: 5.5, d: 1.6, h: 2.4, r: 3.5 });
           }
           groups++;
+          (tr.__vill || (tr.__vill = [])).push({ k, d, along0, nT, sz, sg }); // (its people: buildFolk)
         }
       }
       // (the recovery cranes stand by the marshal posts: marshalLayout)
@@ -8605,7 +8668,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (ok) cand.push([i, x, z]);
       }
       const LMK = landmarkOf(tr);
+      if (tr.def && tr.def.id === 'kestrel' && !G.__aliveOff) buildLandmark(tr, 'hangar', add, venue, { at, clear, away, ry0, pS, M }); // (the old airfield's hangars and tower)
       if (LMK !== 'wheel') buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
+      if (!G.__aliveOff && !GFX.lite) buildLandmark(tr, 'hamlet', add, venue, { at, clear, away, ry0, pS, M }); // (a village in view of the lap)
       else if (cand.length) {
         const [i, x, z] = cand[Math.floor(rn() * cand.length)], y = Tracks.groundAt(tr, x, z), R = 20, HUB = 23.5;
         const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry0(i);
@@ -9005,6 +9070,92 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const f = yield* F1.R3Forest.buildG(root, tr, Object.assign({ renderer, seed: id.length * 97 + 13 }, FO, { height: timed(height, 'h'), density: timed(density, 'd'), shade: timed(shade, 's'), extent: { cx: bd.cx, cz: bd.cz, r: ER }, air: { d: gd.mat.uniforms.uHazeD.value, h: gd.mat.uniforms.uHazeH.value, base: gd.mat.uniforms.uBase.value, tint: gd.mat.uniforms.uTint.value } }));
     if (f) { f.ext = ER; f.ms = Math.round(performance.now() - t0); f.tMask = tMask; f.tH = Math.round(tm.h); f.tD = Math.round(tm.d); f.tS = Math.round(tm.s); f.mask = !!mask; F1.R3S.patchTree(f.group); }
   }
+  // Towns and villages on the land round the venue (2026-12-18, the "alive" judge rounds): every real
+  // circuit has a town or villages in sight past its fences (Monza's town and villas, the villages round
+  // Silverstone and Spa, Sakhir's compounds and Manama's towers); ours had empty country to the horizon.
+  // Clusters of houses with pitched roofs, blocks of flats at the middle of the bigger ones, a church
+  // tower or a water tower, sheds at the edge; on the backdrop ring's flatter low ground from 0.9 to
+  // about 4 km out, in the region's colours. Boxes and roof prisms in vertex colour, one draw, no
+  // shadows, in the haze like the hills. None on the lite presets or in a town (it has its own).
+  const TOWN_PAL = {   // walls, roofs, flat roofs (a dry country builds flat), what share of roofs are flat
+    warm: { wall: ['#d9c7a2', '#e6d8bb', '#cdb07e', '#efe7d6', '#c99b6a', '#e2cfa8'], roof: ['#a5532f', '#b8643a', '#9a4a2c', '#b4704a'], flat: 0.15 },
+    north: { wall: ['#8a4b3a', '#9b5b44', '#7b4636', '#d8d2c4', '#b9a58a'], roof: ['#4a4d52', '#55504c', '#3d3f44', '#6b4436'], flat: 0.1 },
+    alpine: { wall: ['#ece6d8', '#e2dccb', '#d6cbb1', '#cfc6b6', '#b98d62'], roof: ['#3d3a38', '#8d3b2c', '#4b4743', '#6a3a2c'], flat: 0.05 },
+    desert: { wall: ['#d8c4a0', '#e4d6b8', '#cbb38a', '#efe6d2', '#bfa27a'], roof: ['#d8c4a0', '#e4d6b8'], flat: 1 },
+    prairie: { wall: ['#e8e6e0', '#cfcac0', '#b9b2a4', '#9fa3a6', '#d9cdb5'], roof: ['#5a524a', '#6b6258', '#4a4a4c', '#7a6a58'], flat: 0.3 },
+    japan: { wall: ['#d9d6cf', '#c9c6bf', '#b3b0a8', '#e6e3dc'], roof: ['#4b5560', '#3e4650', '#5d646b', '#6b4a3a'], flat: 0.25 },
+  };
+  const townReg = (id, desert) => desert ? 'desert' : id === 'lonestar' ? 'prairie' : id === 'hakone' ? 'japan' : id === 'nordwald' ? 'alpine' : id === 'kestrel' ? 'north' : 'warm';
+  function distantTowns(id, bd, pos, hh, sea, A, NR, peak, desert, real) {
+    if (GFX.lite || G.__aliveOff || !bd || !bd.tr || (bd.tr.gen2 && bd.tr.gen2.city) || (bd.tr.def && bd.tr.def.style === 'street')) return null;
+    const t0 = performance.now(), Ri = bd.Ri, Ro = bd.Ro, rn = U.rng((id.length * 977 + id.charCodeAt(0) * 31 + ((bd.tr.def && bd.tr.def.seed) || 1) * 7) | 0);
+    // the ring's ground at (theta, rho): its grid, rows at rho = Ri + (Ro - Ri) t^1.35
+    const at = (th, rho) => {
+      const t = Math.pow(U.clamp((rho - Ri) / (Ro - Ri), 0, 1), 1 / 1.35) * (NR - 1), j = Math.min(NR - 2, Math.floor(t)), fj = t - j;
+      const u = ((th / (Math.PI * 2)) % 1 + 1) % 1 * A, i = Math.floor(u) % A, fi = u - Math.floor(u), i2 = (i + 1) % A;
+      const k = [j * A + i, j * A + i2, (j + 1) * A + i, (j + 1) * A + i2];
+      if (k.some(q => sea[q])) return null;
+      const y = (pos[k[0] * 3 + 1] * (1 - fi) + pos[k[1] * 3 + 1] * fi) * (1 - fj) + (pos[k[2] * 3 + 1] * (1 - fi) + pos[k[3] * 3 + 1] * fi) * fj;
+      const h = (hh[k[0]] * (1 - fi) + hh[k[1]] * fi) * (1 - fj) + (hh[k[2]] * (1 - fi) + hh[k[3]] * fi) * fj;
+      return [y, h];
+    };
+    const P = TOWN_PAL;
+    const reg = townReg(id, desert);
+    const C = P[reg], pick = a => a[Math.floor(rn() * a.length)];
+    const B = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1);
+    // a roof prism, its ridge along x, 1 x 1 x 1 (eaves at y 0, ridge at y 1)
+    const prism = (() => { const v = [-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 1, 0, -0.5, 0, -0.5, 0.5, 1, 0, -0.5, 1, 0, 0.5, 0, 0.5, -0.5, 0, 0.5, -0.5, 1, 0, 0.5, 0, 0.5, -0.5, 1, 0, 0.5, 1, 0, -0.5, 0, -0.5, -0.5, 1, 0, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 1, 0];
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.computeVertexNormals(); return g; })();
+    let nB = 0;
+    const house = (x, y, z, ry, w, d, h, flatK) => {
+      const wc = col(pick(C.wall)).multiplyScalar(0.92 + rn() * 0.12);
+      B.add(box, mat(x, y + h / 2 - 0.5, z, ry, w, h + 1, d), wc);
+      if (rn() < flatK) B.add(box, mat(x, y + h + 0.25, z, ry, w + 0.3, 0.5, d + 0.3), wc.clone().multiplyScalar(0.8));
+      else B.add(prism, mat(x, y + h, z, ry, w + 0.6, Math.min(w, d) * 0.42, d + 0.6), col(pick(C.roof)).multiplyScalar(0.9 + rn() * 0.15));
+      nB++;
+    };
+    // a cluster: n buildings round (cx, cz) on a jittered street grid turned by a0, densest in the middle
+    const town = (th0, rho0, n, rad, big) => {
+      const cx = bd.cx + Math.cos(th0) * rho0, cz = bd.cz + Math.sin(th0) * rho0, a0 = rn() * Math.PI, ca = Math.cos(a0), sa = Math.sin(a0);
+      const c0 = at(th0, rho0); if (!c0) return 0;
+      const sp = desert ? 26 : 19, m = Math.ceil(rad / sp); let made = 0;
+      const G0 = (lx, lz) => { const x = cx + ca * lx - sa * lz, z = cz + sa * lx + ca * lz, r2 = Math.hypot(x - bd.cx, z - bd.cz), th = Math.atan2(z - bd.cz, x - bd.cx); if (r2 < Ri + 60) return null; const g = at(th, r2); if (!g || Math.abs(g[1] - c0[1]) > 18 + rad * 0.05) return null; return [x, g[0], z]; };
+      for (let gx = -m; gx <= m && made < n; gx++) for (let gz = -m; gz <= m && made < n; gz++) {
+        const lx = gx * sp + (rn() - 0.5) * 5, lz = gz * sp + (rn() - 0.5) * 5, r = Math.hypot(lx, lz) / rad;
+        if (r > 1 || rn() > 0.95 - r * 0.6) continue;
+        const p = G0(lx, lz); if (!p) continue;
+        const ry = -(a0 + (rn() < 0.15 ? Math.PI / 2 : 0)), core = big && r < 0.35;
+        if (core && rn() < 0.55) { const fl = desert ? 3 + Math.floor(rn() * 4) : 4 + Math.floor(rn() * 4); house(p[0], p[1], p[2], ry, 16 + rn() * 8, 11 + rn() * 5, fl * 3, desert ? 1 : 0.6); }
+        else if (r > 0.8 && rn() < 0.3) { house(p[0], p[1], p[2], ry, 28 + rn() * 20, 18 + rn() * 10, 6 + rn() * 3, desert ? 1 : 0.85); } // (sheds at the edge)
+        else house(p[0], p[1], p[2], ry, 8 + rn() * 5, 7 + rn() * 4, (desert ? 4 : 5) + rn() * 3.5, C.flat);
+        made++;
+      }
+      // the landmark of a town: a church tower or a water tower (a minaret in the desert)
+      if (made > 12) { const p = G0(0, 0) || G0(sp, 0);
+        if (p) { const tc = col(desert ? '#e8dcc0' : reg === 'north' ? '#9a8f7c' : '#d9ccb0'); B.add(box, mat(p[0], p[1] + 13, p[2], 0, desert ? 3 : 5, 26, desert ? 3 : 5), tc);
+          B.add(prism, mat(p[0], p[1] + 26, p[2], 0, desert ? 3 : 5.6, desert ? 5 : 9, desert ? 3 : 5.6), col(desert ? '#e8dcc0' : reg === 'north' ? '#4a4d52' : '#8f4a2c')); nB++; } }
+      // the city's towers, far off in the desert (as Manama's beyond Sakhir)
+      if (big && desert) for (let q = 0; q < 6 + Math.floor(rn() * 6); q++) { const p = G0((rn() - 0.5) * rad * 0.7, (rn() - 0.5) * rad * 0.7); if (!p) continue; const h = 40 + rn() * 90, w = 16 + rn() * 14; B.add(box, mat(p[0], p[1] + h / 2, p[2], -a0, w, h, w * (0.7 + rn() * 0.5)), col(pick(['#c9d3da', '#9fb2bf', '#d8d2c4', '#7f95a6']))); nB++; }
+      return made;
+    };
+    // where: low, gentle ground; a few towns and more villages round the ring, never two close together
+    const spots = [];
+    const want = [[2, 110, 380, true], [2, 60, 260, false], [7, 16, 130, false]];
+    for (const [cnt, n, rad, big] of want) for (let q = 0, tries = 0; q < cnt && tries < 60; tries++) {
+      const th = rn() * Math.PI * 2, rho = Ri + 250 + rad + rn() * (big ? 3200 : 2400), g = at(th, rho);
+      if (!g || g[1] > Math.max(40, peak * 0.18)) continue;
+      const x = Math.cos(th) * rho, z = Math.sin(th) * rho;
+      if (spots.some(s2 => Math.hypot(s2[0] - x, s2[1] - z) < s2[2] + rad + 300)) continue;
+      // (gentle: the ground across the cluster within a few metres per hundred)
+      const g1 = at(th + rad / rho, rho), g2 = at(th, rho + rad); if (!g1 || !g2 || Math.abs(g1[1] - g[1]) > rad * 0.08 + 6 || Math.abs(g2[1] - g[1]) > rad * 0.08 + 6) continue;
+      spots.push([x, z, rad]); town(th, rho, n, rad, big); q++;
+    }
+    if (!B.parts.length) return null;
+    const m = new THREE.Mesh(B.geo(), MATS.townFar || (MATS.townFar = std({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide })));
+    m.castShadow = false; m.receiveShadow = false; m.userData.noSplit = true; m.userData.cat = 'towns';
+    bd.tr.__towns = { buildings: nB, towns: spots.length, ms: Math.round(performance.now() - t0) }; // (for the test tools)
+    return m;
+  }
   const backdropFor = (id, root) => runGen(backdropForG(id, root));
   function* backdropForG(id, root) {
     const L = LOOKS[id] || LOOKS.kestrel, bd = root.userData.backdrop;
@@ -9269,6 +9420,7 @@ void main() {
     const hills = new THREE.Group();
     mesh.frustumCulled = true;
     hills.add(mesh);
+    { const tw = distantTowns(id, bd, pos, hh, sea, A, NR, peak, desert, real); if (tw) hills.add(tw); }
     root.add(hills);
     root.userData.backdropMesh = hills;
     bd.grid = { pos, A, NR, mat: m, geo: g, id };   // (for the forests on the ranges, forestG)
@@ -9317,6 +9469,163 @@ void main() {
       far.frustumCulled = false;
       root.updateMatrixWorld(true);
     }
+  }
+
+  // ---------- people about the venue (2026-12-18, the "alive" judge rounds) ----------
+  // A race day's paddock and fan villages are full of people on the move: team staff, guests and
+  // media walking the paddock street between the garages and the hospitality units, small groups
+  // talking by the units, engineers on the pit wall stands, fans strolling past the gazebos and
+  // queueing at the counters (photographs of Silverstone's and Austin's paddocks and pit lane on
+  // race day, E:/f1/kit/alive/refs). Ours had the cars, the crews and the crowd at the fences, and
+  // an empty paddock. The crowd's impostor people (crowdImps); walkers go back and forth along a
+  // short path in the vertex shader (crowdWalkMat: impW = the path's vector, a phase and its rate),
+  // turning round at its ends. A few hundred quads, six draws at most; none on the lite presets.
+  function crowdWalkMat(p) {
+    const MW = MATS.crowdWalk || (MATS.crowdWalk = []);
+    if (MW[p]) return MW[p];
+    const base = crowdImpMat(p), pe = base.userData.patchExtra, m = std({ map: base.map, roughness: 0.85, metalness: 0 });
+    m.userData.patchKey = 'crowdWalk';
+    m.userData.patchExtra = sh => {
+      pe(sh);
+      sh.vertexShader = sh.vertexShader.replace('attribute vec4 impA;', 'attribute vec4 impA; attribute vec4 impW;')
+        .replace('#include <beginnormal_vertex>', ['vec3 wP = position; float wYaw = impA.z;',
+          '{ float u = fract(uFanT * impW.w + impW.z), s = u < 0.5 ? u * 2.0 : 2.0 - u * 2.0;',
+          '  wP.xz += impW.xy * (s - 0.5); if (u >= 0.5) wYaw += 3.14159265;',
+          '  wP.y += abs(sin(uFanT * 5.8 + impW.z * 40.0)) * 0.03; }',
+          '#include <beginnormal_vertex>'].join('\n'))
+        .replace('cameraPosition.xz - position.xz', 'cameraPosition.xz - wP.xz')
+        .replace('transformed = position + R', 'transformed = wP + R')
+        .replace('vec2 f = vec2(sin(impA.z), cos(impA.z));', 'vec2 f = vec2(sin(wYaw), cos(wYaw));');
+    };
+    return (MW[p] = m);
+  }
+  // birds over the circuit (2026-12-18, alive judges: "the air is dead"): two or three loose flocks wheeling
+  // 25 to 70 m up and a pair of kites circling high, each bird two wing triangles flapping in the vertex
+  // shader on the wind clock; one mesh, one draw, no shadows; off on the lite presets and at night
+  function buildBirds(tr, add) {
+    if (GFX.lite || G.__aliveOff) return 0;
+    const rn = U.rng((tr.def.seed || 5) * 977 + 41), N = tr.N, pos = [], aO = [], aC = [], aL = [], idx = [];
+    const bird = (cx, cy, cz, ox, oy, oz, ph, R, w, span) => {
+      const b = pos.length / 3;
+      for (const [lx, ly, lz] of [[0, 0, 0.18], [-span / 2, 0.05, -0.12], [span / 2, 0.05, -0.12], [0, 0, -0.32]]) { pos.push(cx, cy, cz); aO.push(ox, oy, oz, ph); aC.push(R, w); aL.push(lx, ly, lz); }
+      idx.push(b + 1, b, b + 3, b, b + 2, b + 3);
+    };
+    let nB = 0, maxR = 0;
+    const nF = 2 + Math.floor(rn() * 2);
+    for (let f = 0; f <= nF; f++) {
+      const i = Math.floor(rn() * N), side = rn() < 0.5 ? -1 : 1, d = side * (60 + rn() * 160);
+      const cx = tr.x[i] + tr.nx[i] * d, cz = tr.y[i] + tr.ny[i] * d, kite = f === nF;
+      const cy = Tracks.groundAt(tr, cx, cz) + (kite ? 70 + rn() * 40 : 25 + rn() * 45), R = kite ? 40 + rn() * 30 : 25 + rn() * 50;
+      const w = (rn() < 0.5 ? -1 : 1) * (kite ? 0.08 + rn() * 0.04 : 0.16 + rn() * 0.12), n = kite ? 2 : 7 + Math.floor(rn() * 9), ph0 = rn() * 6.283;
+      for (let q = 0; q < n; q++) {
+        const sp = kite ? 1.5 : 0.7 + rn() * 0.25;
+        bird(cx, cy, cz, (rn() - 0.5) * (kite ? 30 : 9), (rn() - 0.5) * (kite ? 12 : 4), (rn() - 0.5) * (kite ? 30 : 9), ph0 + (kite ? q * 3.1 : rn() * 0.5), R, w, sp);
+        nB++;
+      }
+      maxR = Math.max(maxR, R + 30);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((v, k) => k % 3 === 1 ? 1 : 0), 3));
+    g.setAttribute('aO', new THREE.Float32BufferAttribute(aO, 4)); g.setAttribute('aC', new THREE.Float32BufferAttribute(aC, 2)); g.setAttribute('aL', new THREE.Float32BufferAttribute(aL, 3));
+    g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += maxR + 20;
+    const m = MATS.birds || (MATS.birds = (() => {
+      const q = std({ color: '#2c2b2a', roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+      q.userData.patchKey = 'birds';
+      q.userData.patchExtra = sh => {
+        sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.uBirdSun = F1.R3S.U.uSunOnly;
+        sh.vertexShader = 'uniform float uFanT; uniform vec3 uBirdSun; attribute vec4 aO; attribute vec2 aC; attribute vec3 aL;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
+          'float bA = uFanT * aC.y + aO.w;',
+          'vec3 bC = position + vec3(cos(bA) * aC.x, sin(uFanT * 0.37 + aO.w * 2.0) * 3.0, sin(bA) * aC.x) + aO.xyz;',
+          'vec2 bD = vec2(-sin(bA), cos(bA)) * sign(aC.y), bS = vec2(bD.y, -bD.x);',
+          'float bF = sin(uFanT * (abs(aC.y) < 0.13 ? 1.3 : 11.0) + aO.w * 7.0) * abs(aL.x) * 0.55;',
+          'vec3 transformed = bC + vec3(bS.x * aL.x + bD.x * aL.z, aL.y + bF, bS.y * aL.x + bD.y * aL.z);',
+          'if (dot(uBirdSun, vec3(0.3, 0.6, 0.1)) < 0.08) transformed = bC; // (roosting by night, the sun gone: the triangles collapse)'].join('\n'));
+      };
+      return q;
+    })());
+    const o = add(g, m, { cast: false, far: 1200 });
+    if (o) { o.userData.noSplit = true; o.userData.noProxy = true; o.userData.birds = 1; }
+    tr.__birds = nB;
+    return nB;
+  }
+  function buildFolk(tr, W2, add, venue) {
+    const vill = tr.__vill || []; delete tr.__vill;
+    if (!crowdImpOK() || GFX.lite || G.__noFolk || G.__aliveOff) { tr.__folk = { off: !crowdImpOK() ? 'imp' : GFX.lite ? 'lite' : 'flag' }; return 0; }
+    const t0 = performance.now(), N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 733 + 29), pit = tr.pit;
+    const FIG = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3] && i !== 17 && i !== 18 && !CROWD_FLAG.includes(i) && CROWD_FIG[i][4] > 1.5);
+    const fig = () => FIG[Math.floor(rn() * FIG.length)];
+    // off the lap: clear of every part of the track and its barriers by m metres
+    const inFoot = (x, z) => { for (const f of venue || []) if (Math.abs(f.x - x) < 30 && Math.abs(f.y - z) < 30 && Math.hypot(f.x - x, f.y - z) < Math.min(f.r || 1, f.w && f.d ? Math.max(f.w, f.d) / 2 : 1e9) + 0.4) return true; return false; }; // (the footprint's half side, not its half diagonal: that kept everyone off the back doors and the truck yard)
+    const offLap = (x, z, m) => { if (inFoot(x, z)) return false; let ok = true; tr.hash.near(x, z, 60, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + m) ok = false; }); return ok && !(W2.water && z < W2.water.y + 3); };
+    const still = crowdImps(), P = [[], [], []]; let nW = 0, nS = 0, maxL = 0;
+    const walker = (x, z, ux, uz, len, speed) => {
+      const a = [x - ux * len / 2, z - uz * len / 2], b = [x + ux * len / 2, z + uz * len / 2];
+      if (!offLap(a[0], a[1], 2) || !offLap(b[0], b[1], 2) || !offLap(x, z, 2)) return;
+      const ya = Tracks.groundAt(tr, a[0], a[1]), yb = Tracks.groundAt(tr, b[0], b[1]), y = Tracks.groundAt(tr, x, z);
+      if (Math.abs(ya - yb) > 0.5 || Math.abs(y - (ya + yb) / 2) > 0.3) return;
+      const fid = fig(), F = CROWD_FIG[fid], L = P[F[0]], hw = F[5] + 0.04, top = F[4] + 0.06, s = 0.94 + rn() * 0.12, mir = rn() < 0.5 ? -s : s;
+      const yaw = Math.atan2(ux, uz), ph = (Math.floor(rn() * 13) + rn() * 0.75) / 13.7, wp = rn(), rate = speed / (2 * len);
+      for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y + 0.06, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir, F[2], F[1], ux * len, uz * len, wp, rate);
+      nW++; maxL = Math.max(maxL, len);
+    };
+    const stand = (x, z, yaw) => { if (!offLap(x, z, 1.5)) return; still.put(fig(), x, Tracks.groundAt(tr, x, z) + 0.06, z, yaw, 0.94 + rn() * 0.12, rn() < 0.5, (Math.floor(rn() * 13) + rn() * 0.75) / 13.7); nS++; };
+    // the paddock: the street between the garages' backs and the hospitality units (buildVenue), and the
+    // alley behind the units; engineers at the team stands on the pit wall
+    const garages = W2.decor.filter(it => it.type === 'garage'), f = pit.side > 0 ? -1 : 1;
+    for (const it of garages) {
+      const ch = Math.cos(it.h), sh = Math.sin(it.h), P0 = (lx, lz) => [it.x + ch * lx - sh * lz, it.y + sh * lx + ch * lz];
+      for (let q = 0, n = 6 + Math.floor(rn() * 5); q < n; q++) {
+        const [x, z] = P0((rn() - 0.5) * 16, -f * (it.d / 2 + 2.5 + rn() * 13)), dir = rn() < 0.85 ? 1 : 0;
+        if (dir) walker(x, z, ch, sh, 14 + rn() * 30, 1.1 + rn() * 0.5); else walker(x, z, -sh, ch, 8 + rn() * 6, 1.0 + rn() * 0.4);
+      }
+      // and along the alley between the units and the trucks
+      for (let q = 0, n = 3 + Math.floor(rn() * 3); q < n; q++) { const [x, z] = P0((rn() - 0.5) * 16, -f * (it.d / 2 + 18 + 13 + 0.9 + rn() * 1.6)); walker(x, z, ch, sh, 10 + rn() * 20, 1.0 + rn() * 0.5); }
+      // the truck yard: a crew of two to four at the transporters' tail lifts, and one crossing to the unit
+      { const [gx, gz] = P0((rn() < 0.5 ? -1 : 1) * 3.2, -f * (it.d / 2 + 18 + 13 + 1.6)); for (let q = 0, n = 2 + Math.floor(rn() * 3); q < n; q++) stand(gx + ch * (q - 1) * 0.9, gz + sh * (q - 1) * 0.9, Math.atan2(sh * f, -ch * f) + (rn() - 0.5) * 1.5);
+        const [wx, wz] = P0((rn() - 0.5) * 10, -f * (it.d / 2 + 18 + 13 + 2.4)); walker(wx, wz, -sh, ch, 3, 1.0); }
+      // a group talking in the street, facing each other
+      if (rn() < 0.7) { const [gx, gz] = P0((rn() - 0.5) * 10, -f * (it.d / 2 + 6 + rn() * 8)), n = 2 + Math.floor(rn() * 3);
+        for (let q = 0; q < n; q++) { const a = q / n * 6.283 + rn() * 0.4; stand(gx + Math.cos(a) * 0.7, gz + Math.sin(a) * 0.7, Math.atan2(-Math.cos(a), -Math.sin(a))); } }
+      // two or three by the unit's back door, toward the trucks
+      { const [gx, gz] = P0((rn() - 0.5) * 8, -f * (it.d / 2 + 18 + 13 + 2.2)); for (let q = 0, n = 1 + Math.floor(rn() * 3); q < n; q++) stand(gx + ch * q * 0.8, gz + sh * q * 0.8, Math.atan2(-sh * f, ch * f) + (rn() - 0.5)); }
+      // the pit wall stand: two or three engineers on its deck, facing the track
+      const Lc = Tracks.locate(tr, it.x, it.y, -1), k = Lc.i, wd = pit.wall && pit.wall[k];
+      if (wd === wd && wd != null) {
+        for (let q = 0, n = 2 + Math.floor(rn() * 2); q < n; q++) {
+          const lat = pit.side * (wd + 0.1 + 0.3 + 0.85 + 0.35), [px, pz] = Tracks.pointAt(tr, Lc.s + (q - (n - 1) / 2) * 1.6 + (rn() - 0.5) * 0.4, lat), py = Tracks.surfZ(tr, k, lat) + 1.3;
+          still.put(fig(), px, py, pz, Math.atan2(-pit.side * tr.nx[k], -pit.side * tr.ny[k]), 0.95 + rn() * 0.1, rn() < 0.5, (Math.floor(rn() * 13) + rn() * 0.75) / 13.7); nS++;
+        }
+      }
+    }
+    // the fan villages (buildTrackside): strollers along the row of gazebos, a queue at a counter
+    for (const v of vill) {
+      const { k, d, along0, nT, sz, sg } = v, at = (dd, l) => [tr.x[k] + tr.nx[k] * dd + tr.tx[k] * l, tr.y[k] + tr.ny[k] * dd + tr.ty[k] * l];
+      const span = nT * (sz + 1.2) + 10;
+      for (let q = 0, n = 6 + Math.floor(rn() * 6); q < n; q++) { const [x, z] = at(d - sg * (sz / 2 + 1.5 + rn() * 4), along0 + (rn() - 0.5) * span * 0.6); walker(x, z, tr.tx[k], tr.ty[k], span * (0.5 + rn() * 0.5), 0.9 + rn() * 0.5); }
+      for (let q = 0, n = 2 + Math.floor(rn() * 3); q < n; q++) { const [x, z] = at(d - sg * (sz / 2 + 0.9 + q * 0.75), along0 + (rn() - 0.5) * (nT - 1) * (sz + 1.2)); stand(x, z, Math.atan2(sg * tr.nx[k], sg * tr.ny[k])); }
+    }
+    still.flush(add, 260);
+    for (let p = 0; p < 3; p++) {
+      const L = P[p], n = L.length / 15; if (!n) continue;
+      const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), iA = new Float32Array(n * 4), iB = new Float32Array(n * 2), iW = new Float32Array(n * 4), nrm = new Int8Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        const o = v * 15;
+        pos.set([L[o], L[o + 1], L[o + 2]], v * 3); uv.set([L[o + 3], L[o + 4]], v * 2); iA.set([L[o + 5], L[o + 6], L[o + 7], L[o + 8]], v * 4);
+        iB.set([L[o + 9], L[o + 10]], v * 2); iW.set([L[o + 11], L[o + 12], L[o + 13], L[o + 14]], v * 4); nrm[v * 3 + 1] = 127;
+      }
+      const q = n / 4, idx = n > 65535 ? new Uint32Array(q * 6) : new Uint16Array(q * 6);
+      for (let j = 0; j < q; j++) { const b = j * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], j * 6); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('impA', new THREE.BufferAttribute(iA, 4)); g.setAttribute('impB', new THREE.BufferAttribute(iB, 2)); g.setAttribute('impW', new THREE.BufferAttribute(iW, 4));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.computeBoundingSphere(); g.boundingSphere.radius += 2.6 + maxL / 2;
+      const mesh = add(g, crowdWalkMat(p), { cast: false, far: 260 });
+      if (mesh) { mesh.userData.noSplit = true; mesh.userData.noProxy = true; }
+    }
+    tr.__folk = { walkers: nW, standing: nS, ms: Math.round(performance.now() - t0) }; // (for the test tools)
+    return nW + nS;
   }
 
   // trackside TV cameras: every ~200 m, outside of the next bend, up on a tower
@@ -9913,6 +10222,17 @@ void main() {
   const LOC = {};
   function sight(c, car) {
     const tr = state.tr;
+    // (nor through a span over the track: the start gantry, the sponsor footbridge before the grid and the
+    // footbridges, tr.__spans, s along the lap; a camera behind one filmed its boards, 2026-12-18)
+    if (tr.__spans && !G.__aliveOff && car.loc && car.loc.s != null) {
+      const L = tr.L, w = d => ((d % L) + L * 1.5) % L - L / 2, dk = w(car.loc.s - c.s), ck = Math.max(0, Math.min(tr.N - 1, car.loc.i | 0));
+      for (const sb of tr.__spans) {
+        const dc = w(sb - c.s);
+        if (dc * dk <= 0 || Math.abs(dc) >= Math.abs(dk) + 3) continue;
+        const t = Math.min(1, dc / dk), yl = c.y + (tr.z[ck] + 0.7 - c.y) * t, rel = yl - tr.z[Math.round(sb / tr.ds) % tr.N];
+        if (rel > 3.6 && rel < 11) return false;
+      }
+    }
     let hint = car.loc && car.loc.i >= 0 ? car.loc.i : -1;
     for (let k = 1; k < 10; k++) {
       const f = k / 10, x = car.x + (c.x - car.x) * f, z = car.y + (c.z - car.y) * f;
@@ -11312,6 +11632,8 @@ void main() {
     }
     return out;
   }
-  F1.R3 = { cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
+  // (a circuit's built scene dropped from the cache, so the next load builds it again: A/B tests of build options)
+  function uncache(id) { const b = state.cache.get(id); if (!b) return false; if (state.root === b.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(b); state.cache.delete(id); return true; }
+  F1.R3 = { uncache, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
