@@ -4570,6 +4570,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const venue = buildVenue(root, tr, W2); tag('venue');
     yield 'trackside';
     buildTrackside(tr, W2, add, venue, root);
+    kitProps(root, tr, W2, venue);
     if (tr.__venueB) { tr.__venueB.done(); delete tr.__venueB; }
     const wheel = tr.__wheel || null; delete tr.__wheel; if (wheel) root.add(wheel);
     tag('trackside');
@@ -6244,6 +6245,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const garages = W2.decor.filter(it => it.type === 'garage');
     const f = pit.side > 0 ? -1 : 1; // local z of the garage face that looks onto the pit lane
     const teamBand = new Batch(true), trucks = new Batch(true), pave = [], bx = new THREE.BoxGeometry(1, 1, 1);
+    const kitTr = (tr.__kitPad = F1.Kit && F1.Kit.use(GFX, 'team_truck', tr) ? [] : null);
     garages.forEach((it, k) => {
       const back = -f * (it.d / 2 + 18 + 6.5), ch = Math.cos(it.h), sh = Math.sin(it.h);
       const x = it.x - sh * back, y = it.y + ch * back, floors = 2 + (k % 3 === 1 ? 1 : 0);
@@ -6259,6 +6261,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const tx = it.x - sh * tb + ch * lat, ty = it.y + ch * tb + sh * lat;
         if (!clear(tx, ty, 16.5, 2.6, it.h, true)) continue;
         const ty0 = Tracks.groundAt(tr, tx, ty);
+        // (the kit's transporter where loaded, js/r3-kit.js: cab forward as the drawn one, its trailer in the team's
+        // colour; merged with the paddock's other props by kitProps)
+        if (kitTr) { kitTr.push({ a: 'team_truck', x: tx, y: ty0, z: ty, h: F1.Kit.heading(ch, sh), c: new THREE.Color(it.team.base) }); foot.push({ x: tx, y: ty, w: 16.5, d: 2.6, h: it.h, r: 8.4, pad: true }); continue; }
         trucks.add(bx, mat(tx - ch * 1.6, ty0 + 2.15, ty - sh * 1.6, -it.h, 13.4, 3.0, 2.55), col(it.team.base));
         trucks.add(bx, mat(tx - ch * 1.6, ty0 + 0.62, ty - sh * 1.6, -it.h, 13.4, 0.18, 2.56), col(it.team.accent));
         trucks.add(bx, mat(tx + ch * 6.6, ty0 + 1.8, ty + sh * 6.6, -it.h, 2.4, 2.9, 2.5), col('#24272c'));
@@ -7486,6 +7491,174 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function kitClutterDone(root, L) {
     if (L) for (const a in L) if (L[a].length) F1.Kit.instances(root, a, L[a], { cell: 120 });
+  }
+  // The kit's small props that real circuits are full of and ours had none of (E:/f1/kit/clutter, clutter_big), merged a
+  // draw per atlas (F1.Kit.merge), seeded by the circuit:
+  //  - the paddock behind the hospitality units: the teams' transporters (buildVenue, the kit's in place of the drawn
+  //    ones), a generator and a few wheelie bins at the backs of some units, a skip at one end of the trucks' line, and
+  //    the drivers' motorhomes parked side by side past the paving with a service van or two at the row's end
+  //  - each end of a service road that stops short (something stands in its way): closed by water-filled barriers or
+  //    concrete blocks across it, a cone or two in front and a no-entry sign
+  //  - a fire point (two extinguishers under a sign) beside most marshal posts, on the post's line behind the barrier
+  // Everything keeps off the track and its barriers, the venue's buildings and vehicles, the stands and each other;
+  // stands on the ground (Tracks.groundAt) and goes into the venue's footprints so the trees and crowd keep off it.
+  // Kit presets only (F1.Kit.use): nothing is drawn in its place on the low ones.
+  function kitProps(root, tr, W2, venue) {
+    const trucks = tr.__kitPad || []; delete tr.__kitPad;
+    const K = F1.Kit;
+    if (!(K && K.use(GFX, null, tr))) return;
+    const ok = a => K.use(GFX, a, tr), N = tr.N, rk = U.rng(circHash(tr) * 41 + 29), M = materials();
+    const hX = (dx, dz) => K.heading(dx, dz), hZ = (dx, dz) => Math.atan2(dx, dz); // (local +X, local +Z toward (dx, dz))
+    const decor = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
+    const polys = decor.filter(it => it.type === 'poly').map(it => it.pts);
+    const inPoly = (x, y, v) => { let c = false; for (let i = 0, j = v.length - 1; i < v.length; j = i++) { if ((v[i][1] > y) !== (v[j][1] > y) && x < (v[j][0] - v[i][0]) * (y - v[i][1]) / (v[j][1] - v[i][1]) + v[i][0]) c = !c; } return c; };
+    // two footprints { x, y, w, d, h (heading, as buildVenue's: local x along (cos h, sin h)) } at least g apart
+    const apart = (A, B, g) => {
+      const ax = [[Math.cos(A.h), Math.sin(A.h)], [-Math.sin(A.h), Math.cos(A.h)]], bx = [[Math.cos(B.h), Math.sin(B.h)], [-Math.sin(B.h), Math.cos(B.h)]], dx = B.x - A.x, dy = B.y - A.y;
+      for (const [ux, uy] of ax.concat(bx)) {
+        const ra = Math.abs(ax[0][0] * ux + ax[0][1] * uy) * A.w / 2 + Math.abs(ax[1][0] * ux + ax[1][1] * uy) * A.d / 2;
+        const rb = Math.abs(bx[0][0] * ux + bx[0][1] * uy) * B.w / 2 + Math.abs(bx[1][0] * ux + bx[1][1] * uy) * B.d / 2;
+        if (Math.abs(dx * ux + dy * uy) > ra + rb + g) return true;
+      }
+      return false;
+    };
+    const mine = [], late = []; // (ours, checked as boxes; into the venue's footprints at the end)
+    // a footprint w (along its +X) by d, its +X along heading hx (K.heading's), free: of the track (its barriers plus m),
+    // the buildings and stands, the venue's footprints (gap g to the paddock's own units and trucks), our own, the
+    // service road where road is set; on land, and on ground level within lev metres
+    const free = (x, z, w, d, hx, m, g, road, lev) => {
+      const F = { x, y: z, w, d, h: -hx }, R = Math.hypot(w, d) / 2;
+      let bad = false;
+      tr.hash.near(x, z, R + 80, j => { if (bad) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.hypot(dx, dz) < tr.hwA[j] + R + 2 || (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < R + 2 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + m + R)) bad = true; });
+      if (bad) return false;
+      for (const it of decor) { if (it.type === 'poly') continue; const q = it.type === 'stand' ? 20 : it.type === 'garage' ? 9 : Math.max(it.w || 20, it.h || 20) * 0.6; if (Math.hypot(it.x - x, it.y - z) < q + R) return false; }
+      for (const f of venue) { if (f.pad && f.w ? !apart(f, F, g) : Math.hypot(f.x - x, f.y - z) < (f.r || 1) + R + g) return false; }
+      for (const f of mine) if (!apart(f, F, g)) return false;
+      const c = Math.cos(hx), s = Math.sin(hx), pts = [[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
+      let lo = 1e9, hi = -1e9;
+      for (const [a, b] of pts) {
+        const px = x + c * a + s * b, pz = z - s * a + c * b;
+        for (const v of polys) if (inPoly(px, pz, v)) return false;
+        if (W2.water && pz < W2.water.y + 4) return false;
+        if (W2.town && W2.town.site.inland && W2.town.site.inland(px, pz) < 4) return false;
+        if (road) for (const sr of W2.service || []) for (const p of sr.pts) if (Math.abs(p[0] - px) < 5 && Math.abs(p[1] - pz) < 5 && Math.hypot(p[0] - px, p[1] - pz) < 2.6) return false;
+        const gy = Tracks.groundAt(tr, px, pz); lo = Math.min(lo, gy); hi = Math.max(hi, gy);
+      }
+      return hi - lo <= lev ? lo : false;
+    };
+    // place asset a (footprint w by d) at x, z if free; y: its lowest corner's ground, a few cm down
+    const put = (L, a, x, z, w, d, hx, o) => {
+      if (!ok(a)) return false;
+      const y = free(x, z, w, d, hx, o.m != null ? o.m : 6, o.g != null ? o.g : 0.6, o.road !== false, o.lev || 0.5);
+      if (y === false) return false;
+      L.push({ a, x, y: y - 0.04, z, h: hx, v: o.v || 0 });
+      mine.push({ x, y: z, w, d, h: -hx });
+      late.push({ x, y: z, w, d, h: 2, r: Math.hypot(w, d) / 2 });
+      return true;
+    };
+    const pad = trucks.slice(), lap = [];
+
+    // ---- the paddock ----
+    const garages = W2.decor.filter(it => it.type === 'garage');
+    if (garages.length > 1) {
+      const sd = tr.pit.side > 0 ? 1 : -1;
+      // each garage's frame: u along the lane, A away from it (as buildVenue lays the units and trucks out)
+      const fr = it => ({ ux: Math.cos(it.h), uz: Math.sin(it.h), ax: -Math.sin(it.h) * sd, az: Math.cos(it.h) * sd });
+      const P = (it, a, b) => { const f = fr(it); return [it.x + f.ux * a + f.ax * b, it.y + f.uz * a + f.az * b]; };
+      // a generator and wheelie bins behind some of the hospitality units (at 29 m behind the garage, 13 m deep)
+      for (const it of garages) {
+        const f = fr(it), side = rk() < 0.5 ? 1 : -1;
+        if (rk() < 0.5) { const [x, z] = P(it, side * 5.4, 29 + 6.5 + 1.3); put(pad, 'generator', x, z, 2.1, 1.1, hX(f.ux, f.uz), { m: 6, g: 0.3 }); }
+        if (rk() < 0.45) {
+          const n = 2 + (rk() < 0.4 ? 1 : 0), hz = hZ(f.ax, f.az), v0 = rk() < 0.5 ? 0 : 1;
+          for (let q = 0; q < n; q++) { const [x, z] = P(it, -side * (5.6 - q * 0.75), 29 + 6.5 + 0.55); put(pad, 'wheelie_bin', x, z, 0.65, 0.85, hz, { m: 6, g: 0.05, v: (v0 + (q === 2 ? 1 : 0)) % 2 }); }
+        }
+      }
+      // a skip past one end of the trucks' line
+      {
+        const ends = rk() < 0.5 ? [garages[0], garages[garages.length - 1]] : [garages[garages.length - 1], garages[0]];
+        let done = false;
+        for (const it of ends) {
+          if (done) break;
+          const f = fr(it), out = it === garages[0] ? -1 : 1, oS = Math.sign(((garages[garages.length - 1].x - garages[0].x) * f.ux + (garages[garages.length - 1].y - garages[0].y) * f.uz) || 1) * out;
+          for (const a of [12, 16, 20]) for (const b of [46, 51]) { if (done) break; const [x, z] = P(it, oS * a, b); done = put(pad, 'skip', x, z, 3.8, 2.1, hX(f.ux, f.uz), { m: 6, g: 0.6 }); }
+        }
+      }
+      // the drivers' motorhomes, nose out, side by side past the paving (56 m behind the garages), a van or two at the end
+      {
+        const mid = garages[Math.floor(garages.length / 2)], f = fr(mid), n = 3 + Math.floor(rk() * 3), hx = hX(f.ax, f.az);
+        let got = 0, last = null;
+        for (const b of [64.5, 70, 76]) {
+          if (got) break;
+          for (const a0 of [-8, 0, -20, 12, -32]) {
+            const row = [];
+            for (let q = 0; q < n; q++) row.push(P(mid, a0 + q * 4.7, b));
+            if (!row.every(([x, z]) => free(x, z, 12.4, 3.0, hx, 6, 0.8, true, 0.7) !== false)) continue;
+            for (const [x, z] of row) if (put(pad, 'motorhome', x, z, 12.4, 3.0, hx, { m: 6, g: 0.8, lev: 0.7 })) got++;
+            last = [a0 + (n - 1) * 4.7, b];
+            break;
+          }
+        }
+        if (last) for (let q = 1, vans = 1 + (rk() < 0.5 ? 1 : 0); q <= vans; q++) { const [x, z] = P(mid, last[0] + 1.3 + q * 3.6, last[1] - 2.5); put(pad, 'service_van', x, z, 6.1, 2.6, hx + (q === 2 ? Math.PI : 0), { m: 6, g: 0.6 }); }
+      }
+    }
+
+    // ---- the service roads' dead ends ----
+    for (const r of W2.service || []) {
+      if (r.access || r.pts.length < 3) continue;
+      const P0 = r.pts[0], P1 = r.pts[r.pts.length - 1];
+      if (Math.hypot(P0[0] - P1[0], P0[1] - P1[1]) < 12) continue; // (a ring: no ends)
+      for (const [E, F] of [[r.pts[0], r.pts[1]], [r.pts[r.pts.length - 1], r.pts[r.pts.length - 2]]]) {
+        let dx = E[0] - F[0], dz = E[1] - F[1]; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl; // (out of the end)
+        const cx = -dz, cz = dx, kind = rk() < 0.55 ? 'water_barrier' : 'concrete_block', v = rk() < 0.5 ? 0 : 1;
+        for (const back of [0.6, 4.6, 8.6]) {
+          const ex = E[0] - dx * back, ez = E[1] - dz * back, hx = hX(cx, cz), L = [];
+          // (the barrier across the road's 4.6 m: two 2 m water-filled modules, laid from one edge, or three blocks)
+          if (kind === 'water_barrier') { for (const q of [-2, 0]) L.push(['water_barrier', ex + cx * q, ez + cz * q, 2.2, 0.55, ex + cx * (q + 1) - dx * 0.25, ez + cz * (q + 1) - dz * 0.25]); }
+          else for (const q of [-1.75, 0, 1.75]) L.push(['concrete_block', ex + cx * q, ez + cz * q, 1.6, 0.8, ex + cx * q, ez + cz * q]);
+          if (!L.every(l => free(l[5], l[6], l[3], l[4], hx, 1.5, 0.05, false, 0.6) !== false)) continue;
+          for (const l of L) { const y = free(l[5], l[6], l[3], l[4], hx, 1.5, 0.05, false, 0.6); lap.push({ a: l[0], x: l[1], y: y - 0.03, z: l[2], h: hx, v }); mine.push({ x: l[5], y: l[6], w: l[3], d: l[4], h: -hx }); }
+          late.push({ x: ex, y: ez, w: 5, d: 1, h: 1, r: 2.6 });
+          // a cone or two in front, the no-entry sign at the road's edge facing the way in
+          for (let q = 0, nc = rk() < 0.6 ? 2 : 1; q < nc; q++) { const s = (q ? -1 : 1) * (0.7 + rk() * 0.9), b2 = 1.6 + rk() * 1.4; put(lap, 'cone', ex - dx * b2 + cx * s, ez - dz * b2 + cz * s, 0.4, 0.4, rk() * 6.28, { m: 1.5, g: 0.1, road: false }); }
+          { const s = rk() < 0.5 ? 3.1 : -3.1; put(lap, 'sign_post', ex + cx * s - dx * 0.4, ez + cz * s - dz * 0.4, 0.95, 0.3, hZ(-dx, -dz), { m: 1.5, g: 0.2, road: false }); }
+          break;
+        }
+      }
+    }
+
+    // ---- a fire point beside most marshal posts ----
+    const ML = tr.__ml;
+    if (ML && ok('fire_point')) {
+      const others = (ML.panels || []).concat(ML.cams || [], ML.clutter || [], ML.cranes || []);
+      for (const Pp of ML.posts) {
+        if (rk() > 0.8) continue;
+        const i = Pp.i, ox = tr.nx[i] * Pp.sd, oz = tr.ny[i] * Pp.sd;
+        for (const l of rk() < 0.5 ? [3.1, -3.3] : [-3.3, 3.1]) {
+          const x = Pp.x + tr.tx[i] * l - ox * 0.2, z = Pp.z + tr.ty[i] * l - oz * 0.2;
+          if (others.some(q => Math.hypot(q.x - x, q.z - z) < (q.r || 1) + 0.8)) continue;
+          let bad = false;
+          tr.hash.near(x, z, 60, j => { if (bad) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 2 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 2.4) bad = true; });
+          if (bad) continue;
+          lap.push({ a: 'fire_point', x, y: Math.max(tr.z[i], Tracks.groundAt(tr, x, z)) - 0.02, z, h: hZ(-ox, -oz) });
+          late.push({ x, y: z, w: 0.8, d: 0.5, h: 1.7, r: 0.6 });
+          break;
+        }
+      }
+    }
+
+    // the print faces: the trailers in their teams' colours (per vertex), the signs drawn here
+    const sign = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const ad = {
+      team_truck: M.kitTruck || (M.kitTruck = std({ color: '#ffffff', vertexColors: true, roughness: 0.32, metalness: 0.2 })),
+      fire_point: M.kitFire || (M.kitFire = std({ roughness: 0.5, map: sign(512, 224, (g, w, h) => { g.fillStyle = '#c3191c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f4f4f0'; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#f4f4f0'; g.font = 'bold 86px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('FIRE POINT', w / 2, h / 2 + 4); }) })),
+      sign_post: M.kitNoEntry || (M.kitNoEntry = std({ roughness: 0.45, map: sign(384, 256, (g, w, h) => { g.fillStyle = '#efefea'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8191e'; g.beginPath(); g.arc(w / 2, h / 2, 108, 0, 7); g.fill(); g.fillStyle = '#f4f4f0'; g.fillRect(w / 2 - 78, h / 2 - 20, 156, 40); }) })),
+    };
+    venue.push(...late);
+    const tag = chs => { for (const ch of chs) for (const l of ch.lods) for (const m of l) m.userData.kitProps = 1; };
+    if (pad.length) tag(K.merge(root, pad, { cell: 400, lod: [120, 420], far: 1800, ad }));
+    if (lap.length) tag(K.merge(root, lap, { cell: 1e6, lods: 1, far: 1e9, ad }));
+    tr.kitProps = { pad: pad.length, lap: lap.length, by: [...pad, ...lap].reduce((o, it) => ((o[it.a] = (o[it.a] || 0) + 1), o), {}), at: [...pad, ...lap].reduce((o, it) => ((o[it.a] = o[it.a] || [it.x, it.y, it.z]), o), {}) }; // (for the test tools)
   }
   // an instance at a marshal-post item C (craneFrame's frame: o away from the track), its track side (glTF +Z) to the track
   function kitAt(tr, C, y, s, v) {
