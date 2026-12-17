@@ -8674,12 +8674,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (a ninth-layout mountain circuit (tr.mtn9) stands in a wooded valley: its floor and lower slopes are forest
     // wherever the ground is not too steep and under the tree line, the painted open ground included, clear of
     // the creek's bed; the stands thicker than on a venue's own land)
-    const M9 = !!tr.mtn9 && !city, CK = M9 && tr.mtn9.creek, lineY = gd.mat.uniforms.uCover.value.y;
+    const M9 = !!tr.mtn9 && !city && typeof tr.H === 'function', CK = M9 && tr.mtn9.creek, lineY = gd.mat.uniforms.uCover.value.y;
     const stands = (x, z, k) => U.smooth((tex(L2, x / 1500, z / 1500) * 0.65 + tex(L1, x / 530 + 0.4, z / 530 + 0.4) - k) / 0.22);
     const valley = (x, z) => {
+      const st = stands(x, z, 0.32); if (st <= 0) return 0;
       if (CK) { const a = (x - CK.x) * CK.ex + (z - CK.y) * CK.ey, b = -(x - CK.x) * CK.ey + (z - CK.y) * CK.ex - CK.A * Math.sin(a / CK.l + CK.p); if (a > -CK.head - 100 && Math.abs(b) < CK.w * 0.55) return 0; }
-      const h = height(x, z), sx = (height(x + 20, z) - height(x - 20, z)) / 40, sz = (height(x, z + 20) - height(x, z - 20)) / 40;
-      return 0.9 * stands(x, z, 0.32) * (1 - U.smooth((Math.hypot(sx, sz) - 0.7) / 0.35)) * (1 - U.smooth((h - lineY + 60) / 140));
+      // (the slope from three samples of the natural land, cheaper than the road's ground and the same away from it)
+      const H = tr.H, h = H(x, z), sx = (H(x + 20, z) - h) / 20, sz = (H(x, z + 20) - h) / 20;
+      return 0.9 * st * (1 - U.smooth((Math.hypot(sx, sz) - 0.7) / 0.35)) * (1 - U.smooth((h - lineY + 60) / 140));
     };
     const density = (x, z, dt) => {
       const rho = Math.hypot(x - bd.cx, z - bd.cz);
