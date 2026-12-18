@@ -97,6 +97,10 @@
     // for the onboard cameras (render3d).
     uHalo: { value: new THREE.Vector2(0, 0.4) },
     uFieldK: { value: 0.7 },
+    // the gravel's coarse stones, clumps and raked relief (groundRunWear 'G'): 1 on, 0 the old trap (G.__aliveOff), set per circuit
+    uGravelK: { value: 1 },
+    // the lawn's broad patches of 50 to 200 m, drier and lusher (lawnTint): 1 on a generated circuit, 0 on the real ones and under G.__aliveOff
+    uLawnMacK: { value: 0 },
     uRoadSky: { value: 3.2 },
     // ceiling on the light the road mirrors (sun and sky together), for a venue whose low sun turned
     // half the road into one white sheet; 50 or more leaves the road as it is
@@ -194,7 +198,7 @@
     'float lawnDeadAt(vec2 w) { if (uGDead.x <= 0.0) return -1.0; vec4 site = texture2D(uTurf, clamp((w - uTurfB.xy) / uTurfB.zw, 0.0, 1.0)); return lawnDeadF(w, site); }'].join('\n');
   const LAWN = [
     'uniform sampler2D uGrassMask; uniform vec4 uGrassMaskB; uniform vec4 uGDead; uniform vec4 uGHue; uniform float uGSatTrk; uniform vec3 uGTint; uniform vec4 uGAlgA; uniform vec4 uGAlgB; uniform vec4 uGAlgC; uniform vec4 uGFar;',
-    'uniform vec4 uLawn; uniform sampler2D uTurf; uniform vec4 uTurfB; uniform float uLawnK; uniform float uWindT; uniform vec4 uLawnGrade; uniform vec4 uFarLawn; uniform sampler2D uFarTex; uniform vec4 uRingH; uniform vec3 uFootT; uniform float uFieldK;',
+    'uniform vec4 uLawn; uniform sampler2D uTurf; uniform vec4 uTurfB; uniform float uLawnK; uniform float uWindT; uniform vec4 uLawnGrade; uniform vec4 uFarLawn; uniform sampler2D uFarTex; uniform vec4 uRingH; uniform vec3 uFootT; uniform float uFieldK; uniform float uLawnMacK;',
     'float lawnDeadK = 0.0, lawnDeadC = 0.0;', // (how dead, and how far into the patch: set by lawnTint, used by lawnGrade)
     // the venue grade: tint, then part of the way toward a grey olive of the same brightness
     'uniform vec2 uGNight;\nvec3 lawnTune(vec3 c) { const vec3 LW = vec3(0.2126, 0.7152, 0.0722); float l;',
@@ -298,6 +302,11 @@
     '  fC *= mix(0.66, 1.12, smoothstep(0.3, 0.6, fCl));',
     '  fC = mix(fC, vec3(1.14, 0.94, 0.6), smoothstep(0.6, 0.7, fCl * 0.55 + fMid * 0.5) * smoothstep(0.42, 0.6, fBig) * 0.8);',
     '  c *= mix(vec3(1.0), fC, uFieldK * uGAlgB.w);',
+    // (2026-12-18, alive judges R3: a generated circuit's turf one even colour to the horizon. Real ground
+    // dries out on the rises and stays lush in the hollows, in stretches of fifty to two hundred metres:
+    // read from the noise the lawn already binds; mean kept, the dry side warmer, the lush side cooler)
+    '  if (uLawnMacK > 0.0) { float mA = tfN(w / 170.0 + 2.7) * 0.6 + tfN(mat2(0.8, -0.6, 0.6, 0.8) * w / 64.0 + 8.1) * 0.4;',
+    '    c *= mix(vec3(1.0), mix(vec3(0.86, 0.93, 0.97), vec3(1.12, 1.05, 0.88), smoothstep(0.32, 0.68, mA)), uLawnMacK); }',
     '  return c * (1.0 + uLawn.w * band * (0.6 * dot(vd, uLawn.xy) + 0.35));',
     '}',
     'float lawnBreak(sampler2D tex, vec2 w) {',
@@ -1064,7 +1073,7 @@
     m.userData.patchExtra = sh => {
       sh.vertexShader = 'attribute vec4 gtk; attribute float gtx; varying vec4 vGtk; varying float vGtx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGtk = gtk; vGtx = gtx;');
       const gravel = kind === 'G';
-      sh.fragmentShader = '#define GW_' + kind + '\nvarying vec4 vGtk; varying float vGtx; float gwRough = 0.0;\n' + GW_NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define GW_' + kind + '\nvarying vec4 vGtk; varying float vGtx; float gwRough = 0.0; uniform float uGravelK;\n' + GW_NOISE + '\n' + sh.fragmentShader
         .replace('#include <color_fragment>', ['#include <color_fragment>',
           '  { vec2 gW = vFogWorld.xz; float gS = vGtk.x, gSide = vGtk.y > 0.0 ? 1.0 : 0.0, gE = abs(vGtk.y) - vGtk.z, gEo = vGtk.w - gE;',
           '    float gFw = max(fwidth(gE), 1e-4), gL = dot(diffuseColor.rgb, ' + LUM + ');',
@@ -1094,6 +1103,23 @@
             '    { vec2 rr = gwRuts(gS, gE, gSide, 0.15 + 0.6 * vGtx, gFw, 0.42, 2.0, 0.45, 0.15);',
             '      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.56, 0.5), rr.x * 0.9) * (1.0 - 0.1 * rr.y);',
             '      gwRough = rr.x; }',
+            // (2026-12-18, alive judges R3: "one flat colour, no stones". The photo's stones are a centimetre
+            // across: from the run-off, ten metres off, they are under a pixel and the trap read as paint.
+            // So stones of their own at 5 cm (one to a cell, each its own tone, the gaps between them in
+            // shade) and clumps of darker and paler stone at 20 to 60 cm, both fading to their mean where a
+            // pixel spans a stone, so it never sparkles. uGravelK 0: the old trap. A relief of its own, turned
+            // into the normal by screen derivatives, was tried and taken out: at a grazing view it turned the
+            // bed's inner metre near black)
+            '    if (uGravelK > 0.0) {',
+            '      vec2 cq = gW / 0.055, ci = floor(cq), cf = fract(cq); float cd = 9.0, ct = 0.5;',
+            '      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = vec2(gwH2(ci + o), gwH2(ci + o + 17.3)), r = o + 0.15 + 0.7 * h - cf; float d = dot(r, r); if (d < cd) { cd = d; ct = gwH2(ci + o + 41.7); } }',
+            '      float cPx = length(fwidth(cq)), cK = (1.0 - smoothstep(0.35, 1.1, cPx)) * uGravelK;',
+            // (1.15: the stones and their gaps average to the photo's own mean, as the far trap shows it)
+            '      float cTone = (ct < 0.12 ? 0.55 : ct > 0.9 ? 1.32 : 0.82 + 0.32 * ct) * 1.15, cGap = smoothstep(0.22, 0.5, cd);',
+            '      diffuseColor.rgb *= mix(vec3(1.0), (ct < 0.12 ? vec3(0.95, 0.92, 0.9) : ct > 0.75 ? vec3(1.02, 1.0, 0.96) : vec3(1.0)) * cTone * (1.0 - 0.5 * cGap), cK);',
+            '      float cl = gwN(gW * 2.3 + 4.0) * 0.6 + gwN(gW * 5.7 + 9.0) * 0.4, clK = 1.0 - smoothstep(0.25, 0.9, length(fwidth(gW * 5.7)));',
+            '      diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * smoothstep(0.3, 0.7, cl), mix(0.55, 1.0, clK) * uGravelK);',
+            '    }',
           ] : [
             // sealed run-off: laid in sections at different times, a few a shade darker or paler, with straight seams
             '    { float cL = floor(gS / 33.0), hr = gwH1(cL * 7.1 + gSide * 3.0), h2 = gwH1(cL * 2.9 + gSide), h3 = gwH1(cL * 5.7 + 1.0 + gSide);',

@@ -385,6 +385,32 @@
     m.userData.macro = { scale, amt, ramt, lawn };
     return m;
   }
+  // The desert's ground in stretches (2026-12-18, alive judges R3: "one sand tone to the horizon"). Sakhir
+  // from the air: pale packed flats, darker grey-brown stony plains (the desert pavement, gravel left where
+  // the wind took the sand) and warmer drifts of blown sand, each tens to hundreds of metres across, and
+  // dark tufts of scrub dotted over the flats. Read from the macro noise the ground already binds and a
+  // hash for the scrub: no texture unit more. The scrub fades to its mean where a pixel spans metres.
+  function desertTone(m) {
+    const prev = m.userData.patchExtra || null;
+    m.userData.patchKey = (m.userData.patchKey || '') + '_desert';
+    m.userData.patchExtra = sh => {
+      if (prev) prev(sh);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', ['#include <color_fragment>',
+        '  { vec2 dW = vMacroW;',
+        '    float dA = texture2D(macroMap, dW / 430.0).r, dB = texture2D(macroMap, mat2(0.8, -0.6, 0.6, 0.8) * dW / 160.0 + 0.37).g, dC = texture2D(macroMap, mat2(0.6, 0.8, -0.8, 0.6) * dW / 61.0 + 0.71).r;',
+        '    float dReg = smoothstep(0.47, 0.66, dA * 0.55 + dB * 0.3 + dC * 0.15), dDr = smoothstep(0.5, 0.7, dB * 0.55 + dC * 0.45) * (1.0 - dReg);',
+        '    vec3 dc = mix(vec3(1.0), vec3(0.74, 0.71, 0.68), dReg * 0.9);',
+        '    dc = mix(dc, vec3(1.1, 0.97, 0.8), dDr * 0.75);',
+        '    dc *= 0.88 + 0.24 * dC;',
+        // scrub: one tuft in some 4 m cells, 0.3 to 0.8 m across, more of them on the flats than in the drifts
+        '    vec2 sCl = floor(dW / 4.0); vec3 sH = fract(vec3(sCl.xyx) * vec3(0.1031, 0.103, 0.0973)); sH += dot(sH, sH.yzx + 33.33); sH = fract((sH.xxy + sH.yzz) * sH.zyx);',
+        '    float sR = 0.3 + 0.5 * sH.z, sD = length(dW - (sCl + 0.15 + 0.7 * sH.xy) * 4.0), sPx = length(fwidth(dW));',
+        '    float sOn = step(sH.z * 0.6 + sH.x * 0.4, 0.17 * (1.0 - dDr) + 0.04) * (1.0 - smoothstep(0.4, 1.6, sPx));',
+        '    dc = mix(dc, vec3(0.42, 0.4, 0.31), sOn * (1.0 - smoothstep(sR * 0.55, sR + sPx, sD)) * 0.8);',
+        '    diffuseColor.rgb *= dc; }'].join('\n'));
+    };
+    return m;
+  }
   // Bare rock on the ground's steep faces (a mountain circuit's cuttings, layout 9), by the geometry's
   // aRock (0 turf, 1 rock): grey-brown stone mottled at two scales, in beds that run level across the
   // face, a little turf left in the cracks. Drawn from the macro noise the ground already reads, so the
@@ -2487,6 +2513,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       F1.R3S.U.uLawnGrade.value.set(lg[0], lg[1], lg[2], Math.max(0.4 * oc, L0.lawnDesat || 0.22));
       F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
+      F1.R3S.U.uLawnMacK.value = !G.__aliveOff && !tr.def.real ? 1 : 0; // (the turf's broad dry and lush stretches: the generated circuits, premade ones too)
     }
     F1.R3S.patchTree(built.root);
     // lawn stripes along the start straight (strength 0: the reference circuits show none)
@@ -2734,6 +2761,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (W2.town || (!lawn && !sandy)) F1.R3S.noTile(gm);
         // desert sand: the photo drawn without a visible repeat, with relief from its own grains
         if (sandy) F1.R3S.noTile(gm, 1.4);
+        if (sandy && !G.__aliveOff) desertTone(gm);
       } else gm = std({ map: lawn ? T.grass((th.grassA ? th : F1.Render.THEMES.park).grassA, (th.grassA ? th : F1.Render.THEMES.park).grassB) : T.ground(th.ground, th.groundN), roughness: 0.97 });
       gm.userData.wetK = [0.55, 0.25];
       if (tr.mtn9 && !W2.town && gm.userData.macro) rockFaces(gm);
@@ -3089,7 +3117,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // Monza's pale limestone, Silverstone's and Spa's grey-brown river gravel, COTA's and Barcelona's
       // warm tan, Suzuka's grey; a generated circuit takes its look's
       { const GT = { kestrel: '#cbc5bd', varenna: '#e2ddd4', hakone: '#c3bfb9', nordwald: '#bebbb6', sierra: '#e0cdb2', bahia: '#d8c4ae', lonestar: '#e0ceb0', ileverte: '#c7c3bc', rimal: '#e3d5bf' }; // (near neutral: the picture's saturation, 1.6, warms any tint to yellow)
-        if (M.gravel.color && M.gravel.map) { M.gravel.color.set(GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
+        // (2026-12-18, alive judges R3: the generated circuits' gravel read as one flat fill, the desert's as
+        // the desert. Their stone a shade darker and greyer than the ground round it, as a washed river
+        // gravel is beside turf or sand: the desert's a cool grey-brown under the warm sand. The real
+        // circuits keep theirs, and G.__aliveOff the old table)
+        const GT2 = { kestrel: '#b4aea6', hakone: '#aeaaa3', sierra: '#c3b7a6', varenna: '#c6c0b6', rimal: '#9c958c', lonestar: '#c4b6a0', bahia: '#bdae9c' };
+        const gen = !G.__aliveOff && !tr.def.real;
+        F1.R3S.U.uGravelK.value = G.__aliveOff ? 0 : 1;
+        if (M.gravel.color && M.gravel.map) { M.gravel.color.set((gen && GT2[tr.def.look]) || GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
+        // (the stones spilt over the trap's edges, spillTex, darkened with it)
+        { const g2 = gen && GT2[tr.def.look] ? col(GT2[tr.def.look]) : null, g1 = col(GT[tr.def.look] || '#d8cdc2'); M.gravel.userData.spillK = g2 ? g2.setRGB(g2.r / g1.r, g2.g / g1.g, g2.b / g1.b) : null; } }
       add((yield* gtkGeo(gr)), M.gravel);
       // worn verges: a strip of sandy soil and thinned turf where the grass meets the track or
       // the run-off, 0.25 to 0.8 m wide and broken up toward the grass (a decal over the lawn)
@@ -3124,11 +3161,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const sp = new Acc();
         for (const side of [0, 1]) {
           const sg = side ? 1 : -1;
+          // (the trap's runs; a bed past a deep paved run-off, tracks.js runG, has none yet: tried 2026-12-18,
+          // the strip it laid over the tarmac in front came out as a near-black band and was taken out)
+          const beds = [];
           for (const [i0, i1] of runs(N, k => tr.runT[side][k] === SURF.GRAVEL && inPit(side, k))) {
             const gw = k => runGw(side, SURF.GRAVEL, i0, i1, k);
-            const inner = k => (tr.runS && tr.runS[side][k] > 0 ? hwA[k] + Math.min(tr.runS[side][k], gw(k)) : NaN);
+            beds.push([i0, i1, gw, k => (tr.runS && tr.runS[side][k] > 0 ? hwA[k] + Math.min(tr.runS[side][k], gw(k)) : NaN), -1.1]);
+          }
+          for (const [i0, i1, gw, inner, wIn, gwOut] of beds) {
             // (v runs 0 at the gravel's edge to 1 out over the ground; on either edge)
-            for (const [eOf, w0, w1, dy] of [[k => hwA[k] + gw(k), -0.25, 1.6, 0.025], [inner, 0.15, -1.1, 0.012]]) {
+            for (const [eOf, w0, w1, dy] of [[k => hwA[k] + (gwOut || gw)(k), -0.25, 1.6, 0.025], [inner, 0.15, wIn, 0.012]]) {
               let prev = -1, len = 0, px = 0, pz = 0;
               for (let i = i0; i <= i1; i++) {
                 const k = mod(i, N), e = eOf(k);
@@ -3149,6 +3191,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (sp.k) {
           if (!M.spill) { M.spill = std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); M.spill.userData.wetK = [0.8, 0.5]; M.spill.userData.maskK = 0.3; M.spill.name = 'spill'; } // (no grass blades over it: js/r3-grass.js surfaceMask)
+          M.spill.color.setRGB(1, 1, 1); if (M.gravel.userData.spillK) M.spill.color.copy(M.gravel.userData.spillK);
           add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
       }
@@ -6125,15 +6168,27 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const it of items) put(it.x, it.y);
         const taken = (x, z) => { const gx = Math.floor(x / C), gz = Math.floor(z / C); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = grid.get((gx + a) + ',' + (gz + b)); if (l) for (let q = 0; q < l.length; q += 2) if (Math.hypot(l[q] - x, l[q + 1] - z) < step * 0.8) return true; } return false; };
         const add = [], every = Math.max(1, Math.round(step / ds));
-        for (const [d0, d1] of [rowA, rowB || [null]]) if (d0 != null) for (let k = 0; k < N; k += every) for (const side of [0, 1]) {
+        // (2026-12-18, alive judges R3: the desert's palms stood "identical and evenly spaced" to the horizon.
+        // Planted rows are never that even: a palm here a few metres early or late, one missing, one set
+        // further back, and now and then two planted together. The old rows under G.__aliveOff)
+        const jit = kind === 'palm' && !G.__aliveOff, rj = U.rng(31), near = (x, z, R) => { const gx = Math.floor(x / C), gz = Math.floor(z / C); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = grid.get((gx + a) + ',' + (gz + b)); if (l) for (let q = 0; q < l.length; q += 2) if (Math.hypot(l[q] - x, l[q + 1] - z) < R) return true; } return false; };
+        for (const [d0, d1] of [rowA, rowB || [null]]) if (d0 != null) for (let k0 = 0; k0 < N; k0 += every) for (const side of [0, 1]) {
+          const k = jit ? mod(k0 + Math.round((rj() - 0.5) * 0.7 * every), N) : k0;
           if (!isNaN(tr.pit.off[k]) && (tr.pit.side > 0 ? 1 : 0) === side) continue;
-          const sg = side ? 1 : -1, d = tr.barr[side][k] + d0 + rr() * (d1 - d0);
+          const sg = side ? 1 : -1, d = tr.barr[side][k] + d0 + rr() * (d1 - d0) + (jit ? rj() * rj() * 7 : 0);
+          if (jit && rj() < 0.2) continue;
           const x = tr.x[k] + tr.nx[k] * sg * d, z = tr.y[k] + tr.ny[k] * sg * d;
           Tracks.locate(tr, x, z, null, loc);
           if (loc.i == null || loc.i < 0 || Math.abs(loc.d) < tr.barr[loc.d >= 0 ? 1 : 0][loc.i] + d0 * 0.8) continue;
-          if (taken(x, z)) continue;
+          if (jit ? near(x, z, step * 0.5) : taken(x, z)) continue;
           put(x, z);
           add.push({ type: kind || 'tree', x, y: z, r: r0 + rr() * rS, c: '#2f5a24', a: rr() * 6.283 });
+          // (a second palm planted beside the first, 2.5 to 4 m off it, away from the track)
+          if (jit && rj() < 0.22) {
+            const a = rj() * 6.283, o = 2.5 + rj() * 1.5, x2 = x + Math.cos(a) * o + tr.nx[k] * sg * 1.5, z2 = z + Math.sin(a) * o + tr.ny[k] * sg * 1.5;
+            Tracks.locate(tr, x2, z2, null, loc);
+            if (loc.i != null && loc.i >= 0 && Math.abs(loc.d) >= tr.barr[loc.d >= 0 ? 1 : 0][loc.i] + d0 * 0.8 && !near(x2, z2, 2)) { put(x2, z2); add.push({ type: 'palm', x: x2, y: z2, r: r0 + rj() * rS, c: '#2f5a24', a: rj() * 6.283 }); }
+          }
         }
         items = items.concat(add);
       }
@@ -6300,12 +6355,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (palms.length) {
         const trunks = new THREE.InstancedMesh(palmTrunk, M.palmBark, palms.length);
         const tops = new THREE.InstancedMesh(fronds, M.palm, palms.length);
+        // (2026-12-18, alive judges R3: every palm the same 11 m and bolt upright. Date palms run from young
+        // ones of 5 or 6 m to old ones of 15, their trunks lean a little and thicken with age, their crowns
+        // fuller or thinner: per palm from a hash of where it stands, so a rebuild draws the same grove)
+        const pj = !G.__aliveOff, pH = (x, z, s) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); }, up = new THREE.Vector3();
         palms.forEach((it, k) => {
-          const h = 7 + it.r * 0.9;
+          const s1 = pj ? pH(it.x, it.y, 1) : 0.5, s2 = pj ? pH(it.x, it.y, 2) : 0.5, s3 = pj ? pH(it.x, it.y, 3) : 0.5;
+          const h = pj ? (6 + it.r * 0.9) * (0.62 + 0.75 * s1 * s1) : 7 + it.r * 0.9, th = pj ? 0.8 + 0.45 * s3 : 1, lean = pj ? 0.1 * s2 * s2 : 0;
           const gy = Tracks.groundAt(tr, it.x, it.y);
-          tmp.position.set(it.x, gy - 0.3, it.y); tmp.rotation.set(0, it.a, 0); tmp.scale.set(1, h + 0.3, 1); tmp.updateMatrix();
+          tmp.position.set(it.x, gy - 0.3, it.y); tmp.rotation.set(Math.cos(it.a * 3.1) * lean, it.a, Math.sin(it.a * 3.1) * lean); tmp.scale.set(th, h + 0.3, th); tmp.updateMatrix();
           trunks.setMatrixAt(k, tmp.matrix);
-          tmp.position.set(it.x, h - 0.2 + gy, it.y); tmp.scale.set(1, 1, 1); tmp.updateMatrix();
+          // (the crown on the leaning trunk's top, level, a little fuller or thinner)
+          up.set(0, h + 0.1, 0).applyEuler(tmp.rotation);
+          const cs = pj ? 0.82 + 0.36 * s2 + 0.12 * s1 : 1;
+          tmp.position.set(it.x + up.x, gy - 0.3 + up.y, it.y + up.z); tmp.rotation.set(0, it.a, 0); tmp.scale.set(cs, cs, cs); tmp.updateMatrix();
           tops.setMatrixAt(k, tmp.matrix);
         });
         for (const m of [trunks, tops]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dens = palms.length; root.add(m); }
@@ -6900,6 +6963,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (let i = Math.round(c.ti + (c.i - c.ti) * 0.3); i <= Math.round(c.i + (c.te - c.i) * 0.4) + ms(4); i++) want[c.inS][mod(i, N)] = Math.max(want[c.inS][mod(i, N)], modern ? 1.5 : 2.0);
       if (c.R < 260) for (let i = c.i + ms(5); i <= c.te + ms(extra * 0.9); i++) bands[oS][mod(i, N)] = 1; // (park circuits too, where their run-off is paved: 2026-12-12 owner and judges)
     }
+    // (TecPro too where a deep paved run-off's gravel bed, tracks.js runG, meets the wall, 10 m either side of
+    // it: a car that reaches the wall there has crossed the bed. Park circuits line those with tyres, tyreZones.
+    // Its face where the wall's face is, as at the corners above; under G.__aliveOff the bare wall as before)
+    if (modern && tr.runG && !G.__aliveOff) for (const sd of [0, 1]) for (let k = 0; k < N; k++) if (tr.runG[sd][k] > 0 && !(sd === pS && !isNaN(tr.pit.off[k]))) for (let q = -ms(10); q <= ms(10); q++) tec[sd][mod(k + q, N)] = 1;
     // (lap-long edge bands and blue paint: cancelled by the owner on 2026-11-26, allowed again 2026-12-12; KP.edge)
     const KP = kerbPal(tr), GREEN = col(KP.strip), // (the circuit's own run-off colour: green, a deep dark one; real run-off paint is not a toy green)
       BANDS = KP.bands ? KP.bands.map(([f, c]) => [f, col(c)]) : null, BANDW = 5.9;
@@ -11310,12 +11377,18 @@ void main() {
     if (tint && String(tint).toLowerCase() !== '#ffffff') { _ambU.set(tint); T.multiply(_ambU.multiplyScalar(1 / Math.max(1e-6, lumC(_ambU)))); }
     T.setRGB(Math.max(0.02, T.r), Math.max(0.02, T.g), Math.max(0.02, T.b)).multiplyScalar(1 / Math.max(1e-6, lumC(T)));
   }
+  // (2026-12-18, alive judges R3: the generated mountain circuit's fields read chrome yellow, the park's grass lime.
+  // A generated circuit borrows a premade's look, its sky, light and grass, but not the saturation measured on that
+  // look's frames: Sierra's trims calm its dry yellow fields to 0.77 and 0.9, Varenna's and Hakone's their greens,
+  // and a generated circuit on those looks ran at 1. It takes its look's trims now, times its own; not a street
+  // circuit's (satP_city), not under G.__aliveOff)
+  const lookTrim = (tr, pre) => (tr && tr.gen2 && !(tr.gen2.city) && !G.__aliveOff && !tr.def.real ? SV(pre + Tracks.lookOf(tr), 1) : 1);
   const satOf = tr => {
-    const p = tr ? SV('satP_' + tr.id, SV(tr.gen2 && tr.gen2.city ? 'satP_city' : 'satP_gen', 1)) : 1;
+    const p = tr ? SV('satP_' + tr.id, SV(tr.gen2 && tr.gen2.city ? 'satP_city' : 'satP_gen', 1) * lookTrim(tr, 'satP_')) : 1;
     return Math.max(0, SV('satAll', 1) * (1 + (p - 1) * SV('satAuto', 1)) * (1 + ((state.todSat || 1) - 1) * SV('satTod', 1)));
   };
   // (lawns at 0.85 of their photo's colour by default: the lime of a sunlit lawn read as a video game)
-  const grassSatOf = tr => Math.max(0, SV('satGAll', 0.85) * (1 + ((tr ? SV('satG_' + tr.id, SV('satG_gen', 1)) : 1) - 1) * SV('satGAuto', 1)));
+  const grassSatOf = tr => Math.max(0, SV('satGAll', 0.85) * (1 + ((tr ? SV('satG_' + tr.id, SV('satG_gen', 1) * lookTrim(tr, 'satG_')) : 1) - 1) * SV('satGAuto', 1)));
   function tunnelLight(dt) {
     const tr = state.tr, T = tr && tr.gen2 && tr.gen2.tunnel;
     let want = 0;
