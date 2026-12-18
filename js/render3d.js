@@ -1493,6 +1493,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the cloud drawn over the photographed sky: the cover chosen, and in rain at least the rain's
     const dk = Math.max(cov || 0, Math.min(1, k * 1.1)), gk = Math.max(k, 0.55 * (cov || 0));
     state.deckS = (state.deckS || 0) + (dk - (state.deckS || 0)) * a;
+    state.ambOc = oc; // (the sky's colour in the shade light fades to grey under cloud: ambTint)
     sun.intensity = B.sunI * (1 - 0.8 * k) * (1 - 0.88 * oc);
     if (state.todOn) { const fp0 = (B.floodKey || 0) * (1 - 0.15 * k), tw = towersOn() ? U.clamp(SV('nightTowers', 0.8), 0, 1) : 0, fp = fp0 * (1 - tw); state.towerKey = fp0 * tw * Math.sin(U.clamp(SV('nightKeyEl', 85), 5, 90) * D2R); todKey(sun.intensity, fp); sun.intensity += fp; }
     // (a harbour town's shade is filled by its pale sky and by the sun thrown back off stucco and
@@ -1972,7 +1973,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (envRT) envRT.dispose();
     const probe = F1.R3S.hdrTexture(state.hdr); envRT = pmrem.fromEquirectangular(probe); probe.dispose(); scene.environment = envRT.texture;
-    skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady; state.todDark = 0;
+    skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady; state.todDark = 0; state.todNight = 0;
     if (state.root && state.root.userData.flood) state.root.userData.flood.grp.visible = false;
     state.todExp = 1; state.todShaft = 1; state.todSoft = 0; state.todBloom = 1; state.todAO = 1;
     T0.key = T0.envKey = null;
@@ -2118,7 +2119,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     u.top.value.copy(_tTop); u.hor.value.copy(_tHor).add(_kc.copy(FLOOD_C).multiplyScalar(fl * 0.02 * SV('nightHorizon', 0.3) * (1 - U.smooth((e + 4) / 6)))); u.bot.value.copy(_tHor).multiplyScalar(0.35);
     u.sunDir.value.copy(_sd); u.sunCol.value.copy(sunC).multiplyScalar(lr * lim * 1.4);
     u.cloud.value = L.cloud != null ? L.cloud : 0.4; u.haze.value = L.haze != null ? L.haze : 1;
-    const night = 1 - U.smooth((e + 9) / 6), dark = 1 - U.smooth((e + 2) / 8); state.todDark = dark;
+    const night = 1 - U.smooth((e + 9) / 6), dark = 1 - U.smooth((e + 2) / 8); state.todDark = dark; state.todNight = night;
     // (night: the painted sky held down to near black, as the night's exposure brought its blue back up)
     u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1) * (1 - (1 - SV('nightSkyLv', 0.12)) * dark);
     u.night.value = night * 0.65 * SV('nightSky', 0.1) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
@@ -9494,7 +9495,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.foot = { x: bd.cx, z: bd.cz, r: Ri, on: S3Low.value > 0 ? (C.woods ? 1 : 0.5) : 0, t: C.footT || [1.02, 1, 0.92] };
     const hz = {
       uHaze: S3.uFogCol, uSunDir: S3.uSunDir, uSunCol: S3.uSunOnly, uAmb: { value: new THREE.Color() },
-      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
+      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
       uHazeD: { value: 7800 }, uHazeH: { value: Math.max(300, peak * 0.9) },
       uBump: { value: C.bump || (desert ? 0.42 : arid ? 1.15 : 1) }, uGully: { value: desert ? 0.3 : 0.62 },
       uRock: { value: C.rk ? new THREE.Vector3(...C.rk) : new THREE.Vector3(arid ? 0.12 : 0.3, arid ? 0.32 : 0.56, desert ? 0.5 : arid ? 0.85 : 0.7) },
@@ -9519,7 +9520,7 @@ void main() {
       fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 varying vec3 vW, vN, vC; varying float vS, vLand, vH, vFor; uniform float uForM;
-uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
+uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
 const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(0.28, -0.96, 0.96, 0.28);
 void main() {
   #include <logdepthbuf_fragment>
@@ -9575,7 +9576,7 @@ void main() {
   n = normalize(n + vec3((e.r - 0.5) * 1.1 + (c.r - 0.5) * 0.6, 0.0, (e.g - 0.5) * 1.1 + (c.g - 0.5) * 0.6) * rk);   // broken faces
   float ndl = max(dot(n, uSunDir), 0.0);
   alb *= mix(vec3(1.0), mix(vec3(0.84, 0.93, 1.12), vec3(1.14, 1.0, 0.82), smoothstep(0.08, 0.55, ndl * mix(0.3, 1.0, vS))), uWarm);
-  vec3 col = alb * (uSunCol * 0.3183 * ndl * mix(0.2, 1.0, vS) + uAmb * uAmbK * (0.8 + 0.2 * n.y) * (1.0 - 0.55 * clamp(basin * 1.4, 0.0, 1.0)));
+  vec3 col = alb * (uSunCol * 0.3183 * ndl * mix(0.2, 1.0, vS) + uAmb * uAmbTint * uAmbK * (0.8 + 0.2 * n.y) * (1.0 - 0.55 * clamp(basin * 1.4, 0.0, 1.0)));
   // the air: blue is scattered first, so each range is bluer than the one in front of it. Thinner
   // higher up, which is why the tops stand clear
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
@@ -11255,6 +11256,54 @@ void main() {
   // measured frames ran hot; ids not listed keep 1
   // (the numbers are in the F7 panel, js/r3-tyretune.js, "Track saturation", read live)
   const SV = (k, d) => { const s = F1.TyreTune && F1.TyreTune.sc; return s && s[k] != null ? s[k] : d; };
+  // Sky-coloured shade light. What lights a surface in shadow is the sky, so the shade takes the sky's
+  // colour: blue under a clear noon sky, warm and violet at dusk, grey under cloud. The sky's colour is
+  // the photographed sky's mean over its upper half (the circuit's light probe, the sun's disc left out),
+  // or the painted sky's zenith and horizon where it shows (no probe, or the twilight sky in front of the
+  // photograph). Only its colour is used (scaled to a luminance of 1), so the shade's brightness stays
+  // what the Ambient slider sets. The F7 panel's Light tab: how much of the sky's colour (ambSky), how
+  // strongly its colour counts (ambSkySat), a colour of the panel's own on top (ambTint), the share kept
+  // at night (ambNight). uAmbTint multiplies every lit surface's ambient light (js/r3-shaders.js).
+  const _ambSky = new THREE.Color(), _ambP = new THREE.Color(), _ambU = new THREE.Color(), PROBE_MEAN = new WeakMap();
+  function probeSkyMean(H) {
+    let m = PROBE_MEAN.get(H);
+    if (m) return m;
+    const bin = atob(H.rgbe), w = H.w, h2 = Math.floor(H.h / 2), px = [];
+    // (the probe's rows run from the ground up, as the texture has them: the sky is the second half)
+    for (let row = h2; row < H.h; row++) {
+      const wt = Math.cos(((row + 0.5) / H.h - 0.5) * Math.PI);
+      for (let x = 0; x < w; x++) {
+        const i = (row * w + x) * 4, ex = bin.charCodeAt(i + 3);
+        if (!ex) continue;
+        const f = Math.pow(2, ex - 136);
+        px.push([bin.charCodeAt(i) * f, bin.charCodeAt(i + 1) * f, bin.charCodeAt(i + 2) * f, wt]);
+      }
+    }
+    // (the sun's disc and the glare round it are the sun's light, not the sky's: the brightest 2 per cent left out)
+    const lum = p => p[0] * 0.2126 + p[1] * 0.7152 + p[2] * 0.0722, cut = px.map(lum).sort((a, b) => a - b)[Math.floor(px.length * 0.98)] || Infinity;
+    let r = 0, g = 0, b = 0, W = 0;
+    for (const p of px) if (lum(p) <= cut) { r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; W += p[3]; }
+    m = W > 0 ? new THREE.Color(r / W, g / W, b / W) : new THREE.Color(1, 1, 1);
+    PROBE_MEAN.set(H, m);
+    return m;
+  }
+  const lumC = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+  function ambTint() {
+    const T = F1.R3S.U.uAmbTint.value, k = SV('ambSky', 0.6), sat = SV('ambSkySat', 1), tint = SV('ambTint', '#ffffff');
+    // the sky's colour: the photograph's, and the painted sky's in front of it as much as it covers it
+    const u = skyMat && skyMat.uniforms, paint = !state.hdr ? 1 : state.todOn && state.tod0 ? U.clamp(state.tod0.alpha || 0, 0, 1) : 0;
+    if (state.hdr) _ambSky.copy(probeSkyMean(state.hdr)); else _ambSky.setRGB(1, 1, 1);
+    _ambSky.multiplyScalar(1 / Math.max(1e-6, lumC(_ambSky)));
+    // (the painted sky: its upper part lights the shade most, so the zenith counts for more than the horizon)
+    if (u && paint > 0) { _ambP.copy(u.top.value).multiplyScalar(0.65).add(_ambU.copy(u.hor.value).multiplyScalar(0.35)); _ambSky.lerp(_ambP.multiplyScalar(1 / Math.max(1e-6, lumC(_ambP))), paint); }
+    // how strongly the sky's colour counts (1 as it is, 0 grey, above 1 more), then how much of it the
+    // shade takes: less under cloud (a grey sky) and in the night after the blue hour (the floodlights' fill is not the sky's)
+    _ambSky.setRGB(1 + (_ambSky.r - 1) * sat, 1 + (_ambSky.g - 1) * sat, 1 + (_ambSky.b - 1) * sat);
+    const s = k * (1 - 0.85 * (state.ambOc || 0)) * (1 - (1 - SV('ambNight', 0)) * (state.todNight || 0));
+    T.setRGB(1, 1, 1).lerp(_ambSky, U.clamp(s, 0, 3));
+    if (tint && String(tint).toLowerCase() !== '#ffffff') { _ambU.set(tint); T.multiply(_ambU.multiplyScalar(1 / Math.max(1e-6, lumC(_ambU)))); }
+    T.setRGB(Math.max(0.02, T.r), Math.max(0.02, T.g), Math.max(0.02, T.b)).multiplyScalar(1 / Math.max(1e-6, lumC(T)));
+  }
   const satOf = tr => {
     const p = tr ? SV('satP_' + tr.id, SV(tr.gen2 && tr.gen2.city ? 'satP_city' : 'satP_gen', 1)) : 1;
     return Math.max(0, SV('satAll', 1) * (1 + (p - 1) * SV('satAuto', 1)) * (1 + ((state.todSat || 1) - 1) * SV('satTod', 1)));
@@ -11371,6 +11420,7 @@ void main() {
   let ctxLost = false;
   function render(o) {
     if (skyMat) skyMat.uniforms.glow.value = SV('glareSky', 0.6);
+    ambTint();
     if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
