@@ -3875,20 +3875,48 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const pole = new Batch(false), bank = new Batch(false), cg = new THREE.CylinderGeometry(0.16, 0.3, 1, 6, 1, true), b = new THREE.BoxGeometry(1, 1, 1);
         // (the kit's mast, js/r3-kit.js, where it is loaded: its lamp frame (+Z) turned to the track)
         const KF = F1.Kit && F1.Kit.use(GFX, 'flood_pole', tr) ? F1.Kit : null, kitF = [];
-        for (let i = 0, n = 0; i < N; i += Math.round(90 / tr.ds), n++) {
-          const sd = n % 2 ? 1 : -1, o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 7), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o, y = Tracks.groundAt(tr, x, z), ry = -Math.atan2(tr.ty[i], tr.tx[i]);
-          // (never inside another part of the lap's barriers: one stood in the middle of a run-off)
+        // Where a mast stands (2026-12-18, owner: "they are placed on gravel, sand and so on"): as at Sakhir and Losail,
+        // on firm made ground behind the barrier on a concrete footing, never in any part of the lap's run-off or its
+        // gravel beds, never among the spectators on a bank, in a stand, a building, the garages or a car park, never
+        // on the service road. Behind the spectators' fence (4 m behind the barrier), or past the service road where it
+        // runs behind the barrier (fanBanks.fenceBack 11.8 m), on level ground. The nominal spot every 90 m, sides
+        // alternating; if it is taken, the nearest free spot within 20 m either way, then on the other side, else none.
+        const FBm = fanBanks(tr, W2), footing = new Batch(false), fb = new THREE.BoxGeometry(1, 1, 1), ms = x => Math.round(x / tr.ds);
+        const decM = (W2.decor || []).filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
+        const decClear = (x, z) => !decM.some(it => Math.hypot(it.x - x, it.y - z) < (it.type === 'stand' ? 24 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7 + 4));
+        const roadClear = (x, z) => !(W2.service || []).some(r => r.pts.some(p => Math.abs(p[0] - x) < 7 && Math.abs(p[1] - z) < 7 && Math.hypot(p[0] - x, p[1] - z) < 2.3 + 3.2));
+        const mastAt = (i, sd) => {
+          const side = sd > 0 ? 1 : 0;
+          if (!isNaN(tr.pit.off[i]) && sd === (tr.pit.side > 0 ? 1 : -1)) return null; // (the pit building's side: its own lights)
+          if (FBm.span[side][i]) return null; // (a crowd bank)
+          const o = sd * (tr.barr[side][i] + FBm.fenceBack(side, i) + 2.6), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o;
+          // (clear of every part of the lap: 5 m past its barrier, which lies beyond its run-off and gravel)
           let clr = true;
-          tr.hash.near(x, z, 70, j => { if (!clr) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) clr = false; });
-          if (!clr || W2.decor.some(it => it.type === 'stand' && Math.hypot(it.x - x, it.y - z) < 24)) continue;
-          (tr.__masts || (tr.__masts = [])).push([x, z]); // (the crowd keeps a metre and a half off: buildFans)
-          if (KF) { kitF.push({ x, y, z, h: Math.atan2(-sd * tr.nx[i], -sd * tr.ny[i]) }); continue; }
-          pole.add(cg, mat(x, y + 18, z, 0, 1, 36, 1));
+          tr.hash.near(x, z, 80, j => { if (!clr) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 5) clr = false; });
+          if (!clr || !decClear(x, z) || !roadClear(x, z)) return null;
+          if ((tr.__masts || []).some(m => Math.hypot(m[0] - x, m[1] - z) < 45)) return null;
+          // (level ground: no more than a metre's fall across the footing's 4 m)
+          const y = Tracks.groundAt(tr, x, z), g = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([u, v]) => Tracks.groundAt(tr, x + u, z + v));
+          if (Math.max(...g, y) - Math.min(...g, y) > 1) return null;
+          return { x, z, y: Math.max(...g, y) };
+        };
+        for (let i0 = 0, n = 0; i0 < N; i0 += Math.round(90 / tr.ds), n++) {
+          const sd0 = n % 2 ? 1 : -1;
+          let i = -1, sd = sd0, P = null;
+          for (const s2 of [sd0, -sd0]) { for (let q = 0; q <= ms(20) && !P; q++) for (const d of q ? [q, -q] : [0]) { const k = (i0 + d + N) % N; if ((P = mastAt(k, s2))) { i = k; sd = s2; break; } } if (P) break; }
+          if (!P) continue;
+          const { x, z, y } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
+          (tr.__masts || (tr.__masts = [])).push([x, z]); // (the crowd keeps a metre and a half off: buildFans; the trees keep off: venue)
+          // the footing: a concrete plinth 1.6 m square standing 0.5 m proud, on a 3.4 m pad
+          footing.add(fb, mat(x, y + 0.2, z, ry, 1.6, 0.7, 1.6)); footing.add(fb, mat(x, y + 0.01, z, ry, 3.4, 0.08, 3.4));
+          if (KF) { kitF.push({ x, y: y + 0.55, z, h: Math.atan2(-sd * tr.nx[i], -sd * tr.ny[i]) }); continue; }
+          pole.add(cg, mat(x, y + 18.55, z, 0, 1, 36, 1));
           // the head as Sakhir's: a frame of four by four lamps, tipped down toward the track
-          const head = new THREE.Matrix4().compose(V(x - tr.nx[i] * sd * 0.6, y + 36.8, z - tr.ny[i] * sd * 0.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), 0.35, 'YXZ')), V(1, 1, 1));
+          const head = new THREE.Matrix4().compose(V(x - tr.nx[i] * sd * 0.6, y + 37.35, z - tr.ny[i] * sd * 0.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), 0.35, 'YXZ')), V(1, 1, 1));
           bank.add(b, head.clone().multiply(mat(0, 0, 0, 0, 0.3, 3.6, 4.4)));
           for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) bank.add(b, head.clone().multiply(mat(0.32, -1.32 + r * 0.88, -1.62 + c * 1.08, 0, 0.35, 0.62, 0.8)));
         }
+        if (footing.parts.length) add((yield* geoOf(footing)), M.concrete, { cast: true, far: 900 });
         if (kitF.length) KF.instances(root, 'flood_pole', kitF, { far: 2400, lod: [120, 450] });
         if (pole.parts.length) { add((yield* geoOf(pole)), M.steel, { cast: true }); add((yield* geoOf(bank)), M.steel, { cast: false }); }
       }
@@ -4732,6 +4760,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the venue first: the trees keep out of the buildings and trucks it places)
     yield 'venue';
     const venue = buildVenue(root, tr, W2); tag('venue');
+    for (const m of tr.__masts || []) venue.push({ x: m[0], y: m[1], w: 3.4, d: 3.4, h: 0, r: 3, pad: false }); // (the floodlight masts' footings: the trees keep off)
     yield 'trackside';
     buildTrackside(tr, W2, add, venue, root);
     kitProps(root, tr, W2, venue);
