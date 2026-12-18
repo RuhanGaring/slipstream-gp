@@ -224,7 +224,7 @@
     ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 0.96],
     ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1.13],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
-    ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 0.15],
+    ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 1],
     ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
     // the tyre in shade (under a building, the car's own shadow): its own copies of the car's shade values
