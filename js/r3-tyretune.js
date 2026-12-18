@@ -78,8 +78,8 @@
     { group: 'Scene lighting', key: 'ambAdd', label: 'Ambient lift (x colour)', type: 'f', min: 0, max: 1, step: 0.005, def: 0, u: 'uAmbAdd' },
     // the shade light's colour (js/render3d.js ambTint): what lies in shadow is lit by the sky, so it takes
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
-    { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
-    { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
+    { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 2 },
+    { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 3 },
     { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
     { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },
     { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
@@ -707,8 +707,9 @@
       const o = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (o && o.base === baseOf() && o.values) {
         // (a tunnel value still at an earlier default was never touched: it takes the new default; the diff rows'
-        // defaults show the 2026 car's own clutch pack since 2026-12-13, 8 per cent and 45 Nm)
-        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0 }, sc = Object.assign({}, o.scene);
+        // defaults show the 2026 car's own clutch pack since 2026-12-13, 8 per cent and 45 Nm; the shade's sky colour 2 and its
+        // strength 3 since 2026-12-18)
+        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1 }, sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
         T().set(o.values); SC.set(sc);
       }
