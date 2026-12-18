@@ -254,6 +254,7 @@
     '    directionalLight = directionalLights[ i ];',
     '    getDirectionalLightInfo( directionalLight, directLight );',
     '    directLight.color *= mix(r3SunVis, max(r3SunVis, 0.55), uFloodOn) * r3FloodK();', // (at night the key is the floodlights: it lights only where they reach, and the other towers fill its shadows)
+    '    r3Lit = r3SunVis * smoothstep( 0.0, 0.3, dot( geometryNormal, directLight.direction ) );',
     '    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );',
     '    #endif',
     '  }',
@@ -266,7 +267,7 @@
     const src = THREE.ShaderChunk.lights_fragment_begin;
     const a = src.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), b = src.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
     if (a < 0 || b < 0) { console.warn('r3-shadow: unexpected lights chunk'); return (chunk = src); }
-    chunk = 'float r3SunVis = 1.0;\n' + src.slice(0, a) + DIR + '\n' + src.slice(b);
+    chunk = 'float r3SunVis = 1.0; float r3Lit = 1.0;\n' + src.slice(0, a) + DIR + '\n' + src.slice(b);
     return chunk;
   }
   // Every read of a shadow map names its level (there is only one): an ordinary read works its level

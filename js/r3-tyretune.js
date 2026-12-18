@@ -80,7 +80,8 @@
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
     { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
     { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
-    { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top', type: 'c', def: '#ffffff' },
+    { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
+    { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },
     { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
     // the darks: what shades a car and the road round it
     { group: 'Shade and darks', key: 'carShadeAmt', label: 'Shadow under the car (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'a' },
@@ -697,7 +698,7 @@
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight|ambHue)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {

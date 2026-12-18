@@ -9576,7 +9576,7 @@ void main() {
   n = normalize(n + vec3((e.r - 0.5) * 1.1 + (c.r - 0.5) * 0.6, 0.0, (e.g - 0.5) * 1.1 + (c.g - 0.5) * 0.6) * rk);   // broken faces
   float ndl = max(dot(n, uSunDir), 0.0);
   alb *= mix(vec3(1.0), mix(vec3(0.84, 0.93, 1.12), vec3(1.14, 1.0, 0.82), smoothstep(0.08, 0.55, ndl * mix(0.3, 1.0, vS))), uWarm);
-  vec3 col = alb * (uSunCol * 0.3183 * ndl * mix(0.2, 1.0, vS) + uAmb * uAmbTint * uAmbK * (0.8 + 0.2 * n.y) * (1.0 - 0.55 * clamp(basin * 1.4, 0.0, 1.0)));
+  vec3 col = alb * (uSunCol * 0.3183 * ndl * mix(0.2, 1.0, vS) + uAmb * mix(vec3(1.0), uAmbTint, 1.0 - smoothstep(0.0, 0.3, ndl) * vS) * uAmbK * (0.8 + 0.2 * n.y) * (1.0 - 0.55 * clamp(basin * 1.4, 0.0, 1.0)));
   // the air: blue is scattered first, so each range is bluer than the one in front of it. Thinner
   // higher up, which is why the tops stand clear
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
@@ -11263,7 +11263,8 @@ void main() {
   // photograph). Only its colour is used (scaled to a luminance of 1), so the shade's brightness stays
   // what the Ambient slider sets. The F7 panel's Light tab: how much of the sky's colour (ambSky), how
   // strongly its colour counts (ambSkySat), a colour of the panel's own on top (ambTint), the share kept
-  // at night (ambNight). uAmbTint multiplies every lit surface's ambient light (js/r3-shaders.js).
+  // at night (ambNight), the clear sky's hue (ambHue). uAmbTint colours the ambient light only where the sun does not
+  // reach (js/r3-shaders.js), sunlit surfaces keep theirs.
   const _ambSky = new THREE.Color(), _ambP = new THREE.Color(), _ambU = new THREE.Color(), PROBE_MEAN = new WeakMap();
   function probeSkyMean(H) {
     let m = PROBE_MEAN.get(H);
@@ -11298,6 +11299,11 @@ void main() {
     if (u && paint > 0) { _ambP.copy(u.top.value).multiplyScalar(0.65).add(_ambU.copy(u.hor.value).multiplyScalar(0.35)); _ambSky.lerp(_ambP.multiplyScalar(1 / Math.max(1e-6, lumC(_ambP))), paint); }
     // how strongly the sky's colour counts (1 as it is, 0 grey, above 1 more), then how much of it the
     // shade takes: less under cloud (a grey sky) and in the night after the blue hour (the floodlights' fill is not the sky's)
+    // (a clear sky's light is blue: photographed skies come out cyan, haze and the horizon's trees adding
+    // green, which on grey asphalt in shade reads as teal. A cool sky's hue is set to ambHue, between its
+    // red and blue: 240 pure blue, 180 cyan. Warm skies, dusk's, are left as they are.)
+    { const H = U.clamp(SV('ambHue', 226), 180, 240), c = _ambSky, d = c.b - c.r;
+      if (d > 0 && c.g >= c.r) { const w = U.clamp(d / 0.15, 0, 1); c.g += (c.r + d * (240 - H) / 60 - c.g) * w; c.multiplyScalar(1 / Math.max(1e-6, lumC(c))); } }
     _ambSky.setRGB(1 + (_ambSky.r - 1) * sat, 1 + (_ambSky.g - 1) * sat, 1 + (_ambSky.b - 1) * sat);
     const s = k * (1 - 0.85 * (state.ambOc || 0)) * (1 - (1 - SV('ambNight', 0)) * (state.todNight || 0));
     T.setRGB(1, 1, 1).lerp(_ambSky, U.clamp(s, 0, 3));
