@@ -317,9 +317,9 @@
     // spare on some materials, and the map is soft over tens of metres)
     '  vFloodM = 0.0; vFloodG = -1e4;',
     '#ifdef R3_FLOOD',
-    '  if (uFloodOn > 0.0) { vec2 fq = (vFogWorld.xz - uFloodBox.xy) * uFloodBox.zw; if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x <= 1.0 && fq.y <= 1.0) { vec2 fm = texture2D(uFloodMap, fq).rg; vFloodM = fm.r * uFloodGain;',
+    '  if (uFloodOn > 0.0) { vec2 fq = (vFogWorld.xz - uFloodBox.xy) * uFloodBox.zw; if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x <= 1.0 && fq.y <= 1.0) { vec3 fm = texture2D(uFloodMap, fq).rgb; vFloodM = fm.r * uFloodGain;',
     // (fading out above the lamps: their beams are aimed down at the track)
-    '    vFloodG = uFloodH.x + fm.g * uFloodH.y; } }',
+    '    vFloodG = uFloodH.x + fm.g * uFloodH.y - fm.b * 30.0; } }', // (a grandstand: lit up its rows)
     '#endif',
     // (inside the tunnel: its footprint seen from above, and between its road and its roof)
     '  vTunK = 0.0; vRoofK = 0.0;',

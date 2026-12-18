@@ -1738,6 +1738,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       stroke(run, (tr.pit.lane || 6) + 24, 1);
     }
     g.filter = 'none';
+    // The grandstands (2026-12-18, owner: "at night the grandstands are completely dark"): a floodlit circuit's
+    // stands are lit for the crowd, by the lamps under their roofs and the spill of the towers behind them.
+    // Their footprints, 6 m larger all round, go into the map's red (as bright as the lit band's edge) and
+    // its blue, which lets the light climb their rows (r3-shaders.js: the fade above the lamps starts 30 m
+    // higher there).
+    const SF = tr.__standFoot || [], cvS = document.createElement('canvas'); cvS.width = cw; cvS.height = ch;
+    const gS = cvS.getContext('2d'); gS.fillStyle = '#000'; gS.fillRect(0, 0, cw, ch);
+    if (SF.length && !city) {
+      gS.filter = 'blur(' + Math.max(1, 3 * k) + 'px)'; gS.fillStyle = '#fff';
+      for (const [sx, sz, sh, sw, sd] of SF) { gS.save(); gS.translate((sx - x0) * k, (sz - z0) * k); gS.rotate(sh); gS.fillRect(-(sw / 2 + 6) * k, -(sd / 2 + 6) * k, (sw + 12) * k, (sd + 12) * k); gS.restore(); }
+      gS.filter = 'none';
+    }
+    const SD = gS.getImageData(0, 0, cw, ch).data;
     // (green: the height of the ground the towers stand on, drawn segment by segment and smoothed out
     // beyond the track, so the light can fade above the lamps: a town's upper floors stay dark)
     let hmin = 1e9, hmax = -1e9;
@@ -1756,7 +1769,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     const A = g.getImageData(0, 0, cw, ch), Bd = g2.getImageData(0, 0, cw, ch).data;
-    for (let i = 0; i < A.data.length; i += 4) { A.data[i + 1] = Bd[i]; A.data[i + 2] = 0; A.data[i + 3] = 255; }
+    for (let i = 0; i < A.data.length; i += 4) { A.data[i + 1] = Bd[i]; A.data[i + 2] = SD[i]; A.data[i + 3] = 255; if (SD[i] > A.data[i]) A.data[i] = Math.max(A.data[i], 2); }
     g.putImageData(A, 0, 0);
     const tex = new THREE.CanvasTexture(cv);
     tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
@@ -1774,9 +1787,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       return true;
     };
     for (let i = 0, n = 0; i < tr.N; i += n % 2 ? step : 0, n++) {
-      const side = n % 2 ? 1 : -1, off = side * (tr.hwA[i] + (city ? 1.4 : 13 + rnd() * 6)), sj = city ? 0 : (rnd() - 0.5) * 14;
+      // (2026-12-18, owner: "they are placed on gravel, sand and so on": a circuit's towers stand behind its
+      // barrier and catch fence, 6 to 10 m back, never in the run-off; where the barrier is over 90 m out,
+      // past a vast run-off, none)
+      const side = n % 2 ? 1 : -1, bk = city ? 0 : tr.barr[side > 0 ? 1 : 0][i], sj = city ? 0 : (rnd() - 0.5) * 14;
+      if (!city && bk > 90) continue;
+      const off = side * (city ? tr.hwA[i] + 1.4 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
       const p = Tracks.pointAt(tr, i * tr.ds + sj, off), c = Tracks.pointAt(tr, i * tr.ds + sj, 0); // (aimed straight across the track, so the lamps face the cars coming and going)
       if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
+      // (nor inside another part of the lap's barriers, as a hairpin's infield)
+      if (!city) { let inB = false; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) inB = true; }); if (inB) continue; }
+      if ((tr.__standFoot || []).some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < Math.max(f[3], f[4]) / 2 + 4)) continue; // (not in a stand)
       if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) continue; // (not in front of a TV camera)
       if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) continue;
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
@@ -1847,7 +1868,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const wx = x0 + (i + 1) / k, wz = z0 + (j + 1) / k, wy = hmin + Bd[o] / 255 * hr;
           // (the even band kept as a floor, a third of the mean: light bounced off the track, the run-off
           // and the cars, and the spill of towers further off; no stretch of track goes black)
-          const v = Math.round(255 * Math.min(1, Math.max(Eat(wx, wy, wz) * sc, band / 255 * 0.33 / PEAK)));
+          // (a stand: at least seven tenths of the track's mean, its own lamps; its rows a few metres up)
+          const v = Math.round(255 * Math.min(1, Math.max(Eat(wx, wy + D[o + 2] / 255 * 8, wz) * sc, band / 255 * 0.33 / PEAK, D[o + 2] / 255 * 0.7 / PEAK)));
           for (let b = 0; b < st && j + b < ch; b++) for (let a = 0; a < st && i + a < cw; a++) D[((j + b) * cw + i + a) * 4] = v;
         }
         g.putImageData(A, 0, 0); tex.needsUpdate = true;
@@ -4795,6 +4817,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the venue first: the trees keep out of the buildings and trucks it places)
     yield 'venue';
     const venue = buildVenue(root, tr, W2); tag('venue');
+    tr.__standFoot = (W2.decor || []).filter(it => it.type === 'stand').map(it => [it.x, it.y, it.h || 0, it.w || 16, it.d || 12]); // (lit at night: floodBuild)
     for (const m of tr.__masts || []) venue.push({ x: m[0], y: m[1], w: 3.4, d: 3.4, h: 0, r: 3, pad: false }); // (the floodlight masts' footings: the trees keep off)
     yield 'trackside';
     buildTrackside(tr, W2, add, venue, root);
