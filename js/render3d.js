@@ -458,11 +458,14 @@
     // (raked lines, drifts, dirty edges and the odd pair of ruts: the trap's ribbons carry the track coordinates)
     F1.R3S.wear.ground(MATS.gravel, 'G');
     // (asphalt stays near grey under a low coloured sun: it scatters more sky than the eye expects;
+    // only where the sun reaches it (r3Lit): in shade it takes the sky's blue like any surface, as the car's
+    // shadow on the road does in EA's F1 25 (b* -6 to -9 against b* +8 beside it). Greyed in shade too, it
+    // stood neutral grey under the car while the stands' shade beside it was blue. 2026-12-19)
     // uRoadGlare rolls the mirrored sun and sky off to a ceiling where a look asks for it)
     if (ph) {
       const m = MATS.asphalt, prev = m.userData.patchExtra || null;
       m.userData.patchKey = (m.userData.patchKey || '') + '_neut';
-      m.userData.patchExtra = sh => { if (prev) prev(sh); sh.uniforms.uRoadSky = F1.R3S.U.uRoadSky; sh.fragmentShader = 'uniform float uRoadSky; uniform float uRoadGlare;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRoadSky;\n  if (uRoadGlare < 50.0) { vec3 rgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float rgL = max(rgS.r, max(rgS.g, rgS.b)), rgK = uRoadGlare * (1.0 - exp(-rgL / uRoadGlare)) / max(rgL, 1e-4); reflectedLight.directSpecular *= rgK; reflectedLight.indirectSpecular *= rgK; }').replace('#include <opaque_fragment>', 'outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 0.5);\n#include <opaque_fragment>'); };
+      m.userData.patchExtra = sh => { if (prev) prev(sh); sh.uniforms.uRoadSky = F1.R3S.U.uRoadSky; sh.fragmentShader = 'uniform float uRoadSky; uniform float uRoadGlare;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRoadSky;\n  if (uRoadGlare < 50.0) { vec3 rgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float rgL = max(rgS.r, max(rgS.g, rgS.b)), rgK = uRoadGlare * (1.0 - exp(-rgL / uRoadGlare)) / max(rgL, 1e-4); reflectedLight.directSpecular *= rgK; reflectedLight.indirectSpecular *= rgK; }').replace('#include <opaque_fragment>', 'outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, mix(0.5, 1.0, 1.0 - r3Lit));\n#include <opaque_fragment>'); if (!sh.fragmentShader.includes('float r3Lit')) sh.fragmentShader = 'const float r3Lit = 1.0;\n' + sh.fragmentShader; };
     }
     // (the road's 2 m photo tile read through two shifted copies over a slow noise, F1.R3S.noTile: one
     // tile repeated down a straight showed its stones as a pattern; the run-off paint, pit lane and
@@ -2012,6 +2015,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.todOn = false;
     if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(false);
     if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1, 1);
+    if (F1.R3Post.lookNight) F1.R3Post.lookNight(0);
     F1.R3S.setFlood(false);
     if (!T0) return;
     Object.assign(state.base, T0.base, { fog: T0.base.fog.clone() });
@@ -2157,6 +2161,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : 1) < 0.03);
     // (the auto exposure would bring the darker night straight back up to the day's level: its aim goes
     // down with the night's level too)
+    if (F1.R3Post.lookNight) F1.R3Post.lookNight(nk);
     if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 0.67)), 1 + nk * (SV('nightAeMax', 2.2) / Math.max(1, F1.R3Post.Q.aeMax) - 1)); // (night's ceiling the panel's own number, whatever the day's)
     state.todBloom = 1 - (1 - SV('nightBloom', 0.12)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
     state.todAO = 1 - (1 - SV('nightAO', 0.55)) * fl * (1 - U.smooth(e / 8)); // (light from many towers: the screen-space occlusion boxed the car's shadow in)
@@ -12118,6 +12123,14 @@ void main() {
     T.setRGB(1, 1, 1).lerp(_ambSky, U.clamp(s, 0, 3));
     if (tint && String(tint).toLowerCase() !== '#ffffff') { _ambU.set(tint); T.multiply(_ambU.multiplyScalar(1 / Math.max(1e-6, lumC(_ambU)))); }
     T.setRGB(Math.max(0.02, T.r), Math.max(0.02, T.g), Math.max(0.02, T.b)).multiplyScalar(1 / Math.max(1e-6, lumC(T)));
+    // (2026-12-19: a clear sky's shade is blue, but only so blue. EA's F1 25 at Albert Park, the car's shadow on
+    // sunlit asphalt against the asphalt beside it: red 0.53 to 0.76 of it, blue 1.33 to 2.06. With the strength
+    // and saturation turned up (ambSky 2, ambSkySat 3) a deep blue sky's shade came out red 0.02, blue 5.4:
+    // Lonestar's shaded stands and the car's shaded side electric blue. The colour keeps its hue and is brought
+    // toward grey until no channel is above ambSkyCap or below its mirror, 1 - 0.45 (cap - 1).)
+    { const hi = Math.max(1, SV('ambSkyCap', 1.9)), lo = 1 - 0.45 * (hi - 1), dn = Math.max(1 - T.r, 1 - T.g, 1 - T.b, 0), up = Math.max(T.r - 1, T.g - 1, T.b - 1, 0);
+      const m = Math.min(1, dn > 1e-6 ? (1 - lo) / dn : 1, up > 1e-6 ? (hi - 1) / up : 1);
+      if (m < 1) T.setRGB(1 + (T.r - 1) * m, 1 + (T.g - 1) * m, 1 + (T.b - 1) * m).multiplyScalar(1 / Math.max(1e-6, lumC(T))); }
   }
   // (2026-12-18, alive judges R3: the generated mountain circuit's fields read chrome yellow, the park's grass lime.
   // A generated circuit borrows a premade's look, its sky, light and grass, but not the saturation measured on that

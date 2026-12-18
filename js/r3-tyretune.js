@@ -80,6 +80,7 @@
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
     { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 2 },
     { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 3 },
+    { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel; F1 25 measures about 1.9)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.9 },
     { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
     { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },
     { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
@@ -144,6 +145,9 @@
     { group: 'Picture: glare and flare', key: 'camDirt', label: 'Sun: dirt on the lens', type: 'f', min: 0, max: 0.1, step: 0.001, def: 0.006, q: 'camDirt' },
     { group: 'Picture: glare and flare', key: 'camSunRatio', label: 'Sun: brightness against the sky', type: 'f', min: 1000, max: 100000, step: 1000, def: 20000, q: 'camSunRatio' },
     { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.03, post: 'ct' },
+    { group: 'Picture', key: 'lookWarm', label: 'Sunlight warmth (sunlit parts only; shade keeps the sky blue)', type: 'f', min: -1, max: 2, step: 0.01, def: 0.8, post: 'lk' },
+    { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
+    { group: 'Picture', key: 'lookSky', label: 'Sky saturation (1 as rendered)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.7, post: 'lk' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
     // luminance-saturation curve: colour fades as brightness falls (and a little at the very top)
     { group: 'Lum-sat curve', key: 'lsDark', label: 'Saturation lost at black', type: 'f', min: 0, max: 1, step: 0.01, def: 0.42, post: 'ls' },
@@ -694,11 +698,11 @@
         const uu = U && d.u && U[d.u]; if (!uu) continue;
         if (d.type === 'c') uu.value.set(this.values[d.key]); else if (d.c != null) uu.value.setComponent(d.c, this.values[d.key]); else uu.value = this.values[d.key]; }
       const P = F1.R3Post; if (P && P.Q) for (const d of SC_SCHEMA) if (d.q) P.Q[d.q] = this.values[d.key];
-      if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.Q) P.Q.aoK = this.values.ssao; }
+      if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.setLook) P.setLook(this.values.lookWarm, this.values.lookHi, this.values.lookSky); if (P.Q) P.Q.aoK = this.values.ssao; }
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight|ambHue)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight|ambHue|look)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {

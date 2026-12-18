@@ -677,7 +677,7 @@
     '  return mix(1.0, uShadeFloor + (1.0 - uShadeFloor) * k, uShadeAmt * uShadeK);',
     '}',
     'uniform sampler2D tAE; uniform float uAE; uniform float uBlackLift; uniform float uContrast; uniform float uPivot; uniform float uExposure; uniform float uAO; uniform float uBloom; uniform float uShaft; uniform vec3 uShaftCol; uniform int uDbg;',
-    'uniform float uLens; uniform float uTime; uniform int uTone; uniform float uAgxK; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat;',
+    'uniform float uLens; uniform float uTime; uniform int uTone; uniform float uAgxK; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat; uniform vec4 uLook;',
     // The AO target is half size. Read plainly (bilinear), along a silhouette it mixes the near
     // surface's value into the far one's: the road beside a car took the car's own (unoccluded)
     // value, a pale outline round the car against its shadow. Each of the four half-size texels
@@ -896,7 +896,11 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float fsh; float cs = carSky(uvL, uSrcTexel, fsh); c *= dirS * fsh + (1.0 - dirS) * mix(1.0, max(o.r, 0.2), uAO) * cs; }',
+    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float fsh; float cs = carSky(uvL, uSrcTexel, fsh); c *= dirS * fsh + (1.0 - dirS) * mix(1.0, max(o.r, 0.2), uAO) * cs;',
+    // (uLook.x: the sun's warmth, on the direct sun's share of each pixel's light only, never the sky's.
+    // EA's F1 25 at Albert Park: sunlit asphalt b* +8, the car's shadow on it b* -6 to -9. A white balance
+    // over the whole picture warmed the shade with the sun; this keeps the shade the sky's blue)
+    '    if (uLook.x != 0.0) { float dW = texture2D(tDepth, uvL).x, skW = uLogFar < 0.0 ? 1.0 - step(1e-7, dW) : step(0.9999999, dW); vec3 wb = vec3(1.0 + 0.10 * uLook.x, 1.0 + 0.012 * uLook.x, 1.0 - 0.16 * uLook.x); c *= mix(vec3(1.0), wb / dot(wb, vec3(0.2126, 0.7152, 0.0722)), dirS * (1.0 - skW)); } }',
     // (the smoke and spray layer, over the shade: premultiplied, its alpha the share it covers)
     '  if (uFxOn > 0.5) { vec4 fv = texture2D(tFx, uvL); c = c * (1.0 - clamp(fv.a, 0.0, 1.0)) + max(fv.rgb, vec3(0.0)); }',
     '  c += texture2D(tBloom, uvL).rgb * uBloom;',
@@ -913,6 +917,12 @@
     '  if (uGrain > 0.0 && uNz.x > 0.0) c = sensorNoise(c, uExposure * aeM);',
     // (a lift of the darkest values, before tone mapping: the scene's deep shade sits at 0.003 to 0.03 linear and the tone curve crushed it to flat black, where real footage never goes below about 12 of 255)
     '  c += uBlackLift * exp(-dot(c, vec3(0.3333)) * 24.0);', // (fades out by about 0.1: the shadows come up, the mid tones stay)
+    // The look measured on EA's F1 25 and F1 26 race footage (2026-12-19, 40 frames from four videos against
+    // ours at five circuits): their mid tones lean warm (b* +3 to +6) where ours leaned blue (-6 to -15), their
+    // skies are paler (b* -7 to -17 on a clear day, ours -26 to -34), and their brightest values reach near
+    // white (L* 92 to 98, ours stopped at 80 to 90). uLook: x the sun's warmth (applied with the AO above),
+    // y highlight lift (after the tone curve), z the sky's saturation (where nothing was drawn: depth cleared).
+    '  if (uLook.z != 1.0) { float dS = texture2D(tDepth, vUv).x, sk = uLogFar < 0.0 ? 1.0 - step(1e-7, dS) : step(0.9999999, dS), sl = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, max(sl + uLook.z * (c - sl), 0.0), sk); }',
     '  if (uLens > 0.5 && uLfS.w < 0.5) c *= mix(1.0, smoothstep(1.0, 0.3, length(d * vec2(1.0, 0.8))), 0.18);', // optical vignetting (a profiled lens has its own)
     '  c = uTone == 1 ? aces(c) : agxK(c, uAgxK);',
     // a circuit's own grade (Q.grade, off by default): the black point set a little deeper,
@@ -929,6 +939,7 @@
     // contrast about a low pivot (display values), so the lifted shadows stay lifted and the mids and highlights open up
     '  c = clamp((c - uPivot) * uContrast + uPivot, 0.0, 1.0);',
     '  c = mix(c, c * c * (3.0 - 2.0 * c), uGrade.x);',
+    '  c += uLook.y * smoothstep(0.7, 1.0, c) * (1.0 - c);', // (the shoulder opened: the brightest values brought toward white, the mid tones untouched)
     // split tone, as a broadcast camera's grade: the sunlit highlights a touch warm, the shade a
     // touch cool (sky-lit), so light and shadow separate by colour as well as by level
     '  { float sL = dot(c, vec3(0.2126, 0.7152, 0.0722)); c += vec3(0.016, 0.006, -0.014) * smoothstep(0.45, 0.95, sL) + vec3(-0.01, -0.003, 0.012) * (1.0 - smoothstep(0.05, 0.4, sL)) * smoothstep(0.0, 0.05, sL); }',
@@ -959,7 +970,7 @@
     uGh: { value: new Float32Array(56) }, uGc: { value: new Float32Array(42) }, uGs: { value: new Float32Array(28) }, uGn: { value: 0 }, uTanH: { value: 1 },
     uIris: { value: new THREE.Vector4() }, uGrad: { value: new THREE.Vector4() }, uStarK: { value: new THREE.Vector4() }, uFlK: { value: new THREE.Vector4() },
     uNz: { value: new THREE.Vector4() }, uR2C: { value: new THREE.Matrix3().set(...CAM_R2C) }, uC2R: { value: CAM_C2R }, uWB: { value: new THREE.Vector3(...CAM_WB) }, uFrameN: { value: 0 },
-    uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uAgxK: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
+    uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uAgxK: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLook: { value: new THREE.Vector4(0, 0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
   });
 
   // ---------- targets ----------
@@ -1301,7 +1312,10 @@
   }
   // how wet the road is (0..1) and where the road is (see wetMask in js/render3d.js)
   function setWet(k, mask, mm, line, rain) { WET.k = k; WET.mask = mask || null; WET.mm = mm != null ? mm : k * 2.3; WET.line = line != null ? line : 1; WET.rain = rain || 0; }
-  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
+  // (the F1 25/26 look's values, and the night's share: the warmth is a daylight white balance, so it fades as the
+  // floodlights take over, whose own colour the night grade sets)
+  const look = [0, 0, 1, 0];
+  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]), h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n); }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);
