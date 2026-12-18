@@ -2519,6 +2519,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield* backdropForG(Tracks.lookOf(tr), built.root);
     yield 'setTrack forest';
     yield* forestG(tr, built.root);
+    // the city past a town circuit's own streets (js/r3-skyline.js)
+    if (F1.R3Skyline) { yield 'setTrack skyline'; yield* F1.R3Skyline.buildG(tr, built.root, { W2, gfx: GFX, tvCams: built.tvCams }); }
     {
       const ft = built.root.userData.foot, S3 = F1.R3S.U;
       S3.uRingH.value.set(ft ? ft.x : 0, ft ? ft.z : 0, ft ? ft.r : 1e9, ft ? ft.on : 0);
@@ -10342,7 +10344,7 @@ void main() {
     { const tw = distantTowns(id, bd, pos, hh, sea, A, NR, peak, desert, real); if (tw) hills.add(tw); }
     root.add(hills);
     root.userData.backdropMesh = hills;
-    bd.grid = { pos, A, NR, mat: m, geo: g, id };   // (for the forests on the ranges, forestG)
+    bd.grid = { pos, A, NR, mat: m, geo: g, id, sea: real ? sea : null };   // (for the forests on the ranges, forestG, and the city round a town, js/r3-skyline.js)
     // The land past the ranges: two rows of far blue hills at the edge of the view, flat colour
     // and part of the air, so no horizon is a ruled line (hardly any triangles, no shading)
     {
