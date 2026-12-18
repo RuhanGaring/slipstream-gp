@@ -3953,7 +3953,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const body = (() => { const g = new Batch(true); g.add(b, mat(0, 0.45, 0, 0, 0.36, 0.9, 0.22), col('#e2641c')); g.add(b, mat(0, 1.18, 0, 0, 0.48, 0.62, 0.28), col('#ef6c1f')); g.add(b, mat(0, 1.15, 0, 0, 0.62, 0.5, 0.18), col('#e2641c')); g.add(hd, mat(0, 1.6, 0, 0, 0.23, 0.27, 0.25), col('#f2f2ee')); return g.geo(); })();
         // (the kit's modelled post, js/r3-kit.js, agent B's marshal_post, where loaded and the preset is not a low one: a
         // raised cabin 2.8 by 2.0 m, its open front (+Z) to the track, centred where the drawn cabin stood)
-        const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null;
+        const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null, AL = !G.__aliveOff && !GFX.lite;
         for (const P of ML.posts) {
           const { i, sd, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           const y = Math.max(tr.z[i], Tracks.groundAt(tr, x, z));
@@ -3970,14 +3970,49 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // (each marshal on a raised stand, 1.1 m: from the track the posts' people stood hidden behind the barrier
           // and its hoardings, 2026-12-18 alive judges; the real posts' marshals stand on steps and platforms to see
           // over the barrier)
-          const PF = G.__aliveOff ? 0 : 1.1;
-          for (const l of [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l, my = Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz));
+          const PF = G.__aliveOff ? 0 : AL ? 1.5 : 1.1;
+          // (round 4, the alive judges: the posts read as empty specks mid-lap. As the surveyed circuits' posts: a
+          // raised steel stand 3.2 m long beside the cabin (2.4 m where a tent, a vehicle or a crane by the post stands
+          // near), a grating deck 1.5 m up on six legs, rails round it, a ladder at its end, a white roof with an orange
+          // fascia on four posts, two marshals at its front rail, one holding a yellow flag; the third, who shows the
+          // race's flags (marshalFlag), on a small stand on the cabin's far side. The kit's cabin stands on the +sd side
+          // of the post, along the lap; the drawn one centred on it.)
+          const e = KMP ? sd : 1, lB = AL ? e * (KMP ? 3.6 : 1.6) : 1.6;
+          const ax = tr.tx[i], az = tr.ty[i], ox = tr.nx[i] * sd, oz = tr.ny[i] * sd, Pp = (l, o) => [x + ax * l + ox * o, z + az * l + oz * o];
+          if (AL) {
+            const near = [...ML.clutter, ...ML.cranes, ...ML.cams].some(q => Math.hypot(Pp(-e * 3.1, -0.3)[0] - q.x, Pp(-e * 3.1, -0.3)[1] - q.z) < 2.2 + (q.r || 2));
+            const SL = near ? 2.4 : 3.2, lc = -e * (1.3 + SL / 2), oc = -0.3, [cx, cz] = Pp(lc, oc), gy = Math.max(tr.z[i], Tracks.groundAt(tr, cx, cz)), dy = gy + PF, hl = SL / 2;
+            const at = (l, o, h, sl, sh, so, c, rz = 0) => { const [px, pz] = Pp(lc + l, oc + o); mp.add(b, mat(px, h, pz, ry, sl, sh, so, 0, rz), col(c)); };
+            at(0, 0, dy - 0.05, SL, 0.1, 1.8, '#8d9196');                                                 // deck
+            for (const l of [-hl + 0.1, 0, hl - 0.1]) for (const o of [-0.82, 0.82]) at(l, o, gy + PF / 2, 0.09, PF, 0.09, '#5b6067'); // legs
+            for (const o of [-0.82, 0.82]) at(0, o, gy + PF * 0.45, SL - 0.2, 0.06, 0.06, '#5b6067');     // a tie each side
+            for (const h of [0.5, 1.02]) { at(0, -0.88, dy + h, SL, 0.05, 0.05, h > 1 ? '#e2641c' : '#9a9ea3'); for (const l of [-hl, hl]) at(l, 0, dy + h, 0.05, 0.05, 1.8, '#9a9ea3'); } // rails
+            at(0, -0.88, dy + 0.12, SL, 0.22, 0.03, '#e9e9e4');                                            // toe board
+            for (const l of [-hl + 0.05, hl - 0.05]) for (const o of [-0.85, 0.85]) at(l, o, dy + 1.2, 0.07, 2.4, 0.07, '#5b6067'); // canopy posts
+            at(0, 0, dy + 2.45, SL + 0.4, 0.1, 2.3, '#eeeeea');                                            // roof
+            at(0, -1.16, dy + 2.33, SL + 0.4, 0.3, 0.04, '#e2641c');                                       // fascia to the track
+            for (const o of [0.25, 0.65]) at(-e * (hl + 0.22), o, gy + PF / 2 + 0.05, 0.06, Math.hypot(PF + 0.1, 0.44), 0.06, '#9a9ea3', e * 0.29); // the ladder's stiles, leaning on the deck's end
+            // the two marshals at the front rail (the second's flag hanging from its pole at its side, still)
+            for (const q of [-1, 1]) {
+              let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk();
+              const l = e * q * 0.75, [mx, mz] = Pp(lc + l, oc - 0.45), hd = Math.atan2(-ox, -oz) + (rmk() - 0.5) * 0.8;
+              mk.add(tagM(body, ph), mat(mx, dy, mz, hd));
+              if (q > 0) {
+                // (the flag out toward the post's end of the stand, facing the track: the nearer marshal's)
+                const [fx, fz] = Pp(lc + l + e * 0.3, oc - 0.6);
+                mk.add(tagM(new THREE.BoxGeometry(0.035, 1.9, 0.035), ph), mat(fx, dy + 1.5, fz, ry), col('#c9c2b4'));
+                const [cx2, cz2] = Pp(lc + l + e * 0.8, oc - 0.6), cl = new THREE.BoxGeometry(1.0, 0.72, 0.02); cl.translate(0, 0.36, 0);
+                mk.add(tagM(cl, ph), mat(cx2, dy + 2.45 - 0.72, cz2, ry), col('#f2cf1a'));
+              }
+            }
+          }
+          for (const l of AL ? [lB] : [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l, my = Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz));
             if (PF) { mp.add(b, mat(mx, my + PF - 0.06, mz, ry, 1.3, 0.12, 1.2), col('#8d9196')); for (const [u, v] of [[-0.55, -0.5], [0.55, -0.5], [-0.55, 0.5], [0.55, 0.5]]) mp.add(b, mat(mx + tr.tx[i] * u + tr.nx[i] * sd * v, my + (PF - 0.12) / 2, mz + tr.ty[i] * u + tr.ny[i] * sd * v, ry, 0.08, PF - 0.12, 0.08), col('#5b6067'));
               mp.add(b, mat(mx + tr.nx[i] * sd * 0.6, my + PF + 0.5, mz + tr.ny[i] * sd * 0.6, ry, 1.3, 0.05, 0.05), col('#e2641c')); }
             mk.add(tagM(body, ph), mat(mx, my + PF, mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
           // the flag in the second marshal's hand, shown only while the post has one out (marshalFlagMat)
-          { const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * 1.6, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * 1.6;
-            marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35 + (G.__aliveOff ? 0 : 1.1), mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
+          { const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * lB, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * lB;
+            marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35 + PF, mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
             mfS.push({ i, s: i * tr.ds }); }
         }
         if (KMP && KMP.length) F1.Kit.instances(root, 'marshal_post', KMP, { cell: 120, adMat: M.kitPostNo || (M.kitPostNo = std({ color: '#f2f2ee', roughness: 0.6 })) });
@@ -7508,7 +7543,32 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const oS = c.k > 0 ? 0 : 1;
       for (let q = -ms(80); q <= ms(80); q++) { const k = mod(c.i + q, N); if (!(oS === pS && !isNaN(tr.pit.off[k]))) span[oS][k] = 1; }
     }
+    const FS = fanStraight(tr, W2);
+    if (FS) for (let q = -ms(FS.half + 5); q <= ms(FS.half + 5); q++) { const k = mod(FS.i + q, N); if (!(FS.side === pS && !isNaN(tr.pit.off[k]))) span[FS.side][k] = 1; }
     return (tr.__fb = { roadK, fenceBack, span });
+  }
+  // A generated circuit's crowd along its longest straight (2026-12-18, alive judges round 3: the generated circuits'
+  // mid-lap views had nobody in them, where the real circuits have people along the fences of their straights): the
+  // longest stretch of the lap under 1/1500 curvature away from the start (whose stands have their own crowd), 180 m or
+  // more of it, the crowd 90 m either side of a point 45 m past its middle (less on a shorter one, kept 10 m inside
+  // it), on the side whose barrier is nearer (not the pit lane's). { i, side, half } or null. Not on the real circuits, nor in a town, nor at a street circuit, nor
+  // with the alive changes off or on a lite preset.
+  function fanStraight(tr, W2) {
+    if (tr.__fst !== undefined) return tr.__fst;
+    tr.__fst = null;
+    if (G.__aliveOff || GFX.lite || tr.def.real || (W2 && W2.town) || tr.def.style === 'street') return null;
+    const N = tr.N, ds = tr.ds, ms = x => Math.round(x / ds), pS = tr.pit.side > 0 ? 1 : 0;
+    let best = -1, bl = 0, run = 0;
+    for (let i = 0; i < N; i++) {
+      const f = i / N;
+      if (Math.abs(tr.kap[i]) < 1 / 1500 && f > 0.06 && f < 0.94) { run++; if (run > bl) { bl = run; best = i; } } else run = 0;
+    }
+    if (best < 0 || bl * ds < 180) return null;
+    const half = Math.min(90, bl * ds / 2 - 10), e = best, c = Math.min(e - Math.round(bl / 2) + ms(45), e - ms(10 + half));
+    const pit = side => { for (let q = -ms(half); q <= ms(half); q++) if (side === pS && !isNaN(tr.pit.off[mod(c + q, N)])) return true; return false; };
+    const side = pit(0) ? 1 : pit(1) ? 0 : tr.barr[0][c] <= tr.barr[1][c] ? 0 : 1;
+    if (pit(side)) return null;
+    return (tr.__fst = { i: mod(c, N), side, half });
   }
   function marshalLayout(tr, W2) {
     if (tr.__ml) return tr.__ml;
@@ -8453,31 +8513,85 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const sfen = new Acc(), swire = new Acc(), spost = new Batch(false), spG = new THREE.CylinderGeometry(0.04, 0.04, 1, 4, 1, true);
     // The crowd's earth bank (2026-12-18, alive judges: the corner crowds stood on flat ground behind the tyre walls
     // and fences, hidden from the track but for their flags; the surveyed circuits' general admission stands on
-    // banks): from the spectators' fence a lip to 0.8 m, then up to 2.4 m 9 m back, flat, and down behind. Drawn in
-    // the ground's own material where people stand (bankK), the people lifted onto it.
+    // banks). Drawn in the ground's own material where people stand (bankK), the people on it. Its heights are
+    // measured from the track's own level at the barrier, not from the ground: from the spectators' fence a lip to
+    // 1.3 m over the track, then up to 3.0 m 8.5 m back, flat to 11 m, and down to the ground behind, filled at most
+    // 6 m over the ground, and down to the ground round the tents, cabins, boards and stairs behind the fence (venue). (Round 4: it rose 0.8 to 2.4 m over the ground, and where the track runs on a raised line the
+    // ground falls away behind the barrier, 1.7 m at the kestrel corner the crowd camera looked at, 5 to 11 m down
+    // a mountain hillside, so the people stood with their heads level with the top of the barrier's hoardings, 1.9 m
+    // over the track, or under it: a dark band of boards with only the flags above. Seen from the track over a
+    // 1.9 m hoarding the first row now shows from the waist up and each row behind stands higher.) People whose bank
+    // cannot reach a metre over the track are not placed: nobody on the track would see them.
     const BM = !G.__aliveOff && !GFX.lite ? MATS['ground_' + tr.def.style] : null, bankK = [new Uint8Array(N), new Uint8Array(N)];
-    const BANK = [[0.2, 0], [0.8, 0.8], [9.4, 2.4], [12.5, 2.4], [17, 0]];
-    const hb = t => { if (!BM) return 0; for (let q = 1; q < BANK.length; q++) if (t <= BANK[q][0]) { const [a0, h0] = BANK[q - 1], [a1, h1] = BANK[q]; return t <= a0 ? h0 : h0 + (h1 - h0) * (t - a0) / (a1 - a0); } return 0; };
+    const BANK = [[0.2, null], [1.0, 1.3], [8.5, 3.0], [11, 3.0], [0, null]], FIRST = BM ? 1.2 : 0.5;
+    const vCell = new Map(); // (what stands behind the fences, by 16 m cell: buildTrackside's venue)
+    if (BM) for (const f of venue || []) { const cx = Math.floor(f.x / 16), cz = Math.floor(f.y / 16); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const key = (cx + a) * 65536 + cz + b; (vCell.get(key) || vCell.set(key, []).get(key)).push(f); } }
+    const inVenue = (x, z) => { const L = vCell.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); return !!L && L.some(f => f.r < 14 && Math.hypot(f.x - x, f.y - z) < f.r + 1.5); };
+    const lvl = (side, k) => Math.max(tr.z[k], Tracks.surfZ(tr, k, (side ? 1 : -1) * tr.barr[side][k]));
+    const bankC = [new Map(), new Map()];
+    // (a sample's bank across: [t, x, y, z] at each point of the profile, t metres behind the spectators' fence)
+    const bankV = (side, k) => {
+      let P = bankC[side].get(k);
+      if (P) return P;
+      const sg = side ? 1 : -1, d0 = tr.barr[side][k] + fenceBack(side, k), L = lvl(side, k), at = t => { const dd = sg * (d0 + t), x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd; return [x, z, Tracks.groundAt(tr, x, z) - 0.06]; };
+      P = [];
+      for (let q = 0; q < BANK.length - 1; q++) { const [t, h] = BANK[q], [x, z, g] = at(t); P.push([t, x, h == null || inVenue(x, z) ? g : Math.max(g, Math.min(L + h, g + 6)), z]); }
+      // (the back slope a little steeper than the front, over 3.5 to 9 m as the bank stands over the ground behind)
+      const top = P[P.length - 1][2], tb = 11 + U.clamp(1.2 * (top - at(14)[2]), 3.5, 9), [xb, zb, gb] = at(tb);
+      P.push([tb, xb, gb, zb]);
+      bankC[side].set(k, P);
+      return P;
+    };
+    const bankY = (side, k, t) => { const P = bankV(side, k); for (let q = 1; q < P.length; q++) if (t <= P[q][0]) { const a = P[q - 1], b = P[q]; return a[2] + (b[2] - a[2]) * U.clamp((t - a[0]) / (b[0] - a[0]), 0, 1); } return P[P.length - 1][2]; };
+    // (no bank, nor people on it, by a camera tower or a vehicle or tent by a post, which may stand on it: their
+    // footprint, 8 m back; nor within 6 m along the lap of a marshal post on its side, whose cabin and stand reach to
+    // the bank's foot)
+    const kitB = BM && tr.__ml ? tr.__ml.cams.concat(tr.__ml.clutter) : [], postB = BM && tr.__ml ? tr.__ml.posts : [], p6 = ms(6);
+    const cutB = (side, k) => {
+      for (const q of postB) if ((q.sd > 0 ? 1 : 0) === side) { const dk = Math.abs(q.i - k), dd = Math.min(dk, N - dk); if (dd <= p6) return true; }
+      if (!kitB.length) return false;
+      const sg = side ? 1 : -1, dm = sg * (tr.barr[side][k] + fenceBack(side, k) + 8), x = tr.x[k] + tr.nx[k] * dm, z = tr.y[k] + tr.ny[k] * dm;
+      return kitB.some(q => Math.hypot(q.x - x, q.z - z) < 10 + (q.r || 2));
+    };
+    // Where the crowd stands: the outside of every bend under 400 m radius, 75 m either side of its apex, and on a
+    // generated circuit a stretch of its longest straight as well (fanStraight)
+    const spots = [];
+    for (const c of tr.apexes || []) if (Math.abs(c.k) >= 1 / 400) spots.push({ i: c.i, oS: c.k > 0 ? 0 : 1, R: 1 / Math.abs(c.k), half: 75 });
+    const FS = BM ? fanStraight(tr, W2) : null;
+    if (FS) spots.push({ i: FS.i, oS: FS.side, R: 0, half: FS.half, straight: true });
     let made = 0;
-    for (const c of tr.apexes || []) {
+    for (const c of spots) {
       yield 'fans';
-      if (Math.abs(c.k) < 1 / 400) continue;
-      const oS = c.k > 0 ? 0 : 1, sg = oS ? 1 : -1, R = 1 / Math.abs(c.k);
+      const oS = c.oS, sg = oS ? 1 : -1, R = c.R;
       // (2026-12-18: about twice as many, packed nearer the fence: race-day banks stand three to six deep at
       // the fence, E:/f1/kit/alive/refs; ours were scattered over open grass with gaps between them)
-      const want = G.__aliveOff ? Math.round(U.clamp(140 + 9000 / R, 140, 420)) : Math.round(U.clamp(260 + 16000 / R, 260, 760)); // (__aliveOff: the old crowd, for A/B tests)
+      // (round 4: and as many more as the fence's line round the outside of the bend is longer than the lap's own, up to
+      // twice: at a 26 m hairpin with its barrier 50 m out the crowd's 150 m of lap is 440 m of fence)
+      const want0 = c.straight ? Math.round(c.half * 3.2) : G.__aliveOff ? Math.round(U.clamp(140 + 9000 / R, 140, 420)) : Math.round(U.clamp(260 + 16000 / R, 260, 760)); // (__aliveOff: the old crowd, for A/B tests)
+      const want = BM && !c.straight ? Math.round(want0 * U.clamp((R + tr.barr[oS][c.i] + fenceBack(oS, c.i) + 3) / R, 1, 2)) : want0;
       const body = new Batch(true), heads = new Batch(true);
-      let n = 0; const rj = {}; FD.push({ i: c.i, R: Math.round(R), want, rj, get n() { return n; } });
+      // (kTop: the sample of the lap with the most of its people within 10 samples, where the test tools look)
+      let n = 0; const rj = {}, hist = new Map(); FD.push({ i: c.i, R: Math.round(R), want, rj, side: oS, straight: !!c.straight, get n() { return n; }, get kTop() { let b = -1, bn = 0; for (const k0 of hist.keys()) { let m = 0; for (let q = -10; q <= 10; q++) m += hist.get(mod(k0 + q, N)) || 0; if (m > bn) { bn = m; b = k0; } } return b; } });
       for (let t = 0; t < want * 3 && n < want; t++) {
-        const i = c.i + Math.round((rn() * 2 - 1) * ms(75)), k = mod(i, N);
+        // (round 4: anywhere between two samples of the lap, not at one: on the outside of a tight bend a sample's 2 m
+        // is 6 m of fence, and the crowd stood in clumps 6 m apart)
+        const u = c.i + (rn() * 2 - 1) * ms(c.half), i = BM ? Math.floor(u) : Math.round(u), fr = BM ? u - i : 0, k = mod(i, N), k2 = mod(i + 1, N);
         if (oS === pS && !isNaN(tr.pit.off[k])) { rj.pit = (rj.pit || 0) + 1; continue; }
         const depth = -Math.log(1 - rn() * 0.95) * (G.__aliveOff ? 4.5 : 3.2); // most at the fence, a few far back
-        const d = sg * (tr.barr[oS][k] + fenceBack(oS, k) + 0.5 + depth), j0 = (rn() - 0.5) * 1.5, j1 = (rn() - 0.5) * 0.6, x = tr.x[k] + tr.nx[k] * (d + sg * Math.abs(j1)) + tr.tx[k] * j0, z = tr.y[k] + tr.ny[k] * (d + sg * Math.abs(j1)) + tr.ty[k] * j0; // (scattered along the fence and back from it, never in front of it)
+        const dk = q => sg * (tr.barr[oS][q] + fenceBack(oS, q) + FIRST + depth), j0 = (rn() - 0.5) * (BM ? 0.6 : 1.5), j1 = (rn() - 0.5) * 0.6, a1 = sg * Math.abs(j1);
+        const x = U.lerp(tr.x[k] + tr.nx[k] * (dk(k) + a1), tr.x[k2] + tr.nx[k2] * (dk(k2) + a1), fr) + tr.tx[k] * j0, z = U.lerp(tr.y[k] + tr.ny[k] * (dk(k) + a1), tr.y[k2] + tr.ny[k2] * (dk(k2) + a1), fr) + tr.ty[k] * j0; // (scattered along the fence and back from it, never in front of it)
         if (W2.water && z < W2.water.y + 3) { rj.water = (rj.water || 0) + 1; continue; }
         if (!outside(x, z)) { rj.out = (rj.out || 0) + 1; continue; }
         if (!away(x, z)) { rj[RJ.why] = (rj[RJ.why] || 0) + 1; continue; }
-        const y = Tracks.groundAt(tr, x, z) - 0.04 + hb(0.5 + depth + Math.abs(j1)), th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
-        if (BM) bankK[oS][k] = 1;
+        let y = Tracks.groundAt(tr, x, z) - 0.04;
+        if (BM) {
+          if (cutB(oS, k)) { rj.post = (rj.post || 0) + 1; continue; }
+          y = Math.max(y, U.lerp(bankY(oS, k, FIRST + depth + Math.abs(j1)), bankY(oS, k2, FIRST + depth + Math.abs(j1)), fr) + 0.02);
+          if (y < lvl(oS, k) + 1.0) { rj.low = (rj.low || 0) + 1; continue; }
+        }
+        const th = Math.atan2(tr.x[k] - x, tr.y[k] - z) + (rn() - 0.5) * 0.7, s = 0.92 + rn() * 0.16;
+        if (BM) bankK[oS][k] = bankK[oS][k2] = 1;
+        hist.set(k, (hist.get(k) || 0) + 1);
         const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, th, 0)), V(s, s, s));
         const ph = rp();
         if (IMP) {
@@ -8505,7 +8619,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // strands of barbed wire along the top (the surveyed circuits' second fence line, 2 to 5 m
       // behind the catch fence; ours had the crowd on open grass right behind it)
       {
-        const d = k => sg * (tr.barr[oS][k] + fenceBack(oS, k)), i0 = c.i - ms(80), i1 = c.i + ms(80); // (4 m back: the surveyed circuits keep the public 3 to 5 m behind the catch fence; behind the service road where there is one)
+        const d = k => sg * (tr.barr[oS][k] + fenceBack(oS, k)), i0 = c.i - ms(c.half + 5), i1 = c.i + ms(c.half + 5); // (4 m back: the surveyed circuits keep the public 3 to 5 m behind the catch fence; behind the service road where there is one)
         // (a gap where a tent, a camera tower or a vehicle by the marshal post stands on its line: marshalLayout)
         const kit = tr.__ml ? tr.__ml.cams.concat(tr.__ml.clutter) : [], kitOK = (x, z) => !kit.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 0.6);
         const okK = k => !(oS === pS && !isNaN(tr.pit.off[k])) && outside(tr.x[k] + tr.nx[k] * d(k), tr.y[k] + tr.ny[k] * d(k)) && kitOK(tr.x[k] + tr.nx[k] * d(k), tr.y[k] + tr.ny[k] * d(k));
@@ -8551,19 +8665,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (swire.k) spost.add((yield* geoOf(swire)));
     if (BM) {
       // (the bank's runs: where people stand, 3 samples either way, broken where a post, a camera tower or a vehicle
-      // by a post stands within its footprint)
-      const kit = tr.__ml ? tr.__ml.posts.concat(tr.__ml.cams, tr.__ml.clutter) : [], pos = [], uv = [], idx = [];
+      // by a post stands within its footprint: cutB)
+      const pos = [], uv = [], idx = [];
       for (const side of [0, 1]) {
-        const sg = side ? 1 : -1, on = new Uint8Array(N), d0 = k => tr.barr[side][k] + fenceBack(side, k);
+        const on = new Uint8Array(N), d0 = k => tr.barr[side][k] + fenceBack(side, k);
         for (let k = 0; k < N; k++) if (bankK[side][k]) for (let q = -3; q <= 3; q++) on[mod(k + q, N)] = 1;
-        for (let k = 0; k < N; k++) if (on[k]) { const dm = sg * (d0(k) + 8), x = tr.x[k] + tr.nx[k] * dm, z = tr.y[k] + tr.ny[k] * dm; if (kit.some(q => Math.hypot(q.x - x, q.z - z) < 10 + (q.r || 2))) on[k] = 0; }
+        for (let k = 0; k < N; k++) if (on[k] && cutB(side, k)) on[k] = 0;
         for (const [i0, i1] of runs(N, k => on[k])) {
           if (i1 - i0 < 4) continue;
           for (let i = i0; i < i1; i++) {
             const k = mod(i, N), v0 = pos.length / 3;
             // (a point of it inside any part of the lap's barriers, as across a chicane or where a real circuit's barrier
             // line jumps, is sunk under the ground; and no strip joins two samples whose barriers are 3 m apart)
-            for (const [t, h] of BANK) { const dd = sg * (d0(k) + t), x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd; pos.push(x, Tracks.groundAt(tr, x, z) - 0.06 + (outside(x, z) ? h : -0.6), z); uv.push(x / 36, z / 36); }
+            for (const [, x, y, z] of bankV(side, k)) { pos.push(x, outside(x, z) ? y : Tracks.groundAt(tr, x, z) - 0.66, z); uv.push(x / 36, z / 36); }
             if (i > i0 && Math.abs(d0(k) - d0(mod(i - 1, N))) < 3) for (let q = 0; q < BANK.length - 1; q++) {
               const a0 = v0 - BANK.length + q, b0 = v0 + q, P = j => [pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]], A = P(a0), B = P(b0), C = P(a0 + 1);
               // (facing up whichever way the lap runs: the cross product's y)
