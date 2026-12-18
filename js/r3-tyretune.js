@@ -76,6 +76,12 @@
     { group: 'Tunnel reflections (x current)', key: 'tunWheelNight', label: 'Wheels, at night', type: 'f', min: 0, max: 4, step: 0.01, def: 1 },
     { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.53, u: 'uAmbK' },
     { group: 'Scene lighting', key: 'ambAdd', label: 'Ambient lift (x colour)', type: 'f', min: 0, max: 1, step: 0.005, def: 0, u: 'uAmbAdd' },
+    // the shade light's colour (js/render3d.js ambTint): what lies in shadow is lit by the sky, so it takes
+    // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
+    { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
+    { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
+    { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top', type: 'c', def: '#ffffff' },
+    { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
     // the darks: what shades a car and the road round it
     { group: 'Shade and darks', key: 'carShadeAmt', label: 'Shadow under the car (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'a' },
     { group: 'Shade and darks', key: 'carShadeFloor', label: 'Shadow under the car (lightest it gets to black)', type: 'f', min: 0, max: 0.6, step: 0.005, def: 0.03, post: 'f' },
@@ -583,7 +589,50 @@
     return '';
   }
   for (const d of SC_SCHEMA) if (d.phys) d.tip = physTip(d.key);
-  if (F1.Car && F1.Car.TUNE) for (const t of F1.Car.TUNE) SC_SCHEMA.push({ group: t.group, key: t.id, label: t.label, type: 'f', min: t.min, max: t.max, step: t.step, def: t.def, phys: true, tip: physTip(t.key) });
+  // (the steering column's physics, js/car.js FFBK, shows on the Force feedback tab, in plain words)
+  const FFB_PHYS = {
+    'g:FFBK.trail': 'Weight from the front tyres\u2019 grip (pneumatic trail, mm)',
+    'g:FFBK.slide': 'Goes light as grip runs out: at this share of peak slip (lower warns sooner)',
+    'g:FFBK.tneg': 'Weight left once the front slides (share; below 0 it pulls in)',
+    'g:FFBK.mech': 'Weight that stays when sliding (caster trail, mm)',
+    'g:FFBK.scrub': 'Tug under braking and power, uneven grip left to right (scrub radius, mm)',
+    'g:FFBK.jack': 'Centring at low speed and full lock (kingpin and caster, mm)',
+    'g:FFBK.ratio': 'Steering ratio (0: from your wheel\u2019s rotation over the car\u2019s lock)',
+    'g:FFBK.assist': 'Power steering: help in slow corners (share of the effort)',
+    'g:FFBK.boost': 'Power steering: most help it gives (Nm at the rim; fast corners stay heavy)',
+  };
+  if (F1.Car && F1.Car.TUNE) for (const t of F1.Car.TUNE) {
+    const ff = FFB_PHYS[t.key];
+    SC_SCHEMA.push({ group: ff ? 'FFB: steering weight (the car\u2019s physics)' : t.group, key: t.id, label: ff || t.label, type: 'f', min: t.min, max: t.max, step: t.step, def: t.def, phys: true, tip: physTip(t.key) });
+  }
+  // Force feedback: the wheel's own settings (js/wheel.js profile: the same values as Settings > Wheel, kept with the
+  // wheel, not in tyre-shader.json), for the wheel connected now. Switches show as 0 or 1.
+  const WD = (F1.Wheel && F1.Wheel.DEFAULTS) || {};
+  const wdef = (k, d) => (WD[k] == null ? d : typeof WD[k] === 'boolean' ? (WD[k] ? 1 : 0) : WD[k]);
+  const WP_SCHEMA = [
+    { group: 'FFB: overall', key: 'ffbK', label: 'Overall strength (%; past 100 the peaks are rounded off, not clipped)', min: 0, max: 150, step: 1, def: wdef('ffbK', 70), tip: 'Everything the wheel plays, steering force and effects. Watch the meter above: if it sits in the red, lower this or raise the full-force torque.' },
+    { group: 'FFB: overall', key: 'ffbFull', label: 'Steering torque that plays at full force (Nm at the rim)', min: 6, max: 60, step: 1, def: wdef('ffbFull', 22), tip: 'The car\u2019s steering torque that uses all of your wheel\u2019s force. Lower for a weak wheel (more weight in every corner), higher for a strong direct drive (more headroom before the peaks round off).' },
+    { group: 'FFB: overall', key: 'ffbMin', label: 'Minimum force (%; 0 for direct drive)', min: 0, max: 20, step: 1, def: wdef('ffbMin', 0), tip: 'Lifts small forces over the dead zone of a belt or gear driven wheel, so the centre is not vague. Direct drive wheels need none.' },
+    { group: 'FFB: overall', key: 'ffbSmooth', label: 'Smoothing (ms; 0 the most detail)', min: 0, max: 50, step: 1, def: wdef('ffbSmooth', 0), tip: 'Filters the force. A few ms takes the grain off a noisy or notchy wheel; more makes it feel rubbery.' },
+    { group: 'FFB: overall', key: 'ffbInv', label: 'Invert (1 if the wheel pushes the wrong way)', min: 0, max: 1, step: 1, def: wdef('ffbInv', 0), bool: true, tip: 'Use Test direction above: it pulls right first. If it pulls left first, set this to 1.' },
+    { group: 'FFB: steering weight', key: 'ffbTrack', label: 'Steering force from the tyres (%; 50 = as calculated)', min: 0, max: 100, step: 1, def: wdef('ffbTrack', 50), tip: 'The weight of the steering itself: the front tyres pulling back to centre, going light as they slide. The physics below shape it.' },
+    { group: 'FFB: wheel feel', key: 'ffbDamp', label: 'Damper (%; resists fast wheel movement, more with speed)', min: 0, max: 100, step: 1, def: wdef('ffbDamp', 20), tip: 'Calms the wheel on the straights and stops it oscillating when you let go. Too much feels like stirring syrup.' },
+    { group: 'FFB: wheel feel', key: 'ffbLock', label: 'Soft lock at full steering (1 on)', min: 0, max: 1, step: 1, def: wdef('ffbLock', 1), bool: true, tip: 'A stop where the car\u2019s steering reaches full lock, so the wheel cannot turn past it.' },
+    { group: 'FFB: road and effects', key: 'ffbKerb', label: 'Kerbs (%)', min: 0, max: 100, step: 1, def: wdef('ffbKerb', 50), tip: 'Kerb strikes through the front tyres, stronger the harder they are hit.' },
+    { group: 'FFB: road and effects', key: 'ffbOff', label: 'Grass and gravel (%)', min: 0, max: 100, step: 1, def: wdef('ffbOff', 50), tip: 'Rumble off the track, more with speed.' },
+    { group: 'FFB: road and effects', key: 'ffbSlip', label: 'Slides and lock-ups (vibration, %)', min: 0, max: 100, step: 1, def: wdef('ffbSlip', 50), tip: 'A buzz when the fronts go past their grip or lock, or the rears spin up.' },
+    { group: 'FFB: road and effects', key: 'ffbAbs', label: 'ABS buzz (%)', min: 0, max: 100, step: 1, def: wdef('ffbAbs', 30), tip: 'A buzz while the ABS works (only with ABS on).' },
+  ];
+  for (const d of WP_SCHEMA) d.type = 'f';
+  const wProf = () => { const W = F1.Wheel; if (!W || !W.find) return null; try { const dv = W.find(W.pads()); return dv ? dv.prof : null; } catch (e) { return null; } };
+  const WP_SCRATCH = {}; // (no wheel connected: the values shown and changed are not kept)
+  const WP = { SCHEMA: WP_SCHEMA, values: {}, set(o) {
+    const p = wProf() || WP_SCRATCH;
+    for (const d of WP_SCHEMA) if (o && o[d.key] != null) p[d.key] = d.bool ? +o[d.key] >= 0.5 : +o[d.key];
+    if (p !== WP_SCRATCH && F1.Game && F1.Game.saveSettings) F1.Game.saveSettings();
+    if (p !== WP_SCRATCH && o && (o.ffbLock != null) && F1.Wheel && F1.Wheel.FFB && F1.Wheel.FFB.dev && p.rot && p.hw) F1.Wheel.setRange(Math.min(p.rot, p.hw));
+  } };
+  for (const d of WP_SCHEMA) Object.defineProperty(WP.values, d.key, { enumerable: true, get() { const p = wProf() || WP_SCRATCH, v = p[d.key] != null ? p[d.key] : d.def; return d.bool ? (v ? 1 : 0) : +v; } });
   // The track's own saturation: a fixed factor per circuit (set from measured frames, nothing is measured
   // while driving), on the whole picture and on the grass, times the boost a low sun brings. The strengths
   // say how much of that applies (0: every circuit as 1). Read each frame by js/render3d.js satOf, grassSatOf.
@@ -648,7 +697,7 @@
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
-  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam)/.test(k)))]);
+  const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
   function restore() {
@@ -672,8 +721,8 @@
   const UIKEY = 'slip_tyretune_ui';
   const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
-  const tabOf = (A, d) => (A !== SC ? 'tyres' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
+  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['ffb', 'Force feedback'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const tabOf = (A, d) => (A === WP || /^FFB/.test(d.group) ? 'ffb' : A !== SC ? 'tyres' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
     : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   const CSS = `
@@ -863,6 +912,36 @@
       syncNight = () => { for (const [b, h] of nbs) b.classList.toggle('tt-on', G.__tod === h); nOff.classList.toggle('tt-on', G.__tod == null); };
       syncNight();
     }
+    // Force feedback tab header: the wheel and its connection, a live meter of the force played (red when the peaks
+    // are rounded off), Connect and Test direction. The rows below: the wheel's own settings (kept with the wheel,
+    // as in Settings > Wheel), then the steering weight's physics (the car's, saved with the rest).
+    {
+      const pv = el('div', 'tt-pv'), st = el('div', null, ''), bar = el('div', 'tt-bar');
+      st.style.cssText = 'color:#8a939e';
+      const mtr = el('div', null, '<i></i><b></b>'); mtr.style.cssText = 'position:relative;height:12px;margin:8px 0 2px;background:#232a33;border:1px solid #3a434e;border-radius:4px;overflow:hidden';
+      const [mi, mb] = mtr.querySelectorAll('i,b');
+      mi.style.cssText = 'position:absolute;top:0;bottom:0;left:50%;width:1px;background:#8a939e';
+      mb.style.cssText = 'position:absolute;top:1px;bottom:1px;left:50%;width:0;background:#3d8bff;border-radius:2px';
+      const cap = el('div', null, ''); cap.style.cssText = 'color:#8a939e;font-size:11px';
+      const bC = el('button', null, 'Connect force feedback'), bT = el('button', null, 'Test direction (pulls right first)');
+      bC.onclick = async () => { const W = F1.Wheel; if (!W || !W.hidOK || !W.hidOK()) { say('Force feedback needs Chrome or Edge on a computer'); return; } bC.textContent = 'Choose the wheel in the browser prompt'; const ok = await W.connect(); const p = wProf(); if (ok && p && p.rot && p.hw) W.setRange(Math.min(p.rot, p.hw)); bC.textContent = 'Connect force feedback'; tick(); };
+      bT.onclick = () => { const p = wProf(); if (!F1.FFB || !p || !F1.FFB.testDirection(p)) say('Connect the force feedback first'); };
+      bar.append(bC, bT);
+      const note = el('div', null, 'Wheel values are kept with the wheel (the same as Settings > Wheel). In a race, drive and watch the meter: aim for the strongest corners just touching the right end. MOZA and other direct drive bases: turn the centring spring off in the wheel\u2019s own software.');
+      note.style.cssText = 'color:#8a939e;margin-top:6px';
+      pv.append(st, mtr, cap, bar, note); pane.ffb.appendChild(pv);
+      let peak = 0;
+      const tick = () => {
+        if (!panel || !panel.isConnected || panel.style.display === 'none' || ui.tab !== 'ffb') return;
+        const W = F1.Wheel, FS = F1.FFB && F1.FFB.S, dv = W && W.find ? (() => { try { return W.find(W.pads()); } catch (e) { return null; } })() : null;
+        st.textContent = (dv ? 'Wheel: ' + dv.name : 'No wheel found (turn it or press a pedal so the browser reports it); values changed now are not kept') + '  \u2022  ' + (F1.FFB ? F1.FFB.status().toLowerCase() : 'force feedback unavailable');
+        const out = FS ? +FS.out || 0 : 0; peak = Math.max(Math.abs(out), peak * 0.97);
+        const w = Math.min(50, Math.abs(out) * 50);
+        mb.style.left = (out >= 0 ? 50 : 50 - w) + '%'; mb.style.width = w + '%'; mb.style.background = FS && FS.clip ? '#e5484d' : '#3d8bff';
+        cap.textContent = 'Force now ' + Math.round(out * 100) + '%  \u2022  recent peak ' + Math.round(peak * 100) + '%' + (FS && FS.clip ? '  \u2022  ROUNDING OFF: lower the strength or raise the full-force torque' : '');
+      };
+      setInterval(tick, 100);
+    }
     // Physics tab header: scope toggle (player car vs all cars) and quick handling presets
     {
       const pv = el('div', 'tt-pv'), sbar = el('div', 'tt-bar'), pbar = el('div', 'tt-bar');
@@ -896,7 +975,7 @@
     // the values: a section per group (on Cars, per group and team), a row per value
     const rows = [], secs = [];
     const secOf = new Map();
-    for (const [A, d] of SC_SCHEMA.map(x => [SC, x]).concat(T().SCHEMA.map(x => [T(), x]))) {
+    for (const [A, d] of WP_SCHEMA.map(x => [WP, x]).concat(SC_SCHEMA.map(x => [SC, x]), T().SCHEMA.map(x => [T(), x]))) {
       const tab = tabOf(A, d), skey = tab + '|' + (d.bd != null ? 'body' : d.group) + '|' + (d.bd != null ? d.bd : '');
       let sec = secOf.get(skey);
       if (!sec) {
