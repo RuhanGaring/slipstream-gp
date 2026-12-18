@@ -2211,7 +2211,45 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     look(m); look(m.uniforms); look(m.userData);
     if (m.userData) for (const k in m.userData) { const u = m.userData[k]; if (u && typeof u === 'object' && !u.isTexture) look(u); }
   }
+  // Circuits kept ready after they are left (Restart, or the same circuit again, then starts at once): the
+  // last few used, as long as their GPU buffers and textures fit in CACHE_MB together. A circuit with its
+  // terrain, forests and town holds 450 to 870 MB (measured 2026-12-18); four kept filled a 6 GB card, and
+  // the browser then stalled for 10 to 100 s at a time moving memory in and out (an owner's log: loads and
+  // the menu frozen while the page itself was idle). The circuit in use is always kept, whatever it holds.
   const KEEP_TRACKS = 4;
+  let CACHE_MB = 700; G.__cacheMB = v => { CACHE_MB = v; }; // (tests)
+  // what a built circuit holds on the GPU, estimated from its buffers' and textures' sizes (those dropBuilt frees)
+  function gpuMB(b) {
+    const shared = new Set(Object.values(MATS)), geos = new Set(), texs = new Set();
+    if (F1.Kit) for (const m of Object.values(F1.Kit.mats)) shared.add(m);
+    let bytes = 0;
+    b.root.traverse(o => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.isInstancedMesh) { bytes += o.instanceMatrix.array.byteLength; if (o.instanceColor) bytes += o.instanceColor.array.byteLength; }
+      for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) if (!shared.has(m)) texturesOf(m, texs);
+    });
+    for (const g of geos) { for (const k in g.attributes) { const a = g.attributes[k], arr = a.array || (a.data && a.data.array); if (arr) bytes += arr.byteLength; } if (g.index) bytes += g.index.array.byteLength; }
+    for (const t of texs) {
+      if (state.keepTex && state.keepTex.has(t)) continue;
+      if (t.isCompressedTexture && t.mipmaps && t.mipmaps.length) { for (const m of t.mipmaps) bytes += m.data ? m.data.byteLength : 0; continue; }
+      const im = t.image; if (!im) continue;
+      bytes += (im.width || 0) * (im.height || 0) * (im.depth || 1) * (t.type === THREE.FloatType ? 16 : t.type === THREE.HalfFloatType ? 8 : 4) * (t.generateMipmaps !== false ? 1.33 : 1);
+    }
+    return bytes / 1048576;
+  }
+  // the oldest circuits let go until the rest fit (the one in use, id, never)
+  function trimCache(id) {
+    // (phones and the low preset, often integrated graphics that share the computer's memory: none kept, or one small one)
+    const cap = POT ? 0 : GFX && GFX.preset === 'low' ? 250 : CACHE_MB;
+    let spare = 0, n = 1;
+    for (const k of [...state.cache.keys()].reverse()) {
+      if (k === id) continue;
+      const b = state.cache.get(k);
+      if (b.gpuMB == null) b.gpuMB = gpuMB(b);
+      spare += b.gpuMB; n++;
+      if (n > KEEP_TRACKS || spare > cap) { dropBuilt(b); state.cache.delete(k); spare -= b.gpuMB; n--; }
+    }
+  }
   // free what a circuit no longer in use holds on the GPU. Materials in MATS are shared by every
   // circuit, and a disposed geometry or texture would simply upload again if something still used it
   // Where the road is, seen from above (about a metre a texel): the wet-road reflections in the
@@ -2419,7 +2457,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the circuits kept ready are the last few used: each holds about 80 MB and its GPU buffers, and
     // a long session (the home screen shows a new circuit each visit) would otherwise fill the tab
     state.cache.delete(tr.id); state.cache.set(tr.id, built);
-    while (state.cache.size > KEEP_TRACKS) { const k = state.cache.keys().next().value; dropBuilt(state.cache.get(k)); state.cache.delete(k); }
+    trimCache(tr.id);
     // the circuit's traced sky shade on the road, made once per built circuit (not on the
     // phone presets, which have no post-processing and little time to spare while loading)
     yield 'setTrack bake';
