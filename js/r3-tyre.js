@@ -168,17 +168,18 @@
     band(0.2508, 0.2558, 0, 359.99, RED);
     // the thick arc down the leading side
     band(0.2605, 0.2735, 118, 212, RED);
-    // brand across the top, the tyre's name across the bottom (letter tops outward)
-    arcText('PIRELLI', 0.2870, 0.026, 72, RED, BOLD, 0.02);
-    arcText('P ZERO', 0.2830, 0.030, 292, RED, BOLD, 0.08);
+    // brand across the top, the tyre's name across the bottom (letter tops outward); the game's own tyre brand
+    // (VELOCE), not the real supplier's marks
+    arcText('VELOCE', 0.2870, 0.026, 72, RED, BOLD, 0.02);
+    arcText('V ZERO', 0.2830, 0.030, 292, RED, BOLD, 0.08);
     arcText('TM', 0.2985, 0.006, 254, RED, PLAIN);
     // the forest mark: a small tree and its letters
     { const [tx, ty] = P(0.2905, deg(226)); x.fillStyle = RED; x.beginPath(); x.arc(tx, ty, 0.005 * S, 0, TAU); x.fill(); }
-    arcText('FSC', 0.2785, 0.005, 226, RED, PLAIN);
+    arcText('ECO', 0.2785, 0.005, 226, RED, PLAIN);
     // moulded lettering, small, in rubber
     arcText('MADE IN ITALY   280/705 R18   TUBELESS', 0.2985, 0.0042, 160, BLUE, PLAIN, 0.05);
-    arcText('PIRELLI  F1  2026   DOT 2026', 0.2985, 0.0048, 345, BLUE, PLAIN, 0.08);
-    arcText('P ZERO   SLICK', 0.2655, 0.0042, 20, BLUE, PLAIN, 0.06);
+    arcText('VELOCE  F1  2026   DOT 2026', 0.2985, 0.0048, 345, BLUE, PLAIN, 0.08);
+    arcText('V ZERO   SLICK', 0.2655, 0.0042, 20, BLUE, PLAIN, 0.06);
     // the shoulder band, the glossy strip just under the crease (where the tread's rubber ends): short
     // radial ticks all round between two fine mould rings, as on the 2026 tyre
     x.strokeStyle = BLUE; x.lineWidth = 0.0012 * S;
