@@ -74,13 +74,14 @@
     { group: 'Tunnel reflections (x current)', key: 'tunWheelDay', label: 'Wheels, by day', type: 'f', min: 0, max: 4, step: 0.01, def: 1.93 },
     { group: 'Tunnel reflections (x current)', key: 'tunCarNight', label: 'Car, at night', type: 'f', min: 0, max: 4, step: 0.01, def: 0.67 },
     { group: 'Tunnel reflections (x current)', key: 'tunWheelNight', label: 'Wheels, at night', type: 'f', min: 0, max: 4, step: 0.01, def: 1 },
-    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.53, u: 'uAmbK' },
+    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.42, u: 'uAmbK' },
     { group: 'Scene lighting', key: 'ambAdd', label: 'Ambient lift (x colour)', type: 'f', min: 0, max: 1, step: 0.005, def: 0, u: 'uAmbAdd' },
     // the shade light's colour (js/render3d.js ambTint): what lies in shadow is lit by the sky, so it takes
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
     { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 2 },
     { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 3 },
-    { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel; F1 25 measures about 1.9)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.9 },
+    { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot; applies at the next circuit load)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.4 },
+    { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel of the light; 1.2 gives F1 25\u2019s 1.3 to 1.65 on screen)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.2 },
     { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
     { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },
     { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
@@ -127,7 +128,7 @@
     // the camera (js/r3-post.js): lens distortion, sensor noise, halation, glare and flare (keys cam*: kept out of the saved-values check)
     { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 3, q: 'camDist' },
     { group: 'Picture: lens', key: 'camTca', label: 'Colour fringing (1 = the real lens)', type: 'f', min: 0, max: 10, step: 0.1, def: 0, q: 'camTca' },
-    { group: 'Picture: lens', key: 'camGrad', label: 'Onboard graduated ND (stops at the top)', type: 'f', min: 0, max: 3, step: 0.1, def: 1.7, q: 'camGrad' },
+    { group: 'Picture: lens', key: 'camGrad', label: 'Onboard graduated ND (stops at the top)', type: 'f', min: 0, max: 3, step: 0.1, def: 0, q: 'camGrad' },
     { group: 'Picture: lens', key: 'camVig', label: 'Vignetting left after correction', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'camVig' },
     { group: 'Picture: sensor noise', key: 'camNoiseShot', label: 'Shot noise at base ISO', type: 'f', min: 0, max: 0.002, step: 0.00001, def: 0.00002, q: 'camNoiseShot' },
     { group: 'Picture: sensor noise', key: 'camNoiseRead', label: 'Read noise (1 = real cameras)', type: 'f', min: 0, max: 5, step: 0.05, def: 1, q: 'camNoiseRead' },

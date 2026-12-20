@@ -36,7 +36,7 @@
     camHal: 0.12, camHalR: 1, camHalG: 0.32, camHalB: 0.12, // halation: strength and tint
     // flare: ghosts (1 = as the lens's coatings give), the star, its length, the veil, the sun's
     // blown core, lens dirt, and the sun's brightness against the sky round it (sets everything's scale)
-    camGhost: 1, camStar: 1.4, camStarLen: 0.35, camVeil: 0.01, camCore: 0.35, camDirt: 0.006, camGrad: 1, // (camGrad: the onboard cameras' graduated ND, stops at the top)
+    camGhost: 1, camStar: 1.4, camStarLen: 0.35, camVeil: 0.01, camCore: 0.35, camDirt: 0.006, camGrad: 0, // (camGrad: the onboard cameras' graduated ND, stops at the top. Off since 2026-12-20: F1 25's T-cam has none, its sky stays pale to the top of the picture, and at 1.7 stops ours read navy)
     camSunRatio: 20000 };
   // Lenses measured for the Lensfun database (lensfun.github.io, data/db): ptlens distortion (a, b, c), poly3
   // lateral chromatic aberration (vr, br, vb, bb), pa vignetting (k1, k2, k3) at its widest measured aperture,

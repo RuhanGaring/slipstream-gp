@@ -2219,6 +2219,38 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return (tex.userData.pale = t);
   }
 
+  // (2026-12-20) The open circuits' sky photos with the air put back. Against F1 25's footage (Albert Park,
+  // Spa, Melbourne T-cam and cockpit) the photos are polarised-looking: clear sky 20 to 35 degrees up is blue
+  // 2.4 times its luminance and under a third as bright as the horizon, where F1 25's is 1.3 to 1.6 times and
+  // about three quarters as bright, a hazy summer sky. A veil of the horizon's own colour over the sky
+  // (airlight, in linear light): a share k everywhere above the horizon, more toward it, and nothing below.
+  // Full size on high and ultra (the clouds keep their detail), 2048 wide below (video memory), like paleSky.
+  function hazeSky(tex, k) {
+    if (tex.userData.haze) return tex.userData.haze;
+    const im = tex.image, w = Math.min(GFX && (GFX.preset === 'ultra' || GFX.preset === 'high') ? 4096 : 2048, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
+    const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0), d = id.data, LIN = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    const enc = v => { v = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5; };
+    // the horizon's colour: the band 2 to 8 degrees up, all round
+    let hr = 0, hg = 0, hb = 0, hn = 0;
+    for (let y = Math.floor(h * (0.5 - 8 / 180)); y < Math.floor(h * (0.5 - 2 / 180)); y++) for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { hr += LIN[d[i]]; hg += LIN[d[i + 1]]; hb += LIN[d[i + 2]]; hn++; }
+    hr /= hn; hg /= hn; hb /= hn;
+    // the veil depends only on the row, so each row is three 256-entry tables (about 50 ms for a 4096 photo, not a second)
+    const TR = new Uint8ClampedArray(256), TG = new Uint8ClampedArray(256), TB = new Uint8ClampedArray(256);
+    for (let y = 0; y < hz0; y++) {
+      const el = (0.5 - (y + 0.5) / h) * 180;
+      if (el <= 0) break;
+      const a = Math.min(0.9, k + (1 - k) * 0.55 * Math.exp(-el / 9)) * U.smooth(Math.min(1, el / 1.5));
+      for (let i = 0; i < 256; i++) { const l = LIN[i]; TR[i] = enc(l + (hr - l) * a); TG[i] = enc(l + (hg - l) * a); TB[i] = enc(l + (hb - l) * a); }
+      for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { d[i] = TR[d[i]]; d[i + 1] = TG[d[i + 1]]; d[i + 2] = TB[d[i + 2]]; }
+    }
+    g.putImageData(id, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = tex.anisotropy || 1;
+    return (tex.userData.haze = t);
+  }
+
   // Photo sky: once decoded, it becomes the background and the light probe; the sun and
   // the fog are read off the panorama so shadows and haze agree with the clouds.
   function skyReady() {
@@ -2227,7 +2259,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.skyReady = true;
     const L = state.look;
     if (state.hdr) { // lighting already comes from the HDR probe: the photo is only the backdrop
-      scene.background = state.tr && state.tr.gen2 && state.tr.gen2.city ? paleSky(tex) : tex;
+      const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.4); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
+      scene.background = state.tr && state.tr.gen2 && state.tr.gen2.city ? paleSky(tex) : skyHz > 0 && (state.ambOc || 0) < 0.5 ? hazeSky(tex, skyHz) : tex;
       scene.backgroundIntensity = state.hdr.bg * (L.skyK || 1); // skyK: lifts a probe photographed under heavy cloud
       skyMesh.visible = false;
       return;
@@ -9012,6 +9045,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // painted rows take over, crowdCardMat; a few metres of overlap, picked per person by its phase)
   const U_CROWDN = { value: 140 };
   F1.crowdN = U_CROWDN; // (tools and A/B tests: 0 shows the painted rows everywhere)
+  // (2026-12-20: the crowd's clothes toned down. Against F1 25's stands, ours read as a toy crowd: shirts in
+  // pure orange, pink and cyan at full strength, and brighter than the stands round them. Theirs are mixed
+  // colours at about 0.7 of the saturation, a little darker, so a full stand reads as texture, not as figures)
+  const CROWD_TONE = '  { float cL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(cL), diffuseColor.rgb, 0.7) * 0.88; }';
   function crowdImpMat(p, stand) {
     const MI = MATS.crowdImp || (MATS.crowdImp = []), ki = p + (stand ? 3 : 0);
     if (MI[ki]) return MI[ki];
@@ -9054,7 +9091,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '  impNs = texture2D(impN, vImpUv);',
           '  { vec2 tp = vImpUv * 2048.0, dx = dFdx(tp), dy = dFdy(tp); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));',
           '    if (impNs.b * (1.0 + max(lod, 0.0) * 0.25) < 0.5) discard; }',
-          '#include <map_fragment>'].join('\n'))
+          '#include <map_fragment>',
+          CROWD_TONE].join('\n'))
         .replace('#include <normal_fragment_maps>', [
           '#include <normal_fragment_maps>',
           '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= vImpM;',
@@ -9071,7 +9109,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     m.userData.patchKey = 'crowdCard';
     m.userData.patchExtra = sh => {
       sh.uniforms.uCrowdN = U_CROWDN;
-      sh.fragmentShader = 'uniform float uCrowdN;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (length(vViewPosition) < uCrowdN) discard;');
+      sh.fragmentShader = 'uniform float uCrowdN;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (length(vViewPosition) < uCrowdN) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n' + CROWD_TONE);
     };
     return (MC[v] = m);
   }
@@ -10390,7 +10428,7 @@ void main() {
   n = normalize(n + vec3((e.r - 0.5) * 1.1 + (c.r - 0.5) * 0.6, 0.0, (e.g - 0.5) * 1.1 + (c.g - 0.5) * 0.6) * rk);   // broken faces
   float ndl = max(dot(n, uSunDir), 0.0);
   alb *= mix(vec3(1.0), mix(vec3(0.84, 0.93, 1.12), vec3(1.14, 1.0, 0.82), smoothstep(0.08, 0.55, ndl * mix(0.3, 1.0, vS))), uWarm);
-  vec3 col = alb * (uSunCol * 0.3183 * ndl * mix(0.2, 1.0, vS) + uAmb * mix(vec3(1.0), uAmbTint, 1.0 - smoothstep(0.0, 0.3, ndl) * vS) * uAmbK * (0.8 + 0.2 * n.y) * (1.0 - 0.55 * clamp(basin * 1.4, 0.0, 1.0)));
+  vec3 col = alb * (uSunCol * 0.3183 * ndl * mix(0.2, 1.0, vS) + mix(uAmb, dot(uAmb, vec3(0.2126, 0.7152, 0.0722)) * uAmbTint, 1.0 - smoothstep(0.0, 0.3, ndl) * vS) * uAmbK * (0.8 + 0.2 * n.y) * (1.0 - 0.55 * clamp(basin * 1.4, 0.0, 1.0)));
   // the air: blue is scattered first, so each range is bluer than the one in front of it. Thinner
   // higher up, which is why the tops stand clear
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
@@ -12128,7 +12166,7 @@ void main() {
     // and saturation turned up (ambSky 2, ambSkySat 3) a deep blue sky's shade came out red 0.02, blue 5.4:
     // Lonestar's shaded stands and the car's shaded side electric blue. The colour keeps its hue and is brought
     // toward grey until no channel is above ambSkyCap or below its mirror, 1 - 0.45 (cap - 1).)
-    { const hi = Math.max(1, SV('ambSkyCap', 1.9)), lo = 1 - 0.45 * (hi - 1), dn = Math.max(1 - T.r, 1 - T.g, 1 - T.b, 0), up = Math.max(T.r - 1, T.g - 1, T.b - 1, 0);
+    { const hi = Math.max(1, SV('ambSkyCap', 1.2)), lo = 1 - 0.45 * (hi - 1), dn = Math.max(1 - T.r, 1 - T.g, 1 - T.b, 0), up = Math.max(T.r - 1, T.g - 1, T.b - 1, 0);
       const m = Math.min(1, dn > 1e-6 ? (1 - lo) / dn : 1, up > 1e-6 ? (hi - 1) / up : 1);
       if (m < 1) T.setRGB(1 + (T.r - 1) * m, 1 + (T.g - 1) * m, 1 + (T.b - 1) * m).multiplyScalar(1 / Math.max(1e-6, lumC(T))); }
   }
