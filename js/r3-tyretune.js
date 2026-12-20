@@ -161,8 +161,13 @@
     // the grass (ground and blades alike, js/r3-shaders.js LAWN): its colour, then the patterns that vary it.
     // (defaults: a less saturated, slightly warm green; the old one read as a painted lawn)
     { group: 'Grass colour', key: 'gHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: -18.5, u: 'uGHue', c: 0 },
-    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.88, u: 'uGHue', c: 1 },
-    { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 2, step: 0.01, def: 1.01, u: 'uGHue', c: 2 },
+    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.4, u: 'uGHue', c: 1 },
+    // (2026-12-20: 1.01 and 0.88 to 2.2 and 0.4. Measured against F1 25 at Albert Park in sun and F1 26 at Spa under
+    // overcast, each against our circuits in the same weather: the turf's on-screen albedo was 0.031 against the photo's
+    // 0.092 and real turf's 0.08 to 0.10, so overcast grass came out at 0.03 to 0.05 of the sky's brightness where F1 26
+    // shows 0.13 to 0.25, and sunlit grass at 0.076 where F1 25 shows 0.10 to 0.23. Brighter, the low-light
+    // desaturation let go and it read yellow-lime: 0.4 brings it to F1's rgb/Y of about 0.84, 1.10, 0.45.)
+    { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 2.2, u: 'uGHue', c: 2 },
     { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.67, u: 'uGHue', c: 3 },
     { group: 'Tree colour', key: 'tHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: 29, u: 'uTHue', c: 0 },
     { group: 'Tree colour', key: 'tSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.4, u: 'uTHue', c: 1 },
