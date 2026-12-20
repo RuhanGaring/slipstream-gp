@@ -157,25 +157,30 @@
   // uLf: x wrap, y light through the leaves, z its focus, w the hot spot. uLf2: x sky gain, y sun on the
   // occluded leaves (estimate), z direct occlusion share, w wet.
   const LF = { uLf: { value: new THREE.Vector4(0.25, 0.85, 3.0, 0.22) }, uLf2: { value: new THREE.Vector4(1.0, 0.4, 0.65, 0) },
-    uLeafN: { value: flatN() }, uLfN: { value: new THREE.Vector2(0.7, 1) }, uLfEnv: { value: null }, uLfEnvK: { value: 0 } };
+    uLeafN: { value: flatN() }, uLfN: { value: new THREE.Vector2(0.7, 1) }, uLfEnv: { value: null }, uLfEnvK: { value: 0 }, uLfCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) } };
   // (uLeafN: the atlas's leaf detail, assets/eztrees_n.webp: each leaf's own normal in rgb, how much light its blade
   // lets through in a; a flat stand-in until it loads. uLfN.x how far a leaf's normal turns the crown's (0: no detail map read), uLfN.y the mip alpha keep)
   function flatN() { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 196]), 1, 1); t.needsUpdate = true; return t; }
   E.LF = LF; E.ENVK = 0.6;
   // (the sky's light from the scene's own probe (scene.environment, three's PMREM cube in a 2D layout), its
   // roughest level, as the near ring's old Standard material had it: under cloud the sky is most of the light, and
-  // the hemisphere light alone left a fir in the rain black. The layout's size is fixed (envCube), its defines with it.)
-  const envCube = () => { const t = F1.R3 && F1.R3.scene && F1.R3.scene.environment, h = t && t.image && t.image.height || 512, mm = Math.log2(h) - 2;
-    return { h, mm, w: 3 * Math.max(Math.pow(2, mm), 112) }; };
-  const ENV_PARS = () => { const c = envCube(); E._envH = c.h; return [
+  // the hemisphere light alone left a fir in the rain black.)
+  // The sky probe's layout (texel width, height, top mip) as uniforms, set from the live environment each frame
+  // (ringUpdate). (2026-12-20: it was baked into the shader as defines at the first compile, and the trees' sky light
+  // switched off (uLfEnvK 0) whenever the next circuit's probe had another size, 512 against 1024: every crown then
+  // had no sky light at all, its shade side black and whole trees near black under overcast, where F1 26 at Spa
+  // shows crowns at 0.09 to 0.16 of the sky's brightness and ours measured 0.007 to 0.09.)
+  const cubeOf = h => { const mm = Math.log2(h) - 2; return [1 / (3 * Math.max(Math.pow(2, mm), 112)), 1 / h, mm]; };
+  const ENV_PARS = () => [
     '#ifndef ENVMAP_TYPE_CUBE_UV',
     '#define ENVMAP_TYPE_CUBE_UV',
-    '#define CUBEUV_TEXEL_WIDTH ' + (1 / c.w).toFixed(8),
-    '#define CUBEUV_TEXEL_HEIGHT ' + (1 / c.h).toFixed(8),
-    '#define CUBEUV_MAX_MIP ' + c.mm.toFixed(1),
+    'uniform vec3 uLfCube;',
+    '#define CUBEUV_TEXEL_WIDTH uLfCube.x',
+    '#define CUBEUV_TEXEL_HEIGHT uLfCube.y',
+    '#define CUBEUV_MAX_MIP uLfCube.z',
     '#include <cube_uv_reflection_fragment>',
     '#endif',
-    'uniform sampler2D uLfEnv; uniform float uLfEnvK;'].join('\n'); };
+    'uniform sampler2D uLfEnv; uniform float uLfEnvK;'].join('\n');
   const LF_PARS = [
     'uniform vec4 uLf; uniform vec4 uLf2; uniform sampler2D uLeafN; uniform vec2 uLfN; float lfAO = 1.0; float lfEst = 0.0; float lfTh = 0.77;',
     'void RE_Direct_Leaf( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {',
@@ -412,7 +417,7 @@
   // tree within reach goes into the ring or rings whose span (with its band) holds it
   E.ringUpdate = (root, cam, t, dens) => {
     U.uEzT.value = t;
-    { const env = F1.R3 && F1.R3.scene && F1.R3.scene.environment; LF.uLfEnv.value = env || null; LF.uLfEnvK.value = env && env.image && env.image.height === E._envH ? E.ENVK : 0; }
+    { const env = F1.R3 && F1.R3.scene && F1.R3.scene.environment, h = env && env.image && env.image.height; LF.uLfEnv.value = env || null; LF.uLfEnvK.value = h ? E.ENVK : 0; if (h && h !== LF.uLfCube.value.__h) { LF.uLfCube.value.set(...cubeOf(h)); LF.uLfCube.value.__h = h; } }
     // (the dissolves' dither turns each frame where the TAA averages it into a smooth cross-fade; held still without)
     U.uEzF.value = F1.R3Post && F1.R3Post.Q && F1.R3Post.Q.taa ? (U.uEzF.value + 1) % 64 : 0;
     { const R = F1.R3S && F1.R3S.U; if (R && R.uWet) LF.uLf2.value.w = R.uWet.value; }
