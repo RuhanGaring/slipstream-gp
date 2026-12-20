@@ -30,7 +30,7 @@
     uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 1.92 }, uRdPatchP: { value: 0.05 },
     // (2026-12-12, from road photos: the dust that lies along the road's edges, off the cars' paths, and the
     // joints between the paver's lanes running along the lap with each lane's own shade)
-    uRdEdge: { value: 1 }, uRdLane: { value: 1 },
+    uRdEdge: { value: 1 }, uRdLane: { value: 1 }, uRdStreak: { value: 1 },
     // the baked tyre marks (tools/marks_bake.py: R lock-ups, G corner paths, B wheelspin, A faint pairs, in
     // racing-line coordinates, 128 m along by 16 m across) and where on the lap each kind lies
     // (js/render3d.js markZones: braking, cornering, accelerating out of slow corners, one texel a sample)
@@ -53,7 +53,7 @@
     // there), so its lamp light belongs to the place and not to where the camera is; uTunIrr the lamps' light.
     uTunMap: { value: null }, uTunBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTunH: { value: new THREE.Vector2(0, 1) }, uTunIrr: { value: new THREE.Color(0, 0, 0) },
     uFloodH: { value: new THREE.Vector3(0, 1, 26) }, // (the light map's ground height: lowest, range; and the lamps' height)
-    uNtOff: { value: 0 }, // (1: the road's no-repeat photo reads off, one plain read; a switch for timing it in a running race)
+    uNtOff: { value: 0 }, uNtTrkS: { value: 1 / 2.12 }, // (1: the road's no-repeat photo reads off, one plain read; a switch for timing it in a running race)
     uFloodGain: { value: 1 }, // (the light map's red times this: the baked pools reach past 1, js/render3d.js floodBuild ampK)
     uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, uTNight: { value: new THREE.Vector2(1, 0) }, // (uTNight: the same for the trees' leaves) // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
     uCarNight: { value: new THREE.Vector2(1, 1) }, // (night: the cars' diffuse and reflection scales)
@@ -797,7 +797,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           FAR_AVG,
@@ -853,6 +853,14 @@
           '    pSeal = mix(pSeal, on * (1.0 - smoothstep(0.0, 0.04 + sw, abs(sd))) * (0.55 + 0.45 * wNoise(vTrk.xy * vec2(0.7, 2.0) + 17.0)), step(0.5, aCirc)); }',
           '  diffuseColor.rgb *= mix(1.0, 0.82 + 0.08 * wNoise(pW * 0.35 + 3.0), pIn * uRdPatch) * (1.0 - clamp(0.3 * pSeal * uRdSeal, 0.0, 1.0));',
           '  diffuseColor.rgb *= 1.0 + uRdDrift * (0.12 * wNoise(pW * 0.012 + 11.0) - 0.06);',
+          // (2026-12-21, owner: "it feels too repeating". Beyond the racing line a circuit's asphalt is not one
+          // grey: traffic, rain and sun leave long bands of tone along the lap, a lane or so wide and tens of
+          // metres long, over the whole width, and softer blotches a few metres across. F1 25's Spa and Albert
+          // Park show both; ours had only the 80 m drift and the 15 cm mottle, so between them every metre
+          // looked the same. Stretched along the lap in track coordinates; procedural, no texture unit.)
+          '  { float sN = wNoise(vec2(vTrk.x * 0.025, vTrk.y * 0.55) + 31.0) * 0.65 + wNoise(vec2(vTrk.x * 0.07, vTrk.y * 1.4) + 41.0) * 0.35;',
+          '    float bN = wNoise(pW * 0.14 + 53.0);',
+          '    diffuseColor.rgb *= 1.0 + uRdStreak * ((sN - 0.5) * 0.45 + (bN - 0.5) * 0.25); }',
           // (light and dark mottle in 15 cm cells, the 10 cm to 1 m band the measured roads have twice
           // ours of; faded out where a cell is under a pixel, so it cannot shimmer)
           '  diffuseColor.rgb *= 1.0 + uRdMottle * (wNoise(pW * 6.67 + 17.0) - 0.5) * 0.12 * clamp(1.5 - fwidth(pW.x * 6.67), 0.0, 1.0);',
@@ -1239,12 +1247,20 @@
   // instead of three times.
   const NOTILE_ONE = [
     'vec2 ntGX, ntGY, ntOA, ntOB; float ntF, ntK; vec4 ntArm;',
-    // (d: the pixel's distance from the eye. Within 10 m a tile fills the view and no repeat can be
-    // seen, and that near road is most of the screen: there the photo is read once, as it was, and
-    // the shifted copies fade in from 10 to 18 m, where several tiles are in view at once)
+    // (NT_TRK, the racing road: its photo laid in the track's own frame, metres along the lap and across,
+    // instead of the world's x and z. The ribbon's uv is the world's, so the photo's faint streaks ran one
+    // compass way on every straight and corner, a pattern at a fixed angle across the road that the owner
+    // saw at once (2026-12-21). A circuit is paved in lanes along the lap, so its grain runs with the road.
+    // ntNM turns the normal map's slopes from the track frame back into the uv frame its tangents use)
+    'vec2 ntUVt; float ntT = 0.0; mat2 ntNM = mat2(1.0); uniform float uNtTrkS;',
+    // (d: the pixel's distance from the eye. The shifted copies apply at every distance: they once
+    // faded in only from 10 to 18 m, on the idea that a tile nearer fills the view, but the asphalt's
+    // tile is 2 m, so from the cockpit six identical copies stood side by side across the road at
+    // 3 to 10 m, the part of the track seen most (2026-12-21, owner: "it feels too repeating").
+    // Cost: a second read only in the seams, a fifth of those pixels)
     'uniform float uNtOff;',
     'void ntPrep(vec2 uv, float d) {',
-    '  ntK = uNtOff > 0.5 ? 0.0 : smoothstep(10.0, 18.0, d);',
+    '  ntK = uNtOff > 0.5 ? 0.0 : 1.0;',
     '  float k = ntN(uv * 0.55) * 0.65 + ntN(uv * 1.9 + 5.3) * 0.35;',
     '  ntGX = dFdx(uv); ntGY = dFdy(uv);',
     '  float l = k * 9.0, ia = floor(l); ntF = fract(l);',
@@ -1260,12 +1276,35 @@
     '  return mix(a, b, smoothstep(0.42, 0.58, ntF - 0.04 * dot(a - b, vec4(1.0))));',
     '}',
     'vec4 noTile1(sampler2D s, vec2 uv) {',
+    '#ifdef NT_TRK',
+    '  if (ntT > 0.5) uv = ntUVt;',
+    '#endif',
     '  if (ntK <= 0.0) return textureGrad(s, uv, ntGX, ntGY);',
     '  if (ntK >= 1.0) return noTile2(s, uv);',
     '  return mix(textureGrad(s, uv, ntGX, ntGY), noTile2(s, uv), ntK);',
+    '}',
+    'vec4 noTile1N(sampler2D s, vec2 uv) {',
+    '  vec4 t = noTile1(s, uv);',
+    '#ifdef NT_TRK',
+    '  if (ntT > 0.5) t.xy = ((t.xy * 2.0 - 1.0) * ntNM) * 0.5 + 0.5;',
+    '#endif',
+    '  return t;',
     '}'].join('\n');
   // (do the maps line up: the same repeat, offset, rotation and uv channel)
   const sameUv = ts => ts.every(t => t.repeat.equals(ts[0].repeat) && t.offset.equals(ts[0].offset) && t.rotation === ts[0].rotation && t.center.equals(ts[0].center) && (t.channel | 0) === (ts[0].channel | 0));
+  // (in main, for NT_TRK: the track frame where the road has one (vTrk; none on the pit lane's own
+  // ribbon nor the side streets, which keep the world's uv). nA is how the map's uv maps to the track's
+  // metres on this triangle, from the screen derivatives of both; scaled to a pure turn, its transpose
+  // carries the normal map's slopes back)
+  const NT_TRK_MAIN = [
+    '#if defined( NT_TRK ) && defined( R3_TRK )',
+    '  if (abs(vTrk.x) + abs(vTrk.y) > 0.5) {',
+    '    ntT = 1.0; ntUVt = vTrk.xy * uNtTrkS;',
+    '    mat2 nJ = mat2(dFdx(vMapUv), dFdy(vMapUv));',
+    '    if (abs(determinant(nJ)) > 1e-12) { mat2 nA = mat2(dFdx(vTrk.xy), dFdy(vTrk.xy)) * inverse(nJ); float nS = sqrt(abs(determinant(nA)));',
+    '      if (nS > 1e-6) ntNM = nA / nS; }',
+    '  }',
+    '#endif', ''].join('\n');
   function noTile(m, bump) {
     const prev = m.userData.patchExtra || null, key = m.userData.patchKey || '';
     if (bump) { m.bumpMap = m.map; m.bumpScale = bump; }
@@ -1276,10 +1315,10 @@
       m.userData.patchExtra = sh => {
         if (prev) prev(sh);
         const C = THREE.ShaderChunk, swap = (chunk, from, to) => C[chunk].split(from).join(to);
-        sh.fragmentShader = NOTILE + '\n' + NOTILE_ONE + '\n' + sh.fragmentShader
-          .replace('void main() {', 'void main() {\n  ntPrep(vMapUv, length(vViewPosition));' + (arm ? ' ntArm = noTile1(aoMap, vAoMapUv);' : ''))
+        sh.fragmentShader = (/asph/.test(key) ? '#define NT_TRK\n' : '') + NOTILE + '\n' + NOTILE_ONE + '\n' + sh.fragmentShader
+          .replace('void main() {', 'void main() {\n' + NT_TRK_MAIN + '  ntPrep(ntT > 0.5 ? ntUVt : vMapUv, length(vViewPosition));' + (arm ? ' ntArm = noTile1(aoMap, vAoMapUv);' : ''))
           .replace('#include <map_fragment>', swap('map_fragment', 'texture2D( map,', 'noTile1( map,'))
-          .replace('#include <normal_fragment_maps>', swap('normal_fragment_maps', 'texture2D( normalMap,', 'noTile1( normalMap,'))
+          .replace('#include <normal_fragment_maps>', swap('normal_fragment_maps', 'texture2D( normalMap,', 'noTile1N( normalMap,'))
           .replace('#include <roughnessmap_fragment>', arm ? swap('roughnessmap_fragment', 'texture2D( roughnessMap, vRoughnessMapUv )', 'ntArm') : swap('roughnessmap_fragment', 'texture2D( roughnessMap,', 'noTile1( roughnessMap,'))
           .replace('#include <metalnessmap_fragment>', arm ? swap('metalnessmap_fragment', 'texture2D( metalnessMap, vMetalnessMapUv )', 'ntArm') : swap('metalnessmap_fragment', 'texture2D( metalnessMap,', 'noTile1( metalnessMap,'))
           .replace('#include <aomap_fragment>', arm ? swap('aomap_fragment', 'texture2D( aoMap, vAoMapUv )', 'ntArm') : swap('aomap_fragment', 'texture2D( aoMap,', 'noTile1( aoMap,'));

@@ -12515,6 +12515,7 @@ void main() {
     const m = MATS.asphalt; if (!m || !m.map) return;
     const tile = U.clamp(SV('roadTile', 2.12), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
     if (m.userData.rdRep !== rep) { m.userData.rdRep = rep; for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) t.repeat.set(rep, rep); }
+    F1.R3S.U.uNtTrkS.value = 1 / tile; // (the racing road reads its photo in track metres, NT_TRK)
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }
   // Night: each near car's shadows from the two floodlight towers nearest it (js/r3-carshade.js
