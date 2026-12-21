@@ -402,6 +402,9 @@
     sh.uniforms.uTyWear = wear || TY_NEW;
     sh.uniforms.uTyComp = comp || TY_COMP;
     Object.assign(sh.uniforms, U, TREAD_NONE.u);
+    // (the tyres' reflections were matched to F1 25 with the cube at the light's level: the bodywork's lift to the sky
+    // in view, js/r3-shaders.js uCarSkyShow, is left off the rubber)
+    sh.fragmentShader = sh.fragmentShader.replace('mix(1.0, uCarSkyShow, r3Up)', '1.0');
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
     // The light in shade. The car body's step for it (uCarAmb, F7 carAmbSat and carFill) comes after every lamp has
