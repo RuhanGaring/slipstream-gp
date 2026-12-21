@@ -477,9 +477,12 @@
           // the camber carries it; broad and fine patches in the surface). Three stages, as wet asphalt goes:
           // damp (darker, still matt, patchy), a film (the texture filled, glossy), standing water (puddles,
           // a mirror), the deepest hollows filling first as the depth rises.
-          // (water in the pores takes the stones' own light down by 40 to 50 per cent, as wet asphalt measures against dry
-          // (Lekner and Dorf 1988; the judges' round 5 figure): WET_ALB a step of the F7 row, 0.45 at its 2.2. It was 0.36 a
-          // step, four fifths gone, and the meter opened up on the black road and turned the rest of the picture milky)
+          // (wet asphalt sends back about half the light dry asphalt does, all told (judges round 5: 40 to 50 per cent less),
+          // and that half includes the water's own reflection of the sky, which the wet pass adds (js/r3-post.js) and which
+          // alone comes to about the dry road's sheen. So the stone under the film keeps a fifth: WET_ALB a step of the
+          // F7 row, 0.79 gone at its 2.2. Measured on Kestrel in rain at a fixed exposure, the wet road is 0.53 of the dry
+          // one. The exposure meter reads the stone as dry, js/r3-post.js aeMat: it opened up on the dark road and gave
+          // it its grey back)
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
           '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
@@ -495,7 +498,7 @@
           '#else',
           '  float wxPost = 0.0;',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
-          '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (' + WET_ALB.toFixed(4) + ' + 0.137 * wxP), 0.05);',
+          '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (' + WET_ALB.toFixed(4) + ' + 0.24 * wxP), 0.05);',
           '#endif'].join('\n'))
         .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
           '#ifdef R3_TRK',
@@ -833,7 +836,7 @@
   // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
   const WET_SKY = 2.5;
   // (wet stone's own light against dry, per step of the F7 wetDark row: the material above and the meter in js/r3-post.js)
-  const WET_ALB = 0.205;
+  const WET_ALB = 0.36;
   function asphaltWear(m, gain) {
     if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {
