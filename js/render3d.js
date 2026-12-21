@@ -1547,7 +1547,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const e = state.sunEl != null ? state.sunEl : 45, S3 = F1.R3S.U, S = skyUnits(e, oc, k), h = HEMI[0] + (HEMI[1] - HEMI[0]) * oc, T = SV('ambT', 1);
     const A = (1 - h) * S / Math.max(1e-9, state.envE || S);
     state.skyS = S; state.envA = A; state.hemiE = h * S;
-    S3.uAmbK.value = A * T; S3.uSkyK.value = A;
+    S3.uAmbK.value = A * T; S3.uSkyK.value = A; S3.uSkyAll.value = 1 / (1 - h);
     // the light on the open road, and the exposure for it
     const E = sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) + S + (state.floodE || 0) * (1 - 0.15 * k);
     state.lightE = E; state.exposure = CAM.exp; state.todExp = camK(E, (state.floodE || 0) / E); state.wxExp = 1;
@@ -1616,7 +1616,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     S3.uWet.value = state.wetS;
     waterUpdate(wx, dt);
-    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, (MATS.asphalt ? MATS.asphalt.envMapIntensity : 1) * S3.uSkyK.value);
+    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, (MATS.asphalt ? MATS.asphalt.envMapIntensity : 1) * S3.uSkyK.value * S3.uSkyAll.value);
     if (state.wx) {
       state.wx.alphaK = SV('rainStreak', 1);
       // (the drops are sized in the scene target's pixels)
