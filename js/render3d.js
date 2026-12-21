@@ -12127,75 +12127,6 @@ void main() {
     renderer.setRenderTarget(prev);
     if (G.__lpT) G.__lpT.push(performance.now() - t0); // (debug: the step's main-thread time)
   }
-  // The rear-view mirrors of the car the camera rides (js/r3-car.js MIR): with the camera on board (T-cam, helmet,
-  // cockpit), one small picture a frame from a camera on the car at the mirrors' height looking back and a little
-  // down: the scenery's low-detail copy (the reflection cube's, so only where the live reflections are on, GFX.liveRefl)
-  // with the sky behind it, then the cars behind from the scene itself, the scenery hidden for that pass (the same
-  // lights, so the same shader programs: nothing compiles). F1 25's mirrors show the road and the pack behind; ours
-  // were black glass. GFX.mirrors false: off. (2026-12-21)
-  const MR = { rt: null, cam: null, w: 0, on: null, hid: [], sw: [] };
-  const MIR_MODES = new Set(['tcam', 'helmet', 'cockpit']);
-  const _mrP = new THREE.Vector3(), _mrT = new THREE.Vector3(), _mrU = new THREE.Vector3();
-  function mirrorStep(focus) {
-    const M = F1.R3Car && F1.R3Car.MIR, fm = focus && live.get(focus);
-    const want = !!(M && fm && fm.visible !== false && MIR_MODES.has(camMode) && (GFX.liveRefl | 0) && GFX.mirrors !== false && PX.scene && PX.mat && envRT && state.root && !compiling && !ctxLost);
-    const onU = want ? fm.userData.mirOn || (fm.userData.body && fm.userData.body.userData.mirOn) || null : null; // (the model's own root, the car's body)
-    if (MR.on && MR.on !== onU) MR.on.value = 0;
-    MR.on = onU;
-    if (!onU) return;
-    // (every other frame on High, every frame on Ultra: a pass is about 0.5 ms with a pack close behind, 0.2 with the road clear)
-    if ((GFX.liveRefl | 0) < 2 && MR.rt && (MR.n = (MR.n | 0) + 1) % 2) { onU.value = 1; return; }
-    const t0 = G.__mrT ? performance.now() : 0;
-    const big = (GFX.liveRefl | 0) >= 2, w = big ? 384 : 256, h = big ? 128 : 96;
-    if (!MR.rt || MR.w !== w) {
-      if (MR.rt) MR.rt.dispose();
-      MR.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true });
-      MR.w = w; MR.cam = new THREE.PerspectiveCamera(46, w / h, 0.3, 400); // (97 degrees across: both glasses' outer edges)
-    }
-    // (on the car: its frame has x forward and y up; at the mirrors' height, between them, looking 6 degrees down)
-    fm.updateMatrixWorld(true); // (this frame's place: the main render, which brings the rest up to date, comes after)
-    const cam = MR.cam, mw = fm.matrixWorld;
-    cam.position.copy(_mrP.set(0.77, 0.85, 0).applyMatrix4(mw));
-    cam.up.copy(_mrU.set(0, 1, 0).transformDirection(mw));
-    cam.lookAt(_mrT.set(-20, 0.85 - 20 * Math.tan(6 * Math.PI / 180), 0).applyMatrix4(mw));
-    cam.updateMatrixWorld(true);
-    if (cam.coordinateSystem !== renderer.coordinateSystem) { cam.coordinateSystem = renderer.coordinateSystem; cam.updateProjectionMatrix(); }
-    const prev = renderer.getRenderTarget(), tm = renderer.toneMapping, ac = renderer.autoClear, au = renderer.shadowMap.autoUpdate, bg = scene.background, mwa = scene.matrixWorldAutoUpdate, hid = MR.hid;
-    renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false;
-    try {
-      PX.scene.background = envRT.texture;
-      renderer.setRenderTarget(MR.rt); renderer.autoClear = true;
-      renderer.render(PX.scene, cam);
-      // the cars behind: every child of the scene but the lights and the other cars out of sight for this pass
-      // (only the cars' and the lights' matrices brought up to date, not the whole scene graph's: the main render
-      // after this does that. Each car near enough is drawn at its far level, js/r3-car.js farSwap: one or two draws
-      // where its full detail took a dozen, 1.6 ms a pass with a pack behind against 0.5 now)
-      hid.length = 0;
-      for (const c of scene.children) {
-        // (a car more than 100 m back is a few pixels in the glass, and one ahead is out of the picture: both left out,
-        // each car's dozen draws being the step's cost)
-        let car = c.userData && c.userData.body && c !== fm;
-        if (car) { const dx = c.position.x - fm.position.x, dz = c.position.z - fm.position.z; car = dx * dx + dz * dz < 1e4 && dx * mw.elements[0] + dz * mw.elements[2] < 3; }
-        if (car && c.visible) { if (!G.__mrFull && F1.R3Car.farSwap(c.userData.body, true)) MR.sw.push(c.userData.body); c.updateMatrixWorld(true); }
-        else if (c.visible && !c.isLight) { hid.push(c); c.visible = false; }
-        else if (c.isLight) c.updateMatrixWorld(true);
-      }
-      scene.background = null; renderer.autoClear = false; scene.matrixWorldAutoUpdate = false;
-      renderer.render(scene, cam);
-    } finally {
-      scene.matrixWorldAutoUpdate = mwa;
-      for (let i = 0; i < MR.sw.length; i++) F1.R3Car.farSwap(MR.sw[i], false);
-      MR.sw.length = 0;
-      for (let i = 0; i < hid.length; i++) hid[i].visible = true;
-      hid.length = 0; scene.background = bg;
-      renderer.autoClear = ac; renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = au; renderer.setRenderTarget(prev);
-    }
-    M.eye.value.set(0, 0.77, 0).applyMatrix4(mw); M.up.value.copy(_mrU);
-    M.tex.value = MR.rt.texture; M.rt = MR.rt; // (rt: for debug readback)
-    M.vp.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    onU.value = 1;
-    if (G.__mrT) G.__mrT.push(performance.now() - t0); // (debug: the step's main-thread time)
-  }
   // In the tunnel (js/trackgen2.js cityTunnel): the roof's shadow takes the sun, but the sky's light
   // (the environment map and the hemisphere) would still light everything as in the open. With the
   // camera inside, that sky light is turned down to the lamps' level and the exposure opens up, as a
@@ -12524,7 +12455,6 @@ void main() {
       if (fx.smoke.parent !== want) want.add(fx.smoke);
       fx.smoke.material.uniforms.uFxSoft.value = fxL ? 1 : 0;
     }
-    mirrorStep(o.focus);
     if (F1.R3Post.Q.on) {
       renderer.toneMapping = THREE.NoToneMapping;
       // (one object, kept: r3-post reads it within the call and keeps nothing of it; every key is

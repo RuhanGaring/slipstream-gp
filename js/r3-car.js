@@ -508,11 +508,7 @@
   // carbon, metal tyre sidewalls), so each kind of surface gets physically sound values here.
   // The textures (liveries, logos, carbon weave, tyre lettering) are kept as they are.
   function surface(n) {
-    // (2026-12-21: only the rear-view mirror faces are mirrors. The models' glass.* materials are the
-    // windscreen deflector and the mirror heads' lenses, and sf26's mirrorlight is a lamp: as chrome they
-    // were dark half-clear mirrors)
-    if (/mirror/i.test(n) && !/light/i.test(n)) return 'mirror';
-    if (/^glass/i.test(n)) return 'glass';
+    if (/mirror|^glass/i.test(n)) return 'mirror';
     if (/chrome(?!_ao)/i.test(n)) return 'chrome';
     if (/tyre|tire|tread|sidewall/i.test(n)) return 'tyre';
     if (/wheel_hub|_wheel(\.|$)/i.test(n)) return 'rim';
@@ -533,7 +529,6 @@
     disc: { metalness: 0.6, roughness: 0.55 },
     chrome: { metalness: 1, roughness: 0.28 },
     mirror: { metalness: 1, roughness: 0.04 },
-    glass: { metalness: 0, roughness: 0.05 },
     trim: { metalness: 0, roughness: 0.82 },
     lamp: { metalness: 0, roughness: 0.4 },
   };
@@ -759,9 +754,6 @@
     }, SURF[kind]);
     if (p.normalMap) p.normalScale = new THREE.Vector2(o.ns, o.ns);
     if (o.spec) { p.specularIntensity = Math.min(1, o.spec[0] * 2.5); p.specularColor = new THREE.Color().setRGB(o.spec[1], o.spec[2], o.spec[3]); }
-    // a mirror's file texture (about 0.3 linear on mac26, fw48, vf26) became its reflectance through the full
-    // metalness, so the glass gave back a third of what it saw and read black: a real mirror reflects about 85%
-    if (kind === 'mirror') { p.map = null; p.color = new THREE.Color(0.85, 0.85, 0.85); p.envMapIntensity = 1; }
     const m = new THREE.MeshPhysicalMaterial(p);
     if (p.transparent) {
       // decals lie on the paint: drawn after it, pulled toward the eye so they never fight it
@@ -1481,22 +1473,7 @@
       tyMats.set(m, t);
       return t;
     };
-    // the rear-view mirrors: this car's own copies of the model's mirror glass, so only the car the camera rides
-    // shows the live rear view (js/render3d.js mirrorStep, uMirOn 1); every other car keeps the sky probe's
-    // reflection on its mirrors
-    const mirOn = { value: 0 }, mirMats = new Map();
-    const mirMat = m => {
-      if (mirMats.has(m)) return mirMats.get(m);
-      const src = MD.mats[m], t = src.clone(), ud = Object.assign({}, src.userData);
-      delete ud.r3s;
-      const ex = src.userData.patchExtra;
-      ud.patchExtra = sh => { if (ex) ex(sh); mirPatch(sh, mirOn); };
-      ud.patchKey = (ud.patchKey || '') + '_mir';
-      t.userData = ud;
-      mirMats.set(m, t);
-      return t;
-    };
-    const matOf = m => { const k = m === MD.rear ? '' : surface(MD.mats[m].name || ''); return m === MD.rear ? rainMat : k === 'tyre' ? tyMat(m) : k === 'mirror' ? mirMat(m) : MD.mats[m]; };
+    const matOf = m => (m === MD.rear ? rainMat : surface(MD.mats[m].name || '') === 'tyre' ? tyMat(m) : MD.mats[m]);
     // only the larger, opaque parts cast shadows: the small ones (brackets, lamps, the parts
     // inside the wheels) cannot be told apart in a shadow map's texels and cost a draw each
     const meshOf = (G2, m) => {
@@ -1662,7 +1639,7 @@
     { const e = G.__helmetEye || [-0.12, 1.46, -6.2]; hEye.position.set(e[0], e[1], 0); hLook.position.set(30, e[2], 0); }
     root.add(hEye, hLook); // bolted to the chassis, not the head
     root.add(tcamEye, tcamLook);
-    root.userData = { wheels, wheelsLow: wl, flapPivot, rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook, mirOn };
+    root.userData = { wheels, wheelsLow: wl, flapPivot, rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
     // Who fades with what when the level changes. A mesh points at its set's fade value; the car's
     // materials are shared with the team mate, so the value reaches the shader per draw (lodHook).
     const u = root.userData, sL = u.sL = [{ v: 0 }, { v: 0 }, { v: 0 }], sC = u.sC = { v: 0 }, sI = u.sI = { v: 0 };
@@ -1691,43 +1668,6 @@
   // matrix is first brought to unit length: a mesh placed with a scale, as two of the cockpit's
   // are, otherwise read as part faded for good and was drawn as a stipple that moved every frame)
   // (a crashed car's body adds three times its row in the soft-body texture, js/r3-damage.js)
-  // The live rear view on the mirror glass of the car the camera rides: js/render3d.js mirrorStep draws the scenery's
-  // low-detail copy and the cars behind into a small target from one camera on the car looking back (MIR.vp its view
-  // and projection). Each pixel of the glass takes its reflected ray, goes MIR.d metres along it and looks that point up
-  // in the target: no fitting to the glass's UVs (each model's are its own), and the left and right faces read their
-  // own sides from the one picture. The error is the camera's 0.7 m offset from each mirror, nil at MIR.d and under 2
-  // degrees from 8 m out to the horizon.
-  // (the ray is the one a driver's eye sees, MIR.eye (js/render3d.js: on the car, between the mirrors, at their
-  // height), not the camera's: the T-cam sits 0.35 m over the mirrors and its true reflection looked 19 degrees down at
-  // the road just behind the car, the glass a grey smear. A real driver sets the mirrors for their own eye: road and
-  // horizon behind, as F1 25's T-cam shows them too.)
-  const MIR = { tex: { value: null }, vp: { value: new THREE.Matrix4() }, d: { value: 25 }, eye: { value: new THREE.Vector3() }, up: { value: new THREE.Vector3(0, 1, 0) } };
-  function mirPatch(sh, on) {
-    sh.uniforms.uMirTex = MIR.tex; sh.uniforms.uMirVP = MIR.vp; sh.uniforms.uMirD = MIR.d; sh.uniforms.uMirEye = MIR.eye; sh.uniforms.uMirUp = MIR.up; sh.uniforms.uMirOn = on;
-    sh.vertexShader = 'varying vec3 vMirW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMirW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    // (the picture goes straight into the outgoing light, times the glass's 85 per cent: through the lighting, the
-    // car's baked self-shade took the glass, sunk in its housing, for occluded and the picture came out near black)
-    sh.fragmentShader = 'varying vec3 vMirW; uniform sampler2D uMirTex; uniform mat4 uMirVP; uniform float uMirD; uniform vec3 uMirEye; uniform vec3 uMirUp; uniform float uMirOn; vec3 mirCol = vec3(0.0); float mirK = 0.0;\n' + sh.fragmentShader
-      .replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mirCol * 0.85, mirK);\n#include <opaque_fragment>')
-      .replace('#include <lights_fragment_maps>', [
-        '#include <lights_fragment_maps>',
-        '  if (uMirOn > 0.5) {',
-        // (the glass taken as upright, its own tilt being each model's, and a touch convex, as a race car's mirror is:
-        // the 6 cm glass spans 4 degrees flat, three times that here, centred 2 degrees under the horizon, so it shows the
-        // road behind and the skyline above it, as F1 25's do)
-        '    vec3 mirN = inverseTransformDirection(geometryNormal, viewMatrix), mirV = normalize(vMirW - uMirEye);',
-        '    mirN = normalize(mirN - uMirUp * dot(mirN, uMirUp));',
-        '    if (dot(mirN, mirV) > 0.0) mirN = -mirN;',
-        '    vec3 mirR = reflect(mirV, mirN);',
-        '    { float e = dot(mirR, uMirUp); vec3 hz = mirR - uMirUp * e; float hl = max(length(hz), 1e-4), el = atan(e, hl) * 3.0 - 0.035; mirR = hz / hl * cos(el) + uMirUp * sin(el); }',
-        '    vec4 mirC = uMirVP * vec4(vMirW + mirR * uMirD, 1.0);',
-        '    if (mirC.w > 0.0) {',
-        '      vec2 mirUv = mirC.xy / mirC.w * 0.5 + 0.5;',
-        // (past the picture's edge, the edge itself: an outer facet of a two-faced glass (sf26) looks wider than the camera)
-        '      mirCol = texture2D(uMirTex, clamp(mirUv, 0.0, 1.0)).rgb; mirK = 1.0;',
-        '    }',
-        '  }'].join('\n'));
-  }
   function lodHook(rn, sc, cam, g, o) {
     const S = o.lodS, e = o.normalMatrix.elements, R = o.softRow;
     const L = Math.hypot(e[0], e[1], e[2]) || 1, k = (1 + (S && S.v ? S.v : 0) + (R && R.v ? 3 * R.v : 0)) / L;
@@ -1754,29 +1694,6 @@
   // of nodes). inner: whether the cockpit interior is there. From outside a car only its helmet
   // shows in the opening, so beyond a few metres the rest of the cockpit (some eighty meshes: the
   // wheel and its buttons, the arms, harness and pads) goes, and its animation stops with it.
-  // The far level for one extra pass (js/render3d.js mirrorStep: the cars in the rear-view mirrors, where a car 10 m
-  // back is some 30 pixels and its dozen full-detail draws were most of the pass's time): on, every other part of the
-  // car out of sight and the far mesh in; off, back as it was. False when the car has no far mesh to show.
-  const _farKids = new Map();
-  function farSwap(root, on) {
-    const u = root.userData, fg = u.farG;
-    if (on) {
-      if (!fg || !u.lodGroups || u.lod === 2 || _farKids.has(root) || !bakeFar(u.md) || !u.wheels.every(w => w.userData.lods.length)) return false;
-      const hid = [];
-      for (const k of root.children) if (k !== fg && k.visible) { k.visible = false; hid.push(k); }
-      _farKids.set(root, { hid, had: fg.parent === root, vis: fg.visible });
-      if (fg.parent !== root) root.add(fg);
-      fg.visible = true;
-      return true;
-    }
-    const st = _farKids.get(root);
-    if (!st) return false;
-    _farKids.delete(root);
-    for (const k of st.hid) k.visible = true;
-    if (!st.had) root.remove(fg);
-    fg.visible = st.vis;
-    return true;
-  }
   function levels(u, root, mask, inner) {
     const put = (g, on, par) => { g.visible = on; if (on && !g.parent) par.add(g); else if (!on && g.parent) g.parent.remove(g); };
     // (the mid level stands in for the low-detail model, its body and its wheels)
@@ -2963,7 +2880,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { MIR, farSwap, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);
