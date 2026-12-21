@@ -10766,7 +10766,7 @@ void main() {
     const hull = new THREE.Mesh(RC.velHull(car.team), MATS.shadowBlob);
     for (const q of [sp, hull]) { q.matrixAutoUpdate = false; q.visible = false; q.frustumCulled = false; velScene.add(q); }
     sp.userData.velGround = true;
-    outer.userData = { body, spin: 0, flap: 0, seen: 0, ground, gy: 0, velOn: false, velParts: [sp, hull] };
+    outer.userData = { body, spin: 0, flap: 0, seen: 0, ground, gy: 0, velOn: false, velParts: [sp, hull], box: carBox(body, car.team) };
     // the car's stand-in for the outer shadow slices: its merged far model, drawn only into
     // their cars' maps (see the shadow-map wrapper in init)
     if (body.userData.shadowGeo) {
@@ -12043,7 +12043,7 @@ void main() {
     if (n !== LP.size) probeInit(n);
     if (!n || !state.root || !state.tr || compiling) return;
     const t0 = G.__lpT ? performance.now() : 0;
-    G.__lpDbg = { LP, renderer, PX, state, get camera() { return camera; } }; // (debug: the reflection cube's faces can be read back, see tools)
+    G.__lpDbg = { LP, renderer, PX, state, carBox, get camera() { return camera; } }; // (debug: the reflection cube's faces can be read back, see tools)
     if (PX.root !== state.root || PX.key !== proxyKey()) prepareReflections();
     if (!PX.scene || !proxyLook()) { LP.ready = false; return; }
     // the tunnel's lamps, day or night: orange strips along both walls (the copy of the scenery leaves the tunnel out)
@@ -12726,15 +12726,39 @@ void main() {
   const _vOut = [], _vMeshes = [], _vRes = { scene: null, sync: null, meshes: null }; // (reused each frame)
   // called by the post pass after the main render has updated the world matrices
   function velSync() { for (const m of _vOut) { const [sp, hull] = m.userData.velParts; sp.matrix.copy(m.userData.ground.matrixWorld); hull.matrix.copy(m.userData.body.matrixWorld); } }
-  // the followed car's box for the motion blur: its velocity hull's bounds (chassis frame), a little larger,
-  // from just over the road (the road under the car still streams past) to over the T-cam pod
+  // the box round everything drawn of a car, in its chassis frame, once per model: every part as it is
+  // built (body, mirrors, wings, halo, pod, aerials, cockpit, driver) and the wheels with room to steer.
+  // (Taken from the parts themselves: the velocity hull is the coarsest model, without the detail's edges)
+  const _carBox = new Map();
+  function carBox(body, team) {
+    const MD = RC.model(team), key = MD ? MD.id : 'code ' + (team && team.id);
+    if (_carBox.has(key)) return _carBox.get(key);
+    const B = new THREE.Box3(), b = new THREE.Box3(), inv = new THREE.Matrix4(), M = new THREE.Matrix4();
+    const wheels = new Set(MD ? body.userData.wheels || [] : []);
+    body.updateMatrixWorld(true); inv.copy(body.matrixWorld).invert();
+    (function walk(o) {
+      if (wheels.has(o) || o.userData.whl === true || o.userData.shOnly) return; // (whl: true on a merged wheel; on the car itself it is their group)
+      if (o.isMesh && o.geometry && o.geometry.attributes.position) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        b.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld)); B.union(b);
+      }
+      for (const c of o.children) walk(c);
+    })(body);
+    if (MD) for (const W of Object.values(MD.lods[0].wheels)) {
+      const dx = W.r + W.w * 0.2, dz = W.w / 2 + W.r * 0.36; // (about 21 degrees of steering)
+      b.min.set(W.c[0] - dx, W.c[1] - W.r, W.c[2] - dz); b.max.set(W.c[0] + dx, W.c[1] + W.r, W.c[2] + dz); B.union(b);
+    }
+    _carBox.set(key, B);
+    return B;
+  }
+  // the followed car's box for the motion blur: a little larger, from just over the road (the road under
+  // the car still streams past)
   const _fb = { mw: null, min: new THREE.Vector3(), max: new THREE.Vector3() };
   function focusBoxOf(car) {
     const m = car && live.get(car); if (!m || !m.userData.body) return null;
-    const hull = m.userData.velParts && m.userData.velParts[1]; if (!hull || !hull.geometry) return null;
-    const g = hull.geometry; if (!g.boundingBox) g.computeBoundingBox();
-    const b = g.boundingBox; _fb.mw = m.userData.body.matrixWorld;
-    _fb.min.set(b.min.x - 0.15, 0.05, b.min.z - 0.12); _fb.max.set(b.max.x + 0.15, Math.max(b.max.y, 1.2) + 0.2, b.max.z + 0.12);
+    const b = m.userData.box; if (!b) return null;
+    _fb.mw = m.userData.body.matrixWorld;
+    _fb.min.set(b.min.x - 0.05, 0.05, b.min.z - 0.05); _fb.max.set(b.max.x + 0.05, b.max.y + 0.05, b.max.z + 0.05);
     return _fb;
   }
   function velMovers(cars) {
