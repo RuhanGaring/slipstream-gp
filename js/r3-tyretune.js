@@ -104,8 +104,8 @@
     { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.25},
     // (the photo sky's sun side held back, in the photo itself at load: js/render3d.js hazeSky. Relative to the clear sky's
     // own median brightness; EA's F1 25 keeps the sky toward the sun 1.3 to 1.7 times the sky away from it, ours was 2.4)
-    { group: 'Shade colour (sky tint)', key: 'skyHiKnee', label: 'Sky toward the sun: held back from (x the sky\u2019s median, 0 off)', type: 'f', min: 0, max: 4, step: 0.05, def: 0.95},
-    { group: 'Shade colour (sky tint)', key: 'skyHiMax', label: 'Sky toward the sun: brightest (x the sky\u2019s median)', type: 'f', min: 1, max: 6, step: 0.05, def: 1.3},
+    { group: 'Shade colour (sky tint)', key: 'skyHiKnee', label: 'Bright clouds: held back from (x the sky\u2019s median, 0 off)', type: 'f', min: 0, max: 4, step: 0.05, def: 1.2},
+    { group: 'Shade colour (sky tint)', key: 'skyHiMax', label: 'Bright clouds: brightest (x the sky\u2019s median)', type: 'f', min: 1, max: 6, step: 0.05, def: 2.2},
     // (1.1, was 1.2, 2026-12-21: the grade's saturation (satAll 2) doubles the shade's cast. With the clear sky's fill
     // brought down (skyFill) Lucerne's street shade read blue/red 1.65 against sunlit asphalt 0.77; 1.1 gives 1.29,
     // F1 25's tree shade at Albert Park 0.98 against 0.75. The car's own shadow stays bluer, as F1 25's does)

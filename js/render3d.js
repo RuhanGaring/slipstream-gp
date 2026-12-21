@@ -2499,7 +2499,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const _yUp = new THREE.Vector3(0, 1, 0);
 
   function hazeSky(tex, k) {
-    const hk = k + '|' + SV('skyHiKnee', 0.95) + '|' + SV('skyHiMax', 1.3);
+    const hk = k + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2);
     if (tex.userData.haze && tex.userData.hazeK === hk) return tex.userData.haze;
     if (tex.userData.haze) tex.userData.haze.dispose();
     const im = tex.image, w = Math.min(GFX && (GFX.preset === 'ultra' || GFX.preset === 'high') ? 4096 : 2048, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -2507,17 +2507,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0), d = id.data, LIN = new Float32Array(256);
     for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
     const enc = v => { v = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5; };
-    unSun(d, w, h, hz0, LIN, enc);
     // the horizon's colour: the band 2 to 8 degrees up, all round
     let hr = 0, hg = 0, hb = 0, hn = 0;
     for (let y = Math.floor(h * (0.5 - 8 / 180)); y < Math.floor(h * (0.5 - 2 / 180)); y++) for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { hr += LIN[d[i]]; hg += LIN[d[i + 1]]; hb += LIN[d[i + 2]]; hn++; }
     hr /= hn; hg /= hn; hb /= hn;
+    // (the photo's sun taken out: its glow's white had paled the whole sky, and without it the blue over red went from 2.3 to
+    // 3.2 at Varenna and 2.5 to 3.1 at Lonestar. A sky bluer than 2.3, Varenna's matched to F1 25's Monza, is made as much
+    // paler, at the same light, as brings it there; a hazier one stays as it is)
+    const veilAt = (el, k) => Math.min(0.9, k + (1 - k) * 0.55 * Math.exp(-el / 9)) * U.smooth(Math.min(1, el / 1.5));
+    const blue = q => { // (the middle of blue over red, 10 to 60 degrees up, with the saturation times q)
+      const v = [], L = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      for (let y = Math.floor(h * (0.5 - 60 / 180)); y < Math.floor(h * (0.5 - 10 / 180)); y += 24) { const a = veilAt((0.5 - (y + 0.5) / h) * 180, k); for (let x = 0, i = y * w * 4; x < w; x += 24, i += 96) { const c = [LIN[d[i]], LIN[d[i + 1]], LIN[d[i + 2]]]; c[0] += (hr - c[0]) * a; c[1] += (hg - c[1]) * a; c[2] += (hb - c[2]) * a; const l = L(c); v.push((l + (c[2] - l) * q) / Math.max(1e-4, l + (c[0] - l) * q)); } }
+      v.sort((a, b) => a - b); return v[v.length >> 1];
+    };
+    const want = 2.3; let sq = 1;
+    unSun(d, w, h, hz0, LIN, enc);
+    if (blue(1) > want) { let lo = 0.3, hi = 1; for (let n = 0; n < 7; n++) { sq = (lo + hi) / 2; if (blue(sq) > want) hi = sq; else lo = sq; } }
     // the veil depends only on the row, so each row is three 256-entry tables (about 50 ms for a 4096 photo, not a second)
     const TR = new Uint8ClampedArray(256), TG = new Uint8ClampedArray(256), TB = new Uint8ClampedArray(256);
     for (let y = 0; y < hz0; y++) {
       const el = (0.5 - (y + 0.5) / h) * 180;
       if (el <= 0) break;
-      const a = Math.min(0.9, k + (1 - k) * 0.55 * Math.exp(-el / 9)) * U.smooth(Math.min(1, el / 1.5));
+      const a = veilAt(el, k);
       for (let i = 0; i < 256; i++) { const l = LIN[i]; TR[i] = enc(l + (hr - l) * a); TG[i] = enc(l + (hg - l) * a); TB[i] = enc(l + (hb - l) * a); }
       for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { d[i] = TR[d[i]]; d[i + 1] = TG[d[i + 1]]; d[i + 2] = TB[d[i + 2]]; }
     }
@@ -2525,7 +2536,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the panoramas burn white for a quarter of the sky around the sun, where EA's F1 25 keeps it light blue (toward the sun
     // 1.3 to 1.7 times the sky away from it, ours 2.4, 2026-12-21). Done here in the photo, not in the picture, so tree edges
     // and anything else blended over the sky blend with the same sky (a mask on depth left halos).
-    const kK = SV('skyHiKnee', 0.95), kM = SV('skyHiMax', 1.3);
+    // (2026-12-22: with the photo's sun taken out this holds the clouds only, and they may be twice the blue)
+    const kK = SV('skyHiKnee', 1.2), kM = SV('skyHiMax', 2.2);
     if (kK > 0) {
       const ls = [], y0 = Math.floor(h * (0.5 - 60 / 180)), y1 = Math.floor(h * (0.5 - 10 / 180));
       for (let y = y0; y < y1; y += 4) for (let x = 0, i = y * w * 4; x < w; x += 8, i += 32) ls.push(0.2126 * LIN[d[i]] + 0.7152 * LIN[d[i + 1]] + 0.0722 * LIN[d[i + 2]]);
@@ -2534,9 +2546,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const E = new Uint8ClampedArray(4096); for (let i = 0; i < 4096; i++) E[i] = enc(i / 4095);
       for (let i = 0, n = w * hz0 * 4; i < n; i += 4) {
         const r = LIN[d[i]], gg = LIN[d[i + 1]], b = LIN[d[i + 2]], l = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
-        if (l <= kn) continue;
-        const f = (kn + (mx - kn) * (1 - Math.exp(-(l - kn) / (mx - kn)))) / l;
-        d[i] = E[Math.min(4095, (r * f * 4095) | 0)]; d[i + 1] = E[Math.min(4095, (gg * f * 4095) | 0)]; d[i + 2] = E[Math.min(4095, (b * f * 4095) | 0)];
+        const f = l <= kn ? 1 : (kn + (mx - kn) * (1 - Math.exp(-(l - kn) / (mx - kn)))) / l;
+        if (f === 1 && sq === 1) continue;
+        d[i] = E[Math.min(4095, Math.max(0, l + (r - l) * sq) * f * 4095) | 0]; d[i + 1] = E[Math.min(4095, Math.max(0, l + (gg - l) * sq) * f * 4095) | 0]; d[i + 2] = E[Math.min(4095, Math.max(0, l + (b - l) * sq) * f * 4095) | 0];
       }
     }
     g.putImageData(id, 0, 0);
@@ -2556,7 +2568,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!tex || !state.skyReady || !state.hdr) return;
     const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.25); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
     const city = !!(state.tr && state.tr.gen2 && state.tr.gen2.city), clear = skyHz > 0 && (state.ambOc || 0) < 0.5;
-    const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 0.95) + '|' + SV('skyHiMax', 1.3) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
+    const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
     if (state.skyBgKey === key && scene.background) return;
     state.skyBgKey = key;
     scene.background = city ? paleSky(tex) : clear ? hazeSky(tex, skyHz) : tex;
