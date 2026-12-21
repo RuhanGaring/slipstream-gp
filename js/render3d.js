@@ -1431,7 +1431,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function buildSafetyCar(F) {
     const raw = atob(F.b), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
     const std = (c, r, m, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m }, o || {}));
-    const lamp = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+    const lamp = (r, g, b) => F1.R3S.unlit(new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) }), true);
     const M = {
       paint1: std(0x9a9ea4, 0.28, 0.85), paint2: std(0x111214, 0.3, 0.5), glass: std(0x07090b, 0.04, 0, { transparent: true, opacity: 0.82 }),
       mirror: std(0xd8d8d8, 0.05, 1), head: lamp(1.6, 1.6, 1.5), tail: lamp(1.4, 0.04, 0.02), signal: lamp(0.5, 0.25, 0),
@@ -1680,10 +1680,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     SUN_SPEC.L.forEach((l, i) => { const v = f(l), c = SUN_SPEC.cmf[i]; X += v * c[0]; Y += v * c[1]; Z += v * c[2]; });
     return [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.2040 * Y + 1.0570 * Z];
   }
+  const SAT0 = 1.7;
   const SUN_TAB = { key: '', rgb: null }, SUN_E0 = -2, SUN_DE = 0.5, SUN_N = 185;
   // the physical sun colour at elevation e (degrees), luminance 1, in linear sRGB
   function sunPhys(e, out) {
-    const WARM = [0.10, 0.012, -0.16], lw = SV('lookWarm', 0.8), gs = Math.max(0.2, satOf(state.tr)), beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5500), sat = SV('sunSat', 1), ad = U.clamp(SV('sunAdapt', 0.25), 0, 1), key = lw + '|' + gs.toFixed(3) + '|' + beta + '|' + alpha + '|' + wb + '|' + sat + '|' + ad;
+    const WARM = [0.10, 0.012, -0.16], gs = Math.max(0.2, satOf(state.tr)), lw = SV('lookWarm', 0.5) * SAT0 / gs, beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5500), sat = SV('sunSat', 1), ad = U.clamp(SV('sunAdapt', 0.25), 0, 1), key = lw + '|' + gs.toFixed(3) + '|' + beta + '|' + alpha + '|' + wb + '|' + sat + '|' + ad;
     if (SUN_TAB.key !== key) {
       const w = specRGB(l => planck(l, wb)), T = new Float32Array(SUN_N * 3);
       for (let k = 0; k < SUN_N; k++) {
@@ -1699,8 +1700,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // sun a colour temperature of 5140 K at 60 degrees, 4360 K at 20, 3600 K at 10 and 2590 K at 4, the published
         // figures for daylight. The grade then multiplies every colour's strength (satOf, 2 by default) and warms sunlit
         // things (lookWarm), and on top of a real sunset that made a neutral card's blue 0.13 of its red where F1 25's
-        // neutral tyre facing the low sun at Spa has 0.37. Both are taken out of a low sun's colour here.)
-        const lo = 1 - U.smooth((SUN_E0 + k * SUN_DE - 5) / 20), g = 1 + (gs - 1) * lo;
+        // neutral tyre facing the low sun at Spa has 0.37. Both are taken out of a low sun's colour here.
+        // A high sun's warmth is right at Varenna, picture strength 1.7 (SAT0): on a circuit graded stronger or weaker the
+        // light is weakened or strengthened to match, or Kestrel's 2.0 showed the same noon asphalt at blue/red 0.52 where
+        // Varenna's reads 0.77 and F1 25's 0.76 to 0.86.)
+        const lo = 1 - U.smooth((SUN_E0 + k * SUN_DE - 5) / 20), g = gs / SAT0 + (gs - gs / SAT0) * lo;
         for (let i = 0; i < 3; i++) T[k * 3 + i] = Math.max(0.004, 1 + (c[i] / lum - 1) * sat * (1 - ad * lo) / g) / (1 + (WARM[i] * lw) * lo);
         const l2 = lumOf([T[k * 3], T[k * 3 + 1], T[k * 3 + 2]]);
         for (let i = 0; i < 3; i++) T[k * 3 + i] /= l2;
@@ -4527,7 +4531,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           M.garageBack = std({ map: pitTex('tools'), emissive: '#ffffff', emissiveMap: pitTex('tools'), emissiveIntensity: 0.22, roughness: 0.7 });
           M.garageIn = std({ color: '#aeb3b9', emissive: '#1a1d21', roughness: 0.7 });
           M.garageCeil = std({ map: pitTex('ceil'), emissive: '#ffffff', emissiveMap: pitTex('ceil'), emissiveIntensity: 0.9, roughness: 0.8 });
-          M.pitLens = new THREE.MeshBasicMaterial({ vertexColors: true });
+          M.pitLens = F1.R3S.unlit(new THREE.MeshBasicMaterial({ vertexColors: true }), true);
         }
         add((yield* geoOf(floor)), M.garageFloor); add((yield* geoOf(backW)), M.garageBack); add((yield* geoOf(sideW)), M.garageIn); add((yield* geoOf(ceil)), M.garageCeil);
         add((yield* geoOf(glass)), M.pitGlaze || (M.pitGlaze = (() => { const t = pitTex('band').clone(); t.repeat.set(1 / 12, 1 / 3.6); t.needsUpdate = true; return capGlare(std({ map: t, roughness: 0.22, metalness: 0.4, envMapIntensity: 1.3 }), 0.9); })()), { cast: true });
@@ -5723,7 +5727,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (people.parts.length) add((yield* geoOf(people)), M.vcol, { cast: true, far: 190 });
       if (steel.parts.length) add((yield* geoOf(steel)), M.steel, { cast: true });
       if (glassB.parts.length) add((yield* geoOf(glassB)), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false });
-      if (discs.parts.length) add((yield* geoOf(discs)), M.noEntry || (M.noEntry = new THREE.MeshBasicMaterial({ map: noEntryTex(), side: THREE.DoubleSide })), { cast: false, far: 200 });
+      if (discs.parts.length) add((yield* geoOf(discs)), M.noEntry || (M.noEntry = F1.R3S.unlit(new THREE.MeshBasicMaterial({ map: noEntryTex(), side: THREE.DoubleSide }))), { cast: false, far: 200 });
     }
     // street lamps down every street of any size, staggered side to side
     yield 'tr 4099';
@@ -11159,7 +11163,7 @@ void main() {
     const ix = new Uint32Array(n * 6);
     for (let k = 0; k < n; k++) { const b = k * 4; ix.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6); }
     g.setIndex(new THREE.BufferAttribute(ix, 1));
-    fx.skid = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+    fx.skid = new THREE.Mesh(g, F1.R3S.unlit(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })));
     fx.skid.frustumCulled = false; fx.skid.renderOrder = 2;
     scene.add(fx.skid);
     fx.skidHead = 0; fx.skidN = 0;
@@ -11181,7 +11185,7 @@ void main() {
     const disc = new THREE.CircleGeometry(1, 20); disc.rotateX(-Math.PI / 2);
     const bar = new THREE.PlaneGeometry(1.0, 5.0); bar.rotateX(-Math.PI / 2);
     for (let k = 0; k < 24; k++) {
-      const m = new THREE.Mesh(k < 6 ? bar : disc, new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false, transparent: true, opacity: 0.95, depthWrite: false }));
+      const m = new THREE.Mesh(k < 6 ? bar : disc, F1.R3S.unlit(new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false, transparent: true, opacity: 0.95, depthWrite: false }), true));
       m.visible = false; m.renderOrder = 4; m.userData.bar = k < 6;
       scene.add(m); fx.marks.push(m);
     }
@@ -12493,7 +12497,7 @@ void main() {
     // (the sky's saturation, F7 Picture lookSky, was matched to EA's F1 25 with every track's saturation at 1.6; the
     // circuit's grade multiplies the sky too, so it is divided back out here: raising satAll (the owner's 2, 2026-12-21)
     // turned a clear sky away from the sun to (b-r)/b 0.53 where F1 25 shows 0.22 to 0.37)
-    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 2)); }
+    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) { u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 2)); P.setWarmK(SAT0 / Math.max(0.2, satOf(state.tr))); } } // (setWarmK: the sun's warmth the same in the finished picture whatever the circuit's saturation, as the sun's colour, sunPhys)
     if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
@@ -12613,6 +12617,8 @@ void main() {
     // glowed white like a sun low over the road once the rain was as dark as rain is.
     {
       const x = Math.pow(Math.max(1, state.todExp || 1), 1 - tunK), S3 = F1.R3S.U;
+      const Eg = U.lerp(state.lightE || 1, 0.34, tunK); // (the light where the camera is: in a tunnel the lamps')
+      S3.uLitK.value = Eg / (CAM.lux / LUX); state.litE = Eg; if (state.wx) state.wx.light = Eg;
       S3.uSelfK.value = 1 / x; S3.uDispK.value = 1 / Math.pow(x, 0.85);
       if (fx.assist) fx.assist.material.color.setScalar(S3.uDispK.value);
       // (what the meter aims for falls with the light, as a picture of dusk is a dark one: the key value of Krawczyk,
@@ -12623,7 +12629,7 @@ void main() {
       if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nk * (1 - SV('nightLv', 0.6))), 1 + nk * (SV('nightAeMax', 2.2) / Math.max(1, F1.R3Post.Q.aeMax) - 1));
       if (fx.smoke) { // (a cloud of drops or smoke with the light E on it is at most as bright as the sky that lights it, E / pi; the
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(state.lightE || 1, 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * Eg / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
     }
     if (F1.R3Tyre && F1.R3Tyre.setIris) F1.R3Tyre.setIris(1 / (1 + tunOpen() * tunK));
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;

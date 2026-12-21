@@ -2223,10 +2223,10 @@
     disp.leds = [];
     const lampG = new THREE.CircleGeometry(13 * WS, 20);
     for (let k = 0; k < 15; k++) {
-      const m = new THREE.MeshBasicMaterial({ color: LED_OFF[k < 5 ? 0 : k < 10 ? 1 : 2].clone() });
+      const m = F1.R3S.unlit(new THREE.MeshBasicMaterial({ color: LED_OFF[k < 5 ? 0 : k < 10 ? 1 : 2].clone() }), true);
       const l = new THREE.Mesh(lampG, m); l.position.set(WX(762 + k * 36.6), WY(108), WF + 0.0012); spin.add(l); disp.leds.push(m);
     }
-    const white = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4.2) });
+    const white = F1.R3S.unlit(new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4.2) }), true);
     for (const x of [668, 1366]) for (const y of [172, 211, 249]) { const l = new THREE.Mesh(lampG, white); l.position.set(WX(x), WY(y), WF + 0.0012); spin.add(l); }
     if (!disp.shared) drawDisplay(disp, null);
     // buttons: short caps with their legends
