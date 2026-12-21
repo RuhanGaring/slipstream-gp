@@ -1530,7 +1530,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // no shadows, no modelling. The sun is raised to a clear day's share, F7 sunClear 2.5, as the cover clears; the clear probes are already over it)
     const pr = state.hdr && state.hdr.sunE, pSun = pr ? pr[0] * 0.2126 + pr[1] * 0.7152 + pr[2] * 0.0722 : 0;
     const clr = cov != null && pSun > 0 ? 1 - U.smooth((cov - 0.15) / 0.5) : 0, sunUp = 1 + clr * Math.max(0, SV('sunClear', 2.5) / pSun - 1);
-    sun.intensity = B.sunI * sunUp * (1 - 0.8 * k) * (1 - 0.88 * oc);
+    // (and the other way under cloud: the cover took the same share off every circuit's sun, so a probe
+    // with a strong sun (Sierra 8.8 times its sky) kept hard shadows under 'Cloudy' (cover 0.75, the sun
+    // still 2.7 times the sky) where Kestrel's went flat. The sun's share of the sky now goes, on a log
+    // scale, from the probe's own toward F7 sunOc (0.3) as the cover thickens: Sierra 2.7 to 0.63,
+    // Varenna 1.1 to 0.52, Kestrel unchanged)
+    const shr = pSun * (1 - 0.88 * oc), want = pSun > 0 ? Math.exp((1 - oc) * Math.log(pSun) + oc * Math.log(Math.max(0.02, SV('sunOc', 0.3)))) : shr;
+    const sunDn = pSun > 0 && shr > 1e-6 ? U.clamp(want / shr, 0, 1) : 1;
+    sun.intensity = B.sunI * sunUp * sunDn * (1 - 0.8 * k) * (1 - 0.88 * oc);
     if (state.todOn) { const fp0 = (B.floodKey || 0) * (1 - 0.15 * k), tw = towersOn() ? U.clamp(SV('nightTowers', 0.8), 0, 1) : 0, fp = fp0 * (1 - tw); state.towerKey = fp0 * tw * Math.sin(U.clamp(SV('nightKeyEl', 85), 5, 90) * D2R); todKey(sun.intensity, fp); sun.intensity += fp; }
     // (a harbour town's shade is filled by its pale sky and by the sun thrown back off stucco and
     // paving, warm from below: with the haze's blue-grey and the lake venue's ground it stood blue-black)
@@ -1555,7 +1562,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // saturation 0.01 at Varenna, sky 5.3 times the road against F1 25's 1.6 at Monza) and its blue was lost
     // in the tone curve; 0.55 gives sky RGB 186/200/216, saturation 0.14 (F1 25 Albert Park 0.16). Faded
     // out under cloud, where the photo is already grey and dim)
-    const skyLv = 1 - (1 - U.clamp(SV('skyLv', 0.55), 0.1, 2)) * (1 - U.smooth(((state.ambOc || 0) - 0.3) / 0.4));
+    // (and under cloud and rain F7 skyOcLv: judge round 1 measured the overcast sky at 1.9 to 2 times the
+    // road against F1 26's 3.5 to 5, the rain sky 1.5 to 2 against F1 25's 11 to 15)
+    const ocK = U.smooth(((state.ambOc || 0) - 0.3) / 0.4), skyLv = U.clamp(SV('skyLv', 0.55), 0.1, 2) * (1 - ocK) + U.clamp(SV('skyOcLv', 2.5), 0.1, 4) * ocK;
     if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * gk) * skyLv * (window.__skyBg != null ? window.__skyBg : (L.skyBg || 1));
     if (deckMesh) {
       // (the cloud takes the sky's light: near black at night, where lit by day's rule it glowed white)
@@ -2217,7 +2226,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp);
     // (the floodlights' glow in the night air: the night sky was pure black, 0.002 against Singapore's
     // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
-    u.lpCol.value.setRGB(1.0, 0.93, 0.82).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.03) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    u.lpCol.value.setRGB(1.0, 0.93, 0.82).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.15) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
@@ -11155,7 +11164,7 @@ void main() {
   const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
   function updateFx(F, dt) {
     if (!F) return;
-    if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 1), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
+    if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 2.2), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
     SPRAY_K = SV('sprayLit', 1.25);
     // smoke / dust and sparks (the game owns the particles; we only draw them)
     const sm = fx.smoke.geometry.attributes, sp = fx.sparks.geometry.attributes;
