@@ -110,7 +110,7 @@
     { group: 'Auto exposure', key: 'aeNear', label: 'On the car\'s own cameras, leave out what is nearer than (m, 0 = measure the car too)', type: 'f', min: 0, max: 8, step: 0.1, def: 4, q: 'aeNear' },
     { group: 'Auto exposure', key: 'aeSkyKey', label: 'On the car\'s own cameras, keep the sky no brighter than (0 = off)', type: 'f', min: 0, max: 4, step: 0.05, def: 1, q: 'aeSkyKey' },
     { group: 'Auto exposure', key: 'aeSun', label: 'Close down with the sun in the picture (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'aeSun' },
-    { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up; by day, night keeps 0.03 at most)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.04, post: 'bl' },
+    { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.03, post: 'bl' },
     // the road (js/r3-shaders.js asphaltWear, js/render3d.js roadTune): its photo's tile and relief, and
     // how the shader lifts and wears it in; the Road tab
     { group: 'Road: texture', key: 'roadTile', label: 'Grain size: the photo’s tile (m; smaller is finer)', type: 'f', min: 0.3, max: 4, step: 0.01, def: 2.12 },
