@@ -332,7 +332,8 @@
     '  if (uLive > 0.5) { vec3 q = wp - uCubeC, u = d; float l = length(q), b = dot(q, d);',
     '    for (int i = 0; i < 2; i++) { float a = textureCube(tCube, u).a, r = a > 0.99 ? 1e4 : max(a * 300.0, l + 1.0); u = normalize(q + d * (sqrt(b * b + r * r - l * l) - b)); }',
     '    return textureCubeUV(tEnv, u, rg).rgb; }',
-    '  vec3 E = mix(textureCubeUV(tEnv, d, rg).rgb * uEnvI, uEven.rgb, uEven.w);',
+    // (the cloud as js/render3d.js DECK_FS draws it: thin haze low down, under it the deck, darker in rain)
+    '  float hi = smoothstep(0.0, 0.22, d.y); vec3 E = mix(textureCubeUV(tEnv, d, rg).rgb * uEnvI, uEven.rgb * mix(1.0, 0.85 * (1.0 - 0.4 * uWaterQ.z), hi), uEven.w * mix(0.55, 0.97, hi));',
     '  if (uHfB.z > 0.0) { vec2 h = normalize(d.xz + 1e-5); float el = d.y / max(length(d.xz), 1e-3), top = 0.0, t = 6.0;',
     '    for (int i = 0; i < 9; i++) { vec4 s = texture2D(tHf, (wp.xz + h * t - uHfB.xy) * uHfB.zw); top = max(top, (s.r - s.a * wp.y) / t * exp(-t * t * uFog.x * uFog.x)); t *= 1.45; }',
     '    E = mix(E, uHfC, smoothstep(el - 0.3 * rg, el + 0.6 * rg, top)); }',
