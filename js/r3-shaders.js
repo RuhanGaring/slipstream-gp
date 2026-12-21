@@ -373,7 +373,7 @@
     '  vec3 lc = mix(uLivBase, uLivAccent, max(max(spine, sweep), tip));',
     '  diffuseColor.rgb = mix(lc, uLivCarbon, carbonZ);'].join('\n');
 
-  function patchShader(sh, mac, liv, ao, wk, opaque) {
+  function patchShader(sh, mac, liv, ao, wk, opaque, cut) {
     Object.assign(sh.uniforms, U);
     // (a material's own numbers are its own uniforms, not constants in the source: written in, each
     // set of them was a program of its own, and the program cache key left some of them out)
@@ -415,8 +415,9 @@
         // (and an alpha outside 0..1 blends as an amplifier: the road under a tyre mark came out
         // five times too bright where the mark's alpha went negative)
         '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;' +
-        // (wet ground marks itself for the wet road's reflections: 4 over its share, js/r3-post.js wetPass takes it out again)
-        (wk && opaque ? '\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;' : ''));
+        // (wet paving, everything whose gloss goes all the way when wet, marks itself for the wet road's reflections:
+        // 4 over its share, js/r3-post.js wetPass takes it out again. Not grass, gravel, walls)
+        (wk && wk[1] >= 1 && opaque && !cut ? '\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;' : ''));
     // Specular anti-aliasing: where the shading normal (the normal maps included) turns faster
     // than a pixel can show, as on asphalt and kerbs far ahead or a distant car's wheel rim, the
     // gloss is widened by the normal's spread over the pixel (Kaplanyan's filtered roughness), so a
@@ -458,6 +459,8 @@
           // the camber carries it; broad and fine patches in the surface). Three stages, as wet asphalt goes:
           // damp (darker, still matt, patchy), a film (the texture filled, glossy), standing water (puddles,
           // a mirror), the deepest hollows filling first as the depth rises.
+          // (the film takes about half the stones' light, as wet asphalt measures against dry: at the old rate the
+          // panel's 2.2 left a twentieth, a black sheet under the reflection with no stone in it)
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
           '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
@@ -468,7 +471,7 @@
           '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
           '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
           '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
-          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.58 * uWetDark.x + 0.2 * wxP), 0.05);',
+          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.25 * uWetDark.x + 0.12 * wxP), 0.05);',
           '#else',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
           '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (0.36 + 0.24 * wxP), 0.05);',
@@ -726,8 +729,8 @@
     m.onBeforeCompile = sh => { const ak = armK();
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
-      patchShader(sh, mac, liv, ao, wk, opaque); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
-    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (liv ? '_liv' : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
+      patchShader(sh, mac, liv, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
+    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (liv ? '_liv' : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
   }
@@ -792,7 +795,7 @@
   // rubbered in, and tyre streaks run along the lap, densest on the line and heaviest where
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
   // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
-  const WET_SKY = 2.0;
+  const WET_SKY = 2.5;
   function asphaltWear(m, gain) {
     if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {

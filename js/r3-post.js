@@ -402,10 +402,10 @@
     'varying vec2 vUv;', DEPTH, WET_PARS, 'uniform sampler2D tIn; uniform float uSecond;',
     'void main(){',
     '  ivec2 sz = textureSize(tIn, 0), ip = ivec2(gl_FragCoord.xy); vec2 fs = vec2(sz);',
-    '  float a0 = texelFetch(tIn, ip, 0).a, size = 0.35;',
+    '  float a0 = texelFetch(tIn, ip, 0).a, size = 0.0;',
     // (the lobe's size from the pixels round it too: a ray that just misses a lamp beside one that finds it would each blur its own way, and a streak came out in beads)
     '  if (a0 > 0.5) { vec2 z = vec2(wUnpack(a0).y, 1.0); for (int i = 0; i < 4; i++) { float a = texelFetch(tIn, clamp(ip + ivec2((i & 1) * 4 - 2, (i & 2) * 2 - 2), ivec2(0), sz - 1), 0).a; if (a > 0.5) z += vec2(wUnpack(a).y, 1.0); } size = z.x / z.y; }',
-    '  else if (uSecond < 0.5) { gl_FragColor = vec4(0.0); if (viewW(vUv) > 400.0) return; }',
+    '  else if (uSecond < 0.5) { gl_FragColor = vec4(0.0); return; }',
     '  vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float rise = clamp(-dot(V, uUp), 0.0, 1.0);',
     '  float sg = 0.042 * uSig * size; vec2 v = uAx * fs * sg * 0.55, h = vec2(uAx.y * uProj.x / uProj.y, -uAx.x * uProj.y / uProj.x) * fs * sg * (1.3 * rise + 0.05) * 0.8;',
     '  vec4 s = vec4(0.0); float ws = 0.0, sl = 0.0;',
@@ -415,7 +415,8 @@
     '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, wPack(sl / ws, a0 > 0.5 ? mix(size, s.a / ws, 0.5) : s.a / ws)) : vec4(0.0);',
     '  } else {',
     '    h *= max(1.0, 1.0 / max(length(h), 1e-4)); v /= 5.0;',
-    '    if (a0 < 0.5) v *= max(1.0, 1.0 / max(length(v), 1e-4));',
+    // (not road: the nearest road's light, two texels round, for the full-size pixels beside an edge)
+    '    if (a0 < 0.5) { v = vec2(0.0, 1.0); h = vec2(1.0, 0.0); }',
     '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.32 * o * o) / (1.0 + 0.3 * max(0.0, max(c.r, max(c.g, c.b)))); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
     '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, sl / ws) : vec4(0.0);',
     '  }',
