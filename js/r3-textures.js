@@ -466,7 +466,13 @@
     s.onload = ok; s.onerror = () => { if (n < 2) later(400).then(() => venueFile(src, n + 1)).then(ok); else { console.warn('Slipstream: venue file missing', src); ok(); } };
     document.head.appendChild(s);
   });
+  // (Kestrel's own photograph is a storm sky with no sun in it, over a circuit that a clear day lights at 60 000 lux: black
+  // cloud above sunlit grass. Its sky and light come from Ile Verte's photograph, blue with broken cloud; the cloud of a
+  // cloudy race is the weather's own deck, as on every circuit)
+  const SKY_OF = { kestrel: 'ileverte' };
+  T.skyOf = look => SKY_OF[look] || look;
   T.venue = look => {
+    look = T.skyOf(look);
     if (!VENUES.includes(look)) return Promise.resolve();
     return venueP[look] || (venueP[look] = Promise.all(['sky_', 'hdr_'].filter(k => !(F1.Assets && F1.Assets[k + look])).map(k => venueFile('js/assets/' + k + look + '.js'))));
   };
