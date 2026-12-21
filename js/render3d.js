@@ -26,7 +26,7 @@
       ridge: ['#b7a993', '#9a8d78', '#7c7262'], ridgeH: 760, jag: 30 },
     bahia: { sunEl: 24, sunAz: 250, sun: '#ffd8a0', sunI: 3.0, top: '#4f86c6', hor: '#f0dcc0', bot: '#7f8a62', fog: '#e4d6bd', fogN: 450, fogF: 8000, fogK: 0.6, skyK: 1.12, lawnDesat: 0.05, cloud: 0.35, haze: 1.1, exp: 0.95, env: 0.9,
       ridge: ['#86997a', '#6a7f62', '#556b4f'], ridgeH: 240, jag: 12 },
-    nordwald: { roadEnv: 0.6, roadTint: [1.2, 1.04, 0.78], sunEl: 32, sunAz: 120, sun: '#f2f0ea', sunI: 1.8, top: '#7f90a3', hor: '#cfd5da', bot: '#5f6b58', fog: '#b9c2c7', fogN: 240, fogF: 4600, fogK: 0.32, shaftK: 0.4, cloud: 0.8, haze: 0.5, exp: 1.05, env: 0.95,
+    nordwald: { sunEl: 32, sunAz: 120, sun: '#f2f0ea', sunI: 1.8, top: '#7f90a3', hor: '#cfd5da', bot: '#5f6b58', fog: '#b9c2c7', fogN: 240, fogF: 4600, fogK: 0.32, shaftK: 0.4, cloud: 0.8, haze: 0.5, exp: 1.05, env: 0.95,
       ridge: ['#5d6f58', '#4a5c47', '#3b4b39'], ridgeH: 150, jag: 9 },
     // (hazeK, fogSun, shaftK: into the low sun the haze, its sun lobe and the shafts buried the frame in
     // white, and the far ground ended in a band paler than the sky; roadGlare: and the road was one
@@ -1526,13 +1526,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return [y * c[1], y, y * c[2]].map(v => Math.pow(v, k));
   }
   function roadEnvK() {
-    const L = state.look || {}, w = roadTone();
+    const w = roadTone();
     for (const mk of ['asphalt', 'pitlane']) {
       const m = MATS[mk]; if (!m || !m.isMeshStandardMaterial) continue;
-      if (!m.userData.noSky) m.envMapIntensity = RIG.fill * (L.roadEnv || 1);
-      // (L.roadTint: the stone's own colour against a cool probe's fill)
+      if (!m.userData.noSky) m.envMapIntensity = RIG.fill;
       if (!m.userData.c0) m.userData.c0 = m.color.clone();
-      const t = L.roadTint || [1, 1, 1]; m.color.copy(m.userData.c0); m.color.r *= t[0] * w[0]; m.color.g *= t[1] * w[1]; m.color.b *= t[2] * w[2];
+      m.color.copy(m.userData.c0); m.color.r *= w[0]; m.color.g *= w[1]; m.color.b *= w[2];
     }
   }
   const _hzC = new THREE.Color();
