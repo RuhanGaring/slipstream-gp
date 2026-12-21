@@ -1378,7 +1378,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     sun.intensity = sunUnits(state.sunEl, 0);
     scene.environment = envRT.texture;
     S3.uSunDir.value.copy(state.sunDir); S3.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
-    S3.uRoadSky.value = L.roadSky || 3.2; S3.uRoadGlare.value = state.roadGlare0 = L.roadGlare || SV('roadGlare', 0.3); // (judge round 2: the far road into a 15:30 sun at three times the near road, warm: the sheen the owner ruled out, rolled off on every circuit as on Lonestar)
+    S3.uRoadSky.value = L.roadSky || 3.2; S3.uRoadGlare.value = state.roadGlare0 = L.roadGlare || SV('roadGlare', 0.22); // (judge round 2: the far road into a 15:30 sun at three times the near road, warm: the sheen the owner ruled out, rolled off on every circuit as on Lonestar)
     roadEnvK();
     state.sky = T.has('sky_' + T.skyOf(id)) ? T.photo('sky_' + T.skyOf(id), 1) : null;
     state.skyReady = false;
@@ -1549,7 +1549,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // ground alone burnt them and showed the long shadows grey: a sunset read as a pale afternoon)
   const camE = (sI, e, S) => sI * (e > 0 ? Math.max(0.25, Math.sin(e * D2R)) : 0.25 * U.clamp(1 + e, 0, 1)) + S;
   const probeE = H => 0.957 * Math.PI * Math.max(1e-4, probeMeanL(H));
-  const paintMeanL = () => 0.806 * lumC(skyMat.uniforms.top.value) + 0.194 * lumC(skyMat.uniforms.hor.value);
+  // the painted sky's mean over the cosine, its clouds with it (the shader's cover and cloud colour; its noise spreads
+  // round 0.48 by about 0.13): without them Nordwald, eight tenths cloud, gave a fifth more light at dusk than the table
+  const paintMeanL = () => {
+    const u = skyMat.uniforms, k = u.cloud.value, a = 1 - k, b = 1.2 - k * 0.7; let c = 0, n = 0;
+    for (let i = -6; i <= 6; i++) { const w = Math.exp(-i * i / 8), t = U.clamp((0.48 + i * 0.065 - a) / (b - a), 0, 1); c += w * t * t * (3 - 2 * t); n += w; }
+    c *= 0.92 * 0.97 / n;
+    return (0.806 * lumC(u.top.value) + 0.194 * lumC(u.hor.value)) * (1 - c) + (0.4 * lumC(u.hor.value) + 0.6 * lumC(u.cloudCol.value)) * 0.757 * c;
+  };
   // state.envE: the level the reflection and light probe was built at (the clear sky's at that hour)
   const HEMI = [0.2, 0.6]; // (the share of the sky's light given evenly from all over, clear and under full cloud: cloud light has no direction)
   function lightLevels(oc, k) {
@@ -1619,8 +1626,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // The sky near the horizon and round the sun is several times its mean, and a photo's highlights are pressed flat.
     // skyShow: that factor, which the cars' cube takes back out, so what the sky lights and mirrors keeps the table's
     // level. F7 skyLv trims it. G.__skyBg: a tuning override)
-    state.skyShow = (1 + (SV('skyClear', 2) - 1) * (1 - oc)) * SV('skyLv', 1);
+    // (the glow round the sun is part of that light: its share of what the sky gives level ground, 0.13 of its strength
+    // times the sine of the sun's height, comes off the rest)
+    state.skyShow = (1 + (SV('skyClear', 2) - 1) * (1 - oc)) * SV('skyLv', 1) / (1 + 0.13 * glowK(oc) * Math.max(0, glowDir().y));
     { const m = scene.background && scene.background.isTexture ? skyMeanL(scene.background) : 0; if (m > 1e-4) scene.backgroundIntensity = S / Math.PI / m * state.skyShow * (window.__skyBg != null ? window.__skyBg : 1); }
+    sunGlow(oc);
     if (deckMesh) {
       deckMesh.visible = state.deckS > 0.02;
       if (deckMesh.visible) {
@@ -1791,7 +1801,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (row < H0.h / 2) { const w = Math.cos((0.5 - (row + 0.5) / H0.h) * Math.PI); Ls += w * (r * 0.2126 + g * 0.7152 + b * 0.0722); Ws += w; }
     }
     state.tod0 = { eDef, emax, hDef, azNoon: Math.atan2(sd.z, sd.x) - (hDef - 12) * 15 * D2R, sd0: sd, sunCol: sun.color.clone(), exp: CAM.exp,
-      base: Object.assign({}, B, { fog: B.fog.clone() }), F, w: H0.w, h: H0.h, Lsky: Ls / Ws, key: null, envKey: null, tDef: sunT(eDef) };
+      base: Object.assign({}, B, { fog: B.fog.clone() }), F, w: H0.w, h: H0.h, key: null, envKey: null, tDef: sunT(eDef) };
     return state.tod0;
   }
   // a light probe for the hour: by day the photographed one, dimmed with the sky; at twilight and at
@@ -2246,7 +2256,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the lit track, and the ceiling took the floodlit road from 0.040 to 0.011 at Lucerne)
     // (the ceiling is a level in the picture, so it comes down as the camera opens up: fixed in the scene's light, at five times
     // noon's exposure it let the whole road into a low sun burn white where the sun's own streak should be gold)
-    const rg0 = (state.roadGlare0 || 0.3) / Math.max(1, state.todExp || 1);
+    const rg0 = (state.roadGlare0 || 0.22) / Math.max(1, state.todExp || 1);
     if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(rg0) + (Math.log(100) - Math.log(rg0)) * U.clamp(Math.max(nk, fl), 0, 1));
     state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0); // (with live reflections the cars mirror the real towers: probeStep)
     // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
@@ -2277,6 +2287,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // some 3 for an unlit road, and by the end of civil twilight it is dark under the floodlights)
     // (shown brighter than its mean where the photo is, high sun, and again just after sunset, when the sky on the sun's
     // side carries most of the light: F1 25 at Abu Dhabi then, 0.53 overhead and 0.64 at the horizon over a 0.02 road)
+    u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.gain.value = S0 / Math.PI / Math.max(1e-6, paintMeanL()) * (1 + (SV('skyClear', 2) - 1) * Math.max(U.smooth((e - 6) / 8), 0.25 * U.smooth((3 - e) / 4) * U.smooth((e + 9) / 5)));
     u.night.value = night * 0.65 * SV('nightSky', 0.2) / Math.max(1e-6, T0.exp * state.todExp);
     // (the floodlights' glow in the night air: the night sky was pure black, 0.002 against Singapore's
@@ -2285,7 +2296,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // lit road, where F1 25's Singapore sky is a neutral 39/40/41 at about a twentieth of it. The glow is the floodlights'
     // and the town's LED light: near white, and 0.08 (sky about 0.03 of the lit road, Lucerne at 22:00))
     u.lpCol.value.setRGB(0.97, 0.98, 1.0).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.04) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
-    u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
     skyMesh.visible = u.alpha.value > 0.002;
@@ -2318,6 +2328,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const im = tex.image, w = Math.min(2048, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
     const id = g.getImageData(0, 0, w, h), d = id.data, SAT = 0.4, PALE = [196, 208, 222], K = 0.52, HAZE = [222, 227, 233];
+    { const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+      unSun(d, w, h, Math.ceil(h / 2), lin, v => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255 + 0.5); }
     for (let y = 0; y < h; y++) {
       const el = (0.5 - (y + 0.5) / h) * 180, hz = 0.88 * (1 - U.smooth(Math.max(0, el) / 35));
       for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
@@ -2337,6 +2349,112 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // about three quarters as bright, a hazy summer sky. A veil of the horizon's own colour over the sky
   // (airlight, in linear light): a share k everywhere above the horizon, more toward it, and nothing below.
   // Full size on high and ultra (the clouds keep their detail), 2048 wide below (video memory), like paleSky.
+  // The photo's own sun taken out of it (2026-12-22). A sky photo has its sun where it stood when it was taken, and the
+  // race's sun is somewhere else at any other hour: at Sierra at 13:00 the photo's glow, pressed flat with the rest of its
+  // highlights, stood 18 degrees up as a dull yellow patch while the light came from 60. Each row of sky keeps the colour it
+  // has on the far side from the sun: how much brighter the sky is than that round each point, averaged over a few degrees
+  // near the sun and over 15 far from it (so the clouds keep their shape), is divided out, out to 110 degrees. The race's
+  // sun gets its glow from sunGlow, at its own place. d: the pixels, lin and enc: the sRGB curve and back, hz0: the rows
+  // above the horizon.
+  function unSun(d, w, h, hz0, lin, enc) {
+    // the sky in cells of 2.8 degrees
+    const NX = 128, NY = 32, N = NX * NY, C = [0, 1, 2].map(() => new Float32Array(N)), st = Math.max(1, w >> 10), cw = w / NX, ch = hz0 / NY;
+    for (let y = 0, k = 0; y < NY; y++) for (let x = 0; x < NX; x++, k++) {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let v = Math.floor(y * ch); v < Math.floor((y + 1) * ch); v += st) for (let u = Math.floor(x * cw), i = (v * w + u) * 4; u < (x + 1) * cw; u += st, i += 4 * st) { r += lin[d[i]]; g += lin[d[i + 1]]; b += lin[d[i + 2]]; n++; }
+      C[0][k] = r / n; C[1][k] = g / n; C[2][k] = b / n;
+    }
+    const L = new Float32Array(N), V = new Float32Array(N * 3);
+    for (let k = 0; k < N; k++) {
+      L[k] = 0.2126 * C[0][k] + 0.7152 * C[1][k] + 0.0722 * C[2][k];
+      const el = (0.5 - (Math.floor(k / NX) + 0.5) / NY * 0.5) * Math.PI, az = (k % NX + 0.5) / NX * 2 * Math.PI;
+      V[k * 3] = Math.cos(el) * Math.cos(az); V[k * 3 + 1] = Math.sin(el); V[k * 3 + 2] = Math.cos(el) * Math.sin(az);
+    }
+    // where it is: the middle of the brightest cells
+    const srt = Float32Array.from(L).sort(), p50 = srt[N >> 1], p99 = srt[Math.floor(N * 0.99)];
+    if (!(p99 > p50 * 1.8)) return; // (an even sky: no sun in it)
+    let sx = 0, sy = 0, sz = 0;
+    for (let k = 0; k < N; k++) if (L[k] >= p99) { sx += V[k * 3]; sy += V[k * 3 + 1]; sz += V[k * 3 + 2]; }
+    const sl = Math.hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
+    const az0 = Math.atan2(sz, sx), far = C.map(c => { // each row's colour on the side away from it
+      const f = new Float32Array(NY); for (let y = 0; y < NY; y++) { const v = []; for (let x = 0; x < NX; x++) if (Math.cos((x + 0.5) / NX * 2 * Math.PI - az0) < -0.5) v.push(c[y * NX + x]); v.sort((a, b) => a - b); f[y] = Math.max(1e-3, v[v.length >> 1]); }
+      return f.map((q, y) => (f[Math.max(0, y - 1)] + 2 * q + f[Math.min(NY - 1, y + 1)]) / 4);
+    });
+    // the share to keep, cell by cell: near the sun from every cell, farther out, where the average is wide, from every
+    // second one and for every second one (a tenth of the work)
+    const Q = [0, 1, 2].map(q => { const o = new Float32Array(N); for (let k = 0; k < N; k++) o[k] = C[q][k] / far[q][Math.floor(k / NX)]; return o; });
+    const M = new Float32Array(N); for (let k = 0; k < N; k++) M[k] = Math.hypot(V[k * 3], V[k * 3 + 2]);
+    const keep = (step, t0, t1) => {
+      const K = [0, 1, 2].map(() => new Float32Array(N).fill(1));
+      for (let y0 = 0; y0 < NY; y0 += step) for (let x0 = 0; x0 < NX; x0 += step) {
+        const k = y0 * NX + x0, vx = V[k * 3], vy = V[k * 3 + 1], vz = V[k * 3 + 2], t = Math.acos(U.clamp(vx * sx + vy * sy + vz * sz, -1, 1)) * 180 / Math.PI;
+        if (t < t0 || t > t1) continue;
+        const sg = Math.min(15, 2.5 + 0.2 * t) * Math.PI / 180, q2 = 1 / (sg * sg), cut = 1 - 3 * sg * sg, dy = Math.ceil(2.5 * sg / (Math.PI / 2) * NY / step) * step, on = 1 - U.smooth((t - 60) / 50);
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let y = y0 - dy; y <= y0 + dy; y += step) {
+          if (y < 0 || y >= NY) continue;
+          for (let x = 0, j = y * NX; x < NX; x += step, j += step) {
+            const c = vx * V[j * 3] + vy * V[j * 3 + 1] + vz * V[j * 3 + 2]; if (c < cut) continue;
+            const m = Math.exp((c - 1) * q2) * M[j]; r += m * Q[0][j]; g += m * Q[1][j]; b += m * Q[2][j]; n += m;
+          }
+        }
+        K[0][k] = 1 + (n / r - 1) * on; K[1][k] = 1 + (n / g - 1) * on; K[2][k] = 1 + (n / b - 1) * on;
+      }
+      return K;
+    };
+    const Kn = keep(1, 0, 32), Kf = keep(2, 14, 110), K = [0, 1, 2].map(q => {
+      const o = new Float32Array(N), F = Kf[q], at = (x, y) => F[Math.min(NY - 2, y) * NX + x % NX];
+      for (let y = 0, k = 0; y < NY; y++) for (let x = 0; x < NX; x++, k++) {
+        const t = Math.acos(U.clamp(V[k * 3] * sx + V[k * 3 + 1] * sy + V[k * 3 + 2] * sz, -1, 1)) * 180 / Math.PI, x0 = x & ~1, y0 = y & ~1, fx = (x & 1) / 2, fy = (y & 1) / 2, z = U.smooth((t - 22) / 8);
+        const f = z > 0 ? (at(x0, y0) * (1 - fx) + at(x0 + 2, y0) * fx) * (1 - fy) + (at(x0, y0 + 2) * (1 - fx) + at(x0 + 2, y0 + 2) * fx) * fy : 0;
+        o[k] = Kn[q][k] * (1 - z) + f * z;
+      }
+      return o;
+    });
+    const E = new Uint8ClampedArray(4097); for (let i = 0; i <= 4096; i++) E[i] = enc(i / 4096);
+    const X0 = new Int16Array(w), X1 = new Int16Array(w), XF = new Float32Array(w), row = [0, 1, 2].map(() => new Float32Array(NX));
+    for (let x = 0; x < w; x++) { const u = (x + 0.5) / cw - 0.5, f = Math.floor(u); X0[x] = (f + NX) % NX; X1[x] = (f + 1) % NX; XF[x] = u - f; }
+    const [kr, kg, kb] = row, cs = new Float32Array(w), sh = Math.hypot(sx, sz), c0 = Math.cos(5 * Math.PI / 180), c1 = Math.cos(11 * Math.PI / 180);
+    for (let x = 0; x < w; x++) cs[x] = Math.cos((x + 0.5) / w * 2 * Math.PI - az0) * sh;
+    for (let y = 0; y < hz0; y++) {
+      const v = U.clamp((y + 0.5) / ch - 0.5, 0, NY - 1), a = Math.floor(v), b = Math.min(NY - 1, a + 1), f = v - a, el = (0.5 - (y + 0.5) / h) * Math.PI, ce = Math.cos(el), se = Math.sin(el) * sy;
+      const fr = far[0][a] + (far[0][b] - far[0][a]) * f, fg = far[1][a] + (far[1][b] - far[1][a]) * f, fb = far[2][a] + (far[2][b] - far[2][a]) * f;
+      for (let q = 0; q < 3; q++) for (let x = 0; x < NX; x++) row[q][x] = 4096 * (K[q][a * NX + x] * (1 - f) + K[q][b * NX + x] * f);
+      for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
+        const p = X0[x], q = X1[x], z = XF[x], r = kr[p] + (kr[q] - kr[p]) * z, g = kg[p] + (kg[q] - kg[p]) * z, bb = kb[p] + (kb[q] - kb[p]) * z;
+        const co = ce * cs[x] + se;
+        if (co > c1) { // (over the photo's sun itself, where its yellow disc stayed as a green spot, the row's own colour at the light left)
+          const m = U.smooth((co - c1) / (c0 - c1)), R1 = lin[d[i]] * r, G1 = lin[d[i + 1]] * g, B1 = lin[d[i + 2]] * bb, l = (0.2126 * R1 + 0.7152 * G1 + 0.0722 * B1) / (0.2126 * fr + 0.7152 * fg + 0.0722 * fb);
+          d[i] = E[Math.min(4096, R1 + (fr * l - R1) * m) | 0]; d[i + 1] = E[Math.min(4096, G1 + (fg * l - G1) * m) | 0]; d[i + 2] = E[Math.min(4096, B1 + (fb * l - B1) * m) | 0]; continue;
+        }
+        d[i] = E[Math.min(4096, lin[d[i]] * r) | 0]; d[i + 1] = E[Math.min(4096, lin[d[i + 1]] * g) | 0]; d[i + 2] = E[Math.min(4096, lin[d[i + 2]] * bb) | 0];
+      }
+    }
+  }
+  // the sky's glow round the race's sun, laid over the photo: the sun's part of the CIE clear sky's scattering,
+  // exp(-3 a) with a the angle from it in radians (standard clear sky, type 12), its strength F7 sunHalo. Under cloud
+  // there is none, and the painted sky of the low sun has its own.
+  let glowMesh = null;
+  const glowDir = () => (state.todOn && state.tod0 && state.tod0.sd ? state.tod0.sd : state.sunDir);
+  const glowK = oc => (scene.background && scene.background.isTexture && glowDir().y > 0 ? (1 - oc) * (1 - (state.todOn && state.tod0 && state.tod0.alpha || 0)) * SV('sunHalo', 3) : 0);
+  function sunGlow(oc) {
+    if (!glowMesh) {
+      const m = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(0, 0, 0) } }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true,
+        vertexShader: SKY_VS,
+        fragmentShader: 'uniform vec3 c; varying vec3 vDir;\nvoid main(){ float a = acos(clamp(normalize(vDir).y, -1.0, 1.0)); gl_FragColor = vec4(c * max(exp(-3.0 * a) - 0.0432, 0.0), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+      glowMesh = new THREE.Mesh(new THREE.SphereGeometry(8900, 48, 16, 0, Math.PI * 2, 0, Math.PI / 3), m);
+      glowMesh.renderOrder = -9.5; glowMesh.frustumCulled = false; scene.add(glowMesh);
+    }
+    const sd = glowDir(), k = glowK(oc);
+    glowMesh.visible = k > 0.01;
+    if (!glowMesh.visible) return;
+    glowMesh.quaternion.setFromUnitVectors(_yUp, sd); glowMesh.scale.copy(skyMesh.scale); glowMesh.position.copy(skyMesh.position);
+    const c = _goldC.copy(state.todOn && state.tod0 && state.tod0.sunC ? state.tod0.sunC : sun.color); c.multiplyScalar(1 / Math.max(1e-6, lumC(c))).lerp(WX_WHITE, 0.6);
+    glowMesh.material.uniforms.c.value.copy(c).multiplyScalar(state.skyS / Math.PI * state.skyShow * k);
+  }
+  const _yUp = new THREE.Vector3(0, 1, 0);
+
   function hazeSky(tex, k) {
     const hk = k + '|' + SV('skyHiKnee', 0.95) + '|' + SV('skyHiMax', 1.3);
     if (tex.userData.haze && tex.userData.hazeK === hk) return tex.userData.haze;
@@ -2346,6 +2464,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0), d = id.data, LIN = new Float32Array(256);
     for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
     const enc = v => { v = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5; };
+    unSun(d, w, h, hz0, LIN, enc);
     // the horizon's colour: the band 2 to 8 degrees up, all round
     let hr = 0, hg = 0, hb = 0, hn = 0;
     for (let y = Math.floor(h * (0.5 - 8 / 180)); y < Math.floor(h * (0.5 - 2 / 180)); y++) for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { hr += LIN[d[i]]; hg += LIN[d[i + 1]]; hb += LIN[d[i + 2]]; hn++; }
@@ -12589,7 +12708,7 @@ void main() {
     applyWeather(G.__wx || o.weather, dt); applyCarSky(); // (G.__wx: a debug weather, { rain, wet }, for the light-card test)
     updateSC(o.sc, dt);
     // sky follows the camera; shadows follow the point of interest
-    skyMesh.position.copy(camera.position);
+    skyMesh.position.copy(camera.position); if (glowMesh) glowMesh.position.copy(camera.position);
     skyMat.uniforms.time.value = clock;
     if (deckMesh) { deckMesh.position.copy(camera.position); deckMat.uniforms.time.value = clock; }
     if (state.grass && state.grass.visible) F1.R3Grass.update(state.grass, camera, clock);
