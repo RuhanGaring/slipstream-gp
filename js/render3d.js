@@ -2114,7 +2114,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // bright as day on the circuit itself, black beyond it. Their key comes from high up (60 degrees),
     // their fill from many towers at once.
     const B0 = T0.base, skyDef = Math.PI * T0.Lsky * (S3.uAmbK ? S3.uAmbK.value : 1.4) + B0.hemi;
-    const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh0 = FLOOD_K * Dr, Fh = Fh0 * SV('nightFlood', 2.76);
+    const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh0 = FLOOD_K * Dr, Fh = Fh0 * SV('nightFlood', 5.5);
     // (the floodlights take the key over only once the sun is low: on the night's level, FLOOD_K, they
     // stand for the camera opened up, and real ones give some 2 to 5 per cent of a noon sun on the
     // track, so a sun even a few degrees up outshines them. From 14 degrees they had half the key at 8
@@ -2190,7 +2190,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     skyTod(e);
     const u = skyMat.uniforms, alpha = 1 - U.smooth((e - 6) / 8), mean = 0.4 * _tTop.r + 0.6 * _tHor.r, meanL = lumOf([0.4 * _tTop.r + 0.6 * _tHor.r, 0.4 * _tTop.g + 0.6 * _tHor.g, 0.4 * _tTop.b + 0.6 * _tHor.b]);
     void mean;
-    u.top.value.copy(_tTop); u.hor.value.copy(_tHor).add(_kc.copy(FLOOD_C).multiplyScalar(fl * 0.02 * SV('nightHorizon', 0.3) * (1 - U.smooth((e + 4) / 6)))); u.bot.value.copy(_tHor).multiplyScalar(0.35);
+    u.top.value.copy(_tTop); u.hor.value.copy(_tHor).add(_kc.copy(FLOOD_C).multiplyScalar(fl * 0.02 * SV('nightHorizon', 1.2) * (1 - U.smooth((e + 4) / 6)))); u.bot.value.copy(_tHor).multiplyScalar(0.35);
     u.sunDir.value.copy(_sd); u.sunCol.value.copy(sunC).multiplyScalar(lr * lim * 1.4);
     u.cloud.value = L.cloud != null ? L.cloud : 0.4; u.haze.value = L.haze != null ? L.haze : 1;
     const night = 1 - U.smooth((e + 9) / 6), dark = 1 - U.smooth((e + 2) / 8); state.todDark = dark; state.todNight = night;
@@ -2202,7 +2202,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // and the sky is lifted around sunset by F7 duskSky 12 (sky/road 0.06 to 2.6 at 0.8 degrees), centred on 2 degrees under the horizon and gone 8 degrees either side of that)
     const darkS = 1 - U.smooth((e + 6) / 6), dusk = 1 + SV('duskSky', 12) * (1 - U.smooth(Math.abs(e + 2) / 8));
     u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1) * dusk * (1 - (1 - SV('nightSkyLv', 0.12)) * darkS);
-    u.night.value = night * 0.65 * SV('nightSky', 0.1) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
