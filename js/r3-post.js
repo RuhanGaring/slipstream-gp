@@ -436,8 +436,9 @@
     '  vec4 c = texture2D(tScene, vUv); float tag = smoothstep(1.0, 2.2, c.a);',
     '  c.a = c.a > 1.0 ? clamp(c.a - 4.0, 0.0, 1.0) : c.a;',
     '  if (tag > 0.0) {',
-    // (three taps up the film's rows, each a blend of two, join the last gaps between the lobe's taps)
-    '    vec2 fe = vec2(0.0, 1.0 / float(textureSize(tFilm, 0).y)); vec4 f = (texture2D(tFilm, vUv) + texture2D(tFilm, vUv + fe) + texture2D(tFilm, vUv - fe)) / 3.0, q = vec4(0.0); vec2 e = 1.0 / vec2(textureSize(tPud, 0));',
+    // (four taps, each a blend of four texels and half a texel to one side: they join the last gaps between the lobe's
+    // taps and take out the trace's own pattern, two texels wide, which stood as a fine comb in a lit city's streaks)
+    '    vec2 fe = 0.5 / vec2(textureSize(tFilm, 0)); vec4 f = 0.25 * (texture2D(tFilm, vUv + fe * vec2(1.0, 3.0)) + texture2D(tFilm, vUv + fe * vec2(-1.0, 1.0)) + texture2D(tFilm, vUv + fe * vec2(1.0, -1.0)) + texture2D(tFilm, vUv + fe * vec2(-1.0, -3.0))), q = vec4(0.0); vec2 e = 1.0 / vec2(textureSize(tPud, 0));',
     '    q = 0.25 * (texture2D(tPud, vUv + e * vec2(0.4, 1.1)) + texture2D(tPud, vUv + e * vec2(1.1, -0.4)) + texture2D(tPud, vUv - e * vec2(0.4, 1.1)) + texture2D(tPud, vUv - e * vec2(1.1, -0.4)));',
     '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float g = 1.0 - clamp(-dot(V, uUp) + f.a, 0.0, 1.0); g = g * g * g * g * g;',
     // (water: 2% looking down; a rough film never comes to a whole mirror at a glance, its stones shade each other)
