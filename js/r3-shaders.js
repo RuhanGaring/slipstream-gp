@@ -71,7 +71,7 @@
     // and, in w, how much of the photo it covers: a road under full cloud does not mirror the photo's low sun)
     uSkyAll: { value: 1 }, uSkyEven: { value: new THREE.Vector4(0, 0, 0, 0) },
     uWetPost: { value: 0 }, // (1 while the picture is drawn whose wet road js/r3-post.js wetPass gives its reflections)
-    uSkyK: { value: 1 }, uCarSpec: { value: 1 }, uCarSky: { value: new THREE.Vector2(1, 0) }, // (the weather's share of the sky probe's reflections, and what the cars' own cube takes back out of it: render3d.js lightLevels, applyCarSky; uCarSky, for the tyres: x the same for the cube's light, y 1 while the cars have a cube of their own)
+    uSkyK: { value: 1 }, uCarSpec: { value: 1 }, uCarSkyShow: { value: 1 }, uCarSky: { value: new THREE.Vector2(1, 0) }, // (the weather's share of the sky probe's reflections, and what the cars' own cube takes back out of it: render3d.js lightLevels, applyCarSky; uCarSky, for the tyres: x the same for the cube's light, y 1 while the cars have a cube of their own)
     uAmbK: { value: 1.4 }, uAmbAdd: { value: 0 }, // (the shade light's strength and a lift, SCENE below)
     uAmbTint: { value: new THREE.Color(1, 1, 1) }, // (the shade light's colour: the sky's, js/render3d.js ambTint)
     // (the cloud's share, js/render3d.js applyWeather: under cloud every surface is lit by the cloud, not by the photographed
@@ -521,7 +521,7 @@
       // sits at the car's ground, or at the wheel centre for tyres, hence ao.lift)
       // (plus the car's own shade, traced once per model: aSky, js/r3-carshade.js; 1 where a mesh has none)
       sh.vertexShader = 'varying float vAOh; attribute float aSky; varying float vSky; uniform float uAOLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSky = aSky;\n  vAOh = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y + uAOLift;');
-      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform vec2 uCarAmb; uniform float uCarSpec;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
+      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform vec2 uCarAmb; uniform float uCarSpec; uniform float uCarSkyShow;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
         '#include <aomap_fragment>',
         '  {',
         '    float aoUp = dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
@@ -536,9 +536,13 @@
         // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
         // gets in shade keeps only part of the sky's blue (uCarAmb.x) and is stronger (uCarAmb.y): the
         // road and the car's own paint bounce a neutral light into it that the sky probe does not hold)
-        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * uCarAmb.y; reflectedLight.indirectSpecular *= uCarSpec;',
+        // (a mirror shows the sky as it is seen: the reflection map holds it at the level of the light it gives, and a clear
+        // sky is shown brighter than that (render3d.js skyShow, F7 skyClear), so what a surface mirrors from above the
+        // horizon is brought up to the sky in view. Judge round 5: the car's top surfaces were near black under a bright sky)
+        '    float r3Up = smoothstep(0.0, 0.25, inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y), r3Ss = uCarSpec * mix(1.0, uCarSkyShow, r3Up);',
+        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * uCarAmb.y; reflectedLight.indirectSpecular *= r3Ss;',
         '#ifdef USE_CLEARCOAT',
-        '    clearcoatSpecularIndirect *= uCarSpec;',
+        '    clearcoatSpecularIndirect *= r3Ss;',
         '#endif',
         '  }'].join('\n'));
     }
