@@ -237,8 +237,8 @@
     // held most of the light (Kestrel, any overcast) lit the rubber up to chalk while a sunny one left it black.)
     ['Surface', 'skyK', 'Sky light on the rubber (x what any surface gets)', 0, 3, 0.01, 1],
     ['Surface', 'bounce', 'Light bounced up off the road (x physical)', 0, 3, 0.01, 1],
-    ['Surface', 'fill', 'Sky light in shade (x the sky photo)', 0.2, 5, 0.05, 2.5],
-    ['Surface', 'fillSat', 'Shade: sky colour kept (0 neutral grey)', 0, 1, 0.01, 0.15],
+    ['Surface', 'fill', 'Light in shade (x what any surface gets)', 0.2, 5, 0.05, 1],
+    ['Surface', 'fillSat', 'Shade: sky colour kept (0 neutral grey)', 0, 1, 0.01, 1],
     ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
     // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
     // sky, bounce alike), strongest toward the silhouette
@@ -262,7 +262,7 @@
     ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#353535'],
     ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#353535'],
     ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#3c3c3c'],
-    ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
+    ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#171717'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
@@ -350,7 +350,7 @@
   const DEFAULTS = Object.fromEntries(SCHEMA.map(d => [d.key, d.def]));
   const U = Object.fromEntries(SCHEMA.map(d => ['uT_' + d.key, { value: d.type === 'c' ? new THREE.Color(d.def) : d.def }]));
   const values = Object.assign({}, DEFAULTS);
-  const SHADE = { value: new THREE.Vector2(DEFAULTS.fillSat, DEFAULTS.fill) }; // (the rubber's own uCarAmb, see patch)
+  const SHADE = { value: new THREE.Vector2(1, 1) }; // (in place of the body's uCarAmb, see patch)
   // set some or all values (unknown keys ignored); the tyres change at once
   function set(o) {
     if (o && o.roughSide != null && o.sideRough == null) o = Object.assign({}, o, { sideRough: Math.max(0.04, (o.rough != null ? +o.rough : values.rough) + +o.roughSide) });
@@ -359,13 +359,12 @@
       values[d.key] = d.type === 'c' ? String(o[d.key]) : +o[d.key];
       if (d.type === 'c') U['uT_' + d.key].value.set(values[d.key]); else U['uT_' + d.key].value = values[d.key];
     }
-    SHADE.value.set(values.fillSat, values.fill);
   }
   // (the exposure the tunnel adds, undone for the fill: in there the lamps' light is opened up about
   // fourfold past the open air's, and the fill rode up with it; render3d sets it each frame)
   // uT_dbg: test tools only, 1 paints the sidewall red and the tread green, unlit, for a pixel mask; uT_wet: the road's wetness, shared
   U.uT_dbg = { value: 0 }; U.uT_wet = F1.R3S && F1.R3S.U.uWet ? F1.R3S.U.uWet : { value: 0 };
-  const DECL = SCHEMA.map(d => `uniform ${d.type === 'c' ? 'vec3' : 'float'} uT_${d.key};`).join(' ') + ' uniform float uT_dbg; uniform float uT_wet;';
+  const DECL = SCHEMA.map(d => `uniform ${d.type === 'c' ? 'vec3' : 'float'} uT_${d.key};`).join(' ') + ' uniform float uT_dbg; uniform float uT_wet; uniform vec2 uCarSky;';
 
   const COMP = { S: 0xff2d2d, M: 0xffd400, H: 0xf2f2f2 };
   const compColor = id => new THREE.Color(COMP[id] || COMP.M);
@@ -401,10 +400,10 @@
     Object.assign(sh.uniforms, U, TREAD_NONE.u);
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
-    // (the light in shade: the rubber's own pair under the shared name, so that tuning the car body's shade
-    // (F7 carFill, carAmbSat) never moves the tyres. At x1 the rubber was 10 to 20 times darker in shade than in
-    // sun, F1 25 about 2: the sky photo holds too little light for its sun)
-    sh.uniforms.uCarAmb = SHADE;
+    // The light in shade. The car body's step for it (uCarAmb, F7 carAmbSat and carFill) comes after every lamp has
+    // been added and takes most of the colour out of all of it: the tunnel's orange lamps lit the rubber grey. So
+    // here it is passed over, and the sky's own part gets its step (fill, fillSat) before any lamp is added.
+    sh.uniforms.uCarAmb = SHADE; sh.uniforms.uCarSky = F1.R3S ? F1.R3S.U.uCarSky : { value: new THREE.Vector2(1, 0) };
     if (F1.R3S && F1.R3S.U.uWet) U.uT_wet = F1.R3S.U.uWet;
     sh.uniforms.uT_wet = U.uT_wet;
     sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; varying float vTyGy;\n'
@@ -547,7 +546,7 @@
         // that patch is in sun, read from the shadow cascades at the patch itself, 35 cm out along the
         // surface's facing; the sky; the hemisphere; the floodlights' fill), times the road's reflectance,
         // reaching the surface by how much it faces down (none on top, all of it facing straight down)
-        '  { vec3 tyNw = inverseTransformDirection(normal, viewMatrix), tyUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);',
+        '  vec3 tyBnc = vec3(0.0); { vec3 tyNw = inverseTransformDirection(normal, viewMatrix), tyUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);',
         '    float tyGv = 1.0;',
         '#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )',
         '    { vec2 tyOut = tyNw.xz; float tyOl = length(tyOut); tyOut = tyOl > 0.05 ? tyOut / tyOl : vec2(0.0);',
@@ -562,30 +561,32 @@
         '      #pragma unroll_loop_end',
         '      tyGv = mix( tyGv, 1.0, smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, tyDz ) ); }',
         '#endif',
-        '    vec3 tyEg = uSunCol * max(uSunDir.y, 0.0) * tyGv * r3FloodK();',
+        '    vec3 tyEg = vec3(0.0);',
         '#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )',
         '    tyEg += getIBLIrradiance(tyUpV);',
         '#endif',
         '#if NUM_HEMI_LIGHTS > 0',
         '    tyEg += getHemisphereLightIrradiance(hemisphereLights[0], tyUpV);',
         '#endif',
+        '    tyEg = tyEg * uAmbK * uCarSky.x + uSunCol * max(uSunDir.y, 0.0) * tyGv * r3FloodK();',
         '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM() * uFloodBounce;',
-        '    reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * tyEg * 0.5 * (1.0 - tyNw.y) * BRDF_Lambert(diffuseColor.rgb); tyDbgA = vec4(tyGv, tyNw.y * 0.5 + 0.5, dot(tyEg, vec3(0.2126, 0.7152, 0.0722)), 1.0); }',
-        '  float tySkyL = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722));',
+        '    tyBnc = uT_bounce * uT_gndAlb * tyEg * 0.5 * (1.0 - tyNw.y) * BRDF_Lambert(diffuseColor.rgb); tyDbgA = vec4(tyGv, tyNw.y * 0.5 + 0.5, dot(tyEg, vec3(0.2126, 0.7152, 0.0722)), 1.0); }',
       ].join('\n'))
       // (after the light's last changes, the tunnel's: under the roof the sky's share is cut and the lamps'
       // added, js/r3-shaders.js; the road there throws the lamps' light up at the tyre, as the sky's outside)
       .replace('#include <aomap_fragment>', [
         '  if (vTunK > 0.003) reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * uTunIrr * 2.45 * vTunK * 0.5 * (1.0 - inverseTransformDirection(normal, viewMatrix).y) * BRDF_Lambert(diffuseColor.rgb);',
-        // The shade fill (uCarAmb.y, here the rubber's own) stands for the light off the road and the paint that the sky's photo
-        // does not hold: it belongs to the sky's share of the light here, not to the lamps'. On the floodlights and
-        // the tunnel's lamps it lit the rubber to 2.5 times what they give (night 0.35 of the road, F1 25 0.15).
-        // So the lamps' share, what the shared blocks added past the sky's, is taken out of it beforehand.
-        '  { float tyInL = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), tySk = tySkyL * uAmbK * (1.0 - vRoofK) * (uFloodOn > 0.0 ? mix(1.0, r3FloodM(), uFloodEnv) : 1.0);',
-        '    reflectedLight.indirectDiffuse *= mix(1.0, 1.0 / max(uCarAmb.y, 0.05), clamp(1.0 - tySk / max(tyInL, 1e-5), 0.0, 1.0)); }',
         // the satin sheen: a grey share of all the light the spot receives, toward the silhouette
-        '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x)) / max(diffuseColor.rgb, vec3(0.004));',
+        '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004));',
         '#include <aomap_fragment>'].join('\n'))
+      // Between the sky's light and the lamps' (js/r3-shaders.js, the block after lights_fragment_end). There the
+      // cube's light is brought to the table's level (uCarSky; the sky keeps its own colour), and the road's
+      // light is added, in the sun's own colour: added before, the shade's sky tint painted it blue.
+      .replace('  if (uFloodOn > 0.0) { reflectedLight.directSpecular *=', m => '  reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uT_fillSat) * uT_fill * uCarSky.x + tyBnc;\n' + m)
+      // (the cars' own cube holds the walls, the lamps and the roof as they are: no sky tint on what it shows in
+      // shade, and none of the cut the plain sky probe needs under the tunnel's roof)
+      .replace('r3Sl * uAmbTint, (1.0 - r3Lit', 'mix(r3Sl * uAmbTint, reflectedLight.indirectSpecular, uCarSky.y), (1.0 - r3Lit')
+      .replace('reflectedLight.indirectSpecular *= 1.0 - 0.96 * vRoofK;', 'reflectedLight.indirectSpecular *= 1.0 - 0.96 * vRoofK * (1.0 - uCarSky.y);')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (uT_dbg > 1.5) gl_FragColor = uT_dbg > 2.5 ? vec4(vec3(tyDbgA.z * 0.1), 1.0) : vec4(tyDbgA.xy, 0.0, 1.0); else if (uT_dbg > 0.5) gl_FragColor = vec4(vec3(tySide, tyTread, 0.0) * 0.2, 1.0);');
   }
   // the material every car model's tyres share (each car takes its own copy, for its wear and compound)
