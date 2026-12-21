@@ -214,30 +214,59 @@
   // each is one shared uniform, so every car's tyres take it at once.
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.2],
+    // Rubber as measured (2026-12-21): carbon-black rubber keeps 3 to 5 per cent of the light that enters it,
+    // reflects 4 per cent head on (F0 0.04, all of it at a glancing angle, never more) and is rough (0.55
+    // moulded, about 0.8 once scuffed). The sun's highlight and the sky's reflection are the same reflection,
+    // so both are x1: with the sun's at x1.5 and the sky's at x0.4 the tyre changed with the weather.
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.55],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
-    // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
-    // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
-    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1.5],
+    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
-    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.34],
-    ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 0.96],
-    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1.13],
-    ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
-    ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 1],
-    ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0],
-    ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
+    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.5],
+    ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 1],
+    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1],
+    ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 1],
+    // The light on the rubber (2026-12-21, owner: the tyres looked chalk-white on one circuit and black on the next).
+    // It is the light every other surface gets, nothing added for the tyres alone: the sky and the sun as
+    // they fall, and the light the road throws back up at the sidewalls and the tread's lower half, worked
+    // out from what the road itself receives there (sun where the road is in sun, the sky, the
+    // floodlights' fill), so a tyre is as bright against the road in every weather and hour.
+    // (Replaced: a sky-only boost (sky light x1.5, then the car's shade light x2.5) and a grazing sheen
+    // proportional to the sky alone. Both scaled the sky and not the sun, so a circuit whose sky photo
+    // held most of the light (Kestrel, any overcast) lit the rubber up to chalk while a sunny one left it black.)
+    ['Surface', 'skyK', 'Sky light on the rubber (x what any surface gets)', 0, 3, 0.01, 1],
+    ['Surface', 'bounce', 'Light bounced up off the road (x physical)', 0, 3, 0.01, 1],
+    // (one figure for every hour and weather. Rubber keeps so little light that at 1 its shaded side fell into the toe of
+    // the tone curve and came out black: overcast 0.11 of the road, where F1 25's tyres measure 0.4 to 0.9. At 3 it is
+    // 0.35, and the midday highlight, which the sun alone had tinted warm, takes the sky's share F1 25's has. The key is a
+    // new one: 'fill' in older saved files was an amount added to the light, and must not be read as this)
+    ['Surface', 'shadeK', 'Light in shade (x what any surface gets)', 0.2, 5, 0.05, 3],
+    ['Surface', 'fillSat', 'Shade: sky colour kept (0 neutral grey)', 0, 1, 0.01, 1],
+    ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
+    // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
+    // sky, bounce alike), strongest toward the silhouette
+    ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0.03],
+    ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 3],
+    // on a wet track (the road's own wetness, uWet): the water fills the scuffed skin and darkens it, and smooths it to
+    // a satin, not a mirror: a spinning tyre throws the standing film off. The rubber is soaked by a thin film, long
+    // before the road floods (a full rain race stands at 0.69 of uWet), so it is all wet from wetFull on, and
+    // exactly the dry tyre at 0 (owner's pick of the rain look, 2026-12-21: 'i prefer b in rain')
+    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.62],
+    ['Wet', 'wetRough', 'Roughness when wet', 0.04, 1, 0.01, 0.5],
+    ['Wet', 'wetFull', 'Soaked from this road wetness on', 0.05, 1, 0.01, 0.6],
+    // (judge rounds 0 to 2 on 2026-12-21 moved the rubber's colour and shade values back and forth, chalk in one
+    // condition and black in the next; the cause was the sky-only terms above, not the values)
     // the tyre in shade (under a building, the car's own shadow): its own copies of the car's shade values
-    ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.58],
-    ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 1],
-    ['Shade', 'fill', 'Light floor in shade (added)', 0, 0.3, 0.002, 0.004],
+    ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.2],
+    ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 0.35],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
-    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#2b2b2b'],
-    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#2b2b2b'],
-    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#0a0a0b'],
-    ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
+    // (reflectances of 0.035 for the tread and 0.045 for the scuffed, dusty sidewall, linear)
+    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#353535'],
+    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#353535'],
+    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#3c3c3c'],
+    ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#171717'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
     // outer shoulder have worked; camber loads the inner one). It shows as a change of surface, not
@@ -247,8 +276,8 @@
     // where across the tread the wear shows: -1 the inner shoulder (toward the car), 0 the middle,
     // 1 the outer shoulder; full wear between the two edges, fading out past them over the softness
     ['Wear: amount', 'wearInner', 'Worn area: inner edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -1],
-    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, 0.09],
-    ['Wear: amount', 'wearSoft', 'Worn area: border softness', 0.01, 1.5, 0.01, 0.57],
+    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, 0.45],
+    ['Wear: amount', 'wearSoft', 'Worn area: border smoothness', 0.01, 1.5, 0.01, 0.5],
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
@@ -325,6 +354,7 @@
   const DEFAULTS = Object.fromEntries(SCHEMA.map(d => [d.key, d.def]));
   const U = Object.fromEntries(SCHEMA.map(d => ['uT_' + d.key, { value: d.type === 'c' ? new THREE.Color(d.def) : d.def }]));
   const values = Object.assign({}, DEFAULTS);
+  const SHADE = { value: new THREE.Vector2(1, 1) }; // (in place of the body's uCarAmb, see patch)
   // set some or all values (unknown keys ignored); the tyres change at once
   function set(o) {
     if (o && o.roughSide != null && o.sideRough == null) o = Object.assign({}, o, { sideRough: Math.max(0.04, (o.rough != null ? +o.rough : values.rough) + +o.roughSide) });
@@ -336,8 +366,9 @@
   }
   // (the exposure the tunnel adds, undone for the fill: in there the lamps' light is opened up about
   // fourfold past the open air's, and the fill rode up with it; render3d sets it each frame)
-  U.uT_fillIris = { value: 1 }; U.uT_envNight = { value: 1 }; // (night: the sky/lamp reflection on rubber, raised so a passing lamp reads)
-  const DECL = SCHEMA.map(d => `uniform ${d.type === 'c' ? 'vec3' : 'float'} uT_${d.key};`).join(' ') + ' uniform float uT_fillIris; uniform float uT_envNight;';
+  // uT_dbg: test tools only, 1 paints the sidewall red and the tread green, unlit, for a pixel mask; uT_wet: the road's wetness, shared
+  U.uT_dbg = { value: 0 }; U.uT_wet = F1.R3S && F1.R3S.U.uWet ? F1.R3S.U.uWet : { value: 0 };
+  const DECL = SCHEMA.map(d => `uniform ${d.type === 'c' ? 'vec3' : 'float'} uT_${d.key};`).join(' ') + ' uniform float uT_dbg; uniform float uT_wet; uniform vec2 uCarSky;';
 
   const COMP = { S: 0xff2d2d, M: 0xffd400, H: 0xf2f2f2 };
   const compColor = id => new THREE.Color(COMP[id] || COMP.M);
@@ -373,10 +404,20 @@
     Object.assign(sh.uniforms, U, TREAD_NONE.u);
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
-    sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR;\n'
-      + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTyP = position - aWc; vTyN = normal; vTyWi = aWi; vTyS = aTyS; vTyR = length(vTyP.xy);');
+    // The light in shade. The car body's step for it (uCarAmb, F7 carAmbSat and carFill) comes after every lamp has
+    // been added and takes most of the colour out of all of it: the tunnel's orange lamps lit the rubber grey. So
+    // here it is passed over, and the sky's own part gets its step (fill, fillSat) before any lamp is added.
+    sh.uniforms.uCarAmb = SHADE; sh.uniforms.uCarSky = F1.R3S ? F1.R3S.U.uCarSky : { value: new THREE.Vector2(1, 0) };
+    if (F1.R3S && F1.R3S.U.uWet) U.uT_wet = F1.R3S.U.uWet;
+    sh.uniforms.uT_wet = U.uT_wet;
+    sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; varying float vTyGy;\n'
+      + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTyP = position - aWc; vTyN = normal; vTyWi = aWi; vTyS = aTyS; vTyR = length(vTyP.xy); vTyGy = (modelMatrix * vec4(aWc, 1.0)).y - aTyS.x;');
     sh.fragmentShader = [
-      'varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; uniform vec4 uTyWear; uniform vec3 uTyComp;',
+      'varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; varying float vTyGy; uniform vec4 uTyWear; uniform vec3 uTyComp;',
+      // (the shadow cascades' matrices, for the sun on the road beside the tyre: three declares them for the vertex stage only)
+      '#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )',
+      'uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];',
+      '#endif',
       'uniform vec4 uTyZi; uniform vec4 uTyZm; uniform vec4 uTyZo; uniform vec4 uTyGr; uniform vec4 uTyBl; uniform vec4 uTyOut;',
       DECL,
       'float tyH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }',
@@ -401,7 +442,7 @@
       '  return clamp(0.5 + (n - 0.5) * 1.55, 0.0, 1.0); }',
     ].join('\n') + '\n' + sh.fragmentShader
       .replace('#include <map_fragment>', [
-        '  float tyRho = length(vTyP.xy); vec3 tyNl = normalize(vTyN);',
+        '  vec4 tyDbgA = vec4(0.0); float tyRho = length(vTyP.xy); vec3 tyNl = normalize(vTyN);',
         `  float tyZe = ${EDGE.toFixed(4)} * vTyS.y, tySide = smoothstep(tyZe - uT_creaseSoft, tyZe + uT_creaseSoft, abs(vTyP.z)), tyTread = 1.0 - tySide;`,
         '  vec2 tyCs = vTyP.xy / max(tyRho, 1e-4); float tyZn = vTyP.z / max(vTyS.y, 0.05);',
         // the markings, laid flat over the side (u turned over on the inner side)
@@ -419,16 +460,18 @@
         '  float tyX = clamp(tyZn * dot(uTyOut, tySel), -1.0, 1.0), tzI = dot(uTyZi, tySel), tzM = dot(uTyZm, tySel), tzO = dot(uTyZo, tySel);',
         '  float tyScr = max(tzM + 0.5 * tyX * (tzO - tzI) + 0.5 * tyX * tyX * (tzO + tzI - 2.0 * tzM), 0.0);',
         '  tyScr = mix(tyScr, (tzI + tzM + tzO) / 3.0, uT_wearSpread);',
-        // (the worn area the panel sets: full between its edges, a soft fall past them)
+        // (the worn area the panel sets: full between its edges, a soft fall past them. tyFd multiplies what the wear
+        // does, after its strength and its limit: put on the wear itself, the limit cut the fall's upper half off and
+        // left a narrow border with a corner in it, and each blotch layer's threshold drew a line of its own there)
         '  float tyWl = min(uT_wearInner, uT_wearOuter), tyWh = max(uT_wearInner, uT_wearOuter);',
-        '  tyScr *= smoothstep(tyWl - uT_wearSoft, tyWl, tyX) * (1.0 - smoothstep(tyWh, tyWh + uT_wearSoft, tyX));',
+        '  float tyFd = smoothstep(tyWl - uT_wearSoft, tyWl, tyX) * (1.0 - smoothstep(tyWh, tyWh + uT_wearSoft, tyX));',
         '  float tyPz = vTyP.z * uT_kWearPatch * 0.44;',
         '  float tyPn = tyC(tyCs, uT_kWearPatch, tyPz + 13.0) * 0.65 + tyC(tyCs, uT_kWearPatch * 2.3, tyPz * 2.3 + 17.0) * 0.35;',
         '  tyScr *= mix(1.0, smoothstep(0.2, 0.8, tyPn) * 2.0, uT_wearPatch);',
-        '  float tyScrA = clamp(tyScr * uT_scrub, 0.0, 1.0);',
+        '  float tyScrA = clamp(tyScr * uT_scrub, 0.0, 1.0) * tyFd;',
         // (graining and blisters gather where the tread works hardest)
         '  float tyHot = tyScr / max(max(tzI, tzO), max(tzM, 0.05));',
-        '  float tyGrA = clamp(dot(uTyGr, tySel), 0.0, 1.0) * smoothstep(0.85 - 0.8 * uT_grainWhere, 1.0, tyHot), tyBlA = clamp(dot(uTyBl, tySel), 0.0, 1.0) * smoothstep(0.6, 1.0, tyHot);',
+        '  float tyGrA = clamp(dot(uTyGr, tySel), 0.0, 1.0) * smoothstep(0.85 - 0.8 * uT_grainWhere, 1.0, tyHot) * tyFd, tyBlA = clamp(dot(uTyBl, tySel), 0.0, 1.0) * smoothstep(0.6, 1.0, tyHot) * tyFd;',
         // the torn surface of worn rubber (fine, stretched round the tyre as it slid), graining ridges
         // (torn rubber rolled up across the tread) and blister pits; each fades out where it is finer
         // than a pixel, and its relief turns into roughness there
@@ -477,32 +520,15 @@
         // the compound's paint (dulled by dust as the tyre wears) and the label
         '  tyCol = mix(tyCol, uTyComp * uT_paint * (1.0 - uT_paintDust * tyW * tyDust), clamp(tyA.r, 0.0, 1.0));',
         '  tyCol = mix(tyCol, vec3(uT_label), clamp(tyA.g, 0.0, 1.0));',
-        '  diffuseColor.rgb = tyCol;',
+        '  float tyWet = smoothstep(0.0, uT_wetFull, uT_wet); diffuseColor.rgb = tyCol * (1.0 - uT_wetDark * tyWet);',
       ].join('\n'))
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
         '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
         '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC + uT_ringRough * tyRing, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
+        '  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uT_wetRough), tyWet);',
       ].join('\n'))
-      // (a floor of light, added last, after the car's shade and occlusion: the rubber is near black,
-      // and under a building the wheel went pitch black while the paint round it did not. It is a
-      // share of the light the place has (the hemisphere: sky and ground, or a tunnel's lamps), set
-      // so that in daylight it is what the slider says; as a fixed amount it glowed white in a
-      // tunnel, where the exposure opens about sevenfold)
-      .replace('#include <opaque_fragment>', [
-        '  { vec3 tyFi = vec3(0.9, 0.93, 1.0);',
-        '#if NUM_HEMI_LIGHTS > 0',
-        '    tyFi = getHemisphereLightIrradiance(hemisphereLights[0], normalize(normal)) * 3.4;',
-        '#endif',
-        // (at night the floodlights' fill, where they reach: rubber stood far darker than the lit track round it)
-        '    tyFi += uFloodAmb * r3FloodM() * 3.4 * 0.14;',
-        '    tyFi *= uT_fillIris;',
-        // (inside a tunnel the lamps are the light: the rubber's floor of light is theirs, not the open sky's)
-        '    tyFi = mix(tyFi, uTunIrr * 3.4, vRoofK);',
-        // (the extra floor of light is gone: the rubber is lit by the rig like everything else)
-        '    outgoingLight += 0.0 * uT_fill * tyFi; }',
-        '#include <opaque_fragment>'].join('\n'))
       // the worn surface's relief (Mikkelsen's screen-space bump, as the drivers' sleeves)
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
@@ -511,26 +537,66 @@
         '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
       ].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 *= tySp; }')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide) * uT_envNight;\n#endif\n  iblIrradiance *= uT_envDiff;')
-      // Roughness spreads the reflection, it does not take light away. The usual model (one bounce
-      // off the surface's microscopic facets) loses the light that strikes a second facet: about half
-      // of it at full roughness, so a rougher tyre went darker. Here what it reflects is divided by
-      // what a white surface would keep (Ess, from the fit three uses), so a rough tyre reflects as
-      // much as a smooth one, spread wider (the energy-conserving, multiple-scattering answer; three's
-      // own smaller correction is taken out again so it is not counted twice)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp); }')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide);\n#endif\n  iblIrradiance *= uT_skyK;')
+      // The light that strikes a second facet before it leaves: the usual model (one bounce) loses it. A
+      // facet of rubber reflects only F0 of what strikes it and takes in the rest, so only that share comes
+      // back (1 + F0 (1 / Ess - 1), Ess what a white surface would keep). It was given back whole, as from
+      // polished metal, which made rough rubber's highlight up to twice as bright as rubber's can be.
       .replace('#include <lights_fragment_end>', [
         '#include <lights_fragment_end>',
         '  { vec2 tyFab = DFGApprox(geometryNormal, geometryViewDir, material.roughness); float tyEc = 1.0 / max(tyFab.x + tyFab.y, 0.08) - 1.0;',
-        '    reflectedLight.directSpecular *= 1.0 + tyEc;',
-        '#if defined( RE_IndirectSpecular )',
-        '    vec3 tySS = vec3(0.0), tyMS = vec3(0.0);',
-        '    computeMultiscattering(geometryNormal, geometryViewDir, material.specularColor, material.specularF90, material.roughness, tySS, tyMS);',
-        '    reflectedLight.indirectSpecular += radiance * tySS * tyEc - tyMS * iblIrradiance * RECIPROCAL_PI;',
-        '#endif',
+        '    reflectedLight.directSpecular *= 1.0 + tyEc * material.specularColor;',
         '  }',
-        '  reflectedLight.indirectSpecular += uT_sheen * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * iblIrradiance * 0.3;',
-      ].join('\n'));
+        // The road's light thrown back up: what a level patch of road beside the tyre receives (the sun where
+        // that patch is in sun, read from the shadow cascades at two places, 35 cm and 1.6 m out along the
+        // surface's facing, which stand for the 60 and 40 per cent of its light that come from within and beyond
+        // 80 cm: beside a shaded tyre the near patch lies in the car's own shadow, the road behind it in the sun;
+        // the sky; the hemisphere; the floodlights' fill), times the road's reflectance,
+        // reaching the surface by how much it faces down (none on top, all of it facing straight down)
+        '  vec3 tyBnc = vec3(0.0); { vec3 tyNw = inverseTransformDirection(normal, viewMatrix), tyUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);',
+        '    float tyGv = 1.0;',
+        '#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )',
+        '    { vec2 tyOut = tyNw.xz; float tyOl = length(tyOut); tyOut = tyOl > 0.05 ? tyOut / tyOl : vec2(0.0);',
+        '      vec3 tyGp = vec3(vFogWorld.x + tyOut.x * 0.35, vTyGy + 0.03, vFogWorld.z + tyOut.y * 0.35), tyGq = vec3(vFogWorld.x + tyOut.x * 1.6, vTyGy + 0.03, vFogWorld.z + tyOut.y * 1.6); float tyDz = vViewPosition.z;',
+        '      #pragma unroll_loop_start',
+        '      for ( int i = 0; i < 3; i ++ ) {',
+        '        #if ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )',
+        '        if ( tyDz >= r3Casc[ i ].x && tyDz < r3Casc[ i ].z ) { DirectionalLightShadow tyS = directionalLightShadows[ i ];',
+        '          tyGv = mix( r3Pcf( directionalShadowMap[ i ], tyS.shadowMapSize, tyS.shadowBias, tyS.shadowRadius, directionalShadowMatrix[ i ] * vec4(tyGp + vec3(0.0, tyS.shadowNormalBias, 0.0), 1.0) ),',
+        '            r3Pcf( directionalShadowMap[ i ], tyS.shadowMapSize, tyS.shadowBias, tyS.shadowRadius, directionalShadowMatrix[ i ] * vec4(tyGq + vec3(0.0, tyS.shadowNormalBias, 0.0), 1.0) ), 0.4 ); }',
+        '        #endif',
+        '      }',
+        '      #pragma unroll_loop_end',
+        '      tyGv = mix( tyGv, 1.0, smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, tyDz ) ); }',
+        '#endif',
+        '    vec3 tyEg = vec3(0.0);',
+        '#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )',
+        '    tyEg += getIBLIrradiance(tyUpV);',
+        '#endif',
+        '#if NUM_HEMI_LIGHTS > 0',
+        '    tyEg += getHemisphereLightIrradiance(hemisphereLights[0], tyUpV);',
+        '#endif',
+        '    tyEg = tyEg * uAmbK * uCarSky.x + uSunCol * max(uSunDir.y, 0.0) * tyGv * r3FloodK();',
+        '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM() * uFloodBounce;',
+        '    tyBnc = uT_bounce * uT_gndAlb * tyEg * 0.5 * (1.0 - tyNw.y) * BRDF_Lambert(diffuseColor.rgb); tyDbgA = vec4(tyGv, tyNw.y * 0.5 + 0.5, dot(tyEg, vec3(0.2126, 0.7152, 0.0722)), 1.0); }',
+      ].join('\n'))
+      // (after the light's last changes, the tunnel's: under the roof the sky's share is cut and the lamps'
+      // added, js/r3-shaders.js; the road there throws the lamps' light up at the tyre, as the sky's outside)
+      .replace('#include <aomap_fragment>', [
+        '  if (vTunK > 0.003) reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * uTunIrr * 2.45 * vTunK * 0.5 * (1.0 - inverseTransformDirection(normal, viewMatrix).y) * BRDF_Lambert(diffuseColor.rgb);',
+        // the satin sheen: a grey share of all the light the spot receives, toward the silhouette
+        '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004));',
+        '#include <aomap_fragment>'].join('\n'))
+      // Between the sky's light and the lamps' (js/r3-shaders.js, the block after lights_fragment_end). There the
+      // cube's light is brought to the table's level (uCarSky; the sky keeps its own colour), and the road's
+      // light is added, in the sun's own colour: added before, the shade's sky tint painted it blue.
+      .replace('  if (uFloodOn > 0.0) { reflectedLight.directSpecular *=', m => '  reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uT_fillSat) * uT_shadeK * uCarSky.x + tyBnc;\n' + m)
+      // (the cars' own cube holds the walls, the lamps and the roof as they are: no sky tint on what it shows in
+      // shade, and none of the cut the plain sky probe needs under the tunnel's roof)
+      .replace('r3Sl * uAmbTint, (1.0 - r3Lit', 'mix(r3Sl * uAmbTint, reflectedLight.indirectSpecular, uCarSky.y), (1.0 - r3Lit')
+      .replace('reflectedLight.indirectSpecular *= 1.0 - 0.96 * vRoofK;', 'reflectedLight.indirectSpecular *= 1.0 - 0.96 * vRoofK * (1.0 - uCarSky.y);')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (uT_dbg > 1.5) gl_FragColor = uT_dbg > 2.5 ? vec4(vec3(tyDbgA.z * 0.1), 1.0) : vec4(tyDbgA.xy, 0.0, 1.0); else if (uT_dbg > 0.5) gl_FragColor = vec4(vec3(tySide, tyTread, 0.0) * 0.2, 1.0);');
   }
   // the material every car model's tyres share (each car takes its own copy, for its wear and compound)
   function material() {
@@ -545,5 +611,5 @@
     return m;
   }
 
-  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setIris: k => { U.uT_fillIris.value = k; }, setNight: k => { U.uT_envNight.value = k; } };
+  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setDbg: k => { U.uT_dbg.value = k; } };
 })(window);

@@ -58,14 +58,22 @@
     uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, uTNight: { value: new THREE.Vector2(1, 0) }, // (uTNight: the same for the trees' leaves) // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
     uCarNight: { value: new THREE.Vector2(1, 1) }, // (night: the cars' diffuse and reflection scales)
     uFloodCar: { value: 1 }, // (night: the cars' share of the floodlights' fill, raised)
+    uLitK: { value: 1 }, // (the light on level ground against a clear midday's: what a flat, unlit colour is drawn at)
+    uSelfK: { value: 1 }, // (everything a surface gives out of itself, over the camera's exposure: render3d.js frame)
     uDispK: { value: 1 }, // (self-lit screens, js/r3-car.js: held down under the night's exposure)
     uLiftK: { value: 1 }, uLiftF: { value: 0 }, // (a surface's own light lift, such as the leaves' inside a crown: the sky's share, and the floodlights' where they reach)
     uSunCol: { value: new THREE.Color(1, 1, 1) },
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
-    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, // (how much of a car's own shade and of the road's occlusion on it shows)
+    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
+    uSkyK: { value: 1 }, uCarSpec: { value: 1 }, uCarSky: { value: new THREE.Vector2(1, 0) }, // (uCarSky, for the tyres: x the same for the cube's light, y 1 while the cars have a cube of their own)
+    // (the weather's share of the sky probe's reflections, and what the cars' own cube takes back out of it: render3d.js lightLevels, applyCarSky)
     uAmbK: { value: 1.4 }, uAmbAdd: { value: 0 }, // (the shade light's strength and a lift, SCENE below)
     uAmbTint: { value: new THREE.Color(1, 1, 1) }, // (the shade light's colour: the sky's, js/render3d.js ambTint)
+    // (the cloud's share, js/render3d.js applyWeather: under cloud every surface is lit by the cloud, not by the photographed
+    // sky, so the sky light takes the shade light's colour (grey under cloud) on the sunlit side too, as it always did in shade.
+    // A clear probe's blue then no longer reaches the road under 'Cloudy', and the camera need not balance it out)
+    uSkyGrey: { value: 0 },
     uFogCol: { value: new THREE.Color(0.5, 0.5, 0.5) },
     uFogDensity: { value: 0.0003 },
     uFogFalloff: { value: 0.004 },
@@ -385,12 +393,18 @@
     // by a share of the surface's own colour, uAmbTint gives it the sky's colour (js/r3-tyretune.js has the sliders)
     // only where the sun does not reach (r3Lit, js/r3-shadow.js: in a shadow or turned away from the sun), so
     // sunlit surfaces keep their own colour.
+    // (2026-12-21: a rough surface's reflection of the sky in shade takes the same shade colour as its diffuse light. The
+    // raw probe's sky is deep blue (blue/red about 2.5 at Lucerne), and once the clear sky's fill came down (skyFill) the
+    // asphalt's blurred reflection of it was most of the light in a street's shade: blue/red 2.2, cobalt. Smooth surfaces
+    // (paint, glass, wet road) keep the sky as it is.)
+    if (sh.fragmentShader.includes('#include <lights_fragment_end>') && sh.fragmentShader.includes('totalEmissiveRadiance') && !/uSelfK/.test(sh.fragmentShader))
+      sh.fragmentShader = 'uniform float uSelfK;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  totalEmissiveRadiance *= uSelfK;');
     if (sh.fragmentShader.includes('#include <lights_fragment_end>') && !/uAmbK/.test(sh.fragmentShader))
       // (2026-12-20: the shade's light takes the sky's colour in place of the colour it already had. The probe's and the
       // hemisphere's light were the sky's colour already, so multiplying by uAmbTint put the blue in twice and shaded
       // asphalt came out cobalt, blue 2.9 to 3.7 times its luminance, where F1 25's car shadows measure 1.3 to 1.65.
       // The irradiance is recovered by dividing out the albedo; near-black albedos keep the old multiply.)
-      sh.fragmentShader = 'uniform float uAmbK; uniform float uAmbAdd; uniform vec3 uAmbTint;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { vec3 r3Ir = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(1e-3)); float r3IrL = dot(r3Ir, vec3(0.2126, 0.7152, 0.0722)); vec3 r3IrT = mix(r3Ir, r3IrL * uAmbTint, 1.0 - r3Lit); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse * mix(vec3(1.0), uAmbTint, 1.0 - r3Lit), diffuseColor.rgb * r3IrT, step(0.004, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)))) * uAmbK + diffuseColor.rgb * uAmbAdd; }\n  if (uFloodOn > 0.0) { reflectedLight.directSpecular *= 1.0 - 0.97 * uFloodOn; /* (the floodlights are many lamps, not one light overhead: their key gives no highlight; the lamps themselves are in the reflection map) */ float r3Fe = mix(1.0, r3FloodM(), uFloodEnv); reflectedLight.indirectDiffuse *= r3Fe; reflectedLight.indirectSpecular *= r3Fe; vec3 r3Nw = inverseTransformDirection(normal, viewMatrix); reflectedLight.indirectDiffuse += uFloodAmb * r3FloodM() * (0.4 + 0.6 * r3Nw.y) * BRDF_Lambert(diffuseColor.rgb) * uFloodBounce;\n#ifdef R3_TOWERS\n  { vec2 r3Tc = (vFogWorld.xz - uTowerGrid.xy) / uTowerGrid.z; if (uTowerGrid.w > 0.0 && r3Tc.x >= 0.0 && r3Tc.y >= 0.0 && r3Tc.x < uTowerGrid.w) { ivec2 r3C = ivec2(floor(r3Tc)); vec3 r3Tw = vec3(0.0); for (int k = 0; k < 4; k++) { vec4 r3P = texelFetch(uTowerTex, ivec2(r3C.x * 8 + k * 2, r3C.y), 0); vec4 r3A = texelFetch(uTowerTex, ivec2(r3C.x * 8 + k * 2 + 1, r3C.y), 0); if (r3P.w > 0.5) { vec3 r3L = r3P.xyz - vFogWorld; float r3D2 = max(dot(r3L, r3L), 36.0); vec3 r3l = r3L * inversesqrt(r3D2); r3Tw += vec3(max(dot(r3Nw, r3l), 0.0) * smoothstep(uTowerCone.x, uTowerCone.y, dot(-r3l, r3A.xyz)) / r3D2); } } reflectedLight.indirectDiffuse += uTowerI * r3Tw * (1.0 - vRoofK) * BRDF_Lambert(diffuseColor.rgb); } }\n#endif\n }\n  if (vTunK > 0.003 || vRoofK > 0.003) { reflectedLight.indirectSpecular *= 1.0 - 0.96 * vRoofK; vec3 r3Tn = inverseTransformDirection(normal, viewMatrix); reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - vRoofK) + uTunIrr * (0.75 + 1.7 * max(r3Tn.y, 0.0)) * BRDF_Lambert(diffuseColor.rgb) * vTunK; }'); // (the tunnel's lamps last, after the night probe's mask; r3Amb; and the floodlights' fill at night)
+      sh.fragmentShader = 'uniform float uSkyK; uniform float uAmbK; uniform float uAmbAdd; uniform vec3 uAmbTint; uniform float uSkyGrey;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef STANDARD\n  reflectedLight.indirectSpecular *= uSkyK;\n#ifdef USE_CLEARCOAT\n  clearcoatSpecularIndirect *= uSkyK;\n#endif\n  { float r3Sl = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, r3Sl * uAmbTint, (1.0 - r3Lit * (1.0 - uSkyGrey)) * smoothstep(0.35, 0.7, material.roughness)); }\n#endif\n  { vec3 r3Ir = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(1e-3)); float r3IrL = dot(r3Ir, vec3(0.2126, 0.7152, 0.0722)); vec3 r3IrT = mix(r3Ir, r3IrL * uAmbTint, 1.0 - r3Lit * (1.0 - uSkyGrey)); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse * mix(vec3(1.0), uAmbTint, 1.0 - r3Lit * (1.0 - uSkyGrey)), diffuseColor.rgb * r3IrT, step(0.004, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)))) * uAmbK + diffuseColor.rgb * uAmbAdd; }\n  if (uFloodOn > 0.0) { reflectedLight.directSpecular *= 1.0 - 0.97 * uFloodOn; /* (the floodlights are many lamps, not one light overhead: their key gives no highlight; the lamps themselves are in the reflection map) */ float r3Fe = mix(1.0, r3FloodM(), uFloodEnv); reflectedLight.indirectDiffuse *= r3Fe; reflectedLight.indirectSpecular *= r3Fe; vec3 r3Nw = inverseTransformDirection(normal, viewMatrix); reflectedLight.indirectDiffuse += uFloodAmb * r3FloodM() * (0.4 + 0.6 * r3Nw.y) * BRDF_Lambert(diffuseColor.rgb) * uFloodBounce;\n#ifdef R3_TOWERS\n  { vec2 r3Tc = (vFogWorld.xz - uTowerGrid.xy) / uTowerGrid.z; if (uTowerGrid.w > 0.0 && r3Tc.x >= 0.0 && r3Tc.y >= 0.0 && r3Tc.x < uTowerGrid.w) { ivec2 r3C = ivec2(floor(r3Tc)); vec3 r3Tw = vec3(0.0); for (int k = 0; k < 4; k++) { vec4 r3P = texelFetch(uTowerTex, ivec2(r3C.x * 8 + k * 2, r3C.y), 0); vec4 r3A = texelFetch(uTowerTex, ivec2(r3C.x * 8 + k * 2 + 1, r3C.y), 0); if (r3P.w > 0.5) { vec3 r3L = r3P.xyz - vFogWorld; float r3D2 = max(dot(r3L, r3L), 36.0); vec3 r3l = r3L * inversesqrt(r3D2); r3Tw += vec3(max(dot(r3Nw, r3l), 0.0) * smoothstep(uTowerCone.x, uTowerCone.y, dot(-r3l, r3A.xyz)) / r3D2); } } reflectedLight.indirectDiffuse += uTowerI * r3Tw * (1.0 - vRoofK) * BRDF_Lambert(diffuseColor.rgb); } }\n#endif\n }\n  if (vTunK > 0.003 || vRoofK > 0.003) { reflectedLight.indirectSpecular *= 1.0 - 0.96 * vRoofK; vec3 r3Tn = inverseTransformDirection(normal, viewMatrix); reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - vRoofK) + uTunIrr * (0.75 + 1.7 * max(r3Tn.y, 0.0)) * BRDF_Lambert(diffuseColor.rgb) * vTunK; }'); // (the tunnel's lamps last, after the night probe's mask; r3Amb; and the floodlights' fill at night)
     // the sun's shadow from the cascades; opaque surfaces also write how much sun reaches them
     // into the scene's alpha, for the ambient occlusion pass
     if (F1.R3Shadow && sh.fragmentShader.includes('#include <lights_fragment_begin>')) {
@@ -491,7 +505,7 @@
       // sits at the car's ground, or at the wheel centre for tyres, hence ao.lift)
       // (plus the car's own shade, traced once per model: aSky, js/r3-carshade.js; 1 where a mesh has none)
       sh.vertexShader = 'varying float vAOh; attribute float aSky; varying float vSky; uniform float uAOLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSky = aSky;\n  vAOh = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y + uAOLift;');
-      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
+      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform vec2 uCarAmb; uniform float uCarSpec;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
         '#include <aomap_fragment>',
         '  {',
         '    float aoUp = dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
@@ -502,6 +516,14 @@
         // comes from one direction, more often a hidden one where the surface is shut in)
         '    float sk = mix(1.0, clamp(vSky, 0.0, 1.0), uCarSelfK);',
         '    reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= sk * sqrt(sk);',
+        // (judge round 3: shaded tyres and the underbody went navy, B/R 1.9 against F1 25's 1.0 to 1.4, and
+        // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
+        // gets in shade keeps only part of the sky's blue (uCarAmb.x) and is stronger (uCarAmb.y): the
+        // road and the car's own paint bounce a neutral light into it that the sky probe does not hold)
+        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * uCarAmb.y; reflectedLight.indirectSpecular *= uCarSpec;',
+        '#ifdef USE_CLEARCOAT',
+        '    clearcoatSpecularIndirect *= uCarSpec;',
+        '#endif',
         '  }'].join('\n'));
     }
     if (mac) {
@@ -722,6 +744,15 @@
     m.needsUpdate = true;
     return m;
   }
+  // An unlit material holds one brightness whatever the light is, and the camera opens up seventy times from noon to a
+  // floodlit night: skid marks went white, no entry signs and lamps blew out. A lamp is drawn over the camera's exposure
+  // (uSelfK, one brightness in the picture), a painted thing at the light that falls on it (uLitK).
+  function unlit(m, lamp) {
+    const u = lamp ? 'uSelfK' : 'uLitK';
+    m.onBeforeCompile = sh => { sh.uniforms[u] = U[u]; sh.fragmentShader = 'uniform float ' + u + ';\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= ' + u + ';'); };
+    m.customProgramCacheKey = () => 'unlit' + u;
+    return m;
+  }
   function patchTree(obj) {
     obj.traverse(o => {
       if (!o.material) return;
@@ -732,12 +763,12 @@
   }
 
   // Radiance RGBE bytes (from tools/hdr_prep.py) to a half-float equirectangular texture
-  function hdrTexture(a) {
+  function hdrTexture(a, k = 1) { // (k: scales the light, render3d.js buildProbe)
     const bin = atob(a.rgbe), n = a.w * a.h;
     const data = new Uint16Array(n * 4), toHalf = THREE.DataUtils.toHalfFloat;
     for (let i = 0; i < n; i++) {
       const e = bin.charCodeAt(i * 4 + 3);
-      const f = e ? Math.pow(2, e - 136) : 0;
+      const f = e ? k * Math.pow(2, e - 136) : 0;
       data[i * 4] = toHalf(bin.charCodeAt(i * 4) * f);
       data[i * 4 + 1] = toHalf(bin.charCodeAt(i * 4 + 1) * f);
       data[i * 4 + 2] = toHalf(bin.charCodeAt(i * 4 + 2) * f);
@@ -1170,7 +1201,10 @@
         '#include <color_fragment>',
         '  vec2 asW = vFogWorld.xz; float asPx = max(length(fwidth(asW)), 1e-5);',
         '  float asM = wNoise(asW * 0.25) * 0.55 + wNoise(asW * 0.9 + 3.0) * 0.45;',
-        '  vec3 asC = mix(vec3(0.022, 0.062, 0.03), vec3(0.042, 0.11, 0.048), asM);',
+        // (judge round 3: the strip read near black in the chase view, 1/12 of the sunlit grass beside it,
+        // a hard-edged band nothing cast. Its green was 0.022 to 0.11, darker than any lawn; artificial
+        // turf is about as light as grass, a little bluer. Twice as light, a touch less saturated)
+        '  vec3 asC = mix(vec3(0.052, 0.112, 0.06), vec3(0.09, 0.2, 0.1), asM);',
         // the blades: fine bright and dark flecks, finer still close up
         '  float asB = wNoise(asW * 180.0) * 0.55 + wNoise(asW * 520.0 + 7.0) * 0.45;',
         '  float asL = wNoise(vec2(vMapUv.y * 2.0 * 220.0, vMapUv.x * 4.0 * 30.0)) * 0.6 + wNoise(vec2(vMapUv.y * 2.0 * 610.0, vMapUv.x * 4.0 * 70.0) + 9.0) * 0.4;',
@@ -1422,5 +1456,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, unlit, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

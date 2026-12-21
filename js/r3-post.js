@@ -370,7 +370,9 @@
     '  float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, Nv), 0.0, 1.0), 5.0);',
     // (and smeared down the screen, the longer the further the reflected thing is: the streaks of light
     // under a car or a lamp on a wet road)
-    '  float bl = clamp(t * rgh * 0.016, 0.003, 0.06) * min(uSsrRough, 1.5);',
+    // (judge round 2: still a sharp mirror against F1 25's long soft vertical streaks; the smear's
+    // cap and the panel's reach on it doubled)
+    '  float bl = clamp(t * rgh * 0.016, 0.003, 0.12) * min(uSsrRough, 3.0);',
     '  vec3 rc = vec3(0.0); float ws = 0.0;',
     '  for (int i = 0; i < 8; i++) { float o = (float(i) - 1.5) / 6.5, wt = 1.0 - 0.6 * abs(o); rc += wt * min(texture2D(tScene, clamp(hit - vec2(0.0, bl * o * 2.0), 0.001, 0.999)).rgb, vec3(16.0)); ws += wt; }',
     // (near the screen's edges the traced reflection gives way to the sky, not to nothing; and Fresnel
@@ -593,21 +595,25 @@
   // saw them and opened up on a dark cockpit with the sun over the halo, drowning the frame in glare; a
   // real camera's meter takes that light in and closes down. With the sun in view the ceiling comes
   // down toward the circuit's own exposure, by how much of the sun shows.)
-  let aeNightK = 1, aeNightMax = 1; // (night: the floodlit circuit's brightness the exposure aims for, as a share of the day's; js/render3d.js)
+  let warmK = 1, aeNightK = 1, aeNightMax = 1; // (night: the floodlit circuit's brightness the exposure aims for, as a share of the day's; js/render3d.js)
   const aeMat = mk([
     'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE; uniform float uNear; uniform float uSkyKey;', DEPTH,
     'void main() {',
     '  float sum = 0.0, wsum = 0.0, sumF = 0.0, wsumF = 0.0, sumS = 0.0, sqS = 0.0, nS = 0.0;',
+    // (the floor under the darkest samples, and the cap on the brightest, are levels in the picture, so they go down as
+    // the camera opens up: fixed in the scene's light, the floor alone stood at 0.37 of white at dusk, over the 0.2 the
+    // meter aims for, and the meter sat on its lower limit whatever it saw)
+    '  float eps = 0.002 / max(1.0, uBase);',
     '  for (int j = 0; j < 9; j++) for (int i = 0; i < 16; i++) {',
     '    vec2 uv = (vec2(float(i), float(j)) + 0.5) / vec2(16.0, 9.0);',
     '    vec2 d = (uv - 0.5) * vec2(1.0, 0.7);',
     '    float w = mix(1.0, exp(-dot(d, d) * 9.0), uCenter) * mix(1.0, uSkyW, smoothstep(0.5, 0.8, uv.y));',
     '    vec3 c = texture2D(tScene, uv).rgb;',
-    '    float l = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 8.0);',
-    '    sum += w * log2(l + 0.002); wsum += w;',
+    '    float l = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 8.0 / max(1.0, uBase));',
+    '    sum += w * log2(l + eps); wsum += w;',
     '    if (uNear > 0.0 || uSkyKey > 0.0) { float dz = texture2D(tDepth, uv).x, vw = viewW(uv);',
-    '      if (uNear > 0.0 && vw > uNear) { sumF += w * log2(l + 0.002); wsumF += w; }',
-    '      if (uLogFar < 0.0 ? dz < 1e-7 : dz > 0.9999999) { float ls = log2(l + 0.002); sumS += ls; sqS += ls * ls; nS += 1.0; } }',
+    '      if (uNear > 0.0 && vw > uNear) { sumF += w * log2(l + eps); wsumF += w; }',
+    '      if (uLogFar < 0.0 ? dz < 1e-7 : dz > 0.9999999) { float ls = log2(l + eps); sumS += ls; sqS += ls * ls; nS += 1.0; } }',
     '  }',
     // (uNear: on the car's own cameras the meter leaves out what is within uNear metres, the car
     // itself, the halo, the wheel and the hands, and measures the circuit; a frame that is nearly all
@@ -709,7 +715,7 @@
     // (uShadeAmt: how much of the shade under a car shows; uShadeFloor: the least light it leaves)
     '  return mix(1.0, uShadeFloor + (1.0 - uShadeFloor) * k, uShadeAmt * uShadeK);',
     '}',
-    'uniform sampler2D tAE; uniform float uAE; uniform float uBlackLift; uniform float uContrast; uniform float uPivot; uniform float uExposure; uniform float uAO; uniform float uBloom; uniform float uShaft; uniform vec3 uShaftCol; uniform int uDbg;',
+    'uniform vec3 uWxWB; uniform sampler2D tAE; uniform float uAE; uniform float uBlackLift; uniform float uContrast; uniform float uPivot; uniform float uExposure; uniform float uAO; uniform float uBloom; uniform float uShaft; uniform vec3 uShaftCol; uniform int uDbg;',
     'uniform float uLens; uniform float uTime; uniform int uTone; uniform float uAgxK; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat; uniform vec4 uLook;',
     // The AO target is half size. Read plainly (bilinear), along a silhouette it mixes the near
     // surface's value into the far one's: the road beside a car took the car's own (unoccluded)
@@ -941,7 +947,7 @@
     '  c += texture2D(tHal, uvL).rgb * uHalT;',
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
     '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
-    '  c *= uExposure * aeM;',
+    '  c *= uExposure * aeM * uWxWB;', // (uWxWB: the camera's white balance for the weather, setWxWB: under cloud it takes out the clear probe's blue)
     '  if (uSunOn > 0.0) { vec4 sg = sunGlare(uvL); c += (sg.rgb + uSunC * sg.a * uFlK.z * lensDirt((vUv - 0.5) * 2.0 * vec2(uRes.x / uRes.y, 1.0))) * uExposure * aeM; }',
     '  if (uLfS.w > 0.5) c *= lensVig(vUv);',
     // F1's onboard cameras carry a graduated ND filter that darkens the sky and keeps the car's
@@ -997,7 +1003,7 @@
     ...(F1.R3Shadow ? { uOccCar: F1.R3Shadow.U.uOccCar, uOccN: F1.R3Shadow.U.uOccN, uOccSt: F1.R3Shadow.U.uOccSt, uOccBC: F1.R3Shadow.U.uOccBC, uOccBR: F1.R3Shadow.U.uOccBR } : {}),
     ...(F1.R3CarShade ? F1.R3CarShade.U : { uShadeOn: { value: 0 } }),
     uShadeAmt: { value: 0.7 }, uShadeFloor: { value: 0.03 }, uShadeK: { value: 1 },
-    tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
+    uWxWB: { value: new THREE.Vector3(1, 1, 1) }, tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
     uLfA: { value: new THREE.Vector4() }, uLfS: { value: new THREE.Vector4() }, uTca: { value: new THREE.Vector4(1, 0, 1, 0) }, uVig: { value: new THREE.Vector4() }, tHal: { value: null }, uHalT: { value: new THREE.Vector3() },
     tSunV: { value: null }, uSunUV: { value: new THREE.Vector2() }, uSunOn: { value: 0 }, uSunC: { value: new THREE.Color(1, 1, 1) },
     uGh: { value: new Float32Array(56) }, uGc: { value: new Float32Array(42) }, uGs: { value: new Float32Array(28) }, uGn: { value: 0 }, uTanH: { value: 1 },
@@ -1130,7 +1136,7 @@
       if (!RT.ssr) { RT.ssr = target(w >> 1, h >> 1); RT.wet = target(w, h); }
       const u = ssrMat.uniforms;
       setDepth(ssrMat);
-      u.tScene.value = src; u.tVel.value = velTex; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWet.value = WET.k; u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uFrame.value = frame % 64; { const sc = F1.TyreTune && F1.TyreTune.sc; u.uSsrRough.value = sc && sc.wetBlur != null ? sc.wetBlur : 1.3; u.uSsrK.value = sc && sc.wetRefl != null ? sc.wetRefl : 1.5; }
+      u.tScene.value = src; u.tVel.value = velTex; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWet.value = WET.k; u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uFrame.value = frame % 64; { const sc = F1.TyreTune && F1.TyreTune.sc; u.uSsrRough.value = sc && sc.wetBlur != null ? sc.wetBlur : 2.6; u.uSsrK.value = sc && sc.wetRefl != null ? sc.wetRefl : 1.1; }
       u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
       pass(ssrMat, RT.ssr);
       wetMixMat.uniforms.tScene.value = src; wetMixMat.uniforms.tSSR.value = RT.ssr.texture; wetMixMat.uniforms.uDbg.value = G.__ssrDbg || 0;
@@ -1257,7 +1263,10 @@
       const a = aeMat.uniforms, speed = Q.aeSnap ? 1 : view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0; // (aeSnap: a still-frame tool, E:/f1/env/studio, settles the meter at once on a paused race)
       a.tScene.value = src; a.tPrev.value = RT.ae[aeI].texture; a.uKey.value = Q.aeKey * aeNightK; a.uMin.value = Q.aeMin * aeNightK; a.uMax.value = Math.max(Q.aeMax * aeNightMax, Q.aeMin * aeNightK);
       a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter; a.uSkyW.value = Q.aeSky; a.tSunV.value = RT.sunv ? RT.sunv.texture : null; a.uSunAE.value = RT.sunv ? sunOn * Q.aeSun : 0;
-      const onb = ONBOARD_AE.includes(view.mode); a.uNear.value = onb ? Q.aeNear : 0; a.uSkyKey.value = onb ? Q.aeSkyKey : 0; setDepth(aeMat);
+      // (every camera measures the circuit and holds the sky, as the car's own do: following a car, the meter read its dark
+      // tail and tyres, opened up, and a noon road came out half again brighter than from the T-cam at the same spot,
+      // under a white sky)
+      const onb = ONBOARD_AE.includes(view.mode); a.uNear.value = onb ? Q.aeNear : Q.aeNear * 2; a.uSkyKey.value = Q.aeSkyKey; setDepth(aeMat);
       pass(aeMat, RT.ae[1 - aeI]); aeI = 1 - aeI; aeOn = Math.min(1, Q.autoExp);
     }
     // 6. composite to the canvas
@@ -1355,7 +1364,7 @@
   // (the F1 25/26 look's values, and the night's share: the warmth is a daylight white balance, so it fades as the
   // floodlights take over, whose own colour the night grade sets)
   const look = [0, 0, 1, 0];
-  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]), h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n); }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
+  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, _aeK: () => aeNightK, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWxWB: (r, g, b) => { compMat.uniforms.uWxWB.value.set(r, g, b); }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]) * warmK, h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n) * warmK; }, setWarmK: k => { warmK = k; compMat.uniforms.uLook.value.x = look[0] * (1 - look[3]) * k; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);

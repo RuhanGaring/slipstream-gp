@@ -742,13 +742,15 @@
     for (const side of [-1, 1]) {
       if (Math.random() < dt * 52 * k) {
         const x = c.x - ch * 2.3 - sh * side * 0.78, y = c.y - sh * 2.3 + ch * side * 0.78;
-        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.45, 2.2 + Math.random() * 1.4, 0.5 + Math.random() * 0.3, '214,220,226', 0.42 * k + 0.08);
+        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.55, 2.8 + Math.random() * 1.6, 0.6 + Math.random() * 0.4, '214,220,226', 0.6 * k + 0.1);
         if (FX.parts.length) FX.parts[FX.parts.length - 1].up = 1.6;
       }
     }
-    if (Math.random() < dt * 11 * k) {
+    // (judge round 2: the cars ahead threw no plume to speak of, where in F1 25's rain they vanish into
+    // it: the rear tyres' fan and the mist behind larger, denser and longer lived)
+    if (Math.random() < dt * 16 * k) {
       const x = c.x - ch * 5, y = c.y - sh * 5;
-      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2, 6 + Math.random() * 3, 1.5 + Math.random() * 0.8, '200,206,212', 0.11 * k + 0.02);
+      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2.4, 8 + Math.random() * 4, 2 + Math.random() * 1, '200,206,212', 0.22 * k + 0.03);
       if (FX.parts.length) FX.parts[FX.parts.length - 1].up = 3.2;
     }
   }
