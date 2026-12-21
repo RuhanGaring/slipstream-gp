@@ -58,6 +58,7 @@
     uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, uTNight: { value: new THREE.Vector2(1, 0) }, // (uTNight: the same for the trees' leaves) // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
     uCarNight: { value: new THREE.Vector2(1, 1) }, // (night: the cars' diffuse and reflection scales)
     uFloodCar: { value: 1 }, // (night: the cars' share of the floodlights' fill, raised)
+    uSelfK: { value: 1 }, // (everything a surface gives out of itself, over the camera's exposure: render3d.js frame)
     uDispK: { value: 1 }, // (self-lit screens, js/r3-car.js: held down under the night's exposure)
     uLiftK: { value: 1 }, uLiftF: { value: 0 }, // (a surface's own light lift, such as the leaves' inside a crown: the sky's share, and the floodlights' where they reach)
     uSunCol: { value: new THREE.Color(1, 1, 1) },
@@ -395,6 +396,8 @@
     // raw probe's sky is deep blue (blue/red about 2.5 at Lucerne), and once the clear sky's fill came down (skyFill) the
     // asphalt's blurred reflection of it was most of the light in a street's shade: blue/red 2.2, cobalt. Smooth surfaces
     // (paint, glass, wet road) keep the sky as it is.)
+    if (sh.fragmentShader.includes('#include <lights_fragment_end>') && sh.fragmentShader.includes('totalEmissiveRadiance') && !/uSelfK/.test(sh.fragmentShader))
+      sh.fragmentShader = 'uniform float uSelfK;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  totalEmissiveRadiance *= uSelfK;');
     if (sh.fragmentShader.includes('#include <lights_fragment_end>') && !/uAmbK/.test(sh.fragmentShader))
       // (2026-12-20: the shade's light takes the sky's colour in place of the colour it already had. The probe's and the
       // hemisphere's light were the sky's colour already, so multiplying by uAmbTint put the blue in twice and shaded
