@@ -425,8 +425,7 @@
     // (the dissolves' dither turns each frame where the TAA averages it into a smooth cross-fade; held still without)
     U.uEzF.value = F1.R3Post && F1.R3Post.Q && F1.R3Post.Q.taa ? (U.uEzF.value + 1) % 64 : 0;
     { const R = F1.R3S && F1.R3S.U; if (R && R.uWet) LF.uLf2.value.w = R.uWet.value; }
-    // (the leaves' sky gain follows the shade light scale, so it keeps undoing it: 1 / ambK, 1.9 at the old 0.53, 1.33 at 0.75)
-    { const sc = F1.TyreTune && F1.TyreTune.sc, ak = sc && sc.ambK; LF.uLf2.value.x = ak > 0.05 ? Math.min(4, 1 / ak) : 1.9; }
+    LF.uLf2.value.x = 1; // (the shade light scale holds the sky's light at its real level now, render3d.js lightLevels: nothing to undo)
     const S = root && root.userData.ezRings; if (!S || !cam) return;
     const p = cam.position;
     if (S.last && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;

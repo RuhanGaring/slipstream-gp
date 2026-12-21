@@ -21,10 +21,7 @@
     { group: 'Sun colour', key: 'sunHaze', label: 'Haze (aerosol depth)', type: 'f', min: 0, max: 0.4, step: 0.005, def: 0.03, sun: true },
     { group: 'Sun colour', key: 'sunAlpha', label: 'Haze grain (Angstrom exponent)', type: 'f', min: 0, max: 2.5, step: 0.05, def: 1.3, sun: true },
     { group: 'Sun colour', key: 'sunSat', label: 'Colour strength', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, sun: true },
-    { group: 'Sun colour', key: 'duskSky', label: 'Twilight sky around sunset: its level (x of the day sky; 0 off)', type: 'f', min: 0, max: 20, step: 0.1, def: 4 },
     { group: 'Sun colour', key: 'ocWB', label: 'Camera balance under cloud (share of a clear probe sky\'s blue taken out)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4 },
-    { group: 'Sun colour', key: 'sunOc', label: 'Sun under full cloud: its share of the sky\'s light (all circuits alike)', type: 'f', min: 0.02, max: 3, step: 0.01, def: 0.3 },
-    { group: 'Sun colour', key: 'sunClear', label: 'Sunny chosen over a cloudy circuit photo: the sun at least this many times its sky', type: 'f', min: 0, max: 8, step: 0.1, def: 2.5 },
     { group: 'Sun colour', key: 'sunAdapt', label: 'Camera balances a low sun (share of its colour taken out below 25 degrees)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
     // the sun's glare: the light shafts from it, the bloom round every bright thing, the halo in the sky
     { group: 'Sun glare', key: 'glareShaft', label: 'Sun rays (light shafts, x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
@@ -33,11 +30,11 @@
     { group: 'Sun colour', key: 'sunFloodFrom', label: 'Floodlights take over below (deg)', type: 'f', min: 0, max: 14, step: 0.5, def: 4, sun: true },
     // night (js/render3d.js applyTod), on the panel's Night tab: every value works live; the hour can be
     // pinned at dusk, night or midnight there to look at it (night mode)
-    { group: 'Night: exposure', key: 'nightLv', label: 'Overall brightness (what the camera exposes for, x)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 0.24, sun: true },
+    { group: 'Night: exposure', key: 'calNight', label: 'Floodlit track: brightness the camera sets (x)', type: 'f', min: 0.2, max: 3, step: 0.01, def: 1, sun: true },
+    { group: 'Night: exposure', key: 'nightLv', label: 'Light meter: its aim at night (x of the day)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 1, sun: true },
     { group: 'Night: exposure', key: 'nightAeMax', label: 'Auto exposure: most it opens up (x)', type: 'f', min: 0.5, max: 6, step: 0.05, def: 2.2, sun: true },
-    { group: 'Night: exposure', key: 'nightCity', label: 'Harbour town street lamps (x of circuit floodlights)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 0.84, sun: true },
-    { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 12, sun: true },
-    { group: 'Night: floodlights', key: 'duskFlood', label: 'Floodlights in twilight: share of their night strength', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, sun: true },
+    { group: 'Night: floodlights', key: 'calFlood', label: 'Floodlights on the track (x of 2000 lux, a town 3000)', type: 'f', min: 0, max: 5, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'duskFlood', label: 'Floodlights in twilight: share of their night strength', type: 'f', min: 0, max: 1, step: 0.01, def: 0.02, sun: true },
     { group: 'Night: floodlights', key: 'nightKey', label: 'Overhead share (direct light from above; the rest is fill)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
     { group: 'Night: floodlights', key: 'nightKeyEl', label: 'Overhead light height (deg)', type: 'f', min: 20, max: 90, step: 1, def: 85, sun: true },
     { group: 'Night: floodlights', key: 'nightBounce', label: 'Even fill (bounced light; the rest comes from the towers themselves)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
@@ -54,11 +51,10 @@
     { group: 'Night: floodlights', key: 'nightShadowLen', label: 'Cars: those footprint shadows\u2019 length (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0, sun: true },
     { group: 'Night: floodlights', key: 'nightSoft', label: 'Shadow softness when on (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightReflLamps', label: 'Floodlights reflected in the cars’ paint (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, sun: true },
-    { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 2, sun: true },
+    { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightFar', label: 'Distant lamps and beacons (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: sky', key: 'nightSky', label: 'Night sky glow (x)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, sun: true },
     { group: 'Night: sky', key: 'nightSkyLv', label: 'Night sky level (share of the dusk sky; 0 black)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.12, sun: true },
-    { group: 'Night: sky', key: 'nightCloud', label: 'Clouds at night: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.96, sun: true },
     { group: 'Night: sky', key: 'nightGlow', label: 'Floodlit glow in the night sky (light pollution)', type: 'f', min: 0, max: 0.5, step: 0.001, def: 0.08, sun: true },
     { group: 'Night: sky', key: 'nightStars', label: 'Stars (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: sky', key: 'nightHorizon', label: 'Floodlit glow on the horizon (x)', type: 'f', min: 0, max: 6, step: 0.01, def: 1.2, sun: true },
@@ -71,7 +67,7 @@
     { group: 'Night: surfaces', key: 'nightBoards', label: 'Advertising boards glow (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: surfaces', key: 'nightCockpit', label: 'Cockpit lifted (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: picture', key: 'nightSat', label: 'Colour saturation lift', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
-    { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 3, sun: true },
+    { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1.5, sun: true },
     { group: 'Night: picture', key: 'nightAO', label: 'Ambient occlusion (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.55, sun: true },
     { group: 'Night: picture', key: 'nightContact', label: 'Contact shadow under the cars lighter by', type: 'f', min: 0, max: 0.5, step: 0.005, def: 0.05, sun: true },
     { group: 'Night: picture', key: 'nightSmoke', label: 'Smoke and dust brightness (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
@@ -84,7 +80,15 @@
     // (0.75, was 0.53, 2026-12-21: a roof's shadow on Varenna's road at 15:00 clear read 6.0 times darker than the sunlit road;
     // a 40 degree sun and a clear sky give about 4.5 (64 klx sun, 18 klx sky on the level), EA's F1 25 at Monza 3.5 to 5.
     // 0.75 measures 4.5)
-    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.95, u: 'uAmbK' },
+    // (2026-12-21: the light itself comes from one table of real light levels, js/render3d.js LUX: sun, sky, cloud, rain
+    // and floodlights in lux, the same for every circuit. These are trims on it, 1 as measured)
+    { group: 'Scene lighting', key: 'calSun', label: 'Sunlight (x of the light table)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
+    { group: 'Scene lighting', key: 'calSky', label: 'Sky light (x of the light table)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
+    { group: 'Scene lighting', key: 'ambT', label: 'Ambient (shade) light (x; the exposure does not follow it)', type: 'f', min: 0, max: 4, step: 0.01, def: 1 },
+    // (the clear sky's light against the sun's, js/render3d.js skyBalance: the light taken off the clear sky goes to the sun, the level ground's total kept.
+    // 0.7, 2026-12-21: Lucerne 13:00 street shade 0.23 of the sunlit road at 1, 0.12 at 0.6, F1 25's tree shade at Albert Park 0.17;
+    // Varenna's car shadow 0.095 of the road at 1 against F1 25's 0.036. Sunlit asphalt also loses the sky's blue: blue/red 0.95 to 0.80, F1 25 0.77)
+    { group: 'Scene lighting', key: 'carSky', label: 'Cars mirror the sky in view (1; 0 the raw light probe)', type: 'f', min: 0, max: 1, step: 1, def: 1 },
     { group: 'Scene lighting', key: 'ambAdd', label: 'Ambient lift (x colour)', type: 'f', min: 0, max: 1, step: 0.005, def: 0, u: 'uAmbAdd' },
     // the shade light's colour (js/render3d.js ambTint): what lies in shadow is lit by the sky, so it takes
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
@@ -97,7 +101,10 @@
     // own median brightness; EA's F1 25 keeps the sky toward the sun 1.3 to 1.7 times the sky away from it, ours was 2.4)
     { group: 'Shade colour (sky tint)', key: 'skyHiKnee', label: 'Sky toward the sun: held back from (x the sky\u2019s median, 0 off)', type: 'f', min: 0, max: 4, step: 0.05, def: 0.95},
     { group: 'Shade colour (sky tint)', key: 'skyHiMax', label: 'Sky toward the sun: brightest (x the sky\u2019s median)', type: 'f', min: 1, max: 6, step: 0.05, def: 1.3},
-    { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel of the light; 1.2 gives F1 25\u2019s 1.3 to 1.65 on screen)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.2 },
+    // (1.1, was 1.2, 2026-12-21: the grade's saturation (satAll 2) doubles the shade's cast. With the clear sky's fill
+    // brought down (skyFill) Lucerne's street shade read blue/red 1.65 against sunlit asphalt 0.77; 1.1 gives 1.29,
+    // F1 25's tree shade at Albert Park 0.98 against 0.75. The car's own shadow stays bluer, as F1 25's does)
+    { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel of the light; 1.1 gives F1 25\u2019s street shade on screen)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.1 },
     { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
     { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },
     { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
@@ -106,7 +113,7 @@
     { group: 'Shade and darks', key: 'carShadeFloor', label: 'Shadow under the car (lightest it gets to black)', type: 'f', min: 0, max: 0.6, step: 0.005, def: 0.03, post: 'f' },
     { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarSelfK' },
     { group: 'Shade and darks', key: 'carAmbSat', label: 'Car in shade: sky colour kept (0 neutral grey, 1 the sky\'s blue)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarAmb', c: 0 },
-    { group: 'Shade and darks', key: 'carFill', label: 'Car in shade: light it gets (x)', type: 'f', min: 0.2, max: 5, step: 0.05, def: 2.5, u: 'uCarAmb', c: 1 },
+    { group: 'Shade and darks', key: 'carFill', label: 'Car in shade: light it gets (x)', type: 'f', min: 0.2, max: 5, step: 0.05, def: 1, u: 'uCarAmb', c: 1 },
     { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, u: 'uCarAOK' },
     // auto exposure: the picture's brightness measured and eased toward a target, no part left too dark or bright
     { group: 'Auto exposure', key: 'autoExp', label: 'Strength (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.59, q: 'autoExp' },
@@ -174,8 +181,7 @@
     { group: 'Picture', key: 'hazeRain', label: 'Distance haze: rain mist (x per full rain)', type: 'f', min: 0, max: 6, step: 0.05, def: 1.5 },
     { group: 'Picture', key: 'hazeCool', label: 'Distance haze colour: toward a clear sky\'s blue-grey (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5 },
     { group: 'Road: shading', key: 'roadGlare', label: 'Glare off the road into the sun: ceiling (lower rolls it off sooner)', type: 'f', min: 0.05, max: 100, step: 0.05, def: 0.3 },
-    { group: 'Picture', key: 'skyLv', label: 'Clear sky backdrop level (x; lower keeps its blue)', type: 'f', min: 0.1, max: 2, step: 0.01, def: 0.85 },
-    { group: 'Picture', key: 'skyOcLv', label: 'Cloudy and rain sky backdrop level (x)', type: 'f', min: 0.1, max: 4, step: 0.01, def: 2.5 },
+    { group: 'Picture', key: 'skyLv', label: 'Clear sky backdrop level (x; lower keeps its blue)', type: 'f', min: 0.1, max: 2, step: 0.01, def: 1 },
     { group: 'Picture', key: 'lookSky', label: 'Sky saturation (1 as rendered)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
     // luminance-saturation curve: colour fades as brightness falls (and a little at the very top)
@@ -755,6 +761,9 @@
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
+  // (a file saved before version 3 holds levels that made up for each circuit's own light: with the light table they
+  // would count twice, so these take today's values and everything else loads as saved)
+  const fromOld = o => { const sc = Object.assign({}, o.scene); if (!(o.version >= 3)) for (const k of ['skyLv', 'carFill', 'duskFlood', 'nightLv', 'nightBloom', 'nightLamps']) delete sc[k]; return sc; };
   const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight|ambHue|look)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
   // the values kept from last time, unless the defaults have changed since
@@ -856,7 +865,7 @@
     const bar = head.querySelector('.tt-bar'), msg = head.querySelector('.tt-msg');
     const say = t => { msg.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { msg.textContent = ''; }, 4000); };
     const btn = (label, fn, cls, title) => { const b = el('button', cls, null); b.textContent = label; if (title) b.title = title; b.onclick = fn; bar.appendChild(b); return b; };
-    const file = () => JSON.stringify({ kind: 'slipstream-shader-tuning', version: 2, saved: new Date().toISOString(), values: T().values, scene: SC.values }, null, 2);
+    const file = () => JSON.stringify({ kind: 'slipstream-shader-tuning', version: 3, saved: new Date().toISOString(), values: T().values, scene: SC.values }, null, 2);
     btn('Save file', () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([file()], { type: 'application/json' }));
@@ -867,7 +876,7 @@
     const pick = document.createElement('input'); pick.type = 'file'; pick.accept = '.json,application/json'; pick.style.display = 'none';
     pick.onchange = () => {
       const f = pick.files && pick.files[0]; if (!f) return;
-      f.text().then(t => { const o = JSON.parse(t); T().set(o.values || o); if (o.scene) SC.set(o.scene); store(); refresh(); say('Loaded ' + f.name + '.'); }).catch(() => say('That file could not be read.'));
+      f.text().then(t => { const o = JSON.parse(t); T().set(o.values || o); if (o.scene) SC.set(fromOld(o)); store(); refresh(); say('Loaded ' + f.name + '.'); }).catch(() => say('That file could not be read.'));
       pick.value = '';
     };
     head.appendChild(pick);
