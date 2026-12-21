@@ -80,7 +80,11 @@
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
     { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 2 },
     { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 3 },
-    { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot; applies at the next circuit load)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.4 },
+    { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.15},
+    // (the photo sky's sun side held back, in the photo itself at load: js/render3d.js hazeSky. Relative to the clear sky's
+    // own median brightness; EA's F1 25 keeps the sky toward the sun 1.3 to 1.7 times the sky away from it, ours was 2.4)
+    { group: 'Shade colour (sky tint)', key: 'skyHiKnee', label: 'Sky toward the sun: held back from (x the sky\u2019s median, 0 off)', type: 'f', min: 0, max: 4, step: 0.05, def: 0.95},
+    { group: 'Shade colour (sky tint)', key: 'skyHiMax', label: 'Sky toward the sun: brightest (x the sky\u2019s median)', type: 'f', min: 1, max: 6, step: 0.05, def: 1.3},
     { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel of the light; 1.2 gives F1 25\u2019s 1.3 to 1.65 on screen)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.2 },
     { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
     { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },

@@ -2226,7 +2226,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // (airlight, in linear light): a share k everywhere above the horizon, more toward it, and nothing below.
   // Full size on high and ultra (the clouds keep their detail), 2048 wide below (video memory), like paleSky.
   function hazeSky(tex, k) {
-    if (tex.userData.haze) return tex.userData.haze;
+    const hk = k + '|' + SV('skyHiKnee', 0.95) + '|' + SV('skyHiMax', 1.3);
+    if (tex.userData.haze && tex.userData.hazeK === hk) return tex.userData.haze;
+    if (tex.userData.haze) tex.userData.haze.dispose();
     const im = tex.image, w = Math.min(GFX && (GFX.preset === 'ultra' || GFX.preset === 'high') ? 4096 : 2048, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
     const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0), d = id.data, LIN = new Float32Array(256);
@@ -2245,22 +2247,53 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (let i = 0; i < 256; i++) { const l = LIN[i]; TR[i] = enc(l + (hr - l) * a); TG[i] = enc(l + (hg - l) * a); TB[i] = enc(l + (hb - l) * a); }
       for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { d[i] = TR[d[i]]; d[i + 1] = TG[d[i + 1]]; d[i + 2] = TB[d[i + 2]]; }
     }
+    // The sun's side of the photo held back (F7 skyHiKnee, skyHiMax, times the median of the clear sky 10 to 60 degrees up):
+    // the panoramas burn white for a quarter of the sky around the sun, where EA's F1 25 keeps it light blue (toward the sun
+    // 1.3 to 1.7 times the sky away from it, ours 2.4, 2026-12-21). Done here in the photo, not in the picture, so tree edges
+    // and anything else blended over the sky blend with the same sky (a mask on depth left halos).
+    const kK = SV('skyHiKnee', 0.95), kM = SV('skyHiMax', 1.3);
+    if (kK > 0) {
+      const ls = [], y0 = Math.floor(h * (0.5 - 60 / 180)), y1 = Math.floor(h * (0.5 - 10 / 180));
+      for (let y = y0; y < y1; y += 4) for (let x = 0, i = y * w * 4; x < w; x += 8, i += 32) ls.push(0.2126 * LIN[d[i]] + 0.7152 * LIN[d[i + 1]] + 0.0722 * LIN[d[i + 2]]);
+      ls.sort((p, q) => p - q);
+      const med = ls[ls.length >> 1] || 0.5, kn = kK * med, mx = Math.max(kM, kK + 0.01) * med;
+      const E = new Uint8ClampedArray(4096); for (let i = 0; i < 4096; i++) E[i] = enc(i / 4095);
+      for (let i = 0, n = w * hz0 * 4; i < n; i += 4) {
+        const r = LIN[d[i]], gg = LIN[d[i + 1]], b = LIN[d[i + 2]], l = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+        if (l <= kn) continue;
+        const f = (kn + (mx - kn) * (1 - Math.exp(-(l - kn) / (mx - kn)))) / l;
+        d[i] = E[Math.min(4095, (r * f * 4095) | 0)]; d[i + 1] = E[Math.min(4095, (gg * f * 4095) | 0)]; d[i + 2] = E[Math.min(4095, (b * f * 4095) | 0)];
+      }
+    }
     g.putImageData(id, 0, 0);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = tex.anisotropy || 1;
+    tex.userData.hazeK = hk;
     return (tex.userData.haze = t);
   }
 
   // Photo sky: once decoded, it becomes the background and the light probe; the sun and
   // the fog are read off the panorama so shadows and haze agree with the clouds.
+  // The photo sky as the backdrop: hazed and its sun side held back on a clear day, as shot under cloud. Chosen again
+  // whenever the weather crosses over (render calls it): chosen once when the photo decoded, the loading scene's
+  // weather decided it, and a clear race often kept the raw photo (found 2026-12-21: no veil at Varenna, clear, 13:00).
+  function skyBg() {
+    const tex = state.sky, L = state.look || {};
+    if (!tex || !state.skyReady || !state.hdr) return;
+    const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.15); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
+    const city = !!(state.tr && state.tr.gen2 && state.tr.gen2.city), clear = skyHz > 0 && (state.ambOc || 0) < 0.5;
+    const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 0.95) + '|' + SV('skyHiMax', 1.3) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
+    if (state.skyBgKey === key && scene.background) return;
+    state.skyBgKey = key;
+    scene.background = city ? paleSky(tex) : clear ? hazeSky(tex, skyHz) : tex;
+  }
   function skyReady() {
     const tex = state.sky;
     if (!tex || state.skyReady || !tex.image || !tex.image.width) return;
     state.skyReady = true;
     const L = state.look;
     if (state.hdr) { // lighting already comes from the HDR probe: the photo is only the backdrop
-      const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.4); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
-      scene.background = state.tr && state.tr.gen2 && state.tr.gen2.city ? paleSky(tex) : skyHz > 0 && (state.ambOc || 0) < 0.5 ? hazeSky(tex, skyHz) : tex;
+      skyBg();
       scene.backgroundIntensity = state.hdr.bg * (L.skyK || 1); // skyK: lifts a probe photographed under heavy cloud
       skyMesh.visible = false;
       return;
@@ -12293,6 +12326,10 @@ void main() {
   function render(o) {
     if (skyMat) skyMat.uniforms.glow.value = SV('glareSky', 0.6);
     ambTint();
+    // (the sky's saturation, F7 Picture lookSky, was matched to EA's F1 25 with every track's saturation at 1.6; the
+    // circuit's grade multiplies the sky too, so it is divided back out here: raising satAll (the owner's 2, 2026-12-21)
+    // turned a clear sky away from the sun to (b-r)/b 0.53 where F1 25 shows 0.22 to 0.37)
+    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) u.value.z = SV('lookSky', 0.7) * 1.6 / Math.max(0.1, SV('satAll', 2)); }
     if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
@@ -12336,7 +12373,7 @@ void main() {
     state.gantry.forEach((m, k) => { m.emissiveIntensity = k < lit ? 7 : 0; });
     if (state.root && state.flagOf !== state.root) { state.flagOf = state.root; state.flagPosts = state.marshFlags = null; state.root.traverse(m => { if (m.userData.flagPosts) state.flagPosts = m.userData.flagPosts; if (m.userData.marshFlags) state.marshFlags = m.userData.marshFlags; }); }
     if (state.flagPosts || state.marshFlags) flagPanels(G.__game && G.__game.Game && G.__game.Game.race, clock);
-    skyReady();
+    skyReady(); if (state.skyReady && state.hdr) skyBg();
     if (o.mode !== 'load') pendRace = null; // (while a race with its own hour loads, the loading scene stands in that hour's light too)
     // An hour pinned (the F7 panel's Sun or Night preview) in a race with no clock of its own, or let go
     // again: the floodlights come into or leave every lit shader, so all of them are built again. Done in
