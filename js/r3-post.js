@@ -370,7 +370,9 @@
     '  float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, Nv), 0.0, 1.0), 5.0);',
     // (and smeared down the screen, the longer the further the reflected thing is: the streaks of light
     // under a car or a lamp on a wet road)
-    '  float bl = clamp(t * rgh * 0.016, 0.003, 0.06) * min(uSsrRough, 1.5);',
+    // (judge round 2: still a sharp mirror against F1 25's long soft vertical streaks; the smear's
+    // cap and the panel's reach on it doubled)
+    '  float bl = clamp(t * rgh * 0.016, 0.003, 0.12) * min(uSsrRough, 3.0);',
     '  vec3 rc = vec3(0.0); float ws = 0.0;',
     '  for (int i = 0; i < 8; i++) { float o = (float(i) - 1.5) / 6.5, wt = 1.0 - 0.6 * abs(o); rc += wt * min(texture2D(tScene, clamp(hit - vec2(0.0, bl * o * 2.0), 0.001, 0.999)).rgb, vec3(16.0)); ws += wt; }',
     // (near the screen's edges the traced reflection gives way to the sky, not to nothing; and Fresnel
@@ -1114,7 +1116,7 @@
       if (!RT.ssr) { RT.ssr = target(w >> 1, h >> 1); RT.wet = target(w, h); }
       const u = ssrMat.uniforms;
       setDepth(ssrMat);
-      u.tScene.value = src; u.tVel.value = velTex; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWet.value = WET.k; u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uFrame.value = frame % 64; { const sc = F1.TyreTune && F1.TyreTune.sc; u.uSsrRough.value = sc && sc.wetBlur != null ? sc.wetBlur : 1.3; u.uSsrK.value = sc && sc.wetRefl != null ? sc.wetRefl : 1.5; }
+      u.tScene.value = src; u.tVel.value = velTex; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWet.value = WET.k; u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uFrame.value = frame % 64; { const sc = F1.TyreTune && F1.TyreTune.sc; u.uSsrRough.value = sc && sc.wetBlur != null ? sc.wetBlur : 2.6; u.uSsrK.value = sc && sc.wetRefl != null ? sc.wetRefl : 1.1; }
       u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
       pass(ssrMat, RT.ssr);
       wetMixMat.uniforms.tScene.value = src; wetMixMat.uniforms.tSSR.value = RT.ssr.texture; wetMixMat.uniforms.uDbg.value = G.__ssrDbg || 0;
