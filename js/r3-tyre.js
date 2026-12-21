@@ -238,10 +238,10 @@
     ['Surface', 'skyK', 'Sky light on the rubber (x what any surface gets)', 0, 3, 0.01, 1],
     ['Surface', 'bounce', 'Light bounced up off the road (x physical)', 0, 3, 0.01, 1],
     // (one figure for every hour and weather. Rubber keeps so little light that at 1 its shaded side fell into the toe of
-    // the tone curve and came out black: overcast 0.11 of the road, where F1 25's tyres measure 0.4 to 0.9. At 3 it is
-    // 0.35, and the midday highlight, which the sun alone had tinted warm, takes the sky's share F1 25's has. The key is a
+    // the tone curve and came out black: overcast 0.1 of the road's brightness, where F1 25's tyres measure 0.4 to 0.9. At 5 it is
+    // 0.4, and the midday highlight, which the sun alone had tinted warm, takes the sky's share F1 25's has. The key is a
     // new one: 'fill' in older saved files was an amount added to the light, and must not be read as this)
-    ['Surface', 'shadeK', 'Light in shade (x what any surface gets)', 0.2, 5, 0.05, 3],
+    ['Surface', 'shadeK', 'Light in shade (x what any surface gets)', 0.2, 10, 0.05, 5],
     ['Surface', 'fillSat', 'Shade: sky colour kept (0 neutral grey)', 0, 1, 0.01, 1],
     ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
     // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
@@ -252,7 +252,7 @@
     // a satin, not a mirror: a spinning tyre throws the standing film off. The rubber is soaked by a thin film, long
     // before the road floods (a full rain race stands at 0.69 of uWet), so it is all wet from wetFull on, and
     // exactly the dry tyre at 0 (owner's pick of the rain look, 2026-12-21: 'i prefer b in rain')
-    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.62],
+    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.55],
     ['Wet', 'wetRough', 'Roughness when wet', 0.04, 1, 0.01, 0.5],
     ['Wet', 'wetFull', 'Soaked from this road wetness on', 0.05, 1, 0.01, 0.6],
     // (judge rounds 0 to 2 on 2026-12-21 moved the rubber's colour and shade values back and forth, chalk in one
