@@ -2070,6 +2070,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function applyTod(race) {
     const h = todHour(race);
+    { const nw = nightWant(race); if (nw != null) nightShaders(nw); }
     if (h == null) { if (state.todOn) todRestore(); return; }
     const T0 = todBase(), S3 = F1.R3S.U, L = state.look || {};
     state.todOn = true;
@@ -11638,9 +11639,9 @@ void main() {
       const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && !(+cfg.todRate > 0) && (h >= 20 || h < 5);
       F1.R3S.setFlood(nf);
       // (the towers' own fill needs a texture unit only the night-hour race has free: js/r3-shaders.js setTowerFill)
-      if (F1.R3S.setTowerFill) F1.R3S.setTowerFill(night);
-      if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(night);
-      towerLights(nf, night);
+      state.towers0 = nf; state.nightCfg = null;
+      nightShaders(night);
+      // (a race on a fixed hour: applyTod, below, settles it by the sun's height before anything is compiled)
       // (the floodlights' pools are baked now, while loading, not in the race when the light falls)
       if (nf && state.root) floodBuild();
     }
@@ -12402,7 +12403,9 @@ void main() {
     // the background like a graphics change, the canvas holding its last frame; inside this frame's draw
     // the whole circuit's shaders compiled one after another and the game stood still for many seconds.
     // (the race is held meanwhile, as the panel's freeze button does: it would run on unseen for those seconds)
-    if (!pendRace && progKey && (todHour(o.weather) != null) !== !!state.todOn) {
+    // (and an hour moved across dusk: the shaders' night set, nightShaders, the same way)
+    const nw = !pendRace && progKey ? nightWant(o.weather) : null;
+    if (!pendRace && progKey && ((todHour(o.weather) != null) !== !!state.todOn || (nw != null && nw !== state.nightCfg))) {
       applyTod(o.weather); probeWarm();
       const gm = G.__game && G.__game.Game, held = gm && !gm.paused;
       if (held) gm.paused = true;
@@ -12623,6 +12626,31 @@ void main() {
   const TOWER_N = 3, TOWERS = [];
   let towerFrame = 0;
   let towersIn = false;
+  // The shaders' night set: the towers' own fill and their shadows in, the sun's shadow maps out (a
+  // shader has no texture unit for both, js/r3-shaders.js setTowerFill). It used to be chosen once, when
+  // the race was loaded: only a race held at a night hour had it. A race started by day and put into the
+  // night from the F7 panel (Sun: the hour) kept the day's set, its floodlights' fill left as an even
+  // wash: the track, the stands and the cars' tyres at about a third of a race loaded at night, which
+  // reads as the tyres missing the floodlights. Now a race on a fixed hour follows the sun (applyTod):
+  // the night set once the sun is 2 degrees under the horizon (its light has gone at 1.2), the day's
+  // again above 1 degree under. Each change compiles the lit shaders once, as loading did; a race whose
+  // clock runs keeps the set it was loaded with (no rebuild mid-race), as before.
+  // (which set the hour wants: null where the race's clock runs, or nothing has to change)
+  function nightWant(race) {
+    if (race && race.cfg && +race.cfg.todRate > 0) return null;
+    const h = todHour(race);
+    if (h == null) return state.nightCfg ? false : null;
+    const T0 = todBase(), e = T0.emax * Math.sin(Math.PI * (h - 6) / 12);
+    return state.nightCfg ? e < -1 : e < -2;
+  }
+  function nightShaders(on) {
+    on = !!on;
+    if (state.nightCfg === on) return;
+    state.nightCfg = on;
+    if (F1.R3S.setTowerFill) F1.R3S.setTowerFill(on);
+    if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(on);
+    towerLights(on || !!state.towers0, on);
+  }
   function towerLights(on, shadows) {
     if (!scene) return;
     for (const s of TOWERS) s.castShadow = !!shadows;
