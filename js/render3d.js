@@ -11401,6 +11401,12 @@ void main() {
   }
 
   let SPRAY_K = 1; const SMOKE_K = 0.64;
+  // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
+  // open sky, with sky behind it too, is as bright as that light allows; the floodlights hang overhead and little of
+  // theirs turns to the side: 0.3 (the phase function of drops and smoke at right angles, g 0.7 to 0.85, with some light
+  // scattered twice). With all of it a plume in a night race's rain was a white blaze, brighter than a white wall
+  const FLOOD_SIDE = 0.3;
+  const airLight = () => { const E = state.airE || state.lightE || 1, F = Math.min(E, state.floodE || 0); return E - F * (1 - FLOOD_SIDE); };
   const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
   function updateFx(F, dt) {
     if (!F) return;
@@ -12846,7 +12852,7 @@ void main() {
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
       // is, a plume at 17:30 was a dark smudge on the sky)
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(state.airE || state.lightE || 1, 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
     }
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
     // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in
