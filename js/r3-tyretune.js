@@ -138,7 +138,7 @@
     { group: 'Road: wear', key: 'roadEdge', label: 'Dust along the edges (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdEdge' },
     { group: 'Road: wear', key: 'roadLane', label: 'Paving lanes and their joints (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdLane' },
     { group: 'Road: wear', key: 'roadDrift', label: 'Slow drift of tone along the road (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, u: 'uRdDrift' },
-    { group: 'Road: wear', key: 'roadMottle', label: 'Mottle: 15 cm light and dark patches (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1.92, u: 'uRdMottle' },
+    { group: 'Road: wear', key: 'roadMottle', label: 'Mottle: 15 cm light and dark patches (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0, u: 'uRdMottle' },
     { group: 'Road: wear', key: 'roadStreak', label: 'Long bands of tone along the lap, and blotches a few metres across (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdStreak' },
     // the camera (js/r3-post.js): lens distortion, sensor noise, halation, glare and flare (keys cam*: kept out of the saved-values check)
     { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 3, q: 'camDist' },

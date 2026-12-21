@@ -27,7 +27,7 @@
     // (2026-12-15: the road photo now carries its grain, colour and brightness itself, fitted to nine
     // circuits' measured asphalt, so gain, colour and grain are 1)
     uRdGain: { value: 1 }, uRdSat: { value: 1 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 },
-    uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 1.92 }, uRdPatchP: { value: 0.05 },
+    uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 0 }, uRdPatchP: { value: 0.05 },
     // (2026-12-12, from road photos: the dust that lies along the road's edges, off the cars' paths, and the
     // joints between the paver's lanes running along the lap with each lane's own shade)
     uRdEdge: { value: 1 }, uRdLane: { value: 1 }, uRdStreak: { value: 1 },
@@ -862,8 +862,10 @@
           '    float bN = wNoise(pW * 0.14 + 53.0);',
           '    diffuseColor.rgb *= 1.0 + uRdStreak * ((sN - 0.5) * 0.45 + (bN - 0.5) * 0.25); }',
           // (light and dark mottle in 15 cm cells, the 10 cm to 1 m band the measured roads have twice
-          // ours of; faded out where a cell is under a pixel, so it cannot shimmer)
-          '  diffuseColor.rgb *= 1.0 + uRdMottle * (wNoise(pW * 6.67 + 17.0) - 0.5) * 0.12 * clamp(1.5 - fwidth(pW.x * 6.67), 0.0, 1.0);',
+          // ours of; faded out where a cell is under a pixel, so it cannot shimmer.
+          // Off by default since 2026-12-22: laid evenly over the whole road it read as cloudy noise about a
+          // metre across (owner). What varies on a real circuit follows the line, the lanes and the repairs)
+          '  if (uRdMottle > 0.0) diffuseColor.rgb *= 1.0 + uRdMottle * (wNoise(pW * 6.67 + 17.0) - 0.5) * 0.12 * clamp(1.5 - fwidth(pW.x * 6.67), 0.0, 1.0);',
           // The paver lays a circuit in lanes about 4.4 m wide along the lap: each lane a shade of its own
           // and a sealed joint between them, a thin dark line (off within 0.8 m of the edges). By the
           // edges, where no car runs, dust settles: paler and warmer, broken up along the lap.
