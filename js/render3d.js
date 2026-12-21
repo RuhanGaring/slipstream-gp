@@ -2241,7 +2241,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp);
     // (the floodlights' glow in the night air: the night sky was pure black, 0.002 against Singapore's
     // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
-    u.lpCol.value.setRGB(1.0, 0.93, 0.82).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.3) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    // (judge round 4: with the glow at 0.3 and the colour of sodium lamps the night sky read brown, 85/78/69 and 0.35 of the
+    // lit road, where F1 25's Singapore sky is a neutral 39/40/41 at about a twentieth of it. The glow is the floodlights'
+    // and the town's LED light: near white, and 0.08 (sky about 0.03 of the lit road, Lucerne at 22:00))
+    u.lpCol.value.setRGB(0.97, 0.98, 1.0).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.08) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
