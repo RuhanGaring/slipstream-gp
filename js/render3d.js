@@ -11248,6 +11248,11 @@ void main() {
   // (free, top, map, heli, blimp, orbit, nose and side are the replay and spectator cameras)
   const MODES = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'tv', 'orbit', 'free', 'top', 'map', 'heli', 'blimp', 'nose', 'side'];
   const CAM_LAG = 0.06; // seconds the camera's road nod runs behind the car
+  // The T-cam as EA's F1 25 places it (2026-12-21, its Monza onboard: the front tyres' outer edges 18 and 83 per cent
+  // across the picture, their tops 60 per cent down, the horizon 44): forward and down from the pod's nose. Ours on the
+  // pod showed them at 26 and 74, 63 down.
+  const TCAM_OFF = [0, 0];
+  const CHASE_NEAR = [4.6, 0, 1.33, 42, 0.143, 0.6], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car
   function setFov(f, dt, snap) {
     C.fov = snap ? f : C.fov + (f - C.fov) * Math.min(1, dt * 4);
@@ -11347,24 +11352,33 @@ void main() {
     if (!car && mode !== 'free') return;
     if (mode === 'chase' || mode === 'far') {
       const k = o.zoomK || 1;
-      const dist = (mode === 'far' ? 9.5 : 6.4) / k + Math.min(1.5, car.speed * 0.014);
-      const ht = (mode === 'far' ? 2.9 : 1.95) / Math.sqrt(k);
+      // The near chase camera as EA's F1 25 frames it (2026-12-21, measured on its chase cam at Spa and Albert Park:
+      // the rear tyres' outer edges span 40 per cent of the picture's width at 139 km/h and 34 at 320, their contact
+      // 89 and 82 per cent down, the horizon 39 to 40: a camera about 1.3 m up and 2.8 m behind the rear axle with a
+      // 47 degree lens that opens to 54 at speed, the distance held. Ours was 6.4 m back (7.9 at speed) and 1.95 up:
+      // the car spanned 18 per cent.) The far camera keeps its own.
+      // (debug G.__chase: [dist, dist per m/s, height, fov, fov per m/s, look height], for the near camera)
+      const far = mode === 'far', CV = !far && G.__chase ? G.__chase : far ? CHASE_FAR : CHASE_NEAR;
+      const dist = CV[0] / k + Math.min(1.5, car.speed * CV[1]);
+      const ht = CV[2] / Math.sqrt(k);
       if (snap) C.yaw = car.h;
       else C.yaw += U.wrapAngle(car.h - C.yaw) * (1 - Math.exp(-6.5 * dt));
       const cx = Math.cos(C.yaw), cz = Math.sin(C.yaw);
       const g0 = carY(car);
       camera.position.set(car.x - cx * dist, ht + g0, car.y - cz * dist);
-      C.look.set(car.x + cx * 3.5, 0.85 + g0, car.y + cz * 3.5);
+      C.look.set(car.x + cx * 3.5, CV[5] + g0, car.y + cz * 3.5);
       camera.lookAt(C.look);
-      setFov(56 + Math.min(12, car.speed * 0.12), dt, snap);
+      setFov(CV[3] + Math.min(12, car.speed * CV[4]), dt, snap);
     } else if (mode === 'tcam') {
       // T-cam: bolted to the pod on the roll hoop. It moves only with the chassis, so the
       // car stays still in frame under braking: no lag, no head bob, no speed zoom.
       const om = live.get(car), bu = om && om.userData.body.userData;
       if (bu && bu.tcamEye) {
         om.updateMatrixWorld(true);
-        bu.tcamEye.getWorldPosition(camera.position);
-        bu.tcamLook.getWorldPosition(C.look);
+        // (moved from the pod's nose by TCAM_OFF, metres forward and up in the car's frame: see TCAM_OFF)
+        const to = G.__tcamOff || TCAM_OFF, ep = bu.tcamEye.position, lp = bu.tcamLook.position;
+        bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + to[0], ep.y + to[1], ep.z));
+        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1], lp.z));
         camera.up.set(0, 1, 0).applyQuaternion(om.userData.body.getWorldQuaternion(new THREE.Quaternion()));
         camera.lookAt(C.look);
         camShift('tcam', om);
@@ -12023,7 +12037,7 @@ void main() {
     if (n !== LP.size) probeInit(n);
     if (!n || !state.root || !state.tr || compiling) return;
     const t0 = G.__lpT ? performance.now() : 0;
-    G.__lpDbg = { LP, renderer, PX, state }; // (debug: the reflection cube's faces can be read back, see tools)
+    G.__lpDbg = { LP, renderer, PX, state, get camera() { return camera; } }; // (debug: the reflection cube's faces can be read back, see tools)
     if (PX.root !== state.root || PX.key !== proxyKey()) prepareReflections();
     if (!PX.scene || !proxyLook()) { LP.ready = false; return; }
     // the tunnel's lamps, day or night: orange strips along both walls (the copy of the scenery leaves the tunnel out)
