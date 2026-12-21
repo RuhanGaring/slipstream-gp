@@ -414,7 +414,9 @@
         '  gl_FragColor.rgb = (gl_FragColor.r == gl_FragColor.r && gl_FragColor.g == gl_FragColor.g && gl_FragColor.b == gl_FragColor.b) ? clamp(gl_FragColor.rgb, 0.0, 32.0) : vec3(0.0);\n' +
         // (and an alpha outside 0..1 blends as an amplifier: the road under a tyre mark came out
         // five times too bright where the mark's alpha went negative)
-        '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;');
+        '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;' +
+        // (wet ground marks itself for the wet road's reflections: 4 over its share, js/r3-post.js wetPass takes it out again)
+        (wk && opaque ? '\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;' : ''));
     // Specular anti-aliasing: where the shading normal (the normal maps included) turns faster
     // than a pixel can show, as on asphalt and kerbs far ahead or a distant car's wheel rim, the
     // gloss is widened by the normal's spread over the pixel (Kaplanyan's filtered roughness), so a
@@ -473,12 +475,14 @@
           '#endif'].join('\n'))
         .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
           '#ifdef R3_TRK',
-          // (damp: toward 0.36; under a film 0.08 and a little rougher in rain, the drops pitting it; standing water near a mirror)
-          '  roughnessFactor = mix(roughnessFactor, 0.36, smoothstep(0.05, 0.5, wxW) * uWetK.y);',
-          '  roughnessFactor = mix(roughnessFactor, 0.08 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
-          '  roughnessFactor = mix(roughnessFactor, 0.03 + 0.035 * uWaterP.z, wxP);',
+          // (2026-12-21, owner: a wet road is not a distorted mirror. A film a millimetre deep over stones that stand
+          // out of it is still a rough surface, damp 0.46 and wet 0.34, more in rain, the drops pitting it; it was
+          // 0.08, as smooth as a car's paint. Only standing water is smooth, and rain ruffles that too)
+          '  roughnessFactor = mix(roughnessFactor, 0.46, smoothstep(0.05, 0.5, wxW) * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.34 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.1 + 0.06 * uWaterP.z, wxP);',
           '#else',
-          '  roughnessFactor = mix(roughnessFactor, mix(roughnessFactor * 0.32, 0.03, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
+          '  roughnessFactor = mix(roughnessFactor, mix(max(roughnessFactor * 0.45, 0.3), 0.14, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
           '#endif'].join('\n'))
         .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
           // (the water fills the stones: the surface's bumps go flat in puddles and mostly under a film)
@@ -787,6 +791,8 @@
   // asphalt: it is lifted to the mid grey of a used circuit, then the racing line is
   // rubbered in, and tyre streaks run along the lap, densest on the line and heaviest where
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
+  // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
+  const WET_SKY = 2.0;
   function asphaltWear(m, gain) {
     if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {
@@ -888,7 +894,7 @@
         // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
         // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
         // glassy film took an even blur of the whole bright sky at full strength and the track went white)
-        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, uWetDark.y, wxK ), 0.08, wxP ) ) ) * mix( 1.0, uWetDark.z, wxK )'))
+        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ) * mix( 1.0, mix( uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, wxP ), wxK )'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }
@@ -1422,5 +1428,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { WET_SKY, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1589,7 +1589,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     S3.uWet.value = state.wetS;
     waterUpdate(wx, dt);
-    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0);
+    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, MATS.asphalt ? MATS.asphalt.envMapIntensity : 1);
     state.wxExp = 1 - 0.18 * gk;
     if (state.wx) {
       state.wx.alphaK = SV('rainStreak', 1);

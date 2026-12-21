@@ -11,8 +11,8 @@
 //               frame and the frames are blended along their motion (camera reprojection for the
 //               world, the velocity pass for cars), with the history clipped to the colours
 //               around each pixel so nothing smears; the composite sharpens it back a little
-//   wet road    screen-space reflections on the road when it is wet (puddles mirror the cars and
-//               the scenery), traced at half size only while the track is wet
+//   wet road    on a wet road, the cars, scenery, lamps and spray on the screen, traced and spread by the
+//               water film's roughness, added to the sky the road's own material reflects
 //   lens rain   in a wet race, drops on the lens of an onboard or chase camera, bending what is
 //               behind them, blown back into streaks at speed
 //   composite   AgX or ACES tone mapping, vignette, chromatic aberration, grain dither
@@ -290,101 +290,170 @@
   const HALTON = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
   // ---------- wet road reflections ----------
-  // A ray from each road pixel, mirrored about the (level) road, marched through the depth
-  // buffer in growing steps and refined where it passes behind something. Only on the road (a
-  // top-down mask of the circuit from js/render3d.js), only on level surfaces, strongest in the
-  // puddles (the same world-space pattern the road material darkens and smooths) and at a
-  // glancing angle (Fresnel). Rays that leave the screen fade out at its edges.
-  const ssrMat = mk([
-    'varying vec2 vUv;', DEPTH,
-    'uniform sampler2D tScene; uniform sampler2D tVel; uniform sampler2D tMask; uniform vec4 uMaskB; uniform mat4 uInvView; uniform mat4 uView; uniform mat4 uProjM; uniform float uWet; uniform float uFrame; uniform float uSsrRough; uniform float uSsrK; uniform vec3 uWaterQ;',
+  // Wet asphalt is a rough surface under a thin film, not a mirror: it scatters what it reflects into a
+  // lobe, tall and narrow at a glancing angle. The base of it is the sky probe at the film's roughness, and
+  // the road's own material draws that (js/r3-shaders.js, wet block). This adds only what the probe does not
+  // know: the cars, walls, trees, lamps and spray on the screen, as the difference between what a ray from the
+  // road meets and what the probe gives in that direction. A ray that meets nothing, or that is not sure
+  // (behind something, off the screen, far away), adds nothing, so there is no second picture of the sky and
+  // no edge where the rays stop finding things.
+  //   wetTraceMat  film: at half the width and a quarter of the height (the lobe is tall, so the height is
+  //                smeared anyway); standing water: again at half size, only in the puddles, kept fairly sharp
+  //   wetBlurMat   the film's lobe: two passes over the road's own pixels (never a car's), as long as the
+  //                roughness and the distance to the thing reflected make it, so it is sharp where a tyre
+  //                touches and a long soft streak under a lamp
+  //   wetMixMat    at full size: the Fresnel of water, added on pixels the road itself marked
+  // Which pixels are road is the scene's alpha: a wet ground material writes 4 + its share of direct light
+  // there (the rest stays within 0..1), so a car's edge is exact, antialiased, in any camera and paused or
+  // not. (It was the cars' velocity hulls, coarse, at half size and only there with motion blur on.)
+  // Nothing here is random and nothing changes from frame to frame: TAA is off by default.
+  const WET_PARS = 'uniform vec2 uAx; uniform float uSig; uniform vec3 uUp;\n' +
+    // (alpha of the film's buffers: 0 no road; else how far the lobe opens, 0..1, and the road's own slope along the ray)
+    'float wPack(float sl, float sz){ return floor(clamp(sl + 0.155, 0.0, 0.31) * 100.0) + 1.0 + 0.96 * clamp(sz, 0.0, 1.0) + 0.02; }\n' +
+    'vec2 wUnpack(float a){ return vec2((floor(a) - 1.0) / 100.0 - 0.15, (fract(a) - 0.02) / 0.96); }';
+  const wetTraceMat = mk([
+    'varying vec2 vUv;', DEPTH, WET_PARS,
+    'uniform sampler2D tScene; uniform sampler2D tFx; uniform float uFxOn; uniform sampler2D tMask; uniform vec4 uMaskB; uniform mat4 uInvView; uniform mat4 uView; uniform mat4 uProjM; uniform float uK; uniform vec3 uWaterQ; uniform float uPud; uniform float uTime;',
+    'uniform sampler2D tEnv; uniform vec3 uEnvP; uniform float uEnvI; uniform vec2 uSky;',
+    '#define ENVMAP_TYPE_CUBE_UV\n#define CUBEUV_TEXEL_WIDTH uEnvP.x\n#define CUBEUV_TEXEL_HEIGHT uEnvP.y\n#define CUBEUV_MAX_MIP uEnvP.z\n#include <common>\n#include <cube_uv_reflection_fragment>',
     'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-    'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }',
     'vec2 toUv(vec3 q){ vec4 c = uProjM * vec4(q, 1.0); return c.xy / c.w * 0.5 + 0.5; }',
     'void main(){',
-    '  float w = viewW(vUv);',
-    '  if (w > 500.0) { gl_FragColor = vec4(0.0); return; }',
-    '  vec3 p = viewPos(vUv), wp = (uInvView * vec4(p, 1.0)).xyz;',
-    '  vec2 mu = (wp.xz - uMaskB.xy) / uMaskB.zw; vec3 wm = texture2D(tMask, mu).rgb; float road = wm.r;',
-    // (a car over the road is not the road: the velocity pass says where the cars are)
-    '  vec4 mv = texture2D(tVel, vUv); if (mv.a > 0.8 && abs(mv.b - w) < 0.3 + 0.02 * mv.b) road = 0.0;',
-    '  vec3 n = normalize(cross(dFdx(p), dFdy(p)));',
-    '  float lev = smoothstep(0.88, 0.97, abs((uInvView * vec4(n, 0.0)).y));',
+    '  gl_FragColor = vec4(0.0);',
+    // (one whole texel of the picture: its depth, its mark and its place belong together)
+    '  ivec2 sz = textureSize(tScene, 0), ip = ivec2(vUv * vec2(sz)); vec2 uv0 = (vec2(ip) + 0.5) / vec2(sz);',
+    '  if (texelFetch(tScene, ip, 0).a < 2.0) return;',
+    '  float w = viewW(uv0); if (w > 400.0) return;',
+    '  vec3 p = viewPos(uv0), wp = (uInvView * vec4(p, 1.0)).xyz;',
+    '  vec3 wm = texture2D(tMask, (wp.xz - uMaskB.xy) / uMaskB.zw).rgb;',
+    '  if (wm.r < 0.02) return;',
     // the water here, as the road's own shader has it (js/r3-shaders.js R3_TRK; js/race.js water): the depth off
     // the line (uWaterQ.x mm), the line's share of it (y), standing water where the mask's b says it collects
-    // and along the edges (the road mask falling off within 2.5 m), the deepest hollows filling first.
-    // A film reflects, a puddle reflects most and sharpest; a damp road barely
+    // (the road shader's own max(dips, camber edge), js/render3d.js wetMask), the deepest hollows filling first
     '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)), ww = 1.0 - exp(-wmm / 0.4);',
-    // (the mask's b is the road shader's own max(dips, camber edge), js/render3d.js wetMask, and the
-    // edge as soft as the road's: the same puddle, to the pixel)
     '  float wlv = clamp((wmm - 0.35) / 2.05, 0.0, 1.0), wsh = max(1.05 - 0.45 * wlv, 1.25 - 5.45 * wlv);',
     '  float pud = wmm > 0.02 ? smoothstep(wsh - 0.04, wsh + 0.08, wm.b + 0.16 * (wxN(wp.xz * 0.11) - 0.5) + 0.07 * (wxN(wp.xz * 0.43) - 0.5)) : 0.0;',
-    '  float film = smoothstep(0.12, 1.1, wmm);',
-    '  float k = road * lev * min(1.0, 0.2 * smoothstep(0.1, 0.7, ww) + 0.5 * film + 0.55 * pud);',
-    '  if (k < 0.01) { gl_FragColor = vec4(0.0); return; }',
-    // Wet asphalt is no mirror (2026-12-12, from photos of wet races): the water film ripples and the stones
-    // show through, so a reflection wavers and is smeared down the road, sharper only in standing water.
-    // The ripple is a smooth pattern in the road (no per-frame noise: without the temporal filter, which
-    // is off by default, a random tilt each frame showed as grain), the smear is below (bl)
-    '  float rgh = mix(mix(0.16, 0.09, film), 0.035, pud) * uSsrRough;',
-    '  vec2 wob = vec2(wxN(wp.xz * 0.9) + 0.5 * wxN(wp.xz * 2.1 + 3.0), wxN(wp.zx * 1.1 + 7.0) + 0.5 * wxN(wp.zx * 2.3 + 11.0)) / 1.5 - 0.5;',
-    // (only a slight tilt, 2026-12-13: at 1.6 times the roughness the pattern, a metre across, swung whole
-    // patches of rays from the sky onto a grandstand and back, and the road showed blots of reflection that
-    // looked like puddles floating on it and changed shape as the camera moved. Real ripples are far finer
-    // than a pixel: they blur a reflection, which the smear below does)
-    '  vec3 Nw = normalize(vec3(wob.x * rgh * 0.2, 1.0, wob.y * rgh * 0.2));',
-    '  vec3 V = normalize(p), Nv = normalize((uView * vec4(Nw, 0.0)).xyz), Rv = reflect(V, Nv);',
-    '  if (dot(Rv, normalize((uView * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) < 0.0) Rv = reflect(V, normalize((uView * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
-    '  float t = 0.2 + 0.5 * ign(gl_FragCoord.xy + uFrame * 5.588238), t0 = 0.0, rise = dot(Rv, normalize((uView * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
-    '  vec2 hit = vec2(-1.0);',
-    '  for (int i = 0; i < 26; i++) {',
-    '    vec3 q = p + Rv * t;',
-    '    if (q.z > -0.05) break;',
-    '    vec2 uv = toUv(q);',
-    '    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;',
-    '    float sw = viewW(uv), qd = -q.z;',
-    '    if (sw > 500.0) break;',
-    // (and nothing counts as met until the ray is 15 cm over the road it left: a ray tilted by the ripples
-    // that skims the asphalt met the road itself a little ahead, and drew dark blots on the reflection)
-    '    if (t * rise > 0.15 && qd > sw + 0.02 && qd < sw + 0.6 + 0.02 * sw + (t - t0) * abs(Rv.z)) {',
+    '  if (uPud > 0.5 && pud < 0.02) return;',
+    '  float cov = uPud > 0.5 ? 1.0 : clamp(0.3 * smoothstep(0.1, 0.7, ww) + 0.7 * smoothstep(0.12, 1.1, wmm), 0.0, 1.0);',
+    '  cov *= smoothstep(0.02, 0.5, wm.r) * (1.0 - smoothstep(260.0, 400.0, w));',
+    // the road's slope here, from road pixels a few texels away (a hill's road mirrors about itself, not the level)
+    '  vec3 V = normalize(p), N = uUp; float dq = 3.0;',
+    '  { vec2 e = dq / vec2(sz); ivec2 d = ivec2(int(dq), 0);',
+    '    float ax = texelFetch(tScene, ip + d.xy, 0).a, bx = texelFetch(tScene, ip - d.xy, 0).a, ay = texelFetch(tScene, ip + d.yx, 0).a, by = texelFetch(tScene, ip - d.yx, 0).a;',
+    '    if (max(ax, bx) > 3.9 && max(ay, by) > 3.9) { vec3 dx = ax > 3.9 ? viewPos(uv0 + vec2(e.x, 0.0)) - p : p - viewPos(uv0 - vec2(e.x, 0.0)), dy = ay > 3.9 ? viewPos(uv0 + vec2(0.0, e.y)) - p : p - viewPos(uv0 - vec2(0.0, e.y));',
+    '      vec3 g = normalize(cross(dx, dy) + vec3(0.0, 0.0, 1e-9)); if (dot(g, uUp) > 0.96) N = g; } }',
+    '  float rise = max(-dot(V, N), 0.002), slope = rise - max(-dot(V, uUp), 0.0);',
+    // standing water: rings from the rain, a few centimetres across, gone (into the smear below) where they are finer than a pixel
+    '  vec3 Nr = N; float rip = 0.0;',
+    '  if (uPud > 0.5) { float px = w * 2.0 / (uProj.y * float(sz.y)) / max(rise, 0.05); rip = 1.0 - smoothstep(0.02, 0.09, px);',
+    '    vec2 q = wp.xz * 11.0; float tt = uTime * 1.7; vec2 r2 = vec2(wxN(q + vec2(tt, 3.0)) - wxN(q.yx * 1.3 - vec2(tt, 9.0)), wxN(q.yx + vec2(5.0, tt)) - wxN(q * 1.3 - vec2(17.0, tt)));',
+    '    Nr = normalize(N + (uView * vec4(r2.x, 0.0, r2.y, 0.0)).xyz * 0.012 * rip * (0.3 + 0.7 * uWaterQ.z) * uSig); }',
+    '  vec3 R = reflect(V, Nr); if (dot(R, N) < 0.01) R = normalize(R + N * (0.012 - dot(R, N)));',
+    // what the material's own probe gives in this direction, at the roughness it uses
+    '  float rgE = uPud > 0.5 ? 0.12 : max(uSky.x, 0.36), sky = uPud > 0.5 ? 1.0 : uSky.y;',
+    '  vec3 Rw = (uInvView * vec4(normalize(mix(R, N, rgE * rgE)), 0.0)).xyz;',
+    '  vec3 E = textureCubeUV(tEnv, Rw, rgE).rgb * uEnvI;',
+    // the march: growing steps, the crossing refined, and taken only if the surface there is really met (a ray passing
+    // behind a car in front finds the car's depth metres nearer than itself, and goes on)
+    '  float t = 0.1 + 0.004 * w, t0 = 0.0, conf = 0.0, rr = dot(R, N); vec2 hit = vec2(0.5), last = uv0;',
+    '  int n = uPud > 0.5 ? 28 : 22; float gr = uPud > 0.5 ? 1.27 : 1.36;',
+    '  for (int i = 0; i < 28; i++) {',
+    '    if (i >= n) break;',
+    '    vec3 q = p + R * t; if (q.z > -0.05) break;',
+    '    vec2 uv = toUv(q); if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;',
+    '    last = uv; float sw = viewW(uv), df = -q.z - sw;',
+    '    if (t * rr > 0.05 && df > 0.01 && df < 0.7 + 0.03 * sw + 1.5 * (t - t0) * (abs(R.z) + 0.1)) {',
     '      float a = t0, b = t;',
-    '      for (int j = 0; j < 5; j++) { float m = 0.5 * (a + b); vec3 qm = p + Rv * m; if (-qm.z > viewW(toUv(qm))) b = m; else a = m; }',
-    '      hit = toUv(p + Rv * b); t = b; break;',
+    '      for (int j = 0; j < 6; j++) { float m = 0.5 * (a + b); vec3 qm = p + R * m; if (-qm.z > viewW(toUv(qm))) b = m; else a = m; }',
+    '      vec3 qh = p + R * b; vec2 hu = toUv(qh); float gap = abs(-qh.z - viewW(hu)), th = 0.25 + 0.012 * -qh.z;',
+    '      float c = 1.0 - smoothstep(th, 3.0 * th, gap);',
+    '      if (c > 0.0) { hit = hu; t = b; conf = c; break; }',
     '    }',
-    '    t0 = t; t = t * 1.3 + 0.15;',
+    '    t0 = t; t = t * gr + 0.1;',
     '  }',
-    // A ray that meets nothing reflects the sky (2026-12-13). It used to leave the road as it was, so on a
-    // wet film the reflection was a pattern of where the rays happened to meet a stand and where they
-    // missed: blots with hard edges that looked like sheets of water laid on the road, and changed shape
-    // as the camera moved. Now a miss takes the sky in the ray's own direction (the screen's top edge
-    // where that is off the screen), so the reflection is continuous and only the things in it change
-    '  vec4 fq = uProjM * vec4(p + Rv * 4000.0, 1.0); vec2 sk = fq.w > 0.0 ? clamp(fq.xy / fq.w * 0.5 + 0.5, vec2(0.002), vec2(0.998)) : vec2(clamp(vUv.x, 0.002, 0.998), 0.998);',
-    '  vec3 skc = min(texture2D(tScene, sk).rgb, vec3(16.0));',
-    '  float fr0 = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, Nv), 0.0, 1.0), 5.0);',
-    '  if (hit.x < 0.0) { gl_FragColor = vec4(skc, k * mix(0.05, 1.0, fr0) * uSsrK); return; }',
-    // (the film's ripples also bend the reflection sideways, in a pattern fixed in the road, finer
-    // than the tilt above: a wet road's reflections waver at their edges rather than standing straight)
-    '  hit.x += (wxN(wp.xz * vec2(5.3, 2.1)) - 0.5) * 0.012 * uSsrRough * (1.0 - 0.6 * pud);',
-    '  vec2 e = smoothstep(vec2(0.0), vec2(0.07), hit) * smoothstep(vec2(0.0), vec2(0.07), 1.0 - hit);',
-    '  float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, Nv), 0.0, 1.0), 5.0);',
-    // (and smeared down the screen, the longer the further the reflected thing is: the streaks of light
-    // under a car or a lamp on a wet road)
-    // (judge round 2: still a sharp mirror against F1 25's long soft vertical streaks; the smear's
-    // cap and the panel's reach on it doubled)
-    '  float bl = clamp(t * rgh * 0.016, 0.003, 0.12) * min(uSsrRough, 3.0);',
-    '  vec3 rc = vec3(0.0); float ws = 0.0;',
-    '  for (int i = 0; i < 8; i++) { float o = (float(i) - 1.5) / 6.5, wt = 1.0 - 0.6 * abs(o); rc += wt * min(texture2D(tScene, clamp(hit - vec2(0.0, bl * o * 2.0), 0.001, 0.999)).rgb, vec3(16.0)); ws += wt; }',
-    // (near the screen's edges the traced reflection gives way to the sky, not to nothing; and Fresnel
-    // as water has it, 2% looking down: the floor of 30% only ever showed where the rays met something)
-    '  gl_FragColor = vec4(mix(skc, rc / ws, e.x * e.y), k * mix(0.05, 1.0, fr) * uSsrK);',
-    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tVel: { value: null }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
-    uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uWet: { value: 0 }, uFrame: { value: 0 }, uSsrRough: { value: 1 }, uSsrK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() } }));
+    '  vec3 d = vec3(0.0); float sz1 = 1.0;',
+    '  if (conf > 0.0) {',
+    '    vec2 e = smoothstep(vec2(0.0), vec2(0.1), hit) * smoothstep(vec2(0.0), vec2(0.1), 1.0 - hit); conf *= e.x * e.y * (1.0 - smoothstep(200.0, 420.0, t));',
+    '    sz1 = t / (t + w); last = hit;',
+    // (the thing met, over the height this texel stands for; in a puddle over the small lobe of rippled water.
+    // A tap on something well in front of the thing met, the car the camera follows, is left out)
+    '    float sp = uPud > 0.5 ? max(1.0 / float(sz.y), 0.0032 * uSig * (0.4 + 0.6 * uWaterQ.z) * uProj.y * sz1) : 1.5 / float(sz.y), dh = viewW(hit); vec3 L = vec3(0.0); float ws = 0.0;',
+    '    for (int i = 0; i < 7; i++) { float o = float(i) - 3.0; if (uPud < 0.5 && abs(o) > 2.5) continue; vec2 u = clamp(hit + normalize(uAx) * sp * o, vec2(0.001), vec2(0.999)); float g = (1.0 - 0.09 * o * o) * step(0.8 * dh, viewW(u)); L += g * min(texture2D(tScene, u).rgb, vec3(16.0)); ws += g; }',
+    '    if (ws > 0.0) d = conf * (L / ws - E);',
+    '  }',
+    // (the spray, smoke and dust are a layer of their own, js/render3d.js fx.layer, not in the scene yet)
+    '  if (uFxOn > 0.5) { vec4 f = texture2D(tFx, last); float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * (max(f.rgb, vec3(0.0)) - fa * E); }',
+    '  d *= cov * sky * uK;',
+    '  if (!(d.r + d.g + d.b < 1e4 && d.r + d.g + d.b > -1e4)) d = vec3(0.0);',
+    '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
+    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
+    uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
+    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uSky: { value: new THREE.Vector2(0.3, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+  // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. First pass: nine taps down the
+  // streak. Second: five between two of those, and five across, where the lobe is narrower by the sine of the
+  // angle the road is seen at. Out of the second pass the alpha is the slope along the ray alone, and a pixel
+  // that is not road carries its road neighbours' light, for the full-size pixels beside a car's edge.
+  const wetBlurMat = mk([
+    'varying vec2 vUv;', DEPTH, WET_PARS, 'uniform sampler2D tIn; uniform float uSecond;',
+    'void main(){',
+    '  ivec2 sz = textureSize(tIn, 0), ip = ivec2(gl_FragCoord.xy); vec2 fs = vec2(sz);',
+    '  float a0 = texelFetch(tIn, ip, 0).a, size = 0.35;',
+    '  if (a0 > 0.5) size = wUnpack(a0).y;',
+    '  else if (uSecond < 0.5) { gl_FragColor = vec4(0.0); if (viewW(vUv) > 400.0) return; }',
+    '  vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float rise = clamp(-dot(V, uUp), 0.0, 1.0);',
+    '  float sg = 0.042 * uSig * size; vec2 v = uAx * fs * sg * 0.55, h = vec2(uAx.y * uProj.x / uProj.y, -uAx.x * uProj.y / uProj.x) * fs * sg * (1.3 * rise + 0.05) * 0.8;',
+    '  vec4 s = vec4(0.0); float ws = 0.0, sl = 0.0;',
+    '  if (uSecond < 0.5) {',
+    '    for (int i = -4; i <= 4; i++) { float o = float(i); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.15 * o * o); vec2 q = wUnpack(c.a); s += vec4(c.rgb, q.y) * g; sl += q.x * g; ws += g; }',
+    '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, wPack(sl / ws, a0 > 0.5 ? mix(size, s.a / ws, 0.5) : s.a / ws)) : vec4(0.0);',
+    '  } else {',
+    '    h *= max(1.0, 1.0 / max(length(h), 1e-4)); v /= 5.0;',
+    '    if (a0 < 0.5) v *= max(1.0, 1.0 / max(length(v), 1e-4));',
+    '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.32 * o * o); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
+    '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, sl / ws) : vec4(0.0);',
+    '  }',
+    '}'].join('\n'), Object.assign(depthU(), { tIn: { value: null }, uSecond: { value: 0 }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   const wetMixMat = mk([
-    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tSSR; uniform int uDbg;',
-    'void main(){ vec4 c = texture2D(tScene, vUv), r = texture2D(tSSR, vUv); gl_FragColor = uDbg == 1 ? vec4(vec3(r.a * 4.0), c.a) : vec4(mix(c.rgb, r.rgb, clamp(r.a, 0.0, 1.0) * 0.88), c.a); }'].join('\n'),
-    { tScene: { value: null }, tSSR: { value: null }, uDbg: { value: 0 } });
-  const WET = { k: 0, mask: null, mm: 0, line: 1, rain: 0 };
+    'varying vec2 vUv;', WET_PARS, 'uniform vec2 uProj; uniform sampler2D tScene; uniform sampler2D tFilm; uniform sampler2D tPud; uniform int uDbg;',
+    'void main(){',
+    '  vec4 c = texture2D(tScene, vUv); float tag = smoothstep(1.0, 2.2, c.a);',
+    '  c.a = c.a > 1.0 ? clamp(c.a - 4.0, 0.0, 1.0) : c.a;',
+    '  if (tag > 0.0) {',
+    '    vec4 f = texture2D(tFilm, vUv), q = texture2D(tPud, vUv); q.a = clamp(q.a, 0.0, 1.0);',
+    '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float g = 1.0 - clamp(-dot(V, uUp) + f.a, 0.0, 1.0); g = g * g * g * g * g;',
+    // (water: 2% looking down; a rough film never comes to a whole mirror at a glance, its stones shade each other)
+    '    vec3 d = f.rgb * (1.0 - q.a) * (0.03 + 0.6 * g) + q.rgb * (0.02 + 0.93 * g);',
+    '    if (uDbg == 1) c.rgb = max(d, vec3(0.0)); else if (uDbg == 2) c.rgb = max(-d, vec3(0.0)); else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb = max(c.rgb + d * tag, c.rgb * (1.0 - 0.85 * tag));',
+    '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
+    '  gl_FragColor = c;',
+    '}'].join('\n'),
+    { tScene: { value: null }, tFilm: { value: null }, tPud: { value: null }, uDbg: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } });
+  // the passes in order; returns the picture with the reflections in it, or null when they could not be drawn
+  const _wUp = new THREE.Vector3(), _wAx = new THREE.Vector2();
+  function wetPass(src, scene, camera, setDepth, proj, fxOn, w, h) {
+    const env = scene.environment, img = env && env.image;
+    if (!img || !img.height || wetTraceMat.userData.broken || wetBlurMat.userData.broken || wetMixMat.userData.broken) return null;
+    if (!RT.wet) { RT.wetA = target(w >> 1, h >> 2); RT.wetB = target(w >> 1, h >> 2); RT.wetP = target(w >> 1, h >> 1); RT.wet = target(w, h); }
+    const sc = F1.TyreTune && F1.TyreTune.sc, blur = sc && sc.wetBlur != null ? sc.wetBlur : 2.6, str = sc && sc.wetRefl != null ? sc.wetRefl : 1.1, W3 = F1.R3S.U.uWetDark.value;
+    const ve = camera.matrixWorldInverse.elements, up = _wUp.set(ve[4], ve[5], ve[6]), l = Math.hypot(up.x, up.y) || 1, ax = _wAx.set(up.x / l * proj.x * 0.5, up.y / l * proj.y * 0.5);
+    for (const m of [wetTraceMat, wetBlurMat, wetMixMat]) { m.uniforms.uUp.value.copy(up); m.uniforms.uAx.value.copy(ax); m.uniforms.uSig.value = blur; m.uniforms.uProj.value.copy(proj); }
+    const u = wetTraceMat.uniforms, mip = Math.log2(img.height) - 2;
+    setDepth(wetTraceMat); setDepth(wetBlurMat);
+    u.tScene.value = src; u.tFx.value = fxOn ? RT.fx.texture : black; u.uFxOn.value = fxOn; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uK.value = str / 1.1; u.uTime.value = performance.now() / 1000 % 600;
+    u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
+    u.tEnv.value = env; u.uEnvP.value.set(1 / (3 * Math.max(Math.pow(2, mip), 112)), 1 / img.height, mip); u.uEnvI.value = WET.env; u.uSky.value.set(W3.y, W3.z * F1.R3S.WET_SKY);
+    u.uPud.value = 0; pass(wetTraceMat, RT.wetA);
+    if (WET.mm > 0.36) { u.uPud.value = 1; pass(wetTraceMat, RT.wetP); } // (under that no hollow holds standing water)
+    const b = wetBlurMat.uniforms;
+    b.tIn.value = RT.wetA.texture; b.uSecond.value = 0; pass(wetBlurMat, RT.wetB);
+    b.tIn.value = RT.wetB.texture; b.uSecond.value = 1; pass(wetBlurMat, RT.wetA);
+    const x = wetMixMat.uniforms;
+    x.tScene.value = src; x.tFilm.value = RT.wetA.texture; x.tPud.value = WET.mm > 0.36 ? RT.wetP.texture : null; x.uDbg.value = G.__ssrDbg || 0;
+    pass(wetMixMat, RT.wet);
+    return wetTraceMat.userData.broken || wetBlurMat.userData.broken || wetMixMat.userData.broken ? null : RT.wet.texture;
+  }
+  const WET = { k: 0, mask: null, mm: 0, line: 1, rain: 0, env: 1 };
 
   // ---------- bloom ----------
   const preMat = mk([
@@ -1127,18 +1196,10 @@
     const moving = hadPrev && lastCam === camera && view.dt > 0 && !cut;
     let velTex = black;
     if (view.vel && (Q.motion && moving || taa && !cut)) { velocityPass(view.vel, camera); velTex = RT.vel.texture; }
-    // wet road: reflections traced at half size, laid over the scene before TAA smooths them
-    if (WET.k > 0.03 && WET.mask && !ssrMat.userData.broken && !wetMixMat.userData.broken) {
-      if (!RT.ssr) { RT.ssr = target(w >> 1, h >> 1); RT.wet = target(w, h); }
-      const u = ssrMat.uniforms;
-      setDepth(ssrMat);
-      u.tScene.value = src; u.tVel.value = velTex; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWet.value = WET.k; u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uFrame.value = frame % 64; { const sc = F1.TyreTune && F1.TyreTune.sc; u.uSsrRough.value = sc && sc.wetBlur != null ? sc.wetBlur : 2.6; u.uSsrK.value = sc && sc.wetRefl != null ? sc.wetRefl : 1.1; }
-      u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
-      pass(ssrMat, RT.ssr);
-      wetMixMat.uniforms.tScene.value = src; wetMixMat.uniforms.tSSR.value = RT.ssr.texture; wetMixMat.uniforms.uDbg.value = G.__ssrDbg || 0;
-      pass(wetMixMat, RT.wet);
-      if (!ssrMat.userData.broken && !wetMixMat.userData.broken) src = RT.wet.texture;
-    }
+    // wet road: the cars, scenery, lamps and spray in it, added before TAA (wetPass above; it also takes the
+    // road's mark out of the alpha, which the composite reads as the share of direct light)
+    let sunTex = RT.scene.texture;
+    if (WET.k > 0.03 && WET.mask) { const t = wetPass(src, scene, camera, setDepth, proj, fxOn, w, h); if (t) src = sunTex = t; }
     // 2. temporal anti-aliasing
     if (taa) {
       const u = taaMat.uniforms, H0 = RT.taa[hi], H1 = RT.taa[1 - hi];
@@ -1267,7 +1328,7 @@
     u.tAE.value = RT.ae ? RT.ae[aeI].texture : null; u.uAE.value = aeOn;
     setDepth(compMat); u.uAOSize.value.set(RT.ao.width, RT.ao.height);
     u.tFx.value = fxOn ? RT.fx.texture : black; u.uFxOn.value = fxOn;
-    u.tScene.value = src; u.tAO.value = ao; u.tBloom.value = bloom; u.tShaft.value = shaft; u.tSun.value = RT.scene.texture;
+    u.tScene.value = src; u.tAO.value = ao; u.tBloom.value = bloom; u.tShaft.value = shaft; u.tSun.value = sunTex;
     u.uDbg.value = G.__postDbg || 0; u.uInvView.value.copy(camera.matrixWorld);
     // lens rain: only cameras on or behind a car get drops on their lens (not the TV cameras)
     u.uRain.value = Q.lensRain === false ? 0 : (view.lensRain || 0); u.uRainV.value = view.speed || 0;
@@ -1353,11 +1414,11 @@
     (G.__aoProbeOut || (G.__aoProbeOut = [])).push([bad / n, n, sc / n, st / n]);
   }
   // how wet the road is (0..1) and where the road is (see wetMask in js/render3d.js)
-  function setWet(k, mask, mm, line, rain) { WET.k = k; WET.mask = mask || null; WET.mm = mm != null ? mm : k * 2.3; WET.line = line != null ? line : 1; WET.rain = rain || 0; }
+  function setWet(k, mask, mm, line, rain, env) { WET.k = k; WET.env = env != null ? env : 1; WET.mask = mask || null; WET.mm = mm != null ? mm : k * 2.3; WET.line = line != null ? line : 1; WET.rain = rain || 0; }
   // (the F1 25/26 look's values, and the night's share: the warmth is a daylight white balance, so it fades as the
   // floodlights take over, whose own colour the night grade sets)
   const look = [0, 0, 1, 0];
-  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWxWB: (r, g, b) => { compMat.uniforms.uWxWB.value.set(r, g, b); }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]), h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n); }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
+  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => wetTraceMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWxWB: (r, g, b) => { compMat.uniforms.uWxWB.value.set(r, g, b); }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]), h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n); }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);
