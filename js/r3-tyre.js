@@ -578,7 +578,7 @@
         '    tyEg += getHemisphereLightIrradiance(hemisphereLights[0], tyUpV);',
         '#endif',
         '    tyEg = tyEg * uAmbK * uCarSky.x + uSunCol * max(uSunDir.y, 0.0) * tyGv * r3FloodK();',
-        '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM() * uFloodBounce;',
+        '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM();',
         '    tyBnc = uT_bounce * uT_gndAlb * tyEg * 0.5 * (1.0 - tyNw.y) * BRDF_Lambert(diffuseColor.rgb); tyDbgA = vec4(tyGv, tyNw.y * 0.5 + 0.5, dot(tyEg, vec3(0.2126, 0.7152, 0.0722)), 1.0); }',
       ].join('\n'))
       // (after the light's last changes, the tunnel's: under the roof the sky's share is cut and the lamps'

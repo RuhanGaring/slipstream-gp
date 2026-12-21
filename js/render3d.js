@@ -2074,8 +2074,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const glare = new THREE.Points(gg, glareMat);
     // the towers as lights (js/r3-shaders.js uTowerTex): for each 16 m cell over the circuit, its four
-    // nearest towers, head and aim; and how much light a point on the track gets from them, so their
-    // strength can be set to give the floodlights' fill there
+    // nearest towers, head and aim: which way the floodlight map's light comes from
     const towerGrid = (() => {
       const nT = glow.length / 3; if (!nT) return null;
       const cell = 16, gx0 = x0 - 40, gz0 = z0 - 40, gw = Math.ceil((x1 - x0 + 80) / cell), gh = Math.ceil((z1 - z0 + 80) / cell);
@@ -2092,18 +2091,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       const tex = new THREE.DataTexture(data, gw * 8, gh, THREE.RGBAFormat, THREE.FloatType);
       tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
-      // (the mean, over the track, of the sum the shader takes: N up, the same cone)
-      let sum = 0, cnt = 0;
-      const sm = (a, b, x) => { const t = U.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-      for (let q = 0; q < tr.N; q += Math.max(1, Math.round(10 / tr.ds))) {
-        const px = tr.x[q], pz = tr.y[q], py = Tracks.groundAt(tr, px, pz); let s = 0;
-        for (const [, k] of near(px, pz)) {
-          const lx = glow[k * 3] - px, ly = glow[k * 3 + 1] - py, lz = glow[k * 3 + 2] - pz, d2 = Math.max(lx * lx + ly * ly + lz * lz, 36), il = 1 / Math.sqrt(d2);
-          s += Math.max(ly * il, 0) * sm((city ? FLOOD_CONE_TOWN : FLOOD_CONE)[0], (city ? FLOOD_CONE_TOWN : FLOOD_CONE)[1], -(lx * aim[k * 3] + ly * aim[k * 3 + 1] + lz * aim[k * 3 + 2]) * il) / d2;
-        }
-        sum += s; cnt++;
-      }
-      return { tex, grid: new THREE.Vector4(gx0, gz0, cell, gw), norm: cnt && sum > 0 ? cnt / sum : 0 };
+      return { tex, grid: new THREE.Vector4(gx0, gz0, cell, gw) };
     })();
     if (beacon.length) {
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacon, 3));
@@ -2223,12 +2211,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function towerFill(ambI) {
     const S3 = F1.R3S.U;
-    // (the fill comes from the towers themselves, each lighting what faces it and fading with distance;
-    // a share stays even, the light bounced off the track and the run-off. Night tab)
+    // (the floodlight map says how much light falls at each place, so a race started at night and one that runs into
+    // it are lit alike; the towers nearest give the direction, and a share stays even: the light bounced off the
+    // track and the run-off. It used to be the towers' own light alone, and Lucerne's pit straight, where no lamp
+    // stands, went near black in a race started at night. Night tab)
     { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
       S3.uFloodBounce.value = FBt ? bo : 1;
       { const C = state.tr && state.tr.gen2 && state.tr.gen2.city ? FLOOD_CONE_TOWN : FLOOD_CONE; S3.uTowerCone.value.set(C[0], C[1]); }
-      if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * FBt.norm * tk); }
+      if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * tk); }
       else { S3.uTowerI.value.setRGB(0, 0, 0); S3.uTowerGrid.value.w = 0; } }
   }
   function applyTod(race) {
