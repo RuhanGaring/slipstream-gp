@@ -2553,12 +2553,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The photo sky as the backdrop: hazed and its sun side held back on a clear day, as shot under cloud. Chosen again
   // whenever the weather crosses over (render calls it): chosen once when the photo decoded, the loading scene's
   // weather decided it, and a clear race often kept the raw photo (found 2026-12-21: no veil at Varenna, clear, 13:00).
+  // (what the key last put together was made of: render asks every frame, and the same values make the same key)
+  const _skyBgIn = { key: null, m: '', hz: 0, kn: 0, mx: 0, uuid: '' };
   function skyBg() {
     const tex = state.sky, L = state.look || {};
     if (!tex || !state.skyReady || !state.hdr) return;
     const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.25); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
     const city = !!(state.tr && state.tr.gen2 && state.tr.gen2.city), clear = skyHz > 0 && (state.ambOc || 0) < 0.5;
-    const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
+    const m = city ? 'c' : clear ? 'h' : 'r', hz = m === 'h' ? skyHz : 0, kn = m === 'h' ? SV('skyHiKnee', 1.2) : 0, mx = m === 'h' ? SV('skyHiMax', 2.2) : 0, K = _skyBgIn;
+    if (K.key !== null && state.skyBgKey === K.key && scene.background && K.m === m && K.hz === hz && K.kn === kn && K.mx === mx && K.uuid === tex.uuid) return;
+    const key = (m === 'c' ? 'c' : m === 'h' ? 'h' + hz + '|' + kn + '|' + mx : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
+    K.key = key; K.m = m; K.hz = hz; K.kn = kn; K.mx = mx; K.uuid = tex.uuid;
     if (state.skyBgKey === key && scene.background) return;
     state.skyBgKey = key;
     scene.background = city ? paleSky(tex) : clear ? hazeSky(tex, skyHz) : tex;
@@ -11413,6 +11418,7 @@ void main() {
   const FLOOD_SIDE = 0.3;
   const airLight = () => { const E = state.airE || state.lightE || 1, F = Math.min(E, state.floodE || 0); return E - F * (1 - FLOOD_SIDE); };
   const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
+  const _dbSize = new THREE.Vector2(); // (scratch: the drawing buffer's size with the post stack off, read each frame)
   function updateFx(F, dt) {
     if (!F) return;
     if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 2.2), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
@@ -11443,7 +11449,7 @@ void main() {
     fx.smokeN = ns; fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
     if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = true; }
     if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = true; }
-    const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(new THREE.Vector2()).y) * camera.projectionMatrix.elements[5] / 2;
+    const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(_dbSize).y) * camera.projectionMatrix.elements[5] / 2;
     fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
 
     // skid marks: append what the game added since last frame
@@ -11547,6 +11553,7 @@ void main() {
 
   // ---------- cameras ----------
   const C = { yaw: 0, mode: '', look: V(0, 0, 0), tv: null, fov: 60, last: null };
+  const _camA = new THREE.Vector3(), _camB = new THREE.Vector3(); // (scratch for the TV, heli and blimp cameras: no new vector each frame)
   // (free, top, map, heli, blimp, orbit, nose and side are the replay and spectator cameras)
   const MODES = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'tv', 'orbit', 'free', 'top', 'map', 'heli', 'blimp', 'nose', 'side'];
   const CAM_LAG = 0.06; // seconds the camera's road nod runs behind the car
@@ -11591,7 +11598,7 @@ void main() {
     const tx = car.x + Math.cos(car.h) * car.speed * 0.12, tz = car.y + Math.sin(car.h) * car.speed * 0.12;
     const ty0 = carY(car) + 0.7;
     if (snap) C.look.set(tx, ty0, tz);
-    else C.look.lerp(V(tx, ty0, tz), Math.min(1, dt * 6));
+    else C.look.lerp(_camA.set(tx, ty0, tz), Math.min(1, dt * 6));
     camera.lookAt(C.look);
     const dist = camera.position.distanceTo(C.look);
     setFov(U.clamp(2 * Math.atan(9 / dist) * 180 / Math.PI, 3.5, 55), dt, snap);
@@ -11743,9 +11750,9 @@ void main() {
       const dist = (mode === 'heli' ? 42 : 150) / k, ht = (mode === 'heli' ? 24 : 170) / k;
       if (snap) C.yaw = car.h; else C.yaw += U.wrapAngle(car.h - C.yaw) * (1 - Math.exp(-(mode === 'heli' ? 1.6 : 0.4) * dt));
       const cx = Math.cos(C.yaw), cz = Math.sin(C.yaw);
-      const want = V(car.x - cx * dist, g0 + ht, car.y - cz * dist);
+      const want = _camA.set(car.x - cx * dist, g0 + ht, car.y - cz * dist);
       if (snap) camera.position.copy(want); else camera.position.lerp(want, Math.min(1, dt * 2.5));
-      const tl = V(car.x + Math.cos(car.h) * car.speed * 0.3, g0, car.y + Math.sin(car.h) * car.speed * 0.3);
+      const tl = _camB.set(car.x + Math.cos(car.h) * car.speed * 0.3, g0, car.y + Math.sin(car.h) * car.speed * 0.3);
       if (snap) C.look.copy(tl); else C.look.lerp(tl, Math.min(1, dt * 4));
       camera.lookAt(C.look);
       setFov(mode === 'heli' ? 38 : 30, dt, snap);
@@ -12713,12 +12720,14 @@ void main() {
   let ctxLost = false;
   function render(o) {
     if (skyMat) skyMat.uniforms.glow.value = SV('glareSky', 0.6);
+    if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
+    // (the shade's sky colour and the sky's saturation below only feed this frame's draw, so a frame that draws
+    // nothing, while shaders compile, skips them; every frame that draws still sets them first)
     ambTint();
     // (the sky's saturation, F7 Picture lookSky, was matched to EA's F1 25 with every track's saturation at 1.6; the
     // circuit's grade multiplies the sky too, so it is divided back out here: raising satAll (the owner's 2, 2026-12-21)
     // turned a clear sky away from the sun to (b-r)/b 0.53 where F1 25 shows 0.22 to 0.37)
     { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) { u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 2)); P.setWarmK(SAT0 / Math.max(0.2, satOf(state.tr))); } } // (setWarmK: the sun's warmth the same in the finished picture whatever the circuit's saturation, as the sun's colour, sunPhys)
-    if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
     clock += dt;
@@ -12744,7 +12753,12 @@ void main() {
       m.visible = camera.position.distanceTo(bs.center) - bs.radius < GFX.treeDist;
     } else if (state.dens && state.densCulled) for (const m of state.dens) m.visible = !m.userData.impTile;
     if (state.dens) state.densCulled = GFX.treeDist > 0;
-    if (state.impAll) for (const m of state.impAll) { const td = GFX.treeDist > 0; m.visible = m.userData.on && !td; }
+    // (the merged impostors: shown by their own share and the draw distance alone, both set in applyScenery,
+    // which writes the same visibility; so only when the list or the draw distance's on/off changes)
+    if (state.impAll && (state.impAllOf !== state.impAll || state.impAllTd !== GFX.treeDist > 0)) {
+      const td = state.impAllTd = GFX.treeDist > 0; state.impAllOf = state.impAll;
+      for (const m of state.impAll) m.visible = m.userData.on && !td;
+    }
     if (state.dens && state.impTd !== GFX.treeDist > 0) { state.impTd = GFX.treeDist > 0; for (const m of state.dens) if (m.userData.impTile) m.userData.impStand = m.userData.on && !state.impTd; }
     // the forest curtains (r3-trees.js) are a painted wall that reads as forest only from track
     // level: from the TV towers, the heli, the blimp and the other cameras off the cars they show
@@ -12948,7 +12962,9 @@ void main() {
   // picture, or, on Traced, the nearest one traced live from its pose on the suspension.
   // (Matrices are composed here from the cars' local transforms: their world matrices are only
   // brought up to date by the render that follows.)
-  const _gm = new THREE.Matrix4(), _rel = new THREE.Matrix4(), _noRows = [];
+  const _gm = new THREE.Matrix4(), _noRows = [];
+  // (Traced: the one car handed to the live trace, kept: CS.live reads it within the call and keeps only the car)
+  const _liveIt = { key: null, geo: null, rel: new THREE.Matrix4() }, _liveList = [];
   // a car's road patch matrix (the ground under it) in the scene
   function roadOf(m) { const ud = m.userData; m.updateMatrix(); ud.ground.updateMatrix(); return _gm.multiplyMatrices(m.matrix, ud.ground.matrix); }
   function carShade(sel) {
@@ -12956,10 +12972,16 @@ void main() {
     if (!CS || !CS.atlas || !F1.R3Post.Q.on || GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
     const U = CS.U, traced = GFX.carShade === 'traced';
     let rows = _noRows;
-    if (traced) rows = CS.live(sel.slice(0, 1).map(([, car, m]) => {
-      const ud = m.userData; ud.body.updateMatrix(); ud.ground.updateMatrix();
-      return { key: car, geo: ud.body.userData.shadowGeo, rel: _rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix).clone() };
-    }).filter(it => it.geo));
+    if (traced) {
+      _liveList.length = 0;
+      if (sel.length) {
+        const car = sel[0][1], ud = sel[0][2].userData; ud.body.updateMatrix(); ud.ground.updateMatrix();
+        const geo = ud.body.userData.shadowGeo;
+        if (geo) { _liveIt.key = car; _liveIt.geo = geo; _liveIt.rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix); _liveList.push(_liveIt); }
+      }
+      rows = CS.live(_liveList);
+      _liveIt.key = _liveIt.geo = null; _liveList.length = 0; // (no hold on a car of a race gone)
+    }
     for (let i = 0; i < sel.length; i++) {
       const m = sel[i][2];
       U.uShadeInv.value[i].copy(roadOf(m)).invert();
@@ -12992,15 +13014,18 @@ void main() {
     U2.uLampOn.value = on ? 1 : 0;
     if (!on) return;
     const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.84) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 0), HC = 0.55;
-    sel.forEach(([, car], i) => {
+    // (plain loops: no closure or pair array per car each frame)
+    for (let i = 0; i < sel.length; i++) {
+      const car = sel[i][1];
       let a = -1, b = -1, da = 1e18, db = 1e18;
       for (let k = 0; k < n; k++) {
         const d = (P[k * 3] - car.x) ** 2 + (P[k * 3 + 2] - car.y) ** 2;
         if (d < da) { db = da; b = a; da = d; a = k; } else if (d < db) { db = d; b = k; }
       }
-      [[a, da], [b, db]].forEach(([k, d], j) => {
+      for (let j = 0; j < 2; j++) {
+        const k = j ? b : a, d = j ? db : da;
         const o = U2.uLampO.value[i * 2 + j];
-        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); return; }
+        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); continue; }
         _lp.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]).applyMatrix4(U2.uShadeInv.value[i]);
         const h = Math.max(2, _lp.y), s = Math.min(1, HC * len / h);
         let ox = _lp.x * s, oz = _lp.z * s; const ol = Math.hypot(ox, oz), cap = 3.5;
@@ -13008,8 +13033,8 @@ void main() {
         // (the nearer of the two the darker; each fades out by 90 m)
         const fall = 1 - U.smooth((Math.sqrt(d) - 30) / 60);
         o.set(ox, oz, 0, str * (j ? 0.6 : 1) * fall);
-      });
-    });
+      }
+    }
     for (let i = sel.length; i < 8; i++) { U2.uLampO.value[i * 2].w = 0; U2.uLampO.value[i * 2 + 1].w = 0; }
   }
 
