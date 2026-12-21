@@ -321,8 +321,9 @@
     // What a thing of colour L on the screen changes in the reflection of a sky E. The picture's sky is drawn at a level
     // of its own, not the one its probe lights the scene with (in Kestrel's rain 0.22 against 0.5 to 0.85), so L is
     // weighed against the sky as drawn, uVis (the horizon's haze colour): a thing as bright as that sky changes nothing,
-    // a dark treeline takes away its share of what the probe put there and never more, a lamp adds what it has over it
-    'uniform vec3 uVis; vec3 wDiff(vec3 L, vec3 E){ return E * (min(L / uVis, vec3(1.0)) - 1.0) + max(L - uVis, vec3(0.0)); }',
+    // a dark treeline takes away two thirds of its share of what the probe put there (the road's own baked sky shade,
+    // r3-carshade.js bakeRoad, has taken some already), a lamp adds what it has over it
+    'uniform vec3 uVis; uniform vec2 uFog; vec3 wDiff(vec3 L, vec3 E){ return 0.66 * E * (min(L / uVis, vec3(1.0)) - 1.0) + max(L - uVis, vec3(0.0)); }',
     'vec2 toUv(vec3 q){ vec4 c = uProjM * vec4(q, 1.0); return c.xy / c.w * 0.5 + 0.5; }',
     'void main(){',
     '  gl_FragColor = vec4(0.0);',
@@ -338,6 +339,7 @@
     // (the road shader's own max(dips, camber edge), js/render3d.js wetMask), the deepest hollows filling first
     '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)), ww = 1.0 - exp(-wmm / 0.4);',
     '  float wlv = clamp((wmm - 0.35) / 2.05, 0.0, 1.0), wsh = max(1.05 - 0.45 * wlv, 1.25 - 5.45 * wlv);',
+    '  if (uPud > 0.5 && wm.b < wsh - 0.155) return;', // (nowhere near a hollow, whatever the noise below adds)
     '  float pud = wmm > 0.02 ? smoothstep(wsh - 0.04, wsh + 0.08, wm.b + 0.16 * (wxN(wp.xz * 0.11) - 0.5) + 0.07 * (wxN(wp.xz * 0.43) - 0.5)) : 0.0;',
     '  if (uPud > 0.5 && pud < 0.02) return;',
     '  float cov = uPud > 0.5 ? 1.0 : clamp(0.3 * smoothstep(0.1, 0.7, ww) + 0.7 * smoothstep(0.12, 1.1, wmm), 0.0, 1.0);',
@@ -355,16 +357,12 @@
     '    vec2 q = wp.xz * 11.0; float tt = uTime * 1.7; vec2 r2 = vec2(wxN(q + vec2(tt, 3.0)) - wxN(q.yx * 1.3 - vec2(tt, 9.0)), wxN(q.yx + vec2(5.0, tt)) - wxN(q * 1.3 - vec2(17.0, tt)));',
     '    Nr = normalize(N + (uView * vec4(r2.x, 0.0, r2.y, 0.0)).xyz * 0.012 * rip * (0.3 + 0.7 * uWaterQ.z) * uSig); }',
     '  vec3 R = reflect(V, Nr); if (dot(R, N) < 0.01) R = normalize(R + N * (0.012 - dot(R, N)));',
-    // what the material's own probe gives in this direction, at the roughness it uses
-    '  float rgE = uPud > 0.5 ? 0.12 : max(uSky.x, 0.36), sky = uPud > 0.5 ? 1.0 : uSky.y;',
-    '  vec3 Rw = (uInvView * vec4(normalize(mix(R, N, rgE * rgE)), 0.0)).xyz;',
-    '  vec3 E = textureCubeUV(tEnv, Rw, rgE).rgb * uEnvI;',
     // the march: growing steps, the crossing refined, and taken only if the surface there is really met (a ray passing
     // behind a car in front finds the car's depth metres nearer than itself, and goes on)
     // (where the steps fall differs from pixel to pixel, in a pattern fixed on the screen: stepped alike, neighbours
     // all found or all missed a wing or a lamp thinner than a step, in curved bands; the film's two blurs average the
     // pattern away. In a puddle, hardly blurred, the steps are finer instead)
-    '  int n = uPud > 0.5 ? 34 : 22; float gr = uPud > 0.5 ? 1.21 : 1.36;',
+    '  int n = uPud > 0.5 ? 34 : 18; float gr = uPud > 0.5 ? 1.21 : 1.47;',
     '  float t = (0.1 + 0.004 * w) * (uPud > 0.5 ? 1.0 : 1.0 + (gr - 1.0) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))), t0 = 0.0, conf = 0.0, rr = dot(R, N); vec2 hit = vec2(0.5), last = uv0;',
     '  for (int i = 0; i < 34; i++) {',
     '    if (i >= n) break;',
@@ -373,56 +371,62 @@
     '    last = uv; float sw = viewW(uv), df = -q.z - sw;',
     '    if (t * rr > 0.05 && df > 0.01 && df < 0.7 + 0.03 * sw + 1.5 * (t - t0) * (abs(R.z) + 0.1)) {',
     '      float a = t0, b = t;',
-    '      for (int j = 0; j < 6; j++) { float m = 0.5 * (a + b); vec3 qm = p + R * m; if (-qm.z > viewW(toUv(qm))) b = m; else a = m; }',
+    '      for (int j = 0; j < 5; j++) { float m = 0.5 * (a + b); vec3 qm = p + R * m; if (-qm.z > viewW(toUv(qm))) b = m; else a = m; }',
     '      vec3 qh = p + R * b; vec2 hu = toUv(qh); float gap = abs(-qh.z - viewW(hu)), th = 0.25 + 0.012 * -qh.z;',
     '      float c = 1.0 - smoothstep(th, 3.0 * th, gap);',
     '      if (c > 0.0) { hit = hu; t = b; conf = c; break; }',
     '    }',
     '    t0 = t; t = t * gr + 0.1;',
     '  }',
-    '  vec3 d = vec3(0.0); float sz1 = 1.0;',
+    '  vec3 d = vec3(0.0), E = vec3(0.0); float sz1 = 1.0;',
+    '  vec4 fx = uFxOn > 0.5 ? texture2D(tFx, last) : vec4(0.0);',
+    // what the material's own probe gives in this direction, at the roughness it uses
+    '  float rgE = uPud > 0.5 ? 0.12 : max(uSky.x, 0.36), sky = uPud > 0.5 ? 1.0 : uSky.y;',
+    '  if (conf > 0.0 || fx.a > 0.0) E = textureCubeUV(tEnv, (uInvView * vec4(normalize(mix(R, N, rgE * rgE)), 0.0)).xyz, rgE).rgb * uEnvI;',
     '  if (conf > 0.0) {',
     '    vec2 e = smoothstep(vec2(0.0), vec2(0.1), hit) * smoothstep(vec2(0.0), vec2(0.1), 1.0 - hit); conf *= e.x * e.y * (1.0 - smoothstep(200.0, 420.0, t));',
     '    sz1 = t / (t + w); last = hit;',
     // (the thing met, over the height this texel stands for; in a puddle over the small lobe of rippled water.
     // A tap on something well in front of the thing met, the car the camera follows, is left out)
     '    float sp = uPud > 0.5 ? max(1.0 / float(sz.y), 0.007 * uSig * (0.4 + 0.6 * uWaterQ.z) * uProj.y * sz1) : 1.5 / float(sz.y), dh = viewW(hit); vec3 L = vec3(0.0); float ws = 0.0;',
-    '    for (int i = 0; i < 7; i++) { float o = float(i) - 3.0; if (uPud < 0.5 && abs(o) > 2.5) continue; vec2 u = clamp(hit + normalize(uAx) * sp * o, vec2(0.001), vec2(0.999)); float g = (1.0 - 0.09 * o * o) * step(0.8 * dh, viewW(u)); L += g * min(texture2D(tScene, u).rgb, vec3(16.0)); ws += g; }',
+    '    for (int i = 0; i < 7; i++) { float o = float(i) - 3.0; if (uPud < 0.5 && abs(o) > 2.5) continue; vec2 u = clamp(hit + normalize(uAx) * sp * o, vec2(0.001), vec2(0.999)); float g = (1.0 - 0.09 * o * o) * step(0.8 * dh, viewW(u)); L += g * min(texture2D(tScene, u).rgb, vec3(32.0)); ws += g; }',
     '    if (ws > 0.0) d = conf * wDiff(L / ws, E);',
     '  }',
     // (the spray, smoke and dust are a layer of their own, js/render3d.js fx.layer, not in the scene yet)
-    '  if (uFxOn > 0.5) { vec4 f = texture2D(tFx, last); float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * fa * wDiff(max(f.rgb, vec3(0.0)) / max(fa, 0.02), E); }',
+    '  if (fx.a > 0.0) { vec4 f = fx; float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * fa * wDiff(max(f.rgb, vec3(0.0)) / max(fa, 0.02), E); }',
+    // (and through the haze between the road and the eye, as the road's own light comes, js/r3-shaders.js FOG_FRAG)
+    '  { float fk = uFog.y * (wp.y - uInvView[3].y); d *= exp(-uFog.x * exp(-uFog.y * uInvView[3].y) * length(p) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0)); }',
     '  d *= cov * sky * uK;',
     '  if (!(d.r + d.g + d.b < 1e4 && d.r + d.g + d.b > -1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
     '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
-    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uSky: { value: new THREE.Vector2(0.3, 1) }, uVis: { value: new THREE.Vector3(1, 1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
-  // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. First pass: nine taps down the
-  // streak, each a step to the side of the last, so the five across of the second leave no gaps (a tail light
-  // drew five thin streaks fanning out). Second: five between two of those, and five across, where the lobe is narrower by the sine of the
-  // angle the road is seen at. Out of the second pass the alpha is the slope along the ray alone, and a pixel
-  // that is not road carries its road neighbours' light, for the full-size pixels beside a car's edge.
+    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uSky: { value: new THREE.Vector2(0.3, 1) }, uVis: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+  // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
+  // across, then five by five that fill the gaps between those exactly, so a lamp comes out as one even streak and
+  // not as rows of beads. Across, the lobe is narrower by the sine of the angle the road is seen at. Out of the
+  // second pass the alpha is the slope along the ray alone, and a pixel that is not road carries its road
+  // neighbours' light, for the full-size pixels beside a car's edge.
   const wetBlurMat = mk([
     'varying vec2 vUv;', DEPTH, WET_PARS, 'uniform sampler2D tIn; uniform float uSecond;',
     'void main(){',
     '  ivec2 sz = textureSize(tIn, 0), ip = ivec2(gl_FragCoord.xy); vec2 fs = vec2(sz);',
     '  float a0 = texelFetch(tIn, ip, 0).a, size = 0.0;',
     // (the lobe's size from the pixels round it too: a ray that just misses a lamp beside one that finds it would each blur its own way, and a streak came out in beads)
-    '  if (a0 > 0.5) { vec2 z = vec2(wUnpack(a0).y, 1.0); for (int i = 0; i < 4; i++) { float a = texelFetch(tIn, clamp(ip + ivec2((i & 1) * 4 - 2, (i & 2) * 2 - 2), ivec2(0), sz - 1), 0).a; if (a > 0.5) z += vec2(wUnpack(a).y, 1.0); } size = z.x / z.y; }',
+    '  if (a0 > 0.5) { vec2 z = vec2(wUnpack(a0).y, 1.0); if (uSecond < 0.5) for (int i = 0; i < 4; i++) { float a = texelFetch(tIn, clamp(ip + ivec2((i & 1) * 4 - 2, (i & 2) * 2 - 2), ivec2(0), sz - 1), 0).a; if (a > 0.5) z += vec2(wUnpack(a).y, 1.0); } size = z.x / z.y; }',
     '  else if (uSecond < 0.5) { gl_FragColor = vec4(0.0); return; }',
     '  vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float rise = clamp(-dot(V, uUp), 0.0, 1.0);',
-    '  float sg = 0.042 * uSig * size; vec2 v = uAx * fs * sg * 0.55, h = vec2(uAx.y * uProj.x / uProj.y, -uAx.x * uProj.y / uProj.x) * fs * sg * (1.3 * rise + 0.05) * 0.8;',
+    '  float sg = 0.042 * uSig * size; vec2 v = uAx * fs * sg * 0.95, h = vec2(uAx.y * uProj.x / uProj.y, -uAx.x * uProj.y / uProj.x) * fs * sg * (1.3 * rise + 0.05) * 1.1;',
     '  vec4 s = vec4(0.0); float ws = 0.0, sl = 0.0;',
     // (a very bright tap counts for a little less, so one texel of a lamp is no firefly)
     '  if (uSecond < 0.5) {',
-    '    for (int i = -4; i <= 4; i++) { float o = float(i), k = mod(o * 2.0 + 10.0, 5.0) - 2.0; vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * o + h * 0.2 * k + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.15 * o * o) / (1.0 + 0.3 * max(0.0, max(c.r, max(c.g, c.b)))); vec2 q = wUnpack(c.a); s += vec4(c.rgb, q.y) * g; sl += q.x * g; ws += g; }',
-    '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, wPack(sl / ws, a0 > 0.5 ? mix(size, s.a / ws, 0.5) : s.a / ws)) : vec4(0.0);',
+    '    for (int j = -1; j <= 1; j++) for (int i = -2; i <= 2; i++) { float o = float(i), k = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * o + h * k + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.45 * o * o - 0.5 * k * k) / (1.0 + 0.12 * max(0.0, max(c.r, max(c.g, c.b)))); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
+    '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, wPack(sl / ws, size)) : vec4(0.0);',
     '  } else {',
-    '    h *= max(1.0, 1.0 / max(length(h), 1e-4)); v /= 5.0;',
+    '    h /= 5.0; h *= max(1.0, 1.0 / max(length(h), 1e-4)); v /= 5.0;',
     // (not road: the nearest road's light, two texels round, for the full-size pixels beside an edge)
     '    if (a0 < 0.5) { v = vec2(0.0, 1.0); h = vec2(1.0, 0.0); }',
-    '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.32 * o * o) / (1.0 + 0.3 * max(0.0, max(c.r, max(c.g, c.b)))); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
+    '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.06 * (o * o + float(i * i))) / (1.0 + 0.12 * max(0.0, max(c.r, max(c.g, c.b)))); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
     '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, sl / ws) : vec4(0.0);',
     '  }',
     '}'].join('\n'), Object.assign(depthU(), { tIn: { value: null }, uSecond: { value: 0 }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
@@ -432,12 +436,16 @@
     '  vec4 c = texture2D(tScene, vUv); float tag = smoothstep(1.0, 2.2, c.a);',
     '  c.a = c.a > 1.0 ? clamp(c.a - 4.0, 0.0, 1.0) : c.a;',
     '  if (tag > 0.0) {',
-    '    vec4 f = texture2D(tFilm, vUv), q = vec4(0.0); vec2 e = 1.0 / vec2(textureSize(tPud, 0));',
+    // (three taps up the film's rows, each a blend of two, join the last gaps between the lobe's taps)
+    '    vec2 fe = vec2(0.0, 1.0 / float(textureSize(tFilm, 0).y)); vec4 f = (texture2D(tFilm, vUv) + texture2D(tFilm, vUv + fe) + texture2D(tFilm, vUv - fe)) / 3.0, q = vec4(0.0); vec2 e = 1.0 / vec2(textureSize(tPud, 0));',
     '    q = 0.25 * (texture2D(tPud, vUv + e * vec2(0.4, 1.1)) + texture2D(tPud, vUv + e * vec2(1.1, -0.4)) + texture2D(tPud, vUv - e * vec2(0.4, 1.1)) + texture2D(tPud, vUv - e * vec2(1.1, -0.4)));',
     '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float g = 1.0 - clamp(-dot(V, uUp) + f.a, 0.0, 1.0); g = g * g * g * g * g;',
     // (water: 2% looking down; a rough film never comes to a whole mirror at a glance, its stones shade each other)
     '    vec3 d = f.rgb * (1.0 - q.a) * (0.03 + 0.6 * g) + q.rgb * (0.02 + 0.93 * g);',
-    '    if (uDbg == 1) c.rgb = max(d, vec3(0.0)); else if (uDbg == 2) c.rgb = max(-d, vec3(0.0)); else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb = max(c.rgb + d * tag, c.rgb * (1.0 - 0.85 * tag));',
+    '    if (uDbg == 1) c.rgb = max(d, vec3(0.0)); else if (uDbg == 2) c.rgb = max(-d, vec3(0.0)); else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else {',
+    // (light is added in its own colour; what a dark thing takes away dims the road as it stands, whose sheen the
+    // weather and the baked shade have coloured since: taken off channel by channel, a blue sky's share left it brown)
+    '      const vec3 Y = vec3(0.2126, 0.7152, 0.0722); c.rgb = c.rgb * (1.0 - tag * min(dot(max(-d, vec3(0.0)), Y) / max(dot(c.rgb, Y), 1e-4), 0.55)) + max(d, vec3(0.0)) * tag; }',
     '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
     '  gl_FragColor = c;',
     '}'].join('\n'),
@@ -456,7 +464,7 @@
     u.tScene.value = src; u.tFx.value = fxOn ? RT.fx.texture : black; u.uFxOn.value = fxOn; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uK.value = str / 1.1; u.uTime.value = performance.now() / 1000 % 600;
     u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
     u.tEnv.value = env; u.uEnvP.value.set(1 / (3 * Math.max(Math.pow(2, mip), 112)), 1 / img.height, mip); u.uEnvI.value = WET.env; u.uSky.value.set(W3.y, W3.z * F1.R3S.WET_SKY);
-    { const f = F1.R3S.U.uFogCol.value; u.uVis.value.set(Math.max(f.r, 1e-3), Math.max(f.g, 1e-3), Math.max(f.b, 1e-3)); }
+    { const f = F1.R3S.U.uFogCol.value; u.uVis.value.set(Math.max(f.r, 1e-3), Math.max(f.g, 1e-3), Math.max(f.b, 1e-3)); u.uFog.value.set(F1.R3S.U.uFogDensity.value, F1.R3S.U.uFogFalloff.value); }
     u.uPud.value = 0; pass(wetTraceMat, RT.wetA);
     if (WET.mm > 0.36) { u.uPud.value = 1; pass(wetTraceMat, RT.wetP); } // (under that no hollow holds standing water)
     const b = wetBlurMat.uniforms;
