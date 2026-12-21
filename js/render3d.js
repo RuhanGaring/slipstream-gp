@@ -1523,7 +1523,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const dk = Math.max(cov || 0, Math.min(1, k * 1.1)), gk = Math.max(k, 0.55 * (cov || 0));
     state.deckS = (state.deckS || 0) + (dk - (state.deckS || 0)) * a;
     state.ambOc = oc; // (the sky's colour in the shade light fades to grey under cloud: ambTint)
-    sun.intensity = B.sunI * (1 - 0.8 * k) * (1 - 0.88 * oc);
+    // (a clear sky chosen in Race setup over a probe photographed under cloud: Kestrel's probe has a sun
+    // of 0.35 of its sky's light where the clear ones have 2.6 to 11, so 'Sunny' there stayed overcast,
+    // no shadows, no modelling. The sun is raised to a clear day's share, F7 sunClear 2.5, as the cover clears; the clear probes are already over it)
+    const pr = state.hdr && state.hdr.sunE, pSun = pr ? pr[0] * 0.2126 + pr[1] * 0.7152 + pr[2] * 0.0722 : 0;
+    const clr = cov != null && pSun > 0 ? 1 - U.smooth((cov - 0.15) / 0.5) : 0, sunUp = 1 + clr * Math.max(0, SV('sunClear', 2.5) / pSun - 1);
+    sun.intensity = B.sunI * sunUp * (1 - 0.8 * k) * (1 - 0.88 * oc);
     if (state.todOn) { const fp0 = (B.floodKey || 0) * (1 - 0.15 * k), tw = towersOn() ? U.clamp(SV('nightTowers', 0.8), 0, 1) : 0, fp = fp0 * (1 - tw); state.towerKey = fp0 * tw * Math.sin(U.clamp(SV('nightKeyEl', 85), 5, 90) * D2R); todKey(sun.intensity, fp); sun.intensity += fp; }
     // (a harbour town's shade is filled by its pale sky and by the sun thrown back off stucco and
     // paving, warm from below: with the haze's blue-grey and the lake venue's ground it stood blue-black)
@@ -1620,7 +1625,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const SUN_TAB = { key: '', rgb: null }, SUN_E0 = -2, SUN_DE = 0.5, SUN_N = 185;
   // the physical sun colour at elevation e (degrees), luminance 1, in linear sRGB
   function sunPhys(e, out) {
-    const beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5500), sat = SV('sunSat', 1), key = beta + '|' + alpha + '|' + wb + '|' + sat;
+    const beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5500), sat = SV('sunSat', 1), ad = U.clamp(SV('sunAdapt', 0.5), 0, 1), key = beta + '|' + alpha + '|' + wb + '|' + sat + '|' + ad;
     if (SUN_TAB.key !== key) {
       const w = specRGB(l => planck(l, wb)), T = new Float32Array(SUN_N * 3);
       for (let k = 0; k < SUN_N; k++) {
@@ -1628,7 +1633,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const c = specRGB(l => { const um = l / 1000; return planck(l, 5900) * Math.exp(-(0.008735 * Math.pow(um, -4.08) + beta * Math.pow(um, -alpha)) * m); })
           .map((v, i) => Math.max(1e-6, v / w[i]));
         const lum = lumOf(c);
-        for (let i = 0; i < 3; i++) T[k * 3 + i] = Math.max(0, 1 + (c[i] / lum - 1) * sat);
+        // (the camera balances part of a low sun's colour out, as a broadcast camera's and F1 25's do: at 6
+        // degrees the sun's own orange times the grade's saturation turned sunlit asphalt gold and the trees
+        // lemon, frame saturation 0.74 against F1 25's 0.33 at Spa in low sun. Full colour from 25 degrees up,
+        // so a day race is unchanged. F7 Sun colour, sunAdapt)
+        const sk = sat * (1 - ad * (1 - U.smooth((SUN_E0 + k * SUN_DE - 5) / 20)));
+        for (let i = 0; i < 3; i++) T[k * 3 + i] = Math.max(0, 1 + (c[i] / lum - 1) * sk);
         const l2 = lumOf([T[k * 3], T[k * 3 + 1], T[k * 3 + 2]]);
         for (let i = 0; i < 3; i++) T[k * 3 + i] /= l2;
       }
@@ -2161,7 +2171,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : 1) < 0.03);
     // (the auto exposure would bring the darker night straight back up to the day's level: its aim goes
     // down with the night's level too)
-    if (F1.R3Post.lookNight) F1.R3Post.lookNight(nk);
+    // (the grade's sunlight warmth is for a high, near-white sun: a low sun is warm already, and the two
+    // together read orange. It fades out below about 20 degrees, with the night as before)
+    if (F1.R3Post.lookNight) F1.R3Post.lookNight(1 - (1 - nk) * U.smooth((e - 4) / 16));
     if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 0.67)), 1 + nk * (SV('nightAeMax', 2.2) / Math.max(1, F1.R3Post.Q.aeMax) - 1)); // (night's ceiling the panel's own number, whatever the day's)
     state.todBloom = 1 - (1 - SV('nightBloom', 0.12)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
     state.todAO = 1 - (1 - SV('nightAO', 0.55)) * fl * (1 - U.smooth(e / 8)); // (light from many towers: the screen-space occlusion boxed the car's shadow in)
@@ -12197,6 +12209,17 @@ void main() {
     const u = skyMat && skyMat.uniforms, paint = !state.hdr ? 1 : state.todOn && state.tod0 ? U.clamp(state.tod0.alpha || 0, 0, 1) : 0;
     if (state.hdr) _ambSky.copy(probeSkyMean(state.hdr)); else _ambSky.setRGB(1, 1, 1);
     _ambSky.multiplyScalar(1 / Math.max(1e-6, lumC(_ambSky)));
+    // (the camera's white balance under cloud: a probe photographed under a clear sky lights everything with
+    // its blue, so the cloud chosen in Race setup left Varenna's asphalt at blue/red 1.25 and Sierra's and the
+    // town's at 1.15 to 1.2, where Kestrel's own grey probe gives 0.92 and F1 26's overcast Spa 1.02 to 1.13.
+    // A camera balanced for the grey day takes that blue back out, by the cloud's share: F7 ocWB 0.4, Varenna's
+    // overcast asphalt neutral grey; 0.7 turned it beige and the grass lime)
+    if (F1.R3Post.setWxWB) {
+      const w = U.clamp(SV('ocWB', 0.4), 0, 1) * (state.hdr ? state.ambOc || 0 : 0), c = _ambSky;
+      _ambU.setRGB(Math.pow(Math.max(0.05, c.r), -w), Math.pow(Math.max(0.05, c.g), -w), Math.pow(Math.max(0.05, c.b), -w));
+      _ambU.multiplyScalar(1 / Math.max(1e-6, lumC(_ambU)));
+      F1.R3Post.setWxWB(_ambU.r, _ambU.g, _ambU.b);
+    }
     // (the painted sky: its upper part lights the shade most, so the zenith counts for more than the horizon)
     if (u && paint > 0) { _ambP.copy(u.top.value).multiplyScalar(0.65).add(_ambU.copy(u.hor.value).multiplyScalar(0.35)); _ambSky.lerp(_ambP.multiplyScalar(1 / Math.max(1e-6, lumC(_ambP))), paint); }
     // how strongly the sky's colour counts (1 as it is, 0 grey, above 1 more), then how much of it the
