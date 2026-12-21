@@ -10983,6 +10983,9 @@ void main() {
         if (L === 0 && !nearOk.has(c) && c !== focusCar) L = 1;
         const ride = c === focusCar && ONBOARD.has(camMode);
         if (ride) L = 0;
+        // and the far chase camera's car too, however far back it is set (owner's call 2026-12-21: the low-detail
+        // model showed on their own car in third person)
+        else if (c === focusCar && camMode === 'far') L = 0;
         ud.lodL = L;
         // the cockpit interior only close by (or for the car being driven from inside)
         RC.setLod(body, L, dPx2 < 196 || c === hideHelmet, ride || c === hideHelmet ? 0 : Math.max(dt, 0.004));
