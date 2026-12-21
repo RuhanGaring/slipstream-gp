@@ -113,7 +113,6 @@
     uGravelK: { value: 1 },
     // the lawn's broad patches of 50 to 200 m, drier and lusher (lawnTint): 1 on a generated circuit, 0 on the real ones and under G.__aliveOff
     uLawnMacK: { value: 0 },
-    uRoadSky: { value: 3.2 },
     // ceiling on the light the road mirrors (sun and sky together), for a venue whose low sun turned
     // half the road into one white sheet; 50 or more leaves the road as it is
     uRoadGlare: { value: 100 },

@@ -9,7 +9,7 @@
 
   // Per-venue light: sun position (degrees), sky gradient, fog, horizon backdrop.
   const LOOKS = {
-    kestrel: { roadSky: 1.5, sunEl: 40, sunAz: 130, sun: '#fff0dc', sunI: 2.4, top: '#6c8db5', hor: '#d5dde6', bot: '#8f9a86', fog: '#c8d1da', fogN: 420, fogF: 2900, fogK: 0.72, hazeK: 0.58, shaftK: 0.1, skyK: 3.0, expK: 1.25, exag: 4.2, lawnDesat: 0.42, cloud: 0.35, haze: 0.6, exp: 1.3, env: 0.9, bg: 1.5,
+    kestrel: { sunEl: 40, sunAz: 130, sun: '#fff0dc', sunI: 2.4, top: '#6c8db5', hor: '#d5dde6', bot: '#8f9a86', fog: '#c8d1da', fogN: 420, fogF: 2900, fogK: 0.72, hazeK: 0.58, shaftK: 0.1, skyK: 3.0, expK: 1.25, exag: 4.2, lawnDesat: 0.42, cloud: 0.35, haze: 0.6, exp: 1.3, env: 0.9, bg: 1.5,
       ridge: ['#6f7f55', '#55703f', '#42602f'], ridgeH: 90, jag: 5 },
     varenna: { sunEl: 21, sunAz: 235, sun: '#ffcf96', sunI: 3.2, top: '#3f78c0', hor: '#f1d4ab', bot: '#8d8a6a', fog: '#e3d2b6', fogN: 500, fogF: 4800, cloud: 0.32, haze: 1.2, exp: 0.95, env: 0.85,
       ridge: ['#9c9a7a', '#6f7a52', '#515f3c'], ridgeH: 110, jag: 7 },
@@ -31,7 +31,7 @@
     // (hazeK, fogSun, shaftK: into the low sun the haze, its sun lobe and the shafts buried the frame in
     // white, and the far ground ended in a band paler than the sky; roadGlare: and the road was one
     // sheet of glare as bright as the sky)
-    lonestar: { hazeK: 0.42, fogSun: 0.04, shaftK: 0.12, roadSky: 3.5, roadGlare: 0.25, sunEl: 16, sunAz: 240, sun: '#ffcf96', sunI: 3.0, top: '#4a7cc0', hor: '#efd8b6', bot: '#a08a64', fog: '#e2cfae', fogN: 600, fogF: 6000, cloud: 0.2, haze: 1.2, exp: 1.0, env: 0.85,
+    lonestar: { hazeK: 0.42, fogSun: 0.04, shaftK: 0.12, roadGlare: 0.25, sunEl: 16, sunAz: 240, sun: '#ffcf96', sunI: 3.0, top: '#4a7cc0', hor: '#efd8b6', bot: '#a08a64', fog: '#e2cfae', fogN: 600, fogF: 6000, cloud: 0.2, haze: 1.2, exp: 1.0, env: 0.85,
       ridge: ['#b3a07c', '#9a8a68', '#7f7258'], ridgeH: 45, jag: 3 },
   };
 
@@ -462,10 +462,15 @@
     // shadow on the road does in EA's F1 25 (b* -6 to -9 against b* +8 beside it). Greyed in shade too, it
     // stood neutral grey under the car while the stands' shade beside it was blue. 2026-12-19)
     // uRoadGlare rolls the mirrored sun and sky off to a ceiling where a look asks for it)
+    // (the road took 3.2 times the sky's light every other surface takes, from before the light table: measured as
+    // reflectance against grey cards (E:/f1/env/look/it/g2_alb.js), Sierra's road was 0.18 in sun and 0.29 under
+    // cloud, Varenna's 0.16 and 0.25, against their own tone of 0.134 and 0.114 and the grass's 0.19 to 0.25, so under
+    // any soft light the road went paler than the grass. It takes the sky as everything else does now, and reads its
+    // tone in every light: 0.13 to 0.15 and 0.10 to 0.13. Judge round 5, 2026-12-22)
     if (ph) {
       const m = MATS.asphalt, prev = m.userData.patchExtra || null;
       m.userData.patchKey = (m.userData.patchKey || '') + '_neut';
-      m.userData.patchExtra = sh => { if (prev) prev(sh); sh.uniforms.uRoadSky = F1.R3S.U.uRoadSky; sh.fragmentShader = 'uniform float uRoadSky; uniform float uRoadGlare;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= uRoadSky;\n  if (uRoadGlare < 50.0) { vec3 rgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float rgL = max(rgS.r, max(rgS.g, rgS.b)), rgK = uRoadGlare * (1.0 - exp(-rgL / uRoadGlare)) / max(rgL, 1e-4); reflectedLight.directSpecular *= rgK; reflectedLight.indirectSpecular *= rgK; }').replace('#include <opaque_fragment>', 'outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, mix(0.5, 1.0, 1.0 - r3Lit));\n#include <opaque_fragment>'); if (!sh.fragmentShader.includes('float r3Lit')) sh.fragmentShader = 'const float r3Lit = 1.0;\n' + sh.fragmentShader; };
+      m.userData.patchExtra = sh => { if (prev) prev(sh); sh.fragmentShader = 'uniform float uRoadGlare;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  if (uRoadGlare < 50.0) { vec3 rgS = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float rgL = max(rgS.r, max(rgS.g, rgS.b)), rgK = uRoadGlare * (1.0 - exp(-rgL / uRoadGlare)) / max(rgL, 1e-4); reflectedLight.directSpecular *= rgK; reflectedLight.indirectSpecular *= rgK; }').replace('#include <opaque_fragment>', 'outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, mix(0.5, 1.0, 1.0 - r3Lit));\n#include <opaque_fragment>'); if (!sh.fragmentShader.includes('float r3Lit')) sh.fragmentShader = 'const float r3Lit = 1.0;\n' + sh.fragmentShader; };
     }
     // (the road's 2 m photo tile read through two shifted copies over a slow noise, F1.R3S.noTile: one
     // tile repeated down a straight showed its stones as a pattern; the run-off paint, pit lane and
@@ -1380,7 +1385,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     sun.intensity = sunUnits(state.sunEl, 0);
     scene.environment = envRT.texture;
     S3.uSunDir.value.copy(state.sunDir); S3.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
-    S3.uRoadSky.value = L.roadSky || 3.2; S3.uRoadGlare.value = state.roadGlare0 = L.roadGlare || SV('roadGlare', 0.3); // (judge round 2: the far road into a 15:30 sun at three times the near road, warm: the sheen the owner ruled out, rolled off on every circuit as on Lonestar)
+    S3.uRoadGlare.value = state.roadGlare0 = L.roadGlare || SV('roadGlare', 0.3); // (judge round 2: the far road into a 15:30 sun at three times the near road, warm: the sheen the owner ruled out, rolled off on every circuit as on Lonestar)
     roadEnvK();
     state.sky = T.has('sky_' + T.skyOf(id)) ? T.photo('sky_' + T.skyOf(id), 1) : null;
     state.skyReady = false;
