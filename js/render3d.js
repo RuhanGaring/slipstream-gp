@@ -2726,6 +2726,28 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (state.envMats) for (const [mt, e0] of state.envMats) mt.envMapIntensity = e0;
     state.envMats = null; state.tunApplied = 0;
   }
+  // What a circuit sets on the materials every circuit shares: where its tyre marks lie, how patched its road is and
+  // its gravel's stone. Set each time a circuit is shown: until 2026-12-22 the build set them, and a circuit kept
+  // ready came back with the marks and the stone of the one built last
+  function circuitSurfaces(tr) {
+    const M = MATS;
+    markZones(tr);
+    // the trap's stone is the region's own (2026-12-12 judges: every circuit had the same flat trap):
+    // Monza's pale limestone, Silverstone's and Spa's grey-brown river gravel, COTA's and Barcelona's
+    // warm tan, Suzuka's grey; a generated circuit takes its look's
+    const GT = { kestrel: '#cbc5bd', varenna: '#e2ddd4', hakone: '#c3bfb9', nordwald: '#bebbb6', sierra: '#e0cdb2', bahia: '#d8c4ae', lonestar: '#e0ceb0', ileverte: '#c7c3bc', rimal: '#e3d5bf' }; // (near neutral: the picture's saturation, 1.6, warms any tint to yellow)
+    // (2026-12-18, alive judges R3: the generated circuits' gravel read as one flat fill, the desert's as
+    // the desert. Their stone a shade darker and greyer than the ground round it, as a washed river
+    // gravel is beside turf or sand: the desert's a cool grey-brown under the warm sand. The real
+    // circuits keep theirs, and G.__aliveOff the old table)
+    const GT2 = { kestrel: '#b4aea6', hakone: '#aeaaa3', sierra: '#c3b7a6', varenna: '#c6c0b6', rimal: '#9c958c', lonestar: '#c4b6a0', bahia: '#bdae9c' };
+    const gen = !G.__aliveOff && !tr.def.real;
+    F1.R3S.U.uGravelK.value = G.__aliveOff ? 0 : 1;
+    if (M.gravel.color && M.gravel.map) { M.gravel.color.set((gen && GT2[tr.def.look]) || GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
+    // (the stones spilt over the trap's edges, spillTex, darkened with it)
+    { const g2 = gen && GT2[tr.def.look] ? col(GT2[tr.def.look]) : null, g1 = col(GT[tr.def.look] || '#d8cdc2'); M.gravel.userData.spillK = g2 ? g2.setRGB(g2.r / g1.r, g2.g / g1.g, g2.b / g1.b) : null; }
+    if (M.spill) { M.spill.color.setRGB(1, 1, 1); if (M.gravel.userData.spillK) M.spill.color.copy(M.gravel.userData.spillK); }
+  }
   function* setTrackG(tr, W2) {
     materials();
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
@@ -2758,6 +2780,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (T) { if (!built.tunMask) built.tunMask = tunMask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
       F1.R3S.setTun(!!T); }
     state.tr = tr; state.root = built.root; rigScenery(built.root); state.gantry = built.gantry; state.water = built.water; state.tvCams = built.tvCams; state.grass = built.grass; state.wheel = built.wheel || null;
+    circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (built.turf) { F1.R3S.U.uTurf.value = built.turf.tex; F1.R3S.U.uTurfB.value.copy(built.turf.b); }
     if (built.grass && built.grass.userData.parts) { const gu = built.grass.userData.parts[0].material.userData.grass; F1.R3S.U.uGrassMask.value = gu.uGMask.value; F1.R3S.U.uGrassMaskB.value.copy(gu.uGMaskB.value); }
@@ -3373,20 +3396,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           else ribbon(ta, tr, 0, N, fa, fb, -0.025 - townSink, 10);
         }
       }
-      // the trap's stone is the region's own (2026-12-12 judges: every circuit had the same flat trap):
-      // Monza's pale limestone, Silverstone's and Spa's grey-brown river gravel, COTA's and Barcelona's
-      // warm tan, Suzuka's grey; a generated circuit takes its look's
-      { const GT = { kestrel: '#cbc5bd', varenna: '#e2ddd4', hakone: '#c3bfb9', nordwald: '#bebbb6', sierra: '#e0cdb2', bahia: '#d8c4ae', lonestar: '#e0ceb0', ileverte: '#c7c3bc', rimal: '#e3d5bf' }; // (near neutral: the picture's saturation, 1.6, warms any tint to yellow)
-        // (2026-12-18, alive judges R3: the generated circuits' gravel read as one flat fill, the desert's as
-        // the desert. Their stone a shade darker and greyer than the ground round it, as a washed river
-        // gravel is beside turf or sand: the desert's a cool grey-brown under the warm sand. The real
-        // circuits keep theirs, and G.__aliveOff the old table)
-        const GT2 = { kestrel: '#b4aea6', hakone: '#aeaaa3', sierra: '#c3b7a6', varenna: '#c6c0b6', rimal: '#9c958c', lonestar: '#c4b6a0', bahia: '#bdae9c' };
-        const gen = !G.__aliveOff && !tr.def.real;
-        F1.R3S.U.uGravelK.value = G.__aliveOff ? 0 : 1;
-        if (M.gravel.color && M.gravel.map) { M.gravel.color.set((gen && GT2[tr.def.look]) || GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
-        // (the stones spilt over the trap's edges, spillTex, darkened with it)
-        { const g2 = gen && GT2[tr.def.look] ? col(GT2[tr.def.look]) : null, g1 = col(GT[tr.def.look] || '#d8cdc2'); M.gravel.userData.spillK = g2 ? g2.setRGB(g2.r / g1.r, g2.g / g1.g, g2.b / g1.b) : null; } }
       add((yield* gtkGeo(gr)), M.gravel);
       // worn verges: a strip of sandy soil and thinned turf where the grass meets the track or
       // the run-off, 0.25 to 0.8 m wide and broken up toward the grass (a decal over the lawn)
@@ -3451,7 +3460,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (sp.k) {
           if (!M.spill) { M.spill = std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); M.spill.userData.wetK = [0.8, 0.5]; M.spill.userData.maskK = 0.3; M.spill.name = 'spill'; } // (no grass blades over it: js/r3-grass.js surfaceMask)
-          M.spill.color.setRGB(1, 1, 1); if (M.gravel.userData.spillK) M.spill.color.copy(M.gravel.userData.spillK);
           add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
       }
@@ -3496,7 +3504,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         ag.setAttribute('trk', new THREE.Float32BufferAttribute(trk, 4));
       }
-      markZones(tr);
       add(ag, M.asphalt);
       // The pit lane: the track's own asphalt (its rubbered line kept off it), so that where they meet
       // there is no seam of another colour. Where it leaves the track and where it rejoins, its outer
@@ -10556,7 +10563,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     };
     hz.uE.value.flipY = false;
     S3.uFarTex.value = crownTex();
-    state.mtnU = hz;
+    state.mtnU = root.userData.mtnU = hz;
     const m = new THREE.ShaderMaterial({
       uniforms: hz,
       vertexShader: `#include <common>
