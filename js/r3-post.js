@@ -23,7 +23,7 @@
   const F1 = G.F1;
 
   let R = null, W = 2, H = 2;
-  const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 3.2, aeSpeed: 1.2, aeCenter: 0.6, aeSky: 0.35, aeSun: 1,
+  const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 3.2, aeSpeed: 1.2, aeCenter: 0.6, aeSky: 0.35, aeSun: 1, aeNear: 4, aeSkyKey: 1,
     // The camera (Settings: lens distortion, glare and lens flare, halation, sensor noise; the F7 panel's
     // Picture tab holds the amounts, keys cam*): what a real camera does to the light on its way to the picture.
     lensDist: true, flare: true, halation: true,
@@ -67,6 +67,8 @@
     for (let i = 0; i < n; i++) { gh.set(t.g[i], i * 4); gc.set(t.c[i].map(v => v * K), i * 3); gs.set(t.s[i], i * 2); }
     return (FL[k] = { gh, gc, gs, n, blades: t.blades, round: t.round });
   }
+  // (cameras on the car, whose meter leaves out the car itself: aeNear, the auto exposure pass)
+  const ONBOARD_AE = ['cockpit', 'helmet', 'tcam', 'nose', 'side'];
   const camOf = m => ['cockpit', 'helmet', 'tcam', 'nose', 'side'].includes(m) ? CAMS.onboard : m === 'chase' || m === 'far' ? CAMS.chase : m === 'orbit' || m === 'free' ? CAMS.drone : CAMS.broadcast;
   // the colour matrix between sRGB (linear) and a camera's raw colours (Brooks et al.: an xyz2cam matrix
   // of a real camera times sRGB to XYZ, rows normalised so white stays white), its inverse, and the
@@ -577,9 +579,9 @@
   // down toward the circuit's own exposure, by how much of the sun shows.)
   let aeNightK = 1, aeNightMax = 1; // (night: the floodlit circuit's brightness the exposure aims for, as a share of the day's; js/render3d.js)
   const aeMat = mk([
-    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE;',
+    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE; uniform float uNear; uniform float uSkyKey;', DEPTH,
     'void main() {',
-    '  float sum = 0.0, wsum = 0.0;',
+    '  float sum = 0.0, wsum = 0.0, sumF = 0.0, wsumF = 0.0, sumS = 0.0, sqS = 0.0, nS = 0.0;',
     '  for (int j = 0; j < 9; j++) for (int i = 0; i < 16; i++) {',
     '    vec2 uv = (vec2(float(i), float(j)) + 0.5) / vec2(16.0, 9.0);',
     '    vec2 d = (uv - 0.5) * vec2(1.0, 0.7);',
@@ -587,13 +589,28 @@
     '    vec3 c = texture2D(tScene, uv).rgb;',
     '    float l = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 8.0);',
     '    sum += w * log2(l + 0.002); wsum += w;',
+    '    if (uNear > 0.0 || uSkyKey > 0.0) { float dz = texture2D(tDepth, uv).x, vw = viewW(uv);',
+    '      if (uNear > 0.0 && vw > uNear) { sumF += w * log2(l + 0.002); wsumF += w; }',
+    '      if (uLogFar < 0.0 ? dz < 1e-7 : dz > 0.9999999) { float ls = log2(l + 0.002); sumS += ls; sqS += ls * ls; nS += 1.0; } }',
     '  }',
+    // (uNear: on the car's own cameras the meter leaves out what is within uNear metres, the car
+    // itself, the halo, the wheel and the hands, and measures the circuit; a frame that is nearly all
+    // car falls back to every sample)
+    '  if (uNear > 0.0 && wsumF > 0.02 * wsum) { sum = sumF; wsum = wsumF; }',
     '  float avg = exp2(sum / wsum) * uBase;',
     '  float sv = uSunAE > 0.0 ? texture2D(tSunV, vec2(0.5)).r * uSunAE : 0.0;',
     '  float k = clamp(uKey / max(avg, 1e-4), uMin, max(uMin, mix(uMax, 1.0, sv)));',
+    // (uSkyKey, the car's own cameras: a small window between halo, mirrors and tree crowns metered
+    // to the circuit's mid grey came out half again brighter than the T-cam at the same spot and the
+    // sky burnt to white, 15-40% of the top of the frame; F1 25's cockpit keeps its sky blue, under
+    // 1% clipped. So the exposure there is held to what keeps the bright end of the sky (the log
+    // mean plus one spread: a clear sky's pale horizon; an overcast sky, even, is barely held back)
+    // at uSkyKey)
+    '  if (uSkyKey > 0.0 && nS >= 3.0) { float mS = sumS / nS, sdS = sqrt(max(sqS / nS - mS * mS, 0.0));',
+    '    k = max(uMin, min(k, uSkyKey / max(exp2(mS + sdS) * uBase, 1e-4))); }',
     '  float prev = max(texture2D(tPrev, vec2(0.5)).r, 0.05);',
     '  gl_FragColor = vec4(exp2(mix(log2(prev), log2(k), uRate)), avg, k, 1.0);',
-    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 }, tSunV: { value: null }, uSunAE: { value: 0 } });
+    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 }, tSunV: { value: null }, uSunAE: { value: 0 }, uNear: { value: 0 }, uSkyKey: { value: 0 }, tDepth: { value: null }, uLogFar: { value: 1 }, uProj: { value: new THREE.Vector2(1, 1) } });
   // the tone curves (AgX and ACES) and the sRGB encoding, shared with the team select showroom (js/r3-showroom.js)
   const TONE = [
     'const mat3 SRGB_2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));',
@@ -1218,6 +1235,7 @@
       const a = aeMat.uniforms, speed = Q.aeSnap ? 1 : view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0; // (aeSnap: a still-frame tool, E:/f1/env/studio, settles the meter at once on a paused race)
       a.tScene.value = src; a.tPrev.value = RT.ae[aeI].texture; a.uKey.value = Q.aeKey * aeNightK; a.uMin.value = Q.aeMin * aeNightK; a.uMax.value = Math.max(Q.aeMax * aeNightMax, Q.aeMin * aeNightK);
       a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter; a.uSkyW.value = Q.aeSky; a.tSunV.value = RT.sunv ? RT.sunv.texture : null; a.uSunAE.value = RT.sunv ? sunOn * Q.aeSun : 0;
+      const onb = ONBOARD_AE.includes(view.mode); a.uNear.value = onb ? Q.aeNear : 0; a.uSkyKey.value = onb ? Q.aeSkyKey : 0; setDepth(aeMat);
       pass(aeMat, RT.ae[1 - aeI]); aeI = 1 - aeI; aeOn = Math.min(1, Q.autoExp);
     }
     // 6. composite to the canvas
