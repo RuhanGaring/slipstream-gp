@@ -2710,7 +2710,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    if (!built) built = yield* buildTrackG(tr, W2);
+    // (built on Low, without its crowds and people: built again once the graphics are turned up, not taken as it is)
+    if (built && built.lite && !GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
     if (state.root) scene.remove(state.root);
@@ -2722,7 +2724,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the circuit's traced sky shade on the road, made once per built circuit (not on the
     // phone presets, which have no post-processing and little time to spare while loading)
     yield 'setTrack bake';
-    if (built.roadSky === undefined) built.roadSky = F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false ? (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) : null;
+    if (!built.roadSky && F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
@@ -11017,6 +11019,7 @@ void main() {
     if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
     scene.remove(o); for (const q of o.userData.velParts) velScene.remove(q); live.delete(car); freeCar(o);
   }
+  let carsHeld = false; // (a paused frame: the wheels stand still with the cars, as their blur already did)
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
@@ -11076,7 +11079,7 @@ void main() {
       for (let k = 0, WS = bu.wheels; k < WS.length; k++) {
         const w = WS[k], pw = PW && PW[k], wd = w.userData;
         // each wheel turns at its own speed: lockups stop it, wheelspin races it
-        wd.ang = (wd.ang || 0) + (pw && pw.omega != null ? pw.omega : (c.u != null ? c.u : c.speed || 0) / 0.36) * dt;
+        wd.ang = (wd.ang || 0) + (pw && pw.omega != null ? pw.omega : (c.u != null ? c.u : c.speed || 0) / 0.36) * (carsHeld ? 0 : dt);
         wd.spin.rotation.z = -wd.ang;
         if (wd.front) w.rotation.y = -(c.steer || 0);
         // suspension travel
@@ -11208,7 +11211,7 @@ void main() {
     return p;
   }
   function initFx() {
-    fx.smoke = pointsLayer(1000, false); fx.sparks = pointsLayer(600, true);
+    fx.smoke = pointsLayer(1500, false); fx.sparks = pointsLayer(600, true);
     scene.add(fx.smoke, fx.sparks);
     const n = 9000;
     const g = new THREE.BufferGeometry();
@@ -11261,7 +11264,7 @@ void main() {
     let ns = 0, nk = 0;
     for (const p of F.parts) {
       const f = Math.min(1, p.t / p.life); // (a particle can outlive its life by a step before it is removed)
-      if (p.kind === 0 && ns < 1000) {
+      if (p.kind === 0 && ns < 1500) {
         const r = U.lerp(p.r0, p.r1, Math.sqrt(f));
         sm.position.setXYZ(ns, p.x, (p.z || 0) + 0.25 + r * 0.45 + f * (p.up || 1.4), p.y);
         // grass and gravel dust is fine, low and brownish; tyre smoke is denser and grey. Spray (p.up
@@ -12092,7 +12095,8 @@ void main() {
       const a = p.array, L = a.length, q = o.position; // (not matrixWorld: it may not be updated yet)
       h = (h * 31 + Math.round((a[0] + a[L >> 1] + a[L - 1]) * 8 + (q.x + q.y * 3 + q.z * 7) * 4)) | 0;
       const m = Array.isArray(o.material) ? o.material[0] : o.material;
-      if (m && m.color) h = (h * 31 + m.color.getHex()) | 0;
+      const mc = m && (m.userData.col0 || m.color); // (its own colour, not the one a night has darkened)
+      if (mc && mc.getHex) h = (h * 31 + mc.getHex()) | 0;
     });
     return (root.userData.__sig = n + '.' + v + '.' + (h >>> 0).toString(36));
   }
@@ -12565,6 +12569,7 @@ void main() {
     // the halo from the driver's seat: shown or hidden (Settings > Display > Halo; an old save's 'clear',
     // see-through, taken out 2026-12-13, hides it)
     F1.R3S.U.uHalo.value.x = (o.mode === 'cockpit' || o.mode === 'helmet') && o.focus && (o.halo === 'off' || o.halo === 'clear') ? 2 : 0;
+    carsHeld = o.dt === 0;
     updateCars(o.cars || [], dt, o.mode === 'cockpit' ? o.focus : null, o.mode === 'tcam' ? o.focus : null); // (the T-cam sees the wheel buzz and the hands shake too, the helmet stays shown)
     if (F1.R3Crew) F1.R3Crew.update(o.cars || [], dt);
     updateHeli(o, dt);

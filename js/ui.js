@@ -1413,7 +1413,7 @@
     ['carShade', 'Car shade', 'The shade under the cars. Traced works it out live from the car\u2019s shape; Baked uses the same trace made once while loading', ['traced', 'baked', 'boxes'], v => v.toUpperCase()],
     ['liveRefl', 'Live reflections', 'The cars reflect the scenery round them, tunnels and buildings included, every frame. Fine uses a more detailed copy of the scenery', [0, 1, 2], v => (v ? (v >= 2 ? 'FINE' : 'ON') : 'OFF')],
     ['aoSamples', 'Occlusion quality', 'Samples per pixel', [6, 8, 10, 16, 24], v => v + ' SAMPLES'],
-    ['aoStrength', 'Occlusion strength', '', [0.5, 0.7, 0.85, 1, 1.2], pctF],
+    ['aoStrength', 'Occlusion strength', 'Of the F7 panel\'s value', [0.5, 0.7, 0.85, 1, 1.2], pctF],
     ['POST-PROCESSING'],
     ['post', 'Post-processing', 'HDR pipeline. Off is fastest and turns off everything below', [true, false], onOffF],
     ['bloom', 'Bloom', 'Glow from bright highlights', [true, false], onOffF],
