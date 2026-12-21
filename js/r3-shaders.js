@@ -62,7 +62,7 @@
     uLiftK: { value: 1 }, uLiftF: { value: 0 }, // (a surface's own light lift, such as the leaves' inside a crown: the sky's share, and the floodlights' where they reach)
     uSunCol: { value: new THREE.Color(1, 1, 1) },
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
-    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, // (how much of a car's own shade and of the road's occlusion on it shows)
+    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
     uAmbK: { value: 1.4 }, uAmbAdd: { value: 0 }, // (the shade light's strength and a lift, SCENE below)
     uAmbTint: { value: new THREE.Color(1, 1, 1) }, // (the shade light's colour: the sky's, js/render3d.js ambTint)
@@ -491,7 +491,7 @@
       // sits at the car's ground, or at the wheel centre for tyres, hence ao.lift)
       // (plus the car's own shade, traced once per model: aSky, js/r3-carshade.js; 1 where a mesh has none)
       sh.vertexShader = 'varying float vAOh; attribute float aSky; varying float vSky; uniform float uAOLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSky = aSky;\n  vAOh = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y + uAOLift;');
-      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
+      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform vec2 uCarAmb;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
         '#include <aomap_fragment>',
         '  {',
         '    float aoUp = dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
@@ -502,6 +502,11 @@
         // comes from one direction, more often a hidden one where the surface is shut in)
         '    float sk = mix(1.0, clamp(vSky, 0.0, 1.0), uCarSelfK);',
         '    reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= sk * sqrt(sk);',
+        // (judge round 3: shaded tyres and the underbody went navy, B/R 1.9 against F1 25's 1.0 to 1.4, and
+        // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
+        // gets in shade keeps only part of the sky's blue (uCarAmb.x) and is stronger (uCarAmb.y): the
+        // road and the car's own paint bounce a neutral light into it that the sky probe does not hold)
+        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * uCarAmb.y;',
         '  }'].join('\n'));
     }
     if (mac) {
@@ -1162,7 +1167,10 @@
         '#include <color_fragment>',
         '  vec2 asW = vFogWorld.xz; float asPx = max(length(fwidth(asW)), 1e-5);',
         '  float asM = wNoise(asW * 0.25) * 0.55 + wNoise(asW * 0.9 + 3.0) * 0.45;',
-        '  vec3 asC = mix(vec3(0.022, 0.062, 0.03), vec3(0.042, 0.11, 0.048), asM);',
+        // (judge round 3: the strip read near black in the chase view, 1/12 of the sunlit grass beside it,
+        // a hard-edged band nothing cast. Its green was 0.022 to 0.11, darker than any lawn; artificial
+        // turf is about as light as grass, a little bluer. Twice as light, a touch less saturated)
+        '  vec3 asC = mix(vec3(0.052, 0.112, 0.06), vec3(0.09, 0.2, 0.1), asM);',
         // the blades: fine bright and dark flecks, finer still close up
         '  float asB = wNoise(asW * 180.0) * 0.55 + wNoise(asW * 520.0 + 7.0) * 0.45;',
         '  float asL = wNoise(vec2(vMapUv.y * 2.0 * 220.0, vMapUv.x * 4.0 * 30.0)) * 0.6 + wNoise(vec2(vMapUv.y * 2.0 * 610.0, vMapUv.x * 4.0 * 70.0) + 9.0) * 0.4;',

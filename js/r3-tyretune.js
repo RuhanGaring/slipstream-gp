@@ -36,11 +36,11 @@
     { group: 'Night: exposure', key: 'nightLv', label: 'Overall brightness (what the camera exposes for, x)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 0.24, sun: true },
     { group: 'Night: exposure', key: 'nightAeMax', label: 'Auto exposure: most it opens up (x)', type: 'f', min: 0.5, max: 6, step: 0.05, def: 2.2, sun: true },
     { group: 'Night: exposure', key: 'nightCity', label: 'Harbour town street lamps (x of circuit floodlights)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 0.84, sun: true },
-    { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 5.5, sun: true },
-    { group: 'Night: floodlights', key: 'duskFlood', label: 'Floodlights in twilight: share of their night strength', type: 'f', min: 0, max: 1, step: 0.01, def: 0.7, sun: true },
+    { group: 'Night: floodlights', key: 'nightFlood', label: 'Floodlight strength on the circuit (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 12, sun: true },
+    { group: 'Night: floodlights', key: 'duskFlood', label: 'Floodlights in twilight: share of their night strength', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, sun: true },
     { group: 'Night: floodlights', key: 'nightKey', label: 'Overhead share (direct light from above; the rest is fill)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
     { group: 'Night: floodlights', key: 'nightKeyEl', label: 'Overhead light height (deg)', type: 'f', min: 20, max: 90, step: 1, def: 85, sun: true },
-    { group: 'Night: floodlights', key: 'nightBounce', label: 'Even fill (bounced light; the rest comes from the towers themselves)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
+    { group: 'Night: floodlights', key: 'nightBounce', label: 'Even fill (bounced light; the rest comes from the towers themselves)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
     { group: 'Night: floodlights', key: 'nightTowerFill', label: 'Light from each tower (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightFill', label: 'Fill from many towers (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightShadow', label: 'Full shadow maps from the overhead light (1 on: slower)', type: 'f', min: 0, max: 1, step: 1, def: 0, sun: true },
@@ -54,12 +54,12 @@
     { group: 'Night: floodlights', key: 'nightShadowLen', label: 'Cars: those footprint shadows\u2019 length (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0, sun: true },
     { group: 'Night: floodlights', key: 'nightSoft', label: 'Shadow softness when on (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightReflLamps', label: 'Floodlights reflected in the cars’ paint (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, sun: true },
-    { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 2, sun: true },
     { group: 'Night: floodlights', key: 'nightFar', label: 'Distant lamps and beacons (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: sky', key: 'nightSky', label: 'Night sky glow (x)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, sun: true },
     { group: 'Night: sky', key: 'nightSkyLv', label: 'Night sky level (share of the dusk sky; 0 black)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.12, sun: true },
     { group: 'Night: sky', key: 'nightCloud', label: 'Clouds at night: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.96, sun: true },
-    { group: 'Night: sky', key: 'nightGlow', label: 'Floodlit glow in the night sky (light pollution)', type: 'f', min: 0, max: 0.5, step: 0.001, def: 0.15, sun: true },
+    { group: 'Night: sky', key: 'nightGlow', label: 'Floodlit glow in the night sky (light pollution)', type: 'f', min: 0, max: 0.5, step: 0.001, def: 0.3, sun: true },
     { group: 'Night: sky', key: 'nightStars', label: 'Stars (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: sky', key: 'nightHorizon', label: 'Floodlit glow on the horizon (x)', type: 'f', min: 0, max: 6, step: 0.01, def: 1.2, sun: true },
     { group: 'Night: sky', key: 'nightHaze', label: 'Floodlit haze in the air (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
@@ -71,7 +71,7 @@
     { group: 'Night: surfaces', key: 'nightBoards', label: 'Advertising boards glow (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: surfaces', key: 'nightCockpit', label: 'Cockpit lifted (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: picture', key: 'nightSat', label: 'Colour saturation lift', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
-    { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1.5, sun: true },
+    { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 3, sun: true },
     { group: 'Night: picture', key: 'nightAO', label: 'Ambient occlusion (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.55, sun: true },
     { group: 'Night: picture', key: 'nightContact', label: 'Contact shadow under the cars lighter by', type: 'f', min: 0, max: 0.5, step: 0.005, def: 0.05, sun: true },
     { group: 'Night: picture', key: 'nightSmoke', label: 'Smoke and dust brightness (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
@@ -84,7 +84,7 @@
     // (0.75, was 0.53, 2026-12-21: a roof's shadow on Varenna's road at 15:00 clear read 6.0 times darker than the sunlit road;
     // a 40 degree sun and a clear sky give about 4.5 (64 klx sun, 18 klx sky on the level), EA's F1 25 at Monza 3.5 to 5.
     // 0.75 measures 4.5)
-    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.75, u: 'uAmbK' },
+    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.95, u: 'uAmbK' },
     { group: 'Scene lighting', key: 'ambAdd', label: 'Ambient lift (x colour)', type: 'f', min: 0, max: 1, step: 0.005, def: 0, u: 'uAmbAdd' },
     // the shade light's colour (js/render3d.js ambTint): what lies in shadow is lit by the sky, so it takes
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
@@ -92,7 +92,7 @@
     // linear b/Y 1.64, b/r 2.08, g/r 1.27, EA's F1 25 at Albert Park 1.37, 1.59, 1.16; 0.2 gives 1.44, 1.67, 1.15)
     { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.2 },
     { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 3 },
-    { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.15},
+    { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.25},
     // (the photo sky's sun side held back, in the photo itself at load: js/render3d.js hazeSky. Relative to the clear sky's
     // own median brightness; EA's F1 25 keeps the sky toward the sun 1.3 to 1.7 times the sky away from it, ours was 2.4)
     { group: 'Shade colour (sky tint)', key: 'skyHiKnee', label: 'Sky toward the sun: held back from (x the sky\u2019s median, 0 off)', type: 'f', min: 0, max: 4, step: 0.05, def: 0.95},
@@ -105,6 +105,8 @@
     { group: 'Shade and darks', key: 'carShadeAmt', label: 'Shadow under the car (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'a' },
     { group: 'Shade and darks', key: 'carShadeFloor', label: 'Shadow under the car (lightest it gets to black)', type: 'f', min: 0, max: 0.6, step: 0.005, def: 0.03, post: 'f' },
     { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarSelfK' },
+    { group: 'Shade and darks', key: 'carAmbSat', label: 'Car in shade: sky colour kept (0 neutral grey, 1 the sky\'s blue)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarAmb', c: 0 },
+    { group: 'Shade and darks', key: 'carFill', label: 'Car in shade: light it gets (x)', type: 'f', min: 0.2, max: 5, step: 0.05, def: 2.5, u: 'uCarAmb', c: 1 },
     { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, u: 'uCarAOK' },
     // auto exposure: the picture's brightness measured and eased toward a target, no part left too dark or bright
     { group: 'Auto exposure', key: 'autoExp', label: 'Strength (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.59, q: 'autoExp' },
@@ -164,7 +166,7 @@
     { group: 'Picture: glare and flare', key: 'camCore', label: 'Sun: blown core and glow', type: 'f', min: 0, max: 2, step: 0.01, def: 0.35, q: 'camCore' },
     { group: 'Picture: glare and flare', key: 'camDirt', label: 'Sun: dirt on the lens', type: 'f', min: 0, max: 0.1, step: 0.001, def: 0.006, q: 'camDirt' },
     { group: 'Picture: glare and flare', key: 'camSunRatio', label: 'Sun: brightness against the sky', type: 'f', min: 1000, max: 100000, step: 1000, def: 20000, q: 'camSunRatio' },
-    { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.03, post: 'ct' },
+    { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.06, post: 'ct' },
     { group: 'Picture', key: 'lookWarm', label: 'Sunlight warmth (sunlit parts only; shade keeps the sky blue)', type: 'f', min: -1, max: 2, step: 0.01, def: 0.8, post: 'lk' },
     { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'hazeLv', label: 'Distance haze (x the circuit\'s own)', type: 'f', min: 0, max: 8, step: 0.05, def: 2.6 },
@@ -172,7 +174,7 @@
     { group: 'Picture', key: 'hazeRain', label: 'Distance haze: rain mist (x per full rain)', type: 'f', min: 0, max: 6, step: 0.05, def: 1.5 },
     { group: 'Picture', key: 'hazeCool', label: 'Distance haze colour: toward a clear sky\'s blue-grey (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5 },
     { group: 'Road: shading', key: 'roadGlare', label: 'Glare off the road into the sun: ceiling (lower rolls it off sooner)', type: 'f', min: 0.05, max: 100, step: 0.05, def: 0.3 },
-    { group: 'Picture', key: 'skyLv', label: 'Clear sky backdrop level (x; lower keeps its blue)', type: 'f', min: 0.1, max: 2, step: 0.01, def: 0.55 },
+    { group: 'Picture', key: 'skyLv', label: 'Clear sky backdrop level (x; lower keeps its blue)', type: 'f', min: 0.1, max: 2, step: 0.01, def: 0.85 },
     { group: 'Picture', key: 'skyOcLv', label: 'Cloudy and rain sky backdrop level (x)', type: 'f', min: 0.1, max: 4, step: 0.01, def: 2.5 },
     { group: 'Picture', key: 'lookSky', label: 'Sky saturation (1 as rendered)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
@@ -187,14 +189,14 @@
     // the grass (ground and blades alike, js/r3-shaders.js LAWN): its colour, then the patterns that vary it.
     // (defaults: a less saturated, slightly warm green; the old one read as a painted lawn)
     { group: 'Grass colour', key: 'gHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: -2.5, u: 'uGHue', c: 0 },
-    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.32, u: 'uGHue', c: 1 },
+    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, u: 'uGHue', c: 1 },
     // (2026-12-20: 1.01 and 0.88 to 2.2 and 0.4. Measured against F1 25 at Albert Park in sun and F1 26 at Spa under
     // overcast, each against our circuits in the same weather: the turf's on-screen albedo was 0.031 against the photo's
     // 0.092 and real turf's 0.08 to 0.10, so overcast grass came out at 0.03 to 0.05 of the sky's brightness where F1 26
     // shows 0.13 to 0.25, and sunlit grass at 0.076 where F1 25 shows 0.10 to 0.23. Brighter, the low-light
     // desaturation let go and it read yellow-lime: 0.4 brings it to F1's rgb/Y of about 0.84, 1.10, 0.45.)
-    { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 1.5, u: 'uGHue', c: 2 },
-    { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.67, u: 'uGHue', c: 3 },
+    { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 2.3, u: 'uGHue', c: 2 },
+    { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.4, u: 'uGHue', c: 3 },
     { group: 'Tree colour', key: 'tHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: 29, u: 'uTHue', c: 0 },
     // (tSat 0.4 to 0.7 and tBright 2 to 1.2, 2026-12-21: 2 was set before the leaves' sky light was fixed the same day
     // (js/r3-eztree.js uLf2.x), and after it the crowns measured 2 to 3 times F1 25's at Monza and Albert Park on clear

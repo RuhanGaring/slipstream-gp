@@ -1573,7 +1573,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // out under cloud, where the photo is already grey and dim)
     // (and under cloud and rain F7 skyOcLv: judge round 1 measured the overcast sky at 1.9 to 2 times the
     // road against F1 26's 3.5 to 5, the rain sky 1.5 to 2 against F1 25's 11 to 15)
-    const ocK = U.smooth(((state.ambOc || 0) - 0.3) / 0.4), skyLv = U.clamp(SV('skyLv', 0.55), 0.1, 2) * (1 - ocK) + U.clamp(SV('skyOcLv', 2.5), 0.1, 4) * ocK;
+    const ocK = U.smooth(((state.ambOc || 0) - 0.3) / 0.4), skyLv = U.clamp(SV('skyLv', 0.85), 0.1, 2) * (1 - ocK) + U.clamp(SV('skyOcLv', 2.5), 0.1, 4) * ocK;
     if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * gk) * skyLv * (window.__skyBg != null ? window.__skyBg : (L.skyBg || 1));
     if (deckMesh) {
       // (the cloud takes the sky's light: near black at night, where lit by day's rule it glowed white)
@@ -2105,7 +2105,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const S3 = F1.R3S.U;
     // (the fill comes from the towers themselves, each lighting what faces it and fading with distance;
     // a share stays even, the light bounced off the track and the run-off. Night tab)
-    { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
+    { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.5), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
       S3.uFloodBounce.value = FBt ? bo : 1;
       { const C = state.tr && state.tr.gen2 && state.tr.gen2.city ? FLOOD_CONE_TOWN : FLOOD_CONE; S3.uTowerCone.value.set(C[0], C[1]); }
       if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * FBt.norm * tk); }
@@ -2141,7 +2141,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (in twilight the floodlights share the scene with a bright sky: at full night level the camera
     // exposed for them and the ground came out at 0.65 of the sky where F1 25 at Abu Dhabi has 0.26 to
     // 0.39. F7 duskFlood: their share from sunset to 2 degrees under, full night level by 8 under)
-    const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh0 = FLOOD_K * Dr, Fh = Fh0 * SV('nightFlood', 5.5) * (1 - (1 - U.clamp(SV('duskFlood', 0.7), 0, 1)) * (1 - U.smooth((-e - 2) / 6)));
+    const Dr = B0.sunI * Math.sin(T0.eDef * D2R) + skyDef, Fh0 = FLOOD_K * Dr, Fh = Fh0 * SV('nightFlood', 12) * (1 - (1 - U.clamp(SV('duskFlood', 0.15), 0, 1)) * (1 - U.smooth((-e - 2) / 6)));
     // (the floodlights take the key over only once the sun is low: on the night's level, FLOOD_K, they
     // stand for the camera opened up, and real ones give some 2 to 5 per cent of a noon sun on the
     // track, so a sun even a few degrees up outshines them. From 14 degrees they had half the key at 8
@@ -2214,7 +2214,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // together read orange. It fades out below about 20 degrees, with the night as before)
     if (F1.R3Post.lookNight) F1.R3Post.lookNight(1 - (1 - nk) * U.smooth((e - 4) / 16));
     if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(1 - nk * (1 - SV('nightLv', 0.67)), 1 + nk * (SV('nightAeMax', 2.2) / Math.max(1, F1.R3Post.Q.aeMax) - 1)); // (night's ceiling the panel's own number, whatever the day's)
-    state.todBloom = 1 - (1 - SV('nightBloom', 0.12)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
+    state.todBloom = 1 - (1 - SV('nightBloom', 3)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
     state.todAO = 1 - (1 - SV('nightAO', 0.55)) * fl * (1 - U.smooth(e / 8)); // (light from many towers: the screen-space occlusion boxed the car's shadow in)
     // the painted sky, in front of the photograph from 14 degrees down
     skyTod(e);
@@ -2241,7 +2241,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp);
     // (the floodlights' glow in the night air: the night sky was pure black, 0.002 against Singapore's
     // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
-    u.lpCol.value.setRGB(1.0, 0.93, 0.82).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.15) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    u.lpCol.value.setRGB(1.0, 0.93, 0.82).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.3) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
@@ -2250,8 +2250,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const FB = fl > 0.003 ? floodBuild() : state.root && state.root.userData.flood;
     if (FB) {
       FB.grp.visible = fl > 0.003;
-      FB.lampMat.color.copy(FLOOD_C).multiplyScalar(FB.lampK * SV('nightLamps', 1) * U.smooth(fl * 1.5));
-      FB.glareMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar(FB.lampK * 1.6 * SV('nightLamps', 1) * U.smooth(fl * 1.5));
+      FB.lampMat.color.copy(FLOOD_C).multiplyScalar(FB.lampK * SV('nightLamps', 2) * U.smooth(fl * 1.5));
+      FB.glareMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar(FB.lampK * 1.6 * SV('nightLamps', 2) * U.smooth(fl * 1.5));
       if (FB.grp.userData.beaconMat) FB.grp.userData.beaconMat.uniforms.uK.value = 3 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       if (FB.grp.userData.farMat) FB.grp.userData.farMat.uniforms.uK.value = 0.5 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       S3.uFloodMap.value = FB.tex; S3.uFloodBox.value.copy(FB.box); S3.uFloodH.value.copy(FB.hgt); S3.uFloodGain.value = FB.ampK || 1;
@@ -2346,7 +2346,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function skyBg() {
     const tex = state.sky, L = state.look || {};
     if (!tex || !state.skyReady || !state.hdr) return;
-    const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.15); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
+    const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.25); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
     const city = !!(state.tr && state.tr.gen2 && state.tr.gen2.city), clear = skyHz > 0 && (state.ambOc || 0) < 0.5;
     const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 0.95) + '|' + SV('skyHiMax', 1.3) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
     if (state.skyBgKey === key && scene.background) return;

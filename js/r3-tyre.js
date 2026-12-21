@@ -223,9 +223,9 @@
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
     ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.34],
     ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 0.96],
-    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1.13],
+    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 0.5],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
-    ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 1],
+    ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 1.5],
     ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0.3],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
     // (2026-12-21 judge rounds 0 to 2 (round 2: the tread overshot to 0.9 to 1.3 of the road, F1 25 0.2 to 0.5; tread back to 2c, self-shade 0.35, sheen 0.3). Rounds 0 and 1: rear tyres in the chase view sRGB 5 to 12 against F1 25's 76,
@@ -240,7 +240,7 @@
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
     ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#2c2c2c'],
     ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#2c2c2c'],
-    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#2e2e31'],
+    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#2e2e2e'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
