@@ -326,7 +326,7 @@
     // reflections were cut off where the thing itself left the picture). With live reflections on, the cube drawn round
     // the car from the circuit's low-detail copy (js/render3d.js probeStep), its buildings, stands, trees, lamps and sky;
     // its alpha holds how far off each thing is, so the direction is put right for a road point away from the car.
-    // Without it, the sky probe and the cloud over it, behind what stands beside the road (uHf: js/render3d.js wetHorizon)
+    // Without it, the sky probe and the cloud over it, behind what stands beside the road (uHf, tHf: js/r3-carshade.js heights)
     'uniform float uLive; uniform samplerCube tCube; uniform vec3 uCubeC; uniform sampler2D tHf; uniform vec4 uHfB; uniform vec3 uHfC;',
     'vec3 wBase(vec3 wp, vec3 d, float rg){',
     '  if (uLive > 0.5) { vec3 q = wp - uCubeC, u = d; float l = length(q), b = dot(q, d);',
@@ -334,7 +334,7 @@
     '    return textureCubeUV(tEnv, u, rg).rgb; }',
     '  vec3 E = mix(textureCubeUV(tEnv, d, rg).rgb * uEnvI, uEven.rgb, uEven.w);',
     '  if (uHfB.z > 0.0) { vec2 h = normalize(d.xz + 1e-5); float el = d.y / max(length(d.xz), 1e-3), top = 0.0, t = 6.0;',
-    '    for (int i = 0; i < 9; i++) { vec4 s = texture2D(tHf, (wp.xz + h * t - uHfB.xy) * uHfB.zw); top = max(top, s.a * (s.r - wp.y) / t); t *= 1.45; }',
+    '    for (int i = 0; i < 9; i++) { vec4 s = texture2D(tHf, (wp.xz + h * t - uHfB.xy) * uHfB.zw); top = max(top, (s.r - s.a * wp.y) / t * exp(-t * t * uFog.x * uFog.x)); t *= 1.45; }',
     '    E = mix(E, uHfC, smoothstep(el - 0.3 * rg, el + 0.6 * rg, top)); }',
     '  return E; }',
     'vec2 toUv(vec3 q){ vec4 c = uProjM * vec4(q, 1.0); return c.xy / c.w * 0.5 + 0.5; }',
@@ -391,7 +391,9 @@
     '    t0 = t; t = t * gr + 0.1;',
     '  }',
     '  float sz1 = 1.0; vec4 fx = uFxOn > 0.5 ? texture2D(tFx, last) : vec4(0.0);',
-    '  float rgE = uPud > 0.5 ? 0.12 : max(uSky.x, 0.36), sky = uPud > 0.5 ? 1.0 : uSky.y;',
+    // (the film's surroundings a good deal sharper than the film: its blur passes below spread them like the hits on the
+    // screen, and spread twice, the sky over a street's roofs lit the road wherever its walls had left the picture)
+    '  float rgE = uPud > 0.5 ? 0.12 : 0.7 * uSky.x, sky = uPud > 0.5 ? 1.0 : uSky.y;',
     '  vec3 d = wBase(wp, (uInvView * vec4(normalize(mix(R, N, rgE * rgE)), 0.0)).xyz, rgE);',
     '  if (conf > 0.0) {',
     '    sz1 = t / (t + w); last = hit;',
@@ -414,7 +416,7 @@
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
     '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
-    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Vector3() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
   // across, then five by five that fill the gaps between those exactly, so a lamp comes out as one even streak and
   // not as rows of beads. Across, the lobe is narrower by the sine of the angle the road is seen at. Out of the
