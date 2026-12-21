@@ -2066,7 +2066,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uSunDir.value.copy(state.sunDir);
     // (with the overhead key handed to the towers' own lights there is no key left, but the floodlights'
     // fill, map and towers must still be on: all of it is floodlight then)
-    S3.uFloodOn.value = I > 1e-6 ? floodPart / I : ((state.nightK || 0) > 0.01 ? 1 : 0);
+    // (and while the sun is still up with the key all its own, but the floodlights' fill is already on
+    // (F7 nightKey 0 hands their key to the towers): a share above zero, so the shaders still read where
+    // the fill falls. At 0 the fill went nowhere, and from about 3 degrees above the horizon to just under it
+    // the circuit went near black, 2026-12-21: sunset itself was the darkest moment of the day)
+    S3.uFloodOn.value = I > 1e-6 ? Math.max(floodPart / I, (state.nightK || 0) > 0.01 ? 1e-3 : 0) : ((state.nightK || 0) > 0.01 ? 1 : 0);
   }
   function towerFill(ambI) {
     const S3 = F1.R3S.U;
@@ -2186,7 +2190,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     u.cloud.value = L.cloud != null ? L.cloud : 0.4; u.haze.value = L.haze != null ? L.haze : 1;
     const night = 1 - U.smooth((e + 9) / 6), dark = 1 - U.smooth((e + 2) / 8); state.todDark = dark; state.todNight = night;
     // (night: the painted sky held down to near black, as the night's exposure brought its blue back up)
-    u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1) * (1 - (1 - SV('nightSkyLv', 0.12)) * dark);
+    // (twilight: the sky at sunset is the brightest thing in view, some 3 to 6 times the floodlit asphalt (a
+    // sky giving 1000 lux is about 320 cd/m2, a floodlit track about 50); F1 25 at Abu Dhabi just after sunset
+    // has sky/road 20. Ours had 0.04 at 0.8 degrees: the night's hold on the sky (dark) began at 6 degrees
+    // above the horizon and the camera stopped down for the floodlights. The hold now starts at the horizon,
+    // and the sky is lifted around sunset by F7 duskSky 12 (sky/road 0.06 to 2.6 at 0.8 degrees), centred on 2 degrees under the horizon and gone 8 degrees either side of that)
+    const darkS = 1 - U.smooth((e + 6) / 6), dusk = 1 + SV('duskSky', 12) * (1 - U.smooth(Math.abs(e + 2) / 8));
+    u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1) * dusk * (1 - (1 - SV('nightSkyLv', 0.12)) * darkS);
     u.night.value = night * 0.65 * SV('nightSky', 0.1) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));

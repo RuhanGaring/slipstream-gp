@@ -21,6 +21,7 @@
     { group: 'Sun colour', key: 'sunHaze', label: 'Haze (aerosol depth)', type: 'f', min: 0, max: 0.4, step: 0.005, def: 0.03, sun: true },
     { group: 'Sun colour', key: 'sunAlpha', label: 'Haze grain (Angstrom exponent)', type: 'f', min: 0, max: 2.5, step: 0.05, def: 1.3, sun: true },
     { group: 'Sun colour', key: 'sunSat', label: 'Colour strength', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, sun: true },
+    { group: 'Sun colour', key: 'duskSky', label: 'Twilight sky lift around sunset (x, 0 off)', type: 'f', min: 0, max: 30, step: 0.1, def: 12 },
     { group: 'Sun colour', key: 'ocWB', label: 'Camera balance under cloud (share of a clear probe sky\'s blue taken out)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4 },
     { group: 'Sun colour', key: 'sunClear', label: 'Sunny chosen over a cloudy circuit photo: the sun at least this many times its sky', type: 'f', min: 0, max: 8, step: 0.1, def: 2.5 },
     { group: 'Sun colour', key: 'sunAdapt', label: 'Camera balances a low sun (share of its colour taken out below 25 degrees)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
