@@ -36,7 +36,7 @@
     camHal: 0.12, camHalR: 1, camHalG: 0.32, camHalB: 0.12, // halation: strength and tint
     // flare: ghosts (1 = as the lens's coatings give), the star, its length, the veil, the sun's
     // blown core, lens dirt, and the sun's brightness against the sky round it (sets everything's scale)
-    camGhost: 1, camStar: 1.4, camStarLen: 0.35, camVeil: 0.01, camCore: 0.35, camDirt: 0.006, camGrad: 0, // (camGrad: the onboard cameras' graduated ND, stops at the top. Off since 2026-12-20: F1 25's T-cam has none, its sky stays pale to the top of the picture, and at 1.7 stops ours read navy)
+    camGhost: 0.5, camStar: 1.4, camStarLen: 0.35, camVeil: 0.01, camCore: 0.35, camDirt: 0.006, camGrad: 0, // (camGrad: the onboard cameras' graduated ND, stops at the top. Off since 2026-12-20: F1 25's T-cam has none, its sky stays pale to the top of the picture, and at 1.7 stops ours read navy)
     camSunRatio: 20000 };
   // Lenses measured for the Lensfun database (lensfun.github.io, data/db): ptlens distortion (a, b, c), poly3
   // lateral chromatic aberration (vr, br, vb, bb), pa vignetting (k1, k2, k3) at its widest measured aperture,
@@ -64,7 +64,8 @@
   function flareOf(k) {
     if (FL[k]) return FL[k];
     const t = FLARE[k], n = Math.min(14, t.n), gh = new Float32Array(56), gc = new Float32Array(42), gs = new Float32Array(28), K = 4 * t.fnum * t.fnum / Math.PI;
-    for (let i = 0; i < n; i++) { gh.set(t.g[i], i * 4); gc.set(t.c[i].map(v => v * K), i * 3); gs.set(t.s[i], i * 2); }
+    // (the coatings' tints kept at a third: judge round 5 saw a large magenta ghost where F1 25's are faint and near neutral)
+    for (let i = 0; i < n; i++) { const m = (t.c[i][0] + t.c[i][1] + t.c[i][2]) / 3; gh.set(t.g[i], i * 4); gc.set(t.c[i].map(v => (m + (v - m) / 3) * K), i * 3); gs.set(t.s[i], i * 2); }
     return (FL[k] = { gh, gc, gs, n, blades: t.blades, round: t.round });
   }
   // (cameras on the car, whose meter leaves out the car itself: aeNear, the auto exposure pass)

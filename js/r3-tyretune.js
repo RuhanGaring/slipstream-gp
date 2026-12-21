@@ -175,7 +175,7 @@
     { group: 'Picture: glare and flare', key: 'camStar', label: 'Sun: star spikes', type: 'f', min: 0, max: 6, step: 0.05, def: 1.4, q: 'camStar' },
     { group: 'Picture: glare and flare', key: 'camStarLen', label: 'Sun: spike length', type: 'f', min: 0.05, max: 3, step: 0.01, def: 0.35, q: 'camStarLen' },
     { group: 'Picture: glare and flare', key: 'camStarRot', label: 'Aperture turn (radians)', type: 'f', min: 0, max: 1.05, step: 0.01, def: 0.3, q: 'camStarRot' },
-    { group: 'Picture: glare and flare', key: 'camGhost', label: 'Sun: lens ghosts (1 = real coatings)', type: 'f', min: 0, max: 5, step: 0.05, def: 1, q: 'camGhost' },
+    { group: 'Picture: glare and flare', key: 'camGhost', label: 'Sun: lens ghosts (1 = real coatings)', type: 'f', min: 0, max: 5, step: 0.05, def: 0.5, q: 'camGhost' },
     { group: 'Picture: glare and flare', key: 'camVeil', label: 'Sun: veil over the picture', type: 'f', min: 0, max: 0.2, step: 0.001, def: 0.01, q: 'camVeil' },
     { group: 'Picture: glare and flare', key: 'camCore', label: 'Sun: blown core and glow', type: 'f', min: 0, max: 2, step: 0.01, def: 0.35, q: 'camCore' },
     { group: 'Picture: glare and flare', key: 'camDirt', label: 'Sun: dirt on the lens', type: 'f', min: 0, max: 0.1, step: 0.001, def: 0.006, q: 'camDirt' },

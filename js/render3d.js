@@ -823,7 +823,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '  vec3 c = y > 0.0 ? mix(hor, top, pow(clamp(y, 0.0, 1.0), 0.48)) : mix(hor, bot, clamp(-y * 6.0, 0.0, 1.0));',
     // (golden hour is in the air: low down the sky turns gold, all round but most on the sun's side, and stays blue overhead
     // and away from it. gold: the colour, luminance 1 of the horizon's, and how much; goldAt)
-    '  if (gold.a > 0.0) { float gz = dot(normalize(d.xz + vec2(1e-5)), normalize(sunDir.xz + vec2(1e-5))), gy = 1.0 - clamp(y * 1.5, 0.0, 1.0); c = mix(c, gold.rgb * dot(hor, vec3(0.2126, 0.7152, 0.0722)) * (0.95 + 0.75 * pow(max(gz, 0.0), 4.0)), gold.a * gy * gy * gy * mix(0.4, 1.0, smoothstep(-0.4, 0.9, gz))); }',
+    // (judge round 5: away from the sun the sky went beige and the whole frame with it. Gold stays in a cone round the sun,
+    // a quarter of it reaching across and a tenth to the far side, where a clear low-sun sky stays blue)
+    '  if (gold.a > 0.0) { float gz = dot(normalize(d.xz + vec2(1e-5)), normalize(sunDir.xz + vec2(1e-5))), gy = 1.0 - clamp(y * 1.5, 0.0, 1.0); c = mix(c, gold.rgb * dot(hor, vec3(0.2126, 0.7152, 0.0722)) * (0.95 + 0.75 * pow(max(gz, 0.0), 4.0)), gold.a * gy * gy * gy * mix(0.1, 1.0, pow(0.5 + 0.5 * gz, 2.0))); }',
     '  float s = max(dot(d, sunDir), 0.0);',
     '  c += sunCol * (pow(s, 5.0) * 0.22 * haze + pow(s, 60.0) * 0.4) * glow;', // (the halo round the sun; glow: the F7 Sun tab's)
     '  float cl = 0.0;',
@@ -1590,7 +1592,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uAmbK.value = A * T; S3.uSkyK.value = A; S3.uSkyAll.value = 1 / (1 - h);
     // the light on the open road, and the exposure for it
     const E = sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) + S + (state.floodE || 0) * (1 - 0.15 * k);
-    state.lightE = E; state.exposure = CAM.exp; const Ec = camE(sunUnits(e, oc), e, S) + (state.floodE || 0) * (1 - 0.15 * k); state.airE = Ec; state.todExp = camK(Ec, (state.floodE || 0) / Ec); state.wxExp = 1;
+    state.lightE = E; state.exposure = CAM.exp; const Ec = camE(sunUnits(e, oc), e, S) + (state.floodE || 0) * (1 - 0.15 * k); state.airE = Ec; state.airSun = camE(sunUnits(e, oc), e, 0); state.todExp = camK(Ec, (state.floodE || 0) / Ec); state.wxExp = 1;
     // (the leaves' own light inside the crown goes with the sky's, against a clear midday's)
     S3.uLiftK.value = Math.min(1.5, S / 0.56); S3.uLiftF.value = (state.floodAmb || 0) / 0.56;
     return S;
@@ -1640,8 +1642,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uFogDensity.value = B.fogD * hz * (1 + 0.9 * k);
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
     const hzL = S / Math.PI * (2.5 - 1.4 * oc);
-    { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc) * (1 - ga);
-      fc.lerp(_goldC.setRGB(_gold.x * l, _gold.y * l, _gold.z * l), 0.5 * ga); fc.lerp(_hzC.setRGB(0.80 * l / 0.835, 0.84 * l / 0.835, 0.90 * l / 0.835), c); }
+    { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
+      // (golden hour: the haze was turned half gold all round, a uniform orange veil over the frame, judge round 5. The air is
+      // gold toward the sun only: its forward-scattering lobe, already the low sun's colour, is made stronger instead)
+      S3.uFogSun.value = (state.look && state.look.fogSun != null ? state.look.fogSun : 0.12) * (1 + 3 * ga);
+      fc.lerp(_hzC.setRGB(0.80 * l / 0.835, 0.84 * l / 0.835, 0.90 * l / 0.835), c); }
     // (under cloud the haze is lit by the cloud, which is grey whatever colour the circuit's clear air is: left a third
     // of the way there and to a blue grey, rain skies and the wet road under them came out blue)
     S3.uFogCol.value.lerp(WX_C.copy(WX_GREY).multiplyScalar(hzL / 0.3), Math.max(0.35 * gk, 0.85 * oc)); if (B.fogAdd) S3.uFogCol.value.add(B.fogAdd);
@@ -2267,7 +2272,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
-    state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.todExp = camK(E, state.floodE / E); }
+    state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.airSun = camE(sunI, e, 0); state.todExp = camK(E, state.floodE / E); }
     S3.uFloodEnv.value = 1 - U.smooth((e + 8) / 8); // (the probe's light is the venue's, not the sky's: it stays on the circuit)
     // the grass and the gravel under floodlights: darker than the tarmac and a deeper olive green, as
     // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
@@ -11332,9 +11337,9 @@ void main() {
     // from a car ahead scraping its floor piled onto the same few pixels, summed to some ten
     // thousand times white, and the motion blur and bloom turned them into a one-frame flash.
     '  float ps = size * scale / -mv.z, pd = max(2.0, ps); vC.a *= min(1.0, ps * ps / (pd * pd));',
-    '  gl_PointSize = pd; gl_Position = projectionMatrix * mv;', '#include <logdepthbuf_vertex>', '}'].join('\n');
+    '  gl_PointSize = pd; gl_Position = projectionMatrix * mv; vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;', '#include <logdepthbuf_vertex>', '}'].join('\n');
   const PT_FS = [
-    'uniform sampler2D map; uniform float gain; varying vec4 vC; varying float vW;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
+    'uniform sampler2D map; uniform float gain; varying vec4 vC; varying float vW; varying vec3 vRay; uniform vec3 uSunDir; uniform float uSunF;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
     // (drawn in the post stack's smoke layer, js/r3-post.js FXU, with no depth buffer: hidden by the
     // scene's depth here, faded over the last metre so a puff meets the road softly)
     'uniform sampler2D tDepth; uniform float uLogFar; uniform vec2 uFxRes; uniform float uFxSoft;',
@@ -11343,7 +11348,11 @@ void main() {
     // which pow() turned into NaN, and a negative alpha, and the additive draw wrote a pixel
     // hundreds of times too bright, or below zero, onto the road; the bloom spread it into a
     // one-frame flash, yellow, white or green)
-    'void main(){', '#include <logdepthbuf_fragment>', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
+    // (smoke and dust scatter the sun forward: a plume between the camera and a low sun glows, one with the sun behind the
+    // camera is dull. Half the sun's part through a Henyey-Greenstein lobe, g 0.6, half evenly, as a thin plume's single and
+    // many scatterings share it; uSunF: the sun's share of the light on it. Seen against a 6 degree sun it was a grey blob)
+    'void main(){', '#include <logdepthbuf_fragment>',
+    '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
     '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
   function pointsLayer(n, additive) {
@@ -11352,7 +11361,7 @@ void main() {
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('rgba', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
-      uniforms: Object.assign({ map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
+      uniforms: Object.assign({ map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
@@ -11408,6 +11417,7 @@ void main() {
   // theirs turns to the side: 0.3 (the phase function of drops and smoke at right angles, g 0.7 to 0.85, with some light
   // scattered twice). With all of it a plume in a night race's rain was a white blaze, brighter than a white wall
   const FLOOD_SIDE = 0.3;
+  const airSunF = () => U.clamp((state.airSun || 0) / Math.max(1e-6, state.airE || state.lightE || 1), 0, 1);
   const airLight = () => { const E = state.airE || state.lightE || 1, F = Math.min(E, state.floodE || 0); return E - F * (1 - FLOOD_SIDE); };
   const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
   function updateFx(F, dt) {
@@ -12854,7 +12864,7 @@ void main() {
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
       // is, a plume at 17:30 was a dark smudge on the sky)
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
     }
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
     // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in
