@@ -1191,7 +1191,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     applyScale();
-    if (W > 1) resize(W, H, DPR);
+    if (W > 1) resize(W, H, rawDpr); // (the screen's own density: the capped one kept Low's resolution after going back to High)
   }
 
   // Scenery detail. Trees thin out by drawing only the first share of each tile's instances
@@ -1240,7 +1240,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     if (root.userData.treeLod) for (const e of root.userData.treeLod) e.isNear = null; // (treeLod sets them again)
     // the forests on the ranges (forestG): their share by the preset (GFX.forest overrides), out to the view
-    if (F1.R3Forest && root.userData.forest) { const pr = GFX.rock ? 'rock' : GFX.potato ? 'potato' : GFX.lite ? 'low' : !GFX.ssao ? 'medium' : 'high', FF = { rock: 0, potato: 2500, low: 3500, medium: 4500, high: 7000 };
+    if (F1.R3Forest && root.userData.forest) { const pr = GFX.rock ? 'rock' : GFX.potato ? 'potato' : GFX.lite ? 'low' : GFX.preset === 'medium' || (!GFX.ssao && !['high', 'ultra', 'low'].includes(GFX.preset)) ? 'medium' : 'high', FF = { rock: 0, potato: 2500, low: 3500, medium: 4500, high: 7000 };
       F1.R3Forest.setQuality(root, GFX.forest != null ? GFX.forest : F1.R3Forest.SHARE[pr], Math.min(root.userData.forest.ext, FF[pr], (camera ? camera.far : 14000) * 0.9)); }
     if (root.userData.backdropMesh) root.userData.backdropMesh.visible = GFX.backdrop !== false && camera.far > root.userData.backdrop.R + 200;
   }
@@ -11142,7 +11142,7 @@ void main() {
           if (bu.nose && num !== ud.noseOn) { ud.noseOn = num; layerOn(bu.nose, num); }
         }
         // car draw distance (potato 350 m, rock 250 m): further cars are a few pixels; skip them
-        body.visible = !(GFX.carDraw > 0) || d2 < GFX.carDraw * GFX.carDraw || c === o.focus;
+        body.visible = !(GFX.carDraw > 0) || d2 < GFX.carDraw * GFX.carDraw || c === focusCar;
         if (body.userData.cockpit) body.userData.cockpit.buzzK = c === buzzCar ? 2.2 : 1; // (seen from the T-cam pod's distance the buzz needs more swing to read)
         RC.updateCockpit(body, G.__ckSteer != null ? G.__ckSteer : c.ctl && c.ctl.wheelDeg != null ? c.ctl.wheelDeg * 0.36 / 180 : c.steer, hide || c === buzzCar ? c : null); // debug: G.__ckSteer pins the wheel; a real wheel turns it by its own angle
         RC.updateHead(body, c, dt);

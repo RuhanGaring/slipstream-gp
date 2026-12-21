@@ -717,7 +717,9 @@
       }
       return out;
     };
-    return { car: walk(c, 0, null), rng: c.brain.rng && c.brain.rng.get ? c.brain.rng.get() : null };
+    // (comp: the tyres it is on now. The copy was made with the ones it started on, and its compound is a shared table,
+    // never sent; until 2026-12-22 a car that had stopped for intermediates still tried its lines on slicks)
+    return { car: walk(c, 0, null), comp: c.compound && c.compound.id, rng: c.brain.rng && c.brain.rng.get ? c.brain.rng.get() : null };
   }
   // and written back into the same car on the other side, object by object
   function setCarState(c, st) {
@@ -733,6 +735,7 @@
       }
     };
     put(c, st.car);
+    if (st.comp && Car.COMPOUNDS[st.comp]) c.compound = Car.COMPOUNDS[st.comp];
     if (st.rng != null && c.brain.rng && c.brain.rng.set) c.brain.rng.set(st.rng);
   }
   // the chosen action, laid over what the driving decided: never more throttle than the traffic
