@@ -459,7 +459,7 @@
           // the camber carries it; broad and fine patches in the surface). Three stages, as wet asphalt goes:
           // damp (darker, still matt, patchy), a film (the texture filled, glossy), standing water (puddles,
           // a mirror), the deepest hollows filling first as the depth rises.
-          // (the film takes about half the stones' light, as wet asphalt measures against dry: at the old rate the
+          // (the film takes some two thirds of the stones' light, as wet asphalt measures against dry: at the old rate the
           // panel's 2.2 left a twentieth, a black sheet under the reflection with no stone in it)
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
@@ -471,7 +471,7 @@
           '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
           '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
           '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
-          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.25 * uWetDark.x + 0.12 * wxP), 0.05);',
+          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.3 * uWetDark.x + 0.12 * wxP), 0.05);',
           '#else',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
           '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (0.36 + 0.24 * wxP), 0.05);',
