@@ -407,7 +407,7 @@
       const tab = this.tab || this.chartDefault(D), j = D.j, N = this.N, ds = this.tr.ds;
       this.tabBtns.forEach((b, n) => b.classList.toggle('on', this.tabDefs[n][0] === tab));
       const L = this.plotL, R = this.plotR, T = 12, Bm = 22, pw = W - L - R, ph = H - T - Bm;
-      let series = [], xs = null, ylab = '', hint = '', dist = false, marks = [], horiz = [];
+      let series = [], xs = null, ylab = '', hint = '', dist = false, horiz = [];
       if (tab === 'lap') {
         const pts = j ? j.coach : [];
         if (pts.length > 1) {

@@ -212,7 +212,6 @@
   // Every number the tyre's shader uses, by group, with its range for the tuning panel (js/r3-tyretune.js,
   // F7 on a local build). Colours are sRGB hex; the shader gets them in linear. A value changes live:
   // each is one shared uniform, so every car's tyres take it at once.
-  const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
     // Rubber as measured (2026-12-21): carbon-black rubber keeps 3 to 5 per cent of the light that enters it,
     // reflects 4 per cent head on (F0 0.04, all of it at a glancing angle, never more) and is rough (0.55

@@ -72,7 +72,6 @@
     const ex = (c, nb) => (c << (8 - nb)) | (c >> (2 * nb - 8));
     // fit one subset: pixels list, nch channels (3 or 4: alpha fixed at 255 when 3), nb bits per endpoint
     // value (incl. p-bit), pmode 0 none / 1 shared / 2 unique; returns { err, u: [8], ix: [] }
-    const sub = new Float32Array(64);
     function fitSet(list, nch, nb, pmode, Wt, chan0) {
       const n = list.length; if (!n) return { err: 0, u: [0, 0, 0, 0, 0, 0, 0, 0], ix: [], p: [0, 0] };
       const c0 = chan0 || 0, cN = c0 + nch;

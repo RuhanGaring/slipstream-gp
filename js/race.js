@@ -186,8 +186,7 @@
     const profFor = (team, pace, k = 1) => {
       const key = team.id + ':' + pace.toFixed(4) + ':' + k.toFixed(2);
       if (!profCache.has(key)) {
-        const spec = Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, teamSpec(team)), g0 = learnedGrip(tr, sim ? 'sim' : 'arcade');
-        void g0;
+        const spec = Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, teamSpec(team));
         profCache.set(key, Raceline.speedProfile(tr, tr.line, spec, planOpts(tr, sim, pace, k)));
       }
       return profCache.get(key);
@@ -238,7 +237,7 @@
       car.wearRate = wearRate;
       car.fuelRate = 1;
       car.wheels.forEach(w => Car.setTyreTemp(w, sim ? 78 : 95));
-      const pace = isPlayer && !cfg.spectate ? 0.9 : diff.pace * (0.97 + (r.d[4] - 0.95) * AI.P.skillK) / (0.97 + 0.0175 / 0.75 * AI.P.skillK) * (r.team.rating > 0 ? 1 : 1);
+      const pace = isPlayer && !cfg.spectate ? 0.9 : diff.pace * (0.97 + (r.d[4] - 0.95) * AI.P.skillK) / (0.97 + 0.0175 / 0.75 * AI.P.skillK);
       // arcade cars carry extra grip, so their target speeds scale with it
       const gripK = sim ? 1 : 1.12;
       car.profPace = U.clamp(pace, 0.5, 1.0) * gripK;
@@ -324,7 +323,6 @@
     }
     return out;
   }
-  const _c = new Float64Array(8), _c2 = new Float64Array(8);
 
   function applyImpulse(c, jx, jy, rx, ry) {
     const m = c.spec.mass + c.fuel;

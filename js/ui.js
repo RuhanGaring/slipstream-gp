@@ -1263,7 +1263,6 @@
     const items = [];
     const vols = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
     const pct = v => Math.round(v * 100) + '%';
-    const opts2 = h('div', 'opts');
     let col = opts;
     // one section at a time: the first row picks it, and left and right move between them
     const TABS = ['audio', 'display', 'aids', 'controls', 'graphics'], TAB_NAMES = { audio: 'SOUND', display: 'DISPLAY', aids: 'RACE AIDS', controls: 'CONTROLS', graphics: 'GRAPHICS' };

@@ -1303,7 +1303,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
   // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
   const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
-  const SUN_K = RIG.sunK, FILL_K = RIG.fill;
   // the sky photo as light and reflection, scaled so its sky and the haze's share put the table's clear sky on level ground
   function buildProbe(H) {
     state.sunEl = Math.asin(U.clamp(state.sunDir.y, -1, 1)) * 180 / Math.PI;
@@ -2900,7 +2899,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
-      const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uTunLamp.value = 0; S3.uGSatTrk.value = grassSatOf(tr);
+      const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uGSatTrk.value = grassSatOf(tr);
       // (cast ridges on a circuit's kerbs; a town's kerbs are flat painted aprons and dressed stone)
       S3.uKerbBlk.value = city ? 1.5 : kerbPal(tr).blk; S3.uKerbRidge.value = city || tr.def.style === 'street' || tr.def.style2 === 'city' ? 0 : 1; }
     state.envMats = null; state.tunK = 0; state.tunApplied = 0; state.tunLoc = null; state.carLampE = 0; state.carRoofE = 0;
@@ -6049,15 +6048,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const g = c.getContext('2d');
     g.fillStyle = '#c8202a'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.fillStyle = '#f4f4f0'; g.fillRect(16, 52, 96, 24);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
-  function closedTex() {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 192;
-    const g = c.getContext('2d');
-    g.fillStyle = '#f0efe9'; g.fillRect(0, 0, 512, 192);
-    g.fillStyle = '#c8342c'; for (let i = -1; i < 14; i++) { g.beginPath(); g.moveTo(i * 44, 44); g.lineTo(i * 44 + 22, 44); g.lineTo(i * 44 + 44, 0); g.lineTo(i * 44 + 22, 0); g.fill(); g.beginPath(); g.moveTo(i * 44, 192); g.lineTo(i * 44 + 22, 192); g.lineTo(i * 44 + 44, 148); g.lineTo(i * 44 + 22, 148); g.fill(); }
-    g.fillStyle = '#1b1d20'; g.font = 'bold 66px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ROAD CLOSED', 256, 98);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
   }
 
@@ -11381,9 +11371,6 @@ void main() {
     fx.skid.frustumCulled = false; fx.skid.renderOrder = 2;
     scene.add(fx.skid);
     fx.skidHead = 0; fx.skidN = 0;
-    fx.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 0.6), new THREE.MeshStandardMaterial({ color: '#1b1c20', roughness: 0.5 }), 200);
-    fx.debris.count = 0; fx.debris.frustumCulled = false; fx.debris.castShadow = true;
-    fx.debris.visible = false; // (not drawn, see the fx update)
     // assist ribbon + markers
     const an = 140;
     const ag = new THREE.BufferGeometry();
@@ -11483,20 +11470,18 @@ void main() {
     fx.skidHead = F.skidHead; fx.skidN = F.skidN;
 
     // (the flat dark box pieces once drawn for the sim's crash debris were removed, owner 2026-12-03: a
-    // crash shows only the car's own broken parts)
-    fx.debris.count = 0;
+    // crash shows only the car's own broken parts; the game's own list of them is the 2D view's alone)
     void dt;
   }
 
   const DIRT_RGB = [158, 146, 118];
-  let debrisTmp = null;
 
   // racing line ribbon and reference markers ahead of the player
   const ACOL = {
     red: [1, 0.23, 0.19, 0.85], amber: [1, 0.77, 0, 0.75], green: [0.25, 0.86, 0.47, 0.55],
   };
   // (scratch, not a new array per point each frame)
-  const NO_COL = [0, 0, 0, 0], _ap = [0, 0];
+  const NO_COL = [0, 0, 0, 0];
   function updateAssist(a) {
     const show = a && a.mode !== 'off' && a.car;
     fx.assist.visible = !!show;
@@ -11980,7 +11965,6 @@ void main() {
     // With live reflections the cars' materials read the probe's map, not the sky's (see
     // renderBufferDirect in init): compiled against it here too, so they do not all look their
     // program up again on the race's first frame.
-    const probeOf = () => (LP.out && PX.scene && (GFX.liveRefl | 0) ? LP.out.texture : null);
     // (the cars' probe programs depend only on the probe map's kind and size, not on what it shows:
     // a blank one stands in while the copy is still being read or built, so the shaders and the
     // reflections are made side by side and the probe programs are no longer left to the race)
