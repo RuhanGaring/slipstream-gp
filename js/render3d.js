@@ -1378,7 +1378,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     sun.intensity = sunUnits(state.sunEl, 0);
     scene.environment = envRT.texture;
     S3.uSunDir.value.copy(state.sunDir); S3.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
-    S3.uRoadSky.value = L.roadSky || 3.2; S3.uRoadGlare.value = state.roadGlare0 = L.roadGlare || SV('roadGlare', 0.22); // (judge round 2: the far road into a 15:30 sun at three times the near road, warm: the sheen the owner ruled out, rolled off on every circuit as on Lonestar)
+    S3.uRoadSky.value = L.roadSky || 3.2; S3.uRoadGlare.value = state.roadGlare0 = L.roadGlare || SV('roadGlare', 0.3); // (judge round 2: the far road into a 15:30 sun at three times the near road, warm: the sheen the owner ruled out, rolled off on every circuit as on Lonestar)
     roadEnvK();
     state.sky = T.has('sky_' + T.skyOf(id)) ? T.photo('sky_' + T.skyOf(id), 1) : null;
     state.skyReady = false;
@@ -2299,7 +2299,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the lit track, and the ceiling took the floodlit road from 0.040 to 0.011 at Lucerne)
     // (the ceiling is a level in the picture, so it comes down as the camera opens up: fixed in the scene's light, at five times
     // noon's exposure it let the whole road into a low sun burn white where the sun's own streak should be gold)
-    const rg0 = (state.roadGlare0 || 0.22) / Math.max(1, state.todExp || 1);
+    const rg0 = (state.roadGlare0 || 0.3) / Math.max(1, state.todExp || 1);
     if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(rg0) + (Math.log(100) - Math.log(rg0)) * U.clamp(Math.max(nk, fl), 0, 1));
     state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0); // (with live reflections the cars mirror the real towers: probeStep)
     // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
@@ -5047,7 +5047,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (made) {
           add((yield* geoOf(tower)), M.steel, { cast: true }); add((yield* geoOf(frame)), M.dark || M.steel, { cast: true });
-          if (!M.bigScreen) { const t = bigScreenTex(); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.35 }); }
+          if (!M.bigScreen) { const t = bigScreenTex(); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.8 }); } // (LED walls are matt, louvred modules: at 0.35 the low sun turned the whole screen white at Ile Verte)
           add((yield* geoOf(face)), M.bigScreen);
         }
       }
@@ -9255,7 +9255,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function flagPanelMat(n) {
     const data = new Uint8Array(n * 4), tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
     tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
-    const m = std({ color: '#0d0e10', emissive: '#ffffff', emissiveIntensity: 1, roughness: 0.32, side: THREE.DoubleSide });
+    const m = std({ color: '#0d0e10', emissive: '#ffffff', emissiveIntensity: 1, roughness: 0.8, side: THREE.DoubleSide });
     const U2 = { uFlagTex: { value: tex }, uFlagN: { value: n }, uFlagT: F1.R3S.U.uWindT, uFlagK: { value: 6 } };
     m.userData.flagTex = tex; m.userData.flagU = U2; m.userData.patchKey = 'flagPanel';
     m.userData.patchExtra = sh => {
