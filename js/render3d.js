@@ -12334,7 +12334,6 @@ void main() {
       const ea = G.__easeOff ? 1 : Math.min(1, dt * 40); // (a hair of smoothing, 25 ms: at 80 m/s each 0.1 s of easing was 8 m of lag behind the lighting, which is itself in the place)
       state.carLampE = (state.carLampE || 0) + (lk - (state.carLampE || 0)) * ea; state.carRoofE = (state.carRoofE || 0) + (rk - (state.carRoofE || 0)) * ea;
       if (state.carLampE < 0.002) state.carLampE = 0; if (state.carRoofE < 0.002) state.carRoofE = 0; }
-    if (F1.R3Tyre && F1.R3Tyre.setNight) F1.R3Tyre.setNight(1); // (no extra night or tunnel boost on the rubber: the rig's light alone)
     F1.R3S.U.uTunIrr.value.copy(TUN_LAMP).multiplyScalar(1.75 * 1.35 / (1 + tunOpen()) * F1.R3S.U.uAmbK.value * (G.__tunI || 1)); // (sodium orange, a little stronger than the open iris alone would have it: from outside the mouth shows it)
     if (k !== state.tunApplied) {
       state.tunApplied = k;
@@ -12538,7 +12537,6 @@ void main() {
     if (F1.R3S && F1.R3S.U.uGSatTrk) F1.R3S.U.uGSatTrk.value = grassSatOf(state.tr);
     if (state.calExp && state.base && !state.todOn && (state.rainS || 0) < 0.05 && ++state.calExp > 4) { state.calExp = 0; try { rigExposure(); } catch (e) { G.__rigErr = String(e && e.stack || e); } }
     const exposure = state.lastExp = (state.exposure || 1) * Math.pow(2, GFX.ev || 0) * (state.wxExp || 1) * Math.pow(state.todExp || 1, 1 - tunK) * (state.todOn && camMode === 'cockpit' && (state.todExp || 1) > 2 ? 1.23 : 1) * (1 + tunOpen() * tunK);
-    if (F1.R3Tyre && F1.R3Tyre.setIris) F1.R3Tyre.setIris(1 / (1 + tunOpen() * tunK));
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
     // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in
     // the scene without it. G.__fxInScene: the old way, for comparison)

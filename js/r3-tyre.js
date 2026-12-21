@@ -214,17 +214,19 @@
   // each is one shared uniform, so every car's tyres take it at once.
   const lin = (r, g, b) => '#' + new THREE.Color().setRGB(r, g, b).getHexString();
   const SCHEMA = [
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.2],
+    // Rubber as measured (2026-12-21): carbon-black rubber keeps 3 to 5 per cent of the light that enters it,
+    // reflects 4 per cent head on (F0 0.04, all of it at a glancing angle, never more) and is rough (0.55
+    // moulded, about 0.8 once scuffed). The sun's highlight and the sky's reflection are the same reflection,
+    // so both are x1: with the sun's at x1.5 and the sky's at x0.4 the tyre changed with the weather.
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.55],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
-    // (spec and envSide were lowered when the reflection became energy conserving, lights_fragment_end
-    // below, so the tyre at its tuned roughness looks as it did: 1.3 x 0.736 and 1.25 x 0.665 / 0.736)
-    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1.5],
+    ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
-    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.34],
-    ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 0.96],
-    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 0.5],
-    ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
+    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.5],
+    ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 1],
+    ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1],
+    ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 1],
     // The light on the rubber (2026-12-21, owner: the tyres looked chalk-white on one circuit and black on the next).
     // It is the light every other surface gets, nothing added for the tyres alone: the sky and the sun as
     // they fall, and the light the road throws back up at the sidewalls and the tread's lower half, worked
@@ -238,7 +240,7 @@
     ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
     // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
     // sky, bounce alike), strongest toward the silhouette
-    ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0.12],
+    ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0.03],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 3],
     // on a wet track: the water darkens the rubber and its film turns it glossy, as on the road
     ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.35],
@@ -250,12 +252,10 @@
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 0.35],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
-    // (2026-12-21: lit as any other surface now, the rubber is the shade of grey F1 25's tyres show: far lighter
-    // than bare black rubber, as a racing tyre's dusty, scuffed skin is, and the same grey in every light.
-    // The owner chose these from a sweep: 'b is nice')
-    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#4a4a4a'],
-    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#4a4a4a'],
-    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#5a5a5a'],
+    // (reflectances of 0.035 for the tread and 0.045 for the scuffed, dusty sidewall, linear)
+    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#353535'],
+    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#353535'],
+    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#3c3c3c'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
@@ -355,8 +355,9 @@
   }
   // (the exposure the tunnel adds, undone for the fill: in there the lamps' light is opened up about
   // fourfold past the open air's, and the fill rode up with it; render3d sets it each frame)
-  U.uT_fillIris = { value: 1 }; U.uT_envNight = { value: 1 }; U.uT_dbg = { value: 0 }; U.uT_wet = F1.R3S && F1.R3S.U.uWet ? F1.R3S.U.uWet : { value: 0 }; // (uT_dbg: test tools only, 1 paints the sidewall red and the tread green, unlit, for a pixel mask) // (night: the sky/lamp reflection on rubber, raised so a passing lamp reads)
-  const DECL = SCHEMA.map(d => `uniform ${d.type === 'c' ? 'vec3' : 'float'} uT_${d.key};`).join(' ') + ' uniform float uT_fillIris; uniform float uT_envNight; uniform float uT_dbg; uniform float uT_wet;';
+  // uT_dbg: test tools only, 1 paints the sidewall red and the tread green, unlit, for a pixel mask; uT_wet: the road's wetness, shared
+  U.uT_dbg = { value: 0 }; U.uT_wet = F1.R3S && F1.R3S.U.uWet ? F1.R3S.U.uWet : { value: 0 };
+  const DECL = SCHEMA.map(d => `uniform ${d.type === 'c' ? 'vec3' : 'float'} uT_${d.key};`).join(' ') + ' uniform float uT_dbg; uniform float uT_wet;';
 
   const COMP = { S: 0xff2d2d, M: 0xffd400, H: 0xf2f2f2 };
   const compColor = id => new THREE.Color(COMP[id] || COMP.M);
@@ -395,7 +396,7 @@
     // (the light in shade is the car body's own, uCarAmb (F7 carAmbSat, carFill): the rubber sits in the
     // same shade as the bodywork beside it, keeps as little of the sky's blue, and follows any change to the
     // car's light. On its own x1 the rubber was 10 to 20 times darker in shade than in sun, F1 25 about 2)
-    if (!U.uT_wet.isShared && F1.R3S && F1.R3S.U.uWet) U.uT_wet = F1.R3S.U.uWet;
+    if (F1.R3S && F1.R3S.U.uWet) U.uT_wet = F1.R3S.U.uWet;
     sh.uniforms.uT_wet = U.uT_wet;
     sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; varying float vTyGy;\n'
       + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTyP = position - aWc; vTyN = normal; vTyWi = aWi; vTyS = aTyS; vTyR = length(vTyP.xy); vTyGy = (modelMatrix * vec4(aWc, 1.0)).y - aTyS.x;');
@@ -522,23 +523,16 @@
         '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
       ].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 *= tySp; }')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide) * uT_envNight;\n#endif\n  iblIrradiance *= uT_skyK;')
-      // Roughness spreads the reflection, it does not take light away. The usual model (one bounce
-      // off the surface's microscopic facets) loses the light that strikes a second facet: about half
-      // of it at full roughness, so a rougher tyre went darker. Here what it reflects is divided by
-      // what a white surface would keep (Ess, from the fit three uses), so a rough tyre reflects as
-      // much as a smooth one, spread wider (the energy-conserving, multiple-scattering answer; three's
-      // own smaller correction is taken out again so it is not counted twice)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp); }')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide);\n#endif\n  iblIrradiance *= uT_skyK;')
+      // The light that strikes a second facet before it leaves: the usual model (one bounce) loses it. A
+      // facet of rubber reflects only F0 of what strikes it and takes in the rest, so only that share comes
+      // back (1 + F0 (1 / Ess - 1), Ess what a white surface would keep). It was given back whole, as from
+      // polished metal, which made rough rubber's highlight up to twice as bright as rubber's can be.
       .replace('#include <lights_fragment_end>', [
         '#include <lights_fragment_end>',
         '  { vec2 tyFab = DFGApprox(geometryNormal, geometryViewDir, material.roughness); float tyEc = 1.0 / max(tyFab.x + tyFab.y, 0.08) - 1.0;',
-        '    reflectedLight.directSpecular *= 1.0 + tyEc;',
-        '#if defined( RE_IndirectSpecular )',
-        '    vec3 tySS = vec3(0.0), tyMS = vec3(0.0);',
-        '    computeMultiscattering(geometryNormal, geometryViewDir, material.specularColor, material.specularF90, material.roughness, tySS, tyMS);',
-        '    reflectedLight.indirectSpecular += radiance * tySS * tyEc - tyMS * iblIrradiance * RECIPROCAL_PI;',
-        '#endif',
+        '    reflectedLight.directSpecular *= 1.0 + tyEc * material.specularColor;',
         '  }',
         // The road's light thrown back up: what a level patch of road beside the tyre receives (the sun where
         // that patch is in sun, read from the shadow cascades at the patch itself, 35 cm out along the
@@ -591,5 +585,5 @@
     return m;
   }
 
-  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setIris: k => { U.uT_fillIris.value = k; }, setNight: k => { U.uT_envNight.value = k; }, setDbg: k => { U.uT_dbg.value = k; } };
+  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setDbg: k => { U.uT_dbg.value = k; } };
 })(window);
