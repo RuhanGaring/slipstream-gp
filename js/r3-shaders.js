@@ -27,7 +27,7 @@
     // (2026-12-15: the road photo now carries its grain, colour and brightness itself, fitted to nine
     // circuits' measured asphalt, so gain, colour and grain are 1)
     uRdGain: { value: 1 }, uRdSat: { value: 1 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 },
-    uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 0 }, uRdPatchP: { value: 0.05 },
+    uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 0.5 }, uRdTrax: { value: 1 }, uRdPatchP: { value: 0.05 },
     // (2026-12-12, from road photos: the dust that lies along the road's edges, off the cars' paths, and the
     // joints between the paver's lanes running along the lap with each lane's own shade)
     uRdEdge: { value: 1 }, uRdLane: { value: 1 }, uRdStreak: { value: 1 },
@@ -797,7 +797,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           FAR_AVG,
@@ -831,6 +831,12 @@
           '  diffuseColor.rgb *= (1.0 - clamp(aRub * uRubK * uRdRub, 0.0, 0.5));',
           '  float aMkD = clamp((aMk.r * vZone.x + aMk.g * vZone.y + aMk.b * vZone.z) * uRdMarks * (0.55 + 0.45 * aCirc), 0.0, 0.8);',
           '  diffuseColor.rgb *= 1.0 - aMkD;',
+          // (what a real circuit's surface shows most, up close: long thin tyre tracks along the lap, a few
+          // per cent darker than the road, crossing one another at shallow angles over its whole width. The
+          // faint pairs above, till 2026-12-22 lost under the rubber's own slider; and the same set again,
+          // the other way round and wider, laid on the road's middle, so the two cross and never repeat together)
+          '  if (uRdTrax > 0.0) { float tB = texture2D(uMarks, vec2(0.37 - vTrk.x / 173.0, vTrk.y / 21.0 + 0.5)).a * step(abs(vTrk.y), 10.4);',
+          '    diffuseColor.rgb *= 1.0 - clamp((aMk.a * (0.7 + 0.3 * aLoad) + 0.6 * tB) * uRdTrax * (0.3 + 0.7 * aCirc), 0.0, 0.35); }',
           '  float aMar = smoothstep(2.4, 4.5, abs(aL)) * (1.0 - smoothstep(0.0, 1.3, min(abs(vTrk.y) - 0.0, 20.0) * 0.0)) * (0.35 + 0.65 * aW) * smoothstep(0.45, 0.85, wNoise(vec2(vTrk.y * 5.0, vTrk.x * 0.35) + 3.0));',
           '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.32) * dot(diffuseColor.rgb, vec3(0.333)) * 3.0, clamp(aMar * 0.28 * uRubK * uRdMarb, 0.0, 1.0));',
           // A street that has been dug up and patched for decades: irregular repairs of darker,
@@ -861,11 +867,11 @@
           '  { float sN = wNoise(vec2(vTrk.x * 0.025, vTrk.y * 0.55) + 31.0) * 0.65 + wNoise(vec2(vTrk.x * 0.07, vTrk.y * 1.4) + 41.0) * 0.35;',
           '    float bN = wNoise(pW * 0.14 + 53.0);',
           '    diffuseColor.rgb *= 1.0 + uRdStreak * ((sN - 0.5) * 0.45 + (bN - 0.5) * 0.25); }',
-          // (light and dark mottle in 15 cm cells, the 10 cm to 1 m band the measured roads have twice
-          // ours of; faded out where a cell is under a pixel, so it cannot shimmer.
-          // Off by default since 2026-12-22: laid evenly over the whole road it read as cloudy noise about a
-          // metre across (owner). What varies on a real circuit follows the line, the lanes and the repairs)
-          '  if (uRdMottle > 0.0) diffuseColor.rgb *= 1.0 + uRdMottle * (wNoise(pW * 6.67 + 17.0) - 0.5) * 0.12 * clamp(1.5 - fwidth(pW.x * 6.67), 0.0, 1.0);',
+          // (light and dark mottle, the unevenness left in the mix: a per cent or so, drawn out along the lap as the
+          // paver leaves it. Until 2026-12-22 it was four times this and as wide as it was long, and read as cloudy
+          // noise over the whole road (owner). Faded out where a cell is under a pixel, so it cannot shimmer)
+          '  if (uRdMottle > 0.0) { vec2 mP = abs(vTrk.x) + abs(vTrk.y) > 0.5 ? vec2(vTrk.x * 1.9, vTrk.y * 6.67) : pW * 6.67;',
+          '    diffuseColor.rgb *= 1.0 + uRdMottle * (wNoise(mP + 17.0) - 0.5) * 0.12 * clamp(1.5 - fwidth(mP.y), 0.0, 1.0); }',
           // The paver lays a circuit in lanes about 4.4 m wide along the lap: each lane a shade of its own
           // and a sealed joint between them, a thin dark line (off within 0.8 m of the edges). By the
           // edges, where no car runs, dust settles: paler and warmer, broken up along the lap.

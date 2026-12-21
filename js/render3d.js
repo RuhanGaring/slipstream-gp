@@ -1497,14 +1497,39 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // (L.roadEnv: the share of the sky probe the asphalt reflects. Most of a road's brightness is that
   // reflection: Nordwald's bright cool probe turned it a pale blue, 103, 108, 124 against Kestrel's
   // 98, 95, 95, that read as ice, R6 judges 2026-12-12. A colour change barely showed through it)
+  // Each circuit's own asphalt: the share of light it reflects, then its red and blue against its green. New
+  // asphalt, black binder over the stone, reflects about 0.05; traffic, sun and frost wear the binder off and the
+  // stone shows, about 0.15 on an old road. Where a venue falls between them comes from its place, not from chance:
+  // its climate, its stone, how often it is laid anew. In order and in cast they follow nine measured circuits
+  // (E:/f1/real/study/ASPHALT.md) where a venue has its real like; hakone, ileverte, bahia and lonestar have none
+  // there and are placed by climate alone. Town streets closed for a race are laid anew for it: an eighth darker
+  const ROAD_LAID = 0.107, // (what the shared photo reflects, at the F7 road brightness it was fitted with)
+    ROAD_TONE = {
+      nordwald: [0.085, 1.01, 1], // (Spa: a damp forest, laid anew often; the darkest measured)
+      lucerne: [0.093, 1.03, 0.96], // (Monaco: a harbour town's streets, warm stone, resurfaced for the race)
+      hakone: [0.098, 1, 1], // (wet mountain climate, dark volcanic stone)
+      bahia: [0.1, 1.02, 0.98], // (a hot wet climate that keeps the binder dark)
+      kestrel: [0.114, 1.02, 0.97], // (Silverstone: brown gritstone)
+      varenna: [0.114, 1, 1], // (Monza: an even neutral grey)
+      ileverte: [0.12, 1, 1], // (hard winters: frost and salt wear the binder off)
+      rimal: [0.12, 1.03, 0.95], // (Bahrain: bleached, with a film of sand)
+      lonestar: [0.122, 1.02, 0.97], // (hot sun on pale limestone)
+      sierra: [0.134, 1, 1.02], // (Barcelona: old and sun-bleached; the palest measured but one)
+    };
+  function roadTone() {
+    const c = ROAD_TONE[state.lookId] || [ROAD_LAID, 1, 1], d = state.tr && state.tr.def, k = SV('roadVary', 1);
+    const tr = state.tr, town = tr && ((d && d.style === 'street') || tr.walled || (tr.gen2 && tr.gen2.city));
+    const y = c[0] / ROAD_LAID * (town && state.lookId !== 'lucerne' ? 0.88 : 1);
+    return [y * c[1], y, y * c[2]].map(v => Math.pow(v, k));
+  }
   function roadEnvK() {
-    const L = state.look || {};
+    const L = state.look || {}, w = roadTone();
     for (const mk of ['asphalt', 'pitlane']) {
       const m = MATS[mk]; if (!m || !m.isMeshStandardMaterial) continue;
       if (!m.userData.noSky) m.envMapIntensity = RIG.fill * (L.roadEnv || 1);
       // (L.roadTint: the stone's own colour against a cool probe's fill)
       if (!m.userData.c0) m.userData.c0 = m.color.clone();
-      const t = L.roadTint || [1, 1, 1]; m.color.copy(m.userData.c0); m.color.r *= t[0]; m.color.g *= t[1]; m.color.b *= t[2];
+      const t = L.roadTint || [1, 1, 1]; m.color.copy(m.userData.c0); m.color.r *= t[0] * w[0]; m.color.g *= t[1] * w[1]; m.color.b *= t[2] * w[2];
     }
   }
   function applyWeather(wx, dt) {
@@ -12583,6 +12608,7 @@ void main() {
   function roadTune() {
     const m = MATS.asphalt; if (!m || !m.map) return;
     const tile = U.clamp(SV('roadTile', 2.12), 0.2, 6), rep = 9 / tile, nk = SV('roadNormal', 1);
+    const vk = SV('roadVary', 1); if (m.userData.rdVk !== vk) { m.userData.rdVk = vk; roadEnvK(); }
     if (m.userData.rdRep !== rep) { m.userData.rdRep = rep; for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) t.repeat.set(rep, rep); }
     F1.R3S.U.uNtTrkS.value = 1 / tile; // (the racing road reads its photo in track metres, NT_TRK)
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }

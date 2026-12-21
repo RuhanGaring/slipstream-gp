@@ -120,6 +120,7 @@
     { group: 'Road: texture', key: 'roadNormal', label: 'Relief of the stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
     { group: 'Road: texture', key: 'roadGrain', label: 'Grain contrast: light and dark stones (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 0.51, u: 'uRdGrain' },
     { group: 'Road: shading', key: 'roadGain', label: 'Brightness (the photo’s lift)', type: 'f', min: 0.5, max: 12, step: 0.05, def: 2.1, u: 'uRdGain' },
+    { group: 'Road: shading', key: 'roadVary', label: 'Each circuit’s own asphalt, darker or paler (x; 0 all alike)', type: 'f', min: 0, max: 2, step: 0.01, def: 1 },
     { group: 'Road: shading', key: 'roadSat', label: 'Colour left in the photo (0 grey)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, u: 'uRdSat' },
     { group: 'Road: shading', key: 'roadTint', label: 'Tint', type: 'c', def: '#ffffff', u: 'uRdTint' },
     { group: 'Road: shading', key: 'roadRough', label: 'Roughness (x)', type: 'f', min: 0.2, max: 2, step: 0.01, def: 0.81, u: 'uRdRough' },
@@ -138,7 +139,8 @@
     { group: 'Road: wear', key: 'roadEdge', label: 'Dust along the edges (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdEdge' },
     { group: 'Road: wear', key: 'roadLane', label: 'Paving lanes and their joints (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdLane' },
     { group: 'Road: wear', key: 'roadDrift', label: 'Slow drift of tone along the road (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, u: 'uRdDrift' },
-    { group: 'Road: wear', key: 'roadMottle', label: 'Mottle: 15 cm light and dark patches (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0, u: 'uRdMottle' },
+    { group: 'Road: wear', key: 'roadTrax', label: 'Thin tyre tracks along the lap, over the whole road (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, u: 'uRdTrax' },
+    { group: 'Road: wear', key: 'roadMottle', label: 'Mottle: faint unevenness of the asphalt (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0.5, u: 'uRdMottle' },
     { group: 'Road: wear', key: 'roadStreak', label: 'Long bands of tone along the lap, and blotches a few metres across (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdStreak' },
     // the camera (js/r3-post.js): lens distortion, sensor noise, halation, glare and flare (keys cam*: kept out of the saved-values check)
     { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 3, q: 'camDist' },
