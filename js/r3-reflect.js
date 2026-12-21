@@ -162,12 +162,15 @@
 
   // ---------- a texture's average colour, on the GPU ----------
   let avgRig = null;
+  // (the colour averaged over the texels' coverage, alpha the coverage: 2026-12-21, a cut-out's clear texels, often
+  // white in a foliage atlas, went into the plain average, and the copy's crowns stood as pale grey-white blocks, seen
+  // sharp in the new rear-view mirrors)
   function texAverage(renderer, tex) {
     if (!avgRig) {
       const m = new THREE.ShaderMaterial({
         uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: 'uniform sampler2D t; void main() { vec4 s = vec4(0.0); for (int i = 0; i < 16; i++) for (int j = 0; j < 16; j++) s += texture2D(t, (vec2(i, j) + 0.5) / 16.0); gl_FragColor = s / 256.0; }',
+        fragmentShader: 'uniform sampler2D t; void main() { vec4 s = vec4(0.0); for (int i = 0; i < 16; i++) for (int j = 0; j < 16; j++) { vec4 c = texture2D(t, (vec2(i, j) + 0.5) / 16.0); s += vec4(c.rgb * c.a, c.a); } gl_FragColor = vec4(s.rgb / max(s.a, 1e-4), s.a / 256.0); }',
       });
       const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; sc.add(q);
       avgRig = { m, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rt: new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType }), buf: new Float32Array(4), cache: new WeakMap() };
@@ -194,6 +197,12 @@
     else if (mt.isShaderMaterial) col = [0.09, 0.09, 0.09]; // (the road and its kin: dark asphalt grey)
     const map = mt.map || (mt.uniforms && mt.uniforms.map && mt.uniforms.map.value);
     if (map && map.isTexture) { const a = texAverage(renderer, map); col = [col[0] * a[0], col[1] * a[1], col[2] * a[2]]; alpha = a[3]; }
+    // (the EZ trees' impostors keep their picture in uniforms of their own, with no map: the copy took them for plain
+    // white and the far woods stood as white blocks in the rear-view mirrors; they get the leaf atlas's colour)
+    else if (/^eztree/.test((mt.userData && mt.userData.patchKey) || '')) {
+      const E = F1.R3EzTree, nm = E && E.material ? E.material('near') : null;
+      if (nm && nm.map && nm.map.isTexture) { const a = texAverage(renderer, nm.map); col = [col[0] * a[0], col[1] * a[1], col[2] * a[2]]; } else col = [0.1, 0.14, 0.06];
+    }
     // cut-outs: dense ones (foliage) stay as blobs; sparse ones (fences, nets) would become walls
     if ((mt.alphaTest > 0 || mt.alphaToCoverage) && !instanced && alpha < 0.55) return null;
     let em = [0, 0, 0];
@@ -244,7 +253,7 @@
         // placed by attributes of its own is left out.
         const tp = g.attributes.tPos, mt = Array.isArray(o.material) ? o.material[0] : o.material;
         if (!tp || !mt) continue;
-        const a = mt.map ? texAverage(renderer, mt.map) : [0.1, 0.14, 0.06, 1], k = a[3] > 0.05 ? 1 / a[3] : 1;
+        const a = mt.map ? texAverage(renderer, mt.map) : [0.1, 0.14, 0.06, 1], k = 1; // (texAverage weighs by alpha: the leaves' own colour)
         const col = [Math.min(1, a[0] * k), Math.min(1, a[1] * k), Math.min(1, a[2] * k)], nT = Math.min(tp.count, g.instanceCount || tp.count);
         const job = { size: nT * 6, make: () => {
           const P = new Float32Array(nT * 18), I = new Uint32Array(nT * 24);

@@ -159,7 +159,7 @@
   // (uLf2.x 1.9, 2026-12-21: the scene's shade light scale (F7 ambK, 0.53) multiplies the leaves' sky light too, on
   // top of their own occlusion (lfAO), and under overcast, where the sky is all the light there is, crowns stood as
   // black cut-outs at 0.01 to 0.03 of the sky's brightness: F1 26 at Spa shows 0.09 to 0.16, and a crown of leaves
-  // of albedo 0.2 seeing about half the sky works out near 0.08. 1.9 undoes the 0.53 on the leaves alone.)
+  // of albedo 0.2 seeing about half the sky works out near 0.08. 1.9 undoes the 0.53 on the leaves alone; now set every frame as 1 / ambK, see below.)
   const LF = { uLf: { value: new THREE.Vector4(0.25, 0.85, 3.0, 0.22) }, uLf2: { value: new THREE.Vector4(1.9, 0.4, 0.65, 0) },
     uLeafN: { value: flatN() }, uLfN: { value: new THREE.Vector2(0.7, 1) }, uLfEnv: { value: null }, uLfEnvK: { value: 0 }, uLfCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) } };
   // (uLeafN: the atlas's leaf detail, assets/eztrees_n.webp: each leaf's own normal in rgb, how much light its blade
@@ -425,6 +425,8 @@
     // (the dissolves' dither turns each frame where the TAA averages it into a smooth cross-fade; held still without)
     U.uEzF.value = F1.R3Post && F1.R3Post.Q && F1.R3Post.Q.taa ? (U.uEzF.value + 1) % 64 : 0;
     { const R = F1.R3S && F1.R3S.U; if (R && R.uWet) LF.uLf2.value.w = R.uWet.value; }
+    // (the leaves' sky gain follows the shade light scale, so it keeps undoing it: 1 / ambK, 1.9 at the old 0.53, 1.33 at 0.75)
+    { const sc = F1.TyreTune && F1.TyreTune.sc, ak = sc && sc.ambK; LF.uLf2.value.x = ak > 0.05 ? Math.min(4, 1 / ak) : 1.9; }
     const S = root && root.userData.ezRings; if (!S || !cam) return;
     const p = cam.position;
     if (S.last && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;

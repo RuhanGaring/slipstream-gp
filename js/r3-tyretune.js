@@ -74,11 +74,16 @@
     { group: 'Tunnel reflections (x current)', key: 'tunWheelDay', label: 'Wheels, by day', type: 'f', min: 0, max: 4, step: 0.01, def: 1.93 },
     { group: 'Tunnel reflections (x current)', key: 'tunCarNight', label: 'Car, at night', type: 'f', min: 0, max: 4, step: 0.01, def: 0.67 },
     { group: 'Tunnel reflections (x current)', key: 'tunWheelNight', label: 'Wheels, at night', type: 'f', min: 0, max: 4, step: 0.01, def: 1 },
-    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.53, u: 'uAmbK' },
+    // (0.75, was 0.53, 2026-12-21: a roof's shadow on Varenna's road at 15:00 clear read 6.0 times darker than the sunlit road;
+    // a 40 degree sun and a clear sky give about 4.5 (64 klx sun, 18 klx sky on the level), EA's F1 25 at Monza 3.5 to 5.
+    // 0.75 measures 4.5)
+    { group: 'Scene lighting', key: 'ambK', label: 'Ambient (shade) light', type: 'f', min: 0, max: 4, step: 0.01, def: 0.75, u: 'uAmbK' },
     { group: 'Scene lighting', key: 'ambAdd', label: 'Ambient lift (x colour)', type: 'f', min: 0, max: 1, step: 0.005, def: 0, u: 'uAmbAdd' },
     // the shade light's colour (js/render3d.js ambTint): what lies in shadow is lit by the sky, so it takes
     // the sky's colour (blue at noon, warm at dusk, grey under cloud); its brightness stays the Ambient value's
-    { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 2 },
+    // (0.2, was 2, 2026-12-21: the tint saturates fast (0.3 and up all read about the same); at 2 the road in open shade read
+    // linear b/Y 1.64, b/r 2.08, g/r 1.27, EA's F1 25 at Albert Park 1.37, 1.59, 1.16; 0.2 gives 1.44, 1.67, 1.15)
+    { group: 'Shade colour (sky tint)', key: 'ambSky', label: 'Sky colour in the shade (0 neutral, 1 the sky\u2019s own)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.2 },
     { group: 'Shade colour (sky tint)', key: 'ambSkySat', label: 'Strength of the sky\u2019s colour (1 as measured, 0 grey)', type: 'f', min: 0, max: 3, step: 0.01, def: 3 },
     { group: 'Shade colour (sky tint)', key: 'skyHaze', label: 'Sky haze veil (0 the photo as shot)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.15},
     // (the photo sky's sun side held back, in the photo itself at load: js/render3d.js hazeSky. Relative to the clear sky's
@@ -177,8 +182,12 @@
     { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 1.19, u: 'uGHue', c: 2 },
     { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.67, u: 'uGHue', c: 3 },
     { group: 'Tree colour', key: 'tHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: 29, u: 'uTHue', c: 0 },
-    { group: 'Tree colour', key: 'tSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.4, u: 'uTHue', c: 1 },
-    { group: 'Tree colour', key: 'tBright', label: 'Brightness', type: 'f', min: 0.3, max: 2, step: 0.01, def: 2, u: 'uTHue', c: 2 },
+    // (tSat 0.4 to 0.7 and tBright 2 to 1.2, 2026-12-21: 2 was set before the leaves' sky light was fixed the same day
+    // (js/r3-eztree.js uLf2.x), and after it the crowns measured 2 to 3 times F1 25's at Monza and Albert Park on clear
+    // afternoons (crown middle linear Y 0.03 to 0.07 against 0.011 to 0.036, sunlit tops 0.06 to 0.12 against 0.03 to
+    // 0.07), and greyer (b/g 0.55 against 0.45). Now 0.017 to 0.029 and 0.025 to 0.068 at Varenna 15:00.)
+    { group: 'Tree colour', key: 'tSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.7, u: 'uTHue', c: 1 },
+    { group: 'Tree colour', key: 'tBright', label: 'Brightness', type: 'f', min: 0.3, max: 2, step: 0.01, def: 1.2, u: 'uTHue', c: 2 },
     { group: 'Tree colour', key: 'tWarm', label: 'Warmth (olive, sun-dried)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.5, u: 'uTHue', c: 3 },
     { group: 'Grass colour', key: 'gTint', label: 'Tint (multiplies)', type: 'c', def: '#ffffff', u: 'uGTint' },
     { group: 'Grass colour', key: 'gHot', label: 'Darker looking into the sun, lighter with it behind (0 flat)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.9, u: 'uGrassHot' },
@@ -673,19 +682,26 @@
   // (the defaults for all cars: the sun's highlight and the sky's reflection a little under full,
   // the gloss read as a showroom's rather than a race car's in the open)
   const BODY = [
-    ['spec', 'Sun highlight (specular, x)', 0, 2, 2], ['env', 'Sky reflection (x)', 0, 2, 0.85],
+  // (env 0.85 to 1.5, 2026-12-21: F1 25's Ferrari seen from its T-cam at Monza on a clear afternoon carries a broad sky
+  // sheen on its upper surfaces, its red lifted to sRGB mid (116-154, 40-66, 42-69) and sunlit (168-184, 58-94, 66-98);
+  // ours read (91-121, 15-19, 18-22) and (127-151, 33-40, 30-40), half as bright and a pure deep red)
+    ['spec', 'Sun highlight (specular, x)', 0, 2, 2], ['env', 'Sky reflection (x)', 0, 2, 1.5],
     ['cc', 'Clear coat amount (x)', 0, 2, 1], ['ccr', 'Clear coat roughness (+)', -0.2, 0.6, 0],
     ['rough', 'Roughness (+)', -0.4, 0.6, -0.4], ['metal', 'Metalness (+)', -0.5, 1, -0.5],
     ['bright', 'Colour brightness (x)', 0.3, 2, 1], ['sat', 'Colour saturation (x)', 0, 2, 1],
     ['sun', 'Sunlit light (x)', 0, 2, 1], ['shade', 'Shade light (x)', 0, 3, 1],
   ];
   const TEAMS = ((F1.Data && F1.Data.TEAMS) || []).filter(t => t.car);
+  // (each team's own starting values: sf26's red texture is darker and purer than the paint F1 25 shows (above); with
+  // these and the sky reflection at 1.5 it measures mid (111-146, 29-52, 32-40), sunlit (155-214, 49-86, 43-82))
+  const TEAM_BODY = { ferro: { bright: 1.5, sat: 0.55 } };
   {
     const rows = [];
     for (const [p, label, min, max, def] of BODY) rows.push({ group: 'Car body: all cars', key: 'bd__' + p, label, type: 'f', min, max, step: 0.005, def, bd: '', p });
     for (const t of TEAMS) for (const [p, label, min, max] of BODY) {
       const add = /^(ccr|rough|metal)$/.test(p);
-      rows.push({ group: 'Car body: ' + t.name + ' (' + t.car + ')', key: 'bd_' + t.id + '_' + p, label, type: 'f', min, max, step: 0.005, def: add ? 0 : 1, bd: t.id, p });
+      const td = TEAM_BODY[t.id] && TEAM_BODY[t.id][p];
+      rows.push({ group: 'Car body: ' + t.name + ' (' + t.car + ')', key: 'bd_' + t.id + '_' + p, label, type: 'f', min, max, step: 0.005, def: td != null ? td : add ? 0 : 1, bd: t.id, p });
     }
     SC_SCHEMA.unshift(...rows);
   }
@@ -1086,5 +1102,5 @@
   SC.set(SC.DEFAULTS); // (defaults applied: the post stack's and the shade's values live outside this file)
   restore();
   applyPhys();
-  F1.TyreTune = { toggle, restore, applyBody, applyPhys, sc: SC.values };
+  F1.TyreTune = { toggle, restore, applyBody, applyPhys, sc: SC.values, set: o => SC.set(o) }; // (set: as the F7 panel does, for scripts and tests)
 })(window);
