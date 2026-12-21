@@ -989,9 +989,11 @@
     '    float along = dot(dd, dirW), across = dd.x * dirW.y - dd.y * dirW.x;',
     '    float rad = 0.07 + 0.09 * rh(id + 9.2), d = length(vec2(along / (1.0 + wind * 1.5), across)) / rad;',
     // (a drop on the lens is far out of focus: a soft lens of water whose bending, the slope of (1 - d^2)^2, falls to
-    // nothing at its edge. It was the slope of a hemisphere, steepest at the rim, which squeezed the view there into
-    // a sharp ring, a bubble outline the judges saw floating by the fence, round 5)
-    '    if (d < 1.0) { float h = 1.0 - d * d; acc.xy += dd / rad * h * 0.022 * fade; acc.z = max(acc.z, h * h * fade); }',
+    // nothing at its edge, and is a share of the drop's own size, as a thin lens of water bends. It was the slope of a
+    // hemisphere, steepest at the rim, and the same 2 per cent of the picture for a small drop as a large one: a small
+    // drop showed a view from well outside itself, squeezed into a sharp ring, the bubble outlines the judges saw
+    // floating by the fence, round 5)
+    '    if (d < 1.0) { float h = 1.0 - d * d; acc.xy += vec2(dd.x / asp, dd.y) * h * 0.7 / n * fade; acc.z = max(acc.z, h * h * fade); }',
     '  }',
     '  return acc;',
     '}',
