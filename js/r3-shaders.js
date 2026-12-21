@@ -65,7 +65,11 @@
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
     uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
-    uSkyAll: { value: 1 }, // (the whole sky over the probe's share of it: the cloud's even light, given by the hemisphere, shines in water too; wet road)
+    // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
+    // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's
+    // and, in w, how much of the photo it covers: a road under full cloud does not mirror the photo's low sun)
+    uSkyAll: { value: 1 }, uSkyEven: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uWetPost: { value: 0 }, // (1 while the picture is drawn whose wet road js/r3-post.js wetPass gives its reflections)
     uSkyK: { value: 1 }, uCarSpec: { value: 1 }, // (the weather's share of the sky probe's reflections, and what the cars' own cube takes back out of it: render3d.js lightLevels, applyCarSky)
     uAmbK: { value: 1.4 }, uAmbAdd: { value: 0 }, // (the shade light's strength and a lift, SCENE below)
     uAmbTint: { value: new THREE.Color(1, 1, 1) }, // (the shade light's colour: the sky's, js/render3d.js ambTint)
@@ -428,9 +432,8 @@
         // (and an alpha outside 0..1 blends as an amplifier: the road under a tyre mark came out
         // five times too bright where the mark's alpha went negative)
         '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;' +
-        // (wet paving, everything whose gloss goes all the way when wet, marks itself for the wet road's reflections:
-        // 4 over its share, js/r3-post.js wetPass takes it out again. Not grass, gravel, walls)
-        (wk && wk[1] >= 1 && opaque && !cut ? '\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;' : ''));
+        // (the wet track marks itself for its reflections: 4 over its share, js/r3-post.js wetPass takes it out again)
+        (wk && wk[1] >= 1 && opaque && !cut ? '\n#ifdef R3_TRK\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;\n#endif' : ''));
     // Specular anti-aliasing: where the shading normal (the normal maps included) turns faster
     // than a pixel can show, as on asphalt and kerbs far ahead or a distant car's wheel rim, the
     // gloss is widened by the normal's spread over the pixel (Kaplanyan's filtered roughness), so a
@@ -460,7 +463,8 @@
       // a wet surface: darker, and glassy where water collects in puddles (low spots are
       // noise in world space), so the sky and the lights reflect in it
       const WF = [
-        'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform float uSkyAll; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
+        'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform float uSkyAll; uniform vec4 uSkyEven; uniform float uWetPost; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
+        'vec3 wxSky(vec3 p, float k, float u){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb, uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - uWetPost)), k); }',
         'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
       ].join('\n');
@@ -913,7 +917,7 @@
         // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
         // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
         // glassy film took an even blur of the whole bright sky at full strength and the track went white)
-        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ) * mix( 1.0, mix( uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, wxP ) * uSkyAll, wxK )'))
+        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP )'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }

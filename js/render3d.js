@@ -1557,6 +1557,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uLiftK.value = Math.min(1.5, S / 0.56); S3.uLiftF.value = (state.floodAmb || 0) / 0.56;
     return S;
   }
+  const WETB = { env: 1, lp: null, hf: null }; // (what the wet road mirrors beyond the screen: js/r3-post.js wetPass)
   function applyWeather(wx, dt) {
     const B = state.base; if (!B) return;
     const r = wx ? wx.rain : 0, w = wx ? (wx.wetOff != null ? wx.wetOff : wx.wet) : 0, a = Math.min(1, dt * 1.5); // (off the line: the line's own water is the road shader's)
@@ -1611,19 +1612,22 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // level. F7 skyLv trims it. G.__skyBg: a tuning override)
     state.skyShow = (1 + (SV('skyClear', 2) - 1) * (1 - oc)) * SV('skyLv', 1);
     { const m = scene.background && scene.background.isTexture ? skyMeanL(scene.background) : 0; if (m > 1e-4) scene.backgroundIntensity = S / Math.PI / m * state.skyShow * (window.__skyBg != null ? window.__skyBg : 1); }
+    // (the cloud's luminance, dc x dl; the wet road mirrors the same cloud, wxSky in js/r3-shaders.js)
+    const dl = S / Math.PI * SV('skyLv', 1), dc = WX_C.copy(S3.uFogCol.value).multiplyScalar(1 / Math.max(1e-9, lumC(S3.uFogCol.value))).lerp(WX_WHITE, 0.5), dA = dl / Math.max(1e-9, S3.uSkyK.value);
+    S3.uSkyEven.value.set(dc.r * dA, dc.g * dA, dc.b * dA, deckMesh ? Math.min(1, state.deckS) : 0);
     if (deckMesh) {
       deckMesh.visible = state.deckS > 0.02;
       if (deckMesh.visible) {
         const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
         // (the cloud's luminance is the sky's, E / pi: the thin parts a little over it, the thick ones well under, so the
         // cover has its shapes and stays off the top of the tone curve; toward the horizon the mean)
-        const dl = S / Math.PI * SV('skyLv', 1), dc = WX_C.copy(S3.uFogCol.value).multiplyScalar(1 / Math.max(1e-9, lumC(S3.uFogCol.value))).lerp(WX_WHITE, 0.5);
         du.haze.value.copy(dc).multiplyScalar(dl); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
       }
     }
     S3.uWet.value = state.wetS;
     waterUpdate(wx, dt);
-    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, (MATS.asphalt ? MATS.asphalt.envMapIntensity : 1) * S3.uSkyK.value * S3.uSkyAll.value);
+    WETB.env = (MATS.asphalt ? MATS.asphalt.envMapIntensity : 1) * S3.uSkyK.value * S3.uSkyAll.value; WETB.lp = LP;
+    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, WETB);
     if (state.wx) {
       state.wx.alphaK = SV('rainStreak', 1);
       // (the drops are sized in the scene target's pixels)

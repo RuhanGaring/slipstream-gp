@@ -310,40 +310,52 @@
   const WET_PARS = 'uniform vec2 uAx; uniform float uSig; uniform vec3 uUp;\n' +
     // (alpha of the film's buffers: 0 no road; else how far the lobe opens, 0..1, and the road's own slope along the ray)
     'float wPack(float sl, float sz){ return floor(clamp(sl + 0.155, 0.0, 0.31) * 100.0) + 1.0 + 0.96 * clamp(sz, 0.0, 1.0) + 0.02; }\n' +
+    // how much water of roughness r sends back at an angle, as the materials have it (three's DFGApprox): a rough film
+    // comes to some 0.3 at a glance, its stones shade each other, where a smooth sheet would come to a mirror
+    'float wFr(float r, float nv){ vec4 k = r * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a = min(k.x * k.x, exp2(-9.28 * nv)) * k.x + k.y; return 0.02 * (-1.04 * a + k.z) + 1.04 * a + k.w; }\n' +
     'vec2 wUnpack(float a){ return vec2((floor(a) - 1.0) / 100.0 - 0.15, (fract(a) - 0.02) / 0.96); }';
   const wetTraceMat = mk([
     'varying vec2 vUv;', DEPTH, WET_PARS,
     'uniform sampler2D tScene; uniform sampler2D tFx; uniform float uFxOn; uniform sampler2D tMask; uniform vec4 uMaskB; uniform mat4 uInvView; uniform mat4 uView; uniform mat4 uProjM; uniform float uK; uniform vec3 uWaterQ; uniform float uPud; uniform float uTime;',
-    'uniform sampler2D tEnv; uniform vec3 uEnvP; uniform float uEnvI; uniform vec2 uSky;',
+    'uniform sampler2D tEnv; uniform vec3 uEnvP; uniform float uEnvI; uniform vec4 uEven; uniform vec2 uSky;',
     '#define ENVMAP_TYPE_CUBE_UV\n#define CUBEUV_TEXEL_WIDTH uEnvP.x\n#define CUBEUV_TEXEL_HEIGHT uEnvP.y\n#define CUBEUV_MAX_MIP uEnvP.z\n#include <common>\n#include <cube_uv_reflection_fragment>',
     'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-    // What a thing of colour L on the screen changes in the reflection of a sky E. The picture's sky is drawn at a level
-    // of its own, not the one its probe lights the scene with (in Kestrel's rain 0.22 against 0.5 to 0.85), so L is
-    // weighed against the sky as drawn, uVis (the horizon's haze colour): a thing as bright as that sky changes nothing,
-    // a dark treeline takes away two thirds of its share of what the probe put there (the road's own baked sky shade,
-    // r3-carshade.js bakeRoad, has taken some already), a lamp adds what it has over it
-    'uniform vec3 uVis; uniform vec2 uFog; vec3 wDiff(vec3 L, vec3 E){ return 0.66 * E * (min(L / uVis, vec3(1.0)) - 1.0) + max(L - uVis, vec3(0.0)); }',
+    'uniform vec2 uFog;',
+    // What the road mirrors where the screen does not show it: the surroundings, not a bare sky (owner, 2026-12-22: the
+    // reflections were cut off where the thing itself left the picture). With live reflections on, the cube drawn round
+    // the car from the circuit's low-detail copy (js/render3d.js probeStep), its buildings, stands, trees, lamps and sky;
+    // its alpha holds how far off each thing is, so the direction is put right for a road point away from the car.
+    // Without it, the sky probe and the cloud over it, behind what stands beside the road (uHf: js/render3d.js wetHorizon)
+    'uniform float uLive; uniform samplerCube tCube; uniform vec3 uCubeC; uniform sampler2D tHf; uniform vec4 uHfB; uniform vec3 uHfC;',
+    'vec3 wBase(vec3 wp, vec3 d, float rg){',
+    '  if (uLive > 0.5) { vec3 q = wp - uCubeC, u = d; float l = length(q), b = dot(q, d);',
+    '    for (int i = 0; i < 2; i++) { float a = textureCube(tCube, u).a, r = a > 0.99 ? 1e4 : max(a * 300.0, l + 1.0); u = normalize(q + d * (sqrt(b * b + r * r - l * l) - b)); }',
+    '    return textureCubeUV(tEnv, u, rg).rgb; }',
+    '  vec3 E = mix(textureCubeUV(tEnv, d, rg).rgb * uEnvI, uEven.rgb, uEven.w);',
+    '  if (uHfB.z > 0.0) { vec2 h = normalize(d.xz + 1e-5); float el = d.y / max(length(d.xz), 1e-3), top = 0.0, t = 6.0;',
+    '    for (int i = 0; i < 9; i++) { vec4 s = texture2D(tHf, (wp.xz + h * t - uHfB.xy) * uHfB.zw); top = max(top, s.a * (s.r - wp.y) / t); t *= 1.45; }',
+    '    E = mix(E, uHfC, smoothstep(el - 0.3 * rg, el + 0.6 * rg, top)); }',
+    '  return E; }',
     'vec2 toUv(vec3 q){ vec4 c = uProjM * vec4(q, 1.0); return c.xy / c.w * 0.5 + 0.5; }',
     'void main(){',
     '  gl_FragColor = vec4(0.0);',
     // (one whole texel of the picture: its depth, its mark and its place belong together)
     '  ivec2 sz = textureSize(tScene, 0), ip = ivec2(vUv * vec2(sz)); vec2 uv0 = (vec2(ip) + 0.5) / vec2(sz);',
     '  if (texelFetch(tScene, ip, 0).a < 2.0) return;',
-    '  float w = viewW(uv0); if (w > 400.0) return;',
+    '  float w = viewW(uv0);',
     '  vec3 p = viewPos(uv0), wp = (uInvView * vec4(p, 1.0)).xyz;',
     '  vec3 wm = texture2D(tMask, (wp.xz - uMaskB.xy) / uMaskB.zw).rgb;',
-    '  if (wm.r < 0.02) return;',
     // the water here, as the road's own shader has it (js/r3-shaders.js R3_TRK; js/race.js water): the depth off
     // the line (uWaterQ.x mm), the line's share of it (y), standing water where the mask's b says it collects
     // (the road shader's own max(dips, camber edge), js/render3d.js wetMask), the deepest hollows filling first
     '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)), ww = 1.0 - exp(-wmm / 0.4);',
     '  float wlv = clamp((wmm - 0.35) / 2.05, 0.0, 1.0), wsh = max(1.05 - 0.45 * wlv, 1.25 - 5.45 * wlv);',
     '  if (uPud > 0.5 && wm.b < wsh - 0.155) return;', // (nowhere near a hollow, whatever the noise below adds)
-    '  float pud = wmm > 0.02 ? smoothstep(wsh - 0.04, wsh + 0.08, wm.b + 0.16 * (wxN(wp.xz * 0.11) - 0.5) + 0.07 * (wxN(wp.xz * 0.43) - 0.5)) : 0.0;',
+    '  float nB = wxN(wp.xz * 0.11) - 0.5, nF = wxN(wp.xz * 0.43) - 0.5;',
+    '  float pud = wmm > 0.02 ? smoothstep(wsh - 0.04, wsh + 0.08, wm.b + 0.16 * nB + 0.07 * nF) : 0.0;',
     '  if (uPud > 0.5 && pud < 0.02) return;',
-    '  float cov = uPud > 0.5 ? 1.0 : clamp(0.3 * smoothstep(0.1, 0.7, ww) + 0.7 * smoothstep(0.12, 1.1, wmm), 0.0, 1.0);',
-    '  cov *= smoothstep(0.02, 0.5, wm.r) * (1.0 - smoothstep(260.0, 400.0, w));',
+    '  float cov = uPud > 0.5 ? 1.0 : smoothstep(0.0, 0.6, clamp(ww * (1.0 + (0.44 * nB + 0.16 * nF) * (1.0 - ww)), 0.0, 1.0));',
     // the road's slope here, from road pixels a few texels away (a hill's road mirrors about itself, not the level)
     '  vec3 V = normalize(p), N = uUp; float dq = 3.0;',
     '  { vec2 e = dq / vec2(sz); ivec2 d = ivec2(int(dq), 0);',
@@ -365,7 +377,7 @@
     '  int n = uPud > 0.5 ? 34 : 18; float gr = uPud > 0.5 ? 1.21 : 1.47;',
     '  float t = (0.1 + 0.004 * w) * (uPud > 0.5 ? 1.0 : 1.0 + (gr - 1.0) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))), t0 = 0.0, conf = 0.0, rr = dot(R, N); vec2 hit = vec2(0.5), last = uv0;',
     '  for (int i = 0; i < 34; i++) {',
-    '    if (i >= n) break;',
+    '    if (i >= n || w > 400.0) break;',
     '    vec3 q = p + R * t; if (q.z > -0.05) break;',
     '    vec2 uv = toUv(q); if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;',
     '    last = uv; float sw = viewW(uv), df = -q.z - sw;',
@@ -378,30 +390,31 @@
     '    }',
     '    t0 = t; t = t * gr + 0.1;',
     '  }',
-    '  vec3 d = vec3(0.0), E = vec3(0.0); float sz1 = 1.0;',
-    '  vec4 fx = uFxOn > 0.5 ? texture2D(tFx, last) : vec4(0.0);',
-    // what the material's own probe gives in this direction, at the roughness it uses
+    '  float sz1 = 1.0; vec4 fx = uFxOn > 0.5 ? texture2D(tFx, last) : vec4(0.0);',
     '  float rgE = uPud > 0.5 ? 0.12 : max(uSky.x, 0.36), sky = uPud > 0.5 ? 1.0 : uSky.y;',
-    '  if (conf > 0.0 || fx.a > 0.0) E = textureCubeUV(tEnv, (uInvView * vec4(normalize(mix(R, N, rgE * rgE)), 0.0)).xyz, rgE).rgb * uEnvI;',
+    '  vec3 d = wBase(wp, (uInvView * vec4(normalize(mix(R, N, rgE * rgE)), 0.0)).xyz, rgE);',
     '  if (conf > 0.0) {',
-    '    vec2 e = smoothstep(vec2(0.0), vec2(0.1), hit) * smoothstep(vec2(0.0), vec2(0.1), 1.0 - hit); conf *= e.x * e.y * (1.0 - smoothstep(200.0, 420.0, t));',
     '    sz1 = t / (t + w); last = hit;',
+    // (what the screen shows only refines the surroundings: its weight is gone before every edge, sooner the wider the
+    // lobe there, and soonest at the top, where tall things leave the picture first)
+    '    vec2 f0 = vec2(0.14, 0.05) + 0.12 * sz1, f1 = vec2(0.14, 0.26) + vec2(0.12, 0.2) * sz1, e = smoothstep(vec2(0.0), f0, hit) * smoothstep(vec2(0.0), f1, 1.0 - hit);',
+    '    conf *= e.x * e.y * (1.0 - smoothstep(200.0, 420.0, t));',
     // (the thing met, over the height this texel stands for; in a puddle over the small lobe of rippled water.
     // A tap on something well in front of the thing met, the car the camera follows, is left out)
     '    float sp = uPud > 0.5 ? max(1.0 / float(sz.y), 0.007 * uSig * (0.4 + 0.6 * uWaterQ.z) * uProj.y * sz1) : 1.5 / float(sz.y), dh = viewW(hit); vec3 L = vec3(0.0); float ws = 0.0;',
     '    for (int i = 0; i < 7; i++) { float o = float(i) - 3.0; if (uPud < 0.5 && abs(o) > 2.5) continue; vec2 u = clamp(hit + normalize(uAx) * sp * o, vec2(0.001), vec2(0.999)); float g = (1.0 - 0.09 * o * o) * step(0.8 * dh, viewW(u)); L += g * min(texture2D(tScene, u).rgb, vec3(32.0)); ws += g; }',
-    '    if (ws > 0.0) d = conf * wDiff(L / ws, E);',
+    '    if (ws > 0.0) d = mix(d, L / ws, conf);',
     '  }',
     // (the spray, smoke and dust are a layer of their own, js/render3d.js fx.layer, not in the scene yet)
-    '  if (fx.a > 0.0) { vec4 f = fx; float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * fa * wDiff(max(f.rgb, vec3(0.0)) / max(fa, 0.02), E); }',
+    '  if (fx.a > 0.0) { vec4 f = fx; float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * max(f.rgb, vec3(0.0)); }',
     // (and through the haze between the road and the eye, as the road's own light comes, js/r3-shaders.js FOG_FRAG)
     '  { float fk = uFog.y * (wp.y - uInvView[3].y); d *= exp(-uFog.x * exp(-uFog.y * uInvView[3].y) * length(p) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0)); }',
     '  d *= cov * sky * uK;',
-    '  if (!(d.r + d.g + d.b < 1e4 && d.r + d.g + d.b > -1e4)) d = vec3(0.0);',
+    '  if (!(d.r + d.g + d.b < 1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
     '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
-    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uSky: { value: new THREE.Vector2(0.3, 1) }, uVis: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Vector3() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
   // across, then five by five that fill the gaps between those exactly, so a lamp comes out as one even streak and
   // not as rows of beads. Across, the lobe is narrower by the sine of the angle the road is seen at. Out of the
@@ -440,22 +453,20 @@
     // taps and take out the trace's own pattern, two texels wide, which stood as a fine comb in a lit city's streaks)
     '    vec2 fe = 0.5 / vec2(textureSize(tFilm, 0)); vec4 f = 0.25 * (texture2D(tFilm, vUv + fe * vec2(1.0, 3.0)) + texture2D(tFilm, vUv + fe * vec2(-1.0, 1.0)) + texture2D(tFilm, vUv + fe * vec2(1.0, -1.0)) + texture2D(tFilm, vUv + fe * vec2(-1.0, -3.0))), q = vec4(0.0); vec2 e = 1.0 / vec2(textureSize(tPud, 0));',
     '    q = 0.25 * (texture2D(tPud, vUv + e * vec2(0.4, 1.1)) + texture2D(tPud, vUv + e * vec2(1.1, -0.4)) + texture2D(tPud, vUv - e * vec2(0.4, 1.1)) + texture2D(tPud, vUv - e * vec2(1.1, -0.4)));',
-    '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float g = 1.0 - clamp(-dot(V, uUp) + f.a, 0.0, 1.0); g = g * g * g * g * g;',
-    // (water: 2% looking down; a rough film never comes to a whole mirror at a glance, its stones shade each other)
-    '    vec3 d = f.rgb * (1.0 - q.a) * (0.03 + 0.6 * g) + q.rgb * (0.02 + 0.93 * g);',
-    '    if (uDbg == 1) c.rgb = max(d, vec3(0.0)); else if (uDbg == 2) c.rgb = max(-d, vec3(0.0)); else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else {',
-    // (light is added in its own colour; what a dark thing takes away dims the road as it stands, whose sheen the
-    // weather and the baked shade have coloured since: taken off channel by channel, a blue sky's share left it brown)
-    '      const vec3 Y = vec3(0.2126, 0.7152, 0.0722); c.rgb = c.rgb * (1.0 - tag * min(dot(max(-d, vec3(0.0)), Y) / max(dot(c.rgb, Y), 1e-4), 0.55)) + max(d, vec3(0.0)) * tag; }',
+    '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float nv = clamp(-dot(V, uUp) + f.a, 0.0, 1.0);',
+    // (the road's own material leaves its sky out where the film lies while this pass draws it, uWetPost)
+    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(0.38, nv) + q.rgb * wFr(0.12, nv);',
+    '    if (uDbg == 1) c.rgb = d; else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb += d * tag;',
     '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
     '  gl_FragColor = c;',
     '}'].join('\n'),
     { tScene: { value: null }, tFilm: { value: null }, tPud: { value: null }, uDbg: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } });
   // the passes in order; returns the picture with the reflections in it, or null when they could not be drawn
   const _wUp = new THREE.Vector3(), _wAx = new THREE.Vector2();
+  const wetReady = scene => { const e = scene.environment; return WET.k > 0.03 && WET.mask && e && e.image && e.image.height && !wetTraceMat.userData.broken && !wetBlurMat.userData.broken && !wetMixMat.userData.broken; };
   function wetPass(src, scene, camera, setDepth, proj, fxOn, w, h) {
-    const env = scene.environment, img = env && env.image;
-    if (!img || !img.height || wetTraceMat.userData.broken || wetBlurMat.userData.broken || wetMixMat.userData.broken) return null;
+    // (the cube round the car when there is one: scene light as it stands; else the sky's probe, at its level)
+    const B = WET.base || {}, live = B.lp && B.lp.ready && B.lp.out ? B.lp : null, env = live ? live.out.texture : scene.environment, img = live ? { height: live.out.height } : env.image;
     if (!RT.wet) { RT.wetA = target(w >> 1, h >> 2); RT.wetB = target(w >> 1, h >> 2); RT.wetP = target(w >> 1, h >> 1); RT.wet = target(w, h); }
     const sc = F1.TyreTune && F1.TyreTune.sc, blur = sc && sc.wetBlur != null ? sc.wetBlur : 2.6, str = sc && sc.wetRefl != null ? sc.wetRefl : 1.1, W3 = F1.R3S.U.uWetDark.value;
     const ve = camera.matrixWorldInverse.elements, up = _wUp.set(ve[4], ve[5], ve[6]), l = Math.hypot(up.x, up.y) || 1, ax = _wAx.set(up.x / l * proj.x * 0.5, up.y / l * proj.y * 0.5);
@@ -464,8 +475,10 @@
     setDepth(wetTraceMat); setDepth(wetBlurMat);
     u.tScene.value = src; u.tFx.value = fxOn ? RT.fx.texture : black; u.uFxOn.value = fxOn; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uK.value = str / 1.1; u.uTime.value = performance.now() / 1000 % 600;
     u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
-    u.tEnv.value = env; u.uEnvP.value.set(1 / (3 * Math.max(Math.pow(2, mip), 112)), 1 / img.height, mip); u.uEnvI.value = WET.env; u.uSky.value.set(W3.y, W3.z * F1.R3S.WET_SKY);
-    { const f = F1.R3S.U.uFogCol.value; u.uVis.value.set(Math.max(f.r, 1e-3), Math.max(f.g, 1e-3), Math.max(f.b, 1e-3)); u.uFog.value.set(F1.R3S.U.uFogDensity.value, F1.R3S.U.uFogFalloff.value); }
+    u.tEnv.value = env; u.uEnvP.value.set(1 / (3 * Math.max(Math.pow(2, mip), 112)), 1 / img.height, mip); u.uEnvI.value = B.env || 1; u.uLive.value = live ? 1 : 0; u.tCube.value = live ? live.rt.texture : null; if (live) u.uCubeC.value.copy(live.cam.position);
+    { const hf = !live && B.hf; u.tHf.value = hf ? hf.tex : black; if (hf) { u.uHfB.value.copy(hf.b); u.uHfC.value.copy(hf.c); } else u.uHfB.value.z = 0; }
+    { const q = F1.R3S.U.uSkyEven.value, a = F1.R3S.U.uSkyK.value; u.uEven.value.set(q.x * a, q.y * a, q.z * a, q.w); } u.uSky.value.set(W3.y, W3.z * F1.R3S.WET_SKY);
+    { u.uFog.value.set(F1.R3S.U.uFogDensity.value, F1.R3S.U.uFogFalloff.value); }
     u.uPud.value = 0; pass(wetTraceMat, RT.wetA);
     if (WET.mm > 0.36) { u.uPud.value = 1; pass(wetTraceMat, RT.wetP); } // (under that no hollow holds standing water)
     const b = wetBlurMat.uniforms;
@@ -476,7 +489,7 @@
     pass(wetMixMat, RT.wet);
     return wetTraceMat.userData.broken || wetBlurMat.userData.broken || wetMixMat.userData.broken ? null : RT.wet.texture;
   }
-  const WET = { k: 0, mask: null, mm: 0, line: 1, rain: 0, env: 1 };
+  const WET = { k: 0, mask: null, mm: 0, line: 1, rain: 0, base: null };
 
   // ---------- bloom ----------
   const preMat = mk([
@@ -1197,8 +1210,9 @@
     let jx = 0, jy = 0;
     const pe = camera.projectionMatrix.elements;
     if (taa) { const k = (frame % 8) + 1; jx = HALTON(k, 2) - 0.5; jy = HALTON(k, 3) - 0.5; pe[8] += 2 * jx / w; pe[9] += 2 * jy / h; }
+    const wetOn = wetReady(scene); F1.R3S.U.uWetPost.value = wetOn ? 1 : 0; // (this picture's wet road gets its reflections from wetPass)
     R.setRenderTarget(RT.scene);
-    R.render(scene, camera);
+    R.render(scene, camera); F1.R3S.U.uWetPost.value = 0;
     if (taa) { pe[8] -= 2 * jx / w; pe[9] -= 2 * jy / h; }
     const logFar = revNear ? -revNear : Math.log2(camera.far + 1), proj = _proj.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
     const setDepth = m => { m.uniforms.tDepth.value = RT.scene.depthTexture; m.uniforms.uLogFar.value = logFar; m.uniforms.uProj.value.copy(proj); };
@@ -1226,7 +1240,7 @@
     // wet road: the cars, scenery, lamps and spray in it, added before TAA (wetPass above; it also takes the
     // road's mark out of the alpha, which the composite reads as the share of direct light)
     let sunTex = RT.scene.texture;
-    if (WET.k > 0.03 && WET.mask) { const t = wetPass(src, scene, camera, setDepth, proj, fxOn, w, h); if (t) src = sunTex = t; }
+    if (wetOn) { const t = wetPass(src, scene, camera, setDepth, proj, fxOn, w, h); if (t) src = sunTex = t; }
     // 2. temporal anti-aliasing
     if (taa) {
       const u = taaMat.uniforms, H0 = RT.taa[hi], H1 = RT.taa[1 - hi];
@@ -1441,7 +1455,8 @@
     (G.__aoProbeOut || (G.__aoProbeOut = [])).push([bad / n, n, sc / n, st / n]);
   }
   // how wet the road is (0..1) and where the road is (see wetMask in js/render3d.js)
-  function setWet(k, mask, mm, line, rain, env) { WET.k = k; WET.env = env != null ? env : 1; WET.mask = mask || null; WET.mm = mm != null ? mm : k * 2.3; WET.line = line != null ? line : 1; WET.rain = rain || 0; }
+  // (base: what the film mirrors beyond the screen, js/render3d.js: the live cube LP, the sky probe's level, the horizon map)
+  function setWet(k, mask, mm, line, rain, base) { WET.k = k; WET.base = base || null; WET.mask = mask || null; WET.mm = mm != null ? mm : k * 2.3; WET.line = line != null ? line : 1; WET.rain = rain || 0; }
   // (the F1 25/26 look's values, and the night's share: the warmth is a daylight white balance, so it fades as the
   // floodlights take over, whose own colour the night grade sets)
   const look = [0, 0, 1, 0];

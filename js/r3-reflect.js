@@ -457,8 +457,9 @@
         '  vec3 spec = textureCubeUV(uEnv, reflect(-v, n), 0.8).rgb * uEnvK * (0.04 * fab.x + fab.y) * 0.82;',
         '  vec3 c = vCol * (amb + uSunCol * ndl * vis * RECIPROCAL_PI) + spec + vEm;',
         '  float d = length(vW - cameraPosition), f = exp(-uFogD * uFogD * d * d);',
+        // (alpha: how far off it is, over 300 m; the sky leaves 1. The wet road reads it, js/r3-post.js wBase)
         // (and nothing out of range reaches the filter: a NaN or an infinity there spreads over the whole map)
-        '  gl_FragColor = vec4(clamp(mix(uFogCol, c, f), 0.0, 6e4), 1.0);',
+        '  gl_FragColor = vec4(clamp(mix(uFogCol, c, f), 0.0, 6e4), min(d / 300.0, 0.98));',
         '}',
       ].join('\n'),
     });
