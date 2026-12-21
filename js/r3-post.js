@@ -441,7 +441,8 @@
     '  } else {',
     '    h /= 5.0; h *= max(1.0, 1.0 / max(length(h), 1e-4)); v /= 5.0;',
     // (not road: the nearest road's light, two texels round, for the full-size pixels beside an edge)
-    '    if (a0 < 0.5) { v = vec2(0.0, 1.0); h = vec2(1.0, 0.0); }',
+    // (and nothing at all in the sky and the verges, where the four corners of that find none)
+    '    if (a0 < 0.5) { float n = 0.0; for (int i = 0; i < 4; i++) n += texelFetch(tIn, clamp(ip + ivec2((i & 1) * 4 - 2, (i & 2) * 2 - 2), ivec2(0), sz - 1), 0).a; if (n < 0.5) { gl_FragColor = vec4(0.0); return; } v = vec2(0.0, 1.0); h = vec2(1.0, 0.0); }',
     '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.06 * (o * o + float(i * i))) / (1.0 + 0.12 * max(0.0, max(c.r, max(c.g, c.b)))); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
     '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, sl / ws) : vec4(0.0);',
     '  }',
