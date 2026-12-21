@@ -12487,7 +12487,14 @@ void main() {
       const mode = C.mode, V0 = _postView;
       V0.exposure = exposure; V0.dt = o.dt || 0; V0.sunDir = state.sunDir; V0.sunCol = sun.color;
       V0.shaftK = (state.look && state.look.shaftK != null ? state.look.shaftK : 1) * (state.todShaft != null ? state.todShaft : 1) * SV('glareShaft', 0.6); V0.bloomK = (state.todBloom != null ? state.todBloom : 1) * SV('glareBloom', 0.8); // (glare: F7 Sun tab)
-      V0.motionNear = MOTION_FAR.has(mode) ? 1e6 : mode === 'cockpit' || mode === 'helmet' || mode === 'tcam' || mode === 'nose' || mode === 'side' ? 3.5 : 9.5;
+      // Motion blur (owner 2026-12-21: the road's fine detail stayed sharp at full speed, where it smears in F1 25
+      // and on real onboards). Off the cars (tv, heli...) the camera's own motion blurs nothing (motionNear 1e6);
+      // on and behind a car it blurs everything but the followed car, kept sharp by its box (focusBox, from its
+      // velocity hull's bounds and the chassis' matrix). It used to blur nothing nearer than 9.5 m in the chase
+      // cameras and 3.5 m on board, which left the near road, the part that streams past fastest, sharp.
+      V0.motionNear = MOTION_FAR.has(mode) ? 1e6 : 0;
+      V0.focusBox = MOTION_FAR.has(mode) ? null : focusBoxOf(focusCar);
+      V0.shutter = SV('mbShutter', 180); V0.blurMax = SV('mbMax', 0.06);
       V0.vel = G.__noVel ? null : velMovers(o.cars || []);
       V0.staticNear = mode === 'cockpit' || mode === 'helmet' ? 1.3 : 0; // (the tub and the hands move with the eye)
       V0.mode = mode; // (a change of camera is a cut for the motion blur and the TAA history)
@@ -12719,6 +12726,17 @@ void main() {
   const _vOut = [], _vMeshes = [], _vRes = { scene: null, sync: null, meshes: null }; // (reused each frame)
   // called by the post pass after the main render has updated the world matrices
   function velSync() { for (const m of _vOut) { const [sp, hull] = m.userData.velParts; sp.matrix.copy(m.userData.ground.matrixWorld); hull.matrix.copy(m.userData.body.matrixWorld); } }
+  // the followed car's box for the motion blur: its velocity hull's bounds (chassis frame), a little larger,
+  // from just over the road (the road under the car still streams past) to over the T-cam pod
+  const _fb = { mw: null, min: new THREE.Vector3(), max: new THREE.Vector3() };
+  function focusBoxOf(car) {
+    const m = car && live.get(car); if (!m || !m.userData.body) return null;
+    const hull = m.userData.velParts && m.userData.velParts[1]; if (!hull || !hull.geometry) return null;
+    const g = hull.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox; _fb.mw = m.userData.body.matrixWorld;
+    _fb.min.set(b.min.x - 0.15, 0.05, b.min.z - 0.12); _fb.max.set(b.max.x + 0.15, Math.max(b.max.y, 1.2) + 0.2, b.max.z + 0.12);
+    return _fb;
+  }
   function velMovers(cars) {
     _vRes.scene = velScene;
     const out = _vOut; out.length = 0; _vMeshes.length = 0;
