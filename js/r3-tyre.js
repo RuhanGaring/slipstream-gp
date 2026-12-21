@@ -240,17 +240,11 @@
     // sky, bounce alike), strongest toward the silhouette
     ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0.12],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 3],
-    // (the light from round about, the sky's and the ground's, reaches the rubber with part of its colour: a
-    // black tyre beside the grass read olive, under a blue sky navy, where F1 25 shows neutral grey rubber;
-    // the sun's own colour is kept, so a low sun still warms it)
-    ['Surface', 'lightSat', 'Colour kept from the light round about (0 grey, 1 all)', 0, 1, 0.01, 1],
     // on a wet track: the water darkens the rubber and its film turns it glossy, as on the road
     ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.35],
     ['Wet', 'wetRough', 'Roughness under the water film', 0.04, 1, 0.01, 0.12],
-    // (2026-12-21 judge rounds 0 to 2 (round 2: the tread overshot to 0.9 to 1.3 of the road, F1 25 0.2 to 0.5; tread back to 2c, self-shade 0.35, sheen 0.3). Rounds 0 and 1: rear tyres in the chase view sRGB 5 to 12 against F1 25's 76,
-    // sidewalls 90 to 120; the black point crushed them to one silhouette. Lighter rubber (tread
-    // 2b to 48, sidewall 0a to 2e), less self-shade (1 to 0.2) and ground occlusion (0.58 to 0.2) so
-    // the sky reaches them, and a soft grazing sheen 0.4 on the shoulders: 3 to 4 times brighter)
+    // (judge rounds 0 to 2 on 2026-12-21 moved the rubber's colour and shade values back and forth, chalk in one
+    // condition and black in the next; the cause was the sky-only terms above, not the values)
     // the tyre in shade (under a building, the car's own shadow): its own copies of the car's shade values
     ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.2],
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 0.35],
@@ -350,8 +344,6 @@
   const DEFAULTS = Object.fromEntries(SCHEMA.map(d => [d.key, d.def]));
   const U = Object.fromEntries(SCHEMA.map(d => ['uT_' + d.key, { value: d.type === 'c' ? new THREE.Color(d.def) : d.def }]));
   const values = Object.assign({}, DEFAULTS);
-  // the car's shade light as the rubber takes it (js/r3-shaders.js uCarAmb: x its colour kept, y its strength)
-  const TY_AMB = { value: new THREE.Vector2(DEFAULTS.lightSat, 1) };
   // set some or all values (unknown keys ignored); the tyres change at once
   function set(o) {
     if (o && o.roughSide != null && o.sideRough == null) o = Object.assign({}, o, { sideRough: Math.max(0.04, (o.rough != null ? +o.rough : values.rough) + +o.roughSide) });
@@ -360,7 +352,6 @@
       values[d.key] = d.type === 'c' ? String(o[d.key]) : +o[d.key];
       if (d.type === 'c') U['uT_' + d.key].value.set(values[d.key]); else U['uT_' + d.key].value = values[d.key];
     }
-    TY_AMB.value.x = values.lightSat;
   }
   // (the exposure the tunnel adds, undone for the fill: in there the lamps' light is opened up about
   // fourfold past the open air's, and the fill rode up with it; render3d sets it each frame)
@@ -401,9 +392,9 @@
     Object.assign(sh.uniforms, U, TREAD_NONE.u);
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
-    // (the car's shade light, uCarAmb, at its own level on the rubber (the road's bounce, added below from
-    // what the road receives, is the light the body's x2.5 stands in for), with part of its colour: lightSat)
-    sh.uniforms.uCarAmb = TY_AMB;
+    // (the light in shade is the car body's own, uCarAmb (F7 carAmbSat, carFill): the rubber sits in the
+    // same shade as the bodywork beside it, keeps as little of the sky's blue, and follows any change to the
+    // car's light. On its own x1 the rubber was 10 to 20 times darker in shade than in sun, F1 25 about 2)
     if (!U.uT_wet.isShared && F1.R3S && F1.R3S.U.uWet) U.uT_wet = F1.R3S.U.uWet;
     sh.uniforms.uT_wet = U.uT_wet;
     sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; varying float vTyGy;\n'
@@ -583,9 +574,9 @@
       .replace('#include <aomap_fragment>', [
         '  if (vTunK > 0.003) reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * uTunIrr * 2.45 * vTunK * 0.5 * (1.0 - inverseTransformDirection(normal, viewMatrix).y) * BRDF_Lambert(diffuseColor.rgb);',
         // the satin sheen: a grey share of all the light the spot receives, toward the silhouette
-        '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uT_lightSat)) / max(diffuseColor.rgb, vec3(0.004));',
+        '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x)) / max(diffuseColor.rgb, vec3(0.004));',
         '#include <aomap_fragment>'].join('\n'))
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (uT_dbg > 1.5) gl_FragColor = uT_dbg > 2.5 ? vec4(vec3(tyDbgA.z * 0.1), 1.0) : vec4(tyDbgA.xy, 0.0, 1.0); else if (uT_dbg > 0.5) gl_FragColor = vec4(tySide, tyTread, 0.0, 1.0);');
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (uT_dbg > 1.5) gl_FragColor = uT_dbg > 2.5 ? vec4(vec3(tyDbgA.z * 0.1), 1.0) : vec4(tyDbgA.xy, 0.0, 1.0); else if (uT_dbg > 0.5) gl_FragColor = vec4(vec3(tySide, tyTread, 0.0) * 0.2, 1.0);');
   }
   // the material every car model's tyres share (each car takes its own copy, for its wear and compound)
   function material() {
