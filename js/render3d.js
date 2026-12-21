@@ -11332,7 +11332,7 @@ void main() {
   // ---------- effects: smoke, dust, sparks, skid marks, debris ----------
   const fx = {};
   const PT_VS = [
-    'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale; varying float vW;',
+    'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale; varying float vW; varying vec3 vRay;',
     '#include <common>', '#include <logdepthbuf_pars_vertex>',
     'void main(){ vC = rgba; vec4 mv = modelViewMatrix * vec4(position, 1.0); vW = -mv.z;',
     '  vC.a *= smoothstep(size * 0.6, size * 0.6 + 6.0, -mv.z);', // fade puffs that would fill the lens
