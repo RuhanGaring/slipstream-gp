@@ -154,13 +154,14 @@
   //    no longer darkens the sun's share as well);
   //  - past the cascades (and on every impostor) the crown's own shade is estimated from the same occlusion;
   //  - rain: darker, glossier leaves.
-  // uLf: x wrap, y light through the leaves, z its focus, w the hot spot. uLf2: x sky gain, y sun on the
+  // uLf: x wrap, y light through the leaves (a leaf passes a little over half of what it reflects; at 0.85 every wood
+  // against a low sun stood lime yellow), z its focus, w the hot spot. uLf2: x sky gain, y sun on the
   // occluded leaves (estimate), z direct occlusion share, w wet.
   // (uLf2.x 1.9, 2026-12-21: the scene's shade light scale (F7 ambK, 0.53) multiplies the leaves' sky light too, on
   // top of their own occlusion (lfAO), and under overcast, where the sky is all the light there is, crowns stood as
   // black cut-outs at 0.01 to 0.03 of the sky's brightness: F1 26 at Spa shows 0.09 to 0.16, and a crown of leaves
   // of albedo 0.2 seeing about half the sky works out near 0.08. 1.9 undoes the 0.53 on the leaves alone; now set every frame as 1 / ambK, see below.)
-  const LF = { uLf: { value: new THREE.Vector4(0.25, 0.85, 3.0, 0.22) }, uLf2: { value: new THREE.Vector4(1.9, 0.4, 0.65, 0) },
+  const LF = { uLf: { value: new THREE.Vector4(0.25, 0.55, 3.0, 0.22) }, uLf2: { value: new THREE.Vector4(1.9, 0.4, 0.65, 0) },
     uLeafN: { value: flatN() }, uLfN: { value: new THREE.Vector2(0.7, 1) }, uLfEnv: { value: null }, uLfEnvK: { value: 0 }, uLfCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) } };
   // (uLeafN: the atlas's leaf detail, assets/eztrees_n.webp: each leaf's own normal in rgb, how much light its blade
   // lets through in a; a flat stand-in until it loads. uLfN.x how far a leaf's normal turns the crown's (0: no detail map read), uLfN.y the mip alpha keep)
