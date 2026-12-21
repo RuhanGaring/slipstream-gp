@@ -477,8 +477,9 @@
           // the camber carries it; broad and fine patches in the surface). Three stages, as wet asphalt goes:
           // damp (darker, still matt, patchy), a film (the texture filled, glossy), standing water (puddles,
           // a mirror), the deepest hollows filling first as the depth rises.
-          // (the film and its shine take most of the stones' light, some four fifths, as wet asphalt measures against dry: at the old rate the
-          // panel's 2.2 left a twentieth, a black sheet under the reflection with no stone in it)
+          // (water in the pores takes the stones' own light down by 40 to 50 per cent, as wet asphalt measures against dry
+          // (Lekner and Dorf 1988; the judges' round 5 figure): WET_ALB a step of the F7 row, 0.45 at its 2.2. It was 0.36 a
+          // step, four fifths gone, and the meter opened up on the black road and turned the rest of the picture milky)
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
           '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
@@ -490,11 +491,11 @@
           '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
           '  float wxPost = ' + (wk[1] >= 1 && opaque && !cut ? 'uWetPost' : '0.0') + ';', // (js/r3-post.js wetPass gives this road its reflections: the mark in the alpha above, the same condition)
           '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
-          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.36 * uWetDark.x + 0.12 * wxP), 0.05);',
+          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * ' + WET_ALB.toFixed(4) + ' * uWetDark.x + 0.12 * wxP), 0.05);',
           '#else',
           '  float wxPost = 0.0;',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
-          '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (0.36 + 0.24 * wxP), 0.05);',
+          '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (' + WET_ALB.toFixed(4) + ' + 0.137 * wxP), 0.05);',
           '#endif'].join('\n'))
         .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
           '#ifdef R3_TRK',
@@ -831,6 +832,8 @@
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
   // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
   const WET_SKY = 2.5;
+  // (wet stone's own light against dry, per step of the F7 wetDark row: the material above and the meter in js/r3-post.js)
+  const WET_ALB = 0.205;
   function asphaltWear(m, gain) {
     if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {
@@ -1474,5 +1477,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { unlit, WET_SKY, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

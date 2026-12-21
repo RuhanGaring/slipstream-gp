@@ -1636,8 +1636,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the mist that hides the far side of a wet circuit), and its colour cooled toward a clear sky's
     // horizon (hazeCool), the circuits' own haze colours being warm beige. The harbour circuits keep
     // their own (state.fogMul)
-    const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc) * (1 + SV('hazeRain', 0.6) * k);
-    S3.uFogDensity.value = B.fogD * hz * (1 + 0.9 * k);
+    // Rain adds its own extinction to the haze, from the rate it falls at (js/race.js: 12 r^2 mm an hour): ITU-R P.1814
+    // gives 1.076 R^0.67 dB a km through rain, 0.8 a km at 6 mm an hour, 1.3 at 12, so heavy rain still shows the far
+    // side of a circuit a kilometre off. It was the haze times 1 + 0.6 k and again times 1 + 0.9 k, six times the clear
+    // air in rain where the drops make about one more, and a milky wash lay over trees 50 m away (judges, round 5).
+    // F7 hazeRain trims it, at 0.6 the measured rate.
+    const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc);
+    const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
+    S3.uFogDensity.value = B.fogD * hz + rainExt;
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
     const hzL = S / Math.PI * (2.5 - 1.4 * oc);
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc) * (1 - ga);
