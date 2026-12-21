@@ -23,6 +23,9 @@ out = []
 for f in files:
     if f in skip or f.suffix in ('.md', '.py', '.map') or f.name.startswith('.'):
         continue
+    # (the pictures straight in assets/ are what tools/assets_*.py packs; the game loads the packed copies, never these)
+    if f.parent == root / 'assets' and f.suffix in ('.jpg', '.png'):
+        continue
     b = f.read_bytes()
     out.append({'p': f.relative_to(root).as_posix(), 's': len(b), 'h': hashlib.sha1(b).hexdigest()[:12]})
 (root / 'assets' / 'manifest.json').write_text(json.dumps({'v': v, 'files': out}, separators=(',', ':')), encoding='utf-8')
