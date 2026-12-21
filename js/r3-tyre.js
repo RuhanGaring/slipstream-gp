@@ -237,14 +237,20 @@
     // held most of the light (Kestrel, any overcast) lit the rubber up to chalk while a sunny one left it black.)
     ['Surface', 'skyK', 'Sky light on the rubber (x what any surface gets)', 0, 3, 0.01, 1],
     ['Surface', 'bounce', 'Light bounced up off the road (x physical)', 0, 3, 0.01, 1],
+    ['Surface', 'fill', 'Sky light in shade (x the sky photo)', 0.2, 5, 0.05, 2.5],
+    ['Surface', 'fillSat', 'Shade: sky colour kept (0 neutral grey)', 0, 1, 0.01, 0.15],
     ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
     // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
     // sky, bounce alike), strongest toward the silhouette
     ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0.03],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 3],
-    // on a wet track: the water darkens the rubber and its film turns it glossy, as on the road
-    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.35],
-    ['Wet', 'wetRough', 'Roughness under the water film', 0.04, 1, 0.01, 0.12],
+    // on a wet track (the road's own wetness, uWet): the water fills the scuffed skin and darkens it, and smooths it to
+    // a satin, not a mirror: a spinning tyre throws the standing film off. The rubber is soaked by a thin film, long
+    // before the road floods (a full rain race stands at 0.69 of uWet), so it is all wet from wetFull on, and
+    // exactly the dry tyre at 0 (owner's pick of the rain look, 2026-12-21: 'i prefer b in rain')
+    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.62],
+    ['Wet', 'wetRough', 'Roughness when wet', 0.04, 1, 0.01, 0.5],
+    ['Wet', 'wetFull', 'Soaked from this road wetness on', 0.05, 1, 0.01, 0.6],
     // (judge rounds 0 to 2 on 2026-12-21 moved the rubber's colour and shade values back and forth, chalk in one
     // condition and black in the next; the cause was the sky-only terms above, not the values)
     // the tyre in shade (under a building, the car's own shadow): its own copies of the car's shade values
@@ -344,6 +350,7 @@
   const DEFAULTS = Object.fromEntries(SCHEMA.map(d => [d.key, d.def]));
   const U = Object.fromEntries(SCHEMA.map(d => ['uT_' + d.key, { value: d.type === 'c' ? new THREE.Color(d.def) : d.def }]));
   const values = Object.assign({}, DEFAULTS);
+  const SHADE = { value: new THREE.Vector2(DEFAULTS.fillSat, DEFAULTS.fill) }; // (the rubber's own uCarAmb, see patch)
   // set some or all values (unknown keys ignored); the tyres change at once
   function set(o) {
     if (o && o.roughSide != null && o.sideRough == null) o = Object.assign({}, o, { sideRough: Math.max(0.04, (o.rough != null ? +o.rough : values.rough) + +o.roughSide) });
@@ -352,6 +359,7 @@
       values[d.key] = d.type === 'c' ? String(o[d.key]) : +o[d.key];
       if (d.type === 'c') U['uT_' + d.key].value.set(values[d.key]); else U['uT_' + d.key].value = values[d.key];
     }
+    SHADE.value.set(values.fillSat, values.fill);
   }
   // (the exposure the tunnel adds, undone for the fill: in there the lamps' light is opened up about
   // fourfold past the open air's, and the fill rode up with it; render3d sets it each frame)
@@ -393,9 +401,10 @@
     Object.assign(sh.uniforms, U, TREAD_NONE.u);
     // (the car's shade values, for this material alone: its shader reads them by these names)
     sh.uniforms.uCarAOK = U.uT_ao; sh.uniforms.uCarSelfK = U.uT_self;
-    // (the light in shade is the car body's own, uCarAmb (F7 carAmbSat, carFill): the rubber sits in the
-    // same shade as the bodywork beside it, keeps as little of the sky's blue, and follows any change to the
-    // car's light. On its own x1 the rubber was 10 to 20 times darker in shade than in sun, F1 25 about 2)
+    // (the light in shade: the rubber's own pair under the shared name, so that tuning the car body's shade
+    // (F7 carFill, carAmbSat) never moves the tyres. At x1 the rubber was 10 to 20 times darker in shade than in
+    // sun, F1 25 about 2: the sky photo holds too little light for its sun)
+    sh.uniforms.uCarAmb = SHADE;
     if (F1.R3S && F1.R3S.U.uWet) U.uT_wet = F1.R3S.U.uWet;
     sh.uniforms.uT_wet = U.uT_wet;
     sh.vertexShader = 'attribute vec3 aWc; attribute float aWi; attribute vec2 aTyS; varying vec3 vTyP; varying vec3 vTyN; varying float vTyWi; varying vec2 vTyS; varying float vTyR; varying float vTyGy;\n'
@@ -506,14 +515,14 @@
         // the compound's paint (dulled by dust as the tyre wears) and the label
         '  tyCol = mix(tyCol, uTyComp * uT_paint * (1.0 - uT_paintDust * tyW * tyDust), clamp(tyA.r, 0.0, 1.0));',
         '  tyCol = mix(tyCol, vec3(uT_label), clamp(tyA.g, 0.0, 1.0));',
-        '  diffuseColor.rgb = tyCol * (1.0 - uT_wetDark * clamp(uT_wet, 0.0, 1.0));',
+        '  float tyWet = smoothstep(0.0, uT_wetFull, uT_wet); diffuseColor.rgb = tyCol * (1.0 - uT_wetDark * tyWet);',
       ].join('\n'))
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
         '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
         '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC + uT_ringRough * tyRing, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
-        '  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uT_wetRough), clamp(uT_wet * 0.9, 0.0, 1.0));',
+        '  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uT_wetRough), tyWet);',
       ].join('\n'))
       // the worn surface's relief (Mikkelsen's screen-space bump, as the drivers' sleeves)
       .replace('#include <normal_fragment_maps>', [
@@ -562,11 +571,18 @@
         '#endif',
         '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM() * uFloodBounce;',
         '    reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * tyEg * 0.5 * (1.0 - tyNw.y) * BRDF_Lambert(diffuseColor.rgb); tyDbgA = vec4(tyGv, tyNw.y * 0.5 + 0.5, dot(tyEg, vec3(0.2126, 0.7152, 0.0722)), 1.0); }',
+        '  float tySkyL = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722));',
       ].join('\n'))
       // (after the light's last changes, the tunnel's: under the roof the sky's share is cut and the lamps'
       // added, js/r3-shaders.js; the road there throws the lamps' light up at the tyre, as the sky's outside)
       .replace('#include <aomap_fragment>', [
         '  if (vTunK > 0.003) reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * uTunIrr * 2.45 * vTunK * 0.5 * (1.0 - inverseTransformDirection(normal, viewMatrix).y) * BRDF_Lambert(diffuseColor.rgb);',
+        // The shade fill (uCarAmb.y, here the rubber's own) stands for the light off the road and the paint that the sky's photo
+        // does not hold: it belongs to the sky's share of the light here, not to the lamps'. On the floodlights and
+        // the tunnel's lamps it lit the rubber to 2.5 times what they give (night 0.35 of the road, F1 25 0.15).
+        // So the lamps' share, what the shared blocks added past the sky's, is taken out of it beforehand.
+        '  { float tyInL = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), tySk = tySkyL * uAmbK * (1.0 - vRoofK) * (uFloodOn > 0.0 ? mix(1.0, r3FloodM(), uFloodEnv) : 1.0);',
+        '    reflectedLight.indirectDiffuse *= mix(1.0, 1.0 / max(uCarAmb.y, 0.05), clamp(1.0 - tySk / max(tyInL, 1e-5), 0.0, 1.0)); }',
         // the satin sheen: a grey share of all the light the spot receives, toward the silhouette
         '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x)) / max(diffuseColor.rgb, vec3(0.004));',
         '#include <aomap_fragment>'].join('\n'))
