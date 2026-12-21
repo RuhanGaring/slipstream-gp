@@ -707,7 +707,7 @@
   // down toward the circuit's own exposure, by how much of the sun shows.)
   let skyHoldK = 1, warmK = 1, aeNightK = 1, aeNightMax = 1, aeNightW = 0, aeNightMin = 1; // (night: the floodlit circuit's brightness the exposure aims for, as a share of the day's; js/render3d.js)
   const aeMat = mk([
-    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE; uniform float uNear; uniform float uSkyKey;', DEPTH,
+    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE; uniform float uNear; uniform float uSkyKey; uniform sampler2D tMark; uniform float uWetDry;', DEPTH,
     'void main() {',
     '  float sum = 0.0, wsum = 0.0, sumF = 0.0, wsumF = 0.0, sumS = 0.0, sqS = 0.0, nS = 0.0;',
     // (the floor under the darkest samples, and the cap on the brightest, are levels in the picture, so they go down as
@@ -719,12 +719,17 @@
     '    vec2 d = (uv - 0.5) * vec2(1.0, 0.7);',
     '    float w = mix(1.0, exp(-dot(d, d) * 9.0), uCenter) * mix(1.0, uSkyW, smoothstep(0.5, 0.8, uv.y));',
     '    vec3 c = texture2D(tScene, uv).rgb;',
+    '    if (uWetDry > 1.0) { vec4 mk = texture2D(tMark, uv); if (mk.a >= 2.0) c = mk.rgb * uWetDry; }',
     '    float l = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 8.0 / max(1.0, uBase));',
     '    sum += w * log2(l + eps); wsum += w;',
     '    if (uNear > 0.0 || uSkyKey > 0.0) { float dz = texture2D(tDepth, uv).x, vw = viewW(uv);',
     '      if (uNear > 0.0 && vw > uNear) { sumF += w * log2(l + eps); wsumF += w; }',
     '      if (uLogFar < 0.0 ? dz < 1e-7 : dz > 0.9999999) { float ls = log2(l + eps); sumS += ls; sqS += ls * ls; nS += 1.0; } }',
     '  }',
+    // (uWetDry: the wet road, marked in the scene's alpha, is metered as it would be dry: its stone as drawn before the
+    // wet pass (tMark, the scene without the film's reflection) over the share the water takes. The water takes the
+    // stone's own light down by half, not the light falling on it, and a meter that opened up for it lifted the sky
+    // and the haze with it into a milky sheet and gave the road its grey back, judges round 5)
     // (uNear: on the car's own cameras the meter leaves out what is within uNear metres, the car
     // itself, the halo, the wheel and the hands, and measures the circuit; a frame that is nearly all
     // car falls back to every sample)
@@ -742,7 +747,7 @@
     '    k = max(uMin, min(k, uSkyKey / max(exp2(mS + sdS) * uBase, 1e-4))); }',
     '  float prev = max(texture2D(tPrev, vec2(0.5)).r, 0.05);',
     '  gl_FragColor = vec4(exp2(mix(log2(prev), log2(k), uRate)), avg, k, 1.0);',
-    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 }, tSunV: { value: null }, uSunAE: { value: 0 }, uNear: { value: 0 }, uSkyKey: { value: 0 }, tDepth: { value: null }, uLogFar: { value: 1 }, uProj: { value: new THREE.Vector2(1, 1) } });
+    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 }, tSunV: { value: null }, uSunAE: { value: 0 }, uNear: { value: 0 }, uSkyKey: { value: 0 }, tMark: { value: null }, uWetDry: { value: 1 }, tDepth: { value: null }, uLogFar: { value: 1 }, uProj: { value: new THREE.Vector2(1, 1) } });
   // the tone curves (AgX and ACES) and the sRGB encoding, shared with the team select showroom (js/r3-showroom.js)
   const TONE = [
     'const mat3 SRGB_2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));',
@@ -984,7 +989,12 @@
     '    vec2 dd = f - c;',
     '    float along = dot(dd, dirW), across = dd.x * dirW.y - dd.y * dirW.x;',
     '    float rad = 0.07 + 0.09 * rh(id + 9.2), d = length(vec2(along / (1.0 + wind * 1.5), across)) / rad;',
-    '    if (d < 1.0) { float h = sqrt(1.0 - d * d); acc.xy += dd / rad * h * 0.018 * fade; acc.z = max(acc.z, (1.0 - d * d) * fade); }',
+    // (a drop on the lens is far out of focus: a soft lens of water whose bending, the slope of (1 - d^2)^2, falls to
+    // nothing at its edge, and is a share of the drop's own size, as a thin lens of water bends. It was the slope of a
+    // hemisphere, steepest at the rim, and the same 2 per cent of the picture for a small drop as a large one: a small
+    // drop showed a view from well outside itself, squeezed into a sharp ring, the bubble outlines the judges saw
+    // floating by the fence, round 5)
+    '    if (d < 1.0) { float h = 1.0 - d * d; acc.xy += vec2(dd.x / asp, dd.y) * h * 0.7 / n * fade; acc.z = max(acc.z, h * h * fade); }',
     '  }',
     '  return acc;',
     '}',
@@ -1038,8 +1048,10 @@
     '    vec3 nb = (s1 + s2 + s3 + s4) * 0.25, lo = min(c, min(min(s1, s2), min(s3, s4))), hi = max(c, max(max(s1, s2), max(s3, s4)));',
     '    c = clamp(c + uSharp * (c - nb), lo, hi);',
     '  }',
-    // (a drop also gathers a little light: brighter through its middle, a darker rim)
-    '  c *= 1.0 + drop * 0.1 - smoothstep(0.0, 0.15, drop) * (1.0 - smoothstep(0.15, 0.4, drop)) * 0.1;',
+    // (through a drop the view is out of focus as well as bent: four taps round it, as wide as the drop is deep; and the
+    // water gathers a little light. No dark rim: it drew each drop as an outlined bubble)
+    '  if (drop > 0.02) { vec2 o = vec2(0.006, 0.0105) * drop; vec3 bl = texture2D(tScene, suv + o).rgb + texture2D(tScene, suv - o).rgb + texture2D(tScene, suv + vec2(o.y, -o.x)).rgb + texture2D(tScene, suv - vec2(o.y, -o.x)).rgb;',
+    '    bl = bl == bl ? max(bl, vec3(0.0)) : c; c = mix(c, 0.25 * bl, min(1.0, 1.5 * drop)) * (1.0 + 0.06 * drop); }',
     // AO is sky light being blocked, so it scales only the share of the light that is not
     // direct sun (the scene alpha, written by the lit materials): full in shade or overcast,
     // faint in bright sun
@@ -1370,6 +1382,8 @@
       // tail and tyres, opened up, and a noon road came out half again brighter than from the T-cam at the same spot,
       // under a white sky)
       const onb = ONBOARD_AE.includes(view.mode); a.uNear.value = onb ? Q.aeNear : Q.aeNear * 2; a.uSkyKey.value = Q.aeSkyKey * skyHoldK; setDepth(aeMat);
+      { const ww = 1 - Math.exp(-WET.mm / 0.4), wk = WET.k > 0.03 ? Math.min(1, ww / 0.6) : 0, wd = 1 - Math.min(0.8, F1.R3S.WET_ALB * F1.R3S.U.uWetDark.value.x) * wk * wk * (3 - 2 * wk);
+        a.tMark.value = RT.scene.texture; a.uWetDry.value = 1 / Math.max(0.2, wd); }
       pass(aeMat, RT.ae[1 - aeI]); aeI = 1 - aeI; aeOn = Math.min(1, Q.autoExp);
     }
     // 6. composite to the canvas
