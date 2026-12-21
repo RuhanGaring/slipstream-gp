@@ -812,7 +812,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '}'].join('\n');
   const SKY_FS = [
     'uniform vec3 top; uniform vec3 hor; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float cloud; uniform float haze; uniform float time; uniform float glow;',
-    'uniform float alpha; uniform float gain; uniform float night; uniform float stars; uniform vec3 moonDir; uniform vec3 cloudCol;',
+    'uniform float alpha; uniform float gain; uniform float night; uniform float stars; uniform vec3 moonDir; uniform vec3 cloudCol; uniform vec3 lpCol;',
     'varying vec3 vDir;',
     'float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
@@ -841,7 +841,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '    c += night * vec3(0.019, 0.024, 0.04) * (1.0 + 2.0 * pow(1.0 - y, 6.0)) + night * vec3(0.07, 0.07, 0.072) * pow(1.0 - y, 14.0) + night * cl * vec3(0.024, 0.026, 0.032);',
     '    c += night * stars * (1.0 - 0.95 * cl) * (vec3(0.82, 0.88, 1.0) * st + vec3(0.92, 0.93, 1.0) * (smoothstep(0.99993, 0.99996, mo) * 40.0 + pow(max(mo, 0.0), 300.0) * 0.4));',
     '  }',
-    '  gl_FragColor = vec4(c, alpha);',
+    // (a floodlit circuit's own glow in the air: lit haze, brightest low down, over cloud as well)
+  '  c += lpCol * (0.3 + 0.7 * pow(1.0 - clamp(y, 0.0, 1.0), 3.0)) * (1.0 + cl);',
+  '  gl_FragColor = vec4(c, alpha);',
     '  #include <tonemapping_fragment>',
     '  #include <colorspace_fragment>',
     '}'].join('\n');
@@ -1083,7 +1085,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     F1.R3Shadow.init(scene);
     skyMat = new THREE.ShaderMaterial({
       uniforms: { top: { value: col('#6c8db5') }, hor: { value: col('#d5dde6') }, bot: { value: col('#888') }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: col('#fff') }, cloud: { value: 0.5 }, haze: { value: 1 }, time: { value: 0 }, glow: { value: 0.6 },
-        alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') } },
+        alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') }, lpCol: { value: col('#000') } },
       // (blended over the photographed sky by alpha: the time of day paints twilight and night in front of it)
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -1666,8 +1668,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const skyLux = e => (e >= 0 ? 600 + 17000 * Math.pow(Math.sin(e * D2R), 0.85) : 600 * Math.pow(10, 0.4 * e)) + 0.03;
   const sunLux = e => 120000 * lumOf(sunT(e)) * U.smooth((e + 1.2) / 1.7);
   // twilight and night sky by the sun's elevation: [elevation, zenith, horizon]
-  const SKY_TOD = [[-18, '#010207', '#04060c'], [-12, '#040814', '#0e1524'], [-8, '#0b1530', '#262c48'], [-5, '#182a58', '#5e5070'],
-    [-2, '#28447e', '#cf8266'], [1, '#3b5ea0', '#ef9558'], [5, '#5281c2', '#f2bd88'], [10, '#6894cc', '#e6d4bd'], [20, '#6c8fc0', '#d5dde6']];
+  // (judge round 1: after sunset the sky was dark maroon, 0.2 of the road, where F1 25 at Abu Dhabi has
+  // a pale lavender-blue 196/201/214 at 15 to 21 times the road, warm only in a thin band at the
+  // horizon; at a 6 degree sun ours went mauve where Spa's stays blue. Twilight is blue: the reds and
+  // oranges are kept to the horizon colour, and paler)
+  const SKY_TOD = [[-18, '#010207', '#04060c'], [-12, '#040814', '#0e1524'], [-8, '#1a2648', '#3a3c5c'], [-5, '#3c5080', '#8e8aa8'],
+    [-2, '#6a80b2', '#d2c6c8'], [1, '#7690c2', '#e8cdb4'], [5, '#7698cc', '#e6d6c4'], [10, '#7298cc', '#dfdfe0'], [20, '#6c8fc0', '#d5dde6']];
   const _ta = new THREE.Color(), _tb = new THREE.Color(), _tTop = new THREE.Color(), _tHor = new THREE.Color();
   function skyTod(e) {
     let i = 0;
@@ -2200,9 +2206,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // has sky/road 20. Ours had 0.04 at 0.8 degrees: the night's hold on the sky (dark) began at 6 degrees
     // above the horizon and the camera stopped down for the floodlights. The hold now starts at the horizon,
     // and the sky is lifted around sunset by F7 duskSky 12 (sky/road 0.06 to 2.6 at 0.8 degrees), centred on 2 degrees under the horizon and gone 8 degrees either side of that)
-    const darkS = 1 - U.smooth((e + 6) / 6), dusk = 1 + SV('duskSky', 12) * (1 - U.smooth(Math.abs(e + 2) / 8));
-    u.gain.value = T0.Lsky * skyR / Math.max(1e-6, meanL) * (L.skyK || 1) * dusk * (1 - (1 - SV('nightSkyLv', 0.12)) * darkS);
-    u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    // (judge round 1: at 18:06, 1.6 degrees under, the sky was still near black. The twilight sky's
+    // light falls some 8 times from sunset to 2 degrees under, while the floodlights' level is the
+    // camera opened right up; F1 25 just after sunset exposes for the sky, 20 times the dark asphalt.
+    // So the sky has a floor of its own around sunset, in units of the day's sky (F7 duskSky), from
+    // the horizon to about 6 degrees under and fading in from 6 degrees above)
+    const darkS = 1 - U.smooth((e + 6) / 6), tw = SV('duskSky', 4) * (1 - U.smooth(e / 6)) * (1 - U.smooth((-e - 1) / 5));
+    const skyT = Math.max(skyR, tw);
+    u.gain.value = T0.Lsky * skyT / Math.max(1e-6, meanL) * (L.skyK || 1) * (1 - (1 - SV('nightSkyLv', 0.12)) * darkS * (1 - U.smooth(tw * 2)));
+    u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp);
+    // (the floodlights' glow in the night air: the night sky was pure black, 0.002 against Singapore's
+    // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
+    u.lpCol.value.setRGB(1.0, 0.93, 0.82).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.03) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
@@ -12384,7 +12399,7 @@ void main() {
     // (the sky's saturation, F7 Picture lookSky, was matched to EA's F1 25 with every track's saturation at 1.6; the
     // circuit's grade multiplies the sky too, so it is divided back out here: raising satAll (the owner's 2, 2026-12-21)
     // turned a clear sky away from the sun to (b-r)/b 0.53 where F1 25 shows 0.22 to 0.37)
-    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) u.value.z = SV('lookSky', 0.7) * 1.6 / Math.max(0.1, SV('satAll', 2)); }
+    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 2)); }
     if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;

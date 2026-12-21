@@ -21,7 +21,7 @@
     { group: 'Sun colour', key: 'sunHaze', label: 'Haze (aerosol depth)', type: 'f', min: 0, max: 0.4, step: 0.005, def: 0.03, sun: true },
     { group: 'Sun colour', key: 'sunAlpha', label: 'Haze grain (Angstrom exponent)', type: 'f', min: 0, max: 2.5, step: 0.05, def: 1.3, sun: true },
     { group: 'Sun colour', key: 'sunSat', label: 'Colour strength', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, sun: true },
-    { group: 'Sun colour', key: 'duskSky', label: 'Twilight sky lift around sunset (x, 0 off)', type: 'f', min: 0, max: 30, step: 0.1, def: 12 },
+    { group: 'Sun colour', key: 'duskSky', label: 'Twilight sky around sunset: its level (x of the day sky; 0 off)', type: 'f', min: 0, max: 20, step: 0.1, def: 4 },
     { group: 'Sun colour', key: 'ocWB', label: 'Camera balance under cloud (share of a clear probe sky\'s blue taken out)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4 },
     { group: 'Sun colour', key: 'sunClear', label: 'Sunny chosen over a cloudy circuit photo: the sun at least this many times its sky', type: 'f', min: 0, max: 8, step: 0.1, def: 2.5 },
     { group: 'Sun colour', key: 'sunAdapt', label: 'Camera balances a low sun (share of its colour taken out below 25 degrees)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
@@ -57,6 +57,7 @@
     { group: 'Night: sky', key: 'nightSky', label: 'Night sky glow (x)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, sun: true },
     { group: 'Night: sky', key: 'nightSkyLv', label: 'Night sky level (share of the dusk sky; 0 black)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.12, sun: true },
     { group: 'Night: sky', key: 'nightCloud', label: 'Clouds at night: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.96, sun: true },
+    { group: 'Night: sky', key: 'nightGlow', label: 'Floodlit glow in the night sky (light pollution)', type: 'f', min: 0, max: 0.5, step: 0.001, def: 0.03, sun: true },
     { group: 'Night: sky', key: 'nightStars', label: 'Stars (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: sky', key: 'nightHorizon', label: 'Floodlit glow on the horizon (x)', type: 'f', min: 0, max: 6, step: 0.01, def: 1.2, sun: true },
     { group: 'Night: sky', key: 'nightHaze', label: 'Floodlit haze in the air (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
@@ -101,8 +102,8 @@
     // the darks: what shades a car and the road round it
     { group: 'Shade and darks', key: 'carShadeAmt', label: 'Shadow under the car (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'a' },
     { group: 'Shade and darks', key: 'carShadeFloor', label: 'Shadow under the car (lightest it gets to black)', type: 'f', min: 0, max: 0.6, step: 0.005, def: 0.03, post: 'f' },
-    { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4, u: 'uCarSelfK' },
-    { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.7, u: 'uCarAOK' },
+    { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarSelfK' },
+    { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, u: 'uCarAOK' },
     // auto exposure: the picture's brightness measured and eased toward a target, no part left too dark or bright
     { group: 'Auto exposure', key: 'autoExp', label: 'Strength (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.59, q: 'autoExp' },
     { group: 'Auto exposure', key: 'aeKey', label: 'Target brightness', type: 'f', min: 0.05, max: 0.6, step: 0.005, def: 0.2, q: 'aeKey' },
@@ -165,7 +166,7 @@
     { group: 'Picture', key: 'lookWarm', label: 'Sunlight warmth (sunlit parts only; shade keeps the sky blue)', type: 'f', min: -1, max: 2, step: 0.01, def: 0.8, post: 'lk' },
     { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'skyLv', label: 'Clear sky backdrop level (x; lower keeps its blue)', type: 'f', min: 0.1, max: 2, step: 0.01, def: 0.55 },
-    { group: 'Picture', key: 'lookSky', label: 'Sky saturation (1 as rendered)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.7, post: 'lk' },
+    { group: 'Picture', key: 'lookSky', label: 'Sky saturation (1 as rendered)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
     // luminance-saturation curve: colour fades as brightness falls (and a little at the very top)
     { group: 'Lum-sat curve', key: 'lsDark', label: 'Saturation lost at black', type: 'f', min: 0, max: 1, step: 0.01, def: 0.42, post: 'ls' },

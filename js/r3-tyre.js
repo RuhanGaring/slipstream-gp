@@ -226,17 +226,21 @@
     ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1.13],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 0.4],
     ['Surface', 'envDiff', 'Sky light (diffuse)', 0, 3, 0.01, 1],
-    ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0],
+    ['Surface', 'sheen', 'Grazing sheen', 0, 2, 0.01, 0.4],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 0.5],
+    // (2026-12-21 judge rounds 0 and 1: rear tyres in the chase view sRGB 5 to 12 against F1 25's 76,
+    // sidewalls 90 to 120; the black point crushed them to one silhouette. Lighter rubber (tread
+    // 2b to 48, sidewall 0a to 2e), less self-shade (1 to 0.2) and ground occlusion (0.58 to 0.2) so
+    // the sky reaches them, and a soft grazing sheen 0.4 on the shoulders: 3 to 4 times brighter)
     // the tyre in shade (under a building, the car's own shadow): its own copies of the car's shade values
-    ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.58],
-    ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 1],
+    ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.2],
+    ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 0.2],
     ['Shade', 'fill', 'Light floor in shade (added)', 0, 0.3, 0.002, 0.004],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
-    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#2b2b2b'],
-    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#2b2b2b'],
-    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#0a0a0b'],
+    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#484848'],
+    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#484848'],
+    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#2e2e31'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#181715'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
