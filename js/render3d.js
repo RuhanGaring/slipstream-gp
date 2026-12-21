@@ -2113,6 +2113,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function applyTod(race) {
     const h = todHour(race);
+    { const nw = nightWant(race); if (nw != null) nightShaders(nw); }
     if (h == null) { if (state.todOn) todRestore(); return; }
     const T0 = todBase(), S3 = F1.R3S.U, L = state.look || {};
     state.todOn = true;
@@ -10834,7 +10835,7 @@ void main() {
     const hull = new THREE.Mesh(RC.velHull(car.team), MATS.shadowBlob);
     for (const q of [sp, hull]) { q.matrixAutoUpdate = false; q.visible = false; q.frustumCulled = false; velScene.add(q); }
     sp.userData.velGround = true;
-    outer.userData = { body, spin: 0, flap: 0, seen: 0, ground, gy: 0, velOn: false, velParts: [sp, hull] };
+    outer.userData = { body, spin: 0, flap: 0, seen: 0, ground, gy: 0, velOn: false, velParts: [sp, hull], box: carBox(body, car.team) };
     // the car's stand-in for the outer shadow slices: its merged far model, drawn only into
     // their cars' maps (see the shadow-map wrapper in init)
     if (body.userData.shadowGeo) {
@@ -11318,10 +11319,14 @@ void main() {
   const MODES = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'tv', 'orbit', 'free', 'top', 'map', 'heli', 'blimp', 'nose', 'side'];
   const CAM_LAG = 0.06; // seconds the camera's road nod runs behind the car
   // The T-cam as EA's F1 25 places it (2026-12-21, its Monza onboard: the front tyres' outer edges 18 and 83 per cent
-  // across the picture, their tops 60 per cent down, the horizon 44): forward and down from the pod's nose. Ours on the
-  // pod showed them at 26 and 74, 63 down.
-  const TCAM_OFF = [0, 0];
-  const CHASE_NEAR = [4.6, 0, 1.33, 42, 0.143, 0.6], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
+  // across the picture, their tops 60 per cent down, the halo's top 67, the horizon 44). Measured on our final picture,
+  // the lens distortion included (pframe.js): on the pod with a 62 degree lens the tyres showed at 21 and 80 and 66 down.
+  // 10 cm forward and 2 cm down with a 60 degree lens gives 18 and 82, the halo's top at 67 to 69 and the horizon at
+  // 44 (15 and 85 on the cars without their own pod). The tyre tops stay at 65 to 67: our halo stands taller against
+  // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. TCAM_OFF is metres forward and
+  // up in the car's frame, then how far the aim point 30 m ahead drops; G.__tcamOff and G.__tcamFov override them.
+  const TCAM_OFF = [0.1, -0.02, -0.25], TCAM_FOV = 60;
+  const CHASE_NEAR = [5.65, 0, 1.4, 42, 0.143, 0.8, 0.00214], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car
   function setFov(f, dt, snap) {
     C.fov = snap ? f : C.fov + (f - C.fov) * Math.min(1, dt * 4);
@@ -11423,10 +11428,11 @@ void main() {
       const k = o.zoomK || 1;
       // The near chase camera as EA's F1 25 frames it (2026-12-21, measured on its chase cam at Spa and Albert Park:
       // the rear tyres' outer edges span 40 per cent of the picture's width at 139 km/h and 34 at 320, their contact
-      // 89 and 82 per cent down, the horizon 39 to 40: a camera about 1.3 m up and 2.8 m behind the rear axle with a
-      // 47 degree lens that opens to 54 at speed, the distance held. Ours was 6.4 m back (7.9 at speed) and 1.95 up:
-      // the car spanned 18 per cent.) The far camera keeps its own.
-      // (debug G.__chase: [dist, dist per m/s, height, fov, fov per m/s, look height], for the near camera)
+      // 89 and 82 per cent down, the horizon 39 to 40). Measured on our final picture, the lens distortion included
+      // (pframe.js, Varenna): 0.40 wide, 0.89 down, horizon 0.395 at 135 km/h. The lens opens with speed as EA's does
+      // and the aim drops a little, so the car rises in the picture. Ours was 6.4 m back (7.9 at speed) and 1.95 up,
+      // the car a third smaller. The far camera keeps its own.
+      // (debug G.__chase: [dist, dist per m/s, height, fov, fov per m/s, look height, look drop per m/s], for the near camera)
       const far = mode === 'far', CV = !far && G.__chase ? G.__chase : far ? CHASE_FAR : CHASE_NEAR;
       const dist = CV[0] / k + Math.min(1.5, car.speed * CV[1]);
       const ht = CV[2] / Math.sqrt(k);
@@ -11435,7 +11441,7 @@ void main() {
       const cx = Math.cos(C.yaw), cz = Math.sin(C.yaw);
       const g0 = carY(car);
       camera.position.set(car.x - cx * dist, ht + g0, car.y - cz * dist);
-      C.look.set(car.x + cx * 3.5, CV[5] + g0, car.y + cz * 3.5);
+      C.look.set(car.x + cx * 3.5, CV[5] - car.speed * (CV[6] || 0) + g0, car.y + cz * 3.5);
       camera.lookAt(C.look);
       setFov(CV[3] + Math.min(12, car.speed * CV[4]), dt, snap);
     } else if (mode === 'tcam') {
@@ -11447,12 +11453,12 @@ void main() {
         // (moved from the pod's nose by TCAM_OFF, metres forward and up in the car's frame: see TCAM_OFF)
         const to = G.__tcamOff || TCAM_OFF, ep = bu.tcamEye.position, lp = bu.tcamLook.position;
         bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + to[0], ep.y + to[1], ep.z));
-        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1], lp.z));
+        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1] + (to[2] || 0), lp.z));
         camera.up.set(0, 1, 0).applyQuaternion(om.userData.body.getWorldQuaternion(new THREE.Quaternion()));
         camera.lookAt(C.look);
         camShift('tcam', om);
       } else onboard(car, -0.95, 1.22, 30, 0.75);
-      setFov(62, dt, true);
+      setFov(G.__tcamFov || TCAM_FOV, dt, true);
     } else if (mode === 'cockpit') {
       const hm = RC.hasModel(car.team);
       const ov = G.__cockpitEye; // debug override [x, y, lookY]
@@ -11702,9 +11708,9 @@ void main() {
       const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && !(+cfg.todRate > 0) && (h >= 20 || h < 5);
       F1.R3S.setFlood(nf);
       // (the towers' own fill needs a texture unit only the night-hour race has free: js/r3-shaders.js setTowerFill)
-      if (F1.R3S.setTowerFill) F1.R3S.setTowerFill(night);
-      if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(night);
-      towerLights(nf, night);
+      state.towers0 = nf; state.nightCfg = null;
+      nightShaders(night);
+      // (a race on a fixed hour: applyTod, below, settles it by the sun's height before anything is compiled)
       // (the floodlights' pools are baked now, while loading, not in the race when the light falls)
       if (nf && state.root) floodBuild();
     }
@@ -12106,7 +12112,7 @@ void main() {
     if (n !== LP.size) probeInit(n);
     if (!n || !state.root || !state.tr || compiling) return;
     const t0 = G.__lpT ? performance.now() : 0;
-    G.__lpDbg = { LP, renderer, PX, state, get camera() { return camera; } }; // (debug: the reflection cube's faces can be read back, see tools)
+    G.__lpDbg = { LP, renderer, PX, state, carBox, get camera() { return camera; } }; // (debug: the reflection cube's faces can be read back, see tools)
     if (PX.root !== state.root || PX.key !== proxyKey()) prepareReflections();
     if (!PX.scene || !proxyLook()) { LP.ready = false; return; }
     // the tunnel's lamps, day or night: orange strips along both walls (the copy of the scenery leaves the tunnel out)
@@ -12477,7 +12483,9 @@ void main() {
     // the background like a graphics change, the canvas holding its last frame; inside this frame's draw
     // the whole circuit's shaders compiled one after another and the game stood still for many seconds.
     // (the race is held meanwhile, as the panel's freeze button does: it would run on unseen for those seconds)
-    if (!pendRace && progKey && (todHour(o.weather) != null) !== !!state.todOn) {
+    // (and an hour moved across dusk: the shaders' night set, nightShaders, the same way)
+    const nw = !pendRace && progKey ? nightWant(o.weather) : null;
+    if (!pendRace && progKey && ((todHour(o.weather) != null) !== !!state.todOn || (nw != null && nw !== state.nightCfg))) {
       applyTod(o.weather); probeWarm();
       const gm = G.__game && G.__game.Game, held = gm && !gm.paused;
       if (held) gm.paused = true;
@@ -12559,7 +12567,14 @@ void main() {
       const mode = C.mode, V0 = _postView;
       V0.exposure = exposure; V0.dt = o.dt || 0; V0.sunDir = state.sunDir; V0.sunCol = sun.color;
       V0.shaftK = (state.look && state.look.shaftK != null ? state.look.shaftK : 1) * (state.todShaft != null ? state.todShaft : 1) * SV('glareShaft', 0.6); V0.bloomK = (state.todBloom != null ? state.todBloom : 1) * SV('glareBloom', 0.8); // (glare: F7 Sun tab)
-      V0.motionNear = MOTION_FAR.has(mode) ? 1e6 : mode === 'cockpit' || mode === 'helmet' || mode === 'tcam' || mode === 'nose' || mode === 'side' ? 3.5 : 9.5;
+      // Motion blur (owner 2026-12-21: the road's fine detail stayed sharp at full speed, where it smears in F1 25
+      // and on real onboards). Off the cars (tv, heli...) the camera's own motion blurs nothing (motionNear 1e6);
+      // on and behind a car it blurs everything but the followed car, kept sharp by its box (focusBox, from its
+      // velocity hull's bounds and the chassis' matrix). It used to blur nothing nearer than 9.5 m in the chase
+      // cameras and 3.5 m on board, which left the near road, the part that streams past fastest, sharp.
+      V0.motionNear = MOTION_FAR.has(mode) ? 1e6 : 0;
+      V0.focusBox = MOTION_FAR.has(mode) ? null : focusBoxOf(focusCar);
+      V0.shutter = SV('mbShutter', 180); V0.blurMax = SV('mbMax', 0.06);
       V0.vel = G.__noVel ? null : velMovers(o.cars || []);
       V0.staticNear = mode === 'cockpit' || mode === 'helmet' ? 1.3 : 0; // (the tub and the hands move with the eye)
       V0.mode = mode; // (a change of camera is a cut for the motion blur and the TAA history)
@@ -12698,6 +12713,31 @@ void main() {
   const TOWER_N = 3, TOWERS = [];
   let towerFrame = 0;
   let towersIn = false;
+  // The shaders' night set: the towers' own fill and their shadows in, the sun's shadow maps out (a
+  // shader has no texture unit for both, js/r3-shaders.js setTowerFill). It used to be chosen once, when
+  // the race was loaded: only a race held at a night hour had it. A race started by day and put into the
+  // night from the F7 panel (Sun: the hour) kept the day's set, its floodlights' fill left as an even
+  // wash: the track, the stands and the cars' tyres at about a third of a race loaded at night, which
+  // reads as the tyres missing the floodlights. Now a race on a fixed hour follows the sun (applyTod):
+  // the night set once the sun is 2 degrees under the horizon (its light has gone at 1.2), the day's
+  // again above 1 degree under. Each change compiles the lit shaders once, as loading did; a race whose
+  // clock runs keeps the set it was loaded with (no rebuild mid-race), as before.
+  // (which set the hour wants: null where the race's clock runs, or nothing has to change)
+  function nightWant(race) {
+    if (race && race.cfg && +race.cfg.todRate > 0) return null;
+    const h = todHour(race);
+    if (h == null) return state.nightCfg ? false : null;
+    const T0 = todBase(), e = T0.emax * Math.sin(Math.PI * (h - 6) / 12);
+    return state.nightCfg ? e < -1 : e < -2;
+  }
+  function nightShaders(on) {
+    on = !!on;
+    if (state.nightCfg === on) return;
+    state.nightCfg = on;
+    if (F1.R3S.setTowerFill) F1.R3S.setTowerFill(on);
+    if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(on);
+    towerLights(on || !!state.towers0, on);
+  }
   function towerLights(on, shadows) {
     if (!scene) return;
     for (const s of TOWERS) s.castShadow = !!shadows;
@@ -12766,6 +12806,41 @@ void main() {
   const _vOut = [], _vMeshes = [], _vRes = { scene: null, sync: null, meshes: null }; // (reused each frame)
   // called by the post pass after the main render has updated the world matrices
   function velSync() { for (const m of _vOut) { const [sp, hull] = m.userData.velParts; sp.matrix.copy(m.userData.ground.matrixWorld); hull.matrix.copy(m.userData.body.matrixWorld); } }
+  // the box round everything drawn of a car, in its chassis frame, once per model: every part as it is
+  // built (body, mirrors, wings, halo, pod, aerials, cockpit, driver) and the wheels with room to steer.
+  // (Taken from the parts themselves: the velocity hull is the coarsest model, without the detail's edges)
+  const _carBox = new Map();
+  function carBox(body, team) {
+    const MD = RC.model(team), key = MD ? MD.id : 'code ' + (team && team.id);
+    if (_carBox.has(key)) return _carBox.get(key);
+    const B = new THREE.Box3(), b = new THREE.Box3(), inv = new THREE.Matrix4(), M = new THREE.Matrix4();
+    const wheels = new Set(MD ? body.userData.wheels || [] : []);
+    body.updateMatrixWorld(true); inv.copy(body.matrixWorld).invert();
+    (function walk(o) {
+      if (wheels.has(o) || o.userData.whl === true || o.userData.shOnly) return; // (whl: true on a merged wheel; on the car itself it is their group)
+      if (o.isMesh && o.geometry && o.geometry.attributes.position) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        b.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld)); B.union(b);
+      }
+      for (const c of o.children) walk(c);
+    })(body);
+    if (MD) for (const W of Object.values(MD.lods[0].wheels)) {
+      const dx = W.r + W.w * 0.2, dz = W.w / 2 + W.r * 0.36; // (about 21 degrees of steering)
+      b.min.set(W.c[0] - dx, W.c[1] - W.r, W.c[2] - dz); b.max.set(W.c[0] + dx, W.c[1] + W.r, W.c[2] + dz); B.union(b);
+    }
+    _carBox.set(key, B);
+    return B;
+  }
+  // the followed car's box for the motion blur: a little larger, from just over the road (the road under
+  // the car still streams past)
+  const _fb = { mw: null, min: new THREE.Vector3(), max: new THREE.Vector3() };
+  function focusBoxOf(car) {
+    const m = car && live.get(car); if (!m || !m.userData.body) return null;
+    const b = m.userData.box; if (!b) return null;
+    _fb.mw = m.userData.body.matrixWorld;
+    _fb.min.set(b.min.x - 0.05, 0.05, b.min.z - 0.05); _fb.max.set(b.max.x + 0.05, b.max.y + 0.05, b.max.z + 0.05);
+    return _fb;
+  }
   function velMovers(cars) {
     _vRes.scene = velScene;
     const out = _vOut; out.length = 0; _vMeshes.length = 0;

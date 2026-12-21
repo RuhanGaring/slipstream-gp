@@ -29,6 +29,9 @@
     // the sun's glare: the light shafts from it, the bloom round every bright thing, the halo in the sky
     { group: 'Sun glare', key: 'glareShaft', label: 'Sun rays (light shafts, x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
     { group: 'Sun glare', key: 'glareBloom', label: 'Bloom (glow round bright light, x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.8 },
+    // motion blur (js/r3-post.js motionMat): the camera's shutter, and the longest streak
+    { group: 'Sun glare', key: 'mbShutter', label: 'Motion blur: shutter angle (degrees; 0 off, 180 film, 360 longest)', type: 'f', min: 0, max: 360, step: 5, def: 180 },
+    { group: 'Sun glare', key: 'mbMax', label: 'Motion blur: longest streak (share of the picture)', type: 'f', min: 0, max: 0.15, step: 0.005, def: 0.06 },
     { group: 'Sun glare', key: 'glareSky', label: 'Halo round the sun in the sky (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.6 },
     { group: 'Sun colour', key: 'sunFloodFrom', label: 'Floodlights take over below (deg)', type: 'f', min: 0, max: 14, step: 0.5, def: 4, sun: true },
     // night (js/render3d.js applyTod), on the panel's Night tab: every value works live; the hour can be

@@ -477,7 +477,11 @@
   // eight wheels' sixteen reads on every pixel of the screen, two milliseconds of it)
   const motionMat = mk([
     '#undef texture2D', '#define texture2D(s, u) textureLod(s, u, 0.0)',
-    'varying vec2 vUv;', DEPTH, 'uniform sampler2D tScene; uniform sampler2D tVel; uniform mat4 uInvView; uniform mat4 uPrevVP; uniform float uScale; uniform float uNear;',
+    'varying vec2 vUv;', DEPTH, 'uniform sampler2D tScene; uniform sampler2D tVel; uniform mat4 uInvView; uniform mat4 uPrevVP; uniform float uScale; uniform float uCamK; uniform float uMaxLen; uniform vec2 uRes;',
+    // the followed car's box (its own frame: x forward, y up, z across), which the camera moves with
+    // (uFocInv: from the camera's frame straight to the car's, so no coordinate is a circuit's size)
+    'uniform mat4 uFocInv; uniform vec3 uFocMin; uniform vec3 uFocMax; uniform float uFocOn;',
+    'bool inFocus(vec3 q) { if (uFocOn < 0.5) return false; vec3 lp = (uFocInv * vec4(q, 1.0)).xyz; return all(greaterThan(lp, uFocMin)) && all(lessThan(lp, uFocMax)); }',
     // spinning wheels: centre (world) and radius, axle (world, unit) and the angle turned while
     // the shutter is open, for the wheels of the nearest cars
     'uniform vec4 uWh[8]; uniform vec4 uWa[8]; uniform int uWn; uniform mat4 uVP;',
@@ -506,16 +510,28 @@
     '  }',
     '  vec4 pc = uPrevVP * wp;',
     '  vec2 prev = pc.xy / pc.w * 0.5 + 0.5;',
-    '  vec2 vel = (vUv - prev) * uScale;',
-    '  vel *= smoothstep(uNear, uNear * 1.8, -p.z);', // leave the car you are following sharp
-    // a moving object drawn at this pixel (same depth): its own velocity instead
+    '  vec2 vel = (vUv - prev) * uScale * uCamK;',
+    // a car drawn at this pixel (same depth): its own velocity instead. Only the cars' hulls (alpha 1): the
+    // patch of road under each car (alpha 0.6, for the wet road) took the car's motion too, so the road
+    // round the car you follow, the part of the picture that streams past fastest, was left sharp
     '  vec4 mv = texture2D(tVel, vUv);',
-    '  if (mv.a > 0.5 && abs(mv.b + p.z) < 0.3 + 0.02 * mv.b) vel = mv.xy * uScale;',
-    '  float l = length(vel); if (l > 0.06) vel *= 0.06 / l;',
+    '  if (mv.a > 0.8 && abs(mv.b + p.z) < 0.3 + 0.02 * mv.b) vel = mv.xy * uScale;',
+    // the car you follow moves with the camera: everything inside its box stays sharp (it was every pixel
+    // nearer than 9.5 m in the chase cameras and 3.5 m on board, which took the near road with it)
+    '  if (inFocus(p)) vel = vec2(0.0);',
+    '  float l = length(vel); if (l > uMaxLen) { vel *= uMaxLen / l; l = uMaxLen; }',
+    '  if (l * max(uRes.x, uRes.y) < 0.5) { gl_FragColor = vec4(texture2D(tScene, vUv).rgb, 1.0); return; }',
+    // the taps along the streak, about one per 3 pixels of it (8 to 24); a tap that lands on the car you
+    // follow (anything in its box, by the picture's own depth) or on another car nearer than this pixel is
+    // left out, so no car is smeared into the road round it. (The velocity hull alone is the car's coarsest
+    // model: the edges of the mirrors, the wings and the tyres drawn outside its outline left a pale halo)
+    '  float n = clamp(floor(l * max(uRes.x, uRes.y) / 3.0), 8.0, 24.0), w0 = -p.z, wt = 0.0;',
     '  vec3 c = vec3(0.0); float j = ign(gl_FragCoord.xy) - 0.5;',
-    '  for (int i = 0; i < 8; i++) { float t = (float(i) + j) / 7.0 - 0.5; c += texture2D(tScene, vUv - vel * t).rgb; }',
-    '  gl_FragColor = vec4(c / 8.0, 1.0);',
-    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tVel: { value: null }, uInvView: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uScale: { value: 0.5 }, uNear: { value: 9 },
+    '  for (int i = 0; i < 24; i++) { if (float(i) >= n) break; float t = (float(i) + 0.5 + j) / n - 0.5; vec2 u2 = vUv - vel * t;',
+    '    vec3 q = viewPos(u2); float k = inFocus(q) || mv.a < 0.8 && texture2D(tVel, u2).a > 0.8 && -q.z < w0 - 0.3 - 0.05 * w0 ? 0.0 : 1.0; c += texture2D(tScene, u2).rgb * k; wt += k; }',
+    '  gl_FragColor = vec4(wt > 0.0 ? c / wt : texture2D(tScene, vUv).rgb, 1.0);',
+    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tVel: { value: null }, uInvView: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uScale: { value: 0.5 }, uCamK: { value: 1 }, uMaxLen: { value: 0.06 }, uRes: { value: new THREE.Vector2(1, 1) },
+    uFocInv: { value: new THREE.Matrix4() }, uFocMin: { value: new THREE.Vector3() }, uFocMax: { value: new THREE.Vector3() }, uFocOn: { value: 0 },
     uWh: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWa: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWn: { value: 0 }, uVP: { value: new THREE.Matrix4() } }));
 
   // velocity pass: moving objects only (their own small scene of merged hulls), screen motion since the last frame from
@@ -1141,10 +1157,16 @@
       motionMat.uniforms.tVel.value = velTex;
       motionMat.uniforms.uInvView.value.copy(camera.matrixWorld);
       motionMat.uniforms.uPrevVP.value.copy(prevVP);
-      motionMat.uniforms.uScale.value = Math.min(1, Q.shutter / 360 / 60 / view.dt); // shutter angle, 180 degrees by default
-      motionMat.uniforms.uNear.value = view.motionNear || 9;
+      const sh = view.shutter != null ? view.shutter : Q.shutter, mu = motionMat.uniforms;
+      mu.uScale.value = Math.min(1, sh / 360 / 60 / view.dt); // shutter angle, 180 degrees by default
+      // (the camera's own motion blurs nothing in the cameras off the cars (tv, heli...): view.motionNear
+      // 1e6 there, as before; on and behind a car it blurs everything but the car itself, view.focusBox)
+      mu.uCamK.value = (view.motionNear || 0) > 1e5 ? 0 : 1;
+      mu.uMaxLen.value = view.blurMax != null ? view.blurMax : 0.06; mu.uRes.value.set(w, h);
+      const fb = view.focusBox;
+      if (fb && fb.mw) { mu.uFocOn.value = 1; mu.uFocInv.value.copy(fb.mw).invert().multiply(camera.matrixWorld); mu.uFocMin.value.copy(fb.min); mu.uFocMax.value.copy(fb.max); } else mu.uFocOn.value = 0;
       // the wheels: the angle each turns while the shutter is open (shutter angle of a 60 Hz frame)
-      { const W = view.wheels || [], u = motionMat.uniforms, n = Q.wheelBlur === false ? 0 : Math.min(8, W.length), open = Q.shutter / 360 / 60;
+      { const W = view.wheels || [], u = motionMat.uniforms, n = Q.wheelBlur === false ? 0 : Math.min(8, W.length), open = sh / 360 / 60;
         for (let i = 0; i < n; i++) { const w = W[i]; u.uWh.value[i].set(w.c.x, w.c.y, w.c.z, w.r); u.uWa.value[i].set(w.ax.x, w.ax.y, w.ax.z, Math.max(-3, Math.min(3, w.w * open))); }
         u.uWn.value = n; u.uVP.value.copy(curVP); }
       pass(motionMat, RT.motion);
