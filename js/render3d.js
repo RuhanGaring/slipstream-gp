@@ -1574,7 +1574,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const e = state.sunEl != null ? state.sunEl : 45, S3 = F1.R3S.U, S = skyUnits(e, oc, k), h = HEMI[0] + (HEMI[1] - HEMI[0]) * oc, T = SV('ambT', 1);
     const A = (1 - h) * S / Math.max(1e-9, state.envE || S);
     state.skyS = S; state.envA = A; state.hemiE = h * S;
-    S3.uAmbK.value = A * T; S3.uSkyK.value = A;
+    S3.uAmbK.value = A * T; S3.uSkyK.value = A; S3.uSkyAll.value = 1 / (1 - h);
     // the light on the open road, and the exposure for it
     const E = sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) + S + (state.floodE || 0) * (1 - 0.15 * k);
     state.lightE = E; state.exposure = CAM.exp; state.todExp = camK(E, (state.floodE || 0) / E); state.wxExp = 1;
@@ -1582,6 +1582,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uLiftK.value = Math.min(1.5, S / 0.56); S3.uLiftF.value = (state.floodAmb || 0) / 0.56;
     return S;
   }
+  const _wetTop = { tex: null, b: new THREE.Vector4(), c: new THREE.Color() };
+  const WETB = { env: 1, lp: null, hf: null }; // (what the wet road mirrors beyond the screen: js/r3-post.js wetPass)
   function applyWeather(wx, dt) {
     const B = state.base; if (!B) return;
     const r = wx ? wx.rain : 0, w = wx ? (wx.wetOff != null ? wx.wetOff : wx.wet) : 0, a = Math.min(1, dt * 1.5); // (off the line: the line's own water is the road shader's)
@@ -1636,19 +1638,33 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // level. F7 skyLv trims it. G.__skyBg: a tuning override)
     state.skyShow = (1 + (SV('skyClear', 2) - 1) * (1 - oc)) * SV('skyLv', 1);
     { const m = scene.background && scene.background.isTexture ? skyMeanL(scene.background) : 0; if (m > 1e-4) scene.backgroundIntensity = S / Math.PI / m * state.skyShow * (window.__skyBg != null ? window.__skyBg : 1); }
+    // (the cloud's luminance, dc x dl; the wet road mirrors the same cloud, wxSky in js/r3-shaders.js)
+    const roadE = MATS.asphalt ? MATS.asphalt.envMapIntensity : 1;
+    const dl = S / Math.PI * SV('skyLv', 1), dc = WX_C.copy(S3.uFogCol.value).multiplyScalar(1 / Math.max(1e-9, lumC(S3.uFogCol.value))).lerp(WX_WHITE, 0.5), dA = roadE * dl / Math.max(1e-9, S3.uSkyK.value);
+    // (w: how much of the sky the deck hides on the whole, DECK_FS's own rule at its noise's mean: a photo's bright side
+    // came through a full deck at a cover of 0.8 and lay on the road as a brown sheet)
+    { const cv = deckMesh ? Math.min(1, state.deckS) : 0; S3.uSkyEven.value.set(dc.r * dA, dc.g * dA, dc.b * dA, U.smooth(U.clamp((1.17 * cv - 0.53) / (0.48 - 0.2 * cv), 0, 1))); }
     if (deckMesh) {
       deckMesh.visible = state.deckS > 0.02;
       if (deckMesh.visible) {
         const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
         // (the cloud's luminance is the sky's, E / pi: the thin parts a little over it, the thick ones well under, so the
         // cover has its shapes and stays off the top of the tone curve; toward the horizon the mean)
-        const dl = S / Math.PI * SV('skyLv', 1), dc = WX_C.copy(S3.uFogCol.value).multiplyScalar(1 / Math.max(1e-9, lumC(S3.uFogCol.value))).lerp(WX_WHITE, 0.5);
         du.haze.value.copy(dc).multiplyScalar(dl); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
       }
     }
     S3.uWet.value = state.wetS;
     waterUpdate(wx, dt);
-    F1.R3Post.setWet(state.wetS, state.wetS > 0.03 ? wetMaskNow() : null, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0);
+    const wm = state.wetS > 0.03 ? wetMaskNow() : null;
+    WETB.env = roadE * S3.uSkyK.value * S3.uSkyAll.value; WETB.lp = (GFX.liveRefl | 0) ? LP : null;
+    // (without the live cube: where the scenery stands, js/r3-carshade.js heights, at a wall's share of the sky's light and
+    // of the sun's or the floodlights', an albedo of 0.15)
+    WETB.hf = null;
+    if (wm && !WETB.lp && F1.R3CarShade) {
+      if (wm.top === undefined) wm.top = F1.R3CarShade.heights(state.root, wm);
+      if (wm.top) { const n = 0.15 / Math.PI; const H = WETB.hf = _wetTop, e = 0.55 * S * roadE / RIG.fill * n; H.tex = wm.top.texture; H.b.set(wm.b.x, wm.b.y + wm.b.w, 1 / wm.b.z, -1 / wm.b.w); H.c.copy(S3.uSunCol.value).multiplyScalar(0.3 * n); H.c.r += dc.r * e; H.c.g += dc.g * e; H.c.b += dc.b * e; }
+    }
+    F1.R3Post.setWet(state.wetS, wm, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, WETB);
     if (state.wx) {
       state.wx.alphaK = SV('rainStreak', 1);
       // (the drops are sized in the scene target's pixels)
@@ -2626,7 +2642,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const g of bases) for (const w of GEO_OF.get(g)) w.dispose();
   }
   function dropBuilt(b) {
-    if (b.wetMask) { b.wetMask.tex.dispose(); b.wetMask = null; }
+    if (b.wetMask) { if (b.wetMask.top) b.wetMask.top.dispose(); b.wetMask.tex.dispose(); b.wetMask = null; }
     if (b.waterTex) { b.waterTex.tex.dispose(); b.waterTex = null; }
     if (b.tunMask) { b.tunMask.tex.dispose(); b.tunMask = null; }
     if (b.root && b.root.userData.flood) { b.root.userData.flood.tex.dispose(); b.root.userData.flood = null; }
@@ -12687,7 +12703,7 @@ void main() {
       // cameras and 3.5 m on board, which left the near road, the part that streams past fastest, sharp.
       V0.motionNear = MOTION_FAR.has(mode) ? 1e6 : 0;
       V0.focusBox = MOTION_FAR.has(mode) ? null : focusBoxOf(focusCar);
-      V0.shutter = SV('mbShutter', 180); V0.blurMax = SV('mbMax', 0.06);
+      V0.shutter = SV('mbShutter', 180) * (GFX.shutter == null ? 180 : GFX.shutter) / 180; V0.blurMax = SV('mbMax', 0.06);
       V0.vel = G.__noVel ? null : velMovers(o.cars || []);
       V0.staticNear = mode === 'cockpit' || mode === 'helmet' ? 1.3 : 0; // (the tub and the hands move with the eye)
       V0.mode = mode; // (a change of camera is a cut for the motion blur and the TAA history)

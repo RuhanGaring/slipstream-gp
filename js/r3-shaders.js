@@ -66,8 +66,12 @@
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
     uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
-    uSkyK: { value: 1 }, uCarSpec: { value: 1 }, uCarSky: { value: new THREE.Vector2(1, 0) }, // (uCarSky, for the tyres: x the same for the cube's light, y 1 while the cars have a cube of their own)
-    // (the weather's share of the sky probe's reflections, and what the cars' own cube takes back out of it: render3d.js lightLevels, applyCarSky)
+    // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
+    // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's
+    // and, in w, how much of the photo it covers: a road under full cloud does not mirror the photo's low sun)
+    uSkyAll: { value: 1 }, uSkyEven: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uWetPost: { value: 0 }, // (1 while the picture is drawn whose wet road js/r3-post.js wetPass gives its reflections)
+    uSkyK: { value: 1 }, uCarSpec: { value: 1 }, uCarSky: { value: new THREE.Vector2(1, 0) }, // (the weather's share of the sky probe's reflections, and what the cars' own cube takes back out of it: render3d.js lightLevels, applyCarSky; uCarSky, for the tyres: x the same for the cube's light, y 1 while the cars have a cube of their own)
     uAmbK: { value: 1.4 }, uAmbAdd: { value: 0 }, // (the shade light's strength and a lift, SCENE below)
     uAmbTint: { value: new THREE.Color(1, 1, 1) }, // (the shade light's colour: the sky's, js/render3d.js ambTint)
     // (the cloud's share, js/render3d.js applyWeather: under cloud every surface is lit by the cloud, not by the photographed
@@ -381,7 +385,7 @@
     '  vec3 lc = mix(uLivBase, uLivAccent, max(max(spine, sweep), tip));',
     '  diffuseColor.rgb = mix(lc, uLivCarbon, carbonZ);'].join('\n');
 
-  function patchShader(sh, mac, liv, ao, wk, opaque) {
+  function patchShader(sh, mac, liv, ao, wk, opaque, cut) {
     Object.assign(sh.uniforms, U);
     // (a material's own numbers are its own uniforms, not constants in the source: written in, each
     // set of them was a program of its own, and the program cache key left some of them out)
@@ -428,7 +432,9 @@
         '  gl_FragColor.rgb = (gl_FragColor.r == gl_FragColor.r && gl_FragColor.g == gl_FragColor.g && gl_FragColor.b == gl_FragColor.b) ? clamp(gl_FragColor.rgb, 0.0, 32.0) : vec3(0.0);\n' +
         // (and an alpha outside 0..1 blends as an amplifier: the road under a tyre mark came out
         // five times too bright where the mark's alpha went negative)
-        '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;');
+        '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;' +
+        // (the wet track marks itself for its reflections: 4 over its share, js/r3-post.js wetPass takes it out again)
+        (wk && wk[1] >= 1 && opaque && !cut ? '\n#ifdef R3_TRK\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;\n#endif' : ''));
     // Specular anti-aliasing: where the shading normal (the normal maps included) turns faster
     // than a pixel can show, as on asphalt and kerbs far ahead or a distant car's wheel rim, the
     // gloss is widened by the normal's spread over the pixel (Kaplanyan's filtered roughness), so a
@@ -458,7 +464,8 @@
       // a wet surface: darker, and glassy where water collects in puddles (low spots are
       // noise in world space), so the sky and the lights reflect in it
       const WF = [
-        'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
+        'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform float uSkyAll; uniform vec4 uSkyEven; uniform float uWetPost; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
+        'vec3 wxSky(vec3 p, float k, float u){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb, uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - uWetPost)), k); }',
         'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
       ].join('\n');
@@ -470,6 +477,8 @@
           // the camber carries it; broad and fine patches in the surface). Three stages, as wet asphalt goes:
           // damp (darker, still matt, patchy), a film (the texture filled, glossy), standing water (puddles,
           // a mirror), the deepest hollows filling first as the depth rises.
+          // (the film and its shine take most of the stones' light, some four fifths, as wet asphalt measures against dry: at the old rate the
+          // panel's 2.2 left a twentieth, a black sheet under the reflection with no stone in it)
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
           '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
@@ -480,19 +489,21 @@
           '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
           '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
           '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
-          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.58 * uWetDark.x + 0.2 * wxP), 0.05);',
+          '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.36 * uWetDark.x + 0.12 * wxP), 0.05);',
           '#else',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
           '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (0.36 + 0.24 * wxP), 0.05);',
           '#endif'].join('\n'))
         .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
           '#ifdef R3_TRK',
-          // (damp: toward 0.36; under a film 0.08 and a little rougher in rain, the drops pitting it; standing water near a mirror)
-          '  roughnessFactor = mix(roughnessFactor, 0.36, smoothstep(0.05, 0.5, wxW) * uWetK.y);',
-          '  roughnessFactor = mix(roughnessFactor, 0.08 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
-          '  roughnessFactor = mix(roughnessFactor, 0.03 + 0.035 * uWaterP.z, wxP);',
+          // (2026-12-21, owner: a wet road is not a distorted mirror. A film a millimetre deep over stones that stand
+          // out of it is still a rough surface, damp 0.46 and wet 0.34, more in rain, the drops pitting it; it was
+          // 0.08, as smooth as a car's paint. Only standing water is smooth, and rain ruffles that too)
+          '  roughnessFactor = mix(roughnessFactor, 0.46, smoothstep(0.05, 0.5, wxW) * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.34 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.1 + 0.06 * uWaterP.z, wxP);',
           '#else',
-          '  roughnessFactor = mix(roughnessFactor, mix(roughnessFactor * 0.32, 0.03, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
+          '  roughnessFactor = mix(roughnessFactor, mix(max(roughnessFactor * 0.45, 0.3), 0.14, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
           '#endif'].join('\n'))
         .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
           // (the water fills the stones: the surface's bumps go flat in puddles and mostly under a film)
@@ -739,8 +750,8 @@
     m.onBeforeCompile = sh => { const ak = armK();
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
-      patchShader(sh, mac, liv, ao, wk, opaque); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
-    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (liv ? '_liv' : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
+      patchShader(sh, mac, liv, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
+    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (liv ? '_liv' : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
   }
@@ -813,6 +824,8 @@
   // asphalt: it is lifted to the mid grey of a used circuit, then the racing line is
   // rubbered in, and tyre streaks run along the lap, densest on the line and heaviest where
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
+  // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
+  const WET_SKY = 2.5;
   function asphaltWear(m, gain) {
     if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {
@@ -922,7 +935,7 @@
         // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
         // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
         // glassy film took an even blur of the whole bright sky at full strength and the track went white)
-        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, uWetDark.y, wxK ), 0.08, wxP ) ) ) * mix( 1.0, uWetDark.z, wxK )'))
+        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP )'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }
@@ -1456,5 +1469,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, unlit, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { unlit, WET_SKY, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

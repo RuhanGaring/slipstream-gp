@@ -429,5 +429,44 @@
     return { tex: acc.texture, rt: acc, L, d0, dw };
   }
 
-  F1.R3CarShade = { U, GLSL, init, bake, bakeSelf, bakeRoad, bakeRoadG, live, rowOf, ROWS, MODEL_ROWS, NX, NZ, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
+  // How high the scenery stands, seen from above: r the top's height over the world's zero, a where there is any, over
+  // the box b (x, z, width, depth) of the wet road's mask, the road itself left clear (a bridge or a gantry over it is no
+  // wall across it). The wet road mirrors a dark side where a stand or trees are, with the live cube off (js/r3-post.js
+  // wBase). Trees by their places and heights, a crown each. Returns the render target.
+  const topMat = new THREE.ShaderMaterial({
+    uniforms: { tMask: { value: null }, uB: { value: new THREE.Vector4() } }, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vP; void main(){ vec4 q = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n q = instanceMatrix * q;\n#endif\n vP = (modelMatrix * q).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
+    fragmentShader: 'varying vec3 vP; uniform sampler2D tMask; uniform vec4 uB; void main(){ if (texture2D(tMask, (vP.xz - uB.xy) / uB.zw).r > 0.4) discard; gl_FragColor = vec4(vP.y, 0.0, 0.0, 1.0); }',
+  });
+  const crownMat = new THREE.ShaderMaterial({
+    uniforms: { tMask: { value: null }, uB: { value: new THREE.Vector4() }, uPx: { value: 1 } },
+    vertexShader: 'attribute vec4 aT; uniform float uPx; varying vec3 vP; varying float vR; void main(){ vR = aT.w * 0.32; vP = vec3(aT.x, aT.y + aT.w * 0.85, aT.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); gl_PointSize = max(2.0 * vR * uPx, 1.0); }',
+    fragmentShader: 'varying vec3 vP; varying float vR; uniform sampler2D tMask; uniform vec4 uB; void main(){ if (length(gl_PointCoord - 0.5) > 0.5 || texture2D(tMask, (vP.xz - uB.xy) / uB.zw).r > 0.4) discard; gl_FragColor = vec4(vP.y, 0.0, 0.0, 1.0); }',
+  });
+  function heights(root, mask) {
+    if (!R || !R.capabilities.isWebGL2 || !R.extensions.get('EXT_color_buffer_float')) return null;
+    const B = mask.b, k = Math.min(0.5, 1024 / Math.max(B.z, B.w)), rt = new THREE.WebGLRenderTarget(Math.ceil(B.z * k), Math.ceil(B.w * k), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const sc = new THREE.Scene(); sc.matrixWorldAutoUpdate = false;
+    for (const m of [topMat, crownMat]) { m.uniforms.tMask.value = mask.tex; m.uniforms.uB.value.copy(B); }
+    crownMat.uniforms.uPx.value = k;
+    const own = [];
+    root.traverse(m => {
+      const g = m.isMesh && m.geometry; if (!g) return;
+      if (g.isInstancedBufferGeometry) { const t = g.attributes.tPos; if (!t) return;
+        const n = Math.min(t.count, g.instanceCount || t.count), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([t.getX(i), t.getY(i), t.getZ(i), t.getW(i)], i * 4);
+        const q = new THREE.BufferGeometry(); q.setAttribute('aT', new THREE.BufferAttribute(a, 4)); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); own.push(q);
+        const p = new THREE.Points(q, crownMat); p.frustumCulled = false; sc.add(p); return; }
+      const mt = Array.isArray(m.material) ? m.material[0] : m.material;
+      if (!mt || mt.transparent || mt.alphaTest > 0 || mt.colorWrite === false) return;
+      const q = m.isInstancedMesh ? new THREE.InstancedMesh(g, topMat, 0) : new THREE.Mesh(g, topMat); if (m.isInstancedMesh) { q.count = m.count; q.instanceMatrix = m.instanceMatrix; } q.frustumCulled = false; q.matrixAutoUpdate = false; q.matrix.copy(m.matrixWorld); q.matrixWorld.copy(m.matrixWorld); q.layers.enableAll(); sc.add(q);
+    });
+    // (looking down with -z up the picture: the map's second axis runs from the box's far z to its near one)
+    const cam = new THREE.OrthographicCamera(B.x, B.x + B.z, -B.y, -B.y - B.w, 1, 4000); cam.layers.enableAll();
+    cam.position.set(0, 2000, 0); cam.rotation.x = -Math.PI / 2; cam.updateMatrixWorld();
+    withState(() => { R.setRenderTarget(rt); R.setClearColor(BLACK, 0); R.clear(true, true, false); R.render(sc, cam); });
+    for (const q of own) q.dispose();
+    return rt;
+  }
+
+  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeRoad, bakeRoadG, live, rowOf, ROWS, MODEL_ROWS, NX, NZ, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
 })(typeof window !== 'undefined' ? window : globalThis);
