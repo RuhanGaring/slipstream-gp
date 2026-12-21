@@ -356,9 +356,12 @@
     '  vec3 E = textureCubeUV(tEnv, Rw, rgE).rgb * uEnvI;',
     // the march: growing steps, the crossing refined, and taken only if the surface there is really met (a ray passing
     // behind a car in front finds the car's depth metres nearer than itself, and goes on)
-    '  float t = 0.1 + 0.004 * w, t0 = 0.0, conf = 0.0, rr = dot(R, N); vec2 hit = vec2(0.5), last = uv0;',
-    '  int n = uPud > 0.5 ? 28 : 22; float gr = uPud > 0.5 ? 1.27 : 1.36;',
-    '  for (int i = 0; i < 28; i++) {',
+    // (where the steps fall differs from pixel to pixel, in a pattern fixed on the screen: stepped alike, neighbours
+    // all found or all missed a wing or a lamp thinner than a step, in curved bands; the film's two blurs average the
+    // pattern away. In a puddle, hardly blurred, the steps are finer instead)
+    '  int n = uPud > 0.5 ? 34 : 22; float gr = uPud > 0.5 ? 1.21 : 1.36;',
+    '  float t = (0.1 + 0.004 * w) * (uPud > 0.5 ? 1.0 : 1.0 + (gr - 1.0) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))), t0 = 0.0, conf = 0.0, rr = dot(R, N); vec2 hit = vec2(0.5), last = uv0;',
+    '  for (int i = 0; i < 34; i++) {',
     '    if (i >= n) break;',
     '    vec3 q = p + R * t; if (q.z > -0.05) break;',
     '    vec2 uv = toUv(q); if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;',
@@ -378,7 +381,7 @@
     '    sz1 = t / (t + w); last = hit;',
     // (the thing met, over the height this texel stands for; in a puddle over the small lobe of rippled water.
     // A tap on something well in front of the thing met, the car the camera follows, is left out)
-    '    float sp = uPud > 0.5 ? max(1.0 / float(sz.y), 0.0032 * uSig * (0.4 + 0.6 * uWaterQ.z) * uProj.y * sz1) : 1.5 / float(sz.y), dh = viewW(hit); vec3 L = vec3(0.0); float ws = 0.0;',
+    '    float sp = uPud > 0.5 ? max(1.0 / float(sz.y), 0.007 * uSig * (0.4 + 0.6 * uWaterQ.z) * uProj.y * sz1) : 1.5 / float(sz.y), dh = viewW(hit); vec3 L = vec3(0.0); float ws = 0.0;',
     '    for (int i = 0; i < 7; i++) { float o = float(i) - 3.0; if (uPud < 0.5 && abs(o) > 2.5) continue; vec2 u = clamp(hit + normalize(uAx) * sp * o, vec2(0.001), vec2(0.999)); float g = (1.0 - 0.09 * o * o) * step(0.8 * dh, viewW(u)); L += g * min(texture2D(tScene, u).rgb, vec3(16.0)); ws += g; }',
     '    if (ws > 0.0) d = conf * (L / ws - E);',
     '  }',
@@ -391,7 +394,8 @@
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
     tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uSky: { value: new THREE.Vector2(0.3, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. First pass: nine taps down the
-  // streak. Second: five between two of those, and five across, where the lobe is narrower by the sine of the
+  // streak, each a step to the side of the last, so the five across of the second leave no gaps (a tail light
+  // drew five thin streaks fanning out). Second: five between two of those, and five across, where the lobe is narrower by the sine of the
   // angle the road is seen at. Out of the second pass the alpha is the slope along the ray alone, and a pixel
   // that is not road carries its road neighbours' light, for the full-size pixels beside a car's edge.
   const wetBlurMat = mk([
@@ -399,18 +403,20 @@
     'void main(){',
     '  ivec2 sz = textureSize(tIn, 0), ip = ivec2(gl_FragCoord.xy); vec2 fs = vec2(sz);',
     '  float a0 = texelFetch(tIn, ip, 0).a, size = 0.35;',
-    '  if (a0 > 0.5) size = wUnpack(a0).y;',
+    // (the lobe's size from the pixels round it too: a ray that just misses a lamp beside one that finds it would each blur its own way, and a streak came out in beads)
+    '  if (a0 > 0.5) { vec2 z = vec2(wUnpack(a0).y, 1.0); for (int i = 0; i < 4; i++) { float a = texelFetch(tIn, clamp(ip + ivec2((i & 1) * 4 - 2, (i & 2) * 2 - 2), ivec2(0), sz - 1), 0).a; if (a > 0.5) z += vec2(wUnpack(a).y, 1.0); } size = z.x / z.y; }',
     '  else if (uSecond < 0.5) { gl_FragColor = vec4(0.0); if (viewW(vUv) > 400.0) return; }',
     '  vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float rise = clamp(-dot(V, uUp), 0.0, 1.0);',
     '  float sg = 0.042 * uSig * size; vec2 v = uAx * fs * sg * 0.55, h = vec2(uAx.y * uProj.x / uProj.y, -uAx.x * uProj.y / uProj.x) * fs * sg * (1.3 * rise + 0.05) * 0.8;',
     '  vec4 s = vec4(0.0); float ws = 0.0, sl = 0.0;',
+    // (a very bright tap counts for a little less, so one texel of a lamp is no firefly)
     '  if (uSecond < 0.5) {',
-    '    for (int i = -4; i <= 4; i++) { float o = float(i); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.15 * o * o); vec2 q = wUnpack(c.a); s += vec4(c.rgb, q.y) * g; sl += q.x * g; ws += g; }',
+    '    for (int i = -4; i <= 4; i++) { float o = float(i), k = mod(o * 2.0 + 10.0, 5.0) - 2.0; vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * o + h * 0.2 * k + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.15 * o * o) / (1.0 + 0.3 * max(0.0, max(c.r, max(c.g, c.b)))); vec2 q = wUnpack(c.a); s += vec4(c.rgb, q.y) * g; sl += q.x * g; ws += g; }',
     '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, wPack(sl / ws, a0 > 0.5 ? mix(size, s.a / ws, 0.5) : s.a / ws)) : vec4(0.0);',
     '  } else {',
     '    h *= max(1.0, 1.0 / max(length(h), 1e-4)); v /= 5.0;',
     '    if (a0 < 0.5) v *= max(1.0, 1.0 / max(length(v), 1e-4));',
-    '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.32 * o * o); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
+    '    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float o = float(j); vec4 c = texelFetch(tIn, clamp(ip + ivec2(floor(v * float(i) + h * o + 0.5)), ivec2(0), sz - 1), 0); if (c.a < 0.5) continue; float g = exp(-0.32 * o * o) / (1.0 + 0.3 * max(0.0, max(c.r, max(c.g, c.b)))); s.rgb += c.rgb * g; sl += wUnpack(c.a).x * g; ws += g; }',
     '    gl_FragColor = ws > 0.0 ? vec4(s.rgb / ws, sl / ws) : vec4(0.0);',
     '  }',
     '}'].join('\n'), Object.assign(depthU(), { tIn: { value: null }, uSecond: { value: 0 }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
@@ -420,7 +426,8 @@
     '  vec4 c = texture2D(tScene, vUv); float tag = smoothstep(1.0, 2.2, c.a);',
     '  c.a = c.a > 1.0 ? clamp(c.a - 4.0, 0.0, 1.0) : c.a;',
     '  if (tag > 0.0) {',
-    '    vec4 f = texture2D(tFilm, vUv), q = texture2D(tPud, vUv); q.a = clamp(q.a, 0.0, 1.0);',
+    '    vec4 f = texture2D(tFilm, vUv), q = vec4(0.0); vec2 e = 1.0 / vec2(textureSize(tPud, 0));',
+    '    q = 0.25 * (texture2D(tPud, vUv + e * vec2(0.4, 1.1)) + texture2D(tPud, vUv + e * vec2(1.1, -0.4)) + texture2D(tPud, vUv - e * vec2(0.4, 1.1)) + texture2D(tPud, vUv - e * vec2(1.1, -0.4)));',
     '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float g = 1.0 - clamp(-dot(V, uUp) + f.a, 0.0, 1.0); g = g * g * g * g * g;',
     // (water: 2% looking down; a rough film never comes to a whole mirror at a glance, its stones shade each other)
     '    vec3 d = f.rgb * (1.0 - q.a) * (0.03 + 0.6 * g) + q.rgb * (0.02 + 0.93 * g);',
