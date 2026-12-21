@@ -118,7 +118,7 @@
         u.uCam.value.copy(cam.position); u.uCamV.value.copy(vel); u.uTime.value = time; u.uAlpha.value = (0.35 + 0.65 * k) * (this.alphaK == null ? 1 : this.alphaK); // (2026-12-12: 0.1 + 0.3 k drew a field of white needles over the grass from the TV cameras; photos of wet races show the rain only faintly)
         g.setDrawRange(0, Math.floor(N * (0.25 + 0.75 * k) * Math.min(1, this.density == null ? 1 : this.density)) * 6); // density: advanced graphics
         if (this.res) u.uRes.value.copy(this.res);
-        if (fog) u.uCol.value.copy(fog).multiplyScalar(1.35).addScalar(0.03);
+        if (fog) u.uCol.value.copy(fog).multiplyScalar(1.35).addScalar(0.08 * (this.light == null ? 0.375 : this.light)); // (and a share of the light on the ground, floodlights too: a fixed 0.03 drew white needles once the camera opened up at night)
         storm.position.copy(cam.position);
         sm.uniforms.uRain.value = k; sm.uniforms.uTime.value = time; if (fog) sm.uniforms.uFog.value.copy(fog).multiplyScalar(0.8);
       },
