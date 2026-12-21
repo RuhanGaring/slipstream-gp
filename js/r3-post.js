@@ -694,7 +694,7 @@
     '  return mix(1.0, uShadeFloor + (1.0 - uShadeFloor) * k, uShadeAmt * uShadeK);',
     '}',
     'uniform sampler2D tAE; uniform float uAE; uniform float uBlackLift; uniform float uContrast; uniform float uPivot; uniform float uExposure; uniform float uAO; uniform float uBloom; uniform float uShaft; uniform vec3 uShaftCol; uniform int uDbg;',
-    'uniform float uLens; uniform float uTime; uniform int uTone; uniform float uAgxK; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat; uniform vec4 uLook;',
+    'uniform float uLens; uniform float uTime; uniform int uTone; uniform float uAgxK; uniform vec2 uRes; uniform float uGrain; uniform vec3 uGrade; uniform vec4 uLumSat; uniform vec4 uLook; uniform float uSatG;',
     // The AO target is half size. Read plainly (bilinear), along a silhouette it mixes the near
     // surface's value into the far one's: the road beside a car took the car's own (unoccluded)
     // value, a pale outline round the car against its shadow. Each of the four half-size texels
@@ -967,7 +967,8 @@
     '  { float lL = dot(c, vec3(0.2126, 0.7152, 0.0722));',
     '    float lw = 1.0 - smoothstep(0.0, max(uLumSat.y, 0.001), lL);',
     '    float ls = (1.0 - uLumSat.x * lw * (2.0 - lw)) * (1.0 - uLumSat.z * smoothstep(uLumSat.w, 1.0, lL));',
-    '    c = clamp(lL + ls * (c - lL), 0.0, 1.0); }',
+    // (uSatG: the F7 'Saturation (whole picture)' slider, on top of everything else, 1 = as graded)
+    '    c = clamp(lL + ls * uSatG * (c - lL), 0.0, 1.0); }',
     // grain doubles as dither, which also hides 8-bit banding in skies and fog
     '  float g = hash(vUv * uRes + fract(uTime) * 61.0) - 0.5;',
     // (with the sensor noise on, the grain is only the dither: the noise is the camera's own now)
@@ -987,7 +988,7 @@
     uGh: { value: new Float32Array(56) }, uGc: { value: new Float32Array(42) }, uGs: { value: new Float32Array(28) }, uGn: { value: 0 }, uTanH: { value: 1 },
     uIris: { value: new THREE.Vector4() }, uGrad: { value: new THREE.Vector4() }, uStarK: { value: new THREE.Vector4() }, uFlK: { value: new THREE.Vector4() },
     uNz: { value: new THREE.Vector4() }, uR2C: { value: new THREE.Matrix3().set(...CAM_R2C) }, uC2R: { value: CAM_C2R }, uWB: { value: new THREE.Vector3(...CAM_WB) }, uFrameN: { value: 0 },
-    uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uAgxK: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLook: { value: new THREE.Vector4(0, 0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
+    uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uAgxK: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLook: { value: new THREE.Vector4(0, 0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) }, uSatG: { value: 1 },
   });
 
   // ---------- targets ----------
@@ -1333,7 +1334,7 @@
   // (the F1 25/26 look's values, and the night's share: the warmth is a daylight white balance, so it fades as the
   // floodlights take over, whose own colour the night grade sets)
   const look = [0, 0, 1, 0];
-  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]), h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n); }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
+  F1.R3Post = { FXU, _comp: () => compMat, _ssr: () => ssrMat, setAeNight: (k, mx) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWet, setReversed: n => { revNear = n; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]), h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n); }, setSat: v => { compMat.uniforms.uSatG.value = v; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);
