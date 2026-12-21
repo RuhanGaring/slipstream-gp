@@ -252,7 +252,7 @@
     // a satin, not a mirror: a spinning tyre throws the standing film off. The rubber is soaked by a thin film, long
     // before the road floods (a full rain race stands at 0.69 of uWet), so it is all wet from wetFull on, and
     // exactly the dry tyre at 0 (owner's pick of the rain look, 2026-12-21: 'i prefer b in rain')
-    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.4],
+    ['Wet', 'wetDark', 'Darker when wet (share)', 0, 0.9, 0.01, 0.55],
     ['Wet', 'wetRough', 'Roughness when wet', 0.04, 1, 0.01, 0.5],
     ['Wet', 'wetFull', 'Soaked from this road wetness on', 0.05, 1, 0.01, 0.6],
     // (judge rounds 0 to 2 on 2026-12-21 moved the rubber's colour and shade values back and forth, chalk in one
