@@ -1586,7 +1586,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const WETB = { env: 1, lp: null, hf: null }; // (what the wet road mirrors beyond the screen: js/r3-post.js wetPass)
   function applyWeather(wx, dt) {
     const B = state.base; if (!B) return;
-    const r = wx ? wx.rain : 0, w = wx ? (wx.wetOff != null ? wx.wetOff : wx.wet) : 0, a = Math.min(1, dt * 1.5); // (off the line: the line's own water is the road shader's)
+    const r = wx ? wx.rain : 0, w = wx ? (wx.wetOff != null ? wx.wetOff : wx.wet) : 0, a = wx && wx !== state.wxOf ? 1 : Math.min(1, dt * 1.5); // (off the line: the line's own water is the road shader's; a new race starts in its own weather, not in the last one's)
     state.rainS = (state.rainS || 0) + (r - (state.rainS || 0)) * a;
     state.wetS = (state.wetS || 0) + (w - (state.wetS || 0)) * a;
     const k = state.rainS, S3 = F1.R3S.U, tk = state.tunApplied || 0;
@@ -1655,6 +1655,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     S3.uWet.value = state.wetS;
     waterUpdate(wx, dt);
+    state.wxOf = wx || null; // (the race whose weather the eased values follow)
     const wm = state.wetS > 0.03 ? wetMaskNow() : null;
     WETB.env = roadE * S3.uSkyK.value * S3.uSkyAll.value; WETB.lp = (GFX.liveRefl | 0) ? LP : null;
     // (without the live cube: where the scenery stands, js/r3-carshade.js heights, at a wall's share of the sky's light and
@@ -2136,7 +2137,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     return { tex, box: new THREE.Vector4(x0, z0, 1 / (cw / sc), 1 / (ch / sc)), h0, hr };
   }
-  function todRestore() {
+  // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
+  function todRestore(leaving) {
     const T0 = state.tod0, S3 = F1.R3S.U;
     state.todOn = false;
     if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(false);
@@ -2149,8 +2151,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value.set(1, 1); F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
     if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
-    if (envRT) envRT.dispose();
-    envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; state.floodE = 0; state.floodAmb = 0; state.base.fogAdd = null;
+    if (!leaving) { if (envRT) envRT.dispose(); envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; }
+    state.floodE = 0; state.floodAmb = 0; state.base.fogAdd = null;
     skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady; state.todDark = 0; state.todNight = 0;
     if (state.root && state.root.userData.flood) state.root.userData.flood.grp.visible = false;
     state.todExp = 1; state.todShaft = 1; state.todSoft = 0; state.todBloom = 1; state.todAO = 1;
@@ -2589,7 +2591,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const S3 = F1.R3S.U, tr = state.tr, b = tr && state.cache.get(tr.id);
     if (!b) return;
     const W = wx && wx.water, mm = W ? W.mm : (wx ? (wx.wetOff != null ? wx.wetOff : wx.wet || 0) * 2.3 : 0);
-    state.mmS = (state.mmS || 0) + (mm - (state.mmS || 0)) * Math.min(1, dt * 1.5);
+    state.mmS = (state.mmS || 0) + (mm - (state.mmS || 0)) * (wx && wx !== state.wxOf ? 1 : Math.min(1, dt * 1.5));
     const wt = waterTexOf(b, tr);
     let la = 1;
     if (W && W.line) {
@@ -2692,15 +2694,25 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!stepping.has(tr)) stepping.set(tr, stepG(setTrackG(tr, W2)).finally(() => stepping.delete(tr)));
     return stepping.get(tr);
   }
+  // What a fixed hour and a tunnel change is shared by every circuit (the sun's shadows, the grass, the trees, the
+  // gravel, the cockpit, the reflections' levels), so it is put back before another circuit is built or shown. Until
+  // 2026-12-22 it was only forgotten, and a day race after a night race elsewhere had no sun shadows and dark grass
+  function leaveCircuit() {
+    if (state.todOn) todRestore(true);
+    if (state.envMats) for (const [mt, e0] of state.envMats) mt.envMapIntensity = e0;
+    state.envMats = null; state.tunApplied = 0;
+  }
   function* setTrackG(tr, W2) {
     materials();
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
     if (!state.keepTex) { state.keepTex = new Set(); for (const k in MATS) for (const f in MATS[k]) { const v = MATS[k][f]; if (v && v.isTexture) state.keepTex.add(v); } }
     if (state.tr === tr) return;
+    leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     if (!built) built = yield* buildTrackG(tr, W2);
     if (state.tr === tr) return; // (built whole meanwhile)
+    leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
     if (state.root) scene.remove(state.root);
     if (F1.R3D) F1.R3D.clearDebris(scene);
     // the circuits kept ready are the last few used: each holds about 80 MB and its GPU buffers, and
