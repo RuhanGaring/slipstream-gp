@@ -1549,7 +1549,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // 85 to 100 % of the sky at full white on Bahia, Nordwald and Lonestar; the real onboards keep it
     // under a few percent. Only the backdrop: the light on the cars and the road is unchanged.
     // G.__skyBg: a tuning override, read live)
-    if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * gk) * (window.__skyBg != null ? window.__skyBg : (L.skyBg || 1));
+    // (F7 skyLv: the clear backdrop's level on every circuit. At 1 the clear sky came out near white (zenith
+    // saturation 0.01 at Varenna, sky 5.3 times the road against F1 25's 1.6 at Monza) and its blue was lost
+    // in the tone curve; 0.55 gives sky RGB 186/200/216, saturation 0.14 (F1 25 Albert Park 0.16). Faded
+    // out under cloud, where the photo is already grey and dim)
+    const skyLv = 1 - (1 - U.clamp(SV('skyLv', 0.55), 0.1, 2)) * (1 - U.smooth(((state.ambOc || 0) - 0.3) / 0.4));
+    if (B.bg != null) scene.backgroundIntensity = B.bg * (1 - 0.35 * gk) * skyLv * (window.__skyBg != null ? window.__skyBg : (L.skyBg || 1));
     if (deckMesh) {
       // (the cloud takes the sky's light: near black at night, where lit by day's rule it glowed white)
       const dkL = 1 - SV('nightCloud', 0.96) * (state.todDark || 0);

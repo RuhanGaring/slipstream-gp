@@ -101,7 +101,7 @@
     // the darks: what shades a car and the road round it
     { group: 'Shade and darks', key: 'carShadeAmt', label: 'Shadow under the car (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'a' },
     { group: 'Shade and darks', key: 'carShadeFloor', label: 'Shadow under the car (lightest it gets to black)', type: 'f', min: 0, max: 0.6, step: 0.005, def: 0.03, post: 'f' },
-    { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.7, u: 'uCarSelfK' },
+    { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.4, u: 'uCarSelfK' },
     { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.7, u: 'uCarAOK' },
     // auto exposure: the picture's brightness measured and eased toward a target, no part left too dark or bright
     { group: 'Auto exposure', key: 'autoExp', label: 'Strength (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.59, q: 'autoExp' },
@@ -164,6 +164,7 @@
     { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.03, post: 'ct' },
     { group: 'Picture', key: 'lookWarm', label: 'Sunlight warmth (sunlit parts only; shade keeps the sky blue)', type: 'f', min: -1, max: 2, step: 0.01, def: 0.8, post: 'lk' },
     { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
+    { group: 'Picture', key: 'skyLv', label: 'Clear sky backdrop level (x; lower keeps its blue)', type: 'f', min: 0.1, max: 2, step: 0.01, def: 0.55 },
     { group: 'Picture', key: 'lookSky', label: 'Sky saturation (1 as rendered)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.7, post: 'lk' },
     { group: 'Picture', key: 'pivot', label: 'Contrast pivot (what stays put)', type: 'f', min: 0.05, max: 0.8, step: 0.01, def: 0.31, post: 'pv' },
     // luminance-saturation curve: colour fades as brightness falls (and a little at the very top)
@@ -177,22 +178,22 @@
     // the grass (ground and blades alike, js/r3-shaders.js LAWN): its colour, then the patterns that vary it.
     // (defaults: a less saturated, slightly warm green; the old one read as a painted lawn)
     { group: 'Grass colour', key: 'gHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: -2.5, u: 'uGHue', c: 0 },
-    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.4, u: 'uGHue', c: 1 },
+    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.32, u: 'uGHue', c: 1 },
     // (2026-12-20: 1.01 and 0.88 to 2.2 and 0.4. Measured against F1 25 at Albert Park in sun and F1 26 at Spa under
     // overcast, each against our circuits in the same weather: the turf's on-screen albedo was 0.031 against the photo's
     // 0.092 and real turf's 0.08 to 0.10, so overcast grass came out at 0.03 to 0.05 of the sky's brightness where F1 26
     // shows 0.13 to 0.25, and sunlit grass at 0.076 where F1 25 shows 0.10 to 0.23. Brighter, the low-light
     // desaturation let go and it read yellow-lime: 0.4 brings it to F1's rgb/Y of about 0.84, 1.10, 0.45.)
-    { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 1.19, u: 'uGHue', c: 2 },
+    { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 1.5, u: 'uGHue', c: 2 },
     { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.67, u: 'uGHue', c: 3 },
     { group: 'Tree colour', key: 'tHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: 29, u: 'uTHue', c: 0 },
     // (tSat 0.4 to 0.7 and tBright 2 to 1.2, 2026-12-21: 2 was set before the leaves' sky light was fixed the same day
     // (js/r3-eztree.js uLf2.x), and after it the crowns measured 2 to 3 times F1 25's at Monza and Albert Park on clear
     // afternoons (crown middle linear Y 0.03 to 0.07 against 0.011 to 0.036, sunlit tops 0.06 to 0.12 against 0.03 to
     // 0.07), and greyer (b/g 0.55 against 0.45). Now 0.017 to 0.029 and 0.025 to 0.068 at Varenna 15:00.)
-    { group: 'Tree colour', key: 'tSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.7, u: 'uTHue', c: 1 },
-    { group: 'Tree colour', key: 'tBright', label: 'Brightness', type: 'f', min: 0.3, max: 2, step: 0.01, def: 1.2, u: 'uTHue', c: 2 },
-    { group: 'Tree colour', key: 'tWarm', label: 'Warmth (olive, sun-dried)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.5, u: 'uTHue', c: 3 },
+    { group: 'Tree colour', key: 'tSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, u: 'uTHue', c: 1 },
+    { group: 'Tree colour', key: 'tBright', label: 'Brightness', type: 'f', min: 0.3, max: 2, step: 0.01, def: 1.6, u: 'uTHue', c: 2 },
+    { group: 'Tree colour', key: 'tWarm', label: 'Warmth (olive, sun-dried)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.2, u: 'uTHue', c: 3 },
     { group: 'Grass colour', key: 'gTint', label: 'Tint (multiplies)', type: 'c', def: '#ffffff', u: 'uGTint' },
     { group: 'Grass colour', key: 'gHot', label: 'Darker looking into the sun, lighter with it behind (0 flat)', type: 'f', min: 0, max: 0.9, step: 0.01, def: 0.9, u: 'uGrassHot' },
     { group: 'Grass patterns', key: 'gPoa', label: 'Meadow grass clumps (paler, yellower)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uGAlgA', c: 0 },
