@@ -464,7 +464,7 @@
       // noise in world space), so the sky and the lights reflect in it
       const WF = [
         'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform float uSkyAll; uniform vec4 uSkyEven; uniform float uWetPost; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
-        'vec3 wxSky(vec3 p, float k, float u){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb, uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - uWetPost)), k); }',
+        'vec3 wxSky(vec3 p, float k, float u, float post){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb, uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - post)), k); }',
         'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
       ].join('\n');
@@ -487,9 +487,11 @@
           '  float wxLv = clamp((wxMm - 0.35) / 2.05, 0.0, 1.0), wxSh = max(1.05 - 0.45 * wxLv, 1.25 - 5.45 * wxLv);',
           '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
           '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
+          '  float wxPost = ' + (wk[1] >= 1 && opaque && !cut ? 'uWetPost' : '0.0') + ';', // (js/r3-post.js wetPass gives this road its reflections: the mark in the alpha above, the same condition)
           '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
           '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * 0.36 * uWetDark.x + 0.12 * wxP), 0.05);',
           '#else',
+          '  float wxPost = 0.0;',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
           '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (0.36 + 0.24 * wxP), 0.05);',
           '#endif'].join('\n'))
@@ -504,6 +506,9 @@
           '#else',
           '  roughnessFactor = mix(roughnessFactor, mix(max(roughnessFactor * 0.45, 0.3), 0.14, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
           '#endif'].join('\n'))
+        // (water sends back half of what bare stone does, 2 % face on: the sun's glare on a damp road, spread as wide as a
+        // damp road spreads it, was twice what it should be, and the road ahead stood pale and warm)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor = mix(material.specularColor, vec3(0.02), wxK);')
         .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
           // (the water fills the stones: the surface's bumps go flat in puddles and mostly under a film)
           '#if defined( R3_TRK ) && !defined( FLAT_SHADED )',
@@ -917,7 +922,7 @@
         // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
         // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
         // glassy film took an even blur of the whole bright sky at full strength and the track went white)
-        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP )'))
+        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost )'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }
