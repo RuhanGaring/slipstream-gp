@@ -812,7 +812,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '}'].join('\n');
   const SKY_FS = [
     'uniform vec3 top; uniform vec3 hor; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float cloud; uniform float haze; uniform float time; uniform float glow;',
-    'uniform float alpha; uniform float gain; uniform float night; uniform float stars; uniform vec3 moonDir; uniform vec3 cloudCol; uniform vec3 lpCol;',
+    'uniform float alpha; uniform float gain; uniform float night; uniform float stars; uniform vec3 moonDir; uniform vec3 cloudCol; uniform vec3 lpCol; uniform vec4 gold;',
     'varying vec3 vDir;',
     'float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
@@ -821,6 +821,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     'void main(){',
     '  vec3 d = normalize(vDir); float y = d.y;',
     '  vec3 c = y > 0.0 ? mix(hor, top, pow(clamp(y, 0.0, 1.0), 0.48)) : mix(hor, bot, clamp(-y * 6.0, 0.0, 1.0));',
+    // (golden hour is in the air: low down the sky turns gold, all round but most on the sun's side, and stays blue overhead
+    // and away from it. gold: the colour, luminance 1 of the horizon's, and how much; goldAt)
+    '  if (gold.a > 0.0) { float gz = dot(normalize(d.xz + vec2(1e-5)), normalize(sunDir.xz + vec2(1e-5))), gy = 1.0 - clamp(y * 1.5, 0.0, 1.0); c = mix(c, gold.rgb * dot(hor, vec3(0.2126, 0.7152, 0.0722)) * (0.95 + 0.75 * pow(max(gz, 0.0), 4.0)), gold.a * gy * gy * gy * mix(0.4, 1.0, smoothstep(-0.4, 0.9, gz))); }',
     '  float s = max(dot(d, sunDir), 0.0);',
     '  c += sunCol * (pow(s, 5.0) * 0.22 * haze + pow(s, 60.0) * 0.4) * glow;', // (the halo round the sun; glow: the F7 Sun tab's)
     '  float cl = 0.0;',
@@ -1085,7 +1088,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     F1.R3Shadow.init(scene);
     skyMat = new THREE.ShaderMaterial({
       uniforms: { top: { value: col('#6c8db5') }, hor: { value: col('#d5dde6') }, bot: { value: col('#888') }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: col('#fff') }, cloud: { value: 0.5 }, haze: { value: 1 }, time: { value: 0 }, glow: { value: 0.6 },
-        alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') }, lpCol: { value: col('#000') } },
+        alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') }, lpCol: { value: col('#000') }, gold: { value: new THREE.Vector4(1, 1, 1, 0) } },
       // (blended over the photographed sky by alpha: the time of day paints twilight and night in front of it)
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -1541,6 +1544,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the photo can be scaled to the table's sky. The painted sky the same way from its gradient.
   // (0.957: measured on a white card at Varenna and Kestrel against that average)
   const keyOf = E => 1.03 - 2 / (2 + Math.log10(0.18 * E / Math.PI + 1)), aimK = E => Math.min(1, keyOf(E) / keyOf(CAM.lux));
+  // (the light the camera is set for: that on level ground, but with a sun under 14 degrees what stands up facing it, cars,
+  // stands and trees, takes far more than the ground does, 36 000 lux against 5 000 at 8 degrees, and a camera set by the
+  // ground alone burnt them and showed the long shadows grey: a sunset read as a pale afternoon)
+  const camE = (sI, e, S) => sI * (e > 0 ? Math.max(0.25, Math.sin(e * D2R)) : 0.25 * U.clamp(1 + e, 0, 1)) + S;
   const probeE = H => 0.957 * Math.PI * Math.max(1e-4, probeMeanL(H));
   const paintMeanL = () => 0.806 * lumC(skyMat.uniforms.top.value) + 0.194 * lumC(skyMat.uniforms.hor.value);
   // state.envE: the level the reflection and light probe was built at (the clear sky's at that hour)
@@ -1552,7 +1559,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uAmbK.value = A * T; S3.uSkyK.value = A;
     // the light on the open road, and the exposure for it
     const E = sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) + S + (state.floodE || 0) * (1 - 0.15 * k);
-    state.lightE = E; state.exposure = CAM.exp; state.todExp = camK(E, (state.floodE || 0) / E); state.wxExp = 1;
+    state.lightE = E; state.exposure = CAM.exp; const Ec = camE(sunUnits(e, oc), e, S) + (state.floodE || 0) * (1 - 0.15 * k); state.airE = Ec; state.todExp = camK(Ec, (state.floodE || 0) / Ec); state.wxExp = 1;
     // (the leaves' own light inside the crown goes with the sky's, against a clear midday's)
     S3.uLiftK.value = Math.min(1.5, S / 0.56); S3.uLiftF.value = (state.floodAmb || 0) / 0.56;
     return S;
@@ -1596,12 +1603,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the mist that hides the far side of a wet circuit), and its colour cooled toward a clear sky's
     // horizon (hazeCool), the circuits' own haze colours being warm beige. The harbour circuits keep
     // their own (state.fogMul)
-    const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc) * (1 + SV('hazeRain', 1.5) * k);
+    const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc) * (1 + SV('hazeRain', 0.6) * k);
     S3.uFogDensity.value = B.fogD * hz * (1 + 0.9 * k);
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
     const hzL = S / Math.PI * (2.5 - 1.4 * oc);
-    { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc); fc.lerp(_hzC.setRGB(0.80 * l / 0.835, 0.84 * l / 0.835, 0.90 * l / 0.835), c); }
-    S3.uFogCol.value.lerp(WX_C.copy(WX_GREY).multiplyScalar(hzL / 0.3), 0.35 * gk); if (B.fogAdd) S3.uFogCol.value.add(B.fogAdd);
+    { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc) * (1 - ga);
+      fc.lerp(_goldC.setRGB(_gold.x * l, _gold.y * l, _gold.z * l), 0.5 * ga); fc.lerp(_hzC.setRGB(0.80 * l / 0.835, 0.84 * l / 0.835, 0.90 * l / 0.835), c); }
+    // (under cloud the haze is lit by the cloud, which is grey whatever colour the circuit's clear air is: left a third
+    // of the way there and to a blue grey, rain skies and the wet road under them came out blue)
+    S3.uFogCol.value.lerp(WX_C.copy(WX_GREY).multiplyScalar(hzL / 0.3), Math.max(0.35 * gk, 0.85 * oc)); if (B.fogAdd) S3.uFogCol.value.add(B.fogAdd);
     if (scene.fog) { scene.fog.density = S3.uFogDensity.value; scene.fog.color.copy(S3.uFogCol.value); }
     // (the sky in view is the sky that lights the ground: a sky that puts E on level ground has a mean luminance of
     // E / pi, and under cloud the photo is shown at that. A clear sky is shown at twice it, on every circuit: F1 25 at
@@ -1633,7 +1643,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
   }
   const WX_RES = new THREE.Vector2(1280, 720);
-  const WX_GREY = new THREE.Color(0.28, 0.3, 0.33), WX_WHITE = new THREE.Color(1, 1, 1), WX_C = new THREE.Color(), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
+  const WX_GREY = new THREE.Color(0.3, 0.3, 0.3), WX_WHITE = new THREE.Color(1, 1, 1), WX_C = new THREE.Color(), RIVI_AIR = '#93a4b6', RIVI_SKY = 1.15;
 
   // ---------- time of day ----------
   // The race's clock (Race setup > Time of day: race.cfg.tod is 'track' for the circuit's own light or
@@ -1700,12 +1710,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // sun a colour temperature of 5140 K at 60 degrees, 4360 K at 20, 3600 K at 10 and 2590 K at 4, the published
         // figures for daylight. The grade then multiplies every colour's strength (satOf, 2 by default) and warms sunlit
         // things (lookWarm), and on top of a real sunset that made a neutral card's blue 0.13 of its red where F1 25's
-        // neutral tyre facing the low sun at Spa has 0.37. Both are taken out of a low sun's colour here.
+        // neutral tyre facing the low sun at Spa has 0.37. Both are taken out of a low sun's colour here. The camera's own balance (sunAdapt) lets go over the last 7 degrees: a sun at
+        // 2 degrees is orange.
         // A high sun's warmth is right at Varenna, picture strength 1.7 (SAT0): on a circuit graded stronger or weaker the
         // light is weakened or strengthened to match, or Kestrel's 2.0 showed the same noon asphalt at blue/red 0.52 where
         // Varenna's reads 0.77 and F1 25's 0.76 to 0.86.)
         const lo = 1 - U.smooth((SUN_E0 + k * SUN_DE - 5) / 20), g = gs / SAT0 + (gs - gs / SAT0) * lo;
-        for (let i = 0; i < 3; i++) T[k * 3 + i] = Math.max(0.004, 1 + (c[i] / lum - 1) * sat * (1 - ad * lo) / g) / (1 + (WARM[i] * lw) * lo);
+        for (let i = 0; i < 3; i++) T[k * 3 + i] = Math.max(0.004, 1 + (c[i] / lum - 1) * sat * (1 - ad * lo * U.smooth((SUN_E0 + k * SUN_DE) / 7)) / g) / (1 + (WARM[i] * lw) * lo);
         const l2 = lumOf([T[k * 3], T[k * 3 + 1], T[k * 3 + 2]]);
         for (let i = 0; i < 3; i++) T[k * 3 + i] /= l2;
       }
@@ -1743,6 +1754,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const a = SKY_TOD[i], b = SKY_TOD[i + 1], f = U.clamp((e - a[0]) / (b[0] - a[0]), 0, 1);
     _tTop.set(a[1]).lerp(_ta.set(b[1]), f); _tHor.set(a[2]).lerp(_tb.set(b[2]), f);
   }
+  // the colour of the air low down round sunset, by the sun's height, and how much of it there is: pale gold at 8 degrees,
+  // gold at 4, orange at 1, rose just after, gone by the end of civil twilight and above 14 degrees
+  const GOLD = [[-7, 0.80, 0.98, 1.6, 0], [-3, 1.35, 0.90, 0.85, 0.75], [-1, 1.62, 0.88, 0.46, 1], [1, 1.66, 0.88, 0.34, 1], [4, 1.50, 0.92, 0.42, 1], [8, 1.26, 0.97, 0.62, 0.9], [14, 1.10, 0.99, 0.85, 0]];
+  function goldAt(e, out) {
+    let i = 0; while (i < GOLD.length - 2 && e > GOLD[i + 1][0]) i++;
+    const a = GOLD[i], b = GOLD[i + 1], f = U.clamp((e - a[0]) / (b[0] - a[0]), 0, 1), g = k => a[k] + (b[k] - a[k]) * f;
+    return out.set(g(1), g(2), g(3), g(4) * SV('gold', 1));
+  }
+  const _gold = new THREE.Vector4(), _goldC = new THREE.Color();
   function todHour(race) {
     if (G.__tod != null && state.hdr && state.base) return ((+G.__tod % 24) + 24) % 24; // (an hour pinned: the F7 panel's Sun preview, or a debug run; only where the circuit has its light probe)
     const cfg = race && race.cfg;
@@ -1975,19 +1995,21 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const mean = cnt ? sum / cnt : 0;
       if (nT && mean > 0) {
         // (red 1 is PEAK times the track's mean: the pools' tops clip there)
-        const PEAK = 1.7, sc = 1 / (mean * PEAK), D = A.data, st = 3; // (every third texel, about 4 m: the pools are 40 m across, and the map is read per vertex)
+        const PEAK = 1.7, EVEN = 0.8, D = A.data, st = 3; // (every third texel, about 4 m: the pools are 40 m across, and the map is read per vertex)
         for (let j = 0; j < ch; j += st) for (let i = 0; i < cw; i += st) {
           const o = (j * cw + i) * 4, band = D[o];
           if (band < 2) continue; // (nothing of the circuit's light reaches here)
           const wx = x0 + (i + 1) / k, wz = z0 + (j + 1) / k, wy = hmin + Bd[o] / 255 * hr;
-          // (the even band kept as a floor, a third of the mean: light bounced off the track, the run-off
-          // and the cars, and the spill of towers further off; no stretch of track goes black)
+          // (a race's floodlights are laid out to be even: F1's lit tracks hang projectors in rows, metres apart, and F1 25's
+          // Singapore road is one grey from end to end. EVEN: the share of the light spread evenly over the lit band, the
+          // rest falling in the lamps' own pools. With pools alone and a third of the mean between them, Lucerne's road
+          // measured 990 lux on the whole pit straight, where no lamp stands, against 5050 under the lamps in the streets)
           // (a stand: at least seven tenths of the track's mean, its own lamps; its rows a few metres up)
-          const v = Math.round(255 * Math.min(1, Math.max(Eat(wx, wy + D[o + 2] / 255 * 8, wz) * sc, band / 255 * 0.33 / PEAK, D[o + 2] / 255 * 0.7 / PEAK)));
+          const v = Math.round(255 * Math.min(1, Math.max(((1 - EVEN) * Eat(wx, wy + D[o + 2] / 255 * 8, wz) / mean + EVEN * band / 255) / PEAK, D[o + 2] / 255 * 0.7 / PEAK)));
           for (let b = 0; b < st && j + b < ch; b++) for (let a = 0; a < st && i + a < cw; a++) D[((j + b) * cw + i + a) * 4] = v;
         }
         g.putImageData(A, 0, 0); tex.needsUpdate = true;
-        ampK = PEAK; pool = { lo: +(lo / mean).toFixed(2), hi: +(hi / mean).toFixed(2) };
+        ampK = PEAK; pool = { lo: +(EVEN + (1 - EVEN) * lo / mean).toFixed(2), hi: +(EVEN + (1 - EVEN) * hi / mean).toFixed(2) };
       }
       bakeMs = +(performance.now() - t0).toFixed(1);
     }
@@ -2151,7 +2173,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const S3 = F1.R3S.U;
     // (the fill comes from the towers themselves, each lighting what faces it and fading with distance;
     // a share stays even, the light bounced off the track and the run-off. Night tab)
-    { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.5), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
+    { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
       S3.uFloodBounce.value = FBt ? bo : 1;
       { const C = state.tr && state.tr.gen2 && state.tr.gen2.city ? FLOOD_CONE_TOWN : FLOOD_CONE; S3.uTowerCone.value.set(C[0], C[1]); }
       if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * FBt.norm * tk); }
@@ -2202,12 +2224,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
-    state.floodE = fl * Fh; state.floodAmb = ambI; { const E = sunI * Math.max(0, Math.sin(e * D2R)) + S0 + state.floodE; state.todExp = camK(E, state.floodE / E); }
+    state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.todExp = camK(E, state.floodE / E); }
     S3.uFloodEnv.value = 1 - U.smooth((e + 8) / 8); // (the probe's light is the venue's, not the sky's: it stays on the circuit)
     // the grass and the gravel under floodlights: darker than the tarmac and a deeper olive green, as
     // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
     // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
-    S3.uGNight.value.set(1 - SV('nightGrass', 0.78) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
+    S3.uGNight.value.set(1 - SV('nightGrass', 0.45) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
     S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0.5) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
@@ -2222,7 +2244,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.nightK = nk; // (white panels clipped at three times, and at 2.2)
     // (the road's glare ceiling is for the sun: under floodlights the lamps' reflections on the asphalt are
     // the lit track, and the ceiling took the floodlit road from 0.040 to 0.011 at Lucerne)
-    if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(state.roadGlare0) + (Math.log(100) - Math.log(state.roadGlare0)) * U.clamp(Math.max(nk, fl), 0, 1));
+    // (the ceiling is a level in the picture, so it comes down as the camera opens up: fixed in the scene's light, at five times
+    // noon's exposure it let the whole road into a low sun burn white where the sun's own streak should be gold)
+    const rg0 = (state.roadGlare0 || 0.3) / Math.max(1, state.todExp || 1);
+    if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(rg0) + (Math.log(100) - Math.log(rg0)) * U.clamp(Math.max(nk, fl), 0, 1));
     state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0); // (with live reflections the cars mirror the real towers: probeStep)
     // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
     if (S3.uCkAO) { if (T0.ckAO == null) { T0.ckAO = S3.uCkAO.value; T0.ckAlb = S3.uCkAlb.value; } const ck = SV('nightCockpit', 1); S3.uCkAO.value = T0.ckAO * (1 - Math.min(1, 0.75 * ck) * nk); S3.uCkAlb.value = T0.ckAlb * (1 + 1.6 * ck * nk); }
@@ -2241,9 +2266,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.todBloom = 1 - (1 - SV('nightBloom', 3)) * fl * (1 - U.smooth(e / 8)); // (night: lamps keep a tight halo)
     state.todAO = 1 - (1 - SV('nightAO', 0.55)) * fl * (1 - U.smooth(e / 8)); // (light from many towers: the screen-space occlusion boxed the car's shadow in)
     // the painted sky, in front of the photograph from 14 degrees down
-    skyTod(e);
+    skyTod(e); goldAt(e, skyMat.uniforms.gold.value);
     const u = skyMat.uniforms, alpha = 1 - U.smooth((e - 6) / 8);
-    u.top.value.copy(_tTop); u.hor.value.copy(_tHor).add(_kc.copy(FLOOD_C).multiplyScalar(fl * 0.02 * SV('nightHorizon', 1.2) * (1 - U.smooth((e + 4) / 6)))); u.bot.value.copy(_tHor).multiplyScalar(0.35);
+    u.top.value.copy(_tTop); u.hor.value.copy(_tHor).add(_kc.copy(FLOOD_C).multiplyScalar(fl * 0.02 * SV('nightHorizon', 0.6) * (1 - U.smooth((e + 4) / 6)))); u.bot.value.copy(_tHor).multiplyScalar(0.35);
     u.sunDir.value.copy(_sd); u.sunCol.value.copy(sunC).multiplyScalar(lr * lim * 1.4);
     u.cloud.value = L.cloud != null ? L.cloud : 0.4; u.haze.value = L.haze != null ? L.haze : 1;
     const night = 1 - U.smooth((e + 9) / 6), dark = 1 - U.smooth((e + 2) / 8); state.todDark = dark; state.todNight = night;
@@ -2253,13 +2278,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (shown brighter than its mean where the photo is, high sun, and again just after sunset, when the sky on the sun's
     // side carries most of the light: F1 25 at Abu Dhabi then, 0.53 overhead and 0.64 at the horizon over a 0.02 road)
     u.gain.value = S0 / Math.PI / Math.max(1e-6, paintMeanL()) * (1 + (SV('skyClear', 2) - 1) * Math.max(U.smooth((e - 6) / 8), 0.25 * U.smooth((3 - e) / 4) * U.smooth((e + 9) / 5)));
-    u.night.value = night * 0.65 * SV('nightSky', 0.4) / Math.max(1e-6, T0.exp * state.todExp);
+    u.night.value = night * 0.65 * SV('nightSky', 0.2) / Math.max(1e-6, T0.exp * state.todExp);
     // (the floodlights' glow in the night air: the night sky was pure black, 0.002 against Singapore's
     // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
     // (judge round 4: with the glow at 0.3 and the colour of sodium lamps the night sky read brown, 85/78/69 and 0.35 of the
     // lit road, where F1 25's Singapore sky is a neutral 39/40/41 at about a twentieth of it. The glow is the floodlights'
     // and the town's LED light: near white, and 0.08 (sky about 0.03 of the lit road, Lucerne at 22:00))
-    u.lpCol.value.setRGB(0.97, 0.98, 1.0).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.08) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    u.lpCol.value.setRGB(0.97, 0.98, 1.0).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.04) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.cloudCol.value.setRGB(1, 1, 1).lerp(_kc.copy(_tHor).multiplyScalar(1.3), 1 - U.smooth(e / 12));
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
@@ -12625,11 +12650,18 @@ void main() {
       // Myszkowski and Seidel 2005, 1.03 - 2 / (2 + log10(L + 1)), L the mean luminance of the scene in cd/m2, here 18 per
       // cent of the light on the ground over pi. Against clear midday it is 0.95 under cloud, 0.75 under floodlights and
       // 0.55 just after sunset, where a fixed aim brought the track and sky back up to a bright overcast day)
-      const nk = state.nightK || 0;
-      if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nk * (1 - SV('nightLv', 0.6))), 1 + nk * (SV('nightAeMax', 2.2) / Math.max(1, F1.R3Post.Q.aeMax) - 1));
+      // (floodlights never change, and a camera at a night race is set once for the lit track. Left to itself the meter
+      // found the black beyond the fences, went to its upper limit and stayed there, and white panels burnt out. So its
+      // range closes in, by the floodlights' share of the light)
+      const nk = state.nightK || 0, nl = nk * U.clamp((state.floodE || 0) / Math.max(1e-9, state.lightE || 1), 0, 1) ** 2;
+      // (a sunset is exposed for its sky: held as bright as a noon sky its gold washes out to cream)
+      if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
+      if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.6) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
       if (fx.smoke) { // (a cloud of drops or smoke with the light E on it is at most as bright as the sky that lights it, E / pi; the
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * Eg / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
+      // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
+      // is, a plume at 17:30 was a dark smudge on the sky)
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(state.airE || state.lightE || 1, 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); }
     }
     if (F1.R3Tyre && F1.R3Tyre.setIris) F1.R3Tyre.setIris(1 / (1 + tunOpen() * tunK));
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
