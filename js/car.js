@@ -233,6 +233,11 @@
     // 2026 team runs one, since the rears cannot use 750 kW in the low gears; the Assetto Corsa 2026 reference
     // mods map it 33, 67 and 90 per cent in 1st to 3rd, full from 4th, numbers as read in LibreCorsa's lc26 data)
     kGear: [0.33, 0.67, 0.9, 1, 1, 1, 1, 1],
+    // (and the engine's own torque map by gear: the share of the ICE's torque the pedal can ask for. The teams cap
+    // 1st to 3rd, since the rears cannot take the full 400-odd kW from 60 to 150 km/h on low downforce and a full
+    // map makes each slow exit a wheelspin fight; 2026-12-21, from a sim racer's note that it pulled like a GT3 car
+    // out of slow corners, with full torque from the ICE in every gear)
+    iceGear: [0.7, 0.8, 0.9, 1, 1, 1, 1, 1],
     pwr: [[4000, 0.394], [5000, 0.542], [6000, 0.681], [7000, 0.776], [8000, 0.865], [9000, 0.933], [10000, 0.987], [10500, 1], [11000, 0.992], [11500, 0.98], [12000, 0.932], [12500, 0.815], [13000, 0.628], [13500, 0.378], [14000, 0.212]],
     // (the reference's base 0.56 plus its balance maps' offset: 0.59 at full pedal, which a 1.7 g stop at low speed
     // needs for the fronts to lock first; 0.03 rearward as the pedal comes off)
@@ -1257,6 +1262,7 @@
     else c.iceLvl = throttle;
     if (c.shiftT <= 0 && throttle > 0) {
       Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * c.iceLvl * (D ? D.power : 1);
+      if (sp.iceGear && c.gear > 0) Pice *= sp.iceGear[Math.min(c.gear, sp.iceGear.length) - 1];
       if (rpm >= sp.rpmLimit) Pice *= 0.05;
       // The power unit's own deployment ceiling (DC W): what the energy management wants of the MGU-K. It meters
       // deployment against the charge left (Overtake opens it up): the driver's energy mode (c.ersMode: ERS_MODES)
@@ -1960,6 +1966,7 @@
     add(g, 'g:E2.plFree', 'Power-limited cut: free below (kW)', 0, 350, 5, 1e-3);
     g = 'Power: traction map';
     SPEC.kGear.forEach((r, i) => add(g, 's:kGear:' + i, 'MGU-K deployment in gear ' + (i + 1) + ' (%)', 0, 100, 1, 100));
+    if (SPEC.iceGear) SPEC.iceGear.forEach((r, i) => add(g, 's:iceGear:' + i, 'Engine torque in gear ' + (i + 1) + ' (%)', 0, 100, 1, 100));
     for (let i = 0; i < ERS_MODES.length; i++) {
       const n = ERS_MODES[i].name, gg = 'ERS mode ' + n;
       add(gg, 'g:ERS.' + i + '.floor', 'Charge where deployment stops (%)', 0, 90, 0.5, 100);
@@ -2263,7 +2270,7 @@
   const D2R = Math.PI / 180;
   function cloneSpec(s) {
     const o = Object.assign({}, s);
-    for (const k of ['muYF', 'muYR', 'muXF', 'muXR', 'gears', 'pCold', 'kGear']) if (Array.isArray(s[k])) o[k] = s[k].slice();
+    for (const k of ['muYF', 'muYR', 'muXF', 'muXR', 'gears', 'pCold', 'kGear', 'iceGear']) if (Array.isArray(s[k])) o[k] = s[k].slice();
     return o;
   }
   function applyTune(c, vals, defs) {

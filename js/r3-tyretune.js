@@ -110,7 +110,7 @@
     { group: 'Auto exposure', key: 'aeNear', label: 'On the car\'s own cameras, leave out what is nearer than (m, 0 = measure the car too)', type: 'f', min: 0, max: 8, step: 0.1, def: 4, q: 'aeNear' },
     { group: 'Auto exposure', key: 'aeSkyKey', label: 'On the car\'s own cameras, keep the sky no brighter than (0 = off)', type: 'f', min: 0, max: 4, step: 0.05, def: 1, q: 'aeSkyKey' },
     { group: 'Auto exposure', key: 'aeSun', label: 'Close down with the sun in the picture (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'aeSun' },
-    { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.03, post: 'bl' },
+    { group: 'Shade and darks', key: 'blackLift', label: 'Shadow lift (the darkest values come up; by day, night keeps 0.03 at most)', type: 'f', min: 0, max: 0.12, step: 0.001, def: 0.04, post: 'bl' },
     // the road (js/r3-shaders.js asphaltWear, js/render3d.js roadTune): its photo's tile and relief, and
     // how the shader lifts and wears it in; the Road tab
     { group: 'Road: texture', key: 'roadTile', label: 'Grain size: the photo’s tile (m; smaller is finer)', type: 'f', min: 0.3, max: 4, step: 0.01, def: 2.12 },
@@ -398,6 +398,14 @@
     's:kGear:5': 'Traction map, 6th gear (full).',
     's:kGear:6': 'Traction map, 7th gear (full).',
     's:kGear:7': 'Traction map, 8th gear (full).',
+    's:iceGear:0': 'The engine\u2019s own torque map, 1st gear: share of the combustion engine\u2019s torque the pedal can ask for. Teams cap the low gears so slow exits are not a wheelspin fight. Lower gives a gentler pull out of hairpins.',
+    's:iceGear:1': 'Engine torque map, 2nd gear (80 per cent).',
+    's:iceGear:2': 'Engine torque map, 3rd gear (90 per cent).',
+    's:iceGear:3': 'Engine torque map, 4th gear (full).',
+    's:iceGear:4': 'Engine torque map, 5th gear (full).',
+    's:iceGear:5': 'Engine torque map, 6th gear (full).',
+    's:iceGear:6': 'Engine torque map, 7th gear (full).',
+    's:iceGear:7': 'Engine torque map, 8th gear (full).',
     'g:E2.otFloor': 'With Overtake mode on, the charge the battery may be drained down to before deployment stops.',
     'g:E2.otBand': 'With Overtake mode on, the charge range above that floor over which deployment fades in.',
     'g:E2.sclipP': 'Super-clipping: with the battery below the energy mode’s clip level, the MGU-K harvests this much at full throttle at speed, costing top speed to recover charge. 350 kW since the FIA\u2019s Miami 2026 changes (250 before).',
