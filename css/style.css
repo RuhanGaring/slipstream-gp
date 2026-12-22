@@ -733,7 +733,7 @@ body.compact .gx-tabs button { flex: 1; text-align: center; min-height: 44px; }
 body.compact .gx-split { display: flex; flex-direction: column-reverse; height: auto; gap: 12px; }
 body.compact .gx-stage { min-height: 0; grid-template-rows: auto 230px auto auto; }
 body.compact .gx-top { flex-direction: column; gap: 8px; } body.compact .gx-stage h2 { font-size: 28px; }
-body.compact .gx-rail { overflow: visible; } body.compact .gx-style { padding: 10px 14px; }
+body.compact .gx-rail { overflow: visible; } body.compact .gx-style { padding: 10px 14px; } body.compact .gx-style.gx-pic { padding: 4px 4px 7px; } body.compact .gx-rail .opt { grid-template-columns: 88px minmax(0, 1fr) 46px; min-height: 52px; padding: 4px 0 4px 14px; gap: 0; } body.compact .gx-rail .opt .val { width: auto; max-width: none; }
 body.compact .gx-seed { min-height: 56px; }
 body.compact .stats { grid-template-columns: 1fr 1fr; }
 body.compact .gx-grid { grid-template-columns: 1fr 1fr; overflow: visible; }
