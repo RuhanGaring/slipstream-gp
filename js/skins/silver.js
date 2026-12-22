@@ -515,7 +515,7 @@
     }
     return (host, kind) => {
       const rest = REST[kind] || REST.car;
-      const el = h('div', 'show'); host.appendChild(el);
+      const el = h('div', 'sv-show'); host.appendChild(el);
       let last = '';
       return (d, q) => {
         let s = ''; try { s = d ? (D[d.label] || rest)(d.values[Math.max(0, d.at())], q) : kind === 'wheel' ? rest() : ''; } catch (e) { s = rest(); }
@@ -932,7 +932,12 @@
       b.className = 'hd-big ' + (color === '#2bd66b' ? 'go' : color === '#ffc400' ? 'care' : ''); void b.offsetWidth; b.classList.add('on');
       clearTimeout(bigT); bigT = setTimeout(() => b.classList.remove('on'), 1500);
     },
-    map(m, draw) { if (E.ms) draw(E.map, E.ms, Skin.draw('minimap', {})); },
+    // (its lines and dots are as heavy as the map is large: worked out once for a size)
+    map(m, draw) {
+      if (!E.ms) return;
+      if (E.look !== E.ms) { E.look = E.ms; const L = Skin.draw('minimap', {}), f = Math.max(.56, Math.min(1.8, E.ms / 232)); E.mini = Object.assign({}, L, { pad: 12 * f }); for (const k of ['edgeW', 'lineW', 'startL', 'meR', 'meW', 'carR', 'carW']) E.mini[k] = L[k] * f; }
+      draw(E.map, E.ms, E.mini);
+    },
     pit(o) {
       E.pit.classList.toggle('on', !!o); if (!o) return;
       const S = F1.HUD.set; S.html(E.k.advice, o.advice); S.text(E.k.pithint, o.hint);
