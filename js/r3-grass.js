@@ -360,7 +360,8 @@
     // the service roads' shoulders, where one wheel runs off: a stretch here and there, on one side
     for (const q of o.service || []) { const pt = q.pts; for (let k = 0; k + 2 < pt.length; k++) { if (r() < 0.72) continue; const n = 2 + Math.floor(r() * 4), sg = r() < 0.5 ? 1 : -1, P = []; for (let g = 0; g <= n && k + g + 1 < pt.length; g++) { const [ax, az] = pt[k + g], [bx, bz] = pt[k + g + 1], L = Math.hypot(bx - ax, bz - az) || 1; P.push([ax - (bz - az) / L * sg * 2.7, az + (bx - ax) / L * sg * 2.7, g === 0 || g === n ? 0 : amt * (0.4 + 0.45 * r())]); } if (P.length > 2) way(P, 0.6); k += n; } }
     const out = new Uint8Array(W * H * 4);
-    for (let k = 0; k < W * H; k++) { out[k * 4] = Math.round(T[k] * 255); out[k * 4 + 1] = Math.round(Math.max(-1, Math.min(1, D[k] / SDR)) * 127 + 128); out[k * 4 + 2] = D[k] < 90 ? Math.round(Math.max(0, Math.min(1, S[k])) * 255) : 0; out[k * 4 + 3] = 255; }
+    for (let k = 0; k < W * H; k++) { out[k * 4] = Math.round(T[k] * 255); out[k * 4 + 1] = Math.round(Math.max(-1, Math.min(1, D[k] / SDR)) * 127 + 128); out[k * 4 + 2] = Math.round(Math.max(0, Math.min(1, S[k])) * (1 - U.smooth((Math.abs(D[k]) - 2.4) / 2)) * 255); // (nought before the distance ends: where it jumps back, the filter would draw a rut of its own)
+      out[k * 4 + 3] = 255; }
     return { data: out, W, H, x0, z0, w: W * DC, h: H * DC, log };
   }
 
@@ -478,7 +479,7 @@
     '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnGone(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
     // which tuft: the mown sward's four, fescue in its clumps, the thin one where it is worn, clover, the uncut one at the feet of things
     '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < max(lawnDry - 0.35, 0.7 * core * lawnDry) ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
-    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.45 * core * lawnDry) * (1.0 - 0.5 * lawnRut) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
+    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.70 + 0.30 * lawnNz.y) * tall * (1.0 - 0.45 * core * lawnDry) * (1.0 - 0.5 * lawnRut) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
     // the card: turned at random, leaning out from the clump's middle by up to half its height
     '          float az = 6.2832 * (h0.z + position.z * 0.25 + (h2.x - 0.5) * 0.2), cs = cos(az), sn = sin(az), lean = mix(0.15, 0.75, h2.z);',
     '          vec2 ax = vec2(cs, sn), out2 = vec2(-sn, cs);',
