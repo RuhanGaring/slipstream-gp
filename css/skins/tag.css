@@ -335,7 +335,7 @@ table.res tr.me td { background: #fff; color: #131314; font-weight: 750; } table
 
 /* ---------- the first moments: the tag alone, and the bar ---------- */
 html[data-ui=tag] #boot { background: #131314; color: #fff; font-family: Archivo, system-ui, sans-serif; padding: 0; }
-html[data-ui=tag] #boot .bm { width: max-content; padding: 0 9vw 0 5vw; height: clamp(76px, 19.4vh, 210px); background: #e2231a; font-style: normal; font-weight: 900; font-stretch: 125%; font-size: clamp(34px, 5.8vw, 112px); letter-spacing: -.02em; clip-path: polygon(0 0, 100% 0, calc(100% - clamp(22px, 5.5vh, 60px)) 100%, 0 100%); } html[data-ui=tag] #boot .bm i { display: none; }
+html[data-ui=tag] #boot .bm { width: max-content; padding: 0 9vw 0 5vw; height: clamp(76px, min(19.4vh, 30vw), 210px); background: #e2231a; font-style: normal; font-weight: 900; font-stretch: 125%; font-size: clamp(34px, 5.8vw, 112px); letter-spacing: -.02em; clip-path: polygon(0 0, 100% 0, calc(100% - clamp(22px, 5.5vh, 60px)) 100%, 0 100%); } html[data-ui=tag] #boot .bm i { display: none; }
 html[data-ui=tag] #boot .bs { margin: 18px 0 0 5vw; font-size: clamp(16px, 1.9vw, 36px); font-weight: 600; font-stretch: 125%; letter-spacing: 0; color: #fff; } html[data-ui=tag] #boot .bp { left: 5vw; right: 5vw; bottom: 7vh; } html[data-ui=tag] #boot .bt { font-size: clamp(14px, 1vw, 20px); letter-spacing: 0; text-transform: none; color: #dcdcde; } html[data-ui=tag] #boot .bb { height: 12px; background: #37373b; } html[data-ui=tag] #boot .bb i { background: #e2231a; } html[data-ui=tag] #boot .bb u { background: rgba(255, 255, 255, .5); width: 6%; }
 
 /* ---------- a phone ---------- */
@@ -444,3 +444,9 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
 .vw-row.me .g { color: #131314; } .vw-cam.lit .vw-camn, .vw-cam.lit .vw-camn:hover { background: #fff; color: #131314; }
 .vw-help { left: 50%; right: auto; bottom: 6px; padding: 5px 16px; transform: translateX(-50%); background: #131314; color: #dcdcde; font-size: 13px; white-space: pre; } #viewer.replay .vw-bar { bottom: 40px; } #viewer.replay .vw-card { bottom: 132px; }
 .compact #viewer.replay .vw-bar { bottom: 0; } .compact #viewer.replay .vw-card { bottom: 78px; } .compact #viewer:has(.vw-list.on) .vw-card { visibility: hidden; } .compact .vw-list { max-height: calc(100% - 150px); }
+@media (orientation: landscape) { .compact .vw-card { max-width: 380px; } .compact .vw-pos { font-size: 24px; } .compact .vw-name { font-size: 15px; } .compact .vw-who { padding: 6px 14px; } .compact .vw-spd b { font-size: 24px; } .compact .vw-gear { font-size: 24px; } .compact .vw-ped { height: 30px; } }
+.tg-help { text-wrap: pretty; }
+.tg-wheel { display: none; position: absolute; z-index: 1; right: calc(110 * var(--u)); top: calc(330 * var(--u)); width: calc(940 * var(--u)); } #scr-wheel:has(.wh-dev.none) .tg-wheel { display: block; }
+.tg-wheel .gr { fill: #131314; stroke: #6a6a70; stroke-width: 3; } .tg-wheel .bd { fill: #37373b; } .tg-wheel .sc { fill: #131314; } .tg-wheel .lm { fill: #6a6a70; } .tg-wheel .mk { fill: var(--accent); } .tg-wheel .bt { fill: #1d1d1f; stroke: #b6b6ba; stroke-width: 3; } .tg-wheel .kn { fill: #1d1d1f; stroke: #fff; stroke-width: 4; } .tg-wheel .tk { stroke: #fff; stroke-width: 6; }
+.compact .tg-wheel { position: absolute; right: auto; left: 50%; top: 340px; width: min(86vw, 520px); transform: translateX(-50%); } @media (orientation: landscape) { .compact .tg-wheel { left: auto; right: 24px; top: 90px; width: 40vw; transform: none; } }
+@media (orientation: landscape) { .compact .wh-dev.none .wh-st { max-width: 46vw; } .compact .tg-wheel { width: 38vw; } }

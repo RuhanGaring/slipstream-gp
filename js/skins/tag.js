@@ -643,7 +643,19 @@
     // one column for driving, one for the rest of the keys, one for what is not a keyboard
     for (const c of all) { if (c.matches('.crumbs') && cols.length < 3) cols.push(h('div', 'col')); (cols[cols.length - 1] || cols[cols.push(h('div', 'col')) - 1]).append(c); }
     g.replaceChildren(...cols); beside(scr, 0.8); buttons(scr, $(scr.el, '.menu-wrap')); };
-  S.wheel = S.wheelmap = (scr, ctx) => { scr.el.classList.add('tg-rows', 'wide'); beside(scr, 0.72); };
+  // a racing wheel seen from the seat, for the page that waits for one: grips, body, screen with its lamps, knobs, buttons
+  const WHEEL = (() => {
+    const both = f => f(1) + f(-1), X = (k, x) => 400 + k * x, dot = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" class="${c}"/>`;
+    let g = both(k => `<path class="gr" d="M${X(k, 262)} 62 L${X(k, 330)} 44 Q${X(k, 378)} 40 ${X(k, 384)} 92 L${X(k, 392)} 300 Q${X(k, 390)} 420 ${X(k, 330)} 446 Q${X(k, 280)} 456 ${X(k, 272)} 408 L${X(k, 262)} 330 Z"/>`);
+    g += '<path class="bd" d="M150 74 Q152 40 190 36 L610 36 Q648 40 650 74 L664 330 Q660 366 620 376 L548 392 Q520 460 470 466 L330 466 Q280 460 252 392 L180 376 Q140 366 136 330 Z"/>';
+    g += '<path class="sc" d="M268 96 H532 V262 H268 Z"/>';
+    for (let k = 0; k < 15; k++) g += `<path class="${k === 7 ? 'mk' : 'lm'}" d="M${270 + k * 17.6} 62 h12 v14 h-12 Z"/>`;
+    g += both(k => [[210, 104], [168, 104], [210, 156], [168, 156]].map(([x, y]) => dot(X(k, x), y, 16, 'bt')).join(''));
+    g += both(k => dot(X(k, 196), 262, 34, 'kn') + `<path class="tk" d="M${X(k, 196)} 262 L${X(k, 196 - 14)} 236"/>`);
+    g += dot(400, 372, 42, 'kn') + '<path class="tk" d="M400 372 V338"/>' + both(k => dot(X(k, 82), 316, 20, 'bt') + dot(X(k, 96), 382, 14, 'bt'));
+    return `<svg class="tg-wheel" viewBox="0 0 800 490" aria-hidden="true">${g}</svg>`;
+  })();
+  S.wheel = S.wheelmap = (scr, ctx) => { if (ctx.id === 'wheel' && !$(scr.el, '.tg-wheel')) scr.el.insertAdjacentHTML('afterbegin', WHEEL); scr.el.classList.add('tg-rows', 'wide'); beside(scr, 0.72); };
   S.wheelcal = (scr, ctx) => { scr.el.classList.add('tg-rows'); beside(scr, 0.6); };
 
   // ---------- race setup, car setup ----------
