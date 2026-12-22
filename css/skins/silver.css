@@ -144,6 +144,7 @@ button { font: inherit; }
 .plate:hover, .tile:hover, .ctile:hover { background: var(--slab-2); }
 .plate, .tile, .ctile { transition: transform .1s ease-out; }
 .plate.f, .tile.f, .ctile.f, .plate.f:hover, .tile.f:hover, .ctile.f:hover { background: var(--red); color: #fff; --ink-2: #fff; transform: translateY(-2.4rem); box-shadow: 0 2.4rem 0 var(--red); z-index: 2; }
+.opts-one { max-width: none; }
 .fit { position: relative; scroll-snap-type: y mandatory; scroll-padding: 0 0 7rem; } .fit > * { scroll-snap-align: start; } .fit > .opt.sec + .opt { scroll-margin-top: 6.4rem; }
 .more { display: flex; align-items: center; gap: .8rem; height: 3.6rem; padding: 0 2.8rem; font: 700 1.9rem/1 var(--font); color: var(--ink); cursor: pointer; visibility: hidden; } .more.on { visibility: visible; } .more .ic { width: 2rem; height: 2rem; stroke-width: 3; color: var(--red); }
 .two .opts { max-height: calc(100vh - 17.6rem - 8rem - 4rem); }
@@ -296,8 +297,9 @@ button { font: inherit; }
 /* the sheet of controls */
 #scr-controls .words { position: absolute; left: 0; top: 1.6rem; } #scr-controls .ctl-grid { position: absolute; left: 50rem; right: 7rem; top: 0; bottom: 0; display: block; columns: 3; column-gap: 4.8rem; } .sheet { break-inside: avoid; margin: 0 0 2.8rem; } .sheet-h { padding: 0 0 .9rem; border-bottom: 3px solid var(--ink); font: 800 2rem/1 var(--font); text-transform: uppercase; }
 .ctl { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; min-height: 5rem; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); font: 500 2rem/1.15 var(--font); color: var(--ink); } .ctl .k { display: flex; align-items: center; gap: .5rem; white-space: nowrap; } .ctl .key { height: 3rem; min-width: 3rem; background: var(--slab); color: #fff; border: 0; box-shadow: none; font-size: 1.6rem; }
+.gx-empty .nm { text-transform: uppercase; }
 /* a racing wheel */
-.dial { position: absolute; left: calc(62vw + 6rem); top: 7rem; width: 40rem; } .dial svg { width: 100%; } .dial .a { fill: #fff; } .dial .b { fill: #c3cbd2; } .dial .c { fill: #23272d; } .dial .d { fill: #59626b; } .dial .n { fill: #fff; } .dial .r { fill: #d3101f; } .dial .k { stroke: #fff; stroke-width: 3; fill: none; }
+.dial { position: absolute; left: calc(62vw + 6rem); top: 7rem; width: 40rem; } .dial svg { width: 100%; } :is(.dial, .dialp) .a { fill: #fff; } :is(.dial, .dialp) .b { fill: #c3cbd2; } :is(.dial, .dialp) .c { fill: #23272d; } :is(.dial, .dialp) .d { fill: #59626b; } :is(.dial, .dialp) .n { fill: #fff; } :is(.dial, .dialp) .r { fill: #d3101f; } :is(.dial, .dialp) .k { stroke: #fff; stroke-width: 3; fill: none; }
 #scr-wheel .two.wh { grid-template-columns: 40rem 56rem; gap: 4.8rem; } #scr-wheel .opts { max-height: calc(100vh - 17.6rem - 8rem - 4rem); } #scr-wheel .two .btn { display: flex; width: 100%; height: 5.6rem; padding-left: 2.4rem; justify-content: space-between; font-size: 2rem; margin-bottom: .4rem; clip-path: polygon(0 0, 100% 0, calc(100% - 5.6rem * var(--t)) 100%, 0 100%); } #scr-wheel .opt { grid-template-columns: 1fr 22rem; padding-right: 2.4rem; } #scr-wheel .opt .on { font-size: 2rem; }
 #scr-wheel .pips.bar { margin: 0 1rem; }
 .wh-dev { background: none; border: 0; padding: 0; margin: 0 0 2.4rem; color: var(--ink); } .wh-name { font: 800 2.8rem/1.1 var(--font); } .wh-st { margin: .8rem 0 0; font: 500 2rem/1.4 var(--font); color: var(--ink-2); } .wh-st.warn { color: var(--ink); font-weight: 700; }
@@ -349,6 +351,7 @@ table.res tr.out td { color: #4b545d; } table.res tr.cutline td { height: var(--
 .ld-track { position: absolute; left: calc(5vw + 19.2rem); top: 20rem; width: 46rem; margin: 0; font: 800 var(--fs, 9.6rem)/.94 var(--font); text-transform: uppercase; letter-spacing: -.01em; color: #fff; overflow-wrap: break-word; }
 .ld-country { position: absolute; left: calc(5vw + 19.2rem); top: 16.4rem; display: flex; align-items: center; gap: 1.2rem; font: 700 2.2rem/1 var(--font); color: #fff; text-transform: none; } .ld-country .flg { width: 3.6rem; height: 2.4rem; }
 .ld-left .facts { position: absolute; left: 9.6rem; top: 71rem; gap: 4.4rem; } .ld-left .facts dt { color: var(--ink); } .ld-key { position: absolute; left: 53vw; top: 9.6rem; display: flex; gap: 2.8rem; font: 500 1.7rem/1 var(--font); color: var(--ink); } .ld-key span::before { content: ''; display: inline-block; width: .7rem; height: 1.6rem; margin-right: .9rem; vertical-align: -.2rem; transform: skewX(-20deg); background: var(--c, var(--ink)); } .ld-key .s2 { --c: #59626b; } .ld-key .s3 { --c: #8a949d; } .ld-key .ot { --c: #0a7a3b; } .ld-key .pt { --c: #fff; } .ld-key .pt::before { box-shadow: inset 0 0 0 2px #59626b; }
+.ld-left .facts > div:has(span:empty) { visibility: hidden; }
 .ld-left .facts dd small { margin-left: .3rem; font: 500 1.8rem/1 var(--num); }
 .ld-blurb { position: absolute; left: 9.6rem; top: 79.6rem; width: 72rem; margin: 0; font: 500 2rem/1.4 var(--font); color: var(--ink); }
 .ld-learn { position: absolute; right: 9.6rem; top: 74rem; text-align: right; font: 500 1.9rem/1.3 var(--font); color: var(--ink-2); background: none; padding: 0; }
@@ -364,6 +367,7 @@ table.res tr.out td { color: #4b545d; } table.res tr.cutline td { height: var(--
   .cards { top: 15.2rem; } .wk-body .cards, .menu-wrap .cards { top: -2.4rem; } .card { padding-top: 45rem; } .card .pic { height: 42.5rem; } .card h3 { margin-bottom: 1rem; } .card .tag { margin-bottom: .5rem; } .card p, .card ul { line-height: 1.34; } .card ul { margin-top: .6rem; }
   .pf-stats { margin-bottom: 2.4rem; } .pf-stats b { font-size: 5.2rem; } .pf-two { height: calc(100% - 9rem - 8rem); } .pf-tro > div { min-height: 5rem; padding-top: .5rem; padding-bottom: .5rem; } .pf-tro > div::before { top: .8rem; } .pf-tro .got::after { top: 1.05rem; } .pf-tro span { line-height: 1.08; margin-top: .2rem; }
   .pf-tbl { height: 100%; }
+  .cs-panel .wk-grid { margin: 1.4rem 0; } .cs-panel .wk-grid > div { min-height: 3.8rem; } .cs-reset { height: 5.2rem; }
   .hd-hints > div:nth-child(n + 8) { display: none; }
 }
 
@@ -560,6 +564,27 @@ body.compact .ld-foot { left: 0; right: 0; bottom: 0; height: auto; display: blo
   body.compact .winner { position: absolute; inset: 0; height: auto; } body.compact .winner img { left: auto; right: 1rem; width: 34%; bottom: 25%; } body.compact .winner figcaption { left: calc(70vw + 9.4rem); top: 2rem; width: 18rem; } body.compact .res-scroll { width: 66%; } body.compact .debrief, body.compact .debriefs { width: 62%; }
   body.compact .ld-country { top: 9.6rem; left: calc(5vw + 9.6rem); } body.compact .ld-track { top: 12.6rem; left: calc(5vw + 9.6rem); width: 24rem; font-size: 3.6rem; } body.compact .ld-left .facts { bottom: 12rem; } body.compact .ld-learn { display: none; } body.compact .ld-foot { display: grid; grid-template-columns: auto 1fr; gap: 3rem; padding-top: 1.2rem; padding-bottom: 1.2rem; } body.compact .ld-you { margin: 0; }
 }
+
+/* the player's place on a phone: the number, the name, one line; who won is in the table */
+body.compact .winner.hero ol { display: none; } body.compact .winner.hero figcaption { top: 1rem; width: 50%; } body.compact .winner.hero .big { margin-left: -.4rem; font-size: 9.6rem; } body.compact .winner.hero strong { margin-top: 1rem; font-size: 2rem; white-space: nowrap; } body.compact .winner.hero figcaption > span { margin-top: .4rem; font-size: 1.6rem; } body.compact .winner.hero em { margin-bottom: .6rem; }
+body.compact #scr-setup .opts { max-height: none; }
+body.compact .tt-best .big span { color: var(--ink); }
+body.compact .words.row .word:not(.f)::before { display: none; }
+@media (orientation: landscape) {
+  body.compact .winner.hero figcaption { width: 23rem; top: 2rem; } body.compact .winner.hero .big { font-size: 8.4rem; } body.compact .winner.hero figcaption > span { width: 18rem; }
+  body.compact #scr-ttend .tt-best .big { margin: 0 0 1.4rem; } body.compact #scr-ttend .tt-best .big b { margin-top: .6rem; font-size: 7.2rem; } body.compact #scr-ttend .debrief { margin: 1.2rem 0 0; width: 62%; } body.compact #scr-ttend .res-actions { margin-top: 1.2rem; }
+}
+@media (orientation: portrait) { body.compact .res-actions .btn .arrow { display: none; } body.compact .winner.hero figcaption > span i { display: none; } }
+@media (orientation: landscape) { body.compact #scr-ttend .menu-wrap > .res-actions { position: fixed; left: 16rem; right: 0; bottom: 0; margin: 0; z-index: 30; } body.compact #scr-ttend .menu-wrap { z-index: 8; } body.compact #scr-ttend .m-bar { z-index: 7; } }
+.winner i { font-style: normal; }
+/* upright, the points stay: the standings give up the poles (when there are any), the result its stops and grid */
+@media (orientation: portrait) {
+  body.compact #scr-standings table.res :is(th, td):nth-child(7) { display: table-cell; }
+  body.compact #scr-standings table.res:has(th:nth-child(7)) :is(th, td):nth-child(4) { display: none; }
+  body.compact #scr-results table.res :is(th, td):is(:nth-child(6), :nth-child(7)) { display: none; }
+}
+/* the bar below already says BACK */
+body.compact #scr-wheel .menu-wrap:not(:has(.two)) .btn { display: none; }
 
 /* ================= the HUD on a phone: the thumbs have the bottom corners, the buttons the top right one ================= */
 body.compact #hud-skin small { font-size: 1.3rem; }

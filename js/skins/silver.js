@@ -99,8 +99,8 @@
   }
 
   // Where the panel stands, by screen. It walks from one place to the next (css, .3 s) and stops behind what matters.
-  const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.99, setup: 0.95, carsetup: 0.93,
-    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.93, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.7, pause: 0.7 };
+  const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.99, setup: 0.97, carsetup: 0.97,
+    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.97, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.7, pause: 0.7 };
   // (upright, only the pictures keep it: a list has the whole width)
   const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.66, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12, wheelcal: 0.12 };
   const LIE = { settings: 1.3, gfxadv: 1.3, keys: 1.3, wheelmap: 1.3, wheel: 1.3, setup: 1.3 }; // (lying, a list has it too)
@@ -228,7 +228,7 @@
   function panelNote(scr, host, list, say, draw) {
     const n = h('aside', 'pnote', '<h2></h2><b></b><p></p>'), H = $(n, 'h2'), V = $(n, 'b'), P = $(n, 'p'); host.appendChild(n);
     // (a value of another row of the page, as it stands now)
-    const paint = draw ? Show(host) : null, q = l => { for (const it of scr.items) { const d = NOTES.get(it.el); if (d && d.label === l) return d.values[Math.max(0, d.at())]; } return null; };
+    const paint = draw ? Show(host, draw) : null, q = l => { for (const it of scr.items) { const d = NOTES.get(it.el); if (d && d.label === l) return d.values[Math.max(0, d.at())]; } return null; };
     let cur = null;
     const tell = () => {
       if (!cur) return;
@@ -236,7 +236,7 @@
       const v = d ? d.text() : x ? x.v : '', t = d ? d.label : x && x.t ? x.t : e.classList.contains('btn') ? $(e, 'span').textContent.toLowerCase().replace(/^./, c => c.toUpperCase()) : '';
       H.textContent = t; V.textContent = v; V.className = v.length < 5 ? 'xl' : v.length < 9 ? 'l' : 'm';
       P.innerHTML = d ? d.sub || '' : x ? x.p : '';
-      if (paint && (d || !e.classList.contains('btn'))) paint(d, q);
+      if (paint && (d || draw === 'wheel' || !e.classList.contains('btn'))) paint(d, q);
       setP(d && d.values.length > 1 ? Math.max(0, d.at()) / (d.values.length - 1) : 1);
     };
     every(scr, it => { cur = it; tell(); });
@@ -409,6 +409,9 @@
   // ================= what a setting does, drawn =================
   // Before the red panel, on the studio's floor: the car from the side with the camera where the setting puts it, a
   // monitor with the race on it, or a plotted curve (from the game's own steering functions, so it is the true one).
+  // (and a steering wheel, for the pages about one)
+  const WHEEL = '<path class="a" d="M52 34h136l26 22 12 56-10 52-22 18h-22l-12-30H80l-12 30H46l-22-18-10-52 12-56z"/><path class="b" d="M24 60l22-20 6 44-8 60 14 32H48l-20-16-9-48zM216 60l-22-20-6 44 8 60-14 32h10l20-16 9-48z"/><path class="c" d="M82 52h76v44H82z"/><path class="d" d="M88 58h64v5H88zM88 86h26v5H88zM126 86h26v5h-26z"/><path class="n" d="M112 68h16v13h-16z"/><g class="r"><circle cx="66" cy="60" r="6"/><circle cx="174" cy="60" r="6"/></g><g class="c"><circle cx="66" cy="82" r="6"/><circle cx="174" cy="82" r="6"/><circle cx="92" cy="122" r="11"/><circle cx="120" cy="122" r="11"/><circle cx="148" cy="122" r="11"/></g><path class="k" d="M92 122v-9M120 122l6-7M148 122l-7-6"/>';
+  const dial = () => h('div', 'dial', `<svg viewBox="0 0 240 200" aria-hidden="true">${WHEEL}</svg>`);
   const Show = (() => {
     const GY = 436, S0 = 'http://www.w3.org/2000/svg';
     const f = (x, n = 1) => +x.toFixed(n);
@@ -499,17 +502,22 @@
     const stick = (v, q) => plot(x => { const a = Math.abs(x), d = q('Stick deadzone') || 0; return Math.sign(x) * Math.min(1, Math.pow(a > d ? (a - d) / (1 - d) : 0, q('Stick curve') || 1) * (q('Stick sensitivity') || 1)); }, { both: true, ref: true, x: 'Stick', y: 'Steering' });
     for (const k of ['Sensitivity', 'Deadzone', 'Steering curve', 'Invert']) D[k] = mouse;
     for (const k of ['Stick sensitivity', 'Stick deadzone', 'Stick curve']) D[k] = stick;
+    // a racing wheel: its own response, as js/wheel.js shapes it
+    for (const [nm, x, y] of [['Steering', 'Wheel', 'Steering'], ['Throttle', 'Pedal', 'Throttle'], ['Brake', 'Pedal', 'Brake']]) for (const k of ['deadzone', 'linearity', 'saturation'])
+      D[nm + ' ' + k] = (v, q) => { const d = (q(nm + ' deadzone') || 0) / 100, e = 1 - (q(nm + ' saturation') || 0) / 100, n = q(nm + ' linearity') || 0; return plot(t => { const o = Math.max(0, Math.min(1, e - d > 0.01 ? (Math.abs(t) - d) / (e - d) : Math.abs(t) > d ? 1 : 0)); return Math.sign(t) * (n > 0 ? Math.pow(o, 1 + n / 40) : o); }, { both: nm === 'Steering', ref: true, x, y }); };
+    const REST = { car: () => side(210, 560), wheel: () => `<svg x="300" y="150" width="400" height="290" viewBox="0 0 240 200" class="dialp">${WHEEL}</svg>` };
     // the T-cam's and the cockpit eye's place, 20 cm on the car as on the page
     for (const [nm, ix, iy, fx, fy, a] of [['T-cam', 640, 14, 390, 12, 5], ['Cockpit camera', 712, 88, 390, 96, 2]]) {
       const sd = (dx, dy) => { const p = at(210, 560), P0 = p(ix, iy), P1 = p(ix + dx * 239 * 1.6, iy - dy * 239 * 1.6); return side(210, 560) + cam(P1, a, 250, 44) + moved(P0, P1); };
       D[nm + ' forward / back'] = v => sd(v, 0); D[nm + ' up / down'] = v => sd(0, v);
       D[nm + ' left / right'] = v => { const w = 470, x = 280, k = w / 780, P0 = [x + fx * k, GY + (fy - 305) * k], P1 = [P0[0] - v * 235 * k * 1.6, P0[1]]; return front(x, w) + `<g transform="translate(${f(P1[0])} ${f(P1[1])})"><circle r="17" fill="${INK}" stroke="#fff" stroke-width="4"/><circle r="6" fill="#fff"/></g>` + moved(P0, P1); };
     }
-    return host => {
+    return (host, kind) => {
+      const rest = REST[kind] || REST.car;
       const el = h('div', 'show'); host.appendChild(el);
       let last = '';
       return (d, q) => {
-        let s = ''; try { s = d ? (D[d.label] || (() => side(210, 560)))(d.values[Math.max(0, d.at())], q) : ''; } catch (e) { s = side(210, 560); }
+        let s = ''; try { s = d ? (D[d.label] || rest)(d.values[Math.max(0, d.at())], q) : kind === 'wheel' ? rest() : ''; } catch (e) { s = rest(); }
         if (s === last) return; last = s;
         el.innerHTML = s ? `<svg xmlns="${S0}" viewBox="0 0 780 440" aria-hidden="true">${s}</svg>` : '';
       };
@@ -675,7 +683,7 @@
     },
     wheel(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two');
-      if ($(el, '.wh-dev.none')) { el.classList.add('none'); wrap.appendChild(dial()); } else { panelNote(scr, wrap, two); $$(two, '.opts').forEach(o => fit(o)); }
+      if ($(el, '.wh-dev.none')) { el.classList.add('none'); wrap.appendChild(dial()); } else { panelNote(scr, wrap, two, null, 'wheel'); $$(two, '.opts').forEach(o => fit(o)); }
     },
     wheelcal(scr) { $(scr.el, '.menu-wrap').appendChild(dial()); },
     wheelmap(scr) {
@@ -697,10 +705,12 @@
       mast(el, ses.join(', '), 'Loading');
       const st = cells($(el, '.ld-stats')), cls = ['ld-km', 'ld-cn', 'ld-ot'];
       const num = $(el, '.ld-num'); if (num) num.remove();
-      if (st[0]) { st[0][0] += '<small>km</small>'; st[0][1] = 'Length'; }
+      if (st[0]) st[0][1] = 'Length';
+      // (the card goes up before the circuit is built: a number not known yet stays empty, and its label waits with it)
+      const val = (v, i) => (cls[i] ? `<span class="${cls[i]}">${/^-/.test(v) ? '' : v}</span>${i ? '' : '<small>km</small>'}` : v);
       const long = Math.max(...d.name.split(/[ -]/).map(w => w.length));
       $(el, '.ld-left').innerHTML = `<div class="ld-track" style="--fs:${Math.min(9.6, 42 / (long * 0.64)).toFixed(2)}rem">${esc(d.name)}</div><div class="ld-country">${F1.UI.FLAGS[d.flag] ? `<span class="flg">${F1.UI.FLAGS[d.flag]}</span>` : ''}<span>${esc(d.country)}</span></div>
-        <dl class="facts">${$$(el, '.ld-stats > div').map((x, i) => `<div><dt>${st[i][1].toLowerCase().replace(/^./, s => s.toUpperCase())}</dt><dd class="${cls[i] || ''}">${st[i][0]}</dd></div>`).join('')}</dl>
+        <dl class="facts">${$$(el, '.ld-stats > div').map((x, i) => `<div><dt>${st[i][1].toLowerCase().replace(/^./, s => s.toUpperCase())}</dt><dd>${val(st[i][0], i)}</dd></div>`).join('')}</dl>
         <p class="ld-blurb">${d.blurb}</p><div class="ld-learn"></div><div class="ld-key">${[['s1', 'Sector 1'], ['s2', 'Sector 2'], ['s3', 'Sector 3'], ['ot', 'Overtake zone'], ['pt', 'Pit lane']].map(([k, w]) => `<span class="${k}">${w}</span>`).join('')}</div>`;
       $(el, '.ld-foot').insertAdjacentHTML('afterbegin', `<div class="ld-you"><img src="${car(Math.max(0, k), 'side')}" alt=""><b>${o.driver[3]}</b><span>${o.driver[0]} <strong>${o.driver[1]}</strong><small>${o.team.name}</small></span></div>`);
     },
@@ -736,7 +746,7 @@
       const el = scr.el, wrap = $(el, '.menu-wrap'), L = Object.values(F1.Game.champ.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), f = L[0];
       const champ = $(wrap, '.champ'), i = L.findIndex(q => q.player), me = L[i], two = i ? L[0] : L[1];
       if (champ) champ.remove();
-      const w = me ? hero(Math.max(0, teamByName(me.team)), 'P' + (i + 1), champ && !i ? 'World champion' : '', me.name, `${me.pts} points${two ? (i ? `, ${two.pts - me.pts} behind ${two.name}` : `, ${me.pts - two.pts} ahead of ${two.name}`) : ''}`, TOP(L.slice(0, 3).map(q => ({ me: q === me, name: q.name, v: q.pts }))))
+      const w = me ? hero(Math.max(0, teamByName(me.team)), 'P' + (i + 1), champ && !i ? 'World champion' : '', me.name, `${me.pts} points${two ? (i ? `<i>, ${two.pts - me.pts} behind ${two.name}</i>` : `<i>, ${me.pts - two.pts} ahead of ${two.name}</i>`) : ''}`, TOP(L.slice(0, 3).map((q, n) => ({ me: q === me, name: q.name, v: champ && !n ? 'Champion' : q.pts }))))
         : winner(Math.max(0, teamByName(f.team)), f.name, `${f.team}, ${f.pts} points`);
       el.insertBefore(w, wrap);
       const box = h('div', 'debriefs'); $$(wrap, '.debrief').forEach(d => box.appendChild(d)); if (box.children.length) w.after(box);
@@ -762,15 +772,14 @@
   // (the actions under a table: side by side, the first one the way on)
   // (and the table's rows as high as leaves room for all of them, 22 cars and the line of the eliminated included)
   function acts(scr) {
-    const n = $$(scr.el, '.res-scroll tr').length - 1, t = $(scr.el, '.res-scroll'); if (t && n > 20) t.style.setProperty('--rh', (68 / n).toFixed(2) + 'rem');
-    const a = $(scr.el, '.res-actions'); if (!a) return; a.classList.add('row-btn');
+    const n = $$(scr.el, '.res-scroll tr').length - 1, t = $(scr.el, '.res-scroll'), a = $(scr.el, '.res-actions'); if (!a) return; a.classList.add('row-btn');
+    const rows = () => { if (!t || !t.isConnected || phone()) return; const u = parseFloat(getComputedStyle(doc.documentElement).fontSize), H = a.getBoundingClientRect().top - $(t, 'th').getBoundingClientRect().bottom - 2 * u; t.style.setProperty('--rh', Math.max(2.5, Math.min(3.4, H / n / u)).toFixed(3) + 'rem'); };
+    requestAnimationFrame(rows); if (t) new ResizeObserver(rows).observe(scr.el);
     $$(a, '.btn > span:first-child').forEach(e => { e.textContent = e.textContent.replace(/ {2,}/, ': '); });
     scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm']]));
   }
   function footer(p) { const f = h('div', 'foot'); parts.foot(f, { prompts: F1.Game.usingPad ? p.map(([k, t]) => [k === 'ENTER' ? 'A' : k === 'ESC' ? 'B' : 'D-PAD', t]) : p }); return f; }
   function setKeysFront(el, k, t) { const f = $(el, '.foot'); if (f) f.insertAdjacentHTML('afterbegin', `<span>${k.split(' / ').map(keycap).join('')}<em>${t[0].toUpperCase() + t.slice(1)}</em></span>`); }
-  // a steering wheel, drawn on the panel
-  const dial = () => h('div', 'dial', '<svg viewBox="0 0 240 200" aria-hidden="true"><path class="a" d="M52 34h136l26 22 12 56-10 52-22 18h-22l-12-30H80l-12 30H46l-22-18-10-52 12-56z"/><path class="b" d="M24 60l22-20 6 44-8 60 14 32H48l-20-16-9-48zM216 60l-22-20-6 44 8 60-14 32h10l20-16 9-48z"/><path class="c" d="M82 52h76v44H82z"/><path class="d" d="M88 58h64v5H88zM88 86h26v5H88zM126 86h26v5h-26z"/><path class="n" d="M112 68h16v13h-16z"/><g class="r"><circle cx="66" cy="60" r="6"/><circle cx="174" cy="60" r="6"/></g><g class="c"><circle cx="66" cy="82" r="6"/><circle cx="174" cy="82" r="6"/><circle cx="92" cy="122" r="11"/><circle cx="120" cy="122" r="11"/><circle cx="148" cy="122" r="11"/></g><path class="k" d="M92 122v-9M120 122l6-7M148 122l-7-6"/></svg>');
   // the buttons that end a list stand side by side under it; up from them goes back into the list
   function btnRow(scr, wrap, list) {
     const r = h('div', 'row-btn'), n = scr.items.length, L = $$(list, ':scope > .btn'); L.forEach(x => r.appendChild(x)); wrap.appendChild(r);
