@@ -15,7 +15,7 @@
   const raf = f => requestAnimationFrame(f);
   const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
   // the ways the game shouts are turned down to plain words where a sentence stands
-  const calm = s => (/[a-z]/.test(s) ? s : upper(s.toLowerCase().replace(/\b(ai|abs|hud|fov|f1|drs|hdr|agx|fxaa|gp|q[123])\b/g, x => (x === 'agx' ? 'AgX' : x.toUpperCase()))));
+  const calm = s => (/[a-z]/.test(s) ? s : upper(s.toLowerCase().replace(/\b(ai|abs|hud|fov|f1|drs|hdr|agx|fxaa|gp|q[123])\b/g, x => (x === 'agx' ? 'AgX' : x.toUpperCase())).replace(/ [lr](?= |$)/g, x => x.toUpperCase())));
   // text the game writes again and again in capitals, set right each time
   function tidy(e, f) {
     if (!e) return; f = f || calm;
@@ -645,7 +645,7 @@
   }
 
   // the same for a table, under its heading
-  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb'); }
+  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) t.style.setProperty('--n', qa(t, 'tr').length - 1); if (t) ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb'); }
 
   Object.assign(screens, {
     setup(scr) {
