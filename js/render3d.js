@@ -1196,7 +1196,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     applyScenery();
     setView();
     applyAniso(scene);
-    const key = (GFX.post ? 'p' : 'n') + F1.R3Shadow.casters();
+    F1.R3S.setLawnLite(GFX.lite);
+    const key = (GFX.post ? 'p' : 'n') + (GFX.lite ? 'l' : '') + F1.R3Shadow.casters();
     if (key !== progKey) {
       const first = !progKey;
       progKey = key;

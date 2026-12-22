@@ -227,8 +227,12 @@
     'vec3 lawnTint(vec2 w, vec3 eye) {',
     '  vec4 site = texture2D(uTurf, clamp((w - uTurfB.xy) / uTurfB.zw, 0.0, 1.0)); const mat2 rA = mat2(0.8, -0.6, 0.6, 0.8), rB = mat2(0.28, 0.96, -0.96, 0.28);',
     // four independent noises at each size, each size bent by the one above it and turned (their square lattice never shows)
+    '#ifdef R3_LAWNLITE',
+    '  vec4 n20 = tf4(w / 21.0 + 2.7), n60 = n20.barg, n7 = tf4(rA * (w + (n20.rg - 0.5) * 10.0) / 7.3), n2 = tf4(rB * (w + (n7.rg - 0.5) * 3.6) / 2.6), n1 = n2.agrb, n03 = vec4(0.5), n01 = vec4(0.5);',
+    '#else',
     '  vec4 n60 = tf4(w / 61.0 + 2.7), n20 = tf4((w + (n60.rg - 0.5) * 30.0) / 21.0), n7 = tf4(rA * (w + (n20.rg - 0.5) * 10.0) / 7.3), n2 = tf4(rB * (w + (n7.rg - 0.5) * 3.6) / 2.6);',
     '  vec4 n1 = tf4(rA * (w + (n2.rg - 0.5) * 1.3) / (4.5 * uGAlgC.y)), n03 = tf4(rB * (w + (n1.rg - 0.5) * 0.45) / (1.6 * uGAlgC.x)), n01 = tf4(rA * (w + (n03.rg - 0.5) * 0.16) / (0.6 * uGAlgC.x));',
+    '#endif',
     '  lawnNz = vec4(n1.b, n03.b * 0.6 + n01.b * 0.4, n03.a * 0.6 + n01.a * 0.4, n2.b); lawnTilt = (n1.rg - 0.5) * 0.5 + (n03.rg - 0.5) * 0.9 + (n01.rg - 0.5) * 0.9;',
     // water: the site's drainage and the soil (positive wet, negative dry)
     '  float moist = (0.5 - site.r) * 1.6 + (n20.b * 0.5 + n7.b * 0.3 + n2.b * 0.2 - 0.5) * 1.5 * uGFar.w;',
@@ -248,7 +252,7 @@
     '  c *= mix(vec3(1.0), vec3(0.88, 0.99, 0.95), clamp(lawnClov * uGAlgA.z, 0.0, 1.0));',
     '  c *= 1.0 + F * (0.16 * (n20.b - 0.5) + 0.14 * (n7.b - 0.5) + 0.10 * (n2.b - 0.5) + 0.10 * (n1.b - 0.5) + 0.14 * (n03.b - 0.5) + 0.22 * (n01.b - 0.5));',
     // at a dry circuit the green itself is thirsty, olive and dull; anywhere, a damp hollow is darker and bluer
-    '  { float th = smoothstep(0.14, 0.27, uSward.x); c *= mix(vec3(1.0), vec3(1.42, 1.04, 1.02), th * (0.75 + 0.5 * n20.b)); dS += th * (0.24 + 0.46 * smoothstep(0.30, 0.66, n60.g * 0.40 + n20.g * 0.40 + n7.b * 0.20)); c *= mix(vec3(1.0), vec3(0.80, 0.93, 0.96), smoothstep(0.30, 0.90, wet)); }',
+    '  { float th = smoothstep(0.14, 0.27, uSward.x); c *= mix(vec3(1.0), vec3(1.42, 1.04, 1.02), th * (0.75 + 0.5 * n20.b)); dS += th * (0.08 + 0.58 * smoothstep(0.30, 0.68, n60.g * 0.40 + n20.g * 0.40 + n7.b * 0.20)); c *= mix(vec3(1.0), vec3(0.80, 0.93, 0.96), smoothstep(0.30, 0.90, wet)); }',
     // yellowed stretches a few metres across, only in some areas and only where the venue is dry
     '  dS += 0.20 * smoothstep(0.16, 0.34, uSward.x) * uGAlgA.w * smoothstep(0.50, 0.80, n7.g * 0.5 + n2.a * 0.5) * smoothstep(0.45, 0.75, n60.a);',
     // a generated circuit's turf dries out on the rises and stays lush in the hollows, in stretches of fifty to two hundred metres
@@ -263,10 +267,10 @@
     '  if (uGDead.x > 0.0) { vec4 dm = texture2D(uDeadMap, clamp((w - uDeadB.xy) / uDeadB.zw, 0.0, 1.0)); float dryV = smoothstep(0.09, 0.26, uSward.x);',
     '    float P = 1.0 - (1.0 - dm.r) * (1.0 - site.a * mix(0.55, 0.95, dryV) * (0.55 + 0.9 * n20.g)); P = 1.0 - pow(max(1.0 - P, 0.0), uGDead.x * uGDead.y);', // (F7: amount, and size, which spreads each from its middle)
     // (a car's two tyres, 1.6 m apart and a hand and a half wide, their line wavering a little; the car's floor brushes what is between)
-    '    if (dm.b > 0.01) { float rs = (dm.g - 0.502) * 10.04 + (n1.g - 0.5) * 0.22, rd = abs(abs(rs) - 0.80), rk = min(dm.b * (0.9 + 0.6 * n2.b) * min(uGDead.x, 1.5), 1.0);',
+    '    if (dm.b > 0.01) { float rs = (dm.g - 0.502) * 10.04 + (n1.g - 0.5) * 0.22, rd = abs(abs(rs) - 0.80), rk = min(dm.b * (1.15 + 0.6 * n2.b) * min(uGDead.x, 1.5), 1.0);',
     '      lawnRut = rk * (1.0 - smoothstep(0.04, 0.20 + 0.16 * n1.r, rd + (n03.r - 0.5) * 0.20 + (n01.r - 0.5) * 0.16)); P = max(P, max(lawnRut * 1.25, 0.42 * rk * (1.0 - smoothstep(0.7, 1.5, abs(rs))))); }',
     '    if (P > 0.02) { float br = (n7.r - 0.5) * 0.9 + (n2.g - 0.5) * 1.0 + (n1.a - 0.5) * 0.8 + (n03.g - 0.5) * 0.55 + (n01.g - 0.5) * 0.35, dv = P + br * 0.75 * smoothstep(0.0, 0.35, P) * (1.0 - 0.6 * lawnRut);',
-    '      float sh = smoothstep(0.30, 1.05, dv); lawnSoil = max(smoothstep(0.85, 1.45, dv) * max(dm.r, 0.3), smoothstep(0.62, 1.20, lawnRut + (n1.b - 0.5) * 0.5 + (n03.a - 0.5) * 0.7));',
+    '      float sh = smoothstep(0.24, 0.95, dv); lawnSoil = max(smoothstep(0.85, 1.45, dv) * max(dm.r, 0.3), smoothstep(0.42, 1.0, lawnRut + (n1.b - 0.5) * 0.5 + (n03.a - 0.5) * 0.7));',
     // (round it the grass is tired: yellower and thinner, before any of it is dead)
     '      c *= mix(vec3(1.0), vec3(1.16, 1.03, 0.84), smoothstep(0.03, 0.40, P + br * 0.25) * (1.0 - 0.5 * sh)); float all = dS + sh * (1.0 - dS); lawnDeadK = sh * (1.0 - dS) / max(all, 1e-3); dS = all; } }',
     // (where most of it is straw, a few tufts with deeper roots are still green)
@@ -504,12 +508,12 @@
             + '\n#ifdef USE_AOMAP\n    float rank = texture2D(aoMap, vAoMapUv).g;\n#else\n    float rank = 0.5;\n#endif\n    diffuseColor.rgb = lawnGrade(diffuseColor.rgb, rank, smoothstep(0.002, 0.03, fp));\n'
             // bare soil: the core of a dead patch, and right at the foot of a post or a wall, where the strimmer, rain splash and feet wear it
             + '    float foot = smoothstep(0.94, 1.16, gmT.g + (lawnNz.z - 0.5) * 0.6) * 0.5, bare = clamp(max(foot, lawnSoil) * 1.6 - rank * 0.6, 0.0, 1.0);\n'
-            + '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.108, 0.094, 0.071), vec3(0.132, 0.119, 0.092), smoothstep(0.14, 0.27, uSward.x)) * (0.75 + 0.5 * lawnNz.y), bare);\n'
+            + '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.108, 0.094, 0.071), vec3(0.132, 0.119, 0.092), smoothstep(0.14, 0.27, uSward.x)) * (0.75 + 0.5 * lawnNz.y) * (1.0 - 0.22 * lawnRut), bare);\n'
             // daisies in loose clusters on the lush circuits, a centimetre and a bit across; past what a pixel can hold, their share of white
-            + '    if (uSward.x < 0.24) { float dc = smoothstep(0.58, 0.76, lawnNz.w * 0.55 + lawnNz.x * 0.45) * (1.0 - bare); if (dc > 0.0) {\n'
+            + '#ifndef R3_LAWNLITE\n    if (uSward.x < 0.24) { float dc = smoothstep(0.58, 0.76, lawnNz.w * 0.55 + lawnNz.x * 0.45) * (1.0 - bare); if (dc > 0.0) {\n'
             + '      vec2 dw = vMacroW * 13.0, di = floor(dw); float dh = tfH(di), dr = 0.075 + 0.03 * tfH(di + 7.7), da = fp * 13.0; vec2 dq = fract(dw) - 0.5 - (vec2(tfH(di + 3.1), tfH(di + 5.3)) - 0.5) * 0.7;\n'
             + '      float dn = 1.0 - smoothstep(dr - da, dr + da, length(dq)), dk = mix(step(1.0 - 0.07 * dc, dh) * dn, 0.07 * dc * 0.025, smoothstep(0.10, 0.35, da));\n'
-            + '      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.62, 0.58), vec3(0.55, 0.40, 0.03), (1.0 - smoothstep(0.02, 0.035, length(dq))) * step(da, 0.05)) * mix(1.0, 0.35, uFloodOn), dk); } } }\n'
+            + '      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.62, 0.58), vec3(0.55, 0.40, 0.03), (1.0 - smoothstep(0.02, 0.035, length(dq))) * step(da, 0.05)) * mix(1.0, 0.35, uFloodOn), dk); } }\n#endif\n }\n'
             + '#ifdef USE_FOG\n  float fFar = smoothstep(110.0, 520.0, length(vFogWorld - cameraPosition));\n  if (fFar > 0.001) {\n    vec2 fW = vFogWorld.xz;\n    float fA = textureLod(uFarTex, fW / 1500.0, 2.0).g, fB = textureLod(uFarTex, fW / 530.0 + 0.4, 1.0).g;\n    vec3 fC = mix(diffuseColor.rgb, lawnTune(uFarLawn.rgb) * 0.45 * (0.5 + dot(diffuseColor.rgb, vec3(1.2))), uFarLawn.a);\n    fC *= 0.64 + fA * 0.76 + smoothstep(0.34, 0.16, fB) * 0.08;\n    fC = mix(fC, fC * vec3(1.16, 1.03, 0.72), smoothstep(0.3, 0.6, fB) * uFarLawn.a);\n    fC = mix(fC, fC * vec3(0.56, 0.6, 0.54), smoothstep(0.34, 0.62, fA * 0.65 + fB * 0.5));\n    fC = mix(fC, vec3(0.74, 0.68, 0.46) * (0.9 + fA * 0.3), smoothstep(650.0, 1500.0, length(vFogWorld - cameraPosition)) * uFarLawn.a * 0.6);\n    diffuseColor.rgb = mix(diffuseColor.rgb, fC, fFar);\n  }\n#endif' : ''))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
           `  roughnessFactor = clamp(roughnessFactor * mix(1.0 - uMacP.z, 1.0 + uMacP.z, 1.0 - mcr), 0.04, 1.0);` +
@@ -685,6 +689,16 @@
     TOWER.on = on;
     for (const m of PATCHED) m.needsUpdate = true;
   }
+  // The low presets run on graphics that share the computer's memory, where the ground is already the largest cost of the
+  // frame: their lawn reads three noises instead of seven (stretches of twenty metres down to two; the finer unevenness is
+  // then the blades' own, in the picture) and has no daisies. The dead ground is the same map, read once.
+  const LITE = { on: false };
+  function setLawnLite(on) {
+    on = !!on;
+    if (LITE.on === on) return;
+    LITE.on = on;
+    for (const m of PATCHED) if (m.userData.macro && m.userData.macro.lawn) m.needsUpdate = true;
+  }
   const TUN = { on: false };
   function setTun(on) {
     on = !!on;
@@ -706,8 +720,8 @@
     m.onBeforeCompile = sh => { const ak = armK();
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
-      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
-    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
+      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (mac && mac.lawn && LITE.on) sh.fragmentShader = '#define R3_LAWNLITE\n' + sh.fragmentShader; if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
+    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? (LITE.on ? 'l' : 'L') : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
   }
@@ -1489,5 +1503,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setLawnLite, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);
