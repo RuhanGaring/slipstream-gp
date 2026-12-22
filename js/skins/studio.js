@@ -1113,7 +1113,7 @@
   const REVW = 520;
   // a phone has one place for the small map, a message and the lamps: the map waits. (A class: :has() here would be looked at again at every figure written)
   let hintEl = null;
-  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); HS().on(box, 'busy', !!(e.msgs.firstChild || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on'))); }
+  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); HS().on(box, 'busy', !!(e.msgs.firstChild || e.flag.classList.contains('on') || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on'))); }
   function size() {
     if (!e) return;
     R = rem() / 10; lastRev = '';
