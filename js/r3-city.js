@@ -82,10 +82,10 @@ vec3 cyRoom(vec2 p, vec3 v, float W, float H, float clear, float dist, inout vec
   // (a window lets a few per cent of the sky's light reach the back of a room)
   c = mix(c, rc * 0.17, clear);
   // (its lamp, hung or standing, in front of the back wall; shops keep their windows lit)
-  float shop = step(47.5, vCa.x); vec2 lq = (h.xy - vec2(0.3 + 0.4 * r1, r2 > 0.5 ? 0.78 : 0.42)) * vec2(W, H); rc += near * (t == tv.z ? 7.0 * smoothstep(0.24, 0.16, length(lq)) : 0.0);
+  float shop = step(47.5, vCa.x); vec2 lq = abs(h.xy - vec2(0.3 + 0.4 * r1, r2 > 0.5 ? 0.78 : 0.44)) * vec2(W, H); float lamp = t == tv.z ? near * (1.0 - shop) * 4.0 * smoothstep(0.03, 0.0, max(lq.x - 0.16 + lq.y * 0.3, lq.y - 0.11)) : 0.0;
   // (goods on shelves, softened with distance)
   if (shop > 0.5 && t == tv.z) { vec2 g = h.xy * vec2(W * 2.2, H * 2.0), gf = abs(fract(g) - 0.5); rc *= mix(0.62, (0.25 + 0.9 * cyH(floor(g) + id)) * (1.0 - 0.7 * step(0.42, gf.y)), smoothstep(90.0, 40.0, dist)); }
-  return rc * step(1.0 - mix(cyLit, 0.85, shop), r3) * mix(mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.84, 0.64), shop), vec3(0.95, 0.9, 0.8), r2) * (0.6 + 0.8 * r1) * mix(0.3, 0.8, shop);
+  return (rc + lamp) * step(1.0 - mix(cyLit, 0.85, shop), r3) * mix(mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.84, 0.64), shop), vec3(0.95, 0.9, 0.8), r2) * (0.6 + 0.8 * r1) * mix(0.3, 0.8, shop);
 }
 void cyMain(vec3 wp, inout vec3 col) {
   float kind = vCa.w, lay = vCa.x, bal = mod(vCb.w, 16.0); vec3 N = vCn, T = vCx, B = cross(N, T), vd = wp - cameraPosition; float dist = length(vd); vd /= dist;
@@ -283,8 +283,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
 
   // ---------- colours: reflectances (linear), the pale, sun-bleached render of the Riviera ----------
   // (off the photographs, against the white shutters beside them: most walls 0.45 to 0.65, little chroma)
-  const REND = [[0.60, 0.56, 0.48], [0.62, 0.60, 0.55], [0.57, 0.52, 0.43], [0.55, 0.47, 0.36], [0.64, 0.62, 0.58], [0.50, 0.47, 0.41], [0.58, 0.49, 0.42], [0.55, 0.43, 0.35], [0.61, 0.55, 0.42], [0.47, 0.44, 0.39], [0.63, 0.59, 0.50], [0.56, 0.45, 0.31]];
-  const REND_M = [[0.62, 0.60, 0.55], [0.64, 0.62, 0.58], [0.58, 0.54, 0.46], [0.56, 0.50, 0.40], [0.52, 0.49, 0.43], [0.60, 0.57, 0.50], [0.50, 0.38, 0.30], [0.60, 0.52, 0.45], [0.46, 0.43, 0.38]];
+  const REND = [[0.62, 0.57, 0.48], [0.64, 0.62, 0.56], [0.70, 0.65, 0.55], [0.58, 0.48, 0.34], [0.66, 0.64, 0.60], [0.66, 0.50, 0.41], [0.60, 0.49, 0.41], [0.61, 0.43, 0.33], [0.66, 0.58, 0.43], [0.49, 0.45, 0.39], [0.65, 0.60, 0.50], [0.58, 0.46, 0.31]];
+  const REND_M = [[0.64, 0.62, 0.57], [0.70, 0.69, 0.65], [0.60, 0.55, 0.46], [0.60, 0.51, 0.38], [0.54, 0.51, 0.45], [0.63, 0.59, 0.51], [0.59, 0.43, 0.34], [0.66, 0.55, 0.46], [0.47, 0.44, 0.39]];
   const WHITE = [0.66, 0.645, 0.61], STONE = [0.55, 0.53, 0.49];
 
   // ---------- the build ----------
@@ -428,7 +428,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (s.back) return back(s); if (s.hid) return; y0 = Math.max(y0, Math.min(y1, s.low)); if (y1 - y0 < 0.3) return;
         const u0 = -s.len / 2, u1 = s.len / 2;
         if (s.cov > 0.6 || s.len < 3 || s.free < 4) { plain(s, u0, u1, y0, y1, 0, L.T0, 3); return; }
-        const n = Math.max(1, Math.round(s.len / 3.3)), bw = s.len / n, seq = []; let run = 0;
+        const n = Math.max(1, Math.round(s.len / 3.3 + 0.2)), bw = s.len / n, seq = []; let run = 0;
         for (let i = 0; i < n; i++) { const q = r(); seq.push(q < blank ? L.B0 : q < blank + 0.13 ? L.B1 : L.B2); }
         // (equal neighbours in one quad; every floor of a column has the same opening, its state its own)
         for (let i = 1; i <= n; i++) if (i === n || seq[i] !== seq[run]) { cells(s, u0 + run * bw, u0 + i * bw, y0, y1, 0, seq[run], bw, { n: i - run }); run = i; }
@@ -436,7 +436,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       // ---- floors of deep balconies on side s: the wall set back R, the slabs out P, for the nT floors over the ground
       // floor; at an end where the next side has balconies too they run round the corner, else a gable fin closes them ----
       const decks = (s, nT, R, P, bal, on, lay, bay) => {
-        const wl = on.has(s.l), wr = on.has(s.r), u0 = -s.len / 2, u1 = s.len / 2, y1 = gf + nT * fh, a0 = u0 + (wl ? R : 0.24), a1 = u1 - (wr ? R : 0.24), nB = Math.max(1, Math.round((a1 - a0) / bay)), bw = (a1 - a0) / nB, k0 = 8 + 2 * Math.floor(r() * 20);
+        const wl = on.has(s.l), wr = on.has(s.r), u0 = -s.len / 2, u1 = s.len / 2, y1 = gf + nT * fh, a0 = u0 + (wl ? R : 0.24), a1 = u1 - (wr ? R : 0.24), nB = Math.max(1, Math.round((a1 - a0) / bay + 0.15)), bw = (a1 - a0) / nB, k0 = 8 + 2 * Math.floor(r() * 20);
         const e0 = wl ? u0 - P : u0 + 0.24, e1 = wr ? u1 + P : u1 - 0.24, k = u => k0 + (u - a0) / bw, B = [bw / 0.05, fh / 0.025, (R + P) / 0.02, bal + (near ? 16 : 0)];
         if (!real) {
           const v0 = -SLAB / fh, v1 = nT - SLAB / fh; quad([at(s, e0, gf - SLAB, P), at(s, e1, gf - SLAB, P), at(s, e1, y1 - SLAB, P), at(s, e0, y1 - SLAB, P)], s.nw, k(e0), v0, k(e1), v1, wall, ao(s, gf), ao(s, y1), [lay[0], lay[1], seed, 1], B);
