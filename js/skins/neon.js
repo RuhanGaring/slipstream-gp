@@ -792,12 +792,12 @@
   const speed = (g, W, H, v) => { const k = /mph/i.test(v || ''), s = Math.min(H * 0.62, W * 0.26); lettering(g, k ? '186' : '300', 0, H * 0.72, { s, b: 750, c: '#fff' }); const w = g.measureText(k ? '186' : '300').width; lettering(g, k ? 'mph' : 'km/h', w + s * 0.14, H * 0.72, { s: s * 0.4 }); };
   // a corner with the coloured line through it
   const corner = (g, W, H, v) => {
-    const k = Math.min(W / 560, H / 290); g.translate(0, H - 290 * k); g.scale(k, k); const safe = isOn(v), P = []; for (let i = 0; i <= 60; i++) { const t = i / 60, u = 1 - t; P.push(u * u * 20 + 2 * u * t * 330 + t * t * 540, u * u * 262 + 2 * u * t * 250 + t * t * 18); }
+    const k = Math.min(W / 590, H / 340); g.translate(0, H - 312 * k); g.scale(k, k); const safe = isOn(v), P = []; for (let i = 0; i <= 60; i++) { const t = i / 60, u = 1 - t; P.push(u * u * 20 + 2 * u * t * 330 + t * t * 540, u * u * 262 + 2 * u * t * 250 + t * t * 18); }
     g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); g.lineWidth = 92; g.strokeStyle = 'rgba(255,255,255,.6)'; g.stroke(); g.lineWidth = 88; g.strokeStyle = '#1b1826'; g.stroke();
     const cut = (a, b, c) => { g.save(); g.lineCap = 'butt'; g.beginPath(); for (let i = a; i <= b; i++) g.lineTo(P[i * 2], P[i * 2 + 1]); g.lineWidth = 7; g.strokeStyle = c; g.stroke(); g.restore(); };
     const K = safe ? ['#3f8cff', '#ffd21f', '#ff8a1f'] : ['#2bd66b', '#ffd21f', '#ff3b57']; cut(0, 14, K[0]); cut(14, 22, K[1]); cut(22, 34, K[2]); cut(34, 40, K[1]); cut(40, 60, K[0]);
   };
-  const coach = (g, W, H, v) => { corner(g, W, H, 'off'); const on = isOn(v); g.globalAlpha = on ? 1 : 0.3; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(24, 26); g.lineTo(276, 26); g.lineTo(276, 70); g.lineTo(264, 82); g.lineTo(24, 82); g.fill(); lettering(g, 'Brake before the turn', 42, 61, { s: 21, b: 600, c: C.ground }); };
+  const coach = (g, W, H, v) => { corner(g, W, H, 'off'); const on = isOn(v); g.globalAlpha = on ? 1 : 0.3; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, 6); g.lineTo(252, 6); g.lineTo(252, 50); g.lineTo(240, 62); g.lineTo(0, 62); g.fill(); lettering(g, 'Brake before the turn', 18, 41, { s: 21, b: 600, c: C.ground }); };
   const spotter = (g, W, H, v) => {
     const k = H / 260; g.scale(k, k); const w = W / k, on = isOn(v), car = (x, c) => { g.save(); g.translate(x - 46, 34); g.scale(1.54, 1.54); g.fillStyle = c; for (const d of CAR.match(/ d="[^"]+"/g)) g.fill(new Path2D(d.slice(4, -1))); g.fillRect(2, 22, 10, 22); g.fillRect(48, 22, 10, 22); g.fillRect(0, 82, 12, 26); g.fillRect(48, 82, 12, 26); g.restore(); };
     car(w * 0.42, '#fff'); car(w * 0.42 - 128, '#8d86a3'); if (on) { g.fillStyle = '#ffd21f'; g.beginPath(); g.moveTo(0, 20); g.lineTo(18, 20); g.lineTo(32, 130); g.lineTo(18, 240); g.lineTo(0, 240); g.fill(); }
@@ -1324,6 +1324,8 @@
     setup(m) {
       const S = F1.HUD.set, e = N.e, t = e.t;
       e.box.classList.toggle('touch', m.touch); e.box.classList.toggle('tt', m.tt); e.box.classList.toggle('sim', m.sim);
+      // (on a phone the tyres follow the lap card, so that a penalty or a missing delta moves them)
+      { const to = m.touch ? q(e.box, '.hz') : e.box; if (e.tyres.parentNode !== to) to.appendChild(e.tyres); }
       e.list.textContent = '';
       N.rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'hr', '<b></b><i></i><strong></strong><span></span><em></em>'); e.list.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
       S.text(t.unit, m.units.toLowerCase()); e.msgs.textContent = '';
