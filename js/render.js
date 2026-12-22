@@ -385,7 +385,10 @@
     // line is sometimes split by an access gap. Every segment of a stand carries its run number and
     // place (it.run, it.seq), and render3d.js builds each run as one continuous stand. (They were
     // straight 28 m boxes every 30 m, alike in length, each with its own end walls.)
-    const sel = W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
+    // (a circuit written by hand, js/circuits.js, names its stands: the first is the main one, each as long as given)
+    const PL = tr.plan || null;
+    if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, fix: 1 }); W.infield = []; }
+    const sel = PL && PL.stands.length ? stands : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
     for (const st of sel) for (let s = st.s - st.len / 2; s < st.s + st.len / 2; s += 30) {
@@ -399,12 +402,12 @@
       const st = sel[si], sr = U.rng(Math.floor(st.s * 7 + 101 * (tr.def.seed || 1)) + si), side = st.side > 0 ? 1 : 0;
       // (a fifth longer than the stands once were: the gaps between the units below take about that
       // much of the line, so the site seats about as many as before)
-      const len = 1.2 * st.len * (si === 0 ? 0.8 + 0.7 * sr() : 0.45 + 1.1 * sr());
+      const len = st.fix ? st.len : 1.2 * st.len * (si === 0 ? 0.8 + 0.7 * sr() : 0.45 + 1.1 * sr());
       const n = Math.max(3, Math.round(len / SEG)), s0 = st.s - n * SEG / 2;
       // the line: 9 m behind the barrier, held at the deepest barrier within 24 m and eased, so the
       // stand steps back smoothly where the run-off widens instead of in jumps
       const base = [];
-      for (let k = 0; k < n; k++) { const ss = s0 + (k + 0.5) * SEG, i = Math.floor(wrap(ss) / tr.ds) % tr.N; base.push(tr.barr[side][i] + 9); }
+      for (let k = 0; k < n; k++) { const ss = s0 + (k + 0.5) * SEG, i = Math.floor(wrap(ss) / tr.ds) % tr.N; base.push(tr.barr[side][i] + 9 + (st.back || 0)); }
       const held = base.map((_, k) => { let m = 0; for (let q = -3; q <= 3; q++) m = Math.max(m, base[Math.min(n - 1, Math.max(0, k + q))]); return m; });
       const line = held.map((_, k) => { let a = 0, c = 0; for (let q = -2; q <= 2; q++) { a += held[Math.min(n - 1, Math.max(0, k + q))]; c++; } return Math.max(base[k], a / c); });
       // each segment: the least extra set-back (0 to 6 m) that clears it, eased over its neighbours
@@ -495,7 +498,8 @@
     // circuits' 3D models, E:/f1/real/study ENVIRONMENT.md R6). The infield side now has its trees
     // close; the road still passes within 100 m of the whole lap, as the surveyed roads do.
     W.service = [];
-    if (!town && !th.city && tr.def.style !== 'street') {
+    if (PL) planGround(W, PL);
+    if (!town && !th.city && tr.def.style !== 'street' && !(PL && !PL.service)) {
       const N = tr.N, step = Math.max(1, Math.round(4 / tr.ds));
       // (the loop's inside: the side a point 40 m out lies in the loop on, at most samples)
       let inR = 0, tot = 0;
@@ -516,13 +520,14 @@
         if (P.length > 1) { const a = P[0], z = P[P.length - 1]; if (a.pts[0][2] === 0 && z.pts[z.pts.length - 1][2] >= tr.N - step) { z.pts.push(...a.pts); W.service.splice(W.service.indexOf(a), 1); } }
       }
       W.service = W.service.filter(r => r.pts.length * 4 >= 40);
-      W.roadCells = new Set();
+      W.roadCells = W.roadCells || new Set();
       for (const r of W.service) for (const [x, y] of r.pts) for (let dx = -4; dx <= 4; dx += 4) for (let dy = -4; dy <= 4; dy += 4) W.roadCells.add(Math.floor((x + dx) / 4) * 65536 + Math.floor((y + dy) / 4));
     }
     // trees / palms / city blocks
     const area = (W.bounds.x1 - W.bounds.x0) * (W.bounds.y1 - W.bounds.y0);
     W.crownGuard = !!(town || th.city);
     if (town) yield* townSceneryG(W, town, rnd);
+    else if (PL) yield* planGrowthG(W, PL, rnd);
     else if (th.city) {
       const cell = 34;
       for (let gx = W.bounds.x0; gx < W.bounds.x1; gx += cell) for (let gy = W.bounds.y0; gy < W.bounds.y1; gy += cell) {
@@ -709,6 +714,103 @@
           }
         }
       }
+    }
+  }
+
+  // ---- a circuit's own site plan (tr.plan, js/circuitkit.js): what a designer drew round the lap ----
+  const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const inBox = (o, x, y, m) => { const c = Math.cos(o.a || 0), s = Math.sin(o.a || 0), dx = x - o.x, dy = y - o.y; return Math.abs(dx * c + dy * s) < o.w / 2 + m && Math.abs(-dx * s + dy * c) < o.h / 2 + m; };
+  // The hard things first, so all that grows keeps off them: car parks, buildings and the roads. A road stops at the
+  // circuit's barriers (it goes on beyond, as a road cut by the circuit does); each piece is drawn by js/render3d.js as
+  // the service roads are, by its width and kind.
+  function planGround(W, PL) {
+    const tr = W.tr;
+    W.boxes = [];
+    for (const o of PL.lots) { const it = { type: 'lot', x: o.xy[0], y: o.xy[1], w: o.w, h: o.h, a: (o.a || 0) * Math.PI / 180, seed: 101 + W.boxes.length * 37, r: Math.hypot(o.w, o.h) / 2, plan: 1 }; addDecor(W, it); W.boxes.push(it); }
+    for (const o of PL.blocks) { const it = { type: 'house', x: o.xy[0], y: o.xy[1], w: o.w || 12, h: o.h || 9, a: (o.a || 0) * Math.PI / 180, hgt: o.hgt || 5.4, kind: o.kind || 'house', kit: o.kit || null, v: o.v || 0, seed: 31 + W.boxes.length * 53, r: Math.hypot(o.w || 12, o.h || 9) / 2 }; addDecor(W, it); W.boxes.push(it); }
+    for (const [k, m] of Object.entries(PL.marks)) if (m) W.boxes.push({ x: m.x, y: m.y, a: m.a, w: k === 'hamlet' ? 180 : k === 'wheel' ? 50 : 130, h: k === 'hamlet' ? 130 : k === 'wheel' ? 24 : 80 });
+    W.roadCells = new Set();
+    const cell = (x, y, r, S) => { for (let dx = -r; dx <= r; dx += 4) for (let dy = -r; dy <= r; dy += 4) { const k = Math.floor((x + dx) / 4) * 65536 + Math.floor((y + dy) / 4); if (S && !W.roadCells.has(k)) S.add(k); W.roadCells.add(k); } };
+    W.planRoads = [];
+    for (const o of PL.roads) {
+      const w = o.w || (o.kind === 'public' ? 7 : 5); let cur = null;
+      for (const [x, y] of o.pts) {
+        if (wallGap(tr, x, y) > w / 2 + 1.5 && clearance(tr, x, y, w / 2 + 1)) { if (!cur) W.planRoads.push(cur = { side: -1, access: true, plan: 1, kind: o.kind, w, pts: [] }); cur.pts.push([x, y, -1]); } else cur = null;
+      }
+    }
+    W.planRoads = W.planRoads.filter(r => r.pts.length > 3);
+    for (const r of W.planRoads) for (const [x, y] of r.pts) cell(x, y, Math.max(4, Math.ceil(r.w / 2 / 4) * 4 + 4));
+    W.runwayCells = new Set(); // (a runway's own cells: js/render3d.js runways lays it there)
+    for (const R of PL.runways) { const [a, b] = R, l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s <= l; s += 4) cell(a[0] + (b[0] - a[0]) * s / l, a[1] + (b[1] - a[1]) * s / l, 28, W.runwayCells); }
+  }
+  // What grows: the woods, rows and hedges the plan draws, single trees on the open land, trees close behind the
+  // barrier along part of the lap, and woodland beyond the site to the edge of the ground
+  function* planGrowthG(W, PL, rnd) {
+    const tr = W.tr, th = W.theme, palm = !!th.palms, B = W.bounds, crowd = crowdZone(tr), taken = new Set(), q = 4.2;
+    W.service.push(...W.planRoads);
+    const fir = Tracks.treesOf(tr) === 'fir';
+    const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, h = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); return (h(ix, iy) * (1 - sx) + h(ix + 1, iy) * sx) * (1 - sy) + (h(ix, iy + 1) * (1 - sx) + h(ix + 1, iy + 1) * sx) * sy; };
+    const open = (x, y) => { for (const c of PL.clear) if (c.only !== 'fields' && inPoly(c.poly, x, y)) return false; for (const c of PL.fields || []) if (inPoly(c.poly, x, y)) return false; for (const c of PL.water) if (inPoly(c.poly, x, y)) return false; for (const b of W.boxes) if (Math.abs(b.x - x) < 130 && Math.abs(b.y - y) < 130 && inBox(b, x, y, 4)) return false; return true; };
+    const crowdAt = (x, y) => { let bi = -1, bd = 1600; tr.hash.near(x, y, 40, i => { const d = (tr.x[i] - x) ** 2 + (tr.y[i] - y) ** 2; if (d < bd) { bd = d; bi = i; } }); if (bi < 0) return false; const sd = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0; return !!crowd[sd][bi]; };
+    // (o: how far it must stand behind a barrier; deep: inside a wood, where only the crowns show)
+    const put = (x, y, r, o, deep) => {
+      const k = Math.floor(x / q) * 65536 + Math.floor(y / q);
+      if (taken.has(k) || !clearance(tr, x, y, o, W) || !open(x, y)) return false;
+      if (o < 18 && crowdAt(x, y)) return false;
+      taken.add(k);
+      addDecor(W, palm ? { type: 'palm', x, y, r: Math.min(6, r), a: rnd() * 6 } : { type: 'tree', x, y, r, c: th.tree[Math.floor(rnd() * th.tree.length)], deep: !!deep, forest: 1 });
+      return true;
+    };
+    let n = 0;
+    for (const w of PL.woods) {
+      const P = w.poly, g = w.gap || 8, R = w.r || 6; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+      if (w.grid != null) {
+        // (an orchard: rows, each tree a little off its place, one missing now and then)
+        const ga = w.grid * Math.PI / 180, ca = Math.cos(ga), sa = Math.sin(ga), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, m = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2 / g);
+        for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) { const x = cx + (i * ca - j * sa) * g + (rnd() - 0.5) * g * 0.16, y = cy + (i * sa + j * ca) * g + (rnd() - 0.5) * g * 0.16; if (inPoly(P, x, y) && rnd() > 0.06) put(x, y, R * (0.8 + 0.4 * rnd()), 6, false); }
+        continue;
+      }
+      for (let y = y0; y <= y1; y += g * 0.87) for (let x = x0 + (Math.round((y - y0) / g) % 2) * g / 2; x <= x1; x += g) {
+        if ((++n & 255) === 0) yield '2d trees';
+        const px = x + (rnd() - 0.5) * g * 0.9, py = y + (rnd() - 0.5) * g * 0.9, e = (vn(px / 26, py / 26) - 0.5) * 22;
+        // (a wood's edge is ragged: the outline moves in and out by some 10 m; a thin place here and there inside)
+        if (!inPoly(P, px + e, py + e * 0.7) || vn(px / 55 + 9, py / 55) < 0.2) continue;
+        const z = Math.pow(rnd(), 0.8);
+        put(px, py, R * (0.6 + 0.65 * z), fir ? 7 : 5, inPoly(P, px + 12, py) && inPoly(P, px - 12, py) && inPoly(P, px, py + 12) && inPoly(P, px, py - 12));
+      }
+    }
+    // (a hedge round a field: 1.5 m outside its edge, low and close, a taller tree here and there)
+    const hedges = (PL.fields || []).filter(f => f.hedge).map(f => { const cx = f.poly.reduce((s, p) => s + p[0], 0) / f.poly.length, cy = f.poly.reduce((s, p) => s + p[1], 0) / f.poly.length, P = f.poly.map(p => { const l = Math.hypot(p[0] - cx, p[1] - cy) || 1; return [p[0] + (p[0] - cx) / l * 3, p[1] + (p[1] - cy) / l * 3]; }); return { pts: P.concat([P[0]]), gap: 6.5, r: 2.6 }; });
+    // (the hedges between fields end where the fields do: at the site's own ground, and nowhere inside the lap)
+    const noHedge = (x, y) => { for (const c of PL.clear) if (inPoly(c.poly, x, y)) return true; return inLoopOf(tr, x, y); };
+    for (const w of PL.rows.concat(hedges, PL.hedges || [])) {
+      const g = w.gap || 11, R = w.r || 6; let left = 0;
+      for (let k = 0; k + 1 < w.pts.length; k++) {
+        const a = w.pts[k], b = w.pts[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (left -= l; left < 0; left += g * (0.8 + 0.4 * rnd())) { const t = 1 + left / l; if (t < 0 || rnd() < 0.07 || (w.own === 0 && noHedge(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))) continue; put(a[0] + (b[0] - a[0]) * t + (rnd() - 0.5) * 1.6, a[1] + (b[1] - a[1]) * t + (rnd() - 0.5) * 1.6, R * (0.8 + 0.4 * rnd()), 4, false); }
+      }
+    }
+    yield '2d trees';
+    // trees close behind the barrier, in runs of 60 to 200 m with open ground between
+    if (PL.belt > 0) for (let i = 0; i < tr.N; i += Math.max(1, Math.round(7 / tr.ds))) for (let side = 0; side < 2; side++) {
+      if (vn(i * tr.ds / 110 + side * 40, 3.7) > PL.belt) continue;
+      const sg = side ? 1 : -1;
+      for (let o = 0, m = 14 + 18 * vn(i * tr.ds / 60, 8 + side); o < m; o += 6.5 + rnd() * 3) put(tr.x[i] + tr.nx[i] * sg * (tr.barr[side][i] + 6 + o) + (rnd() - 0.5) * 5, tr.y[i] + tr.ny[i] * sg * (tr.barr[side][i] + 6 + o) + (rnd() - 0.5) * 5, 3.6 + rnd() * 4.4, fir ? 7 : 5, o > 12);
+    }
+    const area = (B.x1 - B.x0) * (B.y1 - B.y0) / 1e6;
+    for (let k = 0; k < PL.scatter * area; k++) {
+      const x = B.x0 + rnd() * (B.x1 - B.x0), y = B.y0 + rnd() * (B.y1 - B.y0), m = rnd() < 0.6 ? 1 : 2 + Math.floor(rnd() * 4);
+      for (let c = 0; c < m; c++) put(x + (c ? (rnd() - 0.5) * 22 : 0), y + (c ? (rnd() - 0.5) * 22 : 0), 4 + rnd() * 4.5, 14, false);
+    }
+    // beyond the site: patches of wood and hedges between fields, out to where the ground ends
+    const far = 200;
+    if (PL.rim > 0 && !palm) for (let y = B.y0 - far; y <= B.y1 + far; y += 11) for (let x = B.x0 - far; x <= B.x1 + far; x += 11) {
+      if ((++n & 255) === 0) yield '2d trees';
+      const d = Math.max(B.x0 + 90 - x, x - B.x1 + 90, B.y0 + 90 - y, y - B.y1 + 90); if (d < 0) continue;
+      const w = vn(x / 170 + 5, y / 170) * 0.75 + vn(x / 48, y / 48 + 3) * 0.25, hedge = Math.abs(vn(x / 230 + 31, y / 230 + 17) - 0.5) < 0.012;
+      if (!(w < PL.rim * (0.75 + Math.min(0.5, d / 400))) && !hedge) continue;
+      put(x + (rnd() - 0.5) * 8, y + (rnd() - 0.5) * 8, 3.5 + rnd() * 4.5, 12, !hedge && d > 30);
     }
   }
 

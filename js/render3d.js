@@ -4135,7 +4135,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         m.normalScale.copy(M.adwall.normalScale);
         return m;
       };
-      const beltMat = () => { const KP = kerbPal(tr), bc = KP.belt || [KP.kerb[KP.kerb.length - 1], KP.kerb[0]], key = 'belt' + bc.join(''); return M[key] || (M[key] = std({ map: beltTex(bc[0], bc[1]), roughness: 0.82, side: THREE.DoubleSide })); };
+      const beltMat = c2 => { // (c2: a stretch painted by the circuit's own plan)
+        if (c2) { const key = 'beltP' + c2.join(''); return M[key] || (M[key] = std({ map: beltTex(c2[0], c2[1], true), roughness: 0.78, side: THREE.DoubleSide })); }
+        const KP = kerbPal(tr), bc = KP.belt || [KP.kerb[KP.kerb.length - 1], KP.kerb[0]], key = 'belt' + bc.join(''); return M[key] || (M[key] = std({ map: beltTex(bc[0], bc[1]), roughness: 0.82, side: THREE.DoubleSide })); };
       // a plain concrete run: the scuffed blocks where cars come off the slower corners, plain ones elsewhere
       const kitConc = (i0, i1, df) => {
         let a = i0;
@@ -4182,7 +4184,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           posts.add(fpG, new THREE.Matrix4().compose(V(x + nx * 0.39, y + h + 0.39, z + nz * 0.39), q, V(0.8, 1.1, 0.8)));
         }
       };
-      const slowNear = new Uint8Array(N), scrim = new Acc();
+      const slowNear = new Uint8Array(N), scrim = new Acc(), beltP = new Map(); // (beltP: the belts painted by a circuit's plan, by colours)
       { const r = Math.round(25 / tr.ds); for (let k = 0; k < N; k++) { let m = 0; for (let q = -r; q <= r; q += 2) m = Math.max(m, Math.abs(tr.kap[mod(k + q, N)])); slowNear[k] = m > 1 / 110 ? 1 : 0; } }
       for (const side of [0, 1]) {
         const sg = side ? 1 : -1;
@@ -4315,8 +4317,21 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // 1.6 m; ours were 0.95 m), most behind a plain dark belt, one in three with its top band in the kerbs'
         // colours. (the dark belt shows only the lower 0.8 of beltTex, under its coloured band)
         const rtw = U.rng(circHash(tr) * 7 + 31 + side);
+        const paint = ((tr.plan && tr.plan.paint) || []).filter(q => q.sd === side), paintAt = k => paint.find(q => { const f = k / N; return q.a <= q.b ? f >= q.a && f < q.b : f >= q.a || f < q.b; }) || null;
         const tyreWall = (i0, i1, df) => {
           const H = 1.6 + rtw() * 0.3, band = rtw() < 0.34;
+          // (stretches the circuit's plan paints: the belt in blocks of its two colours from top to foot)
+          if (paint.length) {
+            let a = i0;
+            for (let i = i0 + 1; i <= i1; i++) { const pa = paintAt(mod(a, N)); if (i < i1 && paintAt(mod(i, N)) === pa) continue; tyreRun(a, i, df, H, band, pa && pa.c); a = i; }
+          } else tyreRun(i0, i1, df, H, band, null);
+        };
+        const tyreRun = (i0, i1, df, H, band, c2) => {
+          if (c2) {
+            if (KB('tyre_wall_belted_ad')) { kitRun('tyre_wall_belted_ad', i0, i1, df, { adMat: beltMat(c2) }); return; }
+            const key = c2.join('|'), acc = beltP.get(key) || beltP.set(key, new Acc()).get(key);
+            wallRun(tyr, tr, i0, i1, df, -0.05, H, 4, 1.0, 0.9); wallRun(acc, tr, i0, i1, k => df(k) - sg * 0.03, -0.02, H - 0.05, 3, H - 0.03, 0); return;
+          }
           // (the kit's belted wall, 1.70 m; a banded belt in the circuit's own belt print)
           if (KB(band ? 'tyre_wall_belted_ad' : 'tyre_wall_belted')) { kitRun(band ? 'tyre_wall_belted_ad' : 'tyre_wall_belted', i0, i1, df, band ? { adMat: beltMat() } : {}); return; }
           wallRun(tyr, tr, i0, i1, df, -0.05, H, 4, 1.0, 0.9);
@@ -4354,6 +4369,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (the band along its top in the circuit's own colours, as its kerbs: red and yellow at Spa,
       // blue and white at the Red Bull Ring, red and white at most)
       if (belt.k) add((yield* geoOf(belt)), beltMat(), { cast: true });
+      for (const [key, acc] of beltP) if (acc.k) add((yield* geoOf(acc)), beltMat(key.split('|')), { cast: true });
       if (tp.k) add((yield* geoOf(tp)), M.tecpro || (M.tecpro = std({ map: tecproTex(), roughness: 0.55, side: THREE.DoubleSide })), { cast: true });
       if (armW.k) add((yield* geoOf(armW)), M.railW || (M.railW = std({ color: '#cfd4d2', roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide, normalMap: T.corrugation() })), { cast: true });
       if (orn.k) add((yield* geoOf(orn)), M.orangeEnd || (M.orangeEnd = std({ map: absorberTex(), roughness: 0.7, side: THREE.DoubleSide })), { cast: true });
@@ -4561,10 +4577,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the service roads behind the barriers (Render.build: W2.service), plain worn tarmac on the
     // ground as it lies there (the verge's levelled ground near the track, the terrain beyond)
     if (W2.service && W2.service.length) {
-      const sr = new Acc(), RW = 2.3;
+      const srA = { service: new Acc() }; // (and a circuit's own public roads and old road, js/circuitkit.js plan: by kind)
       const gy = (x, z, h) => { const L = Tracks.locate(tr, x, z, h), k = L.i, side = L.d > 0 ? 1 : 0, ad = Math.abs(L.d); if (VG && VG.E[side][k] === VG.E[side][k] && ad >= VG.E[side][k] && ad <= VG.out[side][k]) return VG.at(k, side, ad, x, z, 0); return Tracks.groundAt(tr, x, z); };
       for (const r of W2.service) {
-        const P = r.pts;
+        const P = r.pts, RW = (r.w || 4.6) / 2, kd = r.kind === 'public' || r.kind === 'old' ? r.kind : 'service', sr = srA[kd] || (srA[kd] = new Acc());
+        if (r.plan && F1.R3Site) { F1.R3Site.road(sr, Object.assign({ w: 5 }, r), gy); continue; }
         let prev = -1, len = 0, pv = null;
         for (let q = 0; q < P.length; q++) {
           const [x, z] = P[q], a = P[Math.max(0, q - 1)], b = P[Math.min(P.length - 1, q + 1)];
@@ -4612,8 +4629,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         };
         M.service.needsUpdate = true;
       }
-      add((yield* geoOf(sr)), M.service, { receive: true, far: 900 });
+      for (const kd in srA) if (srA[kd].k) add((yield* geoOf(srA[kd])), kd === 'service' || !F1.R3Site ? M.service : F1.R3Site.roadMat(kd, { THREE, T, std, noTile: F1.R3S.noTile }), { receive: true, far: kd === 'service' ? 900 : 1500 });
     }
+    if (tr.plan && F1.R3Site) yield* F1.R3Site.houses(tr, W2, add, { THREE, Batch, mat, col, geoOf, vcol: M.vcol, glass: M.planGlass || (M.planGlass = std({ vertexColors: true, roughness: 0.18, metalness: 0.2 })), pal: TOWN_PAL[townReg(tr.def.look || tr.id, Tracks.lookOf(tr) === 'rimal')], std, posts: M.dark, ad: k => { const key = 'adwall' + k; return M[key] || (M[key] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); } });
 
     // pit complex: garages, pit building
     yield 'b3035';
@@ -5271,7 +5289,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let lotCars = null; const lotBox = new THREE.BoxGeometry(1, 1, 1);
     for (const it of W2.decor) {
       if (it.type !== 'lot') continue;
-      const g = new THREE.PlaneGeometry(it.w, it.h); g.rotateX(-Math.PI / 2); g.translate(it.x, Tracks.groundAt(tr, it.x, it.y) + 0.02, it.y);
+      // (a car park of a circuit's own plan may be turned, and lies on the ground as it falls)
+      const lc = Math.cos(it.a || 0), ls = Math.sin(it.a || 0), lotAt = (u, v) => [it.x + u * lc - v * ls, it.y + u * ls + v * lc];
+      const g = it.plan ? new THREE.PlaneGeometry(it.w, it.h, Math.ceil(it.w / 10), Math.ceil(it.h / 10)) : new THREE.PlaneGeometry(it.w, it.h); g.rotateX(-Math.PI / 2);
+      if (it.plan) { const P = g.attributes.position; for (let k = 0; k < P.count; k++) { const [x, z] = lotAt(P.getX(k), P.getZ(k)); P.setXYZ(k, x, Tracks.groundAt(tr, x, z) + 0.06, z); } g.computeVertexNormals(); } else g.translate(it.x, Tracks.groundAt(tr, it.x, it.y) + 0.02, it.y);
       const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * it.w / 30, uv.getY(k) * it.h / 30);
       add(g, M.lot);
       // on a race weekend it is full: rows of parked cars nose to nose, 2.6 m a bay, an aisle every
@@ -5282,9 +5303,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let row = -it.h / 2 + 3; row < it.h / 2 - 2.5; row += 5.2 + (Math.floor((row + it.h / 2) / 5.2) % 2 ? 6.5 : 0)) {
           for (let bay = -it.w / 2 + 2; bay < it.w / 2 - 2; bay += 2.6) {
             if (r() < 0.18) continue;
-            const cx = it.x + bay, cz = it.y + row, c = CC[Math.floor(r() * CC.length)];
-            cars.add(lotBox, mat(cx, y0 + 0.62, cz, 0, 1.8, 0.75, 4.3), col(c));
-            cars.add(lotBox, mat(cx, y0 + 1.22, cz - 0.15, 0, 1.6, 0.5, 2.2), col(c).multiplyScalar(0.55));
+            const [cx, cz] = lotAt(bay, row), c = CC[Math.floor(r() * CC.length)], yc = it.plan ? Tracks.groundAt(tr, cx, cz) : y0, ra = -(it.a || 0);
+            cars.add(lotBox, mat(cx, yc + 0.62, cz, ra, 1.8, 0.75, 4.3), col(c));
+            cars.add(lotBox, mat(cx + 0.15 * ls, yc + 1.22, cz - 0.15 * lc, ra, 1.6, 0.5, 2.2), col(c).multiplyScalar(0.55));
           }
         }
       }
@@ -7081,7 +7102,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // still apply, found by its entry in the circuit list; only a circuit generated by the player
     // gets one picked from its name)
     const d = tr.def || {}, base = ((F1.Tracks && F1.Tracks.DEFS) || []).find(x => x.id === d.id);
-    const fixed = (!d.gen2 || !!(base && base.fixed) || d.fixed) && KPAL[d.flag];
+    const fixed = (!d.gen2 || !!(base && (base.fixed || base.kit)) || d.fixed) && KPAL[d.flag];
     let key = fixed ? d.flag : null;
     if (!key) { let h = 7; for (const ch of String(d.id || tr.id || '')) h = (h * 31 + ch.charCodeAt(0)) % 100003; key = KPAL_GEN[(h + (d.seed || 0)) % KPAL_GEN.length]; }
     const P = Object.assign({ sausage: ['#e8b31c', '#17181b'], row2: null }, KPAL.std, KPAL[key]);
@@ -7387,8 +7408,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function runways(tr, add, venue, h) {
     const t0 = performance.now(), N = tr.N, rr = U.rng((tr.def.seed || 3) * 557 + 11), K = landKit(venue), A = new LandAcc(K), KO = keepOff(h, venue);
     let cx = 0, cz = 0; for (let i = 0; i < N; i++) { cx += tr.x[i]; cz += tr.y[i]; } cx /= N; cz /= N;
-    const L = 1500, W = 46, white = col('#ffffff'), kerb = col('#8e8d87');
-    const free = (x, z) => { let ok = true; tr.hash.near(x, z, 80, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 8) ok = false; }); return ok && !KO.hit(x, z, 4) && !KO.road(x, z) && !KO.sea(z); };
+    const L = 1500, W = 46, white = col('#ffffff'), kerb = col('#8e8d87'), RC = h.W2 && h.W2.runwayCells;
+    const free = (x, z) => { let ok = true; tr.hash.near(x, z, 80, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 8) ok = false; }); return ok && !KO.hit(x, z, 4) && (!KO.road(x, z) || (RC && RC.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4)))) && !KO.sea(z); };
     // the longest runs (from, to) along an axis where a strip of width wd is free, sampled every 12 m
     const runsOf = (ox, oz, ux, uz, s0, s1, wd) => {
       const vx = -uz, vz = ux, out = []; let a = null;
@@ -7417,10 +7438,21 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       for (const [s, f] of [[pieces[0][0], -1], [pieces[pieces.length - 1][1], 1]]) { const [y, l] = hAt(s); const a = P(s, wd / 2 * f, l), b = P(s, -wd / 2 * f, l); A.quad(a, b, [b[0], y, b[2]], [a[0], y, a[2]], 'white', 0, 0, 1, 1, kerb); }
     };
+    // (a runway of a circuit's own plan runs on to the barrier that cut it: from its square end at s, f the way on, in
+    // six lanes, each as far as the ground is free, 60 m at most, the ends on the barrier's own line)
+    const fringe = (ox, oz, ux, uz, s, f, room) => {
+      const vx = -uz, vz = ux, nL = 6, E = [], open = (x, z) => { let ok = true; tr.hash.near(x, z, 80, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 1.6) ok = false; }); return ok; };
+      const max = Math.min(64, f * room);
+      for (let q = 0; q <= nL; q++) { const o = (q / nL - 0.5) * W; let d = 0; while (d < max && open(ox + ux * (s + f * (d + 1.5)) + vx * o, oz + uz * (s + f * (d + 1.5)) + vz * o)) d += 1.5; E.push(d); }
+      const at = (q, t) => { const o = (q / nL - 0.5) * W, d = s + f * E[q] * t, x = ox + ux * d + vx * o, z = oz + uz * d + vz * o; return [x, Tracks.groundAt(tr, x, z) + 0.065, z]; };
+      for (let q = 0; q < nL; q++) { const L2 = Math.max(E[q], E[q + 1]); if (L2 < 2) continue; const n = Math.max(1, Math.ceil(L2 / 8)); for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n, v0 = (L2 * t0 % 60) / 60, v1 = Math.min(1, v0 + L2 / n / 60), a = at(q, t0), b = at(q + 1, t0), c = at(q + 1, t1), d = at(q, t1); if (f > 0) A.quad(a, b, c, d, 'rwMid', q / nL, v0, (q + 1) / nL, v1, white); else A.quad(d, c, b, a, 'rwMid', q / nL, v1, (q + 1) / nL, v0, white); } }
+    };
     const a0 = rr() * Math.PI, out = [];
     let e = 0;
-    for (const a of [a0, a0 + Math.PI / 3]) {
-      const ux = Math.cos(a), uz = Math.sin(a), runs = runsOf(cx, cz, ux, uz, -L / 2, L / 2, W);
+    // (the runways of a circuit's own plan lie where it draws them; without one two through the middle, by dice)
+    const axes = tr.plan && tr.plan.runways.length ? tr.plan.runways.map(([p, q]) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (q[0] - p[0]) / l, (q[1] - p[1]) / l, l]; }) : [a0, a0 + Math.PI / 3].map(a => [cx, cz, Math.cos(a), Math.sin(a), L]);
+    for (const [ox, oz, ux, uz, len0] of axes) {
+      const runs = runsOf(ox, oz, ux, uz, -len0 / 2, len0 / 2, W);
       if (!runs.length) continue;
       let best = runs[0]; for (const r of runs) if (r[1] - r[0] > best[1] - best[0]) best = r;
       for (const r of runs) {
@@ -7433,9 +7465,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           P.push([s0, s0 + 96, 'rwEnd' + e0, 96, false], [s0 + 96, s0 + 156, 'rwAim', 60, false]);
           if (len > 312) P.push([s0 + 156, s1 - 156, 'rwMid', 60, false]);
           P.push([s1 - 156, s1 - 96, 'rwAim', 60, true], [s1 - 96, s1, 'rwEnd' + e1, 96, true]);
-          out.push({ ux, uz, s0, s1, len });
+          out.push({ ux, uz, s0, s1, len, ox, oz });
         } else P.push([s0, s1, 'rwMid', 60, false]);
-        lay(cx, cz, ux, uz, W, P);
+        lay(ox, oz, ux, uz, W, P);
+        if (tr.plan) for (const [s, f] of [[s0, -1], [s1, 1]]) fringe(ox, oz, ux, uz, s, f, f * (len0 / 2) - s);
       }
     }
     if (!out.length) return;
@@ -7443,7 +7476,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let taxi = 0;
     const R0 = out.sort((p, q) => q.len - p.len)[0], vx = -R0.uz, vz = R0.ux;
     for (const sd of [1, -1]) {
-      const ox = cx + vx * sd * 70, oz = cz + vz * sd * 70, runs = runsOf(ox, oz, R0.ux, R0.uz, R0.s0 + 60, R0.s1 - 60, 18);
+      const ox = R0.ox + vx * sd * 70, oz = R0.oz + vz * sd * 70, runs = runsOf(ox, oz, R0.ux, R0.uz, R0.s0 + 60, R0.s1 - 60, 18);
       for (const [s0, s1] of runs) if (s1 - s0 >= 150) {
         lay(ox, oz, R0.ux, R0.uz, 16, [[s0, s1, 'taxi', 30, false]]); taxi++;
         for (const s of [s0 + 8, s1 - 8]) {
@@ -7458,7 +7491,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (hg && hg.edges) {
       const ways = [];
       for (const [fx, fz] of hg.edges) for (const R of out) {
-        const s = U.clamp((fx - cx) * R.ux + (fz - cz) * R.uz, R.s0 + 100, R.s1 - 100), px = cx + R.ux * s, pz = cz + R.uz * s, d = Math.hypot(px - fx, pz - fz);
+        const s = U.clamp((fx - R.ox) * R.ux + (fz - R.oz) * R.uz, R.s0 + 100, R.s1 - 100), px = R.ox + R.ux * s, pz = R.oz + R.uz * s, d = Math.hypot(px - fx, pz - fz);
         if (d < 650 && d > W / 2 + 20) ways.push([d, fx, fz, px, pz, R]);
       }
       for (const [d, fx, fz, px, pz, R] of ways.sort((p, q) => p[0] - q[0])) {
@@ -7565,7 +7598,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // rest as before)
     const FP = kind === 'villa' ? { x0: -60, x1: 66, z0: -66, z1: 30 } : kind === 'sakhir' ? { x0: -18, x1: 88, z0: -18, z1: 24 } : kind === 'hangar' ? (h.part === 1 ? { x0: -28, x1: 30, z0: -40, z1: 28 } : { x0: -48, x1: 72, z0: -40, z1: 28 }) : null;
     let i, x, z, y, ry, site = null;
-    if (FP) {
+    // (placed by the circuit's own plan)
+    const pm = tr.plan && tr.plan.marks[kind + (h.part || '')];
+    if (pm) {
+      x = pm.x; z = pm.y; ry = -pm.a; i = Tracks.locate(tr, x, z).i;
+      const F = FP || { x0: -20, x1: 20, z0: -20, z1: 20 }; let g0 = Infinity, g1 = -Infinity;
+      for (let a = F.x0; a <= F.x1; a += 8) for (let b = F.z0; b <= F.z1; b += 8) { const g = Tracks.groundAt(tr, x + a * Math.cos(ry) + b * Math.sin(ry), z - a * Math.sin(ry) + b * Math.cos(ry)); g0 = Math.min(g0, g); g1 = Math.max(g1, g); }
+      if (FP) site = { i, x, z, ry, gmin: g0, gmax: g1, score: 0, tried: 0, back: 0 };
+      y = kind === 'hangar' ? g1 + 0.08 : g0;
+    } else if (FP) {
       site = fitSite(tr, h, venue, FP, kind === 'villa' ? { slope: 2.5, early: 1, side: 1.2, slow: 0, mid: 40 } : kind === 'sakhir' ? { slope: 2.5, early: 2, side: 0, slow: 20 } : h.part === 1 ? { slope: 2.5, early: 4, side: 0, slow: 0 } : { slope: 2.5, early: 1, side: 0, slow: 30 });
       if (!site) { tr['__' + kind + (h.part || '')] = { none: 1, ms: +(performance.now() - t0).toFixed(1) }; return; }
       ({ i, x, z, ry } = site); y = kind === 'hangar' ? site.gmax + 0.08 : site.gmin;
@@ -8320,13 +8361,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // circuits wears one). Black rubber in 1.5 m lengths lapped over each other, bolted through to the
   // tyres in three rows, scuffed; a red and white band along the top, as most circuits paint them.
   // The repeat is two lengths: 3 m by 0.92 m.
-  function beltTex(ca = '#b52a2a', cb = '#e3e3dc') {
+  function beltTex(ca = '#b52a2a', cb = '#e3e3dc', full = false) { // (full: the whole belt painted, not only its top band)
     const c = document.createElement('canvas'); c.width = 512; c.height = 160;
     const g = c.getContext('2d'), r = U.rng(4711);
     g.fillStyle = '#1d1e20'; g.fillRect(0, 0, 512, 160);
     for (let k = 0; k < 2; k++) {
       const x0 = k * 256;
-      g.fillStyle = k ? cb : ca; g.fillRect(x0, 0, 256, 26);
+      g.fillStyle = k ? cb : ca; g.fillRect(x0, 0, 256, full ? 160 : 26);
       const sh = g.createLinearGradient(0, 26, 0, 160); sh.addColorStop(0, 'rgba(255,255,255,0.06)'); sh.addColorStop(1, 'rgba(0,0,0,0.25)');
       g.fillStyle = sh; g.fillRect(x0, 26, 256, 134);
       g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x0, 0, 4, 160); g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(x0 + 4, 0, 2, 160); // the lap joint
@@ -8489,6 +8530,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let nB = 0, nT = 0; for (let k = 0; k < N; k++) if (bend[k]) for (const sd of [0, 1]) { nB++; if (tr.runT[sd][k] === SURF.GRAVEL) nT++; }
     // (the gravel beds past a paved run-off, tracks.js runG: tyres where the bed meets the barrier, as at a gravel trap)
     if (tr.runG && !G.__aliveOff) for (const sd of [0, 1]) for (let k = 0; k < N; k++) if (tr.runG[sd][k] > 0 && !(sd === pS && !isNaN(tr.pit.off[k]))) { out[sd][k] = 1; if (bend[k]) nT++; }
+    if (tr.plan) for (const q of tr.plan.paint || []) for (let k = Math.round(q.a * N), n = Math.round((((q.b - q.a) % 1) + 1) % 1 * N); n >= 0; n--, k++) { const j = mod(k, N); if (tr.runT[q.sd][j] !== SURF.GRAVEL && !(q.sd === pS && !isNaN(tr.pit.off[j]))) out[q.sd][j] = 1; }
     const cs = cornersOf(tr).filter(c => c.R < 250).map(c => ({ c, o: (c.R < 90 ? 0 : c.R < 160 ? 1 : 2) + rr() })).sort((a, b) => a.o - b.o);
     for (const { c } of cs) {
       if (nT >= 0.3 * nB) break;
@@ -9987,15 +10029,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const LMK = landmarkOf(tr);
       // (the venue's own buildings, 2026-12-18: off with __aliveOff)
       const live = !G.__aliveOff, LH = part => ({ at, clear, away, ry0, pS, M, W2, decor, part });
+      // (a circuit's own plan, js/circuitkit.js: where each stands, or none of it)
+      const PM = (tr.plan && tr.plan.marks) || {}, on = k => PM[k] !== 0;
       if (tr.def && tr.def.id === 'kestrel' && live) { buildLandmark(tr, 'hangar', add, venue, LH(0)); buildLandmark(tr, 'hangar', add, venue, LH(1)); } // (the old airfield's hangars and tower)
-      if (tr.def && tr.def.look === 'rimal' && live) buildLandmark(tr, 'sakhir', add, venue, LH(0)); // (the desert circuit's tower and its stand)
-      if (LMK !== 'wheel') buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
-      if (live) buildLandmark(tr, 'hamlet', add, venue, { at, clear, away, ry0, pS, M }); // (a village in view of the lap)
-      if (live && tr.def.gen2 && tr.def.look !== 'kestrel' && (tr.def.style2 || tr.def.style) === 'park' && !(W2.town || (tr.gen2 && tr.gen2.city))) buildLandmark(tr, 'villa', add, venue, LH(0)); // (the park's lake and villa; the airfield has its own)
+      if (tr.def && tr.def.look === 'rimal' && live && on('sakhir')) buildLandmark(tr, 'sakhir', add, venue, LH(0)); // (the desert circuit's tower and its stand)
+      if (LMK !== 'wheel' && on(LMK)) buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
+      if (live && on('hamlet')) buildLandmark(tr, 'hamlet', add, venue, { at, clear, away, ry0, pS, M }); // (a village in view of the lap)
+      if (live && PM.villa) buildLandmark(tr, 'villa', add, venue, LH(0));
+      else if (live && tr.def.gen2 && tr.def.look !== 'kestrel' && (tr.def.style2 || tr.def.style) === 'park' && !(W2.town || (tr.gen2 && tr.gen2.city))) buildLandmark(tr, 'villa', add, venue, LH(0)); // (the park's lake and villa; the airfield has its own)
       if (tr.def.look === 'kestrel' && live) runways(tr, add, venue, LH(0)); // (the airfield's old runways across the infield)
       // (the wheel: 'else' of the landmark above, the village and the runways in between must not break that chain)
       // (and keeps off the landmarks built since its places were listed)
-      const cand2 = cand.filter(([, x, z]) => away(x, z, 26));
+      const cand2 = PM.wheel ? [[Tracks.locate(tr, PM.wheel.x, PM.wheel.y).i, PM.wheel.x, PM.wheel.y]] : cand.filter(([, x, z]) => away(x, z, 26));
       if (LMK === 'wheel' && cand2.length) {
         const [i, x, z] = cand2[Math.floor(rn() * cand2.length)], y = Tracks.groundAt(tr, x, z), R = 20, HUB = 23.5;
         const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry0(i);
@@ -10379,8 +10424,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const H = tr.H, h = H(x, z), sx = (H(x + 20, z) - h) / 20, sz = (H(x, z + 20) - h) / 20;
       return 0.9 * st * (1 - U.smooth((Math.hypot(sx, sz) - 0.7) / 0.35)) * (1 - U.smooth((h - lineY + 60) / 140));
     };
+    // (a circuit with a site plan: near the lap its own woods are all there is; the wild ones begin 380 m out, or where the plan says, off its fields and roads)
+    const PO = tr.plan && F1.R3Site ? F1.R3Site.open(tr) : null, WF = tr.plan && tr.plan.wild != null ? tr.plan.wild : 380;
     const density = (x, z, dt) => {
       const rho = Math.hypot(x - bd.cx, z - bd.cz);
+      if (PO && rho < Ri + 600 && (dt < WF || PO(x, z))) return 0;
       if (DEM) { if (dt < 30 || taken(x, z)) return 0; const l = aG.get(Math.floor(x / AG) * 65536 + Math.floor(z / AG)); if (l && l.some(f => Math.hypot(f.x - x, f.y - z) < (f.r || 10) + 20)) return 0; return DEM.density(x, z); }
       if (rho >= Ri) { const m = mask ? mask(x, z) * (FO.cover || 1) : 0; return M9 && m < 0.9 ? Math.max(m, valley(x, z)) : m; }
       if (city || dt < 30) return 0;
@@ -10388,6 +10436,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const l = aG.get(Math.floor(x / AG) * 65536 + Math.floor(z / AG)); if (l && l.some(f => Math.hypot(f.x - x, f.y - z) < (f.r || 10) + 20)) return 0;
       if (taken(x, z)) return 0;
       if (M9) return valley(x, z) * U.smooth((dt - 30) / 60);
+      if (PO) return stands(x, z, 0.5) * U.smooth((dt - WF) / (WF * 1.1)) * (FO.inner == null ? 0.9 : FO.inner);
       return stands(x, z, 0.5) * U.smooth((dt - 30) / 60) * (FO.inner == null ? 0.9 : FO.inner);
     };
     // (the time each part takes, for the load report: root.userData.forest.tH / tD / tS)
@@ -11941,7 +11990,10 @@ void main() {
       if (apart) { G.__noWheelMerge = true; G.__noMid = true; }
       bodies.forEach(b => F1.R3Car.setLod(b, apart ? -1 - L : L, true));
       const hid = [];
-      scene.traverse(o => { if (!o.visible && o !== state.grass) { hid.push(o); o.visible = true; } });
+      // (never a light: a shader is built for the number of lights shown. The sun's shadow lights are hidden by night, and
+      // on a preset with fewer of them; shown here, every lit program was built for lights the race does not have, and all
+      // of them once more, one by one, on its first frames: ninety seconds of standing still on a cold night load)
+      scene.traverse(o => { if (!o.visible && !o.isLight && o !== state.grass) { hid.push(o); o.visible = true; } });
       try { fn(probeEnv); } finally {
         hid.forEach(o => { o.visible = false; });
         if (apart) { G.__noWheelMerge = nw; G.__noMid = nm; }
