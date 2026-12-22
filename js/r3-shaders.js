@@ -201,7 +201,7 @@
     '  c *= uGTint * uGHue.z; l = dot(c, LW); return mix(c, vec3(l), uGNight.y) * uGNight.x; }',
     'vec3 lawnGreen(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return lawnTune(mix(c * uLawnGrade.rgb, vec3(l) * vec3(0.98, 1.04, 0.80), uLawnGrade.w)); }',
     // straw for a green blade of this brightness: lighter, warm; browner and darker toward the core of a dead patch
-    'vec3 lawnStraw(vec3 g) { float t = smoothstep(0.14, 0.27, uSward.x); return dot(g, vec3(0.2126, 0.7152, 0.0722)) * uSward.y * (1.0 + 0.72 * t) * mix(mix(vec3(1.12, 1.0, 0.64), vec3(1.085, 1.0, 0.76), t), vec3(1.0), uGNight.y); }', // (at a dry circuit most of it is bleached: far paler than green turf, straw yellow and not brown, as Greenwich Park and Pleinfeld in the drought of 2022),
+    'vec3 lawnStraw(vec3 g) { float t = smoothstep(0.14, 0.27, uSward.x); return dot(g, vec3(0.2126, 0.7152, 0.0722)) * uSward.y * (1.0 + 0.45 * t) * mix(mix(vec3(1.12, 1.0, 0.64), vec3(1.085, 1.0, 0.76), t), vec3(1.0), uGNight.y); }', // (at a dry circuit most of it is bleached: far paler than green turf, straw yellow and not brown, as Greenwich Park and Pleinfeld in the drought of 2022),
     // Dead turf (lawnDeadK of what is not green): many colours at once, never one brown. Olive where it is going, yellow-tan,
     // grey-tan where it has stood dead a while, a dusty pink-brown where the thatch is worn thin, mixed within a few
     // centimetres. It is hardly lighter than the live grass beside it (measured at Barcelona: a tenth to a quarter)
@@ -252,9 +252,9 @@
     '  c *= mix(vec3(1.0), vec3(0.88, 0.99, 0.95), clamp(lawnClov * uGAlgA.z, 0.0, 1.0));',
     '  c *= 1.0 + F * (0.16 * (n20.b - 0.5) + 0.14 * (n7.b - 0.5) + 0.10 * (n2.b - 0.5) + 0.10 * (n1.b - 0.5) + 0.14 * (n03.b - 0.5) + 0.22 * (n01.b - 0.5));',
     // at a dry circuit the green itself is thirsty, olive and dull; anywhere, a damp hollow is darker and bluer
-    '  { float th = smoothstep(0.14, 0.27, uSward.x); c *= mix(vec3(1.0), vec3(1.50, 1.52, 1.22), th * (0.75 + 0.5 * n20.b)); dS += th * (0.08 + 0.58 * smoothstep(0.30, 0.68, n60.g * 0.40 + n20.g * 0.40 + n7.b * 0.20)); c *= mix(vec3(1.0), vec3(0.80, 0.93, 0.96), smoothstep(0.30, 0.90, wet)); }',
+    '  { float th = smoothstep(0.14, 0.27, uSward.x); c *= mix(vec3(1.0), vec3(1.50, 1.52, 1.22), th * (0.75 + 0.5 * n20.b)); dS += th * (0.02 + 0.52 * smoothstep(0.40, 0.72, n60.g * 0.40 + n20.g * 0.40 + n7.b * 0.20)) * mix(0.55, 1.15, smoothstep(5.0, 26.0, site.b * 63.75 + (n20.r - 0.5) * 10.0)); c *= mix(vec3(1.0), vec3(0.80, 0.93, 0.96), smoothstep(0.30, 0.90, wet)); }',
     // (rain runs off the tarmac onto the turf beside it: there, in some stretches, a dry venue's grass is still green)
-    '  { float th = smoothstep(0.14, 0.27, uSward.x), se = site.b * 63.75; dS *= 1.0 - 0.6 * th * (1.0 - smoothstep(1.0, 6.0, se + (n7.r - 0.5) * 5.0)) * smoothstep(0.47, 0.62, n20.a * 0.6 + n7.a * 0.4); }',
+    '  { float th = smoothstep(0.14, 0.27, uSward.x), se = site.b * 63.75; dS *= 1.0 - 0.7 * th * (1.0 - smoothstep(1.5, 9.0, se + (n7.r - 0.5) * 6.0)) * smoothstep(0.38, 0.56, n20.a * 0.6 + n7.a * 0.4); }',
     // yellowed stretches a few metres across, only in some areas and only where the venue is dry
     '  dS += 0.20 * smoothstep(0.16, 0.34, uSward.x) * uGAlgA.w * smoothstep(0.50, 0.80, n7.g * 0.5 + n2.a * 0.5) * smoothstep(0.45, 0.75, n60.a);',
     // a generated circuit's turf dries out on the rises and stays lush in the hollows, in stretches of fifty to two hundred metres
@@ -337,6 +337,32 @@
     '  vec3 fCol = r3Haze(uFogCol, fDir, uSunDir) + uSunCol * fSun * uFogSun;',
     '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fCol, clamp(fAmt, 0.0, 1.0));',
     '#endif'].join('\n');
+
+  // (light version: the same haze worked out at the corners and blended across, js/r3-shaders.js LITE. It turns slowly with
+  // distance and direction, and no triangle here is long enough to show it. A shader whose haze is its own, as the far
+  // forests', does not hold these lines and keeps it per pixel)
+  const FOG_MIX = FOG_FRAG.slice(FOG_FRAG.indexOf('  vec3 fRay'), FOG_FRAG.lastIndexOf('#endif')), EZ_HAZE = '(1.0 - exp(-distance(vFogWorld, cameraPosition) / uEzFog.x)) * uEzFog.y * (1.0 - 0.6 * pow(max(dot(normalize(vFogWorld - cameraPosition), uSunDir), 0.0), 4.0))';
+  function liteFog(sh) {
+    if (!sh.fragmentShader.includes(FOG_MIX) || !sh.vertexShader.includes(FOG_VERT)) return;
+    const ez = sh.fragmentShader.includes(EZ_HAZE), D = 'varying vec4 vLFog;\n' + (ez ? 'varying float vLHaze;\n' : '');
+    sh.fragmentShader = D + sh.fragmentShader.replace(FOG_MIX, '  gl_FragColor.rgb = mix(gl_FragColor.rgb, vLFog.rgb, vLFog.a);\n').replace(EZ_HAZE, 'vLHaze');
+    let v = sh.vertexShader, U1 = '';
+    for (const [t, n] of [['vec3', 'uFogCol'], ['vec3', 'uSunDir'], ['vec3', 'uSunCol'], ['float', 'uFogSun'], ['float', 'uFogDensity'], ['float', 'uFogFalloff']].concat(ez ? [['vec2', 'uEzFog']] : [])) if (!new RegExp('uniform[^;]*\\b' + n + '\\b').test(v)) U1 += 'uniform ' + t + ' ' + n + ';\n';
+    sh.vertexShader = D + U1 + (v.includes('r3Haze(') ? '' : FOG_GOLD) + v.replace(FOG_VERT, FOG_VERT + '\n  {\n' + FOG_MIX.replace('  gl_FragColor.rgb = mix(gl_FragColor.rgb, fCol, clamp(fAmt, 0.0, 1.0));', '  vLFog = vec4(fCol, clamp(fAmt, 0.0, 1.0));') + (ez ? '  vLHaze = ' + EZ_HAZE + ';\n' : '') + '  }');
+  }
+  // What is known not to be there while a race is on is not asked for in every pixel: no floodlights compiled in (setFlood),
+  // no tunnel on the circuit (setTun). The compiler then drops all of their light
+  function deadLights(sh) {
+    let f = sh.fragmentShader;
+    if (!FLOOD.on) { let k = 0; f = f.replace(/uniform float uFloodOn;/g, () => k++ ? '' : 'const float uFloodOn = 0.0;').replace('varying float vFloodM; varying float vFloodG;', 'const float vFloodM = 0.0, vFloodG = -1e4;'); }
+    if (!TUN.on) f = f.replace('varying float vTunK; varying float vRoofK;', 'const float vTunK = 0.0, vRoofK = 0.0;');
+    sh.fragmentShader = f;
+  }
+  // (the probe's texels are read at their one level: asked for with gradients of nothing, the read is a slow path on
+  // integrated graphics. The specular widening is one, ours, where the light version has it)
+  { const SC = THREE.ShaderChunk, a = 'texture2DGradEXT( envMap, uv, vec2( 0.0 ), vec2( 0.0 ) )', b = 'vec3 dxy = max( abs( dFdx( nonPerturbedNormal ) ), abs( dFdy( nonPerturbedNormal ) ) );';
+    SC.cube_uv_reflection_fragment = SC.cube_uv_reflection_fragment.replace(a, 'textureLod( envMap, uv, 0.0 )');
+    SC.lights_physical_fragment = SC.lights_physical_fragment.replace(b, '#if defined( R3_LITE ) && defined( USE_NORMALMAP )\nvec3 dxy = vec3( 0.0 );\n#else\n' + b + '\n#endif'); }
 
   function patchShader(sh, mac, ao, wk, opaque, cut) {
     Object.assign(sh.uniforms, U);
@@ -771,7 +797,8 @@
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
       patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh);
-      if (LITE.on) { const d = '#define R3_LITE\n'; sh.vertexShader = d + sh.vertexShader; sh.fragmentShader = d + sh.fragmentShader; } };
+      deadLights(sh);
+      if (LITE.on) { liteFog(sh); const d = '#define R3_LITE\n'; sh.vertexShader = d + sh.vertexShader; sh.fragmentShader = d + sh.fragmentShader; } };
     m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (LITE.on ? 'Z' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
@@ -1391,10 +1418,14 @@
         // how much ground one pixel covers here (m): far ahead a line is only a pixel or two across
         '  vec2 pFw = fwidth(pW); float pFp = max(pFw.x, pFw.y);',
         // fine pitting, thin in places, a little dirt: paint stays paint, it does not go patchy
+        '#ifdef R3_LITE',
+        '  float pN = wNoise(pW * 13.0); if (pFp < 0.025 && wNoise(pW * 47.0) * 0.6 + pN * 0.4 > 0.82) discard;',
+        '#else',
         '  float pN = wNoise(pW * 9.0) * 0.5 + wNoise(pW * 31.0) * 0.5;',
         // (the pits are a few centimetres: only cut where a pixel can hold one, or far ahead they
         // flickered as holes caught on one frame and missed on the next)
         '  if (pFp < 0.025 && wNoise(pW * 53.0) * 0.6 + wNoise(pW * 17.0) * 0.4 > 0.9 - 0.16 * wNoise(pW * 1.1 + 9.0)) discard;',
+        '#endif',
         '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14), smoothstep(0.62, 0.86, pN) * 0.4);',
         '  diffuseColor.rgb *= (1.0 - smoothstep(0.5, 0.9, wNoise(pW * 0.5 + 5.0)) * 0.14) * 0.9;',
         // a line thinner than a few pixels shows mostly its edges, and they crawl as the car moves:

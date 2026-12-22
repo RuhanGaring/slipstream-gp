@@ -1236,7 +1236,20 @@
   // cells, about its map's texel there, and the mid level in 3 cm ones. liteCar puts a car on them, or back
   const LITES = new WeakMap();
   const liteOf = (g, cell, o) => { let r = LITES.get(g); if (!r) { r = F1.R3Lod ? F1.R3Lod.cluster(g, cell, o) : g; LITES.set(g, r); } return r; };
-  function liteCar(root, on) { root.traverse(q => { const l = q.userData.lite; if (l) q.geometry = on ? l[1]() : l[0]; }); }
+  function liteCar(root, on) {
+    const L = []; root.traverse(q => { if (q.userData.lite) L.push(q); });
+    for (const q of L) {
+      const l = q.userData.lite; q.geometry = on ? l[1]() : l[0];
+      if (!l[2] || !F1.R3Lod) continue;
+      // (a car in the middle distance throws its shadow from a copy in 9 cm cells, drawn into the shadow map only)
+      if (on && !q.userData.sh) {
+        const g = liteOf(l[1](), 0.09, { nrm: false, uv: 0 }), h = q.userData.sh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }));
+        h.castShadow = true; h.receiveShadow = false; h.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) h.layers.enable(F1.R3Shadow.CAR_SH);
+        h.userData.shOnly = h.userData.noSplit = true; q.add(h);
+      }
+      if (q.userData.sh) q.userData.sh.visible = on; q.castShadow = !on;
+    }
+  }
   function shadowBody(MD) {
     if (MD.shBody) return MD.shBody;
     const by = new Map();
@@ -1512,7 +1525,7 @@
         const q = new THREE.Mesh(g, m);
         q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
         q.userData.shOnly = true; q.userData.noSplit = true;
-        q.userData.lite = [g, () => liteOf(g, 0.04, { nrm: false })];
+        q.userData.lite = [g, () => liteOf(g, 0.05, { nrm: false })];
         lodGroups[0].add(q); shBody.meshes.push(q);
         if (halo) shBody.halo.push(q);
       }
@@ -1613,7 +1626,7 @@
     farG.visible = false;
     root.add(farG);
     const midG = new THREE.Group();
-    for (const [G2, mat] of MD.midG) { const q = new THREE.Mesh(G2, mat); q.castShadow = !mat.transparent; q.userData.lite = mat.transparent ? null : [G2, () => liteOf(G2, 0.03, { uvName: 'aFaUv', keys: ['aFaRect'] })]; q.receiveShadow = true; midG.add(q); }
+    for (const [G2, mat] of MD.midG) { const q = new THREE.Mesh(G2, mat); q.castShadow = !mat.transparent; q.userData.lite = mat.transparent ? null : [G2, () => liteOf(G2, 0.03, { uvName: 'aFaUv', keys: ['aFaRect'] }), true]; q.receiveShadow = true; midG.add(q); }
     for (const p of mergedBody(MD, MD.lods[1])) if (p.m === MD.rear) { const q = meshOf(p.G, p.m); q.castShadow = false; midG.add(q); }
     for (const [m, G2] of wheelsLowGeo(MD)) if (isTyre(MD, m)) { const q = meshOf(G2, m); q.position.y = WL_Y; q.receiveShadow = true; midG.add(q); }
     midG.visible = false;

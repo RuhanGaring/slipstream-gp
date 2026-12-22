@@ -1190,7 +1190,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false });
     if (!renderer) return;
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
-    F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.25 : GFX.potato ? 0.3 : GFX.lite ? 0.4 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
+    F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.16 : GFX.potato ? 0.2 : GFX.lite ? 0.27 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
     F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }

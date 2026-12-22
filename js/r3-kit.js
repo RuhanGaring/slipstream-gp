@@ -308,17 +308,29 @@
   // every frame: the level of each chunk from the camera (lift: the scene's far-cull widening for a high camera)
   // (the low presets, K.lodK under 1: never the closest level, which is for a camera standing at a barrier; the second one
   // casts the shadow in its place, and the farthest is thinned further, js/r3-lod.js, in cells of a pixel or so at 60 m)
-  const thinG = new WeakMap();
+  const thinG = new WeakMap(), SHONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  // (kept by the shape's own positions, which all its chunks share; an instanced one gets its own instances back)
+  function lighter(g, cell, o) {
+    const k = g.attributes.position; let T = thinG.get(k); if (!T) thinG.set(k, T = {});
+    const t = T[cell] || (T[cell] = F1.R3Lod.cluster(g, cell, o));
+    if (!g.isInstancedBufferGeometry) return t;
+    return Object.assign(new THREE.InstancedBufferGeometry(), { index: t.index, attributes: Object.assign({}, t.attributes, instOf(g)), instanceCount: g.instanceCount, boundingBox: g.boundingBox, boundingSphere: g.boundingSphere });
+  }
   function liteChunks(list, on) {
     list.lite = on;
     for (const ch of list) {
       ch.cur = -2; for (const ls of ch.lods) for (const m of ls) m.visible = false;
-      if (ch.lods.length > 1) for (const m of ch.lods[1]) { if (on && m.userData.cast1) { m.castShadow = true; if (m.userData.dm) m.customDepthMaterial = m.userData.dm; } else m.castShadow = false; }
+      if (ch.lods.length > 1) for (const m of ch.lods[1]) {
+        // (its shadow comes from a copy in 14 cm cells, about the shadow map's texel, that is drawn into the shadow map only)
+        if (on && m.userData.cast1 && !m.userData.sh && F1.R3Lod && !m.isInstancedMesh) {
+          const g = m.geometry, t = lighter(g, 0.14, { nrm: false, uv: 0 }), q = new THREE.Mesh(t, SHONLY); q.userData.shOnly = q.userData.noSplit = true;
+          if (m.userData.dm) q.customDepthMaterial = m.userData.dm; q.castShadow = true; q.matrixAutoUpdate = false; if (F1.R3Shadow) q.layers.set(F1.R3Shadow.SHADOW_ONLY); m.add(q); m.userData.sh = q;
+        }
+        if (m.userData.sh) m.userData.sh.visible = on; else if (m.userData.cast1) m.castShadow = on;
+      }
       if (ch.lods.length > 2 && F1.R3Lod) for (const m of ch.lods[2]) {
         if (!m.userData.g0) m.userData.g0 = m.geometry;
-        const g = m.userData.g0; let t = g;
-        if (on) { const k = g.attributes.position; t = thinG.get(k); if (!t) { t = F1.R3Lod.cluster(g, 0.12, { uv: 0.25 }); thinG.set(k, t); } if (g.isInstancedBufferGeometry) t = Object.assign(new THREE.InstancedBufferGeometry(), { index: t.index, attributes: Object.assign({}, t.attributes, instOf(g)), instanceCount: g.instanceCount, boundingBox: g.boundingBox, boundingSphere: g.boundingSphere }); }
-        m.geometry = t;
+        m.geometry = on ? lighter(m.userData.g0, 0.12, { uv: 0.25 }) : m.userData.g0;
       }
     }
   }

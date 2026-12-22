@@ -31,16 +31,19 @@
     champ: null, paused: false, hudOn: true,
   };
   // graphics presets for the 3D renderer (see Settings > Graphics)
+  // (a computer starts the low presets at the screen's own resolution and the dynamic resolution below takes off only what
+  // its graphics cannot hold; a phone starts them lower: owner 2026-12-22)
+  const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   const GFX_PRESETS = Game.GFX_PRESETS = {
     // low targets integrated GPUs (Intel UHD 620 class): no post stack, one shadow slice, no
     // grass cards, a 1x pixel ratio cap and earlier car LOD (lite)
-    // potato: for when low is still too slow. No shadows, half resolution, and at boot no canvas
+    // potato: for when low is still too slow. No shadows (half resolution on a phone), and at boot no canvas
     // MSAA and a plain depth buffer (see POT in js/render3d.js), so switching to or from it reloads
     // rock: the slowest phones. Potato plus a lower resolution, sparse scenery, a near far plane
     // and simplified cars (each distant car one draw call)
-    rock: { potato: true, rock: true, lite: true, post: false, taa: false, fxaa: false, scale: 0.4, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'minimal' },
-    potato: { potato: true, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: 0.5, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'sparse' },
-    low: { potato: false, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: 0.7, msaa: 0, shadows: 'low', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'reduced' },
+    rock: { potato: true, rock: true, lite: true, post: false, taa: false, fxaa: false, scale: COARSE ? 0.4 : 0.7, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'minimal' },
+    potato: { potato: true, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: COARSE ? 0.5 : 1, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'sparse' },
+    low: { potato: false, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: COARSE ? 0.7 : 1, msaa: 0, shadows: 'low', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'reduced' },
     medium: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'medium', ssao: false, bloom: true, shafts: false, motion: false, lens: true, scenery: 'full' },
     high: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
     ultra: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 4, shadows: 'ultra', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
@@ -83,7 +86,6 @@
   for (const k in GFX_PRESETS) Object.assign(GFX_PRESETS[k], ADV, ADV_P[k]);
   Game.GFX_ADV = ADV;
   // phones and tablets start on the potato preset (a desktop starts on high); the slowest can go to rock
-  const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   if (!Game.settings.gfx && COARSE) Game.settings.gfx = Object.assign({ preset: 'potato', tone: 'aces', ev: 0 }, GFX_PRESETS.potato);
   // a first start on a computer: built-in graphics begin on Low, not High (the automatic step-down
   // would get there, but only after a bad first minute)
@@ -130,6 +132,8 @@
   // (the far model is far lighter since 2026-11-24 and meant for further off; the mid one is now lighter than the far one was)
   if (Game.settings.gfx.lodV === 1) { const g = Game.settings.gfx; if (g.carFar === 40) g.carFar = 60; else if (g.carFar === 9) g.carFar = 30; g.lodV = 2; }
       if (Game.settings.gfx.toneV !== 2) { Game.settings.gfx.tone = 'aces'; Game.settings.gfx.toneV = 2; }
+  // (the low presets' resolution went up to the screen's own on 2026-12-22: a save still on the old number moves once)
+  if (!Game.settings.gfx.def1222) { const g = Game.settings.gfx, old = { low: 0.7, potato: 0.5, rock: 0.4 }[g.preset]; if (old && Math.abs(g.scale - old) < 1e-3) g.scale = GFX_PRESETS[g.preset].scale; g.def1222 = true; }
   // settings saved before the lite flag existed
   Game.settings.gfx.potato = Game.settings.gfx.preset === 'potato' || Game.settings.gfx.preset === 'rock';
   Game.settings.gfx.rock = Game.settings.gfx.preset === 'rock';
