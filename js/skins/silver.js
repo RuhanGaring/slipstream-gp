@@ -40,15 +40,16 @@
     glow(g, 0, h * 0.5, h * 0.9, 0.5, 1.1, 'rgba(180,190,199,.42)', 'rgba(180,190,199,0)');           // the room falls off to its sides
     glow(g, w, h * 0.42, h * 0.9, 0.4, 1.1, 'rgba(180,190,199,.5)', 'rgba(180,190,199,0)');
     // ruled on the wall at two corners, on the same angle as everything
-    const rule = (x0, x1, y0, y1, a, b) => {
-      g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
-      g.strokeStyle = grad(g, x0, 0, x1, 0, [[0, `rgba(60,72,84,${a})`], [1, `rgba(60,72,84,${b})`]]); g.lineWidth = Math.max(1, h / 1080);
-      g.beginPath(); const st = h / 108, H = y1 - y0;
-      for (let x = x0 - H * TAN; x < x1 + st; x += st) { g.moveTo(x, y1); g.lineTo(x + H * TAN, y0); }
-      g.stroke(); g.restore();
+    const rule = (x0, y0, bw, bh, dx, dy, a) => { // (strongest in its corner, gone before it ends)
+      const c = mk(bw, bh), z = c.getContext('2d'), st = h / 108;
+      z.strokeStyle = `rgba(60,72,84,${a})`; z.lineWidth = Math.max(1, h / 1080); z.beginPath();
+      for (let x = -bh * TAN; x < bw + st; x += st) { z.moveTo(x, bh); z.lineTo(x + bh * TAN, 0); }
+      z.stroke(); z.globalCompositeOperation = 'destination-in';
+      z.translate(dx * bw, dy * bh); z.scale(bw, bh); const r = z.createRadialGradient(0, 0, 0.15, 0, 0, 1); r.addColorStop(0, '#000'); r.addColorStop(1, 'rgba(0,0,0,0)'); z.fillStyle = r; z.fillRect(-1, -1, 2, 2);
+      g.drawImage(c, x0, y0);
     };
-    rule(w - h * 0.42, w, 0, h * 0.3, 0, 0.17);
-    rule(0, h * 0.34, h * 0.8, h, 0.13, 0);
+    rule(w - h * 0.5, 0, h * 0.5, h * 0.42, 1, 0, 0.2);
+    rule(0, h * 0.7, h * 0.44, h * 0.3, 0, 1, 0.16);
   }
   // The panel. x: its left foot, wd: its width, both pixels. s: 0 to 1, how far it is let into the light
   function panel(g, w, h, x, wd) {
@@ -143,7 +144,7 @@
     if (!on) return;
     const F = F1.Game.flow || {}, k = B.name === 'team' ? (F.teamFocus == null ? F.team || 0 : F.teamFocus) : B.name === 'driver' ? F.team || 0 : myTeam();
     const src = car(k, B.name === 'driver' ? 'front' : 'front34');
-    if (B.src !== src) { B.src = src; B.img.src = src; }
+    if (B.src !== src) { B.src = src; const im = B.img; im.classList.remove('in'); im.src = src; im.decode().catch(() => {}).then(() => { if (B.src === src) im.classList.add('in'); }); }
     B.img.dataset.at = B.name;
   }
   const bg = {
@@ -249,7 +250,7 @@
     teamcard(el, d) {
       const t = d.team;
       el.innerHTML = `<div class="tm-name">${t.name.split(' ').map(w => `<span>${w}</span>`).join(' ')}</div>
-        <dl class="facts"><div><dt>Rating</dt><dd>${t.rating}</dd></div><div><dt>Power unit</dt><dd>${t.engine}</dd></div></dl>
+        <dl class="facts"><div><dt>Rating</dt><dd>${t.rating}</dd></div><div><dt>Engine</dt><dd>${t.engine}</dd></div></dl>
         <div class="tm-m">${$(el, '.tc-mtr').innerHTML}</div>
         <div class="tm-d">${t.drivers.map(q => `<div><b>${q[3]}</b><span>${q[0]} <strong>${q[1]}</strong></span></div>`).join('')}</div>`;
       el.className = 'tm-card';
@@ -399,7 +400,7 @@
       const el = scr.el, strip = h('div', 'strip cars');
       scr.items.forEach((it, k) => {
         const t = F1.Data.TEAMS[k];
-        it.el.className = 'plate'; it.el.innerHTML = `<i><img src="${car(k, 'side')}" alt=""></i><span>${t.name}</span>`;
+        it.el.className = 'plate'; it.el.innerHTML = `<i><img src="${car(k, 'side')}" alt=""></i><span>${t.name.split(' ')[0]}</span>`; it.el.title = t.name;
         strip.appendChild(it.el);
       });
       $(el, '.wk-body').remove(); el.appendChild(strip);
@@ -598,7 +599,7 @@
       R = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'rw', '<b class="n"></b><i class="c"></i><b class="d"></b><span class="g"></span><em class="t"></em>'); E.tower.appendChild(r); return { el: r, c: r.children, key: '' }; });
       S.text(E.k.unit, m.units); E.msgs.textContent = '';
       E.hints.innerHTML = m.hints.map(([k, w]) => `<div><span class="key">${k}</span><span>${w[0].toUpperCase() + w.slice(1)}</span></div>`).join('');
-      S.cls(E.box, [m.tt ? 'tt' : '', m.sim ? 'sim' : 'arcade', m.touch ? 'touch' : '', m.soc == null ? 'no-ers' : ''].filter(Boolean).join(' '));
+      S.cls(E.box, [m.tt ? 'tt' : '', m.sim ? 'sim' : 'arcade', m.touch ? 'touch' : ''].filter(Boolean).join(' '));
       E.pos = 0;
     },
     update(m) {
@@ -621,6 +622,7 @@
         style(E.thr, 'transform', `scaleY(${m.thr.toFixed(2)})`); style(E.brk, 'transform', `scaleY(${m.brk.toFixed(2)})`);
         if (m.soc != null) style(E.erb, 'transform', `scaleX(${m.soc.toFixed(3)})`);
       }
+      on(E.box, 'no-ers', m.soc == null);
       if (m.soc != null) {
         text(k.ers, Math.round(m.soc * 100) + '%');
         text(k.ersw, m.harvLimit ? 'Harvest limit' : m.ersMode === 1 ? 'Hotlap' : m.ersMode === 2 ? 'Charge' : 'Battery');
@@ -697,8 +699,8 @@
     showroom: name => SHOW[name] || null,
     // everything the game draws with light lines gets ink here: the ground is light
     draw: {
-      trackmap: { edge: 'rgba(255,255,255,.9)', s1: INK, s2: '#59626b', s3: '#8a949d', mono: INK, overtake: '#0a7a3b', start: RED, num: INK, font: "600 15px 'Barlow Semi Condensed', sans-serif" },
-      thumb: { line: INK, start: RED },
+      trackmap: { edge: null, s1: INK, s2: '#59626b', s3: '#8a949d', mono: '#fff', overtake: '#0a7a3b', start: RED, num: INK, font: "600 15px 'Barlow Semi Condensed', sans-serif" },
+      thumb: { line: '#fff', start: '#ff4b55' },
       minimap: { edge: 'rgba(21,24,28,.72)', edgeW: 7, line: '#fff', lineW: 3, start: '#ff4b55', startL: 11, me: '#fff', meEdge: RED, meR: 6, meW: 4, carR: 3.6, carW: 1.4, carEdge: '#fff' },
       loadmap: { sectors: ['#15181c', '#59626b', '#8a949d'], overtake: '#0a7a3b', overtakeFill: 'rgba(10,122,59,.16)', pit: '#59626b', ground: '#dfe4e8', grid: '60,72,84', ink: INK, dim: '#414951', key: INK, road: '#23272d', edge: '#fff', arrow: '#fff', shadow: 'rgba(40,52,62,.22)', panel: 'rgba(35,39,45,.96)', panelTop: RED },
     },
