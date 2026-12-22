@@ -98,6 +98,8 @@
       const cmp = compact();
       const [rx, ry, rw, rh] = K.area ? K.area(W, H, cmp) : cmp ? [W * 0.04, H * 0.44, W * 0.92, H * 0.36] : [W * 0.34, H * 0.13, W * 0.63, H * 0.6];
       const cx = rx + rw / 2, cy = ry + rh / 2;
+      // (a skin's words grow with the screen, from 12 px up; the game's own look keeps the sizes it was drawn with)
+      const TX = K === LOOK ? 1 : K.text || (cmp ? 1.1 : Math.max(1.2, Math.min(W / 1600, H / 900)));
       const intro = smooth(t / 1.4), yaw = P.yaw0 + 0.3 * Math.sin(t * 0.22) + (1 - intro) * 0.9;
       const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
       const needX = P.aX * 0.955 + P.bY * 0.3, needY = (P.bY * 0.955 + P.aX * 0.3) * SINP + P.dz * P.ex * COSP * 0.5 + 40;
@@ -166,15 +168,16 @@
       }
       const placed = [];
       const tag = (x, y, text, col, o = {}) => {
-        ctx.font = `800 ${o.size || 11}px ${FONT}`; ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle';
-        const w = ctx.measureText(text).width + 12, h = (o.size || 11) + 8, bx = (o.align === 'left' ? x : o.align === 'right' ? x - w : x - w / 2);
+        const fs = (K === LOOK ? o.size || 11 : 11) * TX;
+        ctx.font = `800 ${fs}px ${FONT}`; ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle';
+        const w = ctx.measureText(text).width + 12 * TX, h = fs + 8 * TX, bx = (o.align === 'left' ? x : o.align === 'right' ? x - w : x - w / 2);
         // (a label that would sit on another moves up or down beside it)
         const hit = yy => placed.some(r => bx < r[0] + r[2] && bx + w > r[0] && yy - h / 2 < r[1] + r[3] && yy + h / 2 > r[1]);
         for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { if (!hit(y + d * (h + 2))) { y += d * (h + 2); break; } }
         placed.push([bx, y - h / 2, w, h]);
         ctx.fillStyle = o.bg || K.label; ctx.fillRect(bx, y - h / 2, w, h);
         if (col) { ctx.fillStyle = col; ctx.fillRect(bx, y - h / 2, 3, h); }
-        ctx.fillStyle = o.fg || K.ink; ctx.textAlign = 'left'; ctx.fillText(text, bx + 8, y + 0.5);
+        ctx.fillStyle = o.fg || K.ink; ctx.textAlign = 'left'; ctx.fillText(text, bx + 8 * TX - 2 * (TX - 1), y + 0.5);
       };
       // the start line, a checkered bar across the road, and the sector splits
       const bar = (i, col, lwK) => {
@@ -183,13 +186,13 @@
         return [(tmp[0] + g0[0]) / 2, (tmp[1] + g0[1]) / 2];
       };
       const labels = [];
-      if (upto > 2) { const p = bar(0, K.ink, 5); labels.push([p[0], p[1] - 16, 'START / FINISH', K.ink, 0]); }
-      if (tr.sectors) for (let q = 1; q < 3; q++) { const k = Math.round(tr.sectors[q] / tr.ds / P.step); if (k < upto) { const i = Math.round(tr.sectors[q] / tr.ds) % N, p = bar(i, SEC[q], 3.5); labels.push([p[0], p[1] - 14, 'S' + q + ' / S' + (q + 1), SEC[q], 0]); } }
+      if (upto > 2) { const p = bar(0, K.ink, 5); labels.push([p[0], p[1] - 16 * TX, 'START / FINISH', K.ink, 0]); }
+      if (tr.sectors) for (let q = 1; q < 3; q++) { const k = Math.round(tr.sectors[q] / tr.ds / P.step); if (k < upto) { const i = Math.round(tr.sectors[q] / tr.ds) % N, p = bar(i, SEC[q], 3.5); labels.push([p[0], p[1] - 14 * TX, 'S' + q + ' / S' + (q + 1), SEC[q], 0]); } }
       // pit entry and exit
       if (P.pit.length && tr.pit) {
         const k0 = P.pit[0], k1 = P.pit[P.pit.length - 1];
-        if (k0 < upto) { const i = P.idx[k0] % N; proj(tr.x[i] + tr.nx[i] * tr.pit.off[i], tr.y[i] + tr.ny[i] * tr.pit.off[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 15, 'PIT IN', PIT, 1]); }
-        if (k1 < upto) { const i = P.idx[k1] % N; proj(tr.x[i] + tr.nx[i] * tr.pit.off[i], tr.y[i] + tr.ny[i] * tr.pit.off[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 15, 'PIT OUT', PIT, 1]); }
+        if (k0 < upto) { const i = P.idx[k0] % N; proj(tr.x[i] + tr.nx[i] * tr.pit.off[i], tr.y[i] + tr.ny[i] * tr.pit.off[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 15 * TX, 'PIT IN', PIT, 1]); }
+        if (k1 < upto) { const i = P.idx[k1] % N; proj(tr.x[i] + tr.nx[i] * tr.pit.off[i], tr.y[i] + tr.ny[i] * tr.pit.off[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 15 * TX, 'PIT OUT', PIT, 1]); }
       }
       // overtake zones, named at their middle
       (tr.drs || []).forEach((z, n) => {
@@ -198,12 +201,12 @@
       });
       // highest and lowest ground
       if (P.dz > 4 && rev > 0.9) {
-        for (const [i, text] of [[P.hiPt, 'HIGH +' + Math.round(P.z1 - P.z0) + ' M'], [P.loPt, 'LOW']]) { proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] - (i === P.hiPt ? 18 : -18), text, K.note, 0, 10]); }
+        for (const [i, text] of [[P.hiPt, 'HIGH +' + Math.round(P.z1 - P.z0) + ' M'], [P.loPt, 'LOW']]) { proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] - (i === P.hiPt ? 18 : -18) * TX, text, K.note, 0, 10]); }
       }
       // quickest and slowest
       if (P.top && rev > 0.95) {
-        proj(tr.x[P.top.i], tr.y[P.top.i], tr.z[P.top.i], tmp, 0); labels.push([tmp[0], tmp[1] - 22, 'TOP SPEED ' + Math.round(P.top.v) + ' KM/H', K.ink, 0, 10]);
-        if (P.slow) { const i = P.slow.c.i; proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 24, 'SLOWEST T' + P.slow.c.n + '  ' + Math.round(P.slow.v) + ' KM/H', K.slow, 0, 10]); }
+        proj(tr.x[P.top.i], tr.y[P.top.i], tr.z[P.top.i], tmp, 0); labels.push([tmp[0], tmp[1] - 22 * TX, 'TOP SPEED ' + Math.round(P.top.v) + ' KM/H', K.ink, 0, 10]);
+        if (P.slow) { const i = P.slow.c.i; proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 24 * TX, 'SLOWEST T' + P.slow.c.n + '  ' + Math.round(P.slow.v) + ' KM/H', K.slow, 0, 10]); }
       }
       // corner badges
       for (const c of P.corners) {
@@ -211,8 +214,8 @@
         const i = c.i, off = tr.hw * 3.2 * c.side;
         proj(tr.x[i], tr.y[i], tr.z[i], g0, 0); proj(tr.x[i] + tr.nx[i] * off, tr.y[i] + tr.ny[i] * off, tr.z[i], tmp, 0);
         ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(tmp[0], tmp[1]); ctx.strokeStyle = K.leader; ctx.lineWidth = 1; ctx.stroke();
-        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 8.5, 0, 6.2832); ctx.fillStyle = K.badge; ctx.fill(); ctx.strokeStyle = K.ink; ctx.lineWidth = 1.4; ctx.stroke();
-        ctx.fillStyle = K.ink; ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(c.n), tmp[0], tmp[1] + 0.5);
+        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 8.5 * TX, 0, 6.2832); ctx.fillStyle = K.badge; ctx.fill(); ctx.strokeStyle = K.ink; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = K.ink; ctx.font = `800 ${10 * TX}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(c.n), tmp[0], tmp[1] + 0.5); if (K !== LOOK) placed.push([tmp[0] - 8.5 * TX, tmp[1] - 8.5 * TX, 17 * TX, 17 * TX]);
       }
       // a marker runs the lap on the speed plan, fast down the straights and slow in the bends
       if (rev >= 1 && P.tcum) {
@@ -234,10 +237,10 @@
       ctx.globalAlpha = 1;
       // the key and the data strip
       const keyY = cmp ? H * 0.405 : H * 0.095;
-      ctx.font = `700 11px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      ctx.font = `700 ${11 * TX}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       let kx = rx;
       if (K.showKey) for (const [txt, col] of [['SECTOR 1', SEC[0]], ['SECTOR 2', SEC[1]], ['SECTOR 3', SEC[2]], ['OVERTAKE ZONE', DRS], ['PIT LANE', PIT]]) {
-        ctx.fillStyle = col; ctx.fillRect(kx, keyY - 2, 14, 4); ctx.fillStyle = K.key; ctx.fillText(txt, kx + 20, keyY + 0.5); kx += 20 + ctx.measureText(txt).width + 18;
+        ctx.fillStyle = col; ctx.fillRect(kx, keyY - 2 * TX, 14 * TX, 4 * TX); ctx.fillStyle = K.key; ctx.fillText(txt, kx + 20 * TX, keyY + 0.5); kx += 38 * TX + ctx.measureText(txt).width;
       }
       if (!cmp && K.showStrip) {
         const secL = tr.sectors ? [tr.sectors[1], tr.sectors[2] - tr.sectors[1], tr.L - tr.sectors[2]] : null;
@@ -250,10 +253,10 @@
         ctx.globalAlpha = smooth((t - 1.6) / 0.8);
         items.forEach(([k, v], n) => {
           const x = sx0 + n * bw;
-          ctx.fillStyle = K.panel; ctx.fillRect(x, sy - 28, bw - 3, 50);
-          ctx.fillStyle = K.panelTop; ctx.fillRect(x, sy - 28, bw - 3, 2);
-          ctx.fillStyle = K.dim; ctx.font = `700 9px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(k, x + 9, sy - 13);
-          ctx.fillStyle = K.ink; ctx.font = `800 ${n === items.length - 1 ? 13 : 16}px ${FONT}`; ctx.fillText(v, x + 9, sy + 6);
+          ctx.fillStyle = K.panel; ctx.fillRect(x, sy - 28 * TX, bw - 3, 50 * TX);
+          ctx.fillStyle = K.panelTop; ctx.fillRect(x, sy - 28 * TX, bw - 3, 2);
+          ctx.fillStyle = K.dim; ctx.font = `700 ${TX > 1 ? 10 * TX : 9}px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(k, x + 9 * TX, sy - 13 * TX);
+          ctx.fillStyle = K.ink; ctx.font = `800 ${(n === items.length - 1 ? 13 : 16) * TX}px ${FONT}`; ctx.fillText(v, x + 9 * TX, sy + 6 * TX);
         });
         ctx.globalAlpha = 1;
       }
