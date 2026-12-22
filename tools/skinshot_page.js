@@ -201,16 +201,22 @@
     flashback: r => { run(0.05); $('fb').classList.add('on'); document.body.classList.add('rewinding'); $('fb').querySelector('i').style.transform = 'scaleX(.4)'; $('fb').querySelector('b').textContent = '-6.4 S'; },
     timetrial: r => { r.mode = 'tt'; F1.HUD.setup(r, F1.Game.settings); run(-0.31); },
     manual: r => { r.player.assist.autoGear = false; F1.HUD.setup(r, F1.Game.settings); run(-0.31); },
+    // the first seconds of a race: new tyres (100 of 100), no times yet, everybody close together
+    start: r => { const p = r.player; r.cars.forEach((c, k) => { c.lap = 1; c.interval = k ? 0.1 : 0; c.lastLap = null; c.bestLap = null; c.lapsDown = 0; c.inPit = false; }); r.fastest = null; Object.assign(p, { lap: 1, bestSecs: [], secCls: null, penalty: 0, warnings: 0, fuel: 31.1, lapStart: r.time - 1.229, speed: 9.2, gear: 1, rpm: 9200, soc: 0.85 }); p.wheels.forEach(w => { w.wear = 0; w.temp = 71; }); F1.HUD.setup(r, F1.Game.settings); run(null); },
+    // the largest figures a race can show: is there room for them
+    most: r => { const p = r.player, o = r.order.filter(c => c !== p); o.push(p); r.order = o; r.laps = 78; o.forEach((c, k) => { c.pos = k + 1; c.lap = 78; c.interval = k ? 100.8 + k : 0; c.gapLeader = k * 101.3; c.lapsDown = k > 15 ? 12 : 0; c.lastLap = 754.218; c.bestLap = 754.218; }); Object.assign(p, { lap: 78, lapsDown: 0, bestSecs: [226.41, 230.022, 225.904], penalty: 35, warnings: 3, pitStops: 11, fuel: 110, lapStart: r.time - 1754.217, speed: 97.8, gear: 8, rpm: 13500, soc: 1 }); p.wheels.forEach(w => { w.wear = 0; w.temp = 141; }); F1.HUD.setup(r, F1.Game.settings); run(118.412); },
   };
   let kept = null;
-  const KEYS = ['speed', 'gear', 'rpm', 'throttleOut', 'soc', 'deploy', 'harvest', 'ersMode', 'aeroX', 'drsAvail', 'drsOpen', 'limiter', 'lastLap', 'bestLap', 'secCls', 'wingDmg'];
+  const KEYS = ['speed', 'gear', 'rpm', 'throttleOut', 'soc', 'deploy', 'harvest', 'ersMode', 'aeroX', 'drsAvail', 'drsOpen', 'limiter', 'lastLap', 'bestLap', 'secCls', 'wingDmg', 'bestSecs', 'penalty', 'warnings', 'pitStops', 'fuel', 'lapStart'];
+  const CAR = ['pos', 'lap', 'interval', 'gapLeader', 'lapsDown', 'lastLap', 'bestLap', 'inPit'];
   T.hud = async name => {
     const r = await hudOpen(), p = r.player;
-    if (!kept) kept = { p: Object.fromEntries(KEYS.map(k => [k, p[k]])), w: p.wheels.map(w => [w.temp, w.wear, w.blister]), pos: r.cars.map(c => [c.x, c.y, c.speed, c.dist, c.loc.s]), start: r.startTime, sc: r.sc, off: p.dm ? JSON.stringify([p.dm.p, p.dm.off, p.dm.puncture]) : null };
+    if (!kept) kept = { p: Object.fromEntries(KEYS.map(k => [k, p[k]])), w: p.wheels.map(w => [w.temp, w.wear, w.blister]), pos: r.cars.map(c => [c.x, c.y, c.speed, c.dist, c.loc.s]), start: r.startTime, sc: r.sc, order: r.order, laps: r.laps, fastest: r.fastest, car: r.cars.map(c => Object.fromEntries(CAR.map(k => [k, c[k]]))), off: p.dm ? JSON.stringify([p.dm.p, p.dm.off, p.dm.puncture]) : null };
     // back to the middle of an ordinary race
     Object.assign(p, kept.p); p.ctl.throttle = 1; p.ctl.brake = 0; p.brain.pit = null; p.assist.autoGear = true;
     p.wheels.forEach((w, k) => { [w.temp, w.wear, w.blister] = kept.w[k]; });
     r.cars.forEach((c, k) => { [c.x, c.y, c.speed, c.dist, c.loc.s] = kept.pos[k]; });
+    r.cars.forEach((c, k) => Object.assign(c, kept.car[k])); Object.assign(r, { order: kept.order, laps: kept.laps, fastest: kept.fastest });
     if (kept.off) { const [a, b, c] = JSON.parse(kept.off); p.dm.p = a; p.dm.off = b; p.dm.puncture = c; }
     Object.assign(r, { phase: 'race', green: true, lightsOn: 0, startTime: kept.start, sc: kept.sc, mode: 'sim' });
     F1.Game.pitMenu = false; $('pitpanel').classList.remove('show'); $('msteer').classList.remove('show'); $('hint').classList.remove('on'); $('fb').classList.remove('on'); document.body.classList.remove('rewinding'); G.__game.Game.mouse.on = false;

@@ -1070,6 +1070,7 @@
       text(e.cur, U.fmtTime(m.time.cur));
       text(e.last, m.time.last ? U.fmtTime(m.time.last) : 'No time'); text(e.best, m.time.best ? U.fmtTime(m.time.best) : 'No time');
       text(e.delta, m.time.delta == null ? '' : U.fmtGap(m.time.delta)); if (m.time.delta != null) cls(e.delta, m.time.delta > 0 ? 'up' : 'down');
+      on(e.cur.parentNode, 'long', m.time.cur >= 600 || Math.abs(m.time.delta || 0) >= 100);
       for (let k = 0; k < 3; k++) cls(e.sec[k], m.sectors[k] || '');
       on(e.lamps, 'on', m.lights.show); if (m.lights.show) for (let k = 0; k < 5; k++) on(e.lamp[k], 'on', k < m.lights.on);
       style(e.sl, 'opacity', m.spot.l.toFixed(2)); style(e.sr, 'opacity', m.spot.r.toFixed(2));
@@ -1112,7 +1113,7 @@
   const REVW = 520;
   // a phone has one place for the small map, a message and the lamps: the map waits. (A class: :has() here would be looked at again at every figure written)
   let hintEl = null;
-  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); HS().on(box, 'busy', !!(e.msgs.firstChild || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on'))); }
+  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); HS().on(box, 'busy', !!(e.msgs.firstChild || e.flag.classList.contains('on') || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on'))); }
   function size() {
     if (!e) return;
     R = rem() / 10; lastRev = '';

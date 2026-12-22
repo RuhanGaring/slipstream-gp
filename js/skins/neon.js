@@ -548,7 +548,9 @@
   const time = t => (t ? U().fmtTime(t) : null);
   const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
   // the game writes its race messages like a display: 'A > B  /  C' is read here as a sentence
-  const tidy = s => nice(s).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
+  // (a driver's three letters stay capitals)
+  const codes = () => { let c = codes.c; if (!c) { c = codes.c = new Set(); for (const t of F1.Data.TEAMS) for (const d of t.drivers) c.add(d[2]); } return c; };
+  const tidy = s => (plain(s).match(/\b[A-Z]{3}\b/g) || []).filter(x => codes().has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), nice(s)).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
   const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // figures: [value, unit, what it is, class]
   const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
@@ -1354,7 +1356,7 @@
       if (m.fast) { gauges(m); const n = Math.round(m.rpm / 50) * 50; if (n !== N.rpm) { N.rpm = n; text(t.rpm, n < 1000 ? '' + n : (n / 1000 | 0) + ',' + ('' + (1000 + n % 1000)).slice(1)); } }
       if (m.slow) {
         text(t.lap, 'Lap ' + m.lap); text(t.laps, m.tt ? '' : '/' + m.laps);
-        text(t.pos, m.tt ? m.lap : m.pos); text(t.cars, m.tt ? 'Lap' : '/' + m.cars);
+        text(t.pos, m.tt ? m.lap : m.pos); text(t.cars, m.tt ? 'Lap' : '/' + m.cars); on(t.pos, 'dig2', (m.tt ? m.lap : m.pos) > 9);
         text(t.last, m.time.last ? Ux.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? Ux.fmtTime(m.time.best) : '-');
         text(t.short, m.tower.full ? 'Full' : ''); on(e.box, 'busy', !!(m.penalty || m.warnings) + !!m.damage.any + !!(m.sim && m.pitOpen) > 1);
         // flags stand at the top, and colour the tower's head
@@ -1370,7 +1372,7 @@
         on(e.hints, 'on', m.hintsOn && !m.touch);
         if (m.sim) {
           const y = m.tyre; html(t.tyre, `<i style="--c:${TY[y.id]}">${y.id}</i>${TNAME[y.id] || y.name}`); text(t.tlaps, y.laps + (y.laps === 1 ? ' lap' : ' laps')); text(t.ttemp, y.note ? nice(y.note) : Math.round(y.temp) + '°C'); on(t.ttemp, 'hot', y.note);
-          text(t.fuel, m.fuel.toFixed(1) + ' kg fuel'); for (const x of e.parts) { const v = m.damage.parts[x.dataset.p] || 0; const c = v > 0.6 ? 'd2' : v > 0.1 ? 'd1' : ''; if (x._c !== c) { x._c = c; x.setAttribute('class', c); } }
+          text(t.fuel, m.fuel.toFixed(m.fuel < 99.95 ? 1 : 0) + ' kg fuel'); for (const x of e.parts) { const v = m.damage.parts[x.dataset.p] || 0; const c = v > 0.6 ? 'd2' : v > 0.1 ? 'd1' : ''; if (x._c !== c) { x._c = c; x.setAttribute('class', c); } }
           y.wheels.forEach((w, k) => { const o = e.wheel[k], key = w.off ? 'off' : w.puncture ? 'puncture' : Math.round((1 - w.wear) * 100) + '|' + w.state; if (o.k === key) return; o.k = key; const left = Math.max(0, Math.round((1 - w.wear) * 100)); o.v.textContent = w.off ? 'Lost' : w.puncture ? 'Flat' : left; o.u.style.transform = `scaleY(${w.off || w.puncture ? 0 : left / 100})`; o.e.className = `w${k} ` + (w.off || w.puncture ? 'gone' : 't' + w.state + (left < 35 ? ' worn' : '')); });
           html(t.dmg, m.damage.any ? m.damage.list.slice(0, 2).map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any);
           on(e.tyres, 'both', m.damage.any && m.pitOpen); html(t.open, m.pitOpen ? `Pit window open<span>Fit ${(TNAME[m.pitTyre] || '').toLowerCase()}</span>` : ''); on(t.open, 'on', m.pitOpen);

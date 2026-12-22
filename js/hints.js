@@ -81,7 +81,13 @@
       return;
     }
   }
+  // the picture stands still while the graphics build shaders (another hour of the day, js/render3d.js building):
+  // said on the screen, in a tip's place, until it moves again
+  function busy(text) {
+    if (!S.el) return;
+    if (text) { S.cur = null; S.el.innerHTML = text; S.el.classList.add('on'); } else hide();
+  }
   function resetSeen() { S.seen = {}; store.set({}); }
 
-  F1.Hints = { start, update, wall, note, hide, resetSeen, S };
+  F1.Hints = { start, update, wall, note, hide, busy, resetSeen, S };
 })(typeof window !== 'undefined' ? window : globalThis);

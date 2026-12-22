@@ -286,7 +286,7 @@ body:not(.compact) .strip.pfs { clip-path: inset(-2rem 0 0 var(--side)); } body:
 .hr { display: grid; grid-template-columns: 1.75em .25em 3em 1fr 1em; gap: .625em; align-items: center; height: 1.75em; padding: 0 .75em 0 .25em; background: var(--bk); font-size: 1.0625em; font-stretch: 92%; }
 .hr b { text-align: center; } .hr i { height: 1.125em; } .hr strong { font-weight: 650; } .hr span { text-align: right; color: var(--ink-2); font-weight: 550; } .hr em { text-align: center; font-weight: 700; }
 .hr.me { background: var(--you); } .hr.me span { color: #fff; }
-.hr.fl b { background: var(--best); color: var(--ground); height: 1.5em; line-height: 1.5em; } .hr.pit span { color: #fff; } .hr.out { color: var(--ink-3); } .hr.out i { opacity: .4; }
+.hr.fl b { background: var(--best); color: var(--ground); height: 1.5em; line-height: 1.5em; } .hr.pit span { color: #fff; } .hr.out { color: var(--ink-3); } .hr.me.out { color: #fff; } .hr.out i { opacity: .4; }
 .hr.sep { margin-top: .375em; }
 #hud-skin:not(.sim) .hr { grid-template-columns: 1.75em .25em 3em 1fr; } #hud-skin:not(.sim) .hr em { display: none; }
 
@@ -294,7 +294,7 @@ body:not(.compact) .strip.pfs { clip-path: inset(-2rem 0 0 var(--side)); } body:
 .hz { right: 2em; top: 2em; width: 19em; display: flex; flex-direction: column; gap: 1.25em; }
 .hc { display: grid; grid-template-columns: 6em 1fr; gap: .1875em 0; }
 .hc-p { background: var(--you); clip-path: var(--shape); display: flex; align-items: baseline; justify-content: center; padding-top: .95em; gap: .125em; }
-.hc-p b { font-size: 3.5em; font-weight: 750; line-height: 1; } .hc-p span { font-size: 1.125em; }
+.hc-p b { font-size: 3.5em; font-weight: 750; line-height: 1; } .hc-p b.dig2 { font-size: 3em; line-height: 1.1667; font-stretch: 84%; } .hc-p span { font-size: 1.125em; }
 .hc-t { background: var(--ground); padding: .625em .875em .5em; display: grid; gap: .1875em; }
 .hc-t b { font-size: 1.875em; line-height: 1.1; } .hc-t span { display: flex; justify-content: space-between; font-size: 1.0625em; } .hc-t i { color: var(--ink-2); font-weight: 500; } .hc-t u { text-decoration: none; }
 .hc-s { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .1875em; }
@@ -460,6 +460,9 @@ body.compact .over:not(.fin) > .say { position: static; padding: calc(var(--top)
 @media (max-height: 700px) and (orientation: portrait) { body.compact .say { top: 34vh; } body.compact .say-x { -webkit-line-clamp: 2; } body.compact .mtrs { display: none; } body.compact .legal { font-size: .625rem; } body.compact .pane .say { padding-top: 34vh; } }
 body.compact .opt .pips:not(.bar) i { height: 2px; margin: 0; } body.compact .opt .pips:not(.bar) i.on { height: 3px; } body.compact :is(.facts, .stats) small { font-size: max(.5em, 11px); }
 
+/* (the season and its round under one another: beside each other the round loses its number) */
+@media (orientation: portrait) { body.compact .fin .hd-ev { display: flex; flex-direction: column; justify-content: center; gap: 0; line-height: 1.2; } body.compact .fin .hd-ev span { margin: 0; } }
+
 /* ================= the phone in the race =================
    Thumbs own the lower corners and the buttons the top right: the clock stands under the buttons, the centre piece
    between the thumbs. (1em is 16 px of the phone) */
@@ -468,7 +471,7 @@ body.compact .opt .pips:not(.bar) i { height: 2px; margin: 0; } body.compact .op
 .touch .hr { font-size: .8125em; height: 1.5385em; padding: 0 .5em 0 .125em; gap: .375em; } .touch .hr:nth-child(n) { grid-template-columns: 1.625em .1875em 2.625em 1fr .875em; }
 #hud-skin.touch:not(.sim) .hr { grid-template-columns: 1.625em .1875em 2.625em 1fr; } .touch .hr.fl b { height: 1.35em; line-height: 1.35em; }
 .touch .hz { right: var(--sr); top: calc(4em + env(safe-area-inset-top, 0px)); width: 13em; gap: .125em; } .touch .hc { grid-template-columns: 3.75em 1fr; gap: .125em 0; }
-.touch .hc-p { --cut: .625em; height: 3em; padding-top: .6em; gap: .1em; } .touch .hc-p b { font-size: 1.875em; } .touch .hc-p span { font-size: .75em; }
+.touch .hc-p { --cut: .625em; height: 3em; padding-top: .6em; gap: .1em; } .touch .hc-p b { font-size: 1.875em; } .touch .hc-p b.dig2 { font-size: 1.625em; line-height: 1.1538; } .touch .hc-p span { font-size: .75em; }
 .touch .hc-t { height: 3em; padding: .4em .625em 0; gap: 0; align-content: start; } .touch .hc-t b { font-size: 1.25em; } .touch .hc-t span { font-size: .8125em; } .touch .hc-t span + span { display: none; }
 .touch .hc-s i { height: .25em; } .touch .hc-d { font-size: 1.0625em; padding: .22em .6em .12em; } .touch .hc-w { font-size: .8125em; } .touch .hc-w > * { padding: .35em .6em .25em; }
 .touch .hk { display: none; }
