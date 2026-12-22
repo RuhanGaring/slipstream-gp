@@ -1576,6 +1576,7 @@
   const setups = () => { try { return JSON.parse(localStorage.getItem('slip_setups')) || {}; } catch (e) { return {}; } };
   Game.carSetup = id => { const a = setups(); return F1.Setup.clean(a[id] || a['*'] || F1.Setup.BASE); };
   Game.saveCarSetup = (id, s) => { const a = setups(); a[id] = F1.Setup.clean(s); try { localStorage.setItem('slip_setups', JSON.stringify(a)); } catch (e) { /* private window: this session only */ } };
+  const trackHour = id => { const h = F1.GenMenu ? F1.GenMenu.hourOf(id) : null; return h == null ? 'track' : h; };
   function cfgFromFlow(o) {
     const f = Game.flow, R = Object.assign({}, Game.raceDefaults, o.over || {});
     const sim = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim');
@@ -1594,7 +1595,8 @@
       // default since 2026-12-02, the earlier tuned physics only when chosen
       phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? 'classic' : 'v2',
       // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour; todRate x real time
-      tod: R.tod == null ? 'track' : R.tod, todRate: +R.todRate || 0,
+      // (a generated place can have an hour of its own, the big cities 22:00: the circuit's default then)
+      tod: R.tod != null && R.tod !== 'track' ? R.tod : trackHour(o.track), todRate: +R.todRate || 0,
       track: o.track, mode: o.mode === 'tt' ? 'tt' : o.mode, laps: R.laps, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0,
       grid: f.kind === 'champ' ? 'random' : (R.grid === 'pole' ? 1 : R.grid), field: R.field, assists,
       // qualifying is run on softs, as the AI's timed laps are, unless a tyre was chosen
