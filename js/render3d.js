@@ -669,11 +669,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const m = M.fenceFar = M.fence.clone();
       // (weathered zinc, lit as a dull grey: as bright metal the far mesh mirrored the sky at a glancing
       // angle and stood as a milky pane, or a black one where it mirrored the trees. Small on screen
-      // the mesh is a veil: it holds back a steady quarter to a third of what is behind it; and it is
+      // the mesh is a veil, by the angle it is seen at; and it is
       // lit as a matt surface only, what a sheet of wire mirrors at a glancing angle being what made
       // the pane)
-      m.color.set('#a9aeb0'); if (W2.town) m.opacity = 0.42;
-      m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceFar', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 fSz = vec2(textureSize(map, 0)); vec2 fDx = dFdx(vMapUv * fSz), fDy = dFdy(vMapUv * fSz); float fVeil = smoothstep(1.5, 4.0, max(0.0, 0.5 * log2(max(dot(fDx, fDx), dot(fDy, fDy))))); diffuseColor.a = mix(diffuseColor.a, clamp(diffuseColor.a * 1.65, 0.24, 0.34), fVeil); }\ndiffuseColor.a *= smoothstep(240.0, 70.0, length(vFogWorld - cameraPosition));\n#include <alphatest_fragment>').replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;\n#include <opaque_fragment>'); } };
+      m.color.set('#a9aeb0'); if (W2.town) m.opacity = 0.8;
+      // (its wires cover some 15 per cent of a view square on; along the fence they close up, 1 - 0.85^(1/cos): clear
+      // beside the car, a grey net further down the straight, as on any onboard. It was one faint veil at every angle)
+      m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceFar', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 fSz = vec2(textureSize(map, 0)); vec2 fDx = dFdx(vMapUv * fSz), fDy = dFdy(vMapUv * fSz); float fVeil = smoothstep(1.5, 4.0, max(0.0, 0.5 * log2(max(dot(fDx, fDx), dot(fDy, fDy))))); float fC = abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.a = mix(diffuseColor.a, opacity * min(1.0 - pow(0.85, 1.0 / max(fC, 0.1)), 0.62), fVeil); }\ndiffuseColor.a *= smoothstep(240.0, 70.0, length(vFogWorld - cameraPosition));\n#include <alphatest_fragment>').replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;\n#include <opaque_fragment>'); } };
     }
     return M.fenceFar;
   }
@@ -741,8 +743,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
   // Fictional sponsor hoardings for walls: the circuit's own branding and the teams'.
   function adTexture(only) {
-    const c = document.createElement('canvas'); c.width = only != null ? 512 : 2048; c.height = 128;
-    const g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = only != null ? 1024 : 4096; c.height = 256;
+    const g = c.getContext('2d'); g.scale(2, 2); // (a wall passes a metre from the onboard camera: at half this the print was a smear)
     const ads = [['SLIPSTREAM', '#0b1f3a', '#ffffff'], ['VANTA', '#121417', '#d8b45a'], ['FERRO CORSA', '#c8102e', '#ffffff'], ['MERIDIAN', '#0e8f86', '#ffffff'],
       ['HALCYON', '#16224a', '#ff7a1a'], ['GRAND PRIX', '#f4f4f4', '#c8102e'], ['KODIAK', '#1a2f8f', '#f2c230'], ['AUREX', '#b7e000', '#121212']];
     // (one sponsor alone: its panel repeated down a whole run of wall, as the real ones are sold)
@@ -753,7 +755,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       g.fillStyle = fg; g.font = 'italic 900 56px Titillium Web, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(t, 256, 70, 440);
       g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, 3, 128); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 118, 512, 10);
-      const t1 = new THREE.CanvasTexture(c); t1.colorSpace = THREE.SRGBColorSpace; t1.wrapS = t1.wrapT = THREE.RepeatWrapping; t1.anisotropy = 8;
+      const t1 = new THREE.CanvasTexture(c); t1.colorSpace = THREE.SRGBColorSpace; t1.wrapS = t1.wrapT = THREE.RepeatWrapping; t1.anisotropy = 16;
       return t1;
     }
     // The atlas of the permanent circuits' boards (boardRun): printed vinyl a season old, so deep
