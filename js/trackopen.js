@@ -663,6 +663,8 @@
       const run = c.gap + (C[(i - 1 + n) % n].tag === 'bend' ? 200 : 0), v = Math.min(88, Math.sqrt(30 * c.R) + (run > 250 ? 14 : 0));
       // (most lean in 1.5 to 4 %, a few not at all or the wrong way, one in a dozen is banked)
       const x = d.r(); o.bank = Math.round((x < 0.1 ? -d.R(0.6, 2.4) : x < 0.19 ? d.R(0, 1) : x > 0.93 && c.R > 28 && a > 60 ? d.R(5.2, 6.6) : d.R(1.6, 4.2) * (c.R > 100 ? 0.8 : 1)) * 10) / 10;
+      // (a slow corner never leans the wrong way: a car on its own ran wide out of those)
+      if (c.R < 42) o.bank = Math.max(o.bank, 0.4);
       let dep = (v > 62 ? d.R(24, 40) : v > 40 ? d.R(18, 32) : d.R(11, 21)) + (run > 380 ? d.R(5, 12) : 0); if (a < 30) dep *= d.R(0.45, 0.8); dep = U.clamp(dep * RM * [0.72, 1, 1.05][era], 7, 52);
       const hard = v < 48 && run > 200, y = d.r(), T = era === 0 ? (y < 0.45 ? 'grass' : 'gravel') : era === 1 ? (hard && y < 0.3 ? 'tarmac' : y > 0.88 ? 'grass' : 'gravel') : kind === 'modern' ? (c.R > 85 && y < 0.5 ? 'gravel' : 'tarmac') : (hard ? (y < 0.8 ? 'tarmac' : 'gravel') : y < 0.72 ? 'gravel' : 'tarmac');
       if (a > 19 || c.R < 200) o.run = [T, Math.round(dep), Math.round(d.R(3, 8) * RM)];
