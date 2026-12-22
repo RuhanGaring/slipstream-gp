@@ -101,6 +101,8 @@
   const main = k => { F1.UI.UI.mainTab = k; F1.UI.UI.lastMainName = null; go('main'); };
   const flow = o => Object.assign(F1.Game.flow, o);
   const qrows = (cut, practice) => race().order.map((c, k) => ({ pos: k + 1, out: cut && k >= cut, name: c.driver.first + ' ' + c.driver.last, team: c.team, t: k === 19 ? null : 81.402 + k * 0.137, me: c.isPlayer }));
+  // (the generator: one map of the marina, taken once it stands; gen-build is the wait for one)
+  const made = details => (F1.GenMenu ? { genStyle: 'bay', genSeed: 1, genAny: false, genId: null, genSets: {}, genDetails: details } : { genStyle: 'classic', genSeed: 7 });
   T.screens = {
     title: () => go('title'),
     welcome: () => { saves(false); go('welcome'); },
@@ -112,7 +114,10 @@
     profile: () => { saves(true); go('profile', { back: 'main' }); },
     mode: () => { flow({ kind: 'race' }); go('mode'); },
     track: () => { saves(true); flow({ kind: 'race', track: TK.DEFS[3].id }); go('track'); },
-    gen: () => { flow({ kind: 'race', genStyle: 'classic', genSeed: 7 }); go('gen'); },
+    gen: () => { flow(Object.assign({ kind: 'race' }, made(false))); go('gen'); },
+    'gen-details': () => { flow(Object.assign({ kind: 'race' }, made(true), { genSets: { bay: { length: 1 } } })); go('gen', { focus: 1 }); },
+    'gen-any': () => { flow(Object.assign({ kind: 'race' }, made(false), { genAny: true })); go('gen', { focus: 0 }); },
+    'gen-build': () => { flow(Object.assign({ kind: 'race' }, made(false), { genSeed: 9000 + Math.floor(Math.random() * 900) })); go('gen'); },
     'gen-saved': () => { maps(); go('genSaved'); },
     'gen-empty': () => { localStorage.removeItem('slip_maps'); go('genSaved'); },
     team: () => { flow({ kind: 'race', track: 'kestrel', team: 1 }); go('team'); },
@@ -151,6 +156,7 @@
     F1.UI.UI.setTab = null;
     T.screens[name]();
     await frame(); await frame(); await wait(name === 'track' ? 1500 : name.startsWith('gen') || name.startsWith('main') ? 700 : 430);
+    if (/^gen(-details|-any)?$/.test(name)) { const t = performance.now(); while (performance.now() - t < 45000 && document.querySelector('#scr-gen .gx-map.busy')) await wait(200); await wait(900); }
     if (name === 'loading') { const el = document.querySelector('#scr-loading'); if (el) el.classList.remove('ready'); }
   };
 
