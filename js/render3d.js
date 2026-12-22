@@ -6658,7 +6658,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!M.bark.map && T.has('bark')) { M.bark.map = T.photo('bark', [1, 3]); M.bark.color.set('#b7a894'); M.bark.needsUpdate = true; }
     }
     // the EZ-Tree models (js/r3-eztree.js) when their bake loaded: near ring + mid and far tile models
-    const EZ = MT && F1.R3EzTree && F1.R3EzTree.ok ? F1.R3EzTree : null, EZV = EZ ? EZ.variants(conifer ? 'fir' : 'broad') : null;
+    const EZ = MT && F1.R3EzTree && F1.R3EzTree.ok ? F1.R3EzTree : null, EZT = EZ ? EZ.variants(conifer ? 'fir' : 'broad') : null, EZB = EZT ? EZ.variants('bush').length : 0, EZP = EZT && W2.decor.some(it => it.type === 'palm') || tr.def.look === 'rimal' ? (EZ ? EZ.variants('palm') : []) : [], EZV = EZT ? EZT.concat(EZ.variants('bush'), EZP) : null; // (the trees, then the bushes the shrubs are, then the palms, where there are any)
     const EZS = EZ && EZV.length ? EZ.ringSet(root, EZV, std) : null;
     const tiles = new Map();
     let items = W2.decor.filter(it => it.type === 'tree' || it.type === 'palm');
@@ -6797,11 +6797,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       yield 'trees tiles';
       // shuffled, so a thinned tile (scenery setting) keeps a random share spread over it
       for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; }
-      const trees = list.filter(i => i.type === 'tree'), palms = list.filter(i => i.type === 'palm');
+      const ezP = EZS && EZP.length, trees = list.filter(i => i.type === 'tree' || (ezP && i.type === 'palm')), palms = ezP ? [] : list.filter(i => i.type === 'palm');
+      // (a palm's own height, 5 to 15 m, from where it stands, as before; and the model nearest it, so its leaves keep their size)
+      const pH = (x, z, s) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); }, palmH = it => { const s1 = pH(it.x, it.y, 1); return (6 + it.r * 0.9) * (0.62 + 0.75 * s1 * s1) + 2.2; };
       if (trees.length && MT) {
         // modelled trees (js/r3-modeltree.js): one leaf mesh and one bark mesh per variant
         const VA = EZS ? EZV : MT.variants(conifer ? 'fir' : 'broad'), groups = VA.map(() => []);
-        trees.forEach(it => groups[Math.floor(rnd() * VA.length)].push(it));
+        trees.forEach(it => { const q = rnd(), nT = EZS ? EZT.length : VA.length; if (it.type === 'palm') { const h = palmH(it); let b = 0; EZP.forEach((v, k) => { if (Math.abs(Math.log(v.h / h)) < Math.abs(Math.log(EZP[b].h / h))) b = k; }); groups[nT + EZB + b].push(it); return; } groups[EZS && it.shrub && EZB ? nT + Math.floor(q * EZB) : Math.floor(q * nT)].push(it); });
         // (EZ trees: each tile's trees nearest the track first. The camera is nearly always on the
         // track, so its draw runs front to back and the depth test turns away the leaf layers behind;
         // and the scenery setting, which keeps a tile's first share, thins the far woods first)
@@ -6816,9 +6818,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const leavesF = new THREE.InstancedMesh(impG || VA[vi].far, impG ? EZ.material('imp', std) : lm, g.length); leavesF.customDepthMaterial = EZS ? EZ.depth('far') : leaves.customDepthMaterial;
           g.forEach((it, k) => {
             const H = it.shrub ? 1.5 + rnd() * 3 : (conifer ? 6 + it.r * 2.1 : 5 + it.r * 1.55) * (conifer ? 0.65 + rnd() * 0.7 : 0.6 + rnd() * 0.8), wk = it.shrub ? 1.3 + rnd() * 0.9 : conifer ? 0.9 + rnd() * 0.25 : 0.85 + rnd() * 0.35;
-            const wkE = EZS ? (it.shrub ? 1.4 + rnd() * 0.5 : 0.9 + rnd() * 0.25) : wk;
+            const wkE = EZS ? (it.shrub ? 0.8 : 0.9) + rnd() * 0.3 : wk;
             const gy = Tracks.groundAt(tr, it.x, it.y);
-            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); tmp.updateMatrix();
+            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); if (it.type === 'palm') tmp.scale.setScalar(palmH(it)); tmp.updateMatrix();
             if (leaves) leaves.setMatrixAt(k, tmp.matrix); leavesF.setMatrixAt(k, tmp.matrix);
             // per tree colour: spruce near-black blue-green; broadleaf from yellow-green to deep green, a few copper or pale ones
             if (conifer && !it.shrub) c.setHSL(0.36 + rnd() * 0.08, 0.2 + rnd() * 0.14, 0.56 + (rnd() - 0.5) * 0.16);

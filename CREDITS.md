@@ -50,12 +50,11 @@ roof light bar and lettering.
   industrial_sunset_puresky.
 - Poly Haven 3D models (CC0), baked into 8-view tree impostors by tools/assets_trees.py: island_tree_01,
   island_tree_02, tree_small_02, fir_sapling_medium and quiver_tree_01.
-- Trees (assets/eztrees.bin, assets/eztrees.webp, assets/eztrees_n.webp): grown for the game by
-  tools/eztree/gen2.mjs, their leaf and bark atlas made by tools/eztree/atlas6.py, from CC0 scans:
-  ambientCG (https://ambientcg.com) LeafSet016, LeafSet022, LeafSet023, LeafSet024, Bark001, Bark004,
-  Bark009; Poly Haven (https://polyhaven.com) fir_tree_01 and pine_tree_01 leaf textures; texturecan
-  pine bark. (The earlier tree set was generated with EZ-Tree by Daniel Greenheck,
-  https://github.com/dgreenheck/ez-tree, MIT License, Copyright (c) 2024 Daniel Greenheck.)
+- Trees (assets/trees3.bin, assets/trees3_c.webp, assets/trees3_n.webp): grown for the game by
+  tools/eztree/gen3.mjs, their leaf and bark atlas made by tools/eztree/atlas8.py, from CC0 scans:
+  ambientCG (https://ambientcg.com) LeafSet014, LeafSet016, LeafSet022, LeafSet023, LeafSet024, Bark001,
+  Bark004, Bark009; Poly Haven (https://polyhaven.com) fir_tree_01 and pine_tree_01 leaf textures;
+  texturecan pine bark.
 - ambientCG (https://ambientcg.com): Grass001, Rubber004, Facade001, Facade002, Facade006, CorrugatedSteel005 (venue buildings, via tools/assets_venue.py).
 - Background terrain: Terrain Tiles on AWS Open Data (https://registry.opendata.aws/terrain-tiles/, Mapzen terrarium format), via tools/terrain_prep.py. Contains SRTM (NASA), GMTED2010 (USGS), NED / 3DEP (USGS), ETOPO1 (NOAA) and other open elevation data; full attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md. Places: Hakone caldera, Serrania de Ronda, Monaco and the Maritime Alps, the Eifel, Interlagos, Montreal, Silverstone, Imola, the Liwa dunes, Austin.
 - Spa-Francorchamps land (`js/real/spa_dem.js`): Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. Registered to the circuit with its raceway geometry and forest outlines from OpenStreetMap, (c) OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright). The surface model's forest canopy taken out, filtered and resampled (25 m around the circuit, 200 m beyond) by E:/f1/kit/spaterrain/tools (register.py, build_dem.py).
