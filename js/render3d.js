@@ -861,7 +861,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '    c += night * stars * (1.0 - 0.95 * cl) * (vec3(0.82, 0.88, 1.0) * st + vec3(0.92, 0.93, 1.0) * (smoothstep(0.99993, 0.99996, mo) * 40.0 + pow(max(mo, 0.0), 300.0) * 0.4));',
     '  }',
     // (a floodlit circuit's own glow in the air: lit haze, brightest low down, over cloud as well)
-  '  c += lpCol * (0.3 + 0.7 * pow(1.0 - clamp(y, 0.0, 1.0), 3.0)) * (1.0 + cl);',
+  // (the lamps' glow lies in the lowest, thickest air: a tenth of it is left overhead. F1 25 at Bahrain, Qatar and Singapore:
+  // the sky above the lamps at 0.03 of the lit road, ours stood at 0.11)
+  '  c += lpCol * (0.1 + 0.9 * pow(1.0 - clamp(y, 0.0, 1.0), 8.0)) * (1.0 + cl);',
   '  gl_FragColor = vec4(c, alpha);',
     '  #include <tonemapping_fragment>',
     '  #include <colorspace_fragment>',
@@ -2022,7 +2024,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
     }
     const n = pts.length, grp = new THREE.Group();
-    const poleMat = F1.R3S.patch(std({ color: 0x55585d, roughness: 0.6, metalness: 0.5 }));
+    const poleMat = F1.R3S.patch(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 })); // (galvanised steel gone dull: a light grey, brighter than the night sky behind it)
     const frameMat = F1.R3S.patch(std({ color: 0x2a2d31, roughness: 0.6, metalness: 0.4 }));
     const lampMat = new THREE.MeshBasicMaterial({ color: FLOOD_C.clone().multiplyScalar(30), fog: false });
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(city ? 0.09 : 0.2, city ? 0.13 : 0.34, 1, 10).translate(0, 0.5, 0), poleMat, n);
@@ -2364,8 +2366,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
     // (judge round 4: with the glow at 0.3 and the colour of sodium lamps the night sky read brown, 85/78/69 and 0.35 of the
     // lit road, where F1 25's Singapore sky is a neutral 39/40/41 at about a twentieth of it. The glow is the floodlights'
-    // and the town's LED light: near white, and 0.08 (sky about 0.03 of the lit road, Lucerne at 22:00))
-    u.lpCol.value.setRGB(0.97, 0.98, 1.0).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.04) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    // and the town's LED light: near white over a town. Out in the country only the clear air scatters it, and that is blue: F1 25's Bahrain and Qatar)
+    (town ? u.lpCol.value.setRGB(0.97, 0.98, 1.0) : u.lpCol.value.setRGB(0.72, 1.02, 1.5)).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.04) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
     skyMesh.visible = u.alpha.value > 0.002;
@@ -13108,10 +13110,10 @@ void main() {
     F1.R3S.U.uNtTrkS.value = 1 / tile; // (the racing road reads its photo in track metres, NT_TRK)
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }
-  // Night: from which sides the lamps' light reaches each near car (js/r3-carshade.js uLampW: eight sides of the car, in the
+  // Night: from which sides the lamps' light reaches each near car (js/r3-carshade.js uLampW: sixteen sides of the car, in the
   // road frame under it). Each lamp counts by the light it lays on the road there (the inverse square, and how steeply it
-  // comes down); a tenth stands for the lamps too far off to count and the light the ground sends back, from all sides alike
-  const _lp = new THREE.Vector3(), _lw = new Float32Array(8);
+  // comes down); a twentieth stands for the lamps too far off to count, from all sides alike
+  const _lp = new THREE.Vector3(), _lw = new Float32Array(16);
   function floodShade(sel) {
     const CS = F1.R3CarShade, FB = state.root && state.root.userData.flood;
     if (!CS || !CS.U.uLampOn) return;
@@ -13127,11 +13129,11 @@ void main() {
         const dx = P[k] - car.x, dz = P[k + 2] - car.y; if (dx * dx + dz * dz > 14400) continue;
         _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(Q.uShadeInv.value[i]);
         const r2 = _lp.lengthSq(), e = Math.max(0, _lp.y) / (r2 * Math.sqrt(r2));
-        let a = Math.atan2(_lp.z, _lp.x) * 4 / Math.PI; if (a < 0) a += 8;
-        const a0 = Math.floor(a), t = a - a0; _lw[a0 % 8] += e * (1 - t); _lw[(a0 + 1) % 8] += e * t; sum += e;
+        let a = Math.atan2(_lp.z, _lp.x) * 8 / Math.PI; if (a < 0) a += 16;
+        const a0 = Math.floor(a), t = a - a0; _lw[a0 % 16] += e * (1 - t); _lw[(a0 + 1) % 16] += e * t; sum += e;
       }
-      const even = sum > 0 ? 0.1 / 8 : 1 / 8, g = sum > 0 ? 0.9 / sum : 0;
-      for (let h = 0; h < 2; h++) Q.uLampW.value[i * 2 + h].set(even + g * _lw[h * 4], even + g * _lw[h * 4 + 1], even + g * _lw[h * 4 + 2], even + g * _lw[h * 4 + 3]);
+      const even = sum > 0 ? 0.05 / 16 : 1 / 16, g = sum > 0 ? 0.95 / sum : 0;
+      for (let h = 0; h < 4; h++) Q.uLampW.value[i * 4 + h].set(even + g * _lw[h * 4], even + g * _lw[h * 4 + 1], even + g * _lw[h * 4 + 2], even + g * _lw[h * 4 + 3]);
     }
     Q.uLampStr.value = str;
   }
