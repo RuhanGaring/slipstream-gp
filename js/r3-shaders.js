@@ -25,7 +25,7 @@
     // tone, and roughness
     // (2026-12-15: the road photo now carries its grain, colour and brightness itself, fitted to nine
     // circuits' measured asphalt, so gain, colour and grain are 1)
-    uRdGain: { value: 1 }, uRdSat: { value: 1 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 },
+    uRdGain: { value: 1 }, uRdSat: { value: 1 }, uRdTint: { value: new THREE.Color(1, 1, 1) }, uRdRub: { value: 1 }, uRdMarb: { value: 1 }, uMarbK: { value: 0 },
     uRdPatch: { value: 1 }, uRdSeal: { value: 1 }, uRdDrift: { value: 1 }, uRdRough: { value: 1 }, uRdGrain: { value: 1 }, uRdMottle: { value: 0.5 }, uRdTrax: { value: 1 }, uRdPatchP: { value: 0.05 },
     // (2026-12-12, from road photos: the dust that lies along the road's edges, off the cars' paths, and the
     // joints between the paver's lanes running along the lap with each lane's own shade)
@@ -938,7 +938,7 @@
     return ext(m, 'asph', sh => {
       // (vHw: the road's half width, its two edge vertices sit at -hw and +hw; none on the pit lane, whose
       // line offset is 40 m out, nor on the run-off and side streets, offLine's lateral 11)
-      sh.vertexShader = 'attribute vec4 trk; varying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform sampler2D uZones; uniform float uZoneL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrk = trk; vHw = (abs(trk.z) > 20.0 || trk.y == 11.0) ? 1e4 : abs(trk.y);\n  vZone = texture2D(uZones, vec2(trk.x / uZoneL, 0.5)).rgb;');
+      sh.vertexShader = 'attribute vec4 trk; varying vec4 vTrk; varying float vHw; varying vec4 vZone; uniform sampler2D uZones; uniform float uZoneL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrk = trk; vHw = (abs(trk.z) > 20.0 || trk.y == 11.0) ? 1e4 : abs(trk.y);\n  vZone = texture2D(uZones, vec2(trk.x / uZoneL, 0.5));');
       // (the circuit's traced sky shade on the racing road, js/r3-carshade.js bakeRoad: the sky
       // light and its reflection dimmed at the foot of walls, under bridges, between buildings;
       // side streets carry a lateral 11 m, outside the grid, and are left alone)
@@ -948,7 +948,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec4 vZone; uniform float uMarbK; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           '#ifdef R3_LITE', ASPH_LITE, '#else',
@@ -989,8 +989,27 @@
           // the other way round and wider, laid on the road's middle, so the two cross and never repeat together)
           '  if (uRdTrax > 0.0) { float tB = texture2D(uMarks, vec2(0.37 - vTrk.x / 173.0, vTrk.y / 21.0 + 0.5)).a * step(abs(vTrk.y), 10.4);',
           '    diffuseColor.rgb *= 1.0 - clamp((aMk.a * (0.7 + 0.3 * aLoad) + 0.6 * tB) * uRdTrax * (0.3 + 0.7 * aCirc), 0.0, 0.35); }',
-          '  float aMar = smoothstep(2.4, 4.5, abs(aL)) * (1.0 - smoothstep(0.0, 1.3, min(abs(vTrk.y) - 0.0, 20.0) * 0.0)) * (0.35 + 0.65 * aW) * smoothstep(0.45, 0.85, wNoise(vec2(vTrk.y * 5.0, vTrk.x * 0.35) + 3.0));',
+          '  float mD = smoothstep(0.45, 0.85, wNoise(vec2(vTrk.y * 5.0, vTrk.x * 0.35) + 3.0)), aMar = smoothstep(2.4, 4.5, abs(aL)) * (0.35 + 0.65 * aW) * mD;',
           '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.32) * dot(diffuseColor.rgb, vec3(0.333)) * 3.0, clamp(aMar * 0.28 * uRubK * uRdMarb, 0.0, 1.0));',
+          // The marbles themselves, where the physics has them (js/car.js marbAcross, vZone.w its marbZone, uMarbK how
+          // far they have built up): crumbs and short rolled shreds of rubber 5 to 30 mm long, thicker in drifts, one
+          // to a 45 mm cell at most, each with a little shade round its foot. Drawn while a pixel is smaller than a
+          // crumb; farther off they are the shade their share of the ground makes, so nothing changes as they fade.
+          '  { vec2 mF = fwidth(vTrk.xy);',
+          '    float mX = abs(aL), mk = uMarbK * uRdMarb * uRubK * vZone.w * smoothstep(1.8, 3.2, mX) * (1.0 - smoothstep(5.5, 8.5, mX)) * smoothstep(0.0, 1.0, vHw - abs(vTrk.y)) * step(vHw, 1e3);',
+          '    if (mk > 0.004) {',
+          '      float mP = clamp(mk * (0.12 + 0.75 * mD), 0.0, 0.8), mPx = max(mF.x, mF.y), mN = 1.0 - smoothstep(0.006, 0.022, mPx), mA = mP * 0.055;',
+          '      if (mN > 0.0) {',
+          '        vec2 mc = vTrk.xy / 0.045, mi = floor(mc); vec4 mh = fract(vec4(mod(mi, 1024.0).xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); mh += dot(mh, mh.wzxy + 33.33); mh = fract((mh.xxyz + mh.yzzw) * mh.zywx);',
+          '        float ma = mix(0.0025, 0.0145, mh.w * mh.w * mh.w), mb = ma * mix(0.9, 0.34, fract(mh.w * 13.7)), mt = mh.y * 6.2832; vec2 md = (fract(mc) - 0.5) * 0.045 - (mh.yz - 0.5) * (0.045 - 2.0 * ma);',
+          '        md = vec2(cos(mt) * md.x + sin(mt) * md.y, cos(mt) * md.y - sin(mt) * md.x); md.y += 0.22 * mb * sin(md.x / ma * 4.0 + mh.z * 9.0);',
+          '        float mr = length(md / vec2(ma, mb)), mw = clamp(0.7 * mPx / mb, 0.08, 1.5), mOn = step(mh.x, mP) * step(1.0, abs(vTrk.x) + abs(vTrk.y));',
+          '        float mC = mOn * (1.0 - smoothstep(1.0 - mw, 1.0 + mw, mr)) * min(1.0, mb / max(0.5 * mPx, 1e-5)), mS = mOn * (1.0 - smoothstep(0.9, 1.9 + mw, mr));',
+          '        vec3 mR = vec3(0.021, 0.021, 0.022) * (0.75 + 0.9 * fract(mh.x * 41.3) * (1.0 - 0.6 * min(mr, 1.0)));',
+          '        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * (1.0 - 0.32 * mS), mR, mC), mN);',
+          '      }',
+          '      diffuseColor.rgb *= 1.0 - 1.1 * mA * (1.0 - mN);',
+          '    } }',
           // A street that has been dug up and patched for decades: irregular repairs of darker,
           // newer asphalt, each ringed by its strip of tar seal, and a slow drift of tone between
           // them (on every road, the circuit and the side streets alike: world position, not lap)
