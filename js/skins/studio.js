@@ -448,7 +448,7 @@
     const hub = $('.hub', scr.el), G1 = F1.Game, by = (id, tab) => scr.items.find(i => i.id === id && (tab == null || i.tab === tab));
     const career = G1.champSaved('career'), champ = G1.champSaved('champ'), last = G1.lastRun && G1.lastRun(), day = G1.daily(), P = F1.Profile.get(), TR = F1.Profile.TROPHIES, DEFS = T().DEFS, N = DEFS.length;
     const name = id => { const d = T().byId(id); return d ? d.name : ''; }, use = (it, el) => { if (it) it.el = el; return el; };
-    const say = it => { const e = it.el; return { title: $('.t-title', e) ? $('.t-title', e).textContent : '', text: $('.t-text', e) ? $('.t-text', e).textContent : '' }; };
+    const say = it => { const e = it.el; return { title: $('.t-title', e) ? $('.t-title', e).textContent : '', text: $('.t-text', e) ? $('.t-text', e).textContent.replace(/\.$/, '') : '' }; };
     // the top
     hub.classList.remove('stage');
     const top = h('div', 'top'), tabs = $('.hub-tabs', hub);
@@ -606,7 +606,7 @@
     ln.addEventListener('click', () => o.scrollBy({ top: /above/.test(was) ? -o.scrollHeight : o.clientHeight * 0.8, behavior: Skin.still() ? 'auto' : 'smooth' }));
     o.addEventListener('scroll', count, { passive: true }); new ResizeObserver(fit).observe(p); new MutationObserver(fit).observe(o, { childList: true });
   }
-  const heads = el => $$('.opt.sec', el).forEach(e => { if (!e.children.length) { const s = words(e.textContent); e.textContent = s === s.toUpperCase() ? low(s) : s; } });
+  const heads = el => { let was = ''; $$('.opt.sec', el).forEach(e => { if (!e.children.length) { const s = words(e.textContent); e.textContent = s === s.toUpperCase() ? low(s) : s; } if (e.textContent === was) e.classList.add('twice'); was = e.textContent; }); };
   // The page under the list: what the row in focus is for, and where its value stands. host gets .asks while a row
   // with a value is in focus; rest(item) says what the wall reads otherwise
   function notes(scr, host, rest) {
@@ -1092,7 +1092,11 @@
     },
     message(o) { const d = h('div', 'h-msg ' + o.kind, `<b>${o.text}</b>${o.sub ? `<small>${o.sub}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); setTimeout(() => d.remove(), o.dur * 1000); },
     big(text) { const b = e.big; HS().text(b, text); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 1400); },
-    map(m, d) { d(e.map, Math.round(20 * R * 10), Skin.draw('minimap', {})); },
+    map(m, d) {
+      const px = Math.round(20 * R * 10), k = Math.max(1, R);
+      if (e.mapK !== k) { e.mapK = k; e.look = { ...Skin.draw('minimap', {}) }; for (const n in e.look) if (typeof e.look[n] === 'number') e.look[n] *= k; }
+      d(e.map, px, e.look);
+    },
     pit(o) {
       e.pit.classList.toggle('on', !!o); box.classList.toggle('pitting', !!o); if (!o) return;
       const S1 = HS(); S1.html(e.adv, o.advice); S1.text(e.pith, o.hint);
