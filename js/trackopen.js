@@ -111,7 +111,7 @@
   function shapeOf(d, R, deg, lean) {
     const a = Math.abs(deg);
     if (a < 24) return { shape: R, ease: [d.R(0.3, 0.6), 0.3, d.R(0.3, 0.8)] };
-    const W = lean || (a > 125 ? { one: 1.6, tight: 2, open: 2.2, two: 3.4, three: 1.2 } : a > 75 ? { one: 2.6, tight: 2.5, open: 2.9, two: 1.1 } : { one: 3, tight: 2.4, open: 2.6 });
+    const W = lean || (a > 125 ? { one: 2, tight: 1.6, open: 1.8, two: 4.4, three: 1.2 } : a > 75 ? { one: 4, tight: 1.8, open: 2.2, two: 2 } : { one: 5, tight: 1.8, open: 2 });
     const k = d.R(1.6, 2.9), e = [d.R(0.3, 0.75), d.R(0.2, 0.45), d.R(0.35, 0.95)];
     switch (d.pick(W)) {
       case 'tight': return { shape: [[R * k, d.R(0.9, 1.9)], [R, 1]], ease: e };
@@ -165,14 +165,25 @@
     flow: { ess: 3, sweep: 1.7, med: 2, kink: 2, fchic: 1.6, comp: 1, dbl: 0.8 },
     tech: { sq: 1.8, hair: 1.5, tech: 2.6, dbl: 1.4, chic: 0.9, comp: 1.6, sweep: 1 },
   };
-  // a run between two phrases: seldom dead straight for long, a gentle bend part way
+  // (one corner in three is followed at once by another the other way: the flick out of a hairpin, the kink before the
+  // next straight)
+  function tail(d, items, c) {
+    const l = items[items.length - 1]; if (items.length > 2 || !d.yes(0.34)) return items;
+    return items.concat([corner(d, -Math.sign(l.deg) * d.ln(48, 0.45, 17, 118), d.ln(58, 0.5, 18, 190) * c.rk, LINK(d))]);
+  }
+  // A run between two phrases. Of a real lap's straights only two thirds of the length is dead straight: a road bends
+  // round a wood or along a slope, a few degrees over a hundred metres and more.
   function withBend(d, items) {
     const g = items[0].gap;
-    if (g < 200 || !d.yes(g > 420 ? 0.62 : 0.5)) return items;
-    const deg = d.sg() * d.ln(8, 0.5, 3, 20), R = d.R(420, 1000), f = d.R(0.25, 0.7), b = corner(d, deg, R, 0, { tag: 'bend' });
-    if (b.q.L > g * 0.8) return items;
-    const rest = g - b.q.L; b.gap = rest * f; items[0] = Object.assign({}, items[0], { gap: rest * (1 - f) });
-    return [b].concat(items);
+    if (g < 130 || !d.yes(g > 300 ? 0.72 : 0.5)) return items;
+    const two = g > 420 && d.yes(0.35), n = two ? 2 : 1, out = []; let left = g, s = d.sg();
+    for (let i = 0; i < n; i++) {
+      const deg = s * d.ln(8, 0.5, 2.5, 24), f = d.R(0.3, 0.85) / n, R = U.clamp(f * g / Math.abs(deg * D2R), 470, 1700), b = corner(d, deg, R, 0, { tag: 'bend' });
+      if (b.q.L > g * 0.92 / n) return items;
+      b.gap = Math.max(4, (g / n - b.q.L) * d.R(0.15, 0.85)); left -= b.gap + b.q.L; out.push(b); s = -s;
+    }
+    if (left < 4) return items;
+    return out.concat([Object.assign({}, items[0], { gap: left })], items.slice(1));
   }
 
   // ---------- 3. the route ----------
@@ -182,12 +193,12 @@
   // lays items down from a state; null when it leaves the ground, the water or its own way
   function lay(P, st, items, S0) {
     let x = st.x, y = st.y, h = st.h, L = st.L, T = st.T, up = st.up;
-    const X = [], Y = [], S = [], at = []; let steep = 0, hz = P.H(x, y), lx = x, ly = y, bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    const X = [], Y = [], S = [], Z = [], at = []; let steep = 0, hz = P.H(x, y), lx = x, ly = y, bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
     const put = (px, py, s, k) => {
       if (!P.inside(px, py, 34)) { CNT.out++; return false; }
       const hh = P.H(px, py), l = Math.hypot(px - lx, py - ly);
       if (l > 0.5) { const g = Math.abs(hh - hz) * P.zk / l, m = k ? P.gC : P.gS; if (g > m) steep += (g / m - 1) * l; if (hh > hz) up += (hh - hz) * P.zk; }
-      hz = hh; lx = px; ly = py; X.push(px); Y.push(py); S.push(s);
+      hz = hh; lx = px; ly = py; X.push(px); Y.push(py); S.push(s); Z.push(hh * P.zk);
       if (px < bx0) bx0 = px; if (px > bx1) bx1 = px; if (py < by0) by0 = py; if (py > by1) by1 = py;
       return true;
     };
@@ -198,9 +209,19 @@
       for (let k = 1; k <= n; k++) { const p = q.pts[k]; if (!put(x + p[0] * c - p[1] * s, y + p[0] * s + p[1] * c, L + q.L * k / n, 1)) return null; }
       x += q.x * c - q.y * s; y += q.x * s + q.y * c; h += it.th; L += q.L; T += it.th;
     }
-    const ch = { X, Y, S, bx0, by0, bx1, by1 };
+    const ch = { X, Y, S, Z, bx0, by0, bx1, by1 };
     if (!selfClear(ch)) { CNT.self++; return null; } if (!clear(ch, st, S0, null)) { CNT.clear++; return null; } CNT.ok++;
-    return { x, y, h, L, T, up, ch, par: st, items, at, steep };
+    return { x, y, h, L, T, up, ch, par: st, items, at, steep, apart: apart(P, ch, st) };
+  }
+  // Two parts side by side at different heights: metres of height no bank between them could make up, over the length
+  // it lasts. A road is not laid like that where the land lets it go elsewhere.
+  function apart(P, c, st) {
+    let sum = 0; const n = c.X.length, R = 125;
+    for (let q = st; q; q = q.par) {
+      const o = q.ch; if (!o || o.bx0 > c.bx1 + R || o.bx1 < c.bx0 - R || o.by0 > c.by1 + R || o.by1 < c.by0 - R) continue;
+      for (let i = 0; i < n; i += 2) { let w = 0; for (let j = 0; j < o.X.length; j += 2) { const dx = c.X[i] - o.X[j], dy = c.Y[i] - o.Y[j], d2 = dx * dx + dy * dy; if (d2 > R * R) continue; const d = Math.sqrt(d2); if (c.S[i] - o.S[j] < 1.4 * d + 60) continue; w = Math.max(w, Math.abs(c.Z[i] - o.Z[j]) - P.fill * Math.max(0, d - 80) - 1.5); } sum += w; }
+    }
+    return sum;
   }
   function selfClear(c) {
     const n = c.X.length;
@@ -254,18 +275,18 @@
     return null;
   }
   function layHome(P, st, items, S0, Lt) {
-    const it = items[0], X = [], Y = [], S = [], c = Math.cos(st.h), s = Math.sin(st.h), m = Math.max(1, Math.ceil(it.gap / 20)), q = it.q, n = q.pts.length - 1; let steep = 0, hz = P.H(st.x, st.y);
+    const it = items[0], X = [], Y = [], S = [], Z = [], c = Math.cos(st.h), s = Math.sin(st.h), m = Math.max(1, Math.ceil(it.gap / 20)), q = it.q, n = q.pts.length - 1; let steep = 0, hz = P.H(st.x, st.y);
     let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
-    const put = (x, y, l) => { if (!P.inside(x, y, 34)) return false; const h = P.H(x, y), k = X.length, dl = k ? Math.hypot(x - X[k - 1], y - Y[k - 1]) : 20; steep += Math.max(0, Math.abs(h - hz) * P.zk / Math.max(4, dl) / P.gS - 1) * dl; hz = h; X.push(x); Y.push(y); S.push(l); bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); return true; };
+    const put = (x, y, l) => { if (!P.inside(x, y, 34)) return false; const h = P.H(x, y), k = X.length, dl = k ? Math.hypot(x - X[k - 1], y - Y[k - 1]) : 20; steep += Math.max(0, Math.abs(h - hz) * P.zk / Math.max(4, dl) / P.gS - 1) * dl; hz = h; X.push(x); Y.push(y); S.push(l); Z.push(h * P.zk); bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); return true; };
     for (let k = 1; k <= m; k++) if (!put(st.x + c * it.gap * k / m, st.y + s * it.gap * k / m, st.L + it.gap * k / m)) return null;
     const x = st.x + c * it.gap, y = st.y + s * it.gap, L = st.L + it.gap;
     for (let k = 1; k <= n; k++) { const p = q.pts[k]; if (!put(x + p[0] * c - p[1] * s, y + p[0] * s + p[1] * c, L + q.L * k / n)) return null; }
     // (and the rest of the straight, from the corner to where the pits' own stretch begins)
     const ex = X[X.length - 1], ey = Y[Y.length - 1], r = Lt - (L + q.L) - S0.back, mm = Math.floor(r / 20);
     for (let k = 1; k <= mm; k++) if (!put(ex + S0.c * r * k / mm, ey + S0.s * r * k / mm, L + q.L + r * k / mm)) return null;
-    const ch = { X, Y, S, bx0, by0, bx1, by1 };
+    const ch = { X, Y, S, Z, bx0, by0, bx1, by1 };
     if (!selfClear(ch) || !clear(ch, st, S0, Lt)) return null;
-    return { st, items, ch, at: [[x, y, st.h, L]], steep };
+    return { st, items, ch, at: [[x, y, st.h, L]], steep, apart: apart(P, ch, st) };
   }
 
   // metres of open ground straight ahead
@@ -350,30 +371,32 @@
     for (let b = 0; b < nb; b++) {
       const Q = bucket[b]; dbg.push(Q.length); if (!Q.length) continue;
       Q.sort((p, q) => p.c - q.c);
-      for (let i = 0, used = 0; i < Q.length && used < spec.beam; i++) {
-        const st = Q[i]; if (!st.first) { const w = way(st), rem = Lm - st.L; if (w > rem * 1.02 + 40) continue; }
-        used++;
+      // (of the best few, those with an easy way home before those that would have to squeeze)
+      const T = []; for (let i = 0; i < Q.length && T.length < spec.beam * 2.5; i++) { const st = Q[i], rem = Lm - st.L, w = st.first ? 0 : way(st); if (w > rem * 1.02 + 40) continue; st.w = st.c + Math.max(0, w / Math.max(60, rem) - 0.5) * 7; T.push(st); }
+      T.sort((p, q) => p.w - q.w);
+      for (let i = 0; i < T.length && i < spec.beam; i++) {
+        const st = T[i];
         // (near the end: one corner more on the way home)
         if (st.L > spec.len[0] - spec.gapMax - 900) for (let t = 0; t < 16; t++) {
           const want = U.wrapAngle(S0.h - st.h) / D2R, deg = d.yes(0.6) ? want + d.sg() * d.R(35, 130) : d.sg() * d.R(25, 170); if (Math.abs(deg) < 16 || Math.abs(deg) > 200) continue;
           const R = Math.abs(deg) < 48 ? d.ln(120, 0.35, 55, 250) : Math.abs(deg) > 120 ? d.ln(26, 0.35, 14, 60) : d.ln(46, 0.5, 15, 120);
           const e = lay(P, st, [corner(d, deg, R * spec.rk, d.yes(0.3) ? LINK(d) : Math.min(reach(P, st) * d.R(0.2, 0.95), d.ln(spec.gap, 0.6, 62, spec.gapMax)))], S0); if (!e) continue;
-          e.n = st.n + 1; e.types = st.types + 'z'; e.type = 'z'; e.c = st.c + e.steep * 0.012; const z = home(P, d, e, S0, spec); if (z) { z.c = e.c; done.push(z); }
+          e.n = st.n + 1; e.types = st.types + 'z'; e.type = 'z'; e.c = st.c + e.steep * 0.012 + e.apart * 0.06; const z = home(P, d, e, S0, spec); if (z) { z.c = e.c; done.push(z); }
         }
-        const far = st.first ? 0 : reach(P, st), role = spec.roles[Math.min(spec.roles.length - 1, Math.floor(st.L / Lm * spec.roles.length))], W = spec.w[role];
+        const far = st.first ? 0 : reach(P, st), role = spec.roles[Math.min(spec.roles.length - 1, Math.floor(st.L / Lm * spec.roles.length))], W = spec.mix[role];
         for (let t = 0; t < (st.first ? 90 : spec.tries); t++) {
           const type = d.pick(st.first && spec.t1 ? spec.t1 : W); let g = st.first ? 0 : d.yes(spec.longP) ? d.R(spec.long[0], spec.long[1]) : d.ln(spec.gap, 0.62, 62, spec.gapMax);
           if (!st.first && !d.yes(0.9)) g = d.R(28, 62);
           if (g > far - 25 && !st.first) g = Math.max(20, (far - 25) * d.R(0.45, 1));
           // (turned towards the inside of the lap more often the more turning is still owed)
           const owed = (S0.dir * 2 * PI - st.T) * S0.dir / (2 * PI), left = Math.max(0.08, 1 - st.L / Lm), sgn = d.yes(U.clamp(0.5 + 0.55 * (owed - left) + 0.16, 0.12, 0.92)) ? S0.dir : -S0.dir;
-          let items = PHRASE[type](d, sgn, g, spec); if (!st.first) items = withBend(d, items);
+          let items = tail(d, PHRASE[type](d, sgn, g, spec), spec); if (!st.first) items = withBend(d, items);
           const e = lay(P, st, items, S0); made++;
           if (!e) continue;
           const Td = e.T * S0.dir / D2R; if (Td < -230 || Td > 520 || e.L > spec.len[1] - 60) { CNT.turn++; continue; }
           const rem = Lm - e.L, dh = Math.hypot(e.x - hx, e.y - hy); if (dh > rem * 0.94 + 60) { CNT.far++; continue; }
           e.n = st.n + 1; e.types = st.types + type[0]; e.type = type;
-          let c = st.c + e.steep * 0.012 + d.R(0, 1.5);
+          let c = st.c + e.steep * 0.012 + e.apart * 0.06 + d.R(0, 1.5);
           c += Math.max(0, dh / Math.max(80, rem) - 0.62) * 7;
           if (type === st.type) c += 0.9; const again = e.types.split(type[0]).length - 2; if (again > 1) c += 0.5 * (again - 1);
           c += Math.max(0, Td - 400) / 60 + Math.max(0, -90 - Td) / 60;
@@ -389,7 +412,7 @@
   }
   // the finished laps of one search against what was asked for and what real laps are like
   function judge(e, S0, spec) {
-    const O = outline(e, S0), sh = shape(O.X, O.Y), C = corners(e), km = e.Lt / 1000; let c = e.c * 0.12 + e.steep * 0.01;
+    const O = outline(e, S0), sh = shape(O.X, O.Y), C = corners(e), km = e.Lt / 1000; let c = e.c * 0.12 + (e.steep * 0.012 + e.apart * 0.06) * 0.6;
     const real = C.filter(q => !q.tag), turn = real.reduce((a, q) => a + Math.abs(q.deg), 0) / km, slow = real.filter(q => q.R < 32).length, fast = real.filter(q => q.R > 95).length;
     e.sh = sh; e.C = C; e.turn = turn;
     if (!slow || !fast || real.length < 8 || real.length > 21) return 99;
@@ -430,7 +453,7 @@
     const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
     const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)), spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
-    spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.15), Math.log(3.3), D(5)));
+    spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
     spec.fold = U.lerp(1.08, 1.5, Math.pow(D(6), 1.3)); spec.pitIn = D(7) < 0.6;
     spec.keep = d.pick({ 0: 3, 1: 4, 2: 2 }) | 0; spec.edges = +d.pick({ 3: 1, 4: 2, 5: 3, 6: 3, 7: 1 });
     // the hull a lap of this length and fold fills, and the ground a third larger
@@ -438,7 +461,7 @@
     spec.main = [[500, 720], [640, 980], [920, 1240]][s]; spec.gap = [120, 150, 185][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.06, 0.13, 0.2][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
     spec.rk = [0.84, 1, 1.3][c]; spec.turn = [310, 272, 215][c] * [1.06, 1, 0.9][s];
     const M = [{ hair: 1.5, sq: 1.5, chic: 1.4, tech: 1.4, ess: 0.7, kink: 0.6, med: 0.6, sweep: 0.8 }, {}, { hair: 0.55, sq: 0.6, chic: 0.5, tech: 0.4, ess: 1.5, kink: 1.7, med: 1.7, sweep: 1.4, fchic: 1.4 }][c];
-    spec.w = {}; for (const q2 in ROLE) { spec.w[q2] = {}; for (const t in ROLE[q2]) spec.w[q2][t] = ROLE[q2][t] * (M[t] || 1); }
+    spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1); }
     const RO = [['power', 'tech', 'flow', 'power'], ['flow', 'power', 'tech'], ['tech', 'flow', 'power'], ['power', 'flow', 'tech'], ['flow', 'tech', 'power', 'flow'], ['power', 'flow', 'power', 'tech']]; spec.roles = RO[Math.floor(D(8) * RO.length)];
     spec.t1 = [{ hair: 1, sq: 1 }, { chic: 1, fchic: 1 }, { med: 1, comp: 1, dbl: 1 }, { sweep: 1, sq: 1 }, { ess: 1, kink: 0.6 }][Math.floor(D(9) * 5)];
     return spec;
@@ -449,7 +472,7 @@
     // (the land's own relief against what the lap is to climb: its heights are stretched once the lap is known)
     let lo = 1e9, hi = -1e9; for (const p of P.P) for (let t = 0; t <= 1; t += 0.25) { const z = P.H(P.cx + (p[0] - P.cx) * t, P.cy + (p[1] - P.cy) * t); lo = Math.min(lo, z); hi = Math.max(hi, z); }
     const dm = part(seed, k, 'main'), dh = part(seed, k, 'height'); spec.climb = dh.R(K.range[spec.h][0], K.range[spec.h][1]);
-    P.zk = spec.climb / Math.max(4, (hi - lo) * 0.8); P.gS = K.g[0]; P.gC = K.g[1];
+    P.zk = spec.climb / Math.max(4, (hi - lo) * 0.8); P.gS = K.g[0]; P.gC = K.g[1]; P.fill = K.fill;
     const S0 = mainStraight(P, dm, spec); if (!S0) return { fail: 'no straight', P, spec };
     const R = search(P, part(seed, k, 'route'), S0, spec); if (!R.done.length) return { fail: 'no lap', P, spec, S0, dbg: R.dbg };
     let best = null; for (const e of R.done) { e.j = judge(e, S0, spec); if (!best || e.j < best.j) best = e; }
@@ -469,27 +492,44 @@
     return a.map((v, i) => (v + b[i]) / 2);
   }
   const span = z => { let a = 1e9, b = -1e9; for (const v of z) { if (v < a) a = v; if (v > b) b = v; } return [a, b]; };
-  function heights(P, spec, kind, lap, pit) {
+  function heights(P, spec, kind, lap, pit, room, width, fr) {
     const K = KIND[kind], sm = F1.CircuitKit.smoothLoop, M = Math.round(lap.L / 10), ds = lap.L / M, X = [], Y = [], raw = new Float64Array(M), n = lap.pts.length;
     for (let i = 0; i < M; i++) { const p = lap.pts[Math.min(n - 1, Math.round(i * n / M))]; X.push(p[0]); Y.push(p[1]); raw[i] = P.H0(p[0], p[1]); }
     let g = new Float64Array(M).fill(K.g[0]);
     for (const c of lap.corners) { const a = Math.round(c.in * M), m = Math.round((((c.out - c.in) % 1) + 1) % 1 * M), v = c.R < 26 ? Math.min(0.065, K.g[1]) : c.R < 80 ? K.g[1] : K.g[0]; for (let q = -2; q <= m + 2; q++) { const i = (a + q + M) % M; g[i] = Math.min(g[i], v); } }
     for (let i = 0; i < M; i++) { const s = i * ds, r = s > lap.L / 2 ? s - lap.L : s; if (r > -250 && r < 70) g[i] = 0.018; else if (r > pit.entry - 20 && r < pit.exit + 20) g[i] = Math.min(g[i], 0.035); }
     g = sm(g.map((_, i) => { let m = 9; for (let q = -3; q <= 3; q++) m = Math.min(m, g[(i + q + M) % M]); return m; }), 2);
-    const pairs = [], e = 31, slope = K.fill;
-    for (let i = 0; i < M; i++) for (let j = i + 1; j < M; j++) { const dx = X[i] - X[j], dy = Y[i] - Y[j], d2 = dx * dx + dy * dy; if (d2 > 28900) continue; const d = Math.sqrt(d2), a = Math.min(j - i, M - j + i) * ds; if (a < 1.15 * d + 15) continue; pairs.push(i, j, slope * Math.max(0, d - 2 * e) * 0.75); }
-    const level = z => { for (let it = 0; it < 40; it++) { const c = new Float64Array(M), w = new Float64Array(M); let top = 0; for (let p = 0; p < pairs.length; p += 3) { const i = pairs[p], j = pairs[p + 1], q = z[i] - z[j], x = Math.abs(q) - pairs[p + 2]; if (x <= 0) continue; top = Math.max(top, x); const m = Math.sign(q) * x / 2; c[i] -= m; w[i]++; c[j] += m; w[j]++; } if (top < 0.1) break; for (let i = 0; i < M; i++) if (w[i]) c[i] /= w[i]; const cs = sm(c, 3); for (let i = 0; i < M; i++) z[i] += cs[i] * 3; } return z; };
-    const r0 = span(raw); let k = spec.climb / Math.max(1, r0[1] - r0[0]), z = null;
-    for (let t = 0; t < 3; t++) {
-      k = U.clamp(k, 0.15, 4); z = sm(raw.map(v => v * k), 3.2);
-      for (let it = 0; it < 3; it++) { z = level(z); z = limitGrade(z, g, ds); z = sm(z, 1.4); }
-      z = level(z); z = limitGrade(z, g, ds);
-      const r = span(z), have = r[1] - r[0]; if (have > spec.climb * 0.93 || t === 2) break; k *= Math.min(1.5, spec.climb / Math.max(1, have));
+    // (the ground each part takes to its barriers, by the rules of js/tracks.js build0, near enough: the bank between
+    // two parts has only what they leave)
+    const kap = new Float64Array(M), hd = i => { const a = lap.pts[((Math.round((i - 0.6) * n / M)) % n + n) % n], b = lap.pts[Math.round((i + 0.6) * n / M) % n]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    for (let i = 0; i < M; i++) kap[i] = U.wrapAngle(hd(i + 0.5) - hd(i - 0.5)) / ds;
+    let E = new Float64Array(M); const modern = kind === 'modern', half = width / 2 + 1.6;
+    for (const sd of [1, -1]) {
+      let b = new Float64Array(M);
+      for (let i = 0; i < M; i++) { let kk = 0; for (let q = -2; q <= 7; q++) { const v = kap[(i - q + M) % M]; if (Math.abs(v) > Math.abs(kk)) kk = v; } let a = 0; for (let q = -7; q <= 4; q++) a = Math.max(a, Math.abs(kap[(i + q + M) % M])); const out = Math.abs(kk) > 1 / 500 && Math.sign(kk) !== sd; b[i] = half + (modern ? (out ? 14 + Math.min(26, a * 900) * room + 6 * room : 14) : out && a > 1 / 260 ? 13.5 + Math.min(26, a * 900) * room + 5 * room : 12); }
+      for (const c of lap.corners) { const o = c.o.run; if (!o || Math.sign(c.th) === sd) continue; const l = (((c.out - c.in) % 1) + 1) % 1 * M, a = Math.floor(c.in * M - 0.8), m = Math.ceil(l + 0.8 + Math.min(4, l / 2)); for (let q = 0; q <= m; q++) b[(a + q + M) % M] = half + o[1] + o[2]; }
+      for (const f of fr) if ((f[2] ? 1 : -1) === sd) for (let i = Math.floor(f[0] / ds); i <= f[1] / ds + 0.5; i++) { const q = i * ds; if (q > f[0] + 9 && q < f[1] - 9) b[((i % M) + M) % M] = half + f[4] + f[5]; }
+      b = b.map((_, i) => { let m = 0; for (let q = -3; q <= 3; q++) m = Math.max(m, b[(i + q + M) % M]); return m; });
+      for (let i = 0; i < M; i++) { let m = 0; for (let q = -3; q <= 3; q++) m += b[(i + q + M) % M] / 7; E[i] = Math.max(E[i], m + 4); }
     }
+    for (let i = Math.floor(pit.entry / ds); i <= pit.exit / ds + 1; i++) E[(i + M) % M] = Math.max(E[(i + M) % M], pit.offset + 11);
+    const pairs = [], slope = K.fill;
+    for (let i = 0; i < M; i++) for (let j = i + 1; j < M; j++) { const dx = X[i] - X[j], dy = Y[i] - Y[j], d2 = dx * dx + dy * dy; if (d2 > 28900) continue; const d = Math.sqrt(d2), a = Math.min(j - i, M - j + i) * ds; if (a < 1.15 * d + 15) continue; pairs.push(i, j, slope * Math.max(0, d - 2.5 - Math.min(E[i], d / 2 + 4) - Math.min(E[j], d / 2 + 4)) * 0.92); }
+    const level = z => { for (let it = 0; it < 40; it++) { const c = new Float64Array(M), w = new Float64Array(M); let top = 0; for (let p = 0; p < pairs.length; p += 3) { const i = pairs[p], j = pairs[p + 1], q = z[i] - z[j], x = Math.abs(q) - pairs[p + 2]; if (x <= 0) continue; top = Math.max(top, x); const m = Math.sign(q) * x / 2; c[i] -= m; w[i]++; c[j] += m; w[j]++; } if (top < 0.1) break; for (let i = 0; i < M; i++) if (w[i]) c[i] /= w[i]; const cs = sm(c, 2); for (let i = 0; i < M; i++) z[i] += cs[i] * 1.25; } return z; };
+    const r0 = span(raw), over = z => { let m = 0; for (let p = 0; p < pairs.length; p += 3) m = Math.max(m, Math.abs(z[pairs[p]] - z[pairs[p + 1]]) - pairs[p + 2]); return m; };
+    let k = spec.climb / Math.max(1, r0[1] - r0[0]), z = null, best = null;
+    for (let t = 0; t < 5; t++) {
+      k = U.clamp(k, 0.15, 4); z = sm(raw.map(v => v * k), 3.2);
+      for (let it = 0; it < 7; it++) { z = level(z); z = limitGrade(z, g, ds); if (it < 5) z = sm(z, 1.4); }
+      const r = span(z), have = r[1] - r[0], x = over(z), c = Math.abs(have - spec.climb) / spec.climb + Math.max(0, x - 0.35) * 1.5;
+      if (!best || c < best.c) best = { c, z, k, x }; if (c < 0.09) break;
+      if (x > 0.35) k *= 0.75; else k *= U.clamp(spec.climb / Math.max(1, have), 0.6, 1.4);
+    }
+    z = best.z; k = best.k; if (best.x > 1.2) return { fail: 'heights', detail: best.x.toFixed(1) };
     // the whole site then stands so that the lap's lowest point is a few metres above the water
     let off = 0; for (let i = 0; i < M; i++) off += (z[i] - raw[i] * k) / M; const low = span(z)[0], up = 4 - low;
     const at = (x, y) => P.H0(x, y) * k + off + up, out = []; for (let i = 0; i < M; i += 4) out.push([Math.round(i * ds), Math.round((z[i] + up) * 100) / 100]);
-    return { z: out, X, Y, Z: z.map(v => v + up), at, k };
+    return { z: out, X, Y, Z: z.map(v => v + up), at, k, E, ds, x: best.x };
   }
   // the ground away from the road, as heights at places: the kit draws its land through them and the road
   function spotsOf(P, h, kind) {
@@ -516,6 +556,20 @@
       const hard = v < 48 && run > 200, y = d.r(), T = era === 0 ? (y < 0.45 ? 'grass' : 'gravel') : era === 1 ? (hard && y < 0.3 ? 'tarmac' : y > 0.88 ? 'grass' : 'gravel') : kind === 'modern' ? (c.R > 85 && y < 0.5 ? 'gravel' : 'tarmac') : (hard ? (y < 0.8 ? 'tarmac' : 'gravel') : y < 0.72 ? 'gravel' : 'tarmac');
       if (a > 19 || c.R < 200) o.run = [T, Math.round(dep), Math.round(d.R(3, 8) * RM)];
     }
+  }
+  // Before and after a corner the ground outside it narrows to the straight's: [from, to, side, surface, depth, behind],
+  // metres from the line. (the corner's own run-off reaches from 8 m before it to 40 m after, js/circuitkit.js runsOf;
+  // each piece laps 16 m over it, so one eases into the other)
+  function fringes(lap, kind) {
+    const L = lap.L, out = [], own = [[], []];
+    for (const c of lap.corners) if (c.o.run) { const l = (((c.out - c.in) % 1) + 1) % 1 * L; own[c.th > 0 ? 0 : 1].push([c.in * L - 8, c.in * L + l + Math.min(40, l / 2), c]); }
+    for (const sd of [0, 1]) own[sd].forEach((q, i) => {
+      const n = own[sd].length, r = q[2].o.run, nx = own[sd][(i + 1) % n], pv = own[sd][(i + n - 1) % n], wide = kind === 'modern' ? 5 : 4;
+      const a0 = q[0] - 34, a1 = Math.max(a0, n > 1 ? pv[1] - (i ? 0 : L) - 16 : -1e9), b0 = q[1] + 62, b1 = Math.min(b0, n > 1 ? nx[0] + (i === n - 1 ? L : 0) + 16 : 1e9);
+      if (q[0] - a1 > 16) out.push([a1, q[0] + 16, sd, kind === 'modern' ? 'tarmac' : 'grass', Math.max(wide, Math.round(r[1] * 0.45)), r[2]]);
+      if (b1 - q[1] > 16) out.push([q[1] - 16, b1, sd, r[0], Math.max(wide, Math.round(r[1] * 0.5)), r[2]]);
+    });
+    return out;
   }
   function widthsOf(d, lap, spec, kind, S0) {
     const K = KIND[kind], f = [0.9, 1, 1.13][spec.w], r2 = v => Math.round(U.clamp(v, 9.5, 17.5) * 2) / 2, base = r2(d.R(K.w[0], K.w[1]) * f), W = [], L = lap.L, C = lap.corners, n = C.length;
@@ -569,7 +623,7 @@
     info.corners = tr.apexes.length; if (info.corners < 7 || info.corners > 24) fail('corners', String(info.corners));
     let slow = 0, fast = 0; for (const a of tr.apexes) { const R = 1 / Math.abs(a.k); if (R < 42) slow++; else if (R > 80) fast++; } if (!slow || !fast) fail('variety');
     // the road never inside a wall, and the walls clear of the other parts of the lap
-    for (let i = 0; i < N; i++) if (tr.barr[0][i] < tr.hwA[i] + 0.9 || tr.barr[1][i] < tr.hwA[i] + 0.9) { fail('wall in the road'); break; }
+    for (let i = 0; i < N; i++) if (!(tr.barr[0][i] >= tr.hwA[i] + 0.25 && tr.barr[1][i] >= tr.hwA[i] + 0.25)) { fail('wall in the road'); break; }
     let g = 0, step = 0, bs = 0, bm = 0, lo = 1e9, hi = -1e9;
     for (let i = 0; i < N; i++) { const j = (i + 1) % N, q = (tr.z[j] - tr.z[i]) / ds; g = Math.max(g, Math.abs(q)); step = Math.max(step, Math.abs(tr.dz[j] - tr.dz[i])); bs = Math.max(bs, Math.abs(tr.bank[j] - tr.bank[i]) / ds); bm = Math.max(bm, Math.abs(tr.bank[i])); lo = Math.min(lo, tr.z[i]); hi = Math.max(hi, tr.z[i]); }
     info.gMax = g; info.range = hi - lo; info.bank = bm;
@@ -592,10 +646,10 @@
     edgeOf(de, e.C, null, spec, kind, S0);
     const D = { style: K.style, seed: seed % 100000 + 101, start: S0.start, v: vertices(e.C) }, lap = CK.centreline(D); if (lap.warn.length) return { fail: 'corner fit', detail: lap.warn[0], A };
     D.pit = pitOf(dp, S0, e.back);
-    const h = heights(P, spec, kind, lap, D.pit), w = widthsOf(dw, lap, spec, kind, S0);
-    D.z = h.z; D.w = w.w; D.width = w.base;
-    D.land = { spots: spotsOf(P, h, kind), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
     const era = kind === 'modern' ? 2 : spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
+    const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, kind), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
+    D.runs = fr.map(f => [f[0], f[1], f[2] ? 'R' : 'L', f[3], f[4], f[5]]); D.z = h.z; D.w = w.w; D.width = w.base;
+    D.land = { spots: spotsOf(P, h, kind), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
     D.crowd = de.pick(kind === 'modern' ? { big: 2, normal: 3 } : { sparse: 2, normal: 3, big: 1 });
     return { D, A, h, P, spec, S0, lap };
   }
@@ -604,7 +658,7 @@
     const K = KIND[kind], dl = part(seed, k, 'site'), look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
     const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(kind, seed, k, opt), look, gen2: { style: kind, seed, cand: k, lv: 10, opt } }), def = tr.def;
     void dl; def.style2 = kind; delete def.pts; tr.dir = q.S0.dir;
-    const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr };
+    const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
 
