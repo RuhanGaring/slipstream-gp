@@ -930,6 +930,8 @@
         '  float kBf = fract(kU.x), kBe = min(kBf, 1.0 - kBf) * uKerbBlk;',
         '  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - kSs(0.0, 0.003 + kPx * 1.5, kBe)) * (1.0 - kSs(0.01, 0.05, kPx));',
         // the paint itself: a little uneven in tone, as a hand-rolled coat is
+        // (and a season old: a tenth of its colour and light gone, more in broad patches)
+        '  { float kOld = 0.08 + 0.12 * wNoise(kW * 0.21 + 9.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), kOld) * (1.0 - kOld); }',
         '  diffuseColor.rgb *= 0.94 + 0.08 * wNoise(kW * 3.1) + 0.04 * wNoise(kW * 17.0);',
         '  float kGrit = wNoise(kW * 140.0) * 0.6 + wNoise(kW * 410.0 + 31.0) * 0.4;',
         '  diffuseColor.rgb *= 0.88 + 0.24 * kGrit;',
@@ -943,8 +945,8 @@
         '  float kRk = uKerbRidge * kSs(0.03, 0.12, kC) * (1.0 - kSs(0.9, 0.98, kC)) * (1.0 - kSs(0.08, 0.25, kRfw));',
         '  float kRise = 1.0 - kSs(0.8, 0.88, kRp), kRh = kRp < 0.84 ? kRp / 0.84 : (1.0 - kRp) / 0.16;',
         '  float kRd = kRise / 0.84 - (1.0 - kRise) / 0.16;',
-        '  float kRibS = kRk * 0.012 * kRd * kRn / uKerbBlk;',   // (m of height per m along: a 12 mm ramp)
-        '  diffuseColor.rgb *= 1.0 - 0.1 * kRk * (1.0 - kRise) - 0.03 * kRk * (1.0 - kRh);',
+        '  float kRibS = kRk * 0.018 * kRd * kRn / uKerbBlk;',   // (m of height per m along: an 18 mm ramp, the surveyed median)
+        '  diffuseColor.rgb *= 1.0 - 0.2 * kRk * (1.0 - kRise) - 0.05 * kRk * (1.0 - kRh) - 0.16 * kRk * (1.0 - kSs(0.0, 0.07, kRp));', // (the step's face, and the foot of the next ramp it stands over)
         // chips: paint broken back to grey concrete, mostly on the lip and the first third, where
         // tyres strike it, and along the block edges
         '  float kChW = (1.0 - kSs(0.15, 0.45, kC)) * 0.7 + 0.3 * kSs(0.55, 0.8, wNoise(kW * 0.6 + 7.0)) + (1.0 - kSs(0.02, 0.09, kBe)) * 0.5;',
@@ -971,7 +973,16 @@
         '    tr *= 0.7 + 0.3 * wNoise(vec2(kA * 0.9, kCell * 5.0));',
         '    kTr = max(kTr, tr * (0.4 + 0.35 * h2) * (1.0 - 0.7 * kSs(0.3, 1.0, abs(x))));',
         '  }',
-        '  kRub = max(kRub, kTr) + 0.05 + 0.08 * kNear;',
+        // rubber, 3: the film of a season. Every car that uses the kerb rubs its tyres along it, so the paint is grey to
+        // black in long smears, heaviest a little in from the road's edge and on the upper part of each ramp, thin on the
+        // step's face, along the joints and at the back, and heavier where the line crosses it (photographs of the Red Bull
+        // Ring, Barcelona and Yas Marina: the tops of the blocks are black and their edges still show the paint)
+        '  float kUse = 0.3 + 0.7 * kSs(0.25, 0.7, wNoise(vec2(kA * 0.031, 41.0)) * 0.7 + wNoise(vec2(kA * 0.13, 7.0)) * 0.3);',
+        '  float kLie = kSs(0.0, 0.14, kC) * (1.0 - 0.8 * kSs(0.42, 0.95, kC)), kTop = mix(0.7, (0.45 + 0.6 * kSs(0.0, 0.7, kRp + 0.35 * (wNoise(kW * 5.0) - 0.5))) * (0.35 + 0.65 * kRise), kRk);',
+        '  float kSm = wNoise(vec2(kC * 9.0, kA * 0.33 + 5.0)) * 0.45 + wNoise(vec2(kC * 31.0, kA * 0.5 + 9.0)) * 0.35 + wNoise(vec2(kC * 97.0, kA * 0.9)) * 0.2;',
+        '  float kFilm = clamp(kUse * kLie * kTop * (0.34 + 1.5 * kSs(0.22, 0.72, kSm)) * (0.75 + 0.5 * wNoise(kW * 1.9 + 3.0)) * mix(1.0, 0.45 + 0.55 * kSs(0.01, 0.07, kBe), 1.0 - kSs(0.02, 0.08, kPx)), 0.0, 0.86);',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.049, 0.048) * (0.8 + 0.4 * kGrit), kFilm);',
+        '  kRub = max(kRub, kTr) + 0.03 + 0.05 * kNear;',
         '  diffuseColor.rgb *= 1.0 - kRub;',
         '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.058, 0.056), kSs(0.2, 0.6, kTr) * 0.25);',
         // dust and grit gathered at the back of the kerb and on its rounded back edge, and a
@@ -988,7 +999,7 @@
         '#include <roughnessmap_fragment>',
         '  roughnessFactor = mix(0.5, 0.64, kGrime) + 0.08 * (1.0 - kRh) * kRk + 0.12 * (kGrit - 0.5);',
         '  roughnessFactor = mix(roughnessFactor, 0.86, max(kChip, kDust * 0.8));',
-        '  roughnessFactor = mix(roughnessFactor, 0.78, clamp(kRub * 1.4, 0.0, 1.0));',
+        '  roughnessFactor = mix(roughnessFactor, 0.78, clamp(max(kRub * 1.4, kFilm), 0.0, 1.0));',
       ].join('\n'))
         // the relief: ribs (along) and the paint's grit (both ways) as slopes in the kerb's own
         // frame, the grit read from the noise a few centimetres and a few millimetres across
