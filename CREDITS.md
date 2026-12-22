@@ -77,4 +77,6 @@ roof light bar and lettering.
 
 Titillium Web is licensed under the SIL Open Font License 1.1 (Accademia di Belle Arti di Urbino), bundled in assets/fonts for offline play.
 
+The interface designs in css/skins use Encode Sans, Saira, Archivo, Barlow, Barlow Semi Condensed and Exo 2, all under the SIL Open Font License 1.1, taken from the Fontsource packages (5.3.1). The files and their licences are in assets/fonts/ui.
+
 - Driver suit and glove cloth relief: ambientCG Fabric066, Fabric061, Leather039 (CC0), https://ambientcg.com
