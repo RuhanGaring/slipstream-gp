@@ -187,7 +187,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
   vec2 id = floor(p); float h = cyH(id + vCa.z * vec2(1.37, 2.11)); vec2 dx = dFdx(vCu), dy = dFdy(vCu);
   vec4 c = textureGrad(cyL, vec3(kind > 2.5 ? vec2(vCu.x * W / 2.4, vCu.y) : p, kind < 1.5 ? vCa.x + min(floor(h * vCa.y), vCa.y - 1.0) : kind < 2.5 ? vCa.x : 47.0 + bal), dx, dy);
   // (the panes are the one bluish thing in the array)
-  float pane = kind < 1.5 ? smoothstep(0.004, 0.02, c.b - c.r) * (1.0 - c.a) : 0.0; bool soff = kind > 1.5 && vCa.x == 54.0;
+  float pane = kind < 1.5 ? smoothstep(0.004, 0.02, c.b - c.r) * (1.0 - c.a) : 0.0; c.rgb = mix(c.rgb, dot(c.rgb, vec3(0.34)) * vec3(0.88, 1.0, 1.12), pane); bool soff = kind > 1.5 && vCa.x == 54.0;
   if (soff) bcEp = vec3(1.0, 0.86, 0.66) * mix(0.09, 1.0, smoothstep(0.75, 0.95, c.b)) * mix(0.1, 1.0, nk);
   c.rgb *= mix(vec3(1.0), wall * 1.25, kind > 2.5 && bal != 2.0 ? 0.0 : c.a);
   if (kind < 0.5) { cyFront = 0.0; cyY = fract(vCu.y) * H; float hh = Hc - cyY; if (D > 0.05) cyAO *= mix(0.25, 0.92, hh / sqrt(hh * hh + D * D)); }
@@ -204,10 +204,10 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     vec2 r = floor(vec2(p.x / (ty < 0.5 ? 3.0 : 1.0), p.y)) + vCa.z * vec2(3.1, 1.7); float rf = cyH(vec2(r.y * 1.3 + 3.7, 5.1)), r3 = cyH(r + 13.1), on = ty > 1.5 && ty < 3.5 ? 1.0 : step(r3, bcShare() * (ty < 0.5 ? 0.25 + 1.5 * rf : 1.0));
     // (a lit floor seen from below shows its ceiling, bright at the head of the pane, and from above its floor)
     float g = clamp(fract(p.y) + 1.6 * vd.y, 0.0, 1.0);
-    cyEm = pane * on * (ty < 0.5 ? mix(vec3(1.0, 0.9, 0.74), vec3(0.88, 0.96, 1.0), step(0.3, fract(r3 * 41.0))) * (0.1 + 0.42 * g * g) : ty < 1.5 ? vec3(0.42, 0.28, 0.16) : ty < 2.5 ? mix(vec3(0.72, 0.5, 0.28), vec3(0.62, 0.58, 0.5), fract(r3 * 7.0)) * (0.3 + 0.75 * g) * (0.75 + 0.5 * cyH(vec2(floor(p.x * 5.0), floor(p.y * 3.0 + 3.0 * vd.y)) + vCa.z)) : ty < 3.5 ? mix(vec3(0.16, 0.18, 0.17), vec3(0.19, 0.16, 0.12), step(0.5, fract(vCa.z * 0.37))) * (0.25 + 0.9 * g * g) : vec3(0.36, 0.28, 0.19));
+    cyEm = pane * on * (ty < 0.5 ? mix(vec3(1.0, 0.9, 0.74), vec3(0.88, 0.96, 1.0), step(0.3, fract(r3 * 41.0))) * (0.1 + 0.42 * g * g) : ty < 1.5 ? mix(vec3(0.42, 0.27, 0.15), vec3(0.4, 0.33, 0.24), fract(r3 * 23.0)) * (0.35 + 0.8 * g) * (0.7 + 0.6 * cyH(floor(p * vec2(2.0, 1.0)) + vCa.z)) : ty < 2.5 ? mix(vec3(0.72, 0.5, 0.28), vec3(0.62, 0.58, 0.5), fract(r3 * 7.0)) * (0.3 + 0.75 * g) * (0.75 + 0.5 * cyH(vec2(floor(p.x * 5.0), floor(p.y * 3.0 + 3.0 * vd.y)) + vCa.z)) : ty < 3.5 ? mix(vec3(0.16, 0.18, 0.17), vec3(0.19, 0.16, 0.12), step(0.5, fract(vCa.z * 0.37))) * (0.25 + 0.9 * g * g) : vec3(0.36, 0.28, 0.19) * (0.4 + 0.7 * g)) * 0.72;
     if (ty < 2.5 || ty > 3.5) { vec3 R = reflect(vd, N); vec3 F0 = bcTint[int(mod(floor(vCb.w / 8.0), 8.0))]; float f5 = pow(1.0 - clamp(-dot(vd, N), 0.0, 1.0), 5.0), tl = 0.9 + 0.2 * cyH(floor(vec2(p.x * 2.0, p.y))); bcRef = mix(vCh, vCz, smoothstep(0.02, 0.75, R.y)) * mix(0.35, 1.0, smoothstep(-0.1, 0.2, R.y - (1.0 - vCt.a) * 0.9)) * (F0 + (1.0 - F0) * f5) * tl * pane; col *= 1.0 - 0.5 * pane; }
   }
-  bcEp += col * nk * (vCc.rgb * vCc.rgb * vCc.a * 2.4 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6);
+  bcEp += col * nk * (vCc.rgb * vCc.rgb * vCc.a * 1.7 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6);
 }
 SUN
 `;
@@ -265,11 +265,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
 
   // ---------- the signs: letters, screens, lines of bulbs, cut-out planting (tools/bigcity_signs.py) ----------
   // aSg: 0 gives light (also where a mesh has no such attribute: the street kit's 'ad' parts), 1 is only lit
+  // (tubes, lines and panes of plain light stand unlit by day, sgL; screens and lettering stay on)
   function signPatch(sh) {
     sh.vertexShader = 'attribute float aSg; varying float vSg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSg = aSg;');
     sh.fragmentShader = 'varying float vSg;\n' + sh.fragmentShader
       .replace('#include <alphatest_fragment>', '  float sgN = ' + NK + '; diffuseColor.a *= mix(smoothstep(0.4, 0.6, diffuseColor.a), 1.0, sgN);\n#include <alphatest_fragment>')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * (1.0 - vSg) * mix(0.55, 1.5, sgN); diffuseColor.rgb *= mix(0.5, 1.0, vSg);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float sgL = max(step(vMapUv.y, 0.0625), step(0.75, vMapUv.x) * step(0.125, vMapUv.y) * step(vMapUv.y, 0.1875)); totalEmissiveRadiance += diffuseColor.rgb * (1.0 - vSg) * mix(0.55 - 0.42 * sgL, 1.5, sgN); diffuseColor.rgb *= mix(0.5, 0.62, vSg);');
   }
   const sMats = {};
   C.signMat = gfx => {
@@ -320,7 +321,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   C.buildG = function* (o) {
     const t0 = performance.now(), gfx = o.gfx || {}, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
     if (!list.length) return null;
-    C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.2, 0.19, 0.16]));
+    C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
     const chunks = new Map(), hulls = new Map(), signs = new Map(), stats = { b: 0, q: 0, s: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     let base0 = 0; for (const it of list) base0 += it.base || 0; CU.bcG.value = base0 / list.length;
     const NEAR = lite ? 14 : lv === 'm' ? 35 : 70, MID = lite ? 70 : lv === 'm' ? 150 : 260;
@@ -510,13 +511,13 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const CS = (lod < 2 ? 200 : 450) * (lite ? 1.6 : 1), key = (lod < 2 ? 'n' : 'f') + Math.floor(it.x / CS) + ',' + Math.floor(it.z / CS); cur = chunks.get(key); if (!cur) chunks.set(key, cur = new Buf());
       const sk = Math.floor(it.x / 420) + ',' + Math.floor(it.z / 420); sg = signs.get(sk); if (!sg) signs.set(sk, sg = { p: [], n: [], u: [], s: [], i: [] });
       let bd = 1e12; face2 = null; for (let i = 0; i < LP.length; i += 2) { const q = (LP[i] - it.x) ** 2 + (LP[i + 1] - it.z) ** 2; if (q < bd) { bd = q; face2 = [LP[i], LP[i + 1]]; } }
-      { let s = 0; const R = Math.max(w, d) / 2; for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, c = Math.cos(g), q = Math.sin(g); let m = 0; for (const t of [14, 26, 42]) { const hh = roofAt(it.x + c * (R + t), it.z + q * (R + t)); m = Math.max(m, hh / Math.hypot(hh, t)); } s += m / 8; } sky = { a: clamp(1 - 0.72 * s, 0.35, 1), h: Math.min(60, 14 + 60 * s) }; }
+      { let s = 0; const R = Math.max(w, d) / 2; for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, c = Math.cos(g), q = Math.sin(g); let m = 0; for (const t of [14, 26, 42]) { const hh = roofAt(it.x + c * (R + t), it.z + q * (R + t)); m = Math.max(m, hh / Math.hypot(hh, t)); } s += m / 8; } sky = { a: clamp(1 - 0.6 * s, 0.5, 1), h: Math.min(60, 14 + 60 * s) }; }
       // colour, glass and front unlike every neighbour's
       let ci, ti, sty; const near = placed.filter(q => (q.x - it.x) ** 2 + (q.z - it.z) ** 2 < (110 + Math.max(w, d) / 2) ** 2);
       const T2 = dry ? [1, 3, 5, 6, 3, 4, 7] : [1, 2, 6, 7, 4, 1, 0], ST = h > 34 ? (use === 'office' ? ['box', 'round', 'step', 'cham', 'twin', 'slab'] : use === 'flats' ? ['slab', 'twin', 'step', 'slab'] : dry ? ['arc', 'Y', 'slab', 'twin', 'arc', 'round'] : ['slab', 'round', 'twin', 'step', 'arc']) : ['box'];
       for (let t = 0; t < 8; t++) { ci = Math.floor(r() * pal.length); ti = T2[Math.floor(r() * T2.length)]; sty = ST[Math.floor(r() * ST.length)]; if (!near.some(q => q.ci === ci || (q.sty === sty && q.ti === ti))) break; }
       placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, wc = WASH[city][Math.floor(r() * WASH[city].length)];
-      const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < 0.25 ? 0 : r() < 0.7 ? 1 : 2;
+      const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < (dry ? 0.25 : 0.1) ? 0 : r() < (dry ? 0.7 : 0.6) ? 1 : 2;
       const recF = v => road.map((q, i) => q && (i % 2 ? W : D) > 24 && r() < v ? (dry && i === 0 && (use === 'hotel' || use === 'casino') && D > 40 ? 7 : 3) : 0);
       const lp = Math.floor(r() * 3); let lowTop = 0;
       if ((use === 'hotel' || use === 'casino' || use === 'office' || use === 'flats') && h > 24 && Math.min(W, D) > 13) {
