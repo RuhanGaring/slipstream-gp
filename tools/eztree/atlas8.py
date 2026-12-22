@@ -9,11 +9,13 @@ side, as on a tree) and then projected flat. Out come:
 The occlusion is the branch's own: leaves behind and under others get less sky. Cells fill their squares, so a
 card wastes little of its area, and out/t8_hull.json holds each cell's outline (left and right edge per row), to
 which the generator cuts the cards.
-Layout 2048 x 2048, rows top-down (v = row / 2048, no flip anywhere):
+Layout 2048 x 2560, rows top-down (v = row / 2560, no flip anywhere):
   y 0     oakA oakB beechA beechB      512 square each
   y 512   ashA limeA limeB hornA
   y 1024  spruceA (0, 512 x 1024)  spruceB (512,1024, 512)  pine (512,1536, 512)
           bark strips 256 x 1024 from x 1024: oak, plane, pine, beech (atlas6's, retoned)
+  y 2048  date palm, lying on their side (stem end left, 1024 x 256 each): palmA, palmB; dead frond, trunk
+          (all four drawn here: leaflets as thin folded blades, the trunk as rows of cut leaf bases)
 Sources, all CC0: ambientCG LeafSet016 (oak) 024 (beech) 022 (ash) 023 (lime) 014 (hornbeam), Bark001/009/004;
 Poly Haven fir_tree_01, pine_tree_01; pine bark as SOURCES2.txt.
 Run in E:/f1/tools/eztree: python atlas8.py [cell names]"""
@@ -23,7 +25,7 @@ from PIL import Image
 _src = open('atlas5.py', encoding='utf-8').read().split('# ---------------------------------------------------------------- one cell')[0]
 _argv = sys.argv; sys.argv = ['x']; exec(compile(_src, 'atlas5_helpers', 'exec')); sys.argv = _argv
 _s6 = open('atlas6.py', encoding='utf-8').read(); exec(compile(_s6[_s6.index('def rot_set'):_s6.index("print('loading sources'")], 'atlas6_helpers', 'exec'))
-T0 = time.time(); D2 = 'src_dl2/'; SSA = 2; AT = 2048
+T0 = time.time(); D2 = 'src_dl2/'; SSA = 2; AT = 2048; AH = 2560
 LS = lambda d, s, m: f'{d}{s}/{s}_2K-JPG_{m}.jpg'
 def leafset(d, s): return load_set(LS(d, s, 'Color'), LS(d, s, 'Opacity'), LS(d, s, 'NormalGL'), keep_leaf, 'leaf')
 def keep_pine(c, a, box, shp):
@@ -192,6 +194,41 @@ def pine(cv, rnd, sprays, P):
             ax = around(rnd, d, rnd.uniform(0.1, 1.15)); n = unit(np.cross(ax, V(rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1)))); n = n if n[2] > 0 else -n; n = unit(n + V(0, 0, 0.7))
             cv.leaf(rnd.choice(sprays), p - ax * 0.04, ax, n, rnd.uniform(0.13, 0.19), tone(rnd, kd))
 
+def blade(col0, col1, seed, n=320, w=15):
+    """One palm leaflet: a long folded blade, wide near its foot, drawn to a point."""
+    rnd = np.random.default_rng(seed); h = n; yy, xx = np.mgrid[0:h, 0:w].astype(np.float32); t = 1 - yy / (h - 1); x = (xx - (w - 1) / 2) / ((w - 1) / 2)
+    prof = np.clip(np.maximum(np.sin(np.clip(t * 0.93 + 0.07, 0, 1) ** 0.55 * math.pi), 0) ** 0.8, 0, 1); a = np.clip((prof - np.abs(x)) * w / 2 + 0.5, 0, 1)
+    c = np.asarray(col0, np.float32) * (1 - t[..., None]) + np.asarray(col1, np.float32) * t[..., None]; c = c * (1 + 0.10 * np.sin(x * 9 + rnd.uniform(0, 6)))[..., None] * (1.0 + 0.18 * np.exp(-(x * 5) ** 2))[..., None]
+    nx = np.where(x < 0, -0.55, 0.55) * np.clip(np.abs(x) * 4, 0, 1); nn = np.dstack([nx, np.zeros_like(nx), np.sqrt(1 - nx * nx)]); th = np.full_like(a, 0.6)
+    lf = Leaf(); prem = np.dstack([c * a[..., None], a]).astype(np.float32); nt = np.dstack([nn * a[..., None], th * a]).astype(np.float32); lf.pyr = []; lf.ax, lf.ay, lf.len, lf.w, lf.h, lf.kind = (w - 1) / 2, h - 1.0, float(h), w, h, 'leaf'; lv = 1.0
+    while True:
+        lf.pyr.append((lv, prem, nt))
+        if min(prem.shape[:2]) < 6: return lf
+        prem = cv2.resize(prem, (prem.shape[1] // 2, prem.shape[0] // 2), interpolation=cv2.INTER_AREA); nt = cv2.resize(nt, (nt.shape[1] // 2, nt.shape[0] // 2), interpolation=cv2.INTER_AREA); lv *= 0.5
+def palm(cv, rnd, _, P):
+    """A date palm's leaf from above: a stout midrib, some ninety leaflets a side in uneven bunches, raked forward, spines at the foot."""
+    H = cv.h / cv.ppm; W = cv.w / cv.ppm; dead = P.get('dead'); L = H * 0.97; bl = [blade(*c, k) for k, c in enumerate(P['cols'])]; prev = V(0, 0, 0); n = 30
+    bend = lambda t: V(P['bend'] * math.sin(t * 2.6) * W * 0.05, L * t, 0)
+    for i in range(1, n + 1): q = bend(i / n); cv.twig(prev, q, 0.020 * (1 - 0.8 * (i - 1) / n), 0.020 * (1 - 0.8 * i / n), P['twig']); prev = q
+    N = P['n']
+    for sg in (-1, 1):
+        for i in range(N):
+            t = 0.10 + 0.885 * (i + rnd.uniform(-0.6, 0.6)) / N; q = bend(t); env = min(1, 0.25 + 3.4 * (t - 0.09)) * (1 - 0.62 * max(0, (t - 0.45) / 0.55) ** 1.6); a = math.radians((66 - 38 * t) + rnd.gauss(0, 9 if not dead else 22)); ln = W * 0.62 * env * rnd.uniform(0.78, 1.08) * (rnd.uniform(0.35, 1) if dead else 1)
+            z = rnd.gauss(0.25, 0.35); ax = unit(V(sg * math.sin(a), math.cos(a), z)); nn = unit(V(sg * rnd.uniform(-0.7, 0.3), rnd.gauss(0, 0.2), 1)); k = rnd.uniform(0.7, 1.2); y = rnd.gauss(0, 0.05)
+            cv.leaf(rnd.choice(bl), q, ax, nn, ln, (k * (1 + y), k, k * (1 - y)))
+    for k in range(6): cv.leaf(rnd.choice(bl), bend(0.95 + 0.008 * k), unit(V(rnd.gauss(0, 0.3), 1, 0.1)), V(0, 0, 1), W * 0.26, (1, 1, 1))
+def palmbark(w, h):
+    """A date palm's trunk, once round (w) and h up it: rows of cut leaf bases, each a rough lozenge with a pale cut face, fibre between."""
+    r = np.random.default_rng(5); S = 2; W_, H_ = w * S, h * S; hgt = np.zeros((H_, W_), np.float32); col = np.zeros((H_, W_, 3), np.float32); fib = cv2.GaussianBlur(r.normal(0, 1, (H_, W_)).astype(np.float32), (0, 0), sigmaX=1.2, sigmaY=9); fib /= fib.std(); col[:] = np.array([0.23, 0.17, 0.115]); col *= (1 + 0.16 * fib)[..., None]
+    nx, ny = 9, int(round(9 * h / w * 1.15)); dx, dy = W_ / nx, H_ / ny; yy, xx = np.mgrid[0:H_, 0:W_].astype(np.float32)
+    for j in range(ny):
+        for i in range(nx):
+            cx, cy = (i + 0.5 * (j % 2) + r.uniform(-0.08, 0.08)) * dx, (j + 0.5 + r.uniform(-0.1, 0.1)) * dy; ddx = (xx - cx + W_ / 2) % W_ - W_ / 2; ddy = (yy - cy + H_ / 2) % H_ - H_ / 2; u, v = ddx / (dx * 0.52), ddy / (dy * 0.80); m = np.clip((1 - np.abs(u) ** 1.5 - np.abs(v + 0.15) ** 1.5) * 4, 0, 1); f = np.clip((1 - (u / 0.6) ** 2 - ((v + 0.45) / 0.3) ** 2) * 3, 0, 1); k = r.uniform(0.75, 1.2)
+            hh = m * (0.75 - 0.5 * v); up = hh > hgt; hgt = np.maximum(hgt, hh); c = np.array([0.33, 0.265, 0.19]) * k * (1 + 0.10 * fib)[..., None] * (0.72 + 0.28 * np.clip(0.5 - v, 0, 1))[..., None]; c = c * (1 - f[..., None]) + np.array([0.47, 0.39, 0.29]) * k * f[..., None]; col = np.where((up & (m > 0.4))[..., None], c, col)
+    hgt = cv2.GaussianBlur(hgt, (0, 0), 1.5); gx = cv2.Sobel(hgt, cv2.CV_32F, 1, 0) * 0.9; gy = -cv2.Sobel(hgt, cv2.CV_32F, 0, 1) * 0.9; n = np.dstack([-gx, -gy, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=-1, keepdims=True); ao = np.clip(0.55 + 1.3 * (hgt - cv2.GaussianBlur(hgt, (0, 0), 14)), 0.3, 1)
+    f = lambda a: cv2.resize(a.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA); return f(col), f(n), f(ao)
+PALM = dict(n=128, bend=1, twig=(0.40, 0.38, 0.22), cols=(((0.30, 0.34, 0.20), (0.35, 0.39, 0.24)), ((0.27, 0.32, 0.20), (0.34, 0.37, 0.23)), ((0.33, 0.36, 0.22), (0.44, 0.42, 0.24))))
+DEAD = dict(n=100, bend=-1, dead=1, twig=(0.42, 0.33, 0.21), cols=(((0.44, 0.35, 0.22), (0.50, 0.41, 0.27)), ((0.36, 0.27, 0.17), (0.46, 0.36, 0.23))))
 OAK = dict(leaf=0.112, shoots=20, sub=5, ang=(48, 88), reach=0.52, space=0.36, tip=4, habit='alt', twig=(0.20, 0.17, 0.13))
 BEE = dict(leaf=0.09, shoots=21, sub=6, ang=(50, 88), reach=0.52, space=0.36, tip=3, habit='alt', twig=(0.19, 0.16, 0.13), hang=0.1)
 ASH = dict(leaf=0.088, shoots=17, sub=2, ang=(45, 85), reach=0.44, space=1.35, tip=2, habit='pinnate', twig=(0.22, 0.22, 0.16))
@@ -204,7 +241,9 @@ CELLS = {
     'beechA': (broad, 'beech', 1024, 0, 512, 512, 1.6, 3, BEE, (64, 93, 40)), 'beechB': (broad, 'beech', 1536, 0, 512, 512, 1.6, 4, BEE, (69, 97, 42)),
     'ashA': (broad, 'ash', 0, 512, 512, 512, 1.7, 5, ASH, (58, 86, 42)), 'limeA': (broad, 'lime', 512, 512, 512, 512, 1.7, 6, LIM, (70, 97, 42)),
     'limeB': (broad, 'lime', 1024, 512, 512, 512, 1.7, 7, LIM, (66, 93, 42)), 'hornA': (broad, 'horn', 1536, 512, 512, 512, 1.5, 8, HOR, (66, 90, 44)),
-    'spruceA': (spruce, 'fir', 0, 1024, 512, 1024, 1.15, 9, SPR, (45, 66, 38)), 'spruceB': (spruce, 'fir', 512, 1024, 512, 512, 1.15, 10, dict(SPR, n=26), (49, 70, 39)),
+    'spruceA': (spruce, 'fir', 0, 1024, 512, 1024, 1.15, 9, SPR, (51, 73, 41)), 'spruceB': (spruce, 'fir', 512, 1024, 512, 512, 1.15, 10, dict(SPR, n=26), (55, 78, 42)),
+    'palmA': (palm, None, 0, 2048, 256, 1024, 1.0, 12, PALM, (88, 96, 62)), 'palmB': (palm, None, 0, 2304, 256, 1024, 1.0, 13, dict(PALM, bend=-1, n=120), (82, 91, 60)),
+    'palmD': (palm, None, 1024, 2048, 256, 1024, 1.0, 14, DEAD, (118, 96, 66)),
     'pine': (pine, 'pine', 512, 1536, 512, 512, 1.15, 11, PIN, (62, 80, 44)),
 }
 S2L = lambda c: np.where(c <= 0.04045, c / 12.92, ((np.maximum(c, 0) + 0.055) / 1.055) ** 2.4); L2S = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - 0.055)
@@ -218,7 +257,7 @@ def bleed(rgb, al, its=9):
     return rgb
 
 def bake(name):
-    fn, src, x, y, w, h, m, seed, P, tgt = CELLS[name]; rnd = random.Random(seed * 101 + 7); cv = Cell(w, h, m); fn(cv, rnd, source(src), P); cv.paint()
+    fn, src, x, y, w, h, m, seed, P, tgt = CELLS[name]; rnd = random.Random(seed * 101 + 7); cv = Cell(w, h, m); fn(cv, rnd, source(src) if src else None, P); cv.paint()
     P_ = cv2.resize(cv.P, (w, h), interpolation=cv2.INTER_AREA); N_ = cv2.resize(cv.N, (w, h), interpolation=cv2.INTER_AREA); O_ = cv2.resize(cv.O * cv.P[..., 3], (w, h), interpolation=cv2.INTER_AREA)
     yy, xx = np.mgrid[0:h, 0:w]; e = np.minimum(np.minimum(xx, w - 1 - xx), yy).astype(np.float32); fade = np.clip((e - 1) / 5, 0, 1); a = P_[..., 3] * fade
     d = np.maximum(P_[..., 3], 1e-4)[..., None]; rgb = S2L(np.clip(P_[..., :3] / d, 0, 1)); nv = N_[..., :3]; nv = nv / (np.linalg.norm(nv, axis=-1, keepdims=True) + 1e-5); nv[..., 2] = np.maximum(nv[..., 2], 0.12); nv /= np.linalg.norm(nv, axis=-1, keepdims=True)
@@ -235,19 +274,24 @@ def bake(name):
 if __name__ == '__main__':
     from concurrent.futures import ProcessPoolExecutor
     only = [c for c in sys.argv[1:] if c in CELLS]; names = only or list(CELLS)
-    C = np.zeros((AT, AT, 4), np.uint8); N = np.zeros((AT, AT, 4), np.uint8); H = {}
+    C = np.zeros((AH, AT, 4), np.uint8); N = np.zeros((AH, AT, 4), np.uint8); H = {}
     if only and os.path.exists('out/t8_c.png'): C = np.array(Image.open('out/t8_c.png')); N = np.array(Image.open('out/t8_n.png')); H = json.load(open('out/t8_hull.json'))
     else:
         o = np.array(Image.open('out/eztrees11_atlas.png').convert('RGBA')).astype(np.float32); on = np.array(Image.open('out/eztrees11_n.png' if os.path.exists('out/eztrees11_n.png') else 'out/eztrees10_n.png').convert('RGBA')).astype(np.float32)
         for k, (tgt, sat) in enumerate((((88, 82, 74), 1.0), ((118, 114, 98), 0.8), ((84, 70, 58), 1.0), ((92, 90, 84), 0.8))):
             s = o[1024:, 1024 + 256 * k:1280 + 256 * k, :3] / 255; l = S2L(s); lum = (l * [0.2126, 0.7152, 0.0722]).sum(-1, keepdims=True); l = lum + (l - lum) * sat; l *= S2L(np.asarray(tgt) / 255) / l.mean((0, 1))
-            C[1024:, 1024 + 256 * k:1280 + 256 * k, :3] = np.clip(L2S(l) * 255 + 0.5, 0, 255); cav = np.clip((lum / cv2.GaussianBlur(lum[..., 0], (0, 0), 12)[..., None]), 0.45, 1.0)
-            N[1024:, 1024 + 256 * k:1280 + 256 * k, 2] = (cav[..., 0] * 255).astype(np.uint8)
-        C[1024:, 1024:, 3] = 255; N[1024:, 1024:, :2] = on[1024:, 1024:, :2].astype(np.uint8); N[1024:, 1024:, 3] = 0
+            C[1024:2048, 1024 + 256 * k:1280 + 256 * k, :3] = np.clip(L2S(l) * 255 + 0.5, 0, 255); cav = np.clip((lum / cv2.GaussianBlur(lum[..., 0], (0, 0), 12)[..., None]), 0.45, 1.0)
+            N[1024:2048, 1024 + 256 * k:1280 + 256 * k, 2] = (cav[..., 0] * 255).astype(np.uint8)
+        C[1024:2048, 1024:, 3] = 255; N[1024:2048, 1024:, :2] = on[1024:, 1024:, :2].astype(np.uint8); N[1024:2048, 1024:, 3] = 255  # (never 0: a clear texel's colour, the occlusion in it, is lost on the way through a browser's decoder; the shader knows bark by where it lies)
+        # (on its side: up the trunk is +x, round it is y; the normal's x and y turn with it, x' = up, y' = -round)
+        pc, pn, pa = palmbark(256, 1024); T = lambda a: np.rot90(a, -1); C[2304:2560, 1024:2048, :3] = np.clip(T(pc) * 255, 0, 255); C[2304:2560, 1024:2048, 3] = 255; tn = T(pn); N[2304:2560, 1024:2048] = np.clip(np.dstack([tn[..., 1] * 127 + 128, -tn[..., 0] * 127 + 128, T(pa) * 255, np.full((256, 1024), 255)]), 0, 255)
     with ProcessPoolExecutor(min(6, len(names))) as ex:
         for name, rgb, a, q, hull in ex.map(bake, names):
-            _, _, x, y, w, h = CELLS[name][:6]; C[y:y + h, x:x + w, :3] = rgb * 255 + 0.5; C[y:y + h, x:x + w, 3] = a * 255 + 0.5
-            N[y:y + h, x:x + w] = np.clip(np.dstack([q[..., 0] * 127 + 128, q[..., 1] * 127 + 128, q[..., 3] * 255, q[..., 4] * 255]), 0, 255); H[name] = dict(x=x, y=y, w=w, h=h, m=CELLS[name][6], rows=hull)
+            _, _, x, y, w, h = CELLS[name][:6]; lie = name.startswith('palm')
+            if lie: a = np.rot90(a, -1); rgb = np.rot90(rgb, -1); q = np.rot90(q, -1).copy(); q[..., 0], q[..., 1] = q[..., 1].copy(), -q[..., 0].copy(); w, h = h, w
+            C[y:y + h, x:x + w, :3] = rgb * 255 + 0.5; C[y:y + h, x:x + w, 3] = a * 255 + 0.5
+            N[y:y + h, x:x + w] = np.clip(np.dstack([q[..., 0] * 127 + 128, q[..., 1] * 127 + 128, q[..., 3] * 255, q[..., 4] * 255]), 0, 255); H[name] = dict(x=x, y=y, w=CELLS[name][4], h=CELLS[name][5], m=CELLS[name][6], rows=hull, lie=int(lie))
+    N[..., 3] = np.maximum(N[..., 3], 24)
     Image.fromarray(C).save('out/t8_c.png'); Image.fromarray(N).save('out/t8_n.png'); json.dump(H, open('out/t8_hull.json', 'w'))
     im = Image.fromarray(C); bg = Image.new('RGBA', im.size, (150, 180, 220, 255)); bg.alpha_composite(im); bg.convert('RGB').save('out/t8_look.jpg', quality=88)
     # a lit look: sun from the upper left on the leaf normals, sky by the occlusion

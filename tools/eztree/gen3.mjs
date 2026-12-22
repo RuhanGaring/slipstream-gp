@@ -20,9 +20,9 @@ const ONLY = (process.argv[3] || '').split(',').filter(Boolean);
 const t0 = Date.now();
 
 // ---------------------------------------------------------------- atlas (atlas6.py layout, uv v up)
-const AT = 2048;
+const AT = 2048, AH = 2560;
 const HULL = JSON.parse(fs.readFileSync('out/t8_hull.json'));
-const barkUV = k => [(1024 + 256 * k + 2) / AT, 1026 / AT, (1280 + 256 * k - 2) / AT, 2046 / AT];
+const barkUV = k => [(1024 + 256 * k + 2) / AT, 1026 / AH, (1280 + 256 * k - 2) / AT, 2046 / AH];
 const BARK = { oak: barkUV(0), plane: barkUV(1), pine: barkUV(2), beech: barkUV(3) };
 // a card's rows (t from the stem end up): the picture's leaf edges there, a straight line between rows never inside them
 function cardRows(c, ts) {
@@ -160,9 +160,9 @@ function makeTree(S) {
         const len = H * S.crownR * Math.pow(1 - yr, S.cone) * U(0.8, 1.12) + H * 0.02;
         const tint = [U(-1, 1), U(-1, 1)];
         const b = grow(A.p, d, len, Math.max(H * 0.0025, A.r * 0.45), 1, { sec: 5, seg: 3, gnarl: 0.04, trop: t => (t < 0.55 ? -S.droop : S.tipUp), taper: 0.9, w0: A.w, wk: 0.5, tint });
-        const F = S.frond * lerp(1.0, 0.65, yr) * U(0.85, 1.1), nf = Math.max(1, Math.round(len / (F * S.frondStep)));
+        const F = S.frond * lerp(1.0, 0.36, Math.pow(yr, 1.4)) * U(0.85, 1.1), nf = Math.max(1, Math.round(len / (F * S.frondStep)));
         for (let j = 0; j < nf; j++) {
-          const tt = lerp(0.12, 0.98, (j + U(0, 0.6)) / nf), B = at(b, tt), side = V().crossVectors(B.d, UP).normalize();
+          const tt = lerp(0.02, 0.98, (j + U(0, 0.6)) / nf), B = at(b, tt), side = V().crossVectors(B.d, UP).normalize();
           for (const sg of [-1, 1]) {
             if (rnd() < 0.1) continue;
             const fd = B.d.clone().applyAxisAngle(UP, sg * U(0.6, 1.0)).addScaledVector(UP, -U(0.1, 0.35)).normalize();
@@ -176,7 +176,7 @@ function makeTree(S) {
       y += S.whorlStep * U(0.8, 1.2) * lerp(1, 0.7, yr); wi++;
     }
     // the leader's top spray
-    const T = at(trunk, 1); for (let k = 0; k < 3; k++) addFrond(T.p.clone().addScaledVector(UP, -H * 0.04 * k), V(U(-0.3, 0.3), 1, U(-0.3, 0.3)).normalize(), S.frond * 0.9, [0, 0], T.w, false);
+    const T = at(trunk, 1); for (let k = 0; k < 3; k++) addFrond(T.p.clone().addScaledVector(UP, -H * 0.04 * k), V(U(-0.3, 0.3), 1, U(-0.3, 0.3)).normalize(), S.frond * 0.42, [0, 0], T.w, false);
   } else if (S.form === 'bush') {
     // (a stub for the foot, then stems leaning out all round it)
     grow(V(0, -0.2, 0), V(0, 1, 0), 0.3, H * S.trunkR, 0, { sec: 2, seg: 4, w0: 0, wk: 0.1 });
@@ -250,7 +250,7 @@ function makeTree(S) {
   const DIRS = []; for (let q = 0; q < 26; q++) { const z = -0.35 + 1.33 * (q + 0.5) / 26, a = q * 2.39996, r = Math.sqrt(1 - z * z); DIRS.push([V(r * Math.cos(a), z, r * Math.sin(a)), 0.35 + 0.65 * Math.max(0, z)]); }
   const openness = p => { let s = 0, w = 0; for (const [d, k] of DIRS) { let od = 0; for (let t = VX * 0.7; t < H * 0.7 && od < 6; t += VX) { const v = grid.get(gk(p.x + d.x * t, p.y + d.y * t, p.z + d.z * t)); if (v) od += v * VX * 0.5; } s += k * Math.exp(-od * (S.aoK ?? 0.62)); w += k; } return s / w; };
   // ---------------- geometry
-  const N = { p: [], n: [], u: [], c: [], w: [] }, I = [], Imid = [];
+  const N = { p: [], n: [], u: [], c: [], w: [] }, I = [], Imid = [], Icast = [];
   const putW = w => { let q = Math.round(Math.min(1.49, Math.max(0, w)) / 1.5 * 255); if (q === 89) q = 90; return q / 255 * 1.5; };
   const vert = (p, n, u, v, c, w) => { N.p.push(p.x, p.y, p.z); N.n.push(n.x, n.y, n.z); N.u.push(u, v); N.c.push(c[0], c[1], c[2]); N.w.push(putW(w)); return N.p.length / 3 - 1; };
   const crownOut = p => V((p.x - C.x) / Rh, (p.y - C.y) / Rv * 0.8 + 0.25, (p.z - C.z) / Rh).normalize();
@@ -303,7 +303,7 @@ function makeTree(S) {
         const cn = nc0.clone().multiplyScalar(sg).addScaledVector(f.s, x * 0.9).addScaledVector(f.d, (t - 0.5) * 0.5).normalize(), cl = p.clone().sub(cm).normalize();
         const n = crownOut(p).multiplyScalar(S.nCrown).addScaledVector(cl, S.nClump).addScaledVector(cn, 1 - S.nCrown - S.nClump).normalize();
         const ao = Math.min(1, Math.max(0.17, S.aoG * openness(p.clone().addScaledVector(co0, VX * 0.6))));
-        row.push(vert(p, n, (cell.x + u * cell.w) / AT, (cell.y + (1 - t) * cell.h) / AT, [ao * tint[0], ao * tint[1], ao * tint[2]], f.w + 0.15 + 0.3 * t));
+        row.push(vert(p, n, (cell.x + u * cell.w) / AT, (cell.y + (1 - t) * cell.h) / AH, [ao * tint[0], ao * tint[1], ao * tint[2]], f.w + 0.15 + 0.3 * t));
       }
       rows.push(row);
     });
@@ -323,15 +323,55 @@ function makeTree(S) {
   };
   const grown = (sel, k, out) => { sel = sel.slice().sort((p, q) => fv.indexOf(p) - fv.indexOf(q)); for (const { f } of sel) card(f, [0, 1], 2, k, out); };
   const outer = fv.slice(), nMid = Math.round(fv.length * S.midShare); // (already outermost first)
-  grown(pickSpread(outer.slice(0, Math.round(fv.length * Math.min(1, S.midShare * 1.7))), nMid), S.midK, Imid);
+  grown(pickSpread(outer.slice(0, Math.round(fv.length * (S.midPool || Math.min(1, S.midShare * 1.7)))), nMid), S.midK, Imid);
   // (the trunk keeps its rings, its foot follows the flare: with half of them the mid trunk stood outside the full one
   // there and, casting its shadow, blackened it)
-  for (const { b } of tubes) if (b.level <= S.midLvl) { const keep = (_, i) => !b.level || i % 2 === 0 || i === b.pts.length - 1, q = Object.assign({}, b, { seg: b.level ? 3 : Math.max(5, b.seg >> 1), pts: b.pts.filter(keep), rad: b.rad.filter(keep).map(r => r * 0.95) }); if (q.pts.length > 1) Imid.push(...tubeTris(q)); }
+  Icast.push(...Imid);
+  // (what casts the shadow has a trunk of its own inside the ones that are seen: a coarse tube at full size stands out
+  // through a finer one's faces and striped it with its own shade)
+  const less = (b, seg, k) => { const keep = (_, i) => !b.level || i % 2 === 0 || i === b.pts.length - 1; return Object.assign({}, b, { seg, pts: b.pts.filter(keep), rad: b.rad.filter(keep).map(r => r * k) }); };
+  for (const { b } of tubes) if (b.level <= S.midLvl) { const q = less(b, b.level ? 3 : Math.max(5, b.seg >> 1), 1), c = less(b, b.level ? 3 : 4, 0.62); if (q.pts.length > 1) { Imid.push(...tubeTris(q)); Icast.push(...tubeTris(c)); } }
   // unit height, base at the origin
   const Ht = yTop;
   for (let k = 0; k < N.p.length; k++) N.p[k] /= Ht;
-  return { name: S.name, kind: S.kind, p: N.p, n: N.n, u: N.u, c: N.c, w: N.w, i: I, mid: Imid, nv: N.p.length / 3, tris: I.length / 3, leafTris, midTris: Imid.length / 3, fronds: F2.length, aspect: 2 * Rh / Ht };
+  return { name: S.name, kind: S.kind, p: N.p, n: N.n, u: N.u, c: N.c, w: N.w, i: I, mid: Imid, cast: Icast, nv: N.p.length / 3, tris: I.length / 3, leafTris, midTris: Imid.length / 3, fronds: F2.length, aspect: 2 * Rh / Ht };
 }
+
+// ---------------------------------------------------------------- date palms: a trunk of cut leaf bases, a crown of long
+// arching pinnate leaves from upright spears to drooping old ones, a skirt of dead ones hanging under them
+function makePalm(S) {
+  const rnd = rngOf(S.seed * 7919 + 17), U = (a, b) => a + (b - a) * rnd(), N = { p: [], n: [], u: [], c: [], w: [] }, I = [], Imid = [], Icast = [], H = S.H;
+  const putW = w => Math.min(1.49, Math.max(0, w)), vert = (p, n, u, v, c, w) => { N.p.push(p.x, p.y, p.z); N.n.push(n.x, n.y, n.z); N.u.push(u, v); N.c.push(c[0], c[1], c[2]); N.w.push(putW(w)); return N.p.length / 3 - 1; };
+  const lean = V(U(-1, 1), 0, U(-1, 1)).normalize().multiplyScalar(S.lean * H), axis = t => V(lean.x * t * t, -0.25 + (H + 0.25) * t, lean.z * t * t);
+  const trunk = (rings, seg, k, out) => { const R = []; for (let i = 0; i <= rings; i++) { const t = i / rings, c = axis(t), y = c.y, r = S.r * k * (1 + 0.45 * Math.exp(-Math.max(0, y) / 0.5) + 0.3 * sm(0.86, 0.95, t) - 1.05 * sm(0.95, 1, t) + (k < 1 ? 0 : U(-0.04, 0.04))), row = []; let vv = (y + 0.25) / 5.2 % 2; vv = vv < 1 ? vv : 2 - vv;
+      for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2, n = V(Math.cos(a), 0, Math.sin(a)), ao = (0.6 + 0.4 * sm(-0.1, 0.8, y)) * (1 - 0.55 * sm(H - 1.6, H, y)); row.push(vert(c.clone().addScaledVector(n, r), n, (1026 + 1020 * vv) / AT, (2306 + 252 * j / seg) / AH, [ao, ao, ao], 0.12 * t)); } R.push(row); }
+    for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = R[i][j], b = R[i][j + 1], c = R[i + 1][j], d = R[i + 1][j + 1]; out.push(a, c, b, b, c, d); } };
+  const top = axis(1), leaves = [];
+  for (let k = 0; k < S.leaves; k++) { const q = (k + 0.5) / S.leaves; leaves.push({ az: k * 2.39996 + U(-0.2, 0.2), el: lerp(84, -28, Math.pow(q, 0.8)) + U(-6, 6), bend: lerp(38, 78, q) * U(0.85, 1.15), F: S.F * lerp(0.72, 1, sm(0, 0.35, q)) * U(0.88, 1.08), y: 0.05 - 0.6 * q, tw: U(-0.35, 0.35), cell: HULL[rnd() < 0.5 ? 'palmA' : 'palmB'], ao: lerp(1, 0.62, q), tint: [U(0.9, 1.12), U(0.94, 1.08), U(0.85, 1.1)] }); }
+  for (let k = 0; k < S.dead; k++) leaves.push({ az: k * 2.39996 + 1, el: U(-52, -32), bend: U(34, 50), F: S.F * U(0.5, 0.75), y: -0.7 - 0.7 * rnd(), tw: U(-0.6, 0.6), cell: HULL.palmD, ao: 0.6, dead: 1, tint: [U(0.8, 1.15), U(0.8, 1.1), U(0.8, 1.1)] });
+  const leaf = (f, n, cols, k, out) => {
+    const h = V(Math.cos(f.az), 0, Math.sin(f.az)), s0 = V(-h.z, 0, h.x), W = f.F * k / 4, rows = []; let p = top.clone().addScaledVector(h, S.r * 0.7).addScaledVector(UP, f.y);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, e = (f.el - f.bend * Math.pow(t, 1.15)) * Math.PI / 180, d = h.clone().multiplyScalar(Math.cos(e)).addScaledVector(UP, Math.sin(e)); if (i) p = p.clone().addScaledVector(d, f.F / n);
+      const s = s0.clone().applyAxisAngle(d, f.tw * (0.4 + t)), up = V().crossVectors(s, d).normalize(); if (up.dot(UP) < 0 && !f.dead) up.negate(); const row = [], R = f.cell.rows, rr = q => R[Math.min(15, Math.max(0, Math.floor((1 - q) * 16)))], a = [t - 0.5 / n, t, t + 0.5 / n].map(rr), x0 = Math.min(...a.map(x => x[0])), x1 = Math.max(...a.map(x => x[1]));
+      for (let q = 0; q < cols; q++) { const u = lerp(x0, x1, q / (cols - 1)), x = u - 0.5, pt = p.clone().addScaledVector(s, x * W).addScaledVector(up, Math.abs(x) * W * (f.dead ? 0.7 : 0.5) * (1 - 0.5 * t)), nn = up.clone().multiplyScalar(0.75).addScaledVector(UP, 0.35).addScaledVector(h, 0.25).normalize(), ao = f.ao * lerp(0.5, 1, sm(0, 0.45, t));
+        row.push(vert(pt, nn, (f.cell.x + t * f.cell.h) / AT, (f.cell.y + u * f.cell.w) / AH, f.tint.map(c => Math.min(1, c * ao * 0.92)), 0.15 + 0.75 * t)); }
+      rows.push(row);
+    }
+    for (let i = 0; i < n; i++) for (let q = 0; q < cols - 1; q++) { const a = rows[i][q], b = rows[i][q + 1], c = rows[i + 1][q], d = rows[i + 1][q + 1]; out.push(a, b, d, a, d, c); }
+  };
+  for (const f of leaves) leaf(f, 7, 3, 1, I);
+  const lt = I.length / 3; trunk(Math.round(H / 0.8), 9, 1, I);
+  leaves.forEach((f, k) => { if (f.dead ? k % 2 : k % 5 < 3) { leaf(f, 4, 3, f.dead ? 1.2 : 1.25, Imid); leaf(f, 3, 2, 1.25, Icast); } });
+  trunk(4, 5, 1, Imid); trunk(3, 4, 0.62, Icast);
+  let yT = 0; for (let k = 1; k < N.p.length; k += 3) yT = Math.max(yT, N.p[k]); for (let k = 0; k < N.p.length; k++) N.p[k] /= yT;
+  return { name: S.name, kind: 'palm', p: N.p, n: N.n, u: N.u, c: N.c, w: N.w, i: I, mid: Imid, cast: Icast, nv: N.p.length / 3, tris: I.length / 3, leafTris: lt, midTris: Imid.length / 3, fronds: leaves.length, aspect: 2 * S.F * 0.8 / yT, h: +yT.toFixed(2) };
+}
+const PALMS = [
+  { form: 'palm', name: 'palm_tall', seed: 91, H: 11.5, r: 0.21, lean: 0.07, F: 4.3, leaves: 46, dead: 12 },
+  { form: 'palm', name: 'palm_mid', seed: 92, H: 7.6, r: 0.23, lean: 0.05, F: 4.5, leaves: 50, dead: 16 },
+  { form: 'palm', name: 'palm_young', seed: 93, H: 4.2, r: 0.25, lean: 0.02, F: 4.2, leaves: 44, dead: 8 },
+];
 
 // ---------------------------------------------------------------- the species (H metres; sizes as shares of H; frond: a card's length, m)
 const BROAD = { form: 'broad', kind: 'broad', envP: 2.6, gnarl0: 0.03, gnarl1: 0.09, gnarl2: 0.14, flare: 0.9, barkV: 1.0, lump: 0.2, core: 0.42, coreThin: 0.6, aoG: 1.5, dome: 0.5, cup: 0.3,
@@ -349,11 +389,11 @@ const SP = [
   // hornbeam / poplar habit: tall and narrow, upright limbs, leaves low down
   { ...BROAD, name: 'plane', seed: 51, H: 23, cells: ['hornA', 'beechB'], bark: 'plane', trunkR: 0.021, leader: 0.92, cb: 0.1, ce: 0.9, limbs: 17, limbAng: [48, 18], limbLen: [1.0, 0.5], crownR: 0.21, sec2: 5, frond: 1.9, maxF: 880, frondUp: 0.55, sec2Up: 0.5, lump: 0.24 },
 ];
-const CON = { form: 'spruce', kind: 'fir', aoG: 1.5, dome: 0.35, cup: 0.12, nCrown: 0.5, nClump: 0.2, midShare: 0.55, midK: 1.3, midLvl: 0, core: 0.3, coreThin: 0.5, lump: 0.1, cutB: 0.8 };
+const CON = { form: 'spruce', kind: 'fir', aoG: 1.5, dome: 0.35, cup: 0.12, nCrown: 0.5, nClump: 0.2, midShare: 0.5, midPool: 1, midK: 1.38, midLvl: 0, core: 0.2, coreThin: 0.3, lump: 0.1, cutB: 0.8 };
 const FIR = [
-  { ...CON, name: 'spruce_large', seed: 61, H: 25, cells: ['spruceA', 'spruceA', 'spruceB'], bark: 'pine', trunkR: 0.016, flare: 0.8, barkV: 1.2, cb: 0.05, crownR: 0.175, cone: 0.88, whorl: 5, whorlStep: 0.034, brAng: [110, 55], droop: 0.08, tipUp: 0.14, frond: 2.3, frondStep: 0.42, curtain: 0.7, droop2: 0.24, maxF: 980 },
-  { ...CON, name: 'spruce_young', seed: 62, H: 13, cells: ['spruceB', 'spruceA'], bark: 'pine', trunkR: 0.016, flare: 0.6, barkV: 1.2, cb: 0.03, crownR: 0.21, cone: 0.86, whorl: 5, whorlStep: 0.05, brAng: [102, 50], droop: 0.04, tipUp: 0.12, frond: 1.7, frondStep: 0.45, curtain: 0.4, droop2: 0.18, maxF: 560 },
-  { ...CON, name: 'fir', seed: 63, H: 21, cells: ['spruceA'], bark: 'beech', trunkR: 0.017, flare: 0.7, barkV: 1.2, cb: 0.07, crownR: 0.15, cone: 0.8, whorl: 5, whorlStep: 0.038, brAng: [98, 58], droop: 0.03, tipUp: 0.1, frond: 2.0, frondStep: 0.42, curtain: 0.3, droop2: 0.14, maxF: 900 },
+  { ...CON, name: 'spruce_large', seed: 61, H: 25, cells: ['spruceA', 'spruceA', 'spruceB'], bark: 'pine', trunkR: 0.016, flare: 0.8, barkV: 1.2, cb: 0.05, crownR: 0.19, cone: 0.9, whorl: 7, whorlStep: 0.027, brAng: [112, 40], droop: 0.09, tipUp: 0.12, frond: 2.5, frondStep: 0.5, curtain: 0.75, droop2: 0.26, maxF: 1200 },
+  { ...CON, name: 'spruce_young', seed: 62, H: 13, cells: ['spruceB', 'spruceA'], bark: 'pine', trunkR: 0.016, flare: 0.6, barkV: 1.2, cb: 0.03, crownR: 0.23, cone: 0.9, whorl: 6, whorlStep: 0.036, brAng: [104, 35], droop: 0.05, tipUp: 0.12, frond: 1.8, frondStep: 0.5, curtain: 0.5, droop2: 0.2, maxF: 760 },
+  { ...CON, name: 'fir', seed: 63, H: 21, cells: ['spruceA'], bark: 'beech', trunkR: 0.017, flare: 0.7, barkV: 1.2, cb: 0.07, crownR: 0.15, cone: 0.8, whorl: 7, whorlStep: 0.028, brAng: [100, 40], droop: 0.04, tipUp: 0.1, frond: 2.2, frondStep: 0.5, curtain: 0.45, droop2: 0.18, maxF: 1150 },
   // Scots pine: a tall bare bole, a high irregular crown of tufts
   { form: 'pine', kind: 'fir', name: 'scots_pine', seed: 71, H: 21, cells: ['pine'], bark: 'pine', trunkR: 0.019, flare: 0.5, barkV: 1.0, gnarl0: 0.03, gnarl1: 0.12, leader: 0.95, cb: 0.42, crownR: 0.27, limbs: 16, limbAng: [82, 38], tuft: 12, frond: 1.5, aoG: 1.45, dome: 0.5, cup: 0.3,
     lump: 0.28, core: 0.35, coreThin: 0.5, droop2: 0.06, nCrown: 0.36, nClump: 0.34, midShare: 0.55, midK: 1.28, midLvl: 1, maxF: 620 },
@@ -365,13 +405,13 @@ const BUSH = [
   { ...BU, name: 'bush_elder', seed: 82, H: 2.8, cells: ['ashA'], stems: 11, spread: 0.75, frond: 1.05, maxF: 105 },
   { ...BU, name: 'bush_thorn', seed: 83, H: 2.2, cells: ['oakB', 'hornA'], stems: 12, spread: 0.95, frond: 0.95, maxF: 100 },
 ];
-let SPECS = [...SP, ...FIR, ...BUSH];
+let SPECS = [...SP, ...FIR, ...BUSH, ...PALMS];
 if (ONLY.length) SPECS = SPECS.filter(s => ONLY.includes(s.name));
 
 // ---------------------------------------------------------------- bake and write
 const out = [];
 SPECS.forEach((s, k) => {
-  const r = makeTree(s); out.push(r);
+  const r = s.form === 'palm' ? makePalm(s) : makeTree(s); out.push(r);
   if (r.nv >= 65536) throw new Error(`${r.name}: ${r.nv} vertices, over the uint16 limit`);
   const el = (Date.now() - t0) / 1000;
   console.log(`[${k + 1}/${SPECS.length}] ${r.name.padEnd(13)} verts ${r.nv} tris ${r.tris} (leaves ${r.leafTris}, fronds ${r.fronds}) mid ${r.midTris} aspect ${r.aspect.toFixed(2)}  ${el.toFixed(1)}s, eta ${(el / (k + 1) * (SPECS.length - k - 1)).toFixed(1)}s`);
@@ -379,13 +419,13 @@ SPECS.forEach((s, k) => {
 const parts = [], head = []; let off = 0;
 const put = (e, key, arr) => { const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength), pad = (4 - b.length % 4) % 4; e[key] = [off, arr.length]; parts.push(b); if (pad) parts.push(Buffer.alloc(pad)); off += b.length + pad; };
 for (const r of out) {
-  const e = { name: r.name, kind: r.kind, nv: r.nv, aspect: r.aspect };
+  const e = { name: r.name, kind: r.kind, nv: r.nv, aspect: r.aspect, h: r.h };
   put(e, 'p', Float32Array.from(r.p, x => Math.round(x * 16384) / 16384));
   put(e, 'n', Int8Array.from(r.n, x => Math.max(-127, Math.min(127, Math.round(x * 127)))));
   put(e, 'u', Uint16Array.from(r.u, x => Math.max(0, Math.min(65535, Math.round(x * 65535)))));
   put(e, 'c', Uint8Array.from(r.c, x => Math.max(0, Math.min(255, Math.round(x * 255)))));
   put(e, 'w', Uint8Array.from(r.w, x => Math.max(0, Math.min(255, Math.round(x / 1.5 * 255)))));
-  for (const k of ['i', 'mid']) put(e, k, Uint16Array.from(r[k]));
+  for (const k of ['i', 'mid', 'cast']) put(e, k, Uint16Array.from(r[k]));
   head.push(e);
 }
 let hj = Buffer.from(JSON.stringify(head)); const hp = (4 - (hj.length + 4) % 4) % 4; hj = Buffer.concat([hj, Buffer.alloc(hp, 32)]);

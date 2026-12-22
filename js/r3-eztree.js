@@ -1,14 +1,14 @@
 // Trees grown by tools/eztree/gen3.mjs (2026-12-22, owner: "I want full AAA level trees") into assets/trees3.bin, with
-// their atlas assets/trees3_c.webp and assets/trees3_n.webp (tools/eztree/atlas8.py). Thirteen variants: oak (large,
-// young), beech, ash, lime, a tall narrow hornbeam; Norway spruce (large, young), fir, Scots pine; three bushes.
+// their atlas assets/trees3_c.webp and assets/trees3_n.webp (tools/eztree/atlas8.py). Sixteen variants: oak (large,
+// young), beech, ash, lime, a tall narrow hornbeam; Norway spruce (large, young), fir, Scots pine; three bushes; three date palms.
 // A tree is a trunk with root flare, limbs, clump branches and twigs, and its leaves are cards that each hold a whole
 // small branch: hundreds of scanned leaves (CC0) of their real 6 to 11 cm, grown in three dimensions and seen at every
 // slant, cut to the picture's outline. Each vertex knows how much sky it sees through the crown's own leaves (its
 // colour), each texel how deep it lies in its branch (the detail map), so a crown has a dark heart and lit clumps.
 // Each variant (unit height, base at the origin) has two models sharing one vertex set, and a picture:
 //   full  the whole tree (7 to 16 thousand triangles; a bush about 1100), within R1 of the camera
-//   mid   half the cards, a little larger, and the main limbs (700 to 1400; a bush about 110), out to R2; also what
-//         casts the shadows of the near trees
+//   mid   half the cards, a little larger, and the main limbs (700 to 1500; a bush about 110), out to R2
+//   cast  the mid model with a thinner trunk, only ever drawn into the shadow maps
 //   the impostor (impBuild) beyond R2, in the circuit's tiles
 // The near and mid models are two rings that follow the camera, their instances refilled from a 50 m grid of all the
 // circuit's trees whenever the camera has moved a few metres (ringUpdate).
@@ -19,15 +19,18 @@
 // same way, each sample drawn by exactly one of them. Without the extension, or without MSAA, whole pixels are cut.
 //
 // Cost: the rings are drawn twice. First only their depth and coverage (material 'pre', one texture read a layer),
-// then the lit leaves with an EQUAL depth test, so the light, the shadow map's taps and the sky probe are worked out
-// for the leaf that is seen and never for the layers behind it. invariant gl_Position keeps the two passes' depths
-// the same to the bit.
+// then the lit leaves, which write no depth: the depth test turns the layers behind the seen one away before they are
+// shaded, so the light, the shadow map's taps and the sky probe are worked out about once a pixel. (Not with an EQUAL
+// test: the two programs' depths differ in the last bits, invariant or not, and the sky showed through a crown in
+// pinholes. The lit pass cuts its own holes again and stands a few of the depth's smallest steps nearer.)
 // If the bake cannot be loaded (file://, a failed request) the game keeps js/r3-modeltree.js.
 (function (G) {
   'use strict';
   const F1 = G.F1, THREE = G.THREE;
-  const E = { ok: false, R1: 45, B1: 3.5, R2: 125, B2: 15 }; // (R1 55 to 45 with the denser leaf atlas, 2026-12-17: the mid model holds the look from 40 m, lvl.py, and the full model's leaf pixels were most of the trees' cost)
-  // (R2 170 to 125 with the impostors, 2026-12-13: they hold up from there, and the mid ring was half the trees' cost)
+  // (R1 45 to 32, 2026-12-22: the mid model is the full one's own cards, half of them, and holds the look from 25 m; the
+  // full models' triangles were most of the trees' cost in a wood beside the track. The bands are wide enough that a
+  // car at 80 m/s crosses one in a tenth of a second or more)
+  const E = { ok: false, R1: 32, B1: 8, R2: 125, B2: 20 };
   // (new file names with new contents: the BC7 copies are kept in the browser by name)
   const FILES = ['assets/trees3.bin', 'assets/trees3_c.webp', 'assets/trees3_n.webp'];
   let data = null, atlas = null, loadP = null;
@@ -47,7 +50,7 @@
   }
   function parse(buf) {
     const dv = new DataView(buf), hl = dv.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
-    const base = 4 + hl, out = { broad: [], fir: [], bush: [] };
+    const base = 4 + hl, out = { broad: [], fir: [], bush: [], palm: [] };
     for (const e of head) {
       const view = (T, k) => new T(buf, base + e[k][0], e[k][1]);
       const g = new THREE.BufferGeometry();
@@ -57,7 +60,7 @@
       g.setAttribute('color', new THREE.BufferAttribute(view(Uint8Array, 'c'), 3, true));
       g.setAttribute('aW', new THREE.BufferAttribute(view(Uint8Array, 'w'), 1, true));
       const with_ = idx => { const s = new THREE.BufferGeometry(); for (const n in g.attributes) s.setAttribute(n, g.attributes[n]); s.setIndex(new THREE.BufferAttribute(idx, 1)); s.computeBoundingSphere(); return s; };
-      (out[e.kind] || (out[e.kind] = [])).push({ name: e.name, aspect: e.aspect, full: with_(view(Uint16Array, 'i')), mid: with_(view(Uint16Array, 'mid')) }); { const l = out[e.kind], v = l[l.length - 1]; v.far = v.mid; }
+      (out[e.kind] || (out[e.kind] = [])).push({ name: e.name, aspect: e.aspect, h: e.h, full: with_(view(Uint16Array, 'i')), mid: with_(view(Uint16Array, 'mid')), cast: with_(view(Uint16Array, 'cast')) }); { const l = out[e.kind], v = l[l.length - 1]; v.far = v.mid; }
     }
     return out;
   }
@@ -89,10 +92,10 @@
     if (!data) return 'no trees';
     let same = true;
     if (bin) {
-      const nd = parse(await unpack(new Blob([bin]))), KS = ['broad', 'fir', 'bush'];
+      const nd = parse(await unpack(new Blob([bin]))), KS = ['broad', 'fir', 'bush', 'palm'];
       same = KS.every(k => (nd[k] || []).length === (data[k] || []).length);
       if (same) for (const kind of KS) nd[kind].forEach((v, i) => { const o = data[kind][i];
-        for (const key of ['full', 'mid']) { const a = o[key], b = v[key]; a.dispose(); for (const n in a.attributes) a.deleteAttribute(n); for (const n in b.attributes) a.setAttribute(n, b.attributes[n]); a.setIndex(b.index); a.boundingSphere = b.boundingSphere; }
+        for (const key of ['full', 'mid', 'cast']) { const a = o[key], b = v[key]; a.dispose(); for (const n in a.attributes) a.deleteAttribute(n); for (const n in b.attributes) a.setAttribute(n, b.attributes[n]); a.setIndex(b.index); a.boundingSphere = b.boundingSphere; }
         o.aspect = v.aspect; });
       // (a drawn mesh has a geometry of its own on the model's buffers, js/render3d.js ownGeometry)
       if (same) F1.R3.scene.traverse(m => { const w = m.geometry, g = w && w.r3base; if (g && g.attributes.aW && w.index !== g.index) { w.dispose(); w.index = g.index; w.attributes = Object.assign({}, g.attributes); } });
@@ -103,12 +106,12 @@
     if (E._r && IMP.built > 0) E.impBuild(E._r);
     return same ? 'swapped' : 'replaced (reload the track)';
   };
-  E.variants = kind => (data && data[kind === 'fir' || kind === 'bush' ? kind : 'broad']) || [];
+  E.variants = kind => (data && data[kind] || data.broad) || [];
 
   // ---- materials, one per ring: 'near' (full, inside R1), 'mid' (R1 to R2), each with its 'pre' pass; 'cast' (the
   // shadow maps, 0 to R2); 'far' (beyond R2, only if the impostors could not be made). vEzS: the two bands' blends
   // (0 inside, 1 outside)
-  const VERT_PARS = 'invariant gl_Position; attribute float aW; uniform vec4 uEzR; uniform float uEzT; varying vec2 vEzS; varying vec3 vEzV;';
+  const VERT_PARS = 'invariant gl_Position; attribute float aW; uniform vec4 uEzR; uniform float uEzT; varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH;';
   // each ring holds the trees of its span; in a hand-over band each of a pixel's samples goes to one of the two, by its
   // threshold q: the outer model takes those under the blend, the inner one the rest
   const CUT = {
@@ -118,7 +121,9 @@
     far: 'if (d < uEzR.z - uEzR.w) transformed = vec3(0.0);',
   };
   const SPAN = { near: 'vEzS.x, 1.01', mid: 'vEzS.y, vEzS.x', cast: '0.0, 1.01', far: '-0.01, vEzS.y', imp: '-0.01, vEzS.y' };
-  const PROJ = '#include <project_vertex>\n  vEzV = mvPosition.xyz;';
+  // (vEzH: a number of its own for each triangle and tree, so that two leaves one behind the other cover different
+  // samples of a pixel: with the same ones, a crown's layers never closed and the sky came through as white grain)
+  const PROJ = '#include <project_vertex>\n  vEzV = mvPosition.xyz; vEzH = fract(float(gl_VertexID) * 0.618034 + float(gl_InstanceID) * 0.381966);';
   const vert = (kind, flutter) => [
     '#include <begin_vertex>',
     '#ifdef USE_INSTANCING',
@@ -145,16 +150,17 @@
     '  }',
     '#endif',
   ].join('\n');
-  const FRAG_PARS = 'varying vec2 vEzS; varying vec3 vEzV; uniform float uEzF; uniform float uEzTrans; uniform vec2 uEzFog; uniform vec2 uTNight; uniform vec4 uTHue;';
+  const FRAG_PARS = 'varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH; uniform float uEzF; uniform float uEzTrans; uniform vec2 uEzFog; uniform vec2 uTNight; uniform vec4 uTHue;';
   // ezCover(a, lo, hi): a the leaf's share of the pixel, lo..hi the share of the samples this model may draw (SPAN)
   const COVER = [
-    'float ezDither(vec2 p) { p += uEzF * 5.588238; return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }',
+    // (a plain hash: the woven pattern of the usual dither showed as a halftone over a thin card against the sky)
+    'float ezDither(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031 + uEzF * 0.618034); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'void ezCover(float a, float lo, float hi, float seed) {',
     '  float q = ezDither(gl_FragCoord.xy);',
     '#ifdef EZ_SMASK',
     '  int N = gl_NumSamples;',
     '  if (N > 1) {',
-    '    float fn = float(N), h = fract(q * 3.0 + seed); int k = int(floor(a * fn + 0.5 + (h - 0.5) * 0.7)), o = int(fract(h * 5.0 + seed) * fn), m = 0;',
+    '    float fn = float(N), h = ezDither(gl_FragCoord.xy + seed * 97.0); int k = int(floor(a * fn + 0.5 + (h - 0.5) * 0.5)), o = int(fract(h * 7.0 + seed) * fn), m = 0;',
     '    for (int s = 0; s < 8; s++) { if (s >= N) break; float t = fract(q + float(s) / fn); if (((s + o) % N) < k && t >= lo && t < hi) m |= 1 << s; }',
     '    if (m == 0) discard;',
     '    gl_SampleMask[0] = m; return;',
@@ -164,12 +170,13 @@
     '}'].join('\n');
   // a texel's true share of the pixel, from the atlas at its size on screen (read a little sharper than the mips would
   // have it: the samples average it again); up close, where a texel covers pixels, the leaf's edge is drawn a pixel wide.
-  // A card seen edge on shows its picture smeared to streaks and fades (never the bark: u and v over a half)
+  // A card seen edge on shows its picture smeared to streaks and fades (never the bark: the lower right of the atlas, the dead palm leaf's strip there left out)
   const ALPHA = [
-    'float ezAlpha(sampler2D m, vec2 uv) {',
-    '  if (uv.x > 0.5 && uv.y > 0.5) return 1.0;',
-    '  vec2 tx = uv * 2048.0, dx = dFdx(tx), dy = dFdy(tx); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6));',
-    '  float a = texture(m, uv, -0.6).a, s = clamp((a - 0.45) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0);',
+    'bool ezBark(vec2 uv) { return uv.x > 0.5 && uv.y > 0.4 && abs(uv.y - 0.85) > 0.05; }',
+    'float ezAlpha(float a, vec2 uv) {',
+    '  if (ezBark(uv)) return 1.0;',
+    '  vec2 tx = uv * vec2(2048.0, 2560.0), dx = dFdx(tx), dy = dFdy(tx); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6));',
+    '  float s = clamp((a - 0.45) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0);',
     '  a = mix(s, clamp(a * 1.12, 0.0, 1.0), smoothstep(-0.5, 1.5, lod));',
     '  vec3 g = normalize(cross(dFdx(vEzV), dFdy(vEzV)));',
     '  return a * smoothstep(0.12, 0.42, abs(dot(g, normalize(vEzV))));',
@@ -317,22 +324,24 @@
   // from the screen derivatives (three's getTangentFrame); lit and shaded leaf faces then break up a cluster's
   // flat tone. Its alpha, how thin the blade is, weights the light through it.
   const LEAFN = [
-    '  { vec4 ln = texture(uLeafN, vMapUv, -0.6); lfTh = ln.a; lfAO *= ln.b;',
+    '  { vec4 ln = texture(uLeafN, vMapUv, -0.6); lfTh = ezBark(vMapUv) ? 0.0 : ln.a; lfAO *= ln.b;',
     '    vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv) * vec2(1.0, -1.0), s1 = dFdy(vMapUv) * vec2(1.0, -1.0);', // (v runs down the atlas, the picture's up is -v)
     '    vec3 q1p = cross(q1, normal), q0p = cross(normal, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y;',
     '    float det = max(dot(T, T), dot(B, B)); vec2 d = (ln.xy * 2.0 - 1.0) * uLfN.x * faceDirection;',
     '    if (det > 0.0) normal = normalize(normal + (T * d.x + B * d.y) * inversesqrt(det)); }',
     ''].join('\n');
-  // the lit pass is drawn at the depth the first one left (material 'pre'); without that pass ('far', the impostors)
-  // the coverage is worked out here
   function patch(kind) {
     const imp = kind === 'imp';
     return sh => {
       Object.assign(sh.uniforms, U, LF, { uLfEnd: F1.R3Shadow ? F1.R3Shadow.U.r3ShadowEnd : { value: 0.001 } }); if (imp) Object.assign(sh.uniforms, IMPU);
-      sh.vertexShader = VERT_PARS + (imp ? IMP_VPARS : '') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', imp ? IMP_VERT : vert(kind, true)).replace('#include <project_vertex>', PROJ);
-      const fs0 = imp ? sh.fragmentShader.replace('#include <map_fragment>', IMP_MAP).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + IMP_NORM) : sh.fragmentShader.replace('#include <map_fragment>', '  diffuseColor.rgb *= texture(map, vMapUv, -0.6).rgb;');
-      const COV = imp ? '  ezCover(diffuseColor.a, ' + SPAN.imp + ', vImpUv.x);\n  diffuseColor.a = 1.0;' : kind === 'far' ? '  ezCover(ezAlpha(map, vMapUv), ' + SPAN.far + ', 0.0);' : '';
-      sh.fragmentShader = (imp ? '#define EZ_IMP\n' : '') + (COV && SMASK ? '#define EZ_SMASK\n' : '') + FRAG_PARS + '\n' + (COV ? COVER + '\n' + ALPHA + '\n' : '') + (imp ? IMP_FPARS.replace('uniform vec3 uImpG;', 'uniform vec3 uImpG;') : '') + '\nuniform float uLfEnd;\n' + fs0
+      // (the vertex colour, tint and occlusion, is read inside the triangle (centroid). At a pixel's middle, which MSAA lets
+      // lie outside a card seen nearly edge on, it ran on past the card's edge to many times its range, and a leaf came out
+      // as a white speck in a dark crown)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_pars_fragment>', '#if defined( USE_COLOR )\ncentroid varying vec3 vColor;\n#endif');
+      sh.vertexShader = VERT_PARS + (imp ? IMP_VPARS : '') + '\n' + sh.vertexShader.replace('#include <color_pars_vertex>', '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ncentroid varying vec3 vColor;\n#endif').replace('#include <begin_vertex>', imp ? IMP_VERT : vert(kind, true)).replace('#include <project_vertex>', PROJ);
+      const fs0 = imp ? sh.fragmentShader.replace('#include <map_fragment>', IMP_MAP).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + IMP_NORM) : sh.fragmentShader.replace('#include <map_fragment>', '  vec4 ezT = texture(map, vMapUv, -0.6); diffuseColor.rgb *= ezT.rgb;');
+      const COV = imp ? '  ezCover(diffuseColor.a, ' + SPAN.imp + ', vEzH);\n  diffuseColor.a = 1.0;' : '  ezCover(ezAlpha(ezT.a, vMapUv), ' + SPAN[kind] + ', vEzH);';
+      sh.fragmentShader = (imp ? '#define EZ_IMP\n' : '') + (SMASK ? '#define EZ_SMASK\n' : '') + FRAG_PARS + '\n' + COVER + '\n' + ALPHA + '\n' + (imp ? IMP_FPARS.replace('uniform vec3 uImpG;', 'uniform vec3 uImpG;') : '') + '\nuniform float uLfEnd;\n' + fs0
         .replace('#include <lights_lambert_pars_fragment>', '#include <lights_lambert_pars_fragment>\n' + ENV_PARS() + '\n' + LF_PARS)
         .replace('#include <alphatest_fragment>', COV)
         // (the bent normal on both faces; past the cascades, and on the impostors and the far tiles, which take no
@@ -362,14 +371,14 @@
       const r = kind.slice(4), m = new THREE.MeshBasicMaterial({ map: atlas, side: THREE.DoubleSide, colorWrite: false, fog: false, toneMapped: false });
       m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
         sh.vertexShader = VERT_PARS + '\n' + sh.vertexShader.replace('#include <begin_vertex>', vert(r, true)).replace('#include <project_vertex>', PROJ);
-        sh.fragmentShader = (SMASK ? '#define EZ_SMASK\n' : '') + 'varying vec2 vEzS; varying vec3 vEzV; uniform float uEzF;\n' + COVER + '\n' + ALPHA + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '  ezCover(ezAlpha(map, vMapUv), ' + SPAN[r] + ', 0.0);'); };
+        sh.fragmentShader = (SMASK ? '#define EZ_SMASK\n' : '') + 'varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH; uniform float uEzF;\n' + COVER + '\n' + ALPHA + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '  ezCover(ezAlpha(texture(map, vMapUv, -0.6).a, vMapUv), ' + SPAN[r] + ', vEzH);'); };
       m.userData.patchKey = 'eztree_' + kind;
       m.customProgramCacheKey = () => 'ezPre_' + r + (SMASK ? 's' : '');
       return (mats[kind] = m);
     }
     // (every ring on the Lambert model since the leaves' own light, 2026-12-17: the same light near and far)
     const m = new THREE.MeshLambertMaterial({ map: atlas, side: THREE.DoubleSide, vertexColors: true });
-    if (kind !== 'far') { m.depthFunc = THREE.EqualDepth; m.depthWrite = false; }
+    if (kind !== 'far') { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -16; }
     m.userData.patchExtra = patch(kind); m.userData.patchKey = 'eztree_' + kind;
     return (mats[kind] = m);
   };
@@ -405,7 +414,7 @@
   E.IMP = IMP;
   E.impBuild = renderer => {
     if (!data || !atlas || !renderer) return false;
-    const list = ['broad', 'fir', 'bush'].flatMap(k => data[k]), F = IMP.F, W = F * IMP.AZ, H = F * IMP.EL.length * list.length, T = F * IMP.SS;
+    const list = ['broad', 'fir', 'bush', 'palm'].flatMap(k => data[k]), F = IMP.F, W = F * IMP.AZ, H = F * IMP.EL.length * list.length, T = F * IMP.SS;
     if (!IMP.rt || IMP.rt.width !== W || IMP.rt.height !== H) {
       if (IMP.rt) { IMP.rt.dispose(); IMP.rtN.dispose(); }
       const mk = (w, h) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 });
@@ -483,7 +492,7 @@
       return m;
     });
     const S = { grid: new Map(), near: ring('near', 'full'), mid: ring('mid', 'mid'), mid0: [], last: null, dens: 1 };
-    S.cast = variants.map(v => { const m = mk(v.mid, E.material('pre_mid', std), CAP.cast); m.castShadow = true; m.customDepthMaterial = E.depth(); m.layers.set(F1.R3Shadow ? F1.R3Shadow.SHADOW_ONLY : 0); m.userData.shadowProxy = m.userData.noSplit = true; return m; });
+    S.cast = variants.map(v => { const m = mk(v.cast, E.material('pre_mid', std), CAP.cast); m.castShadow = true; m.customDepthMaterial = E.depth(); m.layers.set(F1.R3Shadow ? F1.R3Shadow.SHADOW_ONLY : 0); m.userData.shadowProxy = m.userData.noSplit = true; return m; });
     root.userData.ezRings = S;
     return S;
   };
