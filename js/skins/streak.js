@@ -152,7 +152,11 @@
       e.innerHTML = d.prompts.map(p => (p === '|' ? '' : `<span><span class="key"${/859[24]/.test(p[0]) ? ' data-lr' : /859[35]/.test(p[0]) ? ' data-ud' : ''}>${p[0]}</span>${upper(calm(p[1]))}</span>`)).join('');
     },
     // an option: thin row, the value between two chevrons, and the trail under it for how far along it is
-    opt(e, d) { e.classList.toggle('fine', d.fine); e._opt = d; },
+    opt(e, d) {
+      e.classList.toggle('fine', d.fine); e._opt = d;
+      // (a long value is set narrow, on one line)
+      const v = q(e, '.v'); if (!v) return; const fit = () => v.classList.toggle('lg', v.textContent.length > 18); fit(); new MutationObserver(fit).observe(v, { childList: true, characterData: true, subtree: true });
+    },
     teamcard(e, d) {
       const t = d.team, bars = qa(e, '.mtr').map(m => [text(m, 'span'), qa(m, 'u.on').length / 10]);
       e.className = 'tm-card bk tc' + (d.driver != null ? ' one' : '');
@@ -655,7 +659,7 @@
       const T = scr.sections, bar = q(scr.el, '.tabrow');
       const s = h('div', 'sects', T.names.map((n, k) => `<span class="${k === T.at ? 'on' : ''}">${calm(n)}</span>`).join(''));
       Array.from(s.children).forEach((x, k) => x.addEventListener('click', ev => { ev.stopPropagation(); if (k !== T.at) T.set(k); }));
-      bar.appendChild(s);
+      bar.appendChild(s); raf(() => { const x = s.children[T.at]; if (x && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = x.offsetLeft - (bar.clientWidth - x.offsetWidth) / 2; }); // (on a phone the groups are wider than the page)
       const wrap = q(scr.el, '.menu-wrap'); wrap.insertBefore(bar, q(wrap, '.opts'));
       foldButtons(scr); scr.fig = figure(scr, scr.el); ends(scr, q(wrap, '.opts'));
     },
@@ -675,8 +679,10 @@
     keys(scr) { foldButtons(scr); ends(scr, q(scr.el, '.opts')); },
     wheel(scr) {
       for (const x of qa(scr.el, '.wh-l')) x.textContent = calm(x.textContent);
-      const n = q(scr.el, '.wh-dev.none .wh-name'); if (n) n.textContent = calm(n.textContent);
+      const n = q(scr.el, '.wh-dev.none .wh-name'); if (n) n.textContent = calm(n.textContent); else { scr.el.classList.add('has'); ends(scr, qa(scr.el, '.opts')[1], undefined, 0, 0, 'wr'); }
+      for (const x of qa(scr.el, '.btn .arrow')) if (x.textContent === '\u2194') x.innerHTML = icon('left') + icon('right');
     },
+    wheelmap(scr) { const b = qa(scr.el, '.opts .btn'); if (b.length && !doc.body.classList.contains('compact')) { const a = h('div', 'acts'); b.forEach(x => a.appendChild(x)); scr.el.appendChild(a); } },
     wheelcal(scr) { for (const x of qa(scr.el, '.wc-steps span')) x.textContent = calm(x.textContent); },
     profile(scr) {
       raf(() => { const a = q(scr.el, '.pf-tbl'), b = q(scr.el, '.pf-tro'); if (a) { const hd = q(a, 'tr'); ends(scr, a, qa(a, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'pl'); } if (b) ends(scr, b, b.children, 0, 0, 'pr'); });
