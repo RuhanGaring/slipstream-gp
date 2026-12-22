@@ -824,8 +824,10 @@
   let zoom = 1;
   const zoomNow = () => parseFloat(doc.documentElement.style.getPropertyValue('--hud-k')) || 1;
   function board(cv, w, hh) { const g = F1.HUD.canvas(cv, w * zoom, hh * zoom); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; return g; }
+  // on a phone the dials stand between the steering thumb and the pedals, in what is left there
+  const touchK = () => { const w = G.innerWidth, room = w > G.innerHeight ? w * 0.9 - 68 - 2 * Math.min(w * 0.17, 140) - 46 : w - 24; return Math.max(0.42, Math.min(0.62, room / 560)); };
   function size(m) {
-    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? 0.62 : 1; zoom = zoomNow(); scale = k * u;
+    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? touchK() : 1; zoom = zoomNow(); scale = k * u;
     e.dash.style.setProperty('--u', u);
     dg = board(e.dial, DW * scale, DH * scale); dg.scale(scale * zoom, scale * zoom); dialBody(m.rpmRed);
     cg = board(e.plan, 92 * k, 150 * k); cg.scale(k * zoom, k * zoom);
