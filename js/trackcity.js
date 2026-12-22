@@ -18,11 +18,11 @@
 
   const KIND = {
     boulevard: {
-      len: [5700, 6600], corners: [12, 19], long: [1350, 2050], start: 640, cols: [255, 400], rows: [230, 430], width: 13.5,
+      len: [5900, 6900], corners: [12, 21], long: [1880, 2420], start: 640, cols: [255, 400], rows: [230, 430], width: 13.5,
       looks: ['rimal'], lapTime: [78, 112],
     },
     bay: {
-      len: [4250, 5050], corners: [14, 24], long: [420, 950], start: 430, cols: [115, 205], rows: [120, 215], width: 13,
+      len: [4300, 5150], corners: [14, 25], long: [720, 1240], start: 430, cols: [115, 205], rows: [120, 215], width: 13,
       looks: ['bahia'], lapTime: [84, 116],
     },
   };
@@ -48,8 +48,8 @@
     const v0 = vs[nr >> 1]; for (let j = 0; j <= nr; j++) vs[j] -= v0;
     // bends of the avenues: at two or three cross streets, 3 to 9 degrees, not all one way
     const bends = [], tilts = []; let sg = r() < 0.5 ? 1 : -1;
-    for (const q of (bay ? [0.3, 0.55, 0.78] : [0.36, 0.6])) { bends.push([vs[clamp(Math.round(q * nr + (r() - 0.5) * 2), 1, nr - 1)], sg * R(bay ? 5 : 3, bay ? 13 : 8) * Math.PI / 180]); if (r() < 0.7) sg = -sg; }
-    if (bay || r() < 0.6) tilts.push([us[clamp(main + 2 + Math.floor(r() * (nc - main - 3)), 1, nc - 1)], (r() < 0.5 ? 1 : -1) * R(5, bay ? 17 : 10) * Math.PI / 180]);
+    for (const q of (bay ? [0.3, 0.55, 0.78] : [0.17, 0.84])) { bends.push([vs[clamp(Math.round(q * nr + (r() - 0.5) * 2), 1, nr - 1)], sg * R(bay ? 5 : 3, bay ? 13 : 8) * Math.PI / 180]); if (r() < 0.7) sg = -sg; }
+    if (bay || r() < 0.85) tilts.push([us[clamp(main + (bay ? 2 + Math.floor(r() * (nc - main - 3)) : 1 + Math.floor(r() * 2)), 1, nc - 1)], (r() < 0.5 ? 1 : -1) * R(bay ? 5 : 6, bay ? 17 : 14) * Math.PI / 180]);
     const lin = (list, t, f0) => { let s = t; for (const [at, a] of list) if (t > at) s += (t - at) * f0(a); return s; };
     const slope = (list, t) => { let s = 0; for (const [at, a] of list) if (t > at) s += (t - at) * Math.sin(a); return s; };
     const c1 = a => Math.cos(a) - 1;
@@ -63,7 +63,7 @@
     // the bay: open water before the waterfront, wider here and narrower there, a far shore, and the river to it
     if (bay) {
       const a1 = R(0, 6.28), a2 = R(0, 6.28), wide = R(560, 820), rv = (vs[river] + vs[river + 1]) / 2, rh = (vs[river + 1] - vs[river]) / 2 - RANK.avenue.hw - 9;
-      const shore = v => us[main] - RANK.front.hw - 26 - 13 * Math.sin(v / 410 + a1) - 8 * Math.sin(v / 173 + a2);
+      const shore = v => us[main] - RANK.front.hw - 12.5 - 4.5 * Math.sin(v / 410 + a1) - 2.5 * Math.sin(v / 173 + a2);
       const far = v => shore(v) - wide - 120 * Math.sin(v / 640 + a2);
       g.water = { shore, far, rv, rh, wide };
       g.bank = (u, sg) => rv + 6 * Math.sin(u / 160 + a1) + sg * rh;
@@ -189,15 +189,21 @@
     // the sweep: one square corner with room on both sides becomes a long bend round a landmark
     const roomy = V.map((q, k) => [k, Math.min(q.a, q.b)]).filter(([k]) => V[k].square && k !== 0 && k !== V.length - 1).sort((a, b) => b[1] - a[1]);
     const landmarks = [];
-    const nSweep = bay ? (r() < 0.6 ? 1 : 0) : 1 + (r() < 0.35 ? 1 : 0);
+    const nSweep = bay ? (r() < 0.75 ? 1 : 0) : 1 + (r() < 0.45 ? 1 : 0);
     for (let q = 0; q < roomy.length && landmarks.length < nSweep; q++) {
       const [k, m] = roomy[q === 0 && roomy.length > 2 && r() < 0.4 ? 1 : q], v = V[k]; if (v.sweep || m < (bay ? 190 : 260)) continue;
-      const t = Math.min(m * 0.42, bay ? 92 : 165) / Math.tan(Math.abs(v.th) / 2);
+      const t = Math.min(m * 0.44, bay ? 118 : 235) / Math.tan(Math.abs(v.th) / 2);
       v.sweep = t * R(0.72, 0.86); landmarks.push(v);
+    }
+    // a hairpin: past the junction, round on the open ground at the corner of the block behind it, and back into the side
+    // street further along; where a long run ends, never at the first corner or where the grid stands
+    if (want.hairpin && !(want.chicane && !bay)) {
+      const c = V.map((q, k) => [k, q.a]).filter(([k, a]) => { const q = V[k]; return q.square && !q.sweep && k > 0 && k < V.length - 1 && a > (bay ? 230 : 380) && q.b > (bay ? 215 : 300) && Math.abs(Math.abs(q.th) - Math.PI / 2) < 0.3; }).sort((a, b) => b[1] - a[1]);
+      if (c.length) V[c[c.length > 1 && r() < 0.45 ? 1 : 0][0]].hair = bay ? R(36, 50) : R(50, 74);
     }
     // junctions cut across: the corner becomes two of about 45 degrees with a short link
     for (const v of V) {
-      if (!v.square || v.sweep || v === V[0] && r() < 0.7) continue;
+      if (!v.square || v.sweep || v.hair || v === V[0] && r() < 0.7) continue;
       const m = Math.min(v.a, v.b); if (m < 135 || r() > (bay ? 0.26 : 0.34)) continue;
       v.cut = Math.min(m * R(0.24, 0.36), bay ? 58 : 105);
     }
@@ -214,6 +220,7 @@
         const x = meet(q2, D, P, E); P[0] = x[0]; P[1] = x[1];
       }
       if (v.sweep) { const s = v.sweep, y = r(); out.push([P[0], P[1], y < 0.4 ? [s * 0.8, s * 1.25, s * 0.86] : y < 0.7 ? [s * 1.2, s * 0.82] : [s * 0.85, s * 1.2], name(out.length), { ease: [0.4, 0.3, 0.5], sweep: 1 }]); return; }
+      if (v.hair) { const h = v.hair, w = h * R(1.5, 1.8), e = R(0.5, 0.8); out.push([P[0] + D[0] * h, P[1] + D[1] * h, [R(13.5, 17), R(17, 23)], name(out.length), { ease: [0.5, 0.3, 0.7] }], [P[0] + E[0] * w, P[1] + E[1] * w, R(48, 90) * (0.7 + 0.6 * e), name(out.length), {}]); return; }
       if (v.cut) {
         const c = v.cut, t = c * 0.32 / Math.tan(Math.abs(v.th) / 4), f = R(0.85, 1.2);
         out.push([P[0] - D[0] * c * f, P[1] - D[1] * c * f, clamp(t * R(0.5, 0.95), 15, 120), name(out.length), {}], [P[0] + E[0] * c / f, P[1] + E[1] * c / f, r() < 0.5 ? [clamp(t * R(0.6, 0.9), 15, 90), clamp(t * R(0.9, 1.3), 20, 130)] : clamp(t * R(0.5, 1), 15, 120), name(out.length), {}]);
@@ -235,7 +242,7 @@
   }
   // The walls: a metre or two beyond the road; where the approach is fast, the street ahead stays open as run-off and
   // the wall stands across it.
-  function walls(tr, lap, v, r) {
+  function walls(tr, lap, v, r, inland) {
     const N = tr.N, ds = tr.ds, W = q => ((q % N) + N) % N;
     for (const side of [0, 1]) {
       const sg = side ? 1 : -1, b = new Float64Array(N), ph = r() * 6.28;
@@ -247,11 +254,15 @@
         const drop = top - v[W(z)], deep = clamp((drop - 12) * 0.36, 1.5, 19) * Math.min(1, th / 1.2);
         const q0 = -Math.round(6 / ds), q1 = nz + Math.round((ne - nz) * 0.55), pk = Math.round(nz * 0.55);
         for (let q = q0; q <= q1; q++) { const t = q < pk ? (q - q0) / Math.max(1, pk - q0) : 1 - (q - pk) / Math.max(1, q1 - pk); b[W(a + q)] += deep * U.smooth(clamp(t * 1.5, 0, 1)); }
+        // (and where the car runs wide on the way out, the wall stands most of a metre further off)
+        { const e0 = nz, e1 = ne + Math.round(34 / ds), up = Math.max(1, Math.round(16 / ds)); for (let q = e0 - up; q <= e1 + up; q++) b[W(a + q)] += 0.85 * U.smooth(clamp(Math.min((q - e0 + up) / up, (e1 + up - q) / up), 0, 1)); }
       }
       const lim = i => { let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, tr.kap[W(i + q)] * sg); return c > 1e-4 ? Math.max(tr.hwA[i] + 0.5, 0.65 / c) : 1e9; };
       const L = new Float64Array(N); for (let i = 0; i < N; i++) { L[i] = lim(i); b[i] = Math.min(b[i], L[i]); }
       // (no nearer to another part of the lap than half way)
       for (let i = 0; i < N; i++) tr.hash.near(tr.x[i], tr.y[i], 60, j => { let s = Math.abs(i - j); s = Math.min(s, N - s) * ds; if (s < 130) return; const dx = tr.x[j] - tr.x[i], dy = tr.y[j] - tr.y[i], l = (dx * tr.nx[i] + dy * tr.ny[i]) * sg; if (l > 0) b[i] = Math.min(b[i], Math.max(tr.hwA[i] + 0.6, Math.hypot(dx, dy) / 2 - 2)); });
+      // (on dry land: 2 m short of the quay)
+      if (inland) for (let i = 0; i < N; i++) { const lo = tr.hwA[i] + 0.6; if (inland(tr.x[i] + tr.nx[i] * sg * b[i], tr.y[i] + tr.ny[i] * sg * b[i]) >= 2) continue; let q = lo; while (q < b[i] && inland(tr.x[i] + tr.nx[i] * sg * (q + 0.5), tr.y[i] + tr.ny[i] * sg * (q + 0.5)) >= 2) q += 0.5; b[i] = Math.min(b[i], q); }
       for (let p = 0; p < 2; p++) { for (let i = 0; i < N; i++) b[W(i + 1)] = Math.min(b[W(i + 1)], b[i] + 0.5 * ds); for (let i = N - 1; i >= 0; i--) b[i] = Math.min(b[i], b[W(i + 1)] + 0.5 * ds); }
       for (let i = 0; i < N; i++) {
         let m = 0; for (let q = -3; q <= 3; q++) m += b[W(i + q)]; const w = Math.max(tr.hwA[i] + 0.5, Math.min(m / 7, L[i]));
@@ -268,8 +279,8 @@
   // ---------- what stands on the blocks ----------
   // Plots along every street of every block near the lap, back to back, as plain data (js/r3-bigcity.js buildG).
   function plotsOf(tr, g, xf, r, extra) {
-    const out = [], parks = [], lots = [], bay = g.kind === 'bay', N = tr.N, R = (a, b) => a + (b - a) * r();
-    const near = (x, y) => { let d = 1e9; tr.hash.near(x, y, 140, i => { const dx = x - tr.x[i], dy = y - tr.y[i], h = Math.hypot(dx, dy); if (h - 30 > d) return; const l = dx * tr.nx[i] + dy * tr.ny[i], q = h - tr.barr[l > 0 ? 1 : 0][i]; if (q < d) d = q; }); return d; };
+    const out = [], parks = [], lots = [], built = new Set(), bay = g.kind === 'bay', N = tr.N, R = (a, b) => a + (b - a) * r();
+    const near = (x, y, reach) => { let d = 1e9; tr.hash.near(x, y, reach, i => { const dx = x - tr.x[i], dy = y - tr.y[i], h = Math.hypot(dx, dy); if (h - 30 > d) return; const l = dx * tr.nx[i] + dy * tr.ny[i], q = h - tr.barr[l > 0 ? 1 : 0][i]; if (q < d) d = q; }); return d; };
     const pitAt = (x, y) => { let hit = false; tr.hash.near(x, y, 96, i => { if (hit || isNaN(tr.pit.off[i])) return; const dx = x - tr.x[i], dy = y - tr.y[i], l = (dx * tr.nx[i] + dy * tr.ny[i]) * tr.pit.side; if (Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) < 6 && l > 0 && l < Math.abs(tr.pit.off[i]) + 47) hit = true; }); return hit; };
     let bx = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < N; i += 4) { const p = xf.toLocal(tr.x[i], tr.y[i]); bx = [Math.min(bx[0], p[0]), Math.min(bx[1], p[1]), Math.max(bx[2], p[0]), Math.max(bx[3], p[1])]; }
     // where downtown is: the tallest stand together and it falls off to the edges of town
@@ -280,9 +291,20 @@
       // (the depth axis (-sin a, cos a) points to the front)
       if (-ay * (vx0[0] - c[0]) + ax * (vx0[1] - c[1]) < 0) { ax = -ax; ay = -ay; const t = right; right = left; left = t; }
       const a = Math.atan2(ay, ax), ca = Math.cos(a), sa = Math.sin(a);
-      let clear = 1e9, pit = false;
-      for (let q = 0; q <= 4; q++) for (let k = 0; k <= 4; k++) { if (q % 4 && k % 4) continue; const x = c[0] + ca * (q / 4 - 0.5) * w - sa * (k / 4 - 0.5) * d, y = c[1] + sa * (q / 4 - 0.5) * w + ca * (k / 4 - 0.5) * d; clear = Math.min(clear, near(x, y)); if (pitAt(x, y)) pit = true; const L = xf.toLocal(x, y), uv = g.from(L[0], L[1]); if (g.inland(uv[0], uv[1]) < 5) return null; }
-      if (clear < 4.5 || pit) return null;
+      // (0: on the water; 1: too near the walls or the pits; else how far from the walls)
+      const fits = (cx, cy, w, d, reach) => {
+        let clear = 1e9;
+        for (let q = 0; q <= 4; q++) for (let k = 0; k <= 4; k++) { if (q % 4 && k % 4) continue; const x = cx + ca * (q / 4 - 0.5) * w - sa * (k / 4 - 0.5) * d, y = cy + sa * (q / 4 - 0.5) * w + ca * (k / 4 - 0.5) * d, L = xf.toLocal(x, y), uv = g.from(L[0], L[1]); if (g.inland(uv[0], uv[1]) < 5) return 0; clear = Math.min(clear, near(x, y, reach)); if (clear < 4.5 || pitAt(x, y)) return 1; }
+        return clear;
+      };
+      let clear = fits(c[0], c[1], w, d, 140);
+      // (where the race takes a corner of the ground, the largest piece that is left on one side, if one can build on it)
+      if (clear === 1 && Math.min(w, d) > 24) {
+        const T = []; for (const f of [0.18, 0.34, 0.5, 0.66]) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const w2 = i ? w * (1 - f) : w, d2 = j ? d * (1 - f) : d; if (Math.min(w2, d2) >= 15) T.push([w2 * d2, i, j, w2, d2]); }
+        T.sort((p, q) => q[0] - p[0]);
+        for (const [, i, j, w2, d2] of T) { const ox = i * (w - w2) / 2, oy = j * (d - d2) / 2, x = c[0] + ca * ox - sa * oy, y = c[1] + sa * ox + ca * oy, f = fits(x, y, w2, d2, 46); if (f > 1) { clear = fits(x, y, w2, d2, 140); c[0] = x; c[1] = y; w = w2; d = d2; break; } }
+      }
+      if (clear <= 1) return null;
       const T = tall(u, v), x = r(), y = r(); let use, h, era = r() < 0.2 ? 0 : r() < 0.45 ? 1 : 2;
       if (extra.park(u, v, blockSeed)) return null;
       if (bay) {
@@ -291,8 +313,8 @@
         else { use = x < 0.42 ? 'flats' : x < 0.62 ? 'retail' : x < 0.76 ? 'lowrise' : x < 0.86 ? 'carpark' : x < 0.95 ? 'office' : 'site'; h = lerp(22, 80, y * y); }
       } else {
         if (T > 0.6 && Math.min(w, d) > 40) { use = x < 0.42 ? 'casino' : x < 0.86 ? 'hotel' : 'mall'; h = lerp(62, 190, 0.25 * T + 0.75 * y); }
-        else if (T > 0.3) { use = x < 0.3 ? 'hotel' : x < 0.48 ? 'mall' : x < 0.66 ? 'carpark' : x < 0.86 ? 'retail' : x < 0.95 ? 'casino' : 'site'; h = lerp(28, 120, y * y); }
-        else { use = x < 0.36 ? 'lowrise' : x < 0.62 ? 'retail' : x < 0.76 ? 'carpark' : x < 0.88 ? 'flats' : x < 0.96 ? 'office' : 'site'; h = lerp(9, 60, y * y * y); }
+        else if (T > 0.3) { use = x < 0.3 ? 'hotel' : x < 0.48 ? 'mall' : x < 0.66 ? 'carpark' : x < 0.86 ? 'retail' : x < 0.92 ? 'casino' : 'site'; h = lerp(28, 120, y * y); }
+        else { use = x < 0.33 ? 'lowrise' : x < 0.56 ? 'retail' : x < 0.7 ? 'carpark' : x < 0.83 ? 'flats' : x < 0.93 ? 'office' : 'site'; h = lerp(12, 74, y * y); }
       }
       if (use === 'retail' || use === 'lowrise') h = R(7, 17); if (use === 'mall') h = R(14, 24); if (use === 'carpark') h = R(13, 27); if (use === 'civic') h = R(18, 42);
       if (Math.min(w, d) < 20) h = Math.min(h, 70);
@@ -305,7 +327,7 @@
       const u0 = g.us[i] + RANK[g.colR[i]].hw + RANK[g.colR[i]].pw, u1 = g.us[i + 1] - RANK[g.colR[i + 1]].hw - RANK[g.colR[i + 1]].pw, v0 = g.vs[j] + RANK[g.rowR[j]].hw + RANK[g.rowR[j]].pw, v1 = g.vs[j + 1] - RANK[g.rowR[j + 1]].hw - RANK[g.rowR[j + 1]].pw, bs = r();
       const mid = g.to((u0 + u1) / 2, (v0 + v1) / 2);
       if (mid[0] < bx[0] - reach || mid[0] > bx[2] + reach || mid[1] < bx[1] - reach || mid[1] > bx[3] + reach) continue;
-      const W0 = u1 - u0, H0 = v1 - v0; if (W0 < 16 || H0 < 16) continue;
+      built.add(j * g.nc + i); const W0 = u1 - u0, H0 = v1 - v0; if (W0 < 16 || H0 < 16) continue;
       if (extra.park((u0 + u1) / 2, (v0 + v1) / 2, bs)) { parks.push([[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(q => xf.toWorld(g.to(q[0], q[1])))); continue; }
       // rows of plots: along the more important of the two pairs of streets, two rows deep, a third in the big blocks
       const vert = RANK[g.colR[i]].hw + RANK[g.colR[i + 1]].hw >= RANK[g.rowR[j]].hw + RANK[g.rowR[j + 1]].hw + (r() < 0.3 ? 8 : 0);
@@ -322,7 +344,7 @@
           const P = g.to(uv[0], uv[1]), Pa = g.to(uv[0] + e[0], uv[1] + e[1]), Pf = g.to(uv[0] + f[0], uv[1] + f[1]), l = Math.hypot(Pa[0] - P[0], Pa[1] - P[1]);
           const s = Math.min(1, 1 - 0.9 * Math.abs(((Pa[0] - P[0]) * (Pf[0] - P[0]) + (Pa[1] - P[1]) * (Pf[1] - P[1])) / 36) * Math.min(1, Math.min(w, dd) / Math.max(w, dd)));   // (a skewed block: the rectangle inside it)
           // (an open car park or a square now and then, where a plot is left empty)
-          if (r() < (bay ? 0.03 : 0.09)) { lots.push({ x: xf.toWorld(P)[0], z: xf.toWorld(P)[1], a: 0, w, d: dd }); return; }
+          if (r() < (bay ? 0.03 : 0.07)) { const A = xf.toWorld(P), B = xf.toWorld(Pa); lots.push({ x: +A[0].toFixed(1), z: +A[1].toFixed(1), a: +Math.atan2(B[1] - A[1], B[0] - A[0]).toFixed(4), w: +(w * s).toFixed(1), d: +(dd * s).toFixed(1) }); return; }
           add(P, [(Pa[0] - P[0]) / l, (Pa[1] - P[1]) / l], w * s, dd * s, [Pf[0] - P[0], Pf[1] - P[1]], k === ws.length - 1, B > 150 || nRow === 1, k === 0, uv[0], uv[1], bs);
         });
       }
@@ -332,7 +354,7 @@
       const u = g.water.far(v) - 60 - back * R(80, 120), P = g.to(u, v), Pa = g.to(u, v + 6), l = Math.hypot(Pa[0] - P[0], Pa[1] - P[1]), q = add(P, [(Pa[0] - P[0]) / l, (Pa[1] - P[1]) / l], R(30, 56), R(28, 48), [6, 0], true, false, true, u, v, 0.5);
       if (q) { q.use = r() < 0.7 ? 'office' : 'flats'; q.h = Math.round(R(60, 130) + 120 * Math.exp(-(((v - cv) / 420) ** 2)) * r()); }
     }
-    return { plots: out, parks, lots };
+    return { plots: out, parks, lots, built };
   }
 
   // the edges of the water, as lines: the quays, the river's banks and the sides of its bridges (out: which side of the
@@ -359,7 +381,7 @@
     const g = Grid(kind, r), lk = [0.12, 0.5, 0.88][o('l')], ck = [-1.4, 0, 1.6][o('c')], sk = [0.15, 0.5, 0.9][o('s')];
     const want = {
       len: lerp(K.len[0], K.len[1], lk) + R(-120, 120), corners: Math.round((bay ? 14 : 8.5) + ck * (bay ? 2 : 1) + R(-1, 1)) & ~1, long: lerp(K.long[0], K.long[1], sk), start: K.start + (sk - 0.5) * 160,
-      top: bay ? 620 : 1150, aspect: bay ? R(1.5, 2.6) : R(1.35, 2.1), outer: r() < 0.5, chicane: r() < 0.65,
+      top: bay ? 620 : 1150, aspect: bay ? R(1.5, 2.6) : R(1.35, 2.1), outer: bay || r() < 0.5, chicane: r() < 0.4, hairpin: r() < 0.7,
     };
     const best = findLap(g, r, want);
     if (best.e > (bay ? 10 : 8)) return { fail: 'no lap in the streets', detail: best.e.toFixed(1) };
@@ -394,10 +416,10 @@
     if (!tr.drs.length) return { fail: 'no straight' };
     for (let s = tr.L - 212; s < tr.L + 40; s += ds) if (Math.abs(tr.kap[Math.floor(s % tr.L / ds) % N]) > 1 / 600) return { fail: 'grid' };
     if (bay) for (let i = 0; i < N; i += 2) { const p = xf.toLocal(tr.x[i], tr.y[i]), q = g.from(p[0], p[1]); if (g.inland(q[0], q[1]) < tr.hwA[i] + 2.2) return { fail: 'in the water' }; }
-    walls(tr, lap, sp.v, r);
     // the ground: level, with the slow swell a flat city has; the bridges a little higher
     const h1 = r() * 6.28, h2 = r() * 6.28, land = (x, y) => 3 + 0.42 * Math.sin(x / 310 + h1) * Math.sin(y / 270 + h2) + 0.2 * Math.sin((x + y) / 190 + h2);
     const inlandW = (x, y) => { const p = xf.toLocal(x, y), q = g.from(p[0], p[1]); return g.inland(q[0], q[1]); };
+    walls(tr, lap, sp.v, r, bay ? inlandW : null);
     // (the terrain falls away under the quays and the bridges: what one sees there is js/r3-cityfloor.js)
     const H = bay ? (x, y) => { const d = inlandW(x, y); return lerp(-4, land(x, y), clamp((d - 6) / 8, 0, 1)); } : land;
     const raw = new Float64Array(N); for (let i = 0; i < N; i++) raw[i] = land(tr.x[i], tr.y[i]);
@@ -408,8 +430,15 @@
     // the city round it
     const pr = F1.TrackGen3.stream(seed, k + 100003), extra = { park: (u, v, bs) => (bay ? bs < 0.09 : bs < 0.03) || (bay && u < g.us[g.main] + 1 && u > g.water.shore(v)) };
     const city = F1.roadOnly ? { plots: [], parks: [], lots: [] } : plotsOf(tr, g, xf, pr, extra);
+    const quayRun = !bay || F1.roadOnly ? null : [0, 1].map(sd => {
+      const sg = sd ? 1 : -1, q = new Uint8Array(N), n = Math.round(24 / ds), pitS = sd === (tr.pit.side > 0 ? 1 : 0);
+      for (let i = 0; i < N; i++) { if (pitS && !isNaN(tr.pit.off[i])) continue; const at = e => inlandW(tr.x[i] + tr.nx[i] * sg * (tr.barr[sd][i] + e), tr.y[i] + tr.ny[i] * sg * (tr.barr[sd][i] + e)); q[i] = at(26) < 0 || at(14) < 0 ? 1 : 0; }
+      // (whole stretches: short gaps closed, short pieces dropped)
+      for (const on of [0, 1]) { let i0 = 0; while (i0 < N && q[i0] === on) i0++; if (i0 >= N) continue; for (let a = 0; a < N;) { const k = (i0 + a) % N; if (q[k] !== on) { a++; continue; } let e = a; while (e < N && q[(i0 + e) % N] === on) e++; if (e - a < n) for (let j = a; j < e; j++) q[(i0 + j) % N] = 1 - on; a = e; } }
+      return q;
+    });
     const big = {
-      kind, land, quays: bay && !F1.roadOnly ? quaysOf(g, xf) : [], plots: city.plots, parks: city.parks, lots: city.lots, inland: inlandW, streets: [], nodes: [], landmarks: LL.landmarks.map(q => ({ p: xf.toWorld(q.p), din: q.din, dout: q.dout, R: q.sweep })),
+      kind, land, quays: bay && !F1.roadOnly ? quaysOf(g, xf) : [], plots: city.plots, parks: city.parks, lots: city.lots, inland: inlandW, streets: [], nodes: [], quayRun, built: city.built, landmarks: LL.landmarks.map(q => ({ p: xf.toWorld(q.p), din: q.din, dout: q.dout, R: q.sweep })),
       RANK, rect: [g.us[0], g.vs[0], g.us[g.nc], g.vs[g.nr]], river: bay ? { v: g.water.rv, h: g.water.rh } : null,
       field: { us: g.us, vs: g.vs, colR: g.colR, rowR: g.rowR, riverRow: g.river, inland: g.inland, from: (x, y) => { const p = xf.toLocal(x, y); return g.from(p[0], p[1]); }, to: (u, v) => xf.toWorld(g.to(u, v)) },
     };

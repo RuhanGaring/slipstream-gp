@@ -385,6 +385,7 @@
     // line is sometimes split by an access gap. Every segment of a stand carries its run number and
     // place (it.run, it.seq), and render3d.js builds each run as one continuous stand. (They were
     // straight 28 m boxes every 30 m, alike in length, each with its own end walls.)
+    const dryAt = (x, y) => !(town && town.big) || town.big.inland(x, y) > 11; // (none on a big city's quay)
     const sel = town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
@@ -412,7 +413,7 @@
         const ss = s0 + (k + 0.5) * SEG;
         for (let back = 0; back <= 6; back += 1.5) {
           const [bx, by, h] = Tracks.pointAt(tr, ss, st.side * (o + back));
-          if (!clearance(tr, bx, by, 4)) continue;
+          if (!clearance(tr, bx, by, 4) || !dryAt(bx, by)) continue;
           if (boxGap(tr, bx + 0.15 * st.side * -Math.sin(h), by + 0.15 * st.side * Math.cos(h), SEG + 0.6, 12.5, h) >= 1) return back;
         }
         return null;
