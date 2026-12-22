@@ -303,6 +303,8 @@
     else if (y > D.yl + 1.5) e += 0.06;
     return e;
   };
+  // how far back a stand piece reaches behind its front edge, metres (0: not a stand)
+  K.standDepth = asset => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); return D ? D.back + 1 : 0; };
   // how much of the stands' light a person has at a place of a piece (the seated crowd, js/render3d.js), 0 to 1
   K.standLight = (asset, x, u, y) => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); const w = D && D.type === 'bleacher'; /* (lit from behind and above: the heads and the shoulders) */ return D ? Math.min(1, standAt(D, x, u, y + 0.9, 0, w ? -0.2 : -0.62, w ? 0.98 : 0.62, m[3])) : 0; };
   // aLamp for a stand piece's geometry (every stand's, a missing attribute reads the last draw's)
