@@ -301,7 +301,7 @@
   // The wheels are left out: they spin, and a shade baked onto them would turn with them.
   // aSky's y is the same trace with the ground counted as ground: a direction that goes down brings half the sky's light
   // from open road, none from within the car's own outline, coming back over the 80 cm beyond it. F7's under-car shade
-  // (carDeep, off by default) uses it for the diffuser, the floor's underside and the ducts.
+  // (carDeep) uses it for the diffuser, the floor's underside and the ducts.
   const SPH = 128, SPHD = [];
   for (let i = 0; i < SPH; i++) {
     const y = 1 - 2 * (i + 0.5) / SPH, r = Math.sqrt(1 - y * y), phi = i * 2.399963229728653;

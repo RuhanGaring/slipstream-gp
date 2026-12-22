@@ -117,7 +117,7 @@
     { group: 'Shade and darks', key: 'carShadeAmt', label: 'Shadow under the car (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'a' },
     { group: 'Shade and darks', key: 'carShadeFloor', label: 'Shadow under the car (lightest it gets to black)', type: 'f', min: 0, max: 0.6, step: 0.005, def: 0.03, post: 'f' },
     { group: 'Shade and darks', key: 'carSelf', label: 'Car self-shade (its own sky cover)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarSelfK' },
-    { group: 'Shade and darks', key: 'carDeep', label: 'Under-car shade (diffuser, floor and ducts take no light from the ground in the car\u2019s shadow; 0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, u: 'uCarDeep' },
+    { group: 'Shade and darks', key: 'carDeep', label: 'Under-car shade (diffuser, floor and ducts take no light from the ground in the car\u2019s shadow; 0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.9, u: 'uCarDeep' },
     { group: 'Shade and darks', key: 'carAmbSat', label: 'Car in shade: sky colour kept (0 neutral grey, 1 the sky\'s blue)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.15, u: 'uCarAmb', c: 0 },
     { group: 'Shade and darks', key: 'carFill', label: 'Car in shade: light it gets (x)', type: 'f', min: 0.2, max: 5, step: 0.05, def: 1, u: 'uCarAmb', c: 1 },
     { group: 'Shade and darks', key: 'carAO', label: 'Car ground occlusion (darkening low on the car)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.4, u: 'uCarAOK' },
