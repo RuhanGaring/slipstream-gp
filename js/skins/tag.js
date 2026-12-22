@@ -347,6 +347,7 @@
   // the same sheet as the wall behind the live car: the paper and the land are kept, only the ribbon is new with a team
   const room = { cv: null, key: '' };
   function roomPaint(g, w, hh, team) {
+    room.at = 1;
     const u = Math.min(w / 1920, hh / 1080), tr = peek(current()), key = [current(), w, hh].join(), a = w * 0.35 + hh * SLANT, b = w * 0.35;
     if (key !== room.key) {
       room.key = key; const c = room.cv = room.cv || h('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d');
@@ -360,12 +361,20 @@
   const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.222, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: roomPaint, mirror: 0.1, shade: 0.9 };
   const lumOf = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   function wall(scr, ctx, teamOf) {
-    // (the turntable stands still while the game is still building a circuit's programs: the photograph until then)
-    const live = ctx.live3d && !ctx.compact, busy = () => F1.R3 && F1.R3.busy; if (live && !busy()) return null;
     let t = teamOf();
     const pic = picture({ cls: 'solo', cut: 0.35, over: 190, color: () => paint(F1.Data.TEAMS[t]), box: TEAMBOX });
+    // (with the live car: the wall is asked for anew, and when it is not painted at once, as just after a race whose last
+    // picture still stands there, the photograph stands in until it is)
+    if (ctx.live3d && !ctx.compact) {
+      room.at = 0; F1.R3Show.repaint();
+      const T = setInterval(() => {
+        if (!scr.el.isConnected) return clearInterval(T);
+        if (!room.at) { if (!pic.isConnected) { scr.el.prepend(pic); pic.show(current(), t); } return; }
+        clearInterval(T); setTimeout(() => pic.remove(), 250);
+      }, 150);
+      return k => { t = k; if (pic.isConnected) { pic.band.paint(true); pic.show(null, k); } };
+    }
     scr.el.prepend(pic); pic.show(current(), t);
-    if (live) { const T = setInterval(() => { if (pic.isConnected && busy()) return; clearInterval(T); setTimeout(() => pic.remove(), 300); }, 250); }
     return k => { if (k !== t) { t = k; pic.band.paint(true); pic.show(null, k); } };
   }
   Parts.teamcard = (el, { team: t, driver }) => {
@@ -818,7 +827,7 @@
     },
     setup(m) {
       const S = F1.HUD.set, t = e.t;
-      e.box.className = (m.touch ? 'touch ' : '') + (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : ''); e.box.id = 'hud-skin'; e.box._on = {};
+      e.box.className = (m.touch ? 'touch ' : '') + (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : '') + (e.pit.classList.contains('on') ? ' pits' : ''); e.box.id = 'hud-skin'; e.box._on = {};
       this.size();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'r', '<b></b><i></i><strong></strong><span></span><em></em>'); e.tw.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
@@ -898,7 +907,7 @@
     big(text) { const b = e.bigBox, S = F1.HUD.set; e.t.big.textContent = text; b._on = {}; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), 1300); },
     map(m, draw) { const s = parseFloat(e.map.style.width); draw(e.map, s, Skin.draw('minimap', { lineW: Math.max(2.5, 4.5 * px), edgeW: Math.max(5, 9 * px), meR: Math.max(3.5, 7 * px), carR: Math.max(2, 4 * px) })); },
     pit(o) {
-      e.pit.classList.toggle('on', !!o); if (!o) return;
+      e.pit.classList.toggle('on', !!o); e.box.classList.toggle('pits', !!o); if (!o) return;
       const S = F1.HUD.set; S.html(e.t.advice, o.advice); S.text(e.t.pithint, o.hint);
       S.html(e.pitCh, o.tyres.map(c => `<b data-c="${c}" class="${c === o.sel ? 'sel' : ''}"><i class="c-${c}">${c}</i>${COMP[c] || c}</b>`).join(''));
     },
@@ -910,12 +919,16 @@
     remove() { e = null; rows = []; },
   };
 
+  // The viewer says itself when its list of events is open (a class: a :has() rule on it would be checked at every text it writes)
+  const list = new MutationObserver(M => M[0].target.parentElement.classList.toggle('events', M[0].target.classList.contains('on')));
+  const find = () => { const l = $(document, '#viewer > .vw-list'); if (l) { seek.disconnect(); list.observe(l, { attributes: true, attributeFilter: ['class'] }); } return l; }, seek = new MutationObserver(find);
+
   // ================= the skin =================
   Skin.register({
     id: 'tag', name: 'Tag', hud: HUD, screens: S, parts: Parts,
     showroom: { team: VIEW3, driver: VIEW3 },
-    mount() { G.addEventListener('resize', onSize); },
-    unmount() { G.removeEventListener('resize', onSize); boards.clear(); },
+    mount() { G.addEventListener('resize', onSize); if (!find()) seek.observe(document.body, { childList: true }); },
+    unmount() { G.removeEventListener('resize', onSize); seek.disconnect(); list.disconnect(); boards.clear(); },
     bg: {
       mount(host) { Paper.cv = h('canvas', 'tg-land'); Paper.key = ''; host.append(Paper.cv); Paper.draw(); },
       unmount() { Paper.cv = null; Paper.key = ''; },

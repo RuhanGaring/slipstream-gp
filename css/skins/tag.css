@@ -414,7 +414,7 @@ html[data-ui=tag] #boot .bs { margin: 18px 0 0 5vw; font-size: clamp(16px, 1.9vw
 .gx-rail .lock:is(.on, .locked, [aria-pressed=true], [aria-checked=true]), .gx-rail .opt:is(.locked, .lk) .lock { background: var(--accent); color: #fff; } .gx-rail .opt:is(.locked, .lk):not(.f) { background: #37373b; }
 .compact .gx-rail .opt { grid-template-columns: minmax(0, 1fr) 46% 48px; } .compact .gx-rail .opt:not(:has(.lock)) { grid-template-columns: minmax(0, 1fr) 54%; } .compact .gx-rail .lock { min-width: 48px; min-height: 48px; font-size: 20px; } .compact .gx-rail > .gx-go { position: static; }
 /* (core hides columns by their place; here they go by their name) */
-.compact table.res :is(th, td):not(.xt) { display: table-cell; } .touch:has(.h-pit.on) .h-dash { visibility: hidden; }
+.compact table.res :is(th, td):not(.xt) { display: table-cell; } .touch.pits .h-dash { visibility: hidden; }
 @media (orientation: portrait) { .compact .pod.p1 { min-height: 210px; } .compact .pod.p1 .tg-stage img { width: 78%; bottom: 4px; } }
 body:not(.compact) .tg-prof .pf-two { grid-template-columns: 1fr 1.15fr; } .bd-cal li { font-stretch: 86%; } .tg-prof .pf-tro { gap: calc(3 * var(--u)) calc(4 * var(--u)); } .tg-prof .pf-tro div { padding-block: calc(2 * var(--u)); } .tg-prof .pf-tro span { font-size: max(12px, calc(14.5 * var(--t))); line-height: 1.2; } .tg-prof .pf-tro b { line-height: 1.15; }
 body:not(.compact) .tg-setup .opt { grid-template-columns: minmax(0, 1fr) calc(440 * var(--u)); }
@@ -434,7 +434,7 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
 .tg-setup .weekend { gap: 0; } .tg-setup .tg-help + .wk-info { border-top: 2px solid #37373b; } .cs-go :is(span, .ic) { display: flex; align-items: center; } .cs-go svg { display: block; }
 .h-map.away { visibility: hidden; } .tg-car b { padding-right: calc(8 * var(--u)); overflow-wrap: anywhere; }
 @media (orientation: portrait) { .compact .tg-mapbox { display: flex; flex-direction: column; } .compact .tg-mapbox .nm { position: static; } .compact .tg-mapbox canvas { flex: 1; min-height: 0; } }
-.tight .h-hints > div:nth-child(n+7) { display: none; } #hud-skin:has(.h-pit.on) .h-hints { visibility: hidden; }
+.tight .h-hints > div:nth-child(n+7) { display: none; } .pits .h-hints { visibility: hidden; }
 .compact .tg-help.drawn, .compact .tg-setup .tg-help { display: none; }
 @media (orientation: landscape) {
   .compact :is(.tg-rows, .tg-setup, .tg-tt) .tg-pic.side { display: none; }
@@ -443,7 +443,7 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
 }
 .vw-row.me .g { color: #131314; } .vw-cam.lit .vw-camn, .vw-cam.lit .vw-camn:hover { background: #fff; color: #131314; }
 .vw-help { left: 50%; right: auto; bottom: 6px; padding: 5px 16px; transform: translateX(-50%); background: #131314; color: #dcdcde; font-size: 13px; white-space: pre; word-spacing: .1em; } #viewer.replay .vw-bar { bottom: 40px; } #viewer.replay .vw-card { bottom: 132px; }
-.compact #viewer.replay .vw-bar { bottom: 0; } .compact #viewer.replay .vw-card { bottom: 78px; } .compact #viewer:has(.vw-list.on) .vw-card { visibility: hidden; } .compact .vw-list { max-height: calc(100% - 150px); }
+.compact #viewer.replay .vw-bar { bottom: 0; } .compact #viewer.replay .vw-card { bottom: 78px; } .compact #viewer.events .vw-card { visibility: hidden; } .compact .vw-list { max-height: calc(100% - 150px); }
 @media (orientation: landscape) { .compact .vw-card { max-width: 380px; } .compact .vw-pos { font-size: 24px; } .compact .vw-name { font-size: 15px; } .compact .vw-who { padding: 6px 14px; } .compact .vw-spd b { font-size: 24px; } .compact .vw-gear { font-size: 24px; } .compact .vw-ped { height: 30px; } }
 .tg-help { text-wrap: pretty; }
 .tg-wheel { display: none; position: absolute; z-index: 1; right: calc(110 * var(--u)); top: calc(330 * var(--u)); width: calc(940 * var(--u)); } #scr-wheel:has(.wh-dev.none) .tg-wheel { display: block; }
@@ -471,9 +471,10 @@ body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5
 /* a phone: the bars for a car beside you stand clear of the numbers, the flashback band under the buttons */
 .mobile #fb { top: calc(64px + var(--safe-t, 0px)); z-index: 60; }
 @media (orientation: portrait) { .touch .h-spot { top: 34vh; width: 14px; height: 13vh; } .touch .h-spot.near { width: 24px; } .touch .h-spot.l { left: 10px; } .touch .h-spot.r { right: 10px; } .mobile #hint { bottom: 54vh; }
-  .compact .tg-setup .opt { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); } .compact .tg-setup .opt .val { grid-template-columns: 34px minmax(0, 1fr) 34px; } .compact :has(.steps) > .tg-tag.long em { display: none; } .compact .tg-setup .opt .v { font-stretch: 76%; font-size: 14px; line-height: 1.05; } .compact .tg-setup .opt .val:has(.pips) .v { padding-bottom: 8px; } }
+  .compact .tg-setup .opt { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); } .compact .tg-setup .opt .val { grid-template-columns: 34px minmax(0, 1fr) 34px; } .compact .steps ~ .tg-tag.long em { display: none; } .compact .tg-setup .opt .v { font-stretch: 76%; font-size: 14px; line-height: 1.05; } .compact .tg-setup .opt .val:has(.pips) .v { padding-bottom: 12px; } }
 @media (orientation: landscape) { .touch .h-spot { top: 126px; width: 14px; height: 100px; } .touch .h-spot.near { width: 24px; } .touch .h-spot.l { left: calc(196px + var(--safe-l)); } .touch .h-spot.r { right: calc(196px + var(--safe-r)); } }
 @media (orientation: portrait) { .compact #scr-genSaved > .tg-pic.side ~ .wk-body { padding-top: calc(64px + var(--safe-t)); } }
 @media (orientation: landscape) { .compact .gx-empty { padding-top: 0; } .compact .gx-empty h2 { font-size: 26px; } .compact .gx-empty p { margin: 8px 0 14px; } .compact .gx-empty .li { max-width: 46vw; } }
 /* a phone on its side: the circuits beside the words, not far below them */
 @media (orientation: landscape) { .compact .pane.p1.on { display: grid; grid-template-columns: 47vw minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; } .compact .p1 > * { grid-column: 1; } .compact .p1 > .band { grid-column: 2; grid-row: 1 / span 2; margin: 0 var(--side) 0 0; } .compact .p1 .tg-sheet { grid-auto-rows: 96px; } }
+@media (orientation: portrait) { #touch .t-pedal { font-size: 14px; font-stretch: 100%; } }
