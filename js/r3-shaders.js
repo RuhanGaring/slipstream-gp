@@ -428,12 +428,13 @@
         // (the wet track marks itself for its reflections: 4 over its share, js/r3-post.js wetPass takes it out again)
         (wk && wk[1] >= 1 && opaque && !cut ? '\n#ifdef R3_TRK\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;\n#endif' : ''));
     // (light version, R3_LITE: the camera's curve and the grade are one read of a table that holds them, js/r3-post.js
-    // gradeTable, already in display values; into a target, a mirror or a probe, nothing is graded, as before)
+    // gradeTable, already in display values; into a target, a mirror or a probe, nothing is graded, as before.
+    // r3Vig: the lens's light falling off toward the corners, js/r3-post.js gradeInit)
     if (LITE.on && F1.R3Post && F1.R3Post.LUT && sh.fragmentShader.includes('#include <tonemapping_fragment>')) {
       sh.uniforms.r3Lut = F1.R3Post.LUT;
       sh.fragmentShader = 'uniform mediump sampler3D r3Lut;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', [
         '#if defined( TONE_MAPPING )',
-        '  { vec3 lc = max(gl_FragColor.rgb * toneMappingExposure, vec3(0.0)); gl_FragColor.rgb = texture(r3Lut, sqrt(lc / (lc + ' + F1.R3Post.LUT.k.toFixed(3) + ')) * ' + ((F1.R3Post.LUT.n - 1) / F1.R3Post.LUT.n).toFixed(6) + ' + ' + (0.5 / F1.R3Post.LUT.n).toFixed(6) + ').rgb; }',
+        '  { vec3 lc = max(gl_FragColor.rgb * (toneMappingExposure * r3Vig()), vec3(0.0)); gl_FragColor.rgb = texture(r3Lut, sqrt(lc / (lc + ' + F1.R3Post.LUT.k.toFixed(3) + ')) * ' + ((F1.R3Post.LUT.n - 1) / F1.R3Post.LUT.n).toFixed(6) + ' + ' + (0.5 / F1.R3Post.LUT.n).toFixed(6) + ').rgb; }',
         '#else',
         '#include <colorspace_fragment>',
         '#endif'].join('\n'));

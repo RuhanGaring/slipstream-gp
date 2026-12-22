@@ -12926,7 +12926,7 @@ void main() {
       renderer.toneMapping = THREE.CustomToneMapping;
       renderer.toneMappingExposure = exposure * F1.R3Post.gradeAe();
       if (!G.__grade) _grade[1] = satOf() * 1.05;
-      F1.R3Post.gradeFrame(renderer, G.__grade || _grade);
+      F1.R3Post.gradeFrame(renderer, G.__grade || _grade, C.mode);
       const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
       sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
       renderer.setRenderTarget(null);
