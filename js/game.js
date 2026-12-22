@@ -1971,6 +1971,8 @@
     if (Game.spectate && Game.replayFrom === 'race') F1.Viewer.start('spectate', Game.race, { director: true, mode: 'tv', onExit: () => pause() });
     if (Game.replayFrom !== 'race') Audio.stopRace();
     Game.state = Game.replayFrom === 'race' ? 'race' : 'results';
+    // (the replay took the HUD away: the race that goes on gets it back)
+    if (Game.state === 'race') document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
     if (Game.replayBack) Game.replayBack();
   }
   Game.exitReplay = exitReplay;
