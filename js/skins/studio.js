@@ -942,6 +942,7 @@
     q('.ld-session').remove(); ct.innerHTML = `${flag(o.def)}<span>${ses.join(', ')}</span>`;
     const card = q('.ld-left'), stats = q('.ld-stats'); card.classList.add('sheet');
     $$('span', stats).forEach(e => { e.textContent = e.textContent === 'KM' ? 'Kilometres' : low(e.textContent); });
+    $$('b', stats).forEach(e => { if (e.textContent.trim().startsWith('--')) e.textContent = 'None yet'; });
     const dr = q('.ld-driver'), D1 = o.driver; dr.removeAttribute('style'); dr.innerHTML = `<i class="chip"></i><span><b>${esc(D1[0])} ${esc(D1[1])}</b><small>${esc(o.team.name)}, number ${D1[3]}</small></span>`;
     q('.ld-tip .lbl').remove();
     el.insertBefore((() => { const x = h('div', 'top'); x.appendChild(wordmark('')); return x; })(), el.firstChild);
@@ -1093,7 +1094,7 @@
       if (m.tower.fresh) tower(m);
       if (m.touch && m.slow) busy();
     },
-    message(o) { const d = h('div', 'h-msg ' + o.kind, `<b>${o.text}</b>${o.sub ? `<small>${o.sub}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); busy(); setTimeout(() => { d.remove(); if (e) busy(); }, o.dur * 1000); },
+    message(o) { const sub = String(o.sub || '').split(' > ').join(' TO ').split('  /  ').join(', '), d = h('div', 'h-msg ' + o.kind, `<b>${o.text}</b>${sub ? `<small>${sub}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); busy(); setTimeout(() => { d.remove(); if (e) busy(); }, o.dur * 1000); },
     big(text) { const b = e.big; HS().text(b, text); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(b._t); busy(); b._t = setTimeout(() => { b.classList.remove('show'); if (e) busy(); }, 1400); },
     map(m, d) {
       const px = Math.round(20 * R * 10), k = Math.max(1, R);

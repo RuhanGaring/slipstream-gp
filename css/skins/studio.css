@@ -24,7 +24,7 @@ b { font-weight: 600; }
 .key { min-width: 3rem; height: 2.8rem; padding: 0 .8rem; border: 0; border-radius: .4rem; background: #dfe5f0; color: #10182b; font-size: max(1.4rem, 12px); font-weight: 700; }
 .key .gl svg { width: 1.6rem; height: 1.6rem; stroke-width: 3; }
 .key .gl { gap: 0; } .key { white-space: nowrap; }
-#skinbg { background: #0d1220; }
+#skinbg { background: #0d1220; } #skinbg[data-kind="show"] { background: none; }   /* (show: the live car and its hall are drawn behind this) */
 #skinbg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hall { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #shade { background: #090d18; transition: opacity .2s; }
