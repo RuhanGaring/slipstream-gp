@@ -487,7 +487,7 @@
     last: '<path d="M19.5 12.5A7.5 7.5 0 1 1 17 6.9L19.5 9M19.5 3.5V9H14"/>', gen: '<path d="M12.5 19.5H6.5L3 16v-5l3.5-3.5H12L15.5 4H18l3 3v4M18.5 14.5v7M15 18h7"/>', profile: '<path d="M3.5 16.5V13a8.5 8.5 0 0 1 17 0v6h-11zM20.5 11.5h-8.3l-1.7 3.5h10"/>',
     sound: '<path d="M3.5 9.5H8L13 5v14l-5-4.5H3.5zM16.5 9v6M20 6.5v11"/>', graphics: '<path d="M2.5 4h19v12.5h-19zM8 20.5h8M12 16.5v4M6 13l4-4.5 3 3 2-2 3 3.5"/>', display: '<path d="M3 17.5a9.300 9.300 0 0 1 18 0M12 17.500l4.500-6"/><path d="M3 20.500h18"/>',
     aids: '<path d="M5.500 21.500V12l6-6h8M15.500 2l4 4-4 4"/><path d="M12 21.500V16M18 21.500V13"/>', controls: '<path d="M4.500 6h15l2.500 6-2.500 6.500H15L13.500 15h-3L9 18.500H4.500L2 12z"/><path d="M8.500 8.800h7V12h-7z"/>', wheel: '<path d="M4.500 6h15l2.500 6-2.500 6.500H15L13.500 15h-3L9 18.500H4.500L2 12z"/><path d="M8.500 8.800h7V12h-7z"/>',
-    fresh: '<path d="M12 4v16M4 12h16"/>', car: '<path d="M2.500 16h2M9.500 16h6M20.500 16h1V13l-6-1.500-3-3H9L7.500 12l-5 .5z"/><circle cx="7" cy="16" r="2.500"/><circle cx="18" cy="16" r="2.500"/>', assist: '<path d="M12 2.500l8 3v6.500c0 4.500-3 7.700-8 9.500-5-1.800-8-5-8-9.500V5.500z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>',
+    fresh: '<path d="M12 4v16M4 12h16"/>', car: '<path d="M1.500 8.500v4.500M1.500 8.500h3.500M3.500 13l4.500-3.500 2.500 1.500M10.500 12.500q1.500-2.500 4-.5l4.500 1M9 16h7M20.500 16.500h2.500"/><circle cx="6" cy="15.500" r="2.500"/><circle cx="18.500" cy="15.500" r="2.500"/>', assist: '<path d="M12 2.500l8 3v6.500c0 4.500-3 7.700-8 9.500-5-1.800-8-5-8-9.500V5.500z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>',
     tyre: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', wing: '<path d="M2.500 7h19M2.500 11.500h19M4.500 7v10M19.500 7v10M12 11.500V20"/>', diff: '<path d="M3 12h5M16 12h5M12 8V3M8 8h8v8H8zM5 9v6M19 9v6"/>', geo: '<path d="M4 20.500L20 4.500M4 20.500h16.500M10 20.500a7 7 0 0 0-1.700-4.300"/>', susp: '<path d="M12 2.500V6M7.500 6h9M7.500 9.200l9-3.200M7.500 12.400l9-3.200M7.500 15.600l9-3.200M7.500 18h9l0-2.400M12 18v3.5"/>', brake: '<circle cx="11" cy="12" r="8"/><circle cx="11" cy="12" r="2.500"/><path d="M17 5.500l3.500 1.500V17L17 18.500"/>',
     sky: '<circle cx="9" cy="9" r="4"/><path d="M9 1.800v1.700M1.800 9h1.700M3.900 3.900l1.200 1.200M14.100 3.900l-1.200 1.200"/><path d="M9.500 20.500h9l3-3-3-3.500h-1.500l-3-2.500-4 3h-.5l-3 3z"/>', help: '<path d="M8 21.500V13L5 10M8 13V3.500h2.500V11M10.500 10V2.500H13V11M13 10V3.500h2.500V12M15.500 11V6H18v9l-3 6.500"/>',
     pedals: '<path d="M6 3h6l1.500 14H4.500zM15.500 6H20l1 11h-6M3 21h18M6 7h5M5.700 11h6"/>', force: '<path d="M4 9a9 9 0 0 1 16 0M4 9V4.500M4 9h4.500M20 15a9 9 0 0 1-16 0M20 15v4.500M20 15h-4.500"/>', link: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3.5"/>',
@@ -668,7 +668,7 @@
   function live(name) {
     if (name !== 'team' && name !== 'driver') return null;
     const p = standAt(), small = compact(), up = small && p.a < 1;
-    return { pos: [6.9, 1.75, 7.6], at: [0.3, 0.38, 0.1], fov: Math.atan(0.3535 / p.s / p.a) * 114.592, ang: 0, spin: 0.14, shift: [p.x - 0.5, p.y - 0.5], glow: 0, ring: 0, exp: 1.2, vignette: 0, mirror: 0.14, shade: 0.9,
+    return { pos: [6.9, 1.75, 7.6], at: [0.3, 0.38, 0.1], fov: Math.atan(0.3535 / p.s / p.a) * 114.592, ang: -0.3, spin: 0.07, shift: [p.x - 0.5, p.y - 0.5], glow: 0, ring: 0, exp: 1.2, vignette: 0, mirror: 0.14, shade: 0.9,
       paint: (g, w, hh, team) => wall(g, w, hh, team, up ? { low: 0.36, cx: 0.62, cy: 0.2, size: 0.26 } : small ? { low: 0.62, cx: 0.7, cy: 0.33, size: 0.5 } : {}) };
   }
   function photo(scr, t) {
@@ -804,7 +804,7 @@
   };
   // the picture's edges: the same line, on as many points as the setting gives it
   const pixels = mode => (g, W, H, v, r) => {
-    const scale = mode === 'scale' ? (num(v) || 100) / 100 : 1, smooth = mode === 'aa' ? isOn(v) && num(v) !== 0 : false, px = mode === 'scale' ? 11 / clamp(scale, 0.4, 2) : 9, w = Math.ceil(W / px), hh = Math.ceil(H / px), c = doc.createElement('canvas'); c.width = w; c.height = hh;
+    const scale = mode === 'scale' ? (num(v) || 100) / (/x$/i.test(v) ? 1 : 100) : 1, smooth = mode === 'aa' ? isOn(v) && num(v) !== 0 : false, px = mode === 'scale' ? 6 / clamp(scale, 0.35, 2) : 9, w = Math.ceil(W / px), hh = Math.ceil(H / px), c = doc.createElement('canvas'); c.width = w; c.height = hh;
     const x = c.getContext('2d'), P = []; for (let i = 0; i <= 70; i++) { const t = i / 70, u = 1 - t; P.push((u * u * u * 0.02 + 3 * u * u * t * 0.62 + 3 * u * t * t * 0.28 + t * t * t * 0.98) * w, (u * u * u * 0.92 + 3 * u * u * t * 0.98 + 3 * u * t * t * 0.05 + t * t * t * 0.14) * hh); }
     const T = (lw, col) => { x.lineWidth = lw; x.strokeStyle = col; x.beginPath(); for (let i = 0; i < P.length; i += 2) x.lineTo(P[i], P[i + 1]); x.stroke(); }; const u = 11 / px; T(5.2 * u, '#4a1257'); T(3.6 * u, '#ff2f9e'); T(2 * u, '#fff');
     if (!smooth && mode !== 'scale') { const d = x.getImageData(0, 0, w, hh), D = d.data; for (let i = 0; i < D.length; i += 4) { if (D[i + 3] < 128) { D[i + 3] = 0; continue; } D[i + 3] = 255; const l = D[i + 1]; const q2 = l > 140 ? [255, 255, 255] : D[i] > 165 ? [255, 47, 158] : [74, 18, 87]; D[i] = q2[0]; D[i + 1] = q2[1]; D[i + 2] = q2[2]; } x.putImageData(d, 0, 0); }

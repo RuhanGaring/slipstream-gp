@@ -537,5 +537,6 @@ html[data-ui=neon] #boot .bp { left: 6rem; right: 6rem; bottom: 4.25rem; } html[
   body:not(.compact) .ld-blurb { font-size: 1.25rem; -webkit-line-clamp: 3; } body:not(.compact) .ld-stats { margin-top: 1.25rem; gap: .75rem 2rem; } body:not(.compact) .ld-driver { margin-top: 1.25rem; } body:not(.compact) .ld-driver .tmk { width: 3rem; height: 3rem; }
   body:not(.compact) .mtrs { margin-top: 1rem; } body:not(.compact) .drv { margin-top: 1.25rem; } body:not(.compact) .tm-of { margin-top: 1.5rem; } body:not(.compact) .pod3 { margin-top: .875rem; } body:not(.compact) .fin .say { top: 6.5rem; } body:not(.compact) .pod3 li { height: 2.125rem; font-size: 1.25rem; } body:not(.compact) .fin .say :is(.pb, .won, .tip) { margin-top: .875rem; }
   :root:not(:has(body.compact)) .has-rows .say.gen { width: 36.5rem; } body:not(.compact) .gx-rows .opt { height: 2.5rem; grid-template-columns: minmax(0, 1fr) 14.5rem minmax(2.5rem, auto); } body:not(.compact) .has-rows .gx-go .sub { display: none; }
+  body:not(.compact) .nt.ctr .tn { font-stretch: 84%; }
 }
 @media (max-height: 700px) { :root { --tile: 9rem; --head: 6.5rem; } body:not(.compact) .say-l, body:not(.compact) .hlp p { display: none; } }
