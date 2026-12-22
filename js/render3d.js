@@ -1542,7 +1542,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function roadEnvK() {
     const w = roadTone();
-    for (const mk of ['asphalt', 'pitlane']) {
+    for (const mk of ['asphalt', 'pitlane', 'verge']) {
       const m = MATS[mk]; if (!m || !m.isMeshStandardMaterial) continue;
       if (!m.userData.noSky) m.envMapIntensity = RIG.fill;
       if (!m.userData.c0) m.userData.c0 = m.color.clone();
@@ -2994,12 +2994,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // footprints fell on this one's grass verges)
     else if (F1.R3S.U.uGrassMask.def) { F1.R3S.U.uGrassMask.value = F1.R3S.U.uGrassMask.def; F1.R3S.U.uGrassMaskB.value.set(0, 0, 1, 1); }
     {
-      // turf under a clear sky is lighter and more yellow-green; under cloud, greyer and more olive
-      const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel, oc = U.smooth((L0.cloud - 0.42) / 0.3);
-      const lg = L0.lawnGrade || [1.48 - 0.12 * oc, 1.2 - 0.16 * oc, 1.0];
-      F1.R3S.U.uLawnGrade.value.set(lg[0], lg[1], lg[2], Math.max(0.4 * oc, L0.lawnDesat || 0.22));
+      // The green of the live blades. (2026-12-22: one for every circuit, fitted in the finished picture against photographs
+      // of verges, grass against the road beside it: on screen it had been two to four times as bright as real turf, whose
+      // visible reflectance is 0.07 to 0.10, and nearly cream. The panel's own colours, then the picture's, act after it, so
+      // it is stronger here than turf is. What differs between circuits is how much of the turf is straw, uSward.x)
+      const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel;
+      F1.R3S.U.uLawnGrade.value.set(1.42, 1.04, 0, 0);
       F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
+      // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): lush in the wet north and on the islands, half dry in the south
+      F1.R3S.U.uSward.value.x = ({ nordwald: 0.12, hakone: 0.14, ileverte: 0.12, kestrel: 0.26, lucerne: 0.16, montaurele: 0.22, varenna: 0.26, bahia: 0.30, lonestar: 0.50, sierra: 0.55, rimal: 0.60 })[Tracks.lookOf(tr)] || 0.2;
       F1.R3S.U.uLawnMacK.value = !G.__aliveOff && !tr.def.real ? 1 : 0; // (the turf's broad dry and lush stretches: the generated circuits, premade ones too)
     }
     F1.R3S.patchTree(built.root);
@@ -3432,7 +3436,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const pad = W2.town ? 900 : 220;
       // (a town is paved only round its streets and buildings; its gardens, the slopes between
       // and the hills above are scrub)
-      const gn = W2.town && T.has('grass') ? (MATS.ground_scrub || (MATS.ground_scrub = macro(pbr('grass', 36 / 3.2, { color: '#6e6c50' }), 110, 0.24, 0.1, false))) : null;
+      const gn = W2.town && T.has('grass') ? (MATS.ground_scrub || (MATS.ground_scrub = macro(Object.assign(pbr('grass', 36 / 3.2, { color: '#6e6c50' }), { aoMap: null, roughnessMap: null, metalnessMap: null, roughness: 0.8 }), 110, 0.24, 0.1, false))) : null;
       if (gn) gn.userData.wetK = [0.55, 0.25];
       const fineG = yield* grid(b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad, W2.town ? 8 : 7, true);
       yield 'ground';
@@ -3669,32 +3673,32 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
         // the edge between tarmac and grass (js/r3-shaders.js vergeWear): 12 cm in to 55 cm out, along the track's
-        // edge, a kerb's back or a paved run-off's end, wherever grass comes next
+        // edge or a paved run-off's end, wherever grass comes next; not behind a kerb, where it grows right up
         if (!W2.town) {
           const vg = new Acc();
           for (const side of [0, 1]) {
             const sg = side ? 1 : -1, eOf = k => hwA[k] + Math.max(kerbE[side][k], runE[side][k]);
-            const ok = k => { const po = tr.pit.off[k]; return tr.runT[side][k] !== SURF.GRAVEL && tr.barr[side][k] > eOf(k) + 0.8 && !(side === pS && !isNaN(po) && Math.abs(po) - tr.pit.lane / 2 < eOf(k) + 1.5); };
+            const ok = k => { const po = tr.pit.off[k]; return tr.runT[side][k] !== SURF.GRAVEL && tr.barr[side][k] > eOf(k) + 0.8 && !(kerbE[side][k] > 0.03 && kerbE[side][k] >= runE[side][k]) && !(side === pS && !isNaN(po) && Math.abs(po) - tr.pit.lane / 2 < eOf(k) + 1.5); };
             for (const [i0, i1] of runs(N, ok)) {
               let prev = -1, len = 0, px = 0, pz = 0, pe = NaN;
               for (let i = i0; i <= i1; i++) {
-                const k = mod(i, N), e = eOf(k), kin = kerbE[side][k] > runE[side][k] ? 0.02 : -0.12; // (never onto a kerb)
+                const k = mod(i, N), e = eOf(k), kin = -0.12, sq = 0.45 * (1 - U.smooth(Math.min(1, Math.min(i - i0, i1 - i) * tr.ds / 5))); // (sq: the strip narrows to nothing where it ends, at a kerb)
                 if (Math.abs(e - pe) > 1.2) prev = -1; // (a run-off that starts square on: no strip across its corner)
                 pe = e;
                 const da = sg * (e + kin), db = sg * (e + 0.55);
                 const ax = tr.x[k] + tr.nx[k] * da, az = tr.y[k] + tr.ny[k] * da, bx = tr.x[k] + tr.nx[k] * db, bz = tr.y[k] + tr.ny[k] * db;
                 if (prev >= 0) len += Math.hypot(ax - px, az - pz);
                 px = ax; pz = az;
-                const a = vg.v(ax, Tracks.surfZ(tr, k, da) + 0.008, az, 0, 1, 0, len, kin);
-                vg.v(bx, Tracks.surfZ(tr, k, db) + 0.008, bz, 0, 1, 0, len, 0.55);
-                if (prev >= 0) { if (sg > 0) vg.t(prev, a, prev + 1), vg.t(prev + 1, a, a + 1); else vg.t(prev, prev + 1, a), vg.t(prev + 1, a + 1, a); }
+                const a = vg.v(ax, Tracks.surfZ(tr, k, da) + 0.008, az, 0, 1, 0, len, kin + sq);
+                vg.v(bx, Tracks.surfZ(tr, k, db) + 0.008, bz, 0, 1, 0, len, 0.55 + sq);
+                if (prev >= 0) { if (sg < 0) vg.t(prev, a, prev + 1), vg.t(prev + 1, a, a + 1); else vg.t(prev, prev + 1, a), vg.t(prev + 1, a + 1, a); } // (facing up: turned over, a two-sided material lights it from below, and it was a black band)
                 prev = a;
               }
             }
           }
           if (vg.k) {
-            if (!M.verge) { M.verge = F1.R3S.wear.verge(std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.97, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); M.verge.userData.wetK = [0.8, 0.4]; M.verge.userData.maskK = 0.7; M.verge.name = 'verge'; }
-            add((yield* geoOf(vg)), M.verge, { receive: true, order: 1, far: 220 });
+            if (!M.verge) { M.verge = F1.R3S.wear.verge(std({ color: new THREE.Color(ROAD_LAID, ROAD_LAID, ROAD_LAID), map: spillTex(), transparent: true, depthWrite: false, /* (one side: a two-sided transparent one is drawn as two copies, and the second goes without the shader patch) */ roughness: 0.97, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); M.verge.userData.wetK = [0.8, 0.4]; M.verge.userData.maskK = 0.7; M.verge.name = 'verge'; }
+            roadEnvK(); add((yield* geoOf(vg)), M.verge, { receive: true, order: 1, far: 220 });
           }
         }
       }

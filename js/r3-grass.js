@@ -1,152 +1,67 @@
-// Grass: real blades on the verges and fields, drawn as a field of clumps that follows
-// the camera. One instanced mesh holds a fixed grid of clumps; the vertex shader moves the
-// grid with the camera (snapped to the cell size, so nothing swims), jitters and rotates
-// each clump from a hash of its world position, sets it on the ground from a height map,
-// and keeps it only where the circuit's grass map says grass grows. The grass map is drawn
-// from the circuit itself (asphalt, run-off, barriers, pit lane, buildings, stands, car
-// parks are cut out), so every venue, procedural ones included, gets grass where it should.
+// Grass: the mown sward of the verges and fields in three dimensions. Tufts, cards cut from pictures of
+// modelled grass (tools/grass_sward.py: assets/ktx/grass_tuft.ktx2), stand on the ground, whose own texture is the same
+// sward seen from above. A fixed grid of clumps follows the camera: the vertex shader jitters and turns
+// each clump by a hash of its cell, sets it on the ground from a height map, and keeps it only where the
+// circuit's grass map says grass grows. The grass map is drawn from the circuit itself (asphalt, run-off,
+// barriers, pit lane, buildings, stands, car parks are cut out), so every venue, procedural ones
+// included, gets grass where it should.
+//
+// Why it is built so (2026-12-22, against photographs of real verges):
+// - Colour. Mown turf is green blades among straw ones; what changes from place to place is how many are
+//   straw. The ground and the tufts take their green, their straw and the share of straw from the same
+//   functions (js/r3-shaders.js lawnTint, lawnFeet, lawnGrade), so one stands for the other at any distance.
+// - Cost. That colour is worked out once a clump, in the vertex stage, not at every pixel of every blade. Each
+//   grid is a disc cut into sectors, the nearest clumps of each first: only the sectors in view are drawn,
+//   front to back, so most of what is hidden is never shaded.
 (function (G) {
   'use strict';
   const F1 = G.F1, THREE = G.THREE;
   const U = F1.U, Tracks = F1.Tracks, SURF = F1.SURF;
 
-  const CELL = 0.42, RADIUS = 56;
-  // Near field: modelled blades, as current AAA grass does it (Ghost of Tsushima's procedural
-  // grass, Horizon): within NRADIUS of the camera every blade is geometry, a tapered strip in
-  // four segments curving over under its own weight, NBLADES to a clump of NCELL. The cards
-  // above take over beyond, where a blade is under a pixel wide.
-  const NCELL = 0.2, NRADIUS = 13, NBLADES = 28, NSEG = 3;
-  // Cost control: every clump checks first whether its root is on screen and is dropped before
-  // any other work if not (the grids surround the camera, so most of them are behind or beside
-  // it); blades thin out with distance, where a clump is a few pixels; past the inner ring
-  // (INNER m) blades are single segments, two triangles instead of six. Under them all, a few
-  // millimetre-thin shell layers (SHELLS of them, over SRADIUS m) give the sward its dense
-  // carpet of short growth for very little.
-  // Far ring: past MIDR the cards continue on a coarser grid (FCELL) with cards widened to
-  // match (FSIZE), out to the draw distance, so the field keeps its texture to the horizon.
-  const MIDR = 45, FCELL = 1.1, FSIZE = 2.2;
-  const INNER = 5, SHELLS = 8, SHELL_H = 0.0032, SCELL = 0.5, SRADIUS = 5.5;
-  // Settings (setQuality): density keeps a share of each clump's NBLADES blades; LOD is the
-  // radius of modelled blades; draw distance the radius of the whole field. Both grids are
-  // rebuilt to the radius asked for, so a shorter distance also costs less.
+  // Three rings of tufts, each fading out over the last part of its radius while the next grows in: cell the
+  // clumps' spacing (m) at full density, size how much wider the cards are, from/to the radii as shares of
+  // the settings (setQuality). Past the last one a tuft is under a pixel tall and the ground's texture carries on.
+  const RINGS = [
+    { cell: 0.125, size: 1.0 },
+    { cell: 0.25, size: 1.35 },
+    { cell: 0.62, size: 2.6 },
+  ];
+  const SECT = 32; // sectors a disc is cut into
 
-  // Blade card: shape and a gentle root-to-tip brightness ramp only; the colour comes from
-  // the ground under each clump. Transparent texels keep a mid brightness instead of black,
-  // so the mipmaps of distant clumps do not darken into dark fringes.
-  let _blades = null;
-  function bladeTexture() {
-    if (_blades) return _blades;
-    const S = 256, c = document.createElement('canvas'); c.width = S; c.height = S;
-    const g = c.getContext('2d'), r = U.rng(41);
-    for (let k = 0; k < 220; k++) {
-      const x = 6 + r() * (S - 12), h = S * (0.25 + Math.pow(r(), 1.6) * 0.75), w = 1.6 + r() * 2.6, lean = (r() - 0.5) * 70;
-      const v = 170 + r() * 50, lo = Math.round(v * 0.9), hi = Math.round(Math.min(255, v * 1.08));
-      const grd = g.createLinearGradient(0, S, 0, S - h);
-      grd.addColorStop(0, `rgb(${lo},${lo},${lo})`);
-      grd.addColorStop(1, `rgb(${hi},${hi},${hi})`);
-      g.fillStyle = grd;
-      g.beginPath();
-      g.moveTo(x - w, S);
-      g.quadraticCurveTo(x - w * 0.5 + lean * 0.45, S - h * 0.55, x + lean, S - h);
-      g.quadraticCurveTo(x + w * 0.5 + lean * 0.45, S - h * 0.55, x + w, S);
-      g.closePath(); g.fill();
-    }
-    const src = g.getImageData(0, 0, S, S).data, data = new Uint8Array(S * S * 4);
-    let sum = 0, n = 0;
-    for (let i = 3; i < src.length; i += 4) if (src[i] > 100) { sum += src[i - 3]; n++; }
-    const mean = Math.round(sum / n);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const i = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4; // rows bottom-up: v = 0 at the root
-      const a = src[i + 3], l = a ? src[i] : mean;
-      data[o] = data[o + 1] = data[o + 2] = l; data[o + 3] = a;
-    }
-    const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-    t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8;
-    t.needsUpdate = true;
-    t.userData.norm = 255 / mean; // scales the blades' mean brightness to exactly 1
-    return (_blades = t);
-  }
-
-  // A clump of blades. Each is 5 to 8 mm wide at the root, narrowing to a point, 2.6 to 4.4 cm
-  // tall (circuit turf is mown short), curving away from its facing by up to half its height. The
-  // normals are rounded across the width (a blade has a midrib and curls slightly), so it
-  // shades like a leaf rather than a flat card. bt is the height along the blade, 0 root to 1 tip.
-  function bladeClumpGeometry(nseg = NSEG) {
-    const r = U.rng(77), pos = [], nor = [], bt = [], bi = [], idx = [];
-    for (let b = 0; b < NBLADES; b++) {
-      const a = r() * Math.PI * 2, rr = Math.sqrt(r()) * NCELL * 0.55, ox = Math.cos(r() * 6.283) * rr, oz = Math.sin(r() * 6.283) * rr;
-      const w = 0.005 + r() * 0.003, h = 0.026 + Math.pow(r(), 1.3) * 0.018, k = 0.08 + r() * 0.3;
-      const sx = Math.cos(a), sz = Math.sin(a), lx = -sz, lz = sx; // across the blade, and the way it bends
-      const base = pos.length / 3;
-      for (let i = 0; i <= nseg; i++) {
-        const t = i / nseg, wt = w * Math.max(0.04, 1 - Math.pow(t, 1.4));
-        const cy = h * t * (1 - 0.3 * k * t), cl = h * k * t * t;
-        const cx = ox + lx * cl, cz = oz + lz * cl;
-        // tangent along the blade, and the face normal across it
-        const ty = h * (1 - 0.6 * k * t), tl = 2 * h * k * t;
-        let nx = -lx * ty, ny = tl, nz = -lz * ty; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-        for (const sd of [-1, 1]) {
-          pos.push(cx + sx * wt * 0.5 * sd, cy, cz + sz * wt * 0.5 * sd);
-          const rx = nx + sx * 0.45 * sd, ry = ny, rz = nz + sz * 0.45 * sd, rl = Math.hypot(rx, ry, rz);
-          nor.push(rx / rl, ry / rl, rz / rl); bt.push(t); bi.push((b + 0.5) / NBLADES);
-        }
-        if (i < nseg) { const q = base + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
-      }
-    }
-    const n = Math.round(NRADIUS / NCELL) * 2 + 1, off = new Float32Array(n * n * 2);
-    let q = 0;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { off[q++] = i; off[q++] = j; }
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('bT', new THREE.Float32BufferAttribute(bt, 1));
-    g.setAttribute('bI', new THREE.Float32BufferAttribute(bi, 1)); // the blade's place in the clump, for the density setting
-    g.setIndex(idx);
-    g.setAttribute('gOff', new THREE.InstancedBufferAttribute(off, 2));
-    g.instanceCount = n * n;
-    g.userData.half = (n - 1) / 2;
-    return g;
-  }
-
-  // the shell patch: a grid of SCELL squares, SHELLS instances stacked SHELL_H apart
-  function shellGeometry() {
-    const n = Math.round(SRADIUS / SCELL) * 2 + 1, pos = [], idx = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) pos.push(i * SCELL, 0, j * SCELL);
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-    const lay = new Float32Array(SHELLS); for (let k = 0; k < SHELLS; k++) lay[k] = (k + 1) / SHELLS;
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
-    g.setIndex(idx);
-    g.setAttribute('sL', new THREE.InstancedBufferAttribute(lay, 1));
-    g.instanceCount = SHELLS;
-    g.userData.half = (n - 1) / 2;
-    return g;
-  }
-
-  // three crossed cards, 0.6 m wide and 0.08 m tall (mown turf), rooted at y = 0
-  function clumpGeometry() {
-    const pos = [], uv = [], nor = [], idx = [];
-    for (let k = 0; k < 3; k++) {
-      const a = k * Math.PI / 3, ca = Math.cos(a) * 0.3, sa = Math.sin(a) * 0.3, b = pos.length / 3;
-      [[-ca, 0, -sa, 0, 0], [ca, 0, sa, 1, 0], [ca, 0.08, sa, 1, 1], [-ca, 0.08, -sa, 0, 1]].forEach(v => {
-        pos.push(v[0], v[1], v[2]); uv.push(v[3], v[4]); nor.push(0, 1, 0);
-      });
+  // A clump: four cards of 0.16 m leaning out from near its middle, 0.08 m tall as the atlas cell is (the mown tufts in it
+  // reach about 0.045). position: x along the card, y 0 root or 1 top, z which card; the vertex shader does the rest.
+  function clumpGeometry(ncards) {
+    const pos = [], uv = [], idx = [];
+    for (let k = 0; k < ncards; k++) {
+      const b = k * 4;
+      for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(x, y, k); uv.push((x + 1) / 2, y); }
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
-    const n = Math.round(RADIUS / CELL) * 2 + 1, off = new Float32Array(n * n * 2);
-    let q = 0;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { off[q++] = i; off[q++] = j; }
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setIndex(idx);
-    g.setAttribute('gOff', new THREE.InstancedBufferAttribute(off, 2));
-    g.instanceCount = n * n;
-    g.userData.half = (n - 1) / 2;
-    return g;
+    const nor = new Array(pos.length).fill(0).map((_, q) => (q % 3 === 1 ? 1 : 0));
+    return { position: new THREE.Float32BufferAttribute(pos, 3), uv: new THREE.Float32BufferAttribute(uv, 2), normal: new THREE.Float32BufferAttribute(nor, 3), index: new THREE.Uint16BufferAttribute(idx, 1) };
+  }
+  // The disc of cells for a ring from r0 to r1 metres, sorted by sector and, inside one, from the middle out. The list is
+  // stored twice over, so any run of neighbouring sectors, past the last one too, is one stretch of the buffer: a geometry per
+  // first sector, sharing the buffers, and the number of clumps to draw say which.
+  function disc(r0, r1, cell) {
+    const base = clumpGeometry(4), n = Math.ceil(r1 / cell), cells = Array.from({ length: SECT }, () => []);
+    const lo = Math.max(0, r0 - cell * 1.5), hi = r1 + cell;
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const d = Math.hypot(i, j) * cell; if (d > hi || d < lo) continue;
+      cells[Math.min(SECT - 1, Math.floor((Math.atan2(j, i) / (2 * Math.PI) + 0.5) * SECT))].push([d, i, j]);
+    }
+    const start = [0]; let total = 0;
+    for (const c of cells) { c.sort((a, b) => a[0] - b[0]); total += c.length; }
+    const off = new Int16Array(total * 4); let q = 0;
+    for (let rep = 0; rep < 2; rep++) for (const c of cells) { for (const [, i, j] of c) { off[q++] = i; off[q++] = j; } start.push(q / 2); }
+    const ib = new THREE.InstancedInterleavedBuffer(off, 2, 1), geos = [];
+    for (let k = 0; k < SECT; k++) {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('position', base.position); g.setAttribute('uv', base.uv); g.setAttribute('normal', base.normal); g.setIndex(base.index);
+      g.setAttribute('gOff', new THREE.InterleavedBufferAttribute(ib, 2, start[k] * 2, false));
+      g.instanceCount = total; geos.push(g);
+    }
+    return { geos, start, total };
   }
 
   // where grass grows (red channel, 0..1 density), 1 m per pixel over the venue
@@ -154,7 +69,8 @@
   // above at a metre a pixel, the turf ground white and everything laid over it (asphalt,
   // kerbs, gravel and tarmac run-off, paint, car parks, buildings, barriers) black, in that
   // order (no depth test, so a surface a few centimetres above or below the turf still counts).
-  // Trees and boards are left out: grass grows under them. Returns one byte a pixel, rows +z.
+  // Trees and boards are left out: grass grows under them. Returns one byte a pixel,
+  // the share of it that is turf (four samples: the edge of the asphalt to a quarter of a metre), rows +z.
   function surfaceMask(scn, ext, W, H, hg) {
     const R = scn.renderer, root = scn.root, ground = scn.ground;
     if (!R || !root || !ground) return null;
@@ -176,7 +92,7 @@
     sc.add(root);
     const cam = new THREE.OrthographicCamera(ext.x0, ext.x0 + W, -ext.z0, -(ext.z0 + H), 1, 4000);
     cam.position.set(0, 2000, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-    const rt = new THREE.WebGLRenderTarget(W, H), prev = R.getRenderTarget(), cc = new THREE.Color(), ca = R.getClearAlpha();
+    const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), prev = R.getRenderTarget(), cc = new THREE.Color(), ca = R.getClearAlpha();
     R.getClearColor(cc);
     let out = null;
     try {
@@ -188,7 +104,7 @@
       R.readRenderTargetPixels(rt, 0, 0, W, H, px);
       // the target's rows run up the screen, which is -z: flip to rows of +z
       out = new Uint8Array(W * H);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out[(H - 1 - y) * W + x] = px[(y * W + x) * 4] > 127 ? 1 : 0;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out[(H - 1 - y) * W + x] = px[(y * W + x) * 4];
       // Then whatever stands on the ground (stands, buildings, the pit complex, tents and cabins, posts,
       // fences, boards, instanced ones too), alone, and only where it is more than 0.8 m above the
       // ground's height grid (so the flat surfaces drop out and only standing things are left): the
@@ -241,15 +157,15 @@
     };
     yield 'grass map';
     for (const side of [0, 1]) {
-      // clear of the barrier's foot and trimmed back from the kerbs; which ground is turf (and
+      // clear of the barrier's foot; which ground is turf (and
       // not gravel or tarmac run-off) comes from the rendered surfaces (surfaceMask)
       band(side, k => tr.barr[side][k] + 0.6, '#000');
       band(side, k => tr.barr[side][k] - 0.25, 'rgb(235,235,235)');
-      band(side, k => tr.hwA[k] + tr.kerbW + 0.15, '#000');
+      band(side, k => tr.hwA[k] - 0.2, '#000');
     }
     yield 'grass map';
     // the whole road and its kerbs, painted solid over the seam where the two sides meet
-    g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hwA.reduce((m, v) => Math.min(m, v), tr.hw) + tr.kerbW + 0.15);
+    g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hwA.reduce((m, v) => Math.min(m, v), tr.hw) - 0.2);
     g.beginPath();
     for (let i = 0; i <= tr.N; i++) { const k = i % tr.N; if (i) g.lineTo(X(tr.x[k]), Z(tr.y[k])); else g.moveTo(X(tr.x[k]), Z(tr.y[k])); }
     g.stroke();
@@ -288,7 +204,7 @@
     const cont = yield* contactMap(tr, W2, ext, extra, W, H, m && m.obj);
     {
       const img = g.getImageData(0, 0, W, H), d = img.data;
-      for (let k = 0, q = 0; k < W * H; k++, q += 4) { if (m && !m[k]) d[q] = d[q + 1] = d[q + 2] = 0; d[q + 1] = cont[k]; }
+      for (let k = 0, q = 0; k < W * H; k++, q += 4) { if (m) d[q] = d[q] * m[k] / 255; d[q + 1] = cont[k]; }
       g.putImageData(img, 0, 0);
     }
     yield 'grass map';
@@ -372,268 +288,148 @@
     if (tr.def.style !== 'park' && tr.def.look !== 'lonestar') return null; // (the Texan modern venue is mown grass)
     const pad = 40;
     const ext = { x0: hg.x0 + pad, z0: hg.z0 + pad, w: (hg.nx - 1) * hg.cell - 2 * pad, h: (hg.nz - 1) * hg.cell - 2 * pad };
-    const geo = clumpGeometry();
     const gMask = yield* grassMapG(tr, W2, ext, extra, scn, hg);
     yield 'grass';
     const uniforms = {
-      uGOrigin: { value: new THREE.Vector2() },
-      uGCell: { value: CELL },
-      uGR: { value: RADIUS },
-      uGNear: { value: NRADIUS }, // where the modelled blades hand over to these cards
-      uGSize: { value: 1 }, // card width multiplier (the far ring's are wider)
-      uGTime: { value: 0 },
       uGMask: { value: gMask },
       uGMaskB: { value: new THREE.Vector4(ext.x0, ext.z0, ext.w, ext.h) },
       uGHeight: { value: heightMap(hg) },
       uGHeightB: { value: new THREE.Vector4(hg.x0 - hg.cell / 2, hg.z0 - hg.cell / 2, hg.nx * hg.cell, hg.nz * hg.cell) },
-      // the park ground's own photo and macro textures (render3d.js: the ground repeats the
-      // photo every 3.2 m and varies it with macro(…, 140, 0.22)); the blades copy both
-      uGGround: { value: F1.R3T.photo('grass', 1) },
-      uGMacro: { value: F1.R3T.macro() },
-      uGNorm: { value: bladeTexture().userData.norm },
     };
-    // the same roughness as the park ground (F1.R3S.LAWN_ROUGH), so cards and field shine alike
-    const m = new THREE.MeshStandardMaterial({ map: bladeTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: F1.R3S.LAWN_ROUGH, metalness: 0, color: '#ffffff' });
-    m.alphaToCoverage = true;
-    m.userData.grass = uniforms;
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
-    mesh.userData.grassHalf = geo.userData.half;
-    // the modelled blades near the camera: opaque geometry (no alpha test to shimmer), lit both sides
-    const bladeMesh = (nseg, R, inner) => {
-      const bgeo = bladeClumpGeometry(nseg);
-      const bu = Object.assign({}, uniforms, { uGOrigin: { value: new THREE.Vector2() }, uGCell: { value: NCELL }, uGR: { value: R }, uGIn: { value: inner }, uGBlade: { value: 1 }, uGDens: { value: 0.85 } });
-      const bm = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
-      bm.userData.grass = bu;
-      const b = new THREE.Mesh(bgeo, bm);
-      b.frustumCulled = false; b.receiveShadow = true; b.castShadow = false;
-      return b;
-    };
-    const blades = bladeMesh(NSEG, INNER, 0), ring = bladeMesh(1, NRADIUS, INNER);
-    // the shells: opaque layers cut by a strand pattern
-    const su = Object.assign({}, uniforms, { uGOrigin: { value: new THREE.Vector2() }, uGCell: { value: SCELL }, uGR: { value: SRADIUS }, uGShell: { value: 1 } });
-    const sm = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0 });
-    sm.userData.grass = su;
-    const shells = new THREE.Mesh(shellGeometry(), sm);
-    shells.frustumCulled = false; shells.receiveShadow = true; shells.castShadow = false;
-    // the far ring: the same cards on a coarser grid, widened
-    const fgeo = clumpGeometry();
-    const fu = Object.assign({}, uniforms, { uGOrigin: { value: new THREE.Vector2() }, uGCell: { value: FCELL }, uGR: { value: 120 }, uGNear: { value: MIDR }, uGSize: { value: FSIZE } });
-    // (a fresh material: clone() would deep-copy userData through JSON, textures and all)
-    const fm = new THREE.MeshStandardMaterial({ map: bladeTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: F1.R3S.LAWN_ROUGH, metalness: 0, color: '#ffffff' });
-    fm.alphaToCoverage = true; fm.userData.grass = fu;
-    const far = new THREE.Mesh(fgeo, fm);
-    far.frustumCulled = false; far.receiveShadow = true; far.castShadow = false;
-    const grp = new THREE.Group();
-    grp.add(far, mesh, ring, blades, shells);
-    grp.userData.parts = [mesh, blades, ring, shells, far];
+    const tuft = F1.R3T.photo('grass_tuft', 1, false), grp = new THREE.Group();
+    tuft.wrapS = tuft.wrapT = THREE.ClampToEdgeWrapping; tuft.anisotropy = 4;
+    grp.userData.parts = RINGS.map((o, k) => {
+      const m = new THREE.MeshStandardMaterial({ map: tuft, alphaTest: 0.45, side: THREE.DoubleSide, roughness: F1.R3S.LAWN_ROUGH, metalness: 0, color: '#ffffff' });
+      // uGCellO the camera's cell; uGR: x metres to a cell, y the cards' width, z and w the ring's radii; uGFade: over how
+      // many metres it comes in at the near one and goes out at the far one
+      m.userData.grass = Object.assign({ uGCellO: { value: new THREE.Vector2() }, uGR: { value: new THREE.Vector4(o.cell, o.size, 0, 1) }, uGFade: { value: new THREE.Vector2(1, 1) }, uGTime: { value: 0 } }, uniforms);
+      m.userData.wetK = [0.55, 0.25]; // (as the ground: js/render3d.js)
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), m);
+      mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
+      grp.add(mesh); return mesh;
+    });
+    setQuality(grp, {});
     return grp;
   }
 
-  // keep the clump grid centred on the camera (snapped to whole cells)
-  // a camera-centred grid of radius R in cells of the given size
-  function regrid(g, R, cell) {
-    const n = Math.round(R / cell) * 2 + 1;
-    if (g.userData.n === n) return;
-    const off = new Float32Array(n * n * 2); let q = 0;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { off[q++] = i; off[q++] = j; }
-    g.setAttribute('gOff', new THREE.InstancedBufferAttribute(off, 2));
-    g.instanceCount = n * n; g.userData.half = (n - 1) / 2; g.userData.n = n;
-  }
-  // o: { density (share of blades, 0.2 to 1), near (m of modelled blades), far (m of grass) }
+  // o: { density (share of the clumps, 0.2 to 1), near (m, the detail distance), far (m of grass) }
   function setQuality(grp, o) {
     if (!grp || !grp.userData.parts) return;
-    const [cards, blades, ring, , farRing] = grp.userData.parts;
-    const near = Math.max(3, o.near || NRADIUS), far = Math.max(near + 4, o.far || RADIUS), inner = Math.min(INNER, near * 0.6);
-    const dens = Math.min(1, Math.max(0.1, o.density || 0.85));
-    const cu = cards.material.userData.grass, bu = blades.material.userData.grass, ru = ring.material.userData.grass;
-    // the fine cards out to MIDR (or the whole distance if that is shorter), the far ring beyond
-    const mid = Math.min(far, MIDR);
-    regrid(cards.geometry, mid, CELL); cu.uGR.value = far > MIDR ? mid / 0.8 : mid; cu.uGNear.value = near;
-    if (farRing) {
-      farRing.visible = far > MIDR + 5;
-      const fu = farRing.material.userData.grass;
-      if (farRing.visible) { regrid(farRing.geometry, far, FCELL); fu.uGR.value = far; fu.uGNear.value = mid; }
-    }
-    regrid(blades.geometry, inner, NCELL); bu.uGR.value = inner; bu.uGDens.value = dens;
-    regrid(ring.geometry, near, NCELL); ru.uGR.value = near; ru.uGIn.value = inner; ru.uGDens.value = dens;
+    const dens = Math.min(1, Math.max(0.2, o.density || 0.85)), near = Math.max(4, o.near || 13), far = Math.max(8, o.far || 120);
+    // (17 m of detail, Ultra: 7.5, 24 and 72 m; a tuft at 72 m is under a pixel tall)
+    const r1 = Math.min(near * 0.44, far * 0.5), r2 = Math.min(near * 1.4, far), r3 = Math.min(near * 4.25, far);
+    const R = [[0, r1, 0.01, r1 * 0.45], [r1 * 0.55, r2, r1 * 0.45, r2 * 0.35], [r2 * 0.65, r3, r2 * 0.35, r3 * 0.6]];
+    grp.userData.parts.forEach((mesh, k) => {
+      const [a, b, fi, fo] = R[k], cell = RINGS[k].cell / Math.sqrt(dens), u = mesh.material.userData.grass, key = a + '|' + b + '|' + cell;
+      u.uGR.value.set(cell, RINGS[k].size, a, b); u.uGFade.value.set(fi, fo);
+      mesh.userData.on = b > a + 1; mesh.visible = mesh.userData.on;
+      if (mesh.userData.key === key) return;
+      if (mesh.userData.disc) for (const g of mesh.userData.disc.geos) g.dispose();
+      mesh.userData.key = key; mesh.userData.disc = disc(a, b, cell); mesh.geometry = mesh.userData.disc.geos[0];
+    });
   }
+
+  // keep the clump grids centred on the camera (whole cells) and draw only the sectors in view
+  const _v = new THREE.Vector3(), _o = new THREE.Vector3(), CORN = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   function update(grp, camera, time) {
     if (!grp) return;
     const cam = camera.position || camera;
-    for (const mesh of grp.userData.parts || [grp]) {
-      const u = mesh.material.userData.grass, half = mesh.geometry.userData.half, c = u.uGCell.value;
-      if (half == null) continue;
-      u.uGOrigin.value.set(Math.floor(cam.x / c) * c - half * c, Math.floor(cam.z / c) * c - half * c);
-      u.uGTime.value = time;
+    let first = 0, num = SECT;
+    if (camera.isPerspectiveCamera) {
+      // the way across the ground to the four corners of the picture; looking far down (or up) it may hold every way round
+      camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; _o.set(e[12], e[13], e[14]);
+      const h0 = Math.atan2(-e[10], -e[8]); let lo = 0, hi = 0, all = Math.abs(e[9]) > 0.75;
+      for (const [x, y] of CORN) {
+        _v.set(x, y, 0.5).unproject(camera).sub(_o).normalize();
+        if (Math.abs(_v.y) > 0.9) { all = true; break; }
+        let d = Math.atan2(_v.z, _v.x) - h0; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; lo = Math.min(lo, d); hi = Math.max(hi, d);
+      }
+      if (hi - lo > 4.2) all = true;
+      if (!all) { // (a tenth of a turn over, for what stands beside and just behind the camera's foot)
+        const s0 = Math.floor(((h0 + lo - 0.16) / (2 * Math.PI) + 0.5) * SECT), s1 = Math.floor(((h0 + hi + 0.16) / (2 * Math.PI) + 0.5) * SECT);
+        num = Math.min(SECT, s1 - s0 + 1); first = ((s0 % SECT) + SECT) % SECT;
+      }
+    }
+    for (const mesh of grp.userData.parts) {
+      if (!mesh.userData.on) continue;
+      const u = mesh.material.userData.grass, c = u.uGR.value.x, D = mesh.userData.disc;
+      u.uGCellO.value.set(Math.floor(cam.x / c), Math.floor(cam.z / c)); u.uGTime.value = time;
+      const g = D.geos[first]; g.instanceCount = D.start[first + num] - D.start[first]; mesh.geometry = g;
     }
   }
 
   // shader injection used by F1.R3S.patch when a material carries userData.grass
-  const VERT_PARS = [
+  const VERT_PARS = () => [
     'attribute vec2 gOff;',
-    'uniform vec2 uGOrigin; uniform float uGCell; uniform float uGR; uniform float uGTime; uniform float uGNear; uniform float uGDens; uniform float uGIn; uniform float uGSize;',
-    'uniform sampler2D uGMask; uniform vec4 uGMaskB; uniform sampler2D uGHeight; uniform vec4 uGHeightB;',
-    'uniform sampler2D uGMacro;',
-    'varying vec2 vGWp; varying float vGShade; varying float vGDeadF;',
-    // (a sin()-based hash falls apart at world coordinates of hundreds of metres)
-    'float gHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }',
-    // is a root (plus a margin for the clump's size) on screen? one projection, before any other work
-    // gusts: broad bands of wind rolling across the field (shared with the ground, js/r3-shaders.js)
-    'float gGust(vec2 w, float t) { vec2 d = vec2(0.8, 0.6); return 0.5 + 0.5 * sin(dot(w, d) * 0.16 - t * 2.1 + sin(dot(w, vec2(-d.y, d.x)) * 0.05 + t * 0.3) * 2.4); }',
+    'uniform vec2 uGCellO; uniform vec4 uGR; uniform vec2 uGFade; uniform float uGTime; uniform sampler2D uGHeight; uniform vec4 uGHeightB;',
+    'varying vec3 vGG; varying vec3 vGS; varying vec4 vGD;', // the green, the straw, and: share of straw, height above the sward's foot, the sun's cosine, height up the card
+    F1.R3S.LAWN,
+    // (of whole cell numbers, which stay exact however far out they are; a sin()-based hash falls apart there)
+    'vec3 gHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }',
     'bool gOnScreen(vec3 w, float m) { vec4 c = projectionMatrix * viewMatrix * vec4(w, 1.0); if (c.w < -m) return false; float k = c.w + m * 2.0; return abs(c.x) < k * 1.1 && c.y < k * 1.25 && c.y > -k * 1.25; }',
+    'float gGroundY(vec2 w) { return texture2D(uGHeight, (w - uGHeightB.xy) / uGHeightB.zw).r; }',
   ].join('\n');
+  // Everything is worked out before the normal is (three wants that first): gP the vertex in the world, gN its normal, gUV its
+  // place in the atlas. A clump not drawn, off the screen or off the turf is sent off screen whole.
   const VERT = [
-    '  vec2 gBase = uGOrigin + gOff * uGCell;',
-    '  vec2 gWp = gBase + (vec2(gHash(gBase), gHash(gBase + 3.17)) - 0.5) * uGCell * 1.1;',
-    '  float gH = texture2D(uGHeight, (gWp - uGHeightB.xy) / uGHeightB.zw).r;',
-    '  bool gCull = !gOnScreen(vec3(gWp.x, gH + 0.1, gWp.y), 0.4 * uGSize);',
-    '  vGWp = gWp; vGShade = 1.0; vGDeadF = -1.0;',
-    '  if (!gCull) {',
-    '  vec4 gMk = texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw); float gDens = clamp((gMk.r - 0.2) / 0.8, 0.0, 1.0);',
-    // (by the feet of posts, walls and stands the mower keeps clear: the grass stands longer and darker there)
-    '  float gCt = smoothstep(0.3, 0.6, gMk.g + (gHash(gBase + 1.3) - 0.5) * 0.25);',
-    '  float gDist = distance(gWp, cameraPosition.xz);',
-    '  float gKeep = step(0.05, gDens) * step(gHash(gBase + 7.7), gDens) * (1.0 - smoothstep(uGR * (uGSize > 1.0 ? 0.75 : 0.55), uGR, gDist));',
-    // the cards start where the modelled blades fade (they cross over between 8 and 12 m)
-    '  gKeep *= smoothstep(uGNear * 0.6, uGNear * 0.92, gDist);',
-    // over a dead patch (js/r3-shaders.js lawnDeadF) the sward is thin, short and flattened
-    '  float gDd = 0.0; if (gKeep > 0.0) { vGDeadF = lawnDeadAt(gWp); gDd = smoothstep(-0.02, 0.05, vGDeadF) * min(uGDead.x * 4.0, 1.0); gKeep *= step(gHash(gBase + 21.7), 1.0 - 0.55 * gDd); }',
-    '  float gSc = gKeep * (0.75 + 0.5 * gHash(gBase + 5.3));',
-    '  float gA = gHash(gBase + 9.1) * 6.2831;',
-    '  transformed.xz = mat2(cos(gA), -sin(gA), sin(gA), cos(gA)) * transformed.xz;',
-    '  transformed *= vec3(gSc * uGSize, gSc * (0.75 + 0.45 * gDens) * (1.0 - 0.4 * gDd) * (1.0 + 0.7 * gCt), gSc * uGSize);',
-    '  transformed.xz += vec2(sin(uGTime * 1.8 + gWp.x * 0.33 + gWp.y * 0.21), cos(uGTime * 1.4 + gWp.y * 0.29)) * 0.012 * transformed.y / 0.08;',
-    '  transformed += vec3(gWp.x, gH + 0.02, gWp.y);',
-    // the turf takes the ground's own colour: the fragment shader projects the ground photo
-    // straight down onto the blades (so they carry the same detail as the field around them),
-    // and the ground's large-scale macro variation is applied per clump here
-    '  vGWp = transformed.xz;',
-    '  float gM = textureLod(uGMacro, gWp / 140.0, 0.0).r * 0.6 + textureLod(uGMacro, gWp / 29.4, 0.0).g * 0.4;',
-    '  vGShade = mix(0.93, 1.07, gM) * (0.96 + 0.08 * gHash(gBase + 11.3)) * (1.0 - 0.2 * gCt);',
-    '  }',
+    '#include <beginnormal_vertex>',
+    '  vec3 gP = vec3(0.0), gN = vec3(0.0, 1.0, 0.0); vec2 gUV = vec2(0.0); bool gCull = true; vGG = vGS = vec3(0.0); vGD = vec4(0.0);',
+    '  { vec2 id = uGCellO + gOff; vec3 h0 = gHash(id), h1 = gHash(id + 317.0), h2 = gHash(id + vec2(position.z * 71.0 + 911.0, 53.0));',
+    '    vec2 w = (id + 0.5 + (h0.xy - 0.5) * 1.1) * uGR.x; float d = distance(w, cameraPosition.xz);',
+    // each clump comes in and goes out at a distance of its own inside the ring's fade, growing and shrinking as it does
+    '    float grow = clamp((d - uGR.z) / uGFade.x * 1.8 - h0.z * 0.8, 0.0, 1.0) * clamp((uGR.w - d) / uGFade.y * 1.8 - h0.z * 0.8, 0.0, 1.0);',
+    '    if (grow > 0.02 && gOnScreen(vec3(w.x, gGroundY(w), w.y), 0.3 * uGR.y)) {',
+    '      vec4 gm = texture2D(uGrassMask, (w - uGrassMaskB.xy) / uGrassMaskB.zw);',
+    '      if (gm.r > 0.40 + 0.25 * h1.x) {',
+    '        vec3 c = lawnTint(w, cameraPosition); float ring = lawnFeet(c, gm), core = lawnDeadC;',
+    '        if (h1.y > 0.15 * lawnDry + 0.5 * core + 0.45 * lawnBare) {',
+    '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnStraw(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
+    // which tuft: the mown sward's four, fescue in its clumps, the thin one where it is worn, clover, the uncut one at the feet of things
+    '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < lawnDry * 0.8 - 0.35 ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
+    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.35 * core) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
+    // the card: turned at random, leaning out from the clump's middle by up to half its height
+    '          float az = 6.2832 * (h0.z + position.z * 0.25 + (h2.x - 0.5) * 0.2), cs = cos(az), sn = sin(az), lean = mix(0.15, 0.75, h2.z);',
+    '          vec2 ax = vec2(cs, sn), out2 = vec2(-sn, cs);',
+    '          vec2 q = w + ax * position.x * 0.08 * uGR.y * mix(1.0, tall, 0.5) + out2 * (0.24 * uGR.x * h2.y + position.y * lean * 0.08 * H);',
+    // wind: gusts roll across the field, with a quicker flutter on top (mown turf hardly stirs)
+    '          float gg = 0.5 + 0.5 * sin(dot(w, vec2(0.8, 0.6)) * 0.16 - uGTime * 2.1 + sin(dot(w, vec2(-0.6, 0.8)) * 0.05 + uGTime * 0.3) * 2.4);',
+    '          q += vec2(0.8, 0.6) * (gg * 1.2 - 0.3 + 0.25 * sin(uGTime * 3.1 + w.x * 0.7 + w.y * 0.4)) * 0.010 * H * position.y;',
+    '          gP = vec3(q.x, gGroundY(q) - 0.003 + 0.08 * H * position.y, q.y);',
+    // lit mostly as the ground is, by the way it faces a little
+    '          gN = normalize(vec3(out2.x * 0.20, 1.0, out2.y * 0.20) + vec3(lawnTilt.x, 0.0, lawnTilt.y) * uSward.z);',
+    '          float fl = step(0.5, h2.x * 7.0 - floor(h2.x * 7.0)), u = mix(uv.x, 1.0 - uv.x, fl);',
+    '          gUV = vec2((mod(ty, 4.0) + mix(0.004, 0.996, u)) / 4.0, (ty < 4.0 ? 0.5 : 0.0) + mix(0.002, 0.49, uv.y));',
+    '          vGD = vec4(lawnDry + (h2.y - 0.5) * 0.30, position.y * H / 0.55, uSunDir.y, position.y);',
+    '        } } } }',
+    '  objectNormal = gN;',
   ].join('\n');
-  // the modelled blades: placed like the cards (snapped grid, hashed jitter and turn, ground
-  // height, grass map), then bent by the wind more toward the tip, and faded out by height
-  // between 70 and 100 per cent of their radius, where the cards have come in
-  const VERTB = [
-    '  vec2 gBase = uGOrigin + gOff * uGCell;',
-    '  vec2 gWp = gBase + (vec2(gHash(gBase), gHash(gBase + 3.17)) - 0.5) * uGCell * 1.1;',
-    '  float gH = texture2D(uGHeight, (gWp - uGHeightB.xy) / uGHeightB.zw).r;',
-    '  bool gCull = !gOnScreen(vec3(gWp.x, gH + 0.06, gWp.y), 0.25);',
-    '  vGWp = gWp; vBT = bT; vGView = vec3(0.0, 0.0, 1.0); vGShade = 1.0; vGType = 0.0; vGFl = 0.0; vGDeadF = -1.0;',
-    '  if (!gCull) {',
-    '  vec4 gMk = texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw); float gDens = clamp((gMk.r - 0.2) / 0.8, 0.0, 1.0);',
-    '  float gCt = smoothstep(0.3, 0.6, gMk.g + (gHash(gBase + 1.3) - 0.5) * 0.25);',
-    '  float gDist = distance(gWp, cameraPosition.xz);',
-    '  float gKeep = step(0.05, gDens) * step(gHash(gBase + 7.7) * 0.85, gDens);',
-    // blades thin out with distance (all of them within 2.5 m, under half at the far edge); the
-    // outer ring starts where the inner blades end
-    '  float gFall = mix(1.0, 0.42, smoothstep(2.5, ' + NRADIUS.toFixed(1) + ', gDist));',
-    '  float gRing = uGIn > 0.0 ? smoothstep(uGIn * 0.8, uGIn, gDist) : 1.0;',
-    '  float gSc = gKeep * gRing * step(bI, uGDens * gFall) * (0.8 + 0.4 * gHash(gBase + 5.3)) * (1.0 - smoothstep(uGR * (uGIn > 0.0 ? 0.7 : 0.8), uGR, gDist));',
-    // over a dead patch the sward is thin, short and flattened (worked out only for a blade that is drawn)
-    '  float gDd = 0.0; if (gSc > 0.0) { vGDeadF = lawnDeadAt(gWp); gDd = smoothstep(-0.02, 0.05, vGDeadF) * min(uGDead.x * 4.0, 1.0); gSc *= step(gHash(gBase + 21.7), 1.0 - 0.55 * gDd); }',
-    '  float gA = gHash(gBase + 9.1) * 6.2831; mat2 gR = mat2(cos(gA), -sin(gA), sin(gA), cos(gA));',
-    '  transformed.xz = gR * transformed.xz;',
-    // what grows in this clump: mostly the sward; now and then a coarser, taller rough-grass
-    // tuft, a low spread of clover leaves, or (rarely) a flower or two among the blades
-    '  float gT = gHash(gBase + 13.7);',
-    '  float gRough = step(0.985, gT), gClov = step(gT, 0.04) * step(0.0, gT), gFlow = 0.0;',
-    '  vGType = gRough - gClov; vGFl = gFlow * step(0.78, bI) * step(0.85, bT);',
-    '  float gTy = mix(1.0, 1.4, gRough) * mix(1.0, 0.6, gClov), gTx = mix(1.0, 1.25, gRough) * mix(1.0, 1.7, gClov);',
-    '  transformed.y *= gSc * (0.8 + 0.35 * gDens) * gTy * (1.0 - 0.45 * gDd) * (1.0 + 0.8 * gCt); transformed.xz *= max(gSc, 0.001) * gTx;',
-    // wind: gusts roll across the field, bending the blades over as they pass, with a quicker
-    // flutter on top; the bend grows with the square of height up the blade
-    '  float gg = gGust(gWp, uGTime);',
-    '  float gw = gg * 1.4 - 0.3 + sin(uGTime * 3.1 + gWp.x * 0.7 + gWp.y * 0.4) * 0.22;',
-    '  transformed.xz += vec2(0.8, 0.6) * gw * 0.04 * bT * bT * gSc * gTy;',
-    '  vGShade = 1.0 + 0.07 * gg;',
-    '  transformed += vec3(gWp.x, gH + 0.005, gWp.y);',
-    '  vGWp = transformed.xz; vBT = bT; vGView = transformed - cameraPosition;',
-    '  float gM = textureLod(uGMacro, gWp / 140.0, 0.0).r * 0.6 + textureLod(uGMacro, gWp / 29.4, 0.0).g * 0.4;',
-    '  vGShade *= mix(0.95, 1.05, gM) * (0.95 + 0.1 * gHash(gBase + 11.3)) * (1.0 - 0.2 * gCt);',
-    '  }',
-  ].join('\n');
-  // anything dropped by the screen check is sent off screen whole
-  const CULL_OUT = '#include <project_vertex>\n  if (gCull) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
-
-  // The shells: SHELLS copies of a patch of ground SHELL_H apart, following the terrain. Each
-  // layer keeps only the strands that reach it: a 3.8 mm grid of strands, each with its own
-  // height and a little offset, round in section and narrowing toward its top, so the stack
-  // reads as dense short growth between the blades. Faded out by distance (where the strands
-  // would be finer than a pixel) and wherever the grass map has none.
-  const VERTS = [
-    '  vec2 gWp = uGOrigin + transformed.xz;',
-    '  float gH = texture2D(uGHeight, (gWp - uGHeightB.xy) / uGHeightB.zw).r;',
-    '  vSDens = clamp((texture2D(uGMask, (gWp - uGMaskB.xy) / uGMaskB.zw).r - 0.2) / 0.8, 0.0, 1.0) * (1.0 - smoothstep(uGR * 0.45, uGR * 0.95, distance(gWp, cameraPosition.xz)));',
-    '  transformed = vec3(gWp.x, gH + 0.003 + sL * ' + (SHELL_H * SHELLS).toFixed(4) + ', gWp.y);',
-    '  vGWp = gWp; vSL = sL; vGShade = 1.0;',
-    '  vGDeadF = vSDens > 0.0 ? lawnDeadAt(gWp) : -1.0; vSDens *= 1.0 - 0.5 * smoothstep(-0.02, 0.05, vGDeadF) * min(uGDead.x * 4.0, 1.0);',
-  ].join('\n');
-  function patchShells(sh, u) {
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = VERT_PARS + '\n' + F1.R3S.LAWN_V + '\nattribute float sL; varying float vSL; varying float vSDens;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERTS);
-    sh.fragmentShader = '#define LAWN_DEAD_V\nvarying float vGDeadF; varying vec2 vGWp; varying float vGShade; varying float vSL; varying float vSDens; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', [
-        '#include <map_fragment>',
-        '  { vec2 sp = vGWp * 260.0, sc = floor(sp); float sh0 = tfH(sc), sh1 = tfH(sc + 17.3);',
-        '    float top = (0.25 + 0.75 * sh0) * vSDens;',
-        '    vec2 lc = fract(sp) - 0.5 - (vec2(sh1, tfH(sc + 4.1)) - 0.5) * 0.35;',
-        '    if (vSL > top || length(lc) > 0.42 * (1.0 - 0.75 * vSL / max(top, 1e-3))) discard; }',
-        '  diffuseColor.rgb *= texture2D(uGGround, vGWp / 3.2).rgb * uGNorm * lawnTint(uGMacro, vGWp, cameraPosition) * lawnBreak(uGGround, vGWp) * mix(0.8, 1.0, vSL);',
-        '  diffuseColor.rgb = lawnGrade(diffuseColor.rgb);'].join('\n'))
-      // flat horizontal layers would mirror a low sun like water: keep them matte
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.1; reflectedLight.indirectSpecular *= 0.2;');
-  }
   function patchShader(sh, u) {
-    if (u.uGBlade) return patchBlades(sh, u);
-    if (u.uGShell) return patchShells(sh, u);
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = VERT_PARS + '\n' + F1.R3S.LAWN_V + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT).replace('#include <project_vertex>', CULL_OUT);
-    sh.fragmentShader = '#define LAWN_DEAD_V\nvarying float vGDeadF; varying vec2 vGWp; varying float vGShade; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= texture2D(uGGround, vGWp / 3.2).rgb * vGShade * uGNorm * lawnTint(uGMacro, vGWp, cameraPosition) * lawnBreak(uGGround, vGWp);\n  diffuseColor.rgb = lawnGrade(diffuseColor.rgb);')
-      // both faces of a card take the ground's up normal (a flipped back face would go dark)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
-      // a card faces the sky; grass is a matte tangle, so no glancing mirror toward a low sun
-      // (it turned sunlit cards white), only a little reflection tinted by the blades
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.06 + 0.5 * diffuseColor.rgb; reflectedLight.indirectSpecular *= 0.15 + 0.6 * diffuseColor.rgb;');
-  }
-
-  function patchBlades(sh, u) {
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = VERT_PARS + '\n' + F1.R3S.LAWN_V + '\nattribute float bT; attribute float bI; varying float vBT; varying vec3 vGView; varying float vGType; varying float vGFl;\n' + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', [
-        '#include <beginnormal_vertex>',
-        // turn the normal with the clump, and lean it halfway to the sky, as AAA grass does, so
-        // a field of blades lights like the ground it grows from instead of going dark side-on
-        '  { vec2 gB0 = uGOrigin + gOff * uGCell; float gA0 = gHash(gB0 + 9.1) * 6.2831;',
-        '    objectNormal.xz = mat2(cos(gA0), -sin(gA0), sin(gA0), cos(gA0)) * objectNormal.xz;',
-        '    objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.5)); }'].join('\n'))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERTB)
-      .replace('#include <project_vertex>', CULL_OUT);
-    sh.fragmentShader = '#define LAWN_DEAD_V\nvarying float vGDeadF; varying vec2 vGWp; varying float vGShade; varying float vBT; varying vec3 vGView; varying float vGType; varying float vGFl; uniform sampler2D uGGround; uniform sampler2D uGMacro; uniform float uGNorm;\n' + F1.R3S.LAWN + '\n' + sh.fragmentShader
+    sh.vertexShader = 'uniform vec3 uSunDir;\n' + VERT_PARS() + '\n' + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', VERT)
+      .replace('#include <begin_vertex>', 'vec3 transformed = gP; vMapUv = gUV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  if (gCull) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+    sh.fragmentShader = 'varying vec3 vGG; varying vec3 vGS; varying vec4 vGD;\nuniform vec4 uSward; uniform float uGrassHot;\n' + LAWN_SUN() + '\n' + sh.fragmentShader
       .replace('#include <map_fragment>', [
-        '#include <map_fragment>',
-        // the ground's own colour and variation, darker toward the root where the sward shades
-        // itself, the tip a touch paler and yellower where it has been cut
-        '  diffuseColor.rgb *= texture2D(uGGround, vGWp / 3.2).rgb * vGShade * uGNorm * lawnTint(uGMacro, vGWp, cameraPosition) * lawnBreak(uGGround, vGWp);',
-        '  diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(0.0, 0.6, vBT)) * mix(vec3(1.0), vec3(1.04, 1.03, 0.92), smoothstep(0.75, 1.0, vBT));',
-        // rough grass is coarser and more olive, going to seed at the top; clover a deeper, bluer green
-        '  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.02, 1.0, 0.84), vec3(1.18, 1.08, 0.72), smoothstep(0.6, 1.0, vBT)), max(vGType, 0.0)) * mix(vec3(1.0), vec3(0.82, 0.96, 0.92), max(-vGType, 0.0));',
-        // a flower: white daisy or yellow buttercup, chosen per clump
-        '  diffuseColor.rgb = lawnGrade(diffuseColor.rgb);'].join('\n'))
-      // both faces keep the leaned-up normal: three would flip it for the back face, into the ground
+        '  vec4 gT = texture2D(map, vMapUv); if (gT.a < 0.45 || vGD.w < 0.02 + 0.16 * gT.g) discard; diffuseColor.a = 1.0;', // (its foot is lost among the blades of the ground: no straight cut along the card)
+        // (how many blades a pixel holds: past a few, their ranks have run together in the atlas's mips)
+        '  vec2 gd = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(2048.0, 512.0); float gs = smoothstep(3.0, 24.0, max(gd.x, gd.y));',
+        '  diffuseColor.rgb = mix(vGG, vGS, clamp((vGD.x - gT.g) / mix(0.30, 1.0, gs) + 0.5, 0.0, 1.0)) * mix(gT.r * 2.5, 1.0, gs * 0.5);'].join('\n'))
+      .replace('#include <alphatest_fragment>', '')
+      // both faces of a card take its one normal (a flipped back face would go dark)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', [
         '#include <lights_fragment_end>',
-        // light through the leaf: looking toward the sun, thin blades glow, less near the root
-        // and not at all in shadow
-        '  reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * r3SunVis * r3FloodK() * 0.25 * pow(clamp(dot(normalize(vGView), uSunDir), 0.0, 1.0), 3.0) * smoothstep(0.2, 1.0, vBT);',
-        // the waxy cuticle: a broad, pale sheen looking toward the sun at a low angle
-        '  { vec3 gv = normalize(vGView); float gs = pow(clamp(dot(gv, uSunDir), 0.0, 1.0), 2.0) * pow(1.0 - clamp(-gv.y, 0.0, 1.0), 3.0);',
-        '    reflectedLight.directSpecular = reflectedLight.directSpecular * (0.06 + 0.5 * diffuseColor.rgb) + uSunCol * r3SunVis * r3FloodK() * 0.05 * gs * smoothstep(0.3, 1.0, vBT); }'].join('\n'));
+        '  reflectedLight.directSpecular *= 0.06 + 0.5 * diffuseColor.rgb; reflectedLight.indirectSpecular *= 0.15 + 0.6 * diffuseColor.rgb;',
+        // the sun in the sward: its foot is in the shade of the blades round it, more the lower the sun, and what it
+        // loses there the tips take; then the answer the ground has too (lawnSun), the light through a blade at its tip only
+        '  { vec3 gV = normalize(cameraPosition - vFogWorld); float sy = max(uSunDir.y, 0.12), hh = min(vGD.y, 1.0);',
+        '    float day = smoothstep(-0.02, 0.1, uSunDir.y); reflectedLight.directDiffuse *= mix(1.0, (1.0 + 0.10 / sy) * exp(-0.22 * (1.0 - hh) / sy), day * (1.0 - uFloodOn));',
+        '    reflectedLight.directDiffuse *= mix(1.0, lawnSun(dot(gV, uSunDir), uSunDir.y, gT.b * hh * (1.0 - uFloodOn)), day); }'].join('\n'));
   }
+  // (one function out of the shared block: the fragment stage needs no more of it)
+  let _ls = null;
+  const LAWN_SUN = () => _ls || (_ls = F1.R3S.LAWN.split('\n').find(l => l.startsWith('float lawnSun(')));
 
   F1.R3Grass = { build, buildG, update, patchShader, setQuality, surfaceMask };
 })(typeof window !== 'undefined' ? window : globalThis);
