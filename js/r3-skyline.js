@@ -30,7 +30,7 @@
   // 4 brick, 5 concrete tower, 6 villa, 7 shed, 8 stone)
   const REG = {
     riviera: {
-      wall: ['#ecdcc0', '#f0e4cc', '#e7cfa4', '#f2eadb', '#ddc39a', '#e9c8a6', '#f1d8b2', '#dab38d', '#ede4d4', '#e4d5bd', '#cdb99b', '#f3e6c9', '#e8d9c4', '#d9a88a'],
+      wall: ['#d9d0be', '#dcd6c8', '#cfc0a2', '#dedad0', '#c6b18e', '#cdb79c', '#d6c8ae', '#c4a487', '#d8d2c5', '#cbc1ae', '#b7ab96', '#dcd4c0', '#cfc4b3', '#c09a84'],
       flat: ['#cfc8bb', '#bdb5a8', '#d7d1c5', '#a9a399', '#c4bcae'], tile: ['#a5664a', '#9a5f48', '#b0735a', '#8f5d4a', '#a87058', '#986452', '#b27a5c'], tileK: 0.55,
       glass: ['#58798a', '#3a4d5a', '#8ea2ad', '#6b8088', '#4e6470'], office: ['#e3ded3', '#d2cdc2', '#ece7dc', '#c8c2b6'],
       floors: [4, 9], tower: 0.06, towerF: [14, 42], aptStyle: 1, villa: 1, villaWall: ['#f2e8d6', '#ead6b4', '#f4ece0', '#e6c9a2', '#e9dcc8'],
@@ -281,7 +281,20 @@ void main() {
     // shade under each; gone with the windows far off)
     float ledge = (st < 1.5 || (st > 5.5 && st < 6.5) || (st > 7.5 && st < 8.5)) ? 0.07 : (st > 4.5 && st < 5.5) ? 0.13 : 0.0;
     if (ledge > 0.0 && inShop < 0.5) { float lg = fpul(cu.y, fw.y, 0.0, ledge) * step(0.0, up), ls = fpul(cu.y, fw.y, 1.0 - ledge * 0.7, 1.0) * step(0.0, up); wallC *= 1.0 + (0.14 * lg - 0.22 * ls) * (1.0 - far); }
+    // most of the Riviera's flats are balcony blocks (as the town's own, js/r3-city.js): on their open sides each floor is
+    // a pale band, slab and balustrade, and over it the wall set back a metre and a half in the slab's shade, the sun
+    // reaching in as far as it does; their other sides blank gables with few windows
+    float deck = st < 1.5 && inShop < 0.5 && up > 0.0 ? step(fract(seed * 29.31), 0.66) : 0.0, sideH = h21(floor(N.xz * 2.0 + 0.5) + seed * 37.0);
+    if (deck > 0.5 && sideH > 0.42) {
+      float bd = fpul(cu.y, fw.y, 0.0, 0.4), reach = 1.0 - 0.5 * uSunDir.y / max(ndl, 0.05), li = fpul(cu.y, fw.y, 0.4, clamp(reach, 0.4, 1.0)), gw = fpul(cu.x, fw.x, 0.1, 0.72);
+      vec3 rs = uSunCol * 0.3183 * ndl, ra = amb * ao * 0.42; float rc2 = max(1.0 - bd, 1e-3);
+      vec3 rw = alb * (ra * rc2 + rs * li), rg = mix(vec3(0.045) * (0.6 + 0.8 * h2) * (ra + rs * 0.3) * rc2, vec3(0.42) * (ra * rc2 + rs * li), step(hc, 0.3));
+      vec3 bw = mix(alb, vec3(0.62, 0.6, 0.56), 0.4) * light * (fract(seed * 53.7) < 0.3 ? 0.62 : 1.0);
+      col = bw * bd + mix(rw, rg, gw); m = gw * rc2; sh = 0.0;
+    } else {
+    if (deck > 0.5) { m *= mix(step(0.55, h21(vec2(cell.x, seed * 91.0))), 0.45, far); }
     col = mix(wallC, mix(glass, shC * light, sh), m);
+    }
     // at night: a share of the windows lit, warm or cool, the shops brighter
     // (each building its own share: some nearly dark, some mostly lit, so far off the city is not one even glow)
     float bz = bf.z * (0.35 + 1.3 * fract(seed * 17.31));

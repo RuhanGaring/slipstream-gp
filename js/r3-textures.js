@@ -452,6 +452,14 @@
     if (im.waiting) im.waiting.push(t); else t.needsUpdate = true;
     return (photoCache[ck] = t);
   };
+  // a KTX2 array texture (assets/ktx, "array": its layers), whole, less its `skip` largest levels: js/r3-city.js
+  const arrOf = {};
+  T.array = (key, skip = 0) => arrOf[key + skip] || (arrOf[key + skip] = loadK(ktx, key).then(t => {
+    if (F1.AssetsK[key].srgb) t.colorSpace = THREE.SRGBColorSpace;
+    if (skip) { t.mipmaps = t.mipmaps.slice(skip); t.image.width >>= skip; t.image.height >>= skip; }
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
+    return t;
+  }));
   T.image = key => { if (!imgs[key]) T.photo(key); return imgs[key]; };
 
   // ---- a venue's sky photo and light probe ----

@@ -2964,8 +2964,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    // (built on Low, without its crowds and people: built again once the graphics are turned up, not taken as it is)
-    if (built && built.lite && !GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
+    // crossed that line since, not taken as it is)
+    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
@@ -5156,9 +5157,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
 
     tag('stands');
-    // city blocks (street circuit)
+    // city blocks (street circuit): js/r3-city.js, modelled after Monaco's; the drawn boxes below where its texture
+    // arrays cannot be had (no KTX2, a page opened from disk)
     yield 'b3275';
-    {
+    const city3 = !!(W2.town && F1.R3City && F1.R3City.usable());
+    if (city3) {
+      const town3 = yield* F1.R3City.buildG(tr, W2, { gfx: GFX, root });
+      if (town3 && town3.people.length && crowdImpOK()) { const CI = crowdImps(), rs = U.rng((tr.def.seed || 5) * 53 + 3); for (const [x, y, z, a] of town3.people) CI.put(crowdPick(rs()), x, y, z, a, 0.94 + rs() * 0.12, rs() < 0.5, rs()); CI.flush(add, 260); }
+    } else {
       const walls = new Batch(true), roofs = new Batch(true), relief = new Batch(true), ub = new THREE.BoxGeometry(1, 1, 1);
       const hipG = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1, true); hipG.rotateY(Math.PI / 4); hipG.translate(0, 0.5, 0);
       const roofCyl = new THREE.CylinderGeometry(1, 1, 1, 8);

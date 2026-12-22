@@ -24,7 +24,7 @@
   'use strict';
   const F1 = window.F1 || (window.F1 = {}), THREE = window.THREE, G = window;
   if (!THREE) return;
-  const VERSION = 4, TILE = 150;
+  const VERSION = 5, TILE = 150;
 
   // ---------- the worker: vertex clustering ----------
   // A job: meshes (local positions, index, world matrix, a colour and glow per mesh, optional
@@ -227,6 +227,9 @@
     return o;
   };
 
+  // (js/r3-city.js: the walls' own reflectance, its root in bytes; the windows and shaded recesses take a quarter off)
+  const cityCol = B => { const n = B.length / 4, o = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = B[i * 4 + c] / 255; o[i * 3 + c] = v * v * 0.72; } return o; };
+
   // ---------- building ----------
   // root: the circuit's scenery; skip(o): objects to leave out (the grass); onProgress(0..1)
   // near(x, z): whether a point is close enough to the circuit to show in a reflection
@@ -278,7 +281,7 @@
         const mt = mats[gr.materialIndex || 0], range = [gr.start || 0, isFinite(gr.count) ? gr.count : Infinity];
         const job = { size: PA.count * (o.isInstancedMesh ? o.count : 1), make: () => {
           const J = { pos: posArray(PA), idx, m: Float64Array.from(o.matrixWorld.elements), col: s.col, em: s.em,
-            vcol: mt.vertexColors && g.attributes.color ? colArray(g.attributes.color) : null, vstride: 3, range };
+            vcol: o.userData.city && g.attributes.cT ? cityCol(g.attributes.cT.array) : mt.vertexColors && g.attributes.color ? colArray(g.attributes.color) : null, vstride: 3, range };
           if (o.isInstancedMesh) {
             J.inst = Float64Array.from(o.instanceMatrix.array.subarray(0, o.count * 16));
             if (o.instanceColor) J.icol = Float32Array.from(o.instanceColor.array.subarray(0, o.count * 3));
