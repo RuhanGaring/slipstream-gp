@@ -240,7 +240,8 @@ the present HUD's parts are put away. js/skins/bare.js is a complete, plain exam
 | `touch`, `pad`, `track`, `settings`, `race`, `car`, `now` (ms), `dt` (s) | |
 | `fast`, `slow` | true on the frames for 30 Hz and 4 Hz work |
 
-**What it may cost.** The present HUD takes about 0.05 ms a frame; yours at most 0.15 ms on average (`--cost` measures).
+**What it may cost.** The present HUD takes about 0.05 ms a frame; yours at most 0.15 ms on average (`--cost` measures it
+without a GPU; `tools/hudcost.py --skins <id>` in a real race, with style and layout, on a GPU place).
 - Write only through `F1.HUD.set`: `text(el, v)`, `html`, `cls(el, className)`, `style(el, prop, v)`, `on(el, cls, bool)`: they touch the page
   only when the value changed. A write every frame restyles and repaints its part of the page, in the race's own GPU queue.
 - A bar is a `transform: scaleX(var)` of an element or a small canvas, not a width. Canvases through `F1.HUD.canvas(cv, w, h)` (returns
