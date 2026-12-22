@@ -1653,7 +1653,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
     S3.uFogDensity.value = B.fogD * hz + rainExt;
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
-    const hzL = S / Math.PI * (2.5 - 1.4 * oc);
+    const hzL = S / Math.PI * (2.5 - 1.5 * oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
       // (golden hour: the haze was turned half gold all round, a uniform orange veil over the frame, judge round 5. The air is
       // gold toward the sun only: its forward-scattering lobe, already the low sun's colour, is made stronger instead)
@@ -1692,7 +1692,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
         // (the cloud's luminance is the sky's, E / pi: the thin parts a little over it, the thick ones well under, so the
         // cover has its shapes and stays off the top of the tone curve; toward the horizon the mean)
-        du.haze.value.copy(dc).multiplyScalar(dl); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
+        du.haze.value.copy(dc).multiplyScalar(dl * (1 - 0.4 * k)); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
       }
     }
     S3.uWet.value = state.wetS;
@@ -3655,7 +3655,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           add((yield* gtkGeo(es)), em);
         }
         if (gs.k) {
-          const gm = tm.clone(); gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData);
+          // (green paint over the same tarmac, weathered: a third lighter than it and half again as green as red. The paint's own
+          // colour times the dark photo gave 0.02, a black hole beside the track)
+          const gm = tm.clone(); if (T.has('asphalt')) gm.color.setRGB(1.4, 2.95, 2.4); else gm.color.set('#5fa77c'); gm.userData = Object.assign({}, tm.userData);
           add((yield* gtkGeo(gs)), gm);
         }
       }
@@ -10728,7 +10730,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.foot = { x: bd.cx, z: bd.cz, r: Ri, on: S3Low.value > 0 ? (C.woods ? 1 : 0.5) : 0, t: C.footT || [1.02, 1, 0.92] };
     const hz = {
       uHaze: S3.uFogCol, uSunDir: S3.uSunDir, uSunCol: S3.uSunOnly, uAmb: { value: new THREE.Color() },
-      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
+      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uSkyGrey: S3.uSkyGrey, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
       uHazeD: { value: 7800 }, uHazeH: { value: Math.max(300, peak * 0.9) },
       uBump: { value: C.bump || (desert ? 0.42 : arid ? 1.15 : 1) }, uGully: { value: desert ? 0.3 : 0.62 },
       uRock: { value: C.rk ? new THREE.Vector3(...C.rk) : new THREE.Vector3(arid ? 0.12 : 0.3, arid ? 0.32 : 0.56, desert ? 0.5 : arid ? 0.85 : 0.7) },
@@ -10753,7 +10755,7 @@ void main() {
       fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 varying vec3 vW, vN, vC; varying float vS, vLand, vH, vFor; uniform float uForM;
-${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
+${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uSkyGrey, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
 const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(0.28, -0.96, 0.96, 0.28);
 void main() {
   #include <logdepthbuf_fragment>
@@ -10815,13 +10817,13 @@ void main() {
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
   vec3 T = exp(-hk * vec3(0.62, 0.86, 1.34));
   // (the blue belongs to the high air: low down the haze keeps the colour of the valley it lies in)
-  col = col * T + uHaze * mix(vec3(1.0), uTint, smoothstep(2000.0, 8000.0, d) * smoothstep(40.0, 420.0, vH)) * (1.0 - T);
+  col = col * T + uHaze * mix(vec3(1.0), uTint, (1.0 - uSkyGrey) * smoothstep(2000.0, 8000.0, d) * smoothstep(40.0, 420.0, vH)) * (1.0 - T); // (far air is blue under a blue sky only)
   // warm haze lying on the low ground of a dry valley
   if (uFootHaze > 0.0) { float lowK = 1.0 - smoothstep(4.0, 14.0 + uHazeH * uFootHaze, vH + (b.b - 0.5) * 60.0 * smoothstep(10.0, 70.0, vH)); float rP = textureLod(uCrown, p / 2300.0, 2.0).g, rQ = textureLod(uCrown, p / 640.0 + 0.3, 1.0).g; vec3 rC = uHaze * uFootT * (0.82 + rP * 0.2 + rQ * 0.2); rC = mix(rC, rC * vec3(0.84, 0.84, 0.8), smoothstep(0.36, 0.72, rP * 0.6 + rQ * 0.6)); col = mix(col, rC, pow(lowK, 2.2)); }
   // and the same valley fog as the plain in front, so no land is ever clearer than what is nearer
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fHi = smoothstep(20.0, 260.0, vH), fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
-  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), (1.0 - uSkyGrey) * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -10855,7 +10857,7 @@ void main() {
       sg.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(ts), 1));
       sg.setIndex(id2);
       const sm = new THREE.ShaderMaterial({
-        uniforms: { uHaze: S3.uFogCol, uTint: hz.uTint, uE: hz.uE },
+        uniforms: { uHaze: S3.uFogCol, uTint: hz.uTint, uE: hz.uE, uSkyGrey: S3.uSkyGrey },
         side: THREE.DoubleSide,
         vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
@@ -10865,11 +10867,11 @@ void main() { vK = aK; vU = vec2(atan(position.z, position.x) * 7.0, position.y 
 }`,
         fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
-varying float vK; varying vec2 vU; uniform vec3 uHaze, uTint; uniform sampler2D uE;
+varying float vK; varying vec2 vU; uniform float uSkyGrey; uniform vec3 uHaze, uTint; uniform sampler2D uE;
 void main() {
   #include <logdepthbuf_fragment>
   vec3 e = texture2D(uE, vU).rgb;
-  gl_FragColor = vec4(uHaze * mix(vec3(1.0), uTint * (0.84 + (e.r - 0.5) * 0.14 + (e.b - 0.5) * 0.1), vK * 0.9), 1.0);
+  gl_FragColor = vec4(uHaze * mix(vec3(1.0), mix(uTint, vec3(0.97), uSkyGrey) * (0.84 + (e.r - 0.5) * 0.14 + (e.b - 0.5) * 0.1), vK * 0.9), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
