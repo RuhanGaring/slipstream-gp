@@ -625,7 +625,7 @@ body.compact .vw-list { top: calc(max(1rem, var(--safe-t)) + 5.4rem); width: min
 /* a player who asks for no movement gets none (the rules above stand outside the shared layer, so the shared rule does not reach them) */
 @media (prefers-reduced-motion: reduce) {
   #skinbg.clear, #skinbg.photo .sv-photo.in, .sv-box.walk, .plate, .tile, .ctile, .ms, .ms.gone, #hint { transition: none; }
-  .hd-head .pos.up, .hd-head .pos.dn, .ms, .hd-big.on b, #hint, #hint.on { animation: none; }
+  .gx-map.busy .gx-load path, .ld-bar i, .hd-head .pos.up, .hd-head .pos.dn, .ms, .hd-big.on b, #hint, #hint.on { animation: none; }
 }
 
 /* digits of one width everywhere: a short `font:` line sets them back to normal, so this outranks them all.
