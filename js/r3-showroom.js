@@ -15,23 +15,34 @@
   // the studio's colours (linear, before the tone curve): a charcoal room, darker at the floor
   const ROOM = { top: [0.034, 0.038, 0.046], low: [0.011, 0.012, 0.015], floor: [0.020, 0.021, 0.025] };
   const SPIN = 0.2; // the turntable, radians a second
+  // How the car is shown. A menu skin (js/skins.js, SKINS.md) sets its own with view(): any of these fields.
+  //   pos, at, fov   the camera, metres, the car at the origin, its nose along +x when ang is 0
+  //   ang, spin      the turntable's angle now (radians; null leaves it turning on) and its speed (rad/s, 0 stands still)
+  //   shift          [x, y], the picture moved by that share of the screen (+x right, +y down); null: as the present
+  //                  screens have it (right of the team list, above the card; centred on a narrow screen)
+  //   room           { top, low, floor } linear colours; glow, ring: strength of the team colour on the wall and floor
+  //   exp, vignette  exposure and the darkening to the corners
+  //   paint          function (ctx, w, h, team, driver): the wall is this 2D picture instead of the room, and the car
+  //                  stands before it with its shade and a reflection of strength `mirror` (0 to 1)
+  const VIEW = { pos: [-3.1, 2.75, 11.9], at: [0, 0.5, 0], fov: 29, ang: null, spin: SPIN, shift: null, room: ROOM, glow: 1, ring: 1, exp: 1.15, vignette: 0.55, paint: null, mirror: 0.13, shade: 1 };
+  let V = Object.assign({}, VIEW);
   const S = { R: null, scene: null, cam: null, table: null, back: null, floor: null, rt: null, out: null, outCam: null, cars: new Map(), car: null, ang: 2.35, glow: new THREE.Color(), seen: false };
 
   const BACK_VS = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const BACK_FS = `
-uniform vec3 uTop, uLow, uGlow, uBack;
+uniform vec3 uTop, uLow, uGlow, uBack; uniform float uGlowK;
 varying vec3 vDir;
 void main(){
   vec3 d = normalize(vDir);
   vec3 c = mix(uLow, uTop, smoothstep(-0.02, 0.55, d.y));
   // the team's colour, a soft wash on the wall behind the car
   float b = max(dot(normalize(vec3(d.x, 0.0, d.z)), uBack), 0.0);
-  c += uGlow * pow(b, 6.0) * exp(-max(d.y - 0.04, 0.0) * 5.0) * smoothstep(-0.04, 0.06, d.y) * 0.08;
+  c += uGlow * pow(b, 6.0) * exp(-max(d.y - 0.04, 0.0) * 5.0) * smoothstep(-0.04, 0.06, d.y) * 0.08 * uGlowK;
   gl_FragColor = vec4(c, 1.0);
 }`;
   const FLOOR_VS = 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
   const FLOOR_FS = `
-uniform vec3 uBase, uEdge, uGlow; uniform float uYaw; uniform vec4 uBox;
+uniform vec3 uBase, uEdge, uGlow; uniform float uYaw, uRingK; uniform vec4 uBox;
 varying vec3 vW;
 float box(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 void main(){
@@ -39,7 +50,7 @@ void main(){
   // the pool of light under the soft box overhead
   vec3 c = uBase * (0.45 + 1.1 * exp(-r * r / 14.0));
   // the turntable's edge: a fine ring in the team's colour
-  c += uGlow * 0.045 * (1.0 - smoothstep(0.0, 0.03, abs(r - 3.3)));
+  c += uGlow * 0.045 * (1.0 - smoothstep(0.0, 0.03, abs(r - 3.3))) * uRingK;
   // the car's shade on the floor: its footprint, softened (car frame: x forward, z across)
   float cs = cos(uYaw), sn = sin(uYaw);
   vec2 q = vec2(cs * vW.x - sn * vW.z, sn * vW.x + cs * vW.z) - uBox.xy;
@@ -52,13 +63,37 @@ void main(){
   float a = mix(0.87, 1.0, smoothstep(1.0, 4.5, r));
   gl_FragColor = vec4(c, a);
 }`;
+  // Before a painted wall there is no floor to draw, only what the car does to it: first the car's mirror image
+  // is let down to its strength (this picture multiplies what is there), then its shade is laid over it.
+  const DIM_FS = `
+uniform float uMirror; varying vec3 vW;
+void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, uMirror * (1.0 - smoothstep(1.0, 4.5, length(vW.xz)))); }`;
+  const SHADE_FS = `
+uniform float uYaw, uShade; uniform vec4 uBox;
+varying vec3 vW;
+float box(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+void main(){
+  float cs = cos(uYaw), sn = sin(uYaw);
+  vec2 q = vec2(cs * vW.x - sn * vW.z, sn * vW.x + cs * vW.z) - uBox.xy;
+  float d = box(q, uBox.zw);
+  gl_FragColor = vec4(0.0, 0.0, 0.0, uShade * 0.72 * exp(-max(d, 0.0) * 4.5) * (0.55 + 0.45 * smoothstep(0.25, -0.35, d)));
+}`;
+  // (uCut 1: the car alone, over the painted wall tWall, or see-through for a photograph: uWall 0)
   const OUT_FS = () => `
-uniform sampler2D tScene; uniform float uExp; varying vec2 vUv;
+uniform sampler2D tScene, tWall; uniform float uExp, uVig, uCut, uWall; varying vec2 vUv;
 ${F1.R3Post.TONE}
 void main(){
-  vec3 c = agx(texture2D(tScene, vUv).rgb * uExp);
+  vec4 s = texture2D(tScene, vUv);
   vec2 q = vUv - 0.5;
-  c *= 1.0 - 0.55 * dot(q, q);
+  if (uCut > 0.5) {
+    float a = clamp(s.a, 0.0, 1.0);
+    vec3 c = toSRGB(agx(s.rgb / max(a, 1e-3) * uExp));
+    if (uWall > 0.5) gl_FragColor = vec4(mix(texture2D(tWall, vUv).rgb * (1.0 - uVig * dot(q, q)), c, a), 1.0);
+    else gl_FragColor = vec4(c, a);
+    return;
+  }
+  vec3 c = agx(s.rgb * uExp);
+  c *= 1.0 - uVig * dot(q, q);
   c = toSRGB(c);
   // (a dither, so the dark gradients of the room do not band)
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -98,21 +133,33 @@ void main(){
     dir('#ffffff', 0.5, 9, 3, 6);    // fill
     const col = a => new THREE.Color(a[0], a[1], a[2]);
     S.back = new THREE.Mesh(new THREE.SphereGeometry(40, 48, 24), new THREE.ShaderMaterial({
-      uniforms: { uTop: { value: col(ROOM.top) }, uLow: { value: col(ROOM.low) }, uGlow: { value: S.glow }, uBack: { value: new THREE.Vector3(0, 0, -1) } },
+      uniforms: { uTop: { value: col(ROOM.top) }, uLow: { value: col(ROOM.low) }, uGlow: { value: S.glow }, uBack: { value: new THREE.Vector3(0, 0, -1) }, uGlowK: { value: 1 } },
       vertexShader: BACK_VS, fragmentShader: BACK_FS, side: THREE.BackSide, depthWrite: false,
     }));
     S.back.renderOrder = -2;
     const fg = new THREE.CircleGeometry(16, 128); fg.rotateX(-Math.PI / 2);
     S.floor = new THREE.Mesh(fg, new THREE.ShaderMaterial({
-      uniforms: { uBase: { value: col(ROOM.floor) }, uEdge: { value: col(ROOM.low) }, uGlow: { value: S.glow }, uYaw: { value: 0 }, uBox: { value: new THREE.Vector4(0, 0, 2.6, 0.8) } },
+      uniforms: { uBase: { value: col(ROOM.floor) }, uEdge: { value: col(ROOM.low) }, uGlow: { value: S.glow }, uYaw: { value: 0 }, uRingK: { value: 1 }, uBox: { value: new THREE.Vector4(0, 0, 2.6, 0.8) } },
       vertexShader: FLOOR_VS, fragmentShader: FLOOR_FS, transparent: true,
     }));
     S.floor.renderOrder = -1; // (first of the see-through things: the decals on the car go over it)
+    // (before a painted wall: the two steps above, on the same disc)
+    const fu = S.floor.material.uniforms;
+    S.dim = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+      uniforms: { uMirror: { value: VIEW.mirror } }, vertexShader: FLOOR_VS, fragmentShader: DIM_FS, transparent: true, depthWrite: false,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor,
+    }));
+    S.dim.renderOrder = -1;
+    S.shade = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+      uniforms: { uYaw: fu.uYaw, uBox: fu.uBox, uShade: { value: 1 } }, vertexShader: FLOOR_VS, fragmentShader: SHADE_FS, transparent: true, depthWrite: false,
+    }));
+    S.shade.renderOrder = -0.5;
+    S.dim.visible = S.shade.visible = false;
     S.table = new THREE.Group();
-    sc.add(S.back, S.floor, S.table);
+    sc.add(S.back, S.floor, S.dim, S.shade, S.table);
     S.cam = new THREE.PerspectiveCamera(29, 16 / 9, 0.3, 120);
     S.out = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: { tScene: { value: null }, uExp: { value: 1.15 } },
+      uniforms: { tScene: { value: null }, tWall: { value: null }, uExp: { value: VIEW.exp }, uVig: { value: VIEW.vignette }, uCut: { value: 0 }, uWall: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: OUT_FS(), depthTest: false, depthWrite: false,
     }));
@@ -171,7 +218,7 @@ void main(){
     for (const s of swaps) { if (on) { s.was = s.u.value; s.u.value = s.v; } else s.u.value = s.was; }
   }
 
-  const V2 = new THREE.Vector2();
+  const V2 = new THREE.Vector2(), CLEAR = new THREE.Color();
   function size() {
     const R = S.R, v = R.getDrawingBufferSize(V2), w = Math.max(2, v.x), h = Math.max(2, v.y);
     if (!S.rt || S.rt.width !== w || S.rt.height !== h) {
@@ -181,13 +228,66 @@ void main(){
     }
     // the camera: a low three-quarter view, the frame shifted so the car sits right of the team list
     // and above the team card (on a narrow screen, centred over the list)
-    const cam = S.cam, wide = w / h > 1.25;
+    aim(w, h, V);
+  }
+  function aim(w, h, v) {
+    const cam = S.cam, sh = v.shift || (w / h > 1.25 ? [0.15, -0.1] : null);
+    cam.fov = v.fov;
     cam.aspect = w / h;
-    cam.position.set(-3.1, 2.75, 11.9);
-    cam.lookAt(0, 0.5, 0);
-    if (wide) cam.setViewOffset(w, h, -w * 0.15, h * 0.1, w, h); else cam.clearViewOffset();
+    cam.position.set(v.pos[0], v.pos[1], v.pos[2]);
+    cam.lookAt(v.at[0], v.at[1], v.at[2]);
+    if (sh && (sh[0] || sh[1])) cam.setViewOffset(w, h, -w * sh[0], -h * sh[1], w, h); else cam.clearViewOffset();
     cam.updateProjectionMatrix();
-    S.back.material.uniforms.uBack.value.set(-cam.position.x, 0, -cam.position.z).normalize();
+    const b = S.back.material.uniforms, f = S.floor.material.uniforms, o = S.out.material.uniforms;
+    b.uBack.value.set(-cam.position.x, 0, -cam.position.z).normalize();
+    b.uTop.value.setRGB(...v.room.top); b.uLow.value.setRGB(...v.room.low); f.uBase.value.setRGB(...v.room.floor); f.uEdge.value.setRGB(...v.room.low);
+    b.uGlowK.value = v.glow; f.uRingK.value = v.ring;
+    o.uExp.value = v.exp; o.uVig.value = v.vignette;
+    S.dim.material.uniforms.uMirror.value = v.mirror; S.shade.material.uniforms.uShade.value = v.shade;
+  }
+
+  // a skin's view of the car, or null for the game's own
+  function view(v) {
+    V = Object.assign({}, VIEW, v || {});
+    if (V.ang != null) S.ang = V.ang;
+    S.wallKey = null;
+  }
+  // the painted wall: drawn again only when the team, the driver or the screen changes (or repaint() asks)
+  function wall(w, h, team, driver) {
+    const key = w + 'x' + h + '|' + team.id + '|' + driver;
+    if (S.wallKey === key) return;
+    if (!S.wallTex || S.wallTex.image.width !== w || S.wallTex.image.height !== h) {
+      if (S.wallTex) S.wallTex.dispose();
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      S.wallTex = new THREE.CanvasTexture(c); // (its bytes go to the screen as they are: no colour conversion)
+      S.wallTex.generateMipmaps = false; S.wallTex.minFilter = THREE.LinearFilter;
+    }
+    const x = S.wallTex.image.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h);
+    try { V.paint(x, w, h, team, driver); } catch (e) { console.error('showroom paint', e); }
+    S.wallTex.needsUpdate = true;
+    S.wallKey = key;
+  }
+  // the car (and its image in the floor) into the bound target: `cut` on nothing, else in the room
+  function drawCar(cut) {
+    const R = S.R, ac = R.autoClear, ca = R.getClearAlpha();
+    R.getClearColor(CLEAR);
+    studioUniforms(true);
+    S.back.visible = !cut; S.dim.visible = S.shade.visible = false;
+    if (cut) R.setClearColor(0x000000, 0);
+    try {
+      // the car's reflection: the turntable mirrored under the floor, with the room behind it
+      S.floor.visible = false; S.table.scale.y = -1;
+      R.render(S.scene, S.cam);
+      // then the floor over it, and the car
+      S.floor.visible = !cut; S.dim.visible = S.shade.visible = cut; S.back.visible = false; S.table.scale.y = 1;
+      R.autoClear = false; R.clearDepth();
+      R.render(S.scene, S.cam);
+    } finally {
+      S.back.visible = S.floor.visible = true; S.dim.visible = S.shade.visible = false; R.autoClear = ac;
+      if (cut) R.setClearColor(CLEAR, ca);
+      studioUniforms(false);
+    }
   }
 
   // the frame: dt seconds since the last, team and driver to show
@@ -201,31 +301,22 @@ void main(){
     if (S.car !== want) { if (S.car) S.table.remove(S.car); S.car = want; S.table.add(want); }
     // the turntable turns; the team's colour comes up on the wall and the ring
     dt = Math.min(dt, 0.1);
-    S.ang += SPIN * dt;
+    S.ang += V.spin * dt;
     S.table.rotation.y = S.ang;
     if (!tint.has(team)) tint.set(team, new THREE.Color(team.base === '#121417' ? team.accent : team.base).convertSRGBToLinear());
     S.glow.lerp(tint.get(team), S.seen ? 1 - Math.exp(-dt * 6) : 1);
     S.seen = true;
     const fu = S.floor.material.uniforms;
     fu.uYaw.value = S.ang; fu.uBox.value.copy(want.userData.box);
-    const tm = R.toneMapping, ac = R.autoClear, prev = R.getRenderTarget();
+    const tm = R.toneMapping, prev = R.getRenderTarget();
     R.toneMapping = THREE.NoToneMapping;
     R.setRenderTarget(S.rt);
     want.visible = true;
     want.visible = ready(want);
-    studioUniforms(true);
-    try {
-      // the car's reflection: the turntable mirrored under the floor, with the room behind it
-      S.floor.visible = false; S.table.scale.y = -1;
-      R.render(S.scene, S.cam);
-      // then the floor over it, and the car
-      S.floor.visible = true; S.back.visible = false; S.table.scale.y = 1;
-      R.autoClear = false; R.clearDepth();
-      R.render(S.scene, S.cam);
-    } finally {
-      S.back.visible = true; R.autoClear = ac;
-      studioUniforms(false);
-    }
+    const cut = !!V.paint, o = S.out.material.uniforms;
+    if (cut) wall(S.rt.width, S.rt.height, team, driver);
+    drawCar(cut);
+    o.uCut.value = cut ? 1 : 0; o.uWall.value = cut ? 1 : 0; o.tWall.value = cut ? S.wallTex : null;
     R.setRenderTarget(null);
     R.render(S.outScene, S.outCam);
     R.toneMapping = tm; R.setRenderTarget(prev);
@@ -262,11 +353,42 @@ void main(){
     });
   }
 
+  // A photograph of a car on nothing (its own shade under it): RGBA bytes, top row first, w by h. For the menus'
+  // still pictures (tools/skincars.py); v is a view as above, `ang` the angle it is taken from.
+  function photo(team, driver, v, w, h) {
+    if (!S.scene && !build()) return null;
+    const R = S.R, view = Object.assign({}, VIEW, { mirror: 0, shift: [0, 0] }, v), car = carFor(team, driver);
+    const tm = R.toneMapping, prev = R.getRenderTarget(), o = S.out.material.uniforms, was = S.car, ang = S.table.rotation.y;
+    const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }), out = new THREE.WebGLRenderTarget(w, h);
+    if (was) S.table.remove(was);
+    S.table.add(car); car.visible = true;
+    aim(w, h, view);
+    S.table.rotation.y = view.ang || 0;
+    const fu = S.floor.material.uniforms; fu.uYaw.value = view.ang || 0; fu.uBox.value.copy(car.userData.box);
+    const px = new Uint8Array(w * h * 4);
+    R.toneMapping = THREE.NoToneMapping;
+    try {
+      R.setRenderTarget(rt); drawCar(true);
+      o.tScene.value = rt.texture; o.uCut.value = 1; o.uWall.value = 0;
+      R.setRenderTarget(out); R.render(S.outScene, S.outCam);
+      R.readRenderTargetPixels(out, 0, 0, w, h, px);
+    } finally {
+      R.toneMapping = tm; R.setRenderTarget(prev);
+      o.tScene.value = S.rt ? S.rt.texture : null; o.uCut.value = 0;
+      S.table.remove(car); if (was) S.table.add(was);
+      S.table.rotation.y = ang; rt.dispose(); out.dispose();
+    }
+    const top = new Uint8Array(px.length), row = w * 4;
+    for (let y = 0; y < h; y++) top.set(px.subarray(y * row, (y + 1) * row), (h - 1 - y) * row);
+    return top;
+  }
+
   // off screen: the studio's picture goes (the cars stay, for next time)
   function hide() {
     if (S.rt) { S.rt.dispose(); S.rt = null; }
+    if (S.wallTex) { S.wallTex.dispose(); S.wallTex = null; S.wallKey = null; S.out.material.uniforms.tWall.value = null; }
     S.seen = false;
   }
 
-  F1.R3Show = { render, warm, hide };
+  F1.R3Show = { render, warm, hide, view, photo, VIEW, repaint: () => { S.wallKey = null; } };
 })(typeof window !== 'undefined' ? window : globalThis);
