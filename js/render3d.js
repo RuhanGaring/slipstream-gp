@@ -11367,6 +11367,8 @@ void main() {
       scene.add(m); fx.marks.push(m);
     }
   }
+  // the canvas emptied, the picture in it gone (js/game.js quitToMenu); a draw going on in steps (precompile) keeps its target
+  function wipe() { if (!renderer || ctxLost) return; const t = renderer.getRenderTarget(); renderer.setRenderTarget(null); renderer.clear(); renderer.setRenderTarget(t); }
   function clearFx() { F1.R3Dirt.clear(); }
 
   let SPRAY_K = 1; const SMOKE_K = 0.76; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
@@ -12729,11 +12731,11 @@ void main() {
     const nw = !pendRace && progKey ? nightWant(o.weather) : null;
     if (!pendRace && progKey && ((todHour(o.weather) != null) !== !!state.todOn || (nw != null && nw !== state.nightCfg))) {
       applyTod(o.weather); probeWarm();
-      const gm = G.__game && G.__game.Game, held = gm && !gm.paused;
+      const gm = G.__game && G.__game.Game, held = gm && !gm.paused, hr = gm && gm.race;
       if (held) gm.paused = true;
       const t0 = performance.now(), job = compiling = precompile().catch(() => {}).then(() => {
         if (compiling === job) { compiling = null; if (heldSize) { const z = heldSize; heldSize = null; resize(z[0], z[1], z[2]); } }
-        if (held) gm.paused = false;
+        if (held && gm.race === hr && document.getElementById('shade').className !== 'pause') gm.paused = false; // (not a race left, or paused by its driver, meanwhile)
         G.__todSwitchMs = Math.round(performance.now() - t0);
       });
       return;
@@ -13249,6 +13251,6 @@ void main() {
   }
   // (a circuit's built scene dropped from the cache, so the next load builds it again: A/B tests of build options)
   function uncache(id) { const b = state.cache.get(id); if (!b) return false; if (state.root === b.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(b); state.cache.delete(id); return true; }
-  F1.R3 = { uncache, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
+  F1.R3 = { wipe, uncache, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);

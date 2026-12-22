@@ -1813,6 +1813,9 @@
       Game.paused = false;
       // (the race's circuit stays built: racing it again does not build it again)
       Game.race = null; Game.state = 'menu';
+      // (the race's last picture goes: with its shaders still being built, after a change of the hour, no frame was drawn
+      // for seconds and it stood behind the menus)
+      if (R3ok) R3.wipe();
       document.getElementById('shade').className = 'on';
       UIm.go('main');
       Audio.musicStart();
