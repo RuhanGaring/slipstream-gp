@@ -54,6 +54,7 @@
     airfield: { like: 'classic', style: 'park', looks: ['kestrel', 'varenna'], range: [[2, 5], [6, 11], [12, 19]], g: [0.08, 0.06], cut: 0.55, fill: 0.5, w: [12.5, 15], forms: { plateau: 1 }, water: { none: 1 }, origin: { field: 1 }, site: { woods: 4, scatter: [4, 12], rim: [0.05, 0.18], belt: [0, 0.06], fields: 0.9, farm: [1, { arable: 3, rape: 2 }, 7, 14, 0.08, 0.3] } },
     dunes: { like: 'park', style: 'park', looks: ['kestrel', 'varenna'], range: [[6, 11], [13, 24], [26, 40]], g: [0.11, 0.08], cut: 0.6, fill: 0.5, w: [10.5, 12.5], forms: { dunes: 1 }, water: { none: 1 }, origin: { built: 3, roads: 2 }, keep: { rock: 1, village: 1, farm: 1 }, site: { woods: 3, scatter: [2, 9], rim: [0, 0.08], belt: [0, 0.04], fields: 0, farm: [0.5, { links: 1 }, 3, 7, 0.06, 0.03] } },
     forest: { like: 'mountain', style: 'park', looks: ['hakone', 'sierra'], range: [[16, 26], [28, 44], [46, 64]], g: [0.12, 0.09], cut: 0.9, fill: 0.62, w: [10.5, 12.5], forms: { valley: 4, side: 2, spur: 1 }, water: { river: 5, none: 2 }, origin: { roads: 4, built: 3 }, keep: { wood: 4, rock: 1, farm: 1 }, site: { woods: 26, scatter: [45, 70], rim: [0.8, 0.95], belt: [0.5, 0.75], fields: 0, farm: [0.6, { glade: 1 }, 1.4, 2.6, 0.09, 0.02] } },
+    lakeside: { like: 'park', style: 'park', looks: ['varenna', 'hakone', 'kestrel'], range: [[4, 9], [11, 20], [23, 36]], g: [0.095, 0.07], cut: 0.6, fill: 0.5, w: [11, 13], forms: { hill: 2, scarp: 1, valley: 1 }, water: { shore: 1 }, origin: { built: 3, roads: 3 }, keep: { wood: 3, village: 2, farm: 1 }, site: { woods: 14, scatter: [18, 40], rim: [0.4, 0.7], belt: [0.15, 0.4], fields: 0.3, farm: [0.8, { dairy: 3, dry: 2, arable: 1 }, 2, 4.5, 0.08, 0.4] } },
   };
   const likeOf = kind => KIND[kind].like || kind;
 
@@ -81,6 +82,9 @@
     let P = [[-9, -9], [9, -9], [9, 9], [-9, 9]]; for (const e of E) P = clipPoly(P, e.a, e.b, e.c);
     const f = Math.sqrt(area / polyArea(P)); for (const e of E) e.c *= f; P = P.map(p => [p[0] * f, p[1] * f]);
     const cx = P.reduce((s, p) => s + p[0], 0) / P.length, cy = P.reduce((s, p) => s + p[1], 0) / P.length, size = Math.sqrt(area);
+    // (which edges are which: the longest first; a shore lies away from the public road, and the land rises from it)
+    const len = E.map((e, i) => { let l = 0; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; if (Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1 && Math.abs(e.a * q[0] + e.b * q[1] - e.c) < 1) l = Math.hypot(p[0] - q[0], p[1] - q[1]); } return [l, i]; }).sort((p, q) => q[0] - p[0]);
+    let shore = null, roadS = -1; if (spec.water === 'shore') { roadS = len[d.I(2)][1]; const o = E[roadS]; shore = len.filter(q => q[0] > 120 && E[q[1]].a * o.a + E[q[1]].b * o.b < 0.12).map(q => q[1]).slice(0, 3); }
     // the land's own form
     const forms = [], spot = q => [cx + (d.r() - 0.5) * size * q, cy + (d.r() - 0.5) * size * q];
     const axis = () => { const p = spot(0.6), a = d.R(0, 2 * PI), c = Math.cos(a), s = Math.sin(a), A = d.R(20, 90), l = d.R(180, 420), q = d.R(0, 6.28); return (x, y) => { const u = (x - p[0]) * c + (y - p[1]) * s; return -(x - p[0]) * s + (y - p[1]) * c + A * Math.sin(u / l + q); }; };
@@ -90,6 +94,7 @@
     if (form === 'hill' || form === 'bowl' || form === 'spur') { const m = form === 'spur' ? 1 : d.yes(0.4) ? 2 : 1; for (let q = 0; q < m; q++) { const p = spot(0.9), a = d.R(0, PI), c = Math.cos(a), s = Math.sin(a), rx = d.R(0.25, 0.5) * size, ry = rx * d.R(0.45, 0.9), h = d.R(14, 26) * (form === 'bowl' ? -1 : 1); forms.push((x, y) => { const u = ((x - p[0]) * c + (y - p[1]) * s) / rx, v = (-(x - p[0]) * s + (y - p[1]) * c) / ry; return h * Math.exp(-u * u - v * v); }); } }
     if (form === 'dunes') { const a = d.R(0, 2 * PI), c = Math.cos(a), s = Math.sin(a), wl = own === 'dunes' ? d.R(230, 430) : d.R(420, 800), q = d.R(0, 6.28), w2 = waves(d, 2, 500, 900, 1); forms.push((x, y) => 5 * Math.pow(0.5 + 0.5 * Math.sin((x * c + y * s) / wl * 6.283 + q + w2(x, y)), 1.6)); }
     if (form === 'side' || form === 'spur' || form === 'valley' && kind === 'mountain') { const D = axis(), w = d.R(0.5, 0.8) * size, h = d.R(38, 60); forms.push((x, y) => { const q = D(x, y) / w; return h * (q > 0 ? q * q / (0.35 + q) : 0.15 * q * q); }); }
+    if (shore) { const h = d.R(12, 22), w = d.R(200, 420); forms.push((x, y) => { let m = 1e9; for (const i of shore) m = Math.min(m, E[i].c - E[i].a * x - E[i].b * y); return h * (1 - Math.exp(-Math.max(0, m) / w)); }); }
     const ta = d.R(0, 2 * PI), tl = kind === 'mountain' ? d.R(0.006, 0.02) : d.R(0.001, 0.007), tx = Math.cos(ta) * tl, ty = Math.sin(ta) * tl;
     const W = waves(d, 5, 240, 900, kind === 'mountain' ? 4 : 2.2);
     const H0 = (x, y) => { let h = (x - cx) * tx + (y - cy) * ty + W(x, y); for (const q of forms) h += q(x, y); return h; };
@@ -106,9 +111,8 @@
       for (let t = 0; t < 8; t++) { const p = spot(0.95); if (keep.some(k => Math.hypot(k.x - p[0], k.y - p[1]) < k.rx + s + 160)) continue; const a = d.R(0, PI), q = d.R(0.5, 0.95); keep.push({ kind: w, x: p[0], y: p[1], rx: s, ry: s * q, c: Math.cos(a), s: Math.sin(a) }); break; }
     }
     // the edge a public road runs along, and the edge the river makes
-    const len = E.map((e, i) => { let l = 0; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; if (Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1 && Math.abs(e.a * q[0] + e.b * q[1] - e.c) < 1) l = Math.hypot(p[0] - q[0], p[1] - q[1]); } return [l, i]; }).sort((p, q) => q[0] - p[0]);
-    const roadEdge = len[d.yes(0.7) ? 0 : 1][1], riverEdge = spec.water === 'river' ? len.map(q => q[1]).filter(i => i !== roadEdge)[d.I(2)] : -1;
-    return { kind: own, E, P, cx, cy, size, H, H0, keep, roadEdge, riverEdge, edgeLen: len, inside: (x, y, m) => { for (const e of E) if (e.a * x + e.b * y > e.c - m) return false; for (const k of keep) { const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c, a = k.rx + m * 0.6, b = k.ry + m * 0.6; if (u * u / (a * a) + v * v / (b * b) < 1) return false; } return true; } };
+    const roadEdge = shore ? roadS : len[d.yes(0.7) ? 0 : 1][1], riverEdge = spec.water === 'river' ? len.map(q => q[1]).filter(i => i !== roadEdge)[d.I(2)] : -1;
+    return { kind: own, E, P, cx, cy, size, H, H0, keep, roadEdge, riverEdge, shore, edgeLen: len, inside: (x, y, m) => { for (const e of E) if (e.a * x + e.b * y > e.c - m) return false; for (const k of keep) { const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c, a = k.rx + m * 0.6, b = k.ry + m * 0.6; if (u * u / (a * a) + v * v / (b * b) < 1) return false; } return true; } };
   }
 
   // ---------- the corner ----------
@@ -306,6 +310,12 @@
     for (const c of C) for (let i = 0; i < c.X.length; i++) { X.push(c.X[i]); Y.push(c.Y[i]); }
     return { X, Y };
   }
+  // the same line as points that stand evenly along it
+  function evenly(O, n = 384) {
+    const m = O.X.length, S = [0]; for (let i = 1; i <= m; i++) S.push(S[i - 1] + Math.hypot(O.X[i % m] - O.X[i - 1], O.Y[i % m] - O.Y[i - 1]));
+    const out = []; for (let i = 0, k = 0; i < n; i++) { const s = S[m] * i / n; while (k < m - 1 && S[k + 1] < s) k++; const t = (s - S[k]) / Math.max(1e-6, S[k + 1] - S[k]), a = k, b = (k + 1) % m; out.push([O.X[a] + (O.X[b] - O.X[a]) * t, O.Y[a] + (O.Y[b] - O.Y[a]) * t]); }
+    return out;
+  }
   function shape(X, Y) {
     const n = X.length, id = Array.from({ length: n }, (_, k) => k).sort((a, b) => X[a] - X[b] || Y[a] - Y[b]), H = [], cr = (o, a, b) => (X[a] - X[o]) * (Y[b] - Y[o]) - (Y[a] - Y[o]) * (X[b] - X[o]);
     for (let p = 0; p < 2; p++) { const base = H.length; for (let k = 0; k < n; k++) { const i = id[p ? n - 1 - k : k]; while (H.length >= base + 2 && cr(H[H.length - 2], H[H.length - 1], i) <= 0) H.pop(); H.push(i); } H.pop(); }
@@ -411,10 +421,12 @@
           if (!e) continue;
           const Td = e.T * S0.dir / D2R; if (Td < -230 || Td > 520 || e.L > spec.len[1] - 60) continue;
           const rem = Lm - e.L, dh = Math.hypot(e.x - hx, e.y - hy); if (dh > rem * 0.94 + 60) continue;
-          e.n = st.n + 1; e.types = st.types + type[0]; e.type = type;
+          e.n = st.n + 1; e.types = st.types + type[0]; e.type = type; e.m = (st.m || 0) + items.reduce((a, q) => a + (q.tag ? 0 : 1), 0);
           let c = st.c + e.steep * 0.012 + e.apart * 0.06 + d.R(0, 1.5);
           c += Math.max(0, dh / Math.max(80, rem) - 0.62) * 7;
           if (type === st.type) c += 0.9; const again = e.types.split(type[0]).length - 2; if (again > 1) c += 0.5 * (again - 1);
+          // (no more corners a kilometre than real laps have)
+          if (e.L > 1200) c += Math.max(0, e.m / e.L * 1000 - 3.7) * 1.1;
           c += Math.max(0, Td - 400) / 60 + Math.max(0, -90 - Td) / 60;
           e.c = c;
           if (e.L > spec.len[0] - spec.gapMax - 700) { const z = home(P, d, e, S0, spec); if (z) { z.c = c; done.push(z); } }
@@ -426,16 +438,23 @@
     }
     return done;
   }
+  // about how long a lap takes (as verify() does it on the finished road, from the corners' own radii in steps of 10 m)
+  function lapTime(C, first, L) {
+    const n = Math.max(20, Math.round(L / 10)), v = new Float64Array(n).fill(90); let s = 0;
+    C.forEach((q, i) => { s += i ? q.gap : first; const l = curveOf(q).L, a = Math.sqrt(31 * q.R); for (let u = s + l * 0.12; u < s + l * 0.9; u += 5) { const k = Math.floor(u / L * n) % n, m = Math.abs((u - s) / l - 0.5) < 0.26 ? a : a * 1.18; if (m < v[k]) v[k] = m; } s += l; });
+    for (let p = 0; p < 2; p++) { for (let k = 1; k <= n; k++) v[k % n] = Math.min(v[k % n], Math.sqrt(v[k - 1] ** 2 + 210)); for (let k = n - 1; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[(k + 1) % n] ** 2 + 720)); }
+    let t = 0; for (const q of v) t += L / n / q; return t;
+  }
   // the finished laps of one search against what was asked for and what real laps are like
   function judge(e, S0, spec) {
     const O = outline(e, S0), sh = shape(O.X, O.Y), C = corners(e), km = e.Lt / 1000; let c = e.c * 0.12 + (e.steep * 0.012 + e.apart * 0.06) * 0.6;
     const real = C.filter(q => !q.tag), turn = real.reduce((a, q) => a + Math.abs(q.deg), 0) / km, slow = real.filter(q => q.R < 32).length, fast = real.filter(q => q.R > (spec.rk < 1 ? 86 : 95)).length;
     e.sh = sh; e.C = C; e.turn = turn;
-    if (!slow || !fast || real.length < 8 || real.length > Math.max(21, 4.2 * km)) return 99;
+    if (!slow || !fast || real.length < 8 || real.length > Math.max(21, 4.3 * km)) return 99;
     c += 6 * Math.abs(sh.fold - spec.fold) + 1.4 * Math.abs(Math.log(sh.asp / spec.aspect)) + Math.abs(turn - spec.turn) / 24 + 0.9 * Math.abs(real.length / km - spec.turn / 74);
     // straights: the longest, and how many of 400 m and more, as asked
     const run = []; let acc = 0; for (const q of C) { acc += q.gap; if (q.tag === 'bend') acc += curveOf(q).L; else { run.push(acc); acc = 0; } }
-    run[0] = S0.start + e.back; const long = run.filter(v => v > 400).length; c += 1.2 * Math.abs(long - spec.nLong); e.runs = run;
+    run[0] = S0.start + e.back; e.time = lapTime(C, run[0], e.Lt) * 0.94; if (e.time < 57 || e.time > 101) return 99; c += 0.35 * (Math.max(0, e.time - 94) + Math.max(0, 64 - e.time)); const long = run.filter(v => v > 400).length; c += 1.2 * Math.abs(long - spec.nLong); e.runs = run;
     // no comb of hairpins, and no start straight shut in on both sides: the crowd and the road come up to it from outside
     c += 0.8 * Math.max(0, real.filter(q => Math.abs(q.deg) > 138).length - 1 - 0.45 * km);
     { const shut = new Uint8Array(12), w = S0.back + S0.start; for (let i = 0; i < O.X.length; i++) { const dx = O.X[i] - S0.x, dy = O.Y[i] - S0.y, u = dx * S0.c + dy * S0.s, v = (-dx * S0.s + dy * S0.c) * -S0.dir; if (v > 30 && v < 420 && u > -S0.back && u < S0.start) shut[Math.floor((u + S0.back) / w * 11.99)] = 1; } c += shut.reduce((a, b) => a + b, 0) / 12 * 3.5; }
@@ -505,11 +524,11 @@
     if (opt && opt[key] != null) return U.clamp(opt[key] | 0, 0, V.length - 1);
     const W = {}; V.forEach((v, i) => { W[i] = v.weight == null ? 1 : v.weight; }); return dealt(deal(seed, kind, 12 + n), W) | 0;
   }
-  const LEN = [[3500, 4300], [4400, 5300], [5400, 6450]];
+  const LEN = [[3500, 4300], [4400, 5250], [5350, 6150]];
   function specOf(seed, k, kind, opt, d) {
     const O = key => chosen(kind, seed, opt, key), K = KIND[kind], D = n => deal(seed, kind, n);
     const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
-    const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)) * [0.95, 1, 1.03][c], spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
+    const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)) * (l === 2 ? [0.92, 1, 1.07] : [0.95, 1, 1.03])[c], spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
     if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.3), Math.log(5), D(5)));
     spec.fold = U.lerp(1.08, 1.5, Math.pow(D(6), 1.3)); spec.pitIn = D(7) < 0.6;
@@ -528,7 +547,7 @@
     const Y = [{ chic: 0.35, fchic: 0.7, kink: 1.4, sweep: 1.25, tech: 0.7 }, {}, kind === 'modern' ? {} : { chic: 1.25, hair: 1.2, tech: 1.2, kink: 0.85 }][era];
     spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1) * (N[t] || 1) * (Y[t] || 1); }
     // the hull a lap of this length and fold fills, and the ground a third larger
-    const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.45 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
+    const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.72 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
     const RO = [['power', 'tech', 'flow', 'power'], ['flow', 'power', 'tech'], ['tech', 'flow', 'power'], ['power', 'flow', 'tech'], ['flow', 'tech', 'power', 'flow'], ['power', 'flow', 'power', 'tech']]; spec.roles = RO[Math.floor(D(8) * RO.length)];
     spec.t1 = [{ hair: 1, sq: 1 }, { chic: 1, fchic: 1 }, { med: 1, comp: 1, dbl: 1 }, { sweep: 1, sq: 1 }, { ess: 1, kink: 0.6 }][Math.floor(D(9) * 5)];
     return spec;
@@ -542,8 +561,11 @@
     P.zk = spec.climb / Math.max(4, (hi - lo) * 0.8); P.gS = K.g[0]; P.gC = K.g[1]; P.fill = K.fill;
     const S0 = mainStraight(P, dm, spec); if (!S0) return { fail: 'no straight', P, spec };
     const done = search(P, part(seed, k, 'route'), S0, spec); if (!done.length) return { fail: 'no lap', P, spec, S0 };
-    let best = null; for (const e of done) { e.j = judge(e, S0, spec); if (!best || e.j < best.j) best = e; }
-    if (best.j >= 99) return { fail: 'variety', P, spec, S0 };
+    for (const e of done) e.j = judge(e, S0, spec); done.sort((a, b) => a.j - b.j);
+    if (done[0].j >= 99) return { fail: 'variety', P, spec, S0 };
+    // (the best one that is not the outline of a circuit everybody knows)
+    let best = null; for (let i = 0; i < done.length && i < 6 && done[i].j < 99 && !best; i++) if (alike(evenly(outline(done[i], S0))) >= 30) best = done[i];
+    if (!best) return { fail: 'known shape', P, spec, S0 };
     return { P, spec, S0, lap: best, found: done.length };
   }
 
@@ -603,6 +625,12 @@
     return { z: out, X, Y, Z: laid.map(v => v + up), at, k, E, ds, x: best.x };
   }
   // the ground away from the road, as heights at places: the kit draws its land through them and the road
+  // the water along a shore: from just outside each of its edges on, past both ends
+  function shoreOf(P) {
+    return P.shore.map(i => { const e = P.E[i], t = [-e.b, e.a], q = P.P.filter(p => Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1), m = [q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length], w = q.length > 1 ? Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) / 2 : 100;
+      return { w, at: (u, v) => [m[0] + t[0] * u + e.a * v, m[1] + t[1] * u + e.b * v], has: (x, y, r) => { const a = (x - m[0]) * t[0] + (y - m[1]) * t[1], v = (x - m[0]) * e.a + (y - m[1]) * e.b; return v > 8 - r && v < 760 + r && Math.abs(a) < w + 300 + r; } }; });
+  }
+  const shoreLevel = (P, h) => { let z = 1e9; for (const v of h.Z) z = Math.min(z, v); return Math.round((z - 2.4) * 10) / 10; };
   function spotsOf(P, h, kind) {
     const S = [], x0 = Math.min(...h.X), x1 = Math.max(...h.X), y0 = Math.min(...h.Y), y1 = Math.max(...h.Y), pad = 420, cl = kind === 'mountain' ? 1 : 0.8;
     let st = 170; while ((x1 - x0 + 2 * pad) * (y1 - y0 + 2 * pad) / (st * st * 0.87) > 72) st *= 1.08;
@@ -611,6 +639,11 @@
     const put = (x, y) => { const n = near(x, y); if (n[0] < 90) return; const m = (n[0] - 45) * (kind === 'mountain' ? 0.5 : 0.22) * cl; S.push([Math.round(x), Math.round(y), Math.round(U.clamp(h.at(x, y), n[1] - m, n[1] + m) * 10) / 10]); };
     let r = 0; for (let y = y0 - pad; y <= y1 + pad; y += st * 0.87, r++) for (let x = x0 - pad + (r % 2) * st / 2; x <= x1 + pad; x += st) put(x, y);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; for (let k = 0; k < 14; k++) { const a = k / 14 * 2 * PI; put(cx + Math.cos(a) * ((x1 - x0) / 2 + 950), cy + Math.sin(a) * ((y1 - y0) / 2 + 950)); }
+    // (a shore: the beach just outside the ground, the bed of the lake beyond, the other side)
+    if (P.shore) {
+      const lvl = shoreLevel(P, h), W = shoreOf(P); for (let i = S.length - 1; i >= 0; i--) if (W.some(w => w.has(S[i][0], S[i][1], 0))) S.splice(i, 1);
+      for (const w of W) for (let u = -w.w - 260; u <= w.w + 260; u += Math.max(150, (w.w + 260) / 3)) for (const [v, dz] of [[16, 0.7], [90, -4], [330, -7], [640, -6], [830, 6]]) { const p = w.at(u, v); if (P.inside(p[0], p[1], -8) || near(p[0], p[1])[0] < 55 || v < 640 && W.some(o => o !== w && o.has(p[0], p[1], 40)) && v < 60) continue; S.push([Math.round(p[0]), Math.round(p[1]), Math.round((lvl + dz) * 10) / 10]); }
+    }
     // (a lake lies in a hollow of its own; how high the water stands is seen once the land is built: waterLevels)
     for (const k of P.keep) if (k.kind === 'lake') {
       const u = s => [(s[0] - k.x) * k.c + (s[1] - k.y) * k.s, -(s[0] - k.x) * k.s + (s[1] - k.y) * k.c]; let low = 1e9;
@@ -695,6 +728,7 @@
     park: ['Kiln', 'Furze', 'Long Acre', 'Drover', 'Millstone', 'Sheepfold', 'Beech Hanger', 'Lodge', 'Paddock Hill', 'Old Gate', 'Heron', 'Bracken', 'Keeper', 'Whitethorn'],
     classic: ['Turnpike', 'Milestone', 'Gorse', 'Hollow', 'Tollhouse', 'Shepherd', 'Ash Tree', 'Cutting', 'Brickyard', 'Signal', 'Weighbridge', 'Haystack', 'Beacon', 'Dyke'],
     mountain: ['Chapel', 'Sawmill', 'Saddle', 'Gorge', 'Larch', 'Refuge', 'Scree', 'Waterfall', 'Goat Track', 'Watershed', 'Terrace', 'Bridge', 'Overlook', 'Spring'],
+    lakeside: ['Jetty', 'Boatyard', 'Heron', 'Shingle', 'Headland', 'Ferry', 'Willow', 'Bathing Place', 'Net Loft', 'Pike', 'Lido', 'Cove', 'Lantern', 'Alder'],
     airfield: ['Threshold', 'Taxiway', 'Control', 'Barrack', 'Bomb Store', 'Ropewalk', 'Hardstand', 'Beacon', 'Long Mile', 'Crosswind', 'Flare Path', 'Mess Hall', 'Fence', 'Loop'],
     dunes: ['Lighthouse', 'Marram', 'Driftwood', 'Tern', 'Sandpiper', 'Links', 'Wreck', 'Buckthorn', 'Slipway', 'Gull', 'Groyne', 'Spindrift', 'Lookout', 'Ferryman'],
     forest: ['Forester', 'Fir Tree', 'Woodpecker', 'Log Pile', 'Clearing', 'Fern', 'Hunter', 'Mill Race', 'Badger', 'Moss', 'Resin', 'Old Oak', 'Footbridge', 'Ember Hill'],
@@ -715,7 +749,7 @@
     const near = (x, y) => { let b = 1e12, k = 0; for (let i = 0; i < M; i += 2) { const u = h.X[i] - x, v = h.Y[i] - y, w = u * u + v * v; if (w < b) { b = w; k = i; } } return [Math.sqrt(b), k]; };
     const room = (x, y) => { const n = near(x, y); return n[0] - h.E[n[1]]; };   // metres beyond the nearest barrier's bank
     const on = (s, off) => { const i = ((Math.round(s / ds) % M) + M) % M, j = (i + 1) % M, a = (i + M - 1) % M, l = Math.hypot(h.X[j] - h.X[a], h.Y[j] - h.Y[a]), tx = (h.X[j] - h.X[a]) / l, ty = (h.Y[j] - h.Y[a]) / l; return [r1(h.X[i] - ty * off), r1(h.Y[i] + tx * off)]; };
-    const clash = (x, y, r) => boxes.some(b => Math.hypot(b[0] - x, b[1] - y) < b[2] + r), hold = (x, y, r) => boxes.push([x, y, r]);
+    const lakeW = P.shore ? shoreOf(P) : []; const clash = (x, y, r) => lakeW.some(w => w.has(x, y, r)) || boxes.some(b => Math.hypot(b[0] - x, b[1] - y) < b[2] + r), hold = (x, y, r) => boxes.push([x, y, r]);
     const inLake = (x, y, m) => P.keep.some(k => { if (k.kind !== 'lake') return false; const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c; return u * u / ((k.rx + m) ** 2) + v * v / ((k.ry + m) ** 2) < 1; });
     const out = { roads: [], stands: [], lots: [], woods: [], clear: [], fields: [], rows: [], blocks: [], water: [], marks: { hangar: 0, hangar1: 0 }, runways: [], paint: [], spans: [], names: 1 };
     const edge = i => { const e = P.E[i], pts = P.P.filter(p => Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1), t = [-e.b, e.a], m = pts.length ? [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length] : [e.a * e.c, e.b * e.c], w = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) / 2 : 200; return { e, t, m, w, at: (u, v) => [m[0] + t[0] * u + e.a * v, m[1] + t[1] * u + e.b * v] }; };
@@ -723,6 +757,9 @@
     // the public road: along its edge and on past both ends of the ground
     const A = edge(P.roadEdge), road = [], w1 = d.R(300, 620), ph = d.R(0, 6), am = d.R(6, 22), bend = [d.R(-0.25, 0.4), d.R(-0.25, 0.4)];
     for (let u = -A.w - 1150; u <= A.w + 1150; u += 150) { const o = Math.max(0, Math.abs(u) - A.w - 60); road.push(push(A.at(u, 26 + am * (1 + Math.sin(u / w1 * 6.28 + ph)) + o * o / 1500 * bend[u < 0 ? 0 : 1]))); }
+    // (it follows the shore round and never runs into the lake)
+    while (road.length > 4 && lakeW.some(w => w.has(road[0][0], road[0][1], 30))) road.shift(); while (road.length > 4 && lakeW.some(w => w.has(road[road.length - 1][0], road[road.length - 1][1], 30))) road.pop();
+    for (const w of lakeW) out.water.push({ kind: 'shore', z: shoreLevel(P, h), poly: [w.at(-w.w - 300, 8), w.at(w.w + 300, 8), w.at(w.w + 300, 760), w.at(-w.w - 300, 760)].map(p => p.map(r1)) });
     out.roads.push({ kind: 'public', w: kind === 'modern' ? 9 : d.R(5.8, 7.4), pts: road });
     // (and one that leaves it, or passes behind another edge)
     if (d.yes(0.65)) { const j = 2 + d.I(road.length - 4), a = road[j], g = d.R(-0.5, 0.5), n = [A.e.a * Math.cos(g) - A.e.b * Math.sin(g), A.e.a * Math.sin(g) + A.e.b * Math.cos(g)], l = d.R(500, 1000), s = d.R(-60, 60); out.roads.push({ kind: 'public', w: 5.6, pts: [a, [a[0] + n[0] * l * 0.45 - n[1] * s, a[1] + n[1] * l * 0.45 + n[0] * s], [a[0] + n[0] * l, a[1] + n[1] * l]].map(p => p.map(r1)) }); }
@@ -894,6 +931,7 @@
     park: { title: 'Parkland', about: 'Meadow, woods and water, a road past the gate.', names: { suf: ['Park', 'Ring', 'Circuit', 'Raceway'], regions: ['Northern Isles', 'Midland Downs', 'Lakeland', 'Upper Plains'], kind: 'Parkland circuit' } },
     mountain: { title: 'Mountain', about: 'A valley side, long climbs and a fast way down.', names: { suf: ['Mountain Circuit', 'Ring', 'Hill Circuit'], regions: ['Highland Pass', 'Cedar Valley', 'Mountain Province'], kind: 'Mountain circuit' } },
     modern: { title: 'Desert', about: 'Built from nothing on open desert: wide, paved, long straights.', names: { suf: ['International Circuit', 'Autodrome', 'Grand Prix Circuit'], regions: ['Desert Gulf', 'Salt Plains', 'Coastal Plain'], kind: 'Modern circuit' } },
+    lakeside: { title: 'Lakeside', about: 'A headland in a wide lake, the lap down to the water and back up.', names: { suf: ['Lake Circuit', 'Ring', 'Lakeside'], regions: ['Lakeland', 'Upper Lakes', 'Cedar Lakes'], kind: 'Lakeside circuit' } },
     airfield: { title: 'Airfield', about: 'Runways, perimeter road and hangars: flat, wide and open to the wind.', names: { suf: ['Airfield Circuit', 'Aerodrome', 'Circuit'], regions: ['Low Country', 'Eastern Fens', 'Upper Plains'], kind: 'Airfield circuit' } },
     dunes: { title: 'Dunes', about: 'Sand hills by the sea, narrow and never level.', names: { suf: ['Dunes', 'Links Circuit', 'Ring'], regions: ['North Coast', 'Sand Coast', 'Western Shore'], kind: 'Coastal circuit' } },
     forest: { title: 'Forest', about: 'A wooded valley, the road between the trees and the river.', names: { suf: ['Forest Circuit', 'Ring', 'Valley Circuit'], regions: ['Black Hills', 'Upper Valley', 'Timberland'], kind: 'Forest circuit' } },
