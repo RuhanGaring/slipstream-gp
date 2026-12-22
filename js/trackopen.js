@@ -596,7 +596,7 @@
     for (const sd of [1, -1]) {
       let b = new Float64Array(M);
       for (let i = 0; i < M; i++) { let kk = 0; for (let q = -2; q <= 7; q++) { const v = kap[(i - q + M) % M]; if (Math.abs(v) > Math.abs(kk)) kk = v; } let a = 0; for (let q = -7; q <= 4; q++) a = Math.max(a, Math.abs(kap[(i + q + M) % M])); const out = Math.abs(kk) > 1 / 500 && Math.sign(kk) !== sd; b[i] = half + (modern ? (out ? 14 + Math.min(26, a * 900) * room + 6 * room : 14) : out && a > 1 / 260 ? 13.5 + Math.min(26, a * 900) * room + 5 * room : 12); }
-      for (const c of lap.corners) { const o = c.o.run; if (!o || Math.sign(c.th) === sd) continue; const l = (((c.out - c.in) % 1) + 1) % 1 * M, a = Math.floor(c.in * M - 0.8), m = Math.ceil(l + 0.8 + Math.min(4, l / 2)); for (let q = 0; q <= m; q++) b[(a + q + M) % M] = half + o[1] + o[2]; }
+      for (const c of lap.corners) { const o = c.o.run; if (!o || Math.sign(c.th) === sd) continue; const l = (((c.out - c.in) % 1) + 1) % 1 * M, a = Math.floor(c.in * M - 0.8 - 3.4 * c.hard), m = Math.ceil(l + 0.8 + 3.4 * c.hard + Math.min(4, l / 2)); for (let q = 0; q <= m; q++) b[(a + q + M) % M] = half + c.deep + o[2]; }
       for (const f of fr) if ((f[2] ? 1 : -1) === sd) for (let i = Math.floor(f[0] / ds); i <= f[1] / ds + 0.5; i++) { const q = i * ds; if (q > f[0] + 9 && q < f[1] - 9) b[((i % M) + M) % M] = half + f[4] + f[5]; }
       b = b.map((_, i) => { let m = 0; for (let q = -3; q <= 3; q++) m = Math.max(m, b[(i + q + M) % M]); return m; });
       for (let i = 0; i < M; i++) { let m = 0; for (let q = -3; q <= 3; q++) m += b[(i + q + M) % M] / 7; E[i] = Math.max(E[i], m + 4); }
@@ -670,17 +670,28 @@
       if (a > 19 || c.R < 200) o.run = [T, Math.round(dep), Math.round(d.R(3, 8) * RM)];
     }
   }
+  // The kit makes a paved or gravel run-off up to twice as deep where a slow corner ends a long straight, and lets it
+  // begin earlier (js/circuitkit.js runsOf). The depths above are the ones meant, so what is written down for the kit is
+  // less by as much. c.hard: how much is left to stop there, 0 to 1; c.deep: the depth as it will be built.
+  function depths(lap) {
+    const C = lap.corners, n = C.length, fr = v => ((v % 1) + 1) % 1;
+    C.forEach((c, k) => {
+      const r = c.o.run; c.hard = 0; if (!r) return;
+      if (r[0] !== 'grass') c.hard = U.clamp((fr(c.in - C[(k + n - 1) % n].out) * lap.L - 160) / 480, 0, 1) * U.clamp((95 - c.R) / 45, 0, 1);
+      const f = 1 + 0.95 * c.hard; r[1] = Math.max(6, Math.round(r[1] / f)); c.deep = r[1] * f;
+    });
+  }
   // Before and after a corner the ground outside it narrows to the straight's: [from, to, side, surface, depth, behind],
-  // metres from the line. (the corner's own run-off reaches from 8 m before it to 40 m after, js/circuitkit.js runsOf;
-  // each piece laps 16 m over it, so one eases into the other)
+  // metres from the line. (the corner's own run-off reaches from 8 m before it, 42 m where the braking is hardest, to
+  // 40 m after, js/circuitkit.js runsOf; each piece laps 16 m over it, so one eases into the other)
   function fringes(lap, kind) {
     const L = lap.L, out = [], own = [[], []];
-    for (const c of lap.corners) if (c.o.run) { const l = (((c.out - c.in) % 1) + 1) % 1 * L; own[c.th > 0 ? 0 : 1].push([c.in * L - 8, c.in * L + l + Math.min(40, l / 2), c]); }
+    for (const c of lap.corners) if (c.o.run) { const l = (((c.out - c.in) % 1) + 1) % 1 * L; own[c.th > 0 ? 0 : 1].push([c.in * L - 8 - 34 * c.hard, c.in * L + l + Math.min(40, l / 2), c]); }
     for (const sd of [0, 1]) own[sd].forEach((q, i) => {
       const n = own[sd].length, r = q[2].o.run, nx = own[sd][(i + 1) % n], pv = own[sd][(i + n - 1) % n], wide = kind === 'modern' ? 5 : 4;
       const a0 = q[0] - 34, a1 = Math.max(a0, n > 1 ? pv[1] - (i ? 0 : L) - 16 : -1e9), b0 = q[1] + 62, b1 = Math.min(b0, n > 1 ? nx[0] + (i === n - 1 ? L : 0) + 16 : 1e9);
-      if (q[0] - a1 > 16) out.push([a1, q[0] + 16, sd, kind === 'modern' ? 'tarmac' : 'grass', Math.max(wide, Math.round(r[1] * 0.45)), r[2]]);
-      if (b1 - q[1] > 16) out.push([q[1] - 16, b1, sd, r[0], Math.max(wide, Math.round(r[1] * 0.5)), r[2]]);
+      if (q[0] - a1 > 16) out.push([a1, q[0] + 16, sd, kind === 'modern' ? 'tarmac' : 'grass', Math.max(wide, Math.round(q[2].deep * 0.45)), r[2]]);
+      if (b1 - q[1] > 16) out.push([q[1] - 16, b1, sd, r[0], Math.max(wide, Math.round(q[2].deep * 0.5)), r[2]]);
     });
     return out;
   }
@@ -900,6 +911,7 @@
     const like0 = likeOf(kind); edgeOf(de, e.C, null, spec, like0, S0); const dl = part(seed, k, 'site'); nameCorners(dl, e.C, P, spec, kind);
     const D = { style: K.style, seed: seed % 100000 + 101, start: S0.start, v: vertices(e.C) }, lap = CK.centreline(D); if (lap.warn.length) return { fail: 'corner fit', detail: lap.warn[0], A };
     const like = alike(lap.pts); if (like < 30) return { fail: 'known shape', detail: like.toFixed(0), A };
+    depths(lap);
     D.pit = pitOf(dp, S0, e.back);
     const era = spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
     const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, like0), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
