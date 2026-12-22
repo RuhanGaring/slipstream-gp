@@ -894,7 +894,7 @@
 
   // (the overlay is cleared only when something was drawn on it: clearing a full-screen canvas
   // every frame, with nothing on it, still marks it changed and has it composited again)
-  let overlayInk = true;
+  let overlayInk = true, heldT = 0, heldNote = false;
   // the 2D canvas over the 3D picture (name tags, the loading scene's grade): cleared once its ink is stale
   function clearOverlay() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -933,6 +933,11 @@
       weather: race, sc: race.sc, free: vw && vw.free, snap: vw && vw.snap,
     });
     if (F1.Perf) F1.Perf.r3(tR3);
+    // (shaders being built: the last picture stays for up to half a minute, and the screen says so)
+    if (R3.building && F1.Hints) {
+      heldT = R3.building() ? heldT + dt : 0;
+      if (heldT > 0.5 !== heldNote) { heldNote = heldT > 0.5; F1.Hints.busy(heldNote ? 'Preparing the light for this hour. The race waits' : null); }
+    }
     if (vw) F1.Viewer.afterRender();
     // name tags over the other cars
     if (Game.settings.tags && p && !(vw && F1.Viewer.V.overlay === false)) {
