@@ -453,11 +453,13 @@
     const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
     const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)), spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
-    spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
+    if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
     spec.fold = U.lerp(1.08, 1.5, Math.pow(D(6), 1.3)); spec.pitIn = D(7) < 0.6;
-    spec.keep = d.pick({ 0: 3, 1: 4, 2: 2 }) | 0; spec.edges = +d.pick({ 3: 1, 4: 2, 5: 3, 6: 3, 7: 1 });
+    spec.keep = d.pick(k < 8 ? { 0: 3, 1: 4, 2: 2 } : { 0: 1 }) | 0; spec.edges = +d.pick({ 3: 1, 4: 2, 5: 3, 6: 3, 7: 1 });
+    // (a place that gave nothing in four tries gives way to another, and what the seed was dealt to less extreme wishes)
+    const ease = Math.min(1, Math.floor(k / 4) * 0.22); spec.aspect = Math.pow(spec.aspect, 1 - 0.55 * ease); spec.fold = U.lerp(spec.fold, 1.2, 0.8 * ease); spec.ease = ease;
     // the hull a lap of this length and fold fills, and the ground a third larger
-    const per = len0 / spec.fold, q = spec.aspect; spec.area = 1.42 * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
+    const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.45 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
     spec.main = [[500, 720], [640, 980], [920, 1240]][s]; spec.gap = [120, 150, 185][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.06, 0.13, 0.2][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
     spec.rk = [0.84, 1, 1.3][c]; spec.turn = [310, 272, 215][c] * [1.06, 1, 0.9][s];
     const M = [{ hair: 1.5, sq: 1.5, chic: 1.4, tech: 1.4, ess: 0.7, kink: 0.6, med: 0.6, sweep: 0.8 }, {}, { hair: 0.55, sq: 0.6, chic: 0.5, tech: 0.4, ess: 1.5, kink: 1.7, med: 1.7, sweep: 1.4, fchic: 1.4 }][c];
@@ -468,7 +470,7 @@
   }
 
   function route(kind, seed, k, opt) {
-    const K = KIND[kind], dp = part(seed, Math.floor(k / 6), 'place'), spec = specOf(seed, k, kind, opt, dp), P = makePlace(dp, kind, seed, spec);
+    const K = KIND[kind], dp = part(seed, Math.floor(k / 4), 'place'), spec = specOf(seed, k, kind, opt, dp), P = makePlace(dp, kind, seed, spec);
     // (the land's own relief against what the lap is to climb: its heights are stretched once the lap is known)
     let lo = 1e9, hi = -1e9; for (const p of P.P) for (let t = 0; t <= 1; t += 0.25) { const z = P.H(P.cx + (p[0] - P.cx) * t, P.cy + (p[1] - P.cy) * t); lo = Math.min(lo, z); hi = Math.max(hi, z); }
     const dm = part(seed, k, 'main'), dh = part(seed, k, 'height'); spec.climb = dh.R(K.range[spec.h][0], K.range[spec.h][1]);
@@ -605,6 +607,117 @@
     return true;
   }
 
+  // ---------- 5. the site ----------
+  // What stands round the lap and why it stands there: the public road along one edge of the ground, the gate where it
+  // passes closest to the paddock, the car parks between the two, stands where the braking is, woods on the slopes nobody
+  // ploughs, fields beyond the fence. As js/circuitkit.js plan() reads it (world points; metres from the line on the lap).
+  const NAMED = {
+    lake: ['Mere', 'Boathouse', 'Reeds', 'Sluice'], village: ['Church', 'Smithy', 'Green Lane', 'School'], farm: ['Barn', 'Orchard', 'Dairy', 'Granary'], wood: ['Rookery', 'Coppice', 'Sawpit', 'Charcoal'], rock: ['Quarry', 'Ledge', 'Boulder', 'Shelf'], basin: ['Basin', 'Wadi', 'Salt Pan'],
+    field: ['Hangar', 'Watch Office', 'Dispersal', 'Windsock', 'Perimeter', 'Fuel Store', 'Guardroom', 'Range'],
+    park: ['Kiln', 'Furze', 'Long Acre', 'Drover', 'Millstone', 'Sheepfold', 'Beech Hanger', 'Lodge', 'Paddock Hill', 'Old Gate', 'Heron', 'Bracken', 'Keeper', 'Whitethorn'],
+    classic: ['Turnpike', 'Milestone', 'Gorse', 'Hollow', 'Tollhouse', 'Shepherd', 'Ash Tree', 'Cutting', 'Brickyard', 'Signal', 'Weighbridge', 'Haystack', 'Beacon', 'Dyke'],
+    mountain: ['Chapel', 'Sawmill', 'Saddle', 'Gorge', 'Larch', 'Refuge', 'Scree', 'Waterfall', 'Goat Track', 'Watershed', 'Terrace', 'Bridge', 'Overlook', 'Spring'],
+    modern: ['Falcon', 'Mirage', 'Dune', 'Caravan', 'Oryx', 'Compass', 'Lantern', 'Anvil', 'Horizon', 'Acacia', 'Sandglass', 'Meridian', 'Ember', 'Well'],
+  };
+  // corners named after what lies beside them; the small ones have none
+  function nameCorners(d, C, P, spec, kind) {
+    const used = {}, take = l => { const f = l.filter(n => !used[n]); if (!f.length) return null; const n = f[d.I(f.length)]; used[n] = 1; return n; };
+    for (const c of C) { if (c.tag || Math.abs(c.deg) < 24) continue; const k = P.keep.find(q => Math.hypot(q.x - c.at[0], q.y - c.at[1]) < q.rx + 170); c.name = (k && d.yes(0.7) && take(NAMED[k.kind])) || (spec.origin === 'field' && d.yes(0.5) && take(NAMED.field)) || (d.yes(0.8) && take(NAMED[kind])) || null; }
+  }
+  function siteOf(d, q, kind) {
+    const { P, spec, S0, lap, h, D } = q, M = h.X.length, ds = h.ds, L = lap.L, r1 = v => Math.round(v * 10) / 10, boxes = [];
+    const near = (x, y) => { let b = 1e12, k = 0; for (let i = 0; i < M; i += 2) { const u = h.X[i] - x, v = h.Y[i] - y, w = u * u + v * v; if (w < b) { b = w; k = i; } } return [Math.sqrt(b), k]; };
+    const room = (x, y) => { const n = near(x, y); return n[0] - h.E[n[1]]; };   // metres beyond the nearest barrier's bank
+    const on = (s, off) => { const i = ((Math.round(s / ds) % M) + M) % M, j = (i + 1) % M, a = (i + M - 1) % M, l = Math.hypot(h.X[j] - h.X[a], h.Y[j] - h.Y[a]), tx = (h.X[j] - h.X[a]) / l, ty = (h.Y[j] - h.Y[a]) / l; return [r1(h.X[i] - ty * off), r1(h.Y[i] + tx * off)]; };
+    const clash = (x, y, r) => boxes.some(b => Math.hypot(b[0] - x, b[1] - y) < b[2] + r), hold = (x, y, r) => boxes.push([x, y, r]);
+    const inLake = (x, y, m) => P.keep.some(k => { if (k.kind !== 'lake') return false; const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c; return u * u / ((k.rx + m) ** 2) + v * v / ((k.ry + m) ** 2) < 1; });
+    const out = { roads: [], stands: [], lots: [], woods: [], clear: [], fields: [], rows: [], blocks: [], water: [], marks: { hangar: 0, hangar1: 0 }, runways: [], paint: [], spans: [], names: 1 };
+    const edge = i => { const e = P.E[i], pts = P.P.filter(p => Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1), t = [-e.b, e.a], m = pts.length ? [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length] : [e.a * e.c, e.b * e.c], w = pts.length > 1 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) / 2 : 200; return { e, t, m, w, at: (u, v) => [m[0] + t[0] * u + e.a * v, m[1] + t[1] * u + e.b * v] }; };
+    const push = p => { for (let k = 0; k < 6; k++) { const n = near(p[0], p[1]), need = h.E[n[1]] + 12 - n[0]; if (need <= 0) break; const u = (p[0] - h.X[n[1]]) / n[0], v = (p[1] - h.Y[n[1]]) / n[0]; p = [p[0] + u * (need + 2), p[1] + v * (need + 2)]; } return [r1(p[0]), r1(p[1])]; };
+    // the public road: along its edge and on past both ends of the ground
+    const A = edge(P.roadEdge), road = [], w1 = d.R(300, 620), ph = d.R(0, 6), am = d.R(6, 22), bend = [d.R(-0.25, 0.4), d.R(-0.25, 0.4)];
+    for (let u = -A.w - 1150; u <= A.w + 1150; u += 150) { const o = Math.max(0, Math.abs(u) - A.w - 60); road.push(push(A.at(u, 26 + am * (1 + Math.sin(u / w1 * 6.28 + ph)) + o * o / 1500 * bend[u < 0 ? 0 : 1]))); }
+    out.roads.push({ kind: 'public', w: kind === 'modern' ? 9 : d.R(5.8, 7.4), pts: road });
+    // (and one that leaves it, or passes behind another edge)
+    if (d.yes(0.65)) { const j = 2 + d.I(road.length - 4), a = road[j], g = d.R(-0.5, 0.5), n = [A.e.a * Math.cos(g) - A.e.b * Math.sin(g), A.e.a * Math.sin(g) + A.e.b * Math.cos(g)], l = d.R(500, 1000), s = d.R(-60, 60); out.roads.push({ kind: 'public', w: 5.6, pts: [a, [a[0] + n[0] * l * 0.45 - n[1] * s, a[1] + n[1] * l * 0.45 + n[0] * s], [a[0] + n[0] * l, a[1] + n[1] * l]].map(p => p.map(r1)) }); }
+    // the paddock behind the pits, the gate where the road passes nearest to it, the drive between
+    const pd = S0.pit * (D.pit.offset + 58), pad = on(-140, pd), gateI = road.reduce((b, p, i) => (Math.hypot(p[0] - pad[0], p[1] - pad[1]) < Math.hypot(road[b][0] - pad[0], road[b][1] - pad[1]) ? i : b), 0), gate = road[gateI];
+    hold(pad[0], pad[1], 60); hold(...on(-30, pd), 50); hold(...on(-230, pd), 50);
+    { const mid = [(gate[0] + pad[0]) / 2, (gate[1] + pad[1]) / 2], l = Math.hypot(gate[0] - pad[0], gate[1] - pad[1]) || 1, s = d.R(-0.12, 0.12); out.roads.push({ kind: 'service', w: 7, pts: [gate, [r1(mid[0] - (pad[1] - gate[1]) * s), r1(mid[1] + (pad[0] - gate[0]) * s)], pad] }); if (l > 30) for (let k = 1; k < 6; k++) hold(gate[0] + (pad[0] - gate[0]) * k / 6, gate[1] + (pad[1] - gate[1]) * k / 6, 9); }
+    const off = S0.pit * (D.pit.offset + 40); out.roads.push({ kind: 'service', w: 6, pts: [on(D.pit.entry + 130, off), on(-140, off + S0.pit * 6), on(-20, off), on(Math.max(30, D.pit.exit - 90), off)] });
+    // stands: opposite the pits, at the first corner, then where cars brake hardest or are longest in sight
+    const st = (s, len, side) => { const o = on(s, side * (h.E[((Math.round(s / ds) % M) + M) % M] + 22)); if (room(o[0], o[1]) < 14 || clash(o[0], o[1], 24)) return false; out.stands.push({ at: Math.round(s), len: Math.round(len), side: side > 0 ? 'R' : 'L', back: d.I(5) }); hold(o[0], o[1], len / 2 + 8); return true; };
+    const crowd = { sparse: 0, normal: 1, big: 2 }[D.crowd]; st(-70, [110, 180, 260][crowd] * d.R(0.85, 1.2), -S0.pit);
+    const R = lap.corners.map((c, i) => { const p = lap.corners[(i + lap.corners.length - 1) % lap.corners.length], gap = (((c.in - p.out) % 1) + 1) % 1 * L, a = Math.abs(c.th) / D2R; return { c, i, a, v: (gap > 250 ? 1.4 : 0) + (c.R < 34 ? 0.9 : 0) + (a > 110 ? 0.9 : 0) + (i === 0 ? 1.6 : 0) + d.R(0, 1.3) - (a < 25 ? 3 : 0) }; }).sort((a, b) => b.v - a.v);
+    for (let k = 0, n = [2, 4, 6][crowd] + d.I(3); k < R.length && out.stands.length < n + 1; k++) { const c = R[k].c, o = -Math.sign(c.th), s = R[k].a > 60 ? c.apex * L + d.R(-20, 40) : c.out * L + 30; st(s, d.R(50, 95) * [0.7, 1, 1.35][crowd], o); }
+    // car parks: by the gate, along the road, behind the stands
+    const want = [2, 4, 6][crowd] + d.I(2), ang = Math.atan2(A.t[1], A.t[0]) / D2R;
+    for (let t = 0; t < 90 && out.lots.length < want; t++) {
+      const w = d.R(80, 200), hh = d.R(46, 92), r = Math.hypot(w, hh) / 2; let p, a = ang;
+      if (t % 3 < 2) { const g = road[U.clamp(gateI + d.I(7) - 3, 0, road.length - 1)], v = (d.yes(0.55) ? 1 : -1) * (hh / 2 + 10 + d.R(0, 30)); p = [g[0] + A.t[0] * d.R(-80, 80) + A.e.a * v, g[1] + A.t[1] * d.R(-80, 80) + A.e.b * v]; } else { const g = out.stands[d.I(out.stands.length)]; if (!g) continue; const s = g.side === 'R' ? 1 : -1, i = ((Math.round(g.at / ds) % M) + M) % M; p = on(g.at, s * (h.E[i] + 60 + hh / 2)); const u = on(g.at + 20, 0), v = on(g.at - 20, 0); a = Math.atan2(u[1] - v[1], u[0] - v[0]) / D2R; }
+      if (room(p[0], p[1]) < r * 0.8 + 6 || clash(p[0], p[1], r * 0.85) || inLake(p[0], p[1], r)) continue; const ca = Math.cos(a * D2R), sa = Math.sin(a * D2R); if ([[1, 1], [1, -1], [-1, 1], [-1, -1]].some(q => room(p[0] + q[0] * w / 2 * ca - q[1] * hh / 2 * sa, p[1] + q[0] * w / 2 * sa + q[1] * hh / 2 * ca) < 6)) continue;
+      out.lots.push({ at: p.map(r1), w: Math.round(w), h: Math.round(hh), a: Math.round(a) }); hold(p[0], p[1], r * 0.9);
+    }
+    const block = (x, y, w, hh, a, kind2, hgt, r) => { if (room(x, y) < Math.hypot(w, hh) / 2 + 5 || clash(x, y, r || Math.hypot(w, hh) / 2 + 2)) return false; out.blocks.push({ at: [r1(x), r1(y)], w: Math.round(w), h: Math.round(hh), a: Math.round(a), kind: kind2, hgt }); hold(x, y, Math.hypot(w, hh) / 2); return true; };
+    // what was there before the circuit: the village and its street, the farm, the airfield
+    for (const k of P.keep) {
+      const a = Math.atan2(k.s, k.c) / D2R, at = (u, v) => [k.x + u * k.c - v * k.s, k.y + u * k.s + v * k.c];
+      if (k.kind === 'village') { out.roads.push({ kind: 'public', w: 5, pts: [at(-k.rx * 1.05, 4), at(0, -5), at(k.rx * 1.05, 6)].map(p => p.map(r1)) }); if (!out.marks.hamlet && d.yes(0.5)) out.marks.hamlet = { at: at(0, k.ry * 0.5).map(r1), a: Math.round(a) }; for (let u = -k.rx * 0.9; u < k.rx * 0.9; u += d.R(17, 27)) for (const s of [-1, 1]) if (d.yes(0.8)) block(...at(u, s * d.R(12, 17)), d.R(8, 13), d.R(7, 9), a + d.R(-6, 6), 'house', d.R(4.6, 6.6), 6); if (d.yes(0.6)) block(...at(k.rx * 0.2, -k.ry * 0.7), 12, 22, a, 'chapel', 8); }
+      if (k.kind === 'farm') { block(...at(0, 0), d.R(24, 40), d.R(11, 15), a, 'barn', d.R(6, 8)); block(...at(d.R(-6, 6), 24), d.R(18, 28), 11, a + 90, 'barn', 6); block(...at(-34, 12), 12, 9, a, 'house', 5.6); if (d.yes(0.6)) block(...at(26, 14), 6, 6, 0, 'silo', 11); const p = at(0, 34); let g = road[0]; for (const q of road) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(g[0] - p[0], g[1] - p[1])) g = q; if (Math.hypot(g[0] - p[0], g[1] - p[1]) < 420) out.roads.push({ kind: 'service', w: 4, pts: [g, [r1((g[0] + p[0]) / 2 + d.R(-20, 20)), r1((g[1] + p[1]) / 2 + d.R(-20, 20))], p.map(r1)] }); }
+      if (k.kind === 'lake') out.water.push({ kind: 'lake', poly: Array.from({ length: 18 }, (_, i) => { const t = i / 18 * 2 * PI, w = 0.9 + 0.07 * Math.sin(t * 2 + k.x) + 0.05 * Math.sin(t * 3 + k.y); return at(Math.cos(t) * k.rx * w, Math.sin(t) * k.ry * w).map(r1); }) });
+    }
+    if (P.riverEdge >= 0) { const B = edge(P.riverEdge), a = [], b = [], w = d.R(11, 20), wl = d.R(380, 700), f = d.R(0, 6); for (let u = -B.w - 900; u <= B.w + 900; u += 60) { const c = 62 + 24 * Math.sin(u / wl * 6.28 + f) + 9 * Math.sin(u / 170 + f), p = push(B.at(u, c)); a.push(p); b.push([r1(p[0] + B.e.a * w * 2), r1(p[1] + B.e.b * w * 2)]); } out.water.push({ kind: 'river', poly: a.concat(b.reverse()) }); out.rows.push({ pts: a.filter((_, i) => i % 3 === 0), gap: 11, r: 5 }); }
+    if (spec.origin === 'field') {
+      const c = [P.cx, P.cy], l0 = 0.62 * P.size, th = Math.atan2(S0.s, S0.c), run = (p, a, l) => out.runways.push([[r1(p[0] - Math.cos(a) * l), r1(p[1] - Math.sin(a) * l)], [r1(p[0] + Math.cos(a) * l), r1(p[1] + Math.sin(a) * l)]]);
+      run([S0.x + S0.c * (S0.start - S0.back) / 2, S0.y + S0.s * (S0.start - S0.back) / 2], th, (S0.start + S0.back) / 2 + d.R(60, 220)); const a2 = th + d.sg() * d.R(0.8, 1.25); run([c[0] + d.R(-80, 80), c[1] + d.R(-80, 80)], a2, l0 * d.R(0.75, 1)); if (d.yes(0.6)) run([c[0] + d.R(-120, 120), c[1] + d.R(-120, 120)], a2 + d.R(0.7, 1.1), l0 * d.R(0.6, 0.9));
+      for (let t = 0, n = 0; t < 40 && n < 8; t++) { const p = on(d.R(-420, 300), S0.pit * d.R(95, 190)); if (block(p[0], p[1], n ? 14 : 10, n ? 7 : 9, th / D2R + (n % 2) * 90, n === 0 ? 'watch' : n === 6 ? 'windsock' : n === 7 ? 'plane' : n === 5 ? 'pillbox' : 'nissen', n ? 4 : 8, n === 7 ? 24 : 0)) n++; }
+      const g = on(-330, S0.pit * 150); if (room(g[0], g[1]) > 70 && !clash(g[0], g[1], 50)) { out.marks.hangar = { at: g, a: Math.round(th / D2R) }; hold(g[0], g[1], 70); }
+    }
+    if (kind === 'modern') { out.marks.hamlet = 0; for (let n = 0; n < 3; n++) { const p = on(-210 + n * 85, S0.pit * (D.pit.offset + 92 + d.R(0, 12))); block(p[0], p[1], d.R(34, 60), d.R(14, 20), Math.atan2(S0.s, S0.c) / D2R, 'office', d.R(7, 13), 6); } const p = A.at(d.R(-300, 300), 130); block(p[0], p[1], 9, 9, 0, 'water', 22); }
+    // woods: on the steeper ground, round the corners of the site, in the hollows of the lap; longer along the slope
+    const slope = (x, y) => { const a = P.H0(x + 25, y) - P.H0(x - 25, y), b = P.H0(x, y + 25) - P.H0(x, y - 25); return [a / 50 * h.k, b / 50 * h.k]; };
+    const nw = { park: 15, classic: 9, mountain: 22, modern: 3 }[kind], woods = P.keep.filter(k => k.kind === 'wood').map(k => [k.x, k.y, k.rx]);
+    for (let t = 0; t < 260 && out.woods.length < nw; t++) {
+      let x, y, r = d.R(45, 190); if (woods.length) [x, y, r] = woods.pop(); else { const a = d.R(0, 2 * PI), q2 = Math.sqrt(d.r()) * P.size * 0.95; x = P.cx + Math.cos(a) * q2; y = P.cy + Math.sin(a) * q2; const g = slope(x, y), s = Math.hypot(g[0], g[1]); if (!d.yes(U.clamp(0.25 + s * 7, 0.2, 1))) continue; }
+      const f = room(x, y); if (f < 30 || inLake(x, y, 20) || clash(x, y, 25)) continue;
+      const g = slope(x, y), a = Math.atan2(g[0], -g[1]), ca = Math.cos(a), sa = Math.sin(a), n = 9 + d.I(5), poly = []; for (let i = 0; i < n; i++) { const b = i / n * 2 * PI, w = r * d.R(0.68, 1.12), u = Math.cos(b) * w * 1.35, v = Math.sin(b) * w * 0.75; let e = 1; while (e > 0.12 && (room(x + (u * ca - v * sa) * e, y + (u * sa + v * ca) * e) < 9 || clash(x + (u * ca - v * sa) * e, y + (u * sa + v * ca) * e, 7))) e -= 0.08; poly.push([r1(x + (u * ca - v * sa) * e), r1(y + (u * sa + v * ca) * e)]); }
+      out.woods.push({ poly, gap: kind === 'mountain' ? 8 : d.pick({ 8: 2, 10: 1 }) | 0, r: kind === 'modern' ? 4 : Math.round(d.R(4.6, 6.8) * 10) / 10 }); hold(x, y, r * 0.55);
+    }
+    // the farmer's side of the fence, and what is left of his land inside the lap
+    if (kind === 'classic' || kind === 'park') {
+      const F = ['wheat', 'barley', 'green', 'rape', 'plough', 'hay', 'fallow'], b = d.I(7), kinds = [0, 2, 3, 5].map(i => F[(b + i) % 7]), lines = out.roads.map(r => r.pts).concat(out.water.filter(w => w.kind === 'river').map(w => w.poly));
+      P.E.forEach((_, i) => { if (i === P.riverEdge || !d.yes(kind === 'classic' ? 0.85 : 0.5)) return; const B = edge(i), v0 = i === P.roadEdge ? 95 : 48, dp = d.R(260, 460), dw = d.R(0, 120); if (B.w < 120) return; let poly = null;
+        // (no wider than leaves the roads, the river and the neighbour's fields alone)
+        for (let f = 1; f > 0.45 && !poly; f -= 0.13) { const w = (B.w + dw) * f, q2 = [B.at(-w, v0), B.at(w, v0), B.at(w * 1.03, v0 + dp), B.at(-w * 1.03, v0 + dp)], hit = (x, y, m) => { const a = [x - B.m[0], y - B.m[1]], u = a[0] * B.t[0] + a[1] * B.t[1], v = a[0] * B.e.a + a[1] * B.e.b; return Math.abs(u) < w * 1.03 + m && v > v0 - m && v < v0 + dp + m; }; let bad = q2.some(p => room(p[0], p[1]) < 5); for (const r of lines) for (let k = 0; k + 1 < r.length && !bad; k++) for (let t = 0; t < 1; t += 0.2) if (hit(r[k][0] + (r[k + 1][0] - r[k][0]) * t, r[k][1] + (r[k + 1][1] - r[k][1]) * t, 14)) { bad = true; break; } if (!bad) poly = q2; }
+        if (!poly) return; lines.push([poly[0], poly[1], poly[2], poly[3], poly[0], poly[2]], [poly[1], poly[3]]); out.fields.push({ poly: poly.map(p => p.map(r1)), u: d.yes(0.5) ? [d.R(0.3, 0.45), d.R(0.6, 0.75)].map(r1) : [0.5], v: d.yes(0.5) ? [0.5] : [], kinds, hedge: 1 }); });
+      let best = null; for (let t = 0; t < 160; t++) { const x = P.cx + d.R(-0.5, 0.5) * P.size, y = P.cy + d.R(-0.5, 0.5) * P.size, f = room(x, y); if (f > 75 && !clash(x, y, f * 0.6) && !inLake(x, y, f) && (!best || f > best[2])) best = [x, y, f]; }
+      if (best && spec.origin !== 'field') { const a = d.R(0, PI), r = best[2] * 0.88, w = d.R(0.5, 0.9); out.fields.push({ poly: [w, PI - w, PI + w, 2 * PI - w].map(t => [r1(best[0] + Math.cos(a + t) * r), r1(best[1] + Math.sin(a + t) * r)]), kind: d.pick({ hay: 3, green: 2, fallow: 1 }) }); }
+      if (d.yes(0.7)) out.rows.push({ pts: road.slice(2, 2 + Math.floor(road.length * d.R(0.4, 0.7))).map(p => [r1(p[0] + A.e.a * 9), r1(p[1] + A.e.b * 9)]), gap: d.R(10, 15) | 0, r: 5.5 });
+    }
+    // a bridge over a straight, an arch, the blocks painted on the walls at the big stops
+    const G = lap.corners.map((c, i) => { const n = lap.corners[(i + 1) % lap.corners.length]; return [c.out * L, (((n.in - c.out) % 1) + 1) % 1 * L]; }).filter(g => g[1] > 190 && g[0] % L > 250 && g[0] % L + g[1] < L - 420).sort((a, b) => b[1] - a[1]);
+    if (G[0]) out.spans.push({ at: Math.round(G[0][0] + G[0][1] * d.R(0.35, 0.65)), kind: 'foot', ad: d.I(6) }); if (G[1] && spec.era) out.spans.push({ at: Math.round(G[1][0] + G[1][1] * d.R(0.35, 0.65)), kind: d.yes(0.5) ? 'arch' : 'foot', ad: d.I(6) });
+    const col = [['#b8202c', '#e8e6df'], ['#24407e', '#e8e6df'], ['#e3b416', '#1b1c1f'], ['#1f6b43', '#e8e6df']], c0 = d.I(4);
+    if (spec.era || kind === 'modern') for (let k = 0; k < Math.min(R.length, 5); k++) { const c = R[k].c; if (R[k].a > 40) out.paint.push([Math.round(c.in * L - 30), Math.round(c.out * L + 30), c.th > 0 ? 'L' : 'R', col[(c0 + (k > 1 ? 1 : 0)) % 4]]); }
+    out.scatter = { park: d.R(24, 48), classic: d.R(10, 26), mountain: d.R(30, 60), modern: d.R(0, 5) }[kind] | 0; out.rim = r1({ park: d.R(0.3, 0.6), classic: d.R(0.12, 0.32), mountain: d.R(0.55, 0.8), modern: 0 }[kind]); out.belt = Math.round({ park: d.R(0.12, 0.34), classic: d.R(0.03, 0.18), mountain: d.R(0.25, 0.5), modern: 0 }[kind] * 100) / 100;
+    if (kind === 'classic' || !d.yes(0.35)) out.marks.wheel = 0;
+    return out;
+  }
+  // A later change: where the lap flicks one way and back through a slow chicane, the road once ran straight on. What is
+  // left of it is still there, from where it is left to where it is joined again.
+  function oldRoads(d, q, plan) {
+    const { h, lap, spec } = q, L = lap.L, M = h.X.length, ds = h.ds, C = lap.corners, n = C.length, at = s => { const i = ((Math.round(s / ds) % M) + M) % M, j = (i + 2) % M, l = Math.hypot(h.X[j] - h.X[i], h.Y[j] - h.Y[i]); return [h.X[i], h.Y[i], (h.X[j] - h.X[i]) / l, (h.Y[j] - h.Y[i]) / l]; };
+    let made = 0; const lim = spec.era === 0 ? 1 : 2;
+    for (let i = 0; i < n && made < lim; i++) {
+      const a = C[i], b = C[(i + 1) % n], gap = (((b.in - a.out) % 1) + 1) % 1 * L; if (Math.sign(a.th) === Math.sign(b.th) || gap > 70 || Math.min(a.R, b.R) > 55 || Math.abs(a.th) < 0.5 || Math.abs(b.th) < 0.4) continue;
+      const net = a.th + b.th; if (Math.abs(net) > 1.15 || !d.yes(0.6)) continue;
+      const s0 = a.in * L - 25, s1 = b.out * L + 25 + (b.out < a.in ? L : 0), p = at(s0), e = at(s1), l = Math.hypot(e[0] - p[0], e[1] - p[1]); if (l < 60 || l > 420 || s0 < 150 || s1 > L - 420) continue;
+      const pts = []; let far = 0; for (let k = 0; k <= 8; k++) { const t = k / 8, t2 = t * t, t3 = t2 * t, m = l * 0.95, x = (2 * t3 - 3 * t2 + 1) * p[0] + (t3 - 2 * t2 + t) * m * p[2] + (3 * t2 - 2 * t3) * e[0] + (t3 - t2) * m * e[2], y = (2 * t3 - 3 * t2 + 1) * p[1] + (t3 - 2 * t2 + t) * m * p[3] + (3 * t2 - 2 * t3) * e[1] + (t3 - t2) * m * e[3]; let c = 1e9; for (let i = 0; i < M; i += 2) c = Math.min(c, Math.hypot(h.X[i] - x, h.Y[i] - y)); far = Math.max(far, c); pts.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]); }
+      if (far < 12) continue; plan.roads.push({ kind: 'old', w: Math.round(d.R(8.5, 11)), pts }); made++; i++;
+    }
+    return made;
+  }
+
   // ---------- the checks ----------
   // Independent of how the circuit was made; every failure names itself.
   function verify(tr, kind) {
@@ -643,7 +756,7 @@
   function design(kind, seed, k, opt) {
     const A = route(kind, seed, k, opt); if (A.fail) return A;
     const { P, spec, S0, lap: e } = A, K = KIND[kind], CK = F1.CircuitKit, dw = part(seed, k, 'width'), de = part(seed, k, 'edge'), dp = part(seed, k, 'pit');
-    edgeOf(de, e.C, null, spec, kind, S0);
+    edgeOf(de, e.C, null, spec, kind, S0); const dl = part(seed, k, 'site'); nameCorners(dl, e.C, P, spec, kind);
     const D = { style: K.style, seed: seed % 100000 + 101, start: S0.start, v: vertices(e.C) }, lap = CK.centreline(D); if (lap.warn.length) return { fail: 'corner fit', detail: lap.warn[0], A };
     D.pit = pitOf(dp, S0, e.back);
     const era = kind === 'modern' ? 2 : spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
@@ -651,13 +764,14 @@
     D.runs = fr.map(f => [f[0], f[1], f[2] ? 'R' : 'L', f[3], f[4], f[5]]); D.z = h.z; D.w = w.w; D.width = w.base;
     D.land = { spots: spotsOf(P, h, kind), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
     D.crowd = de.pick(kind === 'modern' ? { big: 2, normal: 3 } : { sparse: 2, normal: 3, big: 1 });
-    return { D, A, h, P, spec, S0, lap };
+    const q = { D, A, h, P, spec, S0, lap }; D.plan = siteOf(dl, q, kind); q.changed = kind === 'modern' ? 0 : oldRoads(part(seed, k, 'change'), q, D.plan);
+    return q;
   }
   function attempt(kind, seed, k, opt) {
     const q = design(kind, seed, k, opt); if (q.fail) return { fail: q.fail, detail: q.detail };
-    const K = KIND[kind], dl = part(seed, k, 'site'), look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
+    const K = KIND[kind], look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
     const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(kind, seed, k, opt), look, gen2: { style: kind, seed, cand: k, lv: 10, opt } }), def = tr.def;
-    void dl; def.style2 = kind; delete def.pts; tr.dir = q.S0.dir;
+    def.style2 = kind; delete def.pts; tr.dir = q.S0.dir;
     const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
