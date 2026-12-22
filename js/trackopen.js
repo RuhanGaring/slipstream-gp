@@ -35,7 +35,7 @@
   const part = (seed, k, name) => dice(F1.TrackGen3.stream(seed, k * 16 + 1000 + PARTS.indexOf(name)));
   // A trait dealt to the seeds in turn instead of drawn: seeds side by side get different ones, a run of seeds gets
   // them all in proportion (the additive recurrence of an irrational number, one for each trait).
-  const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+  const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 137, 331, 263, 113, 389, 107, 211];   // (the last seven: the options)
   function deal(seed, place, n) {
     let h = 7; for (const c of place) h = (h * 31 + c.charCodeAt(0)) % 9973;
     return (seed * (Math.sqrt(PRIMES[n]) % 1) + h / 9973 + n * 0.137) % 1;
@@ -497,10 +497,17 @@
   const alike = p => { const s = signature(p); let m = 1e9; for (const k of KNOWN) m = Math.min(m, apartFrom(s, k)); return m; };
 
   // ---------- one candidate ----------
+  // The value of an option: the player's, or the one dealt to the seed. (each option has a step of its own: dealt in
+  // step with each other, a historic circuit was always a short one)
+  function chosen(kind, seed, opt, key) {
+    const n = OPT.findIndex(q => q.key === key), V = OPT[n].values; if (key === 'e' && kind === 'modern') return 2;
+    if (opt && opt[key] != null) return U.clamp(opt[key] | 0, 0, V.length - 1);
+    const W = {}; V.forEach((v, i) => { W[i] = v.weight == null ? 1 : v.weight; }); return dealt(deal(seed, kind, 12 + n), W) | 0;
+  }
   const LEN = [[3500, 4300], [4400, 5300], [5400, 6450]];
   function specOf(seed, k, kind, opt, d) {
-    const O = key => F1.TrackGen3.option(kind, seed, opt, key), K = KIND[kind], D = n => deal(seed, kind, n);
-    const era = kind === 'modern' ? 2 : O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
+    const O = key => chosen(kind, seed, opt, key), K = KIND[kind], D = n => deal(seed, kind, n);
+    const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
     const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)) * [0.95, 1, 1.03][c], spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
     if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
@@ -847,7 +854,7 @@
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
 
-  // What a player may set. (the lead's front door, js/trackgen3.js, deals out whatever is left open)
+  // What a player may set. (what is left open: chosen())
   const V = l => l.map(([id, name, weight]) => ({ id, name, weight }));
   const OPT = [
     { key: 'e', name: 'Era', values: V([['old', 'Historic'], ['mid', 'Nineties'], ['new', 'Modern']]) },
@@ -872,5 +879,5 @@
     F1.TrackGen3.register(kind, Object.assign({ options: o, attempt: (seed, k, opt) => attempt(kind, seed, k, opt) }, NAMES[kind]));
   }
 
-  F1.TrackOpen = { KIND, OPT, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
+  F1.TrackOpen = { KIND, OPT, chosen, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
 })(typeof window !== 'undefined' ? window : globalThis);
