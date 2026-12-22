@@ -941,7 +941,7 @@
   };
   for (const kind in KIND) {
     const o = OPT.map(q => (q.key === 'e' && kind === 'modern' ? Object.assign({}, q, { values: V([['new', 'Modern']]) }) : q)).filter(q => q.values.length > 1);
-    F1.TrackGen3.register(kind, Object.assign({ options: o, attempt: (seed, k, opt) => attempt(kind, seed, k, opt) }, NAMES[kind]));
+    F1.TrackGen3.register(kind, Object.assign({ options: o, attempt: (seed, k, opt) => attempt(kind, seed, k, opt), chosen: (seed, opt, key) => chosen(kind, seed, opt, key) }, NAMES[kind]));
   }
 
   F1.TrackOpen = { KIND, OPT, chosen, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
