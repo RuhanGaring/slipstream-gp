@@ -296,7 +296,7 @@
   // The same trace over the car itself, once per model: every vertex of the bodywork (all its
   // detail levels) gets the share of light reaching it past the rest of the car, over the whole
   // sphere round it weighted by its own facing (the cosine), against the car in full detail. The
-  // result, 0 to 1 per vertex (attribute aSky), dims the sky light and the reflections on the car
+  // result, 0 to 1 per vertex (attribute aSky: the light from sky and ground that reaches it, against none of the car in the way), dims the sky light and the reflections on the car
   // (js/r3-shaders.js): inside the sidepod inlets, under the wings, the floor and the cockpit rim.
   // The wheels are left out: they spin, and a shade baked onto them would turn with them.
   const SPH = 128, SPHD = [];
@@ -305,10 +305,10 @@
     SPHD.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
   }
   const vtxMat = new THREE.ShaderMaterial({
-    uniforms: { tP: { value: null }, tN: { value: null }, tD: { value: null }, uVP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, uDir: { value: new THREE.Vector3() } },
+    uniforms: { tP: { value: null }, tN: { value: null }, tD: { value: null }, uVP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, uDir: { value: new THREE.Vector3() }, uFoot: { value: new THREE.Vector4() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: [
-      'varying vec2 vUv; uniform sampler2D tP; uniform sampler2D tN; uniform sampler2D tD; uniform mat4 uVP; uniform mat4 uV; uniform vec3 uDir;',
+      'varying vec2 vUv; uniform vec4 uFoot; uniform sampler2D tP; uniform sampler2D tN; uniform sampler2D tD; uniform mat4 uVP; uniform mat4 uV; uniform vec3 uDir;',
       'void main(){',
       '  vec4 P = texture2D(tP, vUv); vec3 N = texture2D(tN, vUv).xyz;',
       '  float w = max(dot(N, uDir), 0.0);',
@@ -317,7 +317,11 @@
       '  vec4 c = uVP * vec4(Q, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5; float dQ = -(uV * vec4(Q, 1.0)).z;',
       '  float open = 1.0;',
       '  if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { float s = texture2D(tD, uv).r; if (s > 0.0 && s * 64.0 < dQ - 0.02) open = 0.0; }',
-      '  gl_FragColor = vec4(open * w, w, 0.0, 1.0) * P.w;',
+      // (2026-12-22: a direction that goes down meets the ground, and brings what light the ground has there: half the sky's in
+      // the open, none within the car's own outline, coming back over the 80 cm beyond it. Counted as sky, as it was, it lit
+      // the diffuser, the floor's underside and the ducts by a road that lies in the car's own shadow)
+      '  float g = 1.0, g0 = 1.0; if (uDir.y < 0.0) { vec2 q = P.xz + uDir.xz * (max(P.y, 0.0) / max(-uDir.y, 0.02)); g0 = 0.5; g = 0.5 * smoothstep(0.0, 0.8, length(max(abs(q - uFoot.xy) - uFoot.zw, 0.0))); }',
+      '  gl_FragColor = vec4(open * w * g, w * g0, 0.0, 1.0) * P.w;',
       '}'].join('\n'),
     blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false,
   });
@@ -362,6 +366,10 @@
       }
     }
     const tex = a => { const t = new THREE.DataTexture(a, W, H, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+    // (the car's outline on the ground, a hand inside its furthest points)
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < V; i++) { const x = P[i * 4], z = P[i * 4 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    vtxMat.uniforms.uFoot.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.max(0.5, (x1 - x0) / 2 - 0.12), Math.max(0.4, (z1 - z0) / 2 - 0.08));
     const tP = tex(P), tN = tex(N);
     const acc = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     const out8 = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });

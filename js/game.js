@@ -783,7 +783,10 @@
       if (dirt && c.speed > 8 && Math.random() < dt * (w === c.wheels[0] || w === c.wheels[1] ? 14 : 45)) {
         // (low and pale, trailing behind the wheels, the rear ones most: about 2 m high where it thins out)
         const g = w.surf === SURF.GRAVEL, ch = Math.cos(c.h) * 0.3, sh = Math.sin(c.h) * 0.3;
-        puff(w.wx - ch, w.wy - sh, c.vx * 0.2 + (Math.random() - 0.5) * 2.4, c.vy * 0.2 + (Math.random() - 0.5) * 2.4, 0.45, 1.3 + Math.random() * 0.8, 0.8 + Math.random() * 0.5, g ? '205,198,185' : '132,130,104', g ? 0.62 : 0.24).dirt = true;
+        // (the air out from under the floor carries it along between the rear wheels too: from the wheels alone the tyres stood
+        // in a haze and the shadow between them bare and black, as if laid over the dust)
+        const o = w === c.wheels[2] ? c.wheels[3] : w === c.wheels[3] ? c.wheels[2] : null, m = o && Math.random() < 0.6 ? Math.random() * 0.5 : 0, px = m ? w.wx + (o.wx - w.wx) * m - ch * 3 : w.wx - ch, py = m ? w.wy + (o.wy - w.wy) * m - sh * 3 : w.wy - sh;
+        puff(px, py, c.vx * 0.2 + (Math.random() - 0.5) * 2.4, c.vy * 0.2 + (Math.random() - 0.5) * 2.4, 0.45, 1.3 + Math.random() * 0.8, 0.8 + Math.random() * 0.5, g ? '205,198,185' : '132,130,104', g ? 0.62 : 0.24).dirt = true;
       }
     }
     // damage: a blown or cooking engine smokes, a corner with no wheel drags sparks along the road

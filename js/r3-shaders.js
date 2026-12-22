@@ -66,7 +66,7 @@
     uLiftK: { value: 1 }, uLiftF: { value: 0 }, // (a surface's own light lift, such as the leaves' inside a crown: the sky's share, and the floodlights' where they reach)
     uSunCol: { value: new THREE.Color(1, 1, 1) },
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
-    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
+    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 1 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
     // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
     // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's
@@ -115,7 +115,7 @@
     uHalo: { value: new THREE.Vector2(0, 0.4) },
     uFieldK: { value: 0.7 },
     // the gravel's coarse stones, clumps and raked relief (groundRunWear 'G'): 1 on, 0 the old trap (G.__aliveOff), set per circuit
-    uGravelK: { value: 1 },
+    uGravelK: { value: 1 }, uGrain: { get value() { return grainTex(); } }, uGrainK: { value: 1.6 }, // (js: the stones' specks, a texture made once; their contrast)
     // the lawn's broad patches of 50 to 200 m, drier and lusher (lawnTint): 1 on a generated circuit, 0 on the real ones and under G.__aliveOff
     uLawnMacK: { value: 0 },
     // ceiling on the light the road mirrors (sun and sky together), for a venue whose low sun turned
@@ -557,7 +557,7 @@
       // sits at the car's ground, or at the wheel centre for tyres, hence ao.lift)
       // (plus the car's own shade, traced once per model: aSky, js/r3-carshade.js; 1 where a mesh has none)
       sh.vertexShader = 'varying float vAOh; attribute float aSky; varying float vSky; uniform float uAOLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSky = aSky;\n  vAOh = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y + uAOLift;');
-      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform vec2 uCarAmb; uniform float uCarSpec; uniform float uCarSkyShow;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
+      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform float uCarDeep; uniform vec4 uCarDeepR; uniform vec2 uCarAmb; uniform float uCarSpec; uniform float uCarSkyShow;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
         '#include <aomap_fragment>',
         '  {',
         '    float aoUp = dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
@@ -566,7 +566,11 @@
         '    reflectedLight.indirectDiffuse *= aoG; reflectedLight.indirectSpecular *= aoG;',
         // the car's own shade: the sky light, and the sky's reflection a little more (a reflection
         // comes from one direction, more often a hidden one where the surface is shut in)
-        '    float sk = mix(1.0, clamp(vSky, 0.0, 1.0), uCarSelfK);',
+        // (low down and shut in, the diffuser, the floor's underside, the ducts behind the wheels: the road they face lies in the
+        // car's own shadow, so no light comes back off it and the shade counts in full. With the open road's bounce on them
+        // they stood lighter than the shadow behind and the shadow looked laid over the car)
+        '    float r3Dp = uCarDeep * (1.0 - smoothstep(uCarDeepR.x, uCarDeepR.y, vAOh)) * (1.0 - smoothstep(uCarDeepR.z, uCarDeepR.w, vSky));',
+        '    float sk = mix(1.0, clamp(vSky, 0.0, 1.0), mix(uCarSelfK, 1.0, r3Dp));',
         '    reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= sk * sqrt(sk);',
         // (judge round 3: shaded tyres and the underbody went navy, B/R 1.9 against F1 25's 1.0 to 1.4, and
         // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
@@ -576,9 +580,10 @@
         // sky is shown brighter than that (render3d.js skyShow, F7 skyClear), so what a surface mirrors from above the
         // horizon is brought up to the sky in view. Judge round 5: the car's top surfaces were near black under a bright sky)
         '    float r3Up = smoothstep(0.0, 0.25, inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y), r3Ss = uCarSpec * mix(1.0, uCarSkyShow, r3Up);',
-        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * uCarAmb.y; reflectedLight.indirectSpecular *= r3Ss;',
+        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * mix(uCarAmb.y, min(uCarAmb.y, 1.0), r3Dp); reflectedLight.indirectSpecular *= r3Ss;',
         '#ifdef USE_CLEARCOAT',
-        '    clearcoatSpecularIndirect *= r3Ss;',
+        // (the coat over the carbon down there mirrors the same dark: it took none of the shade)
+        '    clearcoatSpecularIndirect *= r3Ss * mix(1.0, sk * sqrt(sk), r3Dp);',
         '#endif',
         '  }'].join('\n'));
     }
@@ -1266,6 +1271,27 @@
   // the road where a car went in and slowed, curving as the car did. Sealed run-off is patched with
   // asphalt of different ages and carries the black marks of cars that ran wide. Arithmetic noise only
   // (no texture unit: the ground shaders are close to the sixteen).
+  // specks for the gravel: 1024 texels of 7 mm, every mip level fresh noise of the same contrast, softened a little so a
+  // speck is a texel or two wide (sd about 0.2 round 0.5)
+  let _grain = null;
+  function grainTex() {
+    if (_grain) return _grain;
+    let sd = 1234567;
+    const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, mips = [];
+    for (let n = 1024; n >= 1; n >>= 1) {
+      const a = new Float32Array(n * n), d = new Uint8Array(n * n), m = n - 1;
+      for (let i = 0; i < a.length; i++) a[i] = rnd() + rnd() - 1;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const c = a[y * n + x] + 0.35 * (a[y * n + ((x + 1) & m)] + a[y * n + ((x - 1) & m)] + a[((y + 1) & m) * n + x] + a[((y - 1) & m) * n + x]);
+        d[y * n + x] = Math.max(0, Math.min(255, 127.5 + (n < 4 ? 0 : c * 103)));
+      }
+      mips.push({ data: d, width: n, height: n });
+    }
+    const t = _grain = new THREE.DataTexture(mips[0].data, 1024, 1024, THREE.RedFormat, THREE.UnsignedByteType);
+    t.mipmaps = mips; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 16; t.unpackAlignment = 1; t.needsUpdate = true;
+    return t;
+  }
   const GW_NOISE = [
     'float gwH1(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }',
     'float gwH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
@@ -1299,27 +1325,43 @@
     m.userData.patchExtra = sh => {
       sh.vertexShader = 'attribute vec4 gtk; attribute float gtx; varying vec4 vGtk; varying float vGtx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGtk = gtk; vGtx = gtx;');
       const gravel = kind === 'G';
-      sh.fragmentShader = '#define GW_' + kind + '\nvarying vec4 vGtk; varying float vGtx; float gwRough = 0.0; uniform float uGravelK;\n' + GW_NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define GW_' + kind + '\nvarying vec4 vGtk; varying float vGtx; float gwRough = 0.0; uniform float uGravelK; uniform float uGrainK; uniform sampler2D uGrain;\n' + GW_NOISE + '\n' + sh.fragmentShader
         .replace('#include <color_fragment>', ['#include <color_fragment>',
           '  { vec2 gW = vFogWorld.xz; float gS = vGtk.x, gSide = vGtk.y > 0.0 ? 1.0 : 0.0, gE = abs(vGtk.y) - vGtk.z, gEo = vGtk.w - gE;',
           '    float gFw = max(fwidth(gE), 1e-4), gL = dot(diffuseColor.rgb, ' + LUM + ');',
           '    float gM1 = gwN(gW * 0.9), gM2 = gwN(gW * 3.1 + 7.0), gM3 = gwN(gW * 0.16 + 3.0), gM4 = gwN(gW * 0.045 + 11.0);',
           ...(gravel ? [
             // stones in drifts: looser, paler heaps and packed, greyer stretches, at metres and tens of metres
-            '    diffuseColor.rgb *= 0.9 + 0.13 * gM1 + 0.07 * gM2;',
-            '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gL) * vec3(1.04, 1.0, 0.93), 0.3);',
-            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.79), smoothstep(0.45, 0.8, gM3 * 0.65 + gM1 * 0.35));',
-            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.82, 0.75), smoothstep(0.58, 0.82, gwN(gW * 0.33 + 17.0) * 0.7 + gM2 * 0.3) * 0.8);',
-            '    diffuseColor.rgb *= mix(vec3(1.06, 1.04, 1.0), vec3(0.9, 0.89, 0.87), gM4);',
-            // the stones' own speckle carried out to where the photo has blurred to its mean
-            '    { float sk = gwN(gW * 9.0) * 0.4 + gwN(gW * 21.0 + 3.0) * 0.35 + 0.125 + (gwN(gW * 47.0 + 8.0) - 0.5) * 0.25 * (1.0 - smoothstep(0.4, 0.9, length(fwidth(gW)) * 47.0)); float sf = smoothstep(0.02, 0.12, fwidth(gW.x * 21.0)) * (1.0 - smoothstep(1.0, 3.0, fwidth(gW.x * 9.0)));',
-            '      diffuseColor.rgb *= 1.0 + (sk - 0.5) * 0.5 * sf; }',
+            // (2026-12-22, against a photograph of Imola's: up close the gaps between the stones are near black and the stones
+            // pale, sd over mean 0.55; ten metres on 0.28; thirty metres on nearly even, 0.11, with only faint broad drifts. The
+            // bed had it the other way round: soft stones close up, and dark blotches metres across far off)
+            '    { float gPx = length(fwidth(gW)), gc = clamp(gL / max(dot(diffuse, ' + LUM + ') * 0.405, 1e-3), 0.05, 3.0);',
+            '      diffuseColor.rgb *= mix(1.0, 0.99 * pow(gc, 0.2), 1.0 - smoothstep(0.01, 0.05, gPx)); }',
+            '    diffuseColor.rgb *= 0.96 + 0.05 * gM1 + 0.03 * gM2;',
+            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.915, 0.905), smoothstep(0.45, 0.8, gM3 * 0.65 + gM1 * 0.35));',
+            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.89), smoothstep(0.58, 0.82, gwN(gW * 0.33 + 17.0) * 0.7 + gM2 * 0.3) * 0.8);',
+            '    diffuseColor.rgb *= mix(vec3(1.03, 1.02, 1.0), vec3(0.97, 0.965, 0.955), gM4);',
+            // the stones as grain, at every distance (2026-12-22, three photographs of cars in traps: sd over mean 0.35 to 0.4 near
+            // the camera, 0.24 at twenty metres, 0.17 to 0.23 at fifty, each speck one or two pixels wide and nothing larger in
+            // it). The photo holds its stones only close up; from there a texture of specks takes over, each of its mip levels
+            // with specks of its own at full contrast, one or two texels wide (grainTex). The card's own anisotropic filter
+            // picks the level by the pixel's narrow side and averages along its long one, as a lens does, so they stay
+            // round on the picture and fixed to the ground, and thin out by themselves toward the horizon. (Noise drawn at the
+            // pixel's mean size came out as dashes lying across the view, longer the further off.) Read twice, turned and at
+            // another scale, so its 7 m repeat never shows. Stones drawn one to a cell, before both, looked like cobbles
+            '    { float gA = min(length(dFdx(gW)), length(dFdy(gW)));',
+            '      float gn = texture2D(uGrain, gW / 7.17).r + texture2D(uGrain, mat2(0.8, 0.6, -0.6, 0.8) * gW / 5.03 + 0.37).r - 1.0;',
+            '      float ga = uGravelK * uGrainK * smoothstep(0.0015, 0.006, gA);',
+            '      diffuseColor.rgb *= exp(ga * gn - 0.03 * ga * ga); }',
             // raked in lines along the lap (a tractor's harrow), the lines wavering and worn away in places
             '    { float rq = gE / 0.34 + (gwN(vec2(gS * 0.04, gE * 0.1)) - 0.5) * 2.0, rw = max(fwidth(rq), 1e-4);',
             '      float rk = (abs(fract(rq) - 0.5) * 2.0 - 0.5) * (1.0 - smoothstep(0.25, 0.7, rw)) * smoothstep(0.35, 0.65, gwN(vec2(gS * 0.03, gE * 0.05) + 5.0));',
-            '      diffuseColor.rgb *= 1.0 + 0.07 * rk; }',
+            '      diffuseColor.rgb *= 1.0 + 0.07 * rk;',
+            // (and the grader's long passes, broad and sweeping with the corner)
+            '      float rp = gE / 1.9 + (gwN(vec2(gS * 0.018, gE * 0.05) + 9.0) - 0.5) * 3.0, rv = 1.0 - smoothstep(0.2, 0.6, fwidth(rp));',
+            '      diffuseColor.rgb *= 1.0 + 0.055 * (smoothstep(0.0, 0.75, abs(fract(rp) - 0.5) * 2.0) - 0.6) * rv; }',
             // the inner edge: road dust and rubber blown in, greyer and darker over the first metres
-            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.81), (1.0 - smoothstep(0.0, 3.5 + 2.0 * gM1, gE)) * 0.55);',
+            '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.81), (1.0 - smoothstep(0.0, 2.5 + 2.0 * gM1, gE)) * 0.4);',
             // the outer edge: soil washed in from the verge, and weeds rooting in it
             '    { float eo = 1.0 - smoothstep(0.0, 1.0 + 1.4 * gM2, gEo);',
             '      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.68, 0.56), eo * 0.6);',
@@ -1329,22 +1371,6 @@
             '    { vec2 rr = gwRuts(gS, gE, gSide, 0.15 + 0.6 * vGtx, gFw, 0.42, 2.0, 0.45, 0.15);',
             '      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.56, 0.5), rr.x * 0.9) * (1.0 - 0.1 * rr.y);',
             '      gwRough = rr.x; }',
-            // (2026-12-18, alive judges R3: "one flat colour, no stones". The photo's stones are a centimetre
-            // across: from the run-off, ten metres off, they are under a pixel and the trap read as paint.
-            // So stones of their own at 5 cm (one to a cell, each its own tone, the gaps between them in
-            // shade) and clumps of darker and paler stone at 20 to 60 cm, both fading to their mean where a
-            // pixel spans a stone, so it never sparkles. uGravelK 0: the old trap. A relief of its own, turned
-            // into the normal by screen derivatives, was tried and taken out: at a grazing view it turned the
-            // bed's inner metre near black)
-            '    if (uGravelK > 0.0) {',
-            '      vec2 cq = gW / 0.055, ci = floor(cq), cf = fract(cq); float cd = 9.0, ct = 0.5, cPx = length(fwidth(cq)), cK = (1.0 - smoothstep(0.35, 1.1, cPx)) * uGravelK;',
-            '      if (cK > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = vec2(gwH2(ci + o), gwH2(ci + o + 17.3)), r = o + 0.15 + 0.7 * h - cf; float d = dot(r, r); if (d < cd) { cd = d; ct = gwH2(ci + o + 41.7); } }',
-            // (1.15: the stones and their gaps average to the photo's own mean, as the far trap shows it)
-            '      float cTone = (ct < 0.12 ? 0.55 : ct > 0.9 ? 1.32 : 0.82 + 0.32 * ct) * 1.15, cGap = smoothstep(0.22, 0.5, cd);',
-            '      diffuseColor.rgb *= mix(vec3(1.0), (ct < 0.12 ? vec3(0.95, 0.92, 0.9) : ct > 0.75 ? vec3(1.02, 1.0, 0.96) : vec3(1.0)) * cTone * (1.0 - 0.5 * cGap), cK);',
-            '      float cl = gwN(gW * 2.3 + 4.0) * 0.6 + gwN(gW * 5.7 + 9.0) * 0.4, clK = 1.0 - smoothstep(0.25, 0.9, length(fwidth(gW * 5.7)));',
-            '      diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * smoothstep(0.3, 0.7, cl), mix(0.55, 1.0, clK) * uGravelK);',
-            '    }',
           ] : [
             // sealed run-off: laid in sections at different times, a few a shade darker or paler, with straight seams
             '    { float cL = floor(gS / 33.0), hr = gwH1(cL * 7.1 + gSide * 3.0), h2 = gwH1(cL * 2.9 + gSide), h3 = gwH1(cL * 5.7 + 1.0 + gSide);',

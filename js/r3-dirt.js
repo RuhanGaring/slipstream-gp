@@ -110,7 +110,7 @@
   const MAXS = 1200, G9 = 9.81, SA = ['aSA', 'aSV', 'aSB'];
   const ST = { cap: MAXS, k: 1, head: 0, n: 0, d0: -1, d1: -1, whole: false, mesh: null, geo: null, mat: null, t: 0, ray: false };
   const SU = { uStT: { value: 0 }, uStTone: { value: new THREE.Color(0.6, 0.5, 0.4) }, uStPx: { value: 0.001 } };
-  const MUD = { uMudP: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e9, 1e9, 0, 0)) }, uMudN: { value: 0 }, uMudC: { value: new THREE.Color(0.5, 0.42, 0.33) }, uMudT: { value: new THREE.Color(0.085, 0.075, 0.035) } };
+  const MUD = { uMudP: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e9, 1e9, 0, 0)) }, uMudN: { value: 0 }, uMudC: { value: new THREE.Color(0.5, 0.42, 0.33) }, uMudT: { value: new THREE.Color(0.085, 0.075, 0.035) }, uMudK: { value: 1 } };
   // (A: where it leaves the ground from and when; V: its speed and size; B: the height it lands at, its kind
   // (0 stone, 1 blade of grass, 2 clod, 3 crumb of rubber), its tone and its turn)
   const STONE_VS = [
@@ -192,7 +192,7 @@
   const HALF = [0.123, 0.123, 0.165, 0.165]; // (half the width of tread on the road: js/r3-tyre.js, to the crease)
   const stateOf = c => { let s = CARS.get(c); if (!s) CARS.set(c, s = { w: [0, 1, 2, 3].map(() => ({ on: false, fresh: true, kind: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, s: rnd() * 50, a: 0, hw: 0, lv: 0 })), g: 0, t: 0, st: null, d: 1e9, on: 0, cd: 0, c }); return s; };
   const Q = { x: 0, y: 0, z: 0, nx: 0, ny: 0, s: 0, a: 0, hw: 0 };
-  function wheelMark(c, w, k, W, dt, wet) {
+  function wheelMark(c, w, k, W, dt, wet, F) {
     const SF = F1.SURF, sp = c.speed, grass = w.surf === SF.GRASS, grav = w.surf === SF.GRAVEL, off = grass || grav;
     let kind = RUBBER, a = 0;
     const slip = Math.max(w.lock || 0, 0.85 * (w.spin || 0), 0.6 * sm(0.7, 1, w.slide || 0));
@@ -218,9 +218,14 @@
     const l = Math.sqrt(d2), tx = dx / l, ty = dy / l, h = c.h + (k < 2 ? c.steer || 0 : 0);
     // (the footprint across the way it moves: a tyre sliding sideways leaves the length of its contact, not its width)
     const cb = Math.abs(Math.cos(h) * tx + Math.sin(h) * ty);
-    Q.x = w.wx; Q.y = w.wy; Q.nx = -ty; Q.ny = tx; Q.s = W.s + l; Q.a = W.lv; Q.z = groundY(Q.x, Q.y, c.zRoad || 0) + LIFT;
+    const lift = LIFT - (grav ? 0.035 : w.surf === SF.TARMAC ? 0.02 : 0); // (the run-off is drawn that much under the road's level)
+    Q.x = w.wx; Q.y = w.wy; Q.nx = -ty; Q.ny = tx; Q.s = W.s + l; Q.a = W.lv;
+    // (a rear tyre sliding along the front one's fresh mark finds the rubber already down: rubber on rubber is no
+    // darker, and the two marks multiply. Beside it, in a slide, it draws its own)
+    if (F && F.on && !base && !F.kind) Q.a *= 1 - 0.9 * Math.min(1, F.lv / Math.max(W.lv, 0.05)) * (1 - sm(0.08, 0.3, Math.abs((c.wheels[k - 2].wx - w.wx) * ty - (c.wheels[k - 2].wy - w.wy) * tx)));
+    Q.z = groundY(Q.x, Q.y, c.zRoad || 0) + lift;
     Q.hw = (HALF[k] * cb + 0.07 * Math.sqrt(Math.max(0, 1 - cb * cb))) * (grav ? 1.65 : grass ? 1.05 : 1);
-    if (W.fresh) { W.nx = Q.nx; W.ny = Q.ny; W.hw = Q.hw; W.a = off ? W.lv : 0; W.z = groundY(W.x, W.y, c.zRoad || 0) + LIFT; W.fresh = false; }
+    if (W.fresh) { W.nx = Q.nx; W.ny = Q.ny; W.hw = Q.hw; W.a = off ? W.lv : 0; W.z = groundY(W.x, W.y, c.zRoad || 0) + lift; W.fresh = false; }
     quad(W, Q, kind);
     W.x = Q.x; W.y = Q.y; W.z = Q.z; W.nx = Q.nx; W.ny = Q.ny; W.s = Q.s > 400 ? Q.s - 400 : Q.s; W.a = Q.a; W.hw = Q.hw;
     return slip;
@@ -255,7 +260,7 @@
     let g = 0, t = 0;
     for (let k = 0; k < c.wheels.length && k < 4; k++) {
       const w = c.wheels[k]; if (c.dm && c.dm.wheelOff && c.dm.wheelOff[k]) { S.w[k].on = false; continue; }
-      const slip = wheelMark(c, w, k, S.w[k], dt, wet);
+      const slip = wheelMark(c, w, k, S.w[k], dt, wet, k > 1 ? S.w[k - 2] : null);
       if (d < 160) wheelThrow(c, w, k, dt, slip, q, wet);
       if (w.surf === SF.GRAVEL) g += 0.25 * (1 + slip); else if (w.surf === SF.GRASS) t += 0.25 * (0.35 + 0.65 * wet + 0.6 * slip);
     }
@@ -387,13 +392,14 @@
     '    float my = vMudP.y, mz = abs(vMudP.z), fx = (vMudP.x - 0.75) / 0.75, hi = 1.0 - smoothstep(0.1, 0.9, my), fr = exp(-fx * fx) * smoothstep(0.25, 0.7, mz), rr = 1.0 - smoothstep(-2.5, -1.7, vMudP.x);',
     '    float up = smoothstep(0.35, 0.95, abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y));',
     '    float n = mudN(vMudP * 9.0) * 0.5 + mudN(vMudP * 31.0) * 0.3 + mudN(vMudP * 95.0) * 0.2, wh = clamp(0.16 + 0.74 * hi + 0.45 * fr * (1.0 - smoothstep(0.4, 0.95, my)) + 0.5 * rr + 0.2 * up * hi, 0.0, 1.0);',
-    // a thin even film, and spatter in patches where most of it lands
-    '    float gv = vMud.x * wh, tf = vMud.y * wh; float kg = gv * (0.6 + 0.38 * smoothstep(0.62 - 0.45 * gv, 0.8, n)), kt = 0.85 * smoothstep(0.74 - 0.4 * tf, 0.84 - 0.3 * tf, n) * smoothstep(0.02, 0.2, tf);',
+    // a thin even film the paint and the carbon still show through, and spatter in patches where most of it lands (as a near
+    // solid coat it turned the black diffuser and its fences stone-coloured, and they stood out pale under the car)
+    '    float gv = vMud.x * wh, tf = vMud.y * wh; float kg = uMudK * gv * (0.26 + 0.5 * smoothstep(0.62 - 0.35 * gv, 0.8, n)), kt = uMudK * 0.85 * smoothstep(0.74 - 0.4 * tf, 0.84 - 0.3 * tf, n) * smoothstep(0.02, 0.2, tf);',
     '    diffuseColor.rgb = mix(mix(diffuseColor.rgb, uMudC, kg), uMudT, kt); mudK = max(kg, kt); }'].join('\n');
   function bodyDust(sh) {
     Object.assign(sh.uniforms, MUD);
     sh.vertexShader = 'uniform vec4 uMudP[4]; uniform int uMudN; varying vec2 vMud; varying vec3 vMudP;\n' + sh.vertexShader.replace('#include <begin_vertex>', BODY_VS);
-    sh.fragmentShader = ['varying vec2 vMud; varying vec3 vMudP; uniform vec3 uMudC; uniform vec3 uMudT;',
+    sh.fragmentShader = ['varying vec2 vMud; varying vec3 vMudP; uniform vec3 uMudC; uniform vec3 uMudT; uniform float uMudK;',
       'float mudH(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }',
       'float mudN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(mudH(i), mudH(i + vec3(1, 0, 0)), f.x), mix(mudH(i + vec3(0, 1, 0)), mudH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(mudH(i + vec3(0, 0, 1)), mudH(i + vec3(1, 0, 1)), f.x), mix(mudH(i + vec3(0, 1, 1)), mudH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }',
     ].join('\n') + '\n' + sh.fragmentShader

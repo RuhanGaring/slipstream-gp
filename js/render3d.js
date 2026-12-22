@@ -267,20 +267,32 @@
     if (old) old.dispose();
   }
 
+  // (across: two points, or as many as it takes to stay within a centimetre of the ground the cars drive on. Past the
+  // kerbs a banked road eases to level over 12 m, a curve (Tracks.crossZ), and a run-off drawn straight across it lay up
+  // to 17 cm under the cars in the middle, or over their tyres on the low side: they floated in the gravel)
   function ribbon(acc, tr, i0, i1, fa, fb, y, uvs, c) {
     const N = tr.N;
-    let prev = -1;
+    let prev = -1, n = 1;
+    if (!tr.survey) for (let i = i0; i <= i1; i++) {
+      const k = mod(i, N), da = fa(k), db = fb(k), E = tr.hwA[k] + tr.kerbW; if (isNaN(da) || isNaN(db)) continue;
+      if (Math.max(Math.abs(da), Math.abs(db)) > E + 1) n = Math.max(n, Math.ceil(Math.abs(db - da) * Math.sqrt(Math.abs(tr.bank[k]) / 0.8)));
+    }
+    n = Math.min(n, 12);
     for (let i = i0; i <= i1; i++) {
       const k = mod(i, N);
       const da = fa(k), db = fb(k);
       if (isNaN(da) || isNaN(db)) { prev = -1; continue; }
-      const ax = tr.x[k] + tr.nx[k] * da, az = tr.y[k] + tr.ny[k] * da;
-      const bx = tr.x[k] + tr.nx[k] * db, bz = tr.y[k] + tr.ny[k] * db;
-      const a = acc.v(ax, y + Tracks.surfZ(tr, k, da), az, 0, 1, 0, ax / uvs, az / uvs, c);
-      acc.v(bx, y + Tracks.surfZ(tr, k, db), bz, 0, 1, 0, bx / uvs, bz / uvs, c);
-      // (the run-off's track coordinates, for its wear shader: F1.R3S.wear.ground)
-      if (acc.tk) { const h = tr.hwA[k], s = i * tr.ds, o = Math.max(Math.abs(da), Math.abs(db)) - h, x = acc.tkX ? acc.tkX(k, da + db) : 0; acc.tk.push(s, da, h, o, s, db, h, o); acc.tx.push(x, x); }
-      if (prev >= 0) { acc.t(prev, prev + 1, a); acc.t(prev + 1, a + 1, a); }
+      let a = -1;
+      const tk = acc.tk ? [i * tr.ds, tr.hwA[k], Math.max(Math.abs(da), Math.abs(db)) - tr.hwA[k], acc.tkX ? acc.tkX(k, da + db) : 0] : null;
+      for (let q = 0; q <= n; q++) {
+        const d = q === n ? db : da + (db - da) * q / n, x = tr.x[k] + tr.nx[k] * d, z = tr.y[k] + tr.ny[k] * d;
+        // (between its edges it passes under the kerb, not over it)
+        const v = acc.v(x, y + (q && q < n ? tr.z[k] + Tracks.crossZ(tr, k, d) : Tracks.surfZ(tr, k, d)), z, 0, 1, 0, x / uvs, z / uvs, c);
+        if (!q) a = v;
+        // (the run-off's track coordinates, for its wear shader: F1.R3S.wear.ground)
+        if (tk) { acc.tk.push(tk[0], d, tk[1], tk[2]); acc.tx.push(tk[3]); }
+      }
+      if (prev >= 0) for (let q = 0; q < n; q++) { acc.t(prev + q, prev + q + 1, a + q); acc.t(prev + q + 1, a + q + 1, a + q); }
       prev = a;
     }
   }
@@ -2884,12 +2896,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the desert. Their stone a shade darker and greyer than the ground round it, as a washed river
     // gravel is beside turf or sand: the desert's a cool grey-brown under the warm sand. The real
     // circuits keep theirs, and G.__aliveOff the old table)
-    const GT2 = { kestrel: '#b4aea6', hakone: '#aeaaa3', sierra: '#c3b7a6', varenna: '#c6c0b6', rimal: '#9c958c', lonestar: '#c4b6a0', bahia: '#bdae9c' };
+    // (2026-12-22: measured on a photograph of Imola's trap: the bed is about four times as bright as the road beside it, a pale
+    // beige, albedo near 0.36, 0.30, 0.22; these had it at half that. The chroma is held back by what the picture adds)
+    const GT2 = { kestrel: '#f4eeee', hakone: '#edeaee', sierra: '#fbf2ef', varenna: '#fffaf9', rimal: '#e2dfe3', lonestar: '#f7edea', bahia: '#f5ecec' };
     const gen = !G.__aliveOff && !tr.def.real;
     F1.R3S.U.uGravelK.value = G.__aliveOff ? 0 : 1;
     if (M.gravel.color && M.gravel.map) { M.gravel.color.set((gen && GT2[tr.def.look]) || GT[tr.def.look] || GT[tr.def.id] || '#d8cdc2'); M.gravel.userData.col0 = M.gravel.color.clone(); } // (col0: the night dimming's base, kept once and put back at each race's start: it held the first circuit's stone)
     // (the stones spilt over the trap's edges, spillTex, darkened with it)
-    { const g2 = gen && GT2[tr.def.look] ? col(GT2[tr.def.look]) : null, g1 = col(GT[tr.def.look] || '#d8cdc2'); M.gravel.userData.spillK = g2 ? g2.setRGB(g2.r / g1.r, g2.g / g1.g, g2.b / g1.b) : null; }
+    // (0.424, 0.403, 0.348: the photo's mean; 0.597, 0.503, 0.402: the spilt stones')
+    { const g2 = gen && GT2[tr.def.look] ? col(GT2[tr.def.look]) : null; M.gravel.userData.spillK = g2 ? g2.setRGB(g2.r * 0.424 / 0.597, g2.g * 0.403 / 0.503, g2.b * 0.348 / 0.402) : null; }
     if (M.spill) { M.spill.color.setRGB(1, 1, 1); if (M.gravel.userData.spillK) M.spill.color.copy(M.gravel.userData.spillK); }
     // (and the stones a car throws, the dust on it: the mean of spillTex's stones, the same tint)
     { const t = new THREE.Color().setRGB(0.597, 0.503, 0.402); if (M.gravel.userData.spillK) t.multiply(M.gravel.userData.spillK); F1.R3Dirt.look(tr, t); }
@@ -3506,7 +3521,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (a town's own streets are drawn 2 cm under the lap's surface, out to the kerbs: the run-off
       // ribbons lay in that same plane, and Mont-Aurele's roadsides flickered between the two. In a
       // town they go under the street, which is what shows there; where no street is, they still do)
-      const townSink = W2.town ? 0.025 : 0;
+      const townSink = W2.town ? 0.055 : 0; // (the streets' own mesh lies 2 cm under the lap and, below it, 5 cm: at 0.025 the run-off lay in the lower one's plane)
       // (a town's lap has a pavement either side; only its pit lane keeps the circuit's surfaces: inPit)
       for (const side of [0, 1]) {
         const sg = side ? 1 : -1;
@@ -11154,12 +11169,16 @@ void main() {
       const gy = ru ? ru.z : has ? Tracks.surfS(tr, c.loc.s, c.loc.d) : tr ? Tracks.groundAt(tr, c.x, c.y) : 0;
       let pr = 0, rr = 0;
       if (has) {
-        const i = c.loc.i, psi = c.h - (ru ? Math.atan2(ru.ty, ru.tx) : Math.atan2(tr.ty[i], tr.tx[i])), dz = ru ? ru.dz : tr.dz[i], bk = ru ? ru.bank : tr.bank[i];
+        const i = c.loc.i, psi = c.h - (ru ? Math.atan2(ru.ty, ru.tx) : Math.atan2(tr.ty[i], tr.tx[i])), dz = ru ? ru.dz : tr.dz[i], bk0 = ru ? ru.bank : tr.bank[i], dO = Math.abs(ru ? ru.d : c.loc.d) - tr.hwA[i] - tr.kerbW,
+          bk = dO > 0 && !tr.survey ? bk0 * Math.max(0, 1 - dO / 12) : bk0; // (past the kerbs the banking eases to level over 12 m, Tracks.crossZ)
         pr = Math.atan(dz * Math.cos(psi) + bk * Math.sin(psi));
         rr = -Math.atan(-dz * Math.sin(psi) + bk * Math.cos(psi));
       }
-      ud.gy = gy;
-      o.position.set(c.x, gy, c.y);
+      // (off the road: the run-off is drawn 2 cm and the gravel 3.5 cm under the road's level, and the car comes down to it,
+      // eased over about a fifth of a second; in the gravel 3 cm further, the tyres bedded in the stones as in the photographs)
+      { let q = 0; if (c.wheels) for (const w of c.wheels) q += w.surf === F1.SURF.GRAVEL ? 0.016 : w.surf === F1.SURF.TARMAC ? 0.005 : 0; const k = ud.sinkY == null || dt > 0.5 ? 1 : Math.min(1, dt * 6); ud.sinkY = (ud.sinkY || 0) + (q - (ud.sinkY || 0)) * k; }
+      ud.gy = gy - ud.sinkY;
+      o.position.set(c.x, ud.gy, c.y);
       // (round a pit stop the car is drawn easing into its place and away, js/r3-pitcrew.js settle)
       const sO = F1.R3Crew ? F1.R3Crew.settle(c, dt) : null;
       if (sO) { o.position.x += sO[0]; o.position.z += sO[1]; }
@@ -11379,7 +11398,7 @@ void main() {
         sm.position.setXYZ(ns, p.x, (p.z || 0) + (dirt ? 0.1 + r * 0.38 + f * 0.2 : 0.25 + r * 0.45 + f * (p.up || 1.4)), p.y);
         sm.size.setX(ns, r * (dirt ? 1.2 : 1.5));
         const rgb = p.rgb || (p.rgb = p.col.split(',').map(Number)), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
-        sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 : wet ? 0.8 : 0.55));
+        sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 * U.smooth(Math.min(1, p.t / 0.16)) : wet ? 0.8 : 0.55)); // (dust thickens as it is left behind: thick from the first it veiled the tyre's foot, which is darkest, and paled it)
         ns++;
       } else if (p.kind === 1 && nk < 600) {
         sp.position.setXYZ(nk, p.x, (p.z || 0) + 0.12 + f * 0.3, p.y);

@@ -1385,6 +1385,21 @@
       for (const p of W.parts) if (p.G.index.count >= 150) add(p, wi);
       for (const p of W.hub) add(p, 4 + wi);
     });
+    // (a tyre casts from its far side only, so its own lit side stays clean; but the ground right at the contact, lifted by the
+    // shadow's bias, then lay above that far side and a line of sun ran along the tyre's foot. A drum 3 cm inside each tyre,
+    // seen by the shadow alone, closes it)
+    {
+      let c = [...sh.values()].find(q => (q.shadowSide != null ? q.shadowSide : q.side) === THREE.DoubleSide);
+      if (!c) sh.set('core', c = { side: THREE.DoubleSide, shadowSide: null, pos: [], wb: [], idx: [] });
+      WHL_KEYS.forEach((key, wi) => {
+        const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        for (const p of L.wheels[key].parts) if (MD.mats[p.m] && MD.mats[p.m].userData.tyMask) { const P = p.G.attributes.position; for (let i = 0; i < P.count; i++) for (let a = 0; a < 3; a++) { const q = P.getComponent(i, a); if (q < lo[a]) lo[a] = q; if (q > hi[a]) hi[a] = q; } }
+        if (hi[0] < lo[0]) return;
+        const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2, R = (hi[1] - lo[1]) / 2 - 0.03, z0 = lo[2] + 0.03, z1 = hi[2] - 0.03, n = 28, b0 = c.wb.length;
+        for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R; c.pos.push(x, y, z0, x, y, z1); c.wb.push(wi, wi); }
+        for (let i = 0; i < n; i++) { const p = b0 + i * 2, q = b0 + (i + 1) % n * 2; c.idx.push(p, q, p + 1, q, q + 1, p + 1); if (i > 1) c.idx.push(b0, p - 2, p, b0 + 1, p + 1, p - 1); }
+      });
+    }
     let r = 0;
     for (const key of WHL_KEYS) r = Math.max(r, v.fromArray(L.wheels[key].c).distanceTo(ctr) + 0.75); // (a wheel's own reach, its steer and its travel)
     const geo = (b, full) => {
