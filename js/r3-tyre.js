@@ -565,22 +565,25 @@
         '      tyHt += (mk * (0.35 + 0.65 * smoothstep(0.0, 0.5, mc)) * (0.6 + 0.8 * m.g) * 0.0007 + ms * 0.0003) * mf; }',
         '#endif',
         '  }',
-        // Dirt off the grass and the gravel (js/car.js w.dirt, its share of turf and how wet it was): a pale film of dust;
-        // turf as a green brown smear with blades stuck in it; in the wet dark clods of mud. It leaves in patches
+        // Dirt off the grass and the gravel (js/car.js w.dirt, its share of turf and how wet it was): the rubber shows through
+        // all of it. A thin pale film of dust; off the grass, smears of soil and crushed juice drawn out the way the
+        // tyre rolls, with torn blades caught in clumps, dull green to straw; in the wet, clods of dark mud
         '  float tyDi = dot(uTyDi, tySel), tyDk = 0.0, tyMd = 0.0; vec3 tyDc = uTyDustC; if (tyDi > 0.004) {',
         '    float dt = dot(uTyDt, tySel), dw = dot(uTyDw, tySel), n = 0.5, bl = 0.0;',
+        '    vec3 soil = mix(vec3(0.025, 0.0215, 0.0145), vec3(0.0165, 0.0128, 0.0092), dw), bc = soil;',
         '#ifdef R3_LITE',
-        '    tyDk = tyDi * mix(0.62, 0.7, dt); tyMd = dt; tyDc = mix(tyDc, mix(vec3(0.03, 0.029, 0.021), vec3(0.019, 0.015, 0.011), dw), dt);',
+        '    tyDk = tyDi * mix(0.34, 0.3, dt); tyMd = dt; tyDc = mix(tyDc, soil, dt);',
         '#else',
-        '    if (tySlow) { n = tyC(tyCs, 38.0, vTyP.z * 26.0 + 51.0) * 0.45 + tyC(tyCs, 125.0, vTyP.z * 80.0 + 53.0) * 0.35 + tyC(tyCs, 460.0, vTyP.z * 210.0 + 57.0) * 0.2; n = clamp(0.5 + (n - 0.5) * 1.7, 0.0, 1.0); n = mix(0.5, n, tyB(60.0)); }',
-        '    float gv = tyDi * (1.0 - dt), tf = tyDi * dt, soft = 0.17 + 0.2 * (1.0 - tyB(60.0));',
-        '    float kg = gv * (0.3 + 0.62 * smoothstep(0.7 - 0.75 * gv, 1.0 - 0.5 * gv, n)), th = 0.86 - 0.62 * tf, kt = smoothstep(0.0, 0.12, tf) * smoothstep(th - soft, th + soft, n) * mix(0.7, 0.93, dw);',
-        '    if (tf > 0.02 && tySlow && tyFp < 0.004) { for (int i = 0; i < 2; i++) { vec2 q = vec2(atan(tyCs.y, tyCs.x) * tyRho, vTyP.z) * 42.0 + float(i) * vec2(7.31, 3.77), c = floor(q), f = fract(q) - 0.5; float h1 = tyH(vec3(c, 1.3 + float(i))), h2 = tyH(vec3(c, 5.9)), an = h2 * 6.2831853;',
-        '      vec2 d = vec2(cos(an), sin(an)), p = f - (vec2(h1, fract(h1 * 17.0)) - 0.5) * 0.3; float al = dot(p, d), ac = p.x * d.y - p.y * d.x + al * al * 0.35, px = tyFp * 42.0;',
-        '      bl = max(bl, step(1.0 - 0.3 * tf, h1) * (1.0 - smoothstep(0.035, 0.035 + px, abs(ac))) * (1.0 - smoothstep(0.26, 0.32, abs(al))) * min(1.0, 0.07 / px)); } bl *= tyB(200.0); }',
-        '    vec3 tc = mix(vec3(0.03, 0.029, 0.021), vec3(0.018, 0.0145, 0.011), dw) * (0.6 + 0.8 * n); tc = mix(tc, mix(vec3(0.03, 0.038, 0.017), vec3(0.018, 0.024, 0.011), dw) * (0.7 + 0.6 * n), bl);',
-        '    float ka = max(kt, bl); tyDk = 1.0 - (1.0 - kg) * (1.0 - ka); tyDc = mix(tyDc * (0.85 + 0.3 * n), tc, ka / max(tyDk, 1e-3)); tyMd = ka;',
-        '    tyHt = tyHt * (1.0 - 0.7 * tyDk) + (kt * (0.4 + 0.6 * n) * mix(0.0003, 0.0011, dw) + bl * 0.0003) * (1.0 - smoothstep(0.002, 0.008, tyFp)) * tyB(110.0);',
+        '    float gv = tyDi * (1.0 - dt), tf = tyDi * dt;',
+        '    if (tySlow) { float fs = 1.0 - smoothstep(0.0015, 0.005, tyFp), sm = tyC(tyCs, 16.0, vTyP.z * 95.0 + 51.0) * 0.5 + mix(0.5, tyC(tyCs, 60.0, vTyP.z * 290.0 + 53.0), fs) * 0.32 + mix(0.5, tyC(tyCs, 300.0, vTyP.z * 260.0 + 57.0), fs) * 0.18;',
+        '      n = sm; if (dt * dw > 0.01) n = mix(sm, tyC(tyCs, 90.0, vTyP.z * 50.0 + 61.0) * 0.6 + tyC(tyCs, 330.0, vTyP.z * 170.0 + 67.0) * 0.4, dw * 0.75); n = mix(0.5, clamp(0.5 + (n - 0.5) * 1.6, 0.0, 1.0), tyB(60.0)); }',
+        '    float kg = gv * (0.14 + 0.42 * smoothstep(0.25, 0.85, n)), th = 0.98 - 0.42 * tf, sf = 0.13 + 0.2 * (1.0 - tyB(60.0)), kt = smoothstep(0.0, 0.12, tf) * smoothstep(th - sf, th + sf, n) * mix(0.72, 0.9, dw);',
+        '    if (tf > 0.02 && tySlow && tyFp < 0.004) { vec2 q0 = vec2(atan(tyCs.y, tyCs.x) * tyRho, vTyP.z); float cl = smoothstep(0.5, 0.68, tyN(vec3(q0 * vec2(11.0, 15.0), 9.0)) + 0.16 * (tf - 1.0));',
+        '      if (cl > 0.0) { for (int i = 0; i < 2; i++) { vec2 q = q0 * vec2(26.0, 52.0) + float(i) * vec2(7.31, 3.77), c = floor(q), f = (fract(q) - 0.5) * vec2(2.0, 1.0); float h1 = tyH(vec3(c, 1.3 + float(i))), h2 = tyH(vec3(c, 5.9)), h3 = fract(h1 * 17.0), an = (h2 - 0.5) * (h3 > 0.75 ? 2.6 : 0.9);',
+        '        vec2 d = vec2(cos(an), sin(an)), p = f - (vec2(h3, fract(h2 * 13.0)) - 0.5) * 0.3; float al = dot(p, d), ln = 0.2 + 0.5 * h3 * abs(d.x), ac = p.x * d.y - p.y * d.x + al * al * (h2 - 0.5) * 0.9, px = tyFp * 52.0, wd = 0.06 * (1.0 - 0.7 * smoothstep(0.0, ln, abs(al)));',
+        '        float b1 = cl * step(0.5, h1) * (1.0 - smoothstep(wd, wd + px, abs(ac))) * (1.0 - smoothstep(ln - 0.05, ln, abs(al))) * min(1.0, 0.12 / px); if (b1 > bl) { bl = b1; bc = mix(mix(vec3(0.019, 0.025, 0.0115), vec3(0.037, 0.032, 0.02), h2 * h2), vec3(0.015, 0.018, 0.0095), dw); } } bl *= tyB(200.0); } }',
+        '    float ka = max(kt, bl * 0.85); tyDk = 1.0 - (1.0 - kg) * (1.0 - ka); tyDc = mix(tyDc * (0.85 + 0.3 * n), mix(soil * (0.7 + 0.6 * n), bc, bl), ka / max(tyDk, 1e-3)); tyMd = ka;',
+        '    tyHt = tyHt * (1.0 - 0.5 * tyDk) + (kt * n * mix(0.00015, 0.0012, dw) + bl * 0.0003) * (1.0 - smoothstep(0.002, 0.008, tyFp)) * tyB(110.0);',
         '#endif',
         '  }',
         // the mould's centre seam: a fine raised ridge round the middle of the tread, there while the tyre
