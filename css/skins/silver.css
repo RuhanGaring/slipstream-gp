@@ -8,7 +8,7 @@
 
 /* 1rem is ten units; a unit is a pixel at 1920 x 1080, and everything is drawn in units */
 html[data-ui="silver"] { font-size: calc(10 * clamp(.76px, min(100vw / 1920, 100vh / 1080), 1.7px)); }
-html[data-ui="silver"]:has(body.compact) { font-size: 8.6px; }
+html[data-ui="silver"].sv-small { font-size: 8.6px; }
 :root {
   --ground: #e2e7eb; --panel: #eef1f3; --panel-2: #dfe4e8; --ink: #15181c; --ink-2: #414951; --ink-3: #4b545d; --line: rgba(21, 24, 28, .26);
   --slab: #23272d; --slab-2: #333940; --slab-ink: #fff; --slab-2nd: #b6bfc7;
@@ -421,7 +421,7 @@ body:not(.compact) #scr-ttend .winner img { right: 7rem; width: 98rem; bottom: 2
 /* bottom left: the circuit, and for the first seconds the keys */
 .hd-map { left: 4.8rem; bottom: 4.8rem; width: 23.2rem; height: 23.2rem; }
 .hd-hints { right: 4.8rem; top: 31rem; display: none; gap: .4rem; padding: 1rem 1.8rem; background: var(--g); } .hd-hints .key { height: 2.6rem; min-width: 2.6rem; font-size: 1.7rem; } .hd-hints.on { display: grid; } .hd-hints > div { display: grid; grid-template-columns: 12.4rem auto; align-items: center; gap: 1.4rem; font: 500 1.8rem/1 var(--num); white-space: nowrap; } .hd-hints .key { justify-self: end; }
-.hd-hints:has(~ .hd-pit.on) { display: none; }
+.sv-pit .hd-hints { display: none; }
 .tt .hd-tower, .tt .hd-head .of { display: none; } .tt .hd-head .pos { display: none; } .tt .hd-head { width: 16rem; } .tt .hd-head .lap { margin-left: 0; }
 /* bottom right: the car */
 .hd-br { right: 4.8rem; bottom: 4.8rem; display: flex; flex-direction: column; align-items: flex-end; gap: .8rem; }
@@ -600,7 +600,7 @@ body.compact .hd-tc { top: calc(max(10px, var(--safe-t)) + 52px); } body.compact
 body.compact .ms { height: 3.4rem; } body.compact .ms b { padding: 0 1.8rem; font-size: 1.7rem; } body.compact .ms span { padding: 0 2rem 0 .2rem; font-size: 1.5rem; } body.compact .ms.green b, body.compact .ms.purple b, body.compact .ms.blue b, body.compact .ms.yellow b, body.compact .ms.red b { padding-right: 2.6rem; margin-right: .4rem; clip-path: polygon(0 0, 100% 0, calc(100% - 3.4rem * var(--t)) 100%, 0 100%); }
 body.compact .hd-big { top: 34%; } body.compact .hd-big b { padding: .9rem 4.4rem; font-size: 4.8rem; clip-path: polygon(calc(6.6rem * var(--t)) 0, 100% 0, calc(100% - 6.6rem * var(--t)) 100%, 0 100%); }
 body.compact .hd-hints { display: none; }
-body.compact .hd-br { left: auto; right: calc(min(17vw, 140px) * 2 + 44px + var(--safe-r)); bottom: max(1rem, var(--safe-b)); display: grid; grid-template-columns: auto auto; align-items: end; justify-items: end; gap: .5rem; } body.compact:not(.mobile) .hd-br { right: 1rem; } body.compact .hd-tells { grid-column: 1 / -1; } body.compact .hd-tells span { height: 2.8rem; padding: 0 1.3rem; font-size: 1.45rem; clip-path: none; } body.compact .hd-br:has(~ .hd-pit.on) .hd-tells { display: none; }
+body.compact .hd-br { left: auto; right: calc(min(17vw, 140px) * 2 + 44px + var(--safe-r)); bottom: max(1rem, var(--safe-b)); display: grid; grid-template-columns: auto auto; align-items: end; justify-items: end; gap: .5rem; } body.compact:not(.mobile) .hd-br { right: 1rem; } body.compact .hd-tells { grid-column: 1 / -1; } body.compact .hd-tells span { height: 2.8rem; padding: 0 1.3rem; font-size: 1.45rem; clip-path: none; } body.compact .sv-pit .hd-tells { display: none; }
 body.compact .hd-dash { width: 25rem; height: 7.4rem; } body.compact .hd-dash::before { left: 3.7rem; top: .4rem; bottom: .4rem; clip-path: polygon(0 0, 100% 0, calc(100% - 6.6rem * var(--t)) 100%, 0 100%); } body.compact .hd-gear { width: 7.4rem; height: 7.4rem; } body.compact .hd-gear canvas { inset: .3rem; width: 6.8rem; height: 6.8rem; } body.compact .hd-gear b { font-size: 3.8rem; } body.compact .hd-rev { left: 8.2rem; right: 1.4rem; top: 1rem; height: .6rem; gap: .25rem; } body.compact .hd-spd { left: 7.8rem; top: 2rem; gap: .4rem; } body.compact .hd-spd b { min-width: 5.8rem; font-size: 3.6rem; } body.compact .hd-spd small { font-size: 1.3rem; } body.compact .hd-ped { display: none; } body.compact .hd-ers { left: 8.2rem; right: 3.4rem; bottom: 1rem; height: .7rem; } body.compact .hd-ers .er-l { display: none; } body.compact .hd-ers b { bottom: 1.3rem; font-size: 1.9rem; }
 body.compact .hd-car, body.compact .hd-car.hurt { width: 12.6rem; height: 6.6rem; margin-bottom: .4rem; } body.compact .tc, body.compact .cr-w { display: none; } body.compact .cr-t { left: .9rem; top: .9rem; display: flex; align-items: center; gap: .8rem; } body.compact .cr-t .cmp { width: 3rem; height: 3rem; border-width: .4rem; font-size: 1.5rem; } body.compact .cr-t > span { margin: 0; } body.compact .cr-t > span b { font-size: 1.6rem; } body.compact .cr-t > span small { margin-top: .35rem; white-space: normal; } body.compact .cr-d { left: 0; right: 0; padding: .35rem .9rem; font-size: 1.3rem; line-height: 1.15; } body.compact .hd-car.hurt { height: 8.6rem; }
 body.compact .arcade .hd-br { grid-template-columns: auto; }

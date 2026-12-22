@@ -939,7 +939,7 @@
       draw(E.map, E.ms, E.mini);
     },
     pit(o) {
-      E.pit.classList.toggle('on', !!o); if (!o) return;
+      E.pit.classList.toggle('on', !!o); E.box.classList.toggle('sv-pit', !!o); if (!o) return;
       const S = F1.HUD.set; S.html(E.k.advice, o.advice); S.text(E.k.pithint, o.hint);
       S.html(E.pitRow, o.tyres.map((c, i) => `<b data-c="${c}" class="${c === o.sel ? 'sel' : ''}"><i class="cmp c-${c}">${c}</i><span>${cname(c)[0] + cname(c).slice(1).toLowerCase()}</span></b>`).join(''));
     },
@@ -954,8 +954,16 @@
   // (an svg element's class is not a string: written through its attribute, and only when it changed)
   const cls0 = (e, v) => { if (e._c0 !== v) { e.setAttribute('class', v); e._c0 = v; } };
 
+  // the size of a phone's rem hangs on <body>'s class: carried up to <html> here (from the start: the boot screen has it too)
+  let small = null;
+  const rootSize = () => { if (doc.body) doc.documentElement.classList.toggle('sv-small', phone()); };
+  const watch = () => { rootSize(); if (small || !doc.body) return; small = new MutationObserver(rootSize); small.observe(doc.body, { attributes: true, attributeFilter: ['class'] }); };
+  watch();
+
   Skin.register({
     id: 'silver', name: 'Silver', bg, parts, screens, hud: HUD,
+    mount: watch,
+    unmount() { if (small) small.disconnect(); small = null; doc.documentElement.classList.remove('sv-small'); },
     showroom: name => SHOW[name] || null,
     // everything the game draws with light lines gets ink here: the ground is light
     draw: {
