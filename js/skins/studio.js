@@ -1055,6 +1055,7 @@
       const S1 = HS();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'tw', '<b></b><i></i><u></u><span></span><em></em>'); e.tw.appendChild(r); return { el: r, c: r.children, key: '' }; });
+      S1.on(box, 'full', false);   // (the writer remembers what it set last: told, before the class is written over)
       box.className = (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : '') + (m.touch ? ' touch' : '');
       S1.text(e.of, '/' + m.cars); S1.text(e.unit, m.units.toLowerCase());
       e.msgs.textContent = ''; S1.on(e.big, 'show', false);
@@ -1080,6 +1081,7 @@
         if (m.soc != null) { style(e.fill, 'transform', `scaleX(${m.soc.toFixed(3)})`); text(e.soc, Math.round(m.soc * 100) + '%'); on(e.bat, 'dep', m.deploying); on(e.bat, 'harv', m.harvesting); on(e.bat, 'low', m.soc < 0.15 && !m.deploying && !m.harvesting); }
       }
       if (m.slow) {
+        const hk = doc.documentElement.style.getPropertyValue('--hud-k'); if (hk !== e.hk) { e.hk = hk; size(); }   // (the player's HUD size, changed from the pause menu)
         text(e.rpm, Math.round(m.rpm / 100) * 100 + ' rpm');
         on(e.bat, 'none', m.soc == null); text(e.batl, 'Battery'); text(e.batn, m.harvLimit ? 'Harvest limit reached' : (['Balanced', 'Hotlap', 'Charge'][m.ersMode] || 'Balanced') + (m.deploying ? ', giving power' : m.harvesting && m.ersMode !== 2 ? ', charging' : ''));
         cls(e.flag, 'h-flag' + (m.flag.kind ? ' on ' + m.flag.kind : '')); { const f = m.flag.text.split(/\s{2,}/); text(e.flagt, f[0]); text(e.flags, f[1] || ''); }
@@ -1110,7 +1112,7 @@
     if (!e) return;
     R = rem() / 10; lastRev = '';
     // (the whole field, down to the map's edge and no further)
-    if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 41) / model.cars, 2.1, 2.8).toFixed(2) + 'rem');
+    if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 38.6) / model.cars, 1.9, 2.8).toFixed(2) + 'rem');
     const C = F1.HUD.canvas, W = (e.rev.parentNode.offsetWidth || 800 * R);
     gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); const M = model && model.touch ? 150 : 200; C(e.map, M * R, M * R);
   }
