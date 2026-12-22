@@ -194,6 +194,7 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--skin'); ap.add_argument('--rev'); ap.add_argument('--out'); ap.add_argument('--only'); ap.add_argument('--sizes', default=','.join(SIZES)); ap.add_argument('--jobs', type=int, default=6)
 ap.add_argument('--cost', action='store_true', help='also time the HUD'); ap.add_argument('--no-check', dest='check', action='store_false'); ap.add_argument('--compare', nargs=2)
 ap.add_argument('--dom', action='store_true', help='write the outline of every screen\'s elements to OUT/dom.txt, and nothing else')
-a = ap.parse_args()
-if a.compare: compare(*a.compare)
-else: asyncio.run(main(a))
+if __name__ == '__main__':
+    a = ap.parse_args()
+    if a.compare: compare(*a.compare)
+    else: asyncio.run(main(a))

@@ -339,13 +339,16 @@
   T.cost = async (frames = 1500) => {
     await T.hud('race');
     const r = race(), p = r.player, s = F1.Game.settings, v = [];
+    // (and how often it touches the page: that is what the browser then has to style, lay out and paint)
+    let writes = 0; const eye = new MutationObserver(L => { writes += L.length; }); eye.observe($('hud'), { subtree: true, childList: true, characterData: true, attributes: true });
     for (let k = 0; k < frames; k++) {
       r.time += 1 / 60; p.speed = 60 + 25 * Math.sin(k / 40); p.rpm = 9000 + (k * 37) % 3300; p.gear = 3 + (k >> 5) % 6; p.soc = 0.5 + 0.4 * Math.sin(k / 300); p.ctl.throttle = p.throttleOut = 0.5 + 0.5 * Math.sin(k / 25);
       if (k % 15 === 0) r.order.forEach(c => { c.interval = Math.max(0.1, c.interval + 0.1 * Math.sin(k + c.pos)); });
       const t0 = performance.now(); F1.HUD.update(r, p, 1 / 60, s, { delta: Math.sin(k / 90) }); v.push(performance.now() - t0);
       if (k % 30 === 29) await frame();
     }
+    writes += eye.takeRecords().length; eye.disconnect();
     const q = v.slice(100).sort((a, b) => a - b);
-    return { mean: q.reduce((a, b) => a + b, 0) / q.length, p50: q[q.length >> 1], p99: q[Math.floor(q.length * 0.99)], max: q[q.length - 1] };
+    return { mean: q.reduce((a, b) => a + b, 0) / q.length, p50: q[q.length >> 1], p99: q[Math.floor(q.length * 0.99)], max: q[q.length - 1], writes: writes / frames };
   };
 })(window);
