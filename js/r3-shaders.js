@@ -201,13 +201,13 @@
     '  c *= uGTint * uGHue.z; l = dot(c, LW); return mix(c, vec3(l), uGNight.y) * uGNight.x; }',
     'vec3 lawnGreen(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return lawnTune(mix(c * uLawnGrade.rgb, vec3(l) * vec3(0.98, 1.04, 0.80), uLawnGrade.w)); }',
     // straw for a green blade of this brightness: lighter, warm; browner and darker toward the core of a dead patch
-    'vec3 lawnStraw(vec3 g) { float t = smoothstep(0.14, 0.27, uSward.x); return dot(g, vec3(0.2126, 0.7152, 0.0722)) * uSward.y * (1.0 + 0.12 * t) * mix(mix(vec3(1.12, 1.0, 0.64), vec3(1.10, 0.99, 0.79), t), vec3(1.0), uGNight.y); }', // (at a dry circuit it has stood long, and gone from yellow to grey-tan),
+    'vec3 lawnStraw(vec3 g) { float t = smoothstep(0.14, 0.27, uSward.x); return dot(g, vec3(0.2126, 0.7152, 0.0722)) * uSward.y * (1.0 + 0.72 * t) * mix(mix(vec3(1.12, 1.0, 0.64), vec3(1.085, 1.0, 0.76), t), vec3(1.0), uGNight.y); }', // (at a dry circuit most of it is bleached: far paler than green turf, straw yellow and not brown, as Greenwich Park and Pleinfeld in the drought of 2022),
     // Dead turf (lawnDeadK of what is not green): many colours at once, never one brown. Olive where it is going, yellow-tan,
     // grey-tan where it has stood dead a while, a dusty pink-brown where the thatch is worn thin, mixed within a few
     // centimetres. It is hardly lighter than the live grass beside it (measured at Barcelona: a tenth to a quarter)
     'vec3 lawnThatch(vec3 g) { float t = clamp(lawnDeadK * 0.55 + (lawnNz.z - 0.5) * 1.5 + (lawnNz.x - 0.5) * 0.6, 0.0, 1.0);',
     '  vec3 dc = t < 0.4 ? mix(vec3(1.02, 1.01, 0.72) * 1.04, vec3(1.09, 0.99, 0.74) * 1.22, t / 0.4) : mix(vec3(1.09, 0.99, 0.74) * 1.22, mix(vec3(1.06, 1.0, 0.80) * 1.20, vec3(1.10, 0.985, 0.80) * 1.05, smoothstep(0.35, 0.65, lawnNz.y)), (t - 0.4) / 0.6);',
-    '  return dot(g, vec3(0.2126, 0.7152, 0.0722)) * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y); }',
+    '  return dot(g, vec3(0.2126, 0.7152, 0.0722)) * (1.0 + 0.45 * smoothstep(0.14, 0.27, uSward.x)) * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y); }',
     'vec3 lawnGone(vec3 g) { return lawnDeadK > 0.0 ? mix(lawnStraw(g), lawnThatch(g), lawnDeadK) : lawnStraw(g); }',
     // rank: which blade this is (0 the first to dry); soft where a pixel holds many blades, so the share stays the same
     'vec3 lawnGrade(vec3 c, float rank, float soft) { c = lawnGreen(c); return mix(c, lawnGone(c), clamp((lawnDry - rank) / mix(0.22, 1.0, soft) + 0.5, 0.0, 1.0)); }',
@@ -252,7 +252,9 @@
     '  c *= mix(vec3(1.0), vec3(0.88, 0.99, 0.95), clamp(lawnClov * uGAlgA.z, 0.0, 1.0));',
     '  c *= 1.0 + F * (0.16 * (n20.b - 0.5) + 0.14 * (n7.b - 0.5) + 0.10 * (n2.b - 0.5) + 0.10 * (n1.b - 0.5) + 0.14 * (n03.b - 0.5) + 0.22 * (n01.b - 0.5));',
     // at a dry circuit the green itself is thirsty, olive and dull; anywhere, a damp hollow is darker and bluer
-    '  { float th = smoothstep(0.14, 0.27, uSward.x); c *= mix(vec3(1.0), vec3(1.42, 1.04, 1.02), th * (0.75 + 0.5 * n20.b)); dS += th * (0.08 + 0.58 * smoothstep(0.30, 0.68, n60.g * 0.40 + n20.g * 0.40 + n7.b * 0.20)); c *= mix(vec3(1.0), vec3(0.80, 0.93, 0.96), smoothstep(0.30, 0.90, wet)); }',
+    '  { float th = smoothstep(0.14, 0.27, uSward.x); c *= mix(vec3(1.0), vec3(1.50, 1.52, 1.22), th * (0.75 + 0.5 * n20.b)); dS += th * (0.08 + 0.58 * smoothstep(0.30, 0.68, n60.g * 0.40 + n20.g * 0.40 + n7.b * 0.20)); c *= mix(vec3(1.0), vec3(0.80, 0.93, 0.96), smoothstep(0.30, 0.90, wet)); }',
+    // (rain runs off the tarmac onto the turf beside it: there, in some stretches, a dry venue's grass is still green)
+    '  { float th = smoothstep(0.14, 0.27, uSward.x), se = site.b * 63.75; dS *= 1.0 - 0.6 * th * (1.0 - smoothstep(1.0, 6.0, se + (n7.r - 0.5) * 5.0)) * smoothstep(0.47, 0.62, n20.a * 0.6 + n7.a * 0.4); }',
     // yellowed stretches a few metres across, only in some areas and only where the venue is dry
     '  dS += 0.20 * smoothstep(0.16, 0.34, uSward.x) * uGAlgA.w * smoothstep(0.50, 0.80, n7.g * 0.5 + n2.a * 0.5) * smoothstep(0.45, 0.75, n60.a);',
     // a generated circuit's turf dries out on the rises and stays lush in the hollows, in stretches of fifty to two hundred metres
@@ -510,7 +512,7 @@
             + '\n#ifdef USE_AOMAP\n    float rank = texture2D(aoMap, vAoMapUv).g;\n#else\n    float rank = 0.5;\n#endif\n    diffuseColor.rgb = lawnGrade(diffuseColor.rgb, rank, smoothstep(0.002, 0.03, fp));\n'
             // bare soil: the core of a dead patch, and right at the foot of a post or a wall, where the strimmer, rain splash and feet wear it
             + '    float foot = smoothstep(0.94, 1.16, gmT.g + (lawnNz.z - 0.5) * 0.6) * 0.5, bare = clamp(max(foot, lawnSoil) * 1.6 - rank * 0.6, 0.0, 1.0);\n'
-            + '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.108, 0.094, 0.071), vec3(0.132, 0.119, 0.092), smoothstep(0.14, 0.27, uSward.x)) * (0.75 + 0.5 * lawnNz.y) * (1.0 - 0.22 * lawnRut), bare);\n'
+            + '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.108, 0.094, 0.071), vec3(0.185, 0.166, 0.125), smoothstep(0.14, 0.27, uSward.x)) * (0.75 + 0.5 * lawnNz.y) * (1.0 - 0.22 * lawnRut), bare);\n'
             // daisies in loose clusters on the lush circuits, a centimetre and a bit across; past what a pixel can hold, their share of white
             + '#ifndef R3_LAWNLITE\n    if (uSward.x < 0.24) { float dc = smoothstep(0.58, 0.76, lawnNz.w * 0.55 + lawnNz.x * 0.45) * (1.0 - bare); if (dc > 0.0) {\n'
             + '      vec2 dw = vMacroW * 13.0, di = floor(dw); float dh = tfH(di), dr = 0.075 + 0.03 * tfH(di + 7.7), da = fp * 13.0; vec2 dq = fract(dw) - 0.5 - (vec2(tfH(di + 3.1), tfH(di + 5.3)) - 0.5) * 0.7;\n'
