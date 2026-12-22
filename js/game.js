@@ -16,7 +16,7 @@
   document.body.classList.toggle('three', R3ok);
   const miniCv = document.getElementById('minimap');
   // (drawn on the CPU: a GPU 2D canvas redrawn this often puts its repaint in the GPU's queue with the race)
-  const miniCtx = miniCv.getContext('2d');
+  
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -354,7 +354,7 @@
   function setMouseSteer(on, silent) {
     mouse.on = on; mouse.v = 0; mouse.out = 0; mouse.raw = 0; mouse.x = null;
     if (on) lockMouse(); else unlockMouse();
-    document.getElementById('msteer').classList.toggle('show', on);
+    HUD.mouse(on ? mouseBar() : null);
     if (!silent) {
       HUD.message(on ? 'MOUSE STEERING ON' : 'MOUSE STEERING OFF', on ? 'blue' : '', on ? 'RIGHT CLICK TO TURN OFF' : '', 1.6);
       Audio.ui.tick();
@@ -379,19 +379,8 @@
     mouse.out = st.mSmooth > 0 ? U.expDamp(mouse.out, o, 1 / st.mSmooth, dt) : o;
     return mouse.out;
   }
-  function drawMouseGauge() {
-    if (!mouse.on) return;
-    const g = Game.msGauge || (Game.msGauge = {
-      raw: document.querySelector('#msteer .raw'), out: document.querySelector('#msteer .out'), dz: document.querySelector('#msteer .dz'),
-      mode: document.querySelector('#msteer .mode'),
-    });
-    const st = Game.settings;
-    g.dz.style.width = (st.mDead * 100) + '%';
-    g.raw.style.left = (50 + mouse.raw * 50) + '%';
-    g.out.style.left = (mouse.out < 0 ? 50 + mouse.out * 50 : 50) + '%';
-    g.out.style.width = (Math.abs(mouse.out) * 50) + '%';
-    g.mode.textContent = mouse.locked ? 'MOUSE STEERING' : 'MOUSE STEERING  /  CURSOR MODE';
-  }
+  const msBar = { locked: false, raw: 0, out: 0, dead: 0 };
+  function mouseBar() { msBar.locked = mouse.locked; msBar.raw = mouse.raw; msBar.out = mouse.out; msBar.dead = Game.settings.mDead; return msBar; }
 
   // F9: the graphics report (render3d diagnose), on screen and in the console
   function graphicsReport() {
@@ -458,14 +447,13 @@
         else if (!p.inPit && !p.finished) {
           Game.pitMenu = true;
           const adv = race.advice;
-          document.getElementById('pp-advice').innerHTML = adv ? 'ENGINEER: <b>' + planText(adv) + '</b>' + (race.mandatory && new Set(p.tyreHist).size < 2 ? '  /  mandatory stop still to serve' : '') : '';
+          pitText.advice = adv ? 'ENGINEER: <b>' + planText(adv) + '</b>' + (race.mandatory && new Set(p.tyreHist).size < 2 ? '  /  mandatory stop still to serve' : '') : '';
           // (the engineer's call is already chosen; the wet tyres when it rains)
           const call = race.wet > 0.05 ? Race.tyreFor(race, p) : p.plan && p.plan.seq && p.plan.seq[1];
           pitSel = Math.max(0, PIT_TYRES.indexOf(call || (p.compound.id === 'M' ? 'H' : 'M')));
-          pitMark();
-          document.querySelector('#pitpanel .pp-hint').textContent = Game.mobile() ? 'Tap a tyre. PIT again to cancel.' : Game.usingPad ? 'D-pad left and right, A to pick. Y to cancel.' : `Keys 1 to 5, or arrows and Enter. ${Game.keyName('pit')} to cancel.`;
+          pitText.hint = Game.mobile() ? 'Tap a tyre. PIT again to cancel.' : Game.usingPad ? 'D-pad left and right, A to pick. Y to cancel.' : `Keys 1 to 5, or arrows and Enter. ${Game.keyName('pit')} to cancel.`;
         }
-        document.getElementById('pitpanel').classList.toggle('show', !!Game.pitMenu);
+        pitShow();
         return;
       }
       if (Game.pitMenu && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5'].includes(code)) pickTyre(PIT_TYRES[+code.slice(-1) - 1]);
@@ -1854,7 +1842,7 @@
     if (Game.state !== 'race') return;
     Game.paused = true;
     Game.pitMenu = false;
-    document.getElementById('pitpanel').classList.remove('show');
+    HUD.pit(null);
     document.getElementById('shade').className = 'pause';
     unlockMouse();
     setBlur(true);
@@ -1897,7 +1885,7 @@
     if (fb.left <= 0) { HUD.message('NO FLASHBACKS LEFT', 'yellow', '', 1.6); Audio.chime(false); return; }
     if (p.finished || !race.green || race.time - r.oldest() < 0.8 || !Game.canReplay()) return;
     Game.pitMenu = false;
-    document.getElementById('pitpanel').classList.remove('show');
+    HUD.pit(null);
     const P = fb.P = new F1.Replay.Player(race.rec);
     P.T = P.T1; P.locate(); P.rate = -FB_RATE; P.playing = true;
     P.minT = Math.max(r.oldest(), P.T0);
@@ -1969,7 +1957,7 @@
     setBlur(false);
     document.getElementById('shade').className = '';
     document.getElementById('hud').classList.add('off');
-    document.getElementById('pitpanel').classList.remove('show');
+    HUD.pit(null);
     if (Game.replayFrom !== 'race') Audio.startRace();
     const me = race.player;
     F1.Viewer.start('replay', race, { player: Game.replay, mode: Game.spectate ? 'tv' : Game.settings.camera, focusId: me ? me.id : race.cars[0].id, director: false, onExit: () => exitReplay() });
@@ -2104,8 +2092,9 @@
   // the pit panel: keys 1 to 5, or left, right and confirm on anything else, or a tap on the tyre
   const PIT_TYRES = ['S', 'M', 'H', 'I', 'W'];
   let pitSel = 1;
-  function pitMark() { document.querySelectorAll('#pitpanel .pp-row b').forEach(b => b.classList.toggle('sel', b.dataset.c === PIT_TYRES[pitSel])); }
-  function pitMove(d) { pitSel = (pitSel + d + PIT_TYRES.length) % PIT_TYRES.length; pitMark(); }
+  const pitText = { advice: '', hint: '', sel: 'M', tyres: PIT_TYRES };
+  function pitShow() { pitText.sel = PIT_TYRES[pitSel]; HUD.pit(Game.pitMenu ? pitText : null); }
+  function pitMove(d) { pitSel = (pitSel + d + PIT_TYRES.length) % PIT_TYRES.length; pitShow(); }
   function pickTyre(comp) {
     const race = Game.race, p = race && race.player;
     if (!p || !Game.pitMenu) return;
@@ -2113,11 +2102,11 @@
     p.brain.pit = { phase: 'approach', service: 2.4, served: false };
     simAct('set', p, ['pitPlan'], { compound: comp }); simAct('set', p, ['brain', 'pit'], { phase: 'approach', service: 2.4, served: false });
     Game.pitMenu = false;
-    document.getElementById('pitpanel').classList.remove('show');
+    HUD.pit(null);
     HUD.message('BOX, BOX', 'red', `${Car.COMPOUNDS[comp].name} TYRES  /  THIS LAP`);
     Audio.chime(true);
   }
-  document.querySelectorAll('#pitpanel .pp-row b').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pickTyre(b.dataset.c); }));
+  HUD.onPick = pickTyre;
 
   function planText(p) {
     if (!p) return '';
@@ -2142,7 +2131,7 @@
         .then(() => rest && rest()).catch(e => console.warn('offline download:', e));
     }, 2000);
   }
-  let frameFails = 0, miniN = 0;
+  let frameFails = 0;
   function frame(now) {
     // frame rate limit (advanced graphics): skip display refreshes until the next frame is due
     const cap = Game.settings.gfx.fpsCap;
@@ -2205,7 +2194,7 @@
     // behind the menus and the loading screen: the slats (js/menubg.js). Team and driver select show
     // the car instead, in the showroom (js/r3-showroom.js), where there is a 3D renderer.
     const showroom = Game.state === 'menu' && Game.show && R3ok && F1.R3Show;
-    if (F1.MenuBg) F1.MenuBg.set(Game.state === 'loading' ? 'load' : Game.state === 'menu' && !showroom ? 'menu' : null);
+    if (F1.MenuBg) F1.MenuBg.set(Game.state === 'loading' ? 'load' : Game.state === 'menu' && !showroom ? 'menu' : null, showroom);
     if (race && Game.state === 'race' && !Game.paused) {
       // (just after a flashback the race eases back up to speed)
       let flow = 1;
@@ -2304,8 +2293,8 @@
         tp = part('hud', tp);
         if (F1.Hints && !Game.spectate) F1.Hints.update(race, p, dt);
         tp = part('hints', tp);
-        drawMouseGauge();
-        if ((miniN = (miniN + 1) % 3) === 0) Render.drawMini(miniCtx, Game.world, race, 220, miniCv.width / 220);
+        if (mouse.on) HUD.mouse(mouseBar());
+        HUD.map(Game.world, race);
         tp = part('minimap', tp);
         // the flag, or a car that will not go on: a few seconds to take it in, then the results
         if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
@@ -2480,8 +2469,12 @@
   Game.menuMusic = () => Audio.musicStart();
   Game.onScreen = (id) => {
     const sh = document.getElementById('shade');
-    if (Game.state === 'menu') sh.className = id === 'team' || id === 'driver' ? 'on show' : 'on';
-    if (id !== 'team' && id !== 'driver') Game.showcase(null);
+    // (team and driver select show the car on its turntable; a skin says which screens do, and how it stands there)
+    const v = F1.Skin ? F1.Skin.showroom(id) : id === 'team' || id === 'driver' ? {} : null;
+    if (Game.state === 'menu') sh.className = v ? 'on show' : 'on';
+    if (F1.R3Show && F1.Skin && (F1.Skin.active || Game.showView)) { Game.showView = F1.Skin.active; F1.R3Show.view(F1.Skin.active ? v : null); }
+    if (!v) Game.showcase(null);
+    else if (id !== 'team' && id !== 'driver') { const L = Game.lastRun && Game.lastRun(); Game.showcase(v.team != null ? v.team : L ? L.team : Game.flow.team || 0, v.driver != null ? v.driver : L ? L.driver : 0); }
   };
 
   // ---------- boot ----------
@@ -2512,7 +2505,7 @@
       // the cars load (fetched, unpacked and decoded off the page) while the menus and the likely
       // circuit are built; the shaders wait for them
       [0.89, 'Preparing the cars', () => { const t0 = performance.now(); carsP = F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]).then(() => U.measure('boot: cars', t0)); }],
-      [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); Game.state = 'menu'; }],
+      [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); Game.state = 'menu'; return F1.Skin ? F1.Skin.ready.then(() => F1.Skin.start()) : null; }],
       // the sound, built here behind the loading screen (about 0.3 s: its rooms' echoes and their
       // reverbs); it waits, paused, for the first click or key, which then only starts it. Built on
       // that click it was a 0.3 s freeze, in the race when the race was the first thing touched

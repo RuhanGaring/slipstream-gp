@@ -1271,10 +1271,13 @@
   }
 
   // --- minimap ---
-  function drawMini(ctx, W, race, size, dpr) {
+  // (look: a skin's own colours and sizes over these, SKINS.md; pad is the room round the circuit)
+  const MINI = { pad: 12, edge: 'rgba(0,0,0,0.5)', edgeW: 9, line: 'rgba(235,238,242,0.92)', lineW: 4, start: '#ff3b30', startL: 12, me: '#ffffff', meEdge: '#ff3b30', meR: 5.2, meW: 2.5, carR: 3.6, carW: 1.4, carEdge: 'rgba(0,0,0,0.6)' };
+  function drawMini(ctx, W, race, size, dpr, look) {
+    const L = look ? Object.assign({}, MINI, look) : MINI;
     const tr = W.tr, m = W.mini;
     const w = m.mxx - m.mnx, h = m.mxy - m.mny;
-    const k = (size - 24) / Math.max(w, h);
+    const k = (size - 2 * L.pad) / Math.max(w, h);
     const ox = (size - w * k) / 2 - m.mnx * k, oy = (size - h * k) / 2 - m.mny * k;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
@@ -1286,13 +1289,14 @@
     const outline = g => {
       g.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
       g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 9 / k; g.stroke(W.miniPath);
-      g.strokeStyle = 'rgba(235,238,242,0.92)'; g.lineWidth = 4 / k; g.stroke(W.miniPath);
+      if (L.edge) { g.strokeStyle = L.edge; g.lineWidth = L.edgeW / k; g.stroke(W.miniPath); }
+      g.strokeStyle = L.line; g.lineWidth = L.lineW / k; g.stroke(W.miniPath);
     };
-    if (!W.miniBg || W.miniBg.width !== ctx.canvas.width) {
+    const key = L.edge + L.edgeW + L.line + L.lineW + L.pad;
+    if (!W.miniBg || W.miniBg.width !== ctx.canvas.width || W.miniKey !== key) {
       const c = document.createElement('canvas'); c.width = ctx.canvas.width; c.height = ctx.canvas.height;
       const g = c.getContext('2d');
-      if (g) { outline(g); W.miniBg = c; }
+      if (g) { outline(g); W.miniBg = c; W.miniKey = key; }
     }
     ctx.save();
     if (W.miniBg) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(W.miniBg, 0, 0); } else outline(ctx);
@@ -1302,16 +1306,16 @@
     {
       const [x, y] = S(tr.x[0], tr.y[0]);
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(tr.ty[0], tr.tx[0]));
-      ctx.fillStyle = '#ff3b30'; ctx.fillRect(-1.5, -6, 3, 12); ctx.restore();
+      ctx.fillStyle = L.start; ctx.fillRect(-1.5, -L.startL / 2, 3, L.startL); ctx.restore();
     }
     const cars = race.order.slice().reverse();
     for (const c of cars) {
       const [x, y] = S(c.x, c.y);
       const isP = c.isPlayer;
-      ctx.fillStyle = isP ? '#ffffff' : c.team.base;
-      ctx.strokeStyle = isP ? '#ff3b30' : (c.team.base === '#121417' || c.team.base === '#eef2f7' ? c.team.accent : 'rgba(0,0,0,0.6)');
-      ctx.lineWidth = isP ? 2.5 : 1.4;
-      ctx.beginPath(); ctx.arc(x, y, isP ? 5.2 : 3.6, 0, 6.283); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isP ? L.me : c.team.base;
+      ctx.strokeStyle = isP ? L.meEdge : (c.team.base === '#121417' || c.team.base === '#eef2f7' ? c.team.accent : L.carEdge);
+      ctx.lineWidth = isP ? L.meW : L.carW;
+      ctx.beginPath(); ctx.arc(x, y, isP ? L.meR : L.carR, 0, 6.283); ctx.fill(); ctx.stroke();
     }
   }
 

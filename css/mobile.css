@@ -115,7 +115,7 @@ body.compact .pod .pd { font-size: 14px; }
 body.compact .pod .pt { font-size: 10px; }
 body.compact table.res { font-size: 12px; }
 body.compact table.res th, body.compact table.res td { padding: 6px 7px; }
-body.compact .menu-wrap > div[style*="max-height"] { max-height: none !important; overflow-x: auto !important; }
+body.compact .menu-wrap > .res-scroll { max-height: none !important; overflow-x: auto !important; }
 body.compact .res-actions { flex-wrap: wrap; }
 body.compact .res-actions .btn { flex: 1 1 160px; height: 50px; font-size: 15px; }
 @media (orientation: portrait) {

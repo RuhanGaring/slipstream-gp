@@ -1015,3 +1015,15 @@ body.compact .res-actions { position: sticky; bottom: 0; z-index: 3; margin-top:
 @media (max-height: 800px) { .bd-day .bd-stats { margin-top: 12px; } .bd-go { margin-top: 12px; padding: 8px 14px; } .band { padding: 14px 0; } .bd-set .bd-stats { gap: 16px 56px; } .bd-set .bd-stats b { font-size: 26px; } .bd-cal li { padding: 9px 0; font-size: 13px; gap: 8px; } .bd-tab td { padding: 3px 0; font-size: 13px; } .htile:not(.hero) .t-title { font-size: 22px; } .htile:not(.hero) { padding: 14px 16px 12px; } }
 @media (max-height: 690px) { .bd-day .bd-stats, .bd-h span { display: none; } .bd-title { font-size: 40px; } .ctile canvas, .ctile .c-plus { display: none; } .htile:not(.hero) .t-text { margin-top: 6px; } .htile.big:not(.has-map)::after { height: 106px; bottom: 54px; width: 54%; } .ctile { padding: 7px 10px 6px; } .ctile .c-top { display: none; } .c-nm { font-size: 13px; padding-top: 0; } .t-next { display: none; } }
 @media (max-height: 600px) { .bd-text, .htile:not(.hero) .t-text { display: none; } }
+
+/* a few looks js/ui.js used to write into the elements */
+.res-scroll { overflow: auto; }
+.res-race { max-height: 42vh; } .res-champ { max-height: 52vh; } .res-final { max-height: 40vh; } .res-quali { max-height: 56vh; }
+table.res th.r { text-align: right; }
+table.res .pen { color: var(--accent); }
+.summary.champ { margin-bottom: 14px; }
+.champ .ch-nm { font-size: 44px; font-weight: 900; font-style: italic; line-height: 1; }
+.champ .ch-tm { color: var(--ink-3); letter-spacing: .1em; font-weight: 700; margin-top: 4px; }
+.btn.nar { max-width: 420px; }
+.btn.gap { margin-top: 14px; }
+.crumbs.c-first { margin-top: 6px; } .crumbs.c-next { margin-top: 22px; }

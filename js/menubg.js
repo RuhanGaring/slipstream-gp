@@ -121,8 +121,12 @@ void main(){
     gl.uniform1f(U.uLoad, load); gl.uniform1f(U.uP, prog); gl.uniform1f(U.uDim, dim); gl.uniform1f(U.uIn, intro);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  // kind: 'menu' | 'load' | null (hidden)
-  function set(kind) {
+  // kind: 'menu' | 'load' | null (hidden). A skin (js/skins.js) shows its own instead, and this one stays off
+  // (show: the car's turntable is on, js/r3-showroom.js: a skin may still have something in front of it)
+  let asked = null, askedShow = false;
+  function set(kind, show) {
+    asked = kind; askedShow = !!show;
+    if (F1.Skin && F1.Skin.bgSet(kind || (show ? 'show' : null))) kind = null;
     const want = !!kind;
     if (kind === 'load' && !loadTo) { prog = 0; progTo = 0.16; began = performance.now(); }
     if (want) { loadTo = kind === 'load' ? 1 : 0; dimTo = (kind === 'load' ? 1.0 : 1.4) * (document.body.classList.contains('compact') ? 1.7 : 1); }
@@ -137,6 +141,6 @@ void main(){
     } else loadTo = 0;
   }
   // how far the loading is, 0 to 1 (it never goes back within one load)
-  function progress(p) { progTo = Math.max(progTo, Math.min(1, p)); }
-  F1.MenuBg = { set, progress, covers: () => on && performance.now() - since > 700, get on() { return on; }, get scale() { return scale; }, mouse: M };
+  function progress(p) { progTo = Math.max(progTo, Math.min(1, p)); if (F1.Skin) F1.Skin.bgProgress(p); }
+  F1.MenuBg = { set, progress, again: () => set(asked, askedShow), covers: () => (on ? performance.now() - since > 700 : !!F1.Skin && F1.Skin.bgCovers()), get on() { return on || !!F1.Skin && F1.Skin.bgOn; }, get scale() { return scale; }, mouse: M };
 })(typeof window !== 'undefined' ? window : globalThis);

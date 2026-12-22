@@ -7,8 +7,16 @@
 (function (G) {
   'use strict';
   const F1 = G.F1;
-  const SEC = ['#ff3b30', '#3aa0ff', '#ffcc1f'], DRS = '#2bd66b', PIT = '#aab3c2';
-  const FONT = "'Titillium Web', 'Segoe UI', sans-serif";
+  // How it looks. A skin (js/skins.js) brings its own under `draw.loadmap`: colours, the font, where the map stands
+  // (area: (w, h, phone) => [x, y, w, h] in css pixels), and whether the key and the data strip are drawn at all.
+  // (grid and glow are red, green, blue; ground is only painted where nothing stands behind)
+  const LOOK = {
+    sectors: ['#ff3b30', '#3aa0ff', '#ffcc1f'], overtake: '#2bd66b', overtakeFill: 'rgba(43,214,107,.55)', pit: '#aab3c2', pitEdge: 'rgba(5,7,10,.9)',
+    ground: ['#171b25', '#07090d'], veil: ['rgba(12,14,19,.46)', 'rgba(7,8,11,.34)'], grid: '255,255,255', glow: '255,255,255',
+    shadow: 'rgba(0,0,0,.45)', pillar: 'rgba(170,180,200,.16)', edge: '#04060a', road: '#3a3f4b', arrow: 'rgba(255,255,255,.8)',
+    ink: '#fff', dim: '#7b8491', key: '#b7bec8', note: '#9aa3b2', slow: '#ff6a5f', label: 'rgba(8,10,14,.86)', badge: 'rgba(8,10,14,.9)', leader: 'rgba(255,255,255,.35)',
+    panel: 'rgba(10,12,17,.78)', panelTop: 'rgba(255,255,255,.12)', font: "'Titillium Web', 'Segoe UI', sans-serif", showKey: true, showStrip: true, area: null,
+  };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
@@ -69,6 +77,7 @@
     const sz = () => { dpr = Math.min(2, G.devicePixelRatio || 1); W = canvas.clientWidth || 800; H = canvas.clientHeight || 450; if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); } };
     const px = new Float32Array((M + 1) * 3);
     const compact = () => W < 900 || H < 520;
+    const K = F1.Skin ? F1.Skin.draw('loadmap', LOOK) : LOOK, SEC = K.sectors, DRS = K.overtake, PIT = K.pit, FONT = K.font;
 
     const frame = now => {
       if (dead) return;
@@ -82,11 +91,12 @@
       // (a veil over the menus' picture, when that stands behind)
       const over = F1.MenuBg && F1.MenuBg.on;
       if (over) ctx.clearRect(0, 0, W, H);
-      bg.addColorStop(0, over ? 'rgba(12,14,19,.46)' : '#171b25'); bg.addColorStop(1, over ? 'rgba(7,8,11,.34)' : '#07090d');
+      const back = over ? K.veil : K.ground;
+      bg.addColorStop(0, back[0]); bg.addColorStop(1, back[1]);
       ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       // the map's room: the right of the screen, the title card holds the left
       const cmp = compact();
-      const rx = cmp ? W * 0.04 : W * 0.34, rw = cmp ? W * 0.92 : W * 0.63, ry = cmp ? H * 0.44 : H * 0.13, rh = cmp ? H * 0.36 : H * 0.6;
+      const [rx, ry, rw, rh] = K.area ? K.area(W, H, cmp) : cmp ? [W * 0.04, H * 0.44, W * 0.92, H * 0.36] : [W * 0.34, H * 0.13, W * 0.63, H * 0.6];
       const cx = rx + rw / 2, cy = ry + rh / 2;
       const intro = smooth(t / 1.4), yaw = P.yaw0 + 0.3 * Math.sin(t * 0.22) + (1 - intro) * 0.9;
       const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
@@ -106,9 +116,9 @@
       for (let r = 1; r <= 4; r++) {
         ctx.beginPath();
         for (let a = 0; a <= 64; a++) { const th = a / 64 * 6.2832; proj(P.mx + Math.cos(th) * P.R * r * 0.3, P.my + Math.sin(th) * P.R * r * 0.3, P.z0, tmp, 0); a ? ctx.lineTo(tmp[0], tmp[1]) : ctx.moveTo(tmp[0], tmp[1]); }
-        ctx.strokeStyle = `rgba(255,255,255,${0.05 + 0.01 * (5 - r)})`; ctx.stroke();
+        ctx.strokeStyle = `rgba(${K.grid},${0.05 + 0.01 * (5 - r)})`; ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(255,255,255,.045)';
+      ctx.strokeStyle = `rgba(${K.grid},.045)`;
       for (let a = 0; a < 12; a++) { const th = a / 12 * 6.2832; ctx.beginPath(); proj(P.mx, P.my, P.z0, tmp, 0); ctx.moveTo(tmp[0], tmp[1]); proj(P.mx + Math.cos(th) * P.R * 1.2, P.my + Math.sin(th) * P.R * 1.2, P.z0, tmp, 0); ctx.lineTo(tmp[0], tmp[1]); ctx.stroke(); }
       // the ribbon's points
       const sc = new Float32Array(M + 1);
@@ -120,10 +130,10 @@
       // its shadow on the ground
       ctx.beginPath();
       for (let k = 0; k <= upto; k++) { const i = P.idx[k] % N; proj(tr.x[i], tr.y[i], P.z0, g0, 0); k ? ctx.lineTo(g0[0], g0[1]) : ctx.moveTo(g0[0], g0[1]); }
-      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = roadPx * 1.5; ctx.stroke();
+      ctx.strokeStyle = K.shadow; ctx.lineWidth = roadPx * 1.5; ctx.stroke();
       // pillars from the ground to the raised ribbon, where it stands high
       if (P.dz > 3) {
-        ctx.strokeStyle = 'rgba(170,180,200,.16)'; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.strokeStyle = K.pillar; ctx.lineWidth = 1; ctx.beginPath();
         for (let k = 0; k <= upto; k += 8) { const i = P.idx[k] % N; if ((tr.z[i] - P.z0) * P.ex < P.R * 0.012) continue; proj(tr.x[i], tr.y[i], P.z0, g0, 0); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(px[k * 3], px[k * 3 + 1]); }
         ctx.stroke();
       }
@@ -142,14 +152,14 @@
           if (k !== prev + 1) ctx.moveTo(g0[0], g0[1]); else ctx.lineTo(g0[0], g0[1]);
           prev = k;
         }
-        ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = roadPx * 0.8; ctx.stroke();
+        ctx.strokeStyle = K.pitEdge; ctx.lineWidth = roadPx * 0.8; ctx.stroke();
         ctx.strokeStyle = PIT; ctx.lineWidth = roadPx * 0.5; ctx.stroke();
       }
-      for (const k of order) { const w = (sc[k] + sc[k + 1]) / 2; seg(k, (roadPx + 4) * w, '#04060a'); }
-      for (const k of order) { const w = (sc[k] + sc[k + 1]) / 2; seg(k, roadPx * w, '#3a3f4b'); }
-      for (const k of order) { const w = (sc[k] + sc[k + 1]) / 2; seg(k, roadPx * 0.34 * w, SEC[P.sec[k]]); if (P.drs[k]) seg(k, roadPx * 0.7 * w, 'rgba(43,214,107,.55)'); }
+      for (const k of order) { const w = (sc[k] + sc[k + 1]) / 2; seg(k, (roadPx + 4) * w, K.edge); }
+      for (const k of order) { const w = (sc[k] + sc[k + 1]) / 2; seg(k, roadPx * w, K.road); }
+      for (const k of order) { const w = (sc[k] + sc[k + 1]) / 2; seg(k, roadPx * 0.34 * w, SEC[P.sec[k]]); if (P.drs[k]) seg(k, roadPx * 0.7 * w, K.overtakeFill); }
       // travel direction, little chevrons along the lap
-      ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.fillStyle = K.arrow;
       for (let k = 6; k < upto - 1; k += 20) {
         const ax = px[k * 3], ay = px[k * 3 + 1], dx = px[(k + 1) * 3] - ax, dy = px[(k + 1) * 3 + 1] - ay, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, sz2 = roadPx * 0.42;
         ctx.beginPath(); ctx.moveTo(ax + ux * sz2, ay + uy * sz2); ctx.lineTo(ax - ux * sz2 * 0.6 - uy * sz2 * 0.6, ay - uy * sz2 * 0.6 + ux * sz2 * 0.6); ctx.lineTo(ax - ux * sz2 * 0.6 + uy * sz2 * 0.6, ay - uy * sz2 * 0.6 - ux * sz2 * 0.6); ctx.closePath(); ctx.fill();
@@ -162,18 +172,18 @@
         const hit = yy => placed.some(r => bx < r[0] + r[2] && bx + w > r[0] && yy - h / 2 < r[1] + r[3] && yy + h / 2 > r[1]);
         for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { if (!hit(y + d * (h + 2))) { y += d * (h + 2); break; } }
         placed.push([bx, y - h / 2, w, h]);
-        ctx.fillStyle = o.bg || 'rgba(8,10,14,.86)'; ctx.fillRect(bx, y - h / 2, w, h);
+        ctx.fillStyle = o.bg || K.label; ctx.fillRect(bx, y - h / 2, w, h);
         if (col) { ctx.fillStyle = col; ctx.fillRect(bx, y - h / 2, 3, h); }
-        ctx.fillStyle = o.fg || '#fff'; ctx.textAlign = 'left'; ctx.fillText(text, bx + 8, y + 0.5);
+        ctx.fillStyle = o.fg || K.ink; ctx.textAlign = 'left'; ctx.fillText(text, bx + 8, y + 0.5);
       };
       // the start line, a checkered bar across the road, and the sector splits
       const bar = (i, col, lwK) => {
         proj(tr.x[i] + tr.nx[i] * tr.hw * 1.5, tr.y[i] + tr.ny[i] * tr.hw * 1.5, tr.z[i], tmp, 0); proj(tr.x[i] - tr.nx[i] * tr.hw * 1.5, tr.y[i] - tr.ny[i] * tr.hw * 1.5, tr.z[i], g0, 0);
-        ctx.beginPath(); ctx.moveTo(tmp[0], tmp[1]); ctx.lineTo(g0[0], g0[1]); ctx.strokeStyle = col; ctx.lineWidth = lwK; ctx.setLineDash(col === '#fff' ? [3, 3] : []); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(tmp[0], tmp[1]); ctx.lineTo(g0[0], g0[1]); ctx.strokeStyle = col; ctx.lineWidth = lwK; ctx.setLineDash(i === 0 ? [3, 3] : []); ctx.stroke(); ctx.setLineDash([]);
         return [(tmp[0] + g0[0]) / 2, (tmp[1] + g0[1]) / 2];
       };
       const labels = [];
-      if (upto > 2) { const p = bar(0, '#fff', 5); labels.push([p[0], p[1] - 16, 'START / FINISH', '#fff', 0]); }
+      if (upto > 2) { const p = bar(0, K.ink, 5); labels.push([p[0], p[1] - 16, 'START / FINISH', K.ink, 0]); }
       if (tr.sectors) for (let q = 1; q < 3; q++) { const k = Math.round(tr.sectors[q] / tr.ds / P.step); if (k < upto) { const i = Math.round(tr.sectors[q] / tr.ds) % N, p = bar(i, SEC[q], 3.5); labels.push([p[0], p[1] - 14, 'S' + q + ' / S' + (q + 1), SEC[q], 0]); } }
       // pit entry and exit
       if (P.pit.length && tr.pit) {
@@ -188,21 +198,21 @@
       });
       // highest and lowest ground
       if (P.dz > 4 && rev > 0.9) {
-        for (const [i, text] of [[P.hiPt, 'HIGH +' + Math.round(P.z1 - P.z0) + ' M'], [P.loPt, 'LOW']]) { proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] - (i === P.hiPt ? 18 : -18), text, '#9aa3b2', 0, 10]); }
+        for (const [i, text] of [[P.hiPt, 'HIGH +' + Math.round(P.z1 - P.z0) + ' M'], [P.loPt, 'LOW']]) { proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] - (i === P.hiPt ? 18 : -18), text, K.note, 0, 10]); }
       }
       // quickest and slowest
       if (P.top && rev > 0.95) {
-        proj(tr.x[P.top.i], tr.y[P.top.i], tr.z[P.top.i], tmp, 0); labels.push([tmp[0], tmp[1] - 22, 'TOP SPEED ' + Math.round(P.top.v) + ' KM/H', '#fff', 0, 10]);
-        if (P.slow) { const i = P.slow.c.i; proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 24, 'SLOWEST T' + P.slow.c.n + '  ' + Math.round(P.slow.v) + ' KM/H', '#ff6a5f', 0, 10]); }
+        proj(tr.x[P.top.i], tr.y[P.top.i], tr.z[P.top.i], tmp, 0); labels.push([tmp[0], tmp[1] - 22, 'TOP SPEED ' + Math.round(P.top.v) + ' KM/H', K.ink, 0, 10]);
+        if (P.slow) { const i = P.slow.c.i; proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0); labels.push([tmp[0], tmp[1] + 24, 'SLOWEST T' + P.slow.c.n + '  ' + Math.round(P.slow.v) + ' KM/H', K.slow, 0, 10]); }
       }
       // corner badges
       for (const c of P.corners) {
         if (c.i / N > rev) continue;
         const i = c.i, off = tr.hw * 3.2 * c.side;
         proj(tr.x[i], tr.y[i], tr.z[i], g0, 0); proj(tr.x[i] + tr.nx[i] * off, tr.y[i] + tr.ny[i] * off, tr.z[i], tmp, 0);
-        ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(tmp[0], tmp[1]); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 8.5, 0, 6.2832); ctx.fillStyle = 'rgba(8,10,14,.9)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(c.n), tmp[0], tmp[1] + 0.5);
+        ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(tmp[0], tmp[1]); ctx.strokeStyle = K.leader; ctx.lineWidth = 1; ctx.stroke();
+        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 8.5, 0, 6.2832); ctx.fillStyle = K.badge; ctx.fill(); ctx.strokeStyle = K.ink; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = K.ink; ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(c.n), tmp[0], tmp[1] + 0.5);
       }
       // a marker runs the lap on the speed plan, fast down the straights and slow in the bends
       if (rev >= 1 && P.tcum) {
@@ -210,12 +220,12 @@
         let a = 0, b = N; while (a < b) { const m = (a + b) >> 1; if (P.tcum[m] < u) a = m + 1; else b = m; }
         const i = clamp(a, 0, N - 1);
         proj(tr.x[i], tr.y[i], tr.z[i], tmp, 0);
-        const g = ctx.createRadialGradient(tmp[0], tmp[1], 0, tmp[0], tmp[1], 16); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        const g = ctx.createRadialGradient(tmp[0], tmp[1], 0, tmp[0], tmp[1], 16); g.addColorStop(0, `rgba(${K.glow},.9)`); g.addColorStop(1, `rgba(${K.glow},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 16, 0, 6.2832); ctx.fill();
-        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 4, 0, 6.2832); ctx.fillStyle = '#fff'; ctx.fill();
+        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 4, 0, 6.2832); ctx.fillStyle = K.ink; ctx.fill();
       } else if (upto < M) {
         // the pen's tip while it draws
-        const g = ctx.createRadialGradient(px[upto * 3], px[upto * 3 + 1], 0, px[upto * 3], px[upto * 3 + 1], 14); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        const g = ctx.createRadialGradient(px[upto * 3], px[upto * 3 + 1], 0, px[upto * 3], px[upto * 3 + 1], 14); g.addColorStop(0, `rgba(${K.glow},.9)`); g.addColorStop(1, `rgba(${K.glow},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px[upto * 3], px[upto * 3 + 1], 14, 0, 6.2832); ctx.fill();
       }
       // the labels last, so no bend hides one
@@ -226,10 +236,10 @@
       const keyY = cmp ? H * 0.405 : H * 0.095;
       ctx.font = `700 11px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       let kx = rx;
-      for (const [txt, col] of [['SECTOR 1', SEC[0]], ['SECTOR 2', SEC[1]], ['SECTOR 3', SEC[2]], ['OVERTAKE ZONE', DRS], ['PIT LANE', PIT]]) {
-        ctx.fillStyle = col; ctx.fillRect(kx, keyY - 2, 14, 4); ctx.fillStyle = '#b7bec8'; ctx.fillText(txt, kx + 20, keyY + 0.5); kx += 20 + ctx.measureText(txt).width + 18;
+      if (K.showKey) for (const [txt, col] of [['SECTOR 1', SEC[0]], ['SECTOR 2', SEC[1]], ['SECTOR 3', SEC[2]], ['OVERTAKE ZONE', DRS], ['PIT LANE', PIT]]) {
+        ctx.fillStyle = col; ctx.fillRect(kx, keyY - 2, 14, 4); ctx.fillStyle = K.key; ctx.fillText(txt, kx + 20, keyY + 0.5); kx += 20 + ctx.measureText(txt).width + 18;
       }
-      if (!cmp) {
+      if (!cmp && K.showStrip) {
         const secL = tr.sectors ? [tr.sectors[1], tr.sectors[2] - tr.sectors[1], tr.L - tr.sectors[2]] : null;
         const items = [['LENGTH', (tr.L / 1000).toFixed(3) + ' KM'], ['CORNERS', String(tr.apexes ? tr.apexes.length : '-')], ['OVERTAKE ZONES', String((tr.drs || []).length)],
           ['ELEVATION', P.dz > 0.5 ? Math.round(P.dz) + ' M RANGE' : 'FLAT']];
@@ -240,10 +250,10 @@
         ctx.globalAlpha = smooth((t - 1.6) / 0.8);
         items.forEach(([k, v], n) => {
           const x = sx0 + n * bw;
-          ctx.fillStyle = 'rgba(10,12,17,.78)'; ctx.fillRect(x, sy - 28, bw - 3, 50);
-          ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x, sy - 28, bw - 3, 2);
-          ctx.fillStyle = '#7b8491'; ctx.font = `700 9px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(k, x + 9, sy - 13);
-          ctx.fillStyle = '#fff'; ctx.font = `800 ${n === items.length - 1 ? 13 : 16}px ${FONT}`; ctx.fillText(v, x + 9, sy + 6);
+          ctx.fillStyle = K.panel; ctx.fillRect(x, sy - 28, bw - 3, 50);
+          ctx.fillStyle = K.panelTop; ctx.fillRect(x, sy - 28, bw - 3, 2);
+          ctx.fillStyle = K.dim; ctx.font = `700 9px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(k, x + 9, sy - 13);
+          ctx.fillStyle = K.ink; ctx.font = `800 ${n === items.length - 1 ? 13 : 16}px ${FONT}`; ctx.fillText(v, x + 9, sy + 6);
         });
         ctx.globalAlpha = 1;
       }

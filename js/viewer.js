@@ -104,11 +104,12 @@
       <div class="vw-help"></div>
       <div class="vw-list"><div class="vw-lt">EVENTS</div><div class="vw-li"></div></div>
       <div class="vw-note"></div>`;
+    if (F1.Skin) F1.Skin.glyphs(el);
     document.body.appendChild(el);
     const q = s => el.querySelector(s);
     refs = { kind: q('.vw-kind'), trk: q('.vw-trk'), lap: q('.vw-lap'), tower: q('.vw-tower'), card: q('.vw-card'), pos: q('.vw-pos'), name: q('.vw-name'), team: q('.vw-team'),
       spd: q('.vw-spd b'), gear: q('.vw-gear'), thr: q('.vw-thr'), brk: q('.vw-brk'), drs: q('.vw-drs'), camn: q('.vw-camn'), dir: q('.vw-dir'), bar: q('.vw-bar'), play: q('.vw-play'),
-      rate: q('.vw-rate'), tl: q('.vw-tl'), evs: q('.vw-evs'), list: q('.vw-list'), li: q('.vw-li'), note: q('.vw-note'), gaps: q('.vw-gaps'), fill: q('.vw-fill'), head: q('.vw-head'), laps: q('.vw-laps'), time: q('.vw-time'), help: q('.vw-help') };
+      rate: q('.vw-rate'), tl: q('.vw-tl'), evs: q('.vw-evs'), list: q('.vw-list'), li: q('.vw-li'), note: q('.vw-note'), gaps: q('.vw-gaps'), fill: q('.vw-fill'), head: q('.vw-head'), laps: q('.vw-laps'), time: q('.vw-time'), help: q('.vw-help'), x: q('.vw-x') };
     // the timeline: click or drag to any moment
     const seekTo = e => { const P = V.player; if (!P) return; const r = refs.tl.getBoundingClientRect(); P.seekTime(U.clamp((e.clientX - r.left) / r.width, 0, 1) * P.length()); };
     refs.tl.addEventListener('pointerdown', e => { refs.tl.setPointerCapture(e.pointerId); V.scrub = true; seekTo(e); });
@@ -135,6 +136,8 @@
     window.addEventListener('pointerup', () => { V.drag = null; });
     window.addEventListener('wheel', e => { if (V.on && V.mode === 'free') V.free.fov = U.clamp(V.free.fov + Math.sign(e.deltaY) * 4, 15, 100); }, { passive: true });
   }
+  // (a button whose sign changes: written when it does; a skin draws the sign, js/skins.js)
+  const sign = (b, v) => { if (b._v === v) return; b._v = v; b.innerHTML = v; if (F1.Skin) F1.Skin.glyphs(b); };
   let flashT = 0;
   function flash() { flashT = 2.2; }
   const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0'); };
@@ -165,7 +168,7 @@
     refs.camn.textContent = NAMES[V.mode] || V.mode.toUpperCase();
     refs.camn.parentNode.classList.toggle('lit', flashT > 0);
     refs.dir.classList.toggle('on', V.director);
-    el.querySelector('.vw-x').innerHTML = V.kind === 'replay' ? 'EXIT' : '&#10073;&#10073;';
+    sign(refs.x, V.kind === 'replay' ? 'EXIT' : '&#10073;&#10073;');
     // the timing tower, a few times a second
     towerT -= dt;
     refs.tower.classList.toggle('off', !V.tower);
@@ -184,7 +187,7 @@
       const len = Math.max(0.01, P.length()), at = P.pos();
       refs.fill.style.width = (at / len * 100) + '%';
       refs.head.style.left = (at / len * 100) + '%';
-      refs.play.innerHTML = P.playing ? '&#10073;&#10073;' : '&#9654;';
+      sign(refs.play, P.playing ? '&#10073;&#10073;' : '&#9654;');
       refs.rate.textContent = (P.rate < 0 ? 'REWIND ' + -P.rate : P.rate) + 'x';
       refs.time.textContent = fmt(at) + ' / ' + fmt(len);
       if (!refs.evs.dataset.done) {
