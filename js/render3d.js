@@ -1023,7 +1023,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         try { slices(lights, sc, cam); } finally { cam.layers.mask = mask; }
       };
       const slices = (lights, sc, cam) => {
-        if (lights.length < 2 || G.__shFull) return smRender(lights, sc, cam); // debug: G.__shFull draws every slice in full
+        // (Low has the one slice, the near one: it too draws the cars further off as their stand-ins)
+        if ((lights.length < 2 && lights[0] !== SH.lights[0]) || G.__shFull) return smRender(lights, sc, cam); // debug: G.__shFull draws every slice in full
         let filled = false;
         for (const l of lights) {
           if (!l.shadow.needsUpdate) continue;
@@ -1189,6 +1190,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false });
     if (!renderer) return;
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
+    F1.R3S.setLite(!!GFX.lite); if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
     F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }

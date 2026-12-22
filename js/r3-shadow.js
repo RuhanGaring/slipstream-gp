@@ -49,6 +49,8 @@
     // the sun shadow's filter taps turn by a new angle each frame while TAA runs (js/r3-post.js sets
     // it), so the temporal pass averages them into a smooth edge; r3ShRot 0 is three's fixed grid
     r3ShFrame: { value: 0 }, r3ShRot: { value: 1 },
+    // Low (one slice): the map's own depth, read through the GPU's comparison filter
+    r3ShMap: { value: null },
   };
 
   // Cost control. The near slice draws every caster in full (it holds the cockpit, the hands
@@ -105,6 +107,9 @@
     S.all.forEach((l, j) => {
       const car = j >= N, i = car ? j - N + 1 : j;
       l.castShadow = S.on && i < S.q.n;
+      // (one that casts nothing must not be in the scene: three hands it to the shaders as a light without a shadow, and at Low,
+      // or in a race held at night, every pixel worked out four or five lamps of no brightness)
+      l.visible = l.castShadow;
       // (a cars' map holds a handful of cars at twelve metres and more, as one-mesh stand-ins: half
       // the still scenery's map is as many texels as they can show, from 2048 up)
       const full = S.q.size[i] || 512, sz = car && full > 2048 ? Math.max(2048, full >> 1) : full;
@@ -127,7 +132,12 @@
     for (const l of S.all) {
       if (!l.castShadow) continue;
       const sz = l.shadow.mapSize.x;
-      if (!depth.has(sz)) depth.set(sz, new THREE.DepthTexture(sz, sz, THREE.UnsignedIntType));
+      if (!depth.has(sz)) {
+        const t = new THREE.DepthTexture(sz, sz, THREE.UnsignedIntType);
+        // (one slice, so its depth stays after it is drawn: the light shaders read that, four texels compared and blended in one step)
+        if (S.q.n === 1) { t.compareFunction = THREE.LessEqualCompare; t.magFilter = t.minFilter = THREE.LinearFilter; U.r3ShMap.value = t; }
+        depth.set(sz, t);
+      }
       l.shadow.map = new THREE.WebGLRenderTarget(sz, sz, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: depth.get(sz) });
       l.shadow.map.texture.name = 'sun';
     }
@@ -210,6 +220,12 @@
     '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )',
     '  DirectionalLight directionalLight;',
     '  #if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )',
+    '#ifdef R3_LITE',
+    '  if ( receiveShadow && vViewPosition.z < r3ShadowEnd ) {',
+    '    vec3 r3q = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w; r3q.z += directionalLightShadows[ 0 ].shadowBias;',
+    '    if ( r3q.x > 0.0 && r3q.x < 1.0 && r3q.y > 0.0 && r3q.y < 1.0 && r3q.z < 1.0 ) r3SunVis = mix( textureLod( r3ShMap, r3q, 0.0 ), 1.0, smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, vViewPosition.z ) );',
+    '  }',
+    '#else',
     '  if ( receiveShadow ) {',
     '    float r3D = vViewPosition.z, r3s, r3w;',
     '    DirectionalLightShadow r3Sh;',
@@ -247,6 +263,7 @@
     '    #endif',
     '    r3SunVis = mix( r3SunVis, 1.0, smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, r3D ) );',
     '  }',
+    '#endif',
     '  #endif',
     '  #pragma unroll_loop_start',
     '  for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {',
@@ -339,7 +356,7 @@
     '}',
     '#endif',
   ].join('\n');
-  const PARS = 'uniform vec3 r3Casc[3]; uniform float r3ShadowEnd; uniform float r3SunA; uniform vec2 r3Pcss;\n';
+  const PARS = 'uniform vec3 r3Casc[3]; uniform float r3ShadowEnd; uniform float r3SunA; uniform vec2 r3Pcss;\n#ifdef R3_LITE\nuniform highp sampler2DShadow r3ShMap;\n#endif\n';
 
   // ---------- sky occlusion under the cars ----------
   // The road under a car is in deep shade: the car hides most of the sky above it. Screen-space

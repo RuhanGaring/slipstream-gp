@@ -42,6 +42,17 @@
   // 0.45, on every leaf of the crown, the inner ones too, a tree against a low sun glowed lime from
   // edge to edge where a photograph shows it dark with a lit rim)
   E.U = U;
+  // Low and below (js/r3-shaders.js LITE): the same trees, drawn once instead of twice, the mid model from the camera on
+  // (the full one is ten times its triangles) and the pictures from 80 m, where a frame of them is as fine as the screen;
+  // the leaves lit at their corners and shaded in the pixel by their own detail map.
+  const RING = { full: [32, 8, 125, 20], lite: [-1, 1, 80, 14] };
+  E.lite = false;
+  E.setLite = on => {
+    on = !!on; if (E.lite === on) return; E.lite = on;
+    [E.R1, E.B1, E.R2, E.B2] = on ? RING.lite : RING.full; U.uEzR.value.set(E.R1, E.B1, E.R2, E.B2);
+    for (const k in mats) { const m = mats[k]; m.needsUpdate = true; if (k === 'near' || k === 'mid') { m.depthWrite = on; m.polygonOffset = !on; } }
+    const S = E.S; if (S) S.last = null;
+  };
 
   async function unpack(blob) {
     const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
@@ -181,11 +192,15 @@
     'bool ezBark(vec2 uv) { return uv.x > 0.5 && uv.y > 0.4 && abs(uv.y - 0.85) > 0.05; }',
     'float ezAlpha(float a, vec2 uv) {',
     '  if (ezBark(uv)) return 1.0;',
+    '#ifdef R3_LITE',
+    '  return clamp(a * 1.12, 0.0, 1.0);',
+    '#else',
     '  vec2 tx = uv * vec2(2048.0, 2560.0), dx = dFdx(tx), dy = dFdy(tx); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6));',
     '  float s = clamp((a - 0.45) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0);',
     '  a = mix(s, clamp(a * 1.12, 0.0, 1.0), smoothstep(-0.5, 1.5, lod));',
     '  vec3 g = normalize(cross(dFdx(vEzV), dFdy(vEzV)));',
     '  return a * smoothstep(0.12, 0.42, abs(dot(g, normalize(vEzV))));',
+    '#endif',
     '}'].join('\n');
   // ---- the leaves' own light (2026-12-17, owner: "flawlessly reacts to lighting"), one model for every ring
   // and the impostors, so a tree looks the same at 20 m and at 400 m:
@@ -240,7 +255,7 @@
     '  float ndl = dot( geometryNormal, directLight.direction );',
     '  float wrap = max( ( ndl + uLf.x ) / ( 1.0 + uLf.x ), 0.0 );',
     '  float vl = dot( geometryViewDir, directLight.direction );',
-    '  float hot = 1.0 + uLf.w * pow( max( vl, 0.0 ), 6.0 );',
+    '  float hv3 = max( vl, 0.0 ); hv3 *= hv3 * hv3; float hot = 1.0 + uLf.w * hv3 * hv3;',
     // (the crown's own shade where no shadow map holds it: leaves deep in the crown and on its far side)
     // (uLf2.y: what reaches a crown's outer leaves with no shadow map, the neighbours' shade included; matched to the
     // mid ring's mean at 120 and 300 m, E:/f1/env/studio/lvl.py)
@@ -255,8 +270,8 @@
     '  vec3 irr = directLight.color * self;',
     '  reflectedLight.directDiffuse += irr * ( wrap * hot * dirAO * BRDF_Lambert( material.diffuseColor ) + th * BRDF_Lambert( material.diffuseColor * vec3( 1.25, 1.3, 0.55 ) ) );',
     // (rain: a thin water film's glint, broad on the crown's rounded normal)
-    '  vec3 hv = normalize( directLight.direction + geometryViewDir );',
-    '  reflectedLight.directSpecular += irr * uLf2.w * 0.12 * pow( max( dot( geometryNormal, hv ), 0.0 ), 24.0 ) * wrap;',
+    '  if ( uLf2.w > 0.0 ) { vec3 hv = normalize( directLight.direction + geometryViewDir );',
+    '    reflectedLight.directSpecular += irr * uLf2.w * 0.12 * pow( max( dot( geometryNormal, hv ), 0.0 ), 24.0 ) * wrap; }',
     '}',
     'void RE_IndirectDiffuse_Leaf( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {',
     '  vec3 sky = uLfEnvK > 0.0 ? PI * textureCubeUV( uLfEnv, normalize( ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz ), 1.0 ).rgb * uLfEnvK : vec3( 0.0 );',
@@ -331,12 +346,18 @@
   // each leaf's own normal (the atlas's detail map) turns the crown's rounded one in the card's plane, by a frame
   // from the screen derivatives (three's getTangentFrame); lit and shaded leaf faces then break up a cluster's
   // flat tone. Its alpha, how thin the blade is, weights the light through it.
+  // (light version: the leaf's tilt taken as it lies on the screen, not in the card's own plane: the cards stand every way
+  // round, so it is as good a scatter of lit and shaded leaves, without the frame's four derivatives and crosses)
   const LEAFN = [
+    '#ifdef R3_LITE',
+    '  { vec4 ln = texture(uLeafN, vMapUv, -0.6); lfTh = ezBark(vMapUv) ? 0.0 : ln.a; lfAO *= ln.b; normal = normalize(normal + vec3((ln.xy * 2.0 - 1.0) * uLfN.x * 0.8, 0.0)); }',
+    '#else',
     '  { vec4 ln = texture(uLeafN, vMapUv, -0.6); lfTh = ezBark(vMapUv) ? 0.0 : ln.a; lfAO *= ln.b;',
     '    vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv) * vec2(1.0, -1.0), s1 = dFdy(vMapUv) * vec2(1.0, -1.0);', // (v runs down the atlas, the picture's up is -v)
     '    vec3 q1p = cross(q1, normal), q0p = cross(normal, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y;',
     '    float det = max(dot(T, T), dot(B, B)); vec2 d = (ln.xy * 2.0 - 1.0) * uLfN.x * faceDirection;',
     '    if (det > 0.0) normal = normalize(normal + (T * d.x + B * d.y) * inversesqrt(det)); }',
+    '#endif',
     ''].join('\n');
   function patch(kind) {
     const imp = kind === 'imp';
@@ -386,7 +407,7 @@
     }
     // (every ring on the Lambert model since the leaves' own light, 2026-12-17: the same light near and far)
     const m = new THREE.MeshLambertMaterial({ map: atlas, side: THREE.DoubleSide, vertexColors: true });
-    if (kind !== 'far') { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -16; }
+    if (kind !== 'far') { m.depthWrite = E.lite; m.polygonOffset = !E.lite; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -16; }
     m.userData.patchExtra = patch(kind); m.userData.patchKey = 'eztree_' + kind;
     return (mats[kind] = m);
   };
@@ -520,11 +541,11 @@
     U.uEzF.value = F1.R3Post && F1.R3Post.Q && F1.R3Post.Q.taa ? (U.uEzF.value + 1) % 64 : 0;
     { const R = F1.R3S && F1.R3S.U; if (R && R.uWet) LF.uLf2.value.w = R.uWet.value; }
     LF.uLf2.value.x = 1; // (the shade light scale holds the sky's light at its real level now, render3d.js lightLevels: nothing to undo)
-    const S = root && root.userData.ezRings; if (!S || !cam) return;
+    const S = root && root.userData.ezRings; if (!S || !cam) return; E.S = S;
     const p = cam.position; U.uEzCam.value.set(p.x, p.y, p.z, U.uEzCam.value.w);
     if (S.last && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;
     S.last = { x: p.x, z: p.z }; S.dens = dens;
-    const M = 6, r1 = E.R1 + M, r1i = Math.max(0, E.R1 - E.B1 - M), r2 = E.R2 + M, gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL), rc = Math.ceil(r2 / CELL);
+    const M = 6, r1 = E.lite ? 0 : E.R1 + M, r1i = Math.max(0, E.R1 - E.B1 - M), r2 = E.R2 + M, gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL), rc = Math.ceil(r2 / CELL);
     const nN = S.near.map(() => 0), nM = S.mid.map(() => 0), nC = S.cast.map(() => 0);
     const put = (list, n, cap, it) => { const m = list[it.vi], j = n[it.vi]; if (j >= cap) return; m.instanceMatrix.array.set(it.m, j * 16); if (m.instanceColor) m.instanceColor.array.set(it.c, j * 3); n[it.vi] = j + 1; };
     // (nearest first: every ring is drawn front to back, so the depth test turns away the leaf
@@ -549,7 +570,7 @@
     // their shaders and buffers and the first tree to come near makes nothing mid-race; after that the empty ones are hidden.
     // Only the instances in use go to the GPU: whole buffers every 4 m were megabytes a second)
     const warm = (S.fills = (S.fills || 0) + 1) > 40;
-    const fin = (list, n) => list.forEach((m, i) => { const pre = m.userData.pre, on = n[i] > 0 || !warm; m.count = n[i]; m.visible = on; if (pre) { pre.count = n[i]; pre.visible = on; } if (!n[i]) return;
+    const fin = (list, n) => list.forEach((m, i) => { const pre = m.userData.pre, on = n[i] > 0 || !warm; m.count = n[i]; m.visible = on; if (pre) { pre.count = n[i]; pre.visible = on && !E.lite; } if (!n[i]) return;
       m.instanceMatrix.updateRange.count = n[i] * 16; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.updateRange.count = n[i] * 3; m.instanceColor.needsUpdate = true; } });
     fin(S.near, nN); fin(S.mid, nM); fin(S.cast, nC);
   };

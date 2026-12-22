@@ -146,7 +146,7 @@
     { const r2 = F1.U.rng(2293); for (let k = 1; k < d.length; k += 4) d[k] = Math.floor(r2() * 256); }
     const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-    U.uTfTex = { value: t };
+    U.uTfTex = { value: t }; U.uGwTf = { value: t }; // (uGwTf: the same, under a name of its own for the run-off's shader)
   }
   // The crashed cars' structures (js/softbody.js, js/r3-damage.js): one texel per node, row 0 the
   // rest shape, each further row one damaged car's present shape (xyz in the model's frame) and,
@@ -326,7 +326,7 @@
     '  float fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;',
     '  float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine);',
     '  vec3 fDir = fRay / max(fDist, 1e-3);',
-    '  float fSun = pow(max(dot(fDir, uSunDir), 0.0), 6.0);',
+    '  float fSun = max(dot(fDir, uSunDir), 0.0); fSun *= fSun; fSun *= fSun * fSun;',
     '  vec3 fCol = r3Haze(uFogCol, fDir, uSunDir) + uSunCol * fSun * uFogSun;',
     '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fCol, clamp(fAmt, 0.0, 1.0));',
     '#endif'].join('\n');
@@ -381,6 +381,17 @@
         '  gl_FragColor.a = gl_FragColor.a == gl_FragColor.a ? clamp(gl_FragColor.a, 0.0, 1.0) : 0.0;' +
         // (the wet track marks itself for its reflections: 4 over its share, js/r3-post.js wetPass takes it out again)
         (wk && wk[1] >= 1 && opaque && !cut ? '\n#ifdef R3_TRK\n  gl_FragColor.a += 4.0 * step(0.03, uWet) * r3SunA;\n#endif' : ''));
+    // (light version, R3_LITE: the camera's curve and the grade are one read of a table that holds them, js/r3-post.js
+    // gradeTable, already in display values; into a target, a mirror or a probe, nothing is graded, as before)
+    if (LITE.on && F1.R3Post && F1.R3Post.LUT && sh.fragmentShader.includes('#include <tonemapping_fragment>')) {
+      sh.uniforms.r3Lut = F1.R3Post.LUT;
+      sh.fragmentShader = 'uniform mediump sampler3D r3Lut;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', [
+        '#if defined( TONE_MAPPING )',
+        '  { vec3 lc = max(gl_FragColor.rgb * toneMappingExposure, vec3(0.0)); gl_FragColor.rgb = texture(r3Lut, sqrt(lc / (lc + ' + F1.R3Post.LUT.k.toFixed(3) + ')) * ' + ((F1.R3Post.LUT.n - 1) / F1.R3Post.LUT.n).toFixed(6) + ' + ' + (0.5 / F1.R3Post.LUT.n).toFixed(6) + ').rgb; }',
+        '#else',
+        '#include <colorspace_fragment>',
+        '#endif'].join('\n'));
+    }
     // Specular anti-aliasing: where the shading normal (the normal maps included) turns faster
     // than a pixel can show, as on asphalt and kerbs far ahead or a distant car's wheel rim, the
     // gloss is widened by the normal's spread over the pixel (Kaplanyan's filtered roughness), so a
@@ -389,6 +400,7 @@
     if (sh.fragmentShader.includes('#include <lights_physical_fragment>')) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', [
         '#include <lights_physical_fragment>',
+        '#if !defined( R3_LITE ) || defined( USE_NORMALMAP )',
         '  { vec3 r3dx = dFdx(normal), r3dy = dFdy(normal);',
         '    float r3k = min(0.5 * (dot(r3dx, r3dx) + dot(r3dy, r3dy)), 0.18), r3a = material.roughness * material.roughness;',
         '    material.roughness = min(1.0, sqrt(sqrt(r3a * r3a + r3k)));',
@@ -397,8 +409,19 @@
         '    float r3ck = min(0.5 * (dot(r3cx, r3cx) + dot(r3cy, r3cy)), 0.18), r3ca = material.clearcoatRoughness * material.clearcoatRoughness;',
         '    material.clearcoatRoughness = min(1.0, sqrt(sqrt(r3ca * r3ca + r3ck)));',
         '#endif',
-        '  }'].join('\n'));
+        '  }',
+        '#endif'].join('\n'));
     }
+    // (light version: a rough, dull surface's reflection of the sky is the sky's light all round, which the diffuse light has
+    // just read; and paint under a clear coat takes the coat's own reflection)
+    if (LITE.on && sh.fragmentShader.includes('#include <lights_fragment_maps>')) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps
+      .replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', [
+        '#ifdef USE_CLEARCOAT',
+        '  clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness ); radiance += clearcoatRadiance;',
+        '#else',
+        '  if (material.roughness > 0.62) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
+        '#endif'].join('\n'))
+      .replace(/#ifdef USE_CLEARCOAT\s+clearcoatRadiance \+= getIBLRadiance\( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness \);\s+#endif/, ''));
     sh.vertexShader = FOG_VERT_PARS + (mac ? 'varying vec2 vMacroW;\n' : '') + sh.vertexShader.replace('#include <fog_vertex>', FOG_VERT);
     sh.fragmentShader = FOG_FRAG_PARS + (mac ? 'uniform sampler2D macroMap; varying vec2 vMacroW; uniform vec3 uMacP;\n' : '') + (mac && mac.lawn ? LAWN + '\n' : '') + sh.fragmentShader.replace('#include <fog_fragment>', FOG_FRAG);
     if (wk) {
@@ -424,6 +447,27 @@
           // F7 row, 0.79 gone at its 2.2. Measured on Kestrel in rain at a fixed exposure, the wet road is 0.53 of the dry
           // one. The exposure meter reads the stone as dry, js/r3-post.js aeMat: it opened up on the dark road and gave
           // it its grey back)
+          '#ifdef R3_LITE',
+          '  float wxMm = 0.0, wxW = 0.0, wxP = 0.0, wxK = 0.0, wxFilm = 0.0, wxPost = 0.0;',
+          '  if (uWet > 0.0) {',
+          '#ifdef R3_TRK',
+          '    vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5)); float wxDl = vTrk.y - vTrk.z;',
+          '    vec2 wxA = texture2D(uTfTex, vFogWorld.xz * 0.11 / 256.0).rg, wxC = texture2D(uTfTex, vec2(vTrk.y * 0.8, (vFogWorld.x * 0.73 + vFogWorld.z * 0.31) * 0.13 + 11.0) / 256.0).rg, wxD = texture2D(uTfTex, vFogWorld.xz * 0.5 / 256.0).rg;',
+          '    float wxRt = (abs(wxDl) - 0.8) / 0.35, wxFd = clamp(0.2 + 1.75 * smoothstep(0.3, 0.7, 0.3 * wxC.r + 0.2 * wxC.g + 0.25 * wxD.r + 0.25 * wxA.g), 0.1, 2.3) * (1.0 - 0.35 * exp(-wxRt * wxRt));',
+          '    wxMm = uWaterP.y * (1.0 - exp(-wxDl * wxDl / 8.8) * (1.0 - wxQ.g)) * wxFd;',
+          '    float wxB = wxA.r - 0.5, wxF = wxD.g - 0.5;',
+          '    wxW = 1.0 - exp(-wxMm / 0.4); wxW = clamp(wxW * (1.0 + (0.44 * wxB + 0.16 * wxF) * (1.0 - wxW)), 0.0, 1.0);',
+          '    float wxLv = clamp((wxMm - 0.35) / 2.05, 0.0, 1.0), wxSh = max(1.05 - 0.45 * wxLv, 1.25 - 5.45 * wxLv);',
+          '    float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
+          '    wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;',
+          '    wxFilm = smoothstep(0.15, 2.0, wxMm); wxK = smoothstep(0.0, 0.85, wxW);',
+          '    diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * ' + WET_ALB.toFixed(4) + ' * uWetDark.x + 0.12 * wxP), 0.05);',
+          '#else',
+          '    wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28)); wxK = clamp(uWet * 1.4, 0.0, 1.0);',
+          '    diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (' + WET_ALB.toFixed(4) + ' + 0.24 * wxP), 0.05);',
+          '#endif',
+          '  }',
+          '#else',
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
           '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
@@ -440,6 +484,7 @@
           '  float wxPost = 0.0;',
           '  float wxP = smoothstep(0.5 - 0.14 * uWet, 0.74, wxN(vFogWorld.xz * 0.28) * 0.6 + wxN(vFogWorld.xz * 1.1) * 0.4), wxK = clamp(uWet * 1.4, 0.0, 1.0);',
           '  diffuseColor.rgb *= max(1.0 - uWet * uWetK.x * uWetDark.x * (' + WET_ALB.toFixed(4) + ' + 0.24 * wxP), 0.05);',
+          '#endif',
           '#endif'].join('\n'))
         .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
           '#ifdef R3_TRK',
@@ -686,6 +731,16 @@
     TOWER.on = on;
     for (const m of PATCHED) m.needsUpdate = true;
   }
+  // Low and below (integrated graphics): every lit material compiled in its light version (R3_LITE). The same light, colours
+  // and surfaces, worked out in far fewer steps: the grade read from a table, the sun's shadow from one filtered read, the
+  // sky's reflection from one level of the probe, the ground's wear from fewer noises, the leaves lit at their corners.
+  const LITE = { on: false };
+  function setLite(on) {
+    on = !!on;
+    if (LITE.on === on) return;
+    LITE.on = on;
+    for (const m of PATCHED) m.needsUpdate = true;
+  }
   const TUN = { on: false };
   function setTun(on) {
     on = !!on;
@@ -707,8 +762,9 @@
     m.onBeforeCompile = sh => { const ak = armK();
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
-      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
-    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
+      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh);
+      if (LITE.on) { const d = '#define R3_LITE\n'; sh.vertexShader = d + sh.vertexShader; sh.fragmentShader = d + sh.fragmentShader; } };
+    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (LITE.on ? 'Z' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
   }
@@ -796,6 +852,39 @@
     + ' return clamp((0.2 + 1.75 * smoothstep(0.3, 0.7, 0.5 * (b + p))) * (0.75 + 0.5 * lv) + 0.4 * jn * smoothstep(0.35, 0.6, p), 0.1, 2.3) * (1.0 - 0.35 * exp(-rt * rt)); }\n';
   // (wet stone's own light against dry, per step of the F7 wetDark row: the material above and the meter in js/r3-post.js)
   const WET_ALB = 0.36;
+  // The same road for integrated graphics: the photo, its brightness and tint, the racing line's rubber with the baked tyre
+  // marks, the cut and sealed repairs, the paver's lanes with their joints, the long bands of tone along the lap and the
+  // dust at the edges, from four noise reads in place of some twenty. Left out: the mottle, the marbles, the finest breaks.
+  const ASPH_LITE = [
+    '#if defined( USE_MAP )',
+    '  { vec2 aDx = dFdx(vMapUv), aDy = dFdy(vMapUv); vec3 aAvg = diffuse * textureLod(map, vMapUv, 12.0).rgb; float aSt = smoothstep(6.0, 20.0, max(length(aDx), length(aDy)) / max(min(length(aDx), length(aDy)), 1e-7)) * smoothstep(0.03, 0.3, max(length(aDx), length(aDy)));',
+    '    diffuseColor.rgb = max(aAvg + (diffuseColor.rgb - aAvg) * uRdGrain * (1.0 - 0.7 * aSt), vec3(0.0)); }',
+    '#endif',
+    '  float aLum = dot(diffuseColor.rgb, ' + LUM + ');',
+    '  diffuseColor.rgb = mix(vec3(aLum), diffuseColor.rgb, uRdSat) * uRdGain * uRdTint;',
+    '  float aL = vTrk.y - vTrk.z, aW = vTrk.w, aQ = aL * aL, aCirc = clamp((uRubK - 0.3) / 0.7, 0.0, 1.0), aLoad = 0.3 + 0.7 * aW;',
+    '  vec2 n1 = texture2D(uTfTex, vec2(vTrk.y * 4.0, vTrk.x * 0.09) / 256.0).rg, n2 = texture2D(uTfTex, vec2(vTrk.x * 0.025, vTrk.y * 0.55) / 256.0 + 0.121).rg, n3 = texture2D(uTfTex, vFogWorld.xz * 0.14 / 256.0).rg;',
+    '  float aT = (abs(aL) - 0.82), aBand = exp(-aQ / 1.1), aWide = exp(-aQ / 7.0), aWider = exp(-aQ / 22.0);',
+    '  float aTr = exp(-aT * aT / 0.07) * 0.87, aBreak = 0.55 + 0.45 * smoothstep(0.25, 0.8, n1.r);',
+    '  vec4 aMk = texture2D(uMarks, vec2(vTrk.x / 128.0, clamp(aL / 16.0 + 0.5, 0.01, 0.99))) * step(abs(aL), 7.9);',
+    '  float aRub = aTr * aBreak * (0.28 + 0.5 * aLoad) + aBand * (0.14 * aLoad + 0.08 * aCirc) + aWide * (0.1 + 0.05 * aCirc) + aWider * 0.05 + aMk.a * (0.6 + 0.6 * aLoad);',
+    '  float aMkD = clamp((aMk.r * vZone.x + aMk.g * vZone.y + aMk.b * vZone.z) * uRdMarks * (0.55 + 0.45 * aCirc), 0.0, 0.8);',
+    '  float aTx = clamp((aMk.a * (0.7 + 0.3 * aLoad) + 0.6 * texture2D(uMarks, vec2(0.37 - vTrk.x / 173.0, vTrk.y / 21.0 + 0.5)).a * step(abs(vTrk.y), 10.4)) * uRdTrax * (0.3 + 0.7 * aCirc), 0.0, 0.35);',
+    '  float aTone = (1.0 - clamp(aRub * uRubK * uRdRub, 0.0, 0.5)) * (1.0 - aMkD) * (1.0 - aTx);',
+    '  float pIn = 0.0, pSeal = 0.0;',
+    '  if (aCirc < 0.5) { float pN = wNoise(vFogWorld.xz * 0.045) * 0.6 + n3.g * 0.4; pIn = smoothstep(0.61, 0.62, pN); pSeal = 1.0 - smoothstep(0.0, 0.01, abs(pN - 0.615)); }',
+    '  else { float cL = floor(vTrk.x / 37.0), hR = fract(sin(cL * 12.9898 + 4.1) * 43758.5453); if (hR <= uRdPatchP && abs(vTrk.x) + abs(vTrk.y) > 0.5) {',
+    '    float h2 = fract(hR * 91.7), h3 = fract(hR * 53.3), h4 = fract(hR * 17.1), h5 = fract(hR * 7.7), len = 6.0 + h3 * 18.0, xc = cL * 37.0 + 2.0 + h2 * (33.0 - len) + len * 0.5;',
+    '    vec2 dd = vec2(abs(vTrk.x - xc) - len * 0.5, abs(vTrk.y - (h4 - 0.5) * 5.0) - (1.7 + h5 * 1.8)); float sd = max(dd.x, dd.y);',
+    '    pIn = 1.0 - smoothstep(-0.03, 0.03, sd); pSeal = (1.0 - smoothstep(0.0, 0.07, abs(sd))) * 0.8; } }',
+    '  aTone *= mix(1.0, 0.86, pIn * uRdPatch) * (1.0 - clamp(0.3 * pSeal * uRdSeal, 0.0, 1.0));',
+    '  aTone *= 1.0 + uRdStreak * ((n2.r - 0.5) * 0.38 + (n3.r - 0.5) * 0.25);',
+    '  float eD = vHw - abs(vTrk.y), eDu = 0.0;',
+    '  if (eD < 50.0) { float lq = vHw + vTrk.y - 1.5, lI = floor(lq / 4.4), lJ = abs(lq - 4.4 * floor(lq / 4.4 + 0.5)), lFw = max(fwidth(vTrk.y), 1e-4);',
+    '    float lLine = (1.0 - smoothstep(0.0, max(0.03, lFw), lJ)) * clamp(0.06 / lFw, 0.0, 1.0) * smoothstep(0.8, 1.2, eD) * 0.8;',
+    '    aTone *= (1.0 + uRdLane * (fract(lI * 0.618 + 0.3) - 0.5) * 0.07) * (1.0 - 0.2 * uRdLane * lLine);',
+    '    eDu = clamp((1.0 - smoothstep(0.1, 0.9 + 1.4 * n2.g, eD)) * (0.5 + 0.5 * n2.g) * uRdEdge, 0.0, 1.0); }',
+    '  diffuseColor.rgb *= aTone * mix(vec3(1.0), vec3(1.3, 1.25, 1.16), eDu);'].join('\n');
   function asphaltWear(m, gain) {
     if (!U.uMarks.value) U.uMarks.value = F1.R3T.photo('marks', 1, false);
     return ext(m, 'asph', sh => {
@@ -814,6 +903,7 @@
       sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
+          '#ifdef R3_LITE', ASPH_LITE, '#else',
           FAR_AVG,
           // (uRdGrain: the photo's grain, its light and dark stones round its own average, 1 as photographed)
           '#ifdef USE_MAP',
@@ -898,6 +988,7 @@
           '    float eDust = (1.0 - smoothstep(0.1, 0.9 + 1.4 * eN, eD)) * (0.5 + 0.5 * eN);',
           '    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.25, 1.16), clamp(eDust * uRdEdge, 0.0, 1.0));',
           '  }',
+          '#endif',
         ].join('\n'))
         // (the sky in the road: dry asphalt holds no picture of the clouds. At the road's own roughness,
         // brought down on the polished line, the sky's reflection kept the cloud bands of an overcast
@@ -905,7 +996,9 @@
         // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
         // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
         // glassy film took an even blur of the whole bright sky at full strength and the track went white)
-        .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost )'))
+        .replace(LITE.on ? '~' : '#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost )'))
+        .replace('if (material.roughness > 0.62) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
+          'if (uWet <= 0.0) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost );')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }
@@ -1109,7 +1202,11 @@
   const GW_NOISE = [
     'float gwH1(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }',
     'float gwH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
+    '#ifdef R3_LITE',
+    'uniform sampler2D uGwTf; float gwN(vec2 p) { return texture2D(uGwTf, p / 256.0).r; }',
+    '#else',
     'float gwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwH2(i), gwH2(i + vec2(1.0, 0.0)), f.x), mix(gwH2(i + vec2(0.0, 1.0)), gwH2(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    '#endif',
     // ruts: x the rut's floor, y the stones pushed up either side of it. A car's path out from the road:
     // it leaves at a shallow angle and turns back toward the road as it slows (pairs 1.6 m apart). In
     // cells of 26 m along the lap, a hash decides whether a car went off there; dens rises at exits.
@@ -1173,9 +1270,8 @@
             // into the normal by screen derivatives, was tried and taken out: at a grazing view it turned the
             // bed's inner metre near black)
             '    if (uGravelK > 0.0) {',
-            '      vec2 cq = gW / 0.055, ci = floor(cq), cf = fract(cq); float cd = 9.0, ct = 0.5;',
-            '      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = vec2(gwH2(ci + o), gwH2(ci + o + 17.3)), r = o + 0.15 + 0.7 * h - cf; float d = dot(r, r); if (d < cd) { cd = d; ct = gwH2(ci + o + 41.7); } }',
-            '      float cPx = length(fwidth(cq)), cK = (1.0 - smoothstep(0.35, 1.1, cPx)) * uGravelK;',
+            '      vec2 cq = gW / 0.055, ci = floor(cq), cf = fract(cq); float cd = 9.0, ct = 0.5, cPx = length(fwidth(cq)), cK = (1.0 - smoothstep(0.35, 1.1, cPx)) * uGravelK;',
+            '      if (cK > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = vec2(gwH2(ci + o), gwH2(ci + o + 17.3)), r = o + 0.15 + 0.7 * h - cf; float d = dot(r, r); if (d < cd) { cd = d; ct = gwH2(ci + o + 41.7); } }',
             // (1.15: the stones and their gaps average to the photo's own mean, as the far trap shows it)
             '      float cTone = (ct < 0.12 ? 0.55 : ct > 0.9 ? 1.32 : 0.82 + 0.32 * ct) * 1.15, cGap = smoothstep(0.22, 0.5, cd);',
             '      diffuseColor.rgb *= mix(vec3(1.0), (ct < 0.12 ? vec3(0.95, 0.92, 0.9) : ct > 0.75 ? vec3(1.02, 1.0, 0.96) : vec3(1.0)) * cTone * (1.0 - 0.5 * cGap), cK);',
@@ -1194,7 +1290,11 @@
             '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gL * 1.25 + 0.03) * vec3(1.03, 1.0, 0.95), (1.0 - smoothstep(0.0, 2.5 + 2.5 * gM2, gEo)) * 0.35 * smoothstep(0.35, 0.65, gM3));',
             // the black marks of cars that ran wide, thinner than ruts, more of them at the exits
             '    { vec2 rr = gwRuts(gS, gE, gSide, 0.15 + 0.6 * vGtx, gFw, 0.3, 1.0, 1.0, 1.0);',
+            '#ifdef R3_LITE',
+            '      vec2 rr2 = vec2(0.0);',
+            '#else',
             '      vec2 rr2 = gwRuts(gS + 13.0, gE + 0.7, gSide + 2.0, 0.06 + 0.4 * vGtx, gFw, 0.26, 1.5, 0.8, 0.8);',
+            '#endif',
             '      diffuseColor.rgb *= (1.0 - 0.6 * max(rr.x, rr2.x * 0.75)) * (1.0 - 0.12 * max(rr.y, rr2.y)); gwRough = -max(rr.x, rr2.x); }',
             // where cars run wide most, the rubber smeared into a grey-black haze over the first metres
             '    diffuseColor.rgb *= 1.0 - 0.22 * vGtx * (1.0 - smoothstep(0.0, 3.0 + 6.0 * gM3, gE)) * smoothstep(0.3, 0.7, gwN(vec2(gS * 0.06, gE * 0.25) + 3.0));',
@@ -1210,6 +1310,15 @@
     return ext(m, 'astro', sh => {
       sh.fragmentShader = NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', [
         '#include <color_fragment>',
+        '#ifdef R3_LITE',
+        // (the same carpet: its two greens, the pile's grain, the infill, the faded stretches and the seams, from four reads)
+        '  vec2 asW = vFogWorld.xz; vec2 as1 = texture2D(uTfTex, asW * 0.25 / 256.0).rg, as2 = texture2D(uTfTex, asW * 230.0 / 256.0).rg, as3 = texture2D(uTfTex, vec2(vMapUv.y * 9.0, vMapUv.x * 0.6) / 256.0 + 0.02).rg, as4 = texture2D(uTfTex, vec2(vMapUv.y * 440.0, vMapUv.x * 120.0) / 256.0).rg;',
+        '  float asB = as2.r; vec3 asC = mix(vec3(0.052, 0.112, 0.06), vec3(0.09, 0.2, 0.1), as1.r) * (0.5 + 1.0 * asB) * (0.6 + 0.8 * as4.r);',
+        '  asC = mix(asC, vec3(0.018), smoothstep(0.72, 0.84, as2.g) * 0.6);',
+        '  float asNear = 1.0 - smoothstep(0.1, 0.7, vMapUv.y * 2.0), asF = smoothstep(0.5, 0.8, as3.r) * (0.4 + 0.6 * asNear);',
+        '  asC = mix(asC, vec3(0.06, 0.1, 0.065), asF * 0.35) * (1.0 - 0.3 * smoothstep(0.7, 0.88, as3.g) * asNear);',
+        '  diffuseColor.rgb = mix(vec3(dot(asC, vec3(0.2126, 0.7152, 0.0722))), asC, 0.55) * 0.75;',
+        '#else',
         '  vec2 asW = vFogWorld.xz; float asPx = max(length(fwidth(asW)), 1e-5);',
         '  float asM = wNoise(asW * 0.25) * 0.55 + wNoise(asW * 0.9 + 3.0) * 0.45;',
         // (judge round 3: the strip read near black in the chase view, 1/12 of the sunlit grass beside it,
@@ -1237,6 +1346,7 @@
         '  asC *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.006 + asPx * 0.6, asS)) * (1.0 - smoothstep(0.02, 0.06, asPx));',
         // (2026-12-22: duller and a little darker. Beside turf of its real brightness it stood out as a flat, vivid green)
         '  diffuseColor.rgb = mix(vec3(dot(asC, vec3(0.2126, 0.7152, 0.0722))), asC, 0.55) * 0.75;',
+        '#endif',
       ].join('\n'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(0.94 - 0.12 * asF + 0.06 * (asB - 0.5), 0.7, 1.0);');
     });
@@ -1337,7 +1447,11 @@
     'uniform float uNtOff;',
     'void ntPrep(vec2 uv, float d) {',
     '  ntK = uNtOff > 0.5 ? 0.0 : 1.0;',
+    '#ifdef R3_LITE',
+    '  float k = ntN(uv * 0.55) * 0.65 + 0.175;',
+    '#else',
     '  float k = ntN(uv * 0.55) * 0.65 + ntN(uv * 1.9 + 5.3) * 0.35;',
+    '#endif',
     '  ntGX = dFdx(uv); ntGY = dFdy(uv);',
     '  float l = k * 9.0, ia = floor(l); ntF = fract(l);',
     '  ntOA = sin(vec2(3.0, 7.0) * ia); ntOB = sin(vec2(3.0, 7.0) * (ia + 1.0)); }',
@@ -1392,9 +1506,10 @@
         if (prev) prev(sh);
         const C = THREE.ShaderChunk, swap = (chunk, from, to) => C[chunk].split(from).join(to);
         sh.fragmentShader = (/asph/.test(key) ? '#define NT_TRK\n' : '') + NOTILE + '\n' + NOTILE_ONE + '\n' + sh.fragmentShader
-          .replace('void main() {', 'void main() {\n' + NT_TRK_MAIN + '  ntPrep(ntT > 0.5 ? ntUVt : vMapUv, length(vViewPosition));' + (arm ? ' ntArm = noTile1(aoMap, vAoMapUv);' : ''))
+          .replace('void main() {', 'void main() {\n' + NT_TRK_MAIN + '  ntPrep(ntT > 0.5 ? ntUVt : vMapUv, length(vViewPosition));' + (arm ? LITE.on ? ' ntArm = textureLod(aoMap, vAoMapUv, 12.0);' : ' ntArm = noTile1(aoMap, vAoMapUv);' : ''))
           .replace('#include <map_fragment>', swap('map_fragment', 'texture2D( map,', 'noTile1( map,'))
-          .replace('#include <normal_fragment_maps>', swap('normal_fragment_maps', 'texture2D( normalMap,', 'noTile1N( normalMap,'))
+          // (light version: the surface's mean gloss and shade, and no relief: the photo holds its own light and dark)
+          .replace('#include <normal_fragment_maps>', LITE.on ? '' : swap('normal_fragment_maps', 'texture2D( normalMap,', 'noTile1N( normalMap,'))
           .replace('#include <roughnessmap_fragment>', arm ? swap('roughnessmap_fragment', 'texture2D( roughnessMap, vRoughnessMapUv )', 'ntArm') : swap('roughnessmap_fragment', 'texture2D( roughnessMap,', 'noTile1( roughnessMap,'))
           .replace('#include <metalnessmap_fragment>', arm ? swap('metalnessmap_fragment', 'texture2D( metalnessMap, vMetalnessMapUv )', 'ntArm') : swap('metalnessmap_fragment', 'texture2D( metalnessMap,', 'noTile1( metalnessMap,'))
           .replace('#include <aomap_fragment>', arm ? swap('aomap_fragment', 'texture2D( aoMap, vAoMapUv )', 'ntArm') : swap('aomap_fragment', 'texture2D( aoMap,', 'noTile1( aoMap,'));
@@ -1490,5 +1605,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, setLite, lite: LITE, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);
