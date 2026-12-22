@@ -473,7 +473,58 @@
     // what the drivers have learnt of it, in plain words
     const ai = $(el, '.gen-ai span'), say = () => { const t = ai.textContent.split(/\s{2,}/).map((x, k) => (k ? x : plain(x))).join(' '); if (t !== ai.textContent) ai.textContent = t; };
     new MutationObserver(say).observe(ai, { childList: true, characterData: true, subtree: true }); say();
+    if (!F1.GenMenu || !$(el, '.gx-id')) return;
+    // the places as prints of their land, the two night cities with their lights on
+    el.classList.add('gx2'); const big = t => t.replace(/\b[a-z]/g, c => c.toUpperCase()), flow = F1.Game.flow, all = F1.GenMenu.places();
+    $$(el, '.gx-pic').forEach((c, k) => {
+      const p = all[k - 1]; $(c, 'canvas').classList.add('own'); $(c, 'b').textContent = big($(c, 'b').textContent); if (!p) { c.classList.add('any'); $(c, 'small').textContent = `One of the ${all.length} places, picked for you`; return; }
+      const city = p.back.rest === 'towers', tr = p.art && fromPts(p.art); c.classList.toggle('city', city);
+      c.prepend(board('pp', (g, w, hh, u) => { (city ? skyline : plot)(g, w, hh, u, p); if (tr) lapOver(g, w, hh, u, tr, city); }));
+      if (p.hour != null && (p.hour >= 20 || p.hour < 5)) $(c, 'b').after(h('em', '', 'Night race'));
+    });
+    // where the map is, in plain words: names keep their capitals
+    const sub = $(stage, '.country'), where = () => {
+      const t = sub.textContent; if (!t.includes('/')) return; const d = flow.track && F1.Tracks.byId(flow.track), N = [d && d.country, ...all.map(p => p.name), 'Classic Layout'].filter(Boolean);
+      sub.textContent = t.split('/').map(x => { x = x.trim(); const n = N.find(q => q.toUpperCase() === x); return n ? big(n) : x.toLowerCase(); }).filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase());
+    };
+    new MutationObserver(where).observe(sub, { childList: true, characterData: true, subtree: true }); where();
   };
+  // a lap over its print
+  function lapOver(g, w, hh, u, tr, city) {
+    const T = upright(tr, city ? [w * 0.36, hh * 0.13, w * 0.56, hh * 0.68] : [w * 0.16, hh * 0.15, w * 0.68, hh * 0.7]); g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = city ? '#131316' : '#242428'; g.lineWidth = Math.max(5, (city ? 11 : 9) * u); line(g, tr, T); g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, (city ? 4.5 : 3.5) * u); line(g, tr, T);
+  }
+  // the land of a place in greys: trees, houses, water, peaks, dunes, runways
+  function plot(g, w, hh, u, p) {
+    const B = p.back, r = F1.U.rng(p.id.length * 131 + p.id.charCodeAt(0)), W = '#3b4048', D = '#3d3d43';
+    g.fillStyle = '#29292d'; g.fillRect(0, 0, w, hh); g.fillStyle = D; g.strokeStyle = D; g.lineWidth = Math.max(1, 1.6 * u);
+    const each = (n, f) => { for (let i = 0; i < n; i++) f(r() * w, r() * hh); };
+    if (B.rest === 'trees' || B.rest === 'forest') each(B.rest === 'forest' ? 120 : 34, (x, y) => { g.beginPath(); g.arc(x, y, (2.4 + 1.6 * r()) * u, 0, 7); g.fill(); });
+    else if (B.rest === 'houses') for (let x = 4 * u; x < w; x += 15 * u) for (let y = 4 * u; y < hh; y += 12 * u) { if (r() < 0.72) g.fillRect(x, y, (7 + 5 * r()) * u, (5 + 4 * r()) * u); }
+    else if (B.rest === 'peaks') for (let k = 0; k < 4; k++) { const x = w * (0.12 + 0.27 * k), y = hh * (k % 2 ? 0.3 : 0.62); for (let q = 1; q < 6; q++) { g.beginPath(); g.ellipse(x, y, q * 9 * u, q * 6.5 * u, 0.5, 0, 7); g.stroke(); } }
+    else if (B.rest === 'runways') { g.lineWidth = 9 * u; for (const q of [[-0.05, 0.92, 1.05, 0.2], [0.16, -0.1, 0.8, 1.1]]) { g.beginPath(); g.moveTo(q[0] * w, q[1] * hh); g.lineTo(q[2] * w, q[3] * hh); g.stroke(); } }
+    else if (!B.water || p.id === 'dunes') for (let k = 0; k < 9; k++) { g.beginPath(); for (let x = 0; x <= w; x += 4) g[x ? 'lineTo' : 'moveTo'](x, hh * (k + 0.5) / 9 + Math.sin(x / (17 * u) + k * 1.7) * 4 * u); g.stroke(); }
+    g.fillStyle = W; if (B.water === 'side') { g.beginPath(); g.moveTo(0, hh); for (let x = 0; x <= w + 6; x += 6) g.lineTo(x, hh * 0.8 + Math.sin(x / (14 * u)) * 2.5 * u); g.lineTo(w, hh); g.fill(); }
+    if (B.water === 'round') { g.fillRect(0, 0, w, hh); g.fillStyle = '#29292d'; const T = upright(fromPts(p.art), [w * 0.16, hh * 0.15, w * 0.68, hh * 0.7]); g.strokeStyle = '#29292d'; g.lineWidth = 26 * u; g.lineJoin = 'round'; line(g, fromPts(p.art), T); }
+  }
+  // a city at night: towers with their windows lit; signs along a boulevard, or a wheel over a bay
+  function skyline(g, w, hh, u, p) {
+    const r = F1.U.rng(p.id.length * 57 + 11), sea = !!p.back.water, y0 = hh * (sea ? 0.8 : 0.92), LIT = '#ffcf5c';
+    g.fillStyle = '#17171a'; g.fillRect(0, 0, w, hh);
+    const row = (c, lo, hi, lit) => { for (let x = -4 * u; x < w;) {
+      const b = (13 + 15 * r()) * u, t = y0 - hh * (lo + (hi - lo) * r()); g.fillStyle = c; g.fillRect(x, t, b, y0 - t);
+      for (let a = x + 3.5 * u; a < x + b - 3 * u; a += 5.5 * u) for (let y = t + 5 * u; y < y0 - 3 * u; y += 6.5 * u) if (r() < lit) { g.fillStyle = r() < 0.75 ? LIT : '#fff'; g.fillRect(a, y, 2.2 * u, 2.8 * u); }
+      x += b + (2 + 7 * r()) * u;
+    } };
+    row('#26262b', 0.4, 0.74, 0.1);
+    if (sea) { const x = w * 0.17, R = hh * 0.25, y = y0 - R - 5 * u; g.strokeStyle = '#a6a6ae'; g.lineWidth = 2 * u; g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke(); g.lineWidth = u; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R * Math.cos(a), y + R * Math.sin(a)); g.stroke(); g.fillStyle = k % 3 ? LIT : RED; g.fillRect(x + R * Math.cos(a) - 2 * u, y + R * Math.sin(a) - 2 * u, 4 * u, 4 * u); } g.beginPath(); g.moveTo(x - 11 * u, y0); g.lineTo(x, y); g.lineTo(x + 11 * u, y0); g.stroke(); }
+    else {
+      const x = w * 0.16; g.fillStyle = '#8d8d94'; g.beginPath(); g.moveTo(x - 7 * u, y0); g.lineTo(x - 1.5 * u, hh * 0.2); g.lineTo(x, hh * 0.05); g.lineTo(x + 1.5 * u, hh * 0.2); g.lineTo(x + 7 * u, y0); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - 10 * u, hh * 0.2, 20 * u, 5 * u); g.fillStyle = RED; g.fillRect(x - 7 * u, hh * 0.2 + 5 * u, 14 * u, 3 * u);
+    }
+    row('#34343a', 0.14, 0.42, 0.34);
+    if (sea) { g.fillStyle = '#1f232b'; g.fillRect(0, y0, w, hh - y0); for (let k = 0; k < 46; k++) { g.fillStyle = r() < 0.7 ? '#a98a45' : '#83838b'; g.fillRect(r() * w, y0 + (2 + r() * 22) * u, (4 + 9 * r()) * u, 1.5 * u); } }
+    else { for (const [x, t, c] of [[0.05, 0.44, RED], [0.27, 0.36, '#fff'], [0.95, 0.4, RED]]) { g.fillStyle = c; g.fillRect(w * x, hh * t, 7 * u, y0 - hh * t); g.fillStyle = '#17171a'; for (let y = hh * t + 4 * u; y < y0 - 4 * u; y += 7 * u) g.fillRect(w * x + 2 * u, y, 3 * u, 3 * u); } g.fillStyle = RED; g.fillRect(0, y0 + 2 * u, w, 2 * u); g.fillStyle = LIT; g.fillRect(0, y0 + 6 * u, w, 2 * u); }
+  }
   // the player's kept circuits, in the order the page lists them (js/ui.js genMaps)
   const keptMaps = () => { try { const a = JSON.parse(localStorage.getItem('slip_maps')); return Array.isArray(a) ? a.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
   // a kept circuit from its few saved points
