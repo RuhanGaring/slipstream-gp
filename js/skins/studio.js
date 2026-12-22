@@ -1070,6 +1070,7 @@
       text(e.cur, U.fmtTime(m.time.cur));
       text(e.last, m.time.last ? U.fmtTime(m.time.last) : 'No time'); text(e.best, m.time.best ? U.fmtTime(m.time.best) : 'No time');
       text(e.delta, m.time.delta == null ? '' : U.fmtGap(m.time.delta)); if (m.time.delta != null) cls(e.delta, m.time.delta > 0 ? 'up' : 'down');
+      on(e.cur.parentNode, 'long', m.time.cur >= 600 || Math.abs(m.time.delta || 0) >= 100);
       for (let k = 0; k < 3; k++) cls(e.sec[k], m.sectors[k] || '');
       on(e.lamps, 'on', m.lights.show); if (m.lights.show) for (let k = 0; k < 5; k++) on(e.lamp[k], 'on', k < m.lights.on);
       style(e.sl, 'opacity', m.spot.l.toFixed(2)); style(e.sr, 'opacity', m.spot.r.toFixed(2));
