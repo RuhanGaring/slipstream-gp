@@ -11952,13 +11952,15 @@ void main() {
       renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.CustomToneMapping;
     };
     const restore = () => { renderer.toneMapping = tm; renderer.setRenderTarget(prev); };
-    // every program not ready yet (a program that failed is not waited for), 30 s at most
+    // every program not ready yet (a program that failed is not waited for), 30 s at most; behind a race's loading
+    // screen 150 s: the first night on a town circuit builds longer than 30 s when the browser has none of it kept,
+    // and a race let in before the end stood black while the rest was built on its first frame
     const allReady = () => new Promise(res => {
       const t0 = performance.now();
       (function wait() {
         let ok = true;
         for (const q of renderer.info.programs || []) { try { if (q.isReady && !q.isReady()) { ok = false; break; } } catch (e) { /* a program that failed: not waited for */ } }
-        if (ok || performance.now() - t0 > 30000) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
+        if (ok || performance.now() - t0 > (race ? 150000 : 30000)) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
       })();
     });
     // First every step's programs are handed to the driver, none of them waited for: it builds them
@@ -13247,5 +13249,7 @@ void main() {
   // (a circuit's built scene dropped from the cache, so the next load builds it again: A/B tests of build options)
   function uncache(id) { const b = state.cache.get(id); if (!b) return false; if (state.root === b.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(b); state.cache.delete(id); return true; }
   F1.R3 = { uncache, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
+    // (a background build of shaders under way: render() draws nothing until it ends)
+    building: () => !!compiling || precompiling > 0,
     towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
