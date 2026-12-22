@@ -262,6 +262,23 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     reflectedLight.indirectDiffuse *= cyAO * sl; reflectedLight.indirectSpecular *= mix(cyAO * sl, op, cyGl); }\n#include <aomap_fragment>`);
   }
   C.envHook = (r, scene) => { const e = scene.environment, h = e && e.image && e.image.height; if (!h) return; CU.cyEnv.value = e; if (CU.cyCube.h !== h) { const mm = Math.log2(h) - 2; CU.cyCube.h = h; CU.cyCube.value.set(1 / (3 * Math.max(Math.pow(2, mm), 112)), 1 / h, mm); } };
+  // ---------- the street's light on the trees ----------
+  // The trees along these cities' roads (js/r3-eztree.js) take a little of the lamps' and the signs' light at night: warm on the
+  // boulevard, cool on the bay, in pools as the lamps stand, up to the lamps' height and as far from the road as the floodlight
+  // map reaches. bcTree is black, and adds nothing, wherever no big city stands in the scene.
+  const TREE = { boulevard: [1, 0.6, 0.27], bay: [0.43, 0.53, 0.6] }, treeOn = new THREE.Vector3(); let treeRoot = null;
+  CU.bcTree = { value: V3(0, 0, 0) }; C.treeK = 2;
+  const TREEF = '#include <emissivemap_fragment>\n  { float tH = max(vFogWorld.y - vFloodG, 0.0), tM = vFloodM > 0.0 ? smoothstep(0.02, 0.6, vFloodM) : 0.0; totalEmissiveRadiance += diffuseColor.rgb * bcTree * (tM * ' + NK + ' * exp(-max(tH - 5.0, 0.0) / 6.0) * (0.55 + 0.45 * sin(vFogWorld.x * 0.19 + 1.3) * sin(vFogWorld.z * 0.19)) * (0.4 + 0.6 * clamp(normal.z, 0.0, 1.0)) * mix(0.35, 1.0, lfAO)); }';
+  if (F1.R3EzTree && F1.R3EzTree.material) {
+    const mk = F1.R3EzTree.material, done = new Set();
+    F1.R3EzTree.material = (kind, std) => {
+      const m = mk(kind, std); if (done.has(kind) || /^pre_/.test(kind)) return m; done.add(kind);
+      const ex = m.userData.patchExtra;
+      m.userData.patchExtra = sh => { ex(sh); sh.uniforms.bcTree = CU.bcTree; sh.fragmentShader = 'uniform vec3 bcTree;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', TREEF); };
+      m.onBeforeRender = () => { if (treeRoot && treeRoot.parent) CU.bcTree.value.copy(treeOn).multiplyScalar(C.treeK); else CU.bcTree.value.set(0, 0, 0); };
+      return m;
+    };
+  }
   const mats = {};
   C.material = lite => {
     const k = lite ? 'l' : 'f'; if (mats[k]) return mats[k];
@@ -329,7 +346,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   C.buildG = function* (o) {
     const t0 = performance.now(), gfx = o.gfx || {}, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
     if (!list.length) return null;
-    C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
+    treeRoot = o.root; treeOn.set(...TREE[city]); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
     const chunks = new Map(), hulls = new Map(), signs = new Map(), stats = { b: 0, q: 0, s: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     let base0 = 0; for (const it of list) base0 += it.base || 0; CU.bcG.value = base0 / list.length;
     const NEAR = lite ? 14 : lv === 'm' ? 35 : 70, MID = lite ? 70 : lv === 'm' ? 150 : 260;
