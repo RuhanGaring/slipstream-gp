@@ -144,11 +144,11 @@
     hair: (d, s, g, c) => (d.yes(0.4)
       ? [corner(d, s * d.R(138, 186), d.ln(34, 0.25, 26, 60) * c.rk, g)]
       : [corner(d, s * d.R(122, 176), d.ln(16.5, 0.22, 12, 26), g)]),
-    sq: (d, s, g, c) => [corner(d, s * d.ln(87, 0.18, 62, 120), d.ln(22.5, 0.4, 13, 58) * c.rk, g)],
+    sq: (d, s, g, c) => [corner(d, s * d.ln(87, 0.18, 62, 120), d.ln(21.5, 0.4, 13, 58) * c.rk, g)],
     med: (d, s, g, c) => [corner(d, s * d.ln(68, 0.3, 36, 118), d.ln(74, 0.33, 42, 150) * c.rk, g)],
     kink: (d, s, g, c) => [corner(d, s * d.ln(27, 0.35, 13, 48), d.ln(170, 0.35, 90, 320) * c.rk, g)],
     chic: (d, s, g) => {
-      const a = d.R(44, 92), R = d.ln(18.5, 0.25, 14.5, 31), out = [corner(d, s * a, R, g, { lean: { one: 1, tight: 1 } }), corner(d, -s * a * d.R(0.62, 1.25), R * d.R(0.9, 1.9), d.ln(10, 0.6, 4, 34), { lean: { one: 1, open: 2 } })];
+      const a = d.R(44, 92), R = d.ln(18.5, 0.25, 16, 31), out = [corner(d, s * a, R, g, { lean: { one: 1, tight: 1 } }), corner(d, -s * a * d.R(0.62, 1.25), R * d.R(0.9, 1.9), d.ln(10, 0.6, 4, 34), { lean: { one: 1, open: 2 } })];
       if (d.yes(0.3)) out.push(corner(d, s * d.R(22, 62), R * d.R(1.2, 3), d.ln(12, 0.6, 4, 40)));
       return out;
     },
@@ -177,7 +177,7 @@
   // next straight)
   function tail(d, items, c) {
     const l = items[items.length - 1]; if (items.length > 2 || !d.yes(0.27)) return items;
-    return items.concat([corner(d, -Math.sign(l.deg) * d.ln(56, 0.42, 18, 118), d.ln(54, 0.55, 20, 190) * c.rk, LINK(d))]);
+    return items.concat([corner(d, -Math.sign(l.deg) * d.ln(56, 0.42, 18, 118), d.ln(48, 0.58, 20, 190) * c.rk, LINK(d))]);
   }
   // A run between two phrases. Of a real lap's straights only two thirds of the length is dead straight: a road bends
   // round a wood or along a slope, a few degrees over a hundred metres and more.
@@ -323,7 +323,7 @@
   function mainStraight(P, d, spec) {
     let best = null;
     for (let t = 0; t < 140; t++) {
-      const main = d.R(spec.main[0], spec.main[1]), start = U.clamp(main * d.R(0.3, 0.62), 165, Math.max(166, main - 310)), dir = spec.dir;
+      const main = d.R(spec.main[0], spec.main[1]) * (t > 80 ? 0.86 : 1), start = U.clamp(main * d.R(0.3, 0.62), 165, Math.max(166, main - 310)), dir = spec.dir;
       let h, x, y, edge = -1;
       const pitIn = spec.pitIn, side = pitIn ? dir : -dir;
       if (d.yes(0.75)) {
@@ -429,9 +429,9 @@
   // the finished laps of one search against what was asked for and what real laps are like
   function judge(e, S0, spec) {
     const O = outline(e, S0), sh = shape(O.X, O.Y), C = corners(e), km = e.Lt / 1000; let c = e.c * 0.12 + (e.steep * 0.012 + e.apart * 0.06) * 0.6;
-    const real = C.filter(q => !q.tag), turn = real.reduce((a, q) => a + Math.abs(q.deg), 0) / km, slow = real.filter(q => q.R < 32).length, fast = real.filter(q => q.R > 95).length;
+    const real = C.filter(q => !q.tag), turn = real.reduce((a, q) => a + Math.abs(q.deg), 0) / km, slow = real.filter(q => q.R < 32).length, fast = real.filter(q => q.R > (spec.rk < 1 ? 86 : 95)).length;
     e.sh = sh; e.C = C; e.turn = turn;
-    if (!slow || !fast || real.length < 8 || real.length > 21) return 99;
+    if (!slow || !fast || real.length < 8 || real.length > Math.max(21, 4.2 * km)) return 99;
     c += 6 * Math.abs(sh.fold - spec.fold) + 1.4 * Math.abs(Math.log(sh.asp / spec.aspect)) + Math.abs(turn - spec.turn) / 24 + 0.9 * Math.abs(real.length / km - spec.turn / 74);
     // straights: the longest, and how many of 400 m and more, as asked
     const run = []; let acc = 0; for (const q of C) { acc += q.gap; if (q.tag === 'bend') acc += curveOf(q).L; else { run.push(acc); acc = 0; } }
@@ -510,12 +510,12 @@
     const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
     const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)) * [0.95, 1, 1.03][c], spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
-    if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
+    if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.3), Math.log(5), D(5)));
     spec.fold = U.lerp(1.08, 1.5, Math.pow(D(6), 1.3)); spec.pitIn = D(7) < 0.6;
     spec.keep = d.pick(k < 6 ? { 0: 3, 1: 4, 2: 2 } : { 0: 1 }) | 0; spec.edges = +d.pick({ 3: 1, 4: 2, 5: 3, 6: 3, 7: 1 });
     // (a place that gave nothing in two tries gives way to another, and what the seed was dealt to less extreme wishes)
     const ease = Math.min(1, Math.floor(k / 2) * 0.16); spec.aspect = Math.pow(spec.aspect, 1 - 0.55 * ease); spec.fold = U.lerp(spec.fold, 1.2, 0.8 * ease); spec.ease = ease;
-    spec.main = [[510, 740], [690, 1030], [960, 1290]][s]; spec.gap = [128, 165, 205][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.05, 0.15, 0.28][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
+    spec.main = [[510, 740], [690, 1030], [960, 1290]][s]; { const m = [0.25 * len0, 0.27 * len0]; spec.main = spec.main.map((v, i) => Math.min(v, m[i])); } spec.gap = [128, 165, 205][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.05, 0.15, 0.28][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
     spec.rk = [0.82, 1, 1.42][c]; spec.turn = [284, 236, 166][c] * [1.06, 1, 0.9][s];
     const M = [{ hair: 1.5, sq: 1.5, chic: 1.4, tech: 1.4, ess: 0.7, kink: 0.6, med: 0.6, sweep: 0.8 }, {}, { hair: 0.55, sq: 0.6, chic: 0.5, tech: 0.4, ess: 1.5, kink: 1.7, med: 1.7, sweep: 1.4, fchic: 1.4 }][c];
     // (what was there first: public roads bend and rarely double back, an airfield's perimeter is straights and square
@@ -824,7 +824,7 @@
     let jump = 0; for (let i = 0; i < N; i += 6) for (const s of [-1, 1]) { const d = s * (tr.edge2[i] + 162), x = tr.x[i] + tr.nx[i] * d, y = tr.y[i] + tr.ny[i] * d; jump = Math.max(jump, Math.abs(tr.H2(x, y) - tr.H2(x + tr.nx[i] * s * 14, y + tr.ny[i] * s * 14)) - 14 * K.cut); }
     if (jump > 0.8) fail('bank reach', jump.toFixed(1) + ' m');
     // a lap time by the corners' speeds alone
-    { const v = new Float64Array(N); for (let i = 0; i < N; i++) v[i] = Math.min(90, Math.sqrt(31 / Math.max(1e-5, Math.abs(tr.kap[i])))); for (let p = 0; p < 2; p++) { for (let k = 1; k <= N; k++) v[k % N] = Math.min(v[k % N], Math.sqrt(v[k - 1] ** 2 + 21 * ds)); for (let k = N - 1; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[(k + 1) % N] ** 2 + 72 * ds)); } let t = 0; for (let i = 0; i < N; i++) t += ds / v[i]; info.time = t; if (t < 60 || t > 100) fail('lap time', t.toFixed(0) + ' s'); }
+    { const v = new Float64Array(N); for (let i = 0; i < N; i++) v[i] = Math.min(90, Math.sqrt(31 / Math.max(1e-5, Math.abs(tr.kap[i])))); for (let p = 0; p < 2; p++) { for (let k = 1; k <= N; k++) v[k % N] = Math.min(v[k % N], Math.sqrt(v[k - 1] ** 2 + 21 * ds)); for (let k = N - 1; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[(k + 1) % N] ** 2 + 72 * ds)); } let t = 0; for (let i = 0; i < N; i++) t += ds / v[i]; info.time = t; if (t < 61 || t > 97) fail('lap time', t.toFixed(0) + ' s'); }
     return { ok: !fails.length, fails, info };
   }
 
