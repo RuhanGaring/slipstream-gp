@@ -6857,11 +6857,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (trees.length && MT) {
         // modelled trees (js/r3-modeltree.js): one leaf mesh and one bark mesh per variant
         const VA = EZS ? EZV : MT.variants(conifer ? 'fir' : 'broad'), groups = VA.map(() => []);
-        trees.forEach(it => { const q = rnd(), nT = EZS ? EZT.length : VA.length; if (it.type === 'palm') { const h = palmH(it); let b = 0; EZP.forEach((v, k) => { if (Math.abs(Math.log(v.h / h)) < Math.abs(Math.log(EZP[b].h / h))) b = k; }); groups[nT + EZB + b].push(it); return; } groups[EZS && it.shrub && EZB ? nT + Math.floor(q * EZB) : Math.floor(q * nT)].push(it); });
+        // (EZ trees: how far each stands from the centreline and behind the barrier there. The crowns are wider than the old
+        // ones: one with under 4 m behind a wall is the narrowest kind, and every crown is held to the room it has below)
+        if (EZS) { const loc = { i: -1 }; for (const it of trees) { Tracks.locate(tr, it.x, it.y, null, loc); const on = loc.i != null && loc.i >= 0; it.td = on ? Math.abs(loc.d) : 1e9; it.tb = on && tr.barr ? it.td - tr.barr[loc.d >= 0 ? 1 : 0][loc.i] : 1e9; } }
+        let slim = 0; if (EZS) EZT.forEach((v, k) => { if (v.aspect < EZT[slim].aspect) slim = k; });
+        trees.forEach(it => { const q = rnd(), nT = EZS ? EZT.length : VA.length; if (EZS && it.type === 'tree' && !it.shrub && it.tb < 4) { groups[slim].push(it); return; } if (it.type === 'palm') { const h = palmH(it); let b = 0; EZP.forEach((v, k) => { if (Math.abs(Math.log(v.h / h)) < Math.abs(Math.log(EZP[b].h / h))) b = k; }); groups[nT + EZB + b].push(it); return; } groups[EZS && it.shrub && EZB ? nT + Math.floor(q * EZB) : Math.floor(q * nT)].push(it); });
         // (EZ trees: each tile's trees nearest the track first. The camera is nearly always on the
         // track, so its draw runs front to back and the depth test turns away the leaf layers behind;
         // and the scenery setting, which keeps a tile's first share, thins the far woods first)
-        if (EZS) { const loc = { i: -1 }; for (const g of groups) { for (const it of g) { if (it.td == null) { Tracks.locate(tr, it.x, it.y, null, loc); it.td = loc.i == null || loc.i < 0 ? 1e9 : Math.abs(loc.d); } } g.sort((u, v) => u.td - v.td); } }
+        if (EZS) for (const g of groups) g.sort((u, v) => u.td - v.td);
         groups.forEach((g, vi) => {
           if (!g.length) return;
           // (EZ trees: the tile holds only the far model; the near and mid rings draw the rest)
@@ -6874,7 +6878,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             const H = it.shrub ? 1.5 + rnd() * 3 : (conifer ? 6 + it.r * 2.1 : 5 + it.r * 1.55) * (conifer ? 0.65 + rnd() * 0.7 : 0.6 + rnd() * 0.8), wk = it.shrub ? 1.3 + rnd() * 0.9 : conifer ? 0.9 + rnd() * 0.25 : 0.85 + rnd() * 0.35;
             const wkE = EZS ? (it.shrub ? 0.8 : 0.9) + rnd() * 0.3 : wk;
             const gy = Tracks.groundAt(tr, it.x, it.y);
-            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); if (it.type === 'palm') tmp.scale.setScalar(palmH(it)); tmp.updateMatrix();
+            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); if (it.type === 'palm') tmp.scale.setScalar(palmH(it));
+            // (the crown inside the room behind the wall: narrower by up to a third, then the whole tree smaller)
+            else if (EZS && it.tb < 20) { const k = Math.max(0.3, Math.min(1, Math.max(0.8, it.tb - 0.4) / (0.5 * VA[vi].aspect * H * wkE))), kw = Math.max(0.67, k), kh = k / kw; tmp.scale.set(H * wkE * k, H * kh, H * wkE * k); }
+            tmp.updateMatrix();
             if (leaves) leaves.setMatrixAt(k, tmp.matrix); leavesF.setMatrixAt(k, tmp.matrix);
             // per tree colour: spruce near-black blue-green; broadleaf from yellow-green to deep green, a few copper or pale ones
             if (conifer && !it.shrub) c.setHSL(0.36 + rnd() * 0.08, 0.2 + rnd() * 0.14, 0.56 + (rnd() - 0.5) * 0.16);
