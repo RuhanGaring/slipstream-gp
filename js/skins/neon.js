@@ -493,7 +493,7 @@
     pedals: '<path d="M6 3h6l1.500 14H4.500zM15.500 6H20l1 11h-6M3 21h18M6 7h5M5.700 11h6"/>', force: '<path d="M4 9a9 9 0 0 1 16 0M4 9V4.500M4 9h4.500M20 15a9 9 0 0 1-16 0M20 15v4.500M20 15h-4.500"/>', link: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3.5"/>',
     lens: '<circle cx="12" cy="12" r="9"/><path d="M12 3l4.500 7.800M20.800 10h-9M20 16.500l-4.500-7.700M12 21l-4.500-7.800M3.200 14h9M4 7.500l4.500 7.700"/>', spark: '<path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5M5.300 5.300l3.500 3.500M15.200 15.200l3.500 3.500M18.700 5.300l-3.500 3.500M8.800 15.200l-3.500 3.5"/>',
     chip: '<path d="M6 6h12v12H6zM9.500 9.500h5v5h-5zM9 2.500V6M15 2.500V6M9 18v3.500M15 18v3.500M2.500 9H6M2.500 15H6M18 9h3.500M18 15h3.5"/>', keyboard: '<path d="M2 6h20v12H2zM8 14.500h8M5.500 9.500h1.500M9 9.500h1.500M12.500 9.500H14M16 9.500h2.500M5.500 14.500h.5M18 14.500h.5"/>',
-    trophy: '<path d="M7 3.500h10v7l-3 4h-4l-3-4zM7 5.500H3.500V9L7 11.500M17 5.500h3.500V9L17 11.500M12 14.500v4.500M7.500 20.500h9"/>', restart: '<path d="M4.500 12.500A7.500 7.500 0 1 0 7 6.900L4.500 9M4.500 3.500V9H10"/>', replay: '<path d="M2.500 5h19v14h-19zM10 9l5 3-5 3z"/>', save: '<path d="M12 3v11.500M7 10l5 5 5-5M4 20.500h16"/>', quit: '<path d="M13 3.500H4.500v17H13M10 12h11M17 7.500l4.500 4.500-4.500 4.500"/>', home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500v11h13v-11"/>', dice: '<path d="M4 4h16v16H4z"/><g class="fl"><circle cx="8.500" cy="8.500" r="1.500"/><circle cx="15.500" cy="8.500" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="8.500" cy="15.500" r="1.500"/><circle cx="15.500" cy="15.500" r="1.500"/></g>',
+    trophy: '<path d="M7 3.500h10v7l-3 4h-4l-3-4zM7 5.500H3.500V9L7 11.500M17 5.500h3.500V9L17 11.500M12 14.500v4.500M7.500 20.500h9"/>', reroll: '<path d="M4 9.500A8.500 8.500 0 0 1 19.500 8M20 14.500A8.500 8.500 0 0 1 4.500 16M19.500 3.500V8H15M4.500 20.500V16H9M10 10h4v4h-4z"/>', sector: '<path d="M10.500 4.500H7L3.500 8v8L7 19.500h3.500" opacity=".5"/><path d="M13.500 4.500H17L20.500 8v8L17 19.500h-3.500" stroke-width="3"/>', restart: '<path d="M4.500 12.500A7.500 7.500 0 1 0 7 6.900L4.500 9M4.500 3.500V9H10"/>', replay: '<path d="M2.500 5h19v14h-19zM10 9l5 3-5 3z"/>', save: '<path d="M12 3v11.500M7 10l5 5 5-5M4 20.500h16"/>', quit: '<path d="M13 3.500H4.500v17H13M10 12h11M17 7.500l4.500 4.500-4.500 4.500"/>', home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500v11h13v-11"/>', dice: '<path d="M4 4h16v16H4z"/><g class="fl"><circle cx="8.500" cy="8.500" r="1.500"/><circle cx="15.500" cy="8.500" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="8.500" cy="15.500" r="1.500"/><circle cx="15.500" cy="15.500" r="1.500"/></g>',
     city: '<path d="M3 20.500h18M5 20.500V9h5v11.500M10 20.500V4h5v16.500M15 20.500V11h4.500v9.500M12 7.500h1M12 11h1M12 14.500h1"/>', hill: '<path d="M2 20l7-12 4 6.500 2.500-3.500L22 20zM6.500 12.300l2.500 1.500 2-1.800"/>', park: '<path d="M8 21v-6M8 15c-3 0-5-1.800-5-4.500S5 3.500 8 3.500s5 4.300 5 7S11 15 8 15zM17.500 21v-4M17.500 17c-2 0-3.500-1.200-3.500-3s1.500-4.500 3.500-4.500S21 12 21 14s-1.500 3-3.500 3z"/>', modern: '<path d="M3 20.500V13l9-7 9 7v7.500M3 13h18M8 13v7.500M16 13v7.500M12 6V2.500h4"/>', bolt: '<path d="M13.500 2.500L5 13.500h6L9.500 21.500 19 10h-6.500z"/>', brain: '<circle cx="6" cy="6" r="2.500"/><circle cx="6" cy="18" r="2.500"/><circle cx="18" cy="12" r="2.500"/><path d="M8.500 7l7 4M8.500 17l7-4M6 8.500v7"/>', lock: '<path d="M5.500 11h13v9.500h-13zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11"/>', unlock: '<path d="M5.500 11h13v9.500h-13zM8.500 11V6.500a3.500 3.500 0 0 1 6.800-1"/>',
     chL: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', chR: '<path d="M9.500 5.500L16 12l-6.500 6.500"/>',
   };
@@ -873,7 +873,7 @@
     if (!dead) { lettering(g, Math.round(o.deg || 0) + '°', 0, -10, { al: 'center', s: 27, b: 700, c: '#fff' }); if (o.steer != null) lettering(g, Math.round(o.steer * 100) + '%', 0, 4, { al: 'center', s: 11 }); }
     g.restore();
     if (!pw) return;
-    const L = [['Clutch', o.clu, '#3f8cff', 'clu'], ['Brake', o.brk, '#ff3b57', 'brk'], ['Throttle', o.thr, '#fff', 'thr']], hh = Math.min(H - 64, 230 * k), y0 = H / 2 - hh / 2 - 6, x1 = W - pw;
+    const L = [['Clutch', o.clu, '#3f8cff', 'clu'], ['Brake', o.brk, '#ff3b57', 'brk'], ['Throttle', o.thr, '#fff', 'thr']], hh = Math.min(H - 64, 230 * k), y0 = H / 2 - hh / 2 - 6, x1 = Math.min(W - pw, 330 * k + 64);
     L.forEach(([n, v, c, id], i) => { const x = x1 + i * 42, on = o.show === id; g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x, y0, 28, hh); if (v > 0.005) { g.fillStyle = c; g.fillRect(x, y0 + hh * (1 - v), 28, hh * v); } if (on) { g.strokeStyle = C.go; g.lineWidth = 4; g.strokeRect(x - 5, y0 - 5, 38, hh + 10); } lettering(g, v == null || dead ? '' : String(Math.round(v * 100)), x + 14, y0 + hh + 24, { al: 'center', s: 16, b: 650, c: '#fff' }); g.save(); g.translate(x + 20, y0 + hh - 10); g.rotate(-Math.PI / 2); lettering(g, n, 0, 0, { s: 16, b: 600, c: v > 0.4 ? (i === 2 ? C.ground : '#fff') : on ? C.go : '#c9c3d8' }); g.restore(); });
   }
   // the connected wheel as it is held now, or null
@@ -932,7 +932,7 @@
   // strip the groups, and what one does with it all (start, apply, back). The groups are one item of their own: left and
   // right move along them, up goes into the rows, and Q and E change group from anywhere.
   const CAT = { sound: 'sound', display: 'display', 'race aids': 'aids', controls: 'controls', graphics: 'graphics', race: 'quick', car: 'car', conditions: 'sky', assists: 'assist', 'driving help': 'help', steering: 'controls', pedals: 'pedals', 'vibration & force feedback': 'force', device: 'link',
-    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', world: 'gen', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids' };
+    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', world: 'park', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids' };
   const SHORT = { 'vibration & force feedback': 'Force feedback', 'resolution and frame rate': 'Resolution', 'lighting and shadows': 'Light and shadow', 'suspension geometry': 'Geometry' };
   // a button as a tile: its own first span stays, for the game writes into it
   function toTile(e, pic, cls, sub) {
@@ -1010,14 +1010,14 @@
   function grouped(scr, list, first) {
     const G2 = []; let g = null; const by = new Map(scr.items.map(i => [i.el, i]));
     for (const e of [...list.children]) {
-      if (e.classList.contains('sec')) { g = { name: e.textContent.trim(), items: [], els: [] }; G2.push(g); continue; }
+      if (e.classList.contains('sec')) { if (g && g.name === e.textContent.trim()) continue; g = { name: e.textContent.trim(), items: [], els: [] }; G2.push(g); continue; }
       if (!g) { g = { name: first || '', items: [], els: [] }; G2.push(g); }
       g.els.push(e); if (by.has(e)) g.items.push(by.get(e));
     }
     return G2;
   }
   // a way on among the rows (WHEEL SETTINGS, ADVANCED GRAPHICS)
-  const asRow = (e, sub) => { const s = q(e, 'span'); if (s.textContent === s.textContent.toUpperCase()) s.textContent = nice(s.textContent); s.dataset.label = ''; e.className = 'opt way' + (e.classList.contains('dim') ? ' dim' : ''); e.dataset.name = s.textContent; e.dataset.sub = sub || ''; return e; };
+  const asRow = (e, sub) => { const s = q(e, 'span'); if (s.textContent === s.textContent.toUpperCase()) s.textContent = nice(s.textContent); s.dataset.label = ''; e.className = 'opt way' + (e.classList.contains('dim') ? ' dim' : ''); { const w = q(e, '.arrow'); if (w && w.textContent.trim() === '\u2194') { w.innerHTML = ic('chL') + ic('chR'); w.classList.add('lr'); } } e.dataset.name = s.textContent; e.dataset.sub = sub || ''; return e; };
 
   function settingsScreen(scr) {
     const list = q(scr.el, '.opts'), last = scr.items.slice(-2), S = scr.sections, was = F1.UI.UI.cur; if (!was || was.id !== 'settings') inRows = false;
@@ -1169,11 +1169,12 @@
         e.classList.add('nt'); a.innerHTML = ic('chL'); b.innerHTML = ic('chR'); const t = h('div', 'tf'); t.appendChild(a); t.appendChild(lab); t.appendChild(b); e.appendChild(t);
         a.addEventListener('click', x => { x.stopPropagation(); it.step(-1); }); b.addEventListener('click', x => { x.stopPropagation(); it.step(1); }); strip.appendChild(e);
       } else if (e.classList.contains('li')) {
-        const f = q(e, '.flag').textContent, go = e.classList.contains('gx-go'); if (!go) qa(e, '.sub').forEach(x => x.remove()); tile(it, ic({ NEW: 'dice', KEEP: 'save', AI: 'brain', GO: 'quick' }[f] || 'gen'), go ? 'gx-go go' : ''); if (!gap) { strip.appendChild(h('i', 'gap')); gap = true; } strip.appendChild(e);
+        const f = q(e, '.flag').textContent, go = e.classList.contains('gx-go'); if (!go) qa(e, '.sub').forEach(x => x.remove()); tile(it, ic({ NEW: 'dice', KEEP: 'save', AI: 'brain', MIX: /sector/i.test(e.textContent) ? 'sector' : 'reroll', GO: 'quick' }[f] || 'gen'), go ? 'gx-go go' : ''); if (!gap) { strip.appendChild(h('i', 'gap')); gap = true; } strip.appendChild(e);
       } else { rows.appendChild(e); it.row = e._d; const lk = e.children[2]; if (lk && e.classList.contains('opt')) { lk.classList.add('lk'); lk.setAttribute('aria-label', 'Lock'); lk.innerHTML = ic('unlock') + ic('lock'); } }
     }
     // (rows still to come may bring more than items: headings, a lock beside each, buttons)
     [...rail.children].forEach(c => rows.appendChild(c)); if (!rows.children.length) rows.remove(); else el.classList.add('has-rows');
+    strip.style.setProperty('--n', strip.querySelectorAll('.nt').length - 1);
     drop(scr); el.appendChild(L); el.appendChild(strip); if (recent) { recent.classList.add('rc'); el.appendChild(recent); }
     st.className = 'gx-off'; el.appendChild(st);
     const words = s => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/ Seed (\d)/, ' seed $1').split('  /  ').join(', ').replace(/ \/ /g, ', ') : s), aiS = q(ai, 'span');
@@ -1329,7 +1330,7 @@
       e.list.textContent = '';
       N.rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'hr', '<b></b><i></i><strong></strong><span></span><em></em>'); e.list.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
       S.text(t.unit, m.units.toLowerCase()); e.msgs.textContent = '';
-      e.hints.innerHTML = m.hints.map(([k, what]) => `<div><span>${what}</span><b>${k}</b></div>`).join('');
+      N.rpm = -1; e.hints.innerHTML = m.hints.map(([k, what]) => `<div><span>${what}</span><b>${k}</b></div>`).join('');
       e.bigBox.classList.remove('on'); HUD.fit();
     },
     update(m) {
@@ -1342,7 +1343,7 @@
       m.sectors.forEach((s, k) => cls(e.sec[k], s));
       on(e.lights, 'on', m.lights.show); e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.sl, 'opacity', m.spot.l.toFixed(2)); style(e.sr, 'opacity', m.spot.r.toFixed(2));
-      if (m.fast) { gauges(m); text(t.rpm, m.rpm < 100 ? '0' : (Math.round(m.rpm / 50) * 50).toLocaleString('en-US')); }
+      if (m.fast) { gauges(m); const n = Math.round(m.rpm / 50) * 50; if (n !== N.rpm) { N.rpm = n; text(t.rpm, n < 1000 ? '' + n : (n / 1000 | 0) + ',' + ('' + (1000 + n % 1000)).slice(1)); } }
       if (m.slow) {
         text(t.lap, 'Lap ' + m.lap); text(t.laps, m.tt ? '' : '/' + m.laps);
         text(t.pos, m.tt ? m.lap : m.pos); text(t.cars, m.tt ? 'Lap' : '/' + m.cars);
