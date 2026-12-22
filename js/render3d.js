@@ -11941,7 +11941,10 @@ void main() {
       if (apart) { G.__noWheelMerge = true; G.__noMid = true; }
       bodies.forEach(b => F1.R3Car.setLod(b, apart ? -1 - L : L, true));
       const hid = [];
-      scene.traverse(o => { if (!o.visible && o !== state.grass) { hid.push(o); o.visible = true; } });
+      // (never a light: a shader is built for the number of lights shown. The sun's shadow lights are hidden by night, and
+      // on a preset with fewer of them; shown here, every lit program was built for lights the race does not have, and all
+      // of them once more, one by one, on its first frames: ninety seconds of standing still on a cold night load)
+      scene.traverse(o => { if (!o.visible && !o.isLight && o !== state.grass) { hid.push(o); o.visible = true; } });
       try { fn(probeEnv); } finally {
         hid.forEach(o => { o.visible = false; });
         if (apart) { G.__noWheelMerge = nw; G.__noMid = nm; }
