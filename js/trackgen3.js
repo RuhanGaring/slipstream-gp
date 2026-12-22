@@ -108,7 +108,14 @@
     return a.res;
   }
   function adopt(res) { if (!places.has(res.style) || res.lv !== LV) return F1.TrackGen2.adopt(res); const d = present(res); fresh.set(d.id, res.tr); return d; }
-  function defById(id) { return defs.get(id) || (parseId(id) ? rebuild(id).def : null); }
+  // (the road that was built with it is kept for trackById, which asks next: building it twice cost a second; two at
+  // most, so that a list of saved circuits does not hold every road)
+  function defById(id) {
+    if (defs.has(id)) return defs.get(id);
+    if (!parseId(id)) return null;
+    const r = rebuild(id); while (fresh.size > 1) fresh.delete(fresh.keys().next().value);
+    fresh.set(id, r.tr); return r.def;
+  }
   function trackById(id) {
     const t = fresh.get(id);
     if (t) { fresh.delete(id); return t; }
