@@ -2964,7 +2964,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // it is stronger here than turf is. What differs between circuits is how much of the turf is straw, uSward.x)
       const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel;
       F1.R3S.U.uLawnGrade.value.set(1.50, 1.04, 0, 0);
-      F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
+      F1.R3S.U.uFarLawn.value.set(...((tr.plan && tr.plan.far) || L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
       // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): a few in a hundred in the wet north and on the islands, a quarter or more in the dry south
       F1.R3S.U.uSward.value.x = strawOf(tr);
@@ -4591,7 +4591,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const gy = (x, z, h) => { const L = Tracks.locate(tr, x, z, h), k = L.i, side = L.d > 0 ? 1 : 0, ad = Math.abs(L.d); if (VG && VG.E[side][k] === VG.E[side][k] && ad >= VG.E[side][k] && ad <= VG.out[side][k]) return VG.at(k, side, ad, x, z, 0); return Tracks.groundAt(tr, x, z); };
       for (const r of W2.service) {
         const P = r.pts, RW = (r.w || 4.6) / 2, kd = r.kind === 'public' || r.kind === 'old' ? r.kind : 'service', sr = srA[kd] || (srA[kd] = new Acc());
-        if (r.plan && F1.R3Site) { F1.R3Site.road(sr, Object.assign({ w: 5 }, r), gy); continue; }
+        if (r.plan && F1.R3Site) { const WB = W2.bounds, gyF = (x, z, h) => gy(x, z, h) + 0.9 * U.clamp(Math.max(WB.x0 - x, x - WB.x1, WB.y0 - z, z - WB.y1) / 20 - 9, 0, 1); F1.R3Site.road(sr, Object.assign({ w: 5 }, r), gyF); continue; } // (past the fine ground, 220 m out, the coarse one stands up to a metre off the land it stands for)
         let prev = -1, len = 0, pv = null;
         for (let q = 0; q < P.length; q++) {
           const [x, z] = P[q], a = P[Math.max(0, q - 1)], b = P[Math.min(P.length - 1, q + 1)];
@@ -4641,7 +4641,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       for (const kd in srA) if (srA[kd].k) add((yield* geoOf(srA[kd])), kd === 'service' || !F1.R3Site ? M.service : F1.R3Site.roadMat(kd, { THREE, T, std, noTile: F1.R3S.noTile }), { receive: true, far: kd === 'service' ? 900 : 1500 });
     }
-    if (tr.plan && F1.R3Site) yield* F1.R3Site.houses(tr, W2, add, { THREE, Batch, mat, col, geoOf, vcol: M.vcol, glass: M.planGlass || (M.planGlass = std({ vertexColors: true, roughness: 0.18, metalness: 0.2 })), pal: TOWN_PAL[townReg(tr.def.look || tr.id, Tracks.lookOf(tr) === 'rimal')], std, posts: M.dark, ad: k => { const key = 'adwall' + k; return M[key] || (M[key] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); } });
+    if (tr.plan && F1.R3Site) yield* F1.R3Site.houses(tr, W2, add, { THREE, Batch, mat, col, geoOf, lite: !!GFX.lite, pave: M.pitlane, vcol: M.vcol, glass: M.planGlass || (M.planGlass = std({ vertexColors: true, roughness: 0.18, metalness: 0.2 })), pal: TOWN_PAL[townReg(tr.def.look || tr.id, Tracks.lookOf(tr) === 'rimal')], std, posts: M.dark, ad: k => { const key = 'adwall' + k; return M[key] || (M[key] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); } });
 
     // pit complex: garages, pit building
     yield 'b3035';
@@ -5004,7 +5004,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         for (let k = 0; k < U3.length; k++) { const u = U3[k]; if (!u.skip) continue; for (const n of [U3[k - 1], U3[k + 1]]) if (n) { const dx = u.it.x - n.it.x, dz = u.it.y - n.it.y; if (dx * n.ex + dz * n.ez > 0) n.jb = 0; else n.ja = 0; } }
         const s0 = Math.round(Tracks.locate(tr, g[0].x, g[0].y, -1).s || 0);
-        const f = hash(s0, 1), kind = W2.town ? 0 : f < 0.42 ? 0 : f < 0.72 ? 1 : 2;
+        const f = hash(s0, 1), kP = g[0].kind ? ['roof', 'open', 'canopy'].indexOf(g[0].kind) : -1, kind = kP >= 0 ? kP : W2.town ? 0 : f < 0.42 ? 0 : f < 0.72 ? 1 : 2; // (a circuit's plan names its stands' kinds)
         // rows: open bleachers run low, roofed stands tallest. The surveyed permanent circuits' stands
         // are 11 m tall (p50; 18.5 m p90, the main stands): 8 to 14 rows under a roof (10 to 14 m to
         // the roof), 6 to 12 open (5 to 8.7 m), 8 to 12 under a canopy (12 to 14.5 m to its peak). Only
@@ -5014,7 +5014,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const rowsK = main ? [14, 16, 18, 20] : [[8, 10, 12, 14], [6, 8, 10, 12], [6, 8, 10]][kind];
         // (the draw leans to the lower rows, half the stands at a corner the lowest of their kind, so
         // with the canopies' peaks and the bases on sloping ground the median stays near 11 m)
-        const R = rowsK[Math.floor(Math.pow(hash(s0, 2), main ? 1 : 2.2) * rowsK.length)], H = R * 0.61, top = 1.35 + H;
+        const R = !main && g[0].rows && rowsK.includes(g[0].rows) ? g[0].rows : rowsK[Math.floor(Math.pow(hash(s0, 2), main ? 1 : 2.2) * rowsK.length)], H = R * 0.61, top = 1.35 + H;
         const seatV = Math.floor(hash(s0, 3) * 4), edge = ads[Math.floor(hash(s0, 4) * ads.length)];
         const halfRoof = kind === 0 && hash(s0, 5) < 0.4; // (a roof over the back rows only)
         const endB = kind === 2 || kind === 1 ? endsPlain : hash(s0, 6) < 0.34 ? lattice : conc;

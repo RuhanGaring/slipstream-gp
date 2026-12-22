@@ -388,7 +388,7 @@
     const dryAt = (x, y) => !(town && town.big) || town.big.inland(x, y) > 11; // (none on a big city's quay)
     // (a circuit written by hand, js/circuits.js, names its stands: the first is the main one, each as long as given)
     const PL = tr.plan || null;
-    if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, fix: 1 }); W.infield = []; }
+    if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, kind: q.kind, rows: q.rows, fix: 1 }); W.infield = []; }
     const sel = town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : PL && PL.stands.length ? stands : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
@@ -449,7 +449,7 @@
         const P = r.map((k, q) => Tracks.pointAt(tr, s0 + (k + 0.5) * SEG, st.side * sm[q]));
         P.forEach(([x, y], q) => {
           const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)], h = Math.atan2(B[1] - A[1], B[0] - A[0]);
-          addDecor(W, { type: 'stand', x, y, h, w: SEG, d: 12, side: st.side, seed: seed + q, r: 10, run, seq: q, n: r.length, main: si === 0 });
+          addDecor(W, { type: 'stand', x, y, h, w: SEG, d: 12, side: st.side, seed: seed + q, r: 10, run, seq: q, n: r.length, main: si === 0, kind: st.kind || null, rows: st.rows || 0 });
           W.solid.push({ x, y, r: 13 });
         });
       }

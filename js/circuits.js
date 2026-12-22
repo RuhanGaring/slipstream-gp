@@ -34,13 +34,14 @@
       [86, 640, [[380, 1]], null, {}],
       [-385, 640, [[165, 2], [118, 3], [170, 1]], 'Long Acre', { run: ['gravel', 32, 6], bank: 4 }],
       [-602, 289, [[300, 1]], 'Windsock', {}],
-      [-641, 22, [[72, 1]], 'Brook', {}],
-      [-778, -92, [[38, 3], [80, 2]], 'Fuel Dump', { run: ['gravel', 26, 6] }],
-      [-655, -215, [[95, 1]], null, {}],
-      [-575, -372, [[85, 2], [46, 2], [100, 2]], 'Tower', { run: ['tarmac', 22, 6] }],
+      [-668, 60, [[170, 2], [260, 1]], 'Brook', {}],
+      [-748, -128, [[62, 2], [34, 3], [90, 2]], 'Fuel Dump', { run: ['gravel', 26, 6] }],
+      [-560, -252, [[210, 1]], null, {}],
+      [-508, -386, [[70, 2], [44, 2], [120, 2]], 'Tower', { run: ['tarmac', 22, 6] }],
     ],
     z: [[0, 9], ['Hangar', 7.5], ['Beacon', 10.5], ['Threshold', 6.5], ['Threshold>+420', 2.5], ['Dispersal', 5], ['Pillbox', 6.5], ['Barrack>', 3], ['Blast Pens', 4.5], ['Bomb Dump', 1.5], ['Long Acre<-150', 0], ['Long Acre', 2.5], ['Windsock', 5.5], ['Brook', 2], ['Fuel Dump', 5.5], ['Tower', 9]],
-    land: { mounds: [['Windsock<', 'Brook<-20', 'L', 3.2, 10, 30], ['Threshold<-120', 'Threshold<-20', 'R', 2.6, 8, 24], ['Pillbox<-160', 'Pillbox<-30', 'L', 3, 9, 26], ['Barrack>+30', 'Blast Pens<-40', 'L', 2.6, 9, 24], ['Long Acre<-260', 'Long Acre<-90', 'R', 2.4, 9, 24]] },
+    // (the spoil of the runways that were broken up lies in banks round the lap, and the crowd stands on them)
+    land: { mounds: [['Hangar>+30', 'Beacon<+30', 'L', 4.2, 11, 32], ['Threshold>+75', 'Threshold>+330', 'L', 4.6, 12, 36], ['Dispersal<-330', 'Dispersal<-90', 'R', 4, 12, 32], ['Pillbox<-160', 'Pillbox<-30', 'L', 3.4, 9, 26], ['Barrack>+30', 'Blast Pens<-40', 'L', 3, 9, 26], ['Bomb Dump>+80', 'Long Acre<-420', 'L', 3.8, 11, 30], ['Windsock<', 'Brook<-20', 'L', 4, 10, 32], ['Tower>+70', 'Tower>+190', 'L', 3.4, 11, 28]] },
     w: [[0, 15], ['Threshold<-60', 14], ['Threshold>+40', 20], ['Dispersal<-120', 20], ['Dispersal>', 13], ['Long Acre', 12], ['Brook', 12], ['Tower>', 14]],
     runs: [['Threshold>+70', 'Dispersal<-150', 'LR', 'tarmac', 9, 5]], // (the runway's own width, either side of the lap)
     pit: { side: -1, entry: -300, exit: 255, offset: 24, lane: 9 },
@@ -48,7 +49,7 @@
       // the lane from the village past the gate; the gate drive to the paddock among the hangars; the perimeter road as
       // it ran before 1961, down the east side, with the bombers' dispersal pans still hanging off it
       roads: [
-        { kind: 'public', w: 7, pts: [[-1250, -470], [-1010, -590], [-700, -655], [-300, -640], [120, -655], [470, -640], [800, -545], [1010, -390], [1230, -330]] },
+        { kind: 'public', w: 7, pts: [[-2700, -130], [-2100, -160], [-1600, -270], [-1250, -470], [-1010, -590], [-700, -655], [-300, -640], [120, -655], [470, -640], [800, -545], [1010, -390], [1230, -330], [1650, -300], [2100, -380], [2700, -360]] },
         { kind: 'service', w: 7, pts: [[-120, -648], [-122, -606], [-140, -560], [-150, -520]] },
         { kind: 'service', w: 6, pts: [[-420, -522], [-300, -512], [-150, -520], [40, -532], [200, -528], [330, -515]] },
         { kind: 'service', w: 5, pts: [[790, -548], [806, -480], [800, -390], [770, -330]] },
@@ -62,21 +63,20 @@
       ],
       runways: [[[905, -95], [-930, 184]], [[-430, -335], [370, 664]], [[440, -250], [60, 726]]],
       stands: [
-        { at: -70, len: 230, side: 'R' }, { at: 'Hangar', len: 120, side: 'L', back: 4 }, { at: 'Beacon', len: 64, side: 'L' }, { at: 'Threshold', len: 110, side: 'L' },
-        { at: 'Dispersal<+20', len: 140, side: 'R' }, { at: 'Barrack', len: 64, side: 'R' }, { at: 'Bomb Dump', len: 110, side: 'L' }, { at: 'Long Acre-40', len: 72, side: 'L' }, { at: 'Tower', len: 96, side: 'L' },
+        { at: -70, len: 230, side: 'R' }, { at: 'Hangar', len: 120, side: 'L', back: 4, kind: 'open', rows: 8 }, { at: 'Beacon', len: 64, side: 'L', kind: 'open', rows: 6 }, { at: 'Threshold', len: 110, side: 'L', kind: 'roof', rows: 12 },
+        { at: 'Dispersal<+20', len: 140, side: 'R', kind: 'roof', rows: 10 }, { at: 'Barrack', len: 64, side: 'R', kind: 'open', rows: 6 }, { at: 'Bomb Dump', len: 110, side: 'L', kind: 'open', rows: 12 }, { at: 'Long Acre-40', len: 72, side: 'L', kind: 'open', rows: 8 }, { at: 'Tower', len: 96, side: 'L', kind: 'canopy', rows: 8 },
       ],
       lots: [
-        { at: [820, -470], w: 150, h: 84, a: 26 }, { at: [900, -270], w: 90, h: 170, a: 6 }, { at: [-900, -420], w: 90, h: 150, a: 30 }, { at: [-560, -585], w: 150, h: 60, a: -4 },
-        { at: [110, -585], w: 150, h: 46, a: -1 }, { at: [-120, 745], w: 210, h: 70, a: 0 },
+        { at: [796, -446], w: 150, h: 84, a: 26 }, { at: [900, -270], w: 90, h: 170, a: 6 }, { at: [-868, -432], w: 90, h: 150, a: 30 }, { at: [-560, -585], w: 150, h: 60, a: -4 },
+        { at: [152, -588], w: 130, h: 46, a: -1 }, { at: [-120, 745], w: 210, h: 70, a: 0 },
       ],
       // (red and white where the crowd sits, the station's blue at its own buildings, yellow and black at the two big stops)
-      paint: [['Hangar<-40', 'Hangar>+30', 'L', ['#b8202c', '#e8e6df']], ['Beacon<-30', 'Beacon>+20', 'L', ['#b8202c', '#e8e6df']], ['Threshold<-30', 'Threshold>+60', 'L', ['#e3b416', '#1b1c1f']], ['Dispersal<-60', 'Dispersal>+40', 'R', ['#e3b416', '#1b1c1f']], ['Pillbox<-20', 'Pillbox>', 'L', ['#e8e6df', '#24407e']], ['Barrack<', 'Barrack>+30', 'R', ['#24407e', '#e8e6df']],
-        ['Blast Pens<-20', 'Blast Pens>+20', 'L', ['#b8202c', '#e8e6df']], ['Bomb Dump<-30', 'Bomb Dump>+40', 'L', ['#b8202c', '#e8e6df']], ['Long Acre<-30', 'Long Acre>+60', 'L', ['#b8202c', '#e8e6df']], ['Brook<-30', 'Brook>+20', 'R', ['#24407e', '#e8e6df']], ['Fuel Dump<-20', 'Fuel Dump>+30', 'L', ['#e3b416', '#1b1c1f']], ['Tower<-30', 'Tower>+40', 'L', ['#24407e', '#e8e6df']]],
+      paint: [['Hangar<-40', 'Hangar>+30', 'L', ['#24407e', '#24407e']], ['Beacon<-30', 'Beacon>+20', 'L', ['#b8202c', '#e8e6df']], ['Dispersal<-60', 'Dispersal>+40', 'R', ['#e3b416', '#1b1c1f']], ['Barrack<', 'Barrack>+30', 'R', ['#dcdad2', '#dcdad2']], ['Long Acre<-30', 'Long Acre>+60', 'L', ['#a3242b', '#a3242b']], ['Fuel Dump<-20', 'Fuel Dump>+30', 'L', ['#e3b416', '#1b1c1f']], ['Tower<-30', 'Tower>+40', 'L', ['#24407e', '#e8e6df']]],
       names: 1, spans: [{ at: 'Brook<-150', kind: 'foot', ad: 0 }, { at: 'Threshold>+330', kind: 'arch', ad: 5 }],
       marks: { hangar: { at: ['Hangar<-70', 400, -62], a: -14 }, hangar1: { at: [-330, -566], a: 0 }, hamlet: { at: [330, -800], a: -4 }, wheel: { at: [-770, 60], a: 60 } },
       woods: [
         { poly: [[-1130, 40], [-930, 10], [-800, 215], [-690, 225], [-672, 300], [-760, 400], [-900, 400], [-1010, 470], [-1180, 420]] },
-        { poly: [[930, 60], [1060, -40], [1190, 60], [1160, 330], [1010, 470], [930, 330]] },
+        { poly: [[985, -190], [1090, -205], [1130, -110], [1040, -70], [975, -100]] }, { poly: [[930, 60], [1060, -40], [1190, 60], [1160, 330], [1010, 470], [930, 330]] },
         { poly: [[-790, 560], [-700, 540], [-650, 640], [-610, 740], [-430, 745], [-420, 800], [-620, 900], [-860, 820]] }, { poly: [[250, 740], [470, 690], [640, 640], [720, 760], [520, 880], [280, 860]] },
         { poly: [[-820, -760], [-620, -740], [-560, -860], [-800, -900]] }, { poly: [[-300, -250], [-180, -262], [-160, -190], [-270, -170]], r: 5 },
         { poly: [[560, -190], [630, -190], [632, -110], [548, -92]], r: 5 }, { poly: [[-560, 190], [-500, 180], [-490, 300], [-548, 330]], r: 5 }, { poly: [[330, 480], [420, 500], [400, 545], [300, 552]], r: 5 },
@@ -84,6 +84,7 @@
       rows: [
         { pts: [[-1200, -490], [-1000, -606], [-700, -670], [-300, -655]], gap: 12 }, { pts: [[520, -650], [810, -560], [1020, -404], [1200, -345]], gap: 13 },
         { pts: [[-1200, -80], [-1040, -60], [-900, -10]], gap: 8, r: 5 }, { pts: [[-560, 40], [-470, -20], [-420, -120], [-330, -180]], gap: 9, r: 5 }, // (the brook)
+        { pts: [[786, -340], [812, -210], [832, -50], [836, 70]], gap: 11, r: 6.5 }, { pts: [[905, 20], [915, 210], [890, 420], [800, 560]], gap: 12, r: 6 }, { pts: [[-520, 20], [-570, 110], [-600, 200]], gap: 9, r: 5 }, // (the old field boundary's oaks, what stands behind Beacon from the car)
         { pts: [[-440, 780], [-100, 800], [250, 780]], gap: 7, r: 3.2 }, { pts: [[-176, -640], [-178, -560]], gap: 10, r: 5 }, { pts: [[-66, -640], [-70, -560]], gap: 10, r: 5 },
       ],
       blocks: [
@@ -96,12 +97,16 @@
         { at: ['Pillbox<-70', 62, 29], w: 8, h: 8, a: 0, kind: 'pillbox' }, { at: ['Pillbox<-70', 178, -28], w: 24, h: 8, a: 20, kind: 'nissen' },
         { at: ['Long Acre<-70', 330, -30], w: 20, h: 8, kind: 'silo', hgt: 12 }, { at: ['Long Acre<-70', 335, 4], w: 34, h: 16, a: 8, kind: 'barn', hgt: 6.5 }, { at: ['Long Acre<-70', 372, 36], w: 14, h: 9, a: -10 },
         { at: ['Windsock<-60', 190, -26], w: 6, h: 6, kind: 'windsock' }, { at: ['Fuel Dump<-70', 200, 6], w: 44, h: 18, kind: 'tank' }, { at: ['Tower<-70', 196, 0], w: 16, h: 14, kind: 'watch' },
+        // (race week behind the barriers: the camera trucks and the club's tents on the old concrete past the runway's end, the
+        // marshals' and fire crews' post by the southern runway, the caterers behind Long Acre)
+        { at: ['Threshold<-70', 262, -46], w: 52, h: 15, a: 8, kind: 'rigs', hgt: 4 }, { at: ['Threshold<-70', 300, -14], w: 40, h: 9, a: 4, kind: 'marquee', hgt: 5 }, { at: ['Beacon<-70', 262, 22], w: 40, h: 9, a: -12, kind: 'marquee', hgt: 5 }, { at: ['Beacon<-70', 292, -40], w: 46, h: 15, a: 6, kind: 'rigs', hgt: 4 },
+        { at: ['Dispersal<-70', 250, 40], w: 46, h: 15, a: -6, kind: 'rigs', hgt: 4 }, { at: ['Dispersal<-70', 268, -6], w: 20, h: 9, a: 3, kind: 'shed', hgt: 3.4 }, { at: ['Long Acre<-70', 270, -44], w: 36, h: 9, a: 5, kind: 'marquee', hgt: 5 },
         // (the station's barrack huts, in rows inside the corner named after them)
         { at: [-95, 408], w: 26, h: 8, a: 8, kind: 'nissen' }, { at: [-60, 413], w: 26, h: 8, a: 8, kind: 'nissen' }, { at: [-92, 426], w: 26, h: 8, a: 8, kind: 'nissen' }, { at: [-57, 431], w: 26, h: 8, a: 8, kind: 'nissen' }, { at: [-22, 437], w: 26, h: 8, a: 8, kind: 'nissen' },
       ],
       // the farms round the old camp, and hay cut on the grass between the runways
       clear: [{ poly: [[-470, -628], [440, -628], [560, -520], [470, -440], [-560, -440], [-640, -520]] }],
-      farm: { a: 8, size: 5.5, kinds: { wheat: 3, green: 3, barley: 2.5, plough: 1.5, hay: 2 }, margin: 640, hedge: 0.7 },
+      farm: { a: 8, size: 5.5, kinds: { wheat: 3, green: 3, barley: 2.5, plough: 1.5, hay: 2 }, margin: 1300, wide: 1, hedge: 0.6 },
       fields: [
         { poly: [[-120, -240], [330, -215], [300, -62], [-80, -48]], kind: 'hay' }, { poly: [[20, 100], [240, 72], [205, 250], [125, 260]], kind: 'hay' }, { poly: [[410, 95], [680, 70], [690, 280], [380, 320]], kind: 'hay' },
       ],
@@ -121,18 +126,15 @@
     v: [
       [612, 372, [[46, 2], [30, 3]], 'Molino', { run: ['gravel', 28, 6], bank: 3 }],
       [650, 232, [[34, 3], [66, 2]], 'Las Eras', { run: ['gravel', 18, 6] }],
-      [468, 214, [[95, 1]], null, { run: ['grass', 9, 4] }],
-      [352, 142, [[80, 1], [120, 1]], null, { run: ['grass', 9, 4] }],
-      [196, 138, [[140, 1]], null, { run: ['grass', 9, 4] }],
+      [452, 222, [[230, 1], [170, 1]], null, { run: ['grass', 9, 4] }],
+      [250, 118, [[260, 1]], null, { run: ['grass', 9, 4] }],
       [38, 82, [[17, 3], [23, 2]], 'Revuelta Baja', { join: 1, run: ['gravel', 14, 5], bank: 5 }],
       [54, 34, 17, null, {}],
-      [196, 36, [[90, 1], [130, 1]], null, { run: ['grass', 9, 4] }],
-      [348, -42, [[110, 1]], null, { run: ['grass', 9, 4] }],
+      [262, 22, [[340, 1], [240, 1]], null, { run: ['grass', 9, 4] }],
       [566, -88, [[24, 2], [17, 3]], 'Revuelta Alta', { join: 1, run: ['gravel', 14, 5], bank: 5 }],
       [552, -142, 17, null, {}],
-      [405, -152, [[88, 2], [120, 2]], null, { run: ['grass', 9, 4] }],
-      [262, -222, [[75, 2], [110, 2]], null, { run: ['grass', 9, 4] }],
-      [138, -212, [[64, 2], [90, 2]], null, { run: ['grass', 9, 4] }],
+      [372, -156, [[150, 2], [230, 2]], null, { run: ['grass', 9, 4] }],
+      [176, -232, [[82, 2], [130, 1]], null, { run: ['grass', 9, 4] }],
       [22, -316, [[105, 2], [66, 2]], 'Cumbre', { run: ['gravel', 16, 6] }],
       [-168, -300, [[230, 1]], 'Collado', { run: ['grass', 9, 4] }],
       [-430, -316, [[42, 2], [92, 3], [190, 2]], 'Antena', { run: ['gravel', 24, 6], bank: 3 }],
@@ -143,7 +145,7 @@
       [-330, 456, [[120, 2], [180, 1]], 'La Vega', { run: ['gravel', 18, 6] }],
       [-196, 392, [[150, 1], [210, 1]], null, { run: ['grass', 9, 4] }],
     ],
-    z: [[0, 3], ['Molino', 2.5], ['Las Eras>', 9], ['Revuelta Baja<-60', 25], ['Revuelta Baja', 26.5], ['Revuelta Baja>+70', 29], ['Revuelta Alta<-110', 45.5], ['Revuelta Alta', 47.5], ['Revuelta Alta>+130', 49.5], ['Cumbre', 62], ['Collado', 64], ['Antena', 60], ['Barranco', 31], ['Olivar', 17], ['Ermita', 10], ['Puente', 4]],
+    z: [[0, 3], ['Molino', 2.5], ['Las Eras>', 9], ['Revuelta Baja<-60', 25], ['Revuelta Baja', 26.5], ['Revuelta Baja>+70', 29], ['Revuelta Alta<-110', 45.5], ['Revuelta Alta', 47.5], ['Revuelta Alta>+130', 49.5], ['Cumbre', 61.5], ['Collado', 62], ['Antena<-110', 60.5], ['Antena', 55.5], ['Barranco', 32], ['Olivar', 17], ['Ermita', 10], ['Puente', 4]],
     w: [[0, 14], ['Molino<', 14], ['Las Eras', 12], ['Revuelta Baja', 13], ['Revuelta Alta', 13], ['Collado', 11.5], ['Antena', 13], ['Barranco', 12], ['Olivar<-40', 12], ['Olivar', 13], ['Ermita', 11.5], ['Puente>', 14]],
     land: { spots: [[300, -640, 116], [-250, -700, 118], [-820, -460, 84], [900, -350, 104], [860, 120, 34], [0, 640, -8], [-900, 640, -9], [900, 640, -5], [-150, 60, 22], [-300, 250, 7]], rim: 40, rough: 3, wave: 260, cut: 0.9, fill: 0.62 },
     pit: { side: 1, entry: -330, exit: 235, offset: 23, lane: 9 },
@@ -159,11 +161,10 @@
         { kind: 'service', w: 4, pts: [[-120, 330], [-60, 250], [-90, 160], [-70, 80]] },
       ],
       stands: [
-        { at: -60, len: 220, side: 'L' }, { at: 'Molino', len: 72, side: 'R' }, { at: 'Revuelta Baja', len: 80, side: 'L' }, { at: 'Revuelta Alta', len: 56, side: 'R' }, { at: 'Olivar', len: 96, side: 'R' }, { at: 'Puente', len: 72, side: 'R' },
+        { at: -60, len: 220, side: 'L' }, { at: 'Molino', len: 72, side: 'R', kind: 'open', rows: 10 }, { at: 'Revuelta Baja', len: 80, side: 'L', kind: 'open', rows: 12 }, { at: 'Revuelta Alta', len: 56, side: 'R', kind: 'open', rows: 6 }, { at: 'Olivar', len: 96, side: 'R', kind: 'canopy', rows: 8 }, { at: 'Puente', len: 72, side: 'R', kind: 'roof', rows: 8 },
       ],
       lots: [{ at: [270, 610], w: 230, h: 90, a: 0 }, { at: [-90, 610], w: 170, h: 60, a: -5 }, { at: [560, 480], w: 110, h: 50, a: 2 }, { at: [-980, 480], w: 90, h: 120, a: 12 }],
-      paint: [['Molino<-30', 'Molino>+20', 'R', ['#b8202c', '#e8e6df']], ['Las Eras<-20', 'Las Eras>+20', 'R', ['#e3b416', '#b8202c']], ['Revuelta Baja<-30', 'Revuelta Baja>+20', 'L', ['#e3b416', '#1b1c1f']], ['Revuelta Alta<-30', 'Revuelta Alta>+20', 'R', ['#b8202c', '#e8e6df']], ['Cumbre<-20', 'Cumbre>+20', 'R', ['#e8e6df', '#24407e']],
-        ['Antena<-20', 'Antena>+30', 'R', ['#b8202c', '#e8e6df']], ['Barranco<-20', 'Barranco>+30', 'L', ['#24407e', '#e8e6df']], ['Olivar<-30', 'Olivar>+40', 'R', ['#3d6b3a', '#e8e6df']], ['Ermita<-20', 'Ermita>+20', 'L', ['#e8e6df', '#24407e']], ['Puente<-30', 'Puente>+30', 'R', ['#b8202c', '#e8e6df']]],
+      paint: [['Molino<-30', 'Molino>+20', 'R', ['#b8202c', '#e8e6df']], ['Revuelta Baja<-30', 'Revuelta Baja>+20', 'L', ['#e3b416', '#1b1c1f']], ['Revuelta Alta<-30', 'Revuelta Alta>+20', 'R', ['#dcdad2', '#dcdad2']], ['Cumbre<-20', 'Cumbre>+20', 'R', ['#24407e', '#24407e']], ['Antena<-20', 'Antena>+30', 'R', ['#b8202c', '#e8e6df']], ['Olivar<-30', 'Olivar>+40', 'R', ['#2f6b45', '#2f6b45']], ['Puente<-30', 'Puente>+30', 'R', ['#a3242b', '#a3242b']]],
       names: 1, spans: [{ at: 'Las Eras>+90', kind: 'foot', ad: 0 }, { at: 'Puente>+190', kind: 'arch', ad: 3 }],
       marks: { mast: { at: ['Antena<-70', 260, 30] }, hamlet: { at: [-1080, 330], a: 12 } },
       blocks: [
@@ -179,14 +180,16 @@
         { at: [120, 545], w: 9, h: 5, a: 0, kind: 'shed', hgt: 3.2 }, { at: [330, 478], w: 40, h: 12, a: -1, kind: 'office', hgt: 7 },
       ],
       woods: [
-        { poly: [[-420, -420], [-250, -400], [-240, -520], [-380, -640], [-620, -640], [-640, -480]] }, { poly: [[-130, -400], [90, -400], [300, -420], [120, -490], [-40, -560], [-150, -480]] },
-        { poly: [[-640, -330], [-500, -300], [-560, -190], [-760, -190], [-820, -300]] }, { poly: [[640, -200], [740, -250], [760, -60], [690, 40], [640, -20]] }, { poly: [[330, -260], [500, -230], [640, -300], [540, -390], [360, -400]] },
-        { poly: [[-280, -190], [-40, -190], [60, -130], [-60, -40], [-300, -60], [-380, -120]] },
-        { poly: [[-400, -60], [-300, -40], [-250, 60], [-270, 180], [-340, 330], [-480, 300], [-600, 210], [-430, 70]], grid: 4, gap: 9.5, r: 2.9 }, { poly: [[-1160, -60], [-900, -120], [-760, -30], [-880, 120], [-900, 260], [-1120, 230]], grid: 24, gap: 9.5, r: 2.9 },
-        { poly: [[40, 210], [240, 200], [430, 280], [420, 330], [60, 330]], grid: 78, gap: 9.5, r: 2.9 }, { poly: [[700, 30], [840, 0], [840, 300], [730, 320]], grid: 10, gap: 9.5, r: 2.9 }, { poly: [[930, -60], [1180, -80], [1200, 300], [940, 330]], grid: 40, gap: 9.5, r: 2.9 },
+        // (the oak wood of the pass, down to the lap on one side and to the road on the other)
+        { poly: [[-660, -470], [-620, -650], [-420, -705], [-190, -650], [-60, -610], [110, -530], [300, -450], [470, -425], [640, -360], [730, -265], [560, -245], [420, -265], [250, -350], [90, -395], [-130, -395], [-250, -415], [-340, -395], [-450, -370], [-520, -320], [-560, -200], [-760, -185], [-830, -310], [-740, -420]], gap: 9.5 }, { poly: [[640, -195], [745, -245], [795, -120], [806, 0], [690, 38], [640, -20]] },
+        { poly: [[-330, -205], [-170, -215], [-40, -200], [70, -140], [20, -70], [-60, -44], [-200, -28], [-300, -50], [-385, -110]] },
+        // (the olive groves begin where the oaks end)
+        { poly: [[-420, -70], [-300, -42], [-200, -20], [-60, -36], [-50, 60], [-140, 180], [-250, 250], [-340, 330], [-480, 300], [-600, 210], [-440, 70]], grid: 4, gap: 9.5, r: 2.9 }, { poly: [[-1160, -60], [-900, -120], [-760, -30], [-880, 120], [-900, 260], [-1120, 230]], grid: 24, gap: 9.5, r: 2.9 },
+        { poly: [[40, 210], [240, 200], [430, 280], [420, 330], [60, 330]], grid: 78, gap: 9.5, r: 2.9 }, { poly: [[694, 44], [808, 6], [838, 200], [828, 300], [730, 320]], grid: 10, gap: 9.5, r: 2.9 }, { poly: [[830, -90], [1000, -130], [1180, -80], [1200, 300], [1000, 350], [872, 300], [866, 120]], grid: 40, gap: 9.5, r: 2.9 },
       ],
       // olives in their rows, one direction to each owner's plot, the terraces they stand on, and small dry fields on the valley floor
-      farm: { a: -4, size: 2.8, kinds: { wheat: 4, straw: 4, vine: 1.5, fallow: 3, hay: 2, plough: 0.7, '-': 3 }, margin: 600, hedge: 0.12, slope: 0.06 },
+      far: [0.5, 0.44, 0.23, 0.45],
+      farm: { a: -4, size: 2.8, kinds: { wheat: 4, straw: 4, vine: 1.5, fallow: 3, hay: 2, plough: 0.7, '-': 1.6 }, margin: 900, wide: 1, hedge: 0.12, slope: 0.09 },
       fields: [
         { poly: [[-250, 330], [-140, 335], [-130, 250], [-260, 240]], kind: 'plough' },
       ],
@@ -217,12 +220,12 @@
       [1120, 640, [[20, 3], [26, 2]], 'Wadi', { join: 1, run: ['tarmac', 40, 10], bank: 2 }],
       [1070, 668, 20, null, {}],
       [840, 420, [[72, 2], [100, 2]], 'Burj', { run: ['tarmac', 24, 8] }],
-      [606, 440, [[50, 2], [84, 2]], null, { run: ['tarmac', 24, 8] }],
-      [470, 700, [[150, 2], [100, 3], [62, 3]], 'Al Qasr', { join: 1, run: ['tarmac', 34, 8], bank: 2 }],
-      [205, 590, [[62, 1]], null, {}],
+      [622, 436, [[46, 2], [70, 2]], null, { run: ['tarmac', 24, 8] }],
+      [470, 700, [[138, 2], [96, 2], [58, 3]], 'Al Qasr', { join: 1, run: ['tarmac', 34, 8], bank: 2 }],
+      [205, 590, [[54, 1]], null, {}],
       [262, 318, [[24, 3], [40, 2]], 'Souq', { run: ['tarmac', 26, 8] }],
-      [10, 330, [[34, 2], [58, 2]], 'Diwan', { run: ['tarmac', 24, 8] }],
-      [-62, 500, [[30, 3], [52, 3]], null, { run: ['tarmac', 26, 8] }],
+      [-10, 300, [[92, 2], [66, 2], [120, 1]], 'Diwan', { run: ['tarmac', 24, 8] }],
+      [-128, 508, [[58, 2], [120, 2]], null, { run: ['tarmac', 26, 8] }],
       [-420, 520, [[320, 1]], null, { run: ['tarmac', 14, 8] }],
       [-800, 610, [[26, 2], [46, 3]], 'Qafila', { run: ['tarmac', 42, 10] }],
       [-812, 330, [[230, 1]], 'Sabkha', { run: ['tarmac', 22, 8] }],
@@ -230,13 +233,14 @@
     ],
     z: [[0, 6], ['Al Bab', 8], ['Nakheel', 7], ['Wadi', -4], ['Burj', 3], ['Al Qasr<', 8], ['Al Qasr', 10], ['Souq', 7], ['Diwan', 5], ['Qafila', 1], ['Sabkha', 1], ['Al Rimal', 4]],
     w: [[0, 16], ['Al Bab<', 17], ['Nakheel', 15], ['Wadi', 16], ['Burj', 14], ['Souq', 14], ['Qafila', 16], ['Al Rimal>', 16]],
-    land: { spots: [[330, 470, 22], [1330, 760, -12], [1250, 200, 2], [-1100, 200, 0], [-1000, 900, 6], [300, -700, 8], [1100, -600, 12], [200, 1050, 4]], rim: 10, rough: 1.6, wave: 340 },
+    // (what was dug out of the run-off areas was thrown up behind them)
+    land: { mounds: [['Al Bab>+75', 'Nakheel<-30', 'L', 4.4, 12, 34], ['Nakheel>+40', 'Nakheel>+270', 'L', 4, 12, 34], ['Wadi<-330', 'Wadi<-80', 'L', 4.6, 12, 36], ['Burj>+20', 'Al Qasr<-110', 'R', 3.6, 11, 28], ['Diwan<-20', 'Diwan>+130', 'L', 4, 11, 30], ['Qafila<-360', 'Qafila<-80', 'L', 4.6, 12, 36], ['Qafila>+75', 'Sabkha', 'L', 3.8, 12, 32], ['Al Rimal<-180', 'Al Rimal<-10', 'L', 4.2, 12, 34]], spots: [[330, 470, 22], [1330, 760, -12], [1250, 200, 2], [-1100, 200, 0], [-1000, 900, 6], [300, -700, 8], [1100, -600, 12], [200, 1050, 4]], rim: 10, rough: 1.6, wave: 340 },
     pit: { side: 1, entry: -360, exit: 300, offset: 27, lane: 10 },
     plan: {
       // the airport highway, its roundabout and the car parks in a grid; over the lap by a bridge to the paddock; the two
       // inner roads that make the club circuit; the old caravan track from the fort's gate to the wells
       roads: [
-        { kind: 'public', w: 8, pts: [[-1600, -160], [-1100, -240], [-500, -370], [100, -520], [700, -680], [1500, -880]] }, { kind: 'public', w: 8, pts: [[-1596, -182], [-1104, -262], [-505, -392], [95, -542], [695, -702], [1496, -902]] },
+        { kind: 'public', w: 8, pts: [[-2800, 60], [-2200, -50], [-1600, -160], [-1100, -240], [-500, -370], [100, -520], [700, -680], [1500, -880], [2200, -1050], [2800, -1200]] }, { kind: 'public', w: 8, pts: [[-2796, 38], [-2196, -72], [-1596, -182], [-1104, -262], [-505, -392], [95, -542], [695, -702], [1496, -902], [2196, -1072], [2796, -1222]] },
         { kind: 'public', w: 7, pts: [[-330, -412], [-318, -360], [-306, -310]] }, { kind: 'public', w: 7, pts: [[-306, -310], [-284, -300], [-272, -278], [-284, -256], [-306, -246], [-328, -256], [-340, -278], [-328, -300], [-306, -310]] },
         { kind: 'service', w: 7, pts: [[-306, -246], [-300, -190], [-286, -130]] }, { kind: 'service', w: 7, pts: [[-272, -278], [-120, -300], [80, -350], [300, -404], [520, -458]] },
         { kind: 'service', w: 7, pts: [[-232, 118], [-190, 130], [-60, 92], [80, 58], [240, 40], [420, -4]] }, { kind: 'service', w: 6, pts: [[240, 40], [270, 110], [360, 130], [470, 105]] },
@@ -244,13 +248,12 @@
         { kind: 'service', w: 5, pts: [[1180, 700], [1240, 560], [1200, 380], [1090, 190], [1000, 20], [900, -160], [860, -240]] }, { kind: 'service', w: 5, pts: [[352, 440], [346, 390], [380, 330], [440, 270]] },
       ],
       stands: [
-        { at: -110, len: 340, side: 'L' }, { at: 'Al Bab', len: 130, side: 'L' }, { at: 'Wadi', len: 110, side: 'L' }, { at: 'Al Qasr', len: 120, side: 'L' }, { at: 'Souq', len: 64, side: 'R' }, { at: 'Qafila', len: 110, side: 'L' },
+        { at: -110, len: 340, side: 'L' }, { at: 'Al Bab', len: 130, side: 'L', kind: 'roof', rows: 14 }, { at: 'Wadi', len: 110, side: 'L', kind: 'canopy', rows: 10 }, { at: 'Al Qasr', len: 120, side: 'L', kind: 'open', rows: 8 }, { at: 'Souq', len: 64, side: 'R', kind: 'canopy', rows: 6 }, { at: 'Qafila', len: 110, side: 'L', kind: 'open', rows: 10 },
       ],
       lots: [
         { at: [-120, -390], w: 230, h: 96, a: -14 }, { at: [150, -455], w: 230, h: 96, a: -14 }, { at: [420, -520], w: 230, h: 96, a: -14 }, { at: [-60, -250], w: 190, h: 70, a: -14 }, { at: [170, -308], w: 190, h: 70, a: -14 }, { at: [130, 100], w: 120, h: 50, a: -14 },
       ],
-      paint: [['Al Bab<-30', 'Al Bab>+40', 'L', ['#b8202c', '#e8e6df']], ['Nakheel<-20', 'Nakheel>+20', 'L', ['#2f7a4a', '#e8e6df']], ['Wadi<-40', 'Wadi>+40', 'L', ['#e3b416', '#1b1c1f']], ['Burj<-20', 'Burj>+30', 'R', ['#24407e', '#e8e6df']], ['Al Qasr<', 'Al Qasr>+30', 'L', ['#b98a4a', '#e8e6df']],
-        ['Souq<-30', 'Souq>+20', 'R', ['#b8202c', '#e8e6df']], ['Diwan<-20', 'Diwan>+20', 'R', ['#24407e', '#e8e6df']], ['Qafila<-40', 'Qafila>+40', 'L', ['#e3b416', '#1b1c1f']], ['Al Rimal<-20', 'Al Rimal>+30', 'L', ['#b8202c', '#e8e6df']]],
+      paint: [['Al Bab<-30', 'Al Bab>+40', 'L', ['#b8202c', '#e8e6df']], ['Wadi<-40', 'Wadi>+40', 'L', ['#e3b416', '#1b1c1f']], ['Burj<-20', 'Burj>+30', 'R', ['#24407e', '#24407e']], ['Al Qasr<', 'Al Qasr>+30', 'L', ['#b98a4a', '#b98a4a']], ['Souq<-30', 'Souq>+20', 'R', ['#dcdad2', '#dcdad2']], ['Qafila<-40', 'Qafila>+40', 'L', ['#b8202c', '#e8e6df']]],
       names: 1, spans: [{ at: 'Al Rimal>+400', kind: 'road', ad: 1 }, { at: 'Diwan>+330', kind: 'arch', ad: 4 }, { at: 'Nakheel>+260', kind: 'foot', ad: 2 }],
       marks: { hotel: { at: [330, 170], a: -14 }, sakhir: { at: ['Al Bab<-70', 236, -4], a: -14 } },
       blocks: [
@@ -259,13 +262,15 @@
         { at: ['Souq<-70', 175, 12], w: 20, h: 12, kind: 'barjeel', hgt: 7 }, { at: ['Souq<-70', 182, -14], w: 16, h: 11, kind: 'barjeel', hgt: 5 }, { at: ['Souq<-70', 200, 34], w: 18, h: 11, kind: 'barjeel', hgt: 6 }, { at: ['Souq<-70', 212, 8], w: 16, h: 12, kind: 'barjeel', hgt: 8 },
         { at: ['Diwan<-70', 185, 4], w: 40, h: 16, kind: 'office', hgt: 11 }, { at: ['Qafila<-70', 210, 4], w: 60, h: 10, kind: 'tent' }, { at: ['Qafila<-70', 240, -34], w: 32, h: 10, kind: 'tent' }, { at: ['Sabkha<-70', 330, -20], w: 44, h: 18, kind: 'tank' },
         { at: ['Al Rimal<-70', 220, -10], w: 20, h: 12, kind: 'barjeel', hgt: 7 }, { at: ['Al Rimal<-70', 232, 18], w: 16, h: 12, kind: 'barjeel', hgt: 6 },
-        { at: [-820, -180], w: 330, h: 150, a: 10, kind: 'solar' }, { at: [-306, -200], w: 10, h: 6, a: 0, kind: 'shed', hgt: 3.4 }, { at: [330, -350], w: 60, h: 16, a: -14, kind: 'office', hgt: 9 },
+        { at: ['Al Bab<-70', 268, -26], w: 52, h: 15, a: 6, kind: 'rigs', hgt: 4 }, { at: ['Al Bab<-70', 300, 14], w: 44, h: 9, a: 6, kind: 'marquee', hgt: 5 }, { at: ['Nakheel<-70', 270, -74], w: 46, h: 15, a: -5, kind: 'rigs', hgt: 4 }, { at: ['Wadi<-70', 296, 30], w: 46, h: 15, a: 4, kind: 'rigs', hgt: 4 },
+        { at: ['Diwan<-70', 262, -30], w: 40, h: 9, a: 4, kind: 'marquee', hgt: 5 }, { at: ['Burj<-70', 236, 40], w: 40, h: 9, a: 0, kind: 'marquee', hgt: 5 },
+        { at: [-816, -142], w: 330, h: 150, a: 10, kind: 'solar' }, { at: [-306, -200], w: 10, h: 6, a: 0, kind: 'shed', hgt: 3.4 }, { at: [330, -350], w: 60, h: 16, a: -14, kind: 'office', hgt: 9 },
       ],
       // the date gardens at the rock's foot, planted square, and the young ones the circuit put in at Nakheel
       woods: [
         { poly: [[520, 300], [640, 282], [790, 290], [800, 370], [620, 385], [560, 400], [500, 370]], grid: 6, gap: 10, r: 5 }, { poly: [[900, -60], [1010, 0], [1110, 160], [1040, 170], [940, 40]], grid: 32, gap: 11, r: 5 }, { poly: [[420, 280], [500, 280], [470, 350], [410, 350]], grid: 6, gap: 10, r: 5 },
       ],
-      rows: [{ pts: [[-250, -310], [300, -440], [560, -505]], gap: 13, r: 4.5 }, { pts: [[-286, -230], [-278, -140]], gap: 11, r: 4.5 }, { pts: [[-150, 150], [60, 90]], gap: 13, r: 4.5 }],
+      rows: [{ pts: [[-250, -310], [300, -440], [560, -505]], gap: 13, r: 4.5 }, { pts: [[-286, -230], [-278, -140]], gap: 11, r: 4.5 }, { pts: [[-150, 150], [60, 90]], gap: 13, r: 4.5 }, { pts: [[1010, -330], [1000, -200], [1030, -80]], gap: 14, r: 4.5 }, { pts: [[-960, 720], [-985, 560], [-980, 380]], gap: 14, r: 4.5 }],
       fields: [
         { poly: [[-1330, 180], [-900, 150], [-880, 480], [-1290, 560]], kind: 'salt' }, { poly: [[1200, 330], [1260, 320], [1290, 620], [1210, 640]], kind: 'wadi' }, { poly: [[1210, 640], [1290, 620], [1200, 900], [1130, 860]], kind: 'wadi' }, { poly: [[1130, 860], [1200, 900], [960, 1150], [900, 1090]], kind: 'wadi' }, { poly: [[1200, 330], [1260, 320], [1330, 60], [1280, 40]], kind: 'wadi' },
       ],
@@ -289,46 +294,47 @@
       [-642, 520, [[22, 2], [38, 2]], null, { run: ['gravel', 18, 6] }],
       [-1010, 420, [[250, 2], [180, 2]], 'Muraglia', { run: ['gravel', 34, 6], bank: 3 }],
       [-850, -270, [[34, 2], [58, 2]], 'Ghiacciaia', { run: ['gravel', 32, 6] }],
-      [-600, -270, [[54, 1]], null, { run: ['gravel', 20, 6] }],
-      [-520, -560, [[74, 2], [42, 3]], 'Lago', { run: ['gravel', 28, 6], bank: 2 }],
-      [-220, -480, [[90, 1]], null, { run: ['gravel', 14, 6] }],
-      [-20, -540, [[48, 2], [70, 1]], 'Bosco', { run: ['gravel', 22, 6] }],
+      [-590, -262, [[120, 2], [84, 2]], null, { run: ['grass', 20, 6] }],
+      [-520, -560, [[150, 2], [78, 3], [120, 1]], 'Lago', { run: ['gravel', 28, 6], bank: 2 }],
+      [-230, -498, [[230, 1]], null, { run: ['grass', 12, 6] }],
+      [-20, -540, [[92, 2], [56, 2]], 'Bosco', { run: ['grass', 22, 6] }],
       [-26, 66, [[76, 2], [70, 2]], 'Rondò', { join: 1, run: ['gravel', 26, 6], bank: 2 }],
-      [130, 62, [[74, 2], [104, 1], [150, 1]], null, { run: ['gravel', 26, 6] }],
+      [130, 62, [[74, 2], [104, 1], [150, 1]], null, { run: ['grass', 26, 6] }],
       [480, -320, [[62, 2], [44, 2], [80, 2]], 'Scuderie', { run: ['gravel', 28, 6] }],
       [930, 90, [[92, 2], [130, 1]], 'Querce', { run: ['gravel', 24, 6] }],
       [1136, 120, [[76, 2], [116, 2]], null, { run: ['gravel', 28, 6], bank: 3 }],
       [1110, 510, [[50, 3], [90, 3]], 'Villa', { run: ['gravel', 38, 6], bank: 3 }],
     ],
     z: [[0, 11], ['Cancello', 10], ['Muraglia', 8.5], ['Ghiacciaia', 5], ['Lago', 1], ['Bosco', 4], ['Rondò', 10], ['Scuderie', 7.5], ['Querce', 11.5], ['Villa', 13.5]],
-    w: [[0, 14], ['Cancello', 12], ['Muraglia', 13], ['Lago', 12], ['Rondò', 13], ['Rondò>+160', 13], ['Scuderie', 12], ['Villa', 14]],
-    land: { spots: [[-700, -900, -11], [-500, -1100, -12], [-950, -1000, -10], [-120, -860, 3], [-1250, -760, 4], [600, -700, 9], [1500, 300, 18], [900, 900, 17], [-200, 900, 12], [-1400, 300, 9], [200, 100, 10]], rim: 14, rough: 1.6, wave: 320 },
+    w: [[0, 14], ['Cancello', 12], ['Muraglia', 13], ['Lago', 12], ['Rondò', 13], ['Rondò>-20', 15.4], ['Rondò>+110', 15], ['Rondò>+300', 13], ['Scuderie', 12], ['Querce', 12.5], ['Querce>+215', 15.2], ['Querce>+300', 15], ['Villa', 14]],
+    land: { mounds: [['Cancello>+90', 'Muraglia<-20', 'L', 3.4, 10, 28], ['Ghiacciaia<-300', 'Ghiacciaia<-60', 'L', 3.6, 10, 28], ['Lago>+30', 'Bosco<-60', 'L', 3.6, 10, 28], ['Scuderie>+60', 'Scuderie>+230', 'L', 3.8, 10, 30], ['Querce<', 'Querce>+60', 'L', 3.4, 10, 28], ['Villa>+85', 'Villa>+260', 'L', 4, 10, 30]], spots: [[-700, -900, -11], [-500, -1100, -12], [-950, -1000, -10], [-120, -860, 3], [-1250, -760, 4], [600, -700, 9], [1500, 300, 18], [900, 900, 17], [-200, 900, 12], [-1400, 300, 9], [200, 100, 10]], rim: 14, rough: 1.6, wave: 320 },
     pit: { side: 1, entry: -300, exit: 280, offset: 24, lane: 9 },
     plan: {
       // the state road outside the wall; the drive from the gate under its limes to the paddock; the avenues that the lap
       // does not use, still there as gravel rides, all of them pointing at the Rondo; the lap's first straight, unused since 1973
       roads: [
-        { kind: 'public', w: 7, pts: [[-1500, 760], [-1100, 745], [-600, 740], [0, 715], [600, 680], [1150, 650], [1330, 560], [1370, 300], [1360, -100], [1300, -500]] },
+        { kind: 'public', w: 7, pts: [[-2700, 830], [-2050, 810], [-1500, 760], [-1100, 745], [-600, 740], [0, 715], [600, 680], [1150, 650], [1330, 560], [1370, 300], [1360, -100], [1300, -500], [1330, -900], [1450, -1400], [1420, -2000]] },
         { kind: 'service', w: 7, pts: [[-60, 717], [-64, 660], [-70, 612]] }, { kind: 'service', w: 6, pts: [[-260, 520], [-100, 500], [80, 490], [260, 486]] }, { kind: 'service', w: 6, pts: [[60, 490], [58, 420], [60, 330], [62, 180]] },
+        // (the bridge over the straight, the only way into the park for a lorry on a race day)
+        { kind: 'service', w: 6.5, pts: [[377, 692], [378, 672], [377, 650]] }, { kind: 'service', w: 6.5, pts: [[371, 452], [350, 436], [310, 446], [260, 486]] },
         { kind: 'service', w: 5, pts: [[-30, -30], [-240, -80], [-480, -150], [-560, -200]] }, { kind: 'service', w: 5, pts: [[62, -90], [70, -250], [90, -430], [110, -700]] }, { kind: 'service', w: 5, pts: [[140, 40], [400, 130], [700, 230], [1040, 330]] }, { kind: 'service', w: 5, pts: [[-10, 90], [-260, 220], [-560, 370]] },
         { kind: 'old', w: 11, pts: [[-690, 607], [-800, 600], [-930, 560], [-1040, 480], [-1090, 380]] },
         { kind: 'service', w: 5, pts: [[62, -90], [100, -80], [122, -44], [118, -4], [92, 22], [54, 24], [24, 4], [14, -34], [28, -72], [62, -90]] },
       ],
       stands: [
-        { at: -70, len: 260, side: 'L' }, { at: 'Cancello', len: 100, side: 'L' }, { at: 'Ghiacciaia', len: 72, side: 'L' }, { at: 'Lago', len: 64, side: 'L' }, { at: 'Rondò', len: 88, side: 'R' }, { at: 'Scuderie', len: 72, side: 'L' }, { at: 'Villa', len: 130, side: 'L' },
+        { at: -70, len: 260, side: 'L' }, { at: 'Cancello', len: 100, side: 'L', kind: 'roof', rows: 12 }, { at: 'Ghiacciaia', len: 72, side: 'L', kind: 'open', rows: 6 }, { at: 'Lago', len: 64, side: 'L', kind: 'open', rows: 8 }, { at: 'Rondò', len: 88, side: 'R', kind: 'open', rows: 10 }, { at: 'Scuderie', len: 72, side: 'L', kind: 'canopy', rows: 8 }, { at: 'Villa', len: 130, side: 'L', kind: 'roof', rows: 10 },
       ],
       lots: [{ at: [160, 760], w: 250, h: 80, a: -3 }, { at: [-330, 790], w: 220, h: 74, a: -1 }, { at: [900, 740], w: 170, h: 90, a: -4 }, { at: [330, 380], w: 140, h: 60, a: -3 }],
-      paint: [['Cancello<-40', 'Cancello>+40', 'L', ['#b8202c', '#e8e6df']], ['Muraglia<', 'Muraglia>', 'L', ['#2f6b45', '#e8e6df']], ['Ghiacciaia<-30', 'Ghiacciaia>+30', 'L', ['#24407e', '#e8e6df']], ['Lago<-30', 'Lago>+30', 'L', ['#3d7fa6', '#e8e6df']], ['Bosco<-20', 'Bosco>+30', 'L', ['#b8202c', '#e8e6df']],
-        ['Rondò<', 'Rondò>', 'R', ['#e3b416', '#2f6b45']], ['Scuderie<-30', 'Scuderie>+30', 'L', ['#b8202c', '#e8e6df']], ['Querce<-20', 'Querce>+20', 'R', ['#2f6b45', '#e8e6df']], ['Villa<-40', 'Villa>+50', 'L', ['#b8202c', '#e8e6df']]],
-      names: 1, spans: [{ at: 'Villa>+420', kind: 'foot', ad: 0 }, { at: 'Muraglia>+220', kind: 'arch', ad: 2 }, { at: 'Scuderie>+260', kind: 'foot', ad: 3 }],
+      paint: [['Cancello<-40', 'Cancello>+40', 'L', ['#b8202c', '#e8e6df']], ['Muraglia<', 'Muraglia>', 'L', ['#2f6b45', '#2f6b45']], ['Lago<-30', 'Lago>+30', 'L', ['#3d7fa6', '#e8e6df']], ['Rondò<', 'Rondò>', 'R', ['#dcdad2', '#dcdad2']], ['Scuderie<-30', 'Scuderie>+30', 'L', ['#a3242b', '#a3242b']], ['Villa<-40', 'Villa>+50', 'L', ['#b8202c', '#e8e6df']]],
+      names: 1, spans: [{ at: 'Villa>+650', kind: 'road', ad: 1 }, { at: 'Muraglia>+220', kind: 'arch', ad: 2 }, { at: 'Scuderie>+260', kind: 'foot', ad: 3 }],
       marks: { castle: { at: [1270, -40], a: 90 }, hamlet: { at: [-1330, 560], a: 20 } },
       blocks: [
         // the gate lodges in the chicane's mouth, the ice house, the boat house on the lake, the hunters' temple in the
         // middle of the Rondo, the stables, the palace's garden front behind the last corner
         { at: ['Cancello<-70', 210, -10], w: 12, h: 9, kind: 'house', hgt: 6.5 }, { at: ['Cancello<-70', 210, 14], w: 12, h: 9, kind: 'house', hgt: 6.5 },
-        { at: ['Ghiacciaia<-70', 190, 4], w: 11, h: 11, kind: 'tower', hgt: 9 }, { at: ['Lago<-70', 200, 0], w: 20, h: 10, kind: 'house', hgt: 5.5 }, { at: ['Bosco<-70', 190, -6], w: 16, h: 9, kind: 'chapel', hgt: 7 },
+        { at: ['Ghiacciaia<-70', 190, 4], w: 11, h: 11, kind: 'tower', hgt: 9 }, { at: ['Lago<-70', 226, -26], w: 20, h: 10, kind: 'house', hgt: 5.5 }, { at: ['Bosco<-70', 190, -6], w: 16, h: 9, kind: 'chapel', hgt: 7 },
         { at: [68, -34], w: 13, h: 13, a: 0, kind: 'temple', hgt: 8 }, { at: ['Scuderie<-70', 210, -10], w: 58, h: 13, kind: 'house', hgt: 8 }, { at: ['Scuderie<-70', 228, 36], w: 34, h: 12, kind: 'barn', hgt: 6 },
-        { at: ['Villa<-70', 240, 0], w: 96, h: 18, kind: 'palace', hgt: 15 }, { at: ['Muraglia<-70', 330, -20], w: 18, h: 10, kind: 'house', hgt: 6 }, { at: [-78, 706], w: 10, h: 6, a: 0, kind: 'house', hgt: 5 }, { at: [180, 455], w: 50, h: 13, a: -3, kind: 'office', hgt: 8 },
+        { at: ['Villa<-70', 240, 0], w: 96, h: 18, kind: 'palace', hgt: 15 }, { at: ['Muraglia<-70', 330, -20], w: 18, h: 10, kind: 'house', hgt: 6 }, { at: [-78, 706], w: 10, h: 6, a: 0, kind: 'house', hgt: 5 },
       ],
       // the park's woods, cut through by the rides; poplars along the water
       woods: [
@@ -345,7 +351,7 @@
       ],
       dry: [{ pts: [[-1200, 700], [-600, 700], [0, 684], [600, 648], [1130, 622], [1290, 540], [1325, 300], [1318, -100], [1250, -480]], h: 2.6 }, { pts: [[-1200, 700], [-1290, 420], [-1300, 0], [-1210, -420], [-1000, -640]], h: 2.6 }],
       water: [{ poly: [[-1000, -680], [-760, -690], [-560, -740], [-300, -720], [-200, -860], [-260, -1250], [-950, -1300], [-1300, -950]], z: -2.2 }],
-      farm: { a: -3, size: 4.5, kinds: { wheat: 3, green: 3, hay: 2, barley: 2, plough: 1.5 }, margin: 620, hedge: 0.4 },
+      farm: { a: -3, size: 4.5, kinds: { wheat: 3, green: 3, hay: 2, barley: 2, plough: 1.5 }, margin: 1250, wide: 1, hedge: 0.4 },
       clear: [{ poly: [[-1180, 690], [-600, 690], [0, 674], [600, 638], [1120, 612], [1280, 530], [1310, 300], [1300, -100], [1230, -480], [960, -640], [200, -820], [-200, -820], [-1000, -640], [-1200, -420], [-1290, 0], [-1280, 420]], only: 'fields' }],
       scatter: 40, rim: 0, belt: 0.3,
     },
@@ -392,11 +398,10 @@
         { kind: 'service', w: 4, pts: [[250, 250], [240, 120], [180, 20], [200, -40]] }, { kind: 'service', w: 4, pts: [[470, 240], [520, 120], [640, 40], [700, -60], [690, -200]] }, { kind: 'service', w: 4.5, pts: [[-680, -560], [-420, -560], [-260, -600]] },
       ],
       stands: [
-        { at: -60, len: 250, side: 'R' }, { at: 'Ichi', len: 88, side: 'R' }, { at: 'Tsuzura>+190', len: 72, side: 'R' }, { at: 'Kama', len: 96, side: 'R' }, { at: 'Onsen', len: 56, side: 'L' }, { at: 'Chaya', len: 56, side: 'R' }, { at: 'Saigo', len: 110, side: 'R' },
+        { at: -60, len: 250, side: 'R' }, { at: 'Ichi', len: 88, side: 'R', kind: 'roof', rows: 10 }, { at: 'Tsuzura>+190', len: 72, side: 'R', kind: 'open', rows: 8 }, { at: 'Kama', len: 96, side: 'R', kind: 'open', rows: 12 }, { at: 'Onsen', len: 56, side: 'L', kind: 'open', rows: 6 }, { at: 'Chaya', len: 56, side: 'R', kind: 'canopy', rows: 6 }, { at: 'Saigo', len: 110, side: 'R', kind: 'roof', rows: 12 },
       ],
-      lots: [{ at: [60, 620], w: 230, h: 70, a: -5 }, { at: [420, 580], w: 210, h: 64, a: -2 }, { at: [-620, 700], w: 160, h: 80, a: 6 }, { at: [140, 215], w: 130, h: 50, a: -3 }],
-      paint: [['Ichi<-20', 'Ichi>+30', 'R', ['#b8202c', '#e8e6df']], ['Tsuzura', 'Tsuzura>+60', 'L', ['#3f7a4a', '#e8e6df']], ['Tsuzura>+120', 'Tsuzura>+190', 'R', ['#b8202c', '#e8e6df']], ['Fujimi<-20', 'Fujimi>+40', 'R', ['#24407e', '#e8e6df']], ['Kama<-40', 'Kama>+30', 'R', ['#e3b416', '#1b1c1f']],
-        ['Onsen<-20', 'Onsen>+30', 'L', ['#3d7fa6', '#e8e6df']], ['Torii<-20', 'Torii>+30', 'L', ['#b8371f', '#1b1c1f']], ['Chaya<-20', 'Chaya>+30', 'R', ['#3f7a4a', '#e8e6df']], ['Saigo<-30', 'Saigo>+50', 'R', ['#b8202c', '#e8e6df']]],
+      lots: [{ at: [60, 620], w: 230, h: 70, a: -5 }, { at: [420, 580], w: 210, h: 64, a: -2 }, { at: [-620, 700], w: 160, h: 80, a: 6 }, { at: [184, 206], w: 92, h: 42, a: -3 }],
+      paint: [['Ichi<-20', 'Ichi>+30', 'R', ['#b8202c', '#e8e6df']], ['Tsuzura>+120', 'Tsuzura>+190', 'R', ['#dcdad2', '#dcdad2']], ['Fujimi<-20', 'Fujimi>+40', 'R', ['#24407e', '#24407e']], ['Kama<-40', 'Kama>+30', 'R', ['#e3b416', '#1b1c1f']], ['Torii<-20', 'Torii>+30', 'L', ['#b8371f', '#b8371f']], ['Saigo<-30', 'Saigo>+50', 'R', ['#b8202c', '#e8e6df']]],
       names: 1, spans: [{ at: 'Saigo>+190', kind: 'road', ad: 1 }, { at: 'Fujimi>+240', kind: 'foot', ad: 3 }],
       marks: { wheel: { at: [-560, -330], a: 30 } },
       blocks: [
@@ -404,7 +409,7 @@
         { at: ['Fujimi<-70', 300, 20], w: 11, h: 11, kind: 'pagoda', hgt: 23 }, { at: ['Kama<-70', 190, -10], w: 30, h: 12, kind: 'minka', hgt: 6.4 }, { at: ['Kama<-70', 196, -42], w: 22, h: 11, kind: 'minka', hgt: 6 }, { at: ['Kama<-70', 214, 20], w: 18, h: 10, kind: 'minka', hgt: 4 },
         { at: ['Onsen<-70', 190, 0], w: 26, h: 12, kind: 'minka', hgt: 6 }, { at: ['Onsen<-70', 196, -34], w: 14, h: 9, kind: 'minka' }, { at: ['Torii<-70', 183, 4], w: 10, h: 3, kind: 'torii', hgt: 13 }, { at: ['Torii<-70', 214, 6], w: 14, h: 11, kind: 'minka', hgt: 4.6 },
         { at: ['Chaya<-70', 190, 0], w: 20, h: 10, kind: 'minka' }, { at: ['Chaya<-70', 205, 26], w: 12, h: 8, kind: 'minka' }, { at: ['Saigo<-70', 200, 0], w: 5, h: 5, kind: 'torii', hgt: 9 }, { at: ['Saigo<-70', 216, -30], w: 36, h: 14, kind: 'office', hgt: 8 },
-        { at: [-150, 236], w: 60, h: 18, a: -5, kind: 'barn', hgt: 7 }, { at: [250, 205], w: 40, h: 14, a: -3, kind: 'office', hgt: 9 }, { at: [40, -260], w: 14, h: 10, a: 30, kind: 'minka', hgt: 4.4 }, { at: [70, -210], w: 7, h: 3, a: 30, kind: 'torii', hgt: 7 },
+        { at: [-150, 236], w: 60, h: 18, a: -5, kind: 'barn', hgt: 7 }, { at: [286, 204], w: 40, h: 14, a: -3, kind: 'office', hgt: 9 }, { at: [40, -260], w: 14, h: 10, a: 30, kind: 'minka', hgt: 4.4 }, { at: [70, -210], w: 7, h: 3, a: 30, kind: 'torii', hgt: 7 },
       ],
       woods: [
         { poly: [[-120, -480], [60, -500], [210, -400], [210, -260], [100, -180], [-60, -210], [-190, -260], [-220, -400]], gap: 7 }, { poly: [[960, -420], [1080, -300], [1060, -130], [960, -90], [940, 40], [1080, 60], [1090, -100], [1150, -240], [1080, -480], [900, -660], [820, -600]], gap: 7 },
@@ -413,6 +418,7 @@
       ],
       rows: [{ pts: [[-90, 545], [300, 505], [690, 484]], gap: 12, r: 5 }],
       fields: [{ poly: [[330, 230], [570, 240], [715, 30], [430, -30]], u: [0.3, 0.62], v: [0.35, 0.7], kinds: ['tea', 'tea', 'tea', 'tea', 'tea', '-', 'tea', 'tea', 'tea'] }, { poly: [[440, -60], [760, 0], [760, -160], [470, -200]], u: [0.45], v: [0.5], kinds: ['tea', 'tea', 'tea', 'tea'] }],
+      far: [0.4, 0.44, 0.2, 0.4],
       farm: { a: 6, size: 1.5, kinds: { rice: 4, tea: 2, '-': 5 }, margin: 480, hedge: 0.04, slope: 0.04 },
       dry: [{ pts: [[430, -34], [600, 0], [768, 36]], h: 1.3 }, { pts: [[395, 60], [560, 100], [700, 122]], h: 1.3 }, { pts: [[362, 146], [520, 170], [660, 190]], h: 1.3 }],
       scatter: 60, rim: 0, belt: 0.25,
@@ -461,8 +467,7 @@
         { at: -50, len: 170, side: 'L' }, { at: 'Sägewerk', len: 56, side: 'R' }, { at: 'Wolfsschlucht', len: 88, side: 'R' }, { at: 'Steinbruch', len: 104, side: 'R' }, { at: 'Kapelle', len: 48, side: 'R' }, { at: 'Schanze', len: 112, side: 'R' },
       ],
       lots: [{ at: [-10, -240], w: 150, h: 60, a: 30 }, { at: [250, -120], w: 160, h: 56, a: 28 }, { at: [-1950, -560], w: 120, h: 56, a: 18 }, { at: [-560, -520], w: 130, h: 50, a: 16 }],
-      paint: [['Sägewerk<-20', 'Sägewerk>+30', 'R', ['#b8202c', '#e8e6df']], ['Forsthaus<-20', 'Forsthaus>+20', 'R', ['#2f6b45', '#e8e6df']], ['Wolfsschlucht<-30', 'Wolfsschlucht>+40', 'R', ['#e3b416', '#1b1c1f']], ['Mühlengrund<-10', 'Mühlengrund>+20', 'L', ['#3d7fa6', '#e8e6df']],
-        ['Steinbruch<-30', 'Steinbruch>+30', 'R', ['#b8202c', '#e8e6df']], ['Teufelskanzel<-20', 'Teufelskanzel>+30', 'L', ['#1b1c1f', '#e8e6df']], ['Schanze<-30', 'Schanze>+40', 'R', ['#24407e', '#e8e6df']]],
+      paint: [['Sägewerk<-20', 'Sägewerk>+30', 'R', ['#b8202c', '#e8e6df']], ['Forsthaus<-20', 'Forsthaus>+20', 'R', ['#2f6b45', '#2f6b45']], ['Wolfsschlucht<-30', 'Wolfsschlucht>+40', 'R', ['#e3b416', '#1b1c1f']], ['Steinbruch<-30', 'Steinbruch>+30', 'R', ['#dcdad2', '#dcdad2']], ['Schanze<-30', 'Schanze>+40', 'R', ['#24407e', '#e8e6df']]],
       names: 1, spans: [{ at: 'Schanze>+330', kind: 'foot', ad: 0 }, { at: 'Hohe Tanne>+90', kind: 'road', ad: 2 }, { at: 'Köhlerplatz>+110', kind: 'foot', ad: 1 }],
       marks: { castle: { at: [-1080, -720], a: 20 }, hamlet: { at: [640, 330], a: 60 } },
       blocks: [
@@ -471,7 +476,7 @@
         { at: ['Sägewerk<-70', 260, -34], w: 40, h: 16, kind: 'barn', hgt: 7 }, { at: ['Sägewerk<-70', 190, 62], w: 24, h: 12, kind: 'shed', hgt: 5 }, { at: ['Hohe Tanne<-60', 230, -16], w: 12, h: 9, kind: 'house', hgt: 5 }, { at: ['Forsthaus<-70', 220, 14], w: 16, h: 11, kind: 'house', hgt: 6 }, { at: ['Forsthaus<-70', 236, -16], w: 14, h: 9, kind: 'barn', hgt: 4.5 },
         { at: ['Wolfsschlucht<-70', 200, 0], w: 9, h: 9, kind: 'tower', hgt: 15 }, { at: ['Mühlengrund<-70', 180, 8], w: 20, h: 12, kind: 'house', hgt: 8 }, { at: ['Mühlengrund<-70', 196, -26], w: 16, h: 9, kind: 'barn', hgt: 5 }, { at: ['Steinbruch<-70', 210, 0], w: 34, h: 14, kind: 'barn', hgt: 11 }, { at: ['Steinbruch<-70', 214, -40], w: 21, h: 8, kind: 'silo', hgt: 13 },
         { at: ['Kapelle<-70', 175, 6], w: 14, h: 8, kind: 'chapel', hgt: 6 }, { at: ['Köhlerplatz<-70', 210, 34], w: 10, h: 7, kind: 'shed', hgt: 3 }, { at: ['Köhlerplatz<-70', 224, 52], w: 9, h: 7, kind: 'shed', hgt: 3 }, { at: ['Teufelskanzel<-70', 200, 0], w: 8, h: 8, kind: 'beacon', hgt: 30 },
-        { at: ['Schanze<-90', 260, -10], w: 14, h: 60, kind: 'skijump', hgt: 36 }, { at: [-170, -262], w: 44, h: 14, a: 29, kind: 'office', hgt: 9 }, { at: [-420, -340], w: 30, h: 12, a: 29, kind: 'barn', hgt: 6 },
+        { at: ['Schanze<-90', 260, -10], w: 14, h: 60, kind: 'skijump', hgt: 36 }, { at: [-190, -305], w: 44, h: 14, a: 29, kind: 'office', hgt: 9 }, { at: [-420, -340], w: 30, h: 12, a: 29, kind: 'barn', hgt: 6 },
       ],
       woods: [
         // firs to both sides of the road, close; open meadow in the valley bottom, on the paddock's ridge and round the mill
@@ -512,26 +517,28 @@
     ],
     z: [[0, 4], ['Depot<-220', 4.5], ['Depot', 11], ['Creek', 5], ['Creek>+240', 1], ['Pecan', 8], ['Pecan>+500', 5], ['Derrick<-260', 2], ['Derrick', 7], ['Windmill', 12], ['Corral', 5], ['Gin', 2], ['Grandview', 6]],
     w: [[0, 16], ['Depot<', 18], ['Depot>', 14], ['Pecan>', 14.5], ['Derrick<', 17], ['Derrick>', 14], ['Gin', 13.5], ['Grandview>', 16]],
-    land: { spots: [[950, 0, -3], [900, -400, -4], [0, -1000, 6], [-900, -700, 7], [-1150, 200, 6], [0, 800, 2], [150, -200, 5], [1300, 500, 0], [290, -85, -3], [940, -60, -5], [900, 250, -4]], rim: 6, rough: 0.8, wave: 420, cut: 0.6, fill: 0.5 },
+    // (the levee along the creek, and the banks the earth movers left behind the long corners)
+    land: { mounds: [['Creek>+20', 'Pecan<-260', 'R', 4.2, 12, 34], ['Pecan>+80', 'Pecan>+420', 'R', 4, 12, 34], ['Derrick<-420', 'Derrick<-100', 'R', 4.4, 12, 34], ['Windmill>+20', 'Windmill>+130', 'L', 3.6, 10, 28], ['Grandview>+90', 'Grandview>+260', 'R', 3.8, 11, 30]], spots: [[950, 0, -3], [900, -400, -4], [0, -1000, 6], [-900, -700, 7], [-1150, 200, 6], [0, 800, 2], [150, -200, 5], [1300, 500, 0], [290, -85, -3], [940, -60, -5], [900, 250, -4]], rim: 6, rough: 0.8, wave: 420, cut: 0.6, fill: 0.5 },
     pit: { side: -1, entry: -330, exit: 300, offset: 25, lane: 11 },
     plan: {
       // the section roads on the surveyors' lines, the railroad south of the stands, the paddock's own streets, the levee
       // road along the creek
       roads: [
-        { kind: 'public', w: 9, pts: [[-1500, 560], [-600, 556], [200, 552], [1000, 548], [1700, 545]] }, { kind: 'rail', w: 4.4, pts: [[-1500, 640], [-600, 634], [200, 630], [1000, 626], [1700, 622]] }, { kind: 'public', w: 8, pts: [[-1010, 1100], [-1006, 560], [-1000, 0], [-995, -720], [-990, -1200]] }, { kind: 'public', w: 8, pts: [[-1400, -735], [-990, -738], [0, -752], [900, -765], [1500, -772]] },
+        { kind: 'public', w: 9, pts: [[-2600, 565], [-1500, 560], [-600, 556], [200, 552], [1000, 548], [1700, 545], [2600, 541]] }, { kind: 'rail', w: 4.4, pts: [[-2600, 647], [-1500, 640], [-600, 634], [200, 630], [1000, 626], [1700, 622], [2600, 616]] }, { kind: 'public', w: 8, pts: [[-1015, 2100], [-1010, 1100], [-1006, 560], [-1000, 0], [-995, -720], [-990, -1200], [-980, -2100]] }, { kind: 'public', w: 8, pts: [[-2600, -718], [-1400, -735], [-990, -738], [0, -752], [900, -765], [1500, -772], [2600, -788]] },
         { kind: 'service', w: 8, pts: [[120, 552], [120, 500], [118, 460]] }, { kind: 'service', w: 8, pts: [[-1000, 60], [-880, 60], [-640, 40], [-590, -20]] }, { kind: 'service', w: 8, pts: [[-330, 330], [0, 320], [330, 322], [480, 330]] }, { kind: 'service', w: 8, pts: [[-330, 330], [-330, 250], [0, 240], [330, 244], [330, 322]] }, { kind: 'service', w: 7, pts: [[0, 240], [10, 60], [40, -200], [40, -450], [36, -590]] }, { kind: 'service', w: 6, pts: [[-600, 556], [-560, 470], [-560, 430]] },
         { kind: 'service', w: 5, pts: [[790, 540], [800, 340], [730, 120], [780, -100], [730, -340], [820, -600], [800, -760]] }, { kind: 'old', w: 6, pts: [[250, 60], [420, 20], [480, -140], [400, -300], [240, -330], [130, -220], [150, -30], [250, 60]] },
       ],
       stands: [
-        { at: -40, len: 330, side: 'R' }, { at: 'Depot', len: 160, side: 'R' }, { at: 'Pecan', len: 96, side: 'R' }, { at: 'Derrick', len: 150, side: 'R' }, { at: 'Corral', len: 170, side: 'L' }, { at: 'Gin', len: 96, side: 'L' }, { at: 'Grandview', len: 200, side: 'R' },
+        { at: -40, len: 330, side: 'R' }, { at: 'Depot', len: 130, side: 'R', kind: 'roof', rows: 14 }, { at: 'Pecan', len: 80, side: 'R', kind: 'open', rows: 8 }, { at: 'Derrick', len: 120, side: 'R', kind: 'open', rows: 12 }, { at: 'Corral', len: 110, side: 'L', kind: 'open', rows: 6 }, { at: 'Gin', len: 72, side: 'L', kind: 'canopy', rows: 8 }, { at: 'Grandview', len: 150, side: 'R', kind: 'roof', rows: 10 },
       ],
-      lots: [{ at: [-300, 500], w: 360, h: 70, a: 0 }, { at: [420, 498], w: 260, h: 70, a: 0 }, { at: [-920, 300], w: 100, h: 320, a: 0 }, { at: [-700, -690], w: 300, h: 74, a: -1 }, { at: [120, 285], w: 260, h: 50, a: 0 }, { at: [-100, 700], w: 520, h: 90, a: 0 }],
-      paint: [['Depot<-30', 'Depot>+40', 'R', ['#b8202c', '#e8e6df']], ['Creek<-10', 'Creek>', 'L', ['#24407e', '#e8e6df']], ['Pecan<-30', 'Pecan>+30', 'R', ['#c8762c', '#e8e6df']], ['Derrick<-40', 'Derrick>+30', 'R', ['#e3b416', '#1b1c1f']], ['Corral<-30', 'Corral>+20', 'L', ['#b8202c', '#e8e6df']], ['Gin<-10', 'Gin>+20', 'L', ['#24407e', '#e8e6df']], ['Grandview<-20', 'Grandview>+40', 'R', ['#b8202c', '#24407e']]],
+      lots: [{ at: [-300, 500], w: 360, h: 70, a: 0 }, { at: [420, 498], w: 260, h: 70, a: 0 }, { at: [-925, 350], w: 96, h: 236, a: 0 }, { at: [-700, -690], w: 300, h: 74, a: -1 }, { at: [262, 284], w: 120, h: 62, a: 0 }, { at: [-100, 700], w: 520, h: 90, a: 0 }],
+      paint: [['Depot<-30', 'Depot>+40', 'R', ['#b8202c', '#e8e6df']], ['Creek<-10', 'Creek>', 'L', ['#24407e', '#24407e']], ['Pecan<-30', 'Pecan>+30', 'R', ['#c8762c', '#c8762c']], ['Derrick<-40', 'Derrick>+30', 'R', ['#e3b416', '#1b1c1f']], ['Corral<-30', 'Corral>+20', 'L', ['#dcdad2', '#dcdad2']], ['Grandview<-20', 'Grandview>+40', 'R', ['#b8202c', '#24407e']]],
       names: 1, spans: [{ at: 'Grandview>+260', kind: 'arch', ad: 0 }, { at: 'Pecan>+590', kind: 'road', ad: 2 }, { at: 'Gin>+70', kind: 'foot', ad: 1 }],
       marks: { tower: { at: [60, -60], a: 0 } },
       blocks: [
         { at: ['Depot<-70', 330, 10], w: 40, h: 12, kind: 'barn', hgt: 7 }, { at: ['Depot<-70', 300, -46], w: 8, h: 8, kind: 'water', hgt: 24 }, { at: ['Creek<-60', 330, 30], w: 20, h: 12, kind: 'barn', hgt: 6 }, { at: ['Pecan<-70', 300, -30], w: 28, h: 8, kind: 'silo', hgt: 15 }, { at: ['Pecan<-70', 310, 20], w: 22, h: 12, kind: 'barn', hgt: 6 },
         { at: ['Derrick<-90', 260, 12], w: 26, h: 9, kind: 'derrick', hgt: 32 }, { at: ['Windmill<-70', 190, -28], w: 6, h: 6, kind: 'windpump', hgt: 15 }, { at: ['Windmill<-70', 230, -70], w: 24, h: 13, kind: 'barn', hgt: 6 }, { at: ['Gin<-70', 260, 30], w: 44, h: 18, kind: 'barn', hgt: 9 }, { at: ['Gin<-70', 262, -24], w: 21, h: 8, kind: 'silo', hgt: 12 }, { at: ['Grandview<-80', 290, -10], w: 36, h: 14, kind: 'office', hgt: 11 },
+        { at: [872, 486], w: 52, h: 15, a: 90, kind: 'rigs', hgt: 4 }, { at: ['Pecan<-70', 262, 44], w: 40, h: 9, a: -6, kind: 'marquee', hgt: 5 }, { at: ['Derrick<-90', 300, -44], w: 52, h: 15, a: 4, kind: 'rigs', hgt: 4 }, { at: ['Corral<-70', 250, -40], w: 46, h: 15, a: 6, kind: 'rigs', hgt: 4 },
         { at: [-190, 290], w: 90, h: 24, a: 0, kind: 'office', hgt: 11 }, { at: [220, 205], w: 60, h: 22, a: 0, kind: 'barn', hgt: 8 }, { at: [400, 270], w: 30, h: 16, a: 0, kind: 'office', hgt: 7 }, { at: [-1100, -560], w: 18, h: 11, a: 0, kind: 'house', hgt: 5 }, { at: [-1130, -590], w: 26, h: 13, a: 90, kind: 'barn', hgt: 7 }, { at: [1150, 470], w: 16, h: 10, a: 0, kind: 'house', hgt: 5 }, { at: [1190, 440], w: 24, h: 12, a: 0, kind: 'barn', hgt: 6 }, { at: [1100, 440], w: 6, h: 6, a: 0, kind: 'windpump', hgt: 13 },
       ],
       // pecans and cottonwoods along the creek, a shelter belt on the section line, three oaks left in the paddock
@@ -540,7 +547,7 @@
       ],
       rows: [{ pts: [[-960, -700], [-960, -120]], gap: 10, r: 5 }, { pts: [[-960, 120], [-960, 520]], gap: 12, r: 5 }, { pts: [[-320, 226], [320, 220]], gap: 16, r: 5.5 }, { pts: [[-560, 590], [700, 584]], gap: 17, r: 5 }],
       water: [{ poly: [[210, -120], [300, -160], [370, -120], [360, -40], [280, -10], [215, -50]], z: 0.6 }],
-      farm: { a: 0, size: 14, kinds: { cotton: 4, wheat: 2, plough: 2, hay: 2, scrub: 2, '-': 2 }, margin: 820, hedge: 0.06 },
+      farm: { a: 0, size: 14, kinds: { cotton: 4, wheat: 2, plough: 2, hay: 2, scrub: 2, '-': 1.4 }, margin: 1500, wide: 1, hedge: 0.06 },
       scatter: 14, rim: 0, belt: 0.08,
     },
   };
