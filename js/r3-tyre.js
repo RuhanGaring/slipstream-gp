@@ -216,9 +216,10 @@
   const SCHEMA = [
     // Rubber as measured (2026-12-21): carbon-black rubber keeps 3 to 5 per cent of the light that enters it,
     // reflects 4 per cent head on (F0 0.04, all of it at a glancing angle, never more) and is rough (0.55
-    // moulded, about 0.8 once scuffed). The sun's highlight and the sky's reflection are the same reflection,
+    // moulded; a hot running tread is a satin, not chalk: the band of light across the tyres in EA's F1 25 in a low sun fits
+    // 0.45 to 0.5, and at the 0.9 the wear once added up to there was no band at all). The sun's highlight and the sky's reflection are the same reflection,
     // so both are x1: with the sun's at x1.5 and the sky's at x0.4 the tyre changed with the weather.
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.55],
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.42],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
@@ -237,11 +238,11 @@
     // held most of the light (Kestrel, any overcast) lit the rubber up to chalk while a sunny one left it black.)
     ['Surface', 'skyK', 'Sky light on the rubber (x what any surface gets)', 0, 3, 0.01, 1],
     ['Surface', 'bounce', 'Light bounced up off the road (x physical)', 0, 3, 0.01, 1],
-    // (one figure for every hour and weather. Rubber keeps so little light that at 1 its shaded side fell into the toe of
-    // the tone curve and came out black: overcast 0.1 of the road's brightness, where F1 25's tyres measure 0.4 to 0.9. At 5 it is
-    // 0.4, and the midday highlight, which the sun alone had tinted warm, takes the sky's share F1 25's has. The key is a
-    // new one: 'fill' in older saved files was an amount added to the light, and must not be read as this)
-    ['Surface', 'shadeK', 'Light in shade (x what any surface gets)', 0.2, 10, 0.05, 5],
+    // (1: what the road and the car beside it get. It stood at 5 to beat the old tone curve, whose toe made shaded rubber
+    // black; in sun that hardly showed, but under cloud all the light is shade light, and the tyre turned to pale grey
+    // plastic. The curve keeps shade in proportion now (js/r3-post.js acesT), so rubber needs no light of its own.
+    // The key is a new one: 'fill' in older saved files was an amount added to the light, and must not be read as this)
+    ['Surface', 'shadeK', 'Light in shade (x what any surface gets)', 0.2, 10, 0.05, 1],
     ['Surface', 'fillSat', 'Shade: sky colour kept (0 neutral grey)', 0, 1, 0.01, 1],
     ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
     // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
@@ -282,7 +283,7 @@
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
-    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.24],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.06],
     ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
     ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0],
@@ -297,7 +298,7 @@
     ['Wear: surface', 'wearBump', 'Torn texture: relief', 0, 4, 0.01, 1],
     ['Wear: surface', 'kWearTex', 'Torn texture (per turn)', 100, 4000, 10, 900],
     ['Wear: surface', 'wearTexStretch', 'Torn texture: stretched round the tyre (0 even, 1 streaks)', 0, 1, 0.01, 0.4],
-    ['Wear: surface', 'wearTexRough', 'Torn texture too fine to see: rougher by', 0, 0.4, 0.01, 0.1],
+    ['Wear: surface', 'wearTexRough', 'Torn texture too fine to see: rougher by', 0, 0.4, 0.01, 0.02],
     ['Wear: graining', 'grainDepth', 'Ridges: colour contrast', 0, 1.5, 0.01, 0.4],
     ['Wear: graining', 'grainBump', 'Ridges: relief', 0, 4, 0.01, 1.5],
     ['Wear: graining', 'grainRough', 'Rougher by', 0, 0.5, 0.01, 0.15],
