@@ -1190,7 +1190,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false });
     if (!renderer) return;
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
-    F1.R3S.setLite(!!GFX.lite); if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
+    F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.25 : GFX.potato ? 0.3 : GFX.lite ? 0.4 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
     F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
@@ -3992,7 +3992,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (saw: the cast ramps are in the mesh, KERB_H high, KERB_F of each its step: seen from a car the blocks stand up one
       // behind the other, where relief in the light alone lay flat. The shader takes the same figures, js/r3-shaders.js
       // kerbWear. Drawn only: the car rides the road's own height)
-      const KERB_H = 0.025, KERB_F = 0.16, sawOn = !GFX.lite && !W2.town && style !== 'street';
+      const KERB_H = 0.025, KERB_F = 0.16, sawOn = !W2.town && style !== 'street';
       const sweep = (s0, s1, dOf, prof, blk, ease, cols = KC, saw = false) => {
         const cAt = b => cols[((b % cols.length) + cols.length) % cols.length];
         // (a row on every half metre and one exactly on each block's end, where the paint changes:
@@ -4491,7 +4491,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const body = (() => { const g = new Batch(true); g.add(b, mat(0, 0.45, 0, 0, 0.36, 0.9, 0.22), col('#e2641c')); g.add(b, mat(0, 1.18, 0, 0, 0.48, 0.62, 0.28), col('#ef6c1f')); g.add(b, mat(0, 1.15, 0, 0, 0.62, 0.5, 0.18), col('#e2641c')); g.add(hd, mat(0, 1.6, 0, 0, 0.23, 0.27, 0.25), col('#f2f2ee')); return g.geo(); })();
         // (the kit's modelled post, js/r3-kit.js, agent B's marshal_post, where loaded and the preset is not a low one: a
         // raised cabin 2.8 by 2.0 m, its open front (+Z) to the track, centred where the drawn cabin stood)
-        const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null, AL = !G.__aliveOff && !GFX.lite;
+        const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null, AL = !G.__aliveOff;
         for (const P of ML.posts) {
           const { i, sd, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           const y = Math.max(tr.z[i], Tracks.groundAt(tr, x, z));
@@ -8688,7 +8688,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function fanStraight(tr, W2) {
     if (tr.__fst !== undefined) return tr.__fst;
     tr.__fst = null;
-    if (G.__aliveOff || GFX.lite || tr.def.real || (W2 && W2.town) || tr.def.style === 'street') return null;
+    if (G.__aliveOff || tr.def.real || (W2 && W2.town) || tr.def.style === 'street') return null;
     const N = tr.N, ds = tr.ds, ms = x => Math.round(x / ds), pS = tr.pit.side > 0 ? 1 : 0;
     let best = -1, bl = 0, run = 0;
     for (let i = 0; i < N; i++) {
@@ -9473,7 +9473,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // CROWD_FIG: per figure [page, row, first column, seated, top m, half width m, pick weight, right hand x, y, z
   // (figure frame: x its right, y up, z the way it faces)]
   const CROWD_FIG = [[0,0,0,0,1.70,0.27,1.00,-0.23,0.82,0.01],[0,0,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[0,1,0,0,1.35,0.21,0.35,-0.18,0.64,0.01],[0,1,8,0,1.68,0.27,1.00,-0.22,0.81,0.01],[0,2,0,0,1.78,0.30,1.00,-0.16,0.89,0.05],[0,2,8,0,1.85,0.30,1.00,-0.16,0.92,0.05],[0,3,0,0,1.62,0.27,1.00,0.15,1.15,0.17],[0,3,8,0,1.85,0.29,0.50,0.17,1.31,0.20],[0,4,0,0,1.84,0.29,0.50,-0.16,0.92,0.05],[0,4,8,0,1.78,0.28,1.00,-0.16,0.89,0.05],[0,5,0,0,1.84,0.45,0.80,-0.16,1.00,-0.02],[0,5,8,0,1.50,0.34,0.35,-0.03,1.26,0.31],[0,6,0,0,1.75,0.41,0.50,-0.03,1.49,0.36],[0,6,8,0,2.06,0.45,0.40,-0.09,1.93,0.41],[0,7,0,0,2.00,0.37,0.30,-0.33,1.95,0.03],[0,7,8,0,1.82,0.36,0.35,-0.24,1.78,0.06],[1,0,0,0,1.94,0.49,0.15,-0.45,1.89,0.04],[1,0,8,0,1.84,0.33,0.15,-0.28,1.79,0.08],[1,1,0,0,1.95,0.35,0.15,-0.29,1.90,0.08],[1,1,8,0,2.24,0.76,0.25,-0.03,1.41,0.23],[1,2,0,1,1.41,0.67,0.50,-0.16,0.61,0.53],[1,2,8,1,1.36,0.64,0.50,-0.16,0.59,0.51],[1,3,0,1,1.33,0.63,1.00,-0.15,0.57,0.50],[1,3,8,1,1.23,0.58,0.50,-0.03,0.56,0.36],[1,4,0,1,1.28,0.60,0.50,-0.03,0.58,0.38],[1,4,8,1,1.35,0.64,0.50,-0.03,0.62,0.40],[1,5,0,1,1.35,0.63,0.50,0.16,0.84,0.23],[1,5,8,1,1.27,0.60,1.00,0.15,0.79,0.22],[1,6,0,1,1.36,0.64,0.60,-0.03,1.10,0.42],[1,6,8,1,1.38,0.64,0.60,-0.03,1.10,0.42],[1,7,0,1,1.67,0.64,0.25,-0.34,1.62,0.08],[1,7,8,1,1.54,0.63,0.30,-0.25,1.49,0.11],[2,0,0,0,1.55,0.24,1.00,-0.21,0.75,0.01],[2,0,8,0,1.90,0.30,1.00,-0.17,0.95,0.05],[2,1,0,0,1.81,0.31,1.00,0.17,1.28,0.19],[2,1,8,0,1.78,0.29,1.00,-0.16,0.89,0.05],[2,2,0,0,1.84,0.45,0.40,-0.16,1.00,-0.02],[2,2,8,0,1.54,0.36,1.00,-0.03,1.31,0.32],[2,3,0,0,1.63,0.38,1.00,-0.03,1.39,0.34],[2,3,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[2,4,0,0,1.77,0.35,0.35,-0.23,1.73,0.06],[2,4,8,0,1.73,0.29,1.00,-0.15,0.86,0.05],[2,5,0,1,1.37,0.64,1.00,-0.16,0.59,0.51],[2,5,8,1,1.39,0.65,1.00,-0.03,0.63,0.41],[2,6,0,1,1.30,0.61,1.00,0.16,0.81,0.22],[2,6,8,1,1.30,0.61,0.60,-0.03,1.04,0.40],[2,7,0,1,1.34,0.63,1.00,-0.15,0.58,0.50],[2,7,8,1,1.31,0.61,1.00,-0.03,0.59,0.39]];
-  function crowdImpOK() { return !G.__boxFans && !GFX.lite && T.has('kit_crowd0_c') && T.has('kit_crowd0_n') && T.has('kit_crowd1_c') && T.has('kit_crowd2_c'); }
+  function crowdImpOK() { return !G.__boxFans && T.has('kit_crowd0_c') && T.has('kit_crowd0_n') && T.has('kit_crowd1_c') && T.has('kit_crowd2_c'); }
   // (stand: the seated crowd on the kit stands, drawn to U_CROWDN metres and collapsed past it, where the
   // painted rows take over, crowdCardMat; a few metres of overlap, picked per person by its phase)
   const U_CROWDN = { value: 140 };
@@ -9659,7 +9659,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // over the track, or under it: a dark band of boards with only the flags above. Seen from the track over a
     // 1.9 m hoarding the first row now shows from the waist up and each row behind stands higher.) People whose bank
     // cannot reach a metre over the track are not placed: nobody on the track would see them.
-    const BM = !G.__aliveOff && !GFX.lite ? MATS['ground_' + tr.def.style] : null, bankK = [new Uint8Array(N), new Uint8Array(N)];
+    const BM = !G.__aliveOff ? MATS['ground_' + tr.def.style] : null, bankK = [new Uint8Array(N), new Uint8Array(N)];
     const BANK = [[0.2, null], [1.0, 1.3], [8.5, 3.0], [11, 3.0], [0, null]], FIRST = BM ? 1.2 : 0.5;
     const vCell = new Map(); // (what stands behind the fences, by 16 m cell: buildTrackside's venue)
     if (BM) for (const f of venue || []) { const cx = Math.floor(f.x / 16), cz = Math.floor(f.y / 16); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const key = (cx + a) * 65536 + cz + b; (vCell.get(key) || vCell.set(key, []).get(key)).push(f); } }
@@ -10124,8 +10124,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (ok) cand.push([i, x, z]);
       }
       const LMK = landmarkOf(tr);
-      // (the venue's own buildings, 2026-12-18: off on the lite presets with the rest of the alive pass, and with __aliveOff)
-      const live = !G.__aliveOff && !GFX.lite, LH = part => ({ at, clear, away, ry0, pS, M, W2, decor, part });
+      // (the venue's own buildings, 2026-12-18: off with __aliveOff)
+      const live = !G.__aliveOff, LH = part => ({ at, clear, away, ry0, pS, M, W2, decor, part });
       if (tr.def && tr.def.id === 'kestrel' && live) { buildLandmark(tr, 'hangar', add, venue, LH(0)); buildLandmark(tr, 'hangar', add, venue, LH(1)); } // (the old airfield's hangars and tower)
       if (tr.def && tr.def.look === 'rimal' && live) buildLandmark(tr, 'sakhir', add, venue, LH(0)); // (the desert circuit's tower and its stand)
       if (LMK !== 'wheel') buildLandmark(tr, LMK, add, venue, { at, clear, away, ry0, pS, M });
@@ -10551,7 +10551,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   };
   const townReg = (id, desert) => desert ? 'desert' : id === 'lonestar' ? 'prairie' : id === 'hakone' ? 'japan' : id === 'nordwald' ? 'alpine' : id === 'kestrel' ? 'north' : 'warm';
   function distantTowns(id, bd, pos, hh, sea, A, NR, peak, desert, real) {
-    if (GFX.lite || G.__aliveOff || !bd || !bd.tr || (bd.tr.gen2 && bd.tr.gen2.city) || (bd.tr.def && bd.tr.def.style === 'street')) return null;
+    if (G.__aliveOff || !bd || !bd.tr || (bd.tr.gen2 && bd.tr.gen2.city) || (bd.tr.def && bd.tr.def.style === 'street')) return null;
     const t0 = performance.now(), Ri = bd.Ri, Ro = bd.Ro, rn = U.rng((id.length * 977 + id.charCodeAt(0) * 31 + ((bd.tr.def && bd.tr.def.seed) || 1) * 7) | 0);
     // the ring's ground at (theta, rho): its grid, rows at rho = Ri + (Ro - Ri) t^1.35
     const at = (th, rho) => {
@@ -10965,9 +10965,9 @@ void main() {
   }
   // birds over the circuit (2026-12-18, alive judges: "the air is dead"): two or three loose flocks wheeling
   // 25 to 70 m up and a pair of kites circling high, each bird two wing triangles flapping in the vertex
-  // shader on the wind clock; one mesh, one draw, no shadows; off on the lite presets and at night
+  // shader on the wind clock; one mesh, one draw, no shadows; off at night
   function buildBirds(tr, add) {
-    if (GFX.lite || G.__aliveOff) return 0;
+    if (G.__aliveOff) return 0;
     const rn = U.rng((tr.def.seed || 5) * 977 + 41), N = tr.N, pos = [], aO = [], aC = [], aL = [], idx = [];
     const bird = (cx, cy, cz, ox, oy, oz, ph, R, w, span) => {
       const b = pos.length / 3;
@@ -11015,7 +11015,7 @@ void main() {
   }
   function buildFolk(tr, W2, add, venue) {
     const vill = tr.__vill || []; delete tr.__vill;
-    if (!crowdImpOK() || GFX.lite || G.__noFolk || G.__aliveOff) { tr.__folk = { off: !crowdImpOK() ? 'imp' : GFX.lite ? 'lite' : 'flag' }; return 0; }
+    if (!crowdImpOK() || G.__noFolk || G.__aliveOff) { tr.__folk = { off: !crowdImpOK() ? 'imp' : 'flag' }; return 0; }
     const t0 = performance.now(), N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 733 + 29), pit = tr.pit;
     const FIG = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3] && i !== 17 && i !== 18 && !CROWD_FLAG.includes(i) && CROWD_FIG[i][4] > 1.5);
     const fig = () => FIG[Math.floor(rn() * FIG.length)];

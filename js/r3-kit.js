@@ -22,7 +22,7 @@
 //   runG(root, asset, pts, o)        modules bent along a polyline and merged, a mesh a part a LOD
 //                                    for every o.chunk metres (barriers, walls, fences along the lap)
 //   trackRunG(root, asset, tr, i0, i1, df, o)  the same along a barrier line of the track
-// Low graphics presets keep the drawn builders (use()).
+// Every graphics preset uses the kit; the low ones take the lighter levels nearer the camera (lodK).
 (function (G) {
   'use strict';
   const F1 = G.F1, THREE = G.THREE;
@@ -236,9 +236,10 @@
     } catch (e) { console.warn('Slipstream: kit assets unavailable, using the drawn ones', e); K.ok = false; }
   })());
 
-  // whether a circuit built now uses the kit (the lower presets keep the drawn builders)
+  // whether a circuit built now uses the kit (every preset does: the low ones take each chunk's lighter levels sooner, K.lodK)
+  K.lodK = 1;
   // (kit.json may hold an asset to some circuits while it is tried out: assets.<name>.tracks, circuit ids)
-  K.use = (gfx, asset, tr) => K.ok && !G.__noKit && !(gfx && (gfx.potato || gfx.rock || gfx.lite || gfx.kit === false)) &&
+  K.use = (gfx, asset, tr) => K.ok && !G.__noKit && !(gfx && gfx.kit === false) &&
     (!asset || (!!K.assets[asset] && (!K.assets[asset].tracks || !tr || K.assets[asset].tracks.includes(tr.id))));
   K.has = asset => !!K.assets[asset];
 
@@ -311,7 +312,7 @@
     for (const ch of list) {
       const dx = ch.x - cam.x, dz = ch.z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - ch.r);
       const hy = ch.cur >= 0 ? 4 : 0; // (a few metres' hysteresis so a chunk on a boundary does not flicker)
-      let l = d < ch.d0 + (ch.cur === 0 ? hy : -hy) ? 0 : d < ch.d1 + (ch.cur === 1 ? hy : -hy) ? 1 : d < ch.far * lift ? 2 : -1;
+      let l = d < ch.d0 * K.lodK + (ch.cur === 0 ? hy : -hy) ? 0 : d < ch.d1 * K.lodK + (ch.cur === 1 ? hy : -hy) ? 1 : d < ch.far * lift ? 2 : -1;
       if (l >= ch.lods.length) l = ch.lods.length - 1;
       if (l === ch.cur) continue;
       if (ch.cur >= 0) for (const m of ch.lods[ch.cur]) m.visible = false;

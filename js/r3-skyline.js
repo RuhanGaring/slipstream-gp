@@ -412,7 +412,7 @@ void main() {
     root.userData.skyline = null;
     const CY = cityOf(tr), reg = CY && CY.reg, gfx = (o && o.gfx) || {}, W2 = o && o.W2;
     const bd = root.userData.backdrop, gd = bd && bd.grid;
-    if (!reg || !gd || gfx.potato || gfx.rock || G.__skyOff) return null;
+    if (!reg || !gd || G.__skyOff) return null;
     // (the lite presets keep only the cities round street circuits and parks in a city)
     const mode = CY.mode, far = mode === 'far', park = mode === 'park';
     if (gfx.lite && (far || park)) return null;
