@@ -19,6 +19,7 @@
   'use strict';
   (G.F1simMods = G.F1simMods || []).push(simModule);
   const F1 = G.F1, U = F1.U, PI = Math.PI, D2R = PI / 180;
+  if (!F1.TrackGen3 || !F1.CircuitKit) return;   // (nothing to register with: js/trackgen3.js comes first)
 
   // ---------- dice ----------
   // Every part of a candidate draws from its own stream, so one part can be drawn again without moving the others.
