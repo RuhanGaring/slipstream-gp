@@ -291,7 +291,7 @@
     // (a standing blade takes a low sun full on, level ground hardly any): thin 0..1 how much of a blade's thin upper part this is
     // (and a low sun is caught by standing blades, not by level ground: a sward sends back more of it, most of that toward
     // the sun, two to three times what it does overhead)
-    'float lawnSun(float k, float ndl, float thin) { float t = max(-k, 0.0), b = max(k, 0.0), low = 1.0 - smoothstep(0.1, 0.6, ndl); return 1.0 + uGrassHot * clamp(k, -1.0, 0.25) + low * (0.35 + 1.1 * b * b) + thin * 0.20 * t * t * t * t / max(ndl, 0.12); }'].join('\n');
+    'float lawnSun(float k, float ndl, float thin) { float t = max(-k, 0.0), b = max(k, 0.0), low = 1.0 - smoothstep(0.1, 0.6, ndl); return 1.0 + uGrassHot * clamp(k, -1.0, 0.25) + low * (0.75 + 1.1 * b * b) + thin * 0.20 * t * t * t * t / max(ndl, 0.12); }'].join('\n');
 
   const FOG_VERT_PARS = 'varying vec3 vFogWorld; varying float vTunK; varying float vRoofK;\n#ifdef R3_TUN\nuniform sampler2D uTunMap; uniform vec4 uTunBox; uniform vec2 uTunH;\n#endif\nuniform float uFloodOn; varying float vFloodM; varying float vFloodG;\n#ifdef R3_FLOOD\nuniform sampler2D uFloodMap; uniform vec4 uFloodBox; uniform vec3 uFloodH; uniform float uFloodGain;\n#endif\n';
   const FOG_VERT = [
@@ -524,13 +524,14 @@
         sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;');
         // turf is a matte tangle: no mirror-like glancing reflection off it toward a low sun
         sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef USE_FOG\n  if (uRingH.w > 0.0) { float rP = textureLod(uFarTex, vFogWorld.xz / 2300.0, 2.0).g, rQ = textureLod(uFarTex, vFogWorld.xz / 640.0 + 0.3, 1.0).g; vec3 rC = uFogCol * uFootT * (0.82 + rP * 0.2 + rQ * 0.2); rC = mix(rC, rC * vec3(0.84, 0.84, 0.8), smoothstep(0.36, 0.72, rP * 0.6 + rQ * 0.6)); rC = mix(rC, vec3(0.03, 0.042, 0.026), smoothstep(0.53, 0.62, rP * 0.7 + rQ * 0.46) * step(0.75, uRingH.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, rC, smoothstep(uRingH.z * 0.62, uRingH.z * 0.86, length(vFogWorld.xz - uRingH.xy))); }\n#endif');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.06 + 0.5 * diffuseColor.rgb; reflectedLight.indirectSpecular *= 0.15 + 0.6 * diffuseColor.rgb;\n  { vec3 gV = normalize(cameraPosition - vFogWorld); reflectedLight.directDiffuse *= mix(1.0, lawnSun(dot(gV, uSunDir), uSunDir.y, 0.55 * (1.0 - gV.y) * (1.0 - uFloodOn)), smoothstep(-0.02, 0.1, uSunDir.y)); }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.06 + 0.5 * diffuseColor.rgb; reflectedLight.indirectSpecular *= 0.15 + 0.6 * diffuseColor.rgb;\n  { vec3 gV = normalize(cameraPosition - vFogWorld); reflectedLight.directDiffuse *= mix(1.0, lawnSun(dot(gV, uSunDir), uSunDir.y, 0.85 * (1.0 - 0.6 * gV.y) * (1.0 - uFloodOn)), smoothstep(-0.02, 0.1, uSunDir.y)); }');
         // the tufts tilt the surface: the gradient of the tuft field, in world space, into the view-space normal
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', [
           '#include <normal_fragment_maps>',
           // (a low sun: blades let light through and the picture's own hollows are dark already, so the relief is eased, or every
-          // blade turned a little from the sun went black)
-          '  { float lowS = mix(0.35, 1.0, smoothstep(0.1, 0.6, uSunDir.y)); normal = normalize(mix(nonPerturbedNormal, normal, lowS) + (viewMatrix * vec4(lawnTilt.x, 0.0, lawnTilt.y, 0.0)).xyz * uSward.z * lowS * lawnFarK(vFogWorld, cameraPosition)); }'].join('\n'));
+          // blade turned a little from the sun went black; and blades stand up on a slope too: ground that falls a few degrees
+          // away from a sun as low as that is not dark, as js/r3-grass.js has it for the 3D ones)
+          '  { float lowS = mix(0.22, 1.0, smoothstep(0.1, 0.6, uSunDir.y)); normal = normalize(mix(mix((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, nonPerturbedNormal, 0.5 + 0.5 * lowS), normal, lowS) + (viewMatrix * vec4(lawnTilt.x, 0.0, lawnTilt.y, 0.0)).xyz * uSward.z * lowS * lawnFarK(vFogWorld, cameraPosition)); }'].join('\n'));
       }
     }
   }
