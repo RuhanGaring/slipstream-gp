@@ -329,6 +329,7 @@
   Parts.header = (el, d) => {
     el.innerHTML = `<ol class="steps">${d.steps.map((s, k) => `<li class="${k < d.at ? 'done' : k === d.at ? 'cur' : ''}"><b>${k < d.at ? Skin.icon('check') : k + 1}</b>${s}</li>`).join('')}</ol>`;
     el.append(tag(`${KIND[d.kind] || 'Quick race'}${d.mode && d.step !== 'mode' ? `<em>${d.mode === 'sim' ? 'Simulation' : 'Arcade'}</em>` : ''}`));
+    el.lastChild.classList.toggle('long', el.lastChild.textContent.length > 20);
   };
   Parts.foot = (el, d) => {
     for (const s of el.children) {
@@ -359,10 +360,12 @@
   const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.222, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: roomPaint, mirror: 0.1, shade: 0.9 };
   const lumOf = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   function wall(scr, ctx, teamOf) {
-    if (ctx.live3d && !ctx.compact) return null;
+    // (the turntable stands still while the game is still building a circuit's programs: the photograph until then)
+    const live = ctx.live3d && !ctx.compact, busy = () => F1.R3 && F1.R3.busy; if (live && !busy()) return null;
     let t = teamOf();
     const pic = picture({ cls: 'solo', cut: 0.35, over: 190, color: () => paint(F1.Data.TEAMS[t]), box: TEAMBOX });
     scr.el.prepend(pic); pic.show(current(), t);
+    if (live) { const T = setInterval(() => { if (pic.isConnected && busy()) return; clearInterval(T); setTimeout(() => pic.remove(), 300); }, 250); }
     return k => { if (k !== t) { t = k; pic.band.paint(true); pic.show(null, k); } };
   }
   Parts.teamcard = (el, { team: t, driver }) => {
