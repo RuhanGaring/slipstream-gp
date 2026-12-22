@@ -364,6 +364,8 @@
     if (def.fixed && def.fixed.v === 2 && F1.TrackGenFixed2) return walled(F1.TrackGenFixed2.premade(def), def);
     if (def.fixed && !def.fixed.v && F1.TrackGenFixed) return F1.TrackGenFixed.premade(def);
     // a finished elevation-aware circuit comes from its generator, profile, ground and town
+    // (the tenth layout first, js/trackgen3.js: it knows its own ids)
+    if (def.gen2 && def.gen2.cand != null && F1.TrackGen3 && F1.TrackGen3.parseId(def.id)) return F1.TrackGen3.trackById(def.id);
     if (def.gen2 && def.gen2.cand != null && F1.TrackGen2) return F1.TrackGen2.trackById(def.id);
     // a circuit written by hand (js/circuits.js), put up with the circuit kit (js/circuitkit.js)
     if (def.kit && F1.CircuitKit) return F1.CircuitKit.build(F1.Circuits[def.id], def);
@@ -1213,6 +1215,7 @@
     const m = /^gen-(\d+)$/.exec(id || '');
     if (m && F1.TrackGen) { const g = F1.TrackGen.make(+m[1]); GEN.set(g.id, g); return g; }
     // the elevation-aware generator (js/trackgen2.js): gen2-<style>-<seed>-<candidate>
+    if (/^gen2-/.test(id || '') && F1.TrackGen3 && F1.TrackGen3.parseId(id)) return F1.TrackGen3.defById(id);
     if (/^gen2-/.test(id || '') && F1.TrackGen2) return F1.TrackGen2.defById(id);
     return null;
   }
