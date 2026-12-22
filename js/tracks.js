@@ -24,14 +24,12 @@
     {
       id: 'kestrel', name: 'Kestrel Park', country: 'United Kingdom', flag: 'GB',
       blurb: 'Old airfield circuit. A long runway straight, fast open sweepers round the perimeter and a tight infield of slow corners that reward a late brake.',
-      width: 15, style: 'park', look: 'kestrel', seed: 251, ed: 3,
-      fixed: { style: 'park', seed: 251, cand: 1, v: 2 }, landmark: 'wheel',
+      width: 14, style: 'park', look: 'kestrel', seed: 251, ed: 4, kit: 1, landmark: 'wheel',
     },
     {
       id: 'varenna', name: 'Autodromo di Varenna', country: 'Italy', flag: 'IT',
       blurb: 'Royal park circuit among the trees. Low downforce: long straights into heavy stops, fast sweepers and a twisting section in the woods.',
-      width: 14, style: 'park', look: 'varenna', seed: 232, ed: 3,
-      fixed: { style: 'park', seed: 232, cand: 1, v: 2 }, landmark: 'castle',
+      width: 14, style: 'park', look: 'varenna', seed: 232, ed: 4, kit: 1, landmark: 'castle',
     },
     {
       id: 'lucerne', name: 'Port Lucerne', country: 'Riviera', flag: 'MC',
@@ -51,8 +49,7 @@
     {
       id: 'rimal', name: 'Qasr Al Rimal', country: 'Arabian Gulf', flag: 'AE',
       blurb: 'Modern desert venue. Some of the longest straights anywhere, joined by hairpins and big stops, with acres of paved run-off.',
-      width: 15, style: 'modern', look: 'rimal', seed: 234, ed: 3,
-      fixed: { style: 'modern', seed: 234, cand: 0, v: 2 }, landmark: 'hotel',
+      width: 15, style: 'modern', look: 'rimal', seed: 234, ed: 4, kit: 1, landmark: 'hotel',
     },
     {
       id: 'ileverte', name: 'Circuit Île Verte', country: 'Canada', flag: 'CA', trees: 'broad',
@@ -63,8 +60,7 @@
     {
       id: 'sierra', name: 'Sierra Alta', country: 'Spain', flag: 'ES',
       blurb: 'High in the hills. A tight hairpin complex after the start, a long climb to a hairpin at the summit, a plunge into the valley and fast sweepers climbing back to the line.',
-      width: 13, style: 'park', look: 'sierra', seed: 202, ed: 3,
-      fixed: { style: 'mountain', seed: 202, cand: 1, v: 2 }, landmark: 'mast',
+      width: 12, style: 'park', look: 'sierra', seed: 202, ed: 4, kit: 1, landmark: 'mast',
     },
     {
       id: 'bahia', name: 'Autódromo Bahia Dourada', country: 'Brazil', flag: 'BR', trees: 'broad',
