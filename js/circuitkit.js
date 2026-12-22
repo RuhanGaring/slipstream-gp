@@ -246,25 +246,35 @@
     // (only the 16 m squares a bank reaches are looked at any closer)
     const near = new Set(), sq = (x, y) => Math.floor(x / 16) * 65536 + Math.floor(y / 16);
     if (MD) for (const sd of [0, 1]) for (let i = 0; i < N; i++) if (MD[sd][0][i]) { const sg = sd ? 1 : -1, d0 = B[sd][i] + MD[sd][1][i]; for (let e = -8; e <= MD[sd][2][i] + 8; e += 8) for (const a of [-8, 0, 8]) near.add(sq(tr.x[i] + tr.nx[i] * sg * (d0 + e) + tr.tx[i] * a, tr.y[i] + tr.ny[i] * sg * (d0 + e) + tr.ty[i] * a)); }
+    const half = tr.ds * 0.5 + 0.01;
     const mound = (x, y) => {
       if (!near.has(sq(x, y))) return 0;
-      let bi = -1, bd = 95 * 95; tr.hash.near(x, y, 95, i => { const d2 = (x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2; if (d2 < bd) { bd = d2; bi = i; } });
+      // (free: how far the point lies from what the barriers of every part of the lap enclose, not only the nearest: where
+      // the barrier steps out for a run-off the bank ends before it)
+      let bi = -1, bd = 95 * 95, free = Infinity; tr.hash.near(x, y, 95, i => {
+        const dx = x - tr.x[i], dy = y - tr.y[i], d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bi = i; }
+        const d = dx * tr.nx[i] + dy * tr.ny[i], a = Math.abs(d) - B[d > 0 ? 1 : 0][i], b = Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) - half; free = Math.min(free, a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b));
+      });
       if (bi < 0) return 0;
       const d = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi], sd = d > 0 ? 1 : 0, h = MD[sd][0][bi]; if (!h) return 0;
-      const e = Math.abs(d) - B[sd][bi] - MD[sd][1][bi], w = MD[sd][2][bi], f = Math.min(7, w * 0.4);
+      const e = Math.min(Math.abs(d) - B[sd][bi], free) - MD[sd][1][bi], w = MD[sd][2][bi], f = Math.min(7, w * 0.4);
       return e <= 0 || e >= w ? 0 : h * U.smooth(e / f) * U.smooth((w - e) / (w * 0.5));
     };
     const G0 = (x, y, info) => {
-      const nat = H(x, y); let lo = -Infinity, hi = Infinity, on = null, best = Infinity;
+      const nat = H(x, y); let lo = -Infinity, hi = Infinity, el = 0, eh = 0, on = null, best = Infinity;
       tr.hash.near(x, y, REACH, i => {
         const dx = x - tr.x[i], dy = y - tr.y[i], dist = Math.hypot(dx, dy);
         if (dist > REACH) return;
-        const d = dx * tr.nx[i] + dy * tr.ny[i], ed = eS[d > 0 ? 1 : 0][i], road = tr.z[i] + tr.bank[i] * U.clamp(d, -ed, ed), e = Math.max(0, dist - ed);
-        if (dist < best) { best = dist; on = e === 0 ? road : null; }
-        lo = Math.max(lo, road - e * fill); hi = Math.min(hi, road + e * cut);
+        const d = dx * tr.nx[i] + dy * tr.ny[i], ed = eS[d > 0 ? 1 : 0][i], road = tr.z[i] + tr.bank[i] * U.clamp(d, -ed, ed);
+        // (how far the point lies from this sample's strip across the road. A circle of that width instead let a deep run-off
+        // up the hill lift the ground at a barrier 50 m before it: mounds through the rail)
+        const a = Math.max(0, Math.abs(d) - ed), b = Math.max(0, Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) - half), e = Math.sqrt(a * a + b * b);
+        if (dist < best) { best = dist; on = a === 0 ? road : null; }
+        if (road - e * fill > lo) { lo = road - e * fill; el = e; } if (road + e * cut < hi) { hi = road + e * cut; eh = e; }
       });
       if (on != null) { if (info) info.road = true; return on; }
-      if (lo > hi) { if (info) info.wall = lo - hi; return lo; }
+      // (two parts of the lap closer than their heights allow: from the one's level to the other's between them)
+      if (lo > hi) { if (info) info.wall = lo - hi; return hi + (lo - hi) * (el + eh > 1e-6 ? eh / (el + eh) : 1); }
       return U.clamp(nat, lo, hi);
     };
     return MD ? (x, y, info) => G0(x, y, info) + mound(x, y) : G0;

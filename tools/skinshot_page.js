@@ -115,7 +115,7 @@
     mode: () => { flow({ kind: 'race' }); go('mode'); },
     track: () => { saves(true); flow({ kind: 'race', track: TK.DEFS[3].id }); go('track'); },
     gen: () => { flow(Object.assign({ kind: 'race' }, made(false))); go('gen'); },
-    'gen-details': () => { flow(Object.assign({ kind: 'race' }, made(true), { genSets: { bay: { length: 1 } } })); go('gen', { focus: 1 }); },
+    'gen-details': () => { flow(Object.assign({ kind: 'race' }, made(true), { genSets: { bay: { l: 1 } } })); go('gen', { focus: 1 }); },
     'gen-any': () => { flow(Object.assign({ kind: 'race' }, made(false), { genAny: true })); go('gen', { focus: 0 }); },
     'gen-build': () => { flow(Object.assign({ kind: 'race' }, made(false), { genSeed: 9000 + Math.floor(Math.random() * 900) })); go('gen'); },
     'gen-saved': () => { maps(); go('genSaved'); },
