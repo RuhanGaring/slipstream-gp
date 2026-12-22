@@ -547,6 +547,8 @@
   const q = (e, s) => e.querySelector(s), qa = (e, s) => [...e.querySelectorAll(s)];
   const time = t => (t ? U().fmtTime(t) : null);
   const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
+  // the game writes its race messages like a display: 'A > B  /  C' is read here as a sentence
+  const tidy = s => nice(s).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
   const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // figures: [value, unit, what it is, class]
   const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
@@ -1236,7 +1238,7 @@
     if (k) k.remove(); q(el, '.ld-num').remove(); const f = q(el, '.ld-fade'); if (f) f.remove();
     const [a, b] = qa(s, 'span').map(x => nice(x.textContent).replace(/\bq(\d)/i, 'Q$1')); s.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${a}</b><span>${b || ''}</span></div>`; s.className = 'ld-session hdr';
     const fl = q(c, '.flag'); if (fl) fl.remove(); { const id = F1.Game.flow && F1.Game.flow.track, def = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).find(x => x.name === g.textContent) || (id && F1.Tracks.byId(id)); if (def) { c.textContent = def.country; show(def.id); } else c.textContent = nice(c.textContent); }
-    qa(L, '.ld-stats > div').forEach(x => { const b = q(x, 'b'), s = q(x, 'span'); s.textContent = nice(s.textContent); if (b.classList.contains('ld-km')) { const n = h('span', 'ld-km', b.textContent); b.className = ''; b.textContent = ''; b.appendChild(n); b.appendChild(h('small', '', 'km')); s.textContent = 'Length'; } });
+    qa(L, '.ld-stats > div').forEach(x => { const b = q(x, 'b'), s = q(x, 'span'); if (/--:/.test(b.textContent)) { x.remove(); return; } /* (no lap driven here yet) */ s.textContent = nice(s.textContent); if (b.classList.contains('ld-km')) { const n = h('span', 'ld-km', b.textContent); b.className = ''; b.textContent = ''; b.appendChild(n); b.appendChild(h('small', '', 'km')); s.textContent = 'Length'; } });
     const T = F1.Data.TEAMS, dn = q(d, 'b').textContent, of = T.find(t => t.drivers.some(x => (x[0] + ' ' + x[1]).toUpperCase() === dn.toUpperCase())), me = of && of.drivers.find(x => (x[0] + ' ' + x[1]).toUpperCase() === dn.toUpperCase());
     if (of) { colours(d, of); d.innerHTML = `${badge(of)}<span><b>${me[0]} ${me[1]}</b><small>${of.name}, number ${me[3]}</small></span>`; }
     const tip = q(F, '.ld-tip'), lbl = tip && q(tip, '.lbl'); if (lbl) lbl.remove();
@@ -1244,7 +1246,7 @@
   }
 
   // ---------- pause, and what stands after a session ----------
-  const infoFacts = e => qa(e, '.sm-r').map(r => { const l = q(r, 'span').textContent, v = q(r, 'b').textContent.trim(), m = /^(\S+) \/ (\S+)$/.exec(v); return m ? [m[1], 'of ' + m[2], l] : [nice(v).replace(/^p(?=\d)/i, 'P'), '', l]; });
+  const infoFacts = e => qa(e, '.sm-r').map(r => { const l = q(r, 'span').textContent, v = q(r, 'b').textContent.trim(), m = /^(\S+) \/ (\S+)$/.exec(v); return m ? [m[1], 'of ' + m[2], l] : [nice(v).replace(/^p(?=\d)/i, 'P'), '', l]; }).filter(f => !/^--:/.test(f[0])); // (no lap driven yet: nothing to say about it)
   function pauseScreen(scr) {
     const info = q(scr.el, '.pause-info'), t = q(info, '.sm-t').textContent; const F = infoFacts(info), where = q(scr.el, '.crumbs').textContent;
     info.remove(); const its = scr.items; its.forEach(i => { i.el.innerHTML = `<span>${i.el.textContent}</span>`; }); drop(scr);
@@ -1260,11 +1262,11 @@
     const t = q(scr.el, '.res-scroll'); qa(t, 'th').forEach(x => { x.textContent = nice(x.textContent); });
     qa(t, 'tr').forEach(r => { const c = r.children[1]; if (!c || c.tagName !== 'TD') return; const s = q(c, '.sw'), n = c.textContent.trim(), m = n.split(' '); if (r.classList.contains('cutline')) return; const last = m.length > 1 ? m.pop() : m[0]; c.innerHTML = `<i class="sw" style="${s ? s.getAttribute('style') : ''}"></i>${m.length && m[0] !== last ? m.map(w => (w === w.toUpperCase() && w.length > 2 ? nice(w) : w)).join(' ') + ' ' : ''}<b>${last === last.toUpperCase() ? nameCase(last) : last}</b>`; });
     const H = qa(t, 'th').map(x => x.textContent.toLowerCase().replace(/\W+/g, '')); qa(t, 'tr').forEach(r => { if (r.children.length === H.length) [...r.children].forEach((c, k) => c.classList.add('c-' + H[k])); });
-    qa(t, 'td').forEach(c => { if (!c.children.length && /^(FASTEST|NO TIME)$/.test(c.textContent.trim())) c.textContent = nice(c.textContent.trim()); });
+    qa(t, 'td').forEach(c => { if (!c.children.length && /^(FASTEST|NO TIME|\+\d+ LAPS?)$/.test(c.textContent.trim())) c.textContent = nice(c.textContent.trim()); else if (/^--:/.test(c.textContent.trim())) c.textContent = '-'; });
     t.style.setProperty('--n', qa(t, 'tbody tr').length || qa(t, 'tr').length - 1); t.classList.add('beside', 'tbl'); return t;
   }
   const nameCase = s => { for (const t of F1.Data.TEAMS) for (const d of t.drivers) if (d[1].toUpperCase() === s) return d[1]; return nice(s); };
-  const debrief = d => { if (!d) return ''; const L = qa(d, '.db-l > span').map(x => `<li>${x.innerHTML}</li>`).join(''), pb = q(d, '.db-pb'), tip = q(d, '.db-tip'), tr = qa(d, '.db-tro'); return (L ? `<ul class="say-l">${L}</ul>` : '') + (pb ? '<p class="pb">Best result at this circuit</p>' : '') + tr.map(x => `<div class="won">${ic('trophy')}<div><b>${[...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')}</b><span>${q(x, 'span').innerHTML}</span></div></div>`).join('') + (tip ? `<p class="tip">${tip.innerHTML.replace(/^Tip: /, '')}</p>` : ''); };
+  const debrief = d => { if (!d) return ''; const L = qa(d, '.db-l > span').map(x => `<li>${x.innerHTML}</li>`).join(''), pb = q(d, '.db-pb'), tip = q(d, '.db-tip'), tr = qa(d, '.db-tro'); return (L ? `<ul class="say-l">${L}</ul>` : '') + (pb ? '<p class="pb">Best result at this circuit</p>' : '') + tr.map(x => `<div class="won">${ic('trophy')}<div><b>${[...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')}</b><span>${q(x, 'span').innerHTML}</span></div></div>`).join('') + (tip ? `<p class="tip">${tip.innerHTML.replace(/^Tip: ([a-z])?/, (all, x) => (x || '').toUpperCase())}</p>` : ''); };
   function finish(scr, o) {
     const t = table(scr), its = scr.items; drop(scr); const e = say(scr.el, o); if (o.cls) e.classList.add(o.cls); scr.el.appendChild(t); actions(scr, its); scr.el.classList.add('over', 'fin'); scr.top = false;
     if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Scroll'], ['LR', 'Select'], ['ENTER', 'Confirm']]);
@@ -1294,7 +1296,7 @@
   const N = { e: null, rows: [], g: null, map: null, f: 16, key: '' };
   const TY = { S: '#ff4b41', M: '#ffcc1f', H: '#e9edf2', I: '#2bd66b', W: '#3aa0ff' }, TNAME = { S: 'Soft', M: 'Medium', H: 'Hard', I: 'Inter', W: 'Wet' };
   const WHERE = ['Front left', 'Front right', 'Rear left', 'Rear right'];
-  const W0 = 35, H0 = 11.75, WT = 13, HT = 5.25; // the centre piece, em; and on a phone
+  const W0 = 35, H0 = 11.75, WT = 13, HT = 5.25, WP = 20.5, HP = 4.75; // the centre piece, em; on a phone; on an upright one a flat strip across the car's rear
   // the car from above, its nose up: the parts the damage list names, each a shape of its own
   const CAR = '<svg class="hy-v" viewBox="0 0 60 124" aria-hidden="true"><path data-p="fwL" d="M4 6L27 3v9L4 16z"/><path data-p="fwR" d="M56 6L33 3v9l23 4z"/><path data-p="nose" d="M28.500 3h3L35 40H25z"/><path data-p="podL" d="M23 50l-9 9v26l8 13h2z"/><path data-p="podR" d="M37 50l9 9v26l-8 13h-2z"/><path data-p="gbox" d="M25 42h10l3 34-5 32h-6l-5-32z"/><path data-p="rw" d="M12 110h36v9H12z"/></svg>';
   const HUD = {
@@ -1322,8 +1324,10 @@
     fit() {
       if (!N.e) return;
       const f = parseFloat(getComputedStyle(N.e.box).fontSize), touch = N.e.box.classList.contains('touch'); N.f = f;
-      N.touch = touch; N.g = F1.HUD.canvas(N.e.cv, (touch ? WT : W0) * f, (touch ? HT : H0) * f); N.bar = '';
-      const w = Math.round((touch ? 8 : 17) * f), h = Math.round((touch ? 5.25 : 12) * f); N.mw = w; N.mh = h;
+      const up = touch && G.innerHeight > G.innerWidth, at = up ? q(N.e.box, '.hz') : N.e.box;
+      if (N.e.line.parentNode !== at) { at.appendChild(N.e.line); at.appendChild(N.e.dots); } // (upright: the map follows the times, away from the hand that steers)
+      N.touch = touch; N.w = up ? WP : touch ? WT : W0; N.h = up ? HP : touch ? HT : H0; N.g = F1.HUD.canvas(N.e.cv, N.w * f, N.h * f); N.bar = '';
+      const w = Math.round((touch ? 8 : 17) * f), h = Math.round((up ? 4.25 : touch ? 5.25 : 12) * f); N.mw = w; N.mh = h;
       N.lg = F1.HUD.canvas(N.e.line, w, h); N.dg = F1.HUD.canvas(N.e.dots, w, h); N.track = null;
     },
     setup(m) {
@@ -1352,7 +1356,7 @@
         text(t.lap, 'Lap ' + m.lap); text(t.laps, m.tt ? '' : '/' + m.laps);
         text(t.pos, m.tt ? m.lap : m.pos); text(t.cars, m.tt ? 'Lap' : '/' + m.cars);
         text(t.last, m.time.last ? Ux.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? Ux.fmtTime(m.time.best) : '-');
-        text(t.short, m.tower.full ? 'Full' : '');
+        text(t.short, m.tower.full ? 'Full' : ''); on(e.box, 'busy', !!(m.penalty || m.warnings) + !!m.damage.any + !!(m.sim && m.pitOpen) > 1);
         // flags stand at the top, and colour the tower's head
         const f = m.flag, F = { yellow: `Yellow flag<span>${f.dist} m</span>`, blue: 'Blue flag<span>Let the leader by</span>', sc: 'Safety car<span>Hold position</span>' };
         html(t.flag, F[f.kind] || ''); cls(t.flag, 'hm-f ' + f.kind); cls(e.head, 'ht-h ' + f.kind);
@@ -1387,7 +1391,8 @@
       }
     },
     message(o) {
-      const d = h('div', o.kind, `<b>${nice(o.text)}</b>${o.sub ? `<span>${nice(o.sub)}</span>` : ''}`), m = N.e.msgs;
+      if (/^SAFETY CAR DEPLOYED/i.test(o.text)) return; // (the flag at the top already says it, for as long as it lasts)
+      const d = h('div', o.kind, `<b>${tidy(o.text)}</b>${o.sub ? `<span>${tidy(o.sub)}</span>` : ''}`), m = N.e.msgs;
       m.appendChild(d); while (m.children.length > 3) m.firstChild.remove();
       setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 160); }, o.dur * 1000);
     },
@@ -1421,11 +1426,11 @@
   };
   // the revs over the battery, throttle and brake beside the gear: one small canvas, redrawn when a bar moved a pixel
   function gauges(m) {
-    const f = N.f, g = N.g, T = N.touch, W = (T ? WT : W0) * f, a = f * (T ? 0.625 : 1.5), w = W - a * 2, y0 = (T ? 0.5 : 1.125) * f, h0 = (T ? 0.5 : 1) * f, y1 = (T ? 1.3125 : 2.875) * f, h1 = (T ? 0.3125 : 0.625) * f, x1 = T ? a : a + 4 * f, w1 = T ? w : w - 9.75 * f;
+    const f = N.f, g = N.g, T = N.touch, W = N.w * f, a = f * (T ? 0.625 : 1.5), w = W - a * 2, y0 = (T ? 0.5 : 1.125) * f, h0 = (T ? 0.5 : 1) * f, y1 = (T ? 1.3125 : 2.875) * f, h1 = (T ? 0.3125 : 0.625) * f, x1 = T ? a : a + 4 * f, w1 = T ? w : w - 9.75 * f;
     const R = m.rpmMax, lo = 4000, r = clamp((m.rpm - lo) / (R - lo), 0, 1), red = (m.rpmRed - lo) / (R - lo), s = m.soc == null ? 0 : m.soc, bh = 5.9 * f, by = 4.6 * f;
     const key = [Math.round(r * w), Math.round(s * w1), Math.round(m.thr * bh), Math.round(m.brk * bh), m.blink, m.shift, m.harvesting, m.deploying].join();
     if (key === N.bar) return; N.bar = key;
-    g.clearRect(0, 0, W, (T ? HT : H0) * f);
+    g.clearRect(0, 0, W, N.h * f);
     // (every bar ends in the cut corner)
     const bar = (x, y, ww, hh, v, base, fill) => { const c = hh * 0.7, sh = u => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + u, y); g.lineTo(x + u, y + hh - (u >= ww - c ? c : 0)); if (u >= ww - c) g.lineTo(x + u - c, y + hh); g.lineTo(x, y + hh); g.closePath(); }; g.fillStyle = base; sh(ww); g.fill(); if (v > 0.5) { g.fillStyle = fill; sh(Math.min(ww, v)); g.fill(); } };
     bar(a, y0, w, h0, r * w, 'rgba(255,255,255,.2)', m.shift ? (m.blink ? C.go : '#fff') : '#fff');
