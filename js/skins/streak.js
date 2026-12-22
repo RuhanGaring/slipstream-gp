@@ -111,15 +111,6 @@
   }
 
   // ================= 3. the room and the whip =================
-  const ROOM = {};
-  function picture(name) { if (!ROOM[name]) { const i = ROOM[name] = new Image(); i.onload = () => { if (F1.R3Show && F1.R3Show.repaint) F1.R3Show.repaint(); }; i.src = PIC + name; } return ROOM[name]; }
-  // the same room as the wall behind the live car (js/r3-showroom.js)
-  function paint(g, w, hh) {
-    g.fillStyle = '#0c0508'; g.fillRect(0, 0, w, hh);
-    const i = picture('trails.webp'); if (!i.naturalWidth) return;
-    const k = Math.max(w / i.naturalWidth, hh / i.naturalHeight), W = i.naturalWidth * k, H = i.naturalHeight * k;
-    g.imageSmoothingQuality = 'high'; g.drawImage(i, (w - W) * 0.66, (hh - H) * 0.5, W, H);
-  }
   let whip = null, room = null, hot = null, seen = null;
   // The one motion of this look: the exposure is dragged sideways when the page changes, and settles.
   function drag(small) {
@@ -132,19 +123,17 @@
     room.animate([{ transform: 'translateX(5%) scaleX(1.32)' }, { transform: 'none' }], o);
     hot.animate([{ transform: 'translateX(16%) scaleX(1.9)' }, { transform: 'none' }], o);
   }
-  // The view of the live car: low, from ahead and to its left, so its nose comes out of the trails towards the words
-  const HERO = { pos: [6.4, 1.15, -4.6], at: [0.2, 0.42, 0], fov: 30, ang: 0, spin: 0, shift: [0.17, 0.12], exp: 1.12, vignette: 0.2, paint, mirror: 0.2, shade: 1 };
-  const VIEW = {
-    main: HERO, title: Object.assign({}, HERO, { shift: [0.16, 0.13] }), welcome: HERO, mode: HERO, profile: null,
-    team: HERO, driver: Object.assign({}, HERO, { pos: [5.5, 1.0, -3.9] }), offers: HERO,
-  };
-  const pic = team => Skin.car(team, 'front34');
-  // without WebGL the car is a photograph, in the same place
+  // The car: a photograph taken in the game's own showroom from low ahead (assets/ui/streak/car_*.webp, its reflection
+  // and its shade in it), so it stands in the room at once, on every device, and costs nothing while it stands.
+  const pic = team => `${PIC}car_${D.TEAMS[team].id}.webp`;
   function carPic(scr, team) {
-    if (G.document.body.classList.contains('three')) return null;
-    let i = q(scr.el, '.carpic');
-    if (!i) { i = h('img', 'carpic'); i.alt = ''; scr.el.insertBefore(i, scr.el.firstChild); }
-    const src = pic(team); if (i.getAttribute('src') !== src) i.src = src;
+    if (doc.body.classList.contains('compact')) return null; // (on a phone the words need the whole page)
+    let i = q(scr.el, '.carpic'); const src = pic(team), first = !i;
+    if (first) { i = h('img', 'carpic'); i.alt = ''; scr.el.insertBefore(i, scr.el.firstChild); }
+    if (i.getAttribute('src') === src) return i;
+    i.src = src;
+    // (another car drives in out of the trails)
+    if (!first && i.animate && !Skin.still()) { i.getAnimations().forEach(a => a.cancel()); i.animate([{ transform: 'translateX(5%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.16,.8,.3,1)' }); }
     return i;
   }
   const lastTeam = () => { const L = F1.Game.lastRun && F1.Game.lastRun(); return L ? L.team : (F1.Game.flow && F1.Game.flow.team) || 0; };
@@ -164,7 +153,7 @@
       e.innerHTML = d.prompts.map(p => (p === '|' ? '' : `<span><span class="key"${/859[24]/.test(p[0]) ? ' data-lr' : /859[35]/.test(p[0]) ? ' data-ud' : ''}>${p[0]}</span>${upper(calm(p[1]))}</span>`)).join('');
     },
     // an option: thin row, the value between two chevrons, and the trail under it for how far along it is
-    opt(e, d) { e.classList.toggle('fine', d.fine); },
+    opt(e, d) { e.classList.toggle('fine', d.fine); e._opt = d; },
     teamcard(e, d) {
       const t = d.team, bars = qa(e, '.mtr').map(m => [text(m, 'span'), qa(m, 'u.on').length / 10]);
       e.className = 'tm-card bk tc' + (d.driver != null ? ' one' : '');
@@ -287,7 +276,6 @@
     'o-dsp': '<path class="t" d="M2 24h8M2 33h5M2 42h8"/><path d="M14 18h30v28H14zM44 28l16-8v24l-16-8"/><circle cx="29" cy="32" r="7"/>',
     'o-aid': '<path class="t" d="M2 22h7M2 32h4M2 42h7"/><circle cx="36" cy="32" r="23"/><circle cx="36" cy="32" r="6"/><path d="M13.500 28l16.700 2.500M58.500 28l-16.700 2.500M36 38v17"/>',
     controls: '<path class="t" d="M2 24h7M2 32h4M2 40h7"/><path d="M22 17h28a13 13 0 0 1 12 15l-2 12a6 6 0 0 1-10.500 3L44 41H28l-5.500 6A6 6 0 0 1 12 44l-2-12a13 13 0 0 1 12-15zM25 23v11M19.500 28.500h11"/><circle class="d" cx="45.500" cy="25.500" r="2.400"/><circle class="d" cx="50.500" cy="31.500" r="2.400"/>',
-    keys: '<path class="t" d="M2 24h7M2 32h4M2 40h7"/><path d="M14 17h46v30H14zM24 40h26"/><path class="k" d="M20 25h4M28 25h4M36 25h4M44 25h4M52 25h4M20 32.500h4M28 32.500h4M36 32.500h4M44 32.500h4M52 32.500h4"/>',
   };
 
   // ================= 7. the way to a race =================
@@ -330,12 +318,13 @@
     offers(scr) {
       const at = scr.items.map(it => D.TEAMS.findIndex(t => t.name === text(it.el, 'h3')));
       q(scr.el, '.wk-body').insertAdjacentHTML('afterbegin', '<div class="hdr"><div class="hd-l"><b class="tag">Career</b></div></div>'); cards(scr);
-      scr.items.forEach((it, k) => onFocus(it, () => { VIEW.offers = Object.assign({}, HERO, { team: at[k] }); if (F1.Game.show) F1.Game.showcase(at[k], 0); carPic(scr, at[k]); }));
+      scr.items.forEach((it, k) => onFocus(it, () => { carPic(scr, at[k]); }));
     },
     team(scr) {
       const list = q(scr.el, '.tm-list');
       list.replaceWith(words(scr, scr.items, (it, k) => { const t = D.TEAMS[k]; return `<i style="background:${Skin.team(t).ink}"></i>${esc(t.name)}`; }, 'teams'));
       scr.items.forEach((it, k) => onFocus(it, () => carPic(scr, k)));
+      if (!doc.body.classList.contains('compact')) D.TEAMS.forEach((t, k) => { new Image().src = pic(k); });
     },
     driver(scr) {
       const t = D.TEAMS[F1.Game.flow.team || 0];
@@ -372,17 +361,12 @@
     for (const it of scr.items) {
       const on = q(it.el, '.on'), sm = on && q(on, 'small'), name = on ? on.firstChild.textContent : '';
       onFocus(it, () => {
-        const t = sm ? sm.innerHTML : ''; note.classList.toggle('none', !t);
+        const t = sm ? sm.innerHTML : ''; note.classList.toggle('none', !t); scr.el.classList.toggle('tell', !!t);
         if (t) note.innerHTML = `<h2>${esc(name)}</h2><p>${t}</p>`;
+        if (scr.fig) scr.fig((it.tabrow && lead(scr)) || it.el._opt || null);
       });
     }
     return { note, opts };
-  }
-  // the drawing of the group one is in, large
-  // (it came in from the left, and its lights are still on the picture)
-  function emblem(scr, id) {
-    const s = h('div', 'emblem', `<i></i><i></i><i></i><svg class="oi" viewBox="12 0 52 64" aria-hidden="true">${(TILE[id] || TILE.settings).replace(/<path class="t"[^>]*>/, '')}</svg>`);
-    scr.el.appendChild(s); return s;
   }
   // tables: the player's place, huge, beside the whole field
   const giant = (n, sub) => h('div', 'giant', `<b>${n}</b>${sub ? `<span>${sub}</span>` : ''}`);
@@ -408,25 +392,274 @@
     let v = [+m[1], +m[2], +m[3]]; const l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
     if (l < 60) v = v.map(x => Math.round(x + (255 - x) * (60 - l) / 160 + 20)); return `rgb(${v.map(x => Math.min(255, x))})`;
   }
+  // ================= 8b. what a row does, shown =================
+  // Beside the rows stands one large drawing of what the row in focus changes, in its present setting: drawn from the
+  // game's own values and the car's own photographs. A row that has nothing to show leaves the trails alone there.
+  const DIM = '#75646a', SOFT = '#cbbec2', ROSE = '#ff2d4a', FACE = '"Streak Sans", sans-serif';
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
+  let again = null; // (draws the figure on the page again: a photograph has come)
+  const SNAP = {};
+  function snap(angle) {
+    const src = Skin.car((F1.Game.flow && F1.Game.flow.team) || 0, angle);
+    if (!SNAP[src]) { const i = SNAP[src] = new Image(); i.onload = () => { if (again) again(); }; i.src = src; }
+    return SNAP[src].naturalWidth ? SNAP[src] : null;
+  }
+  const path = (g, L, c, w, dash) => { g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.strokeStyle = c; g.lineWidth = w; g.setLineDash(dash || []); g.stroke(); g.setLineDash([]); };
+  function word(g, s, x, y, px, o = {}) { g.font = `${o.w || 700} ${Math.max(12, px)}px ${FACE}`; g.fontStretch = o.wide ? 'expanded' : 'normal'; g.textAlign = o.at || 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = o.c || '#fff'; g.fillText(s, x, y); g.fontStretch = 'normal'; }
+  // a line of light from nothing to white at its head
+  function glow(g, L, w, hot) {
+    const n = L.length - 1;
+    for (let k = 0; k < n; k++) { const v = (k + 1) / n; path(g, [L[k], L[k + 1]], hot === false ? `rgba(255,255,255,${(v * 0.95).toFixed(3)})` : `rgba(255,${Math.round(45 + 200 * v * v * v)},${Math.round(74 + 178 * v * v * v)},${v.toFixed(3)})`, w); }
+  }
+  // the edges of a picture run out into the room: no frame
+  function melt(g, w, hh, x = 0.12, y = 0.12) {
+    g.globalCompositeOperation = 'destination-in';
+    for (const [a, b, m] of [[w, 0, x], [0, hh, y]]) { const q = g.createLinearGradient(0, 0, a, b); q.addColorStop(0, 'transparent'); q.addColorStop(m, '#000'); q.addColorStop(1 - m, '#000'); q.addColorStop(1, 'transparent'); g.fillStyle = q; g.fillRect(0, 0, w, hh); }
+    g.globalCompositeOperation = 'source-over';
+  }
+  const noise = s => () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+  // the car from above, nose up, in a box of 92 by 150: col(part) gives each part's colour, tyre(k, x, y, w, h) draws one
+  const TOP = [['fwL', [[44, 8], [12, 14], [12, 21], [44, 17]]], ['fwR', [[48, 8], [80, 14], [80, 21], [48, 17]]], ['nose', [[42, 20], [50, 20], [53, 52], [39, 52]]], ['podL', [[37, 56], [27, 64], [28, 92], [37, 108]]], ['podR', [[55, 56], [65, 64], [64, 92], [55, 108]]], ['floor', [[39, 55], [53, 55], [52, 126], [40, 126]]], ['rw', [[22, 133], [70, 133], [70, 142], [22, 142]]]];
+  const TYRES = [[5, 28, 17, 34], [70, 28, 17, 34], [2, 96, 21, 34], [69, 96, 21, 34]];
+  function carTop(g, col, tyre) {
+    for (const [k, L] of TOP) { g.fillStyle = col(k); g.beginPath(); L.forEach((p, n) => (n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); }
+    TYRES.forEach((t, k) => tyre(k, ...t));
+  }
+  // the same, lying nose to the right, `len` px long, its middle at x, y
+  function lying(g, x, y, len, col, tyre) { g.save(); g.translate(x, y); g.rotate(Math.PI / 2); g.scale(len / 150, len / 150); g.translate(-46, -75); carTop(g, typeof col === 'string' ? () => col : col, tyre || ((k, a, b, c, d) => { g.fillStyle = typeof col === 'string' ? col : DIM; g.fillRect(a, b, c, d); })); g.restore(); }
+
+  // the car from the side, to scale: s px to the metre, its middle at x0, the road at y. (238 px to the metre in the photograph)
+  function sideCar(g, x0, y, s) { const i = snap('side'), k = s / 238; if (i) { g.imageSmoothingQuality = 'high'; g.drawImage(i, x0 - 675 * k, y - 285 * k, i.naturalWidth * k, i.naturalHeight * k); } }
+  const EYE = { chase: [-5.65, 1.4, 42], far: [-9.5, 2.9, 56], tcam: [-0.1, 1.16, 50], cockpit: [0.2, 0.84, 60], helmet: [0.12, 0.92, 60], tv: [-9.6, 3.4, 16] };
+  function camera(g, w, hh, mode, zoom, off) {
+    const wide = mode === 'chase' || mode === 'far' || mode === 'tv', s = wide ? Math.min(w / (mode === 'chase' ? 10.6 : 14.4), hh / 4.6) : Math.min(w / 6.4, hh / 3.4), y = hh * 0.82, x0 = wide ? w - 3 * s : w * 0.46;
+    let [cx, cy, fov] = EYE[mode] || EYE.chase; if (wide && mode !== 'tv') { cx /= zoom; cy /= Math.sqrt(zoom); } else fov /= zoom;
+    const at = (X, Y) => [x0 + X * s, y - Y * s], p = at(cx + (off ? off[0] : 0), cy + (off ? off[1] : 0)), look = wide ? at(mode === 'tv' ? 0 : 3.5, mode === 'tv' ? 0.5 : 0.85) : at(8, cy - 0.55), a = Math.atan2(look[1] - p[1], look[0] - p[0]), f = fov * Math.PI / 360 * 0.62, R = wide ? w * 0.86 : w * 0.62;
+    const q = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], R); q.addColorStop(0, 'rgba(255,45,74,.62)'); q.addColorStop(0.5, 'rgba(217,24,58,.24)'); q.addColorStop(1, 'rgba(217,24,58,0)');
+    g.fillStyle = q; g.beginPath(); g.moveTo(p[0], p[1]); g.arc(p[0], p[1], R, a - f, a + f); g.closePath(); g.fill();
+    path(g, [[0, y], [w, y]], '#4a383f', 2); sideCar(g, x0, y, s);
+    for (const b of [a - f, a + f]) { const e = g.createLinearGradient(p[0], p[1], p[0] + Math.cos(b) * R, p[1] + Math.sin(b) * R); e.addColorStop(0, '#fff'); e.addColorStop(1, 'rgba(255,255,255,0)'); path(g, [p, [p[0] + Math.cos(b) * R, p[1] + Math.sin(b) * R]], e, 2.5); }
+    if (off) { const o = at(cx, cy); path(g, [o, p], '#fff', 2, [4, 4]); g.beginPath(); g.arc(o[0], o[1], 7, 0, 7); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
+    if (wide) { g.save(); g.translate(p[0], p[1]); g.rotate(a); g.fillStyle = '#fff'; g.fillRect(-46, -15, 34, 30); g.beginPath(); g.moveTo(-12, -5); g.lineTo(2, -12); g.lineTo(2, 12); g.lineTo(-12, 5); g.fill(); g.restore(); }
+    else { g.beginPath(); g.arc(p[0], p[1], 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(p[0], p[1], 5, 0, 7); g.fillStyle = ROSE; g.fill(); }
+  }
+  function sideways(g, w, hh, cam, off) {
+    const len = Math.min(w * 0.86, hh * 1.25), k = len / 150, x = w / 2, y = hh / 2; lying(g, x, y, len, DIM);
+    const ex = x + (cam === 'tcam' ? -10 : 6) * k, m = k * 150 / 5.5; path(g, [[ex, y], [ex, y + off * m]], '#fff', 2, [4, 4]); g.beginPath(); g.arc(ex, y, 7, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.arc(ex, y + off * m, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(ex, y + off * m, 5, 0, 7); g.fillStyle = ROSE; g.fill();
+  }
+
+  // the race's screen, small: which piece of the HUD a row means
+  function screenOf(g, w, hh, what, k = 1) {
+    const W = Math.min(w, hh * 16 / 9), H = W * 9 / 16, X = (w - W) / 2, Y = (hh - H) / 2, q = W / 1920, B = (x, y, a, b, on) => { g.fillStyle = on ? 'rgba(255,255,255,.92)' : 'rgba(150,128,136,.42)'; g.fillRect(X + x * q, Y + y * q, a * q, b * q); };
+    g.fillStyle = '#171013'; g.fillRect(X, Y, W, H); g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip();
+    g.fillStyle = '#2a1d22'; g.beginPath(); g.moveTo(X + W * 0.47, Y + H * 0.42); g.lineTo(X + W * 0.53, Y + H * 0.42); g.lineTo(X + W * 1.05, Y + H); g.lineTo(X - W * 0.05, Y + H); g.fill();
+    const c = snap('rear34'), all = what === 'size'; if (c) { const cw = W * 0.28; g.globalAlpha = 0.9; g.drawImage(c, X + W * 0.36, Y + H * 0.5, cw, cw * c.naturalHeight / c.naturalWidth); g.globalAlpha = 1; }
+    if (what === 'tags' || what === 'notags') { if (what === 'tags') { const t = D.TEAMS[(F1.Game.flow && F1.Game.flow.team) || 0]; g.fillStyle = '#0c0508'; g.fillRect(X + W * 0.44, Y + H * 0.3, W * 0.13, H * 0.1); g.fillStyle = Skin.team(t).ink; g.fillRect(X + W * 0.44, Y + H * 0.3, W * 0.008, H * 0.1); word(g, t.drivers[0][2] || t.drivers[0][1].slice(0, 3), X + W * 0.51, Y + H * 0.375, H * 0.06, { at: 'center' }); } }
+    else {
+      B(24, 24, 272 * k, 80 * k, all); for (let n = 0; n < 12; n++) B(24, 24 + (88 + n * 27) * k, 272 * k, 23 * k, all);
+      B(1896 - 248 * k, 24, 248 * k, 150 * k, all); B(1896 - 248 * k, 1056 - 150 * k, 248 * k, 150 * k, all); B(960 - 280 * k, 1056 - 152 * k, 560 * k, 152 * k, all); B(24, 1056 - 210 * k, 210 * k, 210 * k, all);
+      if (what === 'spot') { g.fillStyle = '#ff5d50'; g.fillRect(X, Y + H * 0.36, W * 0.012, H * 0.34); }
+      if (what === 'hint') { B(620, 770, 680, 74, true); word(g, 'Hold SPACE on the straight', X + W / 2, Y + 822 * q, 40 * q, { at: 'center', c: '#0c0508' }); }
+    }
+    g.restore(); g.strokeStyle = DIM; g.lineWidth = 2; g.strokeRect(X + 1, Y + 1, W - 2, H - 2);
+  }
+  function order(g, w, hh, leader) {
+    const gap = [0, 1.4, 0.8, 3.9, 2.2, 0.7, 0.9, 5.3], L = [].concat(...D.TEAMS.map(t => t.drivers.map(d => [t, d]))).filter((x, k) => k % 3 === 0).slice(0, 8), rh = Math.min(hh / L.length, 58), W = Math.min(w, 460), x = (w - W) / 2; let sum = 0;
+    L.forEach(([t, d], k) => { const y = k * rh; sum += gap[k]; const on = k === 5; g.fillStyle = on ? '#d9183a' : 'rgba(42,29,34,.92)'; g.fillRect(x, y, W, rh - 3); const b = y + rh * 0.66, px = rh * 0.44; word(g, k + 1, x + 34, b, px, { at: 'center' }); g.fillStyle = Skin.team(t).ink; g.fillRect(x + 62, y + rh * 0.2, 6, rh * 0.55); word(g, d[2] && d[2].length === 3 ? d[2] : d[1].slice(0, 3).toUpperCase(), x + 86, b, px, { wide: true }); word(g, k ? '+' + (leader ? sum : gap[k]).toFixed(1) : 'Leader', x + W - 18, b, px, { at: 'right' }); });
+  }
+  function dialFig(g, w, hh, mph) {
+    const R = Math.min(w, hh) * 0.44, x = w / 2, y = hh / 2, a = A0 + (A1 - A0) * 0.74; g.lineWidth = R * 0.13; g.strokeStyle = '#3f3037'; g.beginPath(); g.arc(x, y, R * 0.9, A0, A1); g.stroke();
+    const q = g.createConicGradient(A0, x, y); q.addColorStop(0, 'rgba(255,255,255,.15)'); q.addColorStop((a - A0) / 6.2832, '#fff'); q.addColorStop(1, '#fff'); g.strokeStyle = q; g.beginPath(); g.arc(x, y, R * 0.9, A0, a); g.stroke();
+    word(g, mph ? '182' : '293', x, y + R * 0.2, R * 0.62, { at: 'center', wide: true }); word(g, mph ? 'mph' : 'km/h', x, y + R * 0.5, R * 0.2, { at: 'center', w: 500, c: SOFT });
+  }
+
+  function tyres(g, w, hh, ids) {
+    const n = ids.length, R = Math.min(hh * 0.43, w / (2.15 * n)), y = hh * 0.48;
+    ids.forEach((id, k) => {
+      const C = F1.Car.COMPOUNDS[id], x = w / 2 + (k - (n - 1) / 2) * R * 2.12, disc = (r, c) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); };
+      disc(R, '#2a2024'); disc(R * 0.965, '#171013'); g.beginPath(); g.arc(x, y, R * 0.815, 0, 7); g.lineWidth = R * 0.075; g.strokeStyle = C.color; g.stroke();
+      g.strokeStyle = '#171013'; g.lineWidth = R * 0.1; for (const a of [0.55, 0.55 + Math.PI]) { g.beginPath(); g.arc(x, y, R * 0.815, a, a + 0.42); g.stroke(); }
+      disc(R * 0.66, '#3a2a30'); disc(R * 0.62, '#120b0e'); g.lineWidth = R * 0.028; g.strokeStyle = '#6d5a62'; for (let s = 0; s < 14; s++) { const a = s * Math.PI / 7; g.beginPath(); g.moveTo(x + Math.cos(a) * R * 0.3, y + Math.sin(a) * R * 0.3); g.lineTo(x + Math.cos(a + 0.12) * R * 0.6, y + Math.sin(a + 0.12) * R * 0.6); g.stroke(); }
+      disc(R * 0.31, '#0c0508'); word(g, id, x, y + R * 0.135, R * 0.38, { at: 'center', wide: true, c: C.color }); word(g, calm(C.name), x, y + R + Math.max(20, R * 0.17), Math.min(20, R * 0.15), { at: 'center' });
+    });
+  }
+
+  // the sky over the race: the sun on its way, and the light it leaves while the clock runs
+  function sky(g, w, hh, R, rate) {
+    const t0 = R.tod == null || R.tod === 'track' ? null : +R.tod, t = t0 == null ? 13.5 : t0, y = hh * 0.8, day = clamp(Math.sin((t - 5.6) / 12.6 * Math.PI), 0, 1), dusk = clamp(1 - Math.abs(t - 18) / 1.8, 0, 1) + clamp(1 - Math.abs(t - 5.6) / 1.6, 0, 1);
+    const c = (a, b, v) => `rgb(${a.map((x, k) => Math.round(mix(x, b[k], v)))})`, q = g.createLinearGradient(0, 0, 0, y); q.addColorStop(0, c([12, 5, 8], [44, 18, 28], day)); q.addColorStop(1, c(dusk > 0 ? [Math.round(40 + 170 * Math.min(1, dusk)), 24 + 30 * Math.min(1, dusk), 40 + 20 * Math.min(1, dusk)] : [40, 20, 30], [166, 70, 88], day)); g.fillStyle = q; g.fillRect(0, 0, w, y);
+    const pos = v => { const night = v < 5.6 || v > 18.2, u = night ? ((v < 5.6 ? v + 24 : v) - 18.2) / 11.4 : (v - 5.6) / 12.6, a = Math.PI * u; return [w * 0.5 - Math.cos(a) * w * 0.4, y - Math.sin(a) * hh * 0.62, night]; };
+    const kind = R.weather || 'dry', lv = kind === 'sunny' ? 0 : kind === 'dry' ? 0.2 : kind === 'cloudy' ? (R.cloudLv == null ? 0.75 : R.cloudLv) : 1, rain = /rain|light|heavy|mixed/.test(kind) ? (R.rainLv == null ? (kind === 'heavy' ? 0.8 : kind === 'light' ? 0.4 : 0.6) : R.rainLv) : 0;
+    const L = []; for (let v = 5.7; v <= 18.1; v += 0.4) L.push(pos(v)); path(g, L, 'rgba(255,255,255,.3)', 2, [2, 8]);
+    if (rate) { const T = []; for (let k = 0; k <= 30; k++) { const v = (t + rate / 6 * k / 30) % 24; T.push(pos(v)); } for (let k = 0; k < 30; k++) if (T[k][2] === T[k + 1][2]) { const v = 1 - k / 30; path(g, [T[k], T[k + 1]], `rgba(255,${Math.round(90 + 150 * v)},${Math.round(100 + 130 * v)},${(0.25 + 0.75 * v).toFixed(2)})`, 7); } }
+    const p = pos(t); g.beginPath(); g.arc(p[0], p[1], p[2] ? 15 : 24, 0, 7); if (t0 == null) { g.lineWidth = 3; g.strokeStyle = '#fff'; g.setLineDash([5, 5]); g.stroke(); g.setLineDash([]); } else { g.fillStyle = p[2] ? '#cbbec2' : '#fff'; g.fill(); }
+    const rnd = noise(7), half = kind === 'mixed'; g.lineCap = 'round';
+    for (let k = 0; k < lv * 90; k++) { const a = rnd() * w * (half ? 0.55 : 1), v = rnd(), b = hh * (0.05 + 0.4 * v), l = w * (0.08 + 0.24 * rnd()), q2 = g.createLinearGradient(a - l / 2, 0, a + l / 2, 0), c2 = rain ? '96,72,82' : '228,206,212', o2 = (0.22 + 0.5 * rnd()).toFixed(2); q2.addColorStop(0, `rgba(${c2},0)`); q2.addColorStop(0.5, `rgba(${c2},${o2})`); q2.addColorStop(1, `rgba(${c2},0)`); path(g, [[a - l / 2, b], [a + l / 2, b]], q2, 3 + 13 * rnd()); }
+    g.fillStyle = '#0c0508'; g.fillRect(0, y, w, hh - y); path(g, [[0, y], [w, y]], '#a5969b', 2);
+    if (day <= 0.12) for (let k = 0; k < 9; k++) { const x = w * (0.1 + k * 0.1); path(g, [[x, y], [x, y - 34]], '#a5969b', 2); g.fillStyle = '#fff'; g.fillRect(x - 9, y - 40, 18, 7); }
+    for (let k = 0; k < rain * 170; k++) { const a = rnd() * w * (half ? 0.55 : 1), b = hh * (0.2 + 0.66 * rnd()), l = 16 + 34 * rnd(); path(g, [[a, b], [a - l * 0.28, b + l]], `rgba(255,255,255,${(0.2 + 0.45 * rnd()).toFixed(2)})`, 1.6); }
+    g.lineCap = 'butt'; melt(g, w, hh, 0.14, 0.08);
+  }
+
+  function gridFig(g, w, hh, n, me) {
+    const m = n / 2, s = Math.min(w * 0.92 / m, 92), x1 = w * 0.96, y = hh / 2, H = Math.min(hh * 0.3, s * 1.5), at = k => [x1 - (k + 0.95) * s / 2, y + (k % 2 ? 1 : -1) * H * 0.42];
+    g.fillStyle = '#1c1216'; g.fillRect(0, y - H, w, H * 2); for (const v of [-H, H]) path(g, [[0, y + v], [w, y + v]], SOFT, 3); path(g, [[x1, y - H], [x1, y + H]], '#fff', 8);
+    for (let k = 0; k < n; k++) { const [a, b] = at(k), on = k === me - 1; path(g, [[a + s * 0.2, b - H * 0.27], [a + s * 0.42, b - H * 0.27], [a + s * 0.42, b + H * 0.27], [a + s * 0.2, b + H * 0.27]], on ? '#fff' : DIM, 2); lying(g, a, b, s * 0.74, on ? ROSE : '#8d7b82'); if (on) { const up = k % 2 ? 1 : -1; path(g, [[a, b + up * H * 0.34], [a, y + up * (H + 26)]], '#fff', 2); word(g, 'P' + me, a, y + up * (H + 26) + (up > 0 ? 40 : -12), 40, { at: 'center', wide: true }); } }
+    melt(g, w, hh, 0.06, 0);
+  }
+
+  // one corner from above: where a help works, and what the guide paints on the road
+  function corner(g, w, hh, o) {
+    const R = hh * 0.5, X = w * 0.42, Y = hh * 0.8, r = hh * 0.1, Q = [], n = 90, l1 = X + w * 0.04, l2 = R * Math.PI / 2, l3 = Y - R + hh * 0.06, A = l1 + l2 + l3;
+    for (let k = 0; k <= n; k++) { const s = A * k / n; let x, y, a; if (s < l1) { x = -w * 0.04 + s; y = Y; a = 0; } else if (s < l1 + l2) { a = (s - l1) / R; x = X + Math.sin(a) * R; y = Y - R + Math.cos(a) * R; } else { x = X + R; y = Y - R - (s - l1 - l2); a = Math.PI / 2; } Q.push([x, y, Math.sin(a), Math.cos(a), k / n]); }
+    const mid = (l1 + l2 / 2) / A, e0 = (l1 - w * 0.2) / A, e1 = (l1 + l2 + hh * 0.26) / A, off = v => (v < e0 || v > e1 ? 1 : v < mid ? Math.cos((v - e0) / (mid - e0) * Math.PI) : -Math.cos((v - mid) / (e1 - mid) * Math.PI)) * r * 0.72;
+    const edge = d => Q.map(p => [p[0] + p[2] * d, p[1] + p[3] * d]), I = Q.map(p => [p[0] + p[2] * off(p[4]), p[1] + p[3] * off(p[4])]), cut = (a, b) => I.filter((p, k) => k / n >= a && k / n <= b);
+    g.lineJoin = 'round'; path(g, Q, '#1c1216', r * 2); path(g, edge(-r), SOFT, 2.5); path(g, edge(r), SOFT, 2.5);
+    const b0 = (l1 - w * 0.27) / A, z = { brake: [b0, (l1 + l2 * 0.12) / A], turn: [(l1 + l2 * 0.12) / A, (l1 + l2 * 0.38) / A], apex: [(l1 + l2 * 0.38) / A, (l1 + l2 * 0.64) / A], exit: [(l1 + l2 * 0.64) / A, e1], steer: [(l1 - l2 * 0.1) / A, (l1 + l2 * 1.05) / A], all: [0.04, 0.98] };
+    if (o.guide) { const C = o.safe ? { brake: '#d55e00', turn: '#f0e442', apex: '#ffffff', exit: '#56b4e9' } : { brake: '#ff3b30', turn: '#ffcc1f', apex: '#3aa0ff', exit: '#2bd66b' }; if (o.guide === 'full') path(g, I, 'rgba(255,255,255,.4)', 3); for (const k in C) if (o.guide === 'full' || o.guide === 'brake' && k === 'brake') path(g, cut(...z[k]), C[k], 11); return melt(g, w, hh, 0.08, 0.06); }
+    path(g, I, 'rgba(255,255,255,.35)', 2.5);
+    const L = cut(...z[o.zone]), p = L[L.length - 1], u = L[L.length - 3] || L[0], a = Math.atan2(p[1] - u[1], p[0] - u[0]); if (o.v > 0) glow(g, L, 6 + 14 * o.v); else path(g, L, '#fff', 2.5, [6, 8]);
+    g.save(); g.translate(p[0], p[1]); g.rotate(a); lying(g, 0, 0, r * 2.3, '#fff'); g.restore(); melt(g, w, hh, 0.08, 0.06);
+  }
+
+  // a response, drawn: how far the wheels turn for how far the hand moves
+  function axes(g, w, hh, xn, yn) { const S = Math.min(w * 0.8, hh * 1.25), x = (w - S) / 2 + 20, y = hh - 44, H = Math.min(hh - 70, S * 0.8); path(g, [[x, y - H], [x, y], [x + S, y]], DIM, 2); word(g, xn, x + S, y + 28, 15, { at: 'right', w: 500, c: SOFT }); word(g, yn, x, y - H - 12, 15, { w: 500, c: SOFT }); return { x, y, W: S, H }; }
+  function curve(g, w, hh, f, dead) {
+    const a = axes(g, w, hh, 'Movement', 'Steering'); path(g, [[a.x, a.y], [a.x + a.W, a.y - a.H]], 'rgba(255,255,255,.3)', 2, [3, 7]);
+    if (dead) { g.fillStyle = 'rgba(255,45,74,.34)'; g.fillRect(a.x, a.y - a.H, a.W * dead, a.H); }
+    const L = []; for (let k = 0; k <= 60; k++) { const v = k / 60; L.push([a.x + a.W * v, a.y - a.H * clamp(v <= dead ? 0 : f((v - dead) / (1 - dead)), 0, 1)]); } glow(g, L, 6);
+  }
+  function answer(g, w, hh, f, ask, yn) {
+    const a = axes(g, w, hh, 'Time', yn), n = 80, P = f0 => Array.from({ length: n + 1 }, (_, k) => [a.x + a.W * k / n, a.y - a.H * 0.94 * clamp(f0(k / n), 0, 1.05)]); path(g, P(ask), 'rgba(255,255,255,.4)', 2, [3, 7]); glow(g, P(f), 6);
+  }
+  // a line of light that trembles as much as the picture does
+  function tremble(g, w, hh, amp, jolt) {
+    const r = noise(11), n = 160, L = []; let v = 0; for (let k = 0; k <= n; k++) { const u = k / n; v = v * 0.35 + (r() - 0.5) * 1.3; L.push([w * u, hh * 0.5 + (jolt ? Math.sin(k * 0.9) * Math.exp(-Math.max(0, u - 0.45) * 9) * (u > 0.45 ? 1 : 0) * 1.5 : v) * amp * hh * 0.24]); }
+    path(g, [[0, hh * 0.5], [w, hh * 0.5]], 'rgba(255,255,255,.22)', 2, [3, 9]); glow(g, L, 5);
+  }
+  function waves(g, w, hh, V, on, raw) {
+    V.forEach((v, k) => { const r = noise(3 + k), y = hh * (V.length > 1 ? 0.2 + 0.3 * k : 0.5), L = []; for (let i = 0; i <= 260; i++) { const u = i / 260, s = raw ? Math.sin(u * 52) * 0.5 + Math.sin(u * 104 + 0.6) * 0.34 + Math.sin(u * 157 + 1.4) * 0.26 + Math.sin(u * 261) * 0.16 + (r() - 0.5) * 0.7 : k === 1 ? Math.sin(u * 30) * 0.6 + Math.sin(u * 61) * 0.3 : Math.sin(u * (k ? 24 : 58)) * (0.72 + 0.28 * Math.sin(u * 9)); L.push([w * u, y - s * v * hh * (V.length > 1 ? 0.13 : 0.3) * Math.min(1, u * 5)]); } if (on === k || on < 0) glow(g, L, 4); else path(g, L, 'rgba(203,190,194,.4)', 2); });
+  }
+  function phone(g, w, hh, o) {
+    const H = Math.min(hh * 0.62, w * 0.36), W = H * 2.05; g.save(); g.translate(w / 2, hh / 2); if (o.tilt) { path(g, [[-w * 0.46, 0], [w * 0.46, 0]], 'rgba(255,255,255,.3)', 2, [3, 8]); g.rotate(-35 / o.tilt * Math.PI / 180); }
+    g.lineWidth = 4; g.strokeStyle = '#fff'; g.fillStyle = '#1c1216'; g.beginPath(); g.roundRect(-W / 2, -H / 2, W, H, 22); g.fill(); g.stroke();
+    if (o.pad) { const l = Math.min(W * 0.4, W * 0.18 / o.pad), x = -W * 0.24, y = H * 0.2; path(g, [[x - l, y], [x + l, y]], DIM, 8); glow(g, Array.from({ length: 12 }, (_, k) => [x + l * k / 11, y]), 8); g.beginPath(); g.arc(x + l, y, 17, 0, 7); g.fillStyle = '#fff'; g.fill(); }
+    if (o.on) for (const [x, y, r] of [[-W * 0.36, H * 0.22, 26], [W * 0.38, H * 0.18, 30], [W * 0.24, H * 0.3, 20]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.lineWidth = 3; g.strokeStyle = ROSE; g.stroke(); }
+    g.restore();
+  }
+
+  // the game's own picture, seen pixel by pixel: `res` its scale, `ss` samples in each
+  const RAW = doc.createElement('canvas');
+  function pixels(g, w, hh, res, ss) {
+    const i = snap('front34'); if (!i) return; const k = w * 0.98 / i.naturalWidth, y0 = hh * 0.98 - i.naturalHeight * k; g.globalAlpha = 0.55; g.drawImage(i, w * 0.01, y0, i.naturalWidth * k, i.naturalHeight * k); g.globalAlpha = 1;
+    const R = Math.min(hh * 0.39, w * 0.31), cx = w * 0.6, cy = hh * 0.42, z = 6 / res, a = Math.ceil(R * 2 / z), sw = 300, px = 905, py = 150, r = RAW.getContext('2d'), J = [[0, 0], [0.5, 0.5], [0.25, 0.75], [0.75, 0.25], [0.12, 0.38], [0.62, 0.88], [0.38, 0.12], [0.88, 0.62]].slice(0, Math.max(1, ss));
+    RAW.width = RAW.height = a; const T = doc.createElement('canvas'); T.width = T.height = a; const t = T.getContext('2d'); t.imageSmoothingEnabled = false;
+    J.forEach((j, n) => { t.globalCompositeOperation = 'copy'; t.drawImage(i, px + j[0] * sw / a, py + j[1] * sw / a, sw, sw, 0, 0, a, a); t.globalCompositeOperation = 'destination-over'; t.fillStyle = '#8b737b'; t.fillRect(0, 0, a, a); r.globalAlpha = 1 / (n + 1); r.drawImage(T, 0, 0); });
+    r.globalAlpha = 1; g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(RAW, cx - R, cy - R, a * z, a * z); g.imageSmoothingEnabled = true; g.restore();
+    const m = [w * 0.01 + (px + sw / 2) * k, y0 + (py + sw / 2) * k], q = sw / 2 * k; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke(); g.lineWidth = 2; g.beginPath(); g.arc(m[0], m[1], q, 0, 7); g.stroke();
+  }
+  function lit(g, w, hh, f) { const i = snap('front34'); if (!i) return; const k = Math.min(w / i.naturalWidth, hh / i.naturalHeight) * 0.96, a = i.naturalWidth * k, b = i.naturalHeight * k; g.filter = f; g.drawImage(i, (w - a) / 2, (hh - b) / 2, a, b); g.filter = 'none'; }
+  function dragged(g, w, hh, amount) { const i = snap('side'); if (!i) return; const a = w * 0.78, b = a * i.naturalHeight / i.naturalWidth, y = hh * 0.52 - b / 2, n = Math.round(amount * 40); for (let k = n; k > 0; k--) { g.globalAlpha = 0.09 * (1 - k / (n + 1)) + 0.012; g.drawImage(i, w * 0.2 - k * w * 0.012, y, a, b); } g.globalAlpha = 1; g.drawImage(i, w * 0.2, y, a, b); melt(g, w, hh, 0.04, 0); }
+  function shadow(g, w, hh, res, soft) {
+    const i = snap('side'); if (!i) return; const a = w * 0.9, b = a * i.naturalHeight / i.naturalWidth, x = w * 0.05, y = hh * 0.6, q = g.createLinearGradient(0, y, 0, hh); q.addColorStop(0, '#8b737b'); q.addColorStop(1, '#3a2a30'); g.fillStyle = q; g.fillRect(0, y - 14, w, hh - y + 14);
+    if (res) { const z = 9 / res, A = Math.ceil(a / z), B = Math.ceil(b * 0.72 / z), r = RAW.getContext('2d'); RAW.width = A; RAW.height = B; r.translate(0, B); r.scale(1, -1); r.drawImage(i, 0, 0, A, B); r.setTransform(1, 0, 0, 1, 0, 0); r.globalCompositeOperation = 'source-in'; r.fillStyle = '#120a0d'; r.fillRect(0, 0, A, B); g.save(); g.transform(1, 0, -0.5, 1, w * 0.14 + y * 0.5, 0); g.filter = `blur(${(soft * 1.5).toFixed(1)}px)`; g.imageSmoothingEnabled = false; g.globalAlpha = 0.85; g.drawImage(RAW, x - w * 0.1, y - 4, A * z, B * z); g.restore(); g.filter = 'none'; }
+    g.drawImage(i, x, y - b * 0.95, a, b); melt(g, w, hh, 0.1, 0.05);
+  }
+  // how far something reaches: posts along a road, lit up to there
+  function reach(g, w, hh, v) {
+    const y0 = hh * 0.92, y1 = hh * 0.3, X = k => mix(w * 0.02, w * 0.74, 1 - Math.pow(1 - k, 2.1)), Yb = k => mix(y0, y1, 1 - Math.pow(1 - k, 2.1)); g.fillStyle = '#1c1216'; g.beginPath(); g.moveTo(w * 0.02, y0); g.lineTo(w * 0.74, y1); g.lineTo(w * 0.78, y1); g.lineTo(w * 1.1, y0); g.fill();
+    for (let k = 17; k >= 0; k--) { const u = k / 18, s = Math.pow(1 - u, 2.1), on = u < v + 1e-6, H = mix(10, hh * 0.44, s); for (const x of [X(u), mix(w * 1.1, w * 0.78, 1 - s)]) path(g, [[x, Yb(u)], [x, Yb(u) - H]], on ? '#fff' : '#4a383f', mix(2, 9, s)); }
+    melt(g, w, hh, 0.05, 0.02);
+  }
+  function many(g, w, hh, v) { const r = noise(5), n = Math.round(v * 220); for (let k = 0; k < 220; k++) { const u = Math.sqrt(r()), x = r() * w, y = mix(hh * 0.3, hh * 0.95, u), l = mix(8, 46, u) * (0.7 + 0.6 * r()); path(g, [[x, y], [x + l * 0.12, y - l]], (k * 97) % 220 < n ? `rgba(255,255,255,${(0.35 + 0.6 * u).toFixed(2)})` : 'rgba(74,56,63,.7)', mix(1.5, 4, u)); } melt(g, w, hh, 0.08, 0.04); }
+  function beats(g, w, hh, n) { const y = hh * 0.5; path(g, [[0, y], [w, y]], '#4a383f', 2); for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; path(g, [[w * u, y - hh * 0.16], [w * u, y + hh * 0.16]], `rgba(255,255,255,${(0.15 + 0.85 * u).toFixed(2)})`, Math.min(7, w / n * 0.4)); } }
+  function hurt(g, w, hh, v) { const A = { off: [], limited: ['fwL', 'fwR', 'nose', 'rw'], full: ['fwL', 'fwR', 'nose', 'rw', 'podL', 'podR', 'floor'] }[v] || []; lying(g, w / 2, hh / 2, Math.min(w * 0.9, hh * 1.35), k => (A.includes(k) ? '#ff5d50' : '#8d7b82'), (k, a, b, c, d) => { g.fillStyle = v === 'full' ? '#ff5d50' : '#4a383f'; g.fillRect(a, b, c, d); }); }
+  function halo(g, w, hh, on) { screenOf(g, w, hh, 'notags'); const W = Math.min(w, hh * 16 / 9), H = W * 9 / 16, x = w / 2, y = hh / 2 - H / 2; g.fillStyle = '#171013'; g.fillRect(x - W / 2 + 2, y + H * 0.42, W - 4, H * 0.56); g.fillStyle = '#2a1d22'; g.beginPath(); g.moveTo(x - W * 0.03, y + H * 0.42); g.lineTo(x + W * 0.03, y + H * 0.42); g.lineTo(x + W * 0.5 - 2, y + H * 0.8); g.lineTo(x - W * 0.5 + 2, y + H * 0.8); g.fill(); g.fillStyle = '#0c0508'; g.beginPath(); g.ellipse(x, y + H * 0.99, W * 0.24, H * 0.24, 0, Math.PI, 0); g.fill(); if (on) { g.strokeStyle = '#8d7b82'; g.lineWidth = H * 0.05; g.beginPath(); g.moveTo(x - W * 0.42, y + H * 0.4); g.quadraticCurveTo(x, y - H * 0.02, x + W * 0.42, y + H * 0.4); g.moveTo(x, y + H * 0.19); g.lineTo(x, y + H * 0.76); g.stroke(); } }
+  // the car's setup: the part a row turns, on the car itself
+  function onCar(g, w, hh, L, txt) { const s = Math.min(w / 6.25, hh / 1.75), k = s / 238, x0 = w / 2 - 55 * k, y = hh * 0.86; path(g, [[0, y], [w, y]], '#4a383f', 2); sideCar(g, x0, y, s); for (const [px, py, r] of L) { const x = x0 + (px - 675) * k, Y = y + (py - 285) * k; g.beginPath(); g.arc(x, Y, r * k, 0, 7); g.lineWidth = 7; g.strokeStyle = '#0c0508'; g.stroke(); g.lineWidth = 3.5; g.strokeStyle = '#fff'; g.stroke(); } }
+  function oneTyre(g, w, hh, n) { lying(g, w / 2, hh / 2, Math.min(w * 0.7, hh * 1.4), '#75646a', (k, a, b, c, d) => { g.fillStyle = k === n ? '#fff' : '#4a383f'; g.fillRect(a, b, c, d); if (k === n) { g.lineWidth = 2; g.strokeStyle = ROSE; g.strokeRect(a - 3, b - 3, c + 6, d + 6); } }); }
+
+  const RS = () => F1.Game.raceDefaults, ST = () => F1.Game.settings, FWH = [1080, 205, 92], RWH = [270, 205, 92];
+  const DEFH = R => (R.grid === 'pole' ? 1 : R.grid === 'back' ? R.field : R.grid === 'random' ? 0 : Math.min(R.grid, R.field));
+  const offs = (cam, k) => (g, w, hh, v) => (k === 2 ? sideways(g, w, hh, cam, v) : camera(g, w, hh, cam, 1, k ? [0, v] : [v, 0]));
+  const span = max => (g, w, hh, v) => reach(g, w, hh, v ? Math.sqrt(clamp(v / max, 0, 1)) : 1), share = max => (g, w, hh, v) => many(g, w, hh, clamp(v / max, 0, 1));
+  const SKY = (g, w, hh) => sky(g, w, hh, RS(), +RS().todRate || 0), GRID = (g, w, hh) => gridFig(g, w, hh, RS().field, DEFH(RS()));
+  const AA = (g, w, hh) => { const x = ST().gfx; pixels(g, w, hh, 1, x.taa ? 8 : Math.max(x.msaa || 1, x.fxaa ? 2 : 1)); }, SHD = { off: 0, low: 0.6, medium: 1, high: 1.8, ultra: 3.4 };
+  const aid = zone => (g, w, hh, v) => corner(g, w, hh, { zone, v: v === true ? 0.7 : v === false ? 0 : v / 10 }), help2 = zone => (g, w, hh, v) => corner(g, w, hh, { zone, v: v / 2 });
+  const audio = on => (g, w, hh) => { const s = ST(), m = s.master == null ? 1 : s.master; waves(g, w, hh, [m, (s.sfx == null ? 1 : s.sfx) * m, (s.music == null ? 1 : s.music) * m], on); };
+  const FIGS = {
+    'Time of day': SKY, 'Time passes': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' }), 0), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' }), 0),
+    'Grid position': GRID, 'Field size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
+    ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering assist': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
+    'Master volume': audio(-1), 'Effects volume': audio(1), 'Music volume': audio(2), 'Engine sound': (g, w, hh, v) => waves(g, w, hh, [1], 0, v === 'recorded'),
+    Camera: (g, w, hh, v) => camera(g, w, hh, v, ST().zoom || 1), 'Camera zoom': (g, w, hh, v) => camera(g, w, hh, ST().camera || 'chase', v), 'T-cam forward / back': offs('tcam', 0), 'T-cam up / down': offs('tcam', 1), 'T-cam left / right': offs('tcam', 2), 'Cockpit camera forward / back': offs('cockpit', 0), 'Cockpit camera up / down': offs('cockpit', 1), 'Cockpit camera left / right': offs('cockpit', 2),
+    'Road feel': (g, w, hh, v) => tremble(g, w, hh, v / 1.5), 'Helmet vibration': (g, w, hh, v) => tremble(g, w, hh, v / 2.5), 'Cockpit head motion': (g, w, hh, v) => tremble(g, w, hh, v ? 0.5 : 0), 'Camera shake': (g, w, hh, v) => tremble(g, w, hh, v ? 1 : 0, true), Halo: (g, w, hh, v) => halo(g, w, hh, v === 'on'),
+    'Speed units': (g, w, hh, v) => dialFig(g, w, hh, v === 'mph'), 'Timing tower gaps': (g, w, hh, v) => order(g, w, hh, v !== 'interval'), 'Name tags': (g, w, hh, v) => screenOf(g, w, hh, v ? 'tags' : 'notags'), 'HUD size': (g, w, hh, v) => screenOf(g, w, hh, 'size', v), Spotter: (g, w, hh, v) => screenOf(g, w, hh, v ? 'spot' : ''), 'Race coach': (g, w, hh, v) => screenOf(g, w, hh, v ? 'hint' : ''),
+    'Mobile mode': (g, w, hh, v) => phone(g, w, hh, { on: v !== 'off' }), 'Touch steering': (g, w, hh, v) => phone(g, w, hh, v === 'tilt' ? { tilt: ST().tiltSens || 1 } : { pad: ST().tSens || 1 }), 'Pad sensitivity': (g, w, hh, v) => phone(g, w, hh, { pad: v }), 'Tilt sensitivity': (g, w, hh, v) => phone(g, w, hh, { tilt: v }),
+    Sensitivity: (g, w, hh, v) => curve(g, w, hh, x => Math.pow(clamp(x * v, 0, 1), { linear: 1, progressive: 1.6, aggressive: 2.3 }[ST().mCurve] || 1), ST().mDead), Deadzone: (g, w, hh, v) => curve(g, w, hh, x => Math.pow(x, { linear: 1, progressive: 1.6, aggressive: 2.3 }[ST().mCurve] || 1), v), 'Steering curve': (g, w, hh, v) => curve(g, w, hh, x => Math.pow(x, { linear: 1, progressive: 1.6, aggressive: 2.3 }[v] || 1), ST().mDead),
+    'Self-centring': (g, w, hh, v) => answer(g, w, hh, t => (t < 0.2 ? 1 : Math.exp(-(t - 0.2) * v * 2)), t => (t < 0.2 ? 1 : 0), 'Steering'), Smoothing: (g, w, hh, v) => answer(g, w, hh, t => (t < 0.15 ? 0 : 1 - Math.exp(-(t - 0.15) / Math.max(0.002, v))), t => (t < 0.15 ? 0 : 1), 'Steering'),
+    'Brake key': (g, w, hh, v) => answer(g, w, hh, t => (t < 0.1 || t > 0.9 ? 0 : v === 'full' ? 1 : 1 - (t - 0.1) * 0.75), t => (t < 0.1 || t > 0.9 ? 0 : 1), 'Brake'), 'Key steering speed': (g, w, hh, v) => answer(g, w, hh, t => (t < 0.1 ? 0 : 1 - Math.exp(-(t - 0.1) * 5 * v)), t => (t < 0.1 ? 0 : 1), 'Steering'),
+    'Stick sensitivity': (g, w, hh, v) => curve(g, w, hh, x => Math.pow(x, ST().padCurve || 1) * v, ST().padDead == null ? 0.08 : ST().padDead), 'Stick deadzone': (g, w, hh, v) => curve(g, w, hh, x => Math.pow(x, ST().padCurve || 1), v), 'Stick curve': (g, w, hh, v) => curve(g, w, hh, x => Math.pow(x, v), ST().padDead == null ? 0.08 : ST().padDead), 'Stick smoothing': (g, w, hh, v) => answer(g, w, hh, t => (t < 0.15 ? 0 : 1 - Math.exp(-(t - 0.15) / Math.max(0.002, v * 0.05))), t => (t < 0.15 ? 0 : 1), 'Steering'),
+    'Render scale': (g, w, hh, v) => pixels(g, w, hh, v, 4), 'Anti-aliasing': AA, 'Temporal anti-aliasing': AA, FXAA: AA, 'Frame rate target': (g, w, hh, v) => beats(g, w, hh, v), 'Frame rate limit': (g, w, hh, v) => beats(g, w, hh, v || 120), Exposure: (g, w, hh, v) => lit(g, w, hh, `brightness(${Math.pow(2, v * 0.8).toFixed(3)})`), 'AgX contrast': (g, w, hh, v) => lit(g, w, hh, `contrast(${1 + v})`),
+    Shadows: (g, w, hh, v) => shadow(g, w, hh, SHD[v], 1), 'Shadow resolution': (g, w, hh, v) => shadow(g, w, hh, v * 1.2, 0.4), 'Shadow softness': (g, w, hh, v) => shadow(g, w, hh, 3, v * 2.2), 'Motion blur': (g, w, hh, v) => dragged(g, w, hh, v ? 0.5 : 0), 'Motion blur amount': (g, w, hh, v) => dragged(g, w, hh, v / 360),
+    'Shadow distance': span(2), 'View distance': span(14000), 'Tree draw distance': span(2000), 'Grass draw distance': span(220), 'Grass detail distance': span(22), 'Full detail up to': span(100), 'Simple model beyond': span(1000), 'Car draw distance': span(600), 'Half rate beyond': span(400),
+    'Tree density': share(1), 'Grass density': share(1), 'Rain density': share(1), 'Smoke and sparks': share(1500), 'Skid marks': share(9000), 'Crash debris': share(80), Scenery: (g, w, hh, v) => many(g, w, hh, { full: 1, reduced: 0.55, sparse: 0.25, minimal: 0.08 }[v] || 0),
+    'Front wing aero': (g, w, hh) => onCar(g, w, hh, [[1262, 205, 88]]), 'Rear wing aero': (g, w, hh) => onCar(g, w, hh, [[193, 118, 100]]), 'Front brake bias': (g, w, hh) => onCar(g, w, hh, [FWH, RWH]), 'Brake pressure': (g, w, hh) => onCar(g, w, hh, [FWH, RWH]),
+  };
+  for (const [n, k] of [['Front left tyre pressure', 0], ['Front right tyre pressure', 1], ['Rear left tyre pressure', 2], ['Rear right tyre pressure', 3]]) FIGS[n] = (g, w, hh) => oneTyre(g, w, hh, k);
+  for (const n of ['Front camber', 'Front toe-out', 'Front suspension', 'Front anti-roll bar']) FIGS[n] = (g, w, hh) => onCar(g, w, hh, [FWH]);
+  for (const n of ['Rear camber', 'Rear toe-in', 'Rear suspension', 'Rear anti-roll bar', 'Differential on throttle', 'Differential off throttle']) FIGS[n] = (g, w, hh) => onCar(g, w, hh, [RWH]);
+  FIGS['Front ride height'] = (g, w, hh) => onCar(g, w, hh, [[1190, 262, 62]]); FIGS['Rear ride height'] = (g, w, hh) => onCar(g, w, hh, [[400, 262, 62]]);
+
+  // on the row of groups: the drawing that stands for the group
+  function lead(scr) { const L = scr.items.map(i => i.el._opt).filter(d => d && FIGS[d.label]); return L.find(d => d.label === 'Steering curve') || L[0]; }
+  // the drawing's place on a page: show(d) with the row's own data (parts.opt), or null
+  function figure(scr, host) {
+    const cv = h('canvas', 'fig'); host.appendChild(cv); let cur = null, due = 0;
+    const draw = () => { due = 0; const f = cur && FIGS[cur.label]; if (!f || !cv.isConnected) return; const c = sharp(cv); if (c) { c.g.lineCap = 'butt'; try { f(c.g, c.w, c.h, cur.value()); } catch (x) { console.error('streak figure', cur.label, x); } } };
+    cv._draw = draw; if (eyes) eyes.observe(cv);
+    const soon = () => { if (!due) due = raf(draw); };
+    for (const o of qa(scr.el, '.opts')) new MutationObserver(soon).observe(o, { childList: true, characterData: true, subtree: true });
+    return d => { cur = d; again = draw; const on = !!(d && FIGS[d.label]); scr.el.classList.toggle('shown', on); if (on) soon(); return on; };
+  }
+  // A list longer than its place ends on a full row: what does not fit entirely is not there yet, and a line under it
+  // says how many more there are.
+  function ends(scr, list) {
+    if (typeof IntersectionObserver === 'undefined' || doc.body.classList.contains('compact')) return;
+    const m = h('div', 'more', `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
+    const io = new IntersectionObserver(E => {
+      if (!list.isConnected) { io.disconnect(); return; }
+      for (const e of E) { const cut = e.intersectionRatio < 0.97; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
+      for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
+      let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
+      u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
+    }, { root: list, threshold: [0, 0.5, 0.97, 1] });
+    for (const x of list.children) io.observe(x);
+  }
+
   Object.assign(screens, {
     setup(scr) {
-      const btn = q(scr.el, '.btn.go');
+      const btn = q(scr.el, '.btn.go'), side = q(scr.el, '.weekend'), info = q(side, '.wk-info');
       if (btn) btn.classList.add('start');
+      // (while a row is set its meaning stands where the summary is; at START RACE the summary is back)
+      if (info) info.after(q(scr.el, '.help')); scr.fig = figure(scr, side); ends(scr, q(scr.el, '.opts'));
     },
-    carsetup(scr) { q(scr.el, '.help').remove(); },
+    carsetup(scr) { q(scr.el, '.help').remove(); scr.fig = figure(scr, q(scr.el, '.weekend')); ends(scr, q(scr.el, '.opts')); },
     settings(scr, c) {
-      const T = scr.sections, bar = q(scr.el, '.tabrow'), TI = { audio: 'o-snd', display: 'o-dsp', aids: 'o-aid', controls: 'controls', graphics: 'o-gfx' };
+      const T = scr.sections, bar = q(scr.el, '.tabrow');
       const s = h('div', 'sects', T.names.map((n, k) => `<span class="${k === T.at ? 'on' : ''}">${calm(n)}</span>`).join(''));
       Array.from(s.children).forEach((x, k) => x.addEventListener('click', ev => { ev.stopPropagation(); if (k !== T.at) T.set(k); }));
-      bar.appendChild(s); emblem(scr, TI[T.ids[T.at]]);
+      bar.appendChild(s);
       const wrap = q(scr.el, '.menu-wrap'); wrap.insertBefore(bar, q(wrap, '.opts'));
-      foldButtons(scr);
+      foldButtons(scr); scr.fig = figure(scr, scr.el); ends(scr, q(wrap, '.opts'));
     },
     gfxadv(scr) {
       const [a, b] = qa(scr.el, '.two .opts'), pre = a.firstElementChild, P = q(pre, '.adv-pre');
       while (b.firstChild) a.appendChild(b.firstChild); b.remove();
       const h1 = q(scr.el, '.h1'); pre.className = 'preset'; h1.appendChild(pre); pre.firstChild.textContent = 'Preset '; if (P) P.textContent = calm(P.textContent);
-      emblem(scr, 'o-gfx'); foldButtons(scr);
+      foldButtons(scr); scr.fig = figure(scr, scr.el); ends(scr, a);
     },
     controls(scr, c) {
       const g = q(scr.el, '.ctl-grid'), L = qa(g, '.crumbs');
@@ -435,12 +668,11 @@
       for (const x of L) { x.className = 'ch'; x.textContent = calm(x.textContent); }
       foldButtons(scr);
     },
-    keys(scr) { emblem(scr, 'keys'); foldButtons(scr); },
+    keys(scr) { foldButtons(scr); ends(scr, q(scr.el, '.opts')); },
     wheel(scr) {
       for (const x of qa(scr.el, '.wh-l')) x.textContent = calm(x.textContent);
-      const n = q(scr.el, '.wh-dev.none .wh-name'); if (n) { n.textContent = calm(n.textContent); emblem(scr, 'o-aid'); }
+      const n = q(scr.el, '.wh-dev.none .wh-name'); if (n) n.textContent = calm(n.textContent);
     },
-    wheelmap(scr) { emblem(scr, 'o-aid'); },
     wheelcal(scr) { for (const x of qa(scr.el, '.wc-steps span')) x.textContent = calm(x.textContent); },
     profile(scr) {
       scr.el.classList.add('sheet'); foldButtons(scr);
@@ -676,7 +908,6 @@
     id: 'streak', name: 'Streak', screens, parts,
     mount() {
       U = F1.U; D = F1.Data;
-      picture('trails.webp');
       whip = h('div'); whip.id = 'sk-whip'; const s = doc.getElementById('screens'); s.parentNode.insertBefore(whip, s);
     },
     unmount() { if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
@@ -685,7 +916,7 @@
       unmount() { room = hot = null; },
       screen(name) { if (name !== seen) { if (seen != null) drag(); seen = name; } },
     },
-    showroom: name => VIEW[name] || null,
+showroom: () => null, // (the car is a photograph: see carPic)
     draw: {
       trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: 'rgba(255,255,255,.6)', start: '#fff', num: '#cbbec2', font: '600 13px "Streak Sans", sans-serif' },
       thumb: { line: '#fff', start: '#ff2d4a' },
