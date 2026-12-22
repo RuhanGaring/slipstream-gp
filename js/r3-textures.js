@@ -52,7 +52,6 @@
   T.wear = () => get('wear', () => {
     const w = 2048, h = 64, c = cv(w, h), g = c.getContext('2d'), r = U.rng(29);
     const img = g.createImageData(w, h), d = img.data;
-    const n1 = new Float32Array(w * h);
     // value noise wrapped in u, a few octaves
     const grid = (gx, gy) => { const a = new Float32Array(gx * gy); for (let k = 0; k < a.length; k++) a[k] = r(); return (x, y) => {
       const fx = x * gx, fy = y * (gy - 1), i0 = Math.floor(fx), j0 = Math.min(gy - 2, Math.floor(fy)), tx = fx - i0, ty = fy - j0, i1 = (i0 + 1) % gx;

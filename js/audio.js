@@ -516,7 +516,7 @@
       return;
     }
     const mode = cam && cam.mode || 'chase', onboard = mode === 'cockpit' || mode === 'helmet' || mode === 'tcam';
-    const v = p.speed || 0, kmh = v * 3.6;
+    const v = p.speed || 0;
     const thr0 = p.throttleOut != null ? p.throttleOut : p.ctl.throttle;
     const dm = p.dm, dead = dm && dm.failed === 'ENGINE';
     if (dead && !R.failed) { R.failed = true; engineBlow(); }

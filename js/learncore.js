@@ -427,7 +427,6 @@
       return o;
     };
     let C = new Float64Array(n).fill(1), B = new Float64Array(n).fill(1), dC = 0.016, dB = 0.05;
-    let seq = 0;
     const run = (cs, bs, w, trace) => pool.call(w, { cmd: 'cLap', g: Array.from(mix(base0, cs)), gB: Array.from(mix(baseB0, cs)), segEnd, trace });
     const baseLap = () => run(C, B, 0, true);
     let cur = await baseLap();

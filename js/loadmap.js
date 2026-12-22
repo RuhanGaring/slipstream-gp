@@ -60,7 +60,7 @@
     return P;
   }
 
-  function start(canvas, tr, opts = {}) {
+  function start(canvas, tr) {
     if (!canvas || !tr) return () => {};
     if (canvas._lm) canvas._lm();
     const P = prepare(tr), N = P.N, M = P.M, ctx = canvas.getContext('2d');

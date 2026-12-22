@@ -1529,7 +1529,6 @@
   // a pavement's width back from it, frontages 12 to 30 m, most four to twelve storeys, the odd
   // tower; a second row behind where the block is deep enough. None stands on a slope too steep
   // for its plinth, in the sea, in the square or within reach of the circuit or its pit lane.
-  function quadArea(q) { let a = 0; for (let k = 0; k < q.length; k++) { const p = q[k], o = q[(k + 1) % q.length]; a += p[0] * o[1] - o[0] * p[1]; } return Math.abs(a) / 2; }
   function distToTrack(tr, x, y, R) {
     let best = R;
     tr.hash.near(x, y, R, i => { const d = Math.hypot(x - tr.x[i], y - tr.y[i]); if (d < best) best = d; });
@@ -1996,14 +1995,6 @@
       hairpins: corners.filter(a => a >= 140).length, longest, long, sweep: sweep / n, bendy: bendy / n,
       grid: stLen ? gbest / stLen : 0, aspect: Math.sqrt(l1 / Math.max(1e-9, l2)),
     };
-  }
-
-  // what of the lap's layout falls outside the city envelope (LAYOUT), or '' when nothing does
-  function layoutMiss(tr, info) {
-    const ls = layoutStats(Array.from(tr.x), Array.from(tr.y)), E = LAYOUT.city, lo = [];
-    if (info) info.layout = ls;
-    for (const k of ['cpk', 'square', 'hairpins', 'sweep', 'bendy', 'grid', 'aspect']) if (ls[k] < E[k][0] || ls[k] > E[k][1]) lo.push(k + ' ' + (+ls[k].toFixed(2)));
-    return lo.join(', ');
   }
 
   // ---------- realism ----------

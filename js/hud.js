@@ -30,6 +30,10 @@
     const flag = document.createElement('div'); flag.id = 'h-flag'; hud.appendChild(flag); H.flagEl = flag;
     H.spotL = $('spot-l'); H.spotR = $('spot-r');
     const pit = document.createElement('div'); pit.id = 'h-pit'; pit.innerHTML = '<b>PIT WINDOW OPEN</b><span></span>'; hud.appendChild(pit); H.pitEl = pit;
+    drawBody(11500);
+  }
+  // the dial's still part; its red starts where the car's gearbox changes up (F7 and the earlier physics move it)
+  function drawBody(red) {
     const d = Math.min(2, G.devicePixelRatio || 1), body = document.createElement('canvas'), g = body.getContext('2d');
     body.width = A.w * d; body.height = A.h * d; g.scale(d, d);
     const { lx, rx, cy, r, a0, a1 } = A;
@@ -37,17 +41,19 @@
     g.beginPath(); g.arc(lx, cy, 60, 0, 7); g.arc(rx, cy, 60, 0, 7); g.fill();
     g.beginPath(); g.roundRect(lx, 14, rx - lx, 112, 22); g.fill();
     for (const x of [lx, rx]) { g.lineWidth = 5; g.strokeStyle = '#3a3b40'; g.beginPath(); g.arc(x, cy, r, a0, a1); g.stroke(); }
-    g.strokeStyle = '#a32a24'; g.beginPath(); g.arc(rx, cy, r, a0 + (a1 - a0) * 11500 / A.max, a1); g.stroke();
-    H.body = body;
+    g.strokeStyle = '#a32a24'; g.beginPath(); g.arc(rx, cy, r, a0 + (a1 - a0) * red / A.max, a1); g.stroke();
+    H.body = body; H.red = red;
   }
   function drawArc(p, lit, hi, overtake) {
     const g = H.ag, { w, h, lx, rx, cy, r, a0, a1, max } = A, rpm = Math.min(max, p.rpm || 0), s = a1 - a0;
+    const red = Math.min(max, p.spec && p.spec.rpmShift || 11500);
+    if (red !== H.red) drawBody(red);
     g.clearRect(0, 0, w, h);
     g.globalAlpha = 0.86; g.drawImage(H.body, 0, 0, w, h); g.globalAlpha = 1;
     g.lineCap = 'butt'; g.lineWidth = 5;
     const soc = p.soc == null ? 0 : p.soc;
     if (soc > 0.005) { g.strokeStyle = overtake ? '#35e6ff' : p.deploy > 0.05 ? '#2f9dff' : p.harvest ? '#2bd66b' : '#ffd400'; g.beginPath(); g.arc(lx, cy, r, a0, a0 + s * soc); g.stroke(); }
-    g.strokeStyle = rpm > hi ? '#3d8bff' : rpm > 11500 ? '#ff3b30' : '#fff';
+    g.strokeStyle = rpm > hi ? '#3d8bff' : rpm > red ? '#ff3b30' : '#fff';
     g.beginPath(); g.arc(rx, cy, r, a0, a0 + s * rpm / max); g.stroke();
     // rev lights over the gear
     const shift = rpm > hi && p.gear > 0 && p.gear < 8 && Math.floor(performance.now() / 70) % 2 === 0;

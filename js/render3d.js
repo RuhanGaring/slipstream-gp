@@ -1202,7 +1202,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     applyScale();
-    if (W > 1) resize(W, H, DPR);
+    if (W > 1) resize(W, H, rawDpr); // (the screen's own density: the capped one kept Low's resolution after going back to High)
   }
 
   // Scenery detail. Trees thin out by drawing only the first share of each tile's instances
@@ -1251,7 +1251,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     if (root.userData.treeLod) for (const e of root.userData.treeLod) e.isNear = null; // (treeLod sets them again)
     // the forests on the ranges (forestG): their share by the preset (GFX.forest overrides), out to the view
-    if (F1.R3Forest && root.userData.forest) { const pr = GFX.rock ? 'rock' : GFX.potato ? 'potato' : GFX.lite ? 'low' : !GFX.ssao ? 'medium' : 'high', FF = { rock: 0, potato: 2500, low: 3500, medium: 4500, high: 7000 };
+    if (F1.R3Forest && root.userData.forest) { const pr = GFX.rock ? 'rock' : GFX.potato ? 'potato' : GFX.lite ? 'low' : GFX.preset === 'medium' || (!GFX.ssao && !['high', 'ultra', 'low'].includes(GFX.preset)) ? 'medium' : 'high', FF = { rock: 0, potato: 2500, low: 3500, medium: 4500, high: 7000 };
       F1.R3Forest.setQuality(root, GFX.forest != null ? GFX.forest : F1.R3Forest.SHARE[pr], Math.min(root.userData.forest.ext, FF[pr], (camera ? camera.far : 14000) * 0.9)); }
     if (root.userData.backdropMesh) root.userData.backdropMesh.visible = GFX.backdrop !== false && camera.far > root.userData.backdrop.R + 200;
   }
@@ -1311,7 +1311,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
   // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
   const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
-  const SUN_K = RIG.sunK, FILL_K = RIG.fill;
   // the sky photo as light and reflection, scaled so its sky and the haze's share put the table's clear sky on level ground
   function buildProbe(H) {
     state.sunEl = Math.asin(U.clamp(state.sunDir.y, -1, 1)) * 180 / Math.PI;
@@ -2608,12 +2607,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The photo sky as the backdrop: hazed and its sun side held back on a clear day, as shot under cloud. Chosen again
   // whenever the weather crosses over (render calls it): chosen once when the photo decoded, the loading scene's
   // weather decided it, and a clear race often kept the raw photo (found 2026-12-21: no veil at Varenna, clear, 13:00).
+  // (what the key last put together was made of: render asks every frame, and the same values make the same key)
+  const _skyBgIn = { key: null, m: '', hz: 0, kn: 0, mx: 0, uuid: '' };
   function skyBg() {
     const tex = state.sky, L = state.look || {};
     if (!tex || !state.skyReady || !state.hdr) return;
     const skyHz = L.skyHaze != null ? L.skyHaze : SV('skyHaze', 0.25); // (F7 Light: the sky's haze veil; a look's skyHaze overrides, 0 the photo as it is)
     const city = !!(state.tr && state.tr.gen2 && state.tr.gen2.city), clear = skyHz > 0 && (state.ambOc || 0) < 0.5;
-    const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
+    const m = city ? 'c' : clear ? 'h' : 'r', hz = m === 'h' ? skyHz : 0, kn = m === 'h' ? SV('skyHiKnee', 1.2) : 0, mx = m === 'h' ? SV('skyHiMax', 2.2) : 0, K = _skyBgIn;
+    if (K.key !== null && state.skyBgKey === K.key && scene.background && K.m === m && K.hz === hz && K.kn === kn && K.mx === mx && K.uuid === tex.uuid) return;
+    const key = (m === 'c' ? 'c' : m === 'h' ? 'h' + hz + '|' + kn + '|' + mx : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
+    K.key = key; K.m = m; K.hz = hz; K.kn = kn; K.mx = mx; K.uuid = tex.uuid;
     if (state.skyBgKey === key && scene.background) return;
     state.skyBgKey = key;
     scene.background = city ? paleSky(tex) : clear ? hazeSky(tex, skyHz) : greySky(tex);
@@ -2932,7 +2936,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    if (!built) built = yield* buildTrackG(tr, W2);
+    // (built on Low, without its crowds and people: built again once the graphics are turned up, not taken as it is)
+    if (built && built.lite && !GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
     if (state.root) scene.remove(state.root);
@@ -2944,11 +2950,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the circuit's traced sky shade on the road, made once per built circuit (not on the
     // phone presets, which have no post-processing and little time to spare while loading)
     yield 'setTrack bake';
-    if (built.roadSky === undefined) built.roadSky = F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false ? (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) : null;
+    if (!built.roadSky && F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
-      const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uTunLamp.value = 0; S3.uGSatTrk.value = grassSatOf(tr);
+      const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uGSatTrk.value = grassSatOf(tr);
       // (cast ridges on a circuit's kerbs; a town's kerbs are flat painted aprons and dressed stone)
       S3.uKerbBlk.value = city ? 1.5 : kerbPal(tr).blk; S3.uKerbRidge.value = city || tr.def.style === 'street' || tr.def.style2 === 'city' ? 0 : 1; }
     state.envMats = null; state.tunK = 0; state.tunApplied = 0; state.tunLoc = null; state.carLampE = 0; state.carRoofE = 0;
@@ -6099,15 +6105,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const g = c.getContext('2d');
     g.fillStyle = '#c8202a'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.fillStyle = '#f4f4f0'; g.fillRect(16, 52, 96, 24);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
-  function closedTex() {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 192;
-    const g = c.getContext('2d');
-    g.fillStyle = '#f0efe9'; g.fillRect(0, 0, 512, 192);
-    g.fillStyle = '#c8342c'; for (let i = -1; i < 14; i++) { g.beginPath(); g.moveTo(i * 44, 44); g.lineTo(i * 44 + 22, 44); g.lineTo(i * 44 + 44, 0); g.lineTo(i * 44 + 22, 0); g.fill(); g.beginPath(); g.moveTo(i * 44, 192); g.lineTo(i * 44 + 22, 192); g.lineTo(i * 44 + 44, 148); g.lineTo(i * 44 + 22, 148); g.fill(); }
-    g.fillStyle = '#1b1d20'; g.font = 'bold 66px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ROAD CLOSED', 256, 98);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
   }
 
@@ -11228,6 +11225,7 @@ void main() {
     if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
     scene.remove(o); for (const q of o.userData.velParts) velScene.remove(q); live.delete(car); freeCar(o);
   }
+  let carsHeld = false; // (a paused frame: the wheels stand still with the cars, as their blur already did)
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
@@ -11287,7 +11285,7 @@ void main() {
       for (let k = 0, WS = bu.wheels; k < WS.length; k++) {
         const w = WS[k], pw = PW && PW[k], wd = w.userData;
         // each wheel turns at its own speed: lockups stop it, wheelspin races it
-        wd.ang = (wd.ang || 0) + (pw && pw.omega != null ? pw.omega : (c.u != null ? c.u : c.speed || 0) / 0.36) * dt;
+        wd.ang = (wd.ang || 0) + (pw && pw.omega != null ? pw.omega : (c.u != null ? c.u : c.speed || 0) / 0.36) * (carsHeld ? 0 : dt);
         wd.spin.rotation.z = -wd.ang;
         if (wd.front) w.rotation.y = -(c.steer || 0);
         // suspension travel
@@ -11353,7 +11351,7 @@ void main() {
           if (bu.nose && num !== ud.noseOn) { ud.noseOn = num; layerOn(bu.nose, num); }
         }
         // car draw distance (potato 350 m, rock 250 m): further cars are a few pixels; skip them
-        body.visible = !(GFX.carDraw > 0) || d2 < GFX.carDraw * GFX.carDraw || c === o.focus;
+        body.visible = !(GFX.carDraw > 0) || d2 < GFX.carDraw * GFX.carDraw || c === focusCar;
         if (body.userData.cockpit) body.userData.cockpit.buzzK = c === buzzCar ? 2.2 : 1; // (seen from the T-cam pod's distance the buzz needs more swing to read)
         RC.updateCockpit(body, G.__ckSteer != null ? G.__ckSteer : c.ctl && c.ctl.wheelDeg != null ? c.ctl.wheelDeg * 0.36 / 180 : c.steer, hide || c === buzzCar ? c : null); // debug: G.__ckSteer pins the wheel; a real wheel turns it by its own angle
         RC.updateHead(body, c, dt);
@@ -11423,7 +11421,7 @@ void main() {
     return p;
   }
   function initFx() {
-    fx.smoke = pointsLayer(1000, false); fx.sparks = pointsLayer(600, true);
+    fx.smoke = pointsLayer(1500, false); fx.sparks = pointsLayer(600, true);
     scene.add(fx.smoke, fx.sparks);
     const n = 9000;
     const g = new THREE.BufferGeometry();
@@ -11436,9 +11434,6 @@ void main() {
     fx.skid.frustumCulled = false; fx.skid.renderOrder = 2;
     scene.add(fx.skid);
     fx.skidHead = 0; fx.skidN = 0;
-    fx.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 0.6), new THREE.MeshStandardMaterial({ color: '#1b1c20', roughness: 0.5 }), 200);
-    fx.debris.count = 0; fx.debris.frustumCulled = false; fx.debris.castShadow = true;
-    fx.debris.visible = false; // (not drawn, see the fx update)
     // assist ribbon + markers
     const an = 140;
     const ag = new THREE.BufferGeometry();
@@ -11474,6 +11469,7 @@ void main() {
   const airSunF = () => U.clamp((state.airSun || 0) / Math.max(1e-6, state.airE || state.lightE || 1), 0, 1);
   const airLight = () => { const E = state.airE || state.lightE || 1, F = Math.min(E, state.floodE || 0); return E - F * (1 - FLOOD_SIDE); };
   const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
+  const _dbSize = new THREE.Vector2(); // (scratch: the drawing buffer's size with the post stack off, read each frame)
   function updateFx(F, dt) {
     if (!F) return;
     if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 2.2), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
@@ -11483,7 +11479,7 @@ void main() {
     let ns = 0, nk = 0;
     for (const p of F.parts) {
       const f = Math.min(1, p.t / p.life); // (a particle can outlive its life by a step before it is removed)
-      if (p.kind === 0 && ns < 1000) {
+      if (p.kind === 0 && ns < 1500) {
         const r = U.lerp(p.r0, p.r1, Math.sqrt(f));
         sm.position.setXYZ(ns, p.x, (p.z || 0) + 0.25 + r * 0.45 + f * (p.up || 1.4), p.y);
         // grass and gravel dust is fine, low and brownish; tyre smoke is denser and grey. Spray (p.up
@@ -11504,7 +11500,7 @@ void main() {
     fx.smokeN = ns; fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
     if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = true; }
     if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = true; }
-    const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(new THREE.Vector2()).y) * camera.projectionMatrix.elements[5] / 2;
+    const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(_dbSize).y) * camera.projectionMatrix.elements[5] / 2;
     fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
 
     // skid marks: append what the game added since last frame
@@ -11538,20 +11534,18 @@ void main() {
     fx.skidHead = F.skidHead; fx.skidN = F.skidN;
 
     // (the flat dark box pieces once drawn for the sim's crash debris were removed, owner 2026-12-03: a
-    // crash shows only the car's own broken parts)
-    fx.debris.count = 0;
+    // crash shows only the car's own broken parts; the game's own list of them is the 2D view's alone)
     void dt;
   }
 
   const DIRT_RGB = [158, 146, 118];
-  let debrisTmp = null;
 
   // racing line ribbon and reference markers ahead of the player
   const ACOL = {
     red: [1, 0.23, 0.19, 0.85], amber: [1, 0.77, 0, 0.75], green: [0.25, 0.86, 0.47, 0.55],
   };
   // (scratch, not a new array per point each frame)
-  const NO_COL = [0, 0, 0, 0], _ap = [0, 0];
+  const NO_COL = [0, 0, 0, 0];
   function updateAssist(a) {
     const show = a && a.mode !== 'off' && a.car;
     fx.assist.visible = !!show;
@@ -11608,6 +11602,7 @@ void main() {
 
   // ---------- cameras ----------
   const C = { yaw: 0, mode: '', look: V(0, 0, 0), tv: null, fov: 60, last: null };
+  const _camA = new THREE.Vector3(), _camB = new THREE.Vector3(); // (scratch for the TV, heli and blimp cameras: no new vector each frame)
   // (free, top, map, heli, blimp, orbit, nose and side are the replay and spectator cameras)
   const MODES = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'tv', 'orbit', 'free', 'top', 'map', 'heli', 'blimp', 'nose', 'side'];
   const CAM_LAG = 0.06; // seconds the camera's road nod runs behind the car
@@ -11652,7 +11647,7 @@ void main() {
     const tx = car.x + Math.cos(car.h) * car.speed * 0.12, tz = car.y + Math.sin(car.h) * car.speed * 0.12;
     const ty0 = carY(car) + 0.7;
     if (snap) C.look.set(tx, ty0, tz);
-    else C.look.lerp(V(tx, ty0, tz), Math.min(1, dt * 6));
+    else C.look.lerp(_camA.set(tx, ty0, tz), Math.min(1, dt * 6));
     camera.lookAt(C.look);
     const dist = camera.position.distanceTo(C.look);
     setFov(U.clamp(2 * Math.atan(9 / dist) * 180 / Math.PI, 3.5, 55), dt, snap);
@@ -11804,9 +11799,9 @@ void main() {
       const dist = (mode === 'heli' ? 42 : 150) / k, ht = (mode === 'heli' ? 24 : 170) / k;
       if (snap) C.yaw = car.h; else C.yaw += U.wrapAngle(car.h - C.yaw) * (1 - Math.exp(-(mode === 'heli' ? 1.6 : 0.4) * dt));
       const cx = Math.cos(C.yaw), cz = Math.sin(C.yaw);
-      const want = V(car.x - cx * dist, g0 + ht, car.y - cz * dist);
+      const want = _camA.set(car.x - cx * dist, g0 + ht, car.y - cz * dist);
       if (snap) camera.position.copy(want); else camera.position.lerp(want, Math.min(1, dt * 2.5));
-      const tl = V(car.x + Math.cos(car.h) * car.speed * 0.3, g0, car.y + Math.sin(car.h) * car.speed * 0.3);
+      const tl = _camB.set(car.x + Math.cos(car.h) * car.speed * 0.3, g0, car.y + Math.sin(car.h) * car.speed * 0.3);
       if (snap) C.look.copy(tl); else C.look.lerp(tl, Math.min(1, dt * 4));
       camera.lookAt(C.look);
       setFov(mode === 'heli' ? 38 : 30, dt, snap);
@@ -12034,7 +12029,6 @@ void main() {
     // With live reflections the cars' materials read the probe's map, not the sky's (see
     // renderBufferDirect in init): compiled against it here too, so they do not all look their
     // program up again on the race's first frame.
-    const probeOf = () => (LP.out && PX.scene && (GFX.liveRefl | 0) ? LP.out.texture : null);
     // (the cars' probe programs depend only on the probe map's kind and size, not on what it shows:
     // a blank one stands in while the copy is still being read or built, so the shaders and the
     // reflections are made side by side and the probe programs are no longer left to the race)
@@ -12314,7 +12308,8 @@ void main() {
       const a = p.array, L = a.length, q = o.position; // (not matrixWorld: it may not be updated yet)
       h = (h * 31 + Math.round((a[0] + a[L >> 1] + a[L - 1]) * 8 + (q.x + q.y * 3 + q.z * 7) * 4)) | 0;
       const m = Array.isArray(o.material) ? o.material[0] : o.material;
-      if (m && m.color) h = (h * 31 + m.color.getHex()) | 0;
+      const mc = m && (m.userData.col0 || m.color); // (its own colour, not the one a night has darkened)
+      if (mc && mc.getHex) h = (h * 31 + mc.getHex()) | 0;
     });
     return (root.userData.__sig = n + '.' + v + '.' + (h >>> 0).toString(36));
   }
@@ -12781,12 +12776,14 @@ void main() {
   let ctxLost = false;
   function render(o) {
     if (skyMat) skyMat.uniforms.glow.value = SV('glareSky', 0.6);
+    if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
+    // (the shade's sky colour and the sky's saturation below only feed this frame's draw, so a frame that draws
+    // nothing, while shaders compile, skips them; every frame that draws still sets them first)
     ambTint();
     // (the sky's saturation, F7 Picture lookSky, was matched to EA's F1 25 with every track's saturation at 1.6; the
     // circuit's grade multiplies the sky too, so it is divided back out here: raising satAll (the owner's 2, 2026-12-21)
     // turned a clear sky away from the sun to (b-r)/b 0.53 where F1 25 shows 0.22 to 0.37)
     { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) { u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 2)); P.setWarmK(SAT0 / Math.max(0.2, satOf(state.tr))); } } // (setWarmK: the sun's warmth the same in the finished picture whatever the circuit's saturation, as the sun's colour, sunPhys)
-    if (!renderer || !state.tr || compiling || precompiling || ctxLost) return;
     sortFrame++;
     const dt = o.dt || 0.016;
     clock += dt;
@@ -12795,6 +12792,7 @@ void main() {
     // the halo from the driver's seat: shown or hidden (Settings > Display > Halo; an old save's 'clear',
     // see-through, taken out 2026-12-13, hides it)
     F1.R3S.U.uHalo.value.x = (o.mode === 'cockpit' || o.mode === 'helmet') && o.focus && (o.halo === 'off' || o.halo === 'clear') ? 2 : 0;
+    carsHeld = o.dt === 0;
     updateCars(o.cars || [], dt, o.mode === 'cockpit' ? o.focus : null, o.mode === 'tcam' ? o.focus : null); // (the T-cam sees the wheel buzz and the hands shake too, the helmet stays shown)
     if (F1.R3Crew) F1.R3Crew.update(o.cars || [], dt);
     updateHeli(o, dt);
@@ -12811,7 +12809,12 @@ void main() {
       m.visible = camera.position.distanceTo(bs.center) - bs.radius < GFX.treeDist;
     } else if (state.dens && state.densCulled) for (const m of state.dens) m.visible = !m.userData.impTile;
     if (state.dens) state.densCulled = GFX.treeDist > 0;
-    if (state.impAll) for (const m of state.impAll) { const td = GFX.treeDist > 0; m.visible = m.userData.on && !td; }
+    // (the merged impostors: shown by their own share and the draw distance alone, both set in applyScenery,
+    // which writes the same visibility; so only when the list or the draw distance's on/off changes)
+    if (state.impAll && (state.impAllOf !== state.impAll || state.impAllTd !== GFX.treeDist > 0)) {
+      const td = state.impAllTd = GFX.treeDist > 0; state.impAllOf = state.impAll;
+      for (const m of state.impAll) m.visible = m.userData.on && !td;
+    }
     if (state.dens && state.impTd !== GFX.treeDist > 0) { state.impTd = GFX.treeDist > 0; for (const m of state.dens) if (m.userData.impTile) m.userData.impStand = m.userData.on && !state.impTd; }
     // the forest curtains (r3-trees.js) are a painted wall that reads as forest only from track
     // level: from the TV towers, the heli, the blimp and the other cameras off the cars they show
@@ -13015,7 +13018,9 @@ void main() {
   // picture, or, on Traced, the nearest one traced live from its pose on the suspension.
   // (Matrices are composed here from the cars' local transforms: their world matrices are only
   // brought up to date by the render that follows.)
-  const _gm = new THREE.Matrix4(), _rel = new THREE.Matrix4(), _noRows = [];
+  const _gm = new THREE.Matrix4(), _noRows = [];
+  // (Traced: the one car handed to the live trace, kept: CS.live reads it within the call and keeps only the car)
+  const _liveIt = { key: null, geo: null, rel: new THREE.Matrix4() }, _liveList = [];
   // a car's road patch matrix (the ground under it) in the scene
   function roadOf(m) { const ud = m.userData; m.updateMatrix(); ud.ground.updateMatrix(); return _gm.multiplyMatrices(m.matrix, ud.ground.matrix); }
   function carShade(sel) {
@@ -13023,10 +13028,16 @@ void main() {
     if (!CS || !CS.atlas || !F1.R3Post.Q.on || GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
     const U = CS.U, traced = GFX.carShade === 'traced';
     let rows = _noRows;
-    if (traced) rows = CS.live(sel.slice(0, 1).map(([, car, m]) => {
-      const ud = m.userData; ud.body.updateMatrix(); ud.ground.updateMatrix();
-      return { key: car, geo: ud.body.userData.shadowGeo, rel: _rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix).clone() };
-    }).filter(it => it.geo));
+    if (traced) {
+      _liveList.length = 0;
+      if (sel.length) {
+        const car = sel[0][1], ud = sel[0][2].userData; ud.body.updateMatrix(); ud.ground.updateMatrix();
+        const geo = ud.body.userData.shadowGeo;
+        if (geo) { _liveIt.key = car; _liveIt.geo = geo; _liveIt.rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix); _liveList.push(_liveIt); }
+      }
+      rows = CS.live(_liveList);
+      _liveIt.key = _liveIt.geo = null; _liveList.length = 0; // (no hold on a car of a race gone)
+    }
     for (let i = 0; i < sel.length; i++) {
       const m = sel[i][2];
       U.uShadeInv.value[i].copy(roadOf(m)).invert();
@@ -13059,15 +13070,18 @@ void main() {
     U2.uLampOn.value = on ? 1 : 0;
     if (!on) return;
     const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.84) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 0), HC = 0.55;
-    sel.forEach(([, car], i) => {
+    // (plain loops: no closure or pair array per car each frame)
+    for (let i = 0; i < sel.length; i++) {
+      const car = sel[i][1];
       let a = -1, b = -1, da = 1e18, db = 1e18;
       for (let k = 0; k < n; k++) {
         const d = (P[k * 3] - car.x) ** 2 + (P[k * 3 + 2] - car.y) ** 2;
         if (d < da) { db = da; b = a; da = d; a = k; } else if (d < db) { db = d; b = k; }
       }
-      [[a, da], [b, db]].forEach(([k, d], j) => {
+      for (let j = 0; j < 2; j++) {
+        const k = j ? b : a, d = j ? db : da;
         const o = U2.uLampO.value[i * 2 + j];
-        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); return; }
+        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); continue; }
         _lp.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]).applyMatrix4(U2.uShadeInv.value[i]);
         const h = Math.max(2, _lp.y), s = Math.min(1, HC * len / h);
         let ox = _lp.x * s, oz = _lp.z * s; const ol = Math.hypot(ox, oz), cap = 3.5;
@@ -13075,8 +13089,8 @@ void main() {
         // (the nearer of the two the darker; each fades out by 90 m)
         const fall = 1 - U.smooth((Math.sqrt(d) - 30) / 60);
         o.set(ox, oz, 0, str * (j ? 0.6 : 1) * fall);
-      });
-    });
+      }
+    }
     for (let i = sel.length; i < 8; i++) { U2.uLampO.value[i * 2].w = 0; U2.uLampO.value[i * 2 + 1].w = 0; }
   }
 
