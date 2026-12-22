@@ -100,7 +100,7 @@
 
   // Where the panel stands, by screen. It walks from one place to the next (css, .3 s) and stops behind what matters.
   const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.99, setup: 0.97, carsetup: 0.97,
-    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.97, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.7, pause: 0.7 };
+    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.97, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.52, pause: 0.7 };
   // (upright, only the pictures keep it: a list has the whole width)
   const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.66, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12, wheelcal: 0.12 };
   const LIE = { settings: 1.3, gfxadv: 1.3, keys: 1.3, wheelmap: 1.3, wheel: 1.3, setup: 1.3 }; // (lying, a list has it too)
@@ -379,6 +379,7 @@
     // the corners first: their numbers matter more than the kilometres
     // (outside the bend; where that is too near another part of the circuit, further out, a little along it, or inside)
     if (!bare) for (let i = 0; i < N; i += 3) block.push([X(i), Y(i), 16.5 * u]);
+    if (!bare) for (let m = 500; m < tr.L - 120; m += 500) { const i = Math.round(m / tr.ds), s = -out(i); for (const d of m % 1000 ? [7, 12] : [9, 19]) block.push([X(i) + nx(i) * s * d * u, Y(i) + ny(i) * s * d * u, 13 * u]); } // (and of the ticks)
     const clear = (x, y) => { let m = 1e9; for (const q of block) { const e = Math.hypot(q[0] - x, q[1] - y) - q[2]; if (e < m) m = e; } return m; };
     const open = (x, y, r) => { for (const q of taken) if (Math.hypot(q[0] - x, q[1] - y) < q[2] + r) return false; return true; };
     { const s = out(0); taken.push([X(0) + nx(0) * s * 30 * u, Y(0) + ny(0) * s * 30 * u, 15 * u], [X(0), Y(0), 14 * u]); }
@@ -396,7 +397,7 @@
     if (!bare) for (let m = 500; m < tr.L - 120; m += 500) {
       const i = Math.round(m / tr.ds), s = -out(i), l = (m % 1000 ? 9 : 16) * u;
       g.beginPath(); g.moveTo(X(i) + nx(i) * s * 3 * u, Y(i) + ny(i) * s * 3 * u); g.lineTo(X(i) + nx(i) * s * (3.5 * u + l), Y(i) + ny(i) * s * (3.5 * u + l)); g.strokeStyle = INK; g.lineWidth = 2.2 * u; g.stroke();
-      if (m % 1000 === 0) { const x = X(i) + nx(i) * s * 36 * u, y = Y(i) + ny(i) * s * 36 * u; if (open(x, y, 18 * u) && clear(x, y) > 6 * u) { taken.push([x, y, 18 * u]); F(500, 16); g.fillStyle = '#414951'; g.fillText(m / 1000 + ' km', x, y); } }
+      if (m % 1000 === 0) { const x = X(i) + nx(i) * s * 36 * u, y = Y(i) + ny(i) * s * 36 * u; if (open(x, y, 18 * u) && clear(x, y) > 2 * u) { taken.push([x, y, 18 * u]); F(500, 16); g.fillStyle = '#414951'; g.fillText(m / 1000 + ' km', x, y); } }
     }
     // sectors, and the start with the way it goes
     if (tr.sectors && !bare) for (const q of [1, 2]) { const i = Math.round(tr.sectors[q] / tr.ds); g.beginPath(); g.moveTo(X(i) - nx(i) * 13 * u, Y(i) - ny(i) * 13 * u); g.lineTo(X(i) + nx(i) * 13 * u, Y(i) + ny(i) * 13 * u); g.strokeStyle = '#fff'; g.lineWidth = 7 * u; g.stroke(); g.strokeStyle = INK; g.lineWidth = 3 * u; g.stroke(); }
