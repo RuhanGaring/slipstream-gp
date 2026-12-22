@@ -1109,7 +1109,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') }, lpCol: { value: col('#000') }, gold: { value: new THREE.Vector4(1, 1, 1, 0) } },
       // (blended over the photographed sky by alpha: the time of day paints twilight and night in front of it)
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      vertexShader: SKY_VS, fragmentShader: SKY_FS, defines: { R3_SKY: 1 }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
     skyMesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMat);
     skyMesh.renderOrder = -10; skyMesh.frustumCulled = false;
@@ -1118,7 +1118,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     deckMat = new THREE.ShaderMaterial({
       uniforms: { cover: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: SKY_VS, fragmentShader: DECK_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      vertexShader: SKY_VS, fragmentShader: DECK_FS, defines: { R3_SKY: 1 }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
     deckMesh = new THREE.Mesh(new THREE.SphereGeometry(8800, 32, 16), deckMat);
     deckMesh.renderOrder = -9; deckMesh.frustumCulled = false; deckMesh.visible = false;
@@ -2109,7 +2109,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const glareMat = new THREE.ShaderMaterial({
       uniforms: { uCol: { value: FLOOD_C.clone() }, uSize: { value: city ? 1.2 : 3.0 }, uScale: { value: 600 } },
       vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 aAim; uniform float uSize; uniform float uScale; varying float vK; varying float vS;\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  float s = uSize * uScale / max(0.1, -mv.z); gl_PointSize = clamp(s * 1.1, 4.0, 13.0); vS = gl_PointSize;\n  float f = dot(normalize(cameraPosition - position), aAim);\n  vK = smoothstep(-0.2, 0.3, f) * clamp(s / 3.0, 0.0, 1.0) * clamp(s / 3.0, 0.0, 1.0); }',
-      fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0); }',
+      fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const glare = new THREE.Points(gg, glareMat);
     // the towers as lights (js/r3-shaders.js uTowerTex): for each 16 m cell over the circuit, its four
@@ -2136,7 +2136,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacon, 3));
       const bm = new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 } },
         vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(0.5 * 900.0 / max(1.0, -mv.z), 2.0, 5.0); }',
-        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; if (dot(q, q) > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.06, 0.03) * uK, 1.0); }',
+        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; if (dot(q, q) > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.06, 0.03) * uK, 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const bp = new THREE.Points(bg, bm); bp.frustumCulled = false; bp.matrixAutoUpdate = false; grp.add(bp); grp.userData.beaconMat = bm;
     }
@@ -2151,7 +2151,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
       const farMat = new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 } },
         vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 color; varying vec3 vC;\nvoid main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  gl_PointSize = 2.0; }',
-        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  gl_FragColor = vec4(vC * uK, 1.0); }',
+        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  gl_FragColor = vec4(vC * uK, 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const far = new THREE.Points(fg, farMat); far.frustumCulled = false; far.matrixAutoUpdate = false; grp.add(far); grp.userData.farMat = farMat;
     }
@@ -11454,7 +11454,8 @@ void main() {
     // many scatterings share it; uSunF: the sun's share of the light on it. Seen against a 6 degree sun it was a grey blob)
     'void main(){', '#include <logdepthbuf_fragment>',
     '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
-    '#include <colorspace_fragment>', '}'].join('\n');
+    // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
+    '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
   function pointsLayer(n, additive) {
     const g = new THREE.BufferGeometry();
@@ -12066,7 +12067,7 @@ void main() {
     renderer.setRenderTarget(F1.R3Post.Q.on ? rt : null);
     // and with the tone mapping the frame will use (the post stack does its own)
     const tm = renderer.toneMapping;
-    renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.CustomToneMapping;
     // compile walks only visible objects in the scene: show the hidden ones (spares), and since
     // a car's unused detail levels and its cockpit interior are detached from it (not just
     // hidden), attach each level in turn with the interior. Otherwise the first switch to the
@@ -12114,7 +12115,7 @@ void main() {
     };
     const target = () => {
       renderer.setRenderTarget(F1.R3Post.Q.on ? rt : null);
-      renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.CustomToneMapping;
     };
     const restore = () => { renderer.toneMapping = tm; renderer.setRenderTarget(prev); };
     // every program not ready yet (a program that failed is not waited for), 30 s at most
@@ -13026,10 +13027,16 @@ void main() {
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
       F1.R3Post.render(scene, camera, V0);
     } else {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = exposure;
+      // (post off: the same grade as with it, applied by each material as it draws, js/r3-post.js gradeFrame)
+      renderer.toneMapping = THREE.CustomToneMapping;
+      renderer.toneMappingExposure = exposure * F1.R3Post.gradeAe();
+      if (!G.__grade) _grade[1] = satOf(state.tr) * 1.05;
+      F1.R3Post.gradeFrame(renderer, G.__grade || _grade);
+      const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
+      sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
+      sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)

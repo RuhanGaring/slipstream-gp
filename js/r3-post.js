@@ -1507,7 +1507,80 @@
   // (the F1 25/26 look's values, and the night's share: the warmth is a daylight white balance, so it fades as the
   // floodlights take over, whose own colour the night grade sets)
   const look = [0, 0, 1, 0];
-  F1.R3Post = { setWarmK: k => { warmK = k; compMat.uniforms.uLook.value.x = look[0] * (1 - look[3]) * k; }, FXU, _comp: () => compMat, _ssr: () => wetTraceMat, _aeK: () => aeNightK, setAeNight: (k, mx, w, mn) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; aeNightW = w || 0; aeNightMin = mn || 1; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWxWB: (r, g, b) => { compMat.uniforms.uWxWB.value.set(r, g, b); }, setWet, setReversed: n => { revNear = n; }, setToe: v => { compMat.uniforms.uToe.value = v; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]) * warmK, h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n) * warmK; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; }, setSkyHold: k => { skyHoldK = k; },
+  // ---------- the grade without the post stack ----------
+  // With post off (Low and below) there is no composite to grade the picture in, and it went out through three's plain ACES
+  // curve: pale, cool and flat beside the other presets. The composite's curve and grade are three's custom tone mapping
+  // here, so each material applies them as it draws, with no pass and no target of its own. Not in it: what needs the
+  // finished picture (bloom, shade, lens, metering). Its values are the composite's own uniforms, handed to every program as
+  // it comes up; a program drawn before that has the defaults written into it.
+  const GV = { a: new THREE.Vector4(), b: new THREE.Vector4(), c: new THREE.Vector4(), s: 1, v: 1, last: '' };
+  const f4 = v => 'vec4(' + v.toArray().map(x => x.toFixed(4)).join(', ') + ')';
+  function gradeVals(satG, curve) {
+    const u = compMat.uniforms, w = u.uWxWB.value;
+    GV.a.set(satG, curve, u.uContrast.value, u.uPivot.value); GV.b.set(w.x, w.y, w.z, u.uLook.value.y); GV.c.copy(u.uLumSat.value); GV.s = u.uLook.value.z;
+  }
+  // what the meter would add to the exposure (aeMat), for the frame it does not measure: its own readings by the brightness it
+  // aims for (aeNightK: 1 a clear noon, 0.9 a low sun or rain, 0.8 floodlights, 0.6 just after sunset), averaged over
+  // Varenna and Kestrel, 2026-12-22, at the panel's strength
+  const AE_K = [[0.59, 0.98], [0.8, 1.35], [0.9, 1.2], [1, 2]];
+  function gradeAe() {
+    let m = AE_K[0][1];
+    for (let i = 1; i < AE_K.length; i++) { const a = AE_K[i - 1], b = AE_K[i]; if (aeNightK > a[0]) m = a[1] + (b[1] - a[1]) * Math.min(1, (aeNightK - a[0]) / (b[0] - a[0])); }
+    return 1 + Math.min(1, Math.max(0, Q.autoExp)) * (m - 1);
+  }
+  let gradeIn = false;
+  function gradeInit() {
+    const C = THREE.ShaderChunk, was = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+    if (gradeIn || !C.tonemapping_pars_fragment.includes(was)) return;
+    gradeIn = true; gradeVals(2.1, 0.1);
+    C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(was, () => [
+      'uniform vec4 r3Ga; uniform vec4 r3Gb; uniform vec4 r3Gc; uniform float r3Gs;',
+      'vec3 CustomToneMapping(vec3 c) {',
+      '  bool on = r3Ga.z > 0.0; vec4 a = on ? r3Ga : ' + f4(GV.a) + ', b = on ? r3Gb : ' + f4(GV.b) + ', l = on ? r3Gc : ' + f4(GV.c) + ';',
+      '  c = max(c, vec3(0.0)) * toneMappingExposure * b.rgb;',
+      '#ifdef R3_SKY',
+      '  { float sl = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(sl + (on ? r3Gs : ' + GV.s.toFixed(4) + ') * (c - sl), 0.0); }',
+      '#endif',
+      '  const mat3 mi = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777)), mo = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));',
+      '  c = mi * (c / 0.6); c = clamp(mo * (c * (c + 0.25) / (c * (c + 0.4329510) + 0.5728)), 0.0, 1.0);',
+      // (from here line for line the composite's: saturation held inside the gamut, contrast, curve, highlights, split tone,
+      // the colour lost in the dark)
+      '  float gL = dot(c, vec3(0.2126, 0.7152, 0.0722)), mn = min(c.r, min(c.g, c.b)), sg = a.x;',
+      '  if (sg > 1.0) { float hd = max(0.9 * gL / max(gL - mn, 1e-5) - 1.0, 1e-4), k = sg - 1.0, k2 = k * k, h2 = hd * hd; sg = 1.0 + k * hd / sqrt(sqrt(k2 * k2 + h2 * h2)); }',
+      '  c = max(gL + sg * (c - gL), 0.0);',
+      '  c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));',
+      '  c = clamp((c - a.w) * a.z + a.w, 0.0, 1.0);',
+      '  c = mix(c, c * c * (3.0 - 2.0 * c), a.y);',
+      '  c += b.w * smoothstep(0.7, 1.0, c) * (1.0 - c);',
+      '  float sL = dot(c, vec3(0.2126, 0.7152, 0.0722)); c += vec3(0.016, 0.006, -0.014) * smoothstep(0.45, 0.95, sL) + vec3(-0.01, -0.003, 0.012) * (1.0 - smoothstep(0.05, 0.4, sL)) * smoothstep(0.0, 0.05, sL);',
+      '  float lL = dot(c, vec3(0.2126, 0.7152, 0.0722)), lw = 1.0 - smoothstep(0.0, max(l.y, 0.001), lL);',
+      '  c = clamp(lL + (1.0 - l.x * lw * (2.0 - lw)) * (1.0 - l.z * smoothstep(l.w, 1.0, lL)) * (c - lL), 0.0, 1.0);',
+      // (back to linear light: three writes the display values itself)
+      '  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));',
+      '}'].join('\n'));
+    // (the photographed sky's own saturation, uLook.z: known by its material here, by the empty depth in the composite)
+    for (const k of ['background', 'backgroundCube']) THREE.ShaderLib[k].fragmentShader = '#define R3_SKY\n' + THREE.ShaderLib[k].fragmentShader;
+  }
+  gradeInit();
+  // before a frame without post: the values, to each program that has not had them (and is ready: asking sooner waits for it)
+  const _gdone = new WeakMap();
+  function gradeFrame(renderer, g) {
+    gradeVals(g[1], g[0]);
+    const key = [GV.a, GV.b, GV.c].map(v => v.x.toFixed(4) + v.y.toFixed(4) + v.z.toFixed(4) + v.w.toFixed(4)).join() + GV.s.toFixed(4);
+    if (key !== GV.last) { GV.last = key; GV.v++; }
+    const gl = renderer.getContext(), P = renderer.info.programs;
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i]; if (_gdone.get(p) === GV.v || !p.program || !p.isReady()) continue;
+      _gdone.set(p, GV.v);
+      const U = p.getUniforms(); if (!U.map.r3Ga) continue;
+      renderer.state.useProgram(p.program);
+      U.setValue(gl, 'r3Ga', GV.a); U.setValue(gl, 'r3Gb', GV.b); U.setValue(gl, 'r3Gc', GV.c); if (U.map.r3Gs) U.setValue(gl, 'r3Gs', GV.s);
+    }
+  }
+  // the sun's warmth (uLook.x) on the sun's own light, for that frame: k multiplies its colour
+  const _gw = new THREE.Vector3();
+  function gradeWarm() { const x = compMat.uniforms.uLook.value.x; _gw.set(1 + 0.10 * x, 1 + 0.012 * x, 1 - 0.16 * x); return _gw.multiplyScalar(1 / (_gw.x * 0.2126 + _gw.y * 0.7152 + _gw.z * 0.0722)); }
+  F1.R3Post = { gradeFrame, gradeWarm, gradeAe, setWarmK: k => { warmK = k; compMat.uniforms.uLook.value.x = look[0] * (1 - look[3]) * k; }, FXU, _comp: () => compMat, _ssr: () => wetTraceMat, _aeK: () => aeNightK, setAeNight: (k, mx, w, mn) => { aeNightK = k; aeNightMax = mx == null ? 1 : mx; aeNightW = w || 0; aeNightMin = mn || 1; }, prewarm, warmVel, setShadeK: k => { compMat.uniforms.uShadeK.value = k; }, setWxWB: (r, g, b) => { compMat.uniforms.uWxWB.value.set(r, g, b); }, setWet, setReversed: n => { revNear = n; }, setToe: v => { compMat.uniforms.uToe.value = v; }, setBlackLift: v => { compMat.uniforms.uBlackLift.value = v; }, setLook: (w, h, s) => { look[0] = w; look[1] = h; look[2] = s; compMat.uniforms.uLook.value.set(w * (1 - look[3]) * warmK, h, s, 0); }, lookNight: n => { look[3] = n; compMat.uniforms.uLook.value.x = look[0] * (1 - n) * warmK; }, setLumSat: (a, k, h, s) => { compMat.uniforms.uLumSat.value.set(a, k, h, s); }, setContrast: (k, p) => { if (k != null) compMat.uniforms.uContrast.value = k; if (p != null) compMat.uniforms.uPivot.value = p; }, setAutoExposure: o => { Object.assign(Q, o); }, sunVis: () => { if (!RT.sunv) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.sunv, 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { sky: H(b[0]), lum: H(b[1]) }; }, autoExposureValue: () => { if (!RT.ae) return null; const b = new Uint16Array(4); R.readRenderTargetPixels(RT.ae[aeI], 0, 0, 1, 1, b); const H = THREE.DataUtils.fromHalfFloat; return { mult: H(b[0]), avg: H(b[1]), target: H(b[2]) }; }, setSunK: k => { compMat.uniforms.uSunK.value = k; }, setCarShade: (a, f) => { if (a != null) compMat.uniforms.uShadeAmt.value = a; if (f != null) compMat.uniforms.uShadeFloor.value = f; }, init, setSize, setQuality, render, precompile, status, Q, TONE, get height() { return RT.h || H; }, setSkyHold: k => { skyHoldK = k; },
     // the scene's own HDR target (made if need be), for a warm-up draw off screen (js/render3d.js precompile)
     sceneTarget: () => { if (dirty || !RT.scene) { build(); dirty = false; hadPrev = false; histOK = false; } return RT.scene; } };
 })(typeof window !== 'undefined' ? window : globalThis);
