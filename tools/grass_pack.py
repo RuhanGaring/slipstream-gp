@@ -39,7 +39,8 @@ if 'ground' in WHAT:
     c *= OLD / c.mean((0, 1)); l = c @ LW; print('ground luminance', l.mean(), 'contrast', l.std() / l.mean(), 'at 1 cm', half(half(half(l)))[:, :].std() / l.mean())
     c = np.minimum(c, 0.6)
     ktx('grass', [img(enc(c))], 'srgb', ['--encode', 'basis-lz', '--clevel', '4', '--qlevel', '235'])
-    rank = np.clip(half(d[..., 0]), 0, 1); rank = rank - 0.75 * gaussian_filter(rank, 0.13 * m / 2, mode='wrap'); o = np.argsort(np.argsort(rank.ravel())).reshape(rank.shape) / rank.size
+    rank = np.clip(half(d[..., 0]), 0, 1); rank = rank - 0.9 * gaussian_filter(rank, 0.03 * m / 2, mode='wrap'); # (mixed blade by blade: tufts drying as one drew a pattern of patches)
+    o = np.argsort(np.argsort(rank.ravel())).reshape(rank.shape) / rank.size
     ktx('grass_arm', [img(np.repeat(o[..., None], 3, 2))], 'lin', ['--encode', 'basis-lz', '--clevel', '4', '--qlevel', '200'])
     h = gaussian_filter(d[..., 2] * 0.08, 0.006 * m, mode='wrap')   # metres
     gx, gy = (np.roll(h, -2, 1) - np.roll(h, 2, 1)) * m / 4, (np.roll(h, -2, 0) - np.roll(h, 2, 0)) * m / 4

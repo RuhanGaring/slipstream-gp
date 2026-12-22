@@ -2975,11 +2975,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // visible reflectance is 0.07 to 0.10, and nearly cream. The panel's own colours, then the picture's, act after it, so
       // it is stronger here than turf is. What differs between circuits is how much of the turf is straw, uSward.x)
       const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel;
-      F1.R3S.U.uLawnGrade.value.set(1.42, 1.04, 0, 0);
+      F1.R3S.U.uLawnGrade.value.set(1.47, 1.04, 0, 0);
       F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
       // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): lush in the wet north and on the islands, half dry in the south
-      F1.R3S.U.uSward.value.x = ({ nordwald: 0.12, hakone: 0.14, ileverte: 0.12, kestrel: 0.26, lucerne: 0.16, montaurele: 0.22, varenna: 0.26, bahia: 0.30, lonestar: 0.50, sierra: 0.55, rimal: 0.60 })[Tracks.lookOf(tr)] || 0.2;
+      F1.R3S.U.uSward.value.x = ({ nordwald: 0.12, hakone: 0.14, ileverte: 0.12, kestrel: 0.26, lucerne: 0.16, montaurele: 0.22, varenna: 0.26, bahia: 0.30, lonestar: 0.50, sierra: 0.62, rimal: 0.60 })[Tracks.lookOf(tr)] || 0.2;
       F1.R3S.U.uLawnMacK.value = !G.__aliveOff && !tr.def.real ? 1 : 0; // (the turf's broad dry and lush stretches: the generated circuits, premade ones too)
     }
     F1.R3S.patchTree(built.root);
@@ -3603,11 +3603,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             px = ax; pz = az;
             const a = wa.v(ax, yAt(k, sg * e0), az, 0, 1, 0, len / 30, 0);
             wa.v(bx, yAt(k, sg * (e0 + wd)), bz, 0, 1, 0, len / 30, 1);
-            if (prev >= 0) { if (side) wa.t(prev, a, prev + 1), wa.t(prev + 1, a, a + 1); else wa.t(prev, prev + 1, a), wa.t(prev + 1, a + 1, a); }
+            if (prev >= 0) { if (!side) wa.t(prev, a, prev + 1), wa.t(prev + 1, a, a + 1); else wa.t(prev, prev + 1, a), wa.t(prev + 1, a + 1, a); } // (facing up, as M.verge below: turned over it was a dark band in sun, like a shadow nothing cast, and ochre in rain)
             prev = a;
           }
         }
-        if (!M.wear) { M.wear = std({ map: T.wear(), transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); M.wear.userData.maskK = 0.5; }
+        if (!M.wear) { M.wear = std({ map: T.wear(), color: '#8f8268', transparent: true, opacity: 0.35, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); M.wear.userData.maskK = 0.5; }
         add((yield* geoOf(wa)), M.wear, { order: 1, far: 300 });
         // Gravel spilt over the edges of every trap: thrown on to the grass behind it and on to the
         // tarmac strip in front by the cars that went in and came out (the surveyed circuits model
@@ -3638,14 +3638,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
                 const yb = dy > 0.02 ? tr.z[k] + Tracks.crossZ(tr, k, db) + dy : Tracks.surfZ(tr, k, db) - 0.02 + dy;
                 const a = sp.v(ax, ya, az, 0, 1, 0, len / 4, 0);
                 sp.v(bx, yb, bz, 0, 1, 0, len / 4, 1);
-                if (prev >= 0) { if ((side ? 1 : -1) * (w1 - w0) > 0) sp.t(prev, a, prev + 1), sp.t(prev + 1, a, a + 1); else sp.t(prev, prev + 1, a), sp.t(prev + 1, a + 1, a); }
+                if (prev >= 0) { if ((side ? 1 : -1) * (w1 - w0) < 0) sp.t(prev, a, prev + 1), sp.t(prev + 1, a, a + 1); else sp.t(prev, prev + 1, a), sp.t(prev + 1, a + 1, a); }
                 prev = a;
               }
             }
           }
         }
         if (sp.k) {
-          if (!M.spill) { M.spill = std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); M.spill.userData.wetK = [0.8, 0.5]; M.spill.userData.maskK = 0.3; M.spill.name = 'spill'; } // (no grass blades over it: js/r3-grass.js surfaceMask)
+          if (!M.spill) { M.spill = std({ map: spillTex(), transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); M.spill.userData.wetK = [0.8, 0.5]; M.spill.userData.maskK = 0.3; M.spill.name = 'spill'; } // (no grass blades over it: js/r3-grass.js surfaceMask)
           add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
         // the edge between tarmac and grass (js/r3-shaders.js vergeWear): 12 cm in to 55 cm out, along the track's

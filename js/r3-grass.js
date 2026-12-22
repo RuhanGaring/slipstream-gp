@@ -396,7 +396,7 @@
     '          q += vec2(0.8, 0.6) * (gg * 1.2 - 0.3 + 0.25 * sin(uGTime * 3.1 + w.x * 0.7 + w.y * 0.4)) * 0.010 * H * position.y;',
     '          gP = vec3(q.x, gGroundY(q) - 0.003 + 0.08 * H * position.y, q.y);',
     // lit mostly as the ground is, by the way it faces a little
-    '          gN = normalize(vec3(out2.x * 0.20, 1.0, out2.y * 0.20) + vec3(lawnTilt.x, 0.0, lawnTilt.y) * uSward.z);',
+    '          gN = normalize(vec3(0.0, 1.0, 0.0) + vec3(out2.x * 0.20 + lawnTilt.x * uSward.z, 0.0, out2.y * 0.20 + lawnTilt.y * uSward.z) * mix(0.3, 1.0, smoothstep(0.1, 0.6, uSunDir.y)));',
     '          float fl = step(0.5, h2.x * 7.0 - floor(h2.x * 7.0)), u = mix(uv.x, 1.0 - uv.x, fl);',
     '          gUV = vec2((mod(ty, 4.0) + mix(0.004, 0.996, u)) / 4.0, (ty < 4.0 ? 0.5 : 0.0) + mix(0.002, 0.49, uv.y));',
     '          vGD = vec4(lawnDry + (h2.y - 0.5) * 0.30, position.y * H / 0.55, uSunDir.y, position.y);',
@@ -424,7 +424,7 @@
         // the sun in the sward: its foot is in the shade of the blades round it, more the lower the sun, and what it
         // loses there the tips take; then the answer the ground has too (lawnSun), the light through a blade at its tip only
         '  { vec3 gV = normalize(cameraPosition - vFogWorld); float sy = max(uSunDir.y, 0.12), hh = min(vGD.y, 1.0);',
-        '    float day = smoothstep(-0.02, 0.1, uSunDir.y); reflectedLight.directDiffuse *= mix(1.0, (1.0 + 0.10 / sy) * exp(-0.22 * (1.0 - hh) / sy), day * (1.0 - uFloodOn));',
+        '    float day = smoothstep(-0.02, 0.1, uSunDir.y); reflectedLight.directDiffuse *= mix(1.0, (1.0 + 0.05 / sy) * exp(-0.16 * (1.0 - hh) / sy), day * (1.0 - uFloodOn));',
         '    reflectedLight.directDiffuse *= mix(1.0, lawnSun(dot(gV, uSunDir), uSunDir.y, gT.b * hh * (1.0 - uFloodOn)), day); }'].join('\n'));
   }
   // (one function out of the shared block: the fragment stage needs no more of it)
