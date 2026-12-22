@@ -149,7 +149,7 @@
     B.host.classList.toggle('photo', !!on);
     if (!on) return;
     const F = F1.Game.flow || {}, k = B.name === 'team' ? (F.teamFocus == null ? F.team || 0 : F.teamFocus) : B.name === 'driver' ? F.team || 0 : myTeam();
-    const src = car(k, B.name === 'driver' ? 'front' : 'front34');
+    const src = car(k, 'front34');
     if (B.src !== src) { B.src = src; const im = B.img; im.classList.remove('in'); im.src = src; im.decode().catch(() => {}).then(() => { if (B.src === src) im.classList.add('in'); }); }
     B.img.dataset.at = B.name;
   }
@@ -194,7 +194,7 @@
   const SHOW = {
     main: Object.assign({}, VIEW, { paint: wallAt(AT.main) }),
     team: Object.assign({}, VIEW, { paint: wallAt(AT.team) }),
-    driver: Object.assign({}, VIEW, { pos: [9.4, 1.55, 3.3], fov: 27, paint: wallAt(AT.driver) }),
+    driver: Object.assign({}, VIEW, { fov: 27.4, paint: wallAt(AT.driver) }),
   };
 
   // ================= the frame =================
@@ -225,8 +225,10 @@
   // The same on the red panel: the name of the row in focus, its value as large as the panel carries, what it does; and
   // the scale on the wall beside it counts how far up its range the value stands.
   const setP = v => { if (B.host) B.host.style.setProperty('--p', Math.max(0, Math.min(1, v)).toFixed(3)); };
-  function panelNote(scr, host, list, say) {
+  function panelNote(scr, host, list, say, draw) {
     const n = h('aside', 'pnote', '<h2></h2><b></b><p></p>'), H = $(n, 'h2'), V = $(n, 'b'), P = $(n, 'p'); host.appendChild(n);
+    // (a value of another row of the page, as it stands now)
+    const paint = draw ? Show(host) : null, q = l => { for (const it of scr.items) { const d = NOTES.get(it.el); if (d && d.label === l) return d.values[Math.max(0, d.at())]; } return null; };
     let cur = null;
     const tell = () => {
       if (!cur) return;
@@ -234,6 +236,7 @@
       const v = d ? d.text() : x ? x.v : '', t = d ? d.label : x && x.t ? x.t : e.classList.contains('btn') ? $(e, 'span').textContent.toLowerCase().replace(/^./, c => c.toUpperCase()) : '';
       H.textContent = t; V.textContent = v; V.className = v.length < 5 ? 'xl' : v.length < 9 ? 'l' : 'm';
       P.innerHTML = d ? d.sub || '' : x ? x.p : '';
+      if (paint && (d || !e.classList.contains('btn'))) paint(d, q);
       setP(d && d.values.length > 1 ? Math.max(0, d.at()) / (d.values.length - 1) : 1);
     };
     every(scr, it => { cur = it; tell(); });
@@ -259,11 +262,44 @@
     b.appendChild(h('span', 'key', pad ? 'RB' : 'E'));
     return b;
   }
+  // names that the game writes in capitals, as names
+  const LITTLE = /^(of|the|and|di|de|du|da|la)$/;
+  const proper = t => t.toLowerCase().replace(/[^\s/(\u2019'-]+/g, (w, i) => (i && LITTLE.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
+  // A list longer than its room ends on a whole row, and under it stands how many there are to come. (The rows snap to its
+  // top, js only cuts the part of a row off at its end)
+  function fit(list, rows = ':scope > *') {
+    if (!list || list._fit) return; list._fit = true; list.classList.add('fit');
+    const more = h('div', 'more', `<span></span>${icon('down')}`), say = $(more, 'span');
+    if (list.parentNode.classList.contains('two')) { const c = h('div', 'col'); list.before(c); c.append(list, more); } else list.after(more);
+    let pad = -1, now = '';
+    const run = () => {
+      if (!list.isConnected) return;
+      const k = list.getBoundingClientRect(), H = list.clientHeight, L = $$(list, rows).map(e => [e, e.getBoundingClientRect()]).filter(q => q[1].height > 0);
+      if (!L.length || !H) return;
+      if (pad < 0) { // (room after the last row, so that the end of the list, too, begins with a whole row)
+        const T = list.scrollTop, end = L[L.length - 1][1].bottom - k.top + T, first = L.find(q => q[1].top - k.top + T >= end - H - 1);
+        pad = end > H + 2 && first ? Math.max(0, first[1].top - k.top + T + H - end) : 0; list.style.paddingBottom = pad + 'px';
+      }
+      let cut = 0, last = -1, n = 0;
+      if (list.scrollHeight > H + 2) {
+        L.forEach((q, i) => { if (q[1].bottom - k.top <= H + 1) last = i; });
+        while (last > 0 && L[last][0].classList.contains('sec')) last--; // (no heading without its rows)
+        cut = Math.max(0, H - (L[Math.max(0, last)][1].bottom - k.top));
+        for (let i = last + 1; i < L.length; i++) if (!L[i][0].classList.contains('sec')) n++;
+      }
+      const s = Math.round(cut) + '/' + n; if (s === now) return; now = s;
+      list.style.clipPath = cut ? `inset(0 0 ${Math.round(cut)}px 0)` : ''; more.style.transform = cut ? `translateY(${-Math.round(cut)}px)` : '';
+      more.classList.toggle('on', n > 0); say.textContent = n ? n + ' more' : '';
+    };
+    list.addEventListener('scroll', run, { passive: true });
+    new ResizeObserver(() => { pad = -1; now = ''; run(); }).observe(list);
+    more.addEventListener('click', () => list.scrollBy({ top: list.clientHeight * 0.8, behavior: Skin.still() ? 'auto' : 'smooth' }));
+  }
   const OVER = { results: 1, standings: 1, offers: 1, quali: 1, ttend: 1 };
 
   const parts = {
     foot(el, d) {
-      el.innerHTML = d.prompts.filter(p => p !== '|').map(([k, t]) => `<span>${/^(LB|Q) \/ /.test(k) ? k.split(' / ').map(keycap).join('') : keycap(k)}<em>${t}</em></span>`).join('');
+      el.innerHTML = d.prompts.filter(p => p !== '|').map(([k, t]) => `<span>${/^(LB|Q) \/ /.test(k) ? k.split(' / ').map(keycap).join('') : keycap(k)}<em>${t[0].toUpperCase() + t.slice(1)}</em></span>`).join('');
       el.className = 'foot';
     },
     header(el, d) {
@@ -272,7 +308,7 @@
     },
     opt(el, d) {
       NOTES.set(el, d);
-      el.classList.add(d.fine ? 'fine' : 'few');
+      el.classList.add(d.fine ? 'fine' : d.values.length > 2 ? 'few' : 'duo'); // (on or off: the word says it, no marks under it)
     },
     teamcard(el, d) {
       const t = d.team;
@@ -285,7 +321,7 @@
     // the race about to start: the circuit drawn on the wall, who drives, and the facts as a ruled list
     raceinfo(info, d) {
       const m = $(info, 'canvas');
-      if (m && d.track) { const cv = h('canvas', 'plan'); m.after(cv); m.className = 'gone'; requestAnimationFrame(() => { try { plan(cv, peek(d.track.id), { pad: 46 }); } catch (e) { /* no map for this one */ } }); }
+      if (m && d.track) { const cv = h('canvas', 'plan'); m.after(cv); m.className = 'gone'; requestAnimationFrame(() => { try { plan(cv, peek(d.track.id), { pad: 40, bare: true }); } catch (e) { /* no map for this one */ } }); }
       if (!d.track) info.classList.add('season'); else info.classList.remove('season');
       const dn = $(info, '.wk-drv .dn'); if (dn) dn.innerHTML = d.kind === 'spectate' ? 'Spectating<em>Every car, every camera</em>' : `<small>${d.team.drivers[d.driver][0]}</small> ${d.team.drivers[d.driver][1]}<em>${d.team.name}</em>`;
     },
@@ -314,7 +350,8 @@
     if (!W || !H || !tr) return;
     cv.width = W * d; cv.height = H * d;
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-    const N = tr.N, u = parseFloat(getComputedStyle(doc.documentElement).fontSize) / 10, pad = (o.pad || 64) * u;
+    const N = tr.N, u = parseFloat(getComputedStyle(doc.documentElement).fontSize) / 10, bare = o.bare || Math.min(W, H) < 240 * u, // (small: the line, the start and the way round)
+      pad = (o.pad || 64) * u;
     let a = 1e9, b = 1e9, c = -1e9, e = -1e9, cx = 0, cy = 0;
     for (let i = 0; i < N; i++) { a = Math.min(a, tr.x[i]); b = Math.min(b, tr.y[i]); c = Math.max(c, tr.x[i]); e = Math.max(e, tr.y[i]); }
     const k = Math.min((W - 2 * pad) / (c - a), (H - 2 * pad) / (e - b)), ox = (W - (c - a) * k) / 2 - a * k, oy = (H - (e - b) * k) / 2 - b * k;
@@ -328,33 +365,156 @@
     // the shade of the line on the wall, then the line
     g.save(); g.translate(7 * u, 9 * u); line(0, N); g.closePath(); g.strokeStyle = 'rgba(40,52,62,.10)'; g.lineWidth = 11 * u; g.stroke(); g.restore();
     // overtake zones
-    for (const z of tr.drs || []) {
+    const block = []; // (what a number keeps clear of: x, y, how far)
+    if (!bare) for (const z of tr.drs || []) {
       const i0 = Math.round(z.act / tr.ds), i1 = Math.round(z.end / tr.ds), j = i1 < i0 ? i1 + N : i1, s = -out(Math.round((i0 + j) / 2));
+      for (let i = i0; i <= j; i += 3) block.push([X(i) + nx(i) * s * 13 * u, Y(i) + ny(i) * s * 13 * u, 14 * u]);
       line(i0, j, s * 13 * u); g.strokeStyle = '#0a7a3b'; g.lineWidth = 5 * u; g.stroke();
     }
     line(0, N); g.closePath(); g.strokeStyle = INK; g.lineWidth = 7 * u; g.stroke();
     // ticks
     const F = (w, s) => { g.font = `${w} ${s * u}px 'Barlow Semi Condensed', sans-serif`; };
     const taken = [];
-    const free = (x, y, r) => { for (const q of taken) if (Math.hypot(q[0] - x, q[1] - y) < q[2] + r) return false; taken.push([x, y, r]); return true; };
     g.textAlign = 'center'; g.textBaseline = 'middle';
     // the corners first: their numbers matter more than the kilometres
-    if (o.corners !== false) (tr.apexes || []).forEach((p, n) => {
-      const s = p.k > 0 ? -1 : 1;
-      for (const off of [27, 40, 54]) { const x = X(p.i) + nx(p.i) * s * off * u, y = Y(p.i) + ny(p.i) * s * off * u; if (!free(x, y, 11 * u)) continue; F(700, 20); g.fillStyle = INK; g.fillText(n + 1, x, y + u); break; }
-    });
-    for (let m = 500; m < tr.L - 120; m += 500) {
+    // (outside the bend; where that is too near another part of the circuit, further out, a little along it, or inside)
+    if (!bare) for (let i = 0; i < N; i += 3) block.push([X(i), Y(i), 16.5 * u]);
+    const clear = (x, y) => { let m = 1e9; for (const q of block) { const e = Math.hypot(q[0] - x, q[1] - y) - q[2]; if (e < m) m = e; } return m; };
+    const open = (x, y, r) => { for (const q of taken) if (Math.hypot(q[0] - x, q[1] - y) < q[2] + r) return false; return true; };
+    { const s = out(0); taken.push([X(0) + nx(0) * s * 30 * u, Y(0) + ny(0) * s * 30 * u, 15 * u], [X(0), Y(0), 14 * u]); }
+    const label = (i, s, offs, r, txt, draw) => {
+      let best = null;
+      for (const side of [s, -s]) for (const off of offs) for (const al of [0, 14, -14]) {
+        const x = X(i) + nx(i) * side * off * u + tr.tx[i] * al * u, y = Y(i) + ny(i) * side * off * u + tr.ty[i] * al * u;
+        if (x < 12 * u || y < 12 * u || x > W - 12 * u || y > H - 12 * u || !open(x, y, r)) continue;
+        const e = clear(x, y); if (e >= 0) { taken.push([x, y, r]); draw(txt, x, y); return; }
+        if (!best || e > best[0]) best = [e, x, y];
+      }
+      if (best && best[0] > -5 * u) { taken.push([best[1], best[2], r]); draw(txt, best[1], best[2]); }
+    };
+    if (!bare && o.corners !== false) (tr.apexes || []).forEach((p, n) => label(((p.i % N) + N) % N, p.k > 0 ? -1 : 1, [27, 38, 50], 11 * u, n + 1, (t, x, y) => { F(700, 20); g.fillStyle = INK; g.fillText(t, x, y + u); }));
+    if (!bare) for (let m = 500; m < tr.L - 120; m += 500) {
       const i = Math.round(m / tr.ds), s = -out(i), l = (m % 1000 ? 9 : 16) * u;
       g.beginPath(); g.moveTo(X(i) + nx(i) * s * 3 * u, Y(i) + ny(i) * s * 3 * u); g.lineTo(X(i) + nx(i) * s * (3.5 * u + l), Y(i) + ny(i) * s * (3.5 * u + l)); g.strokeStyle = INK; g.lineWidth = 2.2 * u; g.stroke();
-      if (m % 1000 === 0) { const x = X(i) + nx(i) * s * 34 * u, y = Y(i) + ny(i) * s * 34 * u; if (free(x, y, 15 * u)) { F(500, 15); g.fillStyle = '#414951'; g.fillText(m / 1000 + ' km', x, y); } }
+      if (m % 1000 === 0) { const x = X(i) + nx(i) * s * 36 * u, y = Y(i) + ny(i) * s * 36 * u; if (open(x, y, 18 * u) && clear(x, y) > 6 * u) { taken.push([x, y, 18 * u]); F(500, 16); g.fillStyle = '#414951'; g.fillText(m / 1000 + ' km', x, y); } }
     }
     // sectors, and the start with the way it goes
-    if (tr.sectors) for (const q of [1, 2]) { const i = Math.round(tr.sectors[q] / tr.ds); g.beginPath(); g.moveTo(X(i) - nx(i) * 13 * u, Y(i) - ny(i) * 13 * u); g.lineTo(X(i) + nx(i) * 13 * u, Y(i) + ny(i) * 13 * u); g.strokeStyle = '#fff'; g.lineWidth = 7 * u; g.stroke(); g.strokeStyle = INK; g.lineWidth = 3 * u; g.stroke(); }
+    if (tr.sectors && !bare) for (const q of [1, 2]) { const i = Math.round(tr.sectors[q] / tr.ds); g.beginPath(); g.moveTo(X(i) - nx(i) * 13 * u, Y(i) - ny(i) * 13 * u); g.lineTo(X(i) + nx(i) * 13 * u, Y(i) + ny(i) * 13 * u); g.strokeStyle = '#fff'; g.lineWidth = 7 * u; g.stroke(); g.strokeStyle = INK; g.lineWidth = 3 * u; g.stroke(); }
     g.beginPath(); g.moveTo(X(0) - nx(0) * 16 * u, Y(0) - ny(0) * 16 * u); g.lineTo(X(0) + nx(0) * 16 * u, Y(0) + ny(0) * 16 * u); g.strokeStyle = RED; g.lineWidth = 6 * u; g.stroke();
     { const i = 0, s = out(0), px = X(i) + nx(i) * s * 30 * u, py = Y(i) + ny(i) * s * 30 * u, tx = tr.tx[0], ty = tr.ty[0], r = 13 * u;
       g.fillStyle = RED; g.beginPath(); g.moveTo(px + tx * r * 1.3, py + ty * r * 1.3); g.lineTo(px - tx * r * .7 - ty * r * .8, py - ty * r * .7 + tx * r * .8); g.lineTo(px - tx * r * .7 + ty * r * .8, py - ty * r * .7 - tx * r * .8); g.closePath(); g.fill(); }
   }
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
+
+  // ================= what a setting does, drawn =================
+  // Before the red panel, on the studio's floor: the car from the side with the camera where the setting puts it, a
+  // monitor with the race on it, or a plotted curve (from the game's own steering functions, so it is the true one).
+  const Show = (() => {
+    const GY = 436, S0 = 'http://www.w3.org/2000/svg';
+    const f = (x, n = 1) => +x.toFixed(n);
+    // the car: x its left edge, w its width; at() a point of the photograph on the page
+    const side = (x, w, more = '') => `<image href="${car(myTeam(), 'side')}" x="${x}" y="${f(GY - 285 * w / 1479)}" width="${w}" height="${f(303 * w / 1479)}" ${more}/>`;
+    const at = (x, w) => (ix, iy) => [x + ix * w / 1479, GY + (iy - 285) * w / 1479];
+    const front = (x, w) => `<image href="${car(myTeam(), 'front')}" x="${x}" y="${f(GY - 305 * w / 780)}" width="${w}" height="${f(351 * w / 780)}"/>`;
+    const two = d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="6"/><path d="${d}" fill="none" stroke="${INK}" stroke-width="2.6"/>`; // (a line that reads on the wall, the paint and the car)
+    // a camera: where it stands, which way it looks (degrees, 0 = to the right), how far, how wide
+    function cam([x, y], a, len, fov) {
+      const t = Math.tan(fov / 2 * Math.PI / 180) * len;
+      return `<g transform="translate(${f(x)} ${f(y)}) rotate(${a})"><path d="M0 0L${len} ${f(-t)}V${f(t)}z" fill="rgba(255,255,255,.3)"/>${two(`M${len} ${f(-t)}L0 0L${len} ${f(t)}`)}<path d="M-34-13H-4V-6L10-14V14L-4 6V13H-34z" fill="${INK}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></g>`;
+    }
+    // how far from its usual place: the place as a ring, the way as a line
+    const moved = ([x0, y0], [x1, y1]) => (Math.hypot(x1 - x0, y1 - y0) < 2 ? '' : `<circle cx="${f(x0)}" cy="${f(y0)}" r="7" fill="none" stroke="#fff" stroke-width="3"/>` + two(`M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}`));
+    const CAMS = {
+      chase: z => side(270, 500) + cam([150, 268], 10, 300, 40 / z), far: z => side(370, 400) + cam([60, 236], 11, 400, 34 / z),
+      tcam: z => side(250, 520) + cam(at(250, 520)(640, 14), 5, 300, 52 / z), cockpit: z => side(250, 520) + cam(at(250, 520)(712, 88), 2, 270, 46 / z),
+      helmet: z => side(250, 520) + cam(at(250, 520)(700, 74), 3, 270, 46 / z), tv: z => side(130, 520) + `<path d="M716 436V190M700 436h32" stroke="${INK}" stroke-width="6"/>` + cam([716, 180], 154, 330, 30 / z),
+    };
+    // a graphite card with a cut end; in it a plot. fn: 0..1 or -1..1 in, out the same
+    const card = (w, inner) => `<path d="M${770 - w} 196H770L${770 - 87} 436H${770 - w}z" fill="#23272d"/>${inner}`;
+    function plot(fn, o) {
+      const x0 = 330, y0 = 222, W = 330, H = 168, lo = o.both ? -1 : 0, X = v => x0 + (v - lo) / (1 - lo) * W, Y = v => y0 + H - (v - lo) / (1 - lo) * H, P = [];
+      for (let i = 0; i <= 80; i++) { const v = lo + (1 - lo) * i / 80; P.push(`${f(X(v))} ${f(Y(Math.max(lo, Math.min(1, fn(v)))))}`); }
+      let g = ''; for (let i = 0; i <= 4; i++) g += `M${x0} ${y0 + H * i / 4}H${x0 + W}M${x0 + W * i / 4} ${y0}V${y0 + H}`;
+      return card(480, `<path d="${g}" stroke="rgba(255,255,255,.2)" stroke-width="1.5" fill="none"/>${o.ref ? `<path d="M${X(lo)} ${Y(lo)}L${X(1)} ${Y(1)}" stroke="#8a949d" stroke-width="2.5" stroke-dasharray="8 7"/>` : ''}<path d="M${P.join('L')}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><text x="${x0}" y="${y0 + H + 28}">${o.x}</text><text transform="translate(${x0 - 12} ${y0 + H}) rotate(-90)">${o.y}</text>${o.end ? `<text x="${x0 + W}" y="${y0 + H + 28}" text-anchor="end">${o.end}</text>` : ''}`);
+    }
+    // sound: a strip of it. a: how loud
+    function wave(kind, a) {
+      let d = ''; const N = 220, w = 372;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N, r = Math.sin(i * 12.9898) * 43758.5453, n = (r - Math.floor(r)) * 2 - 1;
+        const v = kind === 'music' ? Math.sin(t * 63) * (0.35 + 0.65 * Math.pow(Math.abs(Math.cos(t * 12.6)), 3)) : kind === 'sfx' ? n * Math.exp(-((t * 3) % 1) * 4) : kind === 'synth' ? (Math.sin(t * 100) + 0.45 * Math.sin(t * 200 + 1)) / 1.35 : (Math.sin(t * 100) + 0.5 * Math.sin(t * 151 + 1) + 0.7 * n) / 2;
+        d += (i ? 'L' : 'M') + f(318 + t * w) + ' ' + f(316 - v * a * 92);
+      }
+      return card(480, `<path d="M318 316H690" stroke="rgba(255,255,255,.3)" stroke-width="2"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/>`);
+    }
+    // a monitor with the race on it, 400 x 225 inside
+    const TREES = [[34, 104, 30], [352, 103, 34], [84, 101, 20], [318, 101, 22], [8, 110, 42], [388, 111, 46], [118, 100, 14], [286, 100, 15], [62, 102, 24], [336, 102, 26], [100, 100, 17], [302, 100, 18], [22, 106, 34], [370, 106, 38]];
+    function scene(o = {}) {
+      const n = o.trees == null ? 9 : o.trees;
+      return `<path fill="#cfdbe4" d="M0 0h400v225H0z"/>${o.hills === false ? '' : '<path fill="#9db0bd" d="M0 86l46-20 40 13 58-26 52 27 64-20 58 19 82-24v50H0z"/>'}<path fill="#75906a" d="M0 100h400v125H0z"/>
+        ${TREES.slice(0, n).map(([x, y, s]) => `<path fill="#46603f" d="M${x - s * 0.42} ${y}q${s * 0.1} ${-s} ${s * 0.42} ${-s}t${s * 0.42} ${s}z"/>`).join('')}
+        <path fill="#d9dde0" d="M180 100h40l196 125H-16z"/><path fill="#59626b" d="M183 100h34l172 125H11z"/>${o.line ? o.line.map((c, i) => `<path fill="${c}" d="${['M197 118h6l3 18h-12z', 'M193 142h14l5 26h-24z', 'M186 176h28l9 40h-46z'][i]}"/>`).join('') : ''}`;
+    }
+    const screen = (inner, k = '') => `<g transform="translate(286 176) ${k}"><path fill="${INK}" d="M-10-10h440v258H-10z"/><path fill="#59626b" d="M150 248h120l14 12H136z"/><svg width="420" height="236" viewBox="0 0 400 225" preserveAspectRatio="none">${inner}</svg></g>`;
+    const ahead = (x, y, w) => `<image href="${car((myTeam() + 3) % F1.Data.TEAMS.length, 'rear34')}" x="${x}" y="${y}" width="${w}" height="${f(w * 385 / 1105)}"/>`;
+    const slab = (x, y, w, hh, c = 'rgba(35,39,45,.95)') => `<path fill="${c}" d="M${x} ${y}h${w}l${f(-hh * 0.364)} ${hh}h${f(-w + hh * 0.364)}z"/>`;
+    const tower = (V, k = 1) => `<g transform="translate(10 10) scale(${k})">${V.map((v, i) => `<path fill="${i === 2 ? '#fff' : 'rgba(35,39,45,.95)'}" d="M0 ${i * 19}h118v18H0z"/><path fill="${i === 2 ? RED : '#e6eaee'}" d="M0 ${i * 19}h20v18H0z"/><text x="10" y="${i * 19 + 14}" text-anchor="middle" style="font-size:13px;font-weight:700;fill:${i === 2 ? '#fff' : INK}">${i + 4}</text><text x="28" y="${i * 19 + 14}" style="font-size:13px;font-weight:700;fill:${i === 2 ? INK : '#fff'}">${['LAU', 'WHI', 'YOU', 'SHA', 'LIN'][i]}</text><text x="112" y="${i * 19 + 14}" text-anchor="end" style="font-size:13px;fill:${i === 2 ? INK : '#fff'}">${v}</text>`).join('')}</g>`;
+    const dash = (n, u, k) => `<g transform="translate(390 215) scale(${k})">${slab(-138, -52, 138, 52)}<text x="-52" y="-14" text-anchor="end" style="font-size:40px;font-weight:700">${n}</text><text x="-46" y="-14" style="font-size:16px">${u}</text></g>`;
+    const GAPS = { interval: ['+0.8', '+3.9', '+0.7', '+2.2', '+0.9'], leader: ['+2.2', '+6.1', '+6.8', '+9.0', '+9.9'] };
+    const helmet = (x, y, r, more = '') => `<g transform="translate(${x} ${y}) rotate(${r}) scale(1.25)" ${more}><path fill="#fff" stroke="${INK}" stroke-width="3" d="M-70 42C-92-34-52-88 8-88c52 0 82 34 82 78l-6 22-14 34c-6 12-18 16-32 16h-78z"/><path fill="${RED}" d="M-66-30C-50-68-22-86 10-87l20 2C-6-76-34-58-48-24z"/><path fill="${INK}" d="M4-38h82c4 12 4 24 0 38H16C2-4-4-24 4-38z"/><path fill="#59626b" d="M14-30h64l2 8H12z"/></g>`;
+    const hand = on => (on ? `<rect x="300" y="196" width="440" height="236" rx="26" fill="${INK}"/><svg x="322" y="210" width="396" height="208" viewBox="0 0 400 225" preserveAspectRatio="none">${scene()}<circle cx="70" cy="160" r="42" fill="rgba(255,255,255,.35)" stroke="#fff" stroke-width="4"/><circle cx="88" cy="152" r="17" fill="#fff"/><path d="M306 116h30v78h-30zM350 98h34v96h-34z" fill="rgba(255,255,255,.5)" stroke="#fff" stroke-width="3"/></svg>` : screen(scene() + tower(GAPS.interval, 0.9) + dash(293, 'km/h', 0.9)));
+    const tilt = a => `<g transform="rotate(${a} 520 310)"><rect x="350" y="220" width="340" height="180" rx="22" fill="${INK}" stroke="#fff" stroke-width="3"/><svg x="368" y="234" width="304" height="152" viewBox="0 0 400 225" preserveAspectRatio="none">${scene()}</svg></g>`;
+    // a response in time: step(dt) gives the steering after each hundredth of a second
+    const timed = (T, make, o = {}) => { const st = make(), V = [o.from || 0]; for (let i = 0; i < T * 100; i++) V.push(st(i / 100)); return plot(v => { const p = v * T * 100, i = Math.min(V.length - 2, Math.floor(p)); return V[i] + (V[i + 1] - V[i]) * (p - i); }, { x: 'Time', y: 'Steering', end: T + ' s' }); };
+    const D = { // label: (value, all the page's values, the row) => svg
+      'Camera': (v, q) => (CAMS[v] || CAMS.chase)(q('Camera zoom') || 1),
+      'Camera zoom': (v, q) => (CAMS[q('Camera')] || CAMS.chase)(v),
+      'Road feel': v => { let d = `M150 ${GY + 1}`; for (let x = 150; x <= 780; x += 6) d += `L${x} ${f(GY + 1 - Math.abs(Math.sin(x * 0.071) + Math.sin(x * 0.19)) * v * 3.4)}`; return (v ? side(230, 540, `opacity=".28" transform="translate(${f(-6 * v)} ${f(-13 * v)}) rotate(${f(-0.8 * v)} 500 400)"`) + side(230, 540, `opacity=".28" transform="translate(${f(5 * v)} ${f(-6 * v)}) rotate(${f(0.7 * v)} 500 400)"`) : '') + side(230, 540) + two(d); },
+      'Helmet vibration': v => (v ? helmet(500 - 13 * v, 326 - 6 * v, 0, 'opacity=".3"') + helmet(500 + 13 * v, 326 + 6 * v, 0, 'opacity=".3"') : '') + helmet(500, 326, 0),
+      'Cockpit head motion': v => (v ? helmet(478, 326, -13, 'opacity=".3"') + helmet(526, 326, 13, 'opacity=".3"') : '') + helmet(500, 326, 0),
+      'Halo': v => screen(scene({ trees: 12 }) + `<path fill="#23272d" d="M0 225v-34q200-44 400 0v34z"/><path fill="${INK}" d="M130 225q-6-52 12-56h116q18 4 12 56z"/><path fill="#59626b" d="M164 180h72v22h-72z"/><text x="200" y="198" text-anchor="middle" style="font-size:19px;font-weight:700">7</text>` + (v === 'off' ? '' : `<path fill="${INK}" d="M191 176l3-134h12l3 134zM0 30Q200-6 400 30v16Q200 12 0 46z"/><path fill="#59626b" d="M195 170l2-124h2l-1 124z"/>`)),
+      'Speed units': v => screen(scene() + ahead(150, 108, 100) + (v === 'mph' ? dash(182, 'mph', 1.7) : dash(293, 'km/h', 1.7))),
+      'Timing tower gaps': v => screen(scene() + tower(GAPS[v] || GAPS.interval, 1.9)),
+      'Name tags': v => screen(scene() + ahead(128, 112, 150) + (v ? `${slab(160, 72, 88, 28)}<path fill="rgba(35,39,45,.95)" d="M196 100h12l-6 8z"/><text x="200" y="93" text-anchor="middle" style="font-size:21px;font-weight:700">LAU</text>` : '')),
+      'Race coach': v => screen(scene({ line: ['#2bd66b', '#ffcc1f', '#ff3b30'] }) + (v ? `${slab(74, 20, 252, 42)}<text x="196" y="48" text-anchor="middle" style="font-size:21px;font-weight:700">Brake where it turns red</text>` : '')),
+      'Spotter': v => screen(scene() + ahead(268, 138, 190) + (v ? '<path fill="#ffd21f" d="M384 40h12v150h-12z"/>' : '')),
+      'HUD size': v => screen(scene() + ahead(160, 108, 80) + tower(GAPS.interval, 0.95 * v) + dash(293, 'km/h', 0.95 * v)),
+      'Colour-safe guide': v => screen(scene({ line: v ? ['#56b4e9', '#f0e442', '#d55e00'] : ['#2bd66b', '#ffcc1f', '#ff3b30'] })),
+      'Camera shake': v => (v ? `<g opacity=".35">${screen(scene(), 'rotate(-2.4) translate(-14 -4)')}</g><g opacity=".35">${screen(scene(), 'rotate(1.6) translate(12 -8)')}</g>` : '') + screen(scene() + ahead(150, 108, 100)),
+      'Mobile mode': v => hand(v !== 'off'),
+      'Touch steering': v => (v === 'tilt' ? tilt(-18) : hand(true)),
+      'Pad sensitivity': v => plot(x => Math.max(-1, Math.min(1, x * v)), { both: true, ref: true, x: 'Thumb', y: 'Steering' }),
+      'Tilt sensitivity': v => tilt(-Math.min(60, 35 / v)),
+      'Smoothing': v => timed(0.6, () => { let o = 0; return () => (o = v > 0 ? 1 + (o - 1) * Math.exp(-0.01 / v) : 1); }),
+      'Self-centring': v => timed(2, () => { let o = 1; return () => (o *= Math.exp(-v * 0.01)); }, { from: 1 }),
+      'Brake key': v => plot(x => (v === 'full' || !F1.Car.keyBrake ? 1 : F1.Car.keyBrake(x * 330 / 3.6)), { x: 'Speed', y: 'Brake', end: '330 km/h' }),
+      'Key steering speed': v => timed(0.6, () => { const st = { lin: 0, out: 0 }; return t => (F1.Car.keySteer ? F1.Car.keySteer(st, t < 0.3 ? 1 : 0, 40, 0.01, v) : 0); }),
+      'Stick smoothing': v => timed(0.6, () => { let o = 0; return () => (o = F1.Car.padSteer ? F1.Car.padSteer(o, 1, 0.01, v) : 1); }),
+      'Master volume': v => wave('real', v), 'Effects volume': v => wave('sfx', v), 'Music volume': v => wave('music', v), 'Engine sound': v => wave(v === 'recorded' ? 'real' : 'synth', 0.9),
+      'Scenery': v => screen(scene({ trees: { full: 14, reduced: 9, sparse: 5, minimal: 2 }[v] || 9, hills: v !== 'minimal' })),
+      'Exposure': v => side(230, 540, `style="filter:brightness(${f(Math.pow(2, v * 0.7), 2)})"`),
+      'Motion blur': v => (v ? [5, 4, 3, 2, 1].map(i => side(230 - i * 16, 540, `opacity="${f(0.26 - i * 0.035, 2)}"`)).join('') : '') + side(230, 540),
+    };
+    const mouse = (v, q) => plot(x => { const r = Math.max(-1, Math.min(1, x * (q('Sensitivity') || 1) * (q('Invert') ? -1 : 1))), a = Math.abs(r), d = q('Deadzone') || 0; return (a <= d ? 0 : Math.pow((a - d) / (1 - d), { linear: 1, progressive: 1.6, aggressive: 2.3 }[q('Steering curve')] || 1)) * Math.sign(r); }, { both: true, ref: true, x: 'Mouse', y: 'Steering' });
+    const stick = (v, q) => plot(x => { const a = Math.abs(x), d = q('Stick deadzone') || 0; return Math.sign(x) * Math.min(1, Math.pow(a > d ? (a - d) / (1 - d) : 0, q('Stick curve') || 1) * (q('Stick sensitivity') || 1)); }, { both: true, ref: true, x: 'Stick', y: 'Steering' });
+    for (const k of ['Sensitivity', 'Deadzone', 'Steering curve', 'Invert']) D[k] = mouse;
+    for (const k of ['Stick sensitivity', 'Stick deadzone', 'Stick curve']) D[k] = stick;
+    // the T-cam's and the cockpit eye's place, 20 cm on the car as on the page
+    for (const [nm, ix, iy, fx, fy, a] of [['T-cam', 640, 14, 390, 12, 5], ['Cockpit camera', 712, 88, 390, 96, 2]]) {
+      const sd = (dx, dy) => { const p = at(210, 560), P0 = p(ix, iy), P1 = p(ix + dx * 239 * 1.6, iy - dy * 239 * 1.6); return side(210, 560) + cam(P1, a, 250, 44) + moved(P0, P1); };
+      D[nm + ' forward / back'] = v => sd(v, 0); D[nm + ' up / down'] = v => sd(0, v);
+      D[nm + ' left / right'] = v => { const w = 470, x = 280, k = w / 780, P0 = [x + fx * k, GY + (fy - 305) * k], P1 = [P0[0] - v * 235 * k * 1.6, P0[1]]; return front(x, w) + `<g transform="translate(${f(P1[0])} ${f(P1[1])})"><circle r="17" fill="${INK}" stroke="#fff" stroke-width="4"/><circle r="6" fill="#fff"/></g>` + moved(P0, P1); };
+    }
+    return host => {
+      const el = h('div', 'show'); host.appendChild(el);
+      let last = '';
+      return (d, q) => {
+        let s = ''; try { s = d ? (D[d.label] || (() => side(210, 560)))(d.values[Math.max(0, d.at())], q) : ''; } catch (e) { s = side(210, 560); }
+        if (s === last) return; last = s;
+        el.innerHTML = s ? `<svg xmlns="${S0}" viewBox="0 0 780 440" aria-hidden="true">${s}</svg>` : '';
+      };
+    };
+  })();
 
   // ================= the screens =================
   const WORD = `<svg class="wordmark" viewBox="0 0 916 100" role="img" aria-label="Slipstream"><path transform="translate(36.4) skewX(-20)" d="M74 10H22L10 22V40L20 50H62L72 60V78L60 90H4M103 0V78L115 90H159M186 0V100M221 100V10H271L283 22V48L271 60H221M378 10H326L314 22V40L324 50H366L376 60V78L364 90H308M397 10H475M436 10V100M500 100V10H550L562 22V46L550 58H500M532 58L565.5 110M653 10H607L595 22V78L607 90H653M595 50H645M682 100V28L700 10H726L744 28V100M682 64H744M779 100V10H853L867 24V100M823 10V100"/></svg>`;
@@ -369,6 +529,9 @@
   const short = e => { e.textContent = e.textContent.replace(/^(Autodromo di|Aut\u00f3dromo|Circuit de|Circuit) /, ''); };
   const teamByName = n => F1.Data.TEAMS.findIndex(t => t.name === n);
   // the winner's car before the panel, beside a table
+  const TOP = L => `<ol>${L.map((q, i) => `<li class="${q.me ? 'me' : ''}"><b>${i + 1}</b><span>${q.name}</span><i>${q.v}</i></li>`).join('')}</ol>`;
+  // the player is the hero: the place as large as the panel carries, their own car, and small under it who won
+  const hero = (k, big, em, name, sub, top) => { const w = winner(k, '', ''); w.classList.add('hero'); $(w, 'figcaption').innerHTML = `${em ? `<em>${em}</em>` : ''}<b class="big">${big}</b><strong>${name}</strong><span>${sub}</span>${top || ''}`; return w; };
   const winner = (k, name, sub) => h('figure', 'winner', `<img src="${car(k, 'front34')}" alt=""><figcaption><b>${name}</b><span>${sub}</span></figcaption>`);
 
   const screens = {
@@ -422,7 +585,7 @@
       const cv = h('canvas', 'plan'); $(map, 'canvas').replaceWith(cv);
       $(map, '.trk-legend').innerHTML = '<span class="k1">Start</span><span class="k2">Overtake zone</span><span class="k3">Sector</span><span>Ticks every 500 m</span>';
       $(el, '.rail').classList.add('strip');
-      $$(el, '.tl-nm').forEach(short);
+      $$(el, '.tl-nm').forEach(short); $$(el, '.tl-sub').forEach(e => { e.textContent = proper(e.textContent); });
       const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
       let want = 0;
       every(scr, (it, k) => {
@@ -465,9 +628,9 @@
     setup(scr) {
       const two = $(scr.el, '.two'), left = h('div', 'col');
       two.insertBefore(left, two.firstChild); left.appendChild($(two, '.opts'));
-      noteFor(scr, left);
+      noteFor(scr, left); fit($(left, '.opts'));
     },
-    carsetup() { /* (css: its own panel already says what the row does) */ },
+    carsetup(scr) { fit($(scr.el, '.opts')); }, // (its own panel already says what the row does)
 
     settings(scr, c) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), S = scr.sections;
@@ -478,13 +641,13 @@
       sectionKeys(scr, d => S.set(S.at + d));
       setKeysFront(el, c.pad ? 'LB / RB' : 'Q / E', 'section');
       const o = $(wrap, '.opts'); foldInfo(o); btnRow(scr, wrap, o);
-      panelNote(scr, wrap, [o, $(wrap, '.row-btn')]);
+      panelNote(scr, wrap, [o, $(wrap, '.row-btn')], null, true); fit(o);
     },
     gfxadv(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two');
       $(el, '.mast h1').textContent = 'Graphics';
       const [a, b] = $$(two, '.opts'); while (b.firstChild) a.appendChild(b.firstChild); two.replaceWith(a);
-      panelNote(scr, wrap, a);
+      panelNote(scr, wrap, a, null, true); fit(a);
       // the parts of the long sheet, as tabs: the one the focus is in, and a jump to each
       const secs = $$(a, '.opt.sec').slice(1), last = secs[secs.length - 1];
       const jump = k => { const s = secs[Math.max(0, Math.min(secs.length - 1, k))], i = scr.items.findIndex(x => x.el === s.nextElementSibling); if (i >= 0) F1.UI.setFocus(i); };
@@ -501,17 +664,18 @@
       // every heading with its rows as one block, so that a column never breaks inside one
       const heads = $$(g, '.crumbs'), all = heads.map(x => { const b = h('section', 'sheet'); x.className = 'sheet-h'; let e = x, L = []; do { L.push(e); e = e.nextElementSibling; } while (e && !heads.includes(e)); return [b, L]; });
       g.textContent = ''; all.forEach(([b, L]) => { b.append(...L); g.appendChild(b); });
+      $$(g, '.k').forEach(k => { const K = $$(k, '.key'); if (K.length > 1 && K.some(x => x.textContent === '/')) K.filter(x => x.textContent === '/').forEach(x => x.remove()); if (K.length === 2 && K[1].textContent === 'SETTINGS') k.innerHTML = '<b>Wheel settings</b>'; });
       if (!$(el, '.foot')) el.appendChild(footer([['&#8593;&#8595;', 'select'], ['ENTER', 'confirm'], ['ESC', 'back']]));
     },
     keys(scr) {
       const wrap = $(scr.el, '.menu-wrap'), b = $$(wrap, ':scope > .btn'), r = h('div', 'row-btn'); b.forEach(x => r.appendChild(x)); wrap.appendChild(r);
-      panelNote(scr, wrap, $(wrap, '.opts'), e => { const k = $(e, '.km-k'); return k ? { v: k.textContent.trim(), t: $(e, '.on').textContent, p: k.classList.contains('wait') || e.classList.contains('wait') ? 'Press the new key now. ESC leaves it as it is.' : 'Confirm, then press the key you want for it.' } : null; });
+      panelNote(scr, wrap, $(wrap, '.opts'), e => { const k = $(e, '.km-k'); return k ? { v: k.textContent.trim(), t: $(e, '.on').textContent, p: k.classList.contains('wait') || e.classList.contains('wait') ? 'Press the new key now. ESC leaves it as it is.' : 'Confirm, then press the new key.' } : null; }); fit($(wrap, '.opts'));
       const old = scr.onKey; // (the two buttons stand side by side)
       scr.onKey = k => { const n = scr.items.length, f = F1.UI.UI.focus; if (f >= n - 2 && /^(ArrowLeft|KeyA|ArrowRight|KeyD)$/.test(k)) { F1.UI.setFocus(/Left|A$/.test(k) ? n - 2 : n - 1); return true; } if (f === n - 1 && /^(ArrowUp|KeyW)$/.test(k)) { F1.UI.setFocus(n - 3); return true; } return old ? old(k) : false; };
     },
     wheel(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two');
-      if ($(el, '.wh-dev.none')) { el.classList.add('none'); wrap.appendChild(dial()); } else panelNote(scr, wrap, two);
+      if ($(el, '.wh-dev.none')) { el.classList.add('none'); wrap.appendChild(dial()); } else { panelNote(scr, wrap, two); $$(two, '.opts').forEach(o => fit(o)); }
     },
     wheelcal(scr) { $(scr.el, '.menu-wrap').appendChild(dial()); },
     wheelmap(scr) {
@@ -521,8 +685,9 @@
     },
 
     profile(scr) {
+      $$(scr.el, '.pf-stats span').forEach(e => { if (/^km driven$/i.test(e.textContent)) e.textContent = 'Kilometres'; });
       const el = scr.el, wrap = $(el, '.menu-wrap'), st = $(wrap, '.pf-stats');
-      $$(st, ':scope > div')[0].classList.add('first');
+      $$(st, ':scope > div')[0].classList.add('first'); fit($(wrap, '.pf-tbl'), 'tr:not(:first-child)');
       if (!$(el, '.foot')) el.appendChild(footer([['&#8593;&#8595;', 'scroll'], ['ESC', 'back']]));
     },
 
@@ -532,16 +697,17 @@
       mast(el, ses.join(', '), 'Loading');
       const st = cells($(el, '.ld-stats')), cls = ['ld-km', 'ld-cn', 'ld-ot'];
       const num = $(el, '.ld-num'); if (num) num.remove();
+      if (st[0]) { st[0][0] += '<small>km</small>'; st[0][1] = 'Length'; }
       const long = Math.max(...d.name.split(/[ -]/).map(w => w.length));
       $(el, '.ld-left').innerHTML = `<div class="ld-track" style="--fs:${Math.min(9.6, 42 / (long * 0.64)).toFixed(2)}rem">${esc(d.name)}</div><div class="ld-country">${F1.UI.FLAGS[d.flag] ? `<span class="flg">${F1.UI.FLAGS[d.flag]}</span>` : ''}<span>${esc(d.country)}</span></div>
         <dl class="facts">${$$(el, '.ld-stats > div').map((x, i) => `<div><dt>${st[i][1].toLowerCase().replace(/^./, s => s.toUpperCase())}</dt><dd class="${cls[i] || ''}">${st[i][0]}</dd></div>`).join('')}</dl>
-        <p class="ld-blurb">${d.blurb}</p><div class="ld-learn"></div>`;
+        <p class="ld-blurb">${d.blurb}</p><div class="ld-learn"></div><div class="ld-key">${[['s1', 'Sector 1'], ['s2', 'Sector 2'], ['s3', 'Sector 3'], ['ot', 'Overtake zone'], ['pt', 'Pit lane']].map(([k, w]) => `<span class="${k}">${w}</span>`).join('')}</div>`;
       $(el, '.ld-foot').insertAdjacentHTML('afterbegin', `<div class="ld-you"><img src="${car(Math.max(0, k), 'side')}" alt=""><b>${o.driver[3]}</b><span>${o.driver[0]} <strong>${o.driver[1]}</strong><small>${o.team.name}</small></span></div>`);
     },
 
-    pause(scr) {
+    pause(scr, c) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), menu = $(el, '.menu'), inf = $(el, '.pause-info');
-      const head = h('div', 'pz-head', `<h1>Paused</h1><span>${$(el, '.crumbs').textContent}</span>`);
+      const head = h('div', 'pz-head', `<h1>Paused</h1><span>${esc(c.opts.race.track.name)}</span>`);
       const f = $$(inf, '.sm-r').map(r => [$(r, 'b').innerHTML, $(r, 'span').textContent]), who = $(inf, '.sm-t').textContent;
       const band = h('div', 'pz');
       band.append(head, h('div', 'pz-facts', (who === 'SESSION' ? '' : `<em>${who}</em>`) + facts(f)), menu);
@@ -558,23 +724,29 @@
     },
     results(scr, c) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), res = c.opts.race.result, pod = $(el, '.podium');
-      const w = winner(Math.max(0, F1.Data.TEAMS.indexOf(res[0].team)), '', '');
-      $(w, 'figcaption').innerHTML = `<ol>${res.slice(0, 3).map((q, i) => `<li class="${q.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${q.driver.first} <strong>${q.driver.last}</strong><small>${q.team.name}</small></span></li>`).join('')}</ol>`;
+      const p = c.opts.race.player && !F1.Game.spectate ? c.opts.race.player : null, moved = p ? p.gridPos - res.indexOf(p) - 1 : 0, nm = q => `${q.driver.first} ${q.driver.last}`;
+      const w = p ? hero(Math.max(0, F1.Data.TEAMS.indexOf(p.team)), p.finished ? 'P' + (res.indexOf(p) + 1) : 'DNF', '', nm(p), `Started P${p.gridPos}${!p.finished ? ', did not finish' : moved > 0 ? `, ${moved} gained` : moved < 0 ? `, ${-moved} lost` : ', no change'}`, TOP(res.slice(0, 3).map(q => ({ me: q === p, name: nm(q), v: q.team.name.split(' ')[0] }))))
+        : winner(Math.max(0, F1.Data.TEAMS.indexOf(res[0].team)), '', '');
+      if (!p) $(w, 'figcaption').innerHTML = `<ol>${res.slice(0, 3).map((q, i) => `<li class="${q.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${q.driver.first} <strong>${q.driver.last}</strong><small>${q.team.name}</small></span></li>`).join('')}</ol>`;
       el.insertBefore(w, wrap); pod.remove();
       const db = $(wrap, '.debrief'); if (db) w.after(db);
       acts(scr);
     },
     standings(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), L = Object.values(F1.Game.champ.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), f = L[0];
-      const w = winner(Math.max(0, teamByName(f.team)), f.name, `${f.team}, ${f.pts} points`);
-      const champ = $(wrap, '.champ'); if (champ) { champ.remove(); w.classList.add('crown'); $(w, 'figcaption').insertAdjacentHTML('afterbegin', '<em>World champion</em>'); } else $(w, 'figcaption').insertAdjacentHTML('afterbegin', '<em>Championship leader</em>');
+      const champ = $(wrap, '.champ'), i = L.findIndex(q => q.player), me = L[i], two = i ? L[0] : L[1];
+      if (champ) champ.remove();
+      const w = me ? hero(Math.max(0, teamByName(me.team)), 'P' + (i + 1), champ && !i ? 'World champion' : '', me.name, `${me.pts} points${two ? (i ? `, ${two.pts - me.pts} behind ${two.name}` : `, ${me.pts - two.pts} ahead of ${two.name}`) : ''}`, TOP(L.slice(0, 3).map(q => ({ me: q === me, name: q.name, v: q.pts }))))
+        : winner(Math.max(0, teamByName(f.team)), f.name, `${f.team}, ${f.pts} points`);
       el.insertBefore(w, wrap);
       const box = h('div', 'debriefs'); $$(wrap, '.debrief').forEach(d => box.appendChild(d)); if (box.children.length) w.after(box);
       acts(scr);
     },
     quali(scr, c) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), r = c.opts.rows[0];
-      if (r) { const w = winner(Math.max(0, F1.Data.TEAMS.indexOf(r.team)), r.name, r.team.name); $(w, 'figcaption').insertAdjacentHTML('afterbegin', `<em>${c.opts.name === 'Q3' ? 'Pole position' : 'Fastest'}</em>`); el.insertBefore(w, wrap); }
+      const me = c.opts.rows.find(q => q.me);
+      if (me) el.insertBefore(hero(Math.max(0, F1.Data.TEAMS.indexOf(me.team)), 'P' + me.pos, me.out ? 'Eliminated' : c.opts.name === 'Q3' && me.pos === 1 ? 'Pole position' : '', me.name, me.t == null ? 'No time set' : F1.U.fmtTime(me.t) + (r && r !== me && r.t != null ? `, +${(me.t - r.t).toFixed(3)}` : ''), TOP(c.opts.rows.slice(0, 3).map(q => ({ me: q === me, name: q.name, v: q.t == null ? '-' : F1.U.fmtTime(q.t) })))), wrap);
+      else if (r) { const w = winner(Math.max(0, F1.Data.TEAMS.indexOf(r.team)), r.name, r.team.name); $(w, 'figcaption').insertAdjacentHTML('afterbegin', `<em>${c.opts.name === 'Q3' ? 'Pole position' : 'Fastest'}</em>`); el.insertBefore(w, wrap); }
       acts(scr);
     },
     offers(scr) {
@@ -588,11 +760,17 @@
     },
   };
   // (the actions under a table: side by side, the first one the way on)
-  function acts(scr) { const a = $(scr.el, '.res-actions'); if (!a) return; a.classList.add('row-btn'); scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm']])); }
+  // (and the table's rows as high as leaves room for all of them, 22 cars and the line of the eliminated included)
+  function acts(scr) {
+    const n = $$(scr.el, '.res-scroll tr').length - 1, t = $(scr.el, '.res-scroll'); if (t && n > 20) t.style.setProperty('--rh', (68 / n).toFixed(2) + 'rem');
+    const a = $(scr.el, '.res-actions'); if (!a) return; a.classList.add('row-btn');
+    $$(a, '.btn > span:first-child').forEach(e => { e.textContent = e.textContent.replace(/ {2,}/, ': '); });
+    scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm']]));
+  }
   function footer(p) { const f = h('div', 'foot'); parts.foot(f, { prompts: F1.Game.usingPad ? p.map(([k, t]) => [k === 'ENTER' ? 'A' : k === 'ESC' ? 'B' : 'D-PAD', t]) : p }); return f; }
-  function setKeysFront(el, k, t) { const f = $(el, '.foot'); if (f) f.insertAdjacentHTML('afterbegin', `<span>${k.split(' / ').map(keycap).join('')}<em>${t}</em></span>`); }
+  function setKeysFront(el, k, t) { const f = $(el, '.foot'); if (f) f.insertAdjacentHTML('afterbegin', `<span>${k.split(' / ').map(keycap).join('')}<em>${t[0].toUpperCase() + t.slice(1)}</em></span>`); }
   // a steering wheel, drawn on the panel
-  const dial = () => h('div', 'dial', '<svg viewBox="0 0 240 200" aria-hidden="true"><path d="M52 34h136l26 22 12 56-10 52-22 18h-22l-12-30H80l-12 30H46l-22-18-10-52 12-56z"/><path d="M84 60h72v36H84z"/><g><circle cx="54" cy="74" r="7"/><circle cx="50" cy="104" r="7"/><circle cx="186" cy="74" r="7"/><circle cx="190" cy="104" r="7"/><circle cx="92" cy="122" r="9"/><circle cx="120" cy="122" r="9"/><circle cx="148" cy="122" r="9"/></g></svg>');
+  const dial = () => h('div', 'dial', '<svg viewBox="0 0 240 200" aria-hidden="true"><path class="a" d="M52 34h136l26 22 12 56-10 52-22 18h-22l-12-30H80l-12 30H46l-22-18-10-52 12-56z"/><path class="b" d="M24 60l22-20 6 44-8 60 14 32H48l-20-16-9-48zM216 60l-22-20-6 44 8 60-14 32h10l20-16 9-48z"/><path class="c" d="M82 52h76v44H82z"/><path class="d" d="M88 58h64v5H88zM88 86h26v5H88zM126 86h26v5h-26z"/><path class="n" d="M112 68h16v13h-16z"/><g class="r"><circle cx="66" cy="60" r="6"/><circle cx="174" cy="60" r="6"/></g><g class="c"><circle cx="66" cy="82" r="6"/><circle cx="174" cy="82" r="6"/><circle cx="92" cy="122" r="11"/><circle cx="120" cy="122" r="11"/><circle cx="148" cy="122" r="11"/></g><path class="k" d="M92 122v-9M120 122l6-7M148 122l-7-6"/></svg>');
   // the buttons that end a list stand side by side under it; up from them goes back into the list
   function btnRow(scr, wrap, list) {
     const r = h('div', 'row-btn'), n = scr.items.length, L = $$(list, ':scope > .btn'); L.forEach(x => r.appendChild(x)); wrap.appendChild(r);
@@ -771,7 +949,7 @@
       minimap: { edge: 'rgba(21,24,28,.72)', edgeW: 7, line: '#fff', lineW: 3, start: '#ff4b55', startL: 11, me: '#fff', meEdge: RED, meR: 6, meW: 4, carR: 3.6, carW: 1.4, carEdge: '#fff' },
       loadmap: { sectors: [INK, '#59626b', '#8a949d'], overtake: '#0a7a3b', overtakeFill: 'rgba(10,122,59,.4)', pit: '#59626b', pitEdge: 'rgba(255,255,255,.9)', ground: ['#eef1f3', '#cfd5da'], veil: ['rgba(238,241,243,0)', 'rgba(216,222,227,0)'], grid: '60,72,84', glow: '255,255,255',
         shadow: 'rgba(40,52,62,.25)', pillar: 'rgba(60,72,84,.2)', edge: '#ffffff', road: '#2d333a', arrow: 'rgba(255,255,255,.9)', ink: INK, dim: '#414951', key: INK, note: '#414951', slow: RED, label: 'rgba(255,255,255,.94)', badge: 'rgba(255,255,255,.94)', leader: 'rgba(21,24,28,.5)',
-        panel: 'rgba(255,255,255,.8)', panelTop: 'rgba(21,24,28,.3)', font: "'Barlow Semi Condensed', sans-serif", showKey: innerWidth > 1000, showStrip: true, area: (w, h, phone) => (phone ? (w < h ? [w * 0.06, h * 0.4, w * 0.88, h * 0.27] : [w * 0.5, h * 0.06, w * 0.46, h * 0.6]) : [w * 0.53, h * 0.17, w * 0.43, h * 0.52]) },
+        panel: 'rgba(255,255,255,.8)', panelTop: 'rgba(21,24,28,.3)', font: "'Barlow Semi Condensed', sans-serif", showKey: false, showStrip: false, area: (w, h, phone) => (phone ? (w < h ? [w * 0.06, h * 0.4, w * 0.88, h * 0.27] : [w * 0.5, h * 0.06, w * 0.46, h * 0.6]) : [w * 0.53, h * 0.17, w * 0.43, h * 0.52]) },
     },
   });
 })(window);
