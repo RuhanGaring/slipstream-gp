@@ -240,7 +240,7 @@
     // per sample of the lap, the ends sloping down over 30 m)
     const MD = (mounds || []).length ? [0, 1].map(() => [new Float32Array(N), new Float32Array(N), new Float32Array(N)]) : null;
     if (MD) for (const [a, b, sd, h, back, w] of mounds) {
-      const i0 = Math.round(a * N), n = Math.round((((b - a) % 1) + 1) % 1 * N), e = Math.min(n / 2, 30 / tr.ds);
+      const i0 = Math.round(a * N), n = Math.round((((b - a) % 1) + 1) % 1 * N), e = Math.min(n / 2, 30 / tr.ds); if (n > N / 3) continue; // (its end lies before its start: two corners closer than was thought)
       for (let q = 0; q <= n; q++) { const k = (i0 + q) % N, v = h * U.smooth(Math.min(1, Math.min(q, n - q) / e)); if (v > MD[sd][0][k]) { MD[sd][0][k] = v; MD[sd][1][k] = back; MD[sd][2][k] = w; } }
     }
     // (only the 16 m squares a bank reaches are looked at any closer)
@@ -305,10 +305,19 @@
   const SURFN = { gravel: 4, tarmac: 2, grass: 3 };
   // run-off stretches for js/tracks.js build (def.runs): from, to as fractions, side 0 left 1 right, surface, depth, room
   function runsOf(def, lap) {
-    const out = [];
-    for (const c of lap.corners) {
-      const os = c.th > 0 ? 0 : 1, back = Math.min(40, 0.5 * (((c.out - c.in) % 1 + 1) % 1) * lap.L);
-      if (c.o.run) out.push([c.in - 8 / lap.L, c.out + back / lap.L, os, SURFN[c.o.run[0]], c.o.run[1], c.o.run[2] == null ? 5 : c.o.run[2]]);
+    const out = [], C = lap.corners, L = lap.L, frac = v => ((v % 1) + 1) % 1, runs = [];
+    // (a stop at the end of a long straight has up to twice the depth, deepest straight on from the braking zone and thin
+    // by the exit; a bend taken at one speed keeps an even strip. slow: how much is left to stop at the corner)
+    C.forEach((c, k) => {
+      const os = c.th > 0 ? 0 : 1, back = Math.min(40, 0.5 * frac(c.out - c.in) * L); if (!c.o.run) return;
+      const g = frac(c.in - C[(k + C.length - 1) % C.length].out) * L, hard = SURFN[c.o.run[0]] === 3 ? 0 : U.clamp((g - 160) / 480, 0, 1) * U.clamp((95 - c.R) / 45, 0, 1);
+      runs.push([c.in - (8 + 34 * hard) / L, c.out + back / L, os, SURFN[c.o.run[0]], c.o.run[1] * (1 + 0.95 * hard), c.o.run[2] == null ? 5 : c.o.run[2], 0.3 + 0.55 * hard]);
+    });
+    // (two traps on the same side with little between them are one)
+    runs.forEach((a, k) => { const b = runs[(k + 1) % runs.length], g = frac(b[0] - a[1]) * L; if (runs.length > 1 && a[2] === b[2] && a[3] === b[3] && a[3] !== 3 && g < 75) out.push([a[1] - 24 / L, b[0] + 24 / L, a[2], a[3], 0.6 * Math.min(a[4], b[4]), Math.min(a[5], b[5])]); });
+    out.push(...runs);
+    for (const c of C) {
+      const os = c.th > 0 ? 0 : 1;
       if (c.o.runIn) out.push([c.in, c.out, 1 - os, SURFN[c.o.runIn[0]], c.o.runIn[1], c.o.runIn[2] == null ? 5 : c.o.runIn[2]]);
     }
     for (const r of def.runs || []) for (const s of r[2] === 'LR' ? [0, 1] : [r[2] === 'R' ? 1 : 0]) out.push([placeOf(lap, r[0]), placeOf(lap, r[1]), s, SURFN[r[3]], r[4], r[5] == null ? 5 : r[5]]);
@@ -344,7 +353,7 @@
   // The farm land between everything else: a wide field cut again and again across its longer side, as inheritance cut the
   // real ones, until each piece is of a farmer's size. A cut is a hedge, a ditch or a track shared by both its fields.
   // F: { a: the way the old boundaries run, degrees; size: hectares; kinds: { crop: weight }; margin: metres beyond the
-  // lap; hedge: the share of the cuts with a hedge on them; slope: rise over run past which
+  // lap; wide: 1 larger fields further out, to the margin's end; hedge: the share of the cuts with a hedge on them; slope: rise over run past which
   // the land is left alone; a crop '-' leaves rough ground }
   function farmland(tr, F, seed) {
     const r = U.rng(seed), a = (F.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), M = F.margin || 620, K = Object.entries(F.kinds || { wheat: 3, green: 3, barley: 2, plough: 1, hay: 1 }), sum = K.reduce((s, k) => s + k[1], 0), leaves = [], hedges = [], tracks = [];
@@ -352,9 +361,11 @@
     const at = (u, v) => [u * ca - v * sa, u * sa + v * ca], area = Q => { let s = 0; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) s += Q[j][0] * Q[i][1] - Q[i][0] * Q[j][1]; return Math.abs(s) / 2; };
     const cut = (Q, px, py, nx, ny) => { const A = [], B = [], H = []; for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[(i + 1) % Q.length], d = (p[0] - px) * nx + (p[1] - py) * ny, e = (q[0] - px) * nx + (q[1] - py) * ny; (d >= 0 ? A : B).push(p); if (d >= 0 !== e >= 0) { const t = d / (d - e), h = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; A.push(h); B.push(h); H.push(h); } } return [A, B, H]; };
     const go = (Q, depth) => {
-      const S = area(Q); if (S < (F.size || 5) * 1e4 * (0.55 + 1.1 * r()) || depth > 12) {
-        const cx = Q.reduce((s, p) => s + p[0], 0) / Q.length, cy = Q.reduce((s, p) => s + p[1], 0) / Q.length, u = cx * ca + cy * sa, v = -cx * sa + cy * ca, out = Math.max(u0 - u, u - u1, v0 - v, v - v1);
-        if (r() < U.smooth((out - M * 0.45) / (M * 0.45))) return; // (the outermost give way to open country)
+      const cx = Q.reduce((s, p) => s + p[0], 0) / Q.length, cy = Q.reduce((s, p) => s + p[1], 0) / Q.length, u = cx * ca + cy * sa, v = -cx * sa + cy * ca, off = Math.hypot(Math.max(u0 - u, u - u1, 0), Math.max(v0 - v, v - v1, 0));
+      // (wide: the land runs on to the edge of what a high camera sees, in pieces that grow with the distance)
+      const S = area(Q); if (S < (F.size || 5) * 1e4 * (0.55 + 1.1 * r()) * (F.wide ? 1 + off / 260 : 1) || depth > 12) {
+        const out = off + M * (F.wide ? 0.1 : 0.22) * Math.sin(u * 0.0043 + 1.3) * Math.cos(v * 0.0051), in0 = F.wide ? 0.55 : 0.22;
+        if (r() < U.smooth(Math.max(0, out - M * in0) / (M * (F.wide ? 0.4 : 0.62)))) return; // (the outermost give way to open country)
         // (too steep to plough: left as it is)
         if (F.slope) { let lo = 1e9, hi = -1e9; for (const p of Q) { const h = tr.H(p[0], p[1]); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > F.slope * Math.sqrt(S) * 1.4) return; }
         let w = r() * sum, kind = K[0][0]; for (const [k, x] of K) { if (w < x) { kind = k; break; } w -= x; } if (kind !== '-') leaves.push({ poly: Q, kind }); return;
@@ -370,6 +381,45 @@
     return { leaves, hedges };
   }
 
+  // The paddock's yard: one paved whole behind the garages, the team units and their transporters (js/render3d.js puts those
+  // 45 to 90 m from the lap), as deep again beyond them: the suppliers' and broadcasters' trailers in rows, marquees, a road
+  // along its back. o: { s0, s1: metres from the line, d0, d1: metres out from the lap }
+  function yardOf(tr, o) {
+    const T = F1.Tracks, L = tr.L, sd = tr.pit.side, s0 = o.s0 == null ? -218 : o.s0, s1 = o.s1 == null ? 26 : o.s1, d0 = o.d0 || 50, d1 = o.d1 || 134;
+    const at = (s, d) => T.pointAt(tr, ((s % L) + L) % L, sd * d).slice(0, 2), poly = [], blocks = [];
+    for (let s = s0; s <= s1 + 1; s += (s1 - s0) / 6) poly.push(at(s, d0)); for (let s = s1; s >= s0 - 1; s -= (s1 - s0) / 6) poly.push(at(s, d1));
+    const put = (s, d, w, h, hgt, kind) => { const i = Math.round((((s % L) + L) % L) / tr.ds) % tr.N; blocks.push({ xy: at(s, d), w, h, hgt, kind, a: Math.atan2(tr.ty[i], tr.tx[i]) * 180 / Math.PI + (sd > 0 ? 180 : 0) }); };
+    put(s0 + 34, 108, 46, 15, 4, 'rigs'); put(s0 + 92, 108, 52, 15, 4, 'rigs'); put(s0 + 156, 108, 40, 15, 4, 'rigs'); put(s0 + 42, 126, 60, 9, 5, 'marquee'); put(s0 + 112, 126, 50, 9, 5, 'marquee'); put(s1 - 40, 112, 20, 12, 7, 'office'); put(s1 - 9, 129, 6, 4, 3, 'shed');
+    const back = []; for (let s = s0 - 14; s <= s1 + 14; s += 4) back.push(at(s, d1 + 5));
+    return { s0, s1, d0, d1, poly, blocks, road: { kind: 'service', w: 6.5, pts: back } };
+  }
+  // No road ends in a field and no car park lies without one: the yard's road joins in, the planned service roads give
+  // way to the yard, and every loose end and every car park gets a lane to the nearest road it can reach without crossing
+  // the lap (150 m at most).
+  function lanes(tr, roads, lots, Y) {
+    const inside = (Q, x, y) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+    let R = roads;
+    if (Y) {
+      R = []; for (const o of roads) { if (o.kind !== 'service' || o.close) { R.push(o); continue; } let run = []; const end = () => { if (run.length > 5) R.push(Object.assign({}, o, { pts: run })); run = []; }; for (const p of o.pts) { if (inside(Y.poly, p[0], p[1])) end(); else run.push(p); } end(); }
+      R.push(Y.road);
+    }
+    const lapD = (x, y) => { let m = 1e9; tr.hash.near(x, y, 110, i => { const dx = x - tr.x[i], dy = y - tr.y[i]; if (Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) > 4) return; const d = dx * tr.nx[i] + dy * tr.ny[i]; m = Math.min(m, Math.abs(d) - tr.barr[d > 0 ? 1 : 0][i]); }); return m; };
+    const lotD = (l, x, y) => { const c = Math.cos((l.a || 0) * Math.PI / 180), n = Math.sin((l.a || 0) * Math.PI / 180), dx = x - l.xy[0], dy = y - l.xy[1]; return Math.max(Math.abs(dx * c + dy * n) - l.w / 2, Math.abs(-dx * n + dy * c) - l.h / 2); };
+    const free = (a, b, own) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 5); for (let q = 0; q <= n; q++) { const x = a[0] + (b[0] - a[0]) * q / n, y = a[1] + (b[1] - a[1]) * q / n; if (lapD(x, y) < 5) return false; for (const o of lots) if (o !== own && lotD(o, x, y) < 2) return false; } return true; };
+    const N0 = R.filter(o => o.kind === 'public' || o.kind === 'service'), out = [];
+    const link = (p, skip, own, max) => { const c = []; for (const o of N0) if (o !== skip) for (const q of o.pts) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < max) c.push([l, q]); } c.sort((a, b) => a[0] - b[0]); for (let k = 0; k < c.length; k += 6) if (c[k][0] < 5 || free(p, c[k][1], own)) return c[k]; return null; };
+    const lay = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 4)), pts = []; for (let q = 0; q <= n; q++) pts.push([a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n]); out.push({ kind: 'service', w: 5, pts, lane: 1 }); };
+    for (const l of lots) {
+      const c = Math.cos((l.a || 0) * Math.PI / 180), n = Math.sin((l.a || 0) * Math.PI / 180), E = [[0, 1], [0, -1], [1, 0], [-1, 0]].flatMap(([u, v]) => (v ? [-0.3, 0, 0.3] : [0]).map(f => { const du = u * l.w / 2 + f * l.w, dv = v * l.h / 2; return [l.xy[0] + du * c - dv * n, l.xy[1] + du * n + dv * c]; }));
+      let best = null; for (const e of E) { const k = link(e, null, l, 170); if (k && (!best || k[0] < best[0])) best = [k[0], e, k[1]]; } if (best && best[0] > 3) lay(best[1], best[2]);
+    }
+    for (const o of N0) if (o.kind === 'service' && !o.close) for (const p of [o.pts[0], o.pts[o.pts.length - 1]]) {
+      if (lapD(p[0], p[1]) < 16 || lots.some(l => lotD(l, p[0], p[1]) < 6) || (Y && o !== Y.road && inside(Y.poly, p[0], p[1]))) continue;
+      const k = link(p, o, null, 150); if (k && k[0] > 6) lay(p, k[1]);
+    }
+    return R.concat(out);
+  }
+
   // ---------- the site plan ----------
   // What stands round the lap, by hand; js/render.js draws it in place of the rows it throws by dice when a circuit
   // has one. Places are world points [x, y], or ['Name+20', d]: a place on the lap and metres out from the centre
@@ -379,7 +429,7 @@
   //   roads    { kind, w, pts, close }: kind 'public' (a country road past the site, with its white line), 'service'
   //            (gate, paddock and marshal roads), 'old' (a part of the circuit no longer raced, or old concrete), 'rail' (one railway line, w 4.4). Where
   //            one meets the lap it stops at the barrier
-  //   stands   { at, len, side: 'L' | 'R', back }: a stand along the barrier (back: extra metres behind it); the first
+  //   stands   { at, len, side: 'L' | 'R', back, kind: 'roof' | 'open' | 'canopy', rows: 6 to 14 }: a stand along the barrier (back: extra metres behind it); the first
   //            is the main one
   //   lots     { at: point, w, h, a }: car parks, full on a race day
   //   woods    { poly, gap, r }: trees inside an outline, one every gap metres (8), crowns of r metres (6);
@@ -398,7 +448,7 @@
   //            (a water tower), 'tank' (white storage tanks), 'pillbox', 'nissen' (a round-roofed hut), 'windsock',
   //            'plane' (an old four-engined aircraft on its pan), 'silo', 'chapel', 'ruin', 'windmill', 'tower' (a stone
   //            watch tower), 'era' (a threshing floor), 'fort' (mud brick), 'barjeel' (a house with its wind tower), 'solar',
-  //            'tent', 'temple', 'palace', 'torii', 'minka', 'pagoda', 'windpump', 'derrick', 'skijump' (js/r3-siteplan.js); kit: a
+  //            'tent', 'temple', 'palace', 'torii', 'minka', 'pagoda', 'windpump', 'derrick', 'skijump', 'rigs' (a row of trailers), 'marquee' (js/r3-siteplan.js); kit: a
   //            modelled one (js/r3-kit.js asset name)
   //   dry      { pts, h }: dry stone walls: terraces, field walls, an old road's parapet
   //   spans    { at, kind: 'foot' | 'arch' | 'road', ad }: a footbridge, a sponsor's arch or a bridge for cars over the lap
@@ -407,8 +457,10 @@
   //   marks    { hangar, hangar1, hamlet, villa, wheel, tower ...: { at, a } or 0 }: where a landmark js/render3d.js
   //            builds stands (0: none of it here); one not named is placed by rule as before
   //   runways  [[point, point], ...]: an airfield's runways, end to end
+  //   far      the grass past 110 m, [red, green, blue, share]: the country's own colour (else that of the look)
   //   wild     metres from the lap where the unplanned forest of the country round begins (380)
   //   service  0: no road behind the barrier all round the lap
+  //   yard     0 or { s0, s1, d0, d1 }: the paddock's paved yard (yardOf() above), there unless it is 0
   function plan(tr, lap, P) {
     const pt = p => {
       if (typeof p[0] === 'number') return [p[0], p[1]];
@@ -441,15 +493,18 @@
       return out.filter(o => o.kind !== '-');
     });
     const land = P.farm ? farmland(tr, P.farm, (tr.def && tr.def.seed || 1) * 17 + 5) : { leaves: [], hedges: [] };
+    const Y = P.yard === 0 || !tr.pit ? null : yardOf(tr, P.yard || {});
     const turn = o => (o.at && o.at.length === 3 ? (() => { const i = Math.round(placeOf(lap, o.at[0]) * tr.N) % tr.N; return { a: Math.atan2(tr.ty[i], tr.tx[i]) * 180 / Math.PI + 90 + (o.a || 0) }; })() : {});
     const ln = a => (a || []).map(o => Object.assign({}, o, o.pts ? { pts: curve(o.pts, o.close) } : {}, o.poly ? { poly: o.poly.map(pt) } : {}, o.at ? { xy: pt(o.at) } : {}, turn(o)));
+    const lots = ln(P.lots), blocks = ln(P.blocks), clear = ln(P.clear);
+    if (Y) { clear.push({ poly: Y.poly }); blocks.push(...Y.blocks); }
     return {
-      roads: ln(P.roads), lots: ln(P.lots), woods: ln(P.woods), clear: ln(P.clear), fields: split(ln(P.fields)), farm: land.leaves, hedges: land.hedges, dry: ln(P.dry), rows: ln(P.rows), blocks: ln(P.blocks), water: ln(P.water),
-      scatter: P.scatter || 0, rim: P.rim == null ? 0.35 : P.rim, belt: P.belt || 0, service: P.service == null ? 1 : P.service, wild: P.wild == null ? 380 : P.wild,
+      yard: Y, roads: lanes(tr, ln(P.roads), lots, Y), lots, woods: ln(P.woods), clear, fields: split(ln(P.fields)), farm: land.leaves, hedges: land.hedges, dry: ln(P.dry), rows: ln(P.rows), blocks, water: ln(P.water),
+      far: P.far || null, scatter: P.scatter || 0, rim: P.rim == null ? 0.35 : P.rim, belt: P.belt || 0, service: P.service == null ? 1 : P.service, wild: P.wild == null ? 380 : P.wild,
       marks: Object.fromEntries(Object.entries(P.marks || {}).map(([k, m]) => [k, m ? { x: pt(m.at)[0], y: pt(m.at)[1], a: (Object.assign({ a: 0 }, m, turn(m)).a || 0) * Math.PI / 180 } : 0])), runways: (P.runways || []).map(r => r.map(pt)),
       paint: (P.paint || []).flatMap(q => (q[2] === 'LR' ? [0, 1] : [q[2] === 'R' ? 1 : 0]).map(sd => ({ a: placeOf(lap, q[0]), b: placeOf(lap, q[1]), sd, c: q[3] }))), names: P.names || 0,
       spans: (P.spans || []).map(o => ({ s: placeOf(lap, o.at) * tr.L, kind: o.kind || 'foot', ad: o.ad || 0 })),
-      stands: (P.stands || []).map(o => ({ s: placeOf(lap, o.at) * tr.L, len: o.len || 90, side: o.side === 'R' ? 1 : -1, back: o.back || 0 })),
+      stands: (P.stands || []).map(o => ({ s: placeOf(lap, o.at) * tr.L, len: o.len || 90, side: o.side === 'R' ? 1 : -1, back: o.back || 0, kind: o.kind || null, rows: o.rows || 0 })),
     };
   }
 

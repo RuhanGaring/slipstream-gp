@@ -28,7 +28,7 @@
     },
     {
       id: 'varenna', name: 'Autodromo di Varenna', country: 'Italy', flag: 'IT',
-      blurb: 'Royal park circuit among the trees. Low downforce: long straights into heavy stops, fast sweepers and a twisting section in the woods.',
+      blurb: 'Royal park circuit among the trees. Low downforce: long straights into heavy stops, one endless bend along the park wall and another round the fountain.',
       width: 14, style: 'park', look: 'varenna', seed: 232, ed: 4, kit: 1, landmark: 'castle',
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       id: 'rimal', name: 'Qasr Al Rimal', country: 'Arabian Gulf', flag: 'AE',
-      blurb: 'Modern desert venue. Some of the longest straights anywhere, joined by hairpins and big stops, with acres of paved run-off.',
+      blurb: 'Modern desert venue. Long straights into big stops, acres of paved run-off, and one long tightening bend round the old fort on its rock.',
       width: 15, style: 'modern', look: 'rimal', seed: 234, ed: 4, kit: 1, landmark: 'hotel',
     },
     {
@@ -59,7 +59,7 @@
     },
     {
       id: 'sierra', name: 'Sierra Alta', country: 'Spain', flag: 'ES',
-      blurb: 'High in the hills. A tight hairpin complex after the start, a long climb to a hairpin at the summit, a plunge into the valley and fast sweepers climbing back to the line.',
+      blurb: 'An old pass road closed into a lap. Two hairpins one above the other on the climb, a crest against the sky, then a long drop through opening bends to the olive terraces.',
       width: 12, style: 'park', look: 'sierra', seed: 202, ed: 4, kit: 1, landmark: 'mast',
     },
     {
@@ -542,14 +542,19 @@
       }
     }
     // (run-off set corner by corner by a designed circuit, js/circuitkit.js: def.runs, each [from, to (fractions of the
-    // lap), side, surface, depth, room behind it]; over its first and last 15 m it eases from what is there by rule)
+    // lap), side, surface, depth, room behind it, wedge]; over its first and last 15 m it eases from what is there by rule. wedge:
+    // 0 the same depth all along, to 1 deepest two fifths of the way round and a third of it at the exit)
     if (def.runs) for (const r of def.runs) {
       const a = Math.round((((r[0] % 1) + 1) % 1) * N), n = Math.max(1, Math.round((((r[1] - r[0]) % 1 + 1) % 1) * N)), side = r[2], e = Math.max(1, Math.round(15 / ds));
       for (let q = 0; q <= n; q++) {
         const i = (a + q) % N, kb = (side ? kerbR : kerbL)[i] ? kerbW : 0, u = U.smooth(Math.min(1, Math.min(q, n - q) / e));
         const st = r[3] === SURF.GRAVEL ? 1.0 + 1.5 * lie(i * 3, side + 4) : 0, w0 = runW[side][i] - kb, b0 = barr[side][i] - hwA[i] - runW[side][i];
         runT[side][i] = r[3]; runS[side][i] = st ? kb + st : 0;
-        runW[side][i] = kb + U.lerp(w0, r[4], u); barr[side][i] = hwA[i] + runW[side][i] + U.lerp(b0, r[5], u);
+        const wq = q / n, wd = r[6] ? r[4] * (1 - r[6] * (1 - (wq < 0.42 ? U.lerp(0.5, 1, U.smooth(wq / 0.42)) : U.lerp(1, 0.3, U.smooth((wq - 0.42) / 0.58))))) : r[4];
+        runW[side][i] = kb + U.lerp(w0, wd, u);
+        // (the painted strip before a trap runs out to a point at both ends: cut square, its corner stood in the gravel)
+        if (st && r[6]) runS[side][i] = kb + Math.max(0.05, st * U.smooth(Math.min(1, Math.min(q, n - q) * ds / 16)));
+        barr[side][i] = hwA[i] + runW[side][i] + U.lerp(b0, r[5], u);
       }
     }
     // Smooth barrier distance (max-filter then box blur) so walls run in long lines.
