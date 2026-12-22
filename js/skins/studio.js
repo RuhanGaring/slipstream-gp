@@ -61,7 +61,7 @@
   }
   // Where the stripes run: u at the foot of the wall for the first stripe's left edge, how far they lean on the floor
   // (u per metre toward the camera) and on the wall (u per metre up), and their widths.
-  const RUN = { u: 0.9, floor: -0.60, wall: 0.50, k: 1 };
+  const RUN = { u: 2.0, floor: -0.68, wall: 0.40, k: 1 };
   const BANDS = [[0, 0.74], [0.93, 1.67], [1.86, 2.04]];
   const NEAR = 9.4, HIGH = 7.5;
   // one stripe, painted from t0 to t1 of its way (0 the front corner, 1 off the top of the wall)
@@ -86,6 +86,7 @@
       const w = d + WALL; // metres from the wall
       k = 0.10 + 0.50 * smooth(0.2, 6.0, w) * (0.45 + 0.55 * Math.exp(-(u * u) / 30)) + 0.42 * Math.exp(-(u * u) / 9 - ((d - 0.6) ** 2) / 9);
       k *= 1 - 0.25 * smooth(4, 9, d);
+      if (o.even) k = Math.max(k, 0.52); // (a circuit lies all over this floor: its far end must read too)
     }
     return k * (0.93 + 0.14 * cloud(u * 0.7 + 40, (wall ? y : d) * 0.7 + 9)) * (0.97 + 0.06 * cloud(u * 3 + 7, (wall ? y : d) * 3));
   }
@@ -151,9 +152,9 @@
     if (o.extra) { g.save(); o.extra(g, L); g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     joints();
     // the light
-    const key = [w, h, o.view.pos, o.view.at, o.view.fov, o.view.shift, o.level, o.lu].join();
+    const key = [w, h, o.view.pos, o.view.at, o.view.fov, o.view.shift, o.level, o.even, o.lu].join();
     let lm = lights.get(key);
-    if (!lm) { if (lights.size > 5) lights.delete(lights.keys().next().value); lights.set(key, lm = lightMap(L, { lu: o.lu == null ? 1.5 : o.lu, level: o.level })); }
+    if (!lm) { if (lights.size > 5) lights.delete(lights.keys().next().value); lights.set(key, lm = lightMap(L, { lu: o.lu == null ? 1.5 : o.lu, level: o.level, even: o.even })); }
     g.globalCompositeOperation = 'multiply'; g.drawImage(lm, 0, 0, w, h);
     // the floor is polished a little: it gives back the paint on the wall, soft and short
     if (run && fold < h) {
@@ -187,7 +188,36 @@
     g.save(); g.beginPath(); g.rect(0, 0, L.w, L.h); g.clip();
     g.globalAlpha = alpha == null ? 1 : alpha; g.drawImage(img, x, y, w, h); g.restore();
   }
+  // What the car's weight does to the floor: shade under it, and a dark contact where each tyre stands. Drawn small and
+  // laid over large, which is all the softness it needs. (metres in the car's own frame, its nose along +x)
+  let sml = null;
+  function contact(g, L) {
+    const lay = (n, k, list) => {
+      const w = Math.ceil(L.w / n), h = Math.ceil(L.h / n); if (!sml) sml = doc.createElement('canvas'); sml.width = w; sml.height = h;
+      const q = sml.getContext('2d'); q.fillStyle = '#04060c';
+      for (const [x0, x1, z0, z1, a] of list) { q.globalAlpha = a; q.beginPath(); [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(([x, z], i) => { const p = L.at(x, 0, z); i ? q.lineTo(p[0] / n, p[1] / n) : q.moveTo(p[0] / n, p[1] / n); }); q.closePath(); q.fill(); }
+      g.globalAlpha = k; g.drawImage(sml, 0, 0, w * n, h * n); g.globalAlpha = 1;
+    };
+    const s = L.w / 1920, T4 = [[2.07, 0.80], [2.07, -0.80], [-1.33, 0.76], [-1.33, -0.76]];
+    lay(Math.max(12, Math.round(26 * s)), 0.9, [[-2.5, 2.95, -0.95, 0.95, 0.5], [-1.7, 1.5, -0.8, 0.8, 0.6], [1.9, 3.1, -0.95, 0.95, 0.45]]);
+    lay(Math.max(4, Math.round(9 * s)), 1, T4.map(([x, z]) => [x - 0.34, x + 0.30, z - 0.24, z + 0.24, 0.85]));
+    lay(Math.max(2, Math.round(4 * s)), 1, T4.map(([x, z]) => [x - 0.17, x + 0.15, z - 0.19, z + 0.19, 0.9]));
+  }
 
+  // A circuit painted on the floor: drawn flat, as from above, then laid down line by line (a line of the picture is a
+  // line on the floor, so this is true perspective). F: the flat picture, over u0 to u1 and d0 to d1 metres.
+  function lay(g, L, F, u0, u1, d0, d1) {
+    const top = Math.max(0, Math.ceil(L.p(0, 0, d0)[1])), ku = F.width / (u1 - u0), kd = F.height / (d1 - d0);
+    let last = null;
+    for (let y = L.h - 1; y >= top; y--) {
+      const a = L.hit(0, y + 0.5), b = L.hit(L.w, y + 0.5); if (a[0]) break;
+      const d = a[3], sy = (d - d0) * kd, sh = last == null ? 1 : Math.max(1, last - sy); last = sy;
+      if (sy < 0 || sy >= F.height) continue;
+      const x0 = Math.max(0, (u0 - a[1]) / (b[1] - a[1]) * L.w), x1 = Math.min(L.w, (u1 - a[1]) / (b[1] - a[1]) * L.w); if (x1 <= x0) continue;
+      const s0 = (a[1] + (b[1] - a[1]) * x0 / L.w - u0) * ku, s1 = (a[1] + (b[1] - a[1]) * x1 / L.w - u0) * ku;
+      g.drawImage(F, s0, sy, s1 - s0, Math.min(sh, F.height - sy), x0, y, x1 - x0, 1);
+    }
+  }
 
   // ================= the hall behind the menus =================
   const D = () => F1.Data, T = () => F1.Tracks, $ = (s, e) => (e || doc).querySelector(s), $$ = (s, e) => [...(e || doc).querySelectorAll(s)];
@@ -199,17 +229,24 @@
     return { pos: FRONT.pos, at: FRONT.at, fov, shift: [cx - 0.5 - 0.066 / 0.578 * wide, foot - 0.627 + (tan - 0.2309) * -0.13] };
   }
   const phone = () => doc.body.classList.contains('compact');
-  // One camera for nearly every screen, so the hall stands still while the desk in front of it changes
+  // One camera for nearly every screen, so the hall stands still while the desk in front of it changes. at: where the
+  // lettering on the wall goes: left, right (or the first stripe, if that comes first), base line, height, in shares
+  const DESK = /^(settings|gfxadv|setup|carsetup|wheel|wheelcal|wheelmap|keys|controls|mode|welcome)$/, TABLE = /^(results|standings|quali|ttend|offers)$/, FLOOR_MAP = /^(track|gen|genSaved|loading)$/;
   function sceneOf(name, w, hh) {
     const p = phone(), up = hh > w;
-    const s = { view: p ? (up ? camera(w, hh, 0.52, 0.94, 0.40) : camera(w, hh, 0.70, 0.52, 0.74)) : camera(w, hh, 0.633, 0.575, name === 'team' ? 0.755 : 0.72), level: 1, car: true, sign: 'team' };
-    if (name === 'title') { s.view = up ? camera(w, hh, 0.5, 0.96, 0.60) : camera(w, hh, 0.56, 0.60, 0.80); s.sign = 'game'; }
-    if (/^(settings|gfxadv|controls|keys|wheel|wheelmap|wheelcal|profile|gen|genSaved|setup|carsetup|results|standings|quali)$/.test(name)) s.level = 0.72;
-    if (name === 'track') { s.car = false; s.sign = null; s.lap = true; }
-    if (name === 'driver') s.sign = 'number';
+    const s = { view: p ? (up ? camera(w, hh, 0.5, 0.9, 0.285) : camera(w, hh, 0.72, 0.5, 0.60)) : camera(w, hh, 0.633, 0.575, name === 'team' ? 0.755 : 0.72), level: 1, car: true, sign: 'team', at: up ? [0.05, 0.95, 0.158, 0.07] : [0.325, 0.95, 0.385, 0.235] };
+    if (p) { s.sign = TABLE.test(name) ? 'wall' : 'team'; if (up) s.run = { u: 2.9 }; else s.at = [0.46, 0.95, 0.34, 0.16]; if (!/^(title|main|team|driver)$/.test(name) && !TABLE.test(name)) { s.car = false; s.sign = ''; s.level = 0.8; } if (name === 'main' && !up) { s.car = false; s.sign = ''; } }
+    if (name === 'title') { s.view = up ? camera(w, hh, 0.5, 0.96, 0.52) : camera(w, hh, 0.60, 0.56, p ? 0.72 : 0.80); s.sign = 'game'; s.at = up ? [0.05, 0.95, 0.30, 0.2] : [0.05, 0.955, 0.385, 0.30]; s.run = { u: 3.1 }; if (up) s.free = true; }
+    else if (name === 'driver') s.sign = 'number';
+    else if (DESK.test(name) && !p) { const high = /^(carsetup|controls|wheel)$/.test(name); s.view = camera(w, hh, 0.765, high ? 0.37 : 0.40, high ? 0.572 : 0.70); s.sign = 'wall'; s.at = high ? [0.555, 0.95, 0.31, 0.165] : [0.555, 0.95, 0.40, 0.22]; s.run = { u: 2.5 }; }
+    else if (name === 'offers' && !p) { s.view = camera(w, hh, 0.63, 0.55, 0.62); s.sign = 'wall'; s.at = [0.05, 0.95, 0.345, 0.215]; s.run = { u: 1.9 }; }
+    else if (name === 'profile') { s.car = false; s.sign = ''; }
+    else if (TABLE.test(name) && !p) { s.view = camera(w, hh, 0.245, 0.40, 0.60); s.sign = 'wall'; s.at = [0.05, 0.5, 0.335, 0.2]; s.run = { u: 1.1, wall: 0.55, floor: -0.62 }; s.lu = 0; }
+    else if (FLOOR_MAP.test(name) && !(p && name !== 'loading')) { s.car = false; s.sign = 'wall'; s.lap = true; s.level = 1.12; s.even = true; s.at = up ? [0.05, 0.95, 0.12, 0.05] : [0.325, 0.95, 0.205, 0.075]; s.free = true;
+      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 40, shift: [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : 0.135, name === 'loading' ? 0 : -0.075] }; }
     return s;
   }
-  const st = { cv: null, g: null, kind: null, screen: '', team: null, was: null, t: 1, at: 0, driver: 0, img: new Map(), raf: 0, live: false, lap: null };
+  const st = { cv: null, g: null, own: null, kind: null, screen: '', team: null, was: null, turn: false, t: 1, at: 0, driver: 0, img: new Map(), raf: 0, p: 0, wall: '', lap: null, flat: null };
   const teamAt = k => (k == null ? null : D().TEAMS[k] || null);
   // whose hall it is: the team being looked at, else the season under way, else the last race's
   function homeTeam() {
@@ -230,63 +267,84 @@
     return i;
   }
   const first = t => t.name.split(' ')[0];
-  const lastName = t => t.drivers[st.driver || 0];
+  const ruler = doc.createElement('canvas').getContext('2d');
+  const wideOf = (text, weight) => { ruler.font = `${weight || 800} 100px "Exo 2"`; if ('letterSpacing' in ruler) ruler.letterSpacing = '-2px'; return ruler.measureText(text).width / 100; };
+  // the lettering: every letter whole, between the left edge and the first stripe
   function signs(s, L, team) {
-    const w = L.w, hh = L.h, out = [];
-    const put = (text, x0, x1, base, high, o) => {
-      const a = L.hit(x0 * w, base * hh), b = L.hit(x1 * w, base * hh), c = L.hit(x0 * w, (base - high) * hh);
-      out.push(Object.assign({ text, u: a[1], y: a[2], size: (c[2] - a[2]) / 0.7, wide: b[1] - a[1] }, o));
-    };
-    const up = hh > w;
-    if (s.sign === 'game') put('SLIPSTREAM', up ? 0.05 : 0.05, up ? 0.95 : 0.955, up ? 0.30 : 0.42, 0.30, { color: '#97a2bd', weight: 800 });
-    else if (s.sign === 'number' && team) put(String(lastName(team)[3]), up ? 0.2 : 0.40, 0.9, up ? 0.22 : 0.395, up ? 0.12 : 0.27, { color: '#8e99b4', weight: 700 });
-    else if (s.sign === 'team' && !team) put('SLIPSTREAM', up ? 0.05 : 0.325, up ? 0.95 : 0.93, up ? 0.20 : 0.36, up ? 0.1 : 0.2, {});
-    else if (s.sign === 'team' && team) put(first(team).toUpperCase(), up ? 0.05 : 0.325, up ? 0.95 : 0.93, up ? 0.20 : 0.385, up ? 0.1 : 0.235, {});
-    return out;
+    const w = L.w, hh = L.h, run = Object.assign({}, RUN, s.run), [x0, x1, base, high] = s.at;
+    let text = s.sign === 'game' ? 'SLIPSTREAM' : s.sign === 'number' && team ? String(team.drivers[st.driver || 0][3]) : s.sign === 'wall' ? st.wall || (s.lap ? '' : team ? first(team).toUpperCase() : '') : team ? first(team).toUpperCase() : 'SLIPSTREAM';
+    if (!text) return [];
+    const a = L.hit(x0 * w, base * hh), stripe = L.p(run.u + run.wall * a[2], a[2], -WALL)[0] + 0.006 * w, end = L.hit(s.free ? x1 * w : Math.min(x1 * w, stripe), base * hh)[1];
+    const up = L.hit(x0 * w, (base - high) * hh)[2] - a[2], wide = end - a[1], color = s.sign === 'team' ? '#6a748e' : s.sign === 'game' ? '#97a2bd' : '#8e99b4';
+    // (a long one with a space in it stands in two lines, if that makes it larger)
+    const cap = (t, n) => Math.min(up / (n > 1 ? 2.25 : 1) / 0.7, wide / wideOf(t)), cut = [];
+    const words = text.split(' ');
+    for (let i = 1; i < words.length; i++) cut.push([words.slice(0, i).join(' '), words.slice(i).join(' ')]);
+    let best = [[text], cap(text, 1)];
+    for (const c of cut) { const z = Math.min(cap(c[0], 2), cap(c[1], 2)); if (z > best[1] * 1.08) best = [c, z]; }
+    const z = best[1];
+    return best[0].map((t, i, A) => ({ text: t, u: a[1], y: a[2] + (A.length - 1 - i) * z * 0.7 * 1.25, size: z, color, weight: 800 }));
   }
   function paintHall(g, w, hh, team, o) {
-    const s = sceneOf(st.screen, w, hh), L0 = lens(s.view, w, hh);
-    return { s, L: hall(g, w, hh, Object.assign({ view: s.view, paint: paintOf(team), from: st.was && paintOf(st.was), t: st.t, sign: signs(s, L0, team), level: s.level, extra: s.lap && st.lap ? st.lap : null, run: s.lap ? null : undefined }, o)) };
+    const s = sceneOf(st.screen, w, hh), L0 = lens(s.view, w, hh), circuit = s.lap && st.lap;
+    const L = hall(g, w, hh, Object.assign({ view: s.view, paint: paintOf(team), from: st.turn ? paintOf(st.was) : null, t: st.t, sign: signs(s, L0, team), level: s.level, even: s.even, lu: s.lu, extra: circuit ? (g2, L1) => floorLap(g2, L1, st.lap) : null, run: s.lap ? null : s.run }, o));
+    if (s.car && !(o && o.empty)) contact(g, L);
+    return { s, L };
+  }
+  // the circuit on the floor
+  function floorLap(g, L, id) {
+    const tr = typeof id === 'string' ? peek(id) : id, run = st.screen === 'loading' ? st.p : 1, key = (tr.id || id) + paintOf(st.team).join() + run.toFixed(2);
+    if (!st.flat || st.flat.key !== key) {
+      const F = st.flat || (st.flat = doc.createElement('canvas')), q = F.getContext('2d'), M = 120; F.width = 11 * M; F.height = 9.2 * M; F.key = key;
+      q.clearRect(0, 0, F.width, F.height);
+      try { lapLines(q, tr, [0.8 * M, 0.75 * M, 9.4 * M, 7.6 * M], { w: 0.18 * M, corners: st.screen !== 'loading', part: run }); } catch (x) { return; }
+    }
+    lay(g, L, st.flat, -5.5, 5.5, -4.6, 4.6);
   }
   function draw() {
     if (!st.raf) st.raf = requestAnimationFrame(now => { st.raf = 0; frame(now); });
   }
+  function picture(cv, load) {
+    const d = Math.min(1.5, G.devicePixelRatio || 1), w = Math.round(innerWidth * d), hh = Math.round(innerHeight * d), g = cv._g || (cv._g = cv.getContext('2d'));
+    if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
+    const lone = load && !st.lap; // (loading without a circuit to paint yet: the three stripes run instead)
+    const { s, L } = paintHall(g, w, hh, st.team, lone ? { view: sceneOf('', w, hh).view, run: {}, t: 1, from: null, parts: runs(st.p || 0), sign: [], empty: true } : photo(st.team).ok ? null : { empty: true });
+    if (!s.car || load) return;
+    const a = photo(st.team), b = st.turn && st.t < 1 ? photo(st.was) : null, k = smooth(0.25, 0.8, st.t);
+    if (b && b.ok) stand(g, L, s.view, b, 1 - k);
+    if (a.ok) stand(g, L, s.view, a, b ? k : 1);
+  }
   function frame(now) {
     if (st.t < 1) st.t = Skin.still() ? 1 : clamp((now - st.at) / 350, 0, 1);
-    if (st.kind === 'show') { if (F1.R3Show) F1.R3Show.repaint(); } else if (st.cv && (st.kind === 'menu' || st.kind === 'load')) {
-      const d = Math.min(1.5, G.devicePixelRatio || 1), w = Math.round(innerWidth * d), hh = Math.round(innerHeight * d), g = st.g;
-      if (st.cv.width !== w || st.cv.height !== hh) { st.cv.width = w; st.cv.height = hh; }
-      const load = st.kind === 'load';
-      const { s, L } = paintHall(g, w, hh, st.team, load ? { t: 1, from: null, parts: runs(st.p || 0), sign: [], level: 1 } : null);
-      if (s.car && !load) {
-        const a = photo(st.team), b = st.was && st.t < 1 ? photo(st.was) : null, k = smooth(0.25, 0.8, st.t);
-        if (b && b.ok) stand(g, L, s.view, b, 1 - k);
-        if (a.ok) stand(g, L, s.view, a, b ? k : 1);
-      }
-    }
-    if (st.t < 1) draw(); else st.was = null;
+    if (st.own && !st.own.isConnected && st.own.parentNode == null) st.own = null;
+    if (st.own) picture(st.own);
+    else if (st.kind === 'show') { if (F1.R3Show) F1.R3Show.repaint(); } else if (st.cv && (st.kind === 'menu' || st.kind === 'load')) picture(st.cv, st.kind === 'load');
+    if (st.t < 1) draw(); else { st.was = null; st.turn = false; }
   }
   // loading: the three run one after another with what is loaded
   const runs = p => [clamp(p * 1.5, 0, 1), clamp(p * 1.5 - 0.25, 0, 1), clamp(p * 1.5 - 0.5, 0, 1)];
   function setTeam(t) {
     if (t === st.team) return;
     vars(t);
-    if (st.team !== undefined && st.kind) { st.was = st.team; if (!st.was) st.was = null; st.from = true; st.t = 0; st.at = performance.now(); }
+    if (st.kind || st.own) { st.was = st.team; st.turn = true; st.t = 0; st.at = performance.now(); }
     st.team = t; draw();
   }
+  // what the wall says (a value, a place, a circuit)
+  function wall(text) { text = String(text == null ? '' : text).toUpperCase().trim(); if (text === st.wall) return; st.wall = text; draw(); }
   const bg = {
-    mount(host) { st.cv = h('canvas'); st.g = st.cv.getContext('2d', { willReadFrequently: false }); host.appendChild(st.cv); addEventListener('resize', again); if (doc.fonts) doc.fonts.load('800 20px "Exo 2"').then(draw); },
-    unmount() { removeEventListener('resize', again); cancelAnimationFrame(st.raf); st.raf = 0; st.cv = st.g = null; st.kind = null; lights.clear(); },
-    screen(name) { st.screen = name; if (F1.Game && F1.Game.flow) { st.driver = F1.Game.flow.driver || 0; setTeam(teamFor(name)); } draw(); },
-    set(kind) { st.kind = kind; st.p = 0; if (st.cv) st.cv.style.display = kind === 'show' ? 'none' : ''; if (!kind && st.cv) setTimeout(() => { if (!st.kind && st.cv) { st.cv.width = st.cv.height = 1; lights.clear(); } }, 400); draw(); },
-    progress(p) { st.p = p; draw(); },
+    mount(host) { st.cv = h('canvas'); st.kind = null; host.appendChild(st.cv); addEventListener('resize', draw); if (doc.fonts) doc.fonts.load('800 20px "Exo 2"').then(draw); },
+    unmount() { removeEventListener('resize', draw); cancelAnimationFrame(st.raf); st.raf = 0; st.cv = st.own = null; st.kind = null; lights.clear(); },
+    screen(name) { draw(); },
+    set(kind) { st.kind = kind; st.p = 0; if (st.cv) st.cv.style.display = kind === 'show' ? 'none' : ''; if (!kind && st.cv) setTimeout(() => { if (!st.kind && st.cv) { st.cv.width = st.cv.height = 1; } }, 400); draw(); },
+    progress(p) { if (p < 1 && Math.abs(p - st.p) < 0.012) return; st.p = p; draw(); },
   };
-  const again = () => { draw(); };
+  // The hall under a screen that stands over a race (results, settings from the pause): a picture of its own
+  function under(scr) { const c = h('canvas', 'hall'); scr.el.insertBefore(c, scr.el.firstChild); st.own = c; }
   // the live car (team and driver select): the same camera, and the hall as its wall
   function showroom(name) {
     if (name !== 'team' && name !== 'driver') return null;
     const v = sceneOf(name, innerWidth, innerHeight).view;
-    return { pos: v.pos, at: v.at, fov: v.fov, shift: v.shift, ang: 0, spin: 0, glow: 0, ring: 0, exp: 1.15, vignette: 0, mirror: 0.2, shade: 1, paint: (g, w, hh, team, driver) => {
+    return { pos: v.pos, at: v.at, fov: v.fov, shift: v.shift, ang: 0, spin: 0, glow: 0, ring: 0, exp: 1.15, vignette: 0, mirror: 0.16, shade: 1.2, paint: (g, w, hh, team, driver) => {
       const t = typeof team === 'number' ? teamAt(team) : team || st.team; if (typeof driver === 'number') st.driver = driver;
       paintHall(g, w, hh, t);
     } };
@@ -312,13 +370,24 @@
     // (a line pushed sideways knots itself in a hairpin. So: broad strokes along the lap, cut to the inside or the
     // outside of it, and what lies between the stripes taken out again. For this the canvas must be empty here)
     const path = new Path2D(); P.forEach((i, j) => { const q = at(i, 0); j ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]); }); path.closePath();
+    const run = o.part == null || o.part >= 1 ? path : new Path2D(); if (run !== path) P.slice(0, Math.ceil(P.length * o.part)).forEach((i, j) => { const q = at(i, 0); j ? run.lineTo(q[0], q[1]) : run.moveTo(q[0], q[1]); });
     const out = new Path2D(); out.rect(x0 - 9, y0 - 9, w + 18, hh + 18); out.addPath(path);
     const side = (clip, L) => {
       g.save(); g.clip(clip, 'evenodd'); g.lineJoin = 'round';
-      for (const [r, col] of L) { g.globalCompositeOperation = col ? 'source-over' : 'destination-out'; g.strokeStyle = col || '#000'; g.lineWidth = r * 2 * W; g.stroke(path); }
+      for (const [r, col] of L) { g.globalCompositeOperation = col ? 'source-over' : 'destination-out'; g.strokeStyle = col || '#000'; g.lineWidth = r * 2 * W; g.stroke(run); }
       g.restore();
     };
+    if (run !== path) { g.save(); g.strokeStyle = 'rgba(233,237,243,.42)'; g.lineWidth = W * 0.3; g.lineJoin = 'round'; g.stroke(path); g.restore(); }
     side(out, [[1.2, C[0]], [0.16, null]]); side(path, [[1.9, C[2]], [1.46, null], [1.2, C[1]], [0.16, null]]);
+    if (o.corners) {
+      // the overtaking zones beside it, and the corners' numbers
+      const near = i => Math.round(i / stepBy);
+      g.strokeStyle = '#2fd17a'; g.lineWidth = W * 0.36; g.lineCap = 'butt';
+      for (const z of tr.drs || []) { const i0 = near(z.act / tr.ds), i1 = near(z.end / tr.ds), e1 = i1 < i0 ? i1 + P.length : i1; g.beginPath(); for (let j = i0; j <= e1; j++) { const q = at(P[j % P.length], W * 2.7); j === i0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]); } g.stroke(); }
+      g.font = `700 ${W * 2.1}px "Exo 2"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9edf3';
+      let px = -1e9, py = -1e9;
+      (tr.apexes || []).forEach((x, n) => { const q = at(x.i, (x.k > 0 ? -1 : 1) * W * 3.9); if (Math.hypot(q[0] - px, q[1] - py) < W * 2.6) return; px = q[0]; py = q[1]; g.fillText(n + 1, q[0], q[1]); });
+    }
     // the line
     const s = at(0, 0); g.save(); g.translate(s[0], s[1]); g.rotate(Math.atan2(tr.ty[0], tr.tx[0])); g.fillStyle = '#fff'; g.fillRect(-W * 0.45, -W * 2.4, W * 0.9, W * 4.8); g.restore();
     return { k, at, P };
@@ -326,17 +395,24 @@
   // drawn when it comes on the screen, and again when its size or the paint changes
   const seen = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(L => { for (const e of L) if (e.isIntersecting) lapNow(e.target); }) : null;
   function lapNow(cv) {
-    const o = cv._lap, r = [cv.clientWidth, cv.clientHeight]; if (!o || !r[0] || !r[1]) return;
+    const o = cv._lap, r = [Math.round(cv.clientWidth), Math.round(cv.clientHeight)]; if (!o || !r[0] || !r[1]) return;
     const key = r.join() + paintOf(st.team).join() + o.id; if (cv._key === key) return; cv._key = key;
     const d = Math.min(2, G.devicePixelRatio || 1); cv.width = r[0] * d; cv.height = r[1] * d;
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-    try { lapLines(g, peek(o.id), [0, 0, r[0], r[1]], { w: (o.w || 0.4) * rem() }); } catch (e) { /* no map of this one */ }
+    try { lapLines(g, o.tr || peek(o.id), [0, 0, r[0], r[1]], { w: (o.w || 0.4) * rem() }); } catch (e) { /* no map of this one */ }
   }
   function lap(cv, id, w) { cv._lap = { id, w }; if (seen) seen.observe(cv); else requestAnimationFrame(() => lapNow(cv)); return cv; }
   const lapsIn = el => $$('canvas[data-lap]', el).forEach(c => lap(c, c.dataset.lap, +c.dataset.w || 0.35));
 
   // ================= the screens =================
   const S = {};
+  // (before a screen's own arrangement: whose hall it is, what the wall says, and a hall of its own over a race)
+  S['*'] = (scr, c) => {
+    st.screen = c.id; st.own = null; st.wall = ''; st.driver = (F1.Game.flow && F1.Game.flow.driver) || 0;
+    if (st.end) st.end(); st.end = null; st.lap = null; watch(null);
+    if ((TABLE.test(c.id) || DESK.test(c.id)) && F1.Game.state !== 'menu') under(scr);
+    setTeam(teamFor(c.id));
+  };
   const parts = {
     foot(el, { prompts }) {
       const name = s => (/^[A-Z ]+$/.test(s) ? low(s) : s.charAt(0).toUpperCase() + s.slice(1));
@@ -469,6 +545,317 @@
       <div class="r3"><div><b>${(t.power * 100).toFixed(1)}</b><span>Power</span></div><div><b>${(t.aero * 100).toFixed(1)}</b><span>Aero</span></div>${t.drivers.map((d, i) => `<div><b>${pace(i)}</b><span>${esc(d[1])}, ${d[3]}</span></div>`).join('')}</div>`;
   };
 
+  // ================= the desk =================
+  // Every page of settings is one desk: the list of what can be changed on the left, the car in its hall on the right,
+  // what is being changed painted on the wall behind it in letters as large as the wall allows, and under the car what
+  // it means.
+  let eye = null;
+  function watch(el, fn) { if (eye) eye.disconnect(); eye = null; if (!el) return; eye = new MutationObserver(fn); eye.observe(el, { childList: true, characterData: true, subtree: true }); }
+  const words = s => String(s).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // the prompts of a page that has none of its own
+  function prompts(list) {
+    const pad = F1.Game.usingPad, P = { Enter: 'A', Esc: 'B', M: null }, X = { side: [icon('back'), icon('go')], up: [icon('aup'), icon('adown')], all: [icon('aup'), icon('adown'), icon('back'), icon('go')] };
+    return h('div', 'foot', list.map(([k, t]) => { const n = X[k] ? `<span class="gl">${X[k].join('')}</span>` : pad ? P[k] || k : k; return pad && P[k] === null ? '' : `<span><span class="key">${n}</span>${t}</span>`; }).join(''));
+  }
+  // the top of a page below another: the way back to it, and this page's name
+  function bar(scr, from, name, right) {
+    const t = h('div', 'top'), ol = h('ol', 'steps'); t.appendChild(wordmark('')); t.appendChild(ol);
+    if (from) { const b = h('li', 'done', icon('back') + esc(from)); b.addEventListener('click', () => { F1.Audio.ui.back(); scr.back(); }); ol.appendChild(b); }
+    ol.appendChild(h('li', 'cur', esc(name)));
+    if (right) t.appendChild(h('div', 'sofar', right));
+    return t;
+  }
+  const page = (cls, ...els) => { const p = h('div', 'page ' + (cls || '')); els.forEach(e => e && p.appendChild(e)); $$('.desk > .opts, .gx-rail, .gx-grid, .pf-tbl, .pf-tro', p).forEach(more); return p; };
+  // a list with more below fades at its foot, so no row looks cut
+  const more = o => { const f = () => o.classList.toggle('more', o.scrollTop + o.clientHeight < o.scrollHeight - 6); o.addEventListener('scroll', f, { passive: true }); if (typeof ResizeObserver !== 'undefined') new ResizeObserver(f).observe(o); };
+  const heads = el => $$('.opt.sec', el).forEach(e => { if (!e.children.length) { const s = words(e.textContent); e.textContent = s === s.toUpperCase() ? low(s) : s; } });
+  // The page under the list: what the row in focus is for, and where its value stands. host gets .asks while a row
+  // with a value is in focus; rest(item) says what the wall reads otherwise
+  function notes(scr, host, rest) {
+    const nt = h('div', 'note sheet'); host.insertBefore(nt, host.firstChild);
+    const show = it => {
+      const d = it.el._opt; host.classList.toggle('asks', !!d);
+      if (!d) { wall(rest ? rest(it) : ''); return; }
+      const at = d.at(), n = d.values.length, val = words(d.text());
+      wall(val);
+      nt.innerHTML = `<h3>${d.label}</h3>${d.sub ? `<p>${d.sub}</p>` : ''}` + (d.fine
+        ? `<div class="scale fine"><i style="left:${(100 * Math.max(0, at) / (n - 1)).toFixed(1)}%"></i></div>`
+        : `<div class="scale">${d.values.map((v, k) => `<i class="${k === at ? 'on' : ''}"></i>`).join('')}</div>`);
+    };
+    scr.items.forEach(it => { const was = it.onFocus; it.onFocus = () => { if (was) was(); show(it); watch(it.el._opt ? $('.v', it.el) : null, () => show(it)); }; });
+    return nt;
+  }
+  // the last buttons of a list, side by side under it
+  const acts = (...L) => { const a = h('div', 'acts'); L.forEach(e => e && a.appendChild(e)); return a; };
+  // quarters: Q and E (or LB and RB) go from one section to the next
+  const flip = (scr, set) => { const was = scr.onKey; scr.onKey = c => { const d = c === 'KeyQ' || c === 'PageUp' ? -1 : c === 'KeyE' || c === 'PageDown' ? 1 : 0; if (d) { set(d); return true; } return was ? was(c) : false; }; };
+  // a text the game keeps writing in capitals, kept as a sentence
+  function asWords(e, f) { const go1 = () => { const t = e.textContent; if (t && t === t.toUpperCase() && /[A-Z]{2}/.test(t)) { const n = f(t); if (n !== t) e.textContent = n; } }; go1(); new MutationObserver(go1).observe(e, { childList: true, characterData: true, subtree: true }); }
+  const keycap = s => `<span class="key">${s}</span>`;
+
+  parts.opt = (el, d) => { el._opt = d; el.classList.add('val-row'); if (d.fine) el.classList.add('is-fine'); };
+
+  S.settings = (scr, c) => {
+    const wrap = $('.menu-wrap', scr.el), opts = $('.opts', wrap), sec = scr.sections, first1 = scr.items[0], pad = F1.Game.usingPad;
+    const tabs = h('div', 'tabs'); sec.names.forEach((n, k) => { const b = h('div', 'tab' + (k === sec.at ? ' on' : ''), low(n)); b.addEventListener('click', e => { e.stopPropagation(); if (k !== sec.at) sec.set(k); }); tabs.appendChild(b); });
+    first1.el.remove(); first1.el = tabs;
+    const top = h('div', 'top'); top.appendChild(wordmark('')); const row = h('div', 'tabs-of', keycap(pad ? 'LB' : 'Q')); row.appendChild(tabs); row.insertAdjacentHTML('beforeend', keycap(pad ? 'RB' : 'E')); top.appendChild(row);
+    const ap = $('.btn.apply', opts), back = $$('.btn', opts).pop(), side = h('div', 'side');
+    heads(opts); $$('.btn', opts).forEach(b => { if (b !== ap && b !== back) b.classList.add('in-list'); });
+    const desk = h('div', 'desk sheet'); desk.appendChild(opts);
+    wrap.replaceWith(top, page('', desk, side)); side.appendChild(acts(ap, back));
+    flip(scr, d => sec.set(sec.at + d));
+    notes(scr, side, () => low(sec.names[sec.at]));
+    if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild);
+  };
+  S.gfxadv = scr => {
+    const wrap = $('.menu-wrap', scr.el), [c1, c2] = $$('.opts', wrap), pre = $('.opt.sec', c1), ap = $('.btn.apply', c2), back = $$('.btn', c2).pop(), side = h('div', 'side'), desk = h('div', 'desk sheet');
+    const from = [...c2.children].filter(e => e !== ap && e !== back); pre.remove(); from.forEach(e => c1.appendChild(e)); desk.appendChild(c1);
+    pre.className = 'adv-now'; pre.firstChild.data = 'Preset ';
+    const top = h('div', 'top'); top.appendChild(wordmark('')); const tabs = h('div', 'tabs small');
+    const S1 = $$('.opt.sec', c1), go1 = k => { k = clamp(k, 0, S1.length - 1); const n = scr.items.findIndex(i => i.el === S1[k].nextElementSibling); F1.UI.setFocus(n); S1[k].scrollIntoView({ block: 'start', behavior: 'auto' }); };
+    const NAME = { 'RESOLUTION AND FRAME RATE': 'Resolution', 'LIGHTING AND SHADOWS': 'Lighting' };
+    const B = S1.map((s, k) => { const b = h('div', 'tab', NAME[words(s.textContent)] || low(words(s.textContent))); b.addEventListener('click', () => go1(k)); tabs.appendChild(b); return b; });
+    top.appendChild(tabs); const so = h('div', 'sofar'); so.appendChild(pre); top.appendChild(so);
+    heads(c1);
+    wrap.replaceWith(top, page('', desk, side)); side.appendChild(acts(ap, back));
+    const inSec = it => { let n = 0; for (let e = it.el; e; e = e.previousElementSibling) if (S1.includes(e)) { n = S1.indexOf(e); break; } return n; };
+    let at = 0; scr.items.forEach(it => { it.onFocus = () => { if (!c1.contains(it.el)) return; at = inSec(it); B.forEach((b, k) => b.classList.toggle('on', k === at)); }; });
+    flip(scr, d => go1(at + d));
+    notes(scr, side, () => 'Graphics');
+  };
+  S.setup = (scr, c) => {
+    const el = scr.el, opts = $('.opts', el), side = $('.weekend', el), desk = h('div', 'desk sheet'), f = F1.Game.flow, d = f.kind === 'champ' ? null : T().byId(f.track);
+    heads(opts); const ed = $('.cs-open', opts); if (ed) { ed.classList.add('in-list'); $('.cs-go', ed).innerHTML = icon('go'); }
+    desk.appendChild(opts); side.className = 'side weekend'; side.removeAttribute('style'); $('.wk-body', el).replaceWith(page('', desk, side));
+    notes(scr, side, it => (it.el.classList.contains('cs-open') ? 'Car setup' : d ? short(d.name) : 'Championship'));
+    if (c.compact) scr.focus = 0;
+  };
+  // what is about to be raced: the circuit in stripes, and the numbers of it
+  parts.raceinfo = (el, { kind, track, team: t, driver, options }) => {
+    const L = $$('.wk-grid > div', el).map(x => [$('span', x).textContent, $('b', x).textContent]), D1 = t.drivers[driver];
+    el.className = 'wk-info sheet';
+    el.innerHTML = `${track ? `<canvas data-lap="${track.id}" data-w=".55"></canvas>` : ''}<div class="wi-t"><h3>${track ? esc(short(track.name)) : `${T().DEFS.length} rounds`}</h3><p>${kind === 'spectate' ? 'Every car, every camera' : `${esc(D1[0])} ${esc(D1[1])}, ${esc(t.name)}`}</p></div><dl>${L.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b.charAt(0).toUpperCase() + b.slice(1))}</dd></div>`).join('')}</dl>`;
+    lapsIn(el);
+  };
+  S.carsetup = scr => {
+    const el = scr.el, opts = $('.opts', el), side = $('.weekend', el), desk = h('div', 'desk sheet'), pn = $('.cs-panel', side);
+    heads(opts); desk.appendChild(opts); side.className = 'side weekend cs'; side.removeAttribute('style'); pn.classList.add('sheet');
+    side.appendChild(acts($('.cs-reset', side), $('.btn.go', side)));
+    $('.wk-body', el).replaceWith(page('', desk, side));
+    notes(scr, side, () => 'Car setup'); $('.note', side).remove();
+  };
+  S.keys = scr => {
+    const wrap = $('.menu-wrap', scr.el), opts = $('.opts', wrap), B = $$('.btn', wrap), desk = h('div', 'desk sheet'), side = h('div', 'side');
+    desk.appendChild(opts); wrap.replaceWith(bar(scr, 'Controls', 'Keyboard'), page('', desk, side)); side.appendChild(acts(...B));
+    scr.items.forEach(it => { const k = $('.km-k', it.el); it.onFocus = () => { const say = () => wall(k ? words(k.textContent) : 'Keyboard'); say(); watch(k, say); }; });
+  };
+  S.controls = scr => {
+    const wrap = $('.menu-wrap', scr.el), B = $$('.btn', wrap), side = h('div', 'side'), desk = h('div', 'desk sheet ctls'), G1 = [];
+    $$('.ctl-grid > div > *', wrap).forEach(e => { if (e.classList.contains('crumbs')) G1.push([words(e.textContent), []]); else G1[G1.length - 1][1].push(e); });
+    const col = ([n, L]) => { const d = h('div', 'ctls-g', `<h3>${low(n)}</h3>`); L.forEach(e => { $$('.key', e).forEach(k => { const t = words(k.textContent); if (t.length > 5) k.textContent = low(t); }); d.appendChild(e); }); return d; };
+    const by = n => G1.find(g => g[0] === n), rest = h('div', 'sheet pads');
+    G1.filter(g => !/GAMEPAD|RACING WHEEL/.test(g[0])).forEach(g => desk.appendChild(col(g)));
+    if (by('GAMEPAD')) rest.appendChild(col(by('GAMEPAD')));
+    side.appendChild(rest); side.appendChild(acts(...B));
+    wrap.replaceWith(bar(scr, F1.Game.state === 'menu' ? 'Options' : 'Paused', 'Controls'), page('', desk, side), prompts([['side', 'Select'], ['Enter', 'Confirm'], ['Esc', 'Back']]));
+    scr.nav = 'h'; st.wall = 'Controls'.toUpperCase();
+    if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild);
+  };
+  S.wheel = scr => {
+    const wrap = $('.menu-wrap', scr.el), [c1, c2] = $$('.opts', wrap), dev = $('.wh-dev', c1), none = dev.classList.contains('none'), B = $$('.btn', c1), side = h('div', 'side'), desk = h('div', 'desk sheet');
+    const nm = $('.wh-name', dev);
+    if (none) { nm.textContent = 'No wheel found'; $$('.wh-steer, .wh-m, .wh-ffb', dev).forEach(e => e.remove()); }
+    dev.classList.add('sheet');
+    if (none) { desk.classList.add('lone'); desk.appendChild(dev); const L = [...c1.children].filter(e => !B.includes(e)); if (L.length) { const o = h('div', 'opts'); L.forEach(e => o.appendChild(e)); desk.appendChild(o); } side.appendChild(acts(...B)); }
+    else { heads(c2); desk.appendChild(c2); side.appendChild(dev); const g = h('div', 'wh-acts sheet'); B.forEach(b => g.appendChild(b)); side.appendChild(g); scr.nav = 'spatial'; }
+    wrap.replaceWith(bar(scr, 'Controls', 'Wheel'), page(none ? '' : 'dev', desk, side));
+    notes(scr, side, () => (none ? 'No wheel' : 'Wheel'));
+  };
+  S.wheelcal = scr => {
+    const wrap = $('.menu-wrap', scr.el), stp = $('.wc-steps', wrap), t = $('.wc-t', wrap), desk = h('div', 'desk sheet cal-d'), top = h('div', 'top');
+    [...stp.children].forEach(e => { e.className += ' tab'; e.textContent = low(e.textContent); }); stp.classList.add('tabs', 'small');
+    top.appendChild(wordmark('')); top.appendChild(stp);
+    [t, $('.wc-s', wrap), $('.wc-hold', wrap), $('.wc-live', wrap)].forEach(e => desk.appendChild(e));
+    wrap.replaceWith(top, page('', desk, h('div', 'side')));
+    const say = () => { if (words(t.textContent).toUpperCase() !== st.wall) wall(t.textContent); }; say(); watch(t, say);
+  };
+  S.wheelmap = scr => {
+    const wrap = $('.menu-wrap', scr.el), [c1, c2] = $$('.opts', wrap), cap = $('.wm-cap', wrap), side = h('div', 'side'), desk = h('div', 'desk sheet maps'), done = $('.btn', c2);
+    heads(c1); heads(c2); desk.appendChild(c1); desk.appendChild(c2); cap.classList.add('sheet');
+    wrap.replaceWith(bar(scr, 'Wheel', 'Buttons'), page('', desk, side)); side.appendChild(cap); side.appendChild(acts(done));
+    scr.nav = 'spatial';
+    let now = null; const say = () => { const b = now && $('.wm-b', now.el); wall(cap.classList.contains('on') ? 'Press a button' : b && words(b.textContent) !== '-' ? words(b.textContent) : 'Buttons'); };
+    scr.items.forEach(it => { it.onFocus = () => { now = it; say(); }; });
+    watch(cap, say);
+  };
+
+  // ---- how do you like to race: three answers down the desk, or two side by side
+  const three = (scr, big) => {
+    const W = $('.wk-body', scr.el), desk = h('div', 'desk picks ' + (big ? 'two' : 'three')), q = $('.pg-t', W);
+    scr.items.forEach(it => { if (!it.el.classList.contains('card')) return; const e = it.el; e.classList.add('sheet'); const ul = $('ul', e); if (ul) $$('li', ul).forEach(li => { li.innerHTML = icon('check') + `<span>${li.innerHTML}</span>`; }); desk.appendChild(e); });
+    const skip = $('.wl-skip', W); if (skip) { skip.firstChild.data = 'Skip'; desk.appendChild(skip); }
+    if (q && !big) desk.insertBefore(q, desk.firstChild);
+    W.replaceWith(page('', desk, h('div', 'side')));
+    scr.items.forEach(it => { it.onFocus = () => wall($('h3', it.el) ? $('h3', it.el).textContent : 'Welcome'); });
+    scr.pickable = false;
+  };
+  S.welcome = scr => { scr.el.insertBefore((() => { const t = h('div', 'top'); t.appendChild(wordmark('')); return t; })(), scr.el.firstChild); three(scr); scr.nav = 'v'; footKeys(scr.el, 'up'); };
+  S.mode = scr => three(scr, true);
+  S.title = scr => {
+    const w = $('.stage', scr.el), p = $('.press', w); p.innerHTML = `<span>${low(p.textContent)}</span>${icon('go')}`;
+    $('.brand', w).className = 'brand';
+  };
+  S.profile = (scr, c) => {
+    const wrap = $('.menu-wrap', scr.el), N = $$('.pf-stats > div', wrap).map(e => [$('b', e).textContent, $('span', e).textContent]), tbl = $('.pf-tbl', wrap), tro = $('.pf-tro', wrap), back = $('.btn', wrap);
+    const card = h('div', 'rate sheet pf-n', `<div class="r2"><b>${N[0][0]}</b><span>${N[0][1]}</span></div><div class="r3">${N.slice(1).map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>`), left = h('div', 'pf-l');
+    left.appendChild(card); left.appendChild(acts(back)); tbl.classList.add('sheet'); tro.classList.add('sheet');
+    $$('tr', tbl).forEach(r => { const x = r.children; if (r.querySelector('td')) { x[0].textContent = short(x[0].textContent); [...x].forEach(d => { if (d.textContent === '-' || d.textContent === '0') { d.className = 'no'; } }); } else [...x].forEach(d => { d.textContent = low(d.textContent); }); });
+    $$(':scope > div', tro).forEach(d => d.insertAdjacentHTML('afterbegin', icon(d.classList.contains('got') ? 'trophy' : 'lock')));
+    wrap.replaceWith(bar(scr, 'Home', 'Profile'), page('three-up', left, tbl, tro), prompts([['up', 'Scroll'], ['Esc', 'Back']]));
+  };
+
+  // ---- the circuit, painted on the floor
+  S.track = (scr, c) => {
+    const el = scr.el, info = $('.trk-info', el), ALL = T().DEFS.concat(T().REAL || []);
+    info.classList.add('sheet');
+    scr.items.forEach((it, k) => {
+      const d = ALL[k], e = it.el, nm = $('.tl-nm', e), sb = $('.tl-sub', e), b = h('div', 'bar'), was = it.onFocus; e.classList.add('pic');
+      nm.textContent = d ? short(d.name) : 'New circuit'; sb.textContent = d ? d.country : 'From any seed'; b.appendChild(nm); b.appendChild(sb); e.appendChild(b);
+      const f = $('.flg', e); if (d && f) { nm.prepend(f); } if (!d) { $('canvas', e).style.display = 'none'; e.insertBefore(h('div', 'more', icon('plus')), b); }
+      const t1 = $('.tl-top', e); if (t1) t1.remove();
+      it.onFocus = () => { st.lap = d ? d.id : null; was(); draw(); };
+    });
+    footKeys(el);
+  };
+  parts.trackinfo = (w, { name }) => {
+    const n = $('.trk-name', w); if (n) n.textContent = short(name);
+    const dd = T().DEFS.concat(T().REAL || []).find(x => x.name === name);
+    $$('.trk-meta span', w).forEach(s => { const t = s.textContent; if (dd && t === dd.country.toUpperCase()) { s.textContent = dd.country; return; } if (/[A-Z]{3}/.test(t) && !s.classList.contains('flg')) s.textContent = t.split(' ').map((x, k) => (/^(OF|A|ANY|IN)$/.test(x) ? x.toLowerCase() : low(x))).join(' ').replace(/^(\S+) (Generator|Circuit)/, (m, a, b) => a + ' ' + b.toLowerCase()); });
+    $$('.trk-stats b small', w).forEach(s => { s.textContent = s.textContent.toLowerCase(); });
+  };
+  // the generator: what it is made from down the left, the circuit on the floor, its numbers under it
+  S.gen = (scr, c) => {
+    const el = scr.el, W = $('.wk-body', el), rail = $('.gx-rail', W), stage = $('.gx-stage', W), hd = $('.gx-head', W), desk = h('div', 'desk sheet gen-d'), nm = $('h2', stage), map = $('.gx-map', stage), side = h('div', 'side gen-s');
+    desk.appendChild(hd); desk.appendChild(rail); stage.classList.add('sheet'); const rec = $('.gx-recent', stage); if (rec) side.appendChild(rec); side.appendChild(stage);
+    const styles = h('div', 'gx-styles'); $$('.gx-style', rail).forEach(e => styles.appendChild(e)); rail.insertBefore(styles, rail.firstChild);
+    $$('.li', rail).forEach(e => { const k = { NEW: 'dice', KEEP: 'save', GO: 'go', AI: 'person' }[words($('.flag', e).textContent)]; $('.flag', e).innerHTML = icon(k || 'go'); });
+    $('.ar-l', rail).innerHTML = icon('left'); $('.ar-r', rail).innerHTML = icon('right');
+    W.replaceWith(page('gen-p', desk, side));
+    // (what stands on the floor follows the screen's own work: a circuit once it is ready, none while it is made)
+    const say = () => { const busy = map.classList.contains('busy') || !F1.Game.flow.track || !/^gen/.test(F1.Game.flow.track); const id = busy ? null : F1.Game.flow.track; if (st.lap !== id) { st.lap = id; draw(); } };
+    const mo = new MutationObserver(say); mo.observe(map, { attributes: true }); mo.observe(nm, { childList: true, characterData: true, subtree: true }); st.end = () => mo.disconnect();
+    asWords($('.gen-ai span', stage), t => low(t.replace(/\s+/g, ' ')).replace(/\bai\b/i, 'AI')); asWords($('.country', stage), t => t.split(/\s+\/\s+/).map(low).join(', '));
+    st.lap = null; requestAnimationFrame(say); if (map.classList.contains('busy')) el.classList.add('is-busy');
+  };
+  S.genSaved = (scr, c) => {
+    const el = scr.el, W = $('.wk-body', el), hd = $('.gx-head', W), grid = $('.gx-grid', W), act = $('.gx-act', W), desk = h('div', 'desk sheet gen-d saved'), side = h('div', 'side');
+    desk.appendChild(hd); desk.appendChild(grid); W.replaceWith(page('gen-p', desk, side));
+    if (act) { side.appendChild(act); $$('.m-btn', act).forEach(b => { b.className = b.className.replace('m-btn', 'btn'); b.innerHTML = `<span class="keep">${b.textContent}</span>`; }); }
+    let L = []; try { L = JSON.parse(localStorage.getItem('slip_maps') || '[]').filter(m => m && m.id && Array.isArray(m.pts)); } catch (e) { /* none */ }
+    scr.items.forEach((it, k) => { if (!it.el.classList.contains('gx-card')) return; it.el.classList.add('pic'); const b = h('div', 'bar'), own = h('canvas', 'mine'); if (L[k]) { own._lap = { id: L[k].id, tr: outline(L[k]), w: 0.5 }; if (seen) seen.observe(own); } $('canvas', it.el).classList.add('not'); $('canvas', it.el).after(own); [...it.el.children].forEach(x => { if (x.tagName !== 'CANVAS') b.appendChild(x); }); it.el.appendChild(b);
+      $$('small', b).forEach(s => { s.textContent = words(s.textContent).split(' / ').map(low).join(', ').replace(/\bai\b/i, 'AI').replace(/ km\b/i, ' km'); });
+      it.onFocus = () => { st.lap = L[k] ? outline(L[k]) : null; draw(); }; });
+    scr.cols = c.compact ? 1 : 3; scr.pickable = false; const go1 = $('.gx-empty .flag', el); if (go1) go1.innerHTML = icon('plus');
+  };
+  // (a saved circuit is kept as 96 points: enough to paint it)
+  function outline(m0) {
+    const m = Array.isArray(m0.pts[0]) ? Object.assign({}, m0, { pts: m0.pts.flat() }) : m0, n = m.pts.length / 2, N = n * 4, t = { id: m.id, N, x: [], y: [], nx: [], ny: [], tx: [], ty: [], ds: 1, drs: [], apexes: [] };
+    const P = (i, o) => m.pts[((i + n) % n) * 2 + o], cr = (a, b, c1, d, u) => 0.5 * (2 * b + (c1 - a) * u + (2 * a - 5 * b + 4 * c1 - d) * u * u + (3 * b - a - 3 * c1 + d) * u * u * u);
+    for (let i = 0; i < N; i++) { const k = Math.floor(i / 4), u = (i % 4) / 4; for (const [A, o] of [[t.x, 0], [t.y, 1]]) A.push(cr(P(k - 1, o), P(k, o), P(k + 1, o), P(k + 2, o), u)); }
+    for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N, dx = t.x[b] - t.x[a], dy = t.y[b] - t.y[a], l = Math.hypot(dx, dy) || 1; t.tx.push(dx / l); t.ty.push(dy / l); t.nx.push(-dy / l); t.ny.push(dx / l); }
+    return t;
+  }
+
+  // ---- loading: the circuit is painted on the floor as it loads
+  S.loading = (scr, c) => {
+    const el = scr.el, o = c.opts, q = s => $(s, el), t = o.team; if (t) setTeam(t);
+    q('.ld-3d').className = 'ld-off'; q('.ld-fade').remove(); q('.ld-num').remove();
+    st.lap = o.tr || (o.def && F1.Premade && F1.Premade[o.def.id]) || null; st.p = 0;
+    const km = q('.ld-km'); if (!st.lap && o.def) { const mo = new MutationObserver(() => { mo.disconnect(); try { st.lap = F1.Race.getTrack(o.def.id); draw(); } catch (e) { /* the numbers alone */ } }); mo.observe(km, { childList: true, characterData: true, subtree: true }); }
+    q('.ld-track').textContent = short(o.def.name);
+    const ses = $$('.ld-session span', el).map(e => words(e.textContent).split(' / ').map(x => low(x).replace(/\bq(\d)\b/, 'Q$1').replace('prix', 'Prix')).join(', ')), ct = q('.ld-country');
+    q('.ld-session').remove(); ct.innerHTML = `${flag(o.def)}<span>${ses.join(', ')}</span>`;
+    const card = q('.ld-left'), stats = q('.ld-stats'); card.classList.add('sheet');
+    $$('span', stats).forEach(e => { e.textContent = e.textContent === 'KM' ? 'Kilometres' : low(e.textContent); });
+    const dr = q('.ld-driver'), D1 = o.driver; dr.removeAttribute('style'); dr.innerHTML = `<i class="chip"></i><span><b>${esc(D1[0])} ${esc(D1[1])}</b><small>${esc(o.team.name)}, number ${D1[3]}</small></span>`;
+    q('.ld-tip .lbl').remove();
+    el.insertBefore((() => { const x = h('div', 'top'); x.appendChild(wordmark('')); return x; })(), el.firstChild);
+  };
+
+  // ---- the end of a session: the hall again, with the player's place on the wall; a quote panel, and its answers in a cross
+  const MARKS = ['<svg class="qm" viewBox="0 0 40 28" aria-hidden="true"><path d="M2 26V14C2 7 6 3 13 2v6c-3 1-5 3-5 6h6v12zM22 26V14c0-7 4-11 11-12v6c-3 1-5 3-5 6h6v12z" fill="currentColor"/></svg>', '<svg class="qm end" viewBox="0 0 40 28" aria-hidden="true"><path d="M38 2v12c0 7-4 11-11 12v-6c3-1 5-3 5-6h-6V2zM18 2v12c0 7-4 11-11 12v-6c3-1 5-3 5-6H6V2z" fill="currentColor"/></svg>'];
+  const say = (text, facts) => h('div', 'say sheet', `${MARKS[0]}<blockquote>${text}${MARKS[1]}</blockquote>${facts && facts.length ? `<ul>${facts.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`);
+  function cross(scr, L) {
+    const w = h('div', 'cross n' + L.length), at = { 1: ['l'], 2: ['l', 'r'], 3: ['u', 'l', 'r'], 4: ['u', 'l', 'r', 'd'] }[L.length] || [];
+    L.forEach((e, k) => { e.classList.add('ans', 'a-' + (at[k] || 'l')); w.appendChild(e); });
+    w.appendChild(h('div', 'mid', `<svg viewBox="0 0 40 40" aria-hidden="true">${[['u', 'M20 3l6 7H14z'], ['l', 'M3 20l7-6v12z'], ['r', 'M37 20l-7-6v12z'], ['d', 'M20 37l6-7H14z']].map(([k, d]) => `<path class="${at.includes(k) ? 'on' : ''}" d="${d}"/>`).join('')}</svg>`));
+    // (each arrow is an answer's place, so it goes straight there)
+    const go1 = { ArrowUp: 'u', KeyW: 'u', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowDown: 'd', KeyS: 'd' }, was = scr.onKey;
+    scr.onKey = c => { const k = at.indexOf(go1[c]), t = scr._long; if (t && /^(Arrow(Up|Down)|Key[WS])$/.test(c) && t.scrollHeight > t.clientHeight + 4 && was) return was(c); if (go1[c]) { if (k >= 0) F1.UI.setFocus(scr.items.findIndex(i => i.el === L[k])); return true; } return was ? was(c) : false; };
+    return w;
+  }
+  // a table of the game's, in our type: its heads as words, the driver's name whole
+  function table(tbl, o) {
+    const t = $('table', tbl), n = $$('tr', t).length; tbl.classList.add('sheet'); tbl.style.setProperty('--n', n);
+    $$('th', t).forEach(x => { x.textContent = ({ POS: '', DRIVER: 'Driver', TEAM: 'Team', TIME: 'Time', 'BEST LAP': 'Best lap', STOPS: 'Stops', GRID: 'Grid', PTS: 'Points', GAP: 'Gap', WINS: 'Wins', PODIUMS: 'Podiums', POLES: 'Poles' })[words(x.textContent)] || ''; });
+    $$('tr', t).forEach(r => { const c = r.children[1]; if (!c || c.tagName !== 'TD') { const l = $('.cutline td, td[colspan]', r); if (l) l.textContent = low(l.textContent); return; }
+      const nm = c.lastChild; if (nm && nm.nodeType === 3) nm.data = nm.data.split(' ').map(w => (w === w.toUpperCase() ? w.split('-').map(low).join('-') : w)).join(' ');
+      $$('td', r).forEach(d => { if (/^(DNF|NO TIME|FASTEST|POLE)$/.test(d.textContent.trim())) d.textContent = ({ DNF: 'Did not finish', 'NO TIME': 'No time', FASTEST: 'Fastest', POLE: 'Pole' })[d.textContent.trim()]; else if (d.textContent.trim() === '-') d.classList.add('no'); }); });
+    return tbl;
+  }
+  const answers = (scr, LBL) => scr.items.map(it => { const s = $('span', it.el), t = words(s.textContent); const x = LBL && LBL(t); if (x) s.classList.add('keep'); s.textContent = x || t; s.dataset.label = ''; return it.el; });
+  const lead = (scr, title, sub, list, q, a) => { const wrap = $('.menu-wrap', scr.el), side = h('div', 'side'); if (q) side.appendChild(q); side.appendChild(a); const p = page('flip', side, list);
+    const t = bar(scr, null, title, sub ? `<span>${sub}</span>` : ''); wrap.replaceWith(t, p, prompts([['all', 'Select'], ['Enter', 'Confirm']])); if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild); };
+  S.results = (scr, c) => {
+    const el = scr.el, race = c.opts.race, res = race.result, me = F1.Game.spectate ? null : race.player, tbl = table($('.res-scroll', el)), db = $('.debrief', el), k = me ? res.indexOf(me) : -1;
+    const F0 = db ? $$('.db-l span', db).map(e => e.innerHTML) : [], tip = db && $('.db-tip', db) ? $('.db-tip', db).textContent.replace(/^Tip: /, '') : '', tro = db ? $$('.db-tro', db).map(e => `${icon('trophy')}<b>${esc(e.childNodes[1].textContent)}</b> ${$('span', e).textContent}`) : [];
+    if (db && $('.db-pb', db)) F0.push('<b>Best result at this circuit</b>');
+    const cap = t => t.charAt(0).toUpperCase() + t.slice(1), w = res[0], q = tip ? say(esc(cap(tip)), F0.concat(tro)) : me ? say(F0[0], F0.slice(1).concat(tro)) : say(`<b>${esc(w.driver.first)} ${esc(w.driver.last)}</b> wins for ${esc(w.team.name)}`, []);
+    const ch = F1.Game.flow && F1.Game.flow.kind === 'champ' && F1.Game.champ;
+    if (!me) setTeam(w.team);
+    st.wall = me ? (me.finished ? 'P' + (k + 1) : 'OUT') : w.driver.last.toUpperCase();
+    lead(scr, 'Race result', `${flagOf(race.track.id)}${esc(short(race.track.name))}${ch ? `, round ${ch.round + 1} of ${T().DEFS.length}` : ''}`, tbl, q, cross(scr, answers(scr))); scr._long = tbl;
+  };
+  const flagOf = id => { const d = T().byId(id); return d ? flag(d) : ''; };
+  S.standings = (scr, c) => {
+    const el = scr.el, ch = F1.Game.champ, tbl = table($('.res-scroll', el)), D1 = $$('.debrief', el), done = !!$('.summary.champ', el), L = Object.values(ch.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), k = L.findIndex(r => r.player), me = L[k], w = L[0];
+    const db = D1.find(d => $('.db-tip', d)), tro = D1.map(d => $('.db-tro', d)).filter(Boolean).map(e => `${icon('trophy')}<b>World Champion</b> ${$('span', e).textContent}`);
+    const q = done ? say(`<b>${esc(w.name)}</b> is World Champion with ${esc(w.team)}, on ${w.pts} points`, tro) : db ? say(esc($('.db-tip', db).textContent), $$('.db-l span', db).map(e => e.innerHTML)) : k === 0 ? say(`You lead the championship with <b>${me.pts}</b> points`, []) : me ? say(`<b>${w.pts - me.pts}</b> points to the lead`, []) : null;
+    st.wall = me ? 'P' + (k + 1) : '';
+    lead(scr, done ? 'Final standings' : 'Standings', `${ch.career ? 'Career, season ' + ch.career.season : 'Championship'}, after round ${ch.round + 1} of ${T().DEFS.length}`, tbl, q, cross(scr, answers(scr, t => (/^NEXT ROUND/.test(t) ? 'Next: ' + short(T().DEFS[ch.round + 1].name) : '')))); scr._long = tbl;
+  };
+  S.quali = (scr, c) => {
+    const el = scr.el, o = c.opts, tbl = table($('.res-scroll', el)), me = o.rows.find(r => r.me), cut = o.cut, ld = o.rows[0], out = me && me.out;
+    const gap = me && me.t != null && me !== ld ? (me.t - ld.t).toFixed(3) : '';
+    const q = !me ? null : me.t == null ? say('No time set', []) : say(me === ld ? 'Fastest of all' : `<b>${gap}</b> s to the fastest lap`, [`Your lap <b>${F1.U.fmtTime(me.t)}</b>`].concat(cut != null ? [out ? '<b>Eliminated</b>' : '<b>Through</b> to the next session'] : []));
+    st.wall = me ? 'P' + me.pos : o.name || '';
+    const SAY = t => (/^QUIT/.test(t) ? low(t) : t.split(' ').map((x, i) => (/^(Q\d|P\d+)$/.test(x) ? x : i ? x.toLowerCase() : low(x))).join(' '));
+    lead(scr, o.practice ? 'Practice' : `Qualifying ${o.name}`, `${o.round ? `Round ${o.round} of ${T().DEFS.length}, ` : ''}${esc(short(o.track))}`, tbl, q, cross(scr, answers(scr, SAY))); scr._long = tbl;
+  };
+  S.ttend = (scr, c) => {
+    const el = scr.el, N = $$('.pf-stats > div', el).map(e => [$('b', e).textContent, $('span', e).textContent]), tip = $('.db-tip', el), tr = c.opts.race.track;
+    const card = h('div', 'sheet tt-n', `<canvas data-lap="${tr.id}" data-w=".9"></canvas><dl>${N.map(x => `<div><dt>${x[1]}</dt><dd>${/^-/.test(x[0]) ? 'No time' : x[0]}</dd></div>`).join('')}</dl>`);
+    st.wall = c.opts.race.player.bestLap ? F1.U.fmtTime(c.opts.race.player.bestLap) : 'NO TIME';
+    lead(scr, 'Time trial', `${flagOf(tr.id)}${esc(short(tr.name))}`, card, tip ? say(esc(tip.textContent), []) : null, cross(scr, answers(scr))); lapsIn(el); $('.page', el).classList.add('tt-p');
+  };
+  S.offers = (scr, c) => {
+    const el = scr.el, ch = F1.Game.champ, ks = F1.Game.careerOffers(), TM = D().TEAMS, now = F1.Game.flow.team, side = h('div', 'side'), q = say('', []), bq = $('blockquote', q);
+    const L = scr.items.map((it, k) => { const t = TM[ks[k]], e = it.el; e.className = 'btn ans2'; e.innerHTML = `<span class="keep">${esc(t.name)}</span><small>${ks[k] === now ? 'Stay with your team' : 'New team'}</small>`; return e; });
+    side.appendChild(q); side.appendChild(cross(scr, L));
+    $('.wk-body', el).replaceWith(bar(scr, null, 'Contract offers', `<span>Season ${ch.career.season + 1}</span><span>Reputation ${ch.career.rep}</span>`), page('flip offer', side, h('div', 'gapfill')));
+    scr.items.forEach((it, k) => { it.onFocus = () => { const t = TM[ks[k]]; bq.innerHTML = `${esc(t.engine)} power, car rating <b>${t.rating}</b>. We will expect <b>P${F1.Game.careerTarget(ks[k])}</b> each round.${MARKS[1]}`; st.wall = first(t).toUpperCase(); setTeam(t); draw(); }; });
+    scr.pickable = false; footKeys(el);
+  };
+  S.pause = (scr, c) => {
+    const el = scr.el, wrap = $('.menu-wrap', el), info = $('.pause-info', el), race = c.opts.race, tabs = h('div', 'tabs ptabs'), top = h('div', 'top');
+    scr.items.forEach(it => { const e = it.el; e.className = 'mi tab'; e.innerHTML = `<span data-label>${low(e.textContent)}</span>`; tabs.appendChild(e); });
+    top.appendChild(tabs); wrap.replaceWith(top);
+    const R1 = $$('.sm-r', info).map(e => [$('span', e).textContent, words($('b', e).textContent)]), who = $('.sm-t', info).textContent, P = R1.find(r => r[0] === 'Position'), dash = v => (/^-/.test(v) ? 'No time' : v);
+    const card = h('div', 'sheet p-card', `<div class="p-h"><h2>${esc(short(race.track.name))}</h2><p>${/^WATCHING/.test(who) ? 'Watching ' + esc(low(words(who).slice(9))) : 'Paused'}</p></div><canvas data-lap="${race.track.id}" data-w=".7"></canvas>${P ? `<div class="p-p"><b>${P[1]}</b><span>Position</span></div>` : ''}<dl>${R1.filter(r => r !== P).map(r => `<div><dt>${r[0]}</dt><dd>${esc(dash(r[1]).replace(/^([A-Z]+) /, (m, a) => low(a) + ', '))}</dd></div>`).join('')}</dl>`);
+    info.replaceWith(card); el.appendChild(prompts([['side', 'Select'], ['Enter', 'Confirm'], ['Esc', 'Resume']])); scr.nav = 'h'; lapsIn(el);
+  };
+
   // ================= the HUD =================
   const HS = () => F1.HUD.set;
   let e = null, rows = [], R = 1, gr = null, gt = null, box = null, model = null, lastRev = '';
@@ -537,7 +924,7 @@
     big(text) { const b = e.big; HS().text(b, text); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 1400); },
     map(m, d) { d(e.map, Math.round(20 * R * 10), Skin.draw('minimap', {})); },
     pit(o) {
-      e.pit.classList.toggle('on', !!o); if (!o) return;
+      e.pit.classList.toggle('on', !!o); box.classList.toggle('pitting', !!o); if (!o) return;
       const S1 = HS(); S1.html(e.adv, o.advice); S1.text(e.pith, o.hint);
       S1.html(e.pitRow, o.tyres.map(c => `<div data-c="${c}" class="c-${c}${c === o.sel ? ' sel' : ''}"><i></i><u>${low(F1.Car.COMPOUNDS[c].name)}</u></div>`).join(''));
     },
@@ -548,6 +935,8 @@
   function size() {
     if (!e) return;
     R = rem() / 10; lastRev = '';
+    // (the whole field, down to the map's edge and no further)
+    if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 41) / model.cars, 2.1, 2.8).toFixed(2) + 'rem');
     const C = F1.HUD.canvas, W = (e.rev.parentNode.offsetWidth || 800 * R);
     gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); C(e.map, 200 * R, 200 * R);
   }
