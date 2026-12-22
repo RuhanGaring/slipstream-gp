@@ -221,6 +221,9 @@
     ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.55],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1],
+    // (a smooth surface mirrors everything at a glancing look; torn, dusty rubber hides itself in its own grain there. At 1
+    // the lamps ahead laid a milky sheet over the top of the tyres at night)
+    ['Surface', 'graze', 'Reflection at a glancing look (1 a smooth surface)', 0, 1, 0.01, 0.35],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
     ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.5],
@@ -246,7 +249,7 @@
     ['Surface', 'gndAlb', 'Road reflectance for that bounce', 0, 0.4, 0.005, 0.12],
     // the satin of warm rubber at a glancing angle: a share of all the light the spot receives (sun,
     // sky, bounce alike), strongest toward the silhouette
-    ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0.03],
+    ['Surface', 'sheenK', 'Grazing sheen (share of the light it gets)', 0, 1, 0.01, 0],
     ['Surface', 'sheenPow', 'Grazing sheen tightness', 0.5, 12, 0.1, 3],
     // on a wet track (the road's own wetness, uWet): the water fills the scuffed skin and darkens it, and smooths it to
     // a satin, not a mirror: a spinning tyre throws the standing film off. The rubber is soaked by a thin film, long
@@ -263,9 +266,9 @@
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 0.35],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
-    // (reflectances of 0.035 for the tread and 0.045 for the scuffed, dusty sidewall, linear)
-    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#353535'],
-    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#353535'],
+    // (reflectances of 0.024 for the tread, carbon black rubber, and 0.045 for the scuffed, dusty sidewall, linear)
+    ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#2b2b2b'],
+    ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#2b2b2b'],
     ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#3c3c3c'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#171717'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
@@ -548,7 +551,7 @@
         '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
       ].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp); }')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp) * mix(uT_graze, 1.0, tySide); }')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide);\n#endif\n  iblIrradiance *= uT_skyK;')
       // The light that strikes a second facet before it leaves: the usual model (one bounce) loses it. A
       // facet of rubber reflects only F0 of what strikes it and takes in the rest, so only that share comes

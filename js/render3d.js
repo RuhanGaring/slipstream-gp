@@ -2319,7 +2319,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.todShaft = (I > 0 ? sunI / I : 0) * U.smooth((e - 1) / 6);
     const nk = fl * (1 - U.smooth(e / 8));
     S3.uFloodCar.value = 1; // (no extra floodlight fill on the cars: the rig's light alone)
-    F1.R3Post.setShadeK(1 - SV('nightContact', 0.05) * nk); // (a clear contact shadow under the car, as it always was; the hard rectangle was the floor of it, now left soft)
+    F1.R3Post.setShadeK(1 - SV('nightContact', 0) * nk); // (a clear contact shadow under the car, as it always was; the hard rectangle was the floor of it, now left soft)
     S3.uCarNight.value = 1 - nk; // (the lamps' diffuse light from the towers alone, not from the reflection map as well)
     state.nightK = nk; // (white panels clipped at three times, and at 2.2)
     // (the road's glare ceiling is for the sun: under floodlights the lamps' reflections on the asphalt are
@@ -13077,7 +13077,7 @@ void main() {
   function carShade(sel) {
     const CS = F1.R3CarShade;
     if (!CS || !CS.atlas || !F1.R3Post.Q.on || GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
-    const U = CS.U, traced = GFX.carShade === 'traced';
+    const U = CS.U, traced = GFX.carShade === 'traced' && !(U.uLampOn.value >= 1); // (under the lamps their own baked shade stands in for the sky's)
     let rows = _noRows;
     if (traced) {
       _liveList.length = 0;
@@ -13108,41 +13108,32 @@ void main() {
     F1.R3S.U.uNtTrkS.value = 1 / tile; // (the racing road reads its photo in track metres, NT_TRK)
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }
-  // Night: each near car's shadows from the two floodlight towers nearest it (js/r3-carshade.js
-  // r3FloodShade), where the cascades are off: the tower's lamp head in the road frame under the car,
-  // and the shift that puts the car's footprint where its shadow falls (toward the tower by the car's
-  // height over the lamp's: the ground point whose view of the lamp the car covers). The nearer tower
-  // casts the darker shadow. Values on the Night tab (shadow strength, length)
-  const _lp = new THREE.Vector3();
+  // Night: from which sides the lamps' light reaches each near car (js/r3-carshade.js uLampW: eight sides of the car, in the
+  // road frame under it). Each lamp counts by the light it lays on the road there (the inverse square, and how steeply it
+  // comes down); a tenth stands for the lamps too far off to count and the light the ground sends back, from all sides alike
+  const _lp = new THREE.Vector3(), _lw = new Float32Array(8);
   function floodShade(sel) {
     const CS = F1.R3CarShade, FB = state.root && state.root.userData.flood;
-    if (!CS || !CS.U.uLampO) return;
-    const U2 = CS.U, on = !!(state.todOn && FB && FB.grp.visible && FB.lampPos && F1.R3Shadow.S && F1.R3Shadow.S.off && CS.U.uShadeOn.value > 0.5);
-    U2.uLampOn.value = on ? 1 : 0;
+    if (!CS || !CS.U.uLampOn) return;
+    const Q = CS.U, on = state.todOn && FB && FB.grp.visible && FB.lampPos && Q.uShadeOn.value > 0.5 ? U.clamp(state.nightK || 0, 0, 1) : 0;
+    Q.uLampOn.value = on;
     if (!on) return;
-    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.84) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 0), HC = 0.55;
-    // (plain loops: no closure or pair array per car each frame)
+    const P = FB.lampPos, n = P.length, str = SV('nightCarShadow', 1);
     for (let i = 0; i < sel.length; i++) {
-      const car = sel[i][1];
-      let a = -1, b = -1, da = 1e18, db = 1e18;
-      for (let k = 0; k < n; k++) {
-        const d = (P[k * 3] - car.x) ** 2 + (P[k * 3 + 2] - car.y) ** 2;
-        if (d < da) { db = da; b = a; da = d; a = k; } else if (d < db) { db = d; b = k; }
+      const car = sel[i][1], bu = sel[i][2].userData.body.userData, row = CS.rowOf.get(bu.carId);
+      Q.uLampRow.value[i] = row === undefined || str <= 0 ? -1 : row;
+      _lw.fill(0); let sum = 0;
+      for (let k = 0; k < n; k += 3) {
+        const dx = P[k] - car.x, dz = P[k + 2] - car.y; if (dx * dx + dz * dz > 14400) continue;
+        _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(Q.uShadeInv.value[i]);
+        const r2 = _lp.lengthSq(), e = Math.max(0, _lp.y) / (r2 * Math.sqrt(r2));
+        let a = Math.atan2(_lp.z, _lp.x) * 4 / Math.PI; if (a < 0) a += 8;
+        const a0 = Math.floor(a), t = a - a0; _lw[a0 % 8] += e * (1 - t); _lw[(a0 + 1) % 8] += e * t; sum += e;
       }
-      for (let j = 0; j < 2; j++) {
-        const k = j ? b : a, d = j ? db : da;
-        const o = U2.uLampO.value[i * 2 + j];
-        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); continue; }
-        _lp.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]).applyMatrix4(U2.uShadeInv.value[i]);
-        const h = Math.max(2, _lp.y), s = Math.min(1, HC * len / h);
-        let ox = _lp.x * s, oz = _lp.z * s; const ol = Math.hypot(ox, oz), cap = 3.5;
-        if (ol > cap) { ox *= cap / ol; oz *= cap / ol; }
-        // (the nearer of the two the darker; full to 60 m, as between towers the light comes from others as far, gone by 90)
-        const fall = 1 - U.smooth((Math.sqrt(d) - 60) / 30);
-        o.set(ox, oz, 0, str * (j ? 0.6 : 1) * fall);
-      }
+      const even = sum > 0 ? 0.1 / 8 : 1 / 8, g = sum > 0 ? 0.9 / sum : 0;
+      for (let h = 0; h < 2; h++) Q.uLampW.value[i * 2 + h].set(even + g * _lw[h * 4], even + g * _lw[h * 4 + 1], even + g * _lw[h * 4 + 2], even + g * _lw[h * 4 + 3]);
     }
-    for (let i = sel.length; i < 8; i++) { U2.uLampO.value[i * 2].w = 0; U2.uLampO.value[i * 2 + 1].w = 0; }
+    Q.uLampStr.value = str;
   }
 
   // The floodlight towers as lights of their own (night): three spot lights, each on one of the three
