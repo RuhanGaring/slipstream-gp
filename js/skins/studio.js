@@ -1055,7 +1055,7 @@
       const S1 = HS();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'tw', '<b></b><i></i><u></u><span></span><em></em>'); e.tw.appendChild(r); return { el: r, c: r.children, key: '' }; });
-      S1.on(box, 'full', false);   // (the writer remembers what it set last: told, before the class is written over)
+      S1.on(box, 'full', false); S1.on(box, 'busy', false);   // (the writer remembers what it set last: told, before the class is written over)
       box.className = (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : '') + (m.touch ? ' touch' : '');
       S1.text(e.of, '/' + m.cars); S1.text(e.unit, m.units.toLowerCase());
       e.msgs.textContent = ''; S1.on(e.big, 'show', false);
@@ -1091,9 +1091,10 @@
         if (m.sim) { tyres(m); const t = m.tyre; text(e.comp, low(t.name)); cls(e.comp, 'c-' + t.id); text(e.wear, `${Math.round(t.wear * 100)}% worn`); text(e.hurt, t.note ? low(t.note) : `${Math.round(t.temp)} \u00b0C`); on(e.hurt, 'bad', !!t.note); }
       }
       if (m.tower.fresh) tower(m);
+      if (m.touch && m.slow) busy();
     },
-    message(o) { const d = h('div', 'h-msg ' + o.kind, `<b>${o.text}</b>${o.sub ? `<small>${o.sub}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); setTimeout(() => d.remove(), o.dur * 1000); },
-    big(text) { const b = e.big; HS().text(b, text); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 1400); },
+    message(o) { const d = h('div', 'h-msg ' + o.kind, `<b>${o.text}</b>${o.sub ? `<small>${o.sub}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); busy(); setTimeout(() => { d.remove(); if (e) busy(); }, o.dur * 1000); },
+    big(text) { const b = e.big; HS().text(b, text); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(b._t); busy(); b._t = setTimeout(() => { b.classList.remove('show'); if (e) busy(); }, 1400); },
     map(m, d) {
       const px = Math.round(20 * R * 10), k = Math.max(1, R);
       if (e.mapK !== k) { e.mapK = k; e.look = { ...Skin.draw('minimap', {}) }; for (const n in e.look) if (typeof e.look[n] === 'number') e.look[n] *= k; }
@@ -1108,6 +1109,9 @@
     remove() { removeEventListener('resize', size); e = null; rows = []; },
   };
   const REVW = 520;
+  // a phone has one place for the small map, a message and the lamps: the map waits. (A class: :has() here would be looked at again at every figure written)
+  let hintEl = null;
+  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); HS().on(box, 'busy', !!(e.msgs.firstChild || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on'))); }
   function size() {
     if (!e) return;
     R = rem() / 10; lastRev = '';
