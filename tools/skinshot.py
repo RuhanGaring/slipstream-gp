@@ -102,6 +102,11 @@ async def main(a):
         if a.cost:
             for _ in range(3): print('HUD, ms a frame:', json.dumps({k: round(v, 4) for k, v in (await p0.evaluate('__T.cost()')).items()}))
         await p0.context.close()
+        if a.dom:
+            pg, L = await page('desktop', 0), []
+            for n in menus:
+                await pg.evaluate('n => __T.open(n)', n); L.append(f'=== {n}\n' + await pg.evaluate('__T.outline()'))
+            (out / 'dom.txt').write_text('\n\n'.join(L), encoding='utf-8'); print(out / 'dom.txt'); a.sizes = a.only = '-'
         names = menus + ['hud:' + x for x in huds]
         if a.only: names = [n for n in names if any(n == o or (o.endswith('*') and n.startswith(o[:-1])) for o in a.only.split(','))]
         if a.cost and not a.only: names = []
@@ -134,6 +139,7 @@ def compare(A, B):
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--skin'); ap.add_argument('--rev'); ap.add_argument('--out'); ap.add_argument('--only'); ap.add_argument('--sizes', default=','.join(SIZES)); ap.add_argument('--jobs', type=int, default=6)
 ap.add_argument('--cost', action='store_true', help='also time the HUD'); ap.add_argument('--no-check', dest='check', action='store_false'); ap.add_argument('--compare', nargs=2)
+ap.add_argument('--dom', action='store_true', help='write the outline of every screen\'s elements to OUT/dom.txt, and nothing else')
 a = ap.parse_args()
 if a.compare: compare(*a.compare)
 else: asyncio.run(main(a))

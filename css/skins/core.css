@@ -278,10 +278,10 @@ table.res td.pos { width: 40px; font-weight: 700; } table.res .sw { display: inl
 .c-S { color: var(--ty-s); } .c-M { color: var(--ty-m); } .c-H { color: var(--ty-h); } .c-I { color: var(--ty-i); } .c-W { color: var(--ty-w); }
 
 /* ---------- the HUD: a skin's view draws in #hud-skin; the game's own parts are put away ---------- */
-#hud { position: fixed; inset: 0; pointer-events: none; transition: opacity .3s; }
+#hud { position: fixed; inset: 0; pointer-events: none; transition: opacity .3s; zoom: var(--hud-k, 1); }   /* (the player's HUD size) */
 #hud.off, #hud.blur, body.rewinding #hud { opacity: 0; }
 #hud > :not(#hud-skin):not(#hint) { display: none; }
-#hud-skin { position: absolute; inset: 0; font-size: calc(16px * var(--hud-k, 1)); }
+#hud-skin { position: absolute; inset: 0; }
 #hud-skin [data-c] { pointer-events: auto; cursor: pointer; }
 #hint { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); width: max-content; max-width: min(620px, 86vw); padding: 10px 16px; background: var(--ground); color: var(--ink); text-align: center; opacity: 0; transition: opacity .25s; }
 #hint.on { opacity: 1; }

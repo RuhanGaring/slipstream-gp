@@ -219,6 +219,26 @@
     T.huds[name](r);
     await frame(); await frame(); await wait(420);
   };
+  // the screen's elements as an outline: tag, classes, the attributes that matter, the first words; repeats are counted
+  T.outline = () => {
+    const out = [], ITEM = new Set(F1.UI.UI.items.map(i => i.el)), cur = F1.UI.UI.cur;
+    const sig = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + [...e.classList].filter(c => c !== 'f' && c !== 'scr').map(c => '.' + c).join('') + [...e.attributes].filter(a => /^data-/.test(a.name)).map(a => '[' + a.name + ']').join('');
+    const walk = (e, d) => {
+      let last = null, n = 0;
+      const more = () => { if (n) out.push('  '.repeat(d) + `(and ${n} more like it)`); n = 0; };
+      for (const c of e.children) {
+        if (c.tagName.toLowerCase() === 'svg') continue;
+        const s = sig(c) + (ITEM.has(c) ? ' *item' : '');
+        if (s === last) { n++; continue; }
+        more(); last = s;
+        const t = [...c.childNodes].filter(x => x.nodeType === 3).map(x => x.data.trim()).filter(Boolean).join(' ');
+        out.push('  '.repeat(d) + s + (c.getAttribute('style') ? ` style="${c.getAttribute('style')}"` : '') + (t ? `  "${t.slice(0, 48)}"` : '')); walk(c, d + 1);
+      }
+      more();
+    };
+    walk(cur.el, 1);
+    return `#${cur.el.id}   ${F1.UI.UI.items.length} items, nav ${cur.nav || 'v'}${cur.primary ? ', primary ' + cur.primary.label : ''}\n` + out.join('\n');
+  };
   // the HUD's own time per frame, ms: the race changing as it would
   T.cost = async (frames = 1500) => {
     await T.hud('race');
