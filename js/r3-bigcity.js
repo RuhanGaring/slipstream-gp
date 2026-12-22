@@ -153,7 +153,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     }
   } else if (kind < 2.5) {
     vec4 c = textureGrad(cyC, vec3(vCu, lay), dx, dy), d = textureGrad(cyD, vec3(vCu, lay), dx, dy);
-    col = c.rgb * mix(vec3(1.0), wall * 1.25, c.a) * mix(dirt, vec3(1.0), step(51.5, lay) * step(lay, 53.5)); n = d.xy * 2.0 - 1.0; cyAO *= d.b; cyR = lay == 55.0 ? 0.5 : 0.85;
+    col = c.rgb * (lay == 52.0 ? wall * 3.0 : mix(vec3(1.0), wall * 1.25, c.a)) * mix(dirt, vec3(1.0), step(51.5, lay) * step(lay, 53.5)); n = d.xy * 2.0 - 1.0; cyAO *= d.b; cyR = lay == 55.0 ? 0.5 : 0.85;
     if (lay == 54.0) bcEp += vec3(1.0, 0.86, 0.66) * mix(0.09, 1.0, smoothstep(0.86, 0.96, c.b) * smoothstep(0.5, 0.0, max(length(dx), length(dy)) * 8.0) + 0.0) * mix(0.1, 1.0, nk);
   } else if (kind < 3.5) {
     vec4 c = texture(cyC, vec3(vCu.x * W / 2.4, max(vCu.y, 0.0), 47.0 + bal)); if (c.a < 0.5 && bal == 1.0) col = wall * 0.4; else col = mix(wall * 0.45, bal == 2.0 ? c.rgb * wall * 1.25 : c.rgb, c.a); cyR = 0.5;
@@ -199,7 +199,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
   // (the panes are the one bluish thing in the array)
   float pane = kind < 1.5 ? smoothstep(0.004, 0.02, c.b - c.r) * (1.0 - c.a) : 0.0; c.rgb = mix(c.rgb, dot(c.rgb, vec3(0.34)) * vec3(0.88, 1.0, 1.12), pane); bool soff = kind > 1.5 && vCa.x == 54.0;
   if (soff) bcEp = vec3(1.0, 0.86, 0.66) * mix(0.09, 1.0, smoothstep(0.75, 0.95, c.b)) * mix(0.1, 1.0, nk);
-  c.rgb *= mix(vec3(1.0), wall * 1.25, kind > 2.5 && bal != 2.0 ? 0.0 : c.a);
+  c.rgb *= vCa.x == 52.0 && kind < 2.5 ? wall * 3.0 : mix(vec3(1.0), wall * 1.25, kind > 2.5 && bal != 2.0 ? 0.0 : c.a);
   if (kind < 0.5) { cyFront = 0.0; cyY = fract(vCu.y) * H; float hh = Hc - cyY; if (D > 0.05) cyAO *= mix(0.25, 0.92, hh / sqrt(hh * hh + D * D)); }
   else if (front) {
     if (y < 0.0) c.rgb = wall * (1.0 - 0.35 * smoothstep(0.75, 1.0, -y / ${SL}));
@@ -342,6 +342,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   };
   const WASH = { boulevard: [[1, 0.66, 0.28], [1, 0.72, 0.36], [1, 0.6, 0.22], [1, 0.8, 0.5], [1, 0.7, 0.32], [1, 0.86, 0.66], [0.9, 0.28, 0.5], [0.42, 0.3, 1], [0.22, 0.5, 1], [1, 0.42, 0.16]], bay: [[1, 0.9, 0.74], [0.8, 0.92, 1], [1, 0.84, 0.6], [0.4, 0.75, 1], [0.6, 1, 0.85]] };
   const TUBE = [[1, 0.2, 0.12], [1, 0.25, 0.6], [0.2, 0.75, 1], [0.3, 0.4, 1], [1, 0.62, 0.2], [0.65, 0.25, 1], [1, 0.9, 0.75], [0.2, 1, 0.75]];
+  // what lies on a roof: white sheet, gravel, sand, bitumen, painted sheet
+  const ROOF = { boulevard: [[0.62, 0.6, 0.56], [0.46, 0.4, 0.31], [0.35, 0.33, 0.29], [0.56, 0.48, 0.37], [0.2, 0.19, 0.18], [0.68, 0.67, 0.64], [0.42, 0.35, 0.27]], bay: [[0.52, 0.53, 0.52], [0.33, 0.34, 0.34], [0.22, 0.23, 0.24], [0.36, 0.41, 0.37], [0.62, 0.62, 0.6], [0.42, 0.4, 0.37]] };
   const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.5, 0.5, 0.5];
   // a front's build: its layers, one bay's width, a floor's height, the rooms behind it
   const SK = { G0: [L.G0, 3, 3.9, 0], G1: [L.G1, 3, 3.9, 0], G2: [L.G2, 3.6, 3.6, 0], G3: [L.G3, 3, 3.6, 0], P: [L.P, 3.6, 3.3, 4], PO: [L.P, 3.6, 3.5, 0], H: [L.H, 4, 3, 1], HG: [L.G1, 3, 3.1, 1], F: [L.F, 3.4, 3, 4], C: [L.C, 5, 3, 3], site: [L.site, 5, 3.6, 5] };
@@ -364,7 +366,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const roofAt = (x, z) => { const i = Math.floor((x - x0) / CE), j = Math.floor((z - z0) / CE); return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : RT[j * nx + i]; };
     yield 'big city raster';
 
-    let cur = null, sg = null, it = null, r = null, ca = 1, sa = 0, seed = 0, lod = 2, wash = null, H0 = 1, sky = null;
+    let cur = null, sg = null, it = null, r = null, rr = null, roofC = WHITE, ca = 1, sa = 0, seed = 0, lod = 2, wash = null, H0 = 1, sky = null;
     const nrm = v => Math.round(v * 127) & 255, by = v => v > 0 ? v < 255 ? v + 0.5 | 0 : 255 : 0, sq = v => v > 0 ? by(Math.sqrt(v) * 255) : 0, w4 = (a, b, c, d) => a | b << 8 | c << 16 | d << 24;
     const Wd = (x, y, z) => [it.x + x * ca - z * sa, (it.base || 0) + y, it.z + x * sa + z * ca], Nw = (a, b, c) => [a * ca - c * sa, b, a * sa + c * ca];
     // corners p from the lower left going round as seen from in front; a0, a1 the sky at foot and head; c0, c1 light thrown on it
@@ -450,7 +452,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     };
     const prism = (p, y0, y1, q) => {
       const n = p.length, col = q.col || CONC; for (let i = 0; i < n; i++) { const e = edge(p[i], p[(i + 1) % n]), k = typeof q.skin === 'function' ? q.skin(i, e) : q.skin; if (!k) continue; face(e, y0, y1, k); const ph = q.par == null ? 1.1 : q.par; if (ph) { plain(e, -0.1, e.len + 0.1, y1 - 0.35, y1 + ph, 0.12, q.parL || L.T0, 3, q.pc || k.pc || col, k.wash); if (lod < 1) level2(e, -0.1, e.len + 0.1, y1 + ph, -0.25, 0.12, true, L.T0, 3, q.pc || col, 1); } }
-      if (q.roof !== null) { const N2 = [0, 1, 0], t = (a, b, c, d) => quad([Wd(a[0], y1, a[1]), Wd(b[0], y1, b[1]), Wd(c[0], y1, c[1]), Wd(d[0], y1, d[1])], N2, a[0] / 6, a[1] / 6, c[0] / 6, c[1] / 6, WHITE, 0.95, 0.95, [L.roof, 1, seed, 2], FL, NOLIGHT, NOLIGHT); if (q.roof === 'strip') for (let i = 0; i + 1 < n / 2; i++) t(p[i], p[i + 1], p[n - 2 - i], p[n - 1 - i]); else for (let i = 1; i + 1 < n; i += 2) t(p[0], p[i], p[i + 1], p[Math.min(i + 2, n - 1)]); }
+      if (q.roof !== null) { const N2 = [0, 1, 0], t = (a, b, c, d) => quad([Wd(a[0], y1, a[1]), Wd(b[0], y1, b[1]), Wd(c[0], y1, c[1]), Wd(d[0], y1, d[1])], N2, a[0] / 6, a[1] / 6, c[0] / 6, c[1] / 6, roofC, 0.95, 0.95, [L.roof, 1, seed, 2], FL, NOLIGHT, NOLIGHT); if (q.roof === 'strip') for (let i = 0; i + 1 < n / 2; i++) t(p[i], p[i + 1], p[n - 2 - i], p[n - 1 - i]); else for (let i = 1; i + 1 < n; i += 2) t(p[0], p[i], p[i + 1], p[Math.min(i + 2, n - 1)]); }
       const [h, b, m] = hull(p, y0 - (y0 < 1 ? 3 : 0), y1 - 0.2); if (q.roof === 'strip') for (let i = 0; i + 1 < m / 2; i++) h.i.push(b + m + i, b + m + i + 1, b + m + m - 2 - i, b + m + i, b + m + m - 2 - i, b + m + m - 1 - i); else for (let i = 1; i + 1 < m; i++) h.i.push(b + m, b + m + i, b + m + i + 1);
     };
     // plans, all inside w by d round (cx, cz)
@@ -487,17 +489,49 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (top > gf + 1) { const k = q.up(i, e, street); if (k) face(e, gf + 0.7, top, k); if (k && k.blank && street && lod < 2) dress(e, gf + 0.7, top - 0.3, k.wash || null); }
         plain(e, -0.1, e.len + 0.1, top - 0.3, top + 1.1, 0.14, L.T0, 3, q.fc || q.col); if (lod < 1) level2(e, -0.1, e.len + 0.1, top + 1.1, -0.3, 0.14, true, L.T0, 3, q.col, 1);
       }
-      flat(a, b, c, d, top); const [h, k] = hull(po, -3, top - 0.2); h.i.push(k + 4, k + 5, k + 6, k + 4, k + 6, k + 7);
+      roofOf(a, b, c, d, top); const [h, k] = hull(po, -3, top - 0.2); h.i.push(k + 4, k + 5, k + 6, k + 4, k + 6, k + 7);
       return po.map((p, i) => edge(p, po[(i + 1) % 4]));
+    };
+    // (a large roof was laid and mended in parts: up to four of them, each its own tone, their joints under roofKit's low walls)
+    let joints = [];
+    const roofOf = (a, b, c, d, y) => {
+      const w = b - a, l = d - c, al = w >= l, n = Math.min(4, Math.max(1, Math.round(Math.max(w, l) / 34))); joints = []; let t = 0; const k = i => { const o = i && rr() < 0.35 ? ROOF[city][Math.floor(rr() * ROOF[city].length)] : roofC, q = 0.82 + 0.36 * rr(); return o.map(v => v * q); };
+      for (let i = 0; i < n; i++) { const t1 = i === n - 1 ? 1 : (i + 1 + (rr() - 0.5) * 0.5) / n; if (al) flat(a + w * t, a + w * t1, c, d, y, L.roof, k(i)); else flat(a, b, c + l * t, c + l * t1, y, L.roof, k(i)); if (i < n - 1) joints.push(t1); t = t1; }
     };
     const flatRec = (e, rec) => level2(e, 0, e.len, 0.04, -rec, 0, true, L.stone, 3, [0.4, 0.39, 0.37], 0.5);
     // what stands on a roof
-    const plant = (a, b, c, d, y, big = 1) => {
+    const plant = (a, b, c, d, y, big = 1, only = false) => {
       const w = b - a, l = d - c; if (w < 5 || l < 5) return; const cx = (a + b) / 2, cz = (c + d) / 2;
       const bw = Math.min(w * 0.5, 6 + r() * 8), bl = Math.min(l * 0.5, 5 + r() * 6), h = 2.8 + r() * 2.4 * big; box(cx - bw / 2, cx + bw / 2, cz - bl / 2, cz + bl / 2, y, y + h, r() < 0.5 ? L.V[0] : L.B0[0], r() < 0.5 ? STEEL : CONC, L.roof);
-      if (lod > 1) return; const n = lod < 1 ? 3 + Math.floor(r() * 5) : 2;
+      if (lod > 1) return; const n = only ? 0 : lod < 1 ? 3 + Math.floor(r() * 5) : 2;
       for (let i = 0; i < n; i++) { const x = a + 1.5 + r() * (w - 5), z = c + 1.5 + r() * (l - 5), s = 1 + r() * 2; box(x, x + s, z, z + s * (0.6 + r()), y, y + 1 + r() * 1.4, r() < 0.4 ? L.V[0] : L.B1[0], STEEL, L.roof); }
       if (lod < 1 || big > 1) { const x = cx + (r() - 0.5) * bw * 0.6, z = cz + (r() - 0.5) * bl * 0.6; if (r() < 0.5) box(x - 0.09, x + 0.09, z - 0.09, z + 0.09, y + h, y + h + 4 + r() * 9 * big, L.T0, STEEL); }
+    };
+
+    // A roof of its size, in the middle and near detail: low walls between its parts, rows of air handlers on their duct,
+    // rooflights, a screened plant. All in the building's own lines. no: a rectangle to keep free (a tower on its podium)
+    const roofKit = (a, b, c, d, y, no, kind) => {
+      const w = b - a, l = d - c, area = w * l; if (lod > 1 || area < 500 || w < 14 || l < 14) return;
+      const got = []; // (nothing stands in anything else)
+      const free = (x0, x1, z0, z1) => !got.some(q => x1 > q[0] - 0.2 && x0 < q[1] + 0.2 && z1 > q[2] - 0.2 && z0 < q[3] + 0.2) && x0 > a + 0.8 && x1 < b - 0.8 && z0 > c + 0.8 && z1 < d - 0.8 && !(no && x1 > no[0] - 1.5 && x0 < no[1] + 1.5 && z1 > no[2] - 1.5 && z0 < no[3] + 1.5);
+      const put = (x0, x1, z0, z1, h0, h1, lay, col, top) => { if (free(x0, x1, z0, z1)) { box(x0, x1, z0, z1, y + h0, y + h1, lay, col, top); got.push([x0, x1, z0, z1]); } };
+      const al = w >= l, U0 = al ? a : c, U1 = al ? b : d, V0 = al ? c : a, V1 = al ? d : b, uv = (u0, u1, v0, v1, ...q) => al ? put(u0, u1, v0, v1, ...q) : put(v0, v1, u0, u1, ...q), Lu = U1 - U0, Lv = V1 - V0;
+      if (kind !== 'pod') { const all = no; no = null; for (const t of joints) { const u = U0 + Lu * t; uv(u - 0.2, u + 0.2, V0 + 0.9, V1 - 0.9, 0, 0.55, L.T0, CONC); } no = all; got.length = 0; }
+      if (area > 1500) { const w1 = 6 + rr() * 6, u = U0 + 3 + rr() * Math.max(0, Lu - w1 - 6), v = V0 + 2.5 + rr() * Math.max(0, Lv - 9.5); uv(u, u + w1, v, v + 4.5 + rr() * 2, 0, 2.6 + rr() * 1.2, L.V[0], STEEL); }
+      const rows = Math.min(lod ? 2 : 4, Math.max(1, Math.round(area / (lod ? 1500 : 900)))), per = lod ? 3 : 5;
+      for (let j = 0; j < rows; j++) {
+        const v = V0 + Lv * (j + 0.3 + rr() * 0.4) / rows, st = 4.2 + rr() * 2.4, n = 2 + Math.floor(rr() * (per - 1)), u0 = U0 + 2 + rr() * Math.max(0, Lu - 4 - n * st), sz = 1.9 + rr() * 1.1, hh = 1.5 + rr() * 1.1, q = rr();
+        if (q < 0.24 && kind !== 'pod') { for (let i = 0; i < n; i++) uv(u0 + i * st, u0 + i * st + st * 0.7, v - 1.1, v + 1.1, 0, 0.6, L.B1[0], WHITE, L.G1[0]); continue; }
+        for (let i = 0; i < n; i++) uv(u0 + i * st, u0 + i * st + sz * 1.4, v - sz / 2, v + sz / 2, 0.25, hh, i % 2 ? L.B1[0] : L.V[0], rr() < 0.6 ? STEEL : WHITE, L.V[0]);
+        uv(u0 - 1, u0 + (n - 1) * st + sz * 1.4 + 1, v + sz / 2 + 0.3, v + sz / 2 + 1.1, 0.5, 1.2, L.B1[0], [0.5, 0.5, 0.49]);
+      }
+    };
+    // a hotel's pool on the roof of its podium, lit from below at night
+    const pool = (a, b, c, d, y, no) => {
+      if (lod > 1) return; const S = [[a + 4, no[0] - 3, c + 5, d - 5], [no[1] + 3, b - 4, c + 5, d - 5], [a + 5, b - 5, no[3] + 3, d - 4], [a + 5, b - 5, c + 4, no[2] - 3]].filter(q => q[1] - q[0] > 9 && q[3] - q[2] > 9).sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]))[0]; if (!S) return null;
+      const w = Math.min(S[1] - S[0], 13 + rr() * 16), l = Math.min(S[3] - S[2], 9 + rr() * 14), x = S[0] + (S[1] - S[0] - w) / 2, z = S[2] + (S[3] - S[2] - l) / 2; flat(x, x + w, z, z + l, y + 0.05, L.stone, [0.55, 0.5, 0.42]);
+      const g = 2.2, X0 = x + g, X1 = x + w - g, Z0 = z + g, Z1 = z + l - g; quad([Wd(X0, y + 0.12, Z1), Wd(X1, y + 0.12, Z1), Wd(X1, y + 0.12, Z0), Wd(X0, y + 0.12, Z0)], [0, 1, 0], 0, 0, 1, 1, [0.07, 0.4, 0.46], 1, 1, [L.T0, 1, 0, 4], FL, NOLIGHT, NOLIGHT);
+      return [x, x + w, z, z + l];
     };
 
     // ---- a tower: plan, front, crown ----
@@ -540,11 +574,21 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
 
     // ---- what stands where ----
     const placed = []; let face2 = null, nb = 0; const pal = PAL[city], LP = []; if (o.tr) for (let i = 0; i < o.tr.N; i += Math.max(1, Math.round(30 / (o.tr.ds || 4)))) LP.push(o.tr.x[i], o.tr.y[i]);
-    const rows = list.slice();
+    // A low block on a plot of more than some 60 by 60 m is two or three volumes of different height, the last of them short, and a
+    // walled service yard in the corner it leaves: at the back, on the side with no street if there is one
+    const rows = []; for (const q of list) {
+      if (!(q.use === 'lowrise' || q.use === 'retail' || q.use === 'mall') || Math.min(q.w, q.d) < 48 || q.w * q.d < 3600) { rows.push(q); continue; }
+      const g = U.rng((q.seed | 0) * 7 + 3), rd = q.road || [1, 1, 1, 1], c0 = Math.cos(q.a || 0), s0 = Math.sin(q.a || 0), yr = !rd[1] === !rd[3] ? g() < 0.5 : !rd[1], hw = q.w / 2, hd = q.d / 2, st = q.use === 'mall' ? 5 : 3.2, kin = {}, n = q.w > 74 && g() < 0.65 ? 3 : 2;
+      // (local x to the right, z to the front; mir: the yard on the left. m: the wall's own set-back, taken off again where two volumes meet)
+      const sub = (x0, x1, z0, z1, h, road, use = q.use, k = 0) => { if (!yr) { const t = x0; x0 = -x1; x1 = -t; road = [road[0], road[3], road[2], road[1]]; } const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; rows.push(Object.assign({}, q, { x: q.x + cx * c0 - cz * s0, z: q.z + cx * s0 + cz * c0, w: x1 - x0, d: z1 - z0, h, use, road, kin, seed: (q.seed | 0) + 101 * (k + 1), near: q.near + (k ? hd * 0.6 : 0) })); };
+      const R = yr ? rd : [rd[0], rd[3], rd[2], rd[1]], m = 1, z1 = hd - q.d * (0.5 + 0.12 * g()), x1 = -hw + q.w * (0.4 + 0.2 * g()), up = g() < 0.5 ? 1 : -1, hb = Math.max(4.6, q.h + (q.h < 9 ? 1 : up) * st), hf = q.h;
+      if (n === 3) { const xs = -hw + q.w * (0.45 + 0.2 * g()), hs = Math.max(4.6, hf + (hf < 9 || up < 0 ? st : -st)); sub(-hw, xs + m, z1 - m, hd, hf, [R[0], 0, 0, R[3]]); sub(xs - m, hw, z1 - m, hd, hs, [R[0], R[1], 0, 0], q.use, 2); } else sub(-hw, hw, z1 - m, hd, hf, [R[0], R[1], 0, R[3]]);
+      sub(-hw, x1 + m, -hd, z1 + m, hb, [0, 0, R[2], R[3]], q.use, 1); sub(x1, hw, -hd, z1, 3, [0, R[1], R[2], 0], 'yard', 3); rows[rows.length - 1].inn = yr ? 3 : 1;
+    }
     for (it of rows) {
       if ((++nb & 3) === 0) yield 'big city buildings';
       const w = it.w, d = it.d, h = it.h, use = it.use, era = it.era | 0, road = it.road || [1, 1, 1, 1]; if (w < 5 || d < 5) continue;
-      r = U.rng((it.seed | 0) * 13 + 7); ca = Math.cos(it.a || 0); sa = Math.sin(it.a || 0); seed = Math.floor(r() * 250); lod = it.near < NEAR ? 0 : it.near < MID ? 1 : 2; H0 = h; wash = null; stats.b++;
+      r = U.rng((it.seed | 0) * 13 + 7); ca = Math.cos(it.a || 0); sa = Math.sin(it.a || 0); seed = Math.floor(r() * 250); lod = it.near < NEAR ? 0 : it.near < MID ? 1 : 2; H0 = h; wash = null; stats.b++; rr = U.rng((it.seed | 0) * 31 + 5); roofC = ROOF[city][Math.floor(rr() * ROOF[city].length)]; { const k = 0.85 + rr() * 0.25; roofC = roofC.map(v => v * k); }
       const CS = (lod < 2 ? 200 : 450) * (lite ? 1.6 : 1), key = (lod < 2 ? 'n' : 'f') + Math.floor(it.x / CS) + ',' + Math.floor(it.z / CS); cur = chunks.get(key); if (!cur) chunks.set(key, cur = new Buf());
       const sk = Math.floor(it.x / 420) + ',' + Math.floor(it.z / 420); sg = signs.get(sk); if (!sg) signs.set(sk, sg = { p: [], n: [], u: [], s: [], i: [] });
       let bd = 1e12; face2 = null; for (let i = 0; i < LP.length; i += 2) { const q = (LP[i] - it.x) ** 2 + (LP[i + 1] - it.z) ** 2; if (q < bd) { bd = q; face2 = [LP[i], LP[i + 1]]; } }
@@ -553,10 +597,19 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       let ci, ti, sty; const near = placed.filter(q => (q.x - it.x) ** 2 + (q.z - it.z) ** 2 < (110 + Math.max(w, d) / 2) ** 2);
       const T2 = dry ? [1, 3, 5, 6, 3, 4, 7] : [1, 2, 6, 7, 4, 1, 0], ST = h > 34 ? (use === 'office' ? ['box', 'round', 'step', 'cham', 'twin', 'slab'] : use === 'flats' ? ['slab', 'twin', 'step', 'slab'] : dry ? ['arc', 'Y', 'slab', 'twin', 'arc', 'round'] : ['slab', 'round', 'twin', 'step', 'arc']) : ['box'];
       for (let t = 0; t < 8; t++) { ci = Math.floor(r() * pal.length); ti = T2[Math.floor(r() * T2.length)]; sty = ST[Math.floor(r() * ST.length)]; if (!near.some(q => q.ci === ci || (q.sty === sty && q.ti === ti))) break; }
+      if (it.kin) { if (it.kin.ci == null) it.kin.ci = ci; else if (use === 'mall' || r() < 0.5) ci = it.kin.ci; }
       placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, wc = WASH[city][Math.floor(r() * WASH[city].length)];
       const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < (dry ? 0.25 : 0.1) ? 0 : r() < (dry ? 0.7 : 0.6) ? 1 : 2;
       const recF = v => road.map((q, i) => q && (i % 2 ? W : D) > 24 && r() < v ? (dry && i === 0 && (use === 'hotel' || use === 'casino') && D > 40 ? 7 : 3) : 0);
       const lp = Math.floor(r() * 3); let lowTop = 0;
+      if (use === 'yard') {
+        // the wall and its gate on the outer sides, a dock's canopy, containers and bins along the building
+        const po = rectP(-w / 2, w / 2, -d / 2, d / 2), wl = r() < 0.5 ? CONC : col; for (let i = 1; i < 4; i++) if (i !== it.inn) { const e = edge(po[i], po[(i + 1) % 4]), f = edge(po[(i + 1) % 4], po[i]), g0 = e.len * 0.5 - 3.5, g1 = g0 + 7;
+          for (const [u0, u1] of [[1, g0], [g1, e.len - 1]]) if (u1 - u0 > 1) { plain(e, u0, u1, 0, 2.7, -1, L.B0[0], 3, wl); plain(f, e.len - u1, e.len - u0, 0, 2.7, 1.2, L.B0[0], 3, wl); level2(e, u0, u1, 2.7, -1.2, -1, true, L.T0, 3, CONC, 0.9); }
+          plain(e, g0, g1, 0.1, 2.3, -1.1, L.V[0], 3, STEEL); plain(f, e.len - g1, e.len - g0, 0.1, 2.3, 1.1, L.V[0], 3, STEEL); }
+        if (lod < 2) { box(-w * 0.3, w * 0.25, d / 2 - 4, d / 2 - 0.2, 4.1, 4.5, L.T0, STEEL, L.B3[0]); const cc = [[0.45, 0.13, 0.08], [0.1, 0.22, 0.36], [0.5, 0.5, 0.48], [0.13, 0.27, 0.18]]; for (let i = 0; i < (lod ? 3 : 6); i++) { const lng = r() < 0.5, x = -w / 2 + 3 + r() * Math.max(1, w - 16), z = -d / 2 + 3 + r() * Math.max(1, d - 16), k = r(); if (k < 0.7) box(x, x + (lng ? 6.1 : 2.4), z, z + (lng ? 2.4 : 6.1), 0, 2.6, L.V[0], cc[Math.floor(r() * 4)], L.V[0]); else box(x, x + 2, z, z + 1.4, 0, 1.4, L.B1[0], [0.12, 0.2, 0.15]); } }
+        continue;
+      }
       if ((use === 'hotel' || use === 'casino' || use === 'office' || use === 'flats') && h > 24 && Math.min(W, D) > 13) {
         const small = Math.min(W, D) < 26 || W * D < 1100, gf = use === 'flats' ? 5 : 6, ph = small ? gf + 4 : clamp((use === 'casino' ? 15 : 10) + r() * 9, gf + 4, h * 0.4), pt = gf + Math.max(4, Math.round((ph - gf) / 4) * 4) + 0.7;
         // the podium's upper floors: car decks, stone and glass, metal with screens
@@ -586,11 +639,13 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (r() < (hw ? 0.6 : dry ? 0.25 : 0.14)) { const [p, y] = tops[tops.length - 1], c = hw ? TUBE[Math.floor(r() * TUBE.length)] : [1, 0.95, 0.88], n = p.length, y00 = gd ? gd + 8 : pt; let k = 0; for (let i = 0; i < n && k < 8; i++) { const e = edge(p[i], p[(i + 1) % n]), q = edge(p[(i + n - 1) % n], p[i]); if (e.len > 5 && e.t[0] * q.t[0] + e.t[1] * q.t[1] < 0.5) { k++; tubeUp(e, 0.3, y00, y, c); } } }
         if (hw || r() < (dry ? 0.5 : 0.3)) topSign(tops, h - Math.min(tops.L * 0.2, 9) - 1, lets || letter());
         if (hw && r() < 0.45 && road[0]) { const e = es[0]; blade(e, r() < 0.5 ? 2 : e.len - 2, 5.5 + gf * 0.2, 2.6, Math.min(pt + 6, 15), SG.blade(cnt('B', 8))); }
-        if (!small) { if (lod < 2) for (let i = 0; i < 4; i++) { const x = a + 3 + r() * (W - 9), z = c + 3 + r() * (D - 9); if (x > ta - 6 && x < tb + 2 && z > tc - 6 && z < td + 2) continue; box(x, x + 2 + r() * 3, z, z + 2 + r() * 2, pt, pt + 1.6 + r() * 1.6, r() < 0.5 ? L.V[0] : L.B1[0], STEEL, L.roof); } }
+        if (!small) { const no = [ta, tb, tc, td], P = hw && rr() < 0.7 ? pool(a, b, c, e0, pt, no) : null; roofKit(a, b, c, e0, pt, P ? [Math.min(ta, P[0]), Math.max(tb, P[1]), Math.min(tc, P[2]), Math.max(td, P[3])] : no, 'pod'); }
       } else if (use === 'carpark') {
         const gf = 5, n = Math.max(1, Math.round((h - gf - 0.7) / 3)), top = gf + 0.7 + n * 3, cp = r() < 0.5 ? col : CONC, es = podium(a, b, c, e0, gf, top, { rec: [0, 0, 0, 0], lobby: -1, col: cp, fc: pc, up: () => ({ s: 'C', col: cp, room: 3, share: 3 }) });
         const s = 5.5, sx = r() < 0.5 ? a : b - s; box(sx, sx + s, e0 - s, e0 + 0.4, 0, top + 4, L.B0[0], cp, L.roof); { const e = edge([sx, e0 + 0.4], [sx + s, e0 + 0.4]); cells(e, 1, s - 1, 3, top + 3, 0.02, [L.G1[0], 1], 3.5, 3, { col: STEEL, room: 2, share: 3 }); }
         if (es[0].len > 14) board(es[0], es[0].len / 2, top - 2.4, 10, 2.5, 0.5, letter()); if (lod < 2) for (let i = 0; i < 5; i++) { const x = a + 6 + r() * (W - 12), z = c + 6 + r() * (D - 12); box(x - 0.1, x + 0.1, z - 0.1, z + 0.1, top, top + 5, L.T0, STEEL); }
+        // (long shades over the top deck's bays, on some)
+        if (lod < 2 && dry && W > 26 && D > 26 && rr() < 0.6) { const n = Math.min(lod ? 3 : 5, Math.floor((D - 14) / 11)), dk = rr() < 0.5 ? [0.05, 0.06, 0.1] : [0.6, 0.58, 0.53]; for (let i = 0; i < n; i++) { const z = c + 5 + i * (D - 15) / n; box(a + 7, b - 7, z, z + 5, top + 2.7, top + 2.95, L.T0, dk, L.B3[0]); if (lod < 1) for (let x = a + 9; x < b - 8; x += 9) box(x - 0.09, x + 0.09, z + 2.4, z + 2.6, top, top + 2.7, L.T0, STEEL); } }
       } else if (use === 'site') {
         const n = Math.max(2, Math.round(h * 0.72 / 3.6)), y = n * 3.6, q = 3, p = rectP(a + q, b - q, c + q, e0 - q); prism(p, 0, y, { skin: { s: 'site', col: CONC, share: 0, room: 5 }, par: 0, col: CONC }); const cx = (a + b) / 2, cz = (c + e0) / 2; box(cx - 4, cx + 4, cz - 4, cz + 4, y, y + 6, L.B0[0], CONC);
         const po = rectP(a, b, c, e0); for (let i = 0; i < 4; i++) { const e = edge(po[i], po[(i + 1) % 4]); plain(e, 0, e.len, 0, 2.6, 0, L.B3[0], 3, [0.5, 0.52, 0.53]); if (road[i]) for (let u = 8; u < e.len - 5; u += 14) board(e, u, 0.5, 4, 2, 0.06, SG.spons(cnt('P', 8)), 1); }
@@ -608,7 +663,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         // a hoarding on some low roofs
         if (r() < (dry ? 0.3 : 0.15) && W > 12 && face2) { const e = es[0], u = e.len / 2, y = top + 2.4; for (const s of [-4, 0, 4]) box(a + u + s - 0.15, a + u + s + 0.15, e0 - 2.4, e0 - 2.1, top, y + 5.4, L.T0, STEEL); screen(e, u, y, 10.5, 5.25, r() < 0.5 ? SG.screen(cnt('S', 8)) : SG.spons(cnt('P', 8)), -1.6); }
       }
-      if (lowTop) plant(a + 1, b - 1, c + 1, e0 - 1, lowTop, 1);
+      if (lowTop) { plant(a + 1, b - 1, c + 1, e0 - 1, lowTop, 1, W * D > 500 && W > 14 && D > 14); roofKit(a, b, c, e0, lowTop, W * D > 500 ? [(a + b) / 2 - 7, (a + b) / 2 + 7, (c + e0) / 2 - 5.5, (c + e0) / 2 + 5.5] : null, use); }
     }
     yield 'big city meshes';
     const mat = C.material(lite), out = [], SH = F1.R3Shadow;
