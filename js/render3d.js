@@ -4632,8 +4632,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       if (!M.service) { const ph = T.has('asphalt'); M.service = std({ color: ph ? '#9b9b97' : '#5c5e60', map: ph ? T.photo('asphalt', 1) : null, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); M.service.userData.wetK = [0.7, 0.6]; if (ph) F1.R3S.noTile(M.service); }
       // (the photo is the track's own asphalt, which its shader lifts by the road gain and greys: here
-      // it was the raw photo, near black; this gain brings it to the track's grey, a little darker)
-      if (M.service.map && !M.service.userData.lift) { M.service.userData.lift = 1; M.service.color.setRGB(6.0, 7.2, 6.6); }
+      // it was the raw photo, too dark; this gain brings it to 0.13 of the light sent back, old tarmac a little paler than the
+      // track. The gain before, 6 to 7.2, was for an older, darker photo: with this one it made a pale mint road)
+      if (M.service.map && !M.service.userData.lift) { M.service.userData.lift = 1; M.service.color.setRGB(2.1, 2.1, 2.0); }
       // (worn as a service road is: the two wheel tracks darker and polished, a paler, dustier crown
       // between them, the edges crumbling into soil, patches relaid over the years)
       if (!M.service.userData.svWear) {
