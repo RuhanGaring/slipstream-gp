@@ -47,9 +47,10 @@
     '  if (kd < 0.5) {',
     // rubber scraped off a locked or sliding tyre: more under the shoulders, which carry the load, in lines
     // the length of the slide, laid on the stones' tops first, so a light mark is broken by the hollows
+    // (the darkest it gets: smeared rubber gives back some 4 to 5 per cent of the light and worn asphalt 10 to 11)
     '    float n1 = mix(0.5, mn(vec2(u * 5.0 + 40.0, s * 0.35)), f1), n2 = mix(0.5, mn(vec2(u * 17.0 + 90.0, s * 1.1)), f2), n3 = mix(0.5, mn(vW.xz * 85.0), nr);',
     '    float st = (0.7 + 0.3 * au * au) * (0.52 + 0.55 * n1 + 0.41 * n2), k = a * edge * st; k = clamp(k * (1.0 + (n3 - 0.5) * 1.1 * (1.0 - k)), 0.0, 1.0);',
-    '    f = mix(vec3(1.0), vec3(0.2, 0.2, 0.21), k * (1.0 - 0.6 * uMkWet));',
+    '    f = mix(vec3(1.0), vec3(0.42, 0.42, 0.43), k * (1.0 - 0.6 * uMkWet));',
     '  } else if (kd < 1.5) {',
     // grass pressed flat, and where the tyre slid, torn to the soil
     '    float n1 = mix(0.5, mn(vec2(u * 3.0 + 7.0, s * 1.7)), f1), n2 = mix(0.5, mn(vW.xz * 31.0), nr);',
