@@ -1,0 +1,790 @@
+// neon: a race at night, seen from a helicopter. The next event's own circuit is drawn in light over a dark city,
+// tilted into the distance, with small flags standing on it; beams of violet and magenta fall across the city.
+// Everything one chooses from stands in one strip along the bottom, what is chosen speaks large at the top left.
+// (SKINS.md says what a skin is; the parts here: the scene, the drawings, the screens, the HUD.)
+(function (G) {
+  'use strict';
+  const F1 = G.F1, SK = F1.Skin, doc = document;
+  if (!SK) return;
+  const h = SK.h, icon = SK.icon, esc = SK.esc, U = () => F1.U;
+  const FONT = "'Saira', 'Segoe UI', sans-serif";
+  const C = { ground: '#0a0712', ink: '#ffffff', go: '#c8ff2e', light: '#ff2f9e', you: '#5b1fc4', loss: '#d81e3c' };
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  // ================= the scene =================
+  // A view of the ground from the air: x across, y away, z up, the circuit's half length 1.
+  const SP = 0.6, CP = 0.8, PK = 0.27;
+  // one number from two, 0 to 1, always the same for the same two
+  const hash = (a, b) => { let n = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const seedOf = s => { let n = 7; for (const c of String(s)) n = Math.imul(n, 31) + c.charCodeAt(0) | 0; return n; };
+
+  // a circuit made ready for drawing: about 420 points, turned so that it lies across the picture
+  const shapes = new WeakMap();
+  function shape(tr) {
+    let q = shapes.get(tr);
+    if (q) return q;
+    const n = Math.min(460, tr.N), st = tr.N / n;
+    let mx = 0, my = 0;
+    for (let i = 0; i < tr.N; i++) { mx += tr.x[i]; my += tr.y[i]; }
+    mx /= tr.N; my /= tr.N;
+    let xx = 0, yy = 0, xy = 0;
+    for (let i = 0; i < tr.N; i++) { const a = tr.x[i] - mx, b = my - tr.y[i]; xx += a * a; yy += b * b; xy += a * b; }
+    const yaw = -0.5 * Math.atan2(2 * xy, xx - yy) - 0.2, c = Math.cos(yaw), s = Math.sin(yaw);
+    q = { n, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), nx: new Float32Array(n), ny: new Float32Array(n), go: new Uint8Array(n), at: new Float32Array(n + 1), marks: [], id: seedOf(tr.L) };
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    const ix = k => Math.min(tr.N - 1, Math.round(k * st));
+    for (let k = 0; k < n; k++) {
+      const i = ix(k), a = tr.x[i] - mx, b = my - tr.y[i];
+      q.x[k] = a * c - b * s; q.y[k] = a * s + b * c; q.z[k] = tr.z ? tr.z[i] : 0;
+      x0 = Math.min(x0, q.x[k]); x1 = Math.max(x1, q.x[k]); y0 = Math.min(y0, q.y[k]); y1 = Math.max(y1, q.y[k]); z0 = Math.min(z0, q.z[k]); z1 = Math.max(z1, q.z[k]);
+    }
+    const R = Math.max((x1 - x0) / 2, (y1 - y0) / 2.4), ox = (x0 + x1) / 2, oy = (y0 + y1) / 2, ex = z1 - z0 > 4 ? Math.min(5, 0.07 * R / (z1 - z0)) : 0;
+    for (let k = 0; k < n; k++) { q.x[k] = (q.x[k] - ox) / R; q.y[k] = (q.y[k] - oy) / R; q.z[k] = ex ? (q.z[k] - z0) * ex / R : 0; }
+    q.flat = !ex;
+    for (let k = 0; k < n; k++) {
+      const a = (k + n - 1) % n, b = (k + 1) % n, dx = q.x[b] - q.x[a], dy = q.y[b] - q.y[a], l = Math.hypot(dx, dy) || 1;
+      q.nx[k] = -dy / l; q.ny[k] = dx / l;
+      const m = k * tr.L / n;
+      for (const z of tr.drs || []) if (z.end >= z.act ? m >= z.act && m <= z.end : m >= z.act || m <= z.end) q.go[k] = 1;
+    }
+    // the light that runs the lap slows for the corners
+    for (let k = 0; k < n; k++) {
+      const a = (k + n - 3) % n, b = (k + 3) % n; let t = Math.atan2(q.ny[b], q.nx[b]) - Math.atan2(q.ny[a], q.nx[a]);
+      t = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); q.at[k + 1] = q.at[k] + 1 + Math.min(3, t * 3.2);
+    }
+    // what stands on it
+    const K = m => Math.round(((m % tr.L) + tr.L) % tr.L / tr.L * n) % n, M = q.marks;
+    M.push({ k: 0, text: 'START', kind: 'start' });
+    (tr.drs || []).forEach((z, i) => M.push({ k: K(z.act), text: tr.drs.length > 1 ? 'OVERTAKE ' + (i + 1) : 'OVERTAKE', kind: 'go' }));
+    if (tr.sectors) for (const i of [1, 2]) M.push({ k: K(tr.sectors[i]), text: 'SECTOR ' + (i + 1), kind: 'sec' });
+    if (tr.apexes && tr.apexes.length > 2) {
+      let f = 0; tr.apexes.forEach((a, i) => { if (Math.abs(a.k) < Math.abs(tr.apexes[f].k)) f = i; });
+      M.push({ k: Math.round(tr.apexes[f].i / tr.N * n) % n, text: 'FASTEST CORNER', kind: 'cor' });
+    }
+    shapes.set(tr, q);
+    return q;
+  }
+
+  // the camera that puts the circuit into a rectangle of the page
+  function camera(q, x, y, w, hh) {
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    for (let k = 0; k < q.n; k++) { const m = 1 / (1 + q.y[k] * CP * PK), sx = q.x[k] * m, sy = -(q.y[k] * SP + q.z[k] * CP) * m; a = Math.min(a, sx); b = Math.max(b, sx); c = Math.min(c, sy); d = Math.max(d, sy); }
+    const S = Math.min(w / (b - a), hh / (d - c));
+    return { S, cx: x + w / 2 - (a + b) / 2 * S, cy: y + hh / 2 - (c + d) / 2 * S };
+  }
+  const put = (V, x, y, z, o) => { const m = 1 / (1 + y * CP * PK); o[0] = V.cx + x * V.S * m; o[1] = V.cy - (y * SP + z * CP) * V.S * m; return m; };
+
+  // ---------- the beams ----------
+  // Light through a grid of masts: broad bands from the upper right to the lower left, each with one hard side.
+  // [where its middle is, half its width, how soft its two sides are, how strong, violet 0 to magenta 1]
+  const BEAMS = [[0.62, 0.05, 0.10, 0.03, 0.22, 0.1], [0.98, 0.10, 0.03, 0.16, 0.55, 0.25], [1.36, 0.045, 0.10, 0.025, 0.4, 0.05], [1.62, 0.13, 0.025, 0.20, 1.0, 0.85], [2.02, 0.06, 0.12, 0.03, 0.6, 0.35], [2.30, 0.11, 0.03, 0.14, 0.9, 1.0], [2.66, 0.05, 0.08, 0.03, 0.5, 0.15], [2.95, 0.14, 0.03, 0.2, 0.75, 0.6]];
+  const LUT = (() => {
+    const n = 1024, a = new Float32Array(n * 2), e = (x, s) => { x = clamp(x / s, 0, 1); return x * x * (3 - 2 * x); };
+    for (let i = 0; i < n; i++) { const s = i / n * 3.4; for (const [c, w, l, r, k, m] of BEAMS) { const v = k * e(s - (c - w - l), l) * e(c + w + r - s, r); a[i * 2] += v * (1 - m); a[i * 2 + 1] += v * m; } }
+    return a;
+  })();
+  // (as numbers first, at a third of the size; what is left of the steps between two shades the grain hides)
+  const kept = new Map();
+  function beams(w, hh, amb, k) {
+    const key = [w, hh, amb, k].join(); let b = kept.get(key);
+    if (!b) { if (kept.size > 4) kept.clear(); kept.set(key, b = beamsAnew(w, hh, amb, k)); }
+    const c = doc.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0);
+    return c;
+  }
+  function beamsAnew(w, hh, amb, k) {
+    const W = Math.max(2, Math.round(w / 3)), H = Math.max(2, Math.round(hh / 3)), c = doc.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data;
+    for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) {
+      // (measured from the right edge, in heights, so the bands keep their place on any screen)
+      const fx = 1.7778 - (W - x) / H, fy = y / H, s = fx * 1.12 + fy * 0.92, i = clamp(Math.floor(s / 3.4 * 1024), 0, 1023) * 2;
+      const far = clamp(1.18 - fy * 0.75 - (1.7778 - fx) * 0.36, 0, 1.2) * k, v = LUT[i] * far, m = LUT[i + 1] * far;
+      D[o] = (amb + 0.36 * v + 0.86 * m) * 255; D[o + 1] = (amb * 0.86 + 0.13 * v + 0.10 * m) * 255; D[o + 2] = (amb * 1.35 + 0.92 * v + 0.58 * m) * 255; D[o + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  let GRAIN = null;
+  function grain(g, w, hh, a) {
+    if (!GRAIN) {
+      GRAIN = doc.createElement('canvas'); GRAIN.width = GRAIN.height = 160;
+      const x = GRAIN.getContext('2d'), im = x.createImageData(160, 160);
+      for (let i = 0; i < im.data.length; i += 4) { const v = hash(i, 91) < 0.5 ? 0 : 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 * hash(i, 17); }
+      x.putImageData(im, 0, 0);
+    }
+    g.save(); g.globalAlpha = a; g.fillStyle = g.createPattern(GRAIN, 'repeat'); g.fillRect(0, 0, w, hh); g.restore();
+  }
+
+  // ---------- the city ----------
+  // Blocks between crooked rows of streets, turned against the circuit, the ground round the circuit left free.
+  // Painted once in greys, then lit: by the beams, and by the circuit's own floodlights.
+  function city(cv, q, V, W, H, o) {
+    const w = cv.width, hh = cv.height, k = w / W, g = cv.getContext('2d'), p = [0, 0];
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#26232e'; g.fillRect(0, 0, w, hh);
+    g.setTransform(k, 0, 0, k, 0, 0);
+    const lights = [], cars = [];
+    if (q) {
+      // how much ground the picture shows
+      const back = (sx, sy) => { const e = Math.min((V.cy - sy) / V.S, SP / (CP * PK) * 0.8), y = e / (SP - e * CP * PK); return [(sx - V.cx) / V.S * (1 + y * CP * PK), y]; };
+      const A = 0.46, ca = Math.cos(A), sa = Math.sin(A), cell = 0.19, id = q.id;
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (const [sx, sy] of [[0, 0], [W, 0], [0, H + 60], [W, H + 60]]) { const [x, y] = back(sx, sy), u = x * ca + y * sa, v = -x * sa + y * ca; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      // the distance to the circuit, on a coarse grid
+      const GN = 96, GS = 3.4 / GN, near = new Float32Array(GN * GN).fill(9);
+      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const x = (i + 0.5) * GS - 1.7, y = (j + 0.5) * GS - 1.7; let d = 9; for (let t = 0; t < q.n; t += 3) { const e = (q.x[t] - x) ** 2 + (q.y[t] - y) ** 2; if (e < d) d = e; } near[j * GN + i] = Math.sqrt(d); }
+      const dist = (x, y) => { const i = Math.floor((x + 1.7) / GS), j = Math.floor((y + 1.7) / GS); return i < 0 || j < 0 || i >= GN || j >= GN ? 9 : near[j * GN + i]; };
+      // (a street every cell, each a little off its place; every fourth is an avenue)
+      const line = (n, r) => (n + 0.32 * (hash(n, r) - 0.5)) * cell, street = n => (((n % 4) + 4) % 4 === 0 ? 0.021 : 0.009);
+      const L = [];
+      for (let j = Math.floor(v0 / cell) - 1; j <= v1 / cell + 1; j++) for (let i = Math.floor(u0 / cell) - 1; i <= u1 / cell + 1; i++) {
+        const a = line(i, id) + street(i), b = line(i + 1, id) - street(i + 1), c = line(j, id + 5) + street(j), d = line(j + 1, id + 5) - street(j + 1), r = hash(i * 7 + id, j * 13);
+        if (r < 0.06) continue; // (a square)
+        const nx = r > 0.45 ? 2 : 1, ny = r > 0.7 || r < 0.25 ? 2 : 1;
+        for (let m = 0; m < nx; m++) for (let e = 0; e < ny; e++) {
+          const s = hash(i * 31 + m, j * 17 + e + id), g0 = 0.006, a1 = a + (b - a) * m / nx + (m ? g0 : 0), b1 = a + (b - a) * (m + 1) / nx - (m < nx - 1 ? g0 : 0), c1 = c + (d - c) * e / ny + (e ? g0 : 0), d1 = c + (d - c) * (e + 1) / ny - (e < ny - 1 ? g0 : 0);
+          const mu = (a1 + b1) / 2, mv = (c1 + d1) / 2, x = mu * ca - mv * sa, y = mu * sa + mv * ca;
+          const D = dist(x, y), rad = Math.hypot(b1 - a1, d1 - c1) / 2;
+          if (D < rad + 0.035) continue;
+          const tall = clamp((D - 0.3) * 0.9, 0, 1), z = 0.012 + 0.035 * s * s + tall * 0.17 * Math.max(0, hash(i, j + id) - 0.72) / 0.28 * (0.5 + s * 0.5);
+          L.push({ a: a1, b: b1, c: c1, d: d1, z, y, s });
+        }
+      }
+      L.sort((m, n) => n.y - m.y);
+      const P = [];
+      const at = (u, v, z) => { const o2 = [0, 0]; put(V, u * ca - v * sa, u * sa + v * ca, z, o2); return o2; };
+      const quad = (m, n, r, s, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(n[0], n[1]); g.lineTo(r[0], r[1]); g.lineTo(s[0], s[1]); g.fill(); };
+      // the avenues, a shade lighter than the streets
+      g.strokeStyle = '#4a4556';
+      for (const [lo, hi, lo2, hi2, r, up] of [[u0, u1, v0, v1, id, false], [v0, v1, u0, u1, id + 5, true]]) for (let n = Math.floor(lo / cell / 4) * 4; n <= hi / cell + 1; n += 4) {
+        const t = line(n, r), A0 = up ? at(lo2, t, 0) : at(t, lo2, 0), B0 = up ? at(hi2, t, 0) : at(t, hi2, 0);
+        g.lineWidth = 1.6; g.beginPath(); g.moveTo(A0[0], A0[1]); g.lineTo(B0[0], B0[1]); g.stroke();
+        for (let e = 0; e < 46; e++) { const f = lo2 + (hi2 - lo2) * hash(e, n * 3 + r), x = up ? f : t, y = up ? t : f, X = x * ca - y * sa, Y = x * sa + y * ca; if (dist(X, Y) > 0.05) cars.push(at(x + (up ? 0 : 0.004), y + (up ? 0.004 : 0), 0)); }
+      }
+      for (const B of L) {
+        const e = at(B.a, B.c, 0), f = at(B.b, B.c, 0), l = at(B.a, B.d, 0), E = at(B.a, B.c, B.z), F = at(B.b, B.c, B.z), J = at(B.b, B.d, B.z), Q = at(B.a, B.d, B.z);
+        if (f[0] < -20 || l[0] > W + 20 || E[1] > H + 40 || J[1] < -60) continue;
+        const v = 92 + 44 * B.s | 0;
+        // (seen from the front: the two sides that face the camera, and the roof)
+        quad(e, f, F, E, `rgb(${v * 0.62 | 0},${v * 0.6 | 0},${v * 0.68 | 0})`);
+        quad(l, e, E, Q, `rgb(${v * 0.36 | 0},${v * 0.35 | 0},${v * 0.42 | 0})`);
+        quad(E, F, J, Q, `rgb(${v},${v - 3},${v + 8})`);
+        // windows, where a side is large enough to have any
+        const fh = e[1] - E[1], fw = Math.hypot(f[0] - e[0], f[1] - e[1]);
+        if (fh > 7) {
+          const rows = Math.min(16, fh / 4.6 | 0), cols = Math.min(18, fw / 5.2 | 0);
+          for (let r = 0; r < rows; r++) for (let n = 0; n < cols; n++) if (hash(r * 57 + (B.s * 1e4 | 0), n * 11) > 0.72) { const t = (n + 0.6) / cols, z = (r + 0.55) / rows; lights.push(e[0] + (f[0] - e[0]) * t, e[1] + (f[1] - e[1]) * t - fh * z, hash(n, r + (B.s * 999 | 0))); }
+        }
+      }
+      void P;
+    }
+    // the light: the beams, and what the floodlights throw off the circuit
+    const lit = beams(w, hh, o.amb == null ? 0.07 : o.amb, o.beam == null ? 0.78 : o.beam), lg = lit.getContext('2d');
+    if (q) {
+      const kk = lit.width / W; lg.setTransform(kk, 0, 0, kk, 0, 0); lg.globalCompositeOperation = 'lighter'; lg.lineJoin = 'round';
+      const path = new Path2D(); for (let t = 0; t <= q.n; t++) { put(V, q.x[t % q.n], q.y[t % q.n], q.z[t % q.n], p); t ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1]); }
+      for (let r = 1; r <= 9; r++) { lg.strokeStyle = 'rgba(255,60,170,.034)'; lg.lineWidth = V.S * 0.045 * r; lg.stroke(path); }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingQuality = 'high';
+    if (q) {
+      g.globalCompositeOperation = 'multiply'; g.drawImage(lit, 0, 0, w, hh);
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.34; g.drawImage(lit, 0, 0, w, hh);
+      g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1;
+      for (let i = 0; i < lights.length; i += 3) { const s = lights[i + 2]; g.fillStyle = s > 0.8 ? 'rgba(255,214,236,.36)' : 'rgba(190,170,255,.2)'; g.fillRect(lights[i], lights[i + 1], 1.7, 1.5); }
+      for (let i = 0; i < cars.length; i++) { g.fillStyle = i % 3 ? 'rgba(255,90,170,.34)' : 'rgba(240,230,255,.42)'; g.fillRect(cars[i][0], cars[i][1], 2, 1.4); }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    } else { g.globalCompositeOperation = 'source-over'; g.drawImage(lit, 0, 0, w, hh); }
+    // haze toward the far end, night toward the words and the strip
+    g.globalCompositeOperation = 'source-over';
+    const fall = (x0, y0, x1, y1, st) => { const f = g.createLinearGradient(x0 * w, y0 * hh, x1 * w, y1 * hh); for (const [t, a] of st) f.addColorStop(t, `rgba(10,7,18,${a})`); g.fillStyle = f; g.fillRect(0, 0, w, hh); };
+    for (const f of o.falls || []) fall(...f);
+    grain(g, w, hh, 0.028);
+  }
+
+  // ---------- the wall behind a car ----------
+  // The same beams on a dark hall's wall and, fainter, on its floor; the team's mark is what they light brightest.
+  // (cx, cy, size: the mark, in shares of the picture's height; the floor begins at `low`)
+  function wall(g, w, hh, team, o = {}) {
+    const b = beams(w, hh, 0.045, 0.62), low = Math.round(hh * (o.low || 0.6)), cx = (o.cx || 0.66) * w, cy = (o.cy || 0.31) * hh, s = (o.size || 0.5) * hh / 48;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    g.fillStyle = C.ground; g.fillRect(0, 0, w, hh);
+    g.save(); g.beginPath(); g.rect(0, 0, w, low); g.clip(); g.globalAlpha = 0.72; g.drawImage(b, 0, 0, w, hh);
+    if (team && TM[team.id]) { g.translate(cx, cy); g.scale(s, s); g.translate(-24, -24); for (const m of TM[team.id].match(/ d="[^"]+"/g)) { g.save(); g.clip(new Path2D(m.slice(4, -1)), 'evenodd'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1; g.drawImage(b, 0, 0, w, hh); g.globalAlpha = 0.05; g.fillStyle = '#b9a6ff'; g.fillRect(0, 0, w, low); g.restore(); } }
+    g.restore();
+    // the floor: the wall again, upside down and pressed flat, with the light running out toward us
+    g.save(); g.beginPath(); g.rect(0, low, w, hh - low); g.clip(); g.globalAlpha = 0.4; g.translate(0, low * 1.55); g.scale(1, -0.55); g.drawImage(b, 0, 0, w, hh); g.restore();
+    const f = g.createLinearGradient(0, low, 0, hh); f.addColorStop(0, 'rgba(10,7,18,.35)'); f.addColorStop(0.75, 'rgba(10,7,18,.9)'); f.addColorStop(1, 'rgba(10,7,18,.97)'); g.fillStyle = f; g.fillRect(0, low, w, hh - low);
+    const l = g.createLinearGradient(0, 0, w * 0.46, 0); l.addColorStop(0, 'rgba(10,7,18,.9)'); l.addColorStop(0.55, 'rgba(10,7,18,.66)'); l.addColorStop(1, 'rgba(10,7,18,0)'); g.fillStyle = l; g.fillRect(0, 0, w, hh);
+    grain(g, w, hh, 0.022); g.restore();
+  }
+
+  // ---------- the line ----------
+  // Its body is the road itself, a band as wide as it looks from up here: white, yellow-green where one may
+  // overtake, with a halo in a few wider and fainter bands (never a blur)
+  const XY = new Float32Array(4096), px = [0, 0];
+  function band(g, q, V, a, b, wide) {
+    // from point a to point b (fractions of a point allowed at the end), both sides of the road, one shape
+    const n = q.n, m = Math.ceil(b - a); let c = 0;
+    for (let i = 0; i <= m; i++) {
+      const t = Math.min(b, a + i), k = Math.floor(t) % n, k2 = (k + 1) % n, f = t - Math.floor(t);
+      const s = put(V, q.x[k] + (q.x[k2] - q.x[k]) * f, q.y[k] + (q.y[k2] - q.y[k]) * f, q.z[k] + (q.z[k2] - q.z[k]) * f, px);
+      // (the road's own normal seen from the camera, so the band is thinner where it runs into the distance)
+      const ux = q.nx[k], uy = -q.ny[k] * SP, r = wide * s * 0.5 / Math.max(0.62, Math.hypot(ux, uy));
+      XY[c++] = px[0] + ux * r; XY[c++] = px[1] + uy * r; XY[c++] = px[0] - ux * r; XY[c++] = px[1] - uy * r;
+    }
+    g.beginPath(); g.moveTo(XY[0], XY[1]);
+    for (let i = 4; i < c; i += 4) g.lineTo(XY[i], XY[i + 1]);
+    for (let i = c - 4; i >= 0; i -= 4) g.lineTo(XY[i + 2], XY[i + 3]);
+    g.closePath(); g.fill();
+  }
+  function line(g, q, V, to, o) {
+    const e = to * q.n, w = o.w || 5;
+    if (e <= 0.01) return;
+    // the pillars and the shade under it where it climbs
+    if (!q.flat && o.post !== false) { g.fillStyle = 'rgba(255,47,158,.16)'; const b = [0, 0]; for (let k = 0; k < e; k += 6) if (q.z[k] > 0.012) { put(V, q.x[k], q.y[k], q.z[k], px); put(V, q.x[k], q.y[k], 0, b); g.fillRect(px[0] - 0.5, px[1], 1, b[1] - px[1]); } }
+    // (runs of one colour)
+    const runs = []; let s = 0;
+    for (let k = 1; k <= q.n; k++) if (k === q.n || q.go[k] !== q.go[s]) { runs.push([s, k, q.go[s]]); s = k; }
+    if (!o.bare) for (const [m, al] of [[8.5, 0.05], [5.4, 0.08], [3.2, 0.16], [1.9, 0.42]]) for (const [a, b, go] of runs) { if (a >= e) break; g.fillStyle = go ? `rgba(150,255,30,${al * 0.7})` : `rgba(255,40,158,${al})`; band(g, q, V, a, Math.min(b, e), w * m); }
+    for (const [a, b, go] of runs) { if (a >= e) break; g.fillStyle = go ? C.go : '#fff'; band(g, q, V, a, Math.min(b, e), w); }
+  }
+
+  // ---------- the flags on it ----------
+  function flags(g, q, V, rem, o) {
+    const placed = [], P = [0, 0], fs = Math.max(11.5, 0.8125 * rem), ph = fs * 1.75, box = o.box;
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineWidth = 1.5;
+    try { g.fontStretch = 'normal'; g.letterSpacing = '0px'; } catch (e) { /* an older canvas */ }
+    const L = q.marks.map(m => { const s = put(V, q.x[m.k], q.y[m.k], q.z[m.k], P); return { m, x: P[0], y: P[1], s }; }).sort((a, b) => a.y - b.y);
+    for (const f of L) {
+      const go = f.m.kind === 'go', start = f.m.kind === 'start', r = V.S * 0.026 * f.s;
+      // where it stands: a ring on the ground
+      g.strokeStyle = go ? C.go : '#fff'; g.beginPath(); g.ellipse(f.x, f.y, r, r * SP, 0, 0, 7); g.stroke();
+      g.font = `600 ${fs}px ${FONT}`;
+      const tw = g.measureText(f.m.text).width + (start ? ph * 0.86 : 0), w = tw + fs * 1.3;
+      // the shortest pole on which its cloth hits no other's; to the left where the right has no room
+      let best = null;
+      for (const up of [2.6, 4.4, 6.2, 8, 9.8]) for (const side of [1, -1]) {
+        const y = f.y - up * fs * 1.12, x = side > 0 ? f.x : f.x - w, bad = placed.some(z => x < z[0] + z[2] + 6 && x + w + 6 > z[0] && y < z[1] + z[3] + 5 && y + ph + 5 > z[1]) || x + w > box[2] || x < box[0] || y < box[1];
+        if (!bad) { best = { x, y, side }; break; }
+        if (best) break;
+      }
+      if (!best) best = { x: Math.min(f.x, box[2] - w), y: Math.max(box[1], f.y - 3 * fs), side: 1 };
+      let { x, y } = best;
+      placed.push([x, y, w, ph]); placed.push([f.x - 3, y, 6, f.y - y]);
+      g.beginPath(); g.moveTo(f.x, f.y); g.lineTo(f.x, y); g.strokeStyle = go ? C.go : 'rgba(255,255,255,.85)'; g.stroke();
+      const cut = ph * 0.34; g.beginPath();
+      if (best.side > 0) { g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + ph - cut); g.lineTo(x + w - cut, y + ph); g.lineTo(x, y + ph); } else { g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + ph); g.lineTo(x + cut, y + ph); g.lineTo(x, y + ph - cut); }
+      g.closePath(); g.fillStyle = go ? C.go : 'rgba(10,7,18,.92)'; g.fill();
+      let tx = x + fs * 0.65;
+      if (start) { const u = ph * 0.2; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { g.fillStyle = (i + j) % 2 ? 'rgba(255,255,255,.18)' : '#fff'; g.fillRect(tx + i * u, y + ph * 0.2 + j * u, u, u); } tx += ph * 0.86; }
+      g.fillStyle = go ? C.ground : '#fff'; g.fillText(f.m.text, tx, y + ph * 0.54);
+    }
+  }
+
+  // ---------- the stage: #skinbg ----------
+  // Two city canvases (one shown, one being painted), the line, the flags, and the light that runs the lap.
+  // A city is painted once per circuit and view; the line once per circuit and screen, drawing itself in 350 ms.
+  // After that nothing is painted: the running light is a small element that is only moved.
+  const compact = () => doc.body.classList.contains('compact');
+  const peek = id => { try { return (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id); } catch (e) { return null; } };
+  const NIGHT = [[0, 0, 0, 0.42, [[0, 0.8], [1, 0]]], [0, 0, 0.52, 0, [[0, 0.93], [0.55, 0.7], [1, 0]]], [0, 1, 0, 0.6, [[0, 0.95], [0.5, 0.72], [1, 0]]]];
+  const VIEWS = {
+    // box: where the circuit lies, in shares of the page; night: how far the picture steps back behind rows
+    title: { box: [0.36, 0.14, 0.58, 0.66], falls: [[0, 0, 0.5, 0, [[0, 0.86], [0.5, 0.5], [1, 0]]], [0, 1, 0, 0.72, [[0, 0.92], [1, 0]]]], amb: 0.1, beam: 1, id: 't' },
+    hero: { box: [0.415, 0.15, 0.545, 0.5], falls: NIGHT, amb: 0.085, beam: 0.8, id: 'h' },
+    load: { box: [0.42, 0.12, 0.53, 0.62], falls: NIGHT, amb: 0.085, beam: 0.8, id: 'l' },
+    // a phone: upright the circuit has the top of the page, on its side the right half
+    tall: { box: [0.08, 0.1, 0.84, 0.25], falls: [[0, 0.52, 0, 0.26, [[0, 0.94], [1, 0]]], [0, 0, 0, 0.1, [[0, 0.8], [1, 0]]]], amb: 0.085, beam: 0.8, id: 'p' },
+    wide: { box: [0.5, 0.14, 0.46, 0.5], falls: NIGHT, amb: 0.085, beam: 0.8, id: 'w' },
+  };
+  const FAR = { profile: 0.86, settings: 0.8, gfxadv: 0.86, controls: 0.86, keys: 0.82, wheel: 0.86, wheelmap: 0.86, wheelcal: 0.7, setup: 0.72, carsetup: 0.86, genSaved: 0.8, welcome: 0.62, mode: 0.62, offers: 0.8, results: 0.86, standings: 0.86, quali: 0.86 };
+  const B = { host: null, c: [], top: 0, line: null, flag: null, dot: null, night: null, W: 0, H: 0, id: null, q: null, V: null, view: null, key: '', to: 0, goal: 1, raf: 0, bake: 0, run: 0, kind: null, screen: null, stop: null };
+
+  // the circuit the player is on the way to: the one chosen, else the last raced, else today's
+  function nextTrack() {
+    const G2 = F1.Game, f = G2.flow || {};
+    if (f.track && F1.Tracks.byId(f.track)) return f.track;
+    const l = G2.lastRun && G2.lastRun(); if (l && !/^gen/.test(l.track)) return l.track;
+    const d = G2.daily && G2.daily(); return d ? d.track : F1.Tracks.DEFS[0].id;
+  }
+  const viewOf = () => {
+    if (compact()) return innerWidth > innerHeight ? VIEWS.wide : VIEWS.tall;
+    return B.kind === 'load' ? VIEWS.load : B.screen === 'title' || !B.screen ? VIEWS.title : VIEWS.hero;
+  };
+  function sizeStage() {
+    B.W = innerWidth; B.H = innerHeight;
+    const d = Math.min(2, G.devicePixelRatio || 1), k = Math.min(d, 2560 / B.W);
+    for (const c of [B.line, B.flag]) { c.width = Math.round(B.W * k); c.height = Math.round(B.H * k); }
+    const m = Math.min(d, 1920 / B.W); for (const c of B.c) { c.width = Math.round(B.W * m); c.height = Math.round(B.H * m); }
+    B.k = k; B.key = '';
+  }
+  function paintCity(now) {
+    clearTimeout(B.bake);
+    const f = () => {
+      if (!B.host || !B.view) return;
+      const n = 1 - B.top, c = B.c[n]; city(c, B.q, B.V, B.W, B.H, B.view);
+      c.classList.add('on'); B.c[B.top].classList.remove('on'); B.top = n;
+    };
+    if (now) f(); else B.bake = setTimeout(f, 230);
+  }
+  // the circuit `id` in the view of this screen; anew: the line draws itself again
+  function stage(id, anew) {
+    if (!B.host || !B.kind) return;
+    if (B.W !== innerWidth || B.H !== innerHeight) sizeStage();
+    id = id || B.id || nextTrack();
+    const v = viewOf(), key = id + v.id;
+    if (key !== B.key) {
+      const tr = peek(id), other = B.key === '' || v !== B.view; if (!tr) return;
+      B.key = key; B.id = id; B.view = v; B.q = shape(tr);
+      const b = v.box; B.V = camera(B.q, b[0] * B.W, b[1] * B.H, b[2] * B.W, b[3] * B.H);
+      paintCity(other);
+      const g = B.flag.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, B.flag.width, B.flag.height); g.setTransform(B.k, 0, 0, B.k, 0, 0);
+      const rem = parseFloat(getComputedStyle(doc.documentElement).fontSize);
+      if (!(v === VIEWS.tall)) flags(g, B.q, B.V, rem, { box: [B.W * (b[0] - 0.03), 6.25 * rem, B.W * 0.985, B.H] });
+      anew = true;
+    }
+    if (anew) draw();
+  }
+  // behind a car (team and driver select): the wall with the team's mark in the beams, and no circuit
+  function hall(t) {
+    if (!B.host || B.kind !== 'menu') return;
+    if (B.W !== innerWidth || B.H !== innerHeight) sizeStage();
+    B.host.dataset.plain = ''; B.key = 'hall' + t.id; clearTimeout(B.bake); cancelAnimationFrame(B.raf); B.raf = 0;
+    const n = 1 - B.top, c = B.c[n], small = compact(), up = small && B.H > B.W;
+    wall(c.getContext('2d'), c.width, c.height, t, up ? { low: 0.36, cx: 0.62, cy: 0.2, size: 0.26 } : small ? { low: 0.62, cx: 0.7, cy: 0.33, size: 0.5 } : {});
+    c.classList.add('on'); B.c[B.top].classList.remove('on'); B.top = n;
+  }
+  function draw() {
+    if (B.kind === 'load') { B.to = 0; cancelAnimationFrame(B.raf); B.raf = 0; toward(); return; }
+    cancelAnimationFrame(B.raf); B.raf = 0;
+    if (SK.still()) { B.to = 1; paint(); return; }
+    let t0 = 0; B.host.classList.remove('drawn');
+    const f = now => {
+      if (!t0) t0 = now;
+      const u = Math.min(1, (now - t0) / 350); B.to = 1 - (1 - u) ** 2.2; paint();
+      B.raf = u < 1 && B.host ? requestAnimationFrame(f) : 0;
+    };
+    B.to = 0; paint(); B.raf = requestAnimationFrame(f);
+  }
+  // loading: the lap is the progress
+  function toward() {
+    if (B.raf || !B.host || B.kind !== 'load') return;
+    let last = 0;
+    const f = now => {
+      if (!B.host || B.kind !== 'load') { B.raf = 0; return; }
+      if (now - last > 30) { last = now; const d = B.goal - B.to; if (Math.abs(d) > 0.0005) { B.to = SK.still() ? B.goal : B.to + Math.max(Math.min(d, 0.004), d * 0.16); paint(); } else if (B.goal >= 1) { B.to = 1; paint(); B.raf = 0; return; } }
+      B.raf = requestAnimationFrame(f);
+    };
+    paint(); B.raf = requestAnimationFrame(f);
+  }
+  function paint() {
+    const g = B.line.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, B.line.width, B.line.height);
+    if (!B.q) return;
+    g.setTransform(B.k, 0, 0, B.k, 0, 0);
+    const w = clamp(B.V.S * 0.0105, 2.6, 7.5);
+    if (B.kind === 'load') { g.fillStyle = 'rgba(255,255,255,.26)'; band(g, B.q, B.V, 0, B.q.n, w * 0.8); }
+    line(g, B.q, B.V, B.to, { w });
+    // (the pen, while it draws)
+    if (B.to < 1 && B.to > 0) { const e = B.to * B.q.n, k = Math.floor(e) % B.q.n; put(B.V, B.q.x[k], B.q.y[k], B.q.z[k], px); g.fillStyle = 'rgba(255,255,255,.28)'; g.beginPath(); g.arc(px[0], px[1], w * 2.2, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(px[0], px[1], w * 1.05, 0, 7); g.fill(); }
+    B.host.classList.toggle('drawn', B.to >= 1 || B.kind === 'load');
+  }
+  // the light on its lap
+  function lap(dt) {
+    const q = B.q; if (!q || B.to < 1) return;
+    B.run = (B.run + dt * q.at[q.n] / 26) % q.at[q.n];
+    let a = 0, b = q.n; while (a < b) { const m = (a + b) >> 1; if (q.at[m] <= B.run) a = m + 1; else b = m; }
+    const k = (a - 1 + q.n) % q.n, k2 = (k + 1) % q.n, f = (B.run - q.at[k]) / (q.at[k + 1] - q.at[k] || 1);
+    const s = put(B.V, q.x[k] + (q.x[k2] - q.x[k]) * f, q.y[k] + (q.y[k2] - q.y[k]) * f, q.z[k], px);
+    B.dot.style.transform = `translate(${px[0].toFixed(1)}px,${px[1].toFixed(1)}px) scale(${s.toFixed(2)})`;
+  }
+  const bg = {
+    mount(el) {
+      B.host = el; B.kind = null; B.key = ''; B.view = null; B.q = null;
+      const cv = c => { const e = h('canvas', c); el.appendChild(e); return e; };
+      B.c = [cv('nc'), cv('nc')]; B.top = 0; B.night = h('i', 'nn'); el.appendChild(B.night); B.line = cv('nl'); B.flag = cv('nf'); B.dot = h('i', 'nd'); el.appendChild(B.dot);
+      B.stop = SK.loop(lap, 30, () => B.kind && B.host && B.host.dataset.far == null);
+      sizeStage();
+      G.addEventListener('resize', bg.size);
+    },
+    unmount() { cancelAnimationFrame(B.raf); clearTimeout(B.bake); B.raf = 0; G.removeEventListener('resize', bg.size); if (B.stop) B.stop(); B.host = null; B.c = []; B.q = null; },
+    size() { clearTimeout(B.rs); B.rs = setTimeout(() => { if (B.host && B.kind) { sizeStage(); if (B.host.dataset.plain != null) { const f = F1.Game.flow || {}; hall(F1.Data.TEAMS[f.teamFocus != null && B.screen === 'team' ? f.teamFocus : f.team || 0]); } else stage(B.id); } }, 160); },
+    screen(name) {
+      const was = B.screen; B.screen = name;
+      if (!B.host) return;
+      const f = FAR[name], car = name === 'team' || name === 'driver';
+      if (!car) delete B.host.dataset.plain; if (f) { B.host.dataset.far = ''; B.host.style.setProperty('--night', f); } else { delete B.host.dataset.far; B.host.style.setProperty('--night', 0); }
+      if (B.kind === 'menu' && was !== name && !car) stage(B.next || null, true);
+      B.next = null;
+    },
+    set(kind) { const was = B.kind; B.kind = kind; if (kind === was) return; if (kind === 'load') { B.goal = 0; B.to = 0; } if (kind && !(kind === 'menu' && B.host && B.host.dataset.plain != null)) stage(kind === 'load' ? null : B.next || B.id, true); else { cancelAnimationFrame(B.raf); B.raf = 0; } },
+    progress(p) { B.goal = p; toward(); },
+  };
+  // a screen says which circuit it is about
+  const show = id => { if (!id) return; if (!B.host || !B.kind) { B.id = id; B.next = id; return; } if (id !== B.id) stage(id, true); };
+
+  // ================= drawings =================
+  // The name, drawn for this skin: one stroke, corners cut at 45 degrees as the tiles are, the E three lines of air.
+  const LET = {
+    S: [96, 'M96 11H28L11 28V34L27 50H69L85 66V72L68 89H0'], L: [90, 'M11 0V72L28 89H90'], I: [22, 'M11 0V100'], P: [96, 'M11 100V11H68L85 28V44L68 61H22'],
+    T: [98, 'M0 11H98M49 22V100'], R: [98, 'M11 100V11H68L85 28V42L68 59H22M55 59L83 100'], E: [90, 'M0 11H90M0 50H78M0 89H90'], A: [100, 'M11 100V28L28 11H72L89 28V100M22 65H78'], M: [126, 'M11 100V28L28 11H98L115 28V100M63 22V100'],
+  };
+  const word = (s, x, y) => { let o = ''; for (const c of s) { const [w, d] = LET[c]; o += `<path transform="translate(${x} ${y})" d="${d}"/>`; x += w + (c === 'T' || c === 'L' ? 10 : 15); } return [o, x - 15]; };
+  function mark(two) {
+    const [a, wa] = word('SLIP', 0, 0), [b, wb] = two ? word('STREAM', 0, 124) : word('STREAM', wa + 15, 0), W = Math.max(wa, wb), H = two ? 224 : 100, k = 0.2126;
+    return `<svg class="nx-mark" viewBox="0 0 ${Math.ceil(W + H * k)} ${H}" role="img" aria-label="Slipstream"><g transform="matrix(1 0 ${-k} 1 ${H * k} 0)" fill="none" stroke="currentColor" stroke-width="22" stroke-miterlimit="8">${a}${b}</g></svg>`;
+  }
+
+  // icons: 24 square, one line of 1.75, square ends and mitred corners (css); what the game's own set has none for
+  const IC = {
+    career: '<path d="M2.5 20.5H8v-5h5.5v-5H19V5h2.5"/>', champ: '<path d="M7 3.5h10v7l-3 4h-4l-3-4zM7 5.5H3.5V9L7 11.5M17 5.5h3.5V9L17 11.5M12 14.5v4.5M7.5 20.5h9"/>',
+    quick: '<path d="M2 7.5h20v9H2zM7 16.5v4M17 16.5v4"/><g class="fl"><circle cx="5.6" cy="12" r="1.5"/><circle cx="9.9" cy="12" r="1.5"/><circle cx="14.1" cy="12" r="1.5"/><circle cx="18.4" cy="12" r="1.5"/></g>',
+    weekend: '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 2.8v5M16 2.8v5M7 13.7h3M7 17h3M14 13.7h3M14 17h3"/>', tt: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l3 2M9.5 2.6h5M12 2.6V6M18.3 5.5l1.9 1.9"/>',
+    spectate: '<path d="M2.5 8.5h12v9h-12zM14.5 11.5l7-3.5v10l-7-3.5M5.5 8.5v-4h6v4"/>', daily: '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 2.8v5M16 2.8v5"/><path class="fl" d="M10 13h4v4h-4z"/>',
+    last: '<path d="M19.5 12.5A7.5 7.5 0 1 1 17 6.9L19.5 9M19.5 3.5V9H14"/>', gen: '<path d="M12.5 19.5H6.5L3 16v-5l3.5-3.5H12L15.5 4H18l3 3v4M18.5 14.5v7M15 18h7"/>', profile: '<path d="M3.5 16.5V13a8.5 8.5 0 0 1 17 0v6h-11zM20.5 11.5h-8.3l-1.7 3.5h10"/>',
+    sound: '<path d="M3.5 9.5H8L13 5v14l-5-4.5H3.5zM16.5 9v6M20 6.5v11"/>', graphics: '<path d="M2.5 4h19v12.5h-19zM8 20.5h8M12 16.5v4M6 13l4-4.5 3 3 2-2 3 3.500"/>', display: '<path d="M3 17.5a9.300 9.300 0 0 1 18 0M12 17.500l4.500-6"/><path d="M3 20.500h18"/>',
+    aids: '<path d="M5.500 21.500V12l6-6h8M15.500 2l4 4-4 4"/><path d="M12 21.500V16M18 21.500V13"/>', controls: '<path d="M4.500 6h15l2.500 6-2.500 6.500H15L13.500 15h-3L9 18.500H4.500L2 12z"/><path d="M8.500 8.800h7V12h-7z"/>', wheel: '<path d="M4.500 6h15l2.500 6-2.500 6.500H15L13.500 15h-3L9 18.500H4.500L2 12z"/><path d="M8.500 8.800h7V12h-7z"/>',
+    fresh: '<path d="M12 4v16M4 12h16"/>', car: '<path d="M2.500 16h2M9.500 16h6M20.500 16h1V13l-6-1.500-3-3H9L7.500 12l-5 .5z"/><circle cx="7" cy="16" r="2.500"/><circle cx="18" cy="16" r="2.500"/>', assist: '<path d="M12 2.500l8 3v6.500c0 4.500-3 7.700-8 9.500-5-1.800-8-5-8-9.500V5.500z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>',
+    tyre: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', wing: '<path d="M2.500 7h19M2.500 11.500h19M4.500 7v10M19.500 7v10M12 11.500V20"/>', diff: '<path d="M3 12h5M16 12h5M12 8V3M8 8h8v8H8zM5 9v6M19 9v6"/>', geo: '<path d="M4 20.500L20 4.500M4 20.500h16.500M10 20.500a7 7 0 0 0-1.700-4.300"/>', susp: '<path d="M12 2.500V6M7.500 6h9M7.500 9.200l9-3.200M7.500 12.400l9-3.200M7.500 15.600l9-3.200M7.500 18h9l0-2.400M12 18v3.500"/>', brake: '<circle cx="11" cy="12" r="8"/><circle cx="11" cy="12" r="2.500"/><path d="M17 5.500l3.500 1.500V17L17 18.500"/>',
+    sky: '<circle cx="9" cy="9" r="4"/><path d="M9 1.800v1.700M1.800 9h1.700M3.900 3.900l1.200 1.200M14.100 3.900l-1.200 1.200"/><path d="M9.500 20.500h9l3-3-3-3.500h-1.500l-3-2.500-4 3h-.5l-3 3z"/>', help: '<path d="M8 21.500V13L5 10M8 13V3.500h2.500V11M10.500 10V2.500H13V11M13 10V3.500h2.500V12M15.500 11V6H18v9l-3 6.500"/>',
+    chL: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', chR: '<path d="M9.500 5.500L16 12l-6.500 6.500"/>',
+  };
+  const ic = (n, c) => (IC[n] ? `<svg class="ic ic-${n}${c ? ' ' + c : ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>` : icon(n, c));
+
+  // the ten teams' marks, 48 square, one colour
+  const TM = {
+    vanta: '<path d="M4 8h13l9 26-4 8h-2z"/><path d="M31 8h13L31 42h-4l-1.500-3.500z"/>',
+    ferro: '<path d="M9 41V7h32l-6 9H20v5h15l-6 9h-9v11z"/>',
+    meridian: '<path fill-rule="evenodd" d="M24 4a20 20 0 1 0 0 40 20 20 0 0 0 0-40zm-3 5.300v29.400C12.700 37.200 8.600 31 8.600 24S12.700 10.800 21 9.300zm6 0c4.300 3.400 6.600 8.700 6.600 14.700S31.300 35.300 27 38.700z"/>',
+    halcyon: '<path d="M3 21L25 9l20-2-13 11 6 3-10 5-6 15-4-12L6 34l7-10z"/>',
+    norrland: '<path d="M2 41l15-24 7 11 4-6 18 19h-9l-9-9-4 5-7-11-6 15z"/><path d="M34 4l1.800 5.200L41 11l-5.200 1.800L34 18l-1.800-5.200L27 11l5.200-1.800z"/>',
+    solenne: '<path d="M11 33a13 13 0 0 1 26 0zM22 5h4v10h-4zM6.500 12.300l2.800-2.800 7 7-2.800 2.800zM38.700 9.500l2.800 2.800-7 7-2.800-2.800zM3 37h42v5H3z"/>',
+    kodiak: '<path d="M6 13l6-5 3 33-5-8zM16.500 9L23 5l1.500 37-5-8zM28 7l6.500-2L33 41l-4-8zM39 11l5-2-4 29-3-7z"/>',
+    tessera: '<path d="M24 3l9.500 9.500L24 22l-9.500-9.500zM12.500 14.500L22 24l-9.500 9.500L3 24zM35.500 14.500L45 24l-9.500 9.500L26 24zM24 26l9.500 9.500L24 45l-9.500-9.500z"/>',
+    brightwater: '<path d="M3 17l10.500-8L24 17l10.500-8L45 17v8l-10.500-8L24 25l-10.500-8L3 25zM3 32l10.500-8L24 32l10.500-8L45 32v8l-10.500-8L24 40l-10.500-8L3 40z"/>',
+    aurex: '<path d="M24 5l21 37H34L24 24 14 42H3z"/><path d="M24 31l6 11H18z"/>',
+  };
+  const badge = (t, c) => `<svg class="tmk${c ? ' ' + c : ''}" viewBox="0 0 48 48" aria-hidden="true">${TM[t.id] || TM.vanta}</svg>`;
+  // a team's colour that reads on the dark, and one that reads on white (some liveries are black, some white)
+  const lum = x => { const n = parseInt(x.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const onDark = t => [t.base, t.accent, t.third, '#ffffff'].find(c => lum(c) > 0.16), onLight = t => [t.base, t.accent, t.third, C.ground].find(c => lum(c) < 0.3);
+  const colours = (e, t) => { e.style.setProperty('--tk', onDark(t)); e.style.setProperty('--tw', onLight(t)); };
+  // a circuit as a plain line, for a tile
+  const minis = new Map();
+  function mini(id, cls) {
+    let d = minis.get(id);
+    if (!d) {
+      const tr = peek(id); if (!tr) return '';
+      const n = 150, st = tr.N / n; let a = 1e9, b = -1e9, c = 1e9, e = -1e9; const P = [];
+      for (let k = 0; k < n; k++) { const i = Math.floor(k * st), x = tr.x[i], y = tr.y[i]; P.push(x, y); a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); e = Math.max(e, y); }
+      const s = 88 / Math.max(b - a, e - c), ox = 50 - (a + b) / 2 * s, oy = 50 - (c + e) / 2 * s;
+      d = 'M'; for (let k = 0; k < n; k++) d += (k ? 'L' : '') + (ox + P[k * 2] * s).toFixed(1) + ' ' + (oy + P[k * 2 + 1] * s).toFixed(1); d += 'z'; minis.set(id, d);
+    }
+    return `<svg class="mini${cls ? ' ' + cls : ''}" viewBox="0 0 100 100" aria-hidden="true"><path d="${d}"/></svg>`;
+  }
+  function miniPts(pts) {
+    let mx = 1, my = 1; const Q = []; const flat = Array.isArray(pts[0]) ? pts.flat() : pts;
+    let a = 1e9, b = 1e9; for (let i = 0; i < flat.length; i += 2) { a = Math.min(a, flat[i]); b = Math.min(b, flat[i + 1]); } for (let i = 0; i < flat.length; i += 2) { mx = Math.max(mx, flat[i] - a); my = Math.max(my, flat[i + 1] - b); }
+    const s = 88 / Math.max(mx, my), ox = 50 - mx * s / 2, oy = 50 - my * s / 2; for (let i = 0; i < flat.length; i += 2) Q.push((ox + (flat[i] - a) * s).toFixed(1) + ' ' + (oy + (flat[i + 1] - b) * s).toFixed(1));
+    return `<svg class="mini" viewBox="0 0 100 100" aria-hidden="true"><path d="M${Q.join('L')}z"/></svg>`;
+  }
+
+  // ================= the screens =================
+  const q = (e, s) => e.querySelector(s), qa = (e, s) => [...e.querySelectorAll(s)];
+  const time = t => (t ? U().fmtTime(t) : null);
+  const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
+  const nice = s => { s = plain(s); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
+  // figures: [value, unit, what it is, class]
+  const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
+  const about = (id, mode) => { const tr = peek(id); if (!tr) return []; const b = F1.Game.bestLap && F1.Game.bestLap(id, mode || 'arcade'); return [[(tr.L / 1000).toFixed(3), 'km', 'Length'], [tr.apexes.length, '', 'Corners'], [tr.drs.length, '', tr.drs.length === 1 ? 'Overtake zone' : 'Overtake zones'], b ? [time(b), '', 'Your best lap'] : null]; };
+  // the title as large as it goes: up to three lines, no word broken
+  const fits = new Map();
+  function fit(t, max = 6, lines = 3) {
+    if (!t || !t.isConnected || compact()) { if (t) t.style.fontSize = ''; return; }
+    const w = t.clientWidth, key = t.textContent + '|' + w + '|' + max; let s = fits.get(key);
+    if (!s) {
+      const words = t.textContent.split(/\s+/), r = parseFloat(getComputedStyle(doc.documentElement).fontSize), probe = h('span'); probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap'; t.appendChild(probe);
+      t.style.fontSize = max + 'rem'; let widest = 0; for (const x of words) { probe.textContent = x; widest = Math.max(widest, probe.offsetWidth); } probe.remove();
+      s = Math.min(max, max * (w - 2) / Math.max(1, widest));
+      for (let n = 0; n < 8; n++) { t.style.fontSize = s.toFixed(3) + 'rem'; if (t.offsetHeight <= s * r * 0.95 * lines + 4) break; s *= 0.92; }
+      if (doc.fonts && doc.fonts.status === 'loaded') fits.set(key, s);
+    }
+    t.style.fontSize = s.toFixed(3) + 'rem';
+  }
+  const sayHTML = o => `<h1 class="say-t">${o.title}</h1>${o.text ? `<p class="say-x">${o.text}</p>` : ''}${o.facts && o.facts.length ? facts(o.facts) : ''}${o.more || ''}`;
+  function say(host, o) { let e = q(host, ':scope > .say'); if (!e) { e = h('div', 'say'); host.prepend(e); } e.innerHTML = sayHTML(o); fit(q(e, '.say-t'), o.max); return e; }
+  function cap(host, id, text) {
+    let e = q(host, ':scope > .cap'); if (!id) { if (e) e.remove(); return; }
+    const d = F1.Tracks.byId(id); if (!d) return; if (!e) { e = h('div', 'cap'); host.appendChild(e); }
+    e.innerHTML = `<span>${d.name}</span><span>${text || d.country}</span>`;
+  }
+  // a tile's face
+  const face = (el, pic, name, sub, cls) => { el.className = 'nt' + (cls ? ' ' + cls : ''); el.innerHTML = `<div class="tf">${pic}<div class="tn">${name}${sub ? `<span class="ts">${sub}</span>` : ''}</div></div>`; return el; };
+  const night = v => { if (!B.host) return; if (v) { B.host.dataset.far = ''; B.host.style.setProperty('--night', v); } else { delete B.host.dataset.far; B.host.style.setProperty('--night', 0); } };
+  // the prompts, for the way this skin's screens are driven
+  const PAD = { ENTER: 'A', ESC: 'B', UD: 'D-PAD', LR: 'D-PAD', QE: 'LB RB' }, KEYS = { UD: () => ic('up') + ic('down'), LR: () => ic('left') + ic('right'), QE: () => 'Q E' };
+  const prompt = (k, t) => { const pad = F1.Game.usingPad; return `<span><span class="key">${pad ? PAD[k] || k : KEYS[k] ? KEYS[k]() : k}</span>${t}</span>`; };
+  function prompts(scr, L) { const f = q(scr.el, '.foot'); if (f) f.innerHTML = L.map(p => prompt(p[0], p[1])).join(''); }
+
+  // ---------- home ----------
+  const NAME = { career: 'Career', champ: 'Championship', quick: 'Quick race', last: 'Race again', daily: 'Daily race', weekend: 'Grand Prix weekend', tt: 'Time trial', gen: 'Circuit generator', spectate: 'Spectate', profile: 'Driver profile', 'career-new': 'New career', 'champ-new': 'New championship', settings: 'All settings', 'o-gfx': 'Graphics', 'o-snd': 'Sound', 'o-dsp': 'Display', 'o-aid': 'Race aids', controls: 'Controls' };
+  const PIC = { 'career-new': 'fresh', 'champ-new': 'fresh', 'o-gfx': 'graphics', 'o-snd': 'sound', 'o-dsp': 'display', 'o-aid': 'aids', settings: 'settings' };
+  function mainScreen(scr) {
+    const el = scr.el, G2 = F1.Game, T = scr.tabs, small = compact();
+    q(el, '.hub-brand').outerHTML = `<div class="hd-mark">${mark(false)}</div>`;
+    const D = G2.daily && G2.daily(), career = G2.champSaved('career'), saved = G2.champSaved('champ'), last = G2.lastRun && G2.lastRun(), mode0 = (() => { try { return JSON.parse(localStorage.getItem('slip_mode')) === 'sim' ? 'sim' : 'arcade'; } catch (e) { return 'arcade'; } })();
+    const roundOf = s => (s && !s.offers && F1.Tracks.DEFS[s.round] ? F1.Tracks.DEFS[s.round].id : null);
+    const trackOf = b => (b === 'daily' ? D && D.track : b === 'career' ? roundOf(career) : b === 'champ' ? roundOf(saved) : b === 'last' && last && !/^gen/.test(last.track) ? last.track : null);
+    T.panes.forEach((pane, k) => {
+      const band = q(pane, '.band'), mine = scr.items.filter(i => i.tab === k), strip = h('div', 'strip'), cd = band && q(band, '.bd-cd');
+      let old = q(pane, '.tiles'), circuits = false;
+      for (const it of mine) {
+        const e = it.el, trk = /^trk-(?!gen)/.test(it.id) ? it.id.slice(4) : null, base = it.id.replace(/-[rs]$/, ''), get = s => { const x = q(e, s); return x ? x.innerHTML : ''; };
+        const n = { title: get('.t-title'), text: get('.t-text'), facts: [], track: null };
+        if (trk) {
+          const d = F1.Tracks.byId(trk), b = G2.bestLap(trk, mode0);
+          Object.assign(n, { title: d.name, text: d.blurb, facts: about(trk, mode0), track: trk });
+          face(e, mini(trk), d.name, b ? time(b) : d.country, 'ctr');
+        } else if (it.id === 'trk-gen') {
+          Object.assign(n, { title: 'New circuit', text: 'Roll a circuit of your own from any seed.' });
+          face(e, ic('fresh'), 'New circuit', '');
+        } else {
+          n.track = trackOf(base);
+          if (base === 'daily' && D) { Object.assign(n, { title: 'Daily race', text: `${F1.Tracks.byId(D.track).name} in the ${D.teamName}. ${D.laps} laps from P${D.grid}.` }); const P = F1.Profile.get(), done = P.daily[D.key]; n.live = () => [[done ? 'P' + done : 'Not raced', '', 'Best today'], cd ? [cd.textContent.replace(/^NEW RACE IN /, '').toLowerCase().replace(/(\d+)([hm])/g, '$1<small>$2</small>'), '', 'Until the next one'] : null, P.streak > 1 ? [P.streak, '', 'Days in a row'] : null, ...about(D.track, mode0).slice(0, 1)]; } else if (base === 'profile') { const P = F1.Profile.get(), A = F1.Profile.TROPHIES, nx = A.find(x => !P.trophies[x[0]]); Object.assign(n, { text: nx ? `Next trophy: ${nx[1]}. ${nx[2]}` : 'Every trophy won.', facts: [[P.races, '', 'Races'], [P.wins, '', 'Wins'], [P.podiums, '', 'Podiums'], [A.filter(t => P.trophies[t[0]]).length, 'of ' + A.length, 'Trophies']] }); } else if (n.track) n.facts = about(n.track, mode0).slice(0, 3);
+          face(e, ic(PIC[base] || base), NAME[base] || nice(n.title), '');
+        }
+        it.onFocus = () => {
+          say(pane, { title: n.title, text: n.text, facts: n.live ? n.live() : n.facts });
+          if (k < 2) { night(0); show(n.track || (k === 1 && B.id) || nextTrack()); cap(pane, small ? null : B.id); } else night(k === 2 ? 0.8 : 0.72);
+        };
+        if (trk && !circuits) { strip.appendChild(h('i', 'gap')); circuits = true; }
+        strip.appendChild(e);
+      }
+      // HOME: today's race stands second (it was the band above the tiles)
+      if (k === 0) { const d = mine.find(i => i.id === 'daily'), a = mine.find(i => i.id !== 'daily'); if (d && a) { a.el.after(d.el); } }
+      pane.textContent = ''; void old;
+      if (k > 1 && band) { band.classList.remove('band'); band.classList.add('beside'); pane.appendChild(band); }
+      pane.appendChild(strip);
+    });
+    prompts(scr, [['QE', 'Tabs'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['M', 'Sound']].slice(0, F1.Game.usingPad ? 3 : 4));
+  }
+
+  // ---------- the way to a race: each choice in the strip ----------
+  function header(el, d) {
+    const kind = { race: 'Quick race', weekend: 'Grand Prix weekend', champ: 'Championship', tt: 'Time trial', spectate: 'Spectate', career: 'Career' }[d.kind] || 'Quick race';
+    const ev = q(el, '.hdr-ev'); ev.className = 'hd-l';
+    ev.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${kind}</b>${d.mode && d.step !== 'mode' ? (d.mode === 'sim' ? 'Simulation' : 'Arcade') : ''}</div>`;
+    qa(el, '.steps li').forEach((li, k) => { li.lastChild.textContent = nice(d.steps[k]); });
+  }
+  // the items of a screen, in one strip
+  function toStrip(scr, dress) { const s = h('div', 'strip'); scr.items.forEach((it, k) => { dress(it, k); s.appendChild(it.el); }); const b = q(scr.el, '.wk-body'); if (b) b.remove(); scr.el.appendChild(s); scr.nav = 'h'; return s; }
+  // the car's parts by name, as the damage list has them short
+  const PART = [[/^SUSP (F|R)(L|R)/, (m, a, b) => `Suspension ${a === 'F' ? 'front' : 'rear'} ${b === 'L' ? 'left' : 'right'}`], [/^(FRONT WING|SIDEPOD) (L|R)\b/, (m, a, b) => `${b === 'L' ? 'Left' : 'Right'} ${a.toLowerCase()}`]];
+  const part = s => { for (const [r, f] of PART) if (r.test(s)) return s.replace(r, f).replace(' LOST', ' lost'); return nice(s); };
+  const after = (it, f) => { const o = it.onFocus; it.onFocus = () => { if (o) o(); f(); }; };
+
+  function trackScreen(scr) {
+    const el = scr.el, flow = F1.Game.flow, ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []), rail = q(el, '.rail');
+    const s = h('div', 'strip');
+    scr.items.forEach((it, k) => {
+      const d = ALL[k], b = d && F1.Game.bestLap(d.id, flow.mode);
+      if (k === F1.Tracks.DEFS.length) s.appendChild(h('i', 'gap'));
+      if (d) face(it.el, mini(d.id), d.name, b ? time(b) : d.country, 'ctr'); else face(it.el, ic('gen'), 'Circuit generator', '');
+      // (the game would draw its own small map in each: it finds a canvas that is not on the page)
+      const c = h('canvas'); c.hidden = true; Object.defineProperty(c, 'isConnected', { value: false }); it.el.appendChild(c);
+      s.appendChild(it.el);
+      it.onFocus = () => {
+        if (d) { say(el, { title: d.name, text: d.blurb, facts: about(d.id, flow.mode) }); show(d.id); cap(el, d.id, d.real ? d.country : flow.kind === 'champ' ? `Round ${k + 1} of ${F1.Tracks.DEFS.length}` : d.country); } else { say(el, { title: 'Circuit generator', text: 'A new Grand Prix circuit from any seed: parkland, streets, a mountain pass or a modern venue. The same seed always builds the same circuit, so seeds can be shared.' }); cap(el, null); }
+      };
+    });
+    rail.remove(); q(el, '.wk-body').remove(); el.appendChild(s);
+    scr.nav = 'h';
+    prompts(scr, [['LR', 'Circuit'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
+  }
+
+  // ---------- team, driver ----------
+  const bars = (t, w) => { const T = F1.Data.TEAMS, sp = k => { const v = T.map(x => x[k]); return (t[k] - Math.min(...v)) / Math.max(1e-6, Math.max(...v) - Math.min(...v)) * 0.7 + 0.3; }; void w; return `<div class="mtrs">${[['Power unit', 'power'], ['Aerodynamics', 'aero'], ['Overall', 'rating']].map(([n, k]) => `<div><span>${n}</span><i><u style="width:${(sp(k) * 100).toFixed(0)}%"></u></i></div>`).join('')}</div>`; };
+  const drivers = (t, sel) => `<div class="drv">${t.drivers.map((d, i) => `<div class="${sel === i ? 'on' : ''}"><b>${d[3]}</b><span>${d[0]}<br><strong>${d[1]}</strong></span></div>`).join('')}</div>`;
+  function photo(scr, t) {
+    hall(t);
+    if (F1.Skin.def && doc.body.classList.contains('three') && F1.R3Show) return;
+    let i = q(scr.el, '.carpic'); if (!i) { i = h('img', 'carpic'); i.alt = ''; scr.el.prepend(i); }
+    const src = SK.car(t, 'front34'); if (i.getAttribute('src') !== src) i.src = src;
+  }
+  function teamScreen(scr) {
+    const T = F1.Data.TEAMS;
+    toStrip(scr, (it, k) => {
+      const t = T[k]; face(it.el, badge(t), t.name.split(' ')[0], '', 'team'); colours(it.el, t);
+      after(it, () => { photo(scr, t); colours(scr.el, t); fit(q(scr.el, '.say-t')); });
+    });
+    scr.el.classList.add('cars');
+    prompts(scr, [['LR', 'Team'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
+  }
+  function teamCard(el, d) {
+    const t = d.team; el.className = 'say tm'; colours(el, t);
+    el.innerHTML = sayHTML({ title: t.name, more: `<div class="tm-pu"><b>${t.engine}</b><span>Power unit</span></div>${bars(t)}${drivers(t)}` });
+  }
+  function driverScreen(scr) {
+    const t = F1.Data.TEAMS[F1.Game.flow.team], card = q(scr.el, '.say'); if (card) { card.className = 'tm-card'; card.hidden = true; card.textContent = ''; }
+    colours(scr.el, t);
+    toStrip(scr, (it, k) => {
+      const d = t.drivers[k]; face(it.el, `<b class="num">${d[3]}</b>`, d[1], d[0], 'drvr');
+      after(it, () => { photo(scr, t); say(scr.el, { title: `${d[0]} ${d[1]}`, facts: [[d[3], '', 'Number'], [d[2], '', 'On the timing screen']], more: `<div class="tm-of">${badge(t)}<div><b>${t.name}</b><span>${t.engine} power unit</span></div></div>` }); });
+    });
+    scr.el.classList.add('cars');
+    prompts(scr, [['LR', 'Driver'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
+  }
+
+  // ================= in the race =================
+  // Sizes are in em of #hud-skin: 1em is 16 px of a 1080 line screen, times the player's HUD size.
+  const N = { e: null, rows: [], g: null, map: null, f: 16, key: '' };
+  const TY = { S: '#ff4b41', M: '#ffcc1f', H: '#e9edf2', I: '#2bd66b', W: '#3aa0ff' }, TNAME = { S: 'Soft', M: 'Medium', H: 'Hard', I: 'Inter', W: 'Wet' };
+  const WHERE = ['Front left', 'Front right', 'Rear left', 'Rear right'];
+  const W0 = 27.5, H0 = 8.75; // the centre piece, em
+  const HUD = {
+    build(box) {
+      box.innerHTML = `
+        <div class="ht"><div class="ht-h"><b data-k="lap"></b><span data-k="laps"></span><em data-k="short"></em></div><div class="ht-r"></div></div>
+        <div class="hc"><div class="hc-p"><b data-k="pos"></b><span data-k="cars"></span></div>
+          <div class="hc-t"><b data-k="cur"></b><span><i>Last</i><u data-k="last"></u></span><span><i>Best</i><u data-k="best"></u></span></div>
+          <div class="hc-s"><i></i><i></i><i></i></div><div class="hc-d" data-k="delta"></div><div class="hc-w" data-k="warn"></div></div>
+        <div class="hm"><div class="hm-f" data-k="flag"></div><div class="hm-l"><i></i><i></i><i></i><i></i><i></i></div><div class="hm-b"><b data-k="big"></b></div><div class="hm-m"></div></div>
+        <canvas class="hv"></canvas><canvas class="hv hv2"></canvas>
+        <div class="hd-o"><b data-k="ot"></b><b data-k="tell"></b></div>
+        <div class="hd"><canvas></canvas><div class="hd-s"><b data-k="speed"></b><span data-k="unit"></span></div><div class="hd-g"><b data-k="gear"></b></div><div class="hd-r"><b data-k="rpm"></b><span data-k="xm"></span></div><div class="hd-e"><b data-k="soc"></b><span data-k="mode"></span></div></div>
+        <div class="hy"><div class="hy-c">${[0, 1, 2, 3].map(() => '<div><b></b><i><u></u></i></div>').join('')}</div><div class="hy-t"><b data-k="tyre"></b><span data-k="tlaps"></span><span data-k="ttemp"></span><span data-k="fuel"></span></div><div class="hy-d" data-k="dmg"></div><div class="hy-p" data-k="open"></div></div>
+        <div class="hp"><h3>Pit stop</h3><p data-k="advice"></p><div class="hp-t"></div><small data-k="pithint"></small></div>
+        <div class="hu"><i class="hu-z"></i><i class="hu-r"></i><i class="hu-o"></i><span data-k="mm"></span></div>
+        <div class="hs l"><i></i></div><div class="hs r"><i></i></div><div class="hk"></div>`;
+      const s = x => q(box, x), t = {};
+      for (const x of qa(box, '[data-k]')) t[x.dataset.k] = x;
+      N.e = { box, t, tower: s('.ht'), head: s('.ht-h'), list: s('.ht-r'), card: s('.hc'), sec: qa(box, '.hc-s i'), lights: s('.hm-l'), lamp: qa(box, '.hm-l i'), bigBox: s('.hm-b'), msgs: s('.hm-m'), line: s('.hv'), dots: s('.hv2'), dash: s('.hd'), cv: s('.hd canvas'), tyres: s('.hy'), wheel: qa(box, '.hy-c > div').map(e => ({ e, v: q(e, 'b'), u: q(e, 'u'), k: '' })), pit: s('.hp'), row: s('.hp-t'), ms: s('.hu'), msZ: s('.hu-z'), msR: s('.hu-r'), msO: s('.hu-o'), sl: s('.hs.l'), sr: s('.hs.r'), hints: s('.hk') };
+      N.key = ''; N.rows = []; HUD.fit();
+      G.addEventListener('resize', HUD.fit);
+    },
+    // the canvases, for the size the HUD has now
+    fit() {
+      if (!N.e) return;
+      const f = parseFloat(getComputedStyle(N.e.box).fontSize), touch = N.e.box.classList.contains('touch'); N.f = f;
+      N.g = F1.HUD.canvas(N.e.cv, W0 * f, H0 * f); N.bar = '';
+      const w = Math.round((touch ? 9 : 17) * f), h = Math.round((touch ? 6.5 : 12) * f); N.mw = w; N.mh = h;
+      N.lg = F1.HUD.canvas(N.e.line, w, h); N.dg = F1.HUD.canvas(N.e.dots, w, h); N.track = null;
+    },
+    setup(m) {
+      const S = F1.HUD.set, e = N.e, t = e.t;
+      e.box.classList.toggle('touch', m.touch); e.box.classList.toggle('tt', m.tt); e.box.classList.toggle('sim', m.sim);
+      e.list.textContent = '';
+      N.rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'hr', '<b></b><i></i><strong></strong><span></span><em></em>'); e.list.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
+      S.text(t.unit, m.units.toLowerCase()); e.msgs.textContent = '';
+      e.hints.innerHTML = m.hints.map(([k, what]) => `<div><span>${what}</span><b>${k}</b></div>`).join('');
+      e.bigBox.classList.remove('on'); HUD.fit();
+    },
+    update(m) {
+      const { text, html, on, style, cls } = F1.HUD.set, e = N.e, t = e.t, Ux = F1.U;
+      // the centre piece
+      text(t.speed, m.speed); text(t.gear, m.gear); on(e.dash, 'shift', m.shift); on(e.dash, 'blink', m.blink);
+      // the clock
+      text(t.cur, Ux.fmtTime(m.time.cur));
+      const d = m.time.delta; on(t.delta, 'on', d != null); if (d != null) { text(t.delta, Ux.fmtGap(d)); on(t.delta, 'up', d > 0); }
+      m.sectors.forEach((s, k) => cls(e.sec[k], s));
+      on(e.lights, 'on', m.lights.show); e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
+      style(e.sl, 'opacity', m.spot.l.toFixed(2)); style(e.sr, 'opacity', m.spot.r.toFixed(2));
+      if (m.fast) { gauges(m); text(t.rpm, m.rpm < 100 ? '0' : (Math.round(m.rpm / 50) * 50).toLocaleString('en-US')); }
+      if (m.slow) {
+        text(t.lap, 'Lap ' + m.lap); text(t.laps, m.tt ? '' : '/' + m.laps);
+        text(t.pos, m.tt ? m.lap : m.pos); text(t.cars, m.tt ? 'Lap' : '/' + m.cars);
+        text(t.last, m.time.last ? Ux.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? Ux.fmtTime(m.time.best) : '-');
+        text(t.short, m.tower.full ? 'Full' : '');
+        // flags stand at the top, and colour the tower's head
+        const f = m.flag, F = { yellow: `Yellow flag<span>${f.dist} m</span>`, blue: 'Blue flag<span>Let the leader by</span>', sc: 'Safety car<span>Hold position</span>' };
+        html(t.flag, F[f.kind] || ''); cls(t.flag, 'hm-f ' + f.kind); cls(e.head, 'ht-h ' + f.kind);
+        // energy
+        const soc = m.soc == null ? '' : Math.round(m.soc * 100) + '%'; text(t.soc, soc);
+        text(t.mode, m.soc == null ? '' : m.harvLimit ? 'Charge limit' : m.deploying ? 'Boost' : m.harvesting ? 'Charging' : ['Battery', 'Hotlap', 'Charge'][m.ersMode] || 'Battery');
+        text(t.xm, m.xmode ? 'X-mode' : 'rpm'); on(t.xm, 'on', m.xmode);
+        text(t.ot, m.overtake === 'on' ? 'Overtake on' : m.overtake ? 'Overtake ready' : ''); cls(t.ot, m.overtake);
+        text(t.tell, m.boxing ? 'Box this lap' : m.limiter ? 'Pit limiter' : m.manual && !m.touch ? 'Manual' : ''); cls(t.tell, m.boxing || m.limiter ? 'box' : '');
+        html(t.warn, [m.penalty ? `<b>+${m.penalty} s penalty</b>` : '', m.warnings ? `<span>${m.warnings} ${m.warnings === 1 ? 'warning' : 'warnings'}</span>` : ''].join('')); on(t.warn, 'on', m.penalty || m.warnings);
+        on(e.hints, 'on', m.hintsOn && !m.touch);
+        if (m.sim) {
+          const y = m.tyre; html(t.tyre, `<i style="color:${TY[y.id]}">${y.id}</i>${TNAME[y.id] || y.name}`); text(t.tlaps, y.laps + (y.laps === 1 ? ' lap' : ' laps')); text(t.ttemp, y.note ? nice(y.note) : Math.round(y.temp) + '°C'); on(t.ttemp, 'hot', y.note);
+          text(t.fuel, m.fuel.toFixed(1) + ' kg fuel');
+          y.wheels.forEach((w, k) => { const o = e.wheel[k], key = w.off ? 'off' : w.puncture ? 'puncture' : Math.round((1 - w.wear) * 100) + '|' + w.state; if (o.k === key) return; o.k = key; const left = Math.max(0, Math.round((1 - w.wear) * 100)); o.v.textContent = w.off ? 'Lost' : w.puncture ? 'Flat' : left; o.u.style.transform = `scaleY(${w.off || w.puncture ? 0 : left / 100})`; o.e.className = w.off || w.puncture ? 'gone' : 't' + w.state + (left < 35 ? ' worn' : ''); });
+          html(t.dmg, m.damage.any ? m.damage.list.slice(0, 2).map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any);
+          html(t.open, m.pitOpen ? `Pit window open<span>Fit ${(TNAME[m.pitTyre] || '').toLowerCase()}</span>` : ''); on(t.open, 'on', m.pitOpen);
+        } else { html(t.dmg, m.damage.any ? m.damage.list.map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any); }
+      }
+      if (m.tower.fresh) {
+        let was = -1;
+        for (let k = 0; k < m.tower.n; k++) {
+          const r = N.rows[k], c = m.tower.rows[k]; if (!r) break;
+          style(r.el, 'display', c.shown ? '' : 'none');
+          if (!c.shown) continue;
+          on(r.el, 'sep', was >= 0 && k - was > 1); was = k;
+          const key = c.key + (c.pit ? 'p' : ''); if (r.key === key) continue; r.key = key;
+          r.p.textContent = c.pos; r.c.style.background = c.color; r.n.textContent = c.code; r.g.textContent = c.out ? 'Out' : c.pit ? 'In pit' : c.kind === 'lead' ? (c.gap === 'FINISH' ? 'Finished' : 'Leader') : nice(c.gap);
+          r.t.textContent = m.sim ? c.tyre : ''; r.t.style.color = c.me ? '#fff' : TY[c.tyre];
+          r.el.className = 'hr' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.out ? ' out' : '') + (c.pit ? ' pit' : '') + (r.el.classList.contains('sep') ? ' sep' : '');
+        }
+      }
+    },
+    message(o) {
+      const d = h('div', o.kind, `<b>${nice(o.text)}</b>${o.sub ? `<span>${nice(o.sub)}</span>` : ''}`), m = N.e.msgs;
+      m.appendChild(d); while (m.children.length > 3) m.firstChild.remove();
+      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 160); }, o.dur * 1000);
+    },
+    big(s) {
+      const b = N.e.bigBox; N.e.t.big.textContent = nice(s); b.className = 'hm-b' + (/GO|GREEN/.test(s) ? ' go' : /SAFETY/.test(s) ? ' sc' : ''); void b.offsetWidth; b.classList.add('on');
+      clearTimeout(N.bt); N.bt = setTimeout(() => b.classList.remove('on'), 1700);
+    },
+    // the circuit in the menus' own line, and the cars on it
+    map(m) {
+      const tr = m.race && m.race.track; if (!tr || !N.lg) return;
+      const Q = shape(tr), g = N.dg, p = [0, 0];
+      if (N.track !== tr) { N.track = tr; N.V = camera(Q, 14, 14, N.mw - 28, N.mh - 28); const l = N.lg; l.clearRect(0, 0, N.mw, N.mh); l.fillStyle = 'rgba(10,7,18,.78)'; band(l, Q, N.V, 0, Q.n, 8 * N.f / 16); line(l, Q, N.V, 1, { w: 3 * N.f / 16, bare: true, post: false }); put(N.V, Q.x[0], Q.y[0], Q.z[0], p); }
+      g.clearRect(0, 0, N.mw, N.mh);
+      const at = c => { const k = (((c.loc.s % tr.L) + tr.L) % tr.L) / tr.L * Q.n | 0; put(N.V, Q.x[k], Q.y[k], Q.z[k], p); };
+      const dot = (r, f, o) => { g.fillStyle = o; g.beginPath(); g.arc(p[0], p[1], r + 1.6, 0, 7); g.fill(); g.fillStyle = f; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); };
+      const R = N.f / 16; for (const c of m.race.cars) { if (c === m.car || c.retired || c.hidden) continue; at(c); dot(3.4 * R, F1.HUD.teamColor(c.team), C.ground); }
+      if (m.race.ghost && m.race.ghostPos) { /* (the ghost is on the road itself) */ }
+      if (m.car && m.car.loc) { at(m.car); dot(6 * R, C.you, '#fff'); }
+    },
+    pit(o) {
+      const e = N.e, S = F1.HUD.set; S.on(e.pit, 'on', !!o); S.on(e.box, 'pitting', !!o); if (!o) return;
+      S.html(e.t.advice, o.advice.replace('ENGINEER: ', 'Engineer: ')); S.text(e.t.pithint, nice(o.hint));
+      S.html(e.row, o.tyres.map(c => `<div data-c="${c}" class="${c === o.sel ? 'f' : ''}"><i style="--c:${TY[c]}">${c}</i>${TNAME[c]}</div>`).join(''));
+    },
+    mouse(o) {
+      const e = N.e, S = F1.HUD.set; S.on(e.ms, 'on', !!o); if (!o) return;
+      S.style(e.msZ, 'width', (o.dead * 100).toFixed(1) + '%'); S.style(e.msR, 'left', (50 + o.raw * 50).toFixed(1) + '%');
+      S.style(e.msO, 'left', (o.out < 0 ? 50 + o.out * 50 : 50).toFixed(1) + '%'); S.style(e.msO, 'width', (Math.abs(o.out) * 50).toFixed(1) + '%');
+      S.text(e.t.mm, o.locked ? 'Mouse steering' : 'Mouse steering, cursor free');
+    },
+    remove() { G.removeEventListener('resize', HUD.fit); N.e = null; N.rows = []; N.g = N.lg = N.dg = null; N.track = null; },
+  };
+  // the revs over the battery, throttle and brake beside the gear: one small canvas, redrawn when a bar moved a pixel
+  function gauges(m) {
+    const f = N.f, g = N.g, W = W0 * f, a = f * 1.25, w = W - a * 2, y0 = 0.875 * f, h0 = 0.75 * f, y1 = 2.2 * f, h1 = 0.5 * f, x1 = a + 3.4 * f, w1 = w - 8.4 * f;
+    const R = m.rpmMax, lo = 4000, r = clamp((m.rpm - lo) / (R - lo), 0, 1), red = (m.rpmRed - lo) / (R - lo), s = m.soc == null ? 0 : m.soc, bh = 4.1 * f, by = 3.7 * f;
+    const key = [Math.round(r * w), Math.round(s * w1), Math.round(m.thr * bh), Math.round(m.brk * bh), m.blink, m.shift, m.harvesting, m.deploying].join();
+    if (key === N.bar) return; N.bar = key;
+    g.clearRect(0, 0, W, H0 * f);
+    // (every bar ends in the cut corner)
+    const bar = (x, y, ww, hh, v, base, fill) => { const c = hh * 0.7, sh = u => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + u, y); g.lineTo(x + u, y + hh - (u >= ww - c ? c : 0)); if (u >= ww - c) g.lineTo(x + u - c, y + hh); g.lineTo(x, y + hh); g.closePath(); }; g.fillStyle = base; sh(ww); g.fill(); if (v > 0.5) { g.fillStyle = fill; sh(Math.min(ww, v)); g.fill(); } };
+    bar(a, y0, w, h0, r * w, 'rgba(255,255,255,.2)', m.shift ? (m.blink ? C.go : '#fff') : '#fff');
+    g.fillStyle = r > red ? '#ff3b57' : 'rgba(255,59,87,.55)'; g.fillRect(a + red * w, y0, Math.max(0, (Math.max(r, 1) - red) * w - h0 * 0.7), 0.1875 * f);
+    if (r > red && !m.shift) { g.fillStyle = '#ff3b57'; g.fillRect(a + red * w, y0, (r - red) * w, h0); }
+    g.clearRect(0, 0, 0, 0); g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 5000; k < R; k += 1000) g.fillRect(a + (k - lo) / (R - lo) * w - 1, y0, 2, h0);
+    if (m.soc != null) { bar(x1, y1, w1, h1, s * w1, 'rgba(255,255,255,.2)', m.harvesting ? '#e6ff9c' : C.go); g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 1; k < 4; k++) g.fillRect(x1 + w1 * k / 4 - 1, y1, 2, h1); }
+    const v = (x, k, c) => { const ww = 0.5 * f; g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x, by, ww, bh); g.fillStyle = c; g.fillRect(x, by + bh * (1 - k), ww, bh * k); };
+    v(W / 2 - 3.6 * f, clamp(m.brk, 0, 1), '#ff3b57'); v(W / 2 + 3.1 * f, clamp(m.thr, 0, 1), '#fff');
+  }
+
+  // ================= the skin =================
+  const cardWall = null; void cardWall;
+  SK.register({
+    id: 'neon', name: 'Neon', hud: typeof HUD === 'undefined' ? undefined : HUD, bg, icons: {},
+    screens: { main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen },
+    parts: { header, teamcard: teamCard },
+    draw: { trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: C.go, num: '#c9c3d8', font: "600 13px Saira" } },
+  });
+})(window);
