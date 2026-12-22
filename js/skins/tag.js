@@ -860,7 +860,7 @@
         if (m.sim) {
           const y = m.tyre; cls(t.tname, 'c-' + y.id); text(t.tname, COMP[y.id] || y.name); text(t.wear, Math.round(y.wear * 100)); on(e.wearB, 'bad', y.wear > 0.7);
           text(t.temp, Math.round(y.temp)); text(t.ideal, `\u00b0C, best ${Math.round(y.best)}`); text(t.note, y.note ? y.note.toLowerCase() : !y.laps ? 'New set' : y.laps === 1 ? '1 lap on set' : y.laps + ' laps on set'); on(e.note, 'bad', y.note);
-          text(t.fuel, m.fuel.toFixed(1)); this.car(m);
+          text(t.fuel, m.fuel.toFixed(m.fuel < 99.95 ? 1 : 0)); this.car(m);
         }
       }
       if (m.fast) {
