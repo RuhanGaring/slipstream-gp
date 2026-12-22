@@ -322,7 +322,7 @@
     '#define ENVMAP_TYPE_CUBE_UV\n#define CUBEUV_TEXEL_WIDTH uEnvP.x\n#define CUBEUV_TEXEL_HEIGHT uEnvP.y\n#define CUBEUV_MAX_MIP uEnvP.z\n#include <common>\n#include <cube_uv_reflection_fragment>',
     'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-    'uniform vec2 uFog; uniform float uLampL;',
+    'uniform vec2 uFog; uniform float uLampL; uniform sampler2D tTrk;', F1.R3S.WX_FIELD,
     // What the road mirrors where the screen does not show it: the surroundings, not a bare sky (owner, 2026-12-22: the
     // reflections were cut off where the thing itself left the picture). With live reflections on, the cube drawn round
     // the car from the circuit's low-detail copy (js/render3d.js probeStep), its buildings, stands, trees, lamps and sky;
@@ -351,7 +351,9 @@
     // the water here, as the road's own shader has it (js/r3-shaders.js R3_TRK; js/race.js water): the depth off
     // the line (uWaterQ.x mm), the line's share of it (y), standing water where the mask's b says it collects
     // (the road shader's own max(dips, camber edge), js/render3d.js wetMask), the deepest hollows filling first
-    '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)), ww = 1.0 - exp(-wmm / 0.4);',
+    // (its depth varies as the road's does, by the same field: tTrk holds how far across the road and from the line a place is)
+    '  vec2 tk = texture2D(tTrk, (wp.xz - uMaskB.xy) / uMaskB.zw).rg; float wfd = abs(tk.x) < 40.0 ? wxField(wp.xz, tk.x, tk.y) : 1.0;',
+    '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)) * wfd, ww = 1.0 - exp(-wmm / 0.4);',
     '  float wlv = clamp((wmm - 0.35) / 2.05, 0.0, 1.0), wsh = max(1.05 - 0.45 * wlv, 1.25 - 5.45 * wlv);',
     '  if (uPud > 0.5 && wm.b < wsh - 0.155) return;', // (nowhere near a hollow, whatever the noise below adds)
     '  float nB = wxN(wp.xz * 0.11) - 0.5, nF = wxN(wp.xz * 0.43) - 0.5;',
@@ -418,7 +420,7 @@
     '  d *= cov * sky * uK;',
     '  if (!(d.r + d.g + d.b < 1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
-    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
+    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uLampL: { value: 0 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
     tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
@@ -451,7 +453,11 @@
     '  }',
     '}'].join('\n'), Object.assign(depthU(), { tIn: { value: null }, uSecond: { value: 0 }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   const wetMixMat = mk([
-    'varying vec2 vUv;', WET_PARS, 'uniform vec2 uProj; uniform sampler2D tScene; uniform sampler2D tFilm; uniform sampler2D tPud; uniform int uDbg;',
+    'varying vec2 vUv;', DEPTH, WET_PARS,
+    'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
+    'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    F1.R3S.WX_FIELD, 'uniform sampler2D tMask; uniform sampler2D tTrk; uniform vec4 uMaskB; uniform mat4 uInvView; uniform vec3 uWaterQ;',
+    'uniform sampler2D tScene; uniform sampler2D tFilm; uniform sampler2D tPud; uniform int uDbg;',
     'void main(){',
     '  vec4 c = texture2D(tScene, vUv); float tag = smoothstep(1.0, 2.2, c.a);',
     '  c.a = c.a > 1.0 ? clamp(c.a - 4.0, 0.0, 1.0) : c.a;',
@@ -462,12 +468,19 @@
     '    q = 0.25 * (texture2D(tPud, vUv + e * vec2(0.4, 1.1)) + texture2D(tPud, vUv + e * vec2(1.1, -0.4)) + texture2D(tPud, vUv - e * vec2(0.4, 1.1)) + texture2D(tPud, vUv - e * vec2(1.1, -0.4)));',
     '    vec3 V = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0)); float nv = clamp(-dot(V, uUp) + f.a, 0.0, 1.0);',
     // (the road's own material leaves its sky out where the film lies while this pass draws it, uWetPost)
-    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(0.38, nv) + q.rgb * wFr(0.12, nv);',
+    // How deep the film is just here (the road's own field, js/r3-shaders.js WX_FIELD): a deep ribbon lies smooth over the
+    // stone and shines, a thin one leaves it standing out, rough and dull. Done here, at full size and after the lobe's
+    // blur: in the trace the blur smeared it away and the road ahead of the car was one even sheet. Far off, where a
+    // pixel spans the ribbons, their mean.
+    '    float pw = viewW(vUv); vec3 wp = (uInvView * vec4(viewPos(vUv), 1.0)).xyz; vec2 mu = (wp.xz - uMaskB.xy) / uMaskB.zw, tk = texture2D(tTrk, mu).rg;',
+    '    float fd = abs(tk.x) < 40.0 && pw < 260.0 ? mix(wxField(wp.xz, tk.x, tk.y), 1.0, smoothstep(90.0, 260.0, pw)) : 1.0;',
+    '    float dp = smoothstep(0.15, 2.0, uWaterQ.x * (1.0 - texture2D(tMask, mu).g * (1.0 - uWaterQ.y)) * fd);',
+    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(mix(0.58, 0.24, dp), nv) * mix(0.6, 1.1, dp) + q.rgb * wFr(0.12, nv);',
     '    if (uDbg == 1) c.rgb = d; else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb += d * tag;',
     '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
     '  gl_FragColor = c;',
     '}'].join('\n'),
-    { tScene: { value: null }, tFilm: { value: null }, tPud: { value: null }, uDbg: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } });
+    Object.assign(depthU(), { tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() }, uWaterQ: { value: new THREE.Vector3() }, tScene: { value: null }, tFilm: { value: null }, tPud: { value: null }, uDbg: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // the passes in order; returns the picture with the reflections in it, or null when they could not be drawn
   const _wUp = new THREE.Vector3(), _wAx = new THREE.Vector2();
   const wetReady = scene => { const e = scene.environment; return WET.k > 0.03 && WET.mask && e && e.image && e.image.height && !wetTraceMat.userData.broken && !wetBlurMat.userData.broken && !wetMixMat.userData.broken; };
@@ -479,8 +492,8 @@
     const ve = camera.matrixWorldInverse.elements, up = _wUp.set(ve[4], ve[5], ve[6]), l = Math.hypot(up.x, up.y) || 1, ax = _wAx.set(up.x / l * proj.x * 0.5, up.y / l * proj.y * 0.5);
     for (const m of [wetTraceMat, wetBlurMat, wetMixMat]) { m.uniforms.uUp.value.copy(up); m.uniforms.uAx.value.copy(ax); m.uniforms.uSig.value = blur; m.uniforms.uProj.value.copy(proj); }
     const u = wetTraceMat.uniforms, mip = Math.log2(img.height) - 2;
-    setDepth(wetTraceMat); setDepth(wetBlurMat);
-    u.tScene.value = src; u.tFx.value = fxOn ? RT.fx.texture : black; u.uFxOn.value = fxOn; u.tMask.value = WET.mask.tex; u.uMaskB.value.copy(WET.mask.b); u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uK.value = str / 1.1; u.uTime.value = performance.now() / 1000 % 600;
+    setDepth(wetTraceMat); setDepth(wetBlurMat); setDepth(wetMixMat);
+    u.tScene.value = src; u.tFx.value = fxOn ? RT.fx.texture : black; u.uFxOn.value = fxOn; u.tMask.value = WET.mask.tex; u.tTrk.value = WET.mask.trk; u.uMaskB.value.copy(WET.mask.b); u.uWaterQ.value.set(WET.mm, WET.line, WET.rain); u.uK.value = str / 1.1; u.uTime.value = performance.now() / 1000 % 600;
     u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
     u.tEnv.value = env; u.uEnvP.value.set(1 / (3 * Math.max(Math.pow(2, mip), 112)), 1 / img.height, mip); u.uEnvI.value = B.env || 1; u.uLive.value = live ? 1 : 0; u.tCube.value = live ? live.rt.texture : null; if (live) u.uCubeC.value.copy(live.cam.position);
     { const hf = !live && B.hf; u.tHf.value = hf ? hf.tex : black; if (hf) { u.uHfB.value.copy(hf.b); u.uHfC.value.copy(hf.c); } else u.uHfB.value.z = 0; }
@@ -491,7 +504,7 @@
     const b = wetBlurMat.uniforms;
     b.tIn.value = RT.wetA.texture; b.uSecond.value = 0; pass(wetBlurMat, RT.wetB);
     b.tIn.value = RT.wetB.texture; b.uSecond.value = 1; pass(wetBlurMat, RT.wetA);
-    const x = wetMixMat.uniforms;
+    const x = wetMixMat.uniforms; x.tMask.value = WET.mask.tex; x.tTrk.value = WET.mask.trk; x.uMaskB.value.copy(WET.mask.b); x.uInvView.value.copy(camera.matrixWorld); x.uWaterQ.value.copy(u.uWaterQ.value);
     x.tScene.value = src; x.tFilm.value = RT.wetA.texture; x.tPud.value = WET.mm > 0.36 ? RT.wetP.texture : null; x.uDbg.value = G.__ssrDbg || 0;
     pass(wetMixMat, RT.wet);
     return wetTraceMat.userData.broken || wetBlurMat.userData.broken || wetMixMat.userData.broken ? null : RT.wet.texture;

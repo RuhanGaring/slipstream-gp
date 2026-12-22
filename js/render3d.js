@@ -626,6 +626,12 @@
       sh.uniforms.uRooms = F1.R3S.U.uRooms;
       sh.fragmentShader = `uniform float uRooms;
 float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  // (sun-bleached limewash: the painted fronts keep three fifths of their colour, or the picture's saturation made
+  // Lucerne's ochre a flat canary yellow; and it weathers in broad patches and streaks down from the sills)
+  { float fl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(fl), diffuseColor.rgb, 0.6);
+    vec3 fw = vFogWorld; float fa = fw.x + fw.z; vec2 q1 = vec2(fa * 0.16, fw.y * 0.13), q2 = vec2(fa * 1.7, fw.y * 0.22), i1 = floor(q1), i2 = floor(q2), f1 = fract(q1), f2 = fract(q2); f1 *= f1 * (3.0 - 2.0 * f1); f2 *= f2 * (3.0 - 2.0 * f2);
+    float n1 = mix(mix(rmH(i1), rmH(i1 + vec2(1.0, 0.0)), f1.x), mix(rmH(i1 + vec2(0.0, 1.0)), rmH(i1 + vec2(1.0, 1.0)), f1.x), f1.y), n2 = mix(mix(rmH(i2), rmH(i2 + vec2(1.0, 0.0)), f2.x), mix(rmH(i2 + vec2(0.0, 1.0)), rmH(i2 + vec2(1.0, 1.0)), f2.x), f2.y);
+    diffuseColor.rgb *= 1.04 - 0.16 * n1 - 0.14 * n2 * n1; }
   { vec3 wp = vFogWorld, vd = wp - cameraPosition; float dist = length(vd), lm = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     float wm = uRooms * (1.0 - smoothstep(0.25, 0.45, texelRoughness.g)) * smoothstep(190.0, 110.0, dist) * smoothstep(0.012, 0.05, sampledDiffuseColor.b - sampledDiffuseColor.r) * smoothstep(0.5, 0.35, lm);
     if (wm > 0.01) {
@@ -669,11 +675,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const m = M.fenceFar = M.fence.clone();
       // (weathered zinc, lit as a dull grey: as bright metal the far mesh mirrored the sky at a glancing
       // angle and stood as a milky pane, or a black one where it mirrored the trees. Small on screen
-      // the mesh is a veil: it holds back a steady quarter to a third of what is behind it; and it is
+      // the mesh is a veil, by the angle it is seen at; and it is
       // lit as a matt surface only, what a sheet of wire mirrors at a glancing angle being what made
       // the pane)
-      m.color.set('#a9aeb0'); if (W2.town) m.opacity = 0.42;
-      m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceFar', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 fSz = vec2(textureSize(map, 0)); vec2 fDx = dFdx(vMapUv * fSz), fDy = dFdy(vMapUv * fSz); float fVeil = smoothstep(1.5, 4.0, max(0.0, 0.5 * log2(max(dot(fDx, fDx), dot(fDy, fDy))))); diffuseColor.a = mix(diffuseColor.a, clamp(diffuseColor.a * 1.65, 0.24, 0.34), fVeil); }\ndiffuseColor.a *= smoothstep(240.0, 70.0, length(vFogWorld - cameraPosition));\n#include <alphatest_fragment>').replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;\n#include <opaque_fragment>'); } };
+      m.color.set('#a9aeb0'); if (W2.town) m.opacity = 0.8;
+      // (its wires cover some 15 per cent of a view square on; along the fence they close up, 1 - 0.85^(1/cos): clear
+      // beside the car, a grey net further down the straight, as on any onboard. It was one faint veil at every angle)
+      m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceFar', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 fSz = vec2(textureSize(map, 0)); vec2 fDx = dFdx(vMapUv * fSz), fDy = dFdy(vMapUv * fSz); float fVeil = smoothstep(1.5, 4.0, max(0.0, 0.5 * log2(max(dot(fDx, fDx), dot(fDy, fDy))))); float fC = abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.a = mix(diffuseColor.a, opacity * min(1.0 - pow(0.85, 1.0 / max(fC, 0.1)), 0.62), fVeil); }\ndiffuseColor.a *= smoothstep(240.0, 70.0, length(vFogWorld - cameraPosition));\n#include <alphatest_fragment>').replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;\n#include <opaque_fragment>'); } };
     }
     return M.fenceFar;
   }
@@ -741,8 +749,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
   // Fictional sponsor hoardings for walls: the circuit's own branding and the teams'.
   function adTexture(only) {
-    const c = document.createElement('canvas'); c.width = only != null ? 512 : 2048; c.height = 128;
-    const g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = only != null ? 1024 : 4096; c.height = 256;
+    const g = c.getContext('2d'); g.scale(2, 2); // (a wall passes a metre from the onboard camera: at half this the print was a smear)
     const ads = [['SLIPSTREAM', '#0b1f3a', '#ffffff'], ['VANTA', '#121417', '#d8b45a'], ['FERRO CORSA', '#c8102e', '#ffffff'], ['MERIDIAN', '#0e8f86', '#ffffff'],
       ['HALCYON', '#16224a', '#ff7a1a'], ['GRAND PRIX', '#f4f4f4', '#c8102e'], ['KODIAK', '#1a2f8f', '#f2c230'], ['AUREX', '#b7e000', '#121212']];
     // (one sponsor alone: its panel repeated down a whole run of wall, as the real ones are sold)
@@ -753,7 +761,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       g.fillStyle = fg; g.font = 'italic 900 56px Titillium Web, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(t, 256, 70, 440);
       g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, 3, 128); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 118, 512, 10);
-      const t1 = new THREE.CanvasTexture(c); t1.colorSpace = THREE.SRGBColorSpace; t1.wrapS = t1.wrapT = THREE.RepeatWrapping; t1.anisotropy = 8;
+      const t1 = new THREE.CanvasTexture(c); t1.colorSpace = THREE.SRGBColorSpace; t1.wrapS = t1.wrapT = THREE.RepeatWrapping; t1.anisotropy = 16;
       return t1;
     }
     // The atlas of the permanent circuits' boards (boardRun): printed vinyl a season old, so deep
@@ -1534,7 +1542,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function roadEnvK() {
     const w = roadTone();
-    for (const mk of ['asphalt', 'pitlane']) {
+    for (const mk of ['asphalt', 'pitlane', 'verge']) {
       const m = MATS[mk]; if (!m || !m.isMeshStandardMaterial) continue;
       if (!m.userData.noSky) m.envMapIntensity = RIG.fill;
       if (!m.userData.c0) m.userData.c0 = m.color.clone();
@@ -2767,7 +2775,23 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
-    return { tex, b: new THREE.Vector4(x0, z0, cw / k, ch / k) };
+    // across the road (r) and from the racing line (g), metres, at every place on it: smooth over the lap, so a texel a
+    // metre gives them to a centimetre. The reflections lay the water out by them as the road's shader does (WX_FIELD).
+    // Off the road 99.
+    const hf = THREE.DataUtils.toHalfFloat, far = hf(99), td = new Uint16Array(cw * ch * 2).fill(far), best = new Float32Array(cw * ch).fill(1e9), off = tr.line && tr.line.off;
+    for (let i = 0; i < tr.N; i++) {
+      const j = (i + 1) % tr.N, hw = Math.max(tr.hwA[i], tr.hwA[j]) + 2.5, px = tr.x[i], pz = tr.y[i], ex = tr.x[j] - px, ez = tr.y[j] - pz, L2 = ex * ex + ez * ez || 1;
+      const X0 = Math.max(0, Math.floor((Math.min(px, tr.x[j]) - hw - x0) * k)), X1 = Math.min(cw - 1, Math.ceil((Math.max(px, tr.x[j]) + hw - x0) * k)), Z0 = Math.max(0, Math.floor((Math.min(pz, tr.y[j]) - hw - z0) * k)), Z1 = Math.min(ch - 1, Math.ceil((Math.max(pz, tr.y[j]) + hw - z0) * k));
+      for (let b = Z0; b <= Z1; b++) for (let a = X0; a <= X1; a++) {
+        const qx = x0 + (a + 0.5) / k - px, qz = z0 + (b + 0.5) / k - pz, t = U.clamp((qx * ex + qz * ez) / L2, 0, 1), dx = qx - ex * t, dz = qz - ez * t, dd = dx * dx + dz * dz, o = b * cw + a;
+        if (dd > hw * hw || dd >= best[o]) continue;
+        best[o] = dd;
+        const nx = tr.nx[i] + (tr.nx[j] - tr.nx[i]) * t, nz = tr.ny[i] + (tr.ny[j] - tr.ny[i]) * t, d = dx * nx + dz * nz;
+        td[o * 2] = hf(d); td[o * 2 + 1] = off ? hf(d - (off[i] + (off[j] - off[i]) * t)) : far;
+      }
+    }
+    const trk = new THREE.DataTexture(td, cw, ch, THREE.RGFormat, THREE.HalfFloatType); trk.minFilter = trk.magFilter = THREE.LinearFilter; trk.needsUpdate = true;
+    return { tex, trk, b: new THREE.Vector4(x0, z0, cw / k, ch / k) };
   }
   // Where water stands on a circuit (0..1 a track sample): dips along the lap, the road lower than
   // its surroundings over some 9 m (4 to 35 mm of sag), and a few broad shallow basins along it, as a
@@ -2848,7 +2872,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const g of bases) for (const w of GEO_OF.get(g)) w.dispose();
   }
   function dropBuilt(b) {
-    if (b.wetMask) { if (b.wetMask.top) b.wetMask.top.dispose(); b.wetMask.tex.dispose(); b.wetMask = null; }
+    if (b.wetMask) { if (b.wetMask.top) b.wetMask.top.dispose(); b.wetMask.tex.dispose(); if (b.wetMask.trk) b.wetMask.trk.dispose(); b.wetMask = null; }
     if (b.waterTex) { b.waterTex.tex.dispose(); b.waterTex = null; }
     if (b.tunMask) { b.tunMask.tex.dispose(); b.tunMask = null; }
     if (b.root && b.root.userData.flood) { b.root.userData.flood.tex.dispose(); b.root.userData.flood = null; }
@@ -3649,32 +3673,32 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
         // the edge between tarmac and grass (js/r3-shaders.js vergeWear): 12 cm in to 55 cm out, along the track's
-        // edge, a kerb's back or a paved run-off's end, wherever grass comes next
+        // edge or a paved run-off's end, wherever grass comes next; not behind a kerb, where it grows right up
         if (!W2.town) {
           const vg = new Acc();
           for (const side of [0, 1]) {
             const sg = side ? 1 : -1, eOf = k => hwA[k] + Math.max(kerbE[side][k], runE[side][k]);
-            const ok = k => { const po = tr.pit.off[k]; return tr.runT[side][k] !== SURF.GRAVEL && tr.barr[side][k] > eOf(k) + 0.8 && !(side === pS && !isNaN(po) && Math.abs(po) - tr.pit.lane / 2 < eOf(k) + 1.5); };
+            const ok = k => { const po = tr.pit.off[k]; return tr.runT[side][k] !== SURF.GRAVEL && tr.barr[side][k] > eOf(k) + 0.8 && !(kerbE[side][k] > 0.03 && kerbE[side][k] >= runE[side][k]) && !(side === pS && !isNaN(po) && Math.abs(po) - tr.pit.lane / 2 < eOf(k) + 1.5); };
             for (const [i0, i1] of runs(N, ok)) {
               let prev = -1, len = 0, px = 0, pz = 0, pe = NaN;
               for (let i = i0; i <= i1; i++) {
-                const k = mod(i, N), e = eOf(k), kin = kerbE[side][k] > runE[side][k] ? 0.02 : -0.12; // (never onto a kerb)
+                const k = mod(i, N), e = eOf(k), kin = -0.12, sq = 0.45 * (1 - U.smooth(Math.min(1, Math.min(i - i0, i1 - i) * tr.ds / 5))); // (sq: the strip narrows to nothing where it ends, at a kerb)
                 if (Math.abs(e - pe) > 1.2) prev = -1; // (a run-off that starts square on: no strip across its corner)
                 pe = e;
                 const da = sg * (e + kin), db = sg * (e + 0.55);
                 const ax = tr.x[k] + tr.nx[k] * da, az = tr.y[k] + tr.ny[k] * da, bx = tr.x[k] + tr.nx[k] * db, bz = tr.y[k] + tr.ny[k] * db;
                 if (prev >= 0) len += Math.hypot(ax - px, az - pz);
                 px = ax; pz = az;
-                const a = vg.v(ax, Tracks.surfZ(tr, k, da) + 0.008, az, 0, 1, 0, len, kin);
-                vg.v(bx, Tracks.surfZ(tr, k, db) + 0.008, bz, 0, 1, 0, len, 0.55);
+                const a = vg.v(ax, Tracks.surfZ(tr, k, da) + 0.008, az, 0, 1, 0, len, kin + sq);
+                vg.v(bx, Tracks.surfZ(tr, k, db) + 0.008, bz, 0, 1, 0, len, 0.55 + sq);
                 if (prev >= 0) { if (sg < 0) vg.t(prev, a, prev + 1), vg.t(prev + 1, a, a + 1); else vg.t(prev, prev + 1, a), vg.t(prev + 1, a + 1, a); } // (facing up: turned over, a two-sided material lights it from below, and it was a black band)
                 prev = a;
               }
             }
           }
           if (vg.k) {
-            if (!M.verge) { M.verge = F1.R3S.wear.verge(std({ map: spillTex(), transparent: true, depthWrite: false, /* (one side: a two-sided transparent one is drawn as two copies, and the second goes without the shader patch) */ roughness: 0.97, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); M.verge.userData.wetK = [0.8, 0.4]; M.verge.userData.maskK = 0.7; M.verge.name = 'verge'; }
-            add((yield* geoOf(vg)), M.verge, { receive: true, order: 1, far: 220 });
+            if (!M.verge) { M.verge = F1.R3S.wear.verge(std({ color: new THREE.Color(ROAD_LAID, ROAD_LAID, ROAD_LAID), map: spillTex(), transparent: true, depthWrite: false, /* (one side: a two-sided transparent one is drawn as two copies, and the second goes without the shader patch) */ roughness: 0.97, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); M.verge.userData.wetK = [0.8, 0.4]; M.verge.userData.maskK = 0.7; M.verge.name = 'verge'; }
+            roadEnvK(); add((yield* geoOf(vg)), M.verge, { receive: true, order: 1, far: 220 });
           }
         }
       }
@@ -11493,7 +11517,7 @@ void main() {
     fx.skidHead = 0; fx.skidN = 0;
   }
 
-  let SPRAY_K = 1; const SMOKE_K = 0.9; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
+  let SPRAY_K = 1; const SMOKE_K = 0.76; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
   // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
   // open sky, with sky behind it too, is as bright as that light allows; the floodlights hang overhead and little of
   // theirs turns to the side: 0.3 (the phase function of drops and smoke at right angles, g 0.7 to 0.85, with some light
@@ -12520,12 +12544,12 @@ void main() {
       const FB = state.root.userData.flood, on = !!(FB && FB.grp.visible && state.todOn);
       if (FB && !FB.pl) {
         const fm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
-        // (a tower's projector shines along its beam and spills a tenth beside it; a street lamp throws half its strength far
-        // along the road, as they are made to; neither shines behind; its distance goes in the alpha, as the
+        // (a tower's projector shines along its beam and spills a tenth beside it; a town's lamp a fifth along the road (race
+        // lighting is aimed to keep the glare out of the drivers' eyes; at a half, its patch on a wet road was one white sheet); neither shines behind; its distance goes in the alpha, as the
         // rest of the copy's does, for the wet road's parallax. A street lamp's face is a few centimetres of the cube's
         // texel, so it is drawn FB.plS times as wide and that much dimmer: the same light, no flicker)
         const cone = FB.city ? FLOOD_CONE_TOWN : FLOOD_CONE;
-        const pm = new THREE.ShaderMaterial({ fog: false, uniforms: { uCol: { value: new THREE.Color() }, uCone: { value: new THREE.Vector2(cone[0], cone[1]) }, uSpill: { value: FB.city ? 0.5 : 0.1 } },
+        const pm = new THREE.ShaderMaterial({ fog: false, uniforms: { uCol: { value: new THREE.Color() }, uCone: { value: new THREE.Vector2(cone[0], cone[1]) }, uSpill: { value: FB.city ? 0.2 : 0.1 } },
           vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vP; varying vec3 vN;\nvoid main(){ mat4 m = modelMatrix * instanceMatrix; vec4 w = m * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(m) * vec3(0.0, 0.0, 1.0)); gl_Position = projectionMatrix * viewMatrix * w;\n#include <logdepthbuf_vertex>\n}',
           fragmentShader: '#include <logdepthbuf_pars_fragment>\nvarying vec3 vP; varying vec3 vN; uniform vec3 uCol; uniform vec2 uCone; uniform float uSpill;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec3 d = cameraPosition - vP; float l = length(d), k = dot(d / l, normalize(vN)); gl_FragColor = vec4(uCol * step(0.0, k) * mix(uSpill, 1.0, smoothstep(uCone.x, uCone.y, k)), min(l / 300.0, 0.98)); }' });
         FB.plS = FB.city ? 4 : 1.3;
@@ -12648,6 +12672,8 @@ void main() {
     return m;
   }
   const lumC = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+  // how much of the sky the cloud deck hides: what comes from there is the cloud's grey, whatever sky the photograph has
+  const deckOver = () => (deckMesh && state.deckS > 0.02 ? U.clamp(F1.R3S.U.uSkyEven.value.w, 0, 1) : 0);
   function ambTint() {
     const T = F1.R3S.U.uAmbTint.value, k = SV('ambSky', 0.6), sat = SV('ambSkySat', 1), tint = SV('ambTint', '#ffffff');
     // the sky's colour: the photograph's, and the painted sky's in front of it as much as it covers it
@@ -12660,11 +12686,13 @@ void main() {
     // A camera balanced for the grey day takes that blue back out, by the cloud's share: F7 ocWB 0.4, Varenna's
     // overcast asphalt neutral grey; 0.7 turned it beige and the grass lime)
     if (F1.R3Post.setWxWB) {
-      const w = U.clamp(SV('ocWB', 0.4), 0, 1) * (state.hdr ? state.ambOc || 0 : 0), c = _ambSky;
+      const w = U.clamp(SV('ocWB', 0.4), 0, 1) * (state.hdr ? state.ambOc || 0 : 0) * (1 - deckOver()), c = _ambSky;
       _ambU.setRGB(Math.pow(Math.max(0.05, c.r), -w), Math.pow(Math.max(0.05, c.g), -w), Math.pow(Math.max(0.05, c.b), -w));
       _ambU.multiplyScalar(1 / Math.max(1e-6, lumC(_ambU)));
       F1.R3Post.setWxWB(_ambU.r, _ambU.g, _ambU.b);
     }
+    // (under a closed deck the light is the cloud's: Varenna's blue probe turned its white lines blue in the rain)
+    { const dk = deckOver(); if (dk > 0) _ambSky.lerp(_ambP.setRGB(0.998, 1.0, 1.006), dk); F1.R3S.U.uSkyGrey.value = Math.max(F1.R3S.U.uSkyGrey.value, dk); } // (near neutral: the shade's saturation row triples what is left)
     // (the painted sky: its upper part lights the shade most, so the zenith counts for more than the horizon)
     if (u && paint > 0) { _ambP.copy(u.top.value).multiplyScalar(0.65).add(_ambU.copy(u.hor.value).multiplyScalar(0.35)); _ambSky.lerp(_ambP.multiplyScalar(1 / Math.max(1e-6, lumC(_ambP))), paint); }
     // how strongly the sky's colour counts (1 as it is, 0 grey, above 1 more), then how much of it the

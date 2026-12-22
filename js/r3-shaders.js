@@ -402,7 +402,7 @@
         'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform float uSkyAll; uniform vec4 uSkyEven; uniform float uWetPost; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
         'vec3 wxSky(vec3 p, float k, float u, float post){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb, uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - post)), k); }',
         'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
-        'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
+        'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }', WX_FIELD,
       ].join('\n');
       sh.fragmentShader = WF + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', ['#include <map_fragment>',
@@ -421,14 +421,14 @@
           '#ifdef R3_TRK',
           '  vec4 wxQ = texture2D(uWaterTex, vec2(vTrk.x / uWaterP.x, 0.5));',
           '  float wxDl = vTrk.y - vTrk.z, wxOn = exp(-wxDl * wxDl / 8.8);',
-          '  float wxMm = uWaterP.y * (1.0 - wxOn * (1.0 - wxQ.g));',
+          '  float wxMm = uWaterP.y * (1.0 - wxOn * (1.0 - wxQ.g)) * wxField(vFogWorld.xz, vTrk.y, wxDl);',
           '  float wxB = wxN(vFogWorld.xz * 0.11) - 0.5, wxF = wxN(vFogWorld.xz * 0.43) - 0.5;',
           '  float wxW = 1.0 - exp(-wxMm / 0.4); wxW = clamp(wxW * (1.0 + (0.44 * wxB + 0.16 * wxF) * (1.0 - wxW)), 0.0, 1.0);',
           '  float wxLv = clamp((wxMm - 0.35) / 2.05, 0.0, 1.0), wxSh = max(1.05 - 0.45 * wxLv, 1.25 - 5.45 * wxLv);',
           '  float wxRel = max(wxQ.r, 0.85 * smoothstep(0.66, 0.98, abs(vTrk.y) / min(vHw, 1000.0))) + 0.16 * wxB + 0.07 * wxF;',
           '  float wxP = wxMm > 0.02 ? smoothstep(wxSh - 0.04, wxSh + 0.08, wxRel) : 0.0;', // (a soft shore: a hard one drew each puddle as an outlined sheet)
           '  float wxPost = ' + (wk[1] >= 1 && opaque && !cut ? 'uWetPost' : '0.0') + ';', // (js/r3-post.js wetPass gives this road its reflections: the mark in the alpha above, the same condition)
-          '  float wxFilm = smoothstep(0.12, 1.1, wxMm), wxK = smoothstep(0.0, 0.6, wxW);',
+          '  float wxFilm = smoothstep(0.15, 2.0, wxMm), wxK = smoothstep(0.0, 0.85, wxW);', // (over the whole range of depths: at 1.1 mm all of a rain race's road was as wet as it could be, and even)
           '  diffuseColor.rgb *= max(1.0 - uWetK.x * (wxK * ' + WET_ALB.toFixed(4) + ' * uWetDark.x + 0.12 * wxP), 0.05);',
           '#else',
           '  float wxPost = 0.0;',
@@ -441,7 +441,7 @@
           // out of it is still a rough surface, damp 0.46 and wet 0.34, more in rain, the drops pitting it; it was
           // 0.08, as smooth as a car's paint. Only standing water is smooth, and rain ruffles that too)
           '  roughnessFactor = mix(roughnessFactor, 0.46, smoothstep(0.05, 0.5, wxW) * uWetK.y);',
-          '  roughnessFactor = mix(roughnessFactor, 0.34 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
+          '  roughnessFactor = mix(roughnessFactor, 0.27 + 0.05 * uWaterP.z, wxFilm * uWetK.y);',
           '  roughnessFactor = mix(roughnessFactor, 0.1 + 0.06 * uWaterP.z, wxP);',
           '#else',
           '  roughnessFactor = mix(roughnessFactor, mix(max(roughnessFactor * 0.45, 0.3), 0.14, wxP), clamp(uWet * uWetK.y * 1.4, 0.0, 1.0));',
@@ -777,6 +777,17 @@
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
   // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
   const WET_SKY = 2.5;
+  // How the water lies on the road: its depth here as a share of the lane's mean (0.1 to 2.3, about 1 on the whole). w the place,
+  // d metres across from the centre line, dl metres from the racing line. A road is laid in passes some 3.6 m wide, each at
+  // a level of its own, rolled in bands along the lap: so water lies in sheets and ribbons that run with the road, breaks
+  // over the prouder stone, and stands along the joints; the wheels keep two tracks thinner than what lies between
+  // (photographs of Silverstone and Spa in the wet). The road's shader and the reflections' (js/r3-post.js) take the same
+  // field, so what is dark is what shines. (needs wxN, wxH)
+  const WX_FIELD = 'float wxField(vec2 w, float d, float dl){ float al = (w.x * 0.73 + w.y * 0.31) * 0.13, u = d + 1.6 * (wxN(w * 0.045) - 0.5) + 0.9 * (wxN(w * 0.17 + 7.0) - 0.5);'
+    + ' float ps = u / 3.6 + 0.35, pf = fract(ps), lv = mix(wxH(vec2(floor(ps), 3.0)), wxH(vec2(floor(ps) + 1.0, 3.0)), smoothstep(0.9, 1.0, pf)), jn = 1.0 - smoothstep(0.02, 0.08, abs(pf - 0.95));'
+    + ' float b = 0.5 * wxN(vec2(u * 0.8, al + 11.0)) + 0.32 * wxN(vec2(u * 2.3, al * 2.1 + 5.0)) + 0.18 * wxN(vec2(u * 5.5, al * 4.7));'
+    + ' float p = 0.45 * wxN(w * 0.23 + 3.0) + 0.33 * wxN(w * 0.61) + 0.22 * wxN(w * 2.1), rt = (abs(dl) - 0.8) / 0.35;'
+    + ' return clamp((0.2 + 1.75 * smoothstep(0.3, 0.7, 0.5 * (b + p))) * (0.75 + 0.5 * lv) + 0.4 * jn * smoothstep(0.35, 0.6, p), 0.1, 2.3) * (1.0 - 0.35 * exp(-rt * rt)); }\n';
   // (wet stone's own light against dry, per step of the F7 wetDark row: the material above and the meter in js/r3-post.js)
   const WET_ALB = 0.36;
   function asphaltWear(m, gain) {
@@ -1199,20 +1210,24 @@
     });
   }
   // Where tarmac ends and grass begins (render3d.js M.verge): a strip along the edge, its uv metres along the lap and
-  // metres out from the drawn edge of the tarmac. At a real circuit the two do not meet in a drawn line: the tarmac runs
-  // on past the paint by a few centimetres here and a hand's width there, its rim broken, and the grass grows in over it
-  // in tufts (photographs of Spa and Silverstone; EA's F1 25 softens it the same way). An uneven meeting, no band of its own.
+  // metres out from the drawn edge of the tarmac. From photographs of Spa: past the white line the same tarmac runs on
+  // bare for 8 to 40 cm, wider and narrower over tens of metres; then the grass begins at once, not in a fade, its edge
+  // ragged by the tuft, a tuft standing out over the tarmac here and there and a thin shade at its foot. The tarmac's
+  // colour is the circuit's own (diffuse: roadEnvK). Behind a kerb there is no strip: the grass grows up to it.
   function vergeWear(m) {
     return ext(m, 'verge', sh => {
       sh.fragmentShader = NOISE + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', [
         '  float vL = vMapUv.x, vD = vMapUv.y, vPx = max(length(fwidth(vMapUv)), 1e-5), vF = 1.0 - smoothstep(0.02, 0.09, vPx);', // (vF: near enough to hold the fine grain)
-        '  float vA = wNoise(vec2(vL * 0.55, 3.0)), vB = wNoise(vec2(vL * 3.1, 11.0)), vC = wNoise(vec2(vL * 13.0, vD * 6.0 + 5.0)), vG = wNoise(vec2(vL * 47.0, vD * 47.0)), vT = wNoise(vec2(vL * 71.0, vD * 9.0 + 2.0));',
-        // how far out the tarmac still shows: a slow wander, bites out of it, and at the rim the tufts lying across (vT)
-        '  float vE = 0.02 + 0.26 * vA * vA + 0.12 * (vB - 0.4) * vA, vX = vD + (vT - 0.5) * 0.14 * vF + (vC - 0.5) * 0.12 + (vG - 0.5) * 0.05 * vF;',
-        '  float vO = 1.0 - smoothstep(vE - 0.03, vE + 0.1 + vPx, vX);',
-        // a little grit on the tarmac's own last centimetres, in patches, nothing by 12 cm in
-        '  float vI = smoothstep(-0.12, 0.0, vD) * 0.55 * smoothstep(0.35, 0.8, vB * 0.6 + vC * 0.4);',
-        '  diffuseColor.rgb = vec3(0.115, 0.108, 0.096) * (0.75 + 0.5 * mix(0.5, vG, vF)); diffuseColor.a = clamp(mix(vI, vO, smoothstep(-0.015, 0.015, vD)), 0.0, 1.0);',
+        '  float vA = wNoise(vec2(vL * 0.06, 3.0)) * 0.6 + wNoise(vec2(vL * 0.31, 17.0)) * 0.4, vB = wNoise(vec2(vL * 1.7, 11.0)), vT = wNoise(vec2(vL * 9.0, 2.0)), vU = wNoise(vec2(vL * 31.0, 5.0)), vG = wNoise(vMapUv * 61.0);',
+        // the grass's edge: the strip's slow width, a hand's wander, then tufts a decimetre and blades a few centimetres wide
+        '  float vE = 0.05 + 0.36 * smoothstep(0.2, 0.8, vA) + 0.09 * (vB - 0.5) + 0.08 * (wNoise(vec2(vL * 4.3, 23.0)) - 0.5) + 0.06 * (vT - 0.5) + (0.05 * (vU - 0.5) + 0.05 * (wNoise(vMapUv * vec2(57.0, 19.0)) - 0.5)) * vF;',
+        '  float vS = vE - vD, vO = smoothstep(-0.006 - vPx * 0.5, 0.006 + vPx * 0.5, vS);',
+        // old tarmac, dustier outward, moss and dirt in its last centimetres; the foot of the grass shades it
+        '  float vK = wNoise(vMapUv * vec2(2.3, 7.0)); diffuseColor.rgb *= (0.8 + 0.34 * mix(0.5, vG, vF)) * (0.9 + 0.16 * vK) * mix(vec3(1.0), vec3(1.0, 0.97, 0.88), smoothstep(0.0, 0.3, vD));',
+        '  diffuseColor.rgb *= mix(vec3(0.62, 0.64, 0.55), vec3(1.0), smoothstep(0.0, 0.02 + 0.06 * vT * vB + vPx, vS));',
+        // on the lane's own last centimetres only a little dust, in patches
+        '  float vI = smoothstep(-0.12, 0.0, vD) * 0.3 * smoothstep(0.4, 0.8, vK * 0.6 + vB * 0.4);',
+        '  diffuseColor.a = vO * mix(vI, 1.0, smoothstep(-0.02, 0.02, vD));',
         '#include <color_fragment>'].join('\n'));
     });
   }
@@ -1443,5 +1458,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);
