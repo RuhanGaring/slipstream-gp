@@ -17,7 +17,7 @@
   const SC_SCHEMA = [
     // the sun's colour (js/render3d.js sunPhys): the solar spectrum through the air at the sun's height
     { group: 'Sun colour', key: 'sunPhys', label: 'Physical colour (share; 0: the photograph)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, sun: true },
-    { group: 'Sun colour', key: 'sunWB', label: 'Camera white balance (K)', type: 'f', min: 4000, max: 7500, step: 50, def: 5500, sun: true },
+    { group: 'Sun colour', key: 'sunWB', label: 'Camera white balance (K)', type: 'f', min: 4000, max: 7500, step: 50, def: 5200, sun: true },
     { group: 'Sun colour', key: 'sunHaze', label: 'Haze (aerosol depth)', type: 'f', min: 0, max: 0.4, step: 0.005, def: 0.03, sun: true },
     { group: 'Sun colour', key: 'sunAlpha', label: 'Haze grain (Angstrom exponent)', type: 'f', min: 0, max: 2.5, step: 0.05, def: 1.3, sun: true },
     { group: 'Sun colour', key: 'sunSat', label: 'Colour strength', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, sun: true },
@@ -182,7 +182,7 @@
     { group: 'Picture: glare and flare', key: 'camSunRatio', label: 'Sun: brightness against the sky', type: 'f', min: 1000, max: 100000, step: 1000, def: 20000, q: 'camSunRatio' },
     { group: 'Picture', key: 'contrast', label: 'Contrast', type: 'f', min: 0.7, max: 1.6, step: 0.01, def: 1.03, post: 'ct' },
     { group: 'Picture', key: 'toe', label: 'Shadow truth (1 the real ratio of shade to sun, 0 the film curve that crushes it)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, post: 'ct' },
-    { group: 'Picture', key: 'lookWarm', label: 'Sunlight warmth (sunlit parts only; shade keeps the sky blue)', type: 'f', min: -1, max: 2, step: 0.01, def: 0.5, post: 'lk' },
+    { group: 'Picture', key: 'lookWarm', label: 'Sunlight warmth (sunlit parts only; shade keeps the sky blue)', type: 'f', min: -1, max: 2, step: 0.01, def: 0, post: 'lk' },
     { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'hazeLv', label: 'Distance haze (x the circuit\'s own)', type: 'f', min: 0, max: 8, step: 0.05, def: 2.6 },
     { group: 'Picture', key: 'hazeOc', label: 'Distance haze: more under cloud (x per full cover)', type: 'f', min: 0, max: 5, step: 0.05, def: 1.6 },
@@ -699,22 +699,15 @@
     if (p !== WP_SCRATCH && o && (o.ffbLock != null) && F1.Wheel && F1.Wheel.FFB && F1.Wheel.FFB.dev && p.rot && p.hw) F1.Wheel.setRange(Math.min(p.rot, p.hw));
   } };
   for (const d of WP_SCHEMA) Object.defineProperty(WP.values, d.key, { enumerable: true, get() { const p = wProf() || WP_SCRATCH, v = p[d.key] != null ? p[d.key] : d.def; return d.bool ? (v ? 1 : 0) : +v; } });
-  // The track's own saturation: a fixed factor per circuit (set from measured frames, nothing is measured
-  // while driving), on the whole picture and on the grass, times the boost a low sun brings. The strengths
-  // say how much of that applies (0: every circuit as 1). Read each frame by js/render3d.js satOf, grassSatOf.
+  // Saturation, one setting for every circuit: the whole picture, and the grass on top. (Each circuit had a
+  // factor of its own, fitted to its frames before the trees, the grass and the light were redone. A circuit cut
+  // to 0.65 lost its reds and blues while its many greens stayed, so the whole picture leaned green, 2026-12-22.)
+  // Read each frame by js/render3d.js satOf, grassSatOf.
   {
-    const G1 = 'Track saturation (picture)', G2 = 'Track saturation (grass)', row = (group, key, label, def, max) => SC_SCHEMA.push({ group, key, label, type: 'f', min: 0, max: max || 2, step: 0.01, def });
-    const PIC = { hakone: 0.67, sierra: 0.77, montaurele: 0.65, varenna: 0.85 }, GR = { hakone: 0.85, varenna: 0.85, sierra: 0.9 }, defs = (F1.Tracks && F1.Tracks.DEFS) || [];
-    row(G1, 'satAll', 'Every track (x)', 2);
-    row(G1, 'satAuto', 'Per-track strength (0 off)', 1);
-    row(G1, 'satTod', 'Low sun boost (0 off)', 1, 5);
-    for (const d of defs) row(G1, 'satP_' + d.id, d.name, PIC[d.id] || 1);
-    row(G1, 'satP_city', 'Generated city circuits', 0.9);
-    row(G1, 'satP_gen', 'Other generated circuits', 1);
-    row(G2, 'satGAll', 'Every track (x)', 1); // (0.85: a sunlit lawn's lime read as a video game)
-    row(G2, 'satGAuto', 'Per-track strength (0 off)', 1);
-    for (const d of defs) row(G2, 'satG_' + d.id, d.name, GR[d.id] || 1);
-    row(G2, 'satG_gen', 'Generated circuits', 1);
+    const row = (group, key, label, def, max) => SC_SCHEMA.push({ group, key, label, type: 'f', min: 0, max: max || 2, step: 0.01, def });
+    row('Saturation', 'satAll', 'Whole picture (x)', 1.67);
+    row('Saturation', 'satTod', 'Night boost (0 off)', 1, 5);
+    row('Saturation', 'satGAll', 'Grass (x)', 0.85);
   }
   // The car bodies' shading (js/r3-car.js bodyTune): for all cars, then each team's own on top
   // (multipliers multiply, the + values add). Everything but the tyres, rims and brake discs.
@@ -783,8 +776,8 @@
       if (o && o.base === baseOf() && o.values) {
         // (a tunnel value still at an earlier default was never touched: it takes the new default; the diff rows'
         // defaults show the 2026 car's own clutch pack since 2026-12-13, 8 per cent and 45 Nm; the shade's sky colour 2 and its
-        // strength 3 since 2026-12-18)
-        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1 }, sc = Object.assign({}, o.scene);
+        // strength 3 since 2026-12-18; one saturation for every circuit and neutral sunlight since 2026-12-22)
+        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1, satAll: 2, satGAll: 1, lookWarm: 0.5, sunWB: 5500 }, sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
         T().set(o.values); SC.set(sc);
       }
@@ -798,9 +791,10 @@
   const UIKEY = 'slip_tyretune_ui';
   const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['ffb', 'Force feedback'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass'], ['tracks', 'Tracks']];
+  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['ffb', 'Force feedback'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass']];
+  if (!TABS.some(([id]) => id === ui.tab)) ui.tab = 'cars'; // (a tab kept from before that is gone now)
   const tabOf = (A, d) => (A === WP || /^FFB/.test(d.group) ? 'ffb' : A !== SC ? 'tyres' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
-    : /^Track sat/.test(d.group) ? 'tracks' : /^(Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
+    : /^(Saturation|Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   const CSS = `
   #tytune { --bg: rgba(13,15,19,0.96); --bg2: #161a21; --line: #262c35; --tx: #e6e8eb; --mut: #8a939e; --acc: #3d8bff; --chg: #f0b429;

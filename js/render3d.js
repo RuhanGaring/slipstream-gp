@@ -1748,7 +1748,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const SUN_TAB = { key: '', rgb: null }, SUN_E0 = -2, SUN_DE = 0.5, SUN_N = 185;
   // the physical sun colour at elevation e (degrees), luminance 1, in linear sRGB
   function sunPhys(e, out) {
-    const WARM = [0.10, 0.012, -0.16], gs = Math.max(0.2, satOf(state.tr)), lw = SV('lookWarm', 0.5) * SAT0 / gs, beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5500), sat = SV('sunSat', 1), ad = U.clamp(SV('sunAdapt', 0.25), 0, 1), key = lw + '|' + gs.toFixed(3) + '|' + beta + '|' + alpha + '|' + wb + '|' + sat + '|' + ad;
+    const WARM = [0.10, 0.012, -0.16], gs = Math.max(0.2, satOf()), lw = SV('lookWarm', 0) * SAT0 / gs, beta = SV('sunHaze', 0.03), alpha = SV('sunAlpha', 1.3), wb = SV('sunWB', 5200), sat = SV('sunSat', 1), ad = U.clamp(SV('sunAdapt', 0.25), 0, 1), key = lw + '|' + gs.toFixed(3) + '|' + beta + '|' + alpha + '|' + wb + '|' + sat + '|' + ad;
     if (SUN_TAB.key !== key) {
       const w = specRGB(l => planck(l, wb)), T = new Float32Array(SUN_N * 3);
       for (let k = 0; k < SUN_N; k++) {
@@ -2918,7 +2918,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
-      const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uGSatTrk.value = grassSatOf(tr);
+      const city = !!(tr.gen2 && tr.gen2.style === 'city'); S3.uRoadShadeK.value = city ? 0.3 : 1; S3.uRubK.value = city ? 0.3 : 1; S3.uGSatTrk.value = grassSatOf();
       // (cast ridges on a circuit's kerbs; a town's kerbs are flat painted aprons and dressed stone)
       S3.uKerbBlk.value = city ? 1.5 : kerbPal(tr).blk; S3.uKerbRidge.value = city || tr.def.style === 'street' || tr.def.style2 === 'city' ? 0 : 1; }
     state.envMats = null; state.tunK = 0; state.tunApplied = 0; state.tunLoc = null; state.carLampE = 0; state.carRoofE = 0;
@@ -12479,7 +12479,7 @@ void main() {
   const tunDim = () => Math.min(1, (1 + tunOpen()) / Math.max(1, state.todExp || 1));
   // per-circuit trims: the picture's saturation (post grade) and the grass's own (lawnTune), where
   // measured frames ran hot; ids not listed keep 1
-  // (the numbers are in the F7 panel, js/r3-tyretune.js, "Track saturation", read live)
+  // (the numbers are in the F7 panel, js/r3-tyretune.js, "Saturation", read live)
   const SV = (k, d) => { const s = F1.TyreTune && F1.TyreTune.sc; return s && s[k] != null ? s[k] : d; };
   // Sky-coloured shade light. What lights a surface in shadow is the sky, so the shade takes the sky's
   // colour: blue under a clear noon sky, warm and violet at dusk, grey under cloud. The sky's colour is
@@ -12558,18 +12558,9 @@ void main() {
       const m = Math.min(1, dn > 1e-6 ? (1 - lo) / dn : 1, up > 1e-6 ? (hi - 1) / up : 1);
       if (m < 1) T.setRGB(1 + (T.r - 1) * m, 1 + (T.g - 1) * m, 1 + (T.b - 1) * m).multiplyScalar(1 / Math.max(1e-6, lumC(T))); }
   }
-  // (2026-12-18, alive judges R3: the generated mountain circuit's fields read chrome yellow, the park's grass lime.
-  // A generated circuit borrows a premade's look, its sky, light and grass, but not the saturation measured on that
-  // look's frames: Sierra's trims calm its dry yellow fields to 0.77 and 0.9, Varenna's and Hakone's their greens,
-  // and a generated circuit on those looks ran at 1. It takes its look's trims now, times its own; not a street
-  // circuit's (satP_city), not under G.__aliveOff)
-  const lookTrim = (tr, pre) => (tr && tr.gen2 && !(tr.gen2.city) && !G.__aliveOff && !tr.def.real ? SV(pre + Tracks.lookOf(tr), 1) : 1);
-  const satOf = tr => {
-    const p = tr ? SV('satP_' + tr.id, SV(tr.gen2 && tr.gen2.city ? 'satP_city' : 'satP_gen', 1) * lookTrim(tr, 'satP_')) : 1;
-    return Math.max(0, SV('satAll', 1) * (1 + (p - 1) * SV('satAuto', 1)) * (1 + ((state.todSat || 1) - 1) * SV('satTod', 1)));
-  };
-  // (lawns at 0.85 of their photo's colour by default: the lime of a sunlit lawn read as a video game)
-  const grassSatOf = tr => Math.max(0, SV('satGAll', 0.85) * (1 + ((tr ? SV('satG_' + tr.id, SV('satG_gen', 1) * lookTrim(tr, 'satG_')) : 1) - 1) * SV('satGAuto', 1)));
+  // the picture's saturation and the grass's: the same on every circuit (F7, Saturation)
+  const satOf = () => Math.max(0, SV('satAll', 1.67) * (1 + ((state.todSat || 1) - 1) * SV('satTod', 1)));
+  const grassSatOf = () => Math.max(0, SV('satGAll', 0.85));
   function tunnelLight(dt) {
     const tr = state.tr, T = F1.R3Tunnel.of(tr);
     let want = 0;
@@ -12687,7 +12678,7 @@ void main() {
     // (the sky's saturation, F7 Picture lookSky, was matched to EA's F1 25 with every track's saturation at 1.6; the
     // circuit's grade multiplies the sky too, so it is divided back out here: raising satAll (the owner's 2, 2026-12-21)
     // turned a clear sky away from the sun to (b-r)/b 0.53 where F1 25 shows 0.22 to 0.37)
-    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) { u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 2)); P.setWarmK(SAT0 / Math.max(0.2, satOf(state.tr))); } } // (setWarmK: the sun's warmth the same in the finished picture whatever the circuit's saturation, as the sun's colour, sunPhys)
+    { const P = F1.R3Post, u = P && P._comp && P._comp() && P._comp().uniforms.uLook; if (u) { u.value.z = SV('lookSky', 1) * 1.6 / Math.max(0.1, SV('satAll', 1.67)); P.setWarmK(SAT0 / Math.max(0.2, satOf())); } } // (setWarmK: the sun's warmth the same in the finished picture whatever the circuit's saturation, as the sun's colour, sunPhys)
     sortFrame++;
     const dt = o.dt || 0.016;
     clock += dt;
@@ -12806,7 +12797,7 @@ void main() {
     treeLod();
     if (F1.R3EzTree) F1.R3EzTree.ringUpdate(state.root, camera, clock, state.root ? state.root.userData.ezDens || 1 : 1);
     const tunK = tunnelLight(dt), tunE = tunDim() < 1 ? 0 : tunK; // (tunE: how far the camera has opened for the tunnel)
-    if (F1.R3S && F1.R3S.U.uGSatTrk) F1.R3S.U.uGSatTrk.value = grassSatOf(state.tr);
+    if (F1.R3S && F1.R3S.U.uGSatTrk) F1.R3S.U.uGSatTrk.value = grassSatOf();
     const exposure = state.lastExp = (state.exposure || 1) * Math.pow(2, GFX.ev || 0) * (state.wxExp || 1) * Math.pow(state.todExp || 1, 1 - tunE) * (camMode === 'cockpit' ? 1 + 0.23 * (state.nightK || 0) : 1) * (1 + tunOpen() * tunE);
     // What is not lit by the scene follows the light table too, in every light. Lamps, screens and lit signs (and the light
     // the tree photos let through) are shown at one brightness whatever the camera is set to: uSelfK, uDispK. Smoke and
@@ -12869,7 +12860,7 @@ void main() {
       // as a toy town)
       // (saturation per circuit, from measured frames: most sit at a mean of 0.11 to 0.16; Hakone 0.26,
       // Sierra 0.23 and Mont-Aurele 0.22 read as a postcard, so they come down to about 0.175)
-      if (!G.__grade) _grade[1] = satOf(state.tr) * 1.05;
+      if (!G.__grade) _grade[1] = satOf() * 1.05;
       V0.grade = G.__grade || _grade; // (G.__grade: a debug override, for tuning sweeps in one load) // (a softer S-curve and black point: F1 25's picture is gentle, shadows open)
       V0.wheels = GFX.wheelBlur === false ? null : wheelsOf(o.cars || [], !(o.dt > 0));
       V0.lensRain = LENS_RAIN.has(mode) ? (state.rainS || 0) * (1 - (state.carRoofE || 0)) : 0;
@@ -12880,7 +12871,7 @@ void main() {
       // (post off: the same grade as with it, applied by each material as it draws, js/r3-post.js gradeFrame)
       renderer.toneMapping = THREE.CustomToneMapping;
       renderer.toneMappingExposure = exposure * F1.R3Post.gradeAe();
-      if (!G.__grade) _grade[1] = satOf(state.tr) * 1.05;
+      if (!G.__grade) _grade[1] = satOf() * 1.05;
       F1.R3Post.gradeFrame(renderer, G.__grade || _grade);
       const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
       sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
