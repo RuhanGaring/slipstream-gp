@@ -819,13 +819,22 @@
   const compMat = mk([
     'varying vec2 vUv;', DEPTH,
     'uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tBloom; uniform sampler2D tShaft; uniform sampler2D tSun; uniform sampler2D tFx; uniform float uFxOn;',
+    // The haze between the eye and a point, as js/r3-shaders.js FOG_FRAG laid it over the scene: its light comes from the air
+    // in front of a shadow, so no shade below takes any of it away. Multiplied over the whole pixel, the shadow under a
+    // distant car in rain stayed black while its tyres had already gone grey.
+    'uniform mat4 uInvView;', F1.R3S.FOG_GOLD, 'uniform vec3 uFogCol; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uFogSun; uniform float uFogDensity; uniform float uFogFalloff;',
+    'vec3 hazeAt(vec2 uv) {',
+    '  vec3 r = (uInvView * vec4(viewPos(uv), 0.0)).xyz; float d = length(r), fk = uFogFalloff * r.y;',
+    '  float a = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * uInvView[3].y) * d * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0));',
+    '  r /= max(d, 1e-3); float g = max(dot(r, uSunDir), 0.0); g *= g; g *= g * g;',
+    '  return (r3Haze(uFogCol, r, uSunDir) + uSunCol * g * uFogSun) * clamp(a, 0.0, 1.0);',
+    '}',
     // The shade under and around the cars (the sky their bodies and tyres hide from the road,
     // js/r3-shadow.js r3CarSky). It is exact and free of noise, so it is evaluated here for every
     // pixel at full size. It used to ride in the half-size AO target, where the blur and the
     // upsample mixed the tyre's own unshaded value into the road where the tyre stands: a pale
     // gap between each tyre and its contact shadow, and a softer, smeared shade under the floor.
     F1.R3Shadow ? F1.R3Shadow.OCC_PARS : 'uniform int uOccN; float r3CarSky(vec3 p, vec3 n) { return 1.0; }',
-    'uniform mat4 uInvView;',
     F1.R3CarShade ? F1.R3CarShade.GLSL : 'float r3CarShade(vec3 p, vec3 n) { return 1.0; }',
     'uniform float uShadeOn; uniform float uShadeAmt; uniform float uShadeFloor; uniform float uShadeK;',
     // (the traced or baked shade of js/r3-carshade.js; the boxes of js/r3-shadow.js where there is none)
@@ -1083,7 +1092,7 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float cs = carSky(uvL, uSrcTexel), fsh = 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); c *= dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs);', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
+    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float cs = carSky(uvL, uSrcTexel), fsh = 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); float occ = dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs); c = c * occ + (occ < 0.995 ? min(c, hazeAt(uvL)) * (1.0 - occ) : vec3(0.0));', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
     // (within a hand's width of a tyre's contact, cs under 0.2, the sun's own light goes too: the wedge there is closed)
     // (uLook.x: the sun's warmth, on the direct sun's share of each pixel's light only, never the sky's.
     // EA's F1 25 at Albert Park: sunlit asphalt b* +8, the car's shadow on it b* -6 to -9. A white balance
@@ -1152,6 +1161,7 @@
     ...(F1.R3Shadow ? { uOccCar: F1.R3Shadow.U.uOccCar, uOccN: F1.R3Shadow.U.uOccN, uOccSt: F1.R3Shadow.U.uOccSt, uOccBC: F1.R3Shadow.U.uOccBC, uOccBR: F1.R3Shadow.U.uOccBR } : {}),
     ...(F1.R3CarShade ? F1.R3CarShade.U : { uShadeOn: { value: 0 } }),
     uShadeAmt: { value: 0.7 }, uShadeFloor: { value: 0.03 }, uShadeK: { value: 1 },
+    ...Object.fromEntries(['uFogCol', 'uFogGold', 'uFogSun', 'uFogDensity', 'uFogFalloff', 'uSunDir', 'uSunCol'].map(k => [k, F1.R3S.U[k]])), // (shared: the scene's own haze)
     uWxWB: { value: new THREE.Vector3(1, 1, 1) }, tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uToe: { value: 1 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
     uLfA: { value: new THREE.Vector4() }, uLfS: { value: new THREE.Vector4() }, uTca: { value: new THREE.Vector4(1, 0, 1, 0) }, uVig: { value: new THREE.Vector4() }, tHal: { value: null }, uHalT: { value: new THREE.Vector3() },
     tSunV: { value: null }, uSunUV: { value: new THREE.Vector2() }, uSunOn: { value: 0 }, uSunC: { value: new THREE.Color(1, 1, 1) },
