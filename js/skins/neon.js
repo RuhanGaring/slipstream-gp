@@ -1314,7 +1314,7 @@
         <div class="hs l"><i></i></div><div class="hs r"><i></i></div>`;
       const s = x => q(box, x), t = {};
       for (const x of qa(box, '[data-k]')) t[x.dataset.k] = x;
-      N.e = { box, t, tower: s('.ht'), head: s('.ht-h'), list: s('.ht-r'), card: s('.hc'), sec: qa(box, '.hc-s i'), lights: s('.hm-l'), lamp: qa(box, '.hm-l i'), bigBox: s('.hm-b'), msgs: s('.hm-m'), line: s('.hv'), dots: s('.hv2'), dash: s('.hd'), cv: s('.hd canvas'), tyres: s('.hy'), parts: qa(box, '.hy-v [data-p]'), wheel: qa(box, '.hy-c > div').map(e => ({ e, v: q(e, 'b'), u: q(e, 'u'), k: '' })), pit: s('.hp'), row: s('.hp-t'), ms: s('.hu'), msZ: s('.hu-z'), msR: s('.hu-r'), msO: s('.hu-o'), sl: s('.hs.l'), sr: s('.hs.r'), hints: s('.hk') };
+      N.e = { box, t, tower: s('.ht'), head: s('.ht-h'), list: s('.ht-r'), card: s('.hc'), sec: qa(box, '.hc-s i'), lights: s('.hm-l'), lamp: qa(box, '.hm-l i'), bigBox: s('.hm-b'), msgs: s('.hm-m'), line: s('.hv'), dots: s('.hv2'), dash: s('.hd'), cv: s('.hd canvas'), tyres: s('.hy'), soc: s('.hd-e'), parts: qa(box, '.hy-v [data-p]'), wheel: qa(box, '.hy-c > div').map(e => ({ e, v: q(e, 'b'), u: q(e, 'u'), k: '' })), pit: s('.hp'), row: s('.hp-t'), ms: s('.hu'), msZ: s('.hu-z'), msR: s('.hu-r'), msO: s('.hu-o'), sl: s('.hs.l'), sr: s('.hs.r'), hints: s('.hk') };
       N.key = ''; N.rows = []; HUD.fit();
       G.addEventListener('resize', HUD.fit);
     },
@@ -1357,7 +1357,7 @@
         const f = m.flag, F = { yellow: `Yellow flag<span>${f.dist} m</span>`, blue: 'Blue flag<span>Let the leader by</span>', sc: 'Safety car<span>Hold position</span>' };
         html(t.flag, F[f.kind] || ''); cls(t.flag, 'hm-f ' + f.kind); cls(e.head, 'ht-h ' + f.kind);
         // energy
-        const soc = m.soc == null ? '' : Math.round(m.soc * 100) + '%'; text(t.soc, soc);
+        const soc = m.soc == null ? '' : Math.round(m.soc * 100) + '%'; text(t.soc, soc); on(e.soc, 'none', !soc);
         text(t.mode, m.soc == null ? '' : m.harvLimit ? 'Charge limit' : m.deploying ? 'Boost' : m.harvesting ? 'Charging' : ['Battery', 'Hotlap', 'Charge'][m.ersMode] || 'Battery');
         text(t.xm, m.xmode ? 'X-mode' : 'rpm'); on(t.xm, 'on', m.xmode);
         text(t.ot, m.overtake === 'on' ? 'Overtake on' : m.overtake ? 'Overtake ready' : ''); cls(t.ot, m.overtake);
@@ -1369,7 +1369,7 @@
           text(t.fuel, m.fuel.toFixed(1) + ' kg fuel'); for (const x of e.parts) { const v = m.damage.parts[x.dataset.p] || 0; const c = v > 0.6 ? 'd2' : v > 0.1 ? 'd1' : ''; if (x._c !== c) { x._c = c; x.setAttribute('class', c); } }
           y.wheels.forEach((w, k) => { const o = e.wheel[k], key = w.off ? 'off' : w.puncture ? 'puncture' : Math.round((1 - w.wear) * 100) + '|' + w.state; if (o.k === key) return; o.k = key; const left = Math.max(0, Math.round((1 - w.wear) * 100)); o.v.textContent = w.off ? 'Lost' : w.puncture ? 'Flat' : left; o.u.style.transform = `scaleY(${w.off || w.puncture ? 0 : left / 100})`; o.e.className = `w${k} ` + (w.off || w.puncture ? 'gone' : 't' + w.state + (left < 35 ? ' worn' : '')); });
           html(t.dmg, m.damage.any ? m.damage.list.slice(0, 2).map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any);
-          html(t.open, m.pitOpen ? `Pit window open<span>Fit ${(TNAME[m.pitTyre] || '').toLowerCase()}</span>` : ''); on(t.open, 'on', m.pitOpen);
+          on(e.tyres, 'both', m.damage.any && m.pitOpen); html(t.open, m.pitOpen ? `Pit window open<span>Fit ${(TNAME[m.pitTyre] || '').toLowerCase()}</span>` : ''); on(t.open, 'on', m.pitOpen);
         } else { html(t.dmg, m.damage.any ? m.damage.list.map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any); }
       }
       if (m.tower.fresh) {
@@ -1439,9 +1439,12 @@
   }
 
   // ================= the skin =================
+  let bodyEye = null; const small = () => doc.documentElement.classList.toggle('nx-small', compact());
   SK.register({
     id: 'neon', name: 'Neon', hud: typeof HUD === 'undefined' ? undefined : HUD, bg, icons: {},
     screens: { '*': every, title: titleScreen, welcome: welcomeScreen, mode: modeScreen, offers: offersScreen, gen: genScreen, genSaved: genSavedScreen, profile: profileScreen, loading: loadScreen, pause: pauseScreen, ttend: ttendScreen, results: resultsScreen, quali: qualiScreen, standings: standingsScreen, main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen, setup: setupScreen, carsetup: carSetupScreen, settings: settingsScreen, gfxadv: advScreen, keys: keysScreen, controls: controlsScreen, wheel: wheelScreen, wheelmap: wheelMapScreen, wheelcal: wheelCalScreen },
+    mount() { small(); bodyEye = new MutationObserver(small); bodyEye.observe(doc.body, { attributes: true, attributeFilter: ['class'] }); },
+    unmount() { if (bodyEye) bodyEye.disconnect(); bodyEye = null; doc.documentElement.classList.remove('nx-small'); },
     showroom: live,
     parts: { header, teamcard: teamCard, opt: optPart, raceinfo: raceInfo },
     draw: { trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: C.go, num: '#c9c3d8', font: "600 13px Saira" } },

@@ -16,7 +16,8 @@
   --shape: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
   font-size: calc(16 * max(.8px, min(100vw / 1920, 100vh / 1080)));
 }
-:root:has(body.compact) { font-size: 16px; --side: max(16px, env(safe-area-inset-left, 0px)); --cut: 14px; }
+/* (a class of the skin's own on <html>, 9-register.js: a :has() here is looked at again after each text the HUD writes) */
+:root.nx-small { font-size: 16px; --side: max(16px, env(safe-area-inset-left, 0px)); --cut: 14px; }
 body { font-size: 1.25rem; font-stretch: 100%; font-weight: 450; line-height: 1.4; }
 b { font-weight: 650; }
 .ic { stroke-width: 1.75; stroke-miterlimit: 8; }
@@ -123,7 +124,7 @@ b { font-weight: 650; }
 .bd-h b { text-transform: none; }
 .bd-sea { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 3rem; align-items: start; }
 .bd-cal ol { grid-template-columns: 1fr 1fr; gap: 0 2rem; }
-.bd-cal li { height: 3.25rem; font-size: 1.25rem; gap: 1rem; border-bottom: 1px solid var(--line); color: var(--ink-2); } .bd-cal li b { font-weight: 500; font-stretch: 88%; }
+.bd-cal li { height: 3.25rem; font-size: 1.25rem; gap: 1rem; border-bottom: 1px solid var(--line); color: var(--ink-2); } .bd-cal li b { font-weight: 500; font-stretch: 80%; }
 .bd-cal li > i { display: none; }
 .bd-cal li.done { color: var(--ink-3); } .bd-cal li.done .flg { opacity: .5; }
 .bd-cal li.now { background: #fff; color: var(--ground); padding: 0 .75rem; border-color: #fff; } .bd-cal li.now b { font-weight: 650; }
@@ -228,7 +229,7 @@ body:not(.compact) .opt.info .on { display: flex; justify-content: space-between
 .say.gen .stats { display: flex; flex-wrap: wrap; gap: 1.25rem 2.5rem; margin-top: 1.75rem; padding: 0; background: none; } .say.gen .stats > div { display: block; padding: 0; background: none; } .say.gen .stats b { display: block; font-size: 2.25rem; font-weight: 650; line-height: 1.1; white-space: nowrap; } .say.gen .stats span { font-size: 1.0625rem; color: var(--ink-2); text-transform: lowercase; display: block; } .say.gen .stats span::first-letter { text-transform: uppercase; } .say.gen .gx-note { font-size: 1.25rem; color: var(--ink-2); }
 .gen-ai { position: relative; margin-top: 2rem; width: 26rem; max-width: none; padding: 0 0 .75rem; font-size: 1.125rem; font-weight: 550; background: none; color: #fff; } .gen-ai span { display: block; } .gen-ai i { position: absolute; left: 0; right: 0; bottom: 0; top: auto; height: .25rem; width: auto; background: rgba(255, 255, 255, .2); border-radius: 0; animation: none; } .gen-ai i::after { content: ''; position: absolute; inset: 0; background: #fff; transform-origin: left; transform: scaleX(var(--p, 0)); } .gen-ai.done i::after { transform: none; background: var(--go); } .gen-ai.failed { color: var(--warn); }
 .say.gen .stats small { font-size: .5em; font-weight: 550; margin-left: .25em; } .has-rows .say.gen .stats { gap: .5rem 2rem; margin-top: .75rem; } .has-rows .say.gen .stats b { font-size: 1.375rem; } .has-rows .gen-ai { position: fixed; right: var(--side); bottom: calc(var(--strip) + .5rem); margin: 0; } .has-rows .say.gen .country { margin-top: .5rem; } .has-rows .gt { margin-bottom: 1rem; }
-.gx-rows { margin-top: 1rem; border-top: 2px solid #fff; max-height: calc(100vh - 21.5rem - var(--strip)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .5) transparent; } .gx-rows .opt { height: 2.75rem; grid-template-columns: minmax(0, 1fr) 17rem minmax(2.75rem, auto); gap: .5rem; } .lk { background: none; color: var(--ink-3); } .opt.f .lk { color: inherit; } .lk .ic { width: 1.375rem; height: 1.375rem; grid-area: 1 / 1; } .lk .ic + .ic, .lk:is(.on, .sel, [aria-pressed=true]) .ic:first-child { visibility: hidden; } .lk:is(.on, .sel, [aria-pressed=true]) { color: #fff; } .lk:is(.on, .sel, [aria-pressed=true]) .ic + .ic { visibility: visible; } .has-rows .gx-go { position: sticky; right: 0; z-index: 1; } :root:not(:has(body.compact)) .has-rows .say.gen { width: 41rem; } .gx-rows .opt > div:nth-child(2) { position: relative; align-self: stretch; } .gx-rows .opt > :nth-child(3) { display: grid; place-items: center; align-self: stretch; } .gx-rows .opt:not(:has(> :nth-child(3))) { grid-template-columns: minmax(0, 1fr) 17rem; }
+.gx-rows { margin-top: 1rem; border-top: 2px solid #fff; max-height: calc(100vh - 21.5rem - var(--strip)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .5) transparent; } .gx-rows .opt { height: 2.75rem; grid-template-columns: minmax(0, 1fr) 17rem minmax(2.75rem, auto); gap: .5rem; } .lk { background: none; color: var(--ink-3); } .opt.f .lk { color: inherit; } .lk .ic { width: 1.375rem; height: 1.375rem; grid-area: 1 / 1; } .lk .ic + .ic, .lk:is(.on, .sel, [aria-pressed=true]) .ic:first-child { visibility: hidden; } .lk:is(.on, .sel, [aria-pressed=true]) { color: #fff; } .lk:is(.on, .sel, [aria-pressed=true]) .ic + .ic { visibility: visible; } .has-rows .gx-go { position: sticky; right: 0; z-index: 1; } body:not(.compact) .has-rows .say.gen { width: 41rem; } .gx-rows .opt > div:nth-child(2) { position: relative; align-self: stretch; } .gx-rows .opt > :nth-child(3) { display: grid; place-items: center; align-self: stretch; } .gx-rows .opt:not(:has(> :nth-child(3))) { grid-template-columns: minmax(0, 1fr) 17rem; }
 .gx-rows .btn { display: inline-flex; height: 2.75rem; margin: .75rem .5rem 0 0; padding: 0 1rem; background: rgba(255, 255, 255, .1); font-size: 1.125rem; font-weight: 600; } .gx-rows .btn.f { background: #fff; color: var(--ground); outline: 0; }
 .gx-style.sel { outline: 0; box-shadow: none; } .gx-seed :is(.ar-l, .ar-r)::after { content: none; } #scr-gen .nt .sub { white-space: normal; line-height: 1.2; } #scr-gen .gx-go .sub { text-transform: lowercase; overflow: visible; } #scr-gen .gx-go .sub::first-letter { text-transform: uppercase; }
 .gx-seed { display: block; width: 17rem; height: var(--tile); background: none; padding: 0; } .gx-seed .tf { flex-direction: row; align-items: stretch; padding: 0; } .gx-seed label { flex: 1; min-width: 0; display: flex; flex-direction: column-reverse; justify-content: space-between; padding: 1rem 0; font-size: 1.25rem; font-weight: 600; } .gx-seed input { width: 100%; background: none; border: 0; padding: 0; color: inherit; font: 700 2.75rem/1.2 var(--font); font-stretch: 92%; outline-offset: 0; } .gx-seed :is(.ar-l, .ar-r) { width: 2.75rem; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; flex: none; } .gx-seed :is(.ar-l, .ar-r) .ic { width: 1.5rem; height: 1.5rem; } .gx-seed :is(.ar-l, .ar-r):hover { color: #fff; } .gx-seed.f :is(.ar-l, .ar-r) { color: var(--ground); }
@@ -268,6 +269,8 @@ body:not(.compact) .fin .strip { right: 56vw; padding-right: 0; } body:not(.comp
 .ld-learn { margin-top: 1rem; font-size: 1.125rem; color: var(--ink-2); } .ld-learn:empty { display: none; }
 .ld-foot { position: absolute; left: var(--side); right: var(--side); bottom: 3.5rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 1.25rem 4rem; } .ld-tip { max-width: 56rem; font-size: 1.375rem; line-height: 1.45; } .ld-prog { display: contents; } .ld-state { grid-column: 2; grid-row: 1; font-size: 1.375rem; font-weight: 650; text-transform: lowercase; white-space: nowrap; } .ld-state::first-letter { text-transform: uppercase; } .ld-bar { display: none; }
 .ready .ld-state { background: #fff; color: var(--ground); padding: .75rem 2.5rem .75rem 1.25rem; --cut: 1rem; clip-path: var(--shape); }
+/* (the trophies pass behind the way back) */
+body:not(.compact) .strip.pfs { clip-path: inset(-2rem 0 0 var(--side)); } body:not(.compact) .pfs .nt.back { position: sticky; left: 0; z-index: 2; }
 
 /* ================= in the race =================
    Everything stands on its own black, so it reads over snow and at night alike. 1em is 16 px at 1080 lines. */
@@ -319,7 +322,7 @@ body:not(.compact) .fin .strip { right: 56vw; padding-right: 0; } body:not(.comp
 .hd-s { right: 23em; top: 4.6em; text-align: right; } .hd-s b { display: block; font-size: 4.125em; line-height: .95; } .hd-r { left: 23em; top: 4.6em; } .hd-r b { display: block; font-size: 2.375em; line-height: 1.65; }
 .hd-s span, .hd-r span { display: inline-block; font-size: 1.1875em; font-weight: 500; color: var(--ink-2); } .hd-r span.on { background: #fff; color: var(--ground); font-weight: 650; padding: .2em .6em .1em; }
 .hd-e { left: 1.5em; right: 1.5em; top: 2.55em; display: flex; justify-content: space-between; line-height: 1; } .hd-e > * { font-size: 1.1875em; } .hd-e span { font-weight: 500; color: var(--ink-2); }
-.hd-e:has(b:empty) { display: none; }
+.hd-e.none { display: none; }
 .hd.shift .hd-g b { color: var(--go); } .hd.blink .hd-g { background: var(--go); } .hd.blink .hd-g b { color: var(--ground); }
 .hd-o { left: 50%; bottom: 13.5em; width: 35em; margin-left: -17.5em; display: flex; gap: .25em; } .hd-o b { font-size: 1.375em; padding: .45em .9em .35em; background: var(--ground); --cut: .5em; clip-path: var(--shape); } .hd-o b:empty { display: none; }
 .hd-o .ready { background: var(--go); color: var(--ground); } .hd-o .on { background: #fff; color: var(--ground); } .hd-o .box { background: var(--you); }
@@ -360,6 +363,12 @@ body:not(.compact) .fin .strip { right: 56vw; padding-right: 0; } body:not(.comp
 #hint b { font-weight: 700; }
 #fb { top: 2rem; padding: 1.25rem 1.75rem; gap: .75rem; background: var(--ground); --cut: 1.25rem; clip-path: var(--shape); flex-direction: row; flex-wrap: wrap; width: 34rem; justify-content: space-between; align-items: baseline; }
 #fb > span { font-size: 2rem; font-weight: 700; font-stretch: 115%; line-height: 1; } #fb > b { font-size: 2rem; font-weight: 700; line-height: 1; } #fb .fb-bar { width: 100%; height: .75rem; background: rgba(255, 255, 255, .2); } #fb .fb-bar i { background: #fff; } #fb small { font-size: 1.0625rem; color: var(--ink-2); }
+
+/* what changes with every frame is laid out by itself: boxes of a fixed size, so that a new figure moves nothing around it */
+.hd { contain: size layout style; } .ht, .hz, .hy { contain: layout style; }
+/* (not the rows of the order and the gear: they change seldom, and a row by itself leaves a hair's line at its joint) */
+.hd-s b, .hd-r b, .hc-t b, .hc-d { contain: size layout style; }
+.hd-s b { width: 2.2em; height: .95em; } .hd-r b { width: 3.8em; height: 1.65em; } .hc-t b { height: 1.1em; } .hc-d { height: 1.5em; }
 
 /* ================= a phone =================
    The same three things as on the desk: the picture, what is chosen, the strip. Upright the circuit has the top of the
@@ -480,7 +489,7 @@ body.compact .opt .pips:not(.bar) i { height: 2px; margin: 0; } body.compact .op
 .touch.pitting .hm-m { display: none; } .touch .hu { bottom: 8.5em; width: 13em; margin-left: -6.5em; }
 .touch.tt .hc-p { padding-top: .25em; } .touch.tt .hc-p b { font-size: 1.625em; line-height: .95; }
 /* (with damage and an open pit window the two share a row, so that they stay above the pedals) */
-@media (orientation: landscape) { .touch .hy:has(.hy-d.on):has(.hy-p.on) { display: grid; grid-template-columns: 1fr auto; } .touch .hy-c { grid-column: 1 / -1; } .touch .hy:has(.hy-p.on) .hy-d div + div { display: none; } .touch .hy-d.on ~ .hy-p.on { font-size: 0; padding: .325rem .6rem .25rem; } .touch .hy-d.on ~ .hy-p.on span { font-size: .8125rem; } }
+@media (orientation: landscape) { .touch .hy.both { display: grid; grid-template-columns: 1fr auto; } .touch .hy-c { grid-column: 1 / -1; } .touch .hy.both .hy-d div + div { display: none; } .touch .hy-d.on ~ .hy-p.on { font-size: 0; padding: .325rem .6rem .25rem; } .touch .hy-d.on ~ .hy-p.on span { font-size: .8125rem; } }
 @media (orientation: portrait) {
   .touch .hd, .touch .hd-o { right: auto; left: var(--sl); } .touch .hv { right: auto; left: var(--sl); bottom: calc(var(--sb) + 7.375em); }
   .touch .ht { top: calc(4em + env(safe-area-inset-top, 0px)); width: 10em; } .touch .hz { width: 12em; } .touch .hm { top: calc(17.5em + env(safe-area-inset-top, 0px)); } .touch .hp { top: calc(17.5em + env(safe-area-inset-top, 0px)); }
@@ -540,7 +549,7 @@ html[data-ui=neon] #boot .bp { left: 6rem; right: 6rem; bottom: 4.25rem; } html[
   body:not(.compact) #scr-title .stage { top: 9rem; } body:not(.compact) #scr-title .brand .nx-mark { width: 38rem; } html[data-ui=neon] body:not(.compact) #boot .bm { left: 5rem; top: 9rem; width: 38rem; } html[data-ui=neon] body:not(.compact) #boot .bp { left: 5rem; right: 5rem; }
   body:not(.compact) .ld-blurb { font-size: 1.25rem; -webkit-line-clamp: 3; } body:not(.compact) .ld-stats { margin-top: 1.25rem; gap: .75rem 2rem; } body:not(.compact) .ld-driver { margin-top: 1.25rem; } body:not(.compact) .ld-driver .tmk { width: 3rem; height: 3rem; }
   body:not(.compact) .mtrs { margin-top: 1rem; } body:not(.compact) .drv { margin-top: 1.25rem; } body:not(.compact) .tm-of { margin-top: 1.5rem; } body:not(.compact) .pod3 { margin-top: .875rem; } body:not(.compact) .fin .say { top: 6.5rem; } body:not(.compact) .pod3 li { height: 2.125rem; font-size: 1.25rem; } body:not(.compact) .fin .say :is(.pb, .won, .tip) { margin-top: .875rem; }
-  :root:not(:has(body.compact)) .has-rows .say.gen { width: 36.5rem; } body:not(.compact) .gx-rows .opt { height: 2.5rem; grid-template-columns: minmax(0, 1fr) 14.5rem minmax(2.5rem, auto); } body:not(.compact) .has-rows .gx-go .sub { display: none; }
+  body:not(.compact) .has-rows .say.gen { width: 36.5rem; } body:not(.compact) .gx-rows .opt { height: 2.5rem; grid-template-columns: minmax(0, 1fr) 14.5rem minmax(2.5rem, auto); } body:not(.compact) .has-rows .gx-go .sub { display: none; }
   body:not(.compact) .nt.ctr .tn { font-stretch: 84%; }
 }
 @media (max-height: 700px) { :root { --tile: 9rem; --head: 6.5rem; } body:not(.compact) .say-l, body:not(.compact) .hlp p { display: none; } }
