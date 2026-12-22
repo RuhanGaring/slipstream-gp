@@ -126,42 +126,71 @@
     if (q) {
       // how much ground the picture shows
       const back = (sx, sy) => { const e = Math.min((V.cy - sy) / V.S, SP / (CP * PK) * 0.8), y = e / (SP - e * CP * PK); return [(sx - V.cx) / V.S * (1 + y * CP * PK), y]; };
-      const A = 0.46, ca = Math.cos(A), sa = Math.sin(A), cell = 0.19, id = q.id;
-      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
-      for (const [sx, sy] of [[0, 0], [W, 0], [0, H + 60], [W, H + 60]]) { const [x, y] = back(sx, sy), u = x * ca + y * sa, v = -x * sa + y * ca; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      // The town: a river, a boulevard and what they part, each district with its own direction and its own streets;
+      // a park; squares; every fourth street an avenue. The ground round the circuit stays free.
+      const id = q.id, rnd = k => hash(id, k), side = rnd(1) > 0.5 ? 1 : -1;
+      const corner = [[0, 0], [W, 0], [0, H + 60], [W, H + 60]].map(c => back(c[0], c[1]));
       // the distance to the circuit, on a coarse grid
       const GN = 96, GS = 3.4 / GN, near = new Float32Array(GN * GN).fill(9);
       for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const x = (i + 0.5) * GS - 1.7, y = (j + 0.5) * GS - 1.7; let d = 9; for (let t = 0; t < q.n; t += 3) { const e = (q.x[t] - x) ** 2 + (q.y[t] - y) ** 2; if (e < d) d = e; } near[j * GN + i] = Math.sqrt(d); }
       const dist = (x, y) => { const i = Math.floor((x + 1.7) / GS), j = Math.floor((y + 1.7) / GS); return i < 0 || j < 0 || i >= GN || j >= GN ? 9 : near[j * GN + i]; };
-      // (a street every cell, each a little off its place; every fourth is an avenue)
-      const line = (n, r) => (n + 0.32 * (hash(n, r) - 0.5)) * cell, street = n => (((n % 4) + 4) % 4 === 0 ? 0.021 : 0.009);
+      const w3 = (x, y, z) => { const o2 = [0, 0]; put(V, x, y, z, o2); return o2; };
+      const way = (P, wide, f) => { // a band along points on the ground
+        const l = [], r = []; for (let i = 0; i < P.length; i++) { const m = P[Math.max(0, i - 1)], n = P[Math.min(P.length - 1, i + 1)], dx = n[0] - m[0], dy = n[1] - m[1], e = Math.hypot(dx, dy) || 1; l.push(w3(P[i][0] - dy / e * wide, P[i][1] + dx / e * wide, 0)); r.push(w3(P[i][0] + dy / e * wide, P[i][1] - dx / e * wide, 0)); }
+        g.fillStyle = f; g.beginPath(); l.concat(r.reverse()).forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.fill();
+      };
+      // the river: y of its middle at x, from the lower left to the right, in long bends
+      const RW = 0.075, ry0 = -0.62 - 0.14 * rnd(2), rs = 0.34 + 0.16 * rnd(3), rp = rnd(4) * 6.3, riverY = x => ry0 + rs * x + 0.13 * Math.sin(x * 2.3 + rp) + 0.05 * Math.sin(x * 5.1 + rp * 2);
+      const river = []; for (let x = -3.4; x <= 3.4; x += 0.06) river.push([x, riverY(x)]);
+      const toRiver = (x, y) => (y - riverY(x)) * 0.9;
+      way(river, RW + 0.012, '#5d586a'); way(river, RW, '#0c0b11');
+      // the boulevard: a straight line across the grid of everything else
+      const ba = side * (0.95 + 0.3 * rnd(5)), bx = -side * (0.25 + 0.3 * rnd(6)), bn = [-Math.sin(ba), Math.cos(ba)], toBoul = (x, y) => (x - bx) * bn[0] + (y - 0.1) * bn[1];
+      const boul = [[bx - Math.cos(ba) * 3.2, 0.1 - Math.sin(ba) * 3.2], [bx + Math.cos(ba) * 3.2, 0.1 + Math.sin(ba) * 3.2]];
+      way(boul, 0.02, '#4a4556');
+      for (let e = 0; e < 150; e++) { const t = hash(e, id) * 6.4 - 3.2, o = (e % 2 ? 1 : -1) * 0.007, x = bx + Math.cos(ba) * t + bn[0] * o, y = 0.1 + Math.sin(ba) * t + bn[1] * o; if (dist(x, y) > 0.05) cars.push(w3(x, y, 0)); }
+      // lamps along the banks, and their light on the water
+      for (let e = 0; e < river.length * 3; e++) { const x = -3.4 + e * 0.02, y = riverY(x); for (const o of [-1, 1]) if (dist(x, y) > 0.05) cars.push(w3(x, y + o * (RW + 0.004) / 0.9, 0)); }
+      // the park: trees, two paths, a pond
+      const pk = [(rnd(7) - 0.5) * 1.3 - side * 0.35, 0.62 + 0.3 * rnd(8), 0.26 + 0.08 * rnd(9), 0.2 + 0.05 * rnd(10)], inPark = (x, y, m = 0) => ((x - pk[0]) / (pk[2] + m)) ** 2 + ((y - pk[1]) / (pk[3] + m)) ** 2 < 1;
+      { g.fillStyle = '#2f3132'; g.beginPath(); for (let t = 0; t < 40; t++) { const p = w3(pk[0] + pk[2] * Math.cos(t * 0.157), pk[1] + pk[3] * Math.sin(t * 0.157), 0); t ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.fill(); way([[pk[0] - pk[2], pk[1] - 0.06], [pk[0], pk[1] + 0.05], [pk[0] + pk[2], pk[1] - 0.04]], 0.004, '#6a6577'); way([[pk[0] - 0.05, pk[1] - pk[3]], [pk[0] + 0.04, pk[1]], [pk[0], pk[1] + pk[3]]], 0.004, '#6a6577'); }
       const L = [];
-      for (let j = Math.floor(v0 / cell) - 1; j <= v1 / cell + 1; j++) for (let i = Math.floor(u0 / cell) - 1; i <= u1 / cell + 1; i++) {
-        const a = line(i, id) + street(i), b = line(i + 1, id) - street(i + 1), c = line(j, id + 5) + street(j), d = line(j + 1, id + 5) - street(j + 1), r = hash(i * 7 + id, j * 13);
-        if (r < 0.06) continue; // (a square)
-        const nx = r > 0.45 ? 2 : 1, ny = r > 0.7 || r < 0.25 ? 2 : 1;
-        for (let m = 0; m < nx; m++) for (let e = 0; e < ny; e++) {
-          const s = hash(i * 31 + m, j * 17 + e + id), g0 = 0.006, a1 = a + (b - a) * m / nx + (m ? g0 : 0), b1 = a + (b - a) * (m + 1) / nx - (m < nx - 1 ? g0 : 0), c1 = c + (d - c) * e / ny + (e ? g0 : 0), d1 = c + (d - c) * (e + 1) / ny - (e < ny - 1 ? g0 : 0);
-          const mu = (a1 + b1) / 2, mv = (c1 + d1) / 2, x = mu * ca - mv * sa, y = mu * sa + mv * ca;
-          const D = dist(x, y), rad = Math.hypot(b1 - a1, d1 - c1) / 2;
-          if (D < rad + 0.035) continue;
-          const tall = clamp((D - 0.3) * 0.9, 0, 1), z = 0.012 + 0.035 * s * s + tall * 0.17 * Math.max(0, hash(i, j + id) - 0.72) / 0.28 * (0.5 + s * 0.5);
-          L.push({ a: a1, b: b1, c: c1, d: d1, z, y, s });
+      for (let e = 0; e < 260; e++) { const t = hash(e, 3) * 6.283, r = Math.sqrt(hash(e, 5)), x = pk[0] + pk[2] * r * Math.cos(t), y = pk[1] + pk[3] * r * Math.sin(t); if (dist(x, y) > 0.05 && hash(e, 9) > 0.2) L.push({ tree: 1, x, y, s: hash(e, 7) }); }
+      // the districts: [direction, size of a block, how built up]
+      const D = [[0.46, 0.19, 1], [0.46 + side * (0.42 + 0.3 * rnd(11)), 0.145, 0.55], [-0.12 + 0.3 * rnd(12), 0.225, 1.5]], where = (x, y) => (toRiver(x, y) < 0 ? 2 : toBoul(x, y) * side > 0 ? 1 : 0);
+      D.forEach(([A, cell, up], dn) => {
+        const ca = Math.cos(A), sa = Math.sin(A), sd = id + dn * 977;
+        let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+        for (const [x, y] of corner) { const u = x * ca + y * sa, v = -x * sa + y * ca; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+        // (a street every cell, each off its place; every fourth is an avenue, now and then a street is left out)
+        const line = (n, r) => (n + 0.42 * (hash(n, r) - 0.5)) * cell, street = n => (((n % 4) + 4) % 4 === 0 ? 0.021 : 0.008);
+        const at = (u, v, z) => w3(u * ca - v * sa, u * sa + v * ca, z);
+        for (let j = Math.floor(v0 / cell) - 1; j <= v1 / cell + 1; j++) for (let i = Math.floor(u0 / cell) - 1; i <= u1 / cell + 1; i++) {
+          const a = line(i, sd) + street(i), b = line(i + 1, sd) - street(i + 1), c = line(j, sd + 5) + street(j), d = line(j + 1, sd + 5) - street(j + 1), r = hash(i * 7 + sd, j * 13);
+          if (r < 0.08) continue; // (a square)
+          const nx = r > 0.62 ? 3 : r > 0.36 ? 2 : 1, ny = r > 0.78 || r < 0.28 ? 2 : 1;
+          for (let m = 0; m < nx; m++) for (let e = 0; e < ny; e++) {
+            const s = hash(i * 31 + m, j * 17 + e + sd); if (s < 0.07) continue;
+            const g0 = 0.005, a1 = a + (b - a) * m / nx + (m ? g0 : 0), b1 = a + (b - a) * (m + 1) / nx - (m < nx - 1 ? g0 : 0), c1 = c + (d - c) * e / ny + (e ? g0 : 0) + (s > 0.8 ? 0.018 : 0), d1 = c + (d - c) * (e + 1) / ny - (e < ny - 1 ? g0 : 0) - (s < 0.24 ? 0.02 : 0);
+            const mu = (a1 + b1) / 2, mv = (c1 + d1) / 2, x = mu * ca - mv * sa, y = mu * sa + mv * ca, rad = Math.hypot(b1 - a1, d1 - c1) / 2;
+            if (where(x, y) !== dn || Math.abs(toRiver(x, y)) < RW + 0.02 + rad * 0.8 || Math.abs(toBoul(x, y)) < 0.024 + rad * 0.75 || inPark(x, y, rad * 0.7)) continue;
+            const F = dist(x, y); if (F < rad + 0.035) continue;
+            const tall = clamp((F - 0.26) * 1.1, 0, 1), z = 0.01 + 0.034 * s * s * up + tall * up * 0.16 * Math.max(0, hash(i, j + sd) - 0.7) / 0.3 * (0.4 + s * 0.6);
+            L.push({ at, a: a1, b: b1, c: c1, d: d1, z, y, s });
+          }
         }
-      }
+        // the avenues' own lights
+        g.strokeStyle = '#4a4556'; g.lineWidth = 1.4;
+        for (const [lo, hi, lo2, hi2, r, turn] of [[u0, u1, v0, v1, sd, false], [v0, v1, u0, u1, sd + 5, true]]) for (let n = Math.floor(lo / cell / 4) * 4; n <= hi / cell + 1; n += 4) {
+          const t = line(n, r); let on = false;
+          for (let f = lo2; f <= hi2; f += 0.03) { const x = turn ? f * ca - t * sa : t * ca - f * sa, y = turn ? f * sa + t * ca : t * sa + f * ca, ok = where(x, y) === dn && !inPark(x, y) && dist(x, y) > 0.03 && Math.abs(toRiver(x, y)) > RW; if (ok) { const p = w3(x, y, 0); if (on) { g.lineTo(p[0], p[1]); } else { g.beginPath(); g.moveTo(p[0], p[1]); } if (hash(f * 1e3 | 0, n + r) > 0.5) cars.push(w3(x + 0.004, y, 0)); } if (on && (!ok || f + 0.03 > hi2)) g.stroke(); on = ok; }
+        }
+      });
       L.sort((m, n) => n.y - m.y);
-      const P = [];
-      const at = (u, v, z) => { const o2 = [0, 0]; put(V, u * ca - v * sa, u * sa + v * ca, z, o2); return o2; };
       const quad = (m, n, r, s, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(n[0], n[1]); g.lineTo(r[0], r[1]); g.lineTo(s[0], s[1]); g.fill(); };
-      // the avenues, a shade lighter than the streets
-      g.strokeStyle = '#4a4556';
-      for (const [lo, hi, lo2, hi2, r, up] of [[u0, u1, v0, v1, id, false], [v0, v1, u0, u1, id + 5, true]]) for (let n = Math.floor(lo / cell / 4) * 4; n <= hi / cell + 1; n += 4) {
-        const t = line(n, r), A0 = up ? at(lo2, t, 0) : at(t, lo2, 0), B0 = up ? at(hi2, t, 0) : at(t, hi2, 0);
-        g.lineWidth = 1.6; g.beginPath(); g.moveTo(A0[0], A0[1]); g.lineTo(B0[0], B0[1]); g.stroke();
-        for (let e = 0; e < 46; e++) { const f = lo2 + (hi2 - lo2) * hash(e, n * 3 + r), x = up ? f : t, y = up ? t : f, X = x * ca - y * sa, Y = x * sa + y * ca; if (dist(X, Y) > 0.05) cars.push(at(x + (up ? 0 : 0.004), y + (up ? 0.004 : 0), 0)); }
-      }
       for (const B of L) {
-        const e = at(B.a, B.c, 0), f = at(B.b, B.c, 0), l = at(B.a, B.d, 0), E = at(B.a, B.c, B.z), F = at(B.b, B.c, B.z), J = at(B.b, B.d, B.z), Q = at(B.a, B.d, B.z);
+        if (B.tree) { const p = w3(B.x, B.y, 0.012), r = (0.007 + 0.006 * B.s) * V.S / (1 + B.y * CP * PK); if (p[0] < -9 || p[0] > W + 9 || p[1] > H) continue; g.fillStyle = '#232626'; g.beginPath(); g.arc(p[0], p[1] + r * 0.5, r, 0, 7); g.fill(); const v = 62 + 40 * B.s | 0; g.fillStyle = `rgb(${v},${v + 6},${v + 4})`; g.beginPath(); g.arc(p[0] - r * 0.15, p[1] - r * 0.2, r * 0.85, 0, 7); g.fill(); continue; }
+        const at = B.at, e = at(B.a, B.c, 0), f = at(B.b, B.c, 0), l = at(B.a, B.d, 0), E = at(B.a, B.c, B.z), F = at(B.b, B.c, B.z), J = at(B.b, B.d, B.z), Q = at(B.a, B.d, B.z);
         if (f[0] < -20 || l[0] > W + 20 || E[1] > H + 40 || J[1] < -60) continue;
         const v = 92 + 44 * B.s | 0;
         // (seen from the front: the two sides that face the camera, and the roof)
@@ -175,7 +204,6 @@
           for (let r = 0; r < rows; r++) for (let n = 0; n < cols; n++) if (hash(r * 57 + (B.s * 1e4 | 0), n * 11) > 0.72) { const t = (n + 0.6) / cols, z = (r + 0.55) / rows; lights.push(e[0] + (f[0] - e[0]) * t, e[1] + (f[1] - e[1]) * t - fh * z, hash(n, r + (B.s * 999 | 0))); }
         }
       }
-      void P;
     }
     // the light: the beams, and what the floodlights throw off the circuit
     const lit = beams(w, hh, o.amb == null ? 0.07 : o.amb, o.beam == null ? 0.78 : o.beam), lg = lit.getContext('2d');
@@ -209,7 +237,15 @@
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     g.fillStyle = C.ground; g.fillRect(0, 0, w, hh);
     g.save(); g.beginPath(); g.rect(0, 0, w, low); g.clip(); g.globalAlpha = 0.72; g.drawImage(b, 0, 0, w, hh);
-    if (team && TM[team.id]) { g.translate(cx, cy); g.scale(s, s); g.translate(-24, -24); for (const m of TM[team.id].match(/ d="[^"]+"/g)) { g.save(); g.clip(new Path2D(m.slice(4, -1)), 'evenodd'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1; g.drawImage(b, 0, 0, w, hh); g.globalAlpha = 0.05; g.fillStyle = '#b9a6ff'; g.fillRect(0, 0, w, low); g.restore(); } }
+    if (team && TM[team.id]) {
+      // the team's mark, painted on the wall in its own colour: seen where the light falls on it
+      const m = doc.createElement('canvas'); m.width = Math.round(w / 2); m.height = Math.round(hh / 2);
+      const x = m.getContext('2d'); x.drawImage(b, 0, 0, m.width, m.height); x.globalCompositeOperation = 'saturation'; x.fillStyle = '#808080'; x.fillRect(0, 0, m.width, m.height);
+      x.globalCompositeOperation = 'lighter'; for (let k = 0; k < 2; k++) x.drawImage(m, 0, 0); x.fillStyle = '#1e1e1e'; x.fillRect(0, 0, m.width, m.height);
+      x.globalCompositeOperation = 'multiply'; x.fillStyle = onDark(team); x.fillRect(0, 0, m.width, m.height);
+      g.save(); g.translate(cx, cy); g.scale(s, s); g.translate(-24, -24); const p = new Path2D(); for (const e of TM[team.id].match(/ d="[^"]+"/g)) p.addPath(new Path2D(e.slice(4, -1)));
+      g.clip(p, 'evenodd'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(m, 0, 0, w, hh); g.restore();
+    }
     g.restore();
     // the floor: the wall again, upside down and pressed flat, with the light running out toward us
     g.save(); g.beginPath(); g.rect(0, low, w, hh - low); g.clip(); g.globalAlpha = 0.4; g.translate(0, low * 1.55); g.scale(1, -0.55); g.drawImage(b, 0, 0, w, hh); g.restore();
@@ -466,7 +502,11 @@
   const badge = (t, c) => `<svg class="tmk${c ? ' ' + c : ''}" viewBox="0 0 48 48" aria-hidden="true">${TM[t.id] || TM.vanta}</svg>`;
   // a team's colour that reads on the dark, and one that reads on white (some liveries are black, some white)
   const lum = x => { const n = parseInt(x.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-  const onDark = t => [t.base, t.accent, t.third, '#ffffff'].find(c => lum(c) > 0.16), onLight = t => [t.base, t.accent, t.third, C.ground].find(c => lum(c) < 0.3);
+  const grey = x => { const n = parseInt(x.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255]; return Math.max(...c) - Math.min(...c) < 40; };
+  // (a colour made lighter or darker until it reads: the hue stays)
+  const tone = (x, lo, hi) => { const n = parseInt(x.slice(1), 16); let c = [n >> 16, (n >> 8) & 255, n & 255]; const hex = () => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); for (let k = 0; k < 40; k++) { const l = lum(hex()); if (l < lo) c = c.map(v => Math.min(255, v + (255 - v) * 0.05 + v * 0.05)); else if (l > hi) c = c.map(v => v * 0.95); else break; } return hex(); };
+  const onDark = t => tone([t.base, t.accent, t.third].find(c => !grey(c) && lum(c) > 0.09) && lum(t.base) > 0.09 ? t.base : lum(t.accent) > 0.09 ? t.accent : t.third, 0.17, 1);
+  const onLight = t => (grey(t.base) ? (lum(t.base) < 0.2 ? t.base : lum(t.accent) < 0.3 ? t.accent : C.ground) : tone(t.base, 0, 0.27));
   const colours = (e, t) => { e.style.setProperty('--tk', onDark(t)); e.style.setProperty('--tw', onLight(t)); };
   // a circuit as a plain line, for a tile
   const minis = new Map();
@@ -639,25 +679,27 @@
   const N = { e: null, rows: [], g: null, map: null, f: 16, key: '' };
   const TY = { S: '#ff4b41', M: '#ffcc1f', H: '#e9edf2', I: '#2bd66b', W: '#3aa0ff' }, TNAME = { S: 'Soft', M: 'Medium', H: 'Hard', I: 'Inter', W: 'Wet' };
   const WHERE = ['Front left', 'Front right', 'Rear left', 'Rear right'];
-  const W0 = 27.5, H0 = 8.75; // the centre piece, em
+  const W0 = 35, H0 = 11.75; // the centre piece, em
+  // the car from above, its nose up: the parts the damage list names, each a shape of its own
+  const CAR = '<svg class="hy-v" viewBox="0 0 60 124" aria-hidden="true"><path data-p="fwL" d="M4 6L27 3v9L4 16z"/><path data-p="fwR" d="M56 6L33 3v9l23 4z"/><path data-p="nose" d="M28.500 3h3L35 40H25z"/><path data-p="podL" d="M23 50l-9 9v26l8 13h2z"/><path data-p="podR" d="M37 50l9 9v26l-8 13h-2z"/><path data-p="gbox" d="M25 42h10l3 34-5 32h-6l-5-32z"/><path data-p="rw" d="M12 110h36v9H12z"/></svg>';
   const HUD = {
     build(box) {
       box.innerHTML = `
         <div class="ht"><div class="ht-h"><b data-k="lap"></b><span data-k="laps"></span><em data-k="short"></em></div><div class="ht-r"></div></div>
-        <div class="hc"><div class="hc-p"><b data-k="pos"></b><span data-k="cars"></span></div>
+        <div class="hz"><div class="hc"><div class="hc-p"><b data-k="pos"></b><span data-k="cars"></span></div>
           <div class="hc-t"><b data-k="cur"></b><span><i>Last</i><u data-k="last"></u></span><span><i>Best</i><u data-k="best"></u></span></div>
-          <div class="hc-s"><i></i><i></i><i></i></div><div class="hc-d" data-k="delta"></div><div class="hc-w" data-k="warn"></div></div>
+          <div class="hc-s"><i></i><i></i><i></i></div><div class="hc-d" data-k="delta"></div><div class="hc-w" data-k="warn"></div></div><div class="hk"></div></div>
         <div class="hm"><div class="hm-f" data-k="flag"></div><div class="hm-l"><i></i><i></i><i></i><i></i><i></i></div><div class="hm-b"><b data-k="big"></b></div><div class="hm-m"></div></div>
         <canvas class="hv"></canvas><canvas class="hv hv2"></canvas>
         <div class="hd-o"><b data-k="ot"></b><b data-k="tell"></b></div>
         <div class="hd"><canvas></canvas><div class="hd-s"><b data-k="speed"></b><span data-k="unit"></span></div><div class="hd-g"><b data-k="gear"></b></div><div class="hd-r"><b data-k="rpm"></b><span data-k="xm"></span></div><div class="hd-e"><b data-k="soc"></b><span data-k="mode"></span></div></div>
-        <div class="hy"><div class="hy-c">${[0, 1, 2, 3].map(() => '<div><b></b><i><u></u></i></div>').join('')}</div><div class="hy-t"><b data-k="tyre"></b><span data-k="tlaps"></span><span data-k="ttemp"></span><span data-k="fuel"></span></div><div class="hy-d" data-k="dmg"></div><div class="hy-p" data-k="open"></div></div>
+        <div class="hy"><div class="hy-c">${[0, 1, 2, 3].map(k => `<div class="w${k}"><i><u></u></i><b></b></div>`).join('')}${CAR}<div class="hy-t"><b data-k="tyre"></b><span data-k="tlaps"></span><span data-k="ttemp"></span><span data-k="fuel"></span></div></div><div class="hy-d" data-k="dmg"></div><div class="hy-p" data-k="open"></div></div>
         <div class="hp"><h3>Pit stop</h3><p data-k="advice"></p><div class="hp-t"></div><small data-k="pithint"></small></div>
         <div class="hu"><i class="hu-z"></i><i class="hu-r"></i><i class="hu-o"></i><span data-k="mm"></span></div>
-        <div class="hs l"><i></i></div><div class="hs r"><i></i></div><div class="hk"></div>`;
+        <div class="hs l"><i></i></div><div class="hs r"><i></i></div>`;
       const s = x => q(box, x), t = {};
       for (const x of qa(box, '[data-k]')) t[x.dataset.k] = x;
-      N.e = { box, t, tower: s('.ht'), head: s('.ht-h'), list: s('.ht-r'), card: s('.hc'), sec: qa(box, '.hc-s i'), lights: s('.hm-l'), lamp: qa(box, '.hm-l i'), bigBox: s('.hm-b'), msgs: s('.hm-m'), line: s('.hv'), dots: s('.hv2'), dash: s('.hd'), cv: s('.hd canvas'), tyres: s('.hy'), wheel: qa(box, '.hy-c > div').map(e => ({ e, v: q(e, 'b'), u: q(e, 'u'), k: '' })), pit: s('.hp'), row: s('.hp-t'), ms: s('.hu'), msZ: s('.hu-z'), msR: s('.hu-r'), msO: s('.hu-o'), sl: s('.hs.l'), sr: s('.hs.r'), hints: s('.hk') };
+      N.e = { box, t, tower: s('.ht'), head: s('.ht-h'), list: s('.ht-r'), card: s('.hc'), sec: qa(box, '.hc-s i'), lights: s('.hm-l'), lamp: qa(box, '.hm-l i'), bigBox: s('.hm-b'), msgs: s('.hm-m'), line: s('.hv'), dots: s('.hv2'), dash: s('.hd'), cv: s('.hd canvas'), tyres: s('.hy'), parts: qa(box, '.hy-v [data-p]'), wheel: qa(box, '.hy-c > div').map(e => ({ e, v: q(e, 'b'), u: q(e, 'u'), k: '' })), pit: s('.hp'), row: s('.hp-t'), ms: s('.hu'), msZ: s('.hu-z'), msR: s('.hu-r'), msO: s('.hu-o'), sl: s('.hs.l'), sr: s('.hs.r'), hints: s('.hk') };
       N.key = ''; N.rows = []; HUD.fit();
       G.addEventListener('resize', HUD.fit);
     },
@@ -706,9 +748,9 @@
         html(t.warn, [m.penalty ? `<b>+${m.penalty} s penalty</b>` : '', m.warnings ? `<span>${m.warnings} ${m.warnings === 1 ? 'warning' : 'warnings'}</span>` : ''].join('')); on(t.warn, 'on', m.penalty || m.warnings);
         on(e.hints, 'on', m.hintsOn && !m.touch);
         if (m.sim) {
-          const y = m.tyre; html(t.tyre, `<i style="color:${TY[y.id]}">${y.id}</i>${TNAME[y.id] || y.name}`); text(t.tlaps, y.laps + (y.laps === 1 ? ' lap' : ' laps')); text(t.ttemp, y.note ? nice(y.note) : Math.round(y.temp) + '°C'); on(t.ttemp, 'hot', y.note);
-          text(t.fuel, m.fuel.toFixed(1) + ' kg fuel');
-          y.wheels.forEach((w, k) => { const o = e.wheel[k], key = w.off ? 'off' : w.puncture ? 'puncture' : Math.round((1 - w.wear) * 100) + '|' + w.state; if (o.k === key) return; o.k = key; const left = Math.max(0, Math.round((1 - w.wear) * 100)); o.v.textContent = w.off ? 'Lost' : w.puncture ? 'Flat' : left; o.u.style.transform = `scaleY(${w.off || w.puncture ? 0 : left / 100})`; o.e.className = w.off || w.puncture ? 'gone' : 't' + w.state + (left < 35 ? ' worn' : ''); });
+          const y = m.tyre; html(t.tyre, `<i style="--c:${TY[y.id]}">${y.id}</i>${TNAME[y.id] || y.name}`); text(t.tlaps, y.laps + (y.laps === 1 ? ' lap' : ' laps')); text(t.ttemp, y.note ? nice(y.note) : Math.round(y.temp) + '°C'); on(t.ttemp, 'hot', y.note);
+          text(t.fuel, m.fuel.toFixed(1) + ' kg fuel'); for (const x of e.parts) { const v = m.damage.parts[x.dataset.p] || 0; const c = v > 0.6 ? 'd2' : v > 0.1 ? 'd1' : ''; if (x._c !== c) { x._c = c; x.setAttribute('class', c); } }
+          y.wheels.forEach((w, k) => { const o = e.wheel[k], key = w.off ? 'off' : w.puncture ? 'puncture' : Math.round((1 - w.wear) * 100) + '|' + w.state; if (o.k === key) return; o.k = key; const left = Math.max(0, Math.round((1 - w.wear) * 100)); o.v.textContent = w.off ? 'Lost' : w.puncture ? 'Flat' : left; o.u.style.transform = `scaleY(${w.off || w.puncture ? 0 : left / 100})`; o.e.className = `w${k} ` + (w.off || w.puncture ? 'gone' : 't' + w.state + (left < 35 ? ' worn' : '')); });
           html(t.dmg, m.damage.any ? m.damage.list.slice(0, 2).map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any);
           html(t.open, m.pitOpen ? `Pit window open<span>Fit ${(TNAME[m.pitTyre] || '').toLowerCase()}</span>` : ''); on(t.open, 'on', m.pitOpen);
         } else { html(t.dmg, m.damage.any ? m.damage.list.map(x => `<div>${part(x)}</div>`).join('') : ''); on(t.dmg, 'on', m.damage.any); }
@@ -740,12 +782,11 @@
     map(m) {
       const tr = m.race && m.race.track; if (!tr || !N.lg) return;
       const Q = shape(tr), g = N.dg, p = [0, 0];
-      if (N.track !== tr) { N.track = tr; N.V = camera(Q, 14, 14, N.mw - 28, N.mh - 28); const l = N.lg; l.clearRect(0, 0, N.mw, N.mh); l.fillStyle = 'rgba(10,7,18,.78)'; band(l, Q, N.V, 0, Q.n, 8 * N.f / 16); line(l, Q, N.V, 1, { w: 3 * N.f / 16, bare: true, post: false }); put(N.V, Q.x[0], Q.y[0], Q.z[0], p); }
+      if (N.track !== tr) { N.track = tr; N.V = camera(Q, 14, 14, N.mw - 28, N.mh - 28); const l = N.lg; l.clearRect(0, 0, N.mw, N.mh); const R = N.f / 16; l.fillStyle = 'rgba(10,7,18,.4)'; band(l, Q, N.V, 0, Q.n, 17 * R); l.fillStyle = C.ground; band(l, Q, N.V, 0, Q.n, 11.5 * R); line(l, Q, N.V, 1, { w: 3.6 * R, bare: true, post: false }); }
       g.clearRect(0, 0, N.mw, N.mh);
       const at = c => { const k = (((c.loc.s % tr.L) + tr.L) % tr.L) / tr.L * Q.n | 0; put(N.V, Q.x[k], Q.y[k], Q.z[k], p); };
       const dot = (r, f, o) => { g.fillStyle = o; g.beginPath(); g.arc(p[0], p[1], r + 1.6, 0, 7); g.fill(); g.fillStyle = f; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); };
       const R = N.f / 16; for (const c of m.race.cars) { if (c === m.car || c.retired || c.hidden) continue; at(c); dot(3.4 * R, F1.HUD.teamColor(c.team), C.ground); }
-      if (m.race.ghost && m.race.ghostPos) { /* (the ghost is on the road itself) */ }
       if (m.car && m.car.loc) { at(m.car); dot(6 * R, C.you, '#fff'); }
     },
     pit(o) {
@@ -763,8 +804,8 @@
   };
   // the revs over the battery, throttle and brake beside the gear: one small canvas, redrawn when a bar moved a pixel
   function gauges(m) {
-    const f = N.f, g = N.g, W = W0 * f, a = f * 1.25, w = W - a * 2, y0 = 0.875 * f, h0 = 0.75 * f, y1 = 2.2 * f, h1 = 0.5 * f, x1 = a + 3.4 * f, w1 = w - 8.4 * f;
-    const R = m.rpmMax, lo = 4000, r = clamp((m.rpm - lo) / (R - lo), 0, 1), red = (m.rpmRed - lo) / (R - lo), s = m.soc == null ? 0 : m.soc, bh = 4.1 * f, by = 3.7 * f;
+    const f = N.f, g = N.g, W = W0 * f, a = f * 1.5, w = W - a * 2, y0 = 1.125 * f, h0 = f, y1 = 2.875 * f, h1 = 0.625 * f, x1 = a + 4 * f, w1 = w - 9.75 * f;
+    const R = m.rpmMax, lo = 4000, r = clamp((m.rpm - lo) / (R - lo), 0, 1), red = (m.rpmRed - lo) / (R - lo), s = m.soc == null ? 0 : m.soc, bh = 5.9 * f, by = 4.6 * f;
     const key = [Math.round(r * w), Math.round(s * w1), Math.round(m.thr * bh), Math.round(m.brk * bh), m.blink, m.shift, m.harvesting, m.deploying].join();
     if (key === N.bar) return; N.bar = key;
     g.clearRect(0, 0, W, H0 * f);
@@ -775,8 +816,8 @@
     if (r > red && !m.shift) { g.fillStyle = '#ff3b57'; g.fillRect(a + red * w, y0, (r - red) * w, h0); }
     g.clearRect(0, 0, 0, 0); g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 5000; k < R; k += 1000) g.fillRect(a + (k - lo) / (R - lo) * w - 1, y0, 2, h0);
     if (m.soc != null) { bar(x1, y1, w1, h1, s * w1, 'rgba(255,255,255,.2)', m.harvesting ? '#e6ff9c' : C.go); g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 1; k < 4; k++) g.fillRect(x1 + w1 * k / 4 - 1, y1, 2, h1); }
-    const v = (x, k, c) => { const ww = 0.5 * f; g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x, by, ww, bh); g.fillStyle = c; g.fillRect(x, by + bh * (1 - k), ww, bh * k); };
-    v(W / 2 - 3.6 * f, clamp(m.brk, 0, 1), '#ff3b57'); v(W / 2 + 3.1 * f, clamp(m.thr, 0, 1), '#fff');
+    const v = (x, k, c) => { const ww = 0.625 * f; g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x, by, ww, bh); g.fillStyle = c; g.fillRect(x, by + bh * (1 - k), ww, bh * k); };
+    v(W / 2 - 4.75 * f, clamp(m.brk, 0, 1), '#ff3b57'); v(W / 2 + 4.125 * f, clamp(m.thr, 0, 1), '#fff');
   }
 
   // ================= the skin =================
