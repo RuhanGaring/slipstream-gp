@@ -438,7 +438,7 @@
       return q;
     });
     const big = {
-      kind, land, quays: bay && !F1.roadOnly ? quaysOf(g, xf) : [], plots: city.plots, parks: city.parks, lots: city.lots, inland: inlandW, streets: [], nodes: [], quayRun, built: city.built, landmarks: LL.landmarks.map(q => ({ p: xf.toWorld(q.p), din: q.din, dout: q.dout, R: q.sweep })),
+      kind, land, quays: bay && !F1.roadOnly ? quaysOf(g, xf) : [], plots: city.plots, parks: city.parks, lots: city.lots, inland: inlandW, streets: [], nodes: [], quayRun, blocks: city.built, landmarks: LL.landmarks.map(q => ({ p: xf.toWorld(q.p), din: q.din, dout: q.dout, R: q.sweep })),
       RANK, rect: [g.us[0], g.vs[0], g.us[g.nc], g.vs[g.nr]], river: bay ? { v: g.water.rv, h: g.water.rh } : null,
       field: { us: g.us, vs: g.vs, colR: g.colR, rowR: g.rowR, riverRow: g.river, inland: g.inland, from: (x, y) => { const p = xf.toLocal(x, y); return g.from(p[0], p[1]); }, to: (u, v) => xf.toWorld(g.to(u, v)) },
     };
@@ -461,9 +461,14 @@
     { key: 's', name: 'Straights', values: [{ id: 'short', name: 'Shorter' }, { id: 'balanced', name: 'Balanced' }, { id: 'long', name: 'Longest' }] },
     { key: 'w', name: 'Width', values: [{ id: 'narrow', name: 'Narrow' }, { id: 'normal', name: 'Normal' }, { id: 'wide', name: 'Wide' }] },
   ];
-  F1.TrackGen3.register('boulevard', { title: 'Boulevard city', about: 'A desert city at night: a six-lane boulevard, big hotels, long straights.', options: OPT, night: true, hour: 22, attempt: (seed, k, opt, r) => attempt('boulevard', seed, k, opt, r),
+  // (a lap of each for the generator's list: points in a 999 by 999 field)
+  const ART = {
+    boulevard: [725, 706, 835, 704, 876, 703, 882, 697, 906, 629, 943, 526, 978, 427, 993, 353, 999, 298, 995, 292, 988, 289, 889, 291, 778, 293, 668, 295, 557, 296, 446, 298, 336, 300, 225, 302, 127, 303, 29, 292, 14, 292, 8, 296, 2, 343, 0, 372, 15, 389, 33, 404, 91, 411, 96, 415, 106, 436, 97, 465, 91, 487, 96, 493, 104, 496, 188, 495, 216, 496, 230, 511, 235, 520, 227, 546, 223, 564, 227, 570, 254, 571, 365, 569, 442, 569, 461, 577, 472, 591, 474, 605, 453, 669, 445, 696, 449, 704, 456, 710, 503, 710, 614, 708],
+    bay: [983, 513, 999, 664, 995, 675, 985, 682, 866, 697, 720, 710, 555, 702, 375, 692, 231, 689, 135, 698, 125, 692, 115, 619, 108, 584, 97, 578, 50, 582, 37, 577, 26, 563, 14, 468, 0, 335, 6, 317, 17, 309, 63, 303, 76, 308, 83, 318, 95, 429, 101, 441, 113, 448, 187, 442, 223, 441, 232, 448, 239, 481, 248, 552, 256, 559, 313, 565, 455, 573, 467, 568, 477, 554, 477, 511, 476, 482, 502, 456, 515, 453, 677, 462, 808, 453, 831, 443, 846, 422, 849, 382, 843, 307, 850, 297, 900, 289, 923, 289, 958, 317, 964, 335],
+  };
+  F1.TrackGen3.register('boulevard', { art: ART.boulevard,  title: 'Boulevard city', about: 'A desert city at night: a six-lane boulevard, big hotels, long straights.', options: OPT, night: true, hour: 22, attempt: (seed, k, opt, r) => attempt('boulevard', seed, k, opt, r),
     names: { suf: ['Boulevard Circuit', 'Strip Circuit', 'City Circuit'], regions: ['Silver Desert', 'Salt Basin', 'Red Mesa'], kind: 'Street circuit in a desert city' } });
-  F1.TrackGen3.register('bay', { title: 'Marina city', about: 'A tropical downtown at night: towers round a bay, bridges, square corners.', options: OPT, night: true, hour: 22, attempt: (seed, k, opt, r) => attempt('bay', seed, k, opt, r),
+  F1.TrackGen3.register('bay', { art: ART.bay,  title: 'Marina city', about: 'A tropical downtown at night: towers round a bay, bridges, square corners.', options: OPT, night: true, hour: 22, attempt: (seed, k, opt, r) => attempt('bay', seed, k, opt, r),
     names: { suf: ['Marina Circuit', 'Bay Street Circuit', 'Downtown Circuit'], regions: ['Straits Bay', 'Coral Strait', 'Lion Harbour'], kind: 'Street circuit round a tropical bay' } });
   F1.TrackCity = { KIND, RANK, Grid, findLap, attempt };
 })(typeof window !== 'undefined' ? window : globalThis);

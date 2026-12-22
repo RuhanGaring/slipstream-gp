@@ -485,7 +485,7 @@ void main() {
     const BG = tr.gen2 && tr.gen2.big, BF = BG && BG.field, own = !BG ? null : (x, z, m) => {
       const q = BF.from(x, z), us = BF.us, vs = BF.vs, nu = us.length - 1, nv = vs.length - 1; if (q[0] < us[0] - m || q[0] > us[nu] + m || q[1] < vs[0] - m || q[1] > vs[nv] + m) return false;
       let i = 0, j = 0; while (i < nu - 1 && q[0] > us[i + 1]) i++; while (j < nv - 1 && q[1] > vs[j + 1]) j++;
-      if (BG.built && BG.built.has(j * nu + i)) return true;
+      if (BG.blocks && BG.blocks.has(j * nu + i)) return true;
       return Math.min(q[0] - us[i] - BG.RANK[BF.colR[i]].hw, us[i + 1] - q[0] - BG.RANK[BF.colR[i + 1]].hw, q[1] - vs[j] - BG.RANK[BF.rowR[j]].hw, vs[j + 1] - q[1] - BG.RANK[BF.rowR[j + 1]].hw) < m;
     };
     const hillTop = P.hillTop, base = L.seaY != null ? L.seaY : (tr.H ? tr.H(cx, cz) : 0);
