@@ -865,7 +865,7 @@
       for (let k = 0; k < (m.tt ? 0 : m.cars); k++) { const r = h('div', 'tw', '<b></b><i></i><span></span><em></em><u></u>'); e.tower.appendChild(r); rows.push({ el: r, c: r.children, key: '' }); }
       e.box.className = (m.touch ? 'touch' : '') + (m.tt ? ' tt' : '') + (m.sim ? ' sim' : ' arcade');
       s.text(e.t.cars, '/' + m.cars); s.text(e.t.laps, m.tt ? '' : '/' + m.laps); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
-      e.msgs.textContent = ''; e.big.classList.remove('on'); s.on(e.man, 'on', m.manual);
+      e.msgs.textContent = ''; e.big.classList.remove('on'); e.dark = false;
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${k.split(' ').map(x => (x === '/' ? '/' : `<span class="key">${x}</span>`)).join('')}</span>${upper(w)}</div>`).join('');
       size(m);
     },
@@ -875,10 +875,13 @@
       T(t.cur, U.fmtTime(m.time.cur)); T(t.last, U.fmtTime(m.time.last)); T(t.best, U.fmtTime(m.time.best));
       const dl = m.time.delta; T(t.delta, dl == null ? '' : U.fmtGap(dl)); on(t.delta, 'on', dl != null); on(t.delta, 'up', dl > 0);
       for (let k = 0; k < 3; k++) cls(e.sec[k], m.sectors[k] || '');
-      on(e.x, 'on', m.xmode); on(e.ot, 'on', m.overtake); on(e.ot, 'use', m.overtakeOn); on(e.lim, 'on', m.limiter); on(e.bx, 'on', m.boxing);
+      // (two chips at the most, the pressing ones first; in the pit lane only the limiter, and no tip over the car)
+      let left = 2; const chip = (x, v) => { v = !!v && left > 0; if (v) left--; on(x, 'on', v); };
+      chip(e.lim, m.limiter); chip(e.bx, m.boxing && !m.inPit); chip(e.ot, m.overtake && !m.inPit); chip(e.x, m.xmode && !m.inPit); chip(e.man, m.manual && !m.inPit); on(e.ot, 'use', m.overtakeOn);
+      on(doc.body, 'sk-pits', m.inPit);
       on(e.lights, 'on', m.lights.show); if (m.lights.show) e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.spotL, 'opacity', m.spot.l.toFixed(2)); style(e.spotR, 'opacity', m.spot.r.toFixed(2)); on(e.spotL, 'near', m.spot.l > 0.75); on(e.spotR, 'near', m.spot.r > 0.75);
-      on(e.hints, 'on', m.hintsOn && !m.touch);
+      if (m.lights.show) e.dark = m.lights.on > 2; on(e.hints, 'on', m.hintsOn && !m.touch && !e.dark); // (the keys leave the picture with the third light)
       if (m.fast) dials(m);
       if (m.slow) {
         if (zoomNow() !== zoom) size(m);
@@ -929,14 +932,35 @@
     remove() { if (e) { removeEventListener('resize', e.onsize); clearTimeout(e.bigT); } e = null; rows = []; dg = cg = null; },
   };
 
+  // ================= the viewer's keys =================
+  // The viewer writes its keys as one line of text, every frame. That line is hidden and read here: the same prompts
+  // as in the menus stand in its place, written again only when the text is another one. What has a button in the
+  // replay's bar is left out of the line.
+  const CAPS = /^(.|WASD|SPACE|ESC|TAB|SHIFT|WHEEL|LEFT|RIGHT|DRAG|OR|ARROWS|1-0)$/, BAR = ['PLAY', 'SKIP', 'SPEED', 'EVENTS'];
+  let vwEye = null, vwBody = null, vwLine = null;
+  function viewerKeys() {
+    const v = doc.getElementById('viewer'); if (!v || vwEye) return;
+    const from = q(v, '.vw-help'); let was = null; vwLine = h('div', 'vw-keyline'); from.after(vwLine);
+    const read = () => {
+      const s = from.textContent; if (s === was) return; was = s;
+      vwLine.innerHTML = s.split(/ {2,}/).filter(x => x && !BAR.some(b => s.startsWith('SPACE') && x.endsWith(' ' + b))).map(x => {
+        const w = x.split(' '); let n = 0; while (n < w.length - 1 && CAPS.test(w[n])) n++;
+        return `<span>${w.slice(0, n).map(k => (k === 'OR' ? 'or' : `<kbd class="key">${k === 'LEFT' ? icon('back') : k === 'RIGHT' ? icon('go') : esc(k.replace('-', ' to '))}</kbd>`)).join('')} ${calm(w.slice(n).join(' '))}</span>`;
+      }).join('');
+    };
+    vwEye = new MutationObserver(read); vwEye.observe(from, { childList: true, characterData: true, subtree: true }); read();
+  }
+  function viewerOn() { viewerKeys(); if (!vwEye) { vwBody = new MutationObserver(() => { viewerKeys(); if (vwEye) { vwBody.disconnect(); vwBody = null; } }); vwBody.observe(doc.body, { childList: true }); } }
+  function viewerOff() { for (const e of [vwEye, vwBody]) if (e) e.disconnect(); if (vwLine) vwLine.remove(); vwEye = vwBody = vwLine = null; }
+
   // ================= the skin =================
   const def = {
     id: 'streak', name: 'Streak', screens, parts,
     mount() {
       U = F1.U; D = F1.Data;
-      whip = h('div'); whip.id = 'sk-whip'; const s = doc.getElementById('screens'); s.parentNode.insertBefore(whip, s);
+      whip = h('div'); whip.id = 'sk-whip'; const s = doc.getElementById('screens'); s.parentNode.insertBefore(whip, s); viewerOn();
     },
-    unmount() { if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
+    unmount() { viewerOff(); doc.body.classList.remove('sk-pits'); if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
     bg: {
       mount(host) { room = h('div', 'sb-room'); hot = h('div', 'sb-hot'); host.appendChild(room); host.appendChild(hot); host.appendChild(h('div', 'sb-load')); },
       unmount() { room = hot = null; },
