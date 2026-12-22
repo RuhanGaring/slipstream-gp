@@ -938,7 +938,7 @@
     return ext(m, 'asph', sh => {
       // (vHw: the road's half width, its two edge vertices sit at -hw and +hw; none on the pit lane, whose
       // line offset is 40 m out, nor on the run-off and side streets, offLine's lateral 11)
-      sh.vertexShader = 'attribute vec4 trk; varying vec4 vTrk; varying float vHw; varying vec4 vZone; uniform sampler2D uZones; uniform float uZoneL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrk = trk; vHw = (abs(trk.z) > 20.0 || trk.y == 11.0) ? 1e4 : abs(trk.y);\n  vZone = texture2D(uZones, vec2(trk.x / uZoneL, 0.5));');
+      sh.vertexShader = 'attribute vec4 trk; varying vec4 vTrk; varying float vHw; varying vec3 vZone; varying vec2 vMarb; uniform sampler2D uZones; uniform float uZoneL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrk = trk; vHw = (abs(trk.z) > 20.0 || trk.y == 11.0) ? 1e4 : abs(trk.y);\n  vZone = texture2D(uZones, vec2(trk.x / uZoneL, 0.25)).rgb; vMarb = texture2D(uZones, vec2(trk.x / uZoneL, 0.75)).rg;');
       // (the circuit's traced sky shade on the racing road, js/r3-carshade.js bakeRoad: the sky
       // light and its reflection dimmed at the foot of walls, under bridges, between buildings;
       // side streets carry a lateral 11 m, outside the grid, and are left alone)
@@ -948,7 +948,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec4 vZone; uniform float uMarbK; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; varying vec2 vMarb; uniform float uMarbK; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           '#ifdef R3_LITE', ASPH_LITE, '#else',
@@ -991,14 +991,14 @@
           '    diffuseColor.rgb *= 1.0 - clamp((aMk.a * (0.7 + 0.3 * aLoad) + 0.6 * tB) * uRdTrax * (0.3 + 0.7 * aCirc), 0.0, 0.35); }',
           '  float mD = smoothstep(0.45, 0.85, wNoise(vec2(vTrk.y * 5.0, vTrk.x * 0.35) + 3.0)), aMar = smoothstep(2.4, 4.5, abs(aL)) * (0.35 + 0.65 * aW) * mD;',
           '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.32) * dot(diffuseColor.rgb, vec3(0.333)) * 3.0, clamp(aMar * 0.28 * uRubK * uRdMarb, 0.0, 1.0));',
-          // The marbles themselves, where the physics has them (js/car.js marbAcross, vZone.w its marbZone, uMarbK how
+          // The marbles themselves, where the physics has them (js/car.js marbAcross, vMarb its marbZone, uMarbK how
           // far they have built up): crumbs and short rolled shreds of rubber 5 to 30 mm long, thicker in drifts, one
           // to a 45 mm cell at most, each with a little shade round its foot. Drawn while a pixel is smaller than a
-          // crumb; farther off they are the shade their share of the ground makes, so nothing changes as they fade.
+          // crumb (their number grows as the 0.7th power of the density, so that a few show early on); farther off they are the shade their share of the ground makes, so nothing changes as they fade.
           '  { vec2 mF = fwidth(vTrk.xy);',
-          '    float mX = abs(aL), mk = uMarbK * uRdMarb * uRubK * vZone.w * smoothstep(1.8, 3.2, mX) * (1.0 - smoothstep(5.5, 8.5, mX)) * smoothstep(0.0, 1.0, vHw - abs(vTrk.y)) * step(vHw, 1e3);',
+          '    float mX = abs(aL), mk = uMarbK * uRdMarb * uRubK * (aL > 0.0 ? vMarb.x : vMarb.y) * smoothstep(1.8, 3.2, mX) * (1.0 - smoothstep(5.5, 8.5, mX)) * smoothstep(0.0, 1.0, vHw - abs(vTrk.y)) * step(vHw, 1e3);',
           '    if (mk > 0.004) {',
-          '      float mP = clamp(mk * (0.12 + 0.75 * mD), 0.0, 0.8), mPx = sqrt(mF.x * mF.y), mN = 1.0 - smoothstep(0.02, 0.075, max(mF.x, mF.y)), mA = mP * 0.055;',
+          '      float mP = clamp(pow(mk, 0.7) * (0.3 + 0.9 * mD), 0.0, 0.92), mPx = sqrt(mF.x * mF.y), mN = 1.0 - smoothstep(0.02, 0.075, max(mF.x, mF.y)), mA = mP * 0.055;',
           '      if (mN > 0.0) {',
           '        vec2 mc = vTrk.xy / 0.045, mi = floor(mc); vec4 mh = fract(vec4(mod(mi, 1024.0).xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); mh += dot(mh, mh.wzxy + 33.33); mh = fract((mh.xxyz + mh.yzzw) * mh.zywx);',
           '        float ma = mix(0.0025, 0.0145, mh.w * mh.w), mb = ma * mix(0.85, 0.27, fract(mh.w * 13.7)), mt = mh.y * 6.2832; vec2 md = (fract(mc) - 0.5) * 0.045 - (mh.yz - 0.5) * (0.045 - 2.0 * ma);',

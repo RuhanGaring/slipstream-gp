@@ -442,18 +442,27 @@
   // a third of the way to clean). w.marbOn is how thick they lie under it now, 0 to 1.
   let MARB_PICK = 20, MARB_SHED = 133, MARB_LOSS = 0.05;
   const marbZ = new WeakMap();
-  // how much of the marbles lies at each sample of the lap, 0.1 on a straight to 1 in and just after a tight corner
+  // how much of the marbles lies at each sample of the lap, 0.1 on a straight to 1 in and just after a tight corner:
+  // [i] on the side d > the line, [N + i] on the other. The cars throw them to a corner's outside, MARB_IN of it inside.
+  const MARB_IN = 0.4;
   function marbZone(tr) {
     let z = marbZ.get(tr);
     if (z) return z;
-    const N = tr.N, ds = tr.L / N, raw = new Float32Array(N), n = Math.min(N - 1, Math.round(120 / ds)), kap = tr.kap;
-    z = new Float32Array(N);
+    const N = tr.N, ds = tr.L / N, n = Math.min(N - 1, Math.round(120 / ds)), h = Math.max(1, Math.round(10 / ds)), kap = tr.kap;
+    z = new Float32Array(2 * N);
     if (kap && kap.length === N) {
-      let m = 0;
-      for (let i = -n; i < N; i++) { const k = (i + N) % N; m = Math.max(Math.min(1, Math.abs(kap[k]) * 55), m - 1 / n); if (i >= 0) raw[i] = m; }
-      const h = Math.max(1, Math.round(10 / ds)); let s = 0;
-      for (let q = -h; q <= h; q++) s += raw[(q + N * 9) % N];
-      for (let i = 0; i < N; i++) { z[i] = 0.1 + 0.9 * s / (2 * h + 1); s += raw[(i + h + 1) % N] - raw[(i - h + N * 9) % N]; }
+      const raw = [new Float32Array(N), new Float32Array(N)];
+      let m = 0, left = false; // (left: the corner turns toward d > 0, whose outside is d < 0)
+      for (let i = -n; i < N; i++) {
+        const k = (i + N) % N, q = Math.min(1, Math.abs(kap[k]) * 55); m -= 1 / n;
+        if (q >= m) { m = q; left = kap[k] > 0; }
+        if (i >= 0) { raw[0][i] = left ? m * MARB_IN : m; raw[1][i] = left ? m : m * MARB_IN; }
+      }
+      for (let e = 0; e < 2; e++) {
+        const r = raw[e]; let s = 0;
+        for (let q = -h; q <= h; q++) s += r[(q + N * 9) % N];
+        for (let i = 0; i < N; i++) { z[e * N + i] = 0.1 + 0.9 * s / (2 * h + 1); s += r[(i + h + 1) % N] - r[(i - h + N * 9) % N]; }
+      }
     }
     marbZ.set(tr, z);
     return z;
@@ -1440,7 +1449,7 @@
     const lineOff = tr.line ? tr.line.off[i0] : 0;
     const topt = toptOf(c, tr);
     const rub = tr.rubber ? tr.rubber[i0] : 0.6;
-    const marbK = tyreSim && tr.marbK > 0 ? tr.marbK * marbZone(tr)[i0] * Math.max(0, 1 - 8 * (c.wetness || 0)) : 0;
+    const marbK = tyreSim && tr.marbK > 0 ? tr.marbK * Math.max(0, 1 - 8 * (c.wetness || 0)) : 0, marbZs = marbK > 0 ? marbZone(tr) : null;
     for (let k = 0; k < 4; k++) {
       const w = W[k];
       const S = SURF_PROPS[w.surf];
@@ -1722,7 +1731,7 @@
         }
         // marbles: picked up faster by a hot, sticky tread, and thrown off faster by a hot or sliding one
         if (marbK > 0 || w.marb > 0) {
-          const on = w.marbOn = marbK > 0 && w.surf === SURF.ASPHALT ? marbK * marbAcross(Math.abs(w.dW - lineOff), tr.hwA[i0] - Math.abs(w.dW)) : 0;
+          const on = w.marbOn = marbK > 0 && w.surf === SURF.ASPHALT ? marbK * marbZs[w.dW > lineOff ? i0 : tr.N + i0] * marbAcross(Math.abs(w.dW - lineOff), tr.hwA[i0] - Math.abs(w.dW)) : 0;
           const hotM = U.clamp(0.5 + (w.tS - 70) / 60, 0.4, 1.5), m = w.marb || 0;
           const up = on > 0 ? (1 - m) * (1 - Math.exp(-dS * on * hotM / MARB_PICK)) : 0;
           const off = m > 0 ? m * (1 - on) * (1 - Math.exp(-dS * hotM * (1 + 2 * Math.max(w.lock || 0, w.spin || 0, w.slide || 0)) / MARB_SHED)) : 0;

@@ -251,13 +251,14 @@
       raw[1][k] = U.clamp(Math.abs(kp[k]) * 45, 0, 1);
       raw[2][k] = a > 0 ? U.clamp(a / 6, 0, 1) * U.clamp((75 - v[k]) / 45, 0, 1) : 0;
     }
-    const data = new Uint8Array(N * 4), R = 4, mz = F1.Car.marbZone(tr);
+    const data = new Uint8Array(N * 8), R = 4, mz = F1.Car.marbZone(tr);
     for (let k = 0; k < N; k++) {
       for (let c = 0; c < 3; c++) { let s = 0; for (let q = -R; q <= R; q++) s += raw[c][(k + q + N) % N]; data[k * 4 + c] = Math.round(Math.min(1, s / (2 * R + 1) * 1.4) * 255); }
-      data[k * 4 + 3] = Math.round(mz[k] * 255); // (how much of the marbles lies here: the physics' own figure)
+      data[k * 4 + 3] = 255;
+      data[(N + k) * 4] = Math.round(mz[k] * 255); data[(N + k) * 4 + 1] = Math.round(mz[N + k] * 255); // (second row: how much of the marbles lies on each side of the line, the physics' own figure)
     }
     const S = F1.R3S.U, old = S.uZones.value;
-    const t = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(data, N, 2, THREE.RGBAFormat);
     t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
     S.uZones.value = t; S.uZoneL.value = tr.L;
     // (patched road: on nine surveyed circuits 0 to 4.4 % of a permanent circuit's asphalt, so one
