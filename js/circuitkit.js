@@ -1,0 +1,362 @@
+// Circuit kit (2026-12-23): the tools a circuit is designed with, on plain data. js/circuits.js holds the
+// eleven circuits written by hand on top of it; a generator can call the same tools with data of its own.
+//
+// Why: measured on 17 real circuits against ours (E:/f1/env/look/maps), what gave our laps away was the corner. 87 %
+// of ours were one plain arc (real 44 %), none had two apexes (real 15 %), and the same few came back from map to
+// map. A real corner is laid out with an entry, a middle and an exit of their own, joined by easing curves; a real
+// lap has its heights, widths and cambers set place by place, for a reason; and round it lies a site with a public
+// road, a gate, a paddock and woods that were there first.
+//
+// All coordinates are metres, x to the right and y down (as js/tracks.js), headings clockwise.
+//
+// A design (all the inputs):
+//   v       the lap's corners in order, first the first corner after the start line: [x, y, shape, name, opts]
+//           (x, y): where the straights either side would meet. shape: how the corner turns between them:
+//             60                 one radius
+//             [90, 45]           radii in order (tightens); [[90, 1], [45, 2]] with each one's share of the turning
+//             [40, 95, 48]       two apexes with an open middle
+//           opts: { join: 1 }    this corner and the next are one (a hairpin or a horseshoe drawn with two points):
+//                                the radii then give the proportions, the points the size
+//                 { ease: [in, mid, out] }  length of the easing curves, in radii (0.45, 0.35, 0.6)
+//                 { bank: 6 }    camber in per cent towards the inside (negative: off camber)
+//                 { run: ['gravel', 34, 5] }  run-off outside it: surface, depth, room behind it (m)
+//                 { runIn: ['grass', 6, 3] }  the same on the inside
+//   start   metres from the start line to where the first corner begins
+//   z       heights round the lap: [[place, metres], ...]
+//   w       widths round the lap: [[place, metres], ...] (eased between two places)
+//   runs    more run-off stretches: [[from, to, 'L' or 'R' or 'LR', surface, depth, room], ...]
+//   land    the ground away from the road: { spots: [[x, y, metres], ...], rim, rough, wave, cut, fill }
+//   place   'Name' (its apex), 'Name<' (where it begins), 'Name>' (where it ends), each with '+40' or '-40' metres;
+//           a number: metres from the start line (negative: before it)
+(function simModule(G) {
+  'use strict';
+  (G.F1simMods = G.F1simMods || []).push(simModule);
+  const F1 = G.F1;
+  const U = F1.U;
+  const GRAV = 9.81;
+
+  // ---------- one corner ----------
+  // The corner as a curve from (0, 0) heading along x, turning by th (radians, clockwise positive), its radii held in
+  // turn and joined by straight ramps of curvature (easing curves, as roads are set out). scale stretches it.
+  function cornerCurve(shape, ease, th, step = 0.5) {
+    const R = (Array.isArray(shape) ? shape : [shape]).map(q => (Array.isArray(q) ? q : [q, 1]));
+    const E = ease || [0.45, 0.35, 0.6], A = Math.abs(th), sg = Math.sign(th) || 1, sum = R.reduce((s, q) => s + q[1], 0);
+    // (knots: [distance, curvature], each piece straight between two)
+    const K = [[0, 0]]; let s = 0;
+    const to = (len, k) => { s += len; K.push([s, k]); };
+    to(E[0] * R[0][0], 1 / R[0][0]);
+    R.forEach((q, i) => { to(q[1] / sum * A * q[0], 1 / q[0]); if (i < R.length - 1) to(E[1] * (q[0] + R[i + 1][0]) / 2, 1 / R[i + 1][0]); });
+    to(E[2] * R[R.length - 1][0], 0);
+    let area = 0; for (let i = 1; i < K.length; i++) area += (K[i][0] - K[i - 1][0]) * (K[i][1] + K[i - 1][1]) / 2;
+    const m = A / area; for (const q of K) q[0] *= m;
+    const L = s * m, n = Math.max(6, Math.round(L / step)), pts = [[0, 0]], kap = [0], hd = [0];
+    let x = 0, y = 0, h = 0, j = 1, kPrev = 0, top = 0, iTop = 0;
+    for (let i = 1; i <= n; i++) {
+      const d = i * L / n; while (j < K.length - 1 && K[j][0] < d) j++;
+      const a = K[j - 1], b = K[j], k = a[1] + (b[1] - a[1]) * Math.min(1, (d - a[0]) / Math.max(1e-9, b[0] - a[0]));
+      const h2 = h + (k + kPrev) / 2 * L / n, hm = (h + h2) / 2;
+      x += Math.cos(hm) * L / n; y += Math.sin(hm) * L / n * sg; h = h2; kPrev = k;
+      if (k > top) { top = k; iTop = i; }
+      pts.push([x, y]); kap.push(k); hd.push(h * sg);
+    }
+    // (the apex: the middle of the tightest radius' stretch)
+    let e = iTop; while (e < n && kap[e + 1] > top * 0.97) e++;
+    return { pts, kap, hd, L, x, y, apex: Math.round((iTop + e) / 2), minR: 1 / top };
+  }
+
+  // ---------- the lap's centre line ----------
+  // From the corner points to a closed line, a point every half metre from the start line on, with the places on it.
+  function centreline(def) {
+    const V = def.v, n = V.length, warn = [];
+    const dir = i => { const a = V[(i + n) % n], b = V[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
+    const D = V.map((_, i) => dir(i)), cross = (a, b) => a[0] * b[1] - a[1] * b[0], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+    const turn = i => Math.atan2(cross(D[(i - 1 + n) % n], D[i]), dot(D[(i - 1 + n) % n], D[i]));
+    // the corners: single points, or two joined
+    const C = [];
+    for (let i = 0; i < n; i++) {
+      const o = V[i][4] || {}, name = V[i][3] || null;
+      if (o.join) { C.push({ i, j: (i + 1) % n, o, name, shape: V[i][2], th: turn(i) + turn((i + 1) % n), joined: 1 }); i++; } else C.push({ i, j: i, o, name, shape: V[i][2], th: turn(i) });
+    }
+    for (const c of C) {
+      const din = D[(c.i - 1 + n) % n], dout = D[c.j], rot = (p, d) => [p[0] * d[0] - p[1] * d[1], p[0] * d[1] + p[1] * d[0]];
+      c.din = din; c.dout = dout;
+      const q = cornerCurve(c.shape, c.o.ease, c.th);
+      c.q = q; c.scale = 1;
+      if (c.joined) {
+        // fitted against its three lines: the straight in, the line between the two points, the straight out
+        const cap = D[c.i], nc = [-cap[1], cap[0]], no = [-dout[1], dout[0]], tC = turn(c.i);
+        let k = 0; while (k < q.hd.length - 1 && Math.abs(q.hd[k]) < Math.abs(tC)) k++;
+        const p = rot(q.pts[k], din), e = rot([q.x, q.y], din), A = dot(p, nc) / dot(din, nc), dV = [V[c.j][0] - V[c.i][0], V[c.j][1] - V[c.i][1]];
+        c.scale = dot(dV, no) / (dot(e, no) - A * dot(din, no));
+        if (!(c.scale > 0)) { warn.push('corner ' + (c.name || c.i) + ' does not fit its points'); c.scale = 1; }
+        c.t1 = c.scale * A;
+        const S = [V[c.i][0] - din[0] * c.t1, V[c.i][1] - din[1] * c.t1], Ex = S[0] + e[0] * c.scale, Ey = S[1] + e[1] * c.scale;
+        c.t2 = (Ex - V[c.j][0]) * dout[0] + (Ey - V[c.j][1]) * dout[1];
+      } else {
+        const sn = Math.sin(c.th);
+        if (Math.abs(sn) < 0.02) { c.t2 = q.x / 2; c.t1 = q.x / 2; } else { const y = q.y / sn; c.t2 = y; c.t1 = q.x - y * Math.cos(c.th); }
+      }
+    }
+    // two corners that want more of the straight between them than there is: both tighten
+    const m = C.length;
+    for (let it = 0; it < 60; it++) {
+      let worst = 0;
+      for (let a = 0; a < m; a++) {
+        const p = C[a], q = C[(a + 1) % m], len = D[p.j][2], need = p.t2 + q.t1;
+        if (need <= len * 0.999) continue;
+        const free = (p.joined ? 0 : p.t2) + (q.joined ? 0 : q.t1), over = need - len * 0.998;
+        if (free <= over) { if (it === 0) warn.push('no room between ' + (p.name || p.i) + ' and ' + (q.name || q.i)); continue; }
+        const k = 1 - over / free; worst = Math.max(worst, 1 - k);
+        for (const c of [p, q]) if (!c.joined) { c.t1 *= k; c.t2 *= k; c.scale *= k; }
+      }
+      if (worst < 1e-4) break;
+    }
+    // the line
+    const pts = [], marks = {}, list = [];
+    let s = 0;
+    const put = (x, y) => { const l = pts.length; if (l) { const d = Math.hypot(x - pts[l - 1][0], y - pts[l - 1][1]); if (d < 1e-6) return; s += d; } pts.push([x, y, s]); };
+    for (let a = 0; a < m; a++) {
+      const c = C[a], nx = C[(a + 1) % m], d = c.din, S = [V[c.i][0] - d[0] * c.t1, V[c.i][1] - d[1] * c.t1], q = c.scale === 1 ? c.q : cornerCurve((Array.isArray(c.shape) ? c.shape : [c.shape]).map(r => (Array.isArray(r) ? [r[0] * c.scale, r[1]] : r * c.scale)), c.o.ease, c.th);
+      put(S[0], S[1]); const s0 = s;
+      let sA = s;
+      q.pts.forEach((p, k) => { put(S[0] + p[0] * d[0] - p[1] * d[1], S[1] + p[0] * d[1] + p[1] * d[0]); if (k === q.apex) sA = s; });
+      list.push({ name: c.name, in: s0, apex: sA, out: s, th: c.th, R: q.minR, o: c.o, scale: c.scale });
+      const e = pts[pts.length - 1], S2 = [V[nx.i][0] - nx.din[0] * nx.t1, V[nx.i][1] - nx.din[1] * nx.t1], l = Math.hypot(S2[0] - e[0], S2[1] - e[1]), k = Math.floor(l / 0.5);
+      for (let q2 = 1; q2 < k; q2++) put(e[0] + (S2[0] - e[0]) * q2 / k, e[1] + (S2[1] - e[1]) * q2 / k);
+    }
+    const L = s + Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+    // from the start line on
+    const off = ((list[0].in - (def.start || 300)) % L + L) % L;
+    let i0 = 0; while (i0 < pts.length - 1 && pts[i0][2] < off) i0++;
+    const P = pts.slice(i0).concat(pts.slice(0, i0)).map(p => [p[0], p[1]]);
+    for (const c of list) for (const k of ['in', 'apex', 'out']) c[k] = ((c[k] - off) % L + L) % L / L; // (as fractions of the lap)
+    list.sort((a, b) => a.apex - b.apex);
+    for (const c of list) if (c.name) marks[c.name] = c;
+    return { pts: P, L, corners: list, marks, warn };
+  }
+  // a place on the lap as a fraction of it
+  function placeOf(lap, p) {
+    const w = f => ((f % 1) + 1) % 1;
+    if (typeof p === 'number') return w(p / lap.L);
+    const m = /^(.*?)([<>]?)([+-]\d+(?:\.\d+)?)?$/.exec(p), c = m && lap.marks[m[1]];
+    if (!c) throw new Error('no place called ' + p);
+    return w((m[2] === '<' ? c.in : m[2] === '>' ? c.out : c.apex) + (m[3] ? +m[3] / lap.L : 0));
+  }
+  // values set at places, joined by a smooth curve that never overshoots them (monotone cubic, round the lap)
+  function around(lap, list, N) {
+    const q = list.map(e => [placeOf(lap, e[0]), e[1]]).sort((a, b) => a[0] - b[0]), n = q.length, out = new Float64Array(N);
+    if (n === 1) return out.fill(q[0][1]);
+    const h = q.map((e, i) => ((q[(i + 1) % n][0] - e[0]) + 1) % 1 || 1), d = q.map((e, i) => (q[(i + 1) % n][1] - e[1]) / h[i]);
+    const t = q.map((_, i) => { const a = d[(i - 1 + n) % n], b = d[i]; if (a * b <= 0) return 0; const ha = h[(i - 1 + n) % n], hb = h[i]; return 3 * (ha + hb) / ((2 * hb + ha) / a + (hb + 2 * ha) / b); });
+    for (let i = 0; i < N; i++) {
+      const f = i / N; let k = n - 1; for (let j = 0; j < n; j++) if (q[j][0] <= f) k = j;
+      const u = ((f - q[k][0] + 1) % 1) / h[k], u2 = u * u, u3 = u2 * u, k2 = (k + 1) % n;
+      out[i] = q[k][1] * (2 * u3 - 3 * u2 + 1) + q[k2][1] * (3 * u2 - 2 * u3) + h[k] * (t[k] * (u3 - 2 * u2 + u) + t[k2] * (u3 - u2));
+    }
+    return out;
+  }
+  function smoothLoop(a, sig) {
+    const n = a.length, R = Math.ceil(sig * 3), w = []; let ws = 0;
+    for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sig) ** 2); w.push(v); ws += v; }
+    const out = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[(((i + k) % n) + n) % n] * w[k + R]; out[i] = s / ws; }
+    return out;
+  }
+
+  // ---------- heights ----------
+  // The road's profile from the heights set at places: smoothed as a road is graded (vertical curves of about 60 m),
+  // and eased where a crest would lift the car or a dip bottom it at the speed it gets there.
+  function profile(tr, lap, list) {
+    const N = tr.N, ds = tr.ds, v = new Float64Array(N);
+    for (let i = 0; i < N; i++) v[i] = Math.min(92, Math.sqrt(34 / Math.max(1e-5, Math.abs(tr.kap[i]))));
+    for (let q = 0; q < 2; q++) {
+      for (let k = 1; k <= N; k++) { const i = k % N; v[i] = Math.min(v[i], Math.sqrt(v[k - 1] ** 2 + 22 * ds)); }
+      for (let k = N - 1; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[(k + 1) % N] ** 2 + 76 * ds));
+    }
+    let z = smoothLoop(around(lap, list, N), 24 / ds);
+    const load = () => { const dd = new Float64Array(N); for (let i = 0; i < N; i++) dd[i] = (z[(i + 1) % N] - 2 * z[i] + z[(i - 1 + N) % N]) / (ds * ds); const s = smoothLoop(dd, 4 / ds); let lo = 9, hi = -9; for (let i = 0; i < N; i++) { s[i] = 1 + v[i] * v[i] * s[i] / GRAV; lo = Math.min(lo, s[i]); hi = Math.max(hi, s[i]); } return { q: s, lo, hi }; };
+    let n = load(), sig = 28;
+    for (let it = 0; it < 14 && (n.lo < 0.36 || n.hi > 2.7); it++) {
+      const w = new Float64Array(N), r = Math.round(60 / ds);
+      for (let i = 0; i < N; i++) if (n.q[i] < 0.42 || n.q[i] > 2.6) for (let k = -r; k <= r; k++) w[(i + k + N) % N] = 1;
+      const f = smoothLoop(w, 35 / ds), s = smoothLoop(z, sig / ds);
+      for (let i = 0; i < N; i++) z[i] += (s[i] - z[i]) * Math.min(1, f[i] * 1.5);
+      n = load(); sig = Math.min(150, sig * 1.2);
+    }
+    return { z, lo: n.lo, hi: n.hi, v };
+  }
+
+  // ---------- the land ----------
+  // The ground the road lies on: a smooth surface through the road's own heights and the spot heights given (a hill
+  // top, a river, the valley's far side), so cuttings and banks stay small unless the design asks for them. rim: the
+  // height far out (the lap's mean if not given). rough: gentle relief of its own away from the road, over wave metres.
+  function land(tr, L) {
+    L = L || {};
+    const N = tr.N, P = [], st = Math.max(1, Math.round(75 / tr.ds));
+    for (let i = 0; i < N; i += st) P.push([tr.x[i], tr.y[i], tr.z[i]]);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, mean = 0;
+    for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); mean += p[2] / P.length; }
+    // (two parts of the lap side by side at different heights: one point for both, or the surface folds)
+    const Q = []; for (const p of P) { const o = Q.find(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 45); if (o) { o[2] = (o[2] + p[2]) / 2; } else Q.push(p.slice()); }
+    for (const s of L.spots || []) { for (let k = Q.length - 1; k >= 0; k--) if (Math.hypot(Q[k][0] - s[0], Q[k][1] - s[1]) < 30) Q.splice(k, 1); Q.push(s.slice(0, 3)); }
+    const rim = L.rim == null ? mean : L.rim, far = 950, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 + far, ry = (y1 - y0) / 2 + far;
+    for (let k = 0; k < 14; k++) { const a = k / 14 * 2 * Math.PI, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry; if (!(L.spots || []).some(s => Math.hypot(s[0] - x, s[1] - y) < 500)) Q.push([x, y, rim]); }
+    // (multiquadrics: one weight a point, solved once)
+    const n = Q.length, c2 = 140 * 140, phi = (dx, dy) => Math.sqrt(dx * dx + dy * dy + c2), M = [];
+    for (let i = 0; i < n; i++) { const r = new Float64Array(n + 1); for (let j = 0; j < n; j++) r[j] = phi(Q[i][0] - Q[j][0], Q[i][1] - Q[j][1]); r[i] -= 6; r[n] = Q[i][2] - mean; M.push(r); }
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
+      const t = M[i]; M[i] = M[p]; M[p] = t;
+      for (let k = i + 1; k < n; k++) { const f = M[k][i] / M[i][i]; if (f) for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; }
+    }
+    const W = new Float64Array(n); for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * W[j]; W[i] = s / M[i][i]; }
+    // on a grid of 24 m, read with a quadratic spline (no creases)
+    const g = 24, pad = 1500, gx = x0 - pad, gy = y0 - pad, nx = Math.ceil((x1 - x0 + 2 * pad) / g) + 1, ny = Math.ceil((y1 - y0 + 2 * pad) / g) + 1, A = new Float32Array(nx * ny);
+    const rough = L.rough || 0, wl = 1 / (L.wave || 320), sd = (tr.def.seed || 1) * 0.317;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const x = gx + i * g, y = gy + j * g; let h = mean;
+      for (let k = 0; k < n; k++) h += W[k] * phi(x - Q[k][0], y - Q[k][1]);
+      if (rough) h += rough * (Math.sin(x * wl * 6.28 + sd + 1.7 * Math.sin(y * wl * 3.1 + sd)) * Math.sin(y * wl * 5.6 - sd * 1.7 + 1.3 * Math.sin(x * wl * 2.7)) + 0.4 * Math.sin((x + y) * wl * 11 + sd * 3) * Math.sin((x - y) * wl * 9.1 + sd));
+      A[j * nx + i] = h;
+    }
+    const w3 = t => [0.5 * (0.5 - t) * (0.5 - t), 0.75 - t * t, 0.5 * (0.5 + t) * (0.5 + t)];
+    return (x, y) => {
+      const u = U.clamp((x - gx) / g, 1, nx - 2), v = U.clamp((y - gy) / g, 1, ny - 2), i = Math.round(u), j = Math.round(v), a = w3(u - i), b = w3(v - j);
+      const i1 = Math.min(nx - 2, Math.max(1, i)), j1 = Math.min(ny - 2, Math.max(1, j)); let h = 0;
+      for (let q = -1; q <= 1; q++) { const r = (j1 + q) * nx + i1; h += b[q + 1] * (a[0] * A[r - 1] + a[1] * A[r] + a[2] * A[r + 1]); }
+      return h;
+    };
+  }
+  // The land cut and filled to meet the road: past the barriers it may rise by cut and fall by fill metres a metre
+  // until it meets the land as it lay (the same banks as js/trackgen2.js groundFn builds).
+  const REACH = 170;
+  function ground(tr, H, cut, fill) {
+    const N = tr.N, edge = new Float64Array(N), B = tr.barrG || tr.barr;
+    for (let i = 0; i < N; i++) edge[i] = Math.max(B[0][i], B[1][i], isNaN(tr.pit.off[i]) ? 0 : Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1) + 4;
+    tr.edge2 = edge;
+    return (x, y, info) => {
+      const nat = H(x, y); let lo = -Infinity, hi = Infinity, on = null, best = Infinity;
+      tr.hash.near(x, y, REACH, i => {
+        const dx = x - tr.x[i], dy = y - tr.y[i], dist = Math.hypot(dx, dy);
+        if (dist > REACH) return;
+        const road = tr.z[i] + tr.bank[i] * U.clamp(dx * tr.nx[i] + dy * tr.ny[i], -edge[i], edge[i]), e = Math.max(0, dist - edge[i]);
+        if (dist < best) { best = dist; on = e === 0 ? road : null; }
+        lo = Math.max(lo, road - e * fill); hi = Math.min(hi, road + e * cut);
+      });
+      if (on != null) { if (info) info.road = true; return on; }
+      if (lo > hi) { if (info) info.wall = lo - hi; return lo; }
+      return U.clamp(nat, lo, hi);
+    };
+  }
+  // Two parts of the lap side by side: how far apart in height the land between them can carry them, with banks of
+  // this slope. Pairs that ask for more are named (a design is corrected by hand, not by the tool).
+  function sideBySide(tr, slope) {
+    const N = tr.N, bad = [];
+    for (let i = 0; i < N; i += 5) tr.hash.near(tr.x[i], tr.y[i], REACH, j => {
+      if (j <= i || j % 5) return;
+      let a = Math.abs(i - j); a = Math.min(a, N - a) * tr.ds; const d = Math.hypot(tr.x[j] - tr.x[i], tr.y[j] - tr.y[i]);
+      if (a < 1.15 * d + 15) return;
+      const over = Math.abs(tr.z[i] - tr.z[j]) - slope * Math.max(0, d - tr.edge2[i] - tr.edge2[j]);
+      if (over > 0.6) bad.push([i, j, over]);
+    });
+    return bad;
+  }
+
+  // ---------- camber ----------
+  // Each corner leans as its opts.bank says; without one a slow corner gets 2 %, a medium one 3, a fast one 2.5. The
+  // hillside's own cross fall shows through a little.
+  function camber(tr, lap, H) {
+    const N = tr.N, ds = tr.ds, want = new Float64Array(N), T = 1 / 450, F = 1 / 130;
+    const own = new Float64Array(N).fill(NaN);
+    for (const c of lap.corners) if (c.o.bank != null) { const a = Math.round(c.in * N), n = Math.round((((c.out - c.in) % 1) + 1) % 1 * N); for (let q = -4; q <= n + 4; q++) own[(a + q + N) % N] = c.o.bank / 100; }
+    let top = 0.06;
+    for (let i = 0; i < N; i++) {
+      const k = tr.kap[i], a = Math.abs(k), g = U.smooth((a - T) / (F - T)), R = 1 / Math.max(a, 1e-6), b = isNaN(own[i]) ? (R < 40 ? 0.02 : R < 110 ? 0.03 : 0.025) : own[i];
+      const side = H ? (H(tr.x[i] + tr.nx[i] * 9, tr.y[i] + tr.ny[i] * 9) - H(tr.x[i] - tr.nx[i] * 9, tr.y[i] - tr.ny[i] * 9)) / 18 : 0;
+      top = Math.max(top, Math.abs(b) + 0.01);
+      want[i] = -Math.sign(k) * b * g + U.clamp(U.clamp(side, -0.2, 0.2) * 0.2, -0.02, 0.02);
+    }
+    return smoothLoop(want.map(v => U.clamp(v, -top, top)), 22 / ds);
+  }
+
+  // ---------- a designed circuit ----------
+  const SURFN = { gravel: 4, tarmac: 2, grass: 3 };
+  // run-off stretches for js/tracks.js build (def.runs): from, to as fractions, side 0 left 1 right, surface, depth, room
+  function runsOf(def, lap) {
+    const out = [];
+    for (const c of lap.corners) {
+      const os = c.th > 0 ? 0 : 1, back = Math.min(40, 0.5 * (((c.out - c.in) % 1 + 1) % 1) * lap.L);
+      if (c.o.run) out.push([c.in - 8 / lap.L, c.out + back / lap.L, os, SURFN[c.o.run[0]], c.o.run[1], c.o.run[2] == null ? 5 : c.o.run[2]]);
+      if (c.o.runIn) out.push([c.in, c.out, 1 - os, SURFN[c.o.runIn[0]], c.o.runIn[1], c.o.runIn[2] == null ? 5 : c.o.runIn[2]]);
+    }
+    for (const r of def.runs || []) for (const s of r[2] === 'LR' ? [0, 1] : [r[2] === 'R' ? 1 : 0]) out.push([placeOf(lap, r[0]), placeOf(lap, r[1]), s, SURFN[r[3]], r[4], r[5] == null ? 5 : r[5]]);
+    return out;
+  }
+  // builds a finished circuit from a design and the entry it has in the circuit list
+  function build(design, entry) {
+    const lap = centreline(design), e = entry || {}, st = design.style || e.style || 'park';
+    const def = Object.assign({}, e, {
+      id: e.id || design.id, gen2: true, style: st === 'mountain' ? 'park' : st, style2: st, seed: design.seed || e.seed || 1,
+      width: design.width || e.width || 13, pts: lap.pts, smooth: design.smooth || 2.5, terrain: { amp: 0, wl: 1000, bank: 0.03 },
+      Hof: () => () => 0, runoff: design.runoff || null, room: design.room || 1, crowd: design.crowd || 'normal', pit: design.pit, runs: runsOf(design, lap),
+    });
+    delete def.kit; delete def.fixed; delete def.v; delete def.startAt;
+    if (design.s1) { def.s1 = placeOf(lap, design.s1); def.s2 = placeOf(lap, design.s2); }
+    if (design.w) def.widths = design.w.map(q => [placeOf(lap, q[0]), q[1]]).sort((a, b) => a[0] - b[0]);
+    const tr = F1.Tracks.build(def), N = tr.N, ds = tr.ds;
+    let T = 0; for (const c of lap.corners) T += c.th; tr.dir = Math.sign(T);
+    if (e.gen2) def.gen2 = e.gen2; else delete def.gen2; // (true only while it was built: its ground is cut to its walls, barrG)
+    const p = profile(tr, lap, design.z || [[0, 0]]), z = p.z, dz = new Float64Array(N), dd = new Float64Array(N);
+    for (let i = 0; i < N; i++) { const a = z[(i - 1 + N) % N], b = z[(i + 1) % N]; dz[i] = (b - a) / (2 * ds); dd[i] = (b - 2 * z[i] + a) / (ds * ds); }
+    tr.z = z; tr.dz = dz; tr.ddz = smoothLoop(dd, 8 / ds);
+    const LD = design.land || {}, H = land(tr, LD);
+    tr.bank = camber(tr, lap, H); tr.H = H; tr.waterY = null; tr.zline = null;
+    tr.H2 = ground(tr, H, LD.cut || 0.55, LD.fill || LD.cut || 0.5);
+    tr.lap = lap; tr.loads = [p.lo, p.hi];
+    tr.named = lap.corners.filter(c => c.name).map(c => ({ name: c.name, s: c.apex * tr.L, i: Math.round(c.apex * N) % N }));
+    tr.plan = design.plan ? plan(tr, lap, design.plan) : null;
+    return tr;
+  }
+
+  // ---------- the site plan ----------
+  // What stands round the lap, by hand; js/render.js draws it in place of the rows it throws by dice when a circuit
+  // has one. Places are world points [x, y], or ['Name+20', d]: a place on the lap and metres out from the centre
+  // line (positive right, negative left).
+  //   roads   { kind: 'public' | 'service' | 'old' | 'track', w, pts, close }: a public road past the site, the gate and
+  //           paddock roads, marshal roads, an older section of the circuit no longer raced
+  //   stands  { at, len, side: 'L' | 'R', back }: a stand along the barrier (back: extra metres behind it)
+  //   lots    { at: point, w, h, a }: car parks (a: turned by degrees)
+  //   woods   { poly, dens, r }: trees inside an outline, dens a hundredth of a hectare; clear: outlines without any
+  //   rows    { pts, gap, r }: an avenue or a hedge line; scatter: single trees in open ground
+  //   blocks  { at, w, h, a, hgt, house, col }: buildings
+  //   water   { poly }: a lake or a river
+  function plan(tr, lap, P) {
+    const pt = p => {
+      if (typeof p[0] === 'number') return [p[0], p[1]];
+      return F1.Tracks.pointAt(tr, placeOf(lap, p[0]) * tr.L, p[1]).slice(0, 2);
+    };
+    // (a road drawn through points: a smooth curve, a point every 4 m)
+    const curve = (pts, close) => {
+      const q = pts.map(pt), n = q.length, out = []; if (n < 3) { for (let k = 0; k < n - 1; k++) { const l = Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]), m = Math.max(1, Math.round(l / 4)); for (let u = 0; u < m; u++) out.push([q[k][0] + (q[k + 1][0] - q[k][0]) * u / m, q[k][1] + (q[k + 1][1] - q[k][1]) * u / m]); } out.push(q[n - 1]); return out; }
+      const at = k => (close ? q[((k % n) + n) % n] : q[Math.min(n - 1, Math.max(0, k))]);
+      for (let k = 0; k < (close ? n : n - 1); k++) {
+        const a = at(k - 1), b = at(k), c = at(k + 1), d = at(k + 2), l = Math.hypot(c[0] - b[0], c[1] - b[1]), m = Math.max(1, Math.round(l / 4));
+        // (centripetal, so a tight corner next to a long leg does not loop)
+        const t1 = Math.sqrt(Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]))), t2 = Math.sqrt(Math.max(1, l)), t3 = Math.sqrt(Math.max(1, Math.hypot(d[0] - c[0], d[1] - c[1])));
+        for (let u = 0; u < m; u++) {
+          const t = u / m, o = [0, 1].map(x => { const m1 = (c[x] - b[x]) + t2 * ((b[x] - a[x]) / t1 - (c[x] - a[x]) / (t1 + t2)), m2 = (c[x] - b[x]) + t2 * ((d[x] - c[x]) / t3 - (d[x] - b[x]) / (t2 + t3)); return (2 * t ** 3 - 3 * t * t + 1) * b[x] + (t ** 3 - 2 * t * t + t) * m1 + (3 * t * t - 2 * t ** 3) * c[x] + (t ** 3 - t * t) * m2; });
+          out.push(o);
+        }
+      }
+      if (!close) out.push(q[n - 1]);
+      return out;
+    };
+    const ln = a => (a || []).map(o => Object.assign({}, o, o.pts ? { pts: curve(o.pts, o.close) } : {}, o.poly ? { poly: o.poly.map(pt) } : {}, o.at && o.at.length === 2 ? { xy: pt(o.at) } : {}));
+    return {
+      roads: ln(P.roads), lots: ln(P.lots), woods: ln(P.woods), clear: ln(P.clear), rows: ln(P.rows), blocks: ln(P.blocks), water: ln(P.water), scatter: P.scatter || 0,
+      stands: (P.stands || []).map(o => ({ s: placeOf(lap, o.at) * tr.L, len: o.len || 90, side: o.side === 'R' ? 1 : -1, back: o.back || 0 })),
+    };
+  }
+
+  F1.CircuitKit = { cornerCurve, centreline, placeOf, around, profile, land, ground, camber, sideBySide, plan, build, smoothLoop };
+})(typeof window !== 'undefined' ? window : globalThis);
