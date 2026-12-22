@@ -897,9 +897,9 @@
           const y = m.tyre, w = m.damage;
           text(k.cmp, y.id); cls(k.cmp, 'cmp c-' + y.id); text(k.tyre, y.name);
           text(k.tyre2, y.note ? y.note[0] + y.note.slice(1).toLowerCase() : `${y.laps} ${y.laps === 1 ? 'lap' : 'laps'}, ${Math.round(y.temp)}\u00b0C`);
-          y.wheels.forEach((o, i) => { style(E.wheel[i], 'fill', o.off ? 'none' : HEAT[o.state + 2]); on(E.wheel[i], 'gone', o.off); text(E.wt[i].firstChild, o.puncture ? 'flat' : o.off ? 'lost' : Math.round((1 - o.wear) * 100)); on(E.wt[i], 'bad', o.puncture || o.off || o.wear > 0.7); on(E.wt[i], 'word', o.puncture || o.off); });
+          y.wheels.forEach((o, i) => { style(E.wheel[i], 'fill', o.off ? 'none' : HEAT[o.state + 2]); on(E.wheel[i], 'gone', o.off); text(E.wt[i].firstChild, o.puncture ? 'flat' : o.off ? 'lost' : Math.round((1 - o.wear) * 100)); on(E.wt[i], 'bad', o.puncture || o.off || o.wear > 0.7); on(E.wt[i], 'gone', o.puncture || o.off); });
           for (const e of E.parts) { const v = w.parts[e.dataset.p] || 0; cls0(e, v > 0.6 ? 'p bad' : v > 0.1 ? 'p hurt' : 'p'); }
-          text(k.dmg, w.any ? w.list.slice(0, 2).map(x => x[0] + x.slice(1).toLowerCase()).join(', ') : ''); on(E.car, 'hurt', w.any);
+          text(k.dmg, w.any ? w.list.slice(0, 2).map(x => x[0] + x.slice(1).toLowerCase().replace(/\b(l|r|fl|fr|rl|rr)\b/g, s => s.toUpperCase())).join(', ') : ''); on(E.car, 'hurt', w.any);
         }
       }
       if (m.tower.fresh) for (let i = 0; i < m.tower.n; i++) {
