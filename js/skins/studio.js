@@ -234,16 +234,16 @@
   const DESK = /^(settings|gfxadv|setup|carsetup|wheel|wheelcal|wheelmap|keys|controls|mode|welcome)$/, TABLE = /^(results|standings|quali|ttend|offers)$/, FLOOR_MAP = /^(track|gen|genSaved|loading)$/;
   function sceneOf(name, w, hh) {
     const p = phone(), up = hh > w;
-    const s = { view: p ? (up ? camera(w, hh, 0.5, 0.9, 0.285) : camera(w, hh, 0.72, 0.5, 0.60)) : camera(w, hh, 0.633, 0.575, name === 'team' ? 0.755 : 0.72), level: 1, car: true, sign: 'team', at: up ? [0.05, 0.95, 0.158, 0.07] : [0.325, 0.95, 0.385, 0.235] };
-    if (p) { s.sign = TABLE.test(name) ? 'wall' : 'team'; if (up) s.run = { u: 2.9 }; else s.at = [0.46, 0.95, 0.34, 0.16]; if (!/^(title|main|team|driver)$/.test(name) && !TABLE.test(name)) { s.car = false; s.sign = ''; s.level = 0.8; } if (name === 'main' && !up) { s.car = false; s.sign = ''; } }
-    if (name === 'title') { s.view = up ? camera(w, hh, 0.5, 0.96, 0.52) : camera(w, hh, 0.60, 0.56, p ? 0.72 : 0.80); s.sign = 'game'; s.at = up ? [0.05, 0.95, 0.30, 0.2] : [0.05, 0.955, 0.385, 0.30]; s.run = { u: 3.1 }; if (up) s.free = true; }
+    const s = { view: p ? (up ? camera(w, hh, 0.5, 0.9, /^(team|driver)$/.test(name) ? 0.385 : 0.36) : camera(w, hh, 0.72, 0.5, 0.60)) : camera(w, hh, 0.633, 0.575, name === 'team' ? 0.755 : 0.72), level: 1, car: true, sign: 'team', at: up ? [0.05, 0.95, 0.142, 0.062] : [0.325, 0.95, 0.385, 0.235] };
+    if (p) { s.sign = TABLE.test(name) ? 'wall' : 'team'; if (up) s.run = { u: 2.9 }; else s.at = [0.46, 0.95, 0.34, 0.16]; if (!/^(title|main|team|driver)$/.test(name) && !TABLE.test(name)) { s.car = false; s.sign = ''; s.level = 0.8; } if (!up && (name === 'main' || (TABLE.test(name) && name !== 'offers'))) { s.car = false; s.sign = ''; } }
+    if (name === 'title') { s.view = up ? camera(w, hh, 0.5, 0.96, 0.66) : camera(w, hh, 0.60, 0.56, p ? 0.72 : 0.80); s.sign = 'game'; s.at = up ? [0.05, 0.95, 0.385, 0.2] : [0.05, 0.955, 0.385, 0.30]; s.run = { u: up ? 2.9 : 3.1 }; }
     else if (name === 'driver') s.sign = 'number';
     else if (DESK.test(name) && !p) { const high = /^(carsetup|controls|wheel)$/.test(name); s.view = camera(w, hh, 0.765, high ? 0.37 : 0.40, high ? 0.572 : 0.70); s.sign = 'wall'; s.at = high ? [0.555, 0.95, 0.31, 0.165] : [0.555, 0.95, 0.40, 0.22]; s.run = { u: 2.5 }; }
     else if (name === 'offers' && !p) { s.view = camera(w, hh, 0.63, 0.55, 0.62); s.sign = 'wall'; s.at = [0.05, 0.95, 0.345, 0.215]; s.run = { u: 1.9 }; }
     else if (name === 'profile') { s.car = false; s.sign = ''; }
     else if (TABLE.test(name) && !p) { s.view = camera(w, hh, 0.245, 0.40, 0.60); s.sign = 'wall'; s.at = [0.05, 0.5, 0.335, 0.2]; s.run = { u: 1.1, wall: 0.55, floor: -0.62 }; s.lu = 0; }
-    else if (FLOOR_MAP.test(name) && !(p && name !== 'loading')) { s.car = false; s.sign = 'wall'; s.lap = true; s.level = 1.12; s.even = true; s.at = up ? [0.05, 0.95, 0.12, 0.05] : [0.325, 0.95, 0.205, 0.075]; s.free = true;
-      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 40, shift: [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : 0.135, name === 'loading' ? 0 : -0.075] }; }
+    else if (FLOOR_MAP.test(name) && !(p && name !== 'loading' && (up || name !== 'track'))) { s.car = false; s.sign = 'wall'; s.lap = true; s.level = 1.12; s.even = true; s.at = up ? [0.05, 0.95, 0.12, 0.05] : [0.325, 0.95, 0.205, 0.075]; s.free = true;
+      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: name === 'track' ? 52 : 40, shift: name === 'track' ? [0.17, -0.125] : [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : 0.135, name === 'loading' ? 0 : -0.075] }; }
     return s;
   }
   const st = { cv: null, g: null, own: null, kind: null, screen: '', team: null, was: null, turn: false, t: 1, at: 0, driver: 0, img: new Map(), raf: 0, p: 0, wall: '', lap: null, flat: null };
@@ -271,6 +271,7 @@
   const wideOf = (text, weight) => { ruler.font = `${weight || 800} 100px "Exo 2"`; if ('letterSpacing' in ruler) ruler.letterSpacing = '-2px'; return ruler.measureText(text).width / 100; };
   // the lettering: every letter whole, between the left edge and the first stripe
   function signs(s, L, team) {
+    if (!s.sign) return [];
     const w = L.w, hh = L.h, run = Object.assign({}, RUN, s.run), [x0, x1, base, high] = s.at;
     let text = s.sign === 'game' ? 'SLIPSTREAM' : s.sign === 'number' && team ? String(team.drivers[st.driver || 0][3]) : s.sign === 'wall' ? st.wall || (s.lap ? '' : team ? first(team).toUpperCase() : '') : team ? first(team).toUpperCase() : 'SLIPSTREAM';
     if (!text) return [];
@@ -385,8 +386,8 @@
       g.strokeStyle = '#2fd17a'; g.lineWidth = W * 0.36; g.lineCap = 'butt';
       for (const z of tr.drs || []) { const i0 = near(z.act / tr.ds), i1 = near(z.end / tr.ds), e1 = i1 < i0 ? i1 + P.length : i1; g.beginPath(); for (let j = i0; j <= e1; j++) { const q = at(P[j % P.length], W * 2.7); j === i0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]); } g.stroke(); }
       g.font = `700 ${W * 2.1}px "Exo 2"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9edf3';
-      let px = -1e9, py = -1e9;
-      (tr.apexes || []).forEach((x, n) => { const q = at(x.i, (x.k > 0 ? -1 : 1) * W * 3.9); if (Math.hypot(q[0] - px, q[1] - py) < W * 2.6) return; px = q[0]; py = q[1]; g.fillText(n + 1, q[0], q[1]); });
+      let px = -1e9, py = -1e9; const mid = P.map(i => at(i, 0)); // (a number that would stand on the paint is left out)
+      (tr.apexes || []).forEach((x, n) => { const q = at(x.i, (x.k > 0 ? -1 : 1) * W * 3.9); if (Math.hypot(q[0] - px, q[1] - py) < W * 2.6 || mid.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < W * 2.5)) return; px = q[0]; py = q[1]; g.fillText(n + 1, q[0], q[1]); });
     }
     // the line
     const s = at(0, 0); g.save(); g.translate(s[0], s[1]); g.rotate(Math.atan2(tr.ty[0], tr.tx[0])); g.fillStyle = '#fff'; g.fillRect(-W * 0.45, -W * 2.4, W * 0.9, W * 4.8); g.restore();
@@ -399,9 +400,11 @@
     const key = r.join() + paintOf(st.team).join() + o.id; if (cv._key === key) return; cv._key = key;
     const d = Math.min(2, G.devicePixelRatio || 1); cv.width = r[0] * d; cv.height = r[1] * d;
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-    try { lapLines(g, o.tr || peek(o.id), [0, 0, r[0], r[1]], { w: (o.w || 0.4) * rem() }); } catch (e) { /* no map of this one */ }
+    try { lapLines(g, o.tr || peek(o.id), [0, 0, r[0], r[1]], { w: (o.w || 0.4) * rem(), corners: o.corners }); } catch (e) { /* no map of this one */ }
   }
   function lap(cv, id, w) { cv._lap = { id, w }; if (seen) seen.observe(cv); else requestAnimationFrame(() => lapNow(cv)); return cv; }
+  // (a phone has the circuit in a panel of its own, in the same paint)
+  function plan(host) { const own = h('canvas', 'mine'); $('canvas', host).classList.add('not'); host.appendChild(own); return id => { own._lap = id ? { id, w: 0.8, corners: true } : null; own._key = null; if (id) requestAnimationFrame(() => lapNow(own)); else own.width = 1; }; }
   const lapsIn = el => $$('canvas[data-lap]', el).forEach(c => lap(c, c.dataset.lap, +c.dataset.w || 0.35));
 
   // ================= the screens =================
@@ -412,6 +415,7 @@
     if (st.end) st.end(); st.end = null; st.lap = null; watch(null);
     if ((TABLE.test(c.id) || DESK.test(c.id)) && F1.Game.state !== 'menu') under(scr);
     setTeam(teamFor(c.id));
+    if (c.compact) requestAnimationFrame(() => $$('.m-bar .m-btn', scr.el).forEach(b => b.childNodes.forEach(n => { if (n.nodeType === 3 && n.data === n.data.toUpperCase()) n.data = low(n.data); })));
   };
   const parts = {
     foot(el, { prompts }) {
@@ -530,7 +534,7 @@
   S.driver = scr => {
     const el = scr.el, t = teamAt(F1.Game.flow.team), list = h('div', 'dr-list'), wide = v => Math.round(100 * (v || 0));
     $('.wk-body', el).replaceWith(list);
-    const old = $('.rate', el); if (old) old.remove();
+    const old = $('.rate', el); if (old) { old.className = 'tm-card not'; old.textContent = ''; } // (the game looks for it a frame later)
     scr.items.forEach((it, k) => {
       const d = t.drivers[k], e = h('div', 'dr-card pic', `<div class="bar"><span><small>${esc(d[0])}</small>${esc(d[1])}</span><i class="chip"></i></div><div class="nums"><div><b class="no">${d[3]}</b><span>Number</span></div><div><b>${d[2]}</b><span>On the board</span></div><div><b>${d[4] != null ? wide(d[4]) : ''}</b><span>${d[4] != null ? 'Pace' : ''}</span></div></div>`), was = it.onFocus;
       it.el = e; list.appendChild(e);
@@ -567,7 +571,7 @@
   }
   const page = (cls, ...els) => { const p = h('div', 'page ' + (cls || '')); els.forEach(e => e && p.appendChild(e)); $$('.desk > .opts, .gx-rail, .gx-grid, .pf-tbl, .pf-tro', p).forEach(more); return p; };
   // a list with more below fades at its foot, so no row looks cut
-  const more = o => { const f = () => o.classList.toggle('more', o.scrollTop + o.clientHeight < o.scrollHeight - 6); o.addEventListener('scroll', f, { passive: true }); if (typeof ResizeObserver !== 'undefined') new ResizeObserver(f).observe(o); };
+  const more = o => { const f = () => o.classList.toggle('fades', o.scrollTop + o.clientHeight < o.scrollHeight - 6); o.addEventListener('scroll', f, { passive: true }); if (typeof ResizeObserver !== 'undefined') new ResizeObserver(f).observe(o); };
   const heads = el => $$('.opt.sec', el).forEach(e => { if (!e.children.length) { const s = words(e.textContent); e.textContent = s === s.toUpperCase() ? low(s) : s; } });
   // The page under the list: what the row in focus is for, and where its value stands. host gets .asks while a row
   // with a value is in focus; rest(item) says what the wall reads otherwise
@@ -718,13 +722,13 @@
   // ---- the circuit, painted on the floor
   S.track = (scr, c) => {
     const el = scr.el, info = $('.trk-info', el), ALL = T().DEFS.concat(T().REAL || []);
-    info.classList.add('sheet');
+    info.classList.add('sheet'); const show = c.compact && plan($('.trk-map', el));
     scr.items.forEach((it, k) => {
       const d = ALL[k], e = it.el, nm = $('.tl-nm', e), sb = $('.tl-sub', e), b = h('div', 'bar'), was = it.onFocus; e.classList.add('pic');
       nm.textContent = d ? short(d.name) : 'New circuit'; sb.textContent = d ? d.country : 'From any seed'; b.appendChild(nm); b.appendChild(sb); e.appendChild(b);
       const f = $('.flg', e); if (d && f) { nm.prepend(f); } if (!d) { $('canvas', e).style.display = 'none'; e.insertBefore(h('div', 'more', icon('plus')), b); }
       const t1 = $('.tl-top', e); if (t1) t1.remove();
-      it.onFocus = () => { st.lap = d ? d.id : null; was(); draw(); };
+      it.onFocus = () => { st.lap = d ? d.id : null; was(); draw(); if (show) show(st.lap); };
     });
     footKeys(el);
   };
@@ -743,7 +747,7 @@
     $('.ar-l', rail).innerHTML = icon('left'); $('.ar-r', rail).innerHTML = icon('right');
     W.replaceWith(page('gen-p', desk, side));
     // (what stands on the floor follows the screen's own work: a circuit once it is ready, none while it is made)
-    const say = () => { const busy = map.classList.contains('busy') || !F1.Game.flow.track || !/^gen/.test(F1.Game.flow.track); const id = busy ? null : F1.Game.flow.track; if (st.lap !== id) { st.lap = id; draw(); } };
+    const say = () => { const busy = map.classList.contains('busy') || !F1.Game.flow.track || !/^gen/.test(F1.Game.flow.track); const id = busy ? null : F1.Game.flow.track; if (st.lap !== id) { st.lap = id; draw(); if (show) show(id); } }, show = c.compact && plan(map);
     const mo = new MutationObserver(say); mo.observe(map, { attributes: true }); mo.observe(nm, { childList: true, characterData: true, subtree: true }); st.end = () => mo.disconnect();
     asWords($('.gen-ai span', stage), t => low(t.replace(/\s+/g, ' ')).replace(/\bai\b/i, 'AI')); asWords($('.country', stage), t => t.split(/\s+\/\s+/).map(low).join(', '));
     st.lap = null; requestAnimationFrame(say); if (map.classList.contains('busy')) el.classList.add('is-busy');
@@ -837,7 +841,7 @@
     const el = scr.el, N = $$('.pf-stats > div', el).map(e => [$('b', e).textContent, $('span', e).textContent]), tip = $('.db-tip', el), tr = c.opts.race.track;
     const card = h('div', 'sheet tt-n', `<canvas data-lap="${tr.id}" data-w=".9"></canvas><dl>${N.map(x => `<div><dt>${x[1]}</dt><dd>${/^-/.test(x[0]) ? 'No time' : x[0]}</dd></div>`).join('')}</dl>`);
     st.wall = c.opts.race.player.bestLap ? F1.U.fmtTime(c.opts.race.player.bestLap) : 'NO TIME';
-    lead(scr, 'Time trial', `${flagOf(tr.id)}${esc(short(tr.name))}`, card, tip ? say(esc(tip.textContent), []) : null, cross(scr, answers(scr))); lapsIn(el); $('.page', el).classList.add('tt-p');
+    lead(scr, 'Time trial', `${flagOf(tr.id)}${esc(short(tr.name))}`, card, tip ? say(esc(tip.textContent).replace(/(\d) s\b/g, '$1\u00a0s'), []) : null, cross(scr, answers(scr))); lapsIn(el); $('.page', el).classList.add('tt-p');
   };
   S.offers = (scr, c) => {
     const el = scr.el, ch = F1.Game.champ, ks = F1.Game.careerOffers(), TM = D().TEAMS, now = F1.Game.flow.team, side = h('div', 'side'), q = say('', []), bq = $('blockquote', q);
@@ -867,7 +871,7 @@
         <div class="h-spot l"></div><div class="h-spot r"></div>
         <div class="h-l hp"><div class="h-pos"><span class="p"><b data-k="pos"></b><small data-k="of"></small></span><span class="lap"><small>Lap</small><b data-k="lap"></b></span></div><div class="h-tw"></div></div>
         <div class="h-r hp"><div class="h-cur"><b data-k="cur"></b><span data-k="delta"></span></div><div class="h-sec">${cells(3)}</div><div class="h-lt"><div><span data-k="lastl">Last</span><b data-k="last"></b></div><div><span>Best</span><b data-k="best"></b></div></div><div class="h-more" data-k="more"></div></div>
-        <div class="h-c"><div class="h-flag" data-k="flag"><i></i><b data-k="flagt"></b></div><div class="h-lamps hp">${cells(5)}</div><div class="h-msgs"></div><div class="h-big" data-k="big"></div></div>
+        <div class="h-c"><div class="h-flag" data-k="flag"><i></i><b data-k="flagt"></b><span data-k="flags"></span></div><div class="h-lamps hp">${cells(5)}</div><div class="h-msgs"></div><div class="h-big" data-k="big"></div></div>
         <div class="h-d"><div class="h-tell"><i data-k="man">Manual</i><i data-k="dmg">${icon('warning')}<span data-k="dmgt"></span></i><i data-k="win">${icon('tyre')}<span data-k="wint"></span></i><i data-k="box">Box</i><i data-k="lim">Limiter</i><i data-k="xm">Aero X</i><i data-k="ot">Overtake</i></div>
           <div class="h-bar hp"><canvas class="h-rev"></canvas><div class="h-gear" data-k="gear"></div><div class="h-spd"><b data-k="speed"></b><span><em data-k="unit"></em><em data-k="rpm"></em></span></div><div class="h-ped"><i><u data-k="thr"></u></i><i><u data-k="brk"></u></i></div>
             <div class="h-bat" data-k="bat"><div class="l"><span data-k="batl"></span><b data-k="soc"></b></div><div class="m"><i data-k="fill"></i></div><small data-k="batn"></small></div>
@@ -911,11 +915,11 @@
       }
       if (m.slow) {
         text(e.rpm, Math.round(m.rpm / 100) * 100 + ' rpm');
-        on(e.bat, 'none', m.soc == null); text(e.batl, 'Battery'); text(e.batn, m.harvLimit ? 'Harvest limit reached' : (['Balanced', 'Hotlap', 'Charge'][m.ersMode] || 'Balanced') + (m.deploying ? ', giving power' : m.harvesting ? ', charging' : ''));
-        cls(e.flag, 'h-flag' + (m.flag.kind ? ' on ' + m.flag.kind : '')); text(e.flagt, m.flag.text.replace(/  /, '   '));
+        on(e.bat, 'none', m.soc == null); text(e.batl, 'Battery'); text(e.batn, m.harvLimit ? 'Harvest limit reached' : (['Balanced', 'Hotlap', 'Charge'][m.ersMode] || 'Balanced') + (m.deploying ? ', giving power' : m.harvesting && m.ersMode !== 2 ? ', charging' : ''));
+        cls(e.flag, 'h-flag' + (m.flag.kind ? ' on ' + m.flag.kind : '')); { const f = m.flag.text.split(/\s{2,}/); text(e.flagt, f[0]); text(e.flags, f[1] || ''); }
         on(e.win, 'show', m.pitOpen && m.sim); if (m.pitOpen) text(e.wint, 'Pit window: ' + low(F1.Car.COMPOUNDS[m.pitTyre].name));
         F1.HUD.set.html(e.more, [m.penalty ? `<span class="bad">+${m.penalty} s penalty</span>` : '', m.warnings ? `<span>${m.warnings} ${m.warnings > 1 ? 'warnings' : 'warning'}</span>` : '', m.sim ? `<span>${m.fuel.toFixed(1)} kg fuel</span>` : ''].join(''));
-        const d = m.damage; on(e.dmg, 'show', d.any && !m.touch); on(e.dmg, 'bad', d.any); if (d.any) text(e.dmgt, low(d.list[0]));
+        const d = m.damage; on(e.dmg, 'show', d.any); on(e.dmg, 'bad', d.any); if (d.any) text(e.dmgt, low(d.list[0]));
         if (m.sim) { tyres(m); const t = m.tyre; text(e.comp, low(t.name)); cls(e.comp, 'c-' + t.id); text(e.wear, `${Math.round(t.wear * 100)}% worn`); text(e.hurt, t.note ? low(t.note) : `${Math.round(t.temp)} \u00b0C`); on(e.hurt, 'bad', !!t.note); }
       }
       if (m.tower.fresh) tower(m);
@@ -938,7 +942,7 @@
     // (the whole field, down to the map's edge and no further)
     if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 41) / model.cars, 2.1, 2.8).toFixed(2) + 'rem');
     const C = F1.HUD.canvas, W = (e.rev.parentNode.offsetWidth || 800 * R);
-    gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); C(e.map, 200 * R, 200 * R);
+    gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); const M = model && model.touch ? 150 : 200; C(e.map, M * R, M * R);
   }
   // the order: everyone when asked for or in the first moments of a lap, else the cars either side of the player
   function tower(m) {
