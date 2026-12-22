@@ -12,7 +12,7 @@ from PIL import Image
 OUT = pathlib.Path(__file__).parent
 K = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0          # a smaller scale for a quick look
 W, H = int(2400 * K), int(1350 * K)
-VX, HY = 0.575, 0.395   # the vanishing point, shares of the picture
+VX, HY = 0.655, 0.462   # the vanishing point, shares of the picture (behind the car)
 rng = np.random.default_rng(25)
 
 
@@ -67,7 +67,7 @@ def build():
     A1, A2 = along(5, 3), along(11, 4)
     d = np.abs(x - VX) * 16 / 9
     far = 0.30 + 0.70 * np.clip(d / 0.55, 0, 1) ** 0.8           # trails are longest, so brightest, near the camera
-    left = 0.62 + 0.38 * np.clip((x - 0.30) / 0.35, 0, 1)        # quieter where the words stand
+    left = 0.62 + 0.38 * np.clip((x - 0.34) / 0.30, 0, 1)        # quieter where the words stand
     # ---- colours (linear light) ----
     deep, rose, core = np.array([.150, .0045, .018]), np.array([.95, .026, .070]), np.array([1.0, .62, .60])
     img = np.zeros((H, W, 3), np.float32)
@@ -81,7 +81,7 @@ def build():
     # the light at the vanishing point itself: far lamps, one on another
     g = np.exp(-(((x - VX) * 16 / 9) ** 2 / 0.085 + (y - HY) ** 2 / 0.0011)); img += g[..., None] * rose * 0.34
     # ---- the floor: from its far edge down, the room mirrored, drawn out and dimmer ----
-    FY = 0.585
+    FY = 0.640
     img *= (1 - np.clip((y - FY + 0.03) / 0.05, 0, 1) ** 1.2 * 0.985)[..., None]
     src = np.clip((FY - (y - FY) * 1.05), 0, 1); iy = np.clip((src * H).astype(int), 0, H - 1)
     base = img.copy()
@@ -93,7 +93,7 @@ def build():
     fl = np.clip((y - FY + 0.02) / 0.05, 0, 1)
     img += refl * fl[..., None]
     # a pool of light where the car stands
-    pool = np.exp(-(((x - 0.68) / 0.30) ** 2 + ((y - 0.86) / 0.13) ** 2)); img += (pool * fl)[..., None] * np.array([.024, .011, .015])
+    pool = np.exp(-(((x - 0.66) / 0.32) ** 2 + ((y - 0.84) / 0.12) ** 2)); img += (pool * fl)[..., None] * np.array([.024, .011, .015])
     # out of the light at the top and the corners
     img *= (1 - 0.72 * np.clip((0.16 - y) / 0.16, 0, 1) ** 1.2)[..., None]
     v = ((x - .5) * 1.0) ** 2 + ((y - .5) * 1.05) ** 2; img *= (1 - 0.75 * np.clip(v - 0.10, 0, 1) * 1.8)[..., None]

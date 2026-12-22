@@ -16,6 +16,8 @@
   const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
   // the ways the game shouts are turned down to plain words where a sentence stands
   const calm = s => (/[a-z]/.test(s) ? s : upper(s.toLowerCase()));
+  const SMALL = /^(of|di|de|da|do|la|the|and|in|at)$/;
+  const title = s => (/[a-z]/.test(s) ? s : s.toLowerCase().split(' ').map((w, k) => (k && SMALL.test(w) ? w : upper(w))).join(' '));
 
   // ================= 2. circuits as light =================
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
@@ -110,7 +112,7 @@
     g.fillStyle = '#0c0508'; g.fillRect(0, 0, w, hh);
     const i = picture('trails.webp'); if (!i.naturalWidth) return;
     const k = Math.max(w / i.naturalWidth, hh / i.naturalHeight), W = i.naturalWidth * k, H = i.naturalHeight * k;
-    g.imageSmoothingQuality = 'high'; g.drawImage(i, (w - W) * 0.6, (hh - H) * 0.5, W, H);
+    g.imageSmoothingQuality = 'high'; g.drawImage(i, (w - W) * 0.66, (hh - H) * 0.5, W, H);
   }
   let whip = null, room = null, hot = null, seen = null;
   // The one motion of this look: the exposure is dragged sideways when the page changes, and settles.
@@ -153,7 +155,7 @@
         <ul class="so-far">${d.steps.slice(0, Math.max(0, d.at)).map(s => (have[s] ? `<li>${esc(have[s])}</li>` : '')).join('')}</ul>`;
     },
     foot(e, d) {
-      e.innerHTML = d.prompts.map(p => (p === '|' ? '' : `<span><span class="key">${p[0]}</span>${calm(p[1])}</span>`)).join('');
+      e.innerHTML = d.prompts.map(p => (p === '|' ? '' : `<span><span class="key"${/859[24]/.test(p[0]) ? ' data-lr' : /859[35]/.test(p[0]) ? ' data-ud' : ''}>${p[0]}</span>${calm(p[1])}</span>`)).join('');
     },
     // an option: thin row, the value between two chevrons, and the trail under it for how far along it is
     opt(e, d) { e.classList.toggle('fine', d.fine); },
@@ -166,10 +168,7 @@
     },
   };
   // (arrows in the prompts where this look turned a row of choices into a column)
-  function turnArrows(scr, from, to) {
-    const S = { lr: '&#8592;&#8594;', ud: '&#8593;&#8595;' }, t = doc.createElement('i'); t.innerHTML = S[from];
-    for (const k of qa(scr.el, '.foot .key')) if (k.textContent === t.textContent) k.innerHTML = S[to];
-  }
+  function turnArrows(scr) { for (const k of qa(scr.el, '.foot .key[data-lr]')) k.innerHTML = icon('aup') + icon('adown'); }
 
   // ================= 5. the words and the bracket panel =================
   // A screen's choices as a column of words; the one in focus is explained in the panel its four corners hold.
@@ -191,7 +190,16 @@
 
   // ================= 6. title and home =================
   const screens = {
-    '*'(scr) { scr.el.classList.add('sk'); },
+    '*'(scr) {
+      const el = scr.el, wrap = q(el, '.menu-wrap'), c = wrap && wrap.firstElementChild;
+      el.classList.add('sk');
+      // where one is: the first word on the red tag, the rest beside it
+      if (c && c.classList.contains('crumbs')) {
+        const L = c.textContent.split('/').map(x => x.trim()).filter(Boolean);
+        c.innerHTML = `<b class="tag">${esc(L[0])}</b>${L.slice(1).map(x => `<span class="hd-n">${esc(title(x))}</span>`).join('')}`;
+      }
+      if (scr.items.some(it => it.el.classList.contains('opt'))) optRows(scr);
+    },
     title(scr, c) {
       carPic(scr, lastTeam());
       q(scr.el, '.brand').innerHTML = MARK + '<span class="w2">Grand Prix</span>';
@@ -290,8 +298,24 @@
       note.innerHTML = `${d.tag ? `<h2>${d.tag}</h2>` : ''}<p>${d.p}</p>${d.li.length ? `<ul>${d.li.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`;
       if (d.keys) note.appendChild(d.keys);
     }));
-    scr.nav = 'v'; turnArrows(scr, 'lr', 'ud'); pickable(scr);
+    scr.nav = 'v'; turnArrows(scr); pickable(scr);
     return note;
+  }
+  // A long list turns like a drum: the chosen one stands in the middle, the others get smaller and fainter from it,
+  // and a mark on the line beside it says how far down one is.
+  function wheel(scr, col) {
+    const L = scr.items, bar = h('div', 'drum', '<i></i><b></b><span></span>'); scr.el.appendChild(bar);
+    let by = 0;
+    col.addEventListener('pointermove', () => { by = performance.now(); }); col.addEventListener('wheel', () => { by = performance.now(); }, { passive: true });
+    const place = () => { const m = col.scrollHeight - col.clientHeight, v = m > 0 ? col.scrollTop / m : 0; bar.style.setProperty('--v', v.toFixed(4)); };
+    col.addEventListener('scroll', place, { passive: true });
+    L.forEach((it, k) => onFocus(it, () => {
+      L.forEach((x, n) => { const d = Math.min(4, Math.abs(n - k)); if (x.el.dataset.d !== String(d)) x.el.dataset.d = d; });
+      q(bar, 'b').textContent = k + 1; q(bar, 'span').textContent = 'of ' + L.length;
+      const go = smooth => { const e = it.el; if (!e.isConnected) return; col.scrollTo({ top: e.offsetTop + e.offsetHeight / 2 - col.clientHeight / 2, behavior: smooth && !Skin.still() ? 'smooth' : 'auto' }); place(); };
+      // (the mouse chose it where it lies: the list stays still under the pointer)
+      if (performance.now() - by > 180) { raf(() => go(it.seen)); it.seen = true; }
+    }));
   }
   Object.assign(screens, {
     welcome(scr) { cards(scr); },
@@ -311,7 +335,7 @@
       const el = scr.el, wrap = q(el, '.trk'), rail = q(el, '.rail'), note = panel(scr, 'trackinfo');
       const DEF = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
       const col = words(scr, scr.items, (it, k) => (DEF[k] ? esc(short(DEF[k].name)) : 'New circuit'), 'long');
-      rail.remove(); el.appendChild(col);
+      rail.remove(); el.appendChild(col); wheel(scr, col);
       el.insertBefore(h('h1', 'pg-t', 'Choose a circuit'), col);
       const map = h('div', 'bigmap', '<canvas></canvas><canvas></canvas><div class="lg"><span class="g1">Start</span><span class="g2">Sector</span><span class="g3">Overtake zone</span></div>');
       el.appendChild(map);
@@ -324,9 +348,140 @@
         note.innerHTML = `<h2>${name}</h2><p class="ct">${meta}</p><p>${html(wrap, '.trk-blurb')}</p>${st.length ? facts(st) : ''}`;
         for (const s of qa(note, '.ct > span:not(.flg):not(.dot)')) s.textContent = calm(s.textContent);
       }));
-      scr.nav = 'v'; turnArrows(scr, 'lr', 'ud');
+      scr.nav = 'v'; turnArrows(scr);
     },
   });
+
+  // ================= 8. settings and tables =================
+  // Option rows: thin, the value between its chevrons with the trail under it. What a row means is told once, in the
+  // bracket panel, for the row in focus (on a phone it stays under the row's name).
+  function optRows(scr) {
+    const note = panel(scr, 'help'), opts = qa(scr.el, '.opts');
+    for (const x of qa(scr.el, '.opt.sec')) if (!x.children.length) x.textContent = calm(x.textContent);
+    for (const it of scr.items) {
+      const on = q(it.el, '.on'), sm = on && q(on, 'small'), name = on ? on.firstChild.textContent : '';
+      onFocus(it, () => {
+        const t = sm ? sm.innerHTML : ''; note.classList.toggle('none', !t);
+        if (t) note.innerHTML = `<h2>${esc(name)}</h2><p>${t}</p>`;
+      });
+    }
+    return { note, opts };
+  }
+  // the drawing of the group one is in, large
+  function emblem(scr, id) { const s = h('div', 'emblem', `<svg class="oi" viewBox="0 0 64 64" aria-hidden="true">${TILE[id] || TILE.settings}</svg>`); scr.el.appendChild(s); return s; }
+  // tables: the player's place, huge, beside the whole field
+  const giant = (n, sub) => h('div', 'giant', `<b>${n}</b>${sub ? `<span>${sub}</span>` : ''}`);
+  const mine = scr => { const r = q(scr.el, 'table.res tr.me .pos'); return r ? r.textContent.trim() : ''; };
+  function sheet(scr, big, sub) {
+    const wrap = q(scr.el, '.menu-wrap'), side = h('div', 'side'), n = big == null ? mine(scr) : big;
+    scr.el.classList.add('sheet');
+    if (n) side.appendChild(giant(/^\d+$/.test(n) ? 'P' + n : n, sub));
+    for (const x of qa(wrap, '.debrief,.summary.champ')) side.appendChild(x);
+    for (const x of qa(side, '.db-pb,.sm-t')) x.textContent = calm(x.textContent);
+    for (const x of qa(side, '.db-tro > b')) x.innerHTML = icon('trophy');
+    const pod = q(wrap, '.podium'); if (pod) { if (side.children.length) pod.remove(); else side.appendChild(pod); }
+    wrap.insertBefore(side, q(wrap, '.res-scroll'));
+    for (const x of qa(wrap, 'table.res th')) x.textContent = calm(x.textContent).replace('Pts', 'Points');
+    for (const x of qa(wrap, 'table.res td:nth-child(2)')) { const t = x.lastChild; if (t && t.nodeType === 3) x.innerHTML = x.firstElementChild.outerHTML + who(t.data.trim()); }
+    for (const x of qa(wrap, 'table.res .sw')) { const c = x.style.background; x.style.background = lift(c); }
+  }
+  // (Enzo MARCHETTI: the family name carries the weight, not the capitals; a name of capitals alone is a family name)
+  const who = n => { const w = n.split(' '), k = w.findIndex(x => /^[^a-z]{2,}$/.test(x)); return k < 0 ? esc(n) : `${esc(w.slice(0, k).join(' '))} <b>${esc(title(w.slice(k).join(' ')))}</b>`; };
+  // a team's colour that is too dark for this ground is lifted until it shows
+  function lift(c) {
+    const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(c); if (!m) return c;
+    let v = [+m[1], +m[2], +m[3]]; const l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    if (l < 60) v = v.map(x => Math.round(x + (255 - x) * (60 - l) / 160 + 20)); return `rgb(${v.map(x => Math.min(255, x))})`;
+  }
+  Object.assign(screens, {
+    setup(scr) {
+      const btn = q(scr.el, '.btn.go');
+      if (btn) btn.classList.add('start');
+    },
+    carsetup(scr) { q(scr.el, '.help').remove(); },
+    settings(scr, c) {
+      const T = scr.sections, bar = q(scr.el, '.tabrow'), TI = { audio: 'o-snd', display: 'o-dsp', aids: 'o-aid', controls: 'controls', graphics: 'o-gfx' };
+      const s = h('div', 'sects', T.names.map((n, k) => `<span class="${k === T.at ? 'on' : ''}">${calm(n)}</span>`).join(''));
+      Array.from(s.children).forEach((x, k) => x.addEventListener('click', ev => { ev.stopPropagation(); if (k !== T.at) T.set(k); }));
+      bar.appendChild(s); emblem(scr, TI[T.ids[T.at]]);
+      const wrap = q(scr.el, '.menu-wrap'); wrap.insertBefore(bar, q(wrap, '.opts'));
+      foldButtons(scr);
+    },
+    gfxadv(scr) {
+      const [a, b] = qa(scr.el, '.two .opts'), pre = a.firstElementChild, P = q(pre, '.adv-pre');
+      while (b.firstChild) a.appendChild(b.firstChild); b.remove();
+      const h1 = q(scr.el, '.h1'); pre.className = 'preset'; h1.appendChild(pre); pre.firstChild.textContent = 'Preset '; if (P) P.textContent = calm(P.textContent);
+      emblem(scr, 'o-gfx'); foldButtons(scr);
+    },
+    controls(scr) {
+      for (const x of qa(scr.el, '.ctl-grid .crumbs')) { x.className = 'ch'; x.textContent = calm(x.textContent); }
+      foldButtons(scr);
+    },
+    keys(scr) { emblem(scr, 'controls'); foldButtons(scr); },
+    wheel(scr) {
+      for (const x of qa(scr.el, '.wh-l')) x.textContent = calm(x.textContent);
+      const n = q(scr.el, '.wh-dev.none .wh-name'); if (n) { n.textContent = calm(n.textContent); emblem(scr, 'o-aid'); }
+    },
+    wheelmap(scr) { emblem(scr, 'o-aid'); },
+    wheelcal(scr) { for (const x of qa(scr.el, '.wc-steps span')) x.textContent = calm(x.textContent); },
+    profile(scr) {
+      scr.el.classList.add('sheet'); foldButtons(scr);
+      for (const x of qa(scr.el, 'table.res th')) x.textContent = calm(x.textContent);
+      for (const x of qa(scr.el, 'table.res td')) if (x.textContent === '-') x.className = 'nil';
+      for (const x of qa(scr.el, '.pf-tro > div')) x.insertAdjacentHTML('afterbegin', icon(x.classList.contains('got') ? 'trophy' : 'lock'));
+    },
+    pause(scr, c) {
+      const el = scr.el, inf = q(el, '.pause-info');
+      for (const it of scr.items) it.el.innerHTML = `<span data-label>${it.el.textContent}</span>`;
+      const t = q(inf, '.sm-t'); t.textContent = calm(t.textContent); if (/^session$/i.test(t.textContent)) t.remove();
+      for (const x of qa(inf, 'b')) x.textContent = x.textContent.replace(/^[A-Z]{3,}/, calm);
+    },
+    ttend(scr) {
+      const wrap = q(scr.el, '.menu-wrap'), st = q(wrap, '.pf-stats'), best = st.children[2];
+      scr.el.classList.add('sheet'); wrap.insertBefore(giant(html(best, 'b'), text(best, 'span')), st); best.remove(); foldButtons(scr);
+    },
+    results(scr, c) { sheet(scr); foldButtons(scr); },
+    standings(scr, c) { sheet(scr); foldButtons(scr); },
+    quali(scr, c) { sheet(scr); foldButtons(scr); },
+    loading(scr, c) {
+      const el = scr.el, t = qa(el, '.ld-session span');
+      q(el, '.ld-session').innerHTML = `<b class="tag">${esc(title(t[0].textContent))}</b><span class="hd-n">${calm(t[1].textContent)}</span>`;
+      const n = q(el, '.ld-country'); n.innerHTML = (F1.UI.FLAGS && F1.UI.FLAGS[text(n, '.flag')] ? `<span class="flg">${F1.UI.FLAGS[text(n, '.flag')]}</span>` : '') + esc(title(n.lastChild.textContent));
+      for (const x of qa(el, '.ld-stats span')) x.textContent = x.textContent === 'KM' ? 'km' : calm(x.textContent);
+      const d = q(el, '.ld-driver b'), w = d.textContent.split(' '); d.innerHTML = `${esc(w[0])} <em>${esc(title(w.slice(1).join(' ')))}</em>`;
+      const m = q(el, '.ld-driver small'); m.textContent = m.textContent.split('/').map(x => title(x.trim())).join(', ');
+      q(el, '.ld-tip .lbl').remove(); q(el, '.ld-tip').classList.add('bk');
+    },
+    gen(scr) {
+      const el = scr.el; el.classList.add('sgen');
+      for (const x of qa(el, '.li')) { const f = q(x, '.flag'); if (f) f.innerHTML = icon({ NEW: 'dice', KEEP: 'save', AI: 'wheel', GO: 'go' }[f.textContent] || 'right'); }
+      const keys = [['.gx-rail .li:nth-of-type(1)', 'R']]; for (const x of qa(el, '.li > .sub:last-child')) if (x.textContent) x.className = 'key';
+    },
+    genSaved(scr) {
+      const el = scr.el; el.classList.add('sgen');
+      const f = q(el, '.gx-empty .flag'); if (f) f.innerHTML = icon('dice');
+      for (const [c, i] of [['.gx-tr', 'wheel'], ['.gx-rn', 'edit'], ['.gx-del', 'trash']]) { const b = q(el, c); if (b) b.innerHTML = `${icon(i)}<span data-label>${b.textContent}</span>`; }
+    },
+  });
+  // the buttons that end a page stand in one row at its foot
+  function foldButtons(scr) {
+    const L = scr.items.map(i => i.el).filter(e => e.classList.contains('btn')); if (!L.length) return;
+    const bar = h('div', 'acts'), wrap = q(scr.el, '.menu-wrap'), old = q(wrap, '.res-actions'); wrap.appendChild(bar); L.forEach(e => bar.appendChild(e)); if (old) old.remove();
+    // left and right move along them, whatever the page's own direction is
+    const K = scr.onKey; scr.onKey = c => {
+      const u = F1.UI.UI, k = u.focus, n = L.indexOf(u.items[k] && u.items[k].el), d = c === 'ArrowRight' || c === 'KeyD' ? 1 : c === 'ArrowLeft' || c === 'KeyA' ? -1 : 0;
+      if (d && n >= 0 && L[n + d]) { F1.UI.setFocus(u.items.findIndex(i => i.el === L[n + d])); return true; }
+      return K ? K(c) : false;
+    };
+    return bar;
+  }
+  parts.raceinfo = (e, d) => {
+    const map = q(e, '.wk-trk canvas');
+    if (map) { const cv = h('canvas', 'wk-line'); map.replaceWith(cv); line(cv, d.track.id, { w: 4, pad: 8 }); }
+    const c = q(e, '.wk-ct > span:last-child'); if (c) c.textContent = title(c.textContent);
+    const n = q(e, '.wk-drv .dn'); if (n && n.childNodes[1]) n.childNodes[1].textContent = title(n.childNodes[1].textContent);
+    for (const b of qa(e, '.wk-grid b')) b.textContent = upper(b.textContent);
+  };
 
   // ================= 9. the HUD =================
   // Low centre: a dial for the battery, the gear, a dial for the speed with the revs round it, the shift lights over
@@ -338,7 +493,7 @@
   const S = () => F1.HUD.set;
   const pct = v => Math.round(v * 100);
   function dialBody(red) {
-    const d = Math.min(2, G.devicePixelRatio || 1) * scale; body = doc.createElement('canvas'); body.width = Math.ceil(DW * d); body.height = Math.ceil(DH * d); red0 = red;
+    const d = Math.min(2, G.devicePixelRatio || 1) * scale * zoom; body = doc.createElement('canvas'); body.width = Math.ceil(DW * d); body.height = Math.ceil(DH * d); red0 = red;
     const g = body.getContext('2d'); g.scale(d, d);
     g.fillStyle = '#0c0508'; g.beginPath(); g.arc(LX, CY, RB, 0, 7); g.moveTo(RX + RB, CY); g.arc(RX, CY, RB, 0, 7); g.roundRect(LX, 16, RX - LX, DH - 24, 14); g.fill();
     g.lineWidth = 8; g.strokeStyle = '#3f3037';
@@ -347,13 +502,19 @@
     g.fillStyle = '#3f3037'; for (let k = 0; k < 15; k++) g.fillRect(DW / 2 + (k - 7) * 16.5 - 6.5, 29, 13, 7);
     g.fillRect(200, 56, 9, 72); g.fillRect(DW - 209, 56, 9, 72);
   }
+  // (a ring is a trail too: faint where it starts, full at its head)
+  function trail(g, x, span, c) {
+    if (!g.createConicGradient || span < 0.05) return `rgb(${c})`;
+    const q = g.createConicGradient(A0, x, CY), v = span / (Math.PI * 2); q.addColorStop(0, `rgba(${c},.3)`); q.addColorStop(v * 0.8, `rgba(${c},1)`); q.addColorStop(Math.min(1, v + 0.02), `rgba(${c},1)`);
+    return q;
+  }
   function dials(m) {
     const g = dg, s = A1 - A0; if (m.rpmRed !== red0) dialBody(m.rpmRed);
     g.clearRect(0, 0, DW, DH); g.globalAlpha = 0.9; g.drawImage(body, 0, 0, DW, DH); g.globalAlpha = 1; g.lineWidth = 8; g.lineCap = 'butt';
     const soc = m.soc == null ? 0 : m.soc;
-    if (soc > 0.005) { const a = A0 + s * soc; g.strokeStyle = m.deploying ? BLUE : m.harvesting ? GREEN : '#fff'; g.beginPath(); g.arc(LX, CY, RA, A0, a); g.stroke(); }
+    if (soc > 0.005) { const a = A0 + s * soc; g.strokeStyle = trail(g, LX, s * soc, m.deploying ? '75,157,255' : m.harvesting ? '47,208,122' : '255,255,255'); g.beginPath(); g.arc(LX, CY, RA, A0, a); g.stroke(); }
     const r = Math.min(1, m.rpm / m.rpmMax), a = A0 + s * r;
-    g.strokeStyle = m.rpm > m.rpmTop ? BLUE : m.rpm > m.rpmRed ? RED : '#fff'; g.beginPath(); g.arc(RX, CY, RA, A0, a); g.stroke();
+    g.strokeStyle = trail(g, RX, s * r, m.rpm > m.rpmTop ? '75,157,255' : m.rpm > m.rpmRed ? '255,93,80' : '255,255,255'); g.beginPath(); g.arc(RX, CY, RA, A0, a); g.stroke();
     if (r > 0.02) { g.lineWidth = 16; g.strokeStyle = '#fff'; g.beginPath(); g.arc(RX, CY, RA, a - 0.035, a + 0.012); g.stroke(); }
     for (let k = 0; k < 15; k++) { if (!m.blink && k >= m.lit) break; g.fillStyle = m.blink ? BLUE : k < 5 ? GREEN : k < 10 ? RED : BLUE; g.fillRect(DW / 2 + (k - 7) * 16.5 - 6.5, 29, 13, 7); }
     g.fillStyle = RED; g.fillRect(200, 128 - 72 * m.brk, 9, 72 * m.brk); g.fillStyle = GREEN; g.fillRect(DW - 209, 128 - 72 * m.thr, 9, 72 * m.thr);
@@ -377,12 +538,16 @@
   }
   const ring = id => `<i class="ty c-${id}">${id}</i>`;
   const session = m => { const r = m.race; return m.tt ? 'Time trial' : r.practice ? 'Practice' : r.quali != null ? 'Qualifying' : 'Race'; };
+  // the canvases, for the screen's own pixels: the window's size and the player's HUD size (a zoom on #hud) both count
+  let zoom = 1;
+  const zoomNow = () => parseFloat(doc.documentElement.style.getPropertyValue('--hud-k')) || 1;
+  function board(cv, w, hh) { const g = F1.HUD.canvas(cv, w * zoom, hh * zoom); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; return g; }
   function size(m) {
-    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16; if (Math.abs(k - scale) < 0.004 && dg) return; scale = k;
-    const u = m.touch ? 0.62 : 1; e.dash.style.setProperty('--u', u); scale = k * u;
-    dg = F1.HUD.canvas(e.dial, DW * scale, DH * scale); dg.scale(scale, scale); dialBody(red0 || m.rpmRed);
-    cg = F1.HUD.canvas(e.plan, 92 * k, 150 * k); cg.scale(k, k);
-    mapSize = Math.round(232 * k); F1.HUD.canvas(e.map, mapSize, mapSize);
+    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? 0.62 : 1; zoom = zoomNow(); scale = k * u;
+    e.dash.style.setProperty('--u', u);
+    dg = board(e.dial, DW * scale, DH * scale); dg.scale(scale * zoom, scale * zoom); dialBody(m.rpmRed);
+    cg = board(e.plan, 92 * k, 150 * k); cg.scale(k * zoom, k * zoom);
+    mapSize = Math.round(232 * k); board(e.map, mapSize, mapSize);
   }
   const HUD = {
     build(box, m) {
@@ -396,14 +561,14 @@
         <div class="h-br"><div class="h-win">${icon('wrench')}<span><b>Pit window open</b><span data-k="fit"></span></span></div>
           <div class="h-car"><div><div class="h-ty" data-k="ty"></div><div class="h-t"><span>Wear</span><b data-k="wear"></b></div><div class="h-t"><span>Tyres</span><b data-k="temp"></b></div><div class="h-t"><span>Fuel</span><b data-k="fuel"></b></div></div><canvas></canvas><div class="h-dmg" data-k="dmg"></div></div></div>
         <div class="h-pit"><div class="hp-a" data-k="advice"></div><div class="hp-r"></div><div class="hp-h" data-k="pithint"></div></div>
-        <div class="h-dash"><div class="h-tells"><span class="chip x">X-mode</span><span class="chip ot">Overtake</span><span class="chip lim">Pit limiter</span><span class="chip box">Box this lap</span><span class="chip man">Manual</span></div>
+        <div class="h-dash"><div class="h-tells"><span class="chip c-x">X-mode</span><span class="chip c-ov">Overtake</span><span class="chip c-lim">Pit limiter</span><span class="chip c-box">Box this lap</span><span class="chip c-man">Manual</span></div>
           <div class="h-ms"><i class="dz"></i><i class="out"></i><i class="raw"></i><span data-k="ms"></span></div>
           <div class="h-dial"><canvas></canvas><span class="h-bat"><b data-k="soc"></b><small>%</small></span><span class="h-mode" data-k="mode"></span><b class="h-gear" data-k="gear"></b><b class="h-spd" data-k="speed"></b><span class="h-unit" data-k="unit"></span></div></div>
         <div class="h-spot l"></div><div class="h-spot r"></div><div class="h-hints"></div>`;
       const g = s => box.querySelector(s);
-      e = { box, tl: g('.h-tl'), tower: g('.h-tower'), sec: qa(box, '.h-sec i'), tr: g('.h-tr'), lights: g('.h-lights'), lamp: qa(box, '.h-lights i'), msgs: g('.h-msgs'), big: g('.h-big'), map: g('.h-map'), win: g('.h-win'), car: g('.h-car'), plan: g('.h-car canvas'), pit: g('.h-pit'), pitRow: g('.hp-r'), dash: g('.h-dash'), dial: g('.h-dial canvas'), ms: g('.h-ms'), dz: g('.h-ms .dz'), out: g('.h-ms .out'), raw: g('.h-ms .raw'), x: g('.chip.x'), ot: g('.chip.ot'), lim: g('.chip.lim'), bx: g('.chip.box'), man: g('.chip.man'), spotL: g('.h-spot.l'), spotR: g('.h-spot.r'), hints: g('.h-hints'), t: {} };
+      e = { box, tl: g('.h-tl'), tower: g('.h-tower'), sec: qa(box, '.h-sec i'), tr: g('.h-tr'), lights: g('.h-lights'), lamp: qa(box, '.h-lights i'), msgs: g('.h-msgs'), big: g('.h-big'), map: g('.h-map'), win: g('.h-win'), car: g('.h-car'), plan: g('.h-car canvas'), pit: g('.h-pit'), pitRow: g('.hp-r'), dash: g('.h-dash'), dial: g('.h-dial canvas'), ms: g('.h-ms'), dz: g('.h-ms .dz'), out: g('.h-ms .out'), raw: g('.h-ms .raw'), x: g('.c-x'), ot: g('.c-ov'), lim: g('.c-lim'), bx: g('.c-box'), man: g('.c-man'), spotL: g('.h-spot.l'), spotR: g('.h-spot.r'), hints: g('.h-hints'), t: {} };
       for (const x of box.querySelectorAll('[data-k]')) e.t[x.dataset.k] = x;
-      dg = null; size(m); e.onsize = () => { dg = null; if (e) size(F1.HUD.model); }; addEventListener('resize', e.onsize);
+      size(m); e.onsize = () => { if (e) size(F1.HUD.model); }; addEventListener('resize', e.onsize);
     },
     setup(m) {
       const s = S(); e.tower.textContent = ''; rows = [];
@@ -412,7 +577,7 @@
       s.text(e.t.cars, '/' + m.cars); s.text(e.t.laps, m.tt ? '' : '/' + m.laps); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
       e.msgs.textContent = ''; e.big.classList.remove('on'); s.on(e.man, 'on', m.manual);
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${k.split(' ').map(x => (x === '/' ? '/' : `<span class="key">${x}</span>`)).join('')}</span>${upper(w)}</div>`).join('');
-      dg = null; size(m);
+      size(m);
     },
     update(m) {
       const { text: T, on, style, cls } = S(), t = e.t;
@@ -426,6 +591,7 @@
       on(e.hints, 'on', m.hintsOn && !m.touch);
       if (m.fast) dials(m);
       if (m.slow) {
+        if (zoomNow() !== zoom) size(m);
         T(t.soc, m.soc == null ? '' : pct(m.soc)); T(t.mode, m.harvLimit ? 'Limit' : m.ersMode === 1 ? 'Hotlap' : m.ersMode === 2 ? 'Charge' : 'Battery'); on(t.mode, 'set', m.harvLimit || m.ersMode);
         T(t.flag, m.flag.text); cls(t.flag, 'h-flag ' + m.flag.kind);
         on(e.win, 'on', m.pitOpen && !m.pitMenu); if (m.pitTyre) S().html(t.fit, 'Fit ' + ring(m.pitTyre) + F1.Car.COMPOUNDS[m.pitTyre].name.toLowerCase());
@@ -444,7 +610,7 @@
           const r = rows[k], c = m.tower.rows[k]; if (!r) break;
           style(r.el, 'display', c.shown ? '' : 'none'); on(r.el, 'cut', c.shown && gap); gap = !c.shown;
           if (r.key === c.key) continue; r.key = c.key;
-          r.c[0].textContent = c.pos; r.c[1].style.background = c.color; r.c[2].textContent = c.code; r.c[3].textContent = c.out ? 'OUT' : c.kind === 'lead' ? calm(c.gap) : c.gap; r.c[4].textContent = m.sim ? c.tyre : ''; r.c[4].className = 'c-' + c.tyre;
+          r.c[0].textContent = c.pos; r.c[1].style.background = Skin.team(c.team).ink; r.c[2].textContent = c.code; r.c[3].textContent = c.out ? 'OUT' : c.kind === 'lead' ? calm(c.gap) : c.gap; r.c[4].textContent = m.sim ? c.tyre : ''; r.c[4].className = 'c-' + c.tyre;
           for (const [n, v] of [['me', c.me], ['fl', c.fastest], ['out', c.out], ['pit', c.pit]]) r.el.classList.toggle(n, !!v);
         }
       }
@@ -459,7 +625,7 @@
       const b = e.t.big; b.textContent = txt; b.style.color = color || '#fff'; e.big.classList.add('on'); clearTimeout(e.bigT); e.bigT = setTimeout(() => { if (e) e.big.classList.remove('on'); }, 1300);
       if (!Skin.still() && b.animate) b.animate([{ transform: 'translateX(6%) scaleX(1.25)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16,.8,.3,1)' });
     },
-    map(m, draw) { if (!m.touch) draw(e.map, mapSize, Object.assign({}, def.draw.minimap, scale !== 1 ? { lineW: 3.5 * scale, edgeW: 11 * scale } : null)); },
+    map(m, draw) { if (!m.touch) draw(e.map, mapSize, def.draw.minimap); },
     pit(o) {
       e.pit.classList.toggle('on', !!o); if (!o) return;
       const s = S(); s.html(e.t.advice, o.advice); s.text(e.t.pithint, o.hint);
@@ -483,7 +649,7 @@
     },
     unmount() { if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
     bg: {
-      mount(host) { room = h('div', 'sb-room'); hot = h('div', 'sb-hot'); host.appendChild(room); host.appendChild(hot); },
+      mount(host) { room = h('div', 'sb-room'); hot = h('div', 'sb-hot'); host.appendChild(room); host.appendChild(hot); host.appendChild(h('div', 'sb-load')); },
       unmount() { room = hot = null; },
       screen(name) { if (name !== seen) { if (seen != null) drag(); seen = name; } },
     },
@@ -495,6 +661,12 @@
     },
     hud: HUD,
   };
-  Skin.streak = { def, screens, q, qa, html, text, calm, panel, words, onFocus, pickable, facts, circuit, line, light, peek, carPic, turnArrows, short, trackName, MARK };
+  def.draw.loadmap = {
+    sectors: ['#fff', '#fff', '#fff'], overtake: '#ff2d4a', overtakeFill: 'rgba(255,45,74,.5)', pit: '#a5969b', pitEdge: 'rgba(12,5,8,.9)', ground: ['#0c0508', '#0c0508'], veil: ['rgba(12,5,8,0)', 'rgba(12,5,8,0)'],
+    grid: '255,120,140', glow: '255,70,95', shadow: 'rgba(0,0,0,.5)', pillar: 'rgba(255,140,155,.14)', edge: '#0c0508', road: '#4a383f', arrow: 'rgba(255,255,255,.85)', ink: '#fff', dim: '#a5969b', key: '#cbbec2', note: '#cbbec2', slow: '#fff',
+    label: 'rgba(12,5,8,.88)', badge: 'rgba(12,5,8,.9)', leader: 'rgba(255,255,255,.35)', panel: 'rgba(12,5,8,0)', panelTop: 'rgba(255,255,255,0)', font: '"Streak Sans", sans-serif', showKey: false, showStrip: false,
+    area: (w, hh, phone) => (phone ? [0, hh * 0.3, w, hh * 0.5] : [w * 0.36, hh * 0.06, w * 0.62, hh * 0.74]),
+  };
+  Skin.streak = { def, screens, q, qa, html, text, calm, panel, words, onFocus, pickable, facts, circuit, line, light, peek, carPic, short, trackName, MARK };
   Skin.register(def);
 })(window);
