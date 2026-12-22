@@ -1700,6 +1700,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (wm.top === undefined) wm.top = F1.R3CarShade.heights(state.root, wm);
       if (wm.top) { const n = 0.15 / Math.PI; const H = WETB.hf = _wetTop, e = 0.55 * S * roadE / RIG.fill * n; H.tex = wm.top.texture; H.b.set(wm.b.x, wm.b.y + wm.b.w, 1 / wm.b.z, -1 / wm.b.w); H.c.copy(S3.uSunCol.value).multiplyScalar(0.3 * n); H.c.r += dc.r * e; H.c.g += dc.g * e; H.c.b += dc.b * e; }
     }
+    { const FB = state.root && state.root.userData.flood; WETB.lamp = FB && FB.grp.visible ? FB.lampMat.color.g : 0; } // (a lit lamp's level on the screen, which stands for one far brighter)
     F1.R3Post.setWet(state.wetS, wm, state.mmS || 0, state.waterLine == null ? 1 : state.waterLine, state.rainS || 0, WETB);
     if (state.wx) {
       state.wx.alphaK = SV('rainStreak', 1);
@@ -2041,7 +2042,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // track's mean is what the even band gave (ampK: the map's red is multiplied back by it, uFloodGain).
     // One texture already bound, so it costs nothing in a race running into the night either.
     // Built at load (precompile) for any race with a night in it, not when the light first falls.
-    let ampK = 1, bakeMs = 0, pool = null;
+    let ampK = 1, bakeMs = 0, pool = null, lampR = 0;
     {
       const t0 = performance.now(), nT = glow.length / 3, bc = 60, TB = new Map(), CONE = city ? FLOOD_CONE_TOWN : FLOOD_CONE;
       for (let q = 0; q < nT; q++) { const kk = Math.floor(glow[q * 3] / bc) + ',' + Math.floor(glow[q * 3 + 2] / bc); if (!TB.has(kk)) TB.set(kk, []); TB.get(kk).push(q); }
@@ -2076,6 +2077,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (let b = 0; b < st && j + b < ch; b++) for (let a = 0; a < st && i + a < cw; a++) D[((j + b) * cw + i + a) * 4] = v;
         }
         g.putImageData(A, 0, 0); tex.needsUpdate = true;
+        // (how bright a lamp's face is, per unit of the light the track gets: the faces' area times this must put that
+        // light on the road at these distances. For what is mirrored: seen straight, a lamp is past white either way)
+        lampR = 1 / (cols * rows * lw * lh * mean);
         ampK = PEAK; pool = { lo: +(EVEN + (1 - EVEN) * lo / mean).toFixed(2), hi: +(EVEN + (1 - EVEN) * hi / mean).toFixed(2) };
       }
       bakeMs = +(performance.now() - t0).toFixed(1);
@@ -2135,7 +2139,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? [pole, frame, lamp] : [pole, frame, lamp, glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // The tunnel as a place: its footprint seen from above (r), full between its mouths and fading over the
@@ -12448,8 +12452,16 @@ void main() {
     {
       const FB = state.root.userData.flood, on = !!(FB && FB.grp.visible && state.todOn);
       if (FB && !FB.pl) {
-        const pm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide }), fm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
-        const pl = new THREE.InstancedMesh(FB.lamp.geometry.clone().scale(G.__plS || 1.6, G.__plS || 1.6, 1), pm, FB.n); pl.instanceMatrix = FB.lamp.instanceMatrix; // (larger than life, so the blur that rough rubber and paint take leaves each lamp a highlight)
+        const fm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
+        // (a lamp shines along its beam and spills a tenth beside it, nothing behind; its distance goes in the alpha, as the
+        // rest of the copy's does, for the wet road's parallax. A street lamp's face is a few centimetres of the cube's
+        // texel, so it is drawn FB.plS times as wide and that much dimmer: the same light, no flicker)
+        const cone = FB.city ? FLOOD_CONE_TOWN : FLOOD_CONE;
+        const pm = new THREE.ShaderMaterial({ fog: false, uniforms: { uCol: { value: new THREE.Color() }, uCone: { value: new THREE.Vector2(cone[0], cone[1]) } },
+          vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vP; varying vec3 vN;\nvoid main(){ mat4 m = modelMatrix * instanceMatrix; vec4 w = m * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(m) * vec3(0.0, 0.0, 1.0)); gl_Position = projectionMatrix * viewMatrix * w;\n#include <logdepthbuf_vertex>\n}',
+          fragmentShader: '#include <logdepthbuf_pars_fragment>\nvarying vec3 vP; varying vec3 vN; uniform vec3 uCol; uniform vec2 uCone;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec3 d = cameraPosition - vP; float l = length(d), k = dot(d / l, normalize(vN)); gl_FragColor = vec4(uCol * step(0.0, k) * mix(0.1, 1.0, smoothstep(uCone.x, uCone.y, k)), min(l / 300.0, 0.98)); }' });
+        FB.plS = FB.city ? 4 : 1.3;
+        const pl = new THREE.InstancedMesh(FB.lamp.geometry.clone().scale(FB.plS, FB.plS, 1), pm, FB.n); pl.instanceMatrix = FB.lamp.instanceMatrix;
          pl.userData.keep = true; pl.frustumCulled = false;
         const fl2 = new THREE.Mesh(new THREE.CircleGeometry(70, 40).rotateX(-Math.PI / 2), fm); fl2.userData.keep = true; fl2.frustumCulled = false;
         FB.pl = pl; FB.plMat = pm; FB.plFloor = fl2; FB.plFloorMat = fm;
@@ -12458,8 +12470,7 @@ void main() {
       if (FB && FB.pl) {
         FB.pl.visible = FB.plFloor.visible = on;
         if (on && state.tod0) {
-          const k = U.smooth(Math.max(0, Math.min(1, ((state.tod0.Fh || 0) > 0 ? 1 : 0))));
-          FB.plMat.color.copy(FLOOD_C).multiplyScalar((G.__plK || 14) * k * (state.tod0.Fh || 0) / 10); // (each head a hard, bright shape: on the tyres and the paint a lamp slides along as a highlight)
+          FB.plMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * (FB.lampR || 0) / (FB.plS * FB.plS)); // (each head as bright as the light it puts on the track asks for)
           FB.plFloorMat.color.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * 0.1 / Math.PI * (1 - (state.tunApplied || 0)));
           const fm2 = focus && live.get(focus); if (fm2) FB.plFloor.position.set(fm2.position.x, fm2.position.y - 0.02, fm2.position.z);
         }

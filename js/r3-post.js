@@ -322,7 +322,7 @@
     '#define ENVMAP_TYPE_CUBE_UV\n#define CUBEUV_TEXEL_WIDTH uEnvP.x\n#define CUBEUV_TEXEL_HEIGHT uEnvP.y\n#define CUBEUV_MAX_MIP uEnvP.z\n#include <common>\n#include <cube_uv_reflection_fragment>',
     'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-    'uniform vec2 uFog;',
+    'uniform vec2 uFog; uniform float uLampL;',
     // What the road mirrors where the screen does not show it: the surroundings, not a bare sky (owner, 2026-12-22: the
     // reflections were cut off where the thing itself left the picture). With live reflections on, the cube drawn round
     // the car from the circuit's low-detail copy (js/render3d.js probeStep), its buildings, stands, trees, lamps and sky;
@@ -403,11 +403,13 @@
     // lobe there, and soonest at the top, where tall things leave the picture first)
     '    vec2 f0 = vec2(0.14, 0.05) + 0.12 * sz1, f1 = vec2(0.14, 0.26) + vec2(0.12, 0.2) * sz1, e = smoothstep(vec2(0.0), f0, hit) * smoothstep(vec2(0.0), f1, 1.0 - hit);',
     '    conf *= e.x * e.y * (1.0 - smoothstep(200.0, 420.0, t));',
+    // (a lamp on the screen is only past white, where its real light is hundreds of times that: uLampL, its level there,
+    // tells it, and the surroundings, which hold it as bright as it is, stand)
     // (the thing met, over the height this texel stands for; in a puddle over the small lobe of rippled water.
     // A tap on something well in front of the thing met, the car the camera follows, is left out)
     '    float sp = uPud > 0.5 ? max(1.0 / float(sz.y), 0.007 * uSig * (0.4 + 0.6 * uWaterQ.z) * uProj.y * sz1) : 1.5 / float(sz.y), dh = viewW(hit); vec3 L = vec3(0.0); float ws = 0.0;',
     '    for (int i = 0; i < 7; i++) { float o = float(i) - 3.0; if (uPud < 0.5 && abs(o) > 2.5) continue; vec2 u = clamp(hit + normalize(uAx) * sp * o, vec2(0.001), vec2(0.999)); float g = (1.0 - 0.09 * o * o) * step(0.8 * dh, viewW(u)); L += g * min(texture2D(tScene, u).rgb, vec3(32.0)); ws += g; }',
-    '    if (ws > 0.0) d = mix(d, L / ws, conf);',
+    '    if (ws > 0.0) { L /= ws; if (uLampL > 0.0) conf *= 1.0 - smoothstep(0.35, 0.7, L.g / uLampL); d = mix(d, L, conf); }',
     '  }',
     // (the spray, smoke and dust are a layer of their own, js/render3d.js fx.layer, not in the scene yet)
     '  if (fx.a > 0.0) { vec4 f = fx; float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * max(f.rgb, vec3(0.0)); }',
@@ -417,7 +419,7 @@
     '  if (!(d.r + d.g + d.b < 1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
     '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
-    uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
+    uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uLampL: { value: 0 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
     tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
   // across, then five by five that fill the gaps between those exactly, so a lamp comes out as one even streak and
@@ -484,7 +486,7 @@
     { const hf = !live && B.hf; u.tHf.value = hf ? hf.tex : black; if (hf) { u.uHfB.value.copy(hf.b); u.uHfC.value.copy(hf.c); } else u.uHfB.value.z = 0; }
     { const q = F1.R3S.U.uSkyEven.value, a = F1.R3S.U.uSkyK.value; u.uEven.value.set(q.x * a, q.y * a, q.z * a, q.w); } u.uSky.value.set(W3.y, W3.z * F1.R3S.WET_SKY);
     { u.uFog.value.set(F1.R3S.U.uFogDensity.value, F1.R3S.U.uFogFalloff.value); }
-    u.uPud.value = 0; pass(wetTraceMat, RT.wetA);
+    u.uLampL.value = live ? B.lamp || 0 : 0; u.uPud.value = 0; pass(wetTraceMat, RT.wetA);
     if (WET.mm > 0.36) { u.uPud.value = 1; pass(wetTraceMat, RT.wetP); } // (under that no hollow holds standing water)
     const b = wetBlurMat.uniforms;
     b.tIn.value = RT.wetA.texture; b.uSecond.value = 0; pass(wetBlurMat, RT.wetB);
