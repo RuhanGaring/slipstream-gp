@@ -6621,7 +6621,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!M.bark.map && T.has('bark')) { M.bark.map = T.photo('bark', [1, 3]); M.bark.color.set('#b7a894'); M.bark.needsUpdate = true; }
     }
     // the EZ-Tree models (js/r3-eztree.js) when their bake loaded: near ring + mid and far tile models
-    const EZ = MT && F1.R3EzTree && F1.R3EzTree.ok ? F1.R3EzTree : null, EZV = EZ ? EZ.variants(conifer ? 'fir' : 'broad') : null;
+    const EZ = MT && F1.R3EzTree && F1.R3EzTree.ok ? F1.R3EzTree : null, EZT = EZ ? EZ.variants(conifer ? 'fir' : 'broad') : null, EZV = EZT ? EZT.concat(EZ.variants('bush')) : null; // (the trees, then the bushes the shrubs are)
     const EZS = EZ && EZV.length ? EZ.ringSet(root, EZV, std) : null;
     const tiles = new Map();
     let items = W2.decor.filter(it => it.type === 'tree' || it.type === 'palm');
@@ -6764,7 +6764,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (trees.length && MT) {
         // modelled trees (js/r3-modeltree.js): one leaf mesh and one bark mesh per variant
         const VA = EZS ? EZV : MT.variants(conifer ? 'fir' : 'broad'), groups = VA.map(() => []);
-        trees.forEach(it => groups[Math.floor(rnd() * VA.length)].push(it));
+        trees.forEach(it => { const q = rnd(), nT = EZS ? EZT.length : VA.length; groups[EZS && it.shrub && VA.length > nT ? nT + Math.floor(q * (VA.length - nT)) : Math.floor(q * nT)].push(it); });
         // (EZ trees: each tile's trees nearest the track first. The camera is nearly always on the
         // track, so its draw runs front to back and the depth test turns away the leaf layers behind;
         // and the scenery setting, which keeps a tile's first share, thins the far woods first)
@@ -6779,7 +6779,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const leavesF = new THREE.InstancedMesh(impG || VA[vi].far, impG ? EZ.material('imp', std) : lm, g.length); leavesF.customDepthMaterial = EZS ? EZ.depth('far') : leaves.customDepthMaterial;
           g.forEach((it, k) => {
             const H = it.shrub ? 1.5 + rnd() * 3 : (conifer ? 6 + it.r * 2.1 : 5 + it.r * 1.55) * (conifer ? 0.65 + rnd() * 0.7 : 0.6 + rnd() * 0.8), wk = it.shrub ? 1.3 + rnd() * 0.9 : conifer ? 0.9 + rnd() * 0.25 : 0.85 + rnd() * 0.35;
-            const wkE = EZS ? (it.shrub ? 1.4 + rnd() * 0.5 : 0.9 + rnd() * 0.25) : wk;
+            const wkE = EZS ? (it.shrub ? 0.8 : 0.9) + rnd() * 0.3 : wk;
             const gy = Tracks.groundAt(tr, it.x, it.y);
             tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); tmp.updateMatrix();
             if (leaves) leaves.setMatrixAt(k, tmp.matrix); leavesF.setMatrixAt(k, tmp.matrix);
