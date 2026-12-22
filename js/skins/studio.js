@@ -1119,7 +1119,7 @@
     // (the whole field, down to the map's edge and no further)
     if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 38.6) / model.cars, 1.9, 2.8).toFixed(2) + 'rem');
     const C = F1.HUD.canvas, W = (e.rev.parentNode.offsetWidth || 800 * R);
-    gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); const M = model && model.touch ? 150 : 200; C(e.map, M * R, M * R);
+    gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); const M = model && model.touch ? (innerHeight > innerWidth ? 100 : 150) : 200; C(e.map, M * R, M * R);
   }
   // the order: everyone when asked for or in the first moments of a lap, else the cars either side of the player
   function tower(m) {
