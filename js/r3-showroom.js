@@ -160,12 +160,12 @@ void main(){
   // The patched car shaders (js/r3-shaders.js) read the race's shared uniforms: the floodlights,
   // the tunnel, fog, wet paint, the occlusion boxes of the cars near the race camera. While the
   // studio is drawn they hold studio values; the race's own come back after.
-  const FAR_BOX = new THREE.Vector4(1e9, 1e9, 1, 1), HALO = new THREE.Vector2(0, 0.4), DAY = new THREE.Vector2(1, 1);
+  const FAR_BOX = new THREE.Vector4(1e9, 1e9, 1, 1), HALO = new THREE.Vector2(0, 0.4);
   let swaps = null;
   function studioUniforms(on) {
     if (!swaps) {
       const U3 = F1.R3S.U, SH = F1.R3Shadow.U;
-      swaps = [[U3.uFloodOn, 0], [U3.uFogDensity, 0], [U3.uWet, 0], [U3.uTunBox, FAR_BOX], [U3.uHalo, HALO], [U3.uCarNight, DAY], [U3.uDispK, 1], [SH.r3SunA, 0], [SH.uOccN, 0]]
+      swaps = [[U3.uFloodOn, 0], [U3.uFogDensity, 0], [U3.uWet, 0], [U3.uTunBox, FAR_BOX], [U3.uHalo, HALO], [U3.uCarNight, 1], [U3.uDispK, 1], [SH.r3SunA, 0], [SH.uOccN, 0]]
         .filter(([u]) => u).map(([u, v]) => ({ u, v, was: null }));
     }
     for (const s of swaps) { if (on) { s.was = s.u.value; s.u.value = s.v; } else s.u.value = s.was; }

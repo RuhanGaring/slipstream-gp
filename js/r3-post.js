@@ -1085,7 +1085,9 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float fsh; float cs = carSky(uvL, uSrcTexel, fsh); fsh *= 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); c *= dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs);', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
+    // (at night the lamps' light has no direct share of its own: it is all in the rest, so there their shadow goes on that.
+    // Lamps stand low round the track, and a car hides more of them from the road beside it than of an even sky)
+    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float fsh; float cs = carSky(uvL, uSrcTexel, fsh); if (uLampOn > 0.5) cs *= fsh; fsh *= 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); c *= dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs);', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
     // (within a hand's width of a tyre's contact, cs under 0.2, the sun's own light goes too: the wedge there is closed)
     // (uLook.x: the sun's warmth, on the direct sun's share of each pixel's light only, never the sky's.
     // EA's F1 25 at Albert Park: sunlit asphalt b* +8, the car's shadow on it b* -6 to -9. A white balance

@@ -2204,7 +2204,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!T0) return;
     Object.assign(state.base, T0.base, { fog: T0.base.fog.clone() });
     sun.color.copy(T0.sunCol); state.sunDir.copy(T0.sd0); S3.uSunDir.value.copy(state.sunDir);
-    state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value.set(1, 1); F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
+    state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value = 1; F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
     if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (!leaving) { if (envRT) envRT.dispose(); envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; }
@@ -2320,7 +2320,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const nk = fl * (1 - U.smooth(e / 8));
     S3.uFloodCar.value = 1; // (no extra floodlight fill on the cars: the rig's light alone)
     F1.R3Post.setShadeK(1 - SV('nightContact', 0.05) * nk); // (a clear contact shadow under the car, as it always was; the hard rectangle was the floor of it, now left soft)
-    S3.uCarNight.value.set(1, 1); // (no paint lift at night: the rig's light alone)
+    S3.uCarNight.value = 1 - nk; // (the lamps' diffuse light from the towers alone, not from the reflection map as well)
     state.nightK = nk; // (white panels clipped at three times, and at 2.2)
     // (the road's glare ceiling is for the sun: under floodlights the lamps' reflections on the asphalt are
     // the lit track, and the ceiling took the floodlit road from 0.040 to 0.011 at Lucerne)
@@ -2337,7 +2337,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (once the floodlights hold the key light, the cascades' shadow is a single hard shadow from straight
     // above, which no circuit lit from many towers has: off unless the panel asks for it, and with it the
     // shadow passes, so the night runs faster; the car's contact shade stays)
-    if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : 1) < 0.03);
+    if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : nk > 0.02 ? 0 : 1) < 0.03); // (all the lamps' light in the towers' map, none in a key light: I is 0 at night. Read as full sun, the lamps' own car shadows stayed off)
     // (the auto exposure would bring the darker night straight back up to the day's level: its aim goes
     // down with the night's level too)
     // (the grade's sunlight warmth is for a high, near-white sun: a low sun is warm already, and the two
@@ -12975,7 +12975,7 @@ void main() {
       const nk = state.nightK || 0, nl = nk * U.clamp((state.floodE || 0) / Math.max(1e-9, state.lightE || 1), 0, 1) ** 2;
       // (a sunset is exposed for its sky: held as bright as a noon sky its gold washes out to cream)
       if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
-      if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.6) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
+      if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.35) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
       if (fx.smoke) { // (a cloud of drops or smoke with the light E on it is at most as bright as the sky that lights it, E / pi; the
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
@@ -13137,8 +13137,8 @@ void main() {
         const h = Math.max(2, _lp.y), s = Math.min(1, HC * len / h);
         let ox = _lp.x * s, oz = _lp.z * s; const ol = Math.hypot(ox, oz), cap = 3.5;
         if (ol > cap) { ox *= cap / ol; oz *= cap / ol; }
-        // (the nearer of the two the darker; each fades out by 90 m)
-        const fall = 1 - U.smooth((Math.sqrt(d) - 30) / 60);
+        // (the nearer of the two the darker; full to 60 m, as between towers the light comes from others as far, gone by 90)
+        const fall = 1 - U.smooth((Math.sqrt(d) - 60) / 30);
         o.set(ox, oz, 0, str * (j ? 0.6 : 1) * fall);
       }
     }
@@ -13202,7 +13202,7 @@ void main() {
   // car changed every second at speed and their wide beams made the buildings and the road ahead
   // pulse in time with the car's speed. There the towers' share goes back to the even overhead key,
   // and the lamps' own pools stay baked into the ground)
-  const towersOn = () => towersIn && !(state.root && state.root.userData.flood && state.root.userData.flood.city) && state.todOn && (state.nightK || 0) > 0.02 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
+  const towersOn = () => towersIn && !(state.root && state.root.userData.flood && state.root.userData.flood.city) && state.todOn && (state.nightK || 0) > 0.02 && ((state.base && state.base.floodKey) || 0) > 1e-6 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
   const _tf = new THREE.Vector3();
   function towerAim(focus) {
     if (!towersIn) return;
