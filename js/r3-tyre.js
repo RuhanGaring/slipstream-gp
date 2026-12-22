@@ -598,7 +598,7 @@
         // shoulder, more and closer as the pick-up grows, single ones and crumbs past its edge; the tread beside them
         // left gritty. They lie over the graining and the blisters. Their relief does the work, with no shine on the
         // lips. Turning too fast to be seen they leave their mean
-        '  float tyMa = dot(uTyMa, tySel) * tyTread, tyMk = 0.0, tyMt = 0.0, tyMc = 0.0, tyMh = 0.0, tyMg = 0.0; if (tyMa > 0.004) {',
+        '  float tyMa = dot(uTyMa, tySel) * tyTread, tyMk = 0.0, tyMt = 0.0, tyMc = 0.0, tyMh = 0.0, tyMg = 0.0; vec2 tyMd2 = vec2(0.0); if (tyMa > 0.004) {',
         '    float mh = smoothstep(0.45, 1.0, tyHot), md = tyMa * uT_marbCover * (0.08 + 0.95 * mix(tyIn(uT_marbInner, uT_marbOuter, uT_marbSoft), mh, uT_marbFollow)); tyMk = 0.84 * smoothstep(0.1, 1.0, md); tyMg = -0.06 * tyMk;',
         '    float mb = smoothstep(0.0, 0.25, tyMa);',
         '#ifdef R3_LITE',
@@ -606,12 +606,16 @@
         '#else',
         '    float mf = tySlow ? (1.0 - smoothstep(0.004, 0.014, tyFp)) * tyB(70.0) : 0.0; if (mf > 0.0) {',
         '      float mr = max(1.0, floor(2.0 / uT_marbSize + 0.5)), mu = mr * 0.159155, mv = mr * 0.896;',
-        '      vec4 m = textureGrad(uTyMarb, vec2(atan(tyCs.y, tyCs.x) * mu + vTyWi * 0.43, vTyP.z * mv + 0.5 + vTyWi * 0.27), vec2((tyCs.x * tyCx.y - tyCs.y * tyCx.x) * mu, dFdx(vTyP.z) * mv), vec2((tyCs.x * tyCy.y - tyCs.y * tyCy.x) * mu, dFdy(vTyP.z) * mv));',
-        '      float me = tyX + (m.g - 0.502) * 0.16 / mr * dot(uTyOut, tySel) / max(vTyS.y, 0.05);',
-        '      md = tyMa * uT_marbCover * (0.08 + 0.95 * mix(tyInX(me, uT_marbInner, uT_marbOuter, uT_marbSoft), mh, uT_marbFollow));',
-        '      float mk = smoothstep(0.0, 0.05, md - m.b * 2.0), mm = mk * mf; tyMc = clamp(1.0 - m.a * 2.0, 0.0, 1.0) * mm; tyMt = 0.3 * (m.r - 0.4) * mm;',
+        '      vec2 mq = vec2(atan(tyCs.y, tyCs.x) * mu + vTyWi * 0.43, vTyP.z * mv + 0.5 + vTyWi * 0.27), mx = vec2((tyCs.x * tyCx.y - tyCs.y * tyCx.x) * mu, dFdx(vTyP.z) * mv), my = vec2((tyCs.x * tyCy.y - tyCs.y * tyCy.x) * mu, dFdy(vTyP.z) * mv);',
+        '      vec4 m = textureGrad(uTyMarb, mq, mx, my), m1 = textureGrad(uTyMarb, mq + mx, mx, my), m2 = textureGrad(uTyMarb, mq + my, mx, my); float mo = 0.16 / mr * dot(uTyOut, tySel) / max(vTyS.y, 0.05);',
+        // (a slab comes in over a tenth of the pick-up, rising as it does: cut off sharply, the 8 bit places above showed as a
+        // fine hatching in one that was just coming)
+        '      #define tyMK(q) smoothstep(0.0, 0.12, tyMa * uT_marbCover * (0.1 + 0.98 * mix(tyInX(tyX + ((q).g - 0.502) * mo, uT_marbInner, uT_marbOuter, uT_marbSoft), mh, uT_marbFollow)) - (q).b * 2.0)',
+        // (its slope from this pixel's own neighbours: the relief below takes one for every block of 2 x 2 pixels, and the
+        // lips stood in steps)
+        '      float mk = tyMK(m), mm = mk * mf, ms = mf * uT_marbBump * 0.0118 / mr; tyMd2 = (vec2(m1.r * tyMK(m1), m2.r * tyMK(m2)) - m.r * mk) * ms; tyMc = clamp(1.0 - m.a * 2.0, 0.0, 1.0) * mm; tyMt = 0.3 * (m.r - 0.4) * mm;',
         '      tyMh = smoothstep(0.7, 1.0, m.a) * mm * step(1.0 - uT_marbChips, tyH(vec3(floor(vTyP.xyz * 160.0)))); tyMg = mix(tyMg, uT_marbRough * mk - 0.1 * tyMc, mf);',
-        '      tyMk = mix(tyMk, mk, mf); tyHt = tyHt * (1.0 - 0.8 * mm) + m.r * mm * uT_marbBump * 0.0118 / mr; mm = 1.0 - mm; tyPit *= mm; tyPd *= mm; tyLip *= mm; tyRid *= mm; tyFl *= mm; tyFe *= mm; }',
+        '      tyMk = mix(tyMk, mk, mf); tyHt *= 1.0 - 0.8 * mm; mm = 1.0 - mm; tyPit *= mm; tyPd *= mm; tyLip *= mm; tyRid *= mm; tyFl *= mm; tyFe *= mm; }',
         '#endif',
         '    mb *= 1.0 - tyMk; tyHt *= 1.0 - 0.5 * mb; if (tySlow) tyHt += (tyC(tyCs, 2100.0, vTyP.z * 940.0 + 17.0) - 0.5) * 0.00032 * mb * (1.0 - smoothstep(0.0006, 0.002, tyFp)) * tyB(2100.0); tyMg -= 0.24 * mb;',
         '  }',
@@ -658,7 +662,7 @@
         '  vec2 tyO = vec2(tyH(vec3(tyI, 7.7)), tyH(vec3(tyI, 9.3))) - 0.5;',
         '  vec2 tyDd = (tyF - tyO * 0.6) * vec2(6.2831853 * tyRho / 120.0, 0.4 * vTyS.y);',
         // (the lips of slabs and blisters are torn, not polished: rougher and with less shine the steeper they stand)
-        '  float tySt = smoothstep(0.15, 0.8, fwidth(tyHt) / max(tyFp, 1e-5)) * clamp(tyMk + tyLip + tyPit + tyFe, 0.0, 1.0); tyMg -= 0.25 * tySt;',
+        '  float tySt = smoothstep(0.15, 0.8, (fwidth(tyHt) + abs(tyMd2.x) + abs(tyMd2.y)) / max(tyFp, 1e-5)) * clamp(tyMk + tyLip + tyPit + tyFe, 0.0, 1.0); tyMg -= 0.25 * tySt;',
         '  float tyHole = step(1.0 - uT_holeShare, tyH(vec3(tyI, 3.1))) * (1.0 - smoothstep(uT_holeSize * 0.53, uT_holeSize, length(tyDd))) * tyTread * tyB(120.0);',
         // the rubber: new, one even charcoal; worn, the scuffed bands, grain and picked-up rubber
         '  vec3 tySw = uT_side + uT_dust * smoothstep(0.55, 0.95, tyDust) * mix(uT_dustNew, 1.0, tyW);',
@@ -691,7 +695,7 @@
         '#include <normal_fragment_maps>',
         '  { float tyHs = tyHt * tyTread - uT_ringDepth * 0.001 * tyRingB; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
         '    vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1) * faceDirection;',
-        '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
+        '    normal = normalize(abs(det) * normal - sign(det) * ((dFdx(tyHs) + tyMd2.x * tyTread) * R1 + (dFdy(tyHs) + tyMd2.y * tyTread) * R2)); }',
       ].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs * (1.0 - uT_marbDark * tyMc) * (1.0 - 0.7 * tySt), uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp) * mix(mix(1.0, uT_graze, min(tyScrA * 3.0, 1.0)), 1.0, tySide); }')

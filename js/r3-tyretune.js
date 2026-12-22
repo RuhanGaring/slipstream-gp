@@ -830,7 +830,7 @@
       ['Grip and build-up (physics)', ['g:BLISTER_LOSS|Grip lost when fully blistered (share)', 'g:BLISTER_HOT|Starts this far over the ideal heat (\u00b0C)', 'g:COOK_K|Lasting grip loss from overheating: how fast', 'g:COOK_MAX|Lasting grip loss from overheating: at most (%)', 'g:COOK_OVER|Overheating counts from this far over (\u00b0C)']]]],
     ['marb', 'Marbles', ['__tyMarb'], 'Slabs of loose rubber picked up off the racing line, stuck to the hot tread.', [
       ['Where on the tread', ['marbFollow|Follows the hardest-worked part (0 own band, 1 follows)', 'marbInner|Inner edge', 'marbOuter|Outer edge', 'marbSoft|Border raggedness', 'marbCover|Share of the band covered']],
-      ['Look', ['marbSize|Size of the slabs (x)', 'marbBump|Relief', 'marbDark|Cracks: darkness', 'marbRough|Roughness of the slab tops', 'marbChips|Stone chips']],
+      ['Look', ['marbSize|Size of the slabs (x)', 'marbBump|Relief', 'marbDark|Cracks: darkness', 'marbRough|Slab tops: smoother by', 'marbChips|Stone chips']],
       ['Grip and build-up (physics)', ['g:MARB_LOSS|Grip lost when covered (%)', 'g:MARB_PICK|Distance to pick up (m, two thirds covered)', 'g:MARB_SHED|Distance to clean off (m, two thirds gone)']]]],
     ['flat', 'Flat spots', ['__tyFlat'], 'The patch a locked wheel grinds flat.', [
       ['Look', ['flatDark', 'flatRough', 'flatSize', 'flatBump']],
