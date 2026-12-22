@@ -1991,20 +1991,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (2026-12-18, owner: "they are placed on gravel, sand and so on": a circuit's towers stand behind its
       // barrier and catch fence, 6 to 10 m back, never in the run-off; where the barrier is over 90 m out,
       // past a vast run-off, none)
-      const side = n % 2 ? 1 : -1, bk = city ? 0 : tr.barr[side > 0 ? 1 : 0][i], sj = city ? 0 : (rnd() - 0.5) * 14;
+      const side = n % 2 ? 1 : -1, bk = tr.barr[side > 0 ? 1 : 0][i], sj = city ? 0 : (rnd() - 0.5) * 14;
       if (!city && bk > 90) continue;
       if (F1.R3Tunnel.inside(tr, i, 3)) continue; // (none in the tunnel, which has its own)
-      const off = side * (city ? tr.hwA[i] + 1.4 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
+      // (a town's stand just behind the wall, wherever that is, 1.1 m from its line: they were 1.4 m from the road's edge, which put
+      // them on the asphalt wherever the wall stands further out, at a corner's run-off and all along the pit wall. None on the pit
+      // lane's side, where the lane lies between the road and the wall: the far side's light that stretch. tools/masts.js)
+      if (city && tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side) continue;
+      const off = side * (city ? bk + 1.1 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
       const p = Tracks.pointAt(tr, i * tr.ds + sj, off), c = Tracks.pointAt(tr, i * tr.ds + sj, 0); // (aimed straight across the track, so the lamps face the cars coming and going)
       if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
       // (nor inside another part of the lap's barriers, as a hairpin's infield)
-      if (!city) { let inB = false; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) inB = true; }); if (inB) continue; }
+      { let inB = false; const room = city ? 0.7 : 3; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + room) inB = true; }); if (inB) continue; }
       // (not in a stand. A town's lamps stand at the kerb, right in front of its stands, so there it is the stand's own
       // outline that counts: a circle as wide as the stand is long left Lucerne's whole pit straight without a lamp,
       // lit at 3000 lux by nothing one could see, and no lamp in its wet road)
       if ((tr.__standFoot || []).some(f => { const dx = p[0] - f[0], dz = p[1] - f[1]; if (!city) return Math.hypot(dx, dz) < Math.max(f[3], f[4]) / 2 + 4; const cs = Math.cos(f[2]), sn = Math.sin(f[2]); return Math.abs(dx * cs + dz * sn) < f[3] / 2 + 0.5 && Math.abs(dz * cs - dx * sn) < f[4] / 2 + 0.5; })) continue;
       if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) continue; // (not in front of a TV camera)
-      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12 && !(city && Math.abs(off) < Math.abs(tr.pit.off[i]) - (tr.pit.lane || 6) / 2 - 0.8)) continue; // (a town's may stand on the pit wall)
+      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) continue;
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
     }
     const n = pts.length, grp = new THREE.Group();
