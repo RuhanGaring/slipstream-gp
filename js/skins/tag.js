@@ -357,7 +357,8 @@
     g.drawImage(room.cv, 0, 0); if (!tr) return;
     g.fillStyle = paint(team); ribbon(g, across(fill(tr, TEAMBOX(w, hh, u)), b, hh, u, 190));
   }
-  const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.222, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: (...a) => { room.at = 1; roomPaint(...a); }, mirror: 0.1, shade: 0.9 };
+  // (so far away that the turning car stays between the list and the right edge at every angle, 16:10 too)
+  const VIEW3 = { pos: [8.06, 2.99, 13.26], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.192, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: (...a) => { room.at = 1; roomPaint(...a); }, mirror: 0.1, shade: 0.9 };
   const lumOf = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   function wall(scr, ctx, teamOf) {
     let t = teamOf();
@@ -477,7 +478,7 @@
     // the places as prints of their land, the two night cities with their lights on
     el.classList.add('gx2'); const big = t => t.replace(/\b[a-z]/g, c => c.toUpperCase()), flow = F1.Game.flow, all = F1.GenMenu.places();
     $$(el, '.gx-pic').forEach((c, k) => {
-      const p = all[k - 1]; $(c, 'canvas').classList.add('own'); $(c, 'b').textContent = big($(c, 'b').textContent); if (!p) { c.classList.add('any'); $(c, 'small').textContent = `One of the ${all.length} places, picked for you`; return; }
+      const p = all[k - 1]; $(c, 'canvas').classList.add('own'); $(c, 'b').textContent = big($(c, 'b').textContent); if (!p) { c.classList.add('any'); $(c, 'small').textContent = `Any of the ${all.length} places`; return; }
       const city = p.back.rest === 'towers', tr = p.art && fromPts(p.art); c.classList.toggle('city', city);
       c.prepend(board('pp', (g, w, hh, u) => { (city ? skyline : plot)(g, w, hh, u, p); if (tr) lapOver(g, w, hh, u, tr, city); }));
       if (p.hour != null && (p.hour >= 20 || p.hour < 5)) $(c, 'b').after(h('em', '', 'Night race'));
