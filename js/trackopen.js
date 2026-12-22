@@ -46,11 +46,16 @@
   // range: metres between the lap's lowest and highest point for the climb setting (flat, rolling, hilly), from the
   // surveyed elevation of the real circuits of each kind; g: the steepest the road may be, on a straight and in a corner
   const KIND = {
-    park: { style: 'park', looks: ['kestrel', 'varenna', 'hakone'], range: [[4, 10], [13, 25], [28, 44]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [11.5, 13.5], forms: { valley: 3, scarp: 2, hill: 3, bowl: 2 }, water: { lake: 4, river: 3, none: 4 }, origin: { built: 4, roads: 3, field: 1 } },
-    classic: { style: 'park', looks: ['kestrel', 'varenna'], range: [[3, 8], [11, 22], [26, 42]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [10.5, 12.5], forms: { hill: 3, scarp: 3, valley: 2, plateau: 3 }, water: { lake: 1, river: 2, none: 6 }, origin: { roads: 4, field: 4, built: 2 } },
-    mountain: { style: 'park', looks: ['sierra', 'hakone'], range: [[36, 46], [48, 68], [72, 108]], g: [0.155, 0.11], cut: 1.15, fill: 0.72, w: [10.5, 13], forms: { side: 5, valley: 3, spur: 3 }, water: { lake: 1, river: 3, none: 4 }, origin: { roads: 4, built: 4 } },
-    modern: { style: 'modern', looks: ['rimal', 'lonestar'], range: [[3, 8], [11, 21], [27, 42]], g: [0.09, 0.07], cut: 0.45, fill: 0.45, w: [13, 15.5], forms: { hill: 4, scarp: 2, dunes: 4 }, water: { lake: 1, none: 7 }, origin: { built: 1 } },
+    park: { style: 'park', looks: ['kestrel', 'varenna', 'hakone'], range: [[4, 10], [13, 25], [28, 44]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [11.5, 13.5], forms: { valley: 3, scarp: 2, hill: 3, bowl: 2 }, water: { lake: 4, river: 3, none: 4 }, origin: { built: 4, roads: 3, field: 1 }, site: { woods: 15, scatter: [24, 48], rim: [0.3, 0.6], belt: [0.12, 0.34], fields: 0.5 } },
+    classic: { style: 'park', looks: ['kestrel', 'varenna'], range: [[3, 8], [11, 22], [26, 42]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [10.5, 12.5], forms: { hill: 3, scarp: 3, valley: 2, plateau: 3 }, water: { lake: 1, river: 2, none: 6 }, origin: { roads: 4, field: 4, built: 2 }, site: { woods: 9, scatter: [10, 26], rim: [0.12, 0.32], belt: [0.03, 0.18], fields: 0.85 } },
+    mountain: { style: 'park', looks: ['sierra', 'hakone'], range: [[36, 46], [48, 68], [72, 108]], g: [0.155, 0.11], cut: 1.15, fill: 0.72, w: [10.5, 13], forms: { side: 5, valley: 3, spur: 3 }, water: { lake: 1, river: 3, none: 4 }, origin: { roads: 4, built: 4 }, site: { woods: 22, scatter: [30, 60], rim: [0.55, 0.8], belt: [0.25, 0.5], fields: 0 } },
+    modern: { style: 'modern', looks: ['rimal', 'lonestar'], range: [[3, 8], [11, 21], [27, 42]], g: [0.09, 0.07], cut: 0.45, fill: 0.45, w: [13, 15.5], forms: { hill: 4, scarp: 2, dunes: 4 }, water: { lake: 1, none: 7 }, origin: { built: 1 }, site: { woods: 3, scatter: [0, 5], rim: [0, 0], belt: [0, 0], fields: 0 } },
+    // (places of their own that the game draws as one of the four: like)
+    airfield: { like: 'classic', style: 'park', looks: ['kestrel', 'varenna'], range: [[2, 5], [6, 11], [12, 19]], g: [0.08, 0.06], cut: 0.55, fill: 0.5, w: [12.5, 15], forms: { plateau: 1 }, water: { none: 1 }, origin: { field: 1 }, site: { woods: 4, scatter: [4, 12], rim: [0.05, 0.18], belt: [0, 0.06], fields: 0.9 } },
+    dunes: { like: 'park', style: 'park', looks: ['kestrel', 'varenna'], range: [[6, 11], [13, 24], [26, 40]], g: [0.11, 0.08], cut: 0.6, fill: 0.5, w: [10.5, 12.5], forms: { dunes: 1 }, water: { none: 1 }, origin: { built: 3, roads: 2 }, keep: { rock: 1, village: 1, farm: 1 }, site: { woods: 3, scatter: [2, 9], rim: [0, 0.08], belt: [0, 0.04], fields: 0 } },
+    forest: { like: 'mountain', style: 'park', looks: ['hakone', 'sierra'], range: [[16, 26], [28, 44], [46, 64]], g: [0.12, 0.09], cut: 0.9, fill: 0.62, w: [10.5, 12.5], forms: { valley: 4, side: 2, spur: 1 }, water: { river: 5, none: 2 }, origin: { roads: 4, built: 3 }, keep: { wood: 4, rock: 1, farm: 1 }, site: { woods: 26, scatter: [45, 70], rim: [0.8, 0.95], belt: [0.5, 0.75], fields: 0 } },
   };
+  const likeOf = kind => KIND[kind].like || kind;
 
   // ---------- 1. the place ----------
   // (heights as a sum of long waves: cheap enough to ask for tens of thousands of times)
@@ -65,8 +70,8 @@
   }
   const polyArea = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
 
-  function makePlace(d, kind, seed, spec) {
-    const K = KIND[kind], asp = spec.aspect, area = spec.area, turn = d.R(0, 2 * PI), ca = Math.cos(turn), sa = Math.sin(turn);
+  function makePlace(d, own, seed, spec) {
+    const K = KIND[own], kind = likeOf(own), asp = spec.aspect, area = spec.area, turn = d.R(0, 2 * PI), ca = Math.cos(turn), sa = Math.sin(turn);
     // the ground that could be had: a few straight edges (a road, a river, a neighbour's fence), its size from the lap's length
     const n = spec.edges, ph = d.R(0, 2 * PI), E = [], a0 = Math.sqrt(asp), b0 = 1 / a0;
     for (let i = 0; i < n; i++) {
@@ -83,7 +88,7 @@
     if (form === 'valley') { const D = axis(), w = d.R(0.22, 0.4) * size, h = d.R(16, 26); forms.push((x, y) => { const q = D(x, y) / w; return h * (1 - Math.exp(-q * q)); }); }
     if (form === 'scarp' || form === 'plateau') { const D = axis(), w = d.R(0.1, 0.24) * size, h = d.R(14, 24); forms.push((x, y) => h * 0.5 * (1 + Math.tanh(D(x, y) / w))); }
     if (form === 'hill' || form === 'bowl' || form === 'spur') { const m = form === 'spur' ? 1 : d.yes(0.4) ? 2 : 1; for (let q = 0; q < m; q++) { const p = spot(0.9), a = d.R(0, PI), c = Math.cos(a), s = Math.sin(a), rx = d.R(0.25, 0.5) * size, ry = rx * d.R(0.45, 0.9), h = d.R(14, 26) * (form === 'bowl' ? -1 : 1); forms.push((x, y) => { const u = ((x - p[0]) * c + (y - p[1]) * s) / rx, v = (-(x - p[0]) * s + (y - p[1]) * c) / ry; return h * Math.exp(-u * u - v * v); }); } }
-    if (form === 'dunes') { const a = d.R(0, 2 * PI), c = Math.cos(a), s = Math.sin(a), wl = d.R(420, 800), q = d.R(0, 6.28), w2 = waves(d, 2, 500, 900, 1); forms.push((x, y) => 5 * Math.pow(0.5 + 0.5 * Math.sin((x * c + y * s) / wl * 6.283 + q + w2(x, y)), 1.6)); }
+    if (form === 'dunes') { const a = d.R(0, 2 * PI), c = Math.cos(a), s = Math.sin(a), wl = own === 'dunes' ? d.R(230, 430) : d.R(420, 800), q = d.R(0, 6.28), w2 = waves(d, 2, 500, 900, 1); forms.push((x, y) => 5 * Math.pow(0.5 + 0.5 * Math.sin((x * c + y * s) / wl * 6.283 + q + w2(x, y)), 1.6)); }
     if (form === 'side' || form === 'spur' || form === 'valley' && kind === 'mountain') { const D = axis(), w = d.R(0.5, 0.8) * size, h = d.R(38, 60); forms.push((x, y) => { const q = D(x, y) / w; return h * (q > 0 ? q * q / (0.35 + q) : 0.15 * q * q); }); }
     const ta = d.R(0, 2 * PI), tl = kind === 'mountain' ? d.R(0.006, 0.02) : d.R(0.001, 0.007), tx = Math.cos(ta) * tl, ty = Math.sin(ta) * tl;
     const W = waves(d, 5, 240, 900, kind === 'mountain' ? 4 : 2.2);
@@ -95,7 +100,7 @@
     const H = (x, y) => { const u = U.clamp((x - x0) / g, 0, nx - 1.001), v = U.clamp((y - y0) / g, 0, ny - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * nx + i; return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + nx] * (1 - a) + A[k + nx + 1] * a) * b; };
     // what stands in the way: a lake, a village, a wood nobody may fell, a farm
     const keep = [], nk = spec.keep;
-    const want = []; if (spec.water === 'lake') want.push('lake'); for (let i = 0; i < nk; i++) want.push(d.pick(kind === 'modern' ? { rock: 2, basin: 1 } : kind === 'mountain' ? { wood: 3, rock: 2, farm: 1 } : { wood: 3, village: 2, farm: 2 }));
+    const want = []; if (spec.water === 'lake') want.push('lake'); for (let i = 0; i < nk; i++) want.push(d.pick(K.keep || (kind === 'modern' ? { rock: 2, basin: 1 } : kind === 'mountain' ? { wood: 3, rock: 2, farm: 1 } : { wood: 3, village: 2, farm: 2 })));
     for (const w of want) {
       const s = w === 'lake' ? d.R(0.1, 0.19) * size : w === 'village' ? d.R(70, 130) : w === 'farm' ? d.R(45, 70) : d.R(60, 150);
       for (let t = 0; t < 8; t++) { const p = spot(0.95); if (keep.some(k => Math.hypot(k.x - p[0], k.y - p[1]) < k.rx + s + 160)) continue; const a = d.R(0, PI), q = d.R(0.5, 0.95); keep.push({ kind: w, x: p[0], y: p[1], rx: s, ry: s * q, c: Math.cos(a), s: Math.sin(a) }); break; }
@@ -103,7 +108,7 @@
     // the edge a public road runs along, and the edge the river makes
     const len = E.map((e, i) => { let l = 0; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; if (Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1 && Math.abs(e.a * q[0] + e.b * q[1] - e.c) < 1) l = Math.hypot(p[0] - q[0], p[1] - q[1]); } return [l, i]; }).sort((p, q) => q[0] - p[0]);
     const roadEdge = len[d.yes(0.7) ? 0 : 1][1], riverEdge = spec.water === 'river' ? len.map(q => q[1]).filter(i => i !== roadEdge)[d.I(2)] : -1;
-    return { kind, E, P, cx, cy, size, H, H0, keep, roadEdge, riverEdge, edgeLen: len, inside: (x, y, m) => { for (const e of E) if (e.a * x + e.b * y > e.c - m) return false; for (const k of keep) { const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c, a = k.rx + m * 0.6, b = k.ry + m * 0.6; if (u * u / (a * a) + v * v / (b * b) < 1) return false; } return true; } };
+    return { kind: own, E, P, cx, cy, size, H, H0, keep, roadEdge, riverEdge, edgeLen: len, inside: (x, y, m) => { for (const e of E) if (e.a * x + e.b * y > e.c - m) return false; for (const k of keep) { const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c, a = k.rx + m * 0.6, b = k.ry + m * 0.6; if (u * u / (a * a) + v * v / (b * b) < 1) return false; } return true; } };
   }
 
   // ---------- the corner ----------
@@ -430,7 +435,7 @@
     c += 6 * Math.abs(sh.fold - spec.fold) + 1.4 * Math.abs(Math.log(sh.asp / spec.aspect)) + Math.abs(turn - spec.turn) / 24 + 0.9 * Math.abs(real.length / km - spec.turn / 74);
     // straights: the longest, and how many of 400 m and more, as asked
     const run = []; let acc = 0; for (const q of C) { acc += q.gap; if (q.tag === 'bend') acc += curveOf(q).L; else { run.push(acc); acc = 0; } }
-    run[0] = S0.start + e.back; const long = run.filter(v => v > 400).length; c += 0.9 * Math.abs(long - spec.nLong); e.runs = run;
+    run[0] = S0.start + e.back; const long = run.filter(v => v > 400).length; c += 1.2 * Math.abs(long - spec.nLong); e.runs = run;
     // no comb of hairpins, and no start straight shut in on both sides: the crowd and the road come up to it from outside
     c += 0.8 * Math.max(0, real.filter(q => Math.abs(q.deg) > 138).length - 1 - 0.45 * km);
     { const shut = new Uint8Array(12), w = S0.back + S0.start; for (let i = 0; i < O.X.length; i++) { const dx = O.X[i] - S0.x, dy = O.Y[i] - S0.y, u = dx * S0.c + dy * S0.s, v = (-dx * S0.s + dy * S0.c) * -S0.dir; if (v > 30 && v < 420 && u > -S0.back && u < S0.start) shut[Math.floor((u + S0.back) / w * 11.99)] = 1; } c += shut.reduce((a, b) => a + b, 0) / 12 * 3.5; }
@@ -503,15 +508,17 @@
     spec.keep = d.pick(k < 6 ? { 0: 3, 1: 4, 2: 2 } : { 0: 1 }) | 0; spec.edges = +d.pick({ 3: 1, 4: 2, 5: 3, 6: 3, 7: 1 });
     // (a place that gave nothing in two tries gives way to another, and what the seed was dealt to less extreme wishes)
     const ease = Math.min(1, Math.floor(k / 2) * 0.16); spec.aspect = Math.pow(spec.aspect, 1 - 0.55 * ease); spec.fold = U.lerp(spec.fold, 1.2, 0.8 * ease); spec.ease = ease;
-    spec.main = [[510, 740], [690, 1030], [960, 1290]][s]; spec.gap = [128, 165, 205][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.06, 0.15, 0.22][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
-    spec.rk = [0.84, 1, 1.3][c]; spec.turn = [282, 236, 178][c] * [1.06, 1, 0.9][s];
+    spec.main = [[510, 740], [690, 1030], [960, 1290]][s]; spec.gap = [128, 165, 205][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.05, 0.15, 0.28][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
+    spec.rk = [0.82, 1, 1.42][c]; spec.turn = [284, 236, 166][c] * [1.06, 1, 0.9][s];
     const M = [{ hair: 1.5, sq: 1.5, chic: 1.4, tech: 1.4, ess: 0.7, kink: 0.6, med: 0.6, sweep: 0.8 }, {}, { hair: 0.55, sq: 0.6, chic: 0.5, tech: 0.4, ess: 1.5, kink: 1.7, med: 1.7, sweep: 1.4, fchic: 1.4 }][c];
     // (what was there first: public roads bend and rarely double back, an airfield's perimeter is straights and square
     // corners on level ground, only ground bought for the purpose is folded at will)
     const N = { roads: { kink: 1.7, med: 1.4, fchic: 1.3, tech: 0.5, dbl: 0.6, hair: 0.85 }, field: { sq: 1.7, kink: 1.2, chic: 1.3, hair: 1.2, ess: 0.6, tech: 0.7, sweep: 0.8 }, built: { tech: 1.1, ess: 1.1, comp: 1.1 } }[spec.origin];
     if (spec.origin === 'field') { spec.form = 'plateau'; spec.edges = 3 + spec.edges % 2; spec.aspect = Math.pow(spec.aspect, 0.65); spec.main = spec.main.map(v => v * 1.08); spec.nLong += 0.7; spec.turn *= 0.95; }
     if (spec.origin === 'roads') { spec.fold = 1.02 + (spec.fold - 1.02) * 0.75; spec.turn *= 0.94; spec.gap *= 1.06; }
-    spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1) * (N[t] || 1); }
+    // (chicanes and hairpins came with the slower, safer circuits; before that a lap was sweeps and kinks)
+    const Y = [{ chic: 0.35, fchic: 0.7, kink: 1.4, sweep: 1.25, tech: 0.7 }, {}, kind === 'modern' ? {} : { chic: 1.25, hair: 1.2, tech: 1.2, kink: 0.85 }][era];
+    spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1) * (N[t] || 1) * (Y[t] || 1); }
     // the hull a lap of this length and fold fills, and the ground a third larger
     const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.45 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
     const RO = [['power', 'tech', 'flow', 'power'], ['flow', 'power', 'tech'], ['tech', 'flow', 'power'], ['power', 'flow', 'tech'], ['flow', 'tech', 'power', 'flow'], ['power', 'flow', 'power', 'tech']]; spec.roles = RO[Math.floor(D(8) * RO.length)];
@@ -628,7 +635,7 @@
     return out;
   }
   function widthsOf(d, lap, spec, kind, S0) {
-    const K = KIND[kind], f = [0.9, 1, 1.13][spec.w], r2 = v => Math.round(U.clamp(v, 9.5, 17.5) * 2) / 2, base = r2(d.R(K.w[0], K.w[1]) * f), W = [], L = lap.L, C = lap.corners, n = C.length;
+    const K = KIND[kind], f = [0.9, 1, 1.13][spec.w] * (kind === 'modern' ? 1 : [0.94, 1, 1.03][spec.era]), r2 = v => Math.round(U.clamp(v, 9.5, 17.5) * 2) / 2, base = r2(d.R(K.w[0], K.w[1]) * f), W = [], L = lap.L, C = lap.corners, n = C.length;
     const grid = r2(Math.max(12, base + d.R(0.8, 3))); W.push([-235, grid], [60, grid]);
     let old = kind !== 'modern' && d.yes(0.55) ? d.R(0.2, 0.6) : -1; const oldTo = old + d.R(0.12, 0.3);
     for (let i = 0; i < n; i++) {
@@ -673,6 +680,9 @@
     park: ['Kiln', 'Furze', 'Long Acre', 'Drover', 'Millstone', 'Sheepfold', 'Beech Hanger', 'Lodge', 'Paddock Hill', 'Old Gate', 'Heron', 'Bracken', 'Keeper', 'Whitethorn'],
     classic: ['Turnpike', 'Milestone', 'Gorse', 'Hollow', 'Tollhouse', 'Shepherd', 'Ash Tree', 'Cutting', 'Brickyard', 'Signal', 'Weighbridge', 'Haystack', 'Beacon', 'Dyke'],
     mountain: ['Chapel', 'Sawmill', 'Saddle', 'Gorge', 'Larch', 'Refuge', 'Scree', 'Waterfall', 'Goat Track', 'Watershed', 'Terrace', 'Bridge', 'Overlook', 'Spring'],
+    airfield: ['Threshold', 'Taxiway', 'Control', 'Barrack', 'Bomb Store', 'Ropewalk', 'Hardstand', 'Beacon', 'Long Mile', 'Crosswind', 'Flare Path', 'Mess Hall', 'Fence', 'Loop'],
+    dunes: ['Lighthouse', 'Marram', 'Driftwood', 'Tern', 'Sandpiper', 'Links', 'Wreck', 'Buckthorn', 'Slipway', 'Gull', 'Groyne', 'Spindrift', 'Lookout', 'Ferryman'],
+    forest: ['Forester', 'Fir Tree', 'Woodpecker', 'Log Pile', 'Clearing', 'Fern', 'Hunter', 'Mill Race', 'Badger', 'Moss', 'Resin', 'Old Oak', 'Footbridge', 'Ember Hill'],
     modern: ['Falcon', 'Mirage', 'Dune', 'Caravan', 'Oryx', 'Compass', 'Lantern', 'Anvil', 'Horizon', 'Acacia', 'Sandglass', 'Meridian', 'Ember', 'Well'],
   };
   // corners named after what lies beside them; the small ones have none
@@ -680,7 +690,8 @@
     const used = {}, take = l => { const f = l.filter(n => !used[n]); if (!f.length) return null; const n = f[d.I(f.length)]; used[n] = 1; return n; };
     for (const c of C) { if (c.tag || Math.abs(c.deg) < 24) continue; const k = P.keep.find(q => Math.hypot(q.x - c.at[0], q.y - c.at[1]) < q.rx + 170); c.name = (k && d.yes(0.7) && take(NAMED[k.kind])) || (spec.origin === 'field' && d.yes(0.5) && take(NAMED.field)) || (d.yes(0.8) && take(NAMED[kind])) || null; }
   }
-  function siteOf(d, q, kind) {
+  function siteOf(d, q, own) {
+    const kind = likeOf(own), KS = KIND[own].site;
     const { P, spec, S0, lap, h, D } = q, M = h.X.length, ds = h.ds, L = lap.L, r1 = v => Math.round(v * 10) / 10, boxes = [];
     const near = (x, y) => { let b = 1e12, k = 0; for (let i = 0; i < M; i += 2) { const u = h.X[i] - x, v = h.Y[i] - y, w = u * u + v * v; if (w < b) { b = w; k = i; } } return [Math.sqrt(b), k]; };
     const room = (x, y) => { const n = near(x, y); return n[0] - h.E[n[1]]; };   // metres beyond the nearest barrier's bank
@@ -735,7 +746,7 @@
     for (const [a, b] of out.runways) { const m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40); for (let t = 0; t <= m; t++) hold(a[0] + (b[0] - a[0]) * t / m, a[1] + (b[1] - a[1]) * t / m, 34); }
     // woods: on the steeper ground, round the corners of the site, in the hollows of the lap; longer along the slope
     const slope = (x, y) => { const a = P.H0(x + 25, y) - P.H0(x - 25, y), b = P.H0(x, y + 25) - P.H0(x, y - 25); return [a / 50 * h.k, b / 50 * h.k]; };
-    const nw = { park: 15, classic: 9, mountain: 22, modern: 3 }[kind], woods = P.keep.filter(k => k.kind === 'wood').map(k => [k.x, k.y, k.rx]);
+    const nw = KS.woods, woods = P.keep.filter(k => k.kind === 'wood').map(k => [k.x, k.y, k.rx]);
     for (let t = 0; t < 260 && out.woods.length < nw; t++) {
       let x, y, r = d.R(45, 190); if (woods.length) [x, y, r] = woods.pop(); else { const a = d.R(0, 2 * PI), q2 = Math.sqrt(d.r()) * P.size * 0.95; x = P.cx + Math.cos(a) * q2; y = P.cy + Math.sin(a) * q2; const g = slope(x, y), s = Math.hypot(g[0], g[1]); if (!d.yes(U.clamp(0.25 + s * 7, 0.2, 1))) continue; }
       const f = room(x, y); if (f < 30 || inLake(x, y, 20) || clash(x, y, 25)) continue;
@@ -743,9 +754,9 @@
       out.woods.push({ poly, gap: kind === 'mountain' ? 8 : d.pick({ 8: 2, 10: 1 }) | 0, r: kind === 'modern' ? 4 : Math.round(d.R(4.6, 6.8) * 10) / 10 }); hold(x, y, r * 0.55);
     }
     // the farmer's side of the fence, and what is left of his land inside the lap
-    if (kind === 'classic' || kind === 'park') {
+    if (KS.fields) {
       const F = ['wheat', 'barley', 'green', 'rape', 'plough', 'hay', 'fallow'], b = d.I(7), kinds = [0, 2, 3, 5].map(i => F[(b + i) % 7]), lines = out.roads.map(r => r.pts).concat(out.water.filter(w => w.kind === 'river').map(w => w.poly));
-      P.E.forEach((_, i) => { if (i === P.riverEdge || !d.yes(kind === 'classic' ? 0.85 : 0.5)) return; const B = edge(i), v0 = i === P.roadEdge ? 95 : 48, dp = d.R(260, 460), dw = d.R(0, 120); if (B.w < 120) return; let poly = null;
+      P.E.forEach((_, i) => { if (i === P.riverEdge || !d.yes(KS.fields)) return; const B = edge(i), v0 = i === P.roadEdge ? 95 : 48, dp = d.R(260, 460), dw = d.R(0, 120); if (B.w < 120) return; let poly = null;
         // (no wider than leaves the roads, the river and the neighbour's fields alone)
         for (let f = 1; f > 0.45 && !poly; f -= 0.13) { const w = (B.w + dw) * f, q2 = [B.at(-w, v0), B.at(w, v0), B.at(w * 1.03, v0 + dp), B.at(-w * 1.03, v0 + dp)], hit = (x, y, m) => { const a = [x - B.m[0], y - B.m[1]], u = a[0] * B.t[0] + a[1] * B.t[1], v = a[0] * B.e.a + a[1] * B.e.b; return Math.abs(u) < w * 1.03 + m && v > v0 - m && v < v0 + dp + m; }; let bad = q2.some(p => room(p[0], p[1]) < 5); for (const r of lines) for (let k = 0; k + 1 < r.length && !bad; k++) for (let t = 0; t < 1; t += 0.2) if (hit(r[k][0] + (r[k + 1][0] - r[k][0]) * t, r[k][1] + (r[k + 1][1] - r[k][1]) * t, 14)) { bad = true; break; } if (!bad) poly = q2; }
         if (!poly) return; lines.push([poly[0], poly[1], poly[2], poly[3], poly[0], poly[2]], [poly[1], poly[3]]); out.fields.push({ poly: poly.map(p => p.map(r1)), u: d.yes(0.5) ? [d.R(0.3, 0.45), d.R(0.6, 0.75)].map(r1) : [0.5], v: d.yes(0.5) ? [0.5] : [], kinds, hedge: 1 }); });
@@ -758,7 +769,7 @@
     if (G[0]) out.spans.push({ at: Math.round(G[0][0] + G[0][1] * d.R(0.35, 0.65)), kind: 'foot', ad: d.I(6) }); if (G[1] && spec.era) out.spans.push({ at: Math.round(G[1][0] + G[1][1] * d.R(0.35, 0.65)), kind: d.yes(0.5) ? 'arch' : 'foot', ad: d.I(6) });
     const col = [['#b8202c', '#e8e6df'], ['#24407e', '#e8e6df'], ['#e3b416', '#1b1c1f'], ['#1f6b43', '#e8e6df']], c0 = d.I(4);
     if (spec.era) for (let k = 0; k < Math.min(R.length, 5); k++) { const c = R[k].c; if (R[k].a > 40) out.paint.push([Math.round(c.in * L - 30), Math.round(c.out * L + 30), c.th > 0 ? 'L' : 'R', col[(c0 + (k > 1 ? 1 : 0)) % 4]]); }
-    out.scatter = { park: d.R(24, 48), classic: d.R(10, 26), mountain: d.R(30, 60), modern: d.R(0, 5) }[kind] | 0; out.rim = r1({ park: d.R(0.3, 0.6), classic: d.R(0.12, 0.32), mountain: d.R(0.55, 0.8), modern: 0 }[kind]); out.belt = Math.round({ park: d.R(0.12, 0.34), classic: d.R(0.03, 0.18), mountain: d.R(0.25, 0.5), modern: 0 }[kind] * 100) / 100;
+    out.scatter = d.R(KS.scatter[0], KS.scatter[1]) | 0; out.rim = Math.round(d.R(KS.rim[0], KS.rim[1]) * 100) / 100; out.belt = Math.round(d.R(KS.belt[0], KS.belt[1]) * 100) / 100;
     if (kind === 'classic' || !d.yes(0.35)) out.marks.wheel = 0;
     return out;
   }
@@ -815,14 +826,14 @@
   function design(kind, seed, k, opt) {
     const A = route(kind, seed, k, opt); if (A.fail) return A;
     const { P, spec, S0, lap: e } = A, K = KIND[kind], CK = F1.CircuitKit, dw = part(seed, k, 'width'), de = part(seed, k, 'edge'), dp = part(seed, k, 'pit');
-    edgeOf(de, e.C, null, spec, kind, S0); const dl = part(seed, k, 'site'); nameCorners(dl, e.C, P, spec, kind);
+    const like0 = likeOf(kind); edgeOf(de, e.C, null, spec, like0, S0); const dl = part(seed, k, 'site'); nameCorners(dl, e.C, P, spec, kind);
     const D = { style: K.style, seed: seed % 100000 + 101, start: S0.start, v: vertices(e.C) }, lap = CK.centreline(D); if (lap.warn.length) return { fail: 'corner fit', detail: lap.warn[0], A };
     const like = alike(lap.pts); if (like < 30) return { fail: 'known shape', detail: like.toFixed(0), A };
     D.pit = pitOf(dp, S0, e.back);
     const era = spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
-    const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, kind), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
+    const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, like0), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
     D.runs = fr.map(f => [f[0], f[1], f[2] ? 'R' : 'L', f[3], f[4], f[5]]); D.z = h.z; D.w = w.w; D.width = w.base;
-    D.land = { spots: spotsOf(P, h, kind), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
+    D.land = { spots: spotsOf(P, h, like0), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
     D.crowd = de.pick(kind === 'modern' ? { big: 2, normal: 3 } : { sparse: 2, normal: 3, big: 1 });
     const q = { D, A, h, P, spec, S0, lap }; D.plan = siteOf(dl, q, kind); q.changed = kind === 'modern' ? 0 : oldRoads(part(seed, k, 'change'), q, D.plan);
     return q;
@@ -831,7 +842,7 @@
     const q = design(kind, seed, k, opt); if (q.fail) return { fail: q.fail, detail: q.detail };
     const K = KIND[kind], look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
     const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(kind, seed, k, opt), look, gen2: { style: kind, seed, cand: k, lv: 10, opt } }), def = tr.def;
-    def.style2 = kind; delete def.pts; delete def.Hof; tr.dir = q.S0.dir;
+    def.style2 = likeOf(kind); delete def.pts; delete def.Hof; tr.dir = q.S0.dir;
     const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
@@ -851,6 +862,9 @@
     park: { title: 'Parkland', about: 'Meadow, woods and water, a road past the gate.', names: { suf: ['Park', 'Ring', 'Circuit', 'Raceway'], regions: ['Northern Isles', 'Midland Downs', 'Lakeland', 'Upper Plains'], kind: 'Parkland circuit' } },
     mountain: { title: 'Mountain', about: 'A valley side, long climbs and a fast way down.', names: { suf: ['Mountain Circuit', 'Ring', 'Hill Circuit'], regions: ['Highland Pass', 'Cedar Valley', 'Mountain Province'], kind: 'Mountain circuit' } },
     modern: { title: 'Desert', about: 'Built from nothing on open desert: wide, paved, long straights.', names: { suf: ['International Circuit', 'Autodrome', 'Grand Prix Circuit'], regions: ['Desert Gulf', 'Salt Plains', 'Coastal Plain'], kind: 'Modern circuit' } },
+    airfield: { title: 'Airfield', about: 'Runways, perimeter road and hangars: flat, wide and open to the wind.', names: { suf: ['Airfield Circuit', 'Aerodrome', 'Circuit'], regions: ['Low Country', 'Eastern Fens', 'Upper Plains'], kind: 'Airfield circuit' } },
+    dunes: { title: 'Dunes', about: 'Sand hills by the sea, narrow and never level.', names: { suf: ['Dunes', 'Links Circuit', 'Ring'], regions: ['North Coast', 'Sand Coast', 'Western Shore'], kind: 'Coastal circuit' } },
+    forest: { title: 'Forest', about: 'A wooded valley, the road between the trees and the river.', names: { suf: ['Forest Circuit', 'Ring', 'Valley Circuit'], regions: ['Black Hills', 'Upper Valley', 'Timberland'], kind: 'Forest circuit' } },
     classic: { title: 'Classic', about: 'Old airfields and public roads, gravel and grass.', names: { suf: ['Circuit', 'Ring', 'Raceway', 'Motor Circuit'], regions: ['Midland Downs', 'Northern Isles', 'Low Country', 'Upper Plains'], kind: 'Classic circuit' } },
   };
   for (const kind in KIND) {
