@@ -111,7 +111,7 @@
   }
 
   // ================= 3. the room and the whip =================
-  let whip = null, room = null, hot = null, seen = null;
+  let whip = null, room = null, hot = null, seen = null, drawn = null, at = 0; // (drawn: the lap on the loading screen, at: how far the race has loaded)
   // The one motion of this look: the exposure is dragged sideways when the page changes, and settles.
   function drag(small) {
     if (Skin.still() || !whip || !whip.animate) return;
@@ -127,7 +127,6 @@
   // and its shade in it), so it stands in the room at once, on every device, and costs nothing while it stands.
   const pic = team => `${PIC}car_${D.TEAMS[team].id}.webp`;
   function carPic(scr, team) {
-    if (doc.body.classList.contains('compact')) return null; // (on a phone the words need the whole page)
     let i = q(scr.el, '.carpic'); const src = pic(team), first = !i;
     if (first) { i = h('img', 'carpic'); i.alt = ''; scr.el.insertBefore(i, scr.el.firstChild); }
     if (i.getAttribute('src') === src) return i;
@@ -324,7 +323,7 @@
       const list = q(scr.el, '.tm-list');
       list.replaceWith(words(scr, scr.items, (it, k) => { const t = D.TEAMS[k]; return `<i style="background:${Skin.team(t).ink}"></i>${esc(t.name)}`; }, 'teams'));
       scr.items.forEach((it, k) => onFocus(it, () => carPic(scr, k)));
-      if (!doc.body.classList.contains('compact')) D.TEAMS.forEach((t, k) => { new Image().src = pic(k); });
+      D.TEAMS.forEach((t, k) => { new Image().src = pic(k); });
     },
     driver(scr) {
       const t = D.TEAMS[F1.Game.flow.team || 0];
@@ -356,14 +355,14 @@
   // Option rows: thin, the value between its chevrons with the trail under it. What a row means is told once, in the
   // bracket panel, for the row in focus (on a phone it stays under the row's name).
   function optRows(scr) {
-    const note = panel(scr, 'help'), opts = qa(scr.el, '.opts');
+    const note = panel(scr, 'help'), opts = qa(scr.el, '.opts'); let told = null; // (at a button or the row of groups: the last drawing, or the group's own)
     for (const x of qa(scr.el, '.opt.sec')) if (!x.children.length) x.textContent = calm(x.textContent);
     for (const it of scr.items) {
       const on = q(it.el, '.on'), sm = on && q(on, 'small'), name = on ? on.firstChild.textContent : '';
       onFocus(it, () => {
         const t = sm ? sm.innerHTML : ''; note.classList.toggle('none', !t); scr.el.classList.toggle('tell', !!t);
         if (t) note.innerHTML = `<h2>${esc(name)}</h2><p>${t}</p>`;
-        if (scr.fig) scr.fig((it.tabrow && lead(scr)) || it.el._opt || null);
+        if (scr.fig) { const d = it.el._opt; if (d && FIGS[d.label]) told = d; scr.fig(d && !it.tabrow ? d : it.el.classList.contains('start') ? null : told || lead(scr)); }
       });
     }
     return { note, opts };
@@ -626,18 +625,21 @@
   }
   // A list longer than its place ends on a full row: what does not fit entirely is not there yet, and a line under it
   // says how many more there are.
-  function ends(scr, list) {
+  function ends(scr, list, rows = list.children, top = 0, bottom = 0, kind = '') {
     if (typeof IntersectionObserver === 'undefined' || doc.body.classList.contains('compact')) return;
-    const m = h('div', 'more', `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
+    const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
     const io = new IntersectionObserver(E => {
       if (!list.isConnected) { io.disconnect(); return; }
       for (const e of E) { const cut = e.intersectionRatio < 0.97; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
       for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
       let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
       u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
-    }, { root: list, threshold: [0, 0.5, 0.97, 1] });
-    for (const x of list.children) io.observe(x);
+    }, { root: list, rootMargin: `-${top}px 0px -${bottom}px 0px`, threshold: [0, 0.5, 0.97, 1] });
+    for (const x of rows) io.observe(x);
   }
+
+  // the same for a table, under its heading
+  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb'); }
 
   Object.assign(screens, {
     setup(scr) {
@@ -675,6 +677,7 @@
     },
     wheelcal(scr) { for (const x of qa(scr.el, '.wc-steps span')) x.textContent = calm(x.textContent); },
     profile(scr) {
+      raf(() => { const a = q(scr.el, '.pf-tbl'), b = q(scr.el, '.pf-tro'); if (a) { const hd = q(a, 'tr'); ends(scr, a, qa(a, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'pl'); } if (b) ends(scr, b, b.children, 0, 0, 'pr'); });
       scr.el.classList.add('sheet'); foldButtons(scr);
       for (const x of qa(scr.el, 'table.res th')) x.textContent = calm(x.textContent);
       for (const x of qa(scr.el, 'table.res td')) if (x.textContent === '-') x.className = 'nil';
@@ -690,16 +693,16 @@
       const wrap = q(scr.el, '.menu-wrap'), st = q(wrap, '.pf-stats'), best = st.children[2];
       scr.el.classList.add('sheet'); wrap.insertBefore(giant(html(best, 'b'), text(best, 'span')), st); best.remove(); foldButtons(scr);
     },
-    results(scr, c) { sheet(scr); foldButtons(scr); },
+    results(scr, c) { sheet(scr); foldButtons(scr); rowsEnd(scr); },
     standings(scr, c) {
       const R = qa(scr.el, 'table.res tr'), me = q(scr.el, 'table.res tr.me'), num = x => +text(x, '.pts'), nm = x => x.children[1].textContent.trim();
       const gap = me && R[1] !== me ? num(R[1]) - num(me) : null;
-      sheet(scr, null, me ? `${num(me)} points${gap ? `, ${gap} behind ${esc(nm(R[1]))}` : R[2] && gap == null ? `, ${num(me) - num(R[2])} ahead of ${esc(nm(R[2]))}` : ''}` : ''); foldButtons(scr);
+      sheet(scr, null, me ? `${num(me)} points${gap ? `, ${gap} behind ${esc(nm(R[1]))}` : R[2] && gap == null ? `, ${num(me) - num(R[2])} ahead of ${esc(nm(R[2]))}` : ''}` : ''); foldButtons(scr); rowsEnd(scr);
       const m = q(scr.el, '.ch-tm'); if (m) m.textContent = m.textContent.split('/').map(x => title(x.trim())).join(', ').replace(' Points', ' points');
     },
     quali(scr, c) {
       const me = q(scr.el, 'table.res tr.me'), T = me ? me.children[3].textContent : '';
-      sheet(scr, null, me ? (T === '-' ? 'No time' : `${T}${/^\+/.test(me.children[4].textContent) ? `, ${me.children[4].textContent} to the best` : ''}`) : ''); foldButtons(scr);
+      sheet(scr, null, me ? (T === '-' ? 'No time' : `${T}${/^\+/.test(me.children[4].textContent) ? `, ${me.children[4].textContent} to the best` : ''}`) : ''); foldButtons(scr); rowsEnd(scr);
       for (const x of qa(scr.el, 'table.res td:last-child')) x.textContent = calm(x.textContent);
     },
     loading(scr, c) {
@@ -710,14 +713,27 @@
       const d = q(el, '.ld-driver b'), w = d.textContent.split(' '); d.innerHTML = `${esc(w[0])} <em>${esc(title(w.slice(1).join(' ')))}</em>`;
       const m = q(el, '.ld-driver small'); m.textContent = m.textContent.split('/').map(x => title(x.trim())).join(', ');
       q(el, '.ld-tip .lbl').remove(); q(el, '.ld-tip').classList.add('bk');
+      // The lap is drawn as the race loads: the whole circuit faint, the part that is ready in white, its light at the
+      // head (in place of the game's map in 3D, which would cost the loading time).
+      const old = q(el, '.ld-3d'), o = c.opts || {}, lapEl = h('div', 'ld-lap'); if (!old) return; old.replaceWith(lapEl);
+      const put = () => {
+        if (lapEl.firstChild) return; let sh; try { sh = shapeOf(o.tr && o.tr.x ? o.tr : o.def.id); } catch (x) { return; }
+        const m = Math.max(sh.w, sh.h) * 0.045, d = sh.P.map((v, k) => (k ? 'L' : 'M') + v[0].toFixed(1) + ' ' + v[1].toFixed(1)).join('') + 'Z', way = k => `<path class="${k}" pathLength="1" d="${d}"/>`;
+        lapEl.innerHTML = `<svg viewBox="${sh.x0 - m} ${sh.y0 - m} ${sh.w + 2 * m} ${sh.h + 2 * m}" preserveAspectRatio="xMidYMid meet">${way('all') + way('glow') + way('done') + way('head')}</svg>`;
+      };
+      lapEl.style.setProperty('--p', at); drawn = lapEl;
+      if (o.tr || (F1.Premade && o.def && F1.Premade[o.def.id])) put(); else new MutationObserver(put).observe(q(el, '.ld-km'), { childList: true, characterData: true, subtree: true });
     },
     gen(scr) {
       const el = scr.el; el.classList.add('sgen');
       for (const x of qa(el, '.li')) { const f = q(x, '.flag'); if (f) f.innerHTML = icon({ NEW: 'dice', KEEP: 'save', AI: 'wheel', GO: 'go' }[f.textContent] || 'right'); }
       for (const x of qa(el, '.li .sub,.li .nm,.gen-ai span')) tidy(x);
       tidy(q(el, '.gx-stage .country'), t => t.split('/').map(x => title(x.trim())).join(', '));
-      new MutationObserver(() => { for (const x of qa(el, '.stats span')) x.textContent = calm(x.textContent); }).observe(q(el, '.stats'), { childList: true });
+      const low = () => { for (const x of qa(el, '.stats span')) { const v = calm(x.textContent); if (v !== x.textContent) x.textContent = v; } };
+      low(); new MutationObserver(low).observe(q(el, '.stats'), { childList: true });
       for (const x of qa(el, '.li > .sub:last-child')) if (x.textContent) x.className = 'key';
+      // (RACE THIS CIRCUIT stays in its place under the choices, however many there are)
+      const rail = q(el, '.gx-rail'), race = q(rail, '.gx-go'); if (race) ends(scr, rail, [...rail.children].filter(x => x !== race), 0, Math.round(race.getBoundingClientRect().height * 1.6), 'gn');
     },
     genSaved(scr) {
       const el = scr.el; el.classList.add('sgen');
@@ -914,21 +930,17 @@
     bg: {
       mount(host) { room = h('div', 'sb-room'); hot = h('div', 'sb-hot'); host.appendChild(room); host.appendChild(hot); host.appendChild(h('div', 'sb-load')); },
       unmount() { room = hot = null; },
+      set(kind) { if (kind === 'load') at = 0; },
+      progress(p) { at = p; if (drawn) drawn.style.setProperty('--p', p.toFixed(3)); },
       screen(name) { if (name !== seen) { if (seen != null) drag(); seen = name; } },
     },
-showroom: () => null, // (the car is a photograph: see carPic)
+    showroom: () => null, // (the car is a photograph: see carPic)
     draw: {
       trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: 'rgba(255,255,255,.6)', start: '#fff', num: '#cbbec2', font: '600 13px "Streak Sans", sans-serif' },
       thumb: { line: '#fff', start: '#ff2d4a' },
       minimap: { pad: 14, edge: 'rgba(12,5,8,.82)', edgeW: 11, line: '#fff', lineW: 3.5, start: '#fff', startL: 13, me: '#ff2d4a', meEdge: '#fff', meW: 2.5, meR: 6, carEdge: 'rgba(12,5,8,.9)', carW: 1.5, carR: 4 },
     },
     hud: HUD,
-  };
-  def.draw.loadmap = {
-    sectors: ['#fff', '#fff', '#fff'], overtake: '#ff2d4a', overtakeFill: 'rgba(255,45,74,.5)', pit: '#a5969b', pitEdge: 'rgba(12,5,8,.9)', ground: ['#0c0508', '#0c0508'], veil: ['rgba(12,5,8,0)', 'rgba(12,5,8,0)'],
-    grid: '255,120,140', glow: '255,70,95', shadow: 'rgba(0,0,0,.5)', pillar: 'rgba(255,140,155,.14)', edge: '#0c0508', road: '#4a383f', arrow: 'rgba(255,255,255,.85)', ink: '#fff', dim: '#a5969b', key: '#cbbec2', note: '#cbbec2', slow: '#fff',
-    label: 'rgba(12,5,8,.88)', badge: 'rgba(12,5,8,.9)', leader: 'rgba(255,255,255,.35)', panel: 'rgba(12,5,8,0)', panelTop: 'rgba(255,255,255,0)', font: '"Streak Sans", sans-serif', showKey: false, showStrip: false,
-    area: (w, hh, phone) => (phone ? [0, hh * 0.3, w, hh * 0.5] : [w * 0.36, hh * 0.06, w * 0.62, hh * 0.74]),
   };
   Skin.streak = { def, screens, q, qa, html, text, calm, panel, words, onFocus, pickable, facts, circuit, line, light, peek, carPic, short, trackName, MARK };
   Skin.register(def);
