@@ -484,7 +484,8 @@
     'feddcelnnmlggfaXXWZjihhgfcbcdccffgjgcegecgjjihgg edcbbdkvonmllkeYacgihmrpkmfeWQPRUWWjiaaceiihhgfe cbbaZYagjjieiiihfdcckonhdemmnsqvvjcbZSRSRTegfeed ' +
     'ddcckohgggffegopnmlkorrldWUUUTXXXYhjgjgebYZgggfe hgfegqvusrnihhfVNPRXXefffdVTXffeffffiiedcdjkkjih dcbbjqqplilhgebabcfjipvrnfXWUTSWdedhgffgfeeabfed ' +
     'feedcbfhlorpggqwvtjicXYTSVaeehihllkaWWVTPZfiihhg dccbidbcfdgeYfejmllkjkvyxxwohbabiUTXXWVUTTYdgffe hhgijgiotsrrqpookcWWcURPMRSbedcccbdffefeafhgkkji ' +
-    'gfedcabbaZffkgdglkfdgjighjfffdhrrooqgYWVXUUbhihg').split(' ').map(s => Array.from(s, c => ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.indexOf(c) - 31) * 10));
+    'edcbedbdghhggmkddjkhhpoomgZXWWcdcbaXbedjkjihhgfe gfeddceikklnnnooljgcaTRQSeeedcbcddddgkggifeijihg dcbblgeffedceqqpkjdeginpkdaVZaZYXWYfeggijihggfed ' +
+    'ffedcZaaaigaekjhedejjihikffgdfqrpopnaXVWWTVchihg dcbbaaimlkklkkgedeedcefaXXbefkjecdiiihjjigeddfee ggfeddccfkppjfmmebZXWYhhgfeedcbbbjkieegfcaajjjih').split(' ').map(s => Array.from(s, c => ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.indexOf(c) - 31) * 10));
   function signature(p) {
     const n = p.length, M = SIGN * 8, f = new Array(SIGN).fill(0); let A = 0, h = 0, o = null; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
     const at = i => p[Math.floor((A < 0 ? M - i : i) * n / M) % n];   // (the points stand evenly along the lap)
