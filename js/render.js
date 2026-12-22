@@ -278,7 +278,7 @@
     const g = wallGap(W.tr, it.x, it.y);
     if (g > 60) return true;
     // (along the tunnel no crown may reach over its wall at all, or the leaves show inside it)
-    const T = W.town && W.town.tunnel, tr = W.tr;
+    const tr = W.tr, T = F1.R3Tunnel && F1.R3Tunnel.of(tr);
     let inTun = false;
     if (T) tr.hash.near(it.x, it.y, 40, i => { const rel = ((i - T.i0) % tr.N + tr.N) % tr.N; if (rel <= T.i1 - T.i0 + 8 || rel >= tr.N - 8) inTun = true; });
     const reach = inTun ? g - 0.8 : g + (it.type === 'palm' ? 2 : 0.6);
@@ -801,7 +801,7 @@
     // trees along the circuit itself, on the pavement behind its barriers: plane trees, and palms
     // near the water, every 15 to 25 m, their crowns reaching out over the road
     {
-      const tun = i => town.tunnel && i >= town.tunnel.i0 - 6 && i <= town.tunnel.i1 + 6;
+      const tun = i => F1.R3Tunnel.inside(tr, i, 6);
       for (let i = 0; i < tr.N; i += Math.max(1, Math.round((15 + rnd() * 10) / tr.ds))) for (const sd of [-1, 1]) {
         if (rnd() < 0.45 || tun(i)) continue;
         const o = (sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.6 + rnd() * 1.6, x = tr.x[i] + tr.nx[i] * o * sd, y = tr.y[i] + tr.ny[i] * o * sd, u = site.inland(x, y);
@@ -857,15 +857,17 @@
     // and balconies standing on the tunnel's roof, wider than the road, in segments that follow
     // its bend. Last, so nothing placed before it moves; its own dice.
     yield '2d tunnel';
-    if (town.tunnel) {
-      const T = town.tunnel, N = tr.N, hr = U.rng(4211 + T.i0), roofTop = 6.4 + 1.2;
+    const T = F1.R3Tunnel.of(tr);
+    if (T) {
+      F1.R3Tunnel.seaView(W, tr, T);
+      const N = tr.N, hr = U.rng(4211 + T.i0);
       const seg = Math.max(4, Math.round(16 / tr.ds)), hgt = 15 + Math.floor(hr() * 4) * 3.3;
       for (let i = T.i0 - 2; i <= T.i1 + 2; i += seg) {
         const k = ((i % N) + N) % N, k2 = ((Math.min(i + seg, T.i1 + 2) % N) + N) % N;
         const xa = tr.x[k], ya = tr.y[k], xb = tr.x[k2], yb = tr.y[k2], len = Math.hypot(xb - xa, yb - ya) + 1.2;
         const wl = tr.barr[0][k] + 3.2, wr = tr.barr[1][k] + 3.2, mid = (wr - wl) / 2;
         const cx = (xa + xb) / 2 + tr.nx[k] * mid, cy = (ya + yb) / 2 + tr.ny[k] * mid;
-        addDecor(W, { type: 'building', x: cx, y: cy, w: len, h: wl + wr, a: Math.atan2(yb - ya, xb - xa), hgt, base: tr.z[k] + roofTop + 3, front: false, tunnelTop: true, seed: 7700 + i, col: '#d8cfc2', r: Math.max(len, wl + wr) / 2 });
+        addDecor(W, { type: 'building', x: cx, y: cy, w: len, h: wl + wr, a: Math.atan2(yb - ya, xb - xa), hgt, base: tr.z[k] + F1.R3Tunnel.TOP, front: false, tunnelTop: true, seed: 7700 + i, col: F1.R3Tunnel.STYLES[T.style].stucco, r: Math.max(len, wl + wr) / 2 });
       }
     }
     // A row of big yachts moored stern-to along the quay nearest the lap, as in Monaco's harbour on

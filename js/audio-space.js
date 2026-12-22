@@ -94,7 +94,7 @@
     // the tunnel (js/trackgen2.js cityTunnel): walls both sides and a roof, faded in over 20 m at
     // each mouth; inside it the walls are the slaps, the ceiling over them
     out.tunnel = new Float32Array(N);
-    const T = tr.gen2 && tr.gen2.tunnel;
+    const T = F1.R3Tunnel ? F1.R3Tunnel.of(tr) : tr.gen2 && tr.gen2.tunnel;
     if (T) {
       const ramp = Math.round(20 / tr.ds), len = T.i1 - T.i0;
       for (let q = -ramp; q <= len + ramp; q++) {

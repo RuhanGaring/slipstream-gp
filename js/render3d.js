@@ -558,38 +558,6 @@
   // Drawn as green strokes on a clear canvas, the texels along every leaflet's edge came back with
   // next to no alpha and any colour at all, and the smaller mip levels averaged those in with the
   // black of the gaps: the fronds went dark purple from a few metres off.
-  // The tunnel wall's paint as it has aged, 20 m of wall by its 6.6 m height, white where the
-  // paint is clean (the wall's vertex colours carry its bands of tone)
-  function tunnelWallTex() {
-    const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d'), r = U.rng(41), px = W / 20, py = H / 6.6, Y = h => H - (h + 0.2) * py;   // (canvas y of a height above the road)
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    // each panel a slightly different batch of paint
-    for (let k = 0; k < 8; k++) { g.fillStyle = 'rgba(70,60,45,' + (0.03 + r() * 0.09).toFixed(3) + ')'; g.fillRect(k * 2.5 * px, 0, 2.5 * px, H); }
-    // streaks down from the top and from the joint along the wall
-    for (let k = 0; k < 90; k++) {
-      const x = r() * W, top = r() < 0.5 ? Y(6.4) : Y(3.3), len = (0.4 + r() * 1.6) * py, gr = g.createLinearGradient(0, top, 0, top + len);
-      gr.addColorStop(0, 'rgba(48,40,30,' + (0.1 + r() * 0.16).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(48,40,30,0)');
-      g.fillStyle = gr; g.fillRect(x, top, 1 + r() * 3, len);
-    }
-    // soot low on the wall, behind the rail
-    { const gr = g.createLinearGradient(0, Y(0.9), 0, Y(-0.2)); gr.addColorStop(0, 'rgba(40,34,28,0)'); gr.addColorStop(1, 'rgba(40,34,28,0.3)'); g.fillStyle = gr; g.fillRect(0, Y(0.9), W, Y(-0.2) - Y(0.9)); }
-    // the joints: every 2.5 m, and one along the wall
-    g.fillStyle = 'rgba(30,26,22,0.62)';
-    for (let k = 0; k < 8; k++) g.fillRect(k * 2.5 * px - 1, 0, 2, H);
-    g.fillRect(0, Y(3.3) - 1, W, 2);
-    // the recess (an emergency niche, one in 20 m) and its sign
-    g.fillStyle = '#4a4036'; g.fillRect(13.2 * px, Y(2.5), 1.1 * px, Y(1.5) - Y(2.5));
-    g.fillStyle = '#2a241e'; g.fillRect(13.2 * px, Y(2.5), 1.1 * px, 0.28 * py); g.fillRect(13.2 * px, Y(2.5), 0.14 * px, Y(1.5) - Y(2.5));
-    g.fillStyle = '#2f7d4c'; g.fillRect(13.5 * px, Y(3.1), 0.5 * px, 0.36 * py);
-    g.fillStyle = '#e9ece6'; g.fillRect(13.62 * px, Y(3.03), 0.26 * px, 0.2 * py);
-    // a cable run under the lamps
-    g.fillStyle = 'rgba(34,30,26,0.7)'; g.fillRect(0, Y(5.62), W, 0.07 * py);
-    for (let k = 0; k < 16; k++) g.fillRect((k * 1.25 + 0.3) * px, Y(5.7), 0.06 * px, 0.2 * py);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-    return t;
-  }
   function palmTex() {
     const W = 256, H = 96, c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d'), r = U.rng(5);
@@ -2012,6 +1980,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // past a vast run-off, none)
       const side = n % 2 ? 1 : -1, bk = city ? 0 : tr.barr[side > 0 ? 1 : 0][i], sj = city ? 0 : (rnd() - 0.5) * 14;
       if (!city && bk > 90) continue;
+      if (F1.R3Tunnel.inside(tr, i, 3)) continue; // (none in the tunnel, which has its own)
       const off = side * (city ? tr.hwA[i] + 1.4 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
       const p = Tracks.pointAt(tr, i * tr.ds + sj, off), c = Tracks.pointAt(tr, i * tr.ds + sj, 0); // (aimed straight across the track, so the lamps face the cars coming and going)
       if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
@@ -2162,40 +2131,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.add(grp); grp.updateMatrixWorld(true);
     root.userData.flood = { lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
-  }
-  // The tunnel as a place: its footprint seen from above (r), full between its mouths and fading over the
-  // 10 m outside each, and the road's height along it (g), for js/r3-shaders.js (vTunK): everything inside
-  // takes the lamps' light, wherever the camera is, so from outside the mouth shows the orange inside and
-  // the camera passing in changes only its iris.
-  function tunMask(tr, T) {
-    const N = tr.N, md = i => ((i % N) + N) % N, ext = Math.ceil(10 / tr.ds), idx = [];
-    for (let i = T.i0 - ext - 2; i <= T.i1 + ext + 2; i++) idx.push(i);
-    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, h0 = 1e9, h1 = -1e9;
-    for (const i of idx) { const k = md(i); x0 = Math.min(x0, tr.x[k]); x1 = Math.max(x1, tr.x[k]); z0 = Math.min(z0, tr.y[k]); z1 = Math.max(z1, tr.y[k]); h0 = Math.min(h0, tr.z[k]); h1 = Math.max(h1, tr.z[k]); }
-    const mg = 22; x0 -= mg; z0 -= mg; x1 += mg; z1 += mg;
-    const sc = Math.min(2, 1800 / Math.max(x1 - x0, z1 - z0)), cw = Math.ceil((x1 - x0) * sc), ch = Math.ceil((z1 - z0) * sc), hr = Math.max(1, h1 - h0);
-    const mk = () => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch); return [c, g]; };
-    const [c1, g1] = mk(), [c2, g2] = mk(), [c3, g3] = mk();
-    const P = (k, sd, m) => { const d = sd * ((sd > 0 ? tr.barr[1][k] : tr.barr[0][k]) + 0.4 + m); return [(tr.x[k] + tr.nx[k] * d - x0) * sc, (tr.y[k] + tr.ny[k] * d - z0) * sc]; };
-    for (let n = 0; n < idx.length - 1; n++) {
-      const ia = idx[n], ib = idx[n + 1], ka = md(ia), kb = md(ib);
-      // (how far in: from 10 m outside a mouth to 30 m in, smoothly: the threshold zone of a real tunnel)
-      const mi = i => Math.min((i - T.i0) * tr.ds, (T.i1 - i) * tr.ds), sm = s => { s = Math.max(0, Math.min(1, s)); return s * s * (3 - 2 * s); };
-      const f = i => sm((mi(i) + 10) / 40), a = Math.max(0, Math.min(1, (f(ia) + f(ib)) / 2)), ar = Math.max(0, Math.min(1, (sm((mi(ia) + 2) / 22) + sm((mi(ib) + 2) / 22)) / 2));
-      if (a <= 0) continue;
-      // (each piece overlaps its neighbours by half its length: abutting pieces left anti-aliased seams that took a quarter of the value away)
-      const e = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], La = P(ka, -1, 0.9), Ra = P(ka, 1, 0.9), Lb = P(kb, -1, 0.9), Rb = P(kb, 1, 0.9);
-      const q = [e(La, Lb, -0.5), e(Ra, Rb, -0.5), e(Ra, Rb, 1.5), e(La, Lb, 1.5)];
-      for (const [g, col] of [[g3, 'rgb(' + Math.round(ar * 255) + ',' + Math.round(ar * 255) + ',' + Math.round(ar * 255) + ')'], [g1, 'rgb(' + Math.round(a * 255) + ',' + Math.round(a * 255) + ',' + Math.round(a * 255) + ')'], [g2, (v => 'rgb(' + v + ',' + v + ',' + v + ')')(Math.round(((tr.z[ka] + tr.z[kb]) / 2 - h0) / hr * 255))]]) {
-        g.fillStyle = col; g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (let j = 1; j < 4; j++) g.lineTo(q[j][0], q[j][1]); g.closePath(); g.fill();
-      }
-    }
-    const A = g1.getImageData(0, 0, cw, ch), B = g2.getImageData(0, 0, cw, ch).data, B3 = g3.getImageData(0, 0, cw, ch).data;
-    for (let i = 0; i < A.data.length; i += 4) { A.data[i + 1] = B[i]; A.data[i + 2] = B3[i]; A.data[i + 3] = 255; }
-    g1.putImageData(A, 0, 0);
-    const tex = new THREE.CanvasTexture(c1);
-    tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-    return { tex, box: new THREE.Vector4(x0, z0, 1 / (cw / sc), 1 / (ch / sc)), h0, hr };
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
   function todRestore(leaving) {
@@ -2513,10 +2448,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const glowK = oc => (scene.background && scene.background.isTexture && glowDir().y > 0 ? (1 - oc) * (1 - (state.todOn && state.tod0 && state.tod0.alpha || 0)) * SV('sunHalo', 3) : 0);
   function sunGlow(oc) {
     if (!glowMesh) {
-      const m = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(0, 0, 0) } }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      const m = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(0, 0, 0) } }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true,
-        vertexShader: SKY_VS,
-        fragmentShader: 'uniform vec3 c; varying vec3 vDir;\nvoid main(){ float a = acos(clamp(normalize(vDir).y, -1.0, 1.0)); gl_FragColor = vec4(c * max(exp(-3.0 * a) - 0.0432, 0.0), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+        vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\n' + SKY_VS.replace(/\}$/, '\n#include <logdepthbuf_vertex>\n}'), // (behind everything: being transparent it is drawn after the solid scene, and without the depth test it lay over the buildings and the tunnel's roof)
+        fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform vec3 c; varying vec3 vDir;\nvoid main(){\n#include <logdepthbuf_fragment>\n float a = acos(clamp(normalize(vDir).y, -1.0, 1.0)); gl_FragColor = vec4(c * max(exp(-3.0 * a) - 0.0432, 0.0), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
       glowMesh = new THREE.Mesh(new THREE.SphereGeometry(8900, 48, 16, 0, Math.PI * 2, 0, Math.PI / 3), m);
       glowMesh.renderOrder = -9.5; glowMesh.frustumCulled = false; scene.add(glowMesh);
     }
@@ -2987,8 +2922,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (cast ridges on a circuit's kerbs; a town's kerbs are flat painted aprons and dressed stone)
       S3.uKerbBlk.value = city ? 1.5 : kerbPal(tr).blk; S3.uKerbRidge.value = city || tr.def.style === 'street' || tr.def.style2 === 'city' ? 0 : 1; }
     state.envMats = null; state.tunK = 0; state.tunApplied = 0; state.tunLoc = null; state.carLampE = 0; state.carRoofE = 0;
-    { const T = tr.gen2 && tr.gen2.tunnel, S3 = F1.R3S.U;
-      if (T) { if (!built.tunMask) built.tunMask = tunMask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
+    { const T = F1.R3Tunnel.of(tr), S3 = F1.R3S.U; F1.R3Tunnel.use(T);
+      if (T) { if (!built.tunMask) built.tunMask = F1.R3Tunnel.mask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
+      else { S3.uTunMap.value = null; S3.uTunBox.value.set(0, 0, 0, 0); }
       F1.R3S.setTun(!!T); }
     state.tr = tr; state.root = built.root; rigScenery(built.root); state.gantry = built.gantry; state.water = built.water; state.tvCams = built.tvCams; state.grass = built.grass; state.wheel = built.wheel || null;
     circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
@@ -4295,7 +4231,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (let k = 0; k < N; k++) { let f = 1; for (let q = -span; q <= span; q += 2) if (Math.abs(tr.kap[mod(k + q, N)]) > 1 / 22) { f = 0; break; } fast[k] = f; }
           const pitch = Math.max(1, Math.round(3 / tr.ds)), fh = 4.1;
           // (none in the tunnel: the posts stand behind its walls and their cranked tops came through them)
-          const TU = W2.town && W2.town.tunnel, inTun = k => !!TU && mod(k - TU.i0 + 4, N) <= TU.i1 - TU.i0 + 8;
+          const inTun = k => F1.R3Tunnel.inside(tr, k, 4);
           for (const [i0, i1] of runs(N, k => !skip(k) && fast[k] && !unit[k] && !inTun(k))) {
             if (i1 - i0 < Math.round(15 / tr.ds)) continue;
             if (KB('debris_fence_30')) { kitRun('debris_fence_30', i0, i1, k => d(k) + sg * (kWall ? 0.15 : 0.45), { lift: wallTop, adMat: fenceMat(M, W2), adCast: false }); continue; }
@@ -6249,75 +6185,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       add((yield* geoOf(hull)), M.vcol, { cast: true }); add((yield* geoOf(cabin)), M.vcol, { cast: true }); add((yield* geoOf(mast)), M.white);
       add((yield* geoOf(glass)), M.dark);
     }
-    // the tunnel, after Monaco's: smooth painted concrete walls behind the barriers, pale on the
-    // lower metre and grey above, a dark slab ceiling, and a nearly unbroken strip of warm lamps
-    // along the top of each wall
+    // the tunnel under the seafront hotel (js/r3-tunnel.js)
     yield 'town tunnel';
-    if (town.tunnel) {
-      const { i0, i1 } = town.tunnel, N = tr.N, wl = new Acc(true), ceil = new Acc(), rail = new Batch(true), lamps = new Batch(false), lg = new THREE.BoxGeometry(0.2, 0.14, 1), pb = new THREE.BoxGeometry(1, 1, 1), railC = col('#8f949a'), postC = col('#6f7379');
-      const off = (k, sd) => sd * ((sd > 0 ? tr.barr[1][k] : tr.barr[0][k]) + 0.4), H = 6.4;
-      // the walls in five rows: a little soot at the foot, the pale painted band to 1.25 m ending in
-      // a hard line, grey paint above it, lit again at the top where the lamps hang
-      const WR = [[-0.2, 0.5], [1.25, 0.92], [1.3, 0.36], [H - 1.0, 0.33], [H, 0.62]], tg = new THREE.Color();
-      for (const sd of [-1, 1]) {
-        let prev = null, along = 0;
-        for (let i = i0 - 2; i <= i1 + 2; i++) {
-          const k = ((i % N) + N) % N, d = off(k, sd), x = tr.x[k] + tr.nx[k] * d, z = tr.y[k] + tr.ny[k] * d, y = tr.z[k];
-          along += tr.ds;
-          const st = 1, row = WR.map(([h, g]) => wl.v(x, y + h, z, -tr.nx[k] * sd, 0, -tr.ny[k] * sd, along / 20, (h + 0.2) / 6.6, tg.setScalar(g * (h < 3 ? st : 1))));
-          if (prev) for (let r = 0; r < row.length - 1; r++) { const a = row[r], c = row[r + 1], pa = prev[r], pc = prev[r + 1]; if (sd > 0) { wl.t(pa, pc, a); wl.t(pc, c, a); } else { wl.t(pa, a, pc); wl.t(pc, a, c); } }
-          prev = row;
-        }
-      }
-      // the roof: its underside faces the road, its top carries the promontory's garden
-      const rb = new Acc(true), rPrev = [null, null], RR = [[0.37, 0.55], [0.52, 1.12], [0.67, 0.6], [0.71, 0.6], [0.86, 1.12], [1.01, 0.62]];
-      let prev = null;
-      for (let i = i0 - 2; i <= i1 + 2; i++) {
-        const k = ((i % N) + N) % N, dl = off(k, -1), dr = off(k, 1), y = tr.z[k] + H;
-        const a = ceil.v(tr.x[k] + tr.nx[k] * dl, y, tr.y[k] + tr.ny[k] * dl, 0, -1, 0, 0, i / 3), c = ceil.v(tr.x[k] + tr.nx[k] * dr, y, tr.y[k] + tr.ny[k] * dr, 0, -1, 0, 1, i / 3);
-        const a2 = wl.v(tr.x[k] + tr.nx[k] * dl, y + 1.2, tr.y[k] + tr.ny[k] * dl, 0, 1, 0, 0, i / 3, tg.setScalar(0.8)), c2 = wl.v(tr.x[k] + tr.nx[k] * dr, y + 1.2, tr.y[k] + tr.ny[k] * dr, 0, 1, 0, 1, i / 3, tg);
-        if (prev) { ceil.t(prev[0], a, prev[1]); ceil.t(prev[1], a, c); wl.t(prev[2], prev[3], a2); wl.t(prev[3], c2, a2); }
-        prev = [a, c, a2, c2];
-        const ry = -Math.atan2(tr.ty[k], tr.tx[k]) + Math.PI / 2;
-        // armco along both walls, as in Monaco's tunnel: two rails on posts every 2 m
-        for (const [o, sd] of [[dl, -1], [dr, 1]]) {
-          const q = o - sd * 0.5, rx = tr.x[k] + tr.nx[k] * q, rz = tr.y[k] + tr.ny[k] * q;
-          // (plain galvanised grey, as one ribbon that follows the road's gradient, light on the two
-          // beams' crowns and dark between them: the corrugated armco map, squeezed on to boxes 0.3 m
-          // deep, broke up into blue stripes, and the boxes, each level, stepped down the slope)
-          const rw = RR.map(([h, g]) => rb.v(rx, tr.z[k] + h, rz, -tr.nx[k] * sd, 0, -tr.ny[k] * sd, 0, 0, tg.copy(railC).multiplyScalar(g))), pr = rPrev[sd > 0 ? 1 : 0];
-          if (pr) for (let r = 0; r < rw.length - 1; r++) { const a = rw[r], c = rw[r + 1], pa = pr[r], pc = pr[r + 1]; if (sd > 0) { rb.t(pa, pc, a); rb.t(pc, c, a); } else { rb.t(pa, a, pc); rb.t(pc, a, c); } }
-          rPrev[sd > 0 ? 1 : 0] = rw;
-          if (i % Math.max(1, Math.round(2 / tr.ds)) === 0) rail.add(pb, mat(tr.x[k] + tr.nx[k] * (q + sd * 0.12), tr.z[k] + 0.5, tr.y[k] + tr.ny[k] * (q + sd * 0.12), ry, 0.12, 1, 0.12), postC);
-        }
-        // the lamps: a strip along the top of each wall, 3.4 m lit in every 4 m
-        { const lk = Math.max(1, Math.round(4 / tr.ds)); if (i % lk === 0) for (const o of [dl + 0.16, dr - 0.16]) lamps.add(lg, mat(tr.x[k] + tr.nx[k] * o, y - 0.3, tr.y[k] + tr.ny[k] * o, ry, 1, 1, lk * tr.ds * 0.85)); }
-      }
-      // (kept out of the merged shadow casters: merged, its roof stopped casting and the sun lit the road under it)
-      // (The lamps' light is even: the screen-space occlusion, which the open iris multiplies by six,
-      // drew its sample pattern down the walls and across the ceiling as stripes. These surfaces tell
-      // the post stack that most of their light is direct, so it takes little of it away. up: the
-      // GLSL for where the surface keeps the scene's own value, the roof's sunlit top.)
-      const tunFlat = (sh, up) => { if (sh.fragmentShader.includes('r3SunA')) sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a = mix(gl_FragColor.a, mix(0.8, gl_FragColor.a, ' + up + '), r3SunA);'); };
-      // (smooth paint, with none of the concrete photo's maps: its shutter marks, tie holes and grain read as plywood under the lamps)
-      // (and no sun on anything but the roof's top: with the iris open the few shadow-map texels of
-      // sun that leak on to a wall in the roof's shade stood out as pale blocks)
-      // (not blank from end to end: cast panels 2.5 m long with a joint between them and one along
-      // the wall at half height, a dark recess with its sign every 10 m, and the streaks that run
-      // down from the joints. One small drawn texture over the paint; it also dresses the wall's
-      // last metres outside the mouth, which stood as a flat grey slab beside the car.)
-      // (its colour is over 1: the lamps hang on the walls, whose paint takes far more of their
-      // light than the share that reaches the road and lights everything else in here)
-      if (!M.tunnelWall) { M.tunnelWall = std({ color: '#d3c3a6', map: tunnelWallTex(), roughness: 0.72, metalness: 0, vertexColors: true, side: THREE.DoubleSide }); M.tunnelWall.color.setRGB(1.3, 1.16, 0.92); M.tunnelWall.userData.noSky = true; M.tunnelWall.userData.patchKey = 'tunWall'; M.tunnelWall.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float tnUp = step(0.5, inverseTransformDirection(normal, viewMatrix).y); reflectedLight.directDiffuse *= tnUp; reflectedLight.directSpecular *= tnUp;'); tunFlat(sh, 'tnUp'); }; }
-      // (the slab is the darkest thing in the pictures of the tunnel: it stood lit beige)
-      if (!M.tunnelCeil) { M.tunnelCeil = std({ color: '#3d3a35', emissive: '#080503', roughness: 0.95, metalness: 0, side: THREE.DoubleSide }); M.tunnelCeil.userData.noSky = true; M.tunnelCeil.userData.patchKey = 'tunCeil'; M.tunnelCeil.userData.patchExtra = sh => tunFlat(sh, '0.0'); } // (the lamps' spill: in the slab's own shadow nothing else reaches it)
-      const tm = add((yield* geoOf(wl)), M.tunnelWall, { cast: true }); if (tm) { tm.userData.noProxy = true; tm.userData.tunWalls = true; }
-      const tc = add((yield* geoOf(ceil)), M.tunnelCeil, { cast: true }); if (tc) tc.userData.noProxy = true;
-      if (rb.k) rail.add((yield* geoOf(rb)), null);
-      add((yield* geoOf(rail)), M.vcol2 || (M.vcol2 = std({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), { cast: false });
-      if (!M.tunnelLamp) M.tunnelLamp = new THREE.MeshStandardMaterial({ color: '#ffc890', emissive: '#ff9238', emissiveIntensity: 1.9, roughness: 0.5 });
-      { const tlm = add((yield* geoOf(lamps)), M.tunnelLamp, { cast: false, receive: false }); if (tlm) tlm.userData.tunLamps = true; }
-    }
+    if (F1.R3Tunnel.of(tr)) yield* F1.R3Tunnel.buildG({ tr, T: F1.R3Tunnel.of(tr), add, M, Acc, Batch, geoOf, mat, lite: !!GFX.lite });
     // Flags along the seafront, as round Monaco's harbour on a race weekend: a white pole every
     // 18 m on the water side of the lap, its flag stiff in the sea breeze; and cafe terraces on
     // the town side's pavements, parasols over little tables. Merged; drawn to 420 and 220 m.
@@ -6327,7 +6197,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const para = new THREE.ConeGeometry(1, 1, 8, 1, true); para.translate(0, 0.5, 0);
       const fr = U.rng(911), N = tr.N, flagCols = [['#c8102e', '#ffffff'], ['#0b3d91', '#ffffff'], ['#ffffff', '#c8102e'], ['#1a7f3c', '#ffffff'], ['#f2c230', '#c8102e'], ['#14161a', '#f2c230']];
       const paraCols = ['#f3efe6', '#e8e2d4', '#2f5d3a', '#7a2a2a', '#20324f', '#c9b48a'];
-      const tun = k => town.tunnel && k >= town.tunnel.i0 - 4 && k <= town.tunnel.i1 + 4;
+      const tun = k => F1.R3Tunnel.inside(tr, k, 4);
       for (let i = 0; i < N; i += Math.max(1, Math.round(18 / tr.ds))) {
         if (tun(i) || !isNaN(tr.pit.off[i])) continue;
         for (const sd of [-1, 1]) {
@@ -6360,7 +6230,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'town 4404';
     {
       const pole = new Batch(false), head = new Batch(false), cg = new THREE.CylinderGeometry(0.07, 0.11, 1, 6), bx = new THREE.BoxGeometry(1, 1, 1), N = tr.N;
-      const tun = k => town.tunnel && k >= town.tunnel.i0 - 4 && k <= town.tunnel.i1 + 4;
+      const tun = k => F1.R3Tunnel.inside(tr, k, 4);
       for (let i = 0, n = 0; i < N; i += Math.max(1, Math.round(28 / tr.ds)), n++) {
         yield 'town 4424';
         const sd = n % 2 ? 1 : -1, k = i;
@@ -6382,7 +6252,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'town 4424';
     {
       const wl = new Acc(), cap = new Acc(), hedge = new Batch(true), doors = new Batch(true), hb = new THREE.BoxGeometry(1, 1, 1), N = tr.N, step = Math.max(1, Math.round(2 / tr.ds));
-      const tun = k => town.tunnel && k >= town.tunnel.i0 - 4 && k <= town.tunnel.i1 + 4;
+      const tun = k => F1.R3Tunnel.inside(tr, k, 4);
       // (a line this far out folds back on itself on the inside of a tight bend: no wall there)
       const foldsAt = (k, sd, o) => { for (let q = -3; q <= 3; q++) if (tr.kap[((k + q) % N + N) % N] * sd * o > 0.6) return true; return false; };
       let nextDoor = 0;
@@ -8682,7 +8552,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const at = (i, sd, back) => { const o = sd * ((sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + (typeof back === 'function' ? back(i, sd) : back)); return [tr.x[i] + tr.nx[i] * o, tr.y[i] + tr.ny[i] * o]; };
     const fits = (i, sd, back, room) => {
       const [x, z] = at(i, sd, back);
-      if (W2 && W2.town && (W2.town.site.inland(x, z) < 6 || (W2.town.tunnel && i >= W2.town.tunnel.i0 - 8 && i <= W2.town.tunnel.i1 + 8))) return null;
+      if (W2 && W2.town && (W2.town.site.inland(x, z) < 6 || F1.R3Tunnel.inside(tr, i, 8))) return null;
       if (!isNaN(tr.pit.off[i]) && sd === (tr.pit.side > 0 ? 1 : -1)) return null;
       // (nowhere nearer any part of the lap than its kerbs and the room; not on the inside of a tight bend, where the
       // wall closes in; not inside another part of the lap's barrier, as in a hairpin's infield)
@@ -12488,7 +12358,7 @@ void main() {
         // (the lamps' reflection is the lamps' light times the roof over the car: it peaks inside the tunnel, not where the sky is still half there, and 20 per cent lower than it was)
         const rl = (state.carLampE || 0) * (state.carRoofE || 0);
         m.visible = rl > 0.002;
-        m.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunL != null ? G.__tunL : 52.5) * rl * tunRefl().car);
+        m.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunL != null ? G.__tunL : 21) * rl * tunRefl().car * tunDim());
       }
     }
     // the tunnel's walls, lit orange by those lamps, as the broad glow the paint and the rubber mirror (with the walls
@@ -12504,7 +12374,7 @@ void main() {
         if (m.parent !== PX.scene) PX.scene.add(m);
         const rl = (state.carLampE || 0) * (state.carRoofE || 0);
         m.visible = rl > 0.002;
-        m.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunW != null ? G.__tunW : 0.525) * rl * tunRefl().car);
+        m.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunW != null ? G.__tunW : 0.21) * rl * tunRefl().car * tunDim());
       }
     }
     // night: the tower lamps as the bright shapes they are (the heads, from the circuit's own instances), and
@@ -12541,7 +12411,7 @@ void main() {
     // fog and the sun's shadow maps
     const u = PX.mat.uniforms, SH = F1.R3Shadow && F1.R3Shadow.S, tk = state.tunApplied || 0;
     u.uEnv.value = envRT.texture; u.uEnvK.value = RIG.fill * (state.envA || 1) * (1 - 0.96 * tk);
-    { const tl = 1.75 / (1 + tunOpen()); u.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (state.envA || 1)).lerp(_tlC.copy(TUN_LAMP).multiplyScalar(tl), tk); u.uGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * (state.envA || 1)).lerp(_tlG.copy(TUN_FLOOR).multiplyScalar(tl), tk); }
+    { const tl = 1.75 / (1 + tunOpen()) * tunDim(); u.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (state.envA || 1)).lerp(_tlC.copy(TUN_LAMP).multiplyScalar(tl), tk); u.uGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * (state.envA || 1)).lerp(_tlG.copy(TUN_FLOOR).multiplyScalar(tl), tk); }
     if (scene.fog) { u.uFogCol.value.copy(scene.fog.color); u.uFogD.value = scene.fog.density || 0; }
     let on = 0;
     if (SH && renderer.shadowMap.enabled) for (let k = 0; k < 3; k++) {
@@ -12557,7 +12427,7 @@ void main() {
       PX.mat.uniforms.uSunCol.value.copy(F1.R3S.U.uSunOnly.value).multiplyScalar(1 - 0.97 * re);
       if (!PX.ceil) { PX.ceil = new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050403, fog: false, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false })); PX.ceil.userData.keep = true; PX.ceil.frustumCulled = false; PX.ceil.renderOrder = -1; }
       if (PX.ceil.parent !== PX.scene) PX.scene.add(PX.ceil);
-      PX.ceil.visible = re > 0.01; PX.ceil.material.opacity = re; PX.ceil.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunC != null ? G.__tunC : 0.021) * tunRefl().car);
+      PX.ceil.visible = re > 0.01; PX.ceil.material.opacity = re; PX.ceil.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunC != null ? G.__tunC : 0.013) * tunRefl().car * tunDim());
       const fm = focus && live.get(focus); if (fm) PX.ceil.position.set(fm.position.x, fm.position.y + 5.6, fm.position.z);
     }
     // the cube, at the followed car, a metre up
@@ -12603,7 +12473,10 @@ void main() {
   // How far the iris opens (the exposure is 1 + this, deep inside), and the lamps' level to go with
   // it. Without live reflections the cars still mirror the open sky in there, so it opens less.
   // (deeper amber, against the pictures: the walls stood pale pinkish beige)
-  const _tlC = new THREE.Color(), _tlG = new THREE.Color(), TUN_LAMP = new THREE.Color('#ff9638'), TUN_FLOOR = new THREE.Color('#5a3818'), tunOpen = () => ((GFX.liveRefl | 0) ? 6 : 2.2);
+  const _tlC = new THREE.Color(), _tlG = new THREE.Color(), TUN_LAMP = F1.R3Tunnel.LAMP, TUN_FLOOR = new THREE.Color('#4a443c'), tunOpen = () => ((GFX.liveRefl | 0) ? 6 : 2.2);
+  // By day the camera opens up inside the tunnel, tunOpen() times. At night it is open wider than that already, so the
+  // tunnel's lamps are turned down instead, to the level of the lit road outside, as a real tunnel's are: their share.
+  const tunDim = () => Math.min(1, (1 + tunOpen()) / Math.max(1, state.todExp || 1));
   // per-circuit trims: the picture's saturation (post grade) and the grass's own (lawnTune), where
   // measured frames ran hot; ids not listed keep 1
   // (the numbers are in the F7 panel, js/r3-tyretune.js, "Track saturation", read live)
@@ -12698,7 +12571,7 @@ void main() {
   // (lawns at 0.85 of their photo's colour by default: the lime of a sunlit lawn read as a video game)
   const grassSatOf = tr => Math.max(0, SV('satGAll', 0.85) * (1 + ((tr ? SV('satG_' + tr.id, SV('satG_gen', 1) * lookTrim(tr, 'satG_')) : 1) - 1) * SV('satGAuto', 1)));
   function tunnelLight(dt) {
-    const tr = state.tr, T = tr && tr.gen2 && tr.gen2.tunnel;
+    const tr = state.tr, T = F1.R3Tunnel.of(tr);
     let want = 0;
     if (T) {
       const cp = camera.position, loc = state.tunLoc || (state.tunLoc = { i: -1 });
@@ -12707,7 +12580,7 @@ void main() {
       if (Math.abs(loc.d) > 25) Tracks.locate(tr, cp.x, cp.z, null, loc);
       const N = tr.N, i = loc.i, rel = ((i - T.i0) % N + N) % N, len = T.i1 - T.i0, k = i;
       const wall = loc.d >= 0 ? tr.barr[1][k] : tr.barr[0][k];
-      if (Math.abs(loc.d) < wall + 0.3 && cp.y < tr.z[k] + 6.2) {
+      if (Math.abs(loc.d) < wall + 0.3 && cp.y < tr.z[k] + F1.R3Tunnel.CEIL) {
         const ramp = 25 / tr.ds, before = rel > N / 2 ? N - rel : null;
         if (before != null) want = Math.max(0, 1 - before / ramp) * 0.35;                 // approaching the mouth
         else if (rel <= len) want = Math.min(1, 0.35 + 0.65 * Math.min(rel, len - rel) / Math.max(1, 30 / tr.ds));
@@ -12717,12 +12590,13 @@ void main() {
     // (the eye, or the camera's iris, takes a moment)
     state.tunK = (state.tunK || 0) + (want - (state.tunK || 0)) * Math.min(1, dt * 3);
     const k = state.tunK < 0.003 ? 0 : state.tunK;
-    { let lk = 0, rk = 0; if (T && focusCar && focusCar.loc && focusCar.loc.i != null) { const i = focusCar.loc.i, mi = Math.min((i - T.i0) * tr.ds, (T.i1 - i) * tr.ds); lk = U.smooth((mi + 10) / 40); rk = U.smooth((mi + 2) / 22); }
+    { let lk = 0, rk = 0; if (T && focusCar && focusCar.loc && focusCar.loc.i != null) { const i = T.i0 - tr.N / 2 + ((focusCar.loc.i - T.i0 + tr.N * 1.5) % tr.N), mi = Math.min((i - T.i0) * tr.ds, (T.i1 - i) * tr.ds); lk = U.smooth((mi + 10) / 40); rk = U.smooth((mi + 2) / 22); }
       state.carLampK = lk; state.carRoofK = rk; // (what the lighting is where the car is, right now)
       const ea = G.__easeOff ? 1 : Math.min(1, dt * 40); // (a hair of smoothing, 25 ms: at 80 m/s each 0.1 s of easing was 8 m of lag behind the lighting, which is itself in the place)
       state.carLampE = (state.carLampE || 0) + (lk - (state.carLampE || 0)) * ea; state.carRoofE = (state.carRoofE || 0) + (rk - (state.carRoofE || 0)) * ea;
       if (state.carLampE < 0.002) state.carLampE = 0; if (state.carRoofE < 0.002) state.carRoofE = 0; }
-    F1.R3S.U.uTunIrr.value.copy(TUN_LAMP).multiplyScalar(1.75 * 1.35 / (1 + tunOpen()) * 0.95 * SV('ambT', 1) * (G.__tunI || 1)); // (sodium orange, a little stronger than the open iris alone would have it: from outside the mouth shows it)
+    F1.R3S.U.uTunIrr.value.copy(TUN_LAMP).multiplyScalar(1.75 * 1.35 / (1 + tunOpen()) * 0.95 * SV('ambT', 1) * (G.__tunI || 1) * tunDim()); // (a little stronger than the open iris alone would have it: from outside the mouth shows it)
+    if (MATS.tunnelLamp) { MATS.tunnelLamp.emissive.copy(TUN_LAMP); MATS.tunnelLamp.emissiveIntensity = 1.5 * Math.min(1, 5 * tunDim()); if (T && MATS['tunExit_' + T.style]) MATS['tunExit_' + T.style].emissiveIntensity = 0.16 * tunDim(); }
     if (k !== state.tunApplied) {
       state.tunApplied = k;
       // (every material of this circuit, with its own level as it stands in the open: a tag left on
@@ -12931,16 +12805,16 @@ void main() {
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
     if (F1.R3EzTree) F1.R3EzTree.ringUpdate(state.root, camera, clock, state.root ? state.root.userData.ezDens || 1 : 1);
-    const tunK = tunnelLight(dt);
+    const tunK = tunnelLight(dt), tunE = tunDim() < 1 ? 0 : tunK; // (tunE: how far the camera has opened for the tunnel)
     if (F1.R3S && F1.R3S.U.uGSatTrk) F1.R3S.U.uGSatTrk.value = grassSatOf(state.tr);
-    const exposure = state.lastExp = (state.exposure || 1) * Math.pow(2, GFX.ev || 0) * (state.wxExp || 1) * Math.pow(state.todExp || 1, 1 - tunK) * (camMode === 'cockpit' ? 1 + 0.23 * (state.nightK || 0) : 1) * (1 + tunOpen() * tunK);
+    const exposure = state.lastExp = (state.exposure || 1) * Math.pow(2, GFX.ev || 0) * (state.wxExp || 1) * Math.pow(state.todExp || 1, 1 - tunE) * (camMode === 'cockpit' ? 1 + 0.23 * (state.nightK || 0) : 1) * (1 + tunOpen() * tunE);
     // What is not lit by the scene follows the light table too, in every light. Lamps, screens and lit signs (and the light
     // the tree photos let through) are shown at one brightness whatever the camera is set to: uSelfK, uDispK. Smoke and
     // spray are drawn in their own colour, so they take the light that is on the ground: rain spray drawn at a fixed level
     // glowed white like a sun low over the road once the rain was as dark as rain is.
     {
-      const x = Math.pow(Math.max(1, state.todExp || 1), 1 - tunK), S3 = F1.R3S.U;
-      const Eg = U.lerp(state.lightE || 1, 0.34, tunK); // (the light where the camera is: in a tunnel the lamps')
+      const x = Math.pow(Math.max(1, state.todExp || 1), 1 - tunE), S3 = F1.R3S.U;
+      const Eg = U.lerp(state.lightE || 1, 0.34 * tunDim(), tunK); // (the light where the camera is: in a tunnel the lamps')
       S3.uLitK.value = Eg / (CAM.lux / LUX); state.litE = Eg; if (state.wx) state.wx.light = Eg;
       S3.uSelfK.value = 1 / x; S3.uDispK.value = 1 / Math.pow(x, 0.85);
       if (fx.assist) fx.assist.material.color.setScalar(S3.uDispK.value);
@@ -12959,7 +12833,7 @@ void main() {
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
       // is, a plume at 17:30 was a dark smudge on the sky)
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34, tunK) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34 * tunDim(), Math.max(tunK, state.carRoofE || 0)) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
     }
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
     // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in
@@ -12998,7 +12872,7 @@ void main() {
       if (!G.__grade) _grade[1] = satOf(state.tr) * 1.05;
       V0.grade = G.__grade || _grade; // (G.__grade: a debug override, for tuning sweeps in one load) // (a softer S-curve and black point: F1 25's picture is gentle, shadows open)
       V0.wheels = GFX.wheelBlur === false ? null : wheelsOf(o.cars || [], !(o.dt > 0));
-      V0.lensRain = LENS_RAIN.has(mode) ? (state.rainS || 0) : 0;
+      V0.lensRain = LENS_RAIN.has(mode) ? (state.rainS || 0) * (1 - (state.carRoofE || 0)) : 0;
       V0.speed = o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0);
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
       F1.R3Post.render(scene, camera, V0);

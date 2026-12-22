@@ -308,7 +308,8 @@
   // there (the rest stays within 0..1), so a car's edge is exact, antialiased, in any camera and paused or
   // not. (It was the cars' velocity hulls, coarse, at half size and only there with motion blur on.)
   // Nothing here is random and nothing changes from frame to frame: TAA is off by default.
-  const WET_PARS = 'uniform vec2 uAx; uniform float uSig; uniform vec3 uUp;\n' +
+  // (r3Dry: the tunnel's roof keeps the rain off the road under it, as the road's own shader has it: js/r3-tunnel.js mask, b)
+  const WET_PARS = 'uniform sampler2D uTunMap; uniform vec4 uTunBox;\nfloat r3Dry(vec2 p){ return 1.0 - 0.85 * clamp((texture2D(uTunMap, (p - uTunBox.xy) * uTunBox.zw).b - 0.1) / 0.8, 0.0, 1.0); }\nuniform vec2 uAx; uniform float uSig; uniform vec3 uUp;\n' +
     // (alpha of the film's buffers: 0 no road; else how far the lobe opens, 0..1, and the road's own slope along the ray)
     'float wPack(float sl, float sz){ return floor(clamp(sl + 0.155, 0.0, 0.31) * 100.0) + 1.0 + 0.96 * clamp(sz, 0.0, 1.0) + 0.02; }\n' +
     // how much water of roughness r sends back at an angle, as the materials have it (three's DFGApprox): a rough film
@@ -353,7 +354,7 @@
     // (the road shader's own max(dips, camber edge), js/render3d.js wetMask), the deepest hollows filling first
     // (its depth varies as the road's does, by the same field: tTrk holds how far across the road and from the line a place is)
     '  vec2 tk = texture2D(tTrk, (wp.xz - uMaskB.xy) / uMaskB.zw).rg; float wfd = abs(tk.x) < 40.0 ? wxField(wp.xz, tk.x, tk.y) : 1.0;',
-    '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)) * wfd, ww = 1.0 - exp(-wmm / 0.4);',
+    '  float wmm = uWaterQ.x * (1.0 - wm.g * (1.0 - uWaterQ.y)) * wfd * r3Dry(wp.xz), ww = 1.0 - exp(-wmm / 0.4);',
     '  float wlv = clamp((wmm - 0.35) / 2.05, 0.0, 1.0), wsh = max(1.05 - 0.45 * wlv, 1.25 - 5.45 * wlv);',
     '  if (uPud > 0.5 && wm.b < wsh - 0.155) return;', // (nowhere near a hollow, whatever the noise below adds)
     '  float nB = wxN(wp.xz * 0.11) - 0.5, nF = wxN(wp.xz * 0.43) - 0.5;',
@@ -420,7 +421,7 @@
     '  d *= cov * sky * uK;',
     '  if (!(d.r + d.g + d.b < 1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
-    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
+    '}'].join('\n'), Object.assign(depthU(), { uTunMap: F1.R3S.U.uTunMap, uTunBox: F1.R3S.U.uTunBox, tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uLampL: { value: 0 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
     tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
@@ -474,13 +475,13 @@
     // pixel spans the ribbons, their mean.
     '    float pw = viewW(vUv); vec3 wp = (uInvView * vec4(viewPos(vUv), 1.0)).xyz; vec2 mu = (wp.xz - uMaskB.xy) / uMaskB.zw, tk = texture2D(tTrk, mu).rg;',
     '    float fd = abs(tk.x) < 40.0 && pw < 260.0 ? mix(wxField(wp.xz, tk.x, tk.y), 1.0, smoothstep(90.0, 260.0, pw)) : 1.0;',
-    '    float dp = smoothstep(0.15, 2.0, uWaterQ.x * (1.0 - texture2D(tMask, mu).g * (1.0 - uWaterQ.y)) * fd);',
+    '    float dp = smoothstep(0.15, 2.0, uWaterQ.x * (1.0 - texture2D(tMask, mu).g * (1.0 - uWaterQ.y)) * fd * r3Dry(wp.xz));',
     '    vec3 d = f.rgb * (1.0 - q.a) * wFr(mix(0.58, 0.24, dp), nv) * mix(0.6, 1.1, dp) + q.rgb * wFr(0.12, nv);',
     '    if (uDbg == 1) c.rgb = d; else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb += d * tag;',
     '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
     '  gl_FragColor = c;',
     '}'].join('\n'),
-    Object.assign(depthU(), { tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() }, uWaterQ: { value: new THREE.Vector3() }, tScene: { value: null }, tFilm: { value: null }, tPud: { value: null }, uDbg: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+    Object.assign(depthU(), { uTunMap: F1.R3S.U.uTunMap, uTunBox: F1.R3S.U.uTunBox, tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() }, uWaterQ: { value: new THREE.Vector3() }, tScene: { value: null }, tFilm: { value: null }, tPud: { value: null }, uDbg: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // the passes in order; returns the picture with the reflections in it, or null when they could not be drawn
   const _wUp = new THREE.Vector3(), _wAx = new THREE.Vector2();
   const wetReady = scene => { const e = scene.environment; return WET.k > 0.03 && WET.mask && e && e.image && e.image.height && !wetTraceMat.userData.broken && !wetBlurMat.userData.broken && !wetMixMat.userData.broken; };
