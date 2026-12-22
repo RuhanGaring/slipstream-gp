@@ -2890,6 +2890,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the stones spilt over the trap's edges, spillTex, darkened with it)
     { const g2 = gen && GT2[tr.def.look] ? col(GT2[tr.def.look]) : null, g1 = col(GT[tr.def.look] || '#d8cdc2'); M.gravel.userData.spillK = g2 ? g2.setRGB(g2.r / g1.r, g2.g / g1.g, g2.b / g1.b) : null; }
     if (M.spill) { M.spill.color.setRGB(1, 1, 1); if (M.gravel.userData.spillK) M.spill.color.copy(M.gravel.userData.spillK); }
+    // (and the stones a car throws, the dust on it: the mean of spillTex's stones, the same tint)
+    { const t = new THREE.Color().setRGB(0.597, 0.503, 0.402); if (M.gravel.userData.spillK) t.multiply(M.gravel.userData.spillK); F1.R3Dirt.look(tr, t); }
   }
   function* setTrackG(tr, W2) {
     materials();
@@ -11254,6 +11256,7 @@ void main() {
         if (body.userData.cockpit) body.userData.cockpit.buzzK = c === buzzCar ? 2.2 : 1; // (seen from the T-cam pod's distance the buzz needs more swing to read)
         RC.updateCockpit(body, G.__ckSteer != null ? G.__ckSteer : c.ctl && c.ctl.wheelDeg != null ? c.ctl.wheelDeg * 0.36 / 180 : c.steer, hide || c === buzzCar ? c : null); // debug: G.__ckSteer pins the wheel; a real wheel turns it by its own angle
         RC.updateHead(body, c, dt);
+        if (body.visible) F1.R3Dirt.ride(c, body, bu.lodGroups[1] || bu.lodGroups[0], carsHeld ? 0 : dt); // (stones lying on it)
       }
     }
     // (the cars of the race being loaded, compiled and warmed by precompile, wait out of sight until it starts:
@@ -11275,7 +11278,7 @@ void main() {
     ghostModel.position.set(g.x, state.tr ? Tracks.groundAt(state.tr, g.x, g.y) : 0, g.y); ghostModel.rotation.y = -g.h;
   }
 
-  // ---------- effects: smoke, dust, sparks, skid marks, debris ----------
+  // ---------- effects: smoke, dust, sparks (marks and stones: js/r3-dirt.js) ----------
   const fx = {};
   const PT_VS = [
     'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale; varying float vW; varying vec3 vRay;',
@@ -11323,17 +11326,7 @@ void main() {
   function initFx() {
     fx.smoke = pointsLayer(1500, false); fx.sparks = pointsLayer(600, true);
     scene.add(fx.smoke, fx.sparks);
-    const n = 9000;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 16), 4).setUsage(THREE.DynamicDrawUsage));
-    const ix = new Uint32Array(n * 6);
-    for (let k = 0; k < n; k++) { const b = k * 4; ix.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6); }
-    g.setIndex(new THREE.BufferAttribute(ix, 1));
-    fx.skid = new THREE.Mesh(g, F1.R3S.unlit(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })));
-    fx.skid.frustumCulled = false; fx.skid.renderOrder = 2;
-    scene.add(fx.skid);
-    fx.skidHead = 0; fx.skidN = 0;
+    F1.R3Dirt.build(scene); // (tyre marks, thrown stones and grass)
     // assist ribbon + markers
     const an = 140;
     const ag = new THREE.BufferGeometry();
@@ -11354,11 +11347,7 @@ void main() {
       scene.add(m); fx.marks.push(m);
     }
   }
-  function clearFx() {
-    const c = fx.skid.geometry.attributes.color;
-    c.array.fill(0); c.needsUpdate = true;
-    fx.skidHead = 0; fx.skidN = 0;
-  }
+  function clearFx() { F1.R3Dirt.clear(); }
 
   let SPRAY_K = 1; const SMOKE_K = 0.76; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
   // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
@@ -11368,8 +11357,8 @@ void main() {
   const FLOOD_SIDE = 0.3;
   const airSunF = () => U.clamp((state.airSun || 0) / Math.max(1e-6, state.airE || state.lightE || 1), 0, 1);
   const airLight = () => { const E = state.airE || state.lightE || 1, F = Math.min(E, state.floodE || 0); return E - F * (1 - FLOOD_SIDE); };
-  const SKIDC = [[14, 14, 16, 0.55], [60, 72, 30, 0.5], [150, 128, 88, 0.6]].map(([r, g, b, a]) => { const c = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [c.r, c.g, c.b, a]; });
   const _dbSize = new THREE.Vector2(); // (scratch: the drawing buffer's size with the post stack off, read each frame)
+  const _dirtO = { sun: null, sunF: 0, enc: 1, wet: 0, px: 0.001 };
   function updateFx(F, dt) {
     if (!F) return;
     if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 2.2), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
@@ -11381,13 +11370,14 @@ void main() {
       const f = Math.min(1, p.t / p.life); // (a particle can outlive its life by a step before it is removed)
       if (p.kind === 0 && ns < 1500) {
         const r = U.lerp(p.r0, p.r1, Math.sqrt(f));
-        sm.position.setXYZ(ns, p.x, (p.z || 0) + 0.25 + r * 0.45 + f * (p.up || 1.4), p.y);
-        // grass and gravel dust is fine, low and brownish; tyre smoke is denser and grey. Spray (p.up
+        // grass and gravel dust is fine and pale, the ground's own tone; tyre smoke is denser and grey. Spray (p.up
         // set, js/game.js spray) is water lit by the overcast sky: in photos of wet races it stands out
         // pale against the wet road; drawn at the smoke's grey it was as dark as the road and unseen
-        const dirt = p.col === '120,140,70' || p.col === '214,196,150', wet = p.up != null;
+        const dirt = !!p.dirt, wet = p.up != null;
+        // (dust off gravel or dry turf, js/game.js carEffects, hangs low behind the wheels)
+        sm.position.setXYZ(ns, p.x, (p.z || 0) + (dirt ? 0.1 + r * 0.38 + f * 0.2 : 0.25 + r * 0.45 + f * (p.up || 1.4)), p.y);
         sm.size.setX(ns, r * (dirt ? 1.2 : 1.5));
-        const rgb = dirt ? DIRT_RGB : (p.rgb || (p.rgb = p.col.split(',').map(Number))), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
+        const rgb = p.rgb || (p.rgb = p.col.split(',').map(Number)), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
         sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 : wet ? 0.8 : 0.55));
         ns++;
       } else if (p.kind === 1 && nk < 600) {
@@ -11403,42 +11393,16 @@ void main() {
     const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(_dbSize).y) * camera.projectionMatrix.elements[5] / 2;
     fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
 
-    // skid marks: append what the game added since last frame
-    if (F.skidN < fx.skidN) clearFx();
-    const pos = fx.skid.geometry.attributes.position, cl = fx.skid.geometry.attributes.color;
-    let k = fx.skidHead, wrote = 0;
-    const S = F.skid, k0 = k;
-    while (k !== F.skidHead && wrote < 9000) {
-      const o = k * 5;
-      const x1 = S[o], z1 = S[o + 1], x2 = S[o + 2], z2 = S[o + 3], kind = S[o + 4];
-      let dx = x2 - x1, dz = z2 - z1;
-      const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-      // (each end on its own ground: one height for both ends, the start's, left a mark on a slope
-      // floating; and none longer than 4 m, whatever the game sent)
-      const w = l > 4 ? 0 : 0.17, nx = -dz * w, nz = dx * w, gy = state.tr ? Tracks.groundAt : null;
-      const y1 = 0.018 + (gy ? gy(state.tr, x1, z1) : 0), y2 = 0.018 + (gy ? gy(state.tr, x2, z2) : 0);
-      pos.setXYZ(k * 4, x1 + nx, y1, z1 + nz); pos.setXYZ(k * 4 + 1, x1 - nx, y1, z1 - nz);
-      pos.setXYZ(k * 4 + 2, x2 - nx, y2, z2 - nz); pos.setXYZ(k * 4 + 3, x2 + nx, y2, z2 + nz);
-      const c = SKIDC[kind] || SKIDC[0];
-      for (let q = 0; q < 4; q++) cl.setXYZW(k * 4 + q, c[0], c[1], c[2], c[3]);
-      k = (k + 1) % (F.cap || 9000); wrote++;
-    }
-    if (wrote) {
-      // only the marks written this frame go to the GPU (the whole ring was some 1 MB a frame while a car
-      // slid): one range from the first to the last slot, or the whole ring when the writes wrapped round
-      const whole = k < k0 || wrote >= (F.cap || 9000);
-      pos.updateRange.offset = whole ? 0 : k0 * 12; pos.updateRange.count = whole ? -1 : wrote * 12;
-      cl.updateRange.offset = whole ? 0 : k0 * 16; cl.updateRange.count = whole ? -1 : wrote * 16;
-      pos.needsUpdate = true; cl.needsUpdate = true;
-    }
-    fx.skidHead = F.skidHead; fx.skidN = F.skidN;
+    // (the tyre marks, the stones and the dust on the cars; with no post stack the picture is in display values)
+    _dirtO.sun = F1.R3S.U.uSunDir.value; _dirtO.sunF = airSunF(); _dirtO.enc = F1.R3Post.Q.on ? 1 : 0.4545; _dirtO.wet = F1.R3S.U.uWet.value;
+    _dirtO.px = 1 / Math.max(1, scale);
+    F1.R3Dirt.update(camera.position, _dirtO);
 
     // (the flat dark box pieces once drawn for the sim's crash debris were removed, owner 2026-12-03: a
     // crash shows only the car's own broken parts; the game's own list of them is the 2D view's alone)
     void dt;
   }
 
-  const DIRT_RGB = [158, 146, 118];
 
   // racing line ribbon and reference markers ahead of the player
   const ACOL = {
