@@ -108,7 +108,7 @@
 
   // #skinbg: the room, the panel (its own canvas, moved), the scale in two inks (the dark one as far as it has counted),
   // and a photograph of the car for when there is no live one
-  const B = { host: null, room: null, box: null, x: null, kind: null, name: '', timer: 0, w: 0, h: 0, img: null, team: -1 };
+  const B = { host: null, room: null, box: null, x: null, kind: null, name: '', timer: 0, w: 0, h: 0, img: null, team: -1, wait: false };
   function bgBuild() {
     const w = innerWidth, H = innerHeight, d = Math.min(1.5, G.devicePixelRatio || 1), P = B.host;
     if (!P || (B.w === w && B.h === H)) return;
@@ -145,13 +145,20 @@
   const live = () => !!(F1.R3Show && doc.body.classList.contains('three'));
   function photo() {
     if (!B.img) return;
-    const on = B.name === 'title' || (LIVE[B.name] && !live());
+    const on = B.name === 'title' || (LIVE[B.name] && (!live() || B.wait));
     B.host.classList.toggle('photo', !!on);
     if (!on) return;
     const F = F1.Game.flow || {}, k = B.name === 'team' ? (F.teamFocus == null ? F.team || 0 : F.teamFocus) : B.name === 'driver' ? F.team || 0 : myTeam();
     const src = car(k, 'front34');
     if (B.src !== src) { B.src = src; const im = B.img; im.classList.remove('in'); im.src = src; im.decode().catch(() => {}).then(() => { if (B.src === src) im.classList.add('in'); }); }
     B.img.dataset.at = B.name;
+  }
+  // (after a race the live car's programs are built anew, which takes seconds on a busy machine: the photograph, at the
+  // same angle on the same wall, stays until the car stands there)
+  function stands() {
+    if (!B.host || B.kind !== 'show') return;
+    if (F1.R3Show.shown === false) { B.timer = setTimeout(stands, 100); return; }
+    B.wait = false; B.host.classList.add('clear'); clearTimeout(B.off); B.off = setTimeout(photo, 160);
   }
   const bg = {
     mount(el) { B.host = el; B.w = 0; bgBuild(); },
@@ -161,8 +168,8 @@
       const was = B.kind; B.kind = kind;
       clearTimeout(B.timer);
       if (!B.host) return;
-      if (kind === 'show') B.timer = setTimeout(() => { if (B.host) B.host.classList.add('clear'); }, was ? 330 : 0);
-      else B.host.classList.remove('clear');
+      if (kind === 'show') { B.wait = true; F1.R3Show.shown = false; photo(); B.timer = setTimeout(stands, was ? 330 : 0); }
+      else { B.wait = false; B.host.classList.remove('clear'); }
       if (kind !== 'load') B.host.style.setProperty('--p', 1);
     },
     screen(name) {
