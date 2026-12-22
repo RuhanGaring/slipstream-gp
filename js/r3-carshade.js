@@ -25,12 +25,15 @@
   const F1 = G.F1, THREE = G.THREE;
 
   // the grid round a car, in the frame of the road under it (x forward, y up, z right), metres
-  const X0 = -4.4, X1 = 4.4, Z0 = -2.2, Z1 = 2.2, NX = 256, NZ = 128;
+  const X0 = -4.4, X1 = 4.4, Z0 = -2.2, Z1 = 2.2, NX = 512, NZ = 256; // (1.7 cm a texel)
   const BAKE_N = 256, LIVE_N = 8; // directions: a full trace; added to the live one each frame
   const LIVE = 1, ROWS = 16, MODEL_ROWS = ROWS - LIVE * 2;
-  const DEPTH = 256, REACH = 4.8, CAM = 8; // depth map size, its half width and its distance (m)
+  const DEPTH = 640, REACH = 4.2, CAM = 8; // depth map size, its half width and its distance (m)
 
-  let R = null, atlas = null, depthRT = null;
+  // the lamps' map: metres from the car's middle it reaches, its texels, the sides it is traced from and the rays from each
+  const LX = 384, LZ = 192, SIDES = 16, RAYS = 51;
+  const DCARS = 4, DT = 256, DREACH = 3.7; // the masts' own shadows: cars that have them, texels a tile, metres it reaches from the car's middle
+  let R = null, atlas = null, lampRT = null, dirRT = null, depthRT = null;
   const rowOf = new Map(); // car model id -> atlas row
   const U = {
     uShadeMap: { value: null }, uShadeOn: { value: 0 },
@@ -38,66 +41,71 @@
     // per car near the camera (the same order as js/r3-shadow.js uOccCar): the inverse of the
     // road frame under it, and its atlas row (-1: none)
     uShadeInv: { value: Array.from({ length: 8 }, () => new THREE.Matrix4()) }, uShadeRow: { value: new Array(8).fill(-1) },
-    // night: each car's shadows from the two floodlight towers nearest it (js/render3d.js floodShade):
-    // per car and tower, where the shadow falls (x, z: the shift, in the road frame under the car, from
-    // the car's footprint to its shadow) and how dark (w); uLampOn 0 by day
-    uLampO: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLampOn: { value: 0 },
+    // night: the same trace for the floodlights (uLampOn: 0 by day to 1 under them). Their light comes from masts, not from
+    // the whole sky, so each model is traced once from sixteen sides, at the heights lamps stand at: uLampMap holds the sixteen
+    // (four rows of four channels a model), uLampW how much of the light on each car comes from each side just now
+    // (js/render3d.js floodShade), so its shadows fall away from the masts near it and swing round as it passes them
+    uLampOn: { value: 0 }, uLampStr: { value: 1 }, uLampMap: { value: null }, uLampExt: { value: new THREE.Vector4(-6, -3.6, 12, 7.2) }, uLampRow: { value: new Array(8).fill(-1) },
+    uLampW: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) },
+    // the two masts that light a near car most have their shadow drawn each frame from where they stand (a small depth map of
+    // the car a mast): uDirVP takes a point of the road frame to its tile (x, y) and to the depth held there (z), uDirK is
+    // that mast's share of the light (x) and half the angle its head is seen under (y: how fast the edge softens)
+    uDirMap: { value: null }, uDirVP: { value: Array.from({ length: DCARS * 2 }, () => new THREE.Matrix4()) }, uDirK: { value: Array.from({ length: DCARS * 2 }, () => new THREE.Vector4()) },
   };
   // for the composite: the sky left to a road point near the cars, from the atlas
   const GLSL = [
     'uniform sampler2D uShadeMap; uniform vec4 uShadeExt; uniform float uShadeRows; uniform mat4 uShadeInv[8]; uniform float uShadeRow[8];',
+    'uniform float uLampOn; uniform float uLampStr; uniform sampler2D uLampMap; uniform vec4 uLampExt; uniform float uLampRow[8]; uniform vec4 uLampW[32];',
+    // the share of the lamps' light a road point keeps past car i (the baked sides, weighed by where the light comes from;
+    // those with no lamp of note are not read)
+    'float r3CarLamp(int i, vec2 xz) {',
+    '  vec2 f = (xz - uLampExt.xy) / uLampExt.zw;',
+    '  if (uLampRow[i] < 0.0 || any(lessThan(f, vec2(0.0))) || any(greaterThan(f, vec2(1.0)))) return 1.0;',
+    // (clear of the rows beside it: the map is read between texels)
+    '  float y = clamp(f.y, 0.0027, 0.9973), n = float(textureSize(uLampMap, 0).y) / 192.0, v = 0.0, t = 0.0;',
+    '  for (int h = 0; h < 4; h++) { vec4 k = uLampW[i * 4 + h]; float a = k.x + k.y + k.z + k.w; if (a > 0.02) { k *= 1.0 - 0.02 / a; a -= 0.02; v += dot(textureLod(uLampMap, vec2(f.x, (uLampRow[i] * 4.0 + float(h) + y) / n), 0.0), k); t += a; } }',
+    '  v /= max(t, 1e-4);',
+    '  vec2 e = min(f, 1.0 - f) * uLampExt.zw;',
+    '  return mix(1.0, v, smoothstep(0.0, 0.5, min(e.x, e.y)) * uLampStr);',
+    '}',
+    'uniform highp sampler2D uDirMap; uniform mat4 uDirVP[8]; uniform vec4 uDirK[8];',
+    // how much of mast j's lamp head a road point sees past the car: the car's depth from the mast, first read round the
+    // point for how far off what hides it is, then over the head's own width at that distance, so the edge is sharp at a
+    // tyre's foot and soft under the wing
+    'float r3Mast(int j, vec2 xz) {',
+    '  vec3 q = (uDirVP[j] * vec4(xz.x, 0.004, xz.y, 1.0)).xyz; vec2 t0 = vec2(float(j / 2), float(j - j / 2 * 2)), uv = q.xy;',
+    '  if (any(lessThan(uv, vec2(0.02))) || any(greaterThan(uv, vec2(0.98)))) return 1.0;',
+    '  ivec2 o = ivec2(t0) * 256; float far = 0.0, n = 0.0, k = uDirK[j].y;',
+    '  for (int i = 0; i < 9; i++) { vec2 e = vec2(float(i - i / 3 * 3) - 1.0, float(i / 3) - 1.0) * k * 0.13; float s = texelFetch(uDirMap, o + ivec2(clamp(uv + e, 0.0, 0.999) * 256.0), 0).r; if (s > 0.0 && s * 64.0 < q.z - 0.012) { far += q.z - s * 64.0; n += 1.0; } }',
+    '  if (n < 0.5) return 1.0;',
+    '  float r = clamp(far / n * k / 7.4, 0.8 / 256.0, 0.06), a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832, open = 0.0;',
+    '  for (int i = 0; i < 16; i++) { float m = float(i) * 2.39996 + a, l = sqrt((float(i) + 0.5) / 16.0) * r; float s = texelFetch(uDirMap, o + ivec2(clamp(uv + vec2(cos(m), sin(m)) * l, 0.0, 0.999) * 256.0), 0).r; open += s > 0.0 && s * 64.0 < q.z - 0.012 ? 0.0 : 1.0; }',
+    '  return open / 16.0;',
+    '}',
     'float r3CarShade(vec3 wp, vec3 wn) {',
     '  float vis = 1.0;',
     '  for (int i = 0; i < 8; i++) {',
     '    if (i < uOccN && uShadeRow[i] >= 0.0) {',
     '      vec3 lp = (uShadeInv[i] * vec4(wp, 1.0)).xyz;',
-    '      vec2 f = (lp.xz - uShadeExt.xy) / uShadeExt.zw;',
-    '      if (all(greaterThan(f, vec2(0.0))) && all(lessThan(f, vec2(1.0)))) {',
-    '        vec3 ln = normalize(mat3(uShadeInv[i]) * wn);',
+    '      vec3 ln = normalize(mat3(uShadeInv[i]) * wn);',
     // the road (facing up, under 0.2 m), or a point just above it that does not face up (the
     // foot of a tyre: its anti-aliased edge pixels hold road colour), which takes the road's value
-    '        float g = (1.0 - smoothstep(0.06, 0.2, lp.y)) * smoothstep(0.3, 0.7, ln.y);',
-    '        float lw = (1.0 - smoothstep(0.02, 0.12, lp.y)) * (1.0 - smoothstep(0.3, 0.7, ln.y));',
-    '        float w = max(g, lw);',
-    '        if (w > 0.0) {',
+    '      float g = (1.0 - smoothstep(0.06, 0.2, lp.y)) * smoothstep(0.3, 0.7, ln.y);',
+    '      float lw = (1.0 - smoothstep(0.02, 0.12, lp.y)) * (1.0 - smoothstep(0.3, 0.7, ln.y));',
+    '      float w = max(g, lw), v = 1.0;',
+    '      vec2 f = (lp.xz - uShadeExt.xy) / uShadeExt.zw;',
+    '      if (w > 0.0 && all(greaterThan(f, vec2(0.0))) && all(lessThan(f, vec2(1.0)))) {',
     // (one level, read with textureLod: an ordinary read inside a loop gives the GPU's derivative
     // based level choice nothing to go on)
-    '          float v = textureLod(uShadeMap, vec2(f.x, (uShadeRow[i] + f.y) / uShadeRows), 0.0).r;',
+    '        v = textureLod(uShadeMap, vec2(f.x, (uShadeRow[i] + f.y) / uShadeRows), 0.0).r;',
     // (to open sky over the last 0.3 m of the grid, so its edge never shows)
-    '          vec2 e = min(f, 1.0 - f) * uShadeExt.zw;',
-    '          v = mix(1.0, v, smoothstep(0.0, 0.3, min(e.x, e.y)));',
-    '          vis *= mix(1.0, v, w);',
-    '        }',
+    '        vec2 e = min(f, 1.0 - f) * uShadeExt.zw;',
+    '        v = mix(1.0, v, smoothstep(0.0, 0.3, min(e.x, e.y)));',
     '      }',
-    '    }',
-    '  }',
-    '  return vis;',
-    '}',
-    // The floodlights' shadows of the cars (night): no shadow maps. A tower's light reaches a road point
-    // past the car unless the car stands between them; seen from the road the car then covers the
-    // tower, which is the car's own footprint moved toward the tower by the car's height over the
-    // lamp's (a long shadow from a low lamp, a short one from a tall tower). So each tower's shadow is
-    // the baked footprint (the sky shade above, the car's real shape) read once more, shifted: two
-    // reads per car near the camera, soft as the many lamps on a head make it
-    'uniform vec4 uLampO[16]; uniform float uLampOn;',
-    'float r3FloodShade(vec3 wp, vec3 wn) {',
-    '  float vis = 1.0;',
-    '  for (int i = 0; i < 8; i++) {',
-    '    if (i < uOccN && uShadeRow[i] >= 0.0) {',
-    '      vec3 lp = (uShadeInv[i] * vec4(wp, 1.0)).xyz;',
-    '      vec3 ln = normalize(mat3(uShadeInv[i]) * wn);',
-    '      float w = (1.0 - smoothstep(0.06, 0.2, lp.y)) * smoothstep(0.3, 0.7, ln.y);',
-    '      if (w > 0.0) for (int j = 0; j < 2; j++) {',
-    '        vec4 o = uLampO[i * 2 + j];',
-    '        vec2 f = (lp.xz + o.xy - uShadeExt.xy) / uShadeExt.zw;',
-    '        if (o.w > 0.0 && all(greaterThan(f, vec2(0.0))) && all(lessThan(f, vec2(1.0)))) {',
-    '          float v = textureLod(uShadeMap, vec2(f.x, (uShadeRow[i] + f.y) / uShadeRows), 0.0).r;',
-    '          vec2 e = min(f, 1.0 - f) * uShadeExt.zw;',
-    '          v = mix(1.0, v, smoothstep(0.0, 0.3, min(e.x, e.y)));',
-    // (the sky shade's darkest, right under the floor, is about a fifth: taken as full cover)
-    '          vis *= 1.0 - o.w * w * clamp((1.0 - v) * 1.3, 0.0, 1.0);',
-    '        }',
-    '      }',
+    // (at night both: the closed wedge at each tyre's foot and under the floor, as by day, and past it the shadow from the masts)
+    '      if (w > 0.0 && uLampOn > 0.0) { float d0 = i < 4 ? uDirK[i * 2].x : 0.0, d1 = i < 4 ? uDirK[i * 2 + 1].x : 0.0, l = r3CarLamp(i, lp.xz) * (1.0 - d0 - d1);',
+    '        if (d0 > 0.0) l += d0 * r3Mast(i * 2, lp.xz); if (d1 > 0.0) l += d1 * r3Mast(i * 2 + 1, lp.xz); v *= mix(1.0, l, uLampOn); }',
+    '      vis *= mix(1.0, v, w);',
     '    }',
     '  }',
     '  return vis;',
@@ -119,20 +127,21 @@
   });
   // each road point of the grid: is the sky in this direction open? (adds its weight where it is)
   const accMat = new THREE.ShaderMaterial({
-    uniforms: { tD: { value: null }, uVP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, uW: { value: 0 }, uExt: U.uShadeExt },
+    uniforms: { tD: { value: null }, uVP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, uW: { value: new THREE.Vector4() }, uExt: { value: U.uShadeExt.value } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: [
-      'varying vec2 vUv; uniform sampler2D tD; uniform mat4 uVP; uniform mat4 uV; uniform float uW; uniform vec4 uExt;',
+      'varying vec2 vUv; uniform sampler2D tD; uniform mat4 uVP; uniform mat4 uV; uniform vec4 uW; uniform vec4 uExt;',
       'void main(){',
       '  vec3 P = vec3(uExt.x + vUv.x * uExt.z, 0.004, uExt.y + vUv.y * uExt.w);',
       '  vec4 c = uVP * vec4(P, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5;',
       '  float dP = -(uV * vec4(P, 1.0)).z;',
       '  float open = 1.0;',
       // (blocked where the car is nearer that side of the sky than the point is)
-      '  if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { float s = texture2D(tD, uv).r; if (s > 0.0 && s * 64.0 < dP - 0.03) open = 0.0; }',
-      '  gl_FragColor = vec4(open * uW, 0.0, 0.0, 1.0);',
+      // (nearer by 5 mm: only the car is in the map, so nothing shades itself, and the closed wedge at a tyre's foot is kept)
+      '  if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { float s = texture2D(tD, uv).r; if (s > 0.0 && s * 64.0 < dP - 0.005) open = 0.0; }',
+      '  gl_FragColor = open * uW;',
       '}'].join('\n'),
-    blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthTest: false, depthWrite: false,
   });
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const tri = new THREE.BufferGeometry();
@@ -148,10 +157,12 @@
 
   function init(renderer) {
     R = renderer;
-    const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+    const o = { format: THREE.RedFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
     atlas = new THREE.WebGLRenderTarget(NX, NZ * ROWS, o);
-    depthRT = new THREE.WebGLRenderTarget(DEPTH, DEPTH, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+    depthRT = new THREE.WebGLRenderTarget(DEPTH, DEPTH, { type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
     U.uShadeMap.value = atlas.texture;
+    lampRT = new THREE.WebGLRenderTarget(LX, LZ * MODEL_ROWS * SIDES / 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    U.uLampMap.value = lampRT.texture;
     // every row starts as open sky, so a row read before it is filled shades nothing
     withState(() => { for (let r = 0; r < ROWS; r++) { into(atlas, r); R.setClearColor(new THREE.Color(1, 1, 1), 1); R.clear(true, false, false); } });
   }
@@ -165,11 +176,12 @@
   }
   // draw into one row of the atlas, or into the slice target (row < 0)
   function into(rt, row) {
-    if (rt === atlas) { atlas.viewport.set(0, row * NZ, NX, NZ); atlas.scissor.set(0, row * NZ, NX, NZ); atlas.scissorTest = true; }
+    const w = rt === lampRT ? LX : NX, h = rt === lampRT ? LZ : NZ;
+    if (rt === atlas || rt === lampRT) { rt.viewport.set(0, row * h, w, h); rt.scissor.set(0, row * h, w, h); rt.scissorTest = true; }
     R.setRenderTarget(rt);
   }
 
-  // add the open share of n sky directions (each weighing w) into rt (an atlas row, or the
+  // add the open share of n directions (each weighing w, a value per channel) into rt (an atlas row, or the
   // slice), for the car geometry geo placed by matrix m in the road's frame
   function trace(rt, row, geo, m, dirOf, n, w) {
     carMesh.geometry = geo; carMesh.matrix.copy(m); carMesh.matrixWorld.copy(m);
@@ -183,14 +195,58 @@
       R.render(carScene, dcam);
       _vp.multiplyMatrices(dcam.projectionMatrix, dcam.matrixWorldInverse);
       const u = accMat.uniforms;
-      u.tD.value = depthRT.texture; u.uVP.value.copy(_vp); u.uV.value.copy(dcam.matrixWorldInverse); u.uW.value = w;
+      u.tD.value = depthRT.texture; u.uVP.value.copy(_vp); u.uV.value.copy(dcam.matrixWorldInverse); u.uW.value.copy(w);
       into(rt, row);
       R.render(qScene, quadCam);
     }
   }
 
-  // the fast setting, built from the reference: all directions, once per car model, at rest
   const _I = new THREE.Matrix4();
+  // the masts' own shadows, each frame: list[k] = { geo, rel (the car's matrix in the road frame under it), d0, d1 (the way to
+  // its two masts, unit, or a zero w in uDirK for none) }
+  const lcam = new THREE.OrthographicCamera(-DREACH, DREACH, DREACH, -DREACH, 0.1, CAM * 2.5), _bias = new THREE.Matrix4();
+  function masts(list, n) {
+    if (!R || !atlas) return;
+    if (!dirRT) {
+      dirRT = new THREE.WebGLRenderTarget(DT * DCARS, DT * 2, { format: THREE.RedFormat, type: R.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+      U.uDirMap.value = dirRT.texture;
+    }
+    withState(() => {
+      dirRT.scissorTest = false; dirRT.viewport.set(0, 0, DT * DCARS, DT * 2); R.setRenderTarget(dirRT); R.setClearColor(BLACK, 1); R.clear(true, true, false);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) {
+        if (!(U.uDirK.value[i * 2 + j].x > 0)) continue;
+        const it = list[i], d = j ? it.d1 : it.d0;
+        carMesh.geometry = it.geo; carMesh.matrix.copy(it.rel); carMesh.matrixWorld.copy(it.rel);
+        lcam.position.copy(d).multiplyScalar(CAM); lcam.up.set(0, 1, 0); lcam.lookAt(0, 0, 0); lcam.updateMatrixWorld();
+        // (clip space to the tile's 0 to 1, and the third row the distance the map holds)
+        _bias.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
+        const M = U.uDirVP.value[i * 2 + j].copy(_bias).multiply(lcam.projectionMatrix).multiply(lcam.matrixWorldInverse).elements, V = lcam.matrixWorldInverse.elements;
+        M[2] = -V[2]; M[6] = -V[6]; M[10] = -V[10]; M[14] = -V[14];
+        dirRT.viewport.set(i * DT, j * DT, DT, DT); dirRT.scissor.set(i * DT, j * DT, DT, DT); dirRT.scissorTest = true; R.setRenderTarget(dirRT);
+        R.render(carScene, lcam);
+      }
+    });
+  }
+  // the lamps' sides (0 ahead of the car, then round toward z), each the mean of RAYS directions spread evenly (the R2
+  // sequence) over its own share of the round and from 22 to 44 degrees up, where the masts nearest a car stand: 5/255 a
+  // ray, exact in a byte
+  const _w = new THREE.Vector4(), _ld = new THREE.Vector3();
+  function bakeLamps(row, geo) {
+    accMat.uniforms.uExt.value = U.uLampExt.value;
+    for (let h = 0; h < SIDES / 4; h++) {
+      into(lampRT, row * SIDES / 4 + h); R.setClearColor(BLACK, 0); R.clear(true, false, false);
+      for (let c = 0; c < 4; c++) {
+        _w.set(0, 0, 0, 0).setComponent(c, 1 / RAYS);
+        trace(lampRT, row * SIDES / 4 + h, geo, _I, k => {
+          const az = (h * 4 + c + (((k + 0.5) * 0.7548776662) % 1 - 0.5) * 1.3) * 2 * Math.PI / SIDES, el = (22 + 22 * (((k + 0.5) * 0.5698402910) % 1)) * Math.PI / 180;
+          return _ld.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+        }, RAYS, _w);
+      }
+    }
+    accMat.uniforms.uExt.value = U.uShadeExt.value;
+  }
+
+  // the fast setting, built from the reference: all directions, once per car model, at rest
   function bake(id, geo) {
     if (!atlas || !geo) return -1;
     if (rowOf.has(id)) return rowOf.get(id);
@@ -200,7 +256,8 @@
     const t0 = performance.now();
     withState(() => {
       into(atlas, row); R.setClearColor(BLACK, 1); R.clear(true, false, false);
-      trace(atlas, row, geo, _I, k => SKY[k], BAKE_N, 1 / BAKE_N);
+      trace(atlas, row, geo, _I, k => SKY[k], BAKE_N, _w.set(1 / BAKE_N, 0, 0, 0));
+      bakeLamps(row, geo);
     });
     (G.__shadeBakeMs || (G.__shadeBakeMs = {}))[id] = Math.round(performance.now() - t0);
     return row;
@@ -219,13 +276,13 @@
           // a car new to the slot: one full trace now to show, then the background ones
           sl.key = it.key; sl.show = 0; sl.done = 0;
           into(atlas, base); R.setClearColor(BLACK, 1); R.clear(true, false, false);
-          trace(atlas, base, it.geo, it.rel, k => SKY[k], BAKE_N, 1 / BAKE_N);
+          trace(atlas, base, it.geo, it.rel, k => SKY[k], BAKE_N, _w.set(1 / BAKE_N, 0, 0, 0));
         }
         // the next few directions of the trace being built, from the car's pose this frame
         const back = base + 1 - sl.show;
         if (sl.done === 0) { into(atlas, back); R.setClearColor(BLACK, 1); R.clear(true, false, false); }
         const n = Math.min(LIVE_N, BAKE_N - sl.done), d0 = sl.done;
-        trace(atlas, back, it.geo, it.rel, k => SKY[d0 + k], n, 1 / BAKE_N);
+        trace(atlas, back, it.geo, it.rel, k => SKY[d0 + k], n, _w.set(1 / BAKE_N, 0, 0, 0));
         sl.done += n;
         if (sl.done >= BAKE_N) { sl.show = 1 - sl.show; sl.done = 0; } // finished: show it
         out.push(base + sl.show);
@@ -468,5 +525,5 @@
     return rt;
   }
 
-  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeRoad, bakeRoadG, live, rowOf, ROWS, MODEL_ROWS, NX, NZ, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
+  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeRoad, bakeRoadG, live, masts, DCARS, rowOf, ROWS, MODEL_ROWS, NX, NZ, SIDES, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
 })(typeof window !== 'undefined' ? window : globalThis);

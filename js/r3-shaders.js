@@ -55,7 +55,10 @@
     uNtOff: { value: 0 }, uNtTrkS: { value: 1 / 2.12 }, // (1: the road's no-repeat photo reads off, one plain read; a switch for timing it in a running race)
     uFloodGain: { value: 1 }, // (the light map's red times this: the baked pools reach past 1, js/render3d.js floodBuild ampK)
     uFloodEnv: { value: 0 }, uGNight: { value: new THREE.Vector2(1, 0) }, uTNight: { value: new THREE.Vector2(1, 0) }, // (uTNight: the same for the trees' leaves) // (night: the probe's light kept to the floodlit area; the grass's brightness and grey)
-    uCarNight: { value: new THREE.Vector2(1, 1) }, // (night: the cars' diffuse and reflection scales)
+    // (1 by day, 0 under floodlights: how much of the reflection map's diffuse light the cars take on what faces up. The
+    // map holds the lamps at their real brightness, for their glints; their diffuse light comes from the towers' own
+    // terms, as the road's does, and taken from both the tyres stood at 0.6 of the road where by day they are at 0.4)
+    uCarNight: { value: 1 },
     uFloodCar: { value: 1 }, // (night: the cars' share of the floodlights' fill, raised)
     uLitK: { value: 1 }, // (the light on level ground against a clear midday's: what a flat, unlit colour is drawn at)
     uSelfK: { value: 1 }, // (everything a surface gives out of itself, over the camera's exposure: render3d.js frame)
@@ -703,7 +706,7 @@
     m.onBeforeCompile = sh => { const ak = armK();
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
-      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
+      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
     m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;

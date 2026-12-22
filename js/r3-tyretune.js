@@ -38,7 +38,7 @@
     { group: 'Night: exposure', key: 'calNight', label: 'Floodlit track: brightness the camera sets (x)', type: 'f', min: 0.2, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: exposure', key: 'nightLv', label: 'Light meter: its aim at night (x of the day)', type: 'f', min: 0.05, max: 1.5, step: 0.01, def: 1, sun: true },
     { group: 'Night: exposure', key: 'nightAeMin', label: 'Auto exposure: least it opens up under floodlights (x)', type: 'f', min: 0.3, max: 6, step: 0.05, def: 1.3, sun: true },
-    { group: 'Night: exposure', key: 'nightAeMax', label: 'Auto exposure: most it opens up (x)', type: 'f', min: 0.5, max: 6, step: 0.05, def: 1.6, sun: true },
+    { group: 'Night: exposure', key: 'nightAeMax', label: 'Auto exposure: most it opens up (x)', type: 'f', min: 0.5, max: 6, step: 0.05, def: 1.35, sun: true },
     { group: 'Night: floodlights', key: 'calFlood', label: 'Floodlights on the track (x of 2000 lux, a town 3000)', type: 'f', min: 0, max: 5, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'duskFlood', label: 'Floodlights in twilight: share of their night strength', type: 'f', min: 0, max: 1, step: 0.01, def: 0.02, sun: true },
     { group: 'Night: floodlights', key: 'nightKey', label: 'Overhead share (direct light from above; the rest is fill)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
@@ -53,8 +53,8 @@
     { group: 'Night: towers', key: 'nightTowerSoft', label: 'Tower lights: cone edge softness', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5, sun: true },
     { group: 'Night: towers', key: 'nightTowerShadow', label: 'Tower shadows: softness (texels)', type: 'f', min: 0, max: 8, step: 0.1, def: 1.5, sun: true },
     { group: 'Night: towers', key: 'nightTowerMap', label: 'Tower shadows: sharpness (map size, 512 to 2048)', type: 'f', min: 512, max: 2048, step: 512, def: 1024, sun: true },
-    { group: 'Night: floodlights', key: 'nightCarShadow', label: 'Cars: soft footprint shadows from the two nearest towers (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.84, sun: true },
-    { group: 'Night: floodlights', key: 'nightShadowLen', label: 'Cars: those footprint shadows\u2019 length (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0, sun: true },
+    { group: 'Night: floodlights', key: 'nightCarShadow', label: 'Cars: their shadows from the lamps (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightMastShadow', label: 'Cars: sharp shadows from the two nearest masts (0 off)', type: 'f', min: 0, max: 1, step: 1, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightSoft', label: 'Shadow softness when on (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightReflLamps', label: 'Floodlights reflected in the cars’ paint (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, sun: true },
     { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
@@ -74,7 +74,7 @@
     { group: 'Night: picture', key: 'nightSat', label: 'Colour saturation lift', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
     { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1.5, sun: true },
     { group: 'Night: picture', key: 'nightAO', label: 'Ambient occlusion (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.55, sun: true },
-    { group: 'Night: picture', key: 'nightContact', label: 'Contact shadow under the cars lighter by', type: 'f', min: 0, max: 0.5, step: 0.005, def: 0.05, sun: true },
+    { group: 'Night: picture', key: 'nightContact', label: 'Contact shadow under the cars lighter by', type: 'f', min: 0, max: 0.5, step: 0.005, def: 0, sun: true },
     { group: 'Night: picture', key: 'nightSmoke', label: 'Smoke and dust brightness (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     // the tunnel's reflections, as multipliers of the level they stand at now (1 = as it is): the car's paint and the tyres, by day
     // and by night (the two blend with the time of day). The tyres' value is their own brightness, whatever the car's is.

@@ -861,7 +861,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '    c += night * stars * (1.0 - 0.95 * cl) * (vec3(0.82, 0.88, 1.0) * st + vec3(0.92, 0.93, 1.0) * (smoothstep(0.99993, 0.99996, mo) * 40.0 + pow(max(mo, 0.0), 300.0) * 0.4));',
     '  }',
     // (a floodlit circuit's own glow in the air: lit haze, brightest low down, over cloud as well)
-  '  c += lpCol * (0.3 + 0.7 * pow(1.0 - clamp(y, 0.0, 1.0), 3.0)) * (1.0 + cl);',
+  // (the lamps' glow lies in the lowest, thickest air: a tenth of it is left overhead. F1 25 at Bahrain, Qatar and Singapore:
+  // the sky above the lamps at 0.03 of the lit road, ours stood at 0.11)
+  '  c += lpCol * (0.1 + 0.9 * pow(1.0 - clamp(y, 0.0, 1.0), 8.0)) * (1.0 + cl);',
   '  gl_FragColor = vec4(c, alpha);',
     '  #include <tonemapping_fragment>',
     '  #include <colorspace_fragment>',
@@ -1107,7 +1109,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         alpha: { value: 1 }, gain: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, moonDir: { value: V(0, 1, 0) }, cloudCol: { value: col('#fff') }, lpCol: { value: col('#000') }, gold: { value: new THREE.Vector4(1, 1, 1, 0) } },
       // (blended over the photographed sky by alpha: the time of day paints twilight and night in front of it)
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      vertexShader: SKY_VS, fragmentShader: SKY_FS, defines: { R3_SKY: 1 }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
     skyMesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMat);
     skyMesh.renderOrder = -10; skyMesh.frustumCulled = false;
@@ -1116,7 +1118,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     deckMat = new THREE.ShaderMaterial({
       uniforms: { cover: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: SKY_VS, fragmentShader: DECK_FS, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      vertexShader: SKY_VS, fragmentShader: DECK_FS, defines: { R3_SKY: 1 }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
     deckMesh = new THREE.Mesh(new THREE.SphereGeometry(8800, 32, 16), deckMat);
     deckMesh.renderOrder = -9; deckMesh.frustumCulled = false; deckMesh.visible = false;
@@ -2022,7 +2024,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
     }
     const n = pts.length, grp = new THREE.Group();
-    const poleMat = F1.R3S.patch(std({ color: 0x55585d, roughness: 0.6, metalness: 0.5 }));
+    const poleMat = F1.R3S.patch(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 })); // (galvanised steel gone dull: a light grey, brighter than the night sky behind it)
     const frameMat = F1.R3S.patch(std({ color: 0x2a2d31, roughness: 0.6, metalness: 0.4 }));
     const lampMat = new THREE.MeshBasicMaterial({ color: FLOOD_C.clone().multiplyScalar(30), fog: false });
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(city ? 0.09 : 0.2, city ? 0.13 : 0.34, 1, 10).translate(0, 0.5, 0), poleMat, n);
@@ -2107,7 +2109,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const glareMat = new THREE.ShaderMaterial({
       uniforms: { uCol: { value: FLOOD_C.clone() }, uSize: { value: city ? 1.2 : 3.0 }, uScale: { value: 600 } },
       vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 aAim; uniform float uSize; uniform float uScale; varying float vK; varying float vS;\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  float s = uSize * uScale / max(0.1, -mv.z); gl_PointSize = clamp(s * 1.1, 4.0, 13.0); vS = gl_PointSize;\n  float f = dot(normalize(cameraPosition - position), aAim);\n  vK = smoothstep(-0.2, 0.3, f) * clamp(s / 3.0, 0.0, 1.0) * clamp(s / 3.0, 0.0, 1.0); }',
-      fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0); }',
+      fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const glare = new THREE.Points(gg, glareMat);
     // the towers as lights (js/r3-shaders.js uTowerTex): for each 16 m cell over the circuit, its four
@@ -2134,7 +2136,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacon, 3));
       const bm = new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 } },
         vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(0.5 * 900.0 / max(1.0, -mv.z), 2.0, 5.0); }',
-        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; if (dot(q, q) > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.06, 0.03) * uK, 1.0); }',
+        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; if (dot(q, q) > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.06, 0.03) * uK, 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const bp = new THREE.Points(bg, bm); bp.frustumCulled = false; bp.matrixAutoUpdate = false; grp.add(bp); grp.userData.beaconMat = bm;
     }
@@ -2149,7 +2151,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
       const farMat = new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 } },
         vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 color; varying vec3 vC;\nvoid main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  gl_PointSize = 2.0; }',
-        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  gl_FragColor = vec4(vC * uK, 1.0); }',
+        fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform float uK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  gl_FragColor = vec4(vC * uK, 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const far = new THREE.Points(fg, farMat); far.frustumCulled = false; far.matrixAutoUpdate = false; grp.add(far); grp.userData.farMat = farMat;
     }
@@ -2204,7 +2206,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (!T0) return;
     Object.assign(state.base, T0.base, { fog: T0.base.fog.clone() });
     sun.color.copy(T0.sunCol); state.sunDir.copy(T0.sd0); S3.uSunDir.value.copy(state.sunDir);
-    state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value.set(1, 1); F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
+    state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value = 1; F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
     if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (!leaving) { if (envRT) envRT.dispose(); envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; }
@@ -2319,8 +2321,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     state.todShaft = (I > 0 ? sunI / I : 0) * U.smooth((e - 1) / 6);
     const nk = fl * (1 - U.smooth(e / 8));
     S3.uFloodCar.value = 1; // (no extra floodlight fill on the cars: the rig's light alone)
-    F1.R3Post.setShadeK(1 - SV('nightContact', 0.05) * nk); // (a clear contact shadow under the car, as it always was; the hard rectangle was the floor of it, now left soft)
-    S3.uCarNight.value.set(1, 1); // (no paint lift at night: the rig's light alone)
+    F1.R3Post.setShadeK(1 - SV('nightContact', 0) * nk); // (a clear contact shadow under the car, as it always was; the hard rectangle was the floor of it, now left soft)
+    S3.uCarNight.value = 1 - nk; // (the lamps' diffuse light from the towers alone, not from the reflection map as well)
     state.nightK = nk; // (white panels clipped at three times, and at 2.2)
     // (the road's glare ceiling is for the sun: under floodlights the lamps' reflections on the asphalt are
     // the lit track, and the ceiling took the floodlit road from 0.040 to 0.011 at Lucerne)
@@ -2337,7 +2339,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (once the floodlights hold the key light, the cascades' shadow is a single hard shadow from straight
     // above, which no circuit lit from many towers has: off unless the panel asks for it, and with it the
     // shadow passes, so the night runs faster; the car's contact shade stays)
-    if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : 1) < 0.03);
+    if (F1.R3Shadow.setOff) F1.R3Shadow.setOff(SV('nightShadow', 0) < 0.5 && (I > 0 ? sunI / I : nk > 0.02 ? 0 : 1) < 0.03); // (all the lamps' light in the towers' map, none in a key light: I is 0 at night. Read as full sun, the lamps' own car shadows stayed off)
     // (the auto exposure would bring the darker night straight back up to the day's level: its aim goes
     // down with the night's level too)
     // (the grade's sunlight warmth is for a high, near-white sun: a low sun is warm already, and the two
@@ -2364,8 +2366,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // 0.028, and the stars' glow term (nightSky) is far too faint to stand for it. F7 nightGlow)
     // (judge round 4: with the glow at 0.3 and the colour of sodium lamps the night sky read brown, 85/78/69 and 0.35 of the
     // lit road, where F1 25's Singapore sky is a neutral 39/40/41 at about a twentieth of it. The glow is the floodlights'
-    // and the town's LED light: near white, and 0.08 (sky about 0.03 of the lit road, Lucerne at 22:00))
-    u.lpCol.value.setRGB(0.97, 0.98, 1.0).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.04) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
+    // and the town's LED light: near white over a town. Out in the country only the clear air scatters it, and that is blue: F1 25's Bahrain and Qatar)
+    (town ? u.lpCol.value.setRGB(0.97, 0.98, 1.0) : u.lpCol.value.setRGB(0.72, 1.02, 1.5)).multiplyScalar(fl * (1 - U.smooth((e + 4) / 6)) * SV('nightGlow', 0.04) / Math.max(1e-6, T0.exp * state.todExp)); u.stars.value = (1 - U.smooth(fl * 1.5)) * SV('nightStars', 1);
     u.moonDir.value.set(Math.cos(38 * D2R) * Math.cos(T0.azNoon + Math.PI), Math.sin(38 * D2R), Math.cos(38 * D2R) * Math.sin(T0.azNoon + Math.PI));
     T0.alpha = alpha; u.alpha.value = state.skyReady ? alpha : 1;
     skyMesh.visible = u.alpha.value > 0.002;
@@ -11418,7 +11420,8 @@ void main() {
     // many scatterings share it; uSunF: the sun's share of the light on it. Seen against a 6 degree sun it was a grey blob)
     'void main(){', '#include <logdepthbuf_fragment>',
     '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
-    '#include <colorspace_fragment>', '}'].join('\n');
+    // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
+    '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
   function pointsLayer(n, additive) {
     const g = new THREE.BufferGeometry();
@@ -12030,7 +12033,7 @@ void main() {
     renderer.setRenderTarget(F1.R3Post.Q.on ? rt : null);
     // and with the tone mapping the frame will use (the post stack does its own)
     const tm = renderer.toneMapping;
-    renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.CustomToneMapping;
     // compile walks only visible objects in the scene: show the hidden ones (spares), and since
     // a car's unused detail levels and its cockpit interior are detached from it (not just
     // hidden), attach each level in turn with the interior. Otherwise the first switch to the
@@ -12078,7 +12081,7 @@ void main() {
     };
     const target = () => {
       renderer.setRenderTarget(F1.R3Post.Q.on ? rt : null);
-      renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      renderer.toneMapping = F1.R3Post.Q.on ? THREE.NoToneMapping : THREE.CustomToneMapping;
     };
     const restore = () => { renderer.toneMapping = tm; renderer.setRenderTarget(prev); };
     // every program not ready yet (a program that failed is not waited for), 30 s at most
@@ -12941,7 +12944,7 @@ void main() {
       const nk = state.nightK || 0, nl = nk * U.clamp((state.floodE || 0) / Math.max(1e-9, state.lightE || 1), 0, 1) ** 2;
       // (a sunset is exposed for its sky: held as bright as a noon sky its gold washes out to cream)
       if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
-      if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.6) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
+      if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.35) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
       if (fx.smoke) { // (a cloud of drops or smoke with the light E on it is at most as bright as the sky that lights it, E / pi; the
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
@@ -12990,10 +12993,16 @@ void main() {
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
       F1.R3Post.render(scene, camera, V0);
     } else {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = exposure;
+      // (post off: the same grade as with it, applied by each material as it draws, js/r3-post.js gradeFrame)
+      renderer.toneMapping = THREE.CustomToneMapping;
+      renderer.toneMappingExposure = exposure * F1.R3Post.gradeAe();
+      if (!G.__grade) _grade[1] = satOf(state.tr) * 1.05;
+      F1.R3Post.gradeFrame(renderer, G.__grade || _grade);
+      const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
+      sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
+      sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)
@@ -13043,7 +13052,7 @@ void main() {
   function carShade(sel) {
     const CS = F1.R3CarShade;
     if (!CS || !CS.atlas || !F1.R3Post.Q.on || GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
-    const U = CS.U, traced = GFX.carShade === 'traced';
+    const U = CS.U, traced = GFX.carShade === 'traced' && !(U.uLampOn.value >= 1); // (under the lamps their own baked shade stands in for the sky's)
     let rows = _noRows;
     if (traced) {
       _liveList.length = 0;
@@ -13074,41 +13083,53 @@ void main() {
     F1.R3S.U.uNtTrkS.value = 1 / tile; // (the racing road reads its photo in track metres, NT_TRK)
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }
-  // Night: each near car's shadows from the two floodlight towers nearest it (js/r3-carshade.js
-  // r3FloodShade), where the cascades are off: the tower's lamp head in the road frame under the car,
-  // and the shift that puts the car's footprint where its shadow falls (toward the tower by the car's
-  // height over the lamp's: the ground point whose view of the lamp the car covers). The nearer tower
-  // casts the darker shadow. Values on the Night tab (shadow strength, length)
-  const _lp = new THREE.Vector3();
+  // Night: from which sides the lamps' light reaches each near car (js/r3-carshade.js uLampW: sixteen sides of the car, in the
+  // road frame under it). Each lamp counts by the light it lays on the road there: the inverse square, how steeply it comes
+  // down, and whether its beam points there (FLOOD_CONE, as in the baked pools); a twentieth stands for the lamps too far off
+  // to count, from all sides alike. On High and Ultra the two that count most, for the four nearest cars, cast their own
+  // shadow (CS.masts) and leave the sides. A mast about to give its place to a third fades out first, so nothing jumps.
+  const _lp = new THREE.Vector3(), _lw = new Float32Array(16), _mast = Array.from({ length: 4 }, () => ({ geo: null, rel: new THREE.Matrix4(), d0: new THREE.Vector3(), d1: new THREE.Vector3() }));
   function floodShade(sel) {
     const CS = F1.R3CarShade, FB = state.root && state.root.userData.flood;
-    if (!CS || !CS.U.uLampO) return;
-    const U2 = CS.U, on = !!(state.todOn && FB && FB.grp.visible && FB.lampPos && F1.R3Shadow.S && F1.R3Shadow.S.off && CS.U.uShadeOn.value > 0.5);
-    U2.uLampOn.value = on ? 1 : 0;
+    if (!CS || !CS.U.uLampOn) return;
+    const Q = CS.U, on = state.todOn && FB && FB.grp.visible && FB.lampPos && Q.uShadeOn.value > 0.5 ? U.clamp(state.nightK || 0, 0, 1) : 0;
+    Q.uLampOn.value = on;
     if (!on) return;
-    const P = FB.lampPos, n = P.length / 3, str = SV('nightCarShadow', 0.84) * U.clamp(state.nightK || 0, 0, 1), len = SV('nightShadowLen', 0), HC = 0.55;
-    // (plain loops: no closure or pair array per car each frame)
+    const P = FB.lampPos, A = FB.aim, n = P.length, str = SV('nightCarShadow', 1), C = FB.city ? FLOOD_CONE_TOWN : FLOOD_CONE, sharp = (GFX.shadows === 'high' || GFX.shadows === 'ultra') && SV('nightMastShadow', 1) > 0 && str > 0, head = FB.city ? 0.45 : 3;
+    let nd = 0;
     for (let i = 0; i < sel.length; i++) {
-      const car = sel[i][1];
-      let a = -1, b = -1, da = 1e18, db = 1e18;
-      for (let k = 0; k < n; k++) {
-        const d = (P[k * 3] - car.x) ** 2 + (P[k * 3 + 2] - car.y) ** 2;
-        if (d < da) { db = da; b = a; da = d; a = k; } else if (d < db) { db = d; b = k; }
+      const car = sel[i][1], ud = sel[i][2].userData, bu = ud.body.userData, row = CS.rowOf.get(bu.carId), I = Q.uShadeInv.value[i];
+      Q.uLampRow.value[i] = row === undefined || str <= 0 ? -1 : row;
+      _lw.fill(0); let sum = 0, k0 = -1, k1 = -1, e0 = 0, e1 = 0, e2 = 0;
+      for (let k = 0; k < n; k += 3) {
+        const dx = P[k] - car.x, dz = P[k + 2] - car.y, d2 = dx * dx + dz * dz; if (d2 > 14400) continue;
+        _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(I);
+        const r2 = _lp.lengthSq(), r = Math.sqrt(r2), dy = _lp.y, c = -(dx * A[k] + dy * A[k + 1] + dz * A[k + 2]) / r, e = Math.max(0, dy) / (r2 * r) * (0.1 + 0.9 * U.smooth((c - C[0]) / (C[1] - C[0])));
+        let a = Math.atan2(_lp.z, _lp.x) * 8 / Math.PI; if (a < 0) a += 16;
+        const a0 = Math.floor(a), t = a - a0; _lw[a0 % 16] += e * (1 - t); _lw[(a0 + 1) % 16] += e * t; sum += e;
+        if (e > e0) { e2 = e1; e1 = e0; k1 = k0; e0 = e; k0 = k; } else if (e > e1) { e2 = e1; e1 = e; k1 = k; } else if (e > e2) e2 = e;
       }
-      for (let j = 0; j < 2; j++) {
-        const k = j ? b : a, d = j ? db : da;
-        const o = U2.uLampO.value[i * 2 + j];
-        if (k < 0 || d > 90 * 90) { o.set(0, 0, 0, 0); continue; }
-        _lp.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]).applyMatrix4(U2.uShadeInv.value[i]);
-        const h = Math.max(2, _lp.y), s = Math.min(1, HC * len / h);
-        let ox = _lp.x * s, oz = _lp.z * s; const ol = Math.hypot(ox, oz), cap = 3.5;
-        if (ol > cap) { ox *= cap / ol; oz *= cap / ol; }
-        // (the nearer of the two the darker; each fades out by 90 m)
-        const fall = 1 - U.smooth((Math.sqrt(d) - 30) / 60);
-        o.set(ox, oz, 0, str * (j ? 0.6 : 1) * fall);
+      const g = sum > 0 ? 0.95 / sum : 0;
+      let rest = 1;
+      if (i < CS.DCARS) {
+        const it = _mast[i], geo = bu.shadowGeo;
+        for (let j = 0; j < 2; j++) {
+          const k = j ? k1 : k0, e = j ? e1 : e0, K = Q.uDirK.value[i * 2 + j], sh = sharp && geo && k >= 0 && e > 0 ? U.smooth((1 - e2 / e) / 0.3) : 0, w = g * e * sh;
+          K.x = w > 0.02 ? w : 0;
+          if (!K.x) continue;
+          _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(I); K.y = head / _lp.length(); (j ? it.d1 : it.d0).copy(_lp).normalize();
+          let a = Math.atan2(_lp.z, _lp.x) * 8 / Math.PI; if (a < 0) a += 16;
+          const a0 = Math.floor(a), t = a - a0; _lw[a0 % 16] -= e * sh * (1 - t); _lw[(a0 + 1) % 16] -= e * sh * t; rest -= w;
+        }
+        if (Q.uDirK.value[i * 2].x || Q.uDirK.value[i * 2 + 1].x) { ud.body.updateMatrix(); it.geo = geo; it.rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix); nd = i + 1; } else it.geo = null;
       }
+      const even = (sum > 0 ? 0.05 : 1) / 16 / rest, gr = g / rest;
+      for (let h = 0; h < 4; h++) Q.uLampW.value[i * 4 + h].set(even + gr * _lw[h * 4], even + gr * _lw[h * 4 + 1], even + gr * _lw[h * 4 + 2], even + gr * _lw[h * 4 + 3]);
     }
-    for (let i = sel.length; i < 8; i++) { U2.uLampO.value[i * 2].w = 0; U2.uLampO.value[i * 2 + 1].w = 0; }
+    for (let i = sel.length; i < CS.DCARS; i++) Q.uDirK.value[i * 2].x = Q.uDirK.value[i * 2 + 1].x = 0;
+    Q.uLampStr.value = str;
+    if (nd) CS.masts(_mast, nd);
+    for (const it of _mast) it.geo = null; // (no hold on a car of a race gone)
   }
 
   // The floodlight towers as lights of their own (night): three spot lights, each on one of the three
@@ -13168,7 +13189,7 @@ void main() {
   // car changed every second at speed and their wide beams made the buildings and the road ahead
   // pulse in time with the car's speed. There the towers' share goes back to the even overhead key,
   // and the lamps' own pools stay baked into the ground)
-  const towersOn = () => towersIn && !(state.root && state.root.userData.flood && state.root.userData.flood.city) && state.todOn && (state.nightK || 0) > 0.02 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
+  const towersOn = () => towersIn && !(state.root && state.root.userData.flood && state.root.userData.flood.city) && state.todOn && (state.nightK || 0) > 0.02 && ((state.base && state.base.floodKey) || 0) > 1e-6 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
   const _tf = new THREE.Vector3();
   function towerAim(focus) {
     if (!towersIn) return;

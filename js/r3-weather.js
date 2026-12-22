@@ -55,6 +55,8 @@
     '  #include <logdepthbuf_fragment>',
     '  float a = (1.0 - vQ.y * vQ.y) * smoothstep(0.0, 0.25, vQ.x) * (1.0 - smoothstep(0.75, 1.0, vQ.x));',
     '  gl_FragColor = vec4(uCol, clamp(vA * a * uAlpha, 0.0, 1.0));',
+    '  #include <tonemapping_fragment>',
+    '  #include <colorspace_fragment>',
     '}'].join('\n');
 
   const STORM_FS = [
