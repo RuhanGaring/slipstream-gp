@@ -780,9 +780,10 @@
         else if (dx * dx + dy * dy > 0.5) { addSkid(w.lmx, w.lmy, w.wx, w.wy, dirt ? (w.surf === SURF.GRAVEL ? 2 : 1) : 0); w.lmx = w.wx; w.lmy = w.wy; }
       } else if (mark) { w.lmx = w.wx; w.lmy = w.wy; } else w.lmx = null;
       if (hard && !dirt && Math.random() < dt * 40) puff(w.wx, w.wy, c.vx * 0.15, c.vy * 0.15, 0.6, 3.6 + Math.random() * 2, 1.1 + Math.random() * 0.6, '246,247,249', 0.28);
-      if (dirt && c.speed > 8 && Math.random() < dt * 30) {
-        const g = w.surf === SURF.GRAVEL;
-        puff(w.wx, w.wy, c.vx * 0.25 + (Math.random() - 0.5) * 3, c.vy * 0.25 + (Math.random() - 0.5) * 3, 0.5, 3 + Math.random() * 2, 0.9, g ? '205,198,185' : '132,130,104', g ? 0.42 : 0.2);
+      if (dirt && c.speed > 8 && Math.random() < dt * (w === c.wheels[0] || w === c.wheels[1] ? 14 : 45)) {
+        // (low and pale, trailing behind the wheels, the rear ones most: about 2 m high where it thins out)
+        const g = w.surf === SURF.GRAVEL, ch = Math.cos(c.h) * 0.3, sh = Math.sin(c.h) * 0.3;
+        puff(w.wx - ch, w.wy - sh, c.vx * 0.2 + (Math.random() - 0.5) * 2.4, c.vy * 0.2 + (Math.random() - 0.5) * 2.4, 0.45, 1.3 + Math.random() * 0.8, 0.8 + Math.random() * 0.5, g ? '205,198,185' : '132,130,104', g ? 0.42 : 0.2).dirt = true;
       }
     }
     // damage: a blown or cooking engine smokes, a corner with no wheel drags sparks along the road

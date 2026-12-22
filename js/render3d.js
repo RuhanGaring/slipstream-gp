@@ -11366,13 +11366,14 @@ void main() {
       const f = Math.min(1, p.t / p.life); // (a particle can outlive its life by a step before it is removed)
       if (p.kind === 0 && ns < 1500) {
         const r = U.lerp(p.r0, p.r1, Math.sqrt(f));
-        sm.position.setXYZ(ns, p.x, (p.z || 0) + 0.25 + r * 0.45 + f * (p.up || 1.4), p.y);
-        // grass and gravel dust is fine, low and brownish; tyre smoke is denser and grey. Spray (p.up
+        // grass and gravel dust is fine and pale, the ground's own tone; tyre smoke is denser and grey. Spray (p.up
         // set, js/game.js spray) is water lit by the overcast sky: in photos of wet races it stands out
         // pale against the wet road; drawn at the smoke's grey it was as dark as the road and unseen
-        const dirt = p.col === '120,140,70' || p.col === '214,196,150', wet = p.up != null;
+        const dirt = !!p.dirt, wet = p.up != null;
+        // (dust off gravel or dry turf, js/game.js carEffects, hangs low behind the wheels)
+        sm.position.setXYZ(ns, p.x, (p.z || 0) + (dirt ? 0.1 + r * 0.38 + f * 0.2 : 0.25 + r * 0.45 + f * (p.up || 1.4)), p.y);
         sm.size.setX(ns, r * (dirt ? 1.2 : 1.5));
-        const rgb = dirt ? DIRT_RGB : (p.rgb || (p.rgb = p.col.split(',').map(Number))), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
+        const rgb = p.rgb || (p.rgb = p.col.split(',').map(Number)), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
         sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 : wet ? 0.8 : 0.55));
         ns++;
       } else if (p.kind === 1 && nk < 600) {
@@ -11398,7 +11399,6 @@ void main() {
     void dt;
   }
 
-  const DIRT_RGB = [158, 146, 118];
 
   // racing line ribbon and reference markers ahead of the player
   const ACOL = {
