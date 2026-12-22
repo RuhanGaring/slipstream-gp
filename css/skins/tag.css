@@ -478,3 +478,5 @@ body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5
 /* a phone on its side: the circuits beside the words, not far below them */
 @media (orientation: landscape) { .compact .pane.p1.on { display: grid; grid-template-columns: 47vw minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; } .compact .p1 > * { grid-column: 1; } .compact .p1 > .band { grid-column: 2; grid-row: 1 / span 2; margin: 0 var(--side) 0 0; } .compact .p1 .tg-sheet { grid-auto-rows: 96px; } }
 @media (orientation: portrait) { #touch .t-pedal { font-size: 14px; font-stretch: 100%; } }
+/* an upright phone: a value never breaks inside a word, and two lines stay clear of the steps below */
+@media (orientation: portrait) { .compact .opt .v { font-stretch: 76%; font-size: 14px; line-height: 1.08; overflow-wrap: normal; } .compact .opt .val:has(.pips) .v { padding-bottom: 12px; } }
