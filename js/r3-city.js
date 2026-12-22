@@ -282,9 +282,10 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   }
 
   // ---------- colours: reflectances (linear), the pale, sun-bleached render of the Riviera ----------
-  // (off the photographs, against the white shutters beside them: most walls 0.45 to 0.65, little chroma)
-  const REND = [[0.62, 0.57, 0.48], [0.64, 0.62, 0.56], [0.70, 0.65, 0.55], [0.58, 0.48, 0.34], [0.66, 0.64, 0.60], [0.66, 0.50, 0.41], [0.60, 0.49, 0.41], [0.61, 0.43, 0.33], [0.66, 0.58, 0.43], [0.49, 0.45, 0.39], [0.65, 0.60, 0.50], [0.58, 0.46, 0.31]];
-  const REND_M = [[0.64, 0.62, 0.57], [0.70, 0.69, 0.65], [0.60, 0.55, 0.46], [0.60, 0.51, 0.38], [0.54, 0.51, 0.45], [0.63, 0.59, 0.51], [0.59, 0.43, 0.34], [0.66, 0.55, 0.46], [0.47, 0.44, 0.39]];
+  // (off the photographs, against the white shutters beside them: most walls 0.45 to 0.7. PAINT the painted stucco,
+  // cream, ochre, salmon, pale yellow, rose; SLABC the bare or white concrete of one block in four at the most)
+  const PAINT = [[0.68, 0.61, 0.48], [0.62, 0.48, 0.30], [0.64, 0.45, 0.35], [0.70, 0.60, 0.41], [0.67, 0.51, 0.43], [0.70, 0.66, 0.57], [0.66, 0.51, 0.37], [0.61, 0.53, 0.41], [0.60, 0.43, 0.36], [0.71, 0.68, 0.61], [0.66, 0.56, 0.38]];
+  const SLABC = [[0.64, 0.62, 0.57], [0.70, 0.69, 0.65], [0.55, 0.52, 0.46], [0.61, 0.58, 0.52]];
   const WHITE = [0.66, 0.645, 0.61], STONE = [0.55, 0.53, 0.49];
 
   // ---------- the build ----------
@@ -309,6 +310,15 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = x0 + (i + 0.5) * CE - it.x, dz = z0 + (j + 0.5) * CE - it.y; if (Math.abs(dx * ca + dz * sa) <= hw + 0.4 && Math.abs(-dx * sa + dz * ca) <= hh + 0.4) { const k = j * nx + i; if (top > RT[k]) RT[k] = top; } }
     }
     yield 'city raster';
+    // Who stands beside whom: concrete slab blocks never next to each other and one in four at the most, the painted
+    // ones never in a neighbour's colour.
+    const plan = new Map(), PG = new Map(), PC = 48;
+    for (const it of list) {
+      const R = Math.hypot(it.w, it.h) / 2, ci = Math.floor(it.x / PC), cj = Math.floor(it.y / PC), h = (Math.imul(it.seed >>> 3, 2654435761) >>> 0) / 4294967296, by1 = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of PG.get((ci + a) + ',' + (cj + b)) || []) if (Math.hypot(q.x - it.x, q.y - it.y) < (R + q.R) * 0.95 + 4) by1.push(q);
+      const slab = h < 0.27 && !by1.some(q => q.slab); let c = Math.floor(h * 977) % PAINT.length; if (!slab) for (let k = 0; k < PAINT.length && by1.some(q => !q.slab && q.c === c); k++) c = (c + 3) % PAINT.length;
+      const e = { x: it.x, y: it.y, R, slab, c }, k = ci + ',' + cj; plan.set(it, e); if (!PG.has(k)) PG.set(k, []); PG.get(k).push(e);
+    }
     // (points of the lap: a side no point of it stands in front of, by 25 m, is seen from the air at most: one quad)
     const LP = []; for (let i = 0; i < tr.N; i += Math.max(1, Math.round(20 / tr.ds))) LP.push(tr.x[i], tr.y[i]);
     const roofAt = (x, z) => { const i = Math.floor((x - x0) / CE), j = Math.floor((z - z0) / CE); return i < 0 || j < 0 || i >= nx || j >= nz ? -1e3 : RT[j * nx + i]; };
@@ -323,8 +333,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const quad = (p, n, u0, v0, u1, v1, col, a0, a1, A, B) => {
       const b = cur; grow(b); const f = b.f, u = b.b, q = b.q++; stats.q++;
       for (let k = 0; k < 4; k++) {
-        const o = (q * 4 + k) * 5, w = (q * 4 + k) * 16; f[o] = p[k][0]; f[o + 1] = p[k][1]; f[o + 2] = p[k][2]; f[o + 3] = k === 1 || k === 2 ? u1 : u0; f[o + 4] = k > 1 ? v1 : v0;
-        u[w] = nrm(n[0]); u[w + 1] = nrm(n[1]); u[w + 2] = nrm(n[2]); u[w + 4] = sq(col[0]); u[w + 5] = sq(col[1]); u[w + 6] = sq(col[2]); u[w + 7] = by((k > 1 ? a1 : a0) * 255);
+        const o = (q * 4 + k) * 5, w = (q * 4 + k) * 16, c0 = k > 1 && col.top ? col.top : col; f[o] = p[k][0]; f[o + 1] = p[k][1]; f[o + 2] = p[k][2]; f[o + 3] = k === 1 || k === 2 ? u1 : u0; f[o + 4] = k > 1 ? v1 : v0;
+        u[w] = nrm(n[0]); u[w + 1] = nrm(n[1]); u[w + 2] = nrm(n[2]); u[w + 4] = sq(c0[0]); u[w + 5] = sq(c0[1]); u[w + 6] = sq(c0[2]); u[w + 7] = by((k > 1 ? a1 : a0) * 255);
         for (let c = 0; c < 4; c++) { u[w + 8 + c] = by(A[c]); u[w + 12 + c] = by(B[c]); }
       }
     };
@@ -366,8 +376,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
 
       // ---- what it is ----
       const p0 = r(), tower = it.tower || H >= 38;
-      const kind = tower ? 'tower' : H < 7 ? 'low' : solo ? 'belle' : H <= 24 && p0 < 0.4 ? 'belle' : p0 > 0.93 ? 'office' : 'modern';
-      const pal = kind === 'belle' ? REND : REND_M, kc = 0.93 + r() * 0.12, wall = pal[Math.floor(r() * pal.length)].map(v => v * kc), paleW = wall.map(v => Math.min(0.68, v * 1.12 + 0.03));
+      const pl = plan.get(it), kind = tower ? 'tower' : H < 7 ? 'low' : solo ? 'belle' : pl.slab ? (p0 > 0.75 ? 'office' : 'modern') : H <= 27 && p0 < 0.62 ? 'belle' : 'modern';
+      const kc = 0.93 + r() * 0.12, wall = (pl.slab ? SLABC[pl.c % SLABC.length] : PAINT[pl.c]).map(v => v * kc), paleW = wall.map(v => Math.min(0.68, v * 1.12 + 0.03));
       const gf = H < 7 ? H : GF, nf = Math.max(0, Math.round((H - gf) / (kind === 'belle' ? 3.3 : 3.0))), fh = nf ? (H - gf) / nf : 3, V = y => (y - gf) / fh, FLAT = [60, 120, 0, 0], RL = [48, 120, 0, 0];
       // a wall of cells from u0 to u1 along side s, y0 to y1, `out` in front of its plane
       const cells = (s, u0, u1, y0, y1, out, grp, bay, q = {}) => {
@@ -424,14 +434,26 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         }
       };
       // ---- a wall without balconies: a few columns of windows, the rest blank, as a gable is ----
+      // (a blank stretch: the render patched in another mix up to some floor, rain stains under the roof's edge, a
+      // rainwater pipe, vents)
+      const party0 = (s, a, b, y0, y1, n) => {
+        const bw = (b - a) / n, h = y1 - y0; if (far0 > (lite ? 45 : 120) || h < 3) { cells(s, a, b, y0, y1, 0, L.B0, bw, { n }); return; }
+        const st = Math.min(2.4, h * 0.3), nF = Math.floor((h - st) / fh), ym = nF > 1 && r() < 0.55 ? y0 + fh * (1 + Math.floor(r() * (nF - 1))) : 0, m = 0.35 + r() * 0.4, k = 0.86 + r() * 0.1, c2 = wall.map((v, q) => (v + (STONE[q] - v) * m) * k), foul = wall.slice(); foul.top = wall.map((v, q) => v * (0.62 + 0.02 * (1 - q)));
+        if (ym) cells(s, a, b, y0, ym, 0, L.B0, bw, { n, col: c2 }); cells(s, a, b, ym || y0, y1 - st, 0, L.B0, bw, { n }); cells(s, a, b, y1 - st, y1, 0, L.B0, bw, { n, col: foul });
+        if (lite || far0 > 70) return;
+        const pc = r() < 0.5 ? [0.4, 0.39, 0.37] : wall.map(v => v * 0.8), u = r() < 0.5 ? a + 0.25 : b - 0.25; plain(s, u - 0.055, u + 0.055, y0, y1, 0.13, L.T0, 3, pc); for (const sg of [-1, 1]) cheek(s, u + sg * 0.055, y0, y1, 0, 0.13, sg, L.T0, 3, pc, ao(s, y1) * 0.8);
+        for (let q = Math.floor(r() * 4 * n / 2); q > 0; q--) { const x = a + 0.8 + r() * Math.max(0, b - a - 1.6), y = y0 + 0.6 + Math.floor(r() * h / fh) * fh; if (y < y1 - 1) plain(s, x - 0.17, x + 0.17, y, y + 0.26, 0.04, L.T0, 3, r() < 0.6 ? [0.17, 0.165, 0.155] : WHITE); }
+      };
       const gable = (s, y0, y1, blank) => {
         if (s.back) return back(s); if (s.hid) return; y0 = Math.max(y0, Math.min(y1, s.low)); if (y1 - y0 < 0.3) return;
-        const u0 = -s.len / 2, u1 = s.len / 2;
-        if (s.cov > 0.6 || s.len < 3 || s.free < 4) { plain(s, u0, u1, y0, y1, 0, L.T0, 3); return; }
-        const n = Math.max(1, Math.round(s.len / 3.3 + 0.2)), bw = s.len / n, seq = []; let run = 0;
-        for (let i = 0; i < n; i++) { const q = r(); seq.push(q < blank ? L.B0 : q < blank + 0.13 ? L.B1 : L.B2); }
+        const u0 = -s.len / 2, u1 = s.len / 2, tight = s.cov > 0.6 || s.free < 4;
+        if (s.len < 3 || (tight && (y1 - y0 < 3.2 || far0 > 120))) { plain(s, u0, u1, y0, y1, 0, L.T0, 3); return; }
+        if (tight) blank = 0.72;
+        const n = Math.max(1, Math.round(s.len / 3.3 + 0.2)), bw = s.len / n, seq = []; let run = 0, lone = 0;
+        // (never more than three blank bays side by side)
+        for (let i = 0; i < n; i++) { const q = lone > 2 ? 1 : r(), g = q < blank ? L.B0 : q < blank + 0.13 || (tight && r() < 0.7) ? L.B1 : L.B2; lone = g === L.B0 ? lone + 1 : 0; seq.push(g); }
         // (equal neighbours in one quad; every floor of a column has the same opening, its state its own)
-        for (let i = 1; i <= n; i++) if (i === n || seq[i] !== seq[run]) { cells(s, u0 + run * bw, u0 + i * bw, y0, y1, 0, seq[run], bw, { n: i - run }); run = i; }
+        for (let i = 1; i <= n; i++) if (i === n || seq[i] !== seq[run]) { if (seq[run] === L.B0) party0(s, u0 + run * bw, u0 + i * bw, y0, y1, i - run); else cells(s, u0 + run * bw, u0 + i * bw, y0, y1, 0, seq[run], bw, { n: i - run }); run = i; }
       };
       // ---- floors of deep balconies on side s: the wall set back R, the slabs out P, for the nT floors over the ground
       // floor; at an end where the next side has balconies too they run round the corner, else a gable fin closes them ----
@@ -481,7 +503,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         // which sides carry balconies: the street front; sometimes round the corner; most of a tower's
         const can = s => !s.hid && !s.back && s.cov < 0.2 && s.free > (tower ? 3 : 6) && s.low < gf + 1 && s.len > 5, on = new Set(), wrap = r() < 0.38;
         if (can(main)) on.add(main); for (const s of S) if (s !== main && can(s) && r() < (tower ? 0.86 : main.l === s || main.r === s ? (wrap ? 1 : 0) : 0.55)) on.add(s);
-        const R = 0.75 + r() * 0.5, P = Math.min(main.free > 14 ? 0.9 : 0.55, 0.35 + r() * 0.75), bT = r(), bal = bT < 0.32 ? 5 : bT < 0.56 ? 3 : bT < 0.82 ? 0 : 4, bay = 3.1 + r() * 0.9, blank = 0.35 + r() * 0.35, lay = tower && r() < 0.35 ? L.F : L.A;
+        const R = 0.75 + r() * 0.5, P = Math.min(main.free > 14 ? 0.9 : 0.55, 0.35 + r() * 0.75), bT = r(), shut = !pl.slab && !tower && r() < 0.5, bal = shut ? (bT < 0.45 ? 1 : bT < 0.8 ? 0 : 5) : bT < 0.32 ? 5 : bT < 0.56 ? 3 : bT < 0.82 ? 0 : 4, bay = 3.1 + r() * 0.9, blank = 0.35 + r() * 0.35, lay = tower && r() < 0.35 ? L.F : shut ? (r() < 0.5 ? L.C0 : L.C1) : L.A; // (shut: french windows with shutters behind the balconies)
         const setb = nf >= 4 && r() < 0.62 ? 1 : 0, nT = nf - setb, yT = gf + nT * fh;
         for (const s of S) { ground(s, on.has(s) ? P : 0); if (on.has(s)) { decks(s, nT, R, P, bal, on, lay, bay); in0.set(s, R + 0.35); } else gable(s, gf, yT, blank); }
         flatRoof(yT + 0.02, X0, X1, Z0, Z1);
