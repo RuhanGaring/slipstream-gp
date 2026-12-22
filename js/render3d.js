@@ -13111,31 +13111,52 @@ void main() {
     if (m.normalMap && m.userData.rdNk !== nk) { if (!m.userData.rdN0) m.userData.rdN0 = m.normalScale.clone(); m.userData.rdNk = nk; m.normalScale.copy(m.userData.rdN0).multiplyScalar(nk); }
   }
   // Night: from which sides the lamps' light reaches each near car (js/r3-carshade.js uLampW: sixteen sides of the car, in the
-  // road frame under it). Each lamp counts by the light it lays on the road there (the inverse square, and how steeply it
-  // comes down); a twentieth stands for the lamps too far off to count, from all sides alike
-  const _lp = new THREE.Vector3(), _lw = new Float32Array(16);
+  // road frame under it). Each lamp counts by the light it lays on the road there: the inverse square, how steeply it comes
+  // down, and whether its beam points there (FLOOD_CONE, as in the baked pools); a twentieth stands for the lamps too far off
+  // to count, from all sides alike. On High and Ultra the two that count most, for the four nearest cars, cast their own
+  // shadow (CS.masts) and leave the sides. A mast about to give its place to a third fades out first, so nothing jumps.
+  const _lp = new THREE.Vector3(), _lw = new Float32Array(16), _mast = Array.from({ length: 4 }, () => ({ geo: null, rel: new THREE.Matrix4(), d0: new THREE.Vector3(), d1: new THREE.Vector3() }));
   function floodShade(sel) {
     const CS = F1.R3CarShade, FB = state.root && state.root.userData.flood;
     if (!CS || !CS.U.uLampOn) return;
     const Q = CS.U, on = state.todOn && FB && FB.grp.visible && FB.lampPos && Q.uShadeOn.value > 0.5 ? U.clamp(state.nightK || 0, 0, 1) : 0;
     Q.uLampOn.value = on;
     if (!on) return;
-    const P = FB.lampPos, n = P.length, str = SV('nightCarShadow', 1);
+    const P = FB.lampPos, A = FB.aim, n = P.length, str = SV('nightCarShadow', 1), C = FB.city ? FLOOD_CONE_TOWN : FLOOD_CONE, sharp = (GFX.shadows === 'high' || GFX.shadows === 'ultra') && SV('nightMastShadow', 1) > 0 && str > 0, head = FB.city ? 0.45 : 3;
+    let nd = 0;
     for (let i = 0; i < sel.length; i++) {
-      const car = sel[i][1], bu = sel[i][2].userData.body.userData, row = CS.rowOf.get(bu.carId);
+      const car = sel[i][1], ud = sel[i][2].userData, bu = ud.body.userData, row = CS.rowOf.get(bu.carId), I = Q.uShadeInv.value[i];
       Q.uLampRow.value[i] = row === undefined || str <= 0 ? -1 : row;
-      _lw.fill(0); let sum = 0;
+      _lw.fill(0); let sum = 0, k0 = -1, k1 = -1, e0 = 0, e1 = 0, e2 = 0;
       for (let k = 0; k < n; k += 3) {
-        const dx = P[k] - car.x, dz = P[k + 2] - car.y; if (dx * dx + dz * dz > 14400) continue;
-        _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(Q.uShadeInv.value[i]);
-        const r2 = _lp.lengthSq(), e = Math.max(0, _lp.y) / (r2 * Math.sqrt(r2));
+        const dx = P[k] - car.x, dz = P[k + 2] - car.y, d2 = dx * dx + dz * dz; if (d2 > 14400) continue;
+        _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(I);
+        const r2 = _lp.lengthSq(), r = Math.sqrt(r2), dy = _lp.y, c = -(dx * A[k] + dy * A[k + 1] + dz * A[k + 2]) / r, e = Math.max(0, dy) / (r2 * r) * (0.1 + 0.9 * U.smooth((c - C[0]) / (C[1] - C[0])));
         let a = Math.atan2(_lp.z, _lp.x) * 8 / Math.PI; if (a < 0) a += 16;
         const a0 = Math.floor(a), t = a - a0; _lw[a0 % 16] += e * (1 - t); _lw[(a0 + 1) % 16] += e * t; sum += e;
+        if (e > e0) { e2 = e1; e1 = e0; k1 = k0; e0 = e; k0 = k; } else if (e > e1) { e2 = e1; e1 = e; k1 = k; } else if (e > e2) e2 = e;
       }
-      const even = sum > 0 ? 0.05 / 16 : 1 / 16, g = sum > 0 ? 0.95 / sum : 0;
-      for (let h = 0; h < 4; h++) Q.uLampW.value[i * 4 + h].set(even + g * _lw[h * 4], even + g * _lw[h * 4 + 1], even + g * _lw[h * 4 + 2], even + g * _lw[h * 4 + 3]);
+      const g = sum > 0 ? 0.95 / sum : 0;
+      let rest = 1;
+      if (i < CS.DCARS) {
+        const it = _mast[i], geo = bu.shadowGeo;
+        for (let j = 0; j < 2; j++) {
+          const k = j ? k1 : k0, e = j ? e1 : e0, K = Q.uDirK.value[i * 2 + j], sh = sharp && geo && k >= 0 && e > 0 ? U.smooth((1 - e2 / e) / 0.3) : 0, w = g * e * sh;
+          K.x = w > 0.02 ? w : 0;
+          if (!K.x) continue;
+          _lp.set(P[k], P[k + 1], P[k + 2]).applyMatrix4(I); K.y = head / _lp.length(); (j ? it.d1 : it.d0).copy(_lp).normalize();
+          let a = Math.atan2(_lp.z, _lp.x) * 8 / Math.PI; if (a < 0) a += 16;
+          const a0 = Math.floor(a), t = a - a0; _lw[a0 % 16] -= e * sh * (1 - t); _lw[(a0 + 1) % 16] -= e * sh * t; rest -= w;
+        }
+        if (Q.uDirK.value[i * 2].x || Q.uDirK.value[i * 2 + 1].x) { ud.body.updateMatrix(); it.geo = geo; it.rel.copy(ud.ground.matrix).invert().multiply(ud.body.matrix); nd = i + 1; } else it.geo = null;
+      }
+      const even = (sum > 0 ? 0.05 : 1) / 16 / rest, gr = g / rest;
+      for (let h = 0; h < 4; h++) Q.uLampW.value[i * 4 + h].set(even + gr * _lw[h * 4], even + gr * _lw[h * 4 + 1], even + gr * _lw[h * 4 + 2], even + gr * _lw[h * 4 + 3]);
     }
+    for (let i = sel.length; i < CS.DCARS; i++) Q.uDirK.value[i * 2].x = Q.uDirK.value[i * 2 + 1].x = 0;
     Q.uLampStr.value = str;
+    if (nd) CS.masts(_mast, nd);
+    for (const it of _mast) it.geo = null; // (no hold on a car of a race gone)
   }
 
   // The floodlight towers as lights of their own (night): three spot lights, each on one of the three

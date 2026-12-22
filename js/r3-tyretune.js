@@ -54,6 +54,7 @@
     { group: 'Night: towers', key: 'nightTowerShadow', label: 'Tower shadows: softness (texels)', type: 'f', min: 0, max: 8, step: 0.1, def: 1.5, sun: true },
     { group: 'Night: towers', key: 'nightTowerMap', label: 'Tower shadows: sharpness (map size, 512 to 2048)', type: 'f', min: 512, max: 2048, step: 512, def: 1024, sun: true },
     { group: 'Night: floodlights', key: 'nightCarShadow', label: 'Cars: their shadows from the lamps (strength)', type: 'f', min: 0, max: 1, step: 0.01, def: 1, sun: true },
+    { group: 'Night: floodlights', key: 'nightMastShadow', label: 'Cars: sharp shadows from the two nearest masts (0 off)', type: 'f', min: 0, max: 1, step: 1, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightSoft', label: 'Shadow softness when on (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightReflLamps', label: 'Floodlights reflected in the cars’ paint (x)', type: 'f', min: 0, max: 2, step: 0.01, def: 0.45, sun: true },
     { group: 'Night: floodlights', key: 'nightLamps', label: 'The lamps themselves: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },

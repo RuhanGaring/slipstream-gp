@@ -32,7 +32,8 @@
 
   // the lamps' map: metres from the car's middle it reaches, its texels, the sides it is traced from and the rays from each
   const LX = 384, LZ = 192, SIDES = 16, RAYS = 51;
-  let R = null, atlas = null, lampRT = null, depthRT = null;
+  const DCARS = 4, DT = 256, DREACH = 3.7; // the masts' own shadows: cars that have them, texels a tile, metres it reaches from the car's middle
+  let R = null, atlas = null, lampRT = null, dirRT = null, depthRT = null;
   const rowOf = new Map(); // car model id -> atlas row
   const U = {
     uShadeMap: { value: null }, uShadeOn: { value: 0 },
@@ -46,6 +47,10 @@
     // (js/render3d.js floodShade), so its shadows fall away from the masts near it and swing round as it passes them
     uLampOn: { value: 0 }, uLampStr: { value: 1 }, uLampMap: { value: null }, uLampExt: { value: new THREE.Vector4(-6, -3.6, 12, 7.2) }, uLampRow: { value: new Array(8).fill(-1) },
     uLampW: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) },
+    // the two masts that light a near car most have their shadow drawn each frame from where they stand (a small depth map of
+    // the car a mast): uDirVP takes a point of the road frame to its tile (x, y) and to the depth held there (z), uDirK is
+    // that mast's share of the light (x) and half the angle its head is seen under (y: how fast the edge softens)
+    uDirMap: { value: null }, uDirVP: { value: Array.from({ length: DCARS * 2 }, () => new THREE.Matrix4()) }, uDirK: { value: Array.from({ length: DCARS * 2 }, () => new THREE.Vector4()) },
   };
   // for the composite: the sky left to a road point near the cars, from the atlas
   const GLSL = [
@@ -62,6 +67,20 @@
     '  v /= max(t, 1e-4);',
     '  vec2 e = min(f, 1.0 - f) * uLampExt.zw;',
     '  return mix(1.0, v, smoothstep(0.0, 0.5, min(e.x, e.y)) * uLampStr);',
+    '}',
+    'uniform highp sampler2D uDirMap; uniform mat4 uDirVP[8]; uniform vec4 uDirK[8];',
+    // how much of mast j's lamp head a road point sees past the car: the car's depth from the mast, first read round the
+    // point for how far off what hides it is, then over the head's own width at that distance, so the edge is sharp at a
+    // tyre's foot and soft under the wing
+    'float r3Mast(int j, vec2 xz) {',
+    '  vec3 q = (uDirVP[j] * vec4(xz.x, 0.004, xz.y, 1.0)).xyz; vec2 t0 = vec2(float(j / 2), float(j - j / 2 * 2)), uv = q.xy;',
+    '  if (any(lessThan(uv, vec2(0.02))) || any(greaterThan(uv, vec2(0.98)))) return 1.0;',
+    '  ivec2 o = ivec2(t0) * 256; float far = 0.0, n = 0.0, k = uDirK[j].y;',
+    '  for (int i = 0; i < 9; i++) { vec2 e = vec2(float(i - i / 3 * 3) - 1.0, float(i / 3) - 1.0) * k * 0.13; float s = texelFetch(uDirMap, o + ivec2(clamp(uv + e, 0.0, 0.999) * 256.0), 0).r; if (s > 0.0 && s * 64.0 < q.z - 0.012) { far += q.z - s * 64.0; n += 1.0; } }',
+    '  if (n < 0.5) return 1.0;',
+    '  float r = clamp(far / n * k / 7.4, 0.8 / 256.0, 0.06), a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832, open = 0.0;',
+    '  for (int i = 0; i < 16; i++) { float m = float(i) * 2.39996 + a, l = sqrt((float(i) + 0.5) / 16.0) * r; float s = texelFetch(uDirMap, o + ivec2(clamp(uv + vec2(cos(m), sin(m)) * l, 0.0, 0.999) * 256.0), 0).r; open += s > 0.0 && s * 64.0 < q.z - 0.012 ? 0.0 : 1.0; }',
+    '  return open / 16.0;',
     '}',
     'float r3CarShade(vec3 wp, vec3 wn) {',
     '  float vis = 1.0;',
@@ -84,7 +103,8 @@
     '        v = mix(1.0, v, smoothstep(0.0, 0.3, min(e.x, e.y)));',
     '      }',
     // (at night both: the closed wedge at each tyre's foot and under the floor, as by day, and past it the shadow from the masts)
-    '      if (w > 0.0 && uLampOn > 0.0) v *= mix(1.0, r3CarLamp(i, lp.xz), uLampOn);',
+    '      if (w > 0.0 && uLampOn > 0.0) { float d0 = i < 4 ? uDirK[i * 2].x : 0.0, d1 = i < 4 ? uDirK[i * 2 + 1].x : 0.0, l = r3CarLamp(i, lp.xz) * (1.0 - d0 - d1);',
+    '        if (d0 > 0.0) l += d0 * r3Mast(i * 2, lp.xz); if (d1 > 0.0) l += d1 * r3Mast(i * 2 + 1, lp.xz); v *= mix(1.0, l, uLampOn); }',
     '      vis *= mix(1.0, v, w);',
     '    }',
     '  }',
@@ -182,6 +202,31 @@
   }
 
   const _I = new THREE.Matrix4();
+  // the masts' own shadows, each frame: list[k] = { geo, rel (the car's matrix in the road frame under it), d0, d1 (the way to
+  // its two masts, unit, or a zero w in uDirK for none) }
+  const lcam = new THREE.OrthographicCamera(-DREACH, DREACH, DREACH, -DREACH, 0.1, CAM * 2.5), _bias = new THREE.Matrix4();
+  function masts(list, n) {
+    if (!R || !atlas) return;
+    if (!dirRT) {
+      dirRT = new THREE.WebGLRenderTarget(DT * DCARS, DT * 2, { format: THREE.RedFormat, type: R.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+      U.uDirMap.value = dirRT.texture;
+    }
+    withState(() => {
+      dirRT.scissorTest = false; dirRT.viewport.set(0, 0, DT * DCARS, DT * 2); R.setRenderTarget(dirRT); R.setClearColor(BLACK, 1); R.clear(true, true, false);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) {
+        if (!(U.uDirK.value[i * 2 + j].x > 0)) continue;
+        const it = list[i], d = j ? it.d1 : it.d0;
+        carMesh.geometry = it.geo; carMesh.matrix.copy(it.rel); carMesh.matrixWorld.copy(it.rel);
+        lcam.position.copy(d).multiplyScalar(CAM); lcam.up.set(0, 1, 0); lcam.lookAt(0, 0, 0); lcam.updateMatrixWorld();
+        // (clip space to the tile's 0 to 1, and the third row the distance the map holds)
+        _bias.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
+        const M = U.uDirVP.value[i * 2 + j].copy(_bias).multiply(lcam.projectionMatrix).multiply(lcam.matrixWorldInverse).elements, V = lcam.matrixWorldInverse.elements;
+        M[2] = -V[2]; M[6] = -V[6]; M[10] = -V[10]; M[14] = -V[14];
+        dirRT.viewport.set(i * DT, j * DT, DT, DT); dirRT.scissor.set(i * DT, j * DT, DT, DT); dirRT.scissorTest = true; R.setRenderTarget(dirRT);
+        R.render(carScene, lcam);
+      }
+    });
+  }
   // the lamps' sides (0 ahead of the car, then round toward z), each the mean of RAYS directions spread evenly (the R2
   // sequence) over its own share of the round and from 22 to 44 degrees up, where the masts nearest a car stand: 5/255 a
   // ray, exact in a byte
@@ -480,5 +525,5 @@
     return rt;
   }
 
-  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeRoad, bakeRoadG, live, rowOf, ROWS, MODEL_ROWS, NX, NZ, SIDES, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
+  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeRoad, bakeRoadG, live, masts, DCARS, rowOf, ROWS, MODEL_ROWS, NX, NZ, SIDES, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
 })(typeof window !== 'undefined' ? window : globalThis);

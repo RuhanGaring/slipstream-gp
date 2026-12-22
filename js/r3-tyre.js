@@ -218,12 +218,12 @@
     // moulded, about 0.8 once scuffed: photographs of F1 slicks show a matte tread, softly lighter on top,
     // and the gloss on the sidewall, which is blacker and never touches the road). The sun's highlight and the sky's reflection are the same reflection,
     // so both are x1: with the sun's at x1.5 and the sky's at x0.4 the tyre changed with the weather.
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.55],
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.4],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1],
     // (a smooth surface mirrors everything at a glancing look; torn, dusty rubber hides itself in its own grain there. At 1
     // the lamps ahead laid a milky sheet over the top of the tyres at night)
-    ['Surface', 'graze', 'Reflection at a glancing look (1 a smooth surface)', 0, 1, 0.01, 0.35],
+    ['Surface', 'graze', 'Worn tread: reflection at a glancing look (1 as when new)', 0, 1, 0.01, 0.35],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
     ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.5],
@@ -285,7 +285,7 @@
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
-    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.24],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.39],
     ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
     ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0],
@@ -551,7 +551,7 @@
         '    normal = normalize(abs(det) * normal - sign(det) * (dFdx(tyHs) * R1 + dFdy(tyHs) * R2)); }',
       ].join('\n'))
       // (rubber is a plain dielectric: F0 about 0.04, scaled here; worn rubber loses its moulded skin's shine)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp) * mix(uT_graze, 1.0, tySide); }')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  { float tyWs = 1.0 - uT_wearSpec * tyScrA * tyTread; float tySp = mix(uT_spec * tyWs, uT_specSide, tySide); material.specularColor *= tySp; material.specularF90 = min(1.0, material.specularF90 * tySp) * mix(mix(1.0, uT_graze, min(tyScrA * 3.0, 1.0)), 1.0, tySide); }')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef RE_IndirectSpecular\n  radiance *= mix(uT_envSpec * (1.0 - uT_wearEnv * tyScrA), uT_envSide, tySide);\n#endif\n  iblIrradiance *= uT_skyK;')
       // The light that strikes a second facet before it leaves: the usual model (one bounce) loses it. A
       // facet of rubber reflects only F0 of what strikes it and takes in the rest, so only that share comes
