@@ -53,13 +53,16 @@
   // The circuit for a seed, built in parallel; resolves to the same result as TrackGen3.make (set: the
   // options the player has set, js/trackgen3.js). The promise has stop(): nobody waits for it any more.
   // Candidates are handed out in order to whichever worker is free; once one passes, nothing
-  // above it is started, and the answer is ready when every candidate below it has failed.
+  // above it is started, and the answer is ready when every candidate below it has failed. A candidate
+  // that everything waits for and that has been out for long (its worker still busy with a circuit nobody
+  // wants any more, or kept from the processor) is tried by a free worker as well: the first answer counts.
   function make(seed, style, onProgress, set) {
     const T = F1.TrackGen3 || F1.TrackGen2, P = start();
     style = F1.TrackGen2.styleOf(seed, style);
     const MAX = (T.has && T.has(style) ? T : F1.TrackGen2).MAX_TRIES;
     if (!P.length || broken) return Object.assign(Promise.resolve().then(() => T.make(seed, style, { set })), { stop() {} });
     const t0 = performance.now(), reasons = {}, failed = new Set();
+    const out = new Map(), SLOW = 2500; // candidate: when it was last handed out
     let next = 0, best = Infinity, settled = false;
     return Object.assign(new Promise((resolve, reject) => {
       const finish = () => {
@@ -73,10 +76,19 @@
         resolve(res);
       };
       const feed = w => {
-        if (settled || next >= MAX || next > best) return finish();
-        const k = next++;
+        if (settled) return;
+        let k = -1;
+        if (next < MAX && next <= best) k = next++;
+        else {
+          finish(); if (settled) return;
+          const now = performance.now(); let late = false;
+          for (const [q, t] of out) if (q < best) { late = true; if (now - t > SLOW && (k < 0 || q < k)) k = q; }
+          if (k < 0) { if (late) setTimeout(() => feed(w), 300); return; }
+        }
+        out.set(k, performance.now());
         ask(w, { kind: 'attempt', seed, style, k, set }).then(o => {
           if (o.broken) { if (!settled) { settled = true; try { resolve(T.make(seed, style, { set })); } catch (e) { reject(e); } } return; }
+          if (!out.delete(k)) return feed(w); // (answered already by another worker)
           if (o.ok) best = Math.min(best, k);
           else { failed.add(k); if (k < best) for (const why of o.why) reasons[why] = (reasons[why] || 0) + 1; }
           if (onProgress) onProgress(failed.size + (best < Infinity ? 1 : 0));

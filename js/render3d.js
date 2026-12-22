@@ -6684,7 +6684,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             if (loc.i != null && loc.i >= 0 && Math.abs(loc.d) >= tr.barr[loc.d >= 0 ? 1 : 0][loc.i] + d0 * 0.8 && !near(x2, z2, 2)) { put(x2, z2); add.push({ type: 'palm', x: x2, y: z2, r: r0 + rj() * rS, c: '#2f5a24', a: rj() * 6.283 }); }
           }
         }
-        items = items.concat(add);
+        // (in the two big cities none in a street's lanes nor in a house: the row runs on past every crossing, and over the
+        // reservation into the lanes on the other side of the boulevard)
+        const big = tr.gen2 && tr.gen2.big, F = big && big.field, K = big && big.RANK;
+        const lane = (L, names, v) => { for (let i = 0; i < L.length; i++) { const k = K[names[i]], a = Math.abs(v - L[i]); if (a < k.hw + 0.6 && a > (k.med || 0) / 2 - 0.4) return true; } return false; };
+        items = items.concat(!F ? add : add.filter(it => { const q = F.from(it.x, it.y); return !lane(F.us, F.colR, q[0]) && !lane(F.vs, F.rowR, q[1]) && !(typeof big.built === 'function' && big.built(it.x, it.y, 1.2)); }));
       }
     }
     // (off the venue's buildings and kit, on a 25 m grid of them: the forests' additions below as well,
@@ -8773,7 +8777,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       let best = null, bd = 1e9;
       for (const p of posts) { if (p.sd !== sd) continue; const f = ((p.i - a.i + N) % N) * ds, b2 = ((a.i - p.i + N) % N) * ds, d = f < 200 ? Math.abs(f - 110) : b2 < 200 ? Math.abs(b2 - 120) + 10 : 1e9; if (d < bd) { bd = d; best = p; } }
       if (!best) continue;
-      const c = street ? near(mod(best.i + Math.round(10 / ds), N), sd, 3.6, 2, true) : near(mod(best.i + Math.round(9 / ds), N), sd, 9, 3);
+      // (in the two big cities clear of the wall along its whole length, legs out: the wall steps in and out there)
+      const legs = (i, s2) => { let m = 0; for (let q = -4; q <= 4; q++) m = Math.max(m, tr.barr[s2 > 0 ? 1 : 0][mod(i + q, N)]); return m - tr.barr[s2 > 0 ? 1 : 0][i] + 4.1; };
+      const c = street ? near(mod(best.i + Math.round(10 / ds), N), sd, tr.gen2 && tr.gen2.big ? legs : 3.6, 2, true) : near(mod(best.i + Math.round(9 / ds), N), sd, 9, 3);
       if (!c || cranes.some(q => cyc(q.i, c.i) < 150)) continue;
       c.tall = street; cranes.push(c);
     }

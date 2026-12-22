@@ -241,6 +241,7 @@
     yield* cars(o, { Y, wall, dist, F, RANK, dry, big, nu, nv });
     yield* streetLight(o, { land, wall, dist, F, RANK, dry, big, nu, nv });
     if (wet) { mirror(water, tr, big, M); yield* boats(o, { F, big, dist }); }
+    glow(o, dry);
     C.stats = { ms: Math.round(performance.now() - t0), tris: Math.round([road, pave, lot, green, med, kerb, mark].reduce((s, a) => s + a.ix.length / 3, 0)) };
     return water;
   };
@@ -366,6 +367,19 @@
     const tp = new THREE.Points(h, tm); tp.frustumCulled = false; tp.matrixAutoUpdate = false; tp.renderOrder = 4; root.add(tp);
   }
 
+  // ---------- the city's light in the air low over the horizon, by night ----------
+  // A band round the city behind everything it holds, up to 15 degrees; a few levels of warm grey, more of it over the middle.
+  function glow(o, dry) {
+    const { tr, root } = o, S3 = F1.R3S.U; if (!S3 || !root.add) return; const b = tr.gen2.big, R = 5200, n = 48, P = [], I = []; let cx = 0, cz = 0, sw = 0;
+    for (const p of b.standing || b.plots) { const w = p.h * p.h; cx += p.x * w; cz += p.z * w; sw += w; } cx /= sw || 1; cz /= sw || 1;
+    for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; for (const h of [-0.02, 0.27]) P.push(cx + Math.cos(a) * R, h * R, cz + Math.sin(a) * R); if (i < n) { const k = i * 2; I.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+    const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uC: { value: new THREE.Vector3(...(dry ? [1, 0.8, 0.6] : [1, 0.9, 0.78])) }, uM: { value: new THREE.Vector2(cx, cz) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: LOGV + 'varying vec3 vP; uniform float uSelfK;\nvoid main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n}',
+      fragmentShader: LOGF + 'uniform float uSelfK; uniform vec3 uC; uniform vec2 uM; varying vec3 vP;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec3 d = vP - cameraPosition; float e = atan(d.y, length(d.xz)) * 57.2958, k = exp(-max(e, 0.0) / 4.5) * (1.0 - smoothstep(8.0, 15.0, e)) * smoothstep(-1.0, 0.5, e); vec2 c = uM - cameraPosition.xz; k *= 0.6 + 0.4 * dot(normalize(d.xz), c / max(1.0, length(c))) * smoothstep(100.0, 700.0, length(c));\n  gl_FragColor = vec4(uC * 0.011 * k * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
+    const q = new THREE.Mesh(g, m); q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; root.add(q);
+  }
+
   // ---------- the bay by night: the lit towers of both shores mirrored in the water ----------
   // For each 8 m along the bay, how far the towers of either shore stand and how high they are, in a small texture; the
   // water's shader follows the mirrored line of sight to them. (Not a second drawing of the city.)
@@ -381,6 +395,8 @@
     }
     // (open stretches of shore keep their neighbour's distance and a low row of lights)
     for (const w of [0, 1]) { let last = w ? 60 : -900; for (let k = 0; k < H; k++) { const i = (w * H + k) * 4; if (d[i + 1] > 0) last = d[i]; else { d[i] = last; d[i + 1] = 7; d[i + 2] = 0.9; d[i + 3] = 0.35; } } }
+    // (how far they stand, evened out over 90 m, so that the streaks do not jump from one tower to the next)
+    for (const w of [0, 1]) { const a = Array.from({ length: H }, (_, k) => d[(w * H + k) * 4]); for (let k = 0; k < H; k++) { let q = 0, n = 0; for (let e = Math.max(0, k - 5); e <= Math.min(H - 1, k + 5); e++) { q += a[e]; n++; } d[(w * H + k) * 4] = q / n; } }
     const t = new THREE.DataTexture(d, H, 2, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
     const m = M.water.clone(); m.userData = {}; const u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(y0, 1 / (y1 - y0)) }, uShX: { value: new THREE.Vector3(X[0] - O[0], Z[0] - O[0], O[0]) }, uShZ: { value: new THREE.Vector3(X[1] - O[1], Z[1] - O[1], O[1]) } };
     m.userData.patchKey = 'bayMirror';
@@ -391,12 +407,16 @@
   { float nk = ${NIGHT};
     if (nk > 0.0) {
       vec3 V = normalize(vFogWorld - cameraPosition), Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), n = normalize(mix(vec3(0.0, 1.0, 0.0), Nw, 0.3)), R = reflect(V, n); R.y = abs(R.y);
-      vec2 L = vec2(dot(uShX, vec3(vFogWorld.xz, 1.0)), dot(uShZ, vec3(vFogWorld.xz, 1.0))), h = vec2(dot(uShX.xy, R.xz), dot(uShZ.xy, R.xz)); float hl = max(length(h), 1e-4); h /= hl; float w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec4 q = vec4(0.0);
+      vec2 L = vec2(dot(uShX, vec3(vFogWorld.xz, 1.0)), dot(uShZ, vec3(vFogWorld.xz, 1.0))), h = vec2(dot(uShX.xy, R.xz), dot(uShZ.xy, R.xz)); float hl = max(length(h), 1e-4); h /= hl; float px = fwidth(L.x), w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec4 q = vec4(0.0);
       if (abs(h.x) > 0.04) { for (int k = 0; k < 3; k++) { q = texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)); D = clamp((q.r - L.x) / h.x, 5.0, 4000.0); y = L.y + h.y * D; } q = texture2D(uShT, vec2((y - uShY.x) * uShY.y, w));
-        float e = R.y / hl * D, F0 = 0.03 + 0.97 * pow(1.0 - clamp(-dot(V, n), 0.0, 1.0), 5.0), in1 = step(0.0, y - uShY.x) * step((y - uShY.x) * uShY.y, 1.0);
-        float win = 0.35 + 1.3 * step(0.45, bmH(vec2(floor(y / 3.4), floor(e / 9.0)))) * bmH(vec2(floor(y / 6.8), floor(e / 20.0) + 7.0));
-        float lit = smoothstep(q.g * 1.35, q.g * 0.55, e) * win * q.a * in1 * (1.0 - smoothstep(1200.0, 3000.0, D));
-        totalEmissiveRadiance += mix(vec3(0.62, 0.8, 1.0), vec3(1.0, 0.66, 0.34), q.b) * lit * F0 * nk * 0.42; }
+        float F0 = min(0.6, 0.03 + 0.97 * pow(1.0 - clamp(-dot(V, n), 0.0, 1.0), 5.0)), e = R.y / hl * D * 0.6, ty = (y - uShY.x) * uShY.y, in1 = step(0.0, ty) * step(ty, 1.0);
+        // (every tower a soft standing streak: its neighbours run into it, a few brighter columns in it, broken by the swell)
+        vec4 q2 = texture2D(uShT, vec2(ty + (fract(ty * 512.0) < 0.5 ? -1.0 : 1.0) / 512.0, w)); float s = 0.5 - abs(fract(ty * 512.0) - 0.5); s = 0.5 * (1.0 - smoothstep(0.0, 0.5, s));
+        float la = exp(-e / max(4.0, q.g * 0.6)) * q.a, lb = exp(-e / max(4.0, q2.g * 0.6)) * q2.a, lit = mix(la, lb, s), warmK = mix(q.b, q2.b, s);
+        float cy = y / 11.0, c0 = floor(cy), cf = smoothstep(0.0, 1.0, cy - c0), col = mix(bmH(vec2(c0, w)), bmH(vec2(c0 + 1.0, w)), cf);
+        float rip = mix(0.5 + 0.5 * sin(L.x * 1.7 + 2.0 * sin(L.y * 0.23) + uWvT * 1.1), 0.5, smoothstep(0.6, 2.4, px));
+        lit *= (0.3 + 1.1 * col * col) * (0.7 + 0.6 * rip) * smoothstep(0.0, 60.0, q.g + 25.0) * in1 * (1.0 - smoothstep(1200.0, 3000.0, D));
+        totalEmissiveRadiance += mix(vec3(0.62, 0.8, 1.0), vec3(1.0, 0.66, 0.34), warmK) * lit * F0 * nk * 0.34; }
     } }`);
     };
     water.material = m; F1.R3S.patch && F1.R3S.patch(m);
@@ -410,19 +430,19 @@
       for (let k = 0; k < 5; k++) { const a = k, b = (k + 1) % 5; tri(a, a + 5, b); tri(b, a + 5, b + 5); } tri(5, 9, 6); tri(6, 9, 8); tri(6, 8, 7); };
     box(-9, 11, -0.6, 1.9, 2, 2.6, [0.92, 0.92, 0.9], 6); box(-7, 4.5, 1.9, 2.75, 1.9, 1.8, [0.05, 0.06, 0.07], 2.5); box(-7.4, 4.9, 2.75, 2.95, 2.05, 2.05, [0.92, 0.92, 0.9], 2.6); box(-4.5, 1.6, 2.95, 3.7, 1.4, 1.3, [0.05, 0.06, 0.07], 1.2); box(-4.9, 2, 3.7, 3.85, 1.6, 1.6, [0.92, 0.92, 0.9], 1.4);
     const f = big.field, v0 = f.vs[0] + 60, v1 = f.vs[f.vs.length - 1] - 60;
-    for (let k = 0; k < 900 && L.length < 46; k++) {
-      const v = v0 + r() * (v1 - v0), off = 16 + r() * r() * 330, u = f.us[0] - 15 - 12 - off, [x, z] = F.to(u, v), d = dist(x, z); if (big.inland(x, z) > -9 || d > 480 || L.some(b => Math.hypot(b[0] - x, b[1] - z) < 26)) continue;
-      const a = F.to(u, v + 4), h = Math.atan2(-(a[1] - z), a[0] - x) + (off < 40 ? (r() - 0.5) * 0.12 : r() * 6.28); L.push([x, z, h, off < 40 ? 0.7 + r() * 0.6 : 0.8 + r() * 1.1]);
+    for (let k = 0; k < 900 && L.length < 64; k++) {
+      const v = v0 + r() * (v1 - v0), off = 16 + r() * r() * 330, u = f.us[0] - 15 - 12 - off, [x, z] = F.to(u, v), d = dist(x, z); if (big.inland(x, z) > -9 || d > 480 || L.some(b => Math.hypot(b[0] - x, b[1] - z) < 44)) continue;
+      const a = F.to(u, v + 4), h = Math.atan2(-(a[1] - z), a[0] - x) + (off < 40 ? (r() - 0.5) * 0.12 : r() * 6.28); L.push([x, z, h, off < 40 ? 1 + r() * 0.8 : 1.2 + r() * 1.6]);
     }
     yield 'big city boats'; C.boats = L.length; C.boatList = L; if (!L.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); g.computeBoundingSphere();
-    const im = new THREE.InstancedMesh(g, std({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }), L.length), m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pt = [], pc = [];
-    L.forEach((b, i) => { im.setMatrixAt(i, m4.compose(new THREE.Vector3(b[0], 0.2, b[1]), Q.setFromAxisAngle(up, b[2]), new THREE.Vector3(b[3], b[3], b[3]))); for (const [a, y, c] of [[-1.5, 4.9, [1, 0.95, 0.85]], [-5, 2.3, [1, 0.7, 0.36]], [1.5, 2.3, [1, 0.7, 0.36]], [-8.6, 2.2, [0.5, 0.75, 1]]]) { pt.push(b[0] + Math.cos(b[2]) * a * b[3], 0.2 + y * b[3], b[1] - Math.sin(b[2]) * a * b[3]); pc.push(...c); } });
+    const im = new THREE.InstancedMesh(g, std({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide, emissive: '#aab4c0', emissiveIntensity: 0.045 }), L.length), m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pt = [], pc = [];
+    L.forEach((b, i) => { im.setMatrixAt(i, m4.compose(new THREE.Vector3(b[0], 0.2, b[1]), Q.setFromAxisAngle(up, b[2]), new THREE.Vector3(b[3], b[3], b[3]))); for (const [a, y, c] of [[-1.5, 4.9, [1, 0.95, 0.85]], [-5, 2.3, [1, 0.7, 0.36]], [1.5, 2.3, [1, 0.7, 0.36]], [-8.6, 2.2, [0.5, 0.75, 1]], [-3.2, 2.4, [1, 0.78, 0.46]], [0, 2.4, [1, 0.78, 0.46]], [3.2, 2.4, [1, 0.7, 0.36]], [-3, 3.4, [1, 0.86, 0.64]], [-0.6, 3.4, [1, 0.86, 0.64]], [8.8, 2.2, [1, 0.95, 0.85]]]) { pt.push(b[0] + Math.cos(b[2]) * a * b[3], 0.2 + y * b[3], b[1] - Math.sin(b[2]) * a * b[3]); pc.push(...c); } });
     im.computeBoundingSphere(); im.matrixAutoUpdate = false; root.add(im);
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(pt, 3)); h.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
     const lm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: LOGV + 'attribute vec3 color; varying vec3 vC; uniform float uSelfK;\nvoid main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(520.0 / max(1.0, -mv.z), 1.8, 8.0); }',
-      fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 1.5 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
+      vertexShader: LOGV + 'attribute vec3 color; varying vec3 vC; uniform float uSelfK;\nvoid main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(620.0 / max(1.0, -mv.z), 2.0, 9.0); }',
+      fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 2.1 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
     const lp = new THREE.Points(h, lm); lp.frustumCulled = false; lp.matrixAutoUpdate = false; lp.renderOrder = 4; root.add(lp);
   }
   F1.CityFloor = C;

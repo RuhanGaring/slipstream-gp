@@ -644,15 +644,23 @@ table.res tr.cutline td { padding: 4px 10px; font-size: 11px; font-weight: 800; 
 .gx-tabs button.sel { background: #fff; color: #111; }
 .gx-tabs button:focus-visible { outline: 2px solid var(--f1); outline-offset: 2px; }
 .gx-tabs i { font-style: normal; font-variant-numeric: tabular-nums; margin-left: 6px; }
-.gx-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; height: calc(100% - 66px); min-height: 0; }
-.gx-rail { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.gx-split { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 20px; height: calc(100% - 66px); min-height: 0; }
+.gx-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 3px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.gx-rail > * { grid-column: 1 / -1; min-width: 0; }
+.gx-rail > .gx-pic { grid-column: auto; }
 .gx-style { padding: 7px 14px 7px 16px; background: var(--carbon); cursor: pointer; transition: background .12s, color .12s; }
 .gx-style b { display: block; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; line-height: 1.2; }
 .gx-style small { display: block; font-size: 12px; font-weight: 600; color: var(--m-ink-3); line-height: 1.25; }
+/* a kind of place: one lap of such a map on its own ground and the name; the line on what it is stands under them all */
+.gx-pic { padding: 3px 3px 4px; text-align: center; }
+.gx-pic canvas { display: block; width: 100%; height: 42px; min-height: 0; }
+.gx-pic b { margin-top: 4px; font-size: 11px; font-weight: 700; line-height: 1.1; letter-spacing: .03em; } .gx-pic small { display: none; } .gx-style.gx-pic.sel b::after { display: none; }
+.gx-about { min-height: 32px; padding: 3px 2px 0; font-size: 12.5px; font-weight: 600; line-height: 1.25; color: #c9c9d2; }
+.gx-style.at:not(.sel) { box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .gx-style.sel { box-shadow: inset 0 0 0 1px var(--f1); }
 .gx-style.sel b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 9px; vertical-align: 2px; background: var(--f1); transform: skewX(-14deg); }
 .gx-style.f { background: #fff; color: #111; } .gx-style.f small { color: #55555f; }
-.gx-seed { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; min-height: 52px; margin: 6px 0; background: var(--carbon); cursor: text; transition: background .12s, color .12s; }
+.gx-seed { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; min-height: 48px; margin: 6px 0 0; background: var(--carbon); cursor: text; transition: background .12s, color .12s; }
 .gx-seed label { display: flex; align-items: baseline; justify-content: center; gap: 10px; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--m-ink-3); cursor: text; }
 .gx-seed input { all: unset; box-sizing: content-box; width: 7ch; text-align: center; font-size: 21px; font-weight: 900; font-style: italic; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #fff; caret-color: var(--f1); user-select: text; -webkit-user-select: text; }
 .gx-seed input::selection, .gx-name::selection { background: var(--f1); color: #fff; }
@@ -660,7 +668,28 @@ table.res tr.cutline td { padding: 4px 10px; font-size: 11px; font-weight: 800; 
 .gx-seed .ar-l::after, .gx-seed .ar-r::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: 9px; height: 12px; margin: -6px 0 0 -4px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); pointer-events: none; }
 .gx-seed .ar-l::after { transform: scaleX(-1); }
 .gx-seed.f { background: #fff; color: #111; } .gx-seed.f label { color: #55555f; } .gx-seed.f input { color: #111; }
-.gx-rail .li { padding: 8px 14px; }
+/* the map's id: typed, pasted or copied */
+.gx-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; min-height: 42px; margin-bottom: 6px; background: var(--carbon); cursor: text; transition: background .12s, color .12s; }
+.gx-id label { display: flex; align-items: center; gap: 10px; min-width: 0; padding-left: 14px; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--m-ink-3); cursor: text; }
+.gx-id input { all: unset; box-sizing: border-box; flex: 1; min-width: 0; font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; color: #fff; caret-color: var(--f1); user-select: text; -webkit-user-select: text; overflow: hidden; text-overflow: ellipsis; }
+.gx-id input::selection { background: var(--f1); color: #fff; }
+.gx-id button { all: unset; box-sizing: border-box; min-width: 84px; padding: 0 14px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.08); cursor: pointer; }
+.gx-id button:hover:not(:disabled) { background: #fff; color: #111; } .gx-id button:disabled { opacity: .4; cursor: default; }
+.gx-id.f { background: #fff; color: #111; } .gx-id.f label { color: #55555f; } .gx-id.f input, .gx-id.f button { color: #111; } .gx-id.f button { background: rgba(0,0,0,.08); }
+.gx-id.bad { box-shadow: inset 0 0 0 2px var(--f1); }
+/* the options of a place, the lock beside each */
+.gx-rail .opt { grid-template-columns: 92px minmax(0, 1fr) 42px; min-height: 46px; padding: 4px 0 4px 14px; }
+.gx-rail .opt .on { font-size: 14px; } .gx-rail .opt .val { font-size: 13px; letter-spacing: .04em; grid-template-columns: 24px 1fr 24px; }
+.gx-rail .opt .pips { margin-top: 4px; }
+.gx-lock { all: unset; align-self: stretch; display: grid; place-items: center; cursor: pointer; color: var(--m-ink-3); }
+.gx-lock i { position: relative; width: 12px; height: 9px; margin-top: 6px; background: currentColor; }
+.gx-lock i::before { content: ''; position: absolute; left: 2px; bottom: 8px; width: 4px; height: 6px; border: 2px solid currentColor; border-bottom: 0; border-radius: 5px 5px 0 0; transform: translate(5px, 0); }
+.gx-lock.on { color: var(--f1); } .gx-lock.on i::before { transform: none; }
+.gx-lock:hover { color: #fff; } .opt.f .gx-lock { color: #77777f; } .opt.f .gx-lock.on, .opt.f .gx-lock:hover { color: var(--f1); }
+.gx-rail .li { padding: 5px 14px; min-height: 0; }
+/* (in detail: eight options and six commands above each other in a low window) */
+body:not(.compact) .gx-more .opt { min-height: 42px; } body:not(.compact) .gx-more .li { padding: 4px 14px; min-height: 30px; } body:not(.compact) .gx-more .li div.sub { display: none; }
+body:not(.compact) .gx-more .gx-seed, body:not(.compact) .gx-more .gx-id { min-height: 40px; }
 .gx-rail .li .nm { font-size: 15px; } .gx-rail .li.f { transform: none; }
 .li.off { opacity: .45; }
 .gx-go:not(.f):not(.off) .flag { background: var(--f1); color: #fff; }

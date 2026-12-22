@@ -3,7 +3,8 @@ drawn here. Every name is invented (or the game's own sponsors').   usage: pytho
 Rectangles, from the top left: letters 20 of 512x128 at y 0; screens 8 of 512x256 at y 640; blades 8 of 128x512 at y 1152; tall
 screens 4 of 256x512 at x 1024; sponsors 8 of 256x128 at y 1664; shrubs 2 of 256x256 at x 1024; plain light 32 of 64x64 at x 1536;
 lines of light 4 of 2048x32 at y 1920. Alpha: under a half is the glow round a letter, shown at night only.
-With bay: the same places filled for the tropical city, with no word of the boulevard's casinos in them."""
+With bay: the same places filled for the tropical city, with no word of the boulevard's casinos in them (and the desert's
+sheet has no word of the water: no quay, tide, harbour or marina)."""
 import sys, math, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -24,10 +25,10 @@ def glow(im, col, r, k):
     al = np.maximum(a0, np.minimum(g, .42)); out = c * a0[..., None] + q * (1 - a0[..., None]); return Image.fromarray(np.dstack([out, al * 255]).clip(0, 255).astype(np.uint8), 'RGBA')
 W, C, AM, R, P, G, B, V = (255, 246, 232), (120, 226, 255), (255, 176, 62), (255, 62, 48), (255, 92, 176), (120, 255, 170), (84, 140, 255), (176, 120, 255)
 LET = [('COPPER MESA', 'ROCKEB.TTF', AM), ('Sandglass', 'BRUSHSCI.TTF', W), ('LUCKY COMET', 'impact.ttf', R), ('GRAND HALCYON', 'georgiab.ttf', W), ('SILVER DRAW', 'TCCEB.TTF', C), ('KODIAK LODGE', 'ROCKB.TTF', AM), ('MERIDIAN BANK', 'segoeuib.ttf', W),
-       ('Orchid Court', 'georgiab.ttf', P), ('TIDEWATER TRUST', 'GOTHICB.TTF', C), ('VANTA', 'ariblk.ttf', W), ('PEPPERFIN', 'ariblk.ttf', G), ('Neon Fern', 'BRUSHSCI.TTF', G), ('BRIGHTWATER', 'segoeuib.ttf', B), ('zipple', 'GOTHICB.TTF', P),
-       ('MOONSTONE MALL', 'TCCEB.TTF', W), ('AUREX', 'AGENCYB.TTF', G), ('PALISADE 88', 'bahnschrift.ttf', AM), ('QUAYSIDE MART', 'ariblk.ttf', R), ('SOLENNE', 'GOTHICB.TTF', W), ('The Ember Room', 'georgiab.ttf', (255, 120, 40))]
+       ('Orchid Court', 'georgiab.ttf', P), ('REDSTONE TRUST', 'GOTHICB.TTF', C), ('VANTA', 'ariblk.ttf', W), ('PEPPERFIN', 'ariblk.ttf', G), ('Neon Fern', 'BRUSHSCI.TTF', G), ('SUNSET PLAZA', 'segoeuib.ttf', B), ('zipple', 'GOTHICB.TTF', P),
+       ('MOONSTONE MALL', 'TCCEB.TTF', W), ('AUREX', 'AGENCYB.TTF', G), ('PALISADE 88', 'bahnschrift.ttf', AM), ('CANYON MART', 'ariblk.ttf', R), ('SOLENNE', 'GOTHICB.TTF', W), ('The Ember Room', 'georgiab.ttf', (255, 120, 40))]
 if BAY:
-    for i, q in {0: ('HARBOUR ONE', 'segoeuib.ttf', W), 1: ('Frangipani', 'BRUSHSCI.TTF', P), 2: ('STRAITLINE', 'segoeuib.ttf', R), 4: ('PACIFIC LEDGER', 'GOTHICB.TTF', W), 5: ('KODIAK COFFEE', 'ROCKB.TTF', AM), 14: ('MOONSTONE POINT', 'TCCEB.TTF', W), 16: ('MARINA 88', 'bahnschrift.ttf', C), 19: ('Lantern Quay', 'georgiab.ttf', (255, 120, 40))}.items(): LET[i] = q
+    for i, q in {0: ('HARBOUR ONE', 'segoeuib.ttf', W), 1: ('Frangipani', 'BRUSHSCI.TTF', P), 2: ('STRAITLINE', 'segoeuib.ttf', R), 4: ('PACIFIC LEDGER', 'GOTHICB.TTF', W), 5: ('KODIAK COFFEE', 'ROCKB.TTF', AM), 8: ('TIDEWATER TRUST', 'GOTHICB.TTF', C), 12: ('BRIGHTWATER', 'segoeuib.ttf', B), 17: ('QUAYSIDE MART', 'ariblk.ttf', R), 14: ('MOONSTONE POINT', 'TCCEB.TTF', W), 16: ('MARINA 88', 'bahnschrift.ttf', C), 19: ('Lantern Quay', 'georgiab.ttf', (255, 120, 40))}.items(): LET[i] = q
 for i, (t, f, c) in enumerate(LET):
     im = Image.new('RGBA', (1024, 256), (0, 0, 0, 0)); text(im, t, f, (54, 46, 970, 210), c + (255,))
     # (a face a little brighter in its middle, as a tube or a row of diodes behind a sheet)
@@ -56,7 +57,7 @@ def screen(i):
     if i == 1: car(im, 560, 380, 300, (240, 244, 250)); text(im, 'NIGHT GRAND PRIX', 'ariblk.ttf', (50, 50, 970, 190), W); text(im, 'SLIPSTREAM', 'segoeuiz.ttf', (50, 200, 520, 270), C); [ImageDraw.Draw(im).line((0, 420 + j * 14, 1024, 420 + j * 14), (120, 200, 255, 255), 3) for j in range(4)]
     if i == 2:
         d = ImageDraw.Draw(im); [d.rounded_rectangle((680 + j * 100, 90 + j * 20, 760 + j * 100, 460 + j * 20), 26, c) for j, c in enumerate(((250, 80, 150, 255), (255, 230, 90, 255), (80, 220, 190, 255)))]; text(im, 'zipple', 'GOTHICB.TTF', (40, 90, 640, 330), W); text(im, 'sour cherry soda', 'segoeuib.ttf', (60, 350, 600, 420), (255, 230, 200))
-    if i == 3: waves(im, [(20, 120, 130), (16, 86, 110), (10, 56, 84)], 3); text(im, 'TIDEWATER TRUST', 'GOTHICB.TTF', (60, 60, 960, 190), W); text(im, 'steady since the first tide', 'segoeui.ttf', (240, 210, 780, 260), (210, 245, 245))
+    if i == 3: waves(im, [(20, 120, 130), (16, 86, 110), (10, 56, 84)] if BAY else [(196, 110, 62), (150, 70, 48), (96, 40, 38)], 3); text(im, 'TIDEWATER TRUST' if BAY else 'REDSTONE TRUST', 'GOTHICB.TTF', (60, 60, 960, 190), W); text(im, 'steady since the first tide' if BAY else 'as steady as the mesa', 'segoeui.ttf', (240, 210, 780, 260), (210, 245, 245))
     if i == 4: d = ImageDraw.Draw(im); d.rounded_rectangle((640, 40, 860, 490), 30, (12, 12, 14, 255), (190, 194, 204, 255), 8); im.alpha_composite(grad(196, 420, (255, 110, 60), (90, 40, 200), .8), (652, 56)); text(im, 'VANTA', 'ariblk.ttf', (50, 130, 560, 290), W); text(im, 'one more look', 'segoeuil.ttf', (60, 310, 550, 380), (200, 206, 216))
     if i == 5: waves(im, [(90, 30, 170), (180, 40, 160), (255, 90, 120), (255, 170, 90)], 4); blobs(im, [(255, 255, 255)], 60, 2, 5, 1)
     if i == 6: text(im, 'LUCKY COMET', 'impact.ttf', (60, 40, 964, 200), (255, 214, 80)); d = ImageDraw.Draw(im); d.rectangle((90, 230, 934, 440), (10, 4, 6, 255)); text(im, '8 412 650', 'bahnschrift.ttf', (130, 260, 894, 410), (255, 90, 40))

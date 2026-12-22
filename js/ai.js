@@ -32,7 +32,7 @@
     thrRamp: 1.997, thrLoad: 0.2654, leadT: 0.09159,
     // wet track: the share of the tyres' grip the plan uses, a margin on top, and how far in from
     // the edge (metres, at full wet) the car keeps (tuned on heavy-rain races: recoveries 151 to 22)
-    wetK: 0.82, wetMargin: 0.05, wetEdge: 0.6,
+    wetK: 0.82, wetMargin: 0.05, wetEdge: 0.6, wetBay: 0.14,
     // racecraft margins, tuned on full 20-car races (tools/racetune.js)
     mpc: 0, mpcTrig: 60, mpcCorner: 3.5, mpcCare: 1.6, mpcKeep: 1.5, mpcPass: 8, hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1.2, lap1Brk: 0.72, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
     // race starts: reaction from lights out to the clutch, seconds (a quickest base, a spread from driver
@@ -1160,7 +1160,7 @@
       const gf = (car.grip == null ? 0.972 : car.grip) / 0.972 / (b.profK || 1) * (1 - (1 - car.dfMul) * P.dirtyK);
       // (the plan was coached on mediums: softer tyres in good shape have a little more in them)
       vt *= Math.sqrt(Math.min(gf, 1.03));
-      if (car.wetness > 0.05) vt *= 1 - P.wetMargin * Math.min(1, car.wetness * 1.2); // a careful margin on a slippery road
+      if (car.wetness > 0.05) vt *= 1 - (P.wetMargin + (tr.def && tr.def.big === 'bay' ? P.wetBay : 0)) * Math.min(1, car.wetness * 1.2); // a careful margin on a slippery road (and more between the marina city's tight walls)
     }
     // a local yellow: a car stopped, spun or crawling on the road ahead; lift through the zone
     if (b.yZone) vt *= b.yZone.dbl ? P.yellowDK : P.yellowZK;
