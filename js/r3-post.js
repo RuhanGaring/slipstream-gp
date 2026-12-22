@@ -1528,9 +1528,20 @@
   // With post off (Low and below) there is no composite to grade the picture in, and it went out through three's plain ACES
   // curve: pale, cool and flat beside the other presets. The composite's curve and grade are three's custom tone mapping
   // here, so each material applies them as it draws, with no pass and no target of its own. Not in it: what needs the
-  // finished picture (bloom, shade, lens, metering). Its values are the composite's own uniforms, handed to every program as
+  // finished picture (bloom, shade, distortion, metering). Its values are the composite's own uniforms, handed to every program as
   // it comes up; a program drawn before that has the defaults written into it.
   const GV = { a: new THREE.Vector4(), b: new THREE.Vector4(), c: new THREE.Vector4(), s: 1, v: 1, last: '' };
+  // (the lens's light falling off toward the corners, lensVig above, does not need it: a few sums a pixel in each material.
+  // Without it Low's corners stood up to twice as light as High's, and with them the road beside the car, the wall and the
+  // trees overhead. VG: from gl_FragCoord to the sensor, VK: the lens's three terms times the share left of them)
+  const VG = new THREE.Vector4(), VK = new THREE.Vector3();
+  const VIG = 'uniform vec4 r3Vg; uniform vec3 r3Vk;\nfloat r3Vig() { vec2 p = gl_FragCoord.xy * r3Vg.xy - r3Vg.zw; float d = dot(p, p); return max(1.0 + d * (r3Vk.x + d * (r3Vk.y + d * r3Vk.z)), 0.0); }\n';
+  function vigVals(renderer, mode) {
+    const cam = (G.__camKind && CAMS[G.__camKind]) || camOf(mode || ''), L = Q.lensDist && cam.lens ? LENSES[cam.lens] : null, w = renderer.domElement.width, h = renderer.domElement.height;
+    if (!L || !w || !h) { VG.set(0, 0, 0, 0); VK.set(0, 0, 0); return; }
+    const asp = w / h, z = 1 / Math.hypot(L.as, 1), x = z * (asp >= L.as ? L.as : asp), y = z * (asp >= L.as ? L.as / asp : 1);
+    VG.set(2 * x / w, 2 * y / h, x, y); VK.set(L.v[0], L.v[1], L.v[2]).multiplyScalar(Q.camVig);
+  }
   const f4 = v => 'vec4(' + v.toArray().map(x => x.toFixed(4)).join(', ') + ')';
   function gradeVals(satG, curve) {
     const u = compMat.uniforms, w = u.uWxWB.value;
@@ -1551,10 +1562,10 @@
     if (gradeIn || !C.tonemapping_pars_fragment.includes(was)) return;
     gradeIn = true; gradeVals(2.1, 0.1);
     C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(was, () => [
-      'uniform vec4 r3Ga; uniform vec4 r3Gb; uniform vec4 r3Gc; uniform float r3Gs;',
+      VIG + 'uniform vec4 r3Ga; uniform vec4 r3Gb; uniform vec4 r3Gc; uniform float r3Gs;',
       'vec3 CustomToneMapping(vec3 c) {',
       '  bool on = r3Ga.z > 0.0; vec4 a = on ? r3Ga : ' + f4(GV.a) + ', b = on ? r3Gb : ' + f4(GV.b) + ', l = on ? r3Gc : ' + f4(GV.c) + ';',
-      '  c = max(c, vec3(0.0)) * toneMappingExposure * b.rgb;',
+      '  c = max(c, vec3(0.0)) * toneMappingExposure * r3Vig() * b.rgb;',
       '#ifdef R3_SKY',
       '  { float sl = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(sl + (on ? r3Gs : ' + GV.s.toFixed(4) + ') * (c - sl), 0.0); }',
       '#endif',
@@ -1621,17 +1632,18 @@
   gradeTable(true);
   // before a frame without post: the values, to each program that has not had them (and is ready: asking sooner waits for it)
   const _gdone = new WeakMap();
-  function gradeFrame(renderer, g) {
-    gradeVals(g[1], g[0]);
-    const key = [GV.a, GV.b, GV.c].map(v => v.x.toFixed(4) + v.y.toFixed(4) + v.z.toFixed(4) + v.w.toFixed(4)).join() + GV.s.toFixed(4);
-    if (key !== GV.last) { GV.last = key; GV.v++; }
+  function gradeFrame(renderer, g, mode) {
+    gradeVals(g[1], g[0]); vigVals(renderer, mode);
+    const lut = [GV.a, GV.b, GV.c].map(v => v.x.toFixed(4) + v.y.toFixed(4) + v.z.toFixed(4) + v.w.toFixed(4)).join() + GV.s.toFixed(4), key = lut + VG.toArray().join() + VK.toArray().join();
+    if (key !== GV.key) { GV.last = lut; GV.key = key; GV.v++; }
     if (F1.R3S && F1.R3S.lite.on) gradeTable();
     const gl = renderer.getContext(), P = renderer.info.programs;
     for (let i = 0; i < P.length; i++) {
       const p = P[i]; if (_gdone.get(p) === GV.v || !p.program || !p.isReady()) continue;
       _gdone.set(p, GV.v);
-      const U = p.getUniforms(); if (!U.map.r3Ga) continue;
+      const U = p.getUniforms(); if (!U.map.r3Ga && !U.map.r3Vg) continue;
       renderer.state.useProgram(p.program);
+      if (U.map.r3Vg) { U.setValue(gl, 'r3Vg', VG); U.setValue(gl, 'r3Vk', VK); } if (!U.map.r3Ga) continue;
       U.setValue(gl, 'r3Ga', GV.a); U.setValue(gl, 'r3Gb', GV.b); U.setValue(gl, 'r3Gc', GV.c); if (U.map.r3Gs) U.setValue(gl, 'r3Gs', GV.s);
     }
   }

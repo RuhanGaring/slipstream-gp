@@ -251,6 +251,7 @@
     'uniform sampler2D uLfEnv; uniform float uLfEnvK;'].join('\n');
   const LF_PARS = [
     'uniform vec4 uLf; uniform vec4 uLf2; uniform sampler2D uLeafN; uniform vec2 uLfN; float lfAO = 1.0; float lfEst = 0.0; float lfTh = 0.77;',
+    '#define R3_LEAF_AO lfAO', // (the floodlights' fill, js/r3-shaders.js, is held back by it too)
     'void RE_Direct_Leaf( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {',
     '  float ndl = dot( geometryNormal, directLight.direction );',
     '  float wrap = max( ( ndl + uLf.x ) / ( 1.0 + uLf.x ), 0.0 );',

@@ -2299,7 +2299,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
     // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
     S3.uGNight.value.set(1 - SV('nightGrass', 0.45) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
-    S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0.5) * fl * (1 - U.smooth(e / 8)));
+    S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
     const B = state.base;
@@ -6686,8 +6686,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const AG = 25, aGrid = new Map();
     root.userData.forestAvoid = avoid || []; root.userData.forestWater = W2.water || null;
     for (const f of avoid || []) { const R = f.r + 10; for (let gx = Math.floor((f.x - R) / AG); gx <= Math.floor((f.x + R) / AG); gx++) for (let gz = Math.floor((f.y - R) / AG); gz <= Math.floor((f.y + R) / AG); gz++) { const k = gx * 65536 + gz; let l = aGrid.get(k); if (!l) aGrid.set(k, l = []); l.push(f); } }
-    const avoided = it => { const l = aGrid.get(Math.floor(it.x / AG) * 65536 + Math.floor(it.y / AG)); return !!l && l.some(f => Math.hypot(f.x - it.x, f.y - it.y) < f.r + (it.r || 3) * 0.7); };
-    if (aGrid.size) items = items.filter(it => !avoided(it));
+    // (and off the grandstands as they stand: the kit's are deeper than the plan's rectangles, and the rows of trees along the
+    // lap, WALL above, never asked: Varenna's main stand had trees growing through its seats and its roof)
+    const sBays = F1.Kit && F1.Kit.standDepth ? (tr.__standBays || []).map(b => ({ x: b.x, z: b.z, c: Math.cos(b.h), s: Math.sin(b.h), l: 8 * b.sx, d: F1.Kit.standDepth(b.asset) })) : [];
+    const inStand = it => { const m = (it.r || 3) * 0.6 + 0.5; for (const b of sBays) { const dx = it.x - b.x, dz = it.y - b.z, u = dx * b.c - dz * b.s, w = dx * b.s + dz * b.c; if (u > -m && u < b.l + m && w < 2 + m && w > -(b.d + m)) return true; } return false; };
+    const avoided = it => { const l = aGrid.get(Math.floor(it.x / AG) * 65536 + Math.floor(it.y / AG)); return (!!l && l.some(f => Math.hypot(f.x - it.x, f.y - it.y) < f.r + (it.r || 3) * 0.7)) || inStand(it); };
+    if (aGrid.size || sBays.length) items = items.filter(it => !avoided(it));
     // forests as masses, not rows: a tree inside a stand (two or more others within 15 m) gets two
     // more behind it, away from the track, and the edge facing the track a skirt of shrubs and saplings
     // (kept clear of the barrier)
@@ -6706,7 +6710,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (conifer || near(it) >= 2) for (let k = 0; k < 2; k++) { const o = (conifer ? 2.5 + rr() * 2.5 + k * 3.8 : 5 + rr() * 9 + k * 7), l = (rr() - 0.5) * 10; add.push({ type: 'tree', x: it.x + nx * o + tx * l, y: it.y + nz * o + tz * l, r: it.r * (0.7 + rr() * 0.6) }); }
         for (let k = 0; k < 5; k++) { const o = k < 3 ? -(0.5 + rr() * 4) : 1 + rr() * 6, l = (rr() - 0.5) * 11; if (ad + o > wall) add.push({ type: 'tree', shrub: true, x: it.x + nx * o + tx * l, y: it.y + nz * o + tz * l, r: 1 }); }
       }
-      items = items.concat(aGrid.size ? add.filter(it => !avoided(it)) : add);
+      items = items.concat(aGrid.size || sBays.length ? add.filter(it => !avoided(it)) : add);
     }
     // (the scanned-model impostors of js/r3-trees.js, flat pictures turned to face the camera, and
     // their painted forest walls are off, at the owner's request: every tree is modelled below)
@@ -13019,7 +13023,7 @@ void main() {
       renderer.toneMapping = THREE.CustomToneMapping;
       renderer.toneMappingExposure = exposure * F1.R3Post.gradeAe();
       if (!G.__grade) _grade[1] = satOf() * 1.05;
-      F1.R3Post.gradeFrame(renderer, G.__grade || _grade);
+      F1.R3Post.gradeFrame(renderer, G.__grade || _grade, C.mode);
       const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
       sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
       renderer.setRenderTarget(null);

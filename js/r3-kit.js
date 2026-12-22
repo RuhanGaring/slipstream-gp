@@ -124,6 +124,33 @@
     return out;
   }
   // a variant: lods[l] = { atlas: raw, ad: raw }, its extent along X, and per LOD BufferGeometries (lazy)
+  // The barriers' lighter levels were baked with nearly every triangle drawn together to one texel of the sheet. On High they
+  // start 70 m away; Low and below draw them from a metre on (K.lodK), and there every triangle showed: a concrete wall in
+  // pink and green wedges, each its texel's tint, and speckled, as a triangle without an extent in the sheet has no
+  // direction to turn the normal map to. Concrete: the full model in place of the second level, which has as many triangles,
+  // and the third level's bare triangles all from one place of the sheet, the front's mean colour. Every barrier: a few
+  // texels' extent for each such triangle, along its own plane, so that its normal is well defined.
+  const WALL_UV = [0.5601, 1 - 0.8999];
+  function mendLods(name, va) {
+    const L = va.lods, conc = /^concrete_(vertical|jersey)/.test(name);
+    for (let l = 1; l < L.length; l++) for (const part in L[l]) {
+      const full = L[0][part], r = L[l][part];
+      if (part === 'ad' || r.kuv) continue;
+      if (conc && full && r.idx.length >= full.idx.length * 0.6) { L[l][part] = full; continue; }
+      const { pos: P, nrm: N, uv: T, idx: I } = r, flag = new Uint8Array(P.length / 3), snap = conc && !/stripe/.test(name);
+      for (let q = 0; q < I.length; q += 3) {
+        const a = I[q] * 2, b = I[q + 1] * 2, c = I[q + 2] * 2;
+        if (Math.abs((T[b] - T[a]) * (T[c + 1] - T[a + 1]) - (T[b + 1] - T[a + 1]) * (T[c] - T[a])) < 1e-9) flag[I[q]] = flag[I[q + 1]] = flag[I[q + 2]] = 1;
+      }
+      for (let k = 0; k < flag.length; k++) if (flag[k]) {
+        const o = k * 3, ax = Math.abs(N[o]), ay = Math.abs(N[o + 1]), az = Math.abs(N[o + 2]), E = 1 / 2048; // (a texel a metre)
+        const u = az >= ax && az >= ay ? P[o] : ax >= ay ? P[o + 2] : P[o], v = ay > ax && ay > az ? P[o + 2] : P[o + 1];
+        if (snap) { T[k * 2] = WALL_UV[0]; T[k * 2 + 1] = WALL_UV[1]; }
+        T[k * 2] += u * E; T[k * 2 + 1] += v * E;
+      }
+    }
+    return va;
+  }
   function variantOf(nodes) {
     const lods = [];
     for (const name in nodes) {
@@ -221,7 +248,7 @@
       for (const name in idx.assets) {
         const a = idx.assets[name];
         K.assets[name] = { name, group: a.group, atlases: a.atlases || [a.group], len: a.len || 0, tracks: a.tracks || null, variants: [] };
-        a.files.forEach((f, i) => glbP.push(F1.Offline.get(f).then(b => b.arrayBuffer()).then(buf => { K.assets[name].variants[i] = variantOf(parseGlb(buf)); })));
+        a.files.forEach((f, i) => glbP.push(F1.Offline.get(f).then(b => b.arrayBuffer()).then(buf => { K.assets[name].variants[i] = a.group && /^barriers_/.test(a.group) ? mendLods(name, variantOf(parseGlb(buf))) : variantOf(parseGlb(buf)); })));
       }
       const detP = idx.detail && Object.values(idx.groups).some(g => g.layers === 2) ? loadDetail(idx.detail) : null;
       await Promise.all(texP.concat(glbP, [detP]));
@@ -303,6 +330,8 @@
     else if (y > D.yl + 1.5) e += 0.06;
     return e;
   };
+  // how far back a stand piece reaches behind its front edge, metres (0: not a stand)
+  K.standDepth = asset => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); return D ? D.back + 1 : 0; };
   // how much of the stands' light a person has at a place of a piece (the seated crowd, js/render3d.js), 0 to 1
   K.standLight = (asset, x, u, y) => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); const w = D && D.type === 'bleacher'; /* (lit from behind and above: the heads and the shoulders) */ return D ? Math.min(1, standAt(D, x, u, y + 0.9, 0, w ? -0.2 : -0.62, w ? 0.98 : 0.62, m[3])) : 0; };
   // aLamp for a stand piece's geometry (every stand's, a missing attribute reads the last draw's)
@@ -428,6 +457,11 @@
     else if (/^stand_/.test(group)) {
       m.userData.patchKey = 'kitgrey_sl';
       m.userData.patchExtra = sh => { K.standLit(sh, 'aLamp'); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965), diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
+    }
+    // (the concrete walls' sheet the same way, kept at the concrete's own faint warmth)
+    else if (group === 'barriers_concrete') {
+      m.userData.patchKey = 'kitgrey_c';
+      m.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.048, 0.999, 0.865), diffuseColor.rgb, smoothstep(0.24, 0.45, (gHi - gLo) / max(gHi, 1e-4))); }'); };
     }
     return (K.mats[group] = m);
   };
