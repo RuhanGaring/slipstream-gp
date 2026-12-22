@@ -11106,7 +11106,7 @@ void main() {
   // a mesh out of every camera's sight (and back with the layers it had): see the small things below
   const layerOn = (m, on) => { if (!on) { if (m.layers.mask) m.userData.lm0 = m.layers.mask; m.layers.mask = 0; } else if (!m.layers.mask) m.layers.mask = m.userData.lm0 || 1; };
   // the F7 panel's tyre preview (js/r3-tyretune.js): wear, graining, blisters; null for the physics'
-  const TY_PV = { wear: null, grain: null, blister: null };
+  const TY_PV = { wear: null, grain: null, blister: null, flat: null, dust: null, turf: null, marb: null };
   // (full detail for the nearest few cars only: on the grid, or a pack bunched in front of the camera,
   // every car sat inside the full-detail distance at once and the frame's draw calls doubled; the rest
   // take the mid level, which at that distance looks the same. GFX.carNearMax: how many, 0 no limit)
@@ -11175,11 +11175,15 @@ void main() {
         bu.tyWear.setComponent(k, Math.min(1, (0.09 * wr + (wr > 0.7 ? 1.4 * (wr - 0.7) ** 2 : 0)) / 0.216));
       }
       // (and across the tread: the scuffed band where the tyre has worked, its graining and blisters)
-      if (bu.tyZ && PW) { TY_PV.wear = G.__tyWear; TY_PV.grain = G.__tyGrain; TY_PV.blister = G.__tyBlister; F1.R3Tyre.setTread(bu.tyZ, PW, TY_PV); }
+      if (bu.tyZ && PW) { TY_PV.wear = G.__tyWear; TY_PV.grain = G.__tyGrain; TY_PV.blister = G.__tyBlister; TY_PV.flat = G.__tyFlat; TY_PV.dust = G.__tyDust; TY_PV.turf = G.__tyTurf; TY_PV.marb = G.__tyMarb; F1.R3Tyre.setTread(bu.tyZ, PW, TY_PV); }
       for (let k = 0, WS = bu.wheels; k < WS.length; k++) {
         const w = WS[k], pw = PW && PW[k], wd = w.userData;
         // each wheel turns at its own speed: lockups stop it, wheelspin races it
         wd.ang = (wd.ang || 0) + (pw && pw.omega != null ? pw.omega : (c.u != null ? c.u : c.speed || 0) / 0.36) * (carsHeld ? 0 : dt);
+        // (and kept in step with the angle the physics has, w.rot, so a flat spot is drawn on the patch of tread that was
+        // locked: a gentle pull, as the physics steps past the drawn moment by a few ms either way. Only while that angle
+        // moves: a replay does not hold it)
+        if (pw && pw.rot != null && !carsHeld) { if (pw.rot !== wd.rot0) wd.ang += U.wrapAngle(pw.rot - wd.ang) * Math.min(1, dt * 8); wd.rot0 = pw.rot; if (wd.ang > 1e4) wd.ang -= 2 * Math.PI * Math.floor(wd.ang / (2 * Math.PI)); }
         wd.spin.rotation.z = -wd.ang;
         if (wd.front) w.rotation.y = -(c.steer || 0);
         // suspension travel

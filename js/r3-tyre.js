@@ -305,12 +305,9 @@
     ['Wear: graining', 'grainBump', 'Ridges: relief', 0, 4, 0.01, 1.5],
     ['Wear: graining', 'grainRough', 'Rougher by', 0, 0.5, 0.01, 0.15],
     ['Wear: graining', 'grainWhere', 'Spread (0 hottest part only, 1 whole worn area)', 0, 1, 0.01, 0.4],
-    ['Wear: graining', 'kGrainRidge', 'Ridges (per turn)', 100, 3000, 10, 1300],
     ['Wear: blisters', 'blisterDark', 'Pits: darkness', 0, 1, 0.01, 0.5],
     ['Wear: blisters', 'blisterBump', 'Pits: depth', 0, 4, 0.01, 2],
     ['Wear: blisters', 'blisterRough', 'Rougher by', 0, 0.5, 0.01, 0.12],
-    ['Wear: blisters', 'blisterSize', 'Pit size (share of surface)', 0.02, 0.5, 0.01, 0.12],
-    ['Wear: blisters', 'kBlister', 'Pits (per turn)', 40, 1200, 5, 420],
     // over the whole stint (the tyre's wear, all across the tread)
     ['Wear: whole stint', 'band', 'Scuffed bands', 0, 1.5, 0.01, 0],
     ['Wear: whole stint', 'grain', 'Grain lines', 0, 1, 0.01, 0],
@@ -378,10 +375,11 @@
   const compColor = id => new THREE.Color(COMP[id] || COMP.M);
   const TY_NEW = { value: new THREE.Vector4() }, TY_COMP = { value: compColor('M') };
   // Across the tread, per wheel (FL FR RL RR in x y z w): how far the inner shoulder, the middle and
-  // the outer shoulder are scrubbed (0 new to 1), graining and blisters, and the sign that turns the
+  // the outer shoulder are scrubbed (0 new to 1), graining and blisters, a flat spot (how deep and where round
+  // the wheel), the dirt on it (how much, the share that is turf, how wet), the rubber crumbs picked up off the track, and the sign that turns the
   // wheel's axle (its z) toward the outside of the car. One set per car (js/r3-car.js), filled each
   // frame from the physics by setTread (js/render3d.js).
-  const TREAD_KEYS = ['uTySw', 'uTyZi', 'uTyZm', 'uTyZo', 'uTyGr', 'uTyBl', 'uTyOut'];
+  const TREAD_KEYS = ['uTySw', 'uTyZi', 'uTyZm', 'uTyZo', 'uTyGr', 'uTyBl', 'uTyOut', 'uTyFl', 'uTyFa', 'uTyDi', 'uTyDt', 'uTyDw', 'uTyMa'];
   function treadUniforms(out) {
     const u = Object.fromEntries(TREAD_KEYS.map(k => [k, { value: new THREE.Vector4() }]));
     u.uTyOut.value.fromArray(out || [1, 1, 1, 1]);
@@ -393,20 +391,59 @@
   // graining and blisters, each null for the physics' own
   function setTread(T, PW, pv) {
     const v = values, k = v.scrubK, sc = z => 1 - Math.exp(-k * z), U2 = T.u, pin = pv && pv.wear;
-    const gp = pv && pv.grain, bp = pv && pv.blister;
+    const gp = pv && pv.grain, bp = pv && pv.blister, fp = pv && pv.flat, du = pv && pv.dust, tu = pv && pv.turf, dirty = du != null || tu != null;
     for (let i = 0; i < 4; i++) {
       const w = PW[i] || {}, z = pin != null ? [pin * 1.4, pin * 0.8, pin * 0.45] : w.wz || [0, 0, 0];
       U2.uTySw.value.setComponent(i, Math.min(6, Math.abs(w.omega || 0) / 120)); // (how far it turns while a camera's shutter is open, 1/120 s)
       U2.uTyZi.value.setComponent(i, sc(z[0])); U2.uTyZm.value.setComponent(i, sc(z[1])); U2.uTyZo.value.setComponent(i, sc(z[2]));
       U2.uTyGr.value.setComponent(i, gp != null ? gp : pin != null ? 0 : Math.min(1, (w.grain || 0) * 1.5));
       U2.uTyBl.value.setComponent(i, bp != null ? bp : pin != null ? 0 : Math.min(1, (w.blister || 0) * 1.5));
+      // (the physics' angle when the locked patch was down is the wheel's drawn turn: that patch stood a quarter turn under its x axis)
+      U2.uTyFl.value.setComponent(i, fp != null ? fp : w.flatSev || 0); U2.uTyFa.value.setComponent(i, fp != null ? 0.6 : (w.flatAng || 0) - Math.PI / 2);
+      const di = dirty ? Math.min(1, (du || 0) + (tu || 0)) : w.dirt || 0;
+      U2.uTyDi.value.setComponent(i, di); U2.uTyDt.value.setComponent(i, dirty ? (tu || 0) / Math.max(1e-6, (du || 0) + (tu || 0)) : w.dirtT || 0); U2.uTyDw.value.setComponent(i, dirty ? Math.min(1, U.uT_wet.value / 0.4) : w.dirtM || 0);
+      U2.uTyMa.value.setComponent(i, pv && pv.marb != null ? pv.marb : w.marb || 0);
     }
+  }
+  // the dust of the circuit's gravel on a tyre (linear; setDust)
+  const DUST = { value: new THREE.Color(0.064, 0.058, 0.05) };
+  // Damage to the tread, as a level a spot's damage has to pass before it shows: a quarter of the way round the
+  // tyre by 0.28 m across, about 1 mm a texel, made once. r: blisters, half the level (a crater's middle opens
+  // first and its torn edge moves out with the damage; past 1 it never opens, so the edge of a full grown one
+  // still stands). g: the rubble on a blister's floor. b: graining, the height of the rolls of torn rubber lying
+  // across the tread. a: the level each roll appears at.
+  let dmgT = null;
+  function damageTex() {
+    if (dmgT) return dmgT;
+    const W = 512, H = 256, MM = 1.09, n = W * H, lv = new Float32Array(n).fill(2), px = new Uint8Array(n * 4);
+    let sd = 20261222; const r = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    // (value noise that repeats with the texture)
+    const grid = (gx, gy) => { const v = Float32Array.from({ length: gx * gy }, r); return (x, y) => { const fx = x / W * gx, fy = y / H * gy, i = Math.floor(fx), j = Math.floor(fy), s = (fx - i) ** 2 * (3 - 2 * (fx - i)), t = (fy - j) ** 2 * (3 - 2 * (fy - j)), a = (p, q) => v[((q % gy + gy) % gy) * gx + (p % gx + gx) % gx]; return (a(i, j) * (1 - s) + a(i + 1, j) * s) * (1 - t) + (a(i, j + 1) * (1 - s) + a(i + 1, j + 1) * s) * t; }; };
+    const n1 = grid(170, 85), n2 = grid(64, 32), n3 = grid(12, 6), ns = new Float32Array(n);
+    for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k++) { ns[k] = n1(x, y) * 0.55 + n2(x, y) * 0.45; px[k * 4 + 1] = 255 * Math.min(1, Math.max(0, 0.5 + (n1(x, y) * 0.5 + n2(x, y) * 0.3 + r() * 0.2 - 0.5) * 1.6)); px[k * 4 + 3] = 255; }
+    for (let c = 0; c < 230; c++) {
+      const q = r(), R = (5 + 15 * q * q * q) / MM, b = 0.06 + 0.86 * Math.pow(r(), 0.8), cx = r() * W, cy = r() * H, p1 = r() * 6.28, p2 = r() * 6.28, p3 = r() * 6.28, st = 0.8 + 0.45 * r(), m = Math.ceil(R * 1.9);
+      for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
+        const x = (Math.floor(cx) + i + W * 2) % W, y = (Math.floor(cy) + j + H * 2) % H, k = y * W + x, a = Math.atan2(j, i);
+        const d = Math.hypot(i / st, j * st) / R * (1 + 0.16 * Math.sin(a * 3 + p1) + 0.11 * Math.sin(a * 5 + p2) + 0.08 * Math.sin(a * 9 + p3)) + (ns[k] - 0.5) * 0.55;
+        const t = d < 1 ? b + (1 - b) * Math.max(0, (d - 0.3) / 0.7) : 1 + (d - 1) * 1.3; if (t < lv[k]) lv[k] = t;
+      }
+    }
+    for (let c = 0; c < 5200; c++) {
+      const cx = r() * W, cy = r() * H, L = (3 + 8 * r() * r()) / MM, w = 0.9 + 0.8 * r(), tl = (r() - 0.5) * 0.5, bd = (r() - 0.5) * 0.03, h0 = 0.5 + 0.5 * r(), b = Math.min(0.95, Math.max(0.03, 0.15 + 0.55 * r() + 0.75 * (n3(cx, cy) - 0.5))), m = Math.ceil(w * 2.2);
+      for (let j = -Math.ceil(L); j <= L; j++) { const mx = cx + j * tl + j * j * bd, x0 = Math.floor(mx), e = 1 - (j / (L + 1)) ** 2; for (let i = -m; i <= m; i++) {
+        const h = h0 * e * Math.exp(-(((x0 + i - mx) / w) ** 2)), k = ((Math.floor(cy) + j + H * 2) % H) * W + (x0 + i + W * 2) % W, v = 255 * h;
+        if (v > px[k * 4 + 2]) { px[k * 4 + 2] = v; px[k * 4 + 3] = 255 * b; } } }
+    }
+    for (let k = 0; k < n; k++) px[k * 4] = Math.min(255, lv[k] * 127.5);
+    dmgT = new THREE.DataTexture(px, W, H); dmgT.wrapS = dmgT.wrapT = THREE.RepeatWrapping; dmgT.generateMipmaps = true; dmgT.minFilter = THREE.LinearMipmapLinearFilter; dmgT.magFilter = THREE.LinearFilter; dmgT.anisotropy = 4; dmgT.needsUpdate = true;
+    dmgT.name = 'tyre damage'; return dmgT;
   }
   // wear: per wheel FL FR RL RR, 0 new to 1 spent (js/render3d.js updateCars); comp: the compound's colour
   function patch(sh, wear, comp) {
     sh.uniforms.uTyWear = wear || TY_NEW;
     sh.uniforms.uTyComp = comp || TY_COMP;
-    Object.assign(sh.uniforms, U, TREAD_NONE.u);
+    Object.assign(sh.uniforms, U, TREAD_NONE.u); sh.uniforms.uTyDustC = DUST; sh.uniforms.uTyDmg = { value: damageTex() };
     // (the tyres' reflections were matched to F1 25 with the cube at the light's level: the bodywork's lift to the sky
     // in view, js/r3-shaders.js uCarSkyShow, is left off the rubber)
     sh.fragmentShader = sh.fragmentShader.replace('mix(1.0, uCarSkyShow, r3Up)', '1.0');
@@ -426,7 +463,8 @@
       '#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )',
       'uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];',
       '#endif',
-      'uniform vec4 uTySw; uniform vec4 uTyZi; uniform vec4 uTyZm; uniform vec4 uTyZo; uniform vec4 uTyGr; uniform vec4 uTyBl; uniform vec4 uTyOut;',
+      'uniform vec4 uTySw; uniform vec4 uTyZi; uniform vec4 uTyZm; uniform vec4 uTyZo; uniform vec4 uTyGr; uniform vec4 uTyBl; uniform vec4 uTyOut; uniform vec4 uTyFl; uniform vec4 uTyFa; uniform vec4 uTyDi; uniform vec4 uTyDt; uniform vec4 uTyDw; uniform vec4 uTyMa; uniform vec3 uTyDustC;',
+      '#ifndef R3_LITE\nuniform sampler2D uTyDmg;\n#endif',
       DECL,
       'float tyH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }',
       'float tyN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
@@ -486,21 +524,68 @@
         // (graining and blisters gather where the tread works hardest)
         '  float tyHot = tyScr / max(max(tzI, tzO), max(tzM, 0.05));',
         '  float tyGrA = clamp(dot(uTyGr, tySel), 0.0, 1.0) * smoothstep(0.85 - 0.8 * uT_grainWhere, 1.0, tyHot) * tyFd, tyBlA = clamp(dot(uTyBl, tySel), 0.0, 1.0) * smoothstep(0.6, 1.0, tyHot) * tyFd;',
-        // the torn surface of worn rubber (fine, stretched round the tyre as it slid), graining ridges
-        // (torn rubber rolled up across the tread) and blister pits; each fades out where it is finer
-        // than a pixel, and its relief turns into roughness there
+        // the torn surface of worn rubber (fine, stretched round the tyre as it slid); graining and blisters, from the
+        // damage texture (damageTex above): what shows of it is what this spot's damage has passed the level of, so a
+        // blister grows from its middle out and more of them open. Each fades to its mean where it is finer than a
+        // pixel or turns too fast to be seen; the light version has the means alone
         '  float tyFp = length(fwidth(vTyP)), tyCirc = 6.2831853 * tyRho;',
         '  float tyKt = uT_kWearTex * (1.0 - 0.85 * uT_wearTexStretch);',
-        '  float tyTex = 0.5, tyRid = 0.45, tyPit = uT_blisterSize * 0.8; if (tySlow) { tyTex = tyC(tyCs, tyKt, vTyP.z * uT_kWearTex * 0.44 + 31.0) * 0.65 + tyC(tyCs, tyKt * 2.2, vTyP.z * uT_kWearTex * 0.97 + 37.0) * 0.35;',
-        '    if (tyGrA > 0.0) tyRid = smoothstep(0.35, 0.75, tyC(tyCs, uT_kGrainRidge, vTyP.z * 30.0 + 11.0));',
-        '    if (tyBlA > 0.0) tyPit = smoothstep(1.0 - uT_blisterSize, 1.0 - uT_blisterSize * 0.55, tyC(tyCs, uT_kBlister, vTyP.z * uT_kBlister * 0.44 + 21.0)); }',
+        '  float tyTex = 0.5, tyPit = tyBlA * tyBlA * (0.12 + 0.24 * tyBlA), tyLip = 0.0, tyRub = 0.5, tyRid = 0.3 * tyGrA; if (tySlow) tyTex = tyC(tyCs, tyKt, vTyP.z * uT_kWearTex * 0.44 + 31.0) * 0.65 + tyC(tyCs, tyKt * 2.2, vTyP.z * uT_kWearTex * 0.97 + 37.0) * 0.35;',
         '  float tyFt = (1.0 - smoothstep(0.35, 1.0, tyFp * uT_kWearTex / tyCirc)) * tyB(tyKt);',
-        '  float tyFg = (1.0 - smoothstep(0.35, 1.0, tyFp * uT_kGrainRidge / tyCirc)) * tyB(uT_kGrainRidge);',
-        '  float tyFb = (1.0 - smoothstep(0.35, 1.0, tyFp * uT_kBlister / tyCirc)) * tyB(uT_kBlister);',
+        '  float tyFg = 0.0, tyFb = 0.0;',
+        '#ifndef R3_LITE',
+        '  vec2 tyCx = dFdx(tyCs), tyCy = dFdy(tyCs); if (tySlow && tyGrA + tyBlA > 0.003) {',
+        '    tyFg = (1.0 - smoothstep(0.0012, 0.004, tyFp)) * tyB(600.0); tyFb = (1.0 - smoothstep(0.005, 0.016, tyFp)) * tyB(110.0);',
+        '    vec2 tyDu = vec2(atan(tyCs.y, tyCs.x) * 0.63662 + vTyWi * 0.37, vTyP.z * 3.58 + vTyWi * 0.21);',
+        '    vec4 tyDm = textureGrad(uTyDmg, tyDu, vec2((tyCs.x * tyCx.y - tyCs.y * tyCx.x) * 0.63662, dFdx(vTyP.z) * 3.58), vec2((tyCs.x * tyCy.y - tyCs.y * tyCy.x) * 0.63662, dFdy(vTyP.z) * 3.58));',
+        '    float bk = tyBlA - tyDm.r * 2.0; tyRub = tyDm.g;',
+        '    tyPit = mix(tyPit, smoothstep(0.0, 0.09, bk), tyFb); tyLip = tyFb * smoothstep(0.03, 0.15, tyBlA) * smoothstep(-0.09, -0.01, bk) * (1.0 - smoothstep(-0.01, 0.04, bk));',
+        '    tyRid = mix(tyRid, tyDm.b * smoothstep(0.0, 0.15, tyGrA - tyDm.a), tyFg); }',
+        '#endif',
+        // A flat spot (js/car.js w.flatAng, w.flatSev): one patch of tread slid along the road, ground smooth in an oval
+        // as long as the contact, scored in lines the way it slid, its texture gone and the rubber dragged off its end
+        '  float tyFl = dot(uTyFl, tySel), tyFs = 0.5, tyFe = 0.0; if (tyFl > 0.01 && tySlow) {',
+        '    float fa = dot(uTyFa, tySel); vec2 fd = vec2(cos(fa), sin(fa)); float ax = atan(fd.x * tyCs.y - fd.y * tyCs.x, dot(fd, tyCs)) * tyRho;',
+        '    float fk = tyB(9.0) * smoothstep(0.0, 0.3, tyFl), fn = tyN(vec3(vTyP.z * 90.0, ax * 60.0, 5.0)), fe = length(vec2(ax / (0.06 + 0.035 * tyFl), tyX / (0.62 + 0.3 * tyFl))) + (fn - 0.5) * 0.3;',
+        '    tyFs = mix(0.5, tyN(vec3(vTyP.z * 520.0, ax * 9.0, 8.0)) * 0.6 + tyN(vec3(vTyP.z * 170.0, ax * 5.0, 2.0)) * 0.4, 1.0 - smoothstep(0.001, 0.004, tyFp));',
+        '    tyFl = fk * (1.0 - smoothstep(0.72, 1.02, fe)); tyFe = fk * smoothstep(0.8, 0.98, fe) * (1.0 - smoothstep(1.0, 1.22, fe)) * smoothstep(0.35, 0.7, fn); } else tyFl = 0.0;',
         // two blotch layers, each fading in once the tread's local wear passes its own level
         '  float tyRv = 0.0; if (tySlow) tyRv = (tyR(tyCs, uT_kWearRough, vTyP.z * uT_kWearRough * 0.44 + 43.0) - 0.5) * 2.0 * uT_wearRoughVar * smoothstep(uT_wearRoughFrom, uT_wearRoughFrom + uT_wearRoughFade, tyScr)',
         '    + (tyR(tyCs, uT_kWearRough2, vTyP.z * uT_kWearRough2 * 0.44 + 91.0) - 0.5) * 2.0 * uT_wearRoughVar2 * smoothstep(uT_wearRoughFrom2, uT_wearRoughFrom2 + uT_wearRoughFade, tyScr);',
-        '  float tyHt = (uT_wearBump * tyScrA * (tyTex - 0.5) * tyFt + uT_grainBump * tyGrA * (tyRid - 0.5) * tyFg - uT_blisterBump * tyBlA * tyPit * tyFb) * 0.0004;',
+        '  float tyHt = (uT_wearBump * tyScrA * (tyTex - 0.5) * tyFt * (1.0 - tyFl) + uT_grainBump * tyRid * tyFg * 0.8 + uT_blisterBump * (tyLip * 0.45 - tyPit * tyFb * (0.65 + 0.7 * tyRub)) + 0.5 * tyFe) * 0.0004;',
+        // Marbles: crumbs and torn shreds of rubber picked up off the track and pressed onto the tread (w.marb), more
+        // toward the shoulders, each a little lighter or darker than the rubber under it: the damage texture again,
+        // half the size, its blisters standing up as crumbs and its rolls as shreds
+        '  float tyMa = dot(uTyMa, tySel) * tyTread, tyMk = 0.0, tyMt = 0.5; if (tyMa > 0.004) {',
+        '    float md = tyMa * mix(0.6, 1.08, smoothstep(0.2, 0.95, abs(tyX))), mf = 0.0; tyMk = 0.34 * md * md;',
+        '#ifndef R3_LITE',
+        '    mf = tySlow ? (1.0 - smoothstep(0.0025, 0.008, tyFp)) * tyB(230.0) : 0.0; if (mf > 0.0) {',
+        '      vec4 m = textureGrad(uTyDmg, vec2(atan(tyCs.y, tyCs.x) * 1.27324 + 0.31 + vTyWi * 0.43, vTyP.z * 7.16 + 0.17), vec2((tyCs.x * tyCx.y - tyCs.y * tyCx.x) * 1.27324, dFdx(vTyP.z) * 7.16), vec2((tyCs.x * tyCy.y - tyCs.y * tyCy.x) * 1.27324, dFdy(vTyP.z) * 7.16));',
+        '      float mc = md - m.r * 2.0, mk = smoothstep(0.0, 0.07, mc), ms = 0.8 * m.b * smoothstep(0.0, 0.2, md * 0.8 - m.a); tyMk = mix(tyMk, max(mk, ms), mf); tyMt = mix(0.5, m.g * 0.7 + 0.3 * fract(m.a * 7.0), mf);',
+        '      tyHt += (mk * (0.35 + 0.65 * smoothstep(0.0, 0.5, mc)) * (0.6 + 0.8 * m.g) * 0.0007 + ms * 0.0003) * mf; }',
+        '#endif',
+        '  }',
+        // Dirt off the grass and the gravel (js/car.js w.dirt, its share of turf and how wet it was): the rubber shows through
+        // all of it. A thin pale film of dust; off the grass, smears of soil and crushed juice drawn out the way the
+        // tyre rolls, with torn blades caught in clumps, dull green to straw; in the wet, clods of dark mud
+        '  float tyDi = dot(uTyDi, tySel), tyDk = 0.0, tyMd = 0.0; vec3 tyDc = uTyDustC; if (tyDi > 0.004) {',
+        '    float dt = dot(uTyDt, tySel), dw = dot(uTyDw, tySel), n = 0.5, bl = 0.0;',
+        '    vec3 soil = mix(vec3(0.025, 0.0215, 0.0145), vec3(0.0165, 0.0128, 0.0092), dw), bc = soil;',
+        '#ifdef R3_LITE',
+        '    tyDk = tyDi * mix(0.34, 0.3, dt); tyMd = dt; tyDc = mix(tyDc, soil, dt);',
+        '#else',
+        '    float gv = tyDi * (1.0 - dt), tf = tyDi * dt;',
+        '    if (tySlow) { float fs = 1.0 - smoothstep(0.0015, 0.005, tyFp), sm = tyC(tyCs, 16.0, vTyP.z * 95.0 + 51.0) * 0.5 + mix(0.5, tyC(tyCs, 60.0, vTyP.z * 290.0 + 53.0), fs) * 0.32 + mix(0.5, tyC(tyCs, 300.0, vTyP.z * 260.0 + 57.0), fs) * 0.18;',
+        '      n = sm; if (dt * dw > 0.01) n = mix(sm, tyC(tyCs, 90.0, vTyP.z * 50.0 + 61.0) * 0.6 + tyC(tyCs, 330.0, vTyP.z * 170.0 + 67.0) * 0.4, dw * 0.75); n = mix(0.5, clamp(0.5 + (n - 0.5) * 1.6, 0.0, 1.0), tyB(60.0)); }',
+        '    float kg = gv * (0.14 + 0.42 * smoothstep(0.25, 0.85, n)), th = 0.98 - 0.42 * tf, sf = 0.13 + 0.2 * (1.0 - tyB(60.0)), kt = smoothstep(0.0, 0.12, tf) * smoothstep(th - sf, th + sf, n) * mix(0.72, 0.9, dw);',
+        '    if (tf > 0.02 && tySlow && tyFp < 0.004) { vec2 q0 = vec2(atan(tyCs.y, tyCs.x) * tyRho, vTyP.z); float cl = smoothstep(0.5, 0.68, tyN(vec3(q0 * vec2(11.0, 15.0), 9.0)) + 0.16 * (tf - 1.0));',
+        '      if (cl > 0.0) { for (int i = 0; i < 2; i++) { vec2 q = q0 * vec2(26.0, 52.0) + float(i) * vec2(7.31, 3.77), c = floor(q), f = (fract(q) - 0.5) * vec2(2.0, 1.0); float h1 = tyH(vec3(c, 1.3 + float(i))), h2 = tyH(vec3(c, 5.9)), h3 = fract(h1 * 17.0), an = (h2 - 0.5) * (h3 > 0.75 ? 2.6 : 0.9);',
+        '        vec2 d = vec2(cos(an), sin(an)), p = f - (vec2(h3, fract(h2 * 13.0)) - 0.5) * 0.3; float al = dot(p, d), ln = 0.2 + 0.5 * h3 * abs(d.x), ac = p.x * d.y - p.y * d.x + al * al * (h2 - 0.5) * 0.9, px = tyFp * 52.0, wd = 0.06 * (1.0 - 0.7 * smoothstep(0.0, ln, abs(al)));',
+        '        float b1 = cl * step(0.5, h1) * (1.0 - smoothstep(wd, wd + px, abs(ac))) * (1.0 - smoothstep(ln - 0.05, ln, abs(al))) * min(1.0, 0.12 / px); if (b1 > bl) { bl = b1; bc = mix(mix(vec3(0.019, 0.025, 0.0115), vec3(0.037, 0.032, 0.02), h2 * h2), vec3(0.015, 0.018, 0.0095), dw); } } bl *= tyB(200.0); } }',
+        '    float ka = max(kt, bl * 0.85); tyDk = 1.0 - (1.0 - kg) * (1.0 - ka); tyDc = mix(tyDc * (0.85 + 0.3 * n), mix(soil * (0.7 + 0.6 * n), bc, bl), ka / max(tyDk, 1e-3)); tyMd = ka;',
+        '    tyHt = tyHt * (1.0 - 0.5 * tyDk) + (kt * n * mix(0.00015, 0.0012, dw) + bl * 0.0003) * (1.0 - smoothstep(0.002, 0.008, tyFp)) * tyB(110.0);',
+        '#endif',
+        '  }',
         // the mould's centre seam: a fine raised ridge round the middle of the tread, there while the tyre
         // is new and worn off as its wear passes the panel's two levels; shade and shine as a hairline
         // where it is finer than a pixel, its relief only where it is wide enough to show
@@ -526,22 +611,27 @@
         '  vec3 tySw = uT_side + uT_dust * smoothstep(0.55, 0.95, tyDust) * mix(uT_dustNew, 1.0, tyW);',
         '  vec3 tyTr = mix(uT_treadNew, uT_treadWorn * (1.0 - uT_band + 2.0 * uT_band * tyBand) * (1.0 - uT_grain + 2.0 * uT_grain * tyGrain) * (1.0 - uT_pick * tyPick), tyW);',
         '  tyTr = mix(tyTr, uT_scrubCol, tyScrA * uT_wearTint);',
-        '  tyTr *= 1.0 + uT_grainDepth * tyGrA * (tyRid - 0.45) * tyFg;',
-        '  tyTr *= 1.0 - uT_blisterDark * tyBlA * tyPit * tyFb;',
+        '  tyTr *= 1.0 + uT_grainDepth * (tyRid - 0.35 * tyGrA) * tyFg;',
+        '  tyTr *= (1.0 - uT_blisterDark * tyPit * mix(1.0, 1.3 - 0.6 * tyRub, tyFb)) * (1.0 + 0.22 * tyLip);',
+        '  tyTr *= 1.0 - tyFl * (0.2 - 0.8 * (tyFs - 0.5)) + 0.25 * tyFe;',
+        '  tyTr *= 1.0 + tyMk * (0.9 * (tyMt - 0.5) - 0.1);',
         '  tyTr *= 1.0 + uT_seamTone * tySeamC;',
         '  vec3 tyCol = mix(tySw, tyTr, tyTread) * (1.0 + uT_emboss * tyA.b) * (1.0 - uT_holeDark * tyHole);',
         '  tyCol = mix(tyCol, uT_ringCol, uT_ringShade * tyRing);',
         // the compound's paint (dulled by dust as the tyre wears) and the label
         '  tyCol = mix(tyCol, uTyComp * uT_paint * (1.0 - uT_paintDust * tyW * tyDust), clamp(tyA.r, 0.0, 1.0));',
         '  tyCol = mix(tyCol, vec3(uT_label), clamp(tyA.g, 0.0, 1.0));',
+        // (the dirt over all of it, thin on the sidewall)
+        '  tyDk *= mix(1.0, 0.3 * smoothstep(0.24, 0.33, tyRho), tySide); tyCol = mix(tyCol, tyDc, tyDk);',
         '  float tyWet = smoothstep(0.0, uT_wetFull, uT_wet); diffuseColor.rgb = tyCol * (1.0 - uT_wetDark * tyWet);',
       ].join('\n'))
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
-        '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
+        '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyPit * 1.5 - tyFl * (0.17 + 0.12 * (tyFs - 0.5)) + 0.13 * tyMk, tyTread);',
         '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC + uT_ringRough * tyRing, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
         '  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uT_wetRough), tyWet);',
+        '  roughnessFactor = mix(roughnessFactor, mix(0.96, 0.6, tyMd * tyWet), tyDk);',
       ].join('\n'))
       // the worn surface's relief (Mikkelsen's screen-space bump, as the drivers' sleeves)
       .replace('#include <normal_fragment_maps>', [
@@ -644,5 +734,5 @@
     return m;
   }
 
-  F1.R3Tyre = { SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setDbg: k => { U.uT_dbg.value = k; } };
+  F1.R3Tyre = { damageTex, setDust: c => DUST.value.copy(c), SIZE, geometry, texture, material, patch, compColor, treadUniforms, setTread, SCHEMA, DEFAULTS, values, set, setDbg: k => { U.uT_dbg.value = k; } };
 })(window);
