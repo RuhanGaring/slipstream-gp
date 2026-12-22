@@ -99,11 +99,12 @@
   }
 
   // Where the panel stands, by screen. It walks from one place to the next (css, .3 s) and stops behind what matters.
-  const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.93, setup: 0.95, carsetup: 0.93,
-    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.93, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.62, pause: 0.7 };
+  const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.99, setup: 0.95, carsetup: 0.93,
+    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.93, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.7, pause: 0.7 };
   // (upright, only the pictures keep it: a list has the whole width)
-  const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.12, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12, wheelcal: 0.12 };
-  const at = n => (upright() ? (UP[n] == null ? 1.3 : UP[n]) : AT[n] == null ? 0.9 : AT[n]);
+  const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.66, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12, wheelcal: 0.12 };
+  const LIE = { settings: 1.3, gfxadv: 1.3, keys: 1.3, wheelmap: 1.3, wheel: 1.3, setup: 1.3 }; // (lying, a list has it too)
+  const at = n => (upright() ? (UP[n] == null ? 1.3 : UP[n]) : phone() && LIE[n] ? LIE[n] : AT[n] == null ? 0.9 : AT[n]);
 
   // #skinbg: the room, the panel (its own canvas, moved), the scale in two inks (the dark one as far as it has counted),
   // and a photograph of the car for when there is no live one
@@ -481,6 +482,7 @@
     },
     gfxadv(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two');
+      $(el, '.mast h1').textContent = 'Graphics';
       const [a, b] = $$(two, '.opts'); while (b.firstChild) a.appendChild(b.firstChild); two.replaceWith(a);
       panelNote(scr, wrap, a);
       // the parts of the long sheet, as tabs: the one the focus is in, and a jump to each
@@ -578,6 +580,7 @@
     offers(scr) {
       const el = scr.el, now = F1.Game.flow.team, ks = F1.Game.careerOffers();
       const m = $(el, '.mast h1'); if (m) m.textContent = m.textContent.replace(/ for season.*/, '');
+      $(el, '.mast').classList.remove('no-tag');
       $(el, '.mast-tag span').textContent = 'Career, season ' + (F1.Game.champ.career.season + 1);
       scr.items.forEach((it, i) => { it.el.insertAdjacentHTML('afterbegin', `<div class="pic"><img src="${car(ks[i], 'front34')}" alt=""></div>`); it.el.classList.toggle('stay', ks[i] === now); });
       $(el, '.cards').classList.add('n' + ks.length);
@@ -614,6 +617,7 @@
     if (tabs) { m.appendChild(tabs); const hd = $(el, '.gx-head'); if (hd) hd.remove(); }
     $$(el, '.gx-rail .li > .flag').forEach(f => f.remove());
     const go = $(el, '.gx-go > .sub'); if (go && !go.textContent) go.innerHTML = icon('go');
+    $$(el, '.gx-ai').forEach(e => { e.textContent = 'AI ' + e.textContent.replace(/^AI: */, '').toLowerCase(); });
   }
 
   // ================= the HUD =================
@@ -765,9 +769,9 @@
       trackmap: { edge: null, s1: INK, s2: '#59626b', s3: '#8a949d', mono: '#fff', overtake: '#0a7a3b', start: RED, num: INK, font: "600 15px 'Barlow Semi Condensed', sans-serif" },
       thumb: { line: '#fff', start: '#ff4b55' },
       minimap: { edge: 'rgba(21,24,28,.72)', edgeW: 7, line: '#fff', lineW: 3, start: '#ff4b55', startL: 11, me: '#fff', meEdge: RED, meR: 6, meW: 4, carR: 3.6, carW: 1.4, carEdge: '#fff' },
-      loadmap: { sectors: [INK, '#59626b', '#8a949d'], overtake: '#0a7a3b', overtakeFill: 'rgba(10,122,59,.4)', pit: '#59626b', pitEdge: 'rgba(255,255,255,.9)', ground: ['#eef1f3', '#cfd5da'], veil: ['rgba(238,241,243,.35)', 'rgba(216,222,227,.3)'], grid: '60,72,84', glow: '255,255,255',
+      loadmap: { sectors: [INK, '#59626b', '#8a949d'], overtake: '#0a7a3b', overtakeFill: 'rgba(10,122,59,.4)', pit: '#59626b', pitEdge: 'rgba(255,255,255,.9)', ground: ['#eef1f3', '#cfd5da'], veil: ['rgba(238,241,243,0)', 'rgba(216,222,227,0)'], grid: '60,72,84', glow: '255,255,255',
         shadow: 'rgba(40,52,62,.25)', pillar: 'rgba(60,72,84,.2)', edge: '#ffffff', road: '#2d333a', arrow: 'rgba(255,255,255,.9)', ink: INK, dim: '#414951', key: INK, note: '#414951', slow: RED, label: 'rgba(255,255,255,.94)', badge: 'rgba(255,255,255,.94)', leader: 'rgba(21,24,28,.5)',
-        panel: 'rgba(255,255,255,.8)', panelTop: 'rgba(21,24,28,.3)', font: "'Barlow Semi Condensed', sans-serif", showKey: true, showStrip: true, area: (w, h, phone) => (phone ? [w * 0.05, h * 0.42, w * 0.9, h * 0.34] : [w * 0.47, h * 0.17, w * 0.49, h * 0.5]) },
+        panel: 'rgba(255,255,255,.8)', panelTop: 'rgba(21,24,28,.3)', font: "'Barlow Semi Condensed', sans-serif", showKey: innerWidth > 1000, showStrip: true, area: (w, h, phone) => (phone ? (w < h ? [w * 0.06, h * 0.4, w * 0.88, h * 0.27] : [w * 0.5, h * 0.06, w * 0.46, h * 0.6]) : [w * 0.53, h * 0.17, w * 0.43, h * 0.52]) },
     },
   });
 })(window);
