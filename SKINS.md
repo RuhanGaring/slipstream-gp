@@ -64,6 +64,9 @@ shows, what scrolls, what a thumb reaches, what a phone hides, and a plain reada
 
 ## 4. The skin object
 
+The skin's file can run before the game's own files. At its top take only `F1` and `F1.Skin`; read `F1.U`, `F1.Data`,
+`F1.Game` and the rest inside the functions that use them, or they stay undefined on a slow start.
+
 ```js
 F1.Skin.register({
   id: 'tag', name: 'Tag',

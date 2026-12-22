@@ -2,7 +2,7 @@
 // players: it is what a new skin starts from, and what SKINS.md points at. (?ui=bare)
 (function (G) {
   'use strict';
-  const F1 = G.F1, Skin = F1.Skin, U = F1.U;
+  const F1 = G.F1, Skin = F1.Skin; // (F1.U and the game's other parts are not there yet when this file runs: read them when used)
 
   // ---------- the HUD's view ----------
   // build(box, m): make the elements, once. setup(m): a race begins (or the view was just switched on in one).
@@ -37,8 +37,8 @@
       const { text, on, style, cls } = F1.HUD.set, t = e.t;
       text(t.speed, m.speed); text(t.gear, m.gear);
       text(t.lap, m.tt ? 'LAP ' + m.lap : `P${m.pos}/${m.cars}  LAP ${m.lap}/${m.laps}`);
-      text(t.cur, U.fmtTime(m.time.cur)); text(t.last, U.fmtTime(m.time.last)); text(t.best, U.fmtTime(m.time.best));
-      text(t.delta, m.time.delta == null ? '' : U.fmtGap(m.time.delta)); on(t.delta, 'up', m.time.delta > 0);
+      text(t.cur, F1.U.fmtTime(m.time.cur)); text(t.last, F1.U.fmtTime(m.time.last)); text(t.best, F1.U.fmtTime(m.time.best));
+      text(t.delta, m.time.delta == null ? '' : F1.U.fmtGap(m.time.delta)); on(t.delta, 'up', m.time.delta > 0);
       m.sectors.forEach((s, k) => cls(e.sec[k], s));
       on(e.lights, 'on', m.lights.show); on(e.lights, 'go', m.lights.go); e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.spotL, 'opacity', m.spot.l.toFixed(2)); style(e.spotR, 'opacity', m.spot.r.toFixed(2));
