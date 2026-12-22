@@ -60,6 +60,8 @@ vec3 bcVar(vec2 id, float ty) {
   float h = cyH(id * 1.13 + vec2(5.3, 9.1) + vCa.z), g = fract(h * 37.0); if (ty < 0.5) return vec3(0.82 + 0.36 * g);
   return (0.5 + 1.1 * g * g) * (h < 0.16 ? vec3(0.92, 1.1, 1.4) : h > 0.88 ? vec3(1.15, 0.82, 0.55) : vec3(1.0));
 }
+// a car park's blades and sheets of mesh fill its openings and end at the floors' edges: over the parapet every bay is the plain one
+float bcDeck(float lay, float y) { return vCa.x == 42.0 && abs(y - 0.6117) > 0.2617 ? 42.0 : lay; }
 float bcShare() { float l = floor(vCb.w / 64.0); return l < 0.5 ? 0.12 : l < 1.5 ? 0.3 : l < 2.5 ? 0.52 : 0.85; }
 `;
   // The room behind clear glass, by interior mapping: v the view ray in the wall's frame (right, up, in). ty: 0 an office
@@ -104,7 +106,7 @@ uniform sampler2DArray cyC, cyD;
 ` + ROOM + `
 struct CyS { vec3 c; vec2 n; float ao, m, gl; };
 CyS cyCell(vec2 p, vec2 dx, vec2 dy, vec3 wall, vec3 acc) {
-  CyS s; vec2 id = floor(p), f = p - id; float h = cyH(id + vCa.z * vec2(1.37, 2.11)), lay = vCa.x + min(floor(h * vCa.y), vCa.y - 1.0);
+  CyS s; vec2 id = floor(p), f = p - id; float h = cyH(id + vCa.z * vec2(1.37, 2.11)), lay = bcDeck(vCa.x + min(floor(h * vCa.y), vCa.y - 1.0), f.y);
   vec4 c = textureGrad(cyC, vec3(f, lay), dx, dy), d = textureGrad(cyD, vec3(f, lay), dx, dy);
   s.c = c.rgb * mix(vec3(1.0), wall * 1.25, c.a) * mix(vec3(1.0), acc * 1.3, smoothstep(0.62, 0.95, d.a)); s.m = d.a; s.n = d.xy * 2.0 - 1.0; s.ao = d.b; s.gl = 1.0 - smoothstep(0.3, 0.42, d.a);
   // (no two panes hang quite alike: each mirrors its own piece of the sky)
@@ -193,7 +195,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
   bool front = kind > 0.5 && kind < 1.5; vec2 p = vCu; float y = 0.0, y2 = 0.0, Hc = H - ${SL};
   if (front) { float n0 = floor(vCu.y + ${SL} / H); y = (vCu.y - n0) * H; float t = D / max(-dot(vd, N), 0.03); y2 = y + vd.y * t; p = vec2(vCu.x + dot(vd, T) * t / W, n0 + y2 / H); }
   vec2 id = floor(p); float h = cyH(id + vCa.z * vec2(1.37, 2.11)); vec2 dx = dFdx(vCu), dy = dFdy(vCu);
-  vec4 c = textureGrad(cyL, vec3(kind > 2.5 ? vec2(vCu.x * W / 2.4, vCu.y) : p, kind < 1.5 ? vCa.x + min(floor(h * vCa.y), vCa.y - 1.0) : kind < 2.5 ? vCa.x : 47.0 + bal), dx, dy);
+  vec4 c = textureGrad(cyL, vec3(kind > 2.5 ? vec2(vCu.x * W / 2.4, vCu.y) : p, kind < 1.5 ? bcDeck(vCa.x + min(floor(h * vCa.y), vCa.y - 1.0), p.y - id.y) : kind < 2.5 ? vCa.x : 47.0 + bal), dx, dy);
   // (the panes are the one bluish thing in the array)
   float pane = kind < 1.5 ? smoothstep(0.004, 0.02, c.b - c.r) * (1.0 - c.a) : 0.0; c.rgb = mix(c.rgb, dot(c.rgb, vec3(0.34)) * vec3(0.88, 1.0, 1.12), pane); bool soff = kind > 1.5 && vCa.x == 54.0;
   if (soff) bcEp = vec3(1.0, 0.86, 0.66) * mix(0.09, 1.0, smoothstep(0.75, 0.95, c.b)) * mix(0.1, 1.0, nk);
