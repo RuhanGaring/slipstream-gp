@@ -303,6 +303,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   const SIGNS = { boulevard: 'bigcity_signs', bay: 'bigcity_signs_bay' }, sMats = {}; let signCity = 'boulevard';
   const signTex = () => F1.R3T.photo(SIGNS[signCity], 1, true);
   function signsOf(city) { if (city === signCity) return; signCity = city; for (const k in sMats) { const t = sMats[k].map; sMats[k].map = signTex(); if (t) t.dispose(); } }
+  // (the street pieces are the kit's, js/r3-kit.js, one sheet for both cities: the desert's copy of it has words of its own on
+  // the road signs. Where the compressed copies do not run the shared one stays)
+  function streetOf(city) {
+    const K = F1.Kit, T = F1.R3T, dryS = 'bigcity_street_dry'; if (!K || !K.idx || !K.idx.groups || !K.idx.groups.bc_street || !F1.AssetsK || !F1.AssetsK[dryS] || !T.compressed || !T.compressed()) return;
+    K.material('bc_street').map = T.photo(city === 'bay' ? 'kit_bc_street_c' : dryS, 1, true);
+  }
   C.signMat = gfx => {
     const lite = lev === 'l' || level(gfx || {}) === 'l' && !!gfx, k = lite ? 'l' : 'f'; if (sMats[k]) return sMats[k];
     const map = signTex(), m = lite ? new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.03 }) : new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.03, roughness: 0.55, metalness: 0 });
@@ -353,7 +359,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   C.buildG = function* (o) {
     const t0 = performance.now(), gfx = o.gfx || {}, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
     if (!list.length) return null;
-    treeRoot = o.root; treeOn.set(...TREE[city]); signsOf(city); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
+    treeRoot = o.root; treeOn.set(...TREE[city]); signsOf(city); streetOf(city); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
     const chunks = new Map(), hulls = new Map(), signs = new Map(), stats = { b: 0, q: 0, s: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     let base0 = 0; for (const it of list) base0 += it.base || 0; CU.bcG.value = base0 / list.length;
     const NEAR = lite ? 14 : lv === 'm' ? 35 : 70, MID = lite ? 70 : lv === 'm' ? 150 : 260;
@@ -489,7 +495,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (top > gf + 1) { const k = q.up(i, e, street); if (k) face(e, gf + 0.7, top, k); if (k && k.blank && street && lod < 2) dress(e, gf + 0.7, top - 0.3, k.wash || null); }
         plain(e, -0.1, e.len + 0.1, top - 0.3, top + 1.1, 0.14, L.T0, 3, q.fc || q.col); if (lod < 1) level2(e, -0.1, e.len + 0.1, top + 1.1, -0.3, 0.14, true, L.T0, 3, q.col, 1);
       }
-      roofOf(a, b, c, d, top); const [h, k] = hull(po, -3, top - 0.2); h.i.push(k + 4, k + 5, k + 6, k + 4, k + 6, k + 7);
+      (q.deck && lod < 2 ? deckOf : roofOf)(a, b, c, d, top); const [h, k] = hull(po, -3, top - 0.2); h.i.push(k + 4, k + 5, k + 6, k + 4, k + 6, k + 7);
       return po.map((p, i) => edge(p, po[(i + 1) % 4]));
     };
     // (a large roof was laid and mended in parts: up to four of them, each its own tone, their joints under roofKit's low walls)
@@ -497,6 +503,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const roofOf = (a, b, c, d, y) => {
       const w = b - a, l = d - c, al = w >= l, n = Math.min(4, Math.max(1, Math.round(Math.max(w, l) / 34))); joints = []; let t = 0; const k = i => { const o = i && rr() < 0.35 ? ROOF[city][Math.floor(rr() * ROOF[city].length)] : roofC, q = 0.82 + 0.36 * rr(); return o.map(v => v * q); };
       for (let i = 0; i < n; i++) { const t1 = i === n - 1 ? 1 : (i + 1 + (rr() - 0.5) * 0.5) / n; if (al) flat(a + w * t, a + w * t1, c, d, y, L.roof, k(i)); else flat(a, b, c + l * t, c + l * t1, y, L.roof, k(i)); if (i < n - 1) joints.push(t1); t = t1; }
+    };
+    // (a car park's top deck: the lanes worn dark between the pale rows of bays, along its longer side)
+    const deckOf = (a, b, c, d, y) => {
+      const al = b - a >= d - c, V0 = al ? c : a, V1 = al ? d : b, n = Math.max(1, Math.round((V1 - V0) / 16)), m = (V1 - V0) / n, k = 0.9 + rr() * 0.25, pale = CONC.map(v => v * k * 0.95), dark = CONC.map(v => v * k * 0.52);
+      const st = (v0, v1, q) => al ? flat(a, b, v0, v1, y, L.roof, q) : flat(v0, v1, c, d, y, L.roof, q);
+      for (let i = 0; i < n; i++) { const v = V0 + i * m; st(v + m * 0.31, v + m * 0.69, dark); if (!i) st(v, v + m * 0.31, pale); st(v + m * 0.69, v + m * (i < n - 1 ? 1.31 : 1), pale); }
     };
     const flatRec = (e, rec) => level2(e, 0, e.len, 0.04, -rec, 0, true, L.stone, 3, [0.4, 0.39, 0.37], 0.5);
     // what stands on a roof
@@ -573,6 +585,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const topSign = (tops, y, rc) => { const [p] = tops[tops.length - 1], n = p.length; let best = null, bs = -1e9; for (let i = 0; i < n; i++) { const e = edge(p[i], p[(i + 1) % n]), m = at(e, e.len / 2, 0, 0), s = e.len > 9 ? (face2 ? (face2[0] - m[0]) * e.nw[0] + (face2[1] - m[2]) * e.nw[2] : e.n[1] * 50) * 0.02 + Math.min(e.len, 40) * 0.1 : -1e9; if (s > bs) { bs = s; best = e; } } if (!best) return; const w = Math.min(best.len * 0.8, 34), h = w / 4; plain(best, best.len / 2 - w / 2 - 0.6, best.len / 2 + w / 2 + 0.6, y - h * 0.15, y + h * 1.1, 0.3, L.B1[0], 3, DARK); board(best, best.len / 2, y, w, h, 0.45, rc); };
 
     // ---- what stands where ----
+    // (the boulevard's washes: of all that stand within 210 m at least two in five are violet, magenta or blue, never amber alone)
+    const hueOf = (it, k) => { const me = placed[placed.length - 1]; if (dry) { const n = [0, 0, 0]; let all = 0, cool = 0; for (const q of placed) if (q !== me && q.wk != null && (q.x - it.x) ** 2 + (q.z - it.z) ** 2 < 44100) { all++; if (q.wk > 5 && q.wk < 9) { cool++; n[q.wk - 6]++; } } if (all && cool < all * 0.4) k = 6 + n.indexOf(Math.min(...n)); } return (me.wk = k); };
     const placed = []; let face2 = null, nb = 0; const pal = PAL[city], LP = []; if (o.tr) for (let i = 0; i < o.tr.N; i += Math.max(1, Math.round(30 / (o.tr.ds || 4)))) LP.push(o.tr.x[i], o.tr.y[i]);
     // A low block on a plot of more than some 60 by 60 m is two or three volumes of different height, the last of them short, and a
     // walled service yard in the corner it leaves: at the back, on the side with no street if there is one
@@ -598,7 +612,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const T2 = dry ? [1, 3, 5, 6, 3, 4, 7] : [1, 2, 6, 7, 4, 1, 0], ST = h > 34 ? (use === 'office' ? ['box', 'round', 'step', 'cham', 'twin', 'slab'] : use === 'flats' ? ['slab', 'twin', 'step', 'slab'] : dry ? ['arc', 'Y', 'slab', 'twin', 'arc', 'round'] : ['slab', 'round', 'twin', 'step', 'arc']) : ['box'];
       for (let t = 0; t < 8; t++) { ci = Math.floor(r() * pal.length); ti = T2[Math.floor(r() * T2.length)]; sty = ST[Math.floor(r() * ST.length)]; if (!near.some(q => q.ci === ci || (q.sty === sty && q.ti === ti))) break; }
       if (it.kin) { if (it.kin.ci == null) it.kin.ci = ci; else if (use === 'mall' || r() < 0.5) ci = it.kin.ci; }
-      placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, wc = WASH[city][Math.floor(r() * WASH[city].length)];
+      placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, wc = WASH[city][hueOf(it, Math.floor(r() * WASH[city].length))];
       const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < (dry ? 0.25 : 0.1) ? 0 : r() < (dry ? 0.7 : 0.6) ? 1 : 2;
       const recF = v => road.map((q, i) => q && (i % 2 ? W : D) > 24 && r() < v ? (dry && i === 0 && (use === 'hotel' || use === 'casino') && D > 40 ? 7 : 3) : 0);
       const lp = Math.floor(r() * 3); let lowTop = 0;
@@ -641,7 +655,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (hw && r() < 0.45 && road[0]) { const e = es[0]; blade(e, r() < 0.5 ? 2 : e.len - 2, 5.5 + gf * 0.2, 2.6, Math.min(pt + 6, 15), SG.blade(cnt('B', 8))); }
         if (!small) { const no = [ta, tb, tc, td], P = hw && rr() < 0.7 ? pool(a, b, c, e0, pt, no) : null; roofKit(a, b, c, e0, pt, P ? [Math.min(ta, P[0]), Math.max(tb, P[1]), Math.min(tc, P[2]), Math.max(td, P[3])] : no, 'pod'); }
       } else if (use === 'carpark') {
-        const gf = 5, n = Math.max(1, Math.round((h - gf - 0.7) / 3)), top = gf + 0.7 + n * 3, cp = r() < 0.5 ? col : CONC, es = podium(a, b, c, e0, gf, top, { rec: [0, 0, 0, 0], lobby: -1, col: cp, fc: pc, up: () => ({ s: 'C', col: cp, room: 3, share: 3 }) });
+        const gf = 5, n = Math.max(1, Math.round((h - gf - 0.7) / 3)), top = gf + 0.7 + n * 3, cp = r() < 0.5 ? col : CONC, es = podium(a, b, c, e0, gf, top, { deck: true, rec: [0, 0, 0, 0], lobby: -1, col: cp, fc: pc, up: () => ({ s: 'C', col: cp, room: 3, share: 3 }) });
         const s = 5.5, sx = r() < 0.5 ? a : b - s; box(sx, sx + s, e0 - s, e0 + 0.4, 0, top + 4, L.B0[0], cp, L.roof); { const e = edge([sx, e0 + 0.4], [sx + s, e0 + 0.4]); cells(e, 1, s - 1, 3, top + 3, 0.02, [L.G1[0], 1], 3.5, 3, { col: STEEL, room: 2, share: 3 }); }
         if (es[0].len > 14) board(es[0], es[0].len / 2, top - 2.4, 10, 2.5, 0.5, letter()); if (lod < 2) for (let i = 0; i < 5; i++) { const x = a + 6 + r() * (W - 12), z = c + 6 + r() * (D - 12); box(x - 0.1, x + 0.1, z - 0.1, z + 0.1, top, top + 5, L.T0, STEEL); }
         // (long shades over the top deck's bays, on some)
