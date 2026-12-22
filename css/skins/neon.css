@@ -123,7 +123,7 @@ b { font-weight: 650; }
 .bd-h b { text-transform: none; }
 .bd-sea { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 3rem; align-items: start; }
 .bd-cal ol { grid-template-columns: 1fr 1fr; gap: 0 2rem; }
-.bd-cal li { height: 3.25rem; font-size: 1.25rem; gap: 1rem; border-bottom: 1px solid var(--line); color: var(--ink-2); } .bd-cal li b { font-weight: 500; }
+.bd-cal li { height: 3.25rem; font-size: 1.25rem; gap: 1rem; border-bottom: 1px solid var(--line); color: var(--ink-2); } .bd-cal li b { font-weight: 500; font-stretch: 88%; }
 .bd-cal li > i { display: none; }
 .bd-cal li.done { color: var(--ink-3); } .bd-cal li.done .flg { opacity: .5; }
 .bd-cal li.now { background: #fff; color: var(--ground); padding: 0 .75rem; border-color: #fff; } .bd-cal li.now b { font-weight: 650; }
@@ -175,7 +175,7 @@ b { font-weight: 650; }
 .strip:not(:has(.cats)) .tail { margin-left: 0; padding-left: 0; }
 .nt .tn > span:first-child { display: block; } .nt.apply .tn { font-size: 1.125rem; }
 .nt.dim { opacity: 1; } .nt.go.dim .tf { background: #1b1826; color: var(--ink-3); } .nt.go.dim.f .tf { background: #fff; color: #4a4458; }
-.strip:has(.nt:nth-child(7)) .cats .nt, .strip:has(.nt:nth-child(7)) .tail .nt { width: calc((100vw - 2 * var(--side) - 6rem) / 9); }
+body:not(.compact) .strip:has(.nt:nth-child(7)) .cats .nt, body:not(.compact) .strip:has(.nt:nth-child(7)) .tail .nt { width: calc((100vw - 2 * var(--side) - 6rem) / 9); }
 
 /* the race that waits */
 .ri-a { display: flex; align-items: center; gap: 1.25rem; margin-top: 1rem; font-size: 1.0625rem; color: var(--ink-2); line-height: 1.3; } .ri-a b { display: block; font-size: 1.375rem; color: #fff; } .ri-a span { display: block; }
@@ -390,7 +390,10 @@ body.compact .hub-top .hd-mark { align-self: flex-start; } body.compact .hub-tab
 body.compact .pane .say { position: relative; left: 0; right: 0; top: 0; padding: 37vh var(--side) 0; } body.compact .pane .strip, body.compact .over:not(.fin) .strip { position: static; display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; padding: 1.25rem var(--side) calc(var(--bar) + 1rem); } body.compact .pane .strip .gap { display: none; }
 body.compact .pane .nt, body.compact .over:not(.fin) .nt { width: 100%; height: auto; aspect-ratio: 1; }
 body.compact .pane .beside { position: static; height: auto; max-height: none; overflow: visible; padding: 0 var(--side); margin: 1.25rem 0 0; } body.compact .pane:has(.beside) .say { padding-top: calc(var(--top) + 3.25rem); }
-body.compact .bd-sea { display: grid; grid-template-columns: 1fr; gap: 1.5rem; } body.compact .bd-h { font-size: 1rem; } body.compact .bd-h b { font-size: 1.125rem; } body.compact :is(.bd-cal li, .bd-tab) { font-size: .9375rem; height: 2.5rem; gap: .625rem; } body.compact .bd-tab { height: auto; width: 100%; } body.compact .bd-tab td { height: 2.375rem; } body.compact .bd-cal ol { gap: 0 1rem; } body.compact .bd-set .bd-stats { gap: 0 1.5rem; } body.compact .bd-set .bd-stats > div { height: 2.75rem; font-size: .9375rem; } body.compact .bd-set .bd-stats b { font-size: .9375rem; }
+/* (what one does comes before what one reads) */
+body.compact .pane.on:has(.beside) { display: flex; flex-direction: column; } body.compact .pane .say { flex: none; } body.compact .pane .strip { order: 1; } body.compact .pane .beside { order: 2; flex: none; } body.compact .pane:has(.beside) .strip { padding-bottom: 0; } body.compact .pane:has(.beside) .beside { padding-bottom: calc(var(--bar) + 1rem); }
+body.compact .art.big { left: var(--side); right: var(--side); top: 36vh; bottom: calc(var(--bar) + 3rem); }
+body.compact .bd-sea { display: grid; grid-template-columns: 1fr; gap: 1.5rem; } body.compact .bd-h { font-size: 1rem; } body.compact .bd-h b { font-size: 1.125rem; } body.compact :is(.bd-cal li, .bd-tab) { font-size: .9375rem; height: 2.5rem; gap: .625rem; } body.compact .bd-tab { height: auto; width: 100%; } body.compact .bd-tab td { height: 2.375rem; } body.compact .bd-cal ol { gap: 0 .75rem; } body.compact .bd-cal li b { font-stretch: 76%; } body.compact .bd-set .bd-stats { gap: 0 1.5rem; } body.compact .bd-set .bd-stats > div { height: 2.75rem; font-size: .9375rem; } body.compact .bd-set .bd-stats b { font-size: .9375rem; }
 
 /* cars */
 body.compact .carpic { left: 0; right: 0; width: 100%; bottom: auto; top: 13vh; } body.compact .tm-pu { margin-top: .5rem; font-size: 1rem; } body.compact .mtrs { width: auto; margin-top: .75rem; gap: .25rem; } body.compact .mtrs > div { grid-template-columns: 7rem 1fr; font-size: .875rem; } body.compact .drv { margin-top: .875rem; gap: 1.5rem; } body.compact .drv b { font-size: 1.75rem; } body.compact .drv span { font-size: .8125rem; } body.compact .drv strong { font-size: 1rem; } body.compact .tm-of { margin-top: 1rem; } body.compact .tm-of .tmk { width: 2.75rem; height: 2.75rem; } body.compact .tm-of b { font-size: 1.125rem; } body.compact .tm-of span { font-size: .875rem; }
@@ -434,6 +437,7 @@ body.compact .over:not(.fin) > .say { position: static; padding: calc(var(--top)
   body.compact .ask { bottom: calc(var(--strip) - .25rem); font-size: .9375rem; right: auto; } body.compact .ch .say-l { display: none; } body.compact .tf { padding: .5rem .625rem; } body.compact .tf > .ic { width: 1.75rem; height: 1.75rem; } body.compact .tf > .mini { height: 2rem; } body.compact .tf > .tmk { width: 2rem; height: 2rem; } body.compact .nt .tn { font-size: .8125rem; }
   body.compact .hub-top { flex-direction: row; align-items: center; padding-top: calc(.375rem + env(safe-area-inset-top, 0px)); gap: 1.5rem; } body.compact .hub-top .hd-mark { align-self: center; } body.compact .pane .say { padding: calc(var(--top) + .75rem) var(--side) 0; } body.compact .pane:has(.beside) .say { padding-top: calc(var(--top) + .75rem); } body.compact .pane .strip { grid-template-columns: repeat(6, 1fr); } body.compact .pane .say { min-height: calc(100vh - 8rem); width: 52vw; } body.compact .pane:has(.beside) .say, body.compact .over .say { min-height: 0; } body.compact .bd-sea { grid-template-columns: 1.2fr 1fr; }
   body.compact .carpic { left: auto; right: 0; top: 15vh; width: 58vw; } body.compact .mtrs { display: none; } body.compact .tm-of { margin-top: .5rem; } body.compact .num { font-size: 2.25rem; }
+  body.compact .art.big { display: none; }
   body.compact :is(.rw, .pfl).scr, body.compact .pane:has(.beside) { padding-right: calc(var(--bw) + .5rem); }
   body.compact .pane:not(:has(.beside)) .strip { position: fixed; display: flex; overflow-x: auto; overflow-y: hidden; bottom: var(--floor); left: 0; right: calc(var(--bw) + var(--side) + .5rem); padding: .75rem 0 0 var(--side); } body.compact .pane:not(:has(.beside)) .nt { width: var(--tile); height: var(--tile); }
   body.compact .over:not(.fin) .strip { position: absolute; display: flex; bottom: var(--floor); padding: .75rem 0 0 var(--side); right: calc(var(--bw) + var(--side) + .5rem); } body.compact .over:not(.fin) .nt { width: var(--tile); height: var(--tile); }
@@ -527,7 +531,7 @@ html[data-ui=neon] #boot .bp { left: 6rem; right: 6rem; bottom: 4.25rem; } html[
 /* ================= a low screen =================
    Under 864 lines the letters stop shrinking with the screen (they would be too small to read), so the space between
    gives way instead. */
-.opt .v.long { font-stretch: 74%; font-size: .92em; white-space: nowrap; } body.compact .opt .v.long { white-space: normal; font-size: .8125rem; line-height: 1.15; padding-bottom: .375rem; }
+.opt .v.long { font-stretch: 74%; font-size: .92em; white-space: nowrap; } body.compact .opt .v.long { white-space: normal; overflow-wrap: normal; word-break: normal; font-size: .8125rem; line-height: 1.15; margin: 0 -.875rem; padding-bottom: .375rem; } body.compact .opt .pips i.on { padding: 0; }
 #scr-gen .nt .tn { font-stretch: 88%; } body:not(.compact) #scr-controls .say { width: calc(37vw - var(--side)); }
 @media (max-height: 863px) {
   :root { --head: 7.25rem; --side: 5rem; --tile: 10rem; --floor: 5rem; --seed: 13rem; }

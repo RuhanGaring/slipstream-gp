@@ -350,7 +350,7 @@
   }
   const viewOf = () => {
     if (compact()) return innerWidth > innerHeight ? VIEWS.wide : VIEWS.tall;
-    if (B.kind !== 'load' && FAR.has(B.screen)) return B.screen === 'wheelcal' || (B.screen === 'wheel' && !hands()) ? VIEWS.open : VIEWS.far;
+    if (B.kind !== 'load' && (B.away || FAR.has(B.screen))) return B.screen === 'wheelcal' || (B.screen === 'wheel' && !hands()) ? VIEWS.open : VIEWS.far;
     return B.kind === 'load' ? VIEWS.load : B.screen === 'title' || !B.screen ? VIEWS.title : VIEWS.hero;
   };
   function sizeStage() {
@@ -456,11 +456,13 @@
       const was = B.screen; B.screen = name;
       if (!B.host) return;
       const f = FAR.has(name), car = name === 'team' || name === 'driver';
+      // (a screen that wants the town darker says so after this; the generator, as soon as it is at work)
+      B.away = false; if (name !== 'gen') night(0);
       if (!car) delete B.host.dataset.plain; if (f) B.host.dataset.far = ''; else delete B.host.dataset.far;
       if (B.kind === 'menu' && was !== name && !car) stage(B.next || null, true);
       B.next = null;
     },
-    set(kind) { const was = B.kind; B.kind = kind; if (kind === was) return; if (kind === 'show') { cancelAnimationFrame(B.raf); B.raf = 0; return; } if (kind === 'load') { B.goal = 0; B.to = 0; } if (kind && !(kind === 'menu' && B.host && B.host.dataset.plain != null)) stage(kind === 'load' ? null : B.next || B.id, true); else { cancelAnimationFrame(B.raf); B.raf = 0; } },
+    set(kind) { const was = B.kind; B.kind = kind; if (kind === was) return; if (kind === 'show') { cancelAnimationFrame(B.raf); B.raf = 0; return; } if (kind === 'load') { B.goal = 0; B.to = 0; night(0); } if (kind && !(kind === 'menu' && B.host && B.host.dataset.plain != null)) stage(kind === 'load' ? null : B.next || B.id, true); else { cancelAnimationFrame(B.raf); B.raf = 0; } },
     progress(p) { B.goal = p; toward(); },
   };
   // a screen says which circuit it is about
@@ -573,6 +575,8 @@
   }
   // a tile's face
   const face = (el, pic, name, sub, cls) => { el.className = 'nt' + (cls ? ' ' + cls : ''); el.innerHTML = `<div class="tf">${pic}<div class="tn">${name}${sub ? `<span class="ts">${sub}</span>` : ''}</div></div>`; return el; };
+  // behind a tab of tables (seasons, options): the town as behind rows, its circuit unlit; on a phone only darker
+  const away = on => { if (!B.host || compact()) { night(on ? 0.76 : 0); return; } night(0); if (on) B.host.dataset.far = ''; if (B.away !== on) { B.away = on; stage(B.id, !on); } };
   const night = v => { if (!B.host) return; if (v) { B.host.dataset.far = ''; B.host.style.setProperty('--night', v); } else { delete B.host.dataset.far; B.host.style.setProperty('--night', 0); } };
   // the prompts, for the way this skin's screens are driven
   const PAD = { ENTER: 'A', ESC: 'B', UD: 'D-PAD', LR: 'D-PAD', QE: 'LB RB' }, KEYS = { UD: () => ic('up') + ic('down'), LR: () => ic('left') + ic('right'), QE: () => 'Q E' };
@@ -608,7 +612,7 @@
         }
         it.onFocus = () => {
           say(pane, { title: n.title, text: n.text, facts: n.live ? n.live() : n.facts });
-          if (k < 2) { night(0); show(n.track || (k === 1 && B.id) || nextTrack()); cap(pane, small ? null : B.id); } else night(k === 2 ? 0.8 : 0.72);
+          if (k < 2) { away(false); show(n.track || (k === 1 && B.id) || nextTrack()); cap(pane, small ? null : B.id); } else away(true);
         };
         if (trk && !circuits) { strip.appendChild(h('i', 'gap')); circuits = true; }
         strip.appendChild(e);
@@ -948,7 +952,7 @@
     const tail = o.tail || [], focus0 = scr.items[scr.focus || 0];
     G2.forEach((g, k) => { g.head = o.heads ? h('div', 'rw-h', g.title || g.name) : null; if (g.head) col.appendChild(g.head); (g.els || g.items.map(i => i.el)).forEach(e => col.appendChild(e)); g.items.forEach(i => { i.g = k; }); });
     // (a long value is set narrower instead of on two lines)
-    const lean = L => L.forEach(v => v.classList.toggle('long', v.textContent.length > 15));
+    const lean = L => L.forEach(v => v.classList.toggle('long', v.textContent.length > (small ? 8 : 15)));
     lean(qa(col, '.v')); new MutationObserver(M => lean(M.map(m => m.target).filter(v => v.classList && v.classList.contains('v')))).observe(col, { childList: true, subtree: true });
     // the groups, one item
     const names = S ? S.names : G2.map(g => g.name), n = names.length;
@@ -1085,7 +1089,7 @@
     toTile(last.el, icon('back'), 'back');
     const none = dev.classList.contains('none');
     if (!G3.length) { // nothing to set: no wheel
-      say(scr.el, { title: 'Wheel' }).appendChild(dev); q(scr.el, '.menu-wrap').remove(); if (!compact()) { const w = h('div', 'art on big'); scr.el.appendChild(w); liveWheel(w, () => ({})); } const s = h('div', 'strip'); s.appendChild(last.el); scr.el.appendChild(s); scr.el.classList.add('rw'); scr.nav = 'h'; prompts(scr, [['ENTER', 'Back']]); return;
+      say(scr.el, { title: 'Wheel' }).appendChild(dev); q(scr.el, '.menu-wrap').remove(); { const w = h('div', 'art on big'); scr.el.appendChild(w); liveWheel(w, () => ({})); } const s = h('div', 'strip'); s.appendChild(last.el); scr.el.appendChild(s); scr.el.classList.add('rw'); scr.nav = 'h'; prompts(scr, [['ENTER', 'Back']]); return;
     }
     rowsScreen(scr, { title: 'Wheel', wheel: () => ({}), groups: G3, heads: true, tail: [last], below: dev, groupHelp: () => '' });
   }
