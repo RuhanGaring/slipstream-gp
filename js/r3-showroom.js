@@ -312,7 +312,7 @@ void main(){
     R.toneMapping = THREE.NoToneMapping;
     R.setRenderTarget(S.rt);
     want.visible = true;
-    want.visible = ready(want);
+    want.visible = F1.R3Show.shown = ready(want); // (shown: the car really stands there; until then a skin may keep its photograph)
     const cut = !!V.paint, o = S.out.material.uniforms;
     if (cut) wall(S.rt.width, S.rt.height, team, driver);
     drawCar(cut, want.visible);
