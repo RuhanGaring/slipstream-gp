@@ -954,6 +954,10 @@
       pvRow('Preview wear (0 new, 1 spent)', '__tyWear');
       pvRow('Preview graining', '__tyGrain');
       pvRow('Preview blisters', '__tyBlister');
+      pvRow('Preview flat spot', '__tyFlat');
+      pvRow('Preview marbles (picked-up rubber)', '__tyMarb');
+      pvRow('Preview gravel dust', '__tyDust');
+      pvRow('Preview grass (mud in the wet)', '__tyTurf');
       const cr = el('div', 'tt-bar'); cr.style.marginTop = '6px';
       const lab = el('span', null, 'Show compound:'); lab.style.cssText = 'color:#aeb6bf;align-self:center;margin-right:2px'; cr.appendChild(lab);
       for (const [id, name] of [['S', 'Soft'], ['M', 'Medium'], ['H', 'Hard']]) {
