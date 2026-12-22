@@ -268,7 +268,7 @@
   // ---------- stones lying on the car ----------
   // Where a stone could lie is read off the car's own low-detail body once per model, a slice of it a frame while
   // the first car of that model is in the gravel: points spread over its triangles, kept where they are near level
-  // and nothing of the car is above them. (A ray per stone took 5 ms.)
+  // and nothing of the car is above them (nor the floor's own top, for those of its underside). (A ray per stone took 5 ms.)
   const NC = 44, _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), SPOTS = new WeakMap();
   function* findSpots(lod) {
     const P = [], top = new Map(), cell = (x, z) => (Math.round(x * 20) + 200) * 1000 + Math.round(z * 20) + 200; let n = 0;
@@ -294,7 +294,7 @@
     for (let i = 0; i < P.length; i += 3) {
       if (i % 1500 === 1497) yield null;
       const e = cell(P[i], P[i + 2]); let h = -9; for (let a = -1000; a <= 1000; a += 1000) for (let b = -1; b <= 1; b++) { const t = top.get(e + a + b); if (t > h) h = t; }
-      if (P[i + 1] > h - 0.1) out.push(P[i], P[i + 1], P[i + 2]);
+      if (P[i + 1] > h - 0.05 && P[i + 1] > top.get(e) - 0.03) out.push(P[i], P[i + 1], P[i + 2]);
     }
     return new Float32Array(out);
   }
