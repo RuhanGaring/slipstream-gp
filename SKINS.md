@@ -165,6 +165,8 @@ Hidden panes and closed screens must not animate. Titles can be long (`The Very 
 
 **`#skinbg`** stands behind every menu, above the race's canvas. `bg.mount(host)` fills it once. `set(kind)`: `'menu'`,
 `'load'`, `'show'` (the live car is drawn behind you: leave the background transparent), or null (a race: stop drawing).
+**A ground on `#skinbg` must be off for kind show** (`#skinbg[data-kind="show"] { background: none; }`), else team and driver select
+show neither car nor room. The page tester cannot see this (it has no 3D): look at both screens in the real game.
 `data-kind` and `data-screen` are on it for css; `--p` goes from 0 to 1 while loading; `bg.screen(id)` tells you the
 screen. Over a paused race and results there is no `#skinbg`: the frozen frame is behind, and `#shade` (`.pause`, `.full`) is
 yours to tint it (core: the ground at 80%). `#shade.on` is a menu, `.on.show` a menu with the live car. No blur filters.
