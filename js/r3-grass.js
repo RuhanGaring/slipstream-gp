@@ -303,7 +303,7 @@
       // uGCellO the camera's cell; uGR: x metres to a cell, y the cards' width, z and w the ring's radii; uGFade: over how
       // many metres it comes in at the near one and goes out at the far one
       m.userData.grass = Object.assign({ uGCellO: { value: new THREE.Vector2() }, uGR: { value: new THREE.Vector4(o.cell, o.size, 0, 1) }, uGFade: { value: new THREE.Vector2(1, 1) }, uGTime: { value: 0 } }, uniforms);
-      m.userData.wetK = [0.55, 0.25]; // (as the ground: js/render3d.js)
+      m.userData.wetK = [0.2, 0.25]; // (as the ground: js/render3d.js)
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), m);
       mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
       grp.add(mesh); return mesh;
