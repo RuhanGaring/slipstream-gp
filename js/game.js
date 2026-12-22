@@ -720,9 +720,10 @@
     FX.skidHead = (FX.skidHead + 1) % cap; FX.skidN = Math.min(cap, FX.skidN + 1); FX.cap = cap; // (the renderer walks the ring with the same size)
   }
   let fxZ = 0; // ground height for the particles being spawned (the 3D view sits them on the road)
+  const NOPUFF = {};
   function puff(x, y, vx, vy, r0, r1, life, col, a) {
-    if (FX.parts.length >= Game.settings.gfx.particles) return;
-    FX.parts.push({ x, y, z: fxZ, vx, vy, r0, r1, life, t: 0, col, a, kind: 0 });
+    if (FX.parts.length >= Game.settings.gfx.particles) return NOPUFF; // (written to, never drawn)
+    const p = { x, y, z: fxZ, vx, vy, r0, r1, life, t: 0, col, a, kind: 0 }; FX.parts.push(p); return p;
   }
   function spark(x, y, vx, vy) {
     if (FX.parts.length >= Game.settings.gfx.particles) return;
@@ -742,16 +743,14 @@
     for (const side of [-1, 1]) {
       if (Math.random() < dt * 52 * k) {
         const x = c.x - ch * 2.3 - sh * side * 0.78, y = c.y - sh * 2.3 + ch * side * 0.78;
-        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.55, 2.8 + Math.random() * 1.6, 0.6 + Math.random() * 0.4, '214,220,226', 0.6 * k + 0.1);
-        if (FX.parts.length) FX.parts[FX.parts.length - 1].up = 1.6;
+        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.55, 2.8 + Math.random() * 1.6, 0.6 + Math.random() * 0.4, '214,220,226', 0.6 * k + 0.1).up = 1.6;
       }
     }
     // (judge round 2: the cars ahead threw no plume to speak of, where in F1 25's rain they vanish into
     // it: the rear tyres' fan and the mist behind larger, denser and longer lived)
     if (Math.random() < dt * 16 * k) {
       const x = c.x - ch * 5, y = c.y - sh * 5;
-      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2.4, 8 + Math.random() * 4, 2 + Math.random() * 1, '200,206,212', 0.22 * k + 0.03);
-      if (FX.parts.length) FX.parts[FX.parts.length - 1].up = 3.2;
+      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2.4, 8 + Math.random() * 4, 2 + Math.random() * 1, '200,206,212', 0.22 * k + 0.03).up = 3.2;
     }
   }
   function carEffects(c, dt) {

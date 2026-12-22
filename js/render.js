@@ -939,11 +939,6 @@
     ctx.restore();
   }
 
-  function rectAt(ctx, it, w, d) {
-    ctx.translate(it.x, it.y); ctx.rotate(it.h || 0);
-    ctx.fillRect(-w / 2, -d / 2, w, d);
-  }
-
   function drawStand(ctx, it) {
     ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.h);
     const w = it.w, d = it.d;

@@ -50,12 +50,11 @@ roof light bar and lettering.
   industrial_sunset_puresky.
 - Poly Haven 3D models (CC0), baked into 8-view tree impostors by tools/assets_trees.py: island_tree_01,
   island_tree_02, tree_small_02, fir_sapling_medium and quiver_tree_01.
-- Trees (assets/eztrees.bin, assets/eztrees.webp, assets/eztrees_n.webp): grown for the game by
-  tools/eztree/gen2.mjs, their leaf and bark atlas made by tools/eztree/atlas6.py, from CC0 scans:
-  ambientCG (https://ambientcg.com) LeafSet016, LeafSet022, LeafSet023, LeafSet024, Bark001, Bark004,
-  Bark009; Poly Haven (https://polyhaven.com) fir_tree_01 and pine_tree_01 leaf textures; texturecan
-  pine bark. (The earlier tree set was generated with EZ-Tree by Daniel Greenheck,
-  https://github.com/dgreenheck/ez-tree, MIT License, Copyright (c) 2024 Daniel Greenheck.)
+- Trees (assets/trees3.bin, assets/trees3_c.webp, assets/trees3_n.webp): grown for the game by
+  tools/eztree/gen3.mjs, their leaf and bark atlas made by tools/eztree/atlas8.py, from CC0 scans:
+  ambientCG (https://ambientcg.com) LeafSet014, LeafSet016, LeafSet022, LeafSet023, LeafSet024, Bark001,
+  Bark004, Bark009; Poly Haven (https://polyhaven.com) fir_tree_01 and pine_tree_01 leaf textures;
+  texturecan pine bark.
 - Grass (assets/ktx/grass*.ktx2): modelled blade by blade and rendered for the game with Blender by tools/grass_sward.py
   and tools/grass_pack.py; no photographs or scans.
 - ambientCG (https://ambientcg.com): Rubber004, Facade001, Facade002, Facade006, CorrugatedSteel005 (venue buildings, via tools/assets_venue.py).

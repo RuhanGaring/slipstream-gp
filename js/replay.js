@@ -17,8 +17,9 @@
   // 12 gear, 13 loc.s, 14 loc.d, 15 throttle, 16 brake, 17 flags, 18 compound, 19 pos, 20 lap,
   // 21 soc, 22 dist
   const NF = 23;
-  // race: 0 time, 1 lights, 2 rain, 3 wet, 4 sc.x, 5 sc.y, 6 sc.h, 7 sc.vis, 8 leader lap
-  const NR = 9;
+  // race: 0 time, 1 lights, 2 rain, 3 wet, 4 sc.x, 5 sc.y, 6 sc.h, 7 sc.vis, 8 leader lap,
+  // 9 the water's depth off the line (mm), 10 how wet that is: what the road is drawn with
+  const NR = 11;
   const SMOOTH = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 21, 22]; // interpolated (h and s wrap)
   const SOFT = [6, 7, 8, 9, 10]; // and softened over the neighbouring samples
   const COMP = ['S', 'M', 'H', 'I', 'W'];
@@ -88,6 +89,7 @@
     R[o] = race.time; R[o + 1] = race.lightsOn || 0; R[o + 2] = race.rain || 0; R[o + 3] = race.wet || 0;
     if (sc) { R[o + 4] = sc.x || 0; R[o + 5] = sc.y || 0; R[o + 6] = sc.h || 0; R[o + 7] = sc.vis ? 1 : 0; }
     R[o + 8] = race.order && race.order[0] ? race.order[0].lap || 0 : 0;
+    R[o + 9] = race.water ? race.water.mm : 0; R[o + 10] = race.wetOff != null ? race.wetOff : race.wet || 0;
     this.scan();
     this.frames++;
     // keep at most MAX_FRAMES: drop whole chunks from the front
@@ -166,7 +168,7 @@
       return { A, omega: c.wheels ? c.wheels.map(w => w.omega) : null, compound: c.compound, ctl: c.ctl ? { throttle: c.ctl.throttle, brake: c.ctl.brake } : null, throttleOut: c.throttleOut, wheelsV: c.wheels ? c.wheels.map(w => ({ comp: w.comp })) : null };
     });
     const r = this.race, sc = r.sc;
-    this.savedRace = { time: r.time, lightsOn: r.lightsOn, rain: r.rain, wet: r.wet, sc: sc ? { x: sc.x, y: sc.y, h: sc.h, vis: sc.vis } : null };
+    this.savedRace = { time: r.time, lightsOn: r.lightsOn, rain: r.rain, wet: r.wet, wetOff: r.wetOff, mm: r.water ? r.water.mm : 0, sc: sc ? { x: sc.x, y: sc.y, h: sc.h, vis: sc.vis } : null };
     // events still inside the buffer, and the leader's lap starts for the timeline
     this.events = rec.events.filter(e => e.f >= this.f0 && e.f <= this.f1).map(e => Object.assign({ at: e.t - this.T0 }, e));
     this.lapMarks = [];
@@ -237,6 +239,8 @@
     const ra = P.R, rb = Q.R, oa = P.k * NR, ob = Q.k * NR;
     race.time = ra[oa] + (rb[ob] - ra[oa]) * a;
     race.lightsOn = ra[oa + 1]; race.rain = ra[oa + 2] + (rb[ob + 2] - ra[oa + 2]) * a; race.wet = ra[oa + 3] + (rb[ob + 3] - ra[oa + 3]) * a;
+    if (race.water) race.water.mm = ra[oa + 9] + (rb[ob + 9] - ra[oa + 9]) * a;
+    if (race.wetOff != null) race.wetOff = ra[oa + 10] + (rb[ob + 10] - ra[oa + 10]) * a;
     if (race.sc) { race.sc.x = ra[oa + 4] + (rb[ob + 4] - ra[oa + 4]) * a; race.sc.y = ra[oa + 5] + (rb[ob + 5] - ra[oa + 5]) * a; race.sc.h = ra[oa + 6] + U.wrapAngle(rb[ob + 6] - ra[oa + 6]) * a; race.sc.vis = ra[oa + 7] > 0.5; }
     this.leaderLap = ra[oa + 8];
   };
@@ -263,7 +267,7 @@
       if (c.wheels && s.omega) c.wheels.forEach((w, k) => { w.omega = s.omega[k]; });
     });
     const sr = this.savedRace;
-    race.time = sr.time; race.lightsOn = sr.lightsOn; race.rain = sr.rain; race.wet = sr.wet;
+    race.time = sr.time; race.lightsOn = sr.lightsOn; race.rain = sr.rain; race.wet = sr.wet; race.wetOff = sr.wetOff; if (race.water) race.water.mm = sr.mm;
     if (race.sc && sr.sc) Object.assign(race.sc, sr.sc);
   };
 

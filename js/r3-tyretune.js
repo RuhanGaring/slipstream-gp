@@ -766,7 +766,7 @@
         const uu = U && d.u && U[d.u]; if (!uu) continue;
         if (d.type === 'c') uu.value.set(this.values[d.key]); else if (d.c != null) uu.value.setComponent(d.c, this.values[d.key]); else uu.value = this.values[d.key]; }
       const P = F1.R3Post; if (P && P.Q) for (const d of SC_SCHEMA) if (d.q) P.Q[d.q] = this.values[d.key];
-      if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setToe) P.setToe(this.values.toe); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.setLook) P.setLook(this.values.lookWarm, this.values.lookHi, this.values.lookSky); if (P.Q) P.Q.aoK = this.values.ssao; }
+      if (P) { P.setCarShade(this.values.carShadeAmt, this.values.carShadeFloor); if (P.setBlackLift) P.setBlackLift(this.values.blackLift); if (P.setToe) P.setToe(this.values.toe); if (P.setContrast) P.setContrast(this.values.contrast, this.values.pivot); if (P.setLumSat) P.setLumSat(this.values.lsDark, this.values.lsKnee, this.values.lsHigh, this.values.lsHiStart); if (P.setLook) P.setLook(this.values.lookWarm, this.values.lookHi, this.values.lookSky); if (P.Q) P.Q.aoK = this.values.ssao * aoSet(); }
       applyBody();
       if (o && SC_SCHEMA.some(d => d.phys && o[d.key] != null)) applyPhys();
       if (o && SC_SCHEMA.some(d => d.sun && o[d.key] != null) && F1.R3 && F1.R3.refreshSun) F1.R3.refreshSun(); } };
@@ -1140,7 +1140,9 @@
   G.addEventListener('keydown', e => { if (e.code === 'F7' && !e.repeat) { e.preventDefault(); toggle(); } });
   // (the post stack's occlusion strength is also set from the game's own Occlusion strength setting
   // each time the quality is applied: the panel's value is applied after that, so it stands)
-  { const P = F1.R3Post; if (P && P.setQuality) { const sq = P.setQuality; P.setQuality = function () { const r = sq.apply(this, arguments); if (P.Q) P.Q.aoK = SC.values.ssao; return r; }; } }
+  // (Settings > Occlusion strength is a share of the panel's: its default, 85 per cent, is the panel's own value)
+  let aoSetK = 1; const aoSet = q => (aoSetK = q && q.aoK != null ? q.aoK / 0.85 : aoSetK);
+  { const P = F1.R3Post; if (P && P.setQuality) { const sq = P.setQuality; P.setQuality = function (q) { const r = sq.apply(this, arguments); if (P.Q) P.Q.aoK = SC.values.ssao * aoSet(q); return r; }; } }
   SC.set(SC.DEFAULTS); // (defaults applied: the post stack's and the shade's values live outside this file)
   restore();
   applyPhys();

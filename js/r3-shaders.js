@@ -18,9 +18,8 @@
     // grid's first lateral offset and width; off until a circuit has one
     uRoadShade: { value: null }, uRoadShadeP: { value: new THREE.Vector3(1, -8, 16) }, uRoadShadeOn: { value: 0 },
     // how much of that shade, and of the rubber and wear, the racing road shows (a harbour town's
-    // circuit is its public streets: it looks like the side streets, only its barriers mark it), and
-    // the tunnel's lamps (render3d tunnelLight: the floor the road's shade cannot go under there)
-    uRoadShadeK: { value: 1 }, uRubK: { value: 1 }, uTunLamp: { value: 0 },
+    // circuit is its public streets: it looks like the side streets, only its barriers mark it)
+    uRoadShadeK: { value: 1 }, uRubK: { value: 1 },
     // the road's look, live from the F7 panel's Road tab (js/r3-tyretune.js): brightness (the photo's
     // lift), colour left in it, a tint, rubber, marbles, patches and their tar seal, the slow drift of
     // tone, and roughness
@@ -321,29 +320,7 @@
     '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fCol, clamp(fAmt, 0.0, 1.0));',
     '#endif'].join('\n');
 
-  // Livery painted per pixel from object-space position and normal, so stripe edges stay
-  // crisp on a simplified mesh: bare-carbon lower bodywork, a spine stripe over the nose,
-  // airbox and engine cover, a sweep rising along the sidepods, and an accent nose tip.
-  const LIVERY_VERT = 'varying vec3 vLivP; varying vec3 vLivN;\n';
-  const LIVERY_FRAG = [
-    '#include <color_fragment>',
-    '  vec3 lp = vLivP, ln = normalize(vLivN);',
-    '  float aa = 0.006;',
-    '  float carbonZ = 1.0 - smoothstep(0.26 - aa, 0.26 + aa, lp.y - 0.025 * clamp(lp.x, -2.0, 2.0)) ;',
-    '  carbonZ = max(carbonZ, step(ln.y, -0.6));',
-    // the cockpit tub inside: bare carbon (any surface in the opening that does not face out)
-    '  float tub = step(-0.05, lp.x) * step(lp.x, 1.12) * step(abs(lp.z), 0.36) * step(0.22, lp.y) * step(lp.y, 0.82) * step(ln.z * sign(lp.z), 0.25);',
-    '  carbonZ = max(carbonZ, tub);',
-    '  float spine = (1.0 - smoothstep(0.105, 0.105 + aa, abs(lp.z))) * smoothstep(0.35, 0.5, ln.y) * step(-2.15, lp.x);',
-    // no stripe over the cockpit opening and the halo: that area is bare carbon on a real car
-    '  spine *= 1.0 - step(0.12, lp.x) * step(lp.x, 1.08) * step(0.6, lp.y);',
-    '  float yb = 0.505 + 0.13 * clamp((0.75 - lp.x) / 2.4, 0.0, 1.0);',
-    '  float sweep = (1.0 - smoothstep(0.032, 0.032 + aa, abs(lp.y - yb))) * smoothstep(0.3, 0.45, abs(ln.z)) * step(-1.75, lp.x) * step(lp.x, 0.95);',
-    '  float tip = smoothstep(2.42, 2.42 + aa, lp.x);',
-    '  vec3 lc = mix(uLivBase, uLivAccent, max(max(spine, sweep), tip));',
-    '  diffuseColor.rgb = mix(lc, uLivCarbon, carbonZ);'].join('\n');
-
-  function patchShader(sh, mac, liv, ao, wk, opaque, cut) {
+  function patchShader(sh, mac, ao, wk, opaque, cut) {
     Object.assign(sh.uniforms, U);
     // (a material's own numbers are its own uniforms, not constants in the source: written in, each
     // set of them was a program of its own, and the program cache key left some of them out)
@@ -410,11 +387,6 @@
         '    material.clearcoatRoughness = min(1.0, sqrt(sqrt(r3ca * r3ca + r3ck)));',
         '#endif',
         '  }'].join('\n'));
-    }
-    if (liv) {
-      Object.assign(sh.uniforms, liv);
-      sh.vertexShader = LIVERY_VERT + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLivP = position; vLivN = normal;');
-      sh.fragmentShader = LIVERY_VERT + 'uniform vec3 uLivBase; uniform vec3 uLivAccent; uniform vec3 uLivCarbon;\n' + sh.fragmentShader.replace('#include <color_fragment>', LIVERY_FRAG);
     }
     sh.vertexShader = FOG_VERT_PARS + (mac ? 'varying vec2 vMacroW;\n' : '') + sh.vertexShader.replace('#include <fog_vertex>', FOG_VERT);
     sh.fragmentShader = FOG_FRAG_PARS + (mac ? 'uniform sampler2D macroMap; varying vec2 vMacroW; uniform vec3 uMacP;\n' : '') + (mac && mac.lawn ? LAWN + '\n' : '') + sh.fragmentShader.replace('#include <fog_fragment>', FOG_FRAG);
@@ -707,7 +679,7 @@
     if (!m || m.userData.r3s || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return m;
     m.userData.r3s = true;
     PATCHED.add(m); m.addEventListener('dispose', () => PATCHED.delete(m));
-    const mac = m.userData.macro || null, liv = m.userData.livery || null, gr = m.userData.grass || null, ao = m.userData.carAO || null, wk = m.userData.wetK || null;
+    const mac = m.userData.macro || null, gr = m.userData.grass || null, ao = m.userData.carAO || null, wk = m.userData.wetK || null;
     if (mac && !U.macroMap.value) U.macroMap.value = F1.R3T.macro();
     const ex = m.userData.patchExtra || null, exKey = m.userData.patchKey || '', lf = !!m.userData.lodFade;
     const opaque = !m.transparent, sf = lf && !!ao;
@@ -717,8 +689,8 @@
     m.onBeforeCompile = sh => { const ak = armK();
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
-      patchShader(sh, mac, liv, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
-    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (liv ? '_liv' : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
+      patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= uCarNight.x; reflectedLight.indirectDiffuse *= uCarNight.x; reflectedLight.directSpecular *= uCarNight.y; reflectedLight.indirectSpecular *= uCarNight.y;\n#include <aomap_fragment>').replace('uniform float uAmbK;', 'uniform vec2 uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh); };
+    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
   }
@@ -810,7 +782,7 @@
         '    float rsk = max(mix(1.0, texture2D(uRoadShade, vec2(vTrk.x / uRoadShadeP.x, (vTrk.y - uRoadShadeP.y) / uRoadShadeP.z)).r, uRoadShadeK), 0.85 * vTunK);',
         '    reflectedLight.indirectDiffuse *= rsk; reflectedLight.indirectSpecular *= rsk;',
         '  }'].join('\n'));
-      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRubber; uniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK; uniform float uTunLamp;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = '#define R3_TRK\nvarying vec4 vTrk; varying float vHw; varying vec3 vZone; uniform float uRdEdge; uniform float uRdLane; uniform float uRdStreak; uniform sampler2D uMarks; uniform float uRdMarks;\nuniform sampler2D uRoadShade; uniform vec3 uRoadShadeP; uniform float uRoadShadeOn; uniform float uRoadShadeK; uniform float uRubK;\nuniform float uRdGain; uniform float uRdSat; uniform vec3 uRdTint; uniform float uRdRub; uniform float uRdMarb; uniform float uRdPatch; uniform float uRdSeal; uniform float uRdDrift; uniform float uRdRough; uniform float uRdGrain; uniform float uRdMottle; uniform float uRdTrax; uniform float uRdPatchP;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           FAR_AVG,
@@ -1214,6 +1186,24 @@
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(0.94 - 0.12 * asF + 0.06 * (asB - 0.5), 0.7, 1.0);');
     });
   }
+  // Where tarmac ends and grass begins (render3d.js M.verge): a strip along the edge, its uv metres along the lap and
+  // metres out from the drawn edge of the tarmac. At a real circuit the two do not meet in a drawn line: the tarmac runs
+  // on past the paint by a few centimetres here and a hand's width there, its rim broken, and the grass grows in over it
+  // in tufts (photographs of Spa and Silverstone; EA's F1 25 softens it the same way). An uneven meeting, no band of its own.
+  function vergeWear(m) {
+    return ext(m, 'verge', sh => {
+      sh.fragmentShader = NOISE + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', [
+        '  float vL = vMapUv.x, vD = vMapUv.y, vPx = max(length(fwidth(vMapUv)), 1e-5), vF = 1.0 - smoothstep(0.02, 0.09, vPx);', // (vF: near enough to hold the fine grain)
+        '  float vA = wNoise(vec2(vL * 0.55, 3.0)), vB = wNoise(vec2(vL * 3.1, 11.0)), vC = wNoise(vec2(vL * 13.0, vD * 6.0 + 5.0)), vG = wNoise(vec2(vL * 47.0, vD * 47.0)), vT = wNoise(vec2(vL * 71.0, vD * 9.0 + 2.0));',
+        // how far out the tarmac still shows: a slow wander, bites out of it, and at the rim the tufts lying across (vT)
+        '  float vE = 0.02 + 0.26 * vA * vA + 0.12 * (vB - 0.4) * vA, vX = vD + (vT - 0.5) * 0.14 * vF + (vC - 0.5) * 0.12 + (vG - 0.5) * 0.05 * vF;',
+        '  float vO = 1.0 - smoothstep(vE - 0.03, vE + 0.1 + vPx, vX);',
+        // a little grit on the tarmac's own last centimetres, in patches, nothing by 12 cm in
+        '  float vI = smoothstep(-0.12, 0.0, vD) * 0.55 * smoothstep(0.35, 0.8, vB * 0.6 + vC * 0.4);',
+        '  diffuseColor.rgb = vec3(0.115, 0.108, 0.096) * (0.75 + 0.5 * mix(0.5, vG, vF)); diffuseColor.a = clamp(mix(vI, vO, smoothstep(-0.015, 0.015, vD)), 0.0, 1.0);',
+        '#include <color_fragment>'].join('\n'));
+    });
+  }
   // Road paint: worn through to the asphalt where wheels cross it, with dirt and rubber.
   function paintWear(m) {
     return ext(m, 'paint', sh => {
@@ -1441,5 +1431,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

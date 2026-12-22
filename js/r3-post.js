@@ -1312,8 +1312,7 @@
     if (view.vel) storeMovers(view.vel.meshes);
     // 3. ambient obscurance
     let ao = white;
-    // the pass also carries the cars' sky occlusion, so with screen-space AO off it still runs
-    // (no samples) whenever there are cars near the camera
+    // (the pass runs only with screen-space AO on: with it off, ao stays white)
     if (Q.ssao && !ssaoMat.userData.broken && !blurAOMat.userData.broken) {
       // start from "nothing occluded": should the pass not run (a shader this GPU will not
       // compile) the scene keeps its sky light instead of going black
@@ -1322,7 +1321,7 @@
       ssaoMat.uniforms.uTexel.value.set(1 / w, 1 / h);
       ssaoMat.uniforms.uFar.value = camera.far;
       // (all the samples, TAA or not: 60% of them, blended over time, left visible grain on the road)
-      ssaoMat.uniforms.uSamples.value = Q.ssao ? Q.aoSamples : 0;
+      ssaoMat.uniforms.uSamples.value = Q.aoSamples;
       ssaoMat.uniforms.uFrame.value = taa ? frame % 64 : 0;
       ssaoMat.uniforms.uInvView.value.copy(camera.matrixWorld);
       pass(ssaoMat, RT.ao);

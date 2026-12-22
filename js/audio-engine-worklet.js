@@ -106,7 +106,7 @@
         // lifting at speed: the overrun crackles for a moment
         if (this.lastThr > 0.6 && P.thr < 0.1) { if (rpm > 8000) this.crackle = Math.max(this.crackle, 0.6); this.flutter = 1; }
         this.lastThr = P.thr;
-        const fireHz = rpm / 20, cycHz = rpm / 120;
+        const fireHz = rpm / 20;
         // the turbine smooths the pulses more as it works harder; the wastegate path bypasses it
         const turbLP = 0.06 + 0.12 * (1 - S.load) + 0.08 * S.wg;
         const tailD = Math.max(8, Math.min(4000, sr / fireHz * 2)); // tailpipe tuned to half the firing rate

@@ -61,7 +61,7 @@
     '    vImpX = vec3(cs, 0.0, -sn); vImpY = vec3(0.0, 1.0, 0.0); vImpZ = vec3(sn, 0.0, cs);',
     '    float az = atan(dot(V, vImpZ), dot(V, vImpX)), el = asin(clamp(V.y, -1.0, 1.0));',
     '    float fa = fract(az / 6.2831853) * uImpG.x, i0 = floor(fa);',
-    '    vImpF = vec4(i0, mod(i0 + 1.0, uImpG.x), fa - i0, clamp(el / uImpG.z, 0.0, 1.0));',
+    '    vImpF = vec4(i0, mod(i0 + 1.0, uImpG.x), smoothstep(0.3, 0.7, fa - i0), clamp(el / uImpG.z, 0.0, 1.0));',
     '    vImpUv = position.xy * 0.5 + 0.5; vImpRow = Vt.x;',
     '  }',
     '}'].join('\n');
