@@ -1198,7 +1198,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     applyScenery();
     setView();
     applyAniso(scene);
-    const key = (GFX.post ? 'p' : 'n') + F1.R3Shadow.casters();
+    const key = (GFX.post ? 'p' : 'n') + (GFX.lite ? 'l' : '') + F1.R3Shadow.casters();
     if (key !== progKey) {
       const first = !progKey;
       progKey = key;
@@ -2889,7 +2889,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     });
     freeOwn(b.root);
     for (const m of mats) { texturesOf(m, texs); m.dispose(); }
-    if (b.turf && b.turf.tex) texs.add(b.turf.tex); // (held by a shared shader uniform, not by a material)
+    if (b.turf && b.turf.tex) { texs.add(b.turf.tex); if (b.turf.dead) texs.add(b.turf.dead.tex); } // (held by a shared shader uniform, not by a material)
     for (const t of texs) if (!t.isRenderTargetTexture && !state.keepTex.has(t)) t.dispose();
   }
   // ---------- a circuit built in steps ----------
@@ -2993,6 +2993,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (built.turf) { F1.R3S.U.uTurf.value = built.turf.tex; F1.R3S.U.uTurfB.value.copy(built.turf.b); }
+    { const d = built.turf && built.turf.dead, U3 = F1.R3S.U; U3.uDeadMap.value = d ? d.tex : U3.uDeadMap.def; if (d) U3.uDeadB.value.copy(d.b); else U3.uDeadB.value.set(0, 0, 1, 1); }
     if (built.grass && built.grass.userData.parts) { const gu = built.grass.userData.parts[0].material.userData.grass; F1.R3S.U.uGrassMask.value = gu.uGMask.value; F1.R3S.U.uGrassMaskB.value.copy(gu.uGMaskB.value); }
     // (no grass map here: back to the plain one, no turf cut and no feet; the last circuit's stayed, and its
     // footprints fell on this one's grass verges)
@@ -3007,7 +3008,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
       // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): a few in a hundred in the wet north and on the islands, a quarter or more in the dry south
-      F1.R3S.U.uSward.value.x = ({ nordwald: 0.06, hakone: 0.07, ileverte: 0.06, kestrel: 0.07, lucerne: 0.08, montaurele: 0.10, varenna: 0.12, bahia: 0.13, lonestar: 0.26, sierra: 0.28, rimal: 0.40 })[Tracks.lookOf(tr)] || 0.1;
+      F1.R3S.U.uSward.value.x = strawOf(tr);
       F1.R3S.U.uLawnMacK.value = !G.__aliveOff && !tr.def.real ? 1 : 0; // (the turf's broad dry and lush stretches: the generated circuits, premade ones too)
     }
     F1.R3S.patchTree(built.root);
@@ -3488,7 +3489,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (va.k) add((yield* geoOf(va)), gm, { order: 4 });
       }
       yield 'turf';
-      turf = turfMap(hgrid, tr, kerbE, W2);
+      turf = turfMap(hgrid, tr, kerbE, W2, runE);
       yield 'outer ground';
       const size = M9 ? 2 * (ringR + 260) : span + 9000;
       if (tr.dem) {
@@ -6506,55 +6507,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     add(g, MATS.stain, { order: 2, far: 260 });
   }
 
+  // the share of a circuit's turf that is straw on ordinary ground, and 0..1 how dry a place that makes it
+  const STRAW = { nordwald: 0.06, hakone: 0.07, ileverte: 0.06, kestrel: 0.07, lucerne: 0.08, montaurele: 0.10, varenna: 0.12, bahia: 0.13, lonestar: 0.26, sierra: 0.28, rimal: 0.40 }, strawOf = tr => STRAW[Tracks.lookOf(tr)] || 0.1, SWARD_DRY = tr => U.smooth((strawOf(tr) - 0.09) / 0.17);
   // The turf map: what the ground does to the grass at each 7 m terrain sample.
   // r, dryness of the site (0.5 neutral): water runs off crests and collects in hollows (the
   // terrain's curvature over 14 m), steeper ground drains faster, and slopes turned toward the
   // venue's sun dry out sooner than those turned away. g, wear: the first five metres of grass
   // beside the tarmac, where cars run wide.
-  // a, how prone the turf is to dead patches here (js/r3-shaders.js
-  // lawnDeadF). On a real circuit the dead patches gather where cars drop wheels: the grass behind the
-  // outside kerb on a corner's exit, where they run out wide on the power, the inside past the apex
-  // kerb, where they cut it, and the outside of a braking zone, where a locked car runs on; and round
-  // the marshal posts, where people stand and walk. Fast and long corners and kerbed ones wear most;
-  // along the lap it comes and goes in stretches of tens of metres, so no two corners look alike.
-  function turfMap(hg, tr, kerbE, W2) {
+  // a, how far the land itself kills the turf: crests, slopes facing the sun and shallow soil, by region, so that whole
+  // areas are spared. (What cars and feet do to it is laid out finer, js/r3-grass.js deadMap: `dead`)
+  function turfMap(hg, tr, kerbE, W2, runE) {
     const { nx, nz, cell, y } = hg, data = new Uint8Array(nx * nz * 4);
-    const N = tr.N, ds = tr.ds, kap = tr.kap, trf = [new Float32Array(N), new Float32Array(N)];
-    {
-      const cK = k => U.smooth((k - 1 / 450) / (1 / 70 - 1 / 450)), M = m => Math.max(1, Math.round(m / ds));
-      const wEx0 = M(10), wEx1 = M(80), wAp = M(18), wBr = M(70);
-      const nz1 = U.rng((tr.def.seed || 7) * 131 + 17), cut = new Float32Array(Math.ceil(tr.L / 45) + 2).map(() => nz1());
-      const raw = new Float32Array(N);
-      for (const s of [0, 1]) {
-        const ins = s ? 1 : -1; // kap > 0: a right-hand corner, inside on the right (+n)
-        for (let q = 0; q < N; q++) {
-          let ex = 0, ap = 0, br = 0;
-          for (let o = wEx0; o <= wEx1; o += 2) ex = Math.max(ex, -kap[(q - o + N) % N] * ins);
-          for (let o = -wAp; o <= wAp; o += 2) ap = Math.max(ap, kap[(q + o + N) % N] * ins);
-          for (let o = M(15); o <= wBr; o += 2) br = Math.max(br, -kap[(q + o) % N] * ins);
-          const kb = kerbE && kerbE[s][q] > 0 ? 1 : 0.55, gr = tr.runT[s][q] === F1.SURF.GRASS ? 0.25 : 0;
-          raw[q] = Math.min(1, (0.95 * cK(ex) + 0.6 * cK(ap)) * kb + 0.3 * cK(br) + gr + 0.04);
-        }
-        // eased along the lap over 10 m, and worn more at some stretches than others
-        const sm = M(10);
-        for (let q = 0; q < N; q++) {
-          let a = 0; for (let o = -sm; o <= sm; o++) a += raw[(q + o + N) % N];
-          const u = q * ds / 45 + s * 0.5, i0 = Math.floor(u), f = U.smooth(u - i0), v = cut[i0 % cut.length] * (1 - f) + cut[(i0 + 1) % cut.length] * f;
-          trf[s][q] = a / (2 * sm + 1) * (0.5 + 1.0 * v);
-        }
-      }
-    }
-    const foot = new Float32Array(nx * nz), pr = new Float32Array(nx * nz);
-    if (!(W2 && W2.town)) for (const P of marshalLayout(tr, W2).posts) {
-      // (where buildTrack puts the marshal posts, marshalLayout)
-      const px = P.x, pz = P.z;
-      const ci = Math.round((px - hg.x0) / cell), cj = Math.round((pz - hg.z0) / cell);
-      for (let j = cj - 2; j <= cj + 2; j++) for (let i2 = ci - 2; i2 <= ci + 2; i2++) {
-        if (i2 < 0 || j < 0 || i2 >= nx || j >= nz) continue;
-        const d = Math.hypot(hg.x0 + i2 * cell - px, hg.z0 + j * cell - pz), k = j * nx + i2;
-        foot[k] = Math.max(foot[k], 0.8 * (1 - U.smooth((d - 2) / 10)));
-      }
-    }
+    const pr = new Float32Array(nx * nz);
     // a regional patchiness (value noise over 45 m): whole areas spared, others prone
     const RC = 45, rnx = Math.ceil(nx * cell / RC) + 2, rg = new Float32Array(rnx * (Math.ceil(nz * cell / RC) + 2)), rr = U.rng((tr.def.seed || 7) * 71 + 3);
     for (let k = 0; k < rg.length; k++) rg[k] = rr();
@@ -6576,13 +6540,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const e = hg.edge[k];
       data[k * 4 + 1] = e > -1 && e < 6 ? Math.round((1 - U.smooth(e / 6)) * 255) : 0;
       data[k * 4 + 2] = Math.round(U.clamp(e * 4, 0, 255)); // quarter metres from the tarmac edge (to 63 m), for the mowing stripes
-      let ta = foot[k];
-      const nb = hg.near ? hg.near[k] : 0;
-      if (nb !== 0 && e < 16) ta = Math.max(ta, trf[nb > 0 ? 1 : 0][Math.abs(nb) - 1] * (1 - U.smooth((e - 4) / 12)));
-      // how prone to dead patches: the traffic, more where the region allows, or the driest ground
-      // (crests, sun-facing slopes) where the region allows, and a little anywhere it does
-      const reg = region(i, j), P = Math.max(ta * (0.85 + 0.4 * reg), U.smooth((0.5 + 0.5 * d - 0.56) / 0.3) * 0.9 * reg) + 0.28 * reg * reg;
-      pr[k] = U.clamp(P * 1.35, 0, 1.4); // (headroom for the blur below, which lowers the peaks)
+      pr[k] = U.smooth((0.5 + 0.5 * d - 0.54) / 0.3) * region(i, j);
     }
     // (blurred over two cells each way, so the wear fades in over tens of metres: a steep step from
     // one 7 m sample to the next, round a marshal post or between two parts of the lap, would draw
@@ -6595,7 +6553,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (let k = 0; k < nx * nz; k++) data[k * 4 + 3] = Math.round(Math.min(pr[k], 1) * 255);
     const t = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat);
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-    return { tex: t, b: new THREE.Vector4(hg.x0 - cell / 2, hg.z0 - cell / 2, nx * cell, nz * cell) };
+    // where wheels and feet have killed it (not in a town: its verges are kerbs and gardens)
+    let dead = null;
+    if (F1.R3Grass && !(W2 && W2.town)) {
+      const N = tr.N, edge = [0, 1].map(s => Float32Array.from({ length: N }, (_, q) => tr.hwA[q] + Math.max(kerbE ? kerbE[s][q] : 0, runE ? runE[s][q] : 0)));
+      const m = F1.R3Grass.deadMap(tr, { edge, posts: marshalLayout(tr, W2).posts, stands: ((W2 && W2.decor) || []).filter(o => o.type === 'stand').map(o => [o.x, o.y, o.h || 0, o.w || 16, o.d || 12]), service: (W2 && W2.service) || [], dry: SWARD_DRY(tr) });
+      const dt = new THREE.DataTexture(m.data, m.W, m.H, THREE.RGBAFormat); dt.minFilter = dt.magFilter = THREE.LinearFilter; dt.needsUpdate = true;
+      dead = { tex: dt, b: new THREE.Vector4(m.x0, m.z0, m.w, m.h), log: m.log };
+    }
+    return { tex: t, b: new THREE.Vector4(hg.x0 - cell / 2, hg.z0 - cell / 2, nx * cell, nz * cell), dead };
   }
 
   // trees, conifers and palms, instanced and split into tiles so they cull
