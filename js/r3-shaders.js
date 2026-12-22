@@ -570,7 +570,8 @@
         // car's own shadow, so no light comes back off it and the shade counts in full. With the open road's bounce on them
         // they stood lighter than the shadow behind and the shadow looked laid over the car)
         '    float r3Dp = uCarDeep * (1.0 - smoothstep(uCarDeepR.x, uCarDeepR.y, vAOh)) * (1.0 - smoothstep(uCarDeepR.z, uCarDeepR.w, vSky));',
-        '    float sk = mix(1.0, clamp(vSky, 0.0, 1.0), mix(uCarSelfK, 1.0, r3Dp));',
+        // (0.06: what the parts pass between themselves, so the darkest corner keeps its shape)
+        '    float sk = mix(1.0, 0.06 + 0.94 * clamp(vSky, 0.0, 1.0), mix(uCarSelfK, 1.0, r3Dp));',
         '    reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= sk * sqrt(sk);',
         // (judge round 3: shaded tyres and the underbody went navy, B/R 1.9 against F1 25's 1.0 to 1.4, and
         // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
