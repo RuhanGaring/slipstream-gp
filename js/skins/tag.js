@@ -7,7 +7,7 @@
   const F1 = G.F1, Skin = F1.Skin, U = F1.U, h = Skin.h, esc = Skin.esc;
   const RED = '#e2231a', PAPER = '#131314', PANEL = '#1d1d1f', SLANT = Math.tan(16 * Math.PI / 180);
   const $ = (e, s) => e.querySelector(s), $$ = (e, s) => [...e.querySelectorAll(s)];
-  const small = () => document.body.classList.contains('compact');
+  const small = () => document.body.classList.contains('compact') && innerHeight > innerWidth;
   // the sheet's unit: 1 at 1920 x 1080 (as --u in the css)
   const unit = () => Math.max(0.66, Math.min(2, innerWidth / 1920, innerHeight / 1080));
   const peek = id => { try { return (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id); } catch (e) { return null; } };
@@ -43,6 +43,12 @@
     for (let i = 0; i < p.M; i++) { const x = p.X[i] * c - p.Y[i] * s, y = p.X[i] * s + p.Y[i] * c; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const k = Math.min(box[2] / (x1 - x0), box[3] / (y1 - y0)), ox = box[0] + (box[2] - (x1 - x0) * k) / 2 - x0 * k, oy = box[1] + (box[3] - (y1 - y0) * k) / 2 - y0 * k;
     return { k, c, s, ox, oy, x: (X, Y) => (X * c - Y * s) * k + ox, y: (X, Y) => (X * s + Y * c) * k + oy };
+  }
+  // As a circuit lies in the world, the way the map in the race shows it; a tall one a quarter turned in a wide box
+  function upright(tr, box) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const st = Math.max(1, Math.floor(tr.N / 200));
+    for (let i = 0; i < tr.N; i += st) { x0 = Math.min(x0, tr.x[i]); x1 = Math.max(x1, tr.x[i]); y0 = Math.min(y0, tr.y[i]); y1 = Math.max(y1, tr.y[i]); }
+    return plan(tr, box, (y1 - y0) / (x1 - x0) > 1.35 && box[2] > box[3] * 1.1 ? -Math.PI / 2 : 0);
   }
   // The land in contour lines: level along the lap (its own heights, where the circuit has them), rising away from it,
   // with slow noise over that. Marching squares on a coarse grid; drawn once and kept as a picture.
@@ -194,6 +200,7 @@
       const q = fill(tr, box);
       // (over the cut, but clear of the words beside it: less far at the top, where they stand)
       if (!small()) { let d = 0; for (const A of [q.L, q.R]) for (const v of A) d = Math.max(d, b + (hh - v[1]) * SLANT - (o.over || 150) * u + 110 * u * (1 - v[1] / hh) - v[0]); if (d) for (const A of [q.L, q.R]) for (const v of A) v[0] += d; }
+      if (o.open) { g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, 3 * u); g.setLineDash([22 * u, 16 * u]); for (const A of [q.L, q.R]) { g.beginPath(); for (const v of A) g.lineTo(v[0], v[1]); g.stroke(); } g.setLineDash([]); return; }
       g.fillStyle = o.color ? o.color() : RED; ribbon(g, q);
     });
     const car = h('img', 'car'); car.alt = ''; car.draggable = false;
@@ -208,12 +215,13 @@
 
   // ================= screens =================
   const S = {};
+  const TAGS = { welcome: 'First start', offers: 'Career' };
   // Every screen: the page's tag (what you are in) and its title in the sheet's corner
   S['*'] = (scr, ctx) => {
     const el = scr.el;
     if (!$(el, '.tg-tag') && !['main', 'title', 'loading'].includes(ctx.id)) {
-      const c = $(el, '.crumbs'), t = c ? c.textContent : ''; if (c) c.remove();
-      el.prepend(tag(t || 'Slipstream'));
+      const c = $(el, '.crumbs'), t = c ? words(c.textContent) : ''; if (c) c.remove();
+      el.prepend(tag(t || TAGS[ctx.id] || 'Slipstream'));
     }
     Paper.set(current());
   };
@@ -259,7 +267,7 @@
     const sheet = $(panes[1], '.bd-rail');
     if (sheet) $$(sheet, '.ctile').forEach((c, k) => {
       const it = scr.items.find(i => i.el === c), id = it.id.slice(4), tr = id === 'gen' ? null : peek(id), cv = $(c, 'canvas');
-      if (cv && tr) cv.replaceWith(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3.2 * u); g2.strokeStyle = '#fff'; const T = plan(tr, [8 * u, 8 * u, w - 16 * u, hh - 16 * u]); line(g2, tr, T); startBar(g2, tr, T, 13 * u, 3 * u, RED); }));
+      if (cv && tr) cv.replaceWith(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3.2 * u); g2.strokeStyle = '#fff'; const T = upright(tr, [8 * u, 8 * u, w - 16 * u, hh - 16 * u]); line(g2, tr, T); startBar(g2, tr, T, 13 * u, 3 * u, RED); }));
       if (id === 'gen') $(c, '.c-plus').innerHTML = Skin.icon('plus');
     });
     if (sheet) sheet.classList.remove('bd-rail'), sheet.classList.add('tg-sheet');
@@ -268,12 +276,12 @@
     if (day && D) {
       const def = byId(D.track), done = F1.Profile.get().daily[D.key], tr = peek(D.track), m = $(day, '.bd-cd');
       day.className = 'tg-day'; day.innerHTML = `<div class="lab"><b>Daily race</b></div><div class="txt"><b>${def.name}</b><span>${D.teamName}, ${D.laps} laps from P${D.grid}</span></div><div class="st"><b>${done ? 'P' + done : 'Not raced'}</b></div>`;
-      $(day, '.lab').append(m); day.insertBefore(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3 * u); g2.strokeStyle = '#fff'; line(g2, tr, plan(tr, [4, 4, w - 8, hh - 8])); }), $(day, '.txt'));
+      $(day, '.lab').append(m); day.insertBefore(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3 * u); g2.strokeStyle = '#fff'; line(g2, tr, upright(tr, [4, 4, w - 8, hh - 8])); }), $(day, '.txt'));
       m.textContent = m.textContent.toLowerCase().replace(/^n/, 'N').replace(/(\d+)h/, '$1 h').replace(/(\d+)m/, '$1 min');
     }
     // SEASONS and OPTIONS: what is under way on a strip under the car
     for (const k of [2, 3]) { const b = $(panes[k], '.band'); if (b) b.classList.add('tg-under'); }
-    $$(panes[2], '.bd-cal li').forEach((li, k) => { li.prepend(h('span', 'n', k + 1)); });
+    $$(panes[2], '.bd-cal li').forEach((li, k) => { li.prepend(h('span', 'n', li.classList.contains('done') ? Skin.icon('check') : k + 1)); });
     let was = null;
     const look = it => {
       const say = panes[it.tab]._say, [t, team] = about(it.id), id = t || base, d = byId(id);
@@ -296,9 +304,12 @@
     el.innerHTML = `<ol class="steps">${d.steps.map((s, k) => `<li class="${k < d.at ? 'done' : k === d.at ? 'cur' : ''}"><b>${k < d.at ? Skin.icon('check') : k + 1}</b>${s}</li>`).join('')}</ol>`;
     el.append(tag(`${NAMES[d.kind] || 'Quick race'}${d.mode && d.step !== 'mode' ? `<em>${d.mode === 'sim' ? 'Simulation' : 'Arcade'}</em>` : ''}`));
   };
-  const PADKEY = { A: 'a', B: 'b', X: 'x', Y: 'y' };
   Parts.foot = (el, d) => {
-    $$(el, '.key').forEach(k => { const t = k.textContent.trim(); if (d.pad && PADKEY[t]) k.classList.add('pad'); });
+    for (const s of el.children) {
+      const k = $(s, '.key'), t = s.lastChild; if (!k) continue;
+      if (d.pad && /^[ABXY]$/.test(k.textContent.trim())) k.classList.add('pad');
+      if (t && t.nodeType === 3) t.data = t.data.trim().replace(/^./, c => c.toUpperCase());
+    }
   };
 
   // ---------- team, driver ----------
@@ -335,7 +346,233 @@
     const l = $(el, '.dr-list'); l.className = 'tg-drvs';
   };
 
+  // ---------- the circuit as a print: its line in red over its own land, corners numbered, overtake stretches dashed ----------
+  function chart(o) {
+    let id = null;
+    const cv = board('tg-chart', (g, w, hh, u) => {
+      const tr = id && peek(id), c = o.cut == null ? 0 : o.cut, b = w * c, a = b + hh * SLANT;
+      g.save(); if (c) { g.beginPath(); g.moveTo(a, 0); g.lineTo(w, 0); g.lineTo(w, hh); g.lineTo(b, hh); g.closePath(); g.clip(); }
+      g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh);
+      if (!tr) { g.restore(); return; }
+      const T = upright(tr, o.box(w, hh, u));
+      land(g, w, hh, tr, T, { step: Math.max(8, 14 * u), line: '#36363b', index: '#47474d', w: Math.max(1, 1.2 * u) }); g.restore();
+      const k = (o.k || 1) * u, W = Math.max(5, 17 * k);
+      g.strokeStyle = PAPER; g.lineWidth = W + 10 * k; line(g, tr, T); g.strokeStyle = RED; g.lineWidth = W; line(g, tr, T);
+      // where Overtake may be used: dashes down the middle
+      g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, 3.4 * k); g.setLineDash([9 * k, 7 * k]);
+      for (const z of tr.drs || []) { const A = z.act / tr.L, B = z.end / tr.L; line(g, tr, T, A, B < A ? B + 1 : B); }
+      g.setLineDash([]); startBar(g, tr, T, W + 16 * k, Math.max(3, 7 * k), '#fff');
+      if (!tr.apexes || o.bare) return;
+      g.font = `750 ${Math.max(11, 16 * k)}px Archivo`; g.textAlign = 'center'; g.textBaseline = 'middle'; const put = [], R = Math.max(9, 13 * k);
+      tr.apexes.forEach((x, n) => {
+        const i = x.i, s = x.k > 0 ? -1 : 1, nx = -tr.ty[i] * s, ny = tr.tx[i] * s;
+        for (const q of [1, -1]) {
+          const d = (W / 2 + R + 6 * k) / T.k, X = T.x(tr.x[i] + nx * d * q, tr.y[i] + ny * d * q), Y = T.y(tr.x[i] + nx * d * q, tr.y[i] + ny * d * q);
+          if (put.some(p => Math.hypot(p[0] - X, p[1] - Y) < R * 1.9)) continue;
+          // (off the line itself: another stretch may run close by)
+          let hit = false; for (let j = 0; j < tr.N; j += 6) if (Math.hypot(T.x(tr.x[j], tr.y[j]) - X, T.y(tr.x[j], tr.y[j]) - Y) < W / 2 + R * 0.72) { hit = true; break; }
+          if (hit) continue; put.push([X, Y]);
+          g.fillStyle = PAPER; g.fillRect(X - R, Y - R * 0.8, 2 * R, 1.6 * R); g.fillStyle = '#fff'; g.fillText(n + 1, X, Y + k); break;
+        }
+      });
+    });
+    cv.show = t => { if (t !== id) { id = t; cv.paint(true); } };
+    return cv;
+  }
+  const KEY = '<div class="tg-key"><span class="s">Start</span><span class="o">Overtake</span></div>';
+
+  // ---------- circuits ----------
+  S.track = (scr, ctx) => {
+    const el = scr.el, wrap = $(el, '.trk'), rail = $(el, '.rail'), ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
+    const map = chart({ cut: small() ? 0 : 0.385, box: (w, hh, u) => (small() ? [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76] : [w * 0.5, hh * 0.15, w * 0.42, hh * 0.49]) });
+    const pic = h('div', 'tg-pic map'); pic.append(map); pic.insertAdjacentHTML('beforeend', KEY); el.prepend(pic);
+    const head = h('h1', 'pg-t', 'Choose your circuit'); wrap.before(head);
+    wrap.classList.add('tg-strip'); rail.className = 'tg-sheet pick';
+    scr.items.forEach((it, k) => {
+      const d = ALL[k], f = it.onFocus, cv = $(it.el, 'canvas'), tr = d && peek(d.id); it.el.classList.add('ctile');
+      cv.classList.add('own');
+      if (tr) cv.after(board('', (g, w, hh, u) => { g.lineWidth = Math.max(2, 3 * u); g.strokeStyle = '#fff'; const T = upright(tr, [6 * u, 6 * u, w - 12 * u, hh - 12 * u]); line(g, tr, T); startBar(g, tr, T, 12 * u, 3 * u, RED); }));
+      else if (!d) cv.after(h('div', 'c-plus', Skin.icon('plus')));
+      it.onFocus = () => { f(); pic.classList.toggle('none', !d); if (d) { map.show(d.id); Paper.id = d.id; } };
+    });
+    if (!ctx.compact) { scr.nav = 'grid'; scr.cols = 4; }
+  };
+
+  // ---------- the generator ----------
+  const lower = t => t.toLowerCase().replace(/^./, c => c.toUpperCase());
+  function rowsOf(el) { $$(el, '.li').forEach(x => { const n = $(x, '.nm'); if (n) n.dataset.label = ''; }); }
+  S.gen = (scr, ctx) => {
+    const el = scr.el, stage = $(el, '.gx-stage'), box = $(el, '.gx-map'), name = $(stage, 'h2');
+    const map = chart({ box: (w, hh, u) => [w * 0.09, hh * 0.1, w * 0.82, hh * 0.8], k: 0.9 });
+    $(box, 'canvas').classList.add('own'); box.prepend(map); box.insertAdjacentHTML('beforeend', KEY); rowsOf(el);
+    const see = () => { const id = F1.Game.flow.track; if (id && !box.classList.contains('busy')) map.show(id); };
+    const ob = new MutationObserver(see); ob.observe(box, { attributes: true, attributeFilter: ['class'] }); ob.observe(name, { childList: true, characterData: true, subtree: true }); see();
+  };
+  // the player's kept circuits, in the order the page lists them (js/ui.js genMaps)
+  const keptMaps = () => { try { const a = JSON.parse(localStorage.getItem('slip_maps')); return Array.isArray(a) ? a.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
+  // a kept circuit from its few saved points
+  function fromPts(pts) {
+    pts = pts.flat();
+    const N = Math.floor(pts.length / 2), t = { N, x: new Float64Array(N), y: new Float64Array(N), tx: [], ty: [] };
+    for (let i = 0; i < N; i++) { t.x[i] = pts[2 * i]; t.y[i] = pts[2 * i + 1]; }
+    const dx = t.x[1] - t.x[0], dy = t.y[1] - t.y[0], l = Math.hypot(dx, dy) || 1; t.tx[0] = dx / l; t.ty[0] = dy / l; return t;
+  }
+  S.genSaved = (scr, ctx) => {
+    const el = scr.el, maps = keptMaps();
+    rowsOf(el); $$(el, '.gx-ai').forEach(x => { x.textContent = x.textContent.replace(/^AI: (.*)$/, (m, a) => 'AI ' + a.toLowerCase()); });
+    $$(el, '.gx-card').forEach((c, k) => {
+      const m = maps[k], cv = $(c, 'canvas'); if (!m || !m.pts || m.pts.length < 24) return; const tr = fromPts(m.pts); cv.classList.add('own');
+      cv.after(board('pr', (g, w, hh, u) => { g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh); const T = upright(tr, [w * 0.14, hh * 0.14, w * 0.72, hh * 0.72]); land(g, w, hh, tr, T, { step: Math.max(7, 10 * u), line: '#36363b', index: '#47474d' }); g.strokeStyle = PAPER; g.lineWidth = 15 * u; line(g, tr, T); g.strokeStyle = RED; g.lineWidth = Math.max(3.5, 9 * u); line(g, tr, T); startBar(g, tr, T, 20 * u, 4 * u, '#fff'); }));
+    });
+    // nothing kept yet: the ribbon as an outline still to be filled
+    if ($(el, '.gx-empty')) beside(scr, 0.5, (w, hh, u) => [w * 0.5, hh * 0.12, w * 0.5, hh * 0.72], true);
+  };
+
+  // ---------- cards: a tall picture each ----------
+  const PICS = { mode: ['pack', 'cockpit'], welcome: ['front', 'pack', 'cockpit'] };
+  function cards(scr, ctx) {
+    const el = scr.el; $(el, '.cards').classList.add('tg-cards', 'n' + scr.items.filter(i => i.el.classList.contains('card')).length);
+    scr.items.forEach((it, k) => {
+      const c = it.el; if (!c.classList.contains('card')) return;
+      const rest = h('div', 'in'), top = h('div', 'top'); top.append($(c, 'h3'), $(c, '.tag')); rest.append(...c.childNodes); c.append(top, rest);
+      const n = (PICS[ctx.id] || [])[k]; if (n) c.prepend(h('div', 'bg', `<img src="assets/ui/tag/${n}.webp" alt="" draggable="false">`));
+    });
+  }
+  S.mode = cards;
+  S.welcome = cards;
+  S.offers = (scr, ctx) => {
+    cards(scr, ctx); const T = F1.Game.careerOffers ? F1.Game.careerOffers() : [], id = current();
+    scr.items.forEach((it, k) => {
+      const t = T[k], b = h('div', 'bg car'), tr = peek(id); if (t == null) return;
+      b.append(board('', (g, w, hh, u) => { g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh); if (!tr) return; land(g, w, hh, tr, plan(tr, [0, 0, w, hh]), { step: Math.max(9, 15 * u), line: '#36363b', index: '#47474d' }); g.fillStyle = paint(F1.Data.TEAMS[t]); ribbon(g, fill(tr, [w * 0.04, hh * 0.2, w * 1.1, hh * 0.52])); }), h('img'));
+      $(b, 'img').src = hero(t); $(b, 'img').alt = ''; it.el.prepend(b);
+    });
+  };
+
+  // ---------- pages of rows: the row in focus is explained beside them ----------
+  const rowData = new WeakMap();
+  Parts.opt = (el, d) => { rowData.set(el, d); };
+  function explain(scr, host) {
+    const box = h('div', 'tg-help'); host.append(box); let now = null;
+    const show = it => {
+      now = it; const d = rowData.get(it.el); if (it.tabrow || !d) { box.classList.add('none'); return; }
+      box.classList.remove('none'); box.innerHTML = `<h3>${d.label}</h3><b>${d.text()}</b>${d.sub ? `<p>${d.sub}</p>` : ''}`;
+    };
+    const again = it => () => { if (now === it && rowData.has(it.el)) { const b = $(box, 'b'), d = rowData.get(it.el); if (b) b.textContent = d.text(); } };
+    for (const it of scr.items) {
+      const f = it.onFocus, up = again(it); it.onFocus = () => { if (f) f(); show(it); };
+      for (const k of ['left', 'right', 'render']) if (it[k]) { const g = it[k]; it[k] = (...a) => { const v = g(...a); up(); return v; }; }
+    }
+    const first = scr.items[scr.focus || 0]; if (first) show(first);
+    return box;
+  }
+  // the sheet beside the rows: the land and the ribbon, no car
+  function beside(scr, cut, box, open) {
+    const pic = picture({ cls: 'side', cut, over: 0, open, box: box || ((w, hh, u) => [w * (cut + 0.03), hh * 0.1, w * (1.04 - cut), hh * 0.46]) });
+    $(pic, '.car').remove(); scr.el.prepend(pic); pic.show(current()); return pic;
+  }
+  // the buttons at the end of a page of rows stand under it, in sight however long it is
+  function buttons(scr, wrap) {
+    const b = scr.items.filter(i => i.el.classList.contains('btn')), a = h('div', 'tg-acts'); if (!b.length) return a;
+    a.append(...b.map(i => i.el)); wrap.append(a); return a;
+  }
+  function tabbar(scr, row) {
+    const s = scr.sections, bar = h('div', 'tg-tabs');
+    s.names.forEach((n, k) => { const b = h('button', k === s.at ? 'on' : '', `<span>${n}</span>`); b.tabIndex = -1; b.addEventListener('click', e => { e.stopPropagation(); if (k !== s.at) s.set(k); }); bar.append(b); });
+    row.append(bar);
+  }
+  S.settings = (scr, ctx) => {
+    const el = scr.el, wrap = $(el, '.menu-wrap'), opts = $(el, '.opts'), row = scr.items[0].el; el.classList.add('tg-rows');
+    if (scr.sections) { tabbar(scr, row); opts.before(row); }
+    beside(scr, 0.6); explain(scr, el); buttons(scr, wrap);
+  };
+  S.gfxadv = (scr, ctx) => {
+    const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two'), [a, b] = $$(two, '.opts'); el.classList.add('tg-rows');
+    const pre = a.firstElementChild; pre.classList.add('tg-pre'); while (b.firstChild) a.append(b.firstChild); two.replaceWith(a);
+    beside(scr, 0.6); explain(scr, el); const acts = buttons(scr, wrap); acts.append(pre);
+  };
+  S.keys = (scr, ctx) => { scr.el.classList.add('tg-rows'); beside(scr, 0.6); buttons(scr, $(scr.el, '.menu-wrap')); };
+  S.controls = (scr, ctx) => { scr.el.classList.add('tg-rows', 'wide'); const g = $(scr.el, '.ctl-grid'); [...g.children].forEach(c => c.replaceWith(...c.childNodes)); beside(scr, 0.8); buttons(scr, $(scr.el, '.menu-wrap')); };
+  S.wheel = S.wheelmap = (scr, ctx) => { scr.el.classList.add('tg-rows', 'wide'); beside(scr, 0.72); };
+  S.wheelcal = (scr, ctx) => { scr.el.classList.add('tg-rows'); beside(scr, 0.6); };
+
+  // ---------- race setup, car setup ----------
+  S.setup = (scr, ctx) => {
+    const el = scr.el, side = $(el, '.weekend'); beside(scr, 0.6); el.classList.add('tg-setup');
+    side.prepend(explain(scr, side));
+  };
+  S.carsetup = (scr, ctx) => { beside(scr, 0.6); scr.el.classList.add('tg-setup'); };
+
+  // ---------- loading: the ribbon fills as the circuit is made ----------
+  let onLoad = null;
+  S.loading = (scr, ctx) => {
+    const el = scr.el, o = ctx.opts, tr0 = o.tr || (F1.Premade && F1.Premade[o.def.id]) || null; let tr = tr0, p = 0;
+    $(el, '.ld-3d').classList.add('own');
+    $(el, '.ld-country').innerHTML = flag(o.def.flag) + `<span>${o.def.country}</span>`;
+    $(el, '.ld-driver').innerHTML = `<i></i><span><b>${o.driver[0]} ${o.driver[1]}</b><small>${o.team.name}, number ${o.driver[3]}</small></span>`;
+    const T = o.team, k = F1.Data.TEAMS.indexOf(T), top = h('div', 'tg-tag'), ses = $(el, '.ld-session');
+    top.innerHTML = `<span>${ses.children[0].textContent}<em>${lower(ses.children[1].textContent)}</em></span>`; ses.remove(); el.prepend(top);
+    const pic = h('div', 'tg-pic'), cut = 0.4;
+    const ground = board('gr', (g, w, hh, u) => {
+      const c = small() ? 0 : cut, b = w * c, a = c ? b + hh * SLANT : 0; g.beginPath(); g.moveTo(a, 0); g.lineTo(w, 0); g.lineTo(w, hh); g.lineTo(b, hh); g.closePath(); g.clip();
+      g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh); if (tr) land(g, w, hh, tr, plan(tr, [w * 0.3, hh * 0.1, w * 0.66, hh * 0.8]), { step: Math.max(9, 15 * u), line: '#36363b', index: '#47474d', w: Math.max(1, 1.2 * u) });
+    });
+    const band = board('rb', (g, w, hh, u) => {
+      if (!tr) return; const q = fill(tr, small() ? [w * 0.04, hh * 0.44, w * 0.92, hh * 0.34] : [w * (cut - 0.02), hh * 0.09, w * (1.06 - cut), hh * 0.72]);
+      g.fillStyle = '#4d4d54'; ribbon(g, q); g.fillStyle = RED; ribbon(g, q, 0, Math.max(0.004, p));
+    });
+    pic.append(ground, band); el.prepend(pic);
+    onLoad = v => {
+      const t = tr || (F1.Premade && F1.Premade[o.def.id]) || (/\d/.test($(el, '.ld-km').textContent) ? peek(o.def.id) : null); if (t !== tr) { tr = t; ground.paint(true); }
+      if (v - p > 0.012 || v >= 1) { p = v; band.paint(true); }
+    };
+    if (k >= 0) { const c = h('img', 'car'); c.src = hero(k); c.alt = ''; pic.append(c); }
+  };
+
+  // ---------- pause: the race goes on standing at the right of the sheet ----------
+  S.pause = (scr, ctx) => {
+    const el = scr.el, r = ctx.opts.race, words = $(el, '.menu'), info = $(el, '.pause-info'), id = r && r.track && r.track.id; el.classList.add('tg-pause');
+    words.className = 'tg-words'; scr.items.forEach(it => { const t = it.el.textContent; it.el.className = 'tg-w'; it.el.innerHTML = `<b data-label>${t}</b>`; });
+    if (id && peek(id)) { const tr = peek(id); info.prepend(board('', (g, w, hh, u) => { g.lineWidth = Math.max(3, 6 * u); g.strokeStyle = RED; const T = upright(tr, [8 * u, 8 * u, w - 16 * u, hh - 16 * u]); line(g, tr, T); startBar(g, tr, T, 18 * u, 5 * u, '#fff'); })); }
+  };
+
+  // ---------- after a race ----------
+  const words = t => { const L = t.split(/\s+\/\s+/); return L.map((x, k) => (k ? `<em>${/^(SEASON|AFTER|ROUND|Q\d)/.test(x) ? lower(x) : x.toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())}</em>` : x)).join(''); };
+  // the table at the left, who and what beside it, the way on under both
+  function report(scr, ctx, o = {}) {
+    const el = scr.el, wrap = $(el, '.menu-wrap'), side = h('div', 'tg-aside'), tbl = $(el, '.res-scroll'); el.classList.add('tg-report');
+    tbl.after(side); wrap.classList.add('tg-grid');
+    $$(tbl, 'th').forEach(t => { t.textContent = lower(t.textContent); });
+    return side;
+  }
+  S.results = (scr, ctx) => {
+    const el = scr.el, side = report(scr, ctx), pod = $(el, '.podium'), res = ctx.opts.race.result, deb = $(el, '.debrief');
+    side.append(pod); if (deb) side.append(deb);
+    $$(pod, '.pod').forEach(p => {
+      const n = +/p(\d)/.exec(p.className)[1], c = res[n - 1]; p.style.order = n; $(p, '.pp').textContent = n;
+      if (c) { const im = h('img'); im.src = Skin.car(c.team, n === 1 ? 'front34' : 'side'); im.alt = ''; p.append(im); if (c.team.name) $(p, '.pt').textContent = c.team.name; }
+    });
+  };
+  S.quali = (scr, ctx) => {
+    const side = report(scr, ctx), id = current(), map = chart({ box: (w, hh, u) => [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76], k: 0.8 }), d = byId(id);
+    if (!peek(id) || !d) return; const b = h('div', 'tg-mapbox'); b.append(map, h('div', 'nm', `${flag(d.flag)}<b>${d.name}</b>`)); side.append(b); map.show(id);
+  };
+  S.standings = (scr, ctx) => {
+    const el = scr.el, side = report(scr, ctx), ch = F1.Game.champ, champ = $(el, '.summary.champ'), L = Object.values(ch.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
+    const t = F1.Data.TEAMS.findIndex(x => x.name === L[0].team), b = h('div', 'tg-first'); if (t >= 0) { const im = h('img'); im.src = hero(t); im.alt = ''; b.append(im); }
+    if (champ) { $(champ, '.sm-t').textContent = 'World champion'; $(champ, '.ch-tm').textContent = `${L[0].team}, ${L[0].pts} points`; $$(el, '.menu-wrap > .debrief').forEach(x => side.append(x)); b.append(champ); el.classList.add('final'); } else b.append(h('div', 'sm', `<b>${L[0].name}</b><span>${L[0].team}, ${L[0].pts} points</span>`));
+    side.prepend(b); $$(el, '.menu-wrap > .debrief').forEach(x => side.append(x));
+  };
+  S.ttend = (scr, ctx) => { beside(scr, 0.55, (w, hh, u) => [w * 0.56, hh * 0.1, w * 0.5, hh * 0.6]); scr.el.classList.add('tg-tt'); };
+  S.profile = (scr, ctx) => { scr.el.classList.add('tg-prof'); $$(scr.el, 'th').forEach(t => { t.textContent = lower(t.textContent); }); $$(scr.el, '.pf-tro > div').forEach(d => d.prepend(h('i', '', Skin.icon(d.classList.contains('got') ? 'check' : 'minus')))); };
+
   // ================= the HUD =================
+  // the second part of a message, written plainly; drivers and teams keep their capitals
+  const plain = t => {
+    let s = lower(t.replace(/\s+\/\s+/g, ', '));
+    for (const T of F1.Data.TEAMS) for (const n of [T.name, ...T.drivers.map(d => d[0]), ...T.drivers.map(d => d[1])]) { const k = s.toLowerCase().indexOf(n.toLowerCase()); if (k >= 0 && !/[a-z]/i.test(s[k - 1] || ' ') && !/[a-z]/i.test(s[k + n.length] || ' ')) s = s.slice(0, k) + n + s.slice(k + n.length); }
+    return s;
+  };
   let e = null, rows = [], px = 1;
   const COMP = { S: 'Soft', M: 'Medium', H: 'Hard', I: 'Inter', W: 'Wet' };
   const HEAT = ['#2f7bff', '#58b6e8', '#37d06f', '#ffb31f', '#ff4a3f'];
@@ -437,7 +674,7 @@
       g.restore();
     },
     message(o) {
-      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.text}</b>${o.sub ? `<span>${o.sub.replace(/\s+\/\s+/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase())}</span>` : ''}`);
+      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.text}</b>${o.sub ? `<span>${plain(o.sub)}</span>` : ''}`);
       e.msgs.append(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove();
       setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 200); }, o.dur * 1000);
     },
@@ -464,6 +701,8 @@
     bg: {
       mount(host) { Paper.cv = h('canvas', 'tg-land'); Paper.key = ''; host.append(Paper.cv); Paper.draw(); },
       unmount() { Paper.cv = null; Paper.key = ''; },
+      screen(id) { if (id !== 'loading') onLoad = null; },
+      progress(p) { if (onLoad) onLoad(p); },
     },
     draw: {
       minimap: { edge: '#131314', line: '#fff', start: RED, me: RED, meEdge: '#fff', meW: 2 },
