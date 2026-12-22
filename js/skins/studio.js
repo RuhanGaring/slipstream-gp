@@ -245,7 +245,7 @@
     else if (name === 'profile') { s.car = false; s.sign = ''; }
     else if (TABLE.test(name) && !p) { s.view = camera(w, hh, 0.245, 0.40, 0.60); s.sign = 'wall'; s.at = [0.05, 0.5, 0.335, 0.2]; s.run = { u: 1.1, wall: 0.55, floor: -0.62 }; s.lu = 0; }
     else if (FLOOR_MAP.test(name) && !(p && name !== 'loading' && (up || name !== 'track'))) { s.car = false; s.sign = 'wall'; s.lap = true; s.level = 1.12; s.even = true; s.at = up ? [0.05, 0.95, 0.12, 0.05] : [0.325, 0.95, 0.205, 0.075]; s.free = true;
-      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: name === 'track' ? 52 : 40, shift: name === 'track' ? [0.17, -0.125] : [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : 0.135, name === 'loading' ? 0 : -0.075] }; }
+      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: name === 'track' ? 52 : 40, shift: name === 'track' ? [0.17, -0.125] : [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : name === 'gen' && F1.GenMenu ? 0.17 : 0.135, name === 'loading' ? 0 : -0.075] }; }
     return s;
   }
   const st = { cv: null, g: null, own: null, kind: null, screen: '', team: null, was: null, turn: false, t: 1, at: 0, driver: 0, img: new Map(), raf: 0, p: 0, wall: '', lap: null, flat: null };
@@ -372,7 +372,7 @@
     const n = tr.N, stepBy = Math.max(1, Math.floor(n / 420)), P = [];
     let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
     for (let i = 0; i < n; i += stepBy) { P.push(i); a = Math.min(a, tr.x[i]); b = Math.min(b, tr.y[i]); c = Math.max(c, tr.x[i]); d = Math.max(d, tr.y[i]); }
-    const [x0, y0, w, hh] = box, W = o.w, pad = W * 2.2, k = Math.min((w - pad * 2) / (c - a), (hh - pad * 2) / (d - b));
+    const [x0, y0, w, hh] = box, W = o.w, pad = W * (o.pad || 2.2), k = Math.min((w - pad * 2) / (c - a), (hh - pad * 2) / (d - b));
     const ox = x0 + (w - (c - a) * k) / 2 - a * k, oy = y0 + (hh - (d - b) * k) / 2 - b * k;
     const at = (i, off) => [ox + tr.x[i] * k + tr.nx[i] * off, oy + tr.y[i] * k + tr.ny[i] * off], C = o.colors || paintOf(st.team).concat(WHITE);
     // (a line pushed sideways knots itself in a hairpin. So: broad strokes along the lap, cut to the inside or the
@@ -388,12 +388,12 @@
     side(out, [[1.2, C[0]], [0.16, null]]); side(path, [[1.9, C[2]], [1.46, null], [1.2, C[1]], [0.16, null]]);
     if (o.corners) {
       // the overtaking zones beside it, and the corners' numbers
-      const near = i => Math.round(i / stepBy);
+      const near = i => Math.round(i / stepBy), zone = [];
       g.strokeStyle = '#2fd17a'; g.lineWidth = W * 0.36; g.lineCap = 'butt';
-      for (const z of tr.drs || []) { const i0 = near(z.act / tr.ds), i1 = near(z.end / tr.ds), e1 = i1 < i0 ? i1 + P.length : i1; g.beginPath(); for (let j = i0; j <= e1; j++) { const q = at(P[j % P.length], W * 2.7); j === i0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]); } g.stroke(); }
+      for (const z of tr.drs || []) { const i0 = near(z.act / tr.ds), i1 = near(z.end / tr.ds), e1 = i1 < i0 ? i1 + P.length : i1; g.beginPath(); for (let j = i0; j <= e1; j++) { const q = at(P[j % P.length], W * 2.7); zone.push(q); j === i0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]); } g.stroke(); }
       g.font = `700 ${W * 2.1}px "Exo 2"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9edf3';
-      let px = -1e9, py = -1e9; const mid = P.map(i => at(i, 0)); // (a number that would stand on the paint is left out)
-      (tr.apexes || []).forEach((x, n) => { const q = at(x.i, (x.k > 0 ? -1 : 1) * W * 3.9); if (Math.hypot(q[0] - px, q[1] - py) < W * 2.6 || mid.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < W * 2.5)) return; px = q[0]; py = q[1]; g.fillText(n + 1, q[0], q[1]); });
+      const put = [], room = o.pad ? 3.3 : 2.6; const mid = P.map(i => at(i, 0)); // (a number that would stand on the paint is left out)
+      (tr.apexes || []).forEach((x, n) => { const q = at(x.i, (x.k > 0 ? -1 : 1) * W * 3.9); if (put.some(p => Math.hypot(q[0] - p[0], q[1] - p[1]) < W * room) || mid.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < W * (o.pad ? 3 : 2.5)) || o.pad && zone.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < W * 1.6)) return; put.push(q); g.fillText(n + 1, q[0], q[1]); });
     }
     // the line
     const s = at(0, 0); g.save(); g.translate(s[0], s[1]); g.rotate(Math.atan2(tr.ty[0], tr.tx[0])); g.fillStyle = '#fff'; g.fillRect(-W * 0.45, -W * 2.4, W * 0.9, W * 4.8); g.restore();
@@ -406,11 +406,12 @@
     const key = r.join() + paintOf(st.team).join() + o.id; if (cv._key === key) return; cv._key = key;
     const d = Math.min(2, G.devicePixelRatio || 1); cv.width = r[0] * d; cv.height = r[1] * d;
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-    try { lapLines(g, o.tr || peek(o.id), [0, 0, r[0], r[1]], { w: (o.w || 0.4) * rem(), corners: o.corners }); } catch (e) { /* no map of this one */ }
+    if (o.paint) { o.paint(g, r[0], r[1]); return; }
+    try { lapLines(g, o.tr || peek(o.id), [0, 0, r[0], r[1]], { w: (o.w || 0.4) * rem(), corners: o.corners, pad: o.corners ? 5.1 : 0 }); } catch (e) { /* no map of this one */ }
   }
   function lap(cv, id, w) { cv._lap = { id, w }; if (seen) seen.observe(cv); else requestAnimationFrame(() => lapNow(cv)); return cv; }
   // (a phone has the circuit in a panel of its own, in the same paint)
-  function plan(host) { const own = h('canvas', 'mine'); $('canvas', host).classList.add('not'); host.appendChild(own); return id => { own._lap = id ? { id, w: 0.8, corners: true } : null; own._key = null; if (id) requestAnimationFrame(() => lapNow(own)); else own.width = 1; }; }
+  function plan(host) { const own = h('canvas', 'mine'); $('canvas', host).classList.add('not'); host.appendChild(own); return id => { own._lap = id ? { id, w: 0.66, corners: true } : null; own._key = null; if (id) requestAnimationFrame(() => lapNow(own)); else own.width = 1; }; }
   const lapsIn = el => $$('canvas[data-lap]', el).forEach(c => lap(c, c.dataset.lap, +c.dataset.w || 0.35));
 
   // ================= the screens =================
@@ -903,15 +904,97 @@
     const el = scr.el, W = $('.wk-body', el), rail = $('.gx-rail', W), stage = $('.gx-stage', W), hd = $('.gx-head', W), desk = h('div', 'desk sheet gen-d'), nm = $('h2', stage), map = $('.gx-map', stage), side = h('div', 'side gen-s');
     desk.appendChild(hd); desk.appendChild(rail); stage.classList.add('sheet'); const rec = $('.gx-recent', stage); if (rec) side.appendChild(rec); side.appendChild(stage);
     const styles = h('div', 'gx-styles'); $$('.gx-style', rail).forEach(e => styles.appendChild(e)); rail.insertBefore(styles, rail.firstChild);
-    $$('.li', rail).forEach(e => { const k = { NEW: 'dice', KEEP: 'save', GO: 'go', AI: 'person' }[words($('.flag', e).textContent)]; $('.flag', e).innerHTML = icon(k || 'go'); });
-    $('.ar-l', rail).innerHTML = icon('left'); $('.ar-r', rail).innerHTML = icon('right');
-    W.replaceWith(page('gen-p', desk, side));
+    $$('.li', rail).forEach(e => { const k = { NEW: 'dice', KEEP: 'save', GO: 'go', AI: 'person', SET: 'settings', AUTO: 'undo' }[words($('.flag', e).textContent)]; $('.flag', e).innerHTML = icon(k || 'go'); });
+    $('.gx-seed .ar-l', rail).innerHTML = icon('left'); $('.gx-seed .ar-r', rail).innerHTML = icon('right');
+    if (F1.GenMenu) genPlaces(desk, rail);
+    W.replaceWith(page(F1.GenMenu ? 'gen-p gen-n' : 'gen-p', desk, side));
     // (what stands on the floor follows the screen's own work: a circuit once it is ready, none while it is made)
     const say = () => { const busy = map.classList.contains('busy') || !F1.Game.flow.track || !/^gen/.test(F1.Game.flow.track); const id = busy ? null : F1.Game.flow.track; if (st.lap !== id) { st.lap = id; draw(); if (show) show(id); } }, show = c.compact && plan(map);
     const mo = new MutationObserver(say); mo.observe(map, { attributes: true }); mo.observe(nm, { childList: true, characterData: true, subtree: true }); st.end = () => mo.disconnect();
-    asWords($('.gen-ai span', stage), t => low(t.replace(/\s+/g, ' ')).replace(/\bai\b/i, 'AI')); asWords($('.country', stage), t => t.split(/\s+\/\s+/).map(low).join(', '));
+    asWords($('.gen-ai span', stage), t => low(t.replace(/\s+/g, ' ')).replace(/\bai\b/i, 'AI')); asWords($('.country', stage), t => t.split(/\s+\/\s+/).map(x => PLACE[x] || low(x)).join(', '));
     st.lap = null; requestAnimationFrame(say); if (map.classList.contains('busy')) el.classList.add('is-busy');
   };
+  // The places a circuit can be made in (js/genmenu.js): tiles as on the circuit page, the two night cities large.
+  const PLACE = {}, proper = t => t.replace(/(^|\s)[a-z]/g, x => x.toUpperCase());
+  function genPlaces(desk, rail) {
+    const L = F1.GenMenu.places(), li = $$('.li', rail), end = h('div', 'gx-end');
+    L.forEach(p => { PLACE[p.name.toUpperCase()] = proper(p.name); });
+    $$('.gx-style', rail).forEach((e, k) => {
+      const p = k ? L[k - 1] : null, bar = h('div', 'bar'), b = $('b', e), sm = $('small', e), was = $('canvas', e), night = !!p && p.hour != null && p.hour >= 20;
+      b.textContent = proper(b.textContent); if (was) was.classList.add('not');
+      e.classList.add(!p ? 'any' : night ? 'night' : 'spot');
+      if (!p) { e.appendChild(h('span', 'ic-any', icon('dice'))); bar.append(b, sm); } else {
+        const own = h('canvas', 'mine'); own._lap = { id: 'place-' + p.id, paint: (g, w, hh) => (night ? cityPic : groundPic)(g, w, hh, p) }; e.appendChild(own); if (seen) seen.observe(own); else requestAnimationFrame(() => lapNow(own));
+        if (night) sm.textContent = 'Night race'; else sm.remove();
+        bar.appendChild(b); if (night) bar.appendChild(sm);
+      }
+      bar.appendChild(h('i', 'at-it')); e.appendChild(bar);
+    });
+    const st0 = $('.gx-styles', rail); if (st0 && !st0.children.length) st0.remove();
+    $$('.gx-lock', rail).forEach(b => { b.innerHTML = icon('lock') + icon('unlock'); });
+    const id = $('.gx-id input', rail); if (id) id.placeholder = 'Type or paste one';
+    // (two short ones to a row; training and the race stand below the list, which can scroll without them)
+    li.forEach(e => { const n = $('.nm', e).textContent; if (/^(New|Save|Rename|Back|All) /.test(n)) e.classList.add('half'); });
+    li.slice(-2).forEach(e => end.appendChild(e)); desk.appendChild(end);
+  }
+  // An open place: its ground under the hall's light, and one lap of such a map as thin as on the circuit page
+  function groundPic(g, W, H, p) {
+    const B = p.back || {}, R = F1.U.rng(p.id.length * 97 + p.id.charCodeAt(0)), WATER = '#2c5f80', lap = p.art ? outline({ id: p.id, pts: p.art }) : null, u = H / 66;
+    let a = 1e9, b = 1e9, c1 = -1e9, d = -1e9; if (lap) for (let i = 0; i < lap.N; i++) { a = Math.min(a, lap.x[i]); b = Math.min(b, lap.y[i]); c1 = Math.max(c1, lap.x[i]); d = Math.max(d, lap.y[i]); }
+    const pad = 8 * u, k = Math.min((W - pad * 2) / (c1 - a), (H - pad * 2) / (d - b)), ox = (W - (c1 - a) * k) / 2 - a * k, oy = (H - (d - b) * k) / 2 - b * k;
+    const way = () => { g.beginPath(); for (let i = 0; i < lap.N; i++) g[i ? 'lineTo' : 'moveTo'](ox + lap.x[i] * k, oy + lap.y[i] * k); g.closePath(); };
+    const many = (n, f) => { for (let i = 0; i < n * W / 200; i++) f(R() * W, R() * H * (B.water === 'side' ? 0.74 : 1), R()); };
+    g.lineJoin = 'round'; g.fillStyle = B.water === 'round' ? WATER : B.ground || '#444'; g.fillRect(0, 0, W, H);
+    if (B.water === 'round' && lap) { way(); g.fillStyle = g.strokeStyle = B.ground; g.lineWidth = 15 * u; g.stroke(); g.fill(); }
+    if (/trees|forest/.test(B.rest)) many(B.rest === 'forest' ? 170 : 46, (x, y, r) => { g.fillStyle = r < 0.5 ? 'rgba(8, 20, 10, .5)' : 'rgba(150, 190, 110, .16)'; g.beginPath(); g.arc(x, y, (1.4 + r * 1.8) * u, 0, 6.3); g.fill(); });
+    if (B.rest === 'houses') many(80, (x, y, r) => { g.fillStyle = r < 0.35 ? 'rgba(20, 14, 10, .4)' : `rgba(255, 232, 200, ${0.1 + r * 0.16})`; g.fillRect(Math.round(x / (7 * u)) * 7 * u, Math.round(y / (7 * u)) * 7 * u, (3 + r * 3) * u, 5 * u); });
+    if (B.rest === 'peaks') many(13, (x, y, r) => { const q = (9 + r * 9) * u; g.fillStyle = 'rgba(255, 255, 255, .16)'; g.beginPath(); g.moveTo(x - q, y + q * 0.7); g.lineTo(x, y - q * 0.6); g.lineTo(x, y + q * 0.7); g.fill(); g.fillStyle = 'rgba(6, 10, 16, .3)'; g.beginPath(); g.moveTo(x + q, y + q * 0.7); g.lineTo(x, y - q * 0.6); g.lineTo(x, y + q * 0.7); g.fill(); });
+    if (B.rest === 'runways') for (const q of [[-0.05, 0.98, 1.05, 0.12], [0.24, -0.1, 0.72, 1.1]]) { const X = q.map((v, i) => v * (i % 2 ? H : W)); g.setLineDash([]); g.strokeStyle = 'rgba(196, 200, 200, .34)'; g.lineWidth = 9 * u; g.beginPath(); g.moveTo(X[0], X[1]); g.lineTo(X[2], X[3]); g.stroke(); g.setLineDash([6 * u, 5 * u]); g.strokeStyle = 'rgba(255, 255, 255, .5)'; g.lineWidth = u; g.stroke(); g.setLineDash([]); }
+    if (!B.rest && !B.water) { g.strokeStyle = 'rgba(255, 236, 200, .16)'; g.lineWidth = 1.4 * u; for (let y = 4 * u; y < H; y += 9 * u) { g.beginPath(); for (let x = 0; x <= W; x += 5) g.lineTo(x, y + Math.sin(x / (17 * u) + y) * 2.6 * u); g.stroke(); } }
+    if (B.water === 'side') { g.fillStyle = WATER; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 4) g.lineTo(x, H * 0.8 + Math.sin(x / (26 * u)) * 3 * u); g.lineTo(W, H); g.fill(); }
+    const v = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, W * 0.62); v.addColorStop(0, 'rgba(13, 18, 36, .18)'); v.addColorStop(1, 'rgba(13, 18, 36, .74)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+    if (lap) { way(); g.strokeStyle = 'rgba(8, 12, 24, .6)'; g.lineWidth = 5 * u; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 2.1 * u; g.stroke(); }
+  }
+  // A night city, from the road that leads into it: lit towers, and the traces of the cars. The boulevard runs
+  // straight at its hotels; the marina has its towers and the wheel twice, the second time in the water.
+  function cityPic(g, W, H, p) {
+    const bay = p.id === 'bay', R = F1.U.rng(bay ? 41 : 23), u = H / 118, hz = H * (bay ? 0.63 : 0.6), LIT = bay ? ['#ffe9c2', '#bfe8ff', '#fff', '#7fd4ff'] : ['#ffd58a', '#ffb35c', '#fff0d0', '#ff9bd2'], SIGN = bay ? ['#39d0ff', '#ff6fb0', '#7dffcf', '#ffd36b'] : ['#ff3d8b', '#ffc23d', '#3fd9ff', '#ff6a3d', '#b86bff'];
+    const fade = (x0, y0, x1, y1, L) => { const q = g.createLinearGradient(x0, y0, x1, y1); L.forEach((x, i) => q.addColorStop(i / (L.length - 1), x)); return q; }, glow = (x, y, r, col) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, col); q.addColorStop(1, 'rgba(0, 0, 0, 0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    g.fillStyle = fade(0, 0, 0, hz, bay ? ['#050a1a', '#0b2342', '#2f7391'] : ['#0d0719', '#35143f', '#b4503f']); g.fillRect(0, 0, W, hz + 1);
+    g.globalCompositeOperation = 'lighter'; glow(W * 0.5, hz, W * 0.42, bay ? 'rgba(60, 150, 180, .5)' : 'rgba(255, 130, 60, .55)'); g.globalCompositeOperation = 'source-over';
+    const lights = [];
+    const tower = (x, w, t, near) => {
+      const y = hz - t, q = near ? 3.4 * u : 2.5 * u; g.fillStyle = near ? (bay ? '#0a1428' : '#170b1f') : bay ? '#143252' : '#43203f'; g.fillRect(x, y, w, t);
+      for (let yy = y + 3 * u; yy < hz - 2 * u; yy += q * 1.25) for (let xx = x + 2 * u; xx < x + w - 2.4 * u; xx += q) if (R() < (near ? 0.62 : 0.4)) { g.globalAlpha = (near ? 0.55 : 0.3) + R() * 0.45; g.fillStyle = LIT[Math.floor(R() * LIT.length)]; g.fillRect(xx, yy, q * 0.62, q * 0.6); }
+      g.globalAlpha = 1; if (!near) return;
+      const col = SIGN[Math.floor(R() * SIGN.length)]; lights.push([x + w / 2, w, t, col]);
+      g.save(); g.shadowColor = col; g.shadowBlur = 9 * u; g.fillStyle = col; if (R() < 0.6) g.fillRect(x, y - 1.4 * u, w, 2 * u); else { g.fillRect(x, y, 1.8 * u, t * 0.8); g.fillRect(x + w - 1.8 * u, y, 1.8 * u, t * 0.8); } g.restore();
+    };
+    for (let x = -4 * u; x < W; ) { const w = (12 + R() * 16) * u; tower(x, w, (18 + R() * 30) * u, false); x += w + 1.5 * u; }
+    if (bay) for (let x = 6 * u; x < W * 0.66; ) { const w = (13 + R() * 13) * u; tower(x, w, (26 + R() * 40) * u, true); x += w + (3 + R() * 9) * u; }
+    else for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) { const w = (44 - i * 7) * u, x = W / 2 + sd * (W * 0.5 - i * W * 0.092) - w / 2; tower(x, w, (62 - i * 10 + R() * 9) * u, true); }
+    if (bay) {
+      const x = W * 0.82, r = 27 * u, y = hz - r - 5 * u; g.save(); g.strokeStyle = '#9fe6ff'; g.shadowColor = '#39d0ff'; g.shadowBlur = 8 * u; g.lineWidth = 1.7 * u; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.stroke(); g.lineWidth = 0.6 * u; g.globalAlpha = 0.6; for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(i * 0.449) * r, y + Math.sin(i * 0.449) * r); g.stroke(); } g.globalAlpha = 1; g.lineWidth = 1.6 * u; g.beginPath(); g.moveTo(x - 11 * u, hz); g.lineTo(x, y); g.lineTo(x + 11 * u, hz); g.stroke(); g.fillStyle = '#fff'; for (let i = 0; i < 20; i++) { g.beginPath(); g.arc(x + Math.cos(i * 0.314) * r, y + Math.sin(i * 0.314) * r, 1.3 * u, 0, 6.3); g.fill(); } g.restore(); lights.push([x, r * 1.5, r * 1.6, '#39d0ff']);
+      // the water, and everything again in it
+      g.fillStyle = fade(0, hz, 0, H, ['#0e3350', '#050d1c']); g.fillRect(0, hz, W, H - hz); g.globalCompositeOperation = 'lighter';
+      lights.forEach(([lx, w, t, col]) => { for (let y = hz + 2 * u; y < Math.min(H, hz + t); y += 2.6 * u) { g.globalAlpha = 0.5 * (1 - (y - hz) / t); g.fillStyle = R() < 0.5 ? col : LIT[Math.floor(R() * LIT.length)]; const l = w * (0.35 + R() * 0.6); g.fillRect(lx - l / 2 + (R() - 0.5) * 5 * u, y, l, 1.1 * u); } }); g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over'; g.fillStyle = '#ffe2a8'; for (let x1 = 3 * u; x1 < W; x1 += 9 * u) { g.beginPath(); g.arc(x1, hz, 1.2 * u, 0, 6.3); g.fill(); }
+      // the road along the quay
+      const quay = o => { g.beginPath(); g.moveTo(-10 * u, H + (6 - o) * u); g.bezierCurveTo(W * 0.3, H - (6 + o) * u, W * 0.6, H - (5 + o * 0.8) * u, W + 10 * u, H - (26 + o * 0.4) * u); };
+      g.lineCap = 'round'; quay(4); g.strokeStyle = '#0a0f1c'; g.lineWidth = 21 * u; g.stroke(); traces([[0, '#fff3da'], [3.4, '#ffffff'], [9, '#ff4a3a'], [12, '#ff2d2d']], quay);
+    } else {
+      const X = W / 2, road = [[X - 3 * u, hz], [X + 3 * u, hz], [W * 1.12, H], [-W * 0.12, H]]; g.fillStyle = '#150d1c'; g.fillRect(0, hz, W, H - hz);
+      g.globalCompositeOperation = 'lighter'; lights.forEach(([lx, w, t, col]) => { g.globalAlpha = 0.3; glow(lx, hz + 8 * u, w * 0.95, col); }); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      g.fillStyle = fade(0, hz, 0, H, ['#3a2430', '#1a141f']); g.beginPath(); road.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0], q[1])); g.fill();
+      const lane = o => { g.beginPath(); g.moveTo(X + o * 0.9 * u, hz); g.lineTo(X + o * W * 0.205, H); };
+      g.strokeStyle = 'rgba(255, 255, 255, .55)'; g.lineWidth = 1.2 * u; g.setLineDash([5 * u, 6 * u]); [-2, -1, 1, 2].forEach(o => { lane(o); g.stroke(); }); g.setLineDash([]); g.strokeStyle = '#ffc23d'; g.lineWidth = 1.8 * u; lane(0); g.stroke();
+      traces([[-2.7, '#fff3da'], [-2.3, '#ffe2a8'], [-1.65, '#ffffff'], [-1.35, '#fff3da'], [-0.6, '#fff3da'], [0.6, '#ff3a30'], [1.35, '#ff2d2d'], [1.65, '#ff5a3a'], [2.3, '#ff2d2d'], [2.7, '#ff5a3a']], lane);
+      // palms at both kerbs
+      for (const sd of [-1, 1]) [[0.2, 20], [0.33, 32], [0.47, 50]].forEach(([o, t]) => { const x = X + sd * o * W, y0 = hz + (o * 1.02) * (H - hz) * 0.62, y1 = y0 - t * u; g.strokeStyle = '#07040c'; g.lineWidth = t * 0.055 * u; g.beginPath(); g.moveTo(x, y0); g.quadraticCurveTo(x + sd * 1.5 * u, (y0 + y1) / 2, x, y1); g.stroke(); g.lineWidth = t * 0.05 * u; for (let i = 0; i < 9; i++) { const a = -0.35 - i * 0.305, l = t * 0.34 * u; g.beginPath(); g.moveTo(x, y1); g.quadraticCurveTo(x + Math.cos(a) * l * 0.7, y1 + Math.sin(a) * l * 0.9, x + Math.cos(a) * l, y1 + Math.sin(a) * l * 0.35 + l * 0.18); g.stroke(); } });
+    }
+    function traces(L, way) { g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; L.forEach(([o, col]) => { way(o); g.strokeStyle = col; g.globalAlpha = 0.2; g.lineWidth = 4.6 * u; g.stroke(); g.globalAlpha = 0.9; g.lineWidth = 1.3 * u; g.stroke(); }); g.restore(); }
+    g.fillStyle = fade(0, 0, 0, H, ['rgba(13, 18, 36, .12)', 'rgba(13, 18, 36, 0)', 'rgba(13, 18, 36, .3)']); g.fillRect(0, 0, W, H);
+  }
   S.genSaved = (scr, c) => {
     const el = scr.el, W = $('.wk-body', el), hd = $('.gx-head', W), grid = $('.gx-grid', W), act = $('.gx-act', W), desk = h('div', 'desk sheet gen-d saved'), side = h('div', 'side');
     desk.appendChild(hd); desk.appendChild(grid); W.replaceWith(page('gen-p', desk, side));
