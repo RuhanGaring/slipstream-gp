@@ -161,7 +161,7 @@
   // cfg: { track, mode: 'arcade'|'sim'|'tt', laps, difficulty, team, driver, grid, field, assists, seed }
   function create(cfg) {
     const tr = getTrack(cfg.track);
-    if (tr.rubber) tr.rubber.fill(0.3); // green track at the start of every session
+    tr.marbK = 0; if (tr.rubber) tr.rubber.fill(0.3); // green track at the start of every session
     const mode = cfg.mode || 'arcade';
     const sim = mode !== 'arcade';
     const diff = Data.DIFFICULTY[cfg.difficulty == null ? 2 : cfg.difficulty];
@@ -1329,6 +1329,15 @@
       W.line[k] *= Math.exp(-0.045 * Math.min(v, 80) * dt / sl);
     }
   }
+  // How far the marbles have built up beside the line, 0 to 1 (race.marbK; js/car.js marbZone has where they lie):
+  // a few from the sessions before, all of it after MARB_FULL laps by all the cars together, and rain washes them away.
+  const MARB_FULL = 100, MARB_START = 0.08;
+  function marbStep(race, dt) {
+    if (race.marbK == null) race.marbK = MARB_START;
+    let v = 0; if (race.green) for (const c of race.cars) if (!c.retired && !c.inPit && c.loc) v += c.speed || 0;
+    const wet = race.wet || 0, k = race.marbK + v * dt / (race.track.L * MARB_FULL) * Math.max(0, 1 - 8 * wet);
+    race.track.marbK = race.marbK = Math.min(1, k * (wet > 0.05 ? Math.exp(-dt * wet / 300) : 1));
+  }
   function weatherStep(race, dt) {
     const w = race.wx; if (!w) return;
     const t = race.green ? race.time - race.startTime : 0, k = w.key;
@@ -1554,6 +1563,7 @@
     const tr = race.track;
     race.time += dt;
     weatherStep(race, dt);
+    if (race.sim) marbStep(race, dt);
     if (race.green) scStep(race, dt);
     flagStep(race, dt);
     // start sequence

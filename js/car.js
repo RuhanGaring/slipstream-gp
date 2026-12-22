@@ -434,6 +434,32 @@
   // SHED_TURF of gravel's distance, mud in SHED_MUD of it, about 250 and 500 m against 350; a tyre sliding,
   // locked or spinning scrubs itself up to SHED_SLIP times quicker. MUD_WET: the road's wetness that makes it mud)
   let DIRT_GRASS = 0.08, DIRT_MUD = 0.18; const SHED_TURF = 5 / 7, SHED_MUD = 10 / 7, SHED_SLIP = 3, MUD_WET = 0.35;
+  // Marbles: the crumbs of rubber the tyres shed as they slide roll off the line and lie beside it, from about 2 m
+  // off, thickest at 3 to 5.5 m, swept off before the road's edge; most of them in the corners and the 120 m after
+  // (marbZone, marbAcross), more with every car that passes (tr.marbK, 0 to 1: js/race.js marbStep), none in the
+  // wet. A tyre run through them picks them up (w.marb, 0 to 1: MARB_PICK metres of thick marbles, e-folding, a
+  // third of the way to covered) and loses up to MARB_LOSS of its grip until they are scrubbed off (MARB_SHED, m,
+  // a third of the way to clean). w.marbOn is how thick they lie under it now, 0 to 1.
+  let MARB_PICK = 20, MARB_SHED = 133, MARB_LOSS = 0.05;
+  const marbZ = new WeakMap();
+  // how much of the marbles lies at each sample of the lap, 0.1 on a straight to 1 in and just after a tight corner
+  function marbZone(tr) {
+    let z = marbZ.get(tr);
+    if (z) return z;
+    const N = tr.N, ds = tr.L / N, raw = new Float32Array(N), n = Math.min(N - 1, Math.round(120 / ds)), kap = tr.kap;
+    z = new Float32Array(N);
+    if (kap && kap.length === N) {
+      let m = 0;
+      for (let i = -n; i < N; i++) { const k = (i + N) % N; m = Math.max(Math.min(1, Math.abs(kap[k]) * 55), m - 1 / n); if (i >= 0) raw[i] = m; }
+      const h = Math.max(1, Math.round(10 / ds)); let s = 0;
+      for (let q = -h; q <= h; q++) s += raw[(q + N * 9) % N];
+      for (let i = 0; i < N; i++) { z[i] = 0.1 + 0.9 * s / (2 * h + 1); s += raw[(i + h + 1) % N] - raw[(i - h + N * 9) % N]; }
+    }
+    marbZ.set(tr, z);
+    return z;
+  }
+  // across the road: x metres off the line, e metres in from the road's edge
+  function marbAcross(x, e) { return x < 1.8 || x > 8.5 || e <= 0 ? 0 : U.smooth((x - 1.8) / 1.4) * (1 - U.smooth((x - 5.5) / 3)) * U.smooth(e); }
   let DIRT_PICK = 20, DIRT_SHED = 120, DIRT_LOSS = 0.12, COOK_OVER = 12, COOK_K = 0.0025, COOK_MAX = 0.08;
   let AQ_V = 83.3, AQ_EXP = 0.7, AQ_ON = 0.7, AQ_W = 0.8, AQ_LOSS = 0.8, AQ_TREAD = 0.5, WET_COOL = 0.6, WET_DRYHEAT = 0.4;
   // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
@@ -719,7 +745,7 @@
   // a new set of tyres on a wheel: no wear, graining, blisters, flat spot, dirt or heat history (pit stops, js/race.js; test laps)
   function freshTyres(w) {
     w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
-    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0; w.dirt = 0; w.dirtT = 0; w.dirtM = 0; w.cook = 0;
+    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0; w.dirt = 0; w.dirtT = 0; w.dirtM = 0; w.marb = 0; w.marbOn = 0; w.cook = 0;
   }
   // rain washes the rubber off the racing line, back toward a green track (0.3): in RUBBER_WASH seconds at full
   // rain, slower in lighter rain (js/race.js calls it every half second or so with the time since)
@@ -1213,7 +1239,7 @@
       w.wx = wxw; w.wy = wyw;
       const along = (wxw - c.x) * tx + (wyw - c.y) * ty;
       const dW = c.loc.d + (wxw - c.x) * nx + (wyw - c.y) * ny;
-      w.surf = Tracks.surfaceAt(tr, i0, dW);
+      w.surf = Tracks.surfaceAt(tr, i0, dW); w.dW = dW;
       const S = SURF_PROPS[w.surf];
       mask |= 1 << w.surf;
       if (S.bump) kerb++;
@@ -1414,6 +1440,7 @@
     const lineOff = tr.line ? tr.line.off[i0] : 0;
     const topt = toptOf(c, tr);
     const rub = tr.rubber ? tr.rubber[i0] : 0.6;
+    const marbK = tyreSim && tr.marbK > 0 ? tr.marbK * marbZone(tr)[i0] * Math.max(0, 1 - 8 * (c.wetness || 0)) : 0;
     for (let k = 0; k < 4; k++) {
       const w = W[k];
       const S = SURF_PROPS[w.surf];
@@ -1449,6 +1476,7 @@
         // has lost some grip for good: COOK_K per root of 1000 K s, at most COOK_MAX (a multi-band racing tyre
         // model's figures, 0.25 per cent and 8 per cent).
         if (w.dirt > 0) condF *= 1 - (DIRT_LOSS + ((DIRT_GRASS + (DIRT_MUD - DIRT_GRASS) * (w.dirtM || 0)) - DIRT_LOSS) * (w.dirtT || 0)) * w.dirt;
+        if (w.marb > 0) condF *= 1 - MARB_LOSS * w.marb;
         if (w.cook > 0) condF *= 1 - Math.min(COOK_MAX, COOK_K * Math.sqrt(w.cook / 1000));
         // Aquaplaning: water deeper than the tread can clear lifts the tyre on a wedge of water. What it clears
         // falls with speed (the water has less time to get out of the way; AQ_EXP, between no change and the
@@ -1692,6 +1720,14 @@
           const kS = 1 + ((SHED_TURF + (SHED_MUD - SHED_TURF) * (w.dirtM || 0)) - 1) * (w.dirtT || 0), slip = Math.max(w.lock || 0, w.spin || 0, w.slide || 0);
           w.dirt = w.dirt > 1e-3 ? w.dirt * Math.exp(-dS * (1 + (SHED_SLIP - 1) * slip) / (DIRT_SHED * kS)) : 0;
         }
+        // marbles: picked up faster by a hot, sticky tread, and thrown off faster by a hot or sliding one
+        if (marbK > 0 || w.marb > 0) {
+          const on = w.marbOn = marbK > 0 && w.surf === SURF.ASPHALT ? marbK * marbAcross(Math.abs(w.dW - lineOff), tr.hwA[i0] - Math.abs(w.dW)) : 0;
+          const hotM = U.clamp(0.5 + (w.tS - 70) / 60, 0.4, 1.5), m = w.marb || 0;
+          const up = on > 0 ? (1 - m) * (1 - Math.exp(-dS * on * hotM / MARB_PICK)) : 0;
+          const off = m > 0 ? m * (1 - on) * (1 - Math.exp(-dS * hotM * (1 + 2 * Math.max(w.lock || 0, w.spin || 0, w.slide || 0)) / MARB_SHED)) : 0;
+          w.marb = m + up - off; if (w.marb < 1e-3 && !on) w.marb = 0;
+        } else if (w.marbOn) w.marbOn = 0;
         const cookT = TBULK * w.tC + (1 - TBULK) * w.tS - topt - COOK_OVER;
         if (cookT > 0) w.cook = (w.cook || 0) + cookT * dt;
         // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
@@ -1840,6 +1876,7 @@
     AQ_LOSS: [() => AQ_LOSS, v => { AQ_LOSS = v; }], AQ_TREAD: [() => AQ_TREAD, v => { AQ_TREAD = v; }], WET_COOL: [() => WET_COOL, v => { WET_COOL = v; }], WET_DRYHEAT: [() => WET_DRYHEAT, v => { WET_DRYHEAT = v; }],
     RUBBER_PASS: [() => RUBBER_PASS, v => { RUBBER_PASS = v; }], RUBBER_WASH: [() => RUBBER_WASH, v => { RUBBER_WASH = v; }],
     DIRT_PICK: [() => DIRT_PICK, v => { DIRT_PICK = v; }], DIRT_SHED: [() => DIRT_SHED, v => { DIRT_SHED = v; }], DIRT_LOSS: [() => DIRT_LOSS, v => { DIRT_LOSS = v; }], DIRT_GRASS: [() => DIRT_GRASS, v => { DIRT_GRASS = v; }], DIRT_MUD: [() => DIRT_MUD, v => { DIRT_MUD = v; }],
+    MARB_PICK: [() => MARB_PICK, v => { MARB_PICK = v; }], MARB_SHED: [() => MARB_SHED, v => { MARB_SHED = v; }], MARB_LOSS: [() => MARB_LOSS, v => { MARB_LOSS = v; }],
     COOK_OVER: [() => COOK_OVER, v => { COOK_OVER = v; }], COOK_K: [() => COOK_K, v => { COOK_K = v; }], COOK_MAX: [() => COOK_MAX, v => { COOK_MAX = v; }],
     WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
@@ -2137,6 +2174,9 @@
     add(g, 'g:DIRT_LOSS', 'Grip lost fully dirty: gravel (%)', 0, 40, 0.5, 100);
     add(g, 'g:DIRT_GRASS', 'Grip lost fully dirty: dry grass (%)', 0, 40, 0.5, 100);
     add(g, 'g:DIRT_MUD', 'Grip lost fully dirty: wet grass or mud (%)', 0, 40, 0.5, 100);
+    add(g, 'g:MARB_PICK', 'Marbles stick to the tyres over (m, e-folding)', 5, 200, 1);
+    add(g, 'g:MARB_SHED', 'Marbles come off over (m, e-folding)', 20, 1000, 5);
+    add(g, 'g:MARB_LOSS', 'Grip lost fully covered in marbles (%)', 0, 30, 0.5, 100);
     add(g, 'g:COOK_OVER', 'Heat history counts above the window by (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:COOK_K', 'Grip lost per root of 1000 K s cooked (%)', 0, 2, 0.01, 100);
     add(g, 'g:COOK_MAX', 'Grip lost to heat history at most (%)', 0, 30, 0.5, 100);
@@ -2355,6 +2395,6 @@
     }
   }
 
-  F1.Car = { SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);
