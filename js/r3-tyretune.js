@@ -161,7 +161,7 @@
     { group: 'Road: wear', key: 'roadMottle', label: 'Mottle: faint unevenness of the asphalt (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 0.5, u: 'uRdMottle' },
     { group: 'Road: wear', key: 'roadStreak', label: 'Long bands of tone along the lap, and blotches a few metres across (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdStreak' },
     // the camera (js/r3-post.js): lens distortion, sensor noise, halation, glare and flare (keys cam*: kept out of the saved-values check)
-    { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 3, q: 'camDist' },
+    { group: 'Picture: lens', key: 'camDist', label: 'Distortion (1 = the real lens)', type: 'f', min: 0, max: 3, step: 0.05, def: 0, q: 'camDist' },
     { group: 'Picture: lens', key: 'camTca', label: 'Colour fringing (1 = the real lens)', type: 'f', min: 0, max: 10, step: 0.1, def: 0, q: 'camTca' },
     { group: 'Picture: lens', key: 'camGrad', label: 'Onboard graduated ND (stops at the top)', type: 'f', min: 0, max: 3, step: 0.1, def: 0, q: 'camGrad' },
     { group: 'Picture: lens', key: 'camVig', label: 'Vignetting left after correction', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'camVig' },
@@ -674,7 +674,7 @@
   };
   if (F1.Car && F1.Car.TUNE) for (const t of F1.Car.TUNE) {
     const ff = FFB_PHYS[t.key];
-    SC_SCHEMA.push({ group: ff ? 'FFB: steering weight (the car\u2019s physics)' : t.group, key: t.id, label: ff || t.label, type: 'f', min: t.min, max: t.max, step: t.step, def: t.def, phys: true, tip: physTip(t.key) });
+    SC_SCHEMA.push({ group: ff ? 'FFB: steering weight (the car\u2019s physics)' : t.group, key: t.id, label: ff || t.label, type: 'f', min: t.min, max: t.max, step: t.step, def: t.def, phys: true, pk: t.key, tip: physTip(t.key) });
   }
   // Force feedback: the wheel's own settings (js/wheel.js profile: the same values as Settings > Wheel, kept with the
   // wheel, not in tyre-shader.json), for the wheel connected now. Switches show as 0 or 1.
@@ -794,12 +794,61 @@
   // A search box finds a value in any tab. The header drags the panel; the minus folds it to its
   // title. Where it stands, its tab and its team stay in this browser.
   const UIKEY = 'slip_tyretune_ui';
-  const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', physScope: 'player', x: null, y: null, min: false }; } })();
+  const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', tyPage: 'rubber', physScope: 'player', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', tyPage: 'rubber', physScope: 'player', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
   const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['ffb', 'Force feedback'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass']];
   if (!TABS.some(([id]) => id === ui.tab)) ui.tab = 'cars'; // (a tab kept from before that is gone now)
   const tabOf = (A, d) => (A === WP || /^FFB/.test(d.group) ? 'ffb' : A !== SC ? 'tyres' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
     : /^(Saturation|Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
+
+  // The Tyres tab, by what you see on the tyre: a page each (the chips), with its preview, where it sits across the
+  // tread, how it looks, and what it does to the grip (the physics' own values, shown here as well as on Physics).
+  // Each page: id, name, preview pins, a line of help, sections of [title, keys]; 'key|Label' renames a value here.
+  // A key the game does not have is skipped, and a tyre value listed nowhere shows under More.
+  const TYPAGES = [
+    ['rubber', 'Rubber', ['__tyWear'], 'The bare rubber: its colour, shine and how it takes the light.', [
+      ['Colour', ['treadNew', 'treadWorn', 'side', 'dust|Sidewall dust, colour added', 'dustNew']],
+      ['Shine: tread', ['rough', 'spec', 'envSpec', 'graze', 'sheenK', 'sheenPow']],
+      ['Shine: sidewall', ['sideRough', 'specSide', 'envSide', 'roughDust']],
+      ['Light on the rubber', ['skyK', 'bounce', 'gndAlb', 'shadeK', 'fillSat']],
+      ['Shade and contact', ['foot', 'ao', 'self']],
+      ['Wet', ['wetDark', 'wetRough', 'wetFull']]]],
+    ['wear', 'Wear', ['__tyWear'], 'The scuffed area that spreads as the tyre is used.', [
+      ['Where on the tread', ['wearInner|Inner edge', 'wearOuter|Outer edge', 'wearSoft|Border softness', 'wearSpread|Evenness (0 follows how the tyre is worked, 1 even)', 'wearPatch', 'kWearPatch']],
+      ['How much, how soon', ['scrub|Strength', 'scrubK|Shows sooner (higher: sooner)']],
+      ['Look', ['wearRough|Rougher by', 'wearSpec', 'wearEnv', 'wearTint', 'scrubCol']],
+      ['Torn texture', ['wearBump|Relief', 'kWearTex|Fineness (per turn)', 'wearTexStretch', 'wearTexRough']],
+      ['Blotches', ['wearRoughVar', 'kWearRough', 'wearRoughFrom', 'wearRoughVar2', 'kWearRough2', 'wearRoughFrom2', 'wearRoughFade']],
+      ['Wear rate (physics)', ['g:WEAR_K', 'g:WEAR_T', 'g:WEAR_T_LO', 's:wearF', 's:wearR']]]],
+    ['grain', 'Graining', ['__tyGrain'], 'Rubber torn into small rolls when a cold tyre slides. It clears once the tyre is warm.', [
+      ['Where on the tread', ['grainInner|Inner edge', 'grainOuter|Outer edge', 'grainSoft|Border softness', 'grainWhere']],
+      ['Look', ['grainDepth', 'grainBump', 'grainRough']],
+      ['Grip and build-up (physics)', ['g:GRAIN_LOSS', 'g:GRAIN_COLD']]]],
+    ['blister', 'Blisters', ['__tyBlister'], 'Craters where an overheated tread boils and bursts. They stay until a tyre change.', [
+      ['Where on the tread', ['blisterFollow|Follows the hardest-worked part (0 own band, 1 follows)', 'blisterInner|Inner edge', 'blisterOuter|Outer edge', 'blisterSoft|Border softness']],
+      ['Look', ['blisterDark', 'blisterBump', 'blisterRough']],
+      ['Grip and build-up (physics)', ['g:BLISTER_LOSS', 'g:BLISTER_HOT', 'g:COOK_K', 'g:COOK_MAX', 'g:COOK_OVER']]]],
+    ['marb', 'Marbles', ['__tyMarb'], 'Slabs of loose rubber picked up off the racing line, stuck to the hot tread.', [
+      ['Where on the tread', ['marbFollow|Follows the hardest-worked part (0 own band, 1 follows)', 'marbInner|Inner edge', 'marbOuter|Outer edge', 'marbSoft|Border raggedness', 'marbCover|Share of the band covered']],
+      ['Look', ['marbSize|Size of the slabs (x)', 'marbBump|Relief', 'marbDark|Cracks: darkness', 'marbRough|Roughness of the slab tops', 'marbChips|Stone chips']],
+      ['Grip and build-up (physics)', ['g:MARB_LOSS', 'g:MARB_PICK', 'g:MARB_SHED']]]],
+    ['flat', 'Flat spots', ['__tyFlat'], 'The patch a locked wheel grinds flat.', [
+      ['Look', ['flatDark', 'flatRough', 'flatSize', 'flatBump']],
+      ['Grip and shake (physics)', ['g:FLAT_GRIP', 'g:FLAT_FZ', 'g:FLAT_VIB', 'g:FLAT_FULL', 'g:FLAT_LOCK', 'g:FLAT_V']]]],
+    ['dirt', 'Dirt', ['__tyDust', '__tyTurf'], 'Gravel dust, grass and mud, picked up off the track and shed on the road.', [
+      ['Look', ['dirtCover', 'dirtBump', 'dustCol|Gravel dust, colour', 'turfCol|Grass, colour', 'mudCol|Mud, colour']],
+      ['Grip and cleaning (physics)', ['g:DIRT_LOSS', 'g:DIRT_GRASS', 'g:DIRT_MUD', 'g:DIRT_PICK', 'g:DIRT_SHED']]]],
+    ['marks', 'Markings', ['__tyWear'], 'The painted bands and letters, and what the mould leaves on a new tyre.', [
+      ['Paint and lettering', ['paint', 'paintRough', 'paintDust', 'label', 'emboss', 'embossRough', 'artLo', 'artHi']],
+      ['Rings at the crease', ['ringN', 'ringFirst', 'ringGap', 'ringWidth', 'ringDepth', 'ringCol', 'ringShade', 'ringRough', 'creaseSoft']],
+      ['Centre seam', ['seamOn', 'seamWidth', 'seamBump', 'seamTone', 'seamRough', 'seamFadeFrom', 'seamFadeTo']],
+      ['Pinholes', ['holeShare', 'holeSize', 'holeDark']]]],
+    ['more', 'More', ['__tyWear'], 'Older effects over the whole stint, most of them off by default, and anything not on another page.', []],
+  ];
+  const PINS = { __tyWear: 'Wear (0 new, 1 spent)', __tyGrain: 'Graining', __tyBlister: 'Blisters', __tyFlat: 'Flat spot', __tyMarb: 'Marbles', __tyDust: 'Gravel dust', __tyTurf: 'Grass (mud in the wet)' };
+  // the map of the tread: what sits where, inner shoulder to outer, drawn from the values and dragged by its edges
+  const TYBANDS = [['wear', 'Wear', '#9aa4b0', 'wearInner', 'wearOuter', 'wearSoft', null], ['grain', 'Graining', '#d9a441', 'grainInner', 'grainOuter', 'grainSoft', null],
+    ['blister', 'Blisters', '#e5604d', 'blisterInner', 'blisterOuter', 'blisterSoft', 'blisterFollow'], ['marb', 'Marbles', '#5aa9ff', 'marbInner', 'marbOuter', 'marbSoft', 'marbFollow']];
 
   const CSS = `
   #tytune { --bg: rgba(13,15,19,0.96); --bg2: #161a21; --line: #262c35; --tx: #e6e8eb; --mut: #8a939e; --acc: #3d8bff; --chg: #f0b429;
@@ -855,7 +904,15 @@
   #tytune .tt-note { color: var(--mut); padding: 8px 12px 12px; }
   #tytune .tt-none { color: var(--mut); padding: 14px 12px; display: none; }
   #tytune .tt-pv { padding: 8px 12px; border-bottom: 1px solid #1e232b; }
-  #tytune .tt-pv .tt-row { grid-template-columns: minmax(0,1fr) 112px 58px 16px; }`;
+  #tytune .tt-pv .tt-row { grid-template-columns: minmax(0,1fr) 112px 58px 16px; }
+  #tytune .tt-map { padding: 4px 12px 8px; border-bottom: 1px solid #1e232b; }
+  #tytune .tt-map .tt-ends { display: flex; justify-content: space-between; color: var(--mut); font-size: 10px; margin-left: 62px; }
+  #tytune .tt-band { display: grid; grid-template-columns: 56px 1fr; gap: 6px; align-items: center; height: 17px; cursor: pointer; }
+  #tytune .tt-band b { font-weight: 400; color: var(--mut); font-size: 11px; }
+  #tytune .tt-band.tt-act b { color: var(--tx); font-weight: 600; }
+  #tytune .tt-band u { position: relative; display: block; height: 11px; background: #0b0d10; border: 1px solid #333b45; border-radius: 3px; overflow: hidden; text-decoration: none; cursor: ew-resize; touch-action: none; }
+  #tytune .tt-band u::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #4a5461; }
+  #tytune .tt-band:not(.tt-act) u { opacity: 0.55; }`;
 
   function build() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -890,7 +947,7 @@
     head.appendChild(pick);
     btn('Load file', () => pick.click());
     btn('Copy', () => { navigator.clipboard.writeText(file()).then(() => say('Copied the values.'), () => say('Copy was blocked; use Save file.')); });
-    btn('Reset tab', () => { resetWhere(r => r.tab === ui.tab && (ui.tab !== 'cars' || r.d.bd == null || r.d.bd === ui.scope)); say('This tab is back to its defaults' + (ui.tab === 'cars' ? ' (' + scopeName(ui.scope) + ').' : '.')); }, '', 'On Cars: the team shown');
+    btn('Reset tab', () => { resetWhere(r => r.tab === ui.tab && (ui.tab !== 'cars' || r.d.bd == null || r.d.bd === ui.scope) && (ui.tab !== 'tyres' || r.sec.page === ui.tyPage)); say((ui.tab === 'tyres' ? 'This page' : 'This tab') + ' is back to its defaults' + (ui.tab === 'cars' ? ' (' + scopeName(ui.scope) + ').' : ui.tab === 'tyres' ? ' (' + TYPAGES.find(p => p[0] === ui.tyPage)[1] + ').' : '.')); }, '', 'On Cars: the team shown; on Tyres: the page shown');
     // (the performance flight recorder, js/perf.js: the last ten minutes of frames, what the game was
     // doing each second, and every spike and its cause, as one file for tools/perflog.py)
     btn('Perf log', () => { if (F1.Perf && F1.Perf.logDownload) F1.Perf.logDownload(say); else say('The recorder is not loaded.'); }, null, 'Save the last ten minutes of performance (frame times, causes of spikes, what the game was doing) as a file');
@@ -938,33 +995,63 @@
     scopeRow.appendChild(camB);
     pane.cars.append(chips, scopeRow);
 
-    // Tyres: the preview (not saved)
+    // Tyres: a chip per page, the page's preview (not saved), and the map of the tread
+    const tyChips = el('div', 'tt-chips'), tyChipEl = {}, tyPv = el('div', 'tt-pv'), tyHint = el('div', null, ''), tyMap = el('div', 'tt-map'), pinRow = {}, bandEl = {};
+    let drawBands = () => {};
     {
-      const pv = el('div', 'tt-pv');
-      // a slider per preview (wear, graining, blisters), each with "live": the physics' own value
-      const pvRow = (label, key) => {
-        const row = el('div', 'tt-row', '<label>' + label + '</label><input type="range" min="0" max="1" step="0.01"><label style="display:flex;gap:3px;align-items:center;overflow:visible"><input type="checkbox">live</label><span></span>');
+      const go = id => { ui.tyPage = id; uiStore(); view(); };
+      for (const [id, name] of TYPAGES) { const b = el('button', 'tt-chip', null); b.textContent = name; b.style.paddingLeft = '8px'; b.onclick = () => go(id); tyChips.appendChild(b); tyChipEl[id] = b; }
+      tyHint.style.cssText = 'color:#8a939e;margin-bottom:4px'; tyPv.appendChild(tyHint);
+      // a slider per thing on the tyre, each with "live": the physics' own value
+      for (const key in PINS) {
+        const row = el('div', 'tt-row', '<label>Show: ' + PINS[key] + '</label><input type="range" min="0" max="1" step="0.01"><label style="display:flex;gap:3px;align-items:center;overflow:visible"><input type="checkbox">live</label><span></span>');
         const [rg, cb] = row.querySelectorAll('input');
         const sync = () => { G[key] = cb.checked ? null : +rg.value; rg.style.setProperty('--p', (+rg.value * 100) + '%'); };
         cb.checked = G[key] == null; rg.value = G[key] != null ? G[key] : 0; sync();
         rg.oninput = () => { cb.checked = false; sync(); }; cb.onchange = sync;
-        pv.appendChild(row);
-      };
-      pvRow('Preview wear (0 new, 1 spent)', '__tyWear');
-      pvRow('Preview graining', '__tyGrain');
-      pvRow('Preview blisters', '__tyBlister');
-      pvRow('Preview flat spot', '__tyFlat');
-      pvRow('Preview marbles (picked-up rubber)', '__tyMarb');
-      pvRow('Preview gravel dust', '__tyDust');
-      pvRow('Preview grass (mud in the wet)', '__tyTurf');
+        row.live = () => { cb.checked = true; sync(); };
+        tyPv.appendChild(row); pinRow[key] = row;
+      }
       const cr = el('div', 'tt-bar'); cr.style.marginTop = '6px';
-      const lab = el('span', null, 'Show compound:'); lab.style.cssText = 'color:#aeb6bf;align-self:center;margin-right:2px'; cr.appendChild(lab);
+      const lab = el('span', null, 'Compound:'); lab.style.cssText = 'color:#aeb6bf;align-self:center;margin-right:2px'; cr.appendChild(lab);
       for (const [id, name] of [['S', 'Soft'], ['M', 'Medium'], ['H', 'Hard']]) {
         const b = el('button', null, null); b.textContent = name;
         b.onclick = () => { for (const m of (F1.R3 && F1.R3.carModels ? F1.R3.carModels.values() : [])) { const u = m.userData.body && m.userData.body.userData; if (u && u.tyComp) u.tyComp.value.copy(T().compColor(id)); } say(name + ' markings on every car (until a pit stop changes them).'); };
         cr.appendChild(b);
       }
-      pv.append(cr); pane.tyres.appendChild(pv);
+      const all = el('button', null, 'All live'); all.title = 'Every preview off: the tyres show what the race has done to them'; all.style.marginLeft = 'auto';
+      all.onclick = () => { for (const k in pinRow) pinRow[k].live(); }; cr.appendChild(all);
+      tyPv.append(cr);
+      const V = () => T().values, DF = T().DEFAULTS, has = B => DF[B[3]] != null && DF[B[4]] != null, X = v => (v + 1) * 50;
+      tyMap.appendChild(el('div', 'tt-ends', '<span>inner shoulder</span><span>middle</span><span>outer shoulder</span>'));
+      for (const B of TYBANDS.filter(has)) {
+        const d = el('div', 'tt-band', '<b>' + B[1] + '</b><u></u>'), u = d.querySelector('u');
+        d.title = 'Drag an edge of the bar to move it, or its middle to move the whole band'; bandEl[B[0]] = { d, u, B };
+        d.querySelector('b').onclick = () => go(B[0]);
+        u.addEventListener('pointerdown', e => {
+          if (ui.tyPage !== B[0]) go(B[0]);
+          const bx = u.getBoundingClientRect(), at = ev => Math.max(-1, Math.min(1, (ev.clientX - bx.left) / bx.width * 2 - 1)), x0 = at(e), i0 = +V()[B[3]], o0 = +V()[B[4]];
+          const mid = x0 > i0 + 0.15 && x0 < o0 - 0.15, inner = !mid && Math.abs(x0 - i0) <= Math.abs(x0 - o0), R2 = v => Math.round(v * 100) / 100;
+          const mv = ev => {
+            const x = at(ev), o = {};
+            if (mid) { const k = Math.max(-1 - i0, Math.min(1 - o0, x - x0)); o[B[3]] = R2(i0 + k); o[B[4]] = R2(o0 + k); }
+            else if (inner) o[B[3]] = R2(Math.min(x, o0)); else o[B[4]] = R2(Math.max(x, i0));
+            T().set(o); store(); for (const r of rows) if (o[r.d.key] != null) r.show(); counts();
+          };
+          const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+          addEventListener('pointermove', mv); addEventListener('pointerup', up); if (!mid) mv(e); e.preventDefault();
+        });
+        tyMap.appendChild(d);
+      }
+      drawBands = () => {
+        for (const id in bandEl) {
+          const { u, B } = bandEl[id], v = V(), i = +v[B[3]], o = +v[B[4]], sf = DF[B[5]] != null ? +v[B[5]] : 0.1, f = B[6] && DF[B[6]] != null ? +v[B[6]] : 0, c = B[2];
+          const band = 'linear-gradient(90deg, transparent ' + X(i - sf) + '%, ' + c + ' ' + X(i) + '%, ' + c + ' ' + X(o) + '%, transparent ' + X(o + sf) + '%)';
+          u.style.backgroundImage = f > 0.5 ? 'repeating-linear-gradient(115deg, ' + c + ' 0 3px, transparent 3px 8px)' : band;
+          u.title = f > 0.5 ? 'Follows the part of the tread worked hardest' : '';
+        }
+      };
+      pane.tyres.append(tyChips, tyPv, tyMap);
     }
 
     let syncNight = () => {};
@@ -1054,20 +1141,29 @@
     }
     // the values: a section per group (on Cars, per group and team), a row per value
     const rows = [], secs = [];
-    const secOf = new Map();
-    for (const [A, d] of WP_SCHEMA.map(x => [WP, x]).concat(SC_SCHEMA.map(x => [SC, x]), T().SCHEMA.map(x => [T(), x]))) {
-      const tab = tabOf(A, d), skey = tab + '|' + (d.bd != null ? 'body' : d.group) + '|' + (d.bd != null ? d.bd : '');
+    const secOf = new Map(), twins = new Map();
+    // (the tyres' values in the order of their pages; a physics value named there shows on both tabs)
+    const byKey = new Map(T().SCHEMA.map(x => [x.key, [T(), x]])); for (const x of SC_SCHEMA) if (x.pk) byKey.set(x.pk, [SC, x]);
+    const placed = new Set(), tyRows = [];
+    for (const [page, , , , ss] of TYPAGES) for (const [title, keys] of ss) for (const k of keys) {
+      const [key, name] = k.split('|'), f = byKey.get(key); if (!f) continue;
+      placed.add(f[1]); tyRows.push([f[0], f[1], { page, title, name }]);
+    }
+    for (const x of T().SCHEMA) if (!placed.has(x)) tyRows.push([T(), x, { page: 'more', title: x.group }]);
+    for (const [A, d, at] of WP_SCHEMA.map(x => [WP, x]).concat(SC_SCHEMA.map(x => [SC, x]), tyRows)) {
+      const tab = at ? 'tyres' : tabOf(A, d), skey = at ? 'tyres|' + at.page + '|' + at.title : tab + '|' + (d.bd != null ? 'body' : d.group) + '|' + (d.bd != null ? d.bd : '');
       let sec = secOf.get(skey);
       if (!sec) {
-        const det = el('details', null, `<summary>${d.bd != null ? 'Body shading' : d.group}<em></em></summary><div class="tt-rows"></div>`); det.open = !/^Physics\+/.test(d.group); // (the full physics list starts folded)
-        sec = { det, rows: det.querySelector('.tt-rows'), cnt: det.querySelector('em'), tab, bd: d.bd, items: [] };
+        const det = el('details', null, `<summary>${at ? at.title : d.bd != null ? 'Body shading' : d.group}<em></em></summary><div class="tt-rows"></div>`); det.open = at ? true : !/^Physics\+/.test(d.group); // (the full physics list starts folded)
+        sec = { det, rows: det.querySelector('.tt-rows'), cnt: det.querySelector('em'), tab, bd: d.bd, page: at && at.page, items: [] };
         secOf.set(skey, sec); secs.push(sec); pane[tab].appendChild(det);
       }
       const row = el('div', 'tt-row' + (d.type === 'c' ? ' tt-c' : ''));
-      const lab = el('label', null, null); lab.textContent = d.label; lab.title = (d.tip ? d.label + '\n\n' + d.tip + '\n\n' : d.label + '  ') + '[' + d.key + ']  default ' + d.def + ' (double-click to reset)'; if (d.tip) row.title = lab.title;
+      const lab = el('label', null, null); lab.textContent = at && at.name || d.label; lab.title = (d.tip ? d.label + '\n\n' + d.tip + '\n\n' : d.label + '  ') + '[' + d.key + ']  default ' + d.def + ' (double-click to reset)'; if (d.tip) row.title = lab.title;
       const rs = el('span', 'tt-rs', '&#8634;'); rs.title = 'Back to ' + d.def;
-      const r = { A, d, tab, row, sec, text: (d.label + ' ' + d.group + ' ' + d.key).toLowerCase() };
-      const put = v => { A.set({ [d.key]: v }); store(); show(); counts(); };
+      const r = { A, d, tab, row, sec, twin: !!(at && A === SC), text: (d.label + ' ' + d.group + ' ' + d.key + (at ? ' ' + at.title + ' ' + (at.name || '') : '')).toLowerCase() };
+      if (!twins.has(d)) twins.set(d, []); twins.get(d).push(r);
+      const put = v => { A.set({ [d.key]: v }); store(); for (const x of twins.get(d)) x.show(); counts(); };
       const isChg = () => (d.type === 'c' ? String(A.values[d.key]).toLowerCase() !== String(d.def).toLowerCase() : Math.abs(A.values[d.key] - d.def) > 1e-9);
       let show;
       if (d.type === 'c') {
@@ -1100,11 +1196,13 @@
     }
     // changed-value counts: per tab, per section, per team chip
     function counts() {
-      const tc = {}, sc = new Map(), bc = {};
-      for (const r of rows) if (r.isChg()) { tc[r.tab] = (tc[r.tab] || 0) + 1; sc.set(r.sec, (sc.get(r.sec) || 0) + 1); if (r.d.bd != null) bc[r.d.bd] = 1; }
+      const tc = {}, sc = new Map(), bc = {}, pc = {};
+      for (const r of rows) if (r.isChg()) { tc[r.tab] = (tc[r.tab] || 0) + 1; sc.set(r.sec, (sc.get(r.sec) || 0) + 1); if (r.d.bd != null) bc[r.d.bd] = 1; if (r.sec.page) pc[r.sec.page] = 1; }
       for (const [id] of TABS) tabEl[id].querySelector('i').textContent = tc[id] ? '●' + tc[id] : '';
       for (const s of secs) s.cnt.textContent = sc.get(s) ? sc.get(s) + ' changed' : '';
       for (const id in chipEl) chipEl[id].classList.toggle('tt-chg', !!bc[id]);
+      for (const id in tyChipEl) tyChipEl[id].classList.toggle('tt-chg', !!pc[id]);
+      drawBands();
     }
     // what shows: the tab (on Cars, the team picked), or every match of the search
     function view() {
@@ -1114,12 +1212,17 @@
       scopeRow.querySelector('span').textContent = ui.scope ? scopeName(ui.scope) + ': on top of All cars' : 'All cars: every team';
       let any = false;
       for (const [id] of TABS) pane[id].style.display = q || ui.tab === id ? '' : 'none';
-      chips.style.display = scopeRow.style.display = q ? 'none' : '';
+      chips.style.display = scopeRow.style.display = tyChips.style.display = q ? 'none' : '';
+      { const pg = TYPAGES.find(p => p[0] === ui.tyPage) || TYPAGES[0]; ui.tyPage = pg[0];
+        for (const id in tyChipEl) tyChipEl[id].classList.toggle('tt-act', id === pg[0]);
+        for (const k in pinRow) pinRow[k].style.display = pg[2].includes(k) ? '' : 'none';
+        for (const id in bandEl) bandEl[id].d.classList.toggle('tt-act', id === pg[0]);
+        tyHint.textContent = pg[3]; tyMap.style.display = !q && bandEl[pg[0]] ? '' : 'none'; }
       for (const p of [pane.tyres, pane.sun, pane.night, pane.physics]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
       for (const s of secs) {
         let n = 0;
-        for (const r of s.items) { const ok = !q || r.text.includes(q); r.row.style.display = ok ? '' : 'none'; n += ok; }
-        const on = q ? n > 0 : s.bd == null || s.bd === ui.scope;
+        for (const r of s.items) { const ok = !q || (!r.twin && r.text.includes(q)); r.row.style.display = ok ? '' : 'none'; n += ok; }
+        const on = q ? n > 0 : s.page ? s.page === ui.tyPage : s.bd == null || s.bd === ui.scope;
         s.det.style.display = on ? '' : 'none';
         if (q && on) s.det.open = true;
         if (q && on && s.bd != null) s.det.querySelector('summary').firstChild.textContent = 'Body shading: ' + scopeName(s.bd);
