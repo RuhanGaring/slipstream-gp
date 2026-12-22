@@ -480,3 +480,8 @@ body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5
 @media (orientation: portrait) { #touch .t-pedal { font-size: 14px; font-stretch: 100%; } }
 /* an upright phone: a value never breaks inside a word, and two lines stay clear of the steps below */
 @media (orientation: portrait) { .compact .opt .v { font-stretch: 76%; font-size: 14px; line-height: 1.08; overflow-wrap: normal; } .compact .opt .val:has(.pips) .v { padding-bottom: 12px; } }
+/* the session report has buttons of its own and the bar with Back: upright they stand above the bar, on its side in it */
+.compact #scr-ttend .res-actions { bottom: calc(71px + var(--safe-b)); }
+@media (orientation: landscape) { .compact #scr-ttend .menu-wrap { z-index: auto; } .compact #scr-ttend .res-actions { position: fixed; z-index: 31; left: calc(132px + var(--safe-l)); right: 0; bottom: 0; height: calc(68px + var(--safe-b)); margin: 0; padding: 8px max(16px, var(--safe-r)) calc(10px + var(--safe-b)) 0; border: 0; background: #131314; }
+  /* the messages over the strip never make it wider: it stays between the steering and the pedals */
+  .touch .h-tells { width: 0; min-width: 100%; justify-content: center; } }
