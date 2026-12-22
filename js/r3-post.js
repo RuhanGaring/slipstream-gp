@@ -71,11 +71,11 @@
   // (cameras on the car, whose meter leaves out the car itself: aeNear, the auto exposure pass)
   const ONBOARD_AE = ['cockpit', 'helmet', 'tcam', 'nose', 'side'];
   // A camera meets less light by opening its iris and its shutter, which gathers more of it, and turns its gain up only when
-  // both are open. From a noon's setting (exposure NOON_EXP, js/render3d.js CAM.exp) that is about six stops: f/11 to f/2.8
-  // and a 1/1000 s shutter to 1/250. (The noise dates from when every hour's exposure stood near 1. Since the light is in
+  // both are open. From a noon's setting (exposure NOON_EXP, js/render3d.js CAM.exp) that is about seven stops: the grey
+  // filter of a bright day taken out, f/11 to f/2.8, a 1/1000 s shutter to 1/250. (The noise dates from when every hour's exposure stood near 1. Since the light is in
   // real units, 2026-12-21, a floodlit race's is about 85, all of which was taken for gain: a night race was
   // covered in coloured speckle, 20 of 255 deep on the road, where one on television is all but clean)
-  const NOON_EXP = 0.9, CAM_OPEN = 64;
+  const NOON_EXP = 0.9, CAM_OPEN = 128;
   const camOf = m => ['cockpit', 'helmet', 'tcam', 'nose', 'side'].includes(m) ? CAMS.onboard : m === 'chase' || m === 'far' ? CAMS.chase : m === 'orbit' || m === 'free' ? CAMS.drone : CAMS.broadcast;
   // the colour matrix between sRGB (linear) and a camera's raw colours (Brooks et al.: an xyz2cam matrix
   // of a real camera times sRGB to XYZ, rows normalised so white stays white), its inverse, and the
