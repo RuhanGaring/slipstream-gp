@@ -377,7 +377,7 @@
       paintCity(other);
       const g = B.flag.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, B.flag.width, B.flag.height); g.setTransform(B.k, 0, 0, B.k, 0, 0);
       const rem = parseFloat(getComputedStyle(doc.documentElement).fontSize);
-      if (!(v === VIEWS.tall)) flags(g, B.q, B.V, rem, { box: [B.W * (b[0] - 0.03), 6.25 * rem, B.W * 0.985, B.H] });
+      if (v !== VIEWS.tall && v !== VIEWS.wide) flags(g, B.q, B.V, rem, { box: [B.W * (b[0] - 0.03), 6.25 * rem, B.W * 0.985, B.H] });
       anew = true;
     }
     if (anew) draw();
@@ -618,7 +618,7 @@
   function header(el, d) {
     const kind = { race: 'Quick race', weekend: 'Grand Prix weekend', champ: 'Championship', tt: 'Time trial', spectate: 'Spectate', career: 'Career' }[d.kind] || 'Quick race';
     const ev = q(el, '.hdr-ev'); ev.className = 'hd-l';
-    ev.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${kind}</b>${d.mode && d.step !== 'mode' ? (d.mode === 'sim' ? 'Simulation' : 'Arcade') : ''}</div>`;
+    ev.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${kind}</b>${d.mode && d.step !== 'mode' ? `<span>${d.mode === 'sim' ? 'Simulation' : 'Arcade'}</span>` : ''}</div>`;
     qa(el, '.steps li').forEach((li, k) => { li.lastChild.textContent = nice(d.steps[k]); });
   }
   // the items of a screen, in one strip
@@ -719,7 +719,7 @@
     const rows = scr.items.filter(i => i.g != null);
     let memo = null; const enter = () => { inRows = true; step(memo && memo.g === at ? memo : S ? rows[0] : G2[at].items[0]); };
     // the tail
-    if (tail.length) { const t = h('div', 'tail'); tail.forEach(i => t.appendChild(i.el)); strip.appendChild(t); }
+    if (tail.length) { const t = h('div', 'tail'); tail.forEach(i => (small && i.el.classList.contains('reset') ? col : t).appendChild(i.el)); strip.appendChild(t); }
     [...el.children].forEach(c => { if (/(^| )(wk-body|menu-wrap)( |$)/.test(c.className)) c.remove(); });
     const left = say(el, { title: o.title }), help = h('div', 'hlp'); q(left, '.say-t').after(help); if (o.below) left.appendChild(o.below);
     el.classList.add('rw'); el.appendChild(col); el.appendChild(strip);
@@ -803,14 +803,14 @@
   function carSetupScreen(scr) {
     const last = scr.items.slice(-2), panel = q(scr.el, '.cs-panel'), G2 = grouped(scr, q(scr.el, '.opts'), 'Preset'), pre = G2.shift(), forWhat = q(scr.el, '.cs-for');
     G2[0].els.unshift(...pre.els); G2[0].items.unshift(...pre.items);
-    toTile(last[0].el, icon('undo'), 'back'); toTile(last[1].el, ic('check'), 'go start');
+    toTile(last[0].el, icon('undo'), 'reset'); toTile(last[1].el, ic('check'), 'go start');
     G2.forEach(g => { g.title = g.name; });
     const r = rowsScreen(scr, { title: 'Car setup', groups: G2, heads: true, tail: last, below: panel, help: () => '', groupHelp: () => '' });
     r.help.remove(); if (forWhat) r.left.insertBefore(h('div', 'for', forWhat.textContent), panel);
   }
   function keysScreen(scr) {
     const last = scr.items.slice(-2), rows = scr.items.slice(0, -2);
-    toTile(last[0].el, icon('undo'), 'wide2'); toTile(last[1].el, icon('back'), 'back');
+    toTile(last[0].el, icon('undo'), 'reset'); toTile(last[1].el, icon('back'), 'back');
     rows.forEach(i => { i.el.classList.add('kmr'); });
     rowsScreen(scr, { title: 'Keyboard', groups: [{ name: 'Keys', items: rows }], tail: last, help: () => '<p>Choose an action and press the key you want for it. Esc leaves it as it was.</p>', keys: [['UD', 'Select'], ['ENTER', 'Change'], ['ESC', 'Back']] });
   }
@@ -856,9 +856,10 @@
   // a screen without the race's header still carries the name, and where one is
   const PLACE = { settings: 'Options', gfxadv: 'Options', controls: 'Options', keys: 'Options', wheel: 'Options', wheelcal: 'Options', wheelmap: 'Options' };
   function every(scr) {
-    const el = scr.el; if (q(el, '.hdr') || q(el, '.hub-top') || /^(title|loading)$/.test(scr.id)) return;
+    const el = scr.el; qa(el, '.m-bar .m-btn').forEach(b => { for (const n of b.childNodes) if (n.nodeType === 3) n.textContent = nice(n.textContent); });
+    if (q(el, '.hdr') || q(el, '.hub-top') || /^(title|loading)$/.test(scr.id)) return;
     const c = q(el, '.crumbs'), t = PLACE[scr.id] || (c && !/standings|results|quali/.test(scr.id) ? '' : c ? c.textContent.split('/').map(x => place(x.trim())) : '');
-    el.prepend(h('div', 'hdr', `<div class="hd-l"><div class="hd-mark">${mark(false)}</div>${t ? `<div class="hd-ev"><b>${[].concat(t)[0]}</b>${Array.isArray(t) ? t.slice(1).join(', ') : ''}</div>` : ''}</div>`));
+    el.prepend(h('div', 'hdr', `<div class="hd-l"><div class="hd-mark">${mark(false)}</div>${t ? `<div class="hd-ev"><b>${[].concat(t)[0]}</b>${Array.isArray(t) && t[1] ? `<span>${t.slice(1).join(', ')}</span>` : ''}</div>` : ''}</div>`));
   }
   // names come in capitals from the game: a circuit gets its own spelling back
   const place = s => { const d = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).find(x => x.name.toUpperCase() === s.toUpperCase()); return d ? d.name : nice(s); };
@@ -916,7 +917,7 @@
         e.classList.add('nt'); a.innerHTML = ic('chL'); b.innerHTML = ic('chR'); const t = h('div', 'tf'); t.appendChild(a); t.appendChild(lab); t.appendChild(b); e.appendChild(t);
         a.addEventListener('click', x => { x.stopPropagation(); it.step(-1); }); b.addEventListener('click', x => { x.stopPropagation(); it.step(1); }); strip.appendChild(e);
       } else if (e.classList.contains('li')) {
-        const f = q(e, '.flag').textContent, go = e.classList.contains('gx-go'); if (!go) q(e, '.sub').remove(); tile(it, ic({ NEW: 'dice', KEEP: 'save', AI: 'brain', GO: 'quick' }[f] || 'gen'), go ? 'gx-go go' : ''); if (!gap) { strip.appendChild(h('i', 'gap')); gap = true; } strip.appendChild(e);
+        const f = q(e, '.flag').textContent, go = e.classList.contains('gx-go'); if (!go) qa(e, '.sub').forEach(x => x.remove()); tile(it, ic({ NEW: 'dice', KEEP: 'save', AI: 'brain', GO: 'quick' }[f] || 'gen'), go ? 'gx-go go' : ''); if (!gap) { strip.appendChild(h('i', 'gap')); gap = true; } strip.appendChild(e);
       } else { rows.appendChild(e); it.row = e._d; }
     }
     // (rows still to come may bring more than items: headings, a lock beside each, buttons)
@@ -939,9 +940,8 @@
   }
   // a saved circuit's outline as a circuit the stage can draw
   function outline(m) {
-    if (OWN[m.id]) return; const n = m.pts.length / 2, tr = { N: n, x: [], y: [], z: [], ds: m.km * 1000 / n, L: m.km * 1000, sectors: null, drs: [], apexes: [], plain: true };
-    let X = 0, Y = 0; for (let i = 0; i < n; i++) { X = Math.max(X, m.pts[i * 2]); Y = Math.max(Y, m.pts[i * 2 + 1]); }
-    for (let i = 0; i < n; i++) { tr.x.push(m.pts[i * 2] - X / 2); tr.y.push(m.pts[i * 2 + 1] - Y / 2); tr.z.push(0); } OWN[m.id] = tr;
+    if (OWN[m.id]) return; const P = Array.isArray(m.pts[0]) ? [].concat(...m.pts) : m.pts, n = P.length / 2, tr = { N: n, x: [], y: [], z: [], ds: m.km * 1000 / n, L: m.km * 1000, sectors: null, drs: [], apexes: [], plain: true };
+    for (let i = 0; i < n; i++) { tr.x.push(P[i * 2]); tr.y.push(P[i * 2 + 1]); tr.z.push(0); } OWN[m.id] = tr;
   }
   const savedMaps = () => { try { const L = JSON.parse(localStorage.getItem('slip_maps') || '[]'); return Array.isArray(L) ? L.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
   function genSavedScreen(scr) {
@@ -977,7 +977,7 @@
   function loadScreen(scr) {
     const el = scr.el, L = q(el, '.ld-left'), k = q(el, '.ld-3d'), F = q(el, '.ld-foot'), s = q(L, '.ld-session'), c = q(L, '.ld-country'), g = q(L, '.ld-track'), d = q(L, '.ld-driver');
     if (k) k.remove(); q(el, '.ld-num').remove(); const f = q(el, '.ld-fade'); if (f) f.remove();
-    const [a, b] = qa(s, 'span').map(x => nice(x.textContent).replace(/\bq(\d)/i, 'Q$1')); s.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${a}</b>${b || ''}</div>`; s.className = 'ld-session hdr';
+    const [a, b] = qa(s, 'span').map(x => nice(x.textContent).replace(/\bq(\d)/i, 'Q$1')); s.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${a}</b><span>${b || ''}</span></div>`; s.className = 'ld-session hdr';
     const fl = q(c, '.flag'); if (fl) fl.remove(); { const id = F1.Game.flow && F1.Game.flow.track, def = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).find(x => x.name === g.textContent) || (id && F1.Tracks.byId(id)); if (def) { c.textContent = def.country; show(def.id); } else c.textContent = nice(c.textContent); }
     qa(L, '.ld-stats > div').forEach(x => { const b = q(x, 'b'), s = q(x, 'span'); s.textContent = nice(s.textContent); if (b.classList.contains('ld-km')) { const n = h('span', 'ld-km', b.textContent); b.className = ''; b.textContent = ''; b.appendChild(n); b.appendChild(h('small', '', 'km')); s.textContent = 'Length'; } });
     const T = F1.Data.TEAMS, dn = q(d, 'b').textContent, of = T.find(t => t.drivers.some(x => (x[0] + ' ' + x[1]).toUpperCase() === dn.toUpperCase())), me = of && of.drivers.find(x => (x[0] + ' ' + x[1]).toUpperCase() === dn.toUpperCase());
@@ -1002,6 +1002,7 @@
   function table(scr) {
     const t = q(scr.el, '.res-scroll'); qa(t, 'th').forEach(x => { x.textContent = nice(x.textContent); });
     qa(t, 'tr').forEach(r => { const c = r.children[1]; if (!c || c.tagName !== 'TD') return; const s = q(c, '.sw'), n = c.textContent.trim(), m = n.split(' '); if (r.classList.contains('cutline')) return; const last = m.length > 1 ? m.pop() : m[0]; c.innerHTML = `<i class="sw" style="${s ? s.getAttribute('style') : ''}"></i>${m.length && m[0] !== last ? m.map(w => (w === w.toUpperCase() && w.length > 2 ? nice(w) : w)).join(' ') + ' ' : ''}<b>${last === last.toUpperCase() ? nameCase(last) : last}</b>`; });
+    const H = qa(t, 'th').map(x => x.textContent.toLowerCase().replace(/\W+/g, '')); qa(t, 'tr').forEach(r => { if (r.children.length === H.length) [...r.children].forEach((c, k) => c.classList.add('c-' + H[k])); });
     t.classList.add('beside', 'tbl'); return t;
   }
   const nameCase = s => { for (const t of F1.Data.TEAMS) for (const d of t.drivers) if (d[1].toUpperCase() === s) return d[1]; return nice(s); };
@@ -1035,7 +1036,7 @@
   const N = { e: null, rows: [], g: null, map: null, f: 16, key: '' };
   const TY = { S: '#ff4b41', M: '#ffcc1f', H: '#e9edf2', I: '#2bd66b', W: '#3aa0ff' }, TNAME = { S: 'Soft', M: 'Medium', H: 'Hard', I: 'Inter', W: 'Wet' };
   const WHERE = ['Front left', 'Front right', 'Rear left', 'Rear right'];
-  const W0 = 35, H0 = 11.75; // the centre piece, em
+  const W0 = 35, H0 = 11.75, WT = 13, HT = 5.25; // the centre piece, em; and on a phone
   // the car from above, its nose up: the parts the damage list names, each a shape of its own
   const CAR = '<svg class="hy-v" viewBox="0 0 60 124" aria-hidden="true"><path data-p="fwL" d="M4 6L27 3v9L4 16z"/><path data-p="fwR" d="M56 6L33 3v9l23 4z"/><path data-p="nose" d="M28.500 3h3L35 40H25z"/><path data-p="podL" d="M23 50l-9 9v26l8 13h2z"/><path data-p="podR" d="M37 50l9 9v26l-8 13h-2z"/><path data-p="gbox" d="M25 42h10l3 34-5 32h-6l-5-32z"/><path data-p="rw" d="M12 110h36v9H12z"/></svg>';
   const HUD = {
@@ -1063,8 +1064,8 @@
     fit() {
       if (!N.e) return;
       const f = parseFloat(getComputedStyle(N.e.box).fontSize), touch = N.e.box.classList.contains('touch'); N.f = f;
-      N.g = F1.HUD.canvas(N.e.cv, W0 * f, H0 * f); N.bar = '';
-      const w = Math.round((touch ? 9 : 17) * f), h = Math.round((touch ? 6.5 : 12) * f); N.mw = w; N.mh = h;
+      N.touch = touch; N.g = F1.HUD.canvas(N.e.cv, (touch ? WT : W0) * f, (touch ? HT : H0) * f); N.bar = '';
+      const w = Math.round((touch ? 8 : 17) * f), h = Math.round((touch ? 5.25 : 12) * f); N.mw = w; N.mh = h;
       N.lg = F1.HUD.canvas(N.e.line, w, h); N.dg = F1.HUD.canvas(N.e.dots, w, h); N.track = null;
     },
     setup(m) {
@@ -1138,11 +1139,11 @@
     map(m) {
       const tr = m.race && m.race.track; if (!tr || !N.lg) return;
       const Q = shape(tr), g = N.dg, p = [0, 0];
-      if (N.track !== tr) { N.track = tr; N.V = camera(Q, 14, 14, N.mw - 28, N.mh - 28); const l = N.lg; l.clearRect(0, 0, N.mw, N.mh); const R = N.f / 16; l.fillStyle = 'rgba(10,7,18,.4)'; band(l, Q, N.V, 0, Q.n, 17 * R); l.fillStyle = C.ground; band(l, Q, N.V, 0, Q.n, 11.5 * R); line(l, Q, N.V, 1, { w: 3.6 * R, bare: true, post: false }); }
+      if (N.track !== tr) { N.track = tr; N.V = camera(Q, 8 + N.f * 0.4, 8 + N.f * 0.4, N.mw - 16 - N.f * 0.8, N.mh - 16 - N.f * 0.8); const l = N.lg; l.clearRect(0, 0, N.mw, N.mh); const R = N.f / 16 * (N.touch ? 0.7 : 1); l.fillStyle = 'rgba(10,7,18,.4)'; band(l, Q, N.V, 0, Q.n, 17 * R); l.fillStyle = C.ground; band(l, Q, N.V, 0, Q.n, 11.5 * R); line(l, Q, N.V, 1, { w: 3.6 * R, bare: true, post: false }); }
       g.clearRect(0, 0, N.mw, N.mh);
       const at = c => { const k = (((c.loc.s % tr.L) + tr.L) % tr.L) / tr.L * Q.n | 0; put(N.V, Q.x[k], Q.y[k], Q.z[k], p); };
       const dot = (r, f, o) => { g.fillStyle = o; g.beginPath(); g.arc(p[0], p[1], r + 1.6, 0, 7); g.fill(); g.fillStyle = f; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); };
-      const R = N.f / 16; for (const c of m.race.cars) { if (c === m.car || c.retired || c.hidden) continue; at(c); dot(3.4 * R, F1.HUD.teamColor(c.team), C.ground); }
+      const R = N.f / 16 * (N.touch ? 0.75 : 1); for (const c of m.race.cars) { if (c === m.car || c.retired || c.hidden) continue; at(c); dot(3.4 * R, F1.HUD.teamColor(c.team), C.ground); }
       if (m.car && m.car.loc) { at(m.car); dot(6 * R, C.you, '#fff'); }
     },
     pit(o) {
@@ -1160,18 +1161,19 @@
   };
   // the revs over the battery, throttle and brake beside the gear: one small canvas, redrawn when a bar moved a pixel
   function gauges(m) {
-    const f = N.f, g = N.g, W = W0 * f, a = f * 1.5, w = W - a * 2, y0 = 1.125 * f, h0 = f, y1 = 2.875 * f, h1 = 0.625 * f, x1 = a + 4 * f, w1 = w - 9.75 * f;
+    const f = N.f, g = N.g, T = N.touch, W = (T ? WT : W0) * f, a = f * (T ? 0.625 : 1.5), w = W - a * 2, y0 = (T ? 0.5 : 1.125) * f, h0 = (T ? 0.5 : 1) * f, y1 = (T ? 1.3125 : 2.875) * f, h1 = (T ? 0.3125 : 0.625) * f, x1 = T ? a : a + 4 * f, w1 = T ? w : w - 9.75 * f;
     const R = m.rpmMax, lo = 4000, r = clamp((m.rpm - lo) / (R - lo), 0, 1), red = (m.rpmRed - lo) / (R - lo), s = m.soc == null ? 0 : m.soc, bh = 5.9 * f, by = 4.6 * f;
     const key = [Math.round(r * w), Math.round(s * w1), Math.round(m.thr * bh), Math.round(m.brk * bh), m.blink, m.shift, m.harvesting, m.deploying].join();
     if (key === N.bar) return; N.bar = key;
-    g.clearRect(0, 0, W, H0 * f);
+    g.clearRect(0, 0, W, (T ? HT : H0) * f);
     // (every bar ends in the cut corner)
     const bar = (x, y, ww, hh, v, base, fill) => { const c = hh * 0.7, sh = u => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + u, y); g.lineTo(x + u, y + hh - (u >= ww - c ? c : 0)); if (u >= ww - c) g.lineTo(x + u - c, y + hh); g.lineTo(x, y + hh); g.closePath(); }; g.fillStyle = base; sh(ww); g.fill(); if (v > 0.5) { g.fillStyle = fill; sh(Math.min(ww, v)); g.fill(); } };
     bar(a, y0, w, h0, r * w, 'rgba(255,255,255,.2)', m.shift ? (m.blink ? C.go : '#fff') : '#fff');
     g.fillStyle = r > red ? '#ff3b57' : 'rgba(255,59,87,.55)'; g.fillRect(a + red * w, y0, Math.max(0, (Math.max(r, 1) - red) * w - h0 * 0.7), 0.1875 * f);
     if (r > red && !m.shift) { g.fillStyle = '#ff3b57'; g.fillRect(a + red * w, y0, (r - red) * w, h0); }
-    g.clearRect(0, 0, 0, 0); g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 5000; k < R; k += 1000) g.fillRect(a + (k - lo) / (R - lo) * w - 1, y0, 2, h0);
+    g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 5000; k < R; k += 1000) g.fillRect(a + (k - lo) / (R - lo) * w - 1, y0, 2, h0);
     if (m.soc != null) { bar(x1, y1, w1, h1, s * w1, 'rgba(255,255,255,.2)', m.harvesting ? '#e6ff9c' : C.go); g.fillStyle = 'rgba(10,7,18,.95)'; for (let k = 1; k < 4; k++) g.fillRect(x1 + w1 * k / 4 - 1, y1, 2, h1); }
+    if (T) return; // (on a phone the thumbs are on the pedals)
     const v = (x, k, c) => { const ww = 0.625 * f; g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x, by, ww, bh); g.fillStyle = c; g.fillRect(x, by + bh * (1 - k), ww, bh * k); };
     v(W / 2 - 4.75 * f, clamp(m.brk, 0, 1), '#ff3b57'); v(W / 2 + 4.125 * f, clamp(m.thr, 0, 1), '#fff');
   }
