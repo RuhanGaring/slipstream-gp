@@ -3213,7 +3213,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // mustard (166, 124, 27, saturation 0.8); this one measures saturation 0.21 at noon. Its wider,
         // stronger macro breaks the ground into paler packed and darker stony stretches.
         if (sandy) gm.color.setRGB(1.75, 1.8, 2.45);
-        if (W2.town) gm.color.set('#6f6b61');
+        if (W2.town) gm.color.set(!W2.town.big ? '#6f6b61' : W2.town.big.kind === 'bay' ? '#7f8a62' : '#c2ab88'); // (the open land beyond a big city's last block)
         // (a town's paved ground: its photo tile through the shifted copies, as the road's)
         if (W2.town || (!lawn && !sandy)) F1.R3S.noTile(gm);
         // desert sand: the photo drawn without a visible repeat, with relief from its own grains
@@ -3404,7 +3404,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (gn) gn.userData.wetK = [0.55, 0.25];
       const fineG = yield* grid(b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad, W2.town ? 8 : 7, true);
       yield 'ground';
-      if (gn) townGround(fineG, W2, tr, gm);
+      if (gn && !W2.town.big) townGround(fineG, W2, tr, gm);
       add(fineG, gm, { order: 4 });
       yield 'verge strip';
       if (VG) {
@@ -5126,8 +5126,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const R0 = offStands(H0, tr.__standRect, 'y', 'h'); for (const it of R0.gone) it.type = 'gone';
       tr.__offStands = [R0.cut.length, R0.gone.length, H0.length];
     }
-    const city3 = !!(W2.town && F1.R3City && F1.R3City.usable());
-    if (city3) {
+    const bigC = !!(W2.town && W2.town.big && F1.BigCity && F1.BigCity.usable()), city3 = !bigC && !!(W2.town && F1.R3City && F1.R3City.usable());
+    if (bigC) yield* F1.BigCity.buildG({ tr, list: W2.town.big.standing, root, gfx: GFX, kind: W2.town.big.kind });
+    if (bigC) ; else if (city3) {
       const town3 = yield* F1.R3City.buildG(tr, W2, { gfx: GFX, root });
       if (town3 && town3.people.length && crowdImpOK()) { const CI = crowdImps(), rs = U.rng((tr.def.seed || 5) * 53 + 3); for (const [x, y, z, a] of town3.people) CI.put(crowdPick(rs()), x, y, z, a, 0.94 + rs() * 0.12, rs() < 0.5, rs()); CI.flush(add, 260); }
     } else {
@@ -6130,6 +6131,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // tunnel the lap runs through (js/trackgen2.js; render.js townScenery places the buildings and
   // trees). Returns the sea's mesh.
   function* buildTownG(root, tr, W2, add, M) {
+    if (W2.town.big) return yield* F1.CityFloor.buildG({ tr, W2, root, add, M, GFX, Acc, geoOf, col, std, pbr, T, offLine, ribbon, stoneKerb: stoneKerbTex });
     const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049);
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, pad = 900;
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;

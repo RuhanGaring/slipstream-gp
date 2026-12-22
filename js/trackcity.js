@@ -23,7 +23,7 @@
     },
     bay: {
       len: [4250, 5050], corners: [14, 24], long: [420, 950], start: 430, cols: [115, 205], rows: [120, 215], width: 13,
-      looks: ['ileverte'], lapTime: [84, 116],
+      looks: ['bahia'], lapTime: [84, 116],
     },
   };
   // street ranks: half the carriageway, the pavement on a side
@@ -66,6 +66,7 @@
       const shore = v => us[main] - RANK.front.hw - 26 - 13 * Math.sin(v / 410 + a1) - 8 * Math.sin(v / 173 + a2);
       const far = v => shore(v) - wide - 120 * Math.sin(v / 640 + a2);
       g.water = { shore, far, rv, rh, wide };
+      g.bank = (u, sg) => rv + 6 * Math.sin(u / 160 + a1) + sg * rh;
       g.inland = (u, v) => {
         const b = Math.max(u - shore(v), far(v) - u), q = Math.abs(v - rv - 6 * Math.sin(u / 160 + a1)) - rh;   // (metres from the bay, from the river: + on land)
         let d = Math.min(b, u > shore(v) - 40 ? q : 1e9);
@@ -334,6 +335,24 @@
     return { plots: out, parks, lots };
   }
 
+  // the edges of the water, as lines: the quays, the river's banks and the sides of its bridges (out: which side of the
+  // line the water is on, +1 or -1 for the renderer)
+  function quaysOf(g, xf) {
+    const out = [], W = g.water, v0 = g.vs[0], v1 = g.vs[g.nr], u1 = g.us[g.nc];
+    const add = (P, water, bridge) => {   // P in street coordinates, water: a step from the line to the water
+      if (P.length < 2) return; const pts = P.map(q => xf.toWorld(g.to(q[0], q[1]))), a = pts[0], b = pts[1], c = xf.toWorld(g.to(P[0][0] + water[0], P[0][1] + water[1]));
+      out.push({ pts, bridge: !!bridge, out: (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0 ? 1 : -1 });
+    };
+    const line = (n, f) => Array.from({ length: n + 1 }, (_, k) => f(k / n));
+    const lo = g.bank(W.shore(W.rv), -1), hi = g.bank(W.shore(W.rv), 1);
+    add(line(Math.ceil((lo - v0) / 7), t => { const v = lerp(v0, lo, t); return [W.shore(v), v]; }), [-3, 0]); add(line(Math.ceil((v1 - hi) / 7), t => { const v = lerp(hi, v1, t); return [W.shore(v), v]; }), [-3, 0]);
+    add(line(Math.ceil((v1 - v0) / 12), t => { const v = lerp(v0, v1, t); return [W.far(v), v]; }), [3, 0]);
+    const D = g.us.map((u, i) => [u - RANK[g.colR[i]].hw - (i === g.main ? 5 : 4), u + RANK[g.colR[i]].hw + (i === g.main ? 5 : 4)]);
+    for (const sg of [-1, 1]) { let u = W.shore(sg < 0 ? lo : hi); for (const d of D.concat([[u1 + 200, 0]])) { if (d[0] > u + 1) { const a = u; add(line(Math.ceil((d[0] - a) / 8), t => { const x = lerp(a, d[0], t); return [x, g.bank(x, sg)]; }), [0, -3 * sg]); } u = d[1]; } }
+    for (const d of D) for (const k of [0, 1]) add(line(8, t => [d[k], lerp(g.bank(d[k], -1), g.bank(d[k], 1), t)]), [k ? 3 : -3, 0], true);
+    return out;
+  }
+
   // ---------- one candidate ----------
   function attempt(kind, seed, k, opt, r) {
     const K = KIND[kind], T3 = F1.TrackGen3, R = (a, b) => a + (b - a) * r(), bay = kind === 'bay', o = key => T3.option(kind, seed, opt, key);
@@ -377,24 +396,23 @@
     if (bay) for (let i = 0; i < N; i += 2) { const p = xf.toLocal(tr.x[i], tr.y[i]), q = g.from(p[0], p[1]); if (g.inland(q[0], q[1]) < tr.hwA[i] + 2.2) return { fail: 'in the water' }; }
     walls(tr, lap, sp.v, r);
     // the ground: level, with the slow swell a flat city has; the bridges a little higher
-    const h1 = r() * 6.28, h2 = r() * 6.28, H = (x, y) => 3 + 0.42 * Math.sin(x / 310 + h1) * Math.sin(y / 270 + h2) + 0.2 * Math.sin((x + y) / 190 + h2);
-    const raw = new Float64Array(N); for (let i = 0; i < N; i++) raw[i] = H(tr.x[i], tr.y[i]);
+    const h1 = r() * 6.28, h2 = r() * 6.28, land = (x, y) => 3 + 0.42 * Math.sin(x / 310 + h1) * Math.sin(y / 270 + h2) + 0.2 * Math.sin((x + y) / 190 + h2);
+    const inlandW = (x, y) => { const p = xf.toLocal(x, y), q = g.from(p[0], p[1]); return g.inland(q[0], q[1]); };
+    // (the terrain falls away under the quays and the bridges: what one sees there is js/r3-cityfloor.js)
+    const H = bay ? (x, y) => { const d = inlandW(x, y); return lerp(-4, land(x, y), clamp((d - 6) / 8, 0, 1)); } : land;
+    const raw = new Float64Array(N); for (let i = 0; i < N; i++) raw[i] = land(tr.x[i], tr.y[i]);
     const sm = F1.CircuitKit.smoothLoop, z = sm(raw, 14 / ds), dz = new Float64Array(N), dd = new Float64Array(N); for (let i = 0; i < N; i++) { const a = z[(i - 1 + N) % N], b = z[(i + 1) % N]; dz[i] = (b - a) / (2 * ds); dd[i] = (b - 2 * z[i] + a) / (ds * ds); }
     tr.z = z; tr.dz = dz; tr.ddz = sm(dd, 8 / ds); tr.H = H; tr.waterY = null; tr.zline = null;
     for (const c of lap.corners) { const R0 = c.R; c.o = Object.assign({}, c.o, { bank: R0 < 40 ? 1.2 : 2.4 }); if ((c.apex * 977 % 1) < 0.18) c.o.bank = -0.8; }
     tr.bank = F1.CircuitKit.camber(tr, lap, null); tr.H2 = F1.CircuitKit.ground(tr, H, 0.5, 0.5); tr.lap = lap;
     // the city round it
-    const pr = F1.TrackGen3.stream(seed, k + 100003), parkS = pr() * 100, extra = { park: (u, v, bs) => (bay ? bs < 0.09 : bs < 0.03) || (bay && u < g.us[g.main] + 1 && u > g.water.shore(v)) };
-    void parkS;
-    const inlandW = (x, y) => { const p = xf.toLocal(x, y), q = g.from(p[0], p[1]); return g.inland(q[0], q[1]); };
+    const pr = F1.TrackGen3.stream(seed, k + 100003), extra = { park: (u, v, bs) => (bay ? bs < 0.09 : bs < 0.03) || (bay && u < g.us[g.main] + 1 && u > g.water.shore(v)) };
     const city = F1.roadOnly ? { plots: [], parks: [], lots: [] } : plotsOf(tr, g, xf, pr, extra);
-    const lines = (n, R1, at) => R1.map((rank, q) => ({ rank, at: at(q) }));
     const big = {
-      kind, plots: city.plots, parks: city.parks, lots: city.lots, inland: inlandW, streets: [], nodes: [], landmarks: LL.landmarks.map(q => ({ p: xf.toWorld(q.p), din: q.din, dout: q.dout, R: q.sweep })),
+      kind, land, quays: bay && !F1.roadOnly ? quaysOf(g, xf) : [], plots: city.plots, parks: city.parks, lots: city.lots, inland: inlandW, streets: [], nodes: [], landmarks: LL.landmarks.map(q => ({ p: xf.toWorld(q.p), din: q.din, dout: q.dout, R: q.sweep })),
       RANK, rect: [g.us[0], g.vs[0], g.us[g.nc], g.vs[g.nr]], river: bay ? { v: g.water.rv, h: g.water.rh } : null,
-      field: { us: g.us, vs: g.vs, colR: g.colR, rowR: g.rowR, riverRow: g.river, from: (x, y) => { const p = xf.toLocal(x, y); return g.from(p[0], p[1]); }, to: (u, v) => xf.toWorld(g.to(u, v)) },
+      field: { us: g.us, vs: g.vs, colR: g.colR, rowR: g.rowR, riverRow: g.river, inland: g.inland, from: (x, y) => { const p = xf.toLocal(x, y); return g.from(p[0], p[1]); }, to: (u, v) => xf.toWorld(g.to(u, v)) },
     };
-    void lines;
     // the streets, node to node, and which of them the race uses
     const ring = best.ring, used = new Set(); for (let q = 0; q < ring.length; q++) { const a = ring[q], b = ring[(q + 1) % ring.length]; used.add(Math.min(a, b) + ',' + Math.max(a, b)); }
     const w = g.nc + 1; big.nodes = g.node.map(p => xf.toWorld(p));
