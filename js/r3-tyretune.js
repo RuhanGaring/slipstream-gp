@@ -819,25 +819,25 @@
       ['Look', ['wearRough|Rougher by', 'wearSpec', 'wearEnv', 'wearTint', 'scrubCol']],
       ['Torn texture', ['wearBump|Relief', 'kWearTex|Fineness (per turn)', 'wearTexStretch', 'wearTexRough']],
       ['Blotches', ['wearRoughVar', 'kWearRough', 'wearRoughFrom', 'wearRoughVar2', 'kWearRough2', 'wearRoughFrom2', 'wearRoughFade']],
-      ['Wear rate (physics)', ['g:WEAR_K', 'g:WEAR_T', 'g:WEAR_T_LO', 's:wearF', 's:wearR']]]],
+      ['Wear rate (physics)', ['g:WEAR_K|Wear rate (medium tyre)', 'g:WEAR_T|Extra wear per degree too hot (%)', 'g:WEAR_T_LO|Least wear when cold (share of normal)', 's:wearF', 's:wearR']]]],
     ['grain', 'Graining', ['__tyGrain'], 'Rubber torn into small rolls when a cold tyre slides. It clears once the tyre is warm.', [
       ['Where on the tread', ['grainInner|Inner edge', 'grainOuter|Outer edge', 'grainSoft|Border softness', 'grainWhere']],
       ['Look', ['grainDepth', 'grainBump', 'grainRough']],
-      ['Grip and build-up (physics)', ['g:GRAIN_LOSS', 'g:GRAIN_COLD']]]],
+      ['Grip and build-up (physics)', ['g:GRAIN_LOSS|Grip lost when fully grained (share)', 'g:GRAIN_COLD|Starts this far under the ideal heat (\u00b0C)']]]],
     ['blister', 'Blisters', ['__tyBlister'], 'Craters where an overheated tread boils and bursts. They stay until a tyre change.', [
       ['Where on the tread', ['blisterFollow|Follows the hardest-worked part (0 own band, 1 follows)', 'blisterInner|Inner edge', 'blisterOuter|Outer edge', 'blisterSoft|Border softness']],
       ['Look', ['blisterDark', 'blisterBump', 'blisterRough']],
-      ['Grip and build-up (physics)', ['g:BLISTER_LOSS', 'g:BLISTER_HOT', 'g:COOK_K', 'g:COOK_MAX', 'g:COOK_OVER']]]],
+      ['Grip and build-up (physics)', ['g:BLISTER_LOSS|Grip lost when fully blistered (share)', 'g:BLISTER_HOT|Starts this far over the ideal heat (\u00b0C)', 'g:COOK_K|Lasting grip loss from overheating: how fast', 'g:COOK_MAX|Lasting grip loss from overheating: at most (%)', 'g:COOK_OVER|Overheating counts from this far over (\u00b0C)']]]],
     ['marb', 'Marbles', ['__tyMarb'], 'Slabs of loose rubber picked up off the racing line, stuck to the hot tread.', [
       ['Where on the tread', ['marbFollow|Follows the hardest-worked part (0 own band, 1 follows)', 'marbInner|Inner edge', 'marbOuter|Outer edge', 'marbSoft|Border raggedness', 'marbCover|Share of the band covered']],
       ['Look', ['marbSize|Size of the slabs (x)', 'marbBump|Relief', 'marbDark|Cracks: darkness', 'marbRough|Roughness of the slab tops', 'marbChips|Stone chips']],
-      ['Grip and build-up (physics)', ['g:MARB_LOSS', 'g:MARB_PICK', 'g:MARB_SHED']]]],
+      ['Grip and build-up (physics)', ['g:MARB_LOSS|Grip lost when covered (%)', 'g:MARB_PICK|Distance to pick up (m, two thirds covered)', 'g:MARB_SHED|Distance to clean off (m, two thirds gone)']]]],
     ['flat', 'Flat spots', ['__tyFlat'], 'The patch a locked wheel grinds flat.', [
       ['Look', ['flatDark', 'flatRough', 'flatSize', 'flatBump']],
       ['Grip and shake (physics)', ['g:FLAT_GRIP', 'g:FLAT_FZ', 'g:FLAT_VIB', 'g:FLAT_FULL', 'g:FLAT_LOCK', 'g:FLAT_V']]]],
     ['dirt', 'Dirt', ['__tyDust', '__tyTurf'], 'Gravel dust, grass and mud, picked up off the track and shed on the road.', [
       ['Look', ['dirtCover', 'dirtBump', 'dustCol|Gravel dust, colour', 'turfCol|Grass, colour', 'mudCol|Mud, colour']],
-      ['Grip and cleaning (physics)', ['g:DIRT_LOSS', 'g:DIRT_GRASS', 'g:DIRT_MUD', 'g:DIRT_PICK', 'g:DIRT_SHED']]]],
+      ['Grip and cleaning (physics)', ['g:DIRT_LOSS|Grip lost: gravel dust (%)', 'g:DIRT_GRASS|Grip lost: dry grass (%)', 'g:DIRT_MUD|Grip lost: wet grass or mud (%)', 'g:DIRT_PICK|Distance to get fully dirty (m of grass)', 'g:DIRT_SHED|Distance to clean off (m, two thirds gone)']]]],
     ['marks', 'Markings', ['__tyWear'], 'The painted bands and letters, and what the mould leaves on a new tyre.', [
       ['Paint and lettering', ['paint', 'paintRough', 'paintDust', 'label', 'emboss', 'embossRough', 'artLo', 'artHi']],
       ['Rings at the crease', ['ringN', 'ringFirst', 'ringGap', 'ringWidth', 'ringDepth', 'ringCol', 'ringShade', 'ringRough', 'creaseSoft']],
@@ -947,7 +947,7 @@
     head.appendChild(pick);
     btn('Load file', () => pick.click());
     btn('Copy', () => { navigator.clipboard.writeText(file()).then(() => say('Copied the values.'), () => say('Copy was blocked; use Save file.')); });
-    btn('Reset tab', () => { resetWhere(r => r.tab === ui.tab && (ui.tab !== 'cars' || r.d.bd == null || r.d.bd === ui.scope) && (ui.tab !== 'tyres' || r.sec.page === ui.tyPage)); say((ui.tab === 'tyres' ? 'This page' : 'This tab') + ' is back to its defaults' + (ui.tab === 'cars' ? ' (' + scopeName(ui.scope) + ').' : ui.tab === 'tyres' ? ' (' + TYPAGES.find(p => p[0] === ui.tyPage)[1] + ').' : '.')); }, '', 'On Cars: the team shown; on Tyres: the page shown');
+    const resetB = btn('Reset tab', () => { resetWhere(r => r.tab === ui.tab && (ui.tab !== 'cars' || r.d.bd == null || r.d.bd === ui.scope) && (ui.tab !== 'tyres' || r.sec.page === ui.tyPage)); say((ui.tab === 'tyres' ? 'This page' : 'This tab') + ' is back to its defaults' + (ui.tab === 'cars' ? ' (' + scopeName(ui.scope) + ').' : ui.tab === 'tyres' ? ' (' + TYPAGES.find(p => p[0] === ui.tyPage)[1] + ').' : '.')); }, '', 'On Cars: the team shown; on Tyres: the page shown');
     // (the performance flight recorder, js/perf.js: the last ten minutes of frames, what the game was
     // doing each second, and every spike and its cause, as one file for tools/perflog.py)
     btn('Perf log', () => { if (F1.Perf && F1.Perf.logDownload) F1.Perf.logDownload(say); else say('The recorder is not loaded.'); }, null, 'Save the last ten minutes of performance (frame times, causes of spikes, what the game was doing) as a file');
@@ -1217,7 +1217,7 @@
         for (const id in tyChipEl) tyChipEl[id].classList.toggle('tt-act', id === pg[0]);
         for (const k in pinRow) pinRow[k].style.display = pg[2].includes(k) ? '' : 'none';
         for (const id in bandEl) bandEl[id].d.classList.toggle('tt-act', id === pg[0]);
-        tyHint.textContent = pg[3]; tyMap.style.display = !q && bandEl[pg[0]] ? '' : 'none'; }
+        tyHint.textContent = pg[3]; resetB.textContent = ui.tab === 'tyres' ? 'Reset page' : 'Reset tab'; tyMap.style.display = !q && bandEl[pg[0]] ? '' : 'none'; }
       for (const p of [pane.tyres, pane.sun, pane.night, pane.physics]) p.querySelector('.tt-pv').style.display = q ? 'none' : '';
       for (const s of secs) {
         let n = 0;
