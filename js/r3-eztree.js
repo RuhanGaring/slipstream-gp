@@ -34,7 +34,7 @@
   // (new file names with new contents: the BC7 copies are kept in the browser by name)
   const FILES = ['assets/trees3.bin', 'assets/trees3_c.webp', 'assets/trees3_n.webp'];
   let data = null, atlas = null, loadP = null;
-  const U = { uEzR: { value: new THREE.Vector4(E.R1, E.B1, E.R2, E.B2) }, uEzT: { value: 0 }, uEzF: { value: 0 }, uEzTrans: { value: 0.15 }, uEzFog: { value: new THREE.Vector2(3000, 0.5) } };
+  const U = { uEzR: { value: new THREE.Vector4(E.R1, E.B1, E.R2, E.B2) }, uEzT: { value: 0 }, uEzF: { value: 0 }, uEzCam: { value: new THREE.Vector4(0, 0, 0, 56) }, uEzTrans: { value: 0.15 }, uEzFog: { value: new THREE.Vector2(3000, 0.5) } };
   // (uEzFog: the woods' own extra fade toward the haze, over the scene's fog: distance scale and most of
   // it. At 1400 m and 0.75 a TV camera's woods a couple of hundred metres off came out milky behind a
   // crisp fence; the far ring still melts into the backdrop)
@@ -111,16 +111,18 @@
   // ---- materials, one per ring: 'near' (full, inside R1), 'mid' (R1 to R2), each with its 'pre' pass; 'cast' (the
   // shadow maps, 0 to R2); 'far' (beyond R2, only if the impostors could not be made). vEzS: the two bands' blends
   // (0 inside, 1 outside)
-  const VERT_PARS = 'invariant gl_Position; attribute float aW; uniform vec4 uEzR; uniform float uEzT; varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH;';
+  const VERT_PARS = 'invariant gl_Position; attribute float aW; uniform vec4 uEzCam; uniform vec4 uEzR; uniform float uEzT; varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH;';
   // each ring holds the trees of its span; in a hand-over band each of a pixel's samples goes to one of the two, by its
   // threshold q: the outer model takes those under the blend, the inner one the rest
   const CUT = {
     near: 'if (d > uEzR.x) transformed = vec3(0.0);',
     mid: 'if (d < uEzR.x - uEzR.y || d > uEzR.z) transformed = vec3(0.0);',
-    // (no cut by distance here: in the shadow pass cameraPosition is the shadow's own camera, up to 260 m off toward the
-    // sun, and measured from there nearly every tree was cut: with a low sun none threw a shadow, on the road or on its
-    // own crown, which glowed lime from edge to edge against the light. The ring's list already holds only the near ones)
-    cast: '',
+    // (measured from the view's camera, uEzCam: in the shadow pass cameraPosition is the shadow's own camera, up to 260 m
+    // off toward the sun, and by it nearly every tree was cut: with a low sun none threw a shadow, on the road or on its
+    // own crown, which glowed lime from edge to edge against the light. The casters thin out to nothing at uEzCam.w: a
+    // crown between a low sun and the camera fills the near map with its cards, and with every tree to R2 that cost
+    // 2 to 3 ms at 17:00, against a half for these)
+    cast: 'vEzS.y = 1.0 - smoothstep(uEzCam.w * 0.68, uEzCam.w, length(tc.xz - uEzCam.xz)); if (vEzS.y <= 0.0) transformed = vec3(0.0);',
     far: 'if (d < uEzR.z - uEzR.w) transformed = vec3(0.0);',
   };
   const SPAN = { near: 'vEzS.x, 1.01', mid: 'vEzS.y, vEzS.x', cast: '0.0, 1.01', far: '-0.01, vEzS.y', imp: '-0.01, vEzS.y' };
@@ -153,7 +155,7 @@
     '  }',
     '#endif',
   ].join('\n');
-  const FRAG_PARS = 'varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH; uniform float uEzF; uniform float uEzTrans; uniform vec2 uEzFog; uniform vec2 uTNight; uniform vec4 uTHue;';
+  const FRAG_PARS = 'uniform vec4 uEzCam; varying vec2 vEzS; varying vec3 vEzV; flat varying float vEzH; uniform float uEzF; uniform float uEzTrans; uniform vec2 uEzFog; uniform vec2 uTNight; uniform vec4 uTHue;';
   // ezCover(a, lo, hi): a the leaf's share of the pixel, lo..hi the share of the samples this model may draw (SPAN)
   const COVER = [
     // (a plain hash: the woven pattern of the usual dither showed as a halftone over a thin card against the sky)
@@ -352,7 +354,7 @@
         .replace('#include <alphatest_fragment>', COV)
         // (the bent normal on both faces; past the cascades, and on the impostors and the far tiles, which take no
         // shadow, the crown's shade is estimated)
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;\n#endif\n' + (imp ? '' : LEAFN) + (imp || kind === 'far' ? '  lfEst = 1.0;' : '  lfEst = smoothstep(uLfEnd * 0.8, uLfEnd, vViewPosition.z);'))
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;\n#endif\n' + (imp ? '' : LEAFN) + (imp || kind === 'far' ? '  lfEst = 1.0;' : '  lfEst = max(smoothstep(uLfEnd * 0.8, uLfEnd, vViewPosition.z), smoothstep(uEzCam.w * 0.68, uEzCam.w, length(vEzV)));'))
         // (the bake's occlusion out of the leaf colour: it holds back the sky's light (lfAO) and only a share of the sun's;
         // the impostors keep theirs in a picture of its own. Wet leaves darker.)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + (imp ? '' : '#ifdef USE_COLOR\n  lfAO = clamp(dot(vColor, vec3(0.2126, 0.7152, 0.0722)) * 1.08, 0.1, 1.0); diffuseColor.rgb /= lfAO;\n#endif\n') + '  diffuseColor.rgb *= 1.0 - 0.18 * uLf2.w;')
@@ -406,7 +408,7 @@
     if (deps.cast) return deps.cast;
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlas, side: THREE.DoubleSide });
     d.onBeforeCompile = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = VERT_PARS + '\n' + sh.vertexShader.replace('#include <begin_vertex>', vert('cast', false));
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '  { float a = texture2D(map, vMapUv).a, q = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (a < 0.25 + 0.4 * q) discard; }'); };
+      sh.fragmentShader = 'varying vec2 vEzS;\n' + sh.fragmentShader.replace('#include <map_fragment>', '  { float a = texture2D(map, vMapUv).a * vEzS.y, q = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (a < 0.25 + 0.4 * q) discard; }'); };
     d.customProgramCacheKey = () => 'ezDepth_cast';
     return (deps.cast = d);
   };
@@ -519,7 +521,7 @@
     { const R = F1.R3S && F1.R3S.U; if (R && R.uWet) LF.uLf2.value.w = R.uWet.value; }
     LF.uLf2.value.x = 1; // (the shade light scale holds the sky's light at its real level now, render3d.js lightLevels: nothing to undo)
     const S = root && root.userData.ezRings; if (!S || !cam) return;
-    const p = cam.position;
+    const p = cam.position; U.uEzCam.value.set(p.x, p.y, p.z, U.uEzCam.value.w);
     if (S.last && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;
     S.last = { x: p.x, z: p.z }; S.dens = dens;
     const M = 6, r1 = E.R1 + M, r1i = Math.max(0, E.R1 - E.B1 - M), r2 = E.R2 + M, gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL), rc = Math.ceil(r2 / CELL);
@@ -540,7 +542,7 @@
     for (const it of cand) {
       if (it.d2 < r1 * r1) put(S.near, nN, CAP.near, it);
       if (it.d2 > r1i * r1i) put(S.mid, nM, CAP.mid, it);
-      put(S.cast, nC, CAP.cast, it);
+      if (it.d2 < (U.uEzCam.value.w + M) ** 2) put(S.cast, nC, CAP.cast, it);
     }
     // (an empty instanced mesh draws nothing but still costs the page its set-up each frame, and there are some sixty of
     // them. While a race loads and over its first refills they all stay visible, so the loading screen's warm-up builds
