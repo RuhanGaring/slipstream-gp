@@ -106,7 +106,7 @@
   }
 
   // ---------- stones, clippings and clods ----------
-  const MAXS = 640, G9 = 9.81, SA = ['aSA', 'aSV', 'aSB'];
+  const MAXS = 1200, G9 = 9.81, SA = ['aSA', 'aSV', 'aSB'];
   const ST = { cap: MAXS, k: 1, head: 0, n: 0, d0: -1, d1: -1, whole: false, mesh: null, geo: null, mat: null, t: 0, ray: false };
   const SU = { uStT: { value: 0 }, uStTone: { value: new THREE.Color(0.6, 0.5, 0.4) }, uStPx: { value: 0.001 } };
   const MUD = { uMudP: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e9, 1e9, 0, 0)) }, uMudN: { value: 0 }, uMudC: { value: new THREE.Color(0.5, 0.42, 0.33) }, uMudT: { value: new THREE.Color(0.085, 0.075, 0.035) } };
@@ -175,8 +175,8 @@
     if (ST.head >= ST.cap) ST.head = 0;
     // (where it comes down: the ground there, one look)
     const T = kind === 1 ? 0.45 : (vy + Math.sqrt(vy * vy + 2 * G9 * h)) / G9, yl = groundY(x + vx * T, z + vz * T, y0);
-    const k = ST.head;
-    setStone(ST.geo, k, x, y0 + h, z, ST.t, vx, vy, vz, size, Math.abs(yl - y0) < 3 ? yl : y0, kind, rnd(), rnd());
+    const k = ST.head; if (Math.abs(yl - y0) >= 3) return; // (a car whose height is not known yet)
+    setStone(ST.geo, k, x, y0 + h, z, ST.t, vx, vy, vz, size, yl, kind, rnd(), rnd());
     if (ST.d0 < 0) ST.d0 = k; else if (k < ST.d0) ST.whole = true;
     ST.d1 = k; ST.head = (k + 1) % ST.cap; ST.n = Math.min(ST.cap, ST.n + 1);
   }
@@ -208,7 +208,7 @@
     if (W.lv < 0.035) { W.on = false; return slip; }
     // (a jump too long for the speed, a car put back on the road, a flashback, starts a new mark: 3 m or three
     // frames of travel, whichever is more, so a slow machine keeps its marks at full speed)
-    const dx = w.wx - W.x, dy = w.wy - W.y, d2 = dx * dx + dy * dy, step = cl(sp * 0.03, 0.45, 2.2), far = Math.max(3, Math.min(12, sp * Math.max(dt, 1 / 60) * 3 + step));
+    const dx = w.wx - W.x, dy = w.wy - W.y, d2 = dx * dx + dy * dy, step = cl(sp * 0.03, 0.45, 2.2), far = Math.max(3, Math.min(14, sp * Math.max(dt, 1 / 20) * 3 + step));
     if (!W.on || d2 > far * far) { W.x = w.wx; W.y = w.wy; W.on = true; W.fresh = true; W.a = 0; return slip; }
     if (d2 < step * step) return slip;
     const l = Math.sqrt(d2), tx = dx / l, ty = dy / l, h = c.h + (k < 2 ? c.steer || 0 : 0);
@@ -228,7 +228,7 @@
     const SF = F1.SURF, sp = c.speed; if (sp < 3) return;
     const grass = w.surf === SF.GRASS, grav = w.surf === SF.GRAVEL, dirt = w.dirt || 0;
     let rate = 0, src = 0;
-    if (grav) rate = Math.min(46, sp * 1.7) * (0.7 + 0.8 * slip);
+    if (grav) rate = Math.min(240, sp * 6) * (k < 2 ? 0.5 : 1) * (0.75 + 0.6 * slip);
     else if (grass) { rate = Math.min(32, sp * 0.8) * (0.4 + 1.2 * slip + 0.4 * wet); src = 1; }
     else if (dirt > 0.08 && sp > 6) { rate = Math.min(34, sp * 0.8) * dirt * (0.5 + slip); src = 2; }
     // (crumbs of rubber off the line: a few from a tyre running over them, fewer from a covered tread cleaning itself)
@@ -236,12 +236,12 @@
     rate *= q * dt; if (!(rate > 0)) return;
     let n = Math.floor(rate); if (rnd() < rate - n) n++;
     const ix = c.vx / sp, iy = c.vy / sp, y0 = c.zRoad || 0, ch = Math.cos(c.h), sh = Math.sin(c.h), tw = HALF[k];
-    for (let j = 0; j < Math.min(n, 8); j++) {
+    for (let j = 0; j < Math.min(n, 16); j++) {
       const turf = src === 1 || (src === 2 && rnd() < (w.dirtT || 0)), kind = src === 3 ? 3 : !turf ? 0 : rnd() < 0.2 + 0.4 * wet + 0.35 * slip ? 2 : 1;
       const r = rnd(), pl = rnd() < slip * 0.7, up = pl ? 0.6 + rnd() * 1.8 : Math.min(8.5, sp * (0.03 + 0.13 * r * r) + 0.6), fw = pl ? sp * (0.3 + 0.5 * rnd()) : sp * (0.02 + 0.3 * r * r);
       const lat = (rnd() - 0.5) * (pl ? 0.5 : 0.16) * sp + (rnd() - 0.5) * 1.2, a = (rnd() - 0.5) * 2 * tw;
       toss(w.wx - ch * 0.12 - sh * a, y0, w.wy - sh * 0.12 + ch * a, 0.03 + 0.12 * r, ix * fw - iy * lat, up, iy * fw + ix * lat,
-        kind === 0 ? 0.006 + 0.010 * rnd() * rnd() + (rnd() < 0.12 ? 0.006 : 0) : kind === 1 ? 0.012 + 0.012 * rnd() : kind === 3 ? 0.0035 + 0.0065 * rnd() * rnd() : 0.008 + 0.016 * rnd() * rnd(), kind);
+        kind === 0 ? 0.006 + 0.011 * rnd() * rnd() + (rnd() < 0.12 ? 0.007 : 0) : kind === 1 ? 0.012 + 0.012 * rnd() : kind === 3 ? 0.0035 + 0.0065 * rnd() * rnd() : 0.008 + 0.016 * rnd() * rnd(), kind);
     }
   }
   // one car, one frame: near the camera only (js/game.js carEffects). d: metres to the camera; wet: 0 to 1
@@ -255,10 +255,10 @@
       if (d < 160) wheelThrow(c, w, k, dt, slip, q, wet);
       if (w.surf === SF.GRAVEL) g += 0.25 * (1 + slip); else if (w.surf === SF.GRASS) t += 0.25 * (0.35 + 0.65 * wet + 0.6 * slip);
     }
-    // the dust: most of it within some 60 m of gravel; the wind takes it off again over a couple of
+    // the dust: most of it within some 30 m of gravel; the wind takes it off again over a couple of
     // kilometres in the dry, the rain within a few hundred metres
     const m = c.speed * dt;
-    if (g) S.g = Math.min(1, S.g + g * m / 60); if (t) S.t = Math.min(1, S.t + t * m / 110);
+    if (g) S.g = Math.min(1, S.g + g * m / 28); if (t) S.t = Math.min(1, S.t + t * m / 110);
     if (!g && !t && (S.g > 0 || S.t > 0)) { const e = Math.exp(-m * (1 / 2600 + wet / 450)); S.g = S.g * e < 0.01 ? 0 : S.g * e; S.t = S.t * e < 0.01 ? 0 : S.t * e; }
     S.d = d; S.on = g;
   }
@@ -276,7 +276,7 @@
       if (!m.isMesh || m.userData.shOnly || !m.geometry.index) continue;
       const p = m.geometry.attributes.position, ix = m.geometry.index;
       for (let i = 0; i < ix.count; i += 3) {
-        if (++n % 1200 === 0) yield null;
+        if (++n % 500 === 0) yield null;
         _a.fromBufferAttribute(p, ix.getX(i)); _b.fromBufferAttribute(p, ix.getX(i + 1)).sub(_a); _c.fromBufferAttribute(p, ix.getX(i + 2)).sub(_a);
         _o.crossVectors(_b, _c); const l = _o.length(); if (!(l > 0)) continue;
         const level = Math.abs(_o.y) / l > 0.86, q = l / 2 / 0.0012, k = Math.min(60, Math.floor(q) + (rnd() < q % 1 ? 1 : 0));
@@ -292,6 +292,7 @@
     yield null;
     const out = [];
     for (let i = 0; i < P.length; i += 3) {
+      if (i % 1500 === 1497) yield null;
       const e = cell(P[i], P[i + 2]); let h = -9; for (let a = -1000; a <= 1000; a += 1000) for (let b = -1; b <= 1; b++) { const t = top.get(e + a + b); if (t > h) h = t; }
       if (P[i + 1] > h - 0.1) out.push(P[i], P[i + 1], P[i + 2]);
     }
@@ -312,7 +313,7 @@
       if (at && at.length && rnd() < dt * 14 * Math.min(1, S.on)) {
         if (!S.st) { const g = stoneGeo(NC), q = new THREE.Mesh(g, stoneMat()); q.frustumCulled = false; q.receiveShadow = true; q.name = 'stones on car'; q.userData.noProxy = true; q.raycast = () => {}; S.st = { mesh: q, geo: g, n: 0 }; }
         const T = S.st, i = Math.floor(rnd() * at.length / 3) * 3;
-        setStone(T.geo, T.n, at[i], at[i + 1], at[i + 2], -1e4, 0, 0, 0, 0.005 + 0.007 * rnd(), at[i + 1], rnd() < 0.12 && S.t > 0.1 ? 2 : 0, rnd(), rnd());
+        setStone(T.geo, T.n, at[i], at[i + 1] + 0.003, at[i + 2], -1e4, 0, 0, 0, 0.006 + 0.008 * rnd(), at[i + 1], rnd() < 0.12 && S.t > 0.1 ? 2 : 0, rnd(), rnd());
         T.n++; T.geo.instanceCount = T.n; for (const k of SA) T.geo.attributes[k].needsUpdate = true;
       }
     }
@@ -333,7 +334,7 @@
   // the budget (Advanced graphics: Skid marks; stones from Smoke and sparks)
   function budget(skids, parts) {
     const c = cl(skids | 0, 0, MAXQ); if (c < MK.cap && MK.head >= c) MK.head = 0; MK.cap = c; MK.n = Math.min(MK.n, c);
-    ST.cap = parts >= 500 ? MAXS : cl(Math.round(parts * 0.87), 0, MAXS); ST.k = ST.cap >= MAXS ? 1 : Math.min(1, ST.cap / MAXS * 1.3); if (ST.cap < ST.n) { ST.n = ST.cap; ST.head = 0; }
+    ST.cap = parts >= 500 ? MAXS : cl(Math.round(parts * 0.87), 0, MAXS); ST.k = ST.cap >= MAXS ? 1 : Math.min(1, ST.cap / 500); if (ST.cap < ST.n) { ST.n = ST.cap; ST.head = 0; }
   }
   // cam: the camera's place; o: { sun, sunF (its share of the light), enc, wet, px (metres a pixel covers a metre off) }
   const DN = [], byD = (a, b) => a.cd - b.cd;
@@ -378,11 +379,11 @@
   const BODY_VS = '#include <begin_vertex>\n  vMud = vec2(0.0); vMudP = transformed; for (int i = 0; i < 4; i++) { if (i >= uMudN) break; vec2 mq = modelMatrix[3].xz - uMudP[i].xy; if (dot(mq, mq) < 0.6) vMud = uMudP[i].zw; }';
   const BODY_FS = [
     '  float mudK = 0.0; if (vMud.x + vMud.y > 0.01) {',
-    '    float my = vMudP.y, mz = abs(vMudP.z), fx = (vMudP.x - 0.75) / 0.75, hi = 1.0 - smoothstep(0.08, 0.75, my), fr = exp(-fx * fx) * smoothstep(0.25, 0.7, mz), rr = 1.0 - smoothstep(-2.5, -1.7, vMudP.x);',
+    '    float my = vMudP.y, mz = abs(vMudP.z), fx = (vMudP.x - 0.75) / 0.75, hi = 1.0 - smoothstep(0.1, 0.9, my), fr = exp(-fx * fx) * smoothstep(0.25, 0.7, mz), rr = 1.0 - smoothstep(-2.5, -1.7, vMudP.x);',
     '    float up = smoothstep(0.35, 0.95, abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y));',
-    '    float n = mudN(vMudP * 9.0) * 0.5 + mudN(vMudP * 31.0) * 0.3 + mudN(vMudP * 95.0) * 0.2, wh = clamp(0.16 + 0.62 * hi + 0.45 * fr * (1.0 - smoothstep(0.4, 0.95, my)) + 0.35 * rr + 0.2 * up * hi, 0.0, 1.0);',
+    '    float n = mudN(vMudP * 9.0) * 0.5 + mudN(vMudP * 31.0) * 0.3 + mudN(vMudP * 95.0) * 0.2, wh = clamp(0.16 + 0.74 * hi + 0.45 * fr * (1.0 - smoothstep(0.4, 0.95, my)) + 0.5 * rr + 0.2 * up * hi, 0.0, 1.0);',
     // a thin even film, and spatter in patches where most of it lands
-    '    float gv = vMud.x * wh, tf = vMud.y * wh; float kg = gv * (0.42 + 0.55 * smoothstep(0.62 - 0.45 * gv, 0.8, n)), kt = 0.85 * smoothstep(0.74 - 0.4 * tf, 0.84 - 0.3 * tf, n) * smoothstep(0.02, 0.2, tf);',
+    '    float gv = vMud.x * wh, tf = vMud.y * wh; float kg = gv * (0.6 + 0.38 * smoothstep(0.62 - 0.45 * gv, 0.8, n)), kt = 0.85 * smoothstep(0.74 - 0.4 * tf, 0.84 - 0.3 * tf, n) * smoothstep(0.02, 0.2, tf);',
     '    diffuseColor.rgb = mix(mix(diffuseColor.rgb, uMudC, kg), uMudT, kt); mudK = max(kg, kt); }'].join('\n');
   function bodyDust(sh) {
     Object.assign(sh.uniforms, MUD);

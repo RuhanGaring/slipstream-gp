@@ -782,7 +782,7 @@
       if (hard && !dirt && Math.random() < dt * 40) puff(w.wx, w.wy, c.vx * 0.15, c.vy * 0.15, 0.6, 3.6 + Math.random() * 2, 1.1 + Math.random() * 0.6, '246,247,249', 0.28);
       if (dirt && c.speed > 8 && Math.random() < dt * 30) {
         const g = w.surf === SURF.GRAVEL;
-        puff(w.wx, w.wy, c.vx * 0.25 + (Math.random() - 0.5) * 3, c.vy * 0.25 + (Math.random() - 0.5) * 3, 0.5, 3 + Math.random() * 2, 0.9, g ? '214,196,150' : '120,140,70', g ? 0.45 : 0.3);
+        puff(w.wx, w.wy, c.vx * 0.25 + (Math.random() - 0.5) * 3, c.vy * 0.25 + (Math.random() - 0.5) * 3, 0.5, 3 + Math.random() * 2, 0.9, g ? '205,198,185' : '132,130,104', g ? 0.42 : 0.2);
       }
     }
     // damage: a blown or cooking engine smokes, a corner with no wheel drags sparks along the road
