@@ -216,15 +216,15 @@
   const SCHEMA = [
     // Rubber as measured (2026-12-21): carbon-black rubber keeps 3 to 5 per cent of the light that enters it,
     // reflects 4 per cent head on (F0 0.04, all of it at a glancing angle, never more) and is rough (0.55
-    // moulded, some 0.7 once it runs: photographs of F1 slicks show a matte tread, softly lighter on top, fine rings
-    // round it, and the gloss on the sidewall, which is blacker and never touches the road). The sun's highlight and the sky's reflection are the same reflection,
+    // moulded, about 0.8 once scuffed: photographs of F1 slicks show a matte tread, softly lighter on top,
+    // and the gloss on the sidewall, which is blacker and never touches the road). The sun's highlight and the sky's reflection are the same reflection,
     // so both are x1: with the sun's at x1.5 and the sky's at x0.4 the tyre changed with the weather.
-    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.56],
+    ['Surface', 'rough', 'Roughness, new tread', 0.2, 1, 0.01, 0.55],
     ['Surface', 'roughDust', 'Sidewall dust: rougher by', 0, 0.4, 0.01, 0.12],
     ['Surface', 'spec', 'Specular strength, tread (F0 x)', 0, 2, 0.01, 1],
     // the sidewall, the glossy moulded rubber past the crease, set on its own (an older saved
     // roughSide, an offset from the tread's roughness, is read into sideRough by set())
-    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.36],
+    ['Sidewall', 'sideRough', 'Roughness', 0.04, 1, 0.005, 0.5],
     ['Sidewall', 'specSide', 'Specular strength (F0 x)', 0, 3, 0.01, 1],
     ['Sidewall', 'envSide', 'Reflection brightness (sky and surroundings)', 0, 3, 0.01, 1],
     ['Surface', 'envSpec', 'Sky reflection (tread)', 0, 3, 0.01, 1],
@@ -267,7 +267,7 @@
     // (reflectances of 0.035 for the tread and 0.045 for the scuffed, dusty sidewall, linear)
     ['Rubber colour', 'treadNew', 'Tread, new', 'c', 0, 0, '#353535'],
     ['Rubber colour', 'treadWorn', 'Tread, worn', 'c', 0, 0, '#353535'],
-    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#2e2e2e'],
+    ['Rubber colour', 'side', 'Sidewall', 'c', 0, 0, '#3c3c3c'],
     ['Rubber colour', 'dust', 'Sidewall dust (added)', 'c', 0, 0, '#171717'],
     ['Rubber colour', 'dustNew', 'Dust on a new tyre (share)', 0, 1, 0.01, 0],
     // Tread wear, from the physics (js/car.js w.wz: how hard the inner shoulder, the middle and the
@@ -283,7 +283,7 @@
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
     ['Wear: amount', 'kWearPatch', 'Patches (per turn)', 2, 200, 1, 2],
-    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.16],
+    ['Wear: surface', 'wearRough', 'Rougher by', 0, 0.6, 0.01, 0.24],
     ['Wear: surface', 'wearRoughVar', 'Blotches 1: roughness variation', 0, 0.4, 0.01, 0],
     ['Wear: surface', 'kWearRough', 'Blotches 1: size (per turn)', 10, 1500, 5, 1020],
     ['Wear: surface', 'wearRoughFrom', 'Blotches 1: show from wear level', 0, 1, 0.01, 0],
@@ -293,13 +293,12 @@
     ['Wear: surface', 'wearRoughFade', 'Blotches: fade-in width (wear level)', 0.01, 0.5, 0.01, 0.5],
     ['Wear: surface', 'wearSpec', 'Loses shine (highlight cut, share)', 0, 1, 0.01, 0],
     ['Wear: surface', 'wearEnv', 'Loses sky reflection (share)', 0, 1, 0.01, 0],
-    ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0.1],
+    ['Wear: surface', 'wearTint', 'Colour change (share toward worn colour)', 0, 1, 0.01, 0],
     ['Wear: surface', 'scrubCol', 'Worn rubber colour', 'c', 0, 0, '#696969'],
-    ['Wear: surface', 'streak', 'Fine rings scored round the tread (contrast)', 0, 1, 0.01, 0.13],
     ['Wear: surface', 'wearBump', 'Torn texture: relief', 0, 4, 0.01, 1],
     ['Wear: surface', 'kWearTex', 'Torn texture (per turn)', 100, 4000, 10, 900],
     ['Wear: surface', 'wearTexStretch', 'Torn texture: stretched round the tyre (0 even, 1 streaks)', 0, 1, 0.01, 0.4],
-    ['Wear: surface', 'wearTexRough', 'Torn texture too fine to see: rougher by', 0, 0.4, 0.01, 0.04],
+    ['Wear: surface', 'wearTexRough', 'Torn texture too fine to see: rougher by', 0, 0.4, 0.01, 0.1],
     ['Wear: graining', 'grainDepth', 'Ridges: colour contrast', 0, 1.5, 0.01, 0.4],
     ['Wear: graining', 'grainBump', 'Ridges: relief', 0, 4, 0.01, 1.5],
     ['Wear: graining', 'grainRough', 'Rougher by', 0, 0.5, 0.01, 0.15],
@@ -432,8 +431,6 @@
       '  return mix(mix(mix(tyH(i), tyH(i + vec3(1, 0, 0)), f.x), mix(tyH(i + vec3(0, 1, 0)), tyH(i + vec3(1, 1, 0)), f.x), f.y),',
       '             mix(mix(tyH(i + vec3(0, 0, 1)), tyH(i + vec3(1, 0, 1)), f.x), mix(tyH(i + vec3(0, 1, 1)), tyH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }',
       // noise k times round the tyre (a circle in noise space, so it closes with no seam), w along a third axis
-      // (noise along one line: the streaks across the tread)
-      'float tyL(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(tyH(vec3(i, 4.4, 1.7)), tyH(vec3(i + 1.0, 4.4, 1.7)), f); }',
       'float tyC(vec2 cs, float k, float w) { return tyN(vec3(cs * (k * 0.159155), w)); }',
       // The worn tread's roughness blotches: an integer hash (exact at any coordinate: the sine hash above
       // loses its precision once the coordinates run into the tens, and at a fine blotch size repeated in
@@ -459,7 +456,7 @@
         '  vec2 tyUv = vec2(0.5 + tySg * vTyP.x * TYK, 0.5 + vTyP.y * TYK), tyDx = dFdx(vTyP.xy) * TYK, tyDy = dFdy(vTyP.xy) * TYK;',
         '  vec4 tyA = textureGrad(map, tyUv, vec2(tySg * tyDx.x, tyDx.y), vec2(tySg * tyDy.x, tyDy.y)) * smoothstep(uT_artLo, max(uT_artHi, uT_artLo + 0.001), abs(tyNl.z));',
         // A turning tyre smears round itself: what repeats k times round it is gone once the shutter sees it pass by
-        // (tyB), leaving its mean, and the streaks that run right round. So at speed most of the noise below is not
+        // (tyB), leaving its mean. So at speed most of the noise below is not
         // even worked out. (Frozen specks and pinholes on a wheel at 300 km/h read as a printed texture)
         '  vec4 tySel = vec4(equal(vec4(floor(vTyWi + 0.5)), vec4(0.0, 1.0, 2.0, 3.0)));',
         '  float tySp = dot(uTySw, tySel); bool tySlow = tySp < 0.5;',
@@ -469,10 +466,6 @@
         '    tyBand = mix(0.5, tyC(tyCs, uT_kBand, vTyP.z * 55.0) * 0.6 + tyC(tyCs, uT_kBand * 3.0, vTyP.z * 140.0 + 7.0) * 0.4, tyB(uT_kBand));',
         '    if (uT_grain > 0.0) tyGrain = mix(0.5, tyC(tyCs, uT_kGrain, vTyP.z * 22.0), tyB(uT_kGrain));',
         '    if (uT_pick > 0.0 || uT_wRoughPick > 0.0) tyPick = tyB(uT_kPick) * smoothstep(uT_pickFrom, min(uT_pickFrom + 0.18, 1.0), tyC(tyCs, uT_kPick, vTyP.z * 180.0 + 3.0)); }',
-        // the streaks: the road and its grit score the running tread in fine rings, 2 cm down to 2 mm wide (photographs of
-        // F1 slicks at speed show nothing else on the tread), each size gone where it is finer than a pixel
-        '  float tyLf = max(fwidth(vTyP.z), 1e-6), tyLz = vTyP.z + dot(tySel, vec4(0.0, 3.1, 7.3, 11.9));',
-        '  float tyStr = (tyL(tyLz * 47.0) - 0.5) * 0.45 * (1.0 - smoothstep(0.4, 1.0, tyLf * 47.0)) + (tyL(tyLz * 171.0) - 0.5) * 0.7 * (1.0 - smoothstep(0.4, 1.0, tyLf * 171.0)) + (tyL(tyLz * 560.0) - 0.5) * 0.75 * (1.0 - smoothstep(0.4, 1.0, tyLf * 560.0));',
         '  float tyW = clamp(dot(uTyWear, tySel), 0.0, 1.0);',
         // across the tread: -1 the inner edge, +1 the outer; the wear there, a smooth curve through the
         // three zones (no edges between them), eased toward the even mean, broken into soft patches
@@ -530,7 +523,7 @@
         // the rubber: new, one even charcoal; worn, the scuffed bands, grain and picked-up rubber
         '  vec3 tySw = uT_side + uT_dust * smoothstep(0.55, 0.95, tyDust) * mix(uT_dustNew, 1.0, tyW);',
         '  vec3 tyTr = mix(uT_treadNew, uT_treadWorn * (1.0 - uT_band + 2.0 * uT_band * tyBand) * (1.0 - uT_grain + 2.0 * uT_grain * tyGrain) * (1.0 - uT_pick * tyPick), tyW);',
-        '  tyTr = mix(tyTr, uT_scrubCol, tyScrA * uT_wearTint) * (1.0 + 2.0 * uT_streak * (0.3 + 0.7 * tyScrA) * tyStr);',
+        '  tyTr = mix(tyTr, uT_scrubCol, tyScrA * uT_wearTint);',
         '  tyTr *= 1.0 + uT_grainDepth * tyGrA * (tyRid - 0.45) * tyFg;',
         '  tyTr *= 1.0 - uT_blisterDark * tyBlA * tyPit * tyFb;',
         '  tyTr *= 1.0 + uT_seamTone * tySeamC;',
@@ -544,7 +537,7 @@
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         // (a new tread's roughness; the sidewall a little rougher, a worn tread patchy)
-        '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) - 0.3 * uT_streak * tyStr + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
+        '  roughnessFactor = mix(uT_sideRough + uT_roughDust * tyDust, mix(uT_rough, uT_rough + uT_wRoughOfs + uT_wRoughBand * tyBand + uT_wRoughPick * tyPick, tyW) + tyScrA * (uT_wearRough + tyRv + uT_wearTexRough * (1.0 - tyFt)) + uT_grainRough * tyGrA + uT_blisterRough * tyBlA * mix(1.0, tyPit, tyFb), tyTread);',
         '  roughnessFactor = clamp(mix(roughnessFactor + uT_seamRough * tySeamC + uT_ringRough * tyRing, uT_paintRough, clamp(tyA.r + tyA.g, 0.0, 1.0)) - uT_embossRough * tyA.b, 0.04, 1.0);',
         '  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uT_wetRough), tyWet);',
       ].join('\n'))
