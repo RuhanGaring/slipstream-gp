@@ -1056,7 +1056,7 @@
       const S1 = HS();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'tw', '<b></b><i></i><u></u><span></span><em></em>'); e.tw.appendChild(r); return { el: r, c: r.children, key: '' }; });
-      S1.on(box, 'full', false); S1.on(box, 'busy', false);   // (the writer remembers what it set last: told, before the class is written over)
+      S1.on(box, 'full', false); S1.on(box, 'busy', false); S1.on(box, 'told', false);   // (the writer remembers what it set last: told, before the class is written over)
       box.className = (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : '') + (m.touch ? ' touch' : '');
       S1.text(e.of, '/' + m.cars); S1.text(e.unit, m.units.toLowerCase());
       e.msgs.textContent = ''; S1.on(e.big, 'show', false);
@@ -1113,7 +1113,7 @@
   const REVW = 520;
   // a phone has one place for the small map, a message and the lamps: the map waits. (A class: :has() here would be looked at again at every figure written)
   let hintEl = null;
-  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); HS().on(box, 'busy', !!(e.msgs.firstChild || e.flag.classList.contains('on') || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on'))); }
+  function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); const told = !!(e.msgs.firstChild || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on')); HS().on(box, 'told', told); HS().on(box, 'busy', told || e.flag.classList.contains('on')); }   // (a flag can stay for laps: it hides the map, never the pit and damage chips)
   function size() {
     if (!e) return;
     R = rem() / 10; lastRev = '';
