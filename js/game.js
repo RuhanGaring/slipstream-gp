@@ -1061,7 +1061,7 @@
     load.cx = ax; load.cy = ay;
     load.ang = eh + Math.PI / 2 - 0.35 * hero.side;
     load.grade = GRADES[trackId] || GRADES.kestrel;
-    load.ready = false; load.cleared = false; // (drawn once its shaders are built: drawLoadScene)
+    load.ready = false; load.cleared = false; load.hold = false; // (drawn once its shaders are built: drawLoadScene)
     load.on = true;
     FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0;
   }
@@ -1712,7 +1712,8 @@
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
-          .then(() => { lap('settle'); shown(1); loadAt(1); U.later(goRace, 300); });
+          .then(() => { lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
+          .then(() => { lap('first pictures'); shown(1); loadAt(1); U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,
       // so nobody ever races the unlearned AI
@@ -1786,6 +1787,40 @@
     }
     Game.settleMs = Math.round(performance.now() - t0);
     settleTok = { n: settled };
+  }
+  // The race's first pictures, drawn behind the loading screen and finished by the graphics card before it goes. The first
+  // one still sends textures and buffers to the card and builds whatever the preparation above has missed; drawn after the
+  // loading screen was gone, the page stood on its black fade for as long as that took (8 seconds on Low in the rain at
+  // night). The race itself stands still meanwhile: it only runs once Game.state is 'race'. Drawn until two in a row are
+  // there and the last came quickly, eight at most.
+  const cardDone = async () => {
+    const gl = R3.renderer.getContext();
+    if (!gl.fenceSync) return;
+    const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now();
+    gl.flush();
+    while (s && performance.now() - t0 < 60000) {
+      await U.wait(8);
+      const r = gl.clientWaitSync(s, 0, 0);
+      if (r !== gl.TIMEOUT_EXPIRED) break; // (done, or the context is lost)
+    }
+    gl.deleteSync(s);
+  };
+  async function firstFrames(race) {
+    if (!R3ok || !R3.renderer) return;
+    load.hold = true; // (the loading scene is drawn no more: tick)
+    const log = Game.firstMs = [];
+    for (let k = 0, n = 0; k < 8 && n < 8; n++) {
+      const t0 = performance.now();
+      render(race, 1 / 60, 'chase');
+      const t1 = performance.now();
+      if (R3.building && R3.building()) { // (the picture asked for other shaders: they are built first, then it is drawn again)
+        while (R3.building() && performance.now() - t1 < 150000) await U.wait(30);
+        log.push([Math.round(performance.now() - t0), 'built']); k = 0; continue;
+      }
+      await cardDone();
+      log.push([Math.round(t1 - t0), Math.round(performance.now() - t1)]);
+      if (++k >= 2 && performance.now() - t0 < 120) break;
+    }
   }
   // how far the loading is, for the picture behind it
   const loadAt = p => { if (F1.MenuBg) F1.MenuBg.progress(p); };
@@ -2332,7 +2367,7 @@
       tp = part('audio', tp);
     }
     if (showroom) { clearOverlay(); F1.R3Show.render(dt, F1.Data.TEAMS[Game.show.team], Game.show.driver); }
-    else if (Game.state === 'loading' && load.on) { stepLoadScene(dt); drawLoadScene(dt); }
+    else if (Game.state === 'loading' && load.on) { if (!load.hold) { stepLoadScene(dt); drawLoadScene(dt); } }
     else if (race && Game.state !== 'menu') {
       // draw the cars where they are between the last two fixed physics steps, not where the
       // last step left them: the number of steps per frame varies, and so would the motion
