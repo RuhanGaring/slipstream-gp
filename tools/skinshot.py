@@ -93,8 +93,11 @@ async def main(a):
                     f = out / f'{size}_{n.replace(":", "-")}.png'
                     await pg.screenshot(path=str(f), animations='disabled')
                     if a.check:
-                        r = await pg.evaluate('__T.look()')
-                        found.append(dict(size=size, name=n, **r))
+                        r = await pg.evaluate('h => __T.look(h)', hud)
+                        if size in ('desktop', 'portrait'):
+                            await pg.evaluate('__T.bare(true)'); png = await pg.screenshot(animations='disabled'); await pg.evaluate('__T.bare(false)')
+                            r['bad'] += await asyncio.to_thread(contrast, r['texts'], png, SIZES[size][2])
+                        found.append((size, n, r['bad']))
                 await pg.context.close()
         gate = asyncio.Semaphore(a.jobs)
         p0 = await page('laptop', 0)
@@ -117,8 +120,59 @@ async def main(a):
                 if part: jobs.append(work(size, part, k)); k += 1
         await asyncio.gather(*jobs)
         for b in br: await b.close()
-    for e in sorted(set(errors)): print('ERROR', e)
+    errors = sorted({e for e in errors if 'Error creating WebGL context' not in e})
+    if a.check: report(found, errors, out)
+    for e in errors: print('ERROR', e)
     print(f'{len(names) * len(a.sizes.split(","))} pictures in {time.time() - t0:.0f} s, in {out}')
+
+
+def contrast(texts, png, dpr):
+    '''The texts whose colour is too close to what is behind them: the picture without its letters says what is.'''
+    import numpy as np
+    from PIL import Image
+    im = np.asarray(Image.open(io.BytesIO(png)).convert('RGB'), np.float64) / 255; bad = {}
+    lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+    lum = lambda c: lin(c) @ np.array([.2126, .7152, .0722])
+    for t in texts:
+        m = [float(v) for v in re.findall(r'[\d.]+', t['c'])]
+        if len(m) < 3: continue
+        al = (m[3] if len(m) > 3 else 1) * t['o']
+        x0, x1, y0, y1 = (round(v * dpr) for v in (t['x'], t['x'] + t['w'], t['y'] + t['h'] * .2, t['y'] + t['h'] * .8))
+        b = im[max(0, y0):max(0, y1), max(0, x0):max(0, x1)]
+        if b.size == 0 or al < .05: continue
+        b = b.reshape(-1, 3)[::max(1, b.shape[0] * b.shape[1] // 3000)]; f = b * (1 - al) + np.array(m[:3]) / 255 * al
+        p, q = lum(b), lum(f); k = (np.maximum(p, q) + .05) / (np.minimum(p, q) + .05)
+        v = float(np.percentile(k, 15)); big = t['fs'] >= 24 or (t['b'] and t['fs'] >= 18.7)   # (all but the worst seventh of its ground)
+        if v < (3 if big else 4.5) - .05: bad.setdefault(t['where'] + t['t'], dict(kind='faint (cannot be used now)' if t['dis'] else 'faint', where=t['where'], text=t['t'], more=f"{v:.1f} to 1{', large' if big else ''}"))
+    return list(bad.values())
+
+
+ORDER = ['cut off', 'covered', 'on other text', 'off the screen', 'item gone', 'item off the screen', 'focus out of sight', 'faint', 'small', 'sign', 'font missing', 'shortened', 'faint (cannot be used now)']
+MEANS = {'faint': 'contrast under 4.5 to 1, or 3 to 1 for large type', 'small': 'under 12 px, 11 on a phone', 'sign': 'a letter used as an icon', 'shortened': 'ends in dots: does the reader miss anything?', 'on other text': 'two texts in one place'}
+def report(found, errors, out):
+    rows = {}
+    # (type size, colour and shortening come from a rule: one line for all the texts of a place)
+    many = ('small', 'faint', 'sign', 'shortened', 'faint (cannot be used now)'); words = {}
+    for size, n, bad in found:
+        for b in bad:
+            k = (b['kind'], b['where'], '' if b['kind'] in many else b['text'], b['more'] if b['kind'] in ('on other text', 'covered') else '')
+            rows.setdefault(k, []).append((n, size, b['more'])); words.setdefault(k, dict.fromkeys([b['text']])).setdefault(b['text'])
+    L = []
+    for kind in ORDER:
+        R = [(k, v) for k, v in rows.items() if k[0] == kind]
+        if not R: continue
+        L.append(f'\n{kind.upper()}: {len(R)}' + (f'   ({MEANS[kind]})' if kind in MEANS else ''))
+        for (_, where, text, m), v in R:
+            T = list(words[_, where, text, m]); text = '"' + '", "'.join(T[:3]) + '"' + (f' and {len(T) - 3} more' if len(T) > 3 else '')
+            scr = {}
+            for n, size, _ in v: scr.setdefault(n, []).append(size)
+            on = ', '.join(f'{n} ({" ".join(dict.fromkeys(z))})' for n, z in list(scr.items())[:4]) + (f' and {len(scr) - 4} more' if len(scr) > 4 else '')
+            L.append(f'  {on}: {text}  {m or v[0][2]}   [{where}]')
+    for e in errors: L.append('\nSCRIPT ERROR ' + e)
+    s = '\n'.join(L).strip() or 'nothing found'
+    (out / 'report.txt').write_text(s + '\n', encoding='utf-8')
+    (out / 'report.json').write_text(json.dumps([dict(size=z, screen=n, **b) for z, n, bad in found for b in bad], ensure_ascii=False, indent=0), encoding='utf-8')
+    print('; '.join(f'{k} {c}' for k in ORDER if (c := sum(q[0] == k for q in rows))) or 'nothing found', f'- see {out / "report.txt"}')
 
 
 def compare(A, B):

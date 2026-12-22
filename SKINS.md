@@ -36,8 +36,10 @@ Pictures without a GPU and without starting a race:
     python tools/skinshot.py --skin tag --dom                             the outline of every screen's elements (dom.txt)
 
 Sizes: `desktop` 1920x1080, `laptop` 1366x768, `landscape` 844x390 and `portrait` 390x844 at two pixels a point.
-Output: `E:/f1/env/look/skins/<id>/<size>_<screen>.png` (or `--out DIR`), with `report.txt` of clipped text, text on
-text, contrast under 4.5:1, letters used as icons, smallest type, script errors (`--no-check` skips it). Every call has its
+Output: `E:/f1/env/look/skins/<id>/<size>_<screen>.png` (or `--out DIR`), with `report.txt`: text cut off, covered, on other
+text or off the screen, contrast measured on the picture (desktop and portrait), type under 12 px (11 on a phone), letters used as
+icons, names that end in dots, items one cannot reach, fonts that did not load, script errors. It must be empty but for what you
+can defend; `data-deco` on an element says its text is only decoration. `--no-check` is quicker, for a look in between. Every call has its
 own port and browser, so several people can run it at once; keep `--jobs` at 2 or 3 then, and pick screens with `--only`.
 There is no 3D in the tester: no live car (`ctx.live3d` is false, so your photograph shows), and the settings rows of the
 3D graphics are missing. The outline of the undecorated screens is in `E:/f1/env/look/skins/bare/dom.txt`: keep it open.

@@ -3,9 +3,9 @@
 /* (the circuits' pictures are drawn once, in one colour: on the focused item, whose ground is the other way round, turned over) */
 :is(.tile, .htile, .ctile, .band, .gx-card, .gx-thumb).f canvas { filter: invert(1); }
 #hud-skin > div { position: absolute; }
-#hud-skin span, #hud-skin em { white-space: nowrap; }
+#hud-skin span:not([data-k=more]), #hud-skin em { white-space: nowrap; }
 .b-tl { left: 20px; top: 16px; width: 200px; background: var(--ground); font-size: .8125em; }
-.b-head { padding: 6px 10px; } .b-head span { display: block; } .b-row { display: grid; grid-template-columns: 22px 4px 40px 1fr 16px; gap: 6px; align-items: center; height: 21px; padding: 0 8px; } .b-row i { height: 14px; } .b-row span, .b-row em { text-align: right; } .b-row.me { background: var(--focus); color: var(--on-focus); } .b-map { display: block; margin: 6px auto; }
+.b-head { padding: 6px 10px; } .b-head span { display: block; } .b-row { display: grid; grid-template-columns: 22px 4px 40px 1fr 16px; gap: 6px; align-items: center; height: 21px; padding: 0 8px; } .b-row i { height: 14px; } .b-row span, .b-row em { text-align: right; } .b-row.me { background: var(--focus); color: var(--on-focus); } .b-row.me em { color: inherit; } #hud-skin .b-dash small { font-size: .8em; } .b-map { display: block; margin: 6px auto; }
 .b-tr { right: 20px; top: 16px; width: 230px; padding: 8px 12px; background: var(--ground); display: flex; flex-direction: column; font-size: .8125em; } .b-cur { font-size: 1.8em; } .b-delta { color: var(--good); } .b-delta.up { color: var(--bad); }
 .b-sec { display: flex; gap: 3px; margin: 4px 0; } .b-sec i { flex: 1; height: 5px; background: var(--line); } .b-sec .purple { background: var(--best); } .b-sec .green { background: var(--good); } .b-sec .yellow { background: var(--warn); } .b-sec .live { background: var(--ink); }
 .b-mid { left: 50%; top: 14%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; } .b-mid > :empty { display: none; } .b-flag, .b-msg { padding: 6px 14px; background: var(--ground); } .b-flag.yellow, .b-flag.sc { background: var(--warn); color: #16181c; } .b-flag.blue { background: var(--info); color: #16181c; } .b-msg small { display: block; } .b-big { font-size: 3.4em; font-weight: 700; padding: 0 16px; background: var(--ground); }
@@ -15,4 +15,4 @@
 .b-mouse { display: none; left: 50%; bottom: 210px; width: 240px; height: 8px; margin-left: -120px; background: var(--ground); } .b-mouse.on { display: block; } .b-mouse i { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--accent); }
 .b-spot { top: 28%; bottom: 28%; width: 12px; background: var(--warn); opacity: 0; } .b-spot.l { left: 0; } .b-spot.r { right: 0; }
 .b-hints { right: 20px; top: 210px; padding: 8px 12px; background: var(--ground); font-size: .8125em; opacity: 0; } .b-hints.on { opacity: 1; }
-#hud-skin.touch { font-size: 11px; } #hud-skin.touch .b-map { display: none; } #hud-skin.touch .b-tl { left: 8px; top: 8px; width: 150px; } #hud-skin.touch .b-tr { top: 60px; right: 8px; width: 160px; } #hud-skin.touch .b-dash { bottom: 6px; }
+#hud-skin.touch { font-size: 14px; } #hud-skin.touch .b-dash small { font-size: .85em; } #hud-skin.touch .b-map { display: none; } #hud-skin.touch .b-tl { left: 8px; top: 8px; width: 150px; } #hud-skin.touch .b-tr { top: 60px; right: 8px; width: 160px; } #hud-skin.touch .b-dash { bottom: 6px; }

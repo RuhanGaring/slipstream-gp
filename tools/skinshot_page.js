@@ -219,6 +219,102 @@
     T.huds[name](r);
     await frame(); await frame(); await wait(420);
   };
+  // ---------- what is wrong with what one sees ----------
+  // Every piece of text on show: is all of it there, does it lie on other text, how large is it, is it a letter
+  // standing in for an icon. The colours are compared outside, on the picture (tools/skinshot.py): `texts` is for that.
+  // (data-deco on an element: text that is only decoration, left out of all this)
+  const SIGNS = /[\u2190-\u21ff\u2300-\u23ff\u25a0-\u25ff\u2600-\u27bf\u2b00-\u2bff\ufe0f]|[\ud83c-\ud83e][\udc00-\udfff]/;
+  const scrolls = e => { const c = getComputedStyle(e); return (/auto|scroll/.test(c.overflowY) && e.scrollHeight > e.clientHeight + 1) || (/auto|scroll/.test(c.overflowX) && e.scrollWidth > e.clientWidth + 1); };
+  const name = e => { const L = []; for (let x = e; x && L.length < 3 && x.id !== 'screens' && x !== document.body; x = x.parentElement) L.unshift(x.id ? '#' + x.id : '.' + [...x.classList].join('.') || x.tagName.toLowerCase()); return L.map((n, k) => n === '.' ? 'i' : n).join(' '); };
+  T.look = isHud => {
+    const st = document.createElement('style'); st.textContent = '* { pointer-events: auto !important; }'; document.head.appendChild(st);
+    const roots = (isHud ? ['hud', 'hint', 'fb', 'touch', 'viewer'].map($) : [document.querySelector('.scr.on') || F1.UI.UI.cur.el]).filter(Boolean);
+    const min = document.body.classList.contains('compact') ? 11 : 12, bad = [], texts = [], W = innerWidth, H = innerHeight;
+    const say = (kind, el, text, more = '') => bad.push({ kind, where: name(el), text: String(text).trim().slice(0, 60), more });
+    const seen = new Map();
+    // is the element drawn at all, how strongly, and what may scroll it
+    const state = e => {
+      if (seen.has(e)) return seen.get(e);
+      const c = getComputedStyle(e), up = e.parentElement && !roots.includes(e) ? state(e.parentElement) : { o: 1, on: true, scr: [], deco: false };
+      const r = { c, o: up.o * +c.opacity, on: up.on && c.display !== 'none', scr: scrolls(e) ? [...up.scr, e] : up.scr, deco: up.deco || e.hasAttribute('data-deco') };
+      seen.set(e, r); return r;
+    };
+    const inScroll = (s, x, y) => s.scr.some(e => { const b = e.getBoundingClientRect(); return x < b.left + 1 || x > b.right - 1 || y < b.top + 1 || y > b.bottom - 1; });
+    // what lies over element e at a point: a surface one cannot see through
+    const solid = q => { const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(q).backgroundColor), a = m ? m[1].split(',') : []; return a.length === 3 || +a[3] > 0.8; };
+    const cover = (e, hit) => { for (const q of hit) { if (q === e || q.contains(e) || e.contains(q)) return null; if (solid(q) && state2(q) > 0.8) return q; } return null; };
+    const state2 = q => { let o = 1; for (let x = q; x; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; };
+    const dots = e => { for (let q = e, k = 0; q && k < 3; q = q.parentElement, k++) if (getComputedStyle(q).textOverflow === 'ellipsis' && q.scrollWidth > q.clientWidth + 1) return true; return false; };
+    for (const root of roots) {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) {
+        const n = w.currentNode, t = n.data.trim(), e = n.parentElement;
+        if (!t || /^(style|script|title|option)$/i.test(e.tagName) || e.closest('svg')) continue;
+        const s = state(e);
+        if (!s.on || s.o < 0.08 || s.c.visibility !== 'visible' || s.deco) continue;
+        const range = document.createRange(); range.selectNodeContents(n);
+        const rects = [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1);
+        if (!rects.length) continue;
+        const k = e.offsetWidth ? e.getBoundingClientRect().width / e.offsetWidth : 1, fs = parseFloat(s.c.fontSize) * (k > 0.05 && Math.abs(k - 1) > 0.03 ? k : 1), cut = dots(e);
+        if (cut) say('shortened', e, t);
+        if (SIGNS.test(t)) say('sign', e, t);
+        let any = false;
+        for (const r of rects) {
+          let shown = false;
+          // (three points on the line: each must belong to this text, unless it is scrolled out of its list)
+          const y = r.top + r.height / 2;
+          for (const x of [r.left + 2, r.left + r.width / 2, r.right - 2]) {
+            if (inScroll(s, x, y)) continue;
+            if (x < 0 || x > W || y < 0 || y > H) { if (!s.scr.length) { say('off the screen', e, t); break; } continue; }
+            const hit = document.elementsFromPoint(x, y);
+            if (!hit.some(q => q === e || e.contains(q))) { if (!cut) say('cut off', e, t); break; }
+            const over = cover(e, hit);
+            // (a list that runs under a bar that stays is how a phone screen works)
+            if (over) { if (!s.scr.length) say('covered', e, t, 'by ' + name(over)); shown = false; break; }
+            shown = true;
+          }
+          // (top and bottom of the letters against whatever cuts them)
+          for (let q = e; q && !roots.includes(q); q = q.parentElement) {
+            const c = getComputedStyle(q); if (!/hidden|clip/.test(c.overflowY + c.overflowX) || scrolls(q)) continue;
+            const b = q.getBoundingClientRect(), v = r.height * 0.2;
+            if (/hidden|clip/.test(c.overflowY) && (r.top + v < b.top - 1 || r.bottom - v > b.bottom + 1)) { if (!inScroll(s, r.left + 2, r.top + r.height / 2)) say('cut off', e, t, 'in height'); break; }
+          }
+          if (shown) any = true;
+          if (shown) texts.push({ e, t: t.slice(0, 60), c: s.c.webkitTextFillColor || s.c.color, o: s.o, fs, b: +s.c.fontWeight >= 700, x: r.left, y: r.top, w: r.width, h: r.height, dis: !!e.closest('.dis,.off,.dim,[disabled],.out') });
+        }
+        if (any && fs < min - 0.05) say('small', e, t, fs.toFixed(1) + ' px');
+      }
+      for (const e of root.querySelectorAll('*')) for (const p of ['::before', '::after']) { const c = getComputedStyle(e, p).content; if (c && c !== 'none' && c !== 'normal' && SIGNS.test(c) && state(e).on && state(e).o > 0.08) say('sign', e, c, p); }
+    }
+    // text on text: the letters' own height, not the whole line's
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      if (a.e === b.e) continue;
+      const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), y = Math.min(a.y + a.h * 0.78, b.y + b.h * 0.78) - Math.max(a.y + a.h * 0.24, b.y + b.h * 0.24);
+      if (x < 2 || y < 1.5) continue;
+      const px = Math.max(a.x, b.x) + x / 2, py = Math.max(a.y + a.h * 0.24, b.y + b.h * 0.24) + y / 2, hit = document.elementsFromPoint(px, py);
+      if ([a, b].every(q => hit.some(z => z === q.e || q.e.contains(z)))) say('on other text', a.e, a.t, 'and "' + b.t + '"');
+    }
+    // the items: each somewhere one can reach, and the one in focus in sight
+    if (!isHud) {
+      const cur = F1.UI.UI.cur, items = F1.UI.UI.items, tab = cur.tabs && cur.tabs.get();
+      items.forEach((it, k) => {
+        if (it.tab != null && tab != null && it.tab !== tab) return;
+        const b = it.el.getBoundingClientRect(), s = document.contains(it.el) ? state(it.el) : null;
+        const hidden = !s || !s.on || !b.width || !b.height;
+        // (a phone's bar carries the main action in place of its button)
+        if (hidden) { if (!(document.body.classList.contains('compact') && it.el.matches('.go,.gx-go,.wl-skip'))) say('item gone', it.el, it.el.textContent || k); return; }
+        const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+        if ((cx < 0 || cx > W || cy < 0 || cy > H) && !s.scr.length) say('item off the screen', it.el, it.el.textContent);
+        if (k === F1.UI.UI.focus && (cx < 0 || cx > W || cy < 0 || cy > H)) say('focus out of sight', it.el, it.el.textContent);
+      });
+    }
+    for (const f of document.fonts) if (f.status === 'error') bad.push({ kind: 'font missing', where: f.family + ' ' + f.weight, text: '', more: '' });
+    st.remove();
+    return { bad, texts: texts.map(({ e, ...q }) => Object.assign(q, { where: name(e) })) };
+  };
+  // the same picture without its letters, for the colours behind them
+  T.bare = on => { let s = $('no-letters'); if (on && !s) { s = document.createElement('style'); s.id = 'no-letters'; s.textContent = '* { -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke-color: transparent !important; transition: none !important; }'; document.head.appendChild(s); } else if (!on && s) s.remove(); };
   // the screen's elements as an outline: tag, classes, the attributes that matter, the first words; repeats are counted
   T.outline = () => {
     const out = [], ITEM = new Set(F1.UI.UI.items.map(i => i.el)), cur = F1.UI.UI.cur;
