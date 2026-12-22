@@ -2970,6 +2970,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       F1.R3S.U.uLawnGrade.value.set(lg[0], lg[1], lg[2], Math.max(0.4 * oc, L0.lawnDesat || 0.22));
       F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
+      // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): lush in the wet north and on the islands, half dry in the south
+      F1.R3S.U.uSward.value.x = ({ nordwald: 0.12, hakone: 0.14, ileverte: 0.12, kestrel: 0.18, lucerne: 0.16, montaurele: 0.22, varenna: 0.26, bahia: 0.30, lonestar: 0.50, sierra: 0.55, rimal: 0.60 })[Tracks.lookOf(tr)] || 0.2;
       F1.R3S.U.uLawnMacK.value = !G.__aliveOff && !tr.def.real ? 1 : 0; // (the turf's broad dry and lush stretches: the generated circuits, premade ones too)
     }
     F1.R3S.patchTree(built.root);
@@ -3402,7 +3404,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const pad = W2.town ? 900 : 220;
       // (a town is paved only round its streets and buildings; its gardens, the slopes between
       // and the hills above are scrub)
-      const gn = W2.town && T.has('grass') ? (MATS.ground_scrub || (MATS.ground_scrub = macro(pbr('grass', 36 / 3.2, { color: '#6e6c50' }), 110, 0.24, 0.1, false))) : null;
+      const gn = W2.town && T.has('grass') ? (MATS.ground_scrub || (MATS.ground_scrub = macro(Object.assign(pbr('grass', 36 / 3.2, { color: '#6e6c50' }), { aoMap: null, roughnessMap: null, metalnessMap: null, roughness: 0.8 }), 110, 0.24, 0.1, false))) : null;
       if (gn) gn.userData.wetK = [0.55, 0.25];
       const fineG = yield* grid(b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad, W2.town ? 8 : 7, true);
       yield 'ground';

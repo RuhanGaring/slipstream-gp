@@ -56,7 +56,9 @@ roof light bar and lettering.
   Bark009; Poly Haven (https://polyhaven.com) fir_tree_01 and pine_tree_01 leaf textures; texturecan
   pine bark. (The earlier tree set was generated with EZ-Tree by Daniel Greenheck,
   https://github.com/dgreenheck/ez-tree, MIT License, Copyright (c) 2024 Daniel Greenheck.)
-- ambientCG (https://ambientcg.com): Grass001, Rubber004, Facade001, Facade002, Facade006, CorrugatedSteel005 (venue buildings, via tools/assets_venue.py).
+- Grass (assets/ktx/grass*.ktx2): modelled blade by blade and rendered for the game with Blender by tools/grass_sward.py
+  and tools/grass_pack.py; no photographs or scans.
+- ambientCG (https://ambientcg.com): Rubber004, Facade001, Facade002, Facade006, CorrugatedSteel005 (venue buildings, via tools/assets_venue.py).
 - Background terrain: Terrain Tiles on AWS Open Data (https://registry.opendata.aws/terrain-tiles/, Mapzen terrarium format), via tools/terrain_prep.py. Contains SRTM (NASA), GMTED2010 (USGS), NED / 3DEP (USGS), ETOPO1 (NOAA) and other open elevation data; full attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md. Places: Hakone caldera, Serrania de Ronda, Monaco and the Maritime Alps, the Eifel, Interlagos, Montreal, Silverstone, Imola, the Liwa dunes, Austin.
 - Spa-Francorchamps land (`js/real/spa_dem.js`): Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. Registered to the circuit with its raceway geometry and forest outlines from OpenStreetMap, (c) OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright). The surface model's forest canopy taken out, filtered and resampled (25 m around the circuit, 200 m beyond) by E:/f1/kit/spaterrain/tools (register.py, build_dem.py).
 - Real circuit elevation (calibration of the circuit generator, Track Lab reference profiles): circuit centrelines from bacinger/f1-circuits (MIT, Copyright (c) 2019-2025 Tomislav Bacinger, https://github.com/bacinger/f1-circuits), heights from the same Terrain Tiles on AWS Open Data at zoom 14, via tools/f1elev_prep.py.
