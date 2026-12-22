@@ -64,10 +64,13 @@
     '    float lit = 1.0 - dh * dot(vN, uMkSun.xz) / max(uMkSun.y, 0.25), g = mix(1.0, clamp(lit, 0.25, 1.7), uMkSun.w) * (1.0 + dep * 0.3 * a);',
     '    f = mix(vec3(1.0), vec3(g) * (1.0 + (n2 - 0.5) * 0.45 * nr) * mix(vec3(1.0), vec3(0.93, 0.9, 0.87), -dep), (1.0 - smoothstep(0.8, 1.0, au)) * smoothstep(0.0, 0.25, a));',
     '  } else {',
-    // dust or turf coming off a tyre back on the road: pale and dry, or a dull green brown, thin and broken
+    // dust or turf coming off a tyre back on the road: pale and dry, or a dark smear of soil and torn grass. It comes
+    // off in patches, some metres long and some a hand's width, more of it from the shoulders and the grooves between
+    // than the middle of the tread; the last of it only here and there
     '    float tf = (kd - 3.0) / 0.9, n1 = mix(0.5, mn(vec2(u * 6.0 + 13.0, s * 0.8)), f1), n2 = mix(0.5, mn(vW.xz * 24.0), 1.0 - smoothstep(0.015, 0.06, pz));',
-    '    float k = a * edge * smoothstep(0.2, 0.8, n1 * 0.55 + n2 * 0.45 + (a - 0.5) * 0.7);',
-    '    f = mix(vec3(1.0), mix(vec3(1.72, 1.63, 1.52), vec3(0.74, 0.72, 0.58), tf) * mix(1.0, 0.75, uMkWet), k * 0.8);',
+    '    float n0 = mn(vec2(s * 0.8, u * 0.7 + 31.0)) * 0.55 + mn(vec2(s * 2.7 + 7.0, u * 1.6)) * 0.45, sh = 0.45 + 0.55 * smoothstep(0.15, 0.75, au);',
+    '    float k = edge * sh * smoothstep(1.0 - a, 1.45 - a, n0 * 0.62 + n1 * 0.23 + n2 * 0.23) * (0.35 + 0.65 * a);',
+    '    f = mix(vec3(1.0), mix(vec3(1.95, 1.87, 1.76), mix(vec3(0.66, 0.63, 0.5), vec3(0.42, 0.37, 0.3), smoothstep(0.62, 0.7, n2 * 0.6 + n1 * 0.4)), tf) * mix(1.0, 0.75, uMkWet), k * 0.85);',
     '  }',
     '  float d = distance(vW, cameraPosition); f = mix(f, vec3(1.0), smoothstep(260.0, 620.0, d));',
     // (drawn with no post stack the picture is already in display values: the same ratio, in those. Halved:
@@ -195,7 +198,7 @@
       else {
         a = sm(0.12, 0.85, slip) * (1 - 0.6 * wet);
         const d = w.dirt || 0;
-        if (d > 0.06 && d * 0.75 > a) { kind = DIRT + 0.9 * (w.dirtT || 0); a = Math.min(0.85, d * 0.85) * (1 - 0.5 * wet); }
+        if (d > 0.06 && 0.8 * Math.pow(d, 1.5) > a) { kind = DIRT + 0.9 * (w.dirtT || 0); a = 0.95 * Math.pow(d, 1.5) * (1 - 0.5 * wet); }
       }
     }
     // (the strength follows over about a tenth of a second: a mark swells and thins, it has no steps in it)
@@ -357,7 +360,7 @@
     for (let k = 0; k < n; k++) MUD.uMudP.value[k].set(DN[k].c.x, DN[k].c.y, DN[k].g, DN[k].t);
   }
   // the circuit: its ground, and the tone of its gravel (linear, js/render3d.js)
-  function look(tr, tone) { TR = tr; if (tone) { SU.uStTone.value.copy(tone); MUD.uMudC.value.copy(tone).multiplyScalar(0.8); } }
+  function look(tr, tone) { TR = tr; if (tone) { SU.uStTone.value.copy(tone); MUD.uMudC.value.copy(tone).multiplyScalar(0.95); } }
   function clear() {
     for (const s of CARS.values()) if (s.st) { if (s.st.mesh.parent) s.st.mesh.parent.remove(s.st.mesh); s.st.geo.dispose(); }
     CARS.clear(); MK.head = MK.n = 0; MK.d0 = -1; MK.whole = false; ST.head = ST.n = 0; ST.d0 = -1; ST.whole = false; ST.t = 0; MUD.uMudN.value = 0;
