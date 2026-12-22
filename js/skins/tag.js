@@ -582,7 +582,7 @@
   function report(scr, ctx, o = {}) {
     const el = scr.el, wrap = $(el, '.menu-wrap'), side = h('div', 'tg-aside'), tbl = $(el, '.res-scroll'); el.classList.add('tg-report');
     tbl.after(side); wrap.classList.add('tg-grid');
-    $$(tbl, 'th').forEach(t => { t.textContent = lower(t.textContent); });
+    $$(tbl, 'th').forEach((t, k) => { t.textContent = lower(t.textContent); if (/^(Team|Poles|Podiums|Stops|Grid)$/.test(t.textContent) || (t.textContent === 'Best lap' && scr.el.id === 'scr-results')) $$(tbl, `tr > :nth-child(${k + 1})`).forEach(c => { if (!c.colSpan || c.colSpan < 2) c.classList.add('xt'); }); });
     // one way to write a name in every table
     $$(tbl, 'tr:not(.cutline) td:nth-child(2)').forEach(d => { const sw = $(d, '.sw'), T = plain(d.textContent); d.replaceChildren(...(sw ? [sw, T] : [T])); });
     tbl.style.setProperty('--rows', $$(tbl, 'tr').length);
@@ -615,7 +615,7 @@
     side.prepend(b); $$(el, '.menu-wrap > .debrief').forEach(x => side.append(x));
   };
   S.ttend = (scr, ctx) => { beside(scr, 0.55, (w, hh, u) => [w * 0.56, hh * 0.1, w * 0.5, hh * 0.6]); scr.el.classList.add('tg-tt'); };
-  S.profile = (scr, ctx) => { scr.el.classList.add('tg-prof'); const pt = $(scr.el, '.pf-tbl'); if (pt) pt.style.setProperty('--rows', $$(pt, 'tr').length); $$(scr.el, 'th').forEach(t => { t.textContent = lower(t.textContent); }); $$(scr.el, '.pf-tro > div').forEach(d => d.prepend(h('i', '', Skin.icon(d.classList.contains('got') ? 'check' : 'minus')))); };
+  S.profile = (scr, ctx) => { scr.el.classList.add('tg-prof'); const pt = $(scr.el, '.pf-tbl'); if (pt) pt.style.setProperty('--rows', $$(pt, 'tr').length); $$(scr.el, 'th').forEach((t, k) => { t.textContent = lower(t.textContent); if (t.textContent === 'Races') $$(pt, `tr > :nth-child(${k + 1})`).forEach(c => c.classList.add('xt')); }); $$(scr.el, '.pf-tro > div').forEach(d => d.prepend(h('i', '', Skin.icon(d.classList.contains('got') ? 'check' : 'minus')))); };
 
   // ================= the HUD =================
   let e = null, rows = [], px = 1;
@@ -645,8 +645,8 @@
     // the canvases in the size the HUD has now (the HUD size setting, the window)
     size() {
       px = parseFloat(getComputedStyle(e.box).fontSize) / 16; e.px = px;
-      e.lg = F1.HUD.canvas(e.lamps, Math.round(316 * px), Math.round(12 * px)); e.cg = F1.HUD.canvas(e.car, Math.round(56 * px), Math.round(88 * px));
-      F1.HUD.canvas(e.map, Math.round((e.box.classList.contains('touch') ? 104 : 216) * px), Math.round((e.box.classList.contains('touch') ? 104 : 216) * px)); e.lit = e.heat = null;
+      const touch = e.box.classList.contains('touch'); e.lw = Math.round((touch ? 195 : 316) * px); e.lg = F1.HUD.canvas(e.lamps, e.lw, Math.round(12 * px)); e.cg = F1.HUD.canvas(e.car, Math.round(56 * px), Math.round(88 * px));
+      F1.HUD.canvas(e.map, Math.round((touch ? 120 : 216) * px), Math.round((touch ? 120 : 216) * px)); e.lit = e.heat = null;
     },
     setup(m) {
       const S = F1.HUD.set, t = e.t;
@@ -699,7 +699,7 @@
     // the shift lights: fifteen squares over gear, speed and revs
     lamps(m) {
       const key = m.blink ? -1 : m.lit; if (key === e.lit) return; e.lit = key;
-      const g = e.lg, w = Math.round(316 * px), hh = Math.round(12 * px), s = w / 15, d = Math.max(1, Math.round(2 * px)); g.clearRect(0, 0, w, hh);
+      const g = e.lg, w = e.lw, hh = Math.round(12 * px), s = w / 15, d = Math.max(1, Math.round(2 * px)); g.clearRect(0, 0, w, hh);
       for (let k = 0; k < 15; k++) { g.fillStyle = m.blink ? '#fff' : k >= m.lit ? '#3a3a3f' : k < 5 ? '#37d06f' : k < 10 ? '#ff4a3f' : '#5b9bff'; g.fillRect(Math.round(k * s), 0, Math.round(s) - d, hh); }
     },
     // the car from above: each tyre by its temperature, empty as far as it is worn; what is broken is red
@@ -724,7 +724,7 @@
       setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 200); }, o.dur * 1000);
     },
     big(text) { const b = e.bigBox, S = F1.HUD.set; e.t.big.textContent = text; b._on = {}; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), 1300); },
-    map(m, draw) { const s = parseFloat(e.map.style.width); draw(e.map, s, Skin.draw('minimap', { lineW: Math.max(2.5, 4.5 * px), edgeW: Math.max(5, 9 * px), meR: Math.max(4, 7 * px), carR: Math.max(2.5, 4 * px) })); },
+    map(m, draw) { const s = parseFloat(e.map.style.width); draw(e.map, s, Skin.draw('minimap', { lineW: Math.max(2.5, 4.5 * px), edgeW: Math.max(5, 9 * px), meR: Math.max(3.5, 7 * px), carR: Math.max(2, 4 * px) })); },
     pit(o) {
       e.pit.classList.toggle('on', !!o); if (!o) return;
       const S = F1.HUD.set; S.html(e.t.advice, o.advice); S.text(e.t.pithint, o.hint);
