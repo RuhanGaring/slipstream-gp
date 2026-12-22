@@ -451,7 +451,7 @@
     return s;
   };
   const lower = t => t.toLowerCase().replace(/^./, c => c.toUpperCase());
-  function rowsOf(el) { $$(el, '.li').forEach(x => { const n = $(x, '.nm'); if (n) n.dataset.label = ''; }); }
+  function rowsOf(el) { $$(el, '.li').forEach(x => { const n = $(x, '.nm'); if (n) { n.dataset.label = ''; n.classList.toggle('asis', /AI/.test(n.textContent)); } }); }
   S.gen = (scr, ctx) => {
     const el = scr.el, stage = $(el, '.gx-stage'), box = $(el, '.gx-map'), name = $(stage, 'h2');
     const map = chart({ box: (w, hh, u) => [w * 0.09, hh * 0.1, w * 0.82, hh * 0.8], k: 0.9 });
@@ -676,7 +676,10 @@
     return `<svg class="tg-wheel" viewBox="0 0 800 490" aria-hidden="true">${g}</svg>`;
   })();
   S.wheel = S.wheelmap = (scr, ctx) => { if (ctx.id === 'wheel' && !$(scr.el, '.tg-wheel')) scr.el.insertAdjacentHTML('afterbegin', WHEEL); scr.el.classList.add('tg-rows', 'wide'); beside(scr, 0.72); };
-  S.wheelcal = (scr, ctx) => { scr.el.classList.add('tg-rows'); beside(scr, 0.6); };
+  // (calibrating: the wheel stands as the step asks for it, or the pedal in question is white. css reads the step)
+  const PEDALS = `<svg class="tg-pedals" viewBox="0 0 640 420" aria-hidden="true">${[['cl', 40], ['br', 240], ['th', 440]].map(([c, x]) => `<path class="arm" d="M${x + 60} 0 h40 v90 h-40 Z"/><path class="pad ${c}" d="M${x + 14} 80 h132 l14 ${c === 'th' ? 300 : 190} h-160 Z"/>${[0, 1, 2].map(k => `<path class="rib" d="M${x + 34} ${120 + k * 40} h92 v10 h-92 Z"/>`).join('')}`).join('')}</svg>`;
+  S.wheelcal = (scr, ctx) => {
+    if (!$(scr.el, '.tg-wheel')) scr.el.insertAdjacentHTML('afterbegin', WHEEL + PEDALS); scr.el.classList.add('tg-rows'); beside(scr, 0.6); };
 
   // ---------- race setup, car setup ----------
   S.setup = (scr, ctx) => {

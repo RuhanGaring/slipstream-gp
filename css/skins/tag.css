@@ -459,3 +459,9 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
 }
 @media (orientation: landscape) { .compact .gx-top { flex-direction: row; align-items: center; gap: 10px; } .compact .gx-stage h2 { font-size: 20px; } .compact .gx-stage .country { margin-top: 0; font-size: 13px; } .compact .gen-ai { flex: none; max-width: 150px; min-height: 32px; padding: 2px 10px; font-size: 13px; } .compact .gx-stage .tg-key { display: none; } }
 .seat .h-dash :is(.bat, .ped, .mid) { display: none; } .seat.arc .h-dash { left: auto; right: calc(24 * var(--e)); } .seat :is(.h-tells, .cells) { justify-content: flex-end; }
+.li .nm:not(.asis) { text-transform: lowercase; } .li .nm::first-letter { text-transform: uppercase; }
+body:not(.compact) #scr-wheelcal .tg-wheel { display: block; top: calc(395 * var(--u)); right: calc(150 * var(--u)); width: calc(760 * var(--u)); } .tg-pedals { display: none; position: absolute; z-index: 1; right: calc(200 * var(--u)); top: calc(400 * var(--u)); width: calc(660 * var(--u)); }
+@media (prefers-reduced-motion: no-preference) { #scr-wheelcal .tg-wheel { transition: transform .3s cubic-bezier(.2, 0, 0, 1); } }
+#scr-wheelcal:has(.wc-steps > :nth-child(2).on) .tg-wheel { transform: rotate(-90deg); } #scr-wheelcal:has(.wc-steps > :nth-child(3).on) .tg-wheel { transform: rotate(90deg); }
+body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5), :nth-child(6)).on) .tg-wheel { display: none; } body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5), :nth-child(6)).on) .tg-pedals { display: block; }
+.tg-pedals .arm { fill: #6a6a70; } .tg-pedals .pad { fill: #37373b; stroke: #131314; stroke-width: 10; } .tg-pedals .rib { fill: #131314; } #scr-wheelcal:has(.wc-steps > :nth-child(4).on) .th, #scr-wheelcal:has(.wc-steps > :nth-child(5).on) .br, #scr-wheelcal:has(.wc-steps > :nth-child(6).on) .cl { fill: #fff; }
