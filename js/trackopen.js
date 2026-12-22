@@ -348,8 +348,17 @@
     const mark = (A, x, y, m) => { const i0 = Math.max(0, Math.floor((x - m - x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((x + m - x0) / CELL)), j0 = Math.max(0, Math.floor((y - m - y0) / CELL)), j1 = Math.min(ny - 1, Math.floor((y + m - y0) / CELL)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = x0 + (i + 0.5) * CELL - x, dy = y0 + (j + 0.5) * CELL - y; if (dx * dx + dy * dy < m * m) A[j * nx + i] = 1; } };
     for (let u = -S0.back; u <= S0.start; u += 20) mark(base, S0.x + S0.c * u, S0.y + S0.s * u, 46);
     const at = (x, y) => { const i = Math.floor((x - x0) / CELL), j = Math.floor((y - y0) / CELL); return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i; };
+    // (the squares each laid piece shuts, worked out once, with how far along the lap; the rim of the ground is shut, so
+    // no step needs to look whether it leaves the grid)
+    for (let i = 0; i < nx; i++) base[i] = base[(ny - 1) * nx + i] = 1; for (let j = 0; j < ny; j++) base[j * nx] = base[j * nx + nx - 1] = 1;
+    const cells = ch => {
+      if (ch.cells) return ch.cells; const C = [], m = 42;
+      for (let p = 0; p < ch.X.length; p++) { const x = ch.X[p], y = ch.Y[p], i0 = Math.max(0, Math.floor((x - m - x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((x + m - x0) / CELL)), j0 = Math.max(0, Math.floor((y - m - y0) / CELL)), j1 = Math.min(ny - 1, Math.floor((y + m - y0) / CELL)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = x0 + (i + 0.5) * CELL - x, dy = y0 + (j + 0.5) * CELL - y; if (dx * dx + dy * dy < m * m) C.push(j * nx + i, ch.S[p]); } }
+      return (ch.cells = C);
+    };
+    const NB = [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1];
     return st => {
-      shut.set(base); for (let q = st; q; q = q.par) if (q.ch) for (let i = 0; i < q.ch.X.length; i++) if (st.L - q.ch.S[i] > 70) mark(shut, q.ch.X[i], q.ch.Y[i], 42);
+      shut.set(base); const lim = st.L - 70; for (let q = st; q; q = q.par) if (q.ch) { const C = cells(q.ch); for (let i = 0; i < C.length; i += 2) if (C[i + 1] < lim) shut[C[i]] = 1; }
       dist.fill(1e9); const goal = at(st.x, st.y); let a = 0, b = 0;
       for (const o of [0, 1, -1, nx, -nx]) { const t = at(tx, ty) + o; if (t >= 0 && t < shut.length && !shut[t]) { dist[t] = 0; qu[b++] = t; } }
       if (goal < 0) return Infinity;
@@ -357,7 +366,7 @@
       while (a < b) {
         const k = qu[a++], i = k % nx, j = (k / nx) | 0, v = dist[k];
         if (v > m + 1) break; if (i >= gi - 1 && i <= gi + 1 && j >= gj - 1 && j <= gj + 1 && v < m) m = v;
-        for (let e = 0; e < 8; e++) { const ii = i + (e < 3 ? e - 1 : e < 5 ? (e === 3 ? -1 : 1) : e - 6), jj = j + (e < 3 ? -1 : e < 5 ? 0 : 1); if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const t = jj * nx + ii; if (shut[t]) continue; const w = v + (ii !== i && jj !== j ? 1.41 : 1); if (w < dist[t] - 0.01 && b < qu.length) { dist[t] = w; qu[b++] = t; } }
+        for (let e = 0; e < 8; e++) { const t = k + NB[e]; if (shut[t]) continue; const w = v + (e > 3 ? 1.41 : 1); if (w < dist[t] - 0.01 && b < qu.length) { dist[t] = w; qu[b++] = t; } }
       }
       return m > 1e8 ? Infinity : m * CELL * 0.96;
     };
@@ -422,6 +431,9 @@
     // straights: the longest, and how many of 400 m and more, as asked
     const run = []; let acc = 0; for (const q of C) { acc += q.gap; if (q.tag === 'bend') acc += curveOf(q).L; else { run.push(acc); acc = 0; } }
     run[0] = S0.start + e.back; const long = run.filter(v => v > 400).length; c += 0.9 * Math.abs(long - spec.nLong); e.runs = run;
+    // no comb of hairpins, and no start straight shut in on both sides: the crowd and the road come up to it from outside
+    c += 0.8 * Math.max(0, real.filter(q => Math.abs(q.deg) > 138).length - 1 - 0.45 * km);
+    { const shut = new Uint8Array(12), w = S0.back + S0.start; for (let i = 0; i < O.X.length; i++) { const dx = O.X[i] - S0.x, dy = O.Y[i] - S0.y, u = dx * S0.c + dy * S0.s, v = (-dx * S0.s + dy * S0.c) * -S0.dir; if (v > 30 && v < 420 && u > -S0.back && u < S0.start) shut[Math.floor((u + S0.back) / w * 11.99)] = 1; } c += shut.reduce((a, b) => a + b, 0) / 12 * 3.5; }
     // the same gap or the same corner again and again is what gives a drawn lap away
     for (let i = 0; i < real.length; i++) for (let j = i + 1; j < real.length; j++) { const p = real[i], q = real[j], k = Math.abs(Math.abs(p.deg) - Math.abs(q.deg)) / 12 + Math.abs(Math.log(p.R / q.R)) / 0.18; if (k < 1) c += (1 - k) * 0.5; }
     return c;
@@ -578,7 +590,7 @@
   // the ground away from the road, as heights at places: the kit draws its land through them and the road
   function spotsOf(P, h, kind) {
     const S = [], x0 = Math.min(...h.X), x1 = Math.max(...h.X), y0 = Math.min(...h.Y), y1 = Math.max(...h.Y), pad = 420, cl = kind === 'mountain' ? 1 : 0.8;
-    let st = 170; while ((x1 - x0 + 2 * pad) * (y1 - y0 + 2 * pad) / (st * st * 0.87) > 95) st *= 1.08;
+    let st = 170; while ((x1 - x0 + 2 * pad) * (y1 - y0 + 2 * pad) / (st * st * 0.87) > 72) st *= 1.08;
     const near = (x, y) => { let d = 1e9, k = 0; for (let i = 0; i < h.X.length; i += 2) { const q = (h.X[i] - x) ** 2 + (h.Y[i] - y) ** 2; if (q < d) { d = q; k = i; } } return [Math.sqrt(d), h.Z[k]]; };
     // (no steeper away from the road than a bank could stand)
     const put = (x, y) => { const n = near(x, y); if (n[0] < 90) return; const m = (n[0] - 45) * (kind === 'mountain' ? 0.5 : 0.22) * cl; S.push([Math.round(x), Math.round(y), Math.round(U.clamp(h.at(x, y), n[1] - m, n[1] + m) * 10) / 10]); };
