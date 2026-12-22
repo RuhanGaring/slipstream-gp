@@ -372,6 +372,18 @@
    },
    "n": "assets/kit/stand_concrete_v1_thin_n.webp",
    "arm": "assets/kit/stand_concrete_v1_thin_arm.webp"
+  },
+  "bc_street": {
+   "layers": 1,
+   "size": 1024,
+   "c": "assets/kit/bc_street_c.webp",
+   "ktx": {
+    "c": "assets/kit/bc_street_c.ktx2",
+    "n": "assets/kit/bc_street_n.ktx2",
+    "arm": "assets/kit/bc_street_arm.ktx2"
+   },
+   "n": "assets/kit/bc_street_n.webp",
+   "arm": "assets/kit/bc_street_arm.webp"
   }
  },
  "assets": {
@@ -1839,6 +1851,104 @@
    ],
    "files": [
     "assets/kit/stand_bleacher_r6_bayseats_v1.glb"
+   ]
+  },
+  "bc_lamp_double": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_lamp_double_v0.glb"
+   ]
+  },
+  "bc_signal": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_signal_v0.glb"
+   ]
+  },
+  "bc_pylon": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_pylon_v0.glb",
+    "assets/kit/bc_pylon_v1.glb",
+    "assets/kit/bc_pylon_v2.glb"
+   ]
+  },
+  "bc_metro": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_metro_v0.glb"
+   ],
+   "len": 30
+  },
+  "bc_footbridge": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_footbridge_v0.glb"
+   ]
+  },
+  "bc_gantry": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_gantry_v0.glb",
+    "assets/kit/bc_gantry_v1.glb"
+   ]
+  },
+  "bc_busstop": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_busstop_v0.glb"
+   ]
+  },
+  "bc_flyover": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_flyover_v0.glb",
+    "assets/kit/bc_flyover_v1.glb"
+   ],
+   "len": 30
+  },
+  "bc_lamp_single": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_lamp_single_v0.glb"
+   ]
+  },
+  "bc_planter": {
+   "group": "bc_street",
+   "atlases": [
+    "bc_street"
+   ],
+   "files": [
+    "assets/kit/bc_planter_v0.glb",
+    "assets/kit/bc_planter_v1.glb",
+    "assets/kit/bc_planter_v2.glb"
    ]
   }
  },

@@ -103,6 +103,7 @@
   const LOOKREG = { kestrel: 'euroN', varenna: 'euro', sierra: 'euro', hakone: 'asia', nordwald: 'euroN', ileverte: 'nam', bahia: 'brazil', rimal: 'gulf', lonestar: 'nam' };
   const cityOf = tr => {
     const def = tr.def || {}, id = tr.id, look = def.look || id;
+    if (tr.gen2 && tr.gen2.big) return { reg: tr.gen2.big.kind === 'bay' ? 'asia' : 'gulf', mode: 'town' };
     if (tr.gen2 && tr.gen2.city) return { reg: 'riviera', mode: 'town' };
     if (def.style === 'street') return { reg: id === 'jeddah' || look === 'rimal' ? 'gulf' : id === 'baku' ? 'caspian' : 'riviera', mode: 'town' };
     if (id === 'ileverte') return { reg: 'nam', mode: 'ring' };

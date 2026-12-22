@@ -385,7 +385,7 @@
     // line is sometimes split by an access gap. Every segment of a stand carries its run number and
     // place (it.run, it.seq), and render3d.js builds each run as one continuous stand. (They were
     // straight 28 m boxes every 30 m, alike in length, each with its own end walls.)
-    const sel = W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
+    const sel = town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
     for (const st of sel) for (let s = st.s - st.len / 2; s < st.s + st.len / 2; s += 30) {
@@ -522,7 +522,8 @@
     // trees / palms / city blocks
     const area = (W.bounds.x1 - W.bounds.x0) * (W.bounds.y1 - W.bounds.y0);
     W.crownGuard = !!(town || th.city);
-    if (town) yield* townSceneryG(W, town, rnd);
+    if (town && town.big) yield* F1.CityFloor.dressG(W, town); // (the two big cities: js/r3-cityfloor.js)
+    else if (town) yield* townSceneryG(W, town, rnd);
     else if (th.city) {
       const cell = 34;
       for (let gx = W.bounds.x0; gx < W.bounds.x1; gx += cell) for (let gy = W.bounds.y0; gy < W.bounds.y1; gy += cell) {

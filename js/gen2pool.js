@@ -1,4 +1,5 @@
-// A pool of Web Workers for the circuit generator (js/trackgen2.js). Every candidate of a seed has
+// A pool of Web Workers for the circuit generator (js/trackgen3.js, which passes the older styles on
+// to js/trackgen2.js). Every candidate of a seed has
 // its own random stream, so the pool tries them in parallel, a round of one per worker at a time,
 // and the circuit is the lowest-numbered candidate that passes: the same one a single thread
 // finds. The workers are blob workers built from the sim modules already on the page (the
@@ -17,15 +18,15 @@
       const mods = (G.F1simMods || []).map(fn => '(' + fn.toString() + ')(self);').join('\n');
       const body = mods + `
         self.onmessage = e => {
-          const m = e.data, T = self.F1.TrackGen2;
+          const m = e.data, T = self.F1.TrackGen3 || self.F1.TrackGen2;
           if (m.kind === 'attempt') {
-            const a = T.attempt(m.seed, m.style, m.k);
+            const a = T.attempt(m.seed, m.style, m.k, m.set);
             postMessage({ id: m.id, ok: a.ok, why: a.why || [] });
           } else if (m.kind === 'make') {
             // a whole seed, for batch tests: a summary only (functions cannot cross threads)
             const out = { id: m.id, seed: m.seed, style: m.style };
             try {
-              const res = T.make(m.seed, m.style), rep = T.verify(res);
+              const res = T.make(m.seed, m.style, { set: m.set }), rep = T.has && T.has(m.style) ? res.report : self.F1.TrackGen2.verify(res);
               Object.assign(out, { ok: rep.ok, tries: res.tries, ms: res.ms, fails: rep.fails, reasons: res.reasons });
             } catch (err) { Object.assign(out, { ok: false, fails: [err.message], reasons: err.reasons || {} }); }
             postMessage(out);
@@ -49,31 +50,33 @@
   }
   const ask = (w, msg) => new Promise(res => { const id = ++seq; waiting.set(id, res); w.postMessage(Object.assign({ id }, msg)); });
 
-  // The circuit for a seed, built in parallel; resolves to the same result as TrackGen2.make.
+  // The circuit for a seed, built in parallel; resolves to the same result as TrackGen3.make (set: the
+  // options the player has set, js/trackgen3.js). The promise has stop(): nobody waits for it any more.
   // Candidates are handed out in order to whichever worker is free; once one passes, nothing
   // above it is started, and the answer is ready when every candidate below it has failed.
-  function make(seed, style, onProgress) {
-    const T = F1.TrackGen2, P = start();
-    style = T.styleOf(seed, style);
-    if (!P.length || broken) return Promise.resolve().then(() => T.make(seed, style));
+  function make(seed, style, onProgress, set) {
+    const T = F1.TrackGen3 || F1.TrackGen2, P = start();
+    style = F1.TrackGen2.styleOf(seed, style);
+    const MAX = (T.has && T.has(style) ? T : F1.TrackGen2).MAX_TRIES;
+    if (!P.length || broken) return Object.assign(Promise.resolve().then(() => T.make(seed, style, { set })), { stop() {} });
     const t0 = performance.now(), reasons = {}, failed = new Set();
     let next = 0, best = Infinity, settled = false;
-    return new Promise((resolve, reject) => {
+    return Object.assign(new Promise((resolve, reject) => {
       const finish = () => {
         if (settled) return;
         for (let k = 0; k < best; k++) if (!failed.has(k)) return; // a lower one may still pass
         settled = true;
         if (best === Infinity) { const e = new Error('no valid circuit for seed ' + seed + ' (' + style + ')'); e.reasons = reasons; reject(e); return; }
         // rebuild the winner here (its result holds functions that cannot cross threads)
-        const res = T.make(seed, style, { from: best, maxTries: best + 1, reasons });
+        const res = T.make(seed, style, { set, from: best, maxTries: best + 1, reasons });
         res.ms = Math.round(performance.now() - t0); res.threads = P.length;
         resolve(res);
       };
       const feed = w => {
-        if (settled || next >= T.MAX_TRIES || next > best) return finish();
+        if (settled || next >= MAX || next > best) return finish();
         const k = next++;
-        ask(w, { kind: 'attempt', seed, style, k }).then(o => {
-          if (o.broken) { if (!settled) { settled = true; try { resolve(T.make(seed, style)); } catch (e) { reject(e); } } return; }
+        ask(w, { kind: 'attempt', seed, style, k, set }).then(o => {
+          if (o.broken) { if (!settled) { settled = true; try { resolve(T.make(seed, style, { set })); } catch (e) { reject(e); } } return; }
           if (o.ok) best = Math.min(best, k);
           else { failed.add(k); if (k < best) for (const why of o.why) reasons[why] = (reasons[why] || 0) + 1; }
           if (onProgress) onProgress(failed.size + (best < Infinity ? 1 : 0));
@@ -81,7 +84,7 @@
         });
       };
       P.forEach(feed);
-    });
+    }), { stop() { settled = true; } });
   }
   // many seeds at once, one per worker at a time; onEach gets every summary as it arrives
   function batch(jobs, onEach) {

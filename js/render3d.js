@@ -1992,20 +1992,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (2026-12-18, owner: "they are placed on gravel, sand and so on": a circuit's towers stand behind its
       // barrier and catch fence, 6 to 10 m back, never in the run-off; where the barrier is over 90 m out,
       // past a vast run-off, none)
-      const side = n % 2 ? 1 : -1, bk = city ? 0 : tr.barr[side > 0 ? 1 : 0][i], sj = city ? 0 : (rnd() - 0.5) * 14;
+      const side = n % 2 ? 1 : -1, bk = tr.barr[side > 0 ? 1 : 0][i], sj = city ? 0 : (rnd() - 0.5) * 14;
       if (!city && bk > 90) continue;
       if (F1.R3Tunnel.inside(tr, i, 3)) continue; // (none in the tunnel, which has its own)
-      const off = side * (city ? tr.hwA[i] + 1.4 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
+      // (a town's stand just behind the wall, wherever that is, 1.1 m from its line: they were 1.4 m from the road's edge, which put
+      // them on the asphalt wherever the wall stands further out, at a corner's run-off and all along the pit wall. None on the pit
+      // lane's side, where the lane lies between the road and the wall: the far side's light that stretch. tools/masts.js)
+      if (city && tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side) continue;
+      const off = side * (city ? bk + 1.1 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
       const p = Tracks.pointAt(tr, i * tr.ds + sj, off), c = Tracks.pointAt(tr, i * tr.ds + sj, 0); // (aimed straight across the track, so the lamps face the cars coming and going)
       if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
       // (nor inside another part of the lap's barriers, as a hairpin's infield)
-      if (!city) { let inB = false; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) inB = true; }); if (inB) continue; }
+      { let inB = false; const room = city ? 0.7 : 3; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + room) inB = true; }); if (inB) continue; }
       // (not in a stand. A town's lamps stand at the kerb, right in front of its stands, so there it is the stand's own
       // outline that counts: a circle as wide as the stand is long left Lucerne's whole pit straight without a lamp,
       // lit at 3000 lux by nothing one could see, and no lamp in its wet road)
       if ((tr.__standFoot || []).some(f => { const dx = p[0] - f[0], dz = p[1] - f[1]; if (!city) return Math.hypot(dx, dz) < Math.max(f[3], f[4]) / 2 + 4; const cs = Math.cos(f[2]), sn = Math.sin(f[2]); return Math.abs(dx * cs + dz * sn) < f[3] / 2 + 0.5 && Math.abs(dz * cs - dx * sn) < f[4] / 2 + 0.5; })) continue;
       if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) continue; // (not in front of a TV camera)
-      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12 && !(city && Math.abs(off) < Math.abs(tr.pit.off[i]) - (tr.pit.lane || 6) / 2 - 0.8)) continue; // (a town's may stand on the pit wall)
+      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) continue;
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
     }
     const n = pts.length, grp = new THREE.Group();
@@ -3244,7 +3248,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // mustard (166, 124, 27, saturation 0.8); this one measures saturation 0.21 at noon. Its wider,
         // stronger macro breaks the ground into paler packed and darker stony stretches.
         if (sandy) gm.color.setRGB(1.75, 1.8, 2.45);
-        if (W2.town) gm.color.set('#6f6b61');
+        if (W2.town) gm.color.set(!W2.town.big ? '#6f6b61' : W2.town.big.kind === 'bay' ? '#7f8a62' : '#c2ab88'); // (the open land beyond a big city's last block)
         // (a town's paved ground: its photo tile through the shifted copies, as the road's)
         if (W2.town || (!lawn && !sandy)) F1.R3S.noTile(gm);
         // desert sand: the photo drawn without a visible repeat, with relief from its own grains
@@ -3435,7 +3439,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (gn) gn.userData.wetK = [0.55, 0.25];
       const fineG = yield* grid(b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad, W2.town ? 8 : 7, true);
       yield 'ground';
-      if (gn) townGround(fineG, W2, tr, gm);
+      if (gn && !W2.town.big) townGround(fineG, W2, tr, gm);
       add(fineG, gm, { order: 4 });
       yield 'verge strip';
       if (VG) {
@@ -4922,6 +4926,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // the bend opens between them; end walls only at the run's two ends.
       const canopy = new Batch(false), endsPlain = new Batch(false), crowdV = [crowd, new Batch(false), new Batch(false), new Batch(false)];
       const byRun = new Map();
+      // (each piece's own ground as it is drawn, [x, z, its line's direction, half its width, half its depth]: the kit's bays are
+      // 10 to 22 m deep where the plan reckons 12, their end stairs 4.25 m wide: offStands keeps a town's houses off them)
+      const standRect = tr.__standRect = [], foot = (u, l0, l1, z0, z1) => { const lx = (l0 + l1) / 2, lz = (z0 + z1) / 2, sx = Math.sin(u.ry), sz = Math.cos(u.ry); standRect.push([u.it.x + u.ex * lx + sx * lz, u.it.y + u.ez * lx + sz * lz, u.ex, u.ez, (l1 - l0) / 2, (z1 - z0) / 2]); };
       // The kit's modelled stands (E:/f1/kit/stands, js/r3-kit.js) where loaded and the preset is not a low
       // one: per segment an 8 m bay (every third a variant bay), its seats, end pieces at the block ends,
       // instanced; the crowd sits on the bay's own seat rows (kit.json stands: rows of seats per piece)
@@ -5049,7 +5056,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             tr.__standBays.push({ asset: pc, x: P0.x, y: P0.y, z: P0.z, h: hK, sx, k }); // (its lamps at night: floodBuild)
             if (!u.jb) kitI(kA + '_endL', P0, hK, 1);
             if (!u.ja) kitI(kA + '_endR', V(-a, 0, -6.2).applyMatrix4(base), hK, 1);
-            const st = KS.idx.stands[pc];
+            const st = KS.idx.stands[pc]; foot(u, -a - (u.ja ? 0 : 4.25), b + (u.jb ? 0 : 4.25), -7.5, (st && st.d || 13) - 6.2);
             if (st && st.rows && st.rows.length) {
               if (SEATI) { seatCrowd(st.rows, b, sx, base, u.ry, (s0 + 1) * 977 + k * 131, pc, it.fill); crowdKV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along, pc), base); }
               else crowdV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along, pc), base);
@@ -5057,7 +5064,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             along += fwd ? b : a;
             continue;
           }
-          crowdV[seatV].add(slopeOf(R, H, a, b, fwd ? along : -along), base);
+          foot(u, -a - 0.4, b + 0.3, -6.3, 6.7); crowdV[seatV].add(slopeOf(R, H, a, b, fwd ? along : -along), base);
           // the plinth: concrete from below the lowest ground under the piece up to the block's floor
           if (u.floor - u.lo > 0.1) {
             const dep = u.floor - u.lo + 0.4; conc.add(box, at(mat(cx, -dep / 2 + 0.02, 0.25, 0, w, dep, 12.9)));
@@ -5155,8 +5162,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // city blocks (street circuit): js/r3-city.js, modelled after Monaco's; the drawn boxes below where its texture
     // arrays cannot be had (no KTX2, a page opened from disk)
     yield 'b3275';
-    const city3 = !!(W2.town && F1.R3City && F1.R3City.usable());
-    if (city3) {
+    if (W2.town && tr.__standRect && tr.__standRect.length) {
+      const H0 = W2.decor.filter(it => { if (it.house0) Object.assign(it, it.house0); return it.type === 'building' && it.base == null; }); // (a second build starts from the plan again)
+      const R0 = offStands(H0, tr.__standRect, 'y', 'h'); for (const it of R0.gone) it.type = 'gone';
+      tr.__offStands = [R0.cut.length, R0.gone.length, H0.length];
+    }
+    const bigC = !!(W2.town && W2.town.big && F1.BigCity && F1.BigCity.usable()), city3 = !bigC && !!(W2.town && F1.R3City && F1.R3City.usable());
+    if (bigC) yield* F1.BigCity.buildG({ tr, list: W2.town.big.standing, root, gfx: GFX, kind: W2.town.big.kind });
+    if (bigC) ; else if (city3) {
       const town3 = yield* F1.R3City.buildG(tr, W2, { gfx: GFX, root });
       if (town3 && town3.people.length && crowdImpOK()) { const CI = crowdImps(), rs = U.rng((tr.def.seed || 5) * 53 + 3); for (const [x, y, z, a] of town3.people) CI.put(crowdPick(rs()), x, y, z, a, 0.94 + rs() * 0.12, rs() < 0.5, rs()); CI.flush(add, 260); }
     } else {
@@ -6159,6 +6172,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // tunnel the lap runs through (js/trackgen2.js; render.js townScenery places the buildings and
   // trees). Returns the sea's mesh.
   function* buildTownG(root, tr, W2, add, M) {
+    if (W2.town.big) return yield* F1.CityFloor.buildG({ tr, W2, root, add, M, GFX, Acc, geoOf, col, std, pbr, T, offLine, ribbon, stoneKerb: stoneKerbTex });
     const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049);
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, pad = 900;
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
@@ -8565,6 +8579,38 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const side of [0, 1]) { const cell = Array.from({ length: Math.ceil(tr.L / 150) + 1 }, () => rr() < 0.5); for (let k = 0; k < N; k++) if (cell[Math.floor(k * ds / 150)]) cover[side][k] = 1; }
     void W2;
     return (tr.__az = { brake, cover });
+  }
+  // Houses out of the grandstands. A town's stands are planned 12 m deep, the kit's are drawn 10 to 22 m deep with stairs at
+  // their ends, and the plan sets them down on streets already built up: houses stood in the seats of Lucerne and Montaurele.
+  // Every house that reaches into a stand gives up that part of its ground (the largest rectangle left beside or behind the
+  // stand, 0.6 m clear of it), and one with less than 8 by 6 m left goes. Drawn only: the plan and the circuit stay.
+  // list: { x, z, a, w, d } (kz, kd: the names of z and d there), changed in place, what they were in house0;
+  // stands: tr.__standRect. Returns { keep, cut, gone }.
+  function offStands(list, stands, kz = 'z', kd = 'd') {
+    const keep = [], cut = [], gone = [], CL = 0.6;
+    for (const it of list) {
+      const ca = Math.cos(it.a || 0), sa = Math.sin(it.a || 0), R = Math.hypot(it.w, it[kd]) / 2, E = [-it.w / 2, it.w / 2, -it[kd] / 2, it[kd] / 2];
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (const [x, z, ex, ez, hw, hd] of stands) {
+        const dx = x - it.x, dz = z - it[kz]; if (Math.hypot(dx, dz) > R + Math.hypot(hw, hd) + 1) continue;
+        // (the stand's rectangle in the house's own frame, cut to the house's)
+        let P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => { const wx = dx + ex * (hw + CL) * p - ez * (hd + CL) * q, wz = dz + ez * (hw + CL) * p + ex * (hd + CL) * q; return [wx * ca + wz * sa, -wx * sa + wz * ca]; });
+        for (const [c, lim, sg] of [[0, E[0], 1], [0, E[1], -1], [1, E[2], 1], [1, E[3], -1]]) {
+          const Q = []; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length], a = (p[c] - lim) * sg, b = (q[c] - lim) * sg; if (a >= 0) Q.push(p); if (a * b < 0) { const t = a / (a - b); Q.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }
+          P = Q;
+        }
+        let ar = 0; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+        if (Math.abs(ar) < 0.4) continue;
+        for (const [u, v] of P) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      }
+      if (u1 < u0) { keep.push(it); continue; }
+      const best = [[E[0], u0, E[2], E[3]], [u1, E[1], E[2], E[3]], [E[0], E[1], E[2], v0], [E[0], E[1], v1, E[3]]].filter(q => Math.max(q[1] - q[0], q[3] - q[2]) >= 8 && Math.min(q[1] - q[0], q[3] - q[2]) >= 6).sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]))[0];
+      it.house0 = { type: it.type, x: it.x, [kz]: it[kz], w: it.w, [kd]: it[kd] };
+      if (!best) { gone.push(it); continue; }
+      const cu = (best[0] + best[1]) / 2, cv = (best[2] + best[3]) / 2;
+      it.x += cu * ca - cv * sa; it[kz] += cu * sa + cv * ca; it.w = best[1] - best[0]; it[kd] = best[3] - best[2]; cut.push(it); keep.push(it);
+    }
+    return { keep, cut, gone };
   }
   // Where the crowd stands on the banks (buildFansG), kept on the track (tr.__fb) so that what is placed before
   // it, the camera towers (marshalLayout), keeps off it: on the outside of every bend sharper than 400 m radius,
@@ -13308,7 +13354,7 @@ void main() {
   }
   // (a circuit's built scene dropped from the cache, so the next load builds it again: A/B tests of build options)
   function uncache(id) { const b = state.cache.get(id); if (!b) return false; if (state.root === b.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(b); state.cache.delete(id); return true; }
-  F1.R3 = { wipe, uncache, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
+  F1.R3 = { wipe, uncache, offStands, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     // (a background build of shaders under way: render() draws nothing until it ends)
     building: () => !!compiling || precompiling > 0,
     towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
