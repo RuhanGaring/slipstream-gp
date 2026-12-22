@@ -139,11 +139,11 @@
     hair: (d, s, g, c) => (d.yes(0.4)
       ? [corner(d, s * d.R(138, 186), d.ln(34, 0.25, 26, 60) * c.rk, g)]
       : [corner(d, s * d.R(122, 176), d.ln(16.5, 0.22, 12, 26), g)]),
-    sq: (d, s, g, c) => [corner(d, s * d.ln(87, 0.18, 62, 120), d.ln(24, 0.38, 13, 58) * c.rk, g)],
+    sq: (d, s, g, c) => [corner(d, s * d.ln(87, 0.18, 62, 120), d.ln(22.5, 0.4, 13, 58) * c.rk, g)],
     med: (d, s, g, c) => [corner(d, s * d.ln(68, 0.3, 36, 118), d.ln(74, 0.33, 42, 150) * c.rk, g)],
     kink: (d, s, g, c) => [corner(d, s * d.ln(27, 0.35, 13, 48), d.ln(170, 0.35, 90, 320) * c.rk, g)],
     chic: (d, s, g) => {
-      const a = d.R(44, 92), R = d.ln(18.5, 0.25, 14.5, 31), out = [corner(d, s * a, R, g, { lean: { one: 1, tight: 2 } }), corner(d, -s * a * d.R(0.62, 1.25), R * d.R(0.9, 1.9), d.ln(10, 0.6, 4, 34), { lean: { one: 1, open: 2 } })];
+      const a = d.R(44, 92), R = d.ln(18.5, 0.25, 14.5, 31), out = [corner(d, s * a, R, g, { lean: { one: 1, tight: 1 } }), corner(d, -s * a * d.R(0.62, 1.25), R * d.R(0.9, 1.9), d.ln(10, 0.6, 4, 34), { lean: { one: 1, open: 2 } })];
       if (d.yes(0.3)) out.push(corner(d, s * d.R(22, 62), R * d.R(1.2, 3), d.ln(12, 0.6, 4, 40)));
       return out;
     },
@@ -164,8 +164,8 @@
   };
   // what each stretch of a lap is made of
   const ROLE = {
-    power: { hair: 2.4, sq: 2.6, chic: 2, kink: 2, med: 1.4, sweep: 0.8, fchic: 0.8 },
-    flow: { ess: 3, sweep: 1.7, med: 2, kink: 2, fchic: 1.6, comp: 1, dbl: 0.8 },
+    power: { hair: 2.4, sq: 2.6, chic: 2, kink: 2.5, med: 1.4, sweep: 0.8, fchic: 0.8 },
+    flow: { ess: 3, sweep: 1.7, med: 2, kink: 2.7, fchic: 1.6, comp: 1, dbl: 0.8 },
     tech: { sq: 1.8, hair: 1.5, tech: 2.6, dbl: 1.4, chic: 0.9, comp: 1.6, sweep: 1 },
   };
   // (one corner in three is followed at once by another the other way: the flick out of a hairpin, the kink before the
@@ -190,7 +190,6 @@
   }
 
   // ---------- 3. the route ----------
-  const CNT = { out: 0, self: 0, clear: 0, ok: 0, hTurn: 0, hSide: 0, hFit: 0, hBack: 0, hLen: 0, hLay: 0, hOk: 0, far: 0, turn: 0 };
   const SEP = 48;   // metres between the centre lines of two parts of the lap (they may come closer round a hairpin)
   const limAt = a => Math.min(SEP, 14 + 0.14 * a);
   // lays items down from a state; null when it leaves the ground, the water or its own way
@@ -198,7 +197,7 @@
     let x = st.x, y = st.y, h = st.h, L = st.L, T = st.T, up = st.up;
     const X = [], Y = [], S = [], Z = [], at = []; let steep = 0, hz = P.H(x, y), lx = x, ly = y, bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
     const put = (px, py, s, k) => {
-      if (!P.inside(px, py, 34)) { CNT.out++; return false; }
+      if (!P.inside(px, py, 34)) return false;
       const hh = P.H(px, py), l = Math.hypot(px - lx, py - ly);
       if (l > 0.5) { const g = Math.abs(hh - hz) * P.zk / l, m = k ? P.gC : P.gS; if (g > m) steep += (g / m - 1) * l; if (hh > hz) up += (hh - hz) * P.zk; }
       hz = hh; lx = px; ly = py; X.push(px); Y.push(py); S.push(s); Z.push(hh * P.zk);
@@ -213,7 +212,7 @@
       x += q.x * c - q.y * s; y += q.x * s + q.y * c; h += it.th; L += q.L; T += it.th;
     }
     const ch = { X, Y, S, Z, bx0, by0, bx1, by1 };
-    if (!selfClear(ch)) { CNT.self++; return null; } if (!clear(ch, st, S0, null)) { CNT.clear++; return null; } CNT.ok++;
+    if (!selfClear(ch)) return null; if (!clear(ch, st, S0, null)) return null;
     return { x, y, h, L, T, up, ch, par: st, items, at, steep, apart: apart(P, ch, st) };
   }
   // Two parts side by side at different heights: metres of height no bank between them could make up, over the length
@@ -252,10 +251,10 @@
   // solved, or the other way about. It must be done `back` metres before the line, or the grid would stand in a bend.
   function home(P, d, st, S0, spec) {
     let th = U.wrapAngle(S0.h - st.h); const need = S0.dir * 2 * PI - st.T;
-    if (Math.abs(need - th) > 0.01) { if (Math.abs(need - th - 2 * PI * Math.sign(need - th)) > 0.01 || Math.abs(need) > 4.2) { CNT.hTurn++; return null; } th = need; }
-    const deg = th / D2R, a = Math.abs(deg); if (a < 14 || a > 225) { CNT.hTurn++; return null; }
+    if (Math.abs(need - th) > 0.01) { if (Math.abs(need - th - 2 * PI * Math.sign(need - th)) > 0.01 || Math.abs(need) > 4.2) return null; th = need; }
+    const deg = th / D2R, a = Math.abs(deg); if (a < 14 || a > 225) return null;
     const c = Math.cos(st.h), s = Math.sin(st.h), v0 = -(st.x - S0.x) * S0.s + (st.y - S0.y) * S0.c, vh = -c * S0.s + s * S0.c;   // (sideways of the line, and per metre on)
-    if (a < 150 && v0 * vh >= 0) { CNT.hSide++; return null; }
+    if (a < 150 && v0 * vh >= 0) return null;
     for (let t = 0; t < 4; t++) {
       let R = a < 45 ? d.ln(120, 0.4, 50, 260) : a < 110 ? d.ln(44, 0.5, 15, 120) : d.ln(30, 0.45, 13, 80);
       let it = corner(d, deg, R * (a > 45 && a < 120 ? spec.rk : 1), 0);
@@ -263,16 +262,16 @@
       let g = -(v0 + lat(it)) / vh;
       if (!(g >= 6 && g <= spec.gapMax)) {
         // (the straight drawn, the corner stretched to fit)
-        g = d.ln(120, 0.7, 12, 500); const k = -(v0 + g * vh) / lat(it); if (!(k > 0.5 && k < 2.6) || R * k < 12.5 || R * k > 260) { CNT.hFit++; continue; }
+        g = d.ln(120, 0.7, 12, 500); const k = -(v0 + g * vh) / lat(it); if (!(k > 0.5 && k < 2.6) || R * k < 12.5 || R * k > 260) continue;
         const sc = q => (Array.isArray(q) ? q.map(r => [r[0] * k, r[1]]) : q * k), shape = sc(it.shape);
         it = Object.assign({}, it, { R: R * k, shape, q: F1.CircuitKit.cornerCurve(shape, it.ease, th, Math.max(6, Math.min(14, R * k * 0.3))) });
         g = -(v0 + lat(it)) / vh; if (!(g >= 6 && g <= spec.gapMax)) continue;
       }
       it.gap = g;
       const ex = st.x + c * g + curveOf(it).x * c - it.q.y * s, ey = st.y + s * g + it.q.x * s + it.q.y * c, u = (ex - S0.x) * S0.c + (ey - S0.y) * S0.s;
-      if (u > -S0.back || u < -spec.backMax) { CNT.hBack++; continue; }
-      const Lt = st.L + g + it.q.L - u; if (Lt < spec.len[0] || Lt > spec.len[1]) { CNT.hLen++; continue; }
-      const items = g > 260 ? null : [it], e = layHome(P, st, items || [it], S0, Lt); if (!e) { CNT.hLay++; continue; } CNT.hOk++;
+      if (u > -S0.back || u < -spec.backMax) continue;
+      const Lt = st.L + g + it.q.L - u; if (Lt < spec.len[0] || Lt > spec.len[1]) continue;
+      const items = g > 260 ? null : [it], e = layHome(P, st, items || [it], S0, Lt); if (!e) continue;
       e.Lt = Lt; e.back = -u; return e;
     }
     return null;
@@ -371,9 +370,8 @@
     const s0 = { x: x0, y: y0, h: S0.h, L: S0.start, T: 0, up: 0, c: 0, n: 0, types: '', par: null, first: 1 };
     bucket[0].push(s0);
     const hx = S0.x - S0.c * (S0.back + 60), hy = S0.y - S0.s * (S0.back + 60), Lm = (spec.len[0] + spec.len[1]) / 2, way = wayHome(P, S0, hx, hy);
-    let made = 0; const dbg = [];
     for (let b = 0; b < nb; b++) {
-      const Q = bucket[b]; dbg.push(Q.length); if (!Q.length) continue;
+      const Q = bucket[b]; if (!Q.length) continue;
       Q.sort((p, q) => p.c - q.c);
       // (of the best few, those with an easy way home before those that would have to squeeze)
       const T = []; for (let i = 0; i < Q.length && T.length < spec.beam * 2.2; i++) { const st = Q[i], rem = Lm - st.L, w = st.first ? 0 : way(st); if (w > rem * 1.02 + 40) continue; st.w = st.c + Math.max(0, w / Math.max(60, rem) - 0.5) * 7; T.push(st); }
@@ -395,10 +393,10 @@
           // (turned towards the inside of the lap more often the more turning is still owed)
           const owed = (S0.dir * 2 * PI - st.T) * S0.dir / (2 * PI), left = Math.max(0.08, 1 - st.L / Lm), sgn = d.yes(U.clamp(0.5 + 0.55 * (owed - left) + 0.16, 0.12, 0.92)) ? S0.dir : -S0.dir;
           let items = tail(d, PHRASE[type](d, sgn, g, spec), spec); if (!st.first) items = withBend(d, items);
-          const e = lay(P, st, items, S0); made++;
+          const e = lay(P, st, items, S0);
           if (!e) continue;
-          const Td = e.T * S0.dir / D2R; if (Td < -230 || Td > 520 || e.L > spec.len[1] - 60) { CNT.turn++; continue; }
-          const rem = Lm - e.L, dh = Math.hypot(e.x - hx, e.y - hy); if (dh > rem * 0.94 + 60) { CNT.far++; continue; }
+          const Td = e.T * S0.dir / D2R; if (Td < -230 || Td > 520 || e.L > spec.len[1] - 60) continue;
+          const rem = Lm - e.L, dh = Math.hypot(e.x - hx, e.y - hy); if (dh > rem * 0.94 + 60) continue;
           e.n = st.n + 1; e.types = st.types + type[0]; e.type = type;
           let c = st.c + e.steep * 0.012 + e.apart * 0.06 + d.R(0, 1.5);
           c += Math.max(0, dh / Math.max(80, rem) - 0.62) * 7;
@@ -412,7 +410,7 @@
       bucket[b] = null;
       if (done.length > 260) break;
     }
-    return { done, made, dbg: dbg.join() + ' len ' + spec.len.map(Math.round) };
+    return done;
   }
   // the finished laps of one search against what was asked for and what real laps are like
   function judge(e, S0, spec) {
@@ -422,11 +420,10 @@
     if (!slow || !fast || real.length < 8 || real.length > 21) return 99;
     c += 6 * Math.abs(sh.fold - spec.fold) + 1.4 * Math.abs(Math.log(sh.asp / spec.aspect)) + Math.abs(turn - spec.turn) / 24 + 0.9 * Math.abs(real.length / km - spec.turn / 74);
     // straights: the longest, and how many of 400 m and more, as asked
-    const run = [], G = []; let acc = 0; for (const q of C) { acc += q.gap; if (q.tag === 'bend') acc += curveOf(q).L; else { run.push(acc); acc = 0; } }
+    const run = []; let acc = 0; for (const q of C) { acc += q.gap; if (q.tag === 'bend') acc += curveOf(q).L; else { run.push(acc); acc = 0; } }
     run[0] = S0.start + e.back; const long = run.filter(v => v > 400).length; c += 0.9 * Math.abs(long - spec.nLong); e.runs = run;
     // the same gap or the same corner again and again is what gives a drawn lap away
     for (let i = 0; i < real.length; i++) for (let j = i + 1; j < real.length; j++) { const p = real[i], q = real[j], k = Math.abs(Math.abs(p.deg) - Math.abs(q.deg)) / 12 + Math.abs(Math.log(p.R / q.R)) / 0.18; if (k < 1) c += (1 - k) * 0.5; }
-    void G;
     return c;
   }
   function corners(e) { const L = []; for (let q = e.st; q; q = q.par) if (q.items) for (let i = q.items.length - 1; i >= 0; i--) L.push(Object.assign({ at: q.at[i] }, q.items[i])); L.reverse(); L.push(Object.assign({ at: e.at[0] }, e.items[0])); return L; }
@@ -486,7 +483,7 @@
   const LEN = [[3500, 4300], [4400, 5300], [5400, 6450]];
   function specOf(seed, k, kind, opt, d) {
     const O = key => F1.TrackGen3.option(kind, seed, opt, key), K = KIND[kind], D = n => deal(seed, kind, n);
-    const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
+    const era = kind === 'modern' ? 2 : O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
     const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)) * [0.95, 1, 1.03][c], spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
     if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
@@ -517,10 +514,10 @@
     const dm = part(seed, k, 'main'), dh = part(seed, k, 'height'); spec.climb = dh.R(K.range[spec.h][0], K.range[spec.h][1]);
     P.zk = spec.climb / Math.max(4, (hi - lo) * 0.8); P.gS = K.g[0]; P.gC = K.g[1]; P.fill = K.fill;
     const S0 = mainStraight(P, dm, spec); if (!S0) return { fail: 'no straight', P, spec };
-    const R = search(P, part(seed, k, 'route'), S0, spec); if (!R.done.length) return { fail: 'no lap', P, spec, S0, dbg: R.dbg };
-    let best = null; for (const e of R.done) { e.j = judge(e, S0, spec); if (!best || e.j < best.j) best = e; }
+    const done = search(P, part(seed, k, 'route'), S0, spec); if (!done.length) return { fail: 'no lap', P, spec, S0 };
+    let best = null; for (const e of done) { e.j = judge(e, S0, spec); if (!best || e.j < best.j) best = e; }
     if (best.j >= 99) return { fail: 'variety', P, spec, S0 };
-    return { P, spec, S0, lap: best, found: R.done.length };
+    return { P, spec, S0, lap: best, found: done.length };
   }
 
   // Its heights. The land's own along the lap, its relief stretched so the lap climbs what it was asked to, then graded
@@ -593,7 +590,7 @@
   // Each corner's own character: its camber, the room and the surface outside it, the road's width through it.
   // era 0: grass and gravel close by, as before 1980; 1: gravel; 2: paved where the braking is, gravel at the fast ones
   function edgeOf(d, C, lap, spec, kind, S0) {
-    const era = kind === 'modern' ? 2 : spec.era, RM = [0.7, 1, 1.35][spec.r], n = C.length;
+    const era = spec.era, RM = [0.7, 1, 1.35][spec.r], n = C.length;
     for (let i = 0; i < n; i++) {
       const c = C[i], a = Math.abs(c.deg), o = c.o = {}; if (c.tag === 'bend') continue;
       const run = c.gap + (C[(i - 1 + n) % n].tag === 'bend' ? 200 : 0), v = Math.min(88, Math.sqrt(30 * c.R) + (run > 250 ? 14 : 0));
@@ -631,7 +628,9 @@
       w = r2(w); W.push([a, w], [b, w]);
       if (gn > 330) W.push([(b + gn * 0.5 + c.out * L) / 2, r2(base + d.R(-0.5, 0.5) - (narrow ? 1 : 0))]);
     }
-    return { base, w: W.map(q => [Math.round(q[0]), q[1]]) };
+    // (no road narrows by more than a metre in twenty-five)
+    W.sort((a, b) => a[0] - b[0]); for (let p = 0; p < 2; p++) { for (let i = 1; i < W.length; i++) W[i][1] = Math.min(W[i][1], W[i - 1][1] + Math.max(0.5, (W[i][0] - W[i - 1][0]) * 0.04)); for (let i = W.length - 2; i >= 0; i--) W[i][1] = Math.min(W[i][1], W[i + 1][1] + Math.max(0.5, (W[i + 1][0] - W[i][0]) * 0.04)); }
+    return { base, w: W.map(q => [Math.round(q[0]), Math.round(q[1] * 10) / 10]) };
   }
 
   // The pit lane: no two alike (js/trackgen2.js, eighth layout, from nine surveyed circuits), and never across the
@@ -719,6 +718,9 @@
       const g = on(-330, S0.pit * 150); if (room(g[0], g[1]) > 70 && !clash(g[0], g[1], 50)) { out.marks.hangar = { at: g, a: Math.round(th / D2R) }; hold(g[0], g[1], 70); }
     }
     if (kind === 'modern') { out.marks.hamlet = 0; for (let n = 0; n < 3; n++) { const p = on(-210 + n * 85, S0.pit * (D.pit.offset + 92 + d.R(0, 12))); block(p[0], p[1], d.R(34, 60), d.R(14, 20), Math.atan2(S0.s, S0.c) / D2R, 'office', d.R(7, 13), 6); } const p = A.at(d.R(-300, 300), 130); block(p[0], p[1], 9, 9, 0, 'water', 22); }
+    // (no wood on a road or a runway)
+    for (const o of out.roads) for (let k = 0; k + 1 < o.pts.length; k++) { const [a, b] = [o.pts[k], o.pts[k + 1]], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 26); for (let t = 0; t < m; t++) hold(a[0] + (b[0] - a[0]) * t / m, a[1] + (b[1] - a[1]) * t / m, 11); }
+    for (const [a, b] of out.runways) { const m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40); for (let t = 0; t <= m; t++) hold(a[0] + (b[0] - a[0]) * t / m, a[1] + (b[1] - a[1]) * t / m, 34); }
     // woods: on the steeper ground, round the corners of the site, in the hollows of the lap; longer along the slope
     const slope = (x, y) => { const a = P.H0(x + 25, y) - P.H0(x - 25, y), b = P.H0(x, y + 25) - P.H0(x, y - 25); return [a / 50 * h.k, b / 50 * h.k]; };
     const nw = { park: 15, classic: 9, mountain: 22, modern: 3 }[kind], woods = P.keep.filter(k => k.kind === 'wood').map(k => [k.x, k.y, k.rx]);
@@ -735,7 +737,7 @@
         // (no wider than leaves the roads, the river and the neighbour's fields alone)
         for (let f = 1; f > 0.45 && !poly; f -= 0.13) { const w = (B.w + dw) * f, q2 = [B.at(-w, v0), B.at(w, v0), B.at(w * 1.03, v0 + dp), B.at(-w * 1.03, v0 + dp)], hit = (x, y, m) => { const a = [x - B.m[0], y - B.m[1]], u = a[0] * B.t[0] + a[1] * B.t[1], v = a[0] * B.e.a + a[1] * B.e.b; return Math.abs(u) < w * 1.03 + m && v > v0 - m && v < v0 + dp + m; }; let bad = q2.some(p => room(p[0], p[1]) < 5); for (const r of lines) for (let k = 0; k + 1 < r.length && !bad; k++) for (let t = 0; t < 1; t += 0.2) if (hit(r[k][0] + (r[k + 1][0] - r[k][0]) * t, r[k][1] + (r[k + 1][1] - r[k][1]) * t, 14)) { bad = true; break; } if (!bad) poly = q2; }
         if (!poly) return; lines.push([poly[0], poly[1], poly[2], poly[3], poly[0], poly[2]], [poly[1], poly[3]]); out.fields.push({ poly: poly.map(p => p.map(r1)), u: d.yes(0.5) ? [d.R(0.3, 0.45), d.R(0.6, 0.75)].map(r1) : [0.5], v: d.yes(0.5) ? [0.5] : [], kinds, hedge: 1 }); });
-      let best = null; for (let t = 0; t < 160; t++) { const x = P.cx + d.R(-0.5, 0.5) * P.size, y = P.cy + d.R(-0.5, 0.5) * P.size, f = room(x, y); if (f > 75 && !clash(x, y, f * 0.6) && !inLake(x, y, f) && (!best || f > best[2])) best = [x, y, f]; }
+      let best = null; for (let t = 0; t < 160; t++) { const x = P.cx + d.R(-0.5, 0.5) * P.size, y = P.cy + d.R(-0.5, 0.5) * P.size, f = room(x, y); if (f > 75 && P.inside(x, y, f * 0.5) && !clash(x, y, f * 0.6) && !inLake(x, y, f) && (!best || f > best[2])) best = [x, y, f]; }
       if (best && spec.origin !== 'field') { const a = d.R(0, PI), r = best[2] * 0.88, w = d.R(0.5, 0.9); out.fields.push({ poly: [w, PI - w, PI + w, 2 * PI - w].map(t => [r1(best[0] + Math.cos(a + t) * r), r1(best[1] + Math.sin(a + t) * r)]), kind: d.pick({ hay: 3, green: 2, fallow: 1 }) }); }
       if (d.yes(0.7)) out.rows.push({ pts: road.slice(2, 2 + Math.floor(road.length * d.R(0.4, 0.7))).map(p => [r1(p[0] + A.e.a * 9), r1(p[1] + A.e.b * 9)]), gap: d.R(10, 15) | 0, r: 5.5 });
     }
@@ -743,7 +745,7 @@
     const G = lap.corners.map((c, i) => { const n = lap.corners[(i + 1) % lap.corners.length]; return [c.out * L, (((n.in - c.out) % 1) + 1) % 1 * L]; }).filter(g => g[1] > 190 && g[0] % L > 250 && g[0] % L + g[1] < L - 420).sort((a, b) => b[1] - a[1]);
     if (G[0]) out.spans.push({ at: Math.round(G[0][0] + G[0][1] * d.R(0.35, 0.65)), kind: 'foot', ad: d.I(6) }); if (G[1] && spec.era) out.spans.push({ at: Math.round(G[1][0] + G[1][1] * d.R(0.35, 0.65)), kind: d.yes(0.5) ? 'arch' : 'foot', ad: d.I(6) });
     const col = [['#b8202c', '#e8e6df'], ['#24407e', '#e8e6df'], ['#e3b416', '#1b1c1f'], ['#1f6b43', '#e8e6df']], c0 = d.I(4);
-    if (spec.era || kind === 'modern') for (let k = 0; k < Math.min(R.length, 5); k++) { const c = R[k].c; if (R[k].a > 40) out.paint.push([Math.round(c.in * L - 30), Math.round(c.out * L + 30), c.th > 0 ? 'L' : 'R', col[(c0 + (k > 1 ? 1 : 0)) % 4]]); }
+    if (spec.era) for (let k = 0; k < Math.min(R.length, 5); k++) { const c = R[k].c; if (R[k].a > 40) out.paint.push([Math.round(c.in * L - 30), Math.round(c.out * L + 30), c.th > 0 ? 'L' : 'R', col[(c0 + (k > 1 ? 1 : 0)) % 4]]); }
     out.scatter = { park: d.R(24, 48), classic: d.R(10, 26), mountain: d.R(30, 60), modern: d.R(0, 5) }[kind] | 0; out.rim = r1({ park: d.R(0.3, 0.6), classic: d.R(0.12, 0.32), mountain: d.R(0.55, 0.8), modern: 0 }[kind]); out.belt = Math.round({ park: d.R(0.12, 0.34), classic: d.R(0.03, 0.18), mountain: d.R(0.25, 0.5), modern: 0 }[kind] * 100) / 100;
     if (kind === 'classic' || !d.yes(0.35)) out.marks.wheel = 0;
     return out;
@@ -805,7 +807,7 @@
     const D = { style: K.style, seed: seed % 100000 + 101, start: S0.start, v: vertices(e.C) }, lap = CK.centreline(D); if (lap.warn.length) return { fail: 'corner fit', detail: lap.warn[0], A };
     const like = alike(lap.pts); if (like < 30) return { fail: 'known shape', detail: like.toFixed(0), A };
     D.pit = pitOf(dp, S0, e.back);
-    const era = kind === 'modern' ? 2 : spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
+    const era = spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
     const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, kind), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
     D.runs = fr.map(f => [f[0], f[1], f[2] ? 'R' : 'L', f[3], f[4], f[5]]); D.z = h.z; D.w = w.w; D.width = w.base;
     D.land = { spots: spotsOf(P, h, kind), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
@@ -817,7 +819,7 @@
     const q = design(kind, seed, k, opt); if (q.fail) return { fail: q.fail, detail: q.detail };
     const K = KIND[kind], look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
     const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(kind, seed, k, opt), look, gen2: { style: kind, seed, cand: k, lv: 10, opt } }), def = tr.def;
-    def.style2 = kind; delete def.pts; tr.dir = q.S0.dir;
+    def.style2 = kind; delete def.pts; delete def.Hof; tr.dir = q.S0.dir;
     const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
@@ -844,5 +846,5 @@
     F1.TrackGen3.register(kind, Object.assign({ options: o, attempt: (seed, k, opt) => attempt(kind, seed, k, opt) }, NAMES[kind]));
   }
 
-  F1.TrackOpen = { CNT, KIND, OPT, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
+  F1.TrackOpen = { KIND, OPT, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
 })(typeof window !== 'undefined' ? window : globalThis);
