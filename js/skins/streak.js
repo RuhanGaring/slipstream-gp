@@ -647,6 +647,87 @@
   // the same for a table, under its heading
   function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) t.style.setProperty('--n', qa(t, 'tr').length - 1); if (t) raf(() => ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb')); }
 
+  // ---------- the places a circuit can be made in ----------
+  // Two night cities as long exposures, every other place as its lap in white on its own dark ground.
+  const n1 = v => Math.round(v * 10) / 10;
+  function lapPath(A, W, H, pad) {
+    let mx = 0, my = 0; for (let i = 0; i < A.length; i += 2) { mx = Math.max(mx, A[i]); my = Math.max(my, A[i + 1]); }
+    const k = Math.min((W - pad * 2) / mx, (H - pad * 2) / my), ox = (W - mx * k) / 2, oy = (H - my * k) / 2;
+    let d = ''; for (let i = 0; i < A.length; i += 2) d += (i ? 'L' : 'M') + n1(ox + A[i] * k) + ' ' + n1(oy + A[i + 1] * k);
+    return d + 'z';
+  }
+  const lapSvg = d => `<path class="pl-u" d="${d}"/><path class="pl" d="${d}"/>`;
+  function placeArt(p, all) {
+    const W = 120, H = 66, B = p.back || {}, rnd = F1.U.rng(p.id.length * 97 + p.id.charCodeAt(0));
+    if (p.id === 'any') return ['mountain', 'forest', 'modern'].map(id => all.find(x => x.id === id)).filter(x => x && x.art).map(x => `<svg viewBox="0 0 ${W} ${H}"><path class="pl" d="${lapPath(x.art, W, H, 9)}"/></svg>`).join('');
+    let g = `<path fill="${B.ground || '#444'}" opacity=".5" d="M0 0h${W}v${H}H0z"/>`, d = '';
+    const many = (n, f) => { for (let i = 0; i < n; i++) d += f(n1(rnd() * W), n1(rnd() * H * (B.water === 'side' ? 0.78 : 1))); };
+    if (B.rest === 'trees' || B.rest === 'forest') { many(B.rest === 'forest' ? 80 : 26, (x, y) => `M${x} ${y}v.01`); g += `<path fill="none" stroke="#fff" stroke-opacity=".17" stroke-width="3" stroke-linecap="round" d="${d}"/>`; }
+    if (B.rest === 'houses' || B.rest === 'towers') { many(44, (x, y) => `M${Math.round(x / 7) * 7} ${Math.round(y / 7) * 7}h4v4h-4z`); g += `<path fill="#ffd9a8" fill-opacity=".2" d="${d}"/>`; }
+    if (B.rest === 'peaks') { many(9, (x, y) => `M${x - 9} ${y + 6}l9-12 9 12`); g += `<path fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="1.5" d="${d}"/>`; }
+    if (B.rest === 'runways') g += `<path fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="7" d="M4 62L116 12M26 0L88 66"/>`;
+    if (B.water === 'side') { let w = `M0 ${H}V56`; for (let x = 0; x <= W; x += 6) w += `L${x} ${n1(56 + 2.4 * Math.sin(x * 0.16))}`; g += `<path fill="#3f7fa6" fill-opacity=".5" d="${w}V${H}z"/>`; }
+    const lap = p.art ? lapPath(p.art, W, H, 9) : '';
+    if (B.water === 'round') g = `<path fill="#3f7fa6" fill-opacity=".42" d="M0 0h${W}v${H}H0z"/><path fill="${B.ground}" stroke="${B.ground}" stroke-width="13" stroke-linejoin="round" d="${lap}"/>`;
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><path fill="#12080c" d="M0 0h${W}v${H}H0z"/>${g}${lap && lapSvg(lap)}</svg>`;
+  }
+  // a tower and its lit windows, sorted by the colour of the light
+  function tower(x, y, w, hh, face, st, sz, lit, rnd, L) {
+    for (let a = x + st * 0.6; a < x + w - sz; a += st) for (let b = y - hh + st * 0.7; b < y - st * 0.4; b += st) { const k = rnd(); if (k < lit) L[k < lit * 0.62 ? 0 : k < lit * 0.82 ? 1 : 2] += `M${n1(a)} ${n1(b)}h${sz}v${n1(sz * 1.25)}h-${sz}z`; }
+    return `<path fill="${face}" d="M${n1(x)} ${n1(y)}v-${n1(hh)}h${n1(w)}v${n1(hh)}z"/>`;
+  }
+  const lights = L => ['#ffc684', '#ff5c76', '#fff1ea'].map((c, k) => (L[k] ? `<path fill="${c}" d="${L[k]}"/>` : '')).join('');
+  function nightArt(p) {
+    const rnd = F1.U.rng(p.back && p.back.water ? 41 : 23), bay = !!(p.back && p.back.water), id = bay ? 'skbay' : 'skbou';
+    const sky = (a, b, c) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".62" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><radialGradient id="${id}g"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".18" stop-color="#ff9aa8" stop-opacity=".75"/><stop offset=".5" stop-color="#ff2d4a" stop-opacity=".3"/><stop offset="1" stop-color="#ff2d4a" stop-opacity="0"/></radialGradient></defs>`;
+    let o = '';
+    if (!bay) { // the boulevard: towers left and right, the traffic of a night in one point
+      const X = 172, Y = 118; o = sky('#1b0913', '#6a1d35', '#f0576d') + `<path fill="url(#${id})" d="M0 0h320v${Y}H0z"/>`;
+      for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
+        const k = i / 6, w = 13 + 46 * k, in_ = 9 + 118 * Math.pow(k, 1.6), hh = 20 + (62 + 60 * rnd()) * Math.pow(k, 0.85), L = ['', '', ''], x = s < 0 ? X - in_ - w : X + in_, st = 4 + 3.4 * k, face = ['#8a2c43', '#6d2236', '#53192a', '#3b121f', '#290d17', '#1b0a11', '#12070c'][i];
+        o += tower(x, Y + 10 * k, w, hh, face, st, n1(1.3 + 1.5 * k), 0.42 + 0.2 * rnd(), rnd, L) + lights(L);
+        if (i > 1 && rnd() < 0.7) o += `<path fill="${rnd() < 0.5 ? '#ff2d4a' : '#ffc684'}" d="M${n1(s < 0 ? x + w - 1.6 - k : x)} ${n1(Y + 10 * k - hh)}h${n1(1.6 + k)}v${n1(hh * 0.8)}h-${n1(1.6 + k)}z"/>`;
+      }
+      o += `<path fill="#0a0508" d="M0 200V${Y + 14}L${X} ${Y}L320 ${Y + 14}V200z"/>`;
+      const ray = (x, w, c, a) => `<path fill="${c}" fill-opacity="${a}" d="M${X} ${Y}L${x - w} 200h${w * 2}z"/>`;
+      for (const x of [14, 62, 104, 138]) o += ray(x, 15, '#ffb39a', 0.13) + ray(x, 4.5, '#ffd9c4', 0.55) + ray(x, 1.3, '#fff', 0.95);
+      for (const x of [206, 244, 290, 346]) o += ray(x, 16, '#ff2d4a', 0.24) + ray(x, 5.5, '#ff2d4a', 0.85) + ray(x, 1.4, '#ffd0d6', 0.95);
+      o += `<ellipse cx="${X}" cy="${Y}" rx="78" ry="26" fill="url(#${id}g)"/>`;
+    } else { // the marina: towers round the water, their light in it, the road along the quay
+      const Y = 104; o = sky('#0b1024', '#38305c', '#c2506b') + `<path fill="url(#${id})" d="M0 0h320v${Y}H0z"/><path fill="#0b1020" d="M0 ${Y}h320v96H0z"/>`;
+      let far = '', near = '', wet = '';
+      for (let x = -4, i = 0; x < 320; i++) { const w = 9 + 11 * rnd(), hh = 12 + 20 * rnd() + 10 * Math.exp(-Math.pow((x - 190) / 90, 2)); far += `M${n1(x)} ${Y}v-${n1(hh)}h${n1(w)}v${n1(hh)}z`; x += w + 1; }
+      o += `<path fill="#5a3a5c" d="${far}"/>`;
+      for (let x = 92, i = 0; x < 316; i++) {
+        const w = 11 + 13 * rnd(), hh = 24 + 16 * rnd() + 52 * Math.exp(-Math.pow((x - 206) / 58, 2)), L = ['', '', ''];
+        near += tower(x, Y, w, hh, i % 2 ? '#15121f' : '#1d1830', 4, 1.9, 0.5, rnd, L) + lights(L);
+        const c = ['#ffc684', '#ff5c76', '#fff1ea', '#ffc684'][i % 4]; wet += `<path fill="${c}" fill-opacity=".3" d="M${n1(x + w * 0.3)} ${Y + 2}h${n1(w * 0.36)}v${n1(hh * 0.62)}h-${n1(w * 0.36)}z"/>`; x += w + 2 + 5 * rnd();
+      }
+      o += near + wet; let rip = ''; for (let y = Y + 5; y < 176; y += 4.5) rip += `M0 ${y}h320`;
+      o += `<path fill="none" stroke="#0b1020" stroke-width="2.1" d="${rip}"/><path fill="none" stroke="#ffd9c4" stroke-width="1.6" d="M-4 ${Y - 5}H100"/><path fill="none" stroke="#ffd9c4" stroke-opacity=".75" stroke-width="1" d="M-6 ${Y - 5}Q16 ${Y - 40} 38 ${Y - 5}Q60 ${Y - 40} 82 ${Y - 5}M16 ${Y - 22}V${Y + 1}M60 ${Y - 22}V${Y + 1}"/>`;
+      const road = d => `M-10 ${186 + d}C70 ${128 + d * 0.62} 176 ${196 + d * 0.8} 334 ${128 + d * 0.34}`;
+      o += `<path fill="#0a0508" d="${road(-9)}V210H-10z"/>`;
+      const trail = (d, c, core) => `<path fill="none" stroke="${c}" stroke-opacity=".22" stroke-width="10" d="${road(d)}"/><path fill="none" stroke="${c}" stroke-opacity=".9" stroke-width="2.6" d="${road(d)}"/><path fill="none" stroke="${core}" stroke-width=".9" d="${road(d)}"/>`;
+      for (const d of [-2, 4]) o += trail(d, '#ffc9ae', '#fff'); for (const d of [15, 23, 33]) o += trail(d, '#ff2d4a', '#ffd0d6');
+      o += `<ellipse cx="318" cy="134" rx="46" ry="20" fill="url(#${id}g)"/>`;
+    }
+    return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMax slice">${o}</svg>`;
+  }
+  let drawnPlaces = null; // (the pictures, once a session)
+  function genPlaces(rail) {
+    rail.classList.add('gn2'); rail.closest('.scr').classList.add('gn2s'); if (qa(rail, '.opt').length > 7) rail.classList.add('many');
+    const all = F1.GenMenu.places(), kinds = [{ id: 'any', back: {} }].concat(all), night = p => p.back.rest === 'towers' && p.hour != null && (p.hour >= 20 || p.hour < 5);
+    if (!drawnPlaces) drawnPlaces = new Map();
+    qa(rail, '.gx-pic').forEach((e, k) => {
+      const p = kinds[k], cv = q(e, 'canvas'); if (!p || !cv) return;
+      if (!drawnPlaces.has(p.id)) drawnPlaces.set(p.id, night(p) ? nightArt(p) : placeArt(p, all));
+      cv.replaceWith(h('div', 'pp', drawnPlaces.get(p.id)));
+      if (night(p)) { e.classList.add('night'); q(e, 'small').textContent = 'Night race'; } else if (p.id === 'any') e.classList.add('any');
+    });
+    for (const b of qa(rail, '.gx-lock')) b.innerHTML = icon('unlock') + icon('lock');
+    const L = qa(rail, '.li'), det = rail.classList.contains('gx-more'); if (L[0]) L[0].classList.add('l-more'); if (det && L[1]) L[1].classList.add('l-auto');
+  }
+
   Object.assign(screens, {
     setup(scr) {
       const btn = q(scr.el, '.btn.go'), side = q(scr.el, '.weekend'), info = q(side, '.wk-info');
@@ -734,7 +815,7 @@
     },
     gen(scr) {
       const el = scr.el; el.classList.add('sgen');
-      for (const x of qa(el, '.li')) { const f = q(x, '.flag'); if (f) f.innerHTML = icon({ NEW: 'dice', KEEP: 'save', AI: 'wheel', GO: 'go' }[f.textContent] || 'right'); }
+      for (const x of qa(el, '.li')) { const f = q(x, '.flag'); if (f) f.innerHTML = icon({ NEW: 'dice', KEEP: 'save', AI: 'wheel', GO: 'go', SET: q(el, '.gx-more') ? 'track' : 'settings', AUTO: 'undo' }[f.textContent] || 'right'); }
       for (const x of qa(el, '.li .sub,.li .nm,.gen-ai span')) tidy(x);
       tidy(q(el, '.gx-stage .country'), t => t.split('/').map(x => title(x.trim())).join(', '));
       const low = () => { for (const x of qa(el, '.stats span')) { const v = calm(x.textContent); if (v !== x.textContent) x.textContent = v; } };
@@ -742,6 +823,7 @@
       for (const x of qa(el, '.li > .sub:last-child')) if (x.textContent) x.className = 'key';
       // (RACE THIS CIRCUIT stays in its place under the choices, however many there are)
       const rail = q(el, '.gx-rail'), race = q(rail, '.gx-go'); for (const o of qa(rail, '.opt')) if (o.children[2]) { o.classList.add('haslk'); o.children[2].classList.add('lk'); }
+      if (q(rail, '.gx-pic,.gx-lock') || rail.classList.contains('gx-more')) { genPlaces(rail); if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race && !x.classList.contains('gx-about')), 0, Math.round(race.getBoundingClientRect().height), 'gn')); return; }
       if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race), 0, Math.round(race.getBoundingClientRect().height * 1.52), 'gn'));
     },
     genSaved(scr) {
