@@ -443,11 +443,6 @@
     if (wide) { g.save(); g.translate(p[0], p[1]); g.rotate(a); g.fillStyle = '#fff'; g.fillRect(-46, -15, 34, 30); g.beginPath(); g.moveTo(-12, -5); g.lineTo(2, -12); g.lineTo(2, 12); g.lineTo(-12, 5); g.fill(); g.restore(); }
     else { g.beginPath(); g.arc(p[0], p[1], 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(p[0], p[1], 5, 0, 7); g.fillStyle = ROSE; g.fill(); }
   }
-  function sideways(g, w, hh, cam, off) {
-    const len = Math.min(w * 0.86, hh * 1.25), k = len / 150, x = w / 2, y = hh / 2; lying(g, x, y, len, DIM);
-    const ex = x + (cam === 'tcam' ? -10 : 6) * k, m = k * 150 / 5.5; path(g, [[ex, y], [ex, y + off * m]], '#fff', 2, [4, 4]); g.beginPath(); g.arc(ex, y, 7, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
-    g.beginPath(); g.arc(ex, y + off * m, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(ex, y + off * m, 5, 0, 7); g.fillStyle = ROSE; g.fill();
-  }
 
   // the race's screen, small: which piece of the HUD a row means
   function screenOf(g, w, hh, what, k = 1) {
@@ -574,15 +569,22 @@
   }
   function many(g, w, hh, v) { const r = noise(5), n = Math.round(v * 220); for (let k = 0; k < 220; k++) { const u = Math.sqrt(r()), x = r() * w, y = mix(hh * 0.3, hh * 0.95, u), l = mix(8, 46, u) * (0.7 + 0.6 * r()); path(g, [[x, y], [x + l * 0.12, y - l]], (k * 97) % 220 < n ? `rgba(255,255,255,${(0.35 + 0.6 * u).toFixed(2)})` : 'rgba(74,56,63,.7)', mix(1.5, 4, u)); } melt(g, w, hh, 0.08, 0.04); }
   function beats(g, w, hh, n) { const y = hh * 0.5; path(g, [[0, y], [w, y]], '#4a383f', 2); for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; path(g, [[w * u, y - hh * 0.16], [w * u, y + hh * 0.16]], `rgba(255,255,255,${(0.15 + 0.85 * u).toFixed(2)})`, Math.min(7, w / n * 0.4)); } }
-  function hurt(g, w, hh, v) { const A = { off: [], limited: ['fwL', 'fwR', 'nose', 'rw'], full: ['fwL', 'fwR', 'nose', 'rw', 'podL', 'podR', 'floor'] }[v] || []; lying(g, w / 2, hh / 2, Math.min(w * 0.9, hh * 1.35), k => (A.includes(k) ? '#ff5d50' : '#8d7b82'), (k, a, b, c, d) => { g.fillStyle = v === 'full' ? '#ff5d50' : '#4a383f'; g.fillRect(a, b, c, d); }); }
-  function halo(g, w, hh, on) { screenOf(g, w, hh, 'notags'); const W = Math.min(w, hh * 16 / 9), H = W * 9 / 16, x = w / 2, y = hh / 2 - H / 2; g.fillStyle = '#171013'; g.fillRect(x - W / 2 + 2, y + H * 0.42, W - 4, H * 0.56); g.fillStyle = '#2a1d22'; g.beginPath(); g.moveTo(x - W * 0.03, y + H * 0.42); g.lineTo(x + W * 0.03, y + H * 0.42); g.lineTo(x + W * 0.5 - 2, y + H * 0.8); g.lineTo(x - W * 0.5 + 2, y + H * 0.8); g.fill(); g.fillStyle = '#0c0508'; g.beginPath(); g.ellipse(x, y + H * 0.99, W * 0.24, H * 0.24, 0, Math.PI, 0); g.fill(); if (on) { g.strokeStyle = '#8d7b82'; g.lineWidth = H * 0.05; g.beginPath(); g.moveTo(x - W * 0.42, y + H * 0.4); g.quadraticCurveTo(x, y - H * 0.02, x + W * 0.42, y + H * 0.4); g.moveTo(x, y + H * 0.19); g.lineTo(x, y + H * 0.76); g.stroke(); } }
+  // a photograph of the car with rings on it (and a dot: where a camera sits), as large as its place allows
+  const circled = (g, x, y, r, col = '#fff') => { g.beginPath(); g.arc(x, y, r, 0, 7); g.lineWidth = 7; g.strokeStyle = '#0c0508'; g.stroke(); g.lineWidth = 3.5; g.strokeStyle = col; g.stroke(); };
+  function onPhoto(g, w, hh, angle, L, dot, col) {
+    const i = snap(angle); if (!i) return; const k = Math.min(w * 0.94 / i.naturalWidth, hh * 0.98 / i.naturalHeight), x = (w - i.naturalWidth * k) / 2, y = hh * 0.52 - i.naturalHeight * k / 2; g.imageSmoothingQuality = 'high'; g.drawImage(i, x, y, i.naturalWidth * k, i.naturalHeight * k);
+    for (const [a, b, r] of L) circled(g, x + a * k, y + b * k, r * k, col);
+    if (dot) { const a = x + dot[0] * k, b = y + dot[1] * k; path(g, [[x + 390 * k, y - 6], [x + 390 * k, y + 330 * k]], 'rgba(255,255,255,.4)', 1.5); g.beginPath(); g.arc(a, b, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#0c0508'; g.stroke(); g.beginPath(); g.arc(a, b, 4.5, 0, 7); g.fillStyle = ROSE; g.fill(); }
+  }
+  function hurt(g, w, hh, v) { const L = [[1225, 210, 100], [165, 100, 100], [270, 205, 92], [1080, 205, 92], [560, 215, 74], [760, 215, 74]]; onPhoto(g, w, hh, 'side', v === 'off' ? [] : v === 'limited' ? L.slice(0, 2) : L, null, '#ff5d50'); }
+  function halo(g, w, hh, on) { onPhoto(g, w, hh, 'front', on ? [[390, 92, 62]] : []); }
   // the car's setup: the part a row turns, on the car itself
   function onCar(g, w, hh, L, txt) { const s = Math.min(w / 6.25, hh / 1.75), k = s / 238, x0 = w / 2 - 55 * k, y = hh * 0.86; path(g, [[0, y], [w, y]], '#4a383f', 2); sideCar(g, x0, y, s); for (const [px, py, r] of L) { const x = x0 + (px - 675) * k, Y = y + (py - 285) * k; g.beginPath(); g.arc(x, Y, r * k, 0, 7); g.lineWidth = 7; g.strokeStyle = '#0c0508'; g.stroke(); g.lineWidth = 3.5; g.strokeStyle = '#fff'; g.stroke(); } }
-  function oneTyre(g, w, hh, n) { lying(g, w / 2, hh / 2, Math.min(w * 0.7, hh * 1.4), '#75646a', (k, a, b, c, d) => { g.fillStyle = k === n ? '#fff' : '#4a383f'; g.fillRect(a, b, c, d); if (k === n) { g.lineWidth = 2; g.strokeStyle = ROSE; g.strokeRect(a - 3, b - 3, c + 6, d + 6); } }); }
+  function oneTyre(g, w, hh, n) { onPhoto(g, w, hh, n < 2 ? 'front' : 'rear34', [[[588, 220, 96], [194, 220, 96], [207, 190, 66], [420, 237, 92]][n]]); }
 
   const RS = () => F1.Game.raceDefaults, ST = () => F1.Game.settings, FWH = [1080, 205, 92], RWH = [270, 205, 92];
   const DEFH = R => (R.grid === 'pole' ? 1 : R.grid === 'back' ? R.field : R.grid === 'random' ? 0 : Math.min(R.grid, R.field));
-  const offs = (cam, k) => (g, w, hh, v) => (k === 2 ? sideways(g, w, hh, cam, v) : camera(g, w, hh, cam, 1, k ? [0, v] : [v, 0]));
+  const offs = (cam, k) => (g, w, hh, v) => camera(g, w, hh, cam, 1, k ? [0, v] : [v, 0]);
   const span = max => (g, w, hh, v) => reach(g, w, hh, v ? Math.sqrt(clamp(v / max, 0, 1)) : 1), share = max => (g, w, hh, v) => many(g, w, hh, clamp(v / max, 0, 1));
   const SKY = (g, w, hh) => sky(g, w, hh, RS(), +RS().todRate || 0), GRID = (g, w, hh) => gridFig(g, w, hh, RS().field, DEFH(RS()));
   const AA = (g, w, hh) => { const x = ST().gfx; pixels(g, w, hh, 1, x.taa ? 8 : Math.max(x.msaa || 1, x.fxaa ? 2 : 1)); }, SHD = { off: 0, low: 0.6, medium: 1, high: 1.8, ultra: 3.4 };
@@ -593,7 +595,7 @@
     'Grid position': GRID, 'Field size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
     ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering assist': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
     'Master volume': audio(-1), 'Effects volume': audio(1), 'Music volume': audio(2), 'Engine sound': (g, w, hh, v) => waves(g, w, hh, [1], 0, v === 'recorded'),
-    Camera: (g, w, hh, v) => camera(g, w, hh, v, ST().zoom || 1), 'Camera zoom': (g, w, hh, v) => camera(g, w, hh, ST().camera || 'chase', v), 'T-cam forward / back': offs('tcam', 0), 'T-cam up / down': offs('tcam', 1), 'T-cam left / right': offs('tcam', 2), 'Cockpit camera forward / back': offs('cockpit', 0), 'Cockpit camera up / down': offs('cockpit', 1), 'Cockpit camera left / right': offs('cockpit', 2),
+    Camera: (g, w, hh, v) => camera(g, w, hh, v, ST().zoom || 1), 'Camera zoom': (g, w, hh, v) => camera(g, w, hh, ST().camera || 'chase', v), 'T-cam forward / back': offs('tcam', 0), 'T-cam up / down': offs('tcam', 1), 'T-cam left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 200, 20]), 'Cockpit camera forward / back': offs('cockpit', 0), 'Cockpit camera up / down': offs('cockpit', 1), 'Cockpit camera left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 220, 92]),
     'Road feel': (g, w, hh, v) => tremble(g, w, hh, v / 1.5), 'Helmet vibration': (g, w, hh, v) => tremble(g, w, hh, v / 2.5), 'Cockpit head motion': (g, w, hh, v) => tremble(g, w, hh, v ? 0.5 : 0), 'Camera shake': (g, w, hh, v) => tremble(g, w, hh, v ? 1 : 0, true), Halo: (g, w, hh, v) => halo(g, w, hh, v === 'on'),
     'Speed units': (g, w, hh, v) => dialFig(g, w, hh, v === 'mph'), 'Timing tower gaps': (g, w, hh, v) => order(g, w, hh, v !== 'interval'), 'Name tags': (g, w, hh, v) => screenOf(g, w, hh, v ? 'tags' : 'notags'), 'HUD size': (g, w, hh, v) => screenOf(g, w, hh, 'size', v), Spotter: (g, w, hh, v) => screenOf(g, w, hh, v ? 'spot' : ''), 'Race coach': (g, w, hh, v) => screenOf(g, w, hh, v ? 'hint' : ''),
     'Mobile mode': (g, w, hh, v) => phone(g, w, hh, { on: v !== 'off' }), 'Touch steering': (g, w, hh, v) => phone(g, w, hh, v === 'tilt' ? { tilt: ST().tiltSens || 1 } : { pad: ST().tSens || 1 }), 'Pad sensitivity': (g, w, hh, v) => phone(g, w, hh, { pad: v }), 'Tilt sensitivity': (g, w, hh, v) => phone(g, w, hh, { tilt: v }),
