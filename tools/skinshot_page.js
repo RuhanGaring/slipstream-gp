@@ -88,9 +88,11 @@
     set('slip_champ', { v: 1, round: one.round, table: one.table, quali: true, flow: Object.assign({}, F1.Game.flow, { kind: 'champ', team: 1, driver: 0 }), career: null, offers: false });
     F1.Game.flow.team = 1; F1.Game.flow.driver = 0;
   }
+  // saved circuits, as the game itself writes them down (js/ui.js genRecord; a build from before it was handed out has none)
   const maps = () => {
+    if (!F1.UI.genRecord) return;
     const pre = Object.keys(F1.Premade || {}).slice(0, 5), names = ['Harbour Loop', 'Ridge Pass', 'The Very Long Name Of A Circuit', 'Parkland Sprint', 'Autodrome Nine'];
-    const list = pre.map((id, k) => { const p = F1.Race.getTrack('gen-' + (k + 3)), pts = []; for (let i = 0; i < p.N; i += Math.ceil(p.N / 90)) pts.push([Math.round(p.x[i]), Math.round(p.y[i])]); return { id: 'gen-' + (k + 3), name: names[k], style: ['city', 'mountain', 'park', 'modern', 'classic'][k], seed: k + 3, km: p.L / 1000, corners: p.apexes.length, pts, t: Date.now() }; });
+    const list = pre.map((_, k) => { const id = 'gen-' + (k + 3); return F1.UI.genRecord({ id, name: names[k] }, F1.Race.getTrack(id), ['city', 'mountain', 'park', 'modern', 'classic'][k], k + 3); });
     localStorage.setItem('slip_maps', JSON.stringify(list));
   };
 

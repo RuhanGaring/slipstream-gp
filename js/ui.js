@@ -2138,5 +2138,5 @@
     UI.root = document.getElementById('screens');
   }
 
-  F1.UI = { UI, init, go, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, screens: Object.keys(S) };
+  F1.UI = { UI, init, go, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
 })(typeof window !== 'undefined' ? window : globalThis);
