@@ -223,7 +223,7 @@
     if (opts.corners && tr.apexes) {
       g.font = '700 11px Titillium Web, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       tr.apexes.forEach((a, n) => {
-        const i = a.i, side = a.k > 0 ? -1 : 1;
+        const i = a.i, side = (a.k > 0 ? -1 : 1) * (opts.num ? opts.num / k / 70 : 1); // (70 m from the road, or num pixels)
         const x = ox + (tr.x[i] + tr.nx[i] * side * 70) * k, y = oy + (tr.y[i] + tr.ny[i] * side * 70) * k;
         g.fillStyle = 'rgba(255,255,255,.75)';
         g.fillText(n + 1, x, y);
@@ -660,9 +660,7 @@
   };
 
   // ---------- circuit generator ----------
-  const GEN_STYLES = { city: 'Harbour City', park: 'Parkland', mountain: 'Mountain Pass', modern: 'Modern Autodrome', classic: 'Classic Layout' };
-  const GEN_NOTES = { city: 'Streets through a generated town', park: 'Green venue with run-off', mountain: 'Climbs and drops on terrain', modern: 'Purpose-built autodrome', classic: 'Ready instantly' };
-  const cityIds = new Map(); // style and seed to built circuit, this session
+  // (the places, their options and what a choice makes: js/genmenu.js, plain data; this screen draws them)
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   // Saved circuits keep their seed and candidate (the id rebuilds the circuit) and a small outline,
   // so the list can draw them without building anything.
@@ -710,6 +708,26 @@
     g.strokeStyle = '#fff'; g.stroke();
     g.fillStyle = '#e10600'; g.beginPath(); g.arc(ox + pts[0] * k, oy + pts[1] * k, 3.4, 0, 6.283); g.fill();
   }
+  // the picture on a choice of place: its ground, a word of what stands there, and one lap of such a map
+  function genPlacePic(cv, p) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 72, H = cv.clientHeight || 46, B = p.back, A = p.art || [180, 700, 90, 420, 260, 220, 520, 330, 760, 160, 930, 380, 700, 520, 820, 760, 480, 640];
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext('2d'), rnd = U.rng(p.id.length * 97 + p.id.charCodeAt(0)), pad = 7;
+    let mx = 0, my = 0; for (let i = 0; i < A.length; i += 2) { mx = Math.max(mx, A[i]); my = Math.max(my, A[i + 1]); }
+    const k = Math.min((W - pad * 2) / mx, (H - pad * 2) / my), ox = (W - mx * k) / 2, oy = (H - my * k) / 2;
+    const lap = () => { g.beginPath(); for (let i = 0; i < A.length; i += 2) g[i ? 'lineTo' : 'moveTo'](ox + A[i] * k, oy + A[i + 1] * k); g.closePath(); };
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = 'round';
+    g.fillStyle = B.water === 'round' ? '#2f5f7a' : B.ground; g.fillRect(0, 0, W, H);
+    if (B.water === 'round') { lap(); g.strokeStyle = g.fillStyle = B.ground; g.lineWidth = 11; g.stroke(); g.fill(); }
+    if (B.water === 'side') { g.fillStyle = '#2f5f7a'; g.beginPath(); g.moveTo(0, H); g.lineTo(0, H * 0.86); for (let x = 0; x <= W; x += 6) g.lineTo(x, H * (0.84 + 0.05 * Math.sin(x * 0.16))); g.lineTo(W, H); g.fill(); }
+    const many = (n, fn) => { for (let i = 0; i < n; i++) fn(rnd() * W, rnd() * H * (B.water === 'side' ? 0.8 : 1)); };
+    if (B.rest === 'trees' || B.rest === 'forest') { g.fillStyle = 'rgba(12,26,10,.5)'; many(B.rest === 'forest' ? 90 : 26, (x, y) => { g.beginPath(); g.arc(x, y, 1.7, 0, 6.3); g.fill(); }); }
+    if (B.rest === 'houses' || B.rest === 'towers') many(46, (x, y) => { g.fillStyle = B.rest === 'towers' ? (rnd() < 0.3 ? 'rgba(255,196,110,.5)' : 'rgba(255,255,255,.13)') : 'rgba(255,236,205,.2)'; g.fillRect(Math.round(x / 6) * 6, Math.round(y / 6) * 6, 4, 4); });
+    if (B.rest === 'mix') ['#3d5a31', '#8a7350', '#2f5f7a', '#4a5240', '#2a2433', '#93845b'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); const x = (i - 0.5) * W / 5.2; g.moveTo(x + 9, 0); g.lineTo(x + 9 + W / 5.2 + 1, 0); g.lineTo(x - 9 + W / 5.2 + 1, H); g.lineTo(x - 9, H); g.fill(); });
+    if (B.rest === 'peaks') { g.fillStyle = 'rgba(255,255,255,.13)'; many(9, (x, y) => { g.beginPath(); g.moveTo(x - 8, y + 5); g.lineTo(x, y - 6); g.lineTo(x + 8, y + 5); g.fill(); }); }
+    if (B.rest === 'runways') { g.strokeStyle = 'rgba(210,210,205,.35)'; g.lineWidth = 5; for (const q of [[0.05, 0.9, 0.95, 0.2], [0.2, 0.05, 0.75, 0.98]]) { g.beginPath(); g.moveTo(q[0] * W, q[1] * H); g.lineTo(q[2] * W, q[3] * H); g.stroke(); } }
+    lap(); g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  }
   // a name edited where it is shown; Enter keeps it, Esc goes back
   function genRename(host, value, done) {
     const inp = document.createElement('input');
@@ -734,36 +752,68 @@
     e.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (b.classList.contains('sel')) return; Audio.ui.select(); if (UI.cur && UI.cur.el) UI.cur.el.dispatchEvent(new Event('gx-tab')); go(b.dataset.to); }));
     return e;
   }
-  S.gen = () => {
+  S.gen = ({ focus: focusAt } = {}) => {
     const el = h('div', 'wk gx');
     const wrap = h('div', 'wk-body stage');
-    const flow = F1.Game.flow;
-    if (!flow.genSeed) flow.genSeed = F1.TrackGen.randomSeed();
-    if (!flow.genStyle) flow.genStyle = 'city';
+    const flow = F1.Game.flow, M = F1.GenMenu, places = M.places(), details = !!flow.genDetails;
+    M.begin(flow);
     el.appendChild(header('track'));
     wrap.appendChild(genHead('create'));
     const split = h('div', 'gx-split');
-    const rail = h('div', 'gx-rail');
+    const rail = h('div', 'gx-rail' + (details ? ' gx-more' : ''));
     const stage = h('div', 'detail gx-stage');
     stage.innerHTML = `<div class="gx-top"><div><h2></h2><div class="country"></div></div><div class="gen-ai"><i></i><span></span></div></div>
       <div class="gx-map"><canvas></canvas><div class="gx-load"><svg viewBox="0 0 200 120" aria-hidden="true"><path pathLength="100" d="M30 86C14 62 26 26 62 24c26-2 34 18 58 14 22-4 44 2 50 26 5 22-16 36-40 32-28-5-44-2-68 2-22 4-48 2-62-12z"/></svg></div></div>
       <div class="stats"></div>`;
     const cv = stage.querySelector('canvas'), aiEl = stage.querySelector('.gen-ai'), map = stage.querySelector('.gx-map');
     const nameEl = stage.querySelector('h2'), subEl = stage.querySelector('.country'), statsEl = stage.querySelector('.stats');
-    const styles = Object.keys(GEN_STYLES);
-    const styleEls = styles.map(k => {
-      const e = h('div', 'gx-style', `<b>${GEN_STYLES[k]}</b><small>${GEN_NOTES[k]}</small>`);
-      rail.appendChild(e); return e;
+    // the kinds of place: one choice each, a new map as soon as one is taken
+    const kinds = [{ id: 'any', name: 'Anywhere', about: 'Any place, any lap: the quickest way to a new map.', back: { ground: '#33333f', rest: 'mix' } }].concat(places);
+    const kindOf = () => (flow.genAny ? 'any' : flow.genStyle);
+    const styleEls = details ? [] : kinds.map(p => {
+      const e = h('div', 'gx-style gx-pic', `<canvas></canvas><b>${p.name}</b><small>${p.about}</small>`);
+      rail.appendChild(e);
+      requestAnimationFrame(() => { const c = e.querySelector('canvas'); if (c && c.isConnected) genPlacePic(c, p); });
+      return e;
     });
+    const about = details ? null : h('div', 'gx-about');
+    if (about) rail.appendChild(about);
+    const tell = id => { if (about) about.textContent = kinds.find(p => p.id === id).about; };
+    // in detail: the place's own options, each left to the seed (Auto) or set by the player, who can also hold
+    // what the seed chose and roll the rest again
+    const opts = [];
+    if (details) {
+      const name = id => kinds.find(p => p.id === id).name.toUpperCase();
+      const w = optRow('Place', '', kinds.map(p => p.id), kindOf, id => { M.pick(flow, id); leave(); go('gen', { focus: 0 }); }, name);
+      rail.appendChild(w.el); opts.push(w);
+      M.rows(flow).forEach(q => {
+        const row = () => M.rows(flow).find(x => x.key === q.key);
+        const o = optRow(q.name, q.note, [-1].concat(q.values.map((v, i) => i)), () => { const x = row(); return x.set ? x.value : -1; }, v => { M.set(flow, q.key, v < 0 ? null : v); show(); },
+          v => { const x = row(); return v >= 0 ? q.values[v].toUpperCase() : x.value == null ? 'AUTO' : 'AUTO: ' + q.values[x.value].toUpperCase(); });
+        const b = h('button', 'gx-lock', '<i></i>');
+        b.type = 'button'; b.tabIndex = -1;
+        o.el.appendChild(b); rail.appendChild(o.el);
+        o.held = () => { const on = row().set; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.title = on ? `${q.name} is held. Let the seed choose` : `Hold ${q.name.toLowerCase()} while the seed changes`; b.setAttribute('aria-label', b.title); };
+        o.hold = () => { M.lock(flow, q.key); Audio.ui.tick(); show(); };
+        b.addEventListener('click', e => { e.stopPropagation(); if (here()) { setFocus(items.indexOf(o)); o.hold(); } });
+        opts.push(o);
+      });
+    }
+    const li = (flag, name, sub, key, cls) => h('div', 'li' + (cls ? ' ' + cls : ''), `<span class="flag">${flag}</span><span><div class="nm">${name}</div><div class="sub">${sub}</div></span><span class="sub">${compact() ? '' : key}</span>`);
+    const more = li('SET', details ? 'Back to Places' : 'Set the Details', details ? 'WHAT YOU SET STAYS SET' : 'LENGTH, CORNERS AND MORE', 'E');
+    const free = details ? li('AUTO', 'All to Auto', 'LEAVE EVERYTHING TO THE SEED', '') : null;
     const seedRow = h('div', 'gx-seed', `<span class="ar-l" role="button" aria-label="Previous seed"></span><label>Seed<input type="text" inputmode="numeric" maxlength="6" autocomplete="off"></label><span class="ar-r" role="button" aria-label="Next seed"></span>`);
     const seedIn = seedRow.querySelector('input');
-    const roll = h('div', 'li', `<span class="flag">NEW</span><span><div class="nm">New Circuit</div><div class="sub">RANDOM SEED</div></span><span class="sub">${compact() ? '' : 'R'}</span>`);
-    const save = h('div', 'li', `<span class="flag">KEEP</span><span><div class="nm"></div><div class="sub"></div></span><span class="sub">${compact() ? '' : 'F'}</span>`);
-    const race = h('div', 'li gx-go', `<span class="flag">GO</span><span><div class="nm">Race This Circuit</div><div class="sub"></div></span><span class="sub"></span>`);
-    const train = h('div', 'li', `<span class="flag">AI</span><span><div class="nm">Train AI</div><div class="sub">DEEP TRAINING LAB</div></span><span class="sub"></span>`);
-    [seedRow, roll, save, train, race].forEach(x => rail.appendChild(x));
+    // the id says everything about a map: whoever types or pastes it gets the same one
+    const idRow = h('div', 'gx-id', `<label>Map id<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Map id: type or paste one"></label><button type="button" tabindex="-1">Copy</button>`);
+    const idIn = idRow.querySelector('input'), idCopy = idRow.querySelector('button');
+    const roll = li('NEW', 'New Circuit', '', 'R');
+    const save = li('KEEP', '', '', 'F');
+    const race = li('GO', 'Race This Circuit', '', '', 'gx-go');
+    const train = li('AI', 'Train AI', 'DEEP TRAINING LAB', '');
+    [more, free, seedRow, idRow, roll, save, train, race].forEach(x => x && rail.appendChild(x));
     const recent = h('div', 'gx-recent');
-    let settle = null, shown = null, job = 0, typed = 0, naming = false;
+    let settle = null, soon = null, shown = null, job = 0, typed = 0, naming = false;
     const here = () => UI.cur && UI.cur.el === el;
     const aiStatus = () => {
       if (!shown) { aiEl.className = 'gen-ai'; aiEl.querySelector('span').textContent = ''; return; }
@@ -780,11 +830,18 @@
     const offAI = F1.LearnJob.onChange(() => { if (here()) aiStatus(); });
     const saved = () => shown && genMaps().find(m => m.id === shown);
     const buttons = () => {
-      const s = saved();
+      const s = saved(), kept = M.rows(flow).filter(q => q.set).length;
       save.querySelector('.nm').textContent = s ? 'Rename Circuit' : 'Save Circuit';
       save.querySelector('.sub').textContent = s ? 'IN YOUR SAVED CIRCUITS' : 'KEEP IT AND NAME IT';
-      save.classList.toggle('off', !shown); race.classList.toggle('off', !shown); train.classList.toggle('off', !shown);
+      save.classList.toggle('off', !shown); race.classList.toggle('off', !shown); train.classList.toggle('off', !shown); idCopy.disabled = !shown;
       race.querySelector('.sub').textContent = shown ? 'CHOOSE A TEAM NEXT' : 'STILL BUILDING';
+      roll.querySelector('.sub').textContent = kept ? `A NEW SEED, ${kept} ${kept === 1 ? 'CHOICE' : 'CHOICES'} HELD` : flow.genAny ? 'ANY PLACE, ANY SEED' : 'RANDOM SEED';
+      if (free) free.classList.toggle('off', !kept);
+      styleEls.forEach((e, k) => { e.classList.toggle('sel', kinds[k].id === kindOf()); e.classList.toggle('at', kinds[k].id === flow.genStyle); });
+      tell(kindOf());
+      opts.forEach(o => { o.render(); if (o.held) o.held(); });
+      if (document.activeElement !== seedIn) seedIn.value = String(flow.genSeed);
+      if (document.activeElement !== idIn) idIn.value = shown || '';
     };
     const recentEls = () => {
       const list = genRecent().filter(m => m.id !== shown).slice(0, 6);
@@ -792,14 +849,14 @@
       list.forEach(m => {
         const e = h('div', 'gx-thumb', `<canvas></canvas><span>${esc(m.name)}</span>`);
         recent.appendChild(e);
-        e.addEventListener('click', () => { flow.genStyle = m.style; flow.genSeed = m.seed; show(); });
+        e.addEventListener('click', () => open(m));
         genThumb(e.querySelector('canvas'), m.pts);
       });
     };
     const paint = def => {
       shown = def.id;
       F1.LearnJob.restore(def.id);
-      const tr = F1.Race.getTrack(def.id);
+      const tr = F1.Race.getTrack(def.id), hour = M.hourOf(def.id);
       aiStatus(); buttons();
       clearTimeout(settle);
       // start learning and remember it once the player stops flicking through seeds
@@ -807,49 +864,68 @@
       flow.track = def.id;
       map.classList.remove('busy');
       nameEl.textContent = def.name;
-      subEl.textContent = `${def.country}  /  ${GEN_STYLES[flow.genStyle]}  /  SEED ${flow.genSeed}`.toUpperCase();
+      subEl.textContent = `${def.country}  /  ${M.label(flow.genStyle, def.id)}  /  SEED ${flow.genSeed}${hour != null && (hour >= 20 || hour < 5) ? '  /  NIGHT RACE' : ''}`.toUpperCase();
       const best = F1.Game.bestLap(def.id, flow.mode);
       statsEl.innerHTML = `<div><b>${(tr.L / 1000).toFixed(3)} km</b><span>LENGTH</span></div><div><b>${tr.apexes.length}</b><span>CORNERS</span></div><div><b>${tr.drs.length}</b><span>OVERTAKE ZONES</span></div><div><b>${best ? U.fmtTime(best) : 'None yet'}</b><span>YOUR BEST LAP</span></div>`;
-      requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true }));
+      requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, num: 21 }));
     };
-    // A classic circuit is ready at once. The elevation-aware styles take some seconds, tried on
-    // the worker pool in the background; a seed already built or saved comes straight back.
+    const fail = (title, text) => { map.classList.remove('busy'); nameEl.textContent = title; statsEl.innerHTML = `<div class="gx-note">${text}</div>`; };
+    // A map takes some seconds, its candidates tried on the worker pool in the background; one already built or
+    // saved comes straight back. Flicking through seeds or options builds only the one the player stops at.
     function show() {
-      const seed = flow.genSeed, my = ++job, style = flow.genStyle, key = style + seed;
-      styleEls.forEach((e, k) => e.classList.toggle('sel', styles[k] === style));
-      if (document.activeElement !== seedIn) seedIn.value = String(seed);
-      if (style === 'classic') { paint(F1.Tracks.byId('gen-' + seed)); return; }
-      const known = cityIds.get(key);
-      if (known) { paint(F1.Tracks.byId(known)); return; }
+      const my = ++job, live = () => my === job && here(), id = M.ready(flow);
+      clearTimeout(settle); clearTimeout(soon);
+      if (id && F1.Race.hasTrack(id)) { M.stop(); paint(F1.Tracks.byId(id)); return; }
       shown = null; flow.track = null;
-      clearTimeout(settle);
+      if (!id) F1.LearnJob.cancel(); // (the map left behind: its drivers would take the processor from the new one)
       aiStatus(); buttons();
       map.classList.add('busy');
-      const what = style === 'city' ? 'Laying out streets and buildings' : 'Grading a lap into the terrain';
+      const what = id ? 'Building it from its id' : flow.genStyle === 'city' ? 'Laying out streets and buildings' : 'Laying a lap into the land';
       nameEl.textContent = 'Building circuit';
-      subEl.textContent = `${GEN_STYLES[style]}  /  SEED ${seed}`.toUpperCase();
+      subEl.textContent = `${M.label(flow.genStyle, id)}  /  SEED ${flow.genSeed}`.toUpperCase();
       statsEl.innerHTML = `<div class="gx-note">${what}. This takes a few seconds.</div>`;
-      const live = () => my === job && here();
-      F1.Gen2Pool.make(seed, style, n => { if (live() && !shown) statsEl.firstChild.textContent = `${what}. ${n} layouts tried.`; }).then(res => {
-        if (!live()) return;
-        const def = F1.TrackGen2.adopt(res);
-        cityIds.set(key, def.id);
-        paint(def);
-      }).catch(() => {
-        if (!live()) return;
-        map.classList.remove('busy');
-        nameEl.textContent = 'No circuit for this seed';
-        statsEl.innerHTML = `<div class="gx-note">No layout passed the checks. ${compact() ? 'Tap New Circuit' : 'Press R'} to try another seed.</div>`;
-      });
+      soon = setTimeout(() => {
+        M.make(flow, n => { if (live() && !shown) statsEl.firstChild.textContent = `${what}. ${n} ${n === 1 ? 'layout' : 'layouts'} tried.`; }).promise.then(def => { if (live()) paint(def); }).catch(e => {
+          if (!live()) return;
+          if (id) fail('No circuit for this id', 'This id does not make a circuit in this version of the game.');
+          else fail('No circuit for this seed', `No layout passed the checks. ${compact() ? 'Tap New Circuit' : 'Press R'} to try another seed.`);
+        });
+      }, 180);
     }
-    const setSeed = v => { flow.genSeed = U.clamp(Math.floor(v) || 1, 1, 999999); show(); };
-    const setStyle = k => { flow.genStyle = k; show(); };
+    const again = () => { if (details) { leave(); go('gen', { focus: UI.focus }); } else show(); };
+    const open = m => { M.hold(flow, m); again(); };
+    const setSeed = v => { M.seed(flow, v); show(); };
+    const another = () => { const s = flow.genStyle; M.roll(flow); if (s !== flow.genStyle) again(); else show(); };
+    const setKind = id => { if (id === kindOf() && id !== 'any') return; M.pick(flow, id); show(); };
+    const stepKind = d => { const i = kinds.findIndex(p => p.id === kindOf()); setKind(kinds[(i + d + kinds.length) % kinds.length].id); };
     seedIn.addEventListener('input', () => { seedIn.value = seedIn.value.replace(/\D/g, ''); });
     seedIn.addEventListener('keydown', e => {
       if (e.key === 'Enter') seedIn.blur();
       else if (e.key === 'Escape') { seedIn.value = String(flow.genSeed); seedIn.blur(); }
     });
     seedIn.addEventListener('blur', () => { const v = +seedIn.value; if (v && v !== flow.genSeed) setSeed(v); else seedIn.value = String(flow.genSeed); });
+    // an id typed or pasted: taken at once when it reads as one, or on Enter
+    const takeId = () => {
+      const t = idIn.value.trim(), m = t && t !== shown ? M.read(t) : null;
+      idRow.classList.toggle('bad', !!t && t !== shown && !m);
+      if (m) { idIn.blur(); open(m); }
+      return !!m;
+    };
+    idIn.addEventListener('focus', () => setTimeout(() => idIn.select(), 0));
+    idIn.addEventListener('input', () => idRow.classList.remove('bad'));
+    idIn.addEventListener('paste', () => setTimeout(takeId, 0));
+    idIn.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { if (!takeId() && !idRow.classList.contains('bad')) idIn.blur(); } else if (e.key === 'Escape') { idIn.value = shown || ''; idIn.blur(); }
+    });
+    idIn.addEventListener('blur', () => { if (!idRow.classList.contains('bad')) idIn.value = shown || ''; });
+    idIn.addEventListener('click', e => e.stopPropagation());
+    const copyId = () => {
+      if (!shown) return;
+      const said = ok => { idCopy.textContent = ok ? 'Copied' : 'Press Ctrl C'; setTimeout(() => { idCopy.textContent = 'Copy'; }, 1600); };
+      const byHand = () => { idIn.focus(); idIn.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* not allowed */ } if (ok) idIn.blur(); said(ok); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(shown).then(() => said(true), byHand); else byHand();
+    };
+    idCopy.addEventListener('click', e => { e.stopPropagation(); if (here()) { Audio.ui.select(); copyId(); } });
     const rename = () => {
       if (!shown || naming) return;
       const def = F1.Tracks.byId(shown), tr = F1.Race.getTrack(shown);
@@ -862,10 +938,11 @@
     split.appendChild(rail); split.appendChild(stage);
     wrap.appendChild(split);
     el.appendChild(wrap);
-    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['TAB', 'Saved circuits'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
-    show(); recentEls();
-    const leave = () => { job++; offAI(); clearTimeout(settle); };
+    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details']].concat(details ? [['L', 'Hold']] : [], [['C', 'Copy id'], ['TAB', 'Saved circuits'], ['ENTER', 'Confirm'], ['ESC', 'Back']])));
+    // (a map being made goes on while only the panel changes)
+    const leave = () => { job++; offAI(); clearTimeout(settle); clearTimeout(soon); };
     el.addEventListener('gx-tab', leave);
+    const turn = () => { leave(); flow.genDetails = !details; go('gen', { focus: 'more' }); };
     const onKey = code => {
       if (naming) return true;
       const m = /^(?:Digit|Numpad)(\d)$/.exec(code);
@@ -876,8 +953,11 @@
         return true;
       }
       if (code === 'Backspace' && performance.now() - typed < 1500) { setSeed(Math.floor(flow.genSeed / 10) || 1); typed = performance.now(); return true; }
-      if (code === 'KeyR') { setSeed(F1.TrackGen.randomSeed()); Audio.ui.tick(); return true; }
+      if (code === 'KeyR') { another(); Audio.ui.tick(); return true; }
       if (code === 'KeyF') { rename(); return true; }
+      if (code === 'KeyE') { Audio.ui.select(); turn(); return true; }
+      if (code === 'KeyC') { copyId(); return true; }
+      if (code === 'KeyL' && details) { const o = UI.items[UI.focus]; if (o && o.hold) o.hold(); return true; }
       if (code === 'Tab') { leave(); go('genSaved'); return true; }
       return false;
     };
@@ -885,14 +965,19 @@
     const trainIt = () => { if (shown && F1.TrainLab) F1.TrainLab.open(shown, { onClose: aiStatus }); };
     aiEl.style.cursor = 'pointer'; aiEl.title = 'Open the AI training lab'; aiEl.addEventListener('click', trainIt);
     const items = [
-      ...styles.map((k, i) => ({ el: styleEls[i], activate: () => setStyle(k), left: () => setStyle(styles[(styles.indexOf(flow.genStyle) + styles.length - 1) % styles.length]), right: () => setStyle(styles[(styles.indexOf(flow.genStyle) + 1) % styles.length]) })),
+      ...styleEls.map((e, i) => ({ el: e, onFocus: () => tell(kinds[i].id), activate: () => setKind(kinds[i].id), left: () => stepKind(-1), right: () => stepKind(1) })),
+      ...opts,
+      { el: more, activate: turn },
+      ...(free ? [{ el: free, activate: () => { M.clear(flow); show(); } }] : []),
       { el: seedRow, activate: () => seedIn.focus(), left: () => setSeed(flow.genSeed - 1), right: () => setSeed(flow.genSeed + 1) },
-      { el: roll, activate: () => setSeed(F1.TrackGen.randomSeed()) },
+      { el: idRow, activate: () => idIn.focus() },
+      { el: roll, activate: another },
       { el: save, activate: rename },
       { el: train, activate: trainIt },
       { el: race, activate: raceIt },
     ];
-    return { el, items, onKey, focus: items.length - 1, primary: { label: 'RACE', fn: raceIt }, back: () => { leave(); go('track'); } };
+    show(); recentEls();
+    return { el, items, onKey, pickable: false, focus: focusAt === 'more' ? items.findIndex(i => i.el === more) : focusAt != null ? focusAt : items.length - 1, primary: { label: 'RACE', fn: raceIt }, back: () => { leave(); M.stop(); go('track'); } };
   };
 
   // the player's kept circuits
@@ -909,8 +994,7 @@
     let naming = false;
     const cur = () => maps[UI.focus];
     const open = m => {
-      flow.genStyle = m.style; flow.genSeed = m.seed; flow.track = m.id;
-      if (m.id.startsWith('gen2-')) cityIds.set(m.style + m.seed, m.id);
+      F1.GenMenu.hold(flow, m); flow.track = m.id;
       go(flow.kind === 'spectate' ? 'setup' : 'team');
     };
     const rename = () => {
@@ -920,10 +1004,10 @@
       genRename(nm, m.name, name => { naming = false; genSetName(m.id, name); m.name = name; nm.textContent = name; });
     };
     const del = () => { const m = cur(); if (m) { genDelete(m.id); go('genSaved'); } };
-    const trainIt = () => { const m = cur(); if (m && !naming && F1.TrainLab) { if (m.id.startsWith('gen2-')) cityIds.set(m.style + m.seed, m.id); flow.genStyle = m.style; flow.genSeed = m.seed; F1.LearnJob.restore(m.id); F1.TrainLab.open(m.id, { onClose: () => go('genSaved') }); } };
+    const trainIt = () => { const m = cur(); if (m && !naming && F1.TrainLab) { F1.GenMenu.hold(flow, m); F1.LearnJob.restore(m.id); F1.TrainLab.open(m.id, { onClose: () => go('genSaved') }); } };
     maps.forEach(m => {
       const best = F1.Game.bestLap(m.id, flow.mode);
-      const e = h('div', 'gx-card', `<canvas></canvas><b></b><small>${GEN_STYLES[m.style] || ''}  /  SEED ${m.seed}</small><small>${m.km.toFixed(2)} KM  /  ${m.corners} CORNERS  /  ${best ? U.fmtTime(best) : 'NOT RACED'}</small><small class="gx-ai">${(() => { F1.LearnJob.restore(m.id); const di = F1.LearnJob.deepInfo(m.id); return di && !di.partial && !di.none ? 'AI: FULLY TRAINED' : di ? 'AI: PART TRAINED' : F1.LearnJob.status(m.id).state === 'done' ? 'AI: QUICK LEARNED' : 'AI: NOT TRAINED'; })()}</small>`);
+      const e = h('div', 'gx-card', `<canvas></canvas><b></b><small>${F1.GenMenu.label(m.style, m.id)}  /  SEED ${m.seed}</small><small>${m.km.toFixed(2)} KM  /  ${m.corners} CORNERS  /  ${best ? U.fmtTime(best) : 'NOT RACED'}</small><small class="gx-ai">${(() => { F1.LearnJob.restore(m.id); const di = F1.LearnJob.deepInfo(m.id); return di && !di.partial && !di.none ? 'AI: FULLY TRAINED' : di ? 'AI: PART TRAINED' : F1.LearnJob.status(m.id).state === 'done' ? 'AI: QUICK LEARNED' : 'AI: NOT TRAINED'; })()}</small>`);
       e.querySelector('b').textContent = m.name;
       grid.appendChild(e);
       items.push({ el: e, activate: () => { if (!naming) open(m); } });
