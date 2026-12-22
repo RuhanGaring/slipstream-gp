@@ -144,7 +144,7 @@ class Cell:
                     s.rect(x, y + .015, min(x + w, x1), y + h, c, None, .25)
                     if kind == 'bottles': s.rect(x, y + h * .68, x + w * .3, y + h, lin('#20262a'), None, .1); s.rect(x + w * .7, y + h * .68, x + w, y + h, lin('#20262a'), None, .1); s.rect(x + .005, y + h * .2, x + w - .005, y + h * .45, lin('#d9d4c4') * shade, None, .25)
                 x += w + r.uniform(.005, .06)
-    def figure(s, x, y, h, col, shade=.45):
+    def figure(s, x, y, h, col, shade=.24):
         """a dressed dummy"""
         X, Y = (s.X - x) / h, (s.Y - y) / h; body = (Y > .45) & (Y < .82) & (np.abs(X) < .085 + .05 * np.abs(Y - .62)) | (Y > .12) & (Y <= .45) & (np.abs(X) < .15 - .12 * (Y - .12)); s.mask(body, lin(col) * shade, None, .25)
         s.mask((X ** 2 / .8 + (Y - .92) ** 2 < .055 ** 2) | (np.abs(X) < .025) & (Y > .8) & (Y < .9) | (np.abs(np.abs(X) - .05) < .018) & (Y < .12) & (Y > 0), lin('#cbbfae') * shade, None, .25)
