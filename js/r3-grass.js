@@ -381,12 +381,12 @@
     '    if (grow > 0.02 && gOnScreen(vec3(w.x, gGroundY(w), w.y), 0.3 * uGR.y)) {',
     '      vec4 gm = texture2D(uGrassMask, (w - uGrassMaskB.xy) / uGrassMaskB.zw);',
     '      if (gm.r > 0.40 + 0.25 * h1.x) {',
-    '        vec3 c = lawnTint(w, cameraPosition); float ring = lawnFeet(c, gm), core = lawnDeadC;',
-    '        if (h1.y > 0.15 * lawnDry + 0.5 * core + 0.45 * lawnBare) {',
-    '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnStraw(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
+    '        vec3 c = lawnTint(w, cameraPosition); float ring = lawnFeet(c, gm), core = lawnDeadK;',
+    '        if (h1.y > 0.15 * lawnDry + 0.55 * core) {',
+    '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnDead(lawnStraw(vGG)); vGG = lawnDead(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
     // which tuft: the mown sward's four, fescue in its clumps, the thin one where it is worn, clover, the uncut one at the feet of things
-    '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < lawnDry * 0.8 - 0.35 ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
-    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.35 * core) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
+    '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < max(lawnDry - 0.35, 0.7 * core) ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
+    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.4 * core) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
     // the card: turned at random, leaning out from the clump's middle by up to half its height
     '          float az = 6.2832 * (h0.z + position.z * 0.25 + (h2.x - 0.5) * 0.2), cs = cos(az), sn = sin(az), lean = mix(0.15, 0.75, h2.z);',
     '          vec2 ax = vec2(cs, sn), out2 = vec2(-sn, cs);',
@@ -399,7 +399,7 @@
     '          gN = normalize(vec3(0.0, 1.0, 0.0) + vec3(out2.x * 0.20 + lawnTilt.x * uSward.z, 0.0, out2.y * 0.20 + lawnTilt.y * uSward.z) * mix(0.3, 1.0, smoothstep(0.1, 0.6, uSunDir.y)));',
     '          float fl = step(0.5, h2.x * 7.0 - floor(h2.x * 7.0)), u = mix(uv.x, 1.0 - uv.x, fl);',
     '          gUV = vec2((mod(ty, 4.0) + mix(0.004, 0.996, u)) / 4.0, (ty < 4.0 ? 0.5 : 0.0) + mix(0.002, 0.49, uv.y));',
-    '          vGD = vec4(lawnDry + (h2.y - 0.5) * 0.30, position.y * H / 0.55, uSunDir.y, position.y);',
+    '          vGD = vec4(lawnDry + (h2.y - 0.5) * 0.12, position.y * H / 0.55, uSunDir.y, position.y);',
     '        } } } }',
     '  objectNormal = gN;',
   ].join('\n');
@@ -414,7 +414,7 @@
         '  vec4 gT = texture2D(map, vMapUv); if (gT.a < 0.45 || vGD.w < 0.02 + 0.16 * gT.g) discard; diffuseColor.a = 1.0;', // (its foot is lost among the blades of the ground: no straight cut along the card)
         // (how many blades a pixel holds: past a few, their ranks have run together in the atlas's mips)
         '  vec2 gd = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(2048.0, 512.0); float gs = smoothstep(3.0, 24.0, max(gd.x, gd.y));',
-        '  diffuseColor.rgb = mix(vGG, vGS, clamp((vGD.x - gT.g) / mix(0.30, 1.0, gs) + 0.5, 0.0, 1.0)) * mix(gT.r * 2.5, 1.0, gs * 0.5);'].join('\n'))
+        '  diffuseColor.rgb = mix(vGG, vGS, clamp((vGD.x - gT.g) / mix(0.22, 1.0, gs) + 0.5, 0.0, 1.0)) * mix(gT.r * 2.5, 1.0, gs * 0.5);'].join('\n'))
       .replace('#include <alphatest_fragment>', '')
       // both faces of a card take its one normal (a flipped back face would go dark)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')

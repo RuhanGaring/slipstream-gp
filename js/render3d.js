@@ -2999,11 +2999,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // visible reflectance is 0.07 to 0.10, and nearly cream. The panel's own colours, then the picture's, act after it, so
       // it is stronger here than turf is. What differs between circuits is how much of the turf is straw, uSward.x)
       const L0 = LOOKS[Tracks.lookOf(tr)] || LOOKS.kestrel;
-      F1.R3S.U.uLawnGrade.value.set(1.47, 1.04, 0, 0);
+      F1.R3S.U.uLawnGrade.value.set(1.50, 1.04, 0, 0);
       F1.R3S.U.uFarLawn.value.set(...(L0.farLawn || [0.3, 0.36, 0.17, 0]));
       F1.R3S.U.uFieldK.value = L0.fieldK == null ? 0.7 : L0.fieldK;
-      // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): lush in the wet north and on the islands, half dry in the south
-      F1.R3S.U.uSward.value.x = ({ nordwald: 0.12, hakone: 0.14, ileverte: 0.12, kestrel: 0.26, lucerne: 0.16, montaurele: 0.22, varenna: 0.26, bahia: 0.30, lonestar: 0.50, sierra: 0.62, rimal: 0.60 })[Tracks.lookOf(tr)] || 0.2;
+      // how much of the turf is straw on ordinary ground here (js/r3-shaders.js lawnTint): a few in a hundred in the wet north and on the islands, a quarter or more in the dry south
+      F1.R3S.U.uSward.value.x = ({ nordwald: 0.06, hakone: 0.07, ileverte: 0.06, kestrel: 0.07, lucerne: 0.08, montaurele: 0.10, varenna: 0.12, bahia: 0.13, lonestar: 0.26, sierra: 0.28, rimal: 0.40 })[Tracks.lookOf(tr)] || 0.1;
       F1.R3S.U.uLawnMacK.value = !G.__aliveOff && !tr.def.real ? 1 : 0; // (the turf's broad dry and lush stretches: the generated circuits, premade ones too)
     }
     F1.R3S.patchTree(built.root);
@@ -3607,32 +3607,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
       }
       add((yield* gtkGeo(gr)), M.gravel);
-      // worn verges: a strip of sandy soil and thinned turf where the grass meets the track or
-      // the run-off, 0.25 to 0.8 m wide and broken up toward the grass (a decal over the lawn)
       if (style !== 'street') {
-        const wa = new Acc();
-        for (const side of [0, 1]) {
-          const sg = side ? 1 : -1;
-          // (behind the kerb and the run-off as drawn: the decal must never lie over the paint, and it
-          // lies on the verge, which is level with the track there)
-          const edge = k => hwA[k] + Math.max(kerbE[side][k], runE[side][k]) + 0.04;
-          const yAt = (k, d) => tr.z[k] + Tracks.crossZ(tr, k, d) + 0.02;
-          let prev = -1, len = 0, px = 0, pz = 0;
-          for (let i = 0; i <= N; i++) {
-            const k = mod(i, N), e0 = edge(k), wd = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(k * 0.37 + side * 2.1) * Math.sin(k * 0.071 + 1.3));
-            if (prev >= 0 && Math.abs(e0 - edge(mod(i - 1, N))) > 1.5) prev = -1; // a step in the edge (run-off starts): start a new strip
-            const ax = tr.x[k] + tr.nx[k] * sg * (e0 - 0.05), az = tr.y[k] + tr.ny[k] * sg * (e0 - 0.05);
-            const bx = tr.x[k] + tr.nx[k] * sg * (e0 + wd), bz = tr.y[k] + tr.ny[k] * sg * (e0 + wd);
-            if (prev >= 0) len += Math.hypot(ax - px, az - pz);
-            px = ax; pz = az;
-            const a = wa.v(ax, yAt(k, sg * e0), az, 0, 1, 0, len / 30, 0);
-            wa.v(bx, yAt(k, sg * (e0 + wd)), bz, 0, 1, 0, len / 30, 1);
-            if (prev >= 0) { if (!side) wa.t(prev, a, prev + 1), wa.t(prev + 1, a, a + 1); else wa.t(prev, prev + 1, a), wa.t(prev + 1, a + 1, a); } // (facing up, as M.verge below: turned over it was a dark band in sun, like a shadow nothing cast, and ochre in rain)
-            prev = a;
-          }
-        }
-        if (!M.wear) { M.wear = std({ map: T.wear(), color: '#8f8268', transparent: true, opacity: 0.35, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); M.wear.userData.maskK = 0.5; }
-        add((yield* geoOf(wa)), M.wear, { order: 1, far: 300 });
+        // (the worn verge, a sandy decal along the edge, is gone: its straight outer side read as a painted band. The
+        // strip where tarmac meets grass, M.verge below, and the tired grass beside it, r3-shaders.js lawnTint, do its work)
         // Gravel spilt over the edges of every trap: thrown on to the grass behind it and on to the
         // tarmac strip in front by the cars that went in and came out (the surveyed circuits model
         // this as a band of their own over each edge of the gravel, Sakhir's "gravaborde"). Ours
