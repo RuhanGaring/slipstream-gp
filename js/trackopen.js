@@ -46,14 +46,14 @@
   // range: metres between the lap's lowest and highest point for the climb setting (flat, rolling, hilly), from the
   // surveyed elevation of the real circuits of each kind; g: the steepest the road may be, on a straight and in a corner
   const KIND = {
-    park: { style: 'park', looks: ['kestrel', 'varenna', 'hakone'], range: [[4, 10], [13, 25], [28, 44]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [11.5, 13.5], forms: { valley: 3, scarp: 2, hill: 3, bowl: 2 }, water: { lake: 4, river: 3, none: 4 }, origin: { built: 4, roads: 3, field: 1 }, site: { woods: 15, scatter: [24, 48], rim: [0.3, 0.6], belt: [0.12, 0.34], fields: 0.5 } },
-    classic: { style: 'park', looks: ['kestrel', 'varenna'], range: [[3, 8], [11, 22], [26, 42]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [10.5, 12.5], forms: { hill: 3, scarp: 3, valley: 2, plateau: 3 }, water: { lake: 1, river: 2, none: 6 }, origin: { roads: 4, field: 4, built: 2 }, site: { woods: 9, scatter: [10, 26], rim: [0.12, 0.32], belt: [0.03, 0.18], fields: 0.85 } },
-    mountain: { style: 'park', looks: ['sierra', 'hakone'], range: [[36, 46], [48, 68], [72, 108]], g: [0.155, 0.11], cut: 1.15, fill: 0.72, w: [10.5, 13], forms: { side: 5, valley: 3, spur: 3 }, water: { lake: 1, river: 3, none: 4 }, origin: { roads: 4, built: 4 }, site: { woods: 22, scatter: [30, 60], rim: [0.55, 0.8], belt: [0.25, 0.5], fields: 0 } },
-    modern: { style: 'modern', looks: ['rimal', 'lonestar'], range: [[3, 8], [11, 21], [27, 42]], g: [0.09, 0.07], cut: 0.45, fill: 0.45, w: [13, 15.5], forms: { hill: 4, scarp: 2, dunes: 4 }, water: { lake: 1, none: 7 }, origin: { built: 1 }, site: { woods: 3, scatter: [0, 5], rim: [0, 0], belt: [0, 0], fields: 0 } },
+    park: { style: 'park', looks: ['kestrel', 'varenna', 'hakone'], range: [[4, 10], [13, 25], [28, 44]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [11.5, 13.5], forms: { valley: 3, scarp: 2, hill: 3, bowl: 2 }, water: { lake: 4, river: 3, none: 4 }, origin: { built: 4, roads: 3, field: 1 }, site: { woods: 15, scatter: [24, 48], rim: [0.3, 0.6], belt: [0.12, 0.34], fields: 0.5, farm: [0.9, { arable: 2, dairy: 3, rape: 1, dry: 1 }, 2.6, 6, 0.08, 0.6] } },
+    classic: { style: 'park', looks: ['kestrel', 'varenna'], range: [[3, 8], [11, 22], [26, 42]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [10.5, 12.5], forms: { hill: 3, scarp: 3, valley: 2, plateau: 3 }, water: { lake: 1, river: 2, none: 6 }, origin: { roads: 4, field: 4, built: 2 }, site: { woods: 9, scatter: [10, 26], rim: [0.12, 0.32], belt: [0.03, 0.18], fields: 0.85, farm: [1, { arable: 3, rape: 2, dry: 1.5, dairy: 1 }, 3.5, 8, 0.08, 0.55] } },
+    mountain: { style: 'park', looks: ['sierra', 'hakone'], range: [[36, 46], [48, 68], [72, 108]], g: [0.155, 0.11], cut: 1.15, fill: 0.72, w: [10.5, 13], forms: { side: 5, valley: 3, spur: 3 }, water: { lake: 1, river: 3, none: 4 }, origin: { roads: 4, built: 4 }, site: { woods: 22, scatter: [30, 60], rim: [0.55, 0.8], belt: [0.25, 0.5], fields: 0, farm: [0.75, { meadow: 1 }, 1.8, 3.4, 0.1, 0.05] } },
+    modern: { style: 'modern', looks: ['rimal', 'lonestar'], range: [[3, 8], [11, 21], [27, 42]], g: [0.09, 0.07], cut: 0.45, fill: 0.45, w: [13, 15.5], forms: { hill: 4, scarp: 2, dunes: 4 }, water: { lake: 1, none: 7 }, origin: { built: 1 }, site: { woods: 3, scatter: [0, 5], rim: [0, 0], belt: [0, 0], fields: 0, farm: [1, { desert: 1 }, 14, 34, 0.09, 0] } },
     // (places of their own that the game draws as one of the four: like)
-    airfield: { like: 'classic', style: 'park', looks: ['kestrel', 'varenna'], range: [[2, 5], [6, 11], [12, 19]], g: [0.08, 0.06], cut: 0.55, fill: 0.5, w: [12.5, 15], forms: { plateau: 1 }, water: { none: 1 }, origin: { field: 1 }, site: { woods: 4, scatter: [4, 12], rim: [0.05, 0.18], belt: [0, 0.06], fields: 0.9 } },
-    dunes: { like: 'park', style: 'park', looks: ['kestrel', 'varenna'], range: [[6, 11], [13, 24], [26, 40]], g: [0.11, 0.08], cut: 0.6, fill: 0.5, w: [10.5, 12.5], forms: { dunes: 1 }, water: { none: 1 }, origin: { built: 3, roads: 2 }, keep: { rock: 1, village: 1, farm: 1 }, site: { woods: 3, scatter: [2, 9], rim: [0, 0.08], belt: [0, 0.04], fields: 0 } },
-    forest: { like: 'mountain', style: 'park', looks: ['hakone', 'sierra'], range: [[16, 26], [28, 44], [46, 64]], g: [0.12, 0.09], cut: 0.9, fill: 0.62, w: [10.5, 12.5], forms: { valley: 4, side: 2, spur: 1 }, water: { river: 5, none: 2 }, origin: { roads: 4, built: 3 }, keep: { wood: 4, rock: 1, farm: 1 }, site: { woods: 26, scatter: [45, 70], rim: [0.8, 0.95], belt: [0.5, 0.75], fields: 0 } },
+    airfield: { like: 'classic', style: 'park', looks: ['kestrel', 'varenna'], range: [[2, 5], [6, 11], [12, 19]], g: [0.08, 0.06], cut: 0.55, fill: 0.5, w: [12.5, 15], forms: { plateau: 1 }, water: { none: 1 }, origin: { field: 1 }, site: { woods: 4, scatter: [4, 12], rim: [0.05, 0.18], belt: [0, 0.06], fields: 0.9, farm: [1, { arable: 3, rape: 2 }, 7, 14, 0.08, 0.3] } },
+    dunes: { like: 'park', style: 'park', looks: ['kestrel', 'varenna'], range: [[6, 11], [13, 24], [26, 40]], g: [0.11, 0.08], cut: 0.6, fill: 0.5, w: [10.5, 12.5], forms: { dunes: 1 }, water: { none: 1 }, origin: { built: 3, roads: 2 }, keep: { rock: 1, village: 1, farm: 1 }, site: { woods: 3, scatter: [2, 9], rim: [0, 0.08], belt: [0, 0.04], fields: 0, farm: [0.5, { links: 1 }, 3, 7, 0.06, 0.03] } },
+    forest: { like: 'mountain', style: 'park', looks: ['hakone', 'sierra'], range: [[16, 26], [28, 44], [46, 64]], g: [0.12, 0.09], cut: 0.9, fill: 0.62, w: [10.5, 12.5], forms: { valley: 4, side: 2, spur: 1 }, water: { river: 5, none: 2 }, origin: { roads: 4, built: 3 }, keep: { wood: 4, rock: 1, farm: 1 }, site: { woods: 26, scatter: [45, 70], rim: [0.8, 0.95], belt: [0.5, 0.75], fields: 0, farm: [0.6, { glade: 1 }, 1.4, 2.6, 0.09, 0.02] } },
   };
   const likeOf = kind => KIND[kind].like || kind;
 
@@ -610,6 +610,13 @@
     const put = (x, y) => { const n = near(x, y); if (n[0] < 90) return; const m = (n[0] - 45) * (kind === 'mountain' ? 0.5 : 0.22) * cl; S.push([Math.round(x), Math.round(y), Math.round(U.clamp(h.at(x, y), n[1] - m, n[1] + m) * 10) / 10]); };
     let r = 0; for (let y = y0 - pad; y <= y1 + pad; y += st * 0.87, r++) for (let x = x0 - pad + (r % 2) * st / 2; x <= x1 + pad; x += st) put(x, y);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; for (let k = 0; k < 14; k++) { const a = k / 14 * 2 * PI; put(cx + Math.cos(a) * ((x1 - x0) / 2 + 950), cy + Math.sin(a) * ((y1 - y0) / 2 + 950)); }
+    // (a lake lies in a hollow of its own; how high the water stands is seen once the land is built: waterLevels)
+    for (const k of P.keep) if (k.kind === 'lake') {
+      const u = s => [(s[0] - k.x) * k.c + (s[1] - k.y) * k.s, -(s[0] - k.x) * k.s + (s[1] - k.y) * k.c]; let low = 1e9;
+      for (let i = S.length - 1; i >= 0; i--) { const q = u(S[i]), e = (q[0] / k.rx) ** 2 + (q[1] / k.ry) ** 2; if (e < 2.6) low = Math.min(low, S[i][2]); if (e < 1.1) S.splice(i, 1); }
+      if (low > 1e8) low = near(k.x, k.y)[1];
+      for (const [a, b, dz] of [[0, 0, -6], [0.5, 0, -4.5], [-0.5, 0, -4.5], [0, 0.5, -4.5], [0, -0.5, -4.5]]) S.push([Math.round(k.x + a * k.rx * k.c - b * k.ry * k.s), Math.round(k.y + a * k.rx * k.s + b * k.ry * k.c), Math.round((low + dz) * 10) / 10]);
+    }
     return S;
   }
 
@@ -697,6 +704,10 @@
     const used = {}, take = l => { const f = l.filter(n => !used[n]); if (!f.length) return null; const n = f[d.I(f.length)]; used[n] = 1; return n; };
     for (const c of C) { if (c.tag || Math.abs(c.deg) < 24) continue; const k = P.keep.find(q => Math.hypot(q.x - c.at[0], q.y - c.at[1]) < q.rx + 170); c.name = (k && d.yes(0.7) && take(NAMED[k.kind])) || (spec.origin === 'field' && d.yes(0.5) && take(NAMED.field)) || (d.yes(0.8) && take(NAMED[kind])) || null; }
   }
+  const CROPS = {
+    arable: { wheat: 3, green: 3, barley: 2, plough: 1.4, hay: 1.6 }, rape: { wheat: 3, rape: 2, green: 2.5, barley: 1.5, plough: 1 }, dairy: { hay: 4, green: 4, barley: 0.8, fallow: 0.8, '-': 1.6 },
+    dry: { wheat: 4, straw: 4, vine: 1.4, fallow: 3, plough: 0.7, '-': 2.5 }, meadow: { hay: 4, green: 2, '-': 6 }, glade: { hay: 3, green: 1, '-': 6 }, desert: { salt: 1, sand: 2, scrub: 2.4, '-': 8 }, links: { hay: 2, scrub: 1.5, '-': 7 },
+  };
   function siteOf(d, q, own) {
     const kind = likeOf(own), KS = KIND[own].site;
     const { P, spec, S0, lap, h, D } = q, M = h.X.length, ds = h.ds, L = lap.L, r1 = v => Math.round(v * 10) / 10, boxes = [];
@@ -724,6 +735,13 @@
     const crowd = { sparse: 0, normal: 1, big: 2 }[D.crowd]; st(-70, [110, 180, 260][crowd] * d.R(0.85, 1.2), -S0.pit);
     const R = lap.corners.map((c, i) => { const p = lap.corners[(i + lap.corners.length - 1) % lap.corners.length], gap = (((c.in - p.out) % 1) + 1) % 1 * L, a = Math.abs(c.th) / D2R; return { c, i, a, v: (gap > 250 ? 1.4 : 0) + (c.R < 34 ? 0.9 : 0) + (a > 110 ? 0.9 : 0) + (i === 0 ? 1.6 : 0) + d.R(0, 1.3) - (a < 25 ? 3 : 0) }; }).sort((a, b) => b.v - a.v);
     for (let k = 0, n = [2, 4, 6][crowd] + d.I(3); k < R.length && out.stands.length < n + 1; k++) { const c = R[k].c, o = -Math.sign(c.th), s = R[k].a > 60 ? c.apex * L + d.R(-20, 40) : c.out * L + 30; st(s, d.R(50, 95) * [0.7, 1, 1.35][crowd], o); }
+    // grass banks for those without a seat, outside a corner that has no stand (the earth out of the cuttings)
+    const banks = []; for (let k = 0, n = spec.era === 2 ? 1 : 2 + d.I(2); k < R.length && banks.length < n; k++) {
+      const c = R[k].c, o = -Math.sign(c.th), len = (((c.out - c.in) % 1) + 1) % 1 * L, s0 = c.in * L + Math.min(20, len * 0.2), s1 = c.in * L + Math.max(len, 70) + 15, w = d.R(20, 30); if (R[k].a < 40 || s0 < 120 || s1 > L - 460) continue;
+      let ok = true; for (let q2 = 0; q2 <= 6 && ok; q2++) { const s = s0 + (s1 - s0) * q2 / 6, e = h.E[((Math.round(s / ds) % M) + M) % M]; for (const v of [12, 24, 14 + w]) { const p = on(s, o * (e + v)); if (room(p[0], p[1]) < v * 0.8 || clash(p[0], p[1], 6)) ok = false; } } if (!ok) continue;
+      banks.push([Math.round(s0), Math.round(s1), o > 0 ? 'R' : 'L', r1(d.R(2.6, 5)), Math.round(d.R(8, 12)), Math.round(w)]); for (let q2 = 0; q2 <= 6; q2++) hold(...on(s0 + (s1 - s0) * q2 / 6, o * (h.E[((Math.round((s0 + (s1 - s0) * q2 / 6) / ds) % M) + M) % M] + 8 + w / 2)), 16);
+    }
+    D.land.mounds = banks;
     // car parks: by the gate, along the road, behind the stands
     const want = [2, 4, 6][crowd] + d.I(2), ang = Math.atan2(A.t[1], A.t[0]) / D2R;
     for (let t = 0; t < 90 && out.lots.length < want; t++) {
@@ -760,13 +778,12 @@
       const g = slope(x, y), a = Math.atan2(g[0], -g[1]), ca = Math.cos(a), sa = Math.sin(a), n = 9 + d.I(5), poly = []; for (let i = 0; i < n; i++) { const b = i / n * 2 * PI, w = r * d.R(0.68, 1.12), u = Math.cos(b) * w * 1.35, v = Math.sin(b) * w * 0.75; let e = 1; while (e > 0.12 && (room(x + (u * ca - v * sa) * e, y + (u * sa + v * ca) * e) < 9 || clash(x + (u * ca - v * sa) * e, y + (u * sa + v * ca) * e, 7))) e -= 0.08; poly.push([r1(x + (u * ca - v * sa) * e), r1(y + (u * sa + v * ca) * e)]); }
       out.woods.push({ poly, gap: kind === 'mountain' ? 8 : d.pick({ 8: 2, 10: 1 }) | 0, r: kind === 'modern' ? 4 : Math.round(d.R(4.6, 6.8) * 10) / 10 }); hold(x, y, r * 0.55);
     }
-    // the farmer's side of the fence, and what is left of his land inside the lap
+    // the farmer's side of the fence (js/circuitkit.js cuts all the land left over into fields: along the old road, of the
+    // region's own size, with the region's own crops), and what is left of his land inside the lap
+    if (KS.farm && d.yes(KS.farm[0])) {
+      const [, crops, lo, hi, slope, hedge] = KS.farm, mix = CROPS[d.pick(crops)]; out.farm = { a: Math.round(ang + d.R(-14, 14)), size: r1(d.R(lo, hi)), kinds: Object.fromEntries(Object.entries(mix).map(([k, w]) => [k, r1(w * d.R(0.6, 1.4))])), margin: Math.round(d.R(520, 700)), hedge: Math.round(hedge * d.R(0.6, 1.3) * 100) / 100, slope };
+    }
     if (KS.fields) {
-      const F = ['wheat', 'barley', 'green', 'rape', 'plough', 'hay', 'fallow'], b = d.I(7), kinds = [0, 2, 3, 5].map(i => F[(b + i) % 7]), lines = out.roads.map(r => r.pts).concat(out.water.filter(w => w.kind === 'river').map(w => w.poly));
-      P.E.forEach((_, i) => { if (i === P.riverEdge || !d.yes(KS.fields)) return; const B = edge(i), v0 = i === P.roadEdge ? 95 : 48, dp = d.R(260, 460), dw = d.R(0, 120); if (B.w < 120) return; let poly = null;
-        // (no wider than leaves the roads, the river and the neighbour's fields alone)
-        for (let f = 1; f > 0.45 && !poly; f -= 0.13) { const w = (B.w + dw) * f, q2 = [B.at(-w, v0), B.at(w, v0), B.at(w * 1.03, v0 + dp), B.at(-w * 1.03, v0 + dp)], hit = (x, y, m) => { const a = [x - B.m[0], y - B.m[1]], u = a[0] * B.t[0] + a[1] * B.t[1], v = a[0] * B.e.a + a[1] * B.e.b; return Math.abs(u) < w * 1.03 + m && v > v0 - m && v < v0 + dp + m; }; let bad = q2.some(p => room(p[0], p[1]) < 5); for (const r of lines) for (let k = 0; k + 1 < r.length && !bad; k++) for (let t = 0; t < 1; t += 0.2) if (hit(r[k][0] + (r[k + 1][0] - r[k][0]) * t, r[k][1] + (r[k + 1][1] - r[k][1]) * t, 14)) { bad = true; break; } if (!bad) poly = q2; }
-        if (!poly) return; lines.push([poly[0], poly[1], poly[2], poly[3], poly[0], poly[2]], [poly[1], poly[3]]); out.fields.push({ poly: poly.map(p => p.map(r1)), u: d.yes(0.5) ? [d.R(0.3, 0.45), d.R(0.6, 0.75)].map(r1) : [0.5], v: d.yes(0.5) ? [0.5] : [], kinds, hedge: 1 }); });
       let best = null; for (let t = 0; t < 160; t++) { const x = P.cx + d.R(-0.5, 0.5) * P.size, y = P.cy + d.R(-0.5, 0.5) * P.size, f = room(x, y); if (f > 75 && P.inside(x, y, f * 0.5) && !clash(x, y, f * 0.6) && !inLake(x, y, f) && (!best || f > best[2])) best = [x, y, f]; }
       if (best && spec.origin !== 'field') { const a = d.R(0, PI), r = best[2] * 0.88, w = d.R(0.5, 0.9); out.fields.push({ poly: [w, PI - w, PI + w, 2 * PI - w].map(t => [r1(best[0] + Math.cos(a + t) * r), r1(best[1] + Math.sin(a + t) * r)]), kind: d.pick({ hay: 3, green: 2, fallow: 1 }) }); }
       if (d.yes(0.7)) out.rows.push({ pts: road.slice(2, 2 + Math.floor(road.length * d.R(0.4, 0.7))).map(p => [r1(p[0] + A.e.a * 9), r1(p[1] + A.e.b * 9)]), gap: d.R(10, 15) | 0, r: 5.5 });
@@ -779,6 +796,13 @@
     out.scatter = d.R(KS.scatter[0], KS.scatter[1]) | 0; out.rim = Math.round(d.R(KS.rim[0], KS.rim[1]) * 100) / 100; out.belt = Math.round(d.R(KS.belt[0], KS.belt[1]) * 100) / 100;
     if (kind === 'classic' || !d.yes(0.35)) out.marks.wheel = 0;
     return out;
+  }
+  // The level of a lake: a little under the lowest point of its shore. (still water in a hollow; ground without one: none)
+  function waterLevels(tr) {
+    for (const w of (tr.plan && tr.plan.water) || []) if (w.kind === 'lake' && w.z == null && tr.H2) {
+      const P = w.poly, cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length, z = Math.min(...P.map(p => tr.H2(p[0], p[1]))) - 0.35;
+      let wet = 0, n = 0; for (const p of P) for (const f of [0.25, 0.5, 0.75]) { n++; if (tr.H2(cx + (p[0] - cx) * f, cy + (p[1] - cy) * f) < z) wet++; } if (wet > n * 0.4) w.z = Math.round(z * 100) / 100;
+    }
   }
   // A later change: where the lap flicks one way and back through a slow chicane, the road once ran straight on. What is
   // left of it is still there, from where it is left to where it is joined again.
@@ -849,7 +873,7 @@
     const q = design(kind, seed, k, opt); if (q.fail) return { fail: q.fail, detail: q.detail };
     const K = KIND[kind], look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
     const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(kind, seed, k, opt), look, gen2: { style: kind, seed, cand: k, lv: 10, opt } }), def = tr.def;
-    def.style2 = likeOf(kind); delete def.pts; delete def.Hof; tr.dir = q.S0.dir;
+    def.style2 = likeOf(kind); delete def.pts; delete def.Hof; tr.dir = q.S0.dir; waterLevels(tr);
     const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
