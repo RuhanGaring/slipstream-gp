@@ -272,6 +272,98 @@
     return out;
   }
 
+  // ---------- where the turf is dead, and why ----------
+  // At a circuit dead ground has a cause, and the cause gives it its place and shape: the two ruts of a car that ran
+  // wide out of a corner and came back, the shorter ones where the inside is cut, the long streaks of a slide; ground
+  // trodden bare round the marshal posts, along the way people walk behind the barriers, in front of the stands and at the
+  // service roads' shoulders. (Dry crowns and shallow soil are the land's own: render3d.js turfMap a.) It is laid out
+  // once for each circuit on a DC metre grid, from the lap and a seed, and js/r3-shaders.js lawnTint breaks it up:
+  //   r  how trodden, 0..1    g  metres across from the middle of a car's track, -5..5    b  how deep its ruts are, 0..1
+  // (g is a distance, not a picture of the ruts: it changes evenly from texel to texel, so two ruts a hand wide come out
+  // sharp from texels two metres apart.)
+  // tr the circuit, o: { edge: [left, right] metres from the centre line to where the turf can begin, posts, stands
+  // [[x, z, heading, width, depth]], service [{ pts }], dry 0..1 the venue }
+  const DC = 2, SDR = 5;
+  function deadMap(tr, o) {
+    const N = tr.N, ds = tr.ds, r = U.rng((tr.def.seed || 7) * 977 + 41), mod = i => ((i % N) + N) % N, M = m => Math.max(1, Math.round(m / ds));
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (let i = 0; i < N; i++) { const b = Math.max(tr.barr[0][i], tr.barr[1][i], 10); x0 = Math.min(x0, tr.x[i] - b); x1 = Math.max(x1, tr.x[i] + b); z0 = Math.min(z0, tr.y[i] - b); z1 = Math.max(z1, tr.y[i] + b); }
+    x0 = Math.floor(x0 - 40); z0 = Math.floor(z0 - 40);
+    const W = Math.ceil((x1 + 40 - x0) / DC), H = Math.ceil((z1 + 40 - z0) / DC), T = new Float32Array(W * H), D = new Float32Array(W * H).fill(99), S = new Float32Array(W * H), log = [];
+    const GR = F1.SURF.GRASS, tread = (k, a) => { T[k] = 1 - (1 - T[k]) * (1 - Math.max(0, Math.min(1, a))); };
+    const cells = (ax, az, bx, bz, m, fn) => {
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / DC)), i1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx) + m - x0) / DC)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / DC)), j1 = Math.min(H - 1, Math.ceil((Math.max(az, bz) + m - z0) / DC));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * W + i, x0 + (i + 0.5) * DC, z0 + (j + 0.5) * DC);
+    };
+    // ground trodden round a spot: an uneven oval, worn through in the middle and fading over a couple of metres
+    const spot = (x, z, rx, rz, h, a) => { const c = Math.cos(h), s = Math.sin(h), R = Math.max(rx, rz) + 2.5; cells(x, z, x, z, R, (k, px, pz) => { const u = ((px - x) * c + (pz - z) * s) / (rx + 1), v = (-(px - x) * s + (pz - z) * c) / (rz + 1), d = Math.hypot(u, v); if (d < 1.4) tread(k, a * (1 - U.smooth(d / 1.4))); }); };
+    // ground trodden along a line [[x, z, strength]], w metres to each side
+    const way = (P, w) => {
+      const got = new Map();
+      for (let q = 0; q + 1 < P.length; q++) { const [ax, az, as] = P[q], [bx, bz, bs] = P[q + 1], L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6;
+        cells(ax, az, bx, bz, w + 1.5, (k, px, pz) => { const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / L2)), d = Math.hypot(px - ax - (bx - ax) * t, pz - az - (bz - az) * t), a = (as + (bs - as) * t) * (1 - U.smooth(Math.max(0, d - w * 0.3) / (w * 0.7 + 1))); if (a > (got.get(k) || 0)) got.set(k, a); }); }
+      for (const [k, a] of got) tread(k, a);
+    };
+    // the two ruts of a car along a line. One car's track never lies over another's: a texel holds one distance
+    const ruts = P => {
+      for (const [x, z] of P) { let hit = false; cells(x, z, x, z, 1, k => { if (D[k] < 90) hit = true; }); if (hit) return false; }
+      for (let q = 0; q + 1 < P.length; q++) { const [ax, az, as] = P[q], [bx, bz, bs] = P[q + 1], tx = bx - ax, tz = bz - az, L = Math.hypot(tx, tz) || 1e-6;
+        cells(ax, az, bx, bz, SDR + DC, (k, px, pz) => { const t0 = ((px - ax) * tx + (pz - az) * tz) / (L * L), t = Math.max(0, Math.min(1, t0)); if ((t0 < 0 && q > 0) || (t0 > 1 && q + 2 < P.length)) { if (Math.abs(t0 - t) * L > DC) return; }
+          const d = ((px - ax) * -tz + (pz - az) * tx) / L; if (Math.abs(d) > SDR + DC || Math.abs(d) >= Math.abs(D[k])) return; const over = Math.max(0, Math.abs(t0 - t) * L); D[k] = d; S[k] = (as + (bs - as) * t) * (1 - U.smooth(over / 3)); }); }
+      return true;
+    };
+    // a point beside the lap: side 0 or 1, d metres out from where the turf can begin
+    const at = (k, sd, d) => { const off = (sd ? 1 : -1) * (o.edge[sd][k] + d); return [tr.x[k] + tr.nx[k] * off, tr.y[k] + tr.ny[k] * off]; };
+    const room = (k, sd) => (tr.runT[sd][k] === F1.SURF.GRAVEL ? 0 : tr.barr[sd][k] - o.edge[sd][k]);
+    const pit = (k, sd) => !isNaN(tr.pit.off[k]) && sd === (tr.pit.side > 0 ? 1 : 0);
+    const amt = 0.8 + 0.2 * o.dry;
+    const inPit = (i, n, sd) => { for (let q = 0; q <= n; q += 3) if (pit(mod(i + q), sd)) return true; return false; };
+    for (const a of tr.apexes || []) {
+      const ak = Math.abs(a.k); if (ak < 1 / 450) continue;
+      const tight = U.smooth((ak - 1 / 450) / (1 / 60 - 1 / 450)), out = a.k > 0 ? 0 : 1, ins = 1 - out;
+      let e = a.i; for (let q = 0; q < M(120) && Math.abs(tr.kap[mod(e)]) > 0.45 * ak; q++) e++;
+      // out of the corner: the verge behind the outside edge, worn by every car that uses all the road and a little more
+      if (r() < 0.75) { const n = M(18 + 45 * r()), i0 = e - M(20 * r()), top = amt * (0.75 + 0.4 * tight) * (0.6 + 0.6 * r()), P = [], w = 0.7 + 1.5 * r(); let f = r(); for (let q = 0; q <= n; q += M(4)) { const k = mod(i0 + q); f += (r() - 0.5) * 0.7; f = Math.max(0, Math.min(1, f)); const [x, z] = at(k, out, 0.5 + 0.5 * w); P.push([x, z, room(k, out) < 2 || pit(k, out) ? 0 : top * Math.sin(Math.PI * Math.min(1, (q + 1) / (n + 1))) ** 0.6 * (0.35 + 0.65 * f)]); } way(P, w); }
+      // one that went further: off the road, along the grass, back on
+      if (r() < 0.25 + 0.4 * tight) {
+        const n = M(32 + 45 * r()), i0 = e - M(16 * r()), P = []; let lim = 1e9; for (let q = 0; q <= n; q += 2) lim = Math.min(lim, room(mod(i0 + q), out));
+        const far = Math.min(1.8 + 3.4 * r(), lim - 1.6), sk = 0.75 + 0.5 * r();
+        if (far > 1.3 && !inPit(i0, n, out)) { for (let q = 0; q <= n; q += Math.max(1, M(2.5))) { const t = q / n, [x, z] = at(mod(i0 + q), out, -1.4 + (far + 1.4) * Math.sin(Math.PI * Math.pow(t, sk)) ** 0.85); P.push([x, z, (0.72 + 0.28 * Math.sin(t * 9 + a.i)) * (0.8 + 0.2 * r()) * amt]); } if (ruts(P)) { log.push(['wide', i0, P[P.length >> 1][0], P[P.length >> 1][1]]); way(P.map(q => [q[0], q[1], q[2] * 0.22]), 1.2); } }
+      }
+      // the inside cut just past the apex
+      if (r() < 0.45 + 0.25 * tight) {
+        const n = M(12 + 14 * r()), i0 = a.i + M(4 + 8 * r()), P = [], w = 0.4 + 0.5 * r(), top = amt * (0.7 + 0.35 * r());
+        for (let q = 0; q <= n; q += M(3)) { const k = mod(i0 + q), t = q / n, [x, z] = at(k, ins, 0.2 + w * Math.sin(Math.PI * t)); P.push([x, z, room(k, ins) < 1.5 || pit(k, ins) ? 0 : top * Math.sin(Math.PI * (0.1 + 0.8 * t)) * (0.7 + 0.3 * r())]); } way(P, w); if (P[P.length >> 1][2] > 0) log.push(['cut', i0, P[P.length >> 1][0], P[P.length >> 1][1]]);
+      }
+      // now and then a car that did not make it: straight on from where the braking ends, its tracks fading as it slows
+      if (ak > 1 / 160 && r() < 0.3) {
+        let b = a.i; for (let q = 0; q < M(90) && Math.abs(tr.kap[mod(b)]) > 0.3 * ak; q++) b--;
+        const k = mod(b), sg = out ? 1 : -1, an = 0.05 + 0.10 * r(), tx = tr.tx[k], tz = tr.ty[k], nx = tr.nx[k] * sg, nz = tr.ny[k] * sg, [sx, sz] = at(k, out, -1.5), P = [], L = 45 + 50 * r(); let ok = true;
+        for (let q = 0; q <= L; q += 4) { const x = sx + (tx * Math.cos(an) + nx * Math.sin(an)) * q, z = sz + (tz * Math.cos(an) + nz * Math.sin(an)) * q; let bi = k, bd = 1e9; for (let g = -4; g < M(L) + 8; g++) { const j = mod(k + g), dd = (tr.x[j] - x) ** 2 + (tr.y[j] - z) ** 2; if (dd < bd) { bd = dd; bi = j; } }
+          const lat = ((x - tr.x[bi]) * tr.nx[bi] + (z - tr.y[bi]) * tr.ny[bi]) * sg; if (lat > tr.barr[out][bi] - 1.5) break; if (tr.runT[out][bi] === F1.SURF.GRAVEL) { ok = false; break; } P.push([x, z, amt * (1 - 0.6 * q / L) * (0.75 + 0.25 * r())]); }
+        if (ok && P.length > 6 && !pit(k, out) && ruts(P)) log.push(['slide', b, P[P.length >> 1][0], P[P.length >> 1][1]]);
+      }
+    }
+    // ground that has never come back: a handful of places on the lap, by the road where it is run over year after year,
+    // several uneven spots running into one another, strongest nowhere in particular
+    { const n = 3 + Math.floor(r() * 3 + 3 * o.dry); for (let q = 0, t = 0; q < n && t < 60; t++) { const a = (tr.apexes || [])[Math.floor(r() * (tr.apexes || []).length)]; if (!a) break; const k = mod(a.i + M(-60 + 150 * r())), sd = r() < 0.5 ? 0 : 1, w = room(k, sd); if (w < 4 || pit(k, sd)) continue; q++;
+      const d0 = 1 + (Math.min(w, 14) - 2) * r() * r(), sz = 1.2 + 2.6 * r(), h = Math.atan2(tr.ty[k], tr.tx[k]), m = 3 + Math.floor(r() * 4); let [x, z] = at(k, sd, d0); log.push(['bad', k, x, z]);
+      for (let g = 0; g < m; g++) { spot(x, z, sz * (0.5 + 1.0 * r()), sz * (0.3 + 0.6 * r()), h + (r() - 0.5) * 1.2, amt * (0.55 + 0.5 * r())); x += Math.cos(h) * (r() - 0.45) * sz * 2.6; z += Math.sin(h) * (r() - 0.45) * sz * 2.6; x += (r() - 0.5) * sz * 1.2; z += (r() - 0.5) * sz * 1.2; } } }
+    // the marshals: the ground round their post, and the way they come along the back of the barrier
+    for (const p of o.posts || []) {
+      spot(p.x, p.z, 1.6 + 1.6 * r(), 1.2 + 0.9 * r(), r() * 3.1, 0.95 * (0.7 + 0.3 * amt)); log.push(['post', p.i, p.x, p.z]);
+      const k = p.i, sd = (p.x - tr.x[k]) * tr.nx[k] + (p.z - tr.y[k]) * tr.ny[k] > 0 ? 1 : 0, dir = r() < 0.5 ? 1 : -1, n = M(18 + 40 * r()), P = [], b0 = Math.abs((p.x - tr.x[k]) * tr.nx[k] + (p.z - tr.y[k]) * tr.ny[k]) - tr.barr[sd][k]; let w = 0;
+      for (let q = 0; q <= n; q += M(4)) { const j = mod(k + dir * q), off = (sd ? 1 : -1) * (tr.barr[sd][j] + b0 + (w += (r() - 0.5) * 0.7)); if (Math.abs(tr.kap[j]) * Math.abs(off) > 0.7) break; P.push([tr.x[j] + tr.nx[j] * off, tr.y[j] + tr.ny[j] * off, amt * (0.75 - 0.6 * q / n) * (0.6 + 0.4 * r())]); } if (P.length > 2) way(P, 0.6);
+    }
+    // the stands: along their fronts and at their ends, where people stand and queue, in some places and not in others
+    for (const [x, z, h, w, d] of o.stands || []) { if (r() < 0.45) continue; const c = Math.cos(h), s = Math.sin(h), u = (r() - 0.5) * w, f = r() < 0.7 ? 1 : -1; spot(x + c * u - s * f * (d / 2 + 1.5 + 2 * r()), z + s * u + c * f * (d / 2 + 1.5 + 2 * r()), 2 + 3.5 * r(), 1 + 1.2 * r(), h, amt * (0.45 + 0.5 * r())); }
+    // the service roads' shoulders, where one wheel runs off: a stretch here and there, on one side
+    for (const q of o.service || []) { const pt = q.pts; for (let k = 0; k + 2 < pt.length; k++) { if (r() < 0.72) continue; const n = 2 + Math.floor(r() * 4), sg = r() < 0.5 ? 1 : -1, P = []; for (let g = 0; g <= n && k + g + 1 < pt.length; g++) { const [ax, az] = pt[k + g], [bx, bz] = pt[k + g + 1], L = Math.hypot(bx - ax, bz - az) || 1; P.push([ax - (bz - az) / L * sg * 2.7, az + (bx - ax) / L * sg * 2.7, g === 0 || g === n ? 0 : amt * (0.4 + 0.45 * r())]); } if (P.length > 2) way(P, 0.6); k += n; } }
+    const out = new Uint8Array(W * H * 4);
+    for (let k = 0; k < W * H; k++) { out[k * 4] = Math.round(T[k] * 255); out[k * 4 + 1] = Math.round(Math.max(-1, Math.min(1, D[k] / SDR)) * 127 + 128); out[k * 4 + 2] = D[k] < 90 ? Math.round(Math.max(0, Math.min(1, S[k])) * 255) : 0; out[k * 4 + 3] = 255; }
+    return { data: out, W, H, x0, z0, w: W * DC, h: H * DC, log };
+  }
+
   // the ground's height grid (the same samples as the terrain mesh) as a half-float texture
   function heightMap(hg) {
     const n = hg.nx * hg.nz, data = new Uint16Array(n), toHalf = THREE.DataUtils.toHalfFloat;
@@ -382,11 +474,11 @@
     '      vec4 gm = texture2D(uGrassMask, (w - uGrassMaskB.xy) / uGrassMaskB.zw);',
     '      if (gm.r > 0.40 + 0.25 * h1.x) {',
     '        vec3 c = lawnTint(w, cameraPosition); float ring = lawnFeet(c, gm), core = lawnDeadK;',
-    '        if (h1.y > 0.15 * lawnDry + 0.55 * core) {',
-    '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnDead(lawnStraw(vGG)); vGG = lawnDead(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
+    '        if (h1.y > 0.12 * lawnDry + 0.45 * core * lawnDry + 0.6 * lawnSoil + 0.35 * lawnRut) {',
+    '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnGone(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
     // which tuft: the mown sward's four, fescue in its clumps, the thin one where it is worn, clover, the uncut one at the feet of things
-    '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < max(lawnDry - 0.35, 0.7 * core) ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
-    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.4 * core) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
+    '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < max(lawnDry - 0.35, 0.7 * core * lawnDry) ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
+    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.45 * core * lawnDry) * (1.0 - 0.5 * lawnRut) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
     // the card: turned at random, leaning out from the clump's middle by up to half its height
     '          float az = 6.2832 * (h0.z + position.z * 0.25 + (h2.x - 0.5) * 0.2), cs = cos(az), sn = sin(az), lean = mix(0.15, 0.75, h2.z);',
     '          vec2 ax = vec2(cs, sn), out2 = vec2(-sn, cs);',
@@ -431,5 +523,5 @@
   let _ls = null;
   const LAWN_SUN = () => _ls || (_ls = F1.R3S.LAWN.split('\n').find(l => l.startsWith('float lawnSun(')));
 
-  F1.R3Grass = { build, buildG, update, patchShader, setQuality, surfaceMask };
+  F1.R3Grass = { deadMap, build, buildG, update, patchShader, setQuality, surfaceMask };
 })(typeof window !== 'undefined' ? window : globalThis);
