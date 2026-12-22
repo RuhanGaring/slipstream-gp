@@ -430,6 +430,10 @@
   // time (s) a full downpour takes to wash the line most of the way back to green (lighter rain in proportion slower)
   let RUBBER_PASS = 0.008, RUBBER_WASH = 1200;
   // dirt on the tyres after an off, and the heat history (see the tyre loop)
+  // (by kind: DIRT_LOSS is gravel dust's, dry grass and wet grass or mud have their own; dry grass comes off in
+  // SHED_TURF of gravel's distance, mud in SHED_MUD of it, about 250 and 500 m against 350; a tyre sliding,
+  // locked or spinning scrubs itself up to SHED_SLIP times quicker. MUD_WET: the road's wetness that makes it mud)
+  let DIRT_GRASS = 0.08, DIRT_MUD = 0.18; const SHED_TURF = 5 / 7, SHED_MUD = 10 / 7, SHED_SLIP = 3, MUD_WET = 0.35;
   let DIRT_PICK = 20, DIRT_SHED = 120, DIRT_LOSS = 0.12, COOK_OVER = 12, COOK_K = 0.0025, COOK_MAX = 0.08;
   let AQ_V = 83.3, AQ_EXP = 0.7, AQ_ON = 0.7, AQ_W = 0.8, AQ_LOSS = 0.8, AQ_TREAD = 0.5, WET_COOL = 0.6, WET_DRYHEAT = 0.4;
   // grip against a tread strip's wear (0 new to 1 gone): 0.9 per cent per tenth, then a cliff past 70 per cent
@@ -715,7 +719,7 @@
   // a new set of tyres on a wheel: no wear, graining, blisters, flat spot, dirt or heat history (pit stops, js/race.js; test laps)
   function freshTyres(w) {
     w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
-    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0; w.dirt = 0; w.cook = 0;
+    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0; w.dirt = 0; w.dirtT = 0; w.dirtM = 0; w.cook = 0;
   }
   // rain washes the rubber off the racing line, back toward a green track (0.3): in RUBBER_WASH seconds at full
   // rain, slower in lighter rain (js/race.js calls it every half second or so with the time since)
@@ -1440,11 +1444,11 @@
         const fP = 1 - 0.003 * (w.press - pOpt) * (w.press - pOpt);
         const wg = wetT > 0 ? wetGrip(cp, wetT) : 1;
         condF = cp.mu * fT * fW * Math.max(0.9, fP) * wg;
-        // Dirt picked up off the road (w.dirt, 0 to 1, below) costs up to DIRT_LOSS of the grip until it is
+        // Dirt picked up off the road (w.dirt, 0 to 1, below) costs grip by what it is (w.dirtT, w.dirtM, below) until it is
         // scrubbed off; and a tyre cooked over its window for long (w.cook, kelvin seconds over the window's top)
         // has lost some grip for good: COOK_K per root of 1000 K s, at most COOK_MAX (a multi-band racing tyre
         // model's figures, 0.25 per cent and 8 per cent).
-        if (w.dirt > 0) condF *= 1 - DIRT_LOSS * w.dirt;
+        if (w.dirt > 0) condF *= 1 - (DIRT_LOSS + ((DIRT_GRASS + (DIRT_MUD - DIRT_GRASS) * (w.dirtM || 0)) - DIRT_LOSS) * (w.dirtT || 0)) * w.dirt;
         if (w.cook > 0) condF *= 1 - Math.min(COOK_MAX, COOK_K * Math.sqrt(w.cook / 1000));
         // Aquaplaning: water deeper than the tread can clear lifts the tyre on a wedge of water. What it clears
         // falls with speed (the water has less time to get out of the way; AQ_EXP, between no change and the
@@ -1677,9 +1681,17 @@
         // surface's dirt), and it scrubs off on the road, most of it within three DIRT_SHED (an e-folding distance,
         // m: about 350 m to clean, the figure a racing tyre model uses). Heat history: kelvin seconds of the bulk
         // over the window's top (topt + COOK_OVER).
+        // What it is: w.dirtT the share of it that is turf (0 gravel dust, 1 grass; what is driven over now covers
+        // what was there), w.dirtM how wet that turf was, 0 dry grass to 1 mud.
         const dS = Math.abs(vxw) * dt;
-        if (S.dirt) w.dirt = Math.min(1, (w.dirt || 0) + S.dirt * dS / DIRT_PICK);
-        else if (w.dirt > 0) w.dirt = w.dirt > 1e-3 ? w.dirt * Math.exp(-dS / DIRT_SHED) : 0;
+        if (S.dirt) {
+          const add = S.dirt * dS / DIRT_PICK, d = Math.min(1, (w.dirt || 0) + add), q = d > 0 ? Math.min(1, add / d) : 0, turf = w.surf === SURF.GRASS;
+          w.dirt = d; w.dirtT = (w.dirtT || 0) + ((turf ? 1 : 0) - (w.dirtT || 0)) * q;
+          if (turf) w.dirtM = (w.dirtM || 0) + (Math.min(1, (c.wetness || 0) / MUD_WET) - (w.dirtM || 0)) * q;
+        } else if (w.dirt > 0) {
+          const kS = 1 + ((SHED_TURF + (SHED_MUD - SHED_TURF) * (w.dirtM || 0)) - 1) * (w.dirtT || 0), slip = Math.max(w.lock || 0, w.spin || 0, w.slide || 0);
+          w.dirt = w.dirt > 1e-3 ? w.dirt * Math.exp(-dS * (1 + (SHED_SLIP - 1) * slip) / (DIRT_SHED * kS)) : 0;
+        }
         const cookT = TBULK * w.tC + (1 - TBULK) * w.tS - topt - COOK_OVER;
         if (cookT > 0) w.cook = (w.cook || 0) + cookT * dt;
         // graining builds with sliding power on a cold bulk, and is scrubbed off once it is warm;
@@ -1827,7 +1839,7 @@
     AQ_V: [() => AQ_V, v => { AQ_V = v; }], AQ_EXP: [() => AQ_EXP, v => { AQ_EXP = v; }], AQ_ON: [() => AQ_ON, v => { AQ_ON = v; }], AQ_W: [() => AQ_W, v => { AQ_W = v; }],
     AQ_LOSS: [() => AQ_LOSS, v => { AQ_LOSS = v; }], AQ_TREAD: [() => AQ_TREAD, v => { AQ_TREAD = v; }], WET_COOL: [() => WET_COOL, v => { WET_COOL = v; }], WET_DRYHEAT: [() => WET_DRYHEAT, v => { WET_DRYHEAT = v; }],
     RUBBER_PASS: [() => RUBBER_PASS, v => { RUBBER_PASS = v; }], RUBBER_WASH: [() => RUBBER_WASH, v => { RUBBER_WASH = v; }],
-    DIRT_PICK: [() => DIRT_PICK, v => { DIRT_PICK = v; }], DIRT_SHED: [() => DIRT_SHED, v => { DIRT_SHED = v; }], DIRT_LOSS: [() => DIRT_LOSS, v => { DIRT_LOSS = v; }],
+    DIRT_PICK: [() => DIRT_PICK, v => { DIRT_PICK = v; }], DIRT_SHED: [() => DIRT_SHED, v => { DIRT_SHED = v; }], DIRT_LOSS: [() => DIRT_LOSS, v => { DIRT_LOSS = v; }], DIRT_GRASS: [() => DIRT_GRASS, v => { DIRT_GRASS = v; }], DIRT_MUD: [() => DIRT_MUD, v => { DIRT_MUD = v; }],
     COOK_OVER: [() => COOK_OVER, v => { COOK_OVER = v; }], COOK_K: [() => COOK_K, v => { COOK_K = v; }], COOK_MAX: [() => COOK_MAX, v => { COOK_MAX = v; }],
     WEAR_K: [() => WEAR_K, v => { WEAR_K = v; }], WEAR_T: [() => WEAR_T, v => { WEAR_T = v; }], WEAR_T_LO: [() => WEAR_T_LO, v => { WEAR_T_LO = v; }],
     GRAIN_LOSS: [() => GRAIN_LOSS, v => { GRAIN_LOSS = v; }], BLISTER_LOSS: [() => BLISTER_LOSS, v => { BLISTER_LOSS = v; }],
@@ -2122,7 +2134,9 @@
     g = 'Tyres: dirt & heat history';
     add(g, 'g:DIRT_PICK', 'Tyres fully dirty after (m of grass)', 2, 200, 1);
     add(g, 'g:DIRT_SHED', 'Dirt scrubs off over (m, e-folding)', 10, 1000, 5);
-    add(g, 'g:DIRT_LOSS', 'Grip lost fully dirty (%)', 0, 40, 0.5, 100);
+    add(g, 'g:DIRT_LOSS', 'Grip lost fully dirty: gravel (%)', 0, 40, 0.5, 100);
+    add(g, 'g:DIRT_GRASS', 'Grip lost fully dirty: dry grass (%)', 0, 40, 0.5, 100);
+    add(g, 'g:DIRT_MUD', 'Grip lost fully dirty: wet grass or mud (%)', 0, 40, 0.5, 100);
     add(g, 'g:COOK_OVER', 'Heat history counts above the window by (\u00b0C)', 0, 40, 0.5);
     add(g, 'g:COOK_K', 'Grip lost per root of 1000 K s cooked (%)', 0, 2, 0.01, 100);
     add(g, 'g:COOK_MAX', 'Grip lost to heat history at most (%)', 0, 30, 0.5, 100);
