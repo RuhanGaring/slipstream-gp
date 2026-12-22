@@ -259,6 +259,7 @@
     // condition and black in the next; the cause was the sky-only terms above, not the values)
     // the tyre in shade (under a building, the car's own shadow): its own copies of the car's shade values
     ['Shade', 'ao', 'Ground occlusion on the tyre', 0, 1.5, 0.01, 0.2],
+    ['Shade', 'foot', 'Dark toward the contact with the road (x real)', 0, 1, 0.01, 1],
     ['Shade', 'self', 'Tyre self-shade (the car covering its sky)', 0, 1, 0.01, 0.35],
     // (the tread's matte rubber reaches the crease and no further: past it is the glossy moulded sidewall)
     ['Surface', 'creaseSoft', 'Tread/sidewall boundary at the crease: softness (m)', 0.0002, 0.01, 0.0001, 0.0002],
@@ -557,8 +558,18 @@
         // 80 cm: beside a shaded tyre the near patch lies in the car's own shadow, the road behind it in the sun;
         // the sky; the hemisphere; the floodlights' fill), times the road's reflectance,
         // reaching the surface by how much it faces down (none on top, all of it facing straight down)
+        // The foot of the tyre. Tyre and road close to a wedge at the contact, and the road in it lies in the tyre's own
+        // shade, so the lower a spot sits the less comes up at it, nothing at the contact itself. tyGl: the light on the
+        // road a tread spot sees, against open road, traced for a 0.72 m tyre 0.3 to 0.4 m wide (0.95 at axle height, 0.81
+        // at 60 degrees round from the contact, 0.49 at 35, 0.18 at 18, 0.02 at 4); this curve is within 0.05 of it. A
+        // sidewall stands upright beside the road: at its foot that road sees half the sky, from 35 cm up nearly all.
+        // tyGs: the same for the sun, which on its own side lights the road up to where the tyre stands in its way.
+        // (the road's light was taken from open road at every height, so the foot, facing it, got the most of all)
+        '  float tyGl = 1.0, tyIb = 1.0;',
         '  vec3 tyBnc = vec3(0.0); { vec3 tyNw = inverseTransformDirection(normal, viewMatrix), tyUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);',
-        '    float tyGv = 1.0;',
+        '    float tyDn = clamp(0.5 - 0.5 * tyNw.y, 0.0, 1.0), tyGv = 1.0;',
+        '    tyGl = mix(1.0, (1.0 - 0.98 * pow(tyDn, 6.0)) * mix(1.0, mix(0.6, 1.0, smoothstep(0.0, 0.35, vFogWorld.y - vTyGy)), tySide), uT_foot);',
+        '    float tyGs = mix(1.0, min(1.0, sqrt((1.0 - tyDn) / max(tyDn, 1e-3)) * (1.0 + sqrt(max(1.0 - uSunDir.y * uSunDir.y, 0.0))) / max(uSunDir.y, 0.02)), uT_foot);',
         '#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )',
         '    { vec2 tyOut = tyNw.xz; float tyOl = length(tyOut); tyOut = tyOl > 0.05 ? tyOut / tyOl : vec2(0.0);',
         '      vec3 tyGp = vec3(vFogWorld.x + tyOut.x * 0.35, vTyGy + 0.03, vFogWorld.z + tyOut.y * 0.35), tyGq = vec3(vFogWorld.x + tyOut.x * 1.6, vTyGy + 0.03, vFogWorld.z + tyOut.y * 1.6); float tyDz = vViewPosition.z;',
@@ -567,7 +578,7 @@
         '        #if ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )',
         '        if ( tyDz >= r3Casc[ i ].x && tyDz < r3Casc[ i ].z ) { DirectionalLightShadow tyS = directionalLightShadows[ i ];',
         '          tyGv = mix( r3Pcf( directionalShadowMap[ i ], tyS.shadowMapSize, tyS.shadowBias, tyS.shadowRadius, directionalShadowMatrix[ i ] * vec4(tyGp + vec3(0.0, tyS.shadowNormalBias, 0.0), 1.0) ),',
-        '            r3Pcf( directionalShadowMap[ i ], tyS.shadowMapSize, tyS.shadowBias, tyS.shadowRadius, directionalShadowMatrix[ i ] * vec4(tyGq + vec3(0.0, tyS.shadowNormalBias, 0.0), 1.0) ), 0.4 ); }',
+        '            r3Pcf( directionalShadowMap[ i ], tyS.shadowMapSize, tyS.shadowBias, tyS.shadowRadius, directionalShadowMatrix[ i ] * vec4(tyGq + vec3(0.0, tyS.shadowNormalBias, 0.0), 1.0) ), 0.4 * tyGl ); }', // (the foot sees only the road close by)
         '        #endif',
         '      }',
         '      #pragma unroll_loop_end',
@@ -580,21 +591,26 @@
         '#if NUM_HEMI_LIGHTS > 0',
         '    tyEg += getHemisphereLightIrradiance(hemisphereLights[0], tyUpV);',
         '#endif',
-        '    tyEg = tyEg * uAmbK * uCarSky.x + uSunCol * max(uSunDir.y, 0.0) * tyGv * r3FloodK();',
-        '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM();',
+        '    tyEg *= uAmbK * uCarSky.x; vec3 tyEs = uSunCol * max(uSunDir.y, 0.0) * tyGv * r3FloodK();',
+        // (and what the reflection map holds of the road, below the horizon: its share of the light this spot gets)
+        '    { const vec3 tyW = vec3(0.2126, 0.7152, 0.0722); float tySk = max(dot(tyEg, tyW), 1e-6), tySu = dot(tyEs, tyW), tyRd = tyDn * uT_gndAlb; tyIb = ((1.0 - tyDn) * tySk + tyRd * (tySk * tyGl + tySu * tyGs)) / ((1.0 - tyDn) * tySk + tyRd * (tySk + tySu)); }',
+        '    tyEg = tyEg * tyGl + tyEs * tyGs;',
+        '    if (uFloodOn > 0.0) tyEg += uFloodAmb * r3FloodM() * tyGl;',
         '    tyBnc = uT_bounce * uT_gndAlb * tyEg * 0.5 * (1.0 - tyNw.y) * BRDF_Lambert(diffuseColor.rgb); tyDbgA = vec4(tyGv, tyNw.y * 0.5 + 0.5, dot(tyEg, vec3(0.2126, 0.7152, 0.0722)), 1.0); }',
       ].join('\n'))
       // (after the light's last changes, the tunnel's: under the roof the sky's share is cut and the lamps'
       // added, js/r3-shaders.js; the road there throws the lamps' light up at the tyre, as the sky's outside)
       .replace('#include <aomap_fragment>', [
         '  if (vTunK > 0.003) reflectedLight.indirectDiffuse += uT_bounce * uT_gndAlb * uTunIrr * 2.45 * vTunK * 0.5 * (1.0 - inverseTransformDirection(normal, viewMatrix).y) * BRDF_Lambert(diffuseColor.rgb);',
+        // (what the foot mirrors is that shaded road)
+        '  reflectedLight.indirectSpecular *= mix(tyGl, 1.0, smoothstep(-0.35, 0.05, inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y));',
         // the satin sheen: a grey share of all the light the spot receives, toward the silhouette
         '  reflectedLight.indirectSpecular += uT_sheenK * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), uT_sheenPow) * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004));',
         '#include <aomap_fragment>'].join('\n'))
       // Between the sky's light and the lamps' (js/r3-shaders.js, the block after lights_fragment_end). There the
       // cube's light is brought to the table's level (uCarSky; the sky keeps its own colour), and the road's
       // light is added, in the sun's own colour: added before, the shade's sky tint painted it blue.
-      .replace('  if (uFloodOn > 0.0) { reflectedLight.directSpecular *=', m => '  reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uT_fillSat) * uT_shadeK * uCarSky.x + tyBnc;\n' + m)
+      .replace('  if (uFloodOn > 0.0) { reflectedLight.directSpecular *=', m => '  reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uT_fillSat) * uT_shadeK * uCarSky.x * tyIb + tyBnc;\n' + m)
       // (the cars' own cube holds the walls, the lamps and the roof as they are: no sky tint on what it shows in
       // shade, and none of the cut the plain sky probe needs under the tunnel's roof)
       .replace('r3Sl * uAmbTint, (1.0 - r3Lit', 'mix(r3Sl * uAmbTint, reflectedLight.indirectSpecular, uCarSky.y), (1.0 - r3Lit')
