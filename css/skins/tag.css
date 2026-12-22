@@ -485,3 +485,7 @@ body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5
 @media (orientation: landscape) { .compact #scr-ttend .menu-wrap { z-index: auto; } .compact #scr-ttend .res-actions { position: fixed; z-index: 31; left: calc(132px + var(--safe-l)); right: 0; bottom: 0; height: calc(68px + var(--safe-b)); margin: 0; padding: 8px max(16px, var(--safe-r)) calc(10px + var(--safe-b)) 0; border: 0; background: #131314; }
   /* the messages over the strip never make it wider: it stays between the steering and the pedals */
   .touch .h-tells { width: 0; min-width: 100%; justify-content: center; } }
+/* the replay viewer on a phone. Upright: the camera row under the lap, the line of time under the buttons, the list from edge to edge */
+@media (orientation: portrait) { .compact .vw-cam { left: max(10px, var(--safe-l)); right: auto; top: calc(max(8px, var(--safe-t)) + 39px); } .compact .vw-list { left: 10px; right: 10px; width: auto; top: calc(max(8px, var(--safe-t)) + 86px); max-height: calc(100% - 250px); }
+  .compact .vw-bar { flex-wrap: wrap; gap: 18px 14px; padding: 8px 12px; } .compact .vw-ctl { flex: 1 0 100%; justify-content: space-between; } .compact .vw-b { flex: 1; } .compact .vw-tl { min-width: 0; } .compact .vw-time { font-size: 15px; } .compact #viewer.replay .vw-card { bottom: calc(136px + var(--safe-b)); } .compact :is(.vw-tel, .vw-gaps) { padding-left: 28px; } }
+@media (orientation: landscape) { .compact .vw-card { max-width: none; } .compact .vw-list { right: max(10px, var(--safe-r)); width: 340px; } }
