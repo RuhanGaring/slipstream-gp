@@ -60,6 +60,7 @@ table { border-collapse: collapse; }
 /* the race's own canvases, and the layers over them: back to front, world and gl, menubg, #skinbg, #shade, #hud,
    #screens, #viewer (20), #fb (30), #touch (40), #fade (50) */
 canvas#world, canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+canvas#gl { background: #07090c; } /* (wiped after a race it is see-through: without a ground the page's white showed) */
 body:not(.three) canvas#gl { display: none; }
 canvas#menubg { display: none; }
 #skinbg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; visibility: hidden; opacity: 0; transition: opacity .25s, visibility 0s .25s; }

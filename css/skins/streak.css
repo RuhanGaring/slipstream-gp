@@ -297,8 +297,8 @@ body.compact .vw-bar, body.compact #viewer.replay .vw-bar { left: max(8px, var(-
 .ty { display: inline-grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; border: .2em solid currentColor; font-style: normal; font-weight: 700; line-height: 1; }
 /* the order */
 .h-tl { left: 1.5em; top: 1.5em; width: 17em; }
-.h-head { display: flex; justify-content: space-between; align-items: flex-end; padding: .45em .85em .6em; margin-bottom: .25em; background: var(--bg); }
-.h-pos b { font-size: 3.25em; line-height: .95; font-stretch: 125%; } .h-pos small { margin-left: .15em; color: var(--ink-2); }
+.h-head { display: flex; justify-content: space-between; align-items: flex-end; gap: .5em; white-space: nowrap; padding: .45em .85em .6em; margin-bottom: .25em; background: var(--bg); }
+.h-pos b { font-size: 3.25em; line-height: .95; font-stretch: 114%; } .h-pos small { margin-left: .15em; color: var(--ink-2); }
 .h-lap { text-align: right; } .h-lap > small { display: block; color: var(--ink-2); } .h-lap b { font-size: 1.5em; line-height: 1.15; } .h-lap span small { color: var(--ink-2); }
 .tt .h-pos { display: none; } .tt .h-lap { text-align: left; } .tt .h-lap b { font-size: 2.25em; font-stretch: 125%; }
 .tw { display: grid; grid-template-columns: 2.1em .3em 3.3em 1fr 1.9em; align-items: center; height: 1.65em; margin-bottom: 1px; background: var(--bg); }
@@ -425,7 +425,7 @@ body.compact #scr-ttend :is(.giant, .debrief) { position: static; } body.compact
 /* the HUD on a phone: clear of the thumbs (steering left, pedals right) and of the row of buttons at the top right */
 #hud-skin.touch { font-size: 16px; --l: max(10px, var(--safe-l)); --r2: max(14px, var(--safe-r)); --ped: calc(min(36vh, 220px) + 28px + var(--safe-b)); } #hud-skin.touch :is(small, .chip, .h-t span) { font-size: 11px; }
 .touch :is(.h-map, .h-unit, .h-hints, .h-ms.h-ms) { display: none; }
-.touch .h-tl { left: var(--l); top: calc(10px + var(--safe-t)); width: 172px; font-size: 12px; } .touch .h-pos b { font-size: 28px; } .touch .h-lap b { font-size: 16px; } .touch .h-lap > small { display: none; } .touch .tw { height: 19px; } .touch .tw.me { width: 182px; height: 24px; } .touch.tt .h-lap b { font-size: 22px; } .touch.tt .h-lap > small { display: block; }
+.touch .h-pos b { font-stretch: 100%; } .touch .h-tl { left: var(--l); top: calc(10px + var(--safe-t)); width: 172px; font-size: 12px; } .touch .h-pos b { font-size: 28px; } .touch .h-lap b { font-size: 16px; } .touch .h-lap > small { display: none; } .touch .tw { height: 19px; } .touch .tw.me { width: 182px; height: 24px; } .touch.tt .h-lap b { font-size: 22px; } .touch.tt .h-lap > small { display: block; }
 .touch .h-tr { right: var(--r2); top: calc(62px + var(--safe-t)); width: 150px; font-size: 12px; } .touch .h-cur { font-size: 24px; } .touch .h-tr .h-t:nth-of-type(2) { display: none; } .touch .h-delta.on { font-size: 16px; }
 .touch .h-fines { right: calc(var(--r2) + 158px); top: calc(62px + var(--safe-t)); }
 .touch .h-br { right: var(--r2); bottom: var(--ped); width: 150px; font-size: 12px; } .touch .h-win { padding: 5px 8px; } .touch .h-win .ic { display: none; } .touch .h-car { display: block; padding: 6px 10px; } .touch .h-car canvas, .touch .h-car .h-t:not(:nth-child(2)) { display: none; } .touch .h-ty { margin: 0 0 2px; } .touch .h-ty small { display: none; } .touch .h-dmg.on { margin: 6px -10px -6px; } .touch .h-win.on + .h-car > div:first-child { display: none; } .touch .h-win.on + .h-car { padding-block: 0; } .touch .h-win.on + .h-car .h-dmg.on { margin: 0 -10px; } .touch .h-dmg.on { padding-inline: 8px; font-size: 11px; font-stretch: 80%; }

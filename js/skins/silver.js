@@ -102,7 +102,7 @@
   const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.99, setup: 0.97, carsetup: 0.97,
     settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.97, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.52, pause: 0.7 };
   // (upright, only the pictures keep it: a list has the whole width)
-  const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.66, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12, wheelcal: 0.12 };
+  const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.66, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12 };
   const LIE = { settings: 1.3, gfxadv: 1.3, keys: 1.3, wheelmap: 1.3, wheel: 1.3, setup: 1.3 }; // (lying, a list has it too)
   const at = n => (upright() ? (UP[n] == null ? 1.3 : UP[n]) : phone() && LIE[n] ? LIE[n] : AT[n] == null ? 0.9 : AT[n]);
 
@@ -897,9 +897,9 @@
           const y = m.tyre, w = m.damage;
           text(k.cmp, y.id); cls(k.cmp, 'cmp c-' + y.id); text(k.tyre, y.name);
           text(k.tyre2, y.note ? y.note[0] + y.note.slice(1).toLowerCase() : `${y.laps} ${y.laps === 1 ? 'lap' : 'laps'}, ${Math.round(y.temp)}\u00b0C`);
-          y.wheels.forEach((o, i) => { style(E.wheel[i], 'fill', o.off ? 'none' : HEAT[o.state + 2]); on(E.wheel[i], 'gone', o.off); text(E.wt[i].firstChild, o.puncture ? 'flat' : o.off ? 'lost' : Math.round((1 - o.wear) * 100)); on(E.wt[i], 'bad', o.puncture || o.off || o.wear > 0.7); on(E.wt[i], 'word', o.puncture || o.off); });
+          y.wheels.forEach((o, i) => { style(E.wheel[i], 'fill', o.off ? 'none' : HEAT[o.state + 2]); on(E.wheel[i], 'gone', o.off); text(E.wt[i].firstChild, o.puncture ? 'flat' : o.off ? 'lost' : Math.round((1 - o.wear) * 100)); on(E.wt[i], 'bad', o.puncture || o.off || o.wear > 0.7); on(E.wt[i], 'gone', o.puncture || o.off); });
           for (const e of E.parts) { const v = w.parts[e.dataset.p] || 0; cls0(e, v > 0.6 ? 'p bad' : v > 0.1 ? 'p hurt' : 'p'); }
-          text(k.dmg, w.any ? w.list.slice(0, 2).map(x => x[0] + x.slice(1).toLowerCase()).join(', ') : ''); on(E.car, 'hurt', w.any);
+          text(k.dmg, w.any ? w.list.slice(0, 2).map(x => x[0] + x.slice(1).toLowerCase().replace(/\b(l|r|fl|fr|rl|rr)\b/g, s => s.toUpperCase())).join(', ') : ''); on(E.car, 'hurt', w.any);
         }
       }
       if (m.tower.fresh) for (let i = 0; i < m.tower.n; i++) {
