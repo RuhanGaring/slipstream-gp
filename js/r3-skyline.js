@@ -481,12 +481,20 @@ void main() {
     const cams = (o && o.tvCams) || [];
     // the share of the full city that stands at (x, z); 0 keeps it clear
     const dT0 = town ? 150 : 0, ringOnly = !town;
+    // (the two big cities stand on their own blocks, js/trackcity.js: this city begins where those end, and keeps off the streets)
+    const BG = tr.gen2 && tr.gen2.big, BF = BG && BG.field, own = !BG ? null : (x, z, m) => {
+      const q = BF.from(x, z), us = BF.us, vs = BF.vs, nu = us.length - 1, nv = vs.length - 1; if (q[0] < us[0] - m || q[0] > us[nu] + m || q[1] < vs[0] - m || q[1] > vs[nv] + m) return false;
+      let i = 0, j = 0; while (i < nu - 1 && q[0] > us[i + 1]) i++; while (j < nv - 1 && q[1] > vs[j + 1]) j++;
+      if (BG.built && BG.built.has(j * nu + i)) return true;
+      return Math.min(q[0] - us[i] - BG.RANK[BF.colR[i]].hw, us[i + 1] - q[0] - BG.RANK[BF.colR[i + 1]].hw, q[1] - vs[j] - BG.RANK[BF.rowR[j]].hw, vs[j + 1] - q[1] - BG.RANK[BF.rowR[j + 1]].hw) < m;
+    };
     const hillTop = P.hillTop, base = L.seaY != null ? L.seaY : (tr.H ? tr.H(cx, cz) : 0);
     const dens = (x, z, y, slope) => {
       const rho = Math.hypot(x - cx, z - cz);
       if (rho > Rmax) return 0;
       if (ringOnly && rho < Ri + 80) return 0;
       const dt = dTr(x, z); if (dt < dT0) return 0;
+      if (own && own(x, z, 22)) return 0;
       let k = town ? U.smooth((dt - dT0) / 80) : 1;
       if (far || park) { k *= area(x, z); if (k <= 0) return 0; }
       // up the hills: thinner with height, only villas on the high slopes
@@ -502,7 +510,12 @@ void main() {
     };
     // the downtown (towers), if the region has one; else a tower district picked on low, flat, dry land near the town
     let DT = null;
-    if (P.downtown && mode === 'ring') { const d = P.downtown; DT = { x: cx + Math.cos(d.th) * d.r, z: cz + Math.sin(d.th) * d.r, rad: d.rad, k: d.towers }; }
+    if (own) {
+      // (a big city's far towers: behind its pit straight, past the last of its own blocks)
+      const i = Math.floor((tr.L - 40) / tr.ds) % tr.N, sd = tr.pit.side, nx = tr.nx[i] * sd, nz = tr.ny[i] * sd; let r = 300; while (r < 2600 && (own(tr.x[i] + nx * r, tr.y[i] + nz * r, 40) || L.wet(tr.x[i] + nx * r, tr.y[i] + nz * r, 20))) r += 60;
+      if (r < 2600) DT = { x: tr.x[i] + nx * (r + 420), z: tr.y[i] + nz * (r + 420), rad: 760, k: 0.8 };
+    }
+    if (DT) ; else if (P.downtown && mode === 'ring') { const d = P.downtown; DT = { x: cx + Math.cos(d.th) * d.r, z: cz + Math.sin(d.th) * d.r, rad: d.rad, k: d.towers }; }
     else if (far) DT = { x: parts[0][0], z: parts[0][1], rad: Math.min(1500, parts[0][2] * 0.35), k: CY.light ? 0.5 : 0.8 };
     else if (park) { const t = sides[0][0], r = Ri + 1100 + rn() * 1300; DT = { x: cx + Math.cos(t) * r, z: cz + Math.sin(t) * r, rad: 520, k: 0.55 }; }
     else {

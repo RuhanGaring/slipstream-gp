@@ -138,8 +138,9 @@
     return geo;
   }
 
-  // which circuits start their learning from the network's line
-  const eligible = id => /^gen2-(park|mountain|modern)-/.test(id || '');
+  // which circuits start their learning from the network's line: the open ones, all of one family (js/trackopen.js:
+  // the same widths and corners, whatever the country round them). Never a town, see above.
+  const eligible = id => /^gen2-(park|mountain|modern|classic|airfield|dunes|forest|lakeside)-/.test(id || '');
   const KEY = 'slip_linestart';
   const mode = () => { try { return (G.localStorage && G.localStorage.getItem(KEY)) === 'standard' ? 'standard' : 'bonn'; } catch (e) { return 'bonn'; } };
   const setMode = m => { try { G.localStorage.setItem(KEY, m === 'standard' ? 'standard' : 'bonn'); } catch (e) { /* not kept */ } };

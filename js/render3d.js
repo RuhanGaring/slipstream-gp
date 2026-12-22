@@ -4234,7 +4234,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const isConc = k => style !== 'park' || mainStraight(k) || !!tr.walled, // (tr.walled: Montreal's concrete wall and fence all round, js/tracks.js walled)
           Tg2 = W2.townGates && W2.townGates.net ? W2.townGates : null;
         const unit = Tg2 ? Tg2.unit[side] : null, abs = Tg2 ? Tg2.absorb[side] : null;
-        const off = k => (unit && unit[k]) || (abs && abs[k] > 0);
+        // (a big city's waterfront, js/trackcity.js: a low quay wall with the open fence on it, so that the water is seen from the car)
+        const quay = tr.gen2 && tr.gen2.big && tr.gen2.big.quayRun ? tr.gen2.big.quayRun[side] : null;
+        const off = k => (unit && unit[k]) || (abs && abs[k] > 0) || (quay && quay[k] > 0);
+        if (quay) for (const [i0, i1] of runs(N, k => !skip(k) && quay[k] > 0)) {
+          wallRun(conc, tr, i0, i1, d, -0.07, 0.42, 8, 0.49, 0.5);
+          fenceLine(i0, i1, k => d(k) + sg * 0.3, 0.42, 3, sg, KB('debris_fence_25') && { asset: 'debris_fence_25', dOf: k => d(k) + sg * 0.2, lift: 0.42 });
+        }
         // (three W-beams, six ribs, no posts on the road side; near white in the sun)
         if (unit) for (const [i0, i1] of runs(N, k => !skip(k) && unit[k])) {
           if (KB('armco_triple')) { kitRun('armco_triple', i0, i1, k => d(k) + sg * 0.06); continue; }
