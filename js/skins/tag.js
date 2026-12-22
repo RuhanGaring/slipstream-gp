@@ -403,7 +403,7 @@
       g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, 3.4 * k); g.setLineDash([9 * k, 7 * k]);
       for (const z of tr.drs || []) { const A = z.act / tr.L, B = z.end / tr.L; line(g, tr, T, A, B < A ? B + 1 : B); }
       g.setLineDash([]); startBar(g, tr, T, W + 16 * k, Math.max(3, 7 * k), '#fff');
-      if (!tr.apexes || o.bare) return;
+      if (!tr.apexes || o.bare || (document.body.classList.contains('compact') && hh < innerHeight * (window.devicePixelRatio || 1) * 0.5 && innerWidth > innerHeight)) return;
       g.font = `750 ${Math.max(11, 16 * k)}px Archivo`; g.textAlign = 'center'; g.textBaseline = 'middle'; const put = [], R = Math.max(9, 13 * k);
       tr.apexes.forEach((x, n) => {
         const i = x.i, s = x.k > 0 ? -1 : 1, nx = -tr.ty[i] * s, ny = tr.tx[i] * s;

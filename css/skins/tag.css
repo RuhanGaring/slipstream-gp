@@ -452,3 +452,9 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
 @media (orientation: landscape) { .compact .wh-dev.none .wh-st { max-width: 46vw; } .compact .tg-wheel { width: 38vw; } }
 @media (orientation: portrait) { .compact .pf-tbl table.res { font-size: 13px; } .compact .pf-tbl table.res :is(th, td) { padding: 6px 4px; } .compact .pf-tbl table.res :is(th, td):first-child { white-space: normal; padding-left: 10px; line-height: 1.2; } .compact .pf-tbl table.res th { line-height: 1.15; } }
 @media (orientation: portrait) { .compact .pf-tbl table.res :is(th, td):first-child { width: 48%; } .compact .pf-stats span, .compact .pf-stats small { line-height: 1.25; } }
+@media (orientation: landscape) {
+  .compact .tg-first { background: #242427; } .compact .tg-first .tg-stage { inset: 0 0 0 46%; } .compact .tg-first .tg-stage img { width: 84%; right: 3%; } .compact .tg-first .sm { max-width: calc(46% - 60px); }
+  .compact .gx-head { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 12px; } .compact .gx-head .pg-t { margin: 0; } .compact .gx-tabs { width: auto; }
+  .compact .gx-split { display: grid; grid-template-columns: 38vw minmax(0, 1fr); gap: 14px; align-items: start; } .compact .gx-stage { position: sticky; top: 62px; display: grid; grid-template-rows: auto calc(100vh - 262px) auto; } .compact .gx-stage .stats { display: none; }
+}
+@media (orientation: landscape) { .compact .gx-top { flex-direction: row; align-items: center; gap: 10px; } .compact .gx-stage h2 { font-size: 20px; } .compact .gx-stage .country { margin-top: 0; font-size: 13px; } .compact .gen-ai { flex: none; max-width: 150px; min-height: 32px; padding: 2px 10px; font-size: 13px; } .compact .gx-stage .tg-key { display: none; } }
