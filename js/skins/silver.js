@@ -16,7 +16,11 @@
   // red panel taller than the picture, leaning 20 degrees, and on the wall along its edge a measuring scale. It is painted
   // with a 2D canvas, once per size: as #skinbg behind the menus, and as the wall behind the live car (js/r3-showroom.js).
   const TAN = Math.tan(20 * Math.PI / 180);
-  const FLOOR = 0.61; // the line where the wall meets the floor, share of the height
+  // where the wall meets the floor, and how wide the panel is, shares of the height. (An upright phone: the picture is the
+  // upper third of the page, and the floor carries the list)
+  let FLOOR = 0.61, WIDE = 0.52;
+  const upright = () => innerWidth < innerHeight;
+  function shape() { const p = upright(); FLOOR = p ? 0.36 : 0.61; WIDE = p ? 0.6 * innerWidth / innerHeight : 0.52; }
   const mk = (w, h) => { const c = doc.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
   let grainTile = null;
   function grain(g, w, h) { // (light greys show their steps on an 8 bit screen: a grain of one or two levels hides them)
@@ -33,7 +37,7 @@
   // the empty room. at: where the light falls, share of the width
   function room(g, w, h, at = 0.64) {
     const f = h * FLOOR;
-    g.fillStyle = grad(g, 0, 0, 0, h, [[0, '#dfe4e8'], [0.3, '#ebeef1'], [FLOOR - 0.13, '#e6eaed'], [FLOOR - 0.03, '#d6dce1'], [FLOOR + 0.015, '#ccd3d9'], [FLOOR + 0.08, '#d5dbe0'], [0.88, '#e0e5e9'], [1, '#d3dadf']]);
+    g.fillStyle = grad(g, 0, 0, 0, h, [[0, '#dfe4e8'], [FLOOR * 0.5, '#ebeef1'], [FLOOR - 0.13, '#e6eaed'], [FLOOR - 0.03, '#d6dce1'], [FLOOR + 0.015, '#ccd3d9'], [FLOOR + 0.08, '#d5dbe0'], [0.88, '#e0e5e9'], [1, '#d3dadf']]);
     g.fillRect(0, 0, w, h);
     glow(g, w * at, h * 0.16, h * 0.95, 1.25, 0.62, 'rgba(255,255,255,.95)', 'rgba(255,255,255,0)');  // the soft box on the wall
     glow(g, w * at, h * 0.93, h * 0.8, 1.2, 0.2, 'rgba(255,255,255,.6)', 'rgba(255,255,255,0)');      // and in the floor
@@ -88,17 +92,18 @@
     }
   }
   // the whole picture: x is the panel's left foot, share of the width (over 1: no panel in sight)
-  const WIDE = 0.52; // the panel's width, share of the height
   function studio(g, w, h, x) {
-    room(g, w, h, Math.min(0.72, x + 0.15));
+    shape(); room(g, w, h, Math.min(0.72, x + 0.15));
     if (x < 1) { panel(g, w, h, x * w, WIDE * h); scale(g, h, x * w + WIDE * h, INK); }
     grain(g, w, h);
   }
 
   // Where the panel stands, by screen. It walks from one place to the next (css, .3 s) and stops behind what matters.
-  const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.93, setup: 0.9, carsetup: 0.9,
-    settings: 0.8, gfxadv: 0.8, keys: 0.62, controls: 0.93, wheel: 0.93, wheelmap: 0.93, wheelcal: 0.68, profile: 0.93, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.62, pause: 0.7 };
-  const at = n => (AT[n] == null ? 0.9 : AT[n]);
+  const AT = { title: 0.47, main: 0.47, team: 0.47, driver: 0.47, mode: 0.12, welcome: 0.06, track: 0.93, gen: 0.93, genSaved: 0.93, setup: 0.95, carsetup: 0.93,
+    settings: 0.62, gfxadv: 0.62, keys: 0.62, controls: 0.97, wheel: 0.62, wheelmap: 0.62, wheelcal: 0.62, profile: 0.93, loading: 0.05, results: 0.7, quali: 0.7, standings: 0.7, offers: 0.06, ttend: 0.62, pause: 0.7 };
+  // (upright, only the pictures keep it: a list has the whole width)
+  const UP = { title: 0.12, main: 0.12, team: 0.12, driver: 0.12, mode: 0.12, welcome: 0.12, loading: 0.12, results: 0.12, quali: 0.12, standings: 0.12, ttend: 0.12, offers: 0.12, wheelcal: 0.12 };
+  const at = n => (upright() ? (UP[n] == null ? 1.3 : UP[n]) : AT[n] == null ? 0.9 : AT[n]);
 
   // #skinbg: the room, the panel (its own canvas, moved), the scale in two inks (the dark one as far as it has counted),
   // and a photograph of the car for when there is no live one
@@ -106,8 +111,8 @@
   function bgBuild() {
     const w = innerWidth, H = innerHeight, d = Math.min(1.5, G.devicePixelRatio || 1), P = B.host;
     if (!P || (B.w === w && B.h === H)) return;
-    B.w = w; B.h = H;
-    P.textContent = '';
+    B.w = w; B.h = H; shape();
+    P.textContent = ''; P.style.setProperty('--floor', FLOOR);
     const c = mk(w * d, H * d), g = c.getContext('2d'); c.className = 'sv-room';
     room(g, w * d, H * d); grain(g, w * d, H * d);
     // (the panel's canvas begins `L` left of its foot, room for the shade)
@@ -121,7 +126,7 @@
     B.room = c; B.box = box;
     B.img = h('img', 'sv-photo'); B.img.alt = ''; B.img.decoding = 'async'; B.team = -1;
     P.append(c, box, B.img);
-    place(B.x == null ? at(B.name) : B.x, false);
+    place(at(B.name), false);
     photo();
   }
   function place(x, walk) {
@@ -163,6 +168,7 @@
       const from = B.name; B.name = name;
       if (!B.host) return;
       bgBuild();
+      B.host.style.setProperty('--p', 1);
       const x = at(name);
       if (B.x == null || !from) place(x, false);
       else if (Math.abs(B.x - x) > 0.005) place(x, true);
@@ -215,6 +221,25 @@
     });
     return n;
   }
+  // The same on the red panel: the name of the row in focus, its value as large as the panel carries, what it does; and
+  // the scale on the wall beside it counts how far up its range the value stands.
+  const setP = v => { if (B.host) B.host.style.setProperty('--p', Math.max(0, Math.min(1, v)).toFixed(3)); };
+  function panelNote(scr, host, list, say) {
+    const n = h('aside', 'pnote', '<h2></h2><b></b><p></p>'), H = $(n, 'h2'), V = $(n, 'b'), P = $(n, 'p'); host.appendChild(n);
+    let cur = null;
+    const tell = () => {
+      if (!cur) return;
+      const e = cur.el, d = NOTES.get(e), x = say ? say(e) : null;
+      const v = d ? d.text() : x ? x.v : '', t = d ? d.label : x && x.t ? x.t : e.classList.contains('btn') ? $(e, 'span').textContent.toLowerCase().replace(/^./, c => c.toUpperCase()) : '';
+      H.textContent = t; V.textContent = v; V.className = v.length < 5 ? 'xl' : v.length < 9 ? 'l' : 'm';
+      P.innerHTML = d ? d.sub || '' : x ? x.p : '';
+      setP(d && d.values.length > 1 ? Math.max(0, d.at()) / (d.values.length - 1) : 1);
+    };
+    every(scr, it => { cur = it; tell(); });
+    // (never the note itself: it would call itself for ever)
+    const eye = new MutationObserver(tell); [].concat(list).forEach(e => eye.observe(e, { childList: true, characterData: true, subtree: true }));
+    return n;
+  }
   // Q and E, or the bumpers, go through sections
   const sectionKeys = (scr, step) => {
     const old = scr.onKey;
@@ -245,7 +270,7 @@
       el.innerHTML = `<ol class="steps">${d.steps.map((s, k) => `<li class="${k < d.at ? 'done' : k === d.at ? 'cur' : ''}"><b>${k + 1}</b><span>${s}</span></li>`).join('')}</ol>`;
     },
     opt(el, d) {
-      NOTES.set(el, { label: d.label, sub: d.sub });
+      NOTES.set(el, d);
       el.classList.add(d.fine ? 'fine' : 'few');
     },
     teamcard(el, d) {
@@ -405,7 +430,18 @@
       });
     },
 
-    gen(scr) { genFrame(scr); every(scr, () => {}); },
+    gen(scr) {
+      genFrame(scr);
+      // the circuit as everywhere else: our own drawing, made again when the game writes the new circuit's figures
+      const el = scr.el, map = $(el, '.gx-map'), st = $(el, '.gx-stage .stats'), cv = h('canvas', 'plan');
+      if (!map || !st) return;
+      $(map, 'canvas').classList.add('gone'); map.insertBefore(cv, map.firstChild);
+      let last = null;
+      const draw = () => { const id = F1.Game.flow.track; if (!cv.isConnected || !id || map.classList.contains('busy')) { last = null; cv.getContext('2d').clearRect(0, 0, 9e3, 9e3); return; } if (id !== last) { last = id; try { plan(cv, F1.Race.getTrack(id)); } catch (e) { /* not built yet */ } } };
+      new MutationObserver(() => requestAnimationFrame(draw)).observe(st, { childList: true });
+      requestAnimationFrame(draw);
+      const bar = $(el, '.gen-ai'); if (bar) $(el, '.gx-stage').appendChild(bar);
+    },
     genSaved(scr) { genFrame(scr); },
 
     team(scr) {
@@ -440,38 +476,47 @@
       $(el, '.mast').appendChild(tabBar(S.names, S.at, k => S.set(k), c.pad));
       sectionKeys(scr, d => S.set(S.at + d));
       setKeysFront(el, c.pad ? 'LB / RB' : 'Q / E', 'section');
-      rowsAndNote(scr, wrap);
+      const o = $(wrap, '.opts'); foldInfo(o); btnRow(scr, wrap, o);
+      panelNote(scr, wrap, [o, $(wrap, '.row-btn')]);
     },
     gfxadv(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two');
       const [a, b] = $$(two, '.opts'); while (b.firstChild) a.appendChild(b.firstChild); two.replaceWith(a);
-      const n = rowsAndNote(scr, wrap);
-      // where one is in the long sheet
-      const secs = $$(a, '.opt.sec').slice(1), idx = h('ol', 'index'); secs.forEach(s => { const li = h('li', '', s.textContent.toLowerCase()); li.addEventListener('click', () => { let e = s.nextElementSibling; const k = scr.items.findIndex(i => i.el === e); if (k >= 0) F1.UI.setFocus(k); }); idx.appendChild(li); });
-      n.appendChild(idx);
-      every(scr, it => { let k = -1; secs.forEach((s, i) => { if (s.compareDocumentPosition(it.el) & 4) k = i; }); Array.from(idx.children).forEach((li, i) => li.classList.toggle('on', i === k)); });
-      sectionKeys(scr, d => { const at = Array.from(idx.children).findIndex(l => l.classList.contains('on')), li = idx.children[Math.max(0, Math.min(secs.length - 1, at + d))]; if (li) li.click(); });
-      setKeysFront(el, 'Q / E', 'section');
+      panelNote(scr, wrap, a);
+      // the parts of the long sheet, as tabs: the one the focus is in, and a jump to each
+      const secs = $$(a, '.opt.sec').slice(1), last = secs[secs.length - 1];
+      const jump = k => { const s = secs[Math.max(0, Math.min(secs.length - 1, k))], i = scr.items.findIndex(x => x.el === s.nextElementSibling); if (i >= 0) F1.UI.setFocus(i); };
+      const bar = tabBar(secs.map(s => s.textContent.split(/ AND /i)[0]), -1, jump, F1.Game.usingPad), tabs = $$(bar, '.tab');
+      $(el, '.mast').appendChild(bar);
+      let on = 0; void last;
+      every(scr, it => { let k = 0; secs.forEach((s, i) => { if (s.compareDocumentPosition(it.el) & 4) k = i; }); on = k; tabs.forEach((t, i) => t.classList.toggle('on', i === k)); });
+      sectionKeys(scr, d => jump(on + d));
+      setKeysFront(el, F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'section');
     },
     controls(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), g = $(el, '.ctl-grid');
       const w = wordList(scr.items.map(i => i.el)); wrap.insertBefore(w, g);
-      $$(g, '.crumbs').forEach(x => { x.className = 'sheet-h'; });
+      // every heading with its rows as one block, so that a column never breaks inside one
+      const heads = $$(g, '.crumbs'), all = heads.map(x => { const b = h('section', 'sheet'); x.className = 'sheet-h'; let e = x, L = []; do { L.push(e); e = e.nextElementSibling; } while (e && !heads.includes(e)); return [b, L]; });
+      g.textContent = ''; all.forEach(([b, L]) => { b.append(...L); g.appendChild(b); });
       if (!$(el, '.foot')) el.appendChild(footer([['&#8593;&#8595;', 'select'], ['ENTER', 'confirm'], ['ESC', 'back']]));
     },
     keys(scr) {
       const wrap = $(scr.el, '.menu-wrap'), b = $$(wrap, ':scope > .btn'), r = h('div', 'row-btn'); b.forEach(x => r.appendChild(x)); wrap.appendChild(r);
+      panelNote(scr, wrap, $(wrap, '.opts'), e => { const k = $(e, '.km-k'); return k ? { v: k.textContent.trim(), t: $(e, '.on').textContent, p: k.classList.contains('wait') || e.classList.contains('wait') ? 'Press the new key now. ESC leaves it as it is.' : 'Confirm, then press the key you want for it.' } : null; });
       const old = scr.onKey; // (the two buttons stand side by side)
       scr.onKey = k => { const n = scr.items.length, f = F1.UI.UI.focus; if (f >= n - 2 && /^(ArrowLeft|KeyA|ArrowRight|KeyD)$/.test(k)) { F1.UI.setFocus(/Left|A$/.test(k) ? n - 2 : n - 1); return true; } if (f === n - 1 && /^(ArrowUp|KeyW)$/.test(k)) { F1.UI.setFocus(n - 3); return true; } return old ? old(k) : false; };
     },
     wheel(scr) {
-      const two = $(scr.el, '.two'), c2 = two.children[1];
-      if (c2.children.length) { const col = h('div', 'col'); c2.replaceWith(col); col.appendChild(c2); noteFor(scr, col); } else { c2.remove(); scr.el.classList.add('lone'); }
+      const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two');
+      if ($(el, '.wh-dev.none')) { el.classList.add('none'); wrap.appendChild(dial()); } else panelNote(scr, wrap, two);
     },
-    wheelcal(scr) {
-      const el = scr.el; $(el, '.wc').insertBefore(h('div', 'wc-dial', '<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84"/><path d="M18 88h50l14 26h36l14-26h50M82 114l8 66h20l8-66"/><path class="top" d="M100 10v14"/></svg>'), $(el, '.wc-t'));
+    wheelcal(scr) { $(scr.el, '.menu-wrap').appendChild(dial()); },
+    wheelmap(scr) {
+      const wrap = $(scr.el, '.menu-wrap');
+      $(scr.el, '.two').classList.add('map');
+      panelNote(scr, wrap, $(scr.el, '.two'), e => { const k = $(e, '.wm-b'); return k ? { v: k.textContent.trim() === '-' ? 'None' : k.textContent.trim(), t: $(e, '.on').textContent, p: 'Confirm, then press the button on the wheel.' } : null; });
     },
-    wheelmap(scr) { const two = $(scr.el, '.two'); two.classList.add('map'); },
 
     profile(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), st = $(wrap, '.pf-stats');
@@ -485,7 +530,8 @@
       mast(el, ses.join(', '), 'Loading');
       const st = cells($(el, '.ld-stats')), cls = ['ld-km', 'ld-cn', 'ld-ot'];
       const num = $(el, '.ld-num'); if (num) num.remove();
-      $(el, '.ld-left').innerHTML = `<div class="ld-track">${esc(d.name)}</div><div class="ld-country">${F1.UI.FLAGS[d.flag] ? `<span class="flg">${F1.UI.FLAGS[d.flag]}</span>` : ''}<span>${esc(d.country)}</span></div>
+      const long = Math.max(...d.name.split(/[ -]/).map(w => w.length));
+      $(el, '.ld-left').innerHTML = `<div class="ld-track" style="--fs:${Math.min(9.6, 42 / (long * 0.64)).toFixed(2)}rem">${esc(d.name)}</div><div class="ld-country">${F1.UI.FLAGS[d.flag] ? `<span class="flg">${F1.UI.FLAGS[d.flag]}</span>` : ''}<span>${esc(d.country)}</span></div>
         <dl class="facts">${$$(el, '.ld-stats > div').map((x, i) => `<div><dt>${st[i][1].toLowerCase().replace(/^./, s => s.toUpperCase())}</dt><dd class="${cls[i] || ''}">${st[i][0]}</dd></div>`).join('')}</dl>
         <p class="ld-blurb">${d.blurb}</p><div class="ld-learn"></div>`;
       $(el, '.ld-foot').insertAdjacentHTML('afterbegin', `<div class="ld-you"><img src="${car(Math.max(0, k), 'side')}" alt=""><b>${o.driver[3]}</b><span>${o.driver[0]} <strong>${o.driver[1]}</strong><small>${o.team.name}</small></span></div>`);
@@ -535,20 +581,24 @@
       $(el, '.mast-tag span').textContent = 'Career, season ' + (F1.Game.champ.career.season + 1);
       scr.items.forEach((it, i) => { it.el.insertAdjacentHTML('afterbegin', `<div class="pic"><img src="${car(ks[i], 'front34')}" alt=""></div>`); it.el.classList.toggle('stay', ks[i] === now); });
       $(el, '.cards').classList.add('n' + ks.length);
-      slideTo(scr, ks.length === 1 ? [0.06] : ks.length === 2 ? [0.075, 0.555] : [0.055, 0.36, 0.665]);
+      if (!phone()) slideTo(scr, ks.length === 1 ? [0.06] : ks.length === 2 ? [0.075, 0.555] : [0.055, 0.36, 0.665]);
     },
   };
   // (the actions under a table: side by side, the first one the way on)
   function acts(scr) { const a = $(scr.el, '.res-actions'); if (!a) return; a.classList.add('row-btn'); scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm']])); }
   function footer(p) { const f = h('div', 'foot'); parts.foot(f, { prompts: F1.Game.usingPad ? p.map(([k, t]) => [k === 'ENTER' ? 'A' : k === 'ESC' ? 'B' : 'D-PAD', t]) : p }); return f; }
   function setKeysFront(el, k, t) { const f = $(el, '.foot'); if (f) f.insertAdjacentHTML('afterbegin', `<span>${k.split(' / ').map(keycap).join('')}<em>${t}</em></span>`); }
-  // the sheet of rows on the left, what the row in focus does on the right
-  function rowsAndNote(scr, wrap) {
-    const o = $(wrap, '.opts'), g = h('div', 'sheet-note'), b = h('div', 'row-btn');
-    wrap.appendChild(g); g.appendChild(o);
-    const n = noteFor(scr, g);
-    void b; return n;
+  // a steering wheel, drawn on the panel
+  const dial = () => h('div', 'dial', '<svg viewBox="0 0 240 200" aria-hidden="true"><path d="M52 34h136l26 22 12 56-10 52-22 18h-22l-12-30H80l-12 30H46l-22-18-10-52 12-56z"/><path d="M84 60h72v36H84z"/><g><circle cx="54" cy="74" r="7"/><circle cx="50" cy="104" r="7"/><circle cx="186" cy="74" r="7"/><circle cx="190" cy="104" r="7"/><circle cx="92" cy="122" r="9"/><circle cx="120" cy="122" r="9"/><circle cx="148" cy="122" r="9"/></g></svg>');
+  // the buttons that end a list stand side by side under it; up from them goes back into the list
+  function btnRow(scr, wrap, list) {
+    const r = h('div', 'row-btn'), n = scr.items.length, L = $$(list, ':scope > .btn'); L.forEach(x => r.appendChild(x)); wrap.appendChild(r);
+    if (L.length < 2) return;
+    const a = scr.items.findIndex(i => i.el === L[0]), old = scr.onKey;
+    scr.onKey = k => { const f = F1.UI.UI.focus; if (f >= a && a >= 0) { const d = /^(ArrowLeft|KeyA)$/.test(k) ? -1 : /^(ArrowRight|KeyD)$/.test(k) ? 1 : 0; if (d) { F1.UI.setFocus(Math.max(a, Math.min(n - 1, f + d))); return true; } if (/^(ArrowUp|KeyW)$/.test(k) && a > 0) { F1.UI.setFocus(a - 1); return true; } if (/^(ArrowDown|KeyS)$/.test(k)) { F1.UI.setFocus(0); return true; } } return old ? old(k) : false; };
   }
+  // a row that only tells something: what it tells is its value
+  function foldInfo(o) { $$(o, '.opt.info').forEach(e => { const s = $(e, '.on small'); if (s && !e.children[1].textContent.trim()) e.children[1].appendChild(s); }); }
   // choices of kind: each stands in the studio with its car, and the panel walks behind the one in focus
   function slideTo(scr, xs) {
     const own = $(scr.el, '.sv-own');
@@ -557,12 +607,13 @@
   function pictures(scr, teams, angles, xs) {
     const cs = $(scr.el, '.cards'); cs.classList.add('n' + teams.length);
     teams.forEach((t, k) => scr.items[k].el.insertAdjacentHTML('afterbegin', `<div class="pic ${angles[k]}"><img src="${car(t, angles[k])}" alt=""></div>`));
-    slideTo(scr, phone() ? xs.map(() => 0.62) : xs);
+    if (!phone()) slideTo(scr, xs);
   }
   function genFrame(scr) {
     const el = scr.el, m = $(el, '.mast'), tabs = $(el, '.gx-tabs');
     if (tabs) { m.appendChild(tabs); const hd = $(el, '.gx-head'); if (hd) hd.remove(); }
     $$(el, '.gx-rail .li > .flag').forEach(f => f.remove());
+    const go = $(el, '.gx-go > .sub'); if (go && !go.textContent) go.innerHTML = icon('go');
   }
 
   // ================= the HUD =================
@@ -714,7 +765,9 @@
       trackmap: { edge: null, s1: INK, s2: '#59626b', s3: '#8a949d', mono: '#fff', overtake: '#0a7a3b', start: RED, num: INK, font: "600 15px 'Barlow Semi Condensed', sans-serif" },
       thumb: { line: '#fff', start: '#ff4b55' },
       minimap: { edge: 'rgba(21,24,28,.72)', edgeW: 7, line: '#fff', lineW: 3, start: '#ff4b55', startL: 11, me: '#fff', meEdge: RED, meR: 6, meW: 4, carR: 3.6, carW: 1.4, carEdge: '#fff' },
-      loadmap: { sectors: ['#15181c', '#59626b', '#8a949d'], overtake: '#0a7a3b', overtakeFill: 'rgba(10,122,59,.16)', pit: '#59626b', ground: '#dfe4e8', grid: '60,72,84', ink: INK, dim: '#414951', key: INK, road: '#23272d', edge: '#fff', arrow: '#fff', shadow: 'rgba(40,52,62,.22)', panel: 'rgba(35,39,45,.96)', panelTop: RED },
+      loadmap: { sectors: [INK, '#59626b', '#8a949d'], overtake: '#0a7a3b', overtakeFill: 'rgba(10,122,59,.4)', pit: '#59626b', pitEdge: 'rgba(255,255,255,.9)', ground: ['#eef1f3', '#cfd5da'], veil: ['rgba(238,241,243,.35)', 'rgba(216,222,227,.3)'], grid: '60,72,84', glow: '255,255,255',
+        shadow: 'rgba(40,52,62,.25)', pillar: 'rgba(60,72,84,.2)', edge: '#ffffff', road: '#2d333a', arrow: 'rgba(255,255,255,.9)', ink: INK, dim: '#414951', key: INK, note: '#414951', slow: RED, label: 'rgba(255,255,255,.94)', badge: 'rgba(255,255,255,.94)', leader: 'rgba(21,24,28,.5)',
+        panel: 'rgba(255,255,255,.8)', panelTop: 'rgba(21,24,28,.3)', font: "'Barlow Semi Condensed', sans-serif", showKey: true, showStrip: true, area: (w, h, phone) => (phone ? [w * 0.05, h * 0.42, w * 0.9, h * 0.34] : [w * 0.47, h * 0.17, w * 0.49, h * 0.5]) },
     },
   });
 })(window);
