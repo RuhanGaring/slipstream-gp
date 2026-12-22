@@ -259,12 +259,13 @@
     '    float P = 1.0 - (1.0 - dm.r) * (1.0 - site.a * mix(0.55, 0.95, dryV) * (0.55 + 0.9 * n20.g)); P = 1.0 - pow(max(1.0 - P, 0.0), uGDead.x * uGDead.y);', // (F7: amount, and size, which spreads each from its middle)
     // (a car's two tyres, 1.6 m apart and a hand and a half wide, their line wavering a little; the car's floor brushes what is between)
     '    if (dm.b > 0.01) { float rs = (dm.g - 0.502) * 10.04 + (n1.g - 0.5) * 0.22, rd = abs(abs(rs) - 0.80), rk = min(dm.b * (0.9 + 0.6 * n2.b) * min(uGDead.x, 1.5), 1.0);',
-    '      lawnRut = rk * (1.0 - smoothstep(0.08 + 0.08 * n1.r, 0.22 + 0.20 * n03.r, rd)); P = max(P, max(lawnRut * 1.25, 0.42 * rk * (1.0 - smoothstep(0.7, 1.5, abs(rs))))); }',
+    '      lawnRut = rk * (1.0 - smoothstep(0.04, 0.20 + 0.16 * n1.r, rd + (n03.r - 0.5) * 0.20 + (n01.r - 0.5) * 0.16)); P = max(P, max(lawnRut * 1.25, 0.42 * rk * (1.0 - smoothstep(0.7, 1.5, abs(rs))))); }',
     '    if (P > 0.02) { float br = (n7.r - 0.5) * 0.9 + (n2.g - 0.5) * 1.0 + (n1.a - 0.5) * 0.8 + (n03.g - 0.5) * 0.55 + (n01.g - 0.5) * 0.35, dv = P + br * 0.75 * smoothstep(0.0, 0.35, P) * (1.0 - 0.6 * lawnRut);',
     '      float sh = smoothstep(0.12, 0.80, dv); lawnSoil = max(smoothstep(0.62, 1.25, dv) * max(dm.r, 0.3), smoothstep(0.25, 0.85, lawnRut + (n1.b - 0.5) * 0.4 + (n03.a - 0.5) * 0.4));',
     // (round it the grass is tired: yellower and thinner, before any of it is dead)
     '      c *= mix(vec3(1.0), vec3(1.16, 1.03, 0.84), smoothstep(0.03, 0.40, P + br * 0.25) * (1.0 - 0.5 * sh)); float all = dS + sh * (1.0 - dS); lawnDeadK = sh * (1.0 - dS) / max(all, 1e-3); dS = all; } }',
-    '  lawnDry = clamp(dS, 0.0, 1.08);',
+    // (where most of it is straw, a few tufts with deeper roots are still green)
+    '  dS *= 1.0 - 0.8 * smoothstep(0.62, 0.70, n03.r * 0.45 + n01.b * 0.40 + n1.g * 0.15) * smoothstep(0.45, 0.75, dS) * (1.0 - lawnSoil); lawnDry = clamp(dS, 0.0, 1.08);',
     // mowing stripes: the mower runs alongside the track, so the bands lie at constant distances from its edge
     // (site.b, quarter metres from the tarmac up to 63 m), 4 m wide, fading out past 40 m
     '  float sband = smoothstep(-0.25, 0.25, sin((sd + (n20.r - 0.5) * 0.8) * 3.14159 / 4.0)) * 2.0 - 1.0;',
