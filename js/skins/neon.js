@@ -322,18 +322,19 @@
   // A city is painted once per circuit and view; the line once per circuit and screen, drawing itself in 350 ms.
   // After that nothing is painted: the running light is a small element that is only moved.
   const compact = () => doc.body.classList.contains('compact');
-  const peek = id => { try { return (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id); } catch (e) { return null; } };
+  const OWN = {}; // (saved circuits, known by their outline)
+  const peek = id => { if (OWN[id]) return OWN[id]; try { return (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id); } catch (e) { return null; } };
   const NIGHT = [[0, 0, 0, 0.42, [[0, 0.8], [1, 0]]], [0, 0, 0.52, 0, [[0, 0.93], [0.55, 0.7], [1, 0]]], [0, 1, 0, 0.6, [[0, 0.95], [0.5, 0.72], [1, 0]]]];
   const VIEWS = {
     // box: where the circuit lies, in shares of the page; night: how far the picture steps back behind rows
-    title: { box: [0.36, 0.14, 0.58, 0.66], falls: [[0, 0, 0.5, 0, [[0, 0.86], [0.5, 0.5], [1, 0]]], [0, 1, 0, 0.72, [[0, 0.92], [1, 0]]]], amb: 0.1, beam: 1, id: 't' },
+    title: { box: [0.46, 0.2, 0.49, 0.58], falls: [[0, 0, 0.5, 0, [[0, 0.86], [0.5, 0.5], [1, 0]]], [0, 1, 0, 0.72, [[0, 0.92], [1, 0]]]], amb: 0.1, beam: 1, id: 't' },
     hero: { box: [0.415, 0.15, 0.545, 0.5], falls: NIGHT, amb: 0.085, beam: 0.8, id: 'h' },
     load: { box: [0.42, 0.12, 0.53, 0.62], falls: NIGHT, amb: 0.085, beam: 0.8, id: 'l' },
     // a phone: upright the circuit has the top of the page, on its side the right half
     tall: { box: [0.08, 0.1, 0.84, 0.25], falls: [[0, 0.52, 0, 0.26, [[0, 0.94], [1, 0]]], [0, 0, 0, 0.1, [[0, 0.8], [1, 0]]]], amb: 0.085, beam: 0.8, id: 'p' },
     wide: { box: [0.5, 0.14, 0.46, 0.5], falls: NIGHT, amb: 0.085, beam: 0.8, id: 'w' },
   };
-  const FAR = { profile: 0.86, settings: 0.8, gfxadv: 0.86, controls: 0.86, keys: 0.82, wheel: 0.86, wheelmap: 0.86, wheelcal: 0.7, setup: 0.72, carsetup: 0.86, genSaved: 0.8, welcome: 0.62, mode: 0.62, offers: 0.8, results: 0.86, standings: 0.86, quali: 0.86 };
+  const FAR = { profile: 0.86, settings: 0.8, gfxadv: 0.86, controls: 0.86, keys: 0.82, wheel: 0.86, wheelmap: 0.86, wheelcal: 0.7, setup: 0.72, carsetup: 0.86,  results: 0.86, standings: 0.86, quali: 0.86 };
   const B = { host: null, c: [], top: 0, line: null, flag: null, dot: null, night: null, W: 0, H: 0, id: null, q: null, V: null, view: null, key: '', to: 0, goal: 1, raf: 0, bake: 0, run: 0, kind: null, screen: null, stop: null };
 
   // the circuit the player is on the way to: the one chosen, else the last raced, else today's
@@ -477,11 +478,16 @@
     weekend: '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 2.8v5M16 2.8v5M7 13.7h3M7 17h3M14 13.7h3M14 17h3"/>', tt: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l3 2M9.5 2.6h5M12 2.6V6M18.3 5.5l1.9 1.9"/>',
     spectate: '<path d="M2.5 8.5h12v9h-12zM14.5 11.5l7-3.5v10l-7-3.5M5.5 8.5v-4h6v4"/>', daily: '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 2.8v5M16 2.8v5"/><path class="fl" d="M10 13h4v4h-4z"/>',
     last: '<path d="M19.5 12.5A7.5 7.5 0 1 1 17 6.9L19.5 9M19.5 3.5V9H14"/>', gen: '<path d="M12.5 19.5H6.5L3 16v-5l3.5-3.5H12L15.5 4H18l3 3v4M18.5 14.5v7M15 18h7"/>', profile: '<path d="M3.5 16.5V13a8.5 8.5 0 0 1 17 0v6h-11zM20.5 11.5h-8.3l-1.7 3.5h10"/>',
-    sound: '<path d="M3.5 9.5H8L13 5v14l-5-4.5H3.5zM16.5 9v6M20 6.5v11"/>', graphics: '<path d="M2.5 4h19v12.5h-19zM8 20.5h8M12 16.5v4M6 13l4-4.5 3 3 2-2 3 3.500"/>', display: '<path d="M3 17.5a9.300 9.300 0 0 1 18 0M12 17.500l4.500-6"/><path d="M3 20.500h18"/>',
+    sound: '<path d="M3.5 9.5H8L13 5v14l-5-4.5H3.5zM16.5 9v6M20 6.5v11"/>', graphics: '<path d="M2.5 4h19v12.5h-19zM8 20.5h8M12 16.5v4M6 13l4-4.5 3 3 2-2 3 3.5"/>', display: '<path d="M3 17.5a9.300 9.300 0 0 1 18 0M12 17.500l4.500-6"/><path d="M3 20.500h18"/>',
     aids: '<path d="M5.500 21.500V12l6-6h8M15.500 2l4 4-4 4"/><path d="M12 21.500V16M18 21.500V13"/>', controls: '<path d="M4.500 6h15l2.500 6-2.500 6.500H15L13.500 15h-3L9 18.500H4.500L2 12z"/><path d="M8.500 8.800h7V12h-7z"/>', wheel: '<path d="M4.500 6h15l2.500 6-2.500 6.500H15L13.500 15h-3L9 18.500H4.500L2 12z"/><path d="M8.500 8.800h7V12h-7z"/>',
     fresh: '<path d="M12 4v16M4 12h16"/>', car: '<path d="M2.500 16h2M9.500 16h6M20.500 16h1V13l-6-1.500-3-3H9L7.500 12l-5 .5z"/><circle cx="7" cy="16" r="2.500"/><circle cx="18" cy="16" r="2.500"/>', assist: '<path d="M12 2.500l8 3v6.500c0 4.500-3 7.700-8 9.500-5-1.800-8-5-8-9.500V5.500z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>',
-    tyre: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', wing: '<path d="M2.500 7h19M2.500 11.500h19M4.500 7v10M19.500 7v10M12 11.500V20"/>', diff: '<path d="M3 12h5M16 12h5M12 8V3M8 8h8v8H8zM5 9v6M19 9v6"/>', geo: '<path d="M4 20.500L20 4.500M4 20.500h16.500M10 20.500a7 7 0 0 0-1.700-4.300"/>', susp: '<path d="M12 2.500V6M7.500 6h9M7.500 9.200l9-3.200M7.500 12.400l9-3.200M7.500 15.600l9-3.200M7.500 18h9l0-2.400M12 18v3.500"/>', brake: '<circle cx="11" cy="12" r="8"/><circle cx="11" cy="12" r="2.500"/><path d="M17 5.500l3.500 1.500V17L17 18.500"/>',
+    tyre: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', wing: '<path d="M2.500 7h19M2.500 11.500h19M4.500 7v10M19.500 7v10M12 11.500V20"/>', diff: '<path d="M3 12h5M16 12h5M12 8V3M8 8h8v8H8zM5 9v6M19 9v6"/>', geo: '<path d="M4 20.500L20 4.500M4 20.500h16.500M10 20.500a7 7 0 0 0-1.700-4.300"/>', susp: '<path d="M12 2.500V6M7.500 6h9M7.500 9.200l9-3.200M7.500 12.400l9-3.200M7.500 15.600l9-3.200M7.500 18h9l0-2.400M12 18v3.5"/>', brake: '<circle cx="11" cy="12" r="8"/><circle cx="11" cy="12" r="2.500"/><path d="M17 5.500l3.500 1.500V17L17 18.500"/>',
     sky: '<circle cx="9" cy="9" r="4"/><path d="M9 1.800v1.700M1.800 9h1.700M3.900 3.900l1.200 1.200M14.100 3.900l-1.200 1.200"/><path d="M9.500 20.500h9l3-3-3-3.500h-1.500l-3-2.500-4 3h-.5l-3 3z"/>', help: '<path d="M8 21.500V13L5 10M8 13V3.500h2.500V11M10.500 10V2.500H13V11M13 10V3.500h2.500V12M15.500 11V6H18v9l-3 6.500"/>',
+    pedals: '<path d="M6 3h6l1.500 14H4.500zM15.500 6H20l1 11h-6M3 21h18M6 7h5M5.700 11h6"/>', force: '<path d="M4 9a9 9 0 0 1 16 0M4 9V4.500M4 9h4.500M20 15a9 9 0 0 1-16 0M20 15v4.500M20 15h-4.500"/>', link: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3.5"/>',
+    lens: '<circle cx="12" cy="12" r="9"/><path d="M12 3l4.500 7.800M20.800 10h-9M20 16.500l-4.500-7.700M12 21l-4.500-7.800M3.200 14h9M4 7.500l4.500 7.700"/>', spark: '<path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5M5.300 5.300l3.500 3.500M15.200 15.200l3.500 3.500M18.700 5.300l-3.500 3.500M8.800 15.200l-3.500 3.5"/>',
+    chip: '<path d="M6 6h12v12H6zM9.500 9.500h5v5h-5zM9 2.500V6M15 2.500V6M9 18v3.500M15 18v3.500M2.500 9H6M2.500 15H6M18 9h3.500M18 15h3.5"/>', keyboard: '<path d="M2 6h20v12H2zM8 14.500h8M5.500 9.500h1.500M9 9.500h1.500M12.500 9.500H14M16 9.500h2.500M5.500 14.500h.5M18 14.500h.5"/>',
+    trophy: '<path d="M7 3.500h10v7l-3 4h-4l-3-4zM7 5.500H3.500V9L7 11.500M17 5.500h3.500V9L17 11.500M12 14.500v4.500M7.500 20.500h9"/>', restart: '<path d="M4.500 12.500A7.500 7.500 0 1 0 7 6.900L4.500 9M4.500 3.500V9H10"/>', replay: '<path d="M2.500 5h19v14h-19zM10 9l5 3-5 3z"/>', save: '<path d="M12 3v11.500M7 10l5 5 5-5M4 20.500h16"/>', quit: '<path d="M13 3.500H4.500v17H13M10 12h11M17 7.500l4.500 4.500-4.500 4.500"/>', home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500v11h13v-11"/>', dice: '<path d="M4 4h16v16H4z"/><g class="fl"><circle cx="8.500" cy="8.500" r="1.500"/><circle cx="15.500" cy="8.500" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="8.500" cy="15.500" r="1.500"/><circle cx="15.500" cy="15.500" r="1.500"/></g>',
+    city: '<path d="M3 20.500h18M5 20.500V9h5v11.500M10 20.500V4h5v16.500M15 20.500V11h4.500v9.500M12 7.500h1M12 11h1M12 14.500h1"/>', hill: '<path d="M2 20l7-12 4 6.500 2.500-3.500L22 20zM6.500 12.300l2.500 1.500 2-1.800"/>', park: '<path d="M8 21v-6M8 15c-3 0-5-1.800-5-4.500S5 3.500 8 3.500s5 4.300 5 7S11 15 8 15zM17.500 21v-4M17.500 17c-2 0-3.500-1.200-3.500-3s1.500-4.500 3.500-4.500S21 12 21 14s-1.500 3-3.500 3z"/>', modern: '<path d="M3 20.500V13l9-7 9 7v7.500M3 13h18M8 13v7.500M16 13v7.500M12 6V2.500h4"/>', bolt: '<path d="M13.500 2.500L5 13.500h6L9.500 21.500 19 10h-6.500z"/>', brain: '<circle cx="6" cy="6" r="2.500"/><circle cx="6" cy="18" r="2.500"/><circle cx="18" cy="12" r="2.500"/><path d="M8.500 7l7 4M8.500 17l7-4M6 8.500v7"/>', lock: '<path d="M5.500 11h13v9.500h-13zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11"/>', unlock: '<path d="M5.500 11h13v9.500h-13zM8.500 11V6.500a3.500 3.500 0 0 1 6.800-1"/>',
     chL: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', chR: '<path d="M9.500 5.500L16 12l-6.500 6.500"/>',
   };
   const ic = (n, c) => (IC[n] ? `<svg class="ic ic-${n}${c ? ' ' + c : ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>` : icon(n, c));
@@ -532,7 +538,7 @@
   const q = (e, s) => e.querySelector(s), qa = (e, s) => [...e.querySelectorAll(s)];
   const time = t => (t ? U().fmtTime(t) : null);
   const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
-  const nice = s => { s = plain(s); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
+  const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // figures: [value, unit, what it is, class]
   const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
   const about = (id, mode) => { const tr = peek(id); if (!tr) return []; const b = F1.Game.bestLap && F1.Game.bestLap(id, mode || 'arcade'); return [[(tr.L / 1000).toFixed(3), 'km', 'Length'], [tr.apexes.length, '', 'Corners'], [tr.drs.length, '', tr.drs.length === 1 ? 'Overtake zone' : 'Overtake zones'], b ? [time(b), '', 'Your best lap'] : null]; };
@@ -551,7 +557,7 @@
     t.style.fontSize = s.toFixed(3) + 'rem';
   }
   const sayHTML = o => `<h1 class="say-t">${o.title}</h1>${o.text ? `<p class="say-x">${o.text}</p>` : ''}${o.facts && o.facts.length ? facts(o.facts) : ''}${o.more || ''}`;
-  function say(host, o) { let e = q(host, ':scope > .say'); if (!e) { e = h('div', 'say'); host.prepend(e); } e.innerHTML = sayHTML(o); fit(q(e, '.say-t'), o.max); return e; }
+  function say(host, o) { let e = q(host, ':scope > .say'); if (!e) { e = h('div', 'say'); host.prepend(e); } e.innerHTML = sayHTML(o); const t = q(e, '.say-t'); if (t.isConnected) fit(t, o.max); else G.requestAnimationFrame(() => fit(t, o.max)); return e; }
   function cap(host, id, text) {
     let e = q(host, ':scope > .cap'); if (!id) { if (e) e.remove(); return; }
     const d = F1.Tracks.byId(id); if (!d) return; if (!e) { e = h('div', 'cap'); host.appendChild(e); }
@@ -672,6 +678,356 @@
     });
     scr.el.classList.add('cars');
     prompts(scr, [['LR', 'Driver'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
+  }
+
+  // ================= the screens one sets things on =================
+  // Rows stand at the right, over the darkened circuit; at the left the title, and what the row in focus means; in the
+  // strip the groups, and what one does with it all (start, apply, back). The groups are one item of their own: left and
+  // right move along them, up goes into the rows, and Q and E change group from anywhere.
+  const CAT = { sound: 'sound', display: 'display', 'race aids': 'aids', controls: 'controls', graphics: 'graphics', race: 'quick', car: 'car', conditions: 'sky', assists: 'assist', 'driving help': 'help', steering: 'controls', pedals: 'pedals', 'vibration & force feedback': 'force', device: 'link',
+    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', world: 'gen', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids' };
+  const SHORT = { 'vibration & force feedback': 'Force feedback', 'resolution and frame rate': 'Resolution', 'lighting and shadows': 'Light and shadow', 'suspension geometry': 'Geometry' };
+  // a button as a tile: its own first span stays, for the game writes into it
+  function toTile(e, pic, cls, sub) {
+    const s = q(e, 'span'), t = h('div', 'tf', pic), n = h('div', 'tn'); s.dataset.label = ''; if (s.textContent === s.textContent.toUpperCase()) s.textContent = nice(s.textContent);
+    n.appendChild(s); if (sub) n.appendChild(h('span', 'ts', sub)); t.appendChild(n);
+    const keep = [...e.classList].filter(c => c === 'dim'); e.className = ['nt', cls || '', ...keep].join(' ').trim(); e.textContent = ''; e.appendChild(t); return e;
+  }
+  let inRows = false; // (Q and E on settings make a new screen: the focus stays among the rows)
+  /* o: title, max; groups [{ name, items }] in the order of the rows; heads (a title above each group's rows);
+     tail items at the end of the strip; below (what stands under the help); help(it) -> html */
+  function rowsScreen(scr, o) {
+    const el = scr.el, col = h('div', 'rows'), strip = h('div', 'strip'), S = scr.sections, G2 = o.groups, small = compact();
+    const tail = o.tail || [], focus0 = scr.items[scr.focus || 0];
+    G2.forEach((g, k) => { g.head = o.heads ? h('div', 'rw-h', g.title || g.name) : null; if (g.head) col.appendChild(g.head); (g.els || g.items.map(i => i.el)).forEach(e => col.appendChild(e)); g.items.forEach(i => { i.g = k; }); });
+    // the groups, one item
+    const names = S ? S.names : G2.map(g => g.name), n = names.length;
+    let at = S ? S.at : 0, cats = null;
+    if (n > 1) {
+      const e = S ? scr.items[0].el : h('div'); e.className = 'cats'; e.textContent = '';
+      const T = names.map((x, k) => { const t = h('div', 'nt'), l = x.toLowerCase(); t.innerHTML = `<div class="tf">${ic(CAT[l] || 'settings')}<div class="tn">${SHORT[l] || nice(x)}</div></div>`; t.addEventListener('click', ev => { ev.stopPropagation(); if (S) { if (k !== S.at) { inRows = false; S.set(k); } } else go(k, true); }); e.appendChild(t); return t; });
+      const mark = k => { at = k; T.forEach((t, i) => t.classList.toggle('sel', i === k)); if (T[k].isConnected && small) T[k].scrollIntoView({ block: 'nearest', inline: 'center' }); };
+      // to a group: its first row comes to the top
+      const go = (k, into) => { k = clamp(k, 0, n - 1); mark(k); const g = G2[k], first = g.items[0]; if (small) { const y = (g.head || first.el).getBoundingClientRect().top - 120; (scr.el.scrollHeight > scr.el.clientHeight + 4 ? scr.el : doc.scrollingElement).scrollBy({ top: y, behavior: 'smooth' }); } else col.scrollTo({ top: (g.head || first.el).offsetTop, behavior: SK.still() ? 'auto' : 'smooth' }); if (into) UI2().setFocus(scr.items.indexOf(first)); else helpGroup(k); };
+      cats = S ? scr.items[0] : { el: e };
+      Object.assign(cats, { el: e, cats: true, left: () => { if (S) { if (S.at > 0) S.set(S.at - 1); } else go(at - 1); }, right: () => { if (S) { if (S.at < n - 1) S.set(S.at + 1); else step(tail[0]); } else if (at < n - 1) go(at + 1); else step(tail[0]); }, activate: () => enter() });
+      cats.onFocus = () => { inRows = false; mark(at); helpGroup(at); };
+      if (!S) scr.items.unshift(cats);
+      strip.appendChild(e); mark(at); cats.mark = mark; cats.go = go;
+    }
+    const step = it => { if (it) UI2().setFocus(scr.items.indexOf(it)); };
+    const rows = scr.items.filter(i => i.g != null);
+    let memo = null; const enter = () => { inRows = true; step(memo && memo.g === at ? memo : S ? rows[0] : G2[at].items[0]); };
+    // the tail
+    if (tail.length) { const t = h('div', 'tail'); tail.forEach(i => t.appendChild(i.el)); strip.appendChild(t); }
+    [...el.children].forEach(c => { if (/(^| )(wk-body|menu-wrap)( |$)/.test(c.className)) c.remove(); });
+    const left = say(el, { title: o.title }), help = h('div', 'hlp'); q(left, '.say-t').after(help); if (o.below) left.appendChild(o.below);
+    el.classList.add('rw'); el.appendChild(col); el.appendChild(strip);
+    const helpGroup = k => { help.innerHTML = o.groupHelp ? o.groupHelp(k) : ''; };
+    const say2 = it => { const r = it.row; help.innerHTML = o.help ? o.help(it) : r ? `<b>${r.label}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : it.el.dataset.sub ? `<b>${it.el.dataset.name}</b><p>${it.el.dataset.sub}</p>` : ''; };
+    rows.forEach(it => { const r = it.el._d; if (r) it.row = r; after(it, () => { memo = it; inRows = true; if (cats && !S && at !== it.g) cats.mark(it.g); say2(it); }); });
+    tail.forEach(it => after(it, () => { inRows = false; if (o.tailHelp) help.innerHTML = o.tailHelp(it) || ''; else help.innerHTML = ''; }));
+    scr.focus = Math.max(0, scr.items.indexOf(S ? (inRows ? rows[0] : cats) : focus0)); if (!S) inRows = false;
+    scr.nav = 'v';
+    const old = scr.onKey;
+    scr.onKey = c => {
+      if (old && old(c)) return true;
+      const it = scr.items[UI2().UI.focus]; if (!it) return false;
+      const up = c === 'ArrowUp' || c === 'KeyW', down = c === 'ArrowDown' || c === 'KeyS', lt = c === 'ArrowLeft' || c === 'KeyA', rt = c === 'ArrowRight' || c === 'KeyD';
+      if (cats && (c === 'KeyQ' || c === 'PageUp')) { if (S) { if (S.at > 0) S.set(S.at - 1); } else { cats.go(at - 1, it.g != null); F1.Audio.ui.move(); } return true; }
+      if (cats && (c === 'KeyE' || c === 'PageDown' || c === 'Tab')) { if (S) { if (S.at < n - 1) S.set(S.at + 1); } else { cats.go(at + 1, it.g != null); F1.Audio.ui.move(); } return true; }
+      const t = tail.indexOf(it);
+      if (it === cats) { if (up) { enter(); return true; } return down; }
+      if (t >= 0) {
+        if (up) { inRows = true; step(memo || rows[0]); return true; } if (down) return true;
+        if (lt) { step(t ? tail[t - 1] : cats || null); return true; } if (rt) { step(tail[t + 1]); return true; }
+        return false;
+      }
+      const r = rows.indexOf(it);
+      if (r === 0 && up) return true;
+      if (r === rows.length - 1 && down) { inRows = false; step(cats || tail[0]); return true; }
+      if (r >= 0 && up) { step(rows[r - 1]); return true; } if (r >= 0 && down) { step(rows[r + 1]); return true; }
+      return false;
+    };
+    prompts(scr, o.keys || [cats ? ['QE', 'Group'] : null, ['UD', 'Select'], ['LR', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(Boolean));
+    return { col, strip, left, help, cats };
+  }
+  const UI2 = () => F1.UI;
+  // an option row: what it means goes to the left column, and stays in the row on a phone
+  function optPart(e, d) { e._d = d; e.classList.add('rowx'); }
+  // rows between headings (.opt.sec), as groups
+  function grouped(scr, list, first) {
+    const G2 = []; let g = null; const by = new Map(scr.items.map(i => [i.el, i]));
+    for (const e of [...list.children]) {
+      if (e.classList.contains('sec')) { g = { name: e.textContent.trim(), items: [], els: [] }; G2.push(g); continue; }
+      if (!g) { g = { name: first || '', items: [], els: [] }; G2.push(g); }
+      g.els.push(e); if (by.has(e)) g.items.push(by.get(e));
+    }
+    return G2;
+  }
+  // a way on among the rows (WHEEL SETTINGS, ADVANCED GRAPHICS)
+  const asRow = (e, sub) => { const s = q(e, 'span'); if (s.textContent === s.textContent.toUpperCase()) s.textContent = nice(s.textContent); s.dataset.label = ''; e.className = 'opt way' + (e.classList.contains('dim') ? ' dim' : ''); e.dataset.name = s.textContent; e.dataset.sub = sub || ''; return e; };
+
+  function settingsScreen(scr) {
+    const list = q(scr.el, '.opts'), last = scr.items.slice(-2), S = scr.sections, was = F1.UI.UI.cur; if (!was || was.id !== 'settings') inRows = false;
+    const SUB = { audio: 'How loud the race and the menus are, and which voice the engines have.', display: 'What you see from the car, and how much it moves.', aids: 'What helps you while a race is running.', controls: 'Keyboard, mouse, pad, touch and wheel.', graphics: 'Looks against speed. A preset sets everything, and each option can be changed after it.' };
+    qa(list, '.btn.gap').forEach(b => asRow(b, /WHEEL/i.test(b.textContent) ? 'Calibrate a racing wheel, map its buttons and set its force feedback.' : 'Every setting that trades looks for speed, one by one.'));
+    const els = [...list.children].filter(e => e !== scr.items[0].el && !last.some(i => i.el === e) && !e.classList.contains('sec'));
+    const items = scr.items.slice(1, -2);
+    toTile(last[0].el, ic('check'), 'go apply'); toTile(last[1].el, icon('back'), 'back');
+    rowsScreen(scr, { title: 'Settings', groups: [{ name: S.names[S.at], items, els }], tail: last, groupHelp: () => `<b>${nice(S.names[S.at])}</b><p>${SUB[S.ids[S.at]] || ''}</p>`, tailHelp: it => (it === last[0] ? '<b>Apply</b><p>Changes wait here until you apply them.</p>' : '') });
+  }
+  function advScreen(scr) {
+    const L = qa(scr.el, '.opts'), last = scr.items.slice(-2), pre = q(scr.el, '.adv-pre'), G2 = [];
+    pre.closest('.opt').remove(); L.forEach(l => G2.push(...grouped(scr, l)));
+    G2.forEach(g => { g.items = g.items.filter(i => !last.includes(i)); g.els = g.els.filter(e => !last.some(i => i.el === e)); });
+    toTile(last[0].el, ic('check'), 'go apply'); toTile(last[1].el, icon('back'), 'back');
+    const b = h('div', 'below', '<span>Preset</span>'); b.appendChild(pre);
+    G2.forEach(g => { const l = g.name.toLowerCase(); g.title = nice(g.name); g.name = SHORT[l] ? g.name : nice(g.name); });
+    rowsScreen(scr, { title: 'Advanced graphics', groups: G2, heads: true, tail: last, below: b, groupHelp: k => `<b>${G2[k].title}</b>` });
+  }
+  function setupScreen(scr) {
+    const go = scr.items[scr.items.length - 1], info = q(scr.el, '.wk-info'), list = q(scr.el, '.opts'), G2 = grouped(scr, list);
+    const open = q(list, '.cs-open'); if (open) { open.dataset.name = 'Edit car setup'; open.dataset.sub = q(open, 'small').textContent; open.className = 'opt way'; open.innerHTML = '<span data-label>Edit car setup</span>' + ic('chR', 'arrow'); }
+    toTile(go.el, ic('quick'), 'go start');
+    rowsScreen(scr, { title: 'Race setup', groups: G2, heads: true, tail: [go], below: info, groupHelp: k => `<b>${G2[k].name}</b>` });
+  }
+  // the race that waits: the driver, and what has been set
+  function raceInfo(e, d) {
+    const t = d.team, dr = t.drivers[d.driver]; colours(e, t);
+    const g = qa(e, '.wk-grid > div').map(x => `<div><span>${q(x, 'span').textContent}</span><b>${nice(q(x, 'b').textContent)}</b></div>`).join('');
+    const tr = d.track;
+    e.innerHTML = `<div class="ri-a">${tr ? `<div class="ri-m">${mini(tr.id)}</div><div><b>${tr.name}</b><span>${tr.country}</span></div>` : `<div class="ri-m">${ic('champ')}</div><div><b>${F1.Tracks.DEFS.length} rounds</b><span>The whole calendar</span></div>`}</div>`
+      + (d.kind === 'spectate' ? `<div class="ri-a"><div class="ri-m">${ic('spectate')}</div><div><b>Spectating</b><span>Every car, every camera</span></div></div>` : `<div class="ri-a"><div class="ri-m">${badge(t)}</div><div><b>${dr[0]} ${dr[1]}</b><span>${t.name}, number ${dr[3]}</span></div></div>`) + `<div class="ri-g">${g}</div>`;
+  }
+  function carSetupScreen(scr) {
+    const last = scr.items.slice(-2), panel = q(scr.el, '.cs-panel'), G2 = grouped(scr, q(scr.el, '.opts'), 'Preset'), pre = G2.shift(), forWhat = q(scr.el, '.cs-for');
+    G2[0].els.unshift(...pre.els); G2[0].items.unshift(...pre.items);
+    toTile(last[0].el, icon('undo'), 'back'); toTile(last[1].el, ic('check'), 'go start');
+    G2.forEach(g => { g.title = g.name; });
+    const r = rowsScreen(scr, { title: 'Car setup', groups: G2, heads: true, tail: last, below: panel, help: () => '', groupHelp: () => '' });
+    r.help.remove(); if (forWhat) r.left.insertBefore(h('div', 'for', forWhat.textContent), panel);
+  }
+  function keysScreen(scr) {
+    const last = scr.items.slice(-2), rows = scr.items.slice(0, -2);
+    toTile(last[0].el, icon('undo'), 'wide2'); toTile(last[1].el, icon('back'), 'back');
+    rows.forEach(i => { i.el.classList.add('kmr'); });
+    rowsScreen(scr, { title: 'Keyboard', groups: [{ name: 'Keys', items: rows }], tail: last, help: () => '<p>Choose an action and press the key you want for it. Esc leaves it as it was.</p>', keys: [['UD', 'Select'], ['ENTER', 'Change'], ['ESC', 'Back']] });
+  }
+  function controlsScreen(scr) {
+    const el = scr.el, g = q(el, '.ctl-grid'), S2 = [];
+    // the lists by what one drives with: the keyboard's, the pad's, the finger's
+    for (const c of g.children) { let cur = null; for (const e of [...c.children]) { if (e.classList.contains('crumbs')) { cur = { t: nice(e.textContent), rows: [] }; S2.push(cur); } else if (cur) cur.rows.push(e); } }
+    const col = h('div', 'rows rd'), wheel = S2.findIndex(s => /wheel/i.test(s.t)); if (wheel >= 0) S2.splice(wheel, 1);
+    S2.forEach(s => { const d = h('section', '', `<div class="rw-h">${s.t}</div>`); s.rows.forEach(r => d.appendChild(r)); col.appendChild(d); });
+    const strip = h('div', 'strip'); [['keyboard', ''], ['controls', ''], [null, 'back']].forEach(([i, c], k) => { toTile(scr.items[k].el, i ? ic(i) : icon('back'), c); strip.appendChild(scr.items[k].el); });
+    q(el, '.menu-wrap').remove(); say(el, { title: 'Controls', text: 'Every key can be changed. A gamepad or a racing wheel works as soon as it is used.' });
+    el.classList.add('rw'); el.appendChild(col); el.appendChild(strip); scr.nav = 'h'; scr.top = false;
+    if (!q(el, '.foot')) el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
+    const old = scr.onKey; scr.onKey = c => { if (old && old(c)) return true; const d = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0; if (d) col.scrollBy(0, d * 80); return !!d; };
+  }
+  function wheelScreen(scr) {
+    const L = qa(scr.el, '.opts'), dev = q(scr.el, '.wh-dev'), last = scr.items[scr.items.length - 1], G2 = [{ name: 'Device', items: [], els: [] }, ...grouped(scr, L[1])].filter(Boolean);
+    const HELP = { calibrate: 'Centre, both locks and each pedal, one after the other.', 'button mapping': 'Which button on the wheel does what.', 'test force direction': 'A pull to the right, then to the left, at a quarter of the force. If it goes left first, turn Invert on.', 'reset to defaults': 'Every value below as it came. The calibration and the buttons stay.' };
+    for (const i of scr.items.slice(0, -1)) if (L[0].contains(i.el)) { const t = q(i.el, 'span'); if (i.el.classList.contains('btn')) asRow(i.el, HELP[t.textContent.toLowerCase()] || (/force/i.test(t.textContent) ? 'Needs Chrome or Edge. The browser asks which device to use.' : '')); G2[0].items.push(i); G2[0].els.push(i.el); }
+    const G3 = G2.filter(g => g.items.length); G3.forEach(g => { g.title = nice(g.name); });
+    toTile(last.el, icon('back'), 'back');
+    const none = dev.classList.contains('none');
+    if (!G3.length) { // nothing to set: no wheel
+      say(scr.el, { title: 'Wheel' }).appendChild(dev); q(scr.el, '.menu-wrap').remove(); const s = h('div', 'strip'); s.appendChild(last.el); scr.el.appendChild(s); scr.el.classList.add('rw'); scr.nav = 'h'; prompts(scr, [['ENTER', 'Back']]); return;
+    }
+    rowsScreen(scr, { title: none ? 'Wheel' : 'Wheel', groups: G3, heads: true, tail: [last], below: dev, groupHelp: () => '' });
+  }
+  function wheelMapScreen(scr) {
+    const L = qa(scr.el, '.opts'), last = scr.items[scr.items.length - 1], c = q(scr.el, '.wm-cap'), G2 = [...grouped(scr, L[0]), ...grouped(scr, L[1])];
+    G2.forEach(g => { g.items = g.items.filter(i => i !== last); g.els = g.els.filter(e => e !== last.el); g.title = nice(g.name); });
+    toTile(last.el, ic('check'), 'back');
+    rowsScreen(scr, { title: 'Button mapping', groups: G2, heads: true, tail: [last], below: c, help: () => '<p>Choose an action, then press the button on the wheel for it.</p>', groupHelp: () => '<p>Choose an action, then press the button on the wheel for it.</p>', keys: [['QE', 'Group'], ['UD', 'Select'], ['ENTER', 'Map'], ['BKSP', 'Clear'], ['ESC', 'Back']] });
+  }
+  function wheelCalScreen(scr) {
+    const el = scr.el, w = q(el, '.wc'), st = q(w, '.wc-steps'), s = say(el, { title: 'Calibrate' });
+    const box = h('div', 'wc'); ['.wc-t', '.wc-s', '.wc-hold'].forEach(x => box.appendChild(q(w, x))); s.appendChild(box); const live = q(w, '.wc-live');
+    q(el, '.menu-wrap').remove(); const b = h('div', 'rows rd'); b.appendChild(live); el.appendChild(b); const p = h('div', 'strip wcs'); p.appendChild(st); el.appendChild(p); el.classList.add('rw');
+    [...st.children].forEach((x, k) => { x.textContent = nice(x.textContent); x.dataset.k = k; });
+    prompts(scr, [['ENTER', 'Confirm or skip'], ['ESC', 'Cancel']]);
+  }
+
+  // ================= the other screens =================
+  // a screen without the race's header still carries the name, and where one is
+  const PLACE = { settings: 'Options', gfxadv: 'Options', controls: 'Options', keys: 'Options', wheel: 'Options', wheelcal: 'Options', wheelmap: 'Options' };
+  function every(scr) {
+    const el = scr.el; if (q(el, '.hdr') || q(el, '.hub-top') || /^(title|loading)$/.test(scr.id)) return;
+    const c = q(el, '.crumbs'), t = PLACE[scr.id] || (c && !/standings|results|quali/.test(scr.id) ? '' : c ? c.textContent.split('/').map(x => place(x.trim())) : '');
+    el.prepend(h('div', 'hdr', `<div class="hd-l"><div class="hd-mark">${mark(false)}</div>${t ? `<div class="hd-ev"><b>${[].concat(t)[0]}</b>${Array.isArray(t) ? t.slice(1).join(', ') : ''}</div>` : ''}</div>`));
+  }
+  // names come in capitals from the game: a circuit gets its own spelling back
+  const place = s => { const d = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).find(x => x.name.toUpperCase() === s.toUpperCase()); return d ? d.name : nice(s); };
+  const ask = (scr, t) => scr.el.appendChild(h('div', 'ask', t));
+  const drop = scr => ['.wk-body', '.menu-wrap', '.stage:not(.keep)'].forEach(s => { const e = q(scr.el, ':scope > ' + s); if (e) e.remove(); });
+  const listed = u => (u ? `<ul class="say-l">${qa(u, 'li').map(x => `<li>${x.innerHTML}</li>`).join('')}</ul>` : '');
+  // actions of a finished screen, as tiles
+  const ACT = [[/^(race again|restart|watch another)/i, 'restart', 'go'], [/^(continue|next round|keep driving|resume|contract offers|start|go to|next)/i, 'quick', 'go'], [/replay/i, 'replay'], [/save race/i, 'save'], [/^(main menu|quit|save and quit|stop|end)/i, 'quit'], [/settings/i, 'settings2'], [/controls/i, 'controls']];
+  function actions(scr, L) {
+    const s = h('div', 'strip'); let gone = false;
+    (L || scr.items).forEach(it => { const t = it.el.textContent.trim(), a = ACT.find(x => x[0].test(t)) || [0, 'quick']; const first = !gone && a[2]; if (first) gone = true; toTile(it.el, a[1] === 'settings2' ? ic('aids') : ic(a[1]), first ? 'go' : ''); s.appendChild(it.el); });
+    scr.el.appendChild(s); scr.nav = 'h'; return s;
+  }
+
+  function titleScreen(scr) {
+    const s = q(scr.el, '.stage'), p = q(s, '.press'), b = q(s, '.brand'); s.classList.add('keep');
+    b.innerHTML = mark(true); p.textContent = nice(p.textContent).replace(/enter/, 'Enter').replace(/ a$/, ' A');
+  }
+  // two or three ways, each a wide tile; what it means stands at the top left
+  function choices(scr, o) {
+    const s = h('div', 'strip');
+    scr.items.forEach((it, k) => {
+      const c = it.el, t = q(c, 'h3');
+      if (!t) { toTileText(c, icon('forward'), 'Skip'); c.classList.add('skip'); s.appendChild(c); after(it, () => { say(scr.el, { title: 'Skip', text: 'Go to the main menu and set things up yourself.' }); }); return; }
+      const d = { title: t.textContent, tag: q(c, '.tag').textContent, text: q(c, 'p').innerHTML, more: (q(c, '.keys-big') ? `<div class="kb">${qa(q(c, '.keys-big'), 'span').map(x => `<span class="key">${x.textContent}</span>`).join('')}</div>` : '') + listed(q(c, 'ul')) };
+      face(c, o.pic(k), d.title, d.tag, 'wide' + (o.cls ? ' ' + o.cls(k) : '')); if (o.dress) o.dress(c, k);
+      after(it, () => { say(scr.el, d); if (o.focus) o.focus(k); }); s.appendChild(c);
+    });
+    drop(scr); scr.el.appendChild(s); ask(scr, o.ask); scr.nav = 'h'; scr.el.classList.add('ch');
+  }
+  const toTileText = (c, pic, name) => { c.className = 'nt'; c.innerHTML = `<div class="tf">${pic}<div class="tn"><span data-label>${name}</span></div></div>`; };
+  const modeScreen = scr => { choices(scr, { ask: 'How should the car drive?', pic: k => ic(k ? 'controls' : 'bolt') }); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]); };
+  const welcomeScreen = scr => { choices(scr, { ask: 'Welcome. How do you like to race?', pic: k => ic(['help', 'bolt', 'controls'][k]) }); prompts(scr, [['LR', 'Select'], ['ENTER', 'Start']]); };
+  function offersScreen(scr) {
+    const T = F1.Data.TEAMS, of = c => T.find(t => t.name === c), names = scr.items.map(i => q(i.el, 'h3').textContent);
+    choices(scr, { ask: plain(q(scr.el, '.pg-t').textContent), pic: k => badge(of(names[k]) || T[0]), cls: () => 'offer', dress: (c, k) => colours(c, of(names[k]) || T[0]), focus: k => { const t = of(names[k]); if (t) photo(scr, t); } });
+    scr.el.classList.add('cars'); prompts(scr, [['LR', 'Select'], ['ENTER', 'Sign'], ['ESC', 'Save and quit']]);
+  }
+
+  // ---------- the generator: the circuit in the picture is the one being made ----------
+  const STY = { 'Harbour City': 'city', Parkland: 'park', 'Mountain Pass': 'hill', 'Modern Autodrome': 'modern', 'Classic Layout': 'gen' };
+  function genTabs2(scr, L) { const g = q(scr.el, '.gx-tabs'); g.classList.add('gt'); L.appendChild(g); }
+  function genScreen(scr) {
+    const el = scr.el, st = q(el, '.gx-stage'), rail = q(el, '.gx-rail'), L = h('div', 'say gen'), strip = h('div', 'strip'), rows = h('div', 'gx-rows'), flow = F1.Game.flow;
+    const name = q(st, 'h2'), sub = q(st, '.country'), stats = q(st, '.stats'), ai = q(st, '.gen-ai'), cv = q(st, '.gx-map canvas'), map = q(st, '.gx-map'), recent = q(st, '.gx-recent');
+    name.className = 'say-t'; genTabs2(scr, L); L.appendChild(name); L.appendChild(sub); L.appendChild(stats); L.appendChild(rows); L.appendChild(ai);
+    Object.defineProperty(cv, 'isConnected', { value: false });
+    const items = scr.items, by = c => items.find(i => i.el.classList.contains(c)), tile = (it, pic, cls) => { const nm = q(it.el, '.nm'); it.el.className = 'nt' + (cls ? ' ' + cls : ''); const keep = q(it.el, '.sub'); const t = h('div', 'tf', pic), n = h('div', 'tn'); n.appendChild(nm); if (keep) { keep.className = 'sub ts'; n.appendChild(keep); } t.appendChild(n); it.el.textContent = ''; it.el.appendChild(t); };
+    let gap = false;
+    for (const it of items) {
+      const e = it.el;
+      if (e.classList.contains('gx-style')) { const n = q(e, 'b').textContent, s = q(e, 'small').textContent; e.classList.add('nt'); e.innerHTML = `<div class="tf">${ic(STY[n] || 'gen')}<div class="tn">${n}</div></div>`; it.left = it.right = undefined; e.dataset.sub = s; strip.appendChild(e); } else if (e.classList.contains('gx-seed')) {
+        if (!gap) { strip.appendChild(h('i', 'gap')); gap = true; }
+        const lt = it.left, rt = it.right, a = q(e, '.ar-l'), b = q(e, '.ar-r'), lab = q(e, 'label'); it.step = d => { (d < 0 ? lt : rt)(); F1.Audio.ui.tick(); }; it.left = it.right = undefined;
+        e.classList.add('nt'); a.innerHTML = ic('chL'); b.innerHTML = ic('chR'); const t = h('div', 'tf'); t.appendChild(a); t.appendChild(lab); t.appendChild(b); e.appendChild(t);
+        a.addEventListener('click', x => { x.stopPropagation(); it.step(-1); }); b.addEventListener('click', x => { x.stopPropagation(); it.step(1); }); strip.appendChild(e);
+      } else if (e.classList.contains('li')) {
+        const f = q(e, '.flag').textContent, go = e.classList.contains('gx-go'); if (!go) q(e, '.sub').remove(); tile(it, ic({ NEW: 'dice', KEEP: 'save', AI: 'brain', GO: 'quick' }[f] || 'gen'), go ? 'gx-go go' : ''); if (!gap) { strip.appendChild(h('i', 'gap')); gap = true; } strip.appendChild(e);
+      } else { rows.appendChild(e); it.row = e._d; }
+    }
+    // (rows still to come may bring more than items: headings, a lock beside each, buttons)
+    [...rail.children].forEach(c => rows.appendChild(c)); if (!rows.children.length) rows.remove(); else el.classList.add('has-rows');
+    drop(scr); el.appendChild(L); el.appendChild(strip); if (recent) { recent.classList.add('rc'); el.appendChild(recent); }
+    st.className = 'gx-off'; el.appendChild(st);
+    const words = s => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/ Seed (\d)/, ' seed $1').split('  /  ').join(', ').replace(/ \/ /g, ', ') : s), aiS = q(ai, 'span');
+    const plainly = (e, f) => { const v = f(e.textContent); if (v !== e.textContent) e.textContent = v; }, calm = () => { plainly(aiS, nice); plainly(sub, words); }; calm(); [aiS, sub].forEach(e => new MutationObserver(calm).observe(e, { childList: true, characterData: true }));
+    const seen = () => {
+      fit(name, el.classList.contains('has-rows') ? 3.5 : 5, 2);
+      const busy = map.classList.contains('busy'); el.classList.toggle('busy', busy);
+      if (busy) night(0.45); else if (flow.track) { night(0); show(flow.track); }
+    };
+    new MutationObserver(seen).observe(name, { childList: true, characterData: true, subtree: true }); new MutationObserver(seen).observe(map, { attributes: true, attributeFilter: ['class'] });
+    G.requestAnimationFrame(seen);
+    scr.nav = 'spatial';
+    const old = scr.onKey, seed = by('gx-seed');
+    scr.onKey = c => { if (old && old(c)) return true; if (items[UI2().UI.focus] === seed) { const d = c === 'ArrowUp' || c === 'KeyW' ? 1 : c === 'ArrowDown' || c === 'KeyS' ? -1 : 0; if (d) { seed.step(d); return true; } } return false; };
+    prompts(scr, [['LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(p => !F1.Game.usingPad || !/^(0-9|R|F|TAB)$/.test(p[0])));
+  }
+  // a saved circuit's outline as a circuit the stage can draw
+  function outline(m) {
+    if (OWN[m.id]) return; const n = m.pts.length / 2, tr = { N: n, x: [], y: [], z: [], ds: m.km * 1000 / n, L: m.km * 1000, sectors: null, drs: [], apexes: [], plain: true };
+    let X = 0, Y = 0; for (let i = 0; i < n; i++) { X = Math.max(X, m.pts[i * 2]); Y = Math.max(Y, m.pts[i * 2 + 1]); }
+    for (let i = 0; i < n; i++) { tr.x.push(m.pts[i * 2] - X / 2); tr.y.push(m.pts[i * 2 + 1] - Y / 2); tr.z.push(0); } OWN[m.id] = tr;
+  }
+  const savedMaps = () => { try { const L = JSON.parse(localStorage.getItem('slip_maps') || '[]'); return Array.isArray(L) ? L.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
+  function genSavedScreen(scr) {
+    const el = scr.el, act = q(el, '.gx-act'), empty = q(el, '.gx-empty'), F = F1.Profile, tabs = q(el, '.gx-tabs'); void F;
+    if (empty) {
+      const it = scr.items[0]; toTileText(it.el, ic('gen'), 'Open the generator'); const s = h('div', 'strip'); s.appendChild(it.el); drop(scr);
+      const L = say(el, { title: 'No saved circuits', text: q(empty, 'p').textContent }); L.prepend(tabs); tabs.classList.add('gt'); el.appendChild(s); scr.nav = 'h'; prompts(scr, [['ENTER', 'Open'], ['TAB', 'Create'], ['ESC', 'Back']]); return;
+    }
+    const maps = savedMaps(), s = h('div', 'strip'); act.classList.add('ga');
+    qa(act, '.m-btn').forEach((b, k) => { const t = b.textContent; b.className = b.className.replace('m-btn', 'gb'); b.innerHTML = `<span class="key">${['T', 'N', 'X'][k]}</span><span data-label>${t}</span>`; });
+    scr.items.forEach((it, k) => {
+      const e = it.el, m = maps[k] || {}, b = q(e, 'b'), sm = qa(e, 'small').map(x => x.textContent), c = q(e, 'canvas'), n = h('div', 'tn'), t = h('div', 'tf', m.pts ? miniPts(m.pts) : ic('gen'));
+      n.appendChild(b); t.appendChild(n); if (m.pts) outline(m); e.className = 'nt ctr'; e.textContent = ''; e.appendChild(t); c.hidden = true; e.appendChild(c);
+      after(it, () => { const p = (sm[1] || '').split('/').map(x => x.trim()); const L = say(el, { title: b.textContent || m.name, max: 5, text: nice(sm[0].split('/')[0].trim()) + ', seed ' + m.seed, facts: [[parseFloat(p[0]).toFixed(2), 'km', 'Length'], [parseInt(p[1], 10), '', 'Corners'], /\d:\d/.test(p[2]) ? [p[2], '', 'Your best lap'] : null], more: `<p class="gx-k">${nice((sm[2] || '').replace(/^AI: /, 'AI '))}</p>` }); L.prepend(tabs); L.appendChild(act); if (m.pts) show(m.id); });
+      s.appendChild(e);
+    });
+    tabs.classList.add('gt'); drop(scr); el.appendChild(s); scr.nav = 'h';
+    prompts(scr, [['LR', 'Select'], ['ENTER', 'Race'], ['TAB', 'Create'], ['ESC', 'Back']]);
+  }
+
+  // ---------- the player's record ----------
+  function profileScreen(scr) {
+    const el = scr.el, t = q(el, '.pf-tbl'), tro = q(el, '.pf-tro'), st = qa(el, '.pf-stats > div').map(d => [q(d, 'b').textContent, '', q(d, 'span').textContent]), F = st.map(f => (/\//.test(f[0]) ? [f[0].split('/')[0].trim(), 'of ' + f[0].split('/')[1].trim(), f[2]] : /km/i.test(f[2]) ? [f[0], 'km', 'Driven'] : f));
+    const strip = h('div', 'strip pfs'), b = scr.items[0]; toTile(b.el, icon('back'), 'back'); strip.appendChild(b.el);
+    qa(tro, ':scope > div').sort((x, y) => y.classList.contains('got') - x.classList.contains('got')).forEach(d => { const w = d.classList.contains('got'), e = h('div', 'nt tro' + (w ? ' got' : ''), `<div class="tf">${ic('trophy')}<div class="tn">${q(d, 'b').innerHTML}<span class="ts">${q(d, 'span').innerHTML}</span></div></div>`); strip.appendChild(e); });
+    qa(t, 'th').forEach(x => { x.textContent = nice(x.textContent); });
+    drop(scr); say(el, { title: 'Driver profile', facts: F }); t.className = 'beside tbl'; el.appendChild(t); el.appendChild(strip); scr.nav = 'h'; scr.top = false; el.classList.add('pfl');
+    const keys = c => { const u = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0, l = c === 'ArrowLeft' || c === 'KeyA' ? -1 : c === 'ArrowRight' || c === 'KeyD' ? 1 : 0; if (u) t.scrollBy({ top: u * 120, behavior: 'smooth' }); if (l) strip.scrollBy({ left: l * 400, behavior: 'smooth' }); return !!(u || l); }; scr.onKey = keys;
+    if (!q(el, '.foot')) el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Circuits'], ['LR', 'Trophies'], ['ENTER', 'Back']]);
+  }
+
+  // ---------- loading ----------
+  function loadScreen(scr) {
+    const el = scr.el, L = q(el, '.ld-left'), k = q(el, '.ld-3d'), F = q(el, '.ld-foot'), s = q(L, '.ld-session'), c = q(L, '.ld-country'), g = q(L, '.ld-track'), d = q(L, '.ld-driver');
+    if (k) k.remove(); q(el, '.ld-num').remove(); const f = q(el, '.ld-fade'); if (f) f.remove();
+    const [a, b] = qa(s, 'span').map(x => nice(x.textContent).replace(/\bq(\d)/i, 'Q$1')); s.innerHTML = `<div class="hd-mark">${mark(false)}</div><div class="hd-ev"><b>${a}</b>${b || ''}</div>`; s.className = 'ld-session hdr';
+    const fl = q(c, '.flag'); if (fl) fl.remove(); { const id = F1.Game.flow && F1.Game.flow.track, def = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).find(x => x.name === g.textContent) || (id && F1.Tracks.byId(id)); if (def) { c.textContent = def.country; show(def.id); } else c.textContent = nice(c.textContent); }
+    qa(L, '.ld-stats > div').forEach(x => { const b = q(x, 'b'), s = q(x, 'span'); s.textContent = nice(s.textContent); if (b.classList.contains('ld-km')) { const n = h('span', 'ld-km', b.textContent); b.className = ''; b.textContent = ''; b.appendChild(n); b.appendChild(h('small', '', 'km')); s.textContent = 'Length'; } });
+    const T = F1.Data.TEAMS, dn = q(d, 'b').textContent, of = T.find(t => t.drivers.some(x => (x[0] + ' ' + x[1]).toUpperCase() === dn.toUpperCase())), me = of && of.drivers.find(x => (x[0] + ' ' + x[1]).toUpperCase() === dn.toUpperCase());
+    if (of) { colours(d, of); d.innerHTML = `${badge(of)}<span><b>${me[0]} ${me[1]}</b><small>${of.name}, number ${me[3]}</small></span>`; }
+    const tip = q(F, '.ld-tip'), lbl = tip && q(tip, '.lbl'); if (lbl) lbl.remove();
+    el.prepend(s); g.classList.add('say-t'); L.classList.add('say'); G.requestAnimationFrame(() => fit(g, 6.5, 3));
+  }
+
+  // ---------- pause, and what stands after a session ----------
+  const infoFacts = e => qa(e, '.sm-r').map(r => { const l = q(r, 'span').textContent, v = q(r, 'b').textContent.trim(), m = /^(\S+) \/ (\S+)$/.exec(v); return m ? [m[1], 'of ' + m[2], l] : [nice(v).replace(/^p(?=\d)/i, 'P'), '', l]; });
+  function pauseScreen(scr) {
+    const info = q(scr.el, '.pause-info'), t = q(info, '.sm-t').textContent; const F = infoFacts(info), where = q(scr.el, '.crumbs').textContent;
+    info.remove(); const its = scr.items; its.forEach(i => { i.el.innerHTML = `<span>${i.el.textContent}</span>`; }); drop(scr);
+    say(scr.el, { title: 'Paused', text: /^WATCHING/.test(t) ? 'Watching ' + nice(t.slice(8).trim()) : place(where), facts: F }); actions(scr); scr.el.classList.add('over');
+    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Resume']]);
+  }
+  function ttendScreen(scr) {
+    const F = qa(scr.el, '.pf-stats > div').map(d => [q(d, 'b').textContent, '', q(d, 'span').textContent]), tip = q(scr.el, '.db-tip'), where = q(scr.el, '.crumbs').textContent; drop(scr);
+    const best = F.find(f => /today/i.test(f[2])); say(scr.el, { title: 'Session complete', text: place(where), facts: F.map(f => (f === best && /\d/.test(f[0]) ? [f[0], '', f[2], 'go'] : f)), more: tip ? `<p class="tip">${tip.innerHTML}</p>` : '' });
+    actions(scr); scr.el.classList.add('over'); if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
+  }
+  function table(scr) {
+    const t = q(scr.el, '.res-scroll'); qa(t, 'th').forEach(x => { x.textContent = nice(x.textContent); });
+    qa(t, 'tr').forEach(r => { const c = r.children[1]; if (!c || c.tagName !== 'TD') return; const s = q(c, '.sw'), n = c.textContent.trim(), m = n.split(' '); if (r.classList.contains('cutline')) return; const last = m.length > 1 ? m.pop() : m[0]; c.innerHTML = `<i class="sw" style="${s ? s.getAttribute('style') : ''}"></i>${m.length && m[0] !== last ? m.map(w => (w === w.toUpperCase() && w.length > 2 ? nice(w) : w)).join(' ') + ' ' : ''}<b>${last === last.toUpperCase() ? nameCase(last) : last}</b>`; });
+    t.classList.add('beside', 'tbl'); return t;
+  }
+  const nameCase = s => { for (const t of F1.Data.TEAMS) for (const d of t.drivers) if (d[1].toUpperCase() === s) return d[1]; return nice(s); };
+  const debrief = d => { if (!d) return ''; const L = qa(d, '.db-l > span').map(x => `<li>${x.innerHTML}</li>`).join(''), pb = q(d, '.db-pb'), tip = q(d, '.db-tip'), tr = qa(d, '.db-tro'); return (L ? `<ul class="say-l">${L}</ul>` : '') + (pb ? '<p class="pb">Best result at this circuit</p>' : '') + tr.map(x => `<div class="won">${ic('trophy')}<div><b>${[...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')}</b><span>${q(x, 'span').innerHTML}</span></div></div>`).join('') + (tip ? `<p class="tip">${tip.innerHTML.replace(/^Tip: /, '')}</p>` : ''); };
+  function finish(scr, o) {
+    const t = table(scr), its = scr.items; drop(scr); const e = say(scr.el, o); if (o.cls) e.classList.add(o.cls); scr.el.appendChild(t); actions(scr, its); scr.el.classList.add('over', 'fin'); scr.top = false;
+    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Scroll'], ['LR', 'Select'], ['ENTER', 'Confirm']]);
+  }
+  function resultsScreen(scr) {
+    const el = scr.el, d = q(el, '.debrief'), me = q(el, 'tr.me'), pods = [1, 2, 3].map(k => q(el, '.pod.p' + k)).filter(Boolean);
+    const pod = `<ol class="pod3">${pods.map((p, k) => `<li class="${p.classList.contains('me') ? 'me' : ''}"><b>${k + 1}</b><i style="background:${p.style.getPropertyValue('--tc')}"></i><span>${q(p, '.pd').textContent}</span></li>`).join('')}</ol>`;
+    const first = d && q(d, '.db-l > span'); let title = 'Race result', text = '', big = '';
+    if (first && me) { const s = first.textContent, m = /^P(\d+) from P(\d+)(?:, (.*))?/.exec(s); if (m) { title = 'P' + m[1]; text = `From P${m[2]} on the grid${m[3] ? ', ' + m[3] : ''}`; big = 'pos'; } else { title = 'Did not finish'; text = s.replace(/^Did not finish f/, 'F'); } first.remove(); }
+    finish(scr, { title, text, cls: big, max: big ? 10 : 6, more: pod + debrief(d) });
+  }
+  function qualiScreen(scr) {
+    const t = q(scr.el, '.h1').textContent.replace(/\s+/g, ' '), me = q(scr.el, 'tr.me'), out = me && me.classList.contains('out'), cut = q(scr.el, 'tr.cutline'), name = /Q\d/.exec(t);
+    const p = me ? me.children[0].textContent.trim() : '', best = me ? me.children[3].textContent.trim() : '', gap = me ? me.children[4].textContent.trim() : '';
+    finish(scr, { title: me ? 'P' + p : nice(t), cls: me ? 'pos' : '', max: me ? 10 : 6, text: `${name ? 'Qualifying ' + name[0] : 'Free practice'}${me && cut ? (out ? '. You are out: this is where you start.' : '. You go through.') : ''}`, facts: me && /\d/.test(best) ? [[best, '', 'Best lap'], /^\+/.test(gap) ? [gap, 's', 'To the fastest'] : null] : [] });
+  }
+  function standingsScreen(scr) {
+    const ch = q(scr.el, '.summary.champ'), ds = qa(scr.el, '.debrief'), me = q(scr.el, 'tr.me'); let o;
+    if (ch) { const w = q(ch, '.ch-nm').textContent, tm = q(ch, '.ch-tm').textContent.split('/').map(x => x.trim()); o = { title: w, text: `World Champion, ${nice(tm[1] || '')}`, more: ds.map(debrief).join('') }; } else o = { title: me ? 'P' + me.children[0].textContent.trim() : 'Standings', cls: me ? 'pos' : '', max: me ? 10 : 6, text: 'In the drivers’ standings', facts: me ? [[me.lastElementChild.textContent.trim(), '', 'Points']] : [], more: ds.map(debrief).join('') };
+    finish(scr, o);
+    // the next round, by its circuit
+    const it = scr.items[0], s = q(it.el, '[data-label]'), m = s && /^next round\s+(.*)$/i.exec(s.textContent); if (m) { const d = F1.Tracks.DEFS.find(x => x.name.toUpperCase() === m[1].toUpperCase()); if (d) { it.el.classList.add('wide'); const f = q(it.el, '.tf'); q(f, '.ic').outerHTML = mini(d.id); s.textContent = d.name; q(it.el, '.tn').appendChild(h('span', 'ts', 'Next round')); } }
   }
 
   // ================= in the race =================
@@ -821,11 +1177,10 @@
   }
 
   // ================= the skin =================
-  const cardWall = null; void cardWall;
   SK.register({
     id: 'neon', name: 'Neon', hud: typeof HUD === 'undefined' ? undefined : HUD, bg, icons: {},
-    screens: { main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen },
-    parts: { header, teamcard: teamCard },
+    screens: { '*': every, title: titleScreen, welcome: welcomeScreen, mode: modeScreen, offers: offersScreen, gen: genScreen, genSaved: genSavedScreen, profile: profileScreen, loading: loadScreen, pause: pauseScreen, ttend: ttendScreen, results: resultsScreen, quali: qualiScreen, standings: standingsScreen, main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen, setup: setupScreen, carsetup: carSetupScreen, settings: settingsScreen, gfxadv: advScreen, keys: keysScreen, controls: controlsScreen, wheel: wheelScreen, wheelmap: wheelMapScreen, wheelcal: wheelCalScreen },
+    parts: { header, teamcard: teamCard, opt: optPart, raceinfo: raceInfo },
     draw: { trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: C.go, num: '#c9c3d8', font: "600 13px Saira" } },
   });
 })(window);
