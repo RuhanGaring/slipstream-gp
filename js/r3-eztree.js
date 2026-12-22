@@ -117,7 +117,10 @@
   const CUT = {
     near: 'if (d > uEzR.x) transformed = vec3(0.0);',
     mid: 'if (d < uEzR.x - uEzR.y || d > uEzR.z) transformed = vec3(0.0);',
-    cast: 'if (d > uEzR.z) transformed = vec3(0.0);',
+    // (no cut by distance here: in the shadow pass cameraPosition is the shadow's own camera, up to 260 m off toward the
+    // sun, and measured from there nearly every tree was cut: with a low sun none threw a shadow, on the road or on its
+    // own crown, which glowed lime from edge to edge against the light. The ring's list already holds only the near ones)
+    cast: '',
     far: 'if (d < uEzR.z - uEzR.w) transformed = vec3(0.0);',
   };
   const SPAN = { near: 'vEzS.x, 1.01', mid: 'vEzS.y, vEzS.x', cast: '0.0, 1.01', far: '-0.01, vEzS.y', imp: '-0.01, vEzS.y' };
@@ -166,7 +169,8 @@
     '    gl_SampleMask[0] = m; return;',
     '  }',
     '#endif',
-    '  if (a < 0.42 || q < lo || q >= hi) discard;',
+    // (no MSAA: whole pixels, their number the leaf's share, so a far crown neither closes up nor thins out)
+    '  if (a < 0.2 + 0.4 * ezDither(gl_FragCoord.xy + seed * 97.0) || q < lo || q >= hi) discard;',
     '}'].join('\n');
   // a texel's true share of the pixel, from the atlas at its size on screen (read a little sharper than the mips would
   // have it: the samples average it again); up close, where a texel covers pixels, the leaf's edge is drawn a pixel wide.
@@ -201,7 +205,9 @@
   // top of their own occlusion (lfAO), and under overcast, where the sky is all the light there is, crowns stood as
   // black cut-outs at 0.01 to 0.03 of the sky's brightness: F1 26 at Spa shows 0.09 to 0.16, and a crown of leaves
   // of albedo 0.2 seeing about half the sky works out near 0.08. 1.9 undoes the 0.53 on the leaves alone; now set every frame as 1 / ambK, see below.)
-  const LF = { uLf: { value: new THREE.Vector4(0.25, 0.55, 3.0, 0.22) }, uLf2: { value: new THREE.Vector4(1, 0.95, 0.65, 0) },
+  // (z 0.65 to 0.25, 2026-12-22: the crown's own shade comes from the shadow map now that its casters are drawn
+  // (CUT.cast); what is left is the shade leaves throw on each other inside one card)
+  const LF = { uLf: { value: new THREE.Vector4(0.25, 0.55, 3.0, 0.22) }, uLf2: { value: new THREE.Vector4(1, 0.8, 0.25, 0) },
     uLeafN: { value: flatN() }, uLfN: { value: new THREE.Vector2(1, 0) }, uLfEnv: { value: null }, uLfEnvK: { value: 0 }, uLfCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) } };
   // (uLeafN: the atlas's leaf detail, assets/eztrees_n.webp: each leaf's own normal in rgb, how much light its blade
   // lets through in a; a flat stand-in until it loads. uLfN.x how far a leaf's normal turns the crown's (0: no detail map read), uLfN.y the mip alpha keep)
@@ -341,7 +347,7 @@
       sh.vertexShader = VERT_PARS + (imp ? IMP_VPARS : '') + '\n' + sh.vertexShader.replace('#include <color_pars_vertex>', '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ncentroid varying vec3 vColor;\n#endif').replace('#include <begin_vertex>', imp ? IMP_VERT : vert(kind, true)).replace('#include <project_vertex>', PROJ);
       const fs0 = imp ? sh.fragmentShader.replace('#include <map_fragment>', IMP_MAP).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + IMP_NORM) : sh.fragmentShader.replace('#include <map_fragment>', '  vec4 ezT = texture(map, vMapUv, -0.6); diffuseColor.rgb *= ezT.rgb;');
       const COV = imp ? '  ezCover(diffuseColor.a, ' + SPAN.imp + ', vEzH);\n  diffuseColor.a = 1.0;' : '  ezCover(ezAlpha(ezT.a, vMapUv), ' + SPAN[kind] + ', vEzH);';
-      sh.fragmentShader = (imp ? '#define EZ_IMP\n' : '') + (SMASK ? '#define EZ_SMASK\n' : '') + FRAG_PARS + '\n' + COVER + '\n' + ALPHA + '\n' + (imp ? IMP_FPARS.replace('uniform vec3 uImpG;', 'uniform vec3 uImpG;') : '') + '\nuniform float uLfEnd;\n' + fs0
+      sh.fragmentShader = (imp ? '#define EZ_IMP\n' : '') + (SMASK ? '#define EZ_SMASK\n' : '') + FRAG_PARS + '\n' + COVER + '\n' + ALPHA + '\n' + (imp ? IMP_FPARS : '') + '\nuniform float uLfEnd;\n' + fs0
         .replace('#include <lights_lambert_pars_fragment>', '#include <lights_lambert_pars_fragment>\n' + ENV_PARS() + '\n' + LF_PARS)
         .replace('#include <alphatest_fragment>', COV)
         // (the bent normal on both faces; past the cascades, and on the impostors and the far tiles, which take no
@@ -365,7 +371,7 @@
   E.material = (kind, std) => {
     if (mats[kind]) return mats[kind];
     sampleMask(F1.R3 && F1.R3.renderer);
-    // (alphaTest is left off: ezCover cuts the leaves. userData.leafy tells the reflection copy they are cut-outs)
+    // (alphaTest is left off: ezCover cuts the leaves.)
     if (kind === 'imp') { const m = new THREE.MeshLambertMaterial({}); m.userData.patchExtra = patch('imp'); m.userData.patchKey = 'eztree_imp'; return (mats[kind] = m); }
     if (kind === 'pre_near' || kind === 'pre_mid') {
       const r = kind.slice(4), m = new THREE.MeshBasicMaterial({ map: atlas, side: THREE.DoubleSide, colorWrite: false, fog: false, toneMapped: false });
@@ -536,10 +542,12 @@
       if (it.d2 > r1i * r1i) put(S.mid, nM, CAP.mid, it);
       put(S.cast, nC, CAP.cast, it);
     }
-    // (never hidden: an empty instanced mesh draws nothing, and staying visible keeps its shaders
-    // in the loading screen's warm-up, so the first tree to come near builds no program mid-race.
+    // (an empty instanced mesh draws nothing but still costs the page its set-up each frame, and there are some sixty of
+    // them. While a race loads and over its first refills they all stay visible, so the loading screen's warm-up builds
+    // their shaders and buffers and the first tree to come near makes nothing mid-race; after that the empty ones are hidden.
     // Only the instances in use go to the GPU: whole buffers every 4 m were megabytes a second)
-    const fin = (list, n) => list.forEach((m, i) => { m.count = n[i]; if (m.userData.pre) m.userData.pre.count = n[i]; if (!n[i]) return;
+    const warm = (S.fills = (S.fills || 0) + 1) > 40;
+    const fin = (list, n) => list.forEach((m, i) => { const pre = m.userData.pre, on = n[i] > 0 || !warm; m.count = n[i]; m.visible = on; if (pre) { pre.count = n[i]; pre.visible = on; } if (!n[i]) return;
       m.instanceMatrix.updateRange.count = n[i] * 16; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.updateRange.count = n[i] * 3; m.instanceColor.needsUpdate = true; } });
     fin(S.near, nN); fin(S.mid, nM); fin(S.cast, nC);
   };

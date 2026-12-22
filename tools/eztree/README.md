@@ -6,11 +6,11 @@ copy with the downloaded scans and node_modules: E:/f1/tools/eztree.
 1. `python atlas8.py [cells]`: the atlas. Each cell is a small branch grown in three dimensions from scanned leaves of
    their real size, projected flat: colour and coverage (`out/t8_c.png`), leaf normal, occlusion and thickness
    (`out/t8_n.png`), and each cell's outline (`out/t8_hull.json`).
-2. `node gen3.mjs TAG`: thirteen variants (`out/treesTAG.bin`). Species, sizes and budgets are the tables near the end.
+2. `node gen3.mjs TAG`: sixteen variants, three of them palms (`out/treesTAG.bin`). Species, sizes and budgets are the tables near the end.
 3. `python pack3.py TAG ROOT`: into a game folder's assets, then stamp. Changed contents need new file names (FILES in
    `js/r3-eztree.js`): the browser keeps BC7 copies of the pictures by name.
 
-Sources: SOURCES2.txt, plus ambientCG LeafSet014 (CC0). The sections below describe the earlier sets.
+The palm's leaf and trunk are drawn by atlas8.py itself. Sources: SOURCES2.txt, plus ambientCG LeafSet014 (CC0). The sections below describe the earlier sets.
 
 # Trees (gen2)
 
