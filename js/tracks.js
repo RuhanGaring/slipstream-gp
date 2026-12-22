@@ -365,6 +365,8 @@
     if (def.fixed && !def.fixed.v && F1.TrackGenFixed) return F1.TrackGenFixed.premade(def);
     // a finished elevation-aware circuit comes from its generator, profile, ground and town
     if (def.gen2 && def.gen2.cand != null && F1.TrackGen2) return F1.TrackGen2.trackById(def.id);
+    // a circuit written by hand (js/circuits.js), put up with the circuit kit (js/circuitkit.js)
+    if (def.kit && F1.CircuitKit) return F1.CircuitKit.build(F1.Circuits[def.id], def);
     // (def.pts: a surveyed centreline, x, y and height, index 0 on the start line, instead of corner vertices)
     const tt = def.pts ? { pts: resample(def.pts, 0.5).out, warn: 0, dir: 1 } : fillet(def.v);
     const sm = smoothClosed(tt.pts, def.pts ? (def.smooth || 4) : def.style === 'street' ? 3 : 5, 0.5);
@@ -541,6 +543,17 @@
         }
         runT[side][i] = t; runW[side][i] = kb + rw;
         barr[side][i] = hwA[i] + kb + rw + extra;
+      }
+    }
+    // (run-off set corner by corner by a designed circuit, js/circuitkit.js: def.runs, each [from, to (fractions of the
+    // lap), side, surface, depth, room behind it]; over its first and last 15 m it eases from what is there by rule)
+    if (def.runs) for (const r of def.runs) {
+      const a = Math.round((((r[0] % 1) + 1) % 1) * N), n = Math.max(1, Math.round((((r[1] - r[0]) % 1 + 1) % 1) * N)), side = r[2], e = Math.max(1, Math.round(15 / ds));
+      for (let q = 0; q <= n; q++) {
+        const i = (a + q) % N, kb = (side ? kerbR : kerbL)[i] ? kerbW : 0, u = U.smooth(Math.min(1, Math.min(q, n - q) / e));
+        const st = r[3] === SURF.GRAVEL ? 1.0 + 1.5 * lie(i * 3, side + 4) : 0, w0 = runW[side][i] - kb, b0 = barr[side][i] - hwA[i] - runW[side][i];
+        runT[side][i] = r[3]; runS[side][i] = st ? kb + st : 0;
+        runW[side][i] = kb + U.lerp(w0, r[4], u); barr[side][i] = hwA[i] + runW[side][i] + U.lerp(b0, r[5], u);
       }
     }
     // Smooth barrier distance (max-filter then box blur) so walls run in long lines.
