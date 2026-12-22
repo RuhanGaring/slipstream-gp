@@ -128,8 +128,9 @@
     // dead patches (F7 'Grass patterns'): x amount, y patch size (x)
     uGDead: { value: new THREE.Vector4(1, 1, 0, 0) },
     // the sward (js/r3-grass.js, tools/grass_sward.py): x the share of its blades that are straw at this venue on
-    // ordinary ground, y how light straw is against the green, z the relief of tufts seen from afar
-    uSward: { value: new THREE.Vector4(0.2, 1.4, 0.35, 0) },
+    // ordinary ground, y how light straw is against the green, z the relief of tufts seen from afar, w the brightness of the
+    // whole against the picture's own (set so a verge is as bright as before the sward: see lawnTint)
+    uSward: { value: new THREE.Vector4(0.2, 1.9, 0.35, 0.9) },
     uGrassMask: { value: null }, uGrassMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, // strength of the lawn colour variation (debug: larger exaggerates it to inspect the pattern)
   };
   { const t = new THREE.DataTexture(new Uint8Array([128, 0, 0, 0]), 1, 1); t.needsUpdate = true; U.uTurf.value = t; }
@@ -209,9 +210,9 @@
     '  c *= uGTint * uGHue.z; l = dot(c, LW); return mix(c, vec3(l), uGNight.y) * uGNight.x; }',
     'vec3 lawnGreen(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return lawnTune(mix(c * uLawnGrade.rgb, vec3(l) * vec3(0.98, 1.04, 0.80), uLawnGrade.w)); }',
     // straw for a green blade of this brightness: lighter, warm; browner and darker toward the core of a dead patch
-    'vec3 lawnStraw(vec3 g) { vec3 dc = mix(vec3(1.13, 0.985, 0.70) * uSward.y, vec3(1.12, 0.98, 0.82) * 1.1, lawnDeadC); return dot(g, vec3(0.2126, 0.7152, 0.0722)) * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y); }',
+    'vec3 lawnStraw(vec3 g) { vec3 dc = mix(vec3(1.06, 1.0, 0.74) * uSward.y, vec3(1.12, 0.98, 0.82) * 1.1, lawnDeadC); return dot(g, vec3(0.2126, 0.7152, 0.0722)) * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y); }',
     // rank: which blade this is (0 the first to dry); soft where a pixel holds many blades, so the share stays the same
-    'vec3 lawnGrade(vec3 c, float rank, float soft) { c = lawnGreen(c); return mix(c, lawnStraw(c), clamp((lawnDry - rank) / mix(0.16, 1.0, soft) + 0.5, 0.0, 1.0)); }',
+    'vec3 lawnGrade(vec3 c, float rank, float soft) { c = lawnGreen(c); return mix(c, lawnStraw(c), clamp((lawnDry - rank) / mix(0.30, 1.0, soft) + 0.5, 0.0, 1.0)); }',
     'float tfH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'uniform sampler2D uTfTex;',
     'vec4 tf4(vec2 p) { return texture2D(uTfTex, p / 256.0); }',
@@ -245,10 +246,10 @@
     '  c *= mix(vec3(1.0), vec3(0.84, 0.92, 1.05), clamp(lawnFes * uGAlgA.y, 0.0, 1.0));',
     '  c *= mix(vec3(1.0), vec3(0.88, 1.02, 0.95), clamp(lawnClov * uGAlgA.z, 0.0, 1.0)); dS -= 0.12 * lawnClov * uGAlgA.z;',
     // yellow patches, under a metre across, gathered in some areas
-    '  dS += 0.5 * uGAlgA.w * smoothstep(0.62, 0.74, n1.a * 0.65 + n03.r * 0.35) * smoothstep(0.35, 0.65, n60.a);',
+    '  dS += 0.2 * uGAlgA.w * smoothstep(0.62, 0.74, n1.a * 0.65 + n03.r * 0.35) * smoothstep(0.35, 0.65, n60.a);',
     // the field's own patchwork, from tens of metres down to the tuft
     '  float fBig = n60.b * 0.62 + n20.a * 0.38, fMid = n7.a * 0.6 + n2.a * 0.4, fCl = n1.a * 0.5 + n03.a * 0.5, F = uFieldK * uGAlgB.w * 2.7;',
-    '  dS += F * (0.26 * (smoothstep(0.34, 0.64, fBig + (fMid - 0.5) * 0.4) - 0.5) + 0.20 * (smoothstep(0.3, 0.7, fMid) - 0.5) + 0.22 * (smoothstep(0.3, 0.7, fCl) - 0.5));',
+    '  dS += F * (0.26 * (smoothstep(0.34, 0.64, fBig + (fMid - 0.5) * 0.4) - 0.5) + 0.20 * (smoothstep(0.3, 0.7, fMid) - 0.5) + 0.10 * (smoothstep(0.3, 0.7, fCl) - 0.5));',
     '  c *= 1.0 + F * (0.12 * (n2.b - 0.5) + 0.20 * (n1.b - 0.5) + 0.34 * (n03.b - 0.5) + 0.34 * (n01.b - 0.5));',
     // a generated circuit's turf dries out on the rises and stays lush in the hollows, in stretches of fifty to two hundred metres
     '  if (uLawnMacK > 0.0) { float mA = smoothstep(0.3, 0.7, tf4(rA * w / 150.0 + 8.1).b * 0.65 + n60.r * 0.35); dS += uLawnMacK * 0.16 * (mA - 0.5); c *= mix(vec3(1.0), mix(vec3(0.94, 0.97, 1.0), vec3(1.05, 1.02, 0.96), mA), uLawnMacK); }',
@@ -256,8 +257,8 @@
     '  { float rg = smoothstep(14.0, 34.0, site.b * 63.75 + (n7.r - 0.5) * 12.0); dS += 0.10 * rg * (n7.b * 2.0 - 0.6); c *= 1.0 - 0.05 * rg; }',
     // wear beside the track, and the worn strip at its edge: wheels running wide and the mower turning there leave a
     // ragged band, under a metre to two wide, of thin tired grass over sandy soil
-    '  dS += 0.30 * uGAlgB.y * site.g * smoothstep(0.42, 0.7, n1.g * 0.6 + n03.g * 0.4);',
-    '  float sd = site.b * 63.75, ew = (1.0 - smoothstep(0.1, 1.2 + 1.6 * n2.r, sd)) * smoothstep(0.32, 0.6, n03.r * 0.55 + n01.g * 0.45 + 0.1); dS += 0.26 * uGAlgB.z * ew;',
+    '  dS += 0.16 * uGAlgB.y * site.g * smoothstep(0.42, 0.7, n1.g * 0.6 + n03.g * 0.4);',
+    '  float sd = site.b * 63.75, ew = (1.0 - smoothstep(0.1, 1.2 + 1.6 * n2.r, sd)) * smoothstep(0.32, 0.6, n03.r * 0.55 + n01.g * 0.45 + 0.1); dS += 0.13 * uGAlgB.z * ew;',
     // dead patches
     '  if (uGDead.x > 0.0) { float dF = lawnDeadF(w, site), dOn = min(uGDead.x * 4.0, 1.0), fr = lawnNz.z - 0.5;',
     '    dS += 0.20 * dOn * smoothstep(-0.12, -0.01, dF); dS = mix(dS, 0.98, dOn * smoothstep(-0.03, 0.09, dF + fr * 0.22));',
@@ -267,7 +268,7 @@
     // (site.b, quarter metres from the tarmac up to 63 m), 4 m wide, fading out past 40 m
     '  float sband = smoothstep(-0.25, 0.25, sin((sd + (n20.r - 0.5) * 0.8) * 3.14159 / 4.0)) * 2.0 - 1.0;',
     '  c *= 1.0 + sband * step(sd, 60.0) * smoothstep(0.0, 1.2, sd) * (1.0 - smoothstep(40.0, 60.0, sd)) * (1.0 - 0.6 * lawnDeadC) * uGAlgC.z * vec3(0.095, 0.085, 0.05);',
-    '  return max(c, vec3(0.05));',
+    '  return max(c, vec3(0.05)) * uSward.w;',
     '}',
     // where the turf meets another surface (the grass map's red falls) it is thin, dry and dusty; round the feet of what
     // stands on it (green: 1 on a footprint, 0 three metres out) the mower keeps clear: a ragged ring of longer,
@@ -494,8 +495,13 @@
             + '\n#ifdef USE_AOMAP\n    float rank = texture2D(aoMap, vAoMapUv).g;\n#else\n    float rank = 0.5;\n#endif\n    diffuseColor.rgb = lawnGrade(diffuseColor.rgb, rank, smoothstep(0.002, 0.03, fp));\n'
             // bare soil: the core of a dead patch, and right at the foot of a post or a wall, where the strimmer, rain splash and feet wear it
             + '    float foot = smoothstep(0.76, 0.92, gmT.g + (lawnNz.z - 0.5) * 0.6) * 0.5, bare = clamp(max(lawnBare * 0.75, foot) * 1.6 - rank * 0.6, 0.0, 1.0);\n'
-            + '    diffuseColor.rgb = mix(diffuseColor.rgb, lawnTune(vec3(0.085, 0.066, 0.046)) * vec3(1.12, 0.98, 0.82) * (0.7 + 0.6 * lawnNz.y), bare); }\n'
-            + '#ifdef USE_FOG\n  float fFar = smoothstep(110.0, 520.0, length(vFogWorld - cameraPosition));\n  if (fFar > 0.001) {\n    vec2 fW = vFogWorld.xz;\n    float fA = textureLod(uFarTex, fW / 1500.0, 2.0).g, fB = textureLod(uFarTex, fW / 530.0 + 0.4, 1.0).g;\n    vec3 fC = mix(diffuseColor.rgb, lawnTune(uFarLawn.rgb) * (0.5 + dot(diffuseColor.rgb, vec3(1.2))), uFarLawn.a);\n    fC *= 0.64 + fA * 0.76 + smoothstep(0.34, 0.16, fB) * 0.08;\n    fC = mix(fC, fC * vec3(1.16, 1.03, 0.72), smoothstep(0.3, 0.6, fB) * uFarLawn.a);\n    fC = mix(fC, fC * vec3(0.56, 0.6, 0.54), smoothstep(0.34, 0.62, fA * 0.65 + fB * 0.5));\n    fC = mix(fC, vec3(0.74, 0.68, 0.46) * (0.9 + fA * 0.3), smoothstep(650.0, 1500.0, length(vFogWorld - cameraPosition)) * uFarLawn.a * 0.6);\n    diffuseColor.rgb = mix(diffuseColor.rgb, fC, fFar);\n  }\n#endif' : ''))
+            + '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * lawnNz.y), bare);\n'
+            // daisies in loose clusters on the lush circuits, a centimetre and a bit across; past what a pixel can hold, their share of white
+            + '    if (uSward.x < 0.24) { float dc = smoothstep(0.50, 0.68, lawnNz.w * 0.55 + lawnNz.x * 0.45) * (1.0 - bare); if (dc > 0.0) {\n'
+            + '      vec2 dw = vMacroW * 13.0, di = floor(dw); float dh = tfH(di), dr = 0.075 + 0.03 * tfH(di + 7.7), da = fp * 13.0; vec2 dq = fract(dw) - 0.5 - (vec2(tfH(di + 3.1), tfH(di + 5.3)) - 0.5) * 0.7;\n'
+            + '      float dn = 1.0 - smoothstep(dr - da, dr + da, length(dq)), dk = mix(step(1.0 - 0.10 * dc, dh) * dn, 0.10 * dc * 0.025, smoothstep(0.10, 0.35, da));\n'
+            + '      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.62, 0.58), vec3(0.55, 0.40, 0.03), (1.0 - smoothstep(0.02, 0.035, length(dq))) * step(da, 0.05)) * mix(1.0, 0.35, uFloodOn), dk); } } }\n'
+            + '#ifdef USE_FOG\n  float fFar = smoothstep(110.0, 520.0, length(vFogWorld - cameraPosition));\n  if (fFar > 0.001) {\n    vec2 fW = vFogWorld.xz;\n    float fA = textureLod(uFarTex, fW / 1500.0, 2.0).g, fB = textureLod(uFarTex, fW / 530.0 + 0.4, 1.0).g;\n    vec3 fC = mix(diffuseColor.rgb, lawnTune(uFarLawn.rgb) * 0.45 * (0.5 + dot(diffuseColor.rgb, vec3(1.2))), uFarLawn.a);\n    fC *= 0.64 + fA * 0.76 + smoothstep(0.34, 0.16, fB) * 0.08;\n    fC = mix(fC, fC * vec3(1.16, 1.03, 0.72), smoothstep(0.3, 0.6, fB) * uFarLawn.a);\n    fC = mix(fC, fC * vec3(0.56, 0.6, 0.54), smoothstep(0.34, 0.62, fA * 0.65 + fB * 0.5));\n    fC = mix(fC, vec3(0.74, 0.68, 0.46) * (0.9 + fA * 0.3), smoothstep(650.0, 1500.0, length(vFogWorld - cameraPosition)) * uFarLawn.a * 0.6);\n    diffuseColor.rgb = mix(diffuseColor.rgb, fC, fFar);\n  }\n#endif' : ''))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
           `  roughnessFactor = clamp(roughnessFactor * mix(1.0 - uMacP.z, 1.0 + uMacP.z, 1.0 - mcr), 0.04, 1.0);` +
           // turf is a matte tangle of blades: the photo's own 0.55 left a glassy sky sheen on it

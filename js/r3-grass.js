@@ -157,15 +157,15 @@
     };
     yield 'grass map';
     for (const side of [0, 1]) {
-      // clear of the barrier's foot and trimmed back from the kerbs; which ground is turf (and
+      // clear of the barrier's foot; which ground is turf (and
       // not gravel or tarmac run-off) comes from the rendered surfaces (surfaceMask)
       band(side, k => tr.barr[side][k] + 0.6, '#000');
       band(side, k => tr.barr[side][k] - 0.25, 'rgb(235,235,235)');
-      band(side, k => tr.hwA[k] + tr.kerbW + 0.15, '#000');
+      band(side, k => tr.hwA[k] - 0.2, '#000');
     }
     yield 'grass map';
     // the whole road and its kerbs, painted solid over the seam where the two sides meet
-    g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hwA.reduce((m, v) => Math.min(m, v), tr.hw) + tr.kerbW + 0.15);
+    g.strokeStyle = '#000'; g.lineWidth = 2 * (tr.hwA.reduce((m, v) => Math.min(m, v), tr.hw) - 0.2);
     g.beginPath();
     for (let i = 0; i <= tr.N; i++) { const k = i % tr.N; if (i) g.lineTo(X(tr.x[k]), Z(tr.y[k])); else g.moveTo(X(tr.x[k]), Z(tr.y[k])); }
     g.stroke();
@@ -380,13 +380,13 @@
     '    float grow = clamp((d - uGR.z) / uGFade.x * 1.8 - h0.z * 0.8, 0.0, 1.0) * clamp((uGR.w - d) / uGFade.y * 1.8 - h0.z * 0.8, 0.0, 1.0);',
     '    if (grow > 0.02 && gOnScreen(vec3(w.x, gGroundY(w), w.y), 0.3 * uGR.y)) {',
     '      vec4 gm = texture2D(uGrassMask, (w - uGrassMaskB.xy) / uGrassMaskB.zw);',
-    '      if (gm.r > 0.42 + 0.3 * h1.x) {',
+    '      if (gm.r > 0.40 + 0.25 * h1.x) {',
     '        vec3 c = lawnTint(w, cameraPosition); float ring = lawnFeet(c, gm), core = lawnDeadC;',
     '        if (h1.y > 0.15 * lawnDry + 0.5 * core + 0.45 * lawnBare) {',
     '          gCull = false; vGG = lawnGreen(vec3(0.0571, 0.1078, 0.0191) * c * lawnFar(w, vec3(w.x, gGroundY(w), w.y), cameraPosition, uSunDir) * (0.9 + 0.2 * h1.z)); vGS = lawnStraw(vGG);', // (the ground picture's mean colour, tools/grass_pack.py OLD)
     // which tuft: the mown sward's four, fescue in its clumps, the thin one where it is worn, clover, the uncut one at the feet of things
     '          float ty = floor(h2.x * 4.0); ty = lawnFes > 0.5 && h2.y < 0.7 ? 4.0 : ty; ty = lawnClov > 0.5 && h2.y < 0.6 ? 7.0 : ty; ty = h2.y < lawnDry * 0.8 - 0.35 ? 5.0 : ty; ty = ring > 0.35 + 0.5 * h1.y ? 6.0 : ty;',
-    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.35 * core);',
+    '          float tall = ty == 6.0 ? 1.0 + 0.9 * h2.z * ring : 1.0, H = grow * (0.72 + 0.5 * h1.z) * (0.82 + 0.36 * lawnNz.y) * tall * (1.0 - 0.35 * core) * mix(0.5, 1.0, smoothstep(0.45, 0.95, gm.r));', // (shorter over the last hand's width before the tarmac)
     // the card: turned at random, leaning out from the clump's middle by up to half its height
     '          float az = 6.2832 * (h0.z + position.z * 0.25 + (h2.x - 0.5) * 0.2), cs = cos(az), sn = sin(az), lean = mix(0.15, 0.75, h2.z);',
     '          vec2 ax = vec2(cs, sn), out2 = vec2(-sn, cs);',
@@ -414,7 +414,7 @@
         '  vec4 gT = texture2D(map, vMapUv); if (gT.a < 0.45 || vGD.w < 0.02 + 0.16 * gT.g) discard; diffuseColor.a = 1.0;', // (its foot is lost among the blades of the ground: no straight cut along the card)
         // (how many blades a pixel holds: past a few, their ranks have run together in the atlas's mips)
         '  vec2 gd = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(2048.0, 512.0); float gs = smoothstep(3.0, 24.0, max(gd.x, gd.y));',
-        '  diffuseColor.rgb = mix(vGG, vGS, clamp((vGD.x - gT.g) / mix(0.16, 1.0, gs) + 0.5, 0.0, 1.0)) * mix(gT.r * 2.5, 1.0, gs * 0.5);'].join('\n'))
+        '  diffuseColor.rgb = mix(vGG, vGS, clamp((vGD.x - gT.g) / mix(0.30, 1.0, gs) + 0.5, 0.0, 1.0)) * mix(gT.r * 2.5, 1.0, gs * 0.5);'].join('\n'))
       .replace('#include <alphatest_fragment>', '')
       // both faces of a card take its one normal (a flipped back face would go dark)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
