@@ -1092,7 +1092,7 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float cs = carSky(uvL, uSrcTexel), fsh = 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); float occ = dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs); c = c * occ + (occ < 0.995 ? min(c, hazeAt(uvL)) * (1.0 - occ) : vec3(0.0));', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
+    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float cs = carSky(uvL, uSrcTexel), fsh = 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); float occ = dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs); c = c * occ + (occ < 0.995 && uDbg != 5 ? min(c, hazeAt(uvL)) * (1.0 - occ) : vec3(0.0));', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
     // (within a hand's width of a tyre's contact, cs under 0.2, the sun's own light goes too: the wedge there is closed)
     // (uLook.x: the sun's warmth, on the direct sun's share of each pixel's light only, never the sky's.
     // EA's F1 25 at Albert Park: sunlit asphalt b* +8, the car's shadow on it b* -6 to -9. A white balance
@@ -1152,7 +1152,7 @@
     '  float g = hash(vUv * uRes + fract(uTime) * 61.0) - 0.5;',
     // (with the sensor noise on, the grain is only the dither: the noise is the camera's own now)
     '  c += g * (uNz.x > 0.0 ? 1.0 / 255.0 : (uLens > 0.5 ? 0.016 : 0.006)) * uGrain;',
-    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel)); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg)
+    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel)); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg; 5: the haze darkened with the shade, as it was)
     '  gl_FragColor = vec4(c, 1.0);',
     '}'].join('\n'), {
     tFx: { value: null }, uFxOn: { value: 0 },
