@@ -268,8 +268,8 @@ void main(){
     S.wallTex.needsUpdate = true;
     S.wallKey = key;
   }
-  // the car (and its image in the floor) into the bound target: `cut` on nothing, else in the room
-  function drawCar(cut) {
+  // the car (and its image in the floor) into the bound target: `cut` on nothing, else in the room; no shade on the floor while the car is not `shown` yet
+  function drawCar(cut, shown) {
     const R = S.R, ac = R.autoClear, ca = R.getClearAlpha();
     R.getClearColor(CLEAR);
     studioUniforms(true);
@@ -280,7 +280,7 @@ void main(){
       S.floor.visible = false; S.table.scale.y = -1;
       R.render(S.scene, S.cam);
       // then the floor over it, and the car
-      S.floor.visible = !cut; S.dim.visible = S.shade.visible = cut; S.back.visible = false; S.table.scale.y = 1;
+      S.floor.visible = !cut; S.dim.visible = S.shade.visible = cut && shown; S.back.visible = false; S.table.scale.y = 1;
       R.autoClear = false; R.clearDepth();
       R.render(S.scene, S.cam);
     } finally {
@@ -315,7 +315,7 @@ void main(){
     want.visible = ready(want);
     const cut = !!V.paint, o = S.out.material.uniforms;
     if (cut) wall(S.rt.width, S.rt.height, team, driver);
-    drawCar(cut);
+    drawCar(cut, want.visible);
     o.uCut.value = cut ? 1 : 0; o.uWall.value = cut ? 1 : 0; o.tWall.value = cut ? S.wallTex : null;
     R.setRenderTarget(null);
     R.render(S.outScene, S.outCam);
@@ -368,7 +368,7 @@ void main(){
     const px = new Uint8Array(w * h * 4);
     R.toneMapping = THREE.NoToneMapping;
     try {
-      R.setRenderTarget(rt); drawCar(true);
+      R.setRenderTarget(rt); drawCar(true, true);
       o.tScene.value = rt.texture; o.uCut.value = 1; o.uWall.value = 0;
       R.setRenderTarget(out); R.render(S.outScene, S.outCam);
       R.readRenderTargetPixels(out, 0, 0, w, h, px);
