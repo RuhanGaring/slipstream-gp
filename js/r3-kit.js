@@ -243,6 +243,175 @@
     (!asset || (!!K.assets[asset] && (!K.assets[asset].tracks || !tr || K.assets[asset].tracks.includes(tr.id))));
   K.has = asset => !!K.assets[asset];
 
+  // ---- the stands' own lights ----
+  // A race stand at night is lit by its own fittings: a row of floods under the roof's front edge, aimed back and down at
+  // the seats, strips under the roof over the upper rows, lamp heads on masts behind the top row where there is no roof,
+  // small lamps at the stairs, the entrances and along the back. No light source of the scene stands for them: how much
+  // of their light each vertex of a stand's piece gets is worked out here once a piece (aLamp, a byte; 1 = the lit
+  // track's light), and the shader adds it where the clock has the floodlights on (K.standU). The fittings themselves are
+  // one mesh for the whole circuit (K.standLights), in the floodlights' own group (js/render3d.js floodBuild).
+  K.standU = { uStandE: { value: new THREE.Color(0, 0, 0) } };
+  const STAND_RE = /^stand_(main|concrete|bleacher|canopy)_r(\d+)_(bayv|bay|endL|endR)(seats)?$/, SDIM = {};
+  // a type's sizes, from its seat rows (kit.json) and the model's own rules (stands/scripts/build_stand.py); u: metres
+  // back from the front row's side of the piece (-z), y up
+  const standDims = (type, R) => {
+    const key = type + R;
+    if (SDIM[key] !== undefined) return SDIM[key];
+    const st = K.idx && K.idx.stands && K.idx.stands['stand_' + type + '_r' + R + '_bay'];
+    if (!st || !st.rows || !st.rows.length) return (SDIM[key] = null);
+    const t1 = [], t2 = []; let up = false, pr = -1;
+    for (const [, , u, y, r] of st.rows) { if (r < pr) up = true; pr = r; const T = up ? t2 : t1; if (!T.length || T[T.length - 1][0] < u - 0.1) T.push([u, y]); }
+    const main = type === 'main', T = main && t2.length ? t2 : t1, [ul, yl] = T[T.length - 1], D = { type, R, t1, t2, ul, yl, h: st.h };
+    D.back = ul - 0.12 + (main ? 0.85 + 1.4 : 0.8 + { concrete: 1.6, bleacher: 0.9, canopy: 1.3 }[type]); // (the back wall)
+    if (type === 'concrete' || main) { D.zr = u => yl + (main ? 3.1 : 3.9) + (D.back + 0.35 - u) * 0.045; D.uf = main ? 3.95 + 0.4 * (R - 14) : -0.85; D.yf = st.h - 1.04; }
+    if (main) { const [ua, ya] = t1[t1.length - 1]; D.bal = ua + 2.08; D.glass = D.bal + 1.8; D.fl = ya; } // (the balcony's front, the suites' glass, their floor)
+    // the lines of lamps the rows are lit by: [u, y, the way they aim (u, y), strength, how wide (0: a flood, 1: a strip)]
+    const n = Math.max(1, T.length - 1), um = T[n >> 1][0], L = [];
+    if (type === 'concrete') L.push([D.uf, D.yf, 0.72, -0.69, 2.3, 0], [ul * 0.5, D.zr(ul * 0.5) - 0.45, 0, -1, 0.62, 1], [ul * 0.92, D.zr(ul) - 0.45, 0, -1, 0.4, 1]);
+    else if (main) L.push([D.uf, D.yf, 0.8, -0.6, 2.2, 0], [D.uf, D.yf, -0.12, -0.99, 3.2, 0], [um, D.zr(um) - 0.45, 0, -1, 0.6, 1], [ul * 0.97, D.zr(ul) - 0.45, 0, -1, 0.35, 1], [D.bal + 0.5, D.fl + 3.35, -0.3, -0.95, 0.5, 1]);
+    else if (type === 'canopy') L.push([-0.8, yl + 2.75, 0.72, -0.69, 1.9, 0], [ul * 0.55, yl + 3.3, 0, -1, 0.7, 1]);
+    else L.push([D.back + 0.45, yl + 7.6, -0.6, -0.8, 4.4, 0]);
+    D.L = L;
+    return (SDIM[key] = D);
+  };
+  // the light at a place of a stand (x along the bay, u back, y up; its normal: along, back, up), and what it is of
+  const standAt = (D, x, u, y, nx, nu, ny, part) => {
+    // the seating's own height here, both tiers
+    const rk = T => { if (!T.length || u < T[0][0] - 0.6 || u > T[T.length - 1][0] + 0.9) return -1; let k = 0; while (k + 1 < T.length && T[k + 1][0] <= u + 0.3) k++; return T[k][1]; };
+    const r1 = rk(D.t1), r2 = rk(D.t2), roof = D.zr ? D.zr(u) : 1e9;
+    if (D.zr && y > roof - 0.02 && ny > 0.5) return 0; // (the roof's upper side)
+    // the back wall, under a strip lamp a storey, brightest at a man's height; the light over an entrance
+    if (nu > 0.7 && u > D.back - 0.4) return 0.02 + 0.29 * Math.exp(-(((y - 2.3) / 1.7) ** 2)) + (part === 'bayv' ? 0.3 * Math.exp(-(((y - 1.6) / 1.5) ** 2) - ((x - 5.4) / 2.2) ** 2) : 0);
+    if ((part === 'endL' && nx < -0.6) || (part === 'endR' && nx > 0.6)) return 0.03; // (an end wall's outer face)
+    // the pit of an entrance among the rows: its own lamp
+    if (part === 'bayv' && x > 2.7 && x < 5.3 && r1 > 0 && y < r1 - 0.5 && y > r1 - 3.4) return 0.3 + 0.2 * Math.max(ny, 0);
+    // the suites: a lit balcony and front
+    if (D.glass && y > D.fl - 0.1 && y < D.fl + 3.6 && u > D.bal - 0.4 && u < D.glass + 0.4) return 0.3 + 0.15 * Math.max(ny, 0) + 0.1 * Math.max(-nu, 0);
+    // under the seats and inside: a dim passage
+    const top = Math.max(r2 > 0 && y > r2 - 1.2 ? r2 : -1, r1);
+    if (top > 0 && y < top - 0.75 && u > D.t1[0][0]) return 0.05;
+    let e = 0.05; // (light sent back and forth between the rows and the roof)
+    for (const [lu, ly, au, ay, I, w] of D.L) {
+      let du = lu - u, dy = ly - y; const d = Math.max(0.9, Math.hypot(du, dy)); du /= d; dy /= d;
+      const c = -(du * au + dy * ay), a = w ? Math.max(c, 0) : Math.min(1, Math.max(0, (c - 0.35) / 0.5));
+      e += I * Math.max(0.12 * Math.abs(nx), nu * du + ny * dy, 0) * a / d;
+    }
+    // what faces down (the roof's sheet, its beams) has the light the lit rows send back up, most over the front rows; a
+    // canopy's white cloth takes more of it, and lets some through to its upper side
+    if (ny < -0.4 && y > D.yl + 1.5) e += (D.type === 'canopy' ? 0.38 : 0.28) * (1 - 0.35 * Math.min(1, Math.max(0, u / D.back)));
+    else if (D.type === 'canopy' && ny > 0.3 && y > D.yl + 2) return 0.1;
+    else if (y > D.yl + 1.5) e += 0.06;
+    return e;
+  };
+  // how much of the stands' light a person has at a place of a piece (the seated crowd, js/render3d.js), 0 to 1
+  K.standLight = (asset, x, u, y) => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); const w = D && D.type === 'bleacher'; /* (lit from behind and above: the heads and the shoulders) */ return D ? Math.min(1, standAt(D, x, u, y + 0.9, 0, w ? -0.2 : -0.62, w ? 0.98 : 0.62, m[3])) : 0; };
+  // aLamp for a stand piece's geometry (every stand's, a missing attribute reads the last draw's)
+  const lampAttr = (asset, raw, g, lv) => {
+    const n = raw.pos.length / 3, A = new Uint8Array(n), m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]), P = raw.pos, N = raw.nrm;
+    // (under: the lighter levels' roof is one bare sheet, without the ribs and purlins that shade the full one)
+    const under = lv && D && D.type !== 'canopy' ? 0.62 : 1;
+    if (D) for (let k = 0; k < n; k++) { const o = k * 3; A[k] = Math.round(255 * Math.min(1, standAt(D, P[o], -P[o + 2], P[o + 1], N[o], -N[o + 2], N[o + 1], m[3]) * (N[o + 1] < -0.4 && P[o + 1] > D.yl + 1.5 ? under : 1))); }
+    g.setAttribute('aLamp', new THREE.BufferAttribute(A, 1, true));
+  };
+  // (after `common`, so after the line that sets R3_FLOOD: js/r3-shaders.js puts that one first of all)
+  // the shader's part: `from` is the vertex shader's value (the pieces' aLamp; the crowd keeps it elsewhere)
+  K.standLit = (sh, from) => {
+    Object.assign(sh.uniforms, K.standU);
+    const own = from === 'aLamp';
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n#ifdef R3_FLOOD\n' + (own ? 'attribute float aLamp; ' : '') + 'varying float vStandL;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef R3_FLOOD\n  vStandL = ' + from + ';\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#ifdef R3_FLOOD\nvarying float vStandL; uniform vec3 uStandE;\n#endif').replace('#include <aomap_fragment>', '#ifdef R3_FLOOD\n  reflectedLight.indirectDiffuse += uStandE * vStandL * BRDF_Lambert(diffuseColor.rgb);\n#endif\n#include <aomap_fragment>');
+  };
+  // The fittings of a circuit's stands, and the lit rooms of its pit building. bays: [{ asset, x, y, z, h, sx (its
+  // stretch along the stand), k (its place in its stand) }], as placed. Gives
+  // { lamps (their lit faces and the lit rooms: position, uv, aL = colour and kind: 0 a lamp, 1 a strip, 2 a room behind
+  // glass), box (their housings, bars and masts, coloured), pts (a point a fitting, for the far view), n }
+  K.standLights = (bays, o = {}) => {
+    const lite = !!o.lite, lp = [], lu = [], lc = [], li = [], bp = [], bn = [], bc = [], bi = [], pts = [];
+    let B = null, cs = 1, sn = 0;
+    const W = (x, y, z) => { const X = x * B.sx; return [B.x + X * cs + z * sn, B.y + y, B.z - X * sn + z * cs]; };
+    const WN = (x, y, z) => [x * cs + z * sn, y, -x * sn + z * cs];
+    // a lit face: centre, its half sides as vectors (its front: a x b), colour, kind
+    const face = (c, a, b, rgb, kind, uv) => {
+      const v = lp.length / 3;
+      for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { lp.push(...W(c[0] + a[0] * s + b[0] * t, c[1] + a[1] * s + b[1] * t, c[2] + a[2] * s + b[2] * t)); lu.push(uv ? uv[0] + uv[1] * (s + 1) / 2 : 0, (t + 1) / 2); lc.push(rgb[0], rgb[1], rgb[2], kind); }
+      li.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    };
+    // a box: centre, half sizes, turned about X by t (its +z face tips up)
+    const box = (c, hx, hy, hz, t, col) => {
+      const ct = Math.cos(t || 0), st = Math.sin(t || 0), R = (x, y, z) => [x, y * ct + z * st, -y * st + z * ct];
+      for (const [n, a, b] of [[[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]]]) {
+        const v = bp.length / 3, N = WN(...R(...n));
+        for (const [s, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = R((n[0] + a[0] * s + b[0] * q) * hx, (n[1] + a[1] * s + b[1] * q) * hy, (n[2] + a[2] * s + b[2] * q) * hz); bp.push(...W(c[0] + p[0], c[1] + p[1], c[2] + p[2])); bn.push(...N); bc.push(...col); }
+        bi.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+    };
+    const DARK = [0.022, 0.024, 0.028], GREY = [0.36, 0.37, 0.38], WHITE = [1, 0.965, 0.9], WARM = [1, 0.84, 0.62], COOL = [1, 0.95, 0.86];
+    // a flood head: a flat housing with its lit face, aimed along (0, ay, az)
+    const head = (x, y, z, ay, az, s = 1) => {
+      const t = Math.atan2(ay, az); // (the housing's +z along the aim)
+      box([x, y, z], 0.3 * s, 0.2 * s, 0.07, t, DARK);
+      const ca = Math.cos(t), sa = Math.sin(t), f = 0.075;
+      face([x, y + sa * f, z + ca * f], [0.27 * s, 0, 0], [0, ca * 0.17 * s, -sa * 0.17 * s], WHITE, 0);
+      pts.push(...W(x, y + sa * 0.12, z + ca * 0.12), ...WN(0, sa, ca));
+    };
+    // a strip: a thin batten along the bay, lit below
+    const strip = (x, y, z, l, rgb = COOL) => { if (!lite) box([x, y + 0.05, z], l / 2 + 0.03, 0.045, 0.07, 0, GREY); face([x, y - 0.002, z], [l / 2, 0, 0], [0, 0, 0.055], rgb, 1); };
+    for (const b of bays) {
+      // (a pit garage: the rooms on its first floor, behind their glass on the lane's side and on the paddock's)
+      const pg = /^garage_(modern|concrete)_/.exec(b.asset);
+      if (pg) {
+        B = b; cs = Math.cos(b.h); sn = Math.sin(b.h); const sd = (Math.abs(Math.round(b.x * 7.3 + b.z * 3.1)) % 97) * 2;
+        if (pg[1] === 'modern') face([7, 7.86, -0.405], [7, 0, 0], [0, 1.62, 0], [1, 0.9, 0.76], 2, [sd, 14]); else face([7, 7.85, -0.305], [7, 0, 0], [0, 1.03, 0], [1, 0.9, 0.76], 2, [sd, 14]);
+        face([7, 7.8, -9.055], [-6, 0, 0], [0, 0.78, 0], [1, 0.88, 0.7], 2, [sd + 41, 12]);
+        continue;
+      }
+      // (a single window of a building of its own, w by hh its half sizes)
+      if (b.asset === 'room') { B = b; cs = Math.cos(b.h); sn = Math.sin(b.h); face([0, 0, 0], [b.w, 0, 0], [0, b.hh, 0], [1, 0.88, 0.7], 2, [(Math.abs(Math.round(b.x * 7.3 + b.z * 3.1 + b.y)) % 97) * 2, 2]); continue; }
+      const m = STAND_RE.exec(b.asset), D = m && standDims(m[1], +m[2]);
+      if (!D) continue;
+      B = b; cs = Math.cos(b.h); sn = Math.sin(b.h);
+      const part = m[3], k = b.k | 0, seed = (Math.abs(Math.round(b.x * 7.3 + b.z * 3.1)) % 97) * 2;
+      if (D.zr) {
+        // the front edge: under the fascia, two on the model's own fitting's line toward the lower rows and the track, two
+        // behind them at the seats
+        const z = -D.uf, y = D.yf;
+        for (const x of lite ? [2] : [2, 6]) head(x, y - 0.12, z + 0.02, -0.86, 0.5);
+        for (const x of lite ? [6] : [0.4, 4]) head(x, y - 0.02, z - 0.3, -0.62, -0.78);
+        // under the roof, over the rows
+        for (const f of D.type === 'main' ? [0.45, 0.95] : [0.5, 0.92]) {
+          const u = D.type === 'main' ? D.t2[0][0] + (D.ul - D.t2[0][0]) * f : D.ul * f;
+          for (const x of lite ? [4] : [2, 6]) strip(x, D.zr(u) - 0.42, -u, lite ? 3.4 : 2.4);
+        }
+      } else if (D.type === 'canopy') {
+        // a bar along the canopy's front edge, from corner to corner, its heads at the rows and the track
+        const y = D.yl + 2.75;
+        box([4, y + 0.24, 0.72], 4, 0.035, 0.035, 0, GREY);
+        for (const x of lite ? [2] : [1, 5]) head(x, y, 0.7, -0.66, -0.75);
+        for (const x of lite ? [6] : [3, 7]) head(x, y, 0.76, -0.86, 0.5);
+        strip(4, D.yl + 3.3, -D.ul * 0.55, lite ? 3.4 : 2.8);
+      } else if (k % 2 === 0) {
+        // no roof: a mast behind the top row every second bay, its bar of heads over the rows
+        const zm = -(D.back + 0.45), ym = D.yl + 7.6;
+        box([4, (ym - 0.6) / 2, zm], 0.1, (ym + 0.6) / 2, 0.1, 0, GREY); box([4, ym, zm + 0.12], 1.7, 0.05, 0.05, 0, GREY);
+        for (const x of lite ? [3, 5] : [2.6, 3.55, 4.45, 5.4]) head(x, ym + 0.02, zm + 0.28, -0.72, 0.69, 1.25);
+      }
+      if (D.glass) {
+        // the suites behind their glass, and the balcony's lamps before them
+        face([4, D.fl + 1.62, -(D.glass - 0.035)], [4, 0, 0], [0, 1.5, 0], [1, 0.9, 0.76], 2, [seed, 8]);
+        for (const x of lite ? [4] : [2, 6]) strip(x, D.fl + 3.42, -(D.bal + 0.7), lite ? 2.4 : 1.6, WARM);
+      }
+      // the back: a strip lamp on the wall, the entrance's rooms and its sign's lamp
+      if (D.type !== 'bleacher') strip(part === 'bayv' ? 2 : 4, 3.45, -(D.back + 0.42), 1.5);
+      if (part === 'bayv' && D.type !== 'canopy' && D.type !== 'bleacher') { face([5.7, 1.35, -(D.back + 0.235)], [-1.5, 0, 0], [0, 1.15, 0], [1, 0.88, 0.7], 2, [seed + 3, 3]); }
+      // the stairs: a thin light under each step's edge up the aisle
+      if (!lite) for (const T of [D.t1, D.t2]) for (let q = 1; q < T.length; q++) face([4, T[q][1] - 0.075, -(T[q][0] - 0.12 - 0.012)], [0.8, 0, 0], [0, 0.014, 0], WARM, 3);
+    }
+    const lamps = new THREE.BufferGeometry(), bx = new THREE.BufferGeometry(), F = (g, n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
+    F(lamps, 'position', lp, 3); F(lamps, 'uv', lu, 2); F(lamps, 'aL', lc, 4); lamps.setIndex(li);
+    F(bx, 'position', bp, 3); F(bx, 'normal', bn, 3); F(bx, 'color', bc, 3); F(bx, 'uv', new Array(bp.length / 3 * 2).fill(0), 2); bx.setIndex(bi);
+    return { lamps, box: bx, pts: new Float32Array(pts), n: pts.length / 6, tris: (li.length + bi.length) / 3 };
+  };
+
   // ---- the group's material: the scene's standard material with the atlas, patched by js/r3-shaders.js
   // (fog, night lights, wet) with the rest of the circuit ----
   K.material = group => {
@@ -257,8 +426,8 @@
     // A stand's sheet is spread wide over its end walls, and the texture compression keeps colour in 4 texel blocks: bare
     // concrete showed pink and green patches a hand wide. Texels that are nearly grey go to grey; seats and signs keep theirs.
     else if (/^stand_/.test(group)) {
-      m.userData.patchKey = 'kitgrey';
-      m.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965), diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
+      m.userData.patchKey = 'kitgrey_sl';
+      m.userData.patchExtra = sh => { K.standLit(sh, 'aLamp'); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965), diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
     }
     return (K.mats[group] = m);
   };
@@ -423,6 +592,7 @@
           const mt = matOf(a, part, o);
           if (!mt) continue;
           const g = va.geos[l][part] || (va.geos[l][part] = geoOf(raws[part]));
+          if (/^stand_/.test(asset) && !g.attributes.aLamp) lampAttr(asset, raws[part], g, l); // (the light of the stand's own lamps)
           const im = new THREE.InstancedMesh(g, mt, its.length);
           its.forEach((it, i) => {
             const s = it.s == null ? 1 : it.s;

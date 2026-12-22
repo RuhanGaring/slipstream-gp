@@ -530,7 +530,7 @@
     MATS.dark = std({ color: '#2a2d32', roughness: 0.45, metalness: 0, normalMap: ph ? T.photo('metal_n', 1, false) : null });
     MATS.white = std({ color: '#e6e9ec', roughness: 0.4, metalness: 0, normalMap: ph ? T.photo('metal_n', 1, false) : null });
     if (ph) { MATS.dark.normalScale.set(0.3, 0.3); MATS.white.normalScale.set(0.3, 0.3); }
-    MATS.crowd = std({ map: T.crowd(), roughness: 0.9 });
+    MATS.crowd = crowdLit(std({ map: T.crowd(), roughness: 0.9 }));
     MATS.vcol = std({ vertexColors: true, roughness: 0.45, metalness: 0 });
     // (the same surface for instanced meshes: three gives a material another shader for those, so one
     // material on both kinds switched shader between them twice a frame, with a program lookup each time)
@@ -1944,6 +1944,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // Their footprints, 6 m larger all round, go into the map's red (as bright as the lit band's edge) and
     // its blue, which lets the light climb their rows (r3-shaders.js: the fade above the lamps starts 30 m
     // higher there).
+    const STAND_SPILL = (tr.__standBays || []).length ? 0.25 : 0.7; // (without the kit's stands: no lamps of their own)
     const SF = tr.__standFoot || [], cvS = document.createElement('canvas'); cvS.width = cw; cvS.height = ch;
     const gS = cvS.getContext('2d'); gS.fillStyle = '#000'; gS.fillRect(0, 0, cw, ch);
     if (SF.length && !city) {
@@ -2075,8 +2076,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // Singapore road is one grey from end to end. EVEN: the share of the light spread evenly over the lit band, the
           // rest falling in the lamps' own pools. With pools alone and a third of the mean between them, Lucerne's road
           // measured 990 lux on the whole pit straight, where no lamp stands, against 5050 under the lamps in the streets)
-          // (a stand: at least seven tenths of the track's mean, its own lamps; its rows a few metres up)
-          const v = Math.round(255 * Math.min(1, Math.max(((1 - EVEN) * Eat(wx, wy + D[o + 2] / 255 * 8, wz) / mean + EVEN * band / 255) / PEAK, D[o + 2] / 255 * 0.7 / PEAK)));
+          // (a stand: at least a quarter of the track's mean, what the towers spill on it; its own lamps do the rest, K.standLights)
+          const v = Math.round(255 * Math.min(1, Math.max(((1 - EVEN) * Eat(wx, wy + D[o + 2] / 255 * 8, wz) / mean + EVEN * band / 255) / PEAK, D[o + 2] / 255 * STAND_SPILL / PEAK)));
           for (let b = 0; b < st && j + b < ch; b++) for (let a = 0; a < st && i + a < cw; a++) D[((j + b) * cw + i + a) * 4] = v;
         }
         g.putImageData(A, 0, 0); tex.needsUpdate = true;
@@ -2086,6 +2087,37 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ampK = PEAK; pool = { lo: +(EVEN + (1 - EVEN) * lo / mean).toFixed(2), hi: +(EVEN + (1 - EVEN) * hi / mean).toFixed(2) };
       }
       bakeMs = +(performance.now() - t0).toFixed(1);
+    }
+    // the grandstands' own lamps (js/r3-kit.js standLights: how they light the stands is in the stands' own vertices)
+    let standFit = null;
+    const litBays = (tr.__standBays || []).concat(tr.__pitBays || [], tr.__landRooms || []);
+    if (litBays.length && F1.Kit && F1.Kit.standLights && !G.__noStandLights) {
+      const L = F1.Kit.standLights(litBays, { lite: !!GFX.lite });
+      if (L.tris) {
+        const uLamp = { value: lampMat.color }, uRoom = { value: new THREE.Color(0, 0, 0) }, uScale = { value: 600 };
+        const lm = new THREE.ShaderMaterial({ fog: false, uniforms: { uLamp, uRoom },
+          vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec4 aL; varying vec4 vL; varying vec2 vQ;\nvoid main(){ vL = aL; vQ = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n#include <logdepthbuf_vertex>\n}',
+          // (a room behind glass: bays two metres wide, each its own brightness, some dark; its ceiling lights in a row at
+          // the top, the wall behind paler above and dim toward the floor, people standing at the glass)
+          fragmentShader: ['#include <common>', '#include <logdepthbuf_pars_fragment>', 'uniform vec3 uLamp; uniform vec3 uRoom; varying vec4 vL; varying vec2 vQ;', 'float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }', 'void main(){', '#include <logdepthbuf_fragment>',
+            '  vec3 c;', '  if (vL.w < 0.5) c = uLamp * vL.rgb;', '  else if (vL.w < 1.5) c = uLamp * 0.3 * vL.rgb;',
+            '  else if (vL.w > 2.5) c = uRoom * 5.0 * vL.rgb;',
+            '  else { float b = floor(vQ.x * 0.5), r = h1(b + 3.0), x = fract(vQ.x * 0.5), y = vQ.y; float w = step(0.1, r) * (0.55 + 0.45 * h1(b + 9.0)) + 0.06;',
+            '    float ln = smoothstep(0.05, 0.02, abs(y - 0.9)) * step(0.18, x) * step(x, 0.82); float p = 0.0;',
+            '    for (int k = 0; k < 2; k++) { float s = h1(b * 3.0 + float(k) + 1.0), px = (0.2 + 0.35 * float(k) + 0.2 * s - x) * 2.0, ph = 0.42 + 0.14 * s; p = max(p, step(0.35, s) * max(smoothstep(0.2, 0.16, abs(px)) * smoothstep(ph, ph - 0.03, y), smoothstep(0.012, 0.007, px * px + 7.0 * (y - ph - 0.03) * (y - ph - 0.03)))); }',
+            '    c = uRoom * vL.rgb * w * mix(0.35 + 0.65 * smoothstep(0.0, 0.8, y), 0.12, p * 0.85) + uRoom * 4.0 * ln * step(0.1, r); }',
+            '  gl_FragColor = vec4(c, 1.0);', '  #include <tonemapping_fragment>', '  #include <colorspace_fragment>', '}'].join('\n') });
+        const lampM = new THREE.Mesh(L.lamps, lm), boxM = new THREE.Mesh(L.box, MATS.vcol);
+        // (and from afar a point a fitting, never under a pixel and a half and dimmed by what that adds, so the rows do not twinkle)
+        const pg = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(L.pts, 6);
+        pg.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); pg.setAttribute('aAim', new THREE.InterleavedBufferAttribute(ib, 3, 3));
+        const pm = new THREE.ShaderMaterial({ uniforms: { uLamp, uScale }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+          vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 aAim; uniform float uScale; varying float vK;\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  float s = 0.8 * uScale / max(0.1, -mv.z), z = clamp(s, 2.2, 9.0); gl_PointSize = z;\n  float f = dot(normalize(cameraPosition - position), aAim); vK = smoothstep(-0.05, 0.45, f) * min(1.0, s * s / (z * z)) * smoothstep(9.0, 5.0, s); }',
+          fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform vec3 uLamp; varying float vK;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard; gl_FragColor = vec4(uLamp * vK * (1.0 - r2) * 0.5, 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
+        const ptM = new THREE.Points(pg, pm);
+        for (const q of [boxM, lampM, ptM]) { q.frustumCulled = false; q.matrixAutoUpdate = false; q.updateMatrix(); grp.add(q); }
+        standFit = { uRoom, uScale, n: L.n, tris: L.tris };
+      }
     }
     // the glare: a point per head, a clipped white core and a tight halo (no rays, no haze), never
     // under 3 pixels so the towers down a straight still read as points of light
@@ -2142,7 +2174,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? [pole, frame, lamp] : [pole, frame, lamp, glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
@@ -2158,7 +2190,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     sun.color.copy(T0.sunCol); state.sunDir.copy(T0.sd0); S3.uSunDir.value.copy(state.sunDir);
     state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value = 1; F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
     if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
-    S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
+    S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (!leaving) { if (envRT) envRT.dispose(); envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; }
     state.floodE = 0; state.floodAmb = 0; state.base.fogAdd = null;
     skyMat.uniforms.alpha.value = 1; skyMat.uniforms.night.value = 0; skyMat.uniforms.gain.value = 1; skyMesh.visible = !state.skyReady; state.todDark = 0; state.todNight = 0;
@@ -2220,7 +2252,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (the painted sky stands in front of the photograph, which arrives later: kept in view each frame)
     skyMat.uniforms.alpha.value = state.skyReady ? T0.alpha || 0 : 1;
     skyMesh.visible = skyMat.uniforms.alpha.value > 0.002;
-    { const FB = state.root && state.root.userData.flood; if (FB && FB.grp.visible) FB.glareMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * D2R / 2)); }
+    { const FB = state.root && state.root.userData.flood; if (FB && FB.grp.visible) { FB.glareMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * D2R / 2)); if (FB.standFit) FB.standFit.uScale.value = FB.glareMat.uniforms.uScale.value; } }
     const key = Math.round(h * 120); // (every half minute of the race's clock)
     if (key === T0.key) return;
     T0.key = key;
@@ -2254,6 +2286,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const I = sunI + keyI;
     T0.sd = _sd.clone(); T0.fd = _fd.clone(); T0.sunC = sunC;
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
+    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.8)); // (the grandstands' own lamps, as a share of the track's light)
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.airSun = camE(sunI, e, 0); state.todExp = camK(E, state.floodE / E); }
@@ -2330,6 +2363,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       FB.grp.visible = fl > 0.003;
       FB.lampMat.color.copy(FLOOD_C).multiplyScalar(FB.lampK * SV('nightLamps', 1) * U.smooth(fl * 1.5) * lampL); // (as bright as the light they put on the track asks for: lampK goes with 10 units of it)
       FB.glareMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar(FB.lampK * 1.6 * SV('nightLamps', 1) * U.smooth(fl * 1.5) * lampL);
+      // (the rooms behind glass: about as bright in the picture as the lit road)
+      if (FB.standFit) FB.standFit.uRoom.value.copy(FLOOD_C).multiplyScalar(fl * Fh * 0.09 * SV('nightRooms', 1));
       if (FB.grp.userData.beaconMat) FB.grp.userData.beaconMat.uniforms.uK.value = 3 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       if (FB.grp.userData.farMat) FB.grp.userData.farMat.uniforms.uK.value = 0.5 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       S3.uFloodMap.value = FB.tex; S3.uFloodBox.value.copy(FB.box); S3.uFloodH.value.copy(FB.hgt); S3.uFloodGain.value = FB.ampK || 1;
@@ -4635,7 +4670,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // stays for the low presets. Modern circuits get the glass and steel building, the others glass or concrete by seed.
       const kst = style === 'modern' || ((tr.def.seed | 0) % 2) ? 'modern' : 'concrete';
       const KP = F1.Kit && F1.Kit.use(GFX, 'garage_' + kst + '_open', tr) ? F1.Kit : null;
-      const kitBays = { open: [], closed: [], endL: [], endR: [], stand: [] }, KW = 14;
+      const kitBays = { open: [], closed: [], endL: [], endR: [], stand: [] }, KW = 14; tr.__pitBays = null;
       // (a bay at garage it, W wide: the module's origin, its heading and its +X in the world)
       const kitBay = (it, W, gy, list) => {
         const c = Math.cos(it.h), s = Math.sin(it.h), lx = -f * W / 2, lz = f * D / 2;
@@ -4786,6 +4821,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         };
         const o = { adMat: adM, lod: [90, 320], far: 1400 };
+        tr.__pitBays = all.map(b => ({ asset: 'garage_' + kst + '_open', x: b.x, y: b.y, z: b.z, h: b.h, sx: b.s ? (b.s[0] || b.s) : 1 })); // (its rooms are lit at night: floodBuild)
         tint(F1.Kit.instances(root, 'garage_' + kst + '_open', kitBays.open, Object.assign({}, o, { adMat: adT })), kitBays.open);
         F1.Kit.instances(root, 'garage_' + kst + '_closed', kitBays.closed, o);
         F1.Kit.instances(root, 'garage_' + kst + '_endL', kitBays.endL, o);
@@ -4893,10 +4929,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const kitI = (asset, P, h, s) => { if (KS.has(asset)) (kitL.get(asset) || kitL.set(asset, []).get(asset)).push({ x: P.x, y: P.y, z: P.z, h, s }); };
       // (the crowd on a piece's seat rows: one card a run of seats, people from the crowd texture's rows,
       // in the segment's frame: kit x runs from the segment's +b end back to -a, Blender y back from -6.2)
-      const crowdOn = (rows, b, sx, u0) => {
+      // (vl: the light of the stand's own lamps on the row, 0 to 15, in the whole part of the texture's v, which repeats)
+      const crowdOn = (rows, b, sx, u0, pc) => {
         const P = [], Nn = [], UV = [], I = [];
         for (const [x0, x1, y, z, row] of rows) {
-          const xa = b - sx * x0, xb = b - sx * x1, zz = -6.2 + y + 0.08, r = row % 20, vb = (24 * r + 3) / 512, vt = (24 * r + 24) / 512, q = P.length / 3;
+          const vl = Math.round(15 * KS.standLight(pc, (x0 + x1) / 2, y, z));
+          const xa = b - sx * x0, xb = b - sx * x1, zz = -6.2 + y + 0.08, r = row % 20, vb = vl + (24 * r + 3) / 512, vt = vl + (24 * r + 24) / 512, q = P.length / 3;
           P.push(xa, z + 0.3, zz, xb, z + 0.3, zz, xb, z + 1.12, zz, xa, z + 1.12, zz);
           for (let k = 0; k < 4; k++) Nn.push(0, 0, -1);
           UV.push((xa + u0) / 28 * 0.6 * cf, vb, (xb + u0) / 28 * 0.6 * cf, vb, (xb + u0) / 28 * 0.6 * cf, vt, (xa + u0) / 28 * 0.6 * cf, vt);
@@ -4914,11 +4952,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // or on the lite presets the painted rows stay everywhere.
       const SEATI = KS && crowdImpOK() && !G.__noSeatCrowd ? crowdImps() : null, crowdKV = SEATI ? [0, 1, 2, 3].map(() => new Batch(false)) : null;
       if (SEATI) U_CROWDN.value = GFX.shadows === 'ultra' ? 120 : GFX.shadows === 'high' ? 90 : 60;
-      const seatCrowd = (rows, b, sx, base, ry, seed) => {
-        const rs = U.rng(seed), fill = 0.8 + rs() * 0.17, P = new THREE.Vector3(), face = ry + Math.PI;
+      // (full: how full the stand is, 0 to 1, where its item says so, else about nine seats in ten)
+      const seatCrowd = (rows, b, sx, base, ry, seed, pc, full) => {
+        const rs = U.rng(seed), f0 = 0.8 + rs() * 0.17, fill = full == null ? f0 : full, P = new THREE.Vector3(), face = ry + Math.PI;
         let prev = -1;
         for (const [x0, x1, y, z] of rows) {
-          const n = Math.max(1, Math.round((x1 - x0) / 0.5));
+          const n = Math.max(1, Math.round((x1 - x0) / 0.5)), lm = KS.standLight(pc, (x0 + x1) / 2, y, z);
           for (let q = 0; q < n; q++) {
             if (rs() > fill) { rs(); rs(); continue; }
             const up = rs() < 0.05, sc = 0.93 + rs() * 0.12, mir = rs() < 0.5;
@@ -4928,10 +4967,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             // (seated: the figure's pivot is its feet, 0.47 m in front of the seat; standing: 0.3 m in front)
             const xl = b - sx * (x0 + 0.25 + 0.5 * q), dz = up ? 0.3 : 0.47;
             P.set(xl + (rs() - 0.5) * 0.06, z, -6.2 + y - dz).applyMatrix4(base);
-            SEATI.put(fid, P.x, P.y, P.z, face + (rs() - 0.5) * 0.35, sc, mir, rs());
+            SEATI.put(fid, P.x, P.y, P.z, face + (rs() - 0.5) * 0.35, sc, mir, rs(), lm);
           }
         }
       };
+      tr.__standBays = [];
       for (const it of W2.decor) if (it.type === 'stand') { const k = it.run != null ? it.run : 'u' + byRun.size; (byRun.get(k) || byRun.set(k, []).get(k)).push(it); }
       const hash = (x, k) => { const h = Math.sin(x * 12.9898 + k * 78.233 + (tr.def.seed || 1) * 37.719) * 43758.5453; return h - Math.floor(h); };
       const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -5006,12 +5046,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             }
             const pc = kA + (kb.n++ % 3 === 1 && KS.has(kA + '_bayv') ? '_bayv' : '_bay'), hK = u.ry + Math.PI, sx = w / 8, P0 = V(b, 0, -6.2).applyMatrix4(base);
             kitI(pc, P0, hK, [sx, 1, 1]); kitI(pc + 'seats', P0, hK, [sx, 1, 1]);
+            tr.__standBays.push({ asset: pc, x: P0.x, y: P0.y, z: P0.z, h: hK, sx, k }); // (its lamps at night: floodBuild)
             if (!u.jb) kitI(kA + '_endL', P0, hK, 1);
             if (!u.ja) kitI(kA + '_endR', V(-a, 0, -6.2).applyMatrix4(base), hK, 1);
             const st = KS.idx.stands[pc];
             if (st && st.rows && st.rows.length) {
-              if (SEATI) { seatCrowd(st.rows, b, sx, base, u.ry, (s0 + 1) * 977 + k * 131); crowdKV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along), base); }
-              else crowdV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along), base);
+              if (SEATI) { seatCrowd(st.rows, b, sx, base, u.ry, (s0 + 1) * 977 + k * 131, pc, it.fill); crowdKV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along, pc), base); }
+              else crowdV[seatV].add(crowdOn(st.rows, b, sx, fwd ? along : -along, pc), base);
             }
             along += fwd ? b : a;
             continue;
@@ -5051,7 +5092,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (SEATI) SEATI.flush(add, 900, true);
       }
       if (crowdKV) for (let v = 0; v < 4; v++) if (crowdKV[v].parts.length) add((yield* geoOf(crowdKV[v])), crowdCardMat(v), { cast: false });
-      for (let v = 1; v < 4; v++) if (crowdV[v].parts.length) add((yield* geoOf(crowdV[v])), M['crowd' + v] || (M['crowd' + v] = std({ map: T.crowd(v), roughness: 0.9 })), { cast: false });
+      for (let v = 1; v < 4; v++) if (crowdV[v].parts.length) add((yield* geoOf(crowdV[v])), M['crowd' + v] || (M['crowd' + v] = crowdLit(std({ map: T.crowd(v), roughness: 0.9 }))), { cast: false });
       if (kitL.size) {
         // (the kit's sponsor faces: the hoarding atlas, two of its 4 m slots across an 8 m bay)
         const adK = M.adwallK || (M.adwallK = (() => { const m = M.adwall.clone(); m.userData = Object.assign({}, M.adwall.userData); delete m.userData.r3s; if (m.map) { m.map = m.map.clone(); m.map.wrapS = THREE.RepeatWrapping; m.map.repeat.set(0.25, 1); m.map.needsUpdate = true; } return m; })());
@@ -7746,6 +7787,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         let gS = Infinity; for (let q = 0; q <= 6; q++) for (const zz of [-8, 8]) gS = Math.min(gS, yAt(sx0 + sgS * q * Ls / 6, zz));
         const yb = gS - 0.4, yr = yb + 9.4;
         A.box(sxm, yb, 0, Ls, 9.4, 16, 'stand', 20, 9.4, tint, 'white', col('#e9dfcc'));
+        // (its rooms are lit at night, floodBuild: the atlas' two rows of windows, four to 20 m, on both long sides)
+        tr.__landRooms = [];
+        for (const sd of [1, -1]) for (let q = 0; q < 12; q++) for (const [w0, h0, y0] of [[3.5, 2.5, 6.4], [3.4, 3.1, 1.75]]) {
+          const lx = sxm - Ls / 2 + q * 5 + 2.5, [wx, wz] = Wpt(lx, sd * 8.03);
+          tr.__landRooms.push({ asset: 'room', x: wx, y: y + yb + y0, z: wz, h: ry + (sd < 0 ? Math.PI : 0), sx: 1, w: w0 / 2, hh: h0 / 2 });
+        }
         for (let q = 0; q < 3; q++) P(box, sxm, yr + 0.4 + q * 0.6, 5 - q * 4, Ls - 1, 0.8 + q * 1.2, 4, ['#8a9099', '#7e848c', '#737880'][q]);
         for (let m = 0; m < 5; m++) {
           const mx = sx0 + sgS * (6 + m * 12);
@@ -9349,6 +9396,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const m = std({ map: T.photo('kit_crowd' + p + '_c', 1, true), roughness: 0.85, metalness: 0 }), nT = T.photo('kit_crowd' + p + '_n', 1, false);
     m.userData.patchKey = stand ? 'crowdImpS' : 'crowdImp';
     m.userData.patchExtra = sh => {
+      if (stand && F1.Kit && F1.Kit.standLit) F1.Kit.standLit(sh, 'normal.x');
       sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.impN = { value: nT }; sh.uniforms.uCrowdN = U_CROWDN;
       sh.vertexShader = (stand ? '#define IMP_STAND\nuniform float uCrowdN;\n' : '') + 'uniform float uFanT; attribute vec4 impA; attribute vec2 impB; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', [
@@ -9396,12 +9444,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return (MI[ki] = m);
   }
   // the painted crowd rows of the kit stands where the seated people are drawn: only past U_CROWDN metres
+  // the painted rows' light from their stand's lamps at night: the whole part of their v (crowdOn)
+  const CROWD_LAMP = 'floor(uv.y) / 15.0';
+  function crowdLit(m) {
+    if (F1.Kit && F1.Kit.standLit) { m.userData.patchKey = 'crowdLit'; m.userData.patchExtra = sh => F1.Kit.standLit(sh, CROWD_LAMP); }
+    return m;
+  }
   function crowdCardMat(v) {
     const MC = MATS.crowdCard || (MATS.crowdCard = []);
     if (MC[v]) return MC[v];
     const m = std({ map: T.crowd(v), roughness: 0.9 });
     m.userData.patchKey = 'crowdCard';
     m.userData.patchExtra = sh => {
+      if (F1.Kit && F1.Kit.standLit) F1.Kit.standLit(sh, CROWD_LAMP);
       sh.uniforms.uCrowdN = U_CROWDN;
       sh.fragmentShader = 'uniform float uCrowdN;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (length(vViewPosition) < uCrowdN) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n' + CROWD_TONE);
     };
@@ -9412,21 +9467,21 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function crowdImps() {
     const P = [[], [], []];
     return {
-      put(fid, x, y, z, yaw, s, mir, ph) {
+      put(fid, x, y, z, yaw, s, mir, ph, lm) { // (lm: the light of the stand's lamps on them, 0 to 1)
         const F = CROWD_FIG[fid], L = P[F[0]], hw = F[5] + 0.04, top = F[4] + 0.06;
-        for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir ? -s : s, F[2], F[1]);
+        for (const [cx, cy] of [[-hw, -0.03], [hw, -0.03], [hw, top], [-hw, top]]) L.push(x, y, z, ph, Math.max(cy, 0) / 1.8, cx, cy, yaw, mir ? -s : s, F[2], F[1], lm || 0);
       },
       flush(add, far, stand) {
         for (let p = 0; p < 3; p++) {
-          const L = P[p], n = L.length / 11;
+          const L = P[p], n = L.length / 12;
           if (!n) continue;
           const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), iA = new Float32Array(n * 4), iB = new Float32Array(n * 2), nrm = new Int8Array(n * 3);
           for (let v = 0; v < n; v++) {
-            const o = v * 11;
+            const o = v * 12;
             pos[v * 3] = L[o]; pos[v * 3 + 1] = L[o + 1]; pos[v * 3 + 2] = L[o + 2];
             uv[v * 2] = L[o + 3]; uv[v * 2 + 1] = L[o + 4];
             iA[v * 4] = L[o + 5]; iA[v * 4 + 1] = L[o + 6]; iA[v * 4 + 2] = L[o + 7]; iA[v * 4 + 3] = L[o + 8];
-            iB[v * 2] = L[o + 9]; iB[v * 2 + 1] = L[o + 10]; nrm[v * 3 + 1] = 127;
+            iB[v * 2] = L[o + 9]; iB[v * 2 + 1] = L[o + 10]; nrm[v * 3 + 1] = 127; nrm[v * 3] = Math.round(127 * L[o + 11]); // (the normal is the shader's own: its x is free, and holds the lamps' light)
           }
           const q = n / 4, idx = n > 65535 ? new Uint32Array(q * 6) : new Uint16Array(q * 6);
           for (let k = 0; k < q; k++) { const b = k * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6); }
