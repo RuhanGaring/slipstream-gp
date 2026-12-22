@@ -52,6 +52,7 @@ uniform vec3 bcAcc[8], bcTint[8]; uniform vec3 bcGlow; uniform float bcG;
 float cyH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // cyEm in the scene's own light (a lamp by day is nothing beside the sun), bcEp in the picture's
 vec3 cyEm = vec3(0.0), bcEp = vec3(0.0); float cyAO = 1.0, cyGl = 0.0, cyFront = 1.0, cyY = 0.0, cyDp = 0.0, cyFh = 3.0, cyIn = 0.0, cyCov = 0.0;
+float bcFan(float u, float k) { float b = 0.5 + 0.5 * cos(u * 0.9); return mix(1.0, 0.5 + 1.1 * b * b, smoothstep(0.25, 0.85, k)); }
 float bcShare() { float l = floor(vCb.w / 64.0); return l < 0.5 ? 0.12 : l < 1.5 ? 0.3 : l < 2.5 ? 0.52 : 0.85; }
 `;
   // The room behind clear glass, by interior mapping: v the view ray in the wall's frame (right, up, in). ty: 0 an office
@@ -71,9 +72,11 @@ float bcShare() { float l = floor(vCb.w / 64.0); return l < 0.5 ? 0.12 : l < 1.5
   } else if (ty > 1.5 && ty < 2.5) {
     vec2 g = fract(vec2(h.x * W, h.z * D) / 1.6) - 0.5; float dl = up ? mix(0.05, step(dot(g, g), 0.012), fine) : 0.0;
     rc = up ? vec3(0.66, 0.62, 0.55) : dn ? mix(vec3(0.4, 0.34, 0.27), vec3(0.5), r2) : mix(vec3(0.62, 0.5, 0.36), vec3(0.6, 0.6, 0.58), r1);
-    if (back) { vec2 s = h.xy * vec2(W / 0.9, H / 0.7), sf = fract(s) - 0.5; rc *= mix(0.75, (0.35 + 0.95 * cyH(floor(s) + id)) * step(abs(sf.y), 0.42), fine * step(h.y, 0.55) * step(0.35, r1)); }
+    float wl = up || dn ? 1.0 : 0.3 + 0.95 * exp(-3.2 * (1.0 - h.y));
+    if (!up && !dn) { vec2 s = vec2(back ? h.x * W : h.z * D, h.y * H) / vec2(0.55, 0.62), si = floor(s), sf = fract(s) - 0.5; float g0 = cyH(si + id), g1 = cyH(si.yx + id + 4.0), sv = step(0.6, r1) * step(h.y, 0.4 + 0.25 * r2) * fine; vec3 gd = mix(vec3(0.5 + 0.6 * g0), clamp(abs(fract(r2 * 3.0 + 0.3 * g1 + vec3(0.0, 0.67, 0.33)) * 6.0 - 3.0) - 1.0, 0.0, 1.0), 0.32) * (0.12 + 0.7 * g0); if (r1 < 0.35) { vec2 a = abs(vec2(fract(h.x * W / 2.7 + r2) - 0.5, h.y * H - 1.9)); rc *= 1.0 - (back ? 1.0 : 0.0) * fine * step(max(a.x * 2.7, a.y), 0.7 + 0.3 * r2) * vec3(0.25 + 0.4 * r3, 0.4, 0.62 - 0.4 * r3); } rc = mix(rc, gd * step(abs(sf.x), 0.3 + 0.2 * g1) * step(sf.y, 0.3 * g1) + step(0.42, sf.y) * vec3(0.5, 0.42, 0.3) + 0.04, sv); }
+    { float tp = 0.32 / d.z; vec2 pp = vec2((f.x + d.x * tp) * W / 1.1, (f.y + d.y * tp) * H); float pr = cyH(vec2(floor(pp.x), id.x + id.y * 7.0)), px = (fract(pp.x) - 0.3 - 0.4 * pr) * 1.1, w1 = pp.y > 1.42 ? 0.1 : pp.y > 0.85 ? 0.21 : 0.15; if (tp < t && pr > 0.72 && pp.y > 0.0 && pp.y < 1.68 && abs(px) < w1 && dist < 160.0) { rc = mix(vec3(0.05, 0.05, 0.07), vec3(0.3, 0.16, 0.12), step(1.42, pp.y)); wl = 1.0; dl = 0.0; } }
     rc *= 1.0 - 0.6 * step(h.z, 0.995) * step(0.3, h.z) * step(h.z, 0.7) * step(h.y, 0.19) * step(0.4, r2);
-    li = mix(vec3(1.0, 0.78, 0.5), vec3(1.0, 0.93, 0.84), r2); e = (rc * (0.95 - 0.35 * h.z) + dl * 3.0) * li;
+    li = mix(vec3(1.0, 0.78, 0.5), vec3(1.0, 0.93, 0.84), r2); e = (rc * wl * (0.8 + 0.5 * r3) * (1.0 - 0.3 * h.z) + dl * 3.0) * li;
   } else if (ty > 2.5 && ty < 3.5) {
     float tb = up ? mix(0.05, step(abs(fract(h.z * 3.0) - 0.5), 0.035) * step(fract(h.x * W / 3.0), 0.5), fine) : 0.0;
     rc = up ? vec3(0.4) : dn ? vec3(0.24) : vec3(0.42, 0.41, 0.39); float tc = 0.1 / d.z; vec2 cp = vec2((f.x + d.x * tc) * W / 2.6, (f.y + d.y * tc) * H), cf = vec2(fract(cp.x) - 0.5, cp.y); float cr = cyH(vec2(floor(cp.x), id.y) + id.x);
@@ -98,6 +101,7 @@ CyS cyCell(vec2 p, vec2 dx, vec2 dy, vec3 wall, vec3 acc) {
   vec4 c = textureGrad(cyC, vec3(f, lay), dx, dy), d = textureGrad(cyD, vec3(f, lay), dx, dy);
   s.c = c.rgb * mix(vec3(1.0), wall * 1.25, c.a) * mix(vec3(1.0), acc * 1.3, smoothstep(0.62, 0.95, d.a)); s.m = d.a; s.n = d.xy * 2.0 - 1.0; s.ao = d.b; s.gl = 1.0 - smoothstep(0.3, 0.42, d.a);
   // (no two panes hang quite alike: each mirrors its own piece of the sky)
+  s.c *= 1.0 - 0.62 * s.gl;
   vec2 pi = floor(vec2(p.x * 2.0, p.y)) + vCa.z; s.n += s.gl * (vec2(cyH(pi), cyH(pi + 3.7)) - 0.5) * 0.022;
   return s;
 }
@@ -111,7 +115,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     float clear = 1.0 - smoothstep(0.06, 0.2, s.m); if (clear > 0.01) { cyEm = bcRoom(vCu, vec3(dot(vd, T), vd.y, -dot(vd, N)), W, H, ty, clear, dist, col) * clear; cyIn = clear; }
     if (ty > 2.5 && ty < 3.5) cyGl = 0.0;
     // (a drawn curtain or a blind with the lamp on behind it)
-    else { vec2 id = floor(vec2(vCu.x / (ty < 0.5 ? 3.0 : 1.0), vCu.y)) + vCa.z * vec2(3.1, 1.7); float rf = cyH(vec2(id.y * 1.3 + 3.7, 5.1)); cyEm += col * s.gl * (1.0 - clear) * step(cyH(id + 13.1), bcShare() * (ty < 0.5 ? 0.25 + 1.5 * rf : 1.0)) * step(0.06, col.r) * (ty < 0.5 ? vec3(0.75, 0.78, 0.76) : vec3(1.25, 0.82, 0.46)); }
+    else { vec2 id = floor(vec2(vCu.x / (ty < 0.5 ? 3.0 : 1.0), vCu.y)) + vCa.z * vec2(3.1, 1.7); float rf = cyH(vec2(id.y * 1.3 + 3.7, 5.1)); cyEm += col * s.gl * (1.0 - clear) * step(cyH(id + 13.1), bcShare() * (ty < 0.5 ? 0.25 + 1.5 * rf : 1.0)) * step(0.025, col.r) * (0.6 + 0.8 * fract(vCu.y)) * (0.75 + 0.5 * cyH(floor(vCu) + 3.3)) * (ty < 0.5 ? vec3(1.15, 1.2, 1.18) : vec3(2.2, 1.4, 0.75)); }
   } else if (kind < 1.5) {
     // a deep balcony's front: the slab's edge, the rail, and past them the wall behind, followed back along the ray
     float n0 = floor(vCu.y + ${SL} / H), y = (vCu.y - n0) * H;
@@ -129,7 +133,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
         else {
           vec2 p2 = vec2(vCu.x + dot(vd, T) * t / W, n0 + y2 / H); CyS s = cyCell(p2, dx, dy, wall * dirt, acc); bc = s.c; bn = s.n; float cl = 1.0 - smoothstep(0.06, 0.2, s.m), hh = Hc - y2;
           if (cl > 0.01) cyEm = bcRoom(p2, vec3(dot(vd, T), vd.y, vn), W, H, ty, cl, dist, bc) * cl * (1.0 - cv);
-          cyEm += s.c * s.gl * (1.0 - cl) * (1.0 - cv) * step(cyH(floor(p2) + vCa.z * vec2(3.1, 1.7) + 13.1), bcShare()) * step(0.06, s.c.r) * vec3(1.2, 0.8, 0.45);
+          cyEm += s.c * s.gl * (1.0 - cl) * (1.0 - cv) * step(cyH(floor(p2) + vCa.z * vec2(3.1, 1.7) + 13.1), bcShare()) * step(0.025, s.c.r) * vec3(2.4, 1.6, 0.9);
           ba = s.ao * mix(0.25, 0.92, hh / sqrt(hh * hh + D * D)); cyGl = max(rg, s.gl * (1.0 - cv) * 0.6);
         }
         cyEm += bc * on * (1.0 - cv) * vec3(0.5, 0.36, 0.22);
@@ -145,7 +149,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     vec4 c = texture(cyC, vec3(vCu.x * W / 2.4, max(vCu.y, 0.0), 47.0 + bal)); if (c.a < 0.5 && bal == 1.0) col = wall * 0.4; else col = mix(wall * 0.45, bal == 2.0 ? c.rgb * wall * 1.25 : c.rgb, c.a); cyR = 0.5;
   } else { col = vec3(0.3); bcEp += wall * mix(0.35, 1.7, nk); cyR = 0.4; }
   // (light thrown up a front from its foot, and the street's own glow on whatever stands low over it)
-  if (kind < 3.5) bcEp += col * nk * (vCc.rgb * vCc.rgb * vCc.a * 1.5 + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn) * mix(1.0, cyAO, 0.6);
+  if (kind < 3.5) bcEp += (col + bcF0 * cyGl * 0.22) * nk * (vCc.rgb * vCc.rgb * vCc.a * 2.4 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5) * (1.0 - 0.6 * cyGl)) * mix(1.0, cyAO, 0.6);
   cyR = mix(cyR, 0.07, cyGl); cyN = normalize(N + (T * n.x + B * n.y) * (1.0 - smoothstep(60.0, 260.0, dist) * 0.6));
 }
 // what a pane mirrors low down: the fronts across the street, each its own height, their windows lit at night
@@ -203,7 +207,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     cyEm = pane * on * (ty < 0.5 ? mix(vec3(1.0, 0.9, 0.74), vec3(0.88, 0.96, 1.0), step(0.3, fract(r3 * 41.0))) * (0.1 + 0.42 * g * g) : ty < 1.5 ? vec3(0.42, 0.28, 0.16) : ty < 2.5 ? vec3(0.75, 0.58, 0.38) : ty < 3.5 ? vec3(0.16, 0.19, 0.18) * (0.5 + g) : vec3(0.36, 0.28, 0.19));
     if (ty < 2.5 || ty > 3.5) { vec3 R = reflect(vd, N); vec3 F0 = bcTint[int(mod(floor(vCb.w / 8.0), 8.0))]; float f5 = pow(1.0 - clamp(-dot(vd, N), 0.0, 1.0), 5.0), tl = 0.9 + 0.2 * cyH(floor(vec2(p.x * 2.0, p.y))); bcRef = mix(vCh, vCz, smoothstep(0.02, 0.75, R.y)) * mix(0.35, 1.0, smoothstep(-0.1, 0.2, R.y - (1.0 - vCt.a) * 0.9)) * (F0 + (1.0 - F0) * f5) * tl * pane; col *= 1.0 - 0.5 * pane; }
   }
-  bcEp += col * nk * (vCc.rgb * vCc.rgb * vCc.a * 1.5 + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6);
+  bcEp += col * nk * (vCc.rgb * vCc.rgb * vCc.a * 2.4 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6);
 }
 SUN
 `;
@@ -246,7 +250,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       .replace(SUNL, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + SUNL)
       .replace('#include <aomap_fragment>', `{ float h2 = cyFh - ${SL} - cyY, sl = cyDp > 0.05 && mod(vCa.w, 8.0) < 0.5 ? mix(0.25, 0.92, h2 / sqrt(h2 * h2 + cyDp * cyDp)) : 1.0;
     vec3 rW = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); float op = mix(0.55, 1.0, sl);
-    if (cyGl > 0.3 && mod(vCa.w, 8.0) < 1.5) { vec4 bo = bcOpp(vFogWorld, rW); op *= 1.0 - bo.a; float fr = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 5.0); totalEmissiveRadiance += bo.rgb * bo.a * (bcF0 + (1.0 - bcF0) * fr) * cyGl * ${NK} * 0.9 * uSelfK * sl; }
+    if (cyGl > 0.3 && mod(vCa.w, 8.0) < 1.5) { vec4 bo = bcOpp(vFogWorld, rW); op *= 1.0 - bo.a * mix(0.6, 1.0, ${NK}); float fr = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 5.0); totalEmissiveRadiance += bo.rgb * bo.a * (bcF0 + (1.0 - bcF0) * fr) * cyGl * ${NK} * 0.9 * uSelfK * sl; }
     reflectedLight.indirectDiffuse *= cyAO * sl; reflectedLight.indirectSpecular *= mix(cyAO * sl, op, cyGl); }\n#include <aomap_fragment>`);
   }
   C.envHook = (r, scene) => { const e = scene.environment, h = e && e.image && e.image.height; if (!h) return; CU.cyEnv.value = e; if (CU.cyCube.h !== h) { const mm = Math.log2(h) - 2; CU.cyCube.h = h; CU.cyCube.value.set(1 / (3 * Math.max(Math.pow(2, mm), 112)), 1 / h, mm); } };
@@ -309,7 +313,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     boulevard: [[0.56, 0.49, 0.38], [0.62, 0.57, 0.48], [0.46, 0.38, 0.29], [0.66, 0.64, 0.59], [0.4, 0.36, 0.31], [0.55, 0.45, 0.35], [0.3, 0.24, 0.19], [0.6, 0.55, 0.5], [0.24, 0.23, 0.23], [0.5, 0.47, 0.43]],
     bay: [[0.62, 0.62, 0.6], [0.48, 0.49, 0.49], [0.34, 0.36, 0.37], [0.68, 0.67, 0.64], [0.55, 0.52, 0.47], [0.2, 0.215, 0.23], [0.44, 0.42, 0.39], [0.58, 0.6, 0.62]]
   };
-  const WASH = { boulevard: [[1, 0.72, 0.4], [1, 0.8, 0.55], [1, 0.55, 0.22], [0.95, 0.35, 0.5], [0.55, 0.35, 1], [0.3, 0.55, 1], [1, 0.86, 0.68], [0.2, 0.8, 0.85], [1, 0.3, 0.2]], bay: [[1, 0.9, 0.74], [0.8, 0.92, 1], [1, 0.84, 0.6], [0.4, 0.75, 1], [0.6, 1, 0.85]] };
+  const WASH = { boulevard: [[1, 0.66, 0.28], [1, 0.72, 0.36], [1, 0.6, 0.22], [1, 0.8, 0.5], [1, 0.7, 0.32], [1, 0.86, 0.66], [0.9, 0.28, 0.5], [0.42, 0.3, 1], [0.22, 0.5, 1], [1, 0.42, 0.16]], bay: [[1, 0.9, 0.74], [0.8, 0.92, 1], [1, 0.84, 0.6], [0.4, 0.75, 1], [0.6, 1, 0.85]] };
+  const TUBE = [[1, 0.2, 0.12], [1, 0.25, 0.6], [0.2, 0.75, 1], [0.3, 0.4, 1], [1, 0.62, 0.2], [0.65, 0.25, 1], [1, 0.9, 0.75], [0.2, 1, 0.75]];
   const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], GREEN = [0.5, 0.5, 0.5];
   // a front's build: its layers, one bay's width, a floor's height, the rooms behind it
   const SK = { G0: [L.G0, 3, 3.9, 0], G1: [L.G1, 3, 3.9, 0], G2: [L.G2, 3.6, 3.6, 0], G3: [L.G3, 3, 3.6, 0], P: [L.P, 3.6, 3.3, 4], PO: [L.P, 3.6, 3.5, 0], H: [L.H, 4, 3, 1], HG: [L.G1, 3, 3.1, 1], F: [L.F, 3.4, 3, 4], C: [L.C, 5, 3, 3], site: [L.site, 5, 3.6, 5] };
@@ -365,6 +370,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     // a bar standing out from an edge: front, underside, top, ends
     const bar = (e, u0, u1, y0, y1, out, col, lay = L.T0, w = null, o0 = 0) => { plain(e, u0, u1, y0, y1, out, lay, 3, col, w); if (lod > 1) return; level2(e, u0, u1, y0, o0, out, false, lay, 3, col, ao(y0) * 0.5); if (y1 < 40 && lod < 1) level2(e, u0, u1, y1, o0, out, true, lay, 3, col, ao(y1)); cheek(e, u1, y0, y1, o0, out, 1, lay, 3, col, w); cheek(e, u0, y0, y1, o0, out, -1, lay, 3, col, w); };
     const glow = (e, u0, u1, y0, y1, out, c) => { if (u1 > u0) quad([at(e, u0, y0, out), at(e, u1, y0, out), at(e, u1, y1, out), at(e, u0, y1, out)], e.nw, 0, 0, 1, 1, c, 1, 1, [L.T0, 1, 0, 4], FL, NOLIGHT, NOLIGHT); };
+    const tubeUp = (e, u, y0, y1, c) => { for (const s of [1, -1]) { const p = s > 0 ? [at(e, u, y0, 0.45), at(e, u, y0, 0.05), at(e, u, y1, 0.05), at(e, u, y1, 0.45)] : [at(e, u, y0, 0.05), at(e, u, y0, 0.45), at(e, u, y1, 0.45), at(e, u, y1, 0.05)]; quad(p, Nw(e.t[0] * s, 0, e.t[1] * s), 0, 0, 1, 1, c, 1, 1, [L.T0, 1, 0, 4], FL, NOLIGHT, NOLIGHT); } glow(e, u - 0.16, u + 0.16, y0, y1, 0.45, c); };
     const flat = (a, b, c, d, y, lay = L.roof, col = WHITE) => { if (b - a > 0.2 && d - c > 0.2) quad([Wd(a, y, d), Wd(b, y, d), Wd(b, y, c), Wd(a, y, c)], [0, 1, 0], a / 6, c / 6, b / 6, d / 6, col, ao(y), ao(y), [lay, 1, seed, 2], FL, NOLIGHT, NOLIGHT); };
     const rectP = (a, b, c, d) => [[a, d], [b, d], [b, c], [a, c]]; // (front, right, back, left)
     const box = (a, b, c, d, y0, y1, lay, col, top = lay) => { const p = rectP(a, b, c, d); for (let i = 0; i < 4; i++) { const e = edge(p[i], p[(i + 1) % 4]); plain(e, 0, e.len, y0, y1, 0, lay, 3, col); } flat(a, b, c, d, y1, top, col); };
@@ -374,17 +380,30 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const board = (e, u, y, w, h, out, rc, dull = 0) => sign([at(e, u - w / 2, y, out), at(e, u + w / 2, y, out), at(e, u + w / 2, y + h, out), at(e, u - w / 2, y + h, out)], e.nw, rc, dull);
     // a screen in its frame on a front
     const screen = (e, u, y, w, h, rc, out = 0.7) => { board(e, u, y, w, h, out + 0.05, rc); const f = 0.35; plain(e, u - w / 2 - f, u + w / 2 + f, y - f, y + h + f, out, L.B1[0], 3, DARK); if (lod < 2) { cheek(e, u + w / 2 + f, y - f, y + h + f, 0, out, 1, L.B1[0], 3, DARK); cheek(e, u - w / 2 - f, y - f, y + h + f, 0, out, -1, L.B1[0], 3, DARK); level2(e, u - w / 2 - f, u + w / 2 + f, y - f, 0, out, false, L.B1[0], 3, DARK, 0.5); } };
-    let letN = 0; const letter = () => SG.letter(cnt('L', 20)), cn = {}, cnt = (k, n) => { const v = cn[k] == null ? cn[k] = 3 : cn[k]; cn[k] = (v + 1 + (letN++ % 3)) % n; return cn[k]; };
+    let letN = 0; const letter = () => SG.letter(cnt('L', 20)), cn = {}, cnt = (k, n) => { const A = cn[k] || (cn[k] = Array.from({ length: n }, () => [])); let bv = 0, bm = -1; const v0 = (letN++ * 5) % n; for (let i = 0; i < n; i++) { const v = (v0 + i) % n, l = A[v]; let m = 1e9; for (let j = l.length - 2; j >= 0; j -= 2) { const q = (l[j] - it.x) ** 2 + (l[j + 1] - it.z) ** 2; if (q < m) m = q; } if (m > bm) { bm = m; bv = v; } if (m > 250000) break; } A[bv].push(it.x, it.z); return bv; };
     // a blade standing out from an edge, read from along the street, both faces
     const blade = (e, u, y, w, h, rc) => { for (const s of [1, -1]) { const p = s > 0 ? [at(e, u + 0.2, y, w + 0.4), at(e, u + 0.2, y, 0.4), at(e, u + 0.2, y + h, 0.4), at(e, u + 0.2, y + h, w + 0.4)] : [at(e, u - 0.2, y, 0.4), at(e, u - 0.2, y, w + 0.4), at(e, u - 0.2, y + h, w + 0.4), at(e, u - 0.2, y + h, 0.4)]; sign(p, Nw(e.t[0] * s, 0, e.t[1] * s), rc); } plain(e, u - 0.2, u + 0.2, y, y + h, w + 0.4, L.B1[0], 3, DARK); };
     // planting along an edge of a terrace: a hedge of uneven lumps, cut-out shrubs over it close by
     const hedge = (e, u0, u1, y, out, hh) => { for (let u = u0; u < u1 - 0.8;) { const l = Math.min(u1 - u, 1.2 + r() * 4), h = hh * (0.55 + r() * 0.7); if (r() < 0.75) { plain(e, u, u + l, y, y + h, out, L.leaf, 1.6, GREEN); if (lod < 2) { level2(e, u, u + l, y + h, out - 1, out, true, L.leaf, 1.6, GREEN, 1); cheek(e, u, y, y + h, out - 1, out, -1, L.leaf, 1.6, GREEN); cheek(e, u + l, y, y + h, out - 1, out, 1, L.leaf, 1.6, GREEN); } if (lod < 1 || lod < 2 && r() < 0.4) board(e, u + l / 2, y + h * 0.5, 2.2 + r() * 1.6, 2 + r() * 1.6, out + 0.1, SG.leaf(r() < 0.5 ? 0 : 1), 1); } u += l + r() * 1.5; } };
 
+    const dress = (e, y0, y1, w) => {
+      const h = y1 - y0; if (h < 3 || e.len < 8) return; let u = 1.5 + r() * 4, last = -1;
+      while (u < e.len - 4) {
+        let k; do k = Math.floor(r() * 5); while (k === last); last = k; const m = Math.min(e.len - 1.5 - u, k === 0 ? Math.min(h * 0.42, 5) : k === 4 ? 3 + r() * 3 : 6 + r() * 12); if (m < 2) break;
+        if (k === 0) { const n = 1 + Math.floor(r() * 3), ph = Math.min(h - 1.2, m * 2); for (let i = 0; i < n && u + ph / 2 < e.len - 1; i++, u += ph / 2 + 1.2) { const t = SG.tall(cnt('T', 4)); board(e, u + ph / 4, y0 + (h - ph) / 2, ph / 2, ph, 0.32, t, dry ? 0 : r() < 0.5 ? 1 : 0); plain(e, u - 0.12, u + ph / 2 + 0.12, y0 + (h - ph) / 2 - 0.12, y0 + (h + ph) / 2 + 0.12, 0.26, L.B1[0], 3, DARK); } }
+        else if (k === 1) { cells(e, u, u + m, y0 + h * 0.2, y0 + h * 0.85, 0.08, L.G1, 3, h * 0.65, { nf: 1, col: DARK, tint: 2, room: 2, share: 3, dep: 0.1, wash: null }); u += m; }
+        else if (k === 2) { if (dry) { const n = Math.floor(m / 1.6); for (let i = 0; i < n; i++) { const v = u + i * 1.6; plain(e, v, v + 0.3, y0 + 0.3, y1 - 0.3, 0.55, L.T0, 3, WHITE, w); if (lod < 2) { cheek(e, v + 0.3, y0 + 0.3, y1 - 0.3, 0, 0.55, 1, L.T0, 3, WHITE, w); cheek(e, v, y0 + 0.3, y1 - 0.3, 0, 0.55, -1, L.T0, 3, WHITE, w); } } } else plain(e, u, u + m, y0 + 0.4, y1 - 0.4, 0.22, L.leaf, 1.6, GREEN, { c: [1, 0.95, 0.8], k: 0.45, L: 7, y0 }); u += m; }
+        else if (k === 3) { cells(e, u, u + m, y0 + h * 0.35, y0 + h * 0.75, 0.05, L.V, 4, h * 0.4, { nf: 1, col: STEEL, room: 0, share: 0 }); u += m; }
+        else u += m;
+        u += 1 + r() * 3;
+      }
+    };
+
     // ---- a prism on any plan ----
     // p its corners; q: { skin(i, e) or skin: { s: SK key, col, tint, share, wash, dep, bal, blank }, par: parapet height, roof: 'fan' or 'strip', col }
     const face = (e, y0, y1, k) => {
       const [g, bw, fh, room] = SK[k.s] || SK.G0, y = y0;
-      if (k.blank) { plain(e, 0, e.len, y, y1, 0, k.blank[0], 3.6, k.col, k.wash === undefined ? wash : k.wash); return; }
+      if (k.blank) { plain(e, 0, e.len, y, y1, 0, k.blank[0], 3.6, k.col, k.wash === undefined ? wash : k.wash); if (y1 - y > 34 && e.len > 11 && r() < (dry ? 0.55 : 0.15)) { const bw = Math.min(e.len * 0.7, (y1 - y) * 0.4, 22), by0 = y + (y1 - y) * (0.18 + 0.2 * r()); board(e, e.len / 2, by0, bw, bw * 2, 0.3, SG.tall(cnt('T', 4))); plain(e, e.len / 2 - bw / 2 - 0.3, e.len / 2 + bw / 2 + 0.3, by0 - 0.3, by0 + bw * 2 + 0.3, 0.2, L.B1[0], 3, DARK); } return; }
       if (k.bal != null) { // deep balconies the whole length between end walls
         const R = 1.5, q = { col: k.col, room, tint: k.tint, share: k.share, dep: R, kind: 1, bal: k.bal, wash: k.wash }; cells(e, 0.3, e.len - 0.3, y, y1, 0, L.K, 4, 3, q); for (const [a, b] of [[0, 0.3], [e.len - 0.3, e.len]]) plain(e, a, b, y, y1, 0.05, L.T0, 3, k.col); return;
       }
@@ -428,7 +447,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         }
         // the band over the ground floor, then the floors up to the podium's roof
         bar(e, 0, e.len, gf - 0.05, gf + 0.7, 0.18, q.fc || q.col, L.T0);
-        if (top > gf + 1) { const k = q.up(i, e, street); if (k) face(e, gf + 0.7, top, k); }
+        if (top > gf + 1) { const k = q.up(i, e, street); if (k) face(e, gf + 0.7, top, k); if (k && k.blank && street && lod < 2) dress(e, gf + 0.7, top - 0.3, k.wash || null); }
         plain(e, -0.1, e.len + 0.1, top - 0.3, top + 1.1, 0.14, L.T0, 3, q.fc || q.col); if (lod < 1) level2(e, -0.1, e.len + 0.1, top + 1.1, -0.3, 0.14, true, L.T0, 3, q.col, 1);
       }
       flat(a, b, c, d, top); const [h, k] = hull(po, -3, top - 0.2); h.i.push(k + 4, k + 5, k + 6, k + 4, k + 6, k + 7);
@@ -516,17 +535,18 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         const ins = small ? 0.6 : clamp(Math.min(W, D) * 0.1, 2.5, 9), TT = use === 'office' ? 46 : 24; let ta = a + ins, tb = b - ins, tc = c + ins, td = e0 - ins; const TW = tb - ta, TD = td - tc;
         if (use !== 'office' && sty !== 'Y') { if (TW >= TD) { const t = Math.min(TD, sty === 'arc' ? TT * 2 : TT), q = tc + (TD - t) * (r() < 0.6 ? 0.25 : r()); tc = q; td = q + t; } else { const t = Math.min(TW, sty === 'arc' ? TT * 2 : TT), q = ta + (TW - t) * r(); ta = q; tb = q + t; } if (sty !== 'arc' && Math.max(tb - ta, td - tc) > 120) { if (tb - ta > 120) { ta += (tb - ta - 120) / 2; tb = ta + 120; } } }
         else if (use === 'office') { if (TW > 58) { const q = (TW - 58) * r(); ta += q; tb = ta + 58; } if (TD > 50) { const q = (TD - 50) * r(); tc += q; td = tc + 50; } }
-        const hw = dry && (use === 'hotel' || use === 'casino'), wa = hw && r() < 0.85 ? { c: wc, k: 0.55 + r() * 0.4, L: 26 + r() * 40, y0: pt } : !dry && r() < 0.3 ? { c: wc, k: 0.3, L: 25, y0: pt } : null; wash = wa;
+        const hw = dry && (use === 'hotel' || use === 'casino'), wa = hw && r() < 0.92 ? { c: wc, k: 0.6 + r() * 0.4, L: 40 + r() * 90, y0: pt } : !dry && r() < 0.4 ? { c: wc, k: 0.4, L: 40, y0: pt } : null; wash = wa; const shH = lite ? 0 : r() < 0.55 ? 0 : 1;
         let k; const f = r();
         if (use === 'office') k = era === 2 ? { s: f < 0.6 ? 'G0' : 'G1', col: f < 0.3 ? DARK : pc, tint: ti, share, fin: r() < 0.35 ? 6 : 0, fc: r() < 0.5 ? WHITE : STEEL } : era === 1 ? { s: f < 0.5 ? 'G3' : f < 0.75 ? 'PO' : 'G0', col, tint: ti, share, dep: 0.25 } : { s: f < 0.7 ? 'G2' : 'PO', col, tint: 4, share, ledge: r() < 0.5, dep: 0.25 };
         else if (use === 'flats') k = r() < 0.6 ? { s: 'F', bal: [0, 2, 1, 0][Math.floor(r() * 4)], col, tint: 0, share: 1, end: { s: 'F', bal: null } } : { s: 'F', col, tint: 0, share: 1, dep: 0.2, end: { blank: L.B0 } };
-        else k = era === 2 ? { s: 'HG', col: f < 0.5 ? DARK : pc, tint: ti, share, room: 1, end: f < 0.5 ? { blank: L.B1, col: pc } : {} } : f < 0.4 ? { s: 'H', bal: f < 0.2 ? 0 : 1, col, tint: 0, share: 1, end: { blank: era ? L.B2 : L.B0, bal: null } } : { s: 'H', col, tint: 4, share, dep: 0.15, fin: r() < 0.5 ? 8 : 0, end: { blank: era ? L.B2 : L.B0, fin: 0 } };
+        else k = era === 2 && (!dry || f < 0.45) ? { s: 'HG', col: f < (dry ? 0.15 : 0.5) ? DARK : pc, tint: ti, share: dry ? shH : share, room: 1, end: f < 0.5 ? { blank: L.B1, col: pc } : {} } : f < 0.4 ? { s: 'H', bal: f < 0.2 ? 0 : 1, col, tint: 0, share: dry ? shH : 1, end: { blank: era ? L.B2 : L.B0, bal: null } } : { s: 'H', col, tint: 4, share: dry ? shH : share, dep: 0.15, fin: r() < 0.5 ? 8 : 0, end: { blank: era ? L.B2 : L.B0, fin: 0 } };
         k.pc = pc;
         // (one tower in three of the bay has a garden floor half way up, open and lit)
         const gd = !dry && h > 70 && r() < 0.4 && sty !== 'Y' && sty !== 'step' ? Math.round((h - pt) * (0.35 + r() * 0.3) / 4) * 4 + pt : 0; let tops;
         if (gd) { tower(ta, tb, tc, td, pt, gd, k, sty === 'arc' || sty === 'twin' ? 'round' : sty); const q = 3; const p = rectP(ta + q, tb - q, tc + q, td - q); prism(p, gd, gd + 8, { skin: Object.assign({}, k, { s: 'G1', bal: null, fin: 0, share: 3, room: 2 }), par: 0, roof: null, col }); const op = rectP(ta + 1, tb - 1, tc + 1, td - 1); for (let i = 0; i < 4; i++) { const e = edge(op[i], op[(i + 1) % 4]); hedge(e, 1, e.len - 1, gd + 1, -0.6, 2.6); level2(e, 0, e.len, gd + 8, -3, 0, false, L.soffit, 3, WHITE, 0.5); if (lod < 2) for (let u = 3; u < e.len; u += 9) { plain(e, u - 0.4, u + 0.4, gd, gd + 8, -0.4, L.T0, 3, col); cheek(e, u + 0.4, gd, gd + 8, -1.2, -0.4, 1, L.T0, 3, col); cheek(e, u - 0.4, gd, gd + 8, -1.2, -0.4, -1, L.T0, 3, col); } } tops = tower(ta, tb, tc, td, gd + 8, h, k, sty === 'arc' || sty === 'twin' ? 'round' : sty); }
         else tops = tower(ta, tb, tc, td, pt, h, k, sty);
         const lc = dry ? (use === 'office' ? (r() < 0.4 ? [1, 0.9, 0.75] : null) : wc) : r() < 0.55 ? wc : null; crown(tops, k, lc);
+        if (r() < (hw ? 0.6 : dry ? 0.25 : 0.14)) { const [p, y] = tops[tops.length - 1], c = hw ? TUBE[Math.floor(r() * TUBE.length)] : [1, 0.95, 0.88], n = p.length, y00 = gd ? gd + 8 : pt; let k = 0; for (let i = 0; i < n && k < 8; i++) { const e = edge(p[i], p[(i + 1) % n]), q = edge(p[(i + n - 1) % n], p[i]); if (e.len > 5 && e.t[0] * q.t[0] + e.t[1] * q.t[1] < 0.5) { k++; tubeUp(e, 0.3, y00, y, c); } } }
         if (hw || r() < (dry ? 0.5 : 0.3)) topSign(tops, h - Math.min(tops.L * 0.2, 9) - 1, lets || letter());
         if (hw && r() < 0.45 && road[0]) { const e = es[0]; blade(e, r() < 0.5 ? 2 : e.len - 2, 5.5 + gf * 0.2, 2.6, Math.min(pt + 6, 15), SG.blade(cnt('B', 8))); }
         if (!small) { if (lod < 2) for (let i = 0; i < 4; i++) { const x = a + 3 + r() * (W - 9), z = c + 3 + r() * (D - 9); if (x > ta - 6 && x < tb + 2 && z > tc - 6 && z < td + 2) continue; box(x, x + 2 + r() * 3, z, z + 2 + r() * 2, pt, pt + 1.6 + r() * 1.6, r() < 0.5 ? L.V[0] : L.B1[0], STEEL, L.roof); } }
