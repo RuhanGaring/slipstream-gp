@@ -465,3 +465,5 @@ body:not(.compact) #scr-wheelcal .tg-wheel { display: block; top: calc(395 * var
 #scr-wheelcal:has(.wc-steps > :nth-child(2).on) .tg-wheel { transform: rotate(-90deg); } #scr-wheelcal:has(.wc-steps > :nth-child(3).on) .tg-wheel { transform: rotate(90deg); }
 body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5), :nth-child(6)).on) .tg-wheel { display: none; } body:not(.compact) #scr-wheelcal:has(.wc-steps > :is(:nth-child(4), :nth-child(5), :nth-child(6)).on) .tg-pedals { display: block; }
 .tg-pedals .arm { fill: #6a6a70; } .tg-pedals .pad { fill: #37373b; stroke: #131314; stroke-width: 10; } .tg-pedals .rib { fill: #131314; } #scr-wheelcal:has(.wc-steps > :nth-child(4).on) .th, #scr-wheelcal:has(.wc-steps > :nth-child(5).on) .br, #scr-wheelcal:has(.wc-steps > :nth-child(6).on) .cl { fill: #fff; }
+/* (with the whole strip the mouse bar stands just left of it, a hand's breadth off the middle) */
+.sim:not(.seat):not(.touch) .h-mouse { left: auto; right: calc(852 * var(--e)); margin: 0; }
