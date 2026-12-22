@@ -184,7 +184,11 @@
       return off;
     })();
     const limit = new Promise(res => setTimeout(() => res('timeout'), opts.timeout || 90000));
-    return Promise.race([job, limit]).then(r => {
+    // (a circuit nobody waits for any more: its workers stop at once, or every map rolled past in the generator
+    // would keep the processor busy for the next one)
+    let watch = 0;
+    const left = new Promise(res => { if (opts.cancelled) watch = setInterval(() => { if (opts.cancelled()) res(null); }, 100); });
+    return Promise.race([job, limit, left]).finally(() => clearInterval(watch)).then(r => {
       done();
       if (r === 'timeout') { console.warn('Bonn line: too slow, the usual start is used'); return null; }
       return r;
