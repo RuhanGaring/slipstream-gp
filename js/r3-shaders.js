@@ -1235,6 +1235,24 @@
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(0.94 - 0.12 * asF + 0.06 * (asB - 0.5), 0.7, 1.0);');
     });
   }
+  // Where tarmac ends and grass begins (render3d.js M.verge): a strip along the edge, its uv metres along the lap and
+  // metres out from the drawn edge of the tarmac. At a real circuit the two do not meet in a drawn line: the tarmac runs
+  // on past the paint by a few centimetres here and a hand's width there, its rim broken, and the grass grows in over it
+  // in tufts (photographs of Spa and Silverstone; EA's F1 25 softens it the same way). An uneven meeting, no band of its own.
+  function vergeWear(m) {
+    return ext(m, 'verge', sh => {
+      sh.fragmentShader = NOISE + '\n' + sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', [
+        '  float vL = vMapUv.x, vD = vMapUv.y, vPx = max(length(fwidth(vMapUv)), 1e-5), vF = 1.0 - smoothstep(0.02, 0.09, vPx);', // (vF: near enough to hold the fine grain)
+        '  float vA = wNoise(vec2(vL * 0.55, 3.0)), vB = wNoise(vec2(vL * 3.1, 11.0)), vC = wNoise(vec2(vL * 13.0, vD * 6.0 + 5.0)), vG = wNoise(vec2(vL * 47.0, vD * 47.0)), vT = wNoise(vec2(vL * 71.0, vD * 9.0 + 2.0));',
+        // how far out the tarmac still shows: a slow wander, bites out of it, and at the rim the tufts lying across (vT)
+        '  float vE = 0.02 + 0.26 * vA * vA + 0.12 * (vB - 0.4) * vA, vX = vD + (vT - 0.5) * 0.14 * vF + (vC - 0.5) * 0.12 + (vG - 0.5) * 0.05 * vF;',
+        '  float vO = 1.0 - smoothstep(vE - 0.03, vE + 0.1 + vPx, vX);',
+        // a little grit on the tarmac's own last centimetres, in patches, nothing by 12 cm in
+        '  float vI = smoothstep(-0.12, 0.0, vD) * 0.55 * smoothstep(0.35, 0.8, vB * 0.6 + vC * 0.4);',
+        '  diffuseColor.rgb = vec3(0.115, 0.108, 0.096) * (0.75 + 0.5 * mix(0.5, vG, vF)); diffuseColor.a = clamp(mix(vI, vO, smoothstep(-0.015, 0.015, vD)), 0.0, 1.0);',
+        '#include <color_fragment>'].join('\n'));
+    });
+  }
   // Road paint: worn through to the asphalt where wheels cross it, with dirt and rubber.
   function paintWear(m) {
     return ext(m, 'paint', sh => {
@@ -1462,5 +1480,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

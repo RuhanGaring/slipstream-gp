@@ -3644,6 +3644,35 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           if (!M.spill) { M.spill = std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); M.spill.userData.wetK = [0.8, 0.5]; M.spill.userData.maskK = 0.3; M.spill.name = 'spill'; } // (no grass blades over it: js/r3-grass.js surfaceMask)
           add((yield* geoOf(sp)), M.spill, { order: 1, far: 220 });
         }
+        // the edge between tarmac and grass (js/r3-shaders.js vergeWear): 12 cm in to 55 cm out, along the track's
+        // edge, a kerb's back or a paved run-off's end, wherever grass comes next
+        if (!W2.town) {
+          const vg = new Acc();
+          for (const side of [0, 1]) {
+            const sg = side ? 1 : -1, eOf = k => hwA[k] + Math.max(kerbE[side][k], runE[side][k]);
+            const ok = k => { const po = tr.pit.off[k]; return tr.runT[side][k] !== SURF.GRAVEL && tr.barr[side][k] > eOf(k) + 0.8 && !(side === pS && !isNaN(po) && Math.abs(po) - tr.pit.lane / 2 < eOf(k) + 1.5); };
+            for (const [i0, i1] of runs(N, ok)) {
+              let prev = -1, len = 0, px = 0, pz = 0, pe = NaN;
+              for (let i = i0; i <= i1; i++) {
+                const k = mod(i, N), e = eOf(k), kin = kerbE[side][k] > runE[side][k] ? 0.02 : -0.12; // (never onto a kerb)
+                if (Math.abs(e - pe) > 1.2) prev = -1; // (a run-off that starts square on: no strip across its corner)
+                pe = e;
+                const da = sg * (e + kin), db = sg * (e + 0.55);
+                const ax = tr.x[k] + tr.nx[k] * da, az = tr.y[k] + tr.ny[k] * da, bx = tr.x[k] + tr.nx[k] * db, bz = tr.y[k] + tr.ny[k] * db;
+                if (prev >= 0) len += Math.hypot(ax - px, az - pz);
+                px = ax; pz = az;
+                const a = vg.v(ax, Tracks.surfZ(tr, k, da) + 0.008, az, 0, 1, 0, len, kin);
+                vg.v(bx, Tracks.surfZ(tr, k, db) + 0.008, bz, 0, 1, 0, len, 0.55);
+                if (prev >= 0) { if (sg > 0) vg.t(prev, a, prev + 1), vg.t(prev + 1, a, a + 1); else vg.t(prev, prev + 1, a), vg.t(prev + 1, a + 1, a); }
+                prev = a;
+              }
+            }
+          }
+          if (vg.k) {
+            if (!M.verge) { M.verge = F1.R3S.wear.verge(std({ map: spillTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.97, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); M.verge.userData.wetK = [0.8, 0.4]; M.verge.userData.maskK = 0.7; M.verge.name = 'verge'; }
+            add((yield* geoOf(vg)), M.verge, { receive: true, order: 1, far: 220 });
+          }
+        }
       }
       {
         // (paved run-off is asphalt, older and paler than the racing surface and without its rubber: the
