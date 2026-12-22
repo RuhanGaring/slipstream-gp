@@ -1,12 +1,13 @@
 """The big cities' signs (js/r3-bigcity.js signMat): one 2048 atlas of lettering, screens, lamps and planting cut-outs, all
-drawn here. Every name is invented (or the game's own sponsors').   usage: python tools/bigcity_signs.py OUT.png
+drawn here. Every name is invented (or the game's own sponsors').   usage: python tools/bigcity_signs.py OUT.png [bay]
 Rectangles, from the top left: letters 20 of 512x128 at y 0; screens 8 of 512x256 at y 640; blades 8 of 128x512 at y 1152; tall
 screens 4 of 256x512 at x 1024; sponsors 8 of 256x128 at y 1664; shrubs 2 of 256x256 at x 1024; plain light 32 of 64x64 at x 1536;
-lines of light 4 of 2048x32 at y 1920. Alpha: under a half is the glow round a letter, shown at night only."""
+lines of light 4 of 2048x32 at y 1920. Alpha: under a half is the glow round a letter, shown at night only.
+With bay: the same places filled for the tropical city, with no word of the boulevard's casinos in them."""
 import sys, math, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-A = Image.new('RGBA', (2048, 2048), (0, 0, 0, 0)); F = 'C:/Windows/Fonts/'; rnd = random.Random(7); K = 2
+A = Image.new('RGBA', (2048, 2048), (0, 0, 0, 0)); F = 'C:/Windows/Fonts/'; rnd = random.Random(7); K = 2; BAY = len(sys.argv) > 2 and sys.argv[2] == 'bay'
 def font(f, s): return ImageFont.truetype(F + f, int(s))
 def fit(t, f, w, h):
     s = 20
@@ -25,6 +26,8 @@ W, C, AM, R, P, G, B, V = (255, 246, 232), (120, 226, 255), (255, 176, 62), (255
 LET = [('COPPER MESA', 'ROCKEB.TTF', AM), ('Sandglass', 'BRUSHSCI.TTF', W), ('LUCKY COMET', 'impact.ttf', R), ('GRAND HALCYON', 'georgiab.ttf', W), ('SILVER DRAW', 'TCCEB.TTF', C), ('KODIAK LODGE', 'ROCKB.TTF', AM), ('MERIDIAN BANK', 'segoeuib.ttf', W),
        ('Orchid Court', 'georgiab.ttf', P), ('TIDEWATER TRUST', 'GOTHICB.TTF', C), ('VANTA', 'ariblk.ttf', W), ('PEPPERFIN', 'ariblk.ttf', G), ('Neon Fern', 'BRUSHSCI.TTF', G), ('BRIGHTWATER', 'segoeuib.ttf', B), ('zipple', 'GOTHICB.TTF', P),
        ('MOONSTONE MALL', 'TCCEB.TTF', W), ('AUREX', 'AGENCYB.TTF', G), ('PALISADE 88', 'bahnschrift.ttf', AM), ('QUAYSIDE MART', 'ariblk.ttf', R), ('SOLENNE', 'GOTHICB.TTF', W), ('The Ember Room', 'georgiab.ttf', (255, 120, 40))]
+if BAY:
+    for i, q in {0: ('HARBOUR ONE', 'segoeuib.ttf', W), 1: ('Frangipani', 'BRUSHSCI.TTF', P), 2: ('STRAITLINE', 'segoeuib.ttf', R), 4: ('PACIFIC LEDGER', 'GOTHICB.TTF', W), 5: ('KODIAK COFFEE', 'ROCKB.TTF', AM), 14: ('MOONSTONE POINT', 'TCCEB.TTF', W), 16: ('MARINA 88', 'bahnschrift.ttf', C), 19: ('Lantern Quay', 'georgiab.ttf', (255, 120, 40))}.items(): LET[i] = q
 for i, (t, f, c) in enumerate(LET):
     im = Image.new('RGBA', (1024, 256), (0, 0, 0, 0)); text(im, t, f, (54, 46, 970, 210), c + (255,))
     # (a face a little brighter in its middle, as a tube or a row of diodes behind a sheet)
@@ -47,6 +50,8 @@ def car(im, x, y, s, c):
     for a in (-.68, .68): d.ellipse((x + (a - .2) * s, y - .2 * s, x + (a + .2) * s, y + .2 * s), (14, 14, 16, 255)); d.ellipse((x + (a - .1) * s, y - .1 * s, x + (a + .1) * s, y + .1 * s), (120, 124, 130, 255))
 def screen(i):
     im = grad(1024, 512, *[((20, 10, 60), (230, 40, 120)), ((8, 16, 40), (20, 90, 190)), ((250, 120, 30), (150, 10, 60)), ((6, 40, 52), (30, 190, 170)), ((12, 12, 16), (60, 62, 74)), ((40, 6, 60), (20, 120, 220)), ((200, 20, 28), (90, 0, 20)), ((60, 26, 6), (240, 170, 50))][i], ang=.6 + i)
+    if BAY and i == 0: im = grad(1024, 512, (6, 14, 40), (20, 120, 170), .4); blobs(im, [(120, 230, 255), (255, 210, 140), (160, 255, 220)], 40, 8, 46, 6); waves(im, [(10, 60, 100), (6, 40, 74), (4, 24, 50)], 3); text(im, 'MARINA LIGHTS', 'segoeuib.ttf', (50, 60, 974, 230), W); text(im, 'every evening on the bay', 'segoeui.ttf', (220, 250, 804, 310), (214, 240, 255)); return led(im)
+    if BAY and i == 6: im = grad(1024, 512, (14, 60, 120), (6, 24, 56), .2); d = ImageDraw.Draw(im); text(im, 'NEXT FERRY', 'segoeuib.ttf', (60, 40, 964, 190), W); d.rounded_rectangle((90, 220, 934, 450), 24, (4, 10, 18, 255)); text(im, 'PIER 3   21:40', 'bahnschrift.ttf', (130, 260, 894, 410), (255, 210, 90)); return led(im)
     if i == 0: blobs(im, [(255, 120, 200), (120, 80, 255), (255, 200, 120)], 26, 20, 110, 10); text(im, 'MIDNIGHT', 'impact.ttf', (60, 60, 960, 270), W); text(im, 'CARNIVAL', 'impact.ttf', (60, 270, 960, 440), (255, 220, 90)); text(im, 'nightly at the Copper Mesa', 'segoeuib.ttf', (240, 448, 780, 492), W)
     if i == 1: car(im, 560, 380, 300, (240, 244, 250)); text(im, 'NIGHT GRAND PRIX', 'ariblk.ttf', (50, 50, 970, 190), W); text(im, 'SLIPSTREAM', 'segoeuiz.ttf', (50, 200, 520, 270), C); [ImageDraw.Draw(im).line((0, 420 + j * 14, 1024, 420 + j * 14), (120, 200, 255, 255), 3) for j in range(4)]
     if i == 2:
@@ -58,10 +63,13 @@ def screen(i):
     if i == 7: d = ImageDraw.Draw(im); [d.pieslice((180 - 900, 256 - 900, 180 + 900, 256 + 900), a, a + 9, (255, 214, 120, 255)) for a in range(0, 360, 18)]; text(im, 'KODIAK', 'ROCKEB.TTF', (120, 130, 910, 330), (60, 20, 6)); text(im, 'ROASTED COFFEE', 'segoeuib.ttf', (200, 350, 830, 420), (60, 20, 6))
     return led(im)
 for i in range(8): put(screen(i), (i % 4) * 512, 640 + i // 4 * 256, 512, 256)
-for i, (t, f, c, bg) in enumerate((('HOTEL', 'impact.ttf', W, (120, 14, 20)), ('CASINO', 'ROCKEB.TTF', (255, 220, 100), (70, 8, 60)), ('COMET', 'ariblk.ttf', AM, (16, 18, 60)), ('BUFFET', 'TCCEB.TTF', W, (16, 90, 80)), ('BAR', 'impact.ttf', P, (20, 14, 26)), ('ORCHID', 'georgiab.ttf', (255, 190, 230), (52, 16, 58)), ('NOODLE', 'ariblk.ttf', (255, 236, 200), (170, 36, 20)), ('MOTEL', 'ROCKEB.TTF', (120, 235, 255), (22, 30, 44)))):
+BLADE = (('HOTEL', 'segoeuib.ttf', W, (14, 40, 84)), ('LOTUS', 'georgiab.ttf', (255, 200, 225), (74, 16, 52)), ('MARKET', 'ariblk.ttf', W, (20, 104, 74)), ('SATAY', 'ROCKEB.TTF', (255, 226, 160), (150, 44, 16)), ('TEA', 'georgiab.ttf', (226, 246, 220), (22, 62, 40)), ('ORCHID', 'georgiab.ttf', (255, 190, 230), (52, 16, 58)), ('NOODLE', 'ariblk.ttf', (255, 236, 200), (170, 36, 20)), ('CLINIC', 'segoeuib.ttf', (40, 120, 90), (226, 240, 234))) if BAY else (('HOTEL', 'impact.ttf', W, (120, 14, 20)), ('CASINO', 'ROCKEB.TTF', (255, 220, 100), (70, 8, 60)), ('COMET', 'ariblk.ttf', AM, (16, 18, 60)), ('BUFFET', 'TCCEB.TTF', W, (16, 90, 80)), ('BAR', 'impact.ttf', P, (20, 14, 26)), ('ORCHID', 'georgiab.ttf', (255, 190, 230), (52, 16, 58)), ('NOODLE', 'ariblk.ttf', (255, 236, 200), (170, 36, 20)), ('MOTEL', 'ROCKEB.TTF', (120, 235, 255), (22, 30, 44)))
+for i, (t, f, c, bg) in enumerate(BLADE):
     im = grad(256, 1024, bg, tuple(int(v * .55) for v in bg)); d = ImageDraw.Draw(im); h = 940 / len(t)
     for k, ch in enumerate(t): text(im, ch, f, (52, 46 + k * h + 8, 204, 46 + (k + 1) * h - 8), c + (255,))
-    for y in range(16, 1024, 32): d.ellipse((8, y - 7, 22, y + 7), (255, 226, 160, 255)); d.ellipse((234, y - 7, 248, y + 7), (255, 226, 160, 255))
+    if BAY: d.rectangle((7, 7, 248, 1016), outline=c + (255,), width=5)
+    else:
+     for y in range(16, 1024, 32): d.ellipse((8, y - 7, 22, y + 7), (255, 226, 160, 255)); d.ellipse((234, y - 7, 248, y + 7), (255, 226, 160, 255))
     put(im, i * 128, 1152, 128, 512)
 for i in range(4):
     im = grad(512, 1024, *[((250, 190, 170), (160, 40, 90)), ((14, 20, 40), (40, 110, 200)), ((250, 200, 60), (230, 80, 30)), ((10, 60, 60), (150, 240, 190))][i], ang=.3); d = ImageDraw.Draw(im)

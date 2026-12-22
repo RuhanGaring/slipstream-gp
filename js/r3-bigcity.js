@@ -299,10 +299,13 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       .replace('#include <alphatest_fragment>', '  float sgN = ' + NK + '; diffuseColor.a *= mix(smoothstep(0.4, 0.6, diffuseColor.a), 1.0, sgN);\n#include <alphatest_fragment>')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float sgL = max(step(vMapUv.y, 0.0625), step(0.75, vMapUv.x) * step(0.125, vMapUv.y) * step(vMapUv.y, 0.1875)); totalEmissiveRadiance += diffuseColor.rgb * (1.0 - vSg) * mix(0.55 - 0.42 * sgL, 1.5, sgN); diffuseColor.rgb *= mix(0.5, 0.62, vSg);');
   }
-  const sMats = {};
+  // (each city its own words on the same sheet: the bay has no casinos. Only the city being driven keeps its sheet on the card)
+  const SIGNS = { boulevard: 'bigcity_signs', bay: 'bigcity_signs_bay' }, sMats = {}; let signCity = 'boulevard';
+  const signTex = () => F1.R3T.photo(SIGNS[signCity], 1, true);
+  function signsOf(city) { if (city === signCity) return; signCity = city; for (const k in sMats) { const t = sMats[k].map; sMats[k].map = signTex(); if (t) t.dispose(); } }
   C.signMat = gfx => {
     const lite = lev === 'l' || level(gfx || {}) === 'l' && !!gfx, k = lite ? 'l' : 'f'; if (sMats[k]) return sMats[k];
-    const map = F1.R3T.photo('bigcity_signs', 1, true), m = lite ? new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.03 }) : new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.03, roughness: 0.55, metalness: 0 });
+    const map = signTex(), m = lite ? new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.03 }) : new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.03, roughness: 0.55, metalness: 0 });
     m.depthWrite = true; m.userData.patchKey = 'bcsign' + k; m.userData.patchExtra = signPatch;
     return (sMats[k] = m);
   };
@@ -348,7 +351,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   C.buildG = function* (o) {
     const t0 = performance.now(), gfx = o.gfx || {}, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
     if (!list.length) return null;
-    treeRoot = o.root; treeOn.set(...TREE[city]); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
+    treeRoot = o.root; treeOn.set(...TREE[city]); signsOf(city); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
     const chunks = new Map(), hulls = new Map(), signs = new Map(), stats = { b: 0, q: 0, s: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     let base0 = 0; for (const it of list) base0 += it.base || 0; CU.bcG.value = base0 / list.length;
     const NEAR = lite ? 14 : lv === 'm' ? 35 : 70, MID = lite ? 70 : lv === 'm' ? 150 : 260;
