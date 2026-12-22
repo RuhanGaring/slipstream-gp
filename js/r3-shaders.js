@@ -268,6 +268,8 @@
     '    float P = 1.0 - (1.0 - dm.r) * (1.0 - site.a * mix(0.55, 0.95, dryV) * (0.55 + 0.9 * n20.g)); P = 1.0 - pow(max(1.0 - P, 0.0), uGDead.x * uGDead.y);', // (F7: amount, and size, which spreads each from its middle)
     // (a car's two tyres, 1.6 m apart and a hand and a half wide, their line wavering a little; the car's floor brushes what is between)
     '    if (dm.b > 0.01) { float rs = (dm.g - 0.502) * 10.04 + (n1.g - 0.5) * 0.22, rd = abs(abs(rs) - 0.80), rk = min(dm.b * (1.15 + 0.6 * n2.b) * min(uGDead.x, 1.5), 1.0);',
+    // (the low presets skip the finest noise, and a rut came out as a ruled stripe: here, and only here, they read one of it)
+    '#ifdef R3_LAWNLITE\n      n03 = textureLod(uTfTex, rB * (w + (n2.rg - 0.5) * 1.3) / (1.1 * uGAlgC.x * 256.0), 0.0); n01 = n03.agrb; rk *= 0.35 + 0.65 * smoothstep(0.35, 0.65, n03.b * 0.45 + n1.a * 0.55);\n#endif',
     '      lawnRut = rk * (1.0 - smoothstep(0.04, 0.20 + 0.16 * n1.r, rd + (n03.r - 0.5) * 0.20 + (n01.r - 0.5) * 0.16)); P = max(P, max(lawnRut * 1.25, 0.42 * rk * (1.0 - smoothstep(0.7, 1.5, abs(rs))))); }',
     '    if (P > 0.02) { float br = (n7.r - 0.5) * 0.9 + (n2.g - 0.5) * 1.0 + (n1.a - 0.5) * 0.8 + (n03.g - 0.5) * 0.55 + (n01.g - 0.5) * 0.35, dv = P + br * 0.75 * smoothstep(0.0, 0.35, P) * (1.0 - 0.6 * lawnRut);',
     '      float sh = smoothstep(0.24, 0.95, dv); lawnSoil = max(smoothstep(0.85, 1.45, dv) * max(dm.r, 0.3), smoothstep(0.42, 1.0, lawnRut + (n1.b - 0.5) * 0.5 + (n03.a - 0.5) * 0.7));',
