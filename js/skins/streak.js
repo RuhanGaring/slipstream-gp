@@ -645,7 +645,7 @@
   }
 
   // the same for a table, under its heading
-  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) t.style.setProperty('--n', qa(t, 'tr').length - 1); if (t) ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb'); }
+  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) t.style.setProperty('--n', qa(t, 'tr').length - 1); if (t) raf(() => ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb')); }
 
   Object.assign(screens, {
     setup(scr) {
@@ -741,7 +741,8 @@
       low(); new MutationObserver(low).observe(q(el, '.stats'), { childList: true });
       for (const x of qa(el, '.li > .sub:last-child')) if (x.textContent) x.className = 'key';
       // (RACE THIS CIRCUIT stays in its place under the choices, however many there are)
-      const rail = q(el, '.gx-rail'), race = q(rail, '.gx-go'); if (race) ends(scr, rail, [...rail.children].filter(x => x !== race), 0, Math.round(race.getBoundingClientRect().height * 1.6), 'gn');
+      const rail = q(el, '.gx-rail'), race = q(rail, '.gx-go'); for (const o of qa(rail, '.opt')) if (o.children[2]) { o.classList.add('haslk'); o.children[2].classList.add('lk'); }
+      if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race), 0, Math.round(race.getBoundingClientRect().height * 1.52), 'gn'));
     },
     genSaved(scr) {
       const el = scr.el; el.classList.add('sgen');
@@ -953,14 +954,19 @@
   function viewerOn() { viewerKeys(); if (!vwEye) { vwBody = new MutationObserver(() => { viewerKeys(); if (vwEye) { vwBody.disconnect(); vwBody = null; } }); vwBody.observe(doc.body, { childList: true }); } }
   function viewerOff() { for (const e of [vwEye, vwBody]) if (e) e.disconnect(); if (vwLine) vwLine.remove(); vwEye = vwBody = vwLine = null; }
 
+  // The size of a rem on small screens hangs on the root. (A class, set when the layout changes: a :has() here made the
+  // browser look at the whole page again on every figure the HUD writes, 0.4 ms a frame.)
+  let small = null;
+  const rootSize = () => doc.documentElement.classList.toggle('sk-small', doc.body.classList.contains('compact'));
+
   // ================= the skin =================
   const def = {
     id: 'streak', name: 'Streak', screens, parts,
     mount() {
       U = F1.U; D = F1.Data;
-      whip = h('div'); whip.id = 'sk-whip'; const s = doc.getElementById('screens'); s.parentNode.insertBefore(whip, s); viewerOn();
+      whip = h('div'); whip.id = 'sk-whip'; const s = doc.getElementById('screens'); s.parentNode.insertBefore(whip, s); viewerOn(); rootSize(); small = new MutationObserver(rootSize); small.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
     },
-    unmount() { viewerOff(); doc.body.classList.remove('sk-pits'); if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
+    unmount() { viewerOff(); if (small) small.disconnect(); small = null; doc.body.classList.remove('sk-pits'); doc.documentElement.classList.remove('sk-small'); if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
     bg: {
       mount(host) { room = h('div', 'sb-room'); hot = h('div', 'sb-hot'); host.appendChild(room); host.appendChild(hot); host.appendChild(h('div', 'sb-load')); },
       unmount() { room = hot = null; },
