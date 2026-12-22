@@ -4371,6 +4371,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const [asset, i0, i1, df, o] of kitJobs) {
         const pts = F1.Kit.trackPts(tr, i0, i1, df);
         if (o.lift) for (const p of pts) p.y += o.lift;
+        // (a big city's lap is walled and fenced on both sides all the way: at the kit's 150 m a piece the fences alone were
+        // 110 to 160 draws of one view)
+        if (tr.def && tr.def.big && !o.chunk) { o.chunk = GFX.lite ? 450 : 260; if (/^debris_fence/.test(asset)) o.farLite = 450; }
         yield* F1.Kit.runG(root, asset, pts, o);
       }
       add((yield* geoOf(conc)), M.concrete, { cast: true }); add((yield* geoOf(ad)), M.adwall, { cast: true }); add((yield* geoOf(hoard)), M.adwall, { cast: true });
@@ -10339,14 +10342,26 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const M = materials();
     const post = new THREE.BoxGeometry(0.1, 1.2, 0.1); post.translate(0, 0.6, 0);
     const plane = new THREE.PlaneGeometry(0.9, 1.3); plane.rotateY(-Math.PI / 2);
-    const mats = {};
+    // (one mesh for all posts and one per number: a post and a board a draw each were 66 draws down one straight)
+    const at = new Map(), O = new THREE.Object3D();
     for (const b of W2.boards || []) {
-      const m = mats[b.n] || (mats[b.n] = std({ map: T.board(b.n), roughness: 0.6, side: THREE.DoubleSide }));
-      const g = new THREE.Group();
-      g.position.set(b.x, Tracks.groundAt(tr, b.x, b.y), b.y); g.rotation.y = -b.h;
-      const p = new THREE.Mesh(post, M.steel); g.add(p);
-      const bd = new THREE.Mesh(plane, m); bd.position.set(0, 1.8, 0); bd.castShadow = true; g.add(bd);
-      root.add(g);
+      O.position.set(b.x, Tracks.groundAt(tr, b.x, b.y), b.y); O.rotation.set(0, -b.h, 0); O.updateMatrix();
+      for (const k of ['post', b.n]) (at.get(k) || at.set(k, []).get(k)).push(O.matrix.clone());
+    }
+    plane.translate(0, 1.8, 0);
+    for (const [k, ms] of at) {
+      const src = k === 'post' ? post : plane, nv = src.attributes.position.count, out = { position: [], normal: [], uv: [] }, idx = [];
+      ms.forEach((mx, j) => {
+        const q = src.clone().applyMatrix4(mx);
+        for (const n in out) out[n].push(...q.attributes[n].array);
+        for (const i of src.index.array) idx.push(i + j * nv);
+        q.dispose();
+      });
+      const g = new THREE.BufferGeometry();
+      for (const n in out) g.setAttribute(n, new THREE.Float32BufferAttribute(out[n], n === 'uv' ? 2 : 3));
+      g.setIndex(idx); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, k === 'post' ? M.steel : std({ map: T.board(k), roughness: 0.6, side: THREE.DoubleSide }));
+      m.castShadow = k !== 'post'; root.add(m);
     }
   }
 

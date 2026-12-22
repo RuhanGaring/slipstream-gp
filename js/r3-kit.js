@@ -297,9 +297,9 @@
 
   // ---- chunks and LOD ----
   // A chunk: its centre and radius in the ground plane and its meshes by LOD. o.lod: [LOD0 to, LOD1 to]
-  // metres from the chunk's edge; o.far: drawn to (as the circuit's other far-culled meshes)
+  // metres from the chunk's edge; o.far: drawn to (as the circuit's other far-culled meshes), o.farLite: the same on the low presets
   function chunkOf(root, x, z, r, meshes, o) {
-    const ch = { x, z, r, lods: meshes, d0: (o.lod || [70, 220])[0], d1: (o.lod || [70, 220])[1], far: o.far || 900, cur: -2, near: meshes.length < 2 && (o.far || 900) < 200 };
+    const ch = { x, z, r, lods: meshes, d0: (o.lod || [70, 220])[0], d1: (o.lod || [70, 220])[1], far: o.far || 900, farL: o.farLite || o.far || 900, cur: -2, near: meshes.length < 2 && (o.far || 900) < 200 };
     for (const l of meshes) for (const m of l) { m.visible = false; m.userData.noSplit = true; m.userData.noProxy = true; m.userData.kit = 1; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); K.stats.meshes++; }
     (root.userData.kitChunks || (root.userData.kitChunks = [])).push(ch);
     K.stats.chunks++;
@@ -344,7 +344,7 @@
       if (lite && ch.near) { if (ch.cur !== -1) { for (const m of ch.lods[0]) m.visible = false; ch.cur = -1; } continue; } // (a stand's modelled seats: its rows painted on the lighter level do)
       const dx = ch.x - cam.x, dz = ch.z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - ch.r);
       const hy = ch.cur >= 0 ? 4 : 0; // (a few metres' hysteresis so a chunk on a boundary does not flicker)
-      let l = !lite && d < ch.d0 + (ch.cur === 0 ? hy : -hy) ? 0 : d < ch.d1 * K.lodK + (ch.cur === 1 ? hy : -hy) ? 1 : d < ch.far * lift ? 2 : -1;
+      let l = !lite && d < ch.d0 + (ch.cur === 0 ? hy : -hy) ? 0 : d < ch.d1 * K.lodK + (ch.cur === 1 ? hy : -hy) ? 1 : d < (lite ? ch.farL : ch.far) * lift ? 2 : -1;
       if (l >= ch.lods.length) l = ch.lods.length - 1;
       if (lite && l >= 0 && ch.lods.length > 1 && l < 1) l = 1;
       if (l === ch.cur) continue;
