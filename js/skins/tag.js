@@ -347,7 +347,6 @@
   // the same sheet as the wall behind the live car: the paper and the land are kept, only the ribbon is new with a team
   const room = { cv: null, key: '' };
   function roomPaint(g, w, hh, team) {
-    room.at = 1;
     const u = Math.min(w / 1920, hh / 1080), tr = peek(current()), key = [current(), w, hh].join(), a = w * 0.35 + hh * SLANT, b = w * 0.35;
     if (key !== room.key) {
       room.key = key; const c = room.cv = room.cv || h('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d');
@@ -358,21 +357,22 @@
     g.drawImage(room.cv, 0, 0); if (!tr) return;
     g.fillStyle = paint(team); ribbon(g, across(fill(tr, TEAMBOX(w, hh, u)), b, hh, u, 190));
   }
-  const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.222, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: roomPaint, mirror: 0.1, shade: 0.9 };
+  const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.222, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: (...a) => { room.at = 1; roomPaint(...a); }, mirror: 0.1, shade: 0.9 };
   const lumOf = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   function wall(scr, ctx, teamOf) {
     let t = teamOf();
     const pic = picture({ cls: 'solo', cut: 0.35, over: 190, color: () => paint(F1.Data.TEAMS[t]), box: TEAMBOX });
-    // (with the live car: the wall is asked for anew, and when it is not painted at once, as just after a race whose last
-    // picture still stands there, the photograph stands in until it is)
+    // (with the live car: the photograph stands on a print of the same wall whenever the showroom does not draw or its car is
+    // not ready, as just after a race)
     if (ctx.live3d && !ctx.compact) {
+      const back = board('gr', (g, w, hh) => roomPaint(g, w, hh, F1.Data.TEAMS[t])); pic.prepend(back); let off = 0;
       room.at = 0; F1.R3Show.repaint();
       const T = setInterval(() => {
         if (!scr.el.isConnected) return clearInterval(T);
-        if (!room.at) { if (!pic.isConnected) { scr.el.prepend(pic); pic.show(current(), t); } return; }
-        clearInterval(T); setTimeout(() => pic.remove(), 250);
+        const live = room.at && F1.R3Show.shown !== false; off = live ? off + 1 : 0;
+        if (!live && !pic.isConnected) { scr.el.prepend(pic); back.paint(true); pic.show(current(), t); } else if (off > 1 && pic.isConnected) pic.remove();
       }, 150);
-      return k => { t = k; if (pic.isConnected) { pic.band.paint(true); pic.show(null, k); } };
+      return k => { t = k; if (pic.isConnected) { back.paint(true); pic.band.paint(true); pic.show(null, k); } };
     }
     scr.el.prepend(pic); pic.show(current(), t);
     return k => { if (k !== t) { t = k; pic.band.paint(true); pic.show(null, k); } };
