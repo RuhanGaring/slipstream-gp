@@ -416,7 +416,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const flat = (a, b, c, d, y, lay = L.roof, col = WHITE) => { if (b - a > 0.2 && d - c > 0.2) quad([Wd(a, y, d), Wd(b, y, d), Wd(b, y, c), Wd(a, y, c)], [0, 1, 0], a / 6, c / 6, b / 6, d / 6, col, ao(y), ao(y), [lay, 1, seed, 2], FL, NOLIGHT, NOLIGHT); };
     const rectP = (a, b, c, d) => [[a, d], [b, d], [b, c], [a, c]]; // (front, right, back, left)
     const box = (a, b, c, d, y0, y1, lay, col, top = lay) => { const p = rectP(a, b, c, d); for (let i = 0; i < 4; i++) { const e = edge(p[i], p[(i + 1) % 4]); plain(e, 0, e.len, y0, y1, 0, lay, 3, col); } flat(a, b, c, d, y1, top, col); };
-    const hull = (p, y0, y1) => { const S = lite ? 400 : 240, k = Math.floor(it.x / S) + ',' + Math.floor(it.z / S); let h = hulls.get(k); if (!h) hulls.set(k, h = { p: [], i: [] }); const n = p.length, b = h.p.length / 3; let mx = 0, mz = 0; for (const q of p) { mx += q[0] / n; mz += q[1] / n; } for (const y of [y0, y1]) for (const q of p) { const d = Math.hypot(q[0] - mx, q[1] - mz) || 1, s = Math.max(0, 1 - 0.35 / d); h.p.push(...Wd(mx + (q[0] - mx) * s, y, mz + (q[1] - mz) * s)); } for (let i = 0; i < n; i++) { const j = (i + 1) % n; h.i.push(b + i, b + j, b + n + j, b + i, b + n + j, b + n + i); } return [h, b, n]; };
+    const hull = (p, y0, y1) => { const S = lite ? 800 : 400, k = Math.floor(it.x / S) + ',' + Math.floor(it.z / S); let h = hulls.get(k); if (!h) hulls.set(k, h = { p: [], i: [] }); const n = p.length, b = h.p.length / 3; let mx = 0, mz = 0; for (const q of p) { mx += q[0] / n; mz += q[1] / n; } for (const y of [y0, y1]) for (const q of p) { const d = Math.hypot(q[0] - mx, q[1] - mz) || 1, s = Math.max(0, 1 - 0.35 / d); h.p.push(...Wd(mx + (q[0] - mx) * s, y, mz + (q[1] - mz) * s)); } for (let i = 0; i < n; i++) { const j = (i + 1) % n; h.i.push(b + i, b + j, b + n + j, b + i, b + n + j, b + n + i); } return [h, b, n]; };
     // ---- signs ----
     const sign = (p, n, rc, dull = 0) => { let s = sg; const k = s.p.length / 3; for (let i = 0; i < 4; i++) { s.p.push(p[i][0], p[i][1], p[i][2]); s.n.push(n[0], n[1], n[2]); s.s.push(dull); } s.u.push(rc[0], rc[1], rc[2], rc[1], rc[2], rc[3], rc[0], rc[3]); s.i.push(k, k + 1, k + 2, k, k + 2, k + 3); stats.s++; };
     const board = (e, u, y, w, h, out, rc, dull = 0) => sign([at(e, u - w / 2, y, out), at(e, u + w / 2, y, out), at(e, u + w / 2, y + h, out), at(e, u - w / 2, y + h, out)], e.nw, rc, dull);
@@ -603,8 +603,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       if ((++nb & 3) === 0) yield 'big city buildings';
       const w = it.w, d = it.d, h = it.h, use = it.use, era = it.era | 0, road = it.road || [1, 1, 1, 1]; if (w < 5 || d < 5) continue;
       r = U.rng((it.seed | 0) * 13 + 7); ca = Math.cos(it.a || 0); sa = Math.sin(it.a || 0); seed = Math.floor(r() * 250); lod = it.near < NEAR ? 0 : it.near < MID ? 1 : 2; H0 = h; wash = null; stats.b++; rr = U.rng((it.seed | 0) * 31 + 5); roofC = ROOF[city][Math.floor(rr() * ROOF[city].length)]; { const k = 0.85 + rr() * 0.25; roofC = roofC.map(v => v * k); }
-      const CS = (lod < 2 ? 200 : 450) * (lite ? 1.6 : 1), key = (lod < 2 ? 'n' : 'f') + Math.floor(it.x / CS) + ',' + Math.floor(it.z / CS); cur = chunks.get(key); if (!cur) chunks.set(key, cur = new Buf());
-      const sk = Math.floor(it.x / 420) + ',' + Math.floor(it.z / 420); sg = signs.get(sk); if (!sg) signs.set(sk, sg = { p: [], n: [], u: [], s: [], i: [] });
+      const CS = (lod < 2 ? 280 : 700) * (lite ? 1.7 : 1), key = (lod < 2 ? 'n' : 'f') + Math.floor(it.x / CS) + ',' + Math.floor(it.z / CS); cur = chunks.get(key); if (!cur) chunks.set(key, cur = new Buf());
+      const SC = lite ? 1000 : 600, sk = Math.floor(it.x / SC) + ',' + Math.floor(it.z / SC); sg = signs.get(sk); if (!sg) signs.set(sk, sg = { p: [], n: [], u: [], s: [], i: [] });
       let bd = 1e12; face2 = null; for (let i = 0; i < LP.length; i += 2) { const q = (LP[i] - it.x) ** 2 + (LP[i + 1] - it.z) ** 2; if (q < bd) { bd = q; face2 = [LP[i], LP[i + 1]]; } }
       { let s = 0; const R = Math.max(w, d) / 2; for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, c = Math.cos(g), q = Math.sin(g); let m = 0; for (const t of [14, 26, 42]) { const hh = roofAt(it.x + c * (R + t), it.z + q * (R + t)); m = Math.max(m, hh / Math.hypot(hh, t)); } s += m / 8; } sky = { a: clamp(1 - 0.6 * s, 0.5, 1), h: Math.min(60, 14 + 60 * s) }; }
       // colour, glass and front unlike every neighbour's
@@ -688,7 +688,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const m = new THREE.Mesh(g, C.hullMat || (C.hullMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false })));
       m.castShadow = true; m.receiveShadow = false; m.layers.set(SH.SHADOW_ONLY); m.userData.noSplit = true; m.userData.noProxy = true; m.userData.shadowProxy = true; out.push(m);
     }
-    for (const m of out) { if (lite && m.userData.city) m.onBeforeRender = C.envHook; o.root.add(m); }
+    for (const m of out) { m.name = m.userData.city ? 'bigHouses' : m.userData.shadowProxy ? 'bigHulls' : 'bigSigns'; if (lite && m.userData.city) m.onBeforeRender = C.envHook; o.root.add(m); }
     C.stats = Object.assign(stats, { chunks: chunks.size, signs: signs.size, hulls: hulls.size, ms: Math.round(performance.now() - t0), MB: +(stats.q * 4 * 40 / 1048576).toFixed(1) });
     return out;
   };

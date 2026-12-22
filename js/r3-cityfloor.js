@@ -250,7 +250,10 @@
   function* pieces(o, q) {
     const { tr, root, GFX } = o, { Y, wall, dist, F, RANK, dry, big, nu, nv } = q, K = F1.Kit, N = tr.N, ds = tr.ds, r = U.rng(9311 + (tr.def.seed || 1));
     if (!K || !K.ok || !F1.BigCity || !F1.BigCity.signMat) return;
-    const opt = { adMat: F1.BigCity.signMat(GFX), adCast: false }, wide = Object.assign({ lod: [110, 300], far: 1400 }, opt);
+    const opt = { adMat: F1.BigCity.signMat(GFX), adCast: false }, wide = Object.assign({ lod: [110, 300], far: 1400, farLite: 900, cell: GFX.lite ? 420 : 260 }, opt),
+      // (a draw is a kind in a cell: at the kit's 80 m a thousand lamps were 130 to 170 draws in one view. Large cells for
+      // what is slim, and what stands on the pavement is let go where it is a few pixels high)
+      lite = !!GFX.lite, posts = Object.assign({ lod: [30, 130], cell: lite ? 340 : 260, far: 900, farLite: 560 }, opt), low = Object.assign({ lod: [30, 110], cell: lite ? 260 : 220, far: 340, farLite: 170 }, opt);
     const L = { bc_lamp_double: [], bc_lamp_single: [], bc_signal: [], bc_gantry: [], bc_footbridge: [], bc_pylon: [], bc_planter: [], bc_busstop: [] };
     const dirOf = (u, v, du, dv) => { const a = F.to(u, v), b = F.to(u + du, v + dv), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
     const headZ = (x, z) => K.heading(z, -x);   // (the piece's +Z to a direction)
@@ -289,7 +292,7 @@
         const u = F.us[i] + sd * (kk.hw + 5.4), [x, z] = F.to(u, v); if (dist(x, z) > 130 || !free(x, z, 3.4) || big.built(x, z, 3)) continue; const al = dirOf(u, v, 0, 4), t = r();
         if (dry && kk.med && t < 0.22) put('bc_pylon', x, z, K.heading(al[0], al[1]), Math.floor(r() * 3)); else if (t < 0.34) { const to = dirOf(u, v, -sd, 0); put('bc_busstop', x - to[0] * -2.6, z - to[1] * -2.6, headZ(to[0], to[1])); } else if (t < 0.8) put('bc_planter', x, z, K.heading(al[0], al[1]), dry ? 1 : Math.floor(r() * 3));
       } }
-    for (const n of Object.keys(L)) { yield 'big city pieces'; if (L[n].length) K.instances(root, n, L[n], /gantry|footbridge|pylon/.test(n) ? wide : opt); }
+    for (const n of Object.keys(L)) { yield 'big city pieces'; if (L[n].length) K.instances(root, n, L[n], /gantry|footbridge|pylon/.test(n) ? wide : /lamp|signal/.test(n) ? posts : low); }
     C.pieces = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]));
   }
 
@@ -330,9 +333,9 @@
     }
     C.cars = L.length; C.carList = L; if (!L.length || !root.add) return;
     if (!carM) carM = std({ vertexColors: true, roughness: 0.38, metalness: 0.25, side: THREE.DoubleSide });
-    const g = carGeo(), cells = new Map(); for (const c of L) { const k = Math.floor(c[0] / 260) + ',' + Math.floor(c[2] / 260); (cells.get(k) || cells.set(k, []).get(k)).push(c); }
+    const g = carGeo(), cells = new Map(); for (const c of L) { const k = Math.floor(c[0] / 420) + ',' + Math.floor(c[2] / 420); (cells.get(k) || cells.set(k, []).get(k)).push(c); }
     const m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    for (const l of cells.values()) { const im = new THREE.InstancedMesh(g, carM, l.length); l.forEach((c, i) => { im.setMatrixAt(i, m4.compose(P.set(c[0], c[1], c[2]), Q.setFromAxisAngle(up, c[3]), S.set(c[4], c[4], c[4]))); im.setColorAt(i, c[5]); }); im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = true; im.matrixAutoUpdate = false; root.add(im); }
+    for (const l of cells.values()) { const im = new THREE.InstancedMesh(g, carM, l.length); l.forEach((c, i) => { im.setMatrixAt(i, m4.compose(P.set(c[0], c[1], c[2]), Q.setFromAxisAngle(up, c[3]), S.set(c[4], c[4], c[4]))); im.setColorAt(i, c[5]); }); im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = true; im.matrixAutoUpdate = false; im.name = 'bigCars'; root.add(im); }
   }
 
   // ---------- the side streets by night: pools of lamp light on the ground, and the traffic as points of light ----------
@@ -359,12 +362,12 @@
     const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uC: { value: new THREE.Vector3(...tint) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: LOGV + 'attribute vec4 aT; varying vec4 vT; varying float vD; uniform float uSelfK;\nvoid main(){ vT = aT; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n}',
       fragmentShader: LOGF + 'uniform float uSelfK; uniform vec3 uC; varying vec4 vT; varying float vD;\nfloat pool(vec2 p){ float d = dot(p, p); return 1.0 / ((1.0 + d) * sqrt(1.0 + d)); }\nvoid main(){\n#include <logdepthbuf_fragment>\n  float y = vT.y / 9.5, k = pool(vec2((vT.x - vT.z + 1.5) / 6.5, y)) + pool(vec2((vT.x + vT.z - 1.5) / 6.5, y)) + vT.w * pool(vec2(vT.x / 9.0, y));\n  float edge = 1.0 - smoothstep(0.86, 1.0, abs(vT.x) / (vT.z * 1.0 + 6.0));\n  float pave = mix(1.0, 1.9, step(vT.z, abs(vT.x)));\n  gl_FragColor = vec4(uC * (0.10 * k + 0.008) * pave * edge * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const pm = new THREE.Mesh(g, m); pm.renderOrder = 3; pm.matrixAutoUpdate = false; pm.frustumCulled = false; root.add(pm);
+    const pm = new THREE.Mesh(g, m); pm.name = 'bigPools'; pm.renderOrder = 3; pm.matrixAutoUpdate = false; pm.frustumCulled = false; root.add(pm);
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); h.setAttribute('aD', new THREE.Float32BufferAttribute(cd, 3)); h.setAttribute('aK', new THREE.Float32BufferAttribute(ck, 3));
     const tm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uT: S3.uWindT }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: LOGV + 'attribute vec3 aD; attribute vec3 aK; varying vec3 vC; uniform float uT; uniform float uSelfK;\nvoid main(){ float s = mod(aK.x + aK.y * uT, aK.z); vec3 p = position + aD * s; vec4 mv = viewMatrix * vec4(p, 1.0); float d = max(1.0, -mv.z), to = dot(aD, normalize(cameraPosition - p)); vC = to > 0.0 ? vec3(1.0, 0.93, 0.8) * (0.35 + 1.5 * to * to) : vec3(0.9, 0.05, 0.03) * 0.75; float px = 420.0 / d; vC *= min(1.0, px / 1.6) * (1.0 - smoothstep(1500.0, 3200.0, d)) * smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aK.z - s); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(px, 1.6, 7.0); }',
       fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 1.4 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const tp = new THREE.Points(h, tm); tp.frustumCulled = false; tp.matrixAutoUpdate = false; tp.renderOrder = 4; root.add(tp);
+    const tp = new THREE.Points(h, tm); tp.name = 'bigTraffic'; tp.frustumCulled = false; tp.matrixAutoUpdate = false; tp.renderOrder = 4; root.add(tp);
   }
 
   // ---------- the city's light in the air low over the horizon, by night ----------
@@ -377,7 +380,7 @@
     const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uC: { value: new THREE.Vector3(...(dry ? [1, 0.8, 0.6] : [1, 0.9, 0.78])) }, uM: { value: new THREE.Vector2(cx, cz) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: LOGV + 'varying vec3 vP; uniform float uSelfK;\nvoid main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n}',
       fragmentShader: LOGF + 'uniform float uSelfK; uniform vec3 uC; uniform vec2 uM; varying vec3 vP;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec3 d = vP - cameraPosition; float e = atan(d.y, length(d.xz)) * 57.2958, k = exp(-max(e, 0.0) / 4.5) * (1.0 - smoothstep(8.0, 15.0, e)) * smoothstep(-1.0, 0.5, e); vec2 c = uM - cameraPosition.xz; k *= 0.6 + 0.4 * dot(normalize(d.xz), c / max(1.0, length(c))) * smoothstep(100.0, 700.0, length(c));\n  gl_FragColor = vec4(uC * 0.011 * k * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const q = new THREE.Mesh(g, m); q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; root.add(q);
+    const q = new THREE.Mesh(g, m); q.name = 'bigGlow'; q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; root.add(q);
   }
 
   // ---------- the bay by night: the lit towers of both shores mirrored in the water ----------
@@ -419,7 +422,7 @@
         totalEmissiveRadiance += mix(vec3(0.62, 0.8, 1.0), vec3(1.0, 0.66, 0.34), warmK) * lit * F0 * nk * 0.34; }
     } }`);
     };
-    water.material = m; F1.R3S.patch && F1.R3S.patch(m);
+    water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m);
   }
 
   // ---------- boats on the bay ----------
@@ -438,12 +441,12 @@
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); g.computeBoundingSphere();
     const im = new THREE.InstancedMesh(g, std({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide, emissive: '#aab4c0', emissiveIntensity: 0.045 }), L.length), m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pt = [], pc = [];
     L.forEach((b, i) => { im.setMatrixAt(i, m4.compose(new THREE.Vector3(b[0], 0.2, b[1]), Q.setFromAxisAngle(up, b[2]), new THREE.Vector3(b[3], b[3], b[3]))); for (const [a, y, c] of [[-1.5, 4.9, [1, 0.95, 0.85]], [-5, 2.3, [1, 0.7, 0.36]], [1.5, 2.3, [1, 0.7, 0.36]], [-8.6, 2.2, [0.5, 0.75, 1]], [-3.2, 2.4, [1, 0.78, 0.46]], [0, 2.4, [1, 0.78, 0.46]], [3.2, 2.4, [1, 0.7, 0.36]], [-3, 3.4, [1, 0.86, 0.64]], [-0.6, 3.4, [1, 0.86, 0.64]], [8.8, 2.2, [1, 0.95, 0.85]]]) { pt.push(b[0] + Math.cos(b[2]) * a * b[3], 0.2 + y * b[3], b[1] - Math.sin(b[2]) * a * b[3]); pc.push(...c); } });
-    im.computeBoundingSphere(); im.matrixAutoUpdate = false; root.add(im);
+    im.name = 'bigBoats'; im.computeBoundingSphere(); im.matrixAutoUpdate = false; root.add(im);
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(pt, 3)); h.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
     const lm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: LOGV + 'attribute vec3 color; varying vec3 vC; uniform float uSelfK;\nvoid main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(620.0 / max(1.0, -mv.z), 2.0, 9.0); }',
       fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 2.1 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const lp = new THREE.Points(h, lm); lp.frustumCulled = false; lp.matrixAutoUpdate = false; lp.renderOrder = 4; root.add(lp);
+    const lp = new THREE.Points(h, lm); lp.name = 'bigBoatLights'; lp.frustumCulled = false; lp.matrixAutoUpdate = false; lp.renderOrder = 4; root.add(lp);
   }
   F1.CityFloor = C;
 })(typeof window !== 'undefined' ? window : globalThis);
