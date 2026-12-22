@@ -4,7 +4,7 @@
 // is grey print, the chosen one is in colour. Type: Archivo, wide and heavy for names. (css/skins/tag.css)
 (function (G) {
   'use strict';
-  const F1 = G.F1, Skin = F1.Skin, U = F1.U, h = Skin.h, esc = Skin.esc;
+  const F1 = G.F1, Skin = F1.Skin, h = Skin.h, esc = Skin.esc;
   const RED = '#e2231a', PAPER = '#131314', PANEL = '#1d1d1f', SLANT = Math.tan(16 * Math.PI / 180);
   const $ = (e, s) => e.querySelector(s), $$ = (e, s) => [...e.querySelectorAll(s)];
   const small = () => document.body.classList.contains('compact') && innerHeight > innerWidth;
@@ -839,7 +839,7 @@
     update(m) {
       const { text, on, style, cls } = F1.HUD.set, t = e.t;
       text(t.speed, m.speed); text(t.gear, m.gear); on(e.gear, 'hot', m.blink);
-      text(t.lap, m.lap); text(t.pos, m.pos); text(t.cur, U.fmtTime(m.time.cur));
+      text(t.lap, m.lap); text(t.pos, m.pos); text(t.cur, F1.U.fmtTime(m.time.cur));
       style(e.thr, 'transform', `scaleY(${m.thr.toFixed(2)})`); style(e.brk, 'transform', `scaleY(${m.brk.toFixed(2)})`);
       on(e.lights, 'on', m.lights.show); if (m.lights.show) e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.sl, 'opacity', m.spot.l.toFixed(1)); style(e.sr, 'opacity', m.spot.r.toFixed(1)); on(e.sl, 'near', m.spot.l > 0.75); on(e.sr, 'near', m.spot.r > 0.75);
@@ -850,7 +850,7 @@
       if (m.slow) {
         // (from the seat the wheel's own screen has gear, speed, revs and battery: the strip keeps tyres and fuel, clear of the hands)
         on(e.box, 'seat', !m.touch && (F1.Game.settings.camera === 'cockpit' || F1.Game.settings.camera === 'helmet'));
-        text(t.last, m.time.last ? U.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? U.fmtTime(m.time.best) : '-');
+        text(t.last, m.time.last ? F1.U.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? F1.U.fmtTime(m.time.best) : '-');
         text(t.rpm, Math.round(m.rpm / 50) * 50);
         text(t.batl, m.harvLimit ? 'Harvest limit' : ['Battery', 'Hotlap', 'Charge'][m.ersMode] || 'Battery'); on(e.bat, 'cap', m.harvLimit);
         const f = m.flag.text.split('  '); cls(e.flag, 'h-flag ' + m.flag.kind); text(t.flag, f[0] || ''); text(t.flag2, lower(f.slice(1).join(' ').trim() || ' '));
@@ -864,7 +864,7 @@
         }
       }
       if (m.fast) {
-        const d = m.time.delta; on(e.dl, 'on', d != null); if (d != null) { text(t.delta, U.fmtGap(d)); on(e.dl, 'up', d > 0); text(t.dlt, d > 0 ? 'slower' : 'faster'); }
+        const d = m.time.delta; on(e.dl, 'on', d != null); if (d != null) { text(t.delta, F1.U.fmtGap(d)); on(e.dl, 'up', d > 0); text(t.dlt, d > 0 ? 'slower' : 'faster'); }
         m.sectors.forEach((s, k) => cls(e.sec[k], s));
       }
       if (m.tower.fresh) { let seen = true, n = 0; for (let k = 0; k < m.tower.n; k++) {
