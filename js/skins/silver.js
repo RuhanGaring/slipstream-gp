@@ -210,6 +210,7 @@
     const H = $(n, 'h2'), P = $(n, 'p');
     every(scr, it => {
       const d = NOTES.get(it.el), t = d ? d.label : it.el.classList.contains('btn') ? $(it.el, 'span').textContent : (($(it.el, '.on') || it.el).firstChild || {}).textContent || '';
+      const b = it.el.classList.contains('btn'); n.classList.toggle('mute', b && !first);
       H.textContent = t; P.innerHTML = d ? d.sub || '' : ($(it.el, '.on small') || {}).textContent || (first && it.el.classList.contains('btn') ? first[t.trim().toUpperCase()] || '' : '');
     });
     return n;
@@ -254,6 +255,13 @@
         <div class="tm-m">${$(el, '.tc-mtr').innerHTML}</div>
         <div class="tm-d">${t.drivers.map(q => `<div><b>${q[3]}</b><span>${q[0]} <strong>${q[1]}</strong></span></div>`).join('')}</div>`;
       el.className = 'tm-card';
+    },
+    // the race about to start: the circuit drawn on the wall, who drives, and the facts as a ruled list
+    raceinfo(info, d) {
+      const m = $(info, 'canvas');
+      if (m && d.track) { const cv = h('canvas', 'plan'); m.after(cv); m.className = 'gone'; requestAnimationFrame(() => { try { plan(cv, peek(d.track.id), { pad: 46 }); } catch (e) { /* no map for this one */ } }); }
+      if (!d.track) info.classList.add('season'); else info.classList.remove('season');
+      const dn = $(info, '.wk-drv .dn'); if (dn) dn.innerHTML = d.kind === 'spectate' ? 'Spectating<em>Every car, every camera</em>' : `<small>${d.team.drivers[d.driver][0]}</small> ${d.team.drivers[d.driver][1]}<em>${d.team.name}</em>`;
     },
   };
 
@@ -331,6 +339,8 @@
   const cells = e => (e ? $$(e, ':scope > div').map(d => [$(d, 'b').innerHTML, $(d, 'span').textContent]) : []);
   // a list of buttons as a list of words
   function wordList(els, cls) { const w = h('div', 'words' + (cls ? ' ' + cls : '')); els.forEach(e => { const s = $(e, 'span') || e; e.className = 'word'; e.innerHTML = `<span data-label>${s.innerHTML}</span>`; w.appendChild(e); }); return w; }
+  // (a circuit's name on a small plate: without the word for circuit; the whole name stands large beside it)
+  const short = e => { e.textContent = e.textContent.replace(/^(Autodromo di|Aut\u00f3dromo|Circuit de|Circuit) /, ''); };
   const teamByName = n => F1.Data.TEAMS.findIndex(t => t.name === n);
   // the winner's car before the panel, beside a table
   const winner = (k, name, sub) => h('figure', 'winner', `<img src="${car(k, 'front34')}" alt=""><figcaption><b>${name}</b><span>${sub}</span></figcaption>`);
@@ -365,6 +375,7 @@
         } else if (e.classList.contains('bd-day')) info.set(it, `<p>${q('.bd-text')}</p>` + facts(cells($(e, '.bd-stats'))));
         else if (e.classList.contains('ctile')) info.set(it, `<p><b>${q('.c-nm')}.</b> ${/NO TIME/.test(q('.c-sub')) ? 'No lap time yet.' : /\d:\d/.test(q('.c-sub')) ? 'Your best lap ' + q('.c-sub') + '.' : 'A new layout from any seed.'} Straight to team select.</p>`);
       });
+      $$(el, '.c-nm').forEach(short);
       every(scr, it => { const d = $(T.panes[it.tab], '.desc'); if (d) d.innerHTML = info.get(it) || ''; });
       // left and right: the next tab from the word list, the next plate in a strip
       const old = scr.onKey;
@@ -385,6 +396,7 @@
       const cv = h('canvas', 'plan'); $(map, 'canvas').replaceWith(cv);
       $(map, '.trk-legend').innerHTML = '<span class="k1">Start</span><span class="k2">Overtake zone</span><span class="k3">Sector</span><span>Ticks every 500 m</span>';
       $(el, '.rail').classList.add('strip');
+      $$(el, '.tl-nm').forEach(short);
       const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
       let want = 0;
       every(scr, (it, k) => {
@@ -393,7 +405,7 @@
       });
     },
 
-    gen(scr) { genFrame(scr); },
+    gen(scr) { genFrame(scr); every(scr, () => {}); },
     genSaved(scr) { genFrame(scr); },
 
     team(scr) {
