@@ -279,12 +279,13 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     return (sMats[k] = m);
   };
   const RC = (x, y, w, h) => [(x + 2) / 2048, 1 - (y + h - 2) / 2048, (x + w - 2) / 2048, 1 - (y + 2) / 2048];
-  const SG = { letter: i => RC((i % 4) * 512, Math.floor(i / 4) * 128, 512, 128), screen: i => RC((i % 4) * 512, 640 + Math.floor(i / 4) * 256, 512, 256), blade: i => RC(i * 128, 1152, 128, 512), tall: i => RC(1024 + i * 256, 1152, 256, 512), spons: i => RC((i % 4) * 256, 1664 + Math.floor(i / 4) * 128, 256, 128), leaf: i => RC(1024 + i * 256, 1664, 256, 256), sw: i => RC(1536 + (i % 8) * 64 + 8, 1664 + Math.floor(i / 8) * 64 + 8, 48, 48), strip: i => RC(0, 1920 + i * 32, 2048, 32) };
+  const SG = { letter: i => RC((i % 4) * 512, Math.floor(i / 4) * 128, 512, 128), screen: i => RC((i % 4) * 512, 640 + Math.floor(i / 4) * 256, 512, 256), blade: i => RC(i * 128, 1152, 128, 512), tall: i => i < 4 ? RC(1024 + i * 256, 1152, 256, 512) : i === 4 ? RC(1360, 640, 148, 256) : i === 5 ? RC(304, 896, 142, 256) : RC(572, 896, 128, 256), spons: i => RC((i % 4) * 256, 1664 + Math.floor(i / 4) * 128, 256, 128), leaf: i => RC(1024 + i * 256, 1664, 256, 256), sw: i => RC(1536 + (i % 8) * 64 + 8, 1664 + Math.floor(i / 8) * 64 + 8, 48, 48), strip: i => RC(0, 1920 + i * 32, 2048, 32) };
   C.SG = SG;
   // ---------- quads into chunks ----------
   const MAXQ = 16000;
-  function Buf() { this.q = 0; this.cap = 256; this.f = new Float32Array(this.cap * 20); this.b = new Uint8Array(this.cap * 80); }
-  function grow(b) { if (b.q < b.cap) return; b.cap *= 2; const f = new Float32Array(b.cap * 20), u = new Uint8Array(b.cap * 80); f.set(b.f); u.set(b.b); b.f = f; b.b = u; }
+  // positions, texture places and five words of four bytes a corner, each in an array of its own, as the card wants them
+  function Buf() { this.q = 0; this.cap = 512; this.p = new Float32Array(this.cap * 12); this.t = new Float32Array(this.cap * 8); this.d = [0, 1, 2, 3, 4].map(() => new Uint32Array(this.cap * 4)); }
+  function grow(b) { b.cap *= 2; const m = (a, k) => { const n = new a.constructor(b.cap * k); n.set(a); return n; }; b.p = m(b.p, 12); b.t = m(b.t, 8); b.d = b.d.map(a => m(a, 4)); }
   function sharedIndex() {
     if (C.idx) return C.idx;
     const a = new Uint16Array(MAXQ * 6); for (let q = 0, o = 0; q < MAXQ; q++) { const v = q * 4; a[o++] = v; a[o++] = v + 1; a[o++] = v + 2; a[o++] = v; a[o++] = v + 2; a[o++] = v + 3; }
@@ -293,12 +294,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   const bound = (g, P) => { const bb = new THREE.Box3(); bb.setFromArray(P); g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); };
   function meshesOf(b, mat, out) {
     for (let q0 = 0; q0 < b.q; q0 += MAXQ) {
-      const nq = Math.min(MAXQ, b.q - q0), n = nq * 4, F = b.f, S = b.b, P = new Float32Array(n * 3), UV = new Float32Array(n * 2), D = [0, 1, 2, 3, 4].map(() => new Uint8Array(n * 4));
-      for (let k = 0; k < n; k++) {
-        const o = q0 * 4 + k, f = o * 5, u = o * 20;
-        P[k * 3] = F[f]; P[k * 3 + 1] = F[f + 1]; P[k * 3 + 2] = F[f + 2]; UV[k * 2] = F[f + 3]; UV[k * 2 + 1] = F[f + 4];
-        for (let a = 0; a < 5; a++) for (let c = 0; c < 4; c++) D[a][k * 4 + c] = S[u + a * 4 + c];
-      }
+      const nq = Math.min(MAXQ, b.q - q0), P = b.p.slice(q0 * 12, (q0 + nq) * 12), UV = b.t.slice(q0 * 8, (q0 + nq) * 8), D = b.d.map(a => new Uint8Array(a.slice(q0 * 4, (q0 + nq) * 4).buffer));
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(D[0].buffer), 4, true)); g.setAttribute('cUv', new THREE.BufferAttribute(UV, 2));
       g.setAttribute('cT', new THREE.BufferAttribute(D[1], 4, true)); g.setAttribute('cA', new THREE.BufferAttribute(D[2], 4)); g.setAttribute('cB', new THREE.BufferAttribute(D[3], 4)); g.setAttribute('cC', new THREE.BufferAttribute(D[4], 4, true));
@@ -310,12 +306,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
 
   // ---------- colours: reflectances (linear) ----------
   const PAL = {
-    boulevard: [[0.56, 0.49, 0.38], [0.62, 0.57, 0.48], [0.46, 0.38, 0.29], [0.66, 0.64, 0.59], [0.4, 0.36, 0.31], [0.55, 0.45, 0.35], [0.3, 0.24, 0.19], [0.6, 0.55, 0.5], [0.24, 0.23, 0.23], [0.5, 0.47, 0.43]],
+    boulevard: [[0.6, 0.49, 0.33], [0.66, 0.58, 0.45], [0.5, 0.36, 0.23], [0.7, 0.67, 0.59], [0.43, 0.35, 0.26], [0.6, 0.42, 0.29], [0.33, 0.22, 0.14], [0.64, 0.55, 0.44], [0.28, 0.21, 0.17], [0.56, 0.47, 0.35]],
     bay: [[0.62, 0.62, 0.6], [0.48, 0.49, 0.49], [0.34, 0.36, 0.37], [0.68, 0.67, 0.64], [0.55, 0.52, 0.47], [0.2, 0.215, 0.23], [0.44, 0.42, 0.39], [0.58, 0.6, 0.62]]
   };
   const WASH = { boulevard: [[1, 0.66, 0.28], [1, 0.72, 0.36], [1, 0.6, 0.22], [1, 0.8, 0.5], [1, 0.7, 0.32], [1, 0.86, 0.66], [0.9, 0.28, 0.5], [0.42, 0.3, 1], [0.22, 0.5, 1], [1, 0.42, 0.16]], bay: [[1, 0.9, 0.74], [0.8, 0.92, 1], [1, 0.84, 0.6], [0.4, 0.75, 1], [0.6, 1, 0.85]] };
   const TUBE = [[1, 0.2, 0.12], [1, 0.25, 0.6], [0.2, 0.75, 1], [0.3, 0.4, 1], [1, 0.62, 0.2], [0.65, 0.25, 1], [1, 0.9, 0.75], [0.2, 1, 0.75]];
-  const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], GREEN = [0.5, 0.5, 0.5];
+  const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.5, 0.5, 0.5];
   // a front's build: its layers, one bay's width, a floor's height, the rooms behind it
   const SK = { G0: [L.G0, 3, 3.9, 0], G1: [L.G1, 3, 3.9, 0], G2: [L.G2, 3.6, 3.6, 0], G3: [L.G3, 3, 3.6, 0], P: [L.P, 3.6, 3.3, 4], PO: [L.P, 3.6, 3.5, 0], H: [L.H, 4, 3, 1], HG: [L.G1, 3, 3.1, 1], F: [L.F, 3.4, 3, 4], C: [L.C, 5, 3, 3], site: [L.site, 5, 3.6, 5] };
   const NOLIGHT = [0, 0, 0, 0];
@@ -338,16 +334,16 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     yield 'big city raster';
 
     let cur = null, sg = null, it = null, r = null, ca = 1, sa = 0, seed = 0, lod = 2, wash = null, H0 = 1, sky = null;
-    const nrm = v => Math.round(v * 127) & 255, by = v => Math.max(0, Math.min(255, Math.round(v))), sq = v => by(Math.sqrt(Math.max(0, v)) * 255);
+    const nrm = v => Math.round(v * 127) & 255, by = v => v > 0 ? v < 255 ? v + 0.5 | 0 : 255 : 0, sq = v => v > 0 ? by(Math.sqrt(v) * 255) : 0, w4 = (a, b, c, d) => a | b << 8 | c << 16 | d << 24;
     const Wd = (x, y, z) => [it.x + x * ca - z * sa, (it.base || 0) + y, it.z + x * sa + z * ca], Nw = (a, b, c) => [a * ca - c * sa, b, a * sa + c * ca];
     // corners p from the lower left going round as seen from in front; a0, a1 the sky at foot and head; c0, c1 light thrown on it
     const quad = (p, n, u0, v0, u1, v1, col, a0, a1, A, B, c0, c1) => {
-      const b = cur; grow(b); const f = b.f, u = b.b, q = b.q++; stats.q++;
-      for (let k = 0; k < 4; k++) {
-        const e = (q * 4 + k) * 5, w = (q * 4 + k) * 20, cc = k > 1 ? c1 : c0; f[e] = p[k][0]; f[e + 1] = p[k][1]; f[e + 2] = p[k][2]; f[e + 3] = k === 1 || k === 2 ? u1 : u0; f[e + 4] = k > 1 ? v1 : v0;
-        u[w] = nrm(n[0]); u[w + 1] = nrm(n[1]); u[w + 2] = nrm(n[2]); u[w + 4] = sq(col[0]); u[w + 5] = sq(col[1]); u[w + 6] = sq(col[2]); u[w + 7] = by((k > 1 ? a1 : a0) * 255);
-        for (let c = 0; c < 4; c++) { u[w + 8 + c] = by(A[c]); u[w + 12 + c] = by(B[c]); u[w + 16 + c] = c < 3 ? sq(cc ? cc[c] : 0) : by((cc ? cc[3] : 0) * 255); }
-      }
+      const b = cur; if (b.q >= b.cap) grow(b); const q = b.q++, P = b.p, T = b.t, [d0, d1, d2, d3, d4] = b.d, i = q * 4, f = q * 12, t = q * 8; stats.q++;
+      for (let k = 0; k < 4; k++) { const e = p[k], o = f + k * 3; P[o] = e[0]; P[o + 1] = e[1]; P[o + 2] = e[2]; }
+      T[t] = T[t + 6] = u0; T[t + 2] = T[t + 4] = u1; T[t + 1] = T[t + 3] = v0; T[t + 5] = T[t + 7] = v1;
+      const rgb = w4(sq(col[0]), sq(col[1]), sq(col[2]), 0), x0 = c0 ? w4(sq(c0[0]), sq(c0[1]), sq(c0[2]), by(c0[3] * 255)) : 0, x1 = c1 ? w4(sq(c1[0]), sq(c1[1]), sq(c1[2]), by(c1[3] * 255)) : 0;
+      d0[i] = d0[i + 1] = d0[i + 2] = d0[i + 3] = w4(nrm(n[0]), nrm(n[1]), nrm(n[2]), 0); d1[i] = d1[i + 1] = rgb | by(a0 * 255) << 24; d1[i + 2] = d1[i + 3] = rgb | by(a1 * 255) << 24;
+      d2[i] = d2[i + 1] = d2[i + 2] = d2[i + 3] = w4(by(A[0]), by(A[1]), by(A[2]), by(A[3])); d3[i] = d3[i + 1] = d3[i + 2] = d3[i + 3] = w4(by(B[0]), by(B[1]), by(B[2]), by(B[3])); d4[i] = d4[i + 1] = x0; d4[i + 2] = d4[i + 3] = x1;
     };
     const FL = [60, 120, 0, 0], ao = y => { const t = clamp(y / Math.max(12, sky.h), 0, 1); return sky.a + (1 - sky.a) * t * (2 - t) * 0.95; };
     // light from a wash at height y: strongest at its foot
@@ -393,7 +389,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const h = y1 - y0, end = e.len - RES(e.len, h - 1.1); if (h < 3 || end < 8) return; let u = 1.5 + r() * 4, last = -1;
       while (u < end - 4) {
         let k; do k = Math.floor(r() * 5); while (k === last); last = k; const m = Math.min(end - 1.5 - u, k === 0 ? Math.min(h * 0.42, 5) : k === 4 ? 3 + r() * 3 : 6 + r() * 12); if (m < 2) break;
-        if (k === 0) { const n = 1 + Math.floor(r() * 3), ph = Math.min(h - 1.2, m * 2); for (let i = 0; i < n && u + ph / 2 < end - 1; i++, u += ph / 2 + 1.2) { const t = SG.tall(cnt('T', 4)); board(e, u + ph / 4, y0 + (h - ph) / 2, ph / 2, ph, 0.32, t, dry ? 0 : r() < 0.5 ? 1 : 0); plain(e, u - 0.12, u + ph / 2 + 0.12, y0 + (h - ph) / 2 - 0.12, y0 + (h + ph) / 2 + 0.12, 0.26, L.B1[0], 3, DARK); } }
+        if (k === 0) { const n = 1 + Math.floor(r() * 3), ph = Math.min(h - 1.2, m * 2); for (let i = 0; i < n && u + ph / 2 < end - 1; i++, u += ph / 2 + 1.2) { const t = SG.tall(cnt('T', 7)); board(e, u + ph / 4, y0 + (h - ph) / 2, ph / 2, ph, 0.32, t, dry ? 0 : r() < 0.5 ? 1 : 0); plain(e, u - 0.12, u + ph / 2 + 0.12, y0 + (h - ph) / 2 - 0.12, y0 + (h + ph) / 2 + 0.12, 0.26, L.B1[0], 3, DARK); } }
         else if (k === 1) { cells(e, u, u + m, y0 + h * 0.2, y0 + h * 0.85, 0.08, L.G1, 3, h * 0.65, { nf: 1, col: DARK, tint: 2, room: 2, share: 3, dep: 0.1, wash: null }); u += m; }
         else if (k === 2) { if (dry) { const n = Math.floor(m / 1.6); for (let i = 0; i < n; i++) { const v = u + i * 1.6; plain(e, v, v + 0.3, y0 + 0.3, y1 - 0.3, 0.55, L.T0, 3, WHITE, w); if (lod < 2) { cheek(e, v + 0.3, y0 + 0.3, y1 - 0.3, 0, 0.55, 1, L.T0, 3, WHITE, w); cheek(e, v, y0 + 0.3, y1 - 0.3, 0, 0.55, -1, L.T0, 3, WHITE, w); } } } else plain(e, u, u + m, y0 + 0.4, y1 - 0.4, 0.22, L.leaf, 1.6, GREEN, { c: [1, 0.95, 0.8], k: 0.45, L: 7, y0 }); u += m; }
         else if (k === 3) { cells(e, u, u + m, y0 + h * 0.35, y0 + h * 0.75, 0.05, L.V, 4, h * 0.4, { nf: 1, col: STEEL, room: 0, share: 0 }); u += m; }
@@ -406,7 +402,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     // p its corners; q: { skin(i, e) or skin: { s: SK key, col, tint, share, wash, dep, bal, blank }, par: parapet height, roof: 'fan' or 'strip', col }
     const face = (e, y0, y1, k) => {
       const [g, bw, fh, room] = SK[k.s] || SK.G0, y = y0;
-      if (k.blank) { plain(e, 0, e.len, y, y1, 0, k.blank[0], 3.6, k.col, k.wash === undefined ? wash : k.wash); if (y1 - y > 34 && e.len > 11 && r() < (dry ? 0.55 : 0.15)) { const bw = Math.min(e.len * 0.7, (y1 - y) * 0.4, 22), by0 = y + (y1 - y) * (0.18 + 0.2 * r()); board(e, e.len / 2, by0, bw, bw * 2, 0.3, SG.tall(cnt('T', 4))); plain(e, e.len / 2 - bw / 2 - 0.3, e.len / 2 + bw / 2 + 0.3, by0 - 0.3, by0 + bw * 2 + 0.3, 0.2, L.B1[0], 3, DARK); } return; }
+      if (k.blank) { plain(e, 0, e.len, y, y1, 0, k.blank[0], 3.6, k.col, k.wash === undefined ? wash : k.wash); if (y1 - y > 34 && e.len > 11 && r() < (dry ? 0.55 : 0.15)) { const bw = Math.min(e.len * 0.7, (y1 - y) * 0.4, 22), by0 = y + (y1 - y) * (0.18 + 0.2 * r()); board(e, e.len / 2, by0, bw, bw * 2, 0.3, SG.tall(cnt('T', 7))); plain(e, e.len / 2 - bw / 2 - 0.3, e.len / 2 + bw / 2 + 0.3, by0 - 0.3, by0 + bw * 2 + 0.3, 0.2, L.B1[0], 3, DARK); } return; }
       if (k.bal != null) { // deep balconies the whole length between end walls
         const R = 1.5, q = { col: k.col, room, tint: k.tint, share: k.share, dep: R, kind: 1, bal: k.bal, wash: k.wash }; cells(e, 0.3, e.len - 0.3, y, y1, 0, L.K, 4, 3, q); for (const [a, b] of [[0, 0.3], [e.len - 0.3, e.len]]) plain(e, a, b, y, y1, 0.05, L.T0, 3, k.col); return;
       }
@@ -519,7 +515,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       let ci, ti, sty; const near = placed.filter(q => (q.x - it.x) ** 2 + (q.z - it.z) ** 2 < (110 + Math.max(w, d) / 2) ** 2);
       const T2 = dry ? [1, 3, 5, 6, 3, 4, 7] : [1, 2, 6, 7, 4, 1, 0], ST = h > 34 ? (use === 'office' ? ['box', 'round', 'step', 'cham', 'twin', 'slab'] : use === 'flats' ? ['slab', 'twin', 'step', 'slab'] : dry ? ['arc', 'Y', 'slab', 'twin', 'arc', 'round'] : ['slab', 'round', 'twin', 'step', 'arc']) : ['box'];
       for (let t = 0; t < 8; t++) { ci = Math.floor(r() * pal.length); ti = T2[Math.floor(r() * T2.length)]; sty = ST[Math.floor(r() * ST.length)]; if (!near.some(q => q.ci === ci || (q.sty === sty && q.ti === ti))) break; }
-      placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : STEEL, wc = WASH[city][Math.floor(r() * WASH[city].length)];
+      placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, wc = WASH[city][Math.floor(r() * WASH[city].length)];
       const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < 0.25 ? 0 : r() < 0.7 ? 1 : 2;
       const recF = v => road.map((q, i) => q && (i % 2 ? W : D) > 24 && r() < v ? (dry && i === 0 && (use === 'hotel' || use === 'casino') && D > 40 ? 7 : 3) : 0);
       const lp = Math.floor(r() * 3); let lowTop = 0;
@@ -542,7 +538,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         let k; const f = r();
         if (use === 'office') k = era === 2 ? { s: f < 0.6 ? 'G0' : 'G1', col: f < 0.3 ? DARK : pc, tint: ti, share, fin: r() < 0.35 ? 6 : 0, fc: r() < 0.5 ? WHITE : STEEL } : era === 1 ? { s: f < 0.5 ? 'G3' : f < 0.75 ? 'PO' : 'G0', col, tint: ti, share, dep: 0.25 } : { s: f < 0.7 ? 'G2' : 'PO', col, tint: 4, share, ledge: r() < 0.5, dep: 0.25 };
         else if (use === 'flats') k = r() < 0.6 ? { s: 'F', bal: [0, 2, 1, 0][Math.floor(r() * 4)], col, tint: 0, share: 1, end: { s: 'F', bal: null } } : { s: 'F', col, tint: 0, share: 1, dep: 0.2, end: { blank: L.B0 } };
-        else k = era === 2 && (!dry || f < 0.45) ? { s: 'HG', col: f < (dry ? 0.15 : 0.5) ? DARK : pc, tint: ti, share: dry ? shH : share, room: 1, end: f < 0.5 ? { blank: L.B1, col: pc } : {} } : f < 0.4 ? { s: 'H', bal: f < 0.2 ? 0 : 1, col, tint: 0, share: dry ? shH : 1, end: { blank: era ? L.B2 : L.B0, bal: null } } : { s: 'H', col, tint: 4, share: dry ? shH : share, dep: 0.15, fin: r() < 0.5 ? 8 : 0, end: { blank: era ? L.B2 : L.B0, fin: 0 } };
+        else k = era === 2 && (!dry || f < 0.45) ? { s: 'HG', col: f < (dry ? 0.15 : 0.5) ? DARK : pc, tint: ti, share: dry ? shH : share, room: 1, end: f < 0.5 ? { blank: L.B1, col: pc } : {} } : f < 0.4 ? { s: 'H', bal: f < 0.2 ? 0 : 1, col, tint: 0, share: dry ? shH : 1, end: { blank: era ? L.B2 : L.B0, bal: null } } : { s: 'H', col, tint: dry ? [3, 5, 4, 3][Math.floor(r() * 4)] : 4, share: dry ? shH : share, dep: 0.15, fin: r() < 0.5 ? 8 : 0, end: { blank: era ? L.B2 : L.B0, fin: 0 } };
         k.pc = pc;
         // (one tower in three of the bay has a garden floor half way up, open and lit)
         const gd = !dry && h > 70 && r() < 0.4 && sty !== 'Y' && sty !== 'step' ? Math.round((h - pt) * (0.35 + r() * 0.3) / 4) * 4 + pt : 0; let tops;
