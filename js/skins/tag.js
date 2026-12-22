@@ -580,7 +580,27 @@
     const v = d.value(), P = t => [w * (0.04 + 0.92 * t), hh * (0.86 - 0.72 * Math.sin(Math.PI * Math.min(1, Math.max(0, t * 1.3 - 0.15))))], seg = (a, b, c, l) => { g.strokeStyle = c; g.lineWidth = l; g.lineCap = 'butt'; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i <= 40; i++) { const q = P(a + (b - a) * i / 40); g.lineTo(q[0], q[1]); } g.stroke(); };
     seg(0, 1, '#48484e', 62 * u); if (v === 'off') return; seg(0.12, 0.32, '#ff4a3f', 12 * u); if (v === 'full') { seg(0.32, 0.45, '#ffd21f', 12 * u); seg(0.45, 0.6, '#5b9bff', 12 * u); seg(0.6, 0.86, '#37d06f', 12 * u); }
   };
+  // the view out of the cockpit, with the bar in front of you or only where it would be
+  const halo = (g, w, hh, u, d) => {
+    const H = Math.min(hh, w * 9 / 16), W = H * 16 / 9, x = (w - W) / 2, y = (hh - H) / 2, X = a => x + W * a, Y = b => y + H * b, on = d.value() !== 'off';
+    g.fillStyle = '#2f2f33'; g.fillRect(x, y, W, H); g.save(); g.beginPath(); g.rect(x, y, W, H); g.clip();
+    g.fillStyle = '#48484e'; g.beginPath(); g.moveTo(X(0.46), Y(0.42)); g.lineTo(X(0.54), Y(0.42)); g.lineTo(X(1.02), Y(1)); g.lineTo(X(-0.02), Y(1)); g.fill();
+    g.fillStyle = '#131314'; g.beginPath(); g.moveTo(X(0), Y(0.8)); g.quadraticCurveTo(X(0.3), Y(0.7), X(0.36), Y(0.66)); g.lineTo(X(0.64), Y(0.66)); g.quadraticCurveTo(X(0.7), Y(0.7), X(1), Y(0.8)); g.lineTo(X(1), Y(1)); g.lineTo(X(0), Y(1)); g.fill();
+    for (const k of [0.13, 0.87]) { g.fillStyle = '#131314'; g.fillRect(X(k) - W * 0.075, Y(0.55), W * 0.15, H * 0.11); g.fillStyle = '#6e6e75'; g.fillRect(X(k) - W * 0.066, Y(0.567), W * 0.132, H * 0.076); }
+    const bar = () => { g.beginPath(); g.moveTo(X(-0.03), Y(0.42)); g.bezierCurveTo(X(0.12), Y(0.1), X(0.34), Y(0.11), X(0.5), Y(0.11)); g.bezierCurveTo(X(0.66), Y(0.11), X(0.88), Y(0.1), X(1.03), Y(0.42)); g.moveTo(X(0.5), Y(0.12)); g.lineTo(X(0.5), Y(0.68)); g.stroke(); };
+    g.lineJoin = 'round'; if (on) { g.strokeStyle = '#fff'; g.lineWidth = H * 0.085; bar(); } else { g.strokeStyle = '#8d8d94'; g.lineWidth = Math.max(1.5, 2.5 * u); g.setLineDash([10 * u, 8 * u]); bar(); g.setLineDash([]); }
+    g.fillStyle = '#37373b'; g.fillRect(X(0.36), Y(0.8), W * 0.28, H * 0.3); g.fillStyle = '#0b0b0c'; g.fillRect(X(0.42), Y(0.84), W * 0.16, H * 0.12);
+    g.restore();
+  };
+  // the sun's way over the day, and the hour the race starts at
+  const hour = (g, w, hh, u, d) => {
+    const v = +d.value(), x0 = 10 * u, W = w - 20 * u, base = hh * 0.6, A = hh * 0.44, at = t => [x0 + W * t / 24, base + Math.cos(t / 12 * Math.PI) * A * (t < 6 || t > 18 ? 0.5 : 1)], way = (a, b) => { g.beginPath(); for (let i = 0; i <= 40; i++) g.lineTo(...at(a + (b - a) * i / 40)); g.stroke(); };
+    g.fillStyle = '#4c4c52'; g.fillRect(0, base - 1.5 * u, w, Math.max(2, 3 * u)); g.lineWidth = Math.max(2, 4 * u); g.strokeStyle = '#b6b6ba'; way(6, 18); g.strokeStyle = '#4c4c52'; way(0, 6); way(18, 24);
+    for (const t of w > 300 * u ? [6, 12, 18] : [12]) label(g, t + ':00', at(t)[0], base + A * 0.5 + 24 * u, u, { a: 'center', s: 15 });
+    if (v >= 0 && v <= 24 && d.value() !== 'track') { const [x, y] = at(v), day = v >= 6 && v <= 18; g.beginPath(); g.arc(x, y, 15 * u, 0, 7); g.fillStyle = RED; g.fill(); if (!day) { g.beginPath(); g.arc(x + 7 * u, y - 5 * u, 12 * u, 0, 7); g.fillStyle = '#131314'; g.fill(); } }
+  };
   const FIG = {
+    Halo: halo, 'Time of day': hour,
     Camera: (g, w, hh, u, d, cv) => camera(g, w, hh, u, d.value(), [0, 0], cv),
     'Camera zoom': (g, w, hh, u, d, cv) => { const im = photo(Skin.car(mine(), 'rear34'), cv), H = Math.min(hh, w * 9 / 16), W = H * 16 / 9, x = (w - W) / 2, y = (hh - H) / 2; g.fillStyle = '#2f2f33'; g.fillRect(x, y, W, H); if (im) { const k = W * 0.74 * d.value(), k2 = k * im.naturalHeight / im.naturalWidth; g.save(); g.beginPath(); g.rect(x, y, W, H); g.clip(); g.drawImage(im, x + (W - k) / 2, y + H * 0.56 - k2 / 2, k, k2); g.restore(); } },
     'HUD size': (g, w, hh, u, d) => screen(g, w, hh, u, 'all', d.value()), 'Timing tower gaps': (g, w, hh, u) => screen(g, w, hh, u, 'tower'), 'Name tags': (g, w, hh, u, d) => screen(g, w, hh, u, 'tags', 1, { show: d.value() }), 'Speed units': (g, w, hh, u) => screen(g, w, hh, u, 'speed'),
