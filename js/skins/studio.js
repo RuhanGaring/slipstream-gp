@@ -1023,7 +1023,7 @@
     scr.items.forEach(it => { const e = it.el; e.className = 'mi tab'; e.innerHTML = `<span data-label>${low(e.textContent)}</span>`; tabs.appendChild(e); });
     top.appendChild(tabs); wrap.replaceWith(top);
     const R1 = $$('.sm-r', info).map(e => [$('span', e).textContent, words($('b', e).textContent)]), who = $('.sm-t', info).textContent, P = R1.find(r => r[0] === 'Position'), dash = v => (/^-/.test(v) ? 'No time' : v);
-    const card = h('div', 'sheet p-card', `<div class="p-h"><h2>${esc(short(race.track.name))}</h2><p>${/^WATCHING/.test(who) ? 'Watching ' + esc(low(words(who).slice(9))) : 'Paused'}</p></div><canvas data-lap="${race.track.id}" data-w=".7"></canvas>${P ? `<div class="p-p"><b>${P[1]}</b><span>Position</span></div>` : ''}<dl>${R1.filter(r => r !== P).map(r => `<div><dt>${r[0]}</dt><dd>${esc(dash(r[1]).replace(/^([A-Z]+) /, (m, a) => low(a) + ', '))}</dd></div>`).join('')}</dl>`);
+    const card = h('div', 'sheet p-card', `<div class="p-h"><h2>${esc(short(race.track.name))}</h2><p>${/^WATCHING/.test(who) ? 'Watching ' + esc(low(words(who).slice(9))) : 'Paused'}</p></div><canvas data-lap="${race.track.id}" data-w=".7"></canvas>${P ? `<div class="p-p"><b>${P[1]}</b><span>Position</span></div>` : ''}<dl>${R1.filter(r => r !== P).map(r => `<div><dt>${r[0]}</dt><dd>${esc(dash(r[1]).replace(/^([A-Z]+) /, (m, a) => low(a) + ', '))}${r[0] === 'Tyres' && r[1].endsWith('%') ? ' worn' : ''}</dd></div>`).join('')}</dl>`);
     info.replaceWith(card); el.appendChild(prompts([['side', 'Select'], ['Enter', 'Confirm'], ['Esc', 'Resume']])); scr.nav = 'h'; lapsIn(el);
   };
 
