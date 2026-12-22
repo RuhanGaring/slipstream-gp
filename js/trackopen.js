@@ -494,12 +494,17 @@
     spec.keep = d.pick(k < 6 ? { 0: 3, 1: 4, 2: 2 } : { 0: 1 }) | 0; spec.edges = +d.pick({ 3: 1, 4: 2, 5: 3, 6: 3, 7: 1 });
     // (a place that gave nothing in two tries gives way to another, and what the seed was dealt to less extreme wishes)
     const ease = Math.min(1, Math.floor(k / 2) * 0.16); spec.aspect = Math.pow(spec.aspect, 1 - 0.55 * ease); spec.fold = U.lerp(spec.fold, 1.2, 0.8 * ease); spec.ease = ease;
-    // the hull a lap of this length and fold fills, and the ground a third larger
-    const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.45 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
     spec.main = [[510, 740], [690, 1030], [960, 1290]][s]; spec.gap = [128, 165, 205][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.06, 0.15, 0.22][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
     spec.rk = [0.84, 1, 1.3][c]; spec.turn = [282, 236, 178][c] * [1.06, 1, 0.9][s];
     const M = [{ hair: 1.5, sq: 1.5, chic: 1.4, tech: 1.4, ess: 0.7, kink: 0.6, med: 0.6, sweep: 0.8 }, {}, { hair: 0.55, sq: 0.6, chic: 0.5, tech: 0.4, ess: 1.5, kink: 1.7, med: 1.7, sweep: 1.4, fchic: 1.4 }][c];
-    spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1); }
+    // (what was there first: public roads bend and rarely double back, an airfield's perimeter is straights and square
+    // corners on level ground, only ground bought for the purpose is folded at will)
+    const N = { roads: { kink: 1.7, med: 1.4, fchic: 1.3, tech: 0.5, dbl: 0.6, hair: 0.85 }, field: { sq: 1.7, kink: 1.2, chic: 1.3, hair: 1.2, ess: 0.6, tech: 0.7, sweep: 0.8 }, built: { tech: 1.1, ess: 1.1, comp: 1.1 } }[spec.origin];
+    if (spec.origin === 'field') { spec.form = 'plateau'; spec.edges = 3 + spec.edges % 2; spec.aspect = Math.pow(spec.aspect, 0.65); spec.main = spec.main.map(v => v * 1.08); spec.nLong += 0.7; spec.turn *= 0.95; }
+    if (spec.origin === 'roads') { spec.fold = 1.02 + (spec.fold - 1.02) * 0.75; spec.turn *= 0.94; spec.gap *= 1.06; }
+    spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1) * (N[t] || 1); }
+    // the hull a lap of this length and fold fills, and the ground a third larger
+    const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.45 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
     const RO = [['power', 'tech', 'flow', 'power'], ['flow', 'power', 'tech'], ['tech', 'flow', 'power'], ['power', 'flow', 'tech'], ['flow', 'tech', 'power', 'flow'], ['power', 'flow', 'power', 'tech']]; spec.roles = RO[Math.floor(D(8) * RO.length)];
     spec.t1 = [{ hair: 1, sq: 1 }, { chic: 1, fchic: 1 }, { med: 1, comp: 1, dbl: 1 }, { sweep: 1, sq: 1 }, { ess: 1, kink: 0.6 }][Math.floor(D(9) * 5)];
     return spec;
@@ -552,8 +557,8 @@
     }
     for (let i = Math.floor(pit.entry / ds); i <= pit.exit / ds + 1; i++) E[(i + M) % M] = Math.max(E[(i + M) % M], pit.offset + 11);
     const pairs = [], slope = K.fill;
-    for (let i = 0; i < M; i++) for (let j = i + 1; j < M; j++) { const dx = X[i] - X[j], dy = Y[i] - Y[j], d2 = dx * dx + dy * dy; if (d2 > 28900) continue; const d = Math.sqrt(d2), a = Math.min(j - i, M - j + i) * ds; if (a < 1.15 * d + 15) continue; pairs.push(i, j, slope * Math.max(0, d - 2.5 - Math.min(E[i], d / 2 + 4) - Math.min(E[j], d / 2 + 4)) * 0.92); }
-    const level = z => { for (let it = 0; it < 40; it++) { const c = new Float64Array(M), w = new Float64Array(M); let top = 0; for (let p = 0; p < pairs.length; p += 3) { const i = pairs[p], j = pairs[p + 1], q = z[i] - z[j], x = Math.abs(q) - pairs[p + 2]; if (x <= 0) continue; top = Math.max(top, x); const m = Math.sign(q) * x / 2; c[i] -= m; w[i]++; c[j] += m; w[j]++; } if (top < 0.1) break; for (let i = 0; i < M; i++) if (w[i]) c[i] /= w[i]; const cs = sm(c, 2); for (let i = 0; i < M; i++) z[i] += cs[i] * 1.25; } return z; };
+    for (let i = 0; i < M; i++) for (let j = i + 1; j < M; j++) { const dx = X[i] - X[j], dy = Y[i] - Y[j], d2 = dx * dx + dy * dy; if (d2 > 28900) continue; const d = Math.sqrt(d2), a = Math.min(j - i, M - j + i) * ds; if (a < 1.15 * d + 15) continue; pairs.push(i, j, Math.max(0, slope * (d - 2.5 - Math.min(E[i], d / 2 + 4) - Math.min(E[j], d / 2 + 4)) * 0.92 - 0.3)); }
+    const level = (z, laid) => { const src = laid || z; for (let it = 0; it < (laid ? 1 : 40); it++) { const c = new Float64Array(M), w = new Float64Array(M); let top = 0; for (let p = 0; p < pairs.length; p += 3) { const i = pairs[p], j = pairs[p + 1], q = src[i] - src[j], x = Math.abs(q) - pairs[p + 2]; if (x <= 0) continue; top = Math.max(top, x); const m = Math.sign(q) * x / 2; c[i] -= m; w[i]++; c[j] += m; w[j]++; } if (top < 0.1) break; for (let i = 0; i < M; i++) if (w[i]) c[i] /= w[i]; const cs = sm(c, 2); for (let i = 0; i < M; i++) z[i] += cs[i] * (laid ? 1.6 : 1.25); } return z; };
     const r0 = span(raw), over = z => { let m = 0; for (let p = 0; p < pairs.length; p += 3) m = Math.max(m, Math.abs(z[pairs[p]] - z[pairs[p + 1]]) - pairs[p + 2]); return m; };
     let k = spec.climb / Math.max(1, r0[1] - r0[0]), z = null, best = null;
     for (let t = 0; t < 5; t++) {
@@ -563,11 +568,15 @@
       if (!best || c < best.c) best = { c, z, k, x }; if (c < 0.09) break;
       if (x > 0.35) k *= 0.75; else k *= U.clamp(spec.climb / Math.max(1, have), 0.6, 1.4);
     }
-    z = best.z; k = best.k; if (best.x > 1.2) return { fail: 'heights', detail: best.x.toFixed(1) };
+    z = best.z; k = best.k;
+    // (the kit rounds every crest and dip off as a road is laid: what counts is the profile after that)
+    const list = z => { const o = []; for (let i = 0; i < M; i += 3) o.push([i * ds, z[i]]); return o; };
+    let laid = null; for (let it = 0; it < 18; it++) { laid = F1.CircuitKit.profile({ N: M, ds, kap }, lap, list(z)).z; best.x = over(laid); if (best.x < 0.3) break; level(z, laid); }
+    if (best.x > 0.75) return { fail: 'heights', detail: best.x.toFixed(1) };
     // the whole site then stands so that the lap's lowest point is a few metres above the water
-    let off = 0; for (let i = 0; i < M; i++) off += (z[i] - raw[i] * k) / M; const low = span(z)[0], up = 4 - low;
-    const at = (x, y) => P.H0(x, y) * k + off + up, out = []; for (let i = 0; i < M; i += 4) out.push([Math.round(i * ds), Math.round((z[i] + up) * 100) / 100]);
-    return { z: out, X, Y, Z: z.map(v => v + up), at, k, E, ds, x: best.x };
+    let off = 0; for (let i = 0; i < M; i++) off += (z[i] - raw[i] * k) / M; const low = span(laid)[0], up = 4 - low;
+    const at = (x, y) => P.H0(x, y) * k + off + up, out = []; for (let i = 0; i < M; i += 3) out.push([Math.round(i * ds), Math.round((z[i] + up) * 100) / 100]);
+    return { z: out, X, Y, Z: laid.map(v => v + up), at, k, E, ds, x: best.x };
   }
   // the ground away from the road, as heights at places: the kit draws its land through them and the road
   function spotsOf(P, h, kind) {
