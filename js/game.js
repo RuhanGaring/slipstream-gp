@@ -1702,6 +1702,9 @@
         const pc = Promise.resolve(R3ok ? R3.precompile(race.cars, race) : null).catch(() => {}).then(() => U.measure('race: shaders', t0));
         Promise.all([refl, pc])
           .then(() => { tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
+          // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
+          // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
+          .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
           .then(() => { lap('settle'); shown(1); loadAt(1); U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,

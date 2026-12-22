@@ -70,6 +70,12 @@
   }
   // (cameras on the car, whose meter leaves out the car itself: aeNear, the auto exposure pass)
   const ONBOARD_AE = ['cockpit', 'helmet', 'tcam', 'nose', 'side'];
+  // A camera meets less light by opening its iris and its shutter, which gathers more of it, and turns its gain up only when
+  // both are open. From a noon's setting (exposure NOON_EXP, js/render3d.js CAM.exp) that is about seven stops: the grey
+  // filter of a bright day taken out, f/11 to f/2.8, a 1/1000 s shutter to 1/250. (The noise dates from when every hour's exposure stood near 1. Since the light is in
+  // real units, 2026-12-21, a floodlit race's is about 85, all of which was taken for gain: a night race was
+  // covered in coloured speckle, 20 of 255 deep on the road, where one on television is all but clean)
+  const NOON_EXP = 0.9, CAM_OPEN = 128;
   const camOf = m => ['cockpit', 'helmet', 'tcam', 'nose', 'side'].includes(m) ? CAMS.onboard : m === 'chase' || m === 'far' ? CAMS.chase : m === 'orbit' || m === 'free' ? CAMS.drone : CAMS.broadcast;
   // the colour matrix between sRGB (linear) and a camera's raw colours (Brooks et al.: an xyz2cam matrix
   // of a real camera times sRGB to XYZ, rows normalised so white stays white), its inverse, and the
@@ -976,8 +982,8 @@
     '}',
     // The sensor's noise, as a real camera makes it (Brooks et al. 2019, fitted to real raw files).
     // In the raw colours, each photosite's noise has variance x * shot + read: shot noise from
-    // counting photons, read noise from the electronics. Both grow with the gain (the exposure,
-    // and the auto exposure lifting a dark scene: night is a high ISO), and the read noise follows
+    // counting photons, read noise from the electronics. Both grow with the gain (the part of the exposure
+    // that is not gathered light, CAM_OPEN, and the auto exposure lifting a dark scene), and the read noise follows
     // the shot noise by their fit, log read = 2.18 log shot + 1.20. A single sensor sees one colour
     // per photosite behind its Bayer filter (red, green, green, blue) and the camera fills in the
     // other two from the neighbours (bilinear demosaicing), so the colours' noise is shared between
@@ -1461,7 +1467,7 @@
       u.uStarK.value.set(bl < 1 ? 0 : bl % 2 ? bl : bl / 2, Q.camStar * (1 - rd) * (cam.star != null ? cam.star : 1), Q.camStarLen * 0.1, Q.camVeil);
       u.uFlK.value.set(Q.camGhost, Q.camCore, Q.camDirt * cam.dirt, Q.camSunRatio * 6.8e-5);
     }
-    u.uNz.value.set(Q.camNoiseShot * cam.iso, Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
+    u.uNz.value.set(Q.camNoiseShot * cam.iso / Math.min(CAM_OPEN, Math.max(1, view.exposure / NOON_EXP)), Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     const cw = R.domElement.width, ch = R.domElement.height;
     if (Q.fxaa && !fxaaMat.userData.broken) {
