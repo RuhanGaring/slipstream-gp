@@ -135,12 +135,12 @@
   const PHRASE = {
     hair: (d, s, g, c) => (d.yes(0.4)
       ? [corner(d, s * d.R(138, 186), d.ln(34, 0.25, 26, 60) * c.rk, g)]
-      : [corner(d, s * d.R(118, 166), d.ln(16.5, 0.22, 12, 26), g)]),
-    sq: (d, s, g, c) => [corner(d, s * d.ln(84, 0.22, 56, 124), d.ln(27, 0.4, 14, 62) * c.rk, g)],
+      : [corner(d, s * d.R(122, 176), d.ln(16.5, 0.22, 12, 26), g)]),
+    sq: (d, s, g, c) => [corner(d, s * d.ln(87, 0.18, 62, 120), d.ln(24, 0.38, 13, 58) * c.rk, g)],
     med: (d, s, g, c) => [corner(d, s * d.ln(68, 0.3, 36, 118), d.ln(68, 0.3, 42, 130) * c.rk, g)],
     kink: (d, s, g, c) => [corner(d, s * d.ln(27, 0.35, 13, 48), d.ln(155, 0.35, 85, 300) * c.rk, g)],
     chic: (d, s, g) => {
-      const a = d.R(44, 92), R = d.ln(20, 0.25, 13, 33), out = [corner(d, s * a, R, g, { lean: { one: 1, tight: 2 } }), corner(d, -s * a * d.R(0.62, 1.25), R * d.R(0.9, 1.9), d.ln(10, 0.6, 4, 34), { lean: { one: 1, open: 2 } })];
+      const a = d.R(44, 92), R = d.ln(18, 0.25, 12.5, 31), out = [corner(d, s * a, R, g, { lean: { one: 1, tight: 2 } }), corner(d, -s * a * d.R(0.62, 1.25), R * d.R(0.9, 1.9), d.ln(10, 0.6, 4, 34), { lean: { one: 1, open: 2 } })];
       if (d.yes(0.3)) out.push(corner(d, s * d.R(22, 62), R * d.R(1.2, 3), d.ln(12, 0.6, 4, 40)));
       return out;
     },
@@ -155,7 +155,7 @@
     comp: (d, s, g, c) => { const a = d.R(60, 150), out = [corner(d, s * a, d.ln(62, 0.35, 34, 130) * c.rk, g), corner(d, -s * d.R(86, 172), d.ln(24, 0.35, 13, 48), LINK(d))]; return d.yes(0.35) ? out.reverse().map((q, i) => corner(d, q.deg, q.R, i ? LINK(d) : g)) : out; },
     tech: (d, s, g, c) => {
       const n = 3 + d.I(2), out = [];
-      for (let i = 0; i < n; i++) { out.push(corner(d, s * d.ln(78, 0.38, 34, 168), d.ln(30, 0.4, 14, 74) * c.rk, i ? (d.yes(0.6) ? LINK(d) : d.R(50, 150)) : g)); if (d.yes(0.78)) s = -s; }
+      for (let i = 0; i < n; i++) { out.push(corner(d, s * d.ln(78, 0.38, 34, 168), d.ln(26, 0.4, 13.5, 70) * c.rk, i ? (d.yes(0.6) ? LINK(d) : d.R(50, 150)) : g)); if (d.yes(0.78)) s = -s; }
       return out;
     },
   };
@@ -169,16 +169,16 @@
   // next straight)
   function tail(d, items, c) {
     const l = items[items.length - 1]; if (items.length > 2 || !d.yes(0.34)) return items;
-    return items.concat([corner(d, -Math.sign(l.deg) * d.ln(48, 0.45, 17, 118), d.ln(58, 0.5, 18, 190) * c.rk, LINK(d))]);
+    return items.concat([corner(d, -Math.sign(l.deg) * d.ln(56, 0.42, 18, 118), d.ln(52, 0.55, 16, 190) * c.rk, LINK(d))]);
   }
   // A run between two phrases. Of a real lap's straights only two thirds of the length is dead straight: a road bends
   // round a wood or along a slope, a few degrees over a hundred metres and more.
   function withBend(d, items) {
     const g = items[0].gap;
-    if (g < 130 || !d.yes(g > 300 ? 0.72 : 0.5)) return items;
-    const two = g > 420 && d.yes(0.35), n = two ? 2 : 1, out = []; let left = g, s = d.sg();
+    if (g < 110 || !d.yes(g > 300 ? 0.88 : 0.68)) return items;
+    const two = g > 380 && d.yes(0.4), n = two ? 2 : 1, out = []; let left = g, s = d.sg();
     for (let i = 0; i < n; i++) {
-      const deg = s * d.ln(8, 0.5, 2.5, 24), f = d.R(0.3, 0.85) / n, R = U.clamp(f * g / Math.abs(deg * D2R), 470, 1700), b = corner(d, deg, R, 0, { tag: 'bend' });
+      const deg = s * d.ln(10, 0.5, 3, 27), f = d.R(0.45, 0.95) / n, R = U.clamp(f * g / Math.abs(deg * D2R), 455, 1700), b = corner(d, deg, R, 0, { tag: 'bend' });
       if (b.q.L > g * 0.92 / n) return items;
       b.gap = Math.max(4, (g / n - b.q.L) * d.R(0.15, 0.85)); left -= b.gap + b.q.L; out.push(b); s = -s;
     }
@@ -446,12 +446,44 @@
     return v;
   }
 
+  // ---------- known shapes ----------
+  // How the road turns along the lap (its heading less an even turn, at 48 places, ten degrees a letter), for the real
+  // circuits and the ones the game comes with: kept only so that nothing like them is ever made. A fixed table, so that
+  // an id builds the same circuit whatever else the game holds.
+  const SIGN = 48, KNOWN = (
+    'hgffefbbcdfggfebcbejjnonmkkjihdebaZZYXWWbgjkjjii UWhiiigigfgffedeffhhtwppokeYWWdXVbfjklljgeaZacWV nnrqmmvidYXWWVQIRZacdcbdhiihehdgjgfeddcfllkghmpo ' +
+    'eddcbhggffeecaaelllkkjhhksuvvunhfcVUVWVUTTYZcfff poonqw31z2w04xsolmpwvwsfgjklnngYRPNMLKKIEBBECGHG edcccmhiihggqrospns0zxofedccaRLJNQSabaZYYXfhhgff ' +
+    'fffgfefhijkrttx1xlhjtohdXSRQPRUWcbbaZYYZbebbihhg hgfeedcbbhcehlnnnnv020pljgbXYYdeedcbQKKTWZZbdiih ddcdnsqpulbbcbYWYYaehgglntzxohfedbbdSQQTYZcfggfe ' +
+    'gfeddclqrrqmbZdccbbXUXehhkigafhfcfihggnniWSVdihg cknntsnicYeoiVUfedcbaaZYXfkjjmnlhmhbebdbVTdgffed aaYWhijjmigjkhafggfffeidcbaYWanlkkjjiihgffefccba ' +
+    'gfedcaZYcinlkjjkjmkjiidXVVXcdbaZZhmlfggfeggghhgh hhhmmlljijfZUZaaekWWdkkkllllmljkjjeaWWWXSPZghihh ehmmmojjihjjhXWVUTdefcjiihnqhejlljhgfeXSRSbchgff ' +
+    'USOOTffeedcbaaZYaglhciiihhijigfeeenswpstsqmghXWV dffeddcgjjihgffeeeeedccilmjgddhilprlgffedcaSPYdc giYYdeglkkllmnjifdaZWYZZcebgffgjhaijjjjgcgffedcc ' +
+    'edWVWilkjjihggfegmt0srrqiXagfZUSSagghgdRMXeihhgf 58899852100yxvqhaYZbcegXPQQUYaYUQJKQLLMIMUYYXWWV eddknmlkkjouv00wnjihhgcQLKLXXRVUTZeddcccbjihhgfe ' +
+    'lkjmfgfhebfbVYXYXWdnolihfjkigihecgcYYaaabbcnnmml ooffaWSRRVQQVegfgfcbcddcccghYfhmllkjihhgfeouxtqp qkebcaZZXZdddddcdgourmopmjebaZbYZYYZaaabkskZhkjl ' +
+    'iklq1xqponmjeSVZWTWXWWXbgaZYdihhgffccidfedccgjih miklkfeaZZabglpkjonkfYWVUNVdchehhgfeeeddeccdfqpp fnsqgYWcedddihddjhcZddekqpkjjihklcUTTUWhihgffedc ' +
+    'ikkrnhhknigkkhbadZTSTWaglkeijfhheccddddccfkgfeed YcgflmllkjjppggjgfeVTUXZYabcchghomkmlihfedccbaZZ bflpogjmllkhgchgacWUTUfjkfeedccdgdkjiihggfedccba ' +
+    'hswpihggfedUTXdYghgeZYadihggggggfedccbbgihggffii hmmlicbehkmqrpnkdWXaXdkkjWSTZfhggjhXVZhihgffedcc UTYbcfbWWWVWijihggfeddcjefgfeeeejrvurngelrqliZVV ' +
+    'dccbabhihedffeipomlfZahhfcgfmooprsocaZYSRQTfgffe hgffittsnmlkdRSWWVabbgjjjbYXWXgihggfhfcbbbilkjii edccbdikkmjajoskrpgmjVbflcdXQTTWWeeiljbalibdhgff ' +
+    'feddcelnnmlggfaXXWZjihhgfcbcdccffgjgcegecgjjihgg edcbbdkvonmllkeYacgihmrpkmfeWQPRUWWjiaaceiihhgfe cbbaZYagjjieiiihfdcckonhdemmnsqvvjcbZSRSRTegfeed ' +
+    'ddcckohgggffegopnmlkorrldWUUUTXXXYhjgjgebYZgggfe hgfegqvusrnihhfVNPRXXefffdVTXffeffffiiedcdjkkjih dcbbjqqplilhgebabcfjipvrnfXWUTSWdedhgffgfeeabfed ' +
+    'feedcbfhlorpggqwvtjicXYTSVaeehihllkaWWVTPZfiihhg dccbidbcfdgeYfejmllkjkvyxxwohbabiUTXXWVUTTYdgffe hhgijgiotsrrqpookcWWcURPMRSbedcccbdffefeafhgkkji ' +
+    'gfedcabbaZffkgdglkfdgjighjfffdhrrooqgYWVXUUbhihg').split(' ').map(s => Array.from(s, c => ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.indexOf(c) - 31) * 10));
+  function signature(p) {
+    const n = p.length, M = SIGN * 8, f = new Array(SIGN).fill(0); let A = 0, h = 0, o = null; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
+    const at = i => p[Math.floor((A < 0 ? M - i : i) * n / M) % n];   // (the points stand evenly along the lap)
+    for (let i = 0; i < M; i++) { const a = at(i), b = at((i + 1) % M), t = Math.atan2(b[1] - a[1], b[0] - a[0]); if (o != null) h += U.wrapAngle(t - o); o = t; f[i >> 3] += (h / D2R - 360 * i / M) / 8; }
+    const m = f.reduce((a, b) => a + b) / SIGN; return f.map(v => v - m);
+  }
+  // degrees between two shapes at their best fit, turned, mirrored or run the other way; the same circuit surveyed twice
+  // is 2 to 22 apart, no two different ones less than 27
+  function apartFrom(a, b) { let best = 1e9; for (let w = 0; w < 2; w++) for (let s = 0; s < SIGN; s++) { let d = 0; for (let i = 0; i < SIGN && d < best; i++) { const k = (i + s) % SIGN, v = a[i] - (w ? -b[(SIGN - k) % SIGN] : b[k]); d += v * v; } if (d < best) best = d; } return Math.sqrt(best / SIGN); }
+  const alike = p => { const s = signature(p); let m = 1e9; for (const k of KNOWN) m = Math.min(m, apartFrom(s, k)); return m; };
+
   // ---------- one candidate ----------
-  const LEN = [[3500, 4350], [4400, 5350], [5450, 6750]];
+  const LEN = [[3500, 4300], [4400, 5300], [5400, 6450]];
   function specOf(seed, k, kind, opt, d) {
     const O = key => F1.TrackGen3.option(kind, seed, opt, key), K = KIND[kind], D = n => deal(seed, kind, n);
     const era = O('e'), l = O('l'), c = O('c'), s = O('s'), h = O('h'), w = O('w'), r = O('r');
-    const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)), spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
+    const len0 = U.lerp(LEN[l][0], LEN[l][1], D(0)) * [0.95, 1, 1.03][c], spec = { era, l, c, s, h, w, r, len: [len0 * 0.92, len0 * 1.09], beam: 14, tries: 13 };
     spec.form = dealt(D(1), K.forms); spec.origin = dealt(D(2), K.origin); spec.water = dealt(D(3), K.water);
     if (spec.origin === 'field' && spec.water === 'river') spec.water = 'none'; spec.dir = D(4) < 0.72 ? 1 : -1; spec.aspect = Math.exp(U.lerp(Math.log(1.2), Math.log(4), D(5)));
     spec.fold = U.lerp(1.08, 1.5, Math.pow(D(6), 1.3)); spec.pitIn = D(7) < 0.6;
@@ -460,7 +492,7 @@
     const ease = Math.min(1, Math.floor(k / 4) * 0.22); spec.aspect = Math.pow(spec.aspect, 1 - 0.55 * ease); spec.fold = U.lerp(spec.fold, 1.2, 0.8 * ease); spec.ease = ease;
     // the hull a lap of this length and fold fills, and the ground a third larger
     const per = len0 / spec.fold, q = spec.aspect; spec.area = (1.45 + 0.45 * ease) * Math.pow(per / (2 * (Math.sqrt(q) + 1 / Math.sqrt(q))), 2);
-    spec.main = [[500, 720], [640, 980], [920, 1240]][s]; spec.gap = [120, 150, 185][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.06, 0.13, 0.2][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
+    spec.main = [[510, 740], [690, 1030], [960, 1290]][s]; spec.gap = [120, 150, 185][s]; spec.gapMax = [520, 760, 1080][s]; spec.long = [[260, 480], [380, 720], [560, 1050]][s]; spec.longP = [0.06, 0.15, 0.22][s]; spec.nLong = [1.3, 3, 4.6][s]; spec.backMax = Math.max(480, spec.main[1] * 0.72);
     spec.rk = [0.84, 1, 1.3][c]; spec.turn = [310, 272, 215][c] * [1.06, 1, 0.9][s];
     const M = [{ hair: 1.5, sq: 1.5, chic: 1.4, tech: 1.4, ess: 0.7, kink: 0.6, med: 0.6, sweep: 0.8 }, {}, { hair: 0.55, sq: 0.6, chic: 0.5, tech: 0.4, ess: 1.5, kink: 1.7, med: 1.7, sweep: 1.4, fchic: 1.4 }][c];
     spec.mix = {}; for (const q2 in ROLE) { spec.mix[q2] = {}; for (const t in ROLE[q2]) spec.mix[q2][t] = ROLE[q2][t] * (M[t] || 1); }
@@ -747,7 +779,7 @@
     let jump = 0; for (let i = 0; i < N; i += 6) for (const s of [-1, 1]) { const d = s * (tr.edge2[i] + 162), x = tr.x[i] + tr.nx[i] * d, y = tr.y[i] + tr.ny[i] * d; jump = Math.max(jump, Math.abs(tr.H2(x, y) - tr.H2(x + tr.nx[i] * s * 14, y + tr.ny[i] * s * 14)) - 14 * K.cut); }
     if (jump > 0.8) fail('bank reach', jump.toFixed(1) + ' m');
     // a lap time by the corners' speeds alone
-    { const v = new Float64Array(N); for (let i = 0; i < N; i++) v[i] = Math.min(90, Math.sqrt(31 / Math.max(1e-5, Math.abs(tr.kap[i])))); for (let p = 0; p < 2; p++) { for (let k = 1; k <= N; k++) v[k % N] = Math.min(v[k % N], Math.sqrt(v[k - 1] ** 2 + 21 * ds)); for (let k = N - 1; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[(k + 1) % N] ** 2 + 72 * ds)); } let t = 0; for (let i = 0; i < N; i++) t += ds / v[i]; info.time = t; if (t < 58 || t > 118) fail('lap time', t.toFixed(0) + ' s'); }
+    { const v = new Float64Array(N); for (let i = 0; i < N; i++) v[i] = Math.min(90, Math.sqrt(31 / Math.max(1e-5, Math.abs(tr.kap[i])))); for (let p = 0; p < 2; p++) { for (let k = 1; k <= N; k++) v[k % N] = Math.min(v[k % N], Math.sqrt(v[k - 1] ** 2 + 21 * ds)); for (let k = N - 1; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[(k + 1) % N] ** 2 + 72 * ds)); } let t = 0; for (let i = 0; i < N; i++) t += ds / v[i]; info.time = t; if (t < 60 || t > 100) fail('lap time', t.toFixed(0) + ' s'); }
     return { ok: !fails.length, fails, info };
   }
 
@@ -758,6 +790,7 @@
     const { P, spec, S0, lap: e } = A, K = KIND[kind], CK = F1.CircuitKit, dw = part(seed, k, 'width'), de = part(seed, k, 'edge'), dp = part(seed, k, 'pit');
     edgeOf(de, e.C, null, spec, kind, S0); const dl = part(seed, k, 'site'); nameCorners(dl, e.C, P, spec, kind);
     const D = { style: K.style, seed: seed % 100000 + 101, start: S0.start, v: vertices(e.C) }, lap = CK.centreline(D); if (lap.warn.length) return { fail: 'corner fit', detail: lap.warn[0], A };
+    const like = alike(lap.pts); if (like < 30) return { fail: 'known shape', detail: like.toFixed(0), A };
     D.pit = pitOf(dp, S0, e.back);
     const era = kind === 'modern' ? 2 : spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
     const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, kind), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
@@ -798,5 +831,5 @@
     F1.TrackGen3.register(kind, Object.assign({ options: o, attempt: (seed, k, opt) => attempt(kind, seed, k, opt) }, NAMES[kind]));
   }
 
-  F1.TrackOpen = { CNT, KIND, OPT, route, design, attempt, verify, vertices, outline, shape, part, deal };
+  F1.TrackOpen = { CNT, KIND, OPT, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
 })(typeof window !== 'undefined' ? window : globalThis);
