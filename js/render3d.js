@@ -1999,9 +1999,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
       // (nor inside another part of the lap's barriers, as a hairpin's infield)
       if (!city) { let inB = false; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 3) inB = true; }); if (inB) continue; }
-      if ((tr.__standFoot || []).some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < Math.max(f[3], f[4]) / 2 + 4)) continue; // (not in a stand)
+      // (not in a stand. A town's lamps stand at the kerb, right in front of its stands, so there it is the stand's own
+      // outline that counts: a circle as wide as the stand is long left Lucerne's whole pit straight without a lamp,
+      // lit at 3000 lux by nothing one could see, and no lamp in its wet road)
+      if ((tr.__standFoot || []).some(f => { const dx = p[0] - f[0], dz = p[1] - f[1]; if (!city) return Math.hypot(dx, dz) < Math.max(f[3], f[4]) / 2 + 4; const cs = Math.cos(f[2]), sn = Math.sin(f[2]); return Math.abs(dx * cs + dz * sn) < f[3] / 2 + 0.5 && Math.abs(dz * cs - dx * sn) < f[4] / 2 + 0.5; })) continue;
       if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) continue; // (not in front of a TV camera)
-      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) continue;
+      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12 && !(city && Math.abs(off) < Math.abs(tr.pit.off[i]) - (tr.pit.lane || 6) / 2 - 0.8)) continue; // (a town's may stand on the pit wall)
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
     }
     const n = pts.length, grp = new THREE.Group();
@@ -12453,13 +12456,14 @@ void main() {
       const FB = state.root.userData.flood, on = !!(FB && FB.grp.visible && state.todOn);
       if (FB && !FB.pl) {
         const fm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
-        // (a lamp shines along its beam and spills a tenth beside it, nothing behind; its distance goes in the alpha, as the
+        // (a tower's projector shines along its beam and spills a tenth beside it; a street lamp throws half its strength far
+        // along the road, as they are made to; neither shines behind; its distance goes in the alpha, as the
         // rest of the copy's does, for the wet road's parallax. A street lamp's face is a few centimetres of the cube's
         // texel, so it is drawn FB.plS times as wide and that much dimmer: the same light, no flicker)
         const cone = FB.city ? FLOOD_CONE_TOWN : FLOOD_CONE;
-        const pm = new THREE.ShaderMaterial({ fog: false, uniforms: { uCol: { value: new THREE.Color() }, uCone: { value: new THREE.Vector2(cone[0], cone[1]) } },
+        const pm = new THREE.ShaderMaterial({ fog: false, uniforms: { uCol: { value: new THREE.Color() }, uCone: { value: new THREE.Vector2(cone[0], cone[1]) }, uSpill: { value: FB.city ? 0.5 : 0.1 } },
           vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vP; varying vec3 vN;\nvoid main(){ mat4 m = modelMatrix * instanceMatrix; vec4 w = m * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(m) * vec3(0.0, 0.0, 1.0)); gl_Position = projectionMatrix * viewMatrix * w;\n#include <logdepthbuf_vertex>\n}',
-          fragmentShader: '#include <logdepthbuf_pars_fragment>\nvarying vec3 vP; varying vec3 vN; uniform vec3 uCol; uniform vec2 uCone;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec3 d = cameraPosition - vP; float l = length(d), k = dot(d / l, normalize(vN)); gl_FragColor = vec4(uCol * step(0.0, k) * mix(0.1, 1.0, smoothstep(uCone.x, uCone.y, k)), min(l / 300.0, 0.98)); }' });
+          fragmentShader: '#include <logdepthbuf_pars_fragment>\nvarying vec3 vP; varying vec3 vN; uniform vec3 uCol; uniform vec2 uCone; uniform float uSpill;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec3 d = cameraPosition - vP; float l = length(d), k = dot(d / l, normalize(vN)); gl_FragColor = vec4(uCol * step(0.0, k) * mix(uSpill, 1.0, smoothstep(uCone.x, uCone.y, k)), min(l / 300.0, 0.98)); }' });
         FB.plS = FB.city ? 4 : 1.3;
         const pl = new THREE.InstancedMesh(FB.lamp.geometry.clone().scale(FB.plS, FB.plS, 1), pm, FB.n); pl.instanceMatrix = FB.lamp.instanceMatrix;
          pl.userData.keep = true; pl.frustumCulled = false;
