@@ -495,6 +495,7 @@
     pedals: '<path d="M6 3h6l1.500 14H4.500zM15.500 6H20l1 11h-6M3 21h18M6 7h5M5.700 11h6"/>', force: '<path d="M4 9a9 9 0 0 1 16 0M4 9V4.500M4 9h4.500M20 15a9 9 0 0 1-16 0M20 15v4.500M20 15h-4.500"/>', link: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3.5"/>',
     lens: '<circle cx="12" cy="12" r="9"/><path d="M12 3l4.500 7.800M20.800 10h-9M20 16.500l-4.500-7.700M12 21l-4.500-7.800M3.200 14h9M4 7.500l4.500 7.700"/>', spark: '<path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5M5.300 5.300l3.500 3.500M15.200 15.200l3.500 3.500M18.700 5.300l-3.500 3.500M8.800 15.200l-3.500 3.5"/>',
     chip: '<path d="M6 6h12v12H6zM9.500 9.500h5v5h-5zM9 2.500V6M15 2.500V6M9 18v3.500M15 18v3.500M2.500 9H6M2.500 15H6M18 9h3.500M18 15h3.5"/>', keyboard: '<path d="M2 6h20v12H2zM8 14.500h8M5.500 9.500h1.500M9 9.500h1.500M12.500 9.500H14M16 9.500h2.500M5.500 14.500h.5M18 14.500h.5"/>',
+    moon: '<path d="M10 3.500A8.500 8.500 0 1 0 20.500 14 7 7 0 0 1 10 3.500z"/>',
     trophy: '<path d="M7 3.500h10v7l-3 4h-4l-3-4zM7 5.500H3.500V9L7 11.500M17 5.500h3.500V9L17 11.500M12 14.500v4.500M7.500 20.500h9"/>', reroll: '<path d="M4 9.500A8.500 8.500 0 0 1 19.500 8M20 14.500A8.500 8.500 0 0 1 4.500 16M19.500 3.500V8H15M4.500 20.500V16H9M10 10h4v4h-4z"/>', sector: '<path d="M10.500 4.500H7L3.500 8v8L7 19.500h3.500" opacity=".5"/><path d="M13.500 4.500H17L20.500 8v8L17 19.500h-3.500" stroke-width="3"/>', restart: '<path d="M4.500 12.500A7.500 7.500 0 1 0 7 6.900L4.500 9M4.500 3.500V9H10"/>', replay: '<path d="M2.500 5h19v14h-19zM10 9l5 3-5 3z"/>', save: '<path d="M12 3v11.500M7 10l5 5 5-5M4 20.500h16"/>', quit: '<path d="M13 3.500H4.500v17H13M10 12h11M17 7.500l4.500 4.500-4.500 4.500"/>', home: '<path d="M3 11.500L12 4l9 7.500M5.500 9.500v11h13v-11"/>', dice: '<path d="M4 4h16v16H4z"/><g class="fl"><circle cx="8.500" cy="8.500" r="1.500"/><circle cx="15.500" cy="8.500" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="8.500" cy="15.500" r="1.500"/><circle cx="15.500" cy="15.500" r="1.500"/></g>',
     city: '<path d="M3 20.500h18M5 20.500V9h5v11.500M10 20.500V4h5v16.500M15 20.500V11h4.500v9.500M12 7.500h1M12 11h1M12 14.500h1"/>', hill: '<path d="M2 20l7-12 4 6.500 2.500-3.500L22 20zM6.500 12.300l2.500 1.500 2-1.800"/>', park: '<path d="M8 21v-6M8 15c-3 0-5-1.800-5-4.500S5 3.500 8 3.500s5 4.300 5 7S11 15 8 15zM17.500 21v-4M17.500 17c-2 0-3.500-1.200-3.500-3s1.500-4.500 3.500-4.500S21 12 21 14s-1.500 3-3.500 3z"/>', modern: '<path d="M3 20.500V13l9-7 9 7v7.500M3 13h18M8 13v7.500M16 13v7.500M12 6V2.500h4"/>', bolt: '<path d="M13.500 2.500L5 13.500h6L9.500 21.500 19 10h-6.500z"/>', brain: '<circle cx="6" cy="6" r="2.500"/><circle cx="6" cy="18" r="2.500"/><circle cx="18" cy="12" r="2.500"/><path d="M8.500 7l7 4M8.500 17l7-4M6 8.500v7"/>', lock: '<path d="M5.500 11h13v9.500h-13zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11"/>', unlock: '<path d="M5.500 11h13v9.500h-13zM8.500 11V6.500a3.500 3.500 0 0 1 6.800-1"/>',
     chL: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', chR: '<path d="M9.500 5.500L16 12l-6.500 6.500"/>',
@@ -1293,6 +1294,118 @@
     const it = scr.items[0], s = q(it.el, '[data-label]'), m = s && /^next round\s+(.*)$/i.exec(s.textContent); if (m) { const d = F1.Tracks.DEFS.find(x => x.name.toUpperCase() === m[1].toUpperCase()); if (d) { it.el.classList.add('wide'); const f = q(it.el, '.tf'); q(f, '.ic').outerHTML = mini(d.id); s.textContent = d.name; q(it.el, '.tn').appendChild(h('span', 'ts', 'Next round')); } }
   }
 
+  // ---------- the generator, its places as pictures: js/genmenu.js says what there is ----------
+  const mixC = (a, b, t) => { const v = s => [1, 3, 5].map(i => parseInt((s.length === 4 ? s.replace(/[0-9a-f]/gi, '$&$&') : s).slice(i, i + 2), 16)), p = v(a), r = v(b); return `rgb(${p.map((x, i) => Math.round(x + (r[i] - x) * t)).join(',')})`; };
+  const isNight = p => p.hour != null && (p.hour >= 20 || p.hour < 5);
+  // One place, seen over its circuit to the horizon: what stands there against the sky, and one lap of such a map on
+  // the ground. By day in quiet colours; a city at night is lit, and so is its circuit.
+  function placePic(cv, p) {
+    const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(2, G.devicePixelRatio || 1); if (!W || !H) return;
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+    let s = 7; for (const c of p.id) s = (s * 31 + c.charCodeAt(0)) % 99991; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
+    const B = p.back, lit = isNight(p), hz = H * (lit ? 0.48 : 0.4), u = H / 100;
+    const poly = (f, ...P) => { g.fillStyle = f; g.beginPath(); P.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0], q[1])); g.fill(); }, box = (f, x, y, w, hh) => { g.fillStyle = f; g.fillRect(x, y, w, hh); };
+    const down = (y0, y1, a, b) => { const l = g.createLinearGradient(0, y0, 0, y1); l.addColorStop(0, a); l.addColorStop(1, b); return l; };
+    if (p.id === 'any') { // (every place at once, in slices)
+      ['#3d5a31', '#8a7350', '#2f5f7a', '#4a5240', '#5b1fc4', '#93845b', '#24391f'].forEach((c, i, L) => { const w = (W + H * 0.4) / L.length, x = i * w - H * 0.4; poly(mixC(c, '#2a2340', 0.42), [x + H * 0.4, 0], [x + H * 0.4 + w + 1, 0], [x + w + 1, H], [x, H]); });
+      return;
+    }
+    box(lit ? down(0, hz, '#120b24', p.id === 'bay' ? '#4b2a8c' : '#8a1f63') : down(0, hz, '#544d6c', '#9c93ad'), 0, 0, W, hz + 1);
+    const ground = lit ? '#1c1328' : mixC(B.ground, '#2a2340', 0.3); box(down(hz, H, lit ? '#2b1a3a' : mixC(B.ground, '#a79fbb', 0.22), ground), 0, hz, W, H - hz);
+    const far = mixC(B.ground, '#544d6c', 0.55), dark = mixC(B.ground, '#1b1430', 0.55), round = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); };
+    const wavy = (y, a, l, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(0, hz + 1); const o = rnd() * 6; for (let x = 0; x <= W + 2; x += 2) g.lineTo(x, y - a * (0.5 + 0.5 * Math.sin(x / (l * u) + o)) - a * 0.35 * Math.sin(x / (l * 0.37 * u) + o * 2)); g.lineTo(W + 2, hz + 1); g.fill(); };
+    if (B.rest === 'towers') {
+      // two rows of towers, the far one darker; windows lit, and what they light on the ground before them
+      for (const row of [0, 1]) for (let x = -4 * u; x < W;) {
+        const w = (row ? 9 + rnd() * 9 : 7 + rnd() * 6) * u, t = (row ? 0.3 + rnd() * 0.56 : 0.42 + rnd() * 0.45) * hz, y = hz - t;
+        box(row ? '#191126' : lit ? '#33204f' : far, x, y, w - u, t + 1);
+        if (row) {
+          box(p.id === 'bay' ? '#3b2f78' : '#5d1e55', x + w - u - 2 * u, y, 2 * u, t); if (rnd() < 0.35) box('#191126', x + w * 0.4, y - 7 * u, u * 0.8, 7 * u);
+          const c = p.id === 'bay' ? ['#9fd4ff', '#ffe2ad', '#c9b3ff'] : ['#ffc75e', '#ff6fb8', '#ffe2ad'], st = 3.1 * u;
+          for (let yy = y + 2 * u; yy < hz - 2 * u; yy += st) for (let xx = x + 1.4 * u; xx < x + w - 4 * u; xx += st) if (rnd() < 0.5) box(c[Math.floor(rnd() * 3)], xx, yy, 1.5 * u, 1.5 * u);
+        }
+        x += w + (row && rnd() < 0.3 ? 5 * u : 0);
+      }
+    } else if (B.rest === 'peaks') {
+      for (let i = 0; i < 5; i++) { const x = W * (i + 0.2 + rnd() * 0.5) / 5, t = hz * (0.45 + rnd() * 0.42), w = t * 0.95; poly(mixC(B.ground, '#c9c3d8', 0.25), [x - w, hz + 1], [x, hz - t], [x + w, hz + 1]); poly(dark, [x, hz - t], [x + w, hz + 1], [x + w * 0.15, hz + 1], [x - w * 0.1, hz - t * 0.45]); }
+    } else if (B.rest === 'forest') {
+      for (const row of [0, 1]) for (let x = -3 * u; x < W + 3 * u; x += (row ? 6 : 5) * u) { const t = (row ? 17 : 23) * u * (0.75 + rnd() * 0.5); poly(row ? dark : mixC(B.ground, '#544d6c', 0.35), [x - 4.4 * u, hz + (row ? 5 : 0) * u], [x, hz - t + (row ? 5 : 0) * u], [x + 4.4 * u, hz + (row ? 5 : 0) * u]); }
+    } else if (B.rest === 'trees') {
+      wavy(hz - 3 * u, 5 * u, 15, far); for (let x = 0; x < W + 4 * u; x += (5 + rnd() * 5) * u) round(x, hz - 2 * u, (3.4 + rnd() * 3.4) * u, rnd() < 0.5 ? dark : mixC(B.ground, '#1b1430', 0.32));
+    } else if (B.rest === 'houses') {
+      for (const row of [0, 1]) for (let x = -3 * u; x < W;) { const w = (9 + rnd() * 6) * u, t = (row ? 9 + rnd() * 9 : 17 + rnd() * 12) * u, y = hz - t; box(row ? mixC('#c9a98a', '#2a2340', 0.3) : mixC('#c9a98a', '#544d6c', 0.6), x, y, w, t + 1); poly(row ? mixC('#a4533c', '#2a2340', 0.25) : mixC('#a4533c', '#544d6c', 0.6), [x - u, y], [x + w * 0.5, y - 5 * u], [x + w + u, y]); if (row) for (let xx = x + 2 * u; xx < x + w - 2 * u; xx += 3.4 * u) box('#3a2c3c', xx, y + 3 * u, 1.5 * u, 2.6 * u); x += w + 0.4 * u; }
+    } else if (B.rest === 'runways') {
+      wavy(hz - u, 3 * u, 22, far); box(dark, W * 0.12, hz - 9 * u, 25 * u, 9.5 * u); g.fillStyle = dark; g.beginPath(); g.ellipse(W * 0.12 + 12.5 * u, hz - 9 * u, 12.5 * u, 5 * u, 0, Math.PI, 0); g.fill(); box(dark, W * 0.74, hz - 21 * u, 3 * u, 22 * u); box('#e8e3f2', W * 0.74 - 2.5 * u, hz - 25 * u, 8 * u, 4 * u);
+      poly('rgba(200,195,214,.3)', [W * 0.56, hz], [W * 0.61, hz], [W * 0.42, H], [W * 0.12, H]);
+    } else if (p.id === 'dunes') { wavy(hz - 3 * u, 14 * u, 17, mixC(B.ground, '#544d6c', 0.3)); wavy(hz, 7 * u, 11, mixC(B.ground, '#ffffff', 0.12)); } else if (B.water === 'round') { wavy(hz - 2 * u, 16 * u, 14, far); wavy(hz, 6 * u, 9, dark); } else {
+      // (a circuit built as one: its grandstand under a roof, and masts)
+      wavy(hz - u, 5 * u, 25, far); poly('#e8e3f2', [W * 0.16, hz - 19 * u], [W * 0.8, hz - 15 * u], [W * 0.8, hz - 12.5 * u], [W * 0.16, hz - 16 * u]); poly(dark, [W * 0.2, hz - 12 * u], [W * 0.78, hz - 9 * u], [W * 0.78, hz + 1], [W * 0.2, hz + 1]); for (let i = 0; i < 8; i++) box('#544d6c', W * (0.22 + i * 0.07), hz - 15 * u, u * 0.8, 15 * u);
+    }
+    const lapAt = B.water === 'side' ? 0.8 : 1;
+    if (B.water === 'round') { g.fillStyle = mixC('#2f7396', '#2a2340', 0.2); g.beginPath(); g.ellipse(W * 0.5, hz + (H - hz) * 0.5, W * 0.3, (H - hz) * 0.27, 0, 0, 6.3); g.fill(); }
+    if (B.water === 'side') {
+      const y = H - (H - hz) * 0.24, w = lit ? '#141c3f' : mixC('#2f7396', '#2a2340', 0.2); g.fillStyle = w; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W + 3; x += 3) g.lineTo(x, y - 2.2 * u * Math.sin(x / (15 * u))); g.lineTo(W, H); g.fill();
+      if (lit) for (let i = 0; i < W / (3.4 * u); i++) box(['rgba(159,212,255,.55)', 'rgba(255,47,158,.6)', 'rgba(255,226,173,.5)'][i % 3], rnd() * W, y + 3 * u + rnd() * (H - y), (3 + rnd() * 7) * u, 0.9 * u);
+    }
+    if (lit) for (let i = 0; i < W / (3 * u); i++) box(p.id === 'bay' ? 'rgba(159,212,255,.35)' : 'rgba(255,199,94,.4)', rnd() * W, hz + 2 * u + rnd() * 5 * u, 1.4 * u, 1 * u);
+    // the lap, lying on the ground
+    const A = p.art; if (!A) return; let mx = 1, my = 1; for (let i = 0; i < A.length; i += 2) { mx = Math.max(mx, A[i]); my = Math.max(my, A[i + 1]); }
+    const turn = my > mx * 1.15, ax = turn ? my : mx, ay = turn ? mx : my, y0 = hz + (lit ? 9 : 7) * u, hh = (H * (lit ? 0.93 : 0.92) - y0) * lapAt, w = Math.min(W * (lit ? 0.8 : 0.84), hh * (lit ? 4.6 : 3.4) * ax / ay);
+    const P = []; for (let i = 0; i < A.length; i += 2) { const a = (turn ? my - A[i + 1] : A[i]) / ax - 0.5, v = (turn ? A[i] : A[i + 1]) / ay; P.push([W / 2 + a * w * (0.72 + 0.28 * v), y0 + hh * v * (0.72 + 0.28 * v)]); }
+    g.beginPath(); P.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0], q[1])); g.closePath(); g.lineJoin = 'round';
+    const line = (c, l) => { g.strokeStyle = c; g.lineWidth = l * u; g.stroke(); };
+    if (lit) { g.shadowColor = C.light; g.shadowBlur = 9 * u * d; line('rgba(255,47,158,.75)', 6); g.shadowBlur = 0; line('#fff', 2.6); } else { line('rgba(16,10,26,.6)', 5.4); line('#fff', 2.4); }
+  }
+
+  function placesScreen(scr) {
+    const el = scr.el, st = q(el, '.gx-stage'), rail = q(el, '.gx-rail'), flow = F1.Game.flow, M = F1.GenMenu, details = rail.classList.contains('gx-more'), items = scr.items;
+    const L = h('div', 'say gen'), strip = h('div', 'strip gs'), tiles = h('div', 'gs-p'), acts = h('div', 'gs-a'), rows = h('div', 'gx-rows');
+    const name = q(st, 'h2'), sub = q(st, '.country'), stats = q(st, '.stats'), ai = q(st, '.gen-ai'), map = q(st, '.gx-map'), recent = q(st, '.gx-recent'), about = q(rail, '.gx-about');
+    const T = s => (s === s.toUpperCase() ? s.toLowerCase() : s).replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+    el.classList.add('g2', details ? 'g2-d' : 'g2-p'); name.className = 'say-t'; genTabs2(scr, L); [name, sub, stats, details ? rows : null, ai].forEach(e => e && L.appendChild(e));
+    Object.defineProperty(q(map, 'canvas'), 'isConnected', { value: false }); // (the map is the picture behind: nothing to draw here)
+    const known = [{ id: 'any', name: 'Anywhere', back: {} }].concat(M.places()), seen1 = new G.ResizeObserver(E => E.forEach(e => placePic(e.target, e.target._p)));
+    let n = 0;
+    for (const it of items) {
+      const e = it.el;
+      if (e.classList.contains('gx-style')) {
+        const p = known[n++], night1 = isNight(p), cv = doc.createElement('canvas'), f = h('div', 'tf'), t = h('div', 'tn', `<b>${T(p.name)}</b>${night1 ? `<span class="ts">${ic('moon')}Night race</span>` : ''}`);
+        Object.defineProperty(cv, 'isConnected', { value: false }); cv._p = p; e._a = q(e, 'small').textContent; e.textContent = ''; e.classList.remove('gx-pic'); e.classList.add('nt', 'pl'); if (night1) e.classList.add('lit'); if (p.id === 'any') e.classList.add('any'); e.setAttribute('aria-label', T(p.name));
+        f.appendChild(cv); if (p.id === 'any') f.insertAdjacentHTML('beforeend', ic('dice')); f.appendChild(t); e.appendChild(f); tiles.appendChild(e); seen1.observe(cv); it.left = it.right = undefined;
+      } else if (e.classList.contains('opt')) {
+        rows.appendChild(e); it.row = e._d; const lk = q(e, '.gx-lock'); if (lk) { lk.className = 'lk' + (lk.classList.contains('on') ? ' on' : ''); lk.innerHTML = ic('unlock') + ic('lock'); } else e.classList.add('nolk');
+      } else if (e.classList.contains('gx-seed')) {
+        const lt = it.left, rt = it.right, a = q(e, '.ar-l'), b = q(e, '.ar-r'), inp = q(e, 'input'), f = h('div', 'tf'); it.step = k => { (k < 0 ? lt : rt)(); F1.Audio.ui.tick(); inp.value = String(flow.genSeed); };
+        a.innerHTML = ic('chL'); b.innerHTML = ic('chR'); [a, q(e, 'label'), b].forEach(x => f.appendChild(x)); e.classList.add('nt', 'ac'); e.appendChild(f); acts.appendChild(e);
+        [[a, -1], [b, 1]].forEach(([x, k]) => x.addEventListener('click', v => { v.stopPropagation(); it.step(k); }));
+        // Enter opens it: the number can be typed then, and left and right (a pad has no number keys) count it
+        const open = it.activate; it.left = it.right = undefined; it.open = on => { e.classList.toggle('open', on); it.left = on ? () => it.step(-1) : undefined; it.right = on ? () => it.step(1) : undefined; };
+        it.activate = () => { if (F1.Game.usingPad) it.open(!it.left); else open(); };
+        inp.addEventListener('keydown', v => { const k = v.key === 'ArrowUp' ? 1 : v.key === 'ArrowDown' ? -1 : 0; if (k) { v.preventDefault(); it.step(k); } });
+      } else if (e.classList.contains('gx-id')) {
+        const f = h('div', 'tf'), b = q(e, 'button'); [...e.children].forEach(x => f.appendChild(x)); e.classList.add('nt', 'ac'); e.appendChild(f); b.classList.add('cp'); q(f, 'input').addEventListener('keydown', v => { if (v.key === 'Escape') e.classList.remove('bad'); }); acts.appendChild(e);
+      } else {
+        const f0 = q(e, '.flag').textContent, go = e.classList.contains('gx-go'), nm = q(e, '.nm'), sb = q(e, '.sub'), off = e.classList.contains('off'), f = h('div', 'tf', ic({ NEW: 'dice', KEEP: 'save', AI: 'brain', AUTO: 'reroll', GO: 'quick', SET: details ? 'back' : 'controls' }[f0] || 'gen')), t = h('div', 'tn');
+        t.appendChild(nm); if (go) sb.className = 'sub ts'; else sb.className = 'sub gs-h'; t.appendChild(sb); f.appendChild(t); e.textContent = ''; e.appendChild(f); e.className = 'nt ac' + (go ? ' gx-go go' : '') + (off ? ' off' : ''); acts.appendChild(e);
+      }
+    }
+    // (the sentence is on the place in focus; away from the places, on the one chosen)
+    if (about) items.filter(i => !i.el._a).forEach(i => { i.onFocus = () => { const c = q(tiles, '.sel'); if (c) about.textContent = c._a; }; });
+    drop(scr); el.appendChild(L); if (about) (compact() ? L : el).appendChild(about); if (!details) strip.appendChild(tiles); strip.appendChild(acts); el.appendChild(strip); if (recent) { recent.classList.add('rc'); el.appendChild(recent); }
+    st.className = 'gx-off'; el.appendChild(st);
+    const words = s => (s === s.toUpperCase() ? T(s).replace(/ Seed (\d)/, ' seed $1').replace(/Night Race/, 'night race').split('  /  ').join(', ').replace(/ \/ /g, ', ') : s), aiS = q(ai, 'span'), plainly = (e, f) => { const v = f(e.textContent); if (v !== e.textContent) e.textContent = v; };
+    const calm = () => { plainly(aiS, nice); plainly(sub, words); qa(stats, 'b').forEach(b => { const m = /^([\d.]+) ?(km|m)$/i.exec(b.textContent); if (m && !b.children.length) b.innerHTML = `${m[1]}<small>${m[2].toLowerCase()}</small>`; }); };
+    calm(); [aiS, sub, stats].forEach(e => new MutationObserver(calm).observe(e, { childList: true, characterData: true, subtree: true }));
+    const look = () => { fit(name, details ? 3.5 : 4.5, details ? 1 : 2); const busy = map.classList.contains('busy'); el.classList.toggle('making', busy); if (busy) night(0.45); else if (flow.track) { night(0); show(flow.track); } };
+    new MutationObserver(look).observe(name, { childList: true, characterData: true, subtree: true }); new MutationObserver(look).observe(map, { attributes: true, attributeFilter: ['class'] }); G.requestAnimationFrame(look);
+    scr.nav = 'spatial';
+    const old = scr.onKey, seed = items.find(i => i.step);
+    // (the seed closes as soon as one goes up or down from it)
+    scr.onKey = c => { if (seed.left && !/^(ArrowLeft|ArrowRight|KeyA|KeyD|Enter|Space)$/.test(c)) { seed.open(false); if (c === 'Escape' || c === 'Backspace') return true; } return old ? old(c) : false; };
+    prompts(scr, [[details ? 'UD' : 'LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details'], ...(details ? [['L', 'Hold']] : []), ['C', 'Copy id'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(p => !F1.Game.usingPad || !/^(0-9|R|F|E|L|C|TAB)$/.test(p[0])));
+  }
+
   // ================= in the race =================
   // Sizes are in em of #hud-skin: 1em is 16 px of a 1080 line screen, times the player's HUD size.
   const N = { e: null, rows: [], g: null, map: null, f: 16, key: '' };
@@ -1449,7 +1562,7 @@
   let bodyEye = null; const small = () => doc.documentElement.classList.toggle('nx-small', compact());
   SK.register({
     id: 'neon', name: 'Neon', hud: typeof HUD === 'undefined' ? undefined : HUD, bg, icons: {},
-    screens: { '*': every, title: titleScreen, welcome: welcomeScreen, mode: modeScreen, offers: offersScreen, gen: genScreen, genSaved: genSavedScreen, profile: profileScreen, loading: loadScreen, pause: pauseScreen, ttend: ttendScreen, results: resultsScreen, quali: qualiScreen, standings: standingsScreen, main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen, setup: setupScreen, carsetup: carSetupScreen, settings: settingsScreen, gfxadv: advScreen, keys: keysScreen, controls: controlsScreen, wheel: wheelScreen, wheelmap: wheelMapScreen, wheelcal: wheelCalScreen },
+    screens: { '*': every, title: titleScreen, welcome: welcomeScreen, mode: modeScreen, offers: offersScreen, gen: s => (F1.GenMenu && q(s.el, '.gx-rail') ? placesScreen : genScreen)(s), genSaved: genSavedScreen, profile: profileScreen, loading: loadScreen, pause: pauseScreen, ttend: ttendScreen, results: resultsScreen, quali: qualiScreen, standings: standingsScreen, main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen, setup: setupScreen, carsetup: carSetupScreen, settings: settingsScreen, gfxadv: advScreen, keys: keysScreen, controls: controlsScreen, wheel: wheelScreen, wheelmap: wheelMapScreen, wheelcal: wheelCalScreen },
     mount() { small(); bodyEye = new MutationObserver(small); bodyEye.observe(doc.body, { attributes: true, attributeFilter: ['class'] }); },
     unmount() { if (bodyEye) bodyEye.disconnect(); bodyEye = null; doc.documentElement.classList.remove('nx-small'); },
     showroom: live,
