@@ -483,6 +483,12 @@
       const won = TR.filter(t => P.trophies[t[0]]).length;
       const stat = use(by('profile', 0), h('div', 'stat', `${icon('person')}<span><b>${P.races}</b>races</span><span><b>${P.wins}</b>wins</span><span><b>${P.podiums}</b>podiums</span><span><b>${won}/${TR.length}</b>trophies</span>`));
       fresh(0); pane.appendChild(cal); pane.appendChild(strip); pane.appendChild(stat);
+      // (as many rounds as the page has room for, and how many follow)
+      const ro = $('.rounds', cal);
+      if (ro && !c.compact && typeof ResizeObserver !== 'undefined') {
+        const li = [...ro.children], end = h('li', 'after not', '<span></span><i></i><b></b>'); ro.appendChild(end);
+        new ResizeObserver(() => { const one = li[0].getBoundingClientRect().height || 0, room = pane.clientHeight - [...cal.children].reduce((n, e) => n + (e === ro ? 0 : e.offsetHeight), 0); if (!one || !pane.clientHeight) return; const fit = Math.floor(room / one + 0.02), all = li.length <= fit, n = all ? li.length : Math.max(0, fit - 1); li.forEach((e, k) => e.classList.toggle('not', k >= n)); end.classList.toggle('not', all || !fit); end.lastChild.textContent = `${li.length - n} more rounds`; }).observe(pane);
+      }
     }
     // ---- race: the kinds down the left, the circuits as an atlas
     const list = (k, ids) => {
@@ -575,7 +581,7 @@
     if (right) t.appendChild(h('div', 'sofar', right));
     return t;
   }
-  const page = (cls, ...els) => { const p = h('div', 'page ' + (cls || '')); els.forEach(e => e && p.appendChild(e)); $$('.desk > .opts, .gx-rail, .gx-grid, .pf-tbl, .pf-tro', p).forEach(o => whole(o, p)); return p; };
+  const page = (cls, ...els) => { const p = h('div', 'page ' + (cls || '')); els.forEach(e => e && p.appendChild(e)); $$('.desk:not(.maps) > .opts, .gx-rail, .gx-grid, .pf-tbl, .pf-tro', p).forEach(o => whole(o, p)); return p; };
   // A list longer than its page ends on a whole row, and a line under it says how many are below (or, at its end, above)
   function whole(o, p) {
     if (phone() || typeof ResizeObserver === 'undefined') return;
@@ -754,7 +760,7 @@
         g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(x - w / 2, hh * (1 - clamp(v || 0, 0, 1)), w, hh); g.restore();
         g.fillStyle = 'rgba(6,9,16,.62)'; const cols = k === 1 ? 5 : 3; for (let i = 0; i < cols; i++) for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(x + (i - (cols - 1) / 2) * 3.4, 3 + j * 3.6, 0.8, 0, 7); g.fill(); }
         plate(g, x - w / 2, 0, w, hh, 1.4); g.strokeStyle = on ? '#fff' : 'rgba(214,224,245,.3)'; g.lineWidth = on ? 0.9 : 0.3; g.stroke(); g.globalAlpha = 1;
-        text(s.on ? `${name} ${Math.round(100 * clamp(v || 0, 0, 1))}%` : name, x, hh + 4.2, 2.5, 600, on ? '#fff' : '#b9c2d5');
+        text(s.on ? `${name} ${Math.round(100 * clamp(v || 0, 0, 1))}%` : name, x, hh + 4.4, Math.max(2.5, 11.5 / U), 600, on ? '#fff' : '#b9c2d5');
       });
     }
     // which way to turn it
@@ -838,7 +844,7 @@
     const top = h('div', 'rigs up'); let now = null;
     // (on its screen: what is held down on it now, else what the row in focus is set to)
     rig(top, { tall: 100, mid: 42, state: () => { const s = wheelNow(); if (!s) return OFF; const W = F1.Wheel, gp = W.find(W.pads()).gp, k = gp.buttons.findIndex(b => b.pressed || b.value > 0.5), b = now && $('.wm-b', now.el), nm = now && $('.on', now.el); s.deg = 0; s.big = k >= 0 ? String(k + 1) : b ? low(words(b.textContent)) : ''; s.sub = k >= 0 ? 'Button' : nm ? words(nm.textContent) : ''; return s; } });
-    const p = page('', desk, side); p.appendChild(top); wrap.replaceWith(bar(scr, 'Wheel', 'Buttons'), p); side.appendChild(cap); side.appendChild(acts(done));
+    const p = page('mapd', desk, side); p.appendChild(top); wrap.replaceWith(bar(scr, 'Wheel', 'Buttons'), p); side.appendChild(cap); side.appendChild(acts(done));
     scr.nav = 'spatial';
     scr.items.forEach(it => { it.onFocus = () => { now = it; }; });
     asWords(cap, t => low(t).replace(/\besc\b/, 'Esc').replace(/\bbackspace\b/, 'Backspace').replace(/\s+/g, ' '));
@@ -984,7 +990,7 @@
     const db = D1.find(d => $('.db-tip', d)), tro = D1.map(d => $('.db-tro', d)).filter(Boolean).map(e => `${icon('trophy')}<b>World Champion</b> ${$('span', e).textContent}`);
     const q = done ? told(`<b>${esc(w.name)}</b> is World Champion with ${esc(w.team)}, on ${w.pts} points`, tro) : db ? said(esc($('.db-tip', db).textContent), $$('.db-l span', db).map(e => e.innerHTML)) : k === 0 ? told(`You lead the championship with <b>${me.pts}</b> points`) : me ? told(`<b>${w.pts - me.pts}</b> points to the lead`) : null;
     st.wall = me ? 'P' + (k + 1) : '';
-    lead(scr, done ? 'Final standings' : 'Standings', `${ch.career ? (c.compact ? 'Season ' : 'Career, season ') + ch.career.season : 'Championship'}, ${c.compact ? '' : 'after '}round ${ch.round + 1} of ${T().DEFS.length}`, tbl, q, cross(scr, answers(scr, t => (/^NEXT ROUND/.test(t) ? 'Next: ' + short(T().DEFS[ch.round + 1].name) : '')))); scr._long = tbl;
+    lead(scr, done ? 'Final standings' : 'Standings', `${ch.career ? (c.compact ? 'Season ' : 'Career, season ') + ch.career.season : 'Championship'}, ${c.compact ? 'round ' + (ch.round + 1) : `after round ${ch.round + 1} of ${T().DEFS.length}`}`, tbl, q, cross(scr, answers(scr, t => (/^NEXT ROUND/.test(t) ? 'Next: ' + short(T().DEFS[ch.round + 1].name) : '')))); scr._long = tbl;
   };
   S.quali = (scr, c) => {
     const el = scr.el, o = c.opts, tbl = table($('.res-scroll', el)), me = o.rows.find(r => r.me), cut = o.cut, ld = o.rows[0], out = me && me.out;
