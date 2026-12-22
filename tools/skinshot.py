@@ -31,8 +31,9 @@ INIT = """
 })();"""
 
 
-def serve(rev):
-    """The game from this folder (or its code from a commit), with the page side of the test put in before game.js."""
+def serve(rev, page=True):
+    """The game from this folder (or its code from a commit), with the page side of the test put in before game.js.
+    (page False: without it, the game as it is: the page side leaves out the car models and the offline copy)"""
     kept = {}
     if rev:
         t = subprocess.run(['git', '-C', str(ROOT), 'archive', rev, 'js', 'css', 'index.html', ':(exclude)js/assets'], capture_output=True, check=True).stdout
@@ -49,7 +50,7 @@ def serve(rev):
                 f = (ROOT / path).resolve()
                 b = f.read_bytes() if ROOT in f.parents and f.is_file() else None
             if b is None: self.send_response(404); self.send_header('content-length', '0'); self.end_headers(); return
-            if path == 'index.html': b = re.sub(rb'(<script src="js/game\.js)', rb'<script src="__page.js"></script>\n\1', b)
+            if page and path == 'index.html': b = re.sub(rb'(<script src="js/game\.js)', rb'<script src="__page.js"></script>\n\1', b)
             self.send_response(200)
             self.send_header('content-type', self.guess_type(path)); self.send_header('content-length', str(len(b)))
             self.send_header('cache-control', 'max-age=600'); self.end_headers()
