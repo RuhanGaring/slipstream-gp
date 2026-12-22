@@ -247,6 +247,8 @@ without a GPU; `tools/hudcost.py --skins <id>` in a real race, with style and la
 - A bar is a `transform: scaleX(var)` of an element or a small canvas, not a width. Canvases through `F1.HUD.canvas(cv, w, h)` (returns
   the 2D context, drawn on the CPU), small, redrawn only on `m.fast`, slow things on `m.slow`.
 - No filter, backdrop-filter, blend mode, blurred shadow, mask on anything that changes; no css animation that runs all race.
+- No `:has()` whose subject is at or above the HUD (`html:has(body.compact)`): the browser checks it again on every figure the HUD
+  writes, 0.4 ms a frame. Set a class from script instead (`rootSize` in js/skins/streak.js).
 - The player's HUD size is a zoom on `#hud`; design at 1. On a phone (`m.touch`) the thumbs have the bottom corners (steering
   left, two pedals right) and the top right 330 px hold pause, camera, overtake, back and pit: place the HUD clear of them.
 
