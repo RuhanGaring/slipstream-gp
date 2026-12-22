@@ -11247,7 +11247,7 @@ void main() {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
     nearOk.clear();
-    { const nm = GFX.carNearMax == null ? 5 : GFX.carNearMax | 0;
+    { const nm = GFX.carNearMax != null ? GFX.carNearMax | 0 : GFX.lite ? 2 : 5;
       if (nm > 0 && cars.length > nm) {
         NEAR_D2.length = 0;
         for (let i = 0; i < cars.length; i++) {
@@ -11330,6 +11330,7 @@ void main() {
       }
       // detail level by distance to the camera
       if (bu.lodGroups) {
+        if (!!GFX.lite !== !!ud.liteOn) { ud.liteOn = !!GFX.lite; RC.liteCar(body, ud.liteOn); }
         const d2 = (c.x - camera.position.x) ** 2 + (c.y - camera.position.z) ** 2;
         // full detail close up, the low-detail model further out, then the merged far mesh
         // (one draw call); in Rock even the player's car is low detail outside the cockpit

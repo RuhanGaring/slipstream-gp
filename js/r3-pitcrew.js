@@ -82,8 +82,8 @@
     // A spare wheel as the car's own are: an 18 inch rim inside a 720 mm tyre, rounded at the shoulders,
     // its sidewall ringed in the compound's colour (the instance colour; the rubber black). Its axis the
     // way its carrier faces: onto the hub.
-    const tyreG = new THREE.LatheGeometry([[0.232, -0.165], [0.3, -0.172], [0.345, -0.16], [0.36, -0.12], [0.362, 0], [0.36, 0.12], [0.345, 0.16], [0.3, 0.172], [0.232, 0.165]].map(([r, y]) => new THREE.Vector2(r, y)), 28);
-    tyreG.rotateX(Math.PI / 2); tyreG.computeVertexNormals();
+    const TYP = [[0.232, -0.165], [0.3, -0.172], [0.345, -0.16], [0.36, -0.12], [0.362, 0], [0.36, 0.12], [0.345, 0.16], [0.3, 0.172], [0.232, 0.165]];
+    const tyreOf = (P, n) => { const g = new THREE.LatheGeometry(P.map(([r, y]) => new THREE.Vector2(r, y)), n); g.rotateX(Math.PI / 2); g.computeVertexNormals(); return g; }, tyreG = tyreOf(TYP, 28);
     const rimG = new THREE.CylinderGeometry(0.234, 0.234, 0.31, 24, 1, false); rimG.rotateX(Math.PI / 2);
     const tyreM = std({ color: '#ffffff', roughness: 0.85 });
     tyreM.userData.patchKey = 'crewTyre';
@@ -121,8 +121,8 @@
     const thighGL = kitG(limb(THP, 9), -1), thighGR = kitG(limb(THP, 9), 1), shinGL = kitG(limb(SHP, 9), -1), shinGR = kitG(limb(SHP, 9), 1);
     // A full-face helmet: rounder than a head, longer front to back, the chin bar forward and the rim
     // drawn in under the jaw.
-    const headG = new THREE.SphereGeometry(0.14, 16, 12);
-    {
+    const headOf = (nu, nv) => {
+      const headG = new THREE.SphereGeometry(0.14, nu, nv);
       const a = headG.attributes.position;
       for (let k = 0; k < a.count; k++) {
         let x = a.getX(k) * 0.93, y = a.getY(k) * 1.03, z = a.getZ(k) * 1.1;
@@ -131,23 +131,25 @@
         a.setXYZ(k, x, y, z);
       }
       headG.computeVertexNormals();
-    }
-    kitG(headG);
+      return kitG(headG);
+    }, headG = headOf(16, 12);
     // a glove: the palm wide and flat, the fingers together and curled a little in
-    const handG = limb([[0, 0.07, 0.055], [0.3, 0.092, 0.05, 0.004], [0.7, 0.088, 0.042, 0.01], [1, 0.065, 0.03, 0.018]], 6); handG.scale(1, 0.17, 1);
+    const HAP = [[0, 0.07, 0.055], [0.3, 0.092, 0.05, 0.004], [0.7, 0.088, 0.042, 0.01], [1, 0.065, 0.03, 0.018]];
+    const handG = limb(HAP, 6); handG.scale(1, 0.17, 1);
     // A boot: a ring lofted from the heel to the toe, its ankle higher than the toe, the sole flat.
-    const bootG = (() => {
-      const R = [[0, 0.085, 0.13], [0.12, 0.096, 0.135], [0.4, 0.1, 0.1], [0.7, 0.102, 0.078], [0.9, 0.088, 0.058], [1, 0.05, 0.036]], L = 0.29;
-      const g = limb(R, 8), a = g.attributes.position;
+    const bootOf = (R, n) => {
+      const L = 0.29;
+      const g = limb(R, n), a = g.attributes.position;
       for (let k = 0; k < a.count; k++) {
         const t = -a.getY(k), x = a.getX(k), h = a.getZ(k);
         // (each ring's height from its row; the two end centres after the rings)
-        const d = R[k < R.length * 8 ? Math.floor(k / 8) : k === R.length * 8 ? 0 : R.length - 1][2];
+        const d = R[k < R.length * n ? Math.floor(k / n) : k === R.length * n ? 0 : R.length - 1][2];
         const yy = (h < 0 ? h * 0.25 : h) + d * 0.125;
         a.setXYZ(k, x, yy, t * L - 0.09);
       }
       g.computeVertexNormals(); return g;
-    })();
+    };
+    const BOP = [[0, 0.085, 0.13], [0.12, 0.096, 0.135], [0.4, 0.1, 0.1], [0.7, 0.102, 0.078], [0.9, 0.088, 0.058], [1, 0.05, 0.036]], bootG = bootOf(BOP, 8);
     const unit = new THREE.BoxGeometry(1, 1, 1);
     // A wheel gun as the crews' are, its nose (the socket) forward along +z, 0.18 m from its middle:
     // the body in the team's colour (the instance colour), the socket, rear cap, pistol grip, front
@@ -170,6 +172,16 @@
       return g;
     })();
     const geo = { torso: torsoG, pelvis: pelvisG, head: headG, uarmL: uarmGL, uarmR: uarmGR, farmL: farmGL, farmR: farmGR, handL: handG, handR: handG, legL: thighGL, legR: thighGR, shinL: shinGL, shinR: shinGR, bootL: bootG, bootR: bootG, tyre: tyreG, rim: rimG, gun: gunG, jack: unit };
+    // The same people for a crew seen from the track: some 190 of them stand along the lane, 2,100 triangles each, and from
+    // sixty metres a person is thirty pixels high. The same profiles with fewer sides, about a quarter of the triangles; the
+    // whole lane changes together, and to the full ones as soon as the camera is near any crew (update, below).
+    const rimL = new THREE.CylinderGeometry(0.234, 0.234, 0.31, 10, 1, false); rimL.rotateX(Math.PI / 2);
+    const gunL = new THREE.BoxGeometry(0.09, 0.09, 0.32); gunL.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(gunL.attributes.position.count * 3).fill(0.6), 3));
+    const pick = (P, ...k) => k.map(i => P[i]), TOP = [[0, 0.15, 0.14, 0.01], [0.08, 0.38, 0.215], [0.22, 0.45, 0.27, 0.012], [0.62, 0.38, 0.23], [1, 0.36, 0.22]];
+    const handL = limb(pick(HAP, 1, 3), 4), bootL = bootOf(pick(BOP, 0, 2, 5), 5); handL.scale(1, 0.17, 1);
+    const far = { torso: kitG(limb(TOP, 7), 0), pelvis: kitG(limb([[0, 0.37, 0.23], [1, 0.33, 0.22]], 6), 0), head: headOf(9, 6), uarmL: kitG(limb(pick(UAP, 0, 4), 5), -1), uarmR: kitG(limb(pick(UAP, 0, 4), 5), 1),
+      farmL: kitG(limb(pick(FAP, 1, 4), 5), -1), farmR: kitG(limb(pick(FAP, 1, 4), 5), 1), handL, handR: handL, legL: kitG(limb(pick(THP, 0, 4), 5), -1), legR: kitG(limb(pick(THP, 0, 4), 5), 1),
+      shinL: kitG(limb(pick(SHP, 0, 2, 4), 5), -1), shinR: kitG(limb(pick(SHP, 0, 2, 4), 5), 1), bootL, bootR: bootL, tyre: tyreOf(pick(TYP, 0, 1, 3, 5, 7, 8), 14), rim: rimL, gun: gunL, jack: unit };
     // The overalls in the team's colour (the instance colour) with its accent (aKit) in stripes down
     // the outside of each sleeve and leg and the body's sides and over the shoulders, as the crews'
     // are; the collar, cuffs and belt dark; sponsors' patches in white on the chest, belly, back and
@@ -299,7 +311,7 @@
     });
     for (const p of PARTS) { if (meshes[p].instanceColor) meshes[p].instanceColor.needsUpdate = true; }
     kit.needsUpdate = true;
-    S = { meshes, crews, tr, time: 0, root };
+    S = { meshes, crews, tr, time: 0, root, geo, far, isFar: false };
     for (const cr of crews) pose(cr, 0);
     for (const p of PARTS) meshes[p].instanceMatrix.needsUpdate = true;
   }
@@ -923,6 +935,12 @@
     if (!S) return;
     S.time += dt; S.cars = cars;
     let any = false;
+    const eye = F1.R3 && F1.R3.camera && F1.R3.camera.position;
+    if (eye) {
+      let d2 = 1e12; for (const cr of S.crews) d2 = Math.min(d2, (eye.x - cr.box.x) ** 2 + (eye.z - cr.box.y) ** 2);
+      const lim = (F1.R3S && F1.R3S.lite.on ? 18 : 55) + (S.isFar ? -3 : 3), far = d2 > lim * lim;
+      if (far !== S.isFar) { S.isFar = far; for (const p of PARTS) S.meshes[p].geometry = (far ? S.far : S.geo)[p]; }
+    }
     for (const cr of S.crews) {
       let car = null, best = 1e9;
       for (const c of cars) {

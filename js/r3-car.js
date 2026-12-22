@@ -898,7 +898,9 @@
     };
     MD.farCh = list;
     MD.farU = { value: null };
-    MD.farG = [[build(false), farMaterial(MD, false)], [build(true), farMaterial(MD, true)]].filter(x => x[0]);
+    // (the far level's vertices gathered in 3 cm cells, under half a pixel at the 90 m and more it is shown from)
+    const thin = (g, c) => g && F1.R3Lod ? F1.R3Lod.cluster(g, c, { uvName: 'aFaUv', keys: ['aFaRect'] }) : g;
+    MD.farG = [[thin(build(false), 0.03), farMaterial(MD, false)], [thin(build(true), 0.03), farMaterial(MD, true)]].filter(x => x[0]);
     MD.midG = [[build(false, mid), MD.farG[0][1]], [build(true, mid), (MD.farG[1] || [])[1] || farMaterial(MD, true)]].filter(x => x[0]);
     return MD.farG;
   }
@@ -1230,6 +1232,11 @@
   // same depth material: the same shadow. Cut-out parts keep their own (their depth needs the
   // texture). The wheels, the wing flap and the driver are not part of it: they move.
   const _sv = new THREE.Vector3();
+  // The low presets' lighter copies (js/r3-lod.js), made once a shape when first asked for: the shadow's casters in 4 cm
+  // cells, about its map's texel there, and the mid level in 3 cm ones. liteCar puts a car on them, or back
+  const LITES = new WeakMap();
+  const liteOf = (g, cell, o) => { let r = LITES.get(g); if (!r) { r = F1.R3Lod ? F1.R3Lod.cluster(g, cell, o) : g; LITES.set(g, r); } return r; };
+  function liteCar(root, on) { root.traverse(q => { const l = q.userData.lite; if (l) q.geometry = on ? l[1]() : l[0]; }); }
   function shadowBody(MD) {
     if (MD.shBody) return MD.shBody;
     const by = new Map();
@@ -1414,7 +1421,7 @@
       const q = new THREE.Mesh(s.G, new THREE.MeshBasicMaterial({ side: s.side, colorWrite: false, depthWrite: false }));
       q.material.shadowSide = s.shadowSide != null ? s.shadowSide : null;
       q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
-      q.userData.shOnly = true; q.userData.noSplit = true;
+      q.userData.shOnly = true; q.userData.noSplit = true; q.userData.lite = [s.G, () => liteOf(s.G, 0.04, { nrm: false, keys: ['aWb'] })];
       const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
       d.onBeforeCompile = sh => whlPatch(sh, hold);
       d.customProgramCacheKey = () => 'whlDepth';
@@ -1505,6 +1512,7 @@
         const q = new THREE.Mesh(g, m);
         q.castShadow = true; q.receiveShadow = false; q.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) q.layers.enable(F1.R3Shadow.CAR_SH);
         q.userData.shOnly = true; q.userData.noSplit = true;
+        q.userData.lite = [g, () => liteOf(g, 0.04, { nrm: false })];
         lodGroups[0].add(q); shBody.meshes.push(q);
         if (halo) shBody.halo.push(q);
       }
@@ -1605,7 +1613,7 @@
     farG.visible = false;
     root.add(farG);
     const midG = new THREE.Group();
-    for (const [G2, mat] of MD.midG) { const q = new THREE.Mesh(G2, mat); q.castShadow = !mat.transparent; q.receiveShadow = true; midG.add(q); }
+    for (const [G2, mat] of MD.midG) { const q = new THREE.Mesh(G2, mat); q.castShadow = !mat.transparent; q.userData.lite = mat.transparent ? null : [G2, () => liteOf(G2, 0.03, { uvName: 'aFaUv', keys: ['aFaRect'] })]; q.receiveShadow = true; midG.add(q); }
     for (const p of mergedBody(MD, MD.lods[1])) if (p.m === MD.rear) { const q = meshOf(p.G, p.m); q.castShadow = false; midG.add(q); }
     for (const [m, G2] of wheelsLowGeo(MD)) if (isTyre(MD, m)) { const q = meshOf(G2, m); q.position.y = WL_Y; q.receiveShadow = true; midG.add(q); }
     midG.visible = false;
@@ -2880,7 +2888,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { liteCar, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);

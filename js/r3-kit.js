@@ -299,21 +299,42 @@
   // A chunk: its centre and radius in the ground plane and its meshes by LOD. o.lod: [LOD0 to, LOD1 to]
   // metres from the chunk's edge; o.far: drawn to (as the circuit's other far-culled meshes)
   function chunkOf(root, x, z, r, meshes, o) {
-    const ch = { x, z, r, lods: meshes, d0: (o.lod || [70, 220])[0], d1: (o.lod || [70, 220])[1], far: o.far || 900, cur: -2 };
+    const ch = { x, z, r, lods: meshes, d0: (o.lod || [70, 220])[0], d1: (o.lod || [70, 220])[1], far: o.far || 900, cur: -2, near: meshes.length < 2 && (o.far || 900) < 200 };
     for (const l of meshes) for (const m of l) { m.visible = false; m.userData.noSplit = true; m.userData.noProxy = true; m.userData.kit = 1; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); K.stats.meshes++; }
     (root.userData.kitChunks || (root.userData.kitChunks = [])).push(ch);
     K.stats.chunks++;
     return ch;
   }
   // every frame: the level of each chunk from the camera (lift: the scene's far-cull widening for a high camera)
+  // (the low presets, K.lodK under 1: never the closest level, which is for a camera standing at a barrier; the second one
+  // casts the shadow in its place, and the farthest is thinned further, js/r3-lod.js, in cells of a pixel or so at 60 m)
+  const thinG = new WeakMap();
+  function liteChunks(list, on) {
+    list.lite = on;
+    for (const ch of list) {
+      ch.cur = -2; for (const ls of ch.lods) for (const m of ls) m.visible = false;
+      if (ch.lods.length > 1) for (const m of ch.lods[1]) { if (on && m.userData.cast1) { m.castShadow = true; if (m.userData.dm) m.customDepthMaterial = m.userData.dm; } else m.castShadow = false; }
+      if (ch.lods.length > 2 && F1.R3Lod) for (const m of ch.lods[2]) {
+        if (!m.userData.g0) m.userData.g0 = m.geometry;
+        const g = m.userData.g0; let t = g;
+        if (on) { const k = g.attributes.position; t = thinG.get(k); if (!t) { t = F1.R3Lod.cluster(g, 0.12, { uv: 0.25 }); thinG.set(k, t); } if (g.isInstancedBufferGeometry) t = Object.assign(new THREE.InstancedBufferGeometry(), { index: t.index, attributes: Object.assign({}, t.attributes, instOf(g)), instanceCount: g.instanceCount, boundingBox: g.boundingBox, boundingSphere: g.boundingSphere }); }
+        m.geometry = t;
+      }
+    }
+  }
+  const instOf = g => { const o = {}; for (const k in g.attributes) if (g.attributes[k].isInstancedBufferAttribute) o[k] = g.attributes[k]; return o; };
   K.update = (root, cam, lift = 1) => {
     const list = root && root.userData.kitChunks;
     if (!list) return;
+    const lite = K.lodK < 1;
+    if (list.lite !== lite) liteChunks(list, lite);
     for (const ch of list) {
+      if (lite && ch.near) { if (ch.cur !== -1) { for (const m of ch.lods[0]) m.visible = false; ch.cur = -1; } continue; } // (a stand's modelled seats: its rows painted on the lighter level do)
       const dx = ch.x - cam.x, dz = ch.z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - ch.r);
       const hy = ch.cur >= 0 ? 4 : 0; // (a few metres' hysteresis so a chunk on a boundary does not flicker)
-      let l = d < ch.d0 * K.lodK + (ch.cur === 0 ? hy : -hy) ? 0 : d < ch.d1 * K.lodK + (ch.cur === 1 ? hy : -hy) ? 1 : d < ch.far * lift ? 2 : -1;
+      let l = !lite && d < ch.d0 + (ch.cur === 0 ? hy : -hy) ? 0 : d < ch.d1 * K.lodK + (ch.cur === 1 ? hy : -hy) ? 1 : d < ch.far * lift ? 2 : -1;
       if (l >= ch.lods.length) l = ch.lods.length - 1;
+      if (lite && l >= 0 && ch.lods.length > 1 && l < 1) l = 1;
       if (l === ch.cur) continue;
       if (ch.cur >= 0) for (const m of ch.lods[ch.cur]) m.visible = false;
       if (l >= 0) for (const m of ch.lods[l]) m.visible = true;
@@ -397,7 +418,7 @@
             im.setMatrixAt(i, M4.compose(P, Q, S));
           });
           im.computeBoundingSphere();
-          im.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); im.receiveShadow = true;
+          im.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); im.userData.cast1 = l === 1 && o.cast !== false && !(part === 'ad' && o.adCast === false); im.receiveShadow = true;
           K.stats.tris += its.length * raws[part].idx.length / 3;
           ms.push(im);
         }
@@ -507,8 +528,8 @@
         const ms = meshes.map((list, l) => list.map(([g, mt, part]) => {
           g.boundingBox = box.clone(); g.boundingSphere = sph.clone();
           const m = new THREE.Mesh(g, mt);
-          m.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.receiveShadow = true;
-          if (m.castShadow) m.customDepthMaterial = bendDepth();
+          m.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.userData.cast1 = l === 1 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.receiveShadow = true;
+          if (m.castShadow) m.customDepthMaterial = bendDepth(); else if (m.userData.cast1) m.userData.dm = bendDepth();
           return m;
         }));
         chunks.push(chunkOf(root, sph.center.x, sph.center.z, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2, ms, o));
@@ -561,7 +582,7 @@
           g.setIndex(new THREE.BufferAttribute(b.idx, 1));
           g.computeBoundingSphere();
           const m = new THREE.Mesh(g, mt);
-          m.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.receiveShadow = true;
+          m.castShadow = l === 0 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.userData.cast1 = l === 1 && o.cast !== false && !(part === 'ad' && o.adCast === false); m.receiveShadow = true;
           K.stats.tris += b.i / 3;
           ms.push(m);
         }
@@ -644,7 +665,7 @@
           g.setIndex(new THREE.BufferAttribute(idx, 1));
           g.computeBoundingSphere();
           const m = new THREE.Mesh(g, mt);
-          m.castShadow = l === 0 && o.cast !== false; m.receiveShadow = true;
+          m.castShadow = l === 0 && o.cast !== false; m.userData.cast1 = l === 1 && o.cast !== false; m.receiveShadow = true;
           K.stats.tris += ni / 3;
           ms.push(m);
         }
