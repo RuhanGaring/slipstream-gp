@@ -939,8 +939,9 @@
         '  float kBf = fract(kU.x), kBe = min(kBf, 1.0 - kBf) * uKerbBlk;',
         '  diffuseColor.rgb *= 1.0 - 0.2 * (1.0 - kSs(0.0, 0.003 + kPx * 1.5, kBe)) * (1.0 - kSs(0.01, 0.05, kPx));',
         // the paint itself: a little uneven in tone, as a hand-rolled coat is
-        // (and a season old: a tenth of its colour and light gone, more in broad patches)
-        '  { float kOld = 0.08 + 0.12 * wNoise(kW * 0.21 + 9.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), kOld) * (1.0 - kOld); }',
+        // (and a season old: faded in broad patches, vivid where it was touched up; each block was cast and painted by itself, a
+        // shade lighter, darker, warmer or cooler than the next)
+        '  { float kOld = 0.02 + 0.2 * kSs(0.45, 0.8, wNoise(kW * 0.21 + 9.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), kOld) * (1.0 - 0.5 * kOld); float kB1 = kHash(vec2(floor(kU.x), 5.0)), kB2 = kHash(vec2(floor(kU.x), 23.0)); diffuseColor.rgb *= (0.84 + 0.2 * kB1) * mix(vec3(1.02, 1.0, 0.96), vec3(0.97, 1.0, 1.05), kB2); }',
         '  diffuseColor.rgb *= 0.94 + 0.08 * wNoise(kW * 3.1) + 0.04 * wNoise(kW * 17.0);',
         '  float kGrit = wNoise(kW * 140.0) * 0.6 + wNoise(kW * 410.0 + 31.0) * 0.4;',
         '  diffuseColor.rgb *= 0.88 + 0.24 * kGrit;',
@@ -951,11 +952,16 @@
         // One to a painted block of up to 1.4 m, two or more to a longer one. Its slope goes to the normal below; the
         // drop's face holds dirt and shade.
         '  float kRn = max(1.0, floor(uKerbBlk / 0.95 + 0.5)), kRp = fract(kU.x * kRn), kRfw = fwidth(kU.x * kRn);',
-        '  float kRk = uKerbRidge * kSs(0.03, 0.12, kC) * (1.0 - kSs(0.9, 0.98, kC)) * (1.0 - kSs(0.08, 0.25, kRfw));',
-        '  float kRise = 1.0 - kSs(0.8, 0.88, kRp), kRh = kRp < 0.84 ? kRp / 0.84 : (1.0 - kRp) / 0.16;',
+        '  float kRk = uKerbRidge * kSs(0.02, 0.12, kC) * (1.0 - kSs(0.84, 0.98, kC)) * (1.0 - kSs(0.08, 0.25, kRfw));',
+        '  float kRise = 1.0 - kSs(0.825, 0.85, kRp), kRh = kRp < 0.84 ? kRp / 0.84 : (1.0 - kRp) / 0.16;',
         '  float kRd = kRise / 0.84 - (1.0 - kRise) / 0.16;',
-        '  float kRibS = kRk * 0.018 * kRd * kRn / uKerbBlk;',   // (m of height per m along: an 18 mm ramp, the surveyed median)
-        '  diffuseColor.rgb *= 1.0 - 0.04 * kRk * (1.0 - kRh) - 0.22 * kRk * (1.0 - kSs(0.0, 0.05, kRp));', // (shade only at the foot of the next ramp: the step's face is the cleanest paint there is)
+        '  float kRibS = kRk * 0.025 * kRd * kRn / uKerbBlk, kEdgS = uKerbRidge * 0.025 * kRh * (kDs(0.02, 0.12, kC) - kDs(0.84, 0.98, kC)) / 1.3;',   // (m of height per m, along and across: a 25 mm ramp, its step a sixth of it, and the bevels down to the road and the back; as in the mesh, js/render3d.js KERB_H, KERB_F)
+        '  diffuseColor.rgb *= 1.0 - 0.04 * kRk * (1.0 - kRh) - 0.42 * kRk * (1.0 - kSs(0.0, 0.07, kRp));', // (shade only at the foot of the next ramp: the step's face is the cleanest paint there is)
+        // the concrete under the paint: pits the size of a pea where air sat in the mould, hairline cracks across a few
+        // blocks, a skin that is never flat (its slopes are below, with the grit)
+        '  float kNr = 1.0 - kSs(0.004, 0.018, kPx), kPitN = wNoise(kW * 62.0), kPit = kSs(0.74, 0.86, kPitN) * kSs(0.35, 0.6, wNoise(kW * 3.7 + 21.0)) * kNr;',
+        '  float kCrk = (1.0 - kSs(0.004, 0.016 + kPx * 2.0, abs(wNoise(kW * 1.9 + wNoise(kW * 9.0) * 0.25) - 0.5))) * kSs(0.56, 0.7, wNoise(kW * 0.45 + 33.0)) * (1.0 - kSs(0.006, 0.025, kPx));',
+        '  diffuseColor.rgb *= (1.0 - 0.6 * kPit) * (1.0 - 0.55 * kCrk);',
         // chips: paint broken back to grey concrete, mostly on the lip and the first third, where
         // tyres strike it, and along the block edges
         '  float kChW = (1.0 - kSs(0.15, 0.45, kC)) * 0.7 + 0.3 * kSs(0.55, 0.8, wNoise(kW * 0.6 + 7.0)) + (1.0 - kSs(0.02, 0.09, kBe)) * 0.5;',
@@ -991,7 +997,10 @@
         '  float kFr = 0.05 * (wNoise(vec2(kA * 6.0, kC * 5.0)) - 0.5), kLie = kSs(0.02, 0.12, kC + kFr) * (1.0 - kSs(mix(0.4, 0.86, kUse), mix(0.85, 0.96, kUse), kC + kFr));',
         '  float kFace = kRk * (1.0 - kRise), kTop = mix(0.85, (0.72 + 0.28 * kSs(0.0, 0.5, kRp)), kRk) * (1.0 - 0.93 * kFace);',
         '  float kSm = wNoise(vec2(kC * 9.0, kA * 0.33 + 5.0)) * 0.45 + wNoise(vec2(kC * 31.0, kA * 0.5 + 9.0)) * 0.35 + wNoise(vec2(kC * 97.0, kA * 0.9)) * 0.2;',
-        '  float kFilm = clamp(kLie * kTop * (mix(0.12, 0.72, kUse) + mix(0.5, 0.42, kUse) * (kSs(0.2, 0.75, kSm) * 1.6 - 0.6) + 0.18 * (wNoise(kW * 1.9 + 3.0) - 0.5)) * mix(1.0, 0.25 + 0.75 * kSs(0.012, 0.045, kBe), 1.0 - kSs(0.02, 0.08, kPx)), 0.0, 0.95);',
+        '  float kFilm = clamp(kLie * kTop * (mix(0.12, 0.72, kUse) + mix(0.5, 0.42, kUse) * (kSs(0.2, 0.75, kSm) * 1.6 - 0.6) + 0.4 * (kHash(vec2(floor(kU.x * kRn), 37.0)) - 0.5) + 0.35 * (wNoise(kW * 1.9 + 3.0) - 0.5)) * mix(1.0, 0.25 + 0.75 * kSs(0.012, 0.045, kBe), 1.0 - kSs(0.02, 0.08, kPx)), 0.0, 0.95);',
+        // (laid down by thousands of passes, scraped off again by the next: cloudy, broken, with bare scratches along it)
+        '  { float kM = wNoise(vec2(kA * 1.3, kC * 9.0) + 3.0) * 0.4 + wNoise(vec2(kA * 4.6, kC * 31.0) + 7.0) * 0.34 + wNoise(vec2(kA * 17.0, kC * 104.0)) * 0.26, kSc = kSs(0.7, 0.86, wNoise(vec2(kC * 150.0, kA * 1.6) + 19.0)) * (1.0 - kSs(0.004, 0.02, kPx));',
+        '    kFilm = clamp(kFilm * (0.42 + 1.05 * kSs(0.2, 0.78, kM)), 0.0, 0.92) * (1.0 - 0.6 * kSc); }',
         '  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.15, 0.155, 0.17) + vec3(0.011, 0.0112, 0.0122) * (0.8 + 0.4 * kGrit), kFilm);',
         '  kRub = max(kRub, kTr) + 0.03 + 0.05 * kNear;',
         '  diffuseColor.rgb *= 1.0 - kRub;',
@@ -1003,14 +1012,14 @@
         // surveyed kerbs' back tenth sits at 0.94-0.97, E:/f1/real/study/KERBS.md)
         '  diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, vec3(0.34, 0.325, 0.3) * (0.85 + 0.3 * wNoise(kW * 30.0))), kDust * 0.4);',
         '  float kGrime = wNoise(kW * 0.35) * 0.6 + wNoise(kW * 1.3) * 0.4;',
-        '  diffuseColor.rgb *= mix(0.84, 1.0, kGrime);',
+        '  diffuseColor.rgb *= mix(0.86, 1.06, kGrime);',
       ].join('\n'))
         // the paint is a satin coat; rubber, chips and dust are duller, the grooves dullest
         .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
-        '  roughnessFactor = mix(0.5, 0.64, kGrime) + 0.08 * (1.0 - kRh) * kRk + 0.12 * (kGrit - 0.5);',
+        '  roughnessFactor = mix(0.36, 0.52, kGrime) + 0.08 * (1.0 - kRh) * kRk + 0.12 * (kGrit - 0.5);',
         '  roughnessFactor = mix(roughnessFactor, 0.86, max(kChip, kDust * 0.8));',
-        '  roughnessFactor = mix(roughnessFactor, 0.78, clamp(max(kRub * 1.4, kFilm), 0.0, 1.0));',
+        '  roughnessFactor = mix(roughnessFactor, mix(0.46, 0.74, wNoise(kW * 7.0)), clamp(max(kRub * 1.4, kFilm), 0.0, 1.0));',
       ].join('\n'))
         // the relief: ribs (along) and the paint's grit (both ways) as slopes in the kerb's own
         // frame, the grit read from the noise a few centimetres and a few millimetres across
@@ -1018,14 +1027,17 @@
         '#include <normal_fragment_maps>',
         '#if defined( USE_NORMALMAP_TANGENTSPACE )',
         '  {',
-        '    vec2 kG = vec2(-kRibS, 0.0);',
-        '    float kGk = 1.0 - kSs(0.004, 0.014, kPx), kGk2 = 1.0 - kSs(0.0012, 0.004, kPx);',
+        '    vec2 kG = vec2(-kRibS, -kEdgS);',
+        '    float kGk = 1.0 - kSs(0.006, 0.026, kPx), kGk2 = 1.0 - kSs(0.0012, 0.004, kPx);',
         '    if (kGk > 0.0) {',
         '      vec2 p1 = vec2(kA, kC * 1.3) * 70.0;',
         '      float n0 = wNoise(p1), nx = wNoise(p1 + vec2(0.5, 0.0)), ny = wNoise(p1 + vec2(0.0, 0.5));',
-        '      kG -= vec2(nx - n0, ny - n0) * 140.0 * 0.0011 * kGk;',
+        '      kG -= vec2(nx - n0, ny - n0) * 140.0 * 0.0019 * kGk;',
+        // (and the skin's own waves, a hand and a finger across, a millimetre or two deep, drawn out along the kerb)
+        '      vec2 p0 = vec2(kA * 0.7, kC * 1.3) * 9.0; float w0 = wNoise(p0) + 0.4 * wNoise(p0 * 2.7), wx = wNoise(p0 + vec2(0.5, 0.0)) + 0.4 * wNoise((p0 + vec2(0.5, 0.0)) * 2.7), wy = wNoise(p0 + vec2(0.0, 0.5)) + 0.4 * wNoise((p0 + vec2(0.0, 0.5)) * 2.7);',
+        '      kG -= vec2(wx - w0, wy - w0) * 18.0 * 0.0035 * kGk;',
         '      if (kGk2 > 0.0) { vec2 p2 = p1 * 3.7 + 17.0; float m0 = wNoise(p2), mx = wNoise(p2 + vec2(0.5, 0.0)), my = wNoise(p2 + vec2(0.0, 0.5));',
-        '        kG -= vec2(mx - m0, my - m0) * 518.0 * 0.00035 * kGk2; }',
+        '        kG -= vec2(mx - m0, my - m0) * 518.0 * 0.0005 * kGk2; }',
         '    }',
         '    normal = normalize(normal + tbn[0] * kG.x + tbn[1] * kG.y);',
         '  }',

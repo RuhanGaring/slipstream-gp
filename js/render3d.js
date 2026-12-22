@@ -3985,7 +3985,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     yield 'b2740';
     {
       const kb = new Acc(true), KP = kerbPal(tr), KC = KP.kerb.map(col), STEP = 0.5;   // (FIA kerb red is a deep crimson, a little greyed by weather; a brighter one read orange in the sun)
-      const sweep = (s0, s1, dOf, prof, blk, ease, cols = KC) => {
+      // (saw: the cast ramps are in the mesh, KERB_H high, KERB_F of each its step: seen from a car the blocks stand up one
+      // behind the other, where relief in the light alone lay flat. The shader takes the same figures, js/r3-shaders.js
+      // kerbWear. Drawn only: the car rides the road's own height)
+      const KERB_H = 0.025, KERB_F = 0.16, sawOn = !GFX.lite && !W2.town && style !== 'street';
+      const sweep = (s0, s1, dOf, prof, blk, ease, cols = KC, saw = false) => {
         const cAt = b => cols[((b % cols.length) + cols.length) % cols.length];
         // (a row on every half metre and one exactly on each block's end, where the paint changes:
         // the change fell on the next half-metre row, so blocks came out uneven and the shader's
@@ -4002,9 +4006,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         const arcAt = sq => { const f = Math.min(nA, Math.max(0, (sq - s0) / (s1 - s0) * nA)), q = Math.min(nA - 1, Math.floor(f)); return arcA[q] + (arcA[q + 1] - arcA[q]) * (f - q); };
         const sAt = a => { let lo = 0, hi = nA; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arcA[m] <= a) lo = m; else hi = m; } return s0 + (s1 - s0) * (lo + (a - arcA[lo]) / Math.max(1e-9, arcA[hi] - arcA[lo])) / nA; };
-        const n = Math.max(1, Math.ceil((s1 - s0) / STEP)), at = [];
+        const per = saw ? blk / Math.max(1, Math.floor(blk / 0.95 + 0.5)) : 0, n = Math.max(1, Math.ceil((s1 - s0) / (saw ? 1 : STEP))), at = [];
         for (let q = 0; q <= n; q++) at.push(s0 + (s1 - s0) * q / n);
         for (let bq = blk; bq < arcA[nA] - 1e-3; bq += blk) at.push(sAt(bq));
+        if (saw) for (let q = 1; q * per < arcA[nA] - 1e-3; q++) { at.push(sAt((q - KERB_F) * per)); if (Math.abs(q * per / blk - Math.round(q * per / blk)) > 1e-3) at.push(sAt(q * per)); }
+        const sawAt = (a, u) => { const r = a / per - Math.floor(a / per + 1e-6); return KERB_H * (r < 1 - KERB_F ? Math.max(0, r) / (1 - KERB_F) : Math.max(0, 1 - r) / KERB_F) * U.smooth(U.clamp((u - 0.02) / 0.1, 0, 1)) * (1 - U.smooth(U.clamp((u - 0.84) / 0.14, 0, 1))); };
         at.sort((x, y) => x - y);
         let prev = -1, lastB = null, lastS = -1e9;
         for (const sq of at) {
@@ -4018,7 +4024,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             for (const pr of prof) {
               const d = dOf(pr[0], t, k), w = Tracks.pointAt(tr, sq, d), fk = ((sq % tr.L) + tr.L) % tr.L / tr.ds - Math.floor(((sq % tr.L) + tr.L) % tr.L / tr.ds), k2 = (k + 1) % N;
               const yb = U.lerp(Tracks.surfZ(tr, k, d), Tracks.surfZ(tr, k2, d), fk) + 0.004;
-              row.push(kb.v(w[0], yb + pr[1] * t, w[1], tr.nx[k] * pr[2] * Math.sign(d || 1), pr[3], tr.ny[k] * pr[2] * Math.sign(d || 1), arcAt(sq) / blk, pr[0] / 1.5, cc));
+              row.push(kb.v(w[0], yb + (pr[1] + (saw ? sawAt(arcAt(sq), pr[0]) : 0)) * t, w[1], tr.nx[k] * pr[2] * Math.sign(d || 1), pr[3], tr.ny[k] * pr[2] * Math.sign(d || 1), arcAt(sq) / blk, pr[0] / 1.5, cc));
             }
           }
           const m = prof.length;
@@ -4038,7 +4044,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // kerb, flush at the road, a low crown, eased back down at its outer edge), so what is drawn is exactly
         // what the car drives on; the normals lean as that shape does. (Until 2026-12-13 a 56 mm block with a lip
         // was laid on top of the physics kerb as well: about 9 cm tall where the car felt 1 to 3)
-        const apron = [[-0.06, 0, 0, 1], [0.02, 0.001, -0.03, 1], [0.3, 0.002, -0.03, 1], [0.6, 0.002, 0, 1], [0.85, 0.002, 0.04, 1], [1, 0.001, 0.06, 1]];
+        const apron = [[-0.06, 0, 0, 1], [0.02, 0.001, -0.03, 1], [0.12, 0.0015, -0.03, 1], [0.3, 0.002, -0.03, 1], [0.6, 0.002, 0, 1], [0.84, 0.002, 0.03, 1], [0.91, 0.002, 0.04, 1], [1, 0.001, 0.06, 1]];
         // (in a town an apron lies on the inside of a corner along the edge of the racing road, as at
         // a street circuit's apex, whatever the wall behind it does: the wall may stand back across a
         // junction's mouth or close in on it; the outside of a bend has only the kerb at the wall's foot)
@@ -4047,7 +4053,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const [i0, i1] of runs(N, on)) {
           if ((i1 - i0) * tr.ds < 6) continue;
           const tc = trib && Tracks.inRange(tr, trib.i * tr.ds, i0 * tr.ds, i1 * tr.ds) ? KP.tribute.map(col) : KC;
-          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hwA[k]; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : KP.blk, W2.town ? 5 : 9, tc);   // (blocks of KP.blk along the kerb; 1.5 m along the centreline until 2026-12-15, 4 m before that)
+          sweep(i0 * tr.ds, i1 * tr.ds, (u, t, k) => { const wd = kw * (W2.town ? 0.25 + 0.75 * t : t), e0 = hwA[k]; return sg * (e0 + (u < 0 ? u : u * wd)); }, apron, W2.town ? 1.8 : KP.blk, W2.town ? 5 : 9, tc, sawOn);   // (blocks of KP.blk along the kerb; 1.5 m along the centreline until 2026-12-15, 4 m before that)
         }
         // a town's narrow painted kerb, 28 cm wide and 12 high, standing at the foot of the barrier
         if (W2.town) {
