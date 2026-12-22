@@ -213,7 +213,7 @@
     'vec3 lawnStraw(vec3 g) { return dot(g, vec3(0.2126, 0.7152, 0.0722)) * uSward.y * mix(vec3(1.12, 1.0, 0.64), vec3(1.0), uGNight.y); }',
     // a dead patch: the turf's own light and dark kept, its colour replaced: brown-tan, lighter than the live green at the
     // rim, browner and darker toward the core where the thatch lies matted
-    'vec3 lawnDead(vec3 c) { if (lawnDeadK <= 0.0) return c; vec3 dc = mix(vec3(1.09, 0.985, 0.82) * 1.5, vec3(1.12, 0.97, 0.80) * 1.12, lawnDeadC); return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y), lawnDeadK); }',
+    'vec3 lawnDead(vec3 c) { if (lawnDeadK <= 0.0) return c; vec3 dc = mix(vec3(1.10, 0.98, 0.80) * 1.25, vec3(1.15, 0.96, 0.78) * 1.0, lawnDeadC); return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(dc, vec3(dot(dc, vec3(0.2126, 0.7152, 0.0722))), uGNight.y), lawnDeadK); }',
     // rank: which blade this is (0 the first to dry); soft where a pixel holds many blades, so the share stays the same
     'vec3 lawnGrade(vec3 c, float rank, float soft) { c = lawnGreen(c); return lawnDead(mix(c, lawnStraw(c), clamp((lawnDry - rank) / mix(0.22, 1.0, soft) + 0.5, 0.0, 1.0))); }',
     'float tfH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
@@ -1207,7 +1207,8 @@
         // a seam between rolls every 2 m across, a thin darker line
         '  float asS = abs(fract(vMapUv.y + 0.37) - 0.5) * 2.0;',
         '  asC *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.006 + asPx * 0.6, asS)) * (1.0 - smoothstep(0.02, 0.06, asPx));',
-        '  diffuseColor.rgb = asC;',
+        // (2026-12-22: duller and a little darker. Beside turf of its real brightness it stood out as a flat, vivid green)
+        '  diffuseColor.rgb = mix(vec3(dot(asC, vec3(0.2126, 0.7152, 0.0722))), asC, 0.55) * 0.75;',
       ].join('\n'))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(0.94 - 0.12 * asF + 0.06 * (asB - 0.5), 0.7, 1.0);');
     });
@@ -1226,7 +1227,7 @@
         '  float vE = 0.05 + 0.36 * smoothstep(0.2, 0.8, vA) + 0.09 * (vB - 0.5) + 0.08 * (wNoise(vec2(vL * 4.3, 23.0)) - 0.5) + 0.06 * (vT - 0.5) + (0.05 * (vU - 0.5) + 0.05 * (wNoise(vMapUv * vec2(57.0, 19.0)) - 0.5)) * vF;',
         '  float vS = vE - vD, vO = smoothstep(-0.006 - vPx * 0.5, 0.006 + vPx * 0.5, vS);',
         // old tarmac, dustier outward, moss and dirt in its last centimetres; the foot of the grass shades it
-        '  float vK = wNoise(vMapUv * vec2(2.3, 7.0)); diffuseColor.rgb *= (0.8 + 0.34 * mix(0.5, vG, vF)) * (0.9 + 0.16 * vK) * mix(vec3(1.0), vec3(1.0, 0.97, 0.88), smoothstep(0.0, 0.3, vD));',
+        '  float vK = wNoise(vMapUv * vec2(2.3, 7.0)); diffuseColor.rgb *= 1.12 * (0.8 + 0.34 * mix(0.5, vG, vF)) * (0.9 + 0.16 * vK) * mix(vec3(1.0), vec3(1.0, 0.985, 0.96), smoothstep(0.0, 0.3, vD));',
         '  diffuseColor.rgb *= mix(vec3(0.62, 0.64, 0.55), vec3(1.0), smoothstep(0.0, 0.02 + 0.06 * vT * vB + vPx, vS));',
         // on the lane's own last centimetres only a little dust, in patches
         '  float vI = smoothstep(-0.12, 0.0, vD) * 0.3 * smoothstep(0.4, 0.8, vK * 0.6 + vB * 0.4);',
