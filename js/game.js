@@ -761,15 +761,17 @@
     fxZ = c.zRoad || 0;
     // (near the camera that draws the picture: the 3D one when there is one)
     const cx = R3ok && R3.camera ? R3.camera.position.x : cam.x, cy = R3ok && R3.camera ? R3.camera.position.z : cam.y;
-    const near = Math.hypot(c.x - cx, c.y - cy) < 260;
-    if (!near) { const W = c.wheels; for (let k = 0; k < W.length; k++) W[k].lmx = null; return; }
+    const dCam = Math.hypot(c.x - cx, c.y - cy), near = dCam < 260, D3 = R3ok ? F1.R3Dirt : null;
+    if (!near) { if (D3) D3.gone(c); else { const W = c.wheels; for (let k = 0; k < W.length; k++) W[k].lmx = null; } return; }
+    // (marks, thrown stones and grass, the dust on the car, js/r3-dirt.js; the flat view draws plain lines, below)
+    if (D3) D3.car(c, dt, dCam, Game.race ? (c.wetness != null ? c.wetness : Game.race.wet) || 0 : 0);
     if (Game.race && Game.race.wet) spray(c, dt, c.wetness != null ? c.wetness : Game.race.wet); // (the water where the car is: less on a drying line)
     const SURF = F1.SURF;
     for (const w of c.wheels) {
       const hard = w.lock > 0.35 || w.spin > 0.35 || w.slide > 0.9;
       const dirt = w.surf === SURF.GRASS || w.surf === SURF.GRAVEL;
       const mark = (hard && !dirt) || (dirt && c.speed > 6);
-      if (mark && w.lmx != null) {
+      if (D3) { /* its own marks */ } else if (mark && w.lmx != null) {
         const dx = w.wx - w.lmx, dy = w.wy - w.lmy;
         // (a jump of more than 3 m, a car put back on the road, a flashback, a long frame, starts a
         // new mark: drawn, the one segment from the old spot ran hundreds of metres in a straight line,
@@ -813,6 +815,7 @@
   }
   function stepFx(dt) {
     const P = FX.parts;
+    if (R3ok && F1.R3Dirt) F1.R3Dirt.step(dt);
     for (let i = P.length - 1; i >= 0; i--) {
       const p = P[i];
       p.t += dt;
@@ -1191,7 +1194,7 @@
     // distant AI cars' physics at half rate (advanced graphics; on in Rock; see Race.step)
     race.physLod = !!Game.settings.gfx.physLod; race.physLodDist = Game.settings.gfx.physLodDist;
     buildWorld(race.track);
-    FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0;
+    FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0; if (R3ok && F1.R3Dirt) F1.R3Dirt.clear();
     evIdx = 0; finishT = -1; retireT = -1; acc = 0;
     trace.cur = []; trace.best = null;
     for (const c of race.cars) c.onShift = d => { if (c === (race.lodFocus || race.player)) Audio.shiftClack(d); };
@@ -2466,6 +2469,7 @@
     document.body.classList.toggle('line-safe', s.lineSafe === true);
     if (R3ok) R3.linePalette(s.lineSafe === true);
     if (Game.race) { Game.race.physLod = !!s.gfx.physLod; Game.race.physLodDist = s.gfx.physLodDist; }
+    if (R3ok && F1.R3Dirt) F1.R3Dirt.budget(s.gfx.skids, s.gfx.particles);
     if (FX.skidN > s.gfx.skids) { FX.skidN = Math.max(0, s.gfx.skids | 0); FX.skidHead = 0; }
     saveSettings();
   };

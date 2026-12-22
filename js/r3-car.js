@@ -735,6 +735,7 @@
   }
   function bodyPatch(sh, U) {
     Object.assign(sh.uniforms, U);
+    if (F1.R3Dirt) F1.R3Dirt.bodyDust(sh); // (gravel dust and turf on it)
     sh.fragmentShader = 'uniform vec4 uBdA; uniform vec4 uBdB; uniform vec4 uBdC;\n' + sh.fragmentShader
       // (the colour after its texture and hue turn, before the cockpit's own)
       .replace('#include <color_fragment>', '  { float bdL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = max(mix(vec3(bdL), diffuseColor.rgb, uBdB.w) * uBdB.z, 0.0); }\n#include <color_fragment>')
