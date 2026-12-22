@@ -230,16 +230,36 @@
   // The land cut and filled to meet the road: past the barriers it may rise by cut and fall by fill metres a metre
   // until it meets the land as it lay (the same banks as js/trackgen2.js groundFn builds).
   const REACH = 170;
-  function ground(tr, H, cut, fill) {
+  function ground(tr, H, cut, fill, mounds) {
     const N = tr.N, edge = new Float64Array(N), B = tr.barrG || tr.barr;
-    for (let i = 0; i < N; i++) edge[i] = Math.max(B[0][i], B[1][i], isNaN(tr.pit.off[i]) ? 0 : Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1) + 4;
-    tr.edge2 = edge;
-    return (x, y, info) => {
+    // (each side by its own barrier: inside a hairpin the wall is close, and the bank between its legs starts there)
+    const eS = [new Float64Array(N), new Float64Array(N)], pS = tr.pit.side > 0 ? 1 : 0;
+    for (let i = 0; i < N; i++) { for (const sd of [0, 1]) eS[sd][i] = Math.max(B[sd][i], sd !== pS || isNaN(tr.pit.off[i]) ? 0 : Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1) + 4; edge[i] = Math.max(eS[0][i], eS[1][i]); }
+    tr.edge2 = edge; tr.edgeS = eS;
+    // (mounds: grass banks thrown up behind the barrier, [from, to, side 0 | 1, height, metres behind it, width]: kept
+    // per sample of the lap, the ends sloping down over 30 m)
+    const MD = (mounds || []).length ? [0, 1].map(() => [new Float32Array(N), new Float32Array(N), new Float32Array(N)]) : null;
+    if (MD) for (const [a, b, sd, h, back, w] of mounds) {
+      const i0 = Math.round(a * N), n = Math.round((((b - a) % 1) + 1) % 1 * N), e = Math.min(n / 2, 30 / tr.ds);
+      for (let q = 0; q <= n; q++) { const k = (i0 + q) % N, v = h * U.smooth(Math.min(1, Math.min(q, n - q) / e)); if (v > MD[sd][0][k]) { MD[sd][0][k] = v; MD[sd][1][k] = back; MD[sd][2][k] = w; } }
+    }
+    // (only the 16 m squares a bank reaches are looked at any closer)
+    const near = new Set(), sq = (x, y) => Math.floor(x / 16) * 65536 + Math.floor(y / 16);
+    if (MD) for (const sd of [0, 1]) for (let i = 0; i < N; i++) if (MD[sd][0][i]) { const sg = sd ? 1 : -1, d0 = B[sd][i] + MD[sd][1][i]; for (let e = -8; e <= MD[sd][2][i] + 8; e += 8) for (const a of [-8, 0, 8]) near.add(sq(tr.x[i] + tr.nx[i] * sg * (d0 + e) + tr.tx[i] * a, tr.y[i] + tr.ny[i] * sg * (d0 + e) + tr.ty[i] * a)); }
+    const mound = (x, y) => {
+      if (!near.has(sq(x, y))) return 0;
+      let bi = -1, bd = 95 * 95; tr.hash.near(x, y, 95, i => { const d2 = (x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2; if (d2 < bd) { bd = d2; bi = i; } });
+      if (bi < 0) return 0;
+      const d = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi], sd = d > 0 ? 1 : 0, h = MD[sd][0][bi]; if (!h) return 0;
+      const e = Math.abs(d) - B[sd][bi] - MD[sd][1][bi], w = MD[sd][2][bi], f = Math.min(7, w * 0.4);
+      return e <= 0 || e >= w ? 0 : h * U.smooth(e / f) * U.smooth((w - e) / (w * 0.5));
+    };
+    const G0 = (x, y, info) => {
       const nat = H(x, y); let lo = -Infinity, hi = Infinity, on = null, best = Infinity;
       tr.hash.near(x, y, REACH, i => {
         const dx = x - tr.x[i], dy = y - tr.y[i], dist = Math.hypot(dx, dy);
         if (dist > REACH) return;
-        const road = tr.z[i] + tr.bank[i] * U.clamp(dx * tr.nx[i] + dy * tr.ny[i], -edge[i], edge[i]), e = Math.max(0, dist - edge[i]);
+        const d = dx * tr.nx[i] + dy * tr.ny[i], ed = eS[d > 0 ? 1 : 0][i], road = tr.z[i] + tr.bank[i] * U.clamp(d, -ed, ed), e = Math.max(0, dist - ed);
         if (dist < best) { best = dist; on = e === 0 ? road : null; }
         lo = Math.max(lo, road - e * fill); hi = Math.min(hi, road + e * cut);
       });
@@ -247,6 +267,7 @@
       if (lo > hi) { if (info) info.wall = lo - hi; return lo; }
       return U.clamp(nat, lo, hi);
     };
+    return MD ? (x, y, info) => G0(x, y, info) + mound(x, y) : G0;
   }
   // Two parts of the lap side by side: how far apart in height the land between them can carry them, with banks of
   // this slope. Pairs that ask for more are named (a design is corrected by hand, not by the tool).
@@ -256,7 +277,8 @@
       if (j <= i || j % 5) return;
       let a = Math.abs(i - j); a = Math.min(a, N - a) * tr.ds; const d = Math.hypot(tr.x[j] - tr.x[i], tr.y[j] - tr.y[i]);
       if (a < 1.15 * d + 15) return;
-      const over = Math.abs(tr.z[i] - tr.z[j]) - slope * Math.max(0, d - tr.edge2[i] - tr.edge2[j]);
+      const sI = (tr.x[j] - tr.x[i]) * tr.nx[i] + (tr.y[j] - tr.y[i]) * tr.ny[i] > 0 ? 1 : 0, sJ = (tr.x[i] - tr.x[j]) * tr.nx[j] + (tr.y[i] - tr.y[j]) * tr.ny[j] > 0 ? 1 : 0, ES = tr.edgeS || [tr.edge2, tr.edge2];
+      const over = Math.abs(tr.z[i] - tr.z[j]) - slope * Math.max(0, d - ES[sI][i] - ES[sJ][j]);
       if (over > 0.6) bad.push([i, j, over]);
     });
     return bad;
@@ -311,28 +333,86 @@
     tr.z = z; tr.dz = dz; tr.ddz = smoothLoop(dd, 8 / ds);
     const LD = design.land || {}, H = land(tr, LD);
     tr.bank = camber(tr, lap, H); tr.H = H; tr.waterY = null; tr.zline = null;
-    tr.H2 = ground(tr, H, LD.cut || 0.55, LD.fill || LD.cut || 0.5);
+    const sdOf = c => (c === 'R' ? [1] : c === 'LR' ? [0, 1] : [0]);
+    tr.H2 = ground(tr, H, LD.cut || 0.55, LD.fill || LD.cut || 0.5, (LD.mounds || []).flatMap(m => sdOf(m[2]).map(sd => [placeOf(lap, m[0]), placeOf(lap, m[1]), sd, m[3], m[4] == null ? 9 : m[4], m[5] || 24])));
     tr.lap = lap; tr.loads = [p.lo, p.hi];
     tr.named = lap.corners.filter(c => c.name).map(c => ({ name: c.name, s: c.apex * tr.L, i: Math.round(c.apex * N) % N }));
     tr.plan = design.plan ? plan(tr, lap, design.plan) : null;
     return tr;
   }
 
+  // The farm land between everything else: a wide field cut again and again across its longer side, as inheritance cut the
+  // real ones, until each piece is of a farmer's size. A cut is a hedge, a ditch or a track shared by both its fields.
+  // F: { a: the way the old boundaries run, degrees; size: hectares; kinds: { crop: weight }; margin: metres beyond the
+  // lap; hedge: the share of the cuts with a hedge on them; slope: rise over run past which
+  // the land is left alone; a crop '-' leaves rough ground }
+  function farmland(tr, F, seed) {
+    const r = U.rng(seed), a = (F.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), M = F.margin || 620, K = Object.entries(F.kinds || { wheat: 3, green: 3, barley: 2, plough: 1, hay: 1 }), sum = K.reduce((s, k) => s + k[1], 0), leaves = [], hedges = [], tracks = [];
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let i = 0; i < tr.N; i += 4) { const u = tr.x[i] * ca + tr.y[i] * sa, v = -tr.x[i] * sa + tr.y[i] * ca; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    const at = (u, v) => [u * ca - v * sa, u * sa + v * ca], area = Q => { let s = 0; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) s += Q[j][0] * Q[i][1] - Q[i][0] * Q[j][1]; return Math.abs(s) / 2; };
+    const cut = (Q, px, py, nx, ny) => { const A = [], B = [], H = []; for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[(i + 1) % Q.length], d = (p[0] - px) * nx + (p[1] - py) * ny, e = (q[0] - px) * nx + (q[1] - py) * ny; (d >= 0 ? A : B).push(p); if (d >= 0 !== e >= 0) { const t = d / (d - e), h = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; A.push(h); B.push(h); H.push(h); } } return [A, B, H]; };
+    const go = (Q, depth) => {
+      const S = area(Q); if (S < (F.size || 5) * 1e4 * (0.55 + 1.1 * r()) || depth > 12) {
+        const cx = Q.reduce((s, p) => s + p[0], 0) / Q.length, cy = Q.reduce((s, p) => s + p[1], 0) / Q.length, u = cx * ca + cy * sa, v = -cx * sa + cy * ca, out = Math.max(u0 - u, u - u1, v0 - v, v - v1);
+        if (r() < U.smooth((out - M * 0.45) / (M * 0.45))) return; // (the outermost give way to open country)
+        // (too steep to plough: left as it is)
+        if (F.slope) { let lo = 1e9, hi = -1e9; for (const p of Q) { const h = tr.H(p[0], p[1]); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > F.slope * Math.sqrt(S) * 1.4) return; }
+        let w = r() * sum, kind = K[0][0]; for (const [k, x] of K) { if (w < x) { kind = k; break; } w -= x; } if (kind !== '-') leaves.push({ poly: Q, kind }); return;
+      }
+      // (across the longer side, a little askew)
+      let bu = [1e9, -1e9], bv = [1e9, -1e9]; for (const p of Q) { const u = p[0] * ca + p[1] * sa, v = -p[0] * sa + p[1] * ca; bu = [Math.min(bu[0], u), Math.max(bu[1], u)]; bv = [Math.min(bv[0], v), Math.max(bv[1], v)]; }
+      const long = bu[1] - bu[0] > (bv[1] - bv[0]) * (0.8 + 0.5 * r()), f = 0.36 + 0.28 * r(), k = a + (long ? 0 : Math.PI / 2) + (r() - 0.5) * 0.26, p = at(long ? bu[0] + (bu[1] - bu[0]) * f : (bu[0] + bu[1]) / 2, long ? (bv[0] + bv[1]) / 2 : bv[0] + (bv[1] - bv[0]) * f);
+      const [A, B, H] = cut(Q, p[0], p[1], Math.cos(k), Math.sin(k)); if (A.length < 3 || B.length < 3) { leaves.push({ poly: Q, kind: K[0][0] }); return; }
+      if (H.length === 2) { const q = r(); if (q < (F.hedge == null ? 0.65 : F.hedge)) hedges.push({ pts: H, gap: 6.5 + 3 * r(), r: 2.4 + r(), own: 0 }); }
+      go(A, depth + 1); go(B, depth + 1);
+    };
+    go([at(u0 - M, v0 - M), at(u1 + M, v0 - M), at(u1 + M, v1 + M), at(u0 - M, v1 + M)], 0);
+    return { leaves, hedges };
+  }
+
   // ---------- the site plan ----------
   // What stands round the lap, by hand; js/render.js draws it in place of the rows it throws by dice when a circuit
   // has one. Places are world points [x, y], or ['Name+20', d]: a place on the lap and metres out from the centre
-  // line (positive right, negative left).
-  //   roads   { kind: 'public' | 'service' | 'old' | 'track', w, pts, close }: a public road past the site, the gate and
-  //           paddock roads, marshal roads, an older section of the circuit no longer raced
-  //   stands  { at, len, side: 'L' | 'R', back }: a stand along the barrier (back: extra metres behind it)
-  //   lots    { at: point, w, h, a }: car parks (a: turned by degrees)
-  //   woods   { poly, dens, r }: trees inside an outline, dens a hundredth of a hectare; clear: outlines without any
-  //   rows    { pts, gap, r }: an avenue or a hedge line; scatter: single trees in open ground
-  //   blocks  { at, w, h, a, hgt, house, col }: buildings
-  //   water   { poly }: a lake or a river
+  // line (positive right, negative left), or ['Name<-70', ahead, off]: what a driver there has in front of them, ahead
+  // metres straight on along the road's heading and off metres to the right of it. Angles a in degrees, clockwise, 0
+  // along x; a building or mark placed by what the driver sees faces them, a then turns it from there.
+  //   roads    { kind, w, pts, close }: kind 'public' (a country road past the site, with its white line), 'service'
+  //            (gate, paddock and marshal roads), 'old' (a part of the circuit no longer raced, or old concrete), 'rail' (one railway line, w 4.4). Where
+  //            one meets the lap it stops at the barrier
+  //   stands   { at, len, side: 'L' | 'R', back }: a stand along the barrier (back: extra metres behind it); the first
+  //            is the main one
+  //   lots     { at: point, w, h, a }: car parks, full on a race day
+  //   woods    { poly, gap, r }: trees inside an outline, one every gap metres (8), crowns of r metres (6);
+  //            grid: a degrees, planted in straight rows at that angle (an orchard, an olive grove)
+  //   clear    { poly, only }: an outline without any trees or fields, whatever else grows there; only 'fields': trees may
+  //   water    { poly, z }: still water at that height wherever the ground inside the outline lies lower
+  //   fields   { poly: four points, kind: 'wheat' | 'straw' | 'barley' | 'green' | 'rape' | 'plough' | 'hay' | 'fallow' | 'sand' | 'salt' | 'wadi' | 'tea' | 'rice' | 'cotton' | 'scrub' |
+  //            'vine', hedge }: farm land, its rows running along its second side; hedge: 1 a hedge round it; u, v, kinds: cut into
+  //            several at these fractions of its sides, a crop for each ('-' none)
+  //   farm     { a, size, kinds: { crop: weight }, margin, hedge }: all the land left over cut into fields (farmland() above)
+  //   rows     { pts, gap, r }: an avenue, a hedge line, the trees along a brook
+  //   scatter  single trees and small clumps on open land, a square kilometre; rim: share of woodland beyond the site
+  //   belt     share of the lap with trees close behind the barrier on open ground (0 to 1), where no crowd stands
+  //   blocks   { at, w, h, a, hgt, kind, kit }: buildings: 'house' | 'barn' | 'office' | 'shed', and the things a driver
+  //            knows a corner by: 'watch' (an airfield's watch office), 'beacon' (a lattice mast with its lamp), 'water'
+  //            (a water tower), 'tank' (white storage tanks), 'pillbox', 'nissen' (a round-roofed hut), 'windsock',
+  //            'plane' (an old four-engined aircraft on its pan), 'silo', 'chapel', 'ruin', 'windmill', 'tower' (a stone
+  //            watch tower), 'era' (a threshing floor), 'fort' (mud brick), 'barjeel' (a house with its wind tower), 'solar',
+  //            'tent', 'temple', 'palace', 'torii', 'minka', 'pagoda', 'windpump', 'derrick', 'skijump' (js/r3-siteplan.js); kit: a
+  //            modelled one (js/r3-kit.js asset name)
+  //   dry      { pts, h }: dry stone walls: terraces, field walls, an old road's parapet
+  //   spans    { at, kind: 'foot' | 'arch' | 'road', ad }: a footbridge, a sponsor's arch or a bridge for cars over the lap
+  //   paint    [from, to, 'L' | 'R' | 'LR', [colour, colour]]: the barrier's belts painted in blocks of two colours
+  //   names    1: a board with its name before every named corner
+  //   marks    { hangar, hangar1, hamlet, villa, wheel, tower ...: { at, a } or 0 }: where a landmark js/render3d.js
+  //            builds stands (0: none of it here); one not named is placed by rule as before
+  //   runways  [[point, point], ...]: an airfield's runways, end to end
+  //   wild     metres from the lap where the unplanned forest of the country round begins (380)
+  //   service  0: no road behind the barrier all round the lap
   function plan(tr, lap, P) {
     const pt = p => {
       if (typeof p[0] === 'number') return [p[0], p[1]];
+      if (p.length === 3) { const q = F1.Tracks.pointAt(tr, placeOf(lap, p[0]) * tr.L, 0), i = Math.round(placeOf(lap, p[0]) * tr.N) % tr.N; return [q[0] + tr.tx[i] * p[1] + tr.nx[i] * p[2], q[1] + tr.ty[i] * p[1] + tr.ny[i] * p[2]]; }
       return F1.Tracks.pointAt(tr, placeOf(lap, p[0]) * tr.L, p[1]).slice(0, 2);
     };
     // (a road drawn through points: a smooth curve, a point every 4 m)
@@ -351,9 +431,24 @@
       if (!close) out.push(q[n - 1]);
       return out;
     };
-    const ln = a => (a || []).map(o => Object.assign({}, o, o.pts ? { pts: curve(o.pts, o.close) } : {}, o.poly ? { poly: o.poly.map(pt) } : {}, o.at && o.at.length === 2 ? { xy: pt(o.at) } : {}));
+    // (a stretch of farm land cut into fields: across at u, down at v, fractions of its sides, a crop for each in turn; the
+    // inner corners sit a little off the grid, as old boundaries do)
+    const split = L => L.flatMap((f, q) => {
+      if (!f.u) return [f];
+      const U0 = [0, ...f.u, 1], V0 = [0, ...(f.v || []), 1], [a, b, c, d] = f.poly, jig = k => { const s = Math.sin(k * 91.7 + q * 37.3) * 4375.85; return (s - Math.floor(s) - 0.5) * 0.09; }, out = [];
+      const at = (i, j) => { const u = U0[i] + (i && i < U0.length - 1 && j && j < V0.length - 1 ? jig(i * 7 + j) : 0), v = V0[j] + (i && i < U0.length - 1 && j && j < V0.length - 1 ? jig(i * 7 + j + 50) : 0); return [0, 1].map(k => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v); };
+      for (let j = 0; j + 1 < V0.length; j++) for (let i = 0; i + 1 < U0.length; i++) { const kind = f.kinds[out.length % f.kinds.length], turned = (out.length * 7 + q) % 3 === 0, P4 = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; out.push({ kind, hedge: f.hedge, poly: turned ? [P4[1], P4[2], P4[3], P4[0]] : P4 }); }
+      return out.filter(o => o.kind !== '-');
+    });
+    const land = P.farm ? farmland(tr, P.farm, (tr.def && tr.def.seed || 1) * 17 + 5) : { leaves: [], hedges: [] };
+    const turn = o => (o.at && o.at.length === 3 ? (() => { const i = Math.round(placeOf(lap, o.at[0]) * tr.N) % tr.N; return { a: Math.atan2(tr.ty[i], tr.tx[i]) * 180 / Math.PI + 90 + (o.a || 0) }; })() : {});
+    const ln = a => (a || []).map(o => Object.assign({}, o, o.pts ? { pts: curve(o.pts, o.close) } : {}, o.poly ? { poly: o.poly.map(pt) } : {}, o.at ? { xy: pt(o.at) } : {}, turn(o)));
     return {
-      roads: ln(P.roads), lots: ln(P.lots), woods: ln(P.woods), clear: ln(P.clear), rows: ln(P.rows), blocks: ln(P.blocks), water: ln(P.water), scatter: P.scatter || 0,
+      roads: ln(P.roads), lots: ln(P.lots), woods: ln(P.woods), clear: ln(P.clear), fields: split(ln(P.fields)), farm: land.leaves, hedges: land.hedges, dry: ln(P.dry), rows: ln(P.rows), blocks: ln(P.blocks), water: ln(P.water),
+      scatter: P.scatter || 0, rim: P.rim == null ? 0.35 : P.rim, belt: P.belt || 0, service: P.service == null ? 1 : P.service, wild: P.wild == null ? 380 : P.wild,
+      marks: Object.fromEntries(Object.entries(P.marks || {}).map(([k, m]) => [k, m ? { x: pt(m.at)[0], y: pt(m.at)[1], a: (Object.assign({ a: 0 }, m, turn(m)).a || 0) * Math.PI / 180 } : 0])), runways: (P.runways || []).map(r => r.map(pt)),
+      paint: (P.paint || []).flatMap(q => (q[2] === 'LR' ? [0, 1] : [q[2] === 'R' ? 1 : 0]).map(sd => ({ a: placeOf(lap, q[0]), b: placeOf(lap, q[1]), sd, c: q[3] }))), names: P.names || 0,
+      spans: (P.spans || []).map(o => ({ s: placeOf(lap, o.at) * tr.L, kind: o.kind || 'foot', ad: o.ad || 0 })),
       stands: (P.stands || []).map(o => ({ s: placeOf(lap, o.at) * tr.L, len: o.len || 90, side: o.side === 'R' ? 1 : -1, back: o.back || 0 })),
     };
   }

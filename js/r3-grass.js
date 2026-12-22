@@ -239,7 +239,7 @@
       g.stroke();
     }
     // (the service roads: their shoulders, where wheels run off onto the verge, worn the same way)
-    if (W2.service) { g.lineWidth = 4.6; g.lineJoin = 'round'; for (const r of W2.service) { g.beginPath(); r.pts.forEach((p, q) => q ? g.lineTo(X(p[0]), Z(p[1])) : g.moveTo(X(p[0]), Z(p[1]))); g.stroke(); } }
+    if (W2.service) { g.lineJoin = 'round'; for (const r of W2.service) { g.lineWidth = r.w || 4.6; g.beginPath(); r.pts.forEach((p, q) => q ? g.lineTo(X(p[0]), Z(p[1])) : g.moveTo(X(p[0]), Z(p[1]))); g.stroke(); } }
     const rect = (x, z, w, d, h) => { g.save(); g.translate(X(x), Z(z)); g.rotate(h || 0); g.fillRect(-w / 2, -d / 2, w, d); g.restore(); };
     for (const it of W2.decor) {
       if (it.type === 'garage') rect(it.x, it.y, it.w, it.d, it.h);
