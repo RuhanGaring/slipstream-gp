@@ -183,7 +183,7 @@ def shop(seed, word, font, ink, sign, plan, frame, own=0):
         s.rect(.15, 3.3, 4.85, 4.25, sign, .06); s.text(word, .5, 4.5, 3.5, 4.06, ink, font, .1)
         b = s.box(0, 4.3, 5, 4.6); s.z[b] = .3; s.streak(0, 5, 4.3, .6, .12, 6); return s
     return f
-for i, a in enumerate((('NOODLE LANE', 'ariblk.ttf', '#f4e6c8', '#7d2420', 1, '#2b2724'), ('Lumio', 'segoeuib.ttf', '#20262c', '#d9dde0', 0, '#c9cccd'), ('BLUE HERON COFFEE', 'GOTHICB.TTF', '#e8e2d2', '#1f3d4a', 2, '#1f3d4a'),
+for i, a in enumerate((('NOODLE LANE', 'ariblk.ttf', '#f4e6c8', '#7d2420', 1, '#2b2724'), ('Pallowick', 'segoeuib.ttf', '#20262c', '#d9dde0', 0, '#c9cccd'), ('BLUE HERON COFFEE', 'GOTHICB.TTF', '#e8e2d2', '#1f3d4a', 2, '#1f3d4a'),
         ('OUTPOST 9', 'impact.ttf', '#1d1d1c', '#d8a22e', 0, '#2c2c2b'), ('Velvet & Rye', 'georgiab.ttf', '#e2c98e', '#221d1f', 1, '#3b2a26'), ('MINT ELECTRONICS', 'bahnschrift.ttf', '#f0f4f2', '#1f7a66', 0, '#8e9496'), ('SUNDRY STOP 24', 'ariblk.ttf', '#ffffff', '#b8442c', 2, '#d3d1ca'), ('Atelier Noor', 'segoeuil.ttf', '#2a2a2a', '#e7e2d8', 0, '#b49a6a'))): layer('S')(shop(101 + i, *a))
 # ---- C: a car park's deck, 5.0 by 3.0: a parapet, the opening over it ----
 def park(seed, kind):

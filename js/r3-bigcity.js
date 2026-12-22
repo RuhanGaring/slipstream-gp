@@ -81,7 +81,7 @@ float bcShare() { float l = floor(vCb.w / 64.0); return l < 0.5 ? 0.12 : l < 1.5
     float tb = up ? mix(0.05, step(abs(fract(h.z * 3.0) - 0.5), 0.035) * step(fract(h.x * W / 3.0), 0.5), fine) : 0.0;
     rc = up ? vec3(0.4) : dn ? vec3(0.24) : vec3(0.42, 0.41, 0.39); float tc = 0.1 / d.z; vec2 cp = vec2((f.x + d.x * tc) * W / 2.6, (f.y + d.y * tc) * H), cf = vec2(fract(cp.x) - 0.5, cp.y); float cr = cyH(vec2(floor(cp.x), id.y) + id.x);
     if (tc < t && cr > 0.25 && cp.y > 0.0 && (abs(cf.x) < 0.36 && cp.y < 0.95 || abs(cf.x) < 0.3 && cp.y < 1.5)) { rc = cp.y > 0.95 ? vec3(0.03) : mix(vec3(0.05), vec3(0.5, 0.52, 0.55), fract(cr * 17.0)); if (fract(cr * 7.0) > 0.8) rc = vec3(0.3, 0.05, 0.04); tb = 0.0; }
-    e = (rc * 0.4 + tb * 2.4) * vec3(0.9, 1.0, 0.95); c = mix(c, rc * 0.16 * (1.0 - 0.7 * h.z), clear); return e;
+    e = (rc * (0.1 + 0.3 * exp(-22.0 * pow(abs(fract(h.z * 3.0) - 0.5), 2.0)) + (back ? 0.05 : 0.0)) * (0.7 + 0.6 * cyH(vec2(id.y, 3.0))) + tb * 2.0) * mix(vec3(0.9, 1.0, 0.95), vec3(1.0, 0.86, 0.66), step(0.5, fract(vCa.z * 0.37))); c = mix(c, rc * 0.16 * (1.0 - 0.7 * h.z), clear); return e;
   } else {
     rc = up ? vec3(0.7) : dn ? vec3(0.22, 0.17, 0.13) : mix(vec3(0.62, 0.54, 0.44), vec3(0.42, 0.44, 0.47), r1);
     if (back) rc *= 1.0 - 0.5 * step(h.y, 0.42) * step(abs(h.x - 0.35 - 0.3 * r2), 0.24); vec2 lq = abs(h.xy - vec2(0.2 + 0.6 * r1, 0.4)) * vec2(W, H); float lamp = back ? smoothstep(0.05, 0.0, max(lq.x - 0.2, lq.y - 0.15)) * fine : 0.0;
@@ -149,7 +149,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     vec4 c = texture(cyC, vec3(vCu.x * W / 2.4, max(vCu.y, 0.0), 47.0 + bal)); if (c.a < 0.5 && bal == 1.0) col = wall * 0.4; else col = mix(wall * 0.45, bal == 2.0 ? c.rgb * wall * 1.25 : c.rgb, c.a); cyR = 0.5;
   } else { col = vec3(0.3); bcEp += wall * mix(0.35, 1.7, nk); cyR = 0.4; }
   // (light thrown up a front from its foot, and the street's own glow on whatever stands low over it)
-  if (kind < 3.5) bcEp += (col + bcF0 * cyGl * 0.22) * nk * (vCc.rgb * vCc.rgb * vCc.a * 2.4 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5) * (1.0 - 0.6 * cyGl)) * mix(1.0, cyAO, 0.6);
+  if (kind < 3.5) bcEp += (col + bcF0 * cyGl * 0.13) * nk * (vCc.rgb * vCc.rgb * vCc.a * 2.4 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5) * (1.0 - 0.6 * cyGl)) * mix(1.0, cyAO, 0.6);
   cyR = mix(cyR, 0.07, cyGl); cyN = normalize(N + (T * n.x + B * n.y) * (1.0 - smoothstep(60.0, 260.0, dist) * 0.6));
 }
 // what a pane mirrors low down: the fronts across the street, each its own height, their windows lit at night
@@ -204,7 +204,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     vec2 r = floor(vec2(p.x / (ty < 0.5 ? 3.0 : 1.0), p.y)) + vCa.z * vec2(3.1, 1.7); float rf = cyH(vec2(r.y * 1.3 + 3.7, 5.1)), r3 = cyH(r + 13.1), on = ty > 1.5 && ty < 3.5 ? 1.0 : step(r3, bcShare() * (ty < 0.5 ? 0.25 + 1.5 * rf : 1.0));
     // (a lit floor seen from below shows its ceiling, bright at the head of the pane, and from above its floor)
     float g = clamp(fract(p.y) + 1.6 * vd.y, 0.0, 1.0);
-    cyEm = pane * on * (ty < 0.5 ? mix(vec3(1.0, 0.9, 0.74), vec3(0.88, 0.96, 1.0), step(0.3, fract(r3 * 41.0))) * (0.1 + 0.42 * g * g) : ty < 1.5 ? vec3(0.42, 0.28, 0.16) : ty < 2.5 ? vec3(0.75, 0.58, 0.38) : ty < 3.5 ? vec3(0.16, 0.19, 0.18) * (0.5 + g) : vec3(0.36, 0.28, 0.19));
+    cyEm = pane * on * (ty < 0.5 ? mix(vec3(1.0, 0.9, 0.74), vec3(0.88, 0.96, 1.0), step(0.3, fract(r3 * 41.0))) * (0.1 + 0.42 * g * g) : ty < 1.5 ? vec3(0.42, 0.28, 0.16) : ty < 2.5 ? mix(vec3(0.72, 0.5, 0.28), vec3(0.62, 0.58, 0.5), fract(r3 * 7.0)) * (0.3 + 0.75 * g) * (0.75 + 0.5 * cyH(vec2(floor(p.x * 5.0), floor(p.y * 3.0 + 3.0 * vd.y)) + vCa.z)) : ty < 3.5 ? mix(vec3(0.16, 0.18, 0.17), vec3(0.19, 0.16, 0.12), step(0.5, fract(vCa.z * 0.37))) * (0.25 + 0.9 * g * g) : vec3(0.36, 0.28, 0.19));
     if (ty < 2.5 || ty > 3.5) { vec3 R = reflect(vd, N); vec3 F0 = bcTint[int(mod(floor(vCb.w / 8.0), 8.0))]; float f5 = pow(1.0 - clamp(-dot(vd, N), 0.0, 1.0), 5.0), tl = 0.9 + 0.2 * cyH(floor(vec2(p.x * 2.0, p.y))); bcRef = mix(vCh, vCz, smoothstep(0.02, 0.75, R.y)) * mix(0.35, 1.0, smoothstep(-0.1, 0.2, R.y - (1.0 - vCt.a) * 0.9)) * (F0 + (1.0 - F0) * f5) * tl * pane; col *= 1.0 - 0.5 * pane; }
   }
   bcEp += col * nk * (vCc.rgb * vCc.rgb * vCc.a * 2.4 * bcFan(dot(wp, T), vCc.a) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6);
@@ -233,7 +233,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       .replace('#include <emissivemap_fragment>', EMI)
       .replace(SUNL, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + SUNL)
       .replace(/= r3PCSS\( directional/g, '= cyPcf( directional').replace(/= r3Pcf\( directional/g, '= cyPcf( directional')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  irradiance += vCi;' + BNC)
+      .replace('#include <lights_fragment_end>', '  irradiance += vCi;' + BNC + '\n#include <lights_fragment_end>')
       .replace('#include <aomap_fragment>', '  reflectedLight.indirectDiffuse *= cyAO; reflectedLight.directDiffuse += bcRef;\n#include <aomap_fragment>');
     if (!/uniform float uWet\b/.test(sh.fragmentShader)) sh.fragmentShader = 'uniform float uWet;\n' + sh.fragmentShader;
   }
@@ -244,7 +244,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n  { vec3 cw = diffuseColor.rgb; cyMain(vFogWorld, diffuseColor.rgb, ' + NK + '); diffuseColor.rgb *= cw; }')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cyR;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor = mix(material.specularColor, bcF0, cyGl);')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + BNC)
+      .replace('#include <lights_fragment_end>', BNC + '\n#include <lights_fragment_end>')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(cyN, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', EMI)
       .replace(SUNL, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + SUNL)
@@ -378,6 +378,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     // ---- signs ----
     const sign = (p, n, rc, dull = 0) => { let s = sg; const k = s.p.length / 3; for (let i = 0; i < 4; i++) { s.p.push(p[i][0], p[i][1], p[i][2]); s.n.push(n[0], n[1], n[2]); s.s.push(dull); } s.u.push(rc[0], rc[1], rc[2], rc[1], rc[2], rc[3], rc[0], rc[3]); s.i.push(k, k + 1, k + 2, k, k + 2, k + 3); stats.s++; };
     const board = (e, u, y, w, h, out, rc, dull = 0) => sign([at(e, u - w / 2, y, out), at(e, u + w / 2, y, out), at(e, u + w / 2, y + h, out), at(e, u - w / 2, y + h, out)], e.nw, rc, dull);
+    // letters on a front, clear of its fins; on a dressed wall on a panel of their own
+    const words = (e, u, y, w, rc, panel) => { if (panel) { plain(e, u - w / 2 - 0.5, u + w / 2 + 0.5, y - 0.3, y + w / 4 + 0.3, 0.6, L.B1[0], 3, DARK); if (lod < 2) { cheek(e, u + w / 2 + 0.5, y - 0.3, y + w / 4 + 0.3, 0, 0.6, 1, L.B1[0], 3, DARK); cheek(e, u - w / 2 - 0.5, y - 0.3, y + w / 4 + 0.3, 0, 0.6, -1, L.B1[0], 3, DARK); } } board(e, u, y, w, w / 4, 0.66, rc); };
     // a screen in its frame on a front
     const screen = (e, u, y, w, h, rc, out = 0.7) => { board(e, u, y, w, h, out + 0.05, rc); const f = 0.35; plain(e, u - w / 2 - f, u + w / 2 + f, y - f, y + h + f, out, L.B1[0], 3, DARK); if (lod < 2) { cheek(e, u + w / 2 + f, y - f, y + h + f, 0, out, 1, L.B1[0], 3, DARK); cheek(e, u - w / 2 - f, y - f, y + h + f, 0, out, -1, L.B1[0], 3, DARK); level2(e, u - w / 2 - f, u + w / 2 + f, y - f, 0, out, false, L.B1[0], 3, DARK, 0.5); } };
     let letN = 0; const letter = () => SG.letter(cnt('L', 20)), cn = {}, cnt = (k, n) => { const A = cn[k] || (cn[k] = Array.from({ length: n }, () => [])); let bv = 0, bm = -1; const v0 = (letN++ * 5) % n; for (let i = 0; i < n; i++) { const v = (v0 + i) % n, l = A[v]; let m = 1e9; for (let j = l.length - 2; j >= 0; j -= 2) { const q = (l[j] - it.x) ** 2 + (l[j + 1] - it.z) ** 2; if (q < m) m = q; } if (m > bm) { bm = m; bv = v; } if (m > 250000) break; } A[bv].push(it.x, it.z); return bv; };
@@ -386,11 +388,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     // planting along an edge of a terrace: a hedge of uneven lumps, cut-out shrubs over it close by
     const hedge = (e, u0, u1, y, out, hh) => { for (let u = u0; u < u1 - 0.8;) { const l = Math.min(u1 - u, 1.2 + r() * 4), h = hh * (0.55 + r() * 0.7); if (r() < 0.75) { plain(e, u, u + l, y, y + h, out, L.leaf, 1.6, GREEN); if (lod < 2) { level2(e, u, u + l, y + h, out - 1, out, true, L.leaf, 1.6, GREEN, 1); cheek(e, u, y, y + h, out - 1, out, -1, L.leaf, 1.6, GREEN); cheek(e, u + l, y, y + h, out - 1, out, 1, L.leaf, 1.6, GREEN); } if (lod < 1 || lod < 2 && r() < 0.4) board(e, u + l / 2, y + h * 0.5, 2.2 + r() * 1.6, 2 + r() * 1.6, out + 0.1, SG.leaf(r() < 0.5 ? 0 : 1), 1); } u += l + r() * 1.5; } };
 
+    const RES = (len, h) => { const sh = Math.min(h, len * 0.22), lw = Math.min(len * 0.4, 20); return len > sh * 2 + lw + 8 ? sh * 2 + lw + 4 : sh * 2 + 2; };
     const dress = (e, y0, y1, w) => {
-      const h = y1 - y0; if (h < 3 || e.len < 8) return; let u = 1.5 + r() * 4, last = -1;
-      while (u < e.len - 4) {
-        let k; do k = Math.floor(r() * 5); while (k === last); last = k; const m = Math.min(e.len - 1.5 - u, k === 0 ? Math.min(h * 0.42, 5) : k === 4 ? 3 + r() * 3 : 6 + r() * 12); if (m < 2) break;
-        if (k === 0) { const n = 1 + Math.floor(r() * 3), ph = Math.min(h - 1.2, m * 2); for (let i = 0; i < n && u + ph / 2 < e.len - 1; i++, u += ph / 2 + 1.2) { const t = SG.tall(cnt('T', 4)); board(e, u + ph / 4, y0 + (h - ph) / 2, ph / 2, ph, 0.32, t, dry ? 0 : r() < 0.5 ? 1 : 0); plain(e, u - 0.12, u + ph / 2 + 0.12, y0 + (h - ph) / 2 - 0.12, y0 + (h + ph) / 2 + 0.12, 0.26, L.B1[0], 3, DARK); } }
+      const h = y1 - y0, end = e.len - RES(e.len, h - 1.1); if (h < 3 || end < 8) return; let u = 1.5 + r() * 4, last = -1;
+      while (u < end - 4) {
+        let k; do k = Math.floor(r() * 5); while (k === last); last = k; const m = Math.min(end - 1.5 - u, k === 0 ? Math.min(h * 0.42, 5) : k === 4 ? 3 + r() * 3 : 6 + r() * 12); if (m < 2) break;
+        if (k === 0) { const n = 1 + Math.floor(r() * 3), ph = Math.min(h - 1.2, m * 2); for (let i = 0; i < n && u + ph / 2 < end - 1; i++, u += ph / 2 + 1.2) { const t = SG.tall(cnt('T', 4)); board(e, u + ph / 4, y0 + (h - ph) / 2, ph / 2, ph, 0.32, t, dry ? 0 : r() < 0.5 ? 1 : 0); plain(e, u - 0.12, u + ph / 2 + 0.12, y0 + (h - ph) / 2 - 0.12, y0 + (h + ph) / 2 + 0.12, 0.26, L.B1[0], 3, DARK); } }
         else if (k === 1) { cells(e, u, u + m, y0 + h * 0.2, y0 + h * 0.85, 0.08, L.G1, 3, h * 0.65, { nf: 1, col: DARK, tint: 2, room: 2, share: 3, dep: 0.1, wash: null }); u += m; }
         else if (k === 2) { if (dry) { const n = Math.floor(m / 1.6); for (let i = 0; i < n; i++) { const v = u + i * 1.6; plain(e, v, v + 0.3, y0 + 0.3, y1 - 0.3, 0.55, L.T0, 3, WHITE, w); if (lod < 2) { cheek(e, v + 0.3, y0 + 0.3, y1 - 0.3, 0, 0.55, 1, L.T0, 3, WHITE, w); cheek(e, v, y0 + 0.3, y1 - 0.3, 0, 0.55, -1, L.T0, 3, WHITE, w); } } } else plain(e, u, u + m, y0 + 0.4, y1 - 0.4, 0.22, L.leaf, 1.6, GREEN, { c: [1, 0.95, 0.8], k: 0.45, L: 7, y0 }); u += m; }
         else if (k === 3) { cells(e, u, u + m, y0 + h * 0.35, y0 + h * 0.75, 0.05, L.V, 4, h * 0.4, { nf: 1, col: STEEL, room: 0, share: 0 }); u += m; }
@@ -527,8 +530,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         const upW = dry && use !== 'office' ? { c: wc, k: 0.75, L: 8, y0: gf + 0.7 } : null;
         const es = podium(a, b, c, e0, gf, pt, { rec: small ? [0, 0, 0, 0] : recF(dry ? 0.75 : 0.7), lobby: use === 'flats' ? -1 : lp, mix: use === 'office' ? 0.25 : dry ? 0.12 : 0.35, col: pcol, cc: r() < 0.5 ? [0.3, 0.28, 0.26] : pcol, fc: r() < 0.4 ? DARK : pc, up: (i, e, st) => uk === 0 ? { s: 'C', col: pcol, room: 3, share: 3, wash: null } : uk === 1 ? { s: era === 2 ? 'G0' : 'G3', col: pcol, tint: ti, share: 2, room: 0, fin: st ? 6 : 0, wash: upW } : { blank: r() < 0.5 ? L.B1 : dry ? L.B2 : L.B3, col: pcol, wash: upW || { c: wc, k: 0.35, L: 8, y0: gf + 0.7 } } });
         for (let i = 0; i < 4; i++) if (road[i] && es[i].len > 18) {
-          const e = es[i], ph2 = pt - gf - 1.6; if (dry && use !== 'office' && r() < (i === 0 ? 0.95 : 0.5)) { const sh = Math.min(ph2, e.len * 0.22), sw = sh * 2, u = e.len * (0.25 + r() * 0.5); screen(e, clamp(u, sw / 2 + 1, e.len - sw / 2 - 1), gf + 1.2, sw, sh, SG.screen(cnt('S', 8))); if (e.len > sw + 24 && lets) { const lw = Math.min(e.len - sw - 6, 22), lu = u > e.len / 2 ? lw / 2 + 2 : e.len - lw / 2 - 2; board(e, lu, gf + 1.4 + Math.max(0, ph2 - lw / 4) / 2, lw, lw / 4, 0.5, lets); } }
-          else if (lets || r() < 0.35) { const lw = Math.min(e.len * 0.5, 16); board(e, e.len * (0.3 + 0.4 * r()), gf + 1.2, lw, lw / 4, 0.5, lets || letter()); }
+          const e = es[i], ph2 = pt - gf - 1.6; if (dry && use !== 'office' && r() < (i === 0 ? 0.95 : 0.5)) { const sh = Math.min(ph2, e.len * 0.22), sw = sh * 2, u = e.len * (0.25 + r() * 0.5); screen(e, uk === 2 ? e.len - sw / 2 - 1 : clamp(u, sw / 2 + 1, e.len - sw / 2 - 1), gf + 1.2, sw, sh, SG.screen(cnt('S', 8))); const lw = uk === 2 ? Math.min(e.len * 0.4, 20) : Math.min(e.len - sw - 6, 22); if ((uk === 2 ? e.len > sw + lw + 8 : e.len > sw + 24) && lets) { const lu = uk === 2 ? e.len - sw - lw / 2 - 2.6 : u > e.len / 2 ? lw / 2 + 2 : e.len - lw / 2 - 2; words(e, lu, gf + 1.4 + Math.max(0, ph2 - lw / 4) / 2, lw, lets, uk === 2); } }
+          else if (lets || r() < 0.35) { const lw = Math.min(e.len * 0.4, 16); words(e, uk === 2 ? e.len - lw / 2 - 1.2 : e.len * (0.3 + 0.4 * r()), gf + 1.4, lw, lets || letter(), uk === 2); }
           if (!dry && uk !== 2 && r() < 0.8) hedge(e, 0.5, e.len - 0.5, pt + 0.6, 0.0, 1.6); if (dry && uk && r() < 0.5) { glow(e, 0, e.len, pt + 0.75, pt + 1.0, 0.18, wc); }
         }
         // the tower, set back from the streets, its long side to the front
@@ -565,7 +568,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         const big = use === 'mall' || (use === 'casino' && h > 9), motel = use === 'hotel' || (use === 'flats') || (use === 'lowrise' && r() < (dry ? 0.35 : 0.25)), gf = big ? 6 : h < 6 ? Math.max(3.8, h - 1) : 5, fh = big ? 5 : 3.2, n = Math.max(0, Math.round((h - gf - 0.7) / fh)), top = n ? gf + 0.7 + n * fh : gf + 0.7, cl = letter(), ub = r(); lowTop = top; const lw = dry && r() < 0.8 ? { c: wc, k: 0.7, L: 6, y0: gf + 0.7 } : null;
         const es = podium(a, b, c, e0, gf, top, { rec: big ? recF(0.7) : !dry && r() < 0.6 ? road.map(q => q && Math.min(W, D) > 16 ? 2.5 : 0) : [0, 0, 0, 0], lobby: big ? lp : -1, mix: big ? 0.5 : 0, col, cc: r() < 0.5 ? col : WHITE, fc: r() < 0.35 ? DARK : pc, up: (i, e, st) => big ? (st && ub < 0.55 ? { s: 'G0', col: pc, tint: ti, share: 3, room: 2, fin: 6, wash: lw } : { blank: ub < 0.3 ? L.B1 : ub < 0.7 ? L.B3 : L.B2, col, wash: lw }) : motel ? { s: 'H', bal: r() < 0.6 ? 1 : 2, col, tint: 0, share: 1, wash: null } : ub < 0.35 ? { s: 'G2', col, tint: 4, share: 1, dep: 0.2, wash: lw } : ub < 0.75 ? { s: 'P', col, tint: 0, share: 1, room: 4, dep: 0.25, wash: lw } : { s: 'G3', col, tint: ti, share: 1, wash: lw } });
         for (let i = 0; i < 4; i++) if (road[i] && es[i].len > 9) { const e = es[i];
-          if (big) { const sh = Math.min(top - gf - 1.6, e.len * 0.2); if (sh > 2.5 && r() < 0.8) screen(e, clamp(e.len * (0.2 + 0.6 * r()), sh + 1, e.len - sh - 1), gf + 1.2, sh * 2, sh, SG.screen(cnt('S', 8))); const l2 = Math.min(e.len * 0.4, 18); board(e, r() < 0.5 ? l2 / 2 + 1.5 : e.len - l2 / 2 - 1.5, top - l2 / 4 - 0.6, l2, l2 / 4, 0.75, cl); }
+          if (big) { const bl = ub >= 0.55, sh = Math.min(top - gf - 1.6, e.len * 0.2), l2 = Math.min(e.len * 0.4, 18), sc = sh > 2.5 && (r() < 0.8 || bl), us = bl ? e.len - sh - 1 : clamp(e.len * (0.2 + 0.6 * r()), sh + 1, e.len - sh - 1); if (sc) screen(e, us, gf + 1.2, sh * 2, sh, SG.screen(cnt('S', 8))); if (!sc || e.len > sh * 2 + l2 + 6) words(e, bl ? e.len - (sc ? sh * 2 + 2 : 0.6) - l2 / 2 - 0.6 : us > e.len / 2 ? l2 / 2 + 1.5 : e.len - l2 / 2 - 1.5, top - l2 / 4 - 0.8, l2, cl, ub >= 0.55); }
           else if (r() < 0.55) { const l2 = Math.min(e.len * 0.6, 11); if (r() < 0.5 || top < gf + 2) { plain(e, e.len / 2 - l2 / 2 - 0.3, e.len / 2 + l2 / 2 + 0.3, top + 0.9, top + 1.1 + l2 / 4 + 0.2, 0.05, L.B3[0], 3, pc); board(e, e.len / 2, top + 1.05, l2, l2 / 4, 0.2, i ? letter() : cl); } else board(e, e.len / 2, gf + 0.9, l2 * 0.8, l2 * 0.2, 0.45, cl); }
           else if (r() < 0.6 && top > 9) blade(e, 1.2 + r() * (e.len - 2.4), 5.3, 1.6, Math.min(6.4, top - 4), SG.blade(cnt('B', 8))); if (!dry && r() < 0.4) hedge(e, 0.4, e.len - 0.4, top + 0.5, 0.05, 1.3); if (dry && r() < 0.35) glow(e, 0, e.len, top + 0.8, top + 1.0, 0.17, wc); }
         // a hoarding on some low roofs
