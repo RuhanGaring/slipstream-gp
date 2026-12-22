@@ -442,7 +442,7 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
   .compact #scr-quali .tg-aside { display: none; }
 }
 .vw-row.me .g { color: #131314; } .vw-cam.lit .vw-camn, .vw-cam.lit .vw-camn:hover { background: #fff; color: #131314; }
-.vw-help { left: 50%; right: auto; bottom: 6px; padding: 5px 16px; transform: translateX(-50%); background: #131314; color: #dcdcde; font-size: 13px; white-space: pre; } #viewer.replay .vw-bar { bottom: 40px; } #viewer.replay .vw-card { bottom: 132px; }
+.vw-help { left: 50%; right: auto; bottom: 6px; padding: 5px 16px; transform: translateX(-50%); background: #131314; color: #dcdcde; font-size: 13px; white-space: pre; word-spacing: .1em; } #viewer.replay .vw-bar { bottom: 40px; } #viewer.replay .vw-card { bottom: 132px; }
 .compact #viewer.replay .vw-bar { bottom: 0; } .compact #viewer.replay .vw-card { bottom: 78px; } .compact #viewer:has(.vw-list.on) .vw-card { visibility: hidden; } .compact .vw-list { max-height: calc(100% - 150px); }
 @media (orientation: landscape) { .compact .vw-card { max-width: 380px; } .compact .vw-pos { font-size: 24px; } .compact .vw-name { font-size: 15px; } .compact .vw-who { padding: 6px 14px; } .compact .vw-spd b { font-size: 24px; } .compact .vw-gear { font-size: 24px; } .compact .vw-ped { height: 30px; } }
 .tg-help { text-wrap: pretty; }
@@ -458,3 +458,4 @@ body:not(.compact) #scr-results .tg-first { flex: 1 1 0; min-height: calc(250 * 
   .compact .gx-split { display: grid; grid-template-columns: 38vw minmax(0, 1fr); gap: 14px; align-items: start; } .compact .gx-stage { position: sticky; top: 62px; display: grid; grid-template-rows: auto calc(100vh - 262px) auto; } .compact .gx-stage .stats { display: none; }
 }
 @media (orientation: landscape) { .compact .gx-top { flex-direction: row; align-items: center; gap: 10px; } .compact .gx-stage h2 { font-size: 20px; } .compact .gx-stage .country { margin-top: 0; font-size: 13px; } .compact .gen-ai { flex: none; max-width: 150px; min-height: 32px; padding: 2px 10px; font-size: 13px; } .compact .gx-stage .tg-key { display: none; } }
+.seat .h-dash :is(.bat, .ped, .mid) { display: none; } .seat.arc .h-dash { left: auto; right: calc(24 * var(--e)); } .seat :is(.h-tells, .cells) { justify-content: flex-end; }

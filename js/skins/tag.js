@@ -812,7 +812,7 @@
     },
     setup(m) {
       const S = F1.HUD.set, t = e.t;
-      e.box.className = (m.touch ? 'touch ' : '') + (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : ''); e.box.id = 'hud-skin';
+      e.box.className = (m.touch ? 'touch ' : '') + (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : ''); e.box.id = 'hud-skin'; e.box._on = {};
       this.size();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'r', '<b></b><i></i><strong></strong><span></span><em></em>'); e.tw.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
@@ -833,6 +833,8 @@
       if (m.fast) this.lamps(m);
       if (m.soc != null) { style(e.soc, 'transform', `scaleX(${m.soc.toFixed(2)})`); text(t.soc, Math.round(m.soc * 100)); on(e.bat, 'out', m.deploying); on(e.bat, 'in', m.harvesting); }
       if (m.slow) {
+        // (from the seat the wheel's own screen has gear, speed, revs and battery: the strip keeps tyres and fuel, clear of the hands)
+        on(e.box, 'seat', !m.touch && (F1.Game.settings.camera === 'cockpit' || F1.Game.settings.camera === 'helmet'));
         text(t.last, m.time.last ? U.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? U.fmtTime(m.time.best) : '-');
         text(t.rpm, Math.round(m.rpm / 50) * 50);
         text(t.batl, m.harvLimit ? 'Harvest limit' : ['Battery', 'Hotlap', 'Charge'][m.ersMode] || 'Battery'); on(e.bat, 'cap', m.harvLimit);
@@ -854,7 +856,7 @@
         const r = rows[k], c = m.tower.rows[k]; if (!r) break;
         style(r.el, 'display', c.shown ? '' : 'none'); on(r.el, 'gap', c.shown && !seen); seen = c.shown; if (c.shown) n++;
         if (r.key === c.key) continue; r.key = c.key;
-        r.p.textContent = c.pos; r.c.style.background = c.color; r.n.textContent = c.code; r.g.textContent = c.out ? 'OUT' : c.kind === 'lead' && c.gap === 'LEADER' ? 'Leader' : c.gap; r.t.textContent = m.sim ? c.tyre : ''; r.t.className = 'c-' + c.tyre;
+        r.p.textContent = c.pos; r.c.style.background = c.color; r.n.textContent = c.code; r.g.textContent = c.out ? 'OUT' : c.kind === 'lead' && c.gap === 'LEADER' ? 'Leader' : m.lap <= 1 && c.gap === '+0.0' ? '-' : c.gap; r.t.textContent = m.sim ? c.tyre : ''; r.t.className = 'c-' + c.tyre;
         cls(r.el, 'r' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.pit ? ' pit' : '') + (c.out ? ' out' : '')); r.el._on = {}; on(r.el, 'gap', c.shown && k > 0 && !m.tower.rows[k - 1].shown);
       }
       // (a long tower at a large HUD size reaches the map: the map steps aside)
