@@ -1,0 +1,235 @@
+// The page side of tools/skinshot.py: runs inside the game, opens each screen and each state of the HUD with
+// made-up but believable data, and looks at what is on it. Loaded by the test server just before js/game.js,
+// so it can stand in for what a picture of the menus does not need (car models, the offline copy).
+(function (G) {
+  'use strict';
+  const F1 = G.F1, T = G.__T = { ready: false };
+  F1.CarModels.loadAll = () => Promise.resolve();
+  F1.Offline.sync = () => Promise.resolve(null);
+  if (F1.R3Show) F1.R3Show.warm = () => Promise.resolve();
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const frame = () => new Promise(r => requestAnimationFrame(r));
+  const $ = id => document.getElementById(id);
+
+  T.boot = async () => {
+    for (let k = 0; k < 600; k++) { if (F1.UI && F1.UI.UI.cur && G.__game && F1.Game.state === 'menu') break; await wait(50); }
+    if (!F1.UI.UI.cur) throw new Error('the game did not start');
+    const s = document.createElement('style'); s.textContent = '#boot,#skin-pick{display:none!important}'; document.head.appendChild(s);
+    await document.fonts.ready;
+    F1.Audio.ui = new Proxy({}, { get: () => () => {} });
+    T.ready = true;
+    return F1.Skin ? F1.Skin.id : null;
+  };
+
+  // ---------- made-up data ----------
+  const D = F1.Data, TK = F1.Tracks;
+  let R = null;
+  function race() {
+    if (R) return R;
+    R = F1.Race.create({ track: 'kestrel', mode: 'sim', laps: 12, field: 20, grid: 6, difficulty: 2, team: 1, driver: 0, compound: 'M', weather: 'dry', safetyCar: 'on',
+      assists: { abs: true, absL: 7, tc: 6, tcL: 6, autoGear: true, steerAssist: 0, stability: 0, damage: 'full', gripMul: 1 } });
+    const L = R.track.L, N = R.track.N;
+    // mid-race: the field strung out over the lap, the player sixth, three laps done
+    R.phase = 'race'; R.green = true; R.time = 312.4; R.startTime = 8; R.lightsOn = 0;
+    const cars = R.cars, me = R.player, others = cars.filter(c => c !== me), order = others.slice(0, 5).concat([me], others.slice(5));
+    const gaps = [0, 1.4, 0.8, 3.9, 2.2, 0.7, 0.9, 5.3, 1.1, 12.6, 0.4, 2.7, 3.3, 8.8, 1.9, 0.6, 14.2, 4.4, 21.7, 6.0];
+    let g = 0;
+    order.forEach((c, k) => {
+      g += gaps[k];
+      const s = (L * 0.62 - g * 62 + 4 * L) % L, i = Math.floor(s / L * N) % N;
+      c.pos = k + 1; c.interval = gaps[k]; c.gapLeader = g; c.lap = 4; c.dist = 3 * L + s - (g * 62 > L * 0.62 ? L : 0);
+      c.loc.s = s; c.loc.i = i; c.loc.d = 0; c.x = R.track.x[i]; c.y = R.track.y[i]; c.h = Math.atan2(R.track.ty[i], R.track.tx[i]);
+      c.speed = 62; c.lapsDown = 0; c.gridPos = ((k * 7 + 5) % 20) + 1;
+      c.lapTimes = [{ t: 84.912 + k * 0.11, valid: true }, { t: 82.604 + k * 0.09, valid: true }, { t: 82.118 + k * 0.1, valid: k % 5 !== 3 }];
+      c.lastLap = 82.118 + k * 0.1; c.bestLap = 82.118 + k * 0.1;
+      const id = ['M', 'M', 'S', 'M', 'H', 'M', 'S', 'M', 'H', 'M', 'M', 'S', 'M', 'H', 'M', 'M', 'S', 'I', 'M', 'H'][k];
+      c.compound = F1.Car.COMPOUNDS[id]; c.tyreHist = [id];
+    });
+    R.order = order;
+    R.fastest = { car: order[1], t: 82.0184 }; order[1].bestLap = 82.0184;
+    order[8].inPit = true; order[19].lapsDown = 1;
+    Object.assign(me, { speed: 81.4, v2: 81.4, gear: 7, rpm: 11240, throttleOut: 1, soc: 0.63, deploy: 0.6, harvest: false, ersMode: 0, harvCap: 8.5, lapHarv: 3.2, aeroX: true, drsAvail: false, drsOpen: false, limiter: false,
+      lapStart: R.time - 48.317, lastLap: 82.618, bestLap: 82.618, bestSecs: [26.41, 30.022, 25.904], secCls: ['green', 'purple', ''], penalty: 5, warnings: 1, pitStops: 0, fuel: 58.4 });
+    me.ctl.throttle = 1; me.ctl.brake = 0;
+    me.wheels.forEach((w, k) => { w.temp = [103, 109, 97, 99][k]; w.wear = [0.24, 0.31, 0.19, 0.22][k]; });
+    return R;
+  }
+  const settle = () => { const s = F1.Game.settings; s.units = 'kmh'; s.gapMode = 'interval'; s.mobile = 'auto'; };
+  function result() {
+    const r = race();
+    r.result = r.order.slice(); let t = 0;
+    r.result.forEach((c, k) => { c.finished = k < 18; c.retired = k >= 18; c.total = 1001.442 + c.gapLeader * 1.3 + k * 0.3; c.points = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1][k] || 0; c.pitStops = k % 6 === 0 ? 2 : 1; });
+    r.stats = { walls: 1, hits: 2 };
+    return r;
+  }
+  function champ(career, round) {
+    const table = {}, F = F1.Game.flow;
+    D.TEAMS.forEach((t, ti) => t.drivers.forEach((d, i) => { const k = ti * 2 + i; table[d[2]] = { name: d[0] + ' ' + d[1], team: t.name, color: t.base === '#121417' ? t.accent : t.base, pts: Math.max(0, Math.round((20 - k) ** 1.7 * (round + 1) / 6)), wins: k < 3 ? 3 - k : 0, pods: Math.max(0, 7 - k), poles: k < 2 ? 2 : 0, player: ti === F.team && i === F.driver }; }));
+    F1.Game.champ = { round, table, quali: true, career: career ? { season: 2, rep: 41, last: { target: 9, pos: 7, gain: 4, dnf: false } } : null };
+    return F1.Game.champ;
+  }
+  function saves(on) {
+    localStorage.clear();
+    for (const k of Object.keys(F1.Game.flow)) delete F1.Game.flow[k];
+    Object.assign(F1.Game.flow, { kind: 'race', mode: 'sim', track: 'kestrel', team: 1, driver: 0, genSeed: 1, genStyle: 'classic' });
+    const P = F1.Profile.get();
+    Object.assign(P, { races: 0, wins: 0, podiums: 0, poles: 0, fastest: 0, dnf: 0, laps: 0, km: 0, gained: 0, flashbacks: 0, tracks: {}, trophies: {}, log: [], daily: {}, streak: 0 });
+    if (!on) return;
+    const set = (k, v) => localStorage.setItem(k, JSON.stringify(v)), ids = TK.DEFS.map(d => d.id);
+    set('slip_last', { kind: 'race', mode: 'sim', track: ids[2], team: 1, driver: 0 });
+    ids.slice(0, 6).forEach((id, k) => { set('slip_best_' + TK.saveId(id) + '_sim', 81.204 + k * 3.71); if (k % 2) set('slip_best_' + TK.saveId(id) + '_arcade', 79.118 + k * 3.2); });
+    Object.assign(P, { races: 47, wins: 9, podiums: 21, poles: 6, fastest: 11, dnf: 4, laps: 412, km: 1846.2, gained: 133, flashbacks: 28, streak: 2,
+      tracks: Object.fromEntries(ids.slice(0, 7).map((id, k) => [id, { races: 9 - k, best: k + 1, wins: k < 3 ? 1 : 0 }])),
+      trophies: Object.fromEntries(['finish', 'podium', 'win', 'charge', 'clean', 'pro', 'rain', 'km100', 'km1000'].map(k => [k, 1])),
+      log: ids.slice(0, 6).map((id, k) => ({ t: Date.now() - k * 864e5, track: id, pos: k * 2 + 1, field: 20, diff: 2, mode: 'sim', dnf: k === 4 })) });
+    F1.Game.flow.team = 9; F1.Game.flow.driver = 1;
+    const c = champ(true, 4), one = champ(false, 2);
+    set('slip_career', { v: 1, round: c.round, table: c.table, quali: true, flow: Object.assign({}, F1.Game.flow, { kind: 'champ', career: true }), career: c.career, offers: false });
+    set('slip_champ', { v: 1, round: one.round, table: one.table, quali: true, flow: Object.assign({}, F1.Game.flow, { kind: 'champ', team: 1, driver: 0 }), career: null, offers: false });
+    F1.Game.flow.team = 1; F1.Game.flow.driver = 0;
+  }
+  const maps = () => {
+    const pre = Object.keys(F1.Premade || {}).slice(0, 5), names = ['Harbour Loop', 'Ridge Pass', 'The Very Long Name Of A Circuit', 'Parkland Sprint', 'Autodrome Nine'];
+    const list = pre.map((id, k) => { const p = F1.Race.getTrack('gen-' + (k + 3)), pts = []; for (let i = 0; i < p.N; i += Math.ceil(p.N / 90)) pts.push([Math.round(p.x[i]), Math.round(p.y[i])]); return { id: 'gen-' + (k + 3), name: names[k], style: ['city', 'mountain', 'park', 'modern', 'classic'][k], seed: k + 3, km: p.L / 1000, corners: p.apexes.length, pts, t: Date.now() }; });
+    localStorage.setItem('slip_maps', JSON.stringify(list));
+  };
+
+  // ---------- the screens ----------
+  const go = (id, o) => F1.UI.go(id, o);
+  const main = k => { F1.UI.UI.mainTab = k; F1.UI.UI.lastMainName = null; go('main'); };
+  const flow = o => Object.assign(F1.Game.flow, o);
+  const qrows = (cut, practice) => race().order.map((c, k) => ({ pos: k + 1, out: cut && k >= cut, name: c.driver.first + ' ' + c.driver.last, team: c.team, t: k === 19 ? null : 81.402 + k * 0.137, me: c.isPlayer }));
+  T.screens = {
+    title: () => go('title'),
+    welcome: () => { saves(false); go('welcome'); },
+    'main-new': () => { saves(false); main(0); },
+    'main-home': () => { saves(true); main(0); },
+    'main-race': () => { saves(true); main(1); },
+    'main-seasons': () => { saves(true); main(2); },
+    'main-options': () => { saves(true); main(3); },
+    profile: () => { saves(true); go('profile', { back: 'main' }); },
+    mode: () => { flow({ kind: 'race' }); go('mode'); },
+    track: () => { saves(true); flow({ kind: 'race', track: TK.DEFS[3].id }); go('track'); },
+    gen: () => { flow({ kind: 'race', genStyle: 'classic', genSeed: 7 }); go('gen'); },
+    'gen-saved': () => { maps(); go('genSaved'); },
+    'gen-empty': () => { localStorage.removeItem('slip_maps'); go('genSaved'); },
+    team: () => { flow({ kind: 'race', track: 'kestrel', team: 1 }); go('team'); },
+    driver: () => { flow({ team: 3, driver: 0 }); go('driver'); },
+    setup: () => { flow({ kind: 'race', mode: 'sim', team: 1 }); go('setup'); },
+    'setup-weekend': () => { flow({ kind: 'weekend', mode: 'sim' }); go('setup'); },
+    'setup-arcade': () => { flow({ kind: 'race', mode: 'arcade' }); go('setup'); },
+    carsetup: () => { flow({ kind: 'race', mode: 'sim' }); F1.Game.raceDefaults.setupOn = true; go('carsetup'); },
+    'settings-audio': () => go('settings', { back: 'main', tab: 'audio' }),
+    'settings-display': () => go('settings', { back: 'main', tab: 'display' }),
+    'settings-aids': () => go('settings', { back: 'main', tab: 'aids' }),
+    'settings-controls': () => go('settings', { back: 'main', tab: 'controls' }),
+    'settings-graphics': () => go('settings', { back: 'main', tab: 'graphics' }),
+    gfxadv: () => go('gfxadv', { back: 'settings' }),
+    controls: () => go('controls', { back: 'main' }),
+    keys: () => go('keys', { back: 'controls' }),
+    wheel: () => go('wheel', { back: 'controls' }),
+    wheelmap: () => go('wheelmap', { back: 'wheel' }),
+    wheelcal: () => go('wheelcal', { back: 'wheel' }),
+    'loading-start': () => { saves(true); shade('load'); go('loading', load(false)); },
+    loading: () => { shade('load'); go('loading', load(true)); },
+    pause: () => { shade('pause'); F1.Game.race = race(); go('pause', { race: race() }); },
+    ttend: () => { const r = race(); shade('pause'); r.player.lapTimes = [{ t: 84.2, valid: true }, { t: 83.1, valid: false }, { t: 82.618, valid: true }]; go('ttend', { race: r }); },
+    results: () => { shade('full'); flow({ kind: 'race' }); go('results', { race: result(), flashbacks: 2, stats: { walls: 1, hits: 2 }, scored: { got: [{ id: 'podium', name: 'Champagne', text: 'Finish on the podium' }], best: true } }); },
+    standings: () => { shade('full'); flow({ kind: 'champ', team: 1, driver: 0, career: false }); champ(false, 2); go('standings', { final: false }); },
+    'standings-career': () => { shade('full'); flow({ kind: 'champ', team: 7, driver: 1, career: true }); champ(true, 4); go('standings', { final: false }); },
+    'standings-final': () => { shade('full'); flow({ kind: 'champ', team: 1, driver: 0, career: false }); champ(false, TK.DEFS.length - 1); go('standings', { final: true }); },
+    offers: () => { shade('full'); flow({ kind: 'champ', team: 7, driver: 1, career: true }); champ(true, 4); go('offers'); },
+    quali: () => { shade('full'); go('quali', { track: 'Kestrel Park', name: 'Q1', rows: qrows(15), cut: 15, pole: 81.402, round: 3, next: { label: 'CONTINUE TO Q2', fn() {} } }); },
+    practice: () => { shade('full'); go('quali', { track: 'Kestrel Park', name: 'FP', practice: true, rows: qrows(0), cut: null, pole: 81.402, next: { label: 'CONTINUE TO Q1', fn() {} } }); },
+  };
+  const shade = c => { $('shade').className = c; };
+  const load = full => ({ def: TK.DEFS[0], tr: full ? F1.Race.getTrack(TK.DEFS[0].id) : null, round: 3, total: TK.DEFS.length, mode: 'sim', laps: 12, best: 82.618, team: D.TEAMS[1], driver: D.TEAMS[1].drivers[0] });
+  T.open = async name => {
+    settle(); F1.Game.race = null; F1.Game.state = 'menu'; shade('on');
+    F1.UI.UI.setTab = null;
+    T.screens[name]();
+    await frame(); await frame(); await wait(name === 'track' ? 1500 : name.startsWith('gen') || name.startsWith('main') ? 700 : 430);
+    if (name === 'loading') { const el = document.querySelector('#scr-loading'); if (el) el.classList.remove('ready'); }
+  };
+
+  // ---------- the HUD ----------
+  let hudOn = false;
+  async function hudOpen() {
+    const r = race();
+    if (hudOn) return r;
+    hudOn = true;
+    F1.UI.hide(); shade('');
+    G.__hold = true; await wait(450); // (the game's own loop stands still from here: the test drives the HUD)
+    F1.Game.state = 'race'; F1.Game.paused = false; F1.Game.race = r;
+    if (F1.MenuBg) F1.MenuBg.set(null);
+    F1.Render.drawWorld = F1.Render.drawUpperDecor = F1.Render.drawBarriers = () => {};
+    const back = document.createElement('div'); back.id = 't-back';
+    back.style.cssText = 'position:fixed;inset:0;background:#445 url(/__back/' + (T.backdrop || 'day_chase_clean.jpg') + ') center/cover';
+    $('shade').before(back); $('world').style.visibility = 'hidden';
+    F1.Game.showTouch();
+    if (!F1.Game.world) F1.Game.world = F1.Render.build(r.track, $('world').getContext('2d'));
+    F1.HUD.setup(r, F1.Game.settings);
+    $('hud').classList.remove('off');
+    return r;
+  }
+  // some frames of the HUD: enough for its slower parts
+  function run(delta, n = 40, dt = 1 / 30) {
+    const r = race();
+    for (let k = 0; k < n; k++) { F1.HUD.update(r, r.player, dt, F1.Game.settings, { delta }); r.time += 0; }
+    if (F1.HUD.map) F1.HUD.map(F1.Game.world, r, true); else { const c = $('minimap'); F1.Render.drawMini(c.getContext('2d'), F1.Game.world, r, 220, c.width / 220); }
+  }
+  const press = c => { G.__game.press(c); G.__game.release(c); };
+  T.huds = {
+    race: r => { run(-0.183); },
+    full: r => { F1.HUD.toggleTower(); run(0.412); F1.HUD.toggleTower(); },
+    overtake: r => { Object.assign(r.player, { drsAvail: true, drsOpen: true, soc: 0.34, rpm: 11300, gear: 8, speed: 93.3 }); run(-0.02); },
+    harvest: r => { Object.assign(r.player, { drsAvail: true, soc: 0.21, deploy: 0, harvest: true, ersMode: 2, speed: 31.2, gear: 3, rpm: 9100, throttleOut: 0, aeroX: false }); r.player.ctl.throttle = 0; r.player.ctl.brake = 0.82; run(0.95); },
+    lights: r => { r.phase = 'lights'; r.green = false; r.lightsOn = 3; Object.assign(r.player, { speed: 0, gear: 1, rpm: 9800, aeroX: false, lastLap: null, bestLap: null, secCls: null }); run(null); },
+    go: r => { r.startTime = r.time - 0.4; Object.assign(r.player, { speed: 12, gear: 1, rpm: 10900, aeroX: false }); run(null); F1.HUD.big('GO', '#2bd66b'); },
+    yellow: r => { const c = r.order[3]; c.speed = 0; c.loc.s = (r.player.loc.s + 180) % r.track.L; run(0.1); },
+    blue: r => { const c = r.order[0]; c.dist = r.player.dist + r.track.L * 0.98; c.loc.s = (r.player.loc.s - 40 + r.track.L) % r.track.L; run(0.1); },
+    safety: r => { r.sc = { state: 'out' }; run(null); },
+    pit: r => { run(0.2); press('KeyP'); run(0.2, 4); },
+    boxing: r => { r.player.brain.pit = { phase: 'approach' }; r.player.limiter = true; r.player.speed = 22.2; run(0.2); },
+    messages: r => { run(-0.1); F1.HUD.message('TRACK LIMITS', 'yellow', 'STRIKE 2 OF 3', 9); F1.HUD.message('5 SECOND PENALTY', 'red', 'TRACK LIMITS', 9); F1.HUD.message('FASTEST LAP', 'purple', '1:22.018', 9); },
+    damage: r => { const p = r.player; p.dm = F1.Damage && F1.Damage.create ? p.dm : p.dm; if (p.dm) { p.dm.p.fwL = 0.62; p.dm.off.fwR = true; p.dm.puncture[1] = true; } else p.wingDmg = 0.62; p.wheels.forEach((w, k) => { w.wear = [0.71, 0.86, 0.55, 0.6][k]; w.temp = [128, 141, 118, 84][k]; w.blister = 0.4; }); run(1.9); },
+    spotter: r => { const p = r.player, c = r.order[6]; c.x = p.x + Math.cos(p.h) * 1 + Math.sin(p.h) * 2.2; c.y = p.y + Math.sin(p.h) * 1 - Math.cos(p.h) * 2.2; run(0.05); },
+    mouse: r => { G.__game.Game.mouse.on = true; $('msteer').classList.add('show'); if (F1.HUD.mouse) F1.HUD.mouse({ locked: true, raw: 0.42, out: 0.35, dead: 0.04 }); else { document.querySelector('#msteer .raw').style.left = '71%'; document.querySelector('#msteer .out').style.cssText = 'left:50%;width:17.5%'; document.querySelector('#msteer .dz').style.width = '4%'; document.querySelector('#msteer .mode').textContent = 'MOUSE STEERING'; } run(0.05); },
+    hint: r => { run(0.05); const h = $('hint'); h.innerHTML = 'Hold <b>SPACE</b> on the straight for overtake power'; h.classList.add('on'); },
+    flashback: r => { run(0.05); $('fb').classList.add('on'); document.body.classList.add('rewinding'); $('fb').querySelector('i').style.transform = 'scaleX(.4)'; $('fb').querySelector('b').textContent = '-6.4 S'; },
+    timetrial: r => { r.mode = 'tt'; F1.HUD.setup(r, F1.Game.settings); run(-0.31); },
+    manual: r => { r.player.assist.autoGear = false; F1.HUD.setup(r, F1.Game.settings); run(-0.31); },
+  };
+  let kept = null;
+  const KEYS = ['speed', 'gear', 'rpm', 'throttleOut', 'soc', 'deploy', 'harvest', 'ersMode', 'aeroX', 'drsAvail', 'drsOpen', 'limiter', 'lastLap', 'bestLap', 'secCls', 'wingDmg'];
+  T.hud = async name => {
+    const r = await hudOpen(), p = r.player;
+    if (!kept) kept = { p: Object.fromEntries(KEYS.map(k => [k, p[k]])), w: p.wheels.map(w => [w.temp, w.wear, w.blister]), pos: r.cars.map(c => [c.x, c.y, c.speed, c.dist, c.loc.s]), start: r.startTime, sc: r.sc, off: p.dm ? JSON.stringify([p.dm.p, p.dm.off, p.dm.puncture]) : null };
+    // back to the middle of an ordinary race
+    Object.assign(p, kept.p); p.ctl.throttle = 1; p.ctl.brake = 0; p.brain.pit = null; p.assist.autoGear = true;
+    p.wheels.forEach((w, k) => { [w.temp, w.wear, w.blister] = kept.w[k]; });
+    r.cars.forEach((c, k) => { [c.x, c.y, c.speed, c.dist, c.loc.s] = kept.pos[k]; });
+    if (kept.off) { const [a, b, c] = JSON.parse(kept.off); p.dm.p = a; p.dm.off = b; p.dm.puncture = c; }
+    Object.assign(r, { phase: 'race', green: true, lightsOn: 0, startTime: kept.start, sc: kept.sc, mode: 'sim' });
+    F1.Game.pitMenu = false; $('pitpanel').classList.remove('show'); $('msteer').classList.remove('show'); $('hint').classList.remove('on'); $('fb').classList.remove('on'); document.body.classList.remove('rewinding'); G.__game.Game.mouse.on = false;
+    if (F1.HUD.mouse) F1.HUD.mouse(null);
+    if (F1.HUD.pit) F1.HUD.pit(null);
+    $('center-big').classList.remove('show');
+    F1.HUD.setup(r, F1.Game.settings);
+    T.huds[name](r);
+    await frame(); await frame(); await wait(420);
+  };
+  // the HUD's own time per frame, ms: the race changing as it would
+  T.cost = async (frames = 1500) => {
+    await T.hud('race');
+    const r = race(), p = r.player, s = F1.Game.settings, v = [];
+    for (let k = 0; k < frames; k++) {
+      r.time += 1 / 60; p.speed = 60 + 25 * Math.sin(k / 40); p.rpm = 9000 + (k * 37) % 3300; p.gear = 3 + (k >> 5) % 6; p.soc = 0.5 + 0.4 * Math.sin(k / 300); p.ctl.throttle = p.throttleOut = 0.5 + 0.5 * Math.sin(k / 25);
+      if (k % 15 === 0) r.order.forEach(c => { c.interval = Math.max(0.1, c.interval + 0.1 * Math.sin(k + c.pos)); });
+      const t0 = performance.now(); F1.HUD.update(r, p, 1 / 60, s, { delta: Math.sin(k / 90) }); v.push(performance.now() - t0);
+      if (k % 30 === 29) await frame();
+    }
+    const q = v.slice(100).sort((a, b) => a - b);
+    return { mean: q.reduce((a, b) => a + b, 0) / q.length, p50: q[q.length >> 1], p99: q[Math.floor(q.length * 0.99)], max: q[q.length - 1] };
+  };
+})(window);
