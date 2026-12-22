@@ -154,7 +154,7 @@
     return cv;
   }
   const repaint = force => { for (const c of boards) if (c.isConnected) c.paint(force); else if (c._key) boards.delete(c); };
-  let rs = 0; const onSize = () => { clearTimeout(rs); rs = setTimeout(() => { Paper.draw(); repaint(); }, 120); };
+  let rs = 0; const onSize = () => { clearTimeout(rs); rs = setTimeout(() => { Paper.draw(); repaint(); for (const f of fits) if (f.list.isConnected) f(); else fits.delete(f); }, 120); };
 
   // ================= the paper behind the menus =================
   const Paper = {
@@ -221,6 +221,23 @@
   }
   const hero = team => Skin.car(team, 'front34');
 
+  const LOOP = '<svg viewBox="0 0 24 16" width="100%" height="100%" aria-hidden="true"><rect width="24" height="16" fill="#fff"/><path d="M6 11.5 4.5 7 8 4l5 1.5L18 4l1.8 3.6L15 9.5l-2 2.5z" fill="none" stroke="#131314" stroke-width="2" stroke-linejoin="round"/></svg>';
+  // A list longer than its place ends on a whole row, and says that it goes on
+  function whole(list) {
+    const more = h('div', 'tg-more', Skin.icon('down')); list.after(more);
+    const see = () => more.classList.toggle('on', list.scrollTop + list.clientHeight < list.scrollHeight - 4);
+    const fit = () => {
+      if (!list.isConnected || small()) return; list.style.maxHeight = ''; const H = list.clientHeight; if (list.scrollHeight > H + 2) {
+        const y0 = list.getBoundingClientRect().top - list.scrollTop; let end = 0;
+        for (const c of list.children) { const b = c.getBoundingClientRect(); if (!b.height || c.matches('.sec, .crumbs')) continue; if (b.bottom - y0 <= H + 1) end = b.bottom - y0; else break; }
+        if (end) list.style.maxHeight = Math.ceil(end) + 'px';
+      }
+      see();
+    };
+    list.addEventListener('scroll', see, { passive: true }); fits.add(fit); requestAnimationFrame(fit); fit.list = list;
+  }
+  const fits = new Set();
+
   // ================= screens =================
   const S = {};
   const TAGS = { welcome: 'First start', offers: 'Career' };
@@ -231,6 +248,7 @@
       const c = $(el, '.crumbs'), t = c ? words(c.textContent) : ''; if (c) c.remove();
       el.prepend(tag(t || TAGS[ctx.id] || 'Slipstream'));
     }
+    $$(el, '.flg.gen').forEach(f => { f.innerHTML = LOOP; });
     Paper.set(current());
   };
 
@@ -275,7 +293,7 @@
     const sheet = $(panes[1], '.bd-rail');
     if (sheet) $$(sheet, '.ctile').forEach((c, k) => {
       const it = scr.items.find(i => i.el === c), id = it.id.slice(4), tr = id === 'gen' ? null : peek(id), cv = $(c, 'canvas');
-      if (cv && tr) cv.replaceWith(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3.2 * u); g2.strokeStyle = '#fff'; const T = upright(tr, [8 * u, 8 * u, w - 16 * u, hh - 16 * u]); line(g2, tr, T); startBar(g2, tr, T, 13 * u, 3 * u, RED); }));
+      if (cv && tr) cv.replaceWith(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3.2 * u); g2.strokeStyle = '#fff'; const T = upright(tr, [32 * u, 8 * u, w - 40 * u, hh - 16 * u]); line(g2, tr, T); startBar(g2, tr, T, 13 * u, 3 * u, RED); }));
       if (id === 'gen') $(c, '.c-plus').innerHTML = Skin.icon('plus');
     });
     if (sheet) sheet.classList.remove('bd-rail'), sheet.classList.add('tg-sheet');
@@ -338,7 +356,7 @@
     g.drawImage(room.cv, 0, 0); if (!tr) return;
     g.fillStyle = paint(team); ribbon(g, across(fill(tr, TEAMBOX(w, hh, u)), b, hh, u, 190));
   }
-  const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.205, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: roomPaint, mirror: 0.1, shade: 0.9 };
+  const VIEW3 = { pos: [6.2, 2.3, 10.2], at: [0, 0.42, 0], fov: 25, spin: 0.16, shift: [0.222, 0.1], glow: 0, ring: 0, exp: 1.2, vignette: 0, paint: roomPaint, mirror: 0.1, shade: 0.9 };
   const lumOf = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   function wall(scr, ctx, teamOf) {
     if (ctx.live3d && !ctx.compact) return null;
@@ -414,7 +432,7 @@
     scr.items.forEach((it, k) => {
       const d = ALL[k], f = it.onFocus, cv = $(it.el, 'canvas'), tr = d && peek(d.id); it.el.classList.add('ctile');
       cv.classList.add('own');
-      if (tr) cv.after(board('', (g, w, hh, u) => { g.lineWidth = Math.max(2, 3 * u); g.strokeStyle = '#fff'; const T = upright(tr, [6 * u, 6 * u, w - 12 * u, hh - 12 * u]); line(g, tr, T); startBar(g, tr, T, 12 * u, 3 * u, RED); }));
+      if (tr) cv.after(board('', (g, w, hh, u) => { g.lineWidth = Math.max(2, 3 * u); g.strokeStyle = '#fff'; const T = upright(tr, [32 * u, 6 * u, w - 38 * u, hh - 12 * u]); line(g, tr, T); startBar(g, tr, T, 12 * u, 3 * u, RED); }));
       else if (!d) cv.after(h('div', 'c-plus', Skin.icon('plus')));
       it.onFocus = () => { f(); pic.classList.toggle('none', !d); if (d) { map.show(d.id); Paper.id = d.id; } };
     });
@@ -486,13 +504,104 @@
   // ---------- pages of rows: the row in focus is explained beside them ----------
   const rowData = new WeakMap();
   Parts.opt = (el, d) => { rowData.set(el, d); };
+  // What a row changes, drawn: (g, width, height, u, the row's data). Everything flat: grey is the thing, white is the
+  // setting, red is the point it is about.
+  const pics = new Map();
+  function photo(src, cv) {
+    let im = pics.get(src); if (!im) { im = new Image(); im.src = src; pics.set(src, im); }
+    if (!im.complete) im.addEventListener('load', () => cv.paint(true), { once: true }); return im.complete && im.naturalWidth ? im : null;
+  }
+  const label = (g, t, x, y, u, o = {}) => { g.font = `${o.w || 600} ${Math.max(12, (o.s || 16) * u)}px Archivo`; g.fillStyle = o.c || '#b6b6ba'; g.textAlign = o.a || 'left'; g.textBaseline = o.b || 'alphabetic'; g.fillText(t, x, y); };
+  const para = (g, x, y, w, hh) => { const d = hh * SLANT; g.beginPath(); g.moveTo(x + d, y); g.lineTo(x + w + d, y); g.lineTo(x + w, y + hh); g.lineTo(x, y + hh); g.closePath(); g.fill(); };
+  const mine = () => { const t = F1.Game.flow && F1.Game.flow.team; return F1.Data.TEAMS[t] || F1.Data.TEAMS[1]; };
+  // the car from the side with the camera on it, and how much it sees
+  function camera(g, w, hh, u, cam, off, cv) {
+    const far = { chase: 6.4, far: 9.4, tv: 6 }[cam] || 0, span = far ? 5.6 + far + 1.2 : 6.4, k = w / span, y0 = hh * (far ? 0.74 : 0.84), im = photo(Skin.car(mine(), 'side'), cv), L = 5.6 * k, x0 = cam === 'tv' ? 0.4 * k : w - L - 0.4 * k;
+    g.fillStyle = '#4c4c52'; g.fillRect(0, y0, w, Math.max(2, 3 * u));
+    // (where it stands, in metres behind the nose and over the road)
+    const at = { chase: [5.6 + 5.4, 2.1, -0.09], far: [5.6 + 8.4, 2.7, -0.12], tcam: [2.95, 1.12, -0.06], cockpit: [2.62, 0.82, -0.02], helmet: [2.62, 0.82, -0.02], tv: [-5.4, 2.6, 0.2] }[cam] || [8, 2, -0.1];
+    const dir = cam === 'tv' ? -1 : 1, x = x0 + L - at[0] * k + off[0] * k, y = y0 - at[1] * k - off[1] * k, len = dir > 0 ? w - x : x, a = at[2], f = far ? 0.2 : 0.3;
+    g.fillStyle = 'rgba(255,255,255,.13)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dir * len, y - Math.tan(a + f) * len * (dir > 0 ? 1 : 0.4)); g.lineTo(x + dir * len, y - Math.tan(a - f) * len); g.closePath(); g.save(); const cone = new Path2D(); cone.rect(-w, -hh, 3 * w, hh + y0); g.clip(cone); g.fill(); g.restore();
+    if (im) g.drawImage(im, x0, y0 - L * im.naturalHeight / im.naturalWidth + 0.03 * k, L, L * im.naturalHeight / im.naturalWidth);
+    if (cam === 'tv') { g.fillStyle = '#6e6e75'; g.fillRect(x - 2 * u, y, 4 * u, y0 - y); }
+    mark1(g, x, y, u, dir);
+  }
+  function mark1(g, x, y, u, dir = 1) { g.fillStyle = RED; g.fillRect(x - (dir > 0 ? 26 : -4) * u, y - 11 * u, 22 * u, 22 * u); g.beginPath(); g.moveTo(x - 4 * u * dir, y - 4 * u); g.lineTo(x + 9 * u * dir, y - 11 * u); g.lineTo(x + 9 * u * dir, y + 11 * u); g.lineTo(x - 4 * u * dir, y + 4 * u); g.closePath(); g.fill(); }
+  function offset(g, w, hh, u, d, cv) {
+    const m = /^(T-cam|Cockpit camera) (\w+)/.exec(d.label), cam = m[1] === 'T-cam' ? 'tcam' : 'cockpit', v = d.value(), ax = { forward: 0, up: 1, left: 2 }[m[2]];
+    if (ax < 2) return camera(g, w, hh, u, cam, ax ? [0, v] : [v, 0], cv);
+    const im = photo(Skin.car(mine(), 'front'), cv), H = hh - 40 * u, W = im ? H * im.naturalWidth / im.naturalHeight : 0, k = W / 2.1, y0 = hh - 26 * u;
+    g.fillStyle = '#4c4c52'; g.fillRect(0, y0, w, Math.max(2, 3 * u)); if (im) g.drawImage(im, (w - W) / 2, y0 - H + 6 * u, W, H);
+    g.fillStyle = RED; g.beginPath(); g.arc(w / 2 - v * k, y0 - (cam === 'tcam' ? 1.04 : 0.78) * H / 0.98, 11 * u, 0, 7); g.fill();
+  }
+  // the picture of the race with its parts in place; `on` is the one the row is about
+  function screen(g, w, hh, u, on, k = 1, o = {}) {
+    const H = Math.min(hh, w * 9 / 16), W = H * 16 / 9, x = (w - W) / 2, y = (hh - H) / 2, q = W / 1920 * k; g.fillStyle = '#2f2f33'; g.fillRect(x, y, W, H);
+    g.fillStyle = '#48484e'; g.beginPath(); g.moveTo(x + W * 0.47, y + H * 0.42); g.lineTo(x + W * 0.53, y + H * 0.42); g.lineTo(x + W * 0.86, y + H); g.lineTo(x + W * 0.14, y + H); g.closePath(); g.fill();
+    g.save(); g.beginPath(); g.rect(x, y, W, H); g.clip();
+    const box = (n, a, b, c, d) => { g.fillStyle = on === n || on === 'all' ? '#fff' : '#131314'; g.fillRect(a, b, c, d); }, m = 26 * q;
+    box('lap', x + m, y + m, 238 * q, 84 * q); for (let i = 0; i < 9; i++) box('tower', x + m, y + m + (92 + i * 28) * q, 238 * q, 24 * q);
+    box('time', x + W - m - 300 * q, y + m, 300 * q, 64 * q); box('time', x + W - m - 300 * q, y + m + 70 * q, 300 * q, 90 * q);
+    box('cells', x + W - m - 790 * q, y + H - m - 108 * q, 150 * q, 108 * q); box('cells', x + W - m - 630 * q, y + H - m - 124 * q, 100 * q, 124 * q); box('speed', x + W - m - 524 * q, y + H - m - 108 * q, 130 * q, 108 * q); box('cells', x + W - m - 388 * q, y + H - m - 108 * q, 388 * q, 108 * q);
+    if (on === 'spotter') { g.fillStyle = RED; g.fillRect(x + W * 0.25, y + H * 0.42, 18 * u, H * 0.3); g.fillRect(x + W * 0.75 - 18 * u, y + H * 0.42, 18 * u, H * 0.3); }
+    if (on === 'tags') for (const [a, b, c] of [[0.4, 0.62, 1.5], [0.61, 0.5, 1.1], [0.47, 0.38, 0.8]]) { g.fillStyle = '#8d8d94'; g.fillRect(x + W * a - 12 * u * c, y + H * b + 26 * u, 24 * u * c, 9 * u); if (o.show) { g.fillStyle = '#fff'; g.fillRect(x + W * a - 24 * u, y + H * b, 48 * u, 18 * u); } }
+    if (on === 'coach') { g.fillStyle = RED; g.fillRect(x, y + H * 0.2, W, 3 * u); g.fillRect(x, y + H * 0.31, W, 3 * u); g.fillStyle = '#131314'; g.fillRect(x, y + H * 0.2 + 3 * u, W, H * 0.11 - 3 * u); g.fillStyle = '#fff'; g.fillRect(x + W * 0.32, y + H * 0.25, W * 0.36, 7 * u); }
+    if (on === 'speed' && o.t) label(g, o.t, x + W / 2, y + H * 0.4, u, { s: 46, w: 850, c: '#fff', a: 'center' });
+    g.restore();
+  }
+  // steering out against hand in
+  function curve(g, w, hh, u, f, dead) {
+    const x = 40 * u, y = 8 * u, W = w - x - 10 * u, H = hh - y - 40 * u; g.fillStyle = '#2f2f33'; g.fillRect(x, y, W, H); if (dead) { g.fillStyle = '#48484e'; g.fillRect(x, y, W * dead, H); }
+    g.strokeStyle = '#6e6e75'; g.lineWidth = Math.max(1, 2 * u); g.setLineDash([8 * u, 8 * u]); g.beginPath(); g.moveTo(x, y + H); g.lineTo(x + W, y); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = RED; g.lineWidth = Math.max(4, 7 * u); g.lineJoin = 'round'; g.save(); g.beginPath(); g.rect(x, y - 4 * u, W, H + 8 * u); g.clip(); g.beginPath(); for (let i = 0; i <= 80; i++) g.lineTo(x + W * i / 80, y + H * (1 - Math.min(1, f(i / 80)))); g.stroke(); g.restore();
+    label(g, 'Hand', x + W, y + H + 26 * u, u, { a: 'right' }); g.save(); g.translate(x - 12 * u, y); g.rotate(-Math.PI / 2); label(g, 'Steering', 0, 0, u, { a: 'right' }); g.restore();
+    if (dead) label(g, 'Deadzone', x, y + H + 26 * u, u);
+  }
+  const mouseCurve = (g, w, hh, u) => { const S0 = F1.Game.settings, P = { linear: 1, progressive: 1.6, aggressive: 2.3 }[S0.mCurve] || 1, d = S0.mDead || 0; curve(g, w, hh, u, a => { a = Math.min(1, a * (S0.mSens || 1)); return a <= d ? 0 : Math.pow((a - d) / (1 - d), P); }, d / Math.max(0.05, S0.mSens || 1)); };
+  const stickCurve = (g, w, hh, u) => { const S0 = F1.Game.settings, d = S0.padDead == null ? 0.08 : S0.padDead; curve(g, w, hh, u, a => (a <= d ? 0 : Math.pow((a - d) / (1 - d), S0.padCurve || 1) * (S0.padSens || 1)), d); };
+  // how loud: a wedge of bars
+  const wedge = (g, w, hh, u, d) => { const v = d.value(), n = 10, bw = (w - hh * SLANT + 8 * u) / n; for (let i = 0; i < n; i++) { const b = (0.25 + 0.75 * i / (n - 1)) * (hh - 10 * u); g.fillStyle = v >= (i + 1) / n - 0.001 ? '#fff' : '#37373b'; g.save(); g.translate(0, hh - b); para(g, i * bw, 0, bw - 8 * u, b * 0.999); g.restore(); } };
+  // a choice of steps, as words one under the other
+  const steps = (g, w, hh, u, d) => { const V = d.values, r0 = Math.min(44 * u, hh / V.length), at = d.at(), y = (hh - r0 * V.length) / 2; V.forEach((v, i) => { const on = i === at; if (on) { g.fillStyle = '#fff'; g.fillRect(0, y + i * r0, w, r0 - 3 * u); } label(g, String(v)[0].toUpperCase() + String(v).slice(1), 18 * u, y + (i + 0.5) * r0 - 1 * u, u, { s: Math.min(20, r0 / u * 0.5), w: on ? 800 : 600, c: on ? '#131314' : '#b6b6ba', b: 'middle' }); }); };
+  // the grid from above, and the box that is yours
+  const grid = (g, w, hh, u, d) => {
+    const R = F1.Game.raceDefaults || {}, n = R.field || 20, v = R.grid, me = v === 'pole' ? 0 : v === 'back' ? n - 1 : v === 'random' ? -1 : Math.min(n, +v || 0) - 1, cols = Math.ceil(n / 2), cw = w / (cols + 0.6), bw = cw * 0.72, bh = Math.min(hh * 0.3, bw * 0.75);
+    for (let i = 0; i < n; i++) { const c = Math.floor(i / 2), low = i % 2, x = w - (c + 1) * cw - (low ? cw * 0.5 : 0), y = hh / 2 + (low ? bh * 0.35 : -bh * 1.35); if (i === me) { g.fillStyle = RED; g.fillRect(x, y, bw, bh); } else { g.fillStyle = '#48484e'; g.fillRect(x, y, bw, bh); } }
+    g.fillStyle = '#fff'; g.fillRect(w - 5 * u, hh / 2 - bh * 1.9, 5 * u, bh * 3.8);
+  };
+  const tyre = (g, w, hh, u, d) => {
+    const v = d.value(), T = v === 'auto' ? ['S', 'M', 'H'] : [v], C = { S: '#ff4a3f', M: '#ffd21f', H: '#fff', I: '#37d06f', W: '#5b9bff' }, R = Math.min(hh * 0.44, w / (T.length * 2.4));
+    T.forEach((c, i) => { const x = w / 2 + (i - (T.length - 1) / 2) * R * 2.3, y = hh / 2; g.fillStyle = '#0b0b0c'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.strokeStyle = C[c]; g.lineWidth = R * 0.12; for (const a of [0.35, Math.PI + 0.35]) { g.beginPath(); g.arc(x, y, R * 0.76, a, a + Math.PI - 0.7); g.stroke(); } g.fillStyle = '#2f2f33'; g.beginPath(); g.arc(x, y, R * 0.52, 0, 7); g.fill(); label(g, c, x, y + R * 0.03, u, { s: R * 0.62 / u, w: 850, c: C[c], a: 'center', b: 'middle' }); });
+  };
+  // a corner with the coloured line through it, in the order the row's own sentence gives
+  const guide = (g, w, hh, u, d) => {
+    const v = d.value(), P = t => [w * (0.04 + 0.92 * t), hh * (0.86 - 0.72 * Math.sin(Math.PI * Math.min(1, Math.max(0, t * 1.3 - 0.15))))], seg = (a, b, c, l) => { g.strokeStyle = c; g.lineWidth = l; g.lineCap = 'butt'; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i <= 40; i++) { const q = P(a + (b - a) * i / 40); g.lineTo(q[0], q[1]); } g.stroke(); };
+    seg(0, 1, '#48484e', 62 * u); if (v === 'off') return; seg(0.12, 0.32, '#ff4a3f', 12 * u); if (v === 'full') { seg(0.32, 0.45, '#ffd21f', 12 * u); seg(0.45, 0.6, '#5b9bff', 12 * u); seg(0.6, 0.86, '#37d06f', 12 * u); }
+  };
+  const FIG = {
+    Camera: (g, w, hh, u, d, cv) => camera(g, w, hh, u, d.value(), [0, 0], cv),
+    'Camera zoom': (g, w, hh, u, d, cv) => { const im = photo(Skin.car(mine(), 'rear34'), cv), H = Math.min(hh, w * 9 / 16), W = H * 16 / 9, x = (w - W) / 2, y = (hh - H) / 2; g.fillStyle = '#2f2f33'; g.fillRect(x, y, W, H); if (im) { const k = W * 0.74 * d.value(), k2 = k * im.naturalHeight / im.naturalWidth; g.save(); g.beginPath(); g.rect(x, y, W, H); g.clip(); g.drawImage(im, x + (W - k) / 2, y + H * 0.56 - k2 / 2, k, k2); g.restore(); } },
+    'HUD size': (g, w, hh, u, d) => screen(g, w, hh, u, 'all', d.value()), 'Timing tower gaps': (g, w, hh, u) => screen(g, w, hh, u, 'tower'), 'Name tags': (g, w, hh, u, d) => screen(g, w, hh, u, 'tags', 1, { show: d.value() }), 'Speed units': (g, w, hh, u) => screen(g, w, hh, u, 'speed'),
+    Spotter: (g, w, hh, u, d) => screen(g, w, hh, u, d.value() ? 'spotter' : ''), 'Race coach': (g, w, hh, u, d) => screen(g, w, hh, u, d.value() ? 'coach' : ''),
+    Sensitivity: mouseCurve, Deadzone: mouseCurve, 'Steering curve': mouseCurve, 'Stick sensitivity': stickCurve, 'Stick deadzone': stickCurve, 'Stick curve': stickCurve,
+    'Master volume': wedge, 'Effects volume': wedge, 'Music volume': wedge, 'Quality preset': steps, Scenery: steps, Shadows: steps,
+    'Grid position': grid, 'Field size': grid, 'Starting tyre': tyre, 'Racing line': guide,
+  };
+  const FULL = /^(Camera zoom|HUD size|Timing tower gaps|Name tags|Speed units|Spotter|Race coach)$/;
+  const figure = d => FIG[d.label] || (/^(T-cam|Cockpit camera) (forward|up|left)/.test(d.label) ? offset : null);
   function explain(scr, host) {
-    const box = h('div', 'tg-help'); host.append(box); let now = null;
+    const box = h('div', 'tg-help'), text = h('div'); let now = null, at = null, fg = null;
+    const fig = board('fig', (g, w, hh, u) => { if (!fg) return; const d = rowData.get(at.el), q = FULL.test(d.label) ? 0 : 24 * u; g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh); g.translate(q, q); fg(g, w - 2 * q, hh - 2 * q, u, d, fig); });
+    box.append(fig, text); host.append(box);
     const show = it => {
-      now = it; const d = rowData.get(it.el); if (it.tabrow || !d) { box.classList.add('none'); return; }
-      box.classList.remove('none'); box.innerHTML = `<h3>${d.label}</h3><b>${d.text()}</b>${d.sub ? `<p>${d.sub}</p>` : ''}`;
+      // (on the row of tabs: the first thing in it one can see)
+      now = it; at = it; let d = rowData.get(it.el);
+      if (it.tabrow) { at = scr.items.find(i => !i.tabrow && rowData.has(i.el) && figure(rowData.get(i.el))) || it; d = at === it ? null : rowData.get(at.el); }
+      if (!d) { box.classList.add('none'); return; }
+      fg = figure(d); box.classList.remove('none'); box.classList.toggle('drawn', !!fg);
+      text.innerHTML = `<h3>${d.label}</h3><b>${d.text()}</b>${d.sub ? `<p>${d.sub}</p>` : ''}`; fig.paint(true);
     };
-    const again = it => () => { if (now === it && rowData.has(it.el)) { const b = $(box, 'b'), d = rowData.get(it.el); if (b) b.textContent = d.text(); } };
+    const again = it => () => { if (now === it && rowData.has(it.el)) { const b = $(text, 'b'), d = rowData.get(it.el); if (b) b.textContent = d.text(); if (fg) fig.paint(true); } };
     for (const it of scr.items) {
       const f = it.onFocus, up = again(it); it.onFocus = () => { if (f) f(); show(it); };
       for (const k of ['left', 'right', 'render']) if (it[k]) { const g = it[k]; it[k] = (...a) => { const v = g(...a); up(); return v; }; }
@@ -520,12 +629,12 @@
   S.settings = (scr, ctx) => {
     const el = scr.el, wrap = $(el, '.menu-wrap'), opts = $(el, '.opts'), row = scr.items[0].el; el.classList.add('tg-rows');
     if (scr.sections) { tabbar(scr, row); opts.before(row); }
-    beside(scr, 0.6); explain(scr, el); buttons(scr, wrap);
+    beside(scr, 0.58); explain(scr, el); buttons(scr, wrap); whole(opts);
   };
   S.gfxadv = (scr, ctx) => {
     const el = scr.el, wrap = $(el, '.menu-wrap'), two = $(el, '.two'), [a, b] = $$(two, '.opts'); el.classList.add('tg-rows');
     const pre = a.firstElementChild; pre.classList.add('tg-pre'); while (b.firstChild) a.append(b.firstChild); two.replaceWith(a);
-    beside(scr, 0.6); explain(scr, el); const acts = buttons(scr, wrap); acts.append(pre);
+    beside(scr, 0.58); explain(scr, el); const acts = buttons(scr, wrap); acts.append(pre); whole(a);
   };
   S.keys = (scr, ctx) => { scr.el.classList.add('tg-rows'); beside(scr, 0.6); buttons(scr, $(scr.el, '.menu-wrap')); };
   S.controls = (scr, ctx) => { scr.el.classList.add('tg-rows', 'wide'); const g = $(scr.el, '.ctl-grid'), all = [...g.children].flatMap(c => c.matches('.crumbs, .ctl') ? [c] : [...c.children]), cols = [];
@@ -538,9 +647,9 @@
   // ---------- race setup, car setup ----------
   S.setup = (scr, ctx) => {
     const el = scr.el, side = $(el, '.weekend'); beside(scr, 0.6); el.classList.add('tg-setup');
-    side.prepend(explain(scr, side));
+    side.prepend(explain(scr, side)); $$(el, '.two > .opts').forEach(whole);
   };
-  S.carsetup = (scr, ctx) => { beside(scr, 0.6); scr.el.classList.add('tg-setup'); };
+  S.carsetup = (scr, ctx) => { beside(scr, 0.6); scr.el.classList.add('tg-setup'); const o = $(scr.el, '.two > .opts'); if (o) whole(o); };
 
   // ---------- loading: the ribbon fills as the circuit is made ----------
   let onLoad = null;
@@ -561,7 +670,9 @@
       g.fillStyle = '#4d4d54'; ribbon(g, q); g.fillStyle = RED; ribbon(g, q, 0, Math.max(0.004, p));
     });
     pic.append(ground, band); el.prepend(pic);
+    const nums = $$(el, '.ld-stats > div'), known = () => nums.forEach(d => { d.style.display = /\d/.test($(d, 'b').textContent) ? '' : 'none'; }); known();
     onLoad = v => {
+      known();
       const t = tr || (F1.Premade && F1.Premade[o.def.id]) || (/\d/.test($(el, '.ld-km').textContent) ? peek(o.def.id) : null); if (t !== tr) { tr = t; ground.paint(true); }
       if (v - p > 0.012 || v >= 1) { p = v; band.paint(true); }
     };
@@ -595,12 +706,22 @@
     b.append(board('', (g, w, hh, u) => { g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh); if (!tr) return; land(g, w, hh, tr, plan(tr, [0, 0, w, hh]), { step: Math.max(9, 15 * u), line: '#36363b', index: '#47474d' }); g.fillStyle = paint(F1.Data.TEAMS[t]); ribbon(g, fill(tr, [w * 0.04, hh * 0.3, w * 1.12, hh * 0.5])); }));
     const im = h('img'); im.src = hero(t); im.alt = ''; b.append(im); return b;
   }
+  // one driver large: the place, the car on this circuit's land, the name and what there is to say
+  function star(ctx, o) {
+    const b = h('div', 'tg-first'); if (o.team >= 0) b.append(stage(o.team, raced(ctx)));
+    b.append(h('div', 'plc' + (String(o.place).length > 2 ? ' lng' : ''), o.place), h('div', 'sm', `<b>${o.name}</b><span>${o.say}</span>`)); return b;
+  }
+  const teamAt = n => F1.Data.TEAMS.findIndex(x => x.name === n);
   S.results = (scr, ctx) => {
-    const el = scr.el, side = report(scr, ctx), pod = $(el, '.podium'), res = ctx.opts.race.result, deb = $(el, '.debrief');
-    side.append(pod); if (deb) side.append(deb);
+    const el = scr.el, side = report(scr, ctx), pod = $(el, '.podium'), race = ctx.opts.race, res = race.result, deb = $(el, '.debrief'), me = !F1.Game.spectate && race.player, at = me ? res.indexOf(me) : -1;
+    if (at >= 0) {
+      const l = deb && $(deb, '.db-l span'), w = l ? l.textContent.replace(/^(P\d+|Did not finish) from/, 'From') : ''; if (l) l.remove();
+      side.append(star(ctx, { team: teamAt(me.team.name), place: me.finished ? at + 1 : 'DNF', name: `${me.driver.first} ${me.driver.last}`, say: me.finished ? w : `Did not finish. ${w}` }));
+    } else if (res[0]) side.append(star(ctx, { team: teamAt(res[0].team.name), place: 1, name: `${res[0].driver.first} ${res[0].driver.last}`, say: res[0].team.name }));
+    if (deb) side.append(deb); side.append(pod);
     $$(pod, '.pod').forEach(p => {
-      const n = +/p(\d)/.exec(p.className)[1], c = res[n - 1]; p.style.order = n; $(p, '.pp').textContent = n;
-      if (c) { const t = F1.Data.TEAMS.findIndex(x => x.name === c.team.name); if (n === 1 && t >= 0) p.prepend(stage(t, raced(ctx))); else { const im = h('img'); im.src = Skin.car(c.team, 'side'); im.alt = ''; p.append(im); } if (c.team.name) $(p, '.pt').textContent = c.team.name; }
+      const n = +/p(\d)/.exec(p.className)[1], c = res[n - 1]; p.style.order = n; $(p, '.pp').textContent = n; if (!c) return;
+      const im = h('img'); im.src = Skin.car(c.team, 'side'); im.alt = ''; p.append(im); if (c.team.name) $(p, '.pt').textContent = c.team.name;
     });
   };
   const raced = ctx => { const o = ctx.opts || {}, r = o.race || F1.Game.race, id = r && r.track && r.track.id, c = F1.Game.champ, D = c && F1.Tracks.DEFS[c.round]; return id && peek(id) ? id : D ? D.id : current(); };
@@ -610,8 +731,14 @@
   };
   S.standings = (scr, ctx) => {
     const el = scr.el, side = report(scr, ctx), ch = F1.Game.champ, champ = $(el, '.summary.champ'), L = Object.values(ch.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
-    const t = F1.Data.TEAMS.findIndex(x => x.name === L[0].team), b = h('div', 'tg-first'); if (t >= 0) b.append(stage(t, raced(ctx)));
-    if (champ) { $(champ, '.sm-t').textContent = 'World champion'; $(champ, '.ch-tm').textContent = `${L[0].team}, ${L[0].pts} points`; $$(el, '.menu-wrap > .debrief').forEach(x => side.append(x)); b.append(champ); el.classList.add('final'); } else b.append(h('div', 'sm', `<b>${L[0].name}</b><span>${L[0].team}, ${L[0].pts} points</span>`));
+    const f = F1.Game.flow, mt = F1.Data.TEAMS[f.team], md = mt && mt.drivers[f.driver || 0], mine0 = md && ch.table[md[2]], k = L.indexOf(mine0); let b;
+    if (champ) {
+      b = h('div', 'tg-first'); const t = teamAt(L[0].team); if (t >= 0) b.append(stage(t, raced(ctx)));
+      $(champ, '.sm-t').textContent = 'World champion'; $(champ, '.ch-tm').textContent = `${L[0].team}, ${L[0].pts} points`; $$(el, '.menu-wrap > .debrief').forEach(x => side.append(x)); b.append(champ); el.classList.add('final');
+    } else {
+      const w = k >= 0 ? L[k] : L[0], gap = L[0].pts - w.pts, next = L[1] && L[0].pts - L[1].pts;
+      b = star(ctx, { team: teamAt(w.team), place: k >= 0 ? k + 1 : 1, name: w.name, say: `${w.team}, ${w.pts} points${k > 0 ? (gap ? `. ${gap} behind ${L[0].name}` : `, level with ${L[0].name}`) : next ? `. ${next} ahead of ${L[1].name}` : ''}` });
+    }
     side.prepend(b); $$(el, '.menu-wrap > .debrief').forEach(x => side.append(x));
   };
   S.ttend = (scr, ctx) => { beside(scr, 0.55, (w, hh, u) => [w * 0.56, hh * 0.1, w * 0.5, hh * 0.6]); scr.el.classList.add('tg-tt'); };
