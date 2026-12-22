@@ -83,7 +83,7 @@
     uFogFalloff: { value: 0.004 },
     // how much of the sun's colour the haze scatters toward the eye when looking at the sun (a venue
     // under a low sun in thick haze sets it lower: at 0.12 the whole frame went white there)
-    uFogSun: { value: 0.12 },
+    uFogGold: { value: new THREE.Vector4(1, 1, 1, 0) }, uFogSun: { value: 0.12 },
     macroMap: { value: null },
     // lawn: xy the direction the mower laid the stripes, z stripe width (m), w stripe strength
     uLawn: { value: new THREE.Vector4(1, 0, 10, 0) },
@@ -346,7 +346,11 @@
     '#ifdef R3_TUN',
     '  { vec2 tq = (vFogWorld.xz - uTunBox.xy) * uTunBox.zw; if (tq.x >= 0.0 && tq.y >= 0.0 && tq.x <= 1.0 && tq.y <= 1.0) { vec3 tm = texture2D(uTunMap, tq).rgb; float gh = uTunH.x + tm.g * uTunH.y; float hf = smoothstep(gh - 1.2, gh - 0.4, vFogWorld.y) * (1.0 - smoothstep(6.6, 7.0, vFogWorld.y - gh)); vTunK = clamp((tm.r - 0.1) / 0.8, 0.0, 1.0) * hf; vRoofK = clamp((tm.b - 0.1) / 0.8, 0.0, 1.0) * hf; } }',
     '#endif'].join('\n');
-  const FOG_FRAG_PARS = '#ifdef R3_TOWERS\nuniform highp sampler2D uTowerTex; uniform vec4 uTowerGrid; uniform vec3 uTowerI; uniform vec2 uTowerCone;\n#endif\nuniform float uFloodBounce;\nvarying vec3 vFogWorld;\nvarying float vTunK; varying float vRoofK; uniform vec3 uTunIrr;\nvarying float vFloodM; varying float vFloodG; uniform vec3 uFloodH; uniform float uFloodOn; uniform float uFloodEnv; uniform float uFloodCar; uniform vec3 uFloodAmb; uniform float uLiftK; uniform float uLiftF;\nfloat r3FloodM(){ return (1.0 - vRoofK) * vFloodM * max(1.0 - smoothstep(uFloodH.z * 0.7, uFloodH.z * 1.8, vFogWorld.y - vFloodG), 0.06); }\nfloat r3FloodK(){ return uFloodOn > 0.0 ? mix(1.0, r3FloodM(), uFloodOn) : 1.0; }\nuniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uFogCol; uniform float uFogDensity; uniform float uFogFalloff; uniform float uFogSun;\n';
+  // The haze's own colour in a direction. It is the sky low down, so at golden hour it is gold where the sky is, by the sky's
+  // rule (js/render3d.js SKY_FS gold): full toward the sun, a quarter across, a tenth behind. Grey haze over a gold sky
+  // made far towers white. (The mountains and the skyline have shaders of their own and take it from here too)
+  const FOG_GOLD = 'uniform vec4 uFogGold;\nvec3 r3Haze(vec3 hz, vec3 d, vec3 sd){ if (uFogGold.a <= 0.0) return hz; float gz = dot(normalize(d.xz + vec2(1e-5)), normalize(sd.xz + vec2(1e-5))), g2 = 0.5 + 0.5 * gz, g4 = max(gz, 0.0); g4 *= g4; return mix(hz, uFogGold.rgb * (0.95 + 0.75 * g4 * g4), uFogGold.a * mix(0.1, 1.0, g2 * g2)); }\n';
+  const FOG_FRAG_PARS = '#ifdef R3_TOWERS\nuniform highp sampler2D uTowerTex; uniform vec4 uTowerGrid; uniform vec3 uTowerI; uniform vec2 uTowerCone;\n#endif\nuniform float uFloodBounce;\nvarying vec3 vFogWorld;\nvarying float vTunK; varying float vRoofK; uniform vec3 uTunIrr;\nvarying float vFloodM; varying float vFloodG; uniform vec3 uFloodH; uniform float uFloodOn; uniform float uFloodEnv; uniform float uFloodCar; uniform vec3 uFloodAmb; uniform float uLiftK; uniform float uLiftF;\nfloat r3FloodM(){ return (1.0 - vRoofK) * vFloodM * max(1.0 - smoothstep(uFloodH.z * 0.7, uFloodH.z * 1.8, vFogWorld.y - vFloodG), 0.06); }\nfloat r3FloodK(){ return uFloodOn > 0.0 ? mix(1.0, r3FloodM(), uFloodOn) : 1.0; }\nuniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uFogCol; uniform float uFogDensity; uniform float uFogFalloff; uniform float uFogSun;\n' + FOG_GOLD;
   // Exponential height fog: density(y) = d * exp(-k * y), integrated analytically along the
   // view ray. Inscattered light is the horizon colour plus a forward-scattering sun lobe.
   const FOG_FRAG = [
@@ -358,7 +362,7 @@
     '  float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine);',
     '  vec3 fDir = fRay / max(fDist, 1e-3);',
     '  float fSun = pow(max(dot(fDir, uSunDir), 0.0), 6.0);',
-    '  vec3 fCol = uFogCol + uSunCol * fSun * uFogSun;',
+    '  vec3 fCol = r3Haze(uFogCol, fDir, uSunDir) + uSunCol * fSun * uFogSun;',
     '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fCol, clamp(fAmt, 0.0, 1.0));',
     '#endif'].join('\n');
 
@@ -1090,6 +1094,9 @@
         .replace('#include <color_fragment>', [
         '#include <color_fragment>',
         '  vec2 rpW = vFogWorld.xz;',
+        // (paint on a run-off is weathered: dust and rubber take half its colour. Fresh from the tin, and through the
+        // picture's own saturation, Rimal's aqua was neon by day and full cyan under the lamps)
+        '  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, ' + LUM + ')), diffuseColor.rgb, 0.42) * 0.78;',
         '  diffuseColor.rgb *= mix(0.38, 1.12, smoothstep(0.04, 0.36, rpL));',
         '  diffuseColor.rgb *= 0.92 + 0.1 * wNoise(rpW * 0.9) + 0.05 * wNoise(rpW * 4.0);',
         // faded and greyed by sun and wear, in drifts a few metres long
@@ -1483,5 +1490,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_V, LAWN_ROUGH, wear: { asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

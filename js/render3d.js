@@ -804,8 +804,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '  vec3 d = normalize(vDir); if (d.y <= 0.0) discard;',
     '  vec2 uv = d.xz / (d.y + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);',
     '  float n = dfbm(uv), n2 = dfbm(uv * 2.3 + 5.1);',
-    '  float e0 = 1.0 - cover * 1.05;',
-    '  float cl = smoothstep(e0, e0 + 0.28 + 0.2 * (1.0 - cover), n * 0.75 + n2 * 0.25 + 0.12 * cover);',
+    // (it rains from a closed sky: the gaps shut as the rain sets in. A patch of blue stood over Varenna in the rain, and lay on its wet road)
+    '  float cv = max(cover, min(1.0, rain * 2.5) * step(0.01, cover)), e0 = 1.0 - cv * 1.05;',
+    '  float cl = max(smoothstep(e0, e0 + 0.28 + 0.2 * (1.0 - cv), n * 0.75 + n2 * 0.25 + 0.12 * cv), smoothstep(0.1, 0.4, rain));',
     '  float sh = smoothstep(0.35, 0.85, n2) * (0.5 + 0.5 * cover);', // (the thicker parts darker beneath)
     '  float s = pow(max(dot(d, sunDir), 0.0), 8.0) * (1.0 - cover);',
     '  vec3 c = mix(lit * (1.0 + 0.5 * s), base, sh) * (1.0 - 0.4 * rain);',
@@ -1656,7 +1657,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
       // (golden hour: the haze was turned half gold all round, a uniform orange veil over the frame, judge round 5. The air is
       // gold toward the sun only: its forward-scattering lobe, already the low sun's colour, is made stronger instead)
-      S3.uFogSun.value = (state.look && state.look.fogSun != null ? state.look.fogSun : 0.12) * (1 + 3 * ga);
+      { const lf = lumC(fc), lg = Math.max(1e-6, 0.2126 * _gold.x + 0.7152 * _gold.y + 0.0722 * _gold.z); S3.uFogGold.value.set(_gold.x / lg * lf, _gold.y / lg * lf, _gold.z / lg * lf, ga); }
+      // (and never brighter than the sky low down toward the sun, some 1.2 times this haze: air enough to hide a thing
+      // looks like the sky behind it. At sunset it was three times that, and Lucerne's far towers stood out as white
+      // cut-outs against the gold)
+      S3.uFogSun.value = Math.min((state.look && state.look.fogSun != null ? state.look.fogSun : 0.12) * (1 + 3 * ga), 1.2 * hzL / Math.max(1e-9, lumC(S3.uSunCol.value)));
+      // (under cloud the air is lit by a grey sky, whatever a circuit's own haze looks like in the sun: Nordwald's rain was brown)
+      { const n = 0.85 * oc; fc.lerp(_hzC.setRGB(0.975 * l, 1.0 * l, 1.04 * l), n); }
       fc.lerp(_hzC.setRGB(0.80 * l / 0.835, 0.84 * l / 0.835, 0.90 * l / 0.835), c); }
     // (under cloud the haze is lit by the cloud, which is grey whatever colour the circuit's clear air is: left a third
     // of the way there and to a blue grey, rain skies and the wet road under them came out blue)
@@ -1677,7 +1684,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const dl = S / Math.PI * SV('skyLv', 1), dc = WX_C.copy(S3.uFogCol.value).multiplyScalar(1 / Math.max(1e-9, lumC(S3.uFogCol.value))).lerp(WX_WHITE, 0.5), dA = roadE * dl / Math.max(1e-9, S3.uSkyK.value);
     // (w: how much of the sky the deck hides on the whole, DECK_FS's own rule at its noise's mean: a photo's bright side
     // came through a full deck at a cover of 0.8 and lay on the road as a brown sheet)
-    { const cv = deckMesh ? Math.min(1, state.deckS) : 0; S3.uSkyEven.value.set(dc.r * dA, dc.g * dA, dc.b * dA, U.smooth(U.clamp((1.17 * cv - 0.53) / (0.48 - 0.2 * cv), 0, 1))); }
+    { const cv = deckMesh ? Math.min(1, state.deckS) : 0; S3.uSkyEven.value.set(dc.r * dA, dc.g * dA, dc.b * dA, Math.max(U.smooth(U.clamp((1.17 * cv - 0.53) / (0.48 - 0.2 * cv), 0, 1)), cv > 0.01 ? U.smooth(U.clamp((k - 0.1) / 0.3, 0, 1)) : 0)); }
     sunGlow(oc);
     if (deckMesh) {
       deckMesh.visible = state.deckS > 0.02;
@@ -2511,6 +2518,30 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   const _yUp = new THREE.Vector3(0, 1, 0);
 
+  // Clouds are white, their shaded sides grey, a little blue. The sky photos were graded as pictures (Hakone's clouds
+  // yellow, Kestrel's pink, Nordwald's lilac) and the picture's own saturation makes twice as much of it. What is not
+  // clearly blue sky, blue over red under about 1.5, is set to that grey at its own brightness.
+  function whiteClouds(d, w, hz0) {
+    const LIN = new Float32Array(256), E = new Uint8ClampedArray(4096);
+    for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    for (let i = 0; i < 4096; i++) { const v = i / 4095; E[i] = (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255 + 0.5; }
+    for (let i = 0, n = w * hz0 * 4; i < n; i += 4) {
+      const r = LIN[d[i]], g = LIN[d[i + 1]], b = LIN[d[i + 2]], q = b / Math.max(r, 1e-4);
+      if (q >= 1.9) continue;
+      const t = U.clamp((1.9 - q) / 0.6, 0, 1), k = 0.88 * t * t * (3 - 2 * t), l = (0.2126 * r + 0.7152 * g + 0.0722 * b) * 4095;
+      d[i] = E[Math.min(4095, r * 4095 * (1 - k) + 0.965 * l * k) | 0]; d[i + 1] = E[Math.min(4095, g * 4095 * (1 - k) + l * k) | 0]; d[i + 2] = E[Math.min(4095, b * 4095 * (1 - k) + 1.07 * l * k) | 0];
+    }
+  }
+  // (the photo as shot, for a clouded race: its clouds set white)
+  function greySky(tex) {
+    if (tex.userData.grey) return tex.userData.grey;
+    const im = tex.image, w = Math.min(2048, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
+    const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0); whiteClouds(id.data, w, hz0); g.putImageData(id, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    return (tex.userData.grey = t);
+  }
   function hazeSky(tex, k) {
     const hk = k + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2);
     if (tex.userData.haze && tex.userData.hazeK === hk) return tex.userData.haze;
@@ -2520,6 +2551,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0), d = id.data, LIN = new Float32Array(256);
     for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
     const enc = v => { v = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5; };
+    whiteClouds(d, w, hz0);
     // the horizon's colour: the band 2 to 8 degrees up, all round
     let hr = 0, hg = 0, hb = 0, hn = 0;
     for (let y = Math.floor(h * (0.5 - 8 / 180)); y < Math.floor(h * (0.5 - 2 / 180)); y++) for (let x = 0, i = y * w * 4; x < w; x++, i += 4) { hr += LIN[d[i]]; hg += LIN[d[i + 1]]; hb += LIN[d[i + 2]]; hn++; }
@@ -2584,7 +2616,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const key = (city ? 'c' : clear ? 'h' + skyHz + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2) : 'r') + '|' + tex.uuid; // (the F7 values in the key: a change takes effect at once)
     if (state.skyBgKey === key && scene.background) return;
     state.skyBgKey = key;
-    scene.background = city ? paleSky(tex) : clear ? hazeSky(tex, skyHz) : tex;
+    scene.background = city ? paleSky(tex) : clear ? hazeSky(tex, skyHz) : greySky(tex);
   }
   function skyReady() {
     const tex = state.sky;
@@ -10696,7 +10728,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.foot = { x: bd.cx, z: bd.cz, r: Ri, on: S3Low.value > 0 ? (C.woods ? 1 : 0.5) : 0, t: C.footT || [1.02, 1, 0.92] };
     const hz = {
       uHaze: S3.uFogCol, uSunDir: S3.uSunDir, uSunCol: S3.uSunOnly, uAmb: { value: new THREE.Color() },
-      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
+      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
       uHazeD: { value: 7800 }, uHazeH: { value: Math.max(300, peak * 0.9) },
       uBump: { value: C.bump || (desert ? 0.42 : arid ? 1.15 : 1) }, uGully: { value: desert ? 0.3 : 0.62 },
       uRock: { value: C.rk ? new THREE.Vector3(...C.rk) : new THREE.Vector3(arid ? 0.12 : 0.3, arid ? 0.32 : 0.56, desert ? 0.5 : arid ? 0.85 : 0.7) },
@@ -10721,7 +10753,7 @@ void main() {
       fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 varying vec3 vW, vN, vC; varying float vS, vLand, vH, vFor; uniform float uForM;
-uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
+${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uRock, uForA, uForB, uForC, uFootC, uMeadow, uRockA, uRockB, uScree, uTint; uniform vec4 uCover, uRing; uniform vec2 uSoft; uniform float uHazeD, uHazeH, uBump, uGully, uBase, uFogD, uFogK, uFogSun, uFootHaze, uAmbK, uScrub, uCrest, uWarm; uniform vec3 uFootT; uniform sampler2D uE, uCrown;
 const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(0.28, -0.96, 0.96, 0.28);
 void main() {
   #include <logdepthbuf_fragment>
@@ -10789,7 +10821,7 @@ void main() {
   // and the same valley fog as the plain in front, so no land is ever clearer than what is nearer
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fHi = smoothstep(20.0, 260.0, vH), fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
-  gl_FragColor = vec4(mix(col, uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), fHi * smoothstep(1500.0, 6000.0, d)) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -11429,7 +11461,7 @@ void main() {
     fx.skidHead = 0; fx.skidN = 0;
   }
 
-  let SPRAY_K = 1; const SMOKE_K = 0.64;
+  let SPRAY_K = 1; const SMOKE_K = 0.9; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
   // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
   // open sky, with sky behind it too, is as bright as that light allows; the floodlights hang overhead and little of
   // theirs turns to the side: 0.3 (the phase function of drops and smoke at right angles, g 0.7 to 0.85, with some light

@@ -774,7 +774,7 @@
         if (dx * dx + dy * dy > 9) { w.lmx = w.wx; w.lmy = w.wy; }
         else if (dx * dx + dy * dy > 0.5) { addSkid(w.lmx, w.lmy, w.wx, w.wy, dirt ? (w.surf === SURF.GRAVEL ? 2 : 1) : 0); w.lmx = w.wx; w.lmy = w.wy; }
       } else if (mark) { w.lmx = w.wx; w.lmy = w.wy; } else w.lmx = null;
-      if (hard && !dirt && Math.random() < dt * 40) puff(w.wx, w.wy, c.vx * 0.15, c.vy * 0.15, 0.6, 3.6 + Math.random() * 2, 1.1 + Math.random() * 0.6, '200,202,206', 0.28);
+      if (hard && !dirt && Math.random() < dt * 40) puff(w.wx, w.wy, c.vx * 0.15, c.vy * 0.15, 0.6, 3.6 + Math.random() * 2, 1.1 + Math.random() * 0.6, '246,247,249', 0.28);
       if (dirt && c.speed > 8 && Math.random() < dt * 30) {
         const g = w.surf === SURF.GRAVEL;
         puff(w.wx, w.wy, c.vx * 0.25 + (Math.random() - 0.5) * 3, c.vy * 0.25 + (Math.random() - 0.5) * 3, 0.5, 3 + Math.random() * 2, 0.9, g ? '214,196,150' : '120,140,70', g ? 0.45 : 0.3);
@@ -1084,7 +1084,7 @@
       c.steer = c.stS = (c.stS || 0) + (U.clamp(Math.atan(3.6 * tr.line.kap[i]) * 1.4, -0.35, 0.35) - (c.stS || 0)) * Math.min(1, dt * 6);
       c.zRoad = fxZ = Tracks.surfZ(tr, i, lat);
       // brake dust, a puff of locking-tyre smoke and the odd plank spark
-      if (tr.prof[(i + 10) % tr.N] < tr.prof[i] - 0.5 && rnd01() < dt * 6) puff(x - Math.cos(h) * 1.2, y - Math.sin(h) * 1.2, 0, 0, 0.5, 2.8, 1.4, '205,205,210', 0.22);
+      if (tr.prof[(i + 10) % tr.N] < tr.prof[i] - 0.5 && rnd01() < dt * 6) puff(x - Math.cos(h) * 1.2, y - Math.sin(h) * 1.2, 0, 0, 0.5, 2.8, 1.4, '246,247,249', 0.22);
       if (rnd01() < dt * 3) spark(x - Math.cos(h) * 1.2, y - Math.sin(h) * 1.2, c.vx * 0.8 + (rnd01() - 0.5) * 3, c.vy * 0.8 + (rnd01() - 0.5) * 3);
     }
     stepFx(dt);

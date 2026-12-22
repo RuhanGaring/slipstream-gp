@@ -228,7 +228,7 @@ void main() {
   const FS = `#include <common>
 #include <logdepthbuf_pars_fragment>
 varying vec3 vW, vN, vC; varying vec4 vA;
-uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uTint; uniform float uHazeD, uHazeH, uBase, uFogD, uFogK, uFogSun, uNight, uDisp;
+${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uTint; uniform float uHazeD, uHazeH, uBase, uFogD, uFogK, uFogSun, uNight, uDisp;
 uniform vec4 uSky;   // x brightness, y lit windows, z street glow, w shade fill
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 // the integral of a pulse [a, b) repeating every 1, and its box filter over w: a window row's coverage of a pixel
@@ -299,7 +299,7 @@ void main() {
   col = col * T + uHaze * mix(vec3(1.0), uTint, smoothstep(2000.0, 8000.0, d) * 0.5) * (1.0 - T);
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
-  gl_FragColor = vec4(mix(col, uHaze + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine), 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(mix(col, r3Haze(uHaze, vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -308,7 +308,7 @@ void main() {
     const S3 = F1.R3S && F1.R3S.U;
     const u = {
       uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint,
-      uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun,
+      uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold,
       // (night: the floodlights' own measure of the dark, js/render3d.js todStep; lit things kept from blowing out under the night's exposure)
       uNight: S3 && S3.uFloodEnv ? S3.uFloodEnv : { value: 0 }, uDisp: S3 && S3.uDispK ? S3.uDispK : { value: 1 },
       uSky: R.U.uSky,
