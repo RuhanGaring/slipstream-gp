@@ -437,6 +437,8 @@
       it.onFocus = () => { f(); pic.classList.toggle('none', !d); if (d) { map.show(d.id); Paper.id = d.id; } };
     });
     if (!ctx.compact) { scr.nav = 'grid'; scr.cols = 4; }
+    // (a phone's sheet is only as long as it is once its lines are drawn: then the chosen one into sight)
+    else setTimeout(() => { const f = $(rail, '.f'); if (f && el.isConnected) f.scrollIntoView({ block: 'nearest' }); }, 260);
   };
 
   // ---------- the generator ----------
@@ -726,7 +728,7 @@
   };
   const raced = ctx => { const o = ctx.opts || {}, r = o.race || F1.Game.race, id = r && r.track && r.track.id, c = F1.Game.champ, D = c && F1.Tracks.DEFS[c.round]; return id && peek(id) ? id : D ? D.id : current(); };
   S.quali = (scr, ctx) => {
-    const side = report(scr, ctx), id = raced(ctx), map = chart({ box: (w, hh, u) => [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76], k: 0.8 }), d = byId(id);
+    const side = report(scr, ctx), id = raced(ctx), map = chart({ box: (w, hh, u) => [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76], k: 0.8, bare: small() }), d = byId(id);
     if (!peek(id) || !d) return; const b = h('div', 'tg-mapbox'); b.append(map, h('div', 'nm', `${flag(d.flag)}<b>${d.name}</b>`)); side.append(b); map.show(id);
   };
   S.standings = (scr, ctx) => {
@@ -774,6 +776,7 @@
       px = parseFloat(getComputedStyle(e.box).fontSize) / 16; e.px = px;
       const touch = e.box.classList.contains('touch'); e.lw = Math.round((touch ? 195 : 316) * px); e.lg = F1.HUD.canvas(e.lamps, e.lw, Math.round(12 * px)); e.cg = F1.HUD.canvas(e.car, Math.round(56 * px), Math.round(88 * px));
       F1.HUD.canvas(e.map, Math.round((touch ? 120 : 216) * px), Math.round((touch ? 120 : 216) * px)); e.lit = e.heat = null;
+      e.box.classList.toggle('tight', innerHeight / (F1.Game.settings.hudSize || 1) < 890 * px);
     },
     setup(m) {
       const S = F1.HUD.set, t = e.t;
@@ -815,13 +818,15 @@
         const d = m.time.delta; on(e.dl, 'on', d != null); if (d != null) { text(t.delta, U.fmtGap(d)); on(e.dl, 'up', d > 0); text(t.dlt, d > 0 ? 'slower' : 'faster'); }
         m.sectors.forEach((s, k) => cls(e.sec[k], s));
       }
-      if (m.tower.fresh) { let seen = true; for (let k = 0; k < m.tower.n; k++) {
+      if (m.tower.fresh) { let seen = true, n = 0; for (let k = 0; k < m.tower.n; k++) {
         const r = rows[k], c = m.tower.rows[k]; if (!r) break;
-        style(r.el, 'display', c.shown ? '' : 'none'); on(r.el, 'gap', c.shown && !seen); seen = c.shown;
+        style(r.el, 'display', c.shown ? '' : 'none'); on(r.el, 'gap', c.shown && !seen); seen = c.shown; if (c.shown) n++;
         if (r.key === c.key) continue; r.key = c.key;
         r.p.textContent = c.pos; r.c.style.background = c.color; r.n.textContent = c.code; r.g.textContent = c.out ? 'OUT' : c.kind === 'lead' && c.gap === 'LEADER' ? 'Leader' : c.gap; r.t.textContent = m.sim ? c.tyre : ''; r.t.className = 'c-' + c.tyre;
         cls(r.el, 'r' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.pit ? ' pit' : '') + (c.out ? ' out' : '')); r.el._on = {}; on(r.el, 'gap', c.shown && k > 0 && !m.tower.rows[k - 1].shown);
-      } }
+      }
+      // (a long tower at a large HUD size reaches the map: the map steps aside)
+      on(e.map, 'away', !m.touch && (124 + n * 28) * px > innerHeight / (F1.Game.settings.hudSize || 1) - 250 * px); }
     },
     // the shift lights: fifteen squares over gear, speed and revs
     lamps(m) {
