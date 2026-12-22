@@ -31,7 +31,7 @@
 
   // ---------- the texture arrays ----------
   const one = () => { const t = new THREE.DataArrayTexture(new Uint8Array([200, 196, 188, 255]), 1, 1, 1); t.needsUpdate = true; return t; };
-  const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) }, cyLit: { value: 0.3 }, cyAcc: { value: null } };
+  const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) }, cyLit: { value: 0.45 }, cyAcc: { value: null } };
   // the lite presets read one small array (city_cells_l: 256 pixels, the occlusion and the panes' sheen drawn in),
   // the others colour and relief
   // (Medium: the colour at half size too, js/r3-textures.js T.array: 9 MB of video memory for 23)
@@ -81,7 +81,11 @@ vec3 cyRoom(vec2 p, vec3 v, float W, float H, float clear, float dist, inout vec
   rc = mix(vec3(0.3), rc, near) * (1.0 - 0.62 * mix(0.6, h.z, near));
   // (a window lets a few per cent of the sky's light reach the back of a room)
   c = mix(c, rc * 0.17, clear);
-  return rc * step(1.0 - cyLit, r3) * mix(vec3(1.0, 0.72, 0.42), vec3(0.95, 0.9, 0.8), r2) * (0.6 + 0.8 * r1) * 0.3;
+  // (its lamp, hung or standing, in front of the back wall; shops keep their windows lit)
+  float shop = step(47.5, vCa.x); vec2 lq = (h.xy - vec2(0.3 + 0.4 * r1, r2 > 0.5 ? 0.78 : 0.42)) * vec2(W, H); rc += near * (t == tv.z ? 7.0 * smoothstep(0.24, 0.16, length(lq)) : 0.0);
+  // (goods on shelves, softened with distance)
+  if (shop > 0.5 && t == tv.z) { vec2 g = h.xy * vec2(W * 2.2, H * 2.0), gf = abs(fract(g) - 0.5); rc *= mix(0.62, (0.25 + 0.9 * cyH(floor(g) + id)) * (1.0 - 0.7 * step(0.42, gf.y)), smoothstep(90.0, 40.0, dist)); }
+  return rc * step(1.0 - mix(cyLit, 0.85, shop), r3) * mix(mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.84, 0.64), shop), vec3(0.95, 0.9, 0.8), r2) * (0.6 + 0.8 * r1) * mix(0.3, 0.8, shop);
 }
 void cyMain(vec3 wp, inout vec3 col) {
   float kind = vCa.w, lay = vCa.x, bal = mod(vCb.w, 16.0); vec3 N = vCn, T = vCx, B = cross(N, T), vd = wp - cameraPosition; float dist = length(vd); vd /= dist;
@@ -179,10 +183,20 @@ void cyMain(vec3 wp, inout vec3 col) {
   } else if (kind > 2.5) c.rgb = mix(wall * 0.45, c.rgb, c.a);
   col = c.rgb;
   // (a lit room now and then: the panes, the one bluish thing in the array, glow)
-  if (kind < 1.5) cyEm = vec3(0.3, 0.21, 0.12) * step(1.0 - cyLit, fract(h * 17.3)) * pane * (front ? step(0.0, y) * step(0.0, y2) * step(y2, Hc) * (1.0 - cyFront) : 1.0);
+  if (kind < 1.5) cyEm = vec3(0.3, 0.21, 0.12) * (vCa.x > 47.5 ? 2.6 * step(0.15, fract(h * 17.3)) : step(1.0 - cyLit, fract(h * 17.3))) * pane * (front ? step(0.0, y) * step(0.0, y2) * step(y2, Hc) * (1.0 - cyFront) : 1.0);
 }
 SUN
 `;
+  // Lit rooms and shops in the scene's own units (one is 28 000 cd/m2): a room lamp gives its walls 100 to 200 cd/m2,
+  // nothing beside a front in daylight and plain to see at night. uSelfK is taken back out: it holds lamps and
+  // screens at one brightness in the picture, and by day a third of the town had yellow windows.
+  const EMK = '0.02';
+  // (the floodlit road sends some of its light up again: 3000 lux on asphalt, paint and pavements of 0.15 at the
+  // most lights a slab's underside with some 150; without it they were black)
+  // (by day what hides the sky from a wall is the street and the houses opposite, a third of them in the sun at a
+  // reflectance of 0.4: as much light in a narrow street as its strip of sky gives, and warm where that is blue. The sun is the last light:
+  // three puts the shadow cascades first)
+  const BNC = '\n  irradiance += vec3(0.0064, 0.0061, 0.0057) * vFloodM * uFloodOn * (1.0 - 0.6 * vCn.y);\n#if NUM_DIR_LIGHTS > 0\n  irradiance += directionalLights[NUM_DIR_LIGHTS - 1].color * vec3(0.15, 0.137, 0.118) * ((1.0 - vCt.a) * (1.0 - uFloodOn) * clamp(1.6 * dot(directionalLights[NUM_DIR_LIGHTS - 1].direction, viewMatrix[1].xyz), 0.0, 1.0));\n#endif';
   const SUNL = 'directLight.color *= mix(r3SunVis, max(r3SunVis, 0.55), uFloodOn)';
   const PCF_L = `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
@@ -200,10 +214,10 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     sh.fragmentShader = FRAG_L.replace('SUN\n', sunF) + sh.fragmentShader
       .replace('void main() {', PCF_L + 'void main() {')
       .replace('#include <color_fragment>', '#include <color_fragment>\n  { vec3 cw = diffuseColor.rgb; cyMain(vFogWorld, diffuseColor.rgb); diffuseColor.rgb *= cw * (1.0 - 0.22 * uWet); }')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm * (' + EMK + ' / uSelfK);')
       .replace(SUNL, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + SUNL)
       .replace(/= r3PCSS\( directional/g, '= cyPcf( directional').replace(/= r3Pcf\( directional/g, '= cyPcf( directional')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  irradiance += vCi;')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  irradiance += vCi;' + BNC)
       .replace('#include <aomap_fragment>', '  reflectedLight.indirectDiffuse *= cyAO;\n#include <aomap_fragment>');
     if (!/uniform float uWet\b/.test(sh.fragmentShader)) sh.fragmentShader = 'uniform float uWet;\n' + sh.fragmentShader;
   }
@@ -215,8 +229,9 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     sh.fragmentShader = FRAG + sh.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n  { vec3 cw = diffuseColor.rgb; cyMain(vFogWorld, diffuseColor.rgb); diffuseColor.rgb *= cw; }')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cyR;')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + BNC)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(cyN, 0.0)).xyz);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm * (' + EMK + ' / uSelfK);')
       .replace(sun, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + sun)
       // (the sky's light by how much of it this point sees; a pane mirrors the houses opposite where they stand
       // higher than the ray leaves, not the open sky)

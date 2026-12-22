@@ -2962,8 +2962,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    // (built on Low, without its crowds and people: built again once the graphics are turned up, not taken as it is)
-    if (built && built.lite && !GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
+    // crossed that line since, not taken as it is)
+    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
