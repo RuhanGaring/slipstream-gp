@@ -66,7 +66,7 @@
     uLiftK: { value: 1 }, uLiftF: { value: 0 }, // (a surface's own light lift, such as the leaves' inside a crown: the sky's share, and the floodlights' where they reach)
     uSunCol: { value: new THREE.Color(1, 1, 1) },
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
-    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 1 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
+    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 0 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
     // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
     // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's
@@ -556,8 +556,8 @@
       // skylight occlusion near the road: height above the car's own ground (the mesh's origin
       // sits at the car's ground, or at the wheel centre for tyres, hence ao.lift)
       // (plus the car's own shade, traced once per model: aSky, js/r3-carshade.js; 1 where a mesh has none)
-      sh.vertexShader = 'varying float vAOh; attribute float aSky; varying float vSky; uniform float uAOLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSky = aSky;\n  vAOh = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y + uAOLift;');
-      sh.fragmentShader = 'varying float vAOh; varying float vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform float uCarDeep; uniform vec4 uCarDeepR; uniform vec2 uCarAmb; uniform float uCarSpec; uniform float uCarSkyShow;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
+      sh.vertexShader = 'varying float vAOh; attribute vec2 aSky; varying vec2 vSky; uniform float uAOLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSky = aSky;\n  vAOh = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y + uAOLift;');
+      sh.fragmentShader = 'varying float vAOh; varying vec2 vSky; uniform float uCarSelfK; uniform float uCarAOK; uniform float uAOk; uniform float uCarDeep; uniform vec4 uCarDeepR; uniform vec2 uCarAmb; uniform float uCarSpec; uniform float uCarSkyShow;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', [
         '#include <aomap_fragment>',
         '  {',
         '    float aoUp = dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));',
@@ -567,11 +567,11 @@
         // the car's own shade: the sky light, and the sky's reflection a little more (a reflection
         // comes from one direction, more often a hidden one where the surface is shut in)
         // (low down and shut in, the diffuser, the floor's underside, the ducts behind the wheels: the road they face lies in the
-        // car's own shadow, so no light comes back off it and the shade counts in full. With the open road's bounce on them
-        // they stood lighter than the shadow behind and the shadow looked laid over the car)
-        '    float r3Dp = uCarDeep * (1.0 - smoothstep(uCarDeepR.x, uCarDeepR.y, vAOh)) * (1.0 - smoothstep(uCarDeepR.z, uCarDeepR.w, vSky));',
+        // car's own shadow, so no light comes back off it and the shade counts in full. F7's under-car shade, off by default:
+        // at 0 all of this is as it was)
+        '    float r3Dp = uCarDeep * (1.0 - smoothstep(uCarDeepR.x, uCarDeepR.y, vAOh)) * (1.0 - smoothstep(uCarDeepR.z, uCarDeepR.w, vSky.y));',
         // (0.06: what the parts pass between themselves, so the darkest corner keeps its shape)
-        '    float sk = mix(1.0, 0.06 + 0.94 * clamp(vSky, 0.0, 1.0), mix(uCarSelfK, 1.0, r3Dp));',
+        '    float sk = mix(mix(1.0, clamp(vSky.x, 0.0, 1.0), uCarSelfK), 0.06 + 0.94 * clamp(vSky.y, 0.0, 1.0), r3Dp);',
         '    reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= sk * sqrt(sk);',
         // (judge round 3: shaded tyres and the underbody went navy, B/R 1.9 against F1 25's 1.0 to 1.4, and
         // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
@@ -757,7 +757,7 @@
   function fillCarAttrs(geo, tyre) {
     const P = geo.attributes.position;
     if (!P) return;
-    if (!geo.attributes.aSky) geo.setAttribute('aSky', new THREE.BufferAttribute(new Uint8Array(P.count).fill(255), 1, true));
+    if (!geo.attributes.aSky) geo.setAttribute('aSky', new THREE.BufferAttribute(new Uint8Array(P.count * 2).fill(255), 2, true));
     if (!geo.attributes.aSkI) geo.setAttribute('aSkI', new THREE.BufferAttribute(new Uint16Array(P.count * 4), 4));
     if (!geo.attributes.aSkT) geo.setAttribute('aSkT', new THREE.BufferAttribute(new Uint8Array(P.count * 4), 4, true));
     if (tyre && !geo.attributes.aWc) geo.setAttribute('aWc', new THREE.BufferAttribute(new Float32Array(P.count * 3), 3));
@@ -1337,7 +1337,10 @@
             // pale, sd over mean 0.55; ten metres on 0.28; thirty metres on nearly even, 0.11, with only faint broad drifts. The
             // bed had it the other way round: soft stones close up, and dark blotches metres across far off)
             '    { float gPx = length(fwidth(gW)), gc = clamp(gL / max(dot(diffuse, ' + LUM + ') * 0.405, 1e-3), 0.05, 3.0);',
-            '      diffuseColor.rgb *= mix(1.0, 0.99 * pow(gc, 0.2), 1.0 - smoothstep(0.01, 0.05, gPx)); }',
+            '      diffuseColor.rgb *= mix(1.0, 0.99 * pow(gc, 0.2), 1.0 - smoothstep(0.01, 0.05, gPx));',
+            // (the photo's small mip levels came out of compression with hues of their own: greener at 64 to 128 texels'
+            // width, pinker below that, so the bed turned pink toward the horizon. Far off it keeps the full photo's mean hue)
+            '      vec3 gHue = diffuse * vec3(0.424, 0.403, 0.343); diffuseColor.rgb = mix(diffuseColor.rgb, gHue * (dot(diffuseColor.rgb, ' + LUM + ') / max(dot(gHue, ' + LUM + '), 1e-4)), smoothstep(0.006, 0.03, gPx)); }',
             '    diffuseColor.rgb *= 0.96 + 0.05 * gM1 + 0.03 * gM2;',
             '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.915, 0.905), smoothstep(0.45, 0.8, gM3 * 0.65 + gM1 * 0.35));',
             '    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.89), smoothstep(0.58, 0.82, gwN(gW * 0.33 + 17.0) * 0.7 + gM2 * 0.3) * 0.8);',
@@ -1580,13 +1583,15 @@
     '}'].join('\n');
   // (do the maps line up: the same repeat, offset, rotation and uv channel)
   const sameUv = ts => ts.every(t => t.repeat.equals(ts[0].repeat) && t.offset.equals(ts[0].offset) && t.rotation === ts[0].rotation && t.center.equals(ts[0].center) && (t.channel | 0) === (ts[0].channel | 0));
-  // (in main, for NT_TRK: the track frame where the road has one (vTrk; none on the pit lane's own
-  // ribbon nor the side streets, which keep the world's uv). nA is how the map's uv maps to the track's
-  // metres on this triangle, from the screen derivatives of both; scaled to a pure turn, its transpose
-  // carries the normal map's slopes back)
+  // (in main, for NT_TRK: the track frame where the road has one, the lap and the pit lane; a town's streets have
+  // none and keep the world's uv. Their lateral is one constant, offLine's 11 (vHw 1e4, line offset 0): taken for
+  // a frame, nA held only the rounding noise of that constant's derivatives, and scaled up to a turn it threw the
+  // normal map's slopes many times too steep, a black hatching beside the lap in every harbour city).
+  // nA is how the map's uv maps to the track's metres on this triangle, from the screen derivatives of
+  // both; scaled to a pure turn, its transpose carries the normal map's slopes back. (A mesh with no trk at all reads 0, 0 and keeps the world's uv too)
   const NT_TRK_MAIN = [
     '#if defined( NT_TRK ) && defined( R3_TRK )',
-    '  if (abs(vTrk.x) + abs(vTrk.y) > 0.5) {',
+    '  if (abs(vTrk.x) + abs(vTrk.y) > 0.5 && (vHw < 1e3 || abs(vTrk.z) > 20.0)) {',
     '    ntT = 1.0; ntUVt = vTrk.xy * uNtTrkS;',
     '    mat2 nJ = mat2(dFdx(vMapUv), dFdy(vMapUv));',
     '    if (abs(determinant(nJ)) > 1e-12) { mat2 nA = mat2(dFdx(vTrk.xy), dFdy(vTrk.xy)) * inverse(nJ); float nS = sqrt(abs(determinant(nA)));',

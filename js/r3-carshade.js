@@ -296,9 +296,12 @@
   // The same trace over the car itself, once per model: every vertex of the bodywork (all its
   // detail levels) gets the share of light reaching it past the rest of the car, over the whole
   // sphere round it weighted by its own facing (the cosine), against the car in full detail. The
-  // result, 0 to 1 per vertex (attribute aSky: the light from sky and ground that reaches it, against none of the car in the way), dims the sky light and the reflections on the car
+  // result, 0 to 1 per vertex (attribute aSky, x), dims the sky light and the reflections on the car
   // (js/r3-shaders.js): inside the sidepod inlets, under the wings, the floor and the cockpit rim.
   // The wheels are left out: they spin, and a shade baked onto them would turn with them.
+  // aSky's y is the same trace with the ground counted as ground: a direction that goes down brings half the sky's light
+  // from open road, none from within the car's own outline, coming back over the 80 cm beyond it. F7's under-car shade
+  // (carDeep, off by default) uses it for the diffuser, the floor's underside and the ducts.
   const SPH = 128, SPHD = [];
   for (let i = 0; i < SPH; i++) {
     const y = 1 - 2 * (i + 0.5) / SPH, r = Math.sqrt(1 - y * y), phi = i * 2.399963229728653;
@@ -317,18 +320,15 @@
       '  vec4 c = uVP * vec4(Q, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5; float dQ = -(uV * vec4(Q, 1.0)).z;',
       '  float open = 1.0;',
       '  if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { float s = texture2D(tD, uv).r; if (s > 0.0 && s * 64.0 < dQ - 0.02) open = 0.0; }',
-      // (2026-12-22: a direction that goes down meets the ground, and brings what light the ground has there: half the sky's in
-      // the open, none within the car's own outline, coming back over the 80 cm beyond it. Counted as sky, as it was, it lit
-      // the diffuser, the floor's underside and the ducts by a road that lies in the car's own shadow)
       '  float g = 1.0, g0 = 1.0; if (uDir.y < 0.0) { vec2 q = P.xz + uDir.xz * (max(P.y, 0.0) / max(-uDir.y, 0.02)); g0 = 0.5; g = 0.5 * smoothstep(0.0, 0.8, length(max(abs(q - uFoot.xy) - uFoot.zw, 0.0))); }',
-      '  gl_FragColor = vec4(open * w * g, w * g0, 0.0, 1.0) * P.w;',
+      '  gl_FragColor = vec4(open * w, w, open * w * g, w * g0) * P.w;',
       '}'].join('\n'),
-    blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true, depthTest: false, depthWrite: false, // (all four channels are sums)
   });
   const ratioMat = new THREE.ShaderMaterial({
     uniforms: { tA: { value: null } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'varying vec2 vUv; uniform sampler2D tA; void main(){ vec4 a = texture2D(tA, vUv); gl_FragColor = vec4(a.g > 1e-4 ? a.r / a.g : 1.0, 0.0, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D tA; void main(){ vec4 a = texture2D(tA, vUv); gl_FragColor = vec4(a.g > 1e-4 ? a.r / a.g : 1.0, a.a > 1e-4 ? a.b / a.a : 1.0, 0.0, 1.0); }',
     depthTest: false, depthWrite: false,
   });
   const selfDone = new Set();
@@ -375,7 +375,7 @@
     const out8 = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     const bytes = new Uint8Array(W * H * 4);
     withState(() => {
-      R.setRenderTarget(acc); R.setClearColor(BLACK, 1); R.clear(true, false, false);
+      R.setRenderTarget(acc); R.setClearColor(BLACK, 0); R.clear(true, false, false);
       for (const d of SPHD) {
         dcam.position.copy(d).multiplyScalar(CAM); if (Math.abs(d.y) > 0.99) dcam.up.set(1, 0, 0); else dcam.up.set(0, 1, 0);
         dcam.lookAt(0, 0.4, 0.4 * 0); dcam.updateMatrixWorld();
@@ -391,9 +391,9 @@
       quad.material = accMat;
     });
     for (const [g, o0, cnt] of spans) {
-      const a = new Uint8Array(cnt);
-      for (let i = 0; i < cnt; i++) a[i] = bytes[(o0 + i) * 4];
-      g.setAttribute('aSky', new THREE.BufferAttribute(a, 1, true));
+      const a = new Uint8Array(cnt * 2);
+      for (let i = 0; i < cnt; i++) { a[i * 2] = bytes[(o0 + i) * 4]; a[i * 2 + 1] = bytes[(o0 + i) * 4 + 1]; }
+      g.setAttribute('aSky', new THREE.BufferAttribute(a, 2, true));
     }
     tP.dispose(); tN.dispose(); acc.dispose(); out8.dispose();
     (G.__selfAOMs || (G.__selfAOMs = {}))[id] = Math.round(performance.now() - t0);
