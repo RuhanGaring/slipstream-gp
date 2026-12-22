@@ -642,6 +642,9 @@ html[data-ui=neon] #boot .bp { left: 6rem; right: 6rem; bottom: 4.25rem; } html[
 .g2 .gx-id.bad .tf { background: var(--loss); color: #fff; box-shadow: none; }
 .g2 .gx-id.bad .cp { background: #fff; color: var(--ground); }
 
+/* (with one button more all the room left goes to the id: a long one has some thirty letters) */
+body:not(.compact) #scr-gen.g2-d .ac:not(.gx-id) { flex-grow: 0; }
+.g2 .gx-id input { font-stretch: 85%; }
 .g2-d .gx-rows { max-height: calc(100vh - 25rem - var(--strip)); margin-top: 1.25rem; }
 body:not(.compact) .g2-d .say.gen { width: 41rem; }
 .g2-d .say.gen .country { margin-top: .75rem; }
@@ -654,6 +657,7 @@ body:not(.compact) .g2-d .say.gen { width: 41rem; }
 .g2 .gen-ai { margin-top: 1.75rem; }
 .g2 .say.gen .stats small { font-size: max(.5em, 12px); }
 .g2 .rc { align-items: flex-end; }
+.g2 .rc .gx-thumb { flex: none; width: 9.5rem; }
 .g2 .rc .gx-thumb span { white-space: normal; overflow: visible; }
 .g2 .gen-ai:not(.done):not(.running):not(.failed):not(.idle):not(.queued) { visibility: hidden; }
 .g2.making .gen-ai { visibility: hidden; }
