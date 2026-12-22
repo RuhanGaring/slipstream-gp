@@ -280,7 +280,7 @@
     // where across the tread the wear shows: -1 the inner shoulder (toward the car), 0 the middle,
     // 1 the outer shoulder; full wear between the two edges, fading out past them over the softness
     ['Wear: amount', 'wearInner', 'Worn area: inner edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -1],
-    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, 0.25],
+    ['Wear: amount', 'wearOuter', 'Worn area: outer edge (-1 inner shoulder, 0 middle, 1 outer)', -1, 1, 0.01, -0.05],
     ['Wear: amount', 'wearSoft', 'Worn area: border smoothness', 0.01, 1.5, 0.01, 0.5],
     ['Wear: amount', 'wearSpread', 'Spread across the tread (0 follows the physics, 1 even)', 0, 1, 0.01, 0],
     ['Wear: amount', 'wearPatch', 'Patchiness (0 smooth)', 0, 1, 0.01, 0],
