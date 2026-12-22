@@ -719,7 +719,7 @@
       const put = () => {
         if (lapEl.firstChild) return; let sh; try { sh = shapeOf(o.tr && o.tr.x ? o.tr : o.def.id); } catch (x) { return; }
         const m = Math.max(sh.w, sh.h) * 0.045, d = sh.P.map((v, k) => (k ? 'L' : 'M') + v[0].toFixed(1) + ' ' + v[1].toFixed(1)).join('') + 'Z', way = k => `<path class="${k}" pathLength="1" d="${d}"/>`;
-        lapEl.innerHTML = `<svg viewBox="${sh.x0 - m} ${sh.y0 - m} ${sh.w + 2 * m} ${sh.h + 2 * m}" preserveAspectRatio="xMidYMid meet">${way('all') + way('glow') + way('done') + way('head')}</svg>`;
+        lapEl.innerHTML = `<svg viewBox="${sh.x0 - m} ${sh.y0 - m} ${sh.w + 2 * m} ${sh.h + 2 * m}" preserveAspectRatio="xMidYMid meet" style="--u:${(m * 0.035).toFixed(3)}">${way('all') + way('glow') + way('done') + way('head')}</svg>`;
       };
       lapEl.style.setProperty('--p', at); drawn = lapEl;
       if (o.tr || (F1.Premade && o.def && F1.Premade[o.def.id])) put(); else new MutationObserver(put).observe(q(el, '.ld-km'), { childList: true, characterData: true, subtree: true });
