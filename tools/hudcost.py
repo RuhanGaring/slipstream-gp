@@ -72,14 +72,15 @@ GO = r"""() => { const G = __game.Game, S = __hc; G.race.autoPlayer = true; S.se
   time(F1.HUD, 'update'); time(F1.HUD, 'map'); time(F1.Render, 'drawMini'); }"""
 RUN = r"""n => new Promise(r => { const S = __hc; S.times = []; S.hud = 0; S.done = () => { const T = S.times, d = []; for (let i = 1; i < T.length; i++) d.push(T[i] - T[i - 1]); d.sort((a, b) => a - b); const p = __game.Game.race.player;
   r({ n, hud: S.hud / n, mean: d.reduce((x, y) => x + y, 0) / d.length, p50: d[d.length >> 1], p95: d[Math.floor(d.length * .95)], at: [p.pos, Math.round(p.dist * 10) / 10] }); }; S.stop = S.frame + n; })"""
-LOOK = r"""async k => { const S = __hc; S.off = k === 'off'; document.getElementById('hud').style.display = S.off ? 'none' : ''; if (F1.Skin && k !== 'off') await F1.Skin.use(k === 'own' ? null : k); return F1.Skin ? F1.Skin.id : null; }"""
+LOOK = r"""async k => { const S = __hc; S.off = k === 'off'; document.getElementById('hud').style.display = S.off ? 'none' : ''; if (F1.Skin && k !== 'off') await F1.Skin.use(k.startsWith('own') ? null : k); return F1.Skin ? F1.Skin.id : null; }"""
 KEYS = ['RecalcStyleDuration', 'LayoutDuration', 'TaskDuration', 'ScriptDuration', 'RecalcStyleCount', 'LayoutCount']
 
 
 def main():
     ports = {'base': skinshot.serve(a.base, False), 'new': skinshot.serve(a.rev, False)}
     plan = [(p, b) for p in a.presets.split(',') for r in range(a.rounds) for b in (('base', 'new') if r % 2 == 0 else ('new', 'base'))]
-    looks = {'base': ['own'] + ['own'] * len(SK) + ['off'], 'new': ['own'] + SK + ['off']}
+    # (a block is the same metres of the race in both builds: the old HUD in a skin's place is that skin's measure)
+    looks = {'base': ['own'] + ['own ' + k for k in SK] + ['off'], 'new': ['own'] + SK + ['off']}
     out, t0 = [], time.time()
     with sync_playwright() as pw:
         b = pw.chromium.launch(headless=True, args=ARGS + ([adapter(a.gpu)] if a.gpu else []))
@@ -89,7 +90,7 @@ def main():
             pg.add_init_script(INIT); a.dry and pg.add_init_script(skinshot.INIT.split('let s = 12345')[0] + '})();'); pg.goto(f'http://127.0.0.1:{ports[build]}/index.html?ui=none')
             pg.wait_for_function('window.__game && window.__game.ready'); pg.evaluate(START, [a.track, preset])
             pg.wait_for_function("() => { const G = __game.Game; return G.state === 'race' && G.race; }")
-            pg.evaluate(GO); cd = cx.new_cdp_session(pg); cd.send('Performance.enable')
+            pg.evaluate(GO); cd = cx.new_cdp_session(pg); cd.send('Performance.enable', {'timeDomain': 'threadTicks'})   # (the main thread's own time: what other programs take from it does not count)
             pg.evaluate('() => { __hc.skip = true; }'); pg.evaluate(RUN, 900); pg.evaluate('() => { __hc.skip = false; }')   # (the lights and the start, not drawn)
             pg.evaluate(RUN, 90)    # (everything's first time)
             if a.dry: print(build, [pg.evaluate(RUN, 150)['at'] for _ in range(4)], errs[:3], flush=True); cx.close(); continue
@@ -109,16 +110,19 @@ def main():
 
 
 def show(out):
-    """Medians over the blocks. `over none`: against the blocks without a HUD of the same page and turn."""
-    med = statistics.median
-    print(f'{"":26}{"HUD script":>11}{"style":>8}{"layout":>8}{"main thread":>13}{"frame":>8}{"over none":>11}{"p95":>7}   ms a frame')
+    """Medians over the blocks, each look of this build beside the old HUD on the same metres; `HUD` is script, style and
+    layout together, `whole` the main thread's whole work, both in its own time. `frame` is by the clock, and `over none`
+    against the blocks of the same page and turn without a HUD: on a busy machine these two say little."""
+    med = statistics.median; hud = lambda o: o['hud'] + o['RecalcStyleDuration'] + o['LayoutDuration']
+    print(f'{"ms a frame":24}{"script":>8}{"style":>8}{"layout":>8}{"HUD":>8}{"whole":>9}{"frame":>8}{"over none":>11}')
     for preset in dict.fromkeys(o['preset'] for o in out):
-        for build, look in dict.fromkeys((o['build'], o['look']) for o in out):
-            R = [o for o in out if (o['preset'], o['build'], o['look']) == (preset, build, look)]
-            if not R: continue
-            none = {(o['page'], o['turn']): o for o in out if o['look'] == 'off'}
-            d = med(o['mean'] - none[o['page'], o['turn']]['mean'] for o in R)
-            print(f'{preset + " " + build + " " + look:26}{med(o["hud"] for o in R):11.3f}{med(o["RecalcStyleDuration"] for o in R):8.3f}{med(o["LayoutDuration"] for o in R):8.3f}{med(o["TaskDuration"] for o in R):13.2f}{med(o["mean"] for o in R):8.2f}{d:11.2f}{med(o["p95"] for o in R):7.1f}')
+        for look in dict.fromkeys(o['look'] for o in out if o['build'] == 'new'):
+            for build in ('base', 'new'):
+                R = [o for o in out if o['preset'] == preset and o['build'] == build and o['look'] in ((look, 'own ' + look) if build == 'base' else (look,))]
+                if not R: continue
+                none = {(o['page'], o['turn']): o for o in out if o['look'] == 'off'}
+                name = f'{preset} {"old HUD" if build == "base" and look != "off" else "no HUD" if look == "off" else "this build" if look == "own" else look}{", " + build if look == "off" else ""}'
+                print(f'{name:24}{med(o["hud"] for o in R):8.3f}{med(o["RecalcStyleDuration"] for o in R):8.3f}{med(o["LayoutDuration"] for o in R):8.3f}{med(map(hud, R)):8.3f}{med(o["TaskDuration"] for o in R):9.2f}{med(o["mean"] for o in R):8.2f}{med(o["mean"] - none[o["page"], o["turn"]]["mean"] for o in R):11.2f}')
 
 
 if __name__ == '__main__': main()
