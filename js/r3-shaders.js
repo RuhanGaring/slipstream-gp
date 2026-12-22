@@ -66,7 +66,7 @@
     uLiftK: { value: 1 }, uLiftF: { value: 0 }, // (a surface's own light lift, such as the leaves' inside a crown: the sky's share, and the floodlights' where they reach)
     uSunCol: { value: new THREE.Color(1, 1, 1) },
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
-    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 0 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
+    uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 0.9 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
     // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
     // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's
@@ -567,7 +567,7 @@
         // the car's own shade: the sky light, and the sky's reflection a little more (a reflection
         // comes from one direction, more often a hidden one where the surface is shut in)
         // (low down and shut in, the diffuser, the floor's underside, the ducts behind the wheels: the road they face lies in the
-        // car's own shadow, so no light comes back off it and the shade counts in full. F7's under-car shade, off by default:
+        // car's own shadow, so no light comes back off it and the shade counts in full. F7's under-car shade, 0.9 by default (the owner's, 2026-12-22):
         // at 0 all of this is as it was)
         '    float r3Dp = uCarDeep * (1.0 - smoothstep(uCarDeepR.x, uCarDeepR.y, vAOh)) * (1.0 - smoothstep(uCarDeepR.z, uCarDeepR.w, vSky.y));',
         // (0.06: what the parts pass between themselves, so the darkest corner keeps its shape)
