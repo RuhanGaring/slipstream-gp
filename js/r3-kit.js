@@ -32,6 +32,23 @@
   // ---- loading ----
   // a GLB's meshes, by node name: { name: [{ mat, pos, nrm, uv, kuv, idx }] } with each node's transform
   // applied (the kit's exporter writes plain float/uint accessors: no Draco, no sparse, no textures)
+  // A wall's print is one flat rectangle 4 m long, its concrete is cut finer: bent round a corner the concrete came
+  // through the print, 13 cm of it on a 15 m bend, and stood there as a blank panel, olive by day and black at night.
+  // So the print is cut into strips along the wall as well.
+  function bendable(r) {
+    const n = 12, lo = [1e9, 1e9], hi = [-1e9, -1e9], P = (x, y) => { let b = 0, bd = 1e9; for (let k = 0; k < 4; k++) { const d = Math.abs(r.pos[k * 3] - x) + Math.abs(r.pos[k * 3 + 1] - y); if (d < bd) { bd = d; b = k; } } return b; };
+    for (let k = 0; k < 4; k++) for (let c = 0; c < 2; c++) { lo[c] = Math.min(lo[c], r.pos[k * 3 + c]); hi[c] = Math.max(hi[c], r.pos[k * 3 + c]); }
+    const cs = [P(lo[0], lo[1]), P(hi[0], lo[1]), P(lo[0], hi[1]), P(hi[0], hi[1])], pos = new Float32Array((n + 1) * 6), nrm = new Float32Array((n + 1) * 6), uv = new Float32Array((n + 1) * 4), idx = new Uint32Array(n * 6);
+    for (let i = 0; i <= n; i++) for (let j = 0; j < 2; j++) {
+      const t = i / n, a = cs[j * 2], b = cs[j * 2 + 1], v = i * 2 + j;
+      for (let c = 0; c < 3; c++) { pos[v * 3 + c] = r.pos[a * 3 + c] * (1 - t) + r.pos[b * 3 + c] * t; nrm[v * 3 + c] = r.nrm ? r.nrm[a * 3 + c] : c === 2 ? 1 : 0; }
+      for (let c = 0; c < 2; c++) uv[v * 2 + c] = r.uv[a * 2 + c] * (1 - t) + r.uv[b * 2 + c] * t;
+    }
+    // (the winding of the rectangle it was)
+    const x = r.pos, [i0, i1, i2] = r.idx, ccw = (x[i1 * 3] - x[i0 * 3]) * (x[i2 * 3 + 1] - x[i0 * 3 + 1]) - (x[i2 * 3] - x[i0 * 3]) * (x[i1 * 3 + 1] - x[i0 * 3 + 1]) > 0;
+    for (let i = 0; i < n; i++) { const a = i * 2, q = ccw ? [a, a + 2, a + 1, a + 1, a + 2, a + 3] : [a, a + 1, a + 2, a + 1, a + 3, a + 2]; idx.set(q, i * 6); }
+    return { mat: r.mat, pos, nrm, uv, kuv: null, idx };
+  }
   function parseGlb(buf) {
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a glb');
@@ -74,7 +91,7 @@
           if (kuv) for (let k = 1; k < kuv.length; k += 2) kuv[k] = 1 - kuv[k];
           const idx = p.indices != null ? Uint32Array.from(acc(p.indices)) : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
           const mt = p.material != null ? json.materials[p.material].name : '';
-          list.push({ mat: mt || 'atlas', pos, nrm, uv, kuv, idx });
+          list.push(mt === 'ad' && pos.length === 12 && /^concrete_vertical_ad/.test(nd.name || '') ? bendable({ mat: mt, pos, nrm, uv, kuv: null, idx }) : { mat: mt || 'atlas', pos, nrm, uv, kuv, idx });
         }
       }
       for (const c of nd.children || []) walk(c, m);
@@ -236,6 +253,12 @@
     m.userData.patchKey = 'kit';
     const gr = K.idx && K.idx.groups[group];
     if (gr && gr.layers === 2 && K.det) { m.userData.patchKey = 'kit2'; m.userData.patchExtra = twoLayer; m.userData.twoLayer = true; }
+    // A stand's sheet is spread wide over its end walls, and the texture compression keeps colour in 4 texel blocks: bare
+    // concrete showed pink and green patches a hand wide. Texels that are nearly grey go to grey; seats and signs keep theirs.
+    else if (/^stand_/.test(group)) {
+      m.userData.patchKey = 'kitgrey';
+      m.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965), diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
+    }
     return (K.mats[group] = m);
   };
   // the two-layer patch (see the top): UV1 split into metres and class in the vertex shader, the detail
