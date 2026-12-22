@@ -612,6 +612,7 @@
 
     gen(scr) {
       genFrame(scr);
+      if (F1.GenMenu) places(scr);
       // the circuit as everywhere else: our own drawing, made again when the game writes the new circuit's figures
       const el = scr.el, map = $(el, '.gx-map'), st = $(el, '.gx-stage .stats'), cv = h('canvas', 'plan');
       if (!map || !st) return;
@@ -813,6 +814,82 @@
     $$(el, '.gx-rail .li > .flag').forEach(f => f.remove());
     const go = $(el, '.gx-go > .sub'); if (go && !go.textContent) go.innerHTML = icon('go');
     $$(el, '.gx-ai').forEach(e => { e.textContent = 'AI ' + e.textContent.replace(/^AI: */, '').toLowerCase(); });
+  }
+
+  // The generator since it has places: a contact sheet on the wall. The night cities are the large pictures, the others small
+  // ones, each with its name under or beside it; what is done with the map stands below, and the race button never scrolls.
+  function places(scr) {
+    const el = scr.el, rail = $(el, '.gx-rail'), go = $(rail, '.gx-go'), pics = $$(rail, '.gx-pic'), L = F1.GenMenu.places();
+    const box = (cls, list) => { const e = h('div', cls); list[0].before(e); list.forEach(x => e.appendChild(x)); return e; };
+    el.classList.add('sv-gm');
+    if (pics.length) {
+      const night = k => k > 0 && L[k - 1].hour != null && (L[k - 1].hour >= 20 || L[k - 1].hour < 5);
+      const big = pics.filter((e, k) => k === 0 || night(k)), all = big.length < 2;
+      const rest = all ? pics : pics.filter(e => !big.includes(e));
+      if (!all) {
+        box('sv-big', big);
+        pics.forEach((e, k) => { if (night(k)) { const cv = h('canvas', 'sv-night'), old = $(e, 'canvas'); old.classList.add('gone'); e.insertBefore(cv, old); e.insertBefore(h('i', 'sv-hour', 'Night race'), old); requestAnimationFrame(() => { if (cv.isConnected) nightCity(cv, L[k - 1].back.water ? 'bay' : 'strip'); }); } });
+      }
+      box('sv-rest', rest);
+      pics.forEach(e => { const b = $(e, 'b'); b.textContent = proper(b.textContent); });
+    }
+    const li = $$(rail, '.li:not(.gx-go)'), n = li.length;
+    if (n > 4) box('sv-pair', li.slice(0, n - 3));
+    box('sv-acts', li.slice(n - 3));
+    const opts = $$(rail, '.opt'); if (opts.length > 6) el.classList.add('sv-many');
+    opts.forEach(o => { const v = $(o, '.val'); if (v && v.parentNode !== o) v.parentNode.classList.add('sv-v'); });
+    $$(rail, '.gx-lock').forEach(b => { b.innerHTML = icon('unlock') + icon('lock'); });
+    const list = h('div', 'sv-list'); rail.insertBefore(list, rail.firstChild);
+    while (list.nextSibling && list.nextSibling !== go) list.appendChild(list.nextSibling);
+    // (the line under the name, in the words of the rest of the game)
+    const sub = $(el, '.gx-stage .country');
+    const say = () => { const p = sub.textContent.split(/\s*\/\s*/), t = p.map((x, k) => (/^(seed|night)/i.test(x) ? x[0].toUpperCase() + x.slice(1).toLowerCase() : proper(x))).join(', '); if (t !== sub.textContent) sub.textContent = t; };
+    new MutationObserver(say).observe(sub, { childList: true }); if (sub.textContent) say();
+  }
+  // Two cities at night, drawn: a boulevard that runs to the horizon between hotels, and towers round a bay with their lights
+  // in the water. The same picture every time (its own row of random numbers), painted once.
+  function nightCity(cv, kind) {
+    const d = Math.min(2, G.devicePixelRatio || 1), W = cv.clientWidth || 240, H = cv.clientHeight || 110;
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+    const g = cv.getContext('2d'), rnd = F1.U.rng(kind === 'bay' ? 77 : 41), u = H / 110;
+    g.setTransform(d, 0, 0, d, 0, 0);
+    const box = (c, x, y, w, k) => { g.fillStyle = c; g.fillRect(x, y, w, k); }, pick = a => a[Math.floor(rnd() * a.length)];
+    const windows = (x, y, w, k, warm, share) => { const sx = 3.1 * u, sy = 3.7 * u; for (let yy = y + 2.4 * u; yy < y + k - 2 * u; yy += sy) for (let xx = x + 1.6 * u; xx < x + w - 1.8 * u; xx += sx) if (rnd() < share) box(pick(warm), xx, yy, 1.6 * u, 1.7 * u); };
+    if (kind === 'bay') {
+      const sea = H * 0.66;
+      box(grad(g, 0, 0, 0, sea, [[0, '#050d1c'], [0.55, '#0d2a45'], [1, '#2c6a80']]), 0, 0, W, sea);
+      const T = [], cool = ['#ffe9bd', '#fff6df', '#bfe6ff', '#ffd48a'];
+      for (let x = -4 * u; x < W; x += (4 + rnd() * 5) * u) { const w = (8 + rnd() * 9) * u, k = (14 + rnd() * 20) * u; box('#123149', x, sea - k, w, k); }   // the far row
+      for (let x = W * 0.3; x < W * 1.02;) { const w = (11 + rnd() * 9) * u, k = (30 + rnd() * 36) * u; T.push([x, w, k]); x += w + (1 + rnd() * 5) * u; }
+      T.forEach(([x, w, k], i) => {
+        box(grad(g, x, 0, x + w, 0, [[0, '#0c1c30'], [1, '#17304b']]), x, sea - k, w, k); windows(x, sea - k, w, k, cool, 0.62);
+        const c = ['#39d0ff', '#ffcf5c', '#ff4b6a', '#ffffff'][i % 4]; box(c, x, sea - k - 1.6 * u, w, 1.6 * u);
+        if (i % 3 === 1) box('#ff4b55', x + w / 2 - 0.6 * u, sea - k - 9 * u, 1.2 * u, 8 * u);
+      });
+      const r = 19 * u, cx = W * 0.15, cy = sea - r - 3 * u;                                        // the wheel on the quay
+      g.strokeStyle = '#dff4ff'; g.lineWidth = 1.5 * u; g.beginPath(); g.arc(cx, cy, r, 0, 6.3); g.stroke();
+      g.lineWidth = 0.7 * u; g.beginPath(); for (let i = 0; i < 12; i++) { const t = i * Math.PI / 6; g.moveTo(cx, cy); g.lineTo(cx + r * Math.cos(t), cy + r * Math.sin(t)); } g.moveTo(cx, cy); g.lineTo(cx - 8 * u, sea); g.moveTo(cx, cy); g.lineTo(cx + 8 * u, sea); g.stroke();
+      for (let i = 0; i < 12; i++) { const t = i * Math.PI / 6; g.fillStyle = i % 2 ? '#ffcf5c' : '#ff5c7a'; g.beginPath(); g.arc(cx + r * Math.cos(t), cy + r * Math.sin(t), 1.7 * u, 0, 6.3); g.fill(); }
+      box(grad(g, 0, sea, 0, H, [[0, '#1b4f66'], [0.4, '#0d2c42'], [1, '#07162a']]), 0, sea, W, H - sea);
+      const streak = (c, x, w, k, a) => { g.globalAlpha = a; for (let y = sea + 2 * u; y < sea + k; y += 2.6 * u) box(c, x + (rnd() - 0.5) * 3 * u, y, w * (0.6 + 0.5 * rnd()), 1.2 * u); g.globalAlpha = 1; };
+      T.forEach(([x, w], i) => { streak(['#39d0ff', '#ffcf5c', '#ff4b6a', '#fff1c9'][i % 4], x + w * 0.2, w * 0.6, H - sea, 0.6); }); streak('#ffcf5c', cx - 14 * u, 28 * u, 24 * u, 0.4);
+      box('#081726', 0, sea - 2.4 * u, W, 3.2 * u); for (let x = 2 * u; x < W; x += 5.4 * u) box('#ffe2a0', x, sea - 2 * u, 2 * u, 1.3 * u);                      // the road along the water, lit
+    } else {
+      const hy = H * 0.64, vx = W * 0.5;
+      box(grad(g, 0, 0, 0, hy, [[0, '#0b0a1d'], [0.5, '#2c1640'], [0.85, '#8d3450'], [1, '#f09a4c']]), 0, 0, W, hy);
+      box('#17131f', 0, hy, W, H - hy);
+      const neon = ['#ff3d81', '#ffc94a', '#38d6ff', '#ff5a36', '#b86bff'], warm = ['#ffd98f', '#ffefc9', '#ffb45e'];
+      for (const side of [-1, 1]) for (let i = 7; i >= 0; i--) {                                    // hotels, the far ones first
+        const t = Math.pow(0.7, i), x0 = vx + side * (W * 0.56) * t, w = 40 * u * t + 3 * u, k = (30 + 46 * rnd()) * u * (0.28 + 0.8 * t), base = hy + (H - hy) * 0.42 * t, x = side < 0 ? x0 - w * 0.25 : x0 - w * 0.75;
+        box(grad(g, x, 0, x + w, 0, side < 0 ? [[0, '#191327'], [1, '#3b2749']] : [[0, '#3b2749'], [1, '#191327']]), x, base - k, w, k);
+        windows(x, base - k, w, k, warm, 0.5);
+        const c = neon[(i + (side > 0 ? 2 : 0)) % 5]; box(c, x, base - k - 1.4 * u, w, 2 * u); box(c, side < 0 ? x + w - 2 * u : x, base - k, 2 * u, k * 0.8);
+      }
+      const road = (a, b, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(vx, hy - 1); g.lineTo(vx + a * W, H); g.lineTo(vx + b * W, H); g.closePath(); g.fill(); };
+      road(-0.44, 0.44, '#26222e'); road(-0.012, 0.012, '#ffc94a');
+      [[-0.34, '#fff3d6'], [-0.29, '#fff3d6'], [-0.2, '#ffe0a3'], [-0.14, '#fff3d6'], [0.13, '#ff2e3f'], [0.18, '#ff2e3f'], [0.28, '#ff5a4a'], [0.33, '#ff2e3f']].forEach(([a, c]) => road(a - 0.007, a + 0.007, c));   // the traffic, as long as the shutter was open
+      g.fillStyle = '#ffd98f'; g.beginPath(); g.arc(vx, hy - 1.5 * u, 3.4 * u, 0, 6.3); g.fill();
+    }
   }
 
   // ================= the HUD =================
