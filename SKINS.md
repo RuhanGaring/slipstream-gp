@@ -277,3 +277,40 @@ A skin below any of these is not finished.
   `assets/`. Nothing loaded from another host.
 - Works with keyboard, gamepad, mouse and touch, with `prefers-reduced-motion`, and after switching to it and away from it
   in the middle of a race.
+
+## 10. Starting with a skin, without a network, and when a file is missing
+
+- Chosen skin: `?ui=` in the address, else what was chosen last (localStorage `slip_ui`), else `DEFAULT` in js/skins.js (null
+  now: the game's own look). The skin's two stylesheets hold the first paint, so nothing else flashes up before it.
+- `tools/stamp.py` lists the skins' files in assets/manifest.json with the skins that use them (`u`): what lies in
+  `css/skins/<id>.css`, `js/skins/<id>.js`, `assets/ui/<id>/`, and each font of `assets/fonts/ui/` whose file name stands in the
+  skin's css or js. `core.css` and the car photographs belong to every skin. The offline copy (js/offline.js) holds only the
+  chosen skin's; changing the skin in the game fetches the new one's, and the next start drops the old one's.
+  So: write a file's name in full in your css or js, do not put it together from parts.
+- If core.css, the skin's css or its js does not arrive, or the js fails before `register`, the game's own look stands
+  instead, whole, and the choice is kept for the next start. The same if the HUD's `build` or first `setup` throws (not with
+  `?ui=` in the address: there you see your error and what is left). In the middle of the game the look on screen stays.
+  A missing picture or font is no reason to fall back: give every picture a ground colour and every font a fallback.
+
+## 11. When one design is chosen
+
+To make it the game's look, with the old one still there as the fallback (the safe first release):
+
+1. js/skins.js: `DEFAULT = '<id>'`, `LIST` with that one entry. Whoever tried another design falls to the default by itself.
+2. Delete the others: `js/skins/<other>.js`, `css/skins/<other>.css`, `assets/ui/<other>/`, the same for `bare`; the fonts of
+   `assets/fonts/ui/` the design does not name, with their licence files, and their names in CREDITS.md. If the design does
+   not show the car photographs, `assets/ui/cars/`.
+3. The chooser: `?ui=none` still shows the old look and the chooser with it. To take that from players, remove the
+   chooser block and the Backquote key from js/skins.js and let `asked` be null.
+4. The boot screen in index.html is drawn before anything loads, in the old red and black: give its few rules the design's
+   ground, ink, accent and mark, and `#boot`'s font the design's (then the skin's `#boot` rules can go).
+5. Not reached by a skin, to be looked at beside the new design: the training lab (js/trainlab.js), the F7 tuning panel
+   (js/r3-tyretune.js), the F8 readout (js/perf.js), the graphics report (`#gfx-report`, `#gfx-lost`).
+6. `python tools/stamp.py`, then the page tester without `--no-check`, `tools/hudcost.py` and `tools/skinstart.py <id>`.
+
+Later, once nobody misses the old look (it can be taken out in one commit):
+
+7. index.html: core.css and the design's css as plain stylesheet links in place of style.css, viewer.css and mobile.css, the
+   design's js as a plain script; delete the three old sheets, and the old HUD's markup inside `#hud` (keep `#hint`).
+8. js/hud.js: delete the view `own` and its elements; js/menubg.js: the slats and their canvas `#menubg`; the fallback in
+   js/skins.js goes with them. The Titillium font stays: the 3D's boards and the cars' displays are written in it.

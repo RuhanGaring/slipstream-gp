@@ -3,8 +3,8 @@
 // the structure, and the skin's own css/skins/<id>.css and js/skins/<id>.js give the look, the screens' layout, the
 // menu background and the HUD. SKINS.md is the guide to writing one.
 //
-// Which skin: ?ui=<id> in the address, else the one last chosen (localStorage slip_ui), else none, and then nothing
-// here does anything. With ?ui= in the address (?ui=none is the game's own look) a small chooser stands in the
+// Which skin: ?ui=<id> in the address, else the one last chosen (localStorage slip_ui), else DEFAULT below; with none,
+// nothing here does anything. If a file of the skin does not arrive, the game's own look stands instead. With ?ui= in the address (?ui=none is the game's own look) a small chooser stands in the
 // corner and the key left of 1 goes to the next skin, in the menus and in a race alike.
 //
 // This runs in the page's head, before the first paint, so a skin's first picture is its own.
@@ -18,8 +18,10 @@
     { id: 'streak', name: 'Streak' }, { id: 'neon', name: 'Neon' }, { id: 'tag', name: 'Tag' },
     { id: 'silver', name: 'Silver' }, { id: 'studio', name: 'Studio' }, { id: 'bare', name: 'Bare' },
   ];
+  // the look of someone who has never chosen: null is the game's own
+  const DEFAULT = null;
   const known = id => LIST.some(s => s.id === id);
-  const store = { get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ } } };
+  const store = { get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set(v) { try { if (v || DEFAULT) localStorage.setItem(KEY, v || 'none'); else localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ } } };
   const asked = new URLSearchParams(location.search).get('ui'), TEST = asked != null;
   const defs = {};
   let id = null, def = null, busy = null;
@@ -34,7 +36,7 @@
       l.rel = 'stylesheet'; l.href = href + ver; l.dataset.look = 'skin';
       // (at the start of the page nothing is painted before it is here; later it waits, unseen, for the change)
       if (first) l.setAttribute('blocking', 'render'); else l.media = 'not all';
-      l.onload = () => res(l); l.onerror = () => { console.warn('skin: no ' + href); res(l); };
+      l.onload = () => res(l); l.onerror = () => { console.warn('skin: no ' + href); l.remove(); res(null); };
       doc.head.appendChild(l);
     });
   }
@@ -42,13 +44,19 @@
     if (defs[k]) return Promise.resolve();
     return new Promise(res => {
       const s = doc.createElement('script'); s.src = 'js/skins/' + k + '.js' + ver;
-      s.onload = res; s.onerror = () => { console.warn('skin: no js/skins/' + k + '.js'); res(); };
+      s.onload = res; s.onerror = () => { console.warn('skin: no js/skins/' + k + '.js'); s.remove(); res(); };
       doc.head.appendChild(s);
     });
   }
   function load(k, first) {
     const L = [sheet('css/skins/core.css', first), sheet('css/skins/' + k + '.css', first)];
-    return Promise.all([Promise.all(L), script(k)]).then(r => r[0]);
+    // the stylesheets, or null when the skin is not all here (a file missing, or its script failed before register)
+    return Promise.all([Promise.all(L), script(k)]).then(([links]) => {
+      if (links.every(Boolean) && defs[k]) return links;
+      console.error(`skin ${k}: not complete, so the game keeps its own look`);
+      links.forEach(l => l && l.remove());
+      return null;
+    });
   }
 
   // ---------- on and off ----------
@@ -76,17 +84,19 @@
     def = null;
   }
   // change the look while the game runs: the files first, then everything at once, the screen and the HUD built again
-  function use(k) {
+  // (keep: only for now, the choice stored stays as it is)
+  function use(k, keep) {
     k = known(k) ? k : null;
-    if (busy) return busy.then(() => use(k));
+    if (busy) return busy.then(() => use(k, keep));
     if (k === id) return Promise.resolve();
     return busy = (k ? load(k, false) : Promise.resolve([])).then(links => {
+      if (!links) { busy = null; return; } // (the look on screen stays)
       unmount();
       const old = [...mine()].filter(l => !links.includes(l));
-      id = k; S.id = k; mark(k);
+      id = S.id = k; if (!keep) S.wanted = k; mark(k);
       own().forEach(l => { l.disabled = !!k; });
       links.forEach(l => { l.media = 'all'; }); old.forEach(l => l.remove());
-      store.set(k);
+      if (!keep) store.set(k);
       if (TEST) { const u = new URL(location.href); u.searchParams.set('ui', k || 'none'); history.replaceState(null, '', u); }
       mount();
       if (F1.HUD && F1.HUD.use) guard('hud', () => F1.HUD.use(def && def.hud));
@@ -94,6 +104,7 @@
       if (F1.MenuBg) F1.MenuBg.again();
       chooser();
       busy = null;
+      if (F1.Offline) F1.Offline.skin(); // (its files join the offline copy)
     }, e => { busy = null; console.error(e); });
   }
   const next = d => { const L = [null, ...LIST.map(s => s.id)]; return use(L[(L.indexOf(id) + d + L.length) % L.length]); };
@@ -245,7 +256,8 @@
   }, true);
 
   const S = F1.Skin = {
-    id: null, LIST, TEST, get def() { return def; }, get active() { return !!def; },
+    // wanted: the skin chosen, also when its files did not come and the own look stands
+    id: null, wanted: null, LIST, TEST, get def() { return def; }, get active() { return !!def; },
     register(d) { defs[d.id] = d; }, use, next, screen, part, showroom, icon, glyphs, car, loop, esc, h, still,
     bgSet, bgProgress, bgCovers: () => cover() && performance.now() - BG.at > 700, get bgOn() { return !!def && cover(); }, get bg() { return BG.host; },
     // colours for the pictures the game draws itself (circuit maps, the minimap): the skin's `draw`, over the game's own
@@ -253,10 +265,22 @@
     // the skin's own copies of a team's colours: { base, accent, ink (reads on dark), onLight (reads on white) }
     team: k => { const t = typeof k === 'number' ? F1.Data.TEAMS[k] : k; return Object.assign({ base: t.base, accent: t.accent }, F1.UI && F1.UI.teamInks ? F1.UI.teamInks(t) : {}); },
     // before the first screen: the skin's files are in, and its background and HUD stand
-    ready: null, start() { mount(); if (F1.HUD && def) guard('hud', () => F1.HUD.use(def.hud)); chooser(); },
+    ready: null, start() {
+      mount();
+      const good = !(F1.HUD && def) || guard('hud', () => F1.HUD.use(def.hud));
+      chooser();
+      // (a skin whose HUD cannot be built is no use to a player; in the test build it stays, with its error in the console)
+      if (!good && !TEST) return use(null, true);
+    },
   };
 
-  const first = asked != null ? (known(asked) ? asked : null) : known(store.get()) ? store.get() : null;
-  if (first) { id = S.id = first; mark(first); own().forEach(l => { l.disabled = true; }); if (TEST) store.set(first); }
-  S.ready = first ? load(first, true) : Promise.resolve();
+  const kept = store.get(), first = asked != null ? (known(asked) ? asked : null) : known(kept) ? kept : kept === 'none' ? null : DEFAULT;
+  if (first) { id = S.id = S.wanted = first; mark(first); own().forEach(l => { l.disabled = true; }); if (TEST) store.set(first); }
+  // (not all here: back to the game's own stylesheets, and the choice is kept for the next start)
+  S.ready = first ? load(first, true).then(links => links || new Promise(res => {
+    id = S.id = null; mark(null);
+    let n = 0; const back = () => { if (!--n) res(); };
+    own().forEach(l => { n++; l.onload = l.onerror = back; l.disabled = false; if (l.sheet) back(); });
+    setTimeout(res, 3000);
+  })) : Promise.resolve();
 })(typeof window !== 'undefined' ? window : globalThis);

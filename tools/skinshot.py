@@ -35,7 +35,7 @@ def serve(rev):
     """The game from this folder (or its code from a commit), with the page side of the test put in before game.js."""
     kept = {}
     if rev:
-        t = subprocess.run(['git', '-C', str(ROOT), 'archive', rev, 'js', 'css', 'index.html'], capture_output=True, check=True).stdout
+        t = subprocess.run(['git', '-C', str(ROOT), 'archive', rev, 'js', 'css', 'index.html', ':(exclude)js/assets'], capture_output=True, check=True).stdout
         with tarfile.open(fileobj=io.BytesIO(t)) as z: kept = {m.name: z.extractfile(m).read() for m in z if m.isfile()}
     class H(http.server.SimpleHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -44,7 +44,7 @@ def serve(rev):
             path = unquote(urlsplit(self.path).path).lstrip('/') or 'index.html'
             if path.startswith('__back/'): f = BACK / pathlib.Path(path).name; b = f.read_bytes() if f.exists() else None
             elif path == '__page.js': b = (ROOT / 'tools' / 'skinshot_page.js').read_bytes()
-            elif rev and re.match(r'(js|css)/|index\.html$', path): b = kept.get(path)
+            elif rev and re.match(r'(js|css)/(?!assets/)|index\.html$', path): b = kept.get(path)   # (js/assets, the models and textures, from this folder)
             else:
                 f = (ROOT / path).resolve()
                 b = f.read_bytes() if ROOT in f.parents and f.is_file() else None

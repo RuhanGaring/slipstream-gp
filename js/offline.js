@@ -24,6 +24,9 @@
   const isCode = p => /\.(html|js|css)$/.test(p) && !p.startsWith('js/assets/');
   // files a module will not load in this browser (an asset's other copy), registered by it
   const unusedBy = [];
+  // the files of the interface's skins (js/skins.js) name their skins in the manifest (u; * is all of them): only those
+  // of the skin in use are wanted
+  const wanted = f => { const k = F1.Skin && F1.Skin.wanted; return (!f.u || (!!k && (f.u === '*' || f.u.split(' ').includes(k)))) && !unusedBy.some(fn => fn(f.p)); };
 
   function registerWorker() {
     if (!('serviceWorker' in navigator) || !G.isSecureContext) return;
@@ -130,7 +133,7 @@
     // not stored (should the compressed path fail after all, those load from the network); the
     // same for any other asset whose other copy is the one used here (unused)
     const skipK = F1.AssetsK && typeof WebAssembly === 'object' && typeof Worker === 'function' ? new Set(F1.AssetsKFallback || []) : null;
-    const files = m.files.filter(f => !(skipK && skipK.has(f.p)) && !unusedBy.some(fn => fn(f.p)));
+    const files = m.files.filter(f => !(skipK && skipK.has(f.p)) && wanted(f));
     const stale = [];
     await Promise.all(files.map(async f => {
       const hit = await c.match(abs(f.p));
@@ -169,12 +172,22 @@
       // build's trackgen2-fixed.js, and Mont-Aurele would not build.)
       if (!failed && m.v) await c.put(abs('assets/build.txt'), new Response(String(m.v), { headers: { 'content-type': 'text/plain' } }));
       // drop files the game no longer uses
-      const keep = new Set(files.map(f => abs(f.p)).concat([abs('assets/manifest.json'), abs('assets/build.txt')]));
+      const keep = new Set(files.concat(m.files.filter(f => f.u && wanted(f))).map(f => abs(f.p)).concat([abs('assets/manifest.json'), abs('assets/build.txt')]));
       for (const req of await c.keys()) if (!keep.has(req.url)) c.delete(req);
       st.running = false; st.finished = !failed;
       return { failed, total: st.total };
     };
     return { cached: true, codeChanged, rest };
+  }
+
+  // another skin was chosen while the game runs: its files, for the next start without a network
+  async function skin() {
+    if (!ok || !(F1.Skin && F1.Skin.wanted)) return;
+    try {
+      const m = await manifest(), c = await cache(), todo = [];
+      if (m) for (const f of m.files) if (f.u && wanted(f) && !(await current(c, f))) todo.push(f);
+      if (todo.length) await fetchAll(c, m.v, todo, 2, () => {}, () => {}, true);
+    } catch (e) { /* the next start fetches them */ }
   }
 
   // A game file's current bytes as a Blob: from the cache when it holds this build's copy,
@@ -197,7 +210,7 @@
   }
 
   F1.Offline = {
-    sync, get, hold,
+    sync, get, hold, skin,
     buffer: p => get(p).then(b => b.arrayBuffer()),
     blob: get,
     // a module's files that this browser will never load (fn(path) true): not downloaded

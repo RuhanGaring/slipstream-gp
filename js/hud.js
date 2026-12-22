@@ -443,7 +443,7 @@
     if (view === own) { view[name](...a); return; }
     try { view[name](...a); } catch (e) { if (fails++ < 5) console.error('HUD view, ' + name + ':', e); }
   };
-  // change the view: null for the game's own. It is built, and set up for the race in progress
+  // change the view: null for the game's own. It is built, and set up for the race in progress. False when it could not be built
   function use(v) {
     if (view !== own) call('remove');
     if (box) { box.remove(); box = null; }
@@ -455,7 +455,9 @@
       box.addEventListener('pointerdown', e => { const b = e.target.closest('[data-c]'); if (b && M.pitMenu) { e.preventDefault(); e.stopPropagation(); if (HUD.onPick) HUD.onPick(b.dataset.c); } });
       call('build', box, M);
     }
+    const good = !fails;
     if (M.race) { T.slow = T.fast = T.tower = T.spot = 0; call('setup', M); call('pit', M.pitMenu); call('mouse', M.mouse); }
+    return good;
   }
 
   function init() { own.build(); }
