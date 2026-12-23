@@ -90,8 +90,8 @@ vec2 bcLedge(float y, float H) { if (vCd.y < 0.5 || vCd.w > 6.5 || y < 0.5) retu
 vec3 bcHue(vec2 p, float ty) {
   if (ty > 1.5 && ty < 3.5) return vec3(1.0);
   vec2 c = floor(vec2(ty < 0.5 ? p.x / 3.0 : p.x, p.y)); float h = cyH((ty < 0.5 ? vec2(4.0, c.y) : c) * 1.13 + vec2(5.3, 9.1) + vCa.z), g = cyH(c * 1.7 + vCa.z + 2.2);
-  if (ty < 0.5) return (h < 0.45 ? vec3(0.76, 0.93, 1.0) : h < 0.62 ? vec3(0.84, 1.0, 0.9) : h < 0.86 ? vec3(1.0, 0.88, 0.64) : vec3(1.0, 0.7, 0.36)) * (0.55 + 0.6 * g);
-  return (h < 0.55 ? vec3(1.0, 0.68, 0.35) : h < 0.8 ? vec3(1.0, 0.87, 0.66) : h < 0.9 ? vec3(0.45, 0.3, 0.17) : vec3(0.36, 0.5, 0.85)) * (0.2 + 1.35 * g * g * g);
+  if (ty < 0.5) return (h < 0.52 ? vec3(0.7, 0.9, 1.0) : h < 0.72 ? vec3(0.82, 1.0, 0.95) : h < 0.92 ? vec3(1.0, 0.94, 0.8) : vec3(1.0, 0.76, 0.46)) * (0.55 + 0.6 * g);
+  return (h < 0.55 ? vec3(1.0, 0.75, 0.47) : h < 0.8 ? vec3(1.0, 0.92, 0.79) : h < 0.9 ? vec3(0.45, 0.3, 0.17) : vec3(0.36, 0.5, 0.85)) * (0.2 + 1.35 * g * g * g);
 }
 // a car park's blades and sheets of mesh fill its openings and end at the floors' edges: over the parapet every bay is the plain one
 vec3 bcLeaf(vec2 p, vec3 t) { t = mix(vec3(dot(t, vec3(0.34))), t, 0.6) * vec3(1.0, 0.96, 0.8); return (t + 0.02) * (0.75 + 0.45 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.9)) * sin(p.y * 1.7 + 0.6 * p.x)); } // (planting behind the glass of a garden hall, lit from its foot)
@@ -118,7 +118,7 @@ float bcDeck(float lay, float y) { return vCa.x == 42.0 && abs(y - 0.6117) > 0.2
     if (!up && !dn) { vec2 s = vec2(back ? h.x * W : h.z * D, h.y * H) / vec2(0.55, 0.62), si = floor(s), sf = fract(s) - 0.5; float g0 = cyH(si + id), g1 = cyH(si.yx + id + 4.0), sv = step(0.6, r1) * step(h.y, 0.4 + 0.25 * r2) * fine; vec3 gd = mix(vec3(0.5 + 0.6 * g0), clamp(abs(fract(r2 * 3.0 + 0.3 * g1 + vec3(0.0, 0.67, 0.33)) * 6.0 - 3.0) - 1.0, 0.0, 1.0), 0.32) * (0.12 + 0.7 * g0); if (r1 < 0.35) { vec2 a = abs(vec2(fract(h.x * W / 2.7 + r2) - 0.5, h.y * H - 1.9)); rc *= 1.0 - (back ? 1.0 : 0.0) * fine * step(max(a.x * 2.7, a.y), 0.7 + 0.3 * r2) * vec3(0.25 + 0.4 * r3, 0.4, 0.62 - 0.4 * r3); } rc = mix(rc, gd * step(abs(sf.x), 0.3 + 0.2 * g1) * step(sf.y, 0.3 * g1) + step(0.42, sf.y) * vec3(0.5, 0.42, 0.3) + 0.04, sv); }
     { float tp = 0.32 / d.z; vec2 pp = vec2((f.x + d.x * tp) * W / 1.1, (f.y + d.y * tp) * H); float pr = cyH(vec2(floor(pp.x), id.x + id.y * 7.0)), px = (fract(pp.x) - 0.3 - 0.4 * pr) * 1.1, w1 = pp.y > 1.42 ? 0.1 : pp.y > 0.85 ? 0.21 : 0.15; if (tp < t && pr > 0.72 && pp.y > 0.0 && pp.y < 1.68 && abs(px) < w1 && dist < 160.0) { rc = mix(vec3(0.05, 0.05, 0.07), vec3(0.3, 0.16, 0.12), step(1.42, pp.y)); wl = 1.0; dl = 0.0; } }
     rc *= 1.0 - 0.6 * step(h.z, 0.995) * step(0.3, h.z) * step(h.z, 0.7) * step(h.y, 0.19) * step(0.4, r2);
-    li = mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.93, 0.84), r2); if (r3 > 0.94) li = r3 > 0.965 ? vec3(0.42, 0.62, 1.0) : vec3(1.0, 0.36, 0.62); e = (rc * wl * (0.8 + 0.5 * r3) * (1.0 - 0.3 * h.z) + dl * 3.0) * li;
+    li = mix(vec3(1.0, 0.82, 0.58), vec3(0.95, 0.97, 1.0), r2); if (r3 > 0.94) li = r3 > 0.965 ? vec3(0.42, 0.62, 1.0) : vec3(1.0, 0.36, 0.62); e = (rc * wl * (0.8 + 0.5 * r3) * (1.0 - 0.3 * h.z) + dl * 3.0) * li;
   } else if (ty > 2.5 && ty < 3.5) {
     float tb = up ? mix(0.05, step(abs(fract(h.z * 3.0) - 0.5), 0.035) * step(fract(h.x * W / 3.0), 0.5), fine) : 0.0;
     rc = up ? vec3(0.4) : dn ? vec3(0.24) : vec3(0.42, 0.41, 0.39); float tc = 0.1 / d.z; vec2 cp = vec2((f.x + d.x * tc) * W / 2.6, (f.y + d.y * tc) * H), cf = vec2(fract(cp.x) - 0.5, cp.y); float cr = cyH(vec2(floor(cp.x), id.y) + id.x);
@@ -196,10 +196,14 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
   cyR = mix(cyR, 0.07, cyGl); cyN = normalize(N + (T * n.x + B * n.y) * (1.0 - smoothstep(60.0, 260.0, dist) * 0.6));
 }
 // what a pane mirrors low down: the fronts across the street, each its own height, their windows lit at night
-vec4 bcOpp(vec3 wp, vec3 R) {
-  vec3 N = vCn, T = normalize(vec3(N.z, 0.0, -N.x)); float t = 38.0 / max(dot(R, N), 0.12), u = dot(wp, T) + dot(R, T) * t, y = wp.y - bcG + R.y * t, bi = floor(u / 34.0), r = cyH(vec2(bi, vCa.z)), hB = 14.0 + 95.0 * r * r, in1 = smoothstep(1.5, -1.5, y - hB) * step(0.06, abs(fract(u / 34.0) - 0.5) * 2.0);
-  vec2 g = vec2(u / 3.4, y / 3.6), gf = fract(g); float w = step(0.18, gf.x) * step(0.3, gf.y), l = step(0.66, cyH(floor(g) + bi)) * w; vec2 fw = fwidth(g); float av = smoothstep(0.35, 1.0, max(fw.x, fw.y)); l = mix(l, 0.2, av); w = mix(w, 0.57, av);
-  return vec4(mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.94, 1.0), step(0.45, r)) * l * (0.6 + 0.8 * r) + step(y, 6.0) * vec3(0.5, 0.4, 0.28) * step(0.0, y), in1 * mix(0.75, 0.9, w));
+vec4 bcOpp(vec3 wp, vec3 vd) {
+  // (each pane is a flat mirror hung a hair out of true: the glass's own ripples, seen over forty metres, broke the far windows
+  // into blotches. How fine to draw them comes from the wall without the tilt, so no pane's edge shows as a line)
+  vec3 N = vCn, T = normalize(vec3(N.z, 0.0, -N.x)), R0 = reflect(vd, N); vec2 pi = floor(vec2(vCu.x * 2.0, vCu.y)) + vCa.z, tl = (vec2(cyH(pi), cyH(pi + 3.7)) - 0.5) * 0.016;
+  vec3 R = reflect(vd, normalize(N + T * tl.x + vec3(0.0, tl.y, 0.0))); float t0 = 38.0 / max(dot(R0, N), 0.12), t = 38.0 / max(dot(R, N), 0.12);
+  vec2 g0 = vec2((dot(wp, T) + dot(R0, T) * t0) / 3.4, (wp.y + R0.y * t0) / 3.6), fw = fwidth(g0); float u = dot(wp, T) + dot(R, T) * t, y = wp.y - bcG + R.y * t, bi = floor(u / 34.0), r = cyH(vec2(bi, vCa.z)), hB = 14.0 + 95.0 * r * r, in1 = smoothstep(1.5, -1.5, y - hB) * step(0.06, abs(fract(u / 34.0) - 0.5) * 2.0);
+  vec2 g = vec2(u / 3.4, y / 3.6), gf = fract(g), e = max(fw, vec2(0.05)); float w = smoothstep(0.2 - e.x, 0.2 + e.x, gf.x) * smoothstep(1.0, 1.0 - 2.0 * e.x, gf.x) * smoothstep(0.34 - e.y, 0.34 + e.y, gf.y) * smoothstep(1.0, 1.0 - 2.0 * e.y, gf.y), h = cyH(floor(g) + bi), l = step(0.72, h) * w * (0.25 + 0.75 * gf.y * gf.y) * (0.4 + 2.2 * (h - 0.72)), av = smoothstep(0.3, 0.8, max(fw.x, fw.y)); l = mix(l, 0.07, av); w = mix(w, 0.5, av);
+  return vec4(mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.94, 1.0), step(0.45, r)) * l * (0.6 + 0.8 * r) + smoothstep(8.0, 3.0, y) * vec3(0.4, 0.32, 0.22) * smoothstep(-1.0, 1.0, y), in1 * mix(0.75, 0.9, w));
 }
 SUN
 `;
@@ -294,7 +298,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       .replace(SUNL, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + SUNL)
       .replace('#include <aomap_fragment>', `{ float h2 = cyFh - ${SL} - cyY, sl = cyDp > 0.05 && mod(vCa.w, 8.0) < 0.5 ? mix(0.25, 0.92, h2 / sqrt(h2 * h2 + cyDp * cyDp)) : 1.0;
     vec3 rW = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); float op = mix(0.55, 1.0, sl);
-    if (cyGl > 0.3 && mod(vCa.w, 8.0) < 1.5) { vec4 bo = bcOpp(vFogWorld, rW); op *= 1.0 - bo.a * mix(0.6, 1.0, ${NK}); float fr = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 5.0); totalEmissiveRadiance += bo.rgb * bo.a * (bcF0 + (1.0 - bcF0) * fr) * cyGl * ${NK} * 0.9 * uSelfK * sl; }
+    if (cyGl > 0.3 && mod(vCa.w, 8.0) < 1.5) { vec4 bo = bcOpp(vFogWorld, normalize(vFogWorld - cameraPosition)); op *= 1.0 - bo.a * mix(0.6, 1.0, ${NK}); float fr = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 5.0); totalEmissiveRadiance += bo.rgb * bo.a * (bcF0 + (1.0 - bcF0) * fr) * cyGl * ${NK} * 0.9 * uSelfK * sl; }
     reflectedLight.indirectDiffuse *= cyAO * sl; reflectedLight.indirectSpecular *= mix(cyAO * sl, op, cyGl); }\n#include <aomap_fragment>`);
   }
   C.envHook = (r, scene) => { const e = scene.environment, h = e && e.image && e.image.height; if (!h) return; CU.cyEnv.value = e; if (CU.cyCube.h !== h) { const mm = Math.log2(h) - 2; CU.cyCube.h = h; CU.cyCube.value.set(1 / (3 * Math.max(Math.pow(2, mm), 112)), 1 / h, mm); } };
@@ -432,7 +436,7 @@ vec3 ledPic(vec2 p, float t) {
   // light (linear): what a house shows its colour in (its crown, an end wall, lines along its edges; on the boulevard 6 to 9 are
   // the cool ones, see hueOf), and the whites its walls are lit in
   const WASH = { boulevard: [[1, 0.5, 0.14], [1, 0.66, 0.3], [1, 0.11, 0.07], [1, 0.86, 0.66], [0.1, 0.62, 0.36], [1, 0.8, 0.52], [1, 0.15, 0.5], [0.42, 0.2, 1], [0.12, 0.34, 1], [0.16, 0.72, 1]], bay: [[0.85, 0.95, 1], [0.18, 0.55, 1], [0.12, 0.8, 0.85], [0.45, 0.32, 1], [1, 0.88, 0.7]] };
-  const WARM = { boulevard: [[1, 0.74, 0.42], [1, 0.68, 0.28], [1, 0.8, 0.54], [1, 0.9, 0.79], [1, 0.66, 0.22], [1, 0.7, 0.3]], bay: [[1, 0.82, 0.44], [1, 0.76, 0.36], [0.82, 0.94, 1], [1, 0.86, 0.52], [1, 0.92, 0.74]] };
+  const WARM = { boulevard: [[1, 0.74, 0.42], [1, 0.68, 0.28], [1, 0.8, 0.54], [1, 0.9, 0.79], [1, 0.66, 0.22], [1, 0.7, 0.3]], bay: [[1, 0.86, 0.58], [1, 0.82, 0.48], [0.78, 0.92, 1], [0.86, 0.96, 1], [1, 0.95, 0.86]] };
   // what lies on a roof: white sheet, gravel, sand, bitumen, painted sheet
   const ROOF = { boulevard: [[0.62, 0.6, 0.56], [0.46, 0.4, 0.31], [0.35, 0.33, 0.29], [0.56, 0.48, 0.37], [0.2, 0.19, 0.18], [0.68, 0.67, 0.64], [0.42, 0.35, 0.27]], bay: [[0.52, 0.53, 0.52], [0.33, 0.34, 0.34], [0.22, 0.23, 0.24], [0.36, 0.41, 0.37], [0.62, 0.62, 0.6], [0.42, 0.4, 0.37]] };
   const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.5, 0.5, 0.5];
@@ -778,16 +782,16 @@ vec3 ledPic(vec2 p, float t) {
     // How a tower is lit, thrown apart from its shape: g the dice, T its height from y0 to y1, ww its white, wc its colour. Most
     // walls are dark or lit in white from their ledges; the colour lies on a part of a house, hardly ever on all of it
     const lamps = (g, use, T, y0, y1, ww, wc) => {
-      const q = g(), a = g(), b = g(), c = g(), ledge = { c: ww, k: 0.75 + 0.25 * a, L: 5 + 6 * b, y0, p: 3 * Math.round(9 + 6 * c) }, foot = { c: ww, k: 0.6, L: 4 + 3 * b, y0 };
+      const q = g(), a = g(), b = g(), c = g(), ledge = { c: ww, k: 0.8 + 0.25 * a, L: (dry ? 8 : 5) + 7 * b, y0, p: 3 * Math.round(9 + 6 * c) }, foot = { c: ww, k: 0.65, L: (dry ? 12 : 4) + (dry ? 10 : 3) * b, y0 };
       if (dry && (use === 'hotel' || use === 'casino')) {
-        if (q < 0.2) return { main: a < 0.5 ? foot : null, crown: wc, line: wc, tube: b < 0.4 ? wc : null };
+        if (q < 0.2) return { main: foot, crown: wc, line: wc, tube: b < 0.4 ? wc : null };
         if (q < 0.36) return { main: { c: [1, 0.66 + 0.08 * a, 0.22 + 0.14 * b], k: 1.1, L: 11 + 6 * b, y0, p: 3 * Math.round(6 + 3 * c) }, crown: ww, line: null }; // (gold from foot to head)
         if (q < 0.6) return { main: ledge, crown: c < 0.5 ? ww : wc, line: wc };
         if (q < 0.74) return { main: { c: a < 0.6 ? ww : wc, k: 1, L: 45, y0, m: 4, p: 54 }, end: { c: wc, k: 1, L: Math.min(50, T * 0.4), y0 }, crown: wc, line: null };
         if (q < 0.92) return { main: foot, end: { c: wc, k: 1, L: Math.min(44, T * (0.22 + 0.3 * a)), y0, p: b < 0.35 ? 45 : 0 }, crown: wc, line: wc, tube: c < 0.35 ? wc : null };
         return { main: { c: a < 0.75 ? [1, 0.6, 0.2] : wc, k: a < 0.75 ? 0.6 : 0.4, L: Math.min(a < 0.75 ? 62 : 36, T * 0.5), y0, m: b < 0.6 ? 0 : 2 }, crown: a < 0.5 ? ww : wc, line: ww };
       }
-      if (dry) return q < 0.72 ? { main: null, crown: a < 0.3 ? ww : null, line: a > 0.8 ? wc : null } : { main: { c: ww, k: 0.9, L: 9, y0: y1 - 12 - 8 * b }, crown: ww, line: null };
+      if (dry) return q < 0.35 ? { main: null, crown: a < 0.3 ? ww : null, line: a > 0.8 ? wc : null } : q < 0.6 ? { main: foot, crown: a < 0.5 ? ww : wc, line: null } : q < 0.78 ? { main: ledge, crown: ww, line: null } : { main: { c: ww, k: 0.9, L: 9, y0: y1 - 12 - 8 * b }, crown: ww, line: null };
       if (use === 'office') {
         if (q < 0.45) return { main: null, crown: a < 0.35 ? wc : null, line: a > 0.7 ? wc : null };
         if (q < 0.7) return { main: { c: ww, k: 1, L: 9 + 4 * b, y0: y1 - 14 - 16 * c }, crown: ww, line: null };
@@ -870,7 +874,7 @@ vec3 ledPic(vec2 p, float t) {
         const ins = small ? 0.6 : clamp(Math.min(W, D) * 0.1, 2.5, 9), TT = use === 'office' ? 46 : 24, TK = { arc: TT * 2, drum: 46, sail: 30, tier: 36, lean: 27 }[sty] || TT; let ta = a + ins, tb = b - ins, tc = c + ins, td = e0 - ins; const TW = tb - ta, TD = td - tc;
         if (use !== 'office' && sty !== 'Y') { if (TW >= TD) { const t = Math.min(TD, TK), q = tc + (TD - t) * (r() < 0.6 ? 0.25 : r()); tc = q; td = q + t; } else { const t = Math.min(TW, TK), q = ta + (TW - t) * r(); ta = q; tb = q + t; } if (sty !== 'arc' && Math.max(tb - ta, td - tc) > 120) { if (tb - ta > 120) { ta += (tb - ta - 120) / 2; tb = ta + 120; } } }
         else if (use === 'office') { if (TW > 58) { const q = (TW - 58) * r(); ta += q; tb = ta + 58; } if (TD > 50) { const q = (TD - 50) * r(); tc += q; td = tc + 50; } }
-        const hw = dry && (use === 'hotel' || use === 'casino'); r(); r(); r(); const TH = h - pt, LT = lamps(rl, use, TH, pt, h, ww, wc); wash = LT.main; const shH = lite ? 0 : r() < 0.55 ? 0 : 1;
+        const hw = dry && (use === 'hotel' || use === 'casino'); r(); r(); r(); const TH = h - pt, LT = lamps(rl, use, TH, pt, h, ww, wc); wash = LT.main; const shH = r() < 0.25 ? 0 : 1;
         let k; const f = r();
         if (use === 'office') k = era === 2 ? { s: f < 0.6 ? 'G0' : 'G1', col: f < 0.3 ? DARK : pc, tint: ti, share, fin: r() < 0.35 ? 6 : 0, fc: r() < 0.5 ? WHITE : STEEL } : era === 1 ? { s: f < 0.5 ? 'G3' : f < 0.75 ? 'PO' : 'G0', col, tint: ti, share, dep: 0.25 } : { s: f < 0.7 ? 'G2' : 'PO', col, tint: 4, share, ledge: r() < 0.5, dep: 0.25 };
         else if (use === 'flats') k = r() < 0.6 ? { s: 'F', bal: [0, 2, 1, 0][Math.floor(r() * 4)], col, tint: 0, share: 1, end: { s: 'F', bal: null } } : { s: 'F', col, tint: 0, share: 1, dep: 0.2, end: { blank: L.B0 } };
