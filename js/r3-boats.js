@@ -13,13 +13,14 @@
   const F1 = root.F1 = root.F1 || {}, THREE = root.THREE, U = F1.U, B = {};
   if (!THREE) { F1.Boats = B; return; }
   const NIGHT = '(1.0 - smoothstep(0.03, 0.45, uSelfK))';
-  const WHITE = [0.6, 0.6, 0.585], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5];
+  const WHITE = [0.6, 0.6, 0.585], BRIGHT = [0.8, 0.8, 0.785], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5];
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
   // a mesh being written: x forward, y up from the water, z to starboard. E: light given out by night; its fourth number marks the hull's paint
-  function Pen(lite) { this.lite = lite; this.P = []; this.N = []; this.C = []; this.E = []; this.I = []; }
+  // (white: a boat of the big harbours, more white paint than glass; its white is new and bright)
+  function Pen(lite, white) { this.lite = lite; this.white = !!white; this.P = []; this.N = []; this.C = []; this.E = []; this.I = []; }
   Pen.prototype = {
-    v(p, n, c, e, hull) { this.P.push(p[0], p[1], p[2]); this.N.push(n[0], n[1], n[2]); this.C.push(c[0], c[1], c[2]); this.E.push(e[0], e[1], e[2], hull ? 1 : 0); return this.P.length / 3 - 1; },
+    v(p, n, c, e, hull) { if (this.white && c === WHITE) c = BRIGHT; this.P.push(p[0], p[1], p[2]); this.N.push(n[0], n[1], n[2]); this.C.push(c[0], c[1], c[2]); this.E.push(e[0], e[1], e[2], hull ? 1 : 0); return this.P.length / 3 - 1; },
     // a flat face, corners in order, its normal away from the point `from`
     face(V, c, e, from, top) {
       const a = V[0], b = V[1], d = V[2], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(q => q / l);
@@ -43,7 +44,7 @@
           const p = at(i, j, sd), a = at(Math.max(0, i - 1), j, sd), b = at(Math.min(nx - 1, i + 1), j, sd), c = at(i, Math.max(0, j - 1), sd), d = at(i, Math.min(lev.length - 1, j + 1), sd), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
           let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n) || 1, f = n[2] * sd < 0 ? -1 / l : 1 / l; n = n.map(q => q * f);
           // (a dark line at the water, the paint above it; the underside of the flare takes light off the water)
-          K[i][j] = this.v(p, n, j < 2 ? DARK : mul(WHITE, [0, 0, 0.58, 0.8, 0.94, 1][j]), j < 2 ? OFF : mul([0.02, 0.022, 0.026], 1), j >= 2);
+          K[i][j] = this.v(p, n, j < 2 ? DARK : mul(this.white ? BRIGHT : WHITE, [0, 0, 0.58, 0.8, 0.94, 1][j]), j < 2 ? OFF : mul([0.02, 0.022, 0.026], 1), j >= 2);
         } }
         for (let i = 0; i + 1 < nx; i++) for (let j = 0; j + 1 < lev.length; j++) { const a = K[i][j], b = K[i + 1][j], c = K[i + 1][j + 1], d = K[i][j + 1]; sd > 0 ? this.I.push(a, b, c, a, c, d) : this.I.push(a, c, b, a, d, c); }
         S.push(K.map(k => k.slice()));
@@ -61,13 +62,15 @@
     // a house on deck: rounded at the front, a low wall, a band of glass in panes, and a roof that stands out over it
     house(x0, x1, W, y, h, o) {
       const n = this.lite ? 4 : 7, rk = o.rake == null ? 0.9 : o.rake, ring = (g, yy, back) => { const V = [], t = (yy - y) / h, xf = x1 + g - rk * t * h, w = W / 2 + g; V.push([x0 - (back == null ? g : back), yy, -w]); for (let k = 0; k <= n; k++) { const a = -Math.PI / 2 + Math.PI * k / n, R = Math.min(w, (o.nose || 1.7)); V.push([xf - R + Math.cos(a) * R, yy, Math.sin(a) * w]); } V.push([x0 - (back == null ? g : back), yy, w]); return V; };
-      const y1 = y + h * (o.sill == null ? 0.26 : o.sill), y2 = y + h - (o.roof || 0.17), A = ring(0, y), Bb = ring(0, y1), G0 = ring(-0.05, y1), G1 = ring(-0.05, y2), T0 = ring(0.02, y2), c = [(x0 + x1) / 2, y + h / 2, 0], m = A.length, glow = mul(WARM, 0.045);
+      const y1 = y + h * (this.white ? 0.4 : o.sill == null ? 0.26 : o.sill), y2 = y + h - (this.white ? 0.17 * h : o.roof || 0.17), A = ring(0, y), Bb = ring(0, y1), G0 = ring(-0.05, y1), G1 = ring(-0.05, y2), T0 = ring(0.02, y2), c = [(x0 + x1) / 2, y + h / 2, 0], m = A.length, glow = mul(WARM, 0.045);
       const wall = (P0, P1, col, e) => { for (let k = 0; k < m; k++) { const j = (k + 1) % m; this.face([P0[k], P0[j], P1[j], P1[k]], col, typeof e === 'function' ? e(k) : e, c); } };
       wall(A, Bb, WHITE, glow);
       // (the panes: the long sides split up, some rooms lit bright, some low, a few dark)
       const r = o.r, lit = o.lit == null ? 0.75 : o.lit, pane = () => r() < lit ? mul(r() < 0.25 ? [1, 0.86, 0.68] : WARM, 0.35 + r() * 0.75) : mul(WARM, 0.04);
       for (let k = 0; k < m; k++) {
         const j = (k + 1) % m, a = G0[k], b = G0[j], d = G1[k], e = G1[j], l = Math.hypot(b[0] - a[0], b[2] - a[2]), q = Math.max(1, Math.round(l / (o.pane || 1.9) / (this.lite ? 2 : 1))), one = pane(), front = k > 0 && k < m - 2;
+        // (seen from the quay it is the stern that shows: white, with a pair of glass doors in the middle down to the deck)
+        if (this.white && k === m - 1) { const f = (u, v, w) => [0, 1, 2].map(i => u[i] + (v[i] - u[i]) * w), a0 = A[k], b0 = A[j]; this.face([a, f(a, b, 0.27), f(d, e, 0.27), d], WHITE, glow, c); this.face([f(a, b, 0.73), b, e, f(d, e, 0.73)], WHITE, glow, c); this.face([f(a0, b0, 0.29), f(a0, b0, 0.71), f(d, e, 0.71), f(d, e, 0.29)].map(p => [p[0] - 0.04, p[1], p[2]]), GLASS, mul(WARM, 0.5), c, 1.4); continue; }
         for (let z = 0; z < q; z++) { const f = (u, v, w) => [0, 1, 2].map(i => u[i] + (v[i] - u[i]) * w), g0 = (z + 0.04) / q, g1 = (z + 0.96) / q; const L = front ? mul(one, 0.45) : pane();
           if (this.lite || L[0] < 0.1) { this.face([f(a, b, g0), f(a, b, g1), f(d, e, g1), f(d, e, g0)], GLASS, L, c, 1.45); continue; }
           // (a room, not a lit panel: the lamps' line under its ceiling, the back wall, the dim lower part; here and there a curtain)
@@ -94,8 +97,8 @@
 
   // the three of them; len: their own length, which a boat's scale is counted from. lamps: x, height, side, colour, strength
   const KIND = {
-    yacht(lite) {
-      const p = new Pen(lite), r = U.rng(31); p.hull(30, 6.8, 2.5, { sheer: 0.42, aft: 0.2 }); p.ports(0.34, 0.7, 0.46, 0.64, 9, 0.45, r);
+    yacht(lite, white) {
+      const p = new Pen(lite, white), r = U.rng(31); p.hull(30, 6.8, 2.5, { sheer: 0.42, aft: 0.2 }); p.ports(0.34, 0.7, 0.46, 0.64, 9, 0.45, r);
       let y = p.house(-8.5, 6.2, 5.3, 2.55, 2.35, { r, aft: 3.6, eave: 0.3, nose: 2.4, rake: 1.25, pane: 1.7 }); y = p.house(-6.4, 2.0, 4.1, y, 2.05, { r, aft: 2.4, eave: 0.32, nose: 1.9, rake: 1.15, lit: 0.85, pane: 1.5 });
       // the flybridge: a windscreen, seats, a leaning arch that carries a hard top, domes and a light
       p.box(-1.1, -0.95, y, y + 0.55, -1.6, 1.6, GLASS); p.box(-3.4, -2.2, y, y + 0.5, -1.5, 1.5, CREAM); for (const s of [-1, 1]) { p.bar(-5.6, y, -4.2, y + 1.7, 0.55, s * 1.7, 0.1, WHITE); p.bar(-1.4, y + 0.5, -2, y + 1.7, 0.09, s * 1.55, 0.07, WHITE); }
@@ -104,24 +107,24 @@
       p.rail(3, 14.4, 0.8, 1.3); p.box(7.6, 10.4, 2.95, 3.2, -1.25, 1.25, CREAM); p.box(-13.6, -12.9, 2.42, 2.95, -2, 2, CREAM); p.box(-12.1, -11.1, 2.42, 2.9, -0.8, 0.8, TEAK); p.box(-15.9, -14.6, 0.4, 0.52, -2.35, 2.35, TEAK, mul([0.4, 0.75, 1], 0.1)); for (const s of [-1, 1]) p.bar(-15, 0.5, -13.9, 2.4, 0.5, s * 2.3, 0.5, WHITE);
       return { pen: p, len: 30, lamps: [[-4.05, y + 3.6, 0, [1, 0.95, 0.86], 0.8], [-11.6, 4.3, 0, WARM, 0.9], [0.5, 4.2, 2.7, WARM, 0.8], [0.5, 4.2, -2.7, WARM, 0.8], [-15.6, 0.7, 0, [0.35, 0.72, 1], 0.7]] };
     },
-    sail(lite) {
-      const p = new Pen(lite), r = U.rng(57); p.hull(14, 4, 1.25, { sheer: 0.3, sharp: 1.9, aft: 0.12 }); p.ports(0.35, 0.62, 0.55, 0.72, 3, 0.5, r); p.house(-1.8, 2.9, 2.2, 1.25, 0.85, { r, sill: 0.4, eave: 0.06, aft: 0.1, nose: 1, rake: 1.4, lit: 0.6, pane: 1.1 });
+    sail(lite, white) {
+      const p = new Pen(lite, white), r = U.rng(57); p.hull(14, 4, 1.25, { sheer: 0.3, sharp: 1.9, aft: 0.12 }); p.ports(0.35, 0.62, 0.55, 0.72, 3, 0.5, r); p.house(-1.8, 2.9, 2.2, 1.25, 0.85, { r, sill: 0.4, eave: 0.06, aft: 0.1, nose: 1, rake: 1.4, lit: 0.6, pane: 1.1 });
       p.box(0.52, 0.72, 1.3, 19, -0.1, 0.1, [0.7, 0.71, 0.72]); p.box(-4.9, 0.5, 3.05, 3.2, -0.07, 0.07, [0.7, 0.71, 0.72]); p.box(-4.7, 0.4, 3.2, 3.62, -0.17, 0.17, [0.12, 0.17, 0.27]); p.box(0.5, 0.68, 11.5, 11.6, -1.2, 1.2, [0.7, 0.71, 0.72]);
       const stay = (a, b) => { const d = 0.03; for (const [i, j] of [[d, 0], [0, d]]) p.face([[a[0] - i, a[1], a[2] - j], [a[0] + i, a[1], a[2] + j], [b[0] + i, b[1], b[2] + j], [b[0] - i, b[1], b[2] - j]], GREY, OFF, [0, 0, 9]); };
       stay([6.9, 1.7, 0], [0.7, 18.6, 0]); stay([-6.9, 1.4, 0], [0.5, 18.9, 0]); for (const s of [-1, 1]) { stay([0.5, 1.4, s * 1.8], [0.6, 11.5, s * 1.2]); stay([0.6, 11.6, s * 1.2], [0.6, 18.7, 0]); } p.rail(-6.6, 6.4, 0.6, 1.6);
       return { pen: p, len: 14, lamps: [[0.62, 19.2, 0, [1, 0.96, 0.9], 0.9], [-3.4, 1.9, 0, WARM, 0.55]] };
     },
     // the big ones, from 38 m: three decks, balconies along them, a radar arch with domes
-    mega(lite) {
-      const p = new Pen(lite), r = U.rng(13); p.hull(52, 9.4, 4, { sheer: 0.3, sharp: 2.6, aft: 0.2, rub: 0.86 }); p.ports(0.22, 0.78, 0.4, 0.54, 18, 0.5, r);
+    mega(lite, white) {
+      const p = new Pen(lite, white), r = U.rng(13); p.hull(52, 9.4, 4, { sheer: 0.3, sharp: 2.6, aft: 0.2, rub: 0.86 }); p.ports(0.22, 0.78, 0.4, 0.54, 18, 0.5, r);
       let y = p.house(-15, 13, 7.9, 4.1, 2.6, { r, aft: 5.6, eave: 0.35, nose: 3.4, rake: 1.2, pane: 2.1, roof: 0.2 }); y = p.house(-13, 8, 6.8, y, 2.5, { r, aft: 5, eave: 0.6, nose: 3, rake: 1.1, pane: 1.9, lit: 0.8, roof: 0.2 }); y = p.house(-9, 2.5, 5.2, y, 2.3, { r, aft: 4, eave: 0.5, nose: 2.3, rake: 1.1, pane: 1.7, lit: 0.85, roof: 0.18 });
       for (const s of [-1, 1]) p.bar(-8.6, y, -6.6, y + 2.6, 1, s * 1.9, 0.16, WHITE); p.box(-7.9, -4.2, y + 2.6, y + 2.74, -2.2, 2.2, WHITE, OFF, mul(WARM, 0.3)); p.ball(-6.4, y + 3.35, 1.3, 0.62, WHITE); p.ball(-6.4, y + 3.35, -1.3, 0.62, WHITE); p.bar(-5.6, y + 2.74, -6.2, y + 5.6, 0.16, 0, 0.16, WHITE); p.box(-6.2, -5.9, y + 4.4, y + 4.5, -1.2, 1.2, WHITE); p.box(-2.4, -2.2, y, y + 0.6, -2, 2, GLASS);
       p.rail(9, 25, 0.95, 1.7); p.box(15, 18.5, 4.6, 4.9, -1.6, 1.6, CREAM); p.box(-24, -22.8, 3.95, 4.6, -3, 3, CREAM); p.box(-21, -19.4, 3.95, 4.5, -1.2, 1.2, TEAK); p.box(-27.6, -25.6, 0.5, 0.68, -3.4, 3.4, TEAK, mul([0.4, 0.75, 1], 0.1)); for (const s of [-1, 1]) p.bar(-26, 0.6, -24.2, 3.9, 0.8, s * 3.3, 0.9, WHITE);
       return { pen: p, len: 52, lamps: [[-6.1, y + 5.8, 0, [1, 0.95, 0.86], 0.9], [-19, 6.6, 0, WARM, 1], [-17, 9.1, 0, WARM, 0.8], [0, 6.6, 4, WARM, 0.9], [0, 6.6, -4, WARM, 0.9], [-27, 0.9, 0, [0.35, 0.72, 1], 0.9]] };
     },
     // a small open motorboat: a raked windscreen, seats, a sunbed over the engine
-    launch(lite) {
-      const p = new Pen(lite), r = U.rng(71); p.hull(9, 2.9, 0.95, { sheer: 0.4, sharp: 2.1, aft: 0.06, rub: 0.84 }); void r;
+    launch(lite, white) {
+      const p = new Pen(lite, white), r = U.rng(71); p.hull(9, 2.9, 0.95, { sheer: 0.4, sharp: 2.1, aft: 0.06, rub: 0.84 }); void r;
       const W = [[1.7, -1.05], [2.35, -0.5], [2.35, 0.5], [1.7, 1.05]]; for (let k = 0; k < 3; k++) { const a = W[k], b = W[k + 1]; p.face([[a[0], 1, a[1]], [b[0], 1, b[1]], [b[0] - 0.75, 1.62, b[1] * 0.92], [a[0] - 0.75, 1.62, a[1] * 0.92]], GLASS, OFF, [0, 1, 0]); }
       for (const s of [-1, 1]) { p.face([[1.7, 1, s * 1.05], [0.95, 1.62, s * 0.97], [-0.1, 1.05, s * 1.12]], GLASS, OFF, [0, 1, 0]); p.box(-0.5, 0.2, 0.9, 1.4, s * 0.6 - 0.3, s * 0.6 + 0.3, CREAM); }
       p.box(-3.9, -2.2, 0.9, 1.22, -1.05, 1.05, CREAM); p.box(-1.9, -1.4, 0.9, 1.35, -1, 1, CREAM); p.box(2.7, 3.9, 1.05, 1.16, -0.55, 0.55, CREAM); if (!lite) for (const s of [-1, 1]) p.bar(-1.9, 1.05, -1.4, 2.05, 0.1, s * 1.1, 0.07, GREY); if (!lite) p.box(-1.55, -1.3, 2, 2.1, -1.15, 1.15, GREY); p.rail(2.4, 4.2, 0.35, 0.9);
@@ -134,6 +137,9 @@
       return { pen: p, len: 22, lamps: [[3.28, 5.5, 0, [1, 0.95, 0.86], 0.8], [-5.5, 3.1, 2.2, WARM, 1], [-5.5, 3.1, -2.2, WARM, 1], [1.5, 3, 2.2, WARM, 0.9], [1.5, 3, -2.2, WARM, 0.9], [-9, 3, 0, WARM, 0.8]] };
     }
   };
+
+  // (a name may carry W, the white ones, and L, the plain ones for boats far from the lap: 'megaWL')
+  const make = (name, lite) => { const [, k, w, l] = /^([a-z]+)(W?)(L?)$/.exec(name); return KIND[k](lite || !!l, !!w); };
 
   // A point's mirror image: turned over at the water line (drawn out by a third, as ripples do). Its place on the water and
   // the depth there are worked out for each pixel: along the line of sight, as far as the water. Parts of one boat all lie
@@ -169,14 +175,16 @@
   /* o: { root, std, lite }, L: [{ x, z, h (heading, about y), kind, len, col, lit }], y: the water's height. Returns what was drawn. */
   B.build = function* (o, L, y) {
     if (!o.root.add || !F1.R3S || !F1.R3S.U || !L.length) return null; materials(o.std); const out = { boats: L.length, tris: 0, lamps: [] };
-    const lite = !!o.lite; if (!KG || KG.lite !== lite) { KG = {}; Object.defineProperty(KG, 'lite', { value: lite }); for (const k in KIND) { yield 'boats'; const d = KIND[k](lite); KG[k] = { d, body: d.pen.geo(false), img: d.pen.geo(true) }; d.pen = null; } }
+    const lite = !!o.lite; if (!KG || KG.lite !== lite) { KG = {}; Object.defineProperty(KG, 'lite', { value: lite }); }
+    const names = new Set(); for (const b of L) { if (b.far && !lite) b.kind += 'L'; names.add(b.kind); }
+    for (const k of names) if (!KG[k]) { yield 'boats'; const d = make(k, lite); KG[k] = { d, body: d.pen.geo(false), img: d.pen.geo(true) }; d.pen = null; }
     const m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), gl = [], gc = [];
     for (const k in KG) {
       const A = L.filter(b => b.kind === k); if (!A.length) continue; const G = KG[k], iB = new THREE.InstancedBufferAttribute(new Float32Array(A.length * 4), 4);
       const put = (src, m, name) => { const g = src.clone(); g.setAttribute('iB', iB); const im = new THREE.InstancedMesh(g, m, A.length); im.name = name; im.matrixAutoUpdate = false; return im; };
       const im = put(G.body, bodyM, 'boats'), mi = put(G.img, imgM, 'boatsMirrored');
       A.forEach((b, i) => {
-        const s = b.len / G.d.len, c = Math.cos(b.h), n = Math.sin(b.h); m4.compose(new THREE.Vector3(b.x, y, b.z), Q.setFromAxisAngle(up, b.h), new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m4); mi.setMatrixAt(i, m4); iB.setXYZW(i, b.col[0], b.col[1], b.col[2], b.lit);
+        const s = b.len / G.d.len, c = Math.cos(b.h), n = Math.sin(b.h); m4.compose(new THREE.Vector3(b.x, y, b.z), Q.setFromAxisAngle(up, b.h), new THREE.Vector3(s, s * (b.tall || 1), s)); im.setMatrixAt(i, m4); mi.setMatrixAt(i, m4); iB.setXYZW(i, b.col[0], b.col[1], b.col[2], b.lit);
         for (const [a, h, z, q, e] of G.d.lamps) { const X = b.x + (c * a + n * z) * s, Z = b.z + (-n * a + c * z) * s, l = e * Math.min(1, 0.4 + b.lit); out.lamps.push([X, y + h * s, Z, q, l]); gl.push(X, y + h * s, Z, y); gc.push(q[0] * l, q[1] * l, q[2] * l); }
       });
       im.computeBoundingSphere(); mi.boundingSphere = im.boundingSphere.clone(); mi.boundingSphere.radius += 60; im.castShadow = false; im.receiveShadow = false; mi.renderOrder = 1; o.root.add(im); o.root.add(mi); out.tris += G.body.index.count / 3 * A.length * 2; yield 'boats';

@@ -234,11 +234,16 @@ void main() {
 varying vec3 vW, vN, vC; varying vec4 vA;
 ${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uTint; uniform float uHazeD, uHazeH, uBase, uFogD, uFogK, uFogSun, uNight, uDisp;
 uniform vec4 uSky;   // x brightness, y lit windows, z street glow, w shade fill
-uniform vec2 uBig;   // the two big night cities: x 1, y the share of warm windows
+uniform vec2 uBig;   // the two big night cities: x 1, y the share of warm windows; Harbour City from layout 13 on: x -1
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 // the integral of a pulse [a, b) repeating every 1, and its box filter over w: a window row's coverage of a pixel
 float pint(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
 float fpul(float x, float w, float a, float b) { w = max(w, 1e-4); return (pint(x + 0.5 * w, a, b) - pint(x - 0.5 * w, a, b)) / w; }
+// one lit window of Harbour City's hill, s bays wide and s floors high: on or off, its lamp warm (one in eight cool), weak or strong
+vec3 hbWin(vec2 cu, float s, float seed, float share) {
+  vec2 c = floor(cu / s); float h = h21(c + seed * 113.0), g = h21(c.yx + seed * 71.0 + 3.1), k = fract(g * 37.7 + h * 11.3);
+  return (g < 0.87 ? mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.8, 0.55), k) : vec3(0.8, 0.9, 1.0)) * step(h, share) * (0.2 + 1.5 * k * k);
+}
 void main() {
   #include <logdepthbuf_fragment>
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
@@ -325,6 +330,14 @@ void main() {
       }
       em += vec3(1.0, 0.8, 0.58) * uSky.z * 0.45 * (1.0 - smoothstep(0.0, 12.0, up)) * step(0.0, up);
       em *= uNight;
+    } else if (uBig.x < -0.5) {
+      // Harbour City by night: a wall of single lights from the quay up to the woods. About a third of the windows are lit, by the
+      // building more or fewer. Far off the bays and floors are joined by twos until one is a pixel and a half wide, so that a front
+      // stays a scatter of windows and never turns into one glowing slab.
+      float lv = log2(max(max(fw.x, fw.y) * 1.5, 1.0)), l0 = floor(lv), share = 0.12 + 0.4 * fract(seed * 17.31); share = mix(share, 0.85, inShop);
+      vec3 w0 = hbWin(cu, exp2(l0), seed, share), w1 = hbWin(cu, exp2(l0 + 1.0), seed, share);
+      em = mix(w0, w1, smoothstep(0.5, 1.0, lv - l0)) * m * (1.0 - 0.6 * sh) * mix(1.0, gk > 0.5 ? 0.4 : gk > 0.1 ? 0.8 : 1.9, far) * uSky.y * (1.0 + 0.5 * inShop) * uNight;
+      em += vec3(1.0, 0.62, 0.32) * uSky.z * 0.7 * uNight * (1.0 - smoothstep(0.0, 14.0, up)) * (1.0 - smoothstep(0.0, 3.0, -up)) * step(st, 8.5);
     } else {
     float bz = bf.z * (0.35 + 1.3 * fract(seed * 17.31));
     float lit = mix(step(hc, bz), bz, far) * (1.0 - sh);
@@ -354,7 +367,7 @@ void main() {
       uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold,
       // (night: the floodlights' own measure of the dark, js/render3d.js todStep; lit things kept from blowing out under the night's exposure)
       uNight: S3 && S3.uFloodEnv ? S3.uFloodEnv : { value: 0 }, uDisp: S3 && S3.uDispK ? S3.uDispK : { value: 1 },
-      uSky: R.U.uSky, uBig: { value: new THREE.Vector2(big ? 1 : 0, big === 'bay' ? 0.25 : 0.4) },
+      uSky: R.U.uSky, uBig: { value: new THREE.Vector2(big === 'hill' ? -1 : big ? 1 : 0, big === 'bay' ? 0.25 : 0.4) },
     };
     const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS });
     m.userData.skyline = 1;
@@ -518,6 +531,9 @@ void main() {
       return Math.min(q[0] - us[i] - BG.RANK[BF.colR[i]].hw, us[i + 1] - q[0] - BG.RANK[BF.colR[i + 1]].hw, q[1] - vs[j] - BG.RANK[BF.rowR[j]].hw, vs[j + 1] - q[1] - BG.RANK[BF.rowR[j + 1]].hw) < m;
     };
     const hillTop = P.hillTop, base = L.seaY != null ? L.seaY : (tr.H ? tr.H(cx, cz) : 0);
+    // (Harbour City from layout 13 on climbs its hill, as every town on a steep Riviera coast does: blocks of flats in rows one
+    // above the other to some two hundred metres over the sea, villas among the trees above them, the ridge left to the woods)
+    const hill = town && !lite && !!(F1.R3Harbour && F1.R3Harbour.of(tr));
     const dens = (x, z, y, slope) => {
       const rho = Math.hypot(x - cx, z - cz);
       if (rho > Rmax) return 0;
@@ -527,14 +543,14 @@ void main() {
       let k = town ? U.smooth((dt - dT0) / 80) : 1;
       if (far || park) { k *= area(x, z); if (k <= 0) return 0; }
       // up the hills: thinner with height, only villas on the high slopes
-      const hf = (y - base) / hillTop; k *= 1 - U.smooth((hf - 0.25) / 0.75);
-      if (slope > 0.8) return 0;
-      k *= 1 - U.smooth((slope - 0.45) / 0.35);
+      const hf = hill ? (y - base) / 420 : (y - base) / hillTop; k *= 1 - U.smooth((hf - 0.25) / 0.75);
+      if (slope > (hill ? 2 : 0.8)) return 0;
+      k *= 1 - U.smooth((slope - (hill ? 1.55 : 0.45)) / 0.35);
       // far out, thinner (suburbs, then towns along the roads)
       if (!far) k *= rho < 2600 ? 1 : 0.25 + 0.75 * (1 - U.smooth((rho - 2600) / (Rmax - 2600)));
       // gaps: parks, ravines, rail yards (a low-frequency noise)
       const n = noise(x / 520, z / 520) * 0.65 + noise2(x / 190, z / 190) * 0.35;
-      k *= U.smooth((n - 0.3) / 0.16);
+      k *= U.smooth((n - (hill ? 0.3 - 0.16 * (1 - U.smooth((y - base - 60) / 160)) : 0.3)) / 0.16);
       return k;
     };
     // the downtown (towers), if the region has one; else a tower district picked on low, flat, dry land near the town
@@ -678,7 +694,7 @@ void main() {
       // block and street sizes: hillsides in long narrow terraces
       // (far out the blocks are larger and fewer: at kilometres a block is a few pixels)
       const fk = 1 + 0.6 * U.smooth((rho - 3000) / 4000);
-      const bu = (steep ? 54 + dr * 30 : 40 + dr * 26) * fk, bv = (steep ? 24 + dr * 8 : 30 + dr * 16) * fk, st = (steep ? 9 : 11 + dr * 5) * fk;
+      const bu = (steep ? 54 + dr * 30 : 40 + dr * 26) * fk, cliff = hill && sl > 0.5, bv = (cliff ? 14 + dr * 4 : steep ? 24 + dr * 8 : 30 + dr * 16) * fk, st = (cliff ? 13 : steep ? 9 : 11 + dr * 5) * fk;   // (where the hill is as steep as a roof: houses a dozen metres deep, a road and a garden wall between two rows)
       const inDT = DT && Math.hypot(dx - DT.x, dz - DT.z) < DT.rad;
       const nu = Math.ceil(DS * 0.85 / (bu + st)), nv = Math.ceil(DS * 0.85 / (bv + st)), ou = rn() * (bu + st), ov = rn() * (bv + st);
       for (let iu = -nu; iu <= nu; iu++) for (let iv = -nv; iv <= nv; iv++) {
@@ -754,7 +770,7 @@ void main() {
         continue;
       }
       // the building: its type by where it stands
-      const inDT = b.dt < 1, villa = P.villa && (b.steep || (gy - base) > hillTop * 0.35) && rn() < 0.7;
+      const inDT = b.dt < 1, up = gy - base, villa = P.villa && (b.steep || up > hillTop * 0.35) && rn() < (hill ? 0.12 + 0.75 * U.smooth((up - 90) / 130) : 0.7);
       let floors, style, wc, rc, tile = false, tower = false;
       if (b.kind === 'site') { floors = 6 + Math.floor(rn() * 12); style = 10; wc = concrete; rc = concrete; }
       else if (villa) { floors = 2 + Math.floor(rn() * 2); style = 6; wc = rgb(pick(P.villaWall || P.wall)); rc = rgb(pick(P.tile)); tile = rn() < 0.85; cn.villas++; }
@@ -773,6 +789,8 @@ void main() {
         if (reg === 'riviera' && rn() < 0.1) { style = 2; wc = rgb(pick(P.office)); tile = false; }
         cn.blocks++;
       }
+      // (on the hill no block stands out over the ridge, and one cut into a slope is as much higher as its back wall is buried)
+      if (hill && b.kind !== 'site') { floors = Math.min(floors, up > 170 ? 5 : up > 70 ? 12 : 24) + Math.round((b.ymax - b.ymin) * 0.2); if (tower && floors < 12) tower = false; }
       const fh = style === 3 || style === 2 ? 3.75 : style === 5 ? 2.9 : 3.1;
       let H = floors * fh + (style === 1 || style === 8 ? 1.2 : 0.6);
       // a tower: narrower than its block, on a podium of two or three floors
@@ -872,7 +890,7 @@ void main() {
     }
 
     // ---- the meshes ----
-    const mat = material(gd.mat.uniforms, BG && BG.kind), grp = new THREE.Group();
+    const mat = material(gd.mat.uniforms, hill ? 'hill' : BG && BG.kind), grp = new THREE.Group();
     grp.name = 'skyline'; grp.userData.cat = 'skyline';
     let tris = 0, verts = 0;
     for (const S of chunks.values()) {
@@ -884,6 +902,7 @@ void main() {
     }
     grp.matrixAutoUpdate = false;
     root.add(grp);
+    if (hill) yield* F1.R3Harbour.hill(tr, grp, L, base, dTr);
     if (BG && beac.length && F1.BigCity && F1.BigCity.beacons) { const n = beac.length / 3, st = Math.max(1, n / (lite ? 100 : 260)), P2 = []; for (let i = 0; i < n; i += st) { const k = Math.floor(i) * 3; P2.push(beac[k], beac[k + 1], beac[k + 2]); } F1.BigCity.beacons(P2, grp); }
     const res = { group: grp, mat, region: reg, draws: grp.children.length, tris: Math.round(tris), verts, kept: kept.length, lots: list.length, old: nOld, ms: Math.round(performance.now() - t0), lite, mode, counts: cn, downtown: DT };
     root.userData.skyline = res;

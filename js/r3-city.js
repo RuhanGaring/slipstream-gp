@@ -31,7 +31,7 @@
 
   // ---------- the texture arrays ----------
   const one = () => { const t = new THREE.DataArrayTexture(new Uint8Array([200, 196, 188, 255]), 1, 1, 1); t.needsUpdate = true; return t; };
-  const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) }, cyLit: { value: 0.45 }, cyAcc: { value: null } };
+  const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: new THREE.Vector3(1 / 768, 1 / 512, 7) }, cyLit: { value: 0.45 }, cyNt: { value: new THREE.Vector3(1, 1, 0) }, cyAcc: { value: null } };
   // the lite presets read one small array (city_cells_l: 256 pixels, the occlusion and the panes' sheen drawn in),
   // the others colour and relief
   // (Medium: the colour at half size too, js/r3-textures.js T.array: 9 MB of video memory for 23)
@@ -50,9 +50,10 @@
   const SL = SLAB.toFixed(2);
   const VERT = 'attribute vec2 cUv; attribute vec4 cT, cA, cB; varying vec2 vCu; varying vec4 vCt; flat varying vec4 vCa, vCb; flat varying vec3 vCn, vCx;\n';
   const FRAG = `precision highp sampler2DArray;
-uniform sampler2DArray cyC, cyD; uniform float cyLit; uniform vec3 cyAcc[8];
+uniform sampler2DArray cyC, cyD; uniform float cyLit; uniform vec3 cyNt; uniform vec3 cyAcc[8];
 varying vec2 vCu; varying vec4 vCt; flat varying vec4 vCa, vCb; flat varying vec3 vCn, vCx;
 float cyH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cyShopK() { return max(step(47.5, vCa.x), step(0.001, cyNt.z) * step(23.5, vCa.x) * step(vCa.x, 29.5)); }   // (a shop's front; where cyNt says so the six fronts with a trade too)
 // what the lighting needs of this point, set by cyMain
 vec3 cyN = vec3(0.0, 0.0, 1.0), cyEm = vec3(0.0); float cyR = 0.86, cyAO = 1.0, cyOpen = 1.0, cyGl = 0.0, cyFront = 0.0, cyY = 0.0, cyDp = 0.0, cyFh = 3.0, cyBal = 9.0, cyIn = 0.0;
 // one cell of a wall, p in bays and floors: the reflectance, normal, occlusion, surface, glass
@@ -82,7 +83,7 @@ vec3 cyRoom(vec2 p, vec3 v, float W, float H, float clear, float dist, inout vec
   // (a window lets a few per cent of the sky's light reach the back of a room)
   c = mix(c, rc * 0.17, clear);
   // (its lamp, hung or standing, in front of the back wall; shops keep their windows lit)
-  float shop = step(47.5, vCa.x); vec2 lq = abs(h.xy - vec2(0.3 + 0.4 * r1, r2 > 0.5 ? 0.78 : 0.44)) * vec2(W, H); float lamp = t == tv.z ? near * (1.0 - shop) * 4.0 * smoothstep(0.03, 0.0, max(lq.x - 0.16 + lq.y * 0.3, lq.y - 0.11)) : 0.0;
+  float shop = cyShopK(); vec2 lq = abs(h.xy - vec2(0.3 + 0.4 * r1, r2 > 0.5 ? 0.78 : 0.44)) * vec2(W, H); float lamp = t == tv.z ? near * (1.0 - shop) * 4.0 * smoothstep(0.03, 0.0, max(lq.x - 0.16 + lq.y * 0.3, lq.y - 0.11)) : 0.0;
   // (goods on shelves, softened with distance)
   if (shop > 0.5 && t == tv.z) { vec2 g = h.xy * vec2(W * 2.2, H * 2.0), gf = abs(fract(g) - 0.5); rc *= mix(0.62, (0.25 + 0.9 * cyH(floor(g) + id)) * (1.0 - 0.7 * step(0.42, gf.y)), smoothstep(90.0, 40.0, dist)); }
   return (rc + lamp) * step(1.0 - mix(cyLit, 0.85, shop), r3) * mix(mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.84, 0.64), shop), vec3(0.95, 0.9, 0.8), r2) * (0.6 + 0.8 * r1) * mix(0.3, 0.8, shop);
@@ -155,9 +156,10 @@ float cySun(vec3 Lw) {
 #include <cube_uv_reflection_fragment>
 `;
   const FRAG_L = `precision highp sampler2DArray;
-uniform sampler2DArray cyL; uniform float cyLit; uniform vec3 cyAcc[8];
+uniform sampler2DArray cyL; uniform float cyLit; uniform vec3 cyNt; uniform vec3 cyAcc[8];
 varying vec2 vCu; varying vec4 vCt; flat varying vec4 vCa, vCb; flat varying vec3 vCn, vCx; varying vec3 vCi;
 float cyH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cyShopK() { return max(step(47.5, vCa.x), step(0.001, cyNt.z) * step(23.5, vCa.x) * step(vCa.x, 29.5)); }
 vec3 cyEm = vec3(0.0); float cyAO = 1.0, cyFront = 1.0, cyY = 0.0, cyDp = 0.0, cyFh = 3.0, cyBal = 9.0;
 // (accent paint is stored as its lightness in red and blue with no green: filtering keeps it apart from the rest)
 vec4 cyFetch(vec2 p, float lay) { vec4 c = texture(cyL, vec3(p, lay)); float w = max(min(c.r, c.b) - c.g, 0.0); c.rgb += w * (cyAcc[int(mod(vCa.z, 8.0))] - vec3(1.0, 0.0, 1.0)); return c; }
@@ -183,14 +185,16 @@ void cyMain(vec3 wp, inout vec3 col) {
   } else if (kind > 2.5) c.rgb = mix(wall * 0.45, c.rgb, c.a);
   col = c.rgb;
   // (a lit room now and then: the panes, the one bluish thing in the array, glow)
-  if (kind < 1.5) cyEm = vec3(0.3, 0.21, 0.12) * (vCa.x > 47.5 ? 2.6 * step(0.15, fract(h * 17.3)) : step(1.0 - cyLit, fract(h * 17.3))) * pane * (front ? step(0.0, y) * step(0.0, y2) * step(y2, Hc) * (1.0 - cyFront) : 1.0);
+  if (kind < 1.5) cyEm = vec3(0.3, 0.21, 0.12) * (cyShopK() > 0.5 ? 2.6 * step(0.15, fract(h * 17.3)) : step(1.0 - cyLit, fract(h * 17.3))) * pane * (front ? step(0.0, y) * step(0.0, y2) * step(y2, Hc) * (1.0 - cyFront) : 1.0);
 }
 SUN
 `;
   // Lit rooms and shops in the scene's own units (one is 28 000 cd/m2): a room lamp gives its walls 100 to 200 cd/m2,
   // nothing beside a front in daylight and plain to see at night. uSelfK is taken back out: it holds lamps and
   // screens at one brightness in the picture, and by day a third of the town had yellow windows.
-  const EMK = '0.02';
+  // (cyNt: by night, how much stronger the rooms, the shops and the cloth over a shop's window shine; 1, 1, 0 everywhere but in
+  // Harbour City from layout 13 on, where the houses stand at the wall and the road's own lamps outshone every room)
+  const EMK = '0.02', NTK = ' * mix(1.0, cyShopK() > 0.5 ? cyNt.y : cyNt.x, uFloodOn)', CLOTH = '\n  if (cyNt.z > 0.0 && vCa.w > 1.5 && vCa.w < 2.5 && vCa.x > 43.5 && vCa.x < 45.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.58) * (cyNt.z * uFloodOn);';
   // (the floodlit road sends some of its light up again: 3000 lux on asphalt, paint and pavements of 0.15 at the
   // most lights a slab's underside with some 150; without it they were black)
   // (by day what hides the sky from a wall is the street and the houses opposite, a third of them in the sun at a
@@ -214,7 +218,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     sh.fragmentShader = FRAG_L.replace('SUN\n', sunF) + sh.fragmentShader
       .replace('void main() {', PCF_L + 'void main() {')
       .replace('#include <color_fragment>', '#include <color_fragment>\n  { vec3 cw = diffuseColor.rgb; cyMain(vFogWorld, diffuseColor.rgb); diffuseColor.rgb *= cw * (1.0 - 0.22 * uWet); }')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm * (' + EMK + ' / uSelfK);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm * (' + EMK + ' / uSelfK)' + NTK + ';' + CLOTH)
       .replace(SUNL, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + SUNL)
       .replace(/= r3PCSS\( directional/g, '= cyPcf( directional').replace(/= r3Pcf\( directional/g, '= cyPcf( directional')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  irradiance += vCi;' + BNC)
@@ -231,7 +235,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cyR;')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + BNC)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(cyN, 0.0)).xyz);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm * (' + EMK + ' / uSelfK);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += cyEm * (' + EMK + ' / uSelfK)' + NTK + ';' + CLOTH)
       .replace(sun, 'r3SunVis *= cySun(inverseTransformDirection(directLight.direction, viewMatrix));\n    ' + sun)
       // (the sky's light by how much of it this point sees; a pane mirrors the houses opposite where they stand
       // higher than the ray leaves, not the open sky)
@@ -294,7 +298,9 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     // What is built as geometry, by the distance of a building from the lap (fixed, so nothing changes shape as the cars
     // come by): REAL balconies as slabs, soffits and balustrades (past it one quad a side carries them: kind 1);
     // FINE dividers, awnings, banners, brackets, floors seen from above, roof clutter.
-    const MED = !lite && !gfx.ssao, REAL = gfx.potato ? 0 : lite ? 36 : MED ? 70 : 170, FINE = lite ? 0 : MED ? 55 : 110;
+    const MED = !lite && !gfx.ssao, own = !!(F1.R3Harbour && F1.R3Harbour.of(tr)), // (Harbour City from layout 13 on has its houses at the wall: they hide what is behind them)
+      REAL = gfx.potato ? 0 : lite ? 36 : MED ? 70 : own ? 105 : 170, FINE = lite ? 0 : MED ? 55 : own ? 75 : 110;
+    CU.cyLit.value = own ? 0.58 : 0.45; if (own) CU.cyNt.value.set(3.2, 5, 0.05); else CU.cyNt.value.set(1, 1, 0);
     C.load(lite ? 'l' : MED ? 'm' : 'f');
     const list = W2.decor.filter(d => d.type === 'building'); if (!list.length) return null;
     // the town's roofs on a 2 m raster: what stands beside a wall, and how much sky it leaves

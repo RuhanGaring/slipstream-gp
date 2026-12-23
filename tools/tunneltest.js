@@ -1,6 +1,6 @@
 // The tunnel's contract with the circuit generators (js/r3-tunnel.js K.of), checked without a browser:
 //   node tools/tunneltest.js            made-up laps: every shape a generator could hand over, and broken ones
-//   GEN2=1 node tools/tunneltest.js 9 14 16    the live generator's cities by seed as well
+//   GEN2=1 node tools/tunneltest.js 9 14 16    the live generator's cities by seed as well (H8: Harbour City through the front door)
 // Run it after any change to js/trackgen2.js that touches the lap's arrays, its walls or its tunnel.
 // A usable tunnel must build with every number finite, leave the road clear up to 4.5 m between the barriers, and light
 // it; an unusable one must be refused (null), never thrown.
@@ -9,7 +9,7 @@ const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({})), set: 
 globalThis.window = globalThis; globalThis.self = globalThis;
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }), createElementNS: () => ({}) };
 vm.runInThisContext(fs.readFileSync(J('vendor/three.min.js'), 'utf8')); if (!globalThis.THREE) globalThis.THREE = module.exports;
-const seeds = process.argv.slice(2).map(Number), F1 = globalThis.F1 = seeds.length ? require('./load')(['util.js', 'tracks.js', 'trackgen2.js', 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js']) : {};
+const seeds = process.argv.slice(2).filter(a => /^\d+$/.test(a)).map(Number), F1 = globalThis.F1 = process.argv.length > 2 ? require('./load')(['util.js', 'tracks.js', 'trackgen2.js', 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js']) : {};
 vm.runInThisContext(fs.readFileSync(J('r3-tunnel.js'), 'utf8'), { filename: J('r3-tunnel.js') });
 const K = globalThis.F1.R3Tunnel, warn = console.warn; let warned = 0; console.warn = () => { warned++; };
 // the renderer's own helpers, cut out of js/render3d.js so that they are the ones in use
@@ -22,7 +22,7 @@ function lap(o = {}) {
   for (let i = 0; i < N; i++) { const h = i / N * 2 * Math.PI, c = Math.cos(h), s = Math.sin(h); t.x[i] = R * c; t.y[i] = R * s; t.tx[i] = -s; t.ty[i] = c; t.nx[i] = -c; t.ny[i] = -s; t.z[i] = 20 + (o.hill || 0) * Math.sin(h * 3) * R / 3; t.barr[0][i] = o.wall ? o.wall(i, 0) : 5.6; t.barr[1][i] = o.wall ? o.wall(i, 1) : 6.1; t.hwA[i] = 5; }
   if (o.after) o.after(t); return t;
 }
-function check(name, tr, want) {
+function check(name, tr, want, lite = true) {
   const w0 = warned, bad = []; let T = null, tris = 0, len = 0;
   try {
     T = K.of(tr);
@@ -34,7 +34,7 @@ function check(name, tr, want) {
       const mid = (Math.round((T.i0 + T.i1) / 2) % tr.N + tr.N) % tr.N, q = at(tr.x[mid], tr.y[mid]); if (Math.abs(q[3] - 128) > 14 || q[0] < 60) bad.push('mask ' + q);
       if (!K.inside(tr, mid) || !K.inside(tr, T.i0) || K.inside(tr, (mid + (tr.N >> 1)) % tr.N)) bad.push('inside()');
       const meshes = [], add = (g, mt, o) => { if (!g) return null; if (!mt) bad.push('no material'); const r = { g, userData: {} }; meshes.push(r); return r; };
-      H.runGen(K.buildG({ tr, T, add, M: check.M || (check.M = {}), Acc: H.Acc, Batch: H.Batch, geoOf: H.geoOf, mat, lite: true }));
+      H.runGen(K.buildG({ tr, T, add, M: check.M || (check.M = {}), Acc: H.Acc, Batch: H.Batch, geoOf: H.geoOf, mat, lite }));
       if (!meshes.length || !K.of(tr)) bad.push('not built');
       let inWay = 0, low = 0; const near = []; for (let i = T.i0; i <= T.i1; i++) near.push((i % tr.N + tr.N) % tr.N);
       for (const { g } of meshes) {
@@ -50,6 +50,9 @@ function check(name, tr, want) {
 const T = { i0: 100, i1: 160 }, sea = { inland: () => 3 };
 check('plain', lap({ T }), true); check('no tunnel in the city', lap({}), false);
 for (const s of Object.keys(K.STYLES)) check('style ' + s, lap({ T: { ...T, style: s } }), true);
+// (Harbour City's long one from layout 13 on: the low ceiling with beams, galleries over the sea, in both versions)
+for (const s of ['promenade', 'cape']) for (const lite of [true, false]) check('long and low, ' + s + (lite ? ', light' : ''), lap({ T: { i0: 100, i1: 340, style: s, low: true, open: [[70, 140], [165, 190]] }, site: sea }), true, lite);
+{ const tr = lap({ T: { i0: 100, i1: 340, low: true, open: [[70, 140]] }, site: sea }), o = K.openings(tr, K.of(tr)), n = o[0].reduce((a, b) => a + b, 0), bad = n < 68 || n > 72 || o[0][60] || o[0][150]; console.log((bad ? 'FAIL ' : 'ok   ') + 'only the named stretch is open'); check.fail = (check.fail || 0) + (bad ? 1 : 0); }
 check('a style nobody knows', lap({ T: { ...T, style: 'x' } }), true); check('a premade circuit', lap({ T, id: 'montaurele' }), true);
 check('across the start line, i1 past N', lap({ T: { i0: 900, i1: 970 } }), true); check('across the start line, i1 wrapped', lap({ T: { i0: 920, i1: 28 } }), true); check('i0 below 0', lap({ T: { i0: -20, i1: 45 } }), true);
 check('ends between samples', lap({ T: { i0: 100.4, i1: 159.7 } }), true); check('600 m', lap({ T: { i0: 100, i1: 400 } }), true);
@@ -60,5 +63,7 @@ check('samples 6 m apart', lap({ T: { i0: 40, i1: 60 }, ds: 6 }), true); check('
 check('typed arrays', lap({ T, after: t => { for (const k of ['x', 'y', 'z', 'nx', 'ny', 'tx', 'ty']) t[k] = Float32Array.from(t[k]); t.barr = t.barr.map(q => Float32Array.from(q)); } }), true);
 check('too short', lap({ T: { i0: 100, i1: 108 } }), false); check('the whole lap', lap({ T: { i0: 0, i1: 900 } }), false); check('no ends', lap({ T: {} }), false); check('NaN ends', lap({ T: { i0: NaN, i1: 5 } }), false);
 check('a hole in the lap', lap({ T, after: t => { t.x[120] = NaN; } }), false); check('no heights', lap({ T, after: t => { delete t.z; } }), false); check('no walls', lap({ T, after: t => { delete t.barr; } }), false); check('a wall at 0', lap({ T, wall: i => (i === 130 ? 0 : 6) }), false);
+// (and the front door's Harbour City, whose newest layout has the long tunnel: H8 is seed 8)
+for (const a of process.argv.slice(2).filter(a => /^H\d+$/.test(a))) { const m = F1.TrackGen3.make(+a.slice(1), 'city'); for (const lite of [true, false]) check('harbour city ' + a + (lite ? ', light' : ''), m.tr, true, lite); }
 for (const s of seeds) { const m = F1.TrackGen2.make(s, 'city'), tr = m.tr; if (!tr.gen2) tr.gen2 = { city: m.city, site: m.site, tunnel: m.tunnel }; check('live generator, city ' + s, tr, !!m.tunnel); }
 console.warn = warn; console.log(check.fail ? check.fail + ' FAILED' : 'ALL OK'); process.exit(check.fail ? 1 : 0);

@@ -411,7 +411,9 @@
     if (tr.s12) yield* F1.Surround.planG(tr);
     const PL = tr.plan || null;
     if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, kind: q.kind, rows: q.rows, fix: 1 }); W.infield = []; }
-    const sel = tr.s12 ? [] : PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
+    // (Harbour City from layout 13 on: the generator has kept ground free for its stands, js/trackharbour.js)
+    const own = town && town.site && town.site.stands; if (own) { stands.length = 0; for (const q of own) stands.push({ s: q.s, len: q.len, side: q.side, fix: 1 }); }
+    const sel = tr.s12 ? [] : own || PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     const dryAt = (x, y) => !(town && town.big) || town.big.inland(x, y) > 11; // (none on a big city's quay)
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
@@ -470,8 +472,11 @@
         // (each segment faces along the stand's own line, prev to next: where the line steps back it
         // runs at an angle to the track, and segments square to the track made a staircase)
         const P = r.map((k, q) => Tracks.pointAt(tr, s0 + (k + 0.5) * SEG, st.side * sm[q]));
+        const head = q => { const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)]; return Math.atan2(B[1] - A[1], B[0] - A[0]); };
+        // (a generator's own stands: measured once more as they will stand, and none at all rather than one on the road)
+        if (own && P.some(([x, y], q) => boxGap(tr, x, y, SEG + 0.6, 12.5, head(q)) < 0.5)) continue;
         P.forEach(([x, y], q) => {
-          const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)], h = Math.atan2(B[1] - A[1], B[0] - A[0]);
+          const h = head(q);
           addDecor(W, { type: 'stand', x, y, h, w: SEG, d: 12, side: st.side, seed: seed + q, r: 10, run, seq: q, n: r.length, main: si === 0, kind: st.kind || null, rows: st.rows || 0 });
           W.solid.push({ x, y, r: 13 });
         });
@@ -870,9 +875,11 @@
       const col = roofs[Math.floor(rnd() * roofs.length)], seed = Math.floor(rnd() * 1e6);
       // (an L, T or U block as the boxes it is made of)
       for (const p of b.parts || [b.poly]) {
-        const w = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), d = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
+        let w = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), d = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
         const cx = (p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, cy = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
         const it = { type: 'building', x: cx, y: cy, w, h: d, a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]), hgt: b.h, col, seed, r: Math.hypot(w, d) / 2, front, tower: b.tower, poly: p };
+        // (a crooked plot drawn as an upright box can reach over the lap's wall, by up to 2.4 m: made smaller until it does not)
+        if (front && site.quay) { let q = 0; while (q++ < 8 && boxGap(tr, cx, cy, w, d, it.a) < 0.6) { w *= 0.88; d *= 0.88; } if (q > 8) continue; it.w = w; it.h = d; it.r = Math.hypot(w, d) / 2; }
         addDecor(W, it);
         const k = bk(it.x, it.y); if (!bgrid.has(k)) bgrid.set(k, []); bgrid.get(k).push(it);
       }
@@ -920,6 +927,8 @@
       const dl = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi];
       return Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][bi] + 1.6;
     };
+    // (Harbour City from layout 13 on: nothing grows between the lap and the harbour; the trees stand on the town's side)
+    const bare = site.quay ? (x, y) => { let bi = -1, bd = 1e18; tr.hash.near(x, y, 62, i => { const q = (x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2; if (q < bd) { bd = q; bi = i; } }); return bi >= 0 && !!site.quay[(x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0][bi]; } : () => false;
     // street trees on the pavements; palms within a block of the shore
     for (const rd of site.roads) {
       yield '2d roads';
@@ -932,7 +941,7 @@
           if (rnd() < 0.35) continue;
           const o = rd.w / 2 + 2.4, x = a[0] + ux * t - uy * sd * o, y = a[1] + uy * t + ux * sd * o;
           const u = site.inland(x, y);
-          if (u < 4 || !clearance(tr, x, y, 2, W) || inBuilding(x, y, 1.2) || onStreet(x, y) || inWall(x, y)) continue;
+          if (u < 4 || bare(x, y) || !clearance(tr, x, y, 2, W) || inBuilding(x, y, 1.2) || onStreet(x, y) || inWall(x, y)) continue;
           if (u < 70 && rnd() < 0.15) addDecor(W, { type: 'palm', x, y, r: 3.5 + rnd() * 2, a: rnd() * 6 });
           else addDecor(W, { type: 'tree', x, y, r: 2.8 + rnd() * 2.2, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
         }
@@ -945,10 +954,17 @@
       for (let i = 0; i < tr.N; i += Math.max(1, Math.round((15 + rnd() * 10) / tr.ds))) for (const sd of [-1, 1]) {
         if (rnd() < 0.45 || tun(i)) continue;
         const o = (sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.6 + rnd() * 1.6, x = tr.x[i] + tr.nx[i] * o * sd, y = tr.y[i] + tr.ny[i] * o * sd, u = site.inland(x, y);
-        if (u < 4 || inBuilding(x, y, 1.5) || onStreet(x, y) || inWall(x, y)) continue;
-        if (u < 70 && rnd() < 0.12) addDecor(W, { type: 'palm', x, y, r: 3.5 + rnd() * 2, a: rnd() * 6 });
+        if (u < 4 || bare(x, y) || inBuilding(x, y, 1.5) || onStreet(x, y) || inWall(x, y)) continue;
+        if (u < 70 && rnd() < (site.quay && site.quay[sd > 0 ? 0 : 1][i] ? 0.5 : 0.12)) addDecor(W, { type: 'palm', x, y, r: 3.5 + rnd() * 2, a: rnd() * 6 });
         else addDecor(W, { type: 'tree', x, y, r: 3.4 + rnd() * 2.4, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
       }
+    }
+    // (Harbour City from layout 13 on: the climb's open side, where the ground falls away to the harbour, has its row of trees,
+    // set down the bank so that their crowns stand at the wall and the water shows between the trunks)
+    if (site.open) for (const sd of [0, 1]) for (let i = 0; i < tr.N; i += Math.max(1, Math.round((8 + rnd() * 9) / tr.ds))) {
+      if (!site.open[sd][i] || F1.R3Tunnel.inside(tr, i, 6)) continue; const o = (tr.barr[sd][i] + 3.4 + rnd() * rnd() * 9) * (sd ? 1 : -1), x = tr.x[i] + tr.nx[i] * o, y = tr.y[i] + tr.ny[i] * o;
+      if (site.inland(x, y) < 8 || inBuilding(x, y, 1.5) || onStreet(x, y) || inWall(x, y) || !clearance(tr, x, y, 3, W)) continue;
+      addDecor(W, { type: 'tree', x, y, r: 3.2 + rnd() * 2.6, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
     }
     // gardens and scrub on the unbuilt ground (ravine walls, parks): umbrella pines and broadleaf
     // trees, kept off the streets and the buildings
@@ -965,7 +981,7 @@
         if (site.inland(px, py) < 8) continue;
         const e = 3, g = Math.hypot(site.H(px + e, py) - site.H(px - e, py), site.H(px, py + e) - site.H(px, py - e)) / (2 * e);
         if (!(g > 0.35 || (site.park && site.park(px, py)))) continue;
-        if (rnd() < 0.4 || inBuilding(px, py, 2) || onRoad(px, py) || onStreet(px, py) || inWall(px, py) || !clearance(tr, px, py, 3, W)) continue;
+        if (rnd() < 0.4 || bare(px, py) || inBuilding(px, py, 2) || onRoad(px, py) || onStreet(px, py) || inWall(px, py) || !clearance(tr, px, py, 3, W)) continue;
         addDecor(W, { type: 'tree', x: px, y: py, r: 3 + rnd() * 2.8, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
       }
     }
@@ -1001,8 +1017,11 @@
     if (T) {
       F1.R3Tunnel.seaView(W, tr, T);
       const N = tr.N, hr = U.rng(4211 + T.i0);
-      const seg = Math.max(4, Math.round(16 / tr.ds)), hgt = 15 + Math.floor(hr() * 4) * 3.3;
+      const seg = Math.max(4, Math.round(16 / tr.ds)); let hgt = 15 + Math.floor(hr() * 4) * 3.3, left = 0;
       for (let i = T.i0 - 2; i <= T.i1 + 2; i += seg) {
+        // (a long tunnel carries a row of houses, not one hotel half a kilometre long: two to five segments each, of five to
+        // nine storeys, a terrace open to the sky between some of them)
+        if (T.low) { if (left <= 0) { left = 2 + Math.floor(hr() * 4); hgt = 15 + Math.floor(hr() * 5) * 3.3; if (i > T.i0 && i + 3 * seg < T.i1 && hr() < 0.4) { left = 0; continue; } } left--; }
         const k = ((i % N) + N) % N, k2 = ((Math.min(i + seg, T.i1 + 2) % N) + N) % N;
         const xa = tr.x[k], ya = tr.y[k], xb = tr.x[k2], yb = tr.y[k2], len = Math.hypot(xb - xa, yb - ya) + 1.2;
         const wl = tr.barr[0][k] + 3.2, wr = tr.barr[1][k] + 3.2, mid = (wr - wl) / 2;
@@ -1025,19 +1044,21 @@
       const hullPts = b => { const w = b.l * (b.big ? 0.19 : 0.3), n = Math.max(2, Math.ceil(b.l / Math.max(2, w))), out = []; for (let q = 0; q <= n; q++) { const t = (q / n - 0.5) * (b.l - w); out.push([b.x + Math.cos(b.h) * t, b.y + Math.sin(b.h) * t, w / 2 + 0.7]); } return out; };
       for (const b of W.boats || []) for (const p of hullPts(b)) obs.push(p);
       const free = b => { for (const p of hullPts(b)) for (const o of obs) if ((p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 < (p[2] + o[2]) ** 2) return false; return true; };
-      const st = Math.max(1, Math.round(4 / tr.ds));
-      let made = 0;
-      for (let i = 0; i < N && made < 70; i += st) {
+      const st = Math.max(1, Math.round(4 / tr.ds)), most = site.quay ? 120 : 70;
+      let made = 0; const v2 = q => q < 0.7 ? '#f6f7f5' : q < 0.85 ? '#1c2a40' : '#7a1f22';
+      for (let i = 0; i < N && made < most; i += st) {
         if (!isNaN(tr.pit.off[i])) continue;
         const x0 = tr.x[i], y0 = tr.y[i], d0 = site.inland(x0, y0);
         if (!(d0 < 75 && d0 > 4)) continue;
         const e = 3, gx = site.inland(x0 + e, y0) - site.inland(x0 - e, y0), gy = site.inland(x0, y0 + e) - site.inland(x0, y0 - e), gl = Math.hypot(gx, gy);
         if (gl < 1e-3) continue;
-        const sx = -gx / gl, sy = -gy / gl, L = 30 + qr() * 24, col = qr() < 0.72 ? '#f6f7f5' : qr() < 0.6 ? '#1c2a40' : '#ece6d6';
+        const sx = -gx / gl, sy = -gy / gl, col = qr() < 0.72 ? '#f6f7f5' : qr() < 0.6 ? '#1c2a40' : '#ece6d6'; let L = 30 + qr() * 24, kind = null, tall = 1;
+        // (Harbour City from layout 13 on: a mixed row, from the great white ones to the masts and the runabouts between them)
+        if (site.quay) { const q = qr(), v = qr(); [kind, L] = q < 0.4 ? ['megaW', 38 + 22 * v] : q < 0.72 ? ['yachtW', 18 + 16 * v] : q < 0.9 ? ['sailW', 13 + 14 * v] : ['launchW', 7.5 + 3.5 * v]; tall = 0.9 + 0.24 * qr(); }
         let t = Math.max(0, d0 - 2); for (let q = 0; q < 40 && site.inland(x0 + sx * t, y0 + sy * t) > -3; q++) t += 1.5;
         const qx = x0 + sx * t, qy = y0 + sy * t;
         if (site.inland(qx, qy) > -3 || t > d0 + 45) continue;
-        const b = { x: qx + sx * L / 2, y: qy + sy * L / 2, h: Math.atan2(sy, sx), l: L, col, big: true };
+        const b = { x: qx + sx * L / 2, y: qy + sy * L / 2, h: Math.atan2(sy, sx), l: L, col, big: !kind || L > 17 }; if (kind) { b.kind = kind; b.tall = tall; if (kind !== 'megaW' && kind !== 'yachtW') { b.big = false; b.col = v2(qr()); } }
         // (open water under the whole hull, and beyond the bow)
         if (site.inland(b.x, b.y) > -L * 0.35 || site.inland(qx + sx * L, qy + sy * L) > -L * 0.5 || !free(b)) continue;
         W.boats = W.boats || []; W.boats.push(b); for (const p of hullPts(b)) obs.push(p); made++;

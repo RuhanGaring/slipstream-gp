@@ -51,7 +51,8 @@
   const idOf = (place, seed, cand, opt, lv) => 'gen2-' + place + '-' + seed + '-' + cand + '-' + (lv || lvOf(place)) + (codeOf(opt) ? '-' + codeOf(opt) : '');
   function parseId(id) {
     const m = /^gen2-([a-z]+)-(\d+)-(\d+)-(1\d)(?:-([a-z0-9]+))?$/.exec(id || '');
-    return m && places.has(m[1]) && +m[4] <= lvOf(m[1]) ? { style: m[1], seed: +m[2], cand: +m[3], lv: +m[4], opt: optOf(m[5]) } : null;
+    // (from: the first layout a place knows; the ones before it are js/trackgen2.js's, as Harbour City's up to 12)
+    return m && places.has(m[1]) && +m[4] <= lvOf(m[1]) && +m[4] >= (places.get(m[1]).from || LV) ? { style: m[1], seed: +m[2], cand: +m[3], lv: +m[4], opt: optOf(m[5]) } : null;
   }
 
   // A place: { attempt(seed, k, opt, r, lv) -> { tr, def, info: { corners, range, gMax }, note } or { fail: 'why' },

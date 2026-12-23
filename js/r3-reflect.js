@@ -35,12 +35,14 @@
     let run = null;
     self.onmessage = e => {
       const d = e.data;
-      if (d.type === 'start') run = begin(d.cell);
+      if (d.type === 'start') run = begin(d.cell, d.fringe);
       else if (d.type === 'job') run.job(d.job);
       else if (d.type === 'end') run.end();
     };
-    function begin(cell) {
+    function begin(cell, fringe) {
       const inv = 1 / cell;
+      // (fringe: { C, on, k }: outside the C metre squares listed in `on` the grid is k times as coarse; its cells have keys below zero)
+      const close = fringe ? new Set(fringe.on) : null, inv2 = fringe ? inv / fringe.k : 0;
       const keys = new Map();
       // per cell: position sum (3), vertex count, colour and glow sums weighted by the area of the
       // triangles touching the cell (3 + 3), that area. (By area, not by vertex: the dense, thin
@@ -49,8 +51,9 @@
       let cap = 1 << 16, n = 0;
       let sums = new Float64Array(cap * W), ck = new Float64Array(cap);
       const cellOf = (x, y, z) => {
-        const ix = Math.floor(x * inv) + 32768, iz = Math.floor(z * inv) + 32768, iy = Math.floor(y * inv) + 512;
-        const key = (ix * 65536 + iz) * 1024 + iy;
+        const far = close && !close.has(Math.floor(x / fringe.C) * 65536 + Math.floor(z / fringe.C)), v = far ? inv2 : inv;
+        const ix = Math.floor(x * v) + 32768, iz = Math.floor(z * v) + 32768, iy = Math.floor(y * v) + 512;
+        const key = far ? -1 - ((ix * 65536 + iz) * 1024 + iy) : (ix * 65536 + iz) * 1024 + iy;
         let i = keys.get(key);
         if (i === undefined) {
           i = n++;
@@ -141,13 +144,13 @@
   const workerUrl = () => wurl || (wurl = URL.createObjectURL(new Blob(['(' + workerMain.toString() + ')(self);'], { type: 'text/javascript' })));
   // (each mesh its own message, with a pause for the page between: handing a mesh over copies it,
   // and the scenery is tens of millions of vertices)
-  function runJobs(jobs, cell, onDone, pause) {
+  function runJobs(jobs, cell, onDone, pause, fringe) {
     return new Promise((res, rej) => {
       let w;
       try { w = new Worker(workerUrl()); } catch (e) { rej(e); return; }
       w.onmessage = e => { w.terminate(); if (onDone) onDone(); res(e.data); };
       w.onerror = e => { w.terminate(); rej(e); };
-      w.postMessage({ type: 'start', cell });
+      w.postMessage({ type: 'start', cell, fringe });
       (async () => {
         for (const job of jobs) { w.postMessage({ type: 'job', job: job.make ? job.make() : job }); await pause(); }
         w.postMessage({ type: 'end' });
@@ -233,7 +236,8 @@
   // ---------- building ----------
   // root: the circuit's scenery; skip(o): objects to leave out (the grass); onProgress(0..1)
   // near(x, z): whether a point is close enough to the circuit to show in a reflection
-  async function build(renderer, root, cell, skip, onProgress, near) {
+  // fringe: where the grid may be coarser (see begin above); none: one grid for all, as it always was
+  async function build(renderer, root, cell, skip, onProgress, near, fringe) {
     const t0 = performance.now(), pause = pacer(8);
     root.updateMatrixWorld(true);
     const coarse = [], fine = [];
@@ -302,7 +306,7 @@
     let done = 0;
     const total = bins.filter(b => b.jobs.length).length + (fine.length ? 1 : 0);
     const tick = () => { done++; if (onProgress) onProgress(0.1 + 0.75 * done / Math.max(1, total)); };
-    const parts = await Promise.all(bins.filter(b => b.jobs.length).map(b => runJobs(b.jobs, cell, tick, pause)).concat(fine.length ? [runJobs(fine, 0.15, tick, pause).then(r => Object.assign(r, { fine: true }))] : []));
+    const parts = await Promise.all(bins.filter(b => b.jobs.length).map(b => runJobs(b.jobs, cell, tick, pause, fringe)).concat(fine.length ? [runJobs(fine, 0.15, tick, pause).then(r => Object.assign(r, { fine: true }))] : []));
     // merge: the same cell from two workers becomes one vertex (the fine grid's cells stay apart)
     const ids = new Map();
     let n = 0;

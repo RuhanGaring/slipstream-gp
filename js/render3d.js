@@ -2212,7 +2212,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const poleMat = F1.R3S.patch(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 })); // (galvanised steel gone dull: a light grey, brighter than the night sky behind it)
     const frameMat = F1.R3S.patch(std({ color: 0x2a2d31, roughness: 0.6, metalness: 0.4 }));
     const lampMat = new THREE.MeshBasicMaterial({ color: FLOOD_C.clone().multiplyScalar(30), fog: false });
-    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(city ? 0.09 : 0.2, city ? 0.13 : 0.34, 1, 10).translate(0, 0.5, 0), poleMat, n);
+    // (Harbour City from layout 13 on: the lamp hangs from an arm, and pole and arm catch some of its light, so that by night the head is
+    // seen to hang from something. Elsewhere in the towns it still floats a third of the way over the road, as it always has)
+    const armed = city && F1.R3Harbour && F1.R3Harbour.of(tr), litBy = (m, key, k) => { m.userData.patchKey = key; m.userData.patchExtra = sh => { sh.vertexShader = 'varying float vPh;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPh = position.y;'); sh.fragmentShader = 'varying float vPh;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.93, 0.82) * (' + k + ' * uFloodOn / uSelfK);'); }; return m; };
+    const poleM = armed ? F1.R3S.patch(litBy(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 }), 'hbPole', '(0.0012 + 0.006 * vPh * vPh * vPh * vPh)')) : poleMat;
+    const arm = armed ? new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.09, 1).translate(0, 0, 0.5), F1.R3S.patch(litBy(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 }), 'hbArm', '0.007')), n) : null;
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(city ? 0.09 : 0.2, city ? 0.13 : 0.34, 1, 10).translate(0, 0.5, 0), poleM, n);
     // a tower's head: a frame of lamp banks (two rows of five in a real one), the lamps on its face
     const hw = city ? 0.9 : 6, hh = city ? 0.3 : 2.6;
     const frame = new THREE.InstancedMesh(new THREE.BoxGeometry(hw, hh, city ? 0.3 : 0.5), frameMat, n);
@@ -2231,6 +2236,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       o.position.set(x, y, z); o.rotation.set(0, 0, 0); o.scale.set(1, h, 1); o.updateMatrix(); pole.setMatrixAt(j, o.matrix);
       // the head faces the track, aimed down at it (a town's lamp hangs over the road, face down)
       o.scale.set(1, 1, 1); o.position.set(x, y + h + hh / 2, z);
+      if (arm) { const l = Math.hypot(tx - x, tz - z); o.position.set(x, y + h - 0.05, z); o.lookAt(tx, y + h - 0.05 + l * 0.03, tz); o.scale.set(1, 1, l * 0.35); o.updateMatrix(); arm.setMatrixAt(j, o.matrix); o.scale.set(1, 1, 1); }
       if (city) { o.position.set(x + (tx - x) * 0.35, y + h, z + (tz - z) * 0.35); o.lookAt(tx, Tracks.groundAt(tr, tx, tz), tz); }
       else o.lookAt(tx, Tracks.groundAt(tr, tx, tz), tz);
       o.updateMatrix(); frame.setMatrixAt(j, o.matrix); lamp.setMatrixAt(j, o.matrix);
@@ -2320,7 +2326,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
     }
     // (the big cities: the truss and its heads in the single lamps' place. A head under three pixels is left to its point of glare)
-    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null, solid = [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
+    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null, solid = arm ? [pole, arm, frame, lamp] : [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
     if (TR) {
       const fw = 0.54, fh = 0.28, L = TR.heads, hg = new THREE.PlaneGeometry(fw, fh).translate(0, 0, 0.09), hm = lampMat; gGlow = []; gAim = []; nLamp = L.length;
       hm.onBeforeCompile = sh => { sh.uniforms.uHead = uHead; sh.vertexShader = 'uniform float uHead;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed *= smoothstep(1.6, 3.0, 0.6 * uHead / max(0.1, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition)));\n#endif'); };
@@ -2385,7 +2391,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? solid : solid.concat(glare)) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && tr.gen2.big && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite, { D: A.data, w: cw, h: ch, k, x0, z0 }) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && (tr.gen2.big || townNight(tr)) && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite, { D: A.data, w: cw, h: ch, k, x0, z0 }, townNight(tr)) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
@@ -3192,7 +3198,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const T = F1.R3Tunnel.of(tr), S3 = F1.R3S.U; F1.R3Tunnel.use(T);
       if (T) { if (!built.tunMask) built.tunMask = F1.R3Tunnel.mask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
       else { S3.uTunMap.value = null; S3.uTunBox.value.set(0, 0, 0, 0); }
-      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && tr.gen2.big)); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandC.value = tr.gen2 && tr.gen2.big ? 0.42 : 1; }
+      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && (tr.gen2.big || townNight(tr)))); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandC.value = tr.gen2 && tr.gen2.big ? 0.42 : 1; }
     state.tr = tr; state.root = built.root; rigScenery(built.root); state.gantry = built.gantry; state.water = built.water; state.tvCams = built.tvCams; state.grass = built.grass; state.wheel = built.wheel || null;
     circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
@@ -4904,7 +4910,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             g2.fillStyle = l.bg; g2.fillRect(0, k * RH, 512, RH);
             g2.fillStyle = l.fg; g2.font = 'bold 40px Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(l.txt, 256, k * RH + RH / 2 + 2);
             for (let q = 0; q < 6; q++) { g2.fillStyle = q % 2 ? '#151515' : '#e6c21a'; g2.fillRect(q * 12, k * RH, 12, RH); g2.fillRect(440 + q * 12, k * RH, 12, RH); }
-            const v0 = 1 - (k + 1) / CX.lab.length, v1 = 1 - k / CX.lab.length, [A, B2, C2, D] = l.q, e1 = B2.clone().sub(A), e2 = D.clone().sub(A), nn = e1.clone().cross(e2).normalize().negate(), k0 = la.k;
+            const v0 = 1 - (k + 1) / CX.lab.length, v1 = 1 - k / CX.lab.length, [A, B2, C2, D] = (l.q[1].x - l.q[0].x) * l.f[1] - (l.q[1].z - l.q[0].z) * l.f[0] < 0 ? [l.q[1], l.q[0], l.q[3], l.q[2]] : l.q, nn = { x: l.f[0], y: 0, z: l.f[1] }, k0 = la.k;   // (f: the way the board faces. The vehicles' frames are each other's mirror image on the two sides of the road: the words run from the reader's left on both)
             [[A, 0, v0], [B2, 1, v0], [C2, 1, v1], [D, 0, v1]].forEach(([pt, u, v]) => la.v(pt.x + nn.x * 0.01, pt.y, pt.z + nn.z * 0.01, nn.x, nn.y, nn.z, u, v));
             la.t(k0, k0 + 1, k0 + 2); la.t(k0, k0 + 2, k0 + 3);
           });
@@ -6007,6 +6013,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = lg.get((i0 + i) + ',' + (j0 + j)); if (a) for (let k = 0; k < a.length; k += 2) { const d = (a[k] - x) ** 2 + (a[k + 1] - z) ** 2; if (d < b) b = d; } }
         return Math.sqrt(b);
       };
+      // (how much of a line the race has rubbed off: most of it where the racing line crosses it, a little where the two run side by side)
+      const HB = F1.R3Harbour && F1.R3Harbour.of(tr), worn = (p, r) => { if (!tr.line || !tr.line.off) return false; const m = lapAt(tr, p[0], p[1]); if (!m || m.bar > 0) return false; const d = Math.abs(m.dl - tr.line.off[m.i]), k = Math.round(16 / tr.ds), across = Math.abs(tr.line.off[(m.i + k) % N] - tr.line.off[(m.i + N - k) % N]) / 32; return r() < (0.06 + 0.3 * U.clamp((across - 0.02) / 0.04, 0, 1)) * (1 - U.smooth(U.clamp((d - 0.7) / 1.3, 0, 1))); };
       const yellowP = col('#d9b02a'), wordA = new Acc(), wordsP = U.rng(9173);
       const tri = (a, b, c) => { const v = q => mark.v(q[0], paintY(q[0], q[1]), q[1], 0, 1, 0, q[0] / 9, q[1] / 9, tone); const i = v(a); v(b); v(c); mark.t(i, i + 1, i + 2); };
       // a line along any curve
@@ -6059,9 +6067,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const n = Math.max(1, Math.ceil((t1 - t0) / STEP));
           let prev = null;
           for (let k = 0; k <= n; k++) {
-            const t = t0 + (t1 - t0) * k / n, c = typeof q === 'function' ? q(t) : q, thin = w < 0.3, wob = thin ? 1 + 0.2 * Math.sin(t * 0.9 + e0.L) * Math.sin(t * 0.37 + c) + (wordsP() - 0.5) * 0.12 : 1, frayed = thin && (k === 0 || k === n) ? 0.72 : 1, wv = w * wob * frayed, a = at(t, c - wv / 2), b = at(t, c + wv / 2);
+            const t = t0 + (t1 - t0) * k / n, c = typeof q === 'function' ? q(t) : q, thin = w < 0.3, wob = thin ? 1 + 0.2 * Math.sin(t * 0.9 + e0.L) * Math.sin(t * 0.37 + c) + (wordsP() - 0.5) * 0.12 : 1, frayed = thin && (k === 0 || k === n) ? 0.72 : 1, wv = w * wob * frayed * (HB && thin ? 0.8 : 1), a = at(t, c - wv / 2), b = at(t, c + wv / 2);
             if (thin) noteLine(a[0], a[1]);
             if (!ok(a) || !ok(b) || (flaky && wordsP() < flaky)) { prev = null; continue; }
+            if (HB && thin && worn(a, wordsP)) { prev = null; continue; }
             const v0 = mark.v(a[0], paintY(a[0], a[1]), a[1], 0, 1, 0, a[0] / 9, a[1] / 9, tone), v1 = mark.v(b[0], paintY(b[0], b[1]), b[1], 0, 1, 0, b[0] / 9, b[1] / 9, tone);
             if (prev != null) { mark.t(prev, prev + 1, v0); mark.t(prev + 1, v1, v0); }
             prev = v0;
@@ -6074,6 +6083,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // each road's paint has its own age: bright on the newest, thin and broken on the oldest
         const age = wordsP(), fresh = white.clone().multiplyScalar(age > 0.75 ? 0.68 : 1 - 0.34 * age);
         tone = fresh; flaky = age > 0.75 ? 0.3 : 0;
+        // (Harbour City from layout 13 on: every line a little narrower and duller, in bits where it is old, and rubbed away
+        // where the cars run over it)
+        if (HB) { tone = white.clone().multiplyScalar(0.62 - 0.2 * age); flaky = 0.05 + 0.2 * age; }
         // a crossing's bars lie along the road, kerb to kerb, the centre line stopping a metre short
         const zebra = (z0, z1) => {
           if (z0 < 2 || z1 > L - 2 || blocks.some(b => z1 > b[0] - 8 && z0 < b[1] + 8)) return false;
@@ -6141,6 +6153,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const free = (a, b, cut0) => { let out = [[a, b]]; for (const g of cut0) { const o = []; for (const [p, q] of out) { if (g[1] <= p || g[0] >= q) { o.push([p, q]); continue; } if (g[0] > p) o.push([p, g[0]]); if (g[1] < q) o.push([g[1], q]); } out = o; } return out.filter(r => r[1] - r[0] > 0.4); };
         const solid = (q, w, a, b, cut0) => { for (const [p, r] of free(a, b, cut0)) band(p, r, q, w); };
         const dashes = (q, w, on, off, a0 = lo, b0 = hi) => { for (let t = a0; t + on <= b0; t += on + off) if (!blocks.some(g => t + on > g[0] && t < g[1])) band(t, t + on, q, w); };
+        if (HB) joints.forEach((j, k) => { if (k < joints.length - 1 && arms[j.n].length >= 3) blocks.push([Sj[k] - 6, Sj[k] + 6]); }); // (broken at every crossing)
         if (minW >= 6 && hi - lo > 8) {
           const stretch = [lo], real = [];
           joints.forEach((j, k) => { if (k < joints.length - 1 && arms[j.n].length >= 3 && Sj[k] - lo > 100 && hi - Sj[k] > 100) real.push(Sj[k]); });
@@ -6506,9 +6519,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // A generated town's sea, streets, quay walls, breakwaters and marina, its yachts and the
   // tunnel the lap runs through (js/trackgen2.js; render.js townScenery places the buildings and
   // trees). Returns the sea's mesh.
+  // (the lamps of a harbour town that has them, js/r3-harbour.js: not on Low and below, which stay as light as they were)
+  const townNight = tr => (F1.R3Harbour && !GFX.lite ? F1.R3Harbour.night(tr) : null);
   function* buildTownG(root, tr, W2, add, M) {
     if (W2.town.big) return yield* F1.CityFloor.buildG({ tr, W2, root, add, M, GFX, Acc, geoOf, col, std, pbr, T, offLine, ribbon, stoneKerb: stoneKerbTex });
-    const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049);
+    const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049), HB = F1.R3Harbour && F1.R3Harbour.of(tr) ? F1.R3Harbour : null;
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, pad = 900;
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
@@ -6552,7 +6567,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     {
       const dk = new Batch(false), box = new THREE.BoxGeometry(1, 1, 1), rock = new Batch(true), rk = new THREE.DodecahedronGeometry(1, 0);
       const strip = (B, a, c, w, y0, y1) => { const l = Math.hypot(c[0] - a[0], c[1] - a[1]); B.add(box, mat((a[0] + c[0]) / 2, (y0 + y1) / 2, (a[1] + c[1]) / 2, -Math.atan2(c[1] - a[1], c[0] - a[0]), l + w * 0.5, y1 - y0, w)); };
-      for (const pl of site.piers) for (let k = 0; k < pl.length - 1; k++) {
+      if (!HB || !HB.piers(tr, dk, rock, mat, !!GFX.lite)) for (const pl of site.piers) for (let k = 0; k < pl.length - 1; k++) {
         strip(dk, pl[k], pl[k + 1], site.pierW, -6, 2.6);
         const a = pl[k], c = pl[k + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]), ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l;
         for (let t = 0; t < l; t += 2.2) for (const sd of [-1, 1]) {
@@ -6560,8 +6575,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           rock.add(rk, mat(a[0] + ux * t - uz * sd * o, 0.2 + rnd() * 1.4, a[1] + uz * t + ux * sd * o, rnd() * 6, s2, s2 * 0.7, s2, rnd(), rnd()), new THREE.Color().setHSL(0.09, 0.08, 0.42 + rnd() * 0.2));
         }
       }
-      for (const pl of site.pontoons || []) strip(dk, pl[0], pl[1], 2.6, 0.2, 0.75);
-      for (const pl of site.fingers || []) strip(dk, pl[0], pl[1], 1.1, 0.25, 0.65);
+      if (!HB || !HB.decks(tr, rock, mat, !!GFX.lite)) { for (const pl of site.pontoons || []) strip(dk, pl[0], pl[1], 2.6, 0.2, 0.75); for (const pl of site.fingers || []) strip(dk, pl[0], pl[1], 1.1, 0.25, 0.65); }
       add((yield* geoOf(dk)), M.concrete, { cast: true }); add((yield* geoOf(rock)), M.vcol, { cast: true });
     }
     // the boats in their berths (js/r3-boats.js): yachts from 17 m, below that open motorboats, small cruisers and the odd sailing boat
@@ -6570,12 +6584,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const L = [], br = U.rng(5077 + (tr.def.seed || 1)), rgb = c => { const q = col(c); return [q.r, q.g, q.b]; };
       for (const it of W2.boats || []) {
         const mast = !it.big && rnd() < 0.3; // (this draw of rnd is kept in its place: what follows is laid out by the same row of numbers)
-        const c = rgb(it.col); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, kind: mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch', col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
+        const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch', col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
       if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
     }
     // the tunnel under the seafront hotel (js/r3-tunnel.js)
     yield 'town tunnel';
+    // (what the floor throws back up: a warm grey in the old tunnels, a plain one in the long low ones, where all of it had gone brown)
+    { const T = F1.R3Tunnel.of(tr), low = !!(T && T.low); TUN_FLOOR.set(low ? '#464647' : '#4a443c'); }
     if (F1.R3Tunnel.of(tr)) yield* F1.R3Tunnel.buildG({ tr, T: F1.R3Tunnel.of(tr), add, M, Acc, Batch, geoOf, mat, lite: !!GFX.lite });
     // Flags along the seafront, as round Monaco's harbour on a race weekend: a white pole every
     // 18 m on the water side of the lap, its flag stiff in the sea breeze; and cafe terraces on
@@ -6685,6 +6701,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
+      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
       add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       add((yield* geoOf(cap)), M.concrete, { cast: true });
       add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });
@@ -9552,7 +9569,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     put(-0.25, 1.32, -0.62, 1.95, 0.25, 1.0, red);
     put(0.3, 2.79, -0.62, 0.16, 0.06, 0.16, '#2a2c30'); CX.bea.push(P(0.3, 2.9, -0.62).clone());    // the beacon
     // the fleet board on the chassis's track side
-    CX.lab.push({ q: [P(-2.6, 0.72, -0.87).clone(), P(-0.7, 0.72, -0.87).clone(), P(-0.7, 1.38, -0.87).clone(), P(-2.6, 1.38, -0.87).clone()], txt: 'RECOVERY ' + String(C.n).padStart(2, '0'), bg: '#b8232b', fg: '#ffffff' });
+    CX.lab.push({ f: [-tr.nx[C.i] * C.sd, -tr.ny[C.i] * C.sd], q: [P(-2.6, 0.72, -0.87).clone(), P(-0.7, 0.72, -0.87).clone(), P(-0.7, 1.38, -0.87).clone(), P(-2.6, 1.38, -0.87).clone()], txt: 'RECOVERY ' + String(C.n).padStart(2, '0'), bg: '#b8232b', fg: '#ffffff' });
     // the engine cover and the boom: a box section 0.5 by 0.6, its inner stage out at the front, the carriage
     put(-1.7, 1.75, 0.5, 2.0, 0.6, 1.05, red);
     rod(-2.7, 2.05, 0.5, 2.6, 1.55, 0.5, 0.55, red);
@@ -9589,7 +9606,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const a of [0.9, -0.9]) CX.bea.push(P(a, 4.72, 1.9).clone());                                // the beacons
     put(4.7, 3.82, 0.1, 0.3, 0.1, 1.6, dk); for (const o of [-0.6, 0.8]) CX.bea.push(P(4.7, 3.93, o).clone());
     // the fleet board along the carrier's track side, as Monaco's 'POWER LIFTER 23'
-    CX.lab.push({ q: [P(-3.6, 1.2, -1.39).clone(), P(1.2, 1.2, -1.39).clone(), P(1.2, 2.3, -1.39).clone(), P(-3.6, 2.3, -1.39).clone()], txt: 'RECOVERY ' + String(C.n).padStart(2, '0'), bg: '#c9a03a', fg: '#151515' });
+    CX.lab.push({ f: [-tr.nx[C.i] * C.sd, -tr.ny[C.i] * C.sd], q: [P(-3.6, 1.2, -1.39).clone(), P(1.2, 1.2, -1.39).clone(), P(1.2, 2.3, -1.39).clone(), P(-3.6, 2.3, -1.39).clone()], txt: 'RECOVERY ' + String(C.n).padStart(2, '0'), bg: '#c9a03a', fg: '#151515' });
     // the boom: pivot 5 m up at the superstructure's front, out over the barrier toward the track (th from the
     // upright: raised 65 to 69 degrees)
     const pu = 5.0, po = -0.2, du = Math.cos(th), dO = -Math.sin(th), seg = [1.0, 0.85, 0.7, 0.55], sl = L / 4 + 0.9;
@@ -12746,7 +12763,10 @@ void main() {
         const tr = state.tr, near = new Set(), C = 50, Rc = 6;
         for (let i = 0; i < tr.N; i += 2) { const cx = Math.floor(tr.x[i] / C), cz = Math.floor(tr.y[i] / C); for (let a = -Rc; a <= Rc; a++) for (let b = -Rc; b <= Rc; b++) if (a * a + b * b <= Rc * Rc + 1) near.add((cx + a) * 65536 + (cz + b)); }
         t0 = performance.now();
-        data = await R.build(renderer, root, cell, skip, prog, (x, z) => near.has(Math.floor(x / C) * 65536 + Math.floor(z / C)));
+        // (Harbour City from layout 13 on: a whole hillside of houses stands within those 300 m. What is more than about 50 m
+        // from the lap is kept at a third of the detail: a mirror image that far off is a few pixels on the car)
+        let fringe = null; if (F1.R3Harbour && F1.R3Harbour.of(tr)) { const q = 25, on = new Set(); for (let i = 0; i < tr.N; i += 2) { const cx = Math.floor(tr.x[i] / q), cz = Math.floor(tr.y[i] / q); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b < 7) on.add((cx + a) * 65536 + (cz + b)); } fringe = { C: q, on: [...on], k: 3 }; }
+        data = await R.build(renderer, root, cell, skip, prog, (x, z) => near.has(Math.floor(x / C) * 65536 + Math.floor(z / C)), fringe);
         U.measure('reflections: built', t0);
         R.save(key, data);
       }

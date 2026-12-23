@@ -610,14 +610,16 @@
   // wall it falls to a third within nine metres and dies out over the next forty (aerial photographs of night races: the road
   // beside the track a quarter to a third as bright).
   C.raceLight = tr => { const w = wallOf(tr); return (x, z) => { const d = w(x, z); if (d <= 0.5) return 1; const t = U.clamp((d - 0.5) / 8.5, 0, 1); return d < 9 ? 1 - 0.7 * t * (2 - t) : 0.3 * Math.exp((9 - d) / 14); }; };
-  C.lightMap = (tr, fb, lite, race) => {
-    const pad = 480, box = [fb[0] - pad, fb[1] - pad, fb[2] + 2 * pad, fb[3] + 2 * pad], big = tr.gen2.big, t0 = performance.now(), dry = big.kind === 'boulevard', S = (lite ? 768 : 1536) / Math.max(box[2], box[3]), W = Math.max(1, Math.round(box[2] * S)), H = Math.max(1, Math.round(box[3] * S)), D = new Float32Array(W * H * 4), LF = lapField(tr);
+  // (own: a town that is no big city but has lamps of its own, js/r3-harbour.js. It climbs a hill, and the floodlight map knows the
+  // ground only near the lap: there alpha holds the ground's height instead, over the range handed on as a negative g.)
+  C.lightMap = (tr, fb, lite, race, own) => {
+    const pad = 480, box = [fb[0] - pad, fb[1] - pad, fb[2] + 2 * pad, fb[3] + 2 * pad], big = own || tr.gen2.big, t0 = performance.now(), dry = big.kind === 'boulevard', S = (lite ? 768 : 1536) / Math.max(box[2], box[3]), W = Math.max(1, Math.round(box[2] * S)), H = Math.max(1, Math.round(box[3] * S)), D = new Float32Array(W * H * 4), LF = lapField(tr);
     const put = (x, z, h, R, f) => { // f(dx, dz) -> how much of the source reaches the ground there
       const i0 = Math.max(0, Math.floor((x - R - box[0]) * S)), i1 = Math.min(W - 1, Math.ceil((x + R - box[0]) * S)), j0 = Math.max(0, Math.floor((z - R - box[1]) * S)), j1 = Math.min(H - 1, Math.ceil((z + R - box[1]) * S));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = box[0] + (i + 0.5) / S - x, dz = box[1] + (j + 0.5) / S - z, e = f(dx, dz) * U.clamp(3 - 3 * Math.hypot(dx, dz) / R, 0, 1); if (!(e > 1e-5)) continue; const o = (j * W + i) * 4; D[o] += e * h[0]; D[o + 1] += e * h[1]; D[o + 2] += e * h[2]; D[o + 3] += e * h[3]; }
     };
     // (everywhere a little: the sky over a city and the walls round a street give its light back)
-    const am = dry ? [0.024, 0.0217, 0.019] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
+    const am = big.sky ? big.sky : dry ? [0.024, 0.0217, 0.019] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
     // (street lamps: 9 m up, their light down and out, 27 m to the next)
     const lc = dry ? [1, 0.84, 0.63] : [1, 0.89, 0.72];
     // (beside the lap the race's own lamps drown them)
@@ -633,10 +635,11 @@
     const B = new Uint8Array(W * H * 8), n4 = W * H * 4; let hi = 0; // (two maps in one: above, the same light with the race's own in the alpha, for the ground, js/r3-shaders.js cityPx)
     for (let i = 0; i < D.length; i += 4) { const m = (D[i] + D[i + 1] + D[i + 2]) / 3; hi = Math.max(hi, m); for (let q = 0; q < 3; q++) B[i + q] = Math.min(255, Math.round(255 * Math.sqrt(Math.max(0, D[i + q] / (1 + 0.5 * m))))); B[i + 3] = m > 1e-5 ? Math.min(255, Math.round(255 * D[i + 3] / m / 45)) : 0; B[n4 + i] = B[i]; B[n4 + i + 1] = B[i + 1]; B[n4 + i + 2] = B[i + 2]; }
     if (race) { const { D: RD, w: rw, h: rh, k: rk, x0, z0 } = race; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = (box[0] + (i + 0.5) / S - x0) * rk - 0.5, z = (box[1] + (j + 0.5) / S - z0) * rk - 0.5; if (x < 0 || z < 0 || x >= rw - 1 || z >= rh - 1) continue; const a = Math.floor(x), b = Math.floor(z), u = x - a, v = z - b, o = (b * rw + a) * 4; B[n4 + (j * W + i) * 4 + 3] = Math.round((RD[o] * (1 - u) + RD[o + 4] * u) * (1 - v) + (RD[o + rw * 4] * (1 - u) + RD[o + rw * 4 + 4] * u) * v); } }
+    let rise = 0; if (big.slope) { const q = 8, w = Math.ceil(W / q) + 1, h = Math.ceil(H / q) + 1, Z = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) rise = Math.max(rise, Z[j * w + i] = big.land(box[0] + i * q / S, box[1] + j * q / S)); rise = Math.max(60, rise); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i / q, y = j / q, a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, o = b * w + a; B[(j * W + i) * 4 + 3] = Math.round(255 * ((Z[o] * (1 - u) + Z[o + 1] * u) * (1 - v) + (Z[o + w] * (1 - u) + Z[o + w + 1] * u) * v) / rise); } }
     const t = new THREE.DataTexture(B, W, H * 2, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
     let g = 0; for (let i = 0; i < tr.N; i += 16) g += big.land(tr.x[i], tr.y[i]) * 16 / tr.N;
     C.light = { W, H, ms: Math.round(performance.now() - t0), hi: +hi.toFixed(3), lamps: (big.lamps || []).length, far: (big.farLamps || []).length, lights: (big.lights || []).length };
-    return { tex: t, box: new THREE.Vector4(box[0], box[1], 1 / box[2], 0.5 / box[3]), g };
+    return { tex: t, box: new THREE.Vector4(box[0], box[1], 1 / box[2], 0.5 / box[3]), g: rise ? -rise : g };
   };
 
   // ---------- the city's light in the air low over the horizon, by night ----------
