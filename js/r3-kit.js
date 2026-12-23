@@ -813,13 +813,17 @@
   // square costs one draw a part however many pieces cross it; bent on the GPU as runG's.
   K.runsG = function* (root, asset, runs, o = {}) {
     const a = K.assets[asset]; if (!a || !runs.length) return [];
-    const cell = o.cell || 170, cells = new Map(), base = root.userData.kitBase || (root.userData.kitBase = new Map()), chunks = [];
+    // (the length of the module as it was modelled: the index gives 1 m for the four metres of TecPro, and what lies past the
+    // end of a module's own piece of line is flung out along its curve)
+    const len = a.variants[0].x1 > a.len * 1.5 ? Math.round(a.variants[0].x1) : a.len, cell = o.cell || 170, cells = new Map(), base = root.userData.kitBase || (root.userData.kitBase = new Map()), chunks = [];
     let rs = (o.seed || 1) * 9301 + 49297; const rnd = () => ((rs = (rs * 9301 + 49297) % 233280) / 233280);
     for (let pts of runs) {
       if (pts.length < 2) continue;
       { const p0 = pts[0], p1 = pts[1]; if (-(p1.z - p0.z) * p0.fx + (p1.x - p0.x) * p0.fz < 0) pts = pts.slice().reverse(); }
-      const n = pts.length, S = new Float64Array(n); for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-      const total = S[n - 1], nm = Math.max(1, Math.round(total / a.len)), k = total / nm; if (total < a.len * 0.45) continue;
+      // (square to its own line, not to the road it stands beside at an angle)
+      const n = pts.length; pts = pts.map((p, i) => { const u = pts[Math.max(0, i - 1)], v = pts[Math.min(n - 1, i + 1)], dx = v.x - u.x, dz = v.z - u.z, l = Math.hypot(dx, dz); return l < 1e-3 ? p : { x: p.x, y: p.y, z: p.z, fx: -dz / l, fz: dx / l }; });
+      const S = new Float64Array(n); for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      const total = S[n - 1], nm = Math.max(1, Math.round(total / len)), k = total / nm; if (total < len * 0.3) continue;
       let seg = 0; const at = s => { while (seg < n - 2 && S[seg + 1] < s) seg++; const p = pts[seg], q = pts[seg + 1], l = S[seg + 1] - S[seg], t = l > 1e-6 ? Math.min(1, Math.max(0, (s - S[seg]) / l)) : 0, fx = p.fx + (q.fx - p.fx) * t, fz = p.fz + (q.fz - p.fz) * t, m = Math.hypot(fx, fz) || 1; return [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t, fx / m, fz / m]; };
       let A = at(0); for (let i = 0; i < nm; i++) { const B = at((i + 1) * k), key = Math.floor((A[0] + B[0]) / 2 / cell) + ',' + Math.floor((A[2] + B[2]) / 2 / cell), vi = Math.floor(rnd() * a.variants.length); let c = cells.get(key); if (!c) cells.set(key, c = new Map()); (c.get(vi) || c.set(vi, []).get(vi)).push(A, B); A = B; }
     }
@@ -837,7 +841,7 @@
       const nl = Math.max(...[...c.keys()].map(vi => a.variants[vi].lods.length)), box = new THREE.Box3(), meshes = []; for (let l = 0; l < nl; l++) meshes.push([]);
       for (const [vi, E] of c) {
         const va = a.variants[vi], n = E.length / 2, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4);
-        for (let j = 0; j < n; j++) { const p = E[2 * j], q = E[2 * j + 1]; A.set([p[0], p[1], p[2], 0], j * 4); B.set([q[0], q[1], q[2], a.len], j * 4); C.set([p[3], p[4], q[3], q[4]], j * 4); box.expandByPoint(new THREE.Vector3(p[0], p[1] - 0.5, p[2])); box.expandByPoint(new THREE.Vector3(q[0], q[1] + va.h + 0.5, q[2])); }
+        for (let j = 0; j < n; j++) { const p = E[2 * j], q = E[2 * j + 1]; A.set([p[0], p[1], p[2], 0], j * 4); B.set([q[0], q[1], q[2], len], j * 4); C.set([p[3], p[4], q[3], q[4]], j * 4); box.expandByPoint(new THREE.Vector3(p[0], p[1] - 0.5, p[2])); box.expandByPoint(new THREE.Vector3(q[0], q[1] + va.h + 0.5, q[2])); }
         const iA = new THREE.InstancedBufferAttribute(A, 4), iB = new THREE.InstancedBufferAttribute(B, 4), iC = new THREE.InstancedBufferAttribute(C, 4);
         for (let l = 0; l < nl; l++) { const lv = Math.min(l, va.lods.length - 1); for (const part in va.lods[lv]) {
           const mt = matOf(a, part, o, true); if (!mt) continue; const b = own(vi, lv, part), g = new THREE.InstancedBufferGeometry(); g.index = b.index;

@@ -408,7 +408,7 @@
     // straight 28 m boxes every 30 m, alike in length, each with its own end walls.)
     // (a circuit written by hand, js/circuits.js, names its stands: the first is the main one, each as long as given)
     // (layout 12: what stands where is worked out in js/surround-plan.js; its stands come below, whole)
-    if (tr.s12) F1.Surround.plan(tr);
+    if (tr.s12) yield* F1.Surround.planG(tr);
     const PL = tr.plan || null;
     if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, kind: q.kind, rows: q.rows, fix: 1 }); W.infield = []; }
     const sel = tr.s12 ? [] : PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);

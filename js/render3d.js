@@ -9834,7 +9834,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (P) return P;
       const sg = side ? 1 : -1, d0 = tr.barr[side][k] + fenceBack(side, k), L = lvl(side, k), at = t => { const dd = sg * (d0 + t), x = tr.x[k] + tr.nx[k] * dd, z = tr.y[k] + tr.ny[k] * dd; return [x, z, Tracks.groundAt(tr, x, z) - 0.06]; };
       P = [];
-      for (let q = 0; q < BANK.length - 1; q++) { const [t, h] = BANK[q], [x, z, g] = at(t); P.push([t, x, h == null || inVenue(x, z) ? g : Math.max(g, Math.min(L + h, g + 6)), z]); }
+      for (let q = 0; q < BANK.length - 1; q++) { const [t, h] = BANK[q], [x, z, g] = at(t); P.push([t, x, h == null || inVenue(x, z) ? g : Math.max(g, Math.min(L + h, g + 6, tr.s12 && q ? P[q - 1][2] + 0.6 * (t - P[q - 1][0]) : 1e9)), z]); } // (layout 12, whose ground may lie under the road's behind the rail: no steeper than earth lies)
       // (the back slope a little steeper than the front, over 3.5 to 9 m as the bank stands over the ground behind)
       const top = P[P.length - 1][2], tb = 11 + U.clamp(1.2 * (top - at(14)[2]), 3.5, 9), [xb, zb, gb] = at(tb);
       P.push([tb, xb, gb, zb]);

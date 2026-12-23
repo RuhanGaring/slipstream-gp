@@ -179,9 +179,9 @@
           const g = modern ? r.ln(fast ? 19 : 15, 0.25, 11, 28) : fast ? r.ln(6, 0.35, 3.8, 11) : r.ln(11, 0.42, 5, 22);
           for (let e = -ms(20); e <= n + ms(10); e++) { const j = mod(i0 + e, N); T[j] = hw[j] + g; } return;
         }
-        const t = tr.runT[sd][mod(ia, N)], cls = t === TARMAC ? 'rebuilt' : t === GRAVEL ? 'trap' : 'plain'; let D = D0 * r.ln(1, 0.24, 0.72, 1.7);
+        const t = tr.runT[sd][mod(ia, N)], cls = t === TARMAC ? 'rebuilt' : t === GRAVEL ? 'trap' : 'plain'; let D = D0 * r.ln(1, 0.36, 0.72, 2.1);
         if (cls === 'plain') D = fast ? r.ln(8, 0.35, 5, 17) : Math.max(r.ln(13, 0.3, 9, 24), D0 * 0.8);
-        D = Math.min(D, 62); const deep = ia + ms(r.R(0, Math.min(60, 12 + 0.5 * n * ds))), up = Math.tan(r.R(9, 19) * Math.PI / 180), dn = Math.tan(r.R(9.5, 15) * Math.PI / 180);
+        D = Math.min(D, 70); const deep = ia + ms(r.R(0, Math.min(60, 12 + 0.5 * n * ds))), up = Math.tan(r.R(9, 19) * Math.PI / 180), dn = Math.tan(r.R(9.5, 15) * Math.PI / 180);
         out.deep.push({ k, side: sd, i: mod(deep, N), D, cls });
         for (let e = 0; ; e++) { const v = D - e * ds * up; if (v < 2 || e > N / 3) break; const j = mod(deep - e, N); if (hw[j] + v > T[j]) { T[j] = hw[j] + v; if (v > 9) wedge[j] = 1; } }
         for (let e = 0; ; e++) { const v = D - e * ds * dn; if (v < 2 || e > N / 3) break; const j = mod(deep + e, N); if (hw[j] + v > T[j]) { T[j] = hw[j] + v; if (v > 9) wedge[j] = 1; } }
@@ -350,6 +350,9 @@
         const foot = t === 'bank' ? r.R(6, 12) : t === 'cut' ? r.R(1.2, 5) : r.R(2.5, 8), sl = t === 'bank' ? r.R(1.9, 2.8) : t === 'cut' ? r.R(1.5, 2.5) : r.R(2, 3.2), top = t === 'bank' ? r.R(4, 8) : r.R(12, 34), back = t === 'bank' ? sl * 1.2 : r.R(5, 9);
         for (let e = 0; e < m; e++) { const k = mod(b + e, N), u = U.smooth(Math.min(1, Math.min(e, m - 1 - e) / ez)), o = sv.off[sd][k], f0 = isNaN(o) ? foot : Math.max(foot, o + sv.wd[sd][k] / 2 + 1.2); let hh = h; const need = f0 + Math.abs(hh) * sl + top + Math.abs(hh) * back; if (need > fr - 2) hh *= Math.max(0, (fr - 2 - f0 - top * 0.5) / (need - f0 - top * 0.5)); if (z.k === 'stand') hh *= 0.75; R[sd][0][k] = hh * u; R[sd][1][k] = f0; R[sd][2][k] = sl; R[sd][3][k] = top; R[sd][4][k] = back; }
       }
+      // the paddock is level with the garages' own floor, as deep as it may become: cut into the hill, or carried out over
+      // the fall behind it (before, the ground climbed two metres up the back of the garages)
+      if (sd === q.ps && tr.pit.boxS && tr.pit.boxS.length) { const L = tr.L, bs = tr.pit.boxS.map(s => (s > L / 2 ? s - L : s)), a = ms(Math.min(...bs) - 145), b = ms(Math.max(...bs) + 130); for (let i = a; i <= b; i++) { const k = mod(i, N), f = Z.free[sd][Math.min(Z.nb - 1, Math.floor(k * ds / 10))], w = U.smooth(Math.min(1, Math.min(i - a, b - i) / ms(38))); raw[k] = Math.max(raw[k] * (1 - w), w * U.clamp(f * 0.6, 8, 92)); R[sd][0][k] *= 1 - w; } }
       // the road and its verge are level with the lap; the reach changes over 20 m or so
       for (let i = 0; i < N; i++) if (!isNaN(sv.off[sd][i])) raw[i] = Math.max(raw[i], sv.off[sd][i] + sv.wd[sd][i] / 2 + 1);
       const m = ms(12); let sum = 0; for (let e = -m; e <= m; e++) sum += raw[mod(e, N)]; for (let i = 0; i < N; i++) { shelf[sd][i] = sum / (2 * m + 1); sum += raw[mod(i + m + 1, N)] - raw[mod(i - m, N)]; }

@@ -26,7 +26,8 @@
   // the sizes of the kit's things as they stand (m, along their own x and z): js/r3-kit.js
   const SIZE = { team_truck: [16.4, 3], motorhome: [12.3, 3], cabin: [6.5, 3.1], cabin_stack: [6.5, 3.6], marquee: [16.3, 10.5], medical_unit: [9.7, 5], recovery_truck: [8.1, 2.9], service_van: [6.1, 2.7], toilet_row: [4.8, 1.4], gazebo: [3.3, 3.3], generator: [2.1, 1.1], skip: [3.7, 2.1], wheelie_bin: [0.7, 0.9], concrete_block: [1.6, 0.9], water_barrier: [2.2, 0.6] };
 
-  function plan(tr) {
+  // (a generator, so that the loading screen goes on between its parts: half a second in all)
+  function* planG(tr) {
     const S = tr.s12, P = tr.plan; if (!P || S.done) return S; S.done = 1;
     const q = S.q, ch = S.ch, Z = S.zones, sv = S.sv, N = tr.N, ds = tr.ds, L = tr.L, km = L / 1000, ps = S.ps, ms = m => Math.round(m / ds), O = register(), T = F1.Tracks;
     const old = ch.old, modern = q.place === 'modern' || q.place === 'airfield', desert = q.place === 'modern';
@@ -99,31 +100,31 @@
       for (const o of out) { if (!o.ok) continue; O.put(o.b, SOLID); if (o.e.a[0] === '#') S.houses.push({ kind: o.e.a === '#box' ? 'container' : 'tyres', x: o.b.x, y: o.b.y, w: o.b.w, h: o.b.h, a: o.b.a, hgt: o.e.hgt, seed: Math.floor(r.r() * 1e6) }); else prop(o.e.a, o.b.x, o.b.y, o.b.a, { s: o.e.s, v: Math.floor(r.r() * 4), c: o.e.a === 'team_truck' ? r.of(['#d9d9d4', '#1c2430', '#8f1d22', '#23406f', '#3b4146', '#c9cdd0', '#1f5a45', '#b8a24a']) : null }); }
       return ok;
     };
-    const fill = (r, poly, a0, share, kinds) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0; poly.forEach((p, k) => { const e = poly[(k + 1) % poly.length]; A += p[0] * e[1] - e[0] * p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); A = Math.abs(A) / 2; let want = Math.max(1, Math.round(A / 1000 * share)), n = 0; const aG = turn(r, a0, (x0 + x1) / 2, (y0 + y1) / 2); for (let t = 0; t < 46 && want > 0; t++) { const x = r.R(x0, x1), y = r.R(y0, y1); if (!inside(poly, x, y)) continue; const m = setGroup(r, r.pick(kinds), x, y, r.yes(0.55) ? aG + (r.yes(0.4) ? PI / 2 : 0) : turn(r, a0, x, y), poly); if (m) { n += m; want--; } } return n; };
+    const fill = (r, poly, a0, share, kinds) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0; poly.forEach((p, k) => { const e = poly[(k + 1) % poly.length]; A += p[0] * e[1] - e[0] * p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); A = Math.abs(A) / 2; let want = Math.max(1, Math.round(A / 1000 * share)), n = 0; const aG = turn(r, a0, (x0 + x1) / 2, (y0 + y1) / 2); for (let t = 0, T = Math.max(46, Math.min(260, want * 5)); t < T && want > 0; t++) { const x = r.R(x0, x1), y = r.R(y0, y1); if (!inside(poly, x, y)) continue; const m = setGroup(r, r.pick(kinds), x, y, r.yes(0.55) ? aG + (r.yes(0.4) ? PI / 2 : 0) : turn(r, a0, x, y), poly); if (m) { n += m; want--; } } return n; };
 
-    paddock(); stands(); yards(); buildings(); outer(); neighbours(); widen(); lanesOut(); oldTrack(); loose(); furniture(); grow();
+    for (const f of [paddock, stands, yards, buildings, outer, neighbours, widen, lanesOut, oldTrack, loose, furniture]) { const g = f(); if (g) yield* g; yield 'surroundings'; } yield* grow();
     // (the site plan's own lists now hold what is left of them: js/render.js reads those)
     P.stands = []; P.belt = 0; P.woods = P.woods; for (const o of S.pave) P.clear.push({ poly: o.poly, only: 'fields' });
     return S;
 
     // ---------- the paddock ----------
-    // Six ways a paddock has grown: a rectangle laid out in one go, a small town in the infield, one squeezed between two
-    // parts of the lap, one in a wood, one on terraces, an old one with a new half.
+    // Five ways a paddock has grown: a rectangle laid out in one go, a small town in the infield, one squeezed between two
+    // parts of the lap, one in a wood, an old one with a new half.
     function paddock() {
       const r = stream(tr.id, 'paddock'), sg = ps ? 1 : -1, off = tr.pit.off, back = tr.pit.lane / 2 + 17, bs = tr.pit.boxS, i0 = ms(L + Math.min(...bs.map(s => (s > L / 2 ? s - L : s)))), i1 = ms(L + Math.max(...bs.map(s => (s > L / 2 ? s - L : s))));
       const lat = (s, d) => { const k = mod(ms(s), N), o = isNaN(off[k]) ? tr.barr[ps][k] + 10 : Math.abs(off[k]) + back; return T.pointAt(tr, mod(s, L), sg * (o + d)).slice(0, 2); };
       // how deep it may be, every 15 m
       const deep = s => { let d = 6; for (; d < 170; d += 6) { const p = lat(s, d); if (clear(tr, p[0], p[1], 14) < 9 || wet(p[0], p[1], 6)) break; } return d - 6; };
       const sA = i0 * ds - L, sB = i1 * ds - L, room = []; for (let s = sA - 130; s <= sB + 130; s += 15) room.push([s, deep(s)]); const med = room.map(o => o[1]).sort((a, b) => a - b)[room.length >> 1];
-      const type = S.paddock = med < 70 ? 'squeezed' : ch.terrace ? 'terraces' : (Z.wood[ps][Z.nb - 8] || q.place === 'forest') && r.yes(0.6) ? 'wood' : q.place === 'modern' ? 'rectangle' : q.place === 'airfield' ? r.pick({ rectangle: 2, oldnew: 1 }) : old ? r.pick({ oldnew: 3, town: 2 }) : r.pick({ rectangle: 1.4, town: 3, oldnew: 1.4 });
-      const D = Math.min(med, { rectangle: r.R(90, 150), squeezed: r.R(28, 62), wood: r.R(60, 110), town: r.R(70, 130), terraces: r.R(62, 100), oldnew: r.R(70, 120) }[type]);
+      const type = S.paddock = med < 70 ? 'squeezed' : (Z.wood[ps][Z.nb - 8] || q.place === 'forest') && r.yes(0.6) ? 'wood' : q.place === 'modern' ? 'rectangle' : q.place === 'airfield' ? r.pick({ rectangle: 2, oldnew: 1 }) : old ? r.pick({ oldnew: 3, town: 2 }) : r.pick({ rectangle: 1.4, town: 3, oldnew: 1.4 });
+      const D = Math.min(med, { rectangle: r.R(90, 150), squeezed: r.R(28, 62), wood: r.R(60, 110), town: r.R(70, 130), oldnew: r.R(70, 120) }[type]);
       let a = sA - r.R(10, type === 'rectangle' ? 130 : 80), b = sB + r.R(4, type === 'rectangle' ? 110 : 60); const lim = s => { let m = 170; for (const o of room) if (Math.abs(o[0] - s) < 12) m = Math.min(m, o[1]); return m; };
       // the paved ground: straight at the garages, its back a line of its own (never past the room there is)
       const kind = q.place === 'airfield' ? 'concrete' : old && type !== 'oldnew' ? 'worn' : 'asphalt', tilt = type === 'rectangle' ? 0 : r.R(-0.22, 0.22), A = [], B = [], n = Math.max(4, Math.round((b - a) / 14));
       for (let k = 0; k <= n; k++) { const s = a + (b - a) * k / n, d = Math.max(10, Math.min(lim(s) - 1, D * (1 + tilt * (k / n - 0.5) * 2) + (type === 'town' || type === 'wood' ? 9 * Math.sin(k * 1.7 + D) : 0))); A.push(lat(s, -14)); B.push(lat(s, d)); }
       const yard = pave(A, B, kind, head(i0)), poly = yard.poly; S.pads = [yard];
       // the teams' units, each the size its team built it
-      const h0 = head(ms((sA + sB) / 2 + L)), teams = F1.Data.TEAMS, want = type === 'squeezed' ? 10 : Math.round(r.R(7, 10)), rows = type === 'rectangle' || (type === 'oldnew' && r.yes(0.5)) || type === 'terraces' ? 2 : 1, laneW = r.R(8, 12), order = teams.map((_, k) => k); if (r.yes(0.4)) order.reverse();
+      const h0 = head(ms((sA + sB) / 2 + L)), teams = F1.Data.TEAMS, want = type === 'squeezed' ? 10 : Math.round(r.R(7, 10)), rows = type === 'rectangle' || (type === 'oldnew' && r.yes(0.5)) ? 2 : 1, laneW = r.R(8, 12), order = teams.map((_, k) => k); if (r.yes(0.4)) order.reverse();
       const free = [], per = Math.ceil(want / rows), step = (sB - sA + 16) / Math.max(1, per - (rows > 1 ? 0 : 1)); let made = 0;
       for (let k = 0; k < want; k++) {
         const row = rows > 1 ? Math.floor(k / per) : 0, w = r.R(9.5, 14.5), d = r.R(8.5, 13), fl = r.pick({ 1: old ? 3 : 1, 2: 4, 3: old ? 0.4 : 2 }) * 1, L0 = type === 'town' && k >= per * 0.62; // (a town's row turns the corner)
@@ -139,9 +140,14 @@
       // the old race office, a press building, a garage for the ambulances: at the ends, not in line
       const extra = type === 'squeezed' ? 1 : type === 'rectangle' ? 3 : 4, mix = old ? { house: 3, block: 2, shed: 2, hall: 1 } : { block: 4, hall: 2, shed: 1 };
       for (let k = 0, got = 0; k < 40 && got < extra; k++) { const s = r.yes(0.6) ? (r.yes(0.5) ? a - r.R(0, 40) : b + r.R(0, 40)) : r.R(a, b), d = r.R(6, D + 14), p = lat(s, d), kd = r.pick(mix), w = kd === 'hall' ? r.R(26, 52) : kd === 'block' ? r.R(16, 40) : r.R(10, 22), h = kd === 'hall' ? r.R(16, 30) : r.R(8, 14), bx = { x: p[0], y: p[1], w, h, a: turn(r, h0, p[0], p[1]) }; if (!fits(bx, 6, { g: 3, lev: 2.2, mask: SOLID | ROAD })) continue; house(kd, bx, kd === 'hall' ? r.R(6, 9.5) : kd === 'block' ? r.of([3.6, 6.9, 6.9, 10.2]) : kd === 'house' ? r.of([5.6, 8.4]) : 3, r); got++; }
-      // the lorries, by groups; where there is no room for them they stand outside, on the next yard
-      fill(r, poly, h0, type === 'squeezed' ? 0.9 : 1.15 * U.clamp(ch.trucks / 6, 0.75, 1.5), { lorries: 6, cabins: 1.6, tents: 1.3, vans: 1.4, stores: 0.4 });
-      if (type === 'wood' || type === 'town') for (let k = 0; k < 26; k++) { const p = lat(r.R(a, b), r.R(14, D)); if (inside(poly, p[0], p[1]) && !O.on(p[0], p[1], 3.2, SOLID | ROAD)) { (S.court = S.court || []).push(p); O.put({ x: p[0], y: p[1], w: 1.2, h: 1.2 }, TREE); } }
+      // each team's lorries side by side in one rank behind the units, tails to them, with the gaps the teams left
+      if (type !== 'squeezed' && D > 48) {
+        const d0 = 10 + 13 + (rows - 1) * (laneW + 13) + laneW + r.R(1, 5), slant = r.yes(0.25) ? r.sign() * r.R(12, 32) * D2R : 0; let u = sA - r.R(0, 14);
+        for (let k = 0; k < teams.length && u < sB + 16; k++) { const n = r.of([1, 2, 2, 2, 3]), col = r.of(['#d9d9d4', '#1c2430', '#8f1d22', '#23406f', '#3b4146', '#c9cdd0', '#1f5a45', '#b8a24a']); for (let e = 0; e < n; e++) { const p = lat(u, d0 + 8.6 + r.R(-0.5, 0.5)), bx = { x: p[0], y: p[1], w: SIZE.team_truck[0], h: SIZE.team_truck[1], a: h0 + PI / 2 + slant + r.R(-1, 1) * D2R + (r.yes(0.08) ? PI : 0) }; u += r.R(3.7, 4.5) / Math.cos(slant); if (!corners(bx).every(c => inside(poly, c[0], c[1])) || !fits(bx, 3, { g: 0.35, lev: 1.6, mask: SOLID })) continue; prop('team_truck', p[0], p[1], bx.a, { s: [r.R(0.86, 1.03), 1, 1], v: Math.floor(r.r() * 4), c: col }); O.put(bx, SOLID); } u += r.R(2, 11); }
+      }
+      // the rest of them by groups; where there is no room they stand outside, on the next yard
+      fill(r, poly, h0, type === 'squeezed' ? 0.9 : 1.15 * U.clamp(ch.trucks / 6, 1, 1.6), { lorries: 3.2, cabins: 1.8, tents: 1.9, vans: 1.8, stores: 0.5 });
+      if (type === 'wood' || type === 'town') for (let k = 0; k < (type === 'wood' ? 22 : 9); k++) { const p = lat(r.R(a, b), r.R(D * 0.7, D)); if (inside(poly, p[0], p[1]) && !O.on(p[0], p[1], 3.2, SOLID | ROAD)) { (S.court = S.court || []).push(p); O.put({ x: p[0], y: p[1], w: 1.2, h: 1.2 }, TREE); } }
       // (its road out)
       const e = lat(r.yes(0.5) ? a + 12 : b - 12, D * 0.8); wayOut(r, e, h0 + sg * PI / 2, 'asphalt', 0);
     }
@@ -176,9 +182,9 @@
     }
 
     // ---------- the yards ----------
-    function yards() {
+    function* yards() {
       const r = stream(tr.id, 'yards');
-      for (const sd of [0, 1]) for (const z of Z.list[sd]) {
+      for (const sd of [0, 1]) for (const z of Z.list[sd]) { if (z.k === 'yard' || z.k === 'build') yield 'surroundings';
         if (z.k !== 'yard') continue; const i0 = ms(z.s0), n = ms(z.len), m = Math.max(3, Math.round(z.len / 9)), fr = Math.min(...Array.from({ length: z.n }, (_, e) => Z.free[sd][mod(z.a + e, Z.nb)]));
         const cut = [r.R(0, 0.12), r.R(0, 0.12)], g0 = r.R(3.4, 9.5), d0 = Math.min(fr - 7, r.ln(58, 0.42, 28, 135)), d1 = Math.min(fr - 7, d0 * r.R(0.62, 1.45)), F = [];
         for (let k = 0; k <= m; k++) { const i = i0 + Math.round(n * (cut[0] + (1 - cut[0] - cut[1]) * k / m)), j = mod(i, N), o = sv.off[sd][j]; F.push(at(sd, i, isNaN(o) ? g0 : Math.max(3, o - sv.wd[sd][j] / 2 + 0.4))); }
@@ -197,10 +203,10 @@
     }
 
     // ---------- the buildings ----------
-    function buildings() {
+    function* buildings() {
       const r = stream(tr.id, 'buildings'), mixB = q.place === 'airfield' ? { hall: 3, nissen: 2.5, block: 2, shed: 1 } : desert ? { hall: 3, block: 4, shed: 1 } : old ? { barn: 2, house: 3, hall: 1.2, shed: 1.6, block: 1.4 } : { hall: 2.4, block: 3, house: 1.4, shed: 1.4, barn: 1 };
       const size = (k, big) => { const w = k === 'hall' || k === 'barn' ? (big ? r.R(34, 72) : r.R(14, 30)) : k === 'block' ? r.R(14, 36) : k === 'nissen' ? r.R(12, 20) : k === 'house' ? r.R(9, 17) : r.R(6, 13), h = k === 'hall' ? (big ? r.R(22, 42) : r.R(10, 18)) : k === 'barn' ? (big ? r.R(16, 24) : r.R(9, 14)) : k === 'block' ? r.R(9, 15) : k === 'nissen' ? 7.5 : k === 'house' ? r.R(7.5, 10) : r.R(4, 7); return [w, h, k === 'hall' ? r.R(big ? 7 : 4.6, big ? 11 : 6.4) : k === 'barn' ? r.R(4.6, 7) : k === 'block' ? r.of([3.6, 3.6, 6.9, 10.2]) : k === 'nissen' ? 3.8 : k === 'house' ? r.of([3.2, 5.6, 5.8]) : r.R(2.6, 3.4)]; };
-      for (const sd of [0, 1]) for (const z of Z.list[sd]) {
+      for (const sd of [0, 1]) for (const z of Z.list[sd]) { if (z.k === 'yard' || z.k === 'build') yield 'surroundings';
         if (z.k !== 'build') continue; const i0 = ms(z.s0), n = ms(z.len), im = i0 + (n >> 1), h = head(im), an = turn(r, h, ...at(sd, im, 30)), m = Math.round(r.R(2, 6.4)), sg = sd ? 1 : -1; let got = 0;
         // (the first to stand is the biggest; the others beside it, their fronts a few metres in or out of its line)
         const c = Math.cos(an), e = Math.sin(an), big0 = r.yes(0.8); let base = null, u = 0;
@@ -217,7 +223,7 @@
       // The small old ones right behind the rail, from when that was where one watched from: the marshals' hut, the timing
       // box, a commentator's room on legs, the pump house. Where the rail stands near the road.
       const rh = stream(tr.id, 'huts'), want = Math.round(rh.R(1.3, 2.7) * km * (old ? 1.25 : 0.9)); let got = 0;
-      for (let t = 0; t < 700 && got < want; t++) {
+      for (let t = 0; t < 700 && got < want; t++) { if ((t & 31) === 31) yield 'surroundings';
         const sd = rh.yes(0.5) ? 1 : 0, i = Math.floor(rh.r() * N), k = mod(i, N); if (tr.barr[sd][k] - tr.hwA[k] > (got < want * 0.62 && t < 380 ? 4.6 : rh.R(4, 11)) || (sd === ps && !isNaN(tr.pit.off[k]))) continue; const kd = rh.pick({ hut: 5, perch: 1.6, shed: 1.6, block: 0.8 }), w = kd === 'perch' ? rh.R(3, 5) : kd === 'block' ? rh.R(8, 13) : rh.R(3, 9), h = kd === 'perch' ? 3 : kd === 'block' ? rh.R(5, 7) : rh.R(2.6, 5), g = tr.barr[sd][k] - tr.hwA[k] < 4.7 ? rh.R(1.95, 3) : rh.R(2.1, 5.5);
         const p = at(sd, i, g + h / 2), b = { x: p[0], y: p[1], w, h, a: head(i) + (sd ? PI : 0) + (rh.yes(0.7) ? rh.R(-2, 2) : rh.R(-24, 24)) * D2R }; if (!fits(b, 1.9, { g: 0.7, lev: 1.5 })) continue; house(kd, b, kd === 'perch' ? rh.R(5.2, 7.5) : kd === 'block' ? rh.of([3.3, 6.4]) : rh.R(2.5, 3.4), rh); got++;
       }
@@ -225,9 +231,9 @@
 
     // The hard ground further out: where the coaches stand, the club's trailers, the spare barriers, what was a dispersal or a
     // lorry park before; by a road or at the end of a lane of its own.
-    function outer() {
+    function* outer() {
       const r = stream(tr.id, 'outer yards'), want = Math.round(r.R(1.0, 1.7) * km), done = []; let got = 0;
-      for (let t = 0; t < 900 && got < want; t++) {
+      for (let t = 0; t < 900 && got < want; t++) { if ((t & 15) === 15) yield 'surroundings';
         const sd = r.yes(0.5) ? 1 : 0, i = Math.floor(r.r() * N), g = r.R(62, 150), p = at(sd, i, g), w = r.R(48, 128), h = r.R(34, 78), n = nearRoad(p[0], p[1], 300), a = r.yes(0.6) && n ? n.a + r.R(-3, 3) * D2R : head(i) + r.sign() * r.R(0, 40) * D2R, b = { x: p[0], y: p[1], w, h, a }; if (done.some(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < 130) || !fits(b, 24, { g: 1, big: 1, lev: t < 600 ? 6 : 9, mask: SOLID | ROAD | PAVE })) continue;
         // (its edges not square: laid along what was there)
         const c = corners(b), k1 = r.R(-0.14, 0.14), k2 = r.R(-0.14, 0.14), m = 6, L = (p2, q2) => Array.from({ length: m + 1 }, (_, e) => [p2[0] + (q2[0] - p2[0]) * e / m, p2[1] + (q2[1] - p2[1]) * e / m]), mv = (p2, q2, k) => [p2[0] + (q2[0] - p2[0]) * Math.max(0, k), p2[1] + (q2[1] - p2[1]) * Math.max(0, k)];
@@ -238,10 +244,10 @@
 
     // Who lives next door: what one sees over the rail that has nothing to do with racing, and that no other circuit has in
     // the same place. One to three of them, each on ground of its own 90 to 240 m out.
-    function neighbours() {
+    function* neighbours() {
       const r = stream(tr.id, 'neighbours'), mix = { park: { caravans: 3, glass: 2, solar: 2, works: 1.5, kart: 1.5 }, classic: { caravans: 2, glass: 2, works: 2, kart: 1.5 }, mountain: { sawmill: 4, caravans: 1.5, works: 1 }, modern: { solar: 4, camp: 3, kart: 3, works: 2 }, airfield: { solar: 3, works: 4, kart: 2, caravans: 1 }, dunes: { caravans: 5, kart: 1.5, glass: 1 }, forest: { sawmill: 4, kart: 2, works: 1 }, lakeside: { caravans: 4, glass: 1, kart: 1.5, works: 1 } }[q.place] || { works: 1, kart: 1, solar: 1 }, want = 1 + (r.yes(0.7) ? 1 : 0) + (r.yes(0.35) ? 1 : 0), had = new Set(); let got = 0;
       const SZ = { caravans: [130, 80], glass: [95, 60], solar: [150, 90], works: [130, 70], kart: [125, 82], sawmill: [105, 70], camp: [90, 56] };
-      for (let t = 0; t < 700 && got < want; t++) {
+      for (let t = 0; t < 700 && got < want; t++) { if ((t & 15) === 15) yield 'surroundings';
         const kd = r.pick(mix); if (had.has(kd)) continue; const k = r.R(0.8, 1.2), w = SZ[kd][0] * k, h = SZ[kd][1] * k * r.R(0.85, 1.15), sd = r.yes(0.5) ? 1 : 0, i = Math.floor(r.r() * N), p = at(sd, i, r.R(88, 235)), n = nearRoad(p[0], p[1], 300), a = kd === 'solar' ? r.R(-0.12, 0.12) : n && r.yes(0.6) ? n.a + r.R(-3, 3) * D2R : head(i) + r.sign() * r.R(5, 60) * D2R, b = { x: p[0], y: p[1], w, h, a };
         if (!fits(b, 36, { g: 2, big: 1, lev: t < 400 ? 7 : 11, mask: SOLID | ROAD | PAVE })) continue; had.add(kd); got++; const c = Math.cos(a), s = Math.sin(a), P2 = (u, v) => [p[0] + u * c - v * s, p[1] + u * s + v * c], cs = corners(b); P.clear.push({ poly: cs, only: 'fields' }); S.next = (S.next || []).concat({ kind: kd, x: p[0], y: p[1], w, h, a });
         const add = (kind, u, v, w2, h2, hg, da, sm) => { const o = P2(u, v), x = { x: o[0], y: o[1], w: w2, h: h2, a: a + (da || 0) }; if (!sm && O.hit(x, 0.3, SOLID)) return; house(kind, x, hg, r); };
@@ -313,14 +319,14 @@
         const b0 = S.poles.length; row.forEach(p => { O.put({ x: p[0], y: p[1], w: 0.6, h: 0.6 }, SOLID); S.poles.push({ x: p[0], y: p[1], H, kind: 'wood', a: a + PI / 2, arm: 0, cross: 1 }); }); for (let k = 0; k + 1 < row.length; k++) S.wires.push([b0 + k, b0 + k + 1]); break;
       }
       // boards on scaffolds: at a few corners, two to six together, each group its own height and turn; none anywhere else
-      const rb = stream(tr.id, 'boards'); let nb = Math.round(Math.min(ch.boards * 0.85, 11) * km); const C = q.lap.corners.slice().sort((a, b) => (b.R < 90 ? 1 : 0) - (a.R < 90 ? 1 : 0) + (rb.r() - 0.5) * 1.4), groups = Math.round(rb.R(4, 7)); nb = Math.min(nb, groups * 9);
+      const rb = stream(tr.id, 'boards'); let nb = Math.round(Math.min(ch.boards * 0.85, 10) * km); const C = q.lap.corners.slice().sort((a, b) => (b.R < 90 ? 1 : 0) - (a.R < 90 ? 1 : 0) + (rb.r() - 0.5) * 1.4), groups = Math.round(rb.R(4, 7)); nb = Math.min(nb, groups * 9);
       for (let k = 0; k < C.length && nb > 0; k++) { const c = C[k], os = c.th > 0 ? 0 : 1, n = Math.min(nb, Math.max(2, Math.round(rb.R(0.6, 1.5) * nb / Math.max(1, groups - k)))), m = Math.min(6, n); const yb = rb.pick({ 1.1: 2, 2.6: 2, 4.6: 2.4 }) * rb.R(0.9, 1.15), off = rb.R(4, 9), lean = rb.R(0.05, 0.9), sd = rb.yes(0.75) ? os : 1 - os; let back = -rb.R(-30, 40), left = m; while (left > 0) { const n2 = Math.min(left, rb.pick({ 1: 3, 2: 3, 3: 1.4 }) * 1); S.boards.push({ i: mod(ms(c.in * L - back), N), side: rb.yes(0.85) ? sd : 1 - sd, n: n2, off: off + rb.R(-1, 2), yb, lean, gap: rb.yes(0.7) ? 6.2 : rb.R(7, 12) }); left -= n2; back += rb.R(26, 95); } nb -= m; }
     }
 
     // ---------- what grows ----------
     // Woods in stands of one kind and one age, with a sharp edge where the next begins; a rim of shrubs and young trees on
     // the light side; rows and hedges at an even pitch; single trees on the open land. The grain of it is the circuit's own.
-    function grow() {
+    function* grow() {
       const r = stream(tr.id, 'woods'), R = ch.wood, palm = R[0] === 'palm', fir = k => /spruce|fir|pine/.test(k), CELL = r.R(62, 108), seedOf = new Map(), px = r.R(0, 500), py = r.R(0, 500), share = r.R(0.6, 0.82), bushes = ['bush_hazel', 'bush_elder', 'bush_thorn'], hx = r.R(0, PI);
       const hash = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7 + px) * 43758.5453; return s - Math.floor(s); };
       // the stand a point lies in: the nearest of the seeds, one to a cell of 60 to 110 m
@@ -333,7 +339,7 @@
       // where the owner's land ended
       if (!palm) for (const w of P.woods) if (w.grid == null) mark(w.poly, 1);
       if (!palm) for (const sd of [0, 1]) for (const z of Z.list[sd]) if (z.k === 'wood') { const i0 = ms(z.s0), n = ms(z.len), A = [], B = [], m = Math.max(3, Math.round(z.len / 14)); let g = r.ln(16, 0.55, 5, 42); const d = r.R(34, 105); for (let k = 0; k <= m; k++) { if (r.yes(0.24)) g = r.ln(17, 0.55, 5, 44); const i = i0 + Math.round(n * k / m), j = mod(i, N), o = sv.off[sd][j], f = Z.free[sd][Math.min(Z.nb - 1, Math.floor(j * ds / 10))], e = Math.max(g, isNaN(o) ? 0 : o + sv.wd[sd][j] / 2 + 2.4); A.push(at(sd, i, e)); B.push(at(sd, i, Math.max(e + 6, Math.min(f + 6, e + d * (0.85 + 0.3 * r.r()))))); } mark(A.concat(B.reverse()), 1); }
-      for (let p = 1; p <= 5; p++) for (let i = 1; i < GW - 1; i++) for (let j = 1; j < GH - 1; j++) { const k = i * GH + j; if (!mask[k] || dep[k] !== p - 1) continue; const e = p === 1 ? 1 : 0; if (e || (dep[k - 1] >= p - 1 && dep[k + 1] >= p - 1 && dep[k - GH] >= p - 1 && dep[k + GH] >= p - 1 && mask[k - 1] && mask[k + 1] && mask[k - GH] && mask[k + GH])) dep[k] = p; }
+      yield 'surroundings'; for (let p = 1; p <= 5; p++) for (let i = 1; i < GW - 1; i++) for (let j = 1; j < GH - 1; j++) { const k = i * GH + j; if (!mask[k] || dep[k] !== p - 1) continue; const e = p === 1 ? 1 : 0; if (e || (dep[k - 1] >= p - 1 && dep[k + 1] >= p - 1 && dep[k - GH] >= p - 1 && dep[k + GH] >= p - 1 && mask[k - 1] && mask[k + 1] && mask[k - GH] && mask[k + GH])) dep[k] = p; }
       const deepAt = (x, y) => { const i = Math.floor(x / M) - W0, j = Math.floor(y / M) - V0; return i < 0 || j < 0 || i >= GW || j >= GH ? 0 : dep[i * GH + j]; };
       // (how far from the lap, by squares of 40 m: what stands behind two hundred metres of others is a crown on a skyline, and
       // is planted wider; its shrubs nobody sees)
@@ -347,10 +353,11 @@
       const shrub = (x, y, s) => { const d = farAt(x, y); return d < 230 && (d < 110 || r.yes(0.4)) && plant(x, y, r.R(1.1, 3.2), bushes[Math.floor(hash(s.i, s.j, 9) * 2.999 + (r.yes(0.2) ? 1 : 0)) % 3], { shrub: 1, min: 3 }); };
       if (!palm) {
         const S1 = new Set(); for (let i = 0; i < GW; i += 6) for (let j = 0; j < GH; j += 6) if (mask[i * GH + j]) { const s = standAt((i + W0 + 0.5) * M, (j + V0 + 0.5) * M); S1.add(s); }
-        for (const s of S1) { const m = Math.ceil(CELL * 1.25 / s.p), c = Math.cos(s.a), e = Math.sin(s.a), jit = s.row ? 0.1 : 0.42; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) { const u = (i + (s.row ? 0 : (j & 1) * 0.5) + r.R(-jit, jit)) * s.p, v = (j + r.R(-jit, jit)) * s.p * (s.row ? 1 : 0.9), x = s.x + u * c - v * e, y = s.y + u * e + v * c, d = deepAt(x, y); if (!d || standAt(x, y) !== s) continue; const fr = farAt(x, y); if (fr > 170 && r.yes(fr > 260 ? (d > 3 ? 0.86 : 0.7) : d > 3 ? 0.6 : 0.3)) continue;
+        let sn = 0; for (const s of S1) { if ((++sn & 3) === 0) yield 'surroundings'; const m = Math.ceil(CELL * 1.25 / s.p), c = Math.cos(s.a), e = Math.sin(s.a), jit = s.row ? 0.1 : 0.42; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) { const u = (i + (s.row ? 0 : (j & 1) * 0.5) + r.R(-jit, jit)) * s.p, v = (j + r.R(-jit, jit)) * s.p * (s.row ? 1 : 0.9), x = s.x + u * c - v * e, y = s.y + u * e + v * c, d = deepAt(x, y); if (!d || standAt(x, y) !== s) continue; const fr = farAt(x, y); if (fr > 170 && r.yes(fr > 260 ? (d > 3 ? 0.86 : 0.7) : d > 3 ? 0.6 : 0.3)) continue;
           // (its rim: shrubs, then the young ones, then the wood itself; a tree fallen or felled here and there)
           if (d === 1) { if (r.yes(0.8)) shrub(x, y, s); if (r.yes(0.5)) shrub(x + r.R(-2.6, 2.6), y + r.R(-2.6, 2.6), s); if (r.yes(0.2)) plant(x, y, s.H * r.R(0.85, 1), s.kd); } else if (d === 2) { plant(x, y, r.yes(0.6) ? r.R(4, 8) : s.H * r.R(0.8, 1), s.kd); if (r.yes(0.25)) shrub(x + 2, y - 1.5, s); } else if (r.yes(0.94)) plant(x, y, r.yes(0.07) ? r.R(3.2, 6.4) : s.H * r.R(0.88, 1.12), r.yes(0.965) ? s.kd : R[1] || R[0]); } }
       }
+      yield 'surroundings';
       // rows along the roads and hedges between the fields, one kind and one age each
       const alongs = P.rows.map(w => [w.pts, r.R(8, 13), 'row']).concat((P.hedges || []).map(h => [h.pts, r.R(2.6, 4), 'hedge'])), lapD = (x, y) => gap(x, y);
       for (const [pts, g0, kd] of alongs) { const v = r.yes(0.75) ? r.of(R) : r.of(['lime', 'ash', 'oak_young', 'plane']), H = fir(v) ? r.R(10, 20) : r.R(8, 17), b = r.of(bushes), hb = r.R(1.3, 2.6); let left = 0, tree = r.R(10, 50); if (palm && kd === 'hedge') continue; for (let k = 0; k + 1 < pts.length; k++) { const a = pts[k], e = pts[k + 1], l = Math.hypot(e[0] - a[0], e[1] - a[1]); if (l < 0.05) continue; const near = lapD((a[0] + e[0]) / 2, (a[1] + e[1]) / 2) < 60, g = kd === 'hedge' && !near ? g0 * (farAt((a[0] + e[0]) / 2, (a[1] + e[1]) / 2) > 200 ? 4.2 : 2) : g0; for (left -= l; left < 0; left += g) { const t = 1 + left / l; if (t < 0) continue; const x = a[0] + (e[0] - a[0]) * t, y = a[1] + (e[1] - a[1]) * t; if (kd === 'row') { if (!r.yes(0.06)) plant(x + r.R(-0.4, 0.4), y + r.R(-0.4, 0.4), palm ? H * 0.8 : H * r.R(0.9, 1.1), palm ? 'palm' : v, { edge: 1 }); } else { tree -= g; if (r.yes(0.07)) continue; plant(x + r.R(-0.5, 0.5), y + r.R(-0.5, 0.5), hb * r.R(0.8, 1.25), b, { shrub: 1, edge: 1, min: 6 }); if (tree < 0) { tree = r.R(16, 90); plant(x + 0.8, y + 0.8, H * r.R(0.7, 1.1), v, { edge: 1, min: 7 }); } } } } }
@@ -368,11 +375,11 @@
       // the open land to the edge of the ground: woods of the same kinds, larger and rarer the further out, single trees
       const B = [Math.min(...tr.x), Math.max(...tr.x), Math.min(...tr.y), Math.max(...tr.y)], area = (B[1] - B[0] + 600) * (B[3] - B[2] + 600) / 1e6, far = P.rim > 0 && !palm;
       for (let k = 0; k < P.scatter * area; k++) { const x = r.R(B[0] - 300, B[1] + 300), y = r.R(B[2] - 300, B[3] + 300); if (gap(x, y) < 12) continue; const s = standAt(x, y); plant(x, y, palm ? r.R(6, 14) : s.H * r.R(0.8, 1.2), palm ? 'palm' : s.kd); if (r.yes(0.4)) for (let c = 0; c < 3; c++) plant(x + r.R(-11, 11), y + r.R(-11, 11), palm ? r.R(6, 14) : s.H * r.R(0.8, 1.1), palm ? 'palm' : s.kd); }
-      if (far) for (let y = B[2] - 420; y <= B[3] + 420; y += 25) for (let x = B[0] - 420; x <= B[1] + 420; x += 25) { const d = Math.max(B[0] - 130 - x, x - B[1] - 130, B[2] - 130 - y, y - B[3] - 130); if (d < 0) continue; const s = standAt(x, y); if (hash(s.i, s.j, 11) > P.rim * 0.9 + Math.min(0.3, d / 900)) continue; plant(x + r.R(-10, 10), y + r.R(-10, 10), s.H * r.R(0.95, 1.2), s.kd); }
+      yield 'surroundings'; if (far) for (let y = B[2] - 420; y <= B[3] + 420; y += 25) for (let x = B[0] - 420; x <= B[1] + 420; x += 25) { const d = Math.max(B[0] - 130 - x, x - B[1] - 130, B[2] - 130 - y, y - B[3] - 130); if (d < 0) continue; const s = standAt(x, y); if (hash(s.i, s.j, 11) > P.rim * 0.9 + Math.min(0.3, d / 900)) continue; plant(x + r.R(-10, 10), y + r.R(-10, 10), s.H * r.R(0.95, 1.2), s.kd); }
     }
   }
 
   // is this place taken by something of the plan (js/render3d.js: the marshals' posts and what stands by them keep off)
   SR.taken = (tr, x, y, r) => { const S = tr.s12; return !!(S && S.occ && S.occ.on(x, y, r, SOLID | ROAD)); };
-  SR.plan = plan; SR.corners = corners;
+  SR.planG = planG; SR.plan = tr => { for (const _ of planG(tr)); return tr.s12; }; SR.corners = corners;
 })(typeof window !== 'undefined' ? window : globalThis);

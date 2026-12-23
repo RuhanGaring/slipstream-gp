@@ -120,28 +120,34 @@
     return out;
   }
   const PNOISE = 'float pvH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat pvN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pvH(i), pvH(i + vec2(1.0, 0.0)), f.x), mix(pvH(i + vec2(0.0, 1.0)), pvH(i + vec2(1.0, 1.0)), f.x), f.y); }\n';
-  let pavedM = null;
-  function pavedMat(X) {
-    if (pavedM) return pavedM; const ph = X.T.has('asphalt'), m = X.std({ color: '#ffffff', map: ph ? X.T.photo('asphalt', 1) : null, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.userData.wetK = [0.7, 0.6]; if (ph) { X.noTile(m); m.color.setRGB(2.1, 2.1, 2.0); }
-    const prev = m.userData.patchExtra || null, far = X.lite ? '#define PV_LITE\n' : ''; m.userData.patchKey = (m.userData.patchKey || '') + '_paved' + (X.lite ? 'l' : '');
+  // (in the desert the sand lies over its edges in tongues and thinly on top: a material of its own, sand set)
+  const pavedM = {};
+  function pavedMat(X, sand) {
+    if (pavedM[sand]) return pavedM[sand]; const ph = X.T.has('asphalt'), m = X.std({ color: '#ffffff', map: ph ? X.T.photo('asphalt', 1) : null, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.userData.wetK = [0.7, 0.6]; if (ph) { X.noTile(m); m.color.setRGB(2.1, 2.1, 2.0); }
+    const prev = m.userData.patchExtra || null, far = (X.lite ? '#define PV_LITE\n' : '') + (sand ? '#define PV_SAND\n' : ''); m.userData.patchKey = (m.userData.patchKey || '') + '_paved' + (X.lite ? 'l' : '') + (sand ? 's' : '');
     m.userData.patchExtra = sh => {
       sh.vertexShader = 'attribute vec4 aPvS; attribute vec3 aPvG; attribute vec2 aPvF; varying vec4 vPvS; varying vec3 vPvG; varying vec2 vPvF; varying vec2 vPvW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPvS = aPvS; vPvG = aPvG; vPvF = aPvF; vPvW = position.xz;');
       sh.fragmentShader = far + 'varying vec4 vPvS; varying vec3 vPvG; varying vec2 vPvF; varying vec2 vPvW;\n' + PNOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 W = vPvW, F = vec2(dot(W, vPvF), dot(W, vec2(-vPvF.y, vPvF.x))); float sd = vPvG.z * 91.0;
     // (big: tone over tens of metres; mid: over two; fine: gravel; rel: the photo's own light and dark about its mean)
     float big = pvN(W * 0.055 + sd), mid = pvN(W * 0.6), fine = pvN(W * 4.3), rel = clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.13, 0.4, 1.8), fw = length(fwidth(W)) * 0.7;
-    vec3 soil = vec3(0.125, 0.105, 0.075) * (0.75 + 0.5 * fine), c = vec3(0.0); float on = 0.0;
+#ifdef PV_SAND
+    vec3 soil = vec3(0.4, 0.28, 0.205) * (0.85 + 0.25 * fine), c = vec3(0.0); float drift = (1.7 * smoothstep(0.38, 0.85, pvN(W * 0.085 + 4.0)) + 0.8 * smoothstep(0.3, 0.9, pvN(W * 0.31)) + 0.3 * mid) * (abs(vPvG.y) < 9.0 ? 0.35 : 1.0);
+#else
+    vec3 soil = vec3(0.125, 0.105, 0.075) * (0.75 + 0.5 * fine), c = vec3(0.0); const float drift = 0.0;
+#endif
+    float on = 0.0;
     // gravel: stones, two worn tracks of finer stuff, grass coming in from the edge
-    float g = vPvG.x + (mid - 0.5) * 1.5 + (fine - 0.5) * 0.5;
+    float g = vPvG.x - drift + (mid - 0.5) * 1.5 + (fine - 0.5) * 0.5;
     if (g > 0.05) { c = mix(vec3(0.235, 0.21, 0.168), vec3(0.3, 0.275, 0.23), big) * (0.72 + 0.4 * fine) * mix(1.0, rel, 0.55); c = mix(c, vec3(0.085, 0.1, 0.045) * (0.7 + 0.6 * fine), smoothstep(1.5, 0.1, g) * 0.75 * smoothstep(0.3, 0.6, mid)); on = 1.0; }
     // old road: bleached, cracked across, weeds in the cracks and over the edges
-    float o = vPvS.w + (mid - 0.5) * 0.9 + (fine - 0.5) * 0.3;
+    float o = vPvS.w - drift + (mid - 0.5) * 0.9 + (fine - 0.5) * 0.3;
     if (o > 0.05) { c = vec3(0.185, 0.18, 0.165) * (0.78 + 0.4 * big) * mix(1.0, rel, 0.8); float ck = min(abs(fract(F.x / 6.3 + mid * 0.08) - 0.5) * 6.3, abs(fract(F.y / 4.1 + big * 0.1) - 0.5) * 4.1); float weed = max((1.0 - smoothstep(0.03, 0.11 + fw, ck)) * smoothstep(0.35, 0.6, fine), smoothstep(1.3, 0.1, o)); weed = max(weed, smoothstep(0.7, 0.78, pvN(W * 0.19 + 7.0)) * 0.8); c = mix(c, vec3(0.08, 0.1, 0.04) * (0.7 + 0.6 * fine), weed * 0.85); on = 1.0; }
     // concrete: slabs in the frame it was laid in, each its own tone, dark joints, stains
-    float k = vPvS.z + (fine - 0.5) * 0.12;
+    float k = vPvS.z - drift + (fine - 0.5) * 0.12;
     if (k > 0.04) { vec2 q = F / vec2(6.0, 4.5), iq = floor(q), e = (0.5 - abs(fract(q) - 0.5)) * vec2(6.0, 4.5); c = vec3(0.285, 0.275, 0.25) * (0.86 + 0.2 * pvH(iq + sd)) * (0.84 + 0.26 * big) * mix(1.0, rel, 0.42); c *= 1.0 - 0.2 * smoothstep(0.62, 0.9, mid) * big; float jn = 1.0 - smoothstep(0.02, 0.05 + fw, min(e.x, e.y)); c = mix(c, vec3(0.085, 0.085, 0.065), jn * 0.75 / (1.0 + fw * 6.0)); c = mix(c, soil, smoothstep(0.5, 0.05, k) * 0.6); on = 1.0; }
     // asphalt, new or worn: laid in lanes, patched, oil where lorries stand, its edge crumbling into the soil
-    float a = max(vPvS.x + (fine - 0.5) * 0.14, vPvS.y + (mid - 0.5) * 0.42 + (fine - 0.5) * 0.2), wn = smoothstep(-0.5, 0.5, vPvS.y - vPvS.x);
+    float a = max(vPvS.x + (fine - 0.5) * 0.14, vPvS.y + (mid - 0.5) * 0.42 + (fine - 0.5) * 0.2) - drift, wn = smoothstep(-0.5, 0.5, vPvS.y - vPvS.x);
     if (a > 0.03) {
       vec3 n = mix(vec3(0.098, 0.1, 0.103), vec3(0.142, 0.138, 0.13), wn) * (0.84 + 0.32 * big) * mix(1.0, rel, 0.85);
       float ln = floor(F.y / 4.0), sm = 1.0 - smoothstep(0.02, 0.05 + fw, (0.5 - abs(fract(F.y / 4.0) - 0.5)) * 4.0); n *= 0.95 + 0.1 * pvH(vec2(ln, sd)); n *= 1.0 - 0.22 * sm / (1.0 + fw * 7.0);
@@ -152,10 +158,13 @@
       if (abs(vPvG.y) < 9.0) { float s = abs(abs(vPvG.y) - 0.95); n *= 1.0 - 0.15 * (1.0 - smoothstep(0.18, 0.5, s)) * (0.6 + 0.4 * mid); n = mix(n, n * vec3(1.18, 1.14, 1.04), (1.0 - smoothstep(0.1, 0.5, abs(vPvG.y))) * 0.5 * smoothstep(0.35, 0.7, big)); }
       n = mix(n, soil, smoothstep(mix(0.28, 0.75, wn), 0.03, a) * 0.8); c = mix(c, n, on > 0.5 ? smoothstep(0.03, 0.12, a) : 1.0); on = 1.0; }
     if (on < 0.5) discard;
+#ifdef PV_SAND
+    { float in1 = max(max(vPvS.x, vPvS.y), max(max(vPvS.z, vPvS.w), vPvG.x)) - drift; c = mix(c, soil, clamp(0.75 * smoothstep(1.1, 0.0, in1) + 0.42 * smoothstep(0.52, 0.86, pvN(W * vec2(0.05, 0.13) + 9.0)) * (0.4 + 0.6 * mid) + 0.07, 0.0, 0.9)); }
+#endif
     diffuseColor.rgb = c; }`);
       if (prev) prev(sh);
     };
-    return (pavedM = m);
+    return (pavedM[sand] = m);
   }
 
   // ---------- what stands about ----------
@@ -241,7 +250,7 @@
   }
   function* ground(tr, X, add) {
     if (F1.R3Site && !F1.R3Site.THING.hall) Object.assign(F1.R3Site.THING, THINGS);
-    const L = yield* pavedGeo(tr, X), m = pavedMat(X); for (const g of L) add(g, m, { receive: true, cast: false, far: 1500 });
+    const L = yield* pavedGeo(tr, X), m = pavedMat(X, tr.def.style === 'modern' && tr.def.look !== 'lonestar' ? 1 : 0); for (const g of L) add(g, m, { receive: true, cast: false, far: 1500 });
     wires(tr, X, add);
   }
   // what js/r3-siteplan.js houses() draws for this layout: buildings, containers, stalls, poles
