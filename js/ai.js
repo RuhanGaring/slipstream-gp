@@ -264,6 +264,10 @@
 
   // How far past the pit entry line the lane can still be joined: up to a little before the wall
   // between lane and track begins. A car that has not merged by then carries on round the lap.
+  // whether a car on its way in is about to turn in to the pits (or level with the entry still): before that it is racing, and
+  // the lane's own speeds, which run on beside the road past the entry, are not for it. A car called in on the start straight
+  // used to crawl past the pits at the lane's speed with the whole field behind it
+  const pitSoon = (tr, car) => Tracks.fwd(tr, car.loc.s, tr.pit.sIn) < 500 || Tracks.fwd(tr, tr.pit.sIn, car.loc.s) < pitOpen(tr);
   function pitOpen(tr) {
     if (tr.pit.openU == null) {
       let u = 0;
@@ -1570,7 +1574,7 @@
       const horizon = v * v / (car.wetness > 0.02 ? 24 * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : 24) + 15;
       let aReq = 0, stopR = 0;
       const sc = stopCap(car, b);
-      const lat = car.loc.d, pitV = b.pit && b.pit.phase === 'approach' && !car.inPit ? pitLaneV(tr) : null;
+      const lat = car.loc.d, pitV = b.pit && b.pit.phase === 'approach' && !car.inPit && pitSoon(tr, car) ? pitLaneV(tr) : null;
       let offRun = 0;
       // (what does not change along the loop, worked out once: this loop runs every step of every
       // look-ahead try, and was a third of their cost)
