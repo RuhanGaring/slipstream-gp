@@ -31,7 +31,7 @@
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
   // what a lap of this kind measures (from the surveys and the maps of the real one; a drawn lap outside is thrown away)
-  const WANT = { len: [3080, 3680], range: [36, 47], climb: 0.098, down: 0.105, tunnel: [350, 700], sep: 25, corners: [14, 24], turns: [16, 22], slow: 13, free: 660 };
+  const WANT = { len: [3080, 3680], range: [36, 47], climb: 0.098, down: 0.105, tunnel: [350, 700], sep: 25, corners: [14, 24], turns: [17, 23], slow: 13, free: 660 };
 
   // ---------- the lap ----------
   // A turn of more than 130 degrees is drawn with two points, its size set by the distance between them.
@@ -47,7 +47,8 @@
     // up by switchbacks; 3 short at the town's end, the lap turns back right behind the basin
     const M = o.form, broad = M === 1;
     // the sea leg, from the basin's corner outward: the head quay, the chicane, the tunnel
-    const beta = G === 2 ? -R(48, 96) : S === 1 ? R(66, 104) : R(56, 108), a1 = 180 + beta, nl = 90 + beta;
+    // (the shore's corner is a wide one or a sharp one, never the square one of the circuit everybody knows)
+    const beta = G === 2 ? -(r() < 0.6 ? R(44, 66) : R(100, 112)) : G === 0 ? (r() < 0.5 ? R(46, 64) : R(106, 122)) : S === 1 ? R(66, 104) : R(56, 108), a1 = 180 + beta, nl = 90 + beta;
     const Lb = S === 1 ? R(500, 560) : S === 3 || M === 3 ? R(290, 370) : R(S === 0 ? 210 : 160, 310);
     const La = S === 0 ? R(390, 480) : S === 3 ? R(470, 530) : M === 3 ? R(104, 170) : R(250, 350);
     const Lt = lerp(WANT.tunnel[0], S === 0 ? 660 : S === 2 ? 430 : 500, clamp(o.tunnel + R(-0.12, 0.12), 0.03, 1));
@@ -118,7 +119,7 @@
     if (lenT > 150) down.unshift({ name: 'd1', p: go(go(PM, hs + 180, lenT * R(0.4, 0.6)), hs + 90, (r() < 0.5 ? 1 : -1) * R(9, 16)), shape: R(55, 120), flat: 1 });
     const kindQ = o.top, top = [];
     // the town's end: the street behind the side quay, the end pair, and where the climb begins
-    const wb = broad ? R(108, 190) : S === 0 ? R(66, 92) : R(52, 84), d1 = (G === 2 ? -1 : 1) * (broad ? R(120, 215) : G === 2 ? R(46, 120) : S === 1 ? R(118, 165) : R(74, 135)), lean = R(-4, 4);
+    const wb = broad ? (S === 0 && G === 0 ? R(145, 215) : R(108, 190)) : S === 0 ? R(66, 92) : R(52, 84), d1 = (G === 2 ? -1 : 1) * (broad ? R(120, 215) : G === 2 ? R(46, 120) : S === 1 ? R(118, 165) : R(74, 135)), lean = R(-4, 4);
     const T1 = go(go([0, 0], a1 + 180, d1), nl, wb + d1 * Math.tan(lean * RAD));
     if (kindQ === 0) { // the long bend one way, then the corner the other way
       const tb = R(56, 84), Qa = go(Qb, hs + tb + 180, R(92, 124)), ta = wrap(head(Qa, Qb) - head(T1, Qa));
@@ -185,12 +186,14 @@
     for (let t = 0; t < 420; t++) {
       const P = layLap(r, o); if (typeof P === 'string') { no(P); if (P === 'square1' && why.square1 > 50) o.top = 0; continue; }   // (one long bend at the top fits few laps)
       const A = P.all; let bad = 0; for (let i = 0; i < A.length && !bad; i++) if (dist(A[i].p, A[(i + 1) % A.length].p) < 15) bad = 1; if (bad) { no('close'); continue; }
+      // (the points' own way round is a little longer than the lap through them: most misfits show before it is drawn)
+      { let p = 0; for (let i = 0; i < A.length; i++) p += dist(A[i].p, A[(i + 1) % A.length].p); if (p < WANT.len[0] || p * 0.93 > WANT.len[1]) { no(p < WANT.len[0] ? 'short' : 'long'); continue; } }
       const D = designOf(P, xf, o.rev), lap = F1.CircuitKit.centreline(D);
       if (lap.warn.length) { no('fit'); continue; }
       if (lap.L < WANT.len[0] || lap.L > WANT.len[1]) { no(lap.L < WANT.len[0] ? 'short' : 'long'); continue; }
       if (lap.corners.some(c => c.R < (/^H/.test(c.name || '') ? 8.6 : 11.5))) { no('radius'); continue; }
-      { let n = 0, sl = 0, hp = 0; for (const c of lap.corners) { const a = Math.abs(c.th) / RAD; if (a > 17) n++; if (a > 17 && c.R < 30) sl++; if (a > 140) hp++; } if (n < WANT.turns[0] || n > WANT.turns[1] || sl > WANT.slow || hp > 4) { no('corners'); continue; }
-        const B = lap.corners.filter(c => c.R < 200); if (B.some((c, i) => ((B[(i + 1) % B.length].in - c.out + 1) % 1) * lap.L > WANT.free)) { no('straight'); continue; } }
+      { let n = 0, sl = 0, hp = 0; for (const c of lap.corners) { const a = Math.abs(c.th) / RAD; if (a > 17) n++; if (a > 17 && c.R < 30) sl++; if (a > 140) hp++; } if (n < WANT.turns[0] || n > WANT.turns[1] || sl > WANT.slow || hp > 3) { no('corners'); continue; }
+        const B = lap.corners.filter(c => c.R < 185 && Math.abs(c.th) > 0.2); if (B.some((c, i) => ((B[(i + 1) % B.length].in - c.out + 1) % 1) * lap.L > WANT.free)) { no('straight'); continue; } }
       const C = lap.corners, first = C.find(c => c.name === D.v[0][3]), last = C.find(c => c.name === 'Sb'), kl = C.indexOf(last), prev = C[(kl - 1 + C.length) % C.length], fr = (a, b) => (((b - a) % 1) + 1) % 1 * lap.L;
       const free = fr(prev.out, first.in); if (free < 372 || free > 545) { no('grid'); continue; }
       // (no two parts of it nearer than a block; the legs of a hairpin may be)
@@ -210,7 +213,7 @@
   // away along the open coast at the other
   function shoreOf(F, tr, r, xf, rev) {
     const R = (a, b) => a + (b - a) * r(), P = F.P, N = tr.N, idx = f => Math.round(((f % 1) + 1) % 1 * N) % N, L = tr.L;
-    const nE = F.nm(P.S === 2 ? 'E' : 'E'), nR = F.nm('Ra'), i0 = idx(nE.apex), i1 = idx(nR.apex), step = rev ? -1 : 1, n = rev ? (i0 - i1 + N) % N : (i1 - i0 + N) % N;
+    const nE = F.nm('E'), nR = F.nm('Ra'), i0 = idx(nE.apex), i1 = idx(nR.apex), step = rev ? -1 : 1, n = rev ? (i0 - i1 + N) % N : (i1 - i0 + N) % N;
     const c = xf(go([0, 0], (P.a1 + 360 + P.phi) / 2, 400)), pts = [];
     // (the sea side of the road: the side the middle of the bay lies on, seen from the basin's corner)
     const b = idx(F.nm('B').apex), sg = (c[0] - tr.x[b]) * tr.nx[b] + (c[1] - tr.y[b]) * tr.ny[b] > 0 ? 1 : -1;
@@ -238,9 +241,9 @@
       rock.a = near(go(go(a, h, l * 0.1), h - 90, w / 2)); rock.b = near(go(go(a, h, l * 0.86), h - 90, w / 2));
       const base = go(go(a, h, 0), h - 90, w * 1.15); for (let k = 1; k <= 18; k++) town.push(near(go(go(base, P.a1, k * 45), P.nl, 20 * Math.sin(k * 0.4 + fs) + k * 4)));
     } else { const a = go(end, out1, 22); for (let k = 1; k <= 22; k++) town.push(near(go(go(a, P.a1, k * 45), P.nl, 24 * Math.sin(k * 0.33 + fs) - 6 + k * 3))); }
-    void L;
-    const line = far.slice().reverse().concat(P0, town), a = line[0], z = line[line.length - 1], out = q => { const l = xf([0, 0]), m = xf(dir(mid)); return [q[0] + (m[0] - l[0]) * 5000, q[1] + (m[1] - l[1]) * 5000]; };
-    return { line, poly: line.concat([out(z), out(a)]), rock, sg, i0: P0.length ? far.length : 0, quay: P0, far, town };
+    // (the open sea: from the town's end round by the bay to the far coast's end, on a circle beyond everything one sees)
+    const line = far.slice().reverse().concat(P0, town), ring = []; for (let q = 0; q <= 12; q++) ring.push(xf(go([0, 0], lerp(P.a1, P.phi + 360, q / 12), 9000)));
+    return { line, poly: line.concat(ring), rock, sg, i0: P0.length ? far.length : 0, quay: P0, far, town };
   }
 
   // the ground as a raster: how far inland every point lies (negative: out at sea), and its height
