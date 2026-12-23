@@ -316,37 +316,38 @@
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const q = j * nx + i, x = X0 + i * C, y = Y0 + j * C, d = u[q]; if (d < 0) { h[q] = Math.max(-14, d * 0.08) - 1; continue; }
       let z = near(x, y);
-      if (rk) { const e = seg(x, y, rk.a, rk.b), f = 1 - sm((e - rk.w * 0.3) / (rk.w * 0.32)); if (f > 0) z = lerp(z, rk.h * (0.82 + 0.18 * fbm(x / 140, y / 140, s + 3, 2)) * sm((d - 2) / 16) + 2, f); }
+      if (rk) { const e = seg(x, y, rk.a, rk.b), f = 1 - sm((e - rk.w * 0.3) / (rk.w * 0.32)); if (f > 0) z = lerp(z, rk.h * (0.8 + 0.2 * fbm(x / 140, y / 140, s + 3, 2) + 0.3 * fbm(x / 62, y / 62, s + 5, 2)) * sm((d - 2 - 9 * Math.max(0, fbm(x / 34, y / 34, s + 7, 2))) / (13 + 9 * sm(0.5 + fbm(x / 80, y / 80, s + 8, 1)))) + 2, f); }   // (its top in knolls and hollows, its face in ribs and gullies, here sheer and there a slope)
       h[q] = Math.round(Math.max(z * sm((d + 6) / 14), 2.1 + 0.012 * d) * 256) / 256;
     }
     const H = (x, y) => bil(h, x, y);
     return { H, inland, grad: (x, y) => [(H(x + 6, y) - H(x - 6, y)) / 12, (H(x, y + 6) - H(x, y - 6)) / 12], X0, X1: X0 + (nx - 1) * C, Y0, Y1: Y0 + (ny - 1) * C, C, nx, ny, u, h, s };
   }
 
-  // The walls: at the kerb, half a metre to a metre from the road as there, and only where a car arrives fast with nowhere
-  // to go does the street beyond stay open.
+  // The walls: at the kerb, about a metre from the road as there, and only where a car arrives fast with nowhere to go does
+  // the street beyond stay open. (Not less: the racing line uses the road to within a metre and a half of its edge, and a car
+  // set up for a corner half a metre wide of that must not meet the wall: at half a metre it did, two or three in every race.)
   function walls(tr, lap, v, r, inland) {
     const N = tr.N, ds = tr.ds, W = q => ((q % N) + N) % N;
     for (const side of [0, 1]) {
       const sg = side ? 1 : -1, b = new Float64Array(N), ph = r() * 6.28;
-      for (let i = 0; i < N; i++) b[i] = tr.hwA[i] + 0.55 + 0.12 * Math.sin(i * ds / 83 + ph) + 0.06 * Math.sin(i * ds / 37 + ph * 2);
+      for (let i = 0; i < N; i++) b[i] = tr.hwA[i] + 1.02 + 0.12 * Math.sin(i * ds / 83 + ph) + 0.06 * Math.sin(i * ds / 37 + ph * 2);
       for (const c of lap.corners) {
-        const th = Math.abs(c.th); if (th < 0.5 || (c.th > 0 ? 0 : 1) !== side) continue;   // (its outside)
+        const th = Math.abs(c.th); if (th < 0.3 || (c.th > 0 ? 0 : 1) !== side) continue;   // (its outside)
         const a = Math.round(c.in * N), z = Math.round(c.apex * N), e = Math.round(c.out * N), nz = W(z - a), ne = W(e - a); let top = 0; for (let q = 0; q < 70; q++) top = Math.max(top, v[W(a - q)]);
-        const deep = clamp((top - v[W(z)] - 24) * 0.34, 0.4, 11) * Math.min(1, th / 1.1), q0 = -Math.round(6 / ds), q1 = nz + Math.round((ne - nz) * 0.5), pk = Math.round(nz * 0.55);
+        const deep = th < 0.5 ? 0 : clamp((top - v[W(z)] - 24) * 0.34, 0.4, 11) * Math.min(1, th / 1.1), q0 = -Math.round(6 / ds), q1 = nz + Math.round((ne - nz) * 0.5), pk = Math.round(nz * 0.55);
         for (let q = q0; q <= q1; q++) { const t = q < pk ? (q - q0) / Math.max(1, pk - q0) : 1 - (q - pk) / Math.max(1, q1 - pk); b[W(a + q)] += deep * sm(clamp(t * 1.5, 0, 1)); }
-        { const e0 = nz, e1 = ne + Math.round(26 / ds), up = Math.max(1, Math.round(14 / ds)); for (let q = e0 - up; q <= e1 + up; q++) b[W(a + q)] += 0.6 * sm(clamp(Math.min((q - e0 + up) / up, (e1 + up - q) / up), 0, 1)); }
+        { const e0 = nz, e1 = ne + Math.round(26 / ds), up = Math.max(1, Math.round(14 / ds)); for (let q = e0 - up; q <= e1 + up; q++) b[W(a + q)] += 1.2 * sm(clamp(Math.min((q - e0 + up) / up, (e1 + up - q) / up), 0, 1)); }   // (its way out: a car a little too fast slides wide there)
       }
-      const lim = i => { let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, tr.kap[W(i + q)] * sg); return c > 1e-4 ? Math.max(tr.hwA[i] + 0.5, 0.65 / c) : 1e9; };
+      const lim = i => { let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, tr.kap[W(i + q)] * sg); return c > 1e-4 ? Math.max(tr.hwA[i] + 0.85, 0.65 / c) : 1e9; };
       const L = new Float64Array(N); for (let i = 0; i < N; i++) { L[i] = lim(i); b[i] = Math.min(b[i], L[i]); }
       if (side === (tr.pit.side > 0 ? 1 : 0)) for (let i = 0; i < N; i++) {
         if (isNaN(tr.pit.off[i])) continue; b[i] = Math.max(b[i], tr.barr[side][i]);
         for (const d of [-1, 1]) if (isNaN(tr.pit.off[W(i + d)])) for (let q = 1; q * ds < 60; q++) { const j = W(i + d * q); b[j] = Math.min(L[j], Math.max(b[j], tr.barr[side][i] - q * ds / 7)); }
       }
-      for (let i = 0; i < N; i++) tr.hash.near(tr.x[i], tr.y[i], 50, j => { let s = Math.abs(i - j); s = Math.min(s, N - s) * ds; if (s < 60) return; const dx = tr.x[j] - tr.x[i], dy = tr.y[j] - tr.y[i], l = (dx * tr.nx[i] + dy * tr.ny[i]) * sg; if (l > 0) b[i] = Math.min(b[i], Math.max(tr.hwA[i] + 0.6, Math.hypot(dx, dy) / 2 - 1.5)); });
-      for (let i = 0; i < N; i++) { const lo = tr.hwA[i] + 0.4, at = q => inland(tr.x[i] + tr.nx[i] * sg * q, tr.y[i] + tr.ny[i] * sg * q); if (at(b[i]) >= 2) continue; let q = lo; while (q < b[i] && at(q + 0.5) >= 2) q += 0.5; b[i] = Math.min(b[i], q); }
+      for (let i = 0; i < N; i++) tr.hash.near(tr.x[i], tr.y[i], 50, j => { let s = Math.abs(i - j); s = Math.min(s, N - s) * ds; if (s < 60) return; const dx = tr.x[j] - tr.x[i], dy = tr.y[j] - tr.y[i], l = (dx * tr.nx[i] + dy * tr.ny[i]) * sg; if (l > 0) b[i] = Math.min(b[i], Math.max(tr.hwA[i] + 0.85, Math.hypot(dx, dy) / 2 - 1.5)); });
+      for (let i = 0; i < N; i++) { const lo = tr.hwA[i] + 0.8, at = q => inland(tr.x[i] + tr.nx[i] * sg * q, tr.y[i] + tr.ny[i] * sg * q); if (at(b[i]) >= 2) continue; let q = lo; while (q < b[i] && at(q + 0.5) >= 2) q += 0.5; b[i] = Math.min(b[i], q); }
       for (let p = 0; p < 2; p++) { for (let i = 0; i < N; i++) b[W(i + 1)] = Math.min(b[W(i + 1)], b[i] + 0.5 * ds); for (let i = N - 1; i >= 0; i--) b[i] = Math.min(b[i], b[W(i + 1)] + 0.5 * ds); }
-      for (let i = 0; i < N; i++) { let m = 0; for (let q = -3; q <= 3; q++) m += b[W(i + q)]; const w = Math.max(tr.hwA[i] + 0.35, Math.min(m / 7, L[i])); if (isNaN(tr.pit.off[i]) || side !== (tr.pit.side > 0 ? 1 : 0)) { tr.barr[side][i] = w; if (tr.barrG) tr.barrG[side][i] = w; tr.runT[side][i] = F1.SURF.TARMAC; tr.runW[side][i] = Math.max(0, w - tr.hwA[i]); } }
+      for (let i = 0; i < N; i++) { let m = 0; for (let q = -3; q <= 3; q++) m += b[W(i + q)]; const w = Math.max(tr.hwA[i] + 0.8, Math.min(m / 7, L[i])); if (isNaN(tr.pit.off[i]) || side !== (tr.pit.side > 0 ? 1 : 0)) { tr.barr[side][i] = w; if (tr.barrG) tr.barrG[side][i] = w; tr.runT[side][i] = F1.SURF.TARMAC; tr.runW[side][i] = Math.max(0, w - tr.hwA[i]); } }
     }
   }
   function speeds(tr) {

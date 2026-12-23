@@ -875,9 +875,11 @@
       const col = roofs[Math.floor(rnd() * roofs.length)], seed = Math.floor(rnd() * 1e6);
       // (an L, T or U block as the boxes it is made of)
       for (const p of b.parts || [b.poly]) {
-        const w = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), d = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
+        let w = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), d = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
         const cx = (p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, cy = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
         const it = { type: 'building', x: cx, y: cy, w, h: d, a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]), hgt: b.h, col, seed, r: Math.hypot(w, d) / 2, front, tower: b.tower, poly: p };
+        // (a crooked plot drawn as an upright box can reach over the lap's wall, by up to 2.4 m: made smaller until it does not)
+        if (front && site.quay) { let q = 0; while (q++ < 8 && boxGap(tr, cx, cy, w, d, it.a) < 0.6) { w *= 0.88; d *= 0.88; } if (q > 8) continue; it.w = w; it.h = d; it.r = Math.hypot(w, d) / 2; }
         addDecor(W, it);
         const k = bk(it.x, it.y); if (!bgrid.has(k)) bgrid.set(k, []); bgrid.get(k).push(it);
       }
@@ -1042,19 +1044,21 @@
       const hullPts = b => { const w = b.l * (b.big ? 0.19 : 0.3), n = Math.max(2, Math.ceil(b.l / Math.max(2, w))), out = []; for (let q = 0; q <= n; q++) { const t = (q / n - 0.5) * (b.l - w); out.push([b.x + Math.cos(b.h) * t, b.y + Math.sin(b.h) * t, w / 2 + 0.7]); } return out; };
       for (const b of W.boats || []) for (const p of hullPts(b)) obs.push(p);
       const free = b => { for (const p of hullPts(b)) for (const o of obs) if ((p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 < (p[2] + o[2]) ** 2) return false; return true; };
-      const st = Math.max(1, Math.round(4 / tr.ds));
-      let made = 0;
-      for (let i = 0; i < N && made < 70; i += st) {
+      const st = Math.max(1, Math.round(4 / tr.ds)), most = site.quay ? 120 : 70;
+      let made = 0; const v2 = q => q < 0.7 ? '#f6f7f5' : q < 0.85 ? '#1c2a40' : '#7a1f22';
+      for (let i = 0; i < N && made < most; i += st) {
         if (!isNaN(tr.pit.off[i])) continue;
         const x0 = tr.x[i], y0 = tr.y[i], d0 = site.inland(x0, y0);
         if (!(d0 < 75 && d0 > 4)) continue;
         const e = 3, gx = site.inland(x0 + e, y0) - site.inland(x0 - e, y0), gy = site.inland(x0, y0 + e) - site.inland(x0, y0 - e), gl = Math.hypot(gx, gy);
         if (gl < 1e-3) continue;
-        const sx = -gx / gl, sy = -gy / gl, L = 30 + qr() * 24, col = qr() < 0.72 ? '#f6f7f5' : qr() < 0.6 ? '#1c2a40' : '#ece6d6';
+        const sx = -gx / gl, sy = -gy / gl, col = qr() < 0.72 ? '#f6f7f5' : qr() < 0.6 ? '#1c2a40' : '#ece6d6'; let L = 30 + qr() * 24, kind = null, tall = 1;
+        // (Harbour City from layout 13 on: a mixed row, from the great white ones to the masts and the runabouts between them)
+        if (site.quay) { const q = qr(), v = qr(); [kind, L] = q < 0.4 ? ['megaW', 38 + 22 * v] : q < 0.72 ? ['yachtW', 18 + 16 * v] : q < 0.9 ? ['sailW', 13 + 14 * v] : ['launchW', 7.5 + 3.5 * v]; tall = 0.9 + 0.24 * qr(); }
         let t = Math.max(0, d0 - 2); for (let q = 0; q < 40 && site.inland(x0 + sx * t, y0 + sy * t) > -3; q++) t += 1.5;
         const qx = x0 + sx * t, qy = y0 + sy * t;
         if (site.inland(qx, qy) > -3 || t > d0 + 45) continue;
-        const b = { x: qx + sx * L / 2, y: qy + sy * L / 2, h: Math.atan2(sy, sx), l: L, col, big: true };
+        const b = { x: qx + sx * L / 2, y: qy + sy * L / 2, h: Math.atan2(sy, sx), l: L, col, big: !kind || L > 17 }; if (kind) { b.kind = kind; b.tall = tall; if (kind !== 'megaW' && kind !== 'yachtW') { b.big = false; b.col = v2(qr()); } }
         // (open water under the whole hull, and beyond the bow)
         if (site.inland(b.x, b.y) > -L * 0.35 || site.inland(qx + sx * L, qy + sy * L) > -L * 0.5 || !free(b)) continue;
         W.boats = W.boats || []; W.boats.push(b); for (const p of hullPts(b)) obs.push(p); made++;

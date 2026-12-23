@@ -4,6 +4,8 @@
 //   slopes    the hill beside the lap in terraces, one low wall above the other along the contour, planted, with stairs
 //   pool      the open-air pool the quay's esses go round, where they go round one on land
 //   lamps     the town's street lamps from afar, by night: one draw of points
+//   hill      the roads up the hill behind it, by night: their lamps as one more draw of points (its houses: js/r3-skyline.js)
+//   decks     the pontoons and fingers of the marina: planks, an edge beam, bollards
 //   night     what those lamps throw on the streets and the houses (js/r3-cityfloor.js lightMap reads this list)
 // Walls, rocks, stairs and planting go into the meshes the town builder makes anyway, so none of them costs a draw of its own.
 // On Low and below only the breakwater is drawn, with fewer rocks than before.
@@ -34,10 +36,12 @@
         const at = (t, o) => [a[0] + ux * t - uz * out * o, a[1] + uz * t + ux * out * o];
         dk.add(box, mat(mx, (TOP - 6.05) / 2, mz, ry, l + w * 0.5, TOP + 5.95, w));
         // (the walk: slabs of pale stone, and a kerb along the harbour's side)
-        const n = Math.max(1, Math.round(l / (lite ? 40 : 7))); for (let q = 0; q < n; q++) { const p = at((q + 0.5) * l / n, -0.3), v = 0.27 + r() * 0.05; rock.add(box, mat(p[0], TOP + 0.02, p[1], ry, l / n - (lite ? 0 : 0.07) + (q === 0 || q === n - 1 ? w * 0.12 : 0), 0.14, w - 1.5), new THREE.Color(v, v * 0.96, v * 0.89)); }
-        { const p = at(l / 2, -w / 2 + 0.25); rock.add(box, mat(p[0], TOP + 0.12, p[1], ry, l + 0.5, 0.36, 0.5), rgb('#8f897d')); }
+        const n = Math.max(1, Math.round(l / (lite ? 40 : 7))); for (let q = 0; q < n; q++) { const p = at((q + 0.5) * l / n, -0.3), v = 0.1 + r() * 0.075; rock.add(box, mat(p[0], TOP + 0.02, p[1], ry, l / n - (lite ? 0 : 0.07) + (q === 0 || q === n - 1 ? w * 0.12 : 0), 0.14, w - 1.5), new THREE.Color(v, v * 0.96, v * 0.89)); }
+        { const p = at(l / 2, -w / 2 + 0.25); rock.add(box, mat(p[0], TOP + 0.12, p[1], ry, l + 0.5, 0.36, 0.5), rgb('#6d6860')); }
+        // (its face to the harbour in courses of grey stone, and iron bollards along the edge)
+        if (!lite) { for (let y = 0; y < 3; y++) { const p = at(l / 2, -w / 2 - 0.06 + y * 0.02), v = 0.115 + y * 0.014; rock.add(box, mat(p[0], y * 0.86 + 0.42, p[1], ry, l + w * 0.4, 0.82, 0.24), new THREE.Color(v, v * 0.97, v * 0.9)); } for (let t = 5; t < l - 2; t += 13) { const p = at(t, -w / 2 + 0.85); rock.add(pole, mat(p[0], TOP + 0.38, p[1], 0, 3.2, 0.62, 3.2), rgb('#1d1f20')); rock.add(box, mat(p[0], TOP + 0.7, p[1], ry, 0.62, 0.12, 0.34), rgb('#1d1f20')); } }
         // (the wall that keeps the sea off it, and its coping)
-        { const p = at(l / 2, w / 2 - 0.4); rock.add(box, mat(p[0], TOP + 0.6, p[1], ry, l + 0.7, 1.2, 0.5), rgb('#a39c8e')); rock.add(box, mat(p[0], TOP + 1.24, p[1], ry, l + 0.8, 0.12, 0.7), rgb('#b8b1a3')); }
+        { const p = at(l / 2, w / 2 - 0.4); rock.add(box, mat(p[0], TOP + 0.6, p[1], ry, l + 0.7, 1.2, 0.5), rgb('#7f796d')); rock.add(box, mat(p[0], TOP + 1.24, p[1], ry, l + 0.8, 0.12, 0.7), rgb('#938c7f')); }
         // (rubble, thrown down outside and nowhere else: large at the foot, small and mixed above)
         const rows = lite ? [[1.5, 0.3, 1.4, 2.6]] : [[0.4, 1.45, 0.6, 1.25], [1.4, 0.75, 0.8, 1.45], [2.5, 0.05, 1.05, 1.8]];
         for (const [o, y, s, st] of rows) for (let t = r() * st; t < l; t += st * (0.75 + r() * 0.5)) { const p = at(t, w / 2 + o + r() * 0.8), q = s * (0.5 + 0.95 * r() * r() + 0.2 * r()), v = (0.12 + r() * 0.13) * (y < 0.4 ? 0.7 : 1); rock.add(ico[Math.floor(r() * 4)], mat(p[0], y + r() * 0.35, p[1], r() * 6.28, q, q * (0.55 + r() * 0.3), q * (0.7 + r() * 0.5), r() * 3, r() * 3), new THREE.Color(v, v * 0.96, v * 0.88)); }
@@ -48,6 +52,23 @@
     }
     return true;
   };
+
+  // The marina's pontoons and the fingers between the boats: grey weathered planks a metre and a quarter wide with a dark gap
+  // between them, a beam along either edge, bollards. (On Low and below a plank as long as the pontoon.)
+  C.decks = (tr, rock, mat, lite) => {
+    const g = C.of(tr); if (!g) return false; shapes(); const r = U.rng(6221 + (tr.def.seed || 1));
+    for (const [list, w, y0, y1] of [[g.site.pontoons || [], 2.6, 0.2, 0.75], [g.site.fingers || [], 1.1, 0.25, 0.65]]) for (const [a, c] of list) {
+      const l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 1) continue; const ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l, ry = -Math.atan2(uz, ux), wide = w > 2, L = l + w * 0.5, at = (t, o) => [a[0] + ux * t - uz * o, a[1] + uz * t + ux * o];
+      const wood = v => new THREE.Color(v, v * 0.93, v * 0.83), st = lite ? L : wide ? 1.25 : 5, n = Math.max(1, Math.round(L / st));
+      { const p = at(l / 2, 0); rock.add(box, mat(p[0], (y0 + y1) / 2 - 0.05, p[1], ry, L, y1 - y0 - 0.1, w - 0.1), wood(0.05)); }
+      for (let q = 0; q < n; q++) { const p = at(-w * 0.25 + (q + 0.5) * L / n, 0), v = 0.12 + 0.055 * r(); rock.add(box, mat(p[0], y1 - 0.04, p[1], ry, L / n - (lite ? 0 : 0.07), 0.08, w - (wide ? 0.36 : 0.06)), wood(v)); }
+      if (lite || !wide) continue; for (const sd of [-1, 1]) { const p = at(l / 2, sd * (w / 2 - 0.08)); rock.add(box, mat(p[0], y1 - 0.06, p[1], ry, L, 0.26, 0.2), wood(0.085)); for (let t = 4 + sd; t < l; t += 11) { const b = at(t, sd * (w / 2 - 0.34)); rock.add(pole, mat(b[0], y1 + 0.2, b[1], 0, 1.9, 0.4, 1.9), rgb('#1d1f20')); } }
+    }
+    return true;
+  };
+
+  // how far a point is from the rock's spine
+  const rockOff = (k, x, y) => { const vx = k.b[0] - k.a[0], vy = k.b[1] - k.a[1], t = U.clamp(((x - k.a[0]) * vx + (y - k.a[1]) * vy) / (vx * vx + vy * vy), 0, 1); return Math.hypot(x - k.a[0] - vx * t, y - k.a[1] - vy * t); };
 
   // may something low stand here: how far beyond the lap's wall, and clear of every house and street
   function room(tr, g, gap) {
@@ -69,6 +90,8 @@
   C.slopes = function* (tr, wl, cap, hedge, mat, gy) {
     const g = C.of(tr); if (!g || !F1.CityFloor) return; shapes(); const site = g.site, gap = F1.CityFloor.wallOf(tr), ok = room(tr, g, gap), r = U.rng(7121 + (tr.def.seed || 1)), S = 4, STEP = 5.5, WH = 1.55, FAR = 90;
     const near = new Set(), N = tr.N; for (let i = 0; i < N; i += 3) { const a = Math.round(tr.x[i] / S), b = Math.round(tr.y[i] / S), q = Math.ceil(FAR / S); for (let u = -q; u <= q; u += 1) for (let v = -q; v <= q; v += 1) if (u * u + v * v < q * q) near.add((a + u) * 65536 + (b + v)); }
+    // (and the face of the rock across the harbour, which stands in full view from the whole quay)
+    const rk = site.rock; if (rk) { const x0 = Math.min(rk.a[0], rk.b[0]) - rk.w, x1 = Math.max(rk.a[0], rk.b[0]) + rk.w, y0 = Math.min(rk.a[1], rk.b[1]) - rk.w, y1 = Math.max(rk.a[1], rk.b[1]) + rk.w; for (let x = x0; x < x1; x += S) for (let y = y0; y < y1; y += S) { const e = rockOff(rk, x, y) / rk.w; if (e > 0.26 && e < 0.72) near.add(Math.round(x / S) * 65536 + Math.round(y / S)); } }
     yield 'terraces';
     const hc = new Map(), h = (a, b) => { const k = a * 65536 + b; let v = hc.get(k); if (v === undefined) { v = gy(a * S, b * S); hc.set(k, v); } return v; };
     let n = 0, made = 0; const greens = ['#55703a', '#48642f', '#5f7844', '#6b7f4c', '#3f5a30'], bloom = ['#b84a6e', '#d9c9cf', '#c25a86'];
@@ -119,22 +142,48 @@
     return (kept(g).lamps = out);
   };
   // (what js/r3-cityfloor.js lightMap asks a town for; slope: the ground rises by tens of metres, so the map says how high it lies)
-  C.night = tr => { const g = C.of(tr); if (!g || !F1.CityFloor) return null; return kept(g).night || (kept(g).night = { kind: 'harbour', slope: true, lamps: C.lamps(tr).map(q => [q[0], q[1], q[2]]), sky: [0.07, 0.061, 0.05], land: (x, z) => Math.max(0, g.site.H(x, z)) }); };
+  C.night = tr => { const g = C.of(tr); if (!g || !F1.CityFloor) return null; return kept(g).night || (kept(g).night = { kind: 'harbour', slope: true, lamps: C.lamps(tr).map(q => [q[0], q[1], g.site.rock && rockOff(g.site.rock, q[0], q[1]) < g.site.rock.w * 0.7 ? q[2] * 0.35 : q[2]]), sky: [0.07, 0.061, 0.05], land: (x, z) => Math.max(0, g.site.H(x, z)) }); };
 
   const LOGV = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LOGF = '#include <common>\n#include <logdepthbuf_pars_fragment>\n';
   C.points = (tr, root, gy) => {
-    const L = C.lamps(tr), S3 = F1.R3S && F1.R3S.U; if (!L.length || !S3 || !root.add) return; const P = [], A = [], DV = new THREE.Vector2();
-    for (const [x, y, k, h, w, base] of L) { P.push(x, (base != null ? base : Math.max(0, gy(x, y))) + h, y); const c = w < 0.7 ? [1, 0.74, 0.44] : w < 0.94 ? [1, 0.88, 0.7] : [0.86, 0.93, 1]; A.push(c[0], c[1], c[2], k); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(A, 4));
+    const P = [], A = [], Z = [];
+    for (const [x, y, k, h, w, base] of C.lamps(tr)) { P.push(x, (base != null ? base : Math.max(0, gy(x, y))) + h, y); const c = w < 0.7 ? [1, 0.74, 0.44] : w < 0.94 ? [1, 0.88, 0.7] : [0.86, 0.93, 1]; A.push(c[0], c[1], c[2], k); Z.push(0); }
+    C.nLamps = draw(root, 'harbourLamps', P, A, Z);
+  };
+  // The roads up the hill: from the back of the town they climb at six or seven in the hundred along the slope, turn back on
+  // themselves and climb on, as every road above a Riviera town does, a lamp every thirty metres. By night they are lines of light
+  // across the dark slope. Over the roofs beside them hangs a little of their light: a few wide, very faint discs.
+  C.hill = function* (tr, root, L, base, far) {
+    const r = U.rng(4409 + (tr.def.seed || 1)), site = C.of(tr).site, x0 = Math.min(...tr.x) - 900, x1 = Math.max(...tr.x) + 900, z0 = Math.min(...tr.y) - 900, z1 = Math.max(...tr.y) + 900, P = [], A = [], Z = [], seen = new Set(), key = (x, z) => Math.round(x / 40) * 4096 + Math.round(z / 40); let n = 0;
+    for (let t = 0; t < 700 && n < 16; t++) {
+      if ((t & 15) === 15) yield 'hill roads'; let x = x0 + (x1 - x0) * r(), z = z0 + (z1 - z0) * r(), y = L.top(x, z); const lift = y - base; if (lift < 26 || lift > 120 || far(x, z) < 170 || L.wet(x, z, 20) || seen.has(key(x, z))) continue;
+      const pts = [], top = base + 160 + 190 * r(), own = new Set(); let dir = r() < 0.5 ? 1 : -1, px = 0, pz = 0, want = y, run = 0, turn = 260 + 380 * r();
+      for (let s = 0; s < 150; s++) {
+        const gx = (L.top(x + 7, z) - L.top(x - 7, z)) / 14, gz = (L.top(x, z + 7) - L.top(x, z - 7)) / 14, gl = Math.hypot(gx, gz); if (gl < 0.05 || gl > 1.5) break; let tx = -gz / gl * dir, tz = gx / gl * dir;
+        if (s && run > 24 && tx * px + tz * pz < -0.2) break; if (s && run > 24) { tx = tx * 0.5 + px * 0.5; tz = tz * 0.5 + pz * 0.5; } const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+        want += 0.065 * 15; const e = U.clamp((want - L.top(x, z)) / (gl * gl + 0.02), -40, 40) * gl; x += tx * 15 + gx / gl * U.clamp(e * 0.35, -9, 9); z += tz * 15 + gz / gl * U.clamp(e * 0.35, -9, 9); px = tx; pz = tz; run += 15;
+        if (want > top || far(x, z) < 120 || L.wet(x, z, 10) || (seen.has(key(x, z)) && !own.has(key(x, z)))) break; pts.push([x, z]); own.add(key(x, z));
+        if (run > turn) { dir = -dir; run = 0; turn = 220 + 420 * r(); want += 5; }
+      }
+      if (pts.length < 14) continue; n++; for (const k of own) seen.add(k); const w = r();
+      pts.forEach(([a, b], k) => { if (k & 1 || r() < 0.06) return; const y = L.top(a, b), c = w < 0.75 ? [1, 0.72, 0.42] : [1, 0.86, 0.68]; P.push(a, y + 15, b); A.push(c[0], c[1], c[2], 1.3 + 0.7 * r()); Z.push(0); if (k % 20 === 8) { P.push(a, y + 26, b); A.push(1, 0.7, 0.42, 1); Z.push(170 + 70 * r()); } });
+    }
+    C.lamps(tr).forEach(([a, b, k, h, , q], i) => { if (q != null || i % 13) return; P.push(a, Math.max(0, site.H(a, b)) + 34, b); A.push(1, 0.74, 0.46, 1); Z.push(150 + 70 * r()); });
+    C.nHill = draw(root, 'harbourHill', P, A, Z);
+  };
+  // (points of light. aS: 0 a lamp, else the size in metres of a disc of lit air, which is not there from close by)
+  function draw(root, name, P, A, Z) {
+    const S3 = F1.R3S && F1.R3S.U, DV = new THREE.Vector2(); if (!P.length || !S3 || !root.add) return 0;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(A, 4)); g.setAttribute('aS', new THREE.Float32BufferAttribute(Z, 1));
     // (added to the picture, but not by the additive mode: the pictures of the shore that the water mirrors leave that out,
     // js/r3-cityfloor.js shore, and these belong in it)
     const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uH: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, fog: false,
-      vertexShader: LOGV + `attribute vec4 aC; varying vec4 vC; uniform float uSelfK, uH;
-void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.xyz), s = 0.95 * uH / d, m = 1.7; vC = vec4(aC.rgb, aC.a * smoothstep(10.0, 34.0, d) * exp(-d / 2600.0) * min(1.0, s * s / (m * m) + 0.1)); gl_PointSize = clamp(s, m, 26.0); gl_Position = projectionMatrix * e; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      vertexShader: LOGV + `attribute vec4 aC; attribute float aS; varying vec4 vC; varying float vS; uniform float uSelfK, uH;
+void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.xyz), s = (aS > 0.0 ? aS : 0.95) * uH / d, m = 1.7; vS = aS; vC = vec4(aC.rgb, aC.a * exp(-d / 2600.0) * (aS > 0.0 ? smoothstep(260.0, 520.0, d) : smoothstep(10.0, 34.0, d) * min(1.0, s * s / (m * m) + 0.1))); gl_PointSize = clamp(s, m, aS > 0.0 ? 320.0 : 26.0); gl_Position = projectionMatrix * e; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 #include <logdepthbuf_vertex>
 }`,
-      fragmentShader: LOGF + 'uniform float uSelfK; varying vec4 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  float r2 = length(gl_PointCoord - 0.5) * 2.0; if (r2 > 1.0) discard; float k = exp(-r2 * r2 * 9.0) + 0.12 * (1.0 - r2); gl_FragColor = vec4(vC.rgb * (vC.a * k * 2.2 * uSelfK * (1.0 - smoothstep(0.03, 0.45, uSelfK))), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const q = new THREE.Points(g, m); q.name = 'harbourLamps'; q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; q.onBeforeRender = rd => { m.uniforms.uH.value = rd.getDrawingBufferSize(DV).y; }; root.add(q); C.nLamps = P.length / 3;
-  };
+      fragmentShader: LOGF + 'uniform float uSelfK; varying vec4 vC; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  float r2 = length(gl_PointCoord - 0.5) * 2.0; if (r2 > 1.0) discard; float k = vS > 0.0 ? 0.0045 * (1.0 - r2) * (1.0 - r2) : exp(-r2 * r2 * 9.0) + 0.12 * (1.0 - r2); gl_FragColor = vec4(vC.rgb * (vC.a * k * 2.2 * uSelfK * (1.0 - smoothstep(0.03, 0.45, uSelfK))), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
+    const q = new THREE.Points(g, m); q.name = name; q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; q.onBeforeRender = rd => { m.uniforms.uH.value = rd.getDrawingBufferSize(DV).y; }; root.add(q); return P.length / 3;
+  }
   F1.R3Harbour = C;
 })(typeof window !== 'undefined' ? window : globalThis);

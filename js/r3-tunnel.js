@@ -32,8 +32,8 @@
   };
   // Harbour City's from layout 13 on (own: only for a tunnel that names them, so no older circuit changes its finish)
   Object.assign(K.STYLES, {
-    promenade: { own: 1, wall: 'plate', lamp: '#fffaf4', every: 1.55, long: 1.2, door: 42, sign: ['PORT', 'PLAGE'], name: 'RESIDENCE DU QUAI', stucco: '#e2d3b8' },
-    cape: { own: 1, wall: 'plate', lamp: '#fbfaf8', every: 1.9, long: 1.4, door: 48, sign: ['LE CAP', 'PORT'], name: 'PALAIS DU CAP', stucco: '#e9e1d0' },
+    promenade: { own: 1, wall: 'plate', lamp: '#fdfdfb', every: 1.55, long: 1.2, door: 42, sign: ['PORT', 'PLAGE'], name: 'RESIDENCE DU QUAI', stucco: '#e2d3b8' },
+    cape: { own: 1, wall: 'plate', lamp: '#fcfdfd', every: 1.9, long: 1.4, door: 48, sign: ['LE CAP', 'PORT'], name: 'PALAIS DU CAP', stucco: '#e9e1d0' },
   });
   // (a circuit's own if it names one; the premade circuits the first; a generated city by its id, the same every time)
   K.styleOf = (tr, raw) => {
