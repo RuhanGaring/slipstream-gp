@@ -10344,7 +10344,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         let top = -1e9; for (let d = dl; d <= dr; d += 1) top = Math.max(top, Tracks.surfZ(tr, i, d));
         const deckY = top + 6.6, mid = (dl + dr) / 2;
         // two finishes: galvanised, or painted white (Monza's span over the start is white)
-        const steel = n % 2 ? '#e4e5e2' : '#7d858c', dark = n % 2 ? '#b9bcbd' : '#4d545b';
+        // (weathered white paint gives back about 0.6 of the light, not fresh paint's 0.78: facing a low sun the span was one flat, burnt-out shape)
+        const steel = n % 2 ? '#cbcdca' : '#7d858c', dark = n % 2 ? '#b9bcbd' : '#4d545b';
         const P = d => [tr.x[i] + tr.nx[i] * d, tr.y[i] + tr.ny[i] * d];
         // (the bridge's own frame: x along the track, z across it; mat() turns x to the track's heading)
         const [cx, cz] = P(mid), S = span + 3.2, H = 2.3;
@@ -13247,6 +13248,7 @@ void main() {
   const _postView = {}, _grade = [0.1, 0, 0.012];
   const _nearS = Array.from({ length: 8 }, () => [0, null, null]), _nearSel = [], _occList = [];
   const _occCars = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, h: 0, steer: 0 }));
+  const AFAR = new Set(['tv', 'heli', 'blimp', 'map']);
   const MOTION_FAR = new Set(['tv', 'load', 'orbit', 'free', 'top', 'map', 'heli', 'blimp']);
   const LENS_RAIN = new Set(['chase', 'tcam', 'nose', 'side', 'cockpit', 'helmet', 'far']);
   let ctxLost = false;
@@ -13338,7 +13340,6 @@ void main() {
     if (deckMesh) { deckMesh.position.copy(camera.position); deckMat.uniforms.time.value = clock; }
     if (state.grass && state.grass.visible) F1.R3Grass.update(state.grass, camera, clock);
     F1.R3S.U.uWindT.value = clock; // the same gusts on the ground as in the 3D grass
-  const AFAR = new Set(['tv', 'heli', 'blimp', 'map']);
     // the sun: a direction (its light needs no position); its shadow comes from the cascades,
     // fitted to the camera's view each frame
     if (G.__sunDir) state.sunDir.fromArray(G.__sunDir).normalize(); // debug: [x, y, z] toward the sun (world)
