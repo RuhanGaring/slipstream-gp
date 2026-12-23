@@ -194,8 +194,7 @@
           const i = Math.floor(s / tr.ds) % tr.N;
           const d = side * (tr.hwA[i] + tr.kerbW + 2.2);
           const [x, y, h] = Tracks.pointAt(tr, s, d);
-          W.boards.push({ x, y, h, n: 3 - n });
-          void i;
+          W.boards.push({ x, y, h, n: 3 - n, i, side });
         });
       }
     }

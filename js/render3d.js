@@ -10738,7 +10738,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (one mesh for all posts and one per number: a post and a board a draw each were 66 draws down one straight)
     const at = new Map(), O = new THREE.Object3D();
     for (const b of W2.boards || []) {
-      O.position.set(b.x, Tracks.groundAt(tr, b.x, b.y), b.y); O.rotation.set(0, -b.h, 0); O.updateMatrix();
+      // (Their place is reckoned from the road's edge, 2.2 m past the kerb. Between close walls that is behind the wall, the plate over its
+      // top; where the wall stands back it was out on the asphalt, a lone post 6 m in front of it on Boulevard. There the board goes
+      // behind the wall like the others. Not across the pit lane, and not where the wall is more than 20 m off, too far to be read)
+      const s = b.side > 0 ? 1 : 0, w = Math.max(tr.barr[s][mod(b.i - 1, tr.N)], tr.barr[s][b.i], tr.barr[s][mod(b.i + 1, tr.N)]) + 1.4;
+      let x = b.x, z = b.y, y = Tracks.groundAt(tr, x, z);
+      if (w > tr.hwA[b.i] + tr.kerbW + 2.2 && w < tr.hwA[b.i] + 21.4 && (isNaN(tr.pit.off[b.i]) || b.side !== tr.pit.side)) {
+        x = tr.x[b.i] + tr.nx[b.i] * b.side * w; z = tr.y[b.i] + tr.ny[b.i] * b.side * w;
+        y = Math.max(Tracks.groundAt(tr, x, z), Tracks.surfZ(tr, b.i, b.side * (w - 1.4))); // (a quay's wall has the water behind it: no lower than the wall's foot)
+      }
+      O.position.set(x, y, z); O.rotation.set(0, -b.h, 0); O.updateMatrix();
       for (const k of ['post', b.n]) (at.get(k) || at.set(k, []).get(k)).push(O.matrix.clone());
     }
     plane.translate(0, 1.8, 0);
