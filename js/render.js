@@ -472,8 +472,11 @@
         // (each segment faces along the stand's own line, prev to next: where the line steps back it
         // runs at an angle to the track, and segments square to the track made a staircase)
         const P = r.map((k, q) => Tracks.pointAt(tr, s0 + (k + 0.5) * SEG, st.side * sm[q]));
+        const head = q => { const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)]; return Math.atan2(B[1] - A[1], B[0] - A[0]); };
+        // (a generator's own stands: measured once more as they will stand, and none at all rather than one on the road)
+        if (own && P.some(([x, y], q) => boxGap(tr, x, y, SEG + 0.6, 12.5, head(q)) < 0.5)) continue;
         P.forEach(([x, y], q) => {
-          const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)], h = Math.atan2(B[1] - A[1], B[0] - A[0]);
+          const h = head(q);
           addDecor(W, { type: 'stand', x, y, h, w: SEG, d: 12, side: st.side, seed: seed + q, r: 10, run, seq: q, n: r.length, main: si === 0, kind: st.kind || null, rows: st.rows || 0 });
           W.solid.push({ x, y, r: 13 });
         });
@@ -922,6 +925,8 @@
       const dl = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi];
       return Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][bi] + 1.6;
     };
+    // (Harbour City from layout 13 on: nothing grows between the lap and the harbour; the trees stand on the town's side)
+    const bare = site.quay ? (x, y) => { let bi = -1, bd = 1e18; tr.hash.near(x, y, 62, i => { const q = (x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2; if (q < bd) { bd = q; bi = i; } }); return bi >= 0 && !!site.quay[(x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0][bi]; } : () => false;
     // street trees on the pavements; palms within a block of the shore
     for (const rd of site.roads) {
       yield '2d roads';
@@ -934,7 +939,7 @@
           if (rnd() < 0.35) continue;
           const o = rd.w / 2 + 2.4, x = a[0] + ux * t - uy * sd * o, y = a[1] + uy * t + ux * sd * o;
           const u = site.inland(x, y);
-          if (u < 4 || !clearance(tr, x, y, 2, W) || inBuilding(x, y, 1.2) || onStreet(x, y) || inWall(x, y)) continue;
+          if (u < 4 || bare(x, y) || !clearance(tr, x, y, 2, W) || inBuilding(x, y, 1.2) || onStreet(x, y) || inWall(x, y)) continue;
           if (u < 70 && rnd() < 0.15) addDecor(W, { type: 'palm', x, y, r: 3.5 + rnd() * 2, a: rnd() * 6 });
           else addDecor(W, { type: 'tree', x, y, r: 2.8 + rnd() * 2.2, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
         }
@@ -947,8 +952,8 @@
       for (let i = 0; i < tr.N; i += Math.max(1, Math.round((15 + rnd() * 10) / tr.ds))) for (const sd of [-1, 1]) {
         if (rnd() < 0.45 || tun(i)) continue;
         const o = (sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 3.6 + rnd() * 1.6, x = tr.x[i] + tr.nx[i] * o * sd, y = tr.y[i] + tr.ny[i] * o * sd, u = site.inland(x, y);
-        if (u < 4 || inBuilding(x, y, 1.5) || onStreet(x, y) || inWall(x, y)) continue;
-        if (u < 70 && rnd() < 0.12) addDecor(W, { type: 'palm', x, y, r: 3.5 + rnd() * 2, a: rnd() * 6 });
+        if (u < 4 || bare(x, y) || inBuilding(x, y, 1.5) || onStreet(x, y) || inWall(x, y)) continue;
+        if (u < 70 && rnd() < (site.quay && site.quay[sd > 0 ? 0 : 1][i] ? 0.5 : 0.12)) addDecor(W, { type: 'palm', x, y, r: 3.5 + rnd() * 2, a: rnd() * 6 });
         else addDecor(W, { type: 'tree', x, y, r: 3.4 + rnd() * 2.4, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
       }
     }
@@ -974,7 +979,7 @@
         if (site.inland(px, py) < 8) continue;
         const e = 3, g = Math.hypot(site.H(px + e, py) - site.H(px - e, py), site.H(px, py + e) - site.H(px, py - e)) / (2 * e);
         if (!(g > 0.35 || (site.park && site.park(px, py)))) continue;
-        if (rnd() < 0.4 || inBuilding(px, py, 2) || onRoad(px, py) || onStreet(px, py) || inWall(px, py) || !clearance(tr, px, py, 3, W)) continue;
+        if (rnd() < 0.4 || bare(px, py) || inBuilding(px, py, 2) || onRoad(px, py) || onStreet(px, py) || inWall(px, py) || !clearance(tr, px, py, 3, W)) continue;
         addDecor(W, { type: 'tree', x: px, y: py, r: 3 + rnd() * 2.8, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
       }
     }

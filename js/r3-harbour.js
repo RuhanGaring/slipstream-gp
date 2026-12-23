@@ -13,7 +13,14 @@
   C.of = tr => (tr && tr.gen2 && tr.gen2.harbour && tr.gen2.site && tr.gen2.site.stands ? tr.gen2 : null);
   const LIT = new WeakMap(), kept = g => LIT.get(g) || (LIT.set(g, {}), LIT.get(g)); // (beside the circuit, not in it: a circuit can be sent to another thread)
   const rgb = h => new THREE.Color(h);
-  let box = null, ico = null, pole = null; const shapes = () => { if (!box) { box = new THREE.BoxGeometry(1, 1, 1); ico = new THREE.IcosahedronGeometry(1, 0); pole = new THREE.CylinderGeometry(0.06, 0.1, 1, 6); } };
+  // four broken stones: a twenty-sided one with every corner pushed in or out, so that no two sides of it are alike
+  function stones() {
+    const r = U.rng(41), out = []; for (let q = 0; q < 4; q++) {
+      const g = new THREE.IcosahedronGeometry(1, 0), P = g.attributes.position, at = new Map(); for (let k = 0; k < P.count; k++) { const key = [P.getX(k), P.getY(k), P.getZ(k)].map(v => v.toFixed(3)).join(); let s = at.get(key); if (!s) at.set(key, s = 0.72 + 0.5 * r()); P.setXYZ(k, P.getX(k) * s, P.getY(k) * s, P.getZ(k) * s); }
+      g.computeVertexNormals(); out.push(g);
+    } return out;
+  }
+  let box = null, ico = null, pole = null; const shapes = () => { if (!box) { box = new THREE.BoxGeometry(1, 1, 1); ico = stones(); pole = new THREE.CylinderGeometry(0.06, 0.1, 1, 6); } };
 
   // the middle of the harbour's water: what a breakwater turns its back on
   function basin(site) { let x = 0, y = 0, n = 0; for (const p of site.pontoons || []) { x += p[1][0]; y += p[1][1]; n++; } if (!n) for (const l of site.piers) for (const p of l) { x += p[0]; y += p[1]; n++; } return n ? [x / n, y / n] : [0, 0]; }
@@ -27,13 +34,13 @@
         const at = (t, o) => [a[0] + ux * t - uz * out * o, a[1] + uz * t + ux * out * o];
         dk.add(box, mat(mx, (TOP - 6.05) / 2, mz, ry, l + w * 0.5, TOP + 5.95, w));
         // (the walk: slabs of pale stone, and a kerb along the harbour's side)
-        const n = Math.max(1, Math.round(l / (lite ? 40 : 7))); for (let q = 0; q < n; q++) { const p = at((q + 0.5) * l / n, -0.3), v = 0.62 + r() * 0.08; rock.add(box, mat(p[0], TOP + 0.02, p[1], ry, l / n - (lite ? 0 : 0.07) + (q === 0 || q === n - 1 ? w * 0.12 : 0), 0.14, w - 1.5), new THREE.Color(v, v * 0.95, v * 0.86)); }
-        { const p = at(l / 2, -w / 2 + 0.25); rock.add(box, mat(p[0], TOP + 0.12, p[1], ry, l + 0.5, 0.36, 0.5), rgb('#b9b1a1')); }
+        const n = Math.max(1, Math.round(l / (lite ? 40 : 7))); for (let q = 0; q < n; q++) { const p = at((q + 0.5) * l / n, -0.3), v = 0.27 + r() * 0.05; rock.add(box, mat(p[0], TOP + 0.02, p[1], ry, l / n - (lite ? 0 : 0.07) + (q === 0 || q === n - 1 ? w * 0.12 : 0), 0.14, w - 1.5), new THREE.Color(v, v * 0.96, v * 0.89)); }
+        { const p = at(l / 2, -w / 2 + 0.25); rock.add(box, mat(p[0], TOP + 0.12, p[1], ry, l + 0.5, 0.36, 0.5), rgb('#8f897d')); }
         // (the wall that keeps the sea off it, and its coping)
-        { const p = at(l / 2, w / 2 - 0.4); rock.add(box, mat(p[0], TOP + 0.6, p[1], ry, l + 0.7, 1.2, 0.5), rgb('#c9c0ae')); rock.add(box, mat(p[0], TOP + 1.24, p[1], ry, l + 0.8, 0.12, 0.7), rgb('#ddd5c4')); }
+        { const p = at(l / 2, w / 2 - 0.4); rock.add(box, mat(p[0], TOP + 0.6, p[1], ry, l + 0.7, 1.2, 0.5), rgb('#a39c8e')); rock.add(box, mat(p[0], TOP + 1.24, p[1], ry, l + 0.8, 0.12, 0.7), rgb('#b8b1a3')); }
         // (rubble, thrown down outside and nowhere else: large at the foot, small and mixed above)
-        const rows = lite ? [[1.7, 0.3, 1.5, 2.6]] : [[0.5, 1.5, 0.75, 1.5], [1.7, 0.7, 1.0, 1.7], [3.1, -0.1, 1.35, 2.1]];
-        for (const [o, y, s, st] of rows) for (let t = r() * st; t < l; t += st * (0.75 + r() * 0.5)) { const p = at(t, w / 2 + o + r() * 0.8), q = s * (0.55 + 0.8 * r()), v = 0.36 + r() * 0.24; rock.add(ico, mat(p[0], y + r() * 0.35, p[1], r() * 6.28, q, q * (0.55 + r() * 0.3), q * (0.7 + r() * 0.5), r() * 3, r() * 3), new THREE.Color(v, v * 0.96, v * 0.88)); }
+        const rows = lite ? [[1.5, 0.3, 1.4, 2.6]] : [[0.4, 1.45, 0.6, 1.25], [1.4, 0.75, 0.8, 1.45], [2.5, 0.05, 1.05, 1.8]];
+        for (const [o, y, s, st] of rows) for (let t = r() * st; t < l; t += st * (0.75 + r() * 0.5)) { const p = at(t, w / 2 + o + r() * 0.8), q = s * (0.5 + 0.95 * r() * r() + 0.2 * r()), v = (0.12 + r() * 0.13) * (y < 0.4 ? 0.7 : 1); rock.add(ico[Math.floor(r() * 4)], mat(p[0], y + r() * 0.35, p[1], r() * 6.28, q, q * (0.55 + r() * 0.3), q * (0.7 + r() * 0.5), r() * 3, r() * 3), new THREE.Color(v, v * 0.96, v * 0.88)); }
         if (!lite) for (; left < l; left += 24) { const p = at(left, w / 2 - 1.5); rock.add(pole, mat(p[0], TOP + 2.3, p[1], 0, 1, 4.6, 1), rgb('#2e3a3a')); rock.add(box, mat(p[0], TOP + 4.7, p[1], ry, 0.34, 0.42, 0.34), rgb('#e9e4d6')); } left -= l;
       }
       // (a light at the head: a small round tower, white below and green or red above)
@@ -81,7 +88,7 @@
     let stairs = 0; for (const sd of [-1, 1]) for (let i = 0, next = 0; i < N; i += 3) {
       const s = i * tr.ds; if (s < next) continue; const o = (sd > 0 ? tr.barr[1][i] : tr.barr[0][i]) + 5, at = d => [tr.x[i] + tr.nx[i] * sd * (o + d), tr.y[i] + tr.ny[i] * sd * (o + d)], p0 = at(0), p1 = at(20); if (Math.abs(gy(p1[0], p1[1]) - gy(p0[0], p0[1])) < 5.5) continue;
       let len = 0; while (len < 46) { const p = at(len + 1.5); if (!ok(p[0], p[1])) break; len += 1.5; } if (len < 13) continue; yield 'stairs'; const ry = -Math.atan2(tr.ny[i] * sd, tr.nx[i] * sd), st = 0.75; let y = gy(p0[0], p0[1]);
-      for (let d = 0; d < len; d += st) { const p = at(d + st / 2), t = gy(p[0], p[1]) + 0.22, v = 0.66 + 0.05 * r(); y = t; hedge.add(box, mat(p[0], t - 0.35, p[1], ry, st + 0.02, 0.7, 2.3), new THREE.Color(v, v * 0.95, v * 0.86)); if (Math.round(d / st) % 4 === 0) for (const e of [-1.35, 1.35]) hedge.add(box, mat(p[0] - tr.ny[i] * e, t + 0.15, p[1] + tr.nx[i] * e, ry, st * 4, 1.1, 0.28), rgb('#cfc5b1')); } void y; stairs++; next = s + 60 + 50 * r();
+      for (let d = 0; d < len; d += st) { const p = at(d + st / 2), t = gy(p[0], p[1]) + 0.22, v = 0.33 + 0.05 * r(); y = t; hedge.add(box, mat(p[0], t - 0.35, p[1], ry, st + 0.02, 0.7, 2.3), new THREE.Color(v, v * 0.95, v * 0.86)); if (Math.round(d / st) % 4 === 0) for (const e of [-1.35, 1.35]) hedge.add(box, mat(p[0] - tr.ny[i] * e, t + 0.15, p[1] + tr.nx[i] * e, ry, st * 4, 1.1, 0.28), rgb('#cfc5b1')); } void y; stairs++; next = s + 60 + 50 * r();
     }
     C.made = { terrace: Math.round(made), stairs };
   };
@@ -112,7 +119,7 @@
     return (kept(g).lamps = out);
   };
   // (what js/r3-cityfloor.js lightMap asks a town for; slope: the ground rises by tens of metres, so the map says how high it lies)
-  C.night = tr => { const g = C.of(tr); if (!g || !F1.CityFloor) return null; return kept(g).night || (kept(g).night = { kind: 'harbour', slope: true, lamps: C.lamps(tr).map(q => [q[0], q[1], q[2]]), land: (x, z) => Math.max(0, g.site.H(x, z)) }); };
+  C.night = tr => { const g = C.of(tr); if (!g || !F1.CityFloor) return null; return kept(g).night || (kept(g).night = { kind: 'harbour', slope: true, lamps: C.lamps(tr).map(q => [q[0], q[1], q[2]]), sky: [0.07, 0.061, 0.05], land: (x, z) => Math.max(0, g.site.H(x, z)) }); };
 
   const LOGV = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LOGF = '#include <common>\n#include <logdepthbuf_pars_fragment>\n';
   C.points = (tr, root, gy) => {

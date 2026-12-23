@@ -619,7 +619,7 @@
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = box[0] + (i + 0.5) / S - x, dz = box[1] + (j + 0.5) / S - z, e = f(dx, dz) * U.clamp(3 - 3 * Math.hypot(dx, dz) / R, 0, 1); if (!(e > 1e-5)) continue; const o = (j * W + i) * 4; D[o] += e * h[0]; D[o + 1] += e * h[1]; D[o + 2] += e * h[2]; D[o + 3] += e * h[3]; }
     };
     // (everywhere a little: the sky over a city and the walls round a street give its light back)
-    const am = dry ? [0.024, 0.0217, 0.019] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
+    const am = big.sky ? big.sky : dry ? [0.024, 0.0217, 0.019] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
     // (street lamps: 9 m up, their light down and out, 27 m to the next)
     const lc = dry ? [1, 0.84, 0.63] : [1, 0.89, 0.72];
     // (beside the lap the race's own lamps drown them)

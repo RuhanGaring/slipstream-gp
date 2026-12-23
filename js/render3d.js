@@ -5983,6 +5983,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = lg.get((i0 + i) + ',' + (j0 + j)); if (a) for (let k = 0; k < a.length; k += 2) { const d = (a[k] - x) ** 2 + (a[k + 1] - z) ** 2; if (d < b) b = d; } }
         return Math.sqrt(b);
       };
+      // (how much of a line the race has rubbed off: most of it under the racing line and a car's width either side)
+      const HB = F1.R3Harbour && F1.R3Harbour.of(tr), worn = (p, r) => { if (!tr.line || !tr.line.off) return false; const m = lapAt(tr, p[0], p[1]); if (!m || m.bar > 0) return false; const d = Math.abs(m.dl - tr.line.off[m.i]); return r() < 0.75 * (1 - U.smooth(U.clamp((d - 0.7) / 1.3, 0, 1))); };
       const yellowP = col('#d9b02a'), wordA = new Acc(), wordsP = U.rng(9173);
       const tri = (a, b, c) => { const v = q => mark.v(q[0], paintY(q[0], q[1]), q[1], 0, 1, 0, q[0] / 9, q[1] / 9, tone); const i = v(a); v(b); v(c); mark.t(i, i + 1, i + 2); };
       // a line along any curve
@@ -6035,9 +6037,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const n = Math.max(1, Math.ceil((t1 - t0) / STEP));
           let prev = null;
           for (let k = 0; k <= n; k++) {
-            const t = t0 + (t1 - t0) * k / n, c = typeof q === 'function' ? q(t) : q, thin = w < 0.3, wob = thin ? 1 + 0.2 * Math.sin(t * 0.9 + e0.L) * Math.sin(t * 0.37 + c) + (wordsP() - 0.5) * 0.12 : 1, frayed = thin && (k === 0 || k === n) ? 0.72 : 1, wv = w * wob * frayed, a = at(t, c - wv / 2), b = at(t, c + wv / 2);
+            const t = t0 + (t1 - t0) * k / n, c = typeof q === 'function' ? q(t) : q, thin = w < 0.3, wob = thin ? 1 + 0.2 * Math.sin(t * 0.9 + e0.L) * Math.sin(t * 0.37 + c) + (wordsP() - 0.5) * 0.12 : 1, frayed = thin && (k === 0 || k === n) ? 0.72 : 1, wv = w * wob * frayed * (HB && thin ? 0.8 : 1), a = at(t, c - wv / 2), b = at(t, c + wv / 2);
             if (thin) noteLine(a[0], a[1]);
             if (!ok(a) || !ok(b) || (flaky && wordsP() < flaky)) { prev = null; continue; }
+            if (HB && thin && worn(a, wordsP)) { prev = null; continue; }
             const v0 = mark.v(a[0], paintY(a[0], a[1]), a[1], 0, 1, 0, a[0] / 9, a[1] / 9, tone), v1 = mark.v(b[0], paintY(b[0], b[1]), b[1], 0, 1, 0, b[0] / 9, b[1] / 9, tone);
             if (prev != null) { mark.t(prev, prev + 1, v0); mark.t(prev + 1, v1, v0); }
             prev = v0;
@@ -6050,6 +6053,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // each road's paint has its own age: bright on the newest, thin and broken on the oldest
         const age = wordsP(), fresh = white.clone().multiplyScalar(age > 0.75 ? 0.68 : 1 - 0.34 * age);
         tone = fresh; flaky = age > 0.75 ? 0.3 : 0;
+        // (Harbour City from layout 13 on: every line a little narrower and duller, in bits where it is old, and rubbed away
+        // where the cars run over it)
+        if (HB) { tone = white.clone().multiplyScalar(0.62 - 0.2 * age); flaky = 0.05 + 0.2 * age; }
         // a crossing's bars lie along the road, kerb to kerb, the centre line stopping a metre short
         const zebra = (z0, z1) => {
           if (z0 < 2 || z1 > L - 2 || blocks.some(b => z1 > b[0] - 8 && z0 < b[1] + 8)) return false;
@@ -6117,6 +6123,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const free = (a, b, cut0) => { let out = [[a, b]]; for (const g of cut0) { const o = []; for (const [p, q] of out) { if (g[1] <= p || g[0] >= q) { o.push([p, q]); continue; } if (g[0] > p) o.push([p, g[0]]); if (g[1] < q) o.push([g[1], q]); } out = o; } return out.filter(r => r[1] - r[0] > 0.4); };
         const solid = (q, w, a, b, cut0) => { for (const [p, r] of free(a, b, cut0)) band(p, r, q, w); };
         const dashes = (q, w, on, off, a0 = lo, b0 = hi) => { for (let t = a0; t + on <= b0; t += on + off) if (!blocks.some(g => t + on > g[0] && t < g[1])) band(t, t + on, q, w); };
+        if (HB) joints.forEach((j, k) => { if (k < joints.length - 1 && arms[j.n].length >= 3) blocks.push([Sj[k] - 6, Sj[k] + 6]); }); // (broken at every crossing)
         if (minW >= 6 && hi - lo > 8) {
           const stretch = [lo], real = [];
           joints.forEach((j, k) => { if (k < joints.length - 1 && arms[j.n].length >= 3 && Sj[k] - lo > 100 && hi - Sj[k] > 100) real.push(Sj[k]); });

@@ -32,8 +32,8 @@
   };
   // Harbour City's from layout 13 on (own: only for a tunnel that names them, so no older circuit changes its finish)
   Object.assign(K.STYLES, {
-    promenade: { own: 1, wall: 'tile', lamp: '#fff1dc', every: 1.55, long: 1.2, door: 42, sign: ['PORT', 'PLAGE'], name: 'RESIDENCE DU QUAI', stucco: '#e2d3b8' },
-    cape: { own: 1, wall: 'rock', lamp: '#fff3e2', every: 1.9, long: 1.4, door: 48, sign: ['LE CAP', 'PORT'], name: 'PALAIS DU CAP', stucco: '#e9e1d0' },
+    promenade: { own: 1, wall: 'plate', lamp: '#fffaf4', every: 1.55, long: 1.2, door: 42, sign: ['PORT', 'PLAGE'], name: 'RESIDENCE DU QUAI', stucco: '#e2d3b8' },
+    cape: { own: 1, wall: 'plate', lamp: '#fbfaf8', every: 1.9, long: 1.4, door: 48, sign: ['LE CAP', 'PORT'], name: 'PALAIS DU CAP', stucco: '#e9e1d0' },
   });
   // (a circuit's own if it names one; the premade circuits the first; a generated city by its id, the same every time)
   K.styleOf = (tr, raw) => {
@@ -203,17 +203,18 @@
       o.r = v; o.g = v * (0.985 - 0.04 * dirt); o.b = v * (0.94 - 0.14 * dirt); o.rough = Math.min(0.95, 0.62 + 0.3 * worn + 0.2 * dirt); o.h = -2 * g - 3 * hole - 0.8 * worn + 0.4 * n3; o.tx = o.ty = 0;
     });
   };
-  // the living rock, sprayed with concrete: lumps a hand to an arm wide, damp streaks, a band of white paint as high as a car
-  const rockTex = function* (W, H) {
-    const gw = W / 1024;
+  // Light concrete panels, 6 m of wall by its height: a joint every 3 m with its shadow and a drip under it, one level
+  // joint below the lamps; the lowest metre washed paler each year, the grey of exhaust thickening from the lamps down.
+  const plateTex = function* (W, H) {
+    const pw = W / 2, gw = W / 1024;
     return yield* surface(W, H, (x, y, o) => {
-      const up = y / H, n = noise(x / W * 6, y / H * 4, 6, 4, 3), n1 = noise(x / W * 17, y / H * 11, 17, 11, 13), n2 = noise(x / W * 44, y / H * 28, 44, 28, 5), n3 = noise(x / W * 256, y / H * 160, 256, 160, 9), wet = Math.pow(noise(x / W * 34, y / H * 3, 34, 3, 21), 3) * (0.5 + 0.5 * up), lump = 0.5 * n + 0.32 * n1 + 0.18 * n2;
-      const edge = 0.29 + 0.012 * n1, paint = up < edge ? Math.max(0, 1 - 1.5 * Math.max(0, n2 * 0.6 + n3 * 0.5 - 0.5)) : 0, foot = Math.pow(Math.max(0, 1 - up * 3.2), 2) * (0.5 + 0.6 * n);
-      const v0 = (0.2 + 0.2 * lump + 0.05 * n3) * (1 - 0.5 * wet), v = (v0 + (0.55 - v0) * paint) * (1 - 0.5 * foot);
-      o.r = v * (1 + 0.03 * n1); o.g = v * 0.97; o.b = v * (0.9 - 0.05 * wet); o.rough = Math.min(0.95, 0.9 - 0.45 * wet - 0.2 * paint); o.h = (34 * n + 17 * n1 + 6.5 * n2 + 0.7 * n3) * gw * (paint ? 0.75 : 1); o.tx = o.ty = 0;
+      const i = Math.floor(x / pw), a = x - i * pw, up = y / H, e = Math.min(a, pw - a) / gw, ey = Math.abs(up - 0.27) * H / gw, g = Math.max(0, Math.min(1, 1.7 - Math.min(e, ey) / 2.4)), n = noise(x / W * 8, y / H * 5, 8, 5, 3), n2 = noise(x / W * 70, y / H * 3, 70, 3, 5), n3 = noise(x / W * 256, y / H * 160, 256, 160, 9);
+      const drip = Math.pow(Math.max(0, 1 - e / 26), 2) * (0.35 + 0.65 * n2) * Math.min(1, up * 1.6), low = up < 0.27 ? 1 : 0, soot = Math.pow(Math.max(0, (up - 0.42) / 0.58), 1.7) * (0.62 + 0.38 * n) + 0.12 * Math.pow(n2, 3) * up, foot = Math.pow(Math.max(0, 1 - up * 9), 2) * 0.55, dirt = Math.min(0.8, 0.05 + 0.6 * soot + 0.22 * drip + foot + 0.1 * n * n);
+      const v = (low ? 0.66 : 0.5) * (0.95 + 0.06 * hash(i, low, 11) + 0.05 * n3) * (1 - 0.72 * dirt) * (1 - 0.7 * g);
+      o.r = v; o.g = v * (0.992 - 0.02 * dirt); o.b = v * (0.965 - 0.05 * dirt); o.rough = Math.min(0.95, (low ? 0.5 : 0.7) + 0.2 * dirt + 0.3 * g); o.h = -3 * g + 0.35 * n3; o.tx = (hash(i, low, 31) - 0.5) * 0.02; o.ty = 0;
     });
   };
-  const WALLS = { tile: tileTex, panel: panelTex, concrete: castTex, rock: rockTex };
+  const WALLS = { tile: tileTex, panel: panelTex, concrete: castTex, plate: plateTex };
   // the slab: cast concrete darkened by years of exhaust, 10 m across by 12 m along, a pour joint every 4 m, faint board lines
   const slabTex = function* (W, H) {
     return yield* surface(W, H, (x, y, o) => {
@@ -322,7 +323,7 @@
       // the splayed band between wall and slab that carries the lamps, near black
       sweep(plain, s => { const w = W(s, q); const h = BAND - s.dr; return [[d * w, h, -d, 0, 0, 0.035], [d * w, h + 0.08, -d, 0, 0, 0.035], [d * (w - 0.12), h + 0.08, 0, -1, 0, 0.05], [d * (w - 0.12), h + 0.12, -d * 0.7, -0.7, 0, 0.055], [d * (w - 0.8), CEIL - s.dr, -d * 0.7, -0.7, 0, 0.05]]; }, 0.2);
       // the slab, out over the openings on the open side
-      sweep(slab, s => { const w = W(s, q), o = s.open[q] ? s.b[q] + OUT : w - 0.8; return [[0, CEIL - s.dr, 0, -1, 0, G1(s.i, 5)], [d * o, CEIL - s.dr, 0, -1, o / 10, G1(s.i, 5)]]; }, 1 / 12);
+      sweep(slab, s => { const w = W(s, q), o = s.open[q] ? s.b[q] + OUT : w - 0.8; const g = G1(s.i, 5) * (T.low ? 2.1 : 1); return [[0, CEIL - s.dr, 0, -1, 0, g], [d * o, CEIL - s.dr, 0, -1, o / 10, g]]; }, 1 / 12);
       // the base's outer face, and its cornice under the hotel
       sweep(stone, s => { const o = d * (s.b[q] + OUT), f = s.open[q] ? CEIL - s.dr : -2.5; return [[o, f, d, 0, f / 2.4, 0.86], [o, TOP - 0.35, d, 0, (TOP - 0.35) / 2.4, 1]]; }, 1 / 4.8);
       sweep(stone, s => { const o = s.b[q] + OUT; return [[d * o, TOP - 0.35, 0, -1, 0, 0.6], [d * (o + 0.28), TOP - 0.3, 0, -1, 0, 0.6], [d * (o + 0.28), TOP - 0.3, d, 0, 0.02, 1.05], [d * (o + 0.28), TOP, d, 0, 0.12, 1.05], [d * (o + 0.28), TOP, 0, 1, 0, 1], [0, TOP, 0, 1, 1, 0.9]]; }, 1 / 4.8);
@@ -360,7 +361,7 @@
       every(48, 30, s => { put(bits, box, s, d * (W(s, q) - 0.75), 4.9 - s.dr, 0.12, 0.12, 0.3, C(0.55)); });
     }
     // the beams that carry what stands on a long tunnel: one every three metres from wall to wall, and the ducts between them
-    if (T.low && !lite) { let n = 0; const bc = new THREE.Color(0.13, 0.127, 0.12), dc = new THREE.Color(0.2, 0.2, 0.2); for (let i = 1, next = 2.2; i < st.length - 1; i++) { const s = st[i]; if (s.u < next || s.u > run - 1.5) continue; next = s.u + 3; const l = W(s, 0) - 0.7, r = W(s, 1) - 0.7, p = at(s, (r - l) / 2, CEIL - s.dr - BEAM / 2 + 0.01); bits.add(box, mat(p[0], p[1], p[2], s.ry, l + r, BEAM, 0.42), bc); if (n++ % 2 === 0) { const e = at(s, W(s, 1) - 2.1, CEIL - s.dr - 0.13); bits.add(box, mat(e[0], e[1], e[2], s.ry, 0.4, 0.16, 5.6), dc); } } }
+    if (T.low && !lite) { let n = 0; const bc = new THREE.Color(0.46, 0.45, 0.43), dc = new THREE.Color(0.38, 0.385, 0.39); for (let i = 1, next = 2.2; i < st.length - 1; i++) { const s = st[i]; if (s.u < next || s.u > run - 1.5) continue; next = s.u + 3; const l = W(s, 0) - 0.7, r = W(s, 1) - 0.7, p = at(s, (r - l) / 2, CEIL - s.dr - BEAM / 2 + 0.01); bits.add(box, mat(p[0], p[1], p[2], s.ry, l + r, BEAM, 0.42), bc); if (n++ % 2 === 0) { const e = at(s, W(s, 1) - 2.1, CEIL - s.dr - 0.13); bits.add(box, mat(e[0], e[1], e[2], s.ry, 0.4, 0.16, 5.6), dc); } } }
     // direction signs hung from the slab, read by the traffic on the days with no race (a low ceiling has no room for them)
     if (!T.low) { const s = st[Math.min(st.length - 1, Math.round(st.length * 0.42))], pg = new THREE.PlaneGeometry(3.7, 0.8), uv = pg.attributes.uv; for (let k = 0; k < 4; k++) uv.setXY(k, uv.getX(k), 1 - 110 / 256 + uv.getY(k) * 110 / 256);
       const p = at(s, -1.4, 4.98), C = v => new THREE.Color(v, v, v); signs.add(pg, mat(p[0] - s.tx * 0.06, p[1], p[2] - s.tz * 0.06, -Math.atan2(s.tz, s.tx) - Math.PI / 2));
