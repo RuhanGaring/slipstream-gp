@@ -1071,7 +1071,13 @@
     const d = ((px - L(X)) * L(tr.nx) + (py - L(Y)) * L(tr.ny)) / l;
     const za = tr.z[i] + crossZ(tr, i, d) + kerbZ(tr, i, d), zb = tr.z[j] + crossZ(tr, j, d) + kerbZ(tr, j, d);
     out = out || {};
-    out.z = za + (zb - za) * t; out.dz = L(tr.dz); out.bank = L(tr.bank); out.tx = tx / l; out.ty = ty / l; out.d = d; out.i = i; out.t = t;
+    out.z = za + (zb - za) * t; out.dz = L(tr.dz); out.bank = L(tr.bank);
+    // (an imported circuit: the slopes of the ground right there, over a car's length and width, not the road's as a whole)
+    if (tr.survey && tr.survey.exact) {
+      const p = (i - 1 + N) % N, q = (j + 1) % N, h = k => tr.z[k] + crossZ(tr, k, d), w = k => (crossZ(tr, k, d + 0.8) - crossZ(tr, k, d - 0.8)) / 1.6, c = 1 / (2 * tr.ds);
+      out.dz = ((h(j) - h(p)) * (1 - t) + (h(q) - h(i)) * t) * c; out.bank = w(i) * (1 - t) + w(j) * t;
+    }
+    out.tx = tx / l; out.ty = ty / l; out.d = d; out.i = i; out.t = t;
     return out;
   }
   // The road's fine unevenness (2026-12-13), laid out over distance the way ISO 8608 measures roads: a displacement

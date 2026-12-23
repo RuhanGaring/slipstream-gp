@@ -378,16 +378,19 @@
         hg.each(px, py, 50, (k, d) => { let s = Math.abs(k - q.k); s = Math.min(s, ng - s); if (s > far && Math.abs(guide.z[k] - guide.z[q.k]) > 3.5 && d < od) { od = d; o = k; } });
         if (o >= 0) { if (!t.z2) t.z2 = new Float32Array(n * n).fill(NaN); t.z2[b * n + a] = guide.z[o]; }
       }
-      t.c = new Uint8Array(TN * TN).fill(15); t.h = new Float32Array(TN * TN).fill(NaN);
-      if (t.z2) { t.c2 = new Uint8Array(TN * TN).fill(15); t.h2 = new Float32Array(TN * TN).fill(NaN); }
+      t.c = new Uint8Array(TN * TN).fill(15); t.h = new Float32Array(TN * TN).fill(NaN); t.v = new Float32Array(TN * TN).fill(NaN);
+      if (t.z2) { t.c2 = new Uint8Array(TN * TN).fill(15); t.h2 = new Float32Array(TN * TN).fill(NaN); t.v2 = new Float32Array(TN * TN).fill(NaN); }
     }
     // (a cell: the surface in the low four bits, 15 none; a wall's foot in the fifth, over whatever is there)
     const put = (C, Hh, q, c, z) => {
       const cur = C[q] & 15, rn = RANK[c], rc = cur === 15 ? 0 : RANK[cur];
       if (cur === 15 || rn > rc || (rn === rc && z > Hh[q])) { C[q] = (C[q] & 16) | c; Hh[q] = z; }
     };
+    // (the highest that is no more than 0.3 m over the line there, which itself runs a little over the road: no rail's top, no roof)
+    const seen = (V, q, z, z0) => { if (z < z0 + 0.3 && z > z0 - 2.5 && !(V[q] >= z)) V[q] = z; };
     const n = TN / BLK, blk = q => (q >> 3 & 7) + (q >> 9) * n; // (q: a cell's index in its tile)
-    // one triangle of a driving surface, filled
+    // one triangle of a driving surface, filled (c -1: of ground that is only drawn, its height kept beside: a driving
+    // surface has holes, a kerb's end or a whole pit lane, where the drawn road goes on and a car must stand on it)
     function fill(c, ax, ay, az, bx, by, bz, cx, cy, cz) {
       const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
       if (Math.abs(d) < 1e-9) return;
@@ -400,6 +403,7 @@
           const px = x0 + (gx + 0.5) * CELL - cx, py = y0 + (gy + 0.5) * CELL - cy, w1 = k1x * px + k1y * py, w2 = k2x * px + k2y * py, w3 = 1 - w1 - w2;
           if (w1 < -1e-6 || w2 < -1e-6 || w3 < -1e-6) continue;
           const z = w1 * az + w2 * bz + w3 * cz, q = (gy - oy) * TN + gx - ox, b = blk(q);
+          if (c < 0) { seen(t.v, q, z, t.z[b]); if (t.z2) seen(t.v2, q, z, t.z2[b]); continue; }
           if (Math.abs(z - t.z[b]) < 4) put(t.c, t.h, q, c, z);
           if (t.z2 && Math.abs(z - t.z2[b]) < 4) put(t.c2, t.h2, q, c, z);
         }
@@ -452,14 +456,15 @@
       }
     }
     // what is at a spot, on the road at height z: the surface (6 a wall, 255 nothing), its height in R.h
-    const R = { h: NaN };
+    // (v: the drawn ground's height where no driving surface is)
+    const R = { h: NaN, v: NaN };
     function look(px, py, z) {
       const gx = Math.floor((px - x0) / CELL), gy = Math.floor((py - y0) / CELL), ti = gx >> 6, tj = gy >> 6;
-      R.h = NaN;
+      R.h = R.v = NaN;
       if (ti < 0 || tj < 0 || ti >= W || tj >= H) return 255;
       const id = at[tj * W + ti]; if (id < 0) return 255;
       const t = tiles[id], q = (gy & 63) * TN + (gx & 63), b = blk(q), two = t.z2 && Math.abs(t.z2[b] - z) < Math.abs(t.z[b] - z);
-      const c = (two ? t.c2 : t.c)[q]; R.h = (two ? t.h2 : t.h)[q];
+      const c = (two ? t.c2 : t.c)[q]; R.h = (two ? t.h2 : t.h)[q]; if (!(R.h === R.h)) R.v = (two ? t.v2 : t.v)[q];
       return c & 16 ? 6 : c === 15 ? 255 : c;
     }
     // is any of a box over ground that is kept?
@@ -488,8 +493,15 @@
   const WALLS = /armco|guard[-_ ]?rail|(^|[^a-z])grail|barrier|barriera|jersey|tec[-_ ]?pro|ty(re|er)[-_ ]?wall|tire[-_ ]?wall|pit[-_ ]?wall|conc(rete)?[-_ ]?(wall|block|barrier)|sponsor[-_ ]?(wall|rail|tecpro|ty)|railclone|debris[-_ ]?fence/i;
   function addToGround(gr, surf, m, W) {
     const c = surf(m.name), wall = c === 6 || (c < 0 && m.vis && m.rend && WALLS.test(m.name));
-    if (c < 0 && !wall) return false;
     const P = W.P, ix = m.ix;
+    if (c < 0 && !wall) { // (drawn only: its level faces)
+      if (m.vis && m.rend) for (let k = 0; k + 2 < ix.length; k += 3) {
+        const a = ix[k] * 3, b = ix[k + 1] * 3, d = ix[k + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        if (nz * nz > 0.64 * (nx * nx + ny * ny + nz * nz)) gr.fill(-1, P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[d], P[d + 1], P[d + 2]);
+      }
+      return false;
+    }
     for (let k = 0; k + 2 < ix.length; k += 3) {
       const a = ix[k] * 3, b = ix[k + 1] * 3, d = ix[k + 2] * 3;
       if (!wall) { gr.fill(c, P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[d], P[d + 1], P[d + 2]); continue; }
@@ -508,33 +520,39 @@
   function survey(guide, pit, gr, dummies) {
     // the centreline: across from the AI's line to the asphalt's edges, their middle, smoothed; three times over
     let C = even(guide, 2), wid = null, found = 0;
-    const nl0 = 321, lat = k => -40 + k * 0.25;
+    const nl0 = 321, lat = k => -40 + k * 0.25, row = new Uint8Array(nl0);
+    // the road at a station: from where to where across, null where there is none within 12 m
+    const roadAt = (C, tx, ty, i) => {
+      for (let k = 0; k < nl0; k++) { const c = gr.look(C.x[i] - ty[i] * lat(k), C.y[i] + tx[i] * lat(k), C.z[i]); row[k] = c === 0 ? 1 : c === 6 ? 2 : 0; }
+      let j = -1; for (let q = 0; q <= 160 && j < 0; q++) if (row[160 - q] === 1) j = 160 - q; else if (row[160 + q] === 1) j = 160 + q;
+      if (j < 0 || Math.abs(j - 160) > 48) return null;
+      const run = (from, dir) => { // (seams and decals of up to a metre do not end the road; a wall does, however thin)
+        let a = from, gap = 0;
+        for (;;) {
+          const b = a + dir; if (b < 0 || b >= nl0) return a;
+          if (row[b] === 1) { a = b; gap = 0; continue; }
+          if (row[b] === 2) return a;
+          let on = false; for (let q = 2; q <= 5 && !on; q++) { const c = a + dir * q; if (c >= 0 && c < nl0 && row[c] === 2) break; if (c >= 0 && c < nl0 && row[c] === 1) on = true; }
+          if (!on || ++gap > 4) return a;
+          a = b;
+        }
+      };
+      return [lat(run(j, -1)), lat(run(j, 1))];
+    };
     for (let it = 0; it < 3; it++) {
-      const n = C.x.length, { tx, ty } = normals(C), cen = new Float64Array(n), w = new Float64Array(n), row = new Uint8Array(nl0);
+      const n = C.x.length, { tx, ty } = normals(C), cen = new Float64Array(n), w = new Float64Array(n);
       found = 0;
       for (let i = 0; i < n; i++) {
-        for (let k = 0; k < nl0; k++) { const c = gr.look(C.x[i] - ty[i] * lat(k), C.y[i] + tx[i] * lat(k), C.z[i]); row[k] = c === 0 ? 1 : c === 6 ? 2 : 0; }
-        let j = -1; for (let q = 0; q <= 160 && j < 0; q++) if (row[160 - q] === 1) j = 160 - q; else if (row[160 + q] === 1) j = 160 + q;
-        if (j < 0 || Math.abs(j - 160) > 48) { cen[i] = 0; w[i] = 12; continue; }
-        found++;
-        const run = (from, dir) => { // (seams and decals of up to a metre do not end the road; a wall does, however thin)
-          let a = from, gap = 0;
-          for (;;) {
-            const b = a + dir; if (b < 0 || b >= nl0) return a;
-            if (row[b] === 1) { a = b; gap = 0; continue; }
-            if (row[b] === 2) return a;
-            let on = false; for (let q = 2; q <= 5 && !on; q++) { const c = a + dir * q; if (c >= 0 && c < nl0 && row[c] === 2) break; if (c >= 0 && c < nl0 && row[c] === 1) on = true; }
-            if (!on || ++gap > 4) return a;
-            a = b;
-          }
-        };
-        const a = run(j, -1), b = run(j, 1);
-        cen[i] = (lat(a) + lat(b)) / 2; w[i] = lat(b) - lat(a) + 0.25;
+        const r = roadAt(C, tx, ty, i); if (!r) { cen[i] = 0; w[i] = 12; continue; }
+        found++; cen[i] = (r[0] + r[1]) / 2; w[i] = r[1] - r[0] + 0.25;
       }
       const cs = gauss(median(cen, 4), 6); wid = median(w, 4);
       const X = new Float64Array(n), Y = new Float64Array(n);
       for (let i = 0; i < n; i++) { X[i] = C.x[i] - ty[i] * cs[i]; Y[i] = C.y[i] + tx[i] * cs[i]; }
-      C = even({ x: gauss(X, 4), y: gauss(Y, 4), z: gauss(C.z, 4) }, 2);
+      // (smoothed, and what the smoothing took off smoothed and given back: a hairpin of 10 m, else drawn 3 m inside itself,
+      // over its own inner wall, keeps to the middle of its road)
+      const firm = a => { const g = gauss(a, 4), r = gauss(a.map((v, i) => v - g[i]), 4); return g.map((v, i) => v + r[i]); };
+      C = even({ x: firm(X), y: firm(Y), z: gauss(C.z, 4) }, 2);
     }
     if (found < C.x.length * 0.7) throw new Trouble('noroad', 'The road surface could not be found along the lap. The track is built in a way the game does not know.');
     // the start line: the timing line's middle, else the first grid slot, else where the AI's line begins
@@ -547,11 +565,22 @@
     C = { x: roll(C.x), y: roll(C.y), z: roll(C.z), L };
     const { tx, ty } = normals(C), nl = Math.round(2 * LAT / STEP) + 1, mid = (nl - 1) / 2;
     // the tables across the track, and the road's own height
-    const cls = new Uint8Array(N * nl), hh = new Float32Array(N * nl), zc = new Float64Array(N);
+    const cls = new Uint8Array(N * nl), hh = new Float32Array(N * nl), zc = new Float64Array(N), shown = [];
     for (let i = 0; i < N; i++) {
-      for (let k = 0; k < nl; k++) { const d = (k - mid) * STEP; cls[i * nl + k] = gr.look(C.x[i] - ty[i] * d, C.y[i] + tx[i] * d, C.z[i]); hh[i * nl + k] = gr.R.h; }
-      zc[i] = isFinite(hh[i * nl + mid]) ? hh[i * nl + mid] : NaN;
+      for (let k = 0; k < nl; k++) { const d = (k - mid) * STEP; cls[i * nl + k] = gr.look(C.x[i] - ty[i] * d, C.y[i] + tx[i] * d, C.z[i]); hh[i * nl + k] = gr.R.h; if (isFinite(gr.R.v)) shown.push(i * nl + k, gr.R.v); }
     }
+    // (holes in the driving surface, filled from the drawn ground; what stands on it, a trolley or a cone, is no
+    // ground: a height more than 8 cm over the usual one within 8 m along and 1 m across gives way to that)
+    if (shown.length) {
+      const V = new Float32Array(N * nl).fill(NaN), out = [], l = []; for (let q = 0; q < shown.length; q += 2) V[shown[q]] = shown[q + 1];
+      for (let q = 0; q < shown.length; q += 2) {
+        const i = Math.floor(shown[q] / nl), k = shown[q] - i * nl; l.length = 0;
+        for (let a = -4; a <= 4; a++) for (let b = -2; b <= 2; b++) { const kk = k + b, r = (i + a + N) % N * nl + kk; if (kk < 0 || kk >= nl) continue; const v = isFinite(hh[r]) ? hh[r] : V[r]; if (isFinite(v)) l.push(v); }
+        l.sort((a, b) => a - b); const m = l[l.length >> 1]; out.push(shown[q + 1] > m + 0.08 ? m : shown[q + 1]);
+      }
+      for (let q = 0; q < out.length; q++) hh[shown[q * 2]] = out[q];
+    }
+    for (let i = 0; i < N; i++) zc[i] = isFinite(hh[i * nl + mid]) ? hh[i * nl + mid] : NaN;
     // (a hole in the surface: the height either side of it, along the lap for the middle, across for the rest)
     if (!zc.some(isFinite)) throw new Trouble('noroad', 'The road surface could not be found along the lap. The track is built in a way the game does not know.');
     for (let i = 0; i < N; i++) if (!isFinite(zc[i])) {
@@ -572,12 +601,15 @@
     // the walls: the first wall out from the middle, either side, looked for in steps of half a cell (a rail is one
     // cell of 0.25 m thick, and the tables' own 0.5 m steps passed over every second one)
     const ws = Float64Array.from(wid).sort(), hw = ws[ws.length >> 1] / 2, barr = [new Float64Array(N), new Float64Array(N)];
+    // (never inside the road: what is found there and nowhere either side is a sign's foot or a seam, not a wall)
+    const ext = [new Float64Array(N), new Float64Array(N)];
+    for (let i = 0; i < N; i++) { const r = roadAt(C, tx, ty, i); ext[0][i] = r ? -r[0] : hw; ext[1][i] = r ? r[1] : hw; }
+    const edge = ext.map(a => median(a, 2));
     for (let i = 0; i < N; i++) for (let side = 0; side < 2; side++) {
       let d = LAT; for (let q = 3; q < LAT; q += 0.125) { const e = side ? q : -q; if (gr.look(C.x[i] - ty[i] * e, C.y[i] + tx[i] * e, C.z[i]) === 6) { d = q; cls[i * nl + mid + Math.round(e / STEP)] = 6; break; } }
       // (then to the wall's own triangles there, the nearest over this station's metre either way)
       if (d < LAT) d = gr.edge(C.x[i], C.y[i], C.z[i], tx[i], ty[i], side ? 1 : -1, d, L / N / 2);
-      // (never inside the road there: its own width at that place, a town's narrow gate being half the usual one)
-      barr[side][i] = Math.max(d, wid[Math.floor(((i + i0) % N) / N * wid.length)] / 2);
+      barr[side][i] = Math.max(d, edge[side][i]);
     }
     // places on the lap: metres from the line, and metres to the driver's right
     const hash = near(C, 20);
@@ -608,14 +640,16 @@
         for (let k = 0; k < pn; k++) {
           const a = Math.max(0, k - 2), b = Math.min(pn - 1, k + 2), dx = pit.x[b] - pit.x[a], dy = pit.y[b] - pit.y[a], l = Math.hypot(dx, dy) || 1;
           // (the line may be drawn well above the ground, nearer to a second level's: looked for lower down too)
-          let zk = pit.z[k]; const at = e => { const c = gr.look(pit.x[k] - dy / l * e, pit.y[k] + dx / l * e, zk); return c === 255 ? NaN : gr.R.h; };
+          let zk = pit.z[k]; const at = e => { const c = gr.look(pit.x[k] - dy / l * e, pit.y[k] + dx / l * e, zk); return c === 255 ? gr.R.v : gr.R.h; };
           for (const dz of [0, -0.6, -1.2, 0.6]) { zk = pit.z[k] + dz; if (Math.abs(at(0) - pit.z[k]) < 1.6) break; }
           const h = at(0), r = at(1.5), q = at(-1.5);
           // (and its walls, straight across from the lane itself: metres to its left and right, 0 where there is none within 14 m)
           for (const [w, sg] of [[wl, -1], [wr, 1]]) for (let e = 0.75; e < 14; e += 0.125) if (gr.look(pit.x[k] - dy / l * e * sg, pit.y[k] + dx / l * e * sg, zk) === 6) { w[k] = e; break; }
           pz[k] = isFinite(h) && Math.abs(h - pit.z[k]) < 2 ? h : NaN; pb[k] = isFinite(r) && isFinite(q) && Math.abs(r - q) < 0.5 ? (r - q) / 3 : 0;
         }
-        // (no ground found, a hole in the driving surfaces: as far under the drawn line as it is along the rest)
+        // (no ground found, nor any drawn: as far under the drawn line as it is along the rest)
+        // (a thing standing in the lane is no ground: over the usual height within 8 m by more than 8 cm, it is that height)
+        { const p0 = pz.slice(); for (let k = 0; k < pn; k++) { const l = []; for (let a = Math.max(0, k - 8); a <= Math.min(pn - 1, k + 8); a++) if (isFinite(p0[a])) l.push(p0[a]); l.sort((a, b) => a - b); const m = l[l.length >> 1]; if (p0[k] > m + 0.08) { pz[k] = m; pb[k] = 0; } } }
         const under = Array.from(pz, (v, k) => pit.z[k] - v).filter(isFinite).sort((a, b) => a - b), mid = under.length ? under[under.length >> 1] : 0;
         for (let k = 0; k < pn; k++) if (!isFinite(pz[k])) pz[k] = pit.z[k] - mid;
         pt = { off, near: nr, side: sd, wi, wo, x: pit.x, y: pit.y, z: gauss(pz, 2, true), b: gauss(pb, 3, true), wl, wr, spots };

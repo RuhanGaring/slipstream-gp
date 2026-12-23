@@ -608,7 +608,8 @@
         } else if (c === SURF.KERB) {
           for (let a = -3; a <= 3; a++) { const qq = ((i + a + N) % N) * nl + k; if (C[qq] !== SURF.KERB) continue; s += src[qq] * WK[a + 3]; ww += WK[a + 3]; }
         } else continue;
-        H[q] = Math.round(s / ww);
+        // (an imported circuit is drawn as it was measured: noise is taken out, 6 mm at most, never the shape)
+        H[q] = def.imported ? Math.max(src[q] - 6, Math.min(src[q] + 6, Math.round(s / ww))) : Math.round(s / ww);
       }
     }
 
@@ -681,6 +682,7 @@
     // (the centreline height smoothed over some 6 m: the survey read it off mesh triangles, a few mm
     // of step every sample; crests, dips and climbs are all far longer than that)
     const z = smoothLoop(Float64Array.from(D.z), 3.0);
+    if (def.imported) { for (let i = 0; i < N; i++) z[i] = Math.max(D.z[i] - 0.006, Math.min(D.z[i] + 0.006, z[i])); P.exact = true; }
     const bank0 = new Float64Array(N);
     for (let i = 0; i < N; i++) {
       let sdh = 0, sdd = 0;
