@@ -70,7 +70,7 @@
     const built = big.built = (x, z, m) => { for (const q of pg.get(Math.floor(x / 60) + ',' + Math.floor(z / 60)) || []) { const a = x - q.p.x, b = z - q.p.z; if (Math.abs(a * q.c + b * q.s) < q.p.w / 2 + m && Math.abs(-a * q.s + b * q.c) < q.p.d / 2 + m) return true; } return false; };
     const stand = big.stand = (x, z, m) => { for (const s of st) if (Math.hypot(s.x - x, s.y - z) < 9 + m) return true; return false; };
     const LF = lapField(tr), seen = (x, z) => { const d = LF.dist(x, z); return d < 150 ? 2 : d < 300 ? 1 : 0; };
-    const put = (type, u, v, rad, m = 1.4) => { const [x, z] = F.to(u, v), s = seen(x, z); if (!s || (s === 1 && r() < 0.35) || big.inland(x, z) < 3 || wall(x, z) < m || built(x, z, 1.5) || stand(x, z, 2)) return; const it = { type, x, y: z, r: rad, a: r() * 6 }; if (type === 'tree') it.c = W.theme.tree[Math.floor(r() * W.theme.tree.length)]; W.decor.push(it); };
+    const put = (type, u, v, rad, m = 1.4) => { const [x, z] = F.to(u, v), s = seen(x, z); if (!s || (s === 1 && r() < 0.35) || big.inland(x, z) < 3 || wall(x, z) < m || built(x, z, 1.5) || stand(x, z, 10)) return; const it = { type, x, y: z, r: rad, a: r() * 6 }; if (type === 'tree') it.c = W.theme.tree[Math.floor(r() * W.theme.tree.length)]; W.decor.push(it); };
     // what a street race puts up for the weekend on the free ground beside the lap: guests' suites, rows of tents, screens
     // (js: suites, below). Laid out here, so that no tree or lamp is set where one of them stands
     {
@@ -260,9 +260,9 @@
     if (!M.gutter) M.gutter = std({ color: '#8f8c84', roughness: 0.95, side: THREE.DoubleSide, envMapIntensity: 0.3 });
     const matte = (m, tone) => { if (m.roughnessMap) { m.roughnessMap = null; m.metalnessMap = null; m.metalness = 0; } m.roughness = tone; F1.R3S.noTile(m); return m; };
     const pk = dry ? 'bigPaveD' : 'bigPaveB';
-    if (!M[pk]) M[pk] = T.has('city_tile') ? matte(pbr('city_tile', 1, { color: dry ? '#8f8676' : '#84837f', envMapIntensity: 0.25 }), 0.92) : M.concrete;
+    if (!M[pk]) M[pk] = T.has('city_tile') ? matte(pbr('city_tile', 1, { color: dry ? '#827f78' : '#84837f', envMapIntensity: 0.25 }), 0.92) : M.concrete;
     if (!M.bigGreen) M.bigGreen = T.has('grass') ? matte(pbr('grass', 1, { color: '#8fa860', envMapIntensity: 0.25 }), 0.95) : std({ color: '#4f6a34', roughness: 0.95 });
-    if (!M.bigMed) M.bigMed = T.has('sand') ? matte(pbr('sand', 1, { color: '#c9b08c', envMapIntensity: 0.25 }), 0.96) : std({ color: '#a58c68', roughness: 0.96 });
+    if (!M.bigMed) M.bigMed = T.has('sand') ? matte(pbr('sand', 1, { color: '#8f8272', envMapIntensity: 0.25 }), 0.96) : std({ color: '#a58c68', roughness: 0.96 });
     M[pk].userData.cityPx = M.bigGreen.userData.cityPx = M.bigMed.userData.cityPx = true;
     yield 'big city geo'; add(yield* geoOf(pave), M[pk]); yield 'big city geo'; if (green.k) add(yield* geoOf(green), M.bigGreen); if (med.k) add(yield* geoOf(med), M.bigMed);
     add(yield* geoOf(kerb), M.kerbStone || (M.kerbStone = std({ map: stoneKerb(), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.4 })), { far: 480 });
@@ -300,7 +300,7 @@
     yield* suites(o, { land, dry, big });
     yield* traffic(o, { Y, land, wall, dist, F, RANK, dry, big, nu, nv });
     if (wet) { mirror(water, tr, big, M); yield* boats(o, { F, big, dist }); }
-    glow(o, dry);
+    glow(o, dry); dots(o, dry);
     C.stats = { ms: Math.round(performance.now() - t0), tris: Math.round([road, pave, lot, green, med, kerb, mark].reduce((s, a) => s + a.ix.length / 3, 0)) };
     return water;
   };
@@ -639,6 +639,28 @@
     const q = new THREE.Mesh(g, m); q.name = 'bigGlow'; q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; root.add(q);
   }
 
+  // ---------- the city's lamps from afar: a carpet of points out to the horizon, by night ----------
+  // Every street has its row of lamps, kilometres past the plots that are built: each a point that never draws smaller than a
+  // little over a pixel and grows dimmer instead. Close by the street's own lamps take over. One draw.
+  function dots(o, dry) {
+    const { tr, root } = o, S3 = F1.R3S.U, big = tr.gen2.big, F = big.field; if (!S3 || !root.add || !F) return; const lite = o.GFX && o.GFX.lite, r = U.rng(4127 + (tr.def.seed || 1)), P = [], A = [], LF = lapField(tr);
+    const amber = [1, 0.66, 0.34], white = [0.92, 0.95, 1], tone = [[1, 0.2, 0.45], [0.25, 0.75, 1], [0.35, 1, 0.6]], put = (x, z, y, c, k) => { P.push(x, big.land(x, z) + y, z); A.push(c[0], c[1], c[2], k); };
+    const u0 = F.us[0], u1 = F.us[F.us.length - 1], v0 = F.vs[0], v1 = F.vs[F.vs.length - 1], cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, RX = 3600, st = lite ? 150 : 84, blk = 128;
+    for (let q = 0; q < 2; q++) for (let a = -RX; a <= RX; a += blk) { const main = Math.round(a / blk) % 4 === 0, jit = (r() - 0.5) * 12; for (let s = -RX + r() * st; s < RX; s += st * (main ? 0.7 : 1) * (0.8 + r() * 0.4)) {
+      const d = Math.hypot(a, s); if (d > RX || r() < d / RX * 0.45) continue; const u = q ? cu + s : cu + a + jit, v = q ? cv + a + jit : cv + s; if (u > u0 - 60 && u < u1 + 60 && v > v0 - 60 && v < v1 + 60) continue;
+      const [x, z] = F.to(u, v); if (big.inland && big.inland(x, z) < 6 || LF.dist(x, z) < 160) continue;
+      const w = r(); put(x, z, 8, w < 0.05 ? tone[Math.floor(r() * 3)] : w < (dry ? 0.72 : 0.6) ? amber : white, (main ? 1.1 : 0.7) * (0.6 + 0.8 * r())); } }
+    if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(A, 4));
+    const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uH: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: LOGV + `attribute vec4 aC; varying vec4 vC; uniform float uSelfK, uH;
+void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.xyz), s = 1.5 * uH / d, m = 1.6; vC = vec4(aC.rgb, aC.a * smoothstep(170.0, 420.0, d) * exp(-d / 3400.0) * min(1.0, s * s / (m * m) + 0.12)); gl_PointSize = clamp(s, m, 5.0); gl_Position = projectionMatrix * e; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#include <logdepthbuf_vertex>
+}`,
+      fragmentShader: LOGF + 'uniform float uSelfK; varying vec4 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord - 0.5; float k = 1.0 - smoothstep(0.18, 0.5, length(q)); gl_FragColor = vec4(vC.rgb * (vC.a * k * 1.5 * uSelfK * ' + NIGHT + '), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
+    const q = new THREE.Points(g, m); q.name = 'bigDots'; q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; q.onBeforeRender = rd => { const h = rd.getDrawingBufferSize(DV2); m.uniforms.uH.value = h.y; }; root.add(q); C.dots = P.length / 3;
+  }
+  const DV2 = new THREE.Vector2();
+
   // ---------- the bay: both shores mirrored in the water ----------
   // Once the circuit stands, each shore is photographed straight on from the middle of the bay, sky left out, and the picture
   // smeared upwards a little; again only when the light has changed. The water then follows the line of sight off a few of
@@ -739,7 +761,7 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     const W = 2048, HH = 256; if (!shoreKit) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: 0 }, m: { value: 1 }, pn: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; uniform float d, m, pn; varying vec2 u; void main(){ vec4 c = vec4(0.0); float w = 0.0, a = (u.x - 0.5) * 1.5707963, X = mix(u.x, 0.5 + 0.5 * tan(a), pn), Y = mix(1.0, 0.7 / cos(a), pn); for (int i = -10; i <= 10; i++) { float q = float(i), g = exp(-q * q / 24.0), y = u.y + q * d; if (y < 0.0) y = -y; vec4 x = texture2D(t, vec2(X, y * Y)); float l = max(x.r, max(x.g, x.b)); x.rgb *= 1.0 + 9.0 * smoothstep(0.3, 1.1, l / m); l *= 1.0 + 9.0 * smoothstep(0.3, 1.1, l / m); x.rgb *= min(1.0, 24.0 * m / max(l, 1e-9)); c += x * g; w += g; } gl_FragColor = c / w; }' })); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); shoreKit = { q, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2600) }; }
     const K = shoreKit, prev = renderer.getRenderTarget(), tm = renderer.toneMapping, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear, col = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha(), bg = scene.background, hid = [];
     const raw = new THREE.WebGLRenderTarget(s.pano ? 1024 : W * 2, s.pano ? 512 : HH, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    scene.traverse(o => { if (o.visible && (o === water || /^(boats|boatsMirrored|boatGlitter|bigGlow|bigBoat)/.test(o.name) || (o.material && (o.material.blending === THREE.AdditiveBlending || (o.material.side === THREE.BackSide && o.material.isShaderMaterial))))) { o.visible = false; hid.push(o); } });
+    scene.traverse(o => { if (o.visible && (o === water || /^(boats|boatsMirrored|boatGlitter|bigGlow|bigDots|bigBoat)/.test(o.name) || (o.material && (o.material.blending === THREE.AdditiveBlending || (o.material.side === THREE.BackSide && o.material.isShaderMaterial))))) { o.visible = false; hid.push(o); } });
     try {
       scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setClearColor(0x000000, 0);
       const pos = new THREE.Vector3(), Qu = K.q.material.uniforms; Qu.m.value = k < 0.4 ? k : 1e3; Qu.pn.value = s.pano ? 1 : 0;

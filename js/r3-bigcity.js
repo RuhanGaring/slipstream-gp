@@ -319,6 +319,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   // boulevard has a lamp at its foot (every other one or so): the trunk and the heart of its crown gold, the tips dark.
   const TREEF = `#include <emissivemap_fragment>
   { float tN = step(1e-4, bcTree.r) * ${NK}, tH = vFloodG < -9e3 ? 0.0 : max(vFogWorld.y - vFloodG, 0.0), tU = exp(-max(tH - 4.5, 0.0) / 3.2), tM = vFloodM > 0.0 ? smoothstep(0.02, 0.6, vFloodM) : 0.0;
+    if (bcPalm > 0.0 && distance(vFogWorld.xz, vTreeO) < 0.62 && tH < 14.0) { float tL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.43, 0.35) * pow(tL, 0.55), smoothstep(0.0, 0.05, diffuseColor.r - diffuseColor.g)); }
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.55) * mix(0.12, 1.0, tU), tN);
     totalEmissiveRadiance += diffuseColor.rgb * bcTree * (tM * tN * (0.55 + 0.45 * sin(vFogWorld.x * 0.19 + 1.3) * sin(vFogWorld.z * 0.19)) * (0.4 + 0.6 * clamp(normal.z, 0.0, 1.0)) * mix(0.35, 1.0, lfAO));
     float tP = fract(sin(dot(floor(vTreeO * 4.0), vec2(12.9898, 78.233))) * 43758.5453); if (bcPalm > 0.0 && tP < 0.6) totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.06) * vec3(1.0, 0.7, 0.36) * bcPalm * tN * uSelfK * exp(-distance(vFogWorld.xz, vTreeO) / 0.85) / mix(0.12, 1.0, tU) * 0.5; }`;

@@ -6996,7 +6996,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; }
       const ezP = EZS && EZP.length, trees = list.filter(i => i.type === 'tree' || (ezP && i.type === 'palm')), palms = ezP ? [] : list.filter(i => i.type === 'palm');
       // (a palm's own height, 5 to 15 m, from where it stands, as before; and the model nearest it, so its leaves keep their size)
-      const pH = (x, z, s) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); }, palmH = it => { const s1 = pH(it.x, it.y, 1); return (6 + it.r * 0.9) * (0.62 + 0.75 * s1 * s1) + 2.2; };
+      const pH = (x, z, s) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); }, palmH = it => { const s1 = pH(it.x, it.y, 1); return tr.def.big && it.tb < 16 ? 12.5 + 5 * s1 : (6 + it.r * 0.9) * (0.62 + 0.75 * s1 * s1) + 2.2; };
       if (trees.length && MT) {
         // modelled trees (js/r3-modeltree.js): one leaf mesh and one bark mesh per variant
         const VA = EZS ? EZV : MT.variants(conifer ? 'fir' : 'broad'), groups = VA.map(() => []);
@@ -7021,7 +7021,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             const H = it.shrub ? 1.5 + rnd() * 3 : (conifer ? 6 + it.r * 2.1 : 5 + it.r * 1.55) * (conifer ? 0.65 + rnd() * 0.7 : 0.6 + rnd() * 0.8), wk = it.shrub ? 1.3 + rnd() * 0.9 : conifer ? 0.9 + rnd() * 0.25 : 0.85 + rnd() * 0.35;
             const wkE = EZS ? (it.shrub ? 0.8 : 0.9) + rnd() * 0.3 : wk;
             const gy = Tracks.groundAt(tr, it.x, it.y);
-            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); if (it.type === 'palm') tmp.scale.setScalar(palmH(it));
+            tmp.position.set(it.x, gy - 0.15, it.y); tmp.rotation.set((rnd() - 0.5) * 0.04, rnd() * 6.28, (rnd() - 0.5) * 0.04); tmp.scale.set(H * wkE, H, H * wkE); if (it.type === 'palm') { const h = palmH(it), w = tr.def.big && it.tb < 16 ? 0.72 * h : h; tmp.scale.set(w, h, w); } // (beside a street race the crowns stand clear above the fence)
             // (the crown inside the room behind the wall: narrower by up to a third, then the whole tree smaller)
             else if (EZS && it.tb < 20) { const k = Math.max(0.3, Math.min(1, Math.max(0.8, it.tb - 0.4) / (0.5 * VA[vi].aspect * H * wkE))), kw = Math.max(0.67, k), kh = k / kw; tmp.scale.set(H * wkE * k, H * kh, H * wkE * k); }
             tmp.updateMatrix();
