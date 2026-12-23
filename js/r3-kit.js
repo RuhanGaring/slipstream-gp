@@ -813,9 +813,7 @@
   // square costs one draw a part however many pieces cross it; bent on the GPU as runG's.
   K.runsG = function* (root, asset, runs, o = {}) {
     const a = K.assets[asset]; if (!a || !runs.length) return [];
-    // (the length of the module as it was modelled: the index gives 1 m for the four metres of TecPro, and what lies past the
-    // end of a module's own piece of line is flung out along its curve)
-    const len = a.variants[0].x1 > a.len * 1.5 ? Math.round(a.variants[0].x1) : a.len, cell = o.cell || 170, cells = new Map(), base = root.userData.kitBase || (root.userData.kitBase = new Map()), chunks = [];
+    const len = a.len, cell = o.cell || 170, cells = new Map(), base = root.userData.kitBase || (root.userData.kitBase = new Map()), chunks = [];
     let rs = (o.seed || 1) * 9301 + 49297; const rnd = () => ((rs = (rs * 9301 + 49297) % 233280) / 233280);
     for (let pts of runs) {
       if (pts.length < 2) continue;
