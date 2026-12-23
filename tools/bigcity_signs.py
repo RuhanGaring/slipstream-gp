@@ -4,7 +4,9 @@ Rectangles, from the top left: letters 20 of 512x128 at y 0; screens 8 of 512x25
 screens 4 of 256x512 at x 1024; sponsors 8 of 256x128 at y 1664; shrubs 2 of 256x256 at x 1024; plain light 32 of 64x64 at x 1536;
 lines of light 4 of 2048x32 at y 1920. Alpha: under a half is the glow round a letter, shown at night only.
 With bay: the same places filled for the tropical city, with no word of the boulevard's casinos in them (and the desert's
-sheet has no word of the water: no quay, tide, harbour or marina)."""
+sheet has no word of the water: no quay, tide, harbour or marina).
+The race on the screens is the game's own: tools/bigcity_race.webp, pictures 800 by 400 taken from its cameras at night, two of
+the boulevard, then two of the bay, and under each pair's row one upright 300 by 600 for the tall screen."""
 import sys, math, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -46,20 +48,23 @@ def blobs(im, cols, n, r0, r1, bl):
 def waves(im, cols, n):
     d = ImageDraw.Draw(im); w, h = im.size
     for i in range(n): p = rnd.uniform(0, 6); y0 = h * (i + 1) / (n + 1); d.polygon([(x, y0 + math.sin(x / w * 5 + p) * h * .12 + math.sin(x / w * 11 + p) * h * .04) for x in range(0, w + 8, 8)] + [(w, h), (0, h)], cols[i % len(cols)] + (255,))
-def car(im, x, y, s, c):
-    d = ImageDraw.Draw(im); q = lambda *p: d.polygon([(x + a * s, y + b * s) for a, b in p], c + (255,)); q((-1, 0), (-.95, -.12), (-.35, -.16), (-.1, -.34), (.1, -.34), (.2, -.2), (.95, -.08), (1.15, -.02), (1.15, .02), (-1, .04)); q((-1.1, -.34), (-.9, -.34), (-.88, -.02), (-1.0, -.02))
-    for a in (-.68, .68): d.ellipse((x + (a - .2) * s, y - .2 * s, x + (a + .2) * s, y + .2 * s), (14, 14, 16, 255)); d.ellipse((x + (a - .1) * s, y - .1 * s, x + (a + .1) * s, y + .1 * s), (120, 124, 130, 255))
+RACE = Image.open(sys.path[0] + '/bigcity_race.webp').convert('RGB')
+def race(k, w, h):
+    """a picture of the race as a screen shows it: brighter than the eye saw it, its colours strong. k 0 and 1 wide, 2 upright"""
+    x, y = (800 if k == 1 else 1600 if k == 2 else 0), (600 if BAY else 0); im = RACE.crop((x, y, x + (300 if k == 2 else 800), y + (600 if k == 2 else 400))).resize((w, h), Image.LANCZOS); a = np.asarray(im, np.float32) / 255; a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4) * 1.2
+    m = a.mean(-1, keepdims=True); a = np.maximum(m + (a - m) * 1.45, 0); a = a / (1 + .25 * a); a = 1.055 * np.maximum(a, .0031308) ** (1 / 2.4) - .055; return Image.fromarray((a * 255).clip(0, 255).astype(np.uint8)).convert('RGBA')
+def tag(im, box, bg, t, f, c): ImageDraw.Draw(im).rectangle(box, bg + (255,)); text(im, t, f, (box[0] + 14, box[1] + 8, box[2] - 14, box[3] - 8), c)
 def screen(i):
+    if i == 1: im = race(0, 1024, 512); tag(im, (0, 424, 1024, 512), (8, 18, 48), 'NIGHT GRAND PRIX', 'ariblk.ttf', W); tag(im, (36, 30, 176, 84), (214, 24, 32), 'LIVE', 'segoeuib.ttf', W); return led(im)
+    if i == 5: im = race(1, 1024, 512); tag(im, (36, 30, 396, 90), (8, 18, 48), 'SLIPSTREAM', 'segoeuiz.ttf', C); return led(im)
     im = grad(1024, 512, *[((20, 10, 60), (230, 40, 120)), ((8, 16, 40), (20, 90, 190)), ((250, 120, 30), (150, 10, 60)), ((6, 40, 52), (30, 190, 170)), ((12, 12, 16), (60, 62, 74)), ((40, 6, 60), (20, 120, 220)), ((200, 20, 28), (90, 0, 20)), ((60, 26, 6), (240, 170, 50))][i], ang=.6 + i)
     if BAY and i == 0: im = grad(1024, 512, (6, 14, 40), (20, 120, 170), .4); blobs(im, [(120, 230, 255), (255, 210, 140), (160, 255, 220)], 40, 8, 46, 6); waves(im, [(10, 60, 100), (6, 40, 74), (4, 24, 50)], 3); text(im, 'MARINA LIGHTS', 'segoeuib.ttf', (50, 60, 974, 230), W); text(im, 'every evening on the bay', 'segoeui.ttf', (220, 250, 804, 310), (214, 240, 255)); return led(im)
     if BAY and i == 6: im = grad(1024, 512, (14, 60, 120), (6, 24, 56), .2); d = ImageDraw.Draw(im); text(im, 'NEXT FERRY', 'segoeuib.ttf', (60, 40, 964, 190), W); d.rounded_rectangle((90, 220, 934, 450), 24, (4, 10, 18, 255)); text(im, 'PIER 3   21:40', 'bahnschrift.ttf', (130, 260, 894, 410), (255, 210, 90)); return led(im)
     if i == 0: blobs(im, [(255, 120, 200), (120, 80, 255), (255, 200, 120)], 26, 20, 110, 10); text(im, 'MIDNIGHT', 'impact.ttf', (60, 60, 960, 270), W); text(im, 'CARNIVAL', 'impact.ttf', (60, 270, 960, 440), (255, 220, 90)); text(im, 'nightly at the Copper Mesa', 'segoeuib.ttf', (240, 448, 780, 492), W)
-    if i == 1: car(im, 560, 380, 300, (240, 244, 250)); text(im, 'NIGHT GRAND PRIX', 'ariblk.ttf', (50, 50, 970, 190), W); text(im, 'SLIPSTREAM', 'segoeuiz.ttf', (50, 200, 520, 270), C); [ImageDraw.Draw(im).line((0, 420 + j * 14, 1024, 420 + j * 14), (120, 200, 255, 255), 3) for j in range(4)]
     if i == 2:
         d = ImageDraw.Draw(im); [d.rounded_rectangle((680 + j * 100, 90 + j * 20, 760 + j * 100, 460 + j * 20), 26, c) for j, c in enumerate(((250, 80, 150, 255), (255, 230, 90, 255), (80, 220, 190, 255)))]; text(im, 'zipple', 'GOTHICB.TTF', (40, 90, 640, 330), W); text(im, 'sour cherry soda', 'segoeuib.ttf', (60, 350, 600, 420), (255, 230, 200))
     if i == 3: waves(im, [(20, 120, 130), (16, 86, 110), (10, 56, 84)] if BAY else [(196, 110, 62), (150, 70, 48), (96, 40, 38)], 3); text(im, 'TIDEWATER TRUST' if BAY else 'REDSTONE TRUST', 'GOTHICB.TTF', (60, 60, 960, 190), W); text(im, 'steady since the first tide' if BAY else 'as steady as the mesa', 'segoeui.ttf', (240, 210, 780, 260), (210, 245, 245))
     if i == 4: d = ImageDraw.Draw(im); d.rounded_rectangle((640, 40, 860, 490), 30, (12, 12, 14, 255), (190, 194, 204, 255), 8); im.alpha_composite(grad(196, 420, (255, 110, 60), (90, 40, 200), .8), (652, 56)); text(im, 'VANTA', 'ariblk.ttf', (50, 130, 560, 290), W); text(im, 'one more look', 'segoeuil.ttf', (60, 310, 550, 380), (200, 206, 216))
-    if i == 5: waves(im, [(90, 30, 170), (180, 40, 160), (255, 90, 120), (255, 170, 90)], 4); blobs(im, [(255, 255, 255)], 60, 2, 5, 1)
     if i == 6: text(im, 'LUCKY COMET', 'impact.ttf', (60, 40, 964, 200), (255, 214, 80)); d = ImageDraw.Draw(im); d.rectangle((90, 230, 934, 440), (10, 4, 6, 255)); text(im, '8 412 650', 'bahnschrift.ttf', (130, 260, 894, 410), (255, 90, 40))
     if i == 7: d = ImageDraw.Draw(im); [d.pieslice((180 - 900, 256 - 900, 180 + 900, 256 + 900), a, a + 9, (255, 214, 120, 255)) for a in range(0, 360, 18)]; text(im, 'KODIAK', 'ROCKEB.TTF', (120, 130, 910, 330), (60, 20, 6)); text(im, 'ROASTED COFFEE', 'segoeuib.ttf', (200, 350, 830, 420), (60, 20, 6))
     return led(im)
@@ -75,7 +80,7 @@ for i, (t, f, c, bg) in enumerate(BLADE):
 for i in range(4):
     im = grad(512, 1024, *[((250, 190, 170), (160, 40, 90)), ((14, 20, 40), (40, 110, 200)), ((250, 200, 60), (230, 80, 30)), ((10, 60, 60), (150, 240, 190))][i], ang=.3); d = ImageDraw.Draw(im)
     if i == 0: d.ellipse((150, 200, 362, 470), (70, 20, 40, 255)); d.polygon([(90, 1024), (180, 470), (330, 470), (430, 1024)], (40, 10, 30, 255)); text(im, 'Atelier Noor', 'georgiab.ttf', (50, 60, 462, 150), W)
-    if i == 1: [d.line((0, 900 - j * 40, 512, 500 - j * 60), (90, 200, 255, 255), 6) for j in range(8)]; car(im, 250, 760, 190, (250, 80, 50)); text(im, 'RACE', 'impact.ttf', (50, 70, 462, 250), W); text(im, 'WEEK', 'impact.ttf', (50, 260, 462, 440), W)
+    if i == 1: im = race(2, 512, 1024); tag(im, (0, 0, 512, 250), (8, 18, 48), 'RACE', 'impact.ttf', W); tag(im, (0, 820, 512, 1024), (214, 24, 32), 'WEEK', 'impact.ttf', W)
     if i == 2: d.rounded_rectangle((170, 330, 342, 900), 40, (190, 30, 40, 255)); d.rectangle((170, 520, 342, 700), (255, 240, 220, 255)); text(im, 'PEPPERFIN', 'ariblk.ttf', (178, 570, 334, 650), (190, 30, 40)); text(im, 'COLD', 'ariblk.ttf', (50, 80, 462, 270), (120, 20, 20))
     if i == 3: waves(im, [(20, 130, 110), (10, 90, 90), (6, 50, 60)], 3); text(im, 'Neon Fern', 'BRUSHSCI.TTF', (40, 90, 472, 260), W); text(im, 'roof garden open late', 'segoeuib.ttf', (60, 280, 452, 330), W)
     put(led(im), 1024 + i * 256, 1152, 256, 512)
@@ -101,3 +106,6 @@ bulb = lambda x, y: np.exp(-(((x % 32) - 16) ** 2 + (y - 16) ** 2) / 60)[..., No
 strip(0, lambda x, y: bulb(x, y) * np.array([330, 270, 190]) + np.array([46, 26, 10])); g = lambda y, c, w: np.exp(-((y - c) / w) ** 2)[..., None]
 strip(1, lambda x, y: g(y, 9, 4) * np.array([330, 90, 220]) + g(y, 23, 4) * np.array([90, 270, 330]) + 6); strip(2, lambda x, y: g(y, 16, 9) * np.array([270, 268, 262]) + 8); strip(3, lambda x, y: (((x % 128) < 84)[..., None]) * g(y, 16, 9) * np.array([330, 200, 60]) + 8)
 A.save(sys.argv[1]); Image.alpha_composite(Image.new('RGBA', A.size, (34, 36, 42, 255)), A).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(sys.argv[1].replace('.png', '_sheet.jpg'), quality=90)
+# (the light each sign gives, averaged over its face, for js/r3-bigcity.js SGA: letters, screens, blades, tall screens, sponsors)
+q = np.asarray(A, np.float32) / 255; RECT = [((i % 4) * 512, i // 4 * 128, 512, 128) for i in range(20)] + [((i % 4) * 512, 640 + i // 4 * 256, 512, 256) for i in range(8)] + [(i * 128, 1152, 128, 512) for i in range(8)] + [(1024 + i * 256, 1152, 256, 512) for i in range(4)] + [(1360, 640, 148, 256), (304, 896, 142, 256), (572, 896, 128, 256)] + [((i % 4) * 256, 1664 + i // 4 * 128, 256, 128) for i in range(8)]
+print(''.join('%02x' % int(v ** .5 * 255 + .5) for x, y, w, h in RECT for v in (np.where(q[y:y + h, x:x + w, :3] <= .04045, q[y:y + h, x:x + w, :3] / 12.92, ((q[y:y + h, x:x + w, :3] + .055) / 1.055) ** 2.4) * q[y:y + h, x:x + w, 3:]).mean((0, 1))))
