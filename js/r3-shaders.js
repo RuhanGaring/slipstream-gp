@@ -578,16 +578,26 @@
         // near black (tyre sidewall Y 0.015 in the chase view against 0.07 to 0.10). The light the car
         // gets in shade keeps only part of the sky's blue (uCarAmb.x) and is stronger (uCarAmb.y): the
         // road and the car's own paint bounce a neutral light into it that the sky probe does not hold)
+        // (its colour is taken out above, before the lamps: uCarAmb.x)
         // (a mirror shows the sky as it is seen: the reflection map holds it at the level of the light it gives, and a clear
         // sky is shown brighter than that (render3d.js skyShow, F7 skyClear), so what a surface mirrors from above the
         // horizon is brought up to the sky in view. Judge round 5: the car's top surfaces were near black under a bright sky)
         '    float r3Up = smoothstep(0.0, 0.25, inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y), r3Ss = uCarSpec * mix(1.0, uCarSkyShow, r3Up);',
-        '    reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.indirectDiffuse, uCarAmb.x) * mix(uCarAmb.y, min(uCarAmb.y, 1.0), r3Dp); reflectedLight.indirectSpecular *= r3Ss;',
+        '    reflectedLight.indirectDiffuse *= mix(uCarAmb.y, min(uCarAmb.y, 1.0), r3Dp); reflectedLight.indirectSpecular *= r3Ss;',
         '#ifdef USE_CLEARCOAT',
         // (the coat over the carbon down there mirrors the same dark: it took none of the shade)
         '    clearcoatSpecularIndirect *= r3Ss * mix(1.0, sk * sqrt(sk), r3Dp);',
         '#endif',
-        '  }'].join('\n'));
+        '  }'].join('\n'))
+        // The shade's light on a car keeps only part of the sky's blue (uCarAmb.x). It is the light that loses its colour, not
+        // the paint it falls on: the paint is divided out first, and it is done before any lamp is added. (It used to be done
+        // last, on light and paint together. By day the sun's own light hid it; at night all of a car's light went through it,
+        // so a red car under the floodlights kept 15 per cent of its red and came out grey pink. 2026-12-23)
+        // A channel the paint has next to nothing of says nothing about the light, so it is left out of the light's mean.
+        .replace('  if (uFloodOn > 0.0) { reflectedLight.directSpecular *=', m => [
+          '  { vec3 caK = step(vec3(0.004), diffuseColor.rgb) * vec3(0.2126, 0.7152, 0.0722); float caW = caK.x + caK.y + caK.z;',
+          '    if (caW > 0.0) { vec3 caI = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.004)); reflectedLight.indirectDiffuse = mix(diffuseColor.rgb * dot(caI, caK) / caW, reflectedLight.indirectDiffuse, uCarAmb.x); } }',
+        ].join('\n') + '\n' + m);
     }
     if (mac) {
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMacroW = (modelMatrix * vec4(transformed, 1.0)).xz;');
