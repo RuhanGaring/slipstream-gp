@@ -4337,7 +4337,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const LW = pit.path ? laneWalls(tr) : null;
       const slowNear = new Uint8Array(N), scrim = new Acc(), beltP = new Map(); // (beltP: the belts painted by a circuit's plan, by colours)
       { const r = Math.round(25 / tr.ds); for (let k = 0; k < N; k++) { let m = 0; for (let q = -r; q <= r; q += 2) m = Math.max(m, Math.abs(tr.kap[mod(k + q, N)])); slowNear[k] = m > 1 / 110 ? 1 : 0; } }
-      for (const side of [0, 1]) {
+      // (layout 12: the barrier in the pieces js/surround.js set out, with its second lines: js/r3-surround.js)
+      if (tr.s12) yield* F1.R3Surround.walls(root, tr, W2, GFX, { KB, wallRun, conc, arm, tyr, belt, tp, fen, slotMat, beltMat, fence: () => fenceMat(M, W2), adPal, branded, slowNear, skip: (side, k) => side === ps && (garageZone(k) || (LW && LW.cut[k] === 1)) });
+      for (const side of tr.s12 ? [] : [0, 1]) {
         const sg = side ? 1 : -1;
         const skip = k => side === ps && (garageZone(k) || (LW && LW.cut[k] === 1));
         const d = k => sg * (tr.barr[side][k] + 0.45);

@@ -271,7 +271,7 @@
     tr.__edges = true;
     const N = tr.N, ds = tr.ds, kap = tr.kap;
     tr.kerbL0 = tr.kerbL; tr.kerbR0 = tr.kerbR;
-    const grass = def.style !== 'street' && def.style !== 'modern' && !tr.walled && !(tr.gen2 && tr.gen2.city);
+    const grass = def.style !== 'street' && def.style !== 'modern' && !tr.walled && !(tr.gen2 && tr.gen2.city) && !tr.s12; // (s12: js/surround.js has set the barrier out itself)
     const sid = [...String(def.id || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 29) + (def.seed || 0);
     const lieOf = (i, side) => { const s = i * ds, a = sid * 0.517 + side * 1.9, b = sid * 1.337 + side * 3.1;
       return U.clamp(0.5 + 0.5 * (0.6 * Math.sin(s / 211 + a) + 0.4 * Math.sin(s / 83 + b)), 0, 1); };

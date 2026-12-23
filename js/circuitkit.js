@@ -261,9 +261,10 @@
   const REACH = 170;
   function ground(tr, H, cut, fill, mounds) {
     const N = tr.N, edge = new Float64Array(N), B = tr.barrG || tr.barr;
-    // (each side by its own barrier: inside a hairpin the wall is close, and the bank between its legs starts there)
-    const eS = [new Float64Array(N), new Float64Array(N)], pS = tr.pit.side > 0 ? 1 : 0;
-    for (let i = 0; i < N; i++) { for (const sd of [0, 1]) eS[sd][i] = Math.max(B[sd][i], sd !== pS || isNaN(tr.pit.off[i]) ? 0 : Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1) + 4; edge[i] = Math.max(eS[0][i], eS[1][i]); }
+    // (each side by its own barrier: inside a hairpin the wall is close, and the bank between its legs starts there; SG: a
+    // layout 12 circuit's own reach of level ground behind it and its banks, js/surround.js)
+    const eS = [new Float64Array(N), new Float64Array(N)], pS = tr.pit.side > 0 ? 1 : 0, SG = tr.s12 && tr.s12.ground;
+    for (let i = 0; i < N; i++) { for (const sd of [0, 1]) eS[sd][i] = Math.max(B[sd][i], sd !== pS || isNaN(tr.pit.off[i]) ? 0 : Math.abs(tr.pit.off[i]) + tr.pit.lane / 2 + 1) + (SG ? SG.shelf[sd][i] : 4); edge[i] = Math.max(eS[0][i], eS[1][i]); }
     tr.edge2 = edge; tr.edgeS = eS;
     // (mounds: grass banks thrown up behind the barrier, [from, to, side 0 | 1, height, metres behind it, width]: kept
     // per sample of the lap, the ends sloping down over 30 m)
@@ -306,6 +307,7 @@
       if (lo > hi) { if (info) info.wall = lo - hi; return hi + (lo - hi) * (el + eh > 1e-6 ? eh / (el + eh) : 1); }
       return U.clamp(nat, lo, hi);
     };
+    if (SG) return (x, y, info) => G0(x, y, info) + (MD ? mound(x, y) : 0) + SG.relief(x, y);
     return MD ? (x, y, info) => G0(x, y, info) + mound(x, y) : G0;
   }
   // Two parts of the lap side by side: how far apart in height the land between them can carry them, with banks of
@@ -381,6 +383,8 @@
     tr.z = z; tr.dz = dz; tr.ddz = smoothLoop(dd, 8 / ds);
     const LD = design.land || {}, H = land(tr, LD);
     tr.bank = camber(tr, lap, H); tr.H = H; tr.waterY = null; tr.zline = null;
+    // (layout 12: the barrier in pieces, the zones behind it, before the ground is cut to it)
+    if (design.surround && F1.Surround) F1.Surround.begin(tr, lap, Object.assign({ plan: design.plan }, design.surround));
     const sdOf = c => (c === 'R' ? [1] : c === 'LR' ? [0, 1] : [0]);
     tr.H2 = ground(tr, H, LD.cut || 0.55, LD.fill || LD.cut || 0.5, (LD.mounds || []).flatMap(m => sdOf(m[2]).map(sd => [placeOf(lap, m[0]), placeOf(lap, m[1]), sd, m[3], m[4] == null ? 9 : m[4], m[5] || 24])));
     tr.lap = lap; tr.loads = [p.lo, p.hi];
