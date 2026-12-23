@@ -277,7 +277,7 @@
   // of their light each vertex of a stand's piece gets is worked out here once a piece (aLamp, a byte; 1 = the lit
   // track's light), and the shader adds it where the clock has the floodlights on (K.standU). The fittings themselves are
   // one mesh for the whole circuit (K.standLights), in the floodlights' own group (js/render3d.js floodBuild).
-  K.standU = { uStandE: { value: new THREE.Color(0, 0, 0) } };
+  K.standU = { uStandE: { value: new THREE.Color(0, 0, 0) }, uStandC: { value: 1 } }; // (uStandC: the tone of the stands' bare concrete; the big cities' stands go up for the week, dark frames and dark cladding)
   const STAND_RE = /^stand_(main|concrete|bleacher|canopy)_r(\d+)_(bayv|bay|endL|endR)(seats)?$/, SDIM = {};
   // a type's sizes, from its seat rows (kit.json) and the model's own rules (stands/scripts/build_stand.py); u: metres
   // back from the front row's side of the piece (-z), y up
@@ -457,7 +457,7 @@
     // concrete showed pink and green patches a hand wide. Texels that are nearly grey go to grey; seats and signs keep theirs.
     else if (/^stand_/.test(group)) {
       m.userData.patchKey = 'kitgrey_sl';
-      m.userData.patchExtra = sh => { K.standLit(sh, 'aLamp'); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965), diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
+      m.userData.patchExtra = sh => { K.standLit(sh, 'aLamp'); sh.fragmentShader = 'uniform float uStandC;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965) * uStandC, diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
     }
     // (the concrete walls' sheet the same way, kept at the concrete's own faint warmth)
     else if (group === 'barriers_concrete') {

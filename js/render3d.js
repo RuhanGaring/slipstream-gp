@@ -3167,7 +3167,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const T = F1.R3Tunnel.of(tr), S3 = F1.R3S.U; F1.R3Tunnel.use(T);
       if (T) { if (!built.tunMask) built.tunMask = F1.R3Tunnel.mask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
       else { S3.uTunMap.value = null; S3.uTunBox.value.set(0, 0, 0, 0); }
-      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && tr.gen2.big)); }
+      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && tr.gen2.big)); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandC.value = tr.gen2 && tr.gen2.big ? 0.42 : 1; }
     state.tr = tr; state.root = built.root; rigScenery(built.root); state.gantry = built.gantry; state.water = built.water; state.tvCams = built.tvCams; state.grass = built.grass; state.wheel = built.wheel || null;
     circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
