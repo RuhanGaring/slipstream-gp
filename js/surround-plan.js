@@ -374,6 +374,15 @@
         // (what seeds itself where nobody mows: along a fence, round the foot of a pole)
         if (!palm && (z.k === 'open' || z.k === 'trees') && r.yes(0.6)) { const b = r.of(bushes), c0 = Math.floor(r.r() * n2), e0 = r.R(5, 26); for (let q2 = 0, m = Math.round(r.R(3, 12)); q2 < m; q2++) { const e = at(sd, i0 + c0 + ms(r.R(-16, 16)), e0 + r.R(-3, 3)); plant(e[0], e[1], r.R(0.9, 2.6), b, { shrub: 1 }); } }
       }
+      // (in the desert nothing grows by itself: what palms there are were planted in rows, of one age and one spacing to a row,
+      // along the ways in, behind the stands and round the paddock)
+      if (palm) {
+        const q2 = stream(tr.id, 'avenues'), avenue = (pts, off, a, b) => { const p = q2.R(7.5, 11.5), H = q2.R(6.5, 12.5); let left = p / 2, run = 0; for (let k = 0; k + 1 < pts.length; k++) { const u = pts[k], v = pts[k + 1], l = Math.hypot(v[0] - u[0], v[1] - u[1]); if (l < 0.01) continue; for (left -= l; left < 0; left += p) { const t = 1 + left / l, s = run + l * t; if (t < 0 || s < a || s > b || q2.yes(0.05)) continue; plant(u[0] + (v[0] - u[0]) * t - (v[1] - u[1]) / l * off, u[1] + (v[1] - u[1]) * t + (v[0] - u[0]) / l * off, H * q2.R(0.93, 1.07), 'palm'); } run += l; } };
+        for (const l of S.lanes) if (q2.yes(0.5)) { avenue(l.pts, l.w / 2 + 3.4, 0, 1e9); if (q2.yes(0.4)) avenue(l.pts, -l.w / 2 - 3.4, 0, 1e9); }
+        for (const o of publics) for (let k = 0, s = q2.R(0, 200); k < 3; k++) { const e = s + q2.R(120, 340), sd = q2.sign(); avenue(o.pts, sd * 8, s, e); if (q2.yes(0.5)) avenue(o.pts, -sd * 8, s, e); s = e + q2.R(150, 500); }
+        for (const s of S.stands) if (q2.yes(0.45)) { const a = s.segs[0], b = s.segs[s.n - 1], d = (s.rows ? s.rows * 0.82 + 4.4 : 19) - 6.3 + q2.R(3.5, 6), nx = -Math.sin(a.h) * s.side, ny = Math.cos(a.h) * s.side; avenue([[a.x + nx * d, a.y + ny * d], [b.x + nx * d, b.y + ny * d]], 0, 0, 1e9); }
+        if (S.pads && S.pads[0]) { const e = S.pads[0], sg = ps ? 1 : -1; avenue(e.R, 4 * sg, 0, 1e9); avenue(e.L.length ? [e.L[0], e.R[0]] : [], -4 * sg, 0, 1e9); }
+      }
       for (const p of S.court || []) { const k = palm ? 'palm' : R[fir(R[0]) && r.yes(0.5) ? 0 : 1] || R[0]; S.trees.push({ x: p[0], y: p[1], H: r.R(8, 15), v: k, shrub: 0 }); }
       // the open land to the edge of the ground: woods of the same kinds, larger and rarer the further out, single trees
       const B = [Math.min(...tr.x), Math.max(...tr.x), Math.min(...tr.y), Math.max(...tr.y)], area = (B[1] - B[0] + 600) * (B[3] - B[2] + 600) / 1e6, far = P.rim > 0 && !palm;

@@ -48,7 +48,7 @@
     airfield: { z: { stand: 0.09, yard: 0.15, build: 0.08, wood: 0.03, trees: 0.07 }, rail: { armco: 5, concrete: 2.6, tyre: 1.4 }, base: 8, land: 0.3, wood: DECID },
     dunes: { z: { stand: 0.07, yard: 0.1, build: 0.05, wood: 0.04, trees: 0.06 }, rail: { armco: 7, concrete: 1.4, tyre: 0.8 }, base: 5.5, land: 1.3, wood: [['scots_pine', 'oak_young', 'fir'], ['scots_pine', 'ash', 'oak_young']] },
     forest: { z: { stand: 0.09, yard: 0.1, build: 0.05, wood: 0.38, trees: 0.12 }, rail: { armco: 7, concrete: 1.8, tyre: 0.6 }, base: 5, land: 1.1, wood: CONIF.concat(DECID.slice(0, 2)) },
-    lakeside: { z: { stand: 0.13, yard: 0.115, build: 0.07, wood: 0.24, trees: 0.14 }, rail: { armco: 6, concrete: 2.4, tyre: 0.6 }, base: 6, land: 0.9, wood: DECID.concat([CONIF[2]]) },
+    lakeside: { z: { stand: 0.13, yard: 0.115, build: 0.07, wood: 0.24, trees: 0.14 }, rail: { armco: 6, concrete: 2.4, tyre: 0.6 }, base: 6, land: 0.9, wood: [CONIF[0], CONIF[3], CONIF[4], DECID[6], DECID[5]] },
   };
 
   // What sets one circuit of a place apart from the next: how much of everything it has (the real ones differ by five to
