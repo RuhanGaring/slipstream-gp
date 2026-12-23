@@ -374,7 +374,7 @@
         c.k0 = Math.min(c.k0, q.k0); c.k1 = Math.max(c.k1, q.k1); for (const k of ['ox', 'oy', 'tx', 'ty', 'no', 'nt', 'cx', 'cy']) c[k] += q[k]; b.list.splice(i, 1); i = b.list.length;
       }
       b.list.push(c); if (b.list.length > 20) b.list.shift();
-      const m = b.own.spec.mass + b.own.fuel, h = c.no ? -0.5 : -1; let gx = c.nt ? h * (c.ox + c.tx) : 0, gy = c.nt ? h * (c.oy + c.ty) : 0; const g = Math.hypot(gx, gy) / m; if (g > P.evenV) { gx *= P.evenV / g; gy *= P.evenV / g; }
+      const m = b.own.spec.mass + b.own.fuel, h = c.no ? -0.5 : -1; let gx = c.nt ? h * (c.ox + c.tx) : 0, gy = c.nt ? h * (c.oy + c.ty) : 0; const all = Math.hypot(c.ox + gx, c.oy + gy) / m; if (c.nt && all > P.hitV) { const f = P.hitV / all; gx = (c.ox + gx) * f - c.ox; gy = (c.oy + gy) * f - c.oy; } /* (the two of them no more than one bump may give) */ const g = Math.hypot(gx, gy) / m; if (g > P.evenV) { gx *= P.evenV / g; gy *= P.evenV / g; }
       const dx = gx - c.cx, dy = gy - c.cy; c.cx = gx; c.cy = gy;
       if (Math.hypot(dx, dy) > 10 && b.push.length < 40) b.push.push({ x: dx / m / P.evenN, y: dy / m / P.evenN, n: P.evenN });
     }
