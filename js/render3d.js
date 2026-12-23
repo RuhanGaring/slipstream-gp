@@ -1250,6 +1250,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // canvas holds its last frame, instead of all compiling inside the next render call.
   let progKey = '', compiling = null, rawDpr = 1;
   let precompiling = 0; // (precompile: its programs are being built, no frame is drawn)
+  // where precompile is: every program handed to the browser, the warm-up draws made and their number
+  const shaderJob = { listed: false, drawn: 0, draws: 0 };
+  // how many programs are built, of those asked for so far (the start-up screen's counter: js/game.js)
+  function shaderCount() {
+    const P = (renderer && renderer.info.programs) || [];
+    let ready = 0;
+    for (const q of P) { try { if (!q.isReady || q.isReady()) ready++; } catch (e) { ready++; /* a program that failed: not waited for */ } }
+    return Object.assign({ ready, made: P.length }, shaderJob);
+  }
   // The processor's share of the frame, eased when it runs short (js/game.js cpuStep): each level
   // draws a little less, and nothing that rebuilds a shader or a buffer. probe: the live reflection
   // cube every n-th frame (a car's surroundings a frame or two old are not seen); near and far: the
@@ -12512,6 +12521,7 @@ void main() {
     const t0 = performance.now(), n0 = (renderer.info.programs || []).length;
     // (no frame is drawn meanwhile: it would use the programs before they are ready)
     precompiling++;
+    Object.assign(shaderJob, { listed: false, drawn: 0, draws: 0 });
     const gsig = new WeakMap(), seen = new Set();
     const geoSig = g => {
       if (!g) return '';
@@ -12609,6 +12619,7 @@ void main() {
       if (F1.R3Post.warmVel) F1.R3Post.warmVel(camera); // (the motion-blur velocity pass draws its own scene)
       bodies.forEach(b => F1.R3Car.setLod(b, 0, true));
       restore();
+      shaderJob.listed = true;
       const t1 = performance.now(), n1 = (renderer.info.programs || []).length;
       U.measure('shaders: compile ' + (n1 - n0) + ' programs', t0, t1);
       return t1;
@@ -12626,6 +12637,7 @@ void main() {
         for (let c = 0; c < nCars; c += CARS) passes.push([step, false, null, [c, c + CARS]]);
         for (let c = 0; c < nCars; c += CARS) passes.push([step, true, null, [c, c + CARS]]);
       }
+      shaderJob.draws = passes.length;
       for (const [step, whole, chunk, cars] of passes) {
         await U.wait(0);
         const td = performance.now();
@@ -12672,6 +12684,7 @@ void main() {
           for (const o of unc) o.frustumCulled = true;
           for (const [o, k, v] of empty) o[k] = v;
         });
+        shaderJob.drawn++;
       }
       if (hours.length) { try { applyTod(pendRace); } catch (e) { /* as it stands */ } probeWarm(); }
       // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
@@ -13790,6 +13803,6 @@ void main() {
   function uncache(id) { const b = state.cache.get(id); if (!b) return false; if (state.root === b.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(b); state.cache.delete(id); return true; }
   F1.R3 = { wipe, uncache, offStands, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     // (a background build of shaders under way: render() draws nothing until it ends)
-    building: () => !!compiling || precompiling > 0,
+    building: () => !!compiling || precompiling > 0, shaderCount,
     towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
