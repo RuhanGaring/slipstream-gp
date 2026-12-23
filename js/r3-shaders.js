@@ -802,6 +802,10 @@
   // the 16 a GPU gives and fails to link (the grass went black): the towers' fill is only compiled into
   // a race held at a night hour (render3d precompile, with R3Shadow.setNightOnly); otherwise the fill
   // stays the even uFloodAmb.
+  // (The 16 are the fragment stage's own. What the vertex stage reads, the floodlight, city light, tunnel and zone maps, has 16 more and
+  // counts only toward the two together, 32 at least. three.js held the sum of both against the 16 and warned at every draw of a town's
+  // road, which reads 14 in the one and up to 4 in the other: in js/vendor/three.min.js its count is held against the 32 now. A shader
+  // that does go past its own 16 still says so, it does not link.)
   const TOWER = { on: false };
   function setTowerFill(on) {
     on = !!on;
