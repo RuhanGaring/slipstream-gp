@@ -43,7 +43,7 @@
           const p = at(i, j, sd), a = at(Math.max(0, i - 1), j, sd), b = at(Math.min(nx - 1, i + 1), j, sd), c = at(i, Math.max(0, j - 1), sd), d = at(i, Math.min(lev.length - 1, j + 1), sd), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
           let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n) || 1, f = n[2] * sd < 0 ? -1 / l : 1 / l; n = n.map(q => q * f);
           // (a dark line at the water, the paint above it; the underside of the flare takes light off the water)
-          K[i][j] = this.v(p, n, j < 2 ? DARK : WHITE, j < 2 ? OFF : mul([0.02, 0.022, 0.026], 1), j >= 2);
+          K[i][j] = this.v(p, n, j < 2 ? DARK : mul(WHITE, [0, 0, 0.58, 0.8, 0.94, 1][j]), j < 2 ? OFF : mul([0.02, 0.022, 0.026], 1), j >= 2);
         } }
         for (let i = 0; i + 1 < nx; i++) for (let j = 0; j + 1 < lev.length; j++) { const a = K[i][j], b = K[i + 1][j], c = K[i + 1][j + 1], d = K[i][j + 1]; sd > 0 ? this.I.push(a, b, c, a, c, d) : this.I.push(a, c, b, a, d, c); }
         S.push(K.map(k => k.slice()));

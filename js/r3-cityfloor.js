@@ -347,9 +347,9 @@
     // over the lap: gantries and footbridges on its straights, clear of the pits
     { let last = -1e9, nG = 0, nB = 0; const step = Math.round(20 / ds), room = (i, w) => { for (let k = -4; k <= 4; k++) { const j = (i + k + N) % N; if (tr.barr[0][j] > w || tr.barr[1][j] > w || Math.abs(tr.kap[j]) > 1 / 900 || !isNaN(tr.pit.off[j])) return false; } return true; };
       for (let i = Math.round(150 / ds); i < N - Math.round(120 / ds); i += step) {
-        if (i * ds - last < (dry ? 230 : 210)) continue; const x = tr.x[i], z = tr.y[i], P = (d, a) => [x + tr.nx[i] * d + tr.tx[i] * a, z + tr.ny[i] * d + tr.ty[i] * a];
-        if (nB < 5 && (nG + nB) % 2 === 1 && room(i, 18.5) && [-1, 1].every(s => [20, 24, 28].every(d => [-3, 3].every(a => { const p = P(s * d, a); return free(p[0], p[1], 0.6) && !big.built(p[0], p[1], 0.5); })))) { put('bc_footbridge', x, z, K.heading(tr.nx[i], tr.ny[i])); last = i * ds; nB++; }
-        else if (nG < 9 && room(i, 10) && ((nG + nB) % 2 !== 1 || nB >= 5 || i * ds - last > 420)) { put('bc_gantry', x, z, headZ(-tr.tx[i], -tr.ty[i]), nG); last = i * ds; nG++; }
+        if (i * ds - last < (dry ? 185 : 140)) continue; const x = tr.x[i], z = tr.y[i], P = (d, a) => [x + tr.nx[i] * d + tr.tx[i] * a, z + tr.ny[i] * d + tr.ty[i] * a];
+        if (nB < 7 && (nG + nB) % 2 === 1 && room(i, 18.5) && [-1, 1].every(s => [20, 24, 28].every(d => [-3, 3].every(a => { const p = P(s * d, a); return free(p[0], p[1], 0.6) && !big.built(p[0], p[1], 0.5); })))) { put('bc_footbridge', x, z, K.heading(tr.nx[i], tr.ny[i])); last = i * ds; nB++; }
+        else if (nG < 12 && room(i, 10) && ((nG + nB) % 2 !== 1 || nB >= 7 || i * ds - last > (dry ? 340 : 230))) { put('bc_gantry', x, z, headZ(-tr.tx[i], -tr.ty[i]), nG); last = i * ds; nG++; }
       } }
     big.lamps = L.bc_lamp_double.map(p => [p.x, p.z, 1.5]).concat(L.bc_lamp_single.map(p => { return [p.x + Math.sin(p.h) * 1.4, p.z + Math.cos(p.h) * 1.4, 1]; }));
     big.over = L.bc_gantry.concat(L.bc_footbridge).map(p => [p.x, p.z]); // (the lamps' truss stops short of them, js/render3d.js lampTruss)
@@ -421,15 +421,17 @@
     const { root, std, col, GFX } = o, { Y, land, wall, dist, F, dry, big } = q, S3 = F1.R3S.U; if (!S3 || !root.add) return; const r = U.rng(4177 + (o.tr.def.seed || 1)), lite = !!(GFX && GFX.lite);
     const cp = [], cd = [], ck = [], near = [], far = big.farLamps = [], st = 34, W = (vert, a, s) => (vert ? F.to(a, s) : F.to(s, a)), tones = ['#e6e6e2', '#e6e6e2', '#17191c', '#17191c', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e'].concat(dry ? ['#d9a520', '#e6e6e2'] : ['#c8372c', '#1f5fae']).map(c => col(c));
     for (const [vert, at, kk, s0, s1] of spans(q)) {
-      yield 'big city night'; let from = null; const open = [], w = kk.hw + 1.5;
+      // (a street with a median is two roads: the race may have one of them, the other keeps its traffic)
+      for (const hv of kk.med ? [-1, 1] : [0]) {
+      yield 'big city night'; let from = null; const open = [], w = kk.hw + 1.5, at3 = hv ? [hv * (kk.med / 2 + 0.6) / kk.hw, hv * 0.6, hv] : [-1, 0, 1], sds = hv ? [hv] : [-1, 1];
       for (let s = s0 - 2; s < s1; s += st / 2) {
-        const e = Math.min(s + st / 2, s1 + 2), ok = [s, (s + e) / 2, e].every(t => [-1, 0, 1].every(k => { const m = W(vert, at + k * kk.hw, t); return wall(m[0], m[1]) > 2 && (dry || big.inland(m[0], m[1]) > w * 0.2 + 3) && !big.stand(m[0], m[1], 3); }));
+        const e = Math.min(s + st / 2, s1 + 2), ok = [s, (s + e) / 2, e].every(t => at3.every(k => { const m = W(vert, at + k * kk.hw, t); return wall(m[0], m[1]) > 2 && (dry || big.inland(m[0], m[1]) > w * 0.2 + 3) && !big.stand(m[0], m[1], 3); }));
         if (ok && from == null) from = s; if (!ok && from != null) { open.push([from, s]); from = null; }
       }
       if (from != null) open.push([from, s1]);
       // (the lamps of every street as points of light, which is all one sees of them from afar)
-      for (const [a, b] of open) for (let s = a + 11; s < b - 6; s += lite ? 68 : 34) for (const sd of [-1, 1]) { const m = W(vert, at + sd * (kk.hw - 0.6), s); if (dist(m[0], m[1]) > 260) far.push([m[0], m[1], 1]); cp.push(m[0], land(m[0], m[1]) + 8.9, m[1]); cd.push(0, -1, 0); ck.push(0, 0, -1); }
-      for (const [a, b] of open) if (b - a > 40) for (const sd of [-1, 1]) for (let k = 0; k < kk.lanes; k++) {
+      for (const [a, b] of open) for (let s = a + 11; s < b - 6; s += lite ? 68 : 34) for (const sd of sds) { const m = W(vert, at + sd * (kk.hw - 0.6), s); if (dist(m[0], m[1]) > 260) far.push([m[0], m[1], 1]); cp.push(m[0], land(m[0], m[1]) + 8.9, m[1]); cd.push(0, -1, 0); ck.push(0, 0, -1); }
+      for (const [a, b] of open) if (b - a > 40) for (const sd of sds) for (let k = 0; k < kk.lanes; k++) {
         const e = at + sd * ((kk.med ? kk.med / 2 : 0) + (k + 0.5) * (kk.hw - 0.5 - (kk.med ? kk.med / 2 : 0)) / kk.lanes), fw = vert ? -sd : sd, A = W(vert, e, fw > 0 ? a : b), B = W(vert, e, fw > 0 ? b : a), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, v = 7 + r() * 6, dx = (B[0] - A[0]) / l, dz = (B[1] - A[1]) / l;
         for (let s = r() * 40; s < l; s += 16 + r() * r() * 74) {
           const ya = land(A[0], A[1]) + 0.75, yb = land(B[0], B[1]) + 0.75, d = dist(A[0] + dx * s, A[1] + dz * s);
@@ -437,6 +439,7 @@
           if (d < 240) near.push([d, A[0], Y(A[0], A[1]), A[1], dx, dz, s, v, l, (Y(B[0], B[1]) - Y(A[0], A[1])) / l, 0.93 + r() * 0.14, Math.floor(r() * tones.length)]);
           for (const h of [-0.66, 0.66]) { cp.push(A[0] - dz * h, ya, A[1] + dx * h); cd.push(dx, (yb - ya) / l, dz); ck.push(s, v, l); }
         }
+      }
       }
     }
     yield 'big city night'; C.traffic = cp.length / 3; C.drivers = 0;
@@ -619,11 +622,13 @@
     const lc = dry ? [1, 0.84, 0.63] : [1, 0.89, 0.72];
     // (beside the lap the race's own lamps drown them)
     const lots = []; for (const q of big.lots || []) { const c = Math.cos(q.a), s = Math.sin(q.a), nu = Math.max(1, Math.round(q.w / 30)), nv = Math.max(1, Math.round(q.d / 30)); for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = ((i + 0.5) / nu - 0.5) * q.w, b = ((j + 0.5) / nv - 0.5) * q.d; lots.push([q.x + c * a - s * b, q.z + s * a + c * b, 0.9]); } }
-    for (const [x, z, k] of (big.lamps || []).concat(big.farLamps || [], lots)) { const e = U.clamp((LF.dist(x, z) - 11) / 20, 0, 1), a = 0.75 * k * (0.2 + 0.8 * e); put(x, z, [lc[0], lc[1], lc[2], 6 * 0.85], 22, (dx, dz) => { const q = 1 + (dx * dx + dz * dz) / 64; return a / (q * Math.sqrt(q)); }); }
+    for (const [x, z, k] of (big.lamps || []).concat(big.farLamps || [], lots)) { const e = U.clamp((LF.dist(x, z) - 11) / 20, 0, 1), a = (dry ? 0.5 : 0.62) * k * (0.2 + 0.8 * e); put(x, z, [lc[0], lc[1], lc[2], 6 * 0.85], 22, (dx, dz) => { const q = 1 + (dx * dx + dz * dz) / 64; return a / (q * Math.sqrt(q)); }); }
     for (const s of (big.lights || []).concat(big.suiteLights || [])) {
       const gy = big.land(s.x, s.z), n = Math.max(1, Math.min(12, Math.round(s.w / Math.max(6, s.h)))), w = s.w / n, A = w * s.h, y = Math.max(1.2, s.y - gy), k = (s.k === 2 ? 1 : 4.5) * A / Math.PI, L = [s.r, s.g, s.b, (s.r + s.g + s.b) / 3 * y], mx = Math.max(s.r, s.g, s.b); if (!(mx > 0) || y > 60) continue;
+      // (a coloured sign's pool on the ground is seen against the race's white light, which is why the photographs show it: 1.1 to 1.5 of red to green beside lit boards)
+      const sat = (mx - Math.min(s.r, s.g, s.b)) / mx, kc = s.k === 2 ? 1 : 1 + (dry ? 2.4 : 1.2) * U.smooth(U.clamp((sat - 0.35) / 0.4, 0, 1));
       const R = Math.min(60, 6 + Math.sqrt(k * mx / 0.004));
-      for (let q = 0; q < n; q++) { const o = (q + 0.5) * w - s.w / 2; put(s.x - s.nz * o, s.z + s.nx * o, L, R, (dx, dz) => { const c = dx * s.nx + dz * s.nz; if (c <= 0) return 0; const d2 = dx * dx + dz * dz + y * y, m = Math.max(d2, A * 0.5 + 4), d = Math.sqrt(d2); return k * (c / d) * (0.35 + 0.65 * y / d) / m; }); }
+      for (let q = 0; q < n; q++) { const o = (q + 0.5) * w - s.w / 2; put(s.x - s.nz * o, s.z + s.nx * o, L, R, (dx, dz) => { const c = dx * s.nx + dz * s.nz; if (c <= 0) return 0; const d2 = dx * dx + dz * dz + y * y, m = Math.max(d2, A * 0.5 + 4), d = Math.sqrt(d2); return k * kc * (c / d) * (0.35 + 0.65 * y / d) / m; }); }
     }
     const B = new Uint8Array(W * H * 8), n4 = W * H * 4; let hi = 0; // (two maps in one: above, the same light with the race's own in the alpha, for the ground, js/r3-shaders.js cityPx)
     for (let i = 0; i < D.length; i += 4) { const m = (D[i] + D[i + 1] + D[i + 2]) / 3; hi = Math.max(hi, m); for (let q = 0; q < 3; q++) B[i + q] = Math.min(255, Math.round(255 * Math.sqrt(Math.max(0, D[i + q] / (1 + 0.5 * m))))); B[i + 3] = m > 1e-5 ? Math.min(255, Math.round(255 * D[i + 3] / m / 45)) : 0; B[n4 + i] = B[i]; B[n4 + i + 1] = B[i + 1]; B[n4 + i + 2] = B[i + 2]; }

@@ -2473,7 +2473,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const I = sunI + keyI;
     T0.sd = _sd.clone(); T0.fd = _fd.clone(); T0.sunC = sunC;
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
-    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.27)); // (the grandstands' own lamps, as a share of the track's light)
+    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.17)); // (the grandstands' own lamps, as a share of the track's light)
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.airSun = camE(sunI, e, 0); state.todExp = camK(E, state.floodE / E); }
@@ -4106,7 +4106,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // along the foot of the wall
       if (W2.town) { const edge = col('#cfcec8'); for (const s of [-1, 1]) ribbon(pa, tr, 0, N, k => s * hwA[k] - 0.06 - s * 0.36, k => s * hwA[k] + 0.06 - s * 0.36, 0.012, 9, edge); }
       if (W2.town && W2.town.big) {
-        const big = W2.town.big, dry = big.kind === 'boulevard', old = [col('#74736d'), col('#8a8982'), col('#a3a29a')], yel = col('#7c6427'), band = (dry ? ['#7a1f2b', null, '#b9b8b2'] : ['#1c3566', '#a3842c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1)), wn = () => old[Math.floor(rs() * 3)];
+        const big = W2.town.big, dry = big.kind === 'boulevard', old = [col('#74736d'), col('#8a8982'), col('#a3a29a')], yel = col('#7c6427'), band = (dry ? ['#7a1f2b', null, '#75736c'] : ['#1c3566', '#a3842c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1)), wn = () => old[Math.floor(rs() * 3)];
         // (none among the grid's boxes nor beside the pit lane)
         const g0 = tr.grid && tr.grid.length ? Math.min(...tr.grid.map(g => { const s = g.s > tr.L / 2 ? g.s - tr.L : g.s; return s; })) - 12 : -200, free = k => { const s = mod(k, N) * tr.ds, a = s > tr.L / 2 ? s - tr.L : s; return isNaN(tr.pit.off[mod(k, N)]) && !(a > g0 && a < 20); };
         const calm = k => Math.abs(tr.kap[k]) < 1 / 420 && free(k); let q = 0;
@@ -4119,7 +4119,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // where the grid's cross streets come in
         const mouth = new Uint8Array(N), F = big.field, K = big.RANK;
         for (let k = 0; k < N; k++) { const a = F.from(tr.x[k], tr.y[k]), e = mod(k + 2, N), b = F.from(tr.x[e], tr.y[e]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, al = Math.abs(b[0] - a[0]) / l > 0.9 ? 0 : Math.abs(b[1] - a[1]) / l > 0.9 ? 1 : -1; if (al < 0) continue; const L = al ? F.vs : F.us, R = al ? F.rowR : F.colR; for (let i = 0; i < L.length; i++) if (Math.abs(a[al] - L[i]) < K[R[i]].hw) mouth[k] = 1; }
-        const zebra = s => { const hw = hwA[mod(Math.round(s / tr.ds), N)]; for (let d = -hw + 0.7; d < hw - 1.1; d += 1.05) quad(s, s + 3, d, d + 0.52, wn()); return hw; };
+        const zebra = s => { const hw = hwA[mod(Math.round(s / tr.ds), N)]; for (let d = -hw + 0.7; d < hw - 1.1; d += 1.05) quad(s, s + 3, d, d + 0.52, wn().clone().multiplyScalar(0.72)); return hw; };
         const arrow = (s, d, turn) => { const c = old[1]; quad(s, s + 2.6, d - 0.08, d + 0.08, c); const P = turn ? [[s + 1.7, d + turn * 0.62], [s + 2.3, d + turn * 0.62], [s + 2.0, d + turn * 1.15]] : [[s + 2.6, d - 0.32], [s + 2.6, d + 0.32], [s + 3.9, d]], id = P.map(p => { const w = Tracks.pointAt(tr, p[0], p[1]); return pa.v(w[0], 0.012 + Tracks.surfS(tr, p[0], p[1]), w[1], 0, 1, 0, 0, 0, c); }); pa.t(id[0], id[1], id[2]); pa.t(id[0], id[2], id[1]); if (turn) quad(s + 1.9, s + 2.1, Math.min(d, d + turn * 0.64), Math.max(d, d + turn * 0.64), c); };
         const flat = k => { for (let e = -Math.round(5 / tr.ds); e <= Math.round(5 / tr.ds); e++) if (Math.abs(tr.kap[mod(k + e, N)]) > 1 / 180 || !free(k + e)) return false; return true; }; let last = -1e9, nZ = 0;
         for (const [i0, i1] of runs(N, k => !!mouth[k])) for (const [s, before] of [[i0 * tr.ds - 5, true], [i1 * tr.ds + 2, false]]) {
@@ -5451,7 +5451,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (made) {
           add((yield* geoOf(tower)), M.steel, { cast: true }); add((yield* geoOf(frame)), M.dark || M.steel, { cast: true });
-          if (!M.bigScreen) { const t = bigScreenTex(); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.8 }); } // (LED walls are matt, louvred modules: at 0.35 the low sun turned the whole screen white at Ile Verte)
+          if (!M.bigScreen) { const t = bigScreenTex(!!(W2.town && W2.town.big)); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.8 }); } // (LED walls are matt, louvred modules: at 0.35 the low sun turned the whole screen white at Ile Verte)
           add((yield* geoOf(face)), M.bigScreen);
         }
       }
@@ -8721,7 +8721,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // what a circuit's giant screen shows: the broadcast's running order beside a frame of the race
-  function bigScreenTex() {
+  function bigScreenTex(night) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 576;
     const g = c.getContext('2d');
     const sky = g.createLinearGradient(0, 0, 0, 576); sky.addColorStop(0, '#4f7fb8'); sky.addColorStop(0.55, '#a9c3dc'); sky.addColorStop(0.56, '#3b3f44'); sky.addColorStop(1, '#25282c');
@@ -8741,8 +8741,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (let i = T.length - 1; i > 0; i--) { const j = Math.floor(order() * (i + 1)); [T[i], T[j]] = [T[j], T[i]]; }
     g.font = '700 26px Titillium Web, Segoe UI, sans-serif';
     T.slice(0, 12).forEach(([n, c], i) => { const y = 88 + i * 38; g.fillStyle = i % 2 ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.09)'; g.fillRect(24, y - 17, 250, 36); g.fillStyle = '#ffffff'; g.fillText(String(i + 1), 40, y); g.fillStyle = c === '#121417' ? '#d8b45a' : c; g.fillRect(76, y - 12, 5, 24); g.fillStyle = '#ffffff'; g.fillText(n, 92, y); g.fillStyle = '#b9c2cf'; g.fillText(i ? '+' + (i * 1.7 + 0.4).toFixed(1) : 'LEADER', 170, y); });
-    g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1);
+    const lines = () => { g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1); }; lines();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    // (the race itself once it has come: a still from the game's own cameras, by night for the big cities; the drawing until then)
+    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(q => q.blob()).then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(() => {});
     return t;
   }
   // a stand's end: scaffold wrapped in printed scrim, navy with the event's diagonal bands (the
