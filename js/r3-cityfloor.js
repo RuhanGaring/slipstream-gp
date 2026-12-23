@@ -71,6 +71,35 @@
     const stand = big.stand = (x, z, m) => { for (const s of st) if (Math.hypot(s.x - x, s.y - z) < 9 + m) return true; return false; };
     const LF = lapField(tr), seen = (x, z) => { const d = LF.dist(x, z); return d < 150 ? 2 : d < 300 ? 1 : 0; };
     const put = (type, u, v, rad, m = 1.4) => { const [x, z] = F.to(u, v), s = seen(x, z); if (!s || (s === 1 && r() < 0.35) || big.inland(x, z) < 3 || wall(x, z) < m || built(x, z, 1.5) || stand(x, z, 2)) return; const it = { type, x, y: z, r: rad, a: r() * 6 }; if (type === 'tree') it.c = W.theme.tree[Math.floor(r() * W.theme.tree.length)]; W.decor.push(it); };
+    // what a street race puts up for the weekend on the free ground beside the lap: guests' suites, rows of tents, screens
+    // (js: suites, below). Laid out here, so that no tree or lamp is set where one of them stands
+    {
+      const N = tr.N, L = big.suites = [], other = W.decor.filter(it => it.type !== 'stand' && it.type !== 'tree' && it.type !== 'palm' && it.x != null), ps = tr.pit && tr.pit.side > 0 ? 1 : -1, q = U.rng(9311 + (tr.def.seed || 1));
+      const onSt = (x, z) => { const p = F.from(x, z); for (let i = 0; i < F.us.length; i++) if (Math.abs(p[0] - F.us[i]) < RANK[F.colR[i]].hw + 0.6) return true; for (let j = 0; j < F.vs.length; j++) if (Math.abs(p[1] - F.vs[j]) < RANK[F.rowR[j]].hw + 0.6) return true; return false; };
+      const ok = (x, z) => wall(x, z) > 4.4 && big.inland(x, z) > 4 && !built(x, z, 1) && !stand(x, z, 2) && !onSt(x, z);
+      for (const sd of [-1, 1]) {
+        yield 'big city dress'; let since = 260 * q();
+        for (let i = 0; i < N;) {
+          const step = m => { i += Math.max(1, Math.round(m / tr.ds)); since += m; }, b = tr.barr[sd > 0 ? 1 : 0][i], x0 = tr.x[i] + tr.nx[i] * sd * (b + 5.4), z0 = tr.y[i] + tr.ny[i] * sd * (b + 5.4);
+          if (!ok(x0, z0)) { step(4); continue; }
+          const x = q(), kind = since > 420 ? 'screen' : x < (dry ? 0.72 : 0.5) ? 'suite' : x < (dry ? 0.9 : 0.78) ? 'tents' : 'gap'; if (kind === 'gap') { step(18 + q() * 26); continue; }
+          let done = false;
+          for (const len of kind === 'screen' ? [14] : kind === 'tents' ? [40, 30, 20] : q() < 0.5 ? [48, 36, 24, 18] : [36, 30, 24, 18]) {
+            // (its front along the line between the wall's two ends, far enough off that it clears the wall between them)
+            const e = i + Math.round(len / tr.ds); if (e >= N) continue; const be = tr.barr[sd > 0 ? 1 : 0][e], x1 = tr.x[e] + tr.nx[e] * sd * (be + 5.4), z1 = tr.y[e] + tr.ny[e] * sd * (be + 5.4), l = Math.hypot(x1 - x0, z1 - z0); if (l < len * 0.8 || l > len * 1.3) continue;
+            const tx = (x1 - x0) / l, tz = (z1 - z0) / l, m = Math.floor((i + e) / 2), nx = -tr.nx[m] * sd, nz = -tr.ny[m] * sd, s = -tz * nx + tx * nz > 0 ? 1 : -1, fx = -tz * s, fz = tx * s, d = kind === 'suite' ? 9 : kind === 'tents' ? 6 : 3; let good = true;
+            for (let a = 0; good && a <= len; a += 3) for (const n of [0, d / 2, d + 0.5]) if (!ok(x0 + tx * a - fx * n, z0 + tz * a - fz * n)) { good = false; break; }
+            if (good) for (const it of other) { const ax = it.x - x0, az = (it.y != null ? it.y : it.z) - z0, a = ax * tx + az * tz, n = -(ax * fx + az * fz); if (a > -3 && a < len + 3 && n > -2 && n < d + 3) { good = false; break; } }
+            if (!good) continue;
+            const p = { kind, x: x0 + tx * len / 2 - fx * d / 2, z: z0 + tz * len / 2 - fz * d / 2, a: Math.atan2(tz, tx), w: len, d, tx, tz, fx, fz, fl: dry ? (q() < 0.6 ? 3 : 2) : q() < 0.75 ? 2 : 3, seed: Math.floor(q() * 1e6), i, up: sd };
+            L.push(p); const Q = { p, c: Math.cos(p.a), s: Math.sin(p.a) }, R2 = Math.hypot(len, d) / 2; for (let a = Math.floor((p.x - R2) / 60); a <= Math.floor((p.x + R2) / 60); a++) for (let j = Math.floor((p.z - R2) / 60); j <= Math.floor((p.z + R2) / 60); j++) { const k = a + ',' + j; if (!pg.has(k)) pg.set(k, []); pg.get(k).push(Q); }
+            if (kind === 'screen') since = 0; done = true; step(len + 3 + q() * q() * 34); break;
+          }
+          if (!done) step(6);
+        }
+      }
+      void ps;
+    }
     const quayS = !dry;   // (the marina's waterfront: open to the water)
     // palms on the reservations, palms or shade trees along the pavements
     for (let i = 0; i < F.us.length; i++) {
@@ -242,6 +271,7 @@
     }
     yield* pieces(o, { Y, wall, dist, F, RANK, dry, big, nu, nv, nearI });
     yield* cars(o, { Y, wall, dist, F, RANK, dry, big, nu, nv });
+    yield* suites(o, { land, dry, big });
     yield* traffic(o, { Y, land, wall, dist, F, RANK, dry, big, nu, nv });
     if (wet) { mirror(water, tr, big, M); yield* boats(o, { F, big, dist }); }
     glow(o, dry);
@@ -260,7 +290,7 @@
     const L = { bc_lamp_double: [], bc_lamp_single: [], bc_signal: [], bc_gantry: [], bc_footbridge: [], bc_pylon: [], bc_planter: [], bc_busstop: [] };
     const dirOf = (u, v, du, dv) => { const a = F.to(u, v), b = F.to(u + du, v + dv), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
     const headZ = (x, z) => K.heading(z, -x);   // (the piece's +Z to a direction)
-    const free = (x, z, m) => wall(x, z) > m && (dry || big.inland(x, z) > 2) && !big.stand(x, z, 1);
+    const free = (x, z, m) => wall(x, z) > m && (dry || big.inland(x, z) > 2) && !big.stand(x, z, 1) && !big.built(x, z, 0.4);
     const put = (n, x, z, h, v = 0) => L[n].push({ x, y: Y(x, z) + (n === 'bc_gantry' || n === 'bc_footbridge' ? -0.05 : 0.13), z, h, v });
     // lamps: pairs on a reservation, single ones along the kerbs
     const lamps = function* (vert, at, kk, s0, s1) {
@@ -357,7 +387,7 @@
   let liveM = null;
   function* traffic(o, q) {
     const { root, std, col, GFX } = o, { Y, land, wall, dist, F, dry, big } = q, S3 = F1.R3S.U; if (!S3 || !root.add) return; const r = U.rng(4177 + (o.tr.def.seed || 1)), lite = !!(GFX && GFX.lite);
-    const cp = [], cd = [], ck = [], near = [], st = 34, W = (vert, a, s) => (vert ? F.to(a, s) : F.to(s, a)), tones = ['#e6e6e2', '#e6e6e2', '#17191c', '#17191c', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e'].concat(dry ? ['#d9a520', '#e6e6e2'] : ['#c8372c', '#1f5fae']).map(c => col(c));
+    const cp = [], cd = [], ck = [], near = [], far = big.farLamps = [], st = 34, W = (vert, a, s) => (vert ? F.to(a, s) : F.to(s, a)), tones = ['#e6e6e2', '#e6e6e2', '#17191c', '#17191c', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e'].concat(dry ? ['#d9a520', '#e6e6e2'] : ['#c8372c', '#1f5fae']).map(c => col(c));
     for (const [vert, at, kk, s0, s1] of spans(q)) {
       yield 'big city night'; let from = null; const open = [], w = kk.hw + 1.5;
       for (let s = s0 - 2; s < s1; s += st / 2) {
@@ -365,6 +395,8 @@
         if (ok && from == null) from = s; if (!ok && from != null) { open.push([from, s]); from = null; }
       }
       if (from != null) open.push([from, s1]);
+      // (the lamps of every street as points of light, which is all one sees of them from afar)
+      for (const [a, b] of open) for (let s = a + 11; s < b - 6; s += lite ? 68 : 34) for (const sd of [-1, 1]) { const m = W(vert, at + sd * (kk.hw - 0.6), s); if (dist(m[0], m[1]) > 260) far.push([m[0], m[1], 1]); cp.push(m[0], land(m[0], m[1]) + 8.9, m[1]); cd.push(0, -1, 0); ck.push(0, 0, -1); }
       for (const [a, b] of open) if (b - a > 40) for (const sd of [-1, 1]) for (let k = 0; k < kk.lanes; k++) {
         const e = at + sd * ((kk.med ? kk.med / 2 : 0) + (k + 0.5) * (kk.hw - 0.5 - (kk.med ? kk.med / 2 : 0)) / kk.lanes), fw = vert ? -sd : sd, A = W(vert, e, fw > 0 ? a : b), B = W(vert, e, fw > 0 ? b : a), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, v = 7 + r() * 6, dx = (B[0] - A[0]) / l, dz = (B[1] - A[1]) / l;
         for (let s = r() * 40; s < l; s += 16 + r() * r() * 74) {
@@ -375,7 +407,7 @@
         }
       }
     }
-    yield 'big city night'; C.traffic = cp.length / 6; C.drivers = 0;
+    yield 'big city night'; C.traffic = cp.length / 3; C.drivers = 0;
     if (near.length) {
       near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, lite ? 90 : 320);
       if (!liveM) {
@@ -398,36 +430,157 @@
       }
     }
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); h.setAttribute('aD', new THREE.Float32BufferAttribute(cd, 3)); h.setAttribute('aK', new THREE.Float32BufferAttribute(ck, 3));
-    const tm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uT: S3.uWindT }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: LOGV + 'attribute vec3 aD; attribute vec3 aK; varying vec3 vC; uniform float uT; uniform float uSelfK;\nvoid main(){ float s = mod(aK.x + aK.y * uT, aK.z); vec3 p = position + aD * s; vec4 mv = viewMatrix * vec4(p, 1.0); float d = max(1.0, -mv.z), to = dot(aD, normalize(cameraPosition - p)); vC = to > 0.0 ? vec3(1.0, 0.93, 0.8) * (0.35 + 1.5 * to * to) : vec3(0.9, 0.05, 0.03) * 0.75; float px = 420.0 / d; vC *= min(1.0, px / 1.6) * (1.0 - smoothstep(1500.0, 3200.0, d)) * smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aK.z - s); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(px, 1.6, 7.0); }',
+    const tm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uT: S3.uWindT, uL: { value: new THREE.Vector3(...(dry ? [1.5, 1.05, 0.62] : [1.5, 1.32, 1.05])) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: LOGV + 'attribute vec3 aD; attribute vec3 aK; varying vec3 vC; uniform float uT; uniform float uSelfK; uniform vec3 uL;\nvoid main(){ bool lamp = aK.z < 0.0; float s = lamp ? 99.0 : mod(aK.x + aK.y * uT, aK.z); vec3 p = lamp ? position : position + aD * s; vec4 mv = viewMatrix * vec4(p, 1.0); float d = max(1.0, -mv.z), to = dot(aD, normalize(cameraPosition - p)); vC = to > 0.0 ? vec3(1.0, 0.93, 0.8) * (0.35 + 1.5 * to * to)  : vec3(0.9, 0.05, 0.03) * 0.75; float px = 420.0 / d; if (lamp) { px *= 1.3; vC = uL * smoothstep(50.0, 160.0, d); } vC *= min(1.0, px / 1.6) * (1.0 - smoothstep(1500.0, 3200.0, d)) * (lamp ? 1.0 : smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aK.z - s)); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(px, 1.6, 7.0); }',
       fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 1.4 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
     const tp = new THREE.Points(h, tm); tp.name = 'bigTraffic'; tp.frustumCulled = false; tp.matrixAutoUpdate = false; tp.renderOrder = 4; root.add(tp);
   }
 
+  // ---------- guests' suites, tents and screens beside the lap ----------
+  // Steel frames of two or three floors with glass fronts, a balcony on each floor and an awning over the top deck; rows of
+  // white peaked tents lit from within; screens on scaffolds. All of one texture (what one sees inside is painted on it),
+  // in six pieces round the lap. aE: how much of the painted light a face gives out by night.
+  const BRAND = [['AUREX', '#0d5a3c', '#ffffff'], ['VANTA', '#f2c319', '#15171a'], ['KODIAK', '#17307f', '#ffd23e'], ['MERIDIAN', '#f3f5f4', '#0f7f74'], ['HALCYON', '#1f86d6', '#ffffff'], ['SLIPSTREAM', '#f4f5f7', '#c51f2f'], ['FERRO CORSA', '#a81428', '#ffffff'], ['ZIPPLE', '#d11f86', '#ffffff']];
+  let suiteM = null, suiteLite = null;
+  function suiteTex(lite) {
+    const S = lite ? 0.5 : 1, c = document.createElement('canvas'); c.width = 2048 * S; c.height = 1024 * S; const x = c.getContext('2d'), r = U.rng(411); x.scale(S, S);
+    // (a guest: legs, a jacket that falls from the shoulders, arms, sometimes one raised with a glass, head and hair; standing in no row)
+    const people = (x0, y0, w, feet, tall, n, tone) => { for (let k = 0; k < n; k++) {
+      const h = tall * (0.92 + r() * 0.14), px = x0 + 14 + (k + 0.15 + r() * 0.7) / n * (w - 28), Y = q => feet - h * q, sh = h * (0.105 + r() * 0.02), col = tone[Math.floor(r() * tone.length)], skin = ['#7d5642', '#b98d70', '#4f3428', '#c9a186'][Math.floor(r() * 4)], turn = (r() - 0.5) * h * 0.03;
+      x.fillStyle = r() < 0.7 ? '#15161a' : '#2b2f3a'; x.fillRect(px - sh * 0.62, Y(0.48), sh * 0.56, h * 0.48); x.fillRect(px + sh * 0.06, Y(0.48), sh * 0.56, h * 0.48);
+      x.fillStyle = col; x.beginPath(); x.moveTo(px - sh * 0.35, Y(0.845)); x.quadraticCurveTo(px - sh * 1.05, Y(0.83), px - sh * 1.05, Y(0.76)); x.lineTo(px - sh * 0.78, Y(0.44)); x.lineTo(px + sh * 0.78, Y(0.44)); x.lineTo(px + sh * 1.05, Y(0.76)); x.quadraticCurveTo(px + sh * 1.05, Y(0.83), px + sh * 0.35, Y(0.845)); x.closePath(); x.fill();
+      x.strokeStyle = col; x.lineCap = 'round'; x.lineWidth = Math.max(2, sh * 0.42); const up = r() < 0.35 ? (r() < 0.5 ? -1 : 1) : 0; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(px + s * sh * 0.95, Y(0.785)); if (s === up) { x.lineTo(px + s * sh * 1.35, Y(0.63)); x.lineTo(px + s * sh * 0.7, Y(0.71)); } else { x.lineTo(px + s * sh * 1.18, Y(0.62)); x.lineTo(px + s * sh * 0.98, Y(0.48)); } x.stroke(); }
+      const g = x.createLinearGradient(px - sh, 0, px + sh, 0); g.addColorStop(0, 'rgba(0,0,0,0.38)'); g.addColorStop(0.45, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.3)'); x.fillStyle = g; x.beginPath(); x.moveTo(px - sh, Y(0.8)); x.lineTo(px - sh * 0.78, Y(0.44)); x.lineTo(px + sh * 0.78, Y(0.44)); x.lineTo(px + sh, Y(0.8)); x.closePath(); x.fill();
+      x.fillStyle = skin; x.fillRect(px - h * 0.02 + turn * 0.5, Y(0.88), h * 0.04, h * 0.05); x.beginPath(); x.ellipse(px + turn, Y(0.925), h * 0.043, h * 0.058, 0, 0, 7); x.fill();
+      x.fillStyle = ['#17120f', '#33241a', '#17120f', '#6a553d', '#8d8a86'][Math.floor(r() * 5)]; x.beginPath(); x.ellipse(px + turn * 0.6, Y(0.945), h * 0.047, h * 0.046, 0, Math.PI * 0.95, Math.PI * 2.05); x.fill(); if (r() < 0.35) x.fillRect(px - h * 0.047, Y(0.945), h * 0.022, h * 0.075);
+    } };
+    // eight rooms, six metres by three
+    for (let k = 0; k < 8; k++) {
+      const X = (k % 4) * 512, Yy = Math.floor(k / 4) * 256, warm = k % 3 !== 1; x.save(); x.beginPath(); x.rect(X, Yy, 512, 256); x.clip();
+      const g = x.createLinearGradient(0, Yy, 0, Yy + 256); if (warm) { g.addColorStop(0, '#fff0d2'); g.addColorStop(0.22, '#e8b880'); g.addColorStop(0.75, '#a86f42'); g.addColorStop(1, '#4a2f1f'); } else { g.addColorStop(0, '#f6f8ff'); g.addColorStop(0.22, '#c5cfdd'); g.addColorStop(0.75, '#8590a2'); g.addColorStop(1, '#363c47'); } x.fillStyle = g; x.fillRect(X, Yy, 512, 256);
+      const B = BRAND[(k * 3 + 1) % 8]; x.fillStyle = B[1]; const bx = X + 60 + r() * 190; x.fillRect(bx, Yy + 58, 190, 74); x.fillStyle = B[2]; x.font = 'italic 900 34px "Exo 2", Arial, sans-serif'; x.textAlign = 'center'; x.fillText(B[0], bx + 95, Yy + 106, 170);
+      if (k % 2) { x.fillStyle = 'rgba(40,24,16,0.85)'; x.fillRect(X + 330, Yy + 138, 170, 60); for (let q = 0; q < 14; q++) { x.fillStyle = ['#ffcf7a', '#8fd0ff', '#ff9d6a', '#fff'][q % 4]; x.fillRect(X + 338 + q * 11.5, Yy + 96 + (q % 2) * 18, 5, 14); } }
+      x.fillStyle = '#ffffff'; for (let q = 0; q < 4; q++) x.fillRect(X + 24 + q * 124, Yy + 6, 92, 7); // (the ceiling's lamps)
+      for (let q = 0; q < 3; q++) { const px = X + 70 + q * 180 + r() * 40, a = x.createRadialGradient(px, Yy + 42, 1, px, Yy + 42, 46); a.addColorStop(0, 'rgba(255,244,214,0.95)'); a.addColorStop(1, 'rgba(255,225,170,0)'); x.fillStyle = a; x.fillRect(px - 46, Yy - 4, 92, 92); }
+      people(X, Yy, 512, Yy + 250, 150, 5 + Math.floor(r() * 5), ['#20222a', '#c9c5bd', '#2a3448', '#4e2226', '#111216', '#6d7178', '#3b2f28', '#1b1d22']);
+      x.fillStyle = 'rgba(12,14,17,0.96)'; for (const q of [0, 170, 341, 508]) x.fillRect(X + q - 3, Yy, 7, 256); x.fillRect(X, Yy, 512, 4); x.fillRect(X, Yy + 249, 512, 7); x.restore();
+    }
+    // the bands: eight names
+    BRAND.forEach((B, k) => { const X = (k % 4) * 512, Yy = 512 + Math.floor(k / 4) * 64; x.fillStyle = B[1]; x.fillRect(X, Yy, 512, 64); x.fillStyle = B[2]; x.font = 'italic 900 44px "Exo 2", Arial, sans-serif'; x.textAlign = 'center'; x.fillText(B[0], X + 256, Yy + 48, 440); });
+    // four pictures for the screens: the order, the lap, a car's onboard at speed, a sponsor
+    for (let k = 0; k < 4; k++) {
+      const X = k * 512, Yy = 640; x.save(); x.beginPath(); x.rect(X, Yy, 512, 288); x.clip(); x.fillStyle = '#0b0e14'; x.fillRect(X, Yy, 512, 288);
+      if (k < 3) {
+        const g = x.createLinearGradient(0, Yy, 0, Yy + 288); g.addColorStop(0, ['#0c1430', '#17213c', '#0f1826'][k]); g.addColorStop(0.45, ['#2c3b6e', '#52608a', '#3a4a66'][k]); g.addColorStop(0.46, '#4c4f55'); g.addColorStop(1, '#2b2d31'); x.fillStyle = g; x.fillRect(X, Yy, 512, 288);
+        for (let q = 0; q < 46; q++) { x.fillStyle = ['#ffd58a', '#9fc4ff', '#ffffff', '#ff8f6a'][q % 4]; x.fillRect(X + 150 + r() * 362, Yy + 40 + r() * 80, 3 + r() * 5, 3 + r() * 6); }
+        x.fillStyle = '#e9ecef'; x.beginPath(); x.moveTo(X + 200, Yy + 288); x.lineTo(X + 338, Yy + 134); x.lineTo(X + 342, Yy + 134); x.lineTo(X + 222, Yy + 288); x.fill();
+        const cx = X + 350 - k * 20, cy = Yy + 212; x.fillStyle = ['#d3202f', '#0f8f7f', '#f0a21a'][k]; x.beginPath(); x.moveTo(cx - 66, cy + 6); x.lineTo(cx - 20, cy - 30); x.lineTo(cx + 24, cy - 30); x.lineTo(cx + 70, cy + 6); x.closePath(); x.fill(); x.fillStyle = '#101114'; x.fillRect(cx - 92, cy - 12, 34, 44); x.fillRect(cx + 62, cy - 12, 34, 44); x.fillRect(cx - 78, cy + 20, 160, 9); x.fillStyle = '#17181c'; x.fillRect(cx - 12, cy - 46, 28, 18);
+        x.fillStyle = 'rgba(8,10,14,0.88)'; x.fillRect(X + 12, Yy + 12, 122, 264); x.font = '700 17px Arial, sans-serif'; x.textAlign = 'left'; const NM = ['LAU', 'RUI', 'SHA', 'MAR', 'WHI', 'HAR', 'MOR', 'LIN', 'COS', 'BRA', 'DOH']; NM.forEach((n, q) => { x.fillStyle = ['#d3202f', '#0f8f7f', '#f0a21a', '#2f6fe0'][(q + k) % 4]; x.fillRect(X + 40, Yy + 24 + q * 23, 4, 15); x.fillStyle = '#fff'; x.fillText(String(q + 1), X + 18, Yy + 38 + q * 23); x.fillText(NM[(q * (k + 1)) % 11], X + 50, Yy + 38 + q * 23); });
+      } else { x.fillStyle = '#c51f2f'; x.fillRect(X, Yy, 512, 288); x.fillStyle = '#ffffff'; x.font = 'italic 900 78px "Exo 2", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('SLIPSTREAM', X + 256, Yy + 148, 470); x.font = '700 34px Arial, sans-serif'; x.fillText('NIGHT GRAND PRIX', X + 256, Yy + 204, 420); }
+      x.fillStyle = 'rgba(0,0,0,0.16)'; for (let q = 0; q < 288; q += 4) x.fillRect(X, Yy + q, 512, 1); x.restore();
+    }
+    // plain white, tent cloth with the lamps behind it, a scaffold's face, and the guests at the rail (cut out)
+    x.fillStyle = '#fff'; x.fillRect(0, 928, 256, 96);
+    { const g = x.createLinearGradient(0, 928, 0, 1024); g.addColorStop(0, '#b9a78c'); g.addColorStop(0.5, '#efe0c4'); g.addColorStop(1, '#fff8e8'); x.fillStyle = g; x.fillRect(256, 928, 512, 96); x.fillStyle = 'rgba(90,70,50,0.25)'; for (const q of [256, 382, 510, 638, 764]) x.fillRect(q, 928, 4, 96); }
+    x.fillStyle = '#17191c'; x.fillRect(768, 928, 512, 96); x.strokeStyle = '#6a7076'; x.lineWidth = 4; for (let q = 0; q <= 8; q++) { x.beginPath(); x.moveTo(768 + q * 64, 928); x.lineTo(768 + q * 64, 1024); x.stroke(); if (q < 8) { x.lineWidth = 2; x.beginPath(); x.moveTo(768 + q * 64, 928 + (q % 2) * 96); x.lineTo(832 + q * 64, 1024 - (q % 2) * 96); x.stroke(); x.lineWidth = 4; } }
+    x.clearRect(1280, 928, 768, 96); people(1280, 928, 512, 1112, 176, 11, ['#d8d5ce', '#7c2f30', '#26344f', '#8c7a58', '#20242b', '#4a5a50', '#9aa0a8', '#16181c']); people(1792, 928, 256, 1112, 172, 4, ['#d8d5ce', '#26344f', '#5c2630', '#20242b']);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8; return t;
+  }
+  function* suites(o, q) {
+    const { tr, root, std, GFX } = o, { land, dry, big } = q, L = big.suites || [], S3 = F1.R3S.U; if (!L.length || !S3 || !root.add) return; const lite = !!(GFX && GFX.lite), lights = big.suiteLights = [];
+    if (!suiteM || suiteLite !== lite) {
+      suiteLite = lite; const m = suiteM = std({ map: suiteTex(lite), alphaTest: 0.4, vertexColors: true, roughness: 0.5, metalness: 0 }); m.userData = { patchKey: 'citySuite', patchExtra: sh => {
+        sh.uniforms.uSelfK = S3.uSelfK; sh.vertexShader = 'attribute float aE; varying float vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vE = aE;');
+        sh.fragmentShader = (/uniform float uSelfK/.test(sh.fragmentShader) ? '' : 'uniform float uSelfK;\n') + 'varying float vE;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vE * ' + NIGHT + '; diffuseColor.rgb *= 1.0 - 0.6 * step(0.3, vE);');
+      } };
+    }
+    const cells = Array.from({ length: 6 }, () => ({ P: [], N: [], C: [], T: [], E: [], I: [] })), WHITE = [20, 940, 200, 60];
+    for (const p of L) {
+      yield 'big city suites'; const A = cells[Math.min(5, Math.floor(p.i / tr.N * 6))], r = U.rng(p.seed), cx = p.x + p.fx * p.d / 2, cz = p.z + p.fz * p.d / 2; let y0 = 1e9; for (const a of [-0.5, 0, 0.5]) for (const n of [0, p.d]) y0 = Math.min(y0, land(cx + p.tx * a * p.w - p.fx * n, cz + p.tz * a * p.w - p.fz * n)); y0 += 0.06;
+      const at = (t, y, n) => [cx + p.tx * t + p.fx * n, y0 + y, cz + p.tz * t + p.fz * n];
+      // (a face from its lower left, lower right, upper right, upper left as seen from outside; nr: its normal along, up, out; u: its piece of the texture)
+      const face = (a, b, c, d, nr, u, col, e) => { const k = A.P.length / 3, n = [p.tx * nr[0] + p.fx * nr[2], nr[1], p.tz * nr[0] + p.fz * nr[2]], V = [a, b, c, d].map(v => at(...v)); for (const v of V) { A.P.push(...v); A.N.push(...n); A.C.push(...col); A.E.push(e); } const [ux, uy, uw, uh] = u, l = ux / 2048, h = (ux + uw) / 2048, lo = 1 - (uy + uh) / 1024, hi = 1 - uy / 1024; A.T.push(l, lo, h, lo, h, hi, l, hi);
+        const e1 = [V[1][0] - V[0][0], V[1][1] - V[0][1], V[1][2] - V[0][2]], e2 = [V[2][0] - V[0][0], V[2][1] - V[0][1], V[2][2] - V[0][2]], cr = (e1[1] * e2[2] - e1[2] * e2[1]) * n[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * n[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * n[2]; if (cr > 0) A.I.push(k, k + 1, k + 2, k, k + 2, k + 3); else A.I.push(k, k + 2, k + 1, k, k + 3, k + 2); };
+      // (seen from the track, left is where t runs down if the frame is turned the other way)
+      const sg = p.tx * p.fz - p.tz * p.fx > 0 ? 1 : -1, front = (t0, t1, y1, y2, n, u, col, e) => (sg > 0 ? face([t0, y1, n], [t1, y1, n], [t1, y2, n], [t0, y2, n], [0, 0, 1], u, col, e) : face([t1, y1, n], [t0, y1, n], [t0, y2, n], [t1, y2, n], [0, 0, 1], u, col, e));
+      const box = (t0, t1, y1, y2, n0, n1, col, e, sideU, under) => { face([t0, y1, n0], [t0, y1, n1], [t0, y2, n1], [t0, y2, n0], [-1, 0, 0], sideU || WHITE, col, e); face([t1, y1, n1], [t1, y1, n0], [t1, y2, n0], [t1, y2, n1], [1, 0, 0], sideU || WHITE, col, e); face([t0, y2, n0], [t1, y2, n0], [t1, y2, n1], [t0, y2, n1], [0, 1, 0], WHITE, col, 0); face([t0, y1, n1], [t1, y1, n1], [t1, y1, n0], [t0, y1, n0], [0, -1, 0], WHITE, under ? [1, 0.95, 0.86] : col, under || 0); face([t1, y1, n0], [t0, y1, n0], [t0, y2, n0], [t1, y2, n0], [0, 0, -1], WHITE, col, 0); };
+      const brand = Math.floor(r() * 8), band = k => [(k % 4) * 512, 512 + Math.floor(k / 4) * 64, 512, 64], h2 = p.w / 2, light = (y, h, c, w) => lights.push({ x: cx, y: y0 + y, z: cz, nx: p.fx, nz: p.fz, w: w || p.w, h, r: c[0], g: c[1], b: c[2], k: 1 });
+      if (p.kind === 'suite') {
+        const nb = Math.round(p.w / 6), bw = p.w / nb, base = 1, fh = 3.35, H = base + p.fl * fh, frame = r() < 0.5 ? [0.72, 0.73, 0.74] : [0.035, 0.037, 0.042], clad = r() < 0.5 ? [0.62, 0.63, 0.64] : [0.05, 0.053, 0.06];
+        front(-h2, h2, -0.6, base - 0.3, -0.1, [780, 936, 480, 80], [0.6, 0.6, 0.6], 0); // (the scaffold it stands on)
+        for (let f = 0; f < p.fl; f++) {
+          const y = base + f * fh, inn = f ? -1.5 : -0.35;
+          for (let b = 0; b < nb; b++) {
+            const t0 = -h2 + b * bw, t1 = t0 + bw, k = Math.floor(r() * 8);
+            front(t0, t1, y, y + fh - 0.3, inn, [(k % 4) * 512, Math.floor(k / 4) * 256, 512, 256], [1, 1, 1], 0.5 + r() * 0.25);
+            if (f) { const own = (b + f) % 3 === 0; front(t0, t1, y, y + 0.95, 0, own ? band(brand) : WHITE, own ? [1, 1, 1] : clad, own ? 0.35 : 0); if (!lite && r() < 0.8) { const w = r() * 180; front(t0 + 0.2, t1 - 0.2, y + 0.93, y + 1.72, -0.35, [1284 + w, 928, 330, 96], [0.8, 0.8, 0.8], 0.1); } }
+            if (!lite) front(t0 - 0.06, t0 + 0.06, y, y + fh, 0.03, WHITE, frame, 0);
+          }
+          // (the floor above: its edge, and its underside with the downlights in it)
+          front(-h2, h2, y + fh - 0.3, y + fh, 0.02, WHITE, frame, 0); face([-h2, y + fh - 0.3, 0.02], [h2, y + fh - 0.3, 0.02], [h2, y + fh - 0.3, inn], [-h2, y + fh - 0.3, inn], [0, -1, 0], WHITE, [1, 0.92, 0.8], 0.45);
+          if (f) face([-h2, y, inn], [h2, y, inn], [h2, y, 0], [-h2, y, 0], [0, 1, 0], WHITE, [0.2, 0.2, 0.21], 0);
+        }
+        const side = [brand % 4 * 512, 512 + Math.floor(brand / 4) * 64, 512, 64]; for (const s of [-1, 1]) { const t = s * h2, f0 = s < 0 ? [t, -0.6, -p.d] : [t, -0.6, 0], f1 = s < 0 ? [t, -0.6, 0] : [t, -0.6, -p.d]; face(f0, f1, [t, H, f1[2]], [t, H, f0[2]], [s, 0, 0], WHITE, clad, 0); const n0 = s * sg < 0 ? -7.6 : -1.4, n1 = s * sg < 0 ? -1.4 : -7.6; face([t + s * 0.03, H - 1.5, n0], [t + s * 0.03, H - 1.5, n1], [t + s * 0.03, H - 0.7, n1], [t + s * 0.03, H - 0.7, n0], [s, 0, 0], side, [1, 1, 1], 0.5); }
+        face([h2, -0.6, -p.d], [-h2, -0.6, -p.d], [-h2, H, -p.d], [h2, H, -p.d], [0, 0, -1], WHITE, clad, 0); face([-h2, H, 0], [h2, H, 0], [h2, H, -p.d], [-h2, H, -p.d], [0, 1, 0], WHITE, [0.3, 0.3, 0.31], 0);
+        // the top deck: its rail, its guests, and over half of it an awning lit from below
+        const deck = r() < 0.7; for (let b = 0; b < nb; b++) { const t0 = -h2 + b * bw, t1 = t0 + bw; front(t0, t1, H, H + 0.95, 0, b % 2 ? WHITE : band(brand), b % 2 ? clad : [1, 1, 1], b % 2 ? 0 : 0.6); if (deck && !lite && r() < 0.85) front(t0 + 0.2, t1 - 0.2, H + 0.93, H + 1.72, -0.4, [1284 + r() * 180, 928, 330, 96], [0.8, 0.8, 0.8], 0.12); }
+        if (deck) { box(-h2 + 0.2, h2 - 0.2, H + 2.75, H + 3, -p.d + 1, 0.35, [0.8, 0.8, 0.79], 0, null, 0.55); front(-h2 + 0.2, h2 - 0.2, H + 2.75, H + 3, 0.36, WHITE, [1, 0.96, 0.88], 0.5); for (let b = 0; b <= nb; b += 1) { const t = Math.max(-h2 + 0.3, Math.min(h2 - 0.3, -h2 + b * bw)); front(t - 0.05, t + 0.05, H, H + 2.75, 0.02, WHITE, frame, 0); } }
+        light(base + p.fl * fh / 2, p.fl * 1.7, [0.62, 0.5, 0.36]);
+      } else if (p.kind === 'tents') {
+        const nt = Math.round(p.w / 5), w = p.w / nt, D = 5.2;
+        for (let b = 0; b < nt; b++) {
+          const t0 = -h2 + b * w + 0.12, t1 = t0 + w - 0.24, tm = (t0 + t1) / 2, k = Math.floor(r() * 8), e = 0.42 + r() * 0.15, cl = [256 + r() * 120, 928, 380, 96], C1 = [1, 0.97, 0.9];
+          front(t0, t1, 0, 2.5, -0.02, [(k % 4) * 512 + 4, Math.floor(k / 4) * 256, 504, 256], [1, 1, 1], 0.6); front(t0, t1, 2.45, 2.85, 0.02, band((brand + b) % 8), [1, 1, 1], 0.45);
+          for (const s of [-1, 1]) { const t = s < 0 ? t0 : t1; face(s < 0 ? [t, 0, -D] : [t, 0, 0], s < 0 ? [t, 0, 0] : [t, 0, -D], s < 0 ? [t, 2.6, 0] : [t, 2.6, -D], s < 0 ? [t, 2.6, -D] : [t, 2.6, 0], [s, 0, 0], cl, C1, e * 0.7); }
+          // (the roof: two steps, steeper to the peak)
+          const R0 = [[t0, 2.8, 0.05], [t1, 2.8, 0.05], [t1, 2.8, -D], [t0, 2.8, -D]], g = 0.42, R1 = R0.map(v => [tm + (v[0] - tm) * g, 3.7, -D / 2 + (v[2] + D / 2) * g]), R2 = R0.map(v => [tm + (v[0] - tm) * 0.05, 5.1, -D / 2 + (v[2] + D / 2) * 0.05]), nn = [[0, 0.8, 0.6], [0.6, 0.8, 0], [0, 0.8, -0.6], [-0.6, 0.8, 0]];
+          for (let s = 0; s < 4; s++) { const j = (s + 1) % 4; face(R0[s], R0[j], R1[j], R1[s], nn[s], cl, C1, e); face(R1[s], R1[j], R2[j], R2[s], nn[s], cl, C1, e * 0.8); }
+        }
+        light(1.8, 1.8, [0.6, 0.5, 0.38]);
+      } else {
+        // a screen, turned a little to the cars that come
+        const k = Math.floor(r() * 4), w = 6.4, u = [k * 512 + 1, 641, 510, 286]; box(-w - 0.25, w + 0.25, 3.5, 11.2, -1, -0.15, [0.03, 0.032, 0.036], 0); front(-w, w, 3.75, 10.95, -0.12, u, [1, 1, 1], 1.15);
+        for (const t of [-w, -w / 3, w / 3, w]) box(t - 0.12, t + 0.12, 0, 3.5, -0.9, -0.66, [0.4, 0.41, 0.42], 0); front(-w, w, -0.3, 2.2, -0.3, [780, 936, 480, 80], [0.7, 0.7, 0.7], 0);
+        light(7.2, 7, k === 3 ? [0.75, 0.12, 0.16] : [0.3, 0.34, 0.42], 12.6);
+      }
+    }
+    C.suiteN = [L.length, 0];
+    for (const A of cells) {
+      if (!A.I.length) continue; yield 'big city suites'; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(A.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(A.T, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(A.C, 3)); g.setAttribute('aE', new THREE.Float32BufferAttribute(A.E, 1)); g.setIndex(A.I);
+      const m = new THREE.Mesh(g, suiteM); m.name = 'bigSuites'; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); C.suiteN[1] += A.I.length / 3;
+    }
+  }
+
   // ---------- what the city's own lights throw on the ground ----------
   // Every sign, lit shop front, washed front (js/r3-bigcity.js: big.lights) and street lamp as the light source it is, summed
-  // over a map seen from above in the flood map's box: E = L A cos cos / d2, in the picture's own light (a white sign 1.5).
+  // over a map seen from above, 480 m wider than the flood map: E = L A cos cos / d2, in the picture's own light (a white sign shows
+  // as 1.5, where the picture clips: it gives 2.5 times that. A street lamp's pool: a third of the race's own light).
   // Read by every lit thing in the scene (js/r3-shaders.js uCityMap), by the street pixel by pixel. rgb: the root of the light,
   // alpha: how high its sources stand, over 45 m.
-  C.lightMap = (tr, box, lite) => {
-    const big = tr.gen2.big, t0 = performance.now(), dry = big.kind === 'boulevard', S = (lite ? 512 : 1024) / Math.max(box[2], box[3]), W = Math.max(1, Math.round(box[2] * S)), H = Math.max(1, Math.round(box[3] * S)), D = new Float32Array(W * H * 4), LF = lapField(tr);
+  C.lightMap = (tr, fb, lite) => {
+    const pad = 480, box = [fb[0] - pad, fb[1] - pad, fb[2] + 2 * pad, fb[3] + 2 * pad], big = tr.gen2.big, t0 = performance.now(), dry = big.kind === 'boulevard', S = (lite ? 768 : 1536) / Math.max(box[2], box[3]), W = Math.max(1, Math.round(box[2] * S)), H = Math.max(1, Math.round(box[3] * S)), D = new Float32Array(W * H * 4), LF = lapField(tr);
     const put = (x, z, h, R, f) => { // f(dx, dz) -> how much of the source reaches the ground there
       const i0 = Math.max(0, Math.floor((x - R - box[0]) * S)), i1 = Math.min(W - 1, Math.ceil((x + R - box[0]) * S)), j0 = Math.max(0, Math.floor((z - R - box[1]) * S)), j1 = Math.min(H - 1, Math.ceil((z + R - box[1]) * S));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = box[0] + (i + 0.5) / S - x, dz = box[1] + (j + 0.5) / S - z, e = f(dx, dz) * U.clamp(3 - 3 * Math.hypot(dx, dz) / R, 0, 1); if (!(e > 1e-5)) continue; const o = (j * W + i) * 4; D[o] += e * h[0]; D[o + 1] += e * h[1]; D[o + 2] += e * h[2]; D[o + 3] += e * h[3]; }
     };
+    // (everywhere a little: the sky over a city and the walls round a street give its light back)
+    const am = dry ? [0.056, 0.05, 0.043] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
     // (street lamps: 9 m up, their light down and out, 27 m to the next)
-    const lc = dry ? [1, 0.72, 0.42] : [1, 0.89, 0.72];
-    for (const [x, z, k] of big.lamps || []) { const a = 0.14 * k; put(x, z, [lc[0], lc[1], lc[2], 6 * 0.85], 22, (dx, dz) => { const q = 1 + (dx * dx + dz * dz) / 64; return a / (q * Math.sqrt(q)); }); }
-    for (const s of big.lights || []) {
-      const gy = big.land(s.x, s.z), n = Math.max(1, Math.min(12, Math.round(s.w / Math.max(6, s.h)))), w = s.w / n, A = w * s.h, y = Math.max(1.2, s.y - gy), k = (s.k === 2 ? 0.25 : 1) * A / Math.PI, L = [s.r, s.g, s.b, (s.r + s.g + s.b) / 3 * y], mx = Math.max(s.r, s.g, s.b); if (!(mx > 0) || y > 60) continue;
+    const lc = dry ? [1, 0.84, 0.63] : [1, 0.89, 0.72];
+    // (beside the lap the race's own lamps drown them)
+    const lots = []; for (const q of big.lots || []) { const c = Math.cos(q.a), s = Math.sin(q.a), nu = Math.max(1, Math.round(q.w / 30)), nv = Math.max(1, Math.round(q.d / 30)); for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = ((i + 0.5) / nu - 0.5) * q.w, b = ((j + 0.5) / nv - 0.5) * q.d; lots.push([q.x + c * a - s * b, q.z + s * a + c * b, 0.9]); } }
+    for (const [x, z, k] of (big.lamps || []).concat(big.farLamps || [], lots)) { const e = U.clamp((LF.dist(x, z) - 16) / 34, 0, 1), a = 0.75 * k * (0.12 + 0.88 * e); put(x, z, [lc[0], lc[1], lc[2], 6 * 0.85], 22, (dx, dz) => { const q = 1 + (dx * dx + dz * dz) / 64; return a / (q * Math.sqrt(q)); }); }
+    for (const s of (big.lights || []).concat(big.suiteLights || [])) {
+      const gy = big.land(s.x, s.z), n = Math.max(1, Math.min(12, Math.round(s.w / Math.max(6, s.h)))), w = s.w / n, A = w * s.h, y = Math.max(1.2, s.y - gy), k = (s.k === 2 ? 0.6 : 2.5) * A / Math.PI, L = [s.r, s.g, s.b, (s.r + s.g + s.b) / 3 * y], mx = Math.max(s.r, s.g, s.b); if (!(mx > 0) || y > 60) continue;
       const R = Math.min(60, 6 + Math.sqrt(k * mx / 0.004));
       for (let q = 0; q < n; q++) { const o = (q + 0.5) * w - s.w / 2; put(s.x - s.nz * o, s.z + s.nx * o, L, R, (dx, dz) => { const c = dx * s.nx + dz * s.nz; if (c <= 0) return 0; const d2 = dx * dx + dz * dz + y * y, m = Math.max(d2, A * 0.5 + 4), d = Math.sqrt(d2); return k * (c / d) * (0.35 + 0.65 * y / d) / m; }); }
     }
     const B = new Uint8Array(W * H * 4); let hi = 0;
     for (let i = 0; i < D.length; i += 4) { const m = (D[i] + D[i + 1] + D[i + 2]) / 3; hi = Math.max(hi, m); for (let q = 0; q < 3; q++) B[i + q] = Math.min(255, Math.round(255 * Math.sqrt(Math.max(0, D[i + q] / (1 + 0.5 * m))))); B[i + 3] = m > 1e-5 ? Math.min(255, Math.round(255 * D[i + 3] / m / 45)) : 0; }
     const t = new THREE.DataTexture(B, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-    C.light = { W, H, ms: Math.round(performance.now() - t0), hi: +hi.toFixed(3), lamps: (big.lamps || []).length, lights: (big.lights || []).length }; void LF;
-    return t;
+    let g = 0; for (let i = 0; i < tr.N; i += 16) g += big.land(tr.x[i], tr.y[i]) * 16 / tr.N;
+    C.light = { W, H, ms: Math.round(performance.now() - t0), hi: +hi.toFixed(3), lamps: (big.lamps || []).length, far: (big.farLamps || []).length, lights: (big.lights || []).length };
+    return { tex: t, box: new THREE.Vector4(box[0], box[1], 1 / box[2], 1 / box[3]), g };
   };
 
   // ---------- the city's light in the air low over the horizon, by night ----------
@@ -466,20 +619,22 @@
     m.userData.patchExtra = sh => {
       Object.assign(sh.uniforms, u, { uWvT: F1.R3S.U.uWindT });
       if (!/uniform float uSelfK/.test(sh.fragmentShader)) { sh.uniforms.uSelfK = F1.R3S.U.uSelfK; sh.fragmentShader = 'uniform float uSelfK;\n' + sh.fragmentShader; }
-      sh.fragmentShader = 'uniform sampler2D uShT; uniform vec2 uShY; uniform vec3 uShX, uShZ; uniform float uWvT;\nfloat bmH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      sh.fragmentShader = 'uniform sampler2D uShT; uniform vec2 uShY; uniform vec3 uShX, uShZ; uniform float uWvT;\nfloat bmH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat bmN(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); i = mod(i, 289.0); return mix(mix(bmH(i), bmH(i + vec2(1.0, 0.0)), f.x), mix(bmH(i + vec2(0.0, 1.0)), bmH(i + 1.0), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   { float nk = ${NIGHT};
     if (nk > 0.0) {
       vec3 V = normalize(vFogWorld - cameraPosition), Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), n = normalize(mix(vec3(0.0, 1.0, 0.0), Nw, 0.3)), R = reflect(V, n); R.y = abs(R.y);
-      vec2 L = vec2(dot(uShX, vec3(vFogWorld.xz, 1.0)), dot(uShZ, vec3(vFogWorld.xz, 1.0))), h = vec2(dot(uShX.xy, R.xz), dot(uShZ.xy, R.xz)); float hl = max(length(h), 1e-4); h /= hl; float px = fwidth(L.x), w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec4 q = vec4(0.0);
+      vec2 L = vec2(dot(uShX, vec3(vFogWorld.xz, 1.0)), dot(uShZ, vec3(vFogWorld.xz, 1.0))), h = vec2(dot(uShX.xy, R.xz), dot(uShZ.xy, R.xz)); float hl = max(length(h), 1e-4); h /= hl; float px = max(fwidth(L.x), fwidth(L.y)), w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec4 q = vec4(0.0);
       if (abs(h.x) > 0.04) { for (int k = 0; k < 3; k++) { q = texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)); D = clamp((q.r - L.x) / h.x, 5.0, 4000.0); y = L.y + h.y * D; } q = texture2D(uShT, vec2((y - uShY.x) * uShY.y, w));
         float F0 = min(0.6, 0.03 + 0.97 * pow(1.0 - clamp(-dot(V, n), 0.0, 1.0), 5.0)), e = R.y / hl * D * 0.6, ty = (y - uShY.x) * uShY.y, in1 = step(0.0, ty) * step(ty, 1.0);
         // (every tower a soft standing streak: its neighbours run into it, a few brighter columns in it, broken by the swell)
         vec4 q2 = texture2D(uShT, vec2(ty + (fract(ty * 512.0) < 0.5 ? -1.0 : 1.0) / 512.0, w)); float s = 0.5 - abs(fract(ty * 512.0) - 0.5); s = 0.5 * (1.0 - smoothstep(0.0, 0.5, s));
         float la = exp(-e / max(4.0, q.g * 0.6)) * q.a, lb = exp(-e / max(4.0, q2.g * 0.6)) * q2.a, lit = mix(la, lb, s), warmK = mix(q.b, q2.b, s);
         float cy = y / 11.0, c0 = floor(cy), cf = smoothstep(0.0, 1.0, cy - c0), col = mix(bmH(vec2(c0, w)), bmH(vec2(c0 + 1.0, w)), cf);
-        float rip = mix(0.5 + 0.5 * sin(L.x * 1.7 + 2.0 * sin(L.y * 0.23) + uWvT * 1.1), 0.5, smoothstep(0.6, 2.4, px));
-        lit *= (0.3 + 1.1 * col * col) * (0.7 + 0.6 * rip) * smoothstep(0.0, 60.0, q.g + 25.0) * in1 * (1.0 - smoothstep(1200.0, 3000.0, D));
-        totalEmissiveRadiance += mix(vec3(0.62, 0.8, 1.0), vec3(1.0, 0.66, 0.34), warmK) * lit * F0 * nk * 0.34; }
+        // (the swell and the ripple on it: each facet that tilts the right way shows a piece of a lit window, so the streaks
+        // break into bright dashes, evening out where a wave is less than a pixel)
+        float s1 = bmN(L * 0.42 + uWvT * vec2(0.22, 0.1)), s2 = bmN(L * 1.35 - uWvT * vec2(0.35, 0.5)), sw = s1 * 0.55 + s2 * 0.45, rip = mix(smoothstep(0.38, 0.72, sw) * 1.5 + 3.0 * pow(smoothstep(0.55, 0.9, sw), 2.0), 0.95, smoothstep(0.5, 2.4, px));
+        lit *= (0.3 + 1.1 * col * col) * (0.18 + 0.85 * rip) * smoothstep(0.0, 60.0, q.g + 25.0) * in1 * (1.0 - smoothstep(1200.0, 3000.0, D));
+        totalEmissiveRadiance += mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.7, 0.4), warmK * 0.7) * lit * F0 * nk * 0.95 * (1.0 - 0.85 * smoothstep(0.12, 0.45, -V.y)); } // (looked down on, water shows its own dark)
     } }`);
     };
     water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m);

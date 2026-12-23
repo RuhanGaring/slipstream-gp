@@ -2544,7 +2544,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (FB.standFit) FB.standFit.uRoom.value.copy(FLOOD_C).multiplyScalar(fl * Fh * 0.09 * SV('nightRooms', 1));
       if (FB.grp.userData.beaconMat) FB.grp.userData.beaconMat.uniforms.uK.value = 3 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       if (FB.grp.userData.farMat) FB.grp.userData.farMat.uniforms.uK.value = 0.5 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
-      if (FB.cityTex) S3.uCityMap.value = FB.cityTex;
+      if (FB.cityTex) { S3.uCityMap.value = FB.cityTex.tex; S3.uCityBox.value.copy(FB.cityTex.box); S3.uCityG.value = FB.cityTex.g; }
       S3.uFloodMap.value = FB.tex; S3.uFloodBox.value.copy(FB.box); S3.uFloodH.value.copy(FB.hgt); S3.uFloodGain.value = FB.ampK || 1;
       towerFill(ambI);
     }
@@ -3445,7 +3445,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // mustard (166, 124, 27, saturation 0.8); this one measures saturation 0.21 at noon. Its wider,
         // stronger macro breaks the ground into paler packed and darker stony stretches.
         if (sandy) gm.color.setRGB(1.75, 1.8, 2.45);
-        if (W2.town) gm.color.set(!W2.town.big ? '#6f6b61' : W2.town.big.kind === 'bay' ? '#7f8a62' : '#c2ab88'); // (the open land beyond a big city's last block)
+        if (W2.town) gm.color.set(!W2.town.big ? '#6f6b61' : W2.town.big.kind === 'bay' ? '#6a7556' : '#c2ab88'); // (the open land beyond a big city's last block)
         // (a town's paved ground: its photo tile through the shifted copies, as the road's)
         if (W2.town || (!lawn && !sandy)) F1.R3S.noTile(gm);
         // desert sand: the photo drawn without a visible repeat, with relief from its own grains

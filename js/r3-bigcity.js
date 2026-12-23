@@ -297,10 +297,10 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   }
   C.envHook = (r, scene) => { const e = scene.environment, h = e && e.image && e.image.height; if (!h) return; CU.cyEnv.value = e; if (CU.cyCube.h !== h) { const mm = Math.log2(h) - 2; CU.cyCube.h = h; CU.cyCube.value.set(1 / (3 * Math.max(Math.pow(2, mm), 112)), 1 / h, mm); } };
   // ---------- the street's light on the trees ----------
-  // The trees along these cities' roads (js/r3-eztree.js) take a little of the lamps' and the signs' light at night: warm on the
-  // boulevard, cool on the bay, in pools as the lamps stand, up to the lamps' height and as far from the road as the floodlight
+  // The trees along these cities' roads (js/r3-eztree.js) take the white of the race's lamps at night (the city's own light
+  // reaches them through its map: js/r3-cityfloor.js lightMap), in pools as the lamps stand, up to the lamps' height and as far from the road as the floodlight
   // map reaches. bcTree is black, and adds nothing, wherever no big city stands in the scene.
-  const TREE = { boulevard: [1, 0.6, 0.27], bay: [0.43, 0.53, 0.6] }, treeOn = new THREE.Vector3(); let treeRoot = null;
+  const TREE = { boulevard: [0.62, 0.64, 0.54], bay: [0.52, 0.58, 0.55] }, treeOn = new THREE.Vector3(); let treeRoot = null;
   CU.bcTree = { value: V3(0, 0, 0) }; C.treeK = 2;
   const TREEF = '#include <emissivemap_fragment>\n  { float tH = max(vFogWorld.y - vFloodG, 0.0), tM = vFloodM > 0.0 ? smoothstep(0.02, 0.6, vFloodM) : 0.0; totalEmissiveRadiance += diffuseColor.rgb * bcTree * (tM * ' + NK + ' * exp(-max(tH - 5.0, 0.0) / 6.0) * (0.55 + 0.45 * sin(vFogWorld.x * 0.19 + 1.3) * sin(vFogWorld.z * 0.19)) * (0.4 + 0.6 * clamp(normal.z, 0.0, 1.0)) * mix(0.35, 1.0, lfAO)); }';
   if (F1.R3EzTree && F1.R3EzTree.material) {
