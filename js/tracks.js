@@ -1043,12 +1043,16 @@
     if (k < 0) return null;
     const a = Math.max(0, k - 1), b = Math.min(W.n - 1, k + 1), u = (px - W.x[k]) * W.tx[k] + (py - W.y[k]) * W.ty[k], e = -(px - W.x[k]) * W.ty[k] + (py - W.y[k]) * W.tx[k];
     out = out || {};
-    out.k = k; out.e = e;
+    out.k = k; out.e = e; out.u = u;
     out.dz = (W.z[b] - W.z[a]) / Math.max(1, b - a); out.bank = W.b[k]; out.z = W.z[k] + out.dz * u + out.bank * e; out.tx = W.tx[k]; out.ty = W.ty[k]; out.d = 0; out.i = i; out.t = 0;
     return out;
   }
   function roadUnder(tr, px, py, hint, out) {
-    if (tr.pit.farI) { const q = laneAt(tr, px, py, ((hint % tr.N) + tr.N) % tr.N, out); if (q) return q; }
+    if (tr.pit.farI) {
+      const i = ((hint % tr.N) + tr.N) % tr.N, q = laneAt(tr, px, py, i, out);
+      // (on the road beside it, or before and after that part of the lane, the lap's own ground holds)
+      if (q) { const dx = px - tr.x[i], dy = py - tr.y[i]; if ((Math.abs(q.e) < 3 && Math.abs(q.u) < 2) || Math.abs(dy * tr.tx[i] - dx * tr.ty[i]) > tr.hwA[i] + 0.5 || Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) > 6) return q; }
+    }
     const N = tr.N, X = tr.x, Y = tr.y, TX = tr.tx, TY = tr.ty;
     // how far ahead of sample j's cross line the point is
     const g = j => (px - X[j]) * TX[j] + (py - Y[j]) * TY[j];
