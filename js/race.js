@@ -1429,16 +1429,119 @@
   // Somewhere between a fifth and three fifths of a race an AI car crashes (more often in
   // heavy rain), the safety car comes out ahead of the leader and the field bunches up behind
   // it. Each car is held to a speed that keeps it a few metres off the one in front
-  // (car.scCap, read by the AI and, in arcade, applied to the player). After at least two laps
-  // the safety car goes into the pits and the leader restarts the race at the line.
+  // (car.scCap, read by the AI and, in arcade, applied to the player). After two laps behind it (one in a race of
+  // under 15) the safety car goes into the pits and the leader restarts the race at the line.
+  //
+  // It drives as the road car it is (2026-12-24; it slid along the racing line at 173 km/h, hairpins and all, which
+  // took it round Monaco faster than a racing lap): 1.7 t on road tyres, so many m/s2 through a bend (SC_LAT), on the
+  // brakes (SC_BRK) and off the line (SC_ACC), then as much as its engine gives against the air (SC_POW over the
+  // speed, SC_AIR). That puts its lap at about one and a half times the race's fastest: behind the real one a lap
+  // takes 1.6 times as long (the middle of 12 races, 2023 to 2025, api.openf1.org), 143 to 145 s at Silverstone, where
+  // ours alone takes 140. It waits at the pit lane's end
+  // with its lamps on, goes out when the leader comes round to it, leads, and drives back in through the lane to where
+  // it stood. sc.leg says which: 'wait', 'out', 'lead', 'in'; on the lane it is sc.u metres along the way of scWay
   function makeSafetyCar(race, cfg) {
-    race.sc = { state: 'none', fired: false, x: 0, y: 0, h: 0, vis: false, v: 0, dist: 0 };
+    race.sc = { state: 'none', fired: false, x: 0, y: 0, h: 0, vis: false, v: 0, dist: 0, leg: 'wait', u: 0 };
+    if (cfg.safetyCar !== 'off' && race.mode !== 'tt') scPark(race);
     if (cfg.safetyCar === 'off' || race.mode === 'tt' || race.laps < 3) return;
     const wetter = cfg.weather === 'heavy' || cfg.weather === 'mixed' || (cfg.weather === 'rain' && cfg.rainLv >= 0.7);
     if (race.rng() > (cfg.safetyCar === 'always' ? 2 : (wetter ? 0.9 : 0.65) * Math.min(1, race.laps / 12))) return;
     race.sc.at = race.laps * race.track.refLap * (0.22 + 0.38 * race.rng());
   }
-  const SC_DIST_LEADER = 24, SC_DIST_CAR = 11;
+  const SC_DIST_LEADER = 16, SC_DIST_CAR = 5, SC_QD = 0.24, SC_QB = 12, SC_QT = 0.25;
+  const SC_LAT = 11, SC_BRK = 7.5, SC_ACC = 5.5, SC_POW = 230, SC_AIR = 0.00026, SC_TOP = 64, SC_WET = 0.68;
+  const SC_CALL = 330, SC_NEAR = 130; // (metres the leader is short of it when it sets off: from the first down to the second)
+  const scWays = new WeakMap();
+  // the speeds along a way (px, py, points a few metres apart; loop: it closes on itself; kap: how it bends, where that is
+  // known already), and which way it points there
+  function scSpeeds(px, py, loop, lim, grip, kap) {
+    const n = px.length, at = i => (loop ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
+    const h = new Float64Array(n), d = new Float64Array(n), k = new Float64Array(n), v = new Float64Array(n);
+    for (let i = 0; i < n; i++) { d[i] = Math.hypot(px[at(i + 1)] - px[i], py[at(i + 1)] - py[i]); h[i] = Math.atan2(py[at(i + 1)] - py[at(i - 1)], px[at(i + 1)] - px[at(i - 1)]); }
+    for (let i = 0; i < n; i++) k[i] = kap ? Math.abs(kap[i]) : Math.abs(U.wrapAngle(h[at(i + 1)] - h[at(i - 1)])) / Math.max(0.5, d[at(i - 1)] + d[i]);
+    for (let i = 0; i < n; i++) v[i] = Math.min(lim ? lim[i] : 1e3, SC_TOP * (0.5 + 0.5 * grip), Math.sqrt(SC_LAT * grip / Math.max(k[i], 1e-5)));
+    // what the tyres have left over from the bend for the brakes and the engine
+    const left = (i, w) => { const a = w * w * k[i] / (SC_LAT * grip); return Math.sqrt(Math.max(0.06, 1 - a * a)); };
+    for (let q = loop ? 2 : 1; q--;) for (let i = n - (loop ? 1 : 2); i >= 0; i--) { const w = v[at(i + 1)]; v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * SC_BRK * grip * left(i, w) * d[i])); }
+    return { h, d, v, k };
+  }
+  const scPull = (v, grip) => Math.max(0, Math.min(SC_ACC * grip, SC_POW / Math.max(v, 8)) - SC_AIR * v * v);
+  // The safety car's ways round a circuit, worked out once: the lap (the racing line) and the pit lane, from where it
+  // leaves the line before the entry to where it is back on it past the exit. Kept apart from the race: the page's
+  // copy of the race needs none of it
+  function scWay(tr) {
+    let W = scWays.get(tr); if (W) return W;
+    const N = tr.N, ds = tr.ds, L = tr.L, off = tr.line.off, pit = tr.pit, mod = i => ((i % N) + N) % N, ez = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    const lx = new Float64Array(N), ly = new Float64Array(N);
+    for (let i = 0; i < N; i++) { lx[i] = tr.x[i] + tr.nx[i] * off[i]; ly[i] = tr.y[i] + tr.ny[i] * off[i]; }
+    W = { lap: [1, SC_WET].map(g => scSpeeds(lx, ly, true, null, g, tr.line.kap)), lx, ly, lane: null };
+    scWays.set(tr, W);
+    if (!pit || pit.sIn == null || !pit.off) return W;
+    const i0 = Math.round(pit.sIn / ds), i1 = i0 + Math.round(Tracks.fwd(tr, pit.sIn, pit.sOut) / ds), P = pit.path, px = [], py = [], lim = [], S = [];
+    const put = (x, y, s, l) => { const n = px.length; if (n && Math.hypot(x - px[n - 1], y - py[n - 1]) < 1.2) return; px.push(x); py.push(y); S.push(s); lim.push(l); };
+    const A = 150, B = 170, end = (i, sg) => { for (let q = 0; q < 6; q++) { const o = pit.off[mod(i + sg * q)]; if (!isNaN(o)) return o; } return NaN; }, oIn = P ? P.lat[0] * pit.side : end(i0, 1), oOut = P ? P.lat[P.n - 1] * pit.side : end(i1, -1);
+    if (isNaN(oIn) || isNaN(oOut)) return W;
+    const limited = s => (Tracks.inRange(tr, s, pit.limitIn, pit.limitOut) ? pit.limit : 1e3);
+    const side = (i, o, w, l) => { const j = mod(i), e = off[j] + (o - off[j]) * w; put(tr.x[j] + tr.nx[j] * e, tr.y[j] + tr.ny[j] * e, i * ds, l); };
+    for (let i = i0 - Math.round(A / ds); i < i0; i++) side(i, oIn, ez(1 + (i - i0) * ds / A), 1e3);
+    if (P) for (let k = 0; k < P.n; k += 2) put(P.x[k], P.y[k], i0 * ds + (i1 - i0) * ds * k / (P.n - 1), k >= pit.limU[0] && k <= pit.limU[1] ? pit.limit : 1e3);
+    else for (let i = i0; i <= i1; i++) { const o = pit.off[mod(i)]; if (!isNaN(o)) side(i, o, 1, limited(mod(i) * ds)); }
+    // where it stands: at the end of the speed limit, on the lane's far side, out of the way of the cars coming out
+    let q0 = 0; for (let q = 0; q < px.length; q++) if (lim[q] < 1e3) q0 = q;
+    for (let i = i1 + 1; i <= i1 + Math.round(B / ds); i++) side(i, oOut, ez(1 - (i - i1) * ds / B), 1e3);
+    // (the joins eased over about 10 m)
+    for (let t = 0; t < 3; t++) { const X = px.slice(), Y = py.slice(); for (let q = 1; q < px.length - 1; q++) { px[q] = (X[q - 1] + 2 * X[q] + X[q + 1]) / 4; py[q] = (Y[q - 1] + 2 * Y[q] + Y[q + 1]) / 4; } }
+    const G = [1, SC_WET].map(g => scSpeeds(px, py, false, lim, g)), at = new Float64Array(px.length); for (let q = 1; q < at.length; q++) at[q] = at[q - 1] + G[0].d[q - 1];
+    // (a lane folded over itself, as a made up one round a tight bend can be: the car stays on the lap)
+    for (let q = 2; q < px.length - 2; q++) if (G[0].k[q] > 1 / 7 || G[0].d[q] > 12) return W;
+    if (q0 < 20) return W;
+    W.lane = { px, py, at, S, G, n: px.length, len: at[at.length - 1], stand: at[q0] - 6, wide: Math.max(0, pit.lane / 2 - 1.35) * pit.side, sA: mod(i0 - Math.round(A / ds)) * ds, sB: mod(i1 + Math.round(B / ds)) * ds, sStand: ((S[q0] % L) + L) % L };
+    return W;
+  }
+  // its place u metres along the lane's way, w (0 to 1) of the way over to where it stands
+  function scOnLane(sc, W, u, w) {
+    const Q = W.lane, A = Q.at; let a = 0, b = Q.n - 1; u = Math.max(0, Math.min(Q.len - 0.01, u));
+    while (b - a > 1) { const m = (a + b) >> 1; if (A[m] <= u) a = m; else b = m; }
+    const t = (u - A[a]) / Math.max(1e-6, A[b] - A[a]), h = Q.G[0].h[a] + U.wrapAngle(Q.G[0].h[b] - Q.G[0].h[a]) * t, e = Q.wide * w;
+    sc.x = Q.px[a] + (Q.px[b] - Q.px[a]) * t - Math.sin(h) * e; sc.y = Q.py[a] + (Q.py[b] - Q.py[a]) * t + Math.cos(h) * e; sc.h = h;
+    return a;
+  }
+  function scPark(race) {
+    const W = scWay(race.track), sc = race.sc; if (!W.lane) return;
+    sc.leg = 'wait'; sc.v = 0; sc.u = W.lane.stand; scOnLane(sc, W, sc.u, 1); sc.vis = true;
+  }
+  // its speed at s on the lap, for the cars that have to keep to its pace when it is not in front of them
+  function scPace(race, s) { const tr = race.track, W = scWay(tr); return W.lap[race.wet > 0.3 ? 1 : 0].v[Math.floor(s / tr.ds) % tr.N]; }
+  // one step of its driving; gapL: metres back to the leader, or null
+  function scDrive(race, dt, gapL) {
+    const tr = race.track, sc = race.sc, W = scWay(tr), Q = W.lane, wet = race.wet > 0.3 ? 1 : 0, grip = wet ? SC_WET : 1, G = W.lap[wet], L = tr.L;
+    let vt, slide = 0;
+    if (sc.leg === 'lead') {
+      const f = (((sc.dist % L) + L) % L) / tr.ds, i = Math.floor(f) % tr.N, j = (i + 1) % tr.N, t = f - Math.floor(f);
+      vt = G.v[i] + (G.v[j] - G.v[i]) * t;
+      // (it lets the leader come up to it)
+      if (gapL != null) vt *= 1 - 0.22 * U.clamp((gapL - 70) / 120, 0, 1);
+      // on the lap it goes in, it brakes for the way into the lane
+      if (sc.state === 'ending' && Q) { const v0 = Q.G[wet].v[0]; vt = Math.min(vt, Math.sqrt(v0 * v0 + 2 * SC_BRK * 0.7 * grip * Tracks.fwd(tr, sc.dist, Q.sA))); }
+      sc.x = W.lx[i] + (W.lx[j] - W.lx[i]) * t; sc.y = W.ly[i] + (W.ly[j] - W.ly[i]) * t; sc.h = G.h[i] + U.wrapAngle(G.h[j] - G.h[i]) * t;
+    } else if (Q && sc.leg !== 'wait') {
+      const inn = sc.leg === 'in', to = Q.stand - sc.u;
+      const w = inn ? 1 - U.clamp(to / 45, 0, 1) : 1 - U.clamp(-to / 45, 0, 1);
+      const a = scOnLane(sc, W, sc.u, w * w * (3 - 2 * w));
+      vt = Q.G[wet].v[a];
+      if (inn) { vt = Math.min(vt, Math.sqrt(2 * 3 * Math.max(0, to))); if (to < 0.3) { scPark(race); return; } vt = Math.max(vt, 0.6); }
+    } else return;
+    sc.v = Math.max(0, sc.v + U.clamp(vt - sc.v, -SC_BRK * 1.25 * grip * dt, scPull(sc.v, grip) * dt));
+    const m = sc.v * dt, s0 = ((sc.dist % L) + L) % L;
+    if (sc.leg === 'lead') {
+      sc.dist += m;
+      if (sc.state === 'ending' && Q && Tracks.fwd(tr, s0, Q.sA) <= m) { sc.leg = 'in'; sc.u = m - Tracks.fwd(tr, s0, Q.sA); sc.gone = true; }
+      else if (sc.state === 'ending' && !Q && Tracks.fwd(tr, s0, tr.pit.sIn) <= m) { sc.gone = true; sc.vis = false; sc.leg = 'wait'; sc.v = 0; }
+    } else {
+      sc.u += m; sc.dist += m;
+      if (sc.leg === 'out' && sc.u >= Q.len) { sc.leg = 'lead'; sc.dist = sc.join + sc.u - Q.len; }
+    }
+  }
 
   // ---------------- flags ----------------
   // The marshals' flags as race state (2026-12-13; until now they lived only in the renderer's light panels),
@@ -1492,6 +1595,7 @@
     if (!sc) return;
     const live = () => race.order.filter(c => !c.retired && !c.finished && !c.inPit && !c.incident);
     if (sc.state === 'none') {
+      if (sc.leg === 'in') scDrive(race, dt, null); // (still on its way back down the lane)
       if (sc.fired || sc.at == null || race.chequered || race.time - race.startTime < sc.at) return;
       const pool = live().filter(c => !c.isPlayer && c.lap >= 1 && c.pos > 2 && c.pos < race.cars.length - 1);
       const lead0 = live()[0];
@@ -1506,8 +1610,9 @@
       if (race.time < sc.t) return;
       const lead = live()[0];
       if (!lead) { sc.state = 'none'; return; }
-      sc.state = 'deployed'; sc.dist = lead.dist + 150; sc.v = Math.max(45, lead.speed * 0.9); sc.startLap = lead.lap; sc.gone = false;
-      sc.vT = race.rain > 0.3 ? 36 : 48;
+      sc.state = 'deployed'; sc.startLap = null; sc.gone = false;
+      // (no pit lane to wait in: it is on the lap already, well ahead)
+      if (!scWay(tr).lane) { sc.leg = 'lead'; sc.vis = true; sc.dist = lead.dist + 260; sc.v = scPace(race, ((sc.dist % tr.L) + tr.L) % tr.L); sc.startLap = lead.lap; }
       race.cars.forEach(c => { c.scPos = c.pos; c.scPenT = 0; });
       event(race, 'sc', null, 'SAFETY CAR DEPLOYED');
       // the AI uses the slow lap: those with tired tyres or a rain mismatch come in
@@ -1523,26 +1628,28 @@
       }
     }
     // the safety car itself
-    const lead = live()[0];
-    sc.v = Math.max(sc.vT, sc.v - 10 * dt);
-    const s0 = ((sc.dist % tr.L) + tr.L) % tr.L;
-    if (!sc.gone) sc.dist += sc.v * dt;
-    const s1 = ((sc.dist % tr.L) + tr.L) % tr.L;
-    if (sc.state === 'deployed' && lead && (lead.lap >= sc.startLap + 1 || lead.lap >= race.laps)) {
+    const lead = live()[0], Q = scWay(tr).lane;
+    if (sc.state === 'deployed' && sc.leg === 'wait' && lead && Q) {
+      const g = Tracks.fwd(tr, lead.loc.s, Q.sStand);
+      if (g < SC_CALL && g > SC_NEAR) { sc.leg = 'out'; sc.dist = lead.dist + g; sc.join = lead.dist + Tracks.fwd(tr, lead.loc.s, Q.sB); sc.v = 0; }
+    }
+    const ahead = !sc.gone && sc.leg !== 'wait' && sc.leg !== 'in';
+    scDrive(race, dt, ahead && lead ? sc.dist - lead.dist : null);
+    // (the laps behind it count from where the leader is up with it, just past the line: two, or one in a short race)
+    if (sc.state === 'deployed' && sc.leg === 'lead' && lead && sc.startLap == null) sc.startLap = lead.lap;
+    if (sc.state === 'deployed' && lead && (sc.startLap != null && lead.lap >= sc.startLap + (race.laps >= 15 ? 1 : 0) || lead.lap >= race.laps)) {
       sc.state = 'ending'; sc.endLap = lead.lap;
       event(race, 'scin', null, 'SAFETY CAR IN THIS LAP');
     }
-    if (sc.state === 'ending' && !sc.gone && Tracks.fwd(tr, s0, tr.pit.sIn) <= Tracks.fwd(tr, s0, s1)) sc.gone = true;
     if (sc.state === 'ending' && lead && lead.lap > sc.endLap) {
-      sc.state = 'none'; sc.vis = false;
+      sc.state = 'none';
+      if (sc.leg !== 'in' && sc.leg !== 'wait') scPark(race); // (never got to the lane: the leader was past it)
       race.scClearT = race.time; // (Match my pace waits a lap after this: see sectorDone)
       if (race.flags) race.flags.restartLap = sc.endLap + 1; // (no passing before each car's own line)
       race.cars.forEach(c => { c.scCap = null; });
       event(race, 'green', null, 'GREEN FLAG');
       return;
     }
-    const i = Math.floor(s1 / tr.ds) % tr.N, pt = Tracks.pointAt(tr, s1, tr.line.off[i]);
-    sc.x = pt[0]; sc.y = pt[1]; sc.h = pt[2]; sc.vis = !sc.gone;
     // speed caps down the queue
     race.cars.forEach(c => { c.scCap = null; });
     const q = live();
@@ -1550,11 +1657,19 @@
       const c = q[k];
       let v0, gap, D;
       if (k === 0) {
-        if (sc.gone) { c.scCap = sc.v; continue; }
+        // (nobody in front: before it is out, a quarter over its pace, about what the real drivers' minimum time comes to;
+        // once it has gone in, its pace)
+        if (!ahead) { c.scCap = scPace(race, c.loc.s) * (sc.gone ? 1.05 : 1.25); continue; }
         v0 = sc.v; gap = sc.dist - c.dist - 6; D = SC_DIST_LEADER;
+        // (out of the pits in front of it: he backs off and lets it by)
+        if (gap < 0) { c.scCap = Math.max(8, 0.55 * scPace(race, c.loc.s)); continue; }
       } else { const a = q[k - 1]; v0 = Math.max(0, a.u); gap = a.dist - c.dist - 5.5; D = SC_DIST_CAR; }
-      const cap = gap < D ? Math.max(0, v0 - (D - gap)) : v0 + Math.sqrt(2 * 9 * (gap - D));
-      c.scCap = Math.min(cap, sc.v * 1.8 + 8);
+      // The gap he keeps grows with speed. Further back he comes no faster than lets him stop short of it if the car in
+      // front brakes as hard as he can (SC_QB, after SC_QT to react); nearer, or alongside when it was called, he
+      // drops back easing off, never by standing on the brakes in front of the next one
+      D += SC_QD * v0;
+      const cap = gap < D ? v0 - Math.min(0.3 * v0, 7, 0.6 * (D - gap)) : Math.max(v0, Math.sqrt(SC_QB * SC_QB * SC_QT * SC_QT + v0 * v0 + 2 * SC_QB * (gap - D)) - SC_QB * SC_QT);
+      c.scCap = Math.min(cap, race.wet > 0.3 ? 73 : 94);
     }
     // the player: a time penalty for passing under the safety car (sim), a speed cap (arcade)
     const p = race.player;
@@ -1944,7 +2059,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { scWay, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

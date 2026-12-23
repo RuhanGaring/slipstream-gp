@@ -1554,14 +1554,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       g.P.push(P); g.N.push(N); g.I.push(J); g.n += nv;
     }
     const cat = (A, T) => { const r = new T(A.reduce((s, a) => s + a.length, 0)); let o = 0; for (const a of A) { r.set(a, o); o += a.length; } return r; };
-    const G2 = new THREE.Group(), wheels = [0, 1, 2, 3].map(w => { const W = new THREE.Group(); W.position.fromArray(F.wheels[w]); G2.add(W); return W; });
+    // (the body stands on its own, so it can lean over the wheels: the two of them on the road's slope, G2)
+    const G2 = new THREE.Group(), body = new THREE.Group(), wheels = [0, 1, 2, 3].map(w => { const W = new THREE.Group(); W.position.fromArray(F.wheels[w]); G2.add(W); return W; });
+    G2.rotation.order = 'YZX'; body.rotation.order = 'YZX'; G2.add(body);
     const lamps = {};
     for (const g of groups.values()) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(cat(g.P, Float32Array), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(cat(g.N, Float32Array), 3));
       geo.setIndex(new THREE.BufferAttribute(cat(g.I, Uint32Array), 1)); geo.computeBoundingSphere();
       const mat = g.kind === 'head' ? M.head.clone() : M[g.kind] || M.trim, o = new THREE.Mesh(geo, mat);
-      o.castShadow = g.kind !== 'glass'; (g.wheel >= 0 ? wheels[g.wheel] : G2).add(o);
+      o.castShadow = g.kind !== 'glass'; (g.wheel >= 0 ? wheels[g.wheel] : body).add(o);
       if (g.kind === 'head') lamps.head = o;
     }
     // the headlamps, split left and right so they can flash in turn
@@ -1569,33 +1571,55 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const o = lamps.head, P = o.geometry.attributes.position.array, I = o.geometry.index.array, side = [[], []];
       for (let k = 0; k < I.length; k += 3) side[P[I[k] * 3 + 2] < 0 ? 0 : 1].push(I[k], I[k + 1], I[k + 2]);
       o.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(side[0]), 1));
-      const o2 = new THREE.Mesh(o.geometry.clone(), M.head.clone()); o2.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(side[1]), 1)); G2.add(o2);
+      const o2 = new THREE.Mesh(o.geometry.clone(), M.head.clone()); o2.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(side[1]), 1)); body.add(o2);
       lamps.heads = [o, o2];
     }
     // the light bar on the roof: a black bar, amber lamps at each end taking turns, the green one between
-    const box = (x, y, z, sx, sy, sz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); G2.add(o); return o; };
+    const box = (x, y, z, sx, sy, sz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); body.add(o); return o; };
     box(-0.3, 1.17, 0, 0.32, 0.06, 1.06, M.trim);
     for (const z of [-0.42, 0.42]) box(-0.3, 1.155, z, 0.1, 0.05, 0.05, M.trim);
     const amb = [-1, 1].map(z => box(-0.3, 1.225, z * 0.33, 0.24, 0.06, 0.32, lamp(0.3, 0.15, 0)));
     const grn = box(-0.3, 1.225, 0, 0.24, 0.06, 0.24, lamp(0, 0.25, 0.05));
     // lettering on the doors, read front to back on both sides
-    for (const z of [-1, 1]) { const t = scText('SAFETY CAR', 1.5, 0.22, '#f2b705'); t.position.set(0.15, 0.55, z * 1.13); t.rotation.y = z > 0 ? 0 : Math.PI; G2.add(t); }
-    G2.userData = { amb, grn, head: lamps.heads || [], wheels, r: F.wheels[0][1] };
+    for (const z of [-1, 1]) { const t = scText('SAFETY CAR', 1.5, 0.22, '#f2b705'); t.position.set(0.15, 0.55, z * 1.13); t.rotation.y = z > 0 ? 0 : Math.PI; body.add(t); }
+    G2.userData = { amb, grn, head: lamps.heads || [], wheels, r: F.wheels[0][1], body, tail: M.tail, base: F.wheels[0][0] - F.wheels[2][0], m: { x: 1e9, y: 0, h: 0, v: 0, ax: 0, ay: 0, st: 0 } };
     return G2;
   }
-  function updateSC(sc, dt) {
+  // How it sits on the road and what its body does, worked out from its way through the world alone, so it is the same
+  // in a race and in a replay: the front wheels turned as its path asks, the body leaning out of a bend and dipping on
+  // the brakes by what a road car's springs give (about 3 degrees and 1.5 at 1 g), both wheels and body on the
+  // slope of the road. ahead: seconds past the race's last step, as the other cars are drawn (js/game.js blendPoses)
+  function scMove(sc, dt, ahead) {
+    const D = scCar.userData, m = D.m, tr = state.tr, dx = sc.x - m.x, dy = sc.y - m.y, d2 = dx * dx + dy * dy, dh = U.wrapAngle(sc.h - m.h);
+    if (d2 > 900 || dt > 0.5) { m.v = sc.v || 0; m.ax = m.ay = m.st = 0; }
+    else if (dt > 0) {
+      const d = Math.sqrt(d2) * (dx * Math.cos(sc.h) + dy * Math.sin(sc.h) < 0 ? -1 : 1), ease = t => 1 - Math.exp(-dt / t), v0 = m.v;
+      m.v += (d / dt - m.v) * ease(0.12);
+      m.ax += ((m.v - v0) / dt - m.ax) * ease(0.22);
+      const k = d > 0.02 ? dh / d : 0;
+      m.st += (Math.atan(D.base * k) - m.st) * ease(0.1); m.ay += (m.v * m.v * k - m.ay) * ease(0.18);
+      const sp = d / D.r; for (const W of D.wheels) W.rotation.z -= sp;
+    }
+    m.x = sc.x; m.y = sc.y; m.h = sc.h;
+    const c = Math.cos(sc.h), s = Math.sin(sc.h), a = D.base / 2, b = 0.98, x = sc.x + c * m.v * (ahead || 0), y = sc.y + s * m.v * (ahead || 0), g = (u, w) => Tracks.groundAt(tr, x + c * u - s * w, y + s * u + c * w);
+    const f = g(a, 0), r = g(-a, 0), rt = g(0, b), lf = g(0, -b);
+    scCar.position.set(x, (f + r) / 2, y); scCar.rotation.set(Math.atan2(lf - rt, 2 * b), -sc.h, Math.atan2(f - r, 2 * a));
+    const lim = (v, n) => Math.max(-n, Math.min(n, v));
+    D.body.rotation.set(lim(m.ay * 0.0052, 0.05), 0, lim(m.ax * 0.0027, 0.026));
+    D.wheels[0].rotation.y = D.wheels[1].rotation.y = -lim(m.st, 0.6);
+    const on = m.ax < -1.2 || sc.leg === 'wait' ? 3.2 : 1.4; D.tail.color.setRGB(on, on * 0.03, on * 0.015);
+  }
+  function updateSC(sc, dt, ahead) {
     if (!scAsked && sc) { scAsked = true; const go = () => scLoadFile(); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 500); }
     if (!scCar) return;
     scCar.visible = !!(sc && sc.vis && state.tr);
     if (!scCar.visible) return;
-    scCar.position.set(sc.x, Tracks.groundAt(state.tr, sc.x, sc.y), sc.y); scCar.rotation.y = -sc.h;
+    scMove(sc, dt || 0, ahead);
     const U2 = scCar.userData, ph = Math.floor(clock * 5) % 2, on = sc.state === 'deployed';
     // (the amber lamps flash while it leads the field and go out on the lap it comes in, as the rules have it;
     // the green one stays dark: it is lit only to wave lapped cars past)
     U2.amb[0].material.color.setRGB(on && ph ? 4 : 0.25, on && ph ? 2.2 : 0.12, 0); U2.amb[1].material.color.setRGB(on && !ph ? 4 : 0.25, on && !ph ? 2.2 : 0.12, 0);
     const hp = Math.floor(clock * 6) % 2; if (U2.head.length === 2) { U2.head[0].material.color.setScalar(on && hp ? 3 : 1.2); U2.head[1].material.color.setScalar(on && !hp ? 3 : 1.2); }
-    // (the wheels roll with the car: its speed over their radius)
-    const sp = (sc.v || 0) * (dt || 0) / U2.r; for (const W of U2.wheels) W.rotation.z -= sp;
   }
   // Rain dims and greys the light, thickens the fog, wets the road and draws the drops.
   // rain and wet are 0..1; they are smoothed here so a shower arrives and leaves gradually.
@@ -13234,7 +13258,7 @@ void main() {
     applyTod(pendRace || o.weather);
     updateCamera(o);
     applyWeather(G.__wx || o.weather, dt); applyCarSky(); // (G.__wx: a debug weather, { rain, wet }, for the light-card test)
-    updateSC(o.sc, dt);
+    updateSC(o.sc, dt, o.scAhead);
     // sky follows the camera; shadows follow the point of interest
     skyMesh.position.copy(camera.position); if (glowMesh) glowMesh.position.copy(camera.position);
     skyMat.uniforms.time.value = clock;
