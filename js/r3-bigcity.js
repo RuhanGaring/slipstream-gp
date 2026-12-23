@@ -90,8 +90,8 @@ vec2 bcLedge(float y, float H) { if (vCd.y < 0.5 || vCd.w > 6.5 || y < 0.5) retu
 vec3 bcHue(vec2 p, float ty) {
   if (ty > 1.5 && ty < 3.5) return vec3(1.0);
   vec2 c = floor(vec2(ty < 0.5 ? p.x / 3.0 : p.x, p.y)); float h = cyH((ty < 0.5 ? vec2(4.0, c.y) : c) * 1.13 + vec2(5.3, 9.1) + vCa.z), g = cyH(c * 1.7 + vCa.z + 2.2);
-  if (ty < 0.5) return (h < 0.62 ? vec3(0.86, 0.96, 1.0) : h < 0.9 ? vec3(1.0, 0.93, 0.8) : vec3(1.0, 0.76, 0.48)) * (0.55 + 0.6 * g);
-  return (h < 0.55 ? vec3(1.0, 0.74, 0.46) : h < 0.8 ? vec3(1.0, 0.9, 0.76) : h < 0.9 ? vec3(0.45, 0.3, 0.17) : vec3(0.36, 0.5, 0.85)) * (0.2 + 1.35 * g * g * g);
+  if (ty < 0.5) return (h < 0.45 ? vec3(0.76, 0.93, 1.0) : h < 0.62 ? vec3(0.84, 1.0, 0.9) : h < 0.86 ? vec3(1.0, 0.88, 0.64) : vec3(1.0, 0.7, 0.36)) * (0.55 + 0.6 * g);
+  return (h < 0.55 ? vec3(1.0, 0.68, 0.35) : h < 0.8 ? vec3(1.0, 0.87, 0.66) : h < 0.9 ? vec3(0.45, 0.3, 0.17) : vec3(0.36, 0.5, 0.85)) * (0.2 + 1.35 * g * g * g);
 }
 // a car park's blades and sheets of mesh fill its openings and end at the floors' edges: over the parapet every bay is the plain one
 vec3 bcLeaf(vec2 p, vec3 t) { t = mix(vec3(dot(t, vec3(0.34))), t, 0.6) * vec3(1.0, 0.96, 0.8); return (t + 0.02) * (0.75 + 0.45 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.9)) * sin(p.y * 1.7 + 0.6 * p.x)); } // (planting behind the glass of a garden hall, lit from its foot)
@@ -118,7 +118,7 @@ float bcDeck(float lay, float y) { return vCa.x == 42.0 && abs(y - 0.6117) > 0.2
     if (!up && !dn) { vec2 s = vec2(back ? h.x * W : h.z * D, h.y * H) / vec2(0.55, 0.62), si = floor(s), sf = fract(s) - 0.5; float g0 = cyH(si + id), g1 = cyH(si.yx + id + 4.0), sv = step(0.6, r1) * step(h.y, 0.4 + 0.25 * r2) * fine; vec3 gd = mix(vec3(0.5 + 0.6 * g0), clamp(abs(fract(r2 * 3.0 + 0.3 * g1 + vec3(0.0, 0.67, 0.33)) * 6.0 - 3.0) - 1.0, 0.0, 1.0), 0.32) * (0.12 + 0.7 * g0); if (r1 < 0.35) { vec2 a = abs(vec2(fract(h.x * W / 2.7 + r2) - 0.5, h.y * H - 1.9)); rc *= 1.0 - (back ? 1.0 : 0.0) * fine * step(max(a.x * 2.7, a.y), 0.7 + 0.3 * r2) * vec3(0.25 + 0.4 * r3, 0.4, 0.62 - 0.4 * r3); } rc = mix(rc, gd * step(abs(sf.x), 0.3 + 0.2 * g1) * step(sf.y, 0.3 * g1) + step(0.42, sf.y) * vec3(0.5, 0.42, 0.3) + 0.04, sv); }
     { float tp = 0.32 / d.z; vec2 pp = vec2((f.x + d.x * tp) * W / 1.1, (f.y + d.y * tp) * H); float pr = cyH(vec2(floor(pp.x), id.x + id.y * 7.0)), px = (fract(pp.x) - 0.3 - 0.4 * pr) * 1.1, w1 = pp.y > 1.42 ? 0.1 : pp.y > 0.85 ? 0.21 : 0.15; if (tp < t && pr > 0.72 && pp.y > 0.0 && pp.y < 1.68 && abs(px) < w1 && dist < 160.0) { rc = mix(vec3(0.05, 0.05, 0.07), vec3(0.3, 0.16, 0.12), step(1.42, pp.y)); wl = 1.0; dl = 0.0; } }
     rc *= 1.0 - 0.6 * step(h.z, 0.995) * step(0.3, h.z) * step(h.z, 0.7) * step(h.y, 0.19) * step(0.4, r2);
-    li = mix(vec3(1.0, 0.78, 0.5), vec3(1.0, 0.93, 0.84), r2); e = (rc * wl * (0.8 + 0.5 * r3) * (1.0 - 0.3 * h.z) + dl * 3.0) * li;
+    li = mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.93, 0.84), r2); if (r3 > 0.91) li = r3 > 0.955 ? vec3(0.42, 0.62, 1.0) : vec3(1.0, 0.36, 0.62); e = (rc * wl * (0.8 + 0.5 * r3) * (1.0 - 0.3 * h.z) + dl * 3.0) * li;
   } else if (ty > 2.5 && ty < 3.5) {
     float tb = up ? mix(0.05, step(abs(fract(h.z * 3.0) - 0.5), 0.035) * step(fract(h.x * W / 3.0), 0.5), fine) : 0.0;
     rc = up ? vec3(0.4) : dn ? vec3(0.24) : vec3(0.42, 0.41, 0.39); float tc = 0.1 / d.z; vec2 cp = vec2((f.x + d.x * tc) * W / 2.6, (f.y + d.y * tc) * H), cf = vec2(fract(cp.x) - 0.5, cp.y); float cr = cyH(vec2(floor(cp.x), id.y) + id.x);
@@ -432,7 +432,7 @@ vec3 ledPic(vec2 p, float t) {
   // light (linear): what a house shows its colour in (its crown, an end wall, lines along its edges; on the boulevard 6 to 9 are
   // the cool ones, see hueOf), and the whites its walls are lit in
   const WASH = { boulevard: [[1, 0.5, 0.14], [1, 0.66, 0.3], [1, 0.11, 0.07], [1, 0.86, 0.66], [0.1, 0.62, 0.36], [1, 0.8, 0.52], [1, 0.15, 0.5], [0.42, 0.2, 1], [0.12, 0.34, 1], [0.16, 0.72, 1]], bay: [[0.85, 0.95, 1], [0.18, 0.55, 1], [0.12, 0.8, 0.85], [0.45, 0.32, 1], [1, 0.88, 0.7]] };
-  const WARM = { boulevard: [[1, 0.76, 0.5], [1, 0.7, 0.42], [1, 0.84, 0.64], [1, 0.9, 0.79], [1, 0.64, 0.27], [1, 0.68, 0.33]], bay: [[1, 0.88, 0.7], [1, 0.8, 0.56], [0.9, 0.96, 1], [1, 0.93, 0.82]] };
+  const WARM = { boulevard: [[1, 0.74, 0.42], [1, 0.68, 0.28], [1, 0.8, 0.54], [1, 0.9, 0.79], [1, 0.66, 0.22], [1, 0.7, 0.3]], bay: [[1, 0.86, 0.6], [1, 0.76, 0.42], [0.86, 0.95, 1], [1, 0.92, 0.76], [0.8, 0.93, 1]] };
   // what lies on a roof: white sheet, gravel, sand, bitumen, painted sheet
   const ROOF = { boulevard: [[0.62, 0.6, 0.56], [0.46, 0.4, 0.31], [0.35, 0.33, 0.29], [0.56, 0.48, 0.37], [0.2, 0.19, 0.18], [0.68, 0.67, 0.64], [0.42, 0.35, 0.27]], bay: [[0.52, 0.53, 0.52], [0.33, 0.34, 0.34], [0.22, 0.23, 0.24], [0.36, 0.41, 0.37], [0.62, 0.62, 0.6], [0.42, 0.4, 0.37]] };
   const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.5, 0.5, 0.5];
@@ -499,14 +499,14 @@ vec3 ledPic(vec2 p, float t) {
     const sign = (p, n, rc, dull = 0) => { let s = sg; const k = s.p.length / 3; for (let i = 0; i < 4; i++) { s.p.push(p[i][0], p[i][1], p[i][2]); s.n.push(n[0], n[1], n[2]); s.s.push(dull); } s.u.push(rc[0], rc[1], rc[2], rc[1], rc[2], rc[3], rc[0], rc[3]); s.i.push(k, k + 1, k + 2, k, k + 2, k + 3); stats.s++;
       if (dull || rc.sa == null) return; const w = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]), h = p[3][1] - p[0][1]; if (w * h < 4) return; const c = signAvg(rc.sa).map(v => v * 1.5), q = [0, 1, 2].map(j => (p[0][j] + p[2][j]) / 2);
       if (w * h > (lite ? 20 : 4)) halo.push({ x: q[0], y: q[1], z: q[2], nx: n[0], nz: n[2], w, h, c }); shine(q, n, w, h, c, 0); };
-    const board = (e, u, y, w, h, out, rc, dull = 0) => sign([at(e, u - w / 2, y, out), at(e, u + w / 2, y, out), at(e, u + w / 2, y + h, out), at(e, u - w / 2, y + h, out)], e.nw, rc, dull);
+    const board = (e, u, y, w, h, out, rc, dull = 0) => { if (!dull && w > 2.4 && y < 26) (e.sp || (e.sp = [])).push(u - w / 2 - 1, u + w / 2 + 1); sign([at(e, u - w / 2, y, out), at(e, u + w / 2, y, out), at(e, u + w / 2, y + h, out), at(e, u - w / 2, y + h, out)], e.nw, rc, dull); };
     // letters on a front, clear of its fins; on a dressed wall on a panel of their own
     const words = (e, u, y, w, rc, panel) => { if (panel) { plain(e, u - w / 2 - 0.5, u + w / 2 + 0.5, y - 0.3, y + w / 4 + 0.3, 0.6, L.B1[0], 3, DARK); if (lod < 2) { cheek(e, u + w / 2 + 0.5, y - 0.3, y + w / 4 + 0.3, 0, 0.6, 1, L.B1[0], 3, DARK); cheek(e, u - w / 2 - 0.5, y - 0.3, y + w / 4 + 0.3, 0, 0.6, -1, L.B1[0], 3, DARK); } } board(e, u, y, w, w / 4, 0.66, rc); };
     // a screen in its frame on a front
     const screen = (e, u, y, w, h, rc, out = 0.7) => { board(e, u, y, w, h, out + 0.05, rc); const f = 0.35; plain(e, u - w / 2 - f, u + w / 2 + f, y - f, y + h + f, out, L.B1[0], 3, DARK); if (lod < 2) { cheek(e, u + w / 2 + f, y - f, y + h + f, 0, out, 1, L.B1[0], 3, DARK); cheek(e, u - w / 2 - f, y - f, y + h + f, 0, out, -1, L.B1[0], 3, DARK); level2(e, u - w / 2 - f, u + w / 2 + f, y - f, 0, out, false, L.B1[0], 3, DARK, 0.5); } };
     let letN = 0; const letter = () => SG.letter(cnt('L', 20)), cn = {}, cnt = (k, n) => { const A = cn[k] || (cn[k] = Array.from({ length: n }, () => [])); let bv = 0, bm = -1; const v0 = (letN++ * 5) % n; for (let i = 0; i < n; i++) { const v = (v0 + i) % n, l = A[v]; let m = 1e9; for (let j = l.length - 2; j >= 0; j -= 2) { const q = (l[j] - it.x) ** 2 + (l[j + 1] - it.z) ** 2; if (q < m) m = q; } if (m > bm) { bm = m; bv = v; } if (m > 250000) break; } A[bv].push(it.x, it.z); return bv; };
     // a blade standing out from an edge, read from along the street, both faces
-    const blade = (e, u, y, w, h, rc) => { for (const s of [1, -1]) { const p = s > 0 ? [at(e, u + 0.2, y, w + 0.4), at(e, u + 0.2, y, 0.4), at(e, u + 0.2, y + h, 0.4), at(e, u + 0.2, y + h, w + 0.4)] : [at(e, u - 0.2, y, 0.4), at(e, u - 0.2, y, w + 0.4), at(e, u - 0.2, y + h, w + 0.4), at(e, u - 0.2, y + h, 0.4)]; sign(p, Nw(e.t[0] * s, 0, e.t[1] * s), rc); } plain(e, u - 0.2, u + 0.2, y, y + h, w + 0.4, L.B1[0], 3, DARK); };
+    const blade = (e, u, y, w, h, rc) => { (e.sp || (e.sp = [])).push(u - 4, u + 4); for (const s of [1, -1]) { const p = s > 0 ? [at(e, u + 0.2, y, w + 0.4), at(e, u + 0.2, y, 0.4), at(e, u + 0.2, y + h, 0.4), at(e, u + 0.2, y + h, w + 0.4)] : [at(e, u - 0.2, y, 0.4), at(e, u - 0.2, y, w + 0.4), at(e, u - 0.2, y + h, w + 0.4), at(e, u - 0.2, y + h, 0.4)]; sign(p, Nw(e.t[0] * s, 0, e.t[1] * s), rc); } plain(e, u - 0.2, u + 0.2, y, y + h, w + 0.4, L.B1[0], 3, DARK); };
     // planting along an edge of a terrace: a hedge of uneven lumps, cut-out shrubs over it close by
     const hedge = (e, u0, u1, y, out, hh) => { for (let u = u0; u < u1 - 0.8;) { const l = Math.min(u1 - u, 1.2 + r() * 4), h = hh * (0.55 + r() * 0.7); if (r() < 0.75) { plain(e, u, u + l, y, y + h, out, L.leaf, 1.6, GREEN); if (lod < 2) { level2(e, u, u + l, y + h, out - 1, out, true, L.leaf, 1.6, GREEN, 1); cheek(e, u, y, y + h, out - 1, out, -1, L.leaf, 1.6, GREEN); cheek(e, u + l, y, y + h, out - 1, out, 1, L.leaf, 1.6, GREEN); } if (lod < 1 || lod < 2 && r() < 0.4) board(e, u + l / 2, y + h * 0.5, 2.2 + r() * 1.6, 2 + r() * 1.6, out + 0.1, SG.leaf(r() < 0.5 ? 0 : 1), 1); } u += l + r() * 1.5; } };
 
@@ -633,6 +633,7 @@ vec3 ledPic(vec2 p, float t) {
     // sides in the plot's order (front, right, back, left); rc: how far the ground floor stands back behind columns on each
     const lodK = l => l != null && l >= 0 ? [0.36, 0.29, 0.2] : [0.3, 0.245, 0.17]; // (a lobby's and a shop's glass front, its rooms behind it)
     const podium = (a, b, c, d, gf, top, q) => {
+      const hs = Math.abs((it.seed | 0) * 0.6180339) % 1, W0 = WARM[city], pl = { c: dry && hs < 0.3 ? WASH[city][hueOf(it, Math.floor(hs * 33))] : W0[Math.floor(hs * 97) % W0.length], k: 0.42, L: 6, y0: gf, m: 3 };
       const rcs = q.rec || [0, 0, 0, 0], inr = [a + rcs[3], b - rcs[1], c + rcs[2], d - rcs[0]], po = rectP(a, b, c, d), pi = rectP(...inr), road = it.road || [1, 1, 1, 1];
       for (let i = 0; i < 4; i++) {
         const e = edge(po[i], po[(i + 1) % 4]), g = edge(pi[i], pi[(i + 1) % 4]), rec = rcs[i], street = road[i];
@@ -648,7 +649,7 @@ vec3 ledPic(vec2 p, float t) {
           }
           if (rec) {
             // the columns, and the lit soffit over the way in
-            const nc = Math.max(1, Math.round(e.len / (rec > 4 ? 9 : 6.5))), cw = rec > 4 ? 0.55 : 0.4; if (lod < 2) for (let j = 0; j <= nc; j++) { const u = clamp(j * e.len / nc, cw, e.len - cw); plain(e, u - cw, u + cw, 0, gf, 0, L.stone, 3, q.cc || q.col, null); cheek(e, u + cw, 0, gf, -2 * cw, 0, 1, L.stone, 3, q.cc || q.col); cheek(e, u - cw, 0, gf, -2 * cw, 0, -1, L.stone, 3, q.cc || q.col); }
+            const nc = Math.max(1, Math.round(e.len / (rec > 4 ? 9 : 6.5))), cw = rec > 4 ? 0.55 : 0.4; if (lod < 2) for (let j = 0; j <= nc; j++) { const u = clamp(j * e.len / nc, cw, e.len - cw); plain(e, u - cw, u + cw, 0, gf, 0, L.stone, 3, q.cc || q.col, pl); cheek(e, u + cw, 0, gf, -2 * cw, 0, 1, L.stone, 3, q.cc || q.col, pl); cheek(e, u - cw, 0, gf, -2 * cw, 0, -1, L.stone, 3, q.cc || q.col, pl); }
             level2(e, 0, e.len, gf, -rec, 0, false, L.soffit, 3, WHITE, 0.5);
           } else if (lod < 2) {
             for (let j = 0; j <= n; j++) { const u = clamp(j * bw, 0.35, e.len - 0.35); if (j % 2 === 0) { plain(e, u - 0.35, u + 0.35, 0, gf, 0.35, L.stone, 3, q.cc || q.col); cheek(e, u + 0.35, 0, gf, 0, 0.35, 1, L.stone, 3, q.cc || q.col); cheek(e, u - 0.35, 0, gf, 0, 0.35, -1, L.stone, 3, q.cc || q.col); } }
@@ -677,6 +678,8 @@ vec3 ledPic(vec2 p, float t) {
       for (let i = 0; i < n; i++) { const v = V0 + i * m; st(v + m * 0.31, v + m * 0.69, dark); if (!i) st(v, v + m * 0.31, pale); st(v + m * 0.69, v + m * (i < n - 1 ? 1.31 : 1), pale); }
     };
     const flatRec = (e, rec) => level2(e, 0, e.len, 0.04, -rec, 0, true, L.stone, 3, [0.4, 0.39, 0.37], 0.5);
+    // the boulevard's pavement: signs standing out all along a front, no two alike next to each other
+    const street = (e, y, top, g) => { if (!dry || lod > 1 || e.len < 16) return; for (let u = 3 + g() * 9; u < e.len - 2; u += 13 + g() * 20) { const h = Math.min(top - y + 2.5, 5 + g() * 7), S = e.sp || []; let k = 0; while (k < S.length && (u < S[k] || u > S[k + 1])) k += 2; if (h > 3.4 && g() < 0.85 && k >= S.length) blade(e, u, y, h / 4 * (0.9 + 0.2 * g()), h, SG.blade(cnt('B', 8))); } };
     // what stands on a roof
     const plant = (a, b, c, d, y, big = 1, only = false) => {
       const w = b - a, l = d - c; if (w < 5 || l < 5) return; const cx = (a + b) / 2, cz = (c + d) / 2;
@@ -777,7 +780,8 @@ vec3 ledPic(vec2 p, float t) {
     const lamps = (g, use, T, y0, y1, ww, wc) => {
       const q = g(), a = g(), b = g(), c = g(), ledge = { c: ww, k: 0.75 + 0.25 * a, L: 5 + 6 * b, y0, p: 3 * Math.round(9 + 6 * c) }, foot = { c: ww, k: 0.6, L: 4 + 3 * b, y0 };
       if (dry && (use === 'hotel' || use === 'casino')) {
-        if (q < 0.26) return { main: a < 0.5 ? foot : null, crown: wc, line: wc, tube: b < 0.4 ? wc : null };
+        if (q < 0.2) return { main: a < 0.5 ? foot : null, crown: wc, line: wc, tube: b < 0.4 ? wc : null };
+        if (q < 0.36) return { main: { c: [1, 0.66 + 0.08 * a, 0.22 + 0.14 * b], k: 1.1, L: 11 + 6 * b, y0, p: 3 * Math.round(6 + 3 * c) }, crown: ww, line: null }; // (gold from foot to head)
         if (q < 0.6) return { main: ledge, crown: c < 0.5 ? ww : wc, line: wc };
         if (q < 0.74) return { main: { c: a < 0.6 ? ww : wc, k: 1, L: 45, y0, m: 4, p: 54 }, end: { c: wc, k: 1, L: Math.min(50, T * 0.4), y0 }, crown: wc, line: null };
         if (q < 0.92) return { main: foot, end: { c: wc, k: 1, L: Math.min(44, T * (0.22 + 0.3 * a)), y0, p: b < 0.35 ? 45 : 0 }, crown: wc, line: wc, tube: c < 0.35 ? wc : null };
@@ -787,7 +791,7 @@ vec3 ledPic(vec2 p, float t) {
       if (use === 'office') {
         if (q < 0.45) return { main: null, crown: a < 0.35 ? wc : null, line: a > 0.7 ? wc : null };
         if (q < 0.7) return { main: { c: ww, k: 1, L: 9 + 4 * b, y0: y1 - 14 - 16 * c }, crown: ww, line: null };
-        if (q < 0.82) return { main: { c: a < 0.5 ? [0.5, 0.45, 1] : [0.8, 0.92, 1], k: 0.9, y0: b < 0.5 ? y0 : y1 - T * 0.35, p: 3.9 * (1 + Math.floor(c * 3)), m: 8 }, crown: wc, line: wc };
+        if (q < 0.82) return { main: { c: a < 0.5 ? [0.36, 0.3, 1] : [0.62, 0.86, 1], k: 0.9, y0: b < 0.5 ? y0 : y1 - T * 0.35, p: 3.9 * (1 + Math.floor(c * 3)), m: 8 }, crown: wc, line: wc };
         if (q < 0.92) return { main: null, crown: wc, line: wc, tube: wc };
         return { main: ledge, crown: ww, line: null };
       }
@@ -847,7 +851,8 @@ vec3 ledPic(vec2 p, float t) {
         // the podium's upper floors: car decks, stone and glass, metal with screens
         const pk = r(), pcol = r() < 0.5 ? col : pal[(ci + 3) % pal.length], uk = use === 'flats' ? 0 : pk < 0.3 ? 0 : pk < 0.62 ? 1 : 2, lets = use === 'hotel' || use === 'casino' ? letter() : null; wash = null;
         const upW = dry && use !== 'office' ? { c: rl() < 0.4 ? wc : ww, k: 0.7 + 0.2 * rl(), L: 4 + 4 * rl(), y0: gf + 0.7 } : null;
-        const es = podium(a, b, c, e0, gf, pt, { rec: small ? [0, 0, 0, 0] : recF(dry ? 0.75 : 0.7), lobby: use === 'flats' ? -1 : lp, mix: use === 'office' ? 0.25 : dry ? 0.12 : 0.35, col: pcol, cc: r() < 0.5 ? [0.3, 0.28, 0.26] : pcol, fc: r() < 0.4 ? DARK : pc, up: (i, e, st) => uk === 0 ? { s: 'C', col: pcol, room: 3, share: 3, wash: null } : uk === 1 ? { s: era === 2 ? 'G0' : 'G3', col: pcol, tint: ti, share: 2, room: 0, fin: st ? 6 : 0, wash: upW } : { blank: r() < 0.5 ? L.B1 : dry ? L.B2 : L.B3, col: pcol, wash: upW || { c: ww, k: 0.4, L: 5, y0: gf + 0.7 } } });
+        const lq = rl(), led = lq < (dry ? 0.7 : 0.35) ? { c: lq < 0.45 ? wc : ww, k: 0.8, L: 3, y0: gf + 0.7, p: lq < 0.25 ? 3 : 6, m: 8 } : null; // (lines of light along a car deck's floors)
+        const es = podium(a, b, c, e0, gf, pt, { rec: small ? [0, 0, 0, 0] : recF(dry ? 0.75 : 0.7), lobby: use === 'flats' ? -1 : lp, mix: use === 'office' ? 0.25 : dry ? 0.12 : 0.35, col: pcol, cc: r() < 0.5 ? [0.3, 0.28, 0.26] : pcol, fc: r() < 0.4 ? DARK : pc, up: (i, e, st) => uk === 0 ? { s: 'C', col: pcol, room: 3, share: 3, wash: led } : uk === 1 ? { s: era === 2 ? 'G0' : 'G3', col: pcol, tint: ti, share: 2, room: 0, fin: st ? 6 : 0, wash: upW } : { blank: r() < 0.5 ? L.B1 : dry ? L.B2 : L.B3, col: pcol, wash: upW || { c: ww, k: 0.4, L: 5, y0: gf + 0.7 } } });
         for (let i = 0; i < 4; i++) if (road[i] && es[i].len > 18) {
           const e = es[i], ph2 = pt - gf - 1.6; if (dry && use !== 'office' && r() < (i === 0 ? 0.95 : 0.5)) { const sh = Math.min(ph2, e.len * 0.22), sw = sh * 2, u = e.len * (0.25 + r() * 0.5); screen(e, uk === 2 ? e.len - sw / 2 - 1 : clamp(u, sw / 2 + 1, e.len - sw / 2 - 1), gf + 1.2, sw, sh, SG.screen(cnt('S', 8))); const lw = uk === 2 ? Math.min(e.len * 0.4, 20) : Math.min(e.len - sw - 6, 22); if ((uk === 2 ? e.len > sw + lw + 8 : e.len > sw + 24) && lets) { const lu = uk === 2 ? e.len - sw - lw / 2 - 2.6 : u > e.len / 2 ? lw / 2 + 2 : e.len - lw / 2 - 2; words(e, lu, gf + 1.4 + Math.max(0, ph2 - lw / 4) / 2, lw, lets, uk > 0); } }
           else if (lets || r() < 0.35) { const lw = Math.min(e.len * 0.4, 16); words(e, uk === 2 ? e.len - lw / 2 - 1.2 : e.len * (0.3 + 0.4 * r()), gf + 1.4, lw, lets || letter(), uk > 0); }
@@ -864,7 +869,7 @@ vec3 ledPic(vec2 p, float t) {
         else k = era === 2 && (!dry || f < 0.45) ? { s: 'HG', col: f < (dry ? 0.15 : 0.5) ? DARK : pc, tint: ti, share: dry ? shH : share, room: 1, end: f < 0.5 ? { blank: L.B1, col: pc } : {} } : f < 0.4 ? { s: 'H', bal: f < 0.2 ? 0 : 1, col, tint: 0, share: dry ? shH : 1, end: { blank: era ? L.B2 : L.B0, bal: null } } : { s: 'H', col, tint: dry ? [3, 5, 4, 3][Math.floor(r() * 4)] : 4, share: dry ? shH : share, dep: 0.15, fin: r() < 0.5 ? 8 : 0, end: { blank: era ? L.B2 : L.B0, fin: 0 } };
         // (a grand hotel is a stone wall with windows in it, not a grid of glass: that is what its lamps light)
         if (dry && use !== 'office' && use !== 'flats' && k.bal == null && (sty === 'mans' || sty === 'tier' || k.s === 'H' && rl() < 0.6)) Object.assign(k, { s: 'HP', dep: 0.25, fin: 0 });
-        k.pc = pc; k.ww = ww; k.wc = wc; k.edge = !dry && rl() < 0.6 || rl() < 0.3 ? (dry ? wc : rl() < 0.5 ? [0.5, 0.42, 1] : wc) : null; if (LT.end) k.end = Object.assign({ blank: L.B1, col: pc, bal: null, fin: 0 }, k.end, { wash: LT.end });
+        k.pc = pc; k.ww = ww; k.wc = wc; k.edge = !dry && rl() < 0.6 || rl() < 0.3 ? (dry ? wc : rl() < 0.5 ? [0.34, 0.28, 1] : wc) : null; if (LT.end) k.end = Object.assign({ blank: L.B1, col: pc, bal: null, fin: 0 }, k.end, { wash: LT.end });
         // (one tower in three of the bay has a garden floor half way up, open and lit)
         const gd = !dry && h > 70 && r() < 0.4 && ['box', 'slab', 'round', 'twin', 'cham', 'arc'].includes(sty) ? Math.round((h - pt) * (0.35 + r() * 0.3) / 4) * 4 + pt : 0; let tops;
         if (gd) { tower(ta, tb, tc, td, pt, gd, k, 'box'); const q = 3; const p = rectP(ta + q, tb - q, tc + q, td - q); prism(p, gd, gd + 8, { skin: Object.assign({}, k, { s: 'G1', bal: null, fin: 0, share: 3, room: 2 }), par: 0, roof: null, col }); const op = rectP(ta + 1, tb - 1, tc + 1, td - 1); for (let i = 0; i < 4; i++) { const e = edge(op[i], op[(i + 1) % 4]); hedge(e, 1, e.len - 1, gd + 1, -0.6, 2.6); level2(e, 0, e.len, gd + 8, -3, 0, false, L.soffit, 3, WHITE, 0.5); if (lod < 2) for (let u = 3; u < e.len; u += 9) { plain(e, u - 0.4, u + 0.4, gd, gd + 8, -0.4, L.T0, 3, col); cheek(e, u + 0.4, gd, gd + 8, -1.2, -0.4, 1, L.T0, 3, col); cheek(e, u - 0.4, gd, gd + 8, -1.2, -0.4, -1, L.T0, 3, col); } } tops = tower(ta, tb, tc, td, gd + 8, h, k, 'box'); }
@@ -872,11 +877,13 @@ vec3 ledPic(vec2 p, float t) {
         r(); if (!tops.plain) crown(tops, k, LT.crown, tops.loft ? null : LT.line);
         { const [p, y] = tops[tops.length - 1], hi = it.base + h; if (hi > (dry ? 62 : 84) && rl() < 0.8) { const n = p.length, m = hi > 130 && !lite ? 4 : 2, y1 = y + 1.9; for (let i = 0; i < m; i++) { const q = p[Math.floor((i + 0.5) * n / m) % n]; beac.push(...Wd(q[0] * 0.98, y1, q[1] * 0.98)); } } }
         if (LT.tube && !tops.loft && !tops.sign) { const [p, y] = tops[tops.length - 1], c = LT.tube, n = p.length, y00 = gd ? gd + 8 : pt; let k = 0; for (let i = 0; i < n && k < 8; i++) { const e = edge(p[i], p[(i + 1) % n]), q = edge(p[(i + n - 1) % n], p[i]); if (e.len > 5 && e.t[0] * q.t[0] + e.t[1] * q.t[1] < 0.5) { k++; tubeUp(e, 0.3, y00, y, c); } } }
-        if (hw || r() < (dry ? 0.5 : 0.3)) topSign(tops, tops.loft ? h + 1.6 : tops.sign ? h + tops.sign : h - Math.min(tops.L * 0.2, 9) - 1, lets || letter());
-        if (hw && r() < 0.45 && road[0]) { const e = es[0]; blade(e, r() < 0.5 ? 2 : e.len - 2, 5.5 + gf * 0.2, 2.6, Math.min(pt + 6, 15), SG.blade(cnt('B', 8))); }
+        if (hw || r() < 0.5) topSign(tops, tops.loft ? h + 1.6 : tops.sign ? h + tops.sign : h - Math.min(tops.L * 0.2, 9) - 1, lets || letter());
+        if (hw && r() < 0.45 && road[0]) { const e = es[0], u = r() < 0.5 ? 2 : e.len - 2; if (!(e.sp || []).some((v, i) => i % 2 === 0 && u > v && u < e.sp[i + 1])) blade(e, u, 5.5 + gf * 0.2, 2.6, Math.min(pt + 6, 15), SG.blade(cnt('B', 8))); }
+        if (use !== 'flats') for (let i = 0; i < 4; i++) if (road[i]) street(es[i], gf - 0.6, pt, rl);
         if (!small) { const no = [ta, tb, tc, td], P = hw && rr() < 0.7 ? pool(a, b, c, e0, pt, no) : null; roofKit(a, b, c, e0, pt, P ? [Math.min(ta, P[0]), Math.max(tb, P[1]), Math.min(tc, P[2]), Math.max(td, P[3])] : no, 'pod'); }
       } else if (use === 'carpark') {
-        const gf = 5, n = Math.max(1, Math.round((h - gf - 0.7) / 3)), top = gf + 0.7 + n * 3, cp = r() < 0.5 ? col : CONC, es = podium(a, b, c, e0, gf, top, { deck: true, rec: [0, 0, 0, 0], lobby: -1, col: cp, fc: pc, up: () => ({ s: 'C', col: cp, room: 3, share: 3 }) });
+        const rl0 = rl(), gf = 5, n = Math.max(1, Math.round((h - gf - 0.7) / 3)), top = gf + 0.7 + n * 3, cp = r() < 0.5 ? col : CONC, es = podium(a, b, c, e0, gf, top, { deck: true, rec: [0, 0, 0, 0], lobby: -1, col: cp, fc: pc, up: () => ({ s: 'C', col: cp, room: 3, share: 3, wash: rl0 < (dry ? 0.65 : 0.3) ? { c: wc, k: 0.8, L: 3, y0: gf + 0.7, p: rl0 < 0.3 ? 3 : 6, m: 8 } : null }) }); for (let i = 0; i < 4; i++) if (road[i]) street(es[i], gf - 0.4, top, rl);
+        if (dry && lod < 2) for (let i = 0; i < 4; i++) if (road[i] && es[i].len > 44) { const e = es[i], h2 = Math.min(top - gf - 1.6, 9), u = e.len * (i % 2 ? 0.78 : 0.2); if (h2 > 4) screen(e, clamp(u, h2 + 1, e.len - h2 - 1), gf + 1.2, h2 * 2, h2, SG.screen(cnt('S', 8))); }
         const s = 5.5, sx = r() < 0.5 ? a : b - s; box(sx, sx + s, e0 - s, e0 + 0.4, 0, top + 4, L.B0[0], cp, L.roof); { const e = edge([sx, e0 + 0.4], [sx + s, e0 + 0.4]); cells(e, 1, s - 1, 3, top + 3, 0.02, [L.G1[0], 1], 3.5, 3, { col: STEEL, room: 2, share: 3 }); }
         if (es[0].len > 14) board(es[0], es[0].len / 2, top - 2.4, 10, 2.5, 0.5, letter()); if (lod < 2) for (let i = 0; i < 5; i++) { const x = a + 6 + r() * (W - 12), z = c + 6 + r() * (D - 12); box(x - 0.1, x + 0.1, z - 0.1, z + 0.1, top, top + 5, L.T0, STEEL); }
         // (long shades over the top deck's bays, on some)
@@ -895,6 +902,7 @@ vec3 ledPic(vec2 p, float t) {
           if (big) { const bl = ub >= 0.55, sh = Math.min(top - gf - 1.6, e.len * 0.2), l2 = Math.min(e.len * 0.4, 18), sc = sh > 2.5 && (r() < 0.8 || bl), us = bl ? e.len - sh - 1 : clamp(e.len * (0.2 + 0.6 * r()), sh + 1, e.len - sh - 1); if (sc) screen(e, us, gf + 1.2, sh * 2, sh, SG.screen(cnt('S', 8))); if (!sc || e.len > sh * 2 + l2 + 6) words(e, bl ? e.len - (sc ? sh * 2 + 2 : 0.6) - l2 / 2 - 0.6 : us > e.len / 2 ? l2 / 2 + 1.5 : e.len - l2 / 2 - 1.5, top - l2 / 4 - 0.8, l2, cl, 1); }
           else if (r() < 0.55) { const l2 = Math.min(e.len * 0.6, 11); if (r() < 0.5 || top < gf + 2) { plain(e, e.len / 2 - l2 / 2 - 0.3, e.len / 2 + l2 / 2 + 0.3, top + 0.9, top + 1.1 + l2 / 4 + 0.2, 0.05, L.B3[0], 3, pc); board(e, e.len / 2, top + 1.05, l2, l2 / 4, 0.2, i ? letter() : cl); } else board(e, e.len / 2, gf + 0.9, l2 * 0.8, l2 * 0.2, 0.45, cl); }
           else if (r() < 0.6 && top > 9) blade(e, 1.2 + r() * (e.len - 2.4), 5.3, 1.6, Math.min(6.4, top - 4), SG.blade(cnt('B', 8))); if (!dry && r() < 0.4) hedge(e, 0.4, e.len - 0.4, top + 0.5, 0.05, 1.3); if (dry && r() < 0.35) glow(e, 0, e.len, top + 0.8, top + 1.0, 0.17, wc); }
+        if (big || !motel) for (let i = 0; i < 4; i++) if (road[i]) street(es[i], gf - 0.6, top, rl);
         // a hoarding on some low roofs
         if (r() < (dry ? 0.3 : 0.15) && W > 12 && face2) { const e = es[0], u = e.len / 2, y = top + 2.4; for (const s of [-4, 0, 4]) box(a + u + s - 0.15, a + u + s + 0.15, e0 - 2.4, e0 - 2.1, top, y + 5.4, L.T0, STEEL); screen(e, u, y, 10.5, 5.25, r() < 0.5 ? SG.screen(cnt('S', 8)) : SG.spons(cnt('P', 8)), -1.6); }
       }
