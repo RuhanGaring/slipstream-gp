@@ -2483,7 +2483,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
     S3.uGNight.value.set(1 - SV('nightGrass', 0.45) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
     // (a street circuit's trees stand between lit fronts and lamps: they keep the day's leaf, not the dark olive of a wood beyond the lights)
-    S3.uTNight.value.set((1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8))) * (state.tr && state.tr.gen2 && state.tr.gen2.big ? 1 + 0.9 * fl * (1 - U.smooth(e / 8)) : 1), SV('nightTreeGrey', 0) * fl * (1 - U.smooth(e / 8)));
+    S3.uTNight.value.set((1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8))) * (state.tr && state.tr.gen2 && state.tr.gen2.big ? 1 + 0.35 * fl * (1 - U.smooth(e / 8)) : 1), SV('nightTreeGrey', 0) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
     const B = state.base;
@@ -9765,7 +9765,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const m = std({ map: T.photo('kit_crowd' + p + '_c', 1, true), roughness: 0.85, metalness: 0 }), nT = T.photo('kit_crowd' + p + '_n', 1, false);
     m.userData.patchKey = stand ? 'crowdImpS' : 'crowdImp';
     m.userData.patchExtra = sh => {
-      if (stand && F1.Kit && F1.Kit.standLit) F1.Kit.standLit(sh, 'normal.x');
+      if (stand) crowdDim(sh); if (stand && F1.Kit && F1.Kit.standLit) F1.Kit.standLit(sh, 'normal.x');
       sh.uniforms.uFanT = F1.R3S.U.uWindT; sh.uniforms.impN = { value: nT }; sh.uniforms.uCrowdN = U_CROWDN;
       sh.vertexShader = (stand ? '#define IMP_STAND\nuniform float uCrowdN;\n' : '') + 'uniform float uFanT; attribute vec4 impA; attribute vec2 impB; varying vec2 vImpUv; varying vec3 vImpR; varying vec3 vImpF; varying float vImpM;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', [
@@ -9815,8 +9815,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the painted crowd rows of the kit stands where the seated people are drawn: only past U_CROWDN metres
   // the painted rows' light from their stand's lamps at night: the whole part of their v (crowdOn)
   const CROWD_LAMP = 'floor(uv.y) / 15.0';
+  // (the race's lamps are aimed at the road: what of them reaches the seats behind the fence is a fraction of what the same
+  // map gives the kerb below. Night photographs of full stands: a fifth to a quarter of the road's brightness)
+  const crowdDim = sh => { sh.fragmentShader = sh.fragmentShader.replace('float r3FloodM(){ return ', 'float r3FloodM(){ return 0.32 * '); };
   function crowdLit(m) {
-    if (F1.Kit && F1.Kit.standLit) { m.userData.patchKey = 'crowdLit'; m.userData.patchExtra = sh => F1.Kit.standLit(sh, CROWD_LAMP); }
+    if (F1.Kit && F1.Kit.standLit) { m.userData.patchKey = 'crowdLit'; m.userData.patchExtra = sh => { crowdDim(sh); F1.Kit.standLit(sh, CROWD_LAMP); }; }
     return m;
   }
   function crowdCardMat(v) {
@@ -9825,7 +9828,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const m = std({ map: T.crowd(v), roughness: 0.9 });
     m.userData.patchKey = 'crowdCard';
     m.userData.patchExtra = sh => {
-      if (F1.Kit && F1.Kit.standLit) F1.Kit.standLit(sh, CROWD_LAMP);
+      crowdDim(sh); if (F1.Kit && F1.Kit.standLit) F1.Kit.standLit(sh, CROWD_LAMP);
       sh.uniforms.uCrowdN = U_CROWDN;
       sh.fragmentShader = 'uniform float uCrowdN;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (length(vViewPosition) < uCrowdN) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n' + CROWD_TONE);
     };

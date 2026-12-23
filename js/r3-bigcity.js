@@ -471,7 +471,7 @@ vec3 ledPic(vec2 p, float t) {
   const PALE = { boulevard: [[1, 0.94, 0.85], [1, 0.9, 0.77], [0.94, 0.97, 1]], bay: [[1, 0.91, 0.75], [0.78, 0.92, 1], [0.86, 0.96, 1], [1, 0.95, 0.86]] };
   // what lies on a roof: white sheet, gravel, sand, bitumen, painted sheet
   const ROOF = { boulevard: [[0.62, 0.6, 0.56], [0.46, 0.4, 0.31], [0.35, 0.33, 0.29], [0.56, 0.48, 0.37], [0.2, 0.19, 0.18], [0.68, 0.67, 0.64], [0.42, 0.35, 0.27]], bay: [[0.52, 0.53, 0.52], [0.33, 0.34, 0.34], [0.22, 0.23, 0.24], [0.36, 0.41, 0.37], [0.62, 0.62, 0.6], [0.42, 0.4, 0.37]] };
-  const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.5, 0.5, 0.5];
+  const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.36, 0.26, 0.4]; // (the leaf picture is a sunlit green: a wall of plants is dark and dull)
   // a front's build: its layers, one bay's width, a floor's height, the rooms behind it
   const SK = { G0: [L.G0, 3, 3.9, 0], G1: [L.G1, 3, 3.9, 0], G2: [L.G2, 3.6, 3.6, 0], G3: [L.G3, 3, 3.6, 0], P: [L.P, 3.6, 3.3, 4], HP: [L.P, 3.6, 3.1, 1], PO: [L.P, 3.6, 3.5, 0], H: [L.H, 4, 3, 1], HG: [L.G1, 3, 3.1, 1], F: [L.F, 3.4, 3, 4], C: [L.C, 5, 3, 3], site: [L.site, 5, 3.6, 5] };
   
@@ -921,7 +921,7 @@ vec3 ledPic(vec2 p, float t) {
         else if (use === 'office') { if (TW > 58) { const q = (TW - 58) * r(); ta += q; tb = ta + 58; } if (TD > 50) { const q = (TD - 50) * r(); tc += q; td = tc + 50; } }
         const hw = dry && (use === 'hotel' || use === 'casino'); r(); r(); r(); const TH = h - pt, LT = lamps(rl, use, TH, pt, h, ww, wc); if (dim) LT.main = LT.end = LT.crown = LT.line = LT.tube = null;
         // (one tower in four of the bay wears its own strong colour: up its ends from the podium, on its crown and along its edges)
-        const hue4 = !dry && h > 45 ? ((it.seed | 0) * 0.6180339887 % 1 + 1) % 1 : 1; if (hue4 < 0.27) { const c4 = [[0.3, 0.06, 1], [0.02, 0.62, 0.8], [0.08, 0.16, 1], [0.95, 0.05, 0.42], [0.02, 0.75, 0.42]][Math.floor(hue4 / 0.054)]; LT.end = { c: c4, k: 1, L: clamp(TH * 0.16, 7, 20), y0: pt, m: 16, H: TH }; LT.crown = LT.line = LT.tube = c4; }
+        const hue4 = !dry && h > 45 ? ((it.seed | 0) * 0.6180339887 % 1 + 1) % 1 : 1; if (hue4 < 0.27) { const c4 = [[0.3, 0.06, 1], [0.02, 0.62, 0.8], [0.08, 0.16, 1], [0.95, 0.05, 0.42], [0.02, 0.75, 0.42]][Math.floor(hue4 / 0.054)]; LT.end = { c: c4, k: 1, L: clamp(TH * 0.16, 7, 20), y0: pt, m: 16, H: TH }; LT.crown = LT.line = LT.tube = c4; if (hue4 < 0.16) LT.main = { c: c4, k: 0.95, L: clamp(TH * 0.14, 6, 16), y0: pt, m: 20, H: TH }; }
         // (every other tower without lamps of its own shows its walls in the light of the town, up to a lit line round its roof)
         if (!LT.main && ((it.seed | 0) * 0.7548777 % 1 + 1) % 1 < 0.5) { LT.main = { c: pale, k: 0.012, L: 120, y0: pt, m: 2 }; LT.line = LT.line || pale; } wash = LT.main; const shH = r() < 0.25 ? 0 : 1;
         let k; const f = r();
