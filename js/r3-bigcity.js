@@ -785,7 +785,7 @@ vec3 ledPic(vec2 p, float t) {
         if (q < 0.6) return { main: ledge, crown: c < 0.5 ? ww : wc, line: wc };
         if (q < 0.74) return { main: { c: a < 0.6 ? ww : wc, k: 1, L: 45, y0, m: 4, p: 54 }, end: { c: wc, k: 1, L: Math.min(50, T * 0.4), y0 }, crown: wc, line: null };
         if (q < 0.92) return { main: foot, end: { c: wc, k: 1, L: Math.min(44, T * (0.22 + 0.3 * a)), y0, p: b < 0.35 ? 45 : 0 }, crown: wc, line: wc, tube: c < 0.35 ? wc : null };
-        return { main: { c: a < 0.5 ? [1, 0.6, 0.2] : wc, k: 0.6, L: Math.min(62, T * 0.6), y0, m: b < 0.6 ? 0 : 2 }, crown: a < 0.5 ? ww : wc, line: ww };
+        return { main: { c: a < 0.75 ? [1, 0.6, 0.2] : wc, k: a < 0.75 ? 0.6 : 0.4, L: Math.min(a < 0.75 ? 62 : 36, T * 0.5), y0, m: b < 0.6 ? 0 : 2 }, crown: a < 0.5 ? ww : wc, line: ww };
       }
       if (dry) return q < 0.72 ? { main: null, crown: a < 0.3 ? ww : null, line: a > 0.8 ? wc : null } : { main: { c: ww, k: 0.9, L: 9, y0: y1 - 12 - 8 * b }, crown: ww, line: null };
       if (use === 'office') {
