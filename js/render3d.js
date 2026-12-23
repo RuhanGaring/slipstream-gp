@@ -2277,7 +2277,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           // the top, the wall behind paler above and dim toward the floor, people standing at the glass)
           fragmentShader: ['#include <common>', '#include <logdepthbuf_pars_fragment>', 'uniform vec3 uLamp; uniform vec3 uRoom; varying vec4 vL; varying vec2 vQ;', 'float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }', 'void main(){', '#include <logdepthbuf_fragment>',
             '  vec3 c;', '  if (vL.w < 0.5) c = uLamp * vL.rgb;', '  else if (vL.w < 1.5) c = uLamp * 0.3 * vL.rgb;',
-            '  else if (vL.w > 2.5) c = uRoom * 5.0 * vL.rgb;',
+            '  else if (vL.w > 2.5) c = uRoom * 1.5 * vL.rgb;',
             '  else { float b = floor(vQ.x * 0.5), r = h1(b + 3.0), x = fract(vQ.x * 0.5), y = vQ.y; float w = step(0.1, r) * (0.55 + 0.45 * h1(b + 9.0)) + 0.06;',
             '    float ln = smoothstep(0.05, 0.02, abs(y - 0.9)) * step(0.18, x) * step(x, 0.82); float p = 0.0;',
             '    for (int k = 0; k < 2; k++) { float s = h1(b * 3.0 + float(k) + 1.0), px = (0.2 + 0.35 * float(k) + 0.2 * s - x) * 2.0, ph = 0.42 + 0.14 * s; p = max(p, step(0.35, s) * max(smoothstep(0.2, 0.16, abs(px)) * smoothstep(ph, ph - 0.03, y), smoothstep(0.012, 0.007, px * px + 7.0 * (y - ph - 0.03) * (y - ph - 0.03)))); }',
