@@ -1912,6 +1912,23 @@
     Tracks.locate(tr, c.x, c.y, c.loc.i, c.loc);
   }
 
+  // A car another machine drives (multiplayer, js/netsim.js): only moved, so just what the road does under it is worked
+  // out here: its height, what each wheel stands on, whether it is on a kerb.
+  function follow(c, tr, dt) {
+    const i0 = c.loc.i, ch = Math.cos(c.h), sh = Math.sin(c.h), W = c.wheels, nx = tr.nx[i0], ny = tr.ny[i0];
+    const lane = c.inPit && tr.pit.farI && tr.pit.farI[i0], mp = tr.mesh ? meshPlane(c, tr, dt) : null, far = !mp && lane ? Tracks.laneAt(tr, c.x, c.y, i0) : null;
+    c.zRoad = mp ? mp.z : far ? far.z : Tracks.surfZ(tr, i0, c.loc.d);
+    let mask = 0, kerb = 0, off = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = W[k], wx = c.x + ch * w.x - sh * w.y, wy = c.y + sh * w.x + ch * w.y, dW = c.loc.d + (wx - c.x) * nx + (wy - c.y) * ny;
+      w.wx = wx; w.wy = wy; w.dW = dW;
+      w.surf = mp && MS[k] >= 0 ? meshSurf(c, tr, i0, dW, MS[k]) : far ? SURF.PIT : Tracks.surfaceAt(tr, i0, dW);
+      mask |= 1 << w.surf; if (SURF_PROPS[w.surf].bump) kerb++; if (w.surf >= SURF.TARMAC && w.surf !== SURF.PIT) off++;
+      w.rot += w.omega * dt;
+    }
+    c.surfMask = mask; c.onKerb = kerb; c.offTrack = off;
+  }
+
   // Live physics tuning from the F7 panel (js/r3-tyretune.js Physics tab): each car keeps its base
   // spec (including team and garage setup offsets) in _baseSpec, and deltas/multipliers from the
   // panel's defaults are applied cleanly on top so sliders never drift or compound.
@@ -2460,6 +2477,6 @@
     }
   }
 
-  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, place, step, follow, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

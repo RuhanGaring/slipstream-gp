@@ -67,6 +67,7 @@
       const tlx = (tvx || 0) * ch + (tvy || 0) * sh, tly = -(tvx || 0) * sh + (tvy || 0) * ch;
       const D = F1.Soft.impact(dm.soft, lx, ly, dlx, dly, vn, patch, tlx, tly);
       if (D == null) return false;
+      if (race && race.net) race.net.onImpact(c, [lx, ly, dlx, dly, vn, patch, tlx, tly]); // (multiplayer: the other machines show it too)
       // a hard hit on a tyre can cut it; a very heavy one shakes the power unit loose
       const sev = Math.min(1, Math.max(0, (vn - 2.5) / 30));
       for (let k = 0; k < 4; k++) {
