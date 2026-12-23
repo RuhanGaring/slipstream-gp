@@ -1611,6 +1611,9 @@
       return true;
     };
     const out = [], segs = [];
+    // (site.own, js/trackharbour.js: houses that already stand, ground to be left open, and the storeys a plot gets)
+    const own = site.own || null;
+    if (own) for (const b of own.first) { out.push(b); const k = bkey(b.c[0], b.c[1]); if (!bgrid.has(k)) bgrid.set(k, []); bgrid.get(k).push(b); }
     for (const rd of site.roads) for (let k = 0; k < rd.pts.length - 1; k += 2) { const a = rd.pts[k], b = rd.pts[Math.min(k + 2, rd.pts.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 1) segs.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / l, (b[1] - a[1]) / l]); }
     const sgrid = new Map();
     for (const q of segs) { const k = Math.floor(q[0] / 60) + ',' + Math.floor(q[1] / 60); if (!sgrid.has(k)) sgrid.set(k, []); sgrid.get(k).push(q); }
@@ -1631,8 +1634,10 @@
       const k0 = Math.floor(cx / 40), k1 = Math.floor(cy / 40);
       for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const o of bgrid.get((k0 + a) + ',' + (k1 + b)) || []) if (Math.hypot(o.c[0] - cx, o.c[1] - cy) < o.rad + rad && overlap(o.poly, poly)) return null;
       if (!polyClear(tr, poly, hwMax(tr) + 4.5)) return null;
+      if (own && own.shut(poly, cx, cy)) return null;
       // (the blocks on the circuit are four to eight storeys; a tower needs a broad plot set back from it)
-      if (lv > 8) {
+      if (own) lv = own.levels(poly, cx, cy, lv, r);
+      else if (lv > 8) {
         let mn = Infinity; poly.forEach((a, k) => { const b = poly[(k + 1) % poly.length]; mn = Math.min(mn, Math.hypot(b[0] - a[0], b[1] - a[1])); });
         const dt = distToTrack(tr, cx, cy, 60);
         if (dt < 30 || (lv >= 13 && (mn < 16 || dt < 60))) lv = 5 + Math.floor(r() * 4);
@@ -1655,6 +1660,7 @@
       const k0 = Math.floor(cx / 40), k1 = Math.floor(cy / 40), sh = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + ax * p * (f / 2 - 0.9) + bx * q * (d / 2 - 0.9), cy + ay * p * (f / 2 - 0.9) + by * q * (d / 2 - 0.9)]);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of bgrid.get((k0 + a) + ',' + (k1 + b)) || []) if (overlap(o.poly, sh)) return false;
       if (!polyClear(tr, poly, hwMax(tr) + 4.5)) return false;
+      if (own && own.shut(poly, cx, cy)) return false;
       const bd = { poly, h: Math.round(lv * 3.1 + 1.5), tone: r(), c: [cx, cy], rad: Math.hypot(f, d) / 2, tower: lv >= 16, levels: lv };
       out.push(bd);
       const kk = bkey(cx, cy);
@@ -1798,7 +1804,7 @@
     // round a light well, a stepped block or an L (their parts kept as boxes for the 3D town)
     for (const b of out) {
       const p = b.poly;
-      if (p.length !== 4 || b.tower) continue;
+      if (p.length !== 4 || b.tower || b.whole) continue;
       const fw = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), dp = Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1]);
       if (fw < 12 || dp < 10 || r() > 0.7) continue;
       const B = (s, v) => { const f = [p[0][0] + (p[1][0] - p[0][0]) * s, p[0][1] + (p[1][1] - p[0][1]) * s], k = [p[3][0] + (p[2][0] - p[3][0]) * s, p[3][1] + (p[2][1] - p[3][1]) * s]; return [f[0] + (k[0] - f[0]) * v, f[1] + (k[1] - f[1]) * v]; };
