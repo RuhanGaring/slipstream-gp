@@ -348,6 +348,12 @@ void main() {
   } else {
     col = alb * light;
   }
+  // (Harbour City's hill by day: from a kilometre off a house is its shaded side, its windows and the trees in front of it as much as
+  // its bright wall, so its colour comes down toward the hillside's as it gets smaller, and its foot stands in the green)
+  if (uBig.x < -0.5) {
+    float q = smoothstep(280.0, 1000.0, length(vW - cameraPosition)), g = dot(col, vec3(0.3, 0.59, 0.11));
+    col = mix(col, mix(vec3(g), col, 0.8) * vec3(0.56, 0.53, 0.47), q) * (st > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 9.0, up)) : 1.0);
+  }
   col = col * uSky.x + em * uDisp;
   // the air, as on the hills: blue scattered first, thinner higher up, then the valley fog
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
@@ -615,7 +621,25 @@ void main() {
             void h;
           }
         }
-        if (line.length > 30) {
+        if (hill && line.length > 30) {
+          // (Harbour City from layout 13 on: no motorway on stilts but a corniche, as those coasts have: a bench in the slope that rises and
+          // falls with it, a stone wall under its outer edge down to the ground, a cut in the rock above its inner one, the colour of
+          // the hill's own stone. Where it would have to stand high over a gully or run deep in a spur the slope hides it)
+          const G = line.map(p => L.top(p[0], p[1])), Y = G.map((_, k) => { let s = 0, w = 0; for (let q = -5; q <= 5; q++) { const v = G[k + q]; if (v != null) { s += v * (6 - Math.abs(q)); w += 6 - Math.abs(q); } } return s / w; }), Z = [0, 0, 0, 0, 0, 0, 0, 0], HW = 3.4;
+          const side = line.map((p, k) => { const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [nx, nz, L.top(p[0] + nx * 8, p[1] + nz * 8) - L.top(p[0] - nx * 8, p[1] - nz * 8)]; });
+          let up = 0; for (const s of side) up += s[2]; const o = up > 0 ? -1 : 1;   // (o: the side that falls away)
+          const at = (k, d, y) => [line[k][0] + side[k][0] * o * d, y, line[k][1] + side[k][1] * o * d], wallC = rgb('#857c6b'), cutC = rgb('#8c7f69'), road = rgb('#67645e');
+          for (let k = 0; k < line.length - 1; k++) {
+            const mx = (line[k][0] + line[k + 1][0]) / 2, mz = (line[k][1] + line[k + 1][1]) / 2; occ.rect(mx, mz, Math.atan2(line[k + 1][1] - line[k][1], line[k + 1][0] - line[k][0]), 9, 9, 6);
+            const y0 = Y[k], y1 = Y[k + 1], d0 = y0 - G[k], d1 = y1 - G[k + 1]; if (Math.max(d0, d1) > 7 || Math.min(d0, d1) < -6) continue; const S = chunkOf(mx, mz), t = shadeRGB(wallC, 0.86 + 0.26 * noise(mx / 40, mz / 40)), t2 = shadeRGB(cutC, 0.8 + 0.4 * noise2(mx / 30, mz / 30));
+            const low = q => { const p = at(q, HW + 0.4, 0); return Math.min(Y[q] - 1.2, L.low(p[0], p[2]) - 2); }, high = q => { const p = at(q, -HW - 1.6, 0); return Math.max(Y[q] + 0.4, Math.min(Y[q] + 5, L.top(p[0], p[2]) + 0.3)); };
+            const put = (a, b, c, d, col) => (o > 0 ? S.quad(b, a, d, c, col, Z, 0, 0) : S.quad(a, b, c, d, col, Z, 0, 0));
+            put(at(k + 1, HW + 0.4, low(k + 1)), at(k, HW + 0.4, low(k)), at(k, HW, y0 + 0.9), at(k + 1, HW, y1 + 0.9), t);
+            put(at(k + 1, HW, y1), at(k, HW, y0), at(k, -HW, y0), at(k + 1, -HW, y1), road);
+            put(at(k + 1, -HW, y1), at(k, -HW, y0), at(k, -HW - 1.6, high(k)), at(k + 1, -HW - 1.6, high(k + 1)), t2);
+            cn.viaduct++;
+          }
+        } else if (line.length > 30) {
           const deckY = want + 2;
           for (let k = 0; k < line.length - 1; k++) {
             const [x0, z0] = line[k], [x1, z1] = line[k + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, ang = Math.atan2(z1 - z0, x1 - x0), l = Math.hypot(x1 - x0, z1 - z0), g = L.top(mx, mz);
@@ -703,7 +727,7 @@ void main() {
         // the block: one to four buildings along its length (a terrace of party walls on the hills)
         // (an old town's block is a row of narrow buildings back to back, each its own height; a newer city's a few big ones)
         const narrow = reg === 'riviera' || reg === 'caspian';
-        const nb = narrow ? Math.max(2, Math.round(bu / (12 + rn() * 10))) : steep ? 2 + Math.floor(rn() * 3) : 1 + Math.floor(rn() * 3), pl = bu / nb, rows = narrow && !steep && bv > 26 ? 2 : 1;
+        const nb = narrow ? Math.max(2, Math.round(bu / (cliff ? 19 + rn() * 14 : 12 + rn() * 10))) : steep ? 2 + Math.floor(rn() * 3) : 1 + Math.floor(rn() * 3), pl = bu / nb, rows = narrow && !steep && bv > 26 ? 2 : 1;
         for (let q = 0; q < nb * rows; q++) {
           const qq = q % nb, row = Math.floor(q / nb), ul = -bu / 2 + pl * (qq + 0.5), vl = rows > 1 ? (row ? 1 : -1) * bv / 4 : 0, x = bx + ca * ul - sa * vl, z = bz + sa * ul + ca * vl;
           const hu = pl / 2 - (steep ? 0.2 : narrow ? 0.15 : 1 + rn() * 2), hv = bv / 2 / rows - (steep ? 0.5 + rn() * 3 : narrow ? 0.3 + rn() * 1.5 : 1 + rn() * 4);
@@ -790,7 +814,7 @@ void main() {
         cn.blocks++;
       }
       // (on the hill no block stands out over the ridge, and one cut into a slope is as much higher as its back wall is buried)
-      if (hill && b.kind !== 'site') { floors = Math.min(floors, up > 170 ? 5 : up > 70 ? 12 : 24) + Math.round((b.ymax - b.ymin) * 0.2); if (tower && floors < 12) tower = false; }
+      if (hill && b.kind !== 'site') { floors = Math.min(floors, up > 150 ? 2 : up > 95 ? 3 : up > 55 ? 5 : up > 30 ? 9 : 24) + Math.round((b.ymax - b.ymin) * 0.2); if (tower && floors < 12) tower = false; }
       const fh = style === 3 || style === 2 ? 3.75 : style === 5 ? 2.9 : 3.1;
       let H = floors * fh + (style === 1 || style === 8 ? 1.2 : 0.6);
       // a tower: narrower than its block, on a podium of two or three floors
