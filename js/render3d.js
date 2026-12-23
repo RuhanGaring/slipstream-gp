@@ -4093,18 +4093,34 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ribbon(pa, tr, 0, N, k => -hwA[k] + 0.05, k => -hwA[k] + 0.32, 0.012, 9, white);
         ribbon(pa, tr, 0, N, k => hwA[k] - 0.32, k => hwA[k] - 0.05, 0.012, 9, white);
       }
-      // A big city's streets keep their paint under the race: worn edge lines, lane dashes and double yellow lines left on the
-      // straights, a band of colour along the foot of the wall
-      if (W2.town && W2.town.big) {
-        const dry = W2.town.big.kind === 'boulevard', edge = col('#cfcec8'), old = col('#74736d'), yel = col('#97792a'), band = (dry ? ['#7a1f2b', null, '#b9b8b2'] : ['#1b3f8c', '#c79f1c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1));
+      // A city's streets keep their paint under the race: worn edge lines, lane dashes, zebra crossings with their stop lines and
+      // arrows where a side street comes in; on the boulevards double yellow lines, and in the big cities a band of colour along
+      // the foot of the wall
+      if (W2.town) {
+        const big = W2.town.big || null, dry = !!big && big.kind === 'boulevard', edge = col('#cfcec8'), old = [col('#74736d'), col('#8a8982'), col('#a3a29a')], yel = col('#97792a'), band = (!big ? [null] : dry ? ['#7a1f2b', null, '#b9b8b2'] : ['#1b3f8c', '#c79f1c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1)), wn = () => old[Math.floor(rs() * 3)];
         for (const s of [-1, 1]) ribbon(pa, tr, 0, N, k => s * hwA[k] - 0.06 - s * 0.36, k => s * hwA[k] + 0.06 - s * 0.36, 0.012, 9, edge);
-        const calm = k => Math.abs(tr.kap[k]) < 1 / 420 && isNaN(tr.pit.off[k]); let q = 0;
+        // (none among the grid's boxes nor beside the pit lane)
+        const g0 = tr.grid && tr.grid.length ? Math.min(...tr.grid.map(g => { const s = g.s > tr.L / 2 ? g.s - tr.L : g.s; return s; })) - 12 : -200, free = k => { const s = mod(k, N) * tr.ds, a = s > tr.L / 2 ? s - tr.L : s; return isNaN(tr.pit.off[mod(k, N)]) && !(a > g0 && a < 20); };
+        const calm = k => Math.abs(tr.kap[k]) < 1 / 420 && free(k); let q = 0;
         for (const [i0, i1] of runs(N, calm)) {
-          if ((i1 - i0) * tr.ds < 70) continue; const s0 = i0 * tr.ds + 8, s1 = i1 * tr.ds - 8, mid = (hwA[mod(i0, N)] + hwA[mod(i1, N)]) / 2, n = q++;
-          for (const f of [-1, 1]) for (let s = s0; s + 3 < s1; s += 12) if (rs() < 0.86) quad(s, s + 3, f * mid * 0.36 - 0.06, f * mid * 0.36 + 0.06, old);
-          if (n % 2 === (dry ? 0 : 1)) for (const f of [-0.16, 0.16]) { const a = Math.round(i0 + 10 / tr.ds), b = Math.min(i1, a + Math.round((130 + rs() * 220) / tr.ds)); ribbon(pa, tr, a, b, () => f - 0.05, () => f + 0.05, 0.012, 9, yel); }
-          for (const sd of [0, 1]) { const c = band[(n + sd) % 3], g = sd ? 1 : -1, w = k => tr.barr[sd][k] + 0.02, a = k => Math.max(hwA[k] + 0.12, w(k) - 1.3); if (c && w(mod(i0, N)) - hwA[mod(i0, N)] > 0.7) ribbon(pa, tr, i0, i1, k => (g > 0 ? a(k) : -w(k)), k => (g > 0 ? w(k) : -a(k)), 0.008, 9, c); }
+          if ((i1 - i0) * tr.ds < (big ? 70 : 45)) continue; const s0 = i0 * tr.ds + 8, s1 = i1 * tr.ds - 8, mid = (hwA[mod(i0, N)] + hwA[mod(i1, N)]) / 2, n = q++;
+          for (const f of mid > 5.4 && big ? [-0.36, 0.36] : [0]) for (let s = s0; s + 3 < s1; s += big ? 12 : 9) if (rs() < 0.86) quad(s, s + 3, f * mid - 0.06, f * mid + 0.06, old[0]);
+          if (big && n % 2 === (dry ? 0 : 1)) for (const f of [-0.16, 0.16]) { const a = Math.round(i0 + 10 / tr.ds), b = Math.min(i1, a + Math.round((130 + rs() * 220) / tr.ds)); ribbon(pa, tr, a, b, () => f - 0.05, () => f + 0.05, 0.012, 9, yel); }
+          for (const sd of [0, 1]) { const c = band[(n + sd) % band.length], g = sd ? 1 : -1, w = k => tr.barr[sd][k] + 0.02, a = k => Math.max(hwA[k] + 0.12, w(k) - 1.3); if (c && w(mod(i0, N)) - hwA[mod(i0, N)] > 0.7) ribbon(pa, tr, i0, i1, k => (g > 0 ? a(k) : -w(k)), k => (g > 0 ? w(k) : -a(k)), 0.008, 9, c); }
         }
+        // where the side streets come in: their mouths in the wall (Harbour City), the grid's own cross streets (the big ones)
+        const mouth = new Uint8Array(N), F = big && big.field, K = big && big.RANK;
+        if (F) for (let k = 0; k < N; k++) { const a = F.from(tr.x[k], tr.y[k]), e = mod(k + 2, N), b = F.from(tr.x[e], tr.y[e]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, al = Math.abs(b[0] - a[0]) / l > 0.9 ? 0 : Math.abs(b[1] - a[1]) / l > 0.9 ? 1 : -1; if (al < 0) continue; const L = al ? F.vs : F.us, R = al ? F.rowR : F.colR; for (let i = 0; i < L.length; i++) if (Math.abs(a[al] - L[i]) < K[R[i]].hw) mouth[k] = 1; }
+        else for (let k = 0; k < N; k++) mouth[k] = W2.townGates.side[0][k] || W2.townGates.side[1][k] ? 1 : 0;
+        const zebra = s => { const hw = hwA[mod(Math.round(s / tr.ds), N)]; for (let d = -hw + 0.7; d < hw - 1.1; d += 1.05) quad(s, s + 3, d, d + 0.52, wn()); return hw; };
+        const arrow = (s, d, turn) => { const c = old[1]; quad(s, s + 2.6, d - 0.08, d + 0.08, c); const P = turn ? [[s + 1.7, d + turn * 0.62], [s + 2.3, d + turn * 0.62], [s + 2.0, d + turn * 1.15]] : [[s + 2.6, d - 0.32], [s + 2.6, d + 0.32], [s + 3.9, d]], id = P.map(p => { const w = Tracks.pointAt(tr, p[0], p[1]); return pa.v(w[0], 0.012 + Tracks.surfS(tr, p[0], p[1]), w[1], 0, 1, 0, 0, 0, c); }); pa.t(id[0], id[1], id[2]); pa.t(id[0], id[2], id[1]); if (turn) quad(s + 1.9, s + 2.1, Math.min(d, d + turn * 0.64), Math.max(d, d + turn * 0.64), c); };
+        const flat = k => { for (let e = -Math.round(5 / tr.ds); e <= Math.round(5 / tr.ds); e++) if (Math.abs(tr.kap[mod(k + e, N)]) > 1 / 180 || !free(k + e)) return false; return true; }; let last = -1e9, nZ = 0;
+        for (const [i0, i1] of runs(N, k => !!mouth[k])) for (const [s, before] of [[i0 * tr.ds - 5, true], [i1 * tr.ds + 2, false]]) {
+          if (Math.abs(s - last) < 14 || !flat(Math.round((s + 1.5) / tr.ds)) || rs() < 0.2) continue; last = s; nZ++; const hw = zebra(s); if (!before) continue;
+          if (flat(Math.round((s - 1.4) / tr.ds))) quad(s - 1.5, s - 1.1, 0.25, hw - 0.6, old[2]);
+          if (big && rs() < 0.7 && flat(Math.round((s - 14) / tr.ds))) { arrow(s - 16, hw * 0.68, rs() < 0.5 ? 1 : 0); arrow(s - 16, 0, 0); if (hw > 6) arrow(s - 16, -hw * 0.68, rs() < 0.5 ? -1 : 0); }
+        }
+        tr.__zebras = nZ;
       }
       const L2 = tr.pit.lane / 2;
       // the lane's two lines: the inner one only where the lane has left the track (it starts at the
