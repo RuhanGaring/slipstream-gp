@@ -122,6 +122,17 @@
     if (UI.items[at]) setFocus(at, true);
   }
 
+  // the item before or after item k that is there (an option that does not apply now is gone: S.setup); at the end of the
+  // list k itself, or round to its other end
+  function beside(k, d, loop) {
+    const L = UI.items, n = L.length;
+    for (let i = k + d, c = 0; c < n; i += d, c++) {
+      if (i < 0 || i >= n) { if (!loop) return k; i = (i + n) % n; }
+      if (!L[i].gone) return i;
+    }
+    return k;
+  }
+
   // the item nearest to item k that way (dx, dy one of them -1 or 1), by where they are on the screen; -1 for none
   function near(items, k, dx, dy, ok) {
     const cur = items[k].el.getBoundingClientRect(), cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
@@ -150,8 +161,7 @@
     const up = code === 'ArrowUp' || code === 'KeyW', down = code === 'ArrowDown' || code === 'KeyS';
     const left = code === 'ArrowLeft' || code === 'KeyA', right = code === 'ArrowRight' || code === 'KeyD';
     if (nav === 'v') {
-      if (up) { setFocus(UI.focus - 1); return true; }
-      if (down) { setFocus(UI.focus + 1); return true; }
+      if (up || down) { setFocus(beside(UI.focus, down ? 1 : -1, scr.loop)); return true; }
       if (left && it && it.left) { it.left(); Audio.ui.tick(); return true; }
       if (right && it && it.right) { it.right(); Audio.ui.tick(); return true; }
     } else if (nav === 'h') {
@@ -194,8 +204,9 @@
   // 6 and full 8
   const AID_LV = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const aidName = v => (v ? 'LEVEL ' + v : 'OFF');
-  const ABS_TIP = 'Level 1 to 10 of each tyre\u2019s peak braking slip: low lets the tyres reach and pass their peak, high stops well short of a lock';
-  const TC_TIP = 'Level 1 to 10 of each rear tyre\u2019s peak slip: low allows wheelspin and slides, high trims the power early. Never cuts it all';
+  const ABS_TIP = 'Keeps the wheels from locking under braking. Level 1 steps in late, level 10 early';
+  const TC_TIP = 'Keeps the rear wheels from spinning on the throttle. Level 1 steps in late, level 10 early';
+  const STEER_TIP = 'Stops the front wheels from turning further than the tyres can grip. For keys, gamepad, mouse and touch';
   const fineRange = (a, b, st) => { const r = []; for (let k = 0; a + k * st <= b + 1e-9; k++) r.push(Math.round((a + k * st) * 1000) / 1000); return r; };
 
   // ---------- option row ----------
@@ -1293,109 +1304,174 @@
     return { el, items, focus: flow.driver || 0, back: () => go('team') };
   };
 
+  // ---------- race setup ----------
+  // Everything the screen offers, once: the groups in the order a player decides them, in each the options changed most
+  // first. An option another one decides about stands right under it and is there only while it applies (needs; apart: the
+  // one that decides is in another group, so it is not marked as belonging to the row above). on: the
+  // sessions a group or an option belongs to. The themes draw their bar of groups and their headings from scr.groups,
+  // which is made from this list, and keep no list of their own.
+  //   R: the choices (Game.raceDefaults, saved as slip_race). x: { sim, kind, tt, watch, driver }, watch for spectate
   const FMT = { race: 'RACE ONLY', quali: 'QUALIFYING + RACE', full: 'PRACTICE + QUALIFYING + RACE' };
-  S.setup = () => {
+  const onOffT = v => (v ? 'ON' : 'OFF'), HELP_T = v => ['OFF', 'LOW', 'HIGH'][v];
+  // the hour the race starts at
+  const TOD_H = ['track', 5.5, 7, 9, 12, 15, 17.5, 18.5, 19.5, 21, 23, 0], TOD_WORD = { 5.5: 'DAWN', 7: 'MORNING', 9: 'MORNING', 12: 'MIDDAY', 15: 'AFTERNOON', 17.5: 'SUNSET', 18.5: 'DUSK', 19.5: 'NIGHT', 21: 'NIGHT', 23: 'NIGHT', 0: 'MIDNIGHT' };
+  const hhmm = v => String(Math.floor(v)).padStart(2, '0') + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
+  // The weather: the sky (the circuit's own, sunny, or cloudy at a cover) and, in simulation races, rain at a strength
+  // or a changeable day. (The older 'light' and 'heavy' read as rain at 0.4 and 0.8; where it cannot rain, rain is cloud:
+  // wxCfg in js/game.js)
+  const WX_NAME = { dry: 'CIRCUIT SKY', sunny: 'SUNNY', cloudy: 'CLOUDY', rain: 'RAIN', mixed: 'CHANGEABLE' }, CLOUD_NAME = { 0.25: 'LIGHT', 0.5: 'HALF', 0.75: 'MOSTLY CLOUDY', 1: 'OVERCAST' }, RAIN_NAME = { 0.2: 'DRIZZLE', 0.4: 'LIGHT', 0.6: 'MODERATE', 0.8: 'HEAVY', 1: 'STORM' };
+  const wxKinds = x => (x.sim && !x.tt ? ['dry', 'sunny', 'cloudy', 'rain', 'mixed'] : ['dry', 'sunny', 'cloudy']);
+  const wxOf = (R, x) => { const k = R.weather === 'light' || R.weather === 'heavy' ? 'rain' : R.weather || 'dry'; return wxKinds(x).includes(k) ? k : 'cloudy'; };
+  const cloudOf = R => (R.cloudLv == null ? 0.75 : R.cloudLv), rainOf = R => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv);
+  // (arcade and simulation keep their own damage setting and racing line)
+  const damageOf = (R, x) => (!x.sim ? R.damageArcade || 'off' : R.damage === true ? 'limited' : R.damage === false ? 'off' : R.damage || 'full');
+  const SETUP = [
+    { id: 'race', name: 'Race', on: x => !x.tt, rows: [
+      { name: 'Weekend format', say: 'Practice is a longer session on your own before qualifying', on: x => x.kind === 'weekend', of: ['full', 'quali'], get: R => R.wkFmt || 'full', set: (R, v) => { R.wkFmt = v; }, text: v => FMT[v] },
+      { name: 'Round format', say: 'With qualifying you earn your place on the grid. Without it the grid is random', on: x => x.kind === 'champ', of: ['race', 'quali', 'full'], get: R => R.chFmt || 'race', set: (R, v) => { R.chFmt = v; }, text: v => FMT[v] },
+      { name: 'Race distance', say: x => (x.sim ? 'From 5 laps a pit stop can be mandatory, see Rules and damage' : ''), of: [2, 3, 5, 8, 12, 20], get: R => R.laps, set: (R, v) => { R.laps = v; }, text: v => v + ' LAPS' },
+      { name: 'AI difficulty', say: 'How fast the AI drivers are. Legend takes every corner at the limit, with extra engine power', of: () => Data.ORDER, get: R => R.difficulty, set: (R, v) => { R.difficulty = v; }, text: v => Data.DIFFICULTY[v].name },
+      { name: 'Match my pace', say: 'The AI drivers speed up or ease off lap by lap, so there is always someone to race', on: x => !x.watch, of: [false, true], get: R => !!R.adaptive, set: (R, v) => { R.adaptive = v; }, text: onOffT },
+      { name: 'Grid position', on: x => x.kind !== 'champ' && x.kind !== 'weekend' && !x.watch, of: ['pole', 5, 10, 'back', 'random'], get: R => R.grid, set: (R, v) => { R.grid = v; }, text: v => ({ pole: 'POLE', back: 'BACK OF GRID', random: 'RANDOM' })[v] || 'P' + v },
+      { name: 'Grid size', of: [10, 16, 20], get: R => R.field, set: (R, v) => { R.field = v; }, text: v => v + ' CARS' },
+    ] },
+    { id: 'weather', name: 'Weather and time', short: 'Weather', rows: [
+      { name: 'Weather', say: x => 'Circuit sky is the usual sky of the circuit. ' + (wxKinds(x).includes('rain') ? 'On a changeable day rain comes or goes during the race' : 'Rain is for simulation races only'), of: wxKinds, get: wxOf, set: (R, v) => { if (v === 'rain' && R.rainLv == null) R.rainLv = rainOf(R); R.weather = v; }, text: v => WX_NAME[v] },
+      { name: 'Cloud cover', say: 'How much of the sky is cloud', needs: (R, x) => wxOf(R, x) === 'cloudy', of: [0.25, 0.5, 0.75, 1], get: cloudOf, set: (R, v) => { R.cloudLv = v; }, text: v => CLOUD_NAME[v] },
+      { name: 'Rain intensity', say: 'How hard it rains', on: x => wxKinds(x).includes('rain'), needs: (R, x) => wxOf(R, x) === 'rain', of: [0.2, 0.4, 0.6, 0.8, 1], get: rainOf, set: (R, v) => { R.rainLv = v; }, text: v => RAIN_NAME[v] },
+      { name: 'Time of day', say: 'When the session starts. At dusk and at night the floodlights are on', of: TOD_H, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; }, text: v => (v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + (TOD_WORD[v] ? '  ' + TOD_WORD[v] : '')) },
+      { name: 'Time passes', say: 'How fast the clock runs. At 60x a long race can go from sunset into the night', of: [0, 1, 10, 30, 60], get: R => +R.todRate || 0, set: (R, v) => { R.todRate = v; }, text: v => (v ? (v === 1 ? 'REAL TIME' : v + 'x') : 'STOPPED') },
+    ] },
+    { id: 'car', name: 'Car', on: x => x.sim, rows: [
+      { name: 'Starting tyre', say: x => (x.watch ? `For the car of ${x.driver} only. The other teams choose for themselves` : x.tt ? 'Auto is the medium tyre' : 'Auto is the choice of your engineer, with rain tyres on a wet grid'), of: ['auto', 'S', 'M', 'H'], get: R => R.compound, set: (R, v) => { R.compound = v; }, text: v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name) },
+      { name: 'Car setup', say: 'Default is the balanced setup the AI drivers use. Custom is your own', on: x => !x.watch, of: [false, true], get: R => !!R.setupOn, set: (R, v) => { R.setupOn = v; }, text: v => (v ? 'CUSTOM' : 'DEFAULT') },
+      { name: 'Edit car setup', say: 'Wings, differential, geometry, suspension, brakes, tyres', on: x => !x.watch, needs: R => !!R.setupOn, open: 'carsetup' },
+    ] },
+    { id: 'aids', name: 'Driving aids', on: x => !x.watch, rows: [
+      { name: 'Racing line', say: 'Red: brake. Yellow: turn in. Blue: apex. Green: track out', of: ['full', 'brake', 'off'], get: (R, x) => (x.sim ? R.lineSim : R.lineArcade), set: (R, v, x) => { R[x.sim ? 'lineSim' : 'lineArcade'] = v; }, text: v => ({ full: 'FULL', brake: 'BRAKING ONLY', off: 'OFF' })[v] },
+      { name: 'Gearbox', on: x => x.sim, of: [true, false], get: R => R.autoGear, set: (R, v) => { R.autoGear = v; }, text: v => (v ? 'AUTOMATIC' : 'MANUAL  E / Q') },
+      { name: 'ABS', say: ABS_TIP, on: x => x.sim, of: AID_LV, get: R => R.absL | 0, set: (R, v) => { R.absL = v; F1.Game.aidSync(R); }, text: aidName },
+      { name: 'Traction control', say: TC_TIP, on: x => x.sim, of: AID_LV, get: R => R.tcL | 0, set: (R, v) => { R.tcL = v; F1.Game.aidSync(R); }, text: aidName },
+      { name: 'Brake help', say: 'Low slows the car when you come into a corner too fast. High does all the braking, watches the car ahead and feeds in the throttle', of: [0, 1, 2], get: R => R.brakeHelp | 0, set: (R, v) => { R.brakeHelp = v; }, text: HELP_T },
+      { name: 'Steering help', say: 'Steers along the racing line with you', of: [0, 1, 2], get: R => R.steerHelp | 0, set: (R, v) => { R.steerHelp = v; }, text: HELP_T },
+      { name: 'Steering limiter', say: STEER_TIP, on: x => x.sim, of: [true, false], get: R => R.steerAssist, set: (R, v) => { R.steerAssist = v; }, text: onOffT },
+    ] },
+    { id: 'rules', name: x => (x.tt ? 'Damage' : 'Rules and damage'), short: x => (x.tt ? 'Damage' : 'Rules'), rows: [
+      { name: 'Flashbacks', say: 'Rewind after a mistake and drive it again. Not in qualifying', on: x => !x.tt && !x.watch, of: [0, 1, 3, 5, 10, 'inf'], get: R => (R.flashbacks == null ? 5 : R.flashbacks), set: (R, v) => { R.flashbacks = v; }, text: v => (v === 'inf' ? 'UNLIMITED' : v ? v + ' PER RACE' : 'OFF') },
+      { name: 'Safety car', say: 'On: it can come out, for example after a crash. Always: it comes out in every race of 3 laps or more', on: x => !x.tt, of: ['on', 'off', 'always'], get: R => R.safetyCar || 'on', set: (R, v) => { R.safetyCar = v; }, text: v => v.toUpperCase() },
+      { name: 'Mandatory pit stop', say: 'Every car must use two different tyres. Not in a wet race', on: x => x.sim && !x.tt, needs: R => R.laps >= 5, apart: true, of: [true, false], get: R => R.mandatory !== false, set: (R, v) => { R.mandatory = v; }, text: onOffT },
+      { name: 'Damage', say: x => 'Full: parts break off, tyres puncture, the engine and the gearbox can fail' + (x.sim ? '. Front wing only: nothing else breaks' : ''), of: x => (x.sim ? ['full', 'limited', 'off'] : ['off', 'full']), get: damageOf, set: (R, v, x) => { R[x.sim ? 'damage' : 'damageArcade'] = v; }, text: v => ({ full: 'FULL', limited: 'FRONT WING ONLY', off: 'OFF' })[v] },
+      { name: 'Crash physics', say: 'How the car crumples. Original: in a few large pieces. Soft-body: every part bends and folds by itself', needs: (R, x) => damageOf(R, x) === 'full', of: ['std', 'beam'], get: R => (R.crash === 'beam' ? 'beam' : 'std'), set: (R, v) => { R.crash = v; }, text: v => ({ std: 'ORIGINAL', beam: 'SOFT-BODY' })[v] },
+    ] },
+  ];
+  S.setup = (o = {}) => {
     const el = h('div', 'wk');
     const flow = F1.Game.flow;
     const sim = flow.mode === 'sim';
     const R = F1.Game.raceDefaults;
     const kind = flow.kind;
+    const T0 = Data.TEAMS[flow.team || 0], D0 = T0.drivers[flow.driver || 0];
+    const x = { sim, kind, tt: kind === 'tt', watch: kind === 'spectate', driver: D0[0] + ' ' + D0[1] }, of = f => (typeof f === 'function' ? f(x) : f);
     el.appendChild(header('setup'));
     const wrap = h('div', 'wk-body stage');
-    wrap.innerHTML = `<h1 class="pg-t">${kind === 'tt' ? 'Session setup' : 'Race setup'}</h1>`;
+    wrap.innerHTML = `<h1 class="pg-t">${x.tt ? 'Session setup' : 'Race setup'}</h1>`;
     const two = h('div', 'two');
     const opts = h('div', 'opts');
-    const items = [];
-    const add = (o, sec) => { if (sec) { opts.appendChild(h('div', 'opt sec', sec)); } opts.appendChild(o.el); items.push(o); return o; };
-    if (kind !== 'tt') {
-      add(optRow('Race distance', '', [2, 3, 5, 8, 12, 20], () => R.laps, v => { R.laps = v; updSummary(); }, v => v + ' LAPS'), 'Race');
-      add(optRow('AI difficulty', 'How fast and how sure the field is. Legend drives every corner at the limit, with extra engine', Data.ORDER, () => R.difficulty, v => { R.difficulty = v; updSummary(); }, v => Data.DIFFICULTY[v].name));
-      if (kind !== 'spectate') add(optRow('Match my pace', 'The field speeds up or eases off lap by lap, so there is always someone to race', [false, true], () => !!R.adaptive, v => { R.adaptive = v; updSummary(); }, v => (v ? 'ON' : 'OFF')));
-      if (kind !== 'champ' && kind !== 'weekend' && kind !== 'spectate') add(optRow('Grid position', '', ['pole', 5, 10, 'back', 'random'], () => R.grid, v => { R.grid = v; updSummary(); }, v => v === 'pole' ? 'POLE' : v === 'back' ? 'BACK OF GRID' : v === 'random' ? 'RANDOM' : 'P' + v));
-      add(optRow('Field size', '', [10, 16, 20], () => R.field, v => { R.field = v; updSummary(); }, v => v + ' CARS'));
-      if (kind === 'weekend') add(optRow('Weekend format', 'Practice is a longer solo session before qualifying', ['full', 'quali'], () => R.wkFmt || 'full', v => { R.wkFmt = v; updSummary(); }, v => FMT[v]));
-      if (kind === 'champ') add(optRow('Round format', 'Each round as a race only, or with qualifying for the grid', ['race', 'quali', 'full'], () => R.chFmt || 'race', v => { R.chFmt = v; updSummary(); }, v => FMT[v]));
-    }
-    const TOD_H = ['track', 5.5, 7, 9, 12, 15, 17.5, 18.5, 19.5, 21, 23, 0];
-    const hhmm = v => String(Math.floor(v)).padStart(2, '0') + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
-    const TOD_NAME = v => v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + ({ 5.5: '  DAWN', 7: '  MORNING', 9: '  MORNING', 12: '  MIDDAY', 15: '  AFTERNOON', 17.5: '  SUNSET', 18.5: '  DUSK', 19.5: '  NIGHT', 21: '  NIGHT', 23: '  NIGHT', 0: '  MIDNIGHT' }[v] || '');
-    const addTod = sec => {
-      add(optRow('Time of day', 'The hour the race starts. At dusk and at night the circuit\'s floodlights are on', TOD_H, () => (R.tod == null ? 'track' : R.tod), v => { R.tod = v; updSummary(); }, TOD_NAME), sec);
-      add(optRow('Time passes', 'How fast the clock runs during the session: a long race can go from sunset into the night', [0, 1, 10, 30, 60], () => +R.todRate || 0, v => { R.todRate = v; updSummary(); }, v => (v ? (v === 1 ? 'REAL TIME' : v + 'x') : 'STOPPED')));
-    };
-    // the weather: the sky (the circuit's own, sunny, or cloudy at a cover) and, in simulation races,
-    // rain at a strength or a changeable day (the older 'light' and 'heavy' read as rain at 0.4 and 0.9)
-    const WX_NAME = { dry: 'CIRCUIT SKY', sunny: 'SUNNY', cloudy: 'CLOUDY', rain: 'RAIN', mixed: 'CHANGEABLE' };
-    const wxGet = () => (R.weather === 'light' || R.weather === 'heavy' ? 'rain' : R.weather || 'dry');
-    const CLOUD_LV = [0.25, 0.5, 0.75, 1], CLOUD_NAME = { 0.25: 'LIGHT', 0.5: 'HALF', 0.75: 'MOSTLY CLOUDY', 1: 'OVERCAST' };
-    const RAIN_LV = [0.2, 0.4, 0.6, 0.8, 1], RAIN_NAME = { 0.2: 'DRIZZLE', 0.4: 'LIGHT', 0.6: 'MODERATE', 0.8: 'HEAVY', 1: 'STORM' };
-    const addWx = rainOk => {
-      const kinds = rainOk ? ['dry', 'sunny', 'cloudy', 'rain', 'mixed'] : ['dry', 'sunny', 'cloudy'];
-      add(optRow('Weather', rainOk ? 'The sky of the circuit, sunny, cloudy, rain, or a changeable day' : 'The sky of the circuit, sunny or cloudy', kinds,
-        () => { const k = wxGet(); return kinds.includes(k) ? k : 'cloudy'; }, v => { if (v === 'rain' && R.rainLv == null) R.rainLv = R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6; R.weather = v; updSummary(); }, v => WX_NAME[v]));
-      add(optRow('Cloud cover', 'How much of the sky is cloud when the weather is cloudy', CLOUD_LV, () => (R.cloudLv == null ? 0.75 : R.cloudLv), v => { R.cloudLv = v; updSummary(); }, v => CLOUD_NAME[v]));
-      if (rainOk) add(optRow('Rain intensity', 'How hard it rains when the weather is rain', RAIN_LV, () => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv), v => { R.rainLv = v; updSummary(); }, v => RAIN_NAME[v]));
-    };
-    if (!sim) { addTod('Conditions'); addWx(false); }
-    if (sim) {
-      add(optRow('Starting tyre', 'Auto takes what the engineer would, and rain tyres on a wet grid', ['auto', 'S', 'M', 'H'], () => R.compound, v => { R.compound = v; updSummary(); }, v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name)), 'Car');
-      if (kind !== 'spectate') {
-        add(optRow('Car setup', 'Default is the balanced setup the whole field runs. Custom runs your own', [false, true], () => !!R.setupOn, v => { R.setupOn = v; updSummary(); }, v => (v ? 'CUSTOM' : 'DEFAULT')));
-        const ed = h('div', 'opt cs-open', '<div class="on">Edit car setup<small>Wings, differential, geometry, suspension, brakes, tyres</small></div><div class="cs-go">OPEN &#9654;</div>');
-        add({ el: ed, activate: () => { R.setupOn = true; go('carsetup'); } });
+    const items = [], groups = [], deps = [];
+    for (const G1 of SETUP) {
+      const L = !G1.on || G1.on(x) ? G1.rows.filter(r => !r.on || r.on(x)) : [];
+      if (!L.length) continue;
+      const name = of(G1.name), n = groups.length, g = { id: G1.id, name, short: of(G1.short) || name, head: h('div', 'opt sec', name), items: [] };
+      opts.appendChild(g.head);
+      for (const r of L) {
+        const it = r.open ? { el: h('div', 'opt cs-open', `<div class="on">${r.name}<small>${of(r.say)}</small></div><div class="cs-go">OPEN &#9654;</div>`), activate: () => go(r.open), at: r.open }
+          : optRow(r.name, of(r.say) || '', of(r.of), () => r.get(R, x), v => { r.set(R, v, x); there(); updSummary(); }, r.text);
+        if (r.needs) { it.el.classList.toggle('dep', !r.apart); deps.push([r, it]); }
+        it.onFocus = () => mark(n);
+        opts.appendChild(it.el); items.push(it); g.items.push(it);
       }
-      addTod('Conditions');
-      addWx(kind !== 'tt');
-      if (kind !== 'tt') add(optRow('Safety car', 'A crash can bring it out', ['on', 'off', 'always'], () => R.safetyCar || 'on', v => { R.safetyCar = v; }, v => v.toUpperCase()));
-      if (kind !== 'tt') add(optRow('Mandatory pit stop', 'Use two compounds in races of 5 laps or more', [true, false], () => R.mandatory !== false, v => { R.mandatory = v; }, v => (v ? 'ON' : 'OFF')));
-      if (kind !== 'spectate') add(optRow('ABS', ABS_TIP, AID_LV, () => R.absL | 0, v => { R.absL = v; F1.Game.aidSync(R); }, aidName), 'Assists');
-      if (kind !== 'spectate') add(optRow('Traction control', TC_TIP, AID_LV, () => R.tcL | 0, v => { R.tcL = v; F1.Game.aidSync(R); }, aidName));
-      if (kind !== 'spectate') add(optRow('Gearbox', '', [true, false], () => R.autoGear, v => { R.autoGear = v; }, v => (v ? 'AUTOMATIC' : 'MANUAL  E / Q')));
-      if (kind !== 'spectate') add(optRow('Steering assist', 'Limits lock to the grip available', [true, false], () => R.steerAssist, v => { R.steerAssist = v; }, v => (v ? 'ON' : 'OFF')));
+      groups.push(g);
     }
-    if (kind !== 'spectate') {
-      if (kind !== 'tt') add(optRow('Flashbacks', 'Rewind the race after a mistake and drive it again. Not in qualifying', [0, 1, 3, 5, 10, 'inf'], () => (R.flashbacks == null ? 5 : R.flashbacks), v => { R.flashbacks = v; }, v => (v === 'inf' ? 'UNLIMITED' : v ? v + ' PER RACE' : 'OFF')), 'Driving help');
-      const HELP = ['OFF', 'LOW', 'HIGH'];
-      add(optRow('Brake help', 'Low saves a corner you came in too fast. High does all the braking, watches the car ahead and feeds in the throttle', [0, 1, 2], () => R.brakeHelp | 0, v => { R.brakeHelp = v; }, v => HELP[v]), kind === 'tt' ? 'Driving help' : undefined);
-      add(optRow('Steering help', 'Guides the car along the line with you', [0, 1, 2], () => R.steerHelp | 0, v => { R.steerHelp = v; }, v => HELP[v]));
+    // Rows that another choice decides about come and go under it. (They keep their place among the items: the focus steps
+    // over one that is gone. A theme that measures the list hears of it by the event `rows`)
+    function there() {
+      let news = false;
+      for (const [r, it] of deps) {
+        const gone = !r.needs(R, x);
+        if (gone === !!it.gone) continue;
+        news = true; it.gone = gone; it.el.style.display = gone ? 'none' : ''; if (!gone && it.render) it.render();
+      }
+      if (news) opts.dispatchEvent(new Event('rows'));
     }
-    add(optRow('Damage', 'Full: soft-body crashes, parts break off, punctures, engine and gearbox failures', sim ? ['full', 'limited', 'off'] : ['off', 'full'], () => (!sim ? R.damageArcade || 'off' : R.damage === true ? 'limited' : R.damage === false ? 'off' : R.damage || 'full'), v => { if (sim) R.damage = v; else R.damageArcade = v; }, v => ({ full: 'FULL', limited: 'FRONT WING ONLY', off: 'OFF' })[v]), sim ? '' : 'Assists');
-    add(optRow('Crash physics', 'With full damage. Original: the structure crumples in a few large pieces. Soft-body: a dense structure in the manner of BeamNG, its nose, wings, sidepods, floor and engine cover folding in their own shape, flung and flexed by the hit', ['std', 'beam'], () => (R.crash === 'beam' ? 'beam' : 'std'), v => { R.crash = v; }, v => ({ std: 'ORIGINAL', beam: 'SOFT-BODY' })[v]), sim ? '' : 'Assists');
-    if (kind !== 'spectate') add(optRow('Racing line', 'Red bar: brake. Yellow: turn in. Blue: apex. Green: track out.', ['full', 'brake', 'off'], () => (sim ? R.lineSim : R.lineArcade), v => { if (sim) R.lineSim = v; else R.lineArcade = v; }, v => ({ full: 'FULL', brake: 'BRAKING ONLY', off: 'OFF' })[v]));
-    const btn = h('div', 'btn go', `<span>${kind === 'tt' ? 'Start session' : kind === 'champ' ? 'Start championship' : kind === 'weekend' ? 'Start weekend' : kind === 'spectate' ? 'Start watching' : 'Start race'}</span><span class="arrow"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg></span>`);
+    there();
+    // the bar of groups: where one is, and with a click, Q and E or the bumpers the way to another
+    const bar = h('nav', 'grps', groups.map(g => `<button type="button" tabindex="-1"><span>${g.short}</span></button>`).join('')), tabs = Array.from(bar.children);
+    // from a group's heading down to its first row (not read from where the heading is: a theme may keep it in sight)
+    const lead = g => g.head.offsetHeight + (parseFloat(getComputedStyle(g.head).marginBottom) || 0) + (parseFloat(getComputedStyle(opts).rowGap) || 0);
+    let at = -1;
+    function mark(k) {
+      if (k === at) return;
+      at = k; tabs.forEach((b, i) => b.classList.toggle('on', i === k));
+      if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: tabs[k].offsetLeft - (bar.clientWidth - tabs[k].offsetWidth) / 2, behavior: 'smooth' });
+    }
+    function toGroup(k) {
+      const g = groups[U.clamp(k, 0, groups.length - 1)];
+      setFocus(items.indexOf(g.items[0]));
+      // its heading to the top of the list (on a phone the page itself scrolls, under the bar)
+      const own = opts.scrollHeight > opts.clientHeight + 4 && getComputedStyle(opts).overflowY !== 'visible', box = own ? opts : el, cs = getComputedStyle(bar);
+      const under = own ? 0 : cs.position === 'sticky' ? (parseFloat(cs.top) || 0) + bar.offsetHeight + 8 : 60;
+      box.scrollTo({ top: g.items[0].el.getBoundingClientRect().top - lead(g) - box.getBoundingClientRect().top + box.scrollTop - under, behavior: Skin.still() ? 'auto' : 'smooth' });
+    }
+    tabs.forEach((b, k) => b.addEventListener('click', () => { if (UI.cur && UI.cur.el === el) toGroup(k); }));
+    // (on a phone a thumb moves the page and not the focus: the bar shows the group of the row touched last while that row
+    // is in sight, else the one the page has come to)
+    el.addEventListener('scroll', () => {
+      if (!compact()) return;
+      const it = UI.cur && UI.cur.el === el ? items[UI.focus] : null, own = groups.findIndex(g => g.items.includes(it)), b = own < 0 ? null : it.el.getBoundingClientRect();
+      let k = 0; groups.forEach((g, i) => { if (g.items[0].el.getBoundingClientRect().top < innerHeight * 0.5) k = i; });
+      mark(b && b.bottom > 60 && b.top < innerHeight - 90 ? own : k);
+    }, { passive: true });
+    // (going up to a group's first row brings its heading along)
+    requestAnimationFrame(() => groups.forEach(g => { if (g.head.isConnected) g.items[0].el.style.scrollMarginTop = Math.round(lead(g)) + 'px'; }));
+    const btn = h('div', 'btn go', `<span>${x.tt ? 'Start session' : kind === 'champ' ? 'Start championship' : kind === 'weekend' ? 'Start weekend' : x.watch ? 'Start watching' : 'Start race'}</span><span class="arrow"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg></span>`);
     const sum = h('div', 'weekend');
-    two.appendChild(opts); two.appendChild(sum);
+    two.append(bar, opts, sum);
     wrap.appendChild(two);
     el.appendChild(wrap);
     sum.appendChild(btn);
     items.push({ el: btn, activate: () => F1.Game.startFromFlow() });
-    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['&#8592;&#8594;', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
+    el.appendChild(foot([[F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Group'], ['&#8593;&#8595;', 'Select'], ['&#8592;&#8594;', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
     const info = h('div', 'wk-info');
     sum.insertBefore(info, btn);
     function updSummary() {
       const t = Data.TEAMS[flow.team || 0], d = t.drivers[flow.driver || 0];
       const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.list()[0], rounds = def ? null : F1.Game.nextCalendar(flow.career);
       teamVars(sum, t);
-      const wk = wxGet(), wx = wk === 'rain' ? RAIN_NAME[R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv].toLowerCase().replace(/^./, c => c.toUpperCase()) + ' rain'
-        : wk === 'cloudy' ? 'Cloudy, ' + CLOUD_NAME[R.cloudLv == null ? 0.75 : R.cloudLv].toLowerCase() : { dry: 'Circuit sky', sunny: 'Sunny', mixed: 'Changeable' }[wk];
+      const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(RAIN_NAME[rainOf(R)]) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + CLOUD_NAME[cloudOf(R)].toLowerCase() : low(WX_NAME[wk]);
       info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${def.name}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${def.country.toUpperCase()}</span></div></div><canvas></canvas></div>`
           : `<div class="wk-trk"><div><div class="wk-nm">${rounds.length} rounds</div><div class="wk-ct"><span>${rounds.map(x => x.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
-        ${kind === 'spectate' ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
+        ${x.watch ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
         <div class="wk-grid">
           <div><span>Handling</span><b>${sim ? 'Simulation' : 'Arcade'}</b></div>
           ${kind === 'weekend' || kind === 'champ' ? `<div><span>Format</span><b>${{ race: 'Race only', quali: 'Qualifying, race', full: 'Practice, qualifying, race' }[kind === 'champ' ? R.chFmt || 'race' : R.wkFmt || 'full']}</b></div>` : ''}
-          ${kind !== 'tt' ? `<div><span>Distance</span><b>${R.laps} laps</b></div><div><span>${kind === 'spectate' ? 'Field' : 'Opponents'}</span><b>${kind === 'spectate' ? R.field : R.field - 1}, ${Data.DIFFICULTY[R.difficulty].name.toLowerCase()}</b></div>` : ''}
-          ${sim ? `<div><span>Tyre</span><b class="c-${R.compound}">${R.compound === 'auto' ? 'auto' : F1.Car.COMPOUNDS[R.compound].name.toLowerCase()}</b></div>` : ''}
+          ${!x.tt ? `<div><span>Distance</span><b>${R.laps} laps</b></div><div><span>${x.watch ? 'Field' : 'Opponents'}</span><b>${x.watch ? R.field : R.field - 1}, ${Data.DIFFICULTY[R.difficulty].name.toLowerCase()}</b></div>` : ''}
           <div><span>Weather</span><b>${wx}</b></div>
-          ${sim && kind !== 'spectate' ? `<div><span>Car setup</span><b>${R.setupOn ? 'Custom' : 'Default'}</b></div>` : ''}
+          ${sim && !x.watch ? `<div><span>Tyre</span><b class="c-${R.compound}">${R.compound === 'auto' ? 'auto' : F1.Car.COMPOUNDS[R.compound].name.toLowerCase()}</b></div><div><span>Car setup</span><b>${R.setupOn ? 'Custom' : 'Default'}</b></div>` : ''}
         </div>`;
       Skin.part('raceinfo', info, { kind, track: def, team: t, driver: flow.driver || 0, options: R, sim });
       const cv = info.querySelector('canvas');
       if (cv) requestAnimationFrame(() => drawTrackMap(cv, peek(flow.track), { mono: true, w: 3.5, pad: 10, bare: true }));
     }
-    updSummary();
-    return { el, items, back: () => go(flow.career ? 'mode' : kind === 'spectate' ? 'track' : 'driver'), focus: items.length - 1, pickable: false,
-      primary: { label: kind === 'tt' ? 'START SESSION' : kind === 'champ' ? 'START CHAMPIONSHIP' : kind === 'weekend' ? 'START WEEKEND' : kind === 'spectate' ? 'START WATCHING' : 'START RACE', fn: () => F1.Game.startFromFlow() } };
+    updSummary(); mark(0);
+    // (back from the car setup: to the row that opened it)
+    const from = o.from ? items.findIndex(it => it.at === o.from && !it.gone) : -1;
+    return { el, items, back: () => go(flow.career ? 'mode' : x.watch ? 'track' : 'driver'), focus: from >= 0 ? from : items.length - 1, loop: true, pickable: false, groups, bar, toGroup,
+      onKey: c => {
+        const d = c === 'KeyQ' || c === 'PageUp' ? -1 : c === 'KeyE' || c === 'PageDown' || c === 'Tab' ? 1 : 0;
+        if (!d) return false;
+        toGroup(UI.focus < items.length - 1 ? at + d : d > 0 ? 0 : groups.length - 1); return true; // (from the start button into the list)
+      },
+      primary: { label: x.tt ? 'START SESSION' : kind === 'champ' ? 'START CHAMPIONSHIP' : kind === 'weekend' ? 'START WEEKEND' : x.watch ? 'START WATCHING' : 'START RACE', fn: () => F1.Game.startFromFlow() } };
   };
 
   // ---------- car setup ----------
@@ -1464,10 +1540,11 @@
     else wrap.querySelector('.pg-t').insertAdjacentHTML('beforeend', '<small class="cs-for">Every round</small>');
     el.appendChild(wrap);
     items.push({ el: reset, activate: () => { Object.assign(cur, St.preset('balanced')); rows.forEach(q => q.row.render()); preset.render(); changed(); } });
-    items.push({ el: done, activate: () => go('setup') });
+    items.push({ el: done, activate: () => go('setup', { from: 'carsetup' }) });
     el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['&#8592;&#8594;', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
     paint();
-    return { el, items, back: () => go('setup'), focus: 1, pickable: false, primary: { label: 'DONE', fn: () => go('setup') } };
+    const back = () => go('setup', { from: 'carsetup' });
+    return { el, items, back, focus: 1, pickable: false, primary: { label: 'DONE', fn: back } };
   };
 
   // ---------- settings draft and APPLY ----------
@@ -1579,7 +1656,7 @@
         const setL = (k, v) => { setA(k + 'L', v, k + 'L', v); setA(k, k === 'abs' ? v > 0 : v, k, k === 'abs' ? v > 0 : v); F1.Game.aidSync(G.raceDefaults); G.saveSettings && G.saveSettings(); };
         add(optRow('ABS', 'This race, at once. ' + ABS_TIP, AID_LV, () => p.assist.absL | 0, v => setL('abs', v), aidName), 'THIS RACE');
         add(optRow('Traction control', 'This race, at once. ' + TC_TIP, AID_LV, () => p.assist.tcL | 0, v => setL('tc', v), aidName));
-        add(optRow('Steering assist', 'This race, at once: limits lock to the grip available on keys and pad', [true, false], () => !!p.assist.steerAssist, v => setA('steerAssist', v ? 1 : 0, 'steerAssist', v), onOff0));
+        add(optRow('Steering limiter', 'This race, at once. ' + STEER_TIP, [true, false], () => !!p.assist.steerAssist, v => setA('steerAssist', v ? 1 : 0, 'steerAssist', v), onOff0));
       }
     }
     add(optRow('Race coach', 'Short tips in your first races. Each stops once you have seen it', [true, false], () => st.hints !== false, v => { st.hints = v; touched(); }, onOff0), 'RACE AIDS');

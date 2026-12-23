@@ -615,8 +615,8 @@
   const FIGS = {
     Themes: look,
     'Time of day': SKY, 'Time passes': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' }), 0), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' }), 0),
-    'Grid position': GRID, 'Field size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
-    ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering assist': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
+    'Grid position': GRID, 'Grid size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
+    ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering limiter': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
     'Master volume': audio(-1), 'Effects volume': audio(1), 'Music volume': audio(2), 'Engine sound': (g, w, hh, v) => waves(g, w, hh, [1], 0, v === 'recorded'),
     Camera: (g, w, hh, v) => camera(g, w, hh, v, ST().zoom || 1), 'Camera zoom': (g, w, hh, v) => camera(g, w, hh, ST().camera || 'chase', v), 'T-cam forward / back': offs('tcam', 0), 'T-cam up / down': offs('tcam', 1), 'T-cam left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 200, 20]), 'Cockpit camera forward / back': offs('cockpit', 0), 'Cockpit camera up / down': offs('cockpit', 1), 'Cockpit camera left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 220, 92]),
     'Road feel': (g, w, hh, v) => tremble(g, w, hh, v / 1.5), 'Helmet vibration': (g, w, hh, v) => tremble(g, w, hh, v / 2.5), 'Cockpit head motion': (g, w, hh, v) => tremble(g, w, hh, v ? 0.5 : 0), 'Camera shake': (g, w, hh, v) => tremble(g, w, hh, v ? 1 : 0, true), Halo: (g, w, hh, v) => halo(g, w, hh, v === 'on'),
@@ -655,7 +655,7 @@
     const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
     const io = new IntersectionObserver(E => {
       if (!list.isConnected) { io.disconnect(); return; }
-      for (const e of E) { const cut = e.intersectionRatio < 0.97; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
+      for (const e of E) { const cut = e.intersectionRatio < 0.97 && e.boundingClientRect.height > 0; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
       for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
       let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
       u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
@@ -751,6 +751,7 @@
     setup(scr) {
       const btn = q(scr.el, '.btn.go'), side = q(scr.el, '.weekend'), info = q(side, '.wk-info');
       if (btn) btn.classList.add('start');
+      scr.bar.classList.add('sects');
       // (while a row is set its meaning stands where the summary is; at START RACE the summary is back)
       if (info) info.after(q(scr.el, '.help')); scr.fig = figure(scr, side); ends(scr, q(scr.el, '.opts'));
     },

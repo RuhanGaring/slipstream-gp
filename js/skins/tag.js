@@ -235,7 +235,7 @@
       }
       see();
     };
-    list.addEventListener('scroll', see, { passive: true }); fits.add(fit); requestAnimationFrame(fit); fit.list = list;
+    list.addEventListener('scroll', see, { passive: true }); list.addEventListener('rows', fit); fits.add(fit); requestAnimationFrame(fit); fit.list = list;
   }
   const fits = new Set();
 
@@ -673,7 +673,7 @@
     Sensitivity: mouseCurve, Deadzone: mouseCurve, 'Steering curve': mouseCurve, 'Stick sensitivity': stickCurve, 'Stick deadzone': stickCurve, 'Stick curve': stickCurve,
     'Master volume': wedge, 'Effects volume': wedge, 'Music volume': wedge, 'Quality preset': steps, Scenery: steps, Shadows: steps,
     Themes: (g, w, hh, u, d, fig) => { const im = photo(`assets/ui/themes/ui-${Skin.id}.webp`, fig); if (!im) return; const k = Math.max(w / im.width, hh / im.height); g.drawImage(im, (w - im.width * k) / 2, (hh - im.height * k) / 2, im.width * k, im.height * k); },
-    'Grid position': grid, 'Field size': grid, 'Starting tyre': tyre, 'Racing line': guide,
+    'Grid position': grid, 'Grid size': grid, 'Starting tyre': tyre, 'Racing line': guide,
   };
   const FULL = /^(Themes|Camera zoom|HUD size|Timing tower gaps|Name tags|Speed units|Spotter|Race coach)$/;
   const figure = d => FIG[d.label] || (/^(T-cam|Cockpit camera) (forward|up|left)/.test(d.label) ? offset : null);
@@ -763,7 +763,7 @@
   // ---------- race setup, car setup ----------
   S.setup = (scr, ctx) => {
     const el = scr.el, side = $(el, '.weekend'); beside(scr, 0.6); el.classList.add('tg-setup');
-    side.prepend(explain(scr, side)); $$(el, '.two > .opts').forEach(whole);
+    scr.bar.classList.add('tg-tabs'); $(el, '.two').before(scr.bar); side.prepend(explain(scr, side)); $$(el, '.two > .opts').forEach(whole);
   };
   S.carsetup = (scr, ctx) => { beside(scr, 0.6); scr.el.classList.add('tg-setup'); const o = $(scr.el, '.two > .opts'); if (o) whole(o); };
 

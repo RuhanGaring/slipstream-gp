@@ -941,7 +941,7 @@
   // strip the groups, and what one does with it all (start, apply, back). The groups are one item of their own: left and
   // right move along them, up goes into the rows, and Q and E change group from anywhere.
   const CAT = { sound: 'sound', display: 'display', 'race aids': 'aids', controls: 'controls', graphics: 'graphics', race: 'quick', car: 'car', conditions: 'sky', assists: 'assist', 'driving help': 'help', steering: 'controls', pedals: 'pedals', 'vibration & force feedback': 'force', device: 'link',
-    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', world: 'park', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids' };
+    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', world: 'park', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids', weather: 'sky', 'driving aids': 'aids', rules: 'assist', damage: 'spark' };
   const SHORT = { 'vibration & force feedback': 'Force feedback', 'resolution and frame rate': 'Resolution', 'lighting and shadows': 'Light and shadow', 'suspension geometry': 'Geometry' };
   // a button as a tile: its own first span stays, for the game writes into it
   function toTile(e, pic, cls, sub) {
@@ -965,7 +965,7 @@
     if (n > 1) {
       const e = S ? scr.items[0].el : h('div'); e.className = 'cats'; e.textContent = '';
       const T = names.map((x, k) => { const t = h('div', 'nt'), l = x.toLowerCase(); t.innerHTML = `<div class="tf">${ic(CAT[l] || 'settings')}<div class="tn">${SHORT[l] || nice(x)}</div></div>`; t.addEventListener('click', ev => { ev.stopPropagation(); if (S) { if (k !== S.at) { inRows = false; S.set(k); } } else go(k, true); }); e.appendChild(t); return t; });
-      const mark = k => { at = k; T.forEach((t, i) => t.classList.toggle('sel', i === k)); if (T[k].isConnected && small) T[k].scrollIntoView({ block: 'nearest', inline: 'center' }); };
+      const mark = k => { at = k; T.forEach((t, i) => t.classList.toggle('sel', i === k)); if (T[k].isConnected && small) { let p = e; while (p && p !== el && p.scrollWidth <= p.clientWidth + 1) p = p.parentElement; if (p && p !== el) { const a = T[k].getBoundingClientRect(), b = p.getBoundingClientRect(); p.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2 }); } } }; // (the strip alone: scrollIntoView stopped the page on its way to the row)
       // to a group: its first row comes to the top
       const go = (k, into) => { k = clamp(k, 0, n - 1); mark(k); const g = G2[k], first = g.items[0]; if (small) { const y = (g.head || first.el).getBoundingClientRect().top - 120; (scr.el.scrollHeight > scr.el.clientHeight + 4 ? scr.el : doc.scrollingElement).scrollBy({ top: y, behavior: 'smooth' }); } else col.scrollTo({ top: (g.head || first.el).offsetTop, behavior: SK.still() ? 'auto' : 'smooth' }); if (into) UI2().setFocus(scr.items.indexOf(first)); else helpGroup(k); };
       cats = S ? scr.items[0] : { el: e };
@@ -1003,10 +1003,11 @@
         if (lt) { step(t ? tail[t - 1] : cats || null); return true; } if (rt) { step(tail[t + 1]); return true; }
         return false;
       }
-      const r = rows.indexOf(it);
+      // (an option that does not apply now is not there: js/ui.js, S.setup)
+      const L = rows.filter(x => !x.gone || x === it), r = L.indexOf(it);
       if (r === 0 && up) return true;
-      if (r === rows.length - 1 && down) { inRows = false; step(cats || tail[0]); return true; }
-      if (r >= 0 && up) { step(rows[r - 1]); return true; } if (r >= 0 && down) { step(rows[r + 1]); return true; }
+      if (r === L.length - 1 && down) { inRows = false; step(cats || tail[0]); return true; }
+      if (r >= 0 && up) { step(L[r - 1]); return true; } if (r >= 0 && down) { step(L[r + 1]); return true; }
       return false;
     };
     prompts(scr, o.keys || [cats ? ['QE', 'Group'] : null, ['UD', 'Select'], ['LR', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(Boolean));
@@ -1056,10 +1057,11 @@
     rowsScreen(scr, { title: 'Advanced graphics', art: true, groups: G2, heads: true, tail: last, below: b, groupHelp: k => `<b>${G2[k].title}</b>` });
   }
   function setupScreen(scr) {
-    const go = scr.items[scr.items.length - 1], info = q(scr.el, '.wk-info'), list = q(scr.el, '.opts'), G2 = grouped(scr, list);
+    const go = scr.items[scr.items.length - 1], info = q(scr.el, '.wk-info'), list = q(scr.el, '.opts'), G2 = scr.groups.map(g => ({ name: g.short, title: g.name, items: g.items }));
     const open = q(list, '.cs-open'); if (open) { open.dataset.name = 'Edit car setup'; open.dataset.sub = q(open, 'small').textContent; open.className = 'opt way'; open.innerHTML = '<span data-label>Edit car setup</span>' + ic('chR', 'arrow'); }
     toTile(go.el, ic('quick'), 'go start');
-    rowsScreen(scr, { title: 'Race setup', lines: 1, groups: G2, heads: true, tail: [go], below: info, groupHelp: k => `<b>${G2[k].name}</b>` });
+    scr.onKey = null; // (Q and E are the strip's here)
+    rowsScreen(scr, { title: q(scr.el, '.pg-t').textContent, lines: 1, groups: G2, heads: true, tail: [go], below: info, groupHelp: k => `<b>${G2[k].title}</b>` });
   }
   // the race that waits: the driver, and what has been set
   function raceInfo(e, d) {
