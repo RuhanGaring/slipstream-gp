@@ -70,7 +70,7 @@
     const built = big.built = (x, z, m) => { for (const q of pg.get(Math.floor(x / 60) + ',' + Math.floor(z / 60)) || []) { const a = x - q.p.x, b = z - q.p.z; if (Math.abs(a * q.c + b * q.s) < q.p.w / 2 + m && Math.abs(-a * q.s + b * q.c) < q.p.d / 2 + m) return true; } return false; };
     const stand = big.stand = (x, z, m) => { for (const s of st) if (Math.hypot(s.x - x, s.y - z) < 9 + m) return true; return false; };
     const LF = lapField(tr), seen = (x, z) => { const d = LF.dist(x, z); return d < 150 ? 2 : d < 300 ? 1 : 0; };
-    const put = (type, u, v, rad, m = 1.4) => { const [x, z] = F.to(u, v), s = seen(x, z); if (!s || (s === 1 && r() < 0.35) || big.inland(x, z) < 3 || wall(x, z) < m || built(x, z, 1.5) || stand(x, z, 10)) return; const it = { type, x, y: z, r: rad, a: r() * 6 }; if (type === 'tree') it.c = W.theme.tree[Math.floor(r() * W.theme.tree.length)]; W.decor.push(it); };
+    const put = (type, u, v, rad, m = 1.4) => { const [x, z] = F.to(u, v), s = seen(x, z); if (!s || (s === 1 && r() < 0.35) || big.inland(x, z) < 3 || wall(x, z) < m || built(x, z, 1.5) || stand(x, z, 10) || (big.view && big.view(x, z))) return; const it = { type, x, y: z, r: rad, a: r() * 6 }; if (type === 'tree') it.c = W.theme.tree[Math.floor(r() * W.theme.tree.length)]; W.decor.push(it); };
     // what a street race puts up for the weekend on the free ground beside the lap: guests' suites, rows of tents, screens
     // (js: suites, below). Laid out here, so that no tree or lamp is set where one of them stands
     {
@@ -101,6 +101,8 @@
       void ps;
     }
     const quayS = !dry;   // (the marina's waterfront: open to the water)
+    // (what a guest looks over and what the cars look at is kept clear: the ground before a suite or a screen, out to the wall)
+    big.view = (x, z) => { for (const p of big.suites) { const ax = x - p.x, az = z - p.z; if (Math.abs(ax) + Math.abs(az) > 90) continue; const a = ax * p.tx + az * p.tz, n = ax * p.fx + az * p.fz; if (n > -p.d && n < 22 && Math.abs(a) < p.w / 2 + 3 + Math.max(0, n) * (p.kind === 'screen' ? 0.9 : 0.35)) return true; } return false; };
     // palms on the reservations, palms or shade trees along the pavements
     for (let i = 0; i < F.us.length; i++) {
       yield 'big city dress';
@@ -271,20 +273,23 @@
     let water = null;
     if (wet) {
       const b = W2.bounds, sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water);
-      const q = new Acc();
+      const q = new Acc(), rl = new Acc(), rail = (a, b, y0, y1) => { const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, id = [rl.v(a[0], a[1] + y0, a[2], -dz / l, 0, dx / l, 0, 0), rl.v(b[0], b[1] + y0, b[2], -dz / l, 0, dx / l, 1, 0), rl.v(b[0], b[1] + y1, b[2], -dz / l, 0, dx / l, 1, 1), rl.v(a[0], a[1] + y1, a[2], -dz / l, 0, dx / l, 0, 1)]; rl.t(id[0], id[1], id[2]); rl.t(id[0], id[2], id[3]); };
       for (const Q of big.quays) {
-        yield 'big city quay'; let prev = null, along = 0;
+        yield 'big city quay'; let prev = null, along = 0, lastT = null;
         for (let k = 0; k < Q.pts.length; k++) {
           const p = Q.pts[k], a = Q.pts[Math.max(0, k - 1)], c = Q.pts[Math.min(Q.pts.length - 1, k + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, nx = (c[1] - a[1]) / l * Q.out, nz = -(c[0] - a[0]) / l * Q.out; if (k) along += Math.hypot(p[0] - Q.pts[k - 1][0], p[1] - Q.pts[k - 1][1]);
           const near = nearI(p[0], p[1], 60), y = near ? Y(p[0] - nx * 0.6, p[1] - nz * 0.6) + 0.14 : land(p[0], p[1]) + 0.24, ix = p[0] - nx * 0.4, iz = p[1] - nz * 0.4, top = y + (Q.bridge ? 1.05 : 0.55), id = [];
           id.push(q.v(p[0], -4, p[1], nx, 0, nz, along / 4, 0), q.v(p[0], top, p[1], nx, 0, nz, along / 4, (top + 4) / 4), q.v(p[0], top, p[1], 0, 1, 0, along / 4, 0), q.v(ix, top, iz, 0, 1, 0, along / 4, 0.1), q.v(ix, top, iz, -nx, 0, -nz, along / 4, 0.4), q.v(ix, y - 0.2, iz, -nx, 0, -nz, along / 4, 0));
           if (prev) for (const e of [0, 2, 4]) { q.t(prev[e], id[e], prev[e + 1]); q.t(prev[e + 1], id[e], id[e + 1]); q.t(prev[e], prev[e + 1], id[e]); q.t(prev[e + 1], id[e + 1], id[e]); }
           prev = id;
+          // (a steel rail along the wall where the circuit is near: two bars and a post every two metres)
+          { const T = [p[0] - nx * 0.2, top, p[1] - nz * 0.2]; if (lastT && !Q.bridge && dist(p[0], p[1]) < 220) { rail(lastT, T, 0.48, 0.54); if (!GFX.lite) rail(lastT, T, 0.22, 0.26); const L = Math.hypot(T[0] - lastT[0], T[2] - lastT[2]), n = Math.max(1, Math.round(L / 2)), ux = (T[0] - lastT[0]) / L, uz = (T[2] - lastT[2]) / L; for (let j = 0; j < n; j++) { const f = j / n, c = [lastT[0] + (T[0] - lastT[0]) * f, lastT[1] + (T[1] - lastT[1]) * f, lastT[2] + (T[2] - lastT[2]) * f]; rail([c[0] - ux * 0.025, c[1], c[2] - uz * 0.025], [c[0] + ux * 0.025, c[1], c[2] + uz * 0.025], 0, 0.52); } } lastT = T; }
           // (the wall's open ends closed)
           if (k === 0 || k === Q.pts.length - 1) { const e = [q.v(p[0], -4, p[1], nz, 0, -nx, 0, 0), q.v(p[0], top, p[1], nz, 0, -nx, 0, 1), q.v(ix, top, iz, nz, 0, -nx, 0.1, 1), q.v(ix, -4, iz, nz, 0, -nx, 0.1, 0)]; q.t(e[0], e[1], e[2]); q.t(e[0], e[2], e[3]); q.t(e[0], e[2], e[1]); q.t(e[0], e[3], e[2]); }
         }
       }
       add(yield* geoOf(q), M.concrete, { cast: true });
+      if (rl.k) { if (!M.quayRail) M.quayRail = std({ color: '#6b7075', roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }); add(yield* geoOf(rl), M.quayRail, { far: 260 }); }
     }
     yield* pieces(o, { Y, wall, dist, F, RANK, dry, big, nu, nv, nearI });
     yield* cars(o, { Y, wall, dist, F, RANK, dry, big, nu, nv });
@@ -329,6 +334,8 @@
     };
     for (let i = 0; i <= nu; i++) for (let j = 0; j < nv; j++) yield* lamps(true, F.us[i], RANK[F.colR[i]], F.vs[j] + RANK[F.rowR[j]].hw, F.vs[j + 1] - RANK[F.rowR[j + 1]].hw);
     for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) yield* lamps(false, F.vs[j], RANK[F.rowR[j]], F.us[i] + RANK[F.colR[i]].hw, F.us[i + 1] - RANK[F.colR[i + 1]].hw);
+    // lamps along the water's edge, their heads over the promenade
+    for (const Q of big.quays || []) { if (Q.bridge) continue; yield 'big city lamps'; let run = 12; for (let k = 1; k < Q.pts.length; k++) { const a = Q.pts[k - 1], b = Q.pts[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; run += l; if (run < 26) continue; const ix = -(b[1] - a[1]) / l * Q.out, iz = (b[0] - a[0]) / l * Q.out, x = b[0] + ix * 1.6, z = b[1] + iz * 1.6; if (dist(x, z) > 300 || !free(x, z, 0.8)) continue; run = 0; put('bc_lamp_single', x, z, headZ(ix, iz)); } }
     // signals at the junctions by the circuit: at the kerb on the driver's left, the arm out over the road
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
       const m = F.to(F.us[i], F.vs[j]); if (dist(m[0], m[1]) > 170) continue; const a = RANK[F.colR[i]], b = RANK[F.rowR[j]];
@@ -340,10 +347,9 @@
     // over the lap: gantries and footbridges on its straights, clear of the pits
     { let last = -1e9, nG = 0, nB = 0; const step = Math.round(20 / ds), room = (i, w) => { for (let k = -4; k <= 4; k++) { const j = (i + k + N) % N; if (tr.barr[0][j] > w || tr.barr[1][j] > w || Math.abs(tr.kap[j]) > 1 / 900 || !isNaN(tr.pit.off[j])) return false; } return true; };
       for (let i = Math.round(150 / ds); i < N - Math.round(120 / ds); i += step) {
-        if (i * ds - last < (dry ? 330 : 250)) continue; const x = tr.x[i], z = tr.y[i], P = (d, a) => [x + tr.nx[i] * d + tr.tx[i] * a, z + tr.ny[i] * d + tr.ty[i] * a];
-        if (nB < 3 && (nG + nB) % 3 === 1 && room(i, 18.5) && [-1, 1].every(s => [20, 24, 28].every(d => [-3, 3].every(a => { const p = P(s * d, a); return free(p[0], p[1], 0.6) && !big.built(p[0], p[1], 0.5); })))) { put('bc_footbridge', x, z, K.heading(tr.nx[i], tr.ny[i])); last = i * ds; nB++; }
-        else if (nG < 7 && room(i, 10) && (nG + nB) % 3 !== 1 | nB >= 3) { put('bc_gantry', x, z, headZ(-tr.tx[i], -tr.ty[i]), nG); last = i * ds; nG++; }
-        else if ((nG + nB) % 3 === 1 && i * ds - last > 700) nB++;
+        if (i * ds - last < (dry ? 230 : 210)) continue; const x = tr.x[i], z = tr.y[i], P = (d, a) => [x + tr.nx[i] * d + tr.tx[i] * a, z + tr.ny[i] * d + tr.ty[i] * a];
+        if (nB < 5 && (nG + nB) % 2 === 1 && room(i, 18.5) && [-1, 1].every(s => [20, 24, 28].every(d => [-3, 3].every(a => { const p = P(s * d, a); return free(p[0], p[1], 0.6) && !big.built(p[0], p[1], 0.5); })))) { put('bc_footbridge', x, z, K.heading(tr.nx[i], tr.ny[i])); last = i * ds; nB++; }
+        else if (nG < 9 && room(i, 10) && ((nG + nB) % 2 !== 1 || nB >= 5 || i * ds - last > 420)) { put('bc_gantry', x, z, headZ(-tr.tx[i], -tr.ty[i]), nG); last = i * ds; nG++; }
       } }
     big.lamps = L.bc_lamp_double.map(p => [p.x, p.z, 1.5]).concat(L.bc_lamp_single.map(p => { return [p.x + Math.sin(p.h) * 1.4, p.z + Math.cos(p.h) * 1.4, 1]; }));
     big.over = L.bc_gantry.concat(L.bc_footbridge).map(p => [p.x, p.z]); // (the lamps' truss stops short of them, js/render3d.js lampTruss)
@@ -457,7 +463,7 @@
     }
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); h.setAttribute('aD', new THREE.Float32BufferAttribute(cd, 3)); h.setAttribute('aK', new THREE.Float32BufferAttribute(ck, 3));
     const tm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uT: S3.uWindT, uL: { value: new THREE.Vector3(...(dry ? [1.5, 1.05, 0.62] : [1.5, 1.32, 1.05])) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: LOGV + 'attribute vec3 aD; attribute vec3 aK; varying vec3 vC; uniform float uT; uniform float uSelfK; uniform vec3 uL;\nvoid main(){ bool lamp = aK.z < 0.0; float s = lamp ? 99.0 : mod(aK.x + aK.y * uT, aK.z); vec3 p = lamp ? position : position + aD * s; vec4 mv = viewMatrix * vec4(p, 1.0); float d = max(1.0, -mv.z), to = dot(aD, normalize(cameraPosition - p)); vC = to > 0.0 ? vec3(1.0, 0.93, 0.8) * (0.35 + 1.5 * to * to)  : vec3(0.9, 0.05, 0.03) * 0.75; float px = 420.0 / d; if (lamp) { px *= 1.3; vC = uL * smoothstep(50.0, 160.0, d); } vC *= min(1.0, px / 1.6) * (1.0 - smoothstep(1500.0, 3200.0, d)) * (lamp ? 1.0 : smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aK.z - s)); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(px, 1.6, 7.0); }',
+      vertexShader: LOGV + 'attribute vec3 aD; attribute vec3 aK; varying vec3 vC; uniform float uT; uniform float uSelfK; uniform vec3 uL;\nvoid main(){ bool lamp = aK.z < 0.0; float s = lamp ? 99.0 : mod(aK.x + aK.y * uT, aK.z); vec3 p = lamp ? position : position + aD * s; vec4 mv = viewMatrix * vec4(p, 1.0); float d = max(1.0, -mv.z), to = dot(aD, normalize(cameraPosition - p)); vC = to > 0.0 ? vec3(1.0, 0.93, 0.8) * (0.35 + 1.5 * to * to)  : vec3(0.9, 0.05, 0.03) * 0.75; float px = 420.0 / d; if (lamp) { px *= 1.3; vC = uL * smoothstep(50.0, 160.0, d); } vC *= min(1.0, px / 1.6) * (1.0 - smoothstep(1500.0, 3200.0, d)) * (lamp ? 1.0 : smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aK.z - s) * smoothstep(110.0, 190.0, d)); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(px, 1.6, 7.0); }',
       fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 1.4 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
     const tp = new THREE.Points(h, tm); tp.name = 'bigTraffic'; tp.frustumCulled = false; tp.matrixAutoUpdate = false; tp.renderOrder = 4; root.add(tp);
   }
@@ -515,8 +521,10 @@
       x.fillStyle = 'rgba(0,0,0,0.16)'; for (let q = 0; q < 288; q += 4) x.fillRect(X, Yy + q, 512, 1); x.restore();
     }
     // plain white, tent cloth with the lamps behind it, a scaffold's face, and the guests at the rail (cut out)
-    x.fillStyle = '#fff'; x.fillRect(0, 928, 256, 96);
-    { const g = x.createLinearGradient(0, 928, 0, 1024); g.addColorStop(0, '#b9a78c'); g.addColorStop(0.5, '#efe0c4'); g.addColorStop(1, '#fff8e8'); x.fillStyle = g; x.fillRect(256, 928, 512, 96); x.fillStyle = 'rgba(90,70,50,0.25)'; for (const q of [256, 382, 510, 638, 764]) x.fillRect(q, 928, 4, 96); }
+    x.fillStyle = '#fff'; x.fillRect(0, 928, 124, 96);
+    // (a ceiling seen from below: dark boards, two small lamps to a bay)
+    x.fillStyle = '#1d1916'; x.fillRect(124, 928, 132, 96); for (const q of [157, 223]) { const g = x.createRadialGradient(q, 976, 2, q, 976, 34); g.addColorStop(0, 'rgba(255,214,160,0.5)'); g.addColorStop(1, 'rgba(255,214,160,0)'); x.fillStyle = g; x.fillRect(q - 33, 930, 66, 92); x.fillStyle = '#fff4e0'; x.beginPath(); x.ellipse(q, 976, 5, 7, 0, 0, 7); x.fill(); }
+    { const g = x.createLinearGradient(0, 928, 0, 1024); g.addColorStop(0, '#6d6050'); g.addColorStop(0.55, '#a8987c'); g.addColorStop(1, '#fff0d6'); x.fillStyle = g; x.fillRect(256, 928, 512, 96); x.fillStyle = 'rgba(90,70,50,0.25)'; for (const q of [256, 382, 510, 638, 764]) x.fillRect(q, 928, 4, 96); }
     x.fillStyle = '#17191c'; x.fillRect(768, 928, 512, 96); x.strokeStyle = '#6a7076'; x.lineWidth = 4; for (let q = 0; q <= 8; q++) { x.beginPath(); x.moveTo(768 + q * 64, 928); x.lineTo(768 + q * 64, 1024); x.stroke(); if (q < 8) { x.lineWidth = 2; x.beginPath(); x.moveTo(768 + q * 64, 928 + (q % 2) * 96); x.lineTo(832 + q * 64, 1024 - (q % 2) * 96); x.stroke(); x.lineWidth = 4; } }
     x.clearRect(1280, 928, 768, 96); people(1280, 928, 512, 1112, 176, 11, ['#d8d5ce', '#7c2f30', '#26344f', '#8c7a58', '#20242b', '#4a5a50', '#9aa0a8', '#16181c']); people(1792, 928, 256, 1112, 172, 4, ['#d8d5ce', '#26344f', '#5c2630', '#20242b']);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8;
@@ -532,7 +540,7 @@
         sh.fragmentShader = (/uniform float uSelfK/.test(sh.fragmentShader) ? '' : 'uniform float uSelfK;\n') + 'varying float vE;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vE * ' + NIGHT + '; diffuseColor.rgb *= 1.0 - 0.6 * step(0.3, vE);');
       } };
     }
-    const cells = Array.from({ length: 6 }, () => ({ P: [], N: [], C: [], T: [], E: [], I: [] })), WHITE = [20, 940, 200, 60];
+    const cells = Array.from({ length: 6 }, () => ({ P: [], N: [], C: [], T: [], E: [], I: [] })), WHITE = [20, 940, 90, 60], CEIL = [128, 930, 124, 92];
     for (const p of L) {
       yield 'big city suites'; const A = cells[Math.min(5, Math.floor(p.i / tr.N * 6))], r = U.rng(p.seed), cx = p.x + p.fx * p.d / 2, cz = p.z + p.fz * p.d / 2; let y0 = 1e9; for (const a of [-0.5, 0, 0.5]) for (const n of [0, p.d]) y0 = Math.min(y0, land(cx + p.tx * a * p.w - p.fx * n, cz + p.tz * a * p.w - p.fz * n)); y0 += 0.06;
       const at = (t, y, n) => [cx + p.tx * t + p.fx * n, y0 + y, cz + p.tz * t + p.fz * n];
@@ -541,7 +549,7 @@
         const e1 = [V[1][0] - V[0][0], V[1][1] - V[0][1], V[1][2] - V[0][2]], e2 = [V[2][0] - V[0][0], V[2][1] - V[0][1], V[2][2] - V[0][2]], cr = (e1[1] * e2[2] - e1[2] * e2[1]) * n[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * n[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * n[2]; if (cr > 0) A.I.push(k, k + 1, k + 2, k, k + 2, k + 3); else A.I.push(k, k + 2, k + 1, k, k + 3, k + 2); };
       // (seen from the track, left is where t runs down if the frame is turned the other way)
       const sg = p.tx * p.fz - p.tz * p.fx > 0 ? 1 : -1, front = (t0, t1, y1, y2, n, u, col, e) => (sg > 0 ? face([t0, y1, n], [t1, y1, n], [t1, y2, n], [t0, y2, n], [0, 0, 1], u, col, e) : face([t1, y1, n], [t0, y1, n], [t0, y2, n], [t1, y2, n], [0, 0, 1], u, col, e));
-      const box = (t0, t1, y1, y2, n0, n1, col, e, sideU, under) => { face([t0, y1, n0], [t0, y1, n1], [t0, y2, n1], [t0, y2, n0], [-1, 0, 0], sideU || WHITE, col, e); face([t1, y1, n1], [t1, y1, n0], [t1, y2, n0], [t1, y2, n1], [1, 0, 0], sideU || WHITE, col, e); face([t0, y2, n0], [t1, y2, n0], [t1, y2, n1], [t0, y2, n1], [0, 1, 0], WHITE, col, 0); face([t0, y1, n1], [t1, y1, n1], [t1, y1, n0], [t0, y1, n0], [0, -1, 0], WHITE, under ? [1, 0.95, 0.86] : col, under || 0); face([t1, y1, n0], [t0, y1, n0], [t0, y2, n0], [t1, y2, n0], [0, 0, -1], WHITE, col, 0); };
+      const box = (t0, t1, y1, y2, n0, n1, col, e, sideU, under) => { face([t0, y1, n0], [t0, y1, n1], [t0, y2, n1], [t0, y2, n0], [-1, 0, 0], sideU || WHITE, col, e); face([t1, y1, n1], [t1, y1, n0], [t1, y2, n0], [t1, y2, n1], [1, 0, 0], sideU || WHITE, col, e); face([t0, y2, n0], [t1, y2, n0], [t1, y2, n1], [t0, y2, n1], [0, 1, 0], WHITE, col, 0); face([t0, y1, n1], [t1, y1, n1], [t1, y1, n0], [t0, y1, n0], [0, -1, 0], under ? CEIL : WHITE, under ? [1, 1, 1] : col, under || 0); face([t1, y1, n0], [t0, y1, n0], [t0, y2, n0], [t1, y2, n0], [0, 0, -1], WHITE, col, 0); };
       const brand = Math.floor(r() * 8), band = k => [(k % 4) * 512, 512 + Math.floor(k / 4) * 64, 512, 64], h2 = p.w / 2, light = (y, h, c, w) => lights.push({ x: cx, y: y0 + y, z: cz, nx: p.fx, nz: p.fz, w: w || p.w, h, r: c[0], g: c[1], b: c[2], k: 1 });
       if (p.kind === 'suite') {
         const nb = Math.round(p.w / 6), bw = p.w / nb, base = 1, fh = 3.35, H = base + p.fl * fh, frame = r() < 0.5 ? [0.72, 0.73, 0.74] : [0.035, 0.037, 0.042], clad = r() < 0.5 ? [0.62, 0.63, 0.64] : [0.05, 0.053, 0.06];
@@ -555,31 +563,31 @@
             if (!lite) front(t0 - 0.06, t0 + 0.06, y, y + fh, 0.03, WHITE, frame, 0);
           }
           // (the floor above: its edge, and its underside with the downlights in it)
-          front(-h2, h2, y + fh - 0.3, y + fh, 0.02, WHITE, frame, 0); face([-h2, y + fh - 0.3, 0.02], [h2, y + fh - 0.3, 0.02], [h2, y + fh - 0.3, inn], [-h2, y + fh - 0.3, inn], [0, -1, 0], WHITE, [1, 0.92, 0.8], 0.45);
+          front(-h2, h2, y + fh - 0.3, y + fh, 0.02, WHITE, frame, 0); for (let b = 0; b < nb; b++) { const t0 = -h2 + b * bw, t1 = t0 + bw; face([t0, y + fh - 0.3, 0.02], [t1, y + fh - 0.3, 0.02], [t1, y + fh - 0.3, inn], [t0, y + fh - 0.3, inn], [0, -1, 0], CEIL, [1, 1, 1], 0.9); }
           if (f) face([-h2, y, inn], [h2, y, inn], [h2, y, 0], [-h2, y, 0], [0, 1, 0], WHITE, [0.2, 0.2, 0.21], 0);
         }
         const side = [brand % 4 * 512, 512 + Math.floor(brand / 4) * 64, 512, 64]; for (const s of [-1, 1]) { const t = s * h2, f0 = s < 0 ? [t, -0.6, -p.d] : [t, -0.6, 0], f1 = s < 0 ? [t, -0.6, 0] : [t, -0.6, -p.d]; face(f0, f1, [t, H, f1[2]], [t, H, f0[2]], [s, 0, 0], [780, 936, 480, 80], [0.5, 0.5, 0.5], 0); { const q0 = s * sg < 0 ? -8.2 : -0.8, q1 = s * sg < 0 ? -0.8 : -8.2; for (let f = 0; f < p.fl; f++) { const y = base + f * fh; face([t + s * 0.02, y + 0.15, q0], [t + s * 0.02, y + 0.15, q1], [t + s * 0.02, y + fh - 0.45, q1], [t + s * 0.02, y + fh - 0.45, q0], [s, 0, 0], f === p.fl - 1 ? [340, 940, 340, 70] : [((f + brand) % 4) * 512, 0, 512, 256], f === p.fl - 1 ? [0.16, 0.165, 0.18] : [0.75, 0.75, 0.75], f === p.fl - 1 ? 0 : 0.4); } } const n0 = s * sg < 0 ? -7.6 : -1.4, n1 = s * sg < 0 ? -1.4 : -7.6; face([t + s * 0.03, H - 1.5, n0], [t + s * 0.03, H - 1.5, n1], [t + s * 0.03, H - 0.7, n1], [t + s * 0.03, H - 0.7, n0], [s, 0, 0], side, [1, 1, 1], 0.5); }
         face([h2, -0.6, -p.d], [-h2, -0.6, -p.d], [-h2, H, -p.d], [h2, H, -p.d], [0, 0, -1], WHITE, clad, 0); face([-h2, H, 0], [h2, H, 0], [h2, H, -p.d], [-h2, H, -p.d], [0, 1, 0], WHITE, [0.3, 0.3, 0.31], 0);
         // the top deck: its rail, its guests, and over half of it an awning lit from below
-        const deck = r() < 0.7; for (let b = 0; b < nb; b++) { const t0 = -h2 + b * bw, t1 = t0 + bw; front(t0, t1, H, H + 0.95, 0, b % 2 ? WHITE : band(brand), b % 2 ? clad : [1, 1, 1], b % 2 ? 0 : 0.6); if (deck && !lite && r() < 0.85) front(t0 + 0.2, t1 - 0.2, H + 0.93, H + 1.72, -0.4, [1284 + r() * 180, 928, 330, 96], [0.8, 0.8, 0.8], 0.12); }
-        if (deck) { box(-h2 + 0.2, h2 - 0.2, H + 2.75, H + 3, -p.d + 1, 0.35, [0.8, 0.8, 0.79], 0, null, 0.55); front(-h2 + 0.2, h2 - 0.2, H + 2.75, H + 3, 0.36, WHITE, [1, 0.96, 0.88], 0.5); for (let b = 0; b <= nb; b += 1) { const t = Math.max(-h2 + 0.3, Math.min(h2 - 0.3, -h2 + b * bw)); front(t - 0.05, t + 0.05, H, H + 2.75, 0.02, WHITE, frame, 0); } }
+        const deck = r() < 0.7; for (let b = 0; b < nb; b++) { const t0 = -h2 + b * bw, t1 = t0 + bw; front(t0, t1, H, H + 0.95, 0, b % 2 ? WHITE : band(brand), b % 2 ? clad : [1, 1, 1], b % 2 ? 0 : 0.6); if (deck && !lite && r() < 0.85) front(t0 + 0.2, t1 - 0.2, H + 0.6, H + 1.72, -0.06, [1284 + r() * 180, 928, 330, 96], [0.8, 0.8, 0.8], 0.26); }
+        if (deck) { const aw = r() < 0.5 ? [0.3, 0.3, 0.3] : [0.05, 0.053, 0.06], a0 = -h2 + 0.2, a1 = h2 - 0.2, n0 = -p.d + 1; for (const s of [-1, 1]) { const t = s < 0 ? a0 : a1; face(s < 0 ? [t, H + 2.75, n0] : [t, H + 2.75, 0.35], s < 0 ? [t, H + 2.75, 0.35] : [t, H + 2.75, n0], s < 0 ? [t, H + 3, 0.35] : [t, H + 3, n0], s < 0 ? [t, H + 3, n0] : [t, H + 3, 0.35], [s, 0, 0], WHITE, aw, 0); } face([a0, H + 3, n0], [a1, H + 3, n0], [a1, H + 3, 0.35], [a0, H + 3, 0.35], [0, 1, 0], WHITE, aw, 0); front(a0, a1, H + 2.75, H + 3, 0.36, WHITE, aw, 0); for (let b = 0; b < nb; b++) { const t0 = Math.max(a0, -h2 + b * bw), t1 = Math.min(a1, -h2 + (b + 1) * bw); face([t0, H + 2.75, 0.35], [t1, H + 2.75, 0.35], [t1, H + 2.75, n0], [t0, H + 2.75, n0], [0, -1, 0], CEIL, [1, 1, 1], 0.9); } for (let b = 0; b <= nb; b += 1) { const t = Math.max(-h2 + 0.3, Math.min(h2 - 0.3, -h2 + b * bw)); front(t - 0.05, t + 0.05, H, H + 2.75, 0.02, WHITE, frame, 0); } }
         light(base + p.fl * fh / 2, p.fl * 1.7, [0.62, 0.5, 0.36]);
       } else if (p.kind === 'tents') {
         const nt = Math.round(p.w / 5), w = p.w / nt, D = 5.2;
         for (let b = 0; b < nt; b++) {
-          const t0 = -h2 + b * w + 0.12, t1 = t0 + w - 0.24, tm = (t0 + t1) / 2, k = Math.floor(r() * 8), e = 0.42 + r() * 0.15, cl = [256 + r() * 120, 928, 380, 96], C1 = [1, 0.97, 0.9];
+          const t0 = -h2 + b * w + 0.12, t1 = t0 + w - 0.24, tm = (t0 + t1) / 2, k = Math.floor(r() * 8), e = 0.15 + r() * 0.06, cl = [256 + r() * 120, 928, 380, 96], C1 = [0.6, 0.57, 0.52];
           front(t0, t1, 0, 2.5, -0.02, [(k % 4) * 512 + 4, Math.floor(k / 4) * 256, 504, 256], [1, 1, 1], 0.6); front(t0, t1, 2.45, 2.85, 0.02, band((brand + b) % 8), [1, 1, 1], 0.45);
-          for (const s of [-1, 1]) { const t = s < 0 ? t0 : t1; face(s < 0 ? [t, 0, -D] : [t, 0, 0], s < 0 ? [t, 0, 0] : [t, 0, -D], s < 0 ? [t, 2.6, 0] : [t, 2.6, -D], s < 0 ? [t, 2.6, -D] : [t, 2.6, 0], [s, 0, 0], cl, C1, e * 0.7); }
+          for (const s of [-1, 1]) { const t = s < 0 ? t0 : t1; face(s < 0 ? [t, 0, -D] : [t, 0, 0], s < 0 ? [t, 0, 0] : [t, 0, -D], s < 0 ? [t, 2.6, 0] : [t, 2.6, -D], s < 0 ? [t, 2.6, -D] : [t, 2.6, 0], [s, 0, 0], cl, C1, e * 1.2); }
           // (the roof: two steps, steeper to the peak)
           const R0 = [[t0, 2.8, 0.05], [t1, 2.8, 0.05], [t1, 2.8, -D], [t0, 2.8, -D]], g = 0.42, R1 = R0.map(v => [tm + (v[0] - tm) * g, 3.7, -D / 2 + (v[2] + D / 2) * g]), R2 = R0.map(v => [tm + (v[0] - tm) * 0.05, 5.1, -D / 2 + (v[2] + D / 2) * 0.05]), nn = [[0, 0.8, 0.6], [0.6, 0.8, 0], [0, 0.8, -0.6], [-0.6, 0.8, 0]];
-          for (let s = 0; s < 4; s++) { const j = (s + 1) % 4; face(R0[s], R0[j], R1[j], R1[s], nn[s], cl, C1, e); face(R1[s], R1[j], R2[j], R2[s], nn[s], cl, C1, e * 0.8); }
+          for (let s = 0; s < 4; s++) { const j = (s + 1) % 4; face(R0[s], R0[j], R1[j], R1[s], nn[s], cl, C1, e); face(R1[s], R1[j], R2[j], R2[s], nn[s], cl, C1, e * 0.45); }
         }
         light(1.8, 1.8, [0.6, 0.5, 0.38]);
       } else {
         // a screen, turned a little to the cars that come
         const k = Math.floor(r() * 4), w = 6.4, u = [k * 512 + 1, 641, 510, 286]; box(-w - 0.25, w + 0.25, 3.5, 11.2, -1, -0.15, [0.03, 0.032, 0.036], 0); front(-w, w, 3.75, 10.95, -0.12, u, [1, 1, 1], 1.9);
         for (const t of [-w, -w / 3, w / 3, w]) box(t - 0.12, t + 0.12, 0, 3.5, -0.9, -0.66, [0.4, 0.41, 0.42], 0); front(-w, w, -0.3, 2.2, -0.3, [780, 936, 480, 80], [0.7, 0.7, 0.7], 0);
-        light(7.2, 7, k === 3 ? [1.1, 0.18, 0.24] : [0.5, 0.52, 0.56], 12.6);
+        light(7.2, 7, k === 3 ? [0.36, 0.06, 0.08] : [0.5, 0.52, 0.56], 12.6);
       }
     }
     C.suiteN = [L.length, 0];
@@ -606,7 +614,7 @@
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = box[0] + (i + 0.5) / S - x, dz = box[1] + (j + 0.5) / S - z, e = f(dx, dz) * U.clamp(3 - 3 * Math.hypot(dx, dz) / R, 0, 1); if (!(e > 1e-5)) continue; const o = (j * W + i) * 4; D[o] += e * h[0]; D[o + 1] += e * h[1]; D[o + 2] += e * h[2]; D[o + 3] += e * h[3]; }
     };
     // (everywhere a little: the sky over a city and the walls round a street give its light back)
-    const am = dry ? [0.056, 0.05, 0.043] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
+    const am = dry ? [0.036, 0.0325, 0.0285] : [0.048, 0.048, 0.049]; for (let i = 0; i < D.length; i += 4) { D[i] = am[0]; D[i + 1] = am[1]; D[i + 2] = am[2]; D[i + 3] = am[1] * 45; }
     // (street lamps: 9 m up, their light down and out, 27 m to the next)
     const lc = dry ? [1, 0.84, 0.63] : [1, 0.89, 0.72];
     // (beside the lap the race's own lamps drown them)
@@ -650,6 +658,8 @@
       const d = Math.hypot(a, s); if (d > RX || r() < d / RX * 0.45) continue; const u = q ? cu + s : cu + a + jit, v = q ? cv + a + jit : cv + s; if (u > u0 - 60 && u < u1 + 60 && v > v0 - 60 && v < v1 + 60) continue;
       const [x, z] = F.to(u, v); if (big.inland && big.inland(x, z) < 6 || LF.dist(x, z) < 160) continue;
       const w = r(); put(x, z, 8, w < 0.05 ? tone[Math.floor(r() * 3)] : w < (dry ? 0.72 : 0.6) ? amber : white, (main ? 1.1 : 0.7) * (0.6 + 0.8 * r())); } }
+    // (along the water, where a city is brightest: the promenade's lamps and, behind them, the lit fronts of low houses)
+    for (const Q of big.quays || []) { if (Q.bridge) continue; let run = 0; for (let k = 1; k < Q.pts.length; k++) { const a0 = Q.pts[k - 1], b0 = Q.pts[k], l = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) || 1, ix = -(b0[1] - a0[1]) / l * Q.out, iz = (b0[0] - a0[0]) / l * Q.out; for (run += l; run > 0; run -= lite ? 26 : 13) { const x = b0[0] - (b0[0] - a0[0]) * Math.min(1, run / l) , z = b0[1] - (b0[1] - a0[1]) * Math.min(1, run / l); if (LF.dist(x, z) < 170) continue; put(x + ix * 3, z + iz * 3, 5.5, r() < 0.75 ? [1, 0.78, 0.5] : white, 1.5); for (let j = 0; j < 2; j++) { const w = r(), t = 12 + r() * 22; put(x + ix * t, z + iz * t, 1.5 + r() * 8, w < 0.12 ? tone[Math.floor(r() * 3)] : w < 0.8 ? [1, 0.72, 0.42] : white, 0.5 + r() * 0.9); } } } }
     if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(A, 4));
     const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uH: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: LOGV + `attribute vec4 aC; varying vec4 vC; uniform float uSelfK, uH;
@@ -687,15 +697,15 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
       vec2 e = L + h * D; float ty = atan(e.y, e.x) * 0.1591549 + 0.5, HT = max(length(e), 30.0) * 0.7, YS = 0.1591549 / max(length(e), 30.0);
 #else
       float HT = ${SHORE_H.toFixed(1)}, YS = uShY.y;
-      float w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; for (int k = 0; k < 3; k++) { D = clamp((texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)).r - L.x) / (abs(h.x) < 1e-4 ? 1e-4 : h.x), 3.0, 4500.0); y = L.y + h.y * D; }
+      float w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec2 y0 = vec2(0.5, w); y = L.y + h.y * clamp((texture2D(uShT, y0).r - L.x) / (abs(h.x) < 1e-4 ? 1e-4 : h.x), 3.0, 4500.0); for (int k = 0; k < 7; k++) { D = clamp((texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)).r - L.x) / (abs(h.x) < 1e-4 ? 1e-4 : h.x), 3.0, 4500.0); y = mix(y, L.y + h.y * D, 0.65); }
       float ty = 1.0 - abs(1.0 - mod((y - uShY.x) * uShY.y, 2.0));
 #endif
       float far = exp(-D / 5200.0), nt = 1.0 - smoothstep(0.03, 0.45, uSelfK);
       // (the slope of the wave under this pixel, as far as the pixel can tell waves apart; the finer ones as a spread about it.
       // A facet that leans away from the eye is hidden by the one before it: each counts by how much of it is seen. The crests
       // lie across the wind, three times as long as they are wide)
-      vec2 q = vec2(dot(L, vec2(0.83, 0.56)), dot(L, vec2(-0.56, 0.83)) * 0.55); float a0 = 1.0 - smoothstep(4.0, 16.0, px), a1 = 1.0 - smoothstep(1.0, 5.0, px), a2 = 1.0 - smoothstep(0.35, 1.6, px), a3 = 1.0 - smoothstep(0.1, 0.5, px), S = 0.05, T0 = uWvT;
-      float s = S * 2.6 * (bmS(q * 0.13 + T0 * vec2(0.09, 0.02)) * 0.4 * a0 + bmS(q * 0.5 + 7.3 + T0 * vec2(0.24, 0.05)) * 0.6 * a1 + bmS(q * 1.6 + 3.1 + T0 * vec2(0.55, -0.1)) * 0.75 * a2 + bmS(q * 4.7 + T0 * vec2(1.1, 0.2)) * 0.7 * a3), r = S * sqrt(1.0 - 0.32 * a1 - 0.35 * a2 - 0.3 * a3), sx = (bmN(q * 1.1 + 31.0 - T0 * vec2(0.4, 0.3)) - 0.5) * a2 * 0.3, eA = asin(clamp(-V.y, 0.0, 1.0)), W = 1e-4, Fs = 1e-5; vec3 C = vec3(0.0); float A = 0.0;
+      vec2 q = vec2(dot(L, vec2(0.83, 0.56)), dot(L, vec2(-0.56, 0.83)) * 0.55); float a0 = 1.0 - smoothstep(4.0, 16.0, px), a1 = 1.0 - smoothstep(1.0, 5.0, px), a2 = 1.0 - smoothstep(0.35, 1.6, px), a3 = 1.0 - smoothstep(0.1, 0.5, px), eA = asin(clamp(-V.y, 0.0, 1.0)), S = 0.05 + 0.055 * smoothstep(0.05, 0.35, eA), T0 = uWvT; // (seen along the water the steeper faces hide each other; looking down one sees them all)
+      float s = S * 2.6 * (bmS(q * 0.13 + T0 * vec2(0.09, 0.02)) * 0.4 * a0 + bmS(q * 0.5 + 7.3 + T0 * vec2(0.24, 0.05)) * 0.6 * a1 + bmS(q * 1.6 + 3.1 + T0 * vec2(0.55, -0.1)) * 0.75 * a2 + bmS(q * 4.7 + T0 * vec2(1.1, 0.2)) * 0.7 * a3), r = S * sqrt(1.0 - 0.32 * a1 - 0.35 * a2 - 0.3 * a3), sx = (bmN(q * 1.1 + 31.0 - T0 * vec2(0.4, 0.3)) - 0.5) * a2 * 0.3, W = 1e-4, Fs = 1e-5; vec3 C = vec3(0.0); float A = 0.0;
       for (int k = 0; k < 5; k++) {
         float q = float(k) - 2.0, sl = s + r * 0.75 * q, gw = exp(-0.28 * q * q), c = sin(eA + sl); if (c <= 0.0) continue; float f = 0.02 + 0.98 * pow(1.0 - c, 5.0), wt = gw * c, th = min(abs(eA + 2.0 * sl), 1.5);
         vec2 uv = vec2(ty + sx * (eA + 0.02) * D * YS, (D * tan(min(th, 1.3)) + 0.3) / HT);
@@ -707,7 +717,7 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
         T *= far; C += (T.rgb + (1.0 - T.a) * nt * texture2D(uShC, vec2(0.5, 0.5 + 0.5 * tan(th - 0.7854))).rgb) * f * wt; A += T.a * f * wt; Fs += f * wt; W += wt;
       }
       // (by night the sky comes from its own picture too: the sky map the scene is lit by holds no town glow)
-      reflectedLight.indirectSpecular *= 1.0 - mix(A / Fs, 1.0, nt); totalEmissiveRadiance += C / W * uShK * (1.0 + 0.8 * nt * A / Fs) + vec3(0.0028, 0.0046, 0.0064) * nt * uSelfK * clamp(1.0 + s * 9.0, 0.35, 2.2); // (lamps and signs are drawn no brighter than white; in the water's dark their true strength shows)
+      reflectedLight.indirectSpecular *= 1.0 - mix(A / Fs, 1.0, nt); totalEmissiveRadiance += C / W * uShK * (1.0 + 0.8 * nt * A / Fs) + vec3(0.0028, 0.0046, 0.0064) * nt * uSelfK * clamp(1.0 + s * 5.0, 0.6, 1.7); // (lamps and signs are drawn no brighter than white; in the water's dark their true strength shows)
     }
   }
   vec3 totalDiffuse = `);
@@ -807,7 +817,7 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     for (let k = 0; k < 1200 && L.length < (lite ? 34 : 58); k++) {
       const moored = L.length < (lite ? 12 : 18), v = v0 + r() * (v1 - v0), x0 = r(), kind = moored ? (x0 < 0.68 ? 'yacht' : 'tour') : x0 < 0.46 ? 'sail' : x0 < 0.9 ? 'yacht' : 'tour', len = kind === 'yacht' ? (moored ? 20 + r() * 18 : 22 + r() * r() * 38) : kind === 'sail' ? 11 + r() * 8 : 17 + r() * 7;
       const off = moored ? 15.5 + len * 0.13 + r() * 2 : 46 + r() * 330, [x, z] = F.to(f.us[0] - 27 - (off - 15), v), d = dist(x, z); if (big.inland(x, z) > -7 || d > 480 || L.some(b => Math.hypot(b.x - x, b.z - z) < (b.len + len) * 0.5 + (moored ? 5 : 12))) continue;
-      const a = F.to(f.us[0] - 27 - (off - 15), v + 4); L.push({ x, z, big: len > 38, h: moored ? Math.atan2(-(a[1] - z), a[0] - x) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.03 : wind + (r() - 0.5) * 0.35, kind: kind === 'yacht' && len > 38 ? 'mega' : kind, len, col: kind === 'tour' ? HULL[[0, 4, 6][Math.floor(r() * 3)]] : HULL[Math.floor(r() * HULL.length)], lit: kind === 'tour' ? 1 : moored ? 0.55 + r() * 0.6 : r() < 0.4 ? 0.12 : 0.3 + r() * 0.7 });
+      const a = F.to(f.us[0] - 27 - (off - 15), v + 4); L.push({ x, z, big: len > 38, h: moored ? Math.atan2(-(a[1] - z), a[0] - x) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.03 : wind + (r() - 0.5) * 0.35, kind: kind === 'yacht' && len > 38 ? 'mega' : kind, len, col: kind === 'tour' ? HULL[[0, 4, 6][Math.floor(r() * 3)]] : HULL[Math.floor(r() * HULL.length)], lit: kind === 'tour' ? 1 : moored ? 0.6 + r() * 0.6 : 0.42 + r() * 0.6 });
     }
     yield 'big city boats'; C.boats = L.length; C.boatN = yield* F1.Boats.build({ root, std, lite }, L, SHORE_Y);
   }

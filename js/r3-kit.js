@@ -328,7 +328,8 @@
     if (ny < -0.4 && y > D.yl + 1.5) e += (D.type === 'canopy' ? 0.38 : 0.28) * (1 - 0.35 * Math.min(1, Math.max(0, u / D.back)));
     else if (D.type === 'canopy' && ny > 0.3 && y > D.yl + 2) return 0.1;
     else if (y > D.yl + 1.5) e += 0.06;
-    return e;
+    const bk = Math.min(1, Math.max(0, u / D.back)); // (aimed from the roof's front edge, and photographs show it: the front rows bright, the last ones a third of that)
+    return e * (1.15 - 0.8 * bk * bk * (3 - 2 * bk));
   };
   // how far back a stand piece reaches behind its front edge, metres (0: not a stand)
   K.standDepth = asset => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); return D ? D.back + 1 : 0; };

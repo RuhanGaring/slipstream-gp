@@ -13,7 +13,7 @@
   const F1 = root.F1 = root.F1 || {}, THREE = root.THREE, U = F1.U, B = {};
   if (!THREE) { F1.Boats = B; return; }
   const NIGHT = '(1.0 - smoothstep(0.03, 0.45, uSelfK))';
-  const WHITE = [0.6, 0.6, 0.585], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.7, 0.4];
+  const WHITE = [0.6, 0.6, 0.585], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5];
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
   // a mesh being written: x forward, y up from the water, z to starboard. E: light given out by night; its fourth number marks the hull's paint
@@ -68,7 +68,11 @@
       const r = o.r, lit = o.lit == null ? 0.75 : o.lit, pane = () => r() < lit ? mul(r() < 0.25 ? [1, 0.86, 0.68] : WARM, 0.35 + r() * 0.75) : mul(WARM, 0.04);
       for (let k = 0; k < m; k++) {
         const j = (k + 1) % m, a = G0[k], b = G0[j], d = G1[k], e = G1[j], l = Math.hypot(b[0] - a[0], b[2] - a[2]), q = Math.max(1, Math.round(l / (o.pane || 1.9) / (this.lite ? 2 : 1))), one = pane(), front = k > 0 && k < m - 2;
-        for (let z = 0; z < q; z++) { const f = (u, v, w) => [0, 1, 2].map(i => u[i] + (v[i] - u[i]) * w), g0 = (z + 0.04) / q, g1 = (z + 0.96) / q; this.face([f(a, b, g0), f(a, b, g1), f(d, e, g1), f(d, e, g0)], GLASS, front ? mul(one, 0.45) : pane(), c, 1.45); }
+        for (let z = 0; z < q; z++) { const f = (u, v, w) => [0, 1, 2].map(i => u[i] + (v[i] - u[i]) * w), g0 = (z + 0.04) / q, g1 = (z + 0.96) / q; const L = front ? mul(one, 0.45) : pane();
+          if (this.lite || L[0] < 0.1) { this.face([f(a, b, g0), f(a, b, g1), f(d, e, g1), f(d, e, g0)], GLASS, L, c, 1.45); continue; }
+          // (a room, not a lit panel: the lamps' line under its ceiling, the back wall, the dim lower part; here and there a curtain)
+          const at = (g, t) => f(f(a, b, g), f(d, e, g), t), W0 = g0, W1 = r() < 0.3 ? g0 + (g1 - g0) * 0.72 : g1; if (W1 < g1) this.face([at(W1, 0), at(g1, 0), at(g1, 1), at(W1, 1)], GLASS, mul([1, 0.82, 0.62], L[0] * 0.3), c, 1.2);
+          this.face([at(W0, 0), at(W1, 0), at(W1, 0.42), at(W0, 0.42)], GLASS, mul(L, 0.34), c, 1.25); this.face([at(W0, 0.42), at(W1, 0.42), at(W1, 0.86), at(W0, 0.86)], GLASS, mul(L, 0.8), c, 1.3); this.face([at(W0, 0.86), at(W1, 0.86), at(W1, 1), at(W0, 1)], GLASS, mul([1, 0.9, 0.74], L[0] * 2.1), c, 1); }
       }
       const R0 = ring(o.eave || 0.3, y2, o.aft || 0.3), R1 = ring(o.eave || 0.3, y + h, o.aft || 0.3); wall(R0, R1, WHITE, OFF); void T0;
       const cap = (V, up, e) => { const k = V.map(p => this.v(p, [0, up, 0], up > 0 ? WHITE : CREAM, e)); for (let i = 1; i + 1 < m; i++) up > 0 ? this.I.push(k[0], k[i], k[i + 1]) : this.I.push(k[0], k[i + 1], k[i]); };
@@ -159,7 +163,7 @@
     // the lamps' own light on the water: a line of glitter from each towards the eye
     glM = new THREE.ShaderMaterial({ defines: rev, uniforms: { uSelfK: S3.uSelfK, uMbT: S3.uWindT }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec4 iL; attribute vec3 iC; varying vec3 vC; varying vec2 vQ; uniform float uSelfK;\n' + PROJ + 'void main(){ vQ = position.xy; vC = iC; uMbY = iL.w; float h = max(iL.y - uMbY, 0.3); vec3 w = vec3(iL.x, uMbY + h * mix(0.12, 3.4, position.y) + 1.2 * position.y, iL.z); gl_Position = mbClip(w, 1.0); gl_Position.x += position.x * max((0.34 + 0.04 * h) * projectionMatrix[0][0], 0.0013 * gl_Position.w) * 2.0;\n#include <logdepthbuf_vertex>\n  if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
-      fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uSelfK, uMbT; varying vec3 vC; varying vec2 vQ;\n' + SEEN + NOISE + RIPPLE + 'void main(){\n#include <logdepthbuf_fragment>\n  gl_FragDepth = mbDepth(0.985); vec3 vP = mbP();\n  vec2 vd = normalize(vP.xz - cameraPosition.xz), e = vec2(dot(vP.xz, vd), dot(vP.xz, vec2(-vd.y, vd.x))); float px = fwidth(e.x), n = mbN(vec2(e.x * 1.9 - uMbT * 0.7, e.y * 0.6)) * 0.6 + mbN(vec2(e.x * 4.6 + uMbT * 1.3, e.y * 1.5)) * 0.4, sw = mbN(vec2(e.x * 1.3 + 9.0 - uMbT * 0.7, 3.0)) - 0.5, dash = mix(smoothstep(0.42, 0.68, n) * 1.9, 0.8, smoothstep(0.15, 0.7, px)); float wx = clamp(vQ.x * 2.0 * (1.35 + sw) + sw * 0.9 * vQ.y, -1.0, 1.0), a = (1.0 - wx * wx) * smoothstep(0.0, 0.12, vQ.y) * exp(-2.4 * vQ.y); gl_FragColor = vec4(vC * a * dash * mbF(vP) * 2.6 * uSelfK * ' + NIGHT + ', 1.0);\n}' });
+      fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uSelfK, uMbT; varying vec3 vC; varying vec2 vQ;\n' + SEEN + NOISE + RIPPLE + 'void main(){\n#include <logdepthbuf_fragment>\n  gl_FragDepth = mbDepth(0.985); vec3 vP = mbP();\n  vec2 vd = normalize(vP.xz - cameraPosition.xz), e = vec2(dot(vP.xz, vd), dot(vP.xz, vec2(-vd.y, vd.x))); float px = fwidth(e.x), n = mbN(vec2(e.x * 1.9 - uMbT * 0.7, e.y * 0.6)) * 0.6 + mbN(vec2(e.x * 4.6 + uMbT * 1.3, e.y * 1.5)) * 0.4, sw = mbN(vec2(e.x * 1.3 + 9.0 - uMbT * 0.7, 3.0)) - 0.5, dash = mix(smoothstep(0.42, 0.68, n) * 1.9, 0.8, smoothstep(0.15, 0.7, px)); float wx = clamp(vQ.x * 2.0 * (1.35 + sw) + sw * 0.9 * vQ.y, -1.0, 1.0), a = (1.0 - wx * wx) * smoothstep(0.0, 0.12, vQ.y) * exp(-2.4 * vQ.y); gl_FragColor = vec4(vC * a * dash * mbF(vP) * 1.7 * uSelfK * ' + NIGHT + ', 1.0);\n}' });
   }
 
   /* o: { root, std, lite }, L: [{ x, z, h (heading, about y), kind, len, col, lit }], y: the water's height. Returns what was drawn. */

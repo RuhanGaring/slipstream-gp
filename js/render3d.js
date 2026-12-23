@@ -728,8 +728,18 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // Chain link: darker wire than the bare texture, gone by 240 m (past that a real fence is only posts)
+  // The two big cities' own: welded panels, upright wires every 5 cm and stouter level ones every 20, each drawn as the line it
+  // is and as wide as a pixel can tell. So from the car the level wires stand for tens of metres where the upright ones have
+  // long closed into a grey net (a photo of mesh blurs both at once, and the fence was a film of smoke).
+  function fenceCity(M) {
+    if (M.fenceCity) return M.fenceCity;
+    const m = M.fenceCity = std({ map: M.fence.map, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.8, metalness: 0.1, forceSinglePass: true, color: '#8d9294' });
+    m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceCity', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'float fLine(float x, float sp, float w) { float f = max(fwidth(x), 1e-5), c = abs(fract(x / sp + 0.5) - 0.5) * sp, l = clamp((max(w, f) * 0.5 + f * 0.5 - c) / f, 0.0, 1.0) * min(1.0, w / f); return mix(l, min(1.0, w / sp), smoothstep(0.25, 0.6, f / sp)); }\nvoid main() {').replace('#include <map_fragment>', '{ vec2 fM = vMapUv * 1.1; float fC = max(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.07); diffuseColor.a = 1.0 - (1.0 - min(0.72, fLine(fM.x, 0.05, 0.0045 / pow(fC, 1.15)))) * (1.0 - fLine(fM.y, 0.2, 0.0085)); }\ndiffuseColor.a *= smoothstep(260.0, 90.0, length(vFogWorld - cameraPosition));').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.85 * uFloodOn));').replace('#include <opaque_fragment>', 'outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * mix(1.0, 0.5, uFloodOn);\n#include <opaque_fragment>'); } };
+    return m;
+  }
   function fenceMat(M, W2) {
     if (!M.fence) return null;
+    if (W2.town && W2.town.big) return fenceCity(M);
     if (!M.fenceFar) {
       // (its own material, one pass, no normal map: as a copy of the shared one, split into a back and a front pass, the kit's
       // fences drew their posts and cables and no net at all)
@@ -2463,7 +2473,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const I = sunI + keyI;
     T0.sd = _sd.clone(); T0.fd = _fd.clone(); T0.sunC = sunC;
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
-    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.42)); // (the grandstands' own lamps, as a share of the track's light)
+    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.27)); // (the grandstands' own lamps, as a share of the track's light)
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.airSun = camE(sunI, e, 0); state.todExp = camK(E, state.floodE / E); }
@@ -4082,6 +4092,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (!W2.town) {
         ribbon(pa, tr, 0, N, k => -hwA[k] + 0.05, k => -hwA[k] + 0.32, 0.012, 9, white);
         ribbon(pa, tr, 0, N, k => hwA[k] - 0.32, k => hwA[k] - 0.05, 0.012, 9, white);
+      }
+      // A big city's streets keep their paint under the race: worn edge lines, lane dashes and double yellow lines left on the
+      // straights, a band of colour along the foot of the wall
+      if (W2.town && W2.town.big) {
+        const dry = W2.town.big.kind === 'boulevard', edge = col('#cfcec8'), old = col('#74736d'), yel = col('#97792a'), band = (dry ? ['#7a1f2b', null, '#b9b8b2'] : ['#1b3f8c', '#c79f1c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1));
+        for (const s of [-1, 1]) ribbon(pa, tr, 0, N, k => s * hwA[k] - 0.06 - s * 0.36, k => s * hwA[k] + 0.06 - s * 0.36, 0.012, 9, edge);
+        const calm = k => Math.abs(tr.kap[k]) < 1 / 420 && isNaN(tr.pit.off[k]); let q = 0;
+        for (const [i0, i1] of runs(N, calm)) {
+          if ((i1 - i0) * tr.ds < 70) continue; const s0 = i0 * tr.ds + 8, s1 = i1 * tr.ds - 8, mid = (hwA[mod(i0, N)] + hwA[mod(i1, N)]) / 2, n = q++;
+          for (const f of [-1, 1]) for (let s = s0; s + 3 < s1; s += 12) if (rs() < 0.86) quad(s, s + 3, f * mid * 0.36 - 0.06, f * mid * 0.36 + 0.06, old);
+          if (n % 2 === (dry ? 0 : 1)) for (const f of [-0.16, 0.16]) { const a = Math.round(i0 + 10 / tr.ds), b = Math.min(i1, a + Math.round((130 + rs() * 220) / tr.ds)); ribbon(pa, tr, a, b, () => f - 0.05, () => f + 0.05, 0.012, 9, yel); }
+          for (const sd of [0, 1]) { const c = band[(n + sd) % 3], g = sd ? 1 : -1, w = k => tr.barr[sd][k] + 0.02, a = k => Math.max(hwA[k] + 0.12, w(k) - 1.3); if (c && w(mod(i0, N)) - hwA[mod(i0, N)] > 0.7) ribbon(pa, tr, i0, i1, k => (g > 0 ? a(k) : -w(k)), k => (g > 0 ? w(k) : -a(k)), 0.008, 9, c); }
+        }
       }
       const L2 = tr.pit.lane / 2;
       // the lane's two lines: the inner one only where the lane has left the track (it starts at the
@@ -6893,7 +6916,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         // reservation into the lanes on the other side of the boulevard)
         const big = tr.gen2 && tr.gen2.big, F = big && big.field, K = big && big.RANK;
         const lane = (L, names, v) => { for (let i = 0; i < L.length; i++) { const k = K[names[i]], a = Math.abs(v - L[i]); if (a < k.hw + 0.6 && a > (k.med || 0) / 2 - 0.4) return true; } return false; };
-        items = items.concat(!F ? add : add.filter(it => { const q = F.from(it.x, it.y); return !lane(F.us, F.colR, q[0]) && !lane(F.vs, F.rowR, q[1]) && !(typeof big.built === 'function' && big.built(it.x, it.y, 1.2)); }));
+        items = items.concat(!F ? add : add.filter(it => { const q = F.from(it.x, it.y); return !lane(F.us, F.colR, q[0]) && !lane(F.vs, F.rowR, q[1]) && !(typeof big.built === 'function' && big.built(it.x, it.y, 1.2)) && !(big.view && big.view(it.x, it.y)); }));
       }
     }
     // (off the venue's buildings and kit, on a 25 m grid of them: the forests' additions below as well,

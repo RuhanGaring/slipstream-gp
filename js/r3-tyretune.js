@@ -47,7 +47,7 @@
     { group: 'Night: floodlights', key: 'nightTowerFill', label: 'Light from each tower (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightFill', label: 'Fill from many towers (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: floodlights', key: 'nightShadow', label: 'Full shadow maps from the overhead light (1 on: slower)', type: 'f', min: 0, max: 1, step: 1, def: 0, sun: true },
-    { group: 'Night: floodlights', key: 'nightStands', label: 'Grandstands\u2019 own lamps: light on the seats (x of the track\u2019s)', type: 'f', min: 0, max: 3, step: 0.01, def: 0.42, sun: true },
+    { group: 'Night: floodlights', key: 'nightStands', label: 'Grandstands\u2019 own lamps: light on the seats (x of the track\u2019s)', type: 'f', min: 0, max: 3, step: 0.01, def: 0.27, sun: true },
     { group: 'Night: floodlights', key: 'nightRooms', label: 'Lit rooms in the stands and the pit building (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: towers', key: 'nightTowers', label: 'The towers as lights of their own: share of the floodlights\u2019 direct light (0 off)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.8, sun: true },
     { group: 'Night: towers', key: 'nightTowerBoost', label: 'Tower lights: brightness (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
