@@ -224,6 +224,7 @@
     // (crash structures solved on worker threads: the copies here are back to the snapshot, so the
     // workers are sent them whole again, js/softworker.js)
     if (F1.SoftAsync) F1.SoftAsync.restored();
+    if (F1.AI && F1.AI.forget) F1.AI.forget(race);
   }
 
   // the ring of snapshots a race keeps: `span` seconds at one every `step` seconds
