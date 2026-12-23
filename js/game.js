@@ -1235,7 +1235,7 @@
   function likelyNext() {
     const premade = id => Tracks.CIRCUITS.some(d => d.id === id);
     const n = store.get('slip_next', null);
-    if (n && n.champ) { const c = Game.champSaved(n.champ), d = c && Tracks.calendar(c)[c.round]; if (d) return d.id; }
+    if (n && n.champ) { const d = Tracks.roundOf(Game.champSaved(n.champ)); if (d) return d.id; } // (none while an old season's circuits are not to be had)
     if (n && premade(n.track)) return n.track;
     const l = Game.lastRun();
     return l && premade(l.track) ? l.track : Tracks.CIRCUITS[0].id;
