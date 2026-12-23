@@ -4093,6 +4093,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ribbon(pa, tr, 0, N, k => -hwA[k] + 0.05, k => -hwA[k] + 0.32, 0.012, 9, white);
         ribbon(pa, tr, 0, N, k => hwA[k] - 0.32, k => hwA[k] - 0.05, 0.012, 9, white);
       }
+      const quad = (s0, s1, d0, d1, c, y = 0.012) => {
+        const q1 = Tracks.pointAt(tr, s0, d0), q2 = Tracks.pointAt(tr, s0, d1), q3 = Tracks.pointAt(tr, s1, d1), q4 = Tracks.pointAt(tr, s1, d0);
+        const yy = (t, d) => y + Tracks.surfS(tr, t, d);
+        const k = pa.v(q1[0], yy(s0, d0), q1[1], 0, 1, 0, 0, 0, c);
+        pa.v(q2[0], yy(s0, d1), q2[1], 0, 1, 0, 0, 0, c); pa.v(q3[0], yy(s1, d1), q3[1], 0, 1, 0, 0, 0, c); pa.v(q4[0], yy(s1, d0), q4[1], 0, 1, 0, 0, 0, c);
+        pa.t(k, k + 1, k + 2); pa.t(k, k + 2, k + 3);
+      };
       // A city's streets keep their paint under the race: worn edge lines, lane dashes, zebra crossings with their stop lines and
       // arrows where a side street comes in; on the boulevards double yellow lines, and in the big cities a band of colour along
       // the foot of the wall
@@ -4137,13 +4144,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? inL(k, 0.05) : inL(k, 0.3)), k => (sdp > 0 ? inL(k, 0.3) : inL(k, 0.05)), 0.008, 9, white);
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? outL(k, 0.3) : outL(k, 0.05)), k => (sdp > 0 ? outL(k, 0.05) : outL(k, 0.3)), 0.008, 9, white);
       }
-      const quad = (s0, s1, d0, d1, c, y = 0.012) => {
-        const q1 = Tracks.pointAt(tr, s0, d0), q2 = Tracks.pointAt(tr, s0, d1), q3 = Tracks.pointAt(tr, s1, d1), q4 = Tracks.pointAt(tr, s1, d0);
-        const yy = (t, d) => y + Tracks.surfS(tr, t, d);
-        const k = pa.v(q1[0], yy(s0, d0), q1[1], 0, 1, 0, 0, 0, c);
-        pa.v(q2[0], yy(s0, d1), q2[1], 0, 1, 0, 0, 0, c); pa.v(q3[0], yy(s1, d1), q3[1], 0, 1, 0, 0, 0, c); pa.v(q4[0], yy(s1, d0), q4[1], 0, 1, 0, 0, 0, c);
-        pa.t(k, k + 1, k + 2); pa.t(k, k + 2, k + 3);
-      };
       if (W2.town) {
         const Tg = W2.townGates;
         // the gutter: a pale concrete channel along the foot of the wall, the street's oldest line
