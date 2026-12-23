@@ -69,7 +69,7 @@ const table = r => r.result ? r.result.map(c => [c.id, c.lapTimes.length, c.fini
 let failed = 0;
 const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const T = {};
-module.exports = { World, T, F1, say, pc, table, TRACK };
+module.exports = { World, T, F1, say, pc, table, TRACK, duel: (...a) => duel(...a) };
 
 // a whole race, and the same table everywhere
 T.race = () => {
@@ -111,6 +111,56 @@ T.drop = () => {
   const a = w.M[0].race, b = w.M[2].race, c = a.cars[1];
   say(!w.timeout && table(a) === table(b) && jump < 0.01 && (c.finished || c.retired || c.lapTimes.length > 0), 'drop', `guest gone at 40 s: his car driven on by the host (moved ${jump.toFixed(3)} m at the change), ${c.lapTimes.length} laps, ${c.finished ? 'finished' : c.retired ? 'out' : 'not finished'}; results ${table(a) === table(b) ? 'agree' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
   if (table(a) !== table(b)) console.log('      ' + table(a) + '\n      ' + table(b));
+};
+
+// ----- two players beside each other -----
+// Both cars drive to a timetable of their own (where on the lap, how far from the middle of the road), so the same thing
+// happens at every delay. Every contact a machine makes between them is held against where the two really were, each on its
+// owner's machine, at that very step of the race: apart by more than a hand means nobody should have felt anything.
+function duel(net, side, secs, o = {}) {
+  const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o)), tr = w.M[0].race.track, ds = tr.ds, N = tr.N;
+  const kv = i => { const a = (i + N - 6) % N, b = (i + 6) % N, h1 = Math.atan2(tr.y[(i + 1) % N] - tr.y[a], tr.x[(i + 1) % N] - tr.x[a]), h2 = Math.atan2(tr.y[b] - tr.y[i], tr.x[b] - tr.x[i]); return Math.abs(U.wrapAngle(h2 - h1)) / (6 * ds); };
+  const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || 50, Math.sqrt(13 / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
+  const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], hist = [[], []], hits = [], seen = [[], []], T0 = 10;
+  const ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
+  w.before = (A, k) => {
+    const m = A.m, c = A.race.cars[m], r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
+    const D = c.dist - 0, want = r.v + U.clamp((r.s - 40 - D) * 0.5, -8, 10), e = want - c.speed; c.ctl.throttle = U.clamp(e * 0.35, 0, 1); c.ctl.brake = U.clamp(-e * 0.12, 0, 1);
+    const la = Math.max(7, c.speed * 0.32), j = (c.loc.i + Math.round(la / ds)) % N, off = side(m, (k - T0 * 240) / 240), dx = tr.x[j] + tr.nx[j] * off - c.x, dy = tr.y[j] + tr.ny[j] * off - c.y;
+    c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 1.1, -0.3, 0.3);
+  };
+  let cf = null;
+  for (const A of w.M) { const P = A.net.pair.bind(A.net); A.net.pair = (x, y, f) => { cf = f; const n = A.net.contacts, own = A.race.cars[A.m], vx = own.vx, vy = own.vy, h = P(x, y, f); if (A.net.contacts > n) hits.push({ m: A.m, k: A.step + 1, dv: Math.hypot(own.vx - vx, own.vy - vy) }); return h; }; }
+  w.after = (A, k) => { const c = A.race.cars[A.m], q = A.race.cars[1 - A.m]; hist[A.m][k] = { x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, d: c.loc.d, dist: c.dist }; seen[A.m][k] = [q.x, q.y, q.h, q.vx, q.vy]; };
+  w.run(W => W.M.every(A => A.step > (T0 + secs) * 240));
+  // the clear air between the two at a step, as it truly was (minus: into each other by so much)
+  const gap = k => { const a = hist[0][k], b = hist[1][k]; if (!a || !b || !cf) return 9; const C = w.M[0].race.cars, p = Object.assign(Object.create(C[0]), { x: a.x, y: a.y, h: a.h }), q = Object.assign(Object.create(C[1]), { x: b.x, y: b.y, h: b.h }); const n = { own: p, slack: 0, dt: DT, test: true }, r = cf(w.M[0].race, p, q, n); if (r > 0) return -r; const l = Math.hypot(a.x - b.x, a.y - b.y) || 1, sx = -Math.sin(b.h), sy = Math.cos(b.h), s = Math.sign((a.x - b.x) * sx + (a.y - b.y) * sy) || 1; if (l > 9) return 1.5; for (let g = 0.05; g < 1.5; g += 0.05) { q.x = b.x + sx * s * g; q.y = b.y + sy * s * g; if (cf(w.M[0].race, p, q, n) > 0) return g; } return 1.5; };
+  return { w, hits, gap, hist, seen, T0 };
+}
+const NETS = [['no delay', { D: 0, J: 0, loss: 0 }], ['40 ms', { D: 40, J: 10, loss: 0.01 }], ['80 ms', { D: 80, J: 20, loss: 0.02 }], ['150 ms', { D: 150, J: 30, loss: 0.02 }], ['200 ms', { D: 200, J: 40, loss: 0.05 }]];
+// the sharpest thing seen of the other car, in g, between frames of a sixtieth: how its path bends
+const jerk = (a, k0, k1, skip) => { let g = 0; for (let k = k0; k < k1; k += 4) { if (skip && skip(k)) continue; const p = a[k - 4], q = a[k], r = a[k + 4]; if (!p || !q || !r) continue; const P = z => (Array.isArray(z) ? z : [z.x, z.y]), [x0, y0] = P(p), [x1, y1] = P(q), [x2, y2] = P(r); g = Math.max(g, Math.hypot(x2 - 2 * x1 + x0, y2 - 2 * y1 + y0) * 3600 / 9.81); } return g; };
+T.beside = () => {
+  for (const [name, net] of NETS) {
+    const R = duel(net, m => (m ? 1.2 : -1.2), 75); let lo = 9, ph = 0; for (let k = (R.T0 + 6) * 240; k < (R.T0 + 75) * 240; k += 6) lo = Math.min(lo, R.gap(k)); const far = R.hits.map(h => R.gap(h.k)); ph = far.filter(g => g > 0.1).length;
+    say(!R.hits.length || lo < 0.1, 'beside', `${name.padEnd(8)} a lap side by side, ${lo.toFixed(2)} m of air at the closest: contacts felt ${R.hits.length}, with more than 10 cm of air ${ph}`);
+  }
+};
+T.hit = () => {
+  for (const [how, lean, len] of [['rub', 1.35, 0.7], ['shove', 2.6, 0.55]]) for (const [name, net] of NETS) {
+    // every six seconds car 1 leans over onto car 0 for a moment and goes back
+    const R = duel(net, (m, t) => (m ? 1.4 - (t > 14 && t % 6 < len ? lean : 0) : -1.4), 74), by = [[], []], k0 = (R.T0 + 13) * 240; let k1 = (R.T0 + 74) * 240;
+    // (a crash that ends with a car put back on the road ends the count: what comes after is another matter)
+    for (let k = k0; k < k1; k++) if ([0, 1].some(m => { const h = R.hist[m][k], q = R.hist[m][k - 1]; return Math.hypot(h.x - q.x, h.y - q.y) > 0.6; })) { k1 = k - 480; break; }
+    // hits closer than half a second belong to one bump
+    for (const h of R.hits) { if (h.k > k1) continue; const L = by[h.m], b = L[L.length - 1]; if (b && h.k - b.last < 120) { b.last = h.k; b.dv += h.dv; b.max = Math.max(b.max, h.dv); b.n++; } else L.push({ k: h.k, last: h.k, dv: h.dv, max: h.dv, n: 1 }); }
+    const near = m => k => by[m].some(b => k > b.k - 8 && k < b.last + 12), clear = R.hits.filter(h => h.k <= k1 && R.gap(h.k) > 0.3).length;
+    const pairs = by[0].map(a => [a, by[1].find(b => Math.abs(b.k - a.k) < 200)]), both = pairs.filter(p => p[1]).length, one = by[0].length + by[1].length - 2 * both; const deep = Math.min(...Array.from({ length: Math.max(1, Math.floor((k1 - k0) / 4)) }, (_, i) => R.gap(k0 + i * 4)));
+    const lost = [0, 1].map(m => Math.max(0, ...R.hist[m].slice(k0, k1).map((h, i, a) => (i ? Math.hypot(h.vx - a[i - 1].vx, h.vy - a[i - 1].vy) : 0))));
+    const back = [0, 1].map(m => jerk(R.seen[m], k0, k1, near(m)));
+    say(lost.every(v => v < 6) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump ${by.map(b => pc(b.map(x => x.dv), 0.5).toFixed(2)).join(' and ')} m/s, most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}`);
+    console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
+  }
 };
 if (require.main === module) {
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T);

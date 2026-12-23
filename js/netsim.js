@@ -29,7 +29,7 @@
     stale: 0.35,             // s without a state: no contact with this car
     lost: 2.5,               // s without a state: its owner is taken for gone (the host's AI takes the car over)
     kickTau: 0.35,           // s, how long the speed of a hit lasts in a car whose owner has not answered yet
-    yieldV: 3,               // m/s, how fast a car owned elsewhere gives way to one it overlaps
+    yieldV: 3, yieldK: 14, yieldA: 70, // m/s, 1/s, m/s2: how fast a car owned elsewhere gives way to one it overlaps (at most, per metre, how soon)
     accN: 6,                 // steps the measured acceleration and course rate are taken over
   };
 
@@ -328,11 +328,12 @@
       const x = rem.x, y = rem.y, vx = rem.vx, vy = rem.vy, r = rem.r;
       const pen = collide(race, A, B, S);
       if (pen > 0) { q.over = true; if (S.test) { q.apart = false; return true; } } else return true;
-      const dx = rem.x - x, dy = rem.y - y, dv = Math.hypot(rem.vx - vx, rem.vy - vy);
-      if (dx || dy) {
-        q.ex += dx; q.ey += dy;
-        // (and it stops coming back while it is held off)
-        const l = Math.hypot(dx, dy), nx = dx / l, ny = dy / l, vn = q.evx * nx + q.evy * ny; if (vn < 0) { q.evx -= vn * nx; q.evy -= vn * ny; }
+      // It gives way by its speed, not by its place, and that speed comes and goes no faster than a car's could: the
+      // spring that holds it to its owner's truth (Body.step) is turned round for as long as the two are in each other.
+      const dx = rem.x - x, dy = rem.y - y, dv = Math.hypot(rem.vx - vx, rem.vy - vy), l = Math.hypot(dx, dy); rem.x = x; rem.y = y;
+      if (l > 1e-9) {
+        const nx = dx / l, ny = dy / l, vn = q.evx * nx + q.evy * ny, want = Math.min(P.yieldV, pen * P.yieldK);
+        if (vn < want) { const g = Math.min(want - vn, P.yieldA * DT); q.evx += g * nx; q.evy += g * ny; }
       }
       if (dv > 1e-6 || rem.r !== r) { q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++; }
       return true;
