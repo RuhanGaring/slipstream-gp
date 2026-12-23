@@ -192,7 +192,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
   } else { col = vec3(0.3); bcEp += wall * mix(0.35, 1.7, nk) * sqrt(vCt.a); cyR = 0.4; }
   // (the lamps on the front light its wall, glass sends hardly any of it back; the street's own glow lies on whatever stands low
   // over it. A line of light at the floors is a lamp itself)
-  if (kind < 3.5) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = nk > 0.0 ? bcLamp(wp, dot(wp, T), W, H, kind < 1.5) : 0.0; bcEp += nk * (vCd.w > 7.5 ? lc * lk : ((ty > 4.5 && kind < 0.5 ? mix(col, bcLeaf(vCu, texture(cyC, vec3(vCu * vec2(0.9, 1.3), ${L.leaf}.0), -0.5).rgb), cyGl) : col * (1.0 - 0.84 * cyGl)) * lc * 2.4 * lk + (col + bcF0 * cyGl * 0.13) * bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5)) * mix(1.0, cyAO, 0.6)); }
+  if (kind < 3.5) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = nk > 0.0 ? bcLamp(wp, dot(wp, T), W, H, kind < 1.5) : 0.0; float ll = step(7.5, vCd.w); bcEp += nk * (lc * lk * ll + ((ty > 4.5 && kind < 0.5 ? mix(col, bcLeaf(vCu, texture(cyC, vec3(vCu * vec2(0.9, 1.3), ${L.leaf}.0), -0.5).rgb), cyGl) : col * (1.0 - 0.84 * cyGl)) * lc * (2.4 * lk * (1.0 - ll)) + (col + bcF0 * cyGl * 0.13) * bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5)) * mix(1.0, cyAO, 0.6)); }
   cyR = mix(cyR, 0.07, cyGl); cyN = normalize(N + (T * n.x + B * n.y) * (1.0 - smoothstep(60.0, 260.0, dist) * 0.6));
 }
 // what a pane mirrors low down: the fronts across the street, each its own height, their windows lit at night
@@ -251,7 +251,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     cyEm = pane * on * (ty < 0.5 ? vec3(0.1 + 0.42 * g * g) : ty < 1.5 ? vec3(0.42) * (0.35 + 0.8 * g) * (0.5 + cyH(floor(p * vec2(3.0, 1.0)) + vCa.z)) : ty < 2.5 ? mix(vec3(0.72, 0.5, 0.28), vec3(0.62, 0.58, 0.5), fract(r3 * 7.0)) * (0.3 + 0.75 * g) * (0.75 + 0.5 * cyH(vec2(floor(p.x * 5.0), floor(p.y * 3.0 + 3.0 * vd.y)) + vCa.z)) : ty < 3.5 ? mix(vec3(0.16, 0.18, 0.17), vec3(0.19, 0.16, 0.12), step(0.5, fract(vCa.z * 0.37))) * (0.25 + 0.9 * g * g) : vec3(0.38) * (0.4 + 0.7 * g)) * 0.72 * bcHue(p, ty);
     if (ty < 2.5 || ty > 3.5) { vec3 R = reflect(vd, N); vec3 F0 = bcTint[int(mod(floor(vCb.w / 8.0), 8.0))]; float f5 = pow(1.0 - clamp(-dot(vd, N), 0.0, 1.0), 5.0), tl = 0.9 + 0.2 * cyH(floor(vec2(p.x * 2.0, p.y))); bcRef = mix(vCh, vCz, smoothstep(0.02, 0.75, R.y)) * mix(0.35, 1.0, smoothstep(-0.1, 0.2, R.y - (1.0 - vCt.a) * 0.9)) * (F0 + (1.0 - F0) * f5) * tl * pane; col *= 1.0 - 0.5 * pane; }
   }
-  if (nk > 0.0) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = bcLamp(wp, dot(wp, T), W, H, kind < 1.5); bcEp += nk * (vCd.w > 7.5 ? lc * lk : col * (lc * 2.4 * lk * (ty > 4.5 && kind < 0.5 ? 1.0 + 2.2 * pane : 1.0 - 0.84 * pane) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6)); }
+  if (nk > 0.0) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = bcLamp(wp, dot(wp, T), W, H, kind < 1.5), ll = step(7.5, vCd.w); bcEp += nk * (lc * lk * ll + col * (lc * (2.4 * lk * (1.0 - ll)) * (ty > 4.5 && kind < 0.5 ? 1.0 + 2.2 * pane : 1.0 - 0.84 * pane) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6)); }
 }
 SUN
 `;
@@ -785,7 +785,7 @@ vec3 ledPic(vec2 p, float t) {
         if (q < 0.6) return { main: ledge, crown: c < 0.5 ? ww : wc, line: wc };
         if (q < 0.74) return { main: { c: a < 0.6 ? ww : wc, k: 1, L: 45, y0, m: 4, p: 54 }, end: { c: wc, k: 1, L: Math.min(50, T * 0.4), y0 }, crown: wc, line: null };
         if (q < 0.92) return { main: foot, end: { c: wc, k: 1, L: Math.min(44, T * (0.22 + 0.3 * a)), y0, p: b < 0.35 ? 45 : 0 }, crown: wc, line: wc, tube: c < 0.35 ? wc : null };
-        return { main: { c: a < 0.5 ? [1, 0.6, 0.2] : wc, k: 0.6, L: Math.min(62, T * 0.6), y0, m: b < 0.6 ? 0 : 2 }, crown: a < 0.5 ? ww : wc, line: ww };
+        return { main: { c: a < 0.75 ? [1, 0.6, 0.2] : wc, k: a < 0.75 ? 0.6 : 0.4, L: Math.min(a < 0.75 ? 62 : 36, T * 0.5), y0, m: b < 0.6 ? 0 : 2 }, crown: a < 0.5 ? ww : wc, line: ww };
       }
       if (dry) return q < 0.72 ? { main: null, crown: a < 0.3 ? ww : null, line: a > 0.8 ? wc : null } : { main: { c: ww, k: 0.9, L: 9, y0: y1 - 12 - 8 * b }, crown: ww, line: null };
       if (use === 'office') {
