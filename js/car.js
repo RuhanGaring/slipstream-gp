@@ -651,8 +651,9 @@
 
   function makeCar(opts) {
     const classic = opts.phys === 'classic' || !!(opts.spec && opts.spec.phys === 'classic');
-    const spec = Object.assign({}, classic ? SPEC_CLASSIC : SPEC, opts.spec || {});
-    if (classic) delete spec.phys;
+    const spec0 = Object.assign({}, classic ? SPEC_CLASSIC : SPEC, opts.spec || {});
+    if (classic) delete spec0.phys;
+    const spec = packSpec(spec0);
     const v2 = spec.phys === 'v2';
     const lf = spec.wb * (1 - spec.cgFront), lr = spec.wb * spec.cgFront;
     const c = {
@@ -714,6 +715,36 @@
       const v = o[k];
       if (typeof v === 'number' && Number.isInteger(v)) { o[k] = 0.5; o[k] = v; }
     }
+  }
+
+  // (V8 keeps an object with more than 128 fields put together one by one as a table it searches by name at
+  // every read, and a car's spec has 146, read some hundreds of times a step. Made by a constructor that
+  // names them all, the same object has a fixed place for each, the same for every car)
+  let SpecOf = null, specKeys = '';
+  function packSpec(o) {
+    const K = Object.keys(o), key = K.join();
+    if (key !== specKeys) {
+      const at = k => (/^[A-Za-z_$][\w$]*$/.test(k) ? '.' + k : '[' + JSON.stringify(k) + ']');
+      SpecOf = new Function('o', K.map(k => (typeof o[k] === 'number' ? 'this' + at(k) + '=0.5;' : '') + 'this' + at(k) + '=o' + at(k) + ';').join(''));
+      SpecOf.prototype = Object.prototype; specKeys = key; // (a plain object still, to the code that copies or sends one)
+    }
+    return new SpecOf(o);
+  }
+  // The fields a race adds to its cars as it goes, put there while the car is built. Each one added later, in
+  // whatever order a car came to it, gave that car a layout of its own: twenty cars had twenty, and
+  // every read of any field in the physics and the AI had to look up which (about a quarter of a race step's time).
+  // Numbers start as NaN, which every reader of these takes as it takes a missing one (0 by its || 0,
+  // false in a comparison), and stay plain numbers in memory; a field somebody tests for null starts undefined.
+  const LATE = {
+    car: ['harvLap lapHarv harvCap lapsDown launch outT backT flagSlowT flagRetT scPos scPenT', 'ersCut offLimit secCls incident scCap'],
+    brain: ['paceF lineF turnD gripC hotRear kNow folF folN folH fcNow horN stopR under onT offT brkPrev brkNow manage gripPk gripWide stuckBehind knockT knockSteer cautionT yieldSide defSide defL defR',
+      'think near nds yellow yZone noPass closeBehind turnB target wayD yield yieldLift hazard squeezed loS hiS sepIn lo hi gripK own folO closeFollow closeHard followBrake aReq dPrev brkHold thrPrev gripDirty owns onBrk defZone defLat dRate fcW fc launched'],
+    wheel: ['flop dirtT dirtM', ''],
+  };
+  for (const k in LATE) LATE[k] = LATE[k].map(s => s.split(' ').filter(Boolean));
+  function lateFields(c) {
+    const put = (o, L) => { for (const k of L[0]) if (!(k in o)) o[k] = NaN; for (const k of L[1]) if (!(k in o)) o[k] = undefined; };
+    put(c, LATE.car); if (c.brain) put(c.brain, LATE.brain); for (const w of c.wheels) put(w, LATE.wheel);
   }
 
   // the tyre's vertical rate (N/m) at its present pressure: a hotter, fuller tyre is stiffer
@@ -2460,6 +2491,6 @@
     }
   }
 
-  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);
