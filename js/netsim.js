@@ -464,11 +464,12 @@
     // an event from machine `from`: a list whose first item says what it is. Everything is checked; what does not fit is dropped
     event(from, m) {
       if (!Array.isArray(m) || m.length > 40) { this.bad++; return false; }
-      const race = this.race, k = m[0], c = race.cars[m[1]], theirs = c && this.body[c.id] && (from === 0 || this.who[c.id] === from);
+      const race = this.race, k = m[0], c = int(m[1], 0, race.cars.length - 1) ? race.cars[m[1]] : null, theirs = c && this.body[c.id] && (from === 0 || this.who[c.id] === from);
       let ok = false;
       switch (k) {
         case 'lap':
-          if (theirs && int(m[2], 1, 999) && int(m[3], 0, 1e8) && num(m[4], 0, 1e5) && [6, 7, 8].every(i => num(m[i], 0, 1e5))) { ok = true; this.lap(c, m); } break;
+          // (a player's own laps come one by one, as they are driven)
+          if (theirs && int(m[2], 1, 999) && int(m[3], 0, 1e8) && (from === 0 || m[2] <= c.lapTimes.length + 1 && Math.abs(m[3] - this.n) < 30 * HZ) && num(m[4], 0, 1e5) && [6, 7, 8].every(i => num(m[i], 0, 1e5))) { ok = true; this.lap(c, m); } break;
         case 'car':
           if (theirs && COMPS.includes(m[2]) && int(m[3], 0, 99) && num(m[4], 0, 999) && int(m[5], 0, 999) && int(m[6], 0, 65535) && int(m[7], 0, 15) && int(m[8], 0, 3) && num(m[9], 0, 1)
             && Array.isArray(m[10]) && m[10].length === 4 && m[10].every(v => num(v, 0, 300)) && num(m[11], 0, 300) && typeof m[12] === 'string' && /^[SMHIW]{1,24}$/.test(m[12]) && int(m[13], -9, 999) && num(m[14], 0, 60)) { ok = true; this.car(c, m); } break;
@@ -681,7 +682,7 @@
   const ZERO = [0];
   function far(race, a, b) { const L = race.track.L; let d = Math.abs(a.loc.s - b.loc.s); if (d > L / 2) d = L - d; return d > 220; }
   // a player's name as it may be shown: letters, digits and a few signs, 16 at most (nothing that could be markup)
-  function cleanName(t) { return typeof t === 'string' ? t.normalize('NFC').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/'/g, '\u2019').replace(/\s+/g, ' ').trim().slice(0, 16) : ''; }
+  function cleanName(t, n = 16) { return typeof t === 'string' ? t.slice(0, 200).normalize('NFC').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/'/g, '\u2019').replace(/\s+/g, ' ').trim().slice(0, n).trim() : ''; }
 
   function attach(race, cfg) {
     const net = new Net(race, cfg);

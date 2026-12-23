@@ -281,7 +281,7 @@
     pick(id) {
       const def = F1.Tracks.byId(id); if (!def || !this.host) return;
       const n = (this.track ? this.track.n : 0) + 1, imp = !!def.imported;
-      this.track = { n, id, name: NS.cleanName(def.name) || 'Circuit', kind: imp ? 'import' : def.gen ? 'made' : 'game', print: '' };
+      this.track = { n, id, name: NS.cleanName(def.name, 40) || 'Circuit', kind: imp ? 'import' : def.gen ? 'made' : 'game', print: '' };
       for (const p of this.players.values()) if (p.d) { p.trk = 'busy'; p.ready = false; }
       this.players.get(0).trk = 'busy'; this.tell();
       clearTimeout(this.pickT);
@@ -299,7 +299,7 @@
       const imp = T.kind === 'import' && F1.ACImport ? F1.ACImport.list() : null;
       (imp ? (async () => { // (an import goes by its fingerprint: its number in the list is each computer's own)
         let same = 'none';
-        for (const e of imp) { const r = await Check.of(e.def.id).catch(() => null); if (r && r.print === T.print) { this.local = e.def.id; return 'ok'; } if (e.def.id === T.id || NS.cleanName(e.def.name) === T.name) same = 'diff'; }
+        for (const e of imp) { const r = await Check.of(e.def.id).catch(() => null); if (r && r.print === T.print) { this.local = e.def.id; return 'ok'; } if (e.def.id === T.id || NS.cleanName(e.def.name, 40) === T.name) same = 'diff'; }
         return same;
       })() : T.kind === 'import' ? Promise.resolve('none') : Check.of(T.id).then(r => { this.local = T.id; return r.state !== 'ok' ? 'none' : r.print === T.print ? 'ok' : 'diff'; })).then(say, () => say('none'));
     }
@@ -396,7 +396,7 @@
       this.players = P; this.set = cleanSet(L.set);
       const me = P.get(this.me); if (me) { this.my.team = me.team; this.my.driver = me.driver; this.my.ready = me.ready; this.my.name = me.name; }
       const t = L.track;
-      if (t && int(t.n, 0, 1e6) && typeof t.id === 'string' && TRACK_ID.test(t.id) && str(t.print, 64)) { if (!this.track || this.track.n !== t.n) this.trk = 'busy'; this.track = { n: t.n, id: t.id, name: NS.cleanName(t.name) || 'Circuit', kind: ['import', 'made', 'game'].includes(t.kind) ? t.kind : 'game', print: t.print }; this.compare(); }
+      if (t && int(t.n, 0, 1e6) && typeof t.id === 'string' && TRACK_ID.test(t.id) && str(t.print, 64)) { if (!this.track || this.track.n !== t.n) this.trk = 'busy'; this.track = { n: t.n, id: t.id, name: NS.cleanName(t.name, 40) || 'Circuit', kind: ['import', 'made', 'game'].includes(t.kind) ? t.kind : 'game', print: t.print }; this.compare(); }
       changed();
     }
     started(o) {

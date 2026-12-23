@@ -162,6 +162,67 @@ T.hit = () => {
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
   }
 };
+// ----- strangers' data -----
+// One guest sends rubbish: broken packets, another player's car, huge and impossible numbers, thousands of events. The
+// race must go on as it would, with nobody's car but the liar's own touched.
+const junk = (r, d = 0) => { const p = [0, 1, -1, 0.5, 1e9, -1e9, 1e308, NaN, Infinity, null, undefined, true, '', 'S', 'lap', '<b>x</b>', '__proto__', 'constructor', 'length', 255, 4294967295]; const k = Math.floor(r() * 26); return k < p.length ? p[k] : d > 2 ? 7 : k < 24 ? Array.from({ length: Math.floor(r() * 6) }, () => junk(r, d + 1)) : { id: junk(r, d + 1), s: junk(r, d + 1) }; };
+const sound = r => r.cars.every(c => [c.x, c.y, c.h, c.vx, c.vy, c.r, c.dist, c.fuel, c.penalty, c.lap].every(Number.isFinite) && c.wheels.every(w => Number.isFinite(w.wear) && Number.isFinite(w.omega))) && Number.isFinite(r.time);
+T.strangers = () => {
+  const w = new World({ players: 3, field: 6, laps: 1, net: { D: 40, J: 10, loss: 0 } }), r = U.rng(77), H = w.M[0], kinds = ['lap', 'car', 'hit', 'ret', 'pen', 'chq', 'flags', 'own', 'res', 'xx']; let sent = 0, taken = 0, thrown = null, forged = 0, real = null;
+  const hear = H.net.hear.bind(H.net), states = H.net.states.bind(H.net);
+  w.run(W => W.M.every(A => A.race.done), (W, A) => {
+    if (A !== H || !H.race.green || thrown) return;
+    try {
+      const mine = 1, his = 2, C = H.race.cars, was = [0, 2, 3, 4, 5].map(i => [C[i].x, C[i].y, C[i].vx, C[i].penalty, C[i].lapTimes.length, C[i].retired, C[i].finished].join());
+      for (let k = 0; k < 6; k++) {
+        const kind = kinds[Math.floor(r() * kinds.length)]; sent++;
+        // (a third of them right in form, about a car that is not his)
+        const m = r() < 0.35 ? { lap: ['lap', his, 1, 2400, 1, 1, 0.3, 0.3, 0.4], car: ['car', his, 'S', 3, 90, 9, 1023, 15, 2, 1, [100, 100, 100, 100], 0, 'SSS', 1, 2], hit: ['hit', his, 1, 1, 1, 0, 90, 1, 1, 1], ret: ['ret', his], pen: ['pen', his, 60], chq: ['chq', 5], flags: ['flags', [[0, 100, 1]], [], 0], own: ['own', his, 1], res: ['res', C.map(c => [c.id, 1, 1, 0, 1, 0, 0, 0])], xx: 7 }[kind] : [kind, ...Array.from({ length: Math.floor(r() * 14) }, () => junk(r))];
+        if (Array.isArray(m) && m[1] === mine) continue; // (about his own car he may say what he likes: tested below)
+        if (hear(mine, JSON.parse(JSON.stringify(m)))) { taken++; if (m[1] === his) forged++; }
+      }
+      const n = r() < 0.5 ? Math.floor(r() * 1500) : 8 + 38 * Math.floor(1 + r() * 5), b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = r() * 256; if (n > 8 && r() < 0.8) { b[0] = 0x53; b[1] = H.net.rn; const dv = new DataView(b.buffer); dv.setUint32(2, H.net.n - 10); b[6] = (n - 8) / 38; b[7] = 0; b[8] = r() < 0.7 ? his : 0; }
+      states(mine, b);
+      const now = [0, 2, 3, 4, 5].map(i => [C[i].x, C[i].y, C[i].vx, C[i].penalty, C[i].lapTimes.length, C[i].retired, C[i].finished].join()); if (now.some((s, i) => s !== was[i])) thrown = 'somebody else\'s car was changed';
+      if (!sound(H.race)) thrown = 'a number is broken';
+    } catch (e) { thrown = String(e.stack || e); }
+  });
+  const tb = w.M.map(A => table(A.race));
+  say(!thrown && !forged && !w.timeout && tb.every(t => t === tb[0]), 'strangers', `${sent} false events from a guest to the host, ${taken} taken (${forged} of them about another's car), ${H.net.bad} refused; ${thrown || 'every number sound, nobody else touched'}; results ${tb.every(t => t === tb[0]) ? 'the same on all' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  // about his own car: any values at all in his own packets
+  const v = new World({ players: 2, field: 4, laps: 1, net: { D: 40, J: 10, loss: 0 } }), K = v.M[0]; let bad = null, n2 = 0;
+  v.run(W => K.race.time > 40, (W, A) => {
+    if (A !== K || !K.race.green || bad) return;
+    try {
+      for (let k = 0; k < 4; k++) { const kind = ['lap', 'car', 'hit', 'ret'][Math.floor(r() * 3)], m = [kind, 1, ...Array.from({ length: { lap: 7, car: 13, hit: 8, ret: 0 }[kind] }, () => (r() < 0.8 ? Math.floor(r() * 90) : junk(r)))]; K.net.hear(1, m); n2++; }
+      const b = new Uint8Array(46), dv = new DataView(b.buffer), q = K.race.cars[1]; for (let i = 8; i < 46; i++) b[i] = r() * 256; b[0] = 0x53; b[1] = K.net.rn; dv.setUint32(2, K.net.n - 5); b[6] = 1; b[8] = 1; dv.setInt32(12, (q.x + (r() - 0.5) * 60) * 1000); dv.setInt32(16, (q.y + (r() - 0.5) * 60) * 1000); b[45] = 0; K.net.states(1, b);
+      if (!sound(K.race)) bad = 'a number is broken';
+    } catch (e) { bad = String(e.stack || e); }
+  });
+  say(!bad, 'strangers', `${n2} events and as many states of any value about his own car: ${bad || 'every number on the host stays sound'}; the host\'s own car ${K.race.cars[0].retired ? 'out' : 'still racing'}, at ${K.race.cars[0].dist.toFixed(0)} m`);
+};
+// the lobby (js/net.js) with a made up page around it and made up connections
+T.lobby = () => {
+  const g = globalThis; if (!F1.Net) { g.document = g.document || { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true }; g.addEventListener = g.addEventListener || (() => {}); g.removeEventListener = g.removeEventListener || (() => {}); g.location = g.location || { origin: 'http://x', pathname: '/', search: '', hash: '' }; require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/net.js'), 'utf8'), { filename: 'net.js' }); }
+  const N = F1.Net, s = N.host({ name: 'Host', team: 0, driver: 0 }), bad = [], wire = () => { const d = { out: [], open: true, event(m) { d.out.push(JSON.parse(JSON.stringify(m))); }, state() {}, close() { d.open = false; if (d.ondown) d.ondown(); } }; s.enter(d); d.say = m => d.onevent(typeof m === 'string' ? m : JSON.stringify(m)); d.last = k => d.out.filter(m => m[0] === k).pop(); return d; };
+  const ck = (ok, what) => { if (!ok) bad.push(what); }, hello = (o, d = wire()) => { d.say(['hello', Object.assign({ p: 1, v: N.BUILD, name: 'Guest', team: 0, driver: 0 }, o)]); return d; };
+  const a = hello({ name: '<img src=x onerror=alert(1)>' }), A = s.players.get(1); ck(A && !/[<>=()]/.test(A.name) && A.name.length <= 16, 'markup in a name: ' + (A && A.name)); ck(A && (A.team !== 0 || A.driver !== 0), 'two players in one car');
+  ck((hello({ v: 'older' }).last('no') || [])[1] === 'version', 'an old version was let in'); ck((hello({ p: 9 }).last('no') || [])[1] === 'version', 'another protocol was let in');
+  { const d = wire(); d.say('{{{'); d.say('[1,2'); d.say(['me', { name: 'x' }]); d.say(['start', {}]); d.say('x'.repeat(200000)); d.say(null); d.say([]); d.say({}); ck(s.players.size === 2, 'somebody got in without a hello'); d.say(['hello', null]); ck(!d.open, 'an empty hello was kept'); }
+  for (const o of [{ name: null }, { name: 5, team: 'x', driver: {} }, { name: '\u202Eabc\u0000', team: 1e9, driver: -1 }, { name: 'Guest', team: NaN }]) hello(o); ck(s.list().every(p => typeof p.name === 'string' && p.name && p.team >= 0 && p.team < F1.Data.TEAMS.length && (p.driver === 0 || p.driver === 1)), 'a broken player'); ck(new Set(s.list().map(p => p.name)).size === s.players.size && new Set(s.list().map(p => p.team * 2 + p.driver)).size === s.players.size, 'two with one name or one car');
+  hello({}); hello({}); const n = s.players.size; ck(n === 8, 'eight players: ' + n); ck((hello({}).last('no') || [])[1] === 'full', 'a ninth player was let in');
+  // what only the host may say changes nothing when a guest says it
+  const was = JSON.stringify([s.set, s.track, s.state]); for (const m of [['lobby', { players: [] }], ['start', { rn: 1 }], ['no', 'kick'], ['end'], ['setup', { laps: 50 }], ['kick', 0], ['go', 1], ['trk', 1, 'ok'], ['me', { name: 'A', id: 0, trk: 'ok', ready: true, away: false }], ['loaded', 1], ['r', 1, ['pen', 0, 60]]]) a.say(m); ck(JSON.stringify([s.set, s.track, s.state]) === was, 'a guest changed the lobby'); ck(!s.players.get(1).ready, 'ready without the circuit');
+  // a flood: most of it falls away, and who does not stop is shown out
+  let k = 0; const t0 = Date.now(); while (a.open && k < 20000) { a.say(['p', k, 1]); k++; } ck(!a.open, 'a flood went on'); ck(Date.now() - t0 < 2000, 'a flood cost ' + (Date.now() - t0) + ' ms');
+  ck(s.players.size === n - 1, 'the flooder is still in');
+  // the guest's side: a host who sends nonsense
+  const r = U.rng(5), gs = N.guest({ name: 'Me' }), h = { event() {}, state() {}, close() { h.open = false; }, open: true }; gs.join(h); h.onup(); h.onevent('["hi",3]'); ck(gs.state === 'lobby' && gs.me === 3, 'the guest did not get in');
+  try { for (let i = 0; i < 6000; i++) { const kd = ['q', 'hi', 'lobby', 'start', 'go', 'late', 'r', 'xx'][Math.floor(r() * 8)]; h.onevent(JSON.stringify(i % 3 ? [kd, junk(r), junk(r)] : [kd, { players: junk(r), track: { n: 1, id: junk(r), print: 'x', name: junk(r) }, set: { laps: junk(r), mode: junk(r), weather: junk(r) }, cars: junk(r), grid: junk(r), who: junk(r) }])); } } catch (e) { bad.push('the guest fell over: ' + (e.stack || e)); }
+  ck(!gs.race, 'nonsense started a race'); ck(Object.keys(N.SETS).every(q => N.SETS[q].includes(gs.set[q])), 'a setting outside its list: ' + JSON.stringify(gs.set));
+  for (const t of ['', 'slip-', 'slip-' + 'A'.repeat(130), 'x'.repeat(1e5), 'slip-' + '_'.repeat(700), null, 7, {}]) { const q = N.Codes.read(t); ck(q.err, 'a false code was read'); }
+  s.leave(); say(!bad.length, 'lobby', bad.length ? bad.join('; ') : `names cleaned, one car each, 8 at most, old versions, nonsense and host's orders from guests refused, a flood cut off after ${k} messages`);
+};
 if (require.main === module) {
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T);
   if (process.env.LIST) { console.log(Object.keys(T).join(' ')); process.exit(); }
