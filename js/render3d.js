@@ -8917,7 +8917,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (const [kind, l] of [['sc', 0], ['med', 7]]) {
           const i = mod(iE - Math.round((back + l) / ds), N);
           if (isNaN(off[i])) break;
-          const o = off[i] + Math.sign(off[i] || 1) * (lane / 2 + 3.4), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o;
+          // (further out where the lane slants away under them: they stand along the lap, and a corner came through its wall)
+          const a = off[mod(i - 2, N)], b = off[mod(i + 2, N)], slant = a === a && b === b ? Math.min(1.8, Math.abs(b - a) / (4 * ds) * 3.6) : 0;
+          const o = off[i] + Math.sign(off[i] || 1) * (lane / 2 + 3.4 + slant), x = tr.x[i] + tr.nx[i] * o, z = tr.y[i] + tr.ny[i] * o;
           if (used(x, z, 3.2) || !decOK(x, z, 3.2) || !roadOK(x, z, 1.2)) break;
           got.push({ i, sd: Math.sign(off[i] || 1), x, z, r: 3.2, kind, v: 0, flip: false });
         }
