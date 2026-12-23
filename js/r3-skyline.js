@@ -188,8 +188,9 @@
     }
     if (top) S.quad(P(-hu, hv, y1), P(hu, hv, y1), P(hu, -hv, y1), P(-hu, -hv, y1), rc, [0, 0, 0, 0, 0, 0, 0, 0], seed, 0);
   }
-  // (a big city's walls carry their height with their seed, for the lights on their heads)
-  const sdH = (seed, H, big) => big ? Math.floor(H) + Math.min(0.999, seed) : seed;
+  // (a big city's walls carry their height with their seed, for the lights on their heads: the seed in steps, as a number that
+  // large loses its last places between two corners, and the windows' chance made noise of that)
+  const sdH = (seed, H, big) => big ? Math.floor(H) + (Math.floor(Math.min(0.999, seed) * 1024) + 0.5) / 1024 : seed;
   // a hipped roof over a box (its ridge along the longer side), from y to y + h, eaves out by e
   function hip(S, x, z, ang, hu, hv, y, h, rc, seed) {
     const ca = Math.cos(ang), sa = Math.sin(ang), P = (a, b, yy) => [x + ca * a - sa * b, yy, z + sa * a + ca * b];
@@ -241,7 +242,7 @@ float fpul(float x, float w, float a, float b) { w = max(w, 1e-4); return (pint(
 void main() {
   #include <logdepthbuf_fragment>
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-  float st = floor(vA.w + 0.5), seed = fract(vA.z), top = floor(vA.z), up = vA.y;   // (top: the wall's height in metres, where it is a big city's)
+  float st = floor(vA.w + 0.5), seed = uBig.x > 0.5 ? floor(fract(vA.z) * 1024.0) / 1024.0 : fract(vA.z), top = floor(vA.z), up = vA.y;   // (top: the wall's height in metres, where it is a big city's)
   vec3 alb = vC, em = vec3(0.0);
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 amb = uAmb * mix(vec3(1.0), uAmbTint, (1.0 - smoothstep(0.0, 0.3, ndl)) * 0.6) * (0.82 + 0.18 * N.y) * uSky.w;
@@ -264,6 +265,8 @@ void main() {
     else if (st < 7.5) { bf = vec3(7.0, 9.0, 0.12); rc = vec4(0.1, 0.9, 0.72, 0.86); shop = 0.0; shut = 0.0; }
     else if (st < 8.5) { bf = vec3(3.6, 3.4, 0.4); rc = vec4(0.3, 0.7, 0.22, 0.8); shop = 4.0; shut = 0.0; }
     else { bf = vec3(6.0, 3.4, 0.0); rc = vec4(0.04, 0.96, 0.14, 0.96); shop = 0.0; shut = 0.0; }
+    // (by night a floor's edge stays a dark band between two lit rows, on a front all of glass too)
+    if (uBig.x > 0.5 && uNight > 0.5) { rc.z = max(rc.z, 0.24); rc.w = min(rc.w, 0.84); }
     float inShop = step(up, shop) * step(0.0, up);
     if (inShop > 0.5) { bf = vec3(5.0, shop, 0.7); rc = vec4(0.07, 0.93, 0.06, 0.76); shut = 0.0; }
     vec2 cu = vec2(vA.x / bf.x, (up - shop * (1.0 - inShop)) / bf.y), fw = fwidth(cu);
@@ -306,10 +309,15 @@ void main() {
       // with their head in floodlight, a few with a crown in colour. Far off the rows keep a coarse pattern of four floors, so no
       // tower fades into one even glowing stick. (up: from its foot, top: its whole height; no lift of anything dark)
       float cl = fract(seed * 23.17), tall = step(34.0, top), wing = floor(cu.x / 5.0) + floor(N.x * 2.0) * 3.0;
-      float mood = h21(vec2(floor(cu.y / 4.0), wing) + seed * 57.0), row = h21(vec2(floor(cu.y), seed * 91.0)), sh = (cl < 0.35 ? 0.05 : 0.16) * (mood < 0.4 ? 0.2 : mood < 0.8 ? 0.9 : 2.2) + 0.5 * step(row, cl < 0.35 ? 0.01 : 0.07);
+      float mood = h21(vec2(floor(cu.y / 4.0), wing) + seed * 57.0), row = h21(vec2(floor(cu.y), seed * 91.0)), sh = (cl < 0.35 ? 0.04 : 0.13) * (mood < 0.4 ? 0.3 : mood < 0.8 ? 0.9 : 1.6) * (row < 0.45 ? 0.3 : row < 0.8 ? 1.0 : 2.4) + 0.5 * step(0.93, row) * step(0.35, cl);
       float on = mix(step(h21(vec2(floor(cu.x / (2.0 + floor(row * 4.0))), cell.y) + seed * 113.0), sh), sh, far);
       vec3 wc = h21(vec2(seed * 31.0, row * 7.0)) < uBig.y ? vec3(1.0, 0.74, 0.46) : vec3(0.84, 0.94, 1.0);
+      // (a solid pier at every fifth bay)
+      float pier = mix(fpul(cu.x / 5.0, fw.x / 5.0, 0.14, 1.0), 1.0, inShop); m *= pier;
       em = wc * on * m * (0.35 + 1.1 * h2 * h2) * (1.0 + 0.8 * inShop) * uSky.y;
+      // (the town's glow on the wall, as on the near ones, js/r3-bigcity.js bcBase: a shade less on every other side, so that a
+      // tower keeps its edges, and less on glass, so that it keeps its floors)
+      em += (0.45 * alb + 0.17) * vec3(0.03, 0.029, 0.029) * mix(vec3(0.78, 0.8, 0.86), vec3(1.4, 1.25, 1.05), exp(-max(up, 0.0) / 38.0)) * (1.0 - 0.65 * m) * (0.7 + 0.5 * step(0.5, fract(floor(N.x * 2.0 + N.z + 0.5) * 0.5 + 0.25)));
       float hd = top - up;
       if (cl > 0.8 && tall > 0.5) {
         vec3 lc = cl < 0.95 ? mix(vec3(1.0, 0.84, 0.6), vec3(0.9, 0.96, 1.0), step(0.5, fract(seed * 5.3))) : fract(seed * 7.7) < 0.4 ? vec3(0.2, 0.4, 1.0) : fract(seed * 7.7) < 0.7 ? vec3(0.1, 0.8, 0.9) : vec3(0.8, 0.2, 0.9);
