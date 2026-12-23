@@ -2101,7 +2101,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

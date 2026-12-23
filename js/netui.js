@@ -145,7 +145,7 @@
       }
       // the lobby
       const T = s.track, why = s.host ? s.wait() : ''; head(left, s.host ? 'Your lobby' : 'Lobby', 'Beta'); wbox(left);
-      const say = { track: 'Choose a circuit first.', away: 'Waiting for everybody to come back from the last race.', checking: 'Checking that everybody has the same circuit.', circuit: 'Not everybody has this circuit. The list on the right says who.', alone: 'Invite at least one player.', ready: 'Waiting until everybody is ready.' };
+      const say = { track: 'Choose a circuit first.', away: 'Waiting for everybody to come back from the last race.', checking: 'Checking that everybody has the same circuit.', circuit: 'Not everybody has this circuit. The list on the right says who.', alone: 'Invite at least one player.', loading: s.host && s.list()[0].prep < 100 ? `Loading the circuit here, ${s.list()[0].prep} %.` : 'A player is still loading the circuit. The list says who.', ready: 'Waiting until everybody is ready.' };
       if (s.host) {
         row(Z, left, 'start', 'Start the race', why ? say[why] : 'Everybody is ready', () => { if (!s.wait()) s.start(); else F1.Audio.ui.back(); }, { cls: 'nx-go' + (why ? ' off' : '') });
         row(Z, left, 'inv', 'Invite a player', s.players.size >= Net.CFG.MAX ? 'The lobby is full' : 'Makes a link for one friend', () => { if (s.players.size < Net.CFG.MAX) invite(); });
@@ -153,7 +153,7 @@
         const g = h('div', 'nx-set'); left.appendChild(g);
         for (const k of SHOWN) opt(Z, g, 's-' + k, NAMES[k][0], word(k, s.set[k]), d => { const A = allowed(k, s.set), v = A[(A.indexOf(s.set[k]) + d + A.length) % A.length]; s.setup({ [k]: v }); me.set = s.set; keep(); });
       } else {
-        const st = s.trk, has = { ok: 'You have this circuit', busy: 'Checking your copy of the circuit', none: T && T.kind === 'import' ? 'This is a track the host has imported, and you do not have it. Import the same mod file (Race, Circuits, Import), then come back with a new link.' : 'This circuit cannot be built here. Ask the host for another one.', diff: T && T.kind === 'import' ? 'Your copy of this track is different from the host\u2019s. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently here. Ask the host for another one.' }[st];
+        const st = s.trk, has = { ok: 'You have this circuit', busy: 'Checking your copy of the circuit', none: T && T.kind === 'import' ? 'This is a track the host has imported, and you do not have it. Import the same mod file (Race, Circuits, Import), then come back with a new link.' : 'This circuit cannot be built here. Ask the host for another one.', diff: T && T.kind === 'import' ? 'Your copy of this track is different from the host\u2019s. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently in your browser. Use the same browser as the host, or ask for another circuit.' }[st];
         const c = h('div', 'nx-b nx-trk nx-still', '<b></b><small></small>'); c.firstChild.textContent = T ? T.name : 'The host is choosing a circuit'; c.lastChild.textContent = T ? has : ''; left.appendChild(c); thumb(c, T && st === 'ok' ? s.local : null);
         row(Z, left, 'ready', s.my.ready ? 'You are ready' : 'I am ready', s.my.ready ? 'Press again if you are not. The host starts the race' : st === 'ok' ? 'The race can start when everybody is' : 'You can be ready once the circuit is checked', () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else F1.Audio.ui.back(); }, { cls: 'nx-go' + (s.my.ready ? ' yes' : st === 'ok' ? '' : ' off') });
         const g = h('div', 'nx-set nx-see'); left.appendChild(g); for (const k of SHOWN) { const e = h('div', 'nx-o', '<span class="nx-on"></span><b></b>'); e.firstChild.textContent = NAMES[k][0]; e.lastChild.textContent = word(k, s.set[k]); g.appendChild(e); }
@@ -171,8 +171,8 @@
         for (const p of s.list()) {
           const t = T[p.team], d = t.drivers[p.driver], e = h('div', 'nx-pl' + (p.id === s.me ? ' me' : ''), '<i></i><b></b><small></small><em></em>'); e.style.setProperty('--tc', X.tcol(t));
           e.children[1].textContent = p.name; e.children[2].textContent = `${t.name}, number ${d[3]}${p.id && p.rtt ? `, ${Math.round(p.rtt)} ms` : ''}`;
-          const st = p.away ? 'In the race' : p.trk === 'busy' ? 'Checking circuit' : p.trk === 'none' ? 'Does not have it' : p.trk === 'diff' ? 'Has a different version' : p.id === 0 ? 'Host' : p.ready ? 'Ready' : 'Not ready';
-          e.children[3].textContent = st; e.classList.add(p.away || p.trk === 'busy' ? 'wait' : p.trk !== 'ok' ? 'bad' : p.ready || p.id === 0 ? 'ok' : 'wait');
+          const st = p.away ? 'In the race' : p.trk === 'busy' ? 'Checking circuit' : p.trk === 'none' ? 'Does not have it' : p.trk === 'diff' ? 'Has a different version' : p.prep < 100 ? `Loading ${p.prep} %` : p.id === 0 ? 'Host' : p.ready ? 'Ready' : 'Not ready';
+          e.children[3].textContent = st; e.classList.add(p.away || p.trk === 'busy' || p.trk === 'ok' && p.prep < 100 ? 'wait' : p.trk !== 'ok' ? 'bad' : p.ready || p.id === 0 ? 'ok' : 'wait');
           if (s.host && p.id) { const b = h('div', 'nx-x'); b.textContent = 'Remove'; e.appendChild(b); let one = 0; Z.push({ id: 'x' + p.id, el: b, activate: () => { if (now() - one > 3000) { one = now(); b.textContent = 'Press again'; setTimeout(() => { if (b.isConnected) b.textContent = 'Remove'; }, 3000); } else s.kick(p.id); } }); }
           box.appendChild(e);
         }
@@ -187,11 +187,11 @@
     // ----- drawing: a panel is made anew when what it shows has changed, but not under a box somebody types in -----
     function draw(force) {
       if (!live()) return;
-      const s = S(), was = UI.items[UI.focus], wasId = was && was.id, L = s && [s.host, s.state, s.track, s.trk, s.set, s.my, s.note, s.wait && s.host && s.wait(), s.players.size];
+      const s = S(), was = UI.items[UI.focus], wasId = was && was.id, L = s && [s.host, s.state, s.track, s.trk, s.set, s.my, s.note, s.wait && s.host && s.wait(), s.host && s.list()[0].prep, s.players.size];
       if (s && s.host && V.at === 'invite' && V.offer && !s.invites.has(V.offer.id)) { V.at = ''; V.offer = null; } if (s && s.host && V.at === 'joining' && ![...s.invites.values()].some(q => q.state === 'joining')) V.at = '';
       if (s && !s.host && s.state === 'lobby' && V.at === 'answer') V.at = '';
       if (!s && (V.at === 'invite' || V.at === 'circuits' || V.at === 'answer' || V.at === 'joining')) V.at = '';
-      const now2 = [JSON.stringify([L, V, now() - armed < 3000, Net.last]), JSON.stringify([s && s.list().map(p => [p.id, p.name, p.team, p.driver, p.ready, p.trk, p.away, Math.round((p.rtt || 0) / 10)]), s && s.said, me, s && s.state])];
+      const now2 = [JSON.stringify([L, V, now() - armed < 3000, Net.last]), JSON.stringify([s && s.list().map(p => [p.id, p.name, p.team, p.driver, p.ready, p.trk, p.away, p.prep, Math.round((p.rtt || 0) / 10)]), s && s.said, me, s && s.state])];
       [left, right].forEach((box, k) => {
         if (now2[k] === sig[k] && !(force && k === 0)) return; const f = document.activeElement; if (f && f.tagName === 'INPUT' && box.contains(f) && !(force && k === 0)) return;
         sig[k] = now2[k]; const top = box.scrollTop; box.textContent = ''; zones[k] = []; (k ? drawRight : drawLeft)(zones[k]); box.scrollTop = top;

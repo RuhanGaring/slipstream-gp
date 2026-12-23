@@ -30,6 +30,9 @@
     lost: 2.5,               // s without a state: its owner is taken for gone (the host's AI takes the car over)
     kickTau: 0.35,           // s, how long the speed of a hit lasts in a car whose owner has not answered yet
     yieldV: 3, yieldK: 14, yieldA: 70, // m/s, 1/s, m/s2: how fast a car owned elsewhere gives way to one it overlaps (at most, per metre, how soon)
+    airMax: 0.15,            // m of air as shown on this machine beyond which nobody is hit, whatever is said elsewhere
+    hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here, and the most it is put right by afterwards, over so many steps
+    joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
     accN: 6,                 // steps the measured acceleration and course rate are taken over
   };
 
@@ -235,7 +238,7 @@
       this.hit = { own: null, slack: 0, dt: DT, test: false };
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
       this.penSent = new Float64Array(N); this.homeT = 0; this.lapAt = race.cars.map(() => []); this.replay = false; this.flagSig = ''; this.sent = 0; this.got = 0; this.bad = 0; this.contacts = 0;
-      this.dead = false; this.finN = 0;
+      this.dead = false; this.finN = 0; this.books = new Map(); // (what each pair of cars has given each other: book)
       race.physLod = false;
       if (cfg.grid && cfg.grid.length === N) this.grid(cfg.grid);
     }
@@ -253,7 +256,7 @@
     send(to, m) { if (this.ev.length < EV_CAP) this.ev.push([to, m]); }
 
     // ----- in the race's step -----
-    pre() { this.n++; this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } }
+    pre() { this.n++; if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -324,8 +327,13 @@
       if (a && b) return true;
       const own = a ? B : A, rem = a ? A : B, q = a || b, race = this.race, S = this.hit;
       if (!q.has || own.inPit || rem.inPit || rem.speed > 115) return true;
-      S.own = own; S.test = q.age > P.stale || !q.apart; S.slack = Math.min(0.12, 0.015 + q.age * 0.35);
-      const x = rem.x, y = rem.y, vx = rem.vx, vy = rem.vy, r = rem.r;
+      const px = rem.x - own.x, py = rem.y - own.y; if (px * px + py * py > 64) return true;
+      const x = rem.x, y = rem.y, B1 = this.book(own, rem), near = air(own, rem); if (near < P.airMax) { const w = B1.near, l = w[w.length - 1]; if (l && l[1] >= this.n - 2) l[1] = this.n; else { w.push([this.n, this.n]); if (w.length > 12) w.shift(); } }
+      if (near > 0) return true;
+      // (shown in this car, but what its owner last said puts it well clear: it is on its way there, and this is no hit)
+      if (q.ex || q.ey) { rem.x = x - q.ex; rem.y = y - q.ey; const g = air(own, rem); rem.x = x; rem.y = y; if (g > P.airMax) { q.over = true; return true; } }
+      S.own = own; S.test = q.age > P.stale || !q.apart; S.slack = Math.min(0.2, 0.015 + q.age * 0.6);
+      const vx = rem.vx, vy = rem.vy, r = rem.r, ox = own.vx, oy = own.vy, or = own.r;
       const pen = collide(race, A, B, S);
       if (pen > 0) { q.over = true; if (S.test) { q.apart = false; return true; } } else return true;
       // It gives way by its speed, not by its place, and that speed comes and goes no faster than a car's could: the
@@ -335,8 +343,45 @@
         const nx = dx / l, ny = dy / l, vn = q.evx * nx + q.evy * ny, want = Math.min(P.yieldV, pen * P.yieldK);
         if (vn < want) { const g = Math.min(want - vn, P.yieldA * DT); q.evx += g * nx; q.evy += g * ny; }
       }
-      if (dv > 1e-6 || rem.r !== r) { q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++; }
+      if (dv > 1e-6 || rem.r !== r) {
+        q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++;
+        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0 });
+        let ax = own.vx - ox, ay = own.vy - oy; const all = Math.hypot(O.x / m + ax, O.y / m + ay);
+        if (all > P.hitV) { const f = Math.max(0, 1 - (all - P.hitV) / Math.max(1e-6, Math.hypot(ax, ay))); ax *= f; ay *= f; own.vx = ox + ax; own.vy = oy + ay; own.r = or + (own.r - or) * f; }
+        O.k1 = this.n; O.x += ax * m; O.y += ay * m;
+      }
       return true;
+    }
+    // ----- the two sides of a bump -----
+    // Each machine works out a hit for its own car, at once, against the other as shown there; no two see quite the same,
+    // so no two give quite the same. Each therefore keeps a book: what this pair of cars has given its own car (momentum,
+    // N s), bump by bump, and tells the other machine when a bump is over. Both then go to the mean of the two, each its
+    // own car, as a push spread over evenN steps. A bump only the other side felt is taken over whole, but only if the two
+    // were within airMax of each other as shown here: from further off nobody is hit. Which bumps are one is told by their
+    // times on the race's clock, which come out the same on both sides in whatever order they are heard of.
+    book(own, rem) { const k = own.id * 32 + rem.id; let b = this.books.get(k); if (!b) this.books.set(k, b = { own, rem, open: null, list: [], near: [], push: [] }); return b; }
+    even() {
+      for (const b of this.books.values()) {
+        const O = b.open;
+        if (O && (this.n - O.k1 > P.restN || this.n - O.k0 >= P.partN)) { b.open = null; this.send(-1, ['imp', b.own.id, b.rem.id, O.k0, O.k1, Math.round(O.x), Math.round(O.y)]); this.settle(b, true, O.k0, O.k1, O.x, O.y); }
+        for (let i = 0; i < b.push.length; i++) { const p = b.push[i]; if (!b.own.inPit && !b.own.retired) { b.own.vx += p.x; b.own.vy += p.y; } if (--p.n <= 0) b.push.splice(i--, 1); }
+      }
+    }
+    settle(b, mine, k0, k1, x, y) {
+      const c = { k0, k1, ox: mine ? x : 0, oy: mine ? y : 0, tx: mine ? 0 : x, ty: mine ? 0 : y, no: mine ? 1 : 0, nt: mine ? 0 : 1, cx: 0, cy: 0 };
+      for (let i = b.list.length - 1; i >= 0; i--) {
+        const q = b.list[i]; if (q.k0 > c.k1 + P.joinN || q.k1 < c.k0 - P.joinN) continue;
+        c.k0 = Math.min(c.k0, q.k0); c.k1 = Math.max(c.k1, q.k1); for (const k of ['ox', 'oy', 'tx', 'ty', 'no', 'nt', 'cx', 'cy']) c[k] += q[k]; b.list.splice(i, 1); i = b.list.length;
+      }
+      b.list.push(c); if (b.list.length > 20) b.list.shift();
+      const m = b.own.spec.mass + b.own.fuel, h = c.no ? -0.5 : -1; let gx = c.nt ? h * (c.ox + c.tx) : 0, gy = c.nt ? h * (c.oy + c.ty) : 0; const g = Math.hypot(gx, gy) / m; if (g > P.evenV) { gx *= P.evenV / g; gy *= P.evenV / g; }
+      const dx = gx - c.cx, dy = gy - c.cy; c.cx = gx; c.cy = gy;
+      if (Math.hypot(dx, dy) > 10 && b.push.length < 40) b.push.push({ x: dx / m / P.evenN, y: dy / m / P.evenN, n: P.evenN });
+    }
+    // another machine's side of a bump with a car of this one
+    told(m) {
+      const own = this.race.cars[m[2]], b = own && !this.body[own.id] && this.books.get(own.id * 32 + m[1]); if (!b) return;
+      if (b.near.some(w => w[0] <= m[4] + P.joinN && w[1] >= m[3] - P.joinN)) this.settle(b, false, m[3], m[4], m[5], m[6]);
     }
     // a hit that damaged a car of this machine (js/damage.js impact, in the car's own frame): the others show it too
     onImpact(c, a) {
@@ -475,6 +520,8 @@
             && Array.isArray(m[10]) && m[10].length === 4 && m[10].every(v => num(v, 0, 300)) && num(m[11], 0, 300) && typeof m[12] === 'string' && /^[SMHIW]{1,24}$/.test(m[12]) && int(m[13], -9, 999) && num(m[14], 0, 60)) { ok = true; this.car(c, m); } break;
         case 'hit':
           if (theirs && m.length === 10 && m.slice(2).every(v => num(v, -200, 200))) { ok = true; this.dent(c, m); } break;
+        case 'imp':
+          if (theirs && m.length === 7 && int(m[2], 0, race.cars.length - 1) && int(m[3], 0, 1e8) && int(m[4], m[3], m[3] + 2 * P.partN) && Math.abs(m[4] - this.n) < 4 * HZ && num(m[5], -2e4, 2e4) && num(m[6], -2e4, 2e4)) { ok = true; this.told(m); } break;
         case 'ret': if (theirs) { ok = true; if (!c.retired) { c.retired = true; this.say('retire', c, 'RETIRED'); } } break;
         // from the host only
         case 'pen': if (from === 0 && c && num(m[2], 0, 999)) { ok = true; const d = m[2] - this.penHost[c.id]; this.penHost[c.id] = m[2]; c.penalty += d; if (d > 0) this.say('penalty', c, TEXT.sc); } break;
@@ -680,6 +727,14 @@
     ages() { const o = {}; for (const c of this.humans) { const b = this.body[c.id]; if (b) o[c.id] = b.has ? (this.n - b.t) * DT : -1; } return o; }
   }
   const ZERO = [0];
+  // the air between two cars as they stand here, m (0: touching or in each other; 9: not near)
+  let _a = null;
+  function air(A, B) {
+    const R = F1.Race, n = R.NC; if (!_a) _a = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n));
+    R.circles(A, _a[0], _a[1], _a[2]); R.circles(B, _a[3], _a[4], _a[5]);
+    let g = 9; for (let i = 0; i < n; i++) if (_a[2][i]) for (let j = 0; j < n; j++) if (_a[5][j]) { const d = Math.hypot(_a[3][j] - _a[0][i], _a[4][j] - _a[1][i]) - _a[2][i] - _a[5][j]; if (d < g) g = d; }
+    return g > 0 ? g : 0;
+  }
   function far(race, a, b) { const L = race.track.L; let d = Math.abs(a.loc.s - b.loc.s); if (d > L / 2) d = L - d; return d > 220; }
   // a player's name as it may be shown: letters, digits and a few signs, 16 at most (nothing that could be markup)
   function cleanName(t, n = 16) { return typeof t === 'string' ? t.slice(0, 200).normalize('NFC').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/'/g, '\u2019').replace(/\s+/g, ' ').trim().slice(0, n).trim() : ''; }
@@ -690,5 +745,5 @@
     Object.defineProperty(race, 'net', { value: net, enumerable: false, configurable: true });
     return net;
   }
-  F1.NetSim = { P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName };
+  F1.NetSim = { P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, air };
 })(typeof window !== 'undefined' ? window : globalThis);

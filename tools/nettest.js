@@ -134,7 +134,7 @@ function duel(net, side, secs, o = {}) {
   w.after = (A, k) => { const c = A.race.cars[A.m], q = A.race.cars[1 - A.m]; hist[A.m][k] = { x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, d: c.loc.d, dist: c.dist }; seen[A.m][k] = [q.x, q.y, q.h, q.vx, q.vy]; };
   w.run(W => W.M.every(A => A.step > (T0 + secs) * 240));
   // the clear air between the two at a step, as it truly was (minus: into each other by so much)
-  const gap = k => { const a = hist[0][k], b = hist[1][k]; if (!a || !b || !cf) return 9; const C = w.M[0].race.cars, p = Object.assign(Object.create(C[0]), { x: a.x, y: a.y, h: a.h }), q = Object.assign(Object.create(C[1]), { x: b.x, y: b.y, h: b.h }); const n = { own: p, slack: 0, dt: DT, test: true }, r = cf(w.M[0].race, p, q, n); if (r > 0) return -r; const l = Math.hypot(a.x - b.x, a.y - b.y) || 1, sx = -Math.sin(b.h), sy = Math.cos(b.h), s = Math.sign((a.x - b.x) * sx + (a.y - b.y) * sy) || 1; if (l > 9) return 1.5; for (let g = 0.05; g < 1.5; g += 0.05) { q.x = b.x + sx * s * g; q.y = b.y + sy * s * g; if (cf(w.M[0].race, p, q, n) > 0) return g; } return 1.5; };
+  const gap = k => { const a = hist[0][k], b = hist[1][k]; if (!a || !b || !cf) return 9; const C = w.M[0].race.cars, p = Object.assign(Object.create(C[0]), { x: a.x, y: a.y, h: a.h }), q = Object.assign(Object.create(C[1]), { x: b.x, y: b.y, h: b.h }), g = NS.air(p, q); return g > 0 ? g : -cf(w.M[0].race, p, q, { own: p, slack: 0, dt: DT, test: true }); };
   return { w, hits, gap, hist, seen, T0 };
 }
 const NETS = [['no delay', { D: 0, J: 0, loss: 0 }], ['40 ms', { D: 40, J: 10, loss: 0.01 }], ['80 ms', { D: 80, J: 20, loss: 0.02 }], ['150 ms', { D: 150, J: 30, loss: 0.02 }], ['200 ms', { D: 200, J: 40, loss: 0.05 }]];
@@ -157,8 +157,12 @@ T.hit = () => {
     const near = m => k => by[m].some(b => k > b.k - 8 && k < b.last + 12), clear = R.hits.filter(h => h.k <= k1 && R.gap(h.k) > 0.3).length;
     const pairs = by[0].map(a => [a, by[1].find(b => Math.abs(b.k - a.k) < 200)]), both = pairs.filter(p => p[1]).length, one = by[0].length + by[1].length - 2 * both; const deep = Math.min(...Array.from({ length: Math.max(1, Math.floor((k1 - k0) / 4)) }, (_, i) => R.gap(k0 + i * 4)));
     const lost = [0, 1].map(m => Math.max(0, ...R.hist[m].slice(k0, k1).map((h, i, a) => (i ? Math.hypot(h.vx - a[i - 1].vx, h.vy - a[i - 1].vy) : 0))));
-    const back = [0, 1].map(m => jerk(R.seen[m], k0, k1, near(m)));
-    say(lost.every(v => v < 6) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump ${by.map(b => pc(b.map(x => x.dv), 0.5).toFixed(2)).join(' and ')} m/s, most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}`);
+    // (a car that truly did something sharp, into a wall for instance, is shown doing it a little later)
+    const wild = m => { const h = R.hist[1 - m], W = []; for (let k = k0; k < k1; k += 4) if (jerk(h, k, k + 4) > 5) W.push(k); return k => W.some(q => k >= q - 4 && k < q + 150); }, wd = [wild(0), wild(1)];
+    const back = [0, 1].map(m => jerk(R.seen[m], k0, k1, k => near(m)(k) || wd[m](k)));
+    // what each bump gave the two in the end, both sides' books
+    const bk = [0, 1].map(m => [...R.w.M[m].net.books.values()].flatMap(b => b.list).filter(c => c.k0 > k0 && c.k1 < k1)), ms = R.w.M[0].race.cars[0].spec.mass, ev = bk[0].map(a => [a, bk[1].find(b => Math.abs(b.k0 - a.k0) < 120)]).filter(p => p[1]).map(([a, b]) => [Math.hypot(a.ox, a.oy) / ms, Math.hypot(b.ox, b.oy) / ms, Math.hypot(a.ox + a.cx, a.oy + a.cy) / ms, Math.hypot(b.ox + b.cx, b.oy + b.cy) / ms, Math.hypot(a.ox + a.cx + b.ox + b.cx, a.oy + a.cy + b.oy + b.cy) / ms]), med = i => pc(ev.map(e => e[i]), 0.5).toFixed(2);
+    say(lost.every(v => v < 6) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s, unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}`);
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
   }
 };
@@ -214,6 +218,14 @@ T.same = () => {
   const all = new Map(run(ids).map(l => [l[1], l[2]])), one = ids.map(id => (run([id])[0] || [])[2]), off = ids.filter((id, i) => !one[i] || one[i] !== all.get(id));
   say(!off.length, 'same', off.length ? 'differ or not built: ' + off.join(', ') : `${ids.length} circuits, each built in a process that had never opened one and in one that had built the others: the same fingerprints`); if (process.env.V) ids.forEach((id, i) => console.log('      ' + id + ' ' + one[i] + ' ' + all.get(id)));
 };
+// Two browsers whose sines differ in the last digit must agree; a road or a wall somewhere else must not
+T.alike = () => {
+  const C = page().Check, tr = F1.Race.getTrack(process.env.IDS || TRACK), a = C.shape(tr), r = U.rng(4), copy = f => { const o = Object.assign({}, tr); for (const k of ['x', 'y', 'z', 'hwA', 'bank']) o[k] = Float64Array.from(tr[k], f); for (const k of ['runW', 'barr']) o[k] = tr[k].map(v => Float64Array.from(v, f)); return o; };
+  const tiny = copy(v => v * (1 + (r() - 0.5) * 1e-7)), edge = copy(v => v); for (const s of [0, 1]) for (let i = 1; i < tr.N; i++) if (tr.barr[s][i] !== tr.barr[s][i - 1] && r() < 0.03) edge.barr[s][i] = tr.barr[s][i - 1];
+  const road = copy(v => v); for (let i = 200; i < 260; i++) road.x[i] += 0.3; const wall = copy(v => v); for (let i = 200; i < 420; i++) wall.barr[0][i] += 1; const hill = copy(v => v); for (let i = 0; i < tr.N; i++) hill.z[i] *= 1.05;
+  const res = [['a last digit off', tiny, true], ['some wall ends one step on', edge, true], ['30 cm of road moved', road, false], ['440 m of wall moved', wall, false], ['hills 5 % higher', hill, false]].map(([n, o, want]) => [n, C.alike(a, C.shape(o)) === want]);
+  say(res.every(x => x[1]), 'alike', `${(a.byteLength / 1024).toFixed(1)} kB for ${(tr.L / 1000).toFixed(1)} km; ` + res.map(x => x[0] + (x[1] ? '' : ' WRONG')).join(', '));
+};
 // the lobby with made up connections
 T.lobby = () => {
   page();
@@ -249,14 +261,16 @@ T.pits = () => {
 };
 // the safety car, sent out by the host after a lap
 T.safety = () => {
-  const w = new World({ players: 2, field: 8, laps: 5, sc: 'on', net: { D: 60, J: 20, loss: 0.02 } }), H = w.M[0].race, Q = w.M[1].race; let out = 0, seen = 0, far = 0, back = 0, over = 0, called = false; const st = [new Set(), new Set()], gapT = [];
+  const w = new World({ players: 2, field: 8, laps: 5, sc: 'on', net: { D: 60, J: 20, loss: 0.02 } }), H = w.M[0].race, Q = w.M[1].race; let out = 0, seen = 0, far = 0, back = 0, over = 0, called = false; const st = [new Set(), new Set()], at = [[], []];
   w.run(W => W.M.every(A => A.race.done), (W, A) => {
     if (!called && H.green && H.cars.some(c => c.lap >= 2 && c.dist > 900)) { called = true; Object.assign(H.sc, { fired: true, state: 'pending', t: H.time + 2.5, car: H.cars[5] }); }
     for (const k of [0, 1]) if (W.M[k].race.sc) st[k].add(W.M[k].race.sc.state);
-    if (A.m === 1 && H.sc && Q.sc && H.sc.state !== 'none' && Q.sc.state !== 'none') { out++; const d = Math.abs(H.sc.dist - Q.sc.dist); if (Math.abs(W.M[0].step - W.M[1].step) < 8) far = Math.max(far, d); }
+    if (A.m === 1 && H.sc && Q.sc && H.sc.state !== 'none' && Q.sc.state !== 'none') { out++; at[1][A.step] = [Q.sc.x, Q.sc.y, Q.sc.vis]; }
+    if (A.m === 0 && H.sc && H.sc.state !== 'none') at[0][A.step] = [H.sc.x, H.sc.y, H.sc.vis];
   });
+  for (let k = 0; k < at[1].length; k++) { const q = at[1][k]; if (!q) continue; let p = null; for (let d = 0; d < 6 && !p; d++) p = at[0][k - d] || at[0][k + d]; if (p && p[2] && q[2]) { seen++; far = Math.max(far, Math.hypot(p[0] - q[0], p[1] - q[1])); } }
   const tb = w.M.map(A => table(A.race));
-  say(!w.timeout && tb[0] === tb[1] && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  say(!w.timeout && tb[0] === tb[1] && far < 3 && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
   if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
 };
 if (require.main === module && process.argv[2] === '--print') {

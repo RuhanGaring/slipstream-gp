@@ -1279,6 +1279,16 @@
     },
   };
 
+  // Multiplayer: the lobby's circuit is loaded while the players are still in the lobby, its data, sky and world a few
+  // milliseconds at a time (js/net.js prepare). A race started meanwhile waits for the build under way (launch).
+  let prepP = null, prepWant = null;
+  Game.netPrep = id => {
+    prepWant = id;
+    const go = async () => { if (prepWant !== id) return false; await venueFor(id); if (prepWant !== id || Game.state !== 'menu') return false; await buildWorldAsync(Race.getTrack(id)); return true; };
+    const p = prepP = (prepP || Promise.resolve()).then(go, go), end = () => { if (prepP === p) prepP = null; };
+    p.then(end, end); return p;
+  };
+
   // the first time the game opens it asks what kind of driver this is, sets everything for that
   // and goes straight to a race. The welcome never returns once answered.
   const WELCOME = {
@@ -1752,7 +1762,7 @@
       // part, once the venue's sky and light probe are in)
       // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
       // a few milliseconds at a time, so the map keeps moving)
-      venueFor(def.id).then(() => afterPaint(() => {
+      (prepP ? prepP.then(() => venueFor(def.id), () => venueFor(def.id)) : venueFor(def.id)).then(() => afterPaint(() => {
         const tL = performance.now();
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
         buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e)).then(() => {

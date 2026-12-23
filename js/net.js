@@ -163,6 +163,22 @@
       for (const k of ['N', 'L', 'x', 'y', 'z', 'hwA', 'bank', 'kerbL', 'kerbR', 'kerbH', 'runT', 'runW', 'barr', 'pit', 'sectors', 'drs', 'grid', 'dir']) deep(tr[k]);
       return Check.sha(q);
     },
+    // The same circuit as numbers, for when the fingerprints differ: browsers may work out a sine differently in its last
+    // digit, which a fingerprint cannot forgive. The mean of every 12 steps of the road (some 25 m) in centimetres: where
+    // it runs, how high and how wide, which must agree to 3 cm; then walls, run-off, kerbs, pit lane, grid and timing
+    // lines, of which one in a hundred may differ (an edge that falls one step further on).
+    shape(tr) {
+      const N = tr.N, B = 12, q = [0, 0], cm = v => (v === v && Math.abs(v) < 2e7 ? Math.round(v * 100) : 0x7fffffff);
+      const deep = v => { if (v == null || typeof v === 'function' || typeof v === 'string') return; if (typeof v !== 'object') q.push(cm(+v)); else if (v.length === N && typeof v[0] === 'number') { for (let i = 0; i < N; i += B) { let s = 0, n = 0; for (let k = i; k < i + B && k < N; k++, n++) s += v[k]; q.push(cm(s / n)); } } else for (const k of ArrayBuffer.isView(v) ? v.keys() : Object.keys(v).sort()) deep(v[k]); };
+      for (const k of ['N', 'L', 'x', 'y', 'z', 'hwA']) deep(tr[k]); q[0] = q.length;
+      for (const k of ['bank', 'kerbL', 'kerbR', 'kerbH', 'runT', 'runW', 'barr', 'pit', 'sectors', 'drs', 'grid', 'dir']) deep(tr[k]); q[1] = q.length;
+      return Int32Array.from(q);
+    },
+    alike(a, b) {
+      if (a.length !== b.length || a.length < 100 || a[0] !== b[0]) return false; let off = 0, run = 0;
+      for (let i = 2; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 3) { if (i < a[0] || ++run > 2) return false; off++; } else run = 0;
+      return off <= (a.length - a[0]) * 0.01;
+    },
     // { state: 'ok', print } or { state: 'none' } (this machine does not have it) for a circuit's id
     of(id) {
       const imp = F1.ACImport && F1.ACImport.entry(id), key = id + (imp ? '@' + imp.at : '');
@@ -236,6 +252,8 @@
       switch (m[0]) {
         case 'p': if (num(m[1], 0, 1e12)) { p.d.event(['q', m[1], this.race ? this.race.pos() : null]); if (num(m[2], 0, 60000)) p.rtt = m[2]; } return;
         case 'me': if (m[1] && this.state === 'lobby') { this.seat(p, m[1]); this.tell(); } return;
+        case 'shape': if (this.track && this.track.print && m[1] === this.track.n && p.shapeN !== m[1] && this.track.kind !== 'import') { p.shapeN = m[1]; try { const a = Check.shape(F1.Race.getTrack(this.track.id)); p.d.event(['shape', m[1], b64u(new Uint8Array(a.buffer))]); } catch (e) { /* none then */ } } return;
+        case 'prep': if (this.track && m[1] === this.track.n && int(m[2], 0, 100)) { p.prep = m[2]; this.tell(); } return;
         case 'trk': if (this.track && m[1] === this.track.n && ['ok', 'none', 'diff', 'busy'].includes(m[2])) { p.trk = m[2]; if (m[2] !== 'ok') p.ready = false; this.tell(); } return;
         case 'loaded': if (this.race && m[1] === this.rn) { p.loaded = true; this.go(); this.tell(); } return;
         case 'back': if (m[1] === this.rn) { p.away = false; this.tell(); } return;
@@ -266,7 +284,7 @@
     // the lobby as it stands, to everybody
     tell() {
       if (!this.host) return;
-      const L = { players: this.list().map(p => [p.id, p.name, p.team, p.driver, p.ready ? 1 : 0, p.trk, Math.round(p.rtt), p.away ? 1 : 0]), track: this.track, set: this.set, state: this.state };
+      const L = { players: this.list().map(p => [p.id, p.name, p.team, p.driver, p.ready ? 1 : 0, p.trk, Math.round(p.rtt), p.away ? 1 : 0, p.prep | 0]), track: this.track, set: this.set, state: this.state };
       for (const p of this.players.values()) if (p.d) p.d.event(['lobby', L]);
       changed();
     }
@@ -282,31 +300,52 @@
       const def = F1.Tracks.byId(id); if (!def || !this.host) return;
       const n = (this.track ? this.track.n : 0) + 1, imp = !!def.imported;
       this.track = { n, id, name: NS.cleanName(def.name, 40) || 'Circuit', kind: imp ? 'import' : def.gen ? 'made' : 'game', print: '' };
-      for (const p of this.players.values()) if (p.d) { p.trk = 'busy'; p.ready = false; }
+      this.pickAt = now(); for (const p of this.players.values()) { p.prep = 0; if (p.d) { p.trk = 'busy'; p.ready = false; } }
       this.players.get(0).trk = 'busy'; this.tell();
       clearTimeout(this.pickT);
       // (stepping through the list builds only the circuit it stops at)
       this.pickT = setTimeout(() => Check.of(id).then(r => {
         if (!this.track || this.track.n !== n || this.over) return;
-        this.track.print = r.print || ''; this.players.get(0).trk = r.state === 'ok' ? 'ok' : 'none'; this.tell();
+        this.track.print = r.print || ''; this.players.get(0).trk = r.state === 'ok' ? 'ok' : 'none'; this.tell(); if (r.state === 'ok') this.prepare(n, id);
       }, e => { if (this.track && this.track.n === n) { this.players.get(0).trk = 'none'; this.note = String(e && e.message || e); this.tell(); } }), 500);
     }
     // a guest: has this machine got the host's circuit, the very same one?
     compare() {
       const T = this.track; if (!T || !T.print || this.seen === T.n) return;
-      this.seen = T.n; const say = s => { if (this.track && this.track.n === T.n) { this.trk = s; this.link && this.link.event(['trk', T.n, s]); changed(); } };
+      this.seen = T.n; const say = s => { if (this.track && this.track.n === T.n) { this.trk = s; this.link && this.link.event(['trk', T.n, s]); changed(); if (s === 'ok') this.prepare(T.n, this.local); } };
       say('busy');
       const imp = T.kind === 'import' && F1.ACImport ? F1.ACImport.list() : null;
       (imp ? (async () => { // (an import goes by its fingerprint: its number in the list is each computer's own)
         let same = 'none';
         for (const e of imp) { const r = await Check.of(e.def.id).catch(() => null); if (r && r.print === T.print) { this.local = e.def.id; return 'ok'; } if (e.def.id === T.id || NS.cleanName(e.def.name, 40) === T.name) same = 'diff'; }
         return same;
-      })() : T.kind === 'import' ? Promise.resolve('none') : Check.of(T.id).then(r => { this.local = T.id; return r.state !== 'ok' ? 'none' : r.print === T.print ? 'ok' : 'diff'; })).then(say, () => say('none'));
+      })() : T.kind === 'import' ? Promise.resolve('none') : Check.of(T.id).then(r => { this.local = T.id; return r.state !== 'ok' ? 'none' : r.print === T.print ? 'ok' : this.ask(T.n, T.id); })).then(say, () => say('none'));
+    }
+    // (another fingerprint: the host's circuit in numbers, held against this one; 'ok' or 'diff')
+    ask(n, id) {
+      return new Promise(ok => {
+        const end = r => { clearTimeout(t); if (this.shaped === take) this.shaped = null; ok(r); }, t = setTimeout(() => end('diff'), 15000);
+        const take = this.shaped = (k, text) => { if (k !== n) return; let a = null; try { const b = unb64u(text); a = new Int32Array(b.buffer, 0, b.length >> 2); } catch (e) { /* not numbers */ } end(a && Check.alike(a, Check.shape(F1.Race.getTrack(id))) ? 'ok' : 'diff'); };
+        this.link.event(['shape', n]);
+      });
+    }
+    // The circuit is loaded here and now, on every player's machine, so that the race need not wait for it. The host's
+    // also lets its AI drivers learn a generated one. Told to all: 0 to 100
+    async prepare(n, id) {
+      const on = () => this.track && this.track.n === n && !this.over && this.state === 'lobby', tell = v => { if (!on()) return; if (this.host) { const p = this.players.get(0); if (p.prep !== v) { p.prep = v; this.tell(); } } else if (this.prep !== v) { this.prep = v; this.link && this.link.event(['prep', n, v]); } };
+      this.prep = -1; tell(0);
+      try {
+        const J = F1.LearnJob, def = F1.Tracks.byId(id);
+        if (this.host && J && def && (def.gen || def.imported) && J.status(id).state !== 'done') { const off = J.onChange(q => { if (q.id === id) tell(Math.min(80, Math.round((q.p || 0) * 16) * 5)); }); try { await J.start(id); } catch (e) { /* learned while loading then */ } off(); }
+        if (on() && F1.Game.netPrep) { tell(this.host ? 80 : 10); await F1.Game.netPrep(id); }
+      } catch (e) { console.warn('net: the circuit is loaded with the race', e); }
+      tell(100);
     }
     // why the race cannot start yet: '' when it can
     wait() {
       const L = this.list();
       if (!this.track || !this.track.print) return 'track'; if (L.some(p => p.away)) return 'away'; if (L.some(p => p.trk !== 'ok')) return L.some(p => p.trk === 'busy') ? 'checking' : 'circuit';
+      if (L.some(p => (p.prep | 0) < 100) && now() - this.pickAt < 150000) return 'loading'; // (after that the host need not wait any longer)
       if (L.length < 2) return 'alone'; if (L.some(p => p.d && !p.ready)) return 'ready';
       return '';
     }
@@ -382,6 +421,7 @@
         case 'lobby': return this.lobby(m[1]);
         case 'start': return this.started(m[1]);
         case 'go': if (this.race && m[1] === this.rn) this.race.begin(now() + 900); return;
+        case 'shape': if (this.shaped && typeof m[2] === 'string') this.shaped(m[1], m[2]); return;
         case 'late': if (this.race && m[1] === this.rn) { this.note = 'late'; this.race.stop('late'); } return;
         case 'r': if (this.race && m[1] === this.rn) this.race.mail({ e: m[2], from: 0 }); return;
         case 'no': this.end(['version', 'full', 'racing', 'kick', 'flood', 'bad'].includes(m[1]) ? m[1] : 'lost'); return;
@@ -392,7 +432,7 @@
     lobby(L) {
       if (!L || !Array.isArray(L.players) || L.players.length > CFG.MAX) return;
       const T = F1.Data.TEAMS.length, P = new Map();
-      for (const p of L.players) if (Array.isArray(p) && int(p[0], 0, CFG.MAX - 1) && int(p[2], 0, T - 1) && int(p[3], 0, 1)) P.set(p[0], { id: p[0], name: NS.cleanName(p[1]) || 'Player', team: p[2], driver: p[3], ready: p[4] === 1, trk: ['ok', 'none', 'diff', 'busy'].includes(p[5]) ? p[5] : 'busy', rtt: num(p[6], 0, 60000) ? p[6] : 0, away: p[7] === 1 });
+      for (const p of L.players) if (Array.isArray(p) && int(p[0], 0, CFG.MAX - 1) && int(p[2], 0, T - 1) && int(p[3], 0, 1)) P.set(p[0], { id: p[0], name: NS.cleanName(p[1]) || 'Player', team: p[2], driver: p[3], ready: p[4] === 1, trk: ['ok', 'none', 'diff', 'busy'].includes(p[5]) ? p[5] : 'busy', rtt: num(p[6], 0, 60000) ? p[6] : 0, away: p[7] === 1, prep: int(p[8], 0, 100) ? p[8] : 0 });
       this.players = P; this.set = cleanSet(L.set);
       const me = P.get(this.me); if (me) { this.my.team = me.team; this.my.driver = me.driver; this.my.ready = me.ready; this.my.name = me.name; }
       const t = L.track;
