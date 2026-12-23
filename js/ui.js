@@ -368,7 +368,7 @@
       const sv = career || saved, kind = career ? 'CAREER, SEASON ' + career.career.season : saved ? 'CHAMPIONSHIP' : 'THE CALENDAR';
       const at = sv ? sv.round : -1;
       const rounds = sv ? F1.Tracks.calendar(sv) : F1.Game.nextCalendar();
-      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Circuito di|Circuito di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
+      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Circuito di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
       let rows, head;
       if (sv) {
         const list = Object.values(sv.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), me = list.findIndex(r => r.player);
