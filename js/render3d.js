@@ -9897,7 +9897,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '#ifdef USE_MAP',
           '    vMapUv = vImpUv;',
           '#endif',
-          '    vImpR = R; vImpF = objectNormal; vImpM = mr;',
+          // (how open a figure is to the light, by height: full at head and shoulders, little at the feet, where its neighbours,
+          // the ground and in a stand the row in front close it in. Kept in vImpM beside the mirror's sign)
+          '#ifdef IMP_STAND',
+          '    vImpR = R; vImpF = objectNormal; vImpM = mr * (impA.y > 0.5 ? 1.25 : 0.12);',
+          '#else',
+          '    vImpR = R; vImpF = objectNormal; vImpM = mr * (impA.y > 0.5 ? 1.3 : 0.4);',
+          '#endif',
           '    float ph = uv.x * 6.2832, fh = min(uv.y, 1.0), beh = fract(uv.x * 13.7);',
           '    transformed.xz += vec2(sin(uFanT * 1.2 + ph), cos(uFanT * 0.9 + ph * 1.7)) * 0.035 * fh;',
           '    transformed.y += beh > 0.8 ? max(0.0, sin(uFanT * 6.5 + ph * 3.0)) * 0.11 : 0.0;',
@@ -9911,10 +9917,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '  { vec2 tp = vImpUv * 2048.0, dx = dFdx(tp), dy = dFdy(tp); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));',
           '    if (impNs.b * (1.0 + max(lod, 0.0) * 0.25) < 0.5) discard; }',
           '#include <map_fragment>',
-          CROWD_TONE].join('\n'))
+          CROWD_TONE, '  diffuseColor.rgb *= min(1.0, abs(vImpM));'].join('\n'))
         .replace('#include <normal_fragment_maps>', [
           '#include <normal_fragment_maps>',
-          '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= vImpM;',
+          '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= sign(vImpM);',
           '    vec3 wn = normalize(vImpR * nq.x + vec3(0.0, nq.y, 0.0) + vImpF * sqrt(max(0.0, 1.0 - dot(nq, nq))));',
           '    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }'].join('\n'));
     };
