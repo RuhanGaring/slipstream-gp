@@ -70,7 +70,8 @@ float bcLamp(vec3 wp, float t, float W, float H, bool bay) {
   float j = floor(u + 0.5), d = abs(u - j) * w, fall = exp(-h / (vCd.z * 0.5)) * (1.0 - 0.3 * k);
   if (mod(m, 8.0) > 3.5) { float a = bay ? fd.x * W : 0.05; return fall * smoothstep(0.42 + a, max(0.42 - a, 0.0), d) * min(1.0, 0.42 / max(a, 0.01)); }
   if (mod(m, 4.0) > 1.5) return fall * 0.8;
-  float c = 0.45 + 0.4 * h; return fall * (0.12 + 0.95 * exp(-d * d / (c * c))) * step(0.06, cyH(vec2(j, k * 7.0 + vCa.z)));
+  // (one lamp in sixteen is out: only its neighbours' light reaches there)
+  float c = 0.45 + 0.4 * h, e = d - w * step(cyH(vec2(j, k * 7.0 + vCa.z)), 0.06); return fall * (0.12 + 0.95 * exp(-e * e / (c * c)));
 }
 // Which rooms are lit. A front is not dotted evenly: blocks of five to twelve floors by some bays share a mood, nearly dark or
 // mostly lit, in an office some floors burn from end to end and the rest is lit by runs of rooms. ty as the room's (below)
@@ -90,9 +91,10 @@ vec3 bcHue(vec2 p, float ty) {
   if (ty > 1.5 && ty < 3.5) return vec3(1.0);
   vec2 c = floor(vec2(ty < 0.5 ? p.x / 3.0 : p.x, p.y)); float h = cyH((ty < 0.5 ? vec2(4.0, c.y) : c) * 1.13 + vec2(5.3, 9.1) + vCa.z), g = cyH(c * 1.7 + vCa.z + 2.2);
   if (ty < 0.5) return (h < 0.62 ? vec3(0.86, 0.96, 1.0) : h < 0.9 ? vec3(1.0, 0.93, 0.8) : vec3(1.0, 0.76, 0.48)) * (0.55 + 0.6 * g);
-  return (h < 0.55 ? vec3(1.0, 0.74, 0.46) : h < 0.8 ? vec3(1.0, 0.9, 0.76) : h < 0.9 ? vec3(0.45, 0.3, 0.17) : vec3(0.36, 0.5, 0.85)) * (0.3 + 1.3 * g * g);
+  return (h < 0.55 ? vec3(1.0, 0.74, 0.46) : h < 0.8 ? vec3(1.0, 0.9, 0.76) : h < 0.9 ? vec3(0.45, 0.3, 0.17) : vec3(0.36, 0.5, 0.85)) * (0.2 + 1.35 * g * g * g);
 }
 // a car park's blades and sheets of mesh fill its openings and end at the floors' edges: over the parapet every bay is the plain one
+vec3 bcLeaf(vec2 p, vec3 t) { t = mix(vec3(dot(t, vec3(0.34))), t, 0.6) * vec3(1.0, 0.96, 0.8); return (t + 0.02) * (0.75 + 0.45 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.9)) * sin(p.y * 1.7 + 0.6 * p.x)); } // (planting behind the glass of a garden hall, lit from its foot)
 float bcDeck(float lay, float y) { return vCa.x == 42.0 && abs(y - 0.6117) > 0.2617 ? 42.0 : lay; }
 `;
   // The room behind clear glass, by interior mapping: v the view ray in the wall's frame (right, up, in). ty: 0 an office
@@ -190,7 +192,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
   } else { col = vec3(0.3); bcEp += wall * mix(0.35, 1.7, nk) * sqrt(vCt.a); cyR = 0.4; }
   // (the lamps on the front light its wall, glass sends hardly any of it back; the street's own glow lies on whatever stands low
   // over it. A line of light at the floors is a lamp itself)
-  if (kind < 3.5) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = nk > 0.0 ? bcLamp(wp, dot(wp, T), W, H, kind < 1.5) : 0.0; bcEp += nk * (vCd.w > 7.5 ? lc * lk : (col * (1.0 - 0.92 * cyGl) * lc * 2.4 * lk + (col + bcF0 * cyGl * 0.13) * bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5)) * mix(1.0, cyAO, 0.6)); }
+  if (kind < 3.5) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = nk > 0.0 ? bcLamp(wp, dot(wp, T), W, H, kind < 1.5) : 0.0; bcEp += nk * (vCd.w > 7.5 ? lc * lk : ((ty > 4.5 && kind < 0.5 ? mix(col, bcLeaf(vCu, texture(cyC, vec3(vCu * vec2(0.9, 1.3), ${L.leaf}.0), -0.5).rgb), cyGl) : col * (1.0 - 0.84 * cyGl)) * lc * 2.4 * lk + (col + bcF0 * cyGl * 0.13) * bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * (1.0 - 0.75 * cyIn * step(kind, 0.5)) * mix(1.0, cyAO, 0.6)); }
   cyR = mix(cyR, 0.07, cyGl); cyN = normalize(N + (T * n.x + B * n.y) * (1.0 - smoothstep(60.0, 260.0, dist) * 0.6));
 }
 // what a pane mirrors low down: the fronts across the street, each its own height, their windows lit at night
@@ -249,7 +251,7 @@ void cyMain(vec3 wp, inout vec3 col, float nk) {
     cyEm = pane * on * (ty < 0.5 ? vec3(0.1 + 0.42 * g * g) : ty < 1.5 ? vec3(0.42) * (0.35 + 0.8 * g) * (0.5 + cyH(floor(p * vec2(3.0, 1.0)) + vCa.z)) : ty < 2.5 ? mix(vec3(0.72, 0.5, 0.28), vec3(0.62, 0.58, 0.5), fract(r3 * 7.0)) * (0.3 + 0.75 * g) * (0.75 + 0.5 * cyH(vec2(floor(p.x * 5.0), floor(p.y * 3.0 + 3.0 * vd.y)) + vCa.z)) : ty < 3.5 ? mix(vec3(0.16, 0.18, 0.17), vec3(0.19, 0.16, 0.12), step(0.5, fract(vCa.z * 0.37))) * (0.25 + 0.9 * g * g) : vec3(0.38) * (0.4 + 0.7 * g)) * 0.72 * bcHue(p, ty);
     if (ty < 2.5 || ty > 3.5) { vec3 R = reflect(vd, N); vec3 F0 = bcTint[int(mod(floor(vCb.w / 8.0), 8.0))]; float f5 = pow(1.0 - clamp(-dot(vd, N), 0.0, 1.0), 5.0), tl = 0.9 + 0.2 * cyH(floor(vec2(p.x * 2.0, p.y))); bcRef = mix(vCh, vCz, smoothstep(0.02, 0.75, R.y)) * mix(0.35, 1.0, smoothstep(-0.1, 0.2, R.y - (1.0 - vCt.a) * 0.9)) * (F0 + (1.0 - F0) * f5) * tl * pane; col *= 1.0 - 0.5 * pane; }
   }
-  if (nk > 0.0) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = bcLamp(wp, dot(wp, T), W, H, kind < 1.5); bcEp += nk * (vCd.w > 7.5 ? lc * lk : col * (lc * 2.4 * lk * (1.0 - 0.92 * pane) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6)); }
+  if (nk > 0.0) { vec3 lc = vCc.rgb * vCc.rgb * vCc.a; float lk = bcLamp(wp, dot(wp, T), W, H, kind < 1.5); bcEp += nk * (vCd.w > 7.5 ? lc * lk : col * (lc * 2.4 * lk * (ty > 4.5 && kind < 0.5 ? 1.0 + 2.2 * pane : 1.0 - 0.84 * pane) + bcGlow * exp(-max(wp.y - bcG, 0.0) / 16.0) * (1.0 - 0.4 * N.y)) * mix(1.0, cyAO, 0.6)); }
 }
 SUN
 `;
@@ -381,6 +383,24 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       fragmentShader: LOGF + 'uniform float uSelfK; varying float vK;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.07, 0.035) * ((1.0 - d) * 1.6 * vK * uSelfK * ' + NK + '), 1.0);' + OUT });
     const o = new THREE.Points(g, m); o.name = 'bigBeacons'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 4; root.add(o); return o;
   };
+  // ---------- the drum of screens (a landmark) ----------
+  // aLed: metres round it and up it. A slow drifting picture of its own, no two moments alike; close by the tiles of the wall show
+  const LED = `varying vec2 vLed; uniform float uLedT;
+vec3 ledPic(vec2 p, float t) {
+  float a = sin(p.x * 0.045 + 1.7 * sin(p.y * 0.07 + t * 0.21) + t * 0.12), b = sin(p.y * 0.13 - t * 0.24 + 1.8 * sin(p.x * 0.028 - t * 0.09)), h = 0.5 + 0.5 * sin(t * 0.045);
+  vec3 c = mix(mix(vec3(0.02, 0.05, 0.42), vec3(0.16, 0.02, 0.4), h), mix(vec3(0.72, 0.03, 0.3), vec3(0.8, 0.2, 0.02), h), smoothstep(-0.5, 1.0, a));
+  c = mix(c, vec3(0.03, 0.4, 0.62), 0.8 * smoothstep(0.3, 1.0, b)); float d = sin(p.x * 0.21 + p.y * 0.34 + 3.0 * a + t * 0.3) * sin(p.y * 0.42 - p.x * 0.09 + 2.0 * b);
+  return c * (0.45 + 0.55 * smoothstep(-0.7, 0.6, d)) + vec3(0.9, 0.5, 0.2) * 0.4 * smoothstep(0.6, 1.0, d) * smoothstep(0.0, 1.0, a);
+}
+`;
+  C.ledMat = lite => {
+    const k = lite ? 'dl' : 'df'; if (mats[k]) return mats[k]; const S3 = F1.R3S && F1.R3S.U, m = lite ? new THREE.MeshLambertMaterial({ color: '#0a0b0d' }) : new THREE.MeshStandardMaterial({ color: '#0a0b0d', roughness: 0.4, metalness: 0 });
+    m.userData.patchKey = 'bcled' + k; m.userData.patchExtra = sh => {
+      sh.uniforms.uLedT = S3 ? S3.uWindT : { value: 0 }; sh.vertexShader = 'attribute vec2 aLed; varying vec2 vLed;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLed = aLed;');
+      sh.fragmentShader = LED + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { vec2 g = abs(fract(vLed / 1.6) - 0.5), w = fwidth(vLed / 1.6); float ln = 1.0 - 0.22 * max(smoothstep(0.47 - w.x, 0.5, g.x), smoothstep(0.47 - w.y, 0.5, g.y)) * smoothstep(0.35, 0.05, max(w.x, w.y)); totalEmissiveRadiance += ledPic(vLed, uLedT) * ln * mix(0.5, 0.95, ' + NK + '); }');
+    };
+    return (mats[k] = m);
+  };
   // ---------- quads into chunks ----------
   const MAXQ = 16000;
   // positions, texture places and six words of four bytes a corner, each in an array of its own, as the card wants them
@@ -411,14 +431,13 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   };
   // light (linear): what a house shows its colour in (its crown, an end wall, lines along its edges; on the boulevard 6 to 9 are
   // the cool ones, see hueOf), and the whites its walls are lit in
-  const WASH = { boulevard: [[1, 0.5, 0.14], [1, 0.66, 0.3], [1, 0.11, 0.07], [1, 0.86, 0.66], [0.14, 0.85, 0.36], [1, 0.8, 0.52], [1, 0.15, 0.5], [0.42, 0.2, 1], [0.12, 0.34, 1], [0.16, 0.72, 1]], bay: [[0.85, 0.95, 1], [0.18, 0.55, 1], [0.12, 0.8, 0.85], [0.45, 0.32, 1], [1, 0.88, 0.7]] };
-  const WARM = { boulevard: [[1, 0.76, 0.5], [1, 0.7, 0.42], [1, 0.84, 0.64], [1, 0.9, 0.79], [1, 0.79, 0.55]], bay: [[1, 0.88, 0.7], [1, 0.8, 0.56], [0.9, 0.96, 1], [1, 0.93, 0.82]] };
-  const TUBE = [[1, 0.2, 0.12], [1, 0.25, 0.6], [0.2, 0.75, 1], [0.3, 0.4, 1], [1, 0.62, 0.2], [0.65, 0.25, 1], [1, 0.9, 0.75], [0.2, 1, 0.75]];
+  const WASH = { boulevard: [[1, 0.5, 0.14], [1, 0.66, 0.3], [1, 0.11, 0.07], [1, 0.86, 0.66], [0.1, 0.62, 0.36], [1, 0.8, 0.52], [1, 0.15, 0.5], [0.42, 0.2, 1], [0.12, 0.34, 1], [0.16, 0.72, 1]], bay: [[0.85, 0.95, 1], [0.18, 0.55, 1], [0.12, 0.8, 0.85], [0.45, 0.32, 1], [1, 0.88, 0.7]] };
+  const WARM = { boulevard: [[1, 0.76, 0.5], [1, 0.7, 0.42], [1, 0.84, 0.64], [1, 0.9, 0.79], [1, 0.64, 0.27], [1, 0.68, 0.33]], bay: [[1, 0.88, 0.7], [1, 0.8, 0.56], [0.9, 0.96, 1], [1, 0.93, 0.82]] };
   // what lies on a roof: white sheet, gravel, sand, bitumen, painted sheet
   const ROOF = { boulevard: [[0.62, 0.6, 0.56], [0.46, 0.4, 0.31], [0.35, 0.33, 0.29], [0.56, 0.48, 0.37], [0.2, 0.19, 0.18], [0.68, 0.67, 0.64], [0.42, 0.35, 0.27]], bay: [[0.52, 0.53, 0.52], [0.33, 0.34, 0.34], [0.22, 0.23, 0.24], [0.36, 0.41, 0.37], [0.62, 0.62, 0.6], [0.42, 0.4, 0.37]] };
   const CONC = [0.42, 0.41, 0.385], WHITE = [0.64, 0.635, 0.61], DARK = [0.09, 0.095, 0.1], STEEL = [0.33, 0.34, 0.35], BRONZE = [0.38, 0.27, 0.16], GREEN = [0.5, 0.5, 0.5];
   // a front's build: its layers, one bay's width, a floor's height, the rooms behind it
-  const SK = { G0: [L.G0, 3, 3.9, 0], G1: [L.G1, 3, 3.9, 0], G2: [L.G2, 3.6, 3.6, 0], G3: [L.G3, 3, 3.6, 0], P: [L.P, 3.6, 3.3, 4], PO: [L.P, 3.6, 3.5, 0], H: [L.H, 4, 3, 1], HG: [L.G1, 3, 3.1, 1], F: [L.F, 3.4, 3, 4], C: [L.C, 5, 3, 3], site: [L.site, 5, 3.6, 5] };
+  const SK = { G0: [L.G0, 3, 3.9, 0], G1: [L.G1, 3, 3.9, 0], G2: [L.G2, 3.6, 3.6, 0], G3: [L.G3, 3, 3.6, 0], P: [L.P, 3.6, 3.3, 4], HP: [L.P, 3.6, 3.1, 1], PO: [L.P, 3.6, 3.5, 0], H: [L.H, 4, 3, 1], HG: [L.G1, 3, 3.1, 1], F: [L.F, 3.4, 3, 4], C: [L.C, 5, 3, 3], site: [L.site, 5, 3.6, 5] };
   
   // ---------- the build ----------
   C.buildG = function* (o) {
@@ -475,7 +494,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const flat = (a, b, c, d, y, lay = L.roof, col = WHITE) => { if (b - a > 0.2 && d - c > 0.2) quad([Wd(a, y, d), Wd(b, y, d), Wd(b, y, c), Wd(a, y, c)], [0, 1, 0], a / 6, c / 6, b / 6, d / 6, col, ao(y), ao(y), [lay, 1, seed, 2], FL); };
     const rectP = (a, b, c, d) => [[a, d], [b, d], [b, c], [a, c]]; // (front, right, back, left)
     const box = (a, b, c, d, y0, y1, lay, col, top = lay) => { const p = rectP(a, b, c, d); for (let i = 0; i < 4; i++) { const e = edge(p[i], p[(i + 1) % 4]); plain(e, 0, e.len, y0, y1, 0, lay, 3, col); } flat(a, b, c, d, y1, top, col); };
-    const hull = (p, y0, y1) => { const S = lite ? 800 : 400, k = Math.floor(it.x / S) + ',' + Math.floor(it.z / S); let h = hulls.get(k); if (!h) hulls.set(k, h = { p: [], i: [] }); const n = p.length, b = h.p.length / 3; let mx = 0, mz = 0; for (const q of p) { mx += q[0] / n; mz += q[1] / n; } for (const y of [y0, y1]) for (const q of p) { const d = Math.hypot(q[0] - mx, q[1] - mz) || 1, s = Math.max(0, 1 - 0.35 / d); h.p.push(...Wd(mx + (q[0] - mx) * s, y, mz + (q[1] - mz) * s)); } for (let i = 0; i < n; i++) { const j = (i + 1) % n; h.i.push(b + i, b + j, b + n + j, b + i, b + n + j, b + n + i); } return [h, b, n]; };
+    const hull = (p, y0, y1, ph = p) => { const S = lite ? 800 : 400, k = Math.floor(it.x / S) + ',' + Math.floor(it.z / S); let h = hulls.get(k); if (!h) hulls.set(k, h = { p: [], i: [] }); const n = p.length, b = h.p.length / 3; for (const y of [y0, y1]) { const p1 = y === y1 ? ph : p; let mx = 0, mz = 0; for (const q of p1) { mx += q[0] / n; mz += q[1] / n; } for (const q of p1) { const d = Math.hypot(q[0] - mx, q[1] - mz) || 1, s = Math.max(0, 1 - 0.35 / d); h.p.push(...Wd(mx + (q[0] - mx) * s, y, mz + (q[1] - mz) * s)); } } for (let i = 0; i < n; i++) { const j = (i + 1) % n; h.i.push(b + i, b + j, b + n + j, b + i, b + n + j, b + n + i); } return [h, b, n]; };
     // ---- signs ----
     const sign = (p, n, rc, dull = 0) => { let s = sg; const k = s.p.length / 3; for (let i = 0; i < 4; i++) { s.p.push(p[i][0], p[i][1], p[i][2]); s.n.push(n[0], n[1], n[2]); s.s.push(dull); } s.u.push(rc[0], rc[1], rc[2], rc[1], rc[2], rc[3], rc[0], rc[3]); s.i.push(k, k + 1, k + 2, k, k + 2, k + 3); stats.s++;
       if (dull || rc.sa == null) return; const w = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]), h = p[3][1] - p[0][1]; if (w * h < 4) return; const c = signAvg(rc.sa).map(v => v * 1.5), q = [0, 1, 2].map(j => (p[0][j] + p[2][j]) / 2);
@@ -525,6 +544,86 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const n = p.length, col = q.col || CONC; for (let i = 0; i < n; i++) { const e = edge(p[i], p[(i + 1) % n]), k = typeof q.skin === 'function' ? q.skin(i, e) : q.skin; if (!k) continue; face(e, y0, y1, k); const ph = q.par == null ? 1.1 : q.par; if (ph) { plain(e, -0.1, e.len + 0.1, y1 - 0.35, y1 + ph, 0.12, q.parL || L.T0, 3, q.pc || k.pc || col, k.wash); if (lod < 1) level2(e, -0.1, e.len + 0.1, y1 + ph, -0.25, 0.12, true, L.T0, 3, q.pc || col, 1); } }
       if (q.roof !== null) { const N2 = [0, 1, 0], t = (a, b, c, d) => quad([Wd(a[0], y1, a[1]), Wd(b[0], y1, b[1]), Wd(c[0], y1, c[1]), Wd(d[0], y1, d[1])], N2, a[0] / 6, a[1] / 6, c[0] / 6, c[1] / 6, roofC, 0.95, 0.95, [L.roof, 1, seed, 2], FL); if (q.roof === 'strip') for (let i = 0; i + 1 < n / 2; i++) t(p[i], p[i + 1], p[n - 2 - i], p[n - 1 - i]); else for (let i = 1; i + 1 < n; i += 2) t(p[0], p[i], p[i + 1], p[Math.min(i + 2, n - 1)]); }
       const [h, b, m] = hull(p, y0 - (y0 < 1 ? 3 : 0), y1 - 0.2); if (q.roof === 'strip') for (let i = 0; i + 1 < m / 2; i++) h.i.push(b + m + i, b + m + i + 1, b + m + m - 2 - i, b + m + i, b + m + m - 2 - i, b + m + m - 1 - i); else for (let i = 1; i + 1 < m; i++) h.i.push(b + m, b + m + i, b + m + i + 1);
+    };
+    // A front that does not stand upright: p0 its plan at y0, p1 the same corners at y1 (a lean, a taper, a slope). The bays keep
+    // their number on the way up and the floors stay level. o: { W the sides' widths the bays are counted by, k0, v the first floor }
+    const skew = (p0, p1, y0, y1, skin, o = {}) => {
+      const n = p0.length; for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, a = p0[i], b = p0[j], c = p1[j], d = p1[i], k = typeof skin === 'function' ? skin(i, edge(a, b)) : skin; if (!k) continue;
+        const l0 = Math.hypot(b[0] - a[0], b[1] - a[1]), l1 = Math.hypot(c[0] - d[0], c[1] - d[1]); if (Math.max(l0, l1) < 0.3) continue;
+        const tx = b[0] - a[0] + c[0] - d[0], tz = b[1] - a[1] + c[1] - d[1], l = Math.hypot(tx, tz) || 1, hx = -tz / l, hz = tx / l, up = y1 - y0, s = ((d[0] + c[0] - a[0] - b[0]) * hx + (d[1] + c[1] - a[1] - b[1]) * hz) / 2, m = Math.hypot(up, s) || 1;
+        const q = [Wd(a[0], y0, a[1]), Wd(b[0], y0, b[1]), Wd(c[0], y1, c[1]), Wd(d[0], y1, d[1])], N = Nw(hx * up / m, -s / m, hz * up / m), w = k.wash === undefined ? wash : k.wash, col = k.col || CONC;
+        if (k.blank) { quad(q, N, 0, y0 / 3.6, (l0 + l1) / 7.2, y1 / 3.6, col, ao(y0), ao(y1), [k.blank[0], 1, seed, 2], FL, w); continue; }
+        const [g, bw, fh, room] = SK[k.s] || SK.G0, nb = Math.max(1, Math.round((o.W ? o.W[i] : Math.max(l0, l1)) / bw)), nf = Math.max(1, Math.round(up / fh)), k0 = o.k0 || 0, v = o.v || 0;
+        quad(q, N, k0, v, k0 + nb, v + nf, col, ao(y0), ao(y1), [g[0], g[1], seed, 0], [(l0 + l1) / 2 / nb / 0.05, up / nf / 0.025, (k.dep || 0) / 0.02, (k.room != null ? k.room : room) + 8 * (k.tint || 0) + 64 * (k.share == null ? 1 : k.share)], w, up / nf);
+      }
+    };
+    // a tower of such parts: ps its plans, ys their heights; k.edge: a line of light up its corners
+    const loft = (ps, ys, k, skin, par = 1.2) => {
+      const n = ps[0].length, side = (p, i) => Math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]), W = ps[0].map((_, i) => Math.max(...ps.map(p => side(p, i)))), k0 = Math.floor(r() * 40), fh = (SK[k.s] || SK.G0)[2]; let v = 0; const e1 = ps.length - 1;
+      for (let j = 0; j < e1; j++) {
+        skew(ps[j], ps[j + 1], ys[j], ys[j + 1], skin || k, { W, k0, v }); v += Math.max(1, Math.round((ys[j + 1] - ys[j]) / fh)); hull(ps[j], ys[j], ys[j + 1] - (j === e1 - 1 ? 0.2 : 0), ps[j + 1]);
+        if (k.edge) for (let i = 0; i < n; i++) for (const s of [0, 1]) { const e = edge(ps[j][(i + n - s) % n], ps[j][(i + 1 + n - s) % n]), f = edge(ps[j + 1][(i + n - s) % n], ps[j + 1][(i + 1 + n - s) % n]); if (Math.min(e.len, f.len) < 4) continue; const u = s ? e.len - 0.35 : 0, u1 = s ? f.len - 0.35 : 0; quad([at(e, u, ys[j], 0.1), at(e, u + 0.35, ys[j], 0.1), at(f, u1 + 0.35, ys[j + 1], 0.1), at(f, u1, ys[j + 1], 0.1)], e.nw, 0, 0, 1, 1, k.edge, 1, 1, [L.T0, 1, 0, 4], [60, 120, 1, 0]); }
+      }
+      capOf(ps[e1], ys[e1], k, par);
+    };
+    const capOf = (p, y, k, par) => { const n = p.length; if (par) for (let i = 0; i < n; i++) { const e = edge(p[i], p[(i + 1) % n]); plain(e, -0.1, e.len + 0.1, y - 0.35, y + par, 0.12, L.T0, 3, k.pc || k.col, k.wash); } for (let i = 1; i + 1 < n; i += 2) { const t = [p[0], p[i], p[i + 1], p[Math.min(i + 2, n - 1)]]; quad(t.map(q => Wd(q[0], y, q[1])), [0, 1, 0], t[0][0] / 6, t[0][1] / 6, t[2][0] / 6, t[2][1] / 6, roofC, 0.95, 0.95, [L.roof, 1, seed, 2], FL); } };
+    const under = (a, b, c, d, y, lay = L.soffit) => quad([Wd(a, y, c), Wd(b, y, c), Wd(b, y, d), Wd(a, y, d)], [0, -1, 0], a / 3, c / 3, b / 3, d / 3, WHITE, 0.6, 0.6, [lay, 1, seed, 2], FL);
+    // a face through any four points (x, y, z), turned to look the way h points; ab: { A, B } the cells' words, or a plain layer
+    const facet = (p, h, u, col, lay, w = null, AB = null) => {
+      const a = p[0], b = p[1], d = p[3], e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let N = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; const l = Math.hypot(...N) || 1; N = N.map(v => v / l);
+      if (N[0] * h[0] + N[1] * h[1] + N[2] * h[2] < 0) { p = [p[1], p[0], p[3], p[2]]; N = N.map(v => -v); u = [u[2], u[1], u[0], u[3]]; }
+      quad(p.map(q => Wd(...q)), Nw(...N), u[0], u[1], u[2], u[3], col, ao(p[0][1]), ao(p[2][1]), AB ? AB[0] : [lay, 1, seed, 2], AB ? AB[1] : FL, w);
+    };
+    // a square bar from one point to another
+    const strut = (a, b, w, col, lamp) => {
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, h = Math.hypot(d[0], d[2]), s = h > 0.05 * l ? [-d[2] / h, 0, d[0] / h] : [1, 0, 0], t = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l], c = (p, i, j) => [p[0] + (s[0] * i + t[0] * j) * w / 2, p[1] + (s[1] * i + t[1] * j) * w / 2, p[2] + (s[2] * i + t[2] * j) * w / 2];
+      for (const [i, j, m, n, hx] of [[-1, 1, 1, 1, t], [1, -1, -1, -1, t.map(v => -v)], [1, 1, 1, -1, s], [-1, -1, -1, 1, s.map(v => -v)]]) facet([c(a, i, j), c(a, m, n), c(b, m, n), c(b, i, j)], hx, [0, 0, w / 3, l / 3], col, L.T0, lamp);
+    };
+    // a hall's glass roof: a barrel over [a, b] by [c, d], its rooms lit, white ribs over it, both gables glazed
+    const vault = (a, b, c, d, y, rise, tint, lamp) => {
+      const al = b - a >= d - c, U0 = al ? a : c, U1 = al ? b : d, vm = al ? (c + d) / 2 : (a + b) / 2, hv = (al ? d - c : b - a) / 2, n = lod > 1 || lite ? 6 : 10, pt = i => { const g = Math.PI * i / n; return [vm - Math.cos(g) * hv, y + Math.sin(g) * rise]; }, xyz = (u, q) => al ? [u, q[1], q[0]] : [q[0], q[1], u], out = (v, h) => al ? [0, h, v] : [v, h, 0];
+      const nb = Math.max(1, Math.round((U1 - U0) / 3)), AB = (w, h) => [[L.G1[0], L.G1[1], seed, 0], [w / 0.05, h / 0.025, 0, 2 + 8 * tint + 192]];
+      for (let i = 0; i < n; i++) { const p = pt(i), q = pt(i + 1), h = Math.hypot(q[0] - p[0], q[1] - p[1]), m = (i + 0.5) / n * Math.PI, o = out(-Math.cos(m), Math.sin(m) + 0.01), dn = i >= n / 2, lo = dn ? q : p, hi = dn ? p : q; facet([xyz(U0, lo), xyz(U1, lo), xyz(U1, hi), xyz(U0, hi)], o, [0, 0, nb, 1], STEEL, 0, null, AB((U1 - U0) / nb, h));
+        if (lod < 2) { const st = lite ? 14 : 7, m2 = Math.max(1, Math.round((U1 - U0) / st)); for (let j = 0; j <= m2; j++) { const u = U0 + (U1 - U0) * j / m2, k = 0.35, g = v => [v[0] + (v[0] - vm) / hv * k, v[1] + k]; facet([xyz(u - 0.22, g(lo)), xyz(u + 0.22, g(lo)), xyz(u + 0.22, g(hi)), xyz(u - 0.22, g(hi))], o, [0, 0, 0.2, 1], WHITE, L.T0, lamp); } } }
+      for (const u of [U0, U1]) for (let i = 0; i < n / 2; i++) { const p = pt(i), q = pt(i + 1), p2 = pt(n - i), q2 = pt(n - i - 1), W = p2[0] - p[0], t = (q[0] - p[0]) / 3, m = W / 3; if (W < 0.5) continue; const o = al ? [u === U0 ? -1 : 1, 0, 0] : [0, 0, u === U0 ? -1 : 1], h = q[1] - p[1]; if (q2[0] - q[0] < 0.4) { facet([xyz(u, p), xyz(u, p2), xyz(u, q2), xyz(u, q)], o, [0, 0, m, 1], WHITE, L.T0, lamp); continue; } facet([xyz(u, p), xyz(u, p2), xyz(u, q2), xyz(u, q)], o, [t, 0, m - t, 1], STEEL, 0, null, AB(3, Math.max(1, h))); }
+    };
+    // ---- landmarks: one or two to a city, forms of our own ----
+    const GLOW = [[L.T0, 1, 0, 4], FL], extra = [], mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    // a wheel to ride on, turned half towards the road, its rim a ring of light
+    const wheel = (cx, cz, y, R) => {
+      const g = 0.62, n = [Math.cos(g), Math.sin(g)], E = [-n[1], n[0]], hc = y + R + 5, pt = (q, a, o, t = 0) => [cx + E[0] * (Math.cos(a) * q - Math.sin(a) * t) + n[0] * o, hc + Math.sin(a) * q + Math.cos(a) * t, cz + E[1] * (Math.cos(a) * q - Math.sin(a) * t) + n[1] * o], S = lite ? 32 : 60, W2 = WASH[city], hue = a => mixc(W2[7], W2[6], 0.5 + 0.5 * Math.sin(a * 2));
+      const cab = { c: [1, 0.86, 0.7], k: 0.14, L: 127, y0: y, m: 2 }; for (let i = 0; i < S; i++) { const a0 = i / S * Math.PI * 2, a1 = (i + 1) / S * Math.PI * 2, c = hue(a0), up = pt(1, (a0 + a1) / 2, 0), o = [up[0] - cx, up[1] - hc, up[2] - cz]; for (const s2 of [1, -1]) facet([pt(R, a0, s2 * 1.5), pt(R, a1, s2 * 1.5), pt(R + 0.8, a1, s2 * 1.5), pt(R + 0.8, a0, s2 * 1.5)], [n[0] * s2, 0, n[1] * s2], [0, 0, 1, 1], c, 0, null, GLOW);
+        for (const k of [1, -1]) facet([pt(R + 0.4 + 0.4 * k, a0, -1.5), pt(R + 0.4 + 0.4 * k, a1, -1.5), pt(R + 0.4 + 0.4 * k, a1, 1.5), pt(R + 0.4 + 0.4 * k, a0, 1.5)], o.map(v => v * k), [0, 0, 1, 1], c.map(v => v * 0.3), 0, null, GLOW); }
+      for (let i = 0, K = lite ? 14 : 28; i < K; i++) { const a = i / K * Math.PI * 2, c = hue(a).map(v => v * 0.16); for (const s2 of [1, -1]) facet([pt(2, a, s2 * 1.1, -0.1), pt(2, a, s2 * 1.1, 0.1), pt(R, a, s2 * 0.3, 0.1), pt(R, a, s2 * 0.3, -0.1)], [n[0] * s2, 0, n[1] * s2], [0, 0, 1, 1], c, 0, null, GLOW);
+        const q = pt(R + 3, a + Math.PI / K, 0), po = rectP(q[0] - 1.6, q[0] + 1.6, q[2] - 1.6, q[2] + 1.6); for (let j = 0; j < 4; j++) { const e = edge(po[j], po[(j + 1) % 4]); plain(e, 0, e.len, q[1] - 1.7, q[1] - 0.9, 0, L.B1[0], 3, WHITE, cab); quad([at(e, 0, q[1] - 0.9, 0), at(e, e.len, q[1] - 0.9, 0), at(e, e.len, q[1] + 1.3, 0), at(e, 0, q[1] + 1.3, 0)], e.nw, 0, 0, 1, 1, [0.2, 0.165, 0.12], 1, 1, ...GLOW); plain(e, 0, e.len, q[1] + 1.3, q[1] + 1.7, 0, L.B1[0], 3, WHITE, cab); } }
+      for (const s2 of [1, -1]) for (const k of [1, -1]) strut([cx + E[0] * k * R * 0.46 + n[0] * s2 * 10, y, cz + E[1] * k * R * 0.46 + n[1] * s2 * 10], [cx + n[0] * s2 * 2.6, hc, cz + n[1] * s2 * 2.6], 1.7, WHITE, { c: hue(k), k: 0.5, L: 40, y0: y }); strut(pt(0, 0, -4), pt(0, 0, 4), 4.4, WHITE, { c: [1, 0.95, 0.9], k: 0.5, L: 60, y0: y, m: 2 });
+    };
+    // a drum all of screens on a ring of glass
+    const drum = (cx, cz, y, R, H) => {
+      const n = lite ? 28 : 44, m = lite ? 5 : 8, ring = q => Array.from({ length: n }, (_, i) => { const g = -Math.PI * 2 * i / n; return [cx + Math.cos(g) * q, cz + Math.sin(g) * q]; }), rad = t => R * (0.88 + 0.12 * Math.sin(Math.PI * (0.06 + 0.86 * t))), P = [], N = [], D = [], I = [], y1 = y + 3;
+      prism(ring(R * 0.8), y, y1, { skin: { s: 'G1', col: STEEL, tint: 4, room: 2, share: 3, wash: null }, par: 0, roof: null, col: STEEL }); const p0 = ring(rad(0)); for (let i = 0; i < n; i++) { const e = edge(p0[i], p0[(i + 1) % n]); level2(e, 0, e.len, y1, -R * 0.12, 0, false, L.soffit, 3, WHITE, 0.6); }
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const g = -Math.PI * 2 * i / n, t = j / m, q = rad(t); P.push(...Wd(cx + Math.cos(g) * q, y1 + H * t, cz + Math.sin(g) * q)); N.push(...Nw(Math.cos(g), 0, Math.sin(g))); D.push(i / n * Math.PI * 2 * R, H * t); if (j < m && i < n) { const a = j * (n + 1) + i, b = a + n + 1; I.push(a, a + 1, b + 1, a, b + 1, b); } }
+      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('aLed', new THREE.Float32BufferAttribute(D, 2)); G.setIndex(I); G.computeBoundingSphere(); const o = new THREE.Mesh(G, C.ledMat(lite)); o.castShadow = o.receiveShadow = false; o.userData.noSplit = true; o.userData.noProxy = true; o.name = 'bigLed'; extra.push(o);
+      capOf(ring(rad(1)), y1 + H, { col: DARK, pc: DARK, wash: null }, 0.8); hull(ring(R * 0.88), y, y1 + H); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shine(Wd(cx + i * R, y1 + H * 0.45, cz + j * R), Nw(i, 0, j), R * 1.4, H, [0.32, 0.16, 0.34], 0);
+    };
+    // a glass hall over a garden: ribs of light along a hump that rises to one end
+    const garden = (a, b, c, d) => {
+      const al = b - a >= d - c, U0 = (al ? a : c) + 2, U1 = (al ? b : d) - 2, vm = al ? (c + d) / 2 : (a + b) / 2, V = (al ? d - c : b - a) / 2 - 2, m = lite ? 8 : 14, n = lite ? 6 : 10, fl = r() < 0.5, hw = t => V * (0.5 + 0.5 * Math.sin(Math.PI * (0.12 + 0.76 * t))), ht = t => { if (fl) t = 1 - t; return 7 + clamp(V * 1.15, 15, 27) * Math.pow(Math.sin(Math.PI * (0.1 + 0.68 * t)), 1.4); };
+      const pt = (t, j, k = 0) => { const g = Math.PI * j / n, v = vm - Math.cos(g) * (hw(t) + k), y = Math.pow(Math.sin(g), 0.8) * (ht(t) + k), u = U0 + (U1 - U0) * t; return al ? [u, y, v] : [v, y, u]; }, out = j => { const g = Math.PI * j / n; return al ? [0, Math.sin(g) + 0.01, -Math.cos(g)] : [-Math.cos(g), Math.sin(g) + 0.01, 0]; }, lamp = { c: [0.78, 1, 0.9], k: 0.8, L: 17, y0: 0, m: 2 }, inner = { c: [1, 0.95, 0.72], k: 1, L: 26, y0: 0, m: 2 };
+      flat(a, b, c, d, 0.06, L.stone, [0.4, 0.39, 0.37]); const bw = Math.max(1, Math.round((U1 - U0) / m / 2.2));
+      for (let i = 0; i <= m; i++) for (let j = 0; j < n; j++) { const t0 = i / m, t1 = (i + 1) / m, lo = j < n / 2 ? j : j + 1, hi = j < n / 2 ? j + 1 : j, o = out(j + 0.5); if (i < m) { const p = [pt(t0, lo), pt(t1, lo), pt(t1, hi), pt(t0, hi)], h = Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]); facet(p, o, [i * bw, j, (i + 1) * bw, j + 1], STEEL, 0, inner, [[L.G1[0], L.G1[1], seed, 0], [(U1 - U0) / m / bw / 0.05, h / 0.025, 0, 5 + 8 * 2]]); }
+        const e = 0.24 / (U1 - U0), q = [pt(t0 - e, lo, 0.4), pt(t0 + e, lo, 0.4), pt(t0 + e, hi, 0.4), pt(t0 - e, hi, 0.4)]; facet(q, o, [0, 0, 0.2, 1], WHITE, L.T0, lamp); if (lod < 2) for (const k of [-1, 1]) facet([pt(t0 + k * e, lo, 0), pt(t0 + k * e, lo, 0.4), pt(t0 + k * e, hi, 0.4), pt(t0 + k * e, hi, 0)], al ? [k, 0, 0] : [0, 0, k], [0, 0, 0.2, 1], WHITE, L.T0, lamp); }
+      for (const t of [0, 1]) for (let j = 0; j < n / 2; j++) { const p = [pt(t, j), pt(t, n - j), pt(t, n - j - 1), pt(t, j + 1)], w = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]), w2 = Math.hypot(p[2][0] - p[3][0], p[2][2] - p[3][2]), h = p[3][1] - p[0][1]; facet(p, al ? [t ? 1 : -1, 0, 0] : [0, 0, t ? 1 : -1], [0, 0, w / 3, 1], w2 < 0.5 ? WHITE : STEEL, L.T0, w2 < 0.5 ? lamp : inner, w2 < 0.5 ? null : [[L.G1[0], L.G1[1], seed, 0], [3 / 0.05, Math.max(1, h) / 0.025, 0, 5 + 16]]); }
+      const po = rectP(a, b, c, d); for (let i = 0; i < 4; i++) { const e = edge(po[i], po[(i + 1) % 4]); hedge(e, 1, e.len - 1, 0, -0.4, 1.5); shine(at(e, e.len / 2, 5, -4), e.nw, e.len * 0.8, 9, [0.24, 0.3, 0.25], 1); } hull(rectP(a + 4, b - 4, c + 4, d - 4), 0, 11);
+    };
+    // a mast of three twisting legs that thins to a needle, lit from ring to ring
+    const needle = (cx, cz, y, R, H) => {
+      const m = lite ? 8 : 13, a0 = r() * 6, C1 = [0.16, 0.6, 0.95], C2 = [0.62, 0.36, 1], tt = i => Math.pow(i / m, 0.88), nd = (i, k) => { const t = tt(i), q = R * Math.pow(1 - t, 1.2) + 1.1, g = a0 + t * 1.25 + k * Math.PI * 2 / 3; return [cx + Math.cos(g) * q, y + H * t, cz + Math.sin(g) * q]; };
+      for (let i = 0; i < m; i++) { const t = tt(i), lamp = { c: mixc(C1, C2, t), k: 0.55, L: 1.6 * H / m, y0: y + H * t - 1 }, w = 0.5 + 0.8 * (1 - t); for (let k = 0; k < 3; k++) { const a = nd(i, k), b = nd(i + 1, k), c = nd(i + 1, k + 1), d = nd(i, k + 1); strut(a, b, w, WHITE, lamp); strut(b, c, w * 0.5, WHITE, lamp); strut(a, c, w * 0.36, WHITE, lamp); if (!lite) strut(d, b, w * 0.36, WHITE, lamp); } }
+      const e = nd(m, 0); strut([cx, y, cz], [cx, y + H, cz], 0.8, [0.5, 0.5, 0.5], { c: [0.9, 0.95, 1], k: 0.8, L: H * 2, y0: y, m: 2 }); strut([cx, y + H, cz], [cx, y + H + 16, cz], 0.5, WHITE, { c: [1, 0.96, 0.9], k: 1, L: 40, y0: y + H, m: 2 }); void e;
+      const p = Array.from({ length: 10 }, (_, i) => { const g = -Math.PI * 2 * i / 10; return [cx + Math.cos(g) * R * 0.72, cz + Math.sin(g) * R * 0.72]; }), h0 = y + H * 0.62; prism(p, h0, h0 + 4.6, { skin: { s: 'G1', col: STEEL, tint: 1, room: 2, share: 3, wash: null, bw: 2.4 }, par: 0.8, col: WHITE, pc: WHITE }); for (let i = 0; i < 10; i++) { const f = edge(p[i], p[(i + 1) % 10]); level2(f, 0, f.len, h0, -R * 0.7, 0, false, L.soffit, 3, WHITE, 0.6); glow(f, 0, f.len, h0 - 0.1, h0 + 0.25, 0.1, C1); }
+      beac.push(...Wd(cx, y + H + 16.4, cz), ...Wd(cx, y + H, cz));
     };
     // plans, all inside w by d round (cx, cz)
     const rnd = (a, b, c, d, R, s = 3) => { const o1 = []; for (const [x, z, t] of [[a + R, d - R, Math.PI], [b - R, d - R, Math.PI / 2], [b - R, c + R, 0], [a + R, c + R, -Math.PI / 2]]) for (let i = 0; i <= s; i++) { const g = t - i / s * Math.PI / 2; o1.push([x + Math.cos(g) * R, z + Math.sin(g) * R]); } return o1; };
@@ -621,8 +720,33 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const turn = p => along ? p : p.map(([x, z]) => [cx + (z - cz), cz - (x - cx)]).reverse().reverse(), par = 1.3;
       const add = (p, h0, h1, q) => { prism(turn(p), h0, h1, q); };
       let sh = style; if (sh === 'Y' && T1 < 48) sh = 'arc'; if (sh === 'arc' && L1 < 45) sh = 'round'; if (sh === 'twin' && L1 < 50) sh = 'step'; if (sh === 'slab' && L1 < 30) sh = 'box';
+      if (H < 45 && (sh === 'sail' || sh === 'tier' || sh === 'lean')) sh = 'round'; if (sh === 'lean' && L1 < 46) sh = 'sail'; if (sh === 'sail' && T1 < 15) sh = 'box'; if (sh === 'tier' && T1 < 20) sh = 'cham'; if (sh === 'drum' && T1 < 28) sh = 'round'; if ((sh === 'pier' || sh === 'mans') && (L1 < 34 || T1 < 12)) sh = 'box';
       const X = [cx - L1 / 2, cx + L1 / 2], Z = [cz - T1 / 2, cz + T1 / 2];
-      if (sh === 'Y') {
+      const fhs = (SK[k.s] || SK.G0)[2], snap = t => y0 + Math.round(H * t / fhs) * fhs, kf = Object.assign({}, k, { bal: null, fin: 0, ledge: 0 });
+      if (sh === 'sail') { // one long side bends in towards the head, like a sail in the wind
+        const n = lod > 1 || lite ? 4 : 8, sd = r() < 0.5 ? 1 : -1, c0 = 0.42 + r() * 0.16, ps = [], ys = []; for (let i = 0; i <= n; i++) { const t = i / n, D = T1 * (1 - c0 * Math.pow(t, 2.3)), l2 = L1 / 2 * (1 - 0.14 * t * t); ps.push(turn(sd > 0 ? rectP(cx - l2, cx + l2, Z[0], Z[0] + D) : rectP(cx - l2, cx + l2, Z[1] - D, Z[1]))); ys.push(i === n ? y1 : snap(t)); }
+        loft(ps, ys, kf); tops.push([ps[n], y1]); tops.loft = 1;
+      } else if (sh === 'lean') { // two towers leaning away from each other, a glass bridge between them
+        const g = Math.max(4, L1 * 0.08), w2 = L1 * 0.35, dx = (L1 - g - 2 * w2) / 2, T2 = Math.min(T1, 27), z0 = cz - T2 / 2, z1 = cz + T2 / 2, hB = snap(0.52 + r() * 0.12), yb = snap(0.86); for (const q of [-1, 1]) { const f = cx + q * g / 2, x0 = q < 0 ? f - w2 : f, h1 = q < 0 ? y1 : yb, m = (h1 - y0) / H; loft([turn(rectP(x0, x0 + w2, z0, z1)), turn(rectP(x0 + q * dx * m, x0 + w2 + q * dx * m, z0, z1))], [y0, h1], kf); if (q < 0) tops.push([turn(rectP(x0 + q * dx, x0 + w2 + q * dx, z0, z1)), y1]); }
+        { const m = (hB - y0) / H, a2 = cx - g / 2 - dx * (m + 0.1) - 0.5, b2 = cx + g / 2 + dx * (m + 0.1) + 0.5, zq = T2 * 0.24, p = rectP(a2, b2, cz - zq, cz + zq); add(p, hB, hB + 7.8, { skin: Object.assign({}, kf, { s: 'G1', room: 0, share: 3 }), par: 0.8, col, pc: k.pc }); if (along) under(a2, b2, cz - zq, cz + zq, hB); else under(cx - zq, cx + zq, cz - (b2 - cx), cz - (a2 - cx), hB); } tops.loft = 1;
+      } else if (sh === 'tier') { // set back again and again near its head, lamps on every step
+        const S = [0, 0.6 + r() * 0.06, 0.76, 0.88, 1], n = 4, R = T1 * 0.17, up = k.ww || [1, 0.93, 0.8]; for (let i = 0; i < n; i++) { const q = Math.min(T1 * 0.105 * i, T1 / 2 - 5), h0 = i ? snap(S[i]) : y0, h1 = i === n - 1 ? y1 : snap(S[i + 1]), p = rnd(X[0] + q, X[1] - q, Z[0] + q, Z[1] - q, R * (1 - 0.12 * i), 1); add(p, h0, h1, { skin: i ? Object.assign({}, kf, { s: k.s[0] === 'H' ? 'HP' : 'PO', col: k.tc || WHITE, wash: { c: up, k: 1, L: 9 + 0.12 * (h1 - h0), y0: h0 } }) : k, col, par: 1.6, pc: i ? WHITE : k.pc }); if (i === n - 1) tops.push([turn(p), y1]); }
+      } else if (sh === 'pier') { // a slab between tall end piers, the light on them
+        const pw = clamp(L1 * 0.1, 4.5, 9), pk = { blank: L.B1, col: WHITE, wash: dry && k.end && k.end.wash || { c: dry ? k.wc || k.ww : k.ww, k: 0.95, L: Math.min(dry ? 44 : 26, H * 0.3), y0, p: dry ? 0 : 60 } }, yp = y1 + 5.5; add(rectP(X[0] + pw, X[1] - pw, Z[0] + 1.2, Z[1] - 1.2), y0, y1, { skin: i => i % 2 ? null : k, col, par, pc: k.pc });
+        for (const x of [X[0], X[1] - pw]) { const p = rectP(x, x + pw, Z[0], Z[1]); add(p, y0, yp, { skin: pk, col: WHITE, par: 0.7, pc: WHITE }); if (dry && lod < 2) { const t = turn(p), bw = pw * 0.62, bh = Math.min(bw * 5.5, H * 0.4); for (const j of [0, 2]) { const e = edge(t[j], t[(j + 1) % 4]); if (Math.abs(e.len - pw) < 0.1) board(e, pw / 2, yp - bh - 2, bw, bh, 0.3, SG.blade((it.seed | 0) % 8)); } } }
+        if (L1 > 85) add(rectP(cx - 2.5, cx + 2.5, Z[0], Z[1]), y0, y1 + 3, { skin: pk, col: WHITE, par: 0.7, pc: WHITE });
+        tops.push([turn(rectP(X[0] + pw, X[1] - pw, Z[0] + 1.2, Z[1] - 1.2)), y1]); tops.sign = -12;
+      } else if (sh === 'mans') { // a grand hotel: cornices, steep roofs with dormers, a pavilion at either end
+        const rh = clamp(T1 * 0.4, 8, 12), ye = y1 - rh, sl = r() < 0.5 ? [0.16, 0.18, 0.21] : [0.2, 0.34, 0.29], roofK = { blank: L.B2, col: sl, wash: { c: k.ww || [1, 0.85, 0.6], k: 0.65, L: 9, y0: ye } }, pw = clamp(T1 * 0.95, 14, 24), hat = (a, b, c, d, y, h, q) => { loft([turn(rectP(a - 0.5, b + 0.5, c - 0.5, d + 0.5)), turn(rectP(a + q, b - q, c + q, d - q))], [y, y + h], roofK, null, 0.5); };
+        add(rectP(X[0], X[1], Z[0], Z[1]), y0, ye, { skin: k, col, par: 0.6, pc: k.pc }); hat(X[0], X[1], Z[0], Z[1], ye, rh, rh * 0.42);
+        for (const x of [X[0] - 0.8, X[1] - pw + 0.8]) { add(rectP(x, x + pw, Z[0] - 1.4, Z[1] + 1.4), y0, ye + 3.4, { skin: k, col, par: 0.6, pc: k.pc }); hat(x, x + pw, Z[0] - 1.4, Z[1] + 1.4, ye + 3.4, rh + 3, rh * 0.62); }
+        const pm = turn(rectP(X[0], X[1], Z[0], Z[1])); if (lod < 2) for (let i = 0; i < 4; i++) { const e = edge(pm[i], pm[(i + 1) % 4]); if (e.len < L1 - 1) continue; bar(e, 0, e.len, ye - 0.9, ye + 0.2, 0.9, col, L.T0, k.wash); bar(e, 0, e.len, ye - 9.6, ye - 9.1, 0.6, col, L.T0, k.wash); if (lod < 1) for (let u = pw + 3; u < e.len - pw - 4; u += 8) { cells(e, u, u + 2.4, ye + 0.8, ye + 3.7, -0.5, SK.H[0], 2.4, 2.9, { col, room: 1, share: 2, wash: null }); cheek(e, u + 2.4, ye + 0.6, ye + 3.9, -3, -0.5, 1, L.B2[0], 3, col); cheek(e, u, ye + 0.6, ye + 3.9, -3, -0.5, -1, L.B2[0], 3, col); level2(e, u - 0.2, u + 2.6, ye + 3.9, -3, -0.3, true, L.roof, 6, sl, 1); } }
+        tops.push([turn(rectP(X[0] + pw + 6, X[1] - pw - 6, cz - T1 * 0.14, cz + T1 * 0.14)), y1]); tops.sign = -rh - 1; tops.plain = 1;
+      } else if (sh === 'drum') { // a round tower with a lit glass storey hanging over its head
+        const n = lod > 1 || lite ? 12 : 20, R = T1 / 2 - 0.5, ring = q => { const p = []; for (let i = 0; i < n; i++) { const g = Math.PI / 2 + Math.PI / n + Math.PI * 2 * i / n; p.push([cx + Math.cos(g + Math.PI / 2 - Math.PI / 2) * q, cz + Math.sin(g) * q]); } return p.reverse(); }, R0 = R * 0.84, yd = y1 - 9.4;
+        prism(ring(R0), y0, yd, { skin: kf, col, par: 0, roof: null }); const p = ring(R); prism(p, yd, y1, { skin: Object.assign({}, kf, { s: 'G1', room: 2, share: 3, bw: 3 }), col, par: 1.6, pc: WHITE }); for (let i = 0; i < n; i++) { const e = edge(p[i], p[(i + 1) % n]); level2(e, 0, e.len, yd, -(R - R0) - 0.4, 0, false, L.soffit, 3, WHITE, 0.6); if (k.wc) glow(e, 0, e.len, yd - 0.1, yd + 0.25, 0.1, k.wc); }
+        tops.push([p, y1]); tops.sign = 2.2;
+      } else if (sh === 'Y') {
         const th = clamp(T1 * 0.24, 15, 21), R = Math.min(L1 / 2, T1 * 0.56), oz = -T1 * 0.06, a0 = r() < 0.5 ? Math.PI / 2 : -Math.PI / 2; for (let i = 0; i < 3; i++) { const g = a0 + i * Math.PI * 2 / 3, u = [Math.cos(g), Math.sin(g)], v = [-u[1], u[0]], Rr = i ? Math.min(R, T1 * 0.5 / Math.max(0.5, Math.abs(u[1]) + th / T1 * 0.5)) : Math.min(R, T1 / 2 - 0.5), P = (s, t) => [cx + u[0] * s + v[0] * t, cz + oz + u[1] * s + v[1] * t]; const p = [P(-3, -th / 2), P(-3, th / 2), P(Rr, th / 2), P(Rr, -th / 2)]; prism(p, y0, y1 - (i === 1 ? 3 : 0), { skin: (j, e) => j === 0 ? null : e.len < th + 1 ? endK : k, col, par, pc: k.pc }); tops.push([p, y1 - (i === 1 ? 3 : 0)]); }
         tops.box = [cx - 6, cx + 6, cz + oz - 5, cz + oz + 5];
       } else if (sh === 'arc') {
@@ -655,8 +779,8 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       if (dry && (use === 'hotel' || use === 'casino')) {
         if (q < 0.26) return { main: a < 0.5 ? foot : null, crown: wc, line: wc, tube: b < 0.4 ? wc : null };
         if (q < 0.6) return { main: ledge, crown: c < 0.5 ? ww : wc, line: wc };
-        if (q < 0.74) return { main: { c: a < 0.6 ? ww : wc, k: 1, L: 45, y0, m: 4, p: 54 }, end: { c: wc, k: 0.85, L: Math.min(60, T * 0.5), y0, m: 2 }, crown: wc, line: null };
-        if (q < 0.92) return { main: foot, end: { c: wc, k: 0.95, L: Math.min(60, T * (0.3 + 0.4 * a)), y0, m: b < 0.5 ? 0 : 2 }, crown: wc, line: wc, tube: c < 0.35 ? wc : null };
+        if (q < 0.74) return { main: { c: a < 0.6 ? ww : wc, k: 1, L: 45, y0, m: 4, p: 54 }, end: { c: wc, k: 1, L: Math.min(50, T * 0.4), y0 }, crown: wc, line: null };
+        if (q < 0.92) return { main: foot, end: { c: wc, k: 1, L: Math.min(44, T * (0.22 + 0.3 * a)), y0, p: b < 0.35 ? 45 : 0 }, crown: wc, line: wc, tube: c < 0.35 ? wc : null };
         return { main: { c: a < 0.5 ? [1, 0.6, 0.2] : wc, k: 0.6, L: Math.min(62, T * 0.6), y0, m: b < 0.6 ? 0 : 2 }, crown: a < 0.5 ? ww : wc, line: ww };
       }
       if (dry) return q < 0.72 ? { main: null, crown: a < 0.3 ? ww : null, line: a > 0.8 ? wc : null } : { main: { c: ww, k: 0.9, L: 9, y0: y1 - 12 - 8 * b }, crown: ww, line: null };
@@ -667,7 +791,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (q < 0.92) return { main: null, crown: wc, line: wc, tube: wc };
         return { main: ledge, crown: ww, line: null };
       }
-      return q < 0.4 ? { main: null, crown: a < 0.5 ? wc : null, line: b < 0.3 ? wc : null } : q < 0.72 ? { main: ledge, crown: ww, line: null } : q < 0.86 ? { main: foot, crown: wc, line: wc, tube: c < 0.5 ? wc : null } : { main: foot, end: { c: wc, k: 0.8, L: Math.min(50, T * 0.5), y0, m: 2 }, crown: wc, line: wc };
+      return q < 0.4 ? { main: null, crown: a < 0.5 ? wc : null, line: b < 0.3 ? wc : null } : q < 0.72 ? { main: ledge, crown: ww, line: null } : q < 0.86 ? { main: foot, crown: wc, line: wc, tube: c < 0.5 ? wc : null } : { main: foot, end: { c: a < 0.5 ? wc : ww, k: 0.8, L: Math.min(24, T * 0.25), y0 }, crown: wc, line: wc };
     };
     // big letters near a tower's top on the faces that look at the circuit
     const topSign = (tops, y, rc) => { const [p] = tops[tops.length - 1], n = p.length; let best = null, bs = -1e9; for (let i = 0; i < n; i++) { const e = edge(p[i], p[(i + 1) % n]), m = at(e, e.len / 2, 0, 0), s = e.len > 9 ? (face2 ? (face2[0] - m[0]) * e.nw[0] + (face2[1] - m[2]) * e.nw[2] : e.n[1] * 50) * 0.02 + Math.min(e.len, 40) * 0.1 : -1e9; if (s > bs) { bs = s; best = e; } } if (!best) return; const w = Math.min(best.len * 0.8, 34), h = w / 4; plain(best, best.len / 2 - w / 2 - 0.6, best.len / 2 + w / 2 + 0.6, y - h * 0.15, y + h * 1.1, 0.3, L.B1[0], 3, DARK); board(best, best.len / 2, y, w, h, 0.45, rc); };
@@ -687,6 +811,10 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       if (n === 3) { const xs = -hw + q.w * (0.45 + 0.2 * g()), hs = Math.max(4.6, hf + (hf < 9 || up < 0 ? st : -st)); sub(-hw, xs + m, z1 - m, hd, hf, [R[0], 0, 0, R[3]]); sub(xs - m, hw, z1 - m, hd, hs, [R[0], R[1], 0, 0], q.use, 2); } else sub(-hw, hw, z1 - m, hd, hf, [R[0], R[1], 0, R[3]]);
       sub(-hw, x1 + m, -hd, z1 + m, hb, [0, 0, R[2], R[3]], q.use, 1); sub(x1, hw, -hd, z1, 3, [0, R[1], R[2], 0], 'yard', 3); rows[rows.length - 1].inn = yr ? 3 : 1;
     }
+    // (the landmarks' plots: wide ones by the road that much of the lap looks at, far from each other. On its own the wheel, the drum
+    // and the mast stand on a low hall)
+    { const got = [], seen = q => { let n = 0; for (let i = 0; i < LP.length; i += 2) if ((LP[i] - q.x) ** 2 + (LP[i + 1] - q.z) ** 2 < 176400) n++; return n; };
+      for (const m of dry ? ['wheel', 'led'] : ['garden', 'needle']) { let b = -1, bs = -1e9; rows.forEach((q, i) => { const w = Math.min(q.w, q.d); if (q.lm || q.kin || q.form || q.use === 'yard' || q.near < 5 || q.near > 260 || w < (dry ? 84 : m === 'garden' ? 46 : 34) || got.some(g => (g.x - q.x) ** 2 + (g.z - q.z) ** 2 < (dry ? 490000 : 160000))) return; const s = Math.min(w, 120) * 0.6 + seen(q) * 1.2 - Math.abs(q.near - 50) * 0.15; if (s > bs) { bs = s; b = i; } }); if (b >= 0) { got.push(rows[b]); rows[b] = Object.assign({}, rows[b], { lm: m, use: 'mall', h: 10 }); } } if (list[0].lm) for (const q of rows) if (q.lm) q.use = 'mall'; }
     for (it of rows) {
       if ((++nb & 3) === 0) yield 'big city buildings';
       const w = it.w, d = it.d, h = it.h, use = it.use, era = it.era | 0, road = it.road || [1, 1, 1, 1]; if (w < 5 || d < 5) continue;
@@ -697,8 +825,9 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       { let s = 0; const R = Math.max(w, d) / 2; for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, c = Math.cos(g), q = Math.sin(g); let m = 0; for (const t of [14, 26, 42]) { const hh = roofAt(it.x + c * (R + t), it.z + q * (R + t)); m = Math.max(m, hh / Math.hypot(hh, t)); } s += m / 8; } sky = { a: clamp(1 - 0.6 * s, 0.5, 1), h: Math.min(60, 14 + 60 * s) }; }
       // colour, glass and front unlike every neighbour's
       let ci, ti, sty; const near = placed.filter(q => (q.x - it.x) ** 2 + (q.z - it.z) ** 2 < (110 + Math.max(w, d) / 2) ** 2);
-      const T2 = dry ? [1, 3, 5, 6, 3, 4, 7] : [1, 2, 6, 7, 4, 1, 0], ST = h > 34 ? (use === 'office' ? ['box', 'round', 'step', 'cham', 'twin', 'slab'] : use === 'flats' ? ['slab', 'twin', 'step', 'slab'] : dry ? ['arc', 'Y', 'slab', 'twin', 'arc', 'round'] : ['slab', 'round', 'twin', 'step', 'arc']) : ['box'];
-      for (let t = 0; t < 8; t++) { ci = Math.floor(r() * pal.length); ti = T2[Math.floor(r() * T2.length)]; sty = ST[Math.floor(r() * ST.length)]; if (!near.some(q => q.ci === ci || (q.sty === sty && q.ti === ti))) break; }
+      const T2 = dry ? [1, 3, 5, 6, 3, 4, 7] : [1, 2, 6, 7, 4, 1, 0], ST = h > 34 ? (use === 'office' ? (dry ? ['box', 'sail', 'tier', 'cham', 'twin', 'lean', 'round'] : ['box', 'sail', 'tier', 'round', 'step', 'cham', 'twin', 'lean', 'sail']) : use === 'flats' ? ['slab', 'twin', 'step', 'pier'] : dry ? ['arc', 'Y', 'pier', 'mans', 'drum', 'lean', 'twin', 'step', 'mans'] : ['slab', 'sail', 'twin', 'tier', 'arc', 'drum', 'pier']) : ['box'];
+      for (let t = 0; t < 8; t++) { ci = Math.floor(r() * pal.length); ti = T2[Math.floor(r() * T2.length)]; sty = ST[Math.floor(r() * ST.length)]; if (!near.some(q => q.ci === ci || (q.sty === sty && (t < 5 || q.ti === ti)))) break; } // (no form twice among neighbours, if it can be had)
+      if (it.form) sty = it.form; // (a plot may ask for a form: tests)
       if (it.kin) { if (it.kin.ci == null) it.kin.ci = ci; else if (use === 'mall' || r() < 0.5) ci = it.kin.ci; }
       placed.push({ x: it.x, z: it.z, ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, wc = WASH[city][hueOf(it, Math.floor(r() * WASH[city].length))], rl = U.rng((it.seed | 0) * 17 + 3), ww = WARM[city][Math.floor(rl() * WARM[city].length)]; // (rl: a house's lamps, thrown apart from its shape)
       const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < (dry ? 0.25 : 0.1) ? 0 : r() < (dry ? 0.7 : 0.6) ? 1 : 2;
@@ -712,6 +841,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         if (lod < 2) { box(-w * 0.3, w * 0.25, d / 2 - 4, d / 2 - 0.2, 4.1, 4.5, L.T0, STEEL, L.B3[0]); const cc = [[0.45, 0.13, 0.08], [0.1, 0.22, 0.36], [0.5, 0.5, 0.48], [0.13, 0.27, 0.18]]; for (let i = 0; i < (lod ? 3 : 6); i++) { const lng = r() < 0.5, x = -w / 2 + 3 + r() * Math.max(1, w - 16), z = -d / 2 + 3 + r() * Math.max(1, d - 16), k = r(); if (k < 0.7) box(x, x + (lng ? 6.1 : 2.4), z, z + (lng ? 2.4 : 6.1), 0, 2.6, L.V[0], cc[Math.floor(r() * 4)], L.V[0]); else box(x, x + 2, z, z + 1.4, 0, 1.4, L.B1[0], [0.12, 0.2, 0.15]); } }
         continue;
       }
+      if (it.lm === 'garden') { garden(a, b, c, e0); continue; }
       if ((use === 'hotel' || use === 'casino' || use === 'office' || use === 'flats') && h > 24 && Math.min(W, D) > 13) {
         const small = Math.min(W, D) < 26 || W * D < 1100, gf = use === 'flats' ? 5 : 6, ph = small ? gf + 4 : clamp((use === 'casino' ? 15 : 10) + r() * 9, gf + 4, h * 0.4), pt = gf + Math.max(4, Math.round((ph - gf) / 4) * 4) + 0.7;
         // the podium's upper floors: car decks, stone and glass, metal with screens
@@ -724,23 +854,25 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
           if (!dry && uk !== 2 && r() < 0.8) hedge(e, 0.5, e.len - 0.5, pt + 0.6, 0.0, 1.6); if (dry && uk && r() < 0.5) { glow(e, 0, e.len, pt + 0.75, pt + 1.0, 0.18, wc); }
         }
         // the tower, set back from the streets, its long side to the front
-        const ins = small ? 0.6 : clamp(Math.min(W, D) * 0.1, 2.5, 9), TT = use === 'office' ? 46 : 24; let ta = a + ins, tb = b - ins, tc = c + ins, td = e0 - ins; const TW = tb - ta, TD = td - tc;
-        if (use !== 'office' && sty !== 'Y') { if (TW >= TD) { const t = Math.min(TD, sty === 'arc' ? TT * 2 : TT), q = tc + (TD - t) * (r() < 0.6 ? 0.25 : r()); tc = q; td = q + t; } else { const t = Math.min(TW, sty === 'arc' ? TT * 2 : TT), q = ta + (TW - t) * r(); ta = q; tb = q + t; } if (sty !== 'arc' && Math.max(tb - ta, td - tc) > 120) { if (tb - ta > 120) { ta += (tb - ta - 120) / 2; tb = ta + 120; } } }
+        const ins = small ? 0.6 : clamp(Math.min(W, D) * 0.1, 2.5, 9), TT = use === 'office' ? 46 : 24, TK = { arc: TT * 2, drum: 46, sail: 30, tier: 36, lean: 27 }[sty] || TT; let ta = a + ins, tb = b - ins, tc = c + ins, td = e0 - ins; const TW = tb - ta, TD = td - tc;
+        if (use !== 'office' && sty !== 'Y') { if (TW >= TD) { const t = Math.min(TD, TK), q = tc + (TD - t) * (r() < 0.6 ? 0.25 : r()); tc = q; td = q + t; } else { const t = Math.min(TW, TK), q = ta + (TW - t) * r(); ta = q; tb = q + t; } if (sty !== 'arc' && Math.max(tb - ta, td - tc) > 120) { if (tb - ta > 120) { ta += (tb - ta - 120) / 2; tb = ta + 120; } } }
         else if (use === 'office') { if (TW > 58) { const q = (TW - 58) * r(); ta += q; tb = ta + 58; } if (TD > 50) { const q = (TD - 50) * r(); tc += q; td = tc + 50; } }
         const hw = dry && (use === 'hotel' || use === 'casino'); r(); r(); r(); const TH = h - pt, LT = lamps(rl, use, TH, pt, h, ww, wc); wash = LT.main; const shH = lite ? 0 : r() < 0.55 ? 0 : 1;
         let k; const f = r();
         if (use === 'office') k = era === 2 ? { s: f < 0.6 ? 'G0' : 'G1', col: f < 0.3 ? DARK : pc, tint: ti, share, fin: r() < 0.35 ? 6 : 0, fc: r() < 0.5 ? WHITE : STEEL } : era === 1 ? { s: f < 0.5 ? 'G3' : f < 0.75 ? 'PO' : 'G0', col, tint: ti, share, dep: 0.25 } : { s: f < 0.7 ? 'G2' : 'PO', col, tint: 4, share, ledge: r() < 0.5, dep: 0.25 };
         else if (use === 'flats') k = r() < 0.6 ? { s: 'F', bal: [0, 2, 1, 0][Math.floor(r() * 4)], col, tint: 0, share: 1, end: { s: 'F', bal: null } } : { s: 'F', col, tint: 0, share: 1, dep: 0.2, end: { blank: L.B0 } };
         else k = era === 2 && (!dry || f < 0.45) ? { s: 'HG', col: f < (dry ? 0.15 : 0.5) ? DARK : pc, tint: ti, share: dry ? shH : share, room: 1, end: f < 0.5 ? { blank: L.B1, col: pc } : {} } : f < 0.4 ? { s: 'H', bal: f < 0.2 ? 0 : 1, col, tint: 0, share: dry ? shH : 1, end: { blank: era ? L.B2 : L.B0, bal: null } } : { s: 'H', col, tint: dry ? [3, 5, 4, 3][Math.floor(r() * 4)] : 4, share: dry ? shH : share, dep: 0.15, fin: r() < 0.5 ? 8 : 0, end: { blank: era ? L.B2 : L.B0, fin: 0 } };
-        k.pc = pc; k.ww = ww; if (LT.end) k.end = Object.assign({ blank: L.B1, col: pc, bal: null, fin: 0 }, k.end, { wash: LT.end });
+        // (a grand hotel is a stone wall with windows in it, not a grid of glass: that is what its lamps light)
+        if (dry && use !== 'office' && use !== 'flats' && k.bal == null && (sty === 'mans' || sty === 'tier' || k.s === 'H' && rl() < 0.6)) Object.assign(k, { s: 'HP', dep: 0.25, fin: 0 });
+        k.pc = pc; k.ww = ww; k.wc = wc; k.edge = !dry && rl() < 0.6 || rl() < 0.3 ? (dry ? wc : rl() < 0.5 ? [0.5, 0.42, 1] : wc) : null; if (LT.end) k.end = Object.assign({ blank: L.B1, col: pc, bal: null, fin: 0 }, k.end, { wash: LT.end });
         // (one tower in three of the bay has a garden floor half way up, open and lit)
-        const gd = !dry && h > 70 && r() < 0.4 && sty !== 'Y' && sty !== 'step' ? Math.round((h - pt) * (0.35 + r() * 0.3) / 4) * 4 + pt : 0; let tops;
+        const gd = !dry && h > 70 && r() < 0.4 && ['box', 'slab', 'round', 'twin', 'cham', 'arc'].includes(sty) ? Math.round((h - pt) * (0.35 + r() * 0.3) / 4) * 4 + pt : 0; let tops;
         if (gd) { tower(ta, tb, tc, td, pt, gd, k, 'box'); const q = 3; const p = rectP(ta + q, tb - q, tc + q, td - q); prism(p, gd, gd + 8, { skin: Object.assign({}, k, { s: 'G1', bal: null, fin: 0, share: 3, room: 2 }), par: 0, roof: null, col }); const op = rectP(ta + 1, tb - 1, tc + 1, td - 1); for (let i = 0; i < 4; i++) { const e = edge(op[i], op[(i + 1) % 4]); hedge(e, 1, e.len - 1, gd + 1, -0.6, 2.6); level2(e, 0, e.len, gd + 8, -3, 0, false, L.soffit, 3, WHITE, 0.5); if (lod < 2) for (let u = 3; u < e.len; u += 9) { plain(e, u - 0.4, u + 0.4, gd, gd + 8, -0.4, L.T0, 3, col); cheek(e, u + 0.4, gd, gd + 8, -1.2, -0.4, 1, L.T0, 3, col); cheek(e, u - 0.4, gd, gd + 8, -1.2, -0.4, -1, L.T0, 3, col); } } tops = tower(ta, tb, tc, td, gd + 8, h, k, 'box'); }
         else tops = tower(ta, tb, tc, td, pt, h, k, sty);
-        r(); crown(tops, k, LT.crown, LT.line);
+        r(); if (!tops.plain) crown(tops, k, LT.crown, tops.loft ? null : LT.line);
         { const [p, y] = tops[tops.length - 1], hi = it.base + h; if (hi > (dry ? 62 : 84) && rl() < 0.8) { const n = p.length, m = hi > 130 && !lite ? 4 : 2, y1 = y + 1.9; for (let i = 0; i < m; i++) { const q = p[Math.floor((i + 0.5) * n / m) % n]; beac.push(...Wd(q[0] * 0.98, y1, q[1] * 0.98)); } } }
-        if (LT.tube) { const [p, y] = tops[tops.length - 1], c = LT.tube, n = p.length, y00 = gd ? gd + 8 : pt; let k = 0; for (let i = 0; i < n && k < 8; i++) { const e = edge(p[i], p[(i + 1) % n]), q = edge(p[(i + n - 1) % n], p[i]); if (e.len > 5 && e.t[0] * q.t[0] + e.t[1] * q.t[1] < 0.5) { k++; tubeUp(e, 0.3, y00, y, c); } } }
-        if (hw || r() < (dry ? 0.5 : 0.3)) topSign(tops, h - Math.min(tops.L * 0.2, 9) - 1, lets || letter());
+        if (LT.tube && !tops.loft && !tops.sign) { const [p, y] = tops[tops.length - 1], c = LT.tube, n = p.length, y00 = gd ? gd + 8 : pt; let k = 0; for (let i = 0; i < n && k < 8; i++) { const e = edge(p[i], p[(i + 1) % n]), q = edge(p[(i + n - 1) % n], p[i]); if (e.len > 5 && e.t[0] * q.t[0] + e.t[1] * q.t[1] < 0.5) { k++; tubeUp(e, 0.3, y00, y, c); } } }
+        if (hw || r() < (dry ? 0.5 : 0.3)) topSign(tops, tops.loft ? h + 1.6 : tops.sign ? h + tops.sign : h - Math.min(tops.L * 0.2, 9) - 1, lets || letter());
         if (hw && r() < 0.45 && road[0]) { const e = es[0]; blade(e, r() < 0.5 ? 2 : e.len - 2, 5.5 + gf * 0.2, 2.6, Math.min(pt + 6, 15), SG.blade(cnt('B', 8))); }
         if (!small) { const no = [ta, tb, tc, td], P = hw && rr() < 0.7 ? pool(a, b, c, e0, pt, no) : null; roofKit(a, b, c, e0, pt, P ? [Math.min(ta, P[0]), Math.max(tb, P[1]), Math.min(tc, P[2]), Math.max(td, P[3])] : no, 'pod'); }
       } else if (use === 'carpark') {
@@ -757,7 +889,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         const gf = 6, top = Math.max(gf + 4.7, Math.min(h, 40)), sc = era === 0 ? [0.42, 0.41, 0.38] : [0.58, 0.55, 0.49]; wash = { c: ww, k: 0.8, L: 9, y0: 0 }; podium(a, b, c, e0, gf, top, { rec: road.map((q, i) => q ? 4 : 0), lobby: era === 2 ? 2 : 1, mix: 0, col: sc, cc: sc, fc: sc, up: () => ({ s: era === 2 ? 'G0' : 'G3', col: sc, tint: 4, share: 1, fin: 4.5, fc: sc }) }); const ov = 0; box(a + 3 + ov, b - 3, c + 3, e0 - 3, top, top + 3.5, L.B2[0], sc, L.roof);
       } else {
         // shops, malls, motels and other low blocks
-        const big = use === 'mall' || (use === 'casino' && h > 9), motel = use === 'hotel' || (use === 'flats') || (use === 'lowrise' && r() < (dry ? 0.35 : 0.25)), gf = big ? 6 : h < 6 ? Math.max(3.8, h - 1) : 5, fh = big ? 5 : 3.2, n = Math.max(0, Math.round((h - gf - 0.7) / fh)), top = n ? gf + 0.7 + n * fh : gf + 0.7, cl = letter(), ub = r(); lowTop = top; const lw = (r() < 0.8 && dry) || rl() < 0.35 ? { c: dry && rl() < 0.4 ? wc : ww, k: dry ? 0.75 : 0.5, L: 3.5 + 3 * rl(), y0: gf + 0.7 } : null;
+        const big = use === 'mall' || (use === 'casino' && h > 9), motel = use === 'hotel' || (use === 'flats') || (use === 'lowrise' && r() < (dry ? 0.35 : 0.25)), gf = big ? 6 : h < 6 ? Math.max(3.8, h - 1) : 5, fh = big ? 5 : 3.2, n = Math.max(0, Math.round((h - gf - 0.7) / fh)), top = n ? gf + 0.7 + n * fh : gf + 0.7, cl = letter(), ub = r(); lowTop = top; const lw = (dry && r() < 0.8) || rl() < 0.35 ? { c: dry && rl() < 0.4 ? wc : ww, k: dry ? 0.75 : 0.5, L: 3.5 + 3 * rl(), y0: gf + 0.7 } : null;
         const es = podium(a, b, c, e0, gf, top, { rec: big ? recF(0.7) : !dry && r() < 0.6 ? road.map(q => q && Math.min(W, D) > 16 ? 2.5 : 0) : [0, 0, 0, 0], lobby: big ? lp : -1, mix: big ? 0.5 : 0, col, cc: r() < 0.5 ? col : WHITE, fc: r() < 0.35 ? DARK : pc, up: (i, e, st) => big ? (st && ub < 0.55 ? { s: 'G0', col: pc, tint: ti, share: 3, room: 2, fin: 6, wash: lw } : { blank: ub < 0.3 ? L.B1 : ub < 0.7 ? L.B3 : L.B2, col, wash: lw }) : motel ? { s: 'H', bal: r() < 0.6 ? 1 : 2, col, tint: 0, share: 1, wash: null } : ub < 0.35 ? { s: 'G2', col, tint: 4, share: 1, dep: 0.2, wash: lw } : ub < 0.75 ? { s: 'P', col, tint: 0, share: 1, room: 4, dep: 0.25, wash: lw } : { s: 'G3', col, tint: ti, share: 1, wash: lw } });
         for (let i = 0; i < 4; i++) if (road[i] && es[i].len > 9) { const e = es[i];
           if (big) { const bl = ub >= 0.55, sh = Math.min(top - gf - 1.6, e.len * 0.2), l2 = Math.min(e.len * 0.4, 18), sc = sh > 2.5 && (r() < 0.8 || bl), us = bl ? e.len - sh - 1 : clamp(e.len * (0.2 + 0.6 * r()), sh + 1, e.len - sh - 1); if (sc) screen(e, us, gf + 1.2, sh * 2, sh, SG.screen(cnt('S', 8))); if (!sc || e.len > sh * 2 + l2 + 6) words(e, bl ? e.len - (sc ? sh * 2 + 2 : 0.6) - l2 / 2 - 0.6 : us > e.len / 2 ? l2 / 2 + 1.5 : e.len - l2 / 2 - 1.5, top - l2 / 4 - 0.8, l2, cl, 1); }
@@ -766,7 +898,9 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
         // a hoarding on some low roofs
         if (r() < (dry ? 0.3 : 0.15) && W > 12 && face2) { const e = es[0], u = e.len / 2, y = top + 2.4; for (const s of [-4, 0, 4]) box(a + u + s - 0.15, a + u + s + 0.15, e0 - 2.4, e0 - 2.1, top, y + 5.4, L.T0, STEEL); screen(e, u, y, 10.5, 5.25, r() < 0.5 ? SG.screen(cnt('S', 8)) : SG.spons(cnt('P', 8)), -1.6); }
       }
-      if (lowTop) { plant(a + 1, b - 1, c + 1, e0 - 1, lowTop, 1, W * D > 500 && W > 14 && D > 14); roofKit(a, b, c, e0, lowTop, W * D > 500 ? [(a + b) / 2 - 7, (a + b) / 2 + 7, (c + e0) / 2 - 5.5, (c + e0) / 2 + 5.5] : null, use); }
+      if (it.lm) { const cx = (a + b) / 2, cz = (c + e0) / 2, q = Math.min(W, D) / 2; if (it.lm === 'wheel') wheel(cx, cz, lowTop, Math.min(52, q * 0.98)); else if (it.lm === 'led') drum(cx, cz, lowTop, Math.min(40, q - 4), Math.min(34, q * 0.8)); else needle(cx, cz, lowTop, Math.min(11, q * 0.55), 142); }
+      else if (lowTop && (use === 'mall' || use === 'casino' || use === 'civic') && Math.min(W, D) > 30 && lod < 2 && rl() < 0.65) { const al = W >= D, L2 = Math.max(W, D), T2 = Math.min(W, D), v = Math.min(T2 * 0.3, 15), s = T2 * (rl() - 0.5) * 0.2, m = al ? (c + e0) / 2 + s : (a + b) / 2 + s, u0 = (al ? a : c) + L2 * 0.08, u1 = (al ? b : e0) - L2 * 0.08, q = al ? [u0, u1, m - v, m + v] : [m - v, m + v, u0, u1]; vault(q[0], q[1], q[2], q[3], lowTop + 1, v * 0.85, dry ? 7 : 2, { c: ww, k: 0.8, L: 14, y0: lowTop + 1 }); roofKit(a, b, c, e0, lowTop, q, use); }
+      else if (lowTop) { plant(a + 1, b - 1, c + 1, e0 - 1, lowTop, 1, W * D > 500 && W > 14 && D > 14); roofKit(a, b, c, e0, lowTop, W * D > 500 ? [(a + b) / 2 - 7, (a + b) / 2 + 7, (c + e0) / 2 - 5.5, (c + e0) / 2 + 5.5] : null, use); }
     }
     yield 'big city meshes';
     const mat = C.material(lite), out = [], SH = F1.R3Shadow;
@@ -777,6 +911,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
       const m = new THREE.Mesh(g, C.hullMat || (C.hullMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false })));
       m.castShadow = true; m.receiveShadow = false; m.layers.set(SH.SHADOW_ONLY); m.userData.noSplit = true; m.userData.noProxy = true; m.userData.shadowProxy = true; out.push(m);
     }
+    for (const m of extra) o.root.add(m);
     C.halos(halo, o.root, lite); C.beacons(beac, o.root); if (o.tr && o.tr.gen2 && o.tr.gen2.big) o.tr.gen2.big.lights = lights;
     for (const m of out) { m.name = m.userData.city ? 'bigHouses' : m.userData.shadowProxy ? 'bigHulls' : 'bigSigns'; if (lite && m.userData.city) m.onBeforeRender = C.envHook; o.root.add(m); }
     C.stats = Object.assign(stats, { chunks: chunks.size, signs: signs.size, halos: halo.length, lights: lights.length, beacons: beac.length / 3, hulls: hulls.size, ms: Math.round(performance.now() - t0), MB: +(stats.q * 4 * 44 / 1048576).toFixed(1) });
