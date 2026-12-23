@@ -1415,11 +1415,44 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
   // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
   const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
+  // The ground as a light. What faces sideways or down is lit by the ground as much as by the sky: a level patch in the
+  // open gives back its reflectance (road and turf 0.13, pale paving 0.2, sand 0.3) of all it receives, sun and sky. Under
+  // a high sun that is two thirds of what the sky gives, under cloud an eighth, with the sun near the horizon a fifth.
+  // Until 2026-12-24 the lower half of the sky photo stood for it at one level for every hour and every weather, whatever
+  // the photographer stood on (from 0.06 of the sky at Nordwald to 3 at Rimal), with the hemisphere light's flat colour:
+  // shaded sides were too dark at midday, and too light under cloud and at sunset. GND.sun: the share of the ground in view that lies in the sun.
+  // Two parts carry it: the probe's lower half, which the car's paint mirrors too (rebuilt with the hour, and when cloud
+  // takes or gives back the sun), and the hemisphere light's ground, set each frame to what is still missing.
+  // (oc, wet, built: the cloud and the wet the probe's lower half was made for, and what it gives. By night the sun's part is
+  // nothing, and the floodlights' light off the ground stays where it was: todEnv's lit floor and uFloodAmb)
+  const GND = { sun: 0.75, sand: { rimal: 0.3, sierra: 0.2 }, oc: 0, wet: 0, built: 0.4 };
+  const groundAlb = () => state.tr && state.tr.gen2 && state.tr.gen2.city ? 0.2 : GND.sand[T.skyOf(state.lookId)] || 0.13; // (times wetK: water between the stones swallows a good third of what they would give back)
+  const wetK = w => 1 - 0.38 * U.clamp(w || 0, 0, 1);
+  const groundR = oc => { const e = state.sunEl != null ? state.sunEl : 45; return GND.sun * sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) / Math.max(1e-9, skyUnits(e, oc, 0)); }; // (the sun's light on it against the sky's)
+  // the photographed ground's colour, at a luminance of 1
+  function groundPhoto(H) {
+    if (H.gnd) return H.gnd;
+    const bin = atob(H.rgbe), c = [0, 0, 0]; let W = 0;
+    for (let y = 0; y < H.h / 2; y++) { const el = ((y + 0.5) / H.h - 0.5) * Math.PI, w = -Math.sin(el) * Math.cos(el); for (let x = 0; x < H.w; x++) { const i = (y * H.w + x) * 4, ex = bin.charCodeAt(i + 3), f = ex ? w * Math.pow(2, ex - 136) : 0; for (let q = 0; q < 3; q++) c[q] += f * bin.charCodeAt(i + q); W += w; } }
+    const l = Math.max(1e-6, c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722);
+    return (H.gnd = { L: l / W, c: c.map(v => v / l) });
+  }
+  // what it gives back under cloud oc: k its light against the sky's, c its colour (luminance 1): grey road and a quarter of
+  // the photo's own ground, in the light that falls on it
+  const _gnd = { k: 0, c: [1, 1, 1], L: 0, sky: 0 }; // (one object, filled again: it is asked for every frame)
+  function groundOf(oc, wet) {
+    const R = groundR(oc), p = state.hdr && state.hdr.gnd, s = sun.color, sl = Math.max(1e-4, lumC(s)), w = R / (1 + R), c = _gnd.c;
+    c[0] = (s.r / sl * w + 1 - w) * (p ? 0.75 + 0.25 * p.c[0] : 1); c[1] = (s.g / sl * w + 1 - w) * (p ? 0.75 + 0.25 * p.c[1] : 1); c[2] = (s.b / sl * w + 1 - w) * (p ? 0.75 + 0.25 * p.c[2] : 1);
+    const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722; c[0] /= l; c[1] /= l; c[2] /= l;
+    _gnd.k = groundAlb() * wetK(wet) * (1 + R); _gnd.L = p ? p.L : 0; _gnd.sky = state.hdr ? 0.957 * Math.max(1e-4, probeMeanL(state.hdr)) : 0;
+    return _gnd;
+  }
   // the sky photo as light and reflection, scaled so its sky and the haze's share put the table's clear sky on level ground
   function buildProbe(H) {
     state.sunEl = Math.asin(U.clamp(state.sunDir.y, -1, 1)) * 180 / Math.PI;
     state.envE = skyUnits(state.sunEl, 0, 0);
-    const probe = F1.R3S.hdrTexture(H, state.envE / (probeE(H) * RIG.fill));
+    groundPhoto(H);
+    const probe = F1.R3S.hdrTexture(H, state.envE / (probeE(H) * RIG.fill), groundOf(0, 0)); GND.built = _gnd.k;
     if (envRT) envRT.dispose();
     envRT = pmrem.fromEquirectangular(probe); probe.dispose();
   }
@@ -1760,6 +1793,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // paving, warm from below: with the haze's blue-grey and the lake venue's ground it stood blue-black)
     if (B.hemiC) { hemi.color.copy(B.hemiC); hemi.groundColor.copy(B.hemiG); } else { hemi.color.copy(B.fog); hemi.groundColor.set(L.bot || '#777777'); }
     hemi.intensity = state.hemiE / Math.max(0.05, lumC(hemi.color)) / Math.max(1e-6, S3.uAmbK.value / SV('ambT', 1)); // (the shaders scale it by uAmbK with the rest)
+    // (the ground's light, all of it less what the probe's lower half already gives: groundOf)
+    { const gd = groundOf(oc, state.wetS), h = state.hemiE / Math.max(1e-9, state.skyS), v = Math.max(0, gd.k - (1 - h) * GND.built) / Math.max(1e-6, h) * lumC(hemi.color);
+      hemi.groundColor.setRGB(gd.c[0] * v, gd.c[1] * v, gd.c[2] * v); S3.uGnd.value.set(gd.c[0], gd.c[1], gd.c[2], gd.k); }
     // in the tunnel the sky light gives way to its lamps: warm light from above, on the road and the
     // cars under them (tunnelLight; the lamps themselves are emissive and light nothing)
     if (state.mtnU) state.mtnU.uAmb.value.copy(B.fog).multiplyScalar(1.2 * S / Math.PI);
@@ -2000,13 +2036,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   // a light probe for the hour: by day the photographed one, dimmed with the sky; at twilight and at
   // night the painted sky, with the floodlights' lamps in it for the cars' paint and a wet road to show
+  const _gb = new THREE.Color();
   function todEnv(T0, e, keyI) {
     if (envRT) envRT.dispose();
     state.envE = skyUnits(e, 0, 0);
     const skyR = state.envE / (probeE(state.hdr) * RIG.fill);
     if (e >= 10) {
       const n = T0.w * T0.h, data = new Uint16Array(n * 4), toHalf = THREE.DataUtils.toHalfFloat, one = toHalf(1);
-      for (let i = 0; i < n; i++) { data[i * 4] = toHalf(T0.F[i * 3] * skyR); data[i * 4 + 1] = toHalf(T0.F[i * 3 + 1] * skyR); data[i * 4 + 2] = toHalf(T0.F[i * 3 + 2] * skyR); data[i * 4 + 3] = one; }
+      const gd = groundOf(GND.oc, GND.wet), half = T0.w * (T0.h >> 1);
+      for (let i = 0; i < half; i++) { const j = i * 3, v = gd.k * gd.sky * skyR * U.clamp((T0.F[j] * 0.2126 + T0.F[j + 1] * 0.7152 + T0.F[j + 2] * 0.0722) / Math.max(1e-6, gd.L), 0.4, 1.8); for (let q = 0; q < 3; q++) data[i * 4 + q] = toHalf(v * gd.c[q]); data[i * 4 + 3] = one; }
+      for (let i = half; i < n; i++) { data[i * 4] = toHalf(T0.F[i * 3] * skyR); data[i * 4 + 1] = toHalf(T0.F[i * 3 + 1] * skyR); data[i * 4 + 2] = toHalf(T0.F[i * 3 + 2] * skyR); data[i * 4 + 3] = one; }
       const t = new THREE.DataTexture(data, T0.w, T0.h, THREE.RGBAFormat, THREE.HalfFloatType);
       t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
       envRT = pmrem.fromEquirectangular(t);
@@ -2034,9 +2073,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         V[0].material.color.copy(FLOOD_C).multiplyScalar(Fh * 0.14 / Math.PI); // (lit tarmac, albedo about 0.14)
         V[1].material.color.copy(FLOOD_C).multiplyScalar(Fh * 0.22 / Math.PI); // (barriers, boards, stands)
         V[2].material.color.copy(FLOOD_C).multiplyScalar(keyI * 7 * rl); V[3].material.color.copy(FLOOD_C).multiplyScalar(keyI * 10 * rl); V[4].material.color.copy(FLOOD_C).multiplyScalar(keyI * 8 * rl); V[5].material.color.copy(FLOOD_C).multiplyScalar(keyI * 6 * rl); }
-      const su = skyMat.uniforms, a = su.alpha.value, gn = su.gain.value; su.alpha.value = 1; su.gain.value = state.envE / (Math.PI * RIG.fill * Math.max(1e-6, paintMeanL()));
+      const su = skyMat.uniforms, a = su.alpha.value, gn = su.gain.value, bt = _gb.copy(su.bot.value), gd = groundOf(GND.oc, GND.wet), pm = paintMeanL(); su.bot.value.setRGB(gd.c[0], gd.c[1], gd.c[2]).multiplyScalar(gd.k * pm); su.alpha.value = 1; su.gain.value = state.envE / (Math.PI * RIG.fill * Math.max(1e-6, paintMeanL()));
       envRT = pmrem.fromScene(envScene, 0.02);
-      su.alpha.value = a; su.gain.value = gn;
+      su.alpha.value = a; su.gain.value = gn; su.bot.value.copy(bt);
     }
     scene.environment = envRT.texture;
   }
@@ -2600,8 +2639,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       towerFill(ambI);
     }
     // the light probe, when the hour has moved it far enough
-    const ek = e >= 10 ? 'h' + Math.round(e / (e > 24 ? 4 : 1.5)) : 'p' + Math.round(e * 2) + '_' + Math.round(fl * 10);
-    if (ek !== T0.envKey) { T0.envKey = ek; todEnv(T0, e, keyI); }
+    GND.oc = Math.round((state.ambOc || 0) * 2) / 2; GND.wet = (state.wetS || 0) > 0.4 ? 1 : 0;
+    const ek = (e >= 10 ? 'h' + Math.round(e / (e > 24 ? 4 : 1.5)) : 'p' + Math.round(e * 2) + '_' + Math.round(fl * 10)) + (e > 0 ? '_' + GND.oc + GND.wet : '');
+    if (ek !== T0.envKey) { T0.envKey = ek; todEnv(T0, e, keyI); GND.built = groundOf(GND.oc, GND.wet).k; }
   }
 
   // A harbour town's sky, made from the venue's sky photo once it has arrived. Monaco's race-day
