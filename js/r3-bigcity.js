@@ -384,12 +384,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     const o = new THREE.Points(g, m); o.name = 'bigBeacons'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 4; root.add(o); return o;
   };
   // ---------- the drum of screens (a landmark) ----------
-  // aLed: metres round it and up it. A slow drifting picture of its own, no two moments alike; close by the tiles of the wall show
+  // aLed: round it (its angle times 40, every wave a whole number of times round, so the picture closes) and metres up it. A slow drifting picture of its own, no two moments alike; close by the tiles of the wall show
   const LED = `varying vec2 vLed; uniform float uLedT;
 vec3 ledPic(vec2 p, float t) {
-  float a = sin(p.x * 0.045 + 1.7 * sin(p.y * 0.07 + t * 0.21) + t * 0.12), b = sin(p.y * 0.13 - t * 0.24 + 1.8 * sin(p.x * 0.028 - t * 0.09)), h = 0.5 + 0.5 * sin(t * 0.045);
+  float a = sin(p.x * 0.05 + 1.7 * sin(p.y * 0.07 + t * 0.21) + t * 0.12), b = sin(p.y * 0.13 - t * 0.24 + 1.8 * sin(p.x * 0.025 - t * 0.09)), h = 0.5 + 0.5 * sin(t * 0.045);
   vec3 c = mix(mix(vec3(0.02, 0.05, 0.42), vec3(0.16, 0.02, 0.4), h), mix(vec3(0.72, 0.03, 0.3), vec3(0.8, 0.2, 0.02), h), smoothstep(-0.5, 1.0, a));
-  c = mix(c, vec3(0.03, 0.4, 0.62), 0.8 * smoothstep(0.3, 1.0, b)); float d = sin(p.x * 0.21 + p.y * 0.34 + 3.0 * a + t * 0.3) * sin(p.y * 0.42 - p.x * 0.09 + 2.0 * b);
+  c = mix(c, vec3(0.03, 0.4, 0.62), 0.8 * smoothstep(0.3, 1.0, b)); float d = sin(p.x * 0.2 + p.y * 0.34 + 3.0 * a + t * 0.3) * sin(p.y * 0.42 - p.x * 0.1 + 2.0 * b);
   return c * (0.45 + 0.55 * smoothstep(-0.7, 0.6, d)) + vec3(0.9, 0.5, 0.2) * 0.4 * smoothstep(0.6, 1.0, d) * smoothstep(0.0, 1.0, a);
 }
 `;
@@ -397,7 +397,7 @@ vec3 ledPic(vec2 p, float t) {
     const k = lite ? 'dl' : 'df'; if (mats[k]) return mats[k]; const S3 = F1.R3S && F1.R3S.U, m = lite ? new THREE.MeshLambertMaterial({ color: '#0a0b0d' }) : new THREE.MeshStandardMaterial({ color: '#0a0b0d', roughness: 0.4, metalness: 0 });
     m.userData.patchKey = 'bcled' + k; m.userData.patchExtra = sh => {
       sh.uniforms.uLedT = S3 ? S3.uWindT : { value: 0 }; sh.vertexShader = 'attribute vec2 aLed; varying vec2 vLed;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLed = aLed;');
-      sh.fragmentShader = LED + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { vec2 g = abs(fract(vLed / 1.6) - 0.5), w = fwidth(vLed / 1.6); float ln = 1.0 - 0.22 * max(smoothstep(0.47 - w.x, 0.5, g.x), smoothstep(0.47 - w.y, 0.5, g.y)) * smoothstep(0.35, 0.05, max(w.x, w.y)); totalEmissiveRadiance += ledPic(vLed, uLedT) * ln * mix(0.5, 0.95, ' + NK + '); }');
+      sh.fragmentShader = LED + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { vec2 g = abs(fract(vLed / 1.60081) - 0.5), w = fwidth(vLed / 1.6); float ln = 1.0 - 0.22 * max(smoothstep(0.47 - w.x, 0.5, g.x), smoothstep(0.47 - w.y, 0.5, g.y)) * smoothstep(0.35, 0.05, max(w.x, w.y)); totalEmissiveRadiance += ledPic(vLed, uLedT) * ln * mix(0.5, 0.95, ' + NK + '); }');
     };
     return (mats[k] = m);
   };
@@ -603,7 +603,7 @@ vec3 ledPic(vec2 p, float t) {
     const drum = (cx, cz, y, R, H) => {
       const n = lite ? 28 : 44, m = lite ? 5 : 8, ring = q => Array.from({ length: n }, (_, i) => { const g = -Math.PI * 2 * i / n; return [cx + Math.cos(g) * q, cz + Math.sin(g) * q]; }), rad = t => R * (0.88 + 0.12 * Math.sin(Math.PI * (0.06 + 0.86 * t))), P = [], N = [], D = [], I = [], y1 = y + 3;
       prism(ring(R * 0.8), y, y1, { skin: { s: 'G1', col: STEEL, tint: 4, room: 2, share: 3, wash: null }, par: 0, roof: null, col: STEEL }); const p0 = ring(rad(0)); for (let i = 0; i < n; i++) { const e = edge(p0[i], p0[(i + 1) % n]); level2(e, 0, e.len, y1, -R * 0.12, 0, false, L.soffit, 3, WHITE, 0.6); }
-      for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const g = -Math.PI * 2 * i / n, t = j / m, q = rad(t); P.push(...Wd(cx + Math.cos(g) * q, y1 + H * t, cz + Math.sin(g) * q)); N.push(...Nw(Math.cos(g), 0, Math.sin(g))); D.push(i / n * Math.PI * 2 * R, H * t); if (j < m && i < n) { const a = j * (n + 1) + i, b = a + n + 1; I.push(a, a + 1, b + 1, a, b + 1, b); } }
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const g = -Math.PI * 2 * i / n, t = j / m, q = rad(t); P.push(...Wd(cx + Math.cos(g) * q, y1 + H * t, cz + Math.sin(g) * q)); N.push(...Nw(Math.cos(g), 0, Math.sin(g))); D.push(i / n * Math.PI * 80, H * t); if (j < m && i < n) { const a = j * (n + 1) + i, b = a + n + 1; I.push(a, a + 1, b + 1, a, b + 1, b); } }
       const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('aLed', new THREE.Float32BufferAttribute(D, 2)); G.setIndex(I); G.computeBoundingSphere(); const o = new THREE.Mesh(G, C.ledMat(lite)); o.castShadow = o.receiveShadow = false; o.userData.noSplit = true; o.userData.noProxy = true; o.name = 'bigLed'; extra.push(o);
       capOf(ring(rad(1)), y1 + H, { col: DARK, pc: DARK, wash: null }, 0.8); hull(ring(R * 0.88), y, y1 + H); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shine(Wd(cx + i * R, y1 + H * 0.45, cz + j * R), Nw(i, 0, j), R * 1.4, H, [0.32, 0.16, 0.34], 0);
     };
@@ -817,8 +817,16 @@ vec3 ledPic(vec2 p, float t) {
     }
     // (the landmarks' plots: wide ones by the road that much of the lap looks at, far from each other. On its own the wheel, the drum
     // and the mast stand on a low hall)
-    { const got = [], seen = q => { let n = 0; for (let i = 0; i < LP.length; i += 2) if ((LP[i] - q.x) ** 2 + (LP[i + 1] - q.z) ** 2 < 176400) n++; return n; };
-      for (const m of dry ? ['wheel', 'led'] : ['garden', 'needle']) { let b = -1, bs = -1e9; rows.forEach((q, i) => { const w = Math.min(q.w, q.d); if (q.lm || q.kin || q.form || q.use === 'yard' || q.near < 5 || q.near > 260 || w < (dry ? 84 : m === 'garden' ? 46 : 34) || got.some(g => (g.x - q.x) ** 2 + (g.z - q.z) ** 2 < (dry ? 490000 : 160000))) return; const s = Math.min(w, 120) * 0.6 + seen(q) * 1.2 - Math.abs(q.near - 50) * 0.15; if (s > bs) { bs = s; b = i; } }); if (b >= 0) { got.push(rows[b]); rows[b] = Object.assign({}, rows[b], { lm: m, use: 'mall', h: 10 }); } } if (list[0].lm) for (const q of rows) if (q.lm) q.use = 'mall'; }
+    { const got = [], near2 = (q, R) => { let n = 0; for (let i = 0; i < LP.length; i += 2) if ((LP[i] - q.x) ** 2 + (LP[i + 1] - q.z) ** 2 < R * R) n++; return n; };
+      // (how many places of the lap have it in view ahead, nothing high enough standing between)
+      const inView = (q, H) => { const B = rows.filter(p => p !== q && p.use !== 'yard' && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 220000), m = LP.length; let n = 0;
+        for (let i = 0; i < m; i += 4) { const x = LP[i], z = LP[i + 1], hx = LP[(i + 2) % m] - x, hz = LP[(i + 3) % m] - z, dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz); if (d < 60 || d > 460 || (hx * dx + hz * dz) < 0.84 * d * Math.hypot(hx, hz)) continue;
+          if (!B.some(p => { const t = ((p.x - x) * dx + (p.z - z) * dz) / (d * d); return t > 0.03 && t < 1 && p.h > H * 0.62 * t + 2 && Math.abs((p.x - x) * dz - (p.z - z) * dx) < d * 0.42 * (p.w + p.d) / 2; })) n++; } return n; };
+      for (const [m, H, w0, ap] of dry ? [['wheel', 110, 84, 700], ['led', 48, 76, 700]] : [['needle', 150, 34, 400], ['garden', 30, 42, 400]]) {
+        const C2 = []; rows.forEach((q, i) => { const w = Math.min(q.w, q.d); if (!q.lm && !q.kin && !q.form && q.use !== 'yard' && q.near >= 5 && q.near <= 260 && w >= w0 && !got.some(g => (g.x - q.x) ** 2 + (g.z - q.z) ** 2 < ap * ap)) C2.push([Math.min(w, 120) * 0.3 + near2(q, 420) * 0.6, i]); });
+        let b = -1, bs = -1e9; C2.sort((p, q) => q[0] - p[0]); for (const [k, i] of C2.slice(0, 60)) { const v = k * 0.3 + inView(rows[i], H) * 4 - Math.abs(rows[i].near - 40) * 0.1; if (v > bs) { bs = v; b = i; } }
+        if (b >= 0) { got.push(rows[b]); (stats.lm = stats.lm || []).push([m, Math.round(rows[b].x), Math.round(rows[b].z), inView(rows[b], H)]); rows[b] = Object.assign({}, rows[b], { lm: m, use: 'mall', h: 10 }); } }
+      if (list[0].lm) for (const q of rows) if (q.lm) q.use = 'mall'; }
     for (it of rows) {
       if ((++nb & 3) === 0) yield 'big city buildings';
       const w = it.w, d = it.d, h = it.h, use = it.use, era = it.era | 0, road = it.road || [1, 1, 1, 1]; if (w < 5 || d < 5) continue;
@@ -889,8 +897,8 @@ vec3 ledPic(vec2 p, float t) {
         // (long shades over the top deck's bays, on some)
         if (lod < 2 && dry && W > 26 && D > 26 && rr() < 0.6) { const n = Math.min(lod ? 3 : 5, Math.floor((D - 14) / 11)), dk = rr() < 0.5 ? [0.05, 0.06, 0.1] : [0.6, 0.58, 0.53]; for (let i = 0; i < n; i++) { const z = c + 5 + i * (D - 15) / n; box(a + 7, b - 7, z, z + 5, top + 2.7, top + 2.95, L.T0, dk, L.B3[0]); if (lod < 1) for (let x = a + 9; x < b - 8; x += 9) box(x - 0.09, x + 0.09, z + 2.4, z + 2.6, top, top + 2.7, L.T0, STEEL); } }
       } else if (use === 'site') {
-        const n = Math.max(2, Math.round(h * 0.72 / 3.6)), y = n * 3.6, q = 3, p = rectP(a + q, b - q, c + q, e0 - q); prism(p, 0, y, { skin: { s: 'site', col: CONC, share: 0, room: 5 }, par: 0, col: CONC }); const cx = (a + b) / 2, cz = (c + e0) / 2; box(cx - 4, cx + 4, cz - 4, cz + 4, y, y + 6, L.B0[0], CONC);
-        const po = rectP(a, b, c, e0); for (let i = 0; i < 4; i++) { const e = edge(po[i], po[(i + 1) % 4]); plain(e, 0, e.len, 0, 2.6, 0, L.B3[0], 3, [0.5, 0.52, 0.53]); if (road[i]) for (let u = 8; u < e.len - 5; u += 14) board(e, u, 0.5, 4, 2, 0.06, SG.spons(cnt('P', 8)), 1); }
+        const n = Math.max(2, Math.round(h * 0.72 / 3.6)), y = n * 3.6, q = 3, p = rectP(a + q, b - q, c + q, e0 - q); prism(p, 0, y, { skin: { s: 'site', col: CONC, share: 0, room: 5, wash: { c: [1, 0.93, 0.8], k: 0.55, L: 7, y0: 2.7, p: 10.8 } }, par: 0, col: CONC }); const cx = (a + b) / 2, cz = (c + e0) / 2; box(cx - 4, cx + 4, cz - 4, cz + 4, y, y + 6, L.B0[0], CONC);
+        const po = rectP(a, b, c, e0); for (let i = 0; i < 4; i++) { const e = edge(po[i], po[(i + 1) % 4]); plain(e, 0, e.len, 0, 2.6, 0, L.B3[0], 3, [0.5, 0.52, 0.53]); if (road[i]) for (let u = 8; u < e.len - 5; u += 14) board(e, u, 0.5, 4, 2, 0.06, SG.spons(cnt('P', 8)), dry ? 0 : 1); }
         const X = a + 4, Z = c + 4, y1 = Math.max(h + 8, y + 16); box(X - 0.9, X + 0.9, Z - 0.9, Z + 0.9, 0, y1, L.site[0], [0.62, 0.42, 0.08]); const jl = Math.min(34, W * 0.9); box(X - 9, X + jl, Z - 0.6, Z + 0.6, y1, y1 + 1.3, L.V[0], [0.62, 0.42, 0.08]); box(X - 9, X - 6, Z - 1, Z + 1, y1 - 2.4, y1, L.B0[0], CONC); box(X - 0.4, X + 0.4, Z - 0.4, Z + 0.4, y1, y1 + 7, L.T0, [0.62, 0.42, 0.08]);
       } else if (use === 'civic') {
         const gf = 6, top = Math.max(gf + 4.7, Math.min(h, 40)), sc = era === 0 ? [0.42, 0.41, 0.38] : [0.58, 0.55, 0.49]; wash = { c: ww, k: 0.8, L: 9, y0: 0 }; podium(a, b, c, e0, gf, top, { rec: road.map((q, i) => q ? 4 : 0), lobby: era === 2 ? 2 : 1, mix: 0, col: sc, cc: sc, fc: sc, up: () => ({ s: era === 2 ? 'G0' : 'G3', col: sc, tint: 4, share: 1, fin: 4.5, fc: sc }) }); const ov = 0; box(a + 3 + ov, b - 3, c + 3, e0 - 3, top, top + 3.5, L.B2[0], sc, L.roof);
