@@ -171,7 +171,7 @@
         const y = own ? own[k] : null;
         if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) if (PLAIN(x[i]) && !('$c' in x[i]) && !('$k' in x[i])) exact(Array.isArray(y) && PLAIN(y[i]) ? y[i] : null, x[i], race, null); } else exact(PLAIN(y) ? y : null, x, race, null);
       }
-      if (own) for (const k in own) if (!(k in v) && !(skip && skip.has(k)) && !(h && h.includes(k)) && goes(own[k], race)) delete own[k];
+      if (own) for (const k in own) if (!(k in v) && !(skip && skip.has(k)) && !(h && h.includes(k)) && goes(own[k], race)) { if (F1.Car.isLate(k)) own[k] = undefined; else delete own[k]; } // (a field every car is built with is emptied, not taken away: js/car.js LATE)
     }
     function applySync(race, m) {
       if (!race._carSetW) { race._carSetW = new Set(race.cars); race._fromW = new WeakSet(); }
