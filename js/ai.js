@@ -57,6 +57,8 @@
     // or defend; following another car there it holds a gap of yellowGap metres rather than closing on it
     yellowZK: 0.95, yellowDK: 0.8, yellowGap: 10,
     // out of the pits: the share of the tyres' grip speed he takes the first bend at, and how hard he brakes for it (exitV)
+    // behind the safety car: the share of his racing speed a driver uses
+    scEase: 0.9,
     outK: 0.93, outB: 13,
     // blue flags: braking for the next corner a little early while conceding its inside to the lapping car
     yieldBrk: 0.94,
@@ -1780,7 +1782,8 @@
       b.aReq = aReq; b.stopR = stopR;
     }
     // safety car queue: never faster than the cap that keeps us off the car in front
-    if (car.scCap != null && !car.inPit) vt = Math.min(vt, car.scCap);
+    // (and nowhere near the limit: slow laps leave the tyres cold, and a driver catching the queue has nothing to win)
+    if (car.scCap != null && !car.inPit) vt = Math.min(vt * P.scEase, car.scCap);
     // energy: no deployment past 260 km/h, where it buys little and flattens the battery into
     // super-clipping on every straight; the charge goes into the corner exits instead
     if (car.ersCut == null) car.ersCut = P.ersCut;
