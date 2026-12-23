@@ -275,12 +275,13 @@
 
   // ---------- screens ----------
   const S = {};
+  const INVITED = /[#&]join=/, VER = (/\?v=\w+/.exec((document.currentScript && document.currentScript.src) || '') || [''])[0]; // (js/net.js: an invitation's link; this build's stamp)
 
   S.title = () => {
     const el = h('div');
     el.innerHTML = `<div class="stage"><div class="brand"><span class="w1">SLIPSTREAM</span><span class="w2">GRAND PRIX</span></div><div class="press">${F1.Game.mobile && F1.Game.mobile() ? 'TAP TO START' : [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(g => g) ? 'PRESS ENTER OR A' : 'PRESS ENTER'}</div></div>
       <div class="legal">A fictional championship: teams, drivers and circuits are original. 2026 car models by Dave Love SketchFab (@Tyler_Dave), CC BY 4.0, modified; safety car: "CarConcept" by Eric Chadwick, Darmstadt Graphics Group (Khronos glTF sample assets), CC BY 4.0, modified; liveries and logos belong to their owners, no affiliation. Textures and skies: Poly Haven, ambientCG (CC0). Spa terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; map data (c) OpenStreetMap contributors, ODbL. See CREDITS.md.</div>`;
-    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(F1.NetUI && F1.NetUI.linked() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
+    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(INVITED.test(location.hash) ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
   };
 
   // The home hub: a few tabs along the top (Q and E, or LB and RB, switch them), each with a
@@ -325,7 +326,7 @@
 
     // the big tile on HOME: carry on with whatever is under way, else the quickest way into a race
     const hero = career ? T_CAREER : saved ? T_CHAMP : T_LAST || Object.assign({}, T_QUICK, { eye: 'START HERE' });
-    const T_NET = F1.NetUI && t('net', 'BETA', 'MULTIPLAYER BETA', 'Race your friends, browser to browser. AI drivers fill the grid.', () => go('net'), { meta: ['UP TO 8 PLAYERS', 'PRIVATE RACES'] });
+    const T_NET = t('net', 'BETA', 'MULTIPLAYER BETA', 'Race your friends, browser to browser. AI drivers fill the grid.', () => go('net'), { meta: ['UP TO 8 PLAYERS', 'PRIVATE RACES'] });
     const home = [hero, ...[T_LAST, T_QUICK, T_NET, T_WEEKEND, T_CAREER, T_TT, T_CHAMP].filter(x => x && x.id !== hero.id).slice(0, 4), T_PROFILE];
 
     // ---- the band above the tiles: one per tab ----
@@ -2413,7 +2414,23 @@
 
   function go(id, opts) { return show(id, S[id], opts); }
 
-  if (F1.NetUI) S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact }); // (js/netui.js)
+  // Multiplayer's files are fetched when it is first opened, from its tile or with an invitation in the page's address.
+  // Its own screen (js/netui.js) then takes the place of this one.
+  let netP = null;
+  const netFiles = () => netP || (netP = (async () => {
+    const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
+    if (!document.head.querySelector('link[href*="css/net.css"]')) await put('link', { rel: 'stylesheet', href: 'css/net.css' + VER }, at);
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['net', () => F1.Net], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact });
+  })());
+  S.net = () => {
+    const el = h('div', 'wk'), body = h('div', 'wk-body stage', '<h1 class="pg-t">Multiplayer</h1><p class="net-wait">Loading. This takes a moment.</p>'), scr = { el, items: [], back: () => go('main') };
+    el.appendChild(body); el.appendChild(foot([['ESC', 'Back']]));
+    netFiles().then(() => { if (UI.cur === scr) go('net'); }, e => { netP = null; console.warn('multiplayer:', e); body.lastChild.textContent = 'Multiplayer could not be loaded. Check your internet connection, go back and try again.'; });
+    return scr;
+  };
+  // (an invitation opened in a page that has the game already)
+  addEventListener('hashchange', () => { if (INVITED.test(location.hash) && !(F1.Net && F1.Net.session) && F1.Game && F1.Game.state === 'menu' && UI.cur && UI.cur.id !== 'title') go('net'); });
 
   function init() {
     UI.root = document.getElementById('screens');

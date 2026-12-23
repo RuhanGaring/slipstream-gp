@@ -212,14 +212,9 @@
     return scr;
   };
 
-  // an invitation opened in a page that has the game already
-  addEventListener('hashchange', () => { if (F1.NetUI.linked() && !Net.session && F1.Game && F1.Game.state === 'menu') F1.UI.go('net'); });
-
   F1.NetUI = {
     screen,
     pauseMenu: sure => { const N = F1.Game.net, host = N && N.host; return [['RESUME', () => F1.Game.resume()], [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
     resultMenu: sure => { const s = Net.session; return s && !s.over ? [['BACK TO THE LOBBY', () => F1.Game.net && F1.Game.net.lobby()], ['LEAVE', sure(() => F1.Game.net && F1.Game.net.leave())]] : [['MAIN MENU', () => F1.Game.net && F1.Game.net.leave()]]; },
-    // an invitation opened: from the title screen straight to the join screen
-    linked: () => /[#&]join=/.test(location.hash),
   };
 })(typeof window !== 'undefined' ? window : globalThis);

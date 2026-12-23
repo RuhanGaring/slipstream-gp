@@ -300,6 +300,7 @@
       const def = F1.Tracks.byId(id); if (!def || !this.host) return;
       const n = (this.track ? this.track.n : 0) + 1, imp = !!def.imported;
       this.track = { n, id, name: NS.cleanName(def.name, 40) || 'Circuit', kind: imp ? 'import' : def.gen ? 'made' : 'game', print: '' };
+      if (this.learning && this.learning !== id) { this.learning = ''; F1.LearnJob.cancel(); }
       this.pickAt = now(); for (const p of this.players.values()) { p.prep = 0; if (p.d) { p.trk = 'busy'; p.ready = false; } }
       this.players.get(0).trk = 'busy'; this.tell();
       clearTimeout(this.pickT);
@@ -336,7 +337,7 @@
       this.prep = -1; tell(0);
       try {
         const J = F1.LearnJob, def = F1.Tracks.byId(id);
-        if (this.host && J && def && (def.gen || def.light || def.imported) && J.status(id).state !== 'done') { const off = J.onChange(q => { if (q.id === id) tell(Math.min(80, Math.round((q.p || 0) * 16) * 5)); }); try { await J.start(id); } catch (e) { /* learned while loading then */ } off(); }
+        if (this.host && J && def && (def.gen || def.light || def.imported) && J.status(id).state !== 'done') { const off = J.onChange(q => { if (q.id === id) tell(Math.min(80, Math.round((q.p || 0) * 16) * 5)); }); this.learning = id; try { await J.start(id); } catch (e) { /* learned while loading then */ } off(); if (this.learning === id) this.learning = ''; }
         if (on() && F1.Game.netPrep) { tell(this.host ? 80 : 10); await F1.Game.netPrep(id); }
       } catch (e) { console.warn('net: the circuit is loaded with the race', e); }
       tell(100);
@@ -345,7 +346,8 @@
     wait() {
       const L = this.list();
       if (!this.track || !this.track.print) return 'track'; if (L.some(p => p.away)) return 'away'; if (L.some(p => p.trk !== 'ok')) return L.some(p => p.trk === 'busy') ? 'checking' : 'circuit';
-      if (L.some(p => (p.prep | 0) < 100) && now() - this.pickAt < 150000) return 'loading'; // (after that the host need not wait any longer)
+      // (after so long the host need not wait for the others any longer; but nobody races AI drivers that have not learned the circuit, as alone)
+      if (L.some(p => (p.prep | 0) < 100) && (this.learning || now() - this.pickAt < 150000)) return 'loading';
       if (L.length < 2) return 'alone'; if (L.some(p => p.d && !p.ready)) return 'ready';
       return '';
     }
@@ -480,6 +482,7 @@
     end(why) {
       if (this.over) return;
       const R = this.race; this.over = true; this.why = why; this.shut(); if (S === this) S = null;
+      if (this.learning) { this.learning = ''; F1.LearnJob.cancel(); }
       Net.last = why; changed(); if (R) R.stop(why);
     }
     bye() { if (this.host) for (const p of this.players.values()) { if (p.d) p.d.event(['end']); } else if (this.link) this.link.event(['bye']); }

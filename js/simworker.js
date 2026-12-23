@@ -556,15 +556,15 @@
         }
       } catch (err) { postMessage({ k: 'err', gen, err: String((err && err.stack) || err) }); }
     };`;
-  let url = null, broken = false;
+  let url = null, made = 0, broken = false;
   function blobUrl() {
-    if (url || broken) return url;
+    if (broken || url && made === (G.F1simMods || []).length) return url; // (made again when a module has come since: js/netsim.js)
     try {
       const mods = G.F1simMods || [], extra = G.F1workerMods || [];
       // (the sim modules again as a list, so the look-ahead pool inside can build its own workers)
       const src = 'self.F1simMods = [' + mods.map(m => m.toString()).join(',\n') + '];\nself.F1simMods.forEach(m => m(self));\n'
         + extra.map(m => '(' + m.toString() + ')(self);').join('\n') + '\n' + WORKER_MAIN;
-      url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); made = mods.length;
     } catch (e) { broken = true; }
     return url;
   }
