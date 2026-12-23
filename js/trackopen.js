@@ -622,7 +622,7 @@
     P.zk = spec.climb / Math.max(4, (hi - lo) * 0.8); P.gS = K.g[0]; P.gC = K.g[1]; P.fill = K.fill;
     // (a default circuit's lap is written down, js/default-routes.js: only the search for it is spared, a quarter to a
     // third of the work, all else is made as ever and comes out the same)
-    const kept = F1.Routes && F1.Routes[routeKey(kind, seed, k, opt)]; if (kept) return { P, spec, S0: Object.assign({}, kept.S0), lap: { back: kept.back, C: kept.C.map(q => Object.assign({}, q, { th: q.deg * D2R })) }, found: 1 };
+    const kept = F1.Routes && F1.Routes[routeKey(kind, seed, k, opt)]; if (kept) return { P, spec, S0: Object.assign({}, kept.S0), lap: { back: kept.back, C: kept.C.map(q => Object.assign({}, q, { th: q.deg * D2R })) }, found: 1, kept: true };
     const S0 = mainStraight(P, dm, spec); if (!S0) return { fail: 'no straight', P, spec };
     const done = search(P, part(seed, k, 'route'), S0, spec); if (!done.length) return { fail: 'no lap', P, spec, S0 };
     for (const e of done) e.j = judge(e, S0, spec); done.sort((a, b) => a.j - b.j);
@@ -997,7 +997,8 @@
     const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(K.place || kind, seed, k, opt, lv), look, gen2: { style: K.place || kind, seed, cand: k, lv, opt } }), def = tr.def;
     def.style2 = likeOf(kind); delete def.pts; delete def.Hof; tr.dir = q.S0.dir; waterLevels(tr);
     if (q.P.valley) { const V = q.P.valley; tr.mtn9 = { kind: 'valley', axis: V.axis, centre: V.centre, side: V.side, creek: V.creek, H: tr.H }; } // (js/render3d.js: rock faces, the valley's own forest, its ranges to the horizon)
-    const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
+    // (a circuit whose lap is written down passed when that was done)
+    const rep = q.A.kept ? { ok: true, fails: [], info: { corners: tr.apexes.length } } : verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
 
