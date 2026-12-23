@@ -37,7 +37,7 @@
   const screen = X => () => {
     const { h, UI } = X, el = h('div', 'wk'), body = h('div', 'nx stage'), left = h('div', 'nx-l'), right = h('div', 'nx-r');
     body.append(left, right); el.append(body, X.foot([['&#8593;&#8595;&#8592;&#8594;', 'select'], ['ENTER', 'confirm'], ['ESC', 'back'], '|', ['M', 'mute']]));
-    let zones = [[], []], sig = ['', ''], armed = 0, scr = null;
+    let zones = [[], []], sig = ['', ''], armed = 0, scr = null, took = '', tookT = 0, view = null;
     const S = () => Net.session, live = () => UI.cur && UI.cur.el === el;
 
     // ----- parts -----
@@ -73,10 +73,11 @@
     const host = () => { const s = Net.host(myself()); V.at = ''; V.err = ''; s.pick(lastTrack()); draw(true); };
     async function invite() { V.offer = null; go('invite'); const s = S(); try { const q = await s.invite(); if (S() === s) { V.offer = q; draw(true); } } catch (e) { if (S() === s) { V.err = 'The browser could not make a link: ' + (e.message || e); draw(true); } } }
     async function take(text) {
-      const s = S(); if (!s || !text.trim()) return;
+      const s = S(); if (!s || !text.trim() || text === took && now() - tookT < 4000) return; took = text; tookT = now(); // (a box tells of a paste twice)
       const e = await s.take(text); V.err = e ? ERR[e === 'own' ? 'ownHost' : e] || ERR.cut : ''; if (!e) V.at = 'joining'; draw(true);
     }
     async function join(text) {
+      if (S()) return;
       const c = Net.Codes.read(text); if (c.err || c.kind !== 0 || !c.same) { V.err = c.err ? ERR[c.err] : c.kind !== 0 ? ERR.ownGuest : ERR.version; V.link = ''; draw(true); return; }
       V.err = ''; V.link = ''; V.code = ''; V.at = 'answer'; const s = Net.guest(myself()); draw(true);
       const a = await s.answer(text); if (S() !== s) return;
@@ -91,7 +92,7 @@
     // the next free car that way
     const car = d => {
       const T = F1.Data.TEAMS, n = T.length * 2, s = S(), used = new Set(s ? s.list().filter(p => p.id !== s.me).map(p => p.team * 2 + p.driver) : []);
-      let k = me.team * 2 + me.driver; do k = (k + d + n) % n; while (used.has(k)); mine({ team: k >> 1, driver: k & 1 });
+      const own = s && s.state !== 'joining' && s.list().find(p => p.id === s.me) || me; let k = own.team * 2 + own.driver; do k = (k + d + n) % n; while (used.has(k)); mine({ team: k >> 1, driver: k & 1 });
     };
 
     // ----- the left panel: what to do now -----
@@ -179,7 +180,7 @@
       }
       sub(right, inside ? 'Your car' : 'You');
       field(Z, right, 'name', 'Name', me.name, { max: 16, hint: 'Player', done: v => mine({ name: F1.NetSim.cleanName(v) }) });
-      const t = T[me.team], d = t.drivers[me.driver]; opt(Z, right, 'car', 'Car', `${t.name}, number ${d[3]}`, car);
+      const own = inside && s.list().find(p => p.id === s.me) || me, t = T[own.team], d = t.drivers[own.driver]; opt(Z, right, 'car', 'Car', `${t.name}, number ${d[3]}`, car);
       const pic = h('div', 'nx-car'); if (F1.Skin && F1.Skin.car) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = F1.Skin.car(t.id, 'side'); pic.appendChild(im); } right.appendChild(pic);
     }
 
@@ -197,7 +198,8 @@
         for (const it of zones[k]) { it.el.addEventListener('mouseenter', () => { const i = UI.items.indexOf(it); if (live() && i >= 0 && i !== UI.focus && !document.body.classList.contains('compact')) X.setFocus(i); }); it.el.addEventListener('click', ev => { const i = UI.items.indexOf(it); if (!live() || i < 0) return; if (ev.target.tagName === 'INPUT') { X.setFocus(i, true); return; } X.setFocus(i, true); F1.Audio.ui.select(); it.activate(ev); }); }
       });
       UI.items = [...zones[0], ...zones[1]]; let at = UI.items.findIndex(it => it.id === wasId); if (at < 0) at = 0;
-      X.setFocus(at, true);
+      const v = V.at + (s ? s.state : ''), fresh = v !== view; view = v; if (fresh) at = Math.max(0, UI.items.findIndex(it => it.id !== 'lob' && it.id !== 'stop'));
+      X.setFocus(at, true); if (fresh) left.scrollTop = 0;
     }
     const off = Net.on(() => { if (live()) draw(); else if (!el.isConnected && scr) off(); });
     // a code pasted anywhere on the page is taken where one is waited for
@@ -209,6 +211,9 @@
     scr = { el, items: [], nav: 'spatial', pickable: false, back };
     return scr;
   };
+
+  // an invitation opened in a page that has the game already
+  addEventListener('hashchange', () => { if (F1.NetUI.linked() && !Net.session && F1.Game && F1.Game.state === 'menu') F1.UI.go('net'); });
 
   F1.NetUI = {
     screen,

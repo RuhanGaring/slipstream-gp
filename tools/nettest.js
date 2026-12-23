@@ -93,7 +93,7 @@ T.own = () => {
     const out = []; const A = w.M[1];
     w.before = (B, k) => { if (B !== A) { B.race.player.ctl.throttle = 0; B.race.player.ctl.brake = 1; return; } const c = B.race.player, tr = B.race.track, i = c.loc.i, look = Math.max(8, c.speed * 0.5), j = (i + Math.round(look / tr.ds)) % tr.N, dx = tr.x[j] + tr.nx[j] * tr.line.off[j] - c.x, dy = tr.y[j] + tr.ny[j] * tr.line.off[j] - c.y; c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 0.9, -0.3, 0.3); const v = c.brain.prof[(i + 6) % tr.N] * 0.8; c.ctl.throttle = c.speed < v ? 0.8 : 0; c.ctl.brake = c.speed > v + 2 ? 0.5 : 0; c.ctl.drs = false; };
     w.after = (B, k) => { if (B === A) { const c = B.race.player; out.push(c.x, c.y, c.h, c.vx, c.vy, c.rpm, c.wheels[0].wear); } };
-    w.run(W => A.race.time > 75);
+    w.run(W => A.race.time > 62);
     path.push(out);
     if (noisy) say(A.net.got > 500, 'own', `states taken in with noise on: ${A.net.got}`);
   }

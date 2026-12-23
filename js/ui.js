@@ -325,7 +325,7 @@
 
     // the big tile on HOME: carry on with whatever is under way, else the quickest way into a race
     const hero = career ? T_CAREER : saved ? T_CHAMP : T_LAST || Object.assign({}, T_QUICK, { eye: 'START HERE' });
-    const T_NET = F1.NetUI && t('net', 'BETA', 'MULTIPLAYER', 'Race your friends, browser to browser. Up to 8 players, AI fills the grid.', () => go('net'), { meta: ['BETA', 'PRIVATE RACES'] });
+    const T_NET = F1.NetUI && t('net', 'BETA', 'MULTIPLAYER BETA', 'Race your friends, browser to browser. AI drivers fill the grid.', () => go('net'), { meta: ['UP TO 8 PLAYERS', 'PRIVATE RACES'] });
     const home = [hero, ...[T_LAST, T_QUICK, T_NET, T_WEEKEND, T_CAREER, T_TT, T_CHAMP].filter(x => x && x.id !== hero.id).slice(0, 4), T_PROFILE];
 
     // ---- the band above the tiles: one per tab ----
@@ -2325,7 +2325,7 @@
     const items = [];
     const mk = (t, fn) => { const b = h('div', 'btn', `<span>${t}</span><span class="arrow">&#8594;</span>`); acts.appendChild(b); items.push({ el: b, activate: fn }); };
     if (champ) mk('CONTINUE', () => F1.Game.champContinue());
-    else if (race.net) for (const [t, fn] of F1.NetUI.resultMenu(sure)) mk(t, () => fn(items[acts.childElementCount - 1].el.querySelector('span')));
+    else if (race.net) for (const [t, fn] of F1.NetUI.resultMenu(sure)) { mk(t); const it = items[items.length - 1]; it.activate = () => fn(it.el.querySelector('span')); }
     else { mk(F1.Game.flow.kind === 'spectate' ? 'WATCH ANOTHER' : 'RACE AGAIN', () => F1.Game.restart()); mk('MAIN MENU', () => F1.Game.quitToMenu()); }
     if (F1.Game.canReplay()) mk('WATCH REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToResults(() => go('results', o))));
     if (F1.Game.canReplay()) mk('SAVE RACE DATA', () => { const b = items[items.length - 1].el.querySelector('span'); b.textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; });
