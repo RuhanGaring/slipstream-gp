@@ -154,7 +154,7 @@
       F1.Soft.step(dm.soft, dt);
       if (update(race, c, true)) race.fx.push({ type: 'break', x: c.x, y: c.y, power: 20, car: c });
     }
-    const thr = c.throttleOut || 0, v = c.speed || 0;
+    const v = c.speed || 0, thr = c.inPit && v < 1 ? 0 : c.throttleOut || 0; // (revved for the getaway in its box, it is not under load: a long stop used to cook the engine)
     const rad = (p.podL + p.podR) / 2;
     const heat = 0.25 + 1.1 * thr * (c.rpm || 9000) / 12000;
     const cool = (0.022 + 0.0011 * v * (c.dfMul != null ? 0.75 + 0.25 * c.dfMul : 1)) * (1 - 0.55 * rad * rad); // a crushed radiator cools much less

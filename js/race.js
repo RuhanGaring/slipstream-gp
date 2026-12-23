@@ -1486,7 +1486,8 @@
     for (let i = i0 - Math.round(A / ds); i < i0; i++) side(i, oIn, ez(1 + (i - i0) * ds / A), 1e3);
     if (P) for (let k = 0; k < P.n; k += 2) put(P.x[k], P.y[k], i0 * ds + (i1 - i0) * ds * k / (P.n - 1), k >= pit.limU[0] && k <= pit.limU[1] ? pit.limit : 1e3);
     else for (let i = i0; i <= i1; i++) { const o = pit.off[mod(i)]; if (!isNaN(o)) side(i, o, 1, limited(mod(i) * ds)); }
-    // where it stands: at the end of the speed limit, on the lane's far side, out of the way of the cars coming out
+    // where it stands: at the end of the speed limit and past the last team's place, on the lane's far side, out of the way of
+    // the cars coming out
     let q0 = 0; for (let q = 0; q < px.length; q++) if (lim[q] < 1e3) q0 = q;
     for (let i = i1 + 1; i <= i1 + Math.round(B / ds); i++) side(i, oOut, ez(1 - (i - i1) * ds / B), 1e3);
     // (the joins eased over about 10 m)
@@ -1495,7 +1496,14 @@
     // (a lane folded over itself, as a made up one round a tight bend can be: the car stays on the lap)
     for (let q = 2; q < px.length - 2; q++) if (G[0].k[q] > 1 / 7 || G[0].d[q] > 12) return W;
     if (q0 < 20) return W;
-    W.lane = { px, py, at, S, G, n: px.length, len: at[at.length - 1], stand: at[q0] - 6, wide: Math.max(0, pit.lane / 2 - 1.35) * pit.side, sA: mod(i0 - Math.round(A / ds)) * ds, sB: mod(i1 + Math.round(B / ds)) * ds, sStand: ((S[q0] % L) + L) % L };
+    let stand = at[q0] - 6; const teams = pit.spots ? pit.spots.length : pit.boxS ? pit.boxS.length : 0;
+    for (let b = 0; b < teams; b++) {
+      let q = 0, e = 1e9; const sp = pit.spots && pit.spots[b];
+      for (let r = 0; r < px.length; r++) { const g = sp ? Math.hypot(px[r] - sp.x, py[r] - sp.y) : Math.abs(U.wrapAngle((S[r] - pit.boxS[b]) / L * 2 * Math.PI)) * L; if (g < e) { e = g; q = r; } }
+      stand = Math.max(stand, at[q] + 9.5);
+    }
+    let qs = q0; while (qs < px.length - 1 && at[qs] < stand) qs++;
+    W.lane = { px, py, at, S, G, n: px.length, len: at[at.length - 1], stand, wide: Math.max(0, pit.lane / 2 - 1.35) * pit.side, sA: mod(i0 - Math.round(A / ds)) * ds, sB: mod(i1 + Math.round(B / ds)) * ds, sStand: ((S[qs] % L) + L) % L };
     return W;
   }
   // its place u metres along the lane's way, w (0 to 1) of the way over to where it stands
