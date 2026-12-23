@@ -736,16 +736,19 @@
   // Numbers start as NaN, which every reader of these takes as it takes a missing one (0 by its || 0,
   // false in a comparison), and stay plain numbers in memory; a field somebody tests for null starts undefined.
   const LATE = {
-    car: ['harvLap lapHarv harvCap lapsDown launch outT backT flagSlowT flagRetT scPos scPenT', 'ersCut offLimit secCls incident scCap'],
+    car: ['harvLap lapHarv harvCap lapsDown launch outT backT flagSlowT flagRetT scPos scPenT', 'ersCut offLimit secCls incident scCap rubT wallJ stuckT bogT startSt limpSaid wallLimp pitThisLap helped adSeen wxT otLap pSec inLane'],
     brain: ['paceF lineF turnD gripC hotRear kNow folF folN folH fcNow horN stopR under onT offT brkPrev brkNow manage gripPk gripWide stuckBehind knockT knockSteer cautionT yieldSide defSide defL defR',
-      'think near nds yellow yZone noPass closeBehind turnB target wayD yield yieldLift hazard squeezed loS hiS sepIn lo hi gripK own folO closeFollow closeHard followBrake aReq dPrev brkHold thrPrev gripDirty owns onBrk defZone defLat dRate fcW fc launched'],
+      'think near nds yellow yZone noPass closeBehind turnB target wayD yield yieldLift hazard squeezed loS hiS sepIn lo hi gripK own folO closeFollow closeHard followBrake aReq dPrev brkHold thrPrev gripDirty owns onBrk defZone defLat dRate fcW fc launched helpOnly mergeLat exitZ thrCutT profK paceMem lineMem secBest paceBest lineBest secI secT0 secDirty thinkT thinkUntil thinkAt cutS wideA'],
     wheel: ['flop dirtT dirtM', ''],
   };
-  for (const k in LATE) LATE[k] = LATE[k].map(s => s.split(' ').filter(Boolean));
-  function lateFields(c) {
-    const put = (o, L) => { for (const k of L[0]) if (!(k in o)) o[k] = NaN; for (const k of L[1]) if (!(k in o)) o[k] = undefined; };
-    put(c, LATE.car); if (c.brain) put(c.brain, LATE.brain); for (const w of c.wheels) put(w, LATE.wheel);
+  // (each put there by its written-out name: through o[k] the browser gives up after a dozen and makes the object a table again)
+  const LATE_ALL = new Set(), ADD = {}, isLate = k => LATE_ALL.has(k); // (isLate: for code that takes fields away: these are emptied instead)
+  for (const k in LATE) {
+    const [num, any] = LATE[k].map(s => s.split(' ').filter(Boolean));
+    for (const q of num.concat(any)) LATE_ALL.add(q);
+    ADD[k] = new Function('o', num.map(q => `if (o.${q} === undefined) o.${q} = NaN;`).join('') + any.map(q => `if (o.${q} === undefined) o.${q} = undefined;`).join(''));
   }
+  function lateFields(c) { ADD.car(c); if (c.brain) ADD.brain(c.brain); for (const w of c.wheels) ADD.wheel(w); }
 
   // the tyre's vertical rate (N/m) at its present pressure: a hotter, fuller tyre is stiffer
   function tyreRate(sp, w) {
@@ -2491,6 +2494,6 @@
     }
   }
 
-  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);
