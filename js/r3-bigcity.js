@@ -921,7 +921,7 @@ vec3 ledPic(vec2 p, float t) {
         else if (use === 'office') { if (TW > 58) { const q = (TW - 58) * r(); ta += q; tb = ta + 58; } if (TD > 50) { const q = (TD - 50) * r(); tc += q; td = tc + 50; } }
         const hw = dry && (use === 'hotel' || use === 'casino'); r(); r(); r(); const TH = h - pt, LT = lamps(rl, use, TH, pt, h, ww, wc); if (dim) LT.main = LT.end = LT.crown = LT.line = LT.tube = null;
         // (every other tower without lamps of its own shows its walls in the light of the town, up to a lit line round its roof)
-        if (!LT.main && ((it.seed | 0) * 0.7548777 % 1 + 1) % 1 < 0.5) { LT.main = { c: pale, k: 0.1, L: 120, y0: pt, m: 2 }; LT.line = LT.line || pale; } wash = LT.main; const shH = r() < 0.25 ? 0 : 1;
+        if (!LT.main && ((it.seed | 0) * 0.7548777 % 1 + 1) % 1 < 0.5) { LT.main = { c: pale, k: 0.012, L: 120, y0: pt, m: 2 }; LT.line = LT.line || pale; } wash = LT.main; const shH = r() < 0.25 ? 0 : 1;
         let k; const f = r();
         if (use === 'office') k = era === 2 ? { s: f < 0.6 ? 'G0' : 'G1', col: f < 0.3 ? DARK : pc, tint: ti, share, fin: r() < 0.35 ? 6 : 0, fc: r() < 0.5 ? WHITE : STEEL } : era === 1 ? { s: f < 0.5 ? 'G3' : f < 0.75 ? 'PO' : 'G0', col, tint: ti, share, dep: 0.25 } : { s: f < 0.7 ? 'G2' : 'PO', col, tint: 4, share, ledge: r() < 0.5, dep: 0.25 };
         else if (use === 'flats') k = r() < 0.6 ? { s: 'F', bal: [0, 2, 1, 0][Math.floor(r() * 4)], col, tint: 0, share: 1, end: { s: 'F', bal: null } } : { s: 'F', col, tint: 0, share: 1, dep: 0.2, end: { blank: L.B0 } };
