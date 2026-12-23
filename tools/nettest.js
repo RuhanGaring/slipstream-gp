@@ -201,9 +201,22 @@ T.strangers = () => {
   });
   say(!bad, 'strangers', `${n2} events and as many states of any value about his own car: ${bad || 'every number on the host stays sound'}; the host\'s own car ${K.race.cars[0].retired ? 'out' : 'still racing'}, at ${K.race.cars[0].dist.toFixed(0)} m`);
 };
-// the lobby (js/net.js) with a made up page around it and made up connections
+// (js/net.js with a made up page around it)
+function page() {
+  const g = globalThis; if (F1.Net) return F1.Net;
+  g.document = g.document || { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true }; g.addEventListener = g.addEventListener || (() => {}); g.removeEventListener = g.removeEventListener || (() => {}); g.location = g.location || { origin: 'http://x', pathname: '/', search: '', hash: '' };
+  require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/net.js'), 'utf8'), { filename: 'net.js' }); return F1.Net;
+}
+// A circuit comes out the same on every machine: one process has built others before it, the next has never seen it.
+// (GEN2=1 for the generated ones; IDS=a,b names them)
+T.same = () => {
+  const ids = (process.env.IDS || 'kestrel,gen-42,gen2-city-77-0').split(','), run = list => require('child_process').spawnSync(process.execPath, [__filename, '--print', ...list], { env: Object.assign({}, process.env, { GEN2: '1' }), encoding: 'utf8', maxBuffer: 1e8 }).stdout.split('\n').filter(l => l.startsWith('print ')).map(l => l.split(' '));
+  const all = new Map(run(ids).map(l => [l[1], l[2]])), one = ids.map(id => (run([id])[0] || [])[2]), off = ids.filter((id, i) => !one[i] || one[i] !== all.get(id));
+  say(!off.length, 'same', off.length ? 'differ or not built: ' + off.join(', ') : `${ids.length} circuits, each built in a process that had never opened one and in one that had built the others: the same fingerprints`); if (process.env.V) ids.forEach((id, i) => console.log('      ' + id + ' ' + one[i] + ' ' + all.get(id)));
+};
+// the lobby with made up connections
 T.lobby = () => {
-  const g = globalThis; if (!F1.Net) { g.document = g.document || { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true }; g.addEventListener = g.addEventListener || (() => {}); g.removeEventListener = g.removeEventListener || (() => {}); g.location = g.location || { origin: 'http://x', pathname: '/', search: '', hash: '' }; require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/net.js'), 'utf8'), { filename: 'net.js' }); }
+  page();
   const N = F1.Net, s = N.host({ name: 'Host', team: 0, driver: 0 }), bad = [], wire = () => { const d = { out: [], open: true, event(m) { d.out.push(JSON.parse(JSON.stringify(m))); }, state() {}, close() { d.open = false; if (d.ondown) d.ondown(); } }; s.enter(d); d.say = m => d.onevent(typeof m === 'string' ? m : JSON.stringify(m)); d.last = k => d.out.filter(m => m[0] === k).pop(); return d; };
   const ck = (ok, what) => { if (!ok) bad.push(what); }, hello = (o, d = wire()) => { d.say(['hello', Object.assign({ p: 1, v: N.BUILD, name: 'Guest', team: 0, driver: 0 }, o)]); return d; };
   const a = hello({ name: '<img src=x onerror=alert(1)>' }), A = s.players.get(1); ck(A && !/[<>=()]/.test(A.name) && A.name.length <= 16, 'markup in a name: ' + (A && A.name)); ck(A && (A.team !== 0 || A.driver !== 0), 'two players in one car');
@@ -223,7 +236,32 @@ T.lobby = () => {
   for (const t of ['', 'slip-', 'slip-' + 'A'.repeat(130), 'x'.repeat(1e5), 'slip-' + '_'.repeat(700), null, 7, {}]) { const q = N.Codes.read(t); ck(q.err, 'a false code was read'); }
   s.leave(); say(!bad.length, 'lobby', bad.length ? bad.join('; ') : `names cleaned, one car each, 8 at most, old versions, nonsense and host's orders from guests refused, a flood cut off after ${k} messages`);
 };
-if (require.main === module) {
+// both players and an AI car come into the pits on the first lap, the players' two cars of one team into one box
+T.pits = () => {
+  const w = new World({ players: 2, field: 6, laps: 3, net: { D: 60, J: 20, loss: 0.02 } }), jump = [0, 0], prev = [null, null], bad = []; let asked = 0;
+  w.before = (A, k) => { const r = A.race; if (!r.green) return; for (const id of A.m ? [1] : [0, 4]) { const c = r.cars[id]; if (c.lap === 1 && c.pitStops === 0 && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; asked++; } } };
+  w.run(W => W.M.every(A => A.race.done), (W, A) => {
+    const q = A.race.cars[1 - A.m], p = prev[A.m]; if (p) { const dt = (A.step - p[4]) / 240, e = Math.hypot(q.x - p[0] - p[2] * dt, q.y - p[1] - p[3] * dt); if (A.race.green && e > jump[A.m]) jump[A.m] = e; } prev[A.m] = [q.x, q.y, q.vx, q.vy, A.step];
+  });
+  const S = w.M.map(A => A.race.cars.map(c => c.pitStops).join(' ')), tb = w.M.map(A => table(A.race));
+  say(!w.timeout && S[0] === S[1] && tb[0] === tb[1] && [0, 1, 4].every(i => w.M[0].race.cars[i].pitStops >= 1), 'pits', `stops per car: host ${S[0]}, guest ${S[1]}; the other's car never more than ${jump.map(j => (j * 100).toFixed(0)).join(' and ')} cm from where its speed led in a frame; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
+};
+// the safety car, sent out by the host after a lap
+T.safety = () => {
+  const w = new World({ players: 2, field: 8, laps: 5, sc: 'on', net: { D: 60, J: 20, loss: 0.02 } }), H = w.M[0].race, Q = w.M[1].race; let out = 0, seen = 0, far = 0, back = 0, over = 0, called = false; const st = [new Set(), new Set()], gapT = [];
+  w.run(W => W.M.every(A => A.race.done), (W, A) => {
+    if (!called && H.green && H.cars.some(c => c.lap >= 2 && c.dist > 900)) { called = true; Object.assign(H.sc, { fired: true, state: 'pending', t: H.time + 2.5, car: H.cars[5] }); }
+    for (const k of [0, 1]) if (W.M[k].race.sc) st[k].add(W.M[k].race.sc.state);
+    if (A.m === 1 && H.sc && Q.sc && H.sc.state !== 'none' && Q.sc.state !== 'none') { out++; const d = Math.abs(H.sc.dist - Q.sc.dist); if (Math.abs(W.M[0].step - W.M[1].step) < 8) far = Math.max(far, d); }
+  });
+  const tb = w.M.map(A => table(A.race));
+  say(!w.timeout && tb[0] === tb[1] && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
+};
+if (require.main === module && process.argv[2] === '--print') {
+  (async () => { const N = page(); for (const id of process.argv.slice(3)) { try { console.log('print ' + id + ' ' + await N.Check.built(F1.Race.getTrack(id))); } catch (e) { console.log('print ' + id + ' '); console.error(id, String(e.message || e)); } } process.exit(); })();
+} else if (require.main === module) {
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T);
   if (process.env.LIST) { console.log(Object.keys(T).join(' ')); process.exit(); }
   console.log('circuit', TRACK);

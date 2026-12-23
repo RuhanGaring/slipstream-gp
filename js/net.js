@@ -169,7 +169,7 @@
       if (!Check.cache.has(key)) {
         const p = (async () => {
           if (imp) return { state: 'ok', print: await F1.ACImport.print(id) };
-          if (/^ac/.test(id) || !F1.Tracks.byId(id)) return { state: 'none' };
+          let def = null; try { def = F1.Tracks.byId(id); } catch (e) { /* an id that builds nothing */ } if (!def || def.imported) return { state: 'none' };
           await (F1.RealTracks ? F1.RealTracks.load(id) : null);
           const tr = await (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : F1.Race.getTrack(id));
           return { state: 'ok', print: await Check.built(tr && tr.x ? tr : F1.Race.getTrack(id)) };
@@ -423,15 +423,18 @@
     beat() {
       const t = now(), R = this.race;
       if (R) F1.Game.netBeat();
+      // (this page stood still itself, loading or asleep: what the others sent meanwhile is still to be read)
+      if (t - (this.beatT || t) > 1500) { this.heard = Math.max(this.heard || 0, t - 1000); for (const p of this.players.values()) p.heard = Math.max(p.heard || 0, t - 1000); }
+      this.beatT = t; const load = this.state === 'loading' || R && !R.t0;
       if (!this.host) {
         const d = this.link; if (!d) return;
         if (d.up && t - (this.pinged || 0) > (R ? 240 : 1000)) { this.pinged = t; d.event(['p', t, Math.round(this.clock.rtt)]); }
-        if (d.up && t - this.heard > (R ? 8000 : 15000)) { d.close(); this.end('lost'); }
+        if (d.up && t - this.heard > (load ? 90000 : R ? 8000 : 15000)) { d.close(); this.end('lost'); }
         return;
       }
-      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (this.state === 'racing' ? 6000 : 25000)) { p.d.close(); this.lost(p); }
+      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
       for (const q of [...this.invites.values()]) if (q.state === 'joining' && t - q.t > 25000) { q.state = 'failed'; q.d.ondown = null; q.d.down(); this.invites.delete(q.id); this.said = 'failed'; changed(); }
-      if (R && R.ready && !R.t0 && t - R.ready > 75000) this.go(true);
+      if (R && R.ready && !R.t0 && t - R.ready > 120000) this.go(true);
     }
     // the session is over for this player, and why
     end(why) {
