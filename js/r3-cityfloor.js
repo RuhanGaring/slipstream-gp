@@ -686,9 +686,25 @@ void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.
   // towards the eye by the waves. (Not a second drawing of the city in every frame.) How far off the shore stands at each
   // place along the bay is kept every 8 m.
   const SHORE_H = 300, SHORE_Y = 0.15;
-  function mirrorFS(sh, u, pano) {
+  // rip: the harbour's water by its own ripples (js/r3-harbour.js ripples), read at three sizes, each turned a little against the
+  // others and drifting its own way. They lean the surface, for the sky, the sun and the shore alike; what is too far off to be told
+  // apart comes in as roughness, and as a lean towards the eye, because of a wave seen along the water only its near side shows.
+  // Out in the basin the water is a dark green-blue; over the last few metres to the shore the light comes back up off the bottom.
+  const RIPPLES = `
+  vec2 hbQ = vFogWorld.xz, hbA = vec2(dot(hbQ, vec2(0.83, 0.56)), dot(hbQ, vec2(-0.56, 0.83))), hbB = vec2(dot(hbQ, vec2(0.35, 0.937)), dot(hbQ, vec2(-0.937, 0.35))); float hbPx = max(length(dFdx(hbQ)), length(dFdy(hbQ)));
+  vec4 hb0 = texture2D(uRip, hbA / vec2(61.0, 97.0) + uWvT * vec2(0.012, 0.003)); vec2 hb1 = texture2D(uRip, hbA / vec2(12.7, 20.3) + uWvT * vec2(0.045, 0.006)).rg - 0.5, hb2 = texture2D(uRip, hbB / vec2(4.3, 6.1) + uWvT * vec2(-0.05, 0.085)).rg - 0.5; float hbG = 0.45 + 1.1 * smoothstep(0.3, 0.72, hb0.a);
+  vec2 hbS = (vec2(0.83, 0.56) * (hb0.r - 0.5) + vec2(-0.56, 0.83) * (hb0.g - 0.5)) * 0.05 + (vec2(0.83, 0.56) * hb1.x + vec2(-0.56, 0.83) * hb1.y * 0.6) * 0.17 * hbG + (vec2(0.35, 0.937) * hb2.x + vec2(-0.937, 0.35) * hb2.y * 0.7) * 0.15 * hbG;
+  float hbR = 0.05 * hbG * (0.5 * smoothstep(0.03, 0.35, hbPx) + 0.5 * smoothstep(0.15, 1.4, hbPx)); vec3 hbV = normalize(cameraPosition - vFogWorld); vec2 hbE = normalize(hbV.xz + 1e-5); hbS -= hbE * hbR * 1.3 * (1.0 - smoothstep(0.0, 0.35, hbV.y));
+  roughnessFactor = clamp(0.055 + 2.2 * hbR, 0.055, 0.2); { vec2 e = vec2(dot(uShX, vec3(hbQ, 1.0)), dot(uShZ, vec3(hbQ, 1.0))); float d = max(bmR(e) - length(e), 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.062, 0.052), 0.75 * exp(-d / 7.0)); }
+`;
+  function mirrorFS(sh, u, pano, rip) {
     Object.assign(sh.uniforms, u, { uWvT: F1.R3S.U.uWindT });
+    if (rip) {
+      sh.uniforms.uRip = { value: rip }; sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + RIPPLES).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(normalize(vec3(-hbS.x, 1.0, -hbS.y)), 0.0)).xyz);');
+    }
     sh.fragmentShader = `#define SH_PANO ${pano ? 1 : 0}
+#define SH_RIP ${rip ? 1 : 0}
+${rip ? 'uniform sampler2D uRip;' : ''}
 uniform sampler2D uShT, uShA, uShB, uShC; uniform vec2 uShY; uniform vec3 uShX, uShZ;
 float bmR(vec2 p) { return texture2D(uShT, vec2(atan(p.y, p.x) * 0.1591549 + 0.5, 0.5)).r; }
  uniform float uWvT, uShK;
@@ -714,6 +730,9 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
       // lie across the wind, three times as long as they are wide)
       vec2 q = vec2(dot(L, vec2(0.83, 0.56)), dot(L, vec2(-0.56, 0.83)) * 0.55); float a0 = 1.0 - smoothstep(4.0, 16.0, px), a1 = 1.0 - smoothstep(1.0, 5.0, px), a2 = 1.0 - smoothstep(0.35, 1.6, px), a3 = 1.0 - smoothstep(0.1, 0.5, px), eA = asin(clamp(-V.y, 0.0, 1.0)), S = 0.05 + 0.055 * smoothstep(0.05, 0.35, eA), T0 = uWvT; // (seen along the water the steeper faces hide each other; looking down one sees them all)
       float s = S * 2.6 * (bmS(q * 0.13 + T0 * vec2(0.09, 0.02)) * 0.4 * a0 + bmS(q * 0.5 + 7.3 + T0 * vec2(0.24, 0.05)) * 0.6 * a1 + bmS(q * 1.6 + 3.1 + T0 * vec2(0.55, -0.1)) * 0.75 * a2 + bmS(q * 4.7 + T0 * vec2(1.1, 0.2)) * 0.7 * a3), r = S * sqrt(1.0 - 0.32 * a1 - 0.35 * a2 - 0.3 * a3), sx = (bmN(q * 1.1 + 31.0 - T0 * vec2(0.4, 0.3)) - 0.5) * a2 * 0.3, W = 1e-4, Fs = 1e-5; vec3 C = vec3(0.0); float A = 0.0;
+#if SH_RIP
+      s = dot(hbS, h); sx = dot(hbS, vec2(-h.y, h.x)) * 2.0; r = 0.012 + 1.6 * hbR;
+#endif
       for (int k = 0; k < 5; k++) {
         float q = float(k) - 2.0, sl = s + r * 0.75 * q, gw = exp(-0.28 * q * q), c = sin(eA + sl); if (c <= 0.0) continue; float f = 0.02 + 0.98 * pow(1.0 - c, 5.0), wt = gw * c, th = min(abs(eA + 2.0 * sl), 1.5);
         vec2 uv = vec2(ty + sx * (eA + 0.02) * D * YS, (D * tan(min(th, 1.3)) + 0.3) / HT);
@@ -751,14 +770,15 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     water.userData.shore = { u, y0, y1, qx, xf, at: -1e9, n: 0, key: 0, big };
   }
   // A harbour in a bay of any shape (Harbour City): the same, seen all the way round from its middle.
-  C.harbour = (water, tr, site, M) => {
+  C.harbour = (water, tr, site, M, lite) => {
     if (!water || !THREE.DataTexture || !M.water.clone || !F1.R3S.U || !site.inland) return; let n = 0, mx = 0, mz = 0; for (let i = 0; i < tr.N; i += 8) if (site.inland(tr.x[i], tr.y[i]) < 70) { mx += tr.x[i]; mz += tr.y[i]; n++; } if (!n) return; mx /= n; mz /= n;
     let c = null, best = 1e9; for (let z = -600; z <= 600; z += 25) for (let x = -600; x <= 600; x += 25) { const d = Math.hypot(x, z), q = site.inland(mx + x, mz + z); if (q > -30) continue; const e = d + Math.max(0, 90 + q) * 3; if (e < best) { best = e; c = [mx + x, mz + z]; } } if (!c) return;
     const H = 1024, a = new Float32Array(H), d = new Float32Array(H * 4); for (let k = 0; k < H; k++) { const p = ((k + 0.5) / H - 0.5) * 2 * Math.PI, X = Math.cos(p), Z = Math.sin(p); let s = 15; while (s < 2400 && site.inland(c[0] + X * s, c[1] + Z * s) < 6) s += s < 600 ? 6 : 25; a[k] = s; }
     for (let k = 0; k < H; k++) { let q = 0; for (let e = -4; e <= 4; e++) q += a[(k + e + H) % H]; d[k * 4] = q / 9; }
     const t = new THREE.DataTexture(d, H, 1, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true;
     const m = M.water.clone(), u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(0, 1) }, uShX: { value: new THREE.Vector3(1, 0, -c[0]) }, uShZ: { value: new THREE.Vector3(0, 1, -c[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShK: { value: 0 } };
-    m.userData = { patchKey: 'harbourMirror', patchExtra: sh => mirrorFS(sh, u, true) }; water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m); water.userData.shore = { u, pano: c, at: -1e9, n: 0, key: 0 };
+    const rip = !lite && F1.R3Harbour && F1.R3Harbour.ripples ? F1.R3Harbour.ripples() : null; m.color.set('#13302f'); if (rip) m.normalMap = null; // (deep, clear harbour water, dark green-blue: it had the flat blue of the open sea)
+    m.userData = { patchKey: rip ? 'harbourMirrorR' : 'harbourMirror', patchExtra: sh => mirrorFS(sh, u, true, rip) }; water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m); water.userData.shore = { u, pano: c, at: -1e9, n: 0, key: 0 };
   };
   // the two pictures; called before a frame is drawn, does nothing while they still fit the light
   let shoreKit = null;

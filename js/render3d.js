@@ -6546,7 +6546,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
     // the sea: one sheet at sea level, the land above it
     const sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate(cx, 0.15, cz);
-    const water = add(sg, M.water); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M);
+    const water = add(sg, M.water); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M, !!GFX.lite);
     // the whole road system: the graph's mesh, with the barriers' openings at every side street
     W2.townGates = tr.townGates = yield* townRoadsG(tr, W2, add, M, inside);
     yield 'town gy';
@@ -6562,12 +6562,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const ya = Math.max(1.8, gy(ax, az)), yb = Math.max(1.8, gy(bx, bz)), nxx = (bz - az) / l, nzz = -(bx - ax) / l;
         const k0 = q.v(ax, -3, az, nxx, 0, nzz, 0, 0), k1 = q.v(bx, -3, bz, nxx, 0, nzz, l / 3, 0), k2 = q.v(bx, yb, bz, nxx, 0, nzz, l / 3, (yb + 3) / 3), k3 = q.v(ax, ya, az, nxx, 0, nzz, 0, (ya + 3) / 3);
         q.t(k0, k1, k2); q.t(k0, k2, k3); q.t(k0, k2, k1); q.t(k0, k3, k2);
+        // (its triangles always wound to face up: the paving is drawn from both sides, and seen from its back it took its light from below and lay there as a black band)
         const mx = (ax + bx) / 2, mz = (az + bz) / 2, sn = site.inland(mx + nxx * 3, mz + nzz * 3) > site.inland(mx - nxx * 3, mz - nzz * 3) ? 1 : -1, ix = nxx * sn * 11, iz = nzz * sn * 11;
         const c0 = cope.v(ax, ya + 0.03, az, 0, 1, 0, ax / 4.8, az / 4.8), c1 = cope.v(bx, yb + 0.03, bz, 0, 1, 0, bx / 4.8, bz / 4.8), c2 = cope.v(bx + ix, yb + 0.03, bz + iz, 0, 1, 0, (bx + ix) / 4.8, (bz + iz) / 4.8), c3 = cope.v(ax + ix, ya + 0.03, az + iz, 0, 1, 0, (ax + ix) / 4.8, (az + iz) / 4.8);
-        cope.t(c0, c1, c2); cope.t(c0, c2, c3);
+        if ((bz - az) * ix - (bx - ax) * iz > 0) { cope.t(c0, c1, c2); cope.t(c0, c2, c3); } else { cope.t(c0, c2, c1); cope.t(c0, c3, c2); }
       };
       const at = (i0, j0, i1, j1) => { const a = u[j0 * (nx + 1) + i0], c = u[j1 * (nx + 1) + i1], t = a / (a - c); return [X0 + (i0 + (i1 - i0) * t) * C, Z0 + (j0 + (j1 - j0) * t) * C]; };
-      for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
+      const st = HB && !GFX.lite ? new Acc(true) : null;
+      if (st) { yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope }); if (st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std({ map: ashlar(), vertexColors: true, roughness: 0.86, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: false }); }
+      else for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
         const e = [], L0 = u[j * (nx + 1) + i] > 0, L1 = u[j * (nx + 1) + i + 1] > 0, L2 = u[(j + 1) * (nx + 1) + i + 1] > 0, L3 = u[(j + 1) * (nx + 1) + i] > 0;
         if (L0 !== L1) e.push(at(i, j, i + 1, j));
         if (L1 !== L2) e.push(at(i + 1, j, i + 1, j + 1));
@@ -6576,7 +6579,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (e.length === 2) seg(e[0][0], e[0][1], e[1][0], e[1][1]);
         else if (e.length === 4) { seg(e[0][0], e[0][1], e[1][0], e[1][1]); seg(e[2][0], e[2][1], e[3][0], e[3][1]); }
       }
-      add((yield* geoOf(q)), M.concrete, { cast: false });
+      if (q.k) add((yield* geoOf(q)), M.concrete, { cast: false });
       if (cope.k) add((yield* geoOf(cope)), M.townPave, { cast: false });
     }
     // breakwaters (rubble-faced concrete), pontoons and their berths
@@ -6603,6 +6606,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const mast = !it.big && rnd() < 0.3; // (this draw of rnd is kept in its place: what follows is laid out by the same row of numbers)
         const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch', col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
+      // (the quay's edge stands four metres outside the line the berths were measured from: what lies stern to it is let out to keep clear)
+      if (HB && !GFX.lite) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
       if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
     }
     // the tunnel under the seafront hotel (js/r3-tunnel.js)
@@ -6718,7 +6723,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
+      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
       add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       add((yield* geoOf(cap)), M.concrete, { cast: true });
       add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });

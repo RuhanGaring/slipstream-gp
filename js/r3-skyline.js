@@ -234,6 +234,7 @@ void main() {
 varying vec3 vW, vN, vC; varying vec4 vA;
 ${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uTint; uniform float uHazeD, uHazeH, uBase, uFogD, uFogK, uFogSun, uNight, uDisp;
 uniform vec4 uSky;   // x brightness, y lit windows, z street glow, w shade fill
+uniform vec3 uForA, uForB; uniform float uSkyGrey;   // the hills' woods, and how grey the sky is
 uniform vec2 uBig;   // the two big night cities: x 1, y the share of warm windows; Harbour City from layout 13 on: x -1
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 // the integral of a pulse [a, b) repeating every 1, and its box filter over w: a window row's coverage of a pixel
@@ -353,14 +354,25 @@ void main() {
   if (uBig.x < -0.5) {
     float q = smoothstep(280.0, 1000.0, length(vW - cameraPosition)), g = dot(col, vec3(0.3, 0.59, 0.11));
     col = mix(col, mix(vec3(g), col, 0.8) * vec3(0.56, 0.53, 0.47), q) * (st > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 9.0, up)) : 1.0);
+    // (farther still it is a touch of warm wall or tile in the slope's green, no more: the shade's blue goes out of it, and more than
+    // half of it is the wood it stands in)
+    float q2 = smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
+    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light, 0.58), q2);
   }
-  col = col * uSky.x + em * uDisp;
+  vec3 col0 = col; col = col * uSky.x + em * uDisp;
   // the air, as on the hills: blue scattered first, thinner higher up, then the valley fog
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
   vec3 T = exp(-hk * vec3(0.62, 0.86, 1.34));
   col = col * T + uHaze * mix(vec3(1.0), uTint, smoothstep(2000.0, 8000.0, d) * 0.5) * (1.0 - T);
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
+  // (Harbour City's houses and its road stand on the hill, so they lie in the hill's own air, js/render3d.js: it thins the valley's fog
+  // by half up there. With the plain's fog on them they were paler than the slope behind them, in blue-white dashes.)
+  if (uBig.x < -0.5) {
+    float vH = vW.y - uBase, fHi = smoothstep(20.0, 260.0, vH), blue = 1.0 - uSkyGrey;
+    vec3 c = (col0 * uSky.x + em * uDisp) * T + uHaze * mix(vec3(1.0), uTint, blue * smoothstep(2000.0, 8000.0, d) * smoothstep(40.0, 420.0, vH)) * (1.0 - T);
+    gl_FragColor = vec4(mix(c, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), blue * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+  } else
   gl_FragColor = vec4(mix(col, r3Haze(uHaze, vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -369,7 +381,7 @@ void main() {
   function material(hz, big) {
     const S3 = F1.R3S && F1.R3S.U;
     const u = {
-      uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint,
+      uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint, uSkyGrey: hz.uSkyGrey || { value: 0 }, uForA: hz.uForA || { value: new THREE.Color(0.05, 0.06, 0.03) }, uForB: hz.uForB || { value: new THREE.Color(0.05, 0.06, 0.03) },
       uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold,
       // (night: the floodlights' own measure of the dark, js/render3d.js todStep; lit things kept from blowing out under the night's exposure)
       uNight: S3 && S3.uFloodEnv ? S3.uFloodEnv : { value: 0 }, uDisp: S3 && S3.uDispK ? S3.uDispK : { value: 1 },
@@ -628,7 +640,7 @@ void main() {
           const G = line.map(p => L.top(p[0], p[1])), Y = G.map((_, k) => { let s = 0, w = 0; for (let q = -5; q <= 5; q++) { const v = G[k + q]; if (v != null) { s += v * (6 - Math.abs(q)); w += 6 - Math.abs(q); } } return s / w; }), Z = [0, 0, 0, 0, 0, 0, 0, 0], HW = 3.4;
           const side = line.map((p, k) => { const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [nx, nz, L.top(p[0] + nx * 8, p[1] + nz * 8) - L.top(p[0] - nx * 8, p[1] - nz * 8)]; });
           let up = 0; for (const s of side) up += s[2]; const o = up > 0 ? -1 : 1;   // (o: the side that falls away)
-          const at = (k, d, y) => [line[k][0] + side[k][0] * o * d, y, line[k][1] + side[k][1] * o * d], wallC = rgb('#857c6b'), cutC = rgb('#8c7f69'), road = rgb('#67645e');
+          const at = (k, d, y) => [line[k][0] + side[k][0] * o * d, y, line[k][1] + side[k][1] * o * d], wallC = rgb('#6d6a57'), cutC = rgb('#79705b'), road = rgb('#5b5a50');
           for (let k = 0; k < line.length - 1; k++) {
             const mx = (line[k][0] + line[k + 1][0]) / 2, mz = (line[k][1] + line[k + 1][1]) / 2; occ.rect(mx, mz, Math.atan2(line[k + 1][1] - line[k][1], line[k + 1][0] - line[k][0]), 9, 9, 6);
             const y0 = Y[k], y1 = Y[k + 1], d0 = y0 - G[k], d1 = y1 - G[k + 1]; if (Math.max(d0, d1) > 7 || Math.min(d0, d1) < -6) continue; const S = chunkOf(mx, mz), t = shadeRGB(wallC, 0.86 + 0.26 * noise(mx / 40, mz / 40)), t2 = shadeRGB(cutC, 0.8 + 0.4 * noise2(mx / 30, mz / 30));
