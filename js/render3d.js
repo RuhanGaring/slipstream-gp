@@ -2037,6 +2037,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // pit lane), 8.6 m up behind the wall on a mast every 27 m, a lamp head every 4.5 m under it. One mesh for the truss, one for
   // the heads. (The single lamps of floodBuild's own list stay as what the light is reckoned from: they are not drawn there)
   let trussM = null;
+  // (a head's housing and, behind it, the bracket that holds it to the truss's lower chord, 0.2 m away: one geometry, so no draw more)
+  const headBox = () => {
+    const a = new THREE.BoxGeometry(0.64, 0.38, 0.16), b = new THREE.BoxGeometry(0.09, 0.09, 0.3).translate(0, -0.03, -0.22), g = new THREE.BufferGeometry(), n = a.attributes.position.count;
+    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, new THREE.Float32BufferAttribute([...a.attributes[k].array, ...b.attributes[k].array], a.attributes[k].itemSize));
+    g.setIndex([...a.index.array, ...Array.from(b.index.array, i => i + n)]); a.dispose(); b.dispose(); return g;
+  };
   function lampTruss(tr, place) {
     const N = tr.N, ds = tr.ds, side = tr.pit && tr.pit.side > 0 ? -1 : 1, b = tr.barr[side > 0 ? 1 : 0], q = Math.max(1, Math.round(12 / ds)), H = 8.6, W = 0.48, MOD = 4.5, over = (tr.gen2.big.over || []);
     // (its line: the wall's, its jumps drawn out over 24 m, never inside it)
@@ -2212,9 +2218,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const poleMat = F1.R3S.patch(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 })); // (galvanised steel gone dull: a light grey, brighter than the night sky behind it)
     const frameMat = F1.R3S.patch(std({ color: 0x2a2d31, roughness: 0.6, metalness: 0.4 }));
     const lampMat = new THREE.MeshBasicMaterial({ color: FLOOD_C.clone().multiplyScalar(30), fog: false });
-    // (Harbour City from layout 13 on: the lamp hangs from an arm, and pole and arm catch some of its light, so that by night the head is
-    // seen to hang from something. Elsewhere in the towns it still floats a third of the way over the road, as it always has)
-    const armed = city && F1.R3Harbour && F1.R3Harbour.of(tr), litBy = (m, key, k) => { m.userData.patchKey = key; m.userData.patchExtra = sh => { sh.vertexShader = 'varying float vPh;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPh = position.y;'); sh.fragmentShader = 'varying float vPh;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.93, 0.82) * (' + k + ' * uFloodOn / uSelfK);'); }; return m; };
+    // (the big cities: a truss and its heads in the single lamps' place)
+    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null;
+    // (a town's lamp hangs a third of the way over the road from an arm, one more instanced mesh, and pole and arm catch some of its
+    // light: without them the head was a bright spot in a black sky with nothing that carried it)
+    const armed = city && !TR, litBy = (m, key, k) => { m.userData.patchKey = key; m.userData.patchExtra = sh => { sh.vertexShader = 'varying float vPh;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPh = position.y;'); sh.fragmentShader = 'varying float vPh;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.93, 0.82) * (' + k + ' * uFloodOn / uSelfK);'); }; return m; };
     const poleM = armed ? F1.R3S.patch(litBy(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 }), 'hbPole', '(0.0012 + 0.006 * vPh * vPh * vPh * vPh)')) : poleMat;
     const arm = armed ? new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.09, 1).translate(0, 0, 0.5), F1.R3S.patch(litBy(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 }), 'hbArm', '0.007')), n) : null;
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(city ? 0.09 : 0.2, city ? 0.13 : 0.34, 1, 10).translate(0, 0.5, 0), poleM, n);
@@ -2325,12 +2333,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         standFit = { uRoom, uScale, n: L.n, tris: L.tris };
       }
     }
-    // (the big cities: the truss and its heads in the single lamps' place. A head under three pixels is left to its point of glare)
-    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null, solid = arm ? [pole, arm, frame, lamp] : [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
+    // (TR: a head under three pixels is left to its point of glare)
+    const solid = arm ? [pole, arm, frame, lamp] : [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
     if (TR) {
       const fw = 0.54, fh = 0.28, L = TR.heads, hg = new THREE.PlaneGeometry(fw, fh).translate(0, 0, 0.09), hm = lampMat; gGlow = []; gAim = []; nLamp = L.length;
       hm.onBeforeCompile = sh => { sh.uniforms.uHead = uHead; sh.vertexShader = 'uniform float uHead;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed *= smoothstep(1.6, 3.0, 0.6 * uHead / max(0.1, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition)));\n#endif'); };
-      const box = GFX.lite ? null : new THREE.InstancedMesh(new THREE.BoxGeometry(0.64, 0.38, 0.16), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
+      const box = GFX.lite ? null : new THREE.InstancedMesh(headBox(), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
       o.scale.set(1, 1, 1);
       L.forEach((h, j) => { o.position.set(h[0], h[1], h[2]); o.lookAt(h[3], h[4], h[5]); o.updateMatrix(); lm.setMatrixAt(j, o.matrix); if (box) box.setMatrixAt(j, o.matrix); _ga.set(0, 0, 1).transformDirection(o.matrix); gAim.push(_ga.x, _ga.y, _ga.z); gGlow.push(h[0] + _ga.x * 0.15, h[1] + _ga.y * 0.15, h[2] + _ga.z * 0.15); });
       lampR *= n * cols * rows * lw * lh / (nLamp * fw * fh); lamp = lm; solid.length = 0; solid.push(TR.mesh, lm); if (box) solid.push(box);
