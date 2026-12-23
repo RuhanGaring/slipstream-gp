@@ -150,7 +150,27 @@
   // night under the floodlights (js/render3d.js applyTod): no sun to cast a shadow, so the maps are not
   // drawn at all and every point reads as lit (r3ShadowEnd ~0: past the shadows' reach everywhere)
   function setOff(b) { if (S.off === !!b) return; S.off = !!b; force = true; }
-  function update(camera, sunDir) {
+  // Long lenses. The slices are counted from the camera, which is right for one in or behind a car. A trackside camera films
+  // a car from as far as 420 m through a lens a few degrees wide, and the sun's shadows ended at 260 m (fading from 221):
+  // cars further off than that, and the ground, fences and trees round them, had none (found 2026-12-24). So for a camera
+  // that films from far off (focus, m) the two outer slices are laid over what it sees instead: the middle one from the
+  // nearest ground in the picture (low, m: where the lower edge of the view meets the ground) to well behind the car, the
+  // wide one behind that. The near one has nothing to do there (drawn once at the cut). Such a camera stands still, so the scenery is drawn into
+  // them again only when the car has come a seventh nearer or the camera has turned past what they hold, not on a count of frames.
+  const LENS = [[-1, 0, 0], [0, 0, 0], [0, 0, 0]], TURN = [0.997, 0.997, 0.9925], PAD = [0.08, 0.08, 0.12]; // (each slice's r3Casc: where it starts, where it is in full, where it ends; how far the view may turn (cosine), and the room its maps have for that (tangent))
+  let lens = 0, lensAt = 0; // (the distance they are laid for, 0 the usual way, and the frame that was set on)
+  function longLens(D, low, moved) {
+    const e = S.q.ends, n = S.q.n;
+    if (!(D > e[n - 1] * (n === 1 ? 0.75 : 0.4) * (lens ? 0.9 : 1)) || D > 520) return 0; // (further off, the map view: a shadow is less than a pixel)
+    const q = Math.pow(1.15, Math.round(Math.log(D) / Math.log(1.15)));
+    if (q === lens && !moved) return q;
+    const a = Math.min(q * 0.55, low > 0 ? low * 0.85 : 1e9), b = q + Math.min(q * 0.45 + 20, 110);
+    if (n === 1) { LENS[0][0] = Math.max(a, q - 60); LENS[0][2] = q + Math.min(q * 0.3, 45); return q; }
+    LENS[1][0] = -1; LENS[1][1] = 0; LENS[1][2] = b; LENS[1][3] = a;
+    LENS[2][0] = LENS[2][3] = b - (b - a) * 0.35; LENS[2][1] = b; LENS[2][2] = b + e[n - 1];
+    return q;
+  }
+  function update(camera, sunDir, focus, low) {
     if (S.off || S.nightOnly) {
       for (const l of S.all) if (l.shadow) l.shadow.needsUpdate = false;
       U.r3ShadowEnd.value = 0.001;
@@ -167,6 +187,24 @@
     let start = camera.near;
     frame++;
     if (lastSun.distanceToSquared(sunDir) > 1e-6) { force = true; lastSun.copy(sunDir); }
+    { const far = lens > 0 && lastPos[S.q.n > 1 ? 1 : 0].distanceToSquared(camera.position) > (lens * 0.08) ** 2, q = longLens(G.__noLens ? 0 : focus || 0, low || 0, far);
+      if (q !== lens || (far && q)) { if (!q || !lens) force = true; lens = q; lensAt = frame; } }
+    if (lens) {
+      camera.getWorldDirection(_d);
+      for (let i = 0; i < S.q.n; i++) {
+        const T = LENS[i], one = S.q.n === 1, l0 = S.lights[i], d0 = Math.max(camera.near, i ? T[3] : one ? T[0] : 0), d1 = i || one ? T[2] : ends[0];
+        U.r3Casc.value[i].set(T[0], T[1], T[2]);
+        if (i) { S.cars[i - 1].shadow.needsUpdate = true; fit(S.cars[i - 1], i, d0, d1, camera, tx, ty, sunDir); }
+        // (each map a frame after the one before, so no frame pays for two; until then its last picture still covers the ground.
+        // Again half a second after a cut: the scenery round the new camera is put in place over the first frames)
+        const age = frame - lensAt, due = force || one || (i > 0 && (lastPos[i].distanceToSquared(camera.position) > (lens * 0.16) ** 2 || lastDir[i].dot(_d) < TURN[i] || age === i - 1 || age === 30 + i));
+        l0.shadow.needsUpdate = due;
+        if (due) { lastPos[i].copy(camera.position); lastDir[i].copy(_d); fit(l0, i, d0, d1, camera, one ? tx : tx + PAD[i], ty, sunDir); }
+      }
+      U.r3ShadowEnd.value = LENS[S.q.n - 1][2];
+      force = false;
+      return;
+    }
     for (let i = 0; i < S.q.n; i++) {
       const end = ends[i];
       // the slice reaches back over the last third of the previous one, where they cross-fade: a wide
@@ -209,7 +247,7 @@
     l.position.copy(_c).addScaledVector(sunDir, r + BACK);
     l.updateMatrixWorld(); l.target.updateMatrixWorld();
     // bias in metres, converted to the depth range; normal offset about half a texel
-    l.shadow.bias = -BIAS[i] / cam.far;
+    l.shadow.bias = -(lens ? Math.max(BIAS[i], texel * 0.4) : BIAS[i]) / cam.far;
     l.shadow.normalBias = texel * 0.6;
   }
 

@@ -13298,13 +13298,17 @@ void main() {
     if (deckMesh) { deckMesh.position.copy(camera.position); deckMat.uniforms.time.value = clock; }
     if (state.grass && state.grass.visible) F1.R3Grass.update(state.grass, camera, clock);
     F1.R3S.U.uWindT.value = clock; // the same gusts on the ground as in the 3D grass
+  const AFAR = new Set(['tv', 'heli', 'blimp', 'map']);
     // the sun: a direction (its light needs no position); its shadow comes from the cascades,
     // fitted to the camera's view each frame
     if (G.__sunDir) state.sunDir.fromArray(G.__sunDir).normalize(); // debug: [x, y, z] toward the sun (world)
     sun.target.position.set(0, 0, 0);
     sun.position.copy(state.sunDir).multiplyScalar(400);
     camera.updateMatrixWorld();
-    F1.R3Shadow.update(camera, state.sunDir);
+    // (a camera that films its car from afar has the sun's shadows laid round the car: js/r3-shadow.js longLens)
+    { let D = 0, low = 0; // (low: how far off the lower edge of the picture meets the ground the car stands on)
+      if (focusCar && AFAR.has(camMode)) { _camB.set(focusCar.x, carY(focusCar), focusCar.y); D = camera.position.distanceTo(_camB); const h = camera.position.y - _camB.y, a = Math.asin(U.clamp(h / Math.max(1, D), -1, 1)) + camera.fov * D2R / 2; low = h > 0 && a > 0.01 ? h / Math.sin(Math.min(a, 1.5)) : 0; }
+      F1.R3Shadow.update(camera, state.sunDir, D, low); }
     // the cars nearest the camera hide the sky from the road under them
     {
       // (the eight nearest kept in order in fixed slots as they are found, a tie keeping the car met
