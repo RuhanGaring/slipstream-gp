@@ -3767,8 +3767,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let water = null;
     if (W2.water) {
       const wy = W2.water.y;
-      const g = new THREE.PlaneGeometry(span + 9000, 6000);
-      g.rotateX(-Math.PI / 2); g.translate(cx, SEA, wy - 3000);
+      const g = F1.CityFloor ? F1.CityFloor.sea(span + 9000, 6000, !!GFX.lite, 2990) : new THREE.PlaneGeometry(span + 9000, 6000).rotateX(-Math.PI / 2); // (its near edge is the quay: the net's narrow cells lie there)
+      g.translate(cx, SEA, wy - 3000);
       water = add(g, M.water);
       const qh = Math.max(3, tr.H(cx, wy) + 1.5);
       const q = new THREE.BoxGeometry(span + 9000, qh + 3, 4); q.translate(cx, SEA - 3 + (qh + 3) / 2, wy - 1);
@@ -6545,7 +6545,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
     // the sea: one sheet at sea level, the land above it
-    const sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate(cx, 0.15, cz);
+    const sg = F1.CityFloor.sea(9000, 9000, !!GFX.lite); sg.translate(cx, 0.15, cz);
     const water = add(sg, M.water); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M, !!GFX.lite);
     // the whole road system: the graph's mesh, with the barriers' openings at every side street
     W2.townGates = tr.townGates = yield* townRoadsG(tr, W2, add, M, inside);

@@ -356,8 +356,8 @@ void main() {
     col = mix(col, mix(vec3(g), col, 0.8) * vec3(0.56, 0.53, 0.47), q) * (st > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 9.0, up)) : 1.0);
     // (farther still it is a touch of warm wall or tile in the slope's green, no more: the shade's blue goes out of it, and more than
     // half of it is the wood it stands in)
-    float q2 = st < 0.5 && top > 6.5 && top < 7.5 ? 0.35 + 0.6 * smoothstep(150.0, 600.0, length(vW - cameraPosition)) : smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
-    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light, st < 0.5 && top > 6.5 && top < 7.5 ? 0.75 : 0.58), q2);
+    float q2 = st < 0.5 && top > 6.5 && top < 7.5 ? 0.22 + 0.3 * smoothstep(150.0, 600.0, length(vW - cameraPosition)) : smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
+    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light * (st < 0.5 && top > 6.5 && top < 7.5 ? 1.3 : 1.0), st < 0.5 && top > 6.5 && top < 7.5 ? 0.66 : 0.58), q2);
   }
   vec3 col0 = col; col = col * uSky.x + em * uDisp;
   // the air, as on the hills: blue scattered first, thinner higher up, then the valley fog

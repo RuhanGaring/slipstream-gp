@@ -92,7 +92,7 @@
         for (const h of ROW) w.push(wall.v(p[0], h, p[1], dx, 0, dz, us, (h + 3) / 3, tone(h, k0))); w.push(wall.v(p[0], y - 0.24, p[1], dx, 0, dz, us, (y + 2.76) / 3, tone(y, k0)));
         cv(0, y - 0.24, 0.3, -0.95, 0.02); cv(-0.14, y - 0.24, 0.3, -0.95, 0.03); cv(-0.14, y - 0.24, 1, 0, 0.035); cv(-0.14, y + 0.02, 1, 0.1, 0.075); cv(-0.1, y + 0.06, 0.1, 1, 0.08); cv(0.72, y, 0, 1, 0.155);
         for (let q = 0; q < PV.length; q++) { const f = In(i, PV[q]), d = drawn(f[0], f[1]); let h = q ? Math.max(y, d + 0.12) : y; if (q === PV.length - 2) h = Math.min(h, d + 0.17); if (q === PV.length - 1) h = Math.min(h, d - 0.25); if (LF(f[0], f[1]) < 0.35) h = Math.min(h, d - 0.6); g1.push(pave.v(f[0], h, f[1], 0, 1, 0, f[0] / 4.8, f[1] / 4.8)); }
-        if (A && A.w) { const F2 = (B, a0, b0) => { if (flip) { B.t(a0[0], b0[0], a0[1]); B.t(b0[0], b0[1], a0[1]); } else { B.t(a0[0], a0[1], b0[0]); B.t(b0[0], a0[1], b0[1]); } }; for (let q = 0; q < 4; q++) F2(wall, [A.w[q], A.w[q + 1]], [w[q], w[q + 1]]); for (const q of [0, 2, 4]) F2(wall, [A.c[q], A.c[q + 1]], [c[q], c[q + 1]]); for (let q = 0; q < PV.length - 1; q++) F2(pave, [A.g[q], A.g[q + 1]], [g1[q], g1[q + 1]]); }
+        if (A && A.w) { const F2 = (B, a0, b0) => { if (flip) { B.t(a0[0], b0[0], a0[1]); B.t(b0[0], b0[1], a0[1]); } else { B.t(a0[0], a0[1], b0[0]); B.t(b0[0], a0[1], b0[1]); } }; for (let q = 0; q < 4; q++) F2(wall, [A.w[q], A.w[q + 1]], [w[q], w[q + 1]]); for (const q of [0, 2, 3, 4]) F2(wall, [A.c[q], A.c[q + 1]], [c[q], c[q + 1]]); for (let q = 0; q < PV.length - 1; q++) F2(pave, [A.g[q], A.g[q + 1]], [g1[q], g1[q + 1]]); }
         A = { w, c, g: g1 };
         if (near[i] < 170) { tick++; const ry = Math.atan2(dx, dz); if (tick % 4 === 1) { const q = In(i, 0.5); iron.push([0, q[0], y + 0.06, q[1], ry]); } if (tick % 6 === 0) iron.push([1, p[0] + dx * 0.07, y - 0.72, p[1] + dz * 0.07, ry]); if (tick % 17 === 9) iron.push([2, p[0] + dx * 0.16, y, p[1] + dz * 0.16, ry]); }
       }
@@ -135,7 +135,9 @@
           // (its face to the harbour in courses of grey stone, the lowest wet)
           for (let y = 0; y < 3; y++) bar(k, 0, 1, -w / 2 - 0.14 + y * 0.025, -w / 2 + 0.06, y * 0.86 + 0.01, y * 0.86 + 0.83, G(y ? 0.115 + y * 0.012 : 0.06), e);
           // (the wall that keeps the sea off it, and its coping)
-          bar(k, 0, 1, w / 2 - 0.65, w / 2 + 0.02, -1, TOP + 1.2, G(0.165), e); bar(k, 0, 1, w / 2 - 0.74, w / 2 + 0.1, TOP + 1.2, TOP + 1.33, G(0.21), e);
+          bar(k, 0, 1, w / 2 - 0.65, w / 2 + 0.02, -1, TOP + 1.2, G(0.115), e);
+          // (cast in lengths of five or six metres, no two quite of one grey, an open joint between them; the coping's stones half as long)
+          { const m = Math.max(1, Math.round(l / 5.5)), jj = 0.02 / l; for (let q = 0; q < m; q++) bar(k, q / m + jj, (q + 1) / m - jj, w / 2 - 0.68, w / 2 + 0.05, -1, TOP + 1.17, G(0.15 + r() * 0.03, 0.8 + r()), true); for (let q = 0; q < m * 2; q++) bar(k, q / m / 2 + jj * 0.6, (q + 1) / m / 2 - jj * 0.6, w / 2 - 0.76, w / 2 + 0.12, TOP + 1.19, TOP + 1.33, G(0.19 + r() * 0.035), true); }
           for (let t = 5; t < l - 2; t += 13) { const p = at(t, -w / 2 + 0.95); rock.add(pole, mat(p[0], TOP + 0.3, p[1], 0, 2.1, 0.5, 2.1), rgb('#1d1f20')); rock.add(pole, mat(p[0], TOP + 0.58, p[1], 0, 3.2, 0.13, 3.2), rgb('#1d1f20')); }
         } else {
         dk.add(box, mat(mx, (TOP - 6.05) / 2, mz, ry, l + w * 0.5, TOP + 5.95, w));
@@ -367,7 +369,7 @@
   float rkE = smoothstep(0.6, 0.82, rkN.y + 0.45 * (rkA - 0.5) + 0.3 * (rkT - 0.5)) * smoothstep(3.0, 6.0, vRk.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.088, 0.036) * (0.55 + 0.9 * rkU) * mix(vec3(1.0), vec3(1.5, 1.25, 1.0), smoothstep(0.45, 0.62, rkF)), rkE * 0.85);
   // (wet to a hand or two over the water, and green-brown with weed at its line)
   float rkY = vRk.y + 0.5 * (rkT - 0.5) + 0.25 * (rkU - 0.5); diffuseColor.rgb *= mix(vec3(0.27, 0.275, 0.21), vec3(1.0), smoothstep(0.42, 0.85, rkY));`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.3, roughnessFactor, smoothstep(0.45, 1.0, rkY));')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.52, roughnessFactor, smoothstep(0.45, 1.0, rkY));')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(rkM, 0.0)).xyz);');
     }; return S && S.patch ? S.patch(mR) : mR; };
     const mesh = new THREE.Mesh(geo(D.P, D.N, D.Q), stoneM(0)); mesh.receiveShadow = true; grp.add(mesh); if (RB) { const m = new THREE.Mesh(geo(RB.P, RB.N, RB.Q), stoneM(1)); m.receiveShadow = true; grp.add(m); C.nRock.rubble = RB.P.length / 9; }
