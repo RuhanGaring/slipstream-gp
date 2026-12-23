@@ -2473,7 +2473,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const I = sunI + keyI;
     T0.sd = _sd.clone(); T0.fd = _fd.clone(); T0.sunC = sunC;
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
-    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.27)); // (the grandstands' own lamps, as a share of the track's light)
+    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.17)); // (the grandstands' own lamps, as a share of the track's light)
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.airSun = camE(sunI, e, 0); state.todExp = camK(E, state.floodE / E); }
@@ -2482,7 +2482,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
     // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
     S3.uGNight.value.set(1 - SV('nightGrass', 0.45) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
-    S3.uTNight.value.set(1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8)), SV('nightTreeGrey', 0) * fl * (1 - U.smooth(e / 8)));
+    // (a street circuit's trees stand between lit fronts and lamps: they keep the day's leaf, not the dark olive of a wood beyond the lights)
+    S3.uTNight.value.set((1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8))) * (state.tr && state.tr.gen2 && state.tr.gen2.big ? 1 + 0.9 * fl * (1 - U.smooth(e / 8)) : 1), SV('nightTreeGrey', 0) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
     const B = state.base;
@@ -4093,34 +4094,40 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ribbon(pa, tr, 0, N, k => -hwA[k] + 0.05, k => -hwA[k] + 0.32, 0.012, 9, white);
         ribbon(pa, tr, 0, N, k => hwA[k] - 0.32, k => hwA[k] - 0.05, 0.012, 9, white);
       }
-      // A city's streets keep their paint under the race: worn edge lines, lane dashes, zebra crossings with their stop lines and
-      // arrows where a side street comes in; on the boulevards double yellow lines, and in the big cities a band of colour along
-      // the foot of the wall
-      if (W2.town) {
-        const big = W2.town.big || null, dry = !!big && big.kind === 'boulevard', edge = col('#cfcec8'), old = [col('#74736d'), col('#8a8982'), col('#a3a29a')], yel = col('#97792a'), band = (!big ? [null] : dry ? ['#7a1f2b', null, '#b9b8b2'] : ['#1b3f8c', '#c79f1c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1)), wn = () => old[Math.floor(rs() * 3)];
-        for (const s of [-1, 1]) ribbon(pa, tr, 0, N, k => s * hwA[k] - 0.06 - s * 0.36, k => s * hwA[k] + 0.06 - s * 0.36, 0.012, 9, edge);
+      const quad = (s0, s1, d0, d1, c, y = 0.012) => {
+        const q1 = Tracks.pointAt(tr, s0, d0), q2 = Tracks.pointAt(tr, s0, d1), q3 = Tracks.pointAt(tr, s1, d1), q4 = Tracks.pointAt(tr, s1, d0);
+        const yy = (t, d) => y + Tracks.surfS(tr, t, d);
+        const k = pa.v(q1[0], yy(s0, d0), q1[1], 0, 1, 0, 0, 0, c);
+        pa.v(q2[0], yy(s0, d1), q2[1], 0, 1, 0, 0, 0, c); pa.v(q3[0], yy(s1, d1), q3[1], 0, 1, 0, 0, 0, c); pa.v(q4[0], yy(s1, d0), q4[1], 0, 1, 0, 0, 0, c);
+        pa.t(k, k + 1, k + 2); pa.t(k, k + 2, k + 3);
+      };
+      // A city's streets keep their paint under the race. Every town: a worn white line along both edges. The big cities, whose
+      // streets were bare (the harbour towns paint theirs with the road system, townRoadsG): lane dashes, zebra crossings with
+      // their stop lines and arrows where a side street comes in, on the boulevards double yellow lines, and a band of colour
+      // along the foot of the wall
+      if (W2.town) { const edge = col('#cfcec8'); for (const s of [-1, 1]) ribbon(pa, tr, 0, N, k => s * hwA[k] - 0.06 - s * 0.36, k => s * hwA[k] + 0.06 - s * 0.36, 0.012, 9, edge); }
+      if (W2.town && W2.town.big) {
+        const big = W2.town.big, dry = big.kind === 'boulevard', old = [col('#74736d'), col('#8a8982'), col('#a3a29a')], yel = col('#7c6427'), band = (dry ? ['#7a1f2b', null, '#75736c'] : ['#1c3566', '#a3842c', null]).map(c => c && col(c)), rs = U.rng(733 + (tr.def.seed || 1)), wn = () => old[Math.floor(rs() * 3)];
         // (none among the grid's boxes nor beside the pit lane)
         const g0 = tr.grid && tr.grid.length ? Math.min(...tr.grid.map(g => { const s = g.s > tr.L / 2 ? g.s - tr.L : g.s; return s; })) - 12 : -200, free = k => { const s = mod(k, N) * tr.ds, a = s > tr.L / 2 ? s - tr.L : s; return isNaN(tr.pit.off[mod(k, N)]) && !(a > g0 && a < 20); };
         const calm = k => Math.abs(tr.kap[k]) < 1 / 420 && free(k); let q = 0;
         for (const [i0, i1] of runs(N, calm)) {
-          if ((i1 - i0) * tr.ds < (big ? 70 : 45)) continue; const s0 = i0 * tr.ds + 8, s1 = i1 * tr.ds - 8, mid = (hwA[mod(i0, N)] + hwA[mod(i1, N)]) / 2, n = q++;
-          for (const f of mid > 5.4 && big ? [-0.36, 0.36] : [0]) for (let s = s0; s + 3 < s1; s += big ? 12 : 9) if (rs() < 0.86) quad(s, s + 3, f * mid - 0.06, f * mid + 0.06, old[0]);
-          if (big && n % 2 === (dry ? 0 : 1)) for (const f of [-0.16, 0.16]) { const a = Math.round(i0 + 10 / tr.ds), b = Math.min(i1, a + Math.round((130 + rs() * 220) / tr.ds)); ribbon(pa, tr, a, b, () => f - 0.05, () => f + 0.05, 0.012, 9, yel); }
+          if ((i1 - i0) * tr.ds < 70) continue; const s0 = i0 * tr.ds + 8, s1 = i1 * tr.ds - 8, mid = (hwA[mod(i0, N)] + hwA[mod(i1, N)]) / 2, n = q++;
+          for (const f of mid > 5.4 ? [-0.36, 0.36] : [0]) for (let s = s0; s + 3 < s1; s += 12) if (rs() < 0.86) quad(s, s + 3, f * mid - 0.06, f * mid + 0.06, old[0]);
+          if (n % 2 === (dry ? 0 : 1)) for (const f of [-0.16, 0.16]) { const a = Math.round(i0 + 10 / tr.ds), b = Math.min(i1, a + Math.round((130 + rs() * 220) / tr.ds)); ribbon(pa, tr, a, b, () => f - 0.05, () => f + 0.05, 0.012, 9, yel); }
           for (const sd of [0, 1]) { const c = band[(n + sd) % band.length], g = sd ? 1 : -1, w = k => tr.barr[sd][k] + 0.02, a = k => Math.max(hwA[k] + 0.12, w(k) - 1.3); if (c && w(mod(i0, N)) - hwA[mod(i0, N)] > 0.7) ribbon(pa, tr, i0, i1, k => (g > 0 ? a(k) : -w(k)), k => (g > 0 ? w(k) : -a(k)), 0.008, 9, c); }
         }
-        // where the side streets come in: their mouths in the wall (Harbour City), the grid's own cross streets (the big ones)
-        const mouth = new Uint8Array(N), F = big && big.field, K = big && big.RANK;
-        if (F) for (let k = 0; k < N; k++) { const a = F.from(tr.x[k], tr.y[k]), e = mod(k + 2, N), b = F.from(tr.x[e], tr.y[e]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, al = Math.abs(b[0] - a[0]) / l > 0.9 ? 0 : Math.abs(b[1] - a[1]) / l > 0.9 ? 1 : -1; if (al < 0) continue; const L = al ? F.vs : F.us, R = al ? F.rowR : F.colR; for (let i = 0; i < L.length; i++) if (Math.abs(a[al] - L[i]) < K[R[i]].hw) mouth[k] = 1; }
-        else for (let k = 0; k < N; k++) mouth[k] = W2.townGates.side[0][k] || W2.townGates.side[1][k] ? 1 : 0;
-        const zebra = s => { const hw = hwA[mod(Math.round(s / tr.ds), N)]; for (let d = -hw + 0.7; d < hw - 1.1; d += 1.05) quad(s, s + 3, d, d + 0.52, wn()); return hw; };
+        // where the grid's cross streets come in
+        const mouth = new Uint8Array(N), F = big.field, K = big.RANK;
+        for (let k = 0; k < N; k++) { const a = F.from(tr.x[k], tr.y[k]), e = mod(k + 2, N), b = F.from(tr.x[e], tr.y[e]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, al = Math.abs(b[0] - a[0]) / l > 0.9 ? 0 : Math.abs(b[1] - a[1]) / l > 0.9 ? 1 : -1; if (al < 0) continue; const L = al ? F.vs : F.us, R = al ? F.rowR : F.colR; for (let i = 0; i < L.length; i++) if (Math.abs(a[al] - L[i]) < K[R[i]].hw) mouth[k] = 1; }
+        const zebra = s => { const hw = hwA[mod(Math.round(s / tr.ds), N)]; for (let d = -hw + 0.7; d < hw - 1.1; d += 1.05) quad(s, s + 3, d, d + 0.52, wn().clone().multiplyScalar(0.72)); return hw; };
         const arrow = (s, d, turn) => { const c = old[1]; quad(s, s + 2.6, d - 0.08, d + 0.08, c); const P = turn ? [[s + 1.7, d + turn * 0.62], [s + 2.3, d + turn * 0.62], [s + 2.0, d + turn * 1.15]] : [[s + 2.6, d - 0.32], [s + 2.6, d + 0.32], [s + 3.9, d]], id = P.map(p => { const w = Tracks.pointAt(tr, p[0], p[1]); return pa.v(w[0], 0.012 + Tracks.surfS(tr, p[0], p[1]), w[1], 0, 1, 0, 0, 0, c); }); pa.t(id[0], id[1], id[2]); pa.t(id[0], id[2], id[1]); if (turn) quad(s + 1.9, s + 2.1, Math.min(d, d + turn * 0.64), Math.max(d, d + turn * 0.64), c); };
         const flat = k => { for (let e = -Math.round(5 / tr.ds); e <= Math.round(5 / tr.ds); e++) if (Math.abs(tr.kap[mod(k + e, N)]) > 1 / 180 || !free(k + e)) return false; return true; }; let last = -1e9, nZ = 0;
         for (const [i0, i1] of runs(N, k => !!mouth[k])) for (const [s, before] of [[i0 * tr.ds - 5, true], [i1 * tr.ds + 2, false]]) {
           if (Math.abs(s - last) < 14 || !flat(Math.round((s + 1.5) / tr.ds)) || rs() < 0.2) continue; last = s; nZ++; const hw = zebra(s); if (!before) continue;
           if (flat(Math.round((s - 1.4) / tr.ds))) quad(s - 1.5, s - 1.1, 0.25, hw - 0.6, old[2]);
-          if (big && rs() < 0.7 && flat(Math.round((s - 14) / tr.ds))) { arrow(s - 16, hw * 0.68, rs() < 0.5 ? 1 : 0); arrow(s - 16, 0, 0); if (hw > 6) arrow(s - 16, -hw * 0.68, rs() < 0.5 ? -1 : 0); }
+          if (rs() < 0.7 && flat(Math.round((s - 14) / tr.ds))) { arrow(s - 16, hw * 0.68, rs() < 0.5 ? 1 : 0); arrow(s - 16, 0, 0); if (hw > 6) arrow(s - 16, -hw * 0.68, rs() < 0.5 ? -1 : 0); }
         }
-        tr.__zebras = nZ;
       }
       const L2 = tr.pit.lane / 2;
       // the lane's two lines: the inner one only where the lane has left the track (it starts at the
@@ -4137,13 +4144,6 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? inL(k, 0.05) : inL(k, 0.3)), k => (sdp > 0 ? inL(k, 0.3) : inL(k, 0.05)), 0.008, 9, white);
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? outL(k, 0.3) : outL(k, 0.05)), k => (sdp > 0 ? outL(k, 0.05) : outL(k, 0.3)), 0.008, 9, white);
       }
-      const quad = (s0, s1, d0, d1, c, y = 0.012) => {
-        const q1 = Tracks.pointAt(tr, s0, d0), q2 = Tracks.pointAt(tr, s0, d1), q3 = Tracks.pointAt(tr, s1, d1), q4 = Tracks.pointAt(tr, s1, d0);
-        const yy = (t, d) => y + Tracks.surfS(tr, t, d);
-        const k = pa.v(q1[0], yy(s0, d0), q1[1], 0, 1, 0, 0, 0, c);
-        pa.v(q2[0], yy(s0, d1), q2[1], 0, 1, 0, 0, 0, c); pa.v(q3[0], yy(s1, d1), q3[1], 0, 1, 0, 0, 0, c); pa.v(q4[0], yy(s1, d0), q4[1], 0, 1, 0, 0, 0, c);
-        pa.t(k, k + 1, k + 2); pa.t(k, k + 2, k + 3);
-      };
       if (W2.town) {
         const Tg = W2.townGates;
         // the gutter: a pale concrete channel along the foot of the wall, the street's oldest line
@@ -4173,7 +4173,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         // green paint a race lays on the run out of its slowest corners
         const green = col('#4f7168');
-        for (const c of tr.apexes.slice().sort((p, q) => Math.abs(q.k) - Math.abs(p.k)).slice(0, 4)) {
+        // (the big cities paint what lies behind the kerbs of their largest corners from the edge line to the wall instead: one
+        // colour in a white border, coming to a point at both ends)
+        if (W2.town.big) {
+          const dry = W2.town.big.kind === 'boulevard', field = [col(dry ? '#5f1b27' : '#1a3363'), col(dry ? '#83827c' : '#2f5487')], rim = col('#b9b8b2'); let done = 0;
+          for (const c of tr.apexes.slice().sort((p, q) => Math.abs(q.k) - Math.abs(p.k))) {
+            if (done >= 8) break;
+            for (const sd of [0, 1]) {
+              const g = sd ? 1 : -1, room = k => { const j = mod(k, N); return !isNaN(tr.pit.off[j]) || W2.townGates.side[sd][j] ? 0 : tr.barr[sd][j] - hwA[j] - 0.25; };
+              let a = c.i, b = c.i; while (c.i - a < 26 / tr.ds && room(a - 1) > 1.1) a--; while (b - c.i < 48 / tr.ds && room(b + 1) > 1.1) b++;
+              if (room(c.i) <= 1.1 || (b - a) * tr.ds < 16) continue;
+              const m = Math.max(1, Math.round(9 / tr.ds)), w = k => Math.max(0.02, Math.min(room(k), 7) * U.smooth(U.clamp(Math.min(k - a, b - k) / m, 0, 1))), n = k => hwA[mod(k, N)] + 0.18, f = k => n(k) + w(k), t = k => Math.min(0.3, w(k) / 2);
+              // (the point's own number: the lap starts again at 0)
+              const own = k => k + N * Math.round((c.i - k) / N), run = (p, q, y, cc) => ribbon(pa, tr, a, b, k => (g > 0 ? p(own(k)) : -q(own(k))), k => (g > 0 ? q(own(k)) : -p(own(k))), y, 9, cc);
+              run(n, f, 0.013, field[done % 2]); run(n, k => n(k) + t(k), 0.0155, rim); run(k => f(k) - t(k), f, 0.0155, rim); done++;
+            }
+          }
+        }
+        if (!W2.town.big) for (const c of tr.apexes.slice().sort((p, q) => Math.abs(q.k) - Math.abs(p.k)).slice(0, 4)) {
           const out = c.k > 0 ? -1 : 1, sd = out > 0 ? 1 : 0, i0 = c.i + Math.round(8 / tr.ds), i1 = i0 + Math.round(30 / tr.ds), bad = k => !isNaN(tr.pit.off[mod(k, N)]) || W2.townGates.side[sd][mod(k, N)];
           let clear = true; for (let k = i0; k <= i1; k++) if (bad(k)) clear = false;
           if (!clear) continue;
@@ -5435,7 +5452,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         if (made) {
           add((yield* geoOf(tower)), M.steel, { cast: true }); add((yield* geoOf(frame)), M.dark || M.steel, { cast: true });
-          if (!M.bigScreen) { const t = bigScreenTex(); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.8 }); } // (LED walls are matt, louvred modules: at 0.35 the low sun turned the whole screen white at Ile Verte)
+          if (!M.bigScreen) { const t = bigScreenTex(!!(W2.town && W2.town.big)); M.bigScreen = std({ color: '#000000', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.8 }); } // (LED walls are matt, louvred modules: at 0.35 the low sun turned the whole screen white at Ile Verte)
           add((yield* geoOf(face)), M.bigScreen);
         }
       }
@@ -8705,7 +8722,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // what a circuit's giant screen shows: the broadcast's running order beside a frame of the race
-  function bigScreenTex() {
+  function bigScreenTex(night) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 576;
     const g = c.getContext('2d');
     const sky = g.createLinearGradient(0, 0, 0, 576); sky.addColorStop(0, '#4f7fb8'); sky.addColorStop(0.55, '#a9c3dc'); sky.addColorStop(0.56, '#3b3f44'); sky.addColorStop(1, '#25282c');
@@ -8725,8 +8742,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (let i = T.length - 1; i > 0; i--) { const j = Math.floor(order() * (i + 1)); [T[i], T[j]] = [T[j], T[i]]; }
     g.font = '700 26px Titillium Web, Segoe UI, sans-serif';
     T.slice(0, 12).forEach(([n, c], i) => { const y = 88 + i * 38; g.fillStyle = i % 2 ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.09)'; g.fillRect(24, y - 17, 250, 36); g.fillStyle = '#ffffff'; g.fillText(String(i + 1), 40, y); g.fillStyle = c === '#121417' ? '#d8b45a' : c; g.fillRect(76, y - 12, 5, 24); g.fillStyle = '#ffffff'; g.fillText(n, 92, y); g.fillStyle = '#b9c2cf'; g.fillText(i ? '+' + (i * 1.7 + 0.4).toFixed(1) : 'LEADER', 170, y); });
-    g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1);
+    const lines = () => { g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1); }; lines();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    // (the race itself once it has come: a still from the game's own cameras, by night for the big cities; the drawing until then)
+    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(q => q.blob()).then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(() => {});
     return t;
   }
   // a stand's end: scaffold wrapped in printed scrim, navy with the event's diagonal bands (the

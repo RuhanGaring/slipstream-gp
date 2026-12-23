@@ -920,6 +920,8 @@ vec3 ledPic(vec2 p, float t) {
         if (use !== 'office' && sty !== 'Y') { if (TW >= TD) { const t = Math.min(TD, TK), q = tc + (TD - t) * (r() < 0.6 ? 0.25 : r()); tc = q; td = q + t; } else { const t = Math.min(TW, TK), q = ta + (TW - t) * r(); ta = q; tb = q + t; } if (sty !== 'arc' && Math.max(tb - ta, td - tc) > 120) { if (tb - ta > 120) { ta += (tb - ta - 120) / 2; tb = ta + 120; } } }
         else if (use === 'office') { if (TW > 58) { const q = (TW - 58) * r(); ta += q; tb = ta + 58; } if (TD > 50) { const q = (TD - 50) * r(); tc += q; td = tc + 50; } }
         const hw = dry && (use === 'hotel' || use === 'casino'); r(); r(); r(); const TH = h - pt, LT = lamps(rl, use, TH, pt, h, ww, wc); if (dim) LT.main = LT.end = LT.crown = LT.line = LT.tube = null;
+        // (one tower in four of the bay wears its own strong colour: up its ends from the podium, on its crown and along its edges)
+        const hue4 = !dry && h > 45 ? ((it.seed | 0) * 0.6180339887 % 1 + 1) % 1 : 1; if (hue4 < 0.27) { const c4 = [[0.3, 0.06, 1], [0.02, 0.62, 0.8], [0.08, 0.16, 1], [0.95, 0.05, 0.42], [0.02, 0.75, 0.42]][Math.floor(hue4 / 0.054)]; LT.end = { c: c4, k: 1, L: clamp(TH * 0.16, 7, 20), y0: pt, m: 16, H: TH }; LT.crown = LT.line = LT.tube = c4; }
         // (every other tower without lamps of its own shows its walls in the light of the town, up to a lit line round its roof)
         if (!LT.main && ((it.seed | 0) * 0.7548777 % 1 + 1) % 1 < 0.5) { LT.main = { c: pale, k: 0.012, L: 120, y0: pt, m: 2 }; LT.line = LT.line || pale; } wash = LT.main; const shH = r() < 0.25 ? 0 : 1;
         let k; const f = r();
