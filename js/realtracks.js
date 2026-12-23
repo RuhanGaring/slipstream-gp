@@ -131,16 +131,24 @@
     // the walls: between the road and the lane (its face on either side), and beyond the lane
     const lane = pit.wallL = new Float64Array(N).fill(NaN), out = new Float64Array(N).fill(NaN), k0 = hand[9].k - 12, k1 = hand[0].k + 12, eM = Math.max(...hand.map(h => Math.abs(h.e))), box = new Uint8Array(N);
     for (let k = Math.max(0, k0); k <= Math.min(n - 1, k1); k++) box[W.i[k]] = 1;
+    // (and by lap sample, where the lane itself sees its walls: the nearer edge of the inner one, the outer one's face)
+    const see = new Float64Array(N).fill(-99), seeO = new Float64Array(N).fill(99);
+    for (let k = 0; k < n; k++) {
+      const i = W.i[k], c = Math.abs(W.tx[k] * tx[i] + W.ty[k] * ty[i]), g = W.lat[k] - (side > 0 ? W.wl[k] : W.wr[k]) * c, f = side > 0 ? W.wr[k] : W.wl[k];
+      for (let r = -1; r <= 1; r++) { const j = mod(i + r); see[j] = Math.max(see[j], g); if (f < 11.9) seeO[j] = Math.min(seeO[j], f * c); }
+    }
     for (let q = 0; q <= span; q++) {
       const i = mod(sA + q), o = sum[q], po = P.off[i] * side, true1 = P.near[i] && Math.abs(po - o) < 2.5; // (the walls stand where they were found, not eased as the barriers are: the wall's end is where cars turn in or out; measured from the survey's line)
       const wi = true1 && P.wi[i] > 0 ? o - po + P.wi[i] : NaN, wo = true1 && P.wo[i] > 0 ? po - o + P.wo[i] : NaN;
       const need = (sg, v) => Math.max(v, box[i] && ws === sg * side ? eM + 2.4 : 1.6);
-      out[i] = o + need(1, wo === wo ? wo : 6.5);
+      out[i] = o + need(1, wo === wo ? wo : seeO[i] < 99 ? seeO[i] : D.barr[ps][i] > o + 1.4 ? D.barr[ps][i] - o : 6.5); // (the lap's own barrier where nothing stands between)
       if (o < hwA[i] + 2.4) continue;
       const w0 = D.barr[ps][i], t1 = w0 < o - 1.4 ? w0 : NaN, t2 = wi === wi ? o - need(-1, wi) : NaN;
       if (t1 !== t1 && t2 !== t2) continue;
       const w = Math.max(hwA[i] + 0.3, t1 === t1 ? t1 : t2 - 0.3); pitWall[i] = Math.min(w, o - 1.6); lane[i] = Math.max(pitWall[i], t2 === t2 ? t2 : t1 + 0.3);
     }
+    // (the lap's barrier is never inside the road's width, which spreads where the lane joins it: no wall for the lane where it sees none itself)
+    for (let q = 0; q <= span; q++) { const i = mod(sA + q); if (see[i] > -99 && lane[i] > see[i] + 0.4) lane[i] = see[i] > 1 ? see[i] + 0.1 : NaN; }
     for (let q = 0; q <= span; q++) { const i = mod(sA + q); let v = out[i]; for (let r = -2; r <= 2; r++) { const u = out[mod(i + r)]; if (u > v) v = Math.max(v, u - Math.abs(r) * 1.5); } barr[ps][i] = v; }
     pit.eM = eM;
     // (and as the lane itself has them, clear of the cars in it and at the teams' places)

@@ -513,16 +513,17 @@
       const n = C.x.length, { tx, ty } = normals(C), cen = new Float64Array(n), w = new Float64Array(n), row = new Uint8Array(nl0);
       found = 0;
       for (let i = 0; i < n; i++) {
-        for (let k = 0; k < nl0; k++) row[k] = gr.look(C.x[i] - ty[i] * lat(k), C.y[i] + tx[i] * lat(k), C.z[i]) === 0 ? 1 : 0;
-        let j = -1; for (let q = 0; q <= 160 && j < 0; q++) if (row[160 - q]) j = 160 - q; else if (row[160 + q]) j = 160 + q;
+        for (let k = 0; k < nl0; k++) { const c = gr.look(C.x[i] - ty[i] * lat(k), C.y[i] + tx[i] * lat(k), C.z[i]); row[k] = c === 0 ? 1 : c === 6 ? 2 : 0; }
+        let j = -1; for (let q = 0; q <= 160 && j < 0; q++) if (row[160 - q] === 1) j = 160 - q; else if (row[160 + q] === 1) j = 160 + q;
         if (j < 0 || Math.abs(j - 160) > 48) { cen[i] = 0; w[i] = 12; continue; }
         found++;
-        const run = (from, dir) => { // (seams and decals of up to a metre do not end the road)
+        const run = (from, dir) => { // (seams and decals of up to a metre do not end the road; a wall does, however thin)
           let a = from, gap = 0;
           for (;;) {
             const b = a + dir; if (b < 0 || b >= nl0) return a;
-            if (row[b]) { a = b; gap = 0; continue; }
-            let on = false; for (let q = 2; q <= 5 && !on; q++) { const c = a + dir * q; if (c >= 0 && c < nl0 && row[c]) on = true; }
+            if (row[b] === 1) { a = b; gap = 0; continue; }
+            if (row[b] === 2) return a;
+            let on = false; for (let q = 2; q <= 5 && !on; q++) { const c = a + dir * q; if (c >= 0 && c < nl0 && row[c] === 2) break; if (c >= 0 && c < nl0 && row[c] === 1) on = true; }
             if (!on || ++gap > 4) return a;
             a = b;
           }
