@@ -2543,6 +2543,25 @@
     const boot = (p, t, n) => { if (G.__boot) G.__boot(p, t, n); };
     const MB = b => (b / 1048576).toFixed(1);
     let carsP = null;
+    // The shaders counted on the boot screen, "84 / 212": built, of all of them. The number in all is known
+    // only once every one is asked for; until then the last start's number stands in, or on a first start
+    // the number so far. Then each is drawn once (on Direct3D it is only finished then), counted in
+    // batches. Returns what ends the counting.
+    const countShaders = () => {
+      if (!R3ok || !R3.shaderCount) return () => {};
+      const last = +store.get('slip_shaders', 0) || 0;
+      let on = true, p = 0.95, drawing = false;
+      const show = () => {
+        if (!on) return;
+        const c = R3.shaderCount(), all = Math.max(c.made, c.listed ? 0 : last);
+        drawing = drawing || (c.draws > 0 && c.ready >= c.made);
+        if (drawing) boot(p = Math.max(p, 0.97 + 0.02 * c.drawn / c.draws), 'Finishing shaders', c.drawn + ' / ' + c.draws);
+        else if (all) boot(p = Math.max(p, 0.95 + 0.02 * c.ready / all), 'Compiling shaders', c.ready + ' / ' + all);
+        U.later(show, 100);
+      };
+      show();
+      return () => { on = false; store.set('slip_shaders', R3.shaderCount().made); };
+    };
     const steps = [
       // the game's files against the offline cache (js/offline.js): changed code is fetched now,
       // everything else in the background once the menu is up (offlineRest)
@@ -2573,7 +2592,7 @@
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
       // the team select showroom's cars and the likely circuit's whole scene, their shaders compiled
       // by the GPU in the background while this screen keeps moving
-      [0.95, 'Compiling shaders', () => carsP.then(() => Promise.all([prebuild.warm(), R3ok && F1.R3Show ? F1.R3Show.warm() : null]))],
+      [0.95, 'Compiling shaders', () => { const done = countShaders(); return carsP.then(() => Promise.all([prebuild.warm(), R3ok && F1.R3Show ? F1.R3Show.warm() : null])).finally(done); }],
       [0.99, 'Almost there', () => requestAnimationFrame(frame)],
     ];
     G.__bootLog = [['scripts', Math.round(performance.now())]]; // how long each step took (ms since the page opened)
