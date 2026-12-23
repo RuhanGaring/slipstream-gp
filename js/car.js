@@ -1175,7 +1175,22 @@
   function meshSurf(c, tr, i, d, s) {
     if (s !== SURF.ASPHALT && s !== SURF.TARMAC) return s;
     if (c.inPit) return SURF.PIT;
+    if (tr.edge) return Math.max(-d - tr.edge[0][i], d - tr.edge[1][i]) <= (s === SURF.ASPHALT ? 0.3 : -0.3) ? SURF.ASPHALT : SURF.TARMAC;
     return Math.abs(d) <= tr.hwA[i] + (s === SURF.ASPHALT ? 1.2 : -0.3) ? SURF.ASPHALT : SURF.TARMAC;
+  }
+  // Track limits, a tyre's own part: is the whole of it past the outer edge of the white line? (The rules' measure: a car is
+  // off when no part of it touches the track, and the lines are track, the kerbs are not.) The wheel is a metres along the lap
+  // from sample i and d across it, half its width h; the line is read where the wheel is, with the road's bend between the two.
+  // On our own circuits the line is painted 5 cm inside the road's edge (js/render3d.js), on an imported one where its maker put
+  // it (js/acedge.js), each side for itself: there the lane at the pit's mouths is no way off the track either.
+  const HTYRE_F = 0.1525, HTYRE_R = 0.2025; // (half the 2026 tyres' widths, m)
+  function overLine(tr, i, a, d, h) {
+    const N = tr.N, k = tr.kap[i], q = Math.max(0.3, 1 - k * d), f = a / (q * tr.ds), n = Math.floor(f), t = f - n, j = ((i + n) % N + N) % N, m = j + 1 < N ? j + 1 : 0, E = tr.edge;
+    d -= k * a * a / (2 * q);
+    if (!E) return Math.abs(d) - h > tr.hwA[j] + (tr.hwA[m] - tr.hwA[j]) * t - 0.05;
+    const sd = d - E[1][i] > -d - E[0][i] ? 1 : 0, e = E[sd], v = sd ? d : -d;
+    if (v - h <= e[j] + (e[m] - e[j]) * t + (tr.slack ? tr.slack[sd][j] : 0)) return false; // (slack: where no paint could be read)
+    const po = tr.pit.off[i]; return !(Math.abs(d - po) < tr.pit.lane / 2);
   }
 
   function step(c, tr, dt) {
@@ -1294,7 +1309,7 @@
       mask |= 1 << w.surf;
       if (S.bump) kerb++;
       if (w.surf >= SURF.TARMAC && w.surf !== SURF.PIT) off++;
-      w.outside = Math.abs(dW) > tr.hwA[i0] + 0.1 && w.surf !== SURF.PIT && !(mp && c.inPit) ? 1 : 0;
+      w.outside = w.surf !== SURF.PIT && !(mp && c.inPit) && overLine(tr, i0, c.loc.along + along, dW, k < 2 ? HTYRE_F : HTYRE_R) ? 1 : 0;
       // road height relative to the plane through the car's contact point
       const h = mp ? MH[k] + Tracks.roughZ(tr, w.surf, c.loc.s + along, dW) : far ? roadC : Tracks.roadZ(tr, i0, along, dW, w.surf, c.loc.s + along);
       const plane = roadC + grade * along + bank * (dW - c.loc.d);

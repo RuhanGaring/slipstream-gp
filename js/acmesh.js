@@ -120,5 +120,5 @@
     o.z = (q[0] + q[1] + q[2] + q[3]) / 4; o.dz = (q[0] + q[1] - q[2] - q[3]) / (4 * a); o.bank = (q[1] + q[3] - q[0] - q[2]) / (4 * b);
     return o;
   }
-  F1.ACMesh = { of, under, level, FOLLOW };
+  F1.ACMesh = { of, under, level, FOLLOW, src: simModule };
 })(typeof window !== 'undefined' ? window : globalThis);

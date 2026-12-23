@@ -49,8 +49,10 @@
   // Whether a kerb pays is the optimiser's call: kerbGrip() below charges for it.
   // Elsewhere all four wheels stay on the asphalt, as on a real lap: the kerbs are for the
   // corners only.
-  function lineLimits(tr) {
-    const N = tr.N, L = new Float64Array(N), R = new Float64Array(N);
+  // own: for a search of the game's own (js/learncore.js) on an imported track: inside its white lines and clear of its walls
+  // as they really stand, wherever the map's line goes
+  function lineLimits(tr, own) {
+    const N = tr.N, L = new Float64Array(N), R = new Float64Array(N), M = !own && tr.mapLine && tr.mapLine.length ? tr.mapLine : null, WF = own && tr.mapLine ? facesOf(tr) : null;
     const over0 = Math.max(-0.05, Math.min(0.45, tr.kerbW - 1.15));
     const W = Math.max(1, Math.round(40 / tr.ds)), kmax = new Float64Array(N);
     for (let i = 0; i < N; i++) { let k = 0; for (let q = -W; q <= W; q++) k = Math.max(k, Math.abs(tr.kap[(i + q + N) % N])); kmax[i] = k; }
@@ -65,10 +67,16 @@
       // keeps 1.45 m in from the edge, so the whole outer tyre stays inside the painted white
       // line even running a little wide; next to paved run-off or a street wall 0.55 m)
       const soft = side => { const t = tr.runT && tr.runT[side] ? tr.runT[side][i] : SURF.GRASS; return t === SURF.GRASS || t === SURF.GRAVEL; };
-      L[i] = under(tr.kerbL0 || tr.kerbL, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(0) ? 1.45 : 0.55);
-      R[i] = under(tr.kerbR0 || tr.kerbR, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(1) ? 1.45 : 0.55);
+      const wL = tr.edge ? tr.edge[0][i] : tr.hwA[i], wR = tr.edge ? tr.edge[1][i] : tr.hwA[i]; // (an imported track's own painted lines)
+      L[i] = under(tr.kerbL0 || tr.kerbL, i) ? wL + over : wL - (soft(0) ? 1.45 : 0.55);
+      R[i] = under(tr.kerbR0 || tr.kerbR, i) ? wR + over : wR - (soft(1) ? 1.45 : 0.55);
       // (and never so near a street's barrier that the car brushes it: half its width and a hand)
       if (tr.barr) { const g = tr.def && tr.def.imported ? 1.7 : 1.3; L[i] = Math.min(L[i], tr.barr[0][i] - g); R[i] = Math.min(R[i], tr.barr[1][i] - g); } // (an imported wall stands at its line, ours 0.4 m beyond)
+      // (where a map's own racing line goes, its drivers go: the road's width here is a measured one, and pulling the line in
+      // to it bent it round every waver of the road's edge, corners the AI then braked for at 290 km/h. Never so far over
+      // the painted line that all four wheels would be past it)
+      if (WF) { L[i] = Math.min(L[i], WF[0][i] - 1.5); R[i] = Math.min(R[i], WF[1][i] - 1.5); }
+      if (M) { const f = i / 2, k = Math.floor(f) % M.length, o = M[k] + (M[(k + 1) % M.length] - M[k]) * (f - Math.floor(f)), e = tr.edge; if (o < -L[i]) L[i] = e ? Math.min(-o, e[0][i] + 0.6) : -o; else if (o > R[i]) R[i] = e ? Math.min(o, e[1][i] + 0.6) : o; }
     }
     return { L, R, clamp: (i, o) => (o < -L[i] ? -L[i] : o > R[i] ? R[i] : o) };
   }
@@ -83,7 +91,7 @@
   function kerbGrip(tr, i, o, kap) {
     const a = Math.abs(o), kb = o > 0 ? (tr.kerbR0 || tr.kerbR)[i] : (tr.kerbL0 || tr.kerbL)[i]; // (as built: the line's own costs)
     if (!kb) return 1;
-    const fo = U.clamp((a + HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - tr.hwA[i]) / 0.35, 0, 1);
+    const hw = tr.edge ? tr.edge[o > 0 ? 1 : 0][i] : tr.hwA[i], fo = U.clamp((a + HALF_TRACK - hw) / 0.35, 0, 1), fi = U.clamp((a - HALF_TRACK - hw) / 0.35, 0, 1);
     const h = tr.kerbH ? tr.kerbH[i] / 0.022 : 1; // (0.35 to 1 of the tallest, 22 mm: the line keeps its old kerb costs)
     const inside = kap != null && Math.abs(kap) > 1 / 1500 && Math.sign(kap) === Math.sign(o);
     const share = kap == null || Math.abs(kap) <= 1 / 1500 ? 0.5 : inside ? 0.35 : 0.65;
@@ -490,6 +498,8 @@
     const load = new Float32Array(N);
     for (let i = 0; i < N; i++) { const aG = muAt(i) * (gN(i, v[i]) + kA * v[i] * v[i]); load[i] = aG > 0 ? v[i] * v[i] * Math.abs(line.kap[i]) / aG : 0; }
     v.load = load;
+    // (and what it reckons with, for a car on another path than the line: js/ai.js ownWay)
+    v.kA = kA; v.mu = mu; v.muAt = g || null;
     return v;
   }
 
@@ -674,12 +684,14 @@
     for (let i = 0; i < N; i++) { const f = i / 2, k = Math.floor(f) % S.length, t = f - Math.floor(f); off[i] = lim.clamp(i, S[k] + (S[(k + 1) % S.length] - S[k]) * t); }
     // (where it was held off an edge, eased in and out over some 8 m)
     const W = [0.06, 0.12, 0.2, 0.24, 0.2, 0.12, 0.06];
-    for (let i = 0; i < N; i += 2) { let s = 0; for (let q = -3; q <= 3; q++) s += off[(i + q + N) % N] * W[q + 3]; out.push(+s.toFixed(2)); }
+    for (let i = 0; i < N; i += 2) { let s = 0; for (let q = -3; q <= 3; q++) s += off[(i + q + N) % N] * W[q + 3]; out.push(+s.toFixed(4)); } // (a hundredth of a metre here is a bend of 800 m there)
     return out;
   }
   function prepare(tr) {
-    if (tr.mapLine && !(G.F1.Lines && G.F1.Lines[tr.id])) { const L = mapLine(tr); if (L) { G.F1.Lines = G.F1.Lines || { stride: 2 }; if (G.F1.Lines.stride === 2) G.F1.Lines[tr.id] = L; } }
-    const stored = storedOffsets(tr);
+    // (an imported circuit: what its drivers made of the map's own line, js/learnjob.js, and until they have, that line,
+    // worked out afresh each time)
+    let stored = storedOffsets(tr); const map = !stored && tr.mapLine && mapLine(tr);
+    if (map) { stored = new Float64Array(tr.N); for (let i = 0; i < tr.N; i++) { const k = i >> 1; stored[i] = i & 1 ? (map[k] + map[(k + 1) % map.length]) / 2 : map[k]; } }
     return applyLine(tr, stored ? lineFromOffsets(tr, stored) : computeLine(tr));
   }
   // True hairpins, by the apex principles: the car comes in from the outside of the road, turns in
@@ -739,9 +751,12 @@
   function wallSafe(tr, off0) {
     if (!tr.barr || !tr.runT || !(/^gen/.test(tr.id || '') || tr.mapLine)) return off0;
     const N = tr.N, ds = tr.ds, w = i => ((i % N) + N) % N, E = lineLimits(tr);
-    const face = (side, i) => tr.barr[side][i] + (tr.def && tr.def.imported ? 0 : tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4); // (as race.js barrierFace)
+    const WF = tr.mapLine ? facesOf(tr) : null, face = (side, i) => WF ? WF[side][i] : tr.barr[side][i] + (tr.def && tr.def.imported ? 0 : tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4); // (as race.js barrierFace)
     const v = speedProfile(tr, lineFromOffsets(tr, off0), Car.SPEC);
     const B = Math.max(1, Math.round(10 / ds));
+    // (a map's own line is driven on the line itself, js/ai.js onLine, not cut toward: as if it were cut, a line swinging
+    // out into a corner was held 8 m short of its maker's, with a kink where it was let go)
+    const CUT = tr.mapLine ? 0.1 : WS_CUT;
     let off = off0, changed = false;
     for (let pass = 0; pass < 4; pass++) {
       // how far out the line may sit here for the car's corner to clear each wall
@@ -757,7 +772,7 @@
       const need = new Float64Array(N);
       let any = false;
       for (let j = 0; j < N; j++) {
-        const look = Math.round(WS_CUT * (6.36 + 0.2455 * v[j]) / ds);
+        const look = Math.round(CUT * (6.36 + 0.2455 * v[j]) / ds);
         let h = hi[j], l = lo[j];
         for (let q = 1; q <= look; q++) { const i = w(j - q); if (hi[i] < h) h = hi[i]; if (lo[i] > l) l = lo[i]; }
         const t = l > h ? (l + h) / 2 : Math.min(h, Math.max(l, off[j]));
@@ -783,11 +798,48 @@
   // Beside a map's own line: how far a car may be from it, either way, with every wall it passes in the next 20 m cleared and
   // those up to 120 m on in reach of an easy move across, 4 cm a metre (a wall may stand into the road, as at a chicane
   // between barriers, where the road's width says there is room)
+  // The walls' real faces beside a map's lap: tr.barr is smoothed and never stands inside the road, but a street
+  // circuit's wall may (Monaco's harbour chicane has one ending a metre from the middle of the road). For each station,
+  // either side, the nearest wall of the track's own meshes a car's body would touch, or the table where there is none
+  // of the track's meshes (as from the map's own line, which may lie well off the middle of a road that opens out)
+  // (the workers that learn a track have no meshes: they are sent the faces, with the rest of its data)
+  function facesOf(tr) {
+    if (tr.wallFace) return tr.wallFace;
+    const D = F1.RealData && F1.RealData[tr.id]; if (!tr.mesh && D && D.face) return (tr.wallFace = D.face);
+    tr.wallFace = wallFaces(tr); if (tr.mesh && D) D.face = tr.wallFace;
+    return tr.wallFace;
+  }
+  function wallFaces(tr) {
+    const M = tr.mesh, N = tr.N, S = tr.mapLine; if (!M || !M.w || !M.w.length || !S || !S.length) return [Float32Array.from(tr.barr[0]), Float32Array.from(tr.barr[1])];
+    const out = [new Float32Array(N).fill(40), new Float32Array(N).fill(40)], w = M.w, g = M.wg, h = tr.ds / 2 + 0.05, z = {};
+    for (let i = 0; i < N; i++) {
+      const X = tr.x[i], Y = tr.y[i], tx = tr.tx[i], ty = tr.ty[i], nx = tr.nx[i], ny = tr.ny[i], seen = new Set();
+      const f = i / 2, sk = Math.floor(f) % S.length, own = S[sk] + (S[(sk + 1) % S.length] - S[sk]) * (f - Math.floor(f));
+      const Z = M.ground(X + nx * own, Y + ny * own, tr.z[i] + 0.5, 1.5, z) ? z.z : tr.z[i];
+      for (let q = Math.floor(own) - 14; q <= own + 14; q += 2) {
+        const ci = Math.floor((X + nx * q - g.x0) / g.c), cj = Math.floor((Y + ny * q - g.y0) / g.c);
+        for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) {
+          if (a < 0 || b < 0 || a >= g.nx || b >= g.ny) continue;
+          for (let e = g.at[b * g.nx + a]; e < g.at[b * g.nx + a + 1]; e++) {
+            const k = g.id[e]; if (seen.has(k)) continue; seen.add(k); const o = k * 8;
+            let ax = (w[o] - X) * tx + (w[o + 1] - Y) * ty, ad = (w[o] - X) * nx + (w[o + 1] - Y) * ny, bx = (w[o + 2] - X) * tx + (w[o + 3] - Y) * ty, bd = (w[o + 2] - X) * nx + (w[o + 3] - Y) * ny;
+            if (Math.max(ax, bx) < -h || Math.min(ax, bx) > h) continue;
+            // (standing on the road here: its foot no higher than a car's body, its top over a kerb's height)
+            const lo = Math.min(w[o + 4], w[o + 6]), hi = Math.max(w[o + 5], w[o + 7]); if (lo > Z + 0.9 || hi < Z + 0.3) continue;
+            const at = s => ad + (bd - ad) * (Math.abs(bx - ax) < 1e-6 ? 0 : U.clamp((s - ax) / (bx - ax), 0, 1)), d0 = at(-h), d1 = at(h);
+            if (d0 > own && d1 > own) out[1][i] = Math.min(out[1][i], d0, d1); else if (d0 < own && d1 < own) out[0][i] = Math.min(out[0][i], -d0, -d1);
+          }
+        }
+      }
+    }
+    return out;
+  }
   function wallRoom(tr, off) {
+    const face = facesOf(tr);
     const N = tr.N, w = i => ((i % N) + N) % N, raw = [new Float32Array(N), new Float32Array(N)], out = [new Float32Array(N), new Float32Array(N)], M = Math.ceil(120 / tr.ds), B = Math.ceil(3 / tr.ds);
     for (let i = 0; i < N; i++) {
       const sl = (off[w(i + 2)] - off[w(i - 2)]) / (4 * tr.ds), c = 1 / Math.sqrt(1 + sl * sl), s = Math.abs(sl) * c;
-      for (let sd = 0; sd < 2; sd++) raw[sd][i] = Math.max(0, tr.barr[sd][i] + (sd ? -off[i] : off[i]) - (((sd ? sl > 0 : sl < 0) ? WS_FRONT : WS_REAR) * s + WS_HALF * c + WS_GAP));
+      for (let sd = 0; sd < 2; sd++) raw[sd][i] = Math.max(0, face[sd][i] + (sd ? -off[i] : off[i]) - (((sd ? sl > 0 : sl < 0) ? WS_FRONT : WS_REAR) * s + WS_HALF * c + WS_GAP));
     }
     for (let sd = 0; sd < 2; sd++) for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -B; k <= M; k++) m = Math.min(m, raw[sd][w(i + k)] + Math.max(0, k * tr.ds - 20) * 0.04); out[sd][i] = m; }
     return out;
@@ -822,5 +874,5 @@
     return tr;
   }
 
-  F1.Raceline = { mapLine, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);

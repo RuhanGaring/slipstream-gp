@@ -47,7 +47,7 @@
   // reports the ones that help; the master keeps the best ones that do not overlap and
   // every worker then applies exactly those, so all threads stay on the same line.
   function optInit(OPT, id, off) {
-    const tr = F1.Race.getTrack(id), lim = F1.Raceline.lineLimits(tr);
+    const tr = F1.Race.getTrack(id), lim = F1.Raceline.lineLimits(tr, true);
     OPT.tr = tr; OPT.N = tr.N; OPT.lim = lim; OPT.evalT = lineEval(tr, lim, null);
     OPT.off = Float64Array.from(off); OPT.cand = new Float64Array(tr.N); OPT.t = OPT.evalT(OPT.off);
     return { t: OPT.t };
@@ -92,11 +92,12 @@
     race.recover = (orig => car => { this.fail[car.loc.i] = 1; this.rec++; orig(car); })(race.recover);
     this.rec = 0;
   }
+  const past = (tr, i, d) => Math.max(d - tr.edge[1][i], -d - tr.edge[0][i]); // (metres over the nearer white line)
   Runner.prototype.lap = function* (g) {
     const { race, car: c, tr } = this, N = tr.N;
     c.brain.prof = F1.Raceline.speedProfile(tr, tr.line, c.spec, { pace: this.gripK, grip: g });
     c.wingDmg = 0;
-    this.fail = new Uint8Array(N); this.rec = 0;
+    this.fail = new Uint8Array(N); this.rec = 0; this.soft = new Uint8Array(N);
     const fail = this.fail;
     const n0 = c.lapTimes.length, t0 = race.time;
     let slideT = 0, k = 0, walls = 0;
@@ -107,11 +108,16 @@
       race.fx.length = 0;
       if (race.green) {
         const i = c.loc.i;
+        if (this.at && (race.time - t0 > 5 || i < N / 2)) { const u = race.time - t0; for (let q = i; q >= 0 && !this.at[q]; q--) this.at[q] = u; }
         const err = Math.abs(c.loc.d - tr.line.off[i]);
         const sliding = c.satR > 1.5 || (Math.abs(c.beta) > 0.13 && c.speed > 15);
         slideT = sliding ? slideT + DT : 0;
         const rear = slideT > 0.12 || Math.abs(c.beta) > 0.3;
-        if (err > 4 || rear || c.satF > 1.75 || c.wheels.every(w => w.outside)) fail[i] = 1;
+        if (err > (tr.mapLine ? 5 : 4) || (rear && !tr.mapLine) || c.satF > 1.75 || c.wheels.every(w => w.outside)) fail[i] = 1;
+        // (an imported track's line is driven right to the white lines: a car more than three metres off it, or with its middle over
+        // the white line where the line's own is not, is not holding the corner. Unless it does as much on the slowest lap, `base`:
+        // any car swings wide of its line in a quick left and right, and no lower speed will cure it)
+        else if (tr.mapLine && !(this.base && this.base[i]) && (err > 3 || rear || (tr.edge && c.speed > 15 && past(tr, i, c.loc.d) > Math.max(-0.1, past(tr, i, tr.line.off[i]) + 0.6)))) { if (!fail[i]) fail[i] = rear ? 1 : 2; this.soft[i] = 1; } // (2: wide, but not slowed by it)
       }
       if ((++k & 511) === 0) yield;
     }
@@ -175,6 +181,37 @@
     return out;
   };
 
+  // ---------- an imported track's line, chosen by driving ----------
+  // The search's model of the car has no weight to turn: on paper its line beats the map's own everywhere, on the road a quick
+  // left and right may cost more than it earns. So versions of both are driven, each once round at one grip, timed from braking
+  // point to braking point, and the quickest of every stretch joined on the straights. What is kept is the quickest lap really
+  // driven: the joined line's, or one of those it was made from.
+  async function pickLine(pool, id, map, own, cancelled) {
+    const tr = F1.Race.getTrack(id), N = tr.N, ds = tr.ds, E = F1.Raceline.lineLimits(tr), nW = pool.size, w = i => ((i % N) + N) % N;
+    const blur = (a, m) => { const R = Math.ceil(m * 2.5 / ds), k = [], o = new Float64Array(N); let s = 0; for (let q = -R; q <= R; q++) { const x = Math.exp(-0.5 * (q * ds / m) ** 2); k.push(x); s += x; } for (let i = 0; i < N; i++) { let v = 0; for (let q = -R; q <= R; q++) v += a[w(i + q)] * k[q + R]; o[i] = E.clamp(i, v / s); } return o; };
+    const half = map.map((v, i) => (v + own[i]) / 2);
+    const all = pool.kind === 'local' ? [map, own, half, blur(own, 10)] : [map, own, half, blur(own, 8), blur(own, 16), blur(half, 10), blur(map, 8), F1.Raceline.apexHairpins(tr, own)];
+    // (cut a little before each braking point, 150 m apart at least)
+    const cuts = []; for (const z of (tr.brakeZones || []).slice().sort((p, q) => p.s0 - q.s0)) { const c = z.s0 - 25; if (c > 20 && c < tr.L - 20 && (!cuts.length || c - cuts[cuts.length - 1] > 150)) cuts.push(c); }
+    const drive = lines => Promise.all(lines.map((o, k) => pool.call(k % nW, { cmd: 'try', id, off: Array.from(o), cuts, slot: 'try' })));
+    const res = await drive(all); if (cancelled()) return null;
+    const cost = r => r.t.reduce((s, t, k) => s + t + r.bad[k], 0), n = cuts.length;
+    let pick = 0; for (let k = 1; k < all.length; k++) if (cost(res[k]) < cost(res[pick])) pick = k;
+    if (n < 2) return { off: all[pick], t: cost(res[pick]), map: cost(res[0]), from: [pick] };
+    // (stretch k runs from cut k - 1 to cut k; the first is what lies either side of the start line)
+    const from = []; for (let k = 0; k < n; k++) { let b = pick; for (let q = 0; q < all.length; q++) if (res[q].t[k] + res[q].bad[k] < res[b].t[k] + res[b].bad[k] - 0.02) b = q; from.push(b); }
+    const mix = new Float64Array(N), J = 50;
+    for (let i = 0; i < N; i++) {
+      const s = i * ds; let k = 0; while (k < n && s >= cuts[k]) k++; k %= n;
+      const a = all[from[k]][i], end = cuts[k], start = cuts[(k - 1 + n) % n], toEnd = (end - s + tr.L) % tr.L, past = (s - start + tr.L) % tr.L;
+      if (past < J) { const f = 0.5 + 0.5 * past / J, u = f * f * (3 - 2 * f); mix[i] = all[from[(k - 1 + n) % n]][i] * (1 - u) + a * u; }
+      else if (toEnd < J) { const f = 0.5 - 0.5 * toEnd / J, u = f * f * (3 - 2 * f); mix[i] = a * (1 - u) + all[from[(k + 1) % n]][i] * u; }
+      else mix[i] = a;
+    }
+    const chk = (await drive([mix]))[0]; if (cancelled()) return null;
+    return cost(chk) < cost(res[pick]) ? { off: mix, t: cost(chk), map: cost(res[0]), from } : { off: all[pick], t: cost(res[pick]), map: cost(res[0]), from: [pick] };
+  }
+
   // ---------- worker side ----------
   // A worker holds one circuit and, per mode, one test car. Messages:
   //  {cmd:'opt', id, off, iters, seed, a0, a1}  -> {off, t}
@@ -198,7 +235,24 @@
       if (msg.off) F1.Raceline.applyLine(tr, F1.Raceline.lineFromOffsets(tr, Float64Array.from(msg.off)));
       const r = ctx.runners[msg.mode] = new Runner(msg.id, msg.mode);
       yield* r.lap(new Float64Array(tr.N).fill(1)); // standing start: just warm the tyres
+      if (tr.mapLine) {
+        yield* r.lap(new Float64Array(tr.N).fill(G_MIN));
+        const N = tr.N, B = Math.round(30 / tr.ds), base = new Uint8Array(N); for (let i = 0; i < N; i++) if (r.soft[i]) for (let q = -B; q <= B; q++) base[(i + q + N) % N] = 1;
+        r.base = base;
+      }
       return { ok: true };
+    }
+    if (msg.cmd === 'try') {
+      // one line driven once round: the time from cut to cut, and a second against each stretch it could not hold
+      const tr = F1.Race.getTrack(msg.id); F1.Raceline.applyLine(tr, F1.Raceline.lineFromOffsets(tr, Float64Array.from(msg.off)));
+      const r = new Runner(msg.id, 'sim'), N = tr.N, n = msg.cuts.length; yield* r.lap(new Float64Array(N).fill(1));
+      r.at = new Float64Array(N); const x = yield* r.lap(new Float64Array(N).fill(msg.g || 1.1)), t = new Array(Math.max(1, n)).fill(0), bad = t.slice(); let k = 0, t0 = 0;
+      // (the places where it was truly off, hit a wall or was put back, 100 m and more apart)
+      const hard = []; for (let i = 0; i < N; i++) if (x.fail[i] && !r.soft[i] && !(hard.length && i * tr.ds - hard[hard.length - 1] < 100)) hard.push(Math.round(i * tr.ds));
+      if (x.t == null) return { t: t.fill(1000), bad, rec: x.rec, hard };
+      for (let i = 0; i < N; i++) { const s = i * tr.ds; if (k < n && s >= msg.cuts[k]) { t[k] += r.at[i] - t0; t0 = r.at[i]; k++; } if (x.fail[i]) bad[k % Math.max(1, n)] = r.soft[i] ? Math.max(bad[k % Math.max(1, n)], 0.15) : 1; }
+      t[0] += x.t - t0;
+      return { t, bad, rec: x.rec, hard };
     }
     if (msg.cmd === 'lap') return yield* ctx.runners[msg.mode].lap(Float64Array.from(msg.g));
     if (msg.cmd === 'cInit') { install(msg.id, msg.line, msg.limits); ctx.coach = new CoachRunner(msg.id); return { ok: true }; }
@@ -224,13 +278,13 @@
   // a clean pass only proves something if the car got there at speed: after trouble
   // (a slide, a recovery) it arrives slow for a while, so that stretch proves nothing
   function taintMask(tr, fail) {
-    const N = tr.N, t = new Uint8Array(N), span = Math.round(800 / tr.ds);
-    let last = -1e9;
+    const N = tr.N, t = new Uint8Array(N), far = Math.round(800 / tr.ds), near = Math.round(120 / tr.ds);
+    let last = -1e9, span = far; // (after a mere swing over the white line, fail 2, the car is on its way again at once)
     for (let k = 0; k < 2 * N; k++) {
       const i = k % N;
       if (k - last <= span && k >= N) t[i] = 1;
       if (k - last <= span && k < N && last > -1e9) t[i] = 1;
-      if (fail[i]) last = k;
+      if (fail[i] === 1) { last = k; span = far; } else if (fail[i] && k - last > span) { last = k; span = near; }
     }
     return t;
   }
@@ -251,7 +305,7 @@
     // own small search.)
     const V = opts.lineSlots || (pool.kind === 'local' ? nW : Math.max(nW, LINE_SLOTS));
     const batches = Math.max(1, Math.ceil(TOTAL / (PER * V)));
-    const lim = F1.Raceline.lineLimits(tr), evalT = lineEval(tr, lim, null);
+    const lim = F1.Raceline.lineLimits(tr, true), evalT = lineEval(tr, lim, null);
     // opts.start (offsets every STRIDE_LINE samples): search on from that line (pulled inside
     // the limits) instead of from scratch
     const off = F1.Raceline.techniqueLine(tr), sep = Math.round(160 / tr.ds);
@@ -298,12 +352,17 @@
       const st = F1.Raceline.straighten(tr, off, evalT); // no ripples or flicks a real car would not drive
       off.set(st.off); tBest = st.t;
     }
+    if (tr.mapLine && opts.start && !opts.line) {
+      const map = new Float64Array(N); for (let i = 0; i < N; i++) { const f = i / STRIDE_LINE, L = opts.start, k = Math.floor(f) % L.length, t = f - Math.floor(f); map[i] = L[k] + (L[(k + 1) % L.length] - L[k]) * t; }
+      const p = await pickLine(pool, id, map, off, cancelled); if (!p) return null; off.set(p.off); stats.pick = { t: p.t, map: p.map, from: p.from };
+    }
     stats.line = { from: t0, to: tBest, ms: Date.now() - tStart };
     ev({ type: 'lineDone', from: t0, to: tBest, off: Array.from(off) });
     // learn on exactly the line the game will race on: stored every STRIDE_LINE samples
     // to the centimetre and interpolated back (the small kinks change the speed plan)
     const line = [];
-    for (let i = 0; i < N; i += STRIDE_LINE) line.push(+off[i].toFixed(2));
+    const dp = tr.mapLine ? 4 : 2; // (an imported track's stations wander more, and the line's own numbers with them: a hundredth there is a bend)
+    for (let i = 0; i < N; i += STRIDE_LINE) line.push(+off[i].toFixed(dp));
     for (let i = 0; i < N; i++) {
       const f = i / STRIDE_LINE, k = Math.floor(f) % line.length, t = f - Math.floor(f);
       off[i] = line[k] + (line[(k + 1) % line.length] - line[k]) * t;

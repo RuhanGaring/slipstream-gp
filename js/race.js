@@ -169,6 +169,9 @@
     const race = {
       cfg, mode, sim, track: tr, cars: [], time: 0, phase: 'grid', lightsOn: 0, lightsT: 0,
       holdT: 0, green: false, startTime: 0, laps: mode === 'tt' ? 9999 : (cfg.laps || 5),
+      // (no look-ahead on an imported track's own meshes: a dozen workers would each hold them, and without them, on the
+      // circuit's tables alone, its cars practise on other ground than the race's)
+      thinkOff: !!tr.mesh,
       events: [], fx: [], chequered: false, chequerT: 0, done: false, finishOrder: [],
       fastest: null, bestSec: [Infinity, Infinity, Infinity], drsEnabled: mode === 'tt',
       K: Math.floor(tr.L / 25), firstPass: new Map(), order: [], diff, rng,
@@ -1788,10 +1791,12 @@
     const allOut = c.wheels.every(w => w.outside);
     if (c.limitsT > 0) c.limitsT -= dt;
     // one strike for one trip off the track: the car has to come back before it can earn another
-    if (!allOut) { c.backT = (c.backT || 0) + dt; if (c.backT > 0.6) c.offLimit = false; return; }
-    c.backT = 0;
-    if (!c.offLimit && c.limitsT <= 0) {
+    if (!allOut) { c.outT = 0; c.backT = (c.backT || 0) + dt; if (c.backT > 0.6) c.offLimit = false; return; }
+    c.backT = 0; c.outT = (c.outT || 0) + dt;
+    if (!c.offLimit && c.limitsT <= 0 && c.outT > 0.045) { // (off for a twentieth of a second: not a step's worth over a kerb)
       c.offLimit = true;
+      // (a car hit in the last second, spinning, stopped or out of the race gains nothing out there: no strike for that trip)
+      if (c.contactT > 0 || c.incident || c.u < 1 || Math.abs(c.beta || 0) > 0.5) return;
       c.limitsT = 2.5;
       // (an Arcade weekend session judges laps as Arcade races do, by the time alone: its AI times
       // come from Arcade laps, and a new driver was left with no time at all)

@@ -1154,7 +1154,7 @@
     } else if (AX.step === 'done' && A.entry(AX.made)) {
       const e = A.entry(AX.made), t = e.lite, lite = F1.Game.settings.gfx && F1.Game.settings.gfx.lite;
       say('Imported', [`${e.def.name}, ${(t.L / 1000).toFixed(3)} km and ${t.apexes.length} corners. It is with the other circuits now, and takes ${mb(e.bytes)} on this computer.`,
-        'Before the first race the AI drivers learn the circuit. That can take a few minutes, and is done once.',
+        ...A.checked(e), 'Before the first race the AI drivers learn the circuit. That can take a few minutes, and is done once.',
         ...(e.hasScenery && lite ? ['Your graphics preset is one of the light ones: it draws this circuit with the game’s own scenery.'] : e.hasScenery && e.tris > 4e6 ? ['Its scenery is heavy. If the race runs slowly, change it to Slipstream’s in the list.'] : [])]);
       row('Race on it', '', () => race(e.def.id)); row('Import another', '', cancel());
     } else if (AX.step === 'error') {

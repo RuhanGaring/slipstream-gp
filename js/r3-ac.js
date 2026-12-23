@@ -94,6 +94,16 @@
             { float acL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(acL), diffuseColor.rgb, 0.68) * vec3(1.05, 1.0, 0.84); }`);
       };
     }
+    // (a mod's trees are flat cards whose normals all point at the sky, so that both of their faces take the same light. three.js
+    // turns the normal round on the back of a card, to the ground: that half of each tree was black)
+    if (cut && (veg || /Tree|Grass/.test(sh))) {
+      const was = fn; key += 'leaf';
+      fn = s => {
+        if (was) was(s);
+        s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+            if (inverseTransformDirection(normal, viewMatrix).y < -0.4) normal = -normal;`);
+      };
+    }
     if (fn) { mat.userData.patchKey = key; mat.userData.patchExtra = fn; }
     return mat;
   }

@@ -180,7 +180,7 @@ function thinkPoolModule(G) {
   // a pool for this race, or null (the AI then drives without the look-ahead)
   function forRace(race) {
     if (typeof Worker === 'undefined' || !G.F1simMods || !G.Blob || !G.URL || !F1.Race.THINK.on) return null;
-    if (!(race.diff && race.diff.pace >= F1.Race.THINK.minPace)) return null;
+    if (race.thinkOff || !(race.diff && race.diff.pace >= F1.Race.THINK.minPace)) return null; // (thinkOff: an imported track's own meshes, js/race.js create)
     if (!blobUrl()) return null;
     // (two at most: every busy core slows the others on a laptop, the page's own among them, and
     // four workers on an eight-core i7 already cost the game a frame in twenty; the queue puts what

@@ -547,10 +547,43 @@
       for (let k = 0; k < n; k++) { pit.x[k] -= ty[k] * mv[k]; pit.y[k] += tx[k] * mv[k]; }
     }
   }
+  // Where far more is paved than the road's usual width (a run-off, an old layout's end, a lane beside it), which part of it is
+  // the road? The road's middle is followed into such a stretch from the sure places at both its ends: from one station to the
+  // next it keeps to whichever of its two edges goes on as it did, and the map's own line stays on it. (The middle of all that
+  // is paved lay up to 24 m off Jeddah's road, and the lap folded over itself between two bends.)
+  // rs: the paved ground's edges at each station, cen its middle, w its width, g where the map's line runs; cen and w are set
+  function onRoad(rs, cen, w, g) {
+    const n = cen.length, ws = Float64Array.from(w).sort(), top = ws[n >> 1] * 1.3 + 1, wide = i => rs[i] && w[i] > top;
+    let s0 = 0; while (s0 < n && (wide(s0) || !rs[s0])) s0++;
+    if (s0 === n) return;
+    for (let q = 1; q < n; q++) {
+      const a = (s0 + q - 1) % n; if (!wide((a + 1) % n)) continue;
+      let m = 1; while (wide((a + 1 + m) % n)) m++;
+      const b = (a + 1 + m) % n, W = k => w[a] + (w[b] - w[a]) * k / (m + 1);
+      const walk = (from, dir) => {
+        const o = []; let c = cen[from], k0 = dir > 0 ? 0 : m + 1, off = c - g[from];
+        for (let k = k0 + dir; k > 0 && k <= m; k += dir) {
+          const i = (a + k) % n, h = W(k) / 2, l = rs[i][0] + h, r = rs[i][1] - h, was = c;
+          const near1 = Math.abs(l - was) < Math.abs(r - was) ? l : r;
+          c = Math.abs(near1 - was) < 0.8 ? near1 : was;
+          const room = Math.max(0.5, h - 0.8); c = Math.max(g[i] - room, Math.min(g[i] + room, c)); o[k] = c;
+        }
+        return o;
+      };
+      const f = walk(a, 1), e = walk(b, -1);
+      for (let k = 1; k <= m; k++) { const i = (a + k) % n, t = k / (m + 1); cen[i] = f[k] * (1 - t) + e[k] * t; w[i] = W(k); }
+      q += m;
+    }
+  }
   // body: the driving meshes (makePhys), whose walls are what a car runs into: the tables' own are held to them
-  function survey(guide, pit, gr, dummies, body) {
+  // given: the lap's middle where it is known already, by its white lines (resurvey)
+  function survey(guide, pit, gr, dummies, body, given) {
     // the centreline: across from the AI's line to the asphalt's edges, their middle, smoothed; three times over
-    let C = even(guide, 2), wid = null, found = 0;
+    // (paved ground beside the road is no road: see onRoad)
+    // (smoothed, and what the smoothing took off smoothed and given back: a hairpin of 10 m, else drawn 3 m inside itself,
+    // over its own inner wall, keeps to the middle of its road)
+    const firm = a => { const g = gauss(a, 4), r = gauss(a.map((v, i) => v - g[i]), 4); return g.map((v, i) => v + r[i]); };
+    let C = even(given ? { x: firm(given.x), y: firm(given.y), z: gauss(given.z, 4) } : guide, 2), wid = null, found = 0; const own = near(guide, 20);
     const nl0 = 321, lat = k => -40 + k * 0.25, row = new Uint8Array(nl0);
     // the road at a station: from where to where across, null where there is none within 12 m
     const roadAt = (C, tx, ty, i) => {
@@ -570,19 +603,18 @@
       };
       return [lat(run(j, -1)), lat(run(j, 1))];
     };
-    for (let it = 0; it < 3; it++) {
-      const n = C.x.length, { tx, ty } = normals(C), cen = new Float64Array(n), w = new Float64Array(n);
+    for (let it = 0; it < (given ? 1 : 3); it++) {
+      const n = C.x.length, { tx, ty } = normals(C), cen = new Float64Array(n), w = new Float64Array(n), rs = [], g = new Float64Array(n);
       found = 0;
       for (let i = 0; i < n; i++) {
-        const r = roadAt(C, tx, ty, i); if (!r) { cen[i] = 0; w[i] = 12; continue; }
+        const q = own.one(C.x[i], C.y[i], 60); g[i] = q ? -(guide.x[q.k] - C.x[i]) * ty[i] + (guide.y[q.k] - C.y[i]) * tx[i] : 0;
+        const r = roadAt(C, tx, ty, i); rs.push(r); if (!r) { cen[i] = 0; w[i] = 12; continue; }
         found++; cen[i] = (r[0] + r[1]) / 2; w[i] = r[1] - r[0] + 0.25;
       }
-      const cs = gauss(median(cen, 4), 6); wid = median(w, 4);
+      onRoad(rs, cen, w, g);
+      const cs = gauss(median(cen, 4), 6); wid = median(w, 4); if (given) break;
       const X = new Float64Array(n), Y = new Float64Array(n);
       for (let i = 0; i < n; i++) { X[i] = C.x[i] - ty[i] * cs[i]; Y[i] = C.y[i] + tx[i] * cs[i]; }
-      // (smoothed, and what the smoothing took off smoothed and given back: a hairpin of 10 m, else drawn 3 m inside itself,
-      // over its own inner wall, keeps to the middle of its road)
-      const firm = a => { const g = gauss(a, 4), r = gauss(a.map((v, i) => v - g[i]), 4); return g.map((v, i) => v + r[i]); };
       C = even({ x: firm(X), y: firm(Y), z: gauss(C.z, 4) }, 2);
     }
     if (found < C.x.length * 0.7) throw new Trouble('noroad', 'The road surface could not be found along the lap. The track is built in a way the game does not know.');
@@ -742,9 +774,60 @@
     let close = 0; for (let i = 0; i < N; i++) for (const b of barr) if (b[i] < hw + 5) close++;
     const at = q => ws[Math.min(ws.length - 1, Math.floor(ws.length * q))];
     return { N, L, hw, x: C.x, y: C.y, z, lat0: -LAT, latStep: STEP, nl, clsA: cls, hA: hrel, barr, pits, grid, pit: pt, line,
-      info: { width: [at(0.1), at(0.5), at(0.9)], found: found / N, walls: close / (2 * N) } };
+      info: { width: [at(0.1), at(0.5), at(0.9)], found: found / N, walls: close / (2 * N), rev: given ? 3 : 2 } };
   }
   AC.survey = survey;
+
+  // A track surveyed before onRoad was (info.rev 2), as it is stored: does its middle leave the road, by where the map's line is?
+  AC.astray = D => {
+    if ((D.info && D.info.rev >= 2) || !D.line || !D.mesh) return false;
+    let k = 0; for (const v of D.line) if (Math.abs(v) > D.hw + 1.5) k++; return k >= 4;
+  };
+  // The road's middle by its edge lines (js/acedge.js findEdges), metres right of the surveyed one at each station: null where
+  // the two agree, or where too little of the lap has lines to go by. Between lines it is drawn straight.
+  AC.middleOf = (D, r) => {
+    const N = D.N, m = new Float64Array(N), ok = new Uint8Array(N); let n = 0, off = 0;
+    for (let i = 0; i < N; i++) if (r.how[0][i] && r.how[1][i] && r.how[0][i] < 3 && r.how[1][i] < 3) { ok[i] = 1; n++; m[i] = (r.e[1][i] - r.e[0][i]) / 2; if (Math.abs(m[i]) > 0.75) off++; }
+    if (n < N * 0.5 || off < N * 0.015) return null;
+    let first = 0; while (!ok[first]) first++;
+    for (let q = first, a = first; q <= first + N; q++) if (ok[q % N]) { for (let k = a + 1; k < q; k++) m[k % N] = m[a % N] + (m[q % N] - m[a % N]) * (k - a) / (q - a); a = q; }
+    return gauss(median(m, 5), 3);
+  };
+  // Then it is surveyed again, from its driving meshes, with its old tables for what those do not hold (ground that is only drawn).
+  // m: how far its middle is to move (middleOf), or none to have it looked for again
+  AC.resurvey = (D, m) => {
+    const N = D.N, { tx, ty } = normals(D), M = D.mesh, ds = D.L / N, mid = (D.nl - 1) / 2, X = [], Y = [], Z = [];
+    for (let k = 0; k < D.line.length; k++) {
+      const i = k * 2 % N, x = D.x[i] - ty[i] * D.line[k], y = D.y[i] + tx[i] * D.line[k], m = X.length;
+      if (m && (x - X[m - 1]) * tx[i] + (y - Y[m - 1]) * ty[i] < 0.5) continue; // (where the old lap folded over itself)
+      X.push(x); Y.push(y); Z.push(D.z[i]);
+    }
+    const G = even({ x: Float64Array.from(X), y: Float64Array.from(Y), z: Float64Array.from(Z) }, 2), guide = { x: gauss(G.x, 3), y: gauss(G.y, 3), z: gauss(G.z, 3), L: G.L, line: G };
+    const pit = D.pit ? { x: Float64Array.from(D.pit.x), y: Float64Array.from(D.pit.y), z: Float64Array.from(D.pit.z) } : null, gr = makeGround(guide, pit, 58), p = M.p, w = M.w;
+    for (let k = 0; k < M.s.length; k++) { const a = M.i[k * 3] * 3, b = M.i[k * 3 + 1] * 3, c = M.i[k * 3 + 2] * 3; gr.fill(M.s[k], p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], p[c], p[c + 1], p[c + 2]); }
+    for (let o = 0; o < w.length; o += 8) gr.foot(w[o], w[o + 1], w[o + 2], w[o + 3], Math.min(w[o + 4], w[o + 6]), Math.max(w[o + 5], w[o + 7]));
+    const old = near(D, 20), mesh = gr.look, R = gr.R;
+    gr.look = (x, y, z) => {
+      const c = mesh(x, y, z); if (c !== 255) return c;
+      const q = old.one(x, y, 42); if (!q) return 255;
+      const i = q.k, d = -(x - D.x[i]) * ty[i] + (y - D.y[i]) * tx[i], k = Math.round(d / D.latStep) + mid; if (k < 0 || k >= D.nl) return 255;
+      const s = D.clsA[i * D.nl + k], h = D.z[i] + D.hA[i * D.nl + k] / 1000;
+      if (s === 6) return 6; if (!(R.v === R.v)) R.v = h; return 255;
+    };
+    const marks = new Map(), put = (n, [s, d]) => { const i = Math.floor(s / ds) % N, a = s - i * ds; marks.set(n, { x: D.x[i] + tx[i] * a - ty[i] * d, y: D.y[i] + ty[i] * a + tx[i] * d }); };
+    D.pits.forEach((v, k) => put('AC_PIT_' + k, v)); D.grid.forEach((v, k) => put('AC_START_' + k, v)); put('AC_TIME_0_L', [0, -1]); put('AC_TIME_0_R', [0, 1]);
+    let given = null;
+    if (m) {
+      const x = [], y = [], z = [];
+      for (let i = 0; i < N; i++) {
+        const px = D.x[i] - ty[i] * m[i], py = D.y[i] + tx[i] * m[i], k = x.length;
+        if (k && (px - x[k - 1]) * tx[i] + (py - y[k - 1]) * ty[i] < 0.4) continue; // (round the inside of a bend its stations close up)
+        x.push(px); y.push(py); z.push(D.z[i]);
+      }
+      given = even({ x: Float64Array.from(x), y: Float64Array.from(y), z: Float64Array.from(z) }, 2);
+    }
+    return survey(guide, pit, gr, marks, { w }, given);
+  };
 
   // ---------- the driving meshes themselves ----------
   // What js/acmesh.js drives on: every triangle of the driving surfaces near the lap and the lane, as it is,

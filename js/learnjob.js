@@ -12,7 +12,8 @@
   'use strict';
   const F1 = G.F1;
   const LC = () => F1.LearnCore;
-  const key = id => 'slipstream.learn.' + LC().VERSION + '.' + F1.Tracks.saveId(id);
+  // (.2: an imported circuit's pace, learned again since its line is the map's own to the wall, js/raceline.js)
+  const key = id => 'slipstream.learn.' + LC().VERSION + '.' + F1.Tracks.saveId(id) + (/^ac-/.test(id) ? '.2' : '');
   const jobs = new Map();
   const listeners = new Set();
   let active = null; // the job currently running (one at a time: it uses every thread)
@@ -30,13 +31,13 @@
         self.postMessage({ k, res: r.value });
       } catch (err) { self.postMessage({ k, err: String((err && err.stack) || err) }); }
     };`;
-  function workerPool() {
+  function workerPool(max) {
     if (typeof Worker === 'undefined' || !G.F1simMods || !G.Blob || !G.URL) return null;
     // (the workers share one browser process: they build the road alone, not a town each)
     const src = G.F1simMods.map(m => '(' + m.toString() + ')(self);').join('\n') + '\nself.F1.roadOnly = true;\n' + WORKER_MAIN;
     let url;
     try { url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); } catch (e) { return null; }
-    const n = Math.max(2, Math.min(14, (navigator.hardwareConcurrency || 4) - 2));
+    const n = max || Math.max(2, Math.min(14, (navigator.hardwareConcurrency || 4) - 2));
     const ws = [], waits = new Map();
     let seq = 0;
     const failAll = err => { waits.forEach(p => p.rej(err)); waits.clear(); };
@@ -53,7 +54,7 @@
     const withReal = (w, msg) => {
       if (!msg.id || realSent[w].has(msg.id) || !F1.RealTracks || !F1.RealTracks.isReal(msg.id)) return msg;
       realSent[w].add(msg.id);
-      return Object.assign({}, msg, { real: F1.RealTracks.payload(msg.id) });
+      return Object.assign({}, msg, { real: F1.RealTracks.payload(msg.id, true) }); // (an imported one with its meshes: the ground it is raced on)
     };
     return {
       size: n, kind: 'workers',
@@ -148,11 +149,11 @@
     const NET = F1.Bonn && F1.Bonn.use(id) ? 0.2 : 0;
     const run = pool => {
       job.pool = pool; job.kind = pool.kind;
-      // (an imported circuit that came with its own racing line: that is the one its drivers use, and only
-      // how fast it can be driven is learned)
+      // (an imported circuit that came with its own racing line: its drivers set out from that one and better it where its road
+      // allows. Those lines are mostly one recorded lap, seconds slower than the road is)
       const own = F1.Raceline.mapLine && F1.Raceline.mapLine(F1.Race.getTrack(id));
       return LC().learnTrack(pool, id, {
-        start: job.start || undefined, line: own || undefined,
+        start: job.start || own || undefined,
         progress: (p, stage) => { job.p = NET + (1 - NET) * p; job.stage = stage; emit(job); },
         cancelled: () => job.cancelled,
         // the line is ready long before the limits: race on it already if asked to
@@ -185,6 +186,16 @@
       });
     emit(job);
     return job.promise;
+  }
+  // One lap by one car of an imported circuit, before it is offered (js/acimport.js prove): { ok, t, at }, at the places, in
+  // metres round the lap, where it went off, hit something or had to be put back
+  async function trial(id) {
+    const tr = F1.Race.getTrack(id), pool = workerPool(1); if (!pool) return null;
+    const own = F1.Raceline.mapLine(tr), off = new Float64Array(tr.N); if (own) for (let i = 0; i < tr.N; i++) { const k = i >> 1; off[i] = i & 1 ? (own[k] + own[(k + 1) % own.length]) / 2 : own[k]; } else off.set(tr.line.off);
+    try {
+      const r = await Promise.race([pool.call(0, { cmd: 'try', id, off: Array.from(off), cuts: [], g: 1 }), new Promise((_, no) => setTimeout(no, 90000, new Error('too long')))]);
+      return { ok: r.t[0] < 400 && !r.rec && r.hard.length < 3, t: +r.t[0].toFixed(1), at: r.hard, rec: r.rec };
+    } finally { pool.close(); }
   }
   const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 
@@ -354,5 +365,5 @@
   }
   const onDeep = fn => { dlisteners.add(fn); return () => dlisteners.delete(fn); };
 
-  F1.LearnJob = { lineFrom, start, status, restore, cancel, onChange, startDeep, stopDeep, onDeep, deepInfo, deepOf, forgetDeep, resetDeep, PRESETS };
+  F1.LearnJob = { trial, lineFrom, start, status, restore, cancel, onChange, startDeep, stopDeep, onDeep, deepInfo, deepOf, forgetDeep, resetDeep, PRESETS };
 })(typeof window !== 'undefined' ? window : globalThis);

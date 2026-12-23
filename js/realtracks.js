@@ -652,11 +652,14 @@
       else { const back = 14 + k * 8; grid.push({ s: L - back, d: (k % 2 === 0 ? -1 : 1) * 3.2 * -pit.side }); }
     }
 
+    // (without its meshes, as in the learning workers, an imported track's walls stand where the meshes' own faces do)
+    if (D.face && !D.mesh && D.face[0].length === N) for (let sd = 0; sd < 2; sd++) for (let i = 0; i < N; i++) barr[sd][i] = Math.min(34, D.face[sd][i]);
     const tr = {
       def, id: def.id, name: def.name, N, L, ds, x, y, tx, ty, nx, ny, kap,
       w, hw, hwA, kerbL, kerbR, kerbW, kerbH: new Float32Array(N).fill(0.015), runT, runW, runS, barr,
       barrG: [Float64Array.from(barr[0]), Float64Array.from(barr[1])], pit, sectors, drs, grid,
       filletWarn: 0, dir: 1, corners: 0, survey: P, real: true, mapLine: D.line || null, mesh: D.mesh && F1.ACMesh ? F1.ACMesh.of(D.mesh) : null, // (an imported circuit's own driving meshes)
+      slack: D.slack && D.slack[0].length === N ? D.slack : null, edge: D.edge && D.edge[0].length === N ? D.edge : null, // (and its painted edge lines, js/acedge.js: [left, right], metres from the centre to each one's outer edge)
       esc: [], escI: new Int16Array(N), escStreet: [], hash,
     };
     // apexes for corner numbering: local curvature peaks, merged when close
@@ -886,8 +889,7 @@
   }
   // What a worker needs to build the circuit: its data as the page holds it (the tables decoded, and
   // levelled and smoothed already when the page has built it, so the worker builds the same circuit).
-  // (whole: with an imported circuit's driving meshes, some 10 MB: for the race itself. The learning and
-  // look-ahead workers, a dozen of them, make do with the lap's tables, which are read off the same meshes)
+  // (whole: with an imported circuit's driving meshes, some 10 MB: for the race itself and for the cars that learn its pace)
   function payload(id, whole) {
     const D = RD[id];
     if (!D) return null;
@@ -900,9 +902,16 @@
     return o;
   }
   function adopt(id, data) {
-    if (!data || RD[id]) return;
+    if (!data) return;
+    if (RD[id]) { lines(id, data.edge, data.slack); return; }
     RD[id] = data;
     if (data.def && !T0.REAL.some(d => d.id === id)) T0.REAL.push(data.def);
   }
-  F1.RealTracks = { build, profC, profH, centreTerrain, demOf, META, load, has, isReal, payload, adopt };
+  // an imported circuit's edge lines (js/acedge.js), where they were found only after it was loaded, or even built
+  function lines(id, edge, slack) {
+    const D = RD[id]; if (!D || D.edge || !edge || edge[0].length !== D.N) return;
+    D.edge = edge; D.slack = slack;
+    if (F1.Race && F1.Race.hasTrack(id)) { const tr = F1.Race.getTrack(id); if (edge[0].length === tr.N) { tr.edge = edge; tr.slack = slack; } }
+  }
+  F1.RealTracks = { build, profC, profH, centreTerrain, demOf, META, load, has, isReal, payload, adopt, lines };
 })(typeof window !== 'undefined' ? window : globalThis);

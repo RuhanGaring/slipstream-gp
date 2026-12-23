@@ -34,7 +34,7 @@
     // the edge (metres, at full wet) the car keeps (tuned on heavy-rain races: recoveries 151 to 22)
     wetK: 0.82, wetMargin: 0.05, wetEdge: 0.6, wetBay: 0.14,
     // racecraft margins, tuned on full 20-car races (tools/racetune.js)
-    mpc: 0, mpcTrig: 60, mpcCorner: 3.5, mpcCare: 1.6, mpcKeep: 1.5, mpcPass: 8, hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1.2, lap1Brk: 0.72, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
+    mpc: 0, mpcTrig: 60, mpcCorner: 3.5, mpcCare: 1.6, mpcKeep: 1.5, mpcPass: 8, hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1, lap1Brk: 0.8, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
     // race starts: reaction from lights out to the clutch, seconds (a quickest base, a spread from driver
     // to driver and start to start, more for a lower difficulty) and the revs held on the grid. Real
     // F1 getaways are 0.15 to 0.3 s (the player's own reaction counts too: js/race.js startClutch); the old
@@ -70,6 +70,14 @@
     // never across a car already alongside, and the line held through the braking zone to the turn-in (defHold;
     // it used to give the inside up 25 m before the braking point and drift back across under braking)
     defHold: 1,
+    // following by the time between the cars (see follow): the seconds kept on top of a car's length and a margin, the
+    // share of speed to lose at which the throttle is shut, and the share of the brakes a car about to be run into takes
+    // before they go on at once (the same on the first lap)
+    folNow: 1, folG: 4, folE: 0.6, folSee: 1, folHitT: 0.8, sideFree: 1.9, keepD: 1, own: 1, ownOff: 1.3, wallG: 4, wallT: 0.4, folAll: 1, folAb: 1, folCrawl: 6, ownEvery: 4, gridHold: 1.6, folT: 0.05, folZone: 0.06, folSoft: 0.95, // the pedals (2026-12-23, against real telemetry: 7 to 13 presses a lap, ours made 55 of them at Lone Star): once on, the
+    // brake stays on down to brkOff of what the car can do; a press lighter than footOn that has not done footT of work is a
+    // lift; it is let go after footOff s without need, or at once when footErr m/s under the plan; errOn m/s over the plan is
+    // braked for, to within errOff; off the road the car slows by lifting (offLift)
+    offLift: 2, footOn: 0.5, footOff: 0.35, footErr: 2.5, footT: 0.08, errOn: 2.2, errOff: 0.4, brkOff: 0.3, thrCirc: 0, thrMin: 0.35, thrUp: 3, horNear: 4, folEase: 1.6, folHit: 2, folLift: 0.06, folBrk: 0.7, folBrk1: 0.6,
     exitStr: 300, exitK: 0, exitStuck: 3, cede: 0,
     live: 1, gripHot: 1.12, gripWide: 2, gripRoom: 0.92, gripDn: 0.008, gripUp: 0.004, gripMin: 0.95, gripMax: 1.04,
   };
@@ -305,12 +313,24 @@
     return Math.abs(acc) < 0.02 ? 0 : Math.sign(acc);
   }
 
+  // How fast car b is really catching car a, ds metres ahead of it: its speed now against the speed a had at this same
+  // place. Their speeds at the same moment say little: a car already on its brakes is 60 km/h slower than the one a
+  // second behind it and is not being caught at all, and drivers who took that for a run dived for gaps from 30 m back.
+  // Each car's speed is kept per 10 m of the lap as the others look round (sense)
+  const trails = new WeakMap();
+  function trailOf(tr, c) { const n = Math.ceil(tr.L / 10); let t = trails.get(c); if (!t || t.length !== n) trails.set(c, t = new Float32Array(n)); return t; }
+  function closingOn(tr, b, a, ds) {
+    const now = b.speed - a.speed; if (ds < 7) return now;
+    const t = trails.get(a), was = t ? t[Math.floor(b.loc.s / 10) % t.length] : 0;
+    return was > 0 ? U.lerp(now, b.speed - was, Math.min(1, (ds - 7) / 6)) : now;
+  }
+
   // How real the threat from the car behind is (0 none, 1 a pass on): close, closing, in the tow or with
   // DRS. A driver covers when the threat beats what their nerve lets go (no dice: the same situation
   // gets the same answer)
   function threatOf(b, car, v) {
     const a = b.behind; if (!a) return 0;
-    const gT = b.gapBehind / Math.max(10, v), cl = a.speed - v;
+    const gT = b.gapBehind / Math.max(10, v), cl = b.closeBehind == null ? a.speed - v : b.closeBehind;
     return U.clamp(1 - gT / 0.8, 0, 1) * 0.6 + (cl > 2 ? 0.4 : cl > 0.3 ? 0.25 : 0) + (a.drsOpen ? 0.2 : 0) + (Math.abs(a.loc.d - car.loc.d) < 1.5 ? 0.1 : 0);
   }
   // A contact between two cars (js/race.js): each AI driver hit hard enough reacts, after a human
@@ -344,11 +364,12 @@
     b.noPass = !!b.yZone || !!(race.flags && car.lap < race.flags.restartLap);
     if (b.yZone) b.yellow = (b.yZone.s - car.loc.s + tr.L) % tr.L;
     for (const o of race.cars) {
+      if (!o.retired) trailOf(tr, o)[Math.floor(o.loc.s / 10) % Math.ceil(tr.L / 10)] = o.speed;
       if (o === car || o.retired || o.ghostT > 0) continue;
       if (o.inLane !== car.inLane && !isNaN(tr.pit.wall[o.loc.i])) continue; // the pit wall separates us
       const ds = relS(tr, car, o);
       // (a local yellow: a car spun or stopped on the road within yellowM ahead, or 40 m behind)
-      if (!o.inPit && !car.inPit && race.green && race.time - race.startTime > 10 && (o.incident || o.speed < 12 && Math.abs(o.loc.d) < tr.hwA[o.loc.i] + 3)) {
+      if (!o.inPit && !car.inPit && race.green && race.time - race.startTime > 10 && hazard(b, o) && (o.incident || Math.abs(o.loc.d) < tr.hwA[o.loc.i] + 3)) {
         const dy = ds >= -40 ? ds : ds + tr.L;
         if (dy < P.yellowM && (b.yellow == null || dy < b.yellow)) b.yellow = dy;
       }
@@ -358,11 +379,85 @@
       if (ds < 0 && -ds < b.gapBehind) { b.gapBehind = -ds; b.behind = o; }
       if (Math.abs(ds) < 7.5 && Math.abs(o.loc.d - car.loc.d) < 4.8 && Math.abs(ds) < along) { along = Math.abs(ds); b.alongside = o; }
     }
+    b.closeBehind = b.behind ? closingOn(tr, b.behind, car, b.gapBehind) : 0;
   }
 
   // a hazard, not a car racing: crashed, retired or crawling (the stopped car a yellow is waved for is passed,
   // on the clear side, never followed or held behind)
-  function hazard(o) { return o.incident || o.retired || o.speed < 12; }
+  // (crawling for the place it is in: under 12 m/s and under half of what the corner there is driven at, and not picking
+  // up speed. Any car under 12 m/s used to count, which is every car in a street circuit's hairpin)
+  function hazard(b, o) { return o.incident || o.retired || o.speed < Math.min(12, 0.5 * b.prof[o.loc.i]) && !(o.ax > 1.5); }
+
+  // Following a car. A driver does not match the speed of the car ahead, which is already in the corner: he brakes where
+  // it braked, a moment later. What has to be right is the time between the two cars at each place. So both are run on
+  // over the road ahead, each at its own pace on the plan with the same engine and brakes, and at every place from where
+  // the car ahead is now the time between them is held against what a car needs there (its length, a base margin, and
+  // `head` seconds). The answer is the share of its own speed this car has to keep to: 1 when nothing need change.
+  function follow(tr, b, car, o, ds, kMe, base, head, trouble) {
+    const N = tr.N, prof = b.prof, ob = P.folSee && o.brain, op = o.brain && o.brain.prof || prof, fc = ob && ob.fc && ob.fc.t > b.fcNow - 0.1 && ob.folO != null ? ob.fc : null, kO = (o.brain && o.brain.kNow || 0.95) * (!fc && o.brain && o.brain.folF < 1 ? Math.max(0.6, o.brain.folF) : 1), st = Math.max(1, Math.round(5 / tr.ds)), h = st * tr.ds;
+    const on = (v, cap, ab = 1) => v > cap ? Math.max(cap, Math.sqrt(Math.max(4, v * v - 2 * h * ab * (14 + 0.0045 * v * v))))
+      : Math.min(cap, Math.sqrt(v * v + 2 * h * Math.min(11, 780 / Math.max(10, v) * Math.max(0, 1 - (v / 96) ** 3))));
+    let v = Math.max(3, car.u), u = Math.max(3, o.speed), t = 0, j = car.loc.i, f = 1, h1 = 1;
+    const n1 = Math.round(ds / h), n2 = Math.ceil(U.clamp(2.2 * v, 40, 160) / h), len = car.spec.len;
+    // what each is going to do: this car on the way it has (ownWay), the one ahead on its own, and behind the car it follows itself,
+    // as it reckons (b.fc). Drivers look past the car in front: two abreast a first corner goes at 70 km/h, not the line's 110, and
+    // a field that found that out one gearbox at a time ran into itself
+    const mine = P.folSee ? b.own : null, his = ob ? ob.own : null, F = P.folSee ? b.fcW || (b.fcW = { v: new Float32Array(90), i: 0, st: 1, n: 0, t: -9 }) : null;
+    const cap = k => mine ? Math.min(prof[k], ownAt(mine, N, k)) * kMe : prof[k] * kMe;
+    const capO = k => { let c = op[k] * kO; if (his) c = Math.min(c, ownAt(his, N, k) * kO); if (fc) { const q = Math.round(((k - fc.i + N) % N) / fc.st); if (q < fc.n) c = Math.min(c, fc.v[q]); } return c; };
+    let fq = 0; if (F) { F.i = j; F.st = st; }
+    // (the part of a step left over between the two cars' places, at this car's speed now)
+    t = (ds - n1 * h) / v;
+    for (let q = 0; q < n1; q++) { const w = on(v, cap(j), P.folAb); if (F && fq < 90) F.v[fq++] = v; t += 2 * h / (v + w); v = w; j += st; if (j >= N) j -= N; }
+    let to = 0;
+    for (let q = 0; q < n2; q++) {
+      // (a gap that is only tighter than liked is opened over the next P.folEase seconds; one about to close altogether,
+      // in the time there is. Putting every gap right at once made each car in a train brake harder than the last)
+      const gap = t - to, like = (len + base) / u + head + (tr.brk[j] ? P.folZone : 0) - gap, hit = (len + P.folHit) / u - gap;
+      if (like > 0) { const T = Math.max(P.folEase, t), k = T / (T + like); if (k < f) f = k; }
+      if (hit > 0) { const T = Math.max(P.folHitT, t), k = T / (T + P.folG * hit); if (k < h1) h1 = k; }
+      const x = trouble ? Math.min(u, capO(j)) : on(u, Math.max(capO(j), 3)), w = on(v, cap(j), P.folAb);
+      if (F && fq < 90) F.v[fq++] = hit > 0 ? Math.min(v, u) : v; // (up against it, it will go as the car ahead goes)
+      t += 2 * h / (v + w); to += 2 * h / (u + x); v = w; u = Math.max(3, x); j += st; if (j >= N) j -= N;
+    }
+    // (a gap tighter than liked is let run: it costs a little speed into the next corner, a few metres of its braking, and
+    // never the throttle on a straight. Real drivers under half a second behind lift on 2 per cent of the road the field takes
+    // flat and lose 8 km/h in a corner, OpenF1, Monza 2026; ours lifted on 24 and lost 21. The pedals are for a gap that would
+    // close: b.folH)
+    b.folH = h1;
+    if (F) { F.n = fq; F.t = b.fcNow; b.fc = F; }
+    return Math.min(h1, Math.max(P.folSoft, f));
+  }
+
+  // The speed a car's own way allows, where that is not the line: beside another car, on its grid lane, coming back from a pass.
+  // The way it will go is laid out over the next few seconds as `control` steers it, toward the line within the room it has, and
+  // where that bends tighter than the line does, the plan's own grip says how fast it can be driven. A driver on the outside
+  // of the first corner lifts; ours came at the racing line's speed and ran 13 m wide. Station q ahead of o.i has o.v[q / o.st]
+  function ownWay(tr, b, car, v) {
+    const i = car.loc.i, d0 = car.loc.d, line = tr.line.off, N = tr.N, lo = b.lo == null ? -99 : b.lo, hi = b.hi == null ? 99 : b.hi, gone = b.own ? (i - b.own.i + N) % N : 0;
+    if (Math.abs(d0 - line[i]) < P.ownOff && line[i] > lo - P.ownOff && line[i] < hi + P.ownOff) return (b.own = null);
+    if (b.own && gone * tr.ds < P.ownEvery) return b.own;
+    const st = Math.max(1, Math.round(4 / tr.ds)), h = st * tr.ds, n = Math.min(80, Math.ceil((v * v / 24 + 40) / h)), E = edgeOf(tr), r = 5 * h / Math.max(8, v), prof = b.prof, K = tr.line.kap;
+    const o = b.own || { v: new Float32Array(84), x: new Float64Array(100), y: new Float64Array(100), d: new Float64Array(100), s: new Float64Array(101) }, X = o.x, Y = o.y, D = o.d, S = o.s, M = n + 12; o.i = i; o.st = st; o.n = n;
+    // (from behind the car, along the way it has come: no kink where it is now)
+    const ch = Math.cos(car.h), sh = Math.sin(car.h), sl = U.clamp((ch * tr.nx[i] + sh * tr.ny[i]) / Math.max(0.3, ch * tr.tx[i] + sh * tr.ty[i]), -0.3, 0.3);
+    let y = d0, w = line[i];
+    for (let q = -6; q <= 0; q++) D[q + 6] = d0 + sl * q * h;
+    for (let q = 1; q < n + 6; q++) {
+      const j = (i + q * st) % N, L = line[j];
+      const a = E.clamp(j, y + L - w), T = E.lane(j, U.clamp(E.clamp(j, L), lo, hi)); D[q + 6] = y = U.clamp(T, a - r, a + r); w = L;
+    }
+    // (a car moves across in a curve, not in corners: the mean over 28 m, twice)
+    for (let u = 0; u < 2; u++) { S[0] = 0; for (let q = 0; q < M; q++) S[q + 1] = S[q] + D[q]; for (let q = 3 * (u + 1); q < M - 3 * (u + 1); q++) D[q] = (S[q + 4] - S[q - 3]) / 7; }
+    for (let q = 0; q < n; q++) { const j = (i + q * st) % N; X[q] = tr.x[j] + tr.nx[j] * D[q + 6]; Y[q] = tr.y[j] + tr.ny[j] * D[q + 6]; }
+    for (let q = 0; q < n; q++) {
+      const j = (i + q * st) % N, c = U.clamp(q, 3, n - 4), ax = X[c] - X[c - 3], ay = Y[c] - Y[c - 3], bx = X[c + 3] - X[c], by = Y[c + 3] - Y[c], la = Math.hypot(ax, ay), lb = Math.hypot(bx, by), lc = Math.hypot(ax + bx, ay + by);
+      const k = la > 0.1 && lb > 0.1 && lc > 0.1 ? 2 * Math.abs(ax * by - ay * bx) / (la * lb * lc) : 0, mu = prof.mu * (prof.muAt ? prof.muAt[j] : 1), den = k - mu * prof.kA;
+      o.v[q] = k > Math.abs(K[j]) * 1.05 && den > 1e-6 ? Math.min(prof[j], Math.sqrt(9.81 * mu / den)) : prof[j];
+    }
+    return (b.own = o);
+  }
+  const ownAt = (o, N, j) => { const q = ((j - o.i + N) % N) / o.st; return q < o.n ? o.v[Math.round(q)] : 1e3; };
 
   // Distance until we must start braking for the next corner.
   function brakeRoom(tr, car) {
@@ -370,6 +465,18 @@
     if (!z) return { room: 1e9, z: null };
     const d = Tracks.fwd(tr, car.loc.s, z.s0);
     return { room: d, z };
+  }
+
+  // how far place s is past place s0, the short way round (m, less than none before it)
+  function relTo(tr, s, s0) { const d = Tracks.fwd(tr, s0, s); return d > tr.L / 2 ? d - tr.L : d; }
+  // the braking zone the field meets first from the grid, if there is one within 900 m of the line; or the corner before it that
+  // the tyres are leant on in without braking (fast), from where the line sets off for it: a lane held at one distance from the
+  // road's middle through Silverstone's first corner asks for 5.8 g at 250 km/h, and the field cut and ran wide into each other
+  function firstZone(tr, prof) {
+    if (tr.zone1 !== undefined) return tr.zone1;
+    let z = null; for (const q of tr.brakeZones || []) if (q.s0 > 60 && q.s0 < 900 && (!z || q.s0 < z.s0)) z = q;
+    for (let i = Math.round(60 / tr.ds), n = Math.round((z ? z.s0 : 900) / tr.ds) - Math.round(80 / tr.ds); i < n; i++) if (loadAt(prof, i) > 0.5 && Math.abs(tr.kap[i % tr.N]) > 1 / 400) { z = { s0: Math.max(60, i * tr.ds - 70), fast: true }; break; }
+    return (tr.zone1 = z);
   }
 
   function laneFree(b, car, lat, exclude, ahead) {
@@ -401,11 +508,31 @@
     if (v) for (let i = 0; i < tr.N; i++) {
       const kmh = v[i] * 3.6;
       if (kmh <= KERB_V0) continue;
-      const cap = tr.hwA[i] + 0.45 - KERB_TRIM * Math.min(1, (kmh - KERB_V0) / (KERB_V1 - KERB_V0));
-      if (E.L[i] > cap) E.L[i] = cap;
-      if (E.R[i] > cap) E.R[i] = cap;
+      const cap = 0.45 - KERB_TRIM * Math.min(1, (kmh - KERB_V0) / (KERB_V1 - KERB_V0)), cl = halfOf(tr, 0, i) + cap, cr = halfOf(tr, 1, i) + cap;
+      if (E.L[i] > cl) E.L[i] = cl;
+      if (E.R[i] > cr) E.R[i] = cr;
     }
     E.line = tr.line;
+    // (off the line, beside another car, a third of a metre more from a wall than the line itself may leave: no driver threads a
+    // gap at the wall as finely with a car next to it as alone. E.lane is E.clamp for them)
+    const M = 0.35, WF = tr.wallFace, LL = Float32Array.from(E.L), RL = Float32Array.from(E.R), O = tr.line.off;
+    if (WF) for (let i = 0; i < tr.N; i++) {
+      // (a map's own line may brush a wall that stands closer to the road there than half a car and a hand: nobody else does)
+      if (WF[0]) LL[i] = Math.min(LL[i], Math.max(-O[i], WF[0][i] - 1.25));
+      if (WF[1]) RL[i] = Math.min(RL[i], Math.max(O[i], WF[1][i] - 1.25));
+      if (WF[0] && WF[0][i] - LL[i] < 1.6) LL[i] = Math.max(-O[i], LL[i] - M);
+      if (WF[1] && WF[1][i] - RL[i] < 1.6) RL[i] = Math.max(O[i], RL[i] - M);
+    }
+    // (where a wall sticks out into the road, a metre and more within a dozen metres, the room beside the line closes in ahead of
+    // it, a metre in 25: steering for a point past the end of it takes the car through it, and a pass down that side is seen to
+    // have no room before it is begun. Only there: held to that before every corner the line cuts, no two cars had room for one)
+    const n = tr.N, w12 = Math.round(12 / tr.ds), w30 = Math.round(30 / tr.ds);
+    if (WF) for (const [A, s, F] of [[LL, -1, WF[0]], [RL, 1, WF[1]]]) if (F) {
+      const tip = []; for (let i = 0; i < n; i++) if (F[i] - 1.25 <= A[i] + 0.36 && F[(i + n - w12) % n] - F[i] > 1.2 && F[i] <= F[(i + n - 1) % n]) tip.push(i);
+      for (const p of tip) { const r = Math.max(0, A[p] - s * O[p]); for (let q = 1; q <= w30; q++) { const i = (p + n - q) % n; A[i] = Math.min(A[i], s * O[i] + r + 0.04 * q * tr.ds); } }
+    }
+    E.LL = LL; E.RL = RL; E.WF = WF;
+    E.lane = (j, y) => E.clamp(j, U.clamp(y, -LL[j], RL[j]));
     return (tr.aiEdge = E);
   }
   const KERB_V0 = 150, KERB_V1 = 230; // km/h
@@ -418,7 +545,7 @@
   // Cars with nobody near skip it, and each car thinks a few times a second, on its own beat.
   const MPC_N = 12, MPC_DT = 0.2, MPC_R = 6;
   const mpcS = new Float64Array(MPC_R * (MPC_N + 1)), mpcD = new Float64Array(MPC_R), mpcS0 = new Float64Array(MPC_R), mpcL = new Float64Array(14);
-  function predict(race, car, b, lim, v, cur) {
+  function predict(race, car, b, limL, limR, v, cur) {
     const tr = race.track, N = tr.N, i = car.loc.i, ds = tr.ds, off = tr.line.off, kap = tr.line.kap;
     let n = 0;
     for (let k = 0; k < b.near.length && n < MPC_R; k++) {
@@ -441,7 +568,7 @@
     let bend = false;
     for (let q = 0, n2 = Math.round((v * 2 + 30) / ds); q < n2 && !bend; q += 3) if (Math.abs(kap[(i + q) % N]) > 1 / 180) bend = true;
     let m = 0;
-    const add = x => { if (bend) x = U.clamp(x, line - P.mpcCorner, line + P.mpcCorner); x = U.clamp(E.clamp(lead, x), -lim, lim); for (let q = 0; q < m; q++) if (Math.abs(mpcL[q] - x) < 0.5) return; if (m < 14) mpcL[m++] = x; };
+    const add = x => { if (bend) x = U.clamp(x, line - P.mpcCorner, line + P.mpcCorner); x = U.clamp(E.clamp(lead, x), -limL, limR); for (let q = 0; q < m; q++) if (Math.abs(mpcL[q] - x) < 0.5) return; if (m < 14) mpcL[m++] = x; };
     if (cur != null) add(cur);
     if (P.mpc !== 3) { add(line); add(car.loc.d); }
     if (P.mpc !== 3) for (let r = 0; r < n; r++) { const g = mpcS0[r]; if (g > -12) { add(mpcD[r] + 3.35); add(mpcD[r] - 3.35); } if (g > 8) add(mpcD[r]); else if (g < -8) add(mpcD[r]); }
@@ -476,12 +603,18 @@
     b.mpcL = P.mpc === 3 ? null : bL; b.mpcK = bK;
   }
 
+  // The road's edge either side (sd 0 the driver's left, 1 the right), metres from its middle: an imported track's painted line,
+  // each side for itself, on our own circuits half the width. outBy: how far a place across the road is past it (under 0: on it)
+  const halfOf = (tr, sd, i) => (tr.edge ? tr.edge[sd][i] : tr.hwA[i]);
+  const outBy = (tr, i, d) => (tr.edge ? Math.max(d - tr.edge[1][i], -d - tr.edge[0][i]) : Math.abs(d) - tr.hwA[i]);
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
     const b = car.brain, tr = race.track, i = car.loc.i;
     const lineOff = tr.line.off[i];
-    const lim = tr.hwA[i] - 1.25; // where another car's lane may be aimed for when passing
+    // where another car's lane may be aimed for when passing, to the left and to the right
+    const limL = halfOf(tr, 0, i) - 1.25, limR = halfOf(tr, 1, i) - 1.25, fits = (x, more) => x > -limL - (more || 0) && x < limR + (more || 0);
     // the corridor reaches out as far as the racing line does over the next stretch, so the
     // line is never trimmed where it uses a kerb (see Raceline.lineLimits), while a car
     // squeezed by another is not pushed past the asphalt where there is no kerb
@@ -496,13 +629,13 @@
         LL.cLo[p] = a; LL.cHi[p] = z;
       }
     }
-    let lo = Math.min(-lim, LL.cLo[i]), hi = Math.max(lim, LL.cHi[i]);
+    let lo = Math.min(-limL, LL.cLo[i]), hi = Math.max(limR, LL.cHi[i]);
     if (tr.lineRoom) { lo = Math.max(lo, lineOff - tr.lineRoom[0][i]); hi = Math.min(hi, lineOff + tr.lineRoom[1][i]); }
     // in the wet, off the painted kerbs (near ice) and a metre clear of the edge: the car runs
     // wide on less grip, and a wheel on the grass or in the gravel there is a spin
     if (car.wetness > 0.05) {
-      const wl = tr.hwA[i] - 0.55 - P.wetEdge * Math.min(1, car.wetness * 1.5);
-      lo = Math.max(lo, -wl); hi = Math.min(hi, wl);
+      const wl = 0.55 + P.wetEdge * Math.min(1, car.wetness * 1.5);
+      lo = Math.max(lo, wl - halfOf(tr, 0, i)); hi = Math.min(hi, halfOf(tr, 1, i) - wl);
     }
     const v = Math.max(0, car.u);
     const sinceStart = race.time - race.startTime;
@@ -553,8 +686,8 @@
       if (b.mode === 'tow' && b.target !== o) { b.mode = 'race'; b.target = null; }
       if (o) {
         const yields = yieldsTo(race, o, car);
-        const closing = v - o.speed;
-        const theirProf = o.brain ? Math.min(o.brain.prof[i], o.speed + 3) : o.speed;
+        const closing = closingOn(tr, car, o, ods);
+        const theirProf = o.brain ? Math.min(o.brain.prof[i], v - closing + 3) : v - closing;
         const fasterPace = b.prof[i] > theirProf + 0.4;
         // flat out all the way to the braking zone (or no braking zone in range at all): kinks
         // taken flat count as straight
@@ -588,16 +721,16 @@
           }
         }
         // after causing contact, or under a local yellow: no attacking
-        if ((b.cautionT > 0 && !yields) || ((b.yellow != null || b.noPass) && !yields && !hazard(o))) go = false;
+        if ((b.cautionT > 0 && !yields) || ((b.yellow != null || b.noPass) && !yields && !hazard(b, o))) go = false;
         // (waved through: no run needed, only road)
         if (yields && !braking) go = true;
         if (go) {
           const pitting = o.brain && o.brain.pit, inside = pitting ? -tr.pit.side : yields && o.brain.yieldSide ? -o.brain.yieldSide : nextCornerSign(tr, i, 260) || (lineOff > 0 ? -1 : 1);
           const after = nextCornerSign(tr, (i + Math.round(260 / tr.ds)) % tr.N, 260);
           const latIn = o.loc.d + inside * SEP, latOut = o.loc.d - inside * SEP;
-          const okIn = Math.abs(latIn) < lim && laneFree(b, car, latIn, o, ods + 25);
+          const okIn = fits(latIn) && laneFree(b, car, latIn, o, ods + 25);
           const pays = after === -inside || closing > 5 || br.room > 1e8;
-          const okOut = !braking && (pays || yields) && (b.aggr > 0.35 || yields) && Math.abs(latOut) < lim && laneFree(b, car, latOut, o, ods + 25);
+          const okOut = !braking && (pays || yields) && (b.aggr > 0.35 || yields) && fits(latOut) && laneFree(b, car, latOut, o, ods + 25);
           b.side = okIn ? inside : okOut ? -inside : 0;
           // set passes up on the approach: never ask for a big sidestep mid-corner
           const midCorner = Math.abs(tr.line.kap[i]) > 1 / 250;
@@ -613,7 +746,7 @@
     }
     if (b.mode === 'tow') {
       // straight behind the car ahead, for the most tow
-      const o = b.target, t = U.clamp(o.loc.d, -lim, lim);
+      const o = b.target, t = U.clamp(o.loc.d, -limL, limR);
       lo = Math.max(lo, t - 0.8); hi = Math.min(hi, t + 0.8);
     }
     if (b.mode === 'pass') {
@@ -629,22 +762,22 @@
       if (b.style && b.side === b.inside && ds < 9) b.brkK = Math.max(b.brkK, U.clamp(b.style.brk * (1 + 0.05 * b.style.nerve), 0.95, 1.08));
       // the door shut on this side (the car ahead moved across to cover it): switch to the
       // other side if that one is open and there is still road before the braking point
-      if (o && !b.flipped && ds > 3 && (Math.abs(lat) > lim + 0.3 || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) && br.room > needBrake + 60) {
+      if (o && !b.flipped && ds > 3 && (!fits(lat, 0.3) || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) && br.room > needBrake + 60) {
         const lat2 = o.loc.d - b.side * SEP;
-        if (Math.abs(lat2) < lim && laneFree(b, car, lat2, o, ds + 25)) { b.side = -b.side; b.flipped = true; b.passT = Math.min(b.passT, 4); lat = lat2; }
+        if (fits(lat2) && laneFree(b, car, lat2, o, ds + 25)) { b.side = -b.side; b.flipped = true; b.passT = Math.min(b.passT, 4); lat = lat2; }
       }
       // into the braking zone: overlapped down the inside the move is on (the car ahead must
       // leave room); otherwise not far enough up to stay there
       // (a car letting us by is slower into the corner as well: alongside, the move is on)
       const late = br.room < needBrake + 15 && ds > (yields ? 6 : b.side === b.inside ? 4.5 : 2.5);
       // (a yellow waved, or the restart line still to come: a move not yet alongside is called off)
-      const flagged = b.noPass && !yields && o && !hazard(o) && ds > 1.5;
-      if (!o || ds < -7 || ds > 45 || b.passT > (yields ? 14 : 9) || Math.abs(lat) > lim + 0.3 || late || stalled || flagged || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) {
+      const flagged = b.noPass && !yields && o && !hazard(b, o) && ds > 1.5;
+      if (!o || ds < -7 || ds > 45 || b.passT > (yields ? 14 : 9) || !fits(lat, 0.3) || late || stalled || flagged || !laneFree(b, car, lat, o, Math.max(5, ds + 8))) {
         if (o && ds > -7) b.coolT = 1.5; // not past: no fresh lunge straight away
         if (late && br.z) b.calledOff = br.z; // (then the cutback: this corner for the exit)
         b.mode = 'race'; b.target = null;
-      } else if (b.side > 0) lo = Math.max(lo, Math.min(lim, lat));
-      else hi = Math.min(hi, Math.max(-lim, lat));
+      } else if (b.side > 0) lo = Math.max(lo, Math.min(limR, lat));
+      else hi = Math.min(hi, Math.max(-limL, lat));
     }
     // the exit: stuck behind into a corner that opens onto a long straight, or a move there just called off,
     // this corner is driven for the exit from a little further back (drive: the gap kept) and the run comes on
@@ -680,7 +813,7 @@
         let straightNow = true;
         for (let q = 0; straightNow && q * tr.ds < 70; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 400) straightNow = false;
         if (straightNow && br.room > 40) {
-          const yl = b.yieldSide * Math.max(1.2, tr.hwA[i] - 2.4);
+          const yl = b.yieldSide * Math.max(1.2, halfOf(tr, b.yieldSide > 0 ? 1 : 0, i) - 2.4);
           // (only into a lane nobody else is using or about to use)
           let free = true;
           for (let k = 0; k < b.near.length && free; k++) { const o = b.near[k]; if (o !== y && b.nds[k] > -30 && b.nds[k] < 20 && Math.abs(o.loc.d - yl) < 3) free = false; }
@@ -692,8 +825,8 @@
           // the apex, the brakes a touch early), so it is by on the way in instead of a queue to the next
           // straight (blue flags: let the leaders by within the next few corners)
           const ins = nextCornerSign(tr, i, 200);
-          if (ins > 0) hi = Math.min(hi, Math.max(lo, U.clamp(car.loc.d, -lim, lim), -0.3));
-          else if (ins < 0) lo = Math.max(lo, Math.min(hi, U.clamp(car.loc.d, -lim, lim), 0.3));
+          if (ins > 0) hi = Math.min(hi, Math.max(lo, U.clamp(car.loc.d, -limL, limR), -0.3));
+          else if (ins < 0) lo = Math.max(lo, Math.min(hi, U.clamp(car.loc.d, -limL, limR), 0.3));
           b.brkK = Math.min(b.brkK || 1, P.yieldBrk);
         }
       }
@@ -704,7 +837,7 @@
       // only on a true straight that runs all the way to the braking zone
       let onStraight = br.room < 300;
       for (let q = 0; onStraight && q * tr.ds < br.room; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 700) onStraight = false;
-      if (z && onStraight && br.room < 300 && br.room > 90 && b.defended !== z.s0 && b.behind.speed > v - 2) {
+      if (z && onStraight && br.room < 300 && br.room > 90 && b.defended !== z.s0 && b.closeBehind > -2) {
         // inside of the corner this braking zone feeds
         const apex = Math.floor(((z.s1 + 10) % tr.L) / tr.ds);
         let k = 0;
@@ -717,16 +850,16 @@
     // he picked, once, while he is still behind (moving across a car already alongside is a crash)
     if (P.mpc !== 1 && b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.aggr > 0.3 && sinceStart > 4 && br.z && b.defended !== br.z.s0) {
       const a = b.behind, rel = a.loc.d - car.loc.d;
-      if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && a.speed > v + 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
+      if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && b.closeBehind > 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
         && br.room > v * v / (2 * 38) * (1 - (br.z.vOut * br.z.vOut) / Math.max(1, v * v)) + 15) {
         b.defended = br.z.s0;
-        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z; b.defLat = U.clamp(a.loc.d, -lim, lim); }
+        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z; b.defLat = U.clamp(a.loc.d, -limL, limR); }
       }
     }
     if (b.mode === 'defend') {
       if (b.alongside && Math.sign(b.alongside.loc.d - car.loc.d) === b.defSide) b.mode = 'race';
       else if (b.defLat != null) { lo = Math.max(lo, b.defLat - 0.8); hi = Math.min(hi, b.defLat + 0.8); }
-      else if (b.defSide > 0) lo = Math.max(lo, tr.hwA[i] - 3.4); else hi = Math.min(hi, -(tr.hwA[i] - 3.4));
+      else if (b.defSide > 0) lo = Math.max(lo, halfOf(tr, 1, i) - 3.4); else hi = Math.min(hi, 3.4 - halfOf(tr, 0, i));
       // hold the inside until the braking point, then drive the corner normally
       const toZone = Tracks.fwd(tr, car.loc.s, b.defZone.s0);
       let bend = false;
@@ -745,7 +878,14 @@
       }
     }
     // the run to the first corner: hold the grid lane, then fan out
-    if (sinceStart < 8 && car.gridD != null) {
+    // (two rows of cars go down to it side by side, as a real field does, and sort themselves out in it: merging into one
+    // file on the straight had the back half brake from 400 m out. P.gridHold: how far from the grid lane, m)
+    const z1 = P.gridHold && car.gridD != null && sinceStart < 40 && !b.runDone ? firstZone(tr, b.prof) : null;
+    if (z1) {
+      const past = relTo(tr, car.loc.s, z1.s0), w = past < 0 ? Math.min(P.gridHold, sinceStart < 4 ? 0.8 : 0.8 + (sinceStart - 4) * 0.4) : P.gridHold + past * (z1.fast ? 0.12 : 0.03);
+      if (past > 0.5 * tr.L / 4 || w > 6) b.runDone = true;
+      lo = Math.max(lo, car.gridD - w); hi = Math.min(hi, car.gridD + w);
+    } else if (sinceStart < 8 && car.gridD != null && !b.runDone) {
       const w = sinceStart < 4 ? 0.8 : 0.8 + (sinceStart - 4) * 2;
       lo = Math.max(lo, car.gridD - w); hi = Math.min(hi, car.gridD + w);
     }
@@ -779,7 +919,12 @@
         if (!(ds > 0 && ds < reach && ds < hzd) || o.inPit) continue;
         // (not off the grid, where every car is still slow against the road)
         const crawl = P.crawlK > 0 && race.time - race.startTime > 8 && o.speed < P.crawlK * b.prof[o.loc.i] && ds < 80;
-        if (crawl || (o.speed < 20 || v > o.speed + 18) && v > o.speed + 4) { hz = o; hzd = ds; }
+        // (slow for the place it is in, that is. It used to be any car under 72 km/h, or 65 km/h slower than this one:
+        // every car ahead in a slow corner or already on its brakes, and the field swerved round cars driving normally,
+        // at Monaco's harbour chicane into the end of a wall)
+        const slow = hazard(b, o) || sinceStart > 8 && !(race.sc && race.sc.state !== 'none') && o.speed < 0.45 * b.prof[o.loc.i] && !(o.ax > 1.5)
+          && !(o.brain && o.brain.ahead && o.brain.gapAhead < 14 && !hazard(b, o.brain.ahead)); // (nor a car waiting in a queue)
+        if (crawl || slow && v > o.speed + 4) { hz = o; hzd = ds; }
       }
       if (hz) {
         const E = edgeOf(tr), j = hz.loc.i, rR = E.R[j] - hz.loc.d, rL = hz.loc.d + E.L[j], sg = rR >= rL ? 1 : -1, room = Math.max(rR, rL);
@@ -795,7 +940,7 @@
     b.mpcK = b.mpcK || 1;
     if (P.mpc && b.style && !b.hazard && sinceStart > 2 && !(b.pit && b.pit.phase === 'approach')) {
       b.mpcT = (b.mpcT == null ? b.rng() * MPC_DT : b.mpcT) - dt;
-      if (b.mpcT <= 0) { b.mpcT = MPC_DT * (1 + (1 - b.style.skill) * 0.8); predict(race, car, b, lim, v, P.mpc >= 2 ? U.clamp(edgeOf(tr).clamp(i, lineOff), lo, hi) : null); }
+      if (b.mpcT <= 0) { b.mpcT = MPC_DT * (1 + (1 - b.style.skill) * 0.8); predict(race, car, b, limL, limR, v, P.mpc >= 2 ? U.clamp(edgeOf(tr).clamp(i, lineOff), lo, hi) : null); }
       if (b.mpcL != null) { lo = Math.max(lo, Math.min(hi, b.mpcL - 0.5)); hi = Math.min(hi, Math.max(lo, b.mpcL + 0.5)); }
     } else { b.mpcL = null; b.mpcK = 1; }
     // keep a car's width plus margin to anyone alongside (P.sepLook: from that many seconds before
@@ -804,16 +949,19 @@
     b.squeezed = false;
     let sepLo = -1e9, sepHi = 1e9;
     for (let k = 0; k < b.near.length; k++) {
-      const o = b.near[k], cl = Math.abs(v - o.speed);
-      if (Math.abs(b.nds[k]) > 7.5 + P.sepLook * cl) continue;
+      const o = b.near[k], ds = b.nds[k], cl = Math.abs(ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds));
+      if (Math.abs(ds) > 7.5 + P.sepLook * cl) continue;
       const dd = o.loc.d - car.loc.d;
-      if (Math.abs(dd) > 4.8) continue;
+      // (nose to tail in the same tracks is following, not side by side: no room to give there. A car 10 m behind
+      // another used to be pushed off the line by it into every corner)
+      if (Math.abs(dd) > 4.8 || Math.abs(ds) > car.spec.len + 0.4 && Math.abs(dd) < 1.6) continue;
       if (dd > 0) { hi = Math.min(hi, o.loc.d - SEP); sepHi = Math.min(sepHi, o.loc.d - SEP); } else { lo = Math.max(lo, o.loc.d + SEP); sepLo = Math.max(sepLo, o.loc.d + SEP); }
     }
     // never past the edge of the road here, whoever is alongside: a squeezed car lifts (below)
     // rather than being pushed onto the grass
-    { const E = edgeOf(tr); lo = Math.max(lo, -E.L[i]); hi = Math.min(hi, E.R[i]); }
-    if (lo > hi) { const m = (lo + hi) / 2; lo = hi = U.clamp(m, -lim, lim); b.squeezed = true; }
+    { const E = edgeOf(tr); lo = Math.max(lo, -E.LL[i]); hi = Math.min(hi, E.RL[i]); }
+    // (between a car and a wall the wall is the harder of the two: halfway between them is in it)
+    if (lo > hi) { const m = (lo + hi) / 2, E = edgeOf(tr); lo = hi = U.clamp(m, -Math.min(limL, E.LL[i]), Math.min(limR, E.RL[i])); b.squeezed = true; }
     // the lane can only move so fast: no decision may yank the car across the track
     const lrate = 5 * dt;
     b.loS = b.loS == null ? lo : (lo > b.loS ? Math.min(lo, b.loS + lrate) : lo);
@@ -821,6 +969,8 @@
     lo = b.loS; hi = b.hiS;
     if (P.sepHard) { if (sepLo > lo) lo = b.loS = Math.min(sepLo, hi); if (sepHi < hi) hi = b.hiS = Math.max(sepHi, lo); }
     if (lo > hi) { const m = (lo + hi) / 2; lo = hi = m; }
+    // (a wall does not wait for the lane to come over)
+    { const E = edgeOf(tr), a = -E.LL[i], z = E.RL[i]; if (lo < a) { lo = a; if (hi < a) hi = a; } if (hi > z) { hi = z; if (lo > z) lo = z; } }
     b.lo = lo; b.hi = hi;
     b.desired = U.clamp(edgeOf(tr).clamp(i, lineOff), lo, hi);
     b.bias = b.desired - lineOff;
@@ -897,16 +1047,24 @@
     // (a car on its way to the pits too, until its last run to the entry: half the resets at
     // Bahia were cars on an in-lap)
     const toPit = b && b.pit && b.pit.phase === 'approach' && !car.inPit ? Tracks.fwd(tr, car.loc.s, tr.pit.sIn) : -1;
-    if (b && (!b.pit || toPit > pitRun(tr) + 40) && Math.abs(car.loc.d) < tr.hwA[car.loc.i] + 1) {
-      const e0 = car.loc.d - tr.line.off[i], e = lat - tr.line.off[j];
+    if (b && (!b.pit || toPit > pitRun(tr) + 40) && outBy(tr, car.loc.i, car.loc.d) < 1) {
+      // (but no further than the road goes: where the line comes across to a car beside it, that car was carried along ten metres
+      // over in the first corner at Silverstone, and off the inside)
+      let with0 = tr.line.off[j] + car.loc.d - tr.line.off[i]; const d0 = car.loc.d;
+      if (P.keepD === 1) with0 = edgeOf(tr).clamp(j, with0);
       const maxShift = 0.4 + 5 * look / Math.max(8, v);
-      lat = tr.line.off[j] + U.clamp(e, e0 - maxShift, e0 + maxShift);
+      lat = U.clamp(lat, Math.min(with0, P.keepD === 2 ? d0 : with0) - maxShift, Math.max(with0, P.keepD === 2 ? d0 : with0) + maxShift);
     }
     // back onto the road from the grass at a shallow angle, not straight for the line: on the
     // low grip out there a sharp turn back is a spin into the traffic
-    if (b && !car.inPit && Math.abs(car.loc.d) >= tr.hwA[car.loc.i] + 1) lat = car.loc.d + U.clamp(lat - car.loc.d, -REJOIN * look, REJOIN * look);
+    if (b && !car.inPit && outBy(tr, car.loc.i, car.loc.d) >= 1) lat = car.loc.d + U.clamp(lat - car.loc.d, -REJOIN * look, REJOIN * look);
     // (never aimed closer to a wall than the car clears on the way there, whoever it is making room for)
     if (tr.lineRoom && b && !aim && (!b.pit || toPit > pitRun(tr) + 40)) lat = tr.line.off[j] + U.clamp(lat - tr.line.off[j], -tr.lineRoom[0][i], tr.lineRoom[1][i]);
+    // (carried on toward a wall: a driver sees where the car will be half a second on and winds off before it gets there)
+    if (P.wallG && b && !aim && edgeOf(tr).WF) {
+      const WF = tr.aiEdge.WF, ch = Math.cos(car.h), sh = Math.sin(car.h), vd = (car.u * ch - car.v * sh) * tr.nx[i] + (car.u * sh + car.v * ch) * tr.ny[i], k = (i + Math.round(v * P.wallT / tr.ds)) % tr.N, d = car.loc.d + vd * P.wallT;
+      if (vd < -0.3 && WF[0]) lat += P.wallG * U.clamp(-d - Math.max(-tr.line.off[k], WF[0][k] - 1.2), 0, 1); else if (vd > 0.3 && WF[1]) lat -= P.wallG * U.clamp(d - Math.max(tr.line.off[k], WF[1][k] - 1.2), 0, 1);
+    }
     let px = tr.x[j] + tr.nx[j] * lat, py = tr.y[j] + tr.ny[j] * lat;
     if (aim) { const q = aim(look); px = q[0]; py = q[1]; }
     const dx = px - car.x, dy = py - car.y;
@@ -935,7 +1093,7 @@
 
     const u = car.u;
     const err = vt - u;
-    if (err < -0.4 && car.brain && car.brain.closeFollow) { car.ctl.throttle = 0; car.ctl.brake = U.clamp(-err * 0.3, 0.1, 1); return; }
+    if (err < -0.4 && car.brain && car.brain.closeHard) { car.ctl.throttle = 0; car.ctl.brake = U.clamp(-err * 0.3, 0.1, 1); return; }
     // the rear is stepping out when its tyres pass their lateral peak (TC handles plain wheelspin)
     const rearSlide = car.satR != null ? U.clamp((car.satR - 1.1) * 1.6, 0, 1) : Math.max(car.wheels[2].slide, car.wheels[3].slide);
     // Braking technique: stay flat until the decel the corner demands approaches what
@@ -947,12 +1105,15 @@
     if (car.wetness > 0.02) aCap *= Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972); // wet brakes bite less
     const aReq = b && b.aReq != null ? b.aReq : 0;
     let thr = 0, brk = 0;
-    if (aReq > P.brkOn * (b ? b.brkK * (b.gapAhead < 40 ? P.trafBrk : 1) : 1) * aCap) brk = U.clamp(aReq / (P.brkFull * aCap), 0, 1);
+    // (once on, the pedal stays on and follows what the corner asks for until that is little: one press to a corner, as drivers
+    // brake. It used to go off as the car dropped under the plan's curve and on again as it caught it up, 50 stabs a lap)
+    const hold = b && b.brkHold;
+    if (aReq > (hold ? Math.min(P.brkOff, P.brkOn) : P.brkOn * (b ? b.brkK * (b.gapAhead < 40 ? P.trafBrk : 1) : 1)) * aCap) brk = U.clamp(aReq / (P.brkFull * aCap), 0, 1);
     // the plan's braking curve can ask for more than the tyres have (into slow corners, where the
     // downforce is gone): once the stop to the next corner needs nearly all the road there is, the
     // pedal goes on harder, to full when it needs it all (ABS holds the tyres at their peak)
     if (b && b.stopR > P.stopRamp) brk = Math.max(brk, U.clamp((b.stopR - P.stopRamp) / (1 - P.stopRamp), 0, 1));
-    else if (err < -1.2) brk = U.clamp(-err * P.errBrk, 0, 1);
+    else if (err < -(hold ? P.errOff : P.errOn)) brk = Math.max(hold ? brk : 0, U.clamp((1.2 - P.errOn - err) * P.errBrk, hold ? 0.03 : 0, 1)); // (a touch over the plan is lifted off, not braked)
     // once on the brakes, stay on them and bleed the pedal off (no on/off chatter): the
     // tyres now build slip progressively, so a held, smoothly released pedal is quicker
     if (b) {
@@ -973,10 +1134,12 @@
         const kl = tr.line.kap[i];
         if (Math.abs(kl) > 1 / 300) {
           const out = -Math.sign(kl);
-          const room = tr.hwA[car.loc.i] - 0.9 - dNow * out, toward = b.dRate * out;
+          const room = halfOf(tr, out > 0 ? 1 : 0, car.loc.i) - 0.9 - dNow * out, toward = b.dRate * out;
           // (only when it is running wide of the line: on the exit the line itself heads for the
           // outside kerb, and braking there for the planned drift out cost 60 km/h at Kestrel)
-          const wideOf = (dNow - tr.line.off[i]) * out;
+          // (and wide of where this driver means to be: holding a lane down to the first corner, or beside another car,
+          // is not running wide)
+          const wideOf = b.desired == null ? (dNow - tr.line.off[i]) * out : Math.min((dNow - tr.line.off[i]) * out, (dNow - b.desired) * out);
           if (toward > 0.3 && wideOf > P.underWide) {
             const tEdge = Math.max(0, room) / toward;
             if (tEdge < 1.1) { b.under = U.clamp((1.1 - tEdge) * 0.8, 0.12, 0.55); brk = Math.max(brk, b.under); }
@@ -986,11 +1149,21 @@
       b.dPrev = car.loc.d;
       // the rear is going on the brakes: come off the pedal so it can grip again
       if (rearSlide > 0.3) brk *= Math.max(0.25, 1 - (rearSlide - 0.3) * 1.2);
+      b.brkHold = brk > 0;
+      // the foot: a press too light and short to slow the car is a lift instead, and one under way is not let go for the
+      // blink the corner's load takes the rest of the grip
+      if (P.footOn && b.closeHard !== true) {
+        if (b.onBrk) { if (brk < 0.04) { b.offT += dt; if (b.offT < P.footOff && err < P.footErr) brk = 0.04; else { b.onBrk = false; b.onT = 0; } } else b.offT = 0; }
+        else if (brk > 0) { b.onT = (b.onT || 0) + dt * brk; if (brk > P.footOn || b.onT > P.footT) { b.onBrk = true; b.offT = 0; } else brk = 0; }
+        else b.onT = 0;
+      }
       b.brkPrev = brk;
     }
     if (brk > 0) thr = 0;
     else if (err > 0) thr = U.clamp(P.thr0 + err * P.thrErr + u * 0.006, 0, 1);
     else if (err > -1.2) thr = U.clamp(0.25 + err * 0.25, 0, 1);
+    // (the foot goes down as the wheel is unwound: what the side of the tyres does not use, and no faster than a foot moves)
+    if (b && P.thrCirc) { const q = Math.min(1, Math.abs(car.ay) / (aCap * 0.95) * P.thrCirc); thr = Math.min(thr, Math.max(P.thrMin, Math.sqrt(1 - q * q)), (b.thrPrev == null ? thr : b.thrPrev) + P.thrUp * dt); }
     // throttle technique: squeeze it on while the car is still loaded in the corner
     // the rear is stepping out: get off the throttle and let the steering catch it
     if (rearSlide > 0.3) thr *= Math.max(0, 1 - (rearSlide - 0.3) * P.rearThr);
@@ -1168,9 +1341,11 @@
     const kl = Math.abs(tr.line.kap[leadIdx]);
     const cornerK = Math.min(1, kl * 60);
     const dev = Math.max(Math.abs(b.bias), Math.abs(car.loc.d - tr.line.off[leadIdx]));
-    vt *= 1 - Math.min(0.22, dev * cornerK * 0.035);
+    const own = P.own && b.prof.mu ? ownWay(tr, b, car, v) : null;
+    if (own) vt *= Math.min(1, ownAt(own, tr.N, leadIdx) / Math.max(1, b.prof[leadIdx])); else vt *= 1 - Math.min(0.22, dev * cornerK * 0.035);
     if (car.dm) { if (tr.brk[leadIdx] || kl > 1 / 500) vt *= car.dm.paceK; }
     else vt *= 1 - car.wingDmg * 0.3 * Math.max(cornerK, tr.brk[leadIdx] ? 0.8 : 0);
+    const vtA = vt; // (what follows is what grip costs, see below where it is weighed)
     // racing in traffic: nobody drives qualifying limits with a car inches away
     if (((b.ahead && b.gapAhead < 40) || b.alongside) && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= P.trafK;
     // the first lap is all elbows: everyone leaves a little more
@@ -1211,34 +1386,43 @@
       vt *= Math.sqrt(Math.min(gf, 1.03));
       if (car.wetness > 0.05) vt *= 1 - (P.wetMargin + (tr.def && tr.def.big === 'bay' ? P.wetBay : 0)) * Math.min(1, car.wetness * 1.2); // a careful margin on a slippery road (and more between the marina city's tight walls)
     }
+    // (a bend taken flat out asks little of the tyres: what cold tyres or traffic take away does not matter there. These
+    // shares used to come in whole wherever the road bent tighter than 500 m, so on cold tyres a car alone at 290 km/h
+    // on a straight with a kink in it stabbed its brakes)
+    if (!tr.brk[leadIdx] && kl > 1 / 500 && !(car.wetness > 0.05)) { const w = U.clamp((loadAt(b.prof, leadIdx) - 0.35) / 0.3, 0, 1); if (w < 1) vt = vtA * Math.pow(vt / vtA, w); }
+    b.kNow = vt / Math.max(1, b.prof[leadIdx]); // (this driver's share of the plan just now: what the car behind reckons with, see follow)
     // a local yellow: a car stopped, spun or crawling on the road ahead; lift through the zone
     if (b.yZone) vt *= b.yZone.dbl ? P.yellowDK : P.yellowZK;
     else if (b.yellow != null && b.yellow < 150) vt *= P.yellowK;
+    const vtP = vt; // (this driver's own pace: what the road ahead is judged by. What other cars ask for from here on is about now)
     // no passing under a yellow or before the restart line: behind a car that is racing, hold station
     // (v up to the car ahead's speed plus what a gentle 6 m/s^2 closes over the gap beyond yellowGap)
-    if (b.noPass && b.ahead && !hazard(b.ahead) && !yieldsTo(race, b.ahead, car) && b.gapAhead < 60 && Math.abs(b.ahead.loc.d - car.loc.d) < 4)
+    if (b.noPass && b.ahead && !hazard(b, b.ahead) && !yieldsTo(race, b.ahead, car) && b.gapAhead < 60 && Math.abs(b.ahead.loc.d - car.loc.d) < 4)
       vt = Math.min(vt, b.ahead.speed + Math.sqrt(2 * 6 * Math.max(0, b.gapAhead - P.yellowGap)));
     // giving the corner to the car on the inside: until tucked in behind it
     if (b.cede && relS(tr, car, b.cede) > -car.spec.len - 1) vt = Math.min(vt, b.cede.speed - 1.5);
     // running out of road on the exit: lift
     const kNow = tr.line.kap[i];
     // (past where the line itself goes: it may use the exit kerb on purpose)
-    if (Math.abs(kNow) > 1 / 400 && Math.sign(car.loc.d) === -Math.sign(kNow) && Math.abs(car.loc.d) > Math.max(tr.hwA[i] - 0.4, Math.abs(tr.line.off[i]) + 0.35)) vt = Math.min(vt, v * 0.96);
+    if (Math.abs(kNow) > 1 / 400 && Math.sign(car.loc.d) === -Math.sign(kNow) && Math.abs(car.loc.d) > Math.max(halfOf(tr, car.loc.d > 0 ? 1 : 0, i) - 0.4, Math.abs(tr.line.off[i]) + 0.35)) vt = Math.min(vt, v * 0.96);
 
     // follow / avoid: the nearest car ahead that sits in our lane (now or where we are heading)
     if (b.near) {
       const myLat = car.loc.d, planLat = b.desired == null ? myLat : b.desired;
-      let blk = null, bds = 1e9;
+      let blk = null, bds = 1e9, inLane = false;
       for (let k = 0; k < b.near.length; k++) {
         const o = b.near[k], ds = b.nds[k];
         // (the bigger the closing speed the sooner it counts, and the wider: a slow car may be crossing)
         const cl = Math.max(0, v - o.speed), side = 2.35 + Math.min(1.8, cl * 0.05);
         if (ds <= 0 || ds > (o.speed < 20 ? 280 : Math.max(80, cl * cl / 18 + 40))) continue;
         if (o === b.hazard && Math.abs(o.loc.d - car.loc.d) > 2.4) continue; // round it already
+        // (wheel to wheel, each with its own lane: that is settled by the room each has and by whose corner it is, below,
+        // not by standing on the brakes next to the other car)
+        if (P.sideFree && ds < car.spec.len && Math.abs(o.loc.d - car.loc.d) > P.sideFree && b.lo != null && (o.loc.d > car.loc.d ? b.hi < o.loc.d - 1.6 : b.lo > o.loc.d + 1.6)) continue;
         // where our own line takes us by the time we get there: a car beside our lane
         // now is in it if the line swings across before we reach it
-        const there = ds < 40 ? U.clamp(tr.line.off[o.loc.i], b.lo == null ? -tr.hwA[o.loc.i] : b.lo, b.hi == null ? tr.hwA[o.loc.i] : b.hi) : planLat;
-        if ((Math.abs(o.loc.d - myLat) < side || Math.abs(o.loc.d - planLat) < side || Math.abs(o.loc.d - there) < side) && ds < bds) { blk = o; bds = ds; }
+        const there = ds < 40 ? U.clamp(tr.line.off[o.loc.i], b.lo == null ? -halfOf(tr, 0, o.loc.i) : b.lo, b.hi == null ? halfOf(tr, 1, o.loc.i) : b.hi) : planLat;
+        if ((Math.abs(o.loc.d - myLat) < side || Math.abs(o.loc.d - planLat) < side || Math.abs(o.loc.d - there) < side) && ds < bds) { blk = o; bds = ds; inLane = Math.abs(o.loc.d - myLat) < 2.35 || Math.abs(o.loc.d - planLat) < 2.35; }
       }
       if (blk) {
         const gap = bds - car.spec.len;
@@ -1254,30 +1438,48 @@
         const launchPh = race.time - race.startTime < P.launchT;
         // (setting up the exit: further back through the corner, see plan)
         const exitW = b.exitZ && (nearBrake || Math.abs(tr.line.kap[i]) > 1 / 500) ? P.exitK * v : 0;
-        const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
+        const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake && !P.folT ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
         const closing = v - blk.speed;
         // (the car ahead braking caps this one to its speed; P.capClose: only while this one is
         // actually closing on it, so a queue does not brake in a cascade, earlier and earlier down
         // the grid, behind brake lights alone)
-        if (blk.ctl.brake > 0.25 && gap < want + 25 && (!P.capClose || closing > 0)) vt = Math.min(vt, blk.speed + Math.max(0, gap - want) * 0.5);
+        if (!P.folT && blk.ctl.brake > 0.25 && gap < want + 25 && (!P.capClose || closing > 0)) vt = Math.min(vt, blk.speed + Math.max(0, gap - want) * 0.5);
         // (in a tow the run is the point: it may close right up before easing off)
         const towing = b.mode === 'tow' && blk === b.target && !nearBrake;
-        if (closing > 0) {
+        // a car driving normally is followed by the time between the two (see follow); one in trouble, one beside our
+        // lane that the road will bring across, or any car at the crawl of a start or a queue, by its speed and distance
+        const racing = P.folT && (inLane || P.folAll) && Math.min(v, blk.speed) > P.folCrawl && !hazard(b, blk) && blk !== b.hazard;
+        if (racing) {
+          b.folN = (b.folN || 0) + 1;
+          if (b.folN % 3 === 1 || b.folO !== blk.id) {
+            const trouble = race.time - race.startTime > 8 && blk.speed < 0.8 * b.prof[blk.loc.i] * Math.min(1, b.kNow) && !(blk.ax > 1);
+            b.fcNow = race.time;
+            b.folF = follow(tr, b, car, blk, bds, Math.min(1.02, b.kNow), (towing ? 0.8 : 1.5 + wait) * (lap1 ? P.lap1Gap : 1), towing ? 0.02 : P.folT * (lap1 ? P.lap1Gap : 1) + (b.cautionT > 0 ? 0.08 : 0), trouble);
+          }
+          b.folO = blk.id;
+          // slower through the corners by that share; on the way out of them, less throttle (below)
+          // (by easing off, that is: the brakes are for a gap that would close, b.folH)
+          if (b.folF < 1) vt = Math.min(vt, Math.max(P.folNow ? v - 1.5 : 0, b.prof[leadIdx] * b.kNow * Math.max(0.6, b.folF)));
+        } else { b.folF = 1; b.folO = null; }
+        if (closing > 0 && !racing) {
           const need = closing * closing / (2 * Math.max(0.5, gap - want));
           if (need > (towing ? 9 : 3)) vt = Math.min(vt, blk.speed - 0.3);
         }
-        if (gap < want) vt = Math.min(vt, blk.speed - (want - gap) * 1.2);
-        b.closeFollow = gap < want + 6;
+        if (racing) { if (gap < 1.5) vt = Math.min(vt, blk.speed - (1.5 - gap)); } // (nearly touching)
+        else if (gap < want) vt = Math.min(vt, blk.speed - (want - gap) * 1.2);
+        b.closeFollow = gap < want + 6; b.closeHard = b.closeFollow && !racing;
         // stop-distance check including the leader's own deceleration
         const room = Math.max(0.3, gap - 1.0);
         const aLead = Math.max(0, -(blk.ax || 0));
-        const aReq = closing > 0 ? closing * closing / (2 * room) + aLead * 0.9 : (gap < want ? aLead : 0);
+        // (racing: the car ahead's own braking is in the time between them already; what is left is the car that would be
+        // run into even so)
+        const aReq = racing ? (closing > 0 ? closing * closing / (2 * room) : 0) : closing > 0 ? closing * closing / (2 * room) + aLead * 0.9 : (gap < want ? aLead : 0);
         // (on the opening lap a driver allows for less: cold tyres and brakes, dirty air, a car ahead
         // that brakes early in the pack. The start's contacts were nearly all rear-ends into the first
         // braking zones, closing at 40 to 90 km/h: P.lap1Brk is the share of the braking counted on then)
         const aMax = (14 + 0.0045 * v * v) * (lap1 ? P.lap1Brk : 0.85);
-        b.followBrake = aReq > (lap1 ? 0.25 : 0.35) * aMax ? U.clamp(aReq / aMax * 1.15, 0, 1) : 0;
-      } else { b.closeFollow = false; b.followBrake = 0; }
+        b.followBrake = aReq > (racing ? (lap1 ? P.folBrk1 : P.folBrk) : lap1 ? 0.25 : 0.35) * aMax ? U.clamp(aReq / aMax * 1.15, 0, 1) : 0;
+      } else { b.closeFollow = b.closeHard = false; b.followBrake = 0; b.folF = 1; b.folO = null; }
       // Alongside into a corner: whose corner it is (2026-12-13). The car on the inside owns it when its
       // nose is at least at the other car's middle; otherwise the car ahead on the outside does. The
       // other one gives way: lifts and tucks in behind, rather than turning in on a car it cannot beat to
@@ -1287,7 +1489,11 @@
       const alds = al ? relS(tr, car, al) : 0;
       if (al) {
         const inside = nextCornerSign(tr, i, 120), half = 0.5 * car.spec.len;
-        if (inside) {
+        // (a corner, that is, which the cars slow for or lean on their tyres in: two cars go through a flat-out kink side
+        // by side, and one of them used to brake for it at 270 km/h)
+        let real = false;
+        for (let q = 0, n = Math.round(80 / tr.ds); q <= n && !real; q += 3) { const j = (i + q) % tr.N; real = !!tr.brk[j] || Math.abs(tr.line.kap[j]) > 1 / 500 && loadAt(b.prof, j) > 0.5; }
+        if (inside && real) {
           const onIn = Math.sign(al.loc.d - car.loc.d) === -inside;
           const owns = onIn ? alds <= half : alds < -half;
           // (judged at the turn-in: down the inside under braking a car may still get its nose there; the
@@ -1299,13 +1505,14 @@
         }
       }
     }
+    const vtT = vt;
     // a broken front wing cannot wait for the strategy call: box at the next entry
     if (race.sim && !car.isPlayer && car.wingDmg > 0.3 && !b.pit && !car.finished) {
       b.pit = { phase: 'approach', service: 2.4 + b.rng() * 0.6, served: false };
       car.pitPlan = { compound: race.mandatory && new Set(car.tyreHist).size < 2 && !car.compound.wet ? (car.compound.id === 'S' ? 'M' : 'S') : car.compound.id };
     }
     // pit approach: get over to the pit side before the entry
-    const lo = b.lo == null ? -tr.hwA[i] : b.lo, hi = b.hi == null ? tr.hwA[i] : b.hi;
+    const lo = b.lo == null ? -halfOf(tr, 0, i) : b.lo, hi = b.hi == null ? halfOf(tr, 1, i) : b.hi;
     const LL = edgeOf(tr);
     // off the line by habit, his own line within a hand's width of it, and by mistake, a missed apex. (Close
     // behind another car a driver stays in its tracks: dirty air costs the same anywhere within a car's
@@ -1316,7 +1523,9 @@
     // shift being tried now
     const lineK = b.lineF || b.lineMem ? insideOf(tr) : null;
     const lineAt = lineK ? j => ((b.lineF || 0) + (b.lineMem ? b.lineMem[Math.floor(j * tr.ds / 10) % b.lineMem.length] : 0)) * lineK[j] : () => 0;
-    let latFn = j => U.clamp(LL.clamp(j, tr.line.off[j] + miss + lineAt(j)), lo, hi);
+    // (the room beside the other cars, but the road's own limits last: where it narrows, or a wall comes in, a car holding its
+    // lane next to another drove into the wall of Monaco's harbour chicane)
+    let latFn = j => LL.lane(j, U.clamp(LL.clamp(j, tr.line.off[j] + miss + lineAt(j)), lo, hi));
     if (b.pit && b.pit.phase === 'approach') {
       const d = Tracks.fwd(tr, car.loc.s, tr.pit.sIn);
       const past = Tracks.fwd(tr, tr.pit.sIn, car.loc.s), near = past < pitOpen(tr);
@@ -1334,17 +1543,17 @@
     }
     // recovering from an off: slow down until we are back on the asphalt, braking gently (on the
     // grass a full stop, wheels locked, with the car turning back, spun it)
-    if (Math.abs(car.loc.d) > tr.hwA[i] + 1.2 && !car.inPit) vt = Math.min(vt, Math.max(30, car.u - 5));
+    if (outBy(tr, i, car.loc.d) > 1.2 && !car.inPit) vt = Math.min(vt, Math.max(30, car.u - P.offLift));
     // and back on only when the way is clear (2026-12-13): a car off the road checks over its shoulder, and
     // with a car coming past within the next two seconds it stays on the verge, alongside the road, until
     // that car has gone by, instead of rejoining across its nose
-    if (Math.abs(car.loc.d) > tr.hwA[i] + 0.8 && !car.inPit && b.near) {
+    if (outBy(tr, i, car.loc.d) > 0.8 && !car.inPit && b.near) {
       let clear = true;
       for (let k = 0; k < b.near.length && clear; k++) {
         const o = b.near[k], g = -relS(tr, car, o);
         if (g > -4 && g < 8 + 2 * Math.max(0, o.speed - v) && o.speed > v + 3) clear = false;
       }
-      if (!clear) { const sg = Math.sign(car.loc.d), hold = sg * Math.max(tr.hwA[i] + 0.9, Math.abs(car.loc.d) - 0.3); const base = latFn; latFn = j => sg > 0 ? Math.max(base(j), hold) : Math.min(base(j), hold); }
+      if (!clear) { const sg = Math.sign(car.loc.d), hold = sg * Math.max(halfOf(tr, sg > 0 ? 1 : 0, i) + 0.9, Math.abs(car.loc.d) - 0.3); const base = latFn; latFn = j => sg > 0 ? Math.max(base(j), hold) : Math.min(base(j), hold); }
     }
     // look down the road for the hardest braking this approach needs (same modifiers
     // as the target speed: pace noise, line offset, damage, tyre condition)
@@ -1354,7 +1563,10 @@
       b.horN = 0;
       // (a damaged car brakes for the corner it can take now, not for the one it had before)
       const dmK = car.dm && !(tr.brk[leadIdx] || kl > 1 / 500) ? car.dm.paceK : 1;
-      const scale = vt / Math.max(1, b.prof[leadIdx]) * dmK;
+      // (never by a speed asked for by the car next to us or ahead: that is a speed for now, not for the corners. A car easing
+      // off by a twentieth behind another used to want every corner from 4 m ahead of it that much slower, which is a full
+      // stop on the brakes, and the car behind it more so: whole fields piled up that way on the way to the first corner)
+      const scale = (P.folNow && vt === vtT ? vtP : vt) / Math.max(1, own ? Math.min(b.prof[leadIdx], ownAt(own, tr.N, leadIdx)) : b.prof[leadIdx]) * dmK;
       const horizon = v * v / (car.wetness > 0.02 ? 24 * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : 24) + 15;
       let aReq = 0, stopR = 0;
       const sc = stopCap(car, b);
@@ -1366,10 +1578,13 @@
       const pm = b.paceMem, pmN = pm ? pm.length : 0, pF = b.paceF || 1, live = P.live && b.gripK, cmap = live ? cornerMap(tr) : null;
       const vv = v * v, stopTol = P.stopTol, lead = v * P.stopLead;
       const bk = pm ? bucket10(tr, pmN) : null, prof = b.prof, kk = kLead * pF, N = tr.N, dsI = 1 / tr.ds;
-      for (let d = 4; d < horizon; d += 4) {
+      // (behind a car: a touch earlier on the brakes for the corners, by as much as opens the gap over the next moments)
+      const fE = P.folNow ? Math.max(P.folE, b.folF) : 1, fD = 1 / Math.max(10, v * P.folEase);
+      for (let d = P.horNear; d < horizon; d += 4) {
         let j = i + Math.round(d * dsI); if (j >= N) j -= N;
         const cj = live ? cmap[j] : -1;
         let vj = prof[j] * kk * (pm ? pm[bk[j]] : 1) * (cj >= 0 ? b.gripK[cj] : 1);
+        if (fE < 1) vj *= 1 - (1 - fE) * Math.min(1, d * fD);
         if (pitV) vj = Math.min(vj, pitV[j]);
         // still off the racing line when we get there? that corner is slower: brake earlier.
         // The worst gap on the way in counts, not just the one at the corner: a car that
@@ -1377,7 +1592,8 @@
         // way, on a much tighter radius
         offRun = Math.max(offRun, Math.abs(lat - tr.line.off[j]));
         const offj = offRun * (1 - 0.5 * d / horizon);
-        if (offj > 1) vj *= 1 - Math.min(0.22, offj * Math.min(1, Math.abs(tr.line.kap[j]) * 60) * 0.035);
+        if (own) vj = Math.min(vj, ownAt(own, N, j) * kk);
+        else if (offj > 1) vj *= 1 - Math.min(0.22, offj * Math.min(1, Math.abs(tr.line.kap[j]) * 60) * 0.035);
         if (v > vj) {
           const a = (vv - vj * vj) / (2 * d); if (a > aReq) aReq = a;
           // the distance this car really needs to get down to vj, against what is left
@@ -1398,6 +1614,12 @@
     // waving a faster car through: easing off the throttle while it goes by (a lift, never the brakes,
     // so nobody behind is caught out)
     if (b.yieldLift) car.ctl.throttle = 0;
+    // following: the gap is made with the throttle first, a touch less of it or none, and with the brakes only when
+    // that will not do
+    if (b.folF < 1 && b.folH < 1) {
+      car.ctl.throttle = Math.min(car.ctl.throttle, U.clamp(1 - (1 - b.folH) / P.folLift, 0, 1));
+      if (b.folH < 1 - 1.6 * P.folLift) { car.ctl.throttle = 0; car.ctl.brake = Math.max(car.ctl.brake, U.clamp((1 - 1.6 * P.folLift - b.folH) * 4, 0, 1)); }
+    }
     // A knock from another car (onContact): for a human reaction time the driver holds the wheel where it
     // was and comes off the throttle; only then does the correction come
     if (b.knockT > 0) { b.knockT -= dt; car.ctl.steerDirect = b.knockSteer; car.ctl.throttle = 0; }
@@ -1415,12 +1637,12 @@
     const wrongWay = Math.abs(U.wrapAngle(car.h - head)) > 1.9;
     // lost = well off the circuit (not merely far from the racing line: on a wide straight a
     // car passing on the other side is 12 m from it and perfectly fine)
-    const lost = Math.abs(car.loc.d) > tr.hwA[i] + 4;
+    const lost = outBy(tr, i, car.loc.d) > 4;
     // (a car waiting in a queue, behind another that is stopped or crawling, is not stuck)
     const queued = car.speed < 2.5 && !wrongWay && !lost && b.ahead && b.gapAhead < 22 && b.ahead.speed < 5;
     if ((car.speed < 2.5 || wrongWay || lost) && !car.finished && !queued) b.stuckT += dt; else b.stuckT = Math.max(0, b.stuckT - dt);
     // a car stopped on the racing line is a hazard: clear it quickly
-    const onLine = Math.abs(car.loc.d) < tr.hwA[i];
+    const onLine = outBy(tr, i, car.loc.d) < 0;
     if (b.stuckT > (car.speed < 1.5 && onLine ? 1.2 : 3) && !b.helpOnly) { race.recover(car); b.stuckT = 0; }
   }
 

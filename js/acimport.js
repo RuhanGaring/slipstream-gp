@@ -5,6 +5,7 @@
 //   ac/<id>/survey.bin  a line of JSON and the two tables js/realtracks.js builds the circuit from
 //   ac/<id>/mesh.bin    its driving meshes, what the cars stand on and run into (js/acmesh.js)
 //   ac/<id>/scene.json, geo.bin, tex.bin  its own scenery (js/r3-ac.js)
+//   ac/<id>/edge.bin    where its white lines are, for track limits (js/acedge.js)
 (function (G) {
   'use strict';
   const F1 = G.F1, KEY = 'slip_ac', VER = 1;
@@ -26,6 +27,39 @@
       const flush = () => { if (n) put(buf.subarray(0, n)); n = 0; };
       return { write(b) { if (b.length > buf.length - n) flush(); if (b.length >= buf.length) put(b); else { buf.set(b, n); n += b.length; } }, close() { flush(); h.flush(); h.close(); return at; }, drop() { try { h.close(); } catch (e) { /* closed already */ } } };
     }
+    // the survey into its file: a line of JSON and the two tables
+    async function surveyTo(w, D) {
+      const near = v => Math.round(v * 1000) / 1000, head = Object.assign({}, D, { mesh: undefined, clsA: undefined, hA: undefined, x: Array.from(D.x, near), y: Array.from(D.y, near), z: Array.from(D.z, near), barr: D.barr.map(b => Array.from(b, near)), pit: D.pit && Object.assign({}, D.pit, { near: Array.from(D.pit.near), spots: D.pit.spots.map(s => s.map(near)) }, Object.fromEntries(['off', 'wi', 'wo', 'x', 'y', 'z', 'b', 'wl', 'wr'].map(k => [k, Array.from(D.pit[k], near)]))) });
+      const j = new TextEncoder().encode(JSON.stringify(head)), pad = -(8 + j.length) & 3, n = new Uint32Array([j.length + pad, D.clsA.length]);
+      w.write(new Uint8Array(n.buffer)); w.write(j); w.write(new Uint8Array(pad).fill(32)); w.write(new Uint8Array(D.hA.buffer)); w.write(D.clsA); return w.close();
+    }
+    // the track's edge lines, found in the scenery already saved in dir, and saved beside it
+    async function lines(dir, D) {
+      const file = async name => (await dir.getFileHandle(name)).getFile(), part = f => async (o, n) => new Uint8Array(await f.slice(o, o + n).arrayBuffer());
+      let S = null; try { S = JSON.parse(await (await file('scene.json')).text()); } catch (x) { /* kept without its scenery: by the survey alone */ }
+      let r = null; if (S) try { r = await AC.findEdges(S, part(await file('geo.bin')), part(await file('tex.bin')), D); } catch (x) { console.warn('edge lines', x); }
+      if (!r) r = await AC.findEdges(null, null, null, D);
+      return { bytes: 0, edge: r.e, r };
+    }
+    async function keep(dir, D, r) {
+      let w = null, bytes = 0; const u8 = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+      try { w = await writer(dir, 'edge.bin'); w.write(u8(new Uint32Array([AC.EDGE, D.N, (D.info && D.info.rev) || 1]))); for (const a of [...r.e, ...r.how]) w.write(u8(a)); bytes = w.close(); } catch (x) { if (w) w.drop(); console.warn('edge lines not saved', x); } // (no room, or another tab has it: found again next time)
+      return bytes;
+    }
+    // The lap laid down the middle of its own white lines, and those found: what was imported before this was done (astray: its
+    // middle off the road beside a wide run-off) and what the survey took for road by its surface alone (middleOf) surveyed again.
+    // D carries its driving meshes. Gives the survey to keep, its lines, and whether it is another than D
+    async function settle(dir, D) {
+      let moved = false, bytes = 0; const again = m => { const E = AC.resurvey(D, m); if (E.info.found < 0.98 || !E.line) return false; D = Object.assign({}, D, E); return moved = true; };
+      if (AC.astray(D)) try { again(null); } catch (x) { console.warn('survey', x); }
+      let L = await lines(dir, D);
+      const m = D.line && D.mesh && D.mesh.i.length ? AC.middleOf(D, L.r) : null;
+      if (m) try { if (again(m)) L = await lines(dir, D); } catch (x) { console.warn('survey', x); }
+      // (and checked all round, js/accheck.js: what is wrong with it put right, and written down with it)
+      const c = AC.check(D, L.r); if (c.fatal) { const x = new Error(c.fatal); x.code = 'badlap'; throw x; }
+      D.info = Object.assign({}, D.info, { check: c }); L.bytes = await keep(dir, D, L.r) || L.bytes;
+      return { D, L, moved: moved || !!(D.open || D.fill || D.flat || c.grid) };
+    }
     self.onmessage = async e => {
       const m = e.data; let open = [];
       try {
@@ -39,20 +73,26 @@
           let hsh = 2166136261; for (const c of JSON.stringify([t.folder, l.id, l.ai.size, l.models.map(f => [f.path.split('/').pop(), f.size])])) hsh = Math.imul(hsh ^ c.charCodeAt(0), 16777619);
           const slug = (t.folder + (l.id ? '-' + l.id : '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
           const id = 'ac-' + (slug || 'track') + '-' + (hsh >>> 0).toString(36);
-          const base = await root(); try { await base.removeEntry(id, { recursive: true }); } catch (x) { /* new */ }
-          const dir = await base.getDirectoryHandle(id, { create: true });
+          // (into a folder of its own: the same track's earlier copy stays until this one is ready, and is still there when this one is stopped)
+          const base = await root(), dn = id + '.' + m.tag, dir = await base.getDirectoryHandle(dn, { create: true });
           try {
             const file = async (name, o) => { const w = await writer(dir, name); open.push(w); return w; };
             const T = m.scenery ? await file('tex.bin') : null, Q = m.scenery ? await file('geo.bin') : null;
             const r = await AC.convert(t, l, m.scenery ? { tex: async b => T.write(b), geo: async b => Q.write(b) } : null, (p, s) => tell('say', { p, s }));
             let bytes = 0;
             if (T) { bytes += T.close() + Q.close(); const j = new TextEncoder().encode(JSON.stringify(r.scene)), w = await file('scene.json'); w.write(j); bytes += w.close(); }
-            const D = r.survey, near = v => Math.round(v * 1000) / 1000, head = Object.assign({}, D, { clsA: undefined, hA: undefined, x: Array.from(D.x, near), y: Array.from(D.y, near), z: Array.from(D.z, near), barr: D.barr.map(b => Array.from(b, near)), pit: D.pit && Object.assign({}, D.pit, { near: Array.from(D.pit.near), spots: D.pit.spots.map(s => s.map(near)) }, Object.fromEntries(['off', 'wi', 'wo', 'x', 'y', 'z', 'b', 'wl', 'wr'].map(k => [k, Array.from(D.pit[k], near)]))) });
-            const j = new TextEncoder().encode(JSON.stringify(head)), pad = -(8 + j.length) & 3, w = await file('survey.bin'), n = new Uint32Array([j.length + pad, D.clsA.length]);
-            w.write(new Uint8Array(n.buffer)); w.write(j); w.write(new Uint8Array(pad).fill(32)); w.write(new Uint8Array(D.hA.buffer)); w.write(D.clsA); bytes += w.close();
             { const M = r.mesh, w = await file('mesh.bin'), u8 = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength); w.write(u8(new Uint32Array([M.p.length, M.i.length, M.w.length]))); for (const a of [M.p, M.i, M.w, M.s]) w.write(u8(a)); bytes += w.close(); }
-            tell('done', { id, bytes, info: D.info, tris: r.scene ? r.scene.tris : 0, scenery: !!r.scene });
-          } catch (x) { for (const w of open) w.drop(); try { await base.removeEntry(id, { recursive: true }); } catch (y) { /* nothing written */ } throw x; }
+            // (a track whose lines cannot be read still races, to its road's usual width)
+            tell('say', { p: 0.99, s: 'Finding the white lines' });
+            let D = r.survey; try { const q = await settle(dir, Object.assign({}, D, { mesh: r.mesh })); D = q.D; bytes += q.L.bytes; } catch (x) { if (x.code === 'badlap') throw x; console.warn('edge lines', x); }
+            bytes += await surveyTo(await file('survey.bin'), D);
+            tell('done', { id, dir: dn, bytes, info: D.info, tris: r.scene ? r.scene.tris : 0, scenery: !!r.scene });
+          } catch (x) { for (const w of open) w.drop(); try { await base.removeEntry(dn, { recursive: true }); } catch (y) { /* nothing written */ } throw x; }
+        } else if (m.k === 'mend') {
+          // (a track of an earlier version: its lap's middle put right, js/accore.js resurvey, in a file beside the first, and its lines found)
+          const dir = await (await root()).getDirectoryHandle(m.id), q = await settle(dir, m.D);
+          if (q.moved) { const w = await writer(dir, 'survey2.bin'); try { await surveyTo(w, q.D); } catch (x) { w.drop(); console.warn('survey', x); } }
+          tell('mended', { D: q.moved ? Object.assign(q.D, { mesh: undefined }) : null, info: q.D.info, edge: q.L.edge, slack: AC.slack(q.L.r.how) });
         }
       } catch (x) {
         const full = x && x.name === 'QuotaExceededError', mem = x instanceof RangeError;
@@ -60,7 +100,7 @@
       }
     };`;
   function job() {
-    const url = URL.createObjectURL(new Blob(['(' + G.F1AC.main.toString() + ')(self);\n' + MAIN], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob(['(' + G.F1AC.main.toString() + ')(self);\n(' + G.F1AC.edgeSrc.toString() + ')(self);\n(' + G.F1.ACMesh.src.toString() + ')(self);\n(' + G.F1AC.checkSrc.toString() + ')(self);\n' + MAIN], { type: 'text/javascript' }));
     const w = new Worker(url); URL.revokeObjectURL(url);
     let want = null, say = null;
     w.onmessage = e => {
@@ -119,19 +159,24 @@
   }
 
   // ---------- reading back ----------
-  async function dirOf(id) { return (await (await navigator.storage.getDirectory()).getDirectoryHandle('ac')).getDirectoryHandle(id); }
+  // (each import has a folder of its own, its entry's dir; before 2026-12-23 it was the circuit's id. fresh: the ones being checked, not listed yet)
+  const fresh = {}, home = e => e.dir || e.def.id, dirName = id => fresh[id] || (entry(id) ? home(entry(id)) : id); let busy = null;
+  async function dirOf(id) { return (await (await navigator.storage.getDirectory()).getDirectoryHandle('ac')).getDirectoryHandle(dirName(id)); }
+  const wipe = async name => { try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle('ac')).removeEntry(name, { recursive: true }); } catch (e) { /* not there */ } };
   const fileOf = async (id, name) => (await (await dirOf(id)).getFileHandle(name)).getFile();
   // what an import cut short has left behind (stopped, or the page closed): any folder no list knows
   async function tidy() {
     try {
-      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('ac'), known = new Set(list.map(e => e.def.id));
-      try { for (const e of JSON.parse(localStorage.getItem(KEY)) || []) known.add(e.def.id); } catch (e) { /* no list */ } // (another tab's too)
-      const old = []; for await (const name of dir.keys()) if (!known.has(name)) old.push(name);
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('ac'), known = new Set(list.map(home));
+      try { for (const e of JSON.parse(localStorage.getItem(KEY)) || []) known.add(home(e)); } catch (e) { /* no list */ } // (another tab's too)
+      const old = []; for await (const name of dir.keys()) if (!known.has(name) && !(busy && name.endsWith('.' + busy))) old.push(name);
       for (const n of old) await dir.removeEntry(n, { recursive: true }).catch(() => {}); // (one being written in another tab is locked, and stays)
     } catch (e) { /* nothing there yet */ }
   }
-  async function survey(id) {
-    const b = await (await fileOf(id, 'survey.bin')).arrayBuffer(), [n, cells] = new Uint32Array(b, 0, 2);
+  // raw: its meshes as they were read, before what the check found wrong with them is put right (js/accheck.js)
+  async function survey(id, raw) {
+    const whole = async f => { const b = await (await fileOf(id, f)).arrayBuffer(), [n, cells] = new Uint32Array(b, 0, 2); if (b.byteLength !== 8 + n + cells * 3) throw new Error('cut short'); return [b, n, cells]; };
+    const [b, n, cells] = await whole('survey2.bin').catch(() => whole('survey.bin')); // (survey2: surveyed again, see mend)
     const D = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)));
     D.hA = new Int16Array(b.slice(8 + n, 8 + n + cells * 2)); D.clsA = new Uint8Array(b.slice(8 + n + cells * 2, 8 + n + cells * 3));
     // (a track brought in before 2026-12-23 has no meshes: it is driven on its tables, as it was, until it is imported again)
@@ -140,7 +185,28 @@
       const take = (T, n) => { const a = new T(m, o, n); o += a.byteLength; return a; };
       D.mesh = { p: take(Float32Array, np), i: take(Uint32Array, ni), w: take(Float32Array, nw), s: take(Uint8Array, ni / 3) };
     } catch (e) { /* none */ }
-    return D;
+    return raw ? D : G.F1AC.mended(D);
+  }
+  // its white lines, if they were found from this same centreline: they are measured from it, so a survey of another revision
+  // (info.rev) has them found again
+  async function savedLines(id, D) {
+    try {
+      const b = await (await fileOf(id, 'edge.bin')).arrayBuffer(), [v, n, rev] = new Uint32Array(b, 0, 3);
+      if (v === G.F1AC.EDGE && n === D.N && rev === ((D.info && D.info.rev) || 1)) { D.edge = [new Float32Array(b.slice(12, 12 + 4 * n)), new Float32Array(b.slice(12 + 4 * n, 12 + 8 * n))]; D.slack = G.F1AC.slack([new Uint8Array(b, 12 + 8 * n, n), new Uint8Array(b, 12 + 9 * n, n)]); }
+    } catch (e) { /* not found yet: mend */ }
+  }
+  // A track brought in by an earlier version of the game, put right when it is first loaded: its lap's middle where that had left the
+  // road, and its white lines. Some seconds, once, and waited for, as the race is judged by them; past half a minute the race
+  // goes on without, and the next one has them. Gives the survey to use.
+  async function mend(id, D) {
+    if (blocked()) return D;
+    const J = job(), o = Object.assign({}, D);
+    const got = J.ask({ k: 'mend', id: dirName(id), D: o }).then(m => {
+      if (F1.RealData[id]) { F1.RealTracks.lines(id, m.edge, m.slack); return D; } // (too late for this race)
+      if (m.D) { D = Object.assign(m.D, { mesh: D.mesh }); unlearn(id); }
+      D.info = m.info; D.edge = m.edge; D.slack = m.slack; return G.F1AC.mended(D);
+    }).catch(e => { console.warn('edge lines', e); return D; }).finally(J.stop);
+    return Promise.race([got, new Promise(r => setTimeout(r, 30000, D))]);
   }
   async function readScenery(id) {
     const [s, geo, tex] = await Promise.all(['scene.json', 'geo.bin', 'tex.bin'].map(n => fileOf(id, n)));
@@ -151,10 +217,42 @@
   // leaves the list, with a word to the player
   async function load(id) {
     const RD = F1.RealData; if (RD[id]) return;
-    try { RD[id] = await survey(id); } catch (e) {
+    let D; try { D = await survey(id); } catch (e) {
       await remove(id, true);
       const x = new Error('The browser has cleared this imported track. Import it again to race on it.'); x.code = 'gone'; throw x;
     }
+    await savedLines(id, D);
+    if (!D.edge) { const R = await survey(id, true).catch(() => D); D = await mend(id, R); }
+    if (D.flat) delete D.mesh;
+    const e = entry(id); if (e && !e.trial) { e.trial = await prove(id, D, e.def) || { ok: null }; save(); } // (null: no car could be sent)
+    if (e && e.trial) as(D, e.trial);
+    RD[id] = D;
+  }
+  // The last of the checks: an AI car drives one lap of it (js/learnjob.js trial). Where it cannot get round, it is tried without
+  // what may be at fault: on the lap's tables instead of the mod's meshes (flat), to the road's usual width instead of the white
+  // lines found (plain), and both; the first way that serves is kept, else the one with the fewest places of trouble. Gives the
+  // lap, { ok, at, flat, plain }; null where no car could be sent. (The data goes in and out of the builder's reach for it:
+  // building levels the copy it is given.)
+  function as(D, t) { if (t.flat) delete D.mesh; if (t.plain) { delete D.edge; delete D.slack; } return D; }
+  async function prove(id, D, def, say) {
+    const LJ = F1.LearnJob; if (!LJ || !LJ.trial || !def) return null;
+    const had = F1.Tracks.REAL.some(d => d.id === id); if (!had) F1.Tracks.REAL.push(def);
+    const run = async way => {
+      const C = as(Object.assign({}, D, { hA: D.hA && D.hA.slice(), clsA: D.clsA && D.clsA.slice() }), way); if (C.mesh) C.mesh = Object.assign({}, D.mesh);
+      F1.RealData[id] = C; F1.Race.forgetTrack(id);
+      try { return await LJ.trial(id); } catch (e) { console.warn('test lap', e); return null; } finally { delete F1.RealData[id]; F1.Race.forgetTrack(id); }
+    };
+    try {
+      if (say) say(0.995, 'An AI driver tries it out');
+      let best = null; const bad = r => r.at.length + 3 * r.rec + (r.t < 400 ? 0 : 100);
+      for (const way of [{}, { flat: true }, { plain: true }, { flat: true, plain: true }]) {
+        if ((way.flat && !D.mesh) || (way.plain && !D.edge)) continue;
+        const r = await run(way); if (!r) continue;
+        Object.assign(r, way); if (!best || bad(r) < bad(best)) best = r;
+        if (r.ok) return r;
+      }
+      return best;
+    } finally { if (!had) { const R = F1.Tracks.REAL, k = R.findIndex(d => d.id === id); if (k >= 0) R.splice(k, 1); } }
   }
   // what the drivers learned of a circuit (js/learnjob.js): gone with it, and when it is brought in anew, its road measured again
   function unlearn(id) {
@@ -163,7 +261,7 @@
     for (let i = localStorage.length - 1; i >= 0; i--) { const q = localStorage.key(i); if (q && /^slipstream\.(learn|line)/.test(q) && (q + '.').includes('.' + id + '.')) localStorage.removeItem(q); }
   }
   async function remove(id, gone) {
-    const k = list.findIndex(e => e.def.id === id); if (k >= 0) list.splice(k, 1);
+    const name = dirName(id), k = list.findIndex(e => e.def.id === id); if (k >= 0) list.splice(k, 1);
     save();
     const R = F1.Tracks.REAL, r = R.findIndex(d => d.id === id); if (r >= 0) R.splice(r, 1);
     if (F1.Premade) delete F1.Premade[id];
@@ -173,7 +271,7 @@
     if (F1.R3 && F1.R3.uncache) F1.R3.uncache(id);
     if (F1.R3AC) F1.R3AC.drop(id);
     unlearn(id);
-    if (!gone) try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle('ac')).removeEntry(id, { recursive: true }); } catch (e) { /* not there */ }
+    if (!gone) await wipe(name);
   }
 
   // ---------- bringing one in ----------
@@ -183,30 +281,40 @@
     await tidy();
     const J = job();
     let r; try { r = await J.ask(Array.isArray(src) ? { k: 'open', folder: src } : { k: 'open', zip: src }); } catch (e) { J.stop(); throw e; }
+    let left = false; // (cancelled)
     return {
-      tracks: r.tracks, stop: J.stop,
+      tracks: r.tracks, stop() { left = true; J.stop(); setTimeout(tidy, 5000); }, // (its files stay locked for a moment)
       async take(t, l, opts, say) {
-        const lay = r.tracks[t].layouts[l], sc = !opts || opts.scenery !== false;
+        const lay = r.tracks[t].layouts[l], sc = !opts || opts.scenery !== false, tag = Date.now().toString(36); let d = null, ok = false;
+        busy = tag;
         try {
           // (kept, not cleared when the disk runs low, where the browser grants it)
           if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
           const est = navigator.storage.estimate ? await navigator.storage.estimate() : null, need = sc ? Math.min(450e6, lay.size * 0.6) + 10e6 : 10e6;
           if (est && est.quota && est.quota - est.usage < need) { const x = new Error('There is not enough storage left in this browser: this track needs about ' + Math.round(need / 1e6) + ' MB.'); x.code = 'full'; throw x; }
-          const d = await J.ask({ k: 'convert', t, l, scenery: sc }, say), old = entry(d.id);
+          d = await J.ask({ k: 'convert', t, l, tag, scenery: sc }, say); const old = entry(d.id); fresh[d.id] = d.dir;
           const def = defOf(d.id, lay, d);
           if (say) say(0.99, 'Checking the circuit');
           // (built once here: a survey the builder cannot use must not reach the list)
           F1.RealData[d.id] = await survey(d.id); F1.Race.forgetTrack(d.id);
-          let tr; try { tr = F1.Tracks.build(def); } catch (e) { console.warn('imported circuit', e); await remove(d.id); throw new Error('The track was read, but the game could not build a circuit from it.'); }
+          let tr; try { tr = F1.Tracks.build(def); } catch (e) { console.warn('imported circuit', e); throw new Error('The track was read, but the game could not build a circuit from it.'); }
           delete F1.RealData[d.id]; F1.Race.forgetTrack(d.id); // (read afresh for the race: building it has levelled this copy)
-          const e = { v: VER, def, lite: liteOf(tr), at: Date.now(), bytes: d.bytes, tris: Math.round(d.tris), hasScenery: d.scenery, own: old ? !!old.own : false, info: d.info };
+          const S = await survey(d.id); await savedLines(d.id, S); const trial = await prove(d.id, S, def, say);
+          if (left) { const x = new Error('Stopped.'); x.code = 'stopped'; throw x; }
+          const e = { v: VER, dir: d.dir, def, lite: liteOf(tr), at: Date.now(), bytes: d.bytes, tris: Math.round(d.tris), hasScenery: d.scenery, own: old ? !!old.own : false, info: d.info, trial };
           const k = list.findIndex(q => q.def.id === d.id); if (k >= 0) list.splice(k, 1);
-          unlearn(d.id); list.push(e); enlist(e);
+          list.push(e);
+          if (!save()) { list.pop(); if (old) list.splice(k, 0, old); throw new Error('The browser would not save the track’s entry. Its storage may be full.'); }
+          ok = true; delete fresh[d.id]; unlearn(d.id); enlist(e);
           if (F1.R3 && F1.R3.uncache) F1.R3.uncache(d.id);
           if (F1.R3AC) F1.R3AC.drop(d.id);
-          if (!save()) { await remove(d.id); throw new Error('The browser would not save the track’s entry. Its storage may be full.'); }
+          if (old && home(old) !== d.dir) await wipe(home(old));
           return e;
-        } finally { J.stop(); }
+        } finally {
+          J.stop(); if (busy === tag) busy = null;
+          // (not kept: its data out of the builder's reach, and its files gone; an earlier copy is untouched)
+          if (d && !ok) { delete fresh[d.id]; delete F1.RealData[d.id]; F1.Race.forgetTrack(d.id); await wipe(d.dir); }
+        }
       },
     };
   }
@@ -222,8 +330,17 @@
     return s3tc;
   }
   function setOwn(id, own) { const e = entry(id); if (!e || e.own === !!own) return; e.own = !!own; save(); if (F1.R3 && F1.R3.uncache) F1.R3.uncache(id); if (own && F1.R3AC) F1.R3AC.drop(id); }
+  // what the checks found, for the player to read
+  function checked(e) {
+    const c = e.info && e.info.check, t = e.trial, fixed = [], n = (k, one, many) => { if (k) fixed.push(k === 1 ? 'one ' + one : k + ' ' + many); }, out = [];
+    if (c) { n(c.gates, 'wall across the road', 'walls across the road'); n(c.holes, 'hole in it', 'holes in it'); n(c.ledges, 'step in it', 'steps in it'); n(c.grid, 'blocked grid place', 'blocked grid places'); }
+    if (fixed.length && !(c.flat || (t && t.flat))) out.push('Put right on it: ' + fixed.join(', ') + '.');
+    if (t && t.ok) out.push(`An AI driver has tried it out and got round without trouble, in ${Math.floor(t.t / 60)}:${(t.t % 60).toFixed(1).padStart(4, '0')}.`);
+    else if (t && t.ok === false) out.push(t.t < 400 && t.at.length ? `An AI driver had trouble on it, at ${t.at.slice(0, 4).map(m => (m / 1000).toFixed(1)).join(', ')} km into the lap. It can be raced, but expect mistakes there.` : 'An AI driver could not get round it. You can drive it, but a race against others will not go well.');
+    return out;
+  }
   function rename(id, name) { const e = entry(id), n = String(name).replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!e || !n) return; e.def.name = n; save(); if (F1.Race.renameTrack) F1.Race.renameTrack(id, n); }
 
   for (const e of list) enlist(e);
-  F1.ACImport = { list: () => list.slice(), entry, open, load, remove, readScenery, scenery, setOwn, rename, blocked };
+  F1.ACImport = { list: () => list.slice(), entry, open, load, remove, readScenery, scenery, setOwn, rename, checked, blocked };
 })(typeof window !== 'undefined' ? window : globalThis);
