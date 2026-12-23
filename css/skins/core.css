@@ -220,6 +220,7 @@ canvas#menubg { display: none; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 24px; }
 .split, .two { min-height: 0; }
 #scr-setup .two, #scr-carsetup .two { height: calc(100% - 68px); }
+#scr-setup .two { grid-template-rows: auto minmax(0, 1fr); row-gap: 0; } #scr-setup .two > .weekend { grid-column: 2; grid-row: 1 / 3; }
 .opts { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 2px; }
 .two.adv .opts, .two.wh .opts, #scr-settings .opts, #scr-keys .opts { max-height: 68vh; }
 .opts-one { max-width: 860px; }
@@ -230,6 +231,10 @@ canvas#menubg { display: none; }
 .opt .pips.bar { position: relative; height: 3px; background: var(--line); } .opt .pips.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; }
 .opt.sec { display: flex; min-height: 0; margin-top: 12px; padding: 6px 0; background: none; cursor: default; font-weight: 700; }
 .opt.info { cursor: default; color: var(--ink-2); }
+/* an option that belongs to the one above it, and is there only while that one asks for it */
+.opt.dep > .on { position: relative; padding-left: 1.5em; } .opt.dep > .on::before { content: ''; position: absolute; left: .25em; top: .1em; width: .65em; height: .55em; border: solid currentColor; border-width: 0 0 2px 2px; opacity: .5; }
+/* the groups of a long list, in a bar over it (S.setup in js/ui.js makes both from one list) */
+.grps { display: flex; gap: 4px; flex: none; margin: 0 0 12px; overflow-x: auto; scrollbar-width: none; } .grps button { flex: none; min-height: 40px; padding: 0 16px; font-weight: 700; color: var(--ink-2); white-space: nowrap; } .grps button:hover { color: var(--ink); } .grps .on { color: var(--ink); box-shadow: inset 0 -3px var(--accent); }
 .km .opt { grid-template-columns: minmax(0, 1fr) 220px; } #scr-wheelmap .opt { grid-template-columns: minmax(0, 1fr) auto; }
 .weekend { align-self: start; display: flex; flex-direction: column; gap: 8px; } .wk-info { padding: 14px 16px; background: var(--panel); }
 .wk-trk { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 12px; } .wk-trk > div:only-child { grid-column: 1 / -1; } .wk-trk canvas { width: 150px; height: 96px; display: block; } .wk-ct { display: flex; align-items: center; gap: 8px; }
@@ -356,6 +361,7 @@ body.compact .tm-card { position: relative; right: auto; bottom: auto; width: au
 body.compact .split, body.compact .two, body.compact #scr-setup .two, body.compact #scr-carsetup .two { display: flex; flex-direction: column; height: auto; } body.compact .two .opts, body.compact .opts { max-height: none; overflow: visible; } body.compact .opt { grid-template-columns: minmax(0, 1fr) minmax(150px, 46%); min-height: 54px; padding: 6px 8px 6px 14px; } body.compact .opt .val { grid-template-columns: 44px minmax(0, 1fr) 44px; } .opt .val .v { overflow-wrap: anywhere; line-height: 1.2; }
 @media (max-width: 560px) { body.compact .opt { grid-template-columns: minmax(0, 1fr) 54%; } body.compact .opt .val { grid-template-columns: 40px minmax(0, 1fr) 40px; } }
  body.compact .opt .ar { min-height: 42px; } body.compact .ctl-grid { grid-template-columns: 1fr; }
+body.compact #scr-setup { scroll-padding-top: 112px; } body.compact .grps { position: sticky; top: var(--head); z-index: 6; margin: 0 -14px 10px; padding: 0 14px; background: var(--ground); } body.compact .grps button { min-height: 46px; padding: 0 14px; }
 body.compact .pause-info { position: relative; right: auto; top: auto; transform: none; width: auto; margin: 0 max(16px, var(--safe-r)) 96px max(16px, var(--safe-l)); } body.compact .menu-wrap > .res-scroll { max-height: none; overflow-x: auto; } body.compact table.res { font-size: 13px; } body.compact table.res th, body.compact table.res td { padding: 6px 7px; } body.compact .res-actions { flex-wrap: wrap; position: sticky; bottom: 0; z-index: 3; } body.compact .res-actions .btn { flex: 1 1 140px; min-width: 0; padding-left: 12px; padding-right: 10px; } body.compact .res-actions .btn span:first-child { white-space: normal; }
 body.compact .pf-stats, body.compact .pf-stats.tt { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); } body.compact .pf-two { display: flex; flex-direction: column; align-items: stretch; } body.compact .pf-tbl, body.compact .pf-tro { max-height: none; }
 @media (orientation: portrait) { body.compact table.res :is(th, td):is(:nth-child(3), :nth-child(7):nth-last-child(2), :nth-child(4):nth-last-child(4)) { display: none; } }

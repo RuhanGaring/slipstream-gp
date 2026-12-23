@@ -153,7 +153,7 @@ prompts `.foot` are hidden. A first tap on something that previews only shows it
 | `genSaved` | `.gx-grid` of `.gx-card`, `.gx-act` buttons, or `.gx-empty` |
 | `team` | `.tm-list` of 10 `.tr-row` (`.sw` colour, `.nm`, `.pu` power unit, `.rt` rating), the team card |
 | `driver` | 2 `.dr-card`, the team card |
-| `setup` | `.opts` (sections `.opt.sec`, rows), `.weekend` with the race info, and the way on `.btn.go` |
+| `setup` | `.grps`, a bar with a button per group (`.on`: the one in focus); `.opts` (headings `.opt.sec`, rows, `.opt.dep` for an option that belongs to the one above it); `.weekend` with the race info, and the way on `.btn.go`. Groups, order, names and help lines live once, in `SETUP` in js/ui.js: a theme styles `.grps`, or draws its own from `scr.groups` (`{ id, name, short, head, items }`) with `scr.toGroup(k)`, and keeps no list. An option that does not apply is `item.gone` and hidden; `.opts` then fires the event `rows`, for a theme that measures the list |
 | `carsetup` | `.opts`, 22 rows; `.cs-panel` (live: help for the row in focus and 8 numbers), reset, done |
 | `settings` | first row `.opt.tabrow` is the section chooser: `scr.sections = { names, ids, at, set(k) }` lets you draw tabs instead (hide the row only if your tabs work with keyboard and pad: simplest is to keep it as the item and draw it as the tab bar). Then rows, `.btn.apply` (`.dim` when nothing waits), BACK. Up to about 25 rows: it scrolls |
 | `gfxadv` | two columns of rows, `.two.adv` |

@@ -92,6 +92,9 @@ body.compact #shade.on.show { background: rgba(8, 8, 12, .72); }
 /* race setup and settings: option rows a thumb can work */
 body.compact .two, body.compact #scr-setup .two, body.compact #scr-carsetup .two { display: flex; flex-direction: column; gap: 14px; height: auto; }
 body.compact #scr-setup .opts, body.compact #scr-carsetup .opts { overflow: visible; padding: 0; -webkit-mask-image: none; mask-image: none; }
+body.compact #scr-setup { scroll-padding-top: 112px; }
+body.compact .grps { position: sticky; top: 48px; z-index: 6; margin: 0 -14px; padding: 0 14px; background: #0b0b10; }
+body.compact .grps button { height: 46px; padding: 0 14px; }
 body.compact .opt { grid-template-columns: minmax(0, 1fr) minmax(150px, 46%); min-height: 54px; padding: 6px 6px 6px 14px; }
 body.compact .opt .on { font-size: 14px; }
 body.compact .opt .on small { font-size: 11px; }
