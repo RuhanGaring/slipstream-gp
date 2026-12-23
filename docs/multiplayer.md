@@ -40,7 +40,7 @@ Each machine works out the hit for its own car only, against the other car as sh
 speed, never by its place. Both sides then tell each other the momentum they gave (`imp`), and each goes to the mean as a
 push over 18 steps (75 ms). A bump that only one side felt is taken over by the other, but only if the two cars were
 within 15 cm of each other on that screen. Nobody is hit by a car that is seen to be further away. One bump gives a car at
-most 8 m/s. Damage is worked out by each car's owner.
+most 8 m/s before the two sides have compared notes. Damage is worked out by each car's owner.
 
 What it cannot do: with 150 to 200 ms between two players, each sees the other up to half a metre from where they truly
 are in a hard shove. The hit is then felt a little late or softer, and sometimes by one of the two first.
@@ -82,9 +82,25 @@ be a third.
 
 ## Strangers' data
 
-Everything another player sends is checked for type, length, range and rate before it is used; what does not fit is
-dropped and counted, and a flood ends the connection. A guest can only speak about their own car. Names are cut to 16
-letters and only ever shown as text. Nothing received is run. The host can remove a player.
+Everything another player sends is held against a table of what that kind of message looks like, item by item, before
+anything is read from it (`EVENTS` in js/netsim.js for the race, `FROM_GUEST` and `FROM_HOST` in js/net.js for the
+session). A new kind of message has to be entered there or it is dropped. What fits is then judged by the race:
+
+- A guest can only speak about their own car.
+- A lap counts if it is the next one, comes at least half a usual lap after the one before, and its time is the time in
+  between.
+- Hits are taken in at eight a second at most and never more than four at once in one car, as each has to be worked out.
+- One state of a car in a packet; states older than 4 seconds are dropped, and none is carried forward by more than 1.5.
+- Messages are counted before they are read, long ones several times. Who goes far beyond the limit is shown out.
+- What the host passes on for guests has a smaller queue than the host's own word; results are never dropped.
+- The lobby goes out five times a second at most. A guest's machine builds a circuit only when the host has stopped at it
+  for half a second, and keeps the last two.
+- An error while using a message costs that message only. If the race's thread ends all the same, the session ends and
+  says so.
+
+Names are cut to 16 letters and only ever shown as text. Nothing received is run. The host can remove a player. What a
+modified game can still do: drive its own car as it likes, faster than the car could go for instance. It is a game among
+friends, not a league.
 
 ## What is not in it
 
@@ -92,5 +108,5 @@ Rewinds, pausing, moving the host to another player, joining a race that is runn
 
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby
+    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby wreck guard quit
     TRACK=montaurele V=1 node tools/nettest.js race

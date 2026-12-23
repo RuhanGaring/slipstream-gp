@@ -480,7 +480,7 @@
       strip.appendChild(use(di, h('div', 'cell day', `<div><div class="when">Daily race, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</div><h4>${esc(short(dd.name))}</h4><p>${esc(day.teamName)}, ${day.laps} laps from P${day.grid}</p><div class="end">${done ? 'Your best today: P' + done : 'Not raced yet'}</div></div><canvas data-lap="${day.track}" data-w=".42"></canvas>`)));
       di.el.title = `New race in ${mins()}`;
       const SAY = { last: () => [`Race again`, `${name(last.track)}, ${D().TEAMS[last.team].name}`], quick: () => ['Quick race', 'Any circuit, any team'], weekend: () => ['Grand Prix weekend', 'Practice, qualifying, race'], tt: () => ['Time trial', 'Against your own ghost'],
-        champ: () => ['Championship', champ ? `Round ${champ.round + 1} of ${N}, ${short(DEFS[champ.round].name)}` : `${N} rounds, one title`], career: () => ['Career', career ? `Season ${career.career.season}, round ${career.round + 1} of ${N}` : 'Start in the slowest car'] };
+        net: () => ['Multiplayer Beta', 'Race your friends online'], champ: () => ['Championship', champ ? `Round ${champ.round + 1} of ${N}, ${short(DEFS[champ.round].name)}` : `${N} rounds, one title`], career: () => ['Career', career ? `Season ${career.career.season}, round ${career.round + 1} of ${N}` : 'Start in the slowest car'] };
       for (const i of rest) { const s = SAY[i.id] ? SAY[i.id]() : [text.get(i).title, text.get(i).text]; strip.appendChild(use(i, h('div', 'cell', `<h4>${esc(s[0])}</h4><p>${esc(s[1])}</p>`))); }
       const won = TR.filter(t => P.trophies[t[0]]).length;
       const stat = use(by('profile', 0), h('div', 'stat', `${icon('person')}<span><b>${P.races}</b>races</span><span><b>${P.wins}</b>wins</span><span><b>${P.podiums}</b>podiums</span><span><b>${won}/${TR.length}</b>trophies</span>`));
@@ -498,7 +498,7 @@
       scr.items.filter(i => i.tab === k && (!ids || ids(i))).forEach(i => { const s = say(i); el.appendChild(use(i, h('div', 'row', `<b>${esc(TITLES[s.title] || low(s.title))}</b><small>${esc(LINE[i.id] || s.text)}</small>`))); });
       return el;
     };
-    const LINE = { 'quick-r': 'Pick a circuit and a team', 'weekend-r': 'Practice, knockout qualifying, race', 'tt-r': 'Hot laps against your own ghost', spectate: 'A full race from every camera', 'last-r': last ? `${name(last.track)}, ${D().TEAMS[last.team].name}` : '', 'profile-s': `${P.races} races, ${P.wins} wins, ${P.podiums} podiums`,
+    const LINE = { 'quick-r': 'Pick a circuit and a team', 'net-r': 'Race your friends online', 'weekend-r': 'Practice, knockout qualifying, race', 'tt-r': 'Hot laps against your own ghost', spectate: 'A full race from every camera', 'last-r': last ? `${name(last.track)}, ${D().TEAMS[last.team].name}` : '', 'profile-s': `${P.races} races, ${P.wins} wins, ${P.podiums} podiums`,
       'career-s': career ? (career.offers ? 'Your contract offers are waiting' : `Season ${career.career.season}, round ${career.round + 1} of ${N}`) : 'Start in the slowest car, earn a better seat', 'champ-s': champ ? `Round ${champ.round + 1} of ${N}, ${short(DEFS[champ.round].name)}` : `${N} rounds, points for the top ten, one title`, 'career-new': 'Start again in the slowest car', 'champ-new': 'A fresh title fight', 'daily-r': `${day.name}, ${day.laps} laps from P${day.grid}` };
     {
       const left = list(1, i => !/^trk-/.test(i.id)), at = h('div', 'atlas sheet'), grid = h('div', 'grid');

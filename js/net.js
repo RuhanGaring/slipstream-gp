@@ -202,6 +202,23 @@
   const DEF = { mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track' };
   function cleanSet(s) { const o = {}; for (const k in SETS) o[k] = s && SETS[k].includes(s[k]) ? s[k] : DEF[k]; if (o.mode === 'arcade' && (o.weather === 'rain' || o.weather === 'mixed')) o.weather = 'cloudy'; return o; }
 
+  // ---------- what a message may look like ----------
+  // One table each way, checked before anything else happens with a message (js/netsim.js fits). What is not in it, or has
+  // one item of the wrong type, is dropped. What may stand in it is judged where it is used. (r: the race's own, js/netsim.js)
+  const { is, fits } = NS, NUM = is.int(0, 1e6), RN = is.int(0, 255), IDENT = is.text(120, TRACK_ID), NAME = is.text(200), OPT = f => is.or(is.nil, f), TRK = is.one('ok', 'none', 'diff', 'busy');
+  const WHO = { name: NAME, team: is.int(0, 99), driver: is.int(0, 1), ready: is.or(is.nil, is.bool) };
+  const FROM_GUEST = {
+    hello: is.row(is.any, is.obj(Object.assign({ p: is.int(0, 1e6), v: is.text(80) }, WHO))), me: is.row(is.any, is.obj(WHO)), p: is.row(is.any, is.num(0, 1e12), is.num(0, 60000)),
+    shape: is.row(is.any, NUM), prep: is.row(is.any, NUM, is.int(0, 100)), trk: is.row(is.any, NUM, TRK), loaded: is.row(is.any, RN), back: is.row(is.any, RN), r: is.row(is.any, RN, is.list(1, 20, is.any)), bye: is.row(is.any),
+  };
+  const PLAYER = is.row(is.int(0, 99), NAME, is.int(0, 99), is.int(0, 1), is.bit, TRK, is.num(0, 60000), is.bit, is.int(0, 100)), CARNO = is.int(0, 19), BYCAR = f => x => is.obj({})(x) && Object.keys(x).length <= 20 && Object.keys(x).every(k => /^1?\d$/.test(k) && f(x[k]));
+  const FROM_HOST = {
+    q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9))), hi: is.row(is.any, is.int(1, 99)), go: is.row(is.any, RN), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
+    lobby: is.row(is.any, is.obj({ players: is.list(1, 99, PLAYER), track: OPT(is.obj({ n: NUM, id: IDENT, name: NAME, kind: is.one('import', 'made', 'game'), print: is.text(64) })), set: is.obj({}), state: is.text(20) })),
+    start: is.row(is.any, is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}) })),
+    shape: is.row(is.any, NUM, is.text(MSG * 3)), r: is.row(is.any, RN, is.list(1, 20, is.any)),
+  };
+
   // ---------- a session ----------
   // host: its players (Map: number, player), itself number 0. A guest: one connection, and the lobby as the host tells it
   let S = null, beat = null;
@@ -242,29 +259,29 @@
     }
     refuse(p, why) { p.d.event(['no', why]); p.d.close(); }
     fromGuest(p, text) {
+      // (so many messages a second and no more, a long one counting as several, whatever is in them; whoever goes far beyond is shown out)
+      const t = now(); p.tok = Math.min(400, p.tok + (t - p.tokT) * 0.15); p.tokT = t; p.tok -= 1 + (text.length >> 11);
+      if (p.tok < 0) { this.dropped++; if (p.tok < -3000) { if (p.id > 0) this.kick(p.id, 'flood'); else p.d.close(); } return; }
       if (text.length > MSG) { this.dropped++; return; }
-      // (so many messages a second and no more; whoever goes far beyond is shown out)
-      const t = now(); p.tok = Math.min(400, p.tok + (t - p.tokT) * 0.15); p.tokT = t; if (--p.tok < 0) { this.dropped++; if (p.tok < -3000 && p.id > 0) this.kick(p.id, 'flood'); return; }
       let m; try { m = JSON.parse(text); } catch (e) { this.dropped++; return; }
-      if (!Array.isArray(m) || typeof m[0] !== 'string') { this.dropped++; return; }
+      // (an older version is told so, whatever else its first message looks like)
+      if (p.id < 0 && Array.isArray(m) && m[0] === 'hello' && m[1] && typeof m[1] === 'object' && (m[1].p !== PROTO || m[1].v !== BUILD)) { this.refuse(p, 'version'); return; }
+      if (!fits(FROM_GUEST, m)) { this.dropped++; if (p.id < 0) this.refuse(p, 'bad'); return; }
       p.heard = t;
       if (p.id < 0) { if (m[0] === 'hello') this.hello(p, m[1]); return; }
       switch (m[0]) {
-        case 'p': if (num(m[1], 0, 1e12)) { p.d.event(['q', m[1], this.race ? this.race.pos() : null]); if (num(m[2], 0, 60000)) p.rtt = m[2]; } return;
-        case 'me': if (m[1] && this.state === 'lobby') { this.seat(p, m[1]); this.tell(); } return;
+        case 'p': p.d.event(['q', m[1], this.race ? this.race.pos() : null]); p.rtt = m[2]; return;
+        case 'me': if (this.state === 'lobby') { this.seat(p, m[1]); this.tell(); } return;
         case 'shape': if (this.track && this.track.print && m[1] === this.track.n && p.shapeN !== m[1] && this.track.kind !== 'import') { p.shapeN = m[1]; try { const a = Check.shape(F1.Race.getTrack(this.track.id)); p.d.event(['shape', m[1], b64u(new Uint8Array(a.buffer))]); } catch (e) { /* none then */ } } return;
-        case 'prep': if (this.track && m[1] === this.track.n && int(m[2], 0, 100)) { p.prep = m[2]; this.tell(); } return;
-        case 'trk': if (this.track && m[1] === this.track.n && ['ok', 'none', 'diff', 'busy'].includes(m[2])) { p.trk = m[2]; if (m[2] !== 'ok') p.ready = false; this.tell(); } return;
+        case 'prep': if (this.track && m[1] === this.track.n) { p.prep = m[2]; this.tell(); } return;
+        case 'trk': if (this.track && m[1] === this.track.n) { p.trk = m[2]; if (m[2] !== 'ok') p.ready = false; this.tell(); } return;
         case 'loaded': if (this.race && m[1] === this.rn) { p.loaded = true; this.go(); this.tell(); } return;
         case 'back': if (m[1] === this.rn) { p.away = false; this.tell(); } return;
         case 'r': if (this.race && m[1] === this.rn && p.racing) this.race.mail({ e: m[2], from: p.id }); return;
         case 'bye': p.d.close(); this.lost(p); return;
       }
-      this.dropped++;
     }
     hello(p, h) {
-      if (!h || typeof h !== 'object') return this.refuse(p, 'bad');
-      if (h.p !== PROTO || h.v !== BUILD) return this.refuse(p, 'version');
       if (this.state !== 'lobby') return this.refuse(p, 'racing');
       let id = 1; while (this.players.has(id)) id++;
       if (id >= CFG.MAX) return this.refuse(p, 'full');
@@ -281,9 +298,11 @@
       if (!free(t, d)) { if (p.seated && free(p.team, p.driver)) { t = p.team; d = p.driver; } else { let k = 0; while (!free(t, d) && k++ < T.length * 2) { d ^= 1; if (!d) t = (t + 1) % T.length; } } }
       p.team = t; p.driver = d; p.seated = true; p.ready = !!m.ready && p.trk === 'ok';
     }
-    // the lobby as it stands, to everybody
+    // The lobby as it stands, to everybody: at once, or with what else changes within a fifth of a second
     tell() {
-      if (!this.host) return;
+      if (!this.host || this.tellT || this.over) return;
+      const wait = 200 - (now() - (this.toldAt || -1e9)); if (wait > 0) { this.tellT = setTimeout(() => { this.tellT = 0; this.tell(); }, wait); return; }
+      this.toldAt = now(); this.told = (this.told | 0) + 1;
       const L = { players: this.list().map(p => [p.id, p.name, p.team, p.driver, p.ready ? 1 : 0, p.trk, Math.round(p.rtt), p.away ? 1 : 0, p.prep | 0]), track: this.track, set: this.set, state: this.state };
       for (const p of this.players.values()) if (p.d) p.d.event(['lobby', L]);
       changed();
@@ -294,7 +313,7 @@
       if (this.host) { const p = this.players.get(0); this.seat(p, this.my); Object.assign(this.my, { team: p.team, driver: p.driver }); this.tell(); } else if (this.link) this.link.event(['me', this.my]);
       changed();
     }
-    setup(o) { this.set = cleanSet(Object.assign({}, this.set, o)); for (const p of this.players.values()) if (p.d) p.ready = false; this.tell(); }
+    setup(o) { this.set = cleanSet(Object.assign({}, this.set, o)); for (const p of this.players.values()) if (p.d) p.ready = false; this.tell(); changed(); }
     // the host picks a circuit: every machine looks at once whether it has the same one
     pick(id) {
       const def = F1.Tracks.byId(id); if (!def || !this.host) return;
@@ -302,7 +321,7 @@
       this.track = { n, id, name: NS.cleanName(def.name, 40) || 'Circuit', kind: imp ? 'import' : def.gen ? 'made' : 'game', print: '' };
       if (this.learning && this.learning !== id) { this.learning = ''; F1.LearnJob.cancel(); }
       this.pickAt = now(); for (const p of this.players.values()) { p.prep = 0; if (p.d) { p.trk = 'busy'; p.ready = false; } }
-      this.players.get(0).trk = 'busy'; this.tell();
+      this.players.get(0).trk = 'busy'; this.tell(); changed();
       clearTimeout(this.pickT);
       // (stepping through the list builds only the circuit it stops at)
       this.pickT = setTimeout(() => Check.of(id).then(r => {
@@ -313,14 +332,23 @@
     // a guest: has this machine got the host's circuit, the very same one?
     compare() {
       const T = this.track; if (!T || !T.print || this.seen === T.n) return;
-      this.seen = T.n; const say = s => { if (this.track && this.track.n === T.n) { this.trk = s; this.link && this.link.event(['trk', T.n, s]); changed(); if (s === 'ok') this.prepare(T.n, this.local); } };
+      // (a host stepping through a list, or sending one after the other on purpose: only the one it stays at is built)
+      this.seen = T.n; clearTimeout(this.lookT); this.lookT = setTimeout(() => { if (this.track && this.track.n === T.n && !this.over) this.look(T); }, 500);
+    }
+    look(T) {
+      const say = s => { if (this.track && this.track.n === T.n) { this.trk = s; this.link && this.link.event(['trk', T.n, s]); changed(); if (s === 'ok') this.prepare(T.n, this.local); } };
       say('busy');
       const imp = T.kind === 'import' && F1.ACImport ? F1.ACImport.list() : null;
       (imp ? (async () => { // (an import goes by its fingerprint: its number in the list is each computer's own)
         let same = 'none';
         for (const e of imp) { const r = await Check.of(e.def.id).catch(() => null); if (r && r.print === T.print) { this.local = e.def.id; return 'ok'; } if (e.def.id === T.id || NS.cleanName(e.def.name, 40) === T.name) same = 'diff'; }
         return same;
-      })() : T.kind === 'import' ? Promise.resolve('none') : Check.of(T.id).then(r => { this.local = T.id; return r.state !== 'ok' ? 'none' : r.print === T.print ? 'ok' : this.ask(T.n, T.id); })).then(say, () => say('none'));
+      })() : T.kind === 'import' ? Promise.resolve('none') : (this.tidy(T.id), Check.of(T.id)).then(r => { this.local = T.id; return r.state !== 'ok' ? 'none' : r.print === T.print ? 'ok' : this.ask(T.n, T.id); })).then(say, () => say('none'));
+    }
+    // (the circuits built for this lobby: the last two are kept, those before go again)
+    tidy(id) {
+      const B = this.built || (this.built = []), at = B.indexOf(id), W = F1.Game && F1.Game.world; if (at >= 0) B.splice(at, 1); else if (F1.Race.hasTrack && F1.Race.hasTrack(id)) return; B.push(id);
+      while (B.length > 2) { const o = B.splice(W && W.tr && W.tr.id === B[0] ? 1 : 0, 1)[0]; Check.cache.delete(o); F1.Race.forgetTrack(o); } // (not the one whose world stands)
     }
     // (another fingerprint: the host's circuit in numbers, held against this one; 'ok' or 'diff')
     ask(n, id) {
@@ -387,7 +415,7 @@
       this.tell();
     }
     states(p, b) {
-      const t = now(); if (t - p.stT > 1000) { p.stT = t; p.stN = 0; } if (++p.stN > 260 || b.byteLength > 1400) { this.dropped++; return; }
+      const t = now(); if (t - p.stT > 1000) { p.stT = t; p.stN = 0; } if (++p.stN > 150 || b.byteLength > 1400) { this.dropped++; return; }
       p.heard = t; if (this.race && p.racing) this.race.mail({ s: b, from: p.id });
     }
     lost(p, quiet) {
@@ -415,24 +443,23 @@
       d.ondown = () => { if (this.link === d) this.end(this.state === 'joining' ? 'failed' : 'lost'); };
     }
     fromHost(text) {
-      if (text.length > MSG * 3) return; const m = JSON.parse(text); if (!Array.isArray(m)) return;
+      if (text.length > MSG * 3 + 100) { this.dropped++; return; } const m = JSON.parse(text); if (!fits(FROM_HOST, m)) { this.dropped++; return; }
       this.heard = now();
       switch (m[0]) {
-        case 'q': if (num(m[1], 0, 1e12) && (m[2] === null || num(m[2], -2000, 1e9))) this.pong(m[1], m[2]); return;
-        case 'hi': if (int(m[1], 1, CFG.MAX - 1)) { this.me = m[1]; this.state = 'lobby'; } return;
+        case 'q': this.pong(m[1], m[2]); return;
+        case 'hi': if (m[1] < CFG.MAX) { this.me = m[1]; this.state = 'lobby'; } return;
         case 'lobby': return this.lobby(m[1]);
         case 'start': return this.started(m[1]);
         case 'go': if (this.race && m[1] === this.rn) this.race.begin(now() + 900); return;
-        case 'shape': if (this.shaped && typeof m[2] === 'string') this.shaped(m[1], m[2]); return;
+        case 'shape': if (this.shaped) this.shaped(m[1], m[2]); return;
         case 'late': if (this.race && m[1] === this.rn) { this.note = 'late'; this.race.stop('late'); } return;
         case 'r': if (this.race && m[1] === this.rn) this.race.mail({ e: m[2], from: 0 }); return;
         case 'no': this.end(['version', 'full', 'racing', 'kick', 'flood', 'bad'].includes(m[1]) ? m[1] : 'lost'); return;
         case 'end': this.end('host'); return;
       }
-      this.dropped++;
     }
     lobby(L) {
-      if (!L || !Array.isArray(L.players) || L.players.length > CFG.MAX) return;
+      if (L.players.length > CFG.MAX) return;
       const T = F1.Data.TEAMS.length, P = new Map();
       for (const p of L.players) if (Array.isArray(p) && int(p[0], 0, CFG.MAX - 1) && int(p[2], 0, T - 1) && int(p[3], 0, 1)) P.set(p[0], { id: p[0], name: NS.cleanName(p[1]) || 'Player', team: p[2], driver: p[3], ready: p[4] === 1, trk: ['ok', 'none', 'diff', 'busy'].includes(p[5]) ? p[5] : 'busy', rtt: num(p[6], 0, 60000) ? p[6] : 0, away: p[7] === 1, prep: int(p[8], 0, 100) ? p[8] : 0 });
       this.players = P; this.set = cleanSet(L.set);
@@ -464,6 +491,7 @@
     // ----- every 50 ms or so, hidden or not -----
     beat() {
       const t = now(), R = this.race;
+      if (R && !R.alive()) return;
       if (R) F1.Game.netBeat();
       // (this page stood still itself, loading or asleep: what the others sent meanwhile is still to be read)
       if (t - (this.beatT || t) > 1500) { this.heard = Math.max(this.heard || 0, t - 1000); for (const p of this.players.values()) p.heard = Math.max(p.heard || 0, t - 1000); }
@@ -488,7 +516,7 @@
     bye() { if (this.host) for (const p of this.players.values()) { if (p.d) p.d.event(['end']); } else if (this.link) this.link.event(['bye']); }
     leave() { if (this.over) return; this.bye(); this.end('left'); }
     shut() {
-      removeEventListener('pagehide', this.onhide); clearTimeout(this.pickT); if (this.wire) this.wire.close();
+      removeEventListener('pagehide', this.onhide); clearTimeout(this.pickT); clearTimeout(this.tellT); clearTimeout(this.lookT); this.tellT = 0; if (F1.Game && F1.Game.netPrepStop) F1.Game.netPrepStop(); if (this.wire) this.wire.close();
       for (const p of this.players.values()) if (p.d) p.d.close(); for (const q of this.invites.values()) { q.d.ondown = null; q.d.down(); }
       if (this.link) { const d = this.link; d.ondown = null; d.close(); } stopBeat();
     }
@@ -549,6 +577,7 @@
     // the time to add this frame (s): the time gone by, and on a guest's machine a little more or less of it, so that its
     // race stands where the host's does. Half a per cent at most, unless it is far off
     due(acc) {
+      if (this.link && this.link.dead) return 0; // (see alive)
       const t = now(); let d = Math.max(0, t - this.last) / 1000;
       if (t < this.last) return 0;
       this.last = t;
@@ -563,7 +592,9 @@
     asked(n) { this.steps += n; this.acc = Math.max(0, this.acc - n / 240); if (!this.link) { const f = this.race.net.flush(this.spare); if (f) { this.spare = f.buf; this.out(f); } } if (this.queue.length) { const q = this.queue; this.queue = []; for (const m of q) this.post(m); } }
     // to the race, wherever it runs
     mail(m) { if (this.over) return; if (m.s) this.gotB += m.s.byteLength; if (this.steps) this.post(m); else if (!m.s && this.queue.length < 400) this.queue.push(m); }
-    post(m) { if (this.link && this.link.usable) this.link.net(m, m.s ? [m.s] : null); else if (this.race && this.race.net) this.race.net.mail(m); }
+    post(m) { if (this.link) { if (this.link.usable) this.link.net(m, m.s ? [m.s] : null); } else if (this.race && this.race.net) this.race.net.mail(m); }
+    // the race's own thread has ended by an error, and with it where everybody stands: this machine's race cannot go on
+    alive() { if (this.t0 && this.link && this.link.dead && !this.over && F1.Game.net === this && F1.Game.state === 'race') { this.ses.bye(); this.ses.end('broke'); return false; } return true; }
     // from the race: packets [machine, length, bytes...] and events, to where they belong
     out(m) {
       const ses = this.ses, to = id => (this.host ? (ses.players.get(id) || {}).d : ses.link);
@@ -588,7 +619,7 @@
     stop(why) {
       if (this.over) return; const G0 = F1.Game;
       const racing = G0.net === this; if (why === 'late') this.go = 'lobby'; else this.shut();
-      if (racing) { if (F1.HUD && G0.state === 'race') F1.HUD.message(why === 'host' ? 'THE HOST HAS LEFT' : why === 'left' ? 'YOU HAVE LEFT' : 'CONNECTION LOST', 'red', 'THE RACE IS OVER', 3); if (G0.state === 'results') return; setTimeout(() => { if (G0.net === this) G0.quitToMenu(); }, why === 'left' ? 0 : 2500); return; }
+      if (racing) { if (F1.HUD && G0.state === 'race') F1.HUD.message(why === 'host' ? 'THE HOST HAS LEFT' : why === 'left' ? 'YOU HAVE LEFT' : why === 'broke' ? 'THE GAME HAD AN ERROR' : 'CONNECTION LOST', 'red', 'THE RACE IS OVER', 3); if (G0.state === 'results') return; setTimeout(() => { if (G0.net === this) G0.quitToMenu(); }, why === 'left' ? 0 : 2500); return; }
       // (still loading: the loading screen goes)
       if (why === 'late') this.ses.back(); G0.launchStop(); G0.pendingRace = null; G0.state = 'menu'; document.getElementById('shade').className = 'on'; F1.UI.go('net');
     }

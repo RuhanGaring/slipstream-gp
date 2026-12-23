@@ -338,7 +338,7 @@
     // the big tile on HOME: carry on with whatever is under way, else the quickest way into a race
     const hero = career ? T_CAREER : saved ? T_CHAMP : T_LAST || Object.assign({}, T_QUICK, { eye: 'START HERE' });
     const T_NET = t('net', 'BETA', 'MULTIPLAYER BETA', 'Race your friends, browser to browser. AI drivers fill the grid.', () => go('net'), { meta: ['UP TO 8 PLAYERS', 'PRIVATE RACES'] });
-    const home = [hero, ...[T_LAST, T_QUICK, T_NET, T_WEEKEND, T_CAREER, T_TT, T_CHAMP].filter(x => x && x.id !== hero.id).slice(0, 4), T_PROFILE];
+    const home = [hero, ...[T_LAST, T_QUICK, T_WEEKEND, T_CAREER, T_TT, T_CHAMP].filter(x => x && x.id !== hero.id).slice(0, 4), T_NET, T_PROFILE]; // (all that stood here before, and one more)
 
     // ---- the band above the tiles: one per tab ----
     const mode0 = lsGet('slip_mode', 'arcade') === 'sim' ? 'sim' : 'arcade';
@@ -407,7 +407,7 @@
       ['RACE', [
         Object.assign({}, T_QUICK, { id: 'quick-r' }),
         Object.assign({}, T_WEEKEND, { id: 'weekend-r', text: 'Practice, knockout qualifying, then the race from your grid slot.' }),
-        Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC, ...(T_NET ? [Object.assign({}, T_NET, { id: 'net-r' })] : []),
+        Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC, Object.assign({}, T_NET, { id: 'net-r' }),
         ...(T_LAST ? [Object.assign({}, T_LAST, { id: 'last-r', map: null })] : T_DAILY ? [Object.assign({}, T_DAILY, { id: 'daily-r', map: null })] : []),
         T_GEN,
       ], bandTracks],

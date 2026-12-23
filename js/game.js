@@ -1288,6 +1288,7 @@
     const p = prepP = (prepP || Promise.resolve()).then(go, go), end = () => { if (prepP === p) prepP = null; };
     p.then(end, end); return p;
   };
+  Game.netPrepStop = () => { prepWant = null; }; // (the session is over: what has not begun is not built)
 
   // the first time the game opens it asks what kind of driver this is, sets everything for that
   // and goes straight to a race. The welcome never returns once answered.
@@ -1617,6 +1618,8 @@
 
   function launch(o) {
     if (launching) return;
+    const gone = () => !!(o.net && o.net.over); // (a multiplayer race given up while it loads, js/net.js: none of its later steps may touch the race started since)
+    if (gone()) return;
     launching = true;
     if (F1.Offline) F1.Offline.hold(true); // (the background download waits for the race: js/offline.js)
     store.set('slip_next', { track: o.track, champ: o.round != null ? (Game.flow.career ? 'career' : 'champ') : null }); // (likelyNext)
@@ -1630,6 +1633,7 @@
     // so behind the black of the fade. Now the card is on screen first, the circuit is built
     // behind it, and its numbers, map and scene follow.
     const showLoading = () => {
+      if (gone()) return;
       Game.state = 'loading';
       // a restart comes here straight from the race: its HUD must not show over the loading screen
       document.getElementById('hud').classList.add('off');
@@ -1644,6 +1648,7 @@
       fade.classList.remove('on');
     };
       const build = () => {
+        if (gone()) return;
         // a weekend times the AI's laps once, here behind the loading screen (and before the
         // session's own race resets the track's rubber)
         if ((o.quali != null || o.practice) && Game.weekend && !Game.weekend.ai) aiBaseTimes();
@@ -1670,13 +1675,14 @@
         // hold the shot: continue on Enter once ready, or by itself after a few seconds
         let went = false;
         const goRace = () => {
-          if (went) return;
+          if (went || gone()) return;
           // (loaded in a hidden tab: the race starts when the game is looked at again, not unseen)
           if (document.hidden && !o.net) { const vis = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', vis); setTimeout(goRace, 300); }; document.addEventListener('visibilitychange', vis); return; }
           went = true;
           if (F1.Offline) F1.Offline.hold(false);
           fade.classList.add('on');
           setTimeout(() => {
+            if (gone()) { fade.classList.remove('on'); return; }
             load.on = false;
             Game.race = race; Game.net = o.net || null;
             // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
@@ -1724,16 +1730,17 @@
         const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
         const pc = Promise.resolve(R3ok ? R3.precompile(race.cars, race) : null).catch(() => {}).then(() => U.measure('race: shaders', t0));
         Promise.all([refl, pc])
-          .then(() => { tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
+          .then(() => { if (gone()) return null; tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
-          .then(() => { lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
-          .then(() => { lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
+          .then(() => { if (gone()) return null; lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
+          .then(() => { if (gone()) return; lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,
       // so nobody ever races the unlearned AI
       const afterBuild = () => {
+      if (gone()) return;
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
       const st = (def.gen || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
       if (st && st.state !== 'done' && !(o.net && !o.net.host)) { // (a guest's machine drives no AI)
@@ -1762,10 +1769,12 @@
       // part, once the venue's sky and light probe are in)
       // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
       // a few milliseconds at a time, so the map keeps moving)
-      (prepP ? prepP.then(() => venueFor(def.id), () => venueFor(def.id)) : venueFor(def.id)).then(() => afterPaint(() => {
+      (prepP ? prepP.then(() => venueFor(def.id), () => venueFor(def.id)) : venueFor(def.id)).then(() => gone() ? null : afterPaint(() => {
+        if (gone()) return;
         const tL = performance.now();
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
         buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e)).then(() => {
+          if (gone()) return;
           startLoadScene(def.id, Game.flow.team || 0);
           U.measure('race: loading scene', tL);
           loadAt(0.3);
@@ -1774,6 +1783,7 @@
       }), err => {
         // (a real circuit whose data could not be fetched, offline before it was ever downloaded:
         // back to the menu, not a loading screen that never ends)
+        if (gone()) return;
         console.warn('circuit could not be loaded', err);
         launching = false;
         if (F1.Offline) F1.Offline.hold(false);
@@ -1853,8 +1863,10 @@
   };
 
   Game.launchNet = o => launch(o);
-  Game.launchStop = () => { launching = false; load.on = false; };
+  // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
+  Game.launchStop = () => { launching = false; load.on = false; if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
   Game.restart = () => {
+    if (Game.lastLaunch && Game.lastLaunch.net) return; // (a multiplayer race starts from its lobby only)
     setBlur(false);
     if (F1.Viewer) F1.Viewer.stop();
     if (mouse.on) setMouseSteer(false, true);

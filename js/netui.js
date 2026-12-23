@@ -11,7 +11,7 @@
   // where the player is on this screen: '' the choice, 'join', 'answer', 'invite', 'circuits', and else the lobby
   const V = { at: '', err: '', code: '', offer: null, link: '', copied: '', text: '' };
   const WHY = {
-    host: 'The host has left, so the race is over.', lost: 'The connection to the host was lost.', failed: 'No connection could be made. Ask the host for a new link and try once more. If it fails again, a router or firewall in between does not allow direct connections.',
+    host: 'The host has left, so the race is over.', broke: 'The game had an error during the race, so your race ended. Reload the page before the next one.', lost: 'The connection to the host was lost.', failed: 'No connection could be made. Ask the host for a new link and try once more. If it fails again, a router or firewall in between does not allow direct connections.',
     version: 'The host has a different version of the game. Both of you reload the page, then use a new link.', full: 'That race is full.', racing: 'That race has already started. Ask the host for a link when they are back in the lobby.', kick: 'The host has removed you from the race.', flood: 'The connection was closed.', bad: 'The connection was closed.', left: '',
   };
   const ERR = {
@@ -106,7 +106,7 @@
         para(left, 'A private race with up to seven friends. One of you hosts, the others join with a link, and AI drivers fill the grid.');
         row(Z, left, 'host', 'Host a race', 'You choose the circuit and the rules, and invite the others', host);
         row(Z, left, 'join', 'Join a race', 'With a link or a code from the host', () => { Net.last = ''; go('join'); });
-        para(left, 'Players connect directly to each other, so everyone in the race can see each other\u2019s internet address. Only play with people you know.', 'nx-t nx-s');
+        para(left, 'Players connect directly to each other, so everyone in the race can see each other\u2019s internet address. Only play with people you know. To find your own address, the browser asks a server of Cloudflare and one of Google when you invite or join, so those two companies see it as well.', 'nx-t nx-s');
         para(left, 'Known limits: some routers do not allow direct connections. If the host leaves, the race ends. The menu does not stop the race, and there are no rewinds.', 'nx-t nx-s');
         return;
       }
@@ -117,7 +117,7 @@
           field(Z, left, 'code', 'Link or code from the host', '', { max: 5000, hint: 'Paste it here', input: v => { if (v.length > 40) join(v); }, done: v => { if (v.trim()) join(v); } });
           row(Z, left, 'paste', 'Paste and join', 'Takes what you copied', () => paste(join));
         }
-        para(left, 'Players connect directly to each other, so you and the host will see each other\u2019s internet address.', 'nx-t nx-s');
+        para(left, 'Players connect directly to each other, so you and the host will see each other\u2019s internet address. When you join, the browser asks a server of Cloudflare and one of Google for your own, so they see it too.', 'nx-t nx-s');
         row(Z, left, 'back', 'Back', '', () => { V.link = ''; go(''); }); return;
       }
       if (!s.host && s.state === 'joining') {
