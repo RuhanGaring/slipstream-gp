@@ -985,10 +985,12 @@
     const q = { D, A, h, P, spec, S0, lap }; D.plan = siteOf(dl, q, kind); q.changed = kind === 'modern' ? 0 : oldRoads(part(seed, k, 'change'), q, D.plan);
     return q;
   }
-  function attempt(kind, seed, k, opt) {
+  // (from layout 12 on the lap itself is the same, all that stands round it is js/surround.js's)
+  function attempt(kind, seed, k, opt, ask) {
     const q = design(kind, seed, k, opt); if (q.fail) return { fail: q.fail, detail: q.detail };
-    const K = KIND[kind], look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
-    const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(K.place || kind, seed, k, opt, K.lv || 10), look, gen2: { style: K.place || kind, seed, cand: k, lv: K.lv || 10, opt } }), def = tr.def;
+    const K = KIND[kind], lv = ask >= 12 ? 12 : K.lv || 10; if (lv >= 12) q.D.surround = { place: K.place || kind, era: q.spec.era, slope: K.fill };
+    const look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
+    const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(K.place || kind, seed, k, opt, lv), look, gen2: { style: K.place || kind, seed, cand: k, lv, opt } }), def = tr.def;
     def.style2 = likeOf(kind); delete def.pts; delete def.Hof; tr.dir = q.S0.dir; waterLevels(tr);
     if (q.P.valley) { const V = q.P.valley; tr.mtn9 = { kind: 'valley', axis: V.axis, centre: V.centre, side: V.side, creek: V.creek, H: tr.H }; } // (js/render3d.js: rock faces, the valley's own forest, its ranges to the horizon)
     const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
@@ -1019,7 +1021,7 @@
   for (const kind in KIND) {
     if (KIND[kind].place) continue; const now = Object.keys(KIND).find(q => KIND[q].place === kind) || kind; // (the place's latest layout)
     const o = OPT.map(q => (q.key === 'e' && kind === 'modern' ? Object.assign({}, q, { values: V([['new', 'Modern']]) }) : q)).filter(q => q.values.length > 1);
-    F1.TrackGen3.register(kind, Object.assign({ options: o, lv: KIND[now].lv, attempt: (seed, k, opt, r, lv) => attempt(lv >= (KIND[now].lv || 99) ? now : kind, seed, k, opt), chosen: (seed, opt, key) => chosen(now, seed, opt, key) }, NAMES[kind]));
+    F1.TrackGen3.register(kind, Object.assign({ options: o, lv: 12, attempt: (seed, k, opt, r, lv) => attempt(lv >= (KIND[now].lv || 11) ? now : kind, seed, k, opt, lv), chosen: (seed, opt, key) => chosen(now, seed, opt, key) }, NAMES[kind]));
   }
 
   F1.TrackOpen = { KIND, OPT, chosen, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };

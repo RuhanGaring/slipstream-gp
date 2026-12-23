@@ -70,6 +70,8 @@
   // Each drawn in its own frame: u along its front, y up, v toward the driver it faces (x, z: where it stands; the
   // ground there is y = 0). G: the geometries, one of each, unit sized.
   // (new tiles are orange for a year: a roof that has stood is half way to grey brown)
+  // (a colour drawn towards another: walls limewashed long ago, roofs with moss and soot on them)
+  const drawn = (h, to, k) => { const v = parseInt(h.slice(1), 16), m = s => Math.round(((v >> s) & 255) * (1 - k) + ((to >> s) & 255) * k) << s; return '#' + ((1 << 24) + m(16) + m(8) + m(0)).toString(16).slice(1); };
   const weathered = h => { const v = parseInt(h.slice(1), 16), m = (a, b) => Math.round(a * 0.5 + b * 0.5); return '#' + ((1 << 24) + (m(v >> 16, 0x74) << 16) + (m((v >> 8) & 255, 0x64) << 8) + m(v & 255, 0x5a)).toString(16).slice(1); };
   const THING = {
     // an airfield's watch office of 1942: two rendered storeys, a balcony all round, the glass cab the club added on top
@@ -460,8 +462,10 @@
       const r = U.rng(it.seed * 7 + 3), ca = Math.cos(it.a), sa = Math.sin(it.a), ry = -it.a, W = (u, v) => [it.x + u * ca - v * sa, it.y + u * sa + v * ca];
       let lo = Infinity, hi = -Infinity; for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) { const g = Tracks.groundAt(tr, ...W(u * it.w / 2, v * it.h / 2)); lo = Math.min(lo, g); hi = Math.max(hi, g); }
       const y0 = hi - 0.05, H = it.hgt, P = (bt, geo, u, y, v, sx, sy, sz, cl, rot) => { const [x, z] = W(u, v); bt.add(geo, mat(x, y0 + y, z, ry + (rot || 0), sx, sy, sz), col(cl)); };
-      const foot = hi - lo + 0.6, C = X.pal, wall = it.kind === 'barn' ? pick(r, ['#6d6f62', '#77806f', '#8a7f6c', '#5f6a5c']) : it.kind === 'office' ? pick(r, ['#d8d6cf', '#c9ccce', '#b9aa93']) : it.kind === 'shed' ? '#d6d4cb' : pick(r, C.wall);
-      const roof = it.kind === 'barn' ? pick(r, ['#8b8d8a', '#74593f', '#7b8078']) : it.kind === 'office' ? '#7c7f82' : weathered(pick(r, C.roof));
+      const foot = hi - lo + 0.6, C = X.pal; let wall = it.kind === 'barn' ? pick(r, ['#6d6f62', '#77806f', '#8a7f6c', '#5f6a5c']) : it.kind === 'office' ? pick(r, ['#d8d6cf', '#c9ccce', '#b9aa93']) : it.kind === 'shed' ? '#d6d4cb' : pick(r, C.wall);
+      const old12 = tr.s12 && it.kind === 'house'; // (layout 12: a whole village of them side by side, so no two alike and none as bright)
+      if (old12) wall = drawn(wall, [0xc4beb2, 0xb3aca0, 0xd2cec4][Math.floor(r() * 3)], 0.5 + 0.3 * r());
+      const roof = old12 ? drawn(weathered(pick(r, C.roof)), [0x4c4844, 0x5d5148, 0x45484a][Math.floor(r() * 3)], 0.25 + 0.5 * r()) : it.kind === 'barn' ? pick(r, ['#8b8d8a', '#74593f', '#7b8078']) : it.kind === 'office' ? '#7c7f82' : weathered(pick(r, C.roof));
       P(B, box, 0, (H - foot) / 2, 0, it.w, H + foot, it.h, wall);
       const glass = '#2b343b', trim = '#ece9e1';
       if (it.kind === 'office') {
@@ -490,7 +494,7 @@
       }
     }
     for (const [b2, g2] of cells.values()) { if (b2.parts.length) add((yield* X.geoOf(b2)), X.vcol, { cast: !X.lite, far: X.lite ? 650 : 1400 }); if (g2.parts.length) add((yield* X.geoOf(g2)), X.glass, { cast: false, far: X.lite ? 200 : 420 }); }
-    yield* yard(tr, add, X); yield* spans(tr, add, X); yield* names(tr, W2, add, X); yield* fields(tr, add, X); yield* lakes(tr, add, X); yield* dry(tr, add, X);
+    if (!tr.s12) yield* yard(tr, add, X); yield* spans(tr, add, X); yield* names(tr, W2, add, X); yield* fields(tr, add, X); yield* lakes(tr, add, X); yield* dry(tr, add, X);
   }
-  F1.R3Site = { road, roadMat, houses, open, fieldGeo: (tr, c, X) => { X0 = X; return fieldGeo(tr, c); } };
+  F1.R3Site = { THING, road, roadMat, houses, open, fieldGeo: (tr, c, X) => { X0 = X; return fieldGeo(tr, c); } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -407,9 +407,11 @@
     // place (it.run, it.seq), and render3d.js builds each run as one continuous stand. (They were
     // straight 28 m boxes every 30 m, alike in length, each with its own end walls.)
     // (a circuit written by hand, js/circuits.js, names its stands: the first is the main one, each as long as given)
+    // (layout 12: what stands where is worked out in js/surround-plan.js; its stands come below, whole)
+    if (tr.s12) yield* F1.Surround.planG(tr);
     const PL = tr.plan || null;
     if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, kind: q.kind, rows: q.rows, fix: 1 }); W.infield = []; }
-    const sel = PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
+    const sel = tr.s12 ? [] : PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     const dryAt = (x, y) => !(town && town.big) || town.big.inland(x, y) > 11; // (none on a big city's quay)
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
@@ -475,6 +477,7 @@
         });
       }
     }
+    if (tr.s12) for (const st of tr.s12.stands) { const run = ++runN; st.segs.forEach((e, q) => { addDecor(W, { type: 'stand', x: e.x, y: e.y, h: e.h, w: SEG, d: 12, side: st.side, seed: st.seed + q, r: 10, run, seq: q, n: st.n, main: st.main, kind: st.kind, rows: st.rows }); W.solid.push({ x: e.x, y: e.y, r: 13 }); }); }
     // The ground a swinging pit lane bends round (js/tracks.js tr.pit.pocket, js/trackgen2.js
     // pitSwing 'around'): a group of the circuit's ordinary units between the pit wall and the lane,
     // built as the rest of the venue is, so the bend has something real to go round. Stands are the
@@ -521,7 +524,8 @@
     // close; the road still passes within 100 m of the whole lap, as the surveyed roads do.
     W.service = [];
     if (PL) planGround(W, PL);
-    if (!town && !th.city && tr.def.style !== 'street' && !(PL && !PL.service)) {
+    if (tr.s12) surroundGround(W, tr.s12);
+    else if (!town && !th.city && tr.def.style !== 'street' && !(PL && !PL.service)) {
       const N = tr.N, step = Math.max(1, Math.round(4 / tr.ds));
       // (the loop's inside: the side a point 40 m out lies in the loop on, at most samples)
       let inR = 0, tot = 0;
@@ -550,6 +554,7 @@
     W.crownGuard = !!(town || th.city);
     if (town && town.big) yield* F1.CityFloor.dressG(W, town); // (the two big cities: js/r3-cityfloor.js)
     else if (town) yield* townSceneryG(W, town, rnd);
+    else if (tr.s12) { W.service.push(...W.planRoads); let n = 0; for (const t of tr.s12.trees) { if ((++n & 1023) === 0) yield '2d trees'; addDecor(W, { type: t.v === 'palm' ? 'palm' : 'tree', x: t.x, y: t.y, r: t.shrub ? 1.2 : Math.min(7, t.H * 0.3), c: th.tree[n % th.tree.length], a: n * 2.4, forest: 1, v: t.v, H: t.H, shrub: t.shrub ? true : undefined }); } }
     else if (PL) yield* planGrowthG(W, PL, rnd);
     else if (th.city) {
       const cell = 34;
@@ -765,6 +770,16 @@
     for (const r of W.planRoads) for (const [x, y] of r.pts) cell(x, y, Math.max(4, Math.ceil(r.w / 2 / 4) * 4 + 4));
     W.runwayCells = new Set(); // (a runway's own cells: js/render3d.js runways lays it there)
     for (const R of PL.runways) { const [a, b] = R, l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s <= l; s += 4) cell(a[0] + (b[0] - a[0]) * s / l, a[1] + (b[1] - a[1]) * s / l, 28, W.runwayCells); }
+  }
+  // Layout 12's marshals' roads, and every paved piece as cells the grass and the crowd keep off
+  function surroundGround(W, S) {
+    // (drawn with the rest of the paved ground, js/r3-surround.js: `s12`)
+    W.service.push(...S.service.map(r => ({ side: r.side, w: r.w, pts: r.pts, s12: 1 }))); const C = W.roadCells; for (const it of F1.R3Surround ? F1.R3Surround.decor(W.tr) : []) addDecor(W, it);
+    for (const r of S.service) for (const [x, y] of r.pts) for (let dx = -4; dx <= 4; dx += 4) for (let dy = -4; dy <= 4; dy += 4) C.add(Math.floor((x + dx) / 4) * 65536 + Math.floor((y + dy) / 4));
+    for (const o of S.pave) for (let k = 0; k + 1 < o.L.length; k++) {
+      const a = o.L[k], b = o.L[k + 1], c = o.R[k + 1], d = o.R[k], n = Math.ceil(Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - d[0], c[1] - d[1])) / 3), m = Math.ceil(Math.max(Math.hypot(d[0] - a[0], d[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) / 3);
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const u = i / n, v = j / m, x = (a[0] * (1 - u) + b[0] * u) * (1 - v) + (d[0] * (1 - u) + c[0] * u) * v, y = (a[1] * (1 - u) + b[1] * u) * (1 - v) + (d[1] * (1 - u) + c[1] * u) * v; C.add(Math.floor(x / 4) * 65536 + Math.floor(y / 4)); }
+    }
   }
   // What grows: the woods, rows and hedges the plan draws, single trees on the open land, trees close behind the
   // barrier along part of the lap, and woodland beyond the site to the edge of the ground
