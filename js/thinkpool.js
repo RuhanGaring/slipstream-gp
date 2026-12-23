@@ -121,7 +121,8 @@ function thinkPoolModule(G) {
       const q = this.waits.get(m.id);
       if (q) {
         this.waits.delete(m.id); this.busy.delete(q.car); this.answered = (this.answered || 0) + 1;
-        if (!q.car.retired) F1.Race.thinkParts.took(this.race, q.car, m.k >= 0 ? F1.Race.THINK.acts[m.k] : null, q.t);
+        // (asked before a flashback, answered after it: its moment has not come yet)
+        if (!q.car.retired && q.t <= this.race.time + 1e-6) F1.Race.thinkParts.took(this.race, q.car, m.k >= 0 ? F1.Race.THINK.acts[m.k] : null, q.t);
       }
       this.pump();
     }

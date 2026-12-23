@@ -64,12 +64,14 @@
       for (const k in v) {
         if (skip && skip.has(k)) continue;
         const x = v[k];
-        if (typeof x === 'function') continue;
+        if (typeof x === 'function') { if (st.names) kept(out, k); continue; }
         const e = enc(x, X, st, whole, null, seen);
-        if (e !== undefined) out[k] = e;
+        if (e !== undefined) out[k] = e; else if (st.names && x !== undefined) kept(out, k);
       }
       return out;
     }
+    // (st.names: the names of what an object has and does not send, so the other side can tell it from what is not there)
+    function kept(out, k) { (out.$h || (out.$h = [])).push(k); }
     function memo() { return { sent: new WeakSet(), ver: new WeakMap() }; }
     function encCar(race, c, X, st, full) {
       // (the car's own fields: the car itself is not a reference here)
@@ -77,9 +79,9 @@
       for (const k in c) {
         if (SKIP_CAR.has(k)) continue;
         const v = c[k];
-        if (typeof v === 'function') continue;
+        if (typeof v === 'function') { if (st.names) kept(o, k); continue; }
         const e = enc(v, X, st, full, null, seen);
-        if (e !== undefined) o[k] = e;
+        if (e !== undefined) o[k] = e; else if (st.names && v !== undefined) kept(o, k);
       }
       // (the car's own dice)
       const rng = c.brain && c.brain.rng && c.brain.rng.get ? c.brain.rng.get() : null;
@@ -90,9 +92,9 @@
       for (const k in race) {
         if (SKIP_RACE.has(k)) continue;
         const v = race[k];
-        if (typeof v === 'function') continue;
+        if (typeof v === 'function') { if (st.names) kept(out, k); continue; }
         const e = enc(v, X, st, full, null, seen);
-        if (e !== undefined) out[k] = e;
+        if (e !== undefined) out[k] = e; else if (st.names && v !== undefined) kept(out, k);
       }
       return out;
     }
@@ -148,6 +150,40 @@
     function applyRace(race, e) {
       if (!race._carSetW) { race._carSetW = new Set(race.cars); race._fromW = new WeakSet(); }
       put(race, e, race);
+    }
+    // The page's race goes over whole (a sync): what it no longer has goes here too. put() only writes, and after a
+    // flashback this side still had everything that had come up since: the mark of a wrecked car on the driver just
+    // hit, who then pulled off the road and stopped, a hand still held by the knock, a caution, a pit stop. (Only
+    // what is sent when it is there: tables and maps of this side's own stay.)
+    const PLAIN = y => y !== null && typeof y === 'object' && !Array.isArray(y) && !ArrayBuffer.isView(y) && Object.getPrototypeOf(y) === Object.prototype;
+    function goes(y, race) {
+      if (y === null || (typeof y !== 'object' && typeof y !== 'function' && y !== undefined)) return true;
+      if (typeof y !== 'object') return false;
+      if (Array.isArray(y) || ArrayBuffer.isView(y)) return y.length <= LARGE;
+      return race._carSetW.has(y) || (PLAIN(y) && typeof y.ver !== 'number');
+    }
+    function exact(o, v, race, skip) {
+      const h = v.$h; delete v.$h;
+      const own = o && typeof o === 'object' && !race._carSetW.has(o) || skip ? o : null;
+      for (const k in v) {
+        const x = v[k];
+        if (x === null || typeof x !== 'object' || ArrayBuffer.isView(x) || '$c' in x || '$k' in x) continue;
+        const y = own ? own[k] : null;
+        if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) if (PLAIN(x[i]) && !('$c' in x[i]) && !('$k' in x[i])) exact(Array.isArray(y) && PLAIN(y[i]) ? y[i] : null, x[i], race, null); } else exact(PLAIN(y) ? y : null, x, race, null);
+      }
+      if (own) for (const k in own) if (!(k in v) && !(skip && skip.has(k)) && !(h && h.includes(k)) && goes(own[k], race)) delete own[k];
+    }
+    function applySync(race, m) {
+      if (!race._carSetW) { race._carSetW = new Set(race.cars); race._fromW = new WeakSet(); }
+      const t = race.time;
+      m.cars.forEach((c, i) => { exact(race.cars[i], c.s, race, SKIP_CAR); applyCar(race, race.cars[i], c); });
+      exact(race, m.race, race, SKIP_RACE); applyRace(race, m.race);
+      // (the clock went back: when each place was passed, and what the drivers remember of each other, from after that)
+      if (race.time < t - 0.01) {
+        const late = M => { if (M instanceof Map) M.forEach((x, k) => { if (x > race.time) M.delete(k); }); };
+        late(race.firstPass); for (const c of race.cars) late(c.passRec);
+        if (F1.AI && F1.AI.forget) F1.AI.forget(race);
+      }
     }
 
     // ---------- the answer as one block of numbers ----------
@@ -435,7 +471,7 @@
         if (o && o.t === 'O' && c.dm.off) for (const k in c.dm.off) if (!o.k.includes(k)) delete c.dm.off[k];
       }
     }
-    F1.SimCodec = { LARGE, ctx, memo, encCar, encRace, enc, applyCar, applyRace, dec, Packer, Unpacker };
+    F1.SimCodec = { LARGE, ctx, memo, encCar, encRace, enc, applyCar, applyRace, applySync, dec, Packer, Unpacker };
   }
   (G.F1workerMods = G.F1workerMods || []).push(codecModule);
   codecModule(G);
@@ -490,8 +526,7 @@
           postMessage({ k: 'ready', gen, N: race.track.N, L: race.track.L, look: !!race.thinkPool });
         } else if (m.k === 'sync') {
           // the page's race is the race: everything it holds goes into this one
-          m.cars.forEach((c, i) => K.applyCar(race, race.cars[i], c));
-          K.applyRace(race, m.race);
+          K.applySync(race, m);
           race.autoPlayer = m.auto; race.physLod = m.physLod; race.physLodDist = m.physLodDist;
           race.events.length = 0; race.fx.length = 0;
           pk.reset(); // (what the page holds now is what it was just sent; the shapes go over again)
@@ -579,7 +614,8 @@
       const race = this.race, X = K.ctx(race), st = K.memo();
       // (the large tables that came from the worker it has newer copies of; any the page made, or
       // made anew, go over)
-      const fromW = race._fromW || new WeakSet(), big = { sent: { has: v => fromW.has(v), add() {} }, ver: new WeakMap() };
+      const fromW = race._fromW || new WeakSet(), big = { sent: { has: v => fromW.has(v), add() {} }, ver: new WeakMap(), names: true };
+      st.names = true;
       const cars = race.cars.map(c => K.encCar(race, c, X, big, false));
       this.w.postMessage({ k: 'sync', gen: this.gen, cars, race: K.encRace(race, X, st, false), auto: !!race.autoPlayer, physLod: !!race.physLod, physLodDist: race.physLodDist });
       this.un.reset();
