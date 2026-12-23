@@ -332,6 +332,8 @@
   // Each car's speed is kept per 10 m of the lap as the others look round (sense)
   const trails = new WeakMap();
   function trailOf(tr, c) { const n = Math.ceil(tr.L / 10); let t = trails.get(c); if (!t || t.length !== n) trails.set(c, t = new Float32Array(n)); return t; }
+  // (the race's clock went back: what was seen after that has not happened)
+  function forget(race) { for (const c of race.cars) { trails.delete(c); ways.delete(c); } }
   function closingOn(tr, b, a, ds) {
     const now = b.speed - a.speed; if (ds < 7) return now;
     const t = trails.get(a), was = t ? t[Math.floor(b.loc.s / 10) % t.length] : 0;
@@ -915,8 +917,12 @@
     const sinceStart = race.time - race.startTime;
     const br = brakeRoom(tr, car);
     // a new braking zone: where this driver goes for the pedal this time
-    if (b.style && br.z !== b.zoneK) {
-      b.zoneK = br.z;
+    // (kept by where it starts, not as the zone itself: that is a piece of the circuit's own table, and a car's
+    // state is written over in place when a flashback comes back, js/simworker.js put: the zone the driver had
+    // been in was overwritten with another, and nobody braked for it for the rest of the race)
+    const zk = br.z ? br.z.s0 : br.z;
+    if (b.style && zk !== b.zoneK) {
+      b.zoneK = zk;
       const g = b.rng() + b.rng() + b.rng() - 1.5, st = b.style;
       b.brkK = U.clamp(st.brk * (1 + g * st.brkVar), 0.92, 1.08);
       // A mistake needs a cause (2026-12-13; it used to come at a base rate on an empty road too): someone
@@ -1029,7 +1035,7 @@
         let k = 0;
         for (let q = -15; q <= 15; q++) k += tr.line.kap[(apex + q + tr.N) % tr.N];
         b.defended = z.s0;
-        if (Math.abs(k) > 0.002 && (!b.style || threatOf(b, car, v) >= 1 - 0.5 * U.clamp(b.style.nerve, 0, 1))) { b.mode = 'defend'; b.defSide = Math.sign(k); b.defZone = z; b.defLat = null; }
+        if (Math.abs(k) > 0.002 && (!b.style || threatOf(b, car, v) >= 1 - 0.5 * U.clamp(b.style.nerve, 0, 1))) { b.mode = 'defend'; b.defSide = Math.sign(k); b.defZone = z.s0; b.defLat = null; }
       }
     }
     // cover: an attacker with a run who pulls out of the tow gets the door shut on the side
@@ -1039,7 +1045,7 @@
       if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && b.closeBehind > 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
         && br.room > v * v / (2 * 38) * (1 - (br.z.vOut * br.z.vOut) / Math.max(1, v * v)) + 15) {
         b.defended = br.z.s0;
-        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z; b.defLat = U.clamp(a.loc.d, -limL, limR); }
+        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z.s0; b.defLat = U.clamp(a.loc.d, -limL, limR); }
       }
     }
     if (b.mode === 'defend') {
@@ -1048,10 +1054,10 @@
       else if (b.defSide > 0) lo = Math.max(lo, halfOf(tr, 1, i) - 3.4); else hi = Math.min(hi, 3.4 - halfOf(tr, 0, i));
       b.defL = lo; b.defR = hi;
       // hold the inside until the braking point, then drive the corner normally
-      const toZone = Tracks.fwd(tr, car.loc.s, b.defZone.s0);
+      const toZone = Tracks.fwd(tr, car.loc.s, b.defZone);
       let bend = false;
       for (let q = 0; q < Math.round(40 / tr.ds); q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 600) bend = true;
-      const past = Tracks.fwd(tr, b.defZone.s0, car.loc.s);
+      const past = Tracks.fwd(tr, b.defZone, car.loc.s);
       if (bend || (P.defHold ? past < tr.L / 2 && past > 250 : toZone > tr.L - 40 || toZone < 25)) b.mode = 'race';
     }
     // just out of the pits: ease across to the racing line instead of diving for it
@@ -1823,5 +1829,5 @@
     if (b.stuckT > (car.speed < 1.5 && onLine ? 1.2 : 3) && !b.helpOnly) { race.recover(car); b.stuckT = 0; }
   }
 
-  F1.AI = { P, makeBrain, drive, onContact, pitDrive, sense, relS, upcomingZone, wetPlan, pitOpen, edgeOf, pitLaneV, canJoinLane };
+  F1.AI = { P, makeBrain, drive, forget, onContact, pitDrive, sense, relS, upcomingZone, wetPlan, pitOpen, edgeOf, pitLaneV, canJoinLane };
 })(typeof window !== 'undefined' ? window : globalThis);
