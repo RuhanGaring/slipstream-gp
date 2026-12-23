@@ -841,6 +841,9 @@
     // the id says everything about a map: whoever types or pastes it gets the same one
     const idRow = h('div', 'gx-id', `<label>Map id<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Map id: type or paste one"></label><button type="button" tabindex="-1">Copy</button>`);
     const idIn = idRow.querySelector('input'), idCopy = idRow.querySelector('button');
+    // (a long id is written smaller rather than cut: the last figures tell two maps apart)
+    const fitId = () => { idIn.style.fontSize = ''; const w = idIn.clientWidth, need = idIn.scrollWidth, cs = getComputedStyle(idIn), pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0); if (w > pad && need > w) idIn.style.fontSize = Math.max(10.5, parseFloat(cs.fontSize) * (w - pad) / (need - pad) * 0.985).toFixed(2) + 'px'; };
+    if (window.ResizeObserver) new ResizeObserver(fitId).observe(idIn);
     const roll = li('NEW', 'New Circuit', '', 'R');
     const save = li('KEEP', '', '', 'F');
     const race = li('GO', 'Race This Circuit', '', '', 'gx-go');
@@ -875,7 +878,7 @@
       tell(kindOf());
       opts.forEach(o => { o.render(); if (o.held) o.held(); });
       if (document.activeElement !== seedIn) seedIn.value = String(flow.genSeed);
-      if (document.activeElement !== idIn) idIn.value = shown || '';
+      if (document.activeElement !== idIn) { idIn.value = shown || ''; fitId(); }
     };
     const recentEls = () => {
       const list = genRecent().filter(m => m.id !== shown).slice(0, 6);
@@ -946,12 +949,12 @@
       return !!m;
     };
     idIn.addEventListener('focus', () => setTimeout(() => idIn.select(), 0));
-    idIn.addEventListener('input', () => idRow.classList.remove('bad'));
+    idIn.addEventListener('input', () => { idRow.classList.remove('bad'); fitId(); });
     idIn.addEventListener('paste', () => setTimeout(takeId, 0));
     idIn.addEventListener('keydown', e => {
       if (e.key === 'Enter') { if (!takeId() && !idRow.classList.contains('bad')) idIn.blur(); } else if (e.key === 'Escape') { idIn.value = shown || ''; idIn.blur(); }
     });
-    idIn.addEventListener('blur', () => { if (!idRow.classList.contains('bad')) idIn.value = shown || ''; });
+    idIn.addEventListener('blur', () => { if (!idRow.classList.contains('bad')) idIn.value = shown || ''; fitId(); });
     idIn.addEventListener('click', e => e.stopPropagation());
     const copyId = () => {
       if (!shown) return;

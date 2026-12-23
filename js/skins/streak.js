@@ -486,7 +486,7 @@
 
   // the sky over the race: the sun on its way, and the light it leaves while the clock runs
   function sky(g, w, hh, R, rate) {
-    const t0 = R.tod == null || R.tod === 'track' ? null : +R.tod, t = t0 == null ? 13.5 : t0, y = hh * 0.8, day = clamp(Math.sin((t - 5.6) / 12.6 * Math.PI), 0, 1), dusk = clamp(1 - Math.abs(t - 18) / 1.8, 0, 1) + clamp(1 - Math.abs(t - 5.6) / 1.6, 0, 1);
+    const t0 = R.tod == null || R.tod === 'track' ? (F1.GenMenu ? F1.GenMenu.hourOf(F1.Game.flow.track) : null) : +R.tod, t = t0 == null ? 13.5 : t0, y = hh * 0.8, day = clamp(Math.sin((t - 5.6) / 12.6 * Math.PI), 0, 1), dusk = clamp(1 - Math.abs(t - 18) / 1.8, 0, 1) + clamp(1 - Math.abs(t - 5.6) / 1.6, 0, 1);
     const c = (a, b, v) => `rgb(${a.map((x, k) => Math.round(mix(x, b[k], v)))})`, q = g.createLinearGradient(0, 0, 0, y); q.addColorStop(0, c([12, 5, 8], [44, 18, 28], day)); q.addColorStop(1, c(dusk > 0 ? [Math.round(40 + 170 * Math.min(1, dusk)), 24 + 30 * Math.min(1, dusk), 40 + 20 * Math.min(1, dusk)] : [40, 20, 30], [166, 70, 88], day)); g.fillStyle = q; g.fillRect(0, 0, w, y);
     const pos = v => { const night = v < 5.6 || v > 18.2, u = night ? ((v < 5.6 ? v + 24 : v) - 18.2) / 11.4 : (v - 5.6) / 12.6, a = Math.PI * u; return [w * 0.5 - Math.cos(a) * w * 0.4, y - Math.sin(a) * hh * 0.62, night]; };
     const kind = R.weather || 'dry', lv = kind === 'sunny' ? 0 : kind === 'dry' ? 0.2 : kind === 'cloudy' ? (R.cloudLv == null ? 0.75 : R.cloudLv) : 1, rain = /rain|light|heavy|mixed/.test(kind) ? (R.rainLv == null ? (kind === 'heavy' ? 0.8 : kind === 'light' ? 0.4 : 0.6) : R.rainLv) : 0;
