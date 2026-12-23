@@ -188,7 +188,7 @@
     // a marshals' or timing hut: timber or block, a roof of one slope, a window on the road
     hut(d, r, o) {
       const W = o.w, D = o.h, H = o.hgt, w = of(r, ['#e3dfd2', '#5f7058', '#8a7a62', '#b5b0a2', '#7d3f35', '#39505c', '#9a968a', '#d6cfa8']), t = of(r, ['#e9e6dc', '#3a4246', '#a33028']);
-      d.box(0, H / 2 - 0.5, 0, W, H + 1, D, w); d.bar([0, H + 0.05, -D / 2 - 0.3], [0, H + 0.42, D / 2 + 0.55], 0.12, '#6b6f6c', 4, W + 0.6, 0.12); d.box(0, H + 0.12, D / 2 - 0.05, W, 0.3, 0.1, w);
+      d.box(0, H / 2 - 0.5, 0, W, H + 1, D, w); d.bar([0, H + 0.05, -D / 2 - 0.3], [0, H + 0.42, D / 2 + 0.55], 0.12, '#6b6f6c', 4, 0.12, W + 0.6); d.box(0, H + 0.12, D / 2 - 0.05, W, 0.3, 0.1, w);
       if (W > 4.2) { d.box(-W * 0.12, 1.65, D / 2 + 0.03, W * 0.55 + 0.2, 1.05, 0.08, t); d.glass(-W * 0.12, 1.65, D / 2 + 0.06, W * 0.55, 0.85, 0.08); d.box(W / 2 - 0.75, 1.02, D / 2 + 0.05, 0.9, 2.05, 0.08, t); } else { d.glass(0, 1.65, D / 2 + 0.04, W * 0.6, 0.8, 0.08); d.box(W / 2 + 0.04, 1.02, 0, 0.08, 2.05, 0.9, t); }
       if (r() < 0.35) d.cyl(-W / 2 + 0.4, H + 0.7, -D / 4, 0.09, 1.5, '#4a4f50', 6); if (r() < 0.3) d.box(-W / 2 - 0.7, 0.6, 0, 1.1, 1.2, 1.6, '#5f6d55');
     },
@@ -203,7 +203,7 @@
     stall(d, r, o) {
       const W = o.w, D = o.h, H = o.hgt, w = of(r, ['#f0eee6', '#c9372c', '#2f6d8c', '#e2b33c', '#e8e4d6', '#3f7a58', '#1f2a33', '#d9773a']), a = of(r, ['#c9372c', '#f0eee6', '#2f6d8c', '#e2b33c', '#3f7a58']);
       d.box(0, H / 2 + 0.1, 0, W, H - 0.2, D, w); d.box(0, H + 0.04, 0, W + 0.2, 0.12, D + 0.2, '#d9d8d2'); d.box(0, 1.6, D / 2 + 0.02, W * 0.8, 1.15, 0.06, '#1b1e20'); d.box(0, 1.0, D / 2 + 0.22, W * 0.84, 0.08, 0.45, '#c9ccca'); const n = d.lite ? 1 : 6, sw = W * 0.88 / n;
-      for (let k = 0; k < n; k++) d.bar([(k - (n - 1) / 2) * sw, 2.32, D / 2 + 0.02], [(k - (n - 1) / 2) * sw, 2.12, D / 2 + 1.25], 0.05, k % 2 ? '#f2f0ea' : a, 4, sw, 0.05); d.box(0, H + 0.36, D / 2 - 0.1, W * 0.7, 0.55, 0.08, a); for (const s of [-1, 1]) d.box(s * W * 0.32, 0.1, 0, 0.6, 0.45, D * 0.9, '#33383a');
+      for (let k = 0; k < n; k++) d.bar([(k - (n - 1) / 2) * sw, 2.32, D / 2 + 0.02], [(k - (n - 1) / 2) * sw, 2.12, D / 2 + 1.25], 0.05, k % 2 ? '#f2f0ea' : a, 4, 0.05, sw); d.box(0, H + 0.36, D / 2 - 0.1, W * 0.7, 0.55, 0.08, a); for (const s of [-1, 1]) d.box(s * W * 0.32, 0.1, 0, 0.6, 0.45, D * 0.9, '#33383a');
     },
     // a shipping container, ribbed, its doors at one end
     container(d, r, o) {
@@ -214,6 +214,17 @@
     tyres(d, r, o) {
       const nx = Math.max(2, Math.floor(o.w / 0.68)), nz = Math.max(1, Math.floor(o.h / 0.68)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const h = o.hgt * (0.45 + 0.6 * r()); if (r() < 0.12) continue; const n = Math.max(1, Math.round(h / 0.24)); d.cyl((i - (nx - 1) / 2) * 0.68, n * 0.12, (j - (nz - 1) / 2) * 0.68, 0.33, n * 0.24, r() < 0.12 ? '#b9b7ae' : r() < 0.5 ? '#1d1e20' : '#282a2c', 9); }
     },
+    // a caravan that has not moved in years: cream or pale green, a bay window, steps
+    caravan(d, r, o) {
+      const W = o.w, D = o.h, c = of(r, ['#e2dcc8', '#d5d9cc', '#cfd6d6', '#dccfb4', '#e6e3da', '#b9c4b0']), t = of(r, ['#8a9a7c', '#a08f74', '#7f8f98', '#93746a']); d.box(0, 1.55, 0, W, 2.1, D, c); d.box(0, 0.35, 0, W - 0.3, 0.8, D - 0.3, t); d.gab(0, 2.6, 0, W + 0.2, 0.5, D + 0.25, '#8f9490'); for (const s of [-1, 1]) for (let u = -W / 2 + 1.4; u < W / 2 - 0.6; u += 2.6) d.glass(u, 1.75, s * (D / 2 + 0.02), 1.3, 0.85, 0.06); d.glass(W / 2 + 0.02, 1.75, 0, 0.06, 0.95, D * 0.7); d.box(-W * 0.1, 0.35, D / 2 + 0.6, 1.4, 0.35, 0.9, '#8b7a62');
+      if (r() < 0.4) d.box(W * 0.12, 0.65, D / 2 + 2.6, 4.2, 0.75, 1.75, of(r, ['#2a2f3a', '#c7ccd1', '#8e1b1b', '#e6e6e2', '#4a4f55']));
+    },
+    // a row of solar panels, tilted to the south
+    solar(d, r, o) { const W = o.w; d.bar([0, 2.35, -1.75], [0, 0.75, 1.75], 0.08, '#1c2638', 4, 0.07, W); d.bar([0, 2.29, -1.75], [0, 0.69, 1.75], 0.05, '#a9adb0', 4, 0.05, W + 0.1); for (let u = -W / 2 + 1.5; u < W / 2; u += d.lite ? 12 : 4.5) { d.box(u, 0.7, -1, 0.12, 2.2, 0.12, '#9a9ea0'); d.box(u, 0.35, 1.1, 0.12, 1.2, 0.12, '#9a9ea0'); } },
+    // a glasshouse
+    glasshouse(d, r, o) { const W = o.w, D = o.h; d.box(0, 0.3, 0, W, 0.9, D, '#b9b4a6'); d.glass(0, 1.7, 0, W - 0.1, 2.1, D - 0.1); d.gab(0, 2.75, 0, W, 1.5, D, '#a9b8b6'); for (let u = -W / 2; u <= W / 2 + 0.1; u += d.lite ? 8 : 4) for (const s of [-1, 1]) d.box(u, 1.6, s * D / 2, 0.1, 2.4, 0.1, '#dfe3df'); for (const s of [-1, 1]) d.box(0, 2.76, s * D / 2, W, 0.12, 0.12, '#dfe3df'); },
+    // logs in a stack, cut to one length
+    logs(d, r, o) { const n = Math.max(3, Math.floor(o.w / 0.5)), rows = Math.max(2, Math.floor(o.hgt / 0.42)); for (let q = 0; q < rows; q++) for (let k = 0; k < n - q; k++) { const u = (k - (n - q - 1) / 2) * 0.5, e = (r() - 0.5) * 0.4; d.bar([u, 0.22 + q * 0.42, -o.h / 2 + e], [u, 0.22 + q * 0.42, o.h / 2 + e], 0.44 + r() * 0.1, of(r, ['#8a6f50', '#7b6248', '#9a7f5c', '#6d5a45']), d.lite ? 5 : 7); } },
     // a lamp post, one arm or two; a wooden pole with its cross arm; a square one of concrete
     pole(d, r, o) {
       const H = o.hgt, c = o.pk === 'wood' ? '#6a5641' : o.pk === 'conc' ? '#a7a59b' : '#8f9698'; if (o.pk === 'conc') { d.box(0, H * 0.3 - 0.3, 0, 0.3, H * 0.6 + 0.6, 0.3, c); d.box(0, H * 0.8, 0, 0.22, H * 0.4, 0.22, c); } else { d.cyl(0, H * 0.25 - 0.3, 0, o.pk === 'wood' ? 0.15 : 0.11, H * 0.5 + 0.6, c, 7); d.cyl(0, H * 0.75, 0, o.pk === 'wood' ? 0.12 : 0.075, H * 0.5, c, 7); }

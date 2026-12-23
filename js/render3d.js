@@ -7105,7 +7105,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // glazed ground floor, office or glass floors above, a roof slab with plant on top
       lit.add(facadeBox(w, 3.6, d, 15, 15), mat(x, gy + 1.8 - 0.4, y, ry));
       const B = kind === 'pit' ? pitBand : kind === 'glass' ? glass : kind === 'brick' && VMt.brick ? brick : office, tl = kind === 'glass' ? 15 : kind === 'brick' ? 2.4 : kind === 'pit' ? 12 : 28;
-      if (floors > 1) B.add(facadeBox(w - 0.4, H - 3.6, d - 0.4, tl, kind === 'brick' ? 1.2 : kind === 'pit' ? 3.6 : tl), mat(x, gy + 3.6 + (H - 3.6) / 2 - 0.4, y, ry));
+      if (floors > 1 || !tr.s12) B.add(facadeBox(w - 0.4, H - 3.6, d - 0.4, tl, kind === 'brick' ? 1.2 : kind === 'pit' ? 3.6 : tl), mat(x, gy + 3.6 + (H - 3.6) / 2 - 0.4, y, ry));
       // a brick block keeps its windows: a band of dark glazing on each floor, set into the wall
       if (B === brick) for (let fl = 0; fl < floors - 1; fl++) lit.add(facadeBox(w - 2.2, 1.7, d - 0.25, 15, 15), mat(x, gy + 3.6 + fl * 3.6 + 1.6 - 0.4, y, ry));
       roof.add(new THREE.BoxGeometry(w + (kind === 'pit' ? 1.2 : 0.6), kind === 'pit' ? 0.35 : 0.5, d + (kind === 'pit' ? 4.4 : 0.6)), mat(x, gy + H - 0.15, y, ry));
