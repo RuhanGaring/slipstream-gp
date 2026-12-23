@@ -322,7 +322,9 @@
     '    vFloodG = uFloodH.x + fm.g * uFloodH.y - fm.b * 30.0;', // (a grandstand: lit up its rows)
     '    } }',
     '#ifdef R3_CITYL',
-    '  { vec2 cq = (vFogWorld.xz - uCityBox.xy) * uCityBox.zw; if (cq.x >= 0.0 && cq.y >= 0.0 && cq.x <= 1.0 && cq.y <= 0.5) vCityL = r3CityL(texture2D(uCityMap, cq), vFogWorld.y - (vFloodG < -9e3 ? uCityG : vFloodG)); }',
+    // (R3_LH: a crown stands at the height of the street lamps' heads, so their light fades slower up a tree than up a wall, js/r3-eztree.js)
+    '#ifndef R3_LH', '#define R3_LH 1.0', '#endif',
+    '  { vec2 cq = (vFogWorld.xz - uCityBox.xy) * uCityBox.zw; if (cq.x >= 0.0 && cq.y >= 0.0 && cq.x <= 1.0 && cq.y <= 0.5) vCityL = r3CityL(texture2D(uCityMap, cq), R3_LH * (vFogWorld.y - (vFloodG < -9e3 ? uCityG : vFloodG))); }',
     '#endif',
     '#endif',
     // (inside the tunnel: its footprint seen from above, and between its road and its roof)

@@ -368,7 +368,7 @@
       // lie outside a card seen nearly edge on, it ran on past the card's edge to many times its range, and a leaf came out
       // as a white speck in a dark crown)
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_pars_fragment>', '#if defined( USE_COLOR )\ncentroid varying vec3 vColor;\n#endif');
-      sh.vertexShader = VERT_PARS + (imp ? IMP_VPARS : '') + '\n' + sh.vertexShader.replace('#include <color_pars_vertex>', '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ncentroid varying vec3 vColor;\n#endif').replace('#include <begin_vertex>', imp ? IMP_VERT : vert(kind, true)).replace('#include <project_vertex>', PROJ);
+      sh.vertexShader = '#define R3_LH 0.35\n' + VERT_PARS + (imp ? IMP_VPARS : '') + '\n' + sh.vertexShader.replace('#include <color_pars_vertex>', '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ncentroid varying vec3 vColor;\n#endif').replace('#include <begin_vertex>', imp ? IMP_VERT : vert(kind, true)).replace('#include <project_vertex>', PROJ);
       const fs0 = imp ? sh.fragmentShader.replace('#include <map_fragment>', IMP_MAP).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + IMP_NORM) : sh.fragmentShader.replace('#include <map_fragment>', '  vec4 ezT = texture(map, vMapUv, -0.6); diffuseColor.rgb *= ezT.rgb;');
       const COV = imp ? '  ezCover(diffuseColor.a, ' + SPAN.imp + ', vEzH);\n  diffuseColor.a = 1.0;' : '  ezCover(ezAlpha(ezT.a, vMapUv), ' + SPAN[kind] + ', vEzH);';
       sh.fragmentShader = (imp ? '#define EZ_IMP\n' : '') + (SMASK ? '#define EZ_SMASK\n' : '') + FRAG_PARS + '\n' + COVER + '\n' + ALPHA + '\n' + (imp ? IMP_FPARS : '') + '\nuniform float uLfEnd;\n' + fs0
