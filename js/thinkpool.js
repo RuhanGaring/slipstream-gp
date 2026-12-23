@@ -44,10 +44,14 @@ function thinkPoolModule(G) {
       }
     };`;
 
-  let url = null, broken = false;
+  let url = null, broken = false, count = 0;
   function blobUrl() {
-    if (url || broken) return url;
+    // (made again when modules came later than the page: the old circuits' own, js/defaults.js; the workers
+    // made before them are let go)
+    if ((url && count === (G.F1simMods || []).length) || broken) return url;
     try {
+      if (url) crew.splice(0).forEach(w => w.terminate());
+      count = (G.F1simMods || []).length;
       const src = (G.F1simMods || []).map(m => '(' + m.toString() + ')(self);').join('\n') + WORKER_MAIN;
       url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
     } catch (e) { broken = true; }
@@ -64,7 +68,7 @@ function thinkPoolModule(G) {
     constructor(race, n) {
       this.race = race; this.ok = true; this.seq = 0; this.gen = ++gens; this.ready = 0; this.rehired = 0;
       this.waits = new Map(); this.busy = new Map(); this.want = new Map(); this.idle = [];
-      while (crew.length > n) crew.pop().terminate();
+      blobUrl(); while (crew.length > n) crew.pop().terminate();
       while (crew.length < n) hire();
       this.ws = crew.slice();
       // (what each worker already holds of each car: its profile and its style's waves)
