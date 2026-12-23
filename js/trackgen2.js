@@ -3366,5 +3366,5 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     return rebuild(id).tr;
   }
 
-  F1.TrackGen2 = { _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf, lapsOf3 }, _walk3: walkLayout3, _walk4: walkLayout4, _stream: stream, _openLayout: openLayout, LV, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
+  F1.TrackGen2 = { noise: { fbm, ridged }, _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf, lapsOf3 }, _walk3: walkLayout3, _walk4: walkLayout4, _stream: stream, _openLayout: openLayout, LV, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
 })(typeof window !== 'undefined' ? window : globalThis);

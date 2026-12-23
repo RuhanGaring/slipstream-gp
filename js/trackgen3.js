@@ -2,12 +2,14 @@
 // the open country) registers how it makes one candidate; everything else, seeds, ids, options, names, is here. A style
 // nobody has registered goes on to js/trackgen2.js, so every circuit made before rebuilds as it was.
 //
-// An id says all there is to know: gen2-<place>-<seed>-<candidate>-10[-<options>], the options as one letter and one
+// An id says all there is to know: gen2-<place>-<seed>-<candidate>-<layout>[-<options>], the options as one letter and one
 // digit each (none: the generator chose them all). The same seed and options give everyone the same map: nothing here
 // reads what a player has saved.
 //
 // Seeds side by side differ by design: what is left to the generator (option() below) is not drawn by dice but dealt out
 // along the golden ratio, so a seed and its neighbours never get the same kind of lap, and a run of seeds gets all of them.
+// The layout is 10, or the later one a place has gone on to (register: lv); the earlier ids of that place still rebuild as
+// they were, its attempt being told which layout is asked for.
 (function simModule(G) {
   'use strict';
   (G.F1simMods = G.F1simMods || []).push(simModule);
@@ -45,26 +47,27 @@
   }
   const codeOf = opt => Object.keys(opt || {}).filter(k => opt[k] != null).sort().map(k => k + (opt[k] | 0).toString(36)).join('');
   function optOf(code) { const o = {}; for (let i = 0; i + 1 < (code || '').length; i += 2) o[code[i]] = parseInt(code[i + 1], 36); return o; }
-  const idOf = (place, seed, cand, opt) => 'gen2-' + place + '-' + seed + '-' + cand + '-' + LV + (codeOf(opt) ? '-' + codeOf(opt) : '');
+  const lvOf = place => (places.has(place) && places.get(place).lv) || LV;
+  const idOf = (place, seed, cand, opt, lv) => 'gen2-' + place + '-' + seed + '-' + cand + '-' + (lv || lvOf(place)) + (codeOf(opt) ? '-' + codeOf(opt) : '');
   function parseId(id) {
-    const m = /^gen2-([a-z]+)-(\d+)-(\d+)-10(?:-([a-z0-9]+))?$/.exec(id || '');
-    return m && places.has(m[1]) ? { style: m[1], seed: +m[2], cand: +m[3], lv: LV, opt: optOf(m[4]) } : null;
+    const m = /^gen2-([a-z]+)-(\d+)-(\d+)-(1\d)(?:-([a-z0-9]+))?$/.exec(id || '');
+    return m && places.has(m[1]) && +m[4] <= lvOf(m[1]) ? { style: m[1], seed: +m[2], cand: +m[3], lv: +m[4], opt: optOf(m[5]) } : null;
   }
 
-  // A place: { attempt(seed, k, opt, r) -> { tr, def, info: { corners, range, gMax }, note } or { fail: 'why' },
+  // A place: { attempt(seed, k, opt, r, lv) -> { tr, def, info: { corners, range, gMax }, note } or { fail: 'why' },
   //   options: [...], names: { suf, regions, kind }, title, about }
   // attempt checks its own circuit; what it returns is raced as it is.
   function register(place, P) { places.set(place, Object.assign({ options: [], names: { suf: ['Circuit'], regions: [''], kind: 'Circuit' } }, P)); }
   const has = place => places.has(place);
 
-  function attempt(seed, place, k, opt) {
+  function attempt(seed, place, k, opt, lv) {
     const P = places.get(place);
     if (!P) return F1.TrackGen2.attempt(seed, place, k);
-    seed = normSeed(seed);
+    seed = normSeed(seed); lv = lv || lvOf(place);
     let res;
-    try { res = P.attempt(seed, k, opt || {}, stream(seed, k)); } catch (e) { res = { fail: 'exception: ' + e.message, err: e }; }
+    try { res = P.attempt(seed, k, opt || {}, stream(seed, k), lv); } catch (e) { res = { fail: 'exception: ' + e.message, err: e }; }
     if (res.fail) return { ok: false, why: [res.fail], detail: res.detail, err: res.err };
-    Object.assign(res, { seed, style: place, cand: k, lv: LV, opt: opt || {} });
+    Object.assign(res, { seed, style: place, cand: k, lv, opt: opt || {} });
     res.report = res.report || { ok: true, fails: [], info: res.info };
     return { ok: true, res, rep: res.report };
   }
@@ -86,11 +89,11 @@
 
   // the game's definition of a finished circuit
   function present(res) {
-    if (!places.has(res.style) || res.lv !== LV) return F1.TrackGen2.present(res);
+    if (!places.has(res.style) || res.lv < LV) return F1.TrackGen2.present(res);
     const d = res.def, P = places.get(res.style), nm = P.names, seed = res.seed, r = U.rng(seed * 7919 + res.cand * 31 + 3);
     const word = F1.TrackGen._word(r), suf = nm.suf[Math.floor(r() * nm.suf.length)], inf = res.report.info || {}, km = (res.tr.L / 1000).toFixed(2);
     Object.assign(d, {
-      id: idOf(res.style, seed, res.cand, res.opt), gen: seed, gen2: { style: res.style, seed, cand: res.cand, lv: LV, opt: res.opt },
+      id: idOf(res.style, seed, res.cand, res.opt, res.lv), gen: seed, gen2: { style: res.style, seed, cand: res.cand, lv: res.lv, opt: res.opt },
       name: word + ' ' + suf, country: nm.regions[Math.floor(r() * nm.regions.length)], flag: word.slice(0, 2).toUpperCase(),
       blurb: `${res.note || nm.kind}, built from seed ${seed}. ${km} km, ${inf.corners} corners${inf.range > 4 ? `, climbing ${Math.round(inf.range)} m` : ''}.`,
     });
@@ -101,13 +104,13 @@
   function rebuild(id) {
     const p = parseId(id);
     if (!p) return null;
-    const a = attempt(p.seed, p.style, p.cand, p.opt);
+    const a = attempt(p.seed, p.style, p.cand, p.opt, p.lv);
     if (!a.ok) throw new Error('circuit ' + id + ' does not rebuild: ' + a.why.join(', '));
     a.res.tries = p.cand + 1;
     present(a.res);
     return a.res;
   }
-  function adopt(res) { if (!places.has(res.style) || res.lv !== LV) return F1.TrackGen2.adopt(res); const d = present(res); fresh.set(d.id, res.tr); return d; }
+  function adopt(res) { if (!places.has(res.style) || res.lv < LV) return F1.TrackGen2.adopt(res); const d = present(res); fresh.set(d.id, res.tr); return d; }
   // (the road that was built with it is kept for trackById, which asks next: building it twice cost a second; two at
   // most, so that a list of saved circuits does not hold every road)
   function defById(id) {

@@ -50,6 +50,10 @@
     classic: { style: 'park', looks: ['kestrel', 'varenna'], range: [[3, 8], [11, 22], [26, 42]], g: [0.095, 0.07], cut: 0.55, fill: 0.5, w: [10.5, 12.5], forms: { hill: 3, scarp: 3, valley: 2, plateau: 3 }, water: { lake: 1, river: 2, none: 6 }, origin: { roads: 4, field: 4, built: 2 }, site: { woods: 9, scatter: [10, 26], rim: [0.12, 0.32], belt: [0.03, 0.18], fields: 0.85, farm: [1, { arable: 3, rape: 2, dry: 1.5, dairy: 1 }, 3.5, 8, 0.08, 0.55] } },
     mountain: { style: 'park', looks: ['sierra', 'hakone'], range: [[36, 46], [48, 68], [72, 108]], g: [0.155, 0.11], cut: 1.15, fill: 0.72, w: [10.5, 13], forms: { side: 5, valley: 3, spur: 3 }, water: { lake: 1, river: 3, none: 4 }, origin: { roads: 4, built: 4 }, site: { woods: 22, scatter: [30, 60], rim: [0.55, 0.8], belt: [0.25, 0.5], fields: 0, farm: [0.75, { meadow: 1 }, 1.8, 3.4, 0.1, 0.05] } },
     modern: { style: 'modern', looks: ['rimal', 'lonestar'], range: [[3, 8], [11, 21], [27, 42]], g: [0.09, 0.07], cut: 0.45, fill: 0.45, w: [13, 15.5], forms: { hill: 4, scarp: 2, dunes: 4 }, water: { lake: 1, none: 7 }, origin: { built: 1 }, site: { woods: 3, scatter: [0, 5], rim: [0, 0], belt: [0, 0], fields: 0, farm: [1, { desert: 1 }, 14, 34, 0.09, 0] } },
+    // (the mountain of the eleventh layout, 2026-12-23: the route found as in the tenth, on the land of the ninth, a main
+    // valley at its true size measured from Spa's, valleyLand() below. The tenth rolled a hillside of its own and stretched
+    // it to the climb: six laps climbed 45 m on average where the ninth's climbed 79, one of them 14)
+    mtnv: { like: 'mountain', place: 'mountain', lv: 11, valley: 1, style: 'park', looks: ['sierra', 'hakone'], range: [[62, 74], [76, 92], [94, 118]], g: [0.18, 0.125], cut: 1.25, fill: 0.72, w: [10.5, 13], forms: { side: 5, valley: 3, spur: 3 }, water: { river: 4, none: 4 }, origin: { roads: 4, built: 4 }, site: { woods: 22, scatter: [30, 60], rim: [0.55, 0.8], belt: [0.25, 0.5], fields: 0, farm: [0.6, { meadow: 1 }, 1.8, 3.4, 0.1, 0.05], wild: [55, 80] } },
     // (places of their own that the game draws as one of the four: like)
     airfield: { like: 'classic', style: 'park', looks: ['kestrel', 'varenna'], range: [[2, 5], [6, 11], [12, 19]], g: [0.08, 0.06], cut: 0.55, fill: 0.5, w: [12.5, 15], forms: { plateau: 1 }, water: { none: 1 }, origin: { field: 1 }, site: { woods: 4, scatter: [4, 12], rim: [0.05, 0.18], belt: [0, 0.06], fields: 0.9, farm: [1, { arable: 3, rape: 2 }, 7, 14, 0.08, 0.3] } },
     dunes: { like: 'park', style: 'park', looks: ['kestrel', 'varenna'], range: [[6, 11], [13, 24], [26, 40]], g: [0.11, 0.08], cut: 0.6, fill: 0.5, w: [10.5, 12.5], forms: { dunes: 1 }, water: { none: 1 }, origin: { built: 3, roads: 2 }, keep: { rock: 1, village: 1, farm: 1 }, site: { woods: 3, scatter: [2, 9], rim: [0, 0.08], belt: [0, 0.04], fields: 0, farm: [0.5, { links: 1 }, 3, 7, 0.06, 0.03] } },
@@ -71,6 +75,53 @@
   }
   const polyArea = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
 
+  // ---------- a mountain valley ----------
+  // The country of js/trackgen2.js site9 (the ninth layout, measured from the land round Spa), here before the lap is: a
+  // main valley with a wandering, falling floor, two sides that climb 115 to 215 m over one to two kilometres, side valleys
+  // cut into them, rock and spurs higher up, ranges beyond. The ground that could be had (its middle, its long axis, its
+  // half width across the valley) lies on one side of it; form: 'valley' astride the floor, 'spur' round a shoulder.
+  function valleyLand(d, seed, cx, cy, size, ang, wide, form) {
+    const N = F1.TrackGen2.noise, L = d.R, sm = U.smooth, cl = U.clamp, s = 1 + (seed * 7919 + Math.floor(d.r() * 1e5)) % 1000003;
+    const va = ang + L(-0.4, 0.4), ux = Math.cos(va), uy = Math.sin(va), toU = (x, y) => (x - cx) * ux + (y - cy) * uy, toV = (x, y) => -(x - cx) * uy + (y - cy) * ux;
+    const hA = wide(-uy, ux), sd = d.sg(), fw = L(60, 170), vF = -sd * (form === 'valley' ? hA * L(0.35, 0.75) : hA * L(0.75, 1.15) + fw + L(0, 200));
+    const Am = L(70, 240), lm = L(700, 1500), p1 = L(0, 6.283), p2 = L(0, 6.283), vf = u => vF + Am * Math.sin(u / lm + p1) + 0.35 * Am * Math.sin(u / (0.41 * lm) + p2);
+    const fall = L(0.005, 0.016) * d.sg(), side = [{ H: L(140, 215), W: L(1150, 1950) }, { H: L(115, 200), W: L(1100, 2100) }];
+    const prof = t => (t <= 0 ? 0 : t < 1 ? t * t * (3 - 2 * t) : 1 + Math.min(0.25, 0.12 * (t - 1)));
+    const tribs = []; for (const sg of [1, -1]) for (let u = -6500 + L(0, 900); u < 6500; u += L(700, 1600)) tribs.push({ sg, u, c: L(0.22, 0.5), w: L(110, 260), head: L(0.55, 1.35), wa: L(60, 200), wl: L(300, 600), wp: L(0, 6.283) });
+    const swl = L(170, 320), small = L(1.6, 3.4), med = L(6, 14), lr = L(520, 900), Ar = L(16, 36), Hfar = L(220, 520), rho0 = 3000 + size * 0.6, rho1 = rho0 + L(4500, 7000);
+    const sp = form === 'spur' ? { u: L(-0.25, 0.25) * size, h: L(26, 46), w: L(240, 420), lean: L(-0.35, 0.35) } : null;
+    const land = (x, y) => {
+      const u = toU(x, y), dv = toV(x, y) - vf(u), sgn = dv * sd >= 0 ? 1 : -1, S = side[sgn > 0 ? 0 : 1], ad = Math.abs(dv), pf = prof((ad - fw) / S.W); let h = -fall * u + S.H * pf;
+      for (const q of tribs) {
+        if (q.sg !== sgn) continue; const du = u - q.u - q.wa * Math.sin(ad / q.wl + q.wp); if (Math.abs(du) > q.w * 3.2) continue;
+        const wt = q.w * (0.55 + 0.45 * cl(ad / S.W, 0, 1.5)), head = 1 - sm((ad / S.W - q.head) / 0.3); h -= q.c * S.H * pf * head * Math.exp(-(du * du) / (wt * wt));
+      }
+      if (sp && sgn > 0) { const e = (u - sp.u - sp.lean * ad) / sp.w; if (Math.abs(e) < 3) h += sp.h * Math.exp(-e * e) * sm((ad - fw * 0.6) / 420); }
+      h += Ar * (N.ridged(x / lr, y / lr, s + 3, 4) - 0.55) * (0.25 + Math.min(1, pf)) + N.fbm(x / 520, y / 520, s + 9, 3) * med + N.fbm(x / swl, y / swl, s, 2) * small * 2.5;
+      const rho = Math.hypot(x - cx, y - cy); if (rho > rho0) h += Hfar * sm((rho - rho0) / (rho1 - rho0)) * (0.35 + 0.65 * N.ridged(x / 2300, y / 2300, s + 11, 4)) * (0.45 + 0.55 * Math.min(1, pf));
+      return h;
+    };
+    return { land, axis: [ux, uy], up: [-uy * sd, ux * sd], side: sd, fall, centre: [cx, cy], floorAt: u => vf(u) };
+  }
+  // The stream the lap crosses at the foot of a climb (Eau Rouge): where the lap comes down the land as it lies and goes up
+  // again, on a stretch taken flat out or nearly (turning less than 25 degrees over 150 m), clear of the grid and the pits. It
+  // comes down from a head a few hundred metres off and runs on down the hill. Null where the lap has no such place.
+  function creekOf(d, V, lap) {
+    const m = lap.pts.length, st = 12, n = Math.round(lap.L / st), L = d.R, X = [], Y = [], Z = []; let best = null;
+    for (let i = 0; i < n; i++) { const p = lap.pts[Math.round(i * m / n) % m]; X.push(p[0]); Y.push(p[1]); Z.push(V.land(p[0], p[1])); }
+    const w = i => ((i % n) + n) % n, hd = i => Math.atan2(Y[w(i + 1)] - Y[w(i - 1)], X[w(i + 1)] - X[w(i - 1)]);
+    for (let i = Math.round(260 / st); i < n - Math.round(560 / st); i += 2) {
+      let t = 0; for (let q = -6; q < 6; q++) t += Math.abs(U.wrapAngle(hd(i + q + 1) - hd(i + q))); if (t > 0.44) continue;
+      let a = 0, b = 0; for (let q = 3; q <= 24; q++) { a = Math.max(a, Z[w(i - q)] - Z[i]); b = Math.max(b, Z[w(i + q)] - Z[i]); }
+      const sc = 2.2 * Math.min(a, b, 14) + Math.min(38, Math.max(a, b)) + d.R(0, 9); if (!best || sc > best.sc) best = { sc, i };
+    }
+    if (!best || best.sc < 16) return null;
+    const x = X[best.i], y = Y[best.i], h = hd(best.i); let ex = -Math.sin(h), ey = Math.cos(h); if (V.land(x + ex * 260, y + ey * 260) > V.land(x - ex * 260, y - ey * 260)) { ex = -ex; ey = -ey; }
+    const c = { x, y, ex, ey, D: L(17, 30), w: L(58, 92), A: L(10, 40), l: L(250, 500), p: 0, head: L(500, 1100) };
+    c.depth = (x, y) => { const a = (x - c.x) * c.ex + (y - c.y) * c.ey, b = -(x - c.x) * c.ey + (y - c.y) * c.ex - c.A * Math.sin(a / c.l + c.p); return Math.abs(b) > c.w * 3.5 ? 0 : -c.D * U.smooth((a + c.head) / 300) * Math.exp(-(b * b) / (c.w * c.w)); };
+    return c;
+  }
+
   function makePlace(d, own, seed, spec) {
     const K = KIND[own], kind = likeOf(own), asp = spec.aspect, area = spec.area, turn = d.R(0, 2 * PI), ca = Math.cos(turn), sa = Math.sin(turn);
     // the ground that could be had: a few straight edges (a road, a river, a neighbour's fence), its size from the lap's length
@@ -88,16 +139,19 @@
     // the land's own form
     const forms = [], spot = q => [cx + (d.r() - 0.5) * size * q, cy + (d.r() - 0.5) * size * q];
     const axis = () => { const p = spot(0.6), a = d.R(0, 2 * PI), c = Math.cos(a), s = Math.sin(a), A = d.R(20, 90), l = d.R(180, 420), q = d.R(0, 6.28); return (x, y) => { const u = (x - p[0]) * c + (y - p[1]) * s; return -(x - p[0]) * s + (y - p[1]) * c + A * Math.sin(u / l + q); }; };
-    const form = spec.form;
+    const form = spec.form; let V = null;
+    if (K.valley) V = valleyLand(d, seed, cx, cy, size, turn, (a, b) => { let w = 0; for (const p of P) w = Math.max(w, Math.abs((p[0] - cx) * a + (p[1] - cy) * b)); return w; }, form);
+    else {
     if (form === 'valley') { const D = axis(), w = d.R(0.22, 0.4) * size, h = d.R(16, 26); forms.push((x, y) => { const q = D(x, y) / w; return h * (1 - Math.exp(-q * q)); }); }
     if (form === 'scarp' || form === 'plateau') { const D = axis(), w = d.R(0.1, 0.24) * size, h = d.R(14, 24); forms.push((x, y) => h * 0.5 * (1 + Math.tanh(D(x, y) / w))); }
     if (form === 'hill' || form === 'bowl' || form === 'spur') { const m = form === 'spur' ? 1 : d.yes(0.4) ? 2 : 1; for (let q = 0; q < m; q++) { const p = spot(0.9), a = d.R(0, PI), c = Math.cos(a), s = Math.sin(a), rx = d.R(0.25, 0.5) * size, ry = rx * d.R(0.45, 0.9), h = d.R(14, 26) * (form === 'bowl' ? -1 : 1); forms.push((x, y) => { const u = ((x - p[0]) * c + (y - p[1]) * s) / rx, v = (-(x - p[0]) * s + (y - p[1]) * c) / ry; return h * Math.exp(-u * u - v * v); }); } }
     if (form === 'dunes') { const a = d.R(0, 2 * PI), c = Math.cos(a), s = Math.sin(a), wl = own === 'dunes' ? d.R(230, 430) : d.R(420, 800), q = d.R(0, 6.28), w2 = waves(d, 2, 500, 900, 1); forms.push((x, y) => 5 * Math.pow(0.5 + 0.5 * Math.sin((x * c + y * s) / wl * 6.283 + q + w2(x, y)), 1.6)); }
     if (form === 'side' || form === 'spur' || form === 'valley' && kind === 'mountain') { const D = axis(), w = d.R(0.5, 0.8) * size, h = d.R(38, 60); forms.push((x, y) => { const q = D(x, y) / w; return h * (q > 0 ? q * q / (0.35 + q) : 0.15 * q * q); }); }
+    }
     if (shore) { const h = d.R(12, 22), w = d.R(200, 420); forms.push((x, y) => { let m = 1e9; for (const i of shore) m = Math.min(m, E[i].c - E[i].a * x - E[i].b * y); return h * (1 - Math.exp(-Math.max(0, m) / w)); }); }
     const ta = d.R(0, 2 * PI), tl = kind === 'mountain' ? d.R(0.006, 0.02) : d.R(0.001, 0.007), tx = Math.cos(ta) * tl, ty = Math.sin(ta) * tl;
     const W = waves(d, 5, 240, 900, kind === 'mountain' ? 4 : 2.2);
-    const H0 = (x, y) => { let h = (x - cx) * tx + (y - cy) * ty + W(x, y); for (const q of forms) h += q(x, y); return h; };
+    const H0 = V ? V.land : (x, y) => { let h = (x - cx) * tx + (y - cy) * ty + W(x, y); for (const q of forms) h += q(x, y); return h; };
     // read from a grid while the route is looked for
     const g = 25, pad = 150, x0 = Math.min(...P.map(p => p[0])) - pad, y0 = Math.min(...P.map(p => p[1])) - pad, x1 = Math.max(...P.map(p => p[0])) + pad, y1 = Math.max(...P.map(p => p[1])) + pad;
     const nx = Math.ceil((x1 - x0) / g) + 2, ny = Math.ceil((y1 - y0) / g) + 2, A = new Float32Array(nx * ny);
@@ -111,8 +165,14 @@
       for (let t = 0; t < 8; t++) { const p = spot(0.95); if (keep.some(k => Math.hypot(k.x - p[0], k.y - p[1]) < k.rx + s + 160)) continue; const a = d.R(0, PI), q = d.R(0.5, 0.95); keep.push({ kind: w, x: p[0], y: p[1], rx: s, ry: s * q, c: Math.cos(a), s: Math.sin(a) }); break; }
     }
     // the edge a public road runs along, and the edge the river makes
-    const roadEdge = shore ? roadS : len[d.yes(0.7) ? 0 : 1][1], riverEdge = spec.water === 'river' ? len.map(q => q[1]).filter(i => i !== roadEdge)[d.I(2)] : -1;
-    return { kind: own, E, P, cx, cy, size, H, H0, keep, roadEdge, riverEdge, shore, edgeLen: len, inside: (x, y, m) => { for (const e of E) if (e.a * x + e.b * y > e.c - m) return false; for (const k of keep) { const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c, a = k.rx + m * 0.6, b = k.ry + m * 0.6; if (u * u / (a * a) + v * v / (b * b) < 1) return false; } return true; } };
+    let roadEdge = shore ? roadS : len[d.yes(0.7) ? 0 : 1][1], riverEdge = spec.water === 'river' ? len.map(q => q[1]).filter(i => i !== roadEdge)[d.I(2)] : -1;
+    // (in a valley the river is the lowest edge, and the road runs along the hill, not up it)
+    if (V) {
+      const lie = len.filter(q => q[0] > size * 0.35).map(([, i]) => { const e = E[i], q = P.filter(p => Math.abs(e.a * p[0] + e.b * p[1] - e.c) < 1), z = [0, 0.25, 0.5, 0.75, 1].map(t => H(q[0][0] + (q[q.length - 1][0] - q[0][0]) * t, q[0][1] + (q[q.length - 1][1] - q[0][1]) * t)); return { i, low: z.reduce((a, b) => a + b, 0) / 5, rise: Math.max(...z) - Math.min(...z) }; });
+      if (riverEdge >= 0) riverEdge = lie.slice().sort((a, b) => a.low - b.low)[0].i;
+      const r = lie.filter(q => q.i !== riverEdge).sort((a, b) => a.rise - b.rise); if (r.length) roadEdge = r[0].i;
+    }
+    return { valley: V, kind: own, E, P, cx, cy, size, H, H0, keep, roadEdge, riverEdge, shore, edgeLen: len, inside: (x, y, m) => { for (const e of E) if (e.a * x + e.b * y > e.c - m) return false; for (const k of keep) { const u = (x - k.x) * k.c + (y - k.y) * k.s, v = -(x - k.x) * k.s + (y - k.y) * k.c, a = k.rx + m * 0.6, b = k.ry + m * 0.6; if (u * u / (a * a) + v * v / (b * b) < 1) return false; } return true; } };
   }
 
   // ---------- the corner ----------
@@ -750,7 +810,7 @@
   // corners named after what lies beside them; the small ones have none
   function nameCorners(d, C, P, spec, kind) {
     const used = {}, take = l => { const f = l.filter(n => !used[n]); if (!f.length) return null; const n = f[d.I(f.length)]; used[n] = 1; return n; };
-    for (const c of C) { if (c.tag || Math.abs(c.deg) < 24) continue; const k = P.keep.find(q => Math.hypot(q.x - c.at[0], q.y - c.at[1]) < q.rx + 170); c.name = (k && d.yes(0.7) && take(NAMED[k.kind])) || (spec.origin === 'field' && d.yes(0.5) && take(NAMED.field)) || (d.yes(0.8) && take(NAMED[kind])) || null; }
+    for (const c of C) { if (c.tag || Math.abs(c.deg) < 24) continue; const k = P.keep.find(q => Math.hypot(q.x - c.at[0], q.y - c.at[1]) < q.rx + 170); c.name = (k && d.yes(0.7) && take(NAMED[k.kind])) || (spec.origin === 'field' && d.yes(0.5) && take(NAMED.field)) || (d.yes(0.8) && take(NAMED[kind] || NAMED[likeOf(kind)])) || null; }
   }
   const CROPS = {
     arable: { wheat: 3, green: 3, barley: 2, plough: 1.4, hay: 1.6 }, rape: { wheat: 3, rape: 2, green: 2.5, barley: 1.5, plough: 1 }, dairy: { hay: 4, green: 4, barley: 0.8, fallow: 0.8, '-': 1.6 },
@@ -844,6 +904,7 @@
     if (G[0]) out.spans.push({ at: Math.round(G[0][0] + G[0][1] * d.R(0.35, 0.65)), kind: 'foot', ad: d.I(6) }); if (G[1] && spec.era) out.spans.push({ at: Math.round(G[1][0] + G[1][1] * d.R(0.35, 0.65)), kind: d.yes(0.5) ? 'arch' : 'foot', ad: d.I(6) });
     const col = [['#b8202c', '#e8e6df'], ['#24407e', '#e8e6df'], ['#e3b416', '#1b1c1f'], ['#1f6b43', '#e8e6df']], c0 = d.I(4);
     if (spec.era) for (let k = 0; k < Math.min(R.length, 5); k++) { const c = R[k].c; if (R[k].a > 40) out.paint.push([Math.round(c.in * L - 30), Math.round(c.out * L + 30), c.th > 0 ? 'L' : 'R', col[(c0 + (k > 1 ? 1 : 0)) % 4]]); }
+    if (KS.wild) out.wild = Math.round(d.R(KS.wild[0], KS.wild[1]));
     out.scatter = d.R(KS.scatter[0], KS.scatter[1]) | 0; out.rim = Math.round(d.R(KS.rim[0], KS.rim[1]) * 100) / 100; out.belt = Math.round(d.R(KS.belt[0], KS.belt[1]) * 100) / 100;
     if (kind === 'classic' || !d.yes(0.35)) out.marks.wheel = 0;
     return out;
@@ -892,6 +953,7 @@
     let g = 0, step = 0, bs = 0, bm = 0, lo = 1e9, hi = -1e9;
     for (let i = 0; i < N; i++) { const j = (i + 1) % N, q = (tr.z[j] - tr.z[i]) / ds; g = Math.max(g, Math.abs(q)); step = Math.max(step, Math.abs(tr.dz[j] - tr.dz[i])); bs = Math.max(bs, Math.abs(tr.bank[j] - tr.bank[i]) / ds); bm = Math.max(bm, Math.abs(tr.bank[i])); lo = Math.min(lo, tr.z[i]); hi = Math.max(hi, tr.z[i]); }
     info.gMax = g; info.range = hi - lo; info.bank = bm;
+    if (K.lv >= 11 && hi - lo < K.range[0][0] * 0.95) fail('climb', Math.round(hi - lo) + ' m');
     if (g > K.g[0] * 1.12) fail('gradient', (g * 100).toFixed(1) + ' %'); if (step > 0.012) fail('step in height'); if (bs > 0.0035) fail('step in camber', bs.toFixed(4)); if (bm > 0.078) fail('banking');
     if (tr.loads[0] < 0.32 || tr.loads[1] > 2.95) fail('crest', tr.loads.map(v => v.toFixed(2)).join());
     const sb = F1.CircuitKit.sideBySide(tr, K.fill); if (sb.length) fail('side by side', sb.length + ' pairs, ' + Math.max(...sb.map(q => q[2])).toFixed(1) + ' m');
@@ -914,9 +976,11 @@
     depths(lap);
     D.pit = pitOf(dp, S0, e.back);
     const era = spec.era; D.runoff = era === 0 ? 'gravel' : era === 1 ? (de.yes(0.75) ? 'gravel' : 'mixed') : de.yes(0.6) ? 'mixed' : 'tarmac'; D.room = Math.round([0.72, 1, 1.25][spec.r] * de.R(0.9, 1.12) * 100) / 100;
-    const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, like0), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A };
+    // (the stream is cut where the lap climbs, and the road graded over it with the rest)
+    if (P.valley) { const V = P.valley, c = V.creek = creekOf(part(seed, k, 'history'), V, lap); if (c) P.H0 = (x, y) => V.land(x, y) + c.depth(x, y); }
+    const w = widthsOf(dw, lap, spec, kind, S0), fr = fringes(lap, like0), h = heights(P, spec, kind, lap, D.pit, D.room, w.base, fr); if (h.fail) return { fail: h.fail, detail: h.detail, A }; if (P.valley) h.k = 1; // (the land is as it lies)
     D.runs = fr.map(f => [f[0], f[1], f[2] ? 'R' : 'L', f[3], f[4], f[5]]); D.z = h.z; D.w = w.w; D.width = w.base;
-    D.land = { spots: spotsOf(P, h, like0), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
+    D.land = P.valley ? { far: P.H0, reach: de.R(340, 520), lift: de.R(20, 36), cut: K.cut, fill: K.fill } : { spots: spotsOf(P, h, like0), rough: de.R(0.3, 1), wave: de.R(260, 420), cut: K.cut, fill: K.fill };
     D.crowd = de.pick(kind === 'modern' ? { big: 2, normal: 3 } : { sparse: 2, normal: 3, big: 1 });
     const q = { D, A, h, P, spec, S0, lap }; D.plan = siteOf(dl, q, kind); q.changed = kind === 'modern' ? 0 : oldRoads(part(seed, k, 'change'), q, D.plan);
     return q;
@@ -924,8 +988,9 @@
   function attempt(kind, seed, k, opt) {
     const q = design(kind, seed, k, opt); if (q.fail) return { fail: q.fail, detail: q.detail };
     const K = KIND[kind], look = K.looks[Math.floor(deal(seed, kind, 10) * K.looks.length)];
-    const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(kind, seed, k, opt), look, gen2: { style: kind, seed, cand: k, lv: 10, opt } }), def = tr.def;
+    const tr = F1.CircuitKit.build(q.D, { id: F1.TrackGen3.idOf(K.place || kind, seed, k, opt, K.lv || 10), look, gen2: { style: K.place || kind, seed, cand: k, lv: K.lv || 10, opt } }), def = tr.def;
     def.style2 = likeOf(kind); delete def.pts; delete def.Hof; tr.dir = q.S0.dir; waterLevels(tr);
+    if (q.P.valley) { const V = q.P.valley; tr.mtn9 = { kind: 'valley', axis: V.axis, centre: V.centre, side: V.side, creek: V.creek, H: tr.H }; } // (js/render3d.js: rock faces, the valley's own forest, its ranges to the horizon)
     const rep = verify(tr, kind); if (!rep.ok) return { fail: rep.fails[0].split(':')[0], detail: rep.fails.join(' | '), tr, q };
     return { def, tr, info: rep.info, note: NOTE[q.spec.origin], report: rep, design: q.D, spec: q.spec };
   }
@@ -952,8 +1017,9 @@
     classic: { title: 'Classic', about: 'Old airfields and public roads, gravel and grass.', names: { suf: ['Circuit', 'Ring', 'Raceway', 'Motor Circuit'], regions: ['Midland Downs', 'Northern Isles', 'Low Country', 'Upper Plains'], kind: 'Classic circuit' } },
   };
   for (const kind in KIND) {
+    if (KIND[kind].place) continue; const now = Object.keys(KIND).find(q => KIND[q].place === kind) || kind; // (the place's latest layout)
     const o = OPT.map(q => (q.key === 'e' && kind === 'modern' ? Object.assign({}, q, { values: V([['new', 'Modern']]) }) : q)).filter(q => q.values.length > 1);
-    F1.TrackGen3.register(kind, Object.assign({ options: o, attempt: (seed, k, opt) => attempt(kind, seed, k, opt), chosen: (seed, opt, key) => chosen(kind, seed, opt, key) }, NAMES[kind]));
+    F1.TrackGen3.register(kind, Object.assign({ options: o, lv: KIND[now].lv, attempt: (seed, k, opt, r, lv) => attempt(lv >= (KIND[now].lv || 99) ? now : kind, seed, k, opt), chosen: (seed, opt, key) => chosen(now, seed, opt, key) }, NAMES[kind]));
   }
 
   F1.TrackOpen = { KIND, OPT, chosen, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };

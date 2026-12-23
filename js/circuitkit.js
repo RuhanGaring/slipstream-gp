@@ -190,8 +190,44 @@
   // The ground the road lies on: a smooth surface through the road's own heights and the spot heights given (a hill
   // top, a river, the valley's far side), so cuttings and banks stay small unless the design asks for them. rim: the
   // height far out (the lap's mean if not given). rough: gentle relief of its own away from the road, over wave metres.
+  // far: the land as it lies (x, y) => metres, all of it, before any road. The road's ground is then that land, eased to
+  // the road's own heights near it and left alone from reach metres on; it stands lift metres higher away from the road
+  // than along it (a road follows the low lines: round Spa the ground 300 m out stands a median 27 m above the lap).
+  function landFar(tr, L) {
+    const N = tr.N, P = [], st = Math.max(1, Math.round(40 / tr.ds)), far = L.far, reach = L.reach || 420, lift = L.lift || 0, sm = U.smooth;
+    for (let i = 0; i < N; i += st) P.push([tr.x[i], tr.y[i], tr.z[i] - far(tr.x[i], tr.y[i])]);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, off = 0; for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); off += p[2] / P.length; }
+    const Q = []; for (const p of P) { const o = Q.find(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 30); if (o) o[2] = (o[2] + p[2]) / 2; else Q.push(p.slice()); }
+    for (let k = 0; k < 14; k++) { const a = k / 14 * 2 * Math.PI; Q.push([(x0 + x1) / 2 + Math.cos(a) * ((x1 - x0) / 2 + 900), (y0 + y1) / 2 + Math.sin(a) * ((y1 - y0) / 2 + 900), off]); }
+    const n = Q.length, c2 = 110 * 110, phi = (dx, dy) => Math.sqrt(dx * dx + dy * dy + c2), W = solve(Q, phi, off);
+    const g = 20, pad = Math.max(reach, 340) + 40, gx = x0 - pad, gy = y0 - pad, nx = Math.ceil((x1 - x0 + 2 * pad) / g) + 1, ny = Math.ceil((y1 - y0 + 2 * pad) / g) + 1, A = new Float32Array(nx * ny).fill(lift);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const x = gx + i * g, y = gy + j * g; let d2 = 1e18; for (const p of P) { const a = x - p[0], b = y - p[1], e = a * a + b * b; if (e < d2) d2 = e; }
+      const d = Math.max(0, Math.sqrt(d2) - 12); let h = lift * sm(d / 320); const w = 1 - sm((d - 40) / (reach - 40)); if (w > 0) { let q = 0; for (let k = 0; k < n; k++) q += W[k] * phi(x - Q[k][0], y - Q[k][1]); h += w * q; }
+      A[j * nx + i] = h;
+    }
+    const w3 = t => [0.5 * (0.5 - t) * (0.5 - t), 0.75 - t * t, 0.5 * (0.5 + t) * (0.5 + t)];
+    return (x, y) => {
+      const u = (x - gx) / g, v = (y - gy) / g, z = far(x, y) + off; if (u < 1 || v < 1 || u > nx - 2 || v > ny - 2) return z + lift;
+      const i = Math.min(nx - 2, Math.round(u)), j = Math.min(ny - 2, Math.round(v)), a = w3(u - i), b = w3(v - j); let h = 0;
+      for (let q = -1; q <= 1; q++) { const r = (j + q) * nx + i; h += b[q + 1] * (a[0] * A[r - 1] + a[1] * A[r] + a[2] * A[r + 1]); }
+      return z + h;
+    };
+  }
+  // (one weight a point, by elimination)
+  function solve(Q, phi, mean) {
+    const n = Q.length, M = [];
+    for (let i = 0; i < n; i++) { const r = new Float64Array(n + 1); for (let j = 0; j < n; j++) r[j] = phi(Q[i][0] - Q[j][0], Q[i][1] - Q[j][1]); r[i] -= 6; r[n] = Q[i][2] - mean; M.push(r); }
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
+      const t = M[i]; M[i] = M[p]; M[p] = t;
+      for (let k = i + 1; k < n; k++) { const f = M[k][i] / M[i][i]; if (f) for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; }
+    }
+    const W = new Float64Array(n); for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * W[j]; W[i] = s / M[i][i]; }
+    return W;
+  }
   function land(tr, L) {
-    L = L || {};
+    L = L || {}; if (L.far) return landFar(tr, L);
     const N = tr.N, P = [], st = Math.max(1, Math.round(75 / tr.ds));
     for (let i = 0; i < N; i += st) P.push([tr.x[i], tr.y[i], tr.z[i]]);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, mean = 0;
@@ -202,14 +238,7 @@
     const rim = L.rim == null ? mean : L.rim, far = 950, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 + far, ry = (y1 - y0) / 2 + far;
     for (let k = 0; k < 14; k++) { const a = k / 14 * 2 * Math.PI, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry; if (!(L.spots || []).some(s => Math.hypot(s[0] - x, s[1] - y) < 500)) Q.push([x, y, rim]); }
     // (multiquadrics: one weight a point, solved once)
-    const n = Q.length, c2 = 140 * 140, phi = (dx, dy) => Math.sqrt(dx * dx + dy * dy + c2), M = [];
-    for (let i = 0; i < n; i++) { const r = new Float64Array(n + 1); for (let j = 0; j < n; j++) r[j] = phi(Q[i][0] - Q[j][0], Q[i][1] - Q[j][1]); r[i] -= 6; r[n] = Q[i][2] - mean; M.push(r); }
-    for (let i = 0; i < n; i++) {
-      let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
-      const t = M[i]; M[i] = M[p]; M[p] = t;
-      for (let k = i + 1; k < n; k++) { const f = M[k][i] / M[i][i]; if (f) for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; }
-    }
-    const W = new Float64Array(n); for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * W[j]; W[i] = s / M[i][i]; }
+    const n = Q.length, c2 = 140 * 140, phi = (dx, dy) => Math.sqrt(dx * dx + dy * dy + c2), W = solve(Q, phi, mean);
     // on a grid of 24 m, read with a quadratic spline (no creases)
     const g = 24, pad = 1500, gx = x0 - pad, gy = y0 - pad, nx = Math.ceil((x1 - x0 + 2 * pad) / g) + 1, ny = Math.ceil((y1 - y0 + 2 * pad) / g) + 1, A = new Float32Array(nx * ny);
     const rough = L.rough || 0, wl = 1 / (L.wave || 320), sd = (tr.def.seed || 1) * 0.317;
