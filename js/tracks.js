@@ -1121,6 +1121,14 @@
     }
     return h;
   }
+  // the fine unevenness alone, for ground whose height comes from elsewhere (js/acmesh.js): as roadZ lays it
+  function roughZ(tr, surf, s, d) {
+    let amp = 0, wl = 7, h = 0;
+    if (surf === SURF.KERB) { h = 0.0025 * Math.sin(s * Math.PI * 2 / 0.9); amp = 0.003; } else if (surf === SURF.GRASS) { amp = 0.02; wl = 3; } else if (surf === SURF.GRAVEL) { amp = 0.028; wl = 1.6; }
+    if (amp) return h + amp * (vnoise(s / wl + d * 0.17) + 0.5 * vnoise(s / (wl * 0.37) - d * 0.29 + 40));
+    const o = roadOct(tr); // (its two longest waves are the mesh's own shape)
+    return o[2] * vnoise(s / 4 + d * 0.17 + 80) + o[3] * vnoise(s / 2 - d * 0.29 + 120) + o[4] * vnoise(s + d * 0.53 + 160);
+  }
   // ground height anywhere: the road surface near the circuit, blended out to the terrain
   // the renderer's gentle undulation of the land out past the barriers (js/render3d.js undGrid), read
   // bilinearly; 0 where it has none (the simulation never sets it)
@@ -1263,5 +1271,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, REAL, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, groundAt, crossZ, ROAD };
+  F1.Tracks = { DEFS, REAL, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);

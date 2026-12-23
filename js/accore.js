@@ -269,16 +269,17 @@
     for (const p of all) {
       if (!p.KEY) continue;
       const K = p.KEY.toUpperCase(), fr = parseFloat(p.FRICTION) || 1, ok = (p.IS_VALID_TRACK || '1') === '1';
-      out.set(K, K.includes('WALL') ? 6 : /KERB|CURB/.test(K) ? 1 : K.includes('PIT') ? 5 : K.includes('GRASS') ? 3 : /SAND|GRAVEL/.test(K) ? 4
+      out.set(K, K.includes('WALL') ? 6 : /KERB|[CK]URB/.test(K) ? 1 : K.includes('PIT') ? 5 : K.includes('GRASS') ? 3 : /SAND|GRAVEL/.test(K) ? 4 : ok && K.includes('PAINT') ? 2
         : /^(ROAD|ASPHALT|TARMAC|TRACK)$/.test(K) || (ok && fr >= 0.97 && !/CONCRETE|GRILL/.test(K)) || (ok && K.includes('GRILL')) ? 0 : fr >= 0.93 ? 2 : fr >= 0.85 ? 3 : 4);
     }
     for (const [k, c] of [['WALL', 6], ['ROAD', 0], ['KERB', 1], ['GRASS', 3], ['SAND', 4]]) if (!out.has(k)) out.set(k, c);
-    // (AC's own rule: digits first, then the longest key the name goes on with)
-    const keys = [...out.keys()].sort((a, b) => b.length - a.length);
+    // (AC's own rule: digits first, then the longest key the name goes on with. Makers also write the digits
+    // into the key itself, 1PIT, or a dash before it, 1_KERB: those are the same surface)
+    const bare = s => s.replace(/^[\d_\-. ]+/, ''), keys = [...out.keys()].map(k => [bare(k) || k, out.get(k)]).sort((a, b) => b[0].length - a[0].length);
     return name => {
-      const m = name.match(/^\d+(.*)$/); if (!m) return -1;
-      const nm = m[1].toUpperCase(), k = keys.find(q => nm.startsWith(q));
-      return k ? out.get(k) : -1;
+      if (!/^\d/.test(name)) return -1;
+      const nm = bare(name.toUpperCase()), k = nm && keys.find(q => nm.startsWith(q[0]));
+      return k ? k[1] : -1;
     };
   }
   AC.readSurfaces = readSurfaces;
@@ -345,7 +346,7 @@
     const cut = a => a.slice(0, n), G0 = even({ x: cut(line.x), y: cut(line.y), z: cut(line.z) }, 2);
     if (G0.L < 700) throw new Trouble('small', 'This track is too short for a race.');
     if (G0.L > 12000) throw new Trouble('long', 'This track is longer than 12 km, which the game does not support yet.');
-    return { x: gauss(G0.x, 3), y: gauss(G0.y, 3), z: gauss(G0.z, 3), L: G0.L };
+    return { x: gauss(G0.x, 3), y: gauss(G0.y, 3), z: gauss(G0.z, 3), L: G0.L, line: G0 }; // (line: as it is driven)
   }
   AC.guideOf = guideOf;
 
@@ -409,12 +410,14 @@
         }
       }
     }
-    function mark1(gx, gy, z) {
+    // (a wall from lo to hi: it stands there if the road's height is between them, give or take: a house's wall may go down 15 m)
+    const there = (z, lo, hi) => lo < z + 3 && hi > z - 1.5;
+    function mark1(gx, gy, lo, hi) {
       const ti = gx >> 6, tj = gy >> 6; if (ti < 0 || tj < 0 || ti >= W || tj >= H) return;
       const id = at[tj * W + ti]; if (id < 0) return;
       const t = tiles[id], q = (gy & 63) * TN + (gx & 63), b = blk(q);
-      if (Math.abs(z - t.z[b]) < 3) t.c[q] |= 16;
-      if (t.z2 && Math.abs(z - t.z2[b]) < 3) t.c2[q] |= 16;
+      if (there(t.z[b], lo, hi)) t.c[q] |= 16;
+      if (t.z2 && there(t.z2[b], lo, hi)) t.c2[q] |= 16;
     }
     // (the edges of the walls' own triangles, by 8 m squares: the cells find a wall, these say to the millimetre where it is)
     const edges = new Map(), ED = [], EC = 8, ek = (x, y) => Math.floor((x - x0) / EC) + Math.floor((y - y0) / EC) * 65536;
@@ -425,7 +428,7 @@
       for (let gy = -1; gy <= 1; gy++) for (let gx = -1; gx <= 1; gx++) {
         const l = edges.get(ek(wx + gx * EC, wy + gy * EC)); if (!l) continue;
         for (const e of l) {
-          if (Math.abs(ED[e + 4] - z) > 3) continue;
+          if (!there(z, ED[e + 4], ED[e + 5])) continue;
           const ax = ED[e] - px, ay = ED[e + 1] - py, bx = ED[e + 2] - px, by = ED[e + 3] - py;
           const sa = ax * tx + ay * ty, sb = bx * tx + by * ty, la = ax * nx + ay * ny, lb = bx * nx + by * ny;
           if (Math.max(sa, sb) < -half || Math.min(sa, sb) > half) continue;
@@ -435,24 +438,24 @@
       }
       return best < Infinity ? best : d;
     }
-    // the foot of a wall: along an edge, at the lower end's height
-    function foot(ax, ay, az, bx, by, bz) {
-      const l = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.ceil(l / (CELL * 0.5))), z = Math.min(az, bz);
+    // the foot of a wall: along an edge of one of its triangles, which reaches from lo to hi
+    function foot(ax, ay, bx, by, lo, hi) {
+      const l = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.ceil(l / (CELL * 0.5)));
       if (l > 400) return;
       const e = ED.length; let last = -1, kept = false;
       for (let k = 0, n = Math.max(1, Math.ceil(l / (EC / 2))); k <= n; k++) {
         const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, ti = Math.floor((x - x0) / TM), tj = Math.floor((y - y0) / TM);
         if (ti < 0 || tj < 0 || ti >= W || tj >= H || at[tj * W + ti] < 0) continue;
         const key = ek(x, y); if (key === last) continue; last = key;
-        if (!kept) { ED.push(ax, ay, bx, by, z); kept = true; }
+        if (!kept) { ED.push(ax, ay, bx, by, lo, hi); kept = true; }
         const g = edges.get(key); if (g) g.push(e); else edges.set(key, [e]);
       }
       let px = NaN, py = NaN;
       for (let k = 0; k <= m; k++) {
         const gx = Math.floor((ax + (bx - ax) * k / m - x0) / CELL), gy = Math.floor((ay + (by - ay) * k / m - y0) / CELL);
         // (a step to a cell cornerwise marks the one beside it too: no gap a look across the wall slips through)
-        if (gx !== px && gy !== py && k) mark1(gx, py, z);
-        mark1(gx, gy, z); px = gx; py = gy;
+        if (gx !== px && gy !== py && k) mark1(gx, py, lo, hi);
+        mark1(gx, gy, lo, hi); px = gx; py = gy;
       }
     }
     // what is at a spot, on the road at height z: the surface (6 a wall, 255 nothing), its height in R.h
@@ -508,7 +511,8 @@
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       if (Math.abs(nz) > 0.6 * Math.hypot(nx, ny, nz)) continue;
-      gr.foot(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2]); gr.foot(P[b], P[b + 1], P[b + 2], P[d], P[d + 1], P[d + 2]); gr.foot(P[d], P[d + 1], P[d + 2], P[a], P[a + 1], P[a + 2]);
+      const lo = Math.min(P[a + 2], P[b + 2], P[d + 2]), hi = Math.max(P[a + 2], P[b + 2], P[d + 2]);
+      gr.foot(P[a], P[a + 1], P[b], P[b + 1], lo, hi); gr.foot(P[b], P[b + 1], P[d], P[d + 1], lo, hi); gr.foot(P[d], P[d + 1], P[a], P[a + 1], lo, hi);
     }
     return true;
   }
@@ -517,7 +521,34 @@
   // ---------- the survey ----------
   const LAT = 40, STEP = 0.5;
   // guide: the AI's lap; pit: its pit lane; gr: the ground; dummies: the track's marked places by name
-  function survey(guide, pit, gr, dummies) {
+  // The pit lane's line kept a car's width and its cut across a bend off the walls (one drawn by hand may run along a
+  // wall's very end, as at the way out of Monaco's), or in the middle of a gap too narrow for that
+  function offWalls(pit, w, H, E8, key, gr) {
+    const n = pit.x.length, OFF = 1.9, B = 8, h = new Float64Array(n);
+    for (let k = 0; k < n; k++) { const c = gr.look(pit.x[k], pit.y[k], pit.z[k]); h[k] = c === 255 || Math.abs(gr.R.h - pit.z[k]) > 2 ? pit.z[k] : gr.R.h; }
+    for (let pass = 0; pass < 6; pass++) {
+      const need = new Float64Array(n), tx = new Float64Array(n), ty = new Float64Array(n); let any = false;
+      for (let k = 0; k < n; k++) {
+        const a = Math.max(0, k - 2), b = Math.min(n - 1, k + 2), dx = pit.x[b] - pit.x[a], dy = pit.y[b] - pit.y[a], l = Math.hypot(dx, dy) || 1, X = pit.x[k], Y = pit.y[k];
+        tx[k] = dx / l; ty[k] = dy / l;
+        let left = Infinity, right = Infinity;
+        for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const o of H.get(key(X + gx * E8 / 2, Y + gy * E8 / 2)) || []) {
+          const ex = w[o + 2] - w[o], ey = w[o + 3] - w[o + 1], f = Math.max(0, Math.min(1, ((X - w[o]) * ex + (Y - w[o + 1]) * ey) / (ex * ex + ey * ey || 1)));
+          const px = w[o] + ex * f - X, py = w[o + 1] + ey * f - Y, d = Math.hypot(px, py); if (d > OFF * 2) continue;
+          if (w[o + 4] + (w[o + 6] - w[o + 4]) * f > h[k] + 0.6 || w[o + 5] + (w[o + 7] - w[o + 5]) * f < h[k] + 0.3) continue;
+          if (-px * ty[k] + py * tx[k] > 0) { if (d < right) right = d; } else if (d < left) left = d;
+        }
+        const e = left + right < OFF * 2 ? (right - left) / 2 : right < OFF ? right - OFF : left < OFF ? OFF - left : 0;
+        if (Math.abs(e) > 0.03) { need[k] = e; any = true; }
+      }
+      if (!any) break;
+      const mv = new Float64Array(n);
+      for (let k = 0; k < n; k++) if (need[k]) for (let q = -B; q <= B; q++) { const j = k + q, v = need[k] * 0.5 * (1 + Math.cos(Math.PI * q / (B + 1))); if (j >= 0 && j < n && Math.abs(v) > Math.abs(mv[j])) mv[j] = v; }
+      for (let k = 0; k < n; k++) { pit.x[k] -= ty[k] * mv[k]; pit.y[k] += tx[k] * mv[k]; }
+    }
+  }
+  // body: the driving meshes (makePhys), whose walls are what a car runs into: the tables' own are held to them
+  function survey(guide, pit, gr, dummies, body) {
     // the centreline: across from the AI's line to the asphalt's edges, their middle, smoothed; three times over
     let C = even(guide, 2), wid = null, found = 0;
     const nl0 = 321, lat = k => -40 + k * 0.25, row = new Uint8Array(nl0);
@@ -611,6 +642,35 @@
       if (d < LAT) d = gr.edge(C.x[i], C.y[i], C.z[i], tx[i], ty[i], side ? 1 : -1, d, L / N / 2);
       barr[side][i] = Math.max(d, edge[side][i]);
     }
+    if (found / N < 0.98) body = null; // (a line that leaves its road: see convert)
+    // (and never further out than a face a car would hit: the end of a wall that stands into the road counts)
+    const H = new Map(), E8 = 8, key = (x, y) => Math.floor(x / E8) * 100003 + Math.floor(y / E8);
+    if (body) {
+      const w = body.w;
+      for (let o = 0; o < w.length; o += 8) {
+        const m = Math.max(1, Math.ceil(Math.hypot(w[o + 2] - w[o], w[o + 3] - w[o + 1]) / 4)); let last = null;
+        for (let k = 0; k <= m; k++) { const q = key(w[o] + (w[o + 2] - w[o]) * k / m, w[o + 1] + (w[o + 3] - w[o + 1]) * k / m); if (q === last) continue; last = q; const l = H.get(q); if (l) l.push(o); else H.set(q, [o]); }
+      }
+      const half = L / N / 2, R = Math.ceil(LAT / E8), seen = new Uint32Array(w.length / 8);
+      for (let i = 0; i < N; i++) {
+        const best = [Infinity, Infinity];
+        for (let gx = -R; gx <= R; gx++) for (let gy = -R; gy <= R; gy++) {
+          // (only the squares the line across the road goes through)
+          if (Math.abs(gx * E8 * tx[i] + gy * E8 * ty[i]) > E8 * 1.5) continue;
+          const l = H.get(key(C.x[i] + gx * E8, C.y[i] + gy * E8)); if (l) for (const o of l) {
+          const ax = w[o] - C.x[i], ay = w[o + 1] - C.y[i], bx = w[o + 2] - C.x[i], by = w[o + 3] - C.y[i], sa = ax * tx[i] + ay * ty[i], sb = bx * tx[i] + by * ty[i];
+          if (Math.max(sa, sb) < -half || Math.min(sa, sb) > half || seen[o >> 3] === i + 1) continue; seen[o >> 3] = i + 1;
+          const da = -ax * ty[i] + ay * tx[i], db = -bx * ty[i] + by * tx[i];
+          for (const s of [-half, 0, half]) {
+            const f = Math.abs(sb - sa) < 1e-6 ? 0 : Math.max(0, Math.min(1, (s - sa) / (sb - sa))), d = da + (db - da) * f, k = Math.round(d / STEP) + mid; if (k < 0 || k >= nl) continue;
+            const h = z[i] + hrel[i * nl + k] / 1000, foot = w[o + 4] + (w[o + 6] - w[o + 4]) * f, top = w[o + 5] + (w[o + 7] - w[o + 5]) * f;
+            if (foot > h + 0.6 || top < h + 0.3) continue;
+            const sd = d > 0 ? 1 : 0; if (Math.abs(d) < best[sd]) best[sd] = Math.abs(d);
+          }
+        } }
+        for (let sd = 0; sd < 2; sd++) if (best[sd] < barr[sd][i]) barr[sd][i] = Math.max(0.8, best[sd]);
+      }
+    }
     // places on the lap: metres from the line, and metres to the driver's right
     const hash = near(C, 20);
     const proj = p => { const q = hash.one(p.x, p.y, 120); if (!q) return null; const i = q.k, dx = p.x - C.x[i], dy = p.y - C.y[i]; return [(((i * L / N + dx * tx[i] + dy * ty[i]) % L) + L) % L, -dx * ty[i] + dy * tx[i]]; };
@@ -618,6 +678,7 @@
     const pits = list('AC_PIT_').sort((a, b) => a[0] - b[0]), grid = list('AC_START_');
     // the pit lane, as its distance from the middle of the road at every sample
     let pt = null;
+    if (pit && body) offWalls(pit, body.w, H, E8, key, gr);
     if (pit) {
       const hp = near(pit, 20), off = new Float64Array(N), nr = new Uint8Array(N), on = [];
       for (let i = 0; i < N; i++) {
@@ -655,13 +716,78 @@
         pt = { off, near: nr, side: sd, wi, wo, x: pit.x, y: pit.y, z: gauss(pz, 2, true), b: gauss(pb, 3, true), wl, wr, spots };
       }
     }
+    // the map's own racing line, as metres to the right of the road's middle at every second station: where the
+    // line crosses straight across the road there. It is what the AI drives (js/learnjob.js), if it is a line
+    // on this road: null when a tenth of it or more lies off the asphalt and its kerbs
+    let line = null;
+    if (guide.line) {
+      const Q = guide.line, m = Q.x.length, hq = near(Q, 20), o = new Float64Array(N).fill(NaN); let on = 0;
+      for (let i = 0; i < N; i++) {
+        let b = Infinity;
+        hq.each(C.x[i], C.y[i], 45, k => {
+          const j = (k + 1) % m, ax = Q.x[k] - C.x[i], ay = Q.y[k] - C.y[i], bx = Q.x[j] - C.x[i], by = Q.y[j] - C.y[i], sa = ax * tx[i] + ay * ty[i], sb = bx * tx[i] + by * ty[i];
+          if (!(sa <= 0 && sb > 0)) return; // (across it, and the way the lap goes)
+          const f = sa / (sa - sb), d = -(ax + (bx - ax) * f) * ty[i] + (ay + (by - ay) * f) * tx[i]; if (Math.abs(d) < Math.abs(b)) b = d;
+        });
+        if (b < Infinity) { o[i] = b; if (b < edge[1][i] + 1.5 && b > -edge[0][i] - 1.5) on++; }
+      }
+      if (on > N * 0.9) {
+        for (let i = 0; i < N; i++) if (!isFinite(o[i])) { let a = 1, b = 1; while (!isFinite(o[(i - a + N) % N])) a++; while (!isFinite(o[(i + b) % N])) b++; o[i] = (o[(i - a + N) % N] * b + o[(i + b) % N] * a) / (a + b); }
+        // (the recording's own jitter taken out, and what that took off a tight bend given back)
+        const g = gauss(o, 2.5), r = gauss(o.map((v, i) => v - g[i]), 2.5); line = [];
+        for (let i = 0; i < N; i += 2) line.push(+(g[i] + r[i]).toFixed(2));
+      }
+    }
     // how it reads: width at the narrow, usual and wide places, and what share of the lap has walls close by
     let close = 0; for (let i = 0; i < N; i++) for (const b of barr) if (b[i] < hw + 5) close++;
     const at = q => ws[Math.min(ws.length - 1, Math.floor(ws.length * q))];
-    return { N, L, hw, x: C.x, y: C.y, z, lat0: -LAT, latStep: STEP, nl, clsA: cls, hA: hrel, barr, pits, grid, pit: pt,
+    return { N, L, hw, x: C.x, y: C.y, z, lat0: -LAT, latStep: STEP, nl, clsA: cls, hA: hrel, barr, pits, grid, pit: pt, line,
       info: { width: [at(0.1), at(0.5), at(0.9)], found: found / N, walls: close / (2 * N) } };
   }
   AC.survey = survey;
+
+  // ---------- the driving meshes themselves ----------
+  // What js/acmesh.js drives on: every triangle of the driving surfaces near the lap and the lane, as it is,
+  // and the walls' faces seen from above (a wall's many triangles that stand on one line become one).
+  function makePhys(gr) {
+    const P = [], I = [], S = [], walls = new Map(); let np = 0, solid = true;
+    const MM = v => Math.round(v * 100); // (walls' ends to the centimetre)
+    function face(ax, ay, az, bx, by, bz, cx, cy, cz) {
+      // (an upright triangle from above is a line: from the corner furthest one way to the furthest the other)
+      const V = [[ax, ay, az], [bx, by, bz], [cx, cy, cz]]; let a = 0, b = 1, l = -1;
+      for (const [q, r] of [[0, 1], [1, 2], [2, 0]]) { const d = (V[q][0] - V[r][0]) ** 2 + (V[q][1] - V[r][1]) ** 2; if (d > l) { l = d; a = q; b = r; } }
+      if (l < 2.5e-5 || (!solid && Math.max(az, bz, cz) - Math.min(az, bz, cz) < 0.25)) return; // (nor is a kerb's or a road's own edge)
+      const m = V[3 - a - b]; let A = V[a], B = V[b];
+      if (A[0] > B[0] || (A[0] === B[0] && A[1] > B[1])) { const t = A; A = B; B = t; }
+      const f = Math.max(0, Math.min(1, ((m[0] - A[0]) * (B[0] - A[0]) + (m[1] - A[1]) * (B[1] - A[1])) / l));
+      // (foot and top at either end: the third corner over an end belongs to it; one in between lifts or lowers the line)
+      let a0 = A[2], a1 = A[2], b0 = B[2], b1 = B[2];
+      if (f < 0.02) { a0 = Math.min(a0, m[2]); a1 = Math.max(a1, m[2]); } else if (f > 0.98) { b0 = Math.min(b0, m[2]); b1 = Math.max(b1, m[2]); } else {
+        const on = A[2] + (B[2] - A[2]) * f, up = m[2] - on; if (up > 0) { a1 += up; b1 += up; } else { a0 += up; b0 += up; }
+      }
+      const key = MM(A[0]) + ',' + MM(A[1]) + ',' + MM(B[0]) + ',' + MM(B[1]), w = walls.get(key);
+      if (!w) { walls.set(key, [A[0], A[1], B[0], B[1], a0, a1, b0, b1]); return; }
+      if (a0 > w[5] + 0.5 || a1 < w[4] - 0.5) { walls.set(key + ',' + MM(a0), [A[0], A[1], B[0], B[1], a0, a1, b0, b1]); return; } // (one above another, a gap between)
+      w[4] = Math.min(w[4], a0); w[5] = Math.max(w[5], a1); w[6] = Math.min(w[6], b0); w[7] = Math.max(w[7], b1);
+    }
+    return {
+      add(m, W, c) {
+        const p = W.P, ix = m.ix, own = new Map(); solid = c === 6;
+        const pt = k => { let q = own.get(k); if (q == null) { q = np++; own.set(k, q); P.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]); } return q; };
+        for (let k = 0; k + 2 < ix.length; k += 3) {
+          const a = ix[k] * 3, b = ix[k + 1] * 3, d = ix[k + 2] * 3;
+          if (!gr.hits(Math.min(p[a], p[b], p[d]), Math.min(p[a + 1], p[b + 1], p[d + 1]), Math.max(p[a], p[b], p[d]), Math.max(p[a + 1], p[b + 1], p[d + 1]))) continue;
+          const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2];
+          const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = Math.abs(ux * vy - uy * vx), l = Math.hypot(nx, ny, nz); if (l < 1e-9) continue;
+          if (nz > 0.5 * l) { if (c !== 6) { I.push(pt(ix[k]), pt(ix[k + 1]), pt(ix[k + 2])); S.push(c); } } else face(p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], p[d], p[d + 1], p[d + 2]);
+        }
+      },
+      done() {
+        const w = new Float32Array(walls.size * 8); let o = 0; for (const v of walls.values()) { w.set(v, o); o += 8; }
+        return { p: Float32Array.from(P), i: Uint32Array.from(I), s: Uint8Array.from(S), w };
+      },
+    };
+  }
 
   // ---------- textures: S3TC blocks with their mip levels ----------
   // A graphics card reads these blocks as they are, at an eighth to a quarter of the memory of a plain
@@ -877,7 +1003,7 @@
     if (!line) throw new Trouble('badline', 'This track’s AI driving line cannot be read.');
     const guide = guideOf(line), pl = lay.pit ? readLine(await readAll(lay.pit)) : null;
     const pit = pl && pl.n > 10 ? even(pl, 1, true) : null;
-    const surf = readSurfaces(lay.surfaces ? text(await readAll(lay.surfaces)) : ''), gr = makeGround(guide, pit, 58), dummies = new Map();
+    const surf = readSurfaces(lay.surfaces ? text(await readAll(lay.surfaces)) : ''), gr = makeGround(guide, pit, 58), dummies = new Map(), body = makePhys(gr);
     const scene = sink ? makeScene(guide, sink) : null, total = Math.max(1, lay.size);
     let got = 0, told = 0, phys = 0;
     for (const f of lay.models) {
@@ -889,7 +1015,7 @@
         mesh: m => {
           if (!m.nv || !m.ix.length) return;
           const W = worldOf(m);
-          if (gr.hits(W.b[0], W.b[1], W.b[3], W.b[4]) && addToGround(gr, surf, m, W)) phys++;
+          if (gr.hits(W.b[0], W.b[1], W.b[3], W.b[4])) { if (addToGround(gr, surf, m, W)) phys++; const c = surf(m.name); if (c >= 0) body.add(m, W, c); }
           if (scene) scene.mesh(m, W);
         },
       });
@@ -898,10 +1024,13 @@
     if (!phys) throw new Trouble('noroad', 'No driving surface was found near the lap. The track is built in a way the game does not know.');
     say(0.82, 'Measuring the road');
     await later();
-    const D = survey(guide, pit, gr, dummies);
+    let M = body.done(); const D = survey(guide, pit, gr, dummies, M);
+    // (a map whose AI line leaves its road, an old Monaco's runs over the harbour: there is no road under the lap to drive
+    // on there, so it is driven on the lap's tables alone, which carry on across)
+    if (D.info.found < 0.98) { M = null; D.line = null; }
     let S = null;
     if (scene) { say(0.86, 'Saving the scenery'); S = await scene.write(p => say(0.86 + 0.13 * p, 'Saving the scenery')); }
-    return { survey: D, scene: S };
+    return { survey: D, scene: S, mesh: M || { p: new Float32Array(0), i: new Uint32Array(0), w: new Float32Array(0), s: new Uint8Array(0) } };
   }
   AC.convert = convert;
   AC.readAll = readAll;

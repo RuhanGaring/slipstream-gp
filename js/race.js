@@ -748,13 +748,26 @@
   }
 
   const LANE_Q = {};
+  // an imported circuit's own walls (js/acmesh.js): the part of the car deepest into one, 0 where none is
+  const MW = { k: -1, pen: 0, nx: 0, ny: 0, x: 0, y: 0 }, MQ = { pen: 0, nx: 0, ny: 0 };
+  function meshHit(c, M) {
+    const P = c.mp, n = P ? M.walls(c.x, c.y, 3.6, P.z, P.gx, P.gy) : 0;
+    MW.pen = 0;
+    if (!n) return 0;
+    circles(c, _cx, _cy, _cr);
+    for (let k = 0; k < NC; k++) if (_cr[k] && M.push(_cx[k], _cy[k], _cr[k], c.x, c.y, n, MQ) && MQ.pen > MW.pen) { MW.k = k; MW.pen = MQ.pen; MW.nx = MQ.nx; MW.ny = MQ.ny; MW.x = _cx[k] - MQ.nx * _cr[k]; MW.y = _cy[k] - MQ.ny * _cr[k]; }
+    return MW.pen;
+  }
   function wallCollide(race, c) {
     const tr = race.track;
     const i0 = c.loc.i;
+    // (its walls as they stand; only where the meshes end, 40 m from the road, the lap's own limit stops a car)
+    const M = tr.mesh && Math.abs(c.loc.d) < 38 ? tr.mesh : null;
+    if (M && !meshHit(c, M)) return;
     // (an imported circuit's lane where it leaves the lap's samples behind: its own walls, not theirs)
-    const far = c.inPit && tr.pit.farI && tr.pit.farI[i0] ? Tracks.laneAt(tr, c.x, c.y, i0, LANE_Q) : null;
+    const far = !M && c.inPit && tr.pit.farI && tr.pit.farI[i0] ? Tracks.laneAt(tr, c.x, c.y, i0, LANE_Q) : null;
     // nothing of the car reaches further than 3.4 m from its centre: well inside the track, no walls to test
-    if (!far) {
+    if (!far && !M) {
       let f0 = barrierFace(tr, 0, i0), f1 = barrierFace(tr, 1, i0);
       const pw = tr.pit.wall[i0];
       if (!isNaN(pw)) { if (tr.pit.side > 0) f1 = Math.min(f1, pw); else f0 = Math.min(f0, pw); }
@@ -762,7 +775,8 @@
     }
     circles(c, _cx, _cy, _cr);
     let best = 0, bx = 0, by = 0, bnx = 0, bny = 0, bk = -1;
-    for (let k = 0; k < NC; k++) {
+    if (M) { best = MW.pen; bx = MW.x; by = MW.y; bnx = MW.nx; bny = MW.ny; bk = MW.k; }
+    for (let k = 0; k < NC && !M; k++) {
       const px = _cx[k], py = _cy[k], rad = _cr[k];
       if (!rad) continue;
       if (far) {
@@ -791,7 +805,8 @@
     }
     if (best <= 0) return;
     c.x += bnx * best; c.y += bny * best;
-    for (let pass = 0; pass < 2 && !far && wallPush(tr, c, i0); pass++);
+    if (M) for (let pass = 0; pass < 2 && meshHit(c, M) > 0.005; pass++) { c.x += MW.nx * MW.pen; c.y += MW.ny * MW.pen; }
+    for (let pass = 0; pass < 2 && !far && !M && wallPush(tr, c, i0); pass++);
     const rx = bx - c.x, ry = by - c.y;
     const vcx = c.vx - c.r * ry, vcy = c.vy + c.r * rx;
     const vn = vcx * bnx + vcy * bny;

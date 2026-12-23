@@ -656,7 +656,7 @@
       def, id: def.id, name: def.name, N, L, ds, x, y, tx, ty, nx, ny, kap,
       w, hw, hwA, kerbL, kerbR, kerbW, kerbH: new Float32Array(N).fill(0.015), runT, runW, runS, barr,
       barrG: [Float64Array.from(barr[0]), Float64Array.from(barr[1])], pit, sectors, drs, grid,
-      filletWarn: 0, dir: 1, corners: 0, survey: P, real: true,
+      filletWarn: 0, dir: 1, corners: 0, survey: P, real: true, mapLine: D.line || null, mesh: D.mesh && F1.ACMesh ? F1.ACMesh.of(D.mesh) : null, // (an imported circuit's own driving meshes)
       esc: [], escI: new Int16Array(N), escStreet: [], hash,
     };
     // apexes for corner numbering: local curvature peaks, merged when close
@@ -886,10 +886,13 @@
   }
   // What a worker needs to build the circuit: its data as the page holds it (the tables decoded, and
   // levelled and smoothed already when the page has built it, so the worker builds the same circuit).
-  function payload(id) {
+  // (whole: with an imported circuit's driving meshes, some 10 MB: for the race itself. The learning and
+  // look-ahead workers, a dozen of them, make do with the lap's tables, which are read off the same meshes)
+  function payload(id, whole) {
     const D = RD[id];
     if (!D) return null;
     const o = Object.assign({}, D);
+    if (!whole) delete o.mesh;
     if (o.clsA) delete o.cls;
     if (o.hA) delete o.hrel;
     // (an imported circuit is in no worker's own list: its card goes with it)

@@ -148,8 +148,11 @@
     const NET = F1.Bonn && F1.Bonn.use(id) ? 0.2 : 0;
     const run = pool => {
       job.pool = pool; job.kind = pool.kind;
+      // (an imported circuit that came with its own racing line: that is the one its drivers use, and only
+      // how fast it can be driven is learned)
+      const own = F1.Raceline.mapLine && F1.Raceline.mapLine(F1.Race.getTrack(id));
       return LC().learnTrack(pool, id, {
-        start: job.start || undefined,
+        start: job.start || undefined, line: own || undefined,
         progress: (p, stage) => { job.p = NET + (1 - NET) * p; job.stage = stage; emit(job); },
         cancelled: () => job.cancelled,
         // the line is ready long before the limits: race on it already if asked to

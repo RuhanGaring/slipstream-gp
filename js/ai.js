@@ -497,6 +497,7 @@
       }
     }
     let lo = Math.min(-lim, LL.cLo[i]), hi = Math.max(lim, LL.cHi[i]);
+    if (tr.lineRoom) { lo = Math.max(lo, lineOff - tr.lineRoom[0][i]); hi = Math.min(hi, lineOff + tr.lineRoom[1][i]); }
     // in the wet, off the painted kerbs (near ice) and a metre clear of the edge: the car runs
     // wide on less grip, and a wheel on the grass or in the gravel there is a spin
     if (car.wetness > 0.05) {
@@ -870,6 +871,18 @@
     if (sc.D) return (dAt(sc.D, v) - dAt(sc.D, w)) / sc.k;
     return Math.log((sc.A0 + sc.A1 * v * v) / (sc.A0 + sc.A1 * w * w)) / (2 * sc.k * sc.A1);
   }
+  // What a car exactly on the racing line, aiming look samples ahead, would steer wrong: the line's own bend
+  // there (a tenth of a second on, the time the car takes to answer) less the bend its aim gives it
+  function onLine(tr, loc, look, v) {
+    const N = tr.N, X = tr.line.px, Y = tr.line.py, K = tr.line.kap, lead = Math.round(v * 0.1 / tr.ds), f = U.clamp(loc.along / tr.ds, -1, 1), w = q => ((q % N) + N) % N;
+    const at = i => {
+      const a = w(i - 1), c = w(i + 1), j = w(i + look), hx = X[c] - X[a], hy = Y[c] - Y[a], l = Math.hypot(hx, hy) || 1, dx = X[j] - X[i], dy = Y[j] - Y[i];
+      const k = K[w(i + lead)] * 0.4 + (K[w(i + lead - 1)] + K[w(i + lead + 1)]) * 0.3;
+      return k - 2 * (dy * hx - dx * hy) / l / Math.max(1, dx * dx + dy * dy);
+    };
+    const a = at(loc.i);
+    return Math.abs(f) < 0.05 ? a : a + (at(w(loc.i + (f > 0 ? 1 : -1))) - a) * Math.abs(f);
+  }
   // Steering + pedals toward lateral offset `lat` and speed `vt`.
   function control(race, car, latAt, vt, dt, aim) {
     const tr = race.track, b = car.brain;
@@ -892,13 +905,18 @@
     // back onto the road from the grass at a shallow angle, not straight for the line: on the
     // low grip out there a sharp turn back is a spin into the traffic
     if (b && !car.inPit && Math.abs(car.loc.d) >= tr.hwA[car.loc.i] + 1) lat = car.loc.d + U.clamp(lat - car.loc.d, -REJOIN * look, REJOIN * look);
+    // (never aimed closer to a wall than the car clears on the way there, whoever it is making room for)
+    if (tr.lineRoom && b && !aim && (!b.pit || toPit > pitRun(tr) + 40)) lat = tr.line.off[j] + U.clamp(lat - tr.line.off[j], -tr.lineRoom[0][i], tr.lineRoom[1][i]);
     let px = tr.x[j] + tr.nx[j] * lat, py = tr.y[j] + tr.ny[j] * lat;
     if (aim) { const q = aim(look); px = q[0]; py = q[1]; }
     const dx = px - car.x, dy = py - car.y;
     const ch = Math.cos(car.h), sh = Math.sin(car.h);
     const bx = dx * ch + dy * sh, by = -dx * sh + dy * ch;
     const L2 = Math.max(1, bx * bx + by * by);
-    const kap = 2 * by / L2;
+    let kap = 2 * by / L2;
+    // (steering at a point up the road cuts every bend on its inside, by a metre in a tight one. The game's own lines
+    // were coached with that in them; a line that came with a map, js/realtracks.js mapLine, is one to be driven where it lies)
+    if (tr.mapLine && bx > 0 && b) kap += !aim ? onLine(tr, car.loc, Math.round(look / tr.ds), v) : aim.bend ? aim.bend(look, v) : 0;
     let delta = Math.atan(car.spec.wb * kap);
     // slip compensation: lateral acceleration needs extra front slip angle
     delta += kap * v * v * P.slipComp;
@@ -1036,6 +1054,11 @@
         pt[0] = W.x[q] + W.tx[q] * (u - q) - W.ty[q] * e; pt[1] = W.y[q] + W.ty[q] * (u - q) + W.tx[q] * e; return pt;
       };
     }
+    // (and its own bends steered for, as on the lap: see onLine)
+    if (W) aim.bend = (look, v) => {
+      const k = Math.min(W.n - 1, Math.round(p.u)), j = Math.min(W.n - 1, k + Math.round(look)), f = Math.min(W.n - 1, k + Math.round(v * 0.1)), dx = W.x[j] - W.x[k], dy = W.y[j] - W.y[k];
+      return j - k < look * 0.8 ? 0 : W.kap[f] - 2 * (dy * W.tx[k] - dx * W.ty[k]) / Math.max(1, dx * dx + dy * dy);
+    };
     let vt;
     if (p.phase === 'in') {
       vt = toLimit < 400 && !inLimit ? Math.sqrt(pit.limit ** 2 + 2 * 9 * toLimit) : pit.limit;

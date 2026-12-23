@@ -11440,6 +11440,15 @@ void main() {
     if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
     scene.remove(o); for (const q of o.userData.velParts) velScene.remove(q); live.delete(car); freeCar(o);
   }
+  // On an imported circuit a car is drawn on the very plane its physics stands on (js/car.js meshPlane), carried from
+  // the last step's place to the drawn one; in a replay, which has none, on the driving mesh under it
+  function meshUnder(tr, c) {
+    const P = c.mp, dx = P ? c.x - P.x : 9, dy = P ? c.y - P.y : 9;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) { const o = Tracks.roadUnder(tr, c.x, c.y, c.loc.i, ROAD_U); return o && F1.ACMesh.level(tr.mesh, c.x, c.y, o); }
+    const i = c.loc.i, o = ROAD_U; o.tx = tr.tx[i]; o.ty = tr.ty[i]; o.d = c.loc.d; o.i = i; o.t = 0;
+    o.z = P.z + P.gx * dx + P.gy * dy; o.dz = P.gx * o.tx + P.gy * o.ty; o.bank = P.gy * o.tx - P.gx * o.ty;
+    return o;
+  }
   let carsHeld = false; // (a paused frame: the wheels stand still with the cars, as their blur already did)
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
@@ -11468,7 +11477,7 @@ void main() {
       const has = tr && c.loc && c.loc.i >= 0;
       // (at the drawn position, which lies between two of the sim's steps, and smoothly between the lap's
       // samples: at the last step's own place on the lap, the nearest sample's, the car shook up and down)
-      const ru = has ? Tracks.roadUnder(tr, c.x, c.y, c.loc.i, ROAD_U) : null;
+      const ru = has ? tr.mesh ? meshUnder(tr, c) : Tracks.roadUnder(tr, c.x, c.y, c.loc.i, ROAD_U) : null;
       const gy = ru ? ru.z : has ? Tracks.surfS(tr, c.loc.s, c.loc.d) : tr ? Tracks.groundAt(tr, c.x, c.y) : 0;
       let pr = 0, rr = 0;
       if (has) {
@@ -11479,7 +11488,7 @@ void main() {
       }
       // (off the road: the run-off is drawn 2 cm and the gravel 3.5 cm under the road's level, and the car comes down to it,
       // eased over about a fifth of a second; in the gravel 3 cm further, the tyres bedded in the stones as in the photographs)
-      { let q = 0; if (c.wheels) for (const w of c.wheels) q += w.surf === F1.SURF.GRAVEL ? 0.016 : w.surf === F1.SURF.TARMAC ? 0.005 : 0; const k = ud.sinkY == null || dt > 0.5 ? 1 : Math.min(1, dt * 6); ud.sinkY = (ud.sinkY || 0) + (q - (ud.sinkY || 0)) * k; }
+      { let q = 0; if (c.wheels && !(tr && tr.mesh)) for (const w of c.wheels) q += w.surf === F1.SURF.GRAVEL ? 0.016 : w.surf === F1.SURF.TARMAC ? 0.005 : 0; const k = ud.sinkY == null || dt > 0.5 ? 1 : Math.min(1, dt * 6); ud.sinkY = (ud.sinkY || 0) + (q - (ud.sinkY || 0)) * k; }
       ud.gy = gy - ud.sinkY;
       o.position.set(c.x, ud.gy, c.y);
       // (round a pit stop the car is drawn easing into its place and away, js/r3-pitcrew.js settle)

@@ -3,6 +3,7 @@
 // computer or browser does not have them. A small list of them (localStorage) puts them among the real
 // circuits as the page opens; a track's survey and scenery are read when it is raced.
 //   ac/<id>/survey.bin  a line of JSON and the two tables js/realtracks.js builds the circuit from
+//   ac/<id>/mesh.bin    its driving meshes, what the cars stand on and run into (js/acmesh.js)
 //   ac/<id>/scene.json, geo.bin, tex.bin  its own scenery (js/r3-ac.js)
 (function (G) {
   'use strict';
@@ -49,6 +50,7 @@
             const D = r.survey, near = v => Math.round(v * 1000) / 1000, head = Object.assign({}, D, { clsA: undefined, hA: undefined, x: Array.from(D.x, near), y: Array.from(D.y, near), z: Array.from(D.z, near), barr: D.barr.map(b => Array.from(b, near)), pit: D.pit && Object.assign({}, D.pit, { near: Array.from(D.pit.near), spots: D.pit.spots.map(s => s.map(near)) }, Object.fromEntries(['off', 'wi', 'wo', 'x', 'y', 'z', 'b', 'wl', 'wr'].map(k => [k, Array.from(D.pit[k], near)]))) });
             const j = new TextEncoder().encode(JSON.stringify(head)), pad = -(8 + j.length) & 3, w = await file('survey.bin'), n = new Uint32Array([j.length + pad, D.clsA.length]);
             w.write(new Uint8Array(n.buffer)); w.write(j); w.write(new Uint8Array(pad).fill(32)); w.write(new Uint8Array(D.hA.buffer)); w.write(D.clsA); bytes += w.close();
+            { const M = r.mesh, w = await file('mesh.bin'), u8 = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength); w.write(u8(new Uint32Array([M.p.length, M.i.length, M.w.length]))); for (const a of [M.p, M.i, M.w, M.s]) w.write(u8(a)); bytes += w.close(); }
             tell('done', { id, bytes, info: D.info, tris: r.scene ? r.scene.tris : 0, scenery: !!r.scene });
           } catch (x) { for (const w of open) w.drop(); try { await base.removeEntry(id, { recursive: true }); } catch (y) { /* nothing written */ } throw x; }
         }
@@ -132,6 +134,12 @@
     const b = await (await fileOf(id, 'survey.bin')).arrayBuffer(), [n, cells] = new Uint32Array(b, 0, 2);
     const D = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)));
     D.hA = new Int16Array(b.slice(8 + n, 8 + n + cells * 2)); D.clsA = new Uint8Array(b.slice(8 + n + cells * 2, 8 + n + cells * 3));
+    // (a track brought in before 2026-12-23 has no meshes: it is driven on its tables, as it was, until it is imported again)
+    try {
+      const m = await (await fileOf(id, 'mesh.bin')).arrayBuffer(), [np, ni, nw] = new Uint32Array(m, 0, 3); let o = 12;
+      const take = (T, n) => { const a = new T(m, o, n); o += a.byteLength; return a; };
+      D.mesh = { p: take(Float32Array, np), i: take(Uint32Array, ni), w: take(Float32Array, nw), s: take(Uint8Array, ni / 3) };
+    } catch (e) { /* none */ }
     return D;
   }
   async function readScenery(id) {

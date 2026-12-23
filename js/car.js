@@ -1142,6 +1142,42 @@
   }
 
   // One physics step.
+  // ---------- an imported circuit's own ground (js/acmesh.js) ----------
+  // The plane the car stands on, c.mp: its height z at (x, y) and its slopes gx, gy in the world. Each wheel
+  // finds the driving mesh under it (heights MH, surfaces MS); the plane through the four is followed over
+  // FOLLOW metres of road, and what is quicker than that, a kerb or a bump, each wheel feels for itself.
+  const MX = new Float64Array(4), MY = new Float64Array(4), MZ = new Float64Array(4), MH = new Float64Array(4), MS = new Int8Array(4), MU = {};
+  function meshPlane(c, tr, dt) {
+    const ch = Math.cos(c.h), sh = Math.sin(c.h), W = c.wheels, AM = F1.ACMesh;
+    let P = c.mp, T = null;
+    // (the lap's own tables: where a car is put down, and over a hole in the driving surface)
+    const table = () => T || (T = Tracks.roadUnder(tr, c.x, c.y, c.loc.i, MU) || Object.assign(MU, { z: Tracks.surfZ(tr, c.loc.i, c.loc.d), dz: 0, bank: 0, tx: tr.tx[c.loc.i], ty: tr.ty[c.loc.i] }));
+    const fresh = !P || Math.abs(c.x - P.x) > 4 || Math.abs(c.y - P.y) > 4 || !(P.z === P.z);
+    if (fresh) {
+      const o = table(); if (!P) P = c.mp = { x: 0, y: 0, z: 0, gx: 0, gy: 0 };
+      P.z = o.z; P.gx = o.dz * o.tx - o.bank * o.ty; P.gy = o.dz * o.ty + o.bank * o.tx;
+    } else P.z += P.gx * (c.x - P.x) + P.gy * (c.y - P.y);
+    P.x = c.x; P.y = c.y;
+    for (let k = 0; k < 4; k++) { const w = W[k], dx = ch * w.x - sh * w.y, dy = sh * w.x + ch * w.y; MX[k] = c.x + dx; MY[k] = c.y + dy; MZ[k] = P.z + P.gx * dx + P.gy * dy; }
+    AM.under(tr.mesh, MZ, MX, MY, MH, MS);
+    for (let k = 0; k < 4; k++) if (MS[k] < 0) {
+      const o = table(), dx = MX[k] - c.x, dy = MY[k] - c.y, h = o.z + o.dz * (dx * o.tx + dy * o.ty) + o.bank * (dy * o.tx - dx * o.ty);
+      MH[k] = Math.abs(h - MZ[k]) < 0.6 ? h : MZ[k];
+    }
+    const a = W[0], b = W[1], d = W[2], e = W[3], lx = a.x + b.x - d.x - e.x, ly = b.y + e.y - a.y - d.y;
+    const gl = U.clamp((MH[0] + MH[1] - MH[2] - MH[3]) / lx, -0.6, 0.6), gr = U.clamp((MH[1] + MH[3] - MH[0] - MH[2]) / ly, -0.6, 0.6);
+    const zc = (MH[0] + MH[1] + MH[2] + MH[3] - gl * (a.x + b.x + d.x + e.x) - gr * (a.y + b.y + d.y + e.y)) / 4;
+    const f = fresh ? 1 : 1 - Math.exp(-c.speed * dt / AM.FOLLOW);
+    P.z += (zc - P.z) * f; P.gx += (ch * gl - sh * gr - P.gx) * f; P.gy += (sh * gl + ch * gr - P.gy) * f;
+    return P;
+  }
+  // the mesh's surface as the game knows it: asphalt past the road's edge is run-off, all of it in the lane is the pit lane's
+  function meshSurf(c, tr, i, d, s) {
+    if (s !== SURF.ASPHALT && s !== SURF.TARMAC) return s;
+    if (c.inPit) return SURF.PIT;
+    return Math.abs(d) <= tr.hwA[i] + (s === SURF.ASPHALT ? 1.2 : -0.3) ? SURF.ASPHALT : SURF.TARMAC;
+  }
+
   function step(c, tr, dt) {
     const sp = c.spec, a = c.assist, ctl = c.ctl;
     const m = sp.mass + c.fuel;
@@ -1204,8 +1240,11 @@
     const i0 = c.loc.i;
     const tx = tr.tx[i0], ty = tr.ty[i0], nx = tr.nx[i0], ny = tr.ny[i0];
     // (in an imported circuit's pit lane where the lap's tables do not reach: level asphalt at the lane's own height)
-    const far = c.inPit && tr.pit.farI && tr.pit.farI[i0] ? Tracks.laneAt(tr, c.x, c.y, i0) : null;
-    const grade = far ? 0 : tr.dz[i0], bank = far ? 0 : tr.bank[i0];
+    const lane = c.inPit && tr.pit.farI && tr.pit.farI[i0];
+    // (an imported circuit with its driving meshes: the car stands on those, js/acmesh.js, wherever on the lap it is)
+    const mp = tr.mesh ? meshPlane(c, tr, dt) : null;
+    const far = !mp && lane ? Tracks.laneAt(tr, c.x, c.y, i0) : null;
+    const grade = mp ? mp.gx * tx + mp.gy * ty : far ? 0 : tr.dz[i0], bank = mp ? mp.gx * nx + mp.gy * ny : far ? 0 : tr.bank[i0];
     const uT = c.vx * tx + c.vy * ty; // speed along the track
 
     // --- aero (ground effect on ride height, active aero mode, dirty air) ---
@@ -1243,21 +1282,21 @@
     const turnK = U.clamp((sp.turnV1 - speed) / (sp.turnV1 - sp.lowV0), 0, 1);
     const turnF = 1 + sp.lowTurn * (1 - sp.lowTurnThr * throttle) * (1 - 0.4 * a.stability) * turnK * turnK * (3 - 2 * turnK);
     let mask = 0, kerb = 0, off = 0;
-    const roadC = c.zRoad = far ? far.z : Tracks.surfZ(tr, i0, c.loc.d);
+    const roadC = c.zRoad = mp ? mp.z : far ? far.z : Tracks.surfZ(tr, i0, c.loc.d);
     for (let k = 0; k < 4; k++) {
       const w = W[k];
       const wxw = c.x + ch * w.x - sh * w.y, wyw = c.y + sh * w.x + ch * w.y;
       w.wx = wxw; w.wy = wyw;
       const along = (wxw - c.x) * tx + (wyw - c.y) * ty;
       const dW = c.loc.d + (wxw - c.x) * nx + (wyw - c.y) * ny;
-      w.surf = far ? SURF.PIT : Tracks.surfaceAt(tr, i0, dW); w.dW = dW;
+      w.surf = mp && MS[k] >= 0 ? meshSurf(c, tr, i0, dW, MS[k]) : far ? SURF.PIT : Tracks.surfaceAt(tr, i0, dW); w.dW = dW;
       const S = SURF_PROPS[w.surf];
       mask |= 1 << w.surf;
       if (S.bump) kerb++;
       if (w.surf >= SURF.TARMAC && w.surf !== SURF.PIT) off++;
-      w.outside = Math.abs(dW) > tr.hwA[i0] + 0.1 && w.surf !== SURF.PIT ? 1 : 0;
+      w.outside = Math.abs(dW) > tr.hwA[i0] + 0.1 && w.surf !== SURF.PIT && !(mp && c.inPit) ? 1 : 0;
       // road height relative to the plane through the car's contact point
-      const h = far ? roadC : Tracks.roadZ(tr, i0, along, dW, w.surf, c.loc.s + along);
+      const h = mp ? MH[k] + Tracks.roughZ(tr, w.surf, c.loc.s + along, dW) : far ? roadC : Tracks.roadZ(tr, i0, along, dW, w.surf, c.loc.s + along);
       const plane = roadC + grade * along + bank * (dW - c.loc.d);
       w.roadPrev = w.road; w.road = h - plane;
     }
@@ -1269,7 +1308,7 @@
     // the bar and heave spring couple them), with the body held where it is for the step. The body then
     // moves on the suspension's push. The wheel's load is the tyre's force, nothing once it leaves the road.
     steerGeometry(c, sp);
-    const aRoad = uT * uT * tr.ddz[i0]; // the road curving up (compression) or away (crest)
+    const aRoad = mp && lane ? 0 : uT * uT * tr.ddz[i0]; // the road curving up (compression) or away (crest)
     hubs(c, sp, W, D, dt, uT, aRoad);
     // ride heights and the plank
     c.rhF = sp.rh0F + c.zh + c.pitch * c.lf;

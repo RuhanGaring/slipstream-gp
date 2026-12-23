@@ -666,7 +666,19 @@
     return off;
   }
 
+  // The racing line an imported circuit brought with it (js/accore.js), every second sample as learned lines are
+  // stored: kept as the map has it, only never with a wheel over a wall or in the grass
+  function mapLine(tr) {
+    const S = tr.mapLine; if (!S || !S.length) return null;
+    const N = tr.N, lim = lineLimits(tr), off = new Float64Array(N), out = [];
+    for (let i = 0; i < N; i++) { const f = i / 2, k = Math.floor(f) % S.length, t = f - Math.floor(f); off[i] = lim.clamp(i, S[k] + (S[(k + 1) % S.length] - S[k]) * t); }
+    // (where it was held off an edge, eased in and out over some 8 m)
+    const W = [0.06, 0.12, 0.2, 0.24, 0.2, 0.12, 0.06];
+    for (let i = 0; i < N; i += 2) { let s = 0; for (let q = -3; q <= 3; q++) s += off[(i + q + N) % N] * W[q + 3]; out.push(+s.toFixed(2)); }
+    return out;
+  }
   function prepare(tr) {
+    if (tr.mapLine && !(G.F1.Lines && G.F1.Lines[tr.id])) { const L = mapLine(tr); if (L) { G.F1.Lines = G.F1.Lines || { stride: 2 }; if (G.F1.Lines.stride === 2) G.F1.Lines[tr.id] = L; } }
     const stored = storedOffsets(tr);
     return applyLine(tr, stored ? lineFromOffsets(tr, stored) : computeLine(tr));
   }
@@ -725,7 +737,7 @@
   // left as their coaching drew them.)
   const WS_FRONT = 3.29, WS_REAR = 2.34, WS_HALF = 0.95, WS_GAP = 0.35, WS_CUT = 0.7;
   function wallSafe(tr, off0) {
-    if (!tr.barr || !tr.runT || !/^gen/.test(tr.id || '')) return off0;
+    if (!tr.barr || !tr.runT || !(/^gen/.test(tr.id || '') || tr.mapLine)) return off0;
     const N = tr.N, ds = tr.ds, w = i => ((i % N) + N) % N, E = lineLimits(tr);
     const face = (side, i) => tr.barr[side][i] + (tr.def && tr.def.imported ? 0 : tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4); // (as race.js barrierFace)
     const v = speedProfile(tr, lineFromOffsets(tr, off0), Car.SPEC);
@@ -768,12 +780,25 @@
     }
     return off;
   }
+  // Beside a map's own line: how far a car may be from it, either way, with every wall it passes in the next 20 m cleared and
+  // those up to 120 m on in reach of an easy move across, 4 cm a metre (a wall may stand into the road, as at a chicane
+  // between barriers, where the road's width says there is room)
+  function wallRoom(tr, off) {
+    const N = tr.N, w = i => ((i % N) + N) % N, raw = [new Float32Array(N), new Float32Array(N)], out = [new Float32Array(N), new Float32Array(N)], M = Math.ceil(120 / tr.ds), B = Math.ceil(3 / tr.ds);
+    for (let i = 0; i < N; i++) {
+      const sl = (off[w(i + 2)] - off[w(i - 2)]) / (4 * tr.ds), c = 1 / Math.sqrt(1 + sl * sl), s = Math.abs(sl) * c;
+      for (let sd = 0; sd < 2; sd++) raw[sd][i] = Math.max(0, tr.barr[sd][i] + (sd ? -off[i] : off[i]) - (((sd ? sl > 0 : sl < 0) ? WS_FRONT : WS_REAR) * s + WS_HALF * c + WS_GAP));
+    }
+    for (let sd = 0; sd < 2; sd++) for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -B; k <= M; k++) m = Math.min(m, raw[sd][w(i + k)] + Math.max(0, k * tr.ds - 20) * 0.04); out[sd][i] = m; }
+    return out;
+  }
   // set a circuit's racing line and everything derived from it
   function applyLine(tr, line0) {
     // (the hand-made circuits have coached lines of their own)
-    const L = G.F1.Limits && G.F1.Limits[tr.id], off = L && L.simB && !L.felt ? line0.off : wallSafe(tr, apexHairpins(tr, line0.off));
+    const L = G.F1.Limits && G.F1.Limits[tr.id], off = L && L.simB && !L.felt ? line0.off : wallSafe(tr, tr.mapLine ? line0.off : apexHairpins(tr, line0.off)); // (a map's own line is driven as its maker drew it, hairpins too)
     const line = off === line0.off ? line0 : lineFromOffsets(tr, off);
     tr.line = line;
+    tr.lineRoom = tr.mapLine && tr.barr ? wallRoom(tr, off) : null;
     tr.prof = speedProfile(tr, tr.line, Car.SPEC);
     // kerb height follows the speed through the corner: tall ridged kerbs where the cars
     // are slow, low flat ones in the fast sweepers (as real circuits build them)
@@ -797,5 +822,5 @@
     return tr;
   }
 
-  F1.Raceline = { REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { mapLine, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);
