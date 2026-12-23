@@ -52,6 +52,8 @@
     { const Y = P.yard, inY = b => Y && inside(Y.poly, b.xy[0], b.xy[1]); P.blocks = P.blocks.filter(b => { if (b.kind === 'rigs' || b.kind === 'marquee' || inY(b)) return false; const o = { x: b.xy[0], y: b.xy[1], w: b.w || 12, h: b.h || 9, a: (b.a || 0) * D2R }; if (!fits(o, 3, { mask: SOLID })) return false; O.put(o, SOLID); return true; });
       if (Y) P.clear = P.clear.filter(c => c.poly !== Y.poly); P.yard = null; }
     P.lots = P.lots.filter(b => { const o = { x: b.xy[0], y: b.xy[1], w: b.w, h: b.h, a: (b.a || 0) * D2R }; if (!fits(o, 5, { mask: SOLID })) return false; O.put(o, SOLID | PAVE); return true; });
+    // (the older circuits' village, two streets crossing in a field: here one grows along the country road, below)
+    P.marks.hamlet = 0;
     for (const [k, m] of Object.entries(P.marks)) if (m) O.put({ x: m.x, y: m.y, w: k === 'hamlet' ? 180 : k === 'wheel' ? 50 : 130, h: k === 'hamlet' ? 130 : k === 'wheel' ? 26 : 80, a: m.a || 0 }, SOLID);
     for (const s of P.spans) { const i = ms(s.s); for (const sd of [0, 1]) { const p = at(sd, i, 7); O.put({ x: p[0], y: p[1], w: 6, h: 18, a: head(i) }, SOLID); } }
     // the second lines, as things nothing may stand on
@@ -102,11 +104,11 @@
     };
     const fill = (r, poly, a0, share, kinds) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0; poly.forEach((p, k) => { const e = poly[(k + 1) % poly.length]; A += p[0] * e[1] - e[0] * p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); A = Math.abs(A) / 2; let want = Math.max(1, Math.round(A / 1000 * share)), n = 0; const aG = turn(r, a0, (x0 + x1) / 2, (y0 + y1) / 2); for (let t = 0, T = Math.max(46, Math.min(260, want * 5)); t < T && want > 0; t++) { const x = r.R(x0, x1), y = r.R(y0, y1); if (!inside(poly, x, y)) continue; const m = setGroup(r, r.pick(kinds), x, y, r.yes(0.55) ? aG + (r.yes(0.4) ? PI / 2 : 0) : turn(r, a0, x, y), poly); if (m) { n += m; want--; } } return n; };
 
-    for (const f of [paddock, stands, yards, buildings, outer, neighbours, widen, lanesOut, waysIn, oldTrack, loose, furniture]) { const g = f(); if (g) yield* g; yield 'surroundings'; } yield* grow();
+    for (const f of [paddock, stands, yards, village, buildings, outer, neighbours, widen, lanesOut, waysIn, oldTrack, loose, furniture]) { const g = f(); if (g) yield* g; yield 'surroundings'; } yield* grow();
     // (the site plan's own lists now hold what is left of them: js/render.js reads those)
     // (how far off a tree is still a model and not its picture: 125 m, less where the lap runs through thick woods, so that
-    // some 300 trees at most are models at four places out of five; js/r3-eztree.js draws those in front of the camera)
-    { const n = []; for (let q = 0; q < 60; q++) { const i = Math.floor(q * N / 60), x = tr.x[i], y = tr.y[i]; let c = 0; for (const t of S.trees) if (!t.shrub && Math.abs(t.x - x) < 125 && Math.abs(t.y - y) < 125 && Math.hypot(t.x - x, t.y - y) < 125) c++; n.push(c); } n.sort((a, b) => a - b); S.treeR = Math.round(U.clamp(125 * Math.sqrt(300 / Math.max(1, n[48])), 90, 125)); }
+    // some 230 trees at most are models at four places out of five; js/r3-eztree.js draws those in front of the camera)
+    { const n = []; for (let q = 0; q < 60; q++) { const i = Math.floor(q * N / 60), x = tr.x[i], y = tr.y[i]; let c = 0; for (const t of S.trees) if (!t.shrub && Math.abs(t.x - x) < 125 && Math.abs(t.y - y) < 125 && Math.hypot(t.x - x, t.y - y) < 125) c++; n.push(c); } n.sort((a, b) => a - b); S.treeR = Math.round(U.clamp(125 * Math.sqrt(230 / Math.max(1, n[48])), 85, 125)); }
     P.stands = []; P.belt = 0; P.woods = P.woods; for (const o of S.pave) P.clear.push({ poly: o.poly, only: 'fields' });
     return S;
 
@@ -203,6 +205,40 @@
         if (r.yes(0.86)) fill(r, Y.poly, h, r.R(0.55, 1.5), mix);
         const e = B[Math.floor(r.r() * B.length)]; if (r.yes(0.75)) wayOut(r, e, Math.atan2(B[m >> 1][1] - F[m >> 1][1], B[m >> 1][0] - F[m >> 1][0]), kind === 'gravel' ? 'gravel' : 'worn', r.yes(0.5));
       }
+    }
+
+    // ---------- the village ----------
+    // On the country road, where it passes the circuit: houses along both sides, each as far back as its owner liked, closer
+    // together in the middle than at the ends, a green with old trees and a church, a lane or two off the road with a few
+    // more, gardens, hedges and sheds behind them, a farm at one end. Where no road passes near enough there is none.
+    function* village() {
+      const r = stream(tr.id, 'village'), C = [], T3 = S.garden = []; S.village = 0; if (desert) return; const woods = P.woods.filter(w => w.grid == null).map(w => w.poly), inW = (x, y) => woods.some(w => inside(w, x, y));
+      for (const o of publics) { if (o.kind !== 'public' || o.pts.length < 60) continue; const S0 = [0]; for (let k = 1; k < o.pts.length; k++) S0.push(S0[k - 1] + Math.hypot(o.pts[k][0] - o.pts[k - 1][0], o.pts[k][1] - o.pts[k - 1][1])); const l = S0[S0.length - 1]; for (let k = 0; k < o.pts.length; k += 8) { if (S0[k] < 150 || l - S0[k] < 150) continue; const p = o.pts[k], d = clear(tr, p[0], p[1], 330); if (d < 55 || d >= 325) continue; C.push({ o, S0, k, w: Math.exp(-(((d - 140) / 80) ** 2)) * (0.35 + 0.65 * r.r()) }); } }
+      C.sort((a, b) => b.w - a.w); yield 'surroundings'; let V = null, on;
+      // (a point of the road u metres from the middle, and the way it runs there)
+      const road = (pts, S0, c) => u => { let k = c; const s = S0[c] + u; while (k > 0 && S0[k] > s) k--; while (k < pts.length - 2 && S0[k + 1] < s) k++; const a = pts[k], b = pts[k + 1], t = U.clamp((s - S0[k]) / (S0[k + 1] - S0[k] || 1), 0, 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])]; };
+      for (const c of C.slice(0, 24)) { on = road(c.o.pts, c.S0, c.k); let free = 0, lo = 1e9, hi = -1e9; for (let u = -100; u <= 100; u += 20) { const p = on(u), h = tr.H2(p[0], p[1]); lo = Math.min(lo, h); hi = Math.max(hi, h); for (const s of [-1, 1]) { const x = p[0] - Math.sin(p[2]) * s * 15, y = p[1] + Math.cos(p[2]) * s * 15; if (!inW(x, y) && fits({ x, y, w: 12, h: 10, a: p[2] }, 24, { lev: 3.2, mask: SOLID | ROAD | PAVE })) free++; } } if (free >= 15 && hi - lo < 13) { V = c; break; } }
+      if (!V) return; const W0 = (V.o.w || 6) / 2, half = r.R(75, 135), tw = ch.wood.filter(k => !/spruce|fir|pine|palm/.test(k)), big = () => (tw.length ? r.of(tw) : 'lime'), green = [], P3 = (p, s, g) => [p[0] - Math.sin(p[2]) * s * g, p[1] + Math.cos(p[2]) * s * g]; let houses = 0;
+      // the green, beside the road near the middle; the church at the back of it, its door on the green
+      const gs = r.sign(), gu = r.R(-30, 30), gw = r.R(34, 56), gd = r.R(20, 34), gp = on(gu), gc = P3(gp, gs, W0 + 2 + gd / 2);
+      { const b = { x: gc[0], y: gc[1], w: gw, h: gd, a: gp[2] }; if (fits(b, 24, { g: 0.5, lev: 4, mask: SOLID | ROAD | PAVE })) { green.push(corners(b, 1)); const e = P3(gp, gs, W0 + 2 + gd + 8), cb = { x: e[0], y: e[1], w: 25, h: 11, a: gp[2] + (r.yes(0.5) ? PI : 0) + r.R(-0.12, 0.12) }; if (tr.def.look !== 'hakone' && fits(cb, 26, { g: 1.5, lev: 4, mask: SOLID | ROAD | PAVE })) house('church', cb, r.R(5.4, 7), r); for (let k = 0, m = 6 + Math.floor(r.r() * 6); k < m; k++) { const u = r.R(-0.46, 0.46) * gw, v = (r.yes(0.6) ? r.sign() * 0.4 : r.R(-0.4, 0.4)) * gd, q2 = Math.cos(gp[2]), e2 = Math.sin(gp[2]); T3.push([gc[0] + u * q2 - v * e2, gc[1] + u * e2 + v * q2, r.R(9, 16), big()]); } } }
+      // the lanes off it, bent, one of them back to the road further on if it can
+      const ways2 = [[on, W0, half, 1]]; const side = (s, u0, back) => { const p = on(u0), a = p[2] + s * PI / 2 + r.R(-0.45, 0.45), l = r.R(34, 62), m = [p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l], a2 = a + r.sign() * r.R(0.35, 1), l2 = r.R(38, 90), q2 = back ? on(u0 + back) : null, w = r.R(4.4, 5.4), e = q2 ? [m, P3(q2, s, l * r.R(0.8, 1.1)), q2] : [m, [m[0] + Math.cos(a2) * l2, m[1] + Math.sin(a2) * l2]], s2 = lane([p].concat(e), w, r.yes(0.7) ? 'worn' : 'asphalt'); if (!s2) return 0; const Q = S.lanes[S.lanes.length - 1].pts, c = [0]; for (let k = 1; k < Q.length; k++) c.push(c[k - 1] + Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1])); const mid = Q.length >> 1; ways2.push([road(Q, c, mid), w / 2, c[c.length - 1] / 2 - 4, 0.72]); return 1; };
+      if (!(r.yes(0.6) && side(-gs, r.R(-50, 10), r.R(55, 95)))) side(-gs, r.R(-45, 45), 0); if (r.yes(0.6)) side(gs, gu + r.sign() * (gw / 2 + r.R(9, 24)), 0); yield 'surroundings';
+      // the houses: a lot after the other on both sides of each
+      for (const [at2, hw, hf, dens] of ways2) for (const s of [-1, 1]) { let set = r.R(3, 9); const a0 = -hf * r.R(0.8, 1.05), a1 = hf * r.R(0.8, 1.05); for (let u = a0; u < a1;) {
+        const t = Math.abs(u) / hf, l = r.ln(17.5, 0.3, 12, 34); if (!r.yes(dens * (0.94 - 0.5 * t * t))) { if (r.yes(0.6)) { const p = at2(u + l / 2), e = P3(p, s, hw + r.R(4, 12)); T3.push([e[0], e[1], r.R(6, 13), big()]); } u += l * r.R(0.7, 1.5); continue; }
+        set = r.yes(0.55) ? U.clamp(set + r.R(-1.6, 1.6), 1.6, 20) : r.ln(5.5, 0.6, 1.6, 20); const p = at2(u + l / 2), gable = r.yes(0.24), long = Math.min(l - 3, r.R(8.2, 14)), deep = r.R(6.8, 9.2), dp = gable ? long : deep, e = P3(p, s, hw + 0.8 + set + dp / 2), b = { x: e[0], y: e[1], w: long, h: deep, a: p[2] + (s > 0 ? PI : 0) + (gable ? PI / 2 : 0) + r.R(-0.07, 0.07) };
+        if (green.some(g => corners(b, 1).some(x => inside(g, x[0], x[1]))) || inW(e[0], e[1]) || !fits(b, 24, { g: 1.6, lev: 3.2, mask: SOLID | ROAD | PAVE })) { u += l * 0.5; continue; }
+        house('house', b, r.pick({ 3.1: 3, 5.6: 6, 7.9: t < 0.4 ? 1.2 : 0.2 }) * r.R(0.95, 1.06), r); houses++;
+        const q2 = (du, g) => P3(at2(u + l / 2 + du), s, hw + 0.8 + g), fr = (gable ? deep : long) / 2; for (let k = r.of([0, 1, 2, 2, 3, 4]); k > 0; k--) { const x = q2(r.R(-0.5, 0.5) * l, set + dp + r.R(4, 15)); T3.push([x[0], x[1], r.R(4.5, 10), big()]); }
+        if (r.yes(0.34)) { const x = q2(r.sign() * r.R(0, fr), set + dp + r.R(4, 8)), z = { x: x[0], y: x[1], w: r.R(2.6, 6), h: r.R(2.4, 3.6), a: b.a + r.R(-0.2, 0.2) }; if (fits(z, 24, { g: 0.8, lev: 2, mask: SOLID | ROAD | PAVE })) house('shed', z, r.R(2.1, 2.7), r); }
+        if (set > 4 && r.yes(0.5)) { const du = r.sign() * (fr + 2.1), x = q2(du, (set + 4) / 2 - 0.6), z = { x: x[0], y: x[1], w: 3.1, h: set + 4, a: p[2] }; if (fits(z, 24, { g: 0.2, lev: 2, mask: SOLID })) { paveBox(z, r.of(['gravel', 'gravel', 'worn'])); if (r.yes(0.4)) prop('service_van', x[0], x[1], p[2] + PI / 2, { s: [r.R(0.72, 0.85), r.R(0.66, 0.8), 0.86], v: Math.floor(r.r() * 4) }); } }
+        if (set > 2.6 && r.yes(0.42)) for (let v = -l / 2 + 1; v < l / 2 - 1; v += 1.9) { if (Math.abs(v) < 1.3) continue; const x = q2(v, 0.9); T3.push([x[0], x[1], r.R(1.1, 1.7), 'bush_thorn', 1]); }
+        u += l; } yield 'surroundings'; }
+      // the farm at one end of it
+      { const s = r.sign(), u = r.sign() * (half + r.R(16, 34)), p = on(u), e = P3(p, s, W0 + r.R(22, 34)), b = { x: e[0], y: e[1], w: r.R(38, 54), h: r.R(26, 36), a: p[2] + r.R(-0.15, 0.15) }; if (!inW(e[0], e[1]) && fits(b, 26, { g: 1, big: 1, lev: 4, mask: SOLID | ROAD | PAVE })) { paveBox(b, r.of(['gravel', 'worn', 'concrete'])); const c = Math.cos(b.a), n = Math.sin(b.a), pt = (x, y) => [b.x + x * c - y * n, b.y + x * n + y * c]; let q2 = pt(-b.w * 0.2, s * b.h * 0.42); house('barn', { x: q2[0], y: q2[1], w: r.R(20, 28), h: r.R(11, 15), a: b.a }, r.R(5, 7), r); q2 = pt(b.w * 0.4, s * b.h * 0.1); house('barn', { x: q2[0], y: q2[1], w: r.R(12, 18), h: r.R(8, 10), a: b.a + PI / 2 }, r.R(3.6, 5), r); const g = P3(p, s, W0 - 0.5), z = pt(-b.w * 0.25, -s * b.h * 0.4); lane([g, z], r.R(4, 5), 'gravel'); } }
+      const L2 = [], R2 = []; for (let u = -half - 10; u <= half + 10; u += 15) { const p = on(u); L2.push(P3(p, -1, 42)); R2.push(P3(p, 1, 42)); } P.clear.push({ poly: L2.concat(R2.reverse()), only: 'fields' }); S.village = houses; S.villageAt = on(0);
     }
 
     // ---------- the buildings ----------
@@ -369,6 +405,8 @@
         o = o || {}; const m = o.shrub ? 1.2 : U.clamp(H * 0.13, 1.4, 3.4), c = o.shrub ? 1.6 : 2.4, k = Math.floor(x / c) * 131072 + Math.floor(y / c); if (taken.has(k)) return false; if (gap(x, y) < (o.min || m + 1.6)) return false; if (O.on(x, y, m, SOLID | ROAD | PAVE | TREE) || water.some(w => inside(w, x, y)) || (!o.edge && fields.some(f => inside(f, x, y)))) return false;
         taken.add(k); S.trees.push({ x, y, H, v, shrub: o.shrub ? 1 : 0 }); n++; return true;
       };
+      // (the gardens of the village first, and its green)
+      for (const [x, y, H, v, s] of S.garden || []) plant(x, y, H, v, s ? { shrub: 1, min: 3, edge: 1 } : { edge: 1 });
       // each stand its own grid, as far as it reaches: rows for what was planted, thrown for what grew
       const shrub = (x, y, s) => { const d = farAt(x, y); return d < 230 && (d < 110 || r.yes(0.4)) && plant(x, y, r.R(1.1, 3.2), bushes[Math.floor(hash(s.i, s.j, 9) * 2.999 + (r.yes(0.2) ? 1 : 0)) % 3], { shrub: 1, min: 3 }); };
       if (!palm) {

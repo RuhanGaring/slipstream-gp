@@ -64,7 +64,9 @@
     }
     if (!K) return;
     for (const { asset, o, list } of jobs.values()) {
-      const opt = { seed: 17, cell: GFX.lite ? 260 : 190 };
+      // (these circuits have twice the rows of the older ones, so each kind takes its lighter models sooner: tyres and foam
+      // blocks, four to seven thousand triangles for four metres, soonest; a concrete wall is light at any distance)
+      const opt = { seed: 17, cell: GFX.lite ? 260 : 190, lod: /^(tyre|tecpro)/.test(asset) ? [30, 105] : /^concrete/.test(asset) ? [70, 220] : [46, 150] };
       if (o.slot != null) opt.adMat = X.slotMat(o.slot); if (o.belt) opt.adMat = X.beltMat(); if (o.fence) { opt.adMat = X.fence(); opt.adCast = false; }
       yield* K.runsG(root, asset, list, opt);
     }
@@ -214,6 +216,14 @@
         for (const s of [-1, 1]) d.glass(s * (W / 2 + 0.03), y, 0, 0.1, 1.2, D * 0.3); if (bal && q) { d.box(0, q * fh - 0.1, D / 2 + 0.9, W, 0.2, 1.8, '#a8a69d'); for (const y2 of [0.5, 1.0]) d.box(0, q * fh + y2, D / 2 + 1.75, W, 0.06, 0.06, '#d8d9d4'); for (let u = -W / 2; u <= W / 2; u += W / Math.round(W / 4)) d.box(u, q * fh / 2, D / 2 + 1.7, 0.14, q * fh, 0.14, '#a8a69d'); } }
       { const u = -W / 2 + 4.7; d.box(u, 1.1, D / 2 + 0.06, 1.7, 2.2, 0.12, DK); d.box(u, 2.55, D / 2 + 0.8, 3, 0.14, 1.6, t); }
     },
+    // a village church: a plain nave under a steep roof, its tower at one end, some with a spire and some with a saddle roof
+    church(d, r, o) {
+      const W = o.w, D = o.h * 0.78, H = o.hgt, w = of(r, ['#cfc8b8', '#b7ac98', '#e4dfd2', '#a89c8a']), rf = of(r, ['#4a4d52', '#6a4334', '#55504c', '#3f4a48']), T = H * (1.9 + 0.7 * r()), tw = 4.6 + r() * 1.2, x = -W / 2 + tw / 2, n = W - tw + 0.4, u = tw / 2;
+      d.box(u, H / 2 - 0.6, 0, n, H + 1.2, D, w); d.gab(u, H, 0, n + 0.5, D * 0.62, D + 0.7, rf); d.box(x, T / 2 - 0.6, 0, tw, T + 1.2, tw, w); d.box(x, T + 0.1, 0, tw + 0.35, 0.3, tw + 0.35, '#8d8778');
+      if (r() < 0.6) d.cone(x, T + 0.2, 0, tw * 0.56, T * (0.45 + 0.4 * r()), rf, 8); else d.gab(x, T + 0.2, 0, tw + 0.5, tw * 0.7, tw + 0.6, rf);
+      for (const s of [-1, 1]) { for (let k = u - n / 2 + 3; k < u + n / 2 - 1.5; k += 3.4) { d.glass(k, H * 0.55, s * (D / 2 + 0.02), 0.95, H * 0.5, 0.1); d.box(k + 1.7, H * 0.4, s * (D / 2 + 0.25), 0.5, H * 0.8, 0.55, w); } d.box(x, T - 1.6, s * (tw / 2 + 0.02), 1.1, 1.8, 0.1, '#33302b'); d.box(x + s * (tw / 2 + 0.02), T - 1.6, 0, 0.1, 1.8, 1.1, '#33302b'); }
+      d.box(x - tw / 2 - 0.03, 1.25, 0, 0.12, 2.5, 1.5, '#4a3324');
+    },
     // a marshals' or timing hut: timber or block, a roof of one slope, a window on the road
     hut(d, r, o) {
       const W = o.w, D = o.h, H = o.hgt, w = of(r, ['#e3dfd2', '#5f7058', '#8a7a62', '#b5b0a2', '#7d3f35', '#39505c', '#9a968a', '#d6cfa8']), t = of(r, ['#e9e6dc', '#3a4246', '#a33028']);
@@ -282,7 +292,7 @@
   function props(root, tr, GFX, X) {
     const K = F1.Kit, S = tr.s12; if (!K) return []; const L = [];
     for (const o of S.props) { if (!K.use(GFX, o.a, tr)) continue; const z = o.a === 'marquee' ? 6 : 2.4, c = Math.cos(o.h), s = Math.sin(o.h); let y = 1e9; for (const [u, v] of [[0, 0], [z, 1], [-z, 1], [z, -1], [-z, -1]]) y = Math.min(y, Tracks.groundAt(tr, o.x + u * c - v * s, o.y + u * s + v * c)); L.push({ a: o.a, x: o.x, y: y + 0.01, z: o.y, h: K.heading(c, s), s: o.s, v: o.v, c: o.c ? new X.THREE.Color(o.c) : undefined }); }
-    return K.merge(root, L, { cell: 240, lod: [70, 200], far: GFX.lite ? 420 : 900, ad: X.ad });
+    return K.merge(root, L, { cell: 240, lod: [45, 140], far: GFX.lite ? 420 : 900, ad: X.ad });
   }
 
   F1.R3Surround = { walls, ground, props, decor };
