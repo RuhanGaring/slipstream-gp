@@ -859,7 +859,7 @@ vec3 ledPic(vec2 p, float t) {
       if (it.form) sty = it.form; // (a plot may ask for a form: tests)
       if (it.kin) { if (it.kin.ci == null) it.kin.ci = ci; else if (use === 'mall' || r() < 0.5) ci = it.kin.ci; }
       placed.push({ x: it.x, z: it.z, s: Math.max(w, d) / 2, tall: h > 24 && use !== 'mall' && use !== 'carpark' && use !== 'site' && use !== 'civic', ci, ti, sty }); const kc = 0.9 + r() * 0.16, col = pal[ci].map(v => v * kc), pc = r() < 0.5 ? col.map(v => Math.min(0.7, v * 1.15)) : dry ? BRONZE : STEEL, w0 = Math.floor(r() * WASH[city].length), rl = U.rng((it.seed | 0) * 17 + 3), li = lightOf(near, rl(), placed[placed.length - 1]), LI = LT0[li], dim = !LI[1], pale = PALE[city][li % PALE[city].length], ww = LI[1] || pale, wc = LI[2] || (dry ? pale : WASH[city][w0]); Object.assign(placed[placed.length - 1], { li, wc: li > 1 && LI[2] }); // (rl: a house's lamps, thrown apart from its shape)
-      const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, share = lite ? 1 : r() < (dry ? 0.25 : 0.1) ? 0 : r() < (dry ? 0.7 : 0.6) ? 1 : 2;
+      const m = Math.min(1, w * 0.04), a = -w / 2 + m, b = w / 2 - m, c = -d / 2 + m, e0 = d / 2 - m, W = b - a, D = e0 - c, sh0 = r() < (dry ? 0.25 : 0.1) ? 0 : r() < (dry ? 0.7 : 0.6) ? 1 : 2, share = lite ? 1 : sh0; // (drawn on Low too, or everything after it falls out otherwise there)
       const recF = v => road.map((q, i) => q && (i % 2 ? W : D) > 24 && r() < v ? (dry && i === 0 && (use === 'hotel' || use === 'casino') && D > 40 ? 7 : 3) : 0);
       const lp = Math.floor(r() * 3); let lowTop = 0;
       if (use === 'yard') {
