@@ -336,7 +336,7 @@
       this.prep = -1; tell(0);
       try {
         const J = F1.LearnJob, def = F1.Tracks.byId(id);
-        if (this.host && J && def && (def.gen || def.imported) && J.status(id).state !== 'done') { const off = J.onChange(q => { if (q.id === id) tell(Math.min(80, Math.round((q.p || 0) * 16) * 5)); }); try { await J.start(id); } catch (e) { /* learned while loading then */ } off(); }
+        if (this.host && J && def && (def.gen || def.light || def.imported) && J.status(id).state !== 'done') { const off = J.onChange(q => { if (q.id === id) tell(Math.min(80, Math.round((q.p || 0) * 16) * 5)); }); try { await J.start(id); } catch (e) { /* learned while loading then */ } off(); }
         if (on() && F1.Game.netPrep) { tell(this.host ? 80 : 10); await F1.Game.netPrep(id); }
       } catch (e) { console.warn('net: the circuit is loaded with the race', e); }
       tell(100);

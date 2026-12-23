@@ -65,7 +65,7 @@ class World {
   close() { this.q.length = 0; }
 }
 const pc = (a, p) => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * p))]; };
-const table = r => r.result ? r.result.map(c => [c.id, c.lapTimes.length, c.finished ? c.finishTime.toFixed(2) : '-', c.penalty, c.bestLap && c.bestLap.toFixed(3), c.pitStops, c.retired ? 'OUT' : ''].join(' ')).join(' | ') : 'none';
+const table = r => r.result ? r.result.map(c => [c.id, c.lapTimes.length, c.finished ? c.finishTime.toFixed(3) : '-', c.penalty, c.bestLap && c.bestLap.toFixed(3), c.pitStops, c.retired ? 'OUT' : ''].join(' ')).join(' | ') : 'none';
 let failed = 0;
 const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const T = {};
@@ -156,13 +156,13 @@ T.hit = () => {
     for (const h of R.hits) { if (h.k > k1) continue; const L = by[h.m], b = L[L.length - 1]; if (b && h.k - b.last < 120) { b.last = h.k; b.dv += h.dv; b.max = Math.max(b.max, h.dv); b.n++; } else L.push({ k: h.k, last: h.k, dv: h.dv, max: h.dv, n: 1 }); }
     const near = m => k => by[m].some(b => k > b.k - 8 && k < b.last + 12), clear = R.hits.filter(h => h.k <= k1 && R.gap(h.k) > 0.3).length;
     const pairs = by[0].map(a => [a, by[1].find(b => Math.abs(b.k - a.k) < 200)]), both = pairs.filter(p => p[1]).length, one = by[0].length + by[1].length - 2 * both; const deep = Math.min(...Array.from({ length: Math.max(1, Math.floor((k1 - k0) / 4)) }, (_, i) => R.gap(k0 + i * 4)));
-    const lost = [0, 1].map(m => Math.max(0, ...R.hist[m].slice(k0, k1).map((h, i, a) => (i ? Math.hypot(h.vx - a[i - 1].vx, h.vy - a[i - 1].vy) : 0))));
+    const lost = [0, 1].map(m => Math.max(0, ...by[m].map(b => b.max)));
     // (a car that truly did something sharp, into a wall for instance, is shown doing it a little later)
     const wild = m => { const h = R.hist[1 - m], W = []; for (let k = k0; k < k1; k += 4) if (jerk(h, k, k + 4) > 5) W.push(k); return k => W.some(q => k >= q - 4 && k < q + 150); }, wd = [wild(0), wild(1)];
     const back = [0, 1].map(m => jerk(R.seen[m], k0, k1, k => near(m)(k) || wd[m](k)));
     // what each bump gave the two in the end, both sides' books
     const bk = [0, 1].map(m => [...R.w.M[m].net.books.values()].flatMap(b => b.list).filter(c => c.k0 > k0 && c.k1 < k1)), ms = R.w.M[0].race.cars[0].spec.mass, ev = bk[0].map(a => [a, bk[1].find(b => Math.abs(b.k0 - a.k0) < 120)]).filter(p => p[1]).map(([a, b]) => [Math.hypot(a.ox, a.oy) / ms, Math.hypot(b.ox, b.oy) / ms, Math.hypot(a.ox + a.cx, a.oy + a.cy) / ms, Math.hypot(b.ox + b.cx, b.oy + b.cy) / ms, Math.hypot(a.ox + a.cx + b.ox + b.cx, a.oy + a.cy + b.oy + b.cy) / ms]), med = i => pc(ev.map(e => e[i]), 0.5).toFixed(2);
-    say(lost.every(v => v < 6) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s, unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}`);
+    say(lost.every(v => v < 6) && ev.every(e => Math.max(e[2], e[3]) < 9) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s, unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}`);
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
   }
 };

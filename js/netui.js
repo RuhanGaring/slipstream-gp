@@ -107,7 +107,7 @@
         row(Z, left, 'host', 'Host a race', 'You choose the circuit and the rules, and invite the others', host);
         row(Z, left, 'join', 'Join a race', 'With a link or a code from the host', () => { Net.last = ''; go('join'); });
         para(left, 'Players connect directly to each other, so everyone in the race can see each other\u2019s internet address. Only play with people you know.', 'nx-t nx-s');
-        para(left, 'Known limits: some routers do not allow direct connections. If the host leaves, the race ends. There are no rewinds.', 'nx-t nx-s');
+        para(left, 'Known limits: some routers do not allow direct connections. If the host leaves, the race ends. The menu does not stop the race, and there are no rewinds.', 'nx-t nx-s');
         return;
       }
       if (!s) {
