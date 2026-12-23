@@ -259,7 +259,7 @@
         note.classList.toggle('map', !!(d.map || d.ck && d.id !== 'gen'));
         if (d.ck) {
           const gen = d.id === 'gen', def = gen ? null : F1.Tracks.byId(d.id) || (F1.Tracks.REAL || []).find(x => x.id === d.id), tr = gen ? null : peek(d.id);
-          note.innerHTML = gen ? `<h2>New circuit</h2><p>${data.find(x => x.id === 'gen').text}</p>` : `<h2>${d.title}</h2><p class="ct">${d.flag ? `<span class="flg">${d.flag}</span>` : ''}${def ? def.country : ''}</p>${facts([[(tr.L / 1000).toFixed(3) + '<small>km</small>', 'Length'], [tr.apexes.length, 'Corners'], [d.best === 'NO TIME' ? 'No time' : d.best, 'Your best']])}`;
+          note.innerHTML = gen ? `<h2>New circuit</h2><p>${data.find(x => x.id === 'gen').text}</p>` : `<h2>${d.title}</h2><p class="ct">${d.flag ? `<span class="flg">${d.flag}</span>` : ''}${def ? [F1.Tracks.kindName(def), def.country].filter(Boolean).join(', ') : ''}</p>${facts([[(tr.L / 1000).toFixed(3) + '<small>km</small>', 'Length'], [tr.apexes.length, 'Corners'], [/\d:\d/.test(d.best) ? d.best : 'No time', 'Your best']])}`;
           if (!gen) { const cv = h('canvas', 'run'); it.el.appendChild(cv); qa(grid, '.run').forEach(x => { if (x !== cv) x.remove(); }); raf(() => light(cv, d.id, { w: 2.25, pad: 6, time: 1.8 })); }
           note.classList.remove('map');
           return;
@@ -273,7 +273,7 @@
     },
   };
   const lsMode = () => { try { return JSON.parse(localStorage.getItem('slip_mode')); } catch (e) { return 'arcade'; } };
-  const short = s => s.replace(/^(Autodromo di|Autodromo|Autódromo|Circuit de|Circuit) /, '').replace(/ (International Circuit|Motor Course|Street Circuit|Circuit)$/, '');
+  const short = s => s.replace(/^(Autodromo di|Circuito di|Autodromo|Autódromo|Circuit de|Circuit) /, '').replace(/ (International Circuit|Motor Course|Street Circuit|Circuit)$/, '');
   // what an option group is set to now
   function state(id) {
     const st = F1.Game.settings, R = F1.Game.raceDefaults;
@@ -347,6 +347,7 @@
       const el = scr.el, wrap = q(el, '.trk'), rail = q(el, '.rail'), note = panel(scr, 'trackinfo');
       const DEF = F1.Tracks.list();
       const col = words(scr, scr.items, (it, k) => (DEF[k] ? esc(short(DEF[k].name)) : it.imp ? 'Import a track' : 'New circuit'), 'long');
+      DEF.forEach((d, k) => { const m = h('div'); F1.UI.kindMark(m, d, DEF[k - 1]); if (m.firstChild) col.insertBefore(m.firstChild, scr.items[k].el); });
       rail.remove(); el.appendChild(col); wheel(scr, col);
       el.insertBefore(h('h1', 'pg-t', 'Choose a circuit'), col);
       const map = h('div', 'bigmap', '<canvas></canvas><canvas></canvas><div class="lg"><span class="g1">Start</span><span class="g2">Sector</span><span class="g3">Overtake zone</span></div>');

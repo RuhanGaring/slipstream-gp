@@ -363,7 +363,7 @@
   const MARK = '<svg viewBox="0 0 44 36" aria-hidden="true" fill="none" stroke-width="6"><path class="a" d="M1 34L15 21L22 1"/><path class="b" d="M10 34L23.5 21L30.5 1"/><path class="c" d="M17.5 34L30.2 21L37.2 1" stroke-width="2.6"/></svg>';
   const wordmark = sub => h('div', 'mark', `${MARK}<span>SLIPSTREAM</span>${sub ? `<small>${sub}</small>` : ''}`);
   const flag = d => { const c = typeof d === 'string' ? d : d.flag; return `<span class="flg">${F1.UI.FLAGS[c] || `<em>${c}</em>`}</span>`; };
-  const short = n => n.replace(/^(Autodromo (di|Nazionale)|Aut\u00f3dromo|Circuit de|Circuit) /, '').replace(/( International| Corniche| City| Street| Motor)? (Circuit|Course)$/, '');
+  const short = n => n.replace(/^(Autodromo (di|Nazionale)|Circuito di|Aut\u00f3dromo|Circuit de|Circuit) /, '').replace(/( International| Corniche| City| Street| Motor)? (Circuit|Course)$/, '');
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
   const best = id => { const m = F1.Game.flow && F1.Game.flow.mode === 'sim' ? 'sim' : 'arcade', a = F1.Game.bestLap(id, m) || F1.Game.bestLap(id, m === 'sim' ? 'arcade' : 'sim'); return a ? F1.U.fmtTime(a) : ''; };
   const low = s => { s = String(s).toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -507,7 +507,7 @@
       for (const i of scr.items.filter(x => /^trk-/.test(x.id))) {
         const id = i.id.slice(4), dd = T().byId(id);
         grid.appendChild(use(i, id === 'gen' ? h('div', 'plot pic gen', `<div class="more">${icon('plus')}</div><div class="bar"><b>New circuit</b><small>From any seed</small></div>`)
-          : h('div', 'plot pic', `<canvas data-lap="${id}" data-w=".26"></canvas><div class="bar"><b>${flag(dd)}<i>${esc(short(dd.name))}</i></b><small>${best(id) || 'No time yet'}</small></div>`)));
+          : h('div', 'plot pic', `<canvas data-lap="${id}" data-w=".26"></canvas><div class="bar"><b>${flag(dd)}<i>${esc(short(dd.name))}</i></b><small>${best(id) || T().kindName(dd) || 'No time yet'}</small></div>`)));
       }
       at.appendChild(grid); const pane = fresh(1); pane.appendChild(left); pane.appendChild(at);
     }

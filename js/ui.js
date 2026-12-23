@@ -353,7 +353,8 @@
       const e = h('div', 'band bd-trk', `<div class="bd-h"><b>CIRCUITS</b><span>Straight to team select</span></div>`), grid = h('div', 'bd-rail');
       const out = { el: e, items: [], maps: [] };
       F1.Tracks.list().forEach((d, k) => {
-        const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${d.name}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : 'NO TIME'}</div>`);
+        kindMark(grid, d, F1.Tracks.list()[k - 1]);
+        const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${d.name}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : F1.Tracks.kindName(d) || 'NO TIME'}</div>`);
         grid.appendChild(c);
         out.items.push({ el: c, id: 'trk-' + d.id, fn: () => { F1.Game.flow = { kind: 'race', mode: mode0, track: d.id, team: last ? last.team : 0, driver: last ? last.driver : 0 }; go('team'); } });
         out.maps.push({ cv: c.querySelector('canvas'), id: d.id, o: { mono: true, w: 2.2, pad: 5, bare: true } });
@@ -367,7 +368,7 @@
       const sv = career || saved, kind = career ? 'CAREER, SEASON ' + career.career.season : saved ? 'CHAMPIONSHIP' : 'THE CALENDAR';
       const at = sv ? sv.round : -1;
       const rounds = sv ? F1.Tracks.calendar(sv) : F1.Game.nextCalendar();
-      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
+      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Circuito di|Circuito di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
       let rows, head;
       if (sv) {
         const list = Object.values(sv.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), me = list.findIndex(r => r.player);
@@ -551,6 +552,11 @@
   const flag = code => `<span class="flg">${FLAGS[code] || `<em>${code}</em>`}</span>`;
   // what the menus draw and list of a circuit (one of the default circuits has a light copy, js/default-maps.js)
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
+  // the name of a kind of place before the first of its circuits in a row of them (a grid has none: .kd in the styles)
+  function kindMark(row, d, before) {
+    const k = F1.Tracks.kindName(d) || 'Your own';
+    if (!before || k !== (F1.Tracks.kindName(before) || 'Your own')) row.appendChild(h('div', 'kd', k));
+  }
   // a circuit of the player's own from the generator: not one of the default ones, which are generated maps too
   const isGen = id => /^gen2?-/.test(id || '') && !F1.Tracks.isDefault(id);
   const statCells = (tr, best) => `<div><b>${(tr.L / 1000).toFixed(3)}<small>KM</small></b><span>Circuit length</span></div><div><b>${tr.apexes.length}</b><span>Corners</span></div><div><b>${tr.drs.length}</b><span>Overtake zones</span></div><div><b>${best ? U.fmtTime(best) : 'NO TIME'}</b><span>Your best</span></div>`;
@@ -665,6 +671,7 @@
     // player's own imported ones)
     const ALL = F1.Tracks.list(), nOurs = F1.Tracks.CIRCUITS.length;
     const items = ALL.map((d, k) => {
+      kindMark(rail, d, ALL[k - 1]);
       const e = tile(`${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span>`, d.name, (F1.Tracks.kindName(d) || d.country).toUpperCase());
       return {
         el: e,
@@ -2432,5 +2439,5 @@
     UI.root = document.getElementById('screens');
   }
 
-  F1.UI = { UI, init, go, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
+  F1.UI = { UI, init, go, kindMark, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
 })(typeof window !== 'undefined' ? window : globalThis);

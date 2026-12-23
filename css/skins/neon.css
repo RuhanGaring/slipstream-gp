@@ -112,6 +112,8 @@ body { font-size: 1.25rem; font-stretch: 100%; font-weight: 450; line-height: 1.
 :where(#screens) .nt.dim .tf { color: var(--ink-3); }
 :where(#screens) .nt.dim.f .tf { color: #4a4458; }
 :where(#screens) .strip .gap { flex: none; width: 1.5rem; }
+#screens .strip .kd { height: 9rem; padding: 0 .25rem 0 .1rem; font-size: max(.8125rem, 12px); }
+body.compact #screens .pane .strip .kd { display: none; }
 
 /* tables and values beside, over the picture */
 :where(#screens) .beside { position: absolute; left: 45vw; right: var(--side); top: var(--head); bottom: calc(var(--strip) + .5rem); }

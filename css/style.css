@@ -288,6 +288,8 @@ body.mobile #pitpanel { bottom: auto; top: 22%; max-width: calc(100vw - 16px); }
   scroll-padding: 0 40px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); padding: 0 28px 8px; }
 .tile { flex: 0 0 214px; min-width: 0; height: 160px; background: var(--carbon); padding: 12px 14px 12px; display: flex; flex-direction: column; cursor: pointer; position: relative;
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); transition: transform .28s cubic-bezier(.2,.8,.2,1), background .18s, color .18s; }
+.kd { flex: none; align-self: stretch; writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 2px; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: .06em; color: var(--m-ink-3); white-space: nowrap; }
+.bd-rail .kd { display: none; }
 .tile::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.12); }
 .tl-top { display: flex; align-items: center; gap: 9px; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--m-ink-3); }
 .tile canvas { flex: 1; min-height: 0; width: 100%; display: block; margin: 6px 0; opacity: .85; }

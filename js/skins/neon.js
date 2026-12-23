@@ -619,7 +619,7 @@
           say(pane, { title: n.title, text: n.text, facts: n.live ? n.live() : n.facts });
           if (k < 2) { away(false); show(n.track || (k === 1 && B.id) || nextTrack()); cap(pane, small ? null : B.id); } else away(true);
         };
-        if (trk && !circuits) { strip.appendChild(h('i', 'gap')); circuits = true; }
+        if (trk) { const L = F1.Tracks.list(), n = L.findIndex(x => x.id === trk); if (n >= 0) F1.UI.kindMark(strip, L[n], L[n - 1]); circuits = true; } else if (circuits) { strip.appendChild(h('i', 'gap')); circuits = false; }
         strip.appendChild(e);
       }
       // HOME: today's race stands second (it was the band above the tiles)
@@ -650,7 +650,7 @@
     const s = h('div', 'strip');
     scr.items.forEach((it, k) => {
       const d = ALL[k], b = d && F1.Game.bestLap(d.id, flow.mode);
-      if (k && k <= ALL.length && (!d || d.kind !== ALL[k - 1].kind)) s.appendChild(h('i', 'gap')); // (one kind of place from the next)
+      if (d) F1.UI.kindMark(s, d, ALL[k - 1]); else if (k === ALL.length) s.appendChild(h('i', 'gap'));
       if (d) face(it.el, mini(d.id), d.name, b ? time(b) : F1.Tracks.kindName(d) || d.country, 'ctr'); else face(it.el, ic(it.imp ? 'plus' : 'gen'), it.imp ? 'Import a track' : 'Circuit generator', '');
       // (the game would draw its own small map in each: it finds a canvas that is not on the page)
       const c = h('canvas'); c.hidden = true; Object.defineProperty(c, 'isConnected', { value: false }); it.el.appendChild(c);
