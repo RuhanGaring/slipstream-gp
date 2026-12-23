@@ -6580,7 +6580,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         else if (e.length === 4) { seg(e[0][0], e[0][1], e[1][0], e[1][1]); seg(e[2][0], e[2][1], e[3][0], e[3][1]); }
       }
       if (q.k) add((yield* geoOf(q)), M.concrete, { cast: false });
-      if (cope.k) add((yield* geoOf(cope)), M.townPave, { cast: false });
+      // (Harbour City's quay is seen from close by and end on: its slabs without the mixing that hides a picture's repeats, which broke their joints)
+      if (cope.k) add((yield* geoOf(cope)), !st || !T.has('city_tile') ? M.townPave : M.quayPave || (M.quayPave = (() => { const m = pbr('city_tile', 1, { color: '#8f8b80', side: THREE.DoubleSide, envMapIntensity: 0.25 }); if (m.roughnessMap) { m.roughnessMap = null; m.metalnessMap = null; m.roughness = 0.96; m.metalness = 0; } return m; })()), { cast: false });
     }
     // breakwaters (rubble-faced concrete), pontoons and their berths
     yield 'town 4255';

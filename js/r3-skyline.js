@@ -356,8 +356,8 @@ void main() {
     col = mix(col, mix(vec3(g), col, 0.8) * vec3(0.56, 0.53, 0.47), q) * (st > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 9.0, up)) : 1.0);
     // (farther still it is a touch of warm wall or tile in the slope's green, no more: the shade's blue goes out of it, and more than
     // half of it is the wood it stands in)
-    float q2 = smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
-    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light, 0.58), q2);
+    float q2 = st < 0.5 && top > 6.5 && top < 7.5 ? 0.35 + 0.6 * smoothstep(150.0, 600.0, length(vW - cameraPosition)) : smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
+    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light, st < 0.5 && top > 6.5 && top < 7.5 ? 0.75 : 0.58), q2);
   }
   vec3 col0 = col; col = col * uSky.x + em * uDisp;
   // the air, as on the hills: blue scattered first, thinner higher up, then the valley fog
@@ -645,7 +645,7 @@ void main() {
             const mx = (line[k][0] + line[k + 1][0]) / 2, mz = (line[k][1] + line[k + 1][1]) / 2; occ.rect(mx, mz, Math.atan2(line[k + 1][1] - line[k][1], line[k + 1][0] - line[k][0]), 9, 9, 6);
             const y0 = Y[k], y1 = Y[k + 1], d0 = y0 - G[k], d1 = y1 - G[k + 1]; if (Math.max(d0, d1) > 7 || Math.min(d0, d1) < -6) continue; const S = chunkOf(mx, mz), t = shadeRGB(wallC, 0.86 + 0.26 * noise(mx / 40, mz / 40)), t2 = shadeRGB(cutC, 0.8 + 0.4 * noise2(mx / 30, mz / 30));
             const low = q => { const p = at(q, HW + 0.4, 0); return Math.min(Y[q] - 1.2, L.low(p[0], p[2]) - 2); }, high = q => { const p = at(q, -HW - 1.6, 0); return Math.max(Y[q] + 0.4, Math.min(Y[q] + 5, L.top(p[0], p[2]) + 0.3)); };
-            const put = (a, b, c, d, col) => (o > 0 ? S.quad(b, a, d, c, col, Z, 0, 0) : S.quad(a, b, c, d, col, Z, 0, 0));
+            const put = (a, b, c, d, col) => (o > 0 ? S.quad(b, a, d, c, col, Z, 7.5, 0) : S.quad(a, b, c, d, col, Z, 7.5, 0)); // (7.5: the road, for the shader's far tone)
             put(at(k + 1, HW + 0.4, low(k + 1)), at(k, HW + 0.4, low(k)), at(k, HW, y0 + 0.9), at(k + 1, HW, y1 + 0.9), t);
             put(at(k + 1, HW, y1), at(k, HW, y0), at(k, -HW, y0), at(k + 1, -HW, y1), road);
             put(at(k + 1, -HW, y1), at(k, -HW, y0), at(k, -HW - 1.6, high(k)), at(k + 1, -HW - 1.6, high(k + 1)), t2);
