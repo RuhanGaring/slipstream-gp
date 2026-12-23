@@ -613,12 +613,16 @@
     return spec;
   }
 
+  const routeKey = (kind, seed, k, opt) => kind + ' ' + F1.TrackGen3.idOf(KIND[kind].place || kind, seed, k, opt, 12);
   function route(kind, seed, k, opt) {
     const K = KIND[kind], dp = part(seed, Math.floor(k / 2), 'place'), spec = specOf(seed, k, kind, opt, dp), P = makePlace(dp, kind, seed, spec);
     // (the land's own relief against what the lap is to climb: its heights are stretched once the lap is known)
     let lo = 1e9, hi = -1e9; for (const p of P.P) for (let t = 0; t <= 1; t += 0.25) { const z = P.H(P.cx + (p[0] - P.cx) * t, P.cy + (p[1] - P.cy) * t); lo = Math.min(lo, z); hi = Math.max(hi, z); }
     const dm = part(seed, k, 'main'), dh = part(seed, k, 'height'); spec.climb = dh.R(K.range[spec.h][0], K.range[spec.h][1]);
     P.zk = spec.climb / Math.max(4, (hi - lo) * 0.8); P.gS = K.g[0]; P.gC = K.g[1]; P.fill = K.fill;
+    // (a default circuit's lap is written down, js/default-routes.js: only the search for it is spared, a quarter to a
+    // third of the work, all else is made as ever and comes out the same)
+    const kept = F1.Routes && F1.Routes[routeKey(kind, seed, k, opt)]; if (kept) return { P, spec, S0: Object.assign({}, kept.S0), lap: { back: kept.back, C: kept.C.map(q => Object.assign({}, q, { th: q.deg * D2R })) }, found: 1 };
     const S0 = mainStraight(P, dm, spec); if (!S0) return { fail: 'no straight', P, spec };
     const done = search(P, part(seed, k, 'route'), S0, spec); if (!done.length) return { fail: 'no lap', P, spec, S0 };
     for (const e of done) e.j = judge(e, S0, spec); done.sort((a, b) => a.j - b.j);
@@ -1024,5 +1028,5 @@
     F1.TrackGen3.register(kind, Object.assign({ options: o, lv: 12, attempt: (seed, k, opt, r, lv) => attempt(lv >= (KIND[now].lv || 11) ? now : kind, seed, k, opt, lv), chosen: (seed, opt, key) => chosen(now, seed, opt, key) }, NAMES[kind]));
   }
 
-  F1.TrackOpen = { KIND, OPT, chosen, route, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
+  F1.TrackOpen = { KIND, OPT, chosen, route, routeKey, design, attempt, verify, vertices, outline, shape, part, deal, alike, signature, apartFrom };
 })(typeof window !== 'undefined' ? window : globalThis);
