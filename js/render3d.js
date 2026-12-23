@@ -4173,7 +4173,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         }
         // green paint a race lays on the run out of its slowest corners
         const green = col('#4f7168');
-        for (const c of tr.apexes.slice().sort((p, q) => Math.abs(q.k) - Math.abs(p.k)).slice(0, 4)) {
+        // (the big cities paint what lies behind the kerbs of their largest corners from the edge line to the wall instead: one
+        // colour in a white border, coming to a point at both ends)
+        if (W2.town.big) {
+          const dry = W2.town.big.kind === 'boulevard', field = [col(dry ? '#6e1d2a' : '#173a83'), col(dry ? '#8f8e88' : '#2b5fb0')], rim = col('#b9b8b2'); let done = 0;
+          for (const c of tr.apexes.slice().sort((p, q) => Math.abs(q.k) - Math.abs(p.k))) {
+            if (done >= 8) break;
+            for (const sd of [0, 1]) {
+              const g = sd ? 1 : -1, room = k => { const j = mod(k, N); return !isNaN(tr.pit.off[j]) || W2.townGates.side[sd][j] ? 0 : tr.barr[sd][j] - hwA[j] - 0.25; };
+              let a = c.i, b = c.i; while (c.i - a < 26 / tr.ds && room(a - 1) > 1.1) a--; while (b - c.i < 48 / tr.ds && room(b + 1) > 1.1) b++;
+              if (room(c.i) <= 1.1 || (b - a) * tr.ds < 16) continue;
+              const m = Math.max(1, Math.round(9 / tr.ds)), w = k => Math.max(0.02, Math.min(room(k), 7) * U.smooth(U.clamp(Math.min(k - a, b - k) / m, 0, 1))), n = k => hwA[mod(k, N)] + 0.18, f = k => n(k) + w(k), t = k => Math.min(0.3, w(k) / 2);
+              // (the point's own number: the lap starts again at 0)
+              const own = k => k + N * Math.round((c.i - k) / N), run = (p, q, y, cc) => ribbon(pa, tr, a, b, k => (g > 0 ? p(own(k)) : -q(own(k))), k => (g > 0 ? q(own(k)) : -p(own(k))), y, 9, cc);
+              run(n, f, 0.013, field[done % 2]); run(n, k => n(k) + t(k), 0.0155, rim); run(k => f(k) - t(k), f, 0.0155, rim); done++;
+            }
+          }
+        }
+        if (!W2.town.big) for (const c of tr.apexes.slice().sort((p, q) => Math.abs(q.k) - Math.abs(p.k)).slice(0, 4)) {
           const out = c.k > 0 ? -1 : 1, sd = out > 0 ? 1 : 0, i0 = c.i + Math.round(8 / tr.ds), i1 = i0 + Math.round(30 / tr.ds), bad = k => !isNaN(tr.pit.off[mod(k, N)]) || W2.townGates.side[sd][mod(k, N)];
           let clear = true; for (let k = i0; k <= i1; k++) if (bad(k)) clear = false;
           if (!clear) continue;
