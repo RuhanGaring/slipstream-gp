@@ -307,14 +307,20 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
   // reaches them through its map: js/r3-cityfloor.js lightMap), in pools as the lamps stand, up to the lamps' height and as far from the road as the floodlight
   // map reaches. bcTree is black, and adds nothing, wherever no big city stands in the scene.
   const TREE = { boulevard: [0.62, 0.64, 0.54], bay: [0.52, 0.58, 0.55] }, treeOn = new THREE.Vector3(); let treeRoot = null;
-  CU.bcTree = { value: V3(0, 0, 0) }; C.treeK = 2;
-  const TREEF = '#include <emissivemap_fragment>\n  { float tH = max(vFogWorld.y - vFloodG, 0.0), tM = vFloodM > 0.0 ? smoothstep(0.02, 0.6, vFloodM) : 0.0; totalEmissiveRadiance += diffuseColor.rgb * bcTree * (tM * ' + NK + ' * exp(-max(tH - 5.0, 0.0) / 6.0) * (0.55 + 0.45 * sin(vFogWorld.x * 0.19 + 1.3) * sin(vFogWorld.z * 0.19)) * (0.4 + 0.6 * clamp(normal.z, 0.0, 1.0)) * mix(0.35, 1.0, lfAO)); }';
+  CU.bcTree = { value: V3(0, 0, 0) }; CU.bcPalm = { value: 0 }; C.treeK = 2;
+  // Above the lamps a crown is dark, and what is lit is a grey green: leaves under white lamps, seen against the night. A palm on the
+  // boulevard has a lamp at its foot (every other one or so): the trunk and the heart of its crown gold, the tips dark.
+  const TREEF = `#include <emissivemap_fragment>
+  { float tN = step(1e-4, bcTree.r) * ${NK}, tH = vFloodG < -9e3 ? 0.0 : max(vFogWorld.y - vFloodG, 0.0), tU = exp(-max(tH - 4.5, 0.0) / 3.2), tM = vFloodM > 0.0 ? smoothstep(0.02, 0.6, vFloodM) : 0.0;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.55) * mix(0.12, 1.0, tU), tN);
+    totalEmissiveRadiance += diffuseColor.rgb * bcTree * (tM * tN * (0.55 + 0.45 * sin(vFogWorld.x * 0.19 + 1.3) * sin(vFogWorld.z * 0.19)) * (0.4 + 0.6 * clamp(normal.z, 0.0, 1.0)) * mix(0.35, 1.0, lfAO));
+    float tP = fract(sin(dot(floor(vTreeO * 4.0), vec2(12.9898, 78.233))) * 43758.5453); if (bcPalm > 0.0 && tP < 0.6) totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.06) * vec3(1.0, 0.7, 0.36) * bcPalm * tN * uSelfK * exp(-distance(vFogWorld.xz, vTreeO) / 0.85) / mix(0.12, 1.0, tU) * 0.5; }`;
   if (F1.R3EzTree && F1.R3EzTree.material) {
     const mk = F1.R3EzTree.material, done = new Set();
     F1.R3EzTree.material = (kind, std) => {
       const m = mk(kind, std); if (done.has(kind) || /^pre_/.test(kind)) return m; done.add(kind);
       const ex = m.userData.patchExtra;
-      m.userData.patchExtra = sh => { ex(sh); sh.uniforms.bcTree = CU.bcTree; sh.fragmentShader = 'uniform vec3 bcTree;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', TREEF); };
+      m.userData.patchExtra = sh => { ex(sh); sh.uniforms.bcTree = CU.bcTree; sh.uniforms.bcPalm = CU.bcPalm; sh.vertexShader = 'varying vec2 vTreeO;\n' + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_INSTANCING\n  vTreeO = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;\n#else\n  vTreeO = vec2(1e6);\n#endif'); sh.fragmentShader = 'uniform vec3 bcTree; uniform float bcPalm; varying vec2 vTreeO;\n' + (/uniform float uSelfK/.test(sh.fragmentShader) ? '' : 'uniform float uSelfK;\n') + sh.fragmentShader.replace('#include <emissivemap_fragment>', TREEF); };
       m.onBeforeRender = () => { if (treeRoot && treeRoot.parent) CU.bcTree.value.copy(treeOn).multiplyScalar(C.treeK); else CU.bcTree.value.set(0, 0, 0); };
       return m;
     };
@@ -447,7 +453,7 @@ vec3 ledPic(vec2 p, float t) {
   C.buildG = function* (o) {
     const t0 = performance.now(), gfx = o.gfx || {}, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
     if (!list.length) return null;
-    treeRoot = o.root; treeOn.set(...TREE[city]); signsOf(city); streetOf(city); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
+    treeRoot = o.root; treeOn.set(...TREE[city]); CU.bcPalm.value = dry ? 1 : 0; signsOf(city); streetOf(city); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.3, 0.2, 0.11] : [0.28, 0.27, 0.23]));
     const chunks = new Map(), hulls = new Map(), signs = new Map(), stats = { b: 0, q: 0, s: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     let base0 = 0; for (const it of list) base0 += it.base || 0; CU.bcG.value = base0 / list.length;
     const NEAR = lite ? 14 : lv === 'm' ? 35 : 70, MID = lite ? 70 : lv === 'm' ? 150 : 260;

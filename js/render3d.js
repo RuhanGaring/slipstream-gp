@@ -742,7 +742,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       m.color.set('#a9aeb0'); if (W2.town) m.opacity = 0.8;
       // (its wires cover some 15 per cent of a view square on; along the fence they close up, 1 - 0.85^(1/cos): clear
       // beside the car, a grey net further down the straight, as on any onboard. It was one faint veil at every angle)
-      m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceFar', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 fSz = vec2(textureSize(map, 0)); vec2 fDx = dFdx(vMapUv * fSz), fDy = dFdy(vMapUv * fSz); float fVeil = smoothstep(1.5, 4.0, max(0.0, 0.5 * log2(max(dot(fDx, fDx), dot(fDy, fDy))))); float fC = abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.a = mix(diffuseColor.a, opacity * min(1.0 - pow(0.85, 1.0 / max(fC, 0.1)), 0.62), fVeil); }\ndiffuseColor.a *= smoothstep(240.0, 70.0, length(vFogWorld - cameraPosition));\n#include <alphatest_fragment>').replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;\n#include <opaque_fragment>'); } };
+      m.userData = { wetK: M.fence.userData.wetK, patchKey: 'fenceFar', patchExtra: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 fSz = vec2(textureSize(map, 0)); vec2 fDx = dFdx(vMapUv * fSz), fDy = dFdy(vMapUv * fSz); float fVeil = smoothstep(1.5, 4.0, max(0.0, 0.5 * log2(max(dot(fDx, fDx), dot(fDy, fDy))))); float fC = abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.a = mix(diffuseColor.a, opacity * min(1.0 - pow(0.85, 1.0 / max(fC, 0.1)), 0.62), fVeil); }\ndiffuseColor.a *= smoothstep(240.0, 70.0, length(vFogWorld - cameraPosition));\n#include <alphatest_fragment>').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.85 * uFloodOn)); // (round wires under a row of lamps: lit from above whichever way the net faces, over the half one sees)').replace('#include <opaque_fragment>', 'outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * mix(1.0, 0.5, uFloodOn);\n#include <opaque_fragment>'); } };
     }
     return M.fenceFar;
   }
@@ -2233,17 +2233,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const mean = cnt ? sum / cnt : 0;
       if (nT && mean > 0) {
         // (red 1 is PEAK times the track's mean: the pools' tops clip there)
-        const PEAK = 1.7, EVEN = 0.8, D = A.data, st = 3; // (every third texel, about 4 m: the pools are 40 m across, and the map is read per vertex)
+        const big = tr.gen2 && tr.gen2.big && F1.CityFloor, RL = big && F1.CityFloor.raceLight(tr), PEAK = 1.7, EVEN = 0.8, D = A.data, st = RL ? 2 : 3; // (every third texel, about 4 m: the pools are 40 m across, and the map is read per vertex)
         for (let j = 0; j < ch; j += st) for (let i = 0; i < cw; i += st) {
-          const o = (j * cw + i) * 4, band = D[o];
-          if (band < 2) continue; // (nothing of the circuit's light reaches here)
+          const o = (j * cw + i) * 4, band = RL ? 255 * RL(x0 + (i + 1) / k, z0 + (j + 1) / k) : D[o];
+          if (band < 2) { if (RL) for (let b = 0; b < st && j + b < ch; b++) for (let a = 0; a < st && i + a < cw; a++) D[((j + b) * cw + i + a) * 4] = 0; continue; } // (nothing of the circuit's light reaches here)
           const wx = x0 + (i + 1) / k, wz = z0 + (j + 1) / k, wy = hmin + Bd[o] / 255 * hr;
           // (a race's floodlights are laid out to be even: F1's lit tracks hang projectors in rows, metres apart, and F1 25's
           // Singapore road is one grey from end to end. EVEN: the share of the light spread evenly over the lit band, the
           // rest falling in the lamps' own pools. With pools alone and a third of the mean between them, Lucerne's road
           // measured 990 lux on the whole pit straight, where no lamp stands, against 5050 under the lamps in the streets)
           // (a stand: at least a quarter of the track's mean, what the towers spill on it; its own lamps do the rest, K.standLights)
-          const v = Math.round(255 * Math.min(1, Math.max(((1 - EVEN) * Eat(wx, wy + D[o + 2] / 255 * 8, wz) / mean + EVEN * band / 255) / PEAK, D[o + 2] / 255 * STAND_SPILL / PEAK)));
+          const v = Math.round(255 * Math.min(1, Math.max(((1 - EVEN) * Eat(wx, wy + D[o + 2] / 255 * 8, wz) / mean * (RL ? band / 255 : 1) + EVEN * band / 255) / PEAK, D[o + 2] / 255 * STAND_SPILL / PEAK)));
           for (let b = 0; b < st && j + b < ch; b++) for (let a = 0; a < st && i + a < cw; a++) D[((j + b) * cw + i + a) * 4] = v;
         }
         g.putImageData(A, 0, 0); tex.needsUpdate = true;
@@ -2351,7 +2351,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? solid : solid.concat(glare)) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && tr.gen2.big && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && tr.gen2.big && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite, { D: A.data, w: cw, h: ch, k, x0, z0 }) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
@@ -2463,7 +2463,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const I = sunI + keyI;
     T0.sd = _sd.clone(); T0.fd = _fd.clone(); T0.sunC = sunC;
     S3.uFloodAmb.value.copy(FLOOD_C).multiplyScalar(ambI); T0.ambC = FLOOD_C.clone().multiplyScalar(ambI); T0.Fh = Fh;
-    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.8)); // (the grandstands' own lamps, as a share of the track's light)
+    if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.copy(FLOOD_C).multiplyScalar(fl * Fh * SV('nightStands', 0.42)); // (the grandstands' own lamps, as a share of the track's light)
     towerFill(ambI);
     // (the leaves' own light inside the crown is the sky's: it goes with the sky, and the floodlights')
     state.floodE = fl * Fh; state.floodAmb = ambI; { const E = camE(sunI, e, S0) + state.floodE; state.airE = E; state.airSun = camE(sunI, e, 0); state.todExp = camK(E, state.floodE / E); }
@@ -2477,7 +2477,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // what applyWeather works from: the light, the sky's fill, the haze, the photographed sky
     const B = state.base;
     B.sunI = sunI; B.floodKey = keyI;
-    B.fogAdd = _kc.setRGB(0.0026, 0.003, 0.0045).multiplyScalar(SV('nightHaze', 1) * fl * (1 - U.smooth(e / 8)) / Math.max(1e-6, T0.exp * Math.max(1, state.todExp))).clone();
+    { const bg = state.tr && state.tr.gen2 && state.tr.gen2.big; if (!bg) _kc.setRGB(0.0026, 0.003, 0.0045); else if (bg.kind === 'boulevard') _kc.setRGB(0.017, 0.0138, 0.0105); else _kc.setRGB(0.0165, 0.0155, 0.014); } // (over a big city the air holds the town's own light)
+    B.fogAdd = _kc.multiplyScalar(SV('nightHaze', 1) * fl * (1 - U.smooth(e / 8)) / Math.max(1e-6, T0.exp * Math.max(1, state.todExp))).clone();
     state.todShaft = (I > 0 ? sunI / I : 0) * U.smooth((e - 1) / 6);
     const nk = fl * (1 - U.smooth(e / 8));
     S3.uFloodCar.value = 1; // (no extra floodlight fill on the cars: the rig's light alone)
@@ -5415,6 +5416,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     const bigC = !!(W2.town && W2.town.big && F1.BigCity && F1.BigCity.usable()), city3 = !bigC && !!(W2.town && F1.R3City && F1.R3City.usable());
     if (bigC) yield* F1.BigCity.buildG({ tr, list: W2.town.big.standing, root, gfx: GFX, kind: W2.town.big.kind });
+    if (bigC && W2.town.big.people && W2.town.big.people.length && crowdImpOK()) { const CI = crowdImps(), rs = U.rng((tr.def.seed || 5) * 53 + 3); for (const [x, z, a] of W2.town.big.people) CI.put(crowdPick(rs()), x, W2.town.big.land(x, z) + 0.12, z, a, 0.94 + rs() * 0.12, rs() < 0.5, rs()); CI.flush(add, 240); }
     if (bigC) ; else if (city3) {
       const town3 = yield* F1.R3City.buildG(tr, W2, { gfx: GFX, root });
       if (town3 && town3.people.length && crowdImpOK()) { const CI = crowdImps(), rs = U.rng((tr.def.seed || 5) * 53 + 3); for (const [x, y, z, a] of town3.people) CI.put(crowdPick(rs()), x, y, z, a, 0.94 + rs() * 0.12, rs() < 0.5, rs()); CI.flush(add, 260); }
@@ -8771,7 +8773,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     }
     for (const side of [0, 1]) for (let k = 0; k < N; k++) { if (must[side][k]) score[side][k] += 5; all.push(score[side][k]); }
     all.sort((a, b) => b - a);
-    const t = all[Math.min(all.length - 1, Math.floor((tr.walled ? 0.8 : 0.54) * all.length))];
+    const t = tr.def && tr.def.big ? -1 : all[Math.min(all.length - 1, Math.floor((tr.walled ? 0.8 : 0.54) * all.length))]; // (a street race in a big city is fenced on both sides all the way)
     for (const side of [0, 1]) {
       const b = on[side];
       for (let k = 0; k < N; k++) b[k] = score[side][k] > t ? 1 : 0;
