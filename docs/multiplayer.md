@@ -108,5 +108,5 @@ Rewinds, pausing, moving the host to another player, joining a race that is runn
 
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby wreck guard quit
+    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet
     TRACK=montaurele V=1 node tools/nettest.js race

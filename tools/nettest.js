@@ -114,6 +114,14 @@ T.drop = () => {
   if (table(a) !== table(b)) console.log('      ' + table(a) + '\n      ' + table(b));
 };
 
+// a player so slow that the leaders come past again: home on the lap he is on, the same table on both machines
+T.lapped = () => {
+  const w = new World({ players: 2, field: 4, laps: 4, net: { D: 60, J: 20, loss: 0.02 } });
+  w.before = (A, k) => { if (A.m !== 1) return; const c = A.race.cars[1]; if (A.race.green && c.speed > 24) { c.vx *= 0.99; c.vy *= 0.99; } };
+  w.run(W => W.M.every(A => A.race.done)); const tb = w.M.map(A => table(A.race)), c = w.M[0].race.cars[1], n = Math.max(...w.M[0].race.cars.map(q => q.lapTimes.length)) - c.lapTimes.length;
+  say(!w.timeout && tb[0] === tb[1] && n > 0 && c.finished, 'lapped', `a guest ${n} lap${n === 1 ? '' : 's'} down: ${w.timeout ? 'TIMED OUT' : c.finished ? 'flagged off on lap ' + c.lapTimes.length : 'NOT HOME'}; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}`); if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
+};
+
 // ----- two players beside each other -----
 // Both cars drive to a timetable of their own (where on the lap, how far from the middle of the road), so the same thing
 // happens at every delay. Every contact a machine makes between them is held against where the two really were, each on its
@@ -319,6 +327,25 @@ T.guard = async () => {
     globalThis.document.querySelector = globalThis.document.querySelector || (() => null); R.loaded({ net: { mail: () => page++, flush: () => null, auto: false }, player: {} }, link).then(() => {}, () => {}); await rest(10); if (!R.t0) R.begin(performance.now()); F1.Game.net = R; F1.Game.state = 'race'; R.steps = 500; link.dead = true; link.usable = false; R.mail({ e: ['ret', 1], from: 1 }); const d = R.due(0); s.beat(); await rest(5);
     say(s.over && s.why === 'broke' && !page && d === 0 && b.n('end') === 1, 'guard', `the race's thread ends: ${s.over ? 'the session ends (' + s.why + '), the others are told' : 'THE SESSION GOES ON'}, ${page} messages to the page's old copy, ${d ? 'the old copy runs on' : 'the race stands still'}`); if (!s.over) s.leave(); }
   F1.Game = G0; F1.SimWorker = L0;
+};
+// two whole sessions talking to each other, all that they really send: join, circuit, settings, ready, start, race, back, again
+T.meet = async () => {
+  page(); document.querySelector = document.querySelector || (() => null);
+  const N1 = page(); F1.Net = null; const N2 = page(), bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, G0 = F1.Game, L0 = F1.SimWorker, id = TRACK, runs = []; F1.SimWorker = { Link: {} };
+  F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, netPrep: async () => true, launchNet: o => runs.push(o) }; ck(N1 !== N2, 'one session only');
+  const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'G\u00e4st <1>', team: 0, driver: 0 }), a = { up: true }, b = { up: true }, kinds = new Set(), cp = (to, k) => m => { kinds.add(k + m[0]); const s = JSON.stringify(m); setTimeout(() => to.onevent && to.onevent(s), 4); };
+  a.event = cp(b, 'h '); b.event = cp(a, 'g '); a.state = u => setTimeout(() => b.onstate && b.onstate(u.slice().buffer), 4); b.state = u => setTimeout(() => a.onstate && a.onstate(u.slice().buffer), 4); a.close = b.close = () => {};
+  g.join(b); H.enter(a); b.onup(); await rest(60); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
+  H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 12000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
+  for (const lap of [1, 2]) {
+    runs.length = 0; g.mine({ ready: true }); await rest(250); ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); await rest(60); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
+    const M = [H, g].map(s => { const c = { track: id, mode: 'sim', laps: 1, difficulty: 3, assists: {} }, R = s.race; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race }; });
+    const t1 = Date.now(); while (Date.now() - t1 < 4500) { H.beat(); g.beat(); for (const q of M) if (q.R.t0) { q.acc = (q.acc || 0) + q.R.due(q.acc || 0); let n = 0; while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); } await rest(8); }
+    ck(M.every(q => q.R.t0 && q.R.steps > 400), 'the race does not run: ' + M.map(q => q.R.steps)); ck(M.every(q => q.race.net.got > 30 && !q.race.net.bad), 'states taken in ' + M.map(q => q.race.net.got + ', refused ' + q.race.net.bad)); ck(Math.abs(M[1].R.err || 0) < 60, 'clocks apart by ' + M[1].R.err);
+    g.back(); await rest(30); H.back(); await rest(260); ck(H.state === 'lobby' && g.state === 'lobby' && H.wait() === 'ready', `not back in the lobby: ${H.state} ${g.state} ${H.wait()}`);
+  }
+  ck(!H.dropped && !g.dropped, `messages of our own were dropped: ${H.dropped} by the host, ${g.dropped} by the guest`); H.leave(); await rest(30); ck(g.over && g.why === 'host', 'the guest was not told that the host has left'); g.leave(); F1.Game = G0; F1.SimWorker = L0; F1.Net = N1;
+  say(!bad.length, 'meet', bad.length ? bad.join('; ') : `two sessions joined, chose a circuit, raced twice and parted; ${kinds.size} kinds of message, none dropped: ${[...kinds].sort().join(', ')}`);
 };
 // js/game.js launch with a made up page: a multiplayer race given up at any moment of its loading, another race started at once
 T.quit = async () => {
