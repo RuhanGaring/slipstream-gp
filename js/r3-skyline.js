@@ -356,8 +356,8 @@ void main() {
     col = mix(col, mix(vec3(g), col, 0.8) * vec3(0.56, 0.53, 0.47), q) * (st > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 9.0, up)) : 1.0);
     // (farther still it is a touch of warm wall or tile in the slope's green, no more: the shade's blue goes out of it, and more than
     // half of it is the wood it stands in)
-    float q2 = st < 0.5 && top > 6.5 && top < 7.5 ? 0.22 + 0.3 * smoothstep(150.0, 600.0, length(vW - cameraPosition)) : smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
-    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light * (st < 0.5 && top > 6.5 && top < 7.5 ? 1.3 : 1.0), st < 0.5 && top > 6.5 && top < 7.5 ? 0.66 : 0.58), q2);
+    float q2 = smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
+    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light, 0.58), q2);
   }
   vec3 col0 = col; col = col * uSky.x + em * uDisp;
   // the air, as on the hills: blue scattered first, thinner higher up, then the valley fog
@@ -634,23 +634,9 @@ void main() {
           }
         }
         if (hill && line.length > 30) {
-          // (Harbour City from layout 13 on: no motorway on stilts but a corniche, as those coasts have: a bench in the slope that rises and
-          // falls with it, a stone wall under its outer edge down to the ground, a cut in the rock above its inner one, the colour of
-          // the hill's own stone. Where it would have to stand high over a gully or run deep in a spur the slope hides it)
-          const G = line.map(p => L.top(p[0], p[1])), Y = G.map((_, k) => { let s = 0, w = 0; for (let q = -5; q <= 5; q++) { const v = G[k + q]; if (v != null) { s += v * (6 - Math.abs(q)); w += 6 - Math.abs(q); } } return s / w; }), Z = [0, 0, 0, 0, 0, 0, 0, 0], HW = 3.4;
-          const side = line.map((p, k) => { const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [nx, nz, L.top(p[0] + nx * 8, p[1] + nz * 8) - L.top(p[0] - nx * 8, p[1] - nz * 8)]; });
-          let up = 0; for (const s of side) up += s[2]; const o = up > 0 ? -1 : 1;   // (o: the side that falls away)
-          const at = (k, d, y) => [line[k][0] + side[k][0] * o * d, y, line[k][1] + side[k][1] * o * d], wallC = rgb('#6d6a57'), cutC = rgb('#79705b'), road = rgb('#5b5a50');
-          for (let k = 0; k < line.length - 1; k++) {
-            const mx = (line[k][0] + line[k + 1][0]) / 2, mz = (line[k][1] + line[k + 1][1]) / 2; occ.rect(mx, mz, Math.atan2(line[k + 1][1] - line[k][1], line[k + 1][0] - line[k][0]), 9, 9, 6);
-            const y0 = Y[k], y1 = Y[k + 1], d0 = y0 - G[k], d1 = y1 - G[k + 1]; if (Math.max(d0, d1) > 7 || Math.min(d0, d1) < -6) continue; const S = chunkOf(mx, mz), t = shadeRGB(wallC, 0.86 + 0.26 * noise(mx / 40, mz / 40)), t2 = shadeRGB(cutC, 0.8 + 0.4 * noise2(mx / 30, mz / 30));
-            const low = q => { const p = at(q, HW + 0.4, 0); return Math.min(Y[q] - 1.2, L.low(p[0], p[2]) - 2); }, high = q => { const p = at(q, -HW - 1.6, 0); return Math.max(Y[q] + 0.4, Math.min(Y[q] + 5, L.top(p[0], p[2]) + 0.3)); };
-            const put = (a, b, c, d, col) => (o > 0 ? S.quad(b, a, d, c, col, Z, 7.5, 0) : S.quad(a, b, c, d, col, Z, 7.5, 0)); // (7.5: the road, for the shader's far tone)
-            put(at(k + 1, HW + 0.4, low(k + 1)), at(k, HW + 0.4, low(k)), at(k, HW, y0 + 0.9), at(k + 1, HW, y1 + 0.9), t);
-            put(at(k + 1, HW, y1), at(k, HW, y0), at(k, -HW, y0), at(k + 1, -HW, y1), road);
-            put(at(k + 1, -HW, y1), at(k, -HW, y0), at(k, -HW - 1.6, high(k)), at(k + 1, -HW - 1.6, high(k + 1)), t2);
-            cn.viaduct++;
-          }
+          // (Harbour City from layout 13 on: no motorway on stilts, and no road cut into the slope either: from the harbour it was one straight
+          // pale line across the woods, like a wire. Its place is kept free, so that every house stands where it stood)
+          for (let k = 0; k < line.length - 1; k++) occ.rect((line[k][0] + line[k + 1][0]) / 2, (line[k][1] + line[k + 1][1]) / 2, Math.atan2(line[k + 1][1] - line[k][1], line[k + 1][0] - line[k][0]), 9, 9, 6);
         } else if (line.length > 30) {
           const deckY = want + 2;
           for (let k = 0; k < line.length - 1; k++) {
