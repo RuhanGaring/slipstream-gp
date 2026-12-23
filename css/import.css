@@ -1,0 +1,36 @@
+/* The import screen (js/ui.js S.acImport). One layout in every theme: colours, letters and margins are the
+   theme's own variables, sizes follow the window (--ax: a pixel of a 1920 x 1080 page). */
+#scr-acImport { --ax: max(.74px, min(100vw / 1920, 100vh / 1080)); --axp: var(--panel, rgba(14, 16, 22, .88)); --axi: var(--ink, #fff); --axs: var(--ink-2, #c8c8d2); }
+#scr-acImport .acx { position: absolute; left: var(--side, 5vw); right: var(--side, 5vw); top: calc(var(--head, 100px) + 72 * var(--ax)); bottom: calc(var(--foot, 52px) + 28 * var(--ax)); display: grid; grid-template-columns: minmax(0, 860fr) minmax(0, 780fr); gap: calc(56 * var(--ax)); color: var(--axi); font-size: calc(20 * var(--ax)); line-height: 1.45; text-align: left; }
+#scr-acImport .acx-l, #scr-acImport .acx-r { min-width: 0; min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: thin; align-self: start; padding: calc(32 * var(--ax)); background: var(--axp); }
+#scr-acImport .acx .pg-t { position: static; margin: 0 0 calc(18 * var(--ax)); font-size: calc(48 * var(--ax)); line-height: 1.08; white-space: normal; }
+#scr-acImport .acx-h { margin: 0 0 calc(18 * var(--ax)); font-size: calc(26 * var(--ax)); line-height: 1.2; font-weight: 700; }
+#scr-acImport .acx-t { margin: 0 0 calc(14 * var(--ax)); max-width: 62ch; color: var(--axs); }
+#scr-acImport .acx-w { margin: calc(18 * var(--ax)) 0; padding: calc(12 * var(--ax)) calc(16 * var(--ax)); max-width: 62ch; border: 1px solid var(--warn, #f2b81f); }
+#scr-acImport .acx-b { position: relative; display: block; margin-top: calc(10 * var(--ax)); padding: calc(15 * var(--ax)) calc(20 * var(--ax)); border: 1px solid var(--line, rgba(255, 255, 255, .22)); cursor: pointer; }
+#scr-acImport .acx-t + .acx-b { margin-top: calc(26 * var(--ax)); }
+#scr-acImport .acx-b > b { display: block; font-size: calc(23 * var(--ax)); line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+#scr-acImport .acx-b > small { display: block; margin-top: calc(3 * var(--ax)); font-size: calc(17 * var(--ax)); line-height: 1.4; color: var(--axs); }
+#scr-acImport .acx-b > small:empty { display: none; }
+#scr-acImport .acx-b.f { background: #fff; border-color: #fff; color: #14161b; }
+#scr-acImport .acx-b.f > small { color: #4a4f59; }
+#scr-acImport .acx-k { padding-left: calc(172 * var(--ax)); min-height: calc(124 * var(--ax)); }
+#scr-acImport .acx-k:first-child { margin-top: 0; }
+#scr-acImport .acx-k > canvas { position: absolute; left: calc(12 * var(--ax)); top: calc(12 * var(--ax)); width: calc(140 * var(--ax)); height: calc(98 * var(--ax)); background: #14161b; }
+#scr-acImport .acx-a { display: flex; flex-wrap: wrap; gap: calc(6 * var(--ax)) calc(18 * var(--ax)); margin-top: calc(8 * var(--ax)); }
+#scr-acImport .acx-a button { appearance: none; min-height: calc(30 * var(--ax)); padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: calc(17 * var(--ax)); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+#scr-acImport .acx-a button:hover { text-decoration-thickness: 2px; }
+#scr-acImport .acx-a button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+#scr-acImport .acx-p { margin: calc(26 * var(--ax)) 0 calc(8 * var(--ax)); }
+#scr-acImport .acx-bar { height: calc(12 * var(--ax)); background: var(--line, rgba(255, 255, 255, .22)); overflow: hidden; }
+#scr-acImport .acx-bar i { display: block; height: 100%; background: var(--accent, #e10600); transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s linear; }
+#scr-acImport .acx-n { display: flex; gap: calc(20 * var(--ax)); align-items: baseline; margin-top: calc(12 * var(--ax)); min-height: 3em; }
+#scr-acImport .acx-n b { flex: none; min-width: 3.4em; font-size: calc(26 * var(--ax)); font-variant-numeric: tabular-nums; }
+#scr-acImport .acx-n span { color: var(--axs); }
+#scr-acImport.acx-over .acx-l { outline: 3px dashed var(--accent, #e10600); outline-offset: -8px; }
+#scr-acImport .gx-name { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: none; border: 0; border-bottom: 2px solid currentColor; outline: 0; padding: 0; }
+@media (max-width: 1000px) {
+  #scr-acImport .acx { grid-template-columns: minmax(0, 1fr); gap: calc(20 * var(--ax)); align-content: start; overflow-y: auto; }
+  #scr-acImport .acx-l, #scr-acImport .acx-r { max-height: none; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) { #scr-acImport .acx-bar i { transition: none; } }

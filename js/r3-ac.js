@@ -1,0 +1,162 @@
+// The original scenery of a track the player imported (js/acimport.js): its meshes, one per material per
+// 260 m cell, and its textures, S3TC blocks a graphics card reads as they are. Read from the browser's
+// own storage behind the loading screen; js/render3d.js (buildImportG) places them in the world.
+// Only the scenery of the circuit being raced is held: a track is 150 to 350 MB.
+(function (G) {
+  'use strict';
+  const F1 = G.F1, THREE = G.THREE;
+  if (!THREE) return;
+  let held = null; // { id, root, texs }
+  let loading = null; // { id, p }
+
+  const FORMATS = { DXT1: THREE.RGB_S3TC_DXT1_Format, DXT1A: THREE.RGBA_S3TC_DXT1_Format, DXT3: THREE.RGBA_S3TC_DXT3_Format, DXT5: THREE.RGBA_S3TC_DXT5_Format, BC7: THREE.RGBA_BPTC_Format };
+
+  // cap: the largest side used, in pixels (a weaker preset leaves out the largest level)
+  function makeTexture(rec, bytes, srgb, cut, cap) {
+    const lv = []; let w = rec.w, h = rec.h;
+    // (the largest one used must be whole blocks of four pixels)
+    for (const [off, n] of rec.lv) { if (lv.length || rec.lv.length === 1 || (Math.max(w, h) <= cap && !(w & 3) && !(h & 3))) lv.push({ data: new Uint8Array(bytes, off, n), width: w, height: h }); w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); }
+    if (!lv.length) return null;
+    const t = new THREE.CompressedTexture(lv, lv[0].width, lv[0].height, FORMATS[rec.fmt === 'DXT1' && cut ? 'DXT1A' : rec.fmt]);
+    t.minFilter = lv.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = false;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  // Assetto Corsa's materials, near enough: a picture, how shiny, cut-outs and glass, the road made of
+  // four tiled pictures chosen by a mask, and surfaces with a fine detail picture over them.
+  const VEG = /grass|lawn|turf|prato|erba|ground_cover|tree|leaf|leaves|foliage|bush|hedge|shrub|palm|plant/i;
+  const NOTVEG = /line|paint|kerb|curb|wall|barrier|sign|concrete|tyre|tire|light|building|metal|stone|track_shader/i;
+  const ROAD = /road|asph|apsh|tarmac|carretera|asfalto|track_?surface/i, MARK = /line|paint|kerb|curb|white|red|glass/i;
+  function material(m, tex) {
+    const P = m.props || {}, T = m.tex || {}, sh = m.shader || '', many = /Multilayer/.test(sh);
+    const cut = /AT|Tree|Grass/.test(sh) || !!m.alphaTest, glass = !cut && (m.blend === 1 || /Alpha|Glass/i.test(sh));
+    const veg = (/Grass|Tree/.test(sh) || VEG.test(m.name)) && !NOTVEG.test(m.name), road = !veg && !MARK.test(m.name) && (many || ROAD.test(m.name));
+    // (AC lights its scenes several times brighter than ours and scales its materials down to match: its
+    // usual 0.3 is a plain full-strength surface here. Driving surfaces a shade darker: photographs of
+    // asphalt under our sun read as pale gravel)
+    const kd = P.ksDiffuse != null ? P.ksDiffuse : 0.6, ka = P.ksAmbient != null ? P.ksAmbient : 0.6;
+    const b = Math.min(road ? 0.61 : 1.4, Math.max(0.4, (0.6 * kd + 0.4 * ka) / 0.3));
+    const spec = Math.min(1, P.ksSpecular != null ? P.ksSpecular : 0.2), ex = P.ksSpecularEXP || 10;
+    const mat = new THREE.MeshStandardMaterial({ map: tex(T.txDiffuse, true, cut), color: new THREE.Color(b, b, b), metalness: 0,
+      roughness: Math.max(road ? 0.96 : 0.45, Math.min(1, 1 - spec * (1 - Math.sqrt(2 / (ex + 2))))) });
+    mat.name = 'ac:' + m.name;
+    // (asphalt is matte when dry; the wet road has its own reflections)
+    mat.envMapIntensity = road ? 0.35 : 1;
+    if (cut) { mat.alphaTest = 0.5; mat.side = THREE.DoubleSide; }
+    if (glass) { mat.transparent = true; mat.depthWrite = false; }
+    if (road || /kerb|curb/i.test(m.name)) mat.userData.wetK = many ? [0.55, 0.9] : [0.55, 0.85];
+    let key = '', fn = null;
+    const maps = ['txDetailR', 'txDetailG', 'txDetailB', 'txDetailA'].map(k => tex(T[k], true, false));
+    if (many && maps[0] && T.txMask) {
+      const u = { acMask: { value: tex(T.txMask, false, false) }, acR: { value: maps[0] }, acG: { value: maps[1] || maps[0] }, acB: { value: maps[2] || maps[0] }, acA: { value: maps[3] || maps[0] }, acMul: { value: new THREE.Vector4(P.multR || 0, P.multG || 0, P.multB || 0, P.multA || 0) } };
+      key = 'acml'; mat.userData.acTex = Object.values(u).map(x => x.value).filter(x => x && x.isTexture);
+      // (the fine pictures lie on the ground in metres, multR tiles to one: by the surface's own uv a road's grain of a
+      // centimetre came out a foot across. A multiplier of nought is no tiling at all, the picture's mean alone)
+      fn = s => {
+        Object.assign(s.uniforms, u);
+        s.vertexShader = 'varying vec2 vAcW;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvAcW = (modelMatrix * vec4(position, 1.0)).xz;');
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nvarying vec2 vAcW; uniform sampler2D acMask, acR, acG, acB, acA; uniform vec4 acMul;\nvec4 acDt(sampler2D t, float m) { return texture2D(t, vAcW * m, m > 0.0 ? 0.0 : 16.0); }')
+          .replace('#include <map_fragment>', `
+            vec4 acK = texture2D(acMask, vMapUv);
+            vec4 acD = acDt(acR, acMul.x) * acK.r + acDt(acG, acMul.y) * acK.g + acDt(acB, acMul.z) * acK.b + acDt(acA, acMul.w) * acK.a;
+            float acW = acK.r + acK.g + acK.b + acK.a;
+            acD = acW > 0.01 ? acD / acW : vec4(1.0);
+            diffuseColor.rgb *= texture2D(map, vMapUv).rgb * ${veg ? 'vec3(dot(acD.rgb, vec3(0.2126, 0.7152, 0.0722)))' : 'acD.rgb'} * 1.5;`);
+      };
+      if (!mat.map) fn = null;
+    } else if (T.txDetail && mat.map && /MultiMap|Detail/.test(sh)) {
+      const u = { acDet: { value: tex(T.txDetail, true, false) }, acDetM: { value: P.detailUVMultiplier || 1 } };
+      if (u.acDet.value) {
+        key = 'acdet'; mat.userData.acTex = [u.acDet.value];
+        fn = s => {
+          Object.assign(s.uniforms, u);
+          s.fragmentShader = s.fragmentShader
+            .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D acDet; uniform float acDetM;')
+            .replace('#include <map_fragment>', `
+              vec4 acT = texture2D(map, vMapUv);
+              vec3 acE = vec3(dot(texture2D(acDet, vMapUv * acDetM).rgb, vec3(0.2126, 0.7152, 0.0722)));
+              diffuseColor *= vec4(mix(acT.rgb * acE * 1.8, acT.rgb, acT.a), 1.0);`);
+        };
+      }
+    }
+    // (AC's photographs of grass and leaves are graded for its own light; under ours they read as painted
+    // green: a third of the colour goes, and the rest leans a little to yellow, as turf in the sun does)
+    if (veg) {
+      const was = fn; key += 'veg';
+      fn = s => {
+        if (was) was(s);
+        s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            { float acL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(acL), diffuseColor.rgb, 0.68) * vec3(1.05, 1.0, 0.84); }`);
+      };
+    }
+    if (fn) { mat.userData.patchKey = key; mat.userData.patchExtra = fn; }
+    return mat;
+  }
+
+  function build(id, S, geo, tex, cap) {
+    const root = new THREE.Group(), texs = new Map();
+    root.name = 'import:' + id;
+    const get = (name, srgb, cut) => {
+      const r = name && S.tex[name]; if (!r) return null;
+      const k = name + (srgb ? '|s' : '|l') + (cut ? 'a' : '');
+      if (!texs.has(k)) texs.set(k, makeTexture(r, tex, srgb, cut, cap));
+      return texs.get(k);
+    };
+    const mats = S.mats.map(m => material(m, get));
+    for (const g of S.groups) {
+      let o = g.off; const next = (Type, n) => { const a = new Type(geo, o, n); o += a.byteLength + (-a.byteLength & 3); return a; };
+      const b = new THREE.BufferGeometry(), mat = mats[g.m];
+      b.setAttribute('position', new THREE.BufferAttribute(next(Float32Array, g.nv * 3), 3));
+      b.setAttribute('normal', new THREE.BufferAttribute(next(Int8Array, g.nv * 4), 4, true));
+      b.setAttribute('uv', new THREE.BufferAttribute(next(Float32Array, g.nv * 2), 2));
+      b.setIndex(new THREE.BufferAttribute(next(g.i32 ? Uint32Array : Uint16Array, g.ni), 1));
+      b.boundingBox = new THREE.Box3(new THREE.Vector3(...g.lo), new THREE.Vector3(...g.hi));
+      b.boundingSphere = b.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(b, mat), wx = g.hi[0] - g.lo[0], tall = g.hi[1] - g.lo[1], wz = g.hi[2] - g.lo[2], size = Math.max(wx, wz, tall), tris = g.ni / 3;
+      mesh.receiveShadow = true;
+      // (flat ground throws no shadow; tall solid things do)
+      mesh.castShadow = !!g.cast && tall > 1.5 && !mat.transparent;
+      if (mat.transparent) mesh.renderOrder = 2;
+      // small things are drawn near by only, and so are crowded ones (stacked tyres, parked machines), which throw no shadow
+      let far = size < 25 ? Math.max(220, size * 16) : Infinity;
+      if (tris > 20000 && tall > 0.6 && tris / Math.max(150, wx * wz) > 1.2) { far = Math.min(far, 240); mesh.castShadow = false; }
+      if (g.lod && g.lod < 1e8) far = Math.min(far, g.lod);
+      if (far < Infinity) mesh.userData.far = far;
+      mesh.userData.noSplit = true;
+      if (tris > 30000) mesh.userData.noProxy = true; // (its shadow is drawn from itself: joining it with its neighbours costs more than it saves)
+      root.add(mesh);
+    }
+    return { id, root, texs, cap };
+  }
+
+  // is this circuit to be drawn with its own scenery on this computer?
+  function wants(id) { return !!(F1.ACImport && F1.ACImport.scenery(id)); }
+  function preload(id) {
+    if (!wants(id)) return Promise.resolve(null);
+    const g = F1.Game && F1.Game.settings && F1.Game.settings.gfx, cap = g && g.preset === 'medium' ? 512 : 2048;
+    if (held && held.id === id && held.cap === cap) return Promise.resolve(held);
+    if (loading && loading.id === id) return loading.p;
+    held = null; // (the last one goes first: two at once would be half a gigabyte or more)
+    const p = F1.ACImport.readScenery(id).then(({ scene, geo, tex }) => {
+      held = build(id, scene, geo, tex, cap);
+      return held;
+    });
+    loading = { id, p };
+    const over = () => { if (loading && loading.p === p) loading = null; };
+    p.then(over, over);
+    return p;
+  }
+  // its meshes, new ones each time over the same shapes and materials, or null when it is not to be used or not in
+  function meshes(id) {
+    if (!wants(id) || !held || held.id !== id) return null;
+    return held.root.children.map(m => { const c = m.clone(false); c.userData = Object.assign({}, m.userData); return c; });
+  }
+  // let go of it (all of it without an id). What is on the graphics card belongs to the built circuit, which clears it when it goes
+  function drop(id) { if (held && (id == null || held.id === id)) held = null; }
+  F1.R3AC = { preload, meshes, drop, wants, held: () => held && { id: held.id, meshes: held.root.children.length } };
+})(typeof window !== 'undefined' ? window : globalThis);

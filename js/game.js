@@ -1201,7 +1201,12 @@
   // a venue's sky and light probe, loaded before a circuit there is built (js/r3-textures.js T.venue)
   // (the circuit first: a premade town circuit is built on a worker, js/gen2pool.js track)
   // (a real circuit's data, js/realtracks.js, is not loaded with the page: it comes first)
-  const realData = id => (F1.RealTracks ? F1.RealTracks.load(id) : Promise.resolve());
+  // (and an imported one's own scenery, js/r3-ac.js, before its world is built; without it the game's own is drawn)
+  const realData = id => (F1.RealTracks ? F1.RealTracks.load(id) : Promise.resolve()).then(() => {
+    const d = Tracks.REAL.find(q => q.id === id); if (!d || !d.imported) { if (F1.R3AC) F1.R3AC.drop(); return null; }
+    if (F1.LearnJob && !(F1.Lines && F1.Lines[id])) F1.LearnJob.restore(id); // (what its drivers learned before, so the circuit is built once)
+    return R3ok && F1.R3AC ? F1.R3AC.preload(id).catch(e => console.warn('imported scenery', e)) : null;
+  });
   const trackFor = id => realData(id).then(() => (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : Race.getTrack(id)));
   const lookOf = id => Tracks.lookOf(Race.getTrack(id));
   // Race setup's weather into the race's: weather 'dry' (the circuit's own sky), 'sunny', 'cloudy',
@@ -1719,7 +1724,7 @@
       // so nobody ever races the unlearned AI
       const afterBuild = () => {
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
-      const st = def.gen && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
+      const st = (def.gen || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
       if (st && st.state !== 'done') {
         const el = document.querySelector('#scr-loading .ld-learn');
         const show = s => {
@@ -1762,6 +1767,7 @@
         launching = false;
         if (F1.Offline) F1.Offline.hold(false);
         Game.quitToMenu();
+        if (err && err.code === 'gone') UIm.go('acImport', { gone: err.message }); // (an imported track the browser has cleared)
       });
     }, 380);
   }

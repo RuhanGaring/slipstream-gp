@@ -651,12 +651,12 @@
     scr.items.forEach((it, k) => {
       const d = ALL[k], b = d && F1.Game.bestLap(d.id, flow.mode);
       if (k === F1.Tracks.DEFS.length) s.appendChild(h('i', 'gap'));
-      if (d) face(it.el, mini(d.id), d.name, b ? time(b) : d.country, 'ctr'); else face(it.el, ic('gen'), 'Circuit generator', '');
+      if (d) face(it.el, mini(d.id), d.name, b ? time(b) : d.country, 'ctr'); else face(it.el, ic(it.imp ? 'plus' : 'gen'), it.imp ? 'Import a track' : 'Circuit generator', '');
       // (the game would draw its own small map in each: it finds a canvas that is not on the page)
       const c = h('canvas'); c.hidden = true; Object.defineProperty(c, 'isConnected', { value: false }); it.el.appendChild(c);
       s.appendChild(it.el);
       it.onFocus = () => {
-        if (d) { say(el, { title: d.name, text: d.blurb, facts: about(d.id, flow.mode) }); show(d.id); cap(el, d.id, d.real ? d.country : flow.kind === 'champ' ? `Round ${k + 1} of ${F1.Tracks.DEFS.length}` : d.country); } else { say(el, { title: 'Circuit generator', text: 'A new Grand Prix circuit from any seed: parkland, streets, a mountain pass or a modern venue. The same seed always builds the same circuit, so seeds can be shared.' }); cap(el, null); }
+        if (d) { say(el, { title: d.name, text: d.blurb, facts: about(d.id, flow.mode) }); show(d.id); cap(el, d.id, d.real ? d.country : flow.kind === 'champ' ? `Round ${k + 1} of ${F1.Tracks.DEFS.length}` : d.country); } else if (it.imp) { say(el, { title: 'Import a track', text: 'Bring in a track from your own copy of Assetto Corsa, as a ZIP or a folder, and race on it here. It is read and saved on this computer only.' }); cap(el, null); } else { say(el, { title: 'Circuit generator', text: 'A new Grand Prix circuit from any seed: parkland, streets, a mountain pass or a modern venue. The same seed always builds the same circuit, so seeds can be shared.' }); cap(el, null); }
       };
     });
     rail.remove(); q(el, '.wk-body').remove(); el.appendChild(s);

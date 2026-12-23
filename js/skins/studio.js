@@ -896,7 +896,7 @@
     info.classList.add('sheet'); const show = c.compact && plan($('.trk-map', el));
     scr.items.forEach((it, k) => {
       const d = ALL[k], e = it.el, nm = $('.tl-nm', e), sb = $('.tl-sub', e), b = h('div', 'bar'), was = it.onFocus; e.classList.add('pic');
-      nm.textContent = d ? short(d.name) : 'New circuit'; sb.textContent = d ? d.country : 'From any seed'; b.appendChild(nm); b.appendChild(sb); e.appendChild(b);
+      nm.textContent = d ? short(d.name) : it.imp ? 'Import a track' : 'New circuit'; sb.textContent = d ? d.country : it.imp ? 'From Assetto Corsa' : 'From any seed'; b.appendChild(nm); b.appendChild(sb); e.appendChild(b);
       const f = $('.flg', e); if (d && f) { nm.prepend(f); } if (!d) { $('canvas', e).style.display = 'none'; e.insertBefore(h('div', 'more', icon('plus')), b); }
       const t1 = $('.tl-top', e); if (t1) t1.remove();
       it.onFocus = () => { st.lap = d ? d.id : null; was(); draw(); if (show) show(st.lap); };

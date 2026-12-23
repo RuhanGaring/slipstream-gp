@@ -121,7 +121,27 @@
     const med = medLoop(raw, 25), srt = Array.from(raw).sort((p, q) => p - q), cap = srt[N >> 1] * 1.3;
     for (let i = 0; i < N; i++) med[i] = Math.min(med[i], cap);
     const hwA = smoothLoop(med, 4);
-    for (let i = 0; i < N; i++) hwA[i] = Math.max(3.6, def.roadW ? def.roadW / 2 : hwA[i]);
+    // (an imported circuit's given width is the most it is drawn: its narrow places stay narrow)
+    for (let i = 0; i < N; i++) hwA[i] = Math.max(3.6, def.roadW ? (def.imported ? Math.min(def.roadW / 2, hwA[i]) : def.roadW / 2) : hwA[i]);
+    // the surveyed walls, cleaned (a gap of a few metres in a wall, a seam in the survey, is closed by the wall
+    // either side, a running median over 18 m, and no wall steps out or in faster than 1.2 m a metre, so a car meets
+    // a wall's face and never the corner of a sudden step)
+    const barr = [new Float64Array(D.barr[0]), new Float64Array(D.barr[1])], wall = barr.map(b => {
+      const m = medLoop(b, 4), k = 1.2 * ds;
+      for (let i = 0; i < N; i++) m[i] = Math.min(b[i], m[i]);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (m[j] > m[i] + k) m[j] = m[i] + k; }
+        for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (m[i] > m[j] + k) m[i] = m[j] + k; }
+      }
+      return m;
+    });
+    // (an imported circuit is drawn with its own walls, so the road is fitted between them: its drawn width eases in
+    // at 1 in 10 to leave 0.6 m to the nearer one. On ours the walls are drawn where we put them, and give way below)
+    if (def.imported) {
+      for (let i = 0; i < N; i++) hwA[i] = Math.min(hwA[i], Math.max(3, Math.min(wall[0][i], wall[1][i]) - 0.6));
+      for (let q = 1; q < 2 * N; q++) hwA[q % N] = Math.min(hwA[q % N], hwA[(q - 1) % N] + 0.1 * ds);
+      for (let q = 2 * N - 1; q > 0; q--) hwA[(q - 1) % N] = Math.min(hwA[(q - 1) % N], hwA[q % N] + 0.1 * ds);
+    }
     let hwS = 0; for (let i = 0; i < N; i++) hwS += hwA[i];
     const hw = hwS / N, w = hw * 2;
 
@@ -149,20 +169,12 @@
     kws.sort((a, b) => a - b);
     const kerbW = kws.length ? U.clamp(kws[kws.length >> 1], 0.9, 2.0) : (street ? 0.9 : 1.3);
 
-    // ---- the surveyed walls, cleaned ----
-    // (a gap of a few metres in a wall, a seam in the survey, is closed by the wall either side (running
-    // median over 18 m), and no wall steps out or in faster than 1.2 m a metre, so a car meets a wall's
-    // face and never the corner of a sudden step)
-    const barr = [new Float64Array(D.barr[0]), new Float64Array(D.barr[1])];
+    // ---- the walls, clear of the road and its kerbs ----
     for (let side = 0; side < 2; side++) {
-      const b = barr[side], m = medLoop(b, 4);
-      for (let i = 0; i < N; i++) m[i] = Math.min(b[i], m[i]);
-      const k = 1.2 * ds;
-      for (let pass = 0; pass < 2; pass++) {
-        for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (m[j] > m[i] + k) m[j] = m[i] + k; }
-        for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (m[i] > m[j] + k) m[i] = m[j] + k; }
-      }
-      for (let i = 0; i < N; i++) b[i] = Math.max(hwA[i] + ((side ? kerbR : kerbL)[i] ? kerbW : 0) + 0.6, m[i]);
+      const b = barr[side], m = wall[side], K = side ? kerbR : kerbL;
+      // (an imported circuit's kerb hard against its wall is one to look at, not to ride: the line and the wall leave it out)
+      if (def.imported) for (let i = 0; i < N; i++) if (K[i] && m[i] < hwA[i] + kerbW + 0.6) K[i] = 0;
+      for (let i = 0; i < N; i++) b[i] = Math.max(hwA[i] + (K[i] ? kerbW : 0) + 0.6, m[i]);
     }
 
     // ---- pit lane: the surveyed lane, as an offset from the centreline ----
@@ -321,7 +333,8 @@
         if (Math.abs(dx * tx[i] + dy * ty[i]) > 25) return;
         const lat = (dx * nx[i] + dy * ny[i]) * sgn;
         if (lat <= 0) return;
-        if (lat / 2 < lim) lim = Math.max(hwA[i] + 1.2, lat / 2);
+        // (never further out than an imported circuit's own wall, which is drawn where it is)
+        if (lat / 2 < lim) lim = def.imported ? Math.min(lim, Math.max(hwA[i] + 0.6, lat / 2)) : Math.max(hwA[i] + 1.2, lat / 2);
       });
       // (the pit lane keeps its room, whatever runs beyond it)
       if (!isNaN(pitOff[i]) && sgn === pit.side) lim = Math.max(lim, Math.abs(pitOff[i]) + pit.lane / 2 + 1.0);
@@ -704,6 +717,8 @@
   function load(id) {
     if (!isReal(id) || has(id)) return Promise.resolve();
     if (loading.has(id)) return loading.get(id);
+    // (one the player imported: its survey is in this browser's own storage, js/acimport.js)
+    if (T0.REAL.find(d => d.id === id).imported) { const p = F1.ACImport.load(id).finally(() => loading.delete(id)); loading.set(id, p); return p; }
     if (typeof document === 'undefined') return Promise.reject(new Error('real circuit data not loaded: ' + id));
     const t = document.querySelector('script[src*="realtracks.js"]'), m = t && t.src.match(/\?v=\w+/);
     const tag = (src, ok) => new Promise((res, rej) => {
@@ -729,8 +744,14 @@
     const o = Object.assign({}, D);
     if (o.clsA) delete o.cls;
     if (o.hA) delete o.hrel;
+    // (an imported circuit is in no worker's own list: its card goes with it)
+    const d = T0.REAL.find(q => q.id === id); if (d && d.imported) o.def = d;
     return o;
   }
-  function adopt(id, data) { if (data && !RD[id]) RD[id] = data; }
+  function adopt(id, data) {
+    if (!data || RD[id]) return;
+    RD[id] = data;
+    if (data.def && !T0.REAL.some(d => d.id === id)) T0.REAL.push(data.def);
+  }
   F1.RealTracks = { build, profC, profH, centreTerrain, demOf, META, load, has, isReal, payload, adopt };
 })(typeof window !== 'undefined' ? window : globalThis);

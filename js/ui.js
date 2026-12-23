@@ -646,14 +646,14 @@
     };
     // (ours, then the real circuits, js/realtracks.js: drawn from their light copies, js/real/index.js,
     // their data loads when one is raced)
-    const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []), nOurs = F1.Tracks.DEFS.length, nReal = ALL.length - nOurs;
+    const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []), nOurs = F1.Tracks.DEFS.length, nReal = ALL.filter(d => d.real && !d.imported).length;
     const items = ALL.map((d, k) => {
       const e = tile(`${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span>`, d.name, d.country.toUpperCase());
       return {
         el: e,
         onFocus: () => {
           const tr = peek(d.id);
-          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.real ? `REAL CIRCUIT ${k - nOurs + 1} OF ${nReal}` : flow.kind === 'champ' ? `ROUND ${k + 1} OF ${nOurs}` : `CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
+          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : d.real ? `REAL CIRCUIT ${k - nOurs + 1} OF ${nReal}` : flow.kind === 'champ' ? `ROUND ${k + 1} OF ${nOurs}` : `CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },
@@ -673,16 +673,29 @@
         activate: () => go('gen'),
       });
     }
+    // a track of the player's own (js/acimport.js; a theme knows this card by imp)
+    if (F1.ACImport) {
+      const n = F1.ACImport.list().length, e = tile('<span class="flg"><em>ZIP</em></span><span>YOUR OWN</span>', 'Import a Track', n ? n + ' IMPORTED' : 'ZIP OR FOLDER', 'gen imp');
+      items.push({
+        el: e, imp: true,
+        onFocus: () => {
+          setInfo('Import a Track', '<span>YOUR OWN TRACKS</span><span class="dot"></span><span>ZIP OR FOLDER</span>',
+            'Bring in a track from your own copy of Assetto Corsa, as a ZIP or a folder, and race on it here. It is read and saved on this computer only.', '');
+          cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+        },
+        activate: () => { if (AX.step === 'done' || AX.step === 'error') Object.assign(AX, { step: 'pick', msg: '' }); go('acImport'); }, // (an import still running is shown as it stands)
+      });
+    }
     // the small maps on the cards, one per frame so opening the screen does not stall
     ALL.forEach((d, k) => setTimeout(() => {
       const c = tiles[k].querySelector('canvas');
       if (c.isConnected) drawTrackMap(c, peek(d.id), { mono: true, w: 2.4, pad: 8, bare: true });
     }, 60 + k * 50));
-    setTimeout(() => { const c = tiles[tiles.length - 1].querySelector('canvas'); if (c.isConnected) drawTrackMap(c, F1.Race.getTrack('gen-' + (flow.genSeed || 1)), { mono: true, w: 2.4, pad: 8, bare: true }); }, 400);
+    setTimeout(() => { const c = tiles[ALL.length].querySelector('canvas'); if (c.isConnected) drawTrackMap(c, F1.Race.getTrack('gen-' + (flow.genSeed || 1)), { mono: true, w: 2.4, pad: 8, bare: true }); }, 400);
     el.appendChild(wrap);
     el.appendChild(rail);
     el.appendChild(foot([['&#8592;&#8594;', 'Circuit'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
-    const gi = /^gen2?-/.test(flow.track || '') ? items.length - 1 : -1;
+    const gi = /^gen2?-/.test(flow.track || '') ? ALL.length : -1;
     const idx = gi >= 0 ? gi : Math.max(0, ALL.findIndex(d => d.id === flow.track));
     const onKey = c => {
       if (c === 'ArrowUp' || c === 'KeyW') { setFocus(UI.focus - 1); return true; }
@@ -1076,6 +1089,108 @@
     const scr = { el, items, onKey, nav: maps.length ? 'grid' : 'v', cols: compact() ? 2 : 4, focus: 0, back: () => go('track') };
     if (maps.length) scr.primary = { label: 'RACE', fn: () => { const m = cur(); if (m && !naming) open(m); } };
     return scr;
+  };
+
+  // ---------- importing a track ----------
+  // (the work: js/acimport.js. This screen picks the files and the layout, shows how far it is, and keeps the
+  // list of what was brought in. Its look, the same in every theme: css/import.css)
+  const AX = { step: 'pick', job: null, scenery: true, p: 0, words: '', t0: 0, msg: '', made: null };
+  const axStop = () => { const j = AX.job; AX.job = null; if (j) j.stop(); };
+  const axTo = (step, o) => { Object.assign(AX, { step, msg: '' }, o); if (UI.cur && UI.cur.id === 'acImport') go('acImport'); };
+  const axFail = e => { AX.job = null; if (e && e.code === 'stopped') return; console.warn('track import', e); axTo('error', { msg: (e && e.message) || 'The track could not be read.' }); };
+  function axOpen(src) {
+    if (!src || (Array.isArray(src) && !src.length)) return;
+    axStop();
+    axTo('reading');
+    const tok = AX.tok = {};
+    F1.ACImport.open(src).then(j => { if (AX.tok !== tok || AX.step !== 'reading') { j.stop(); return; } AX.job = j; axTo('layout'); }, e => { if (AX.tok === tok) axFail(e); });
+  }
+  function axTake(t, l) {
+    const j = AX.job, tok = AX.tok = {}; if (!j) return;
+    axTo('working', { p: 0, words: 'Starting', t0: performance.now() });
+    j.take(t, l, { scenery: AX.scenery }, (p, s) => { if (AX.tok !== tok) return; AX.p = p; AX.words = s; if (AX.tick) AX.tick(); })
+      .then(e => { if (AX.tok !== tok) return; AX.job = null; axTo('done', { made: e.def.id }); }, e => { if (AX.tok === tok) axFail(e); });
+  }
+  S.acImport = (o = {}) => {
+    const el = h('div', 'wk'), flow = F1.Game.flow, A = F1.ACImport, body = h('div', 'acx stage'), left = h('div', 'acx-l'), right = h('div', 'acx-r'), items = [];
+    if (o.gone) Object.assign(AX, { step: 'pick', msg: o.gone });
+    const no = A ? A.blocked() : 'This copy of the game cannot import tracks.';
+    const list = A ? A.list().slice().reverse() : [], mb = b => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
+    const race = id => { flow.track = id; if (!flow.kind) flow.kind = 'race'; AX.step = 'pick'; go(flow.kind === 'spectate' ? 'setup' : 'team'); };
+    const say = (title, text) => { left.appendChild(h('h1', 'pg-t', title)); for (const t of [].concat(text || [])) { const p = h('p', 'acx-t'); p.textContent = t; left.appendChild(p); } };
+    const row = (name, sub, fn, more) => {
+      const e = h('div', 'acx-b', '<b data-label></b><small></small>'); e.querySelector('b').textContent = name; e.querySelector('small').textContent = sub || '';
+      (more && more.to || left).appendChild(e); items.push(Object.assign({ el: e, activate: fn }, more && more.keys)); return e;
+    };
+    // the browser's own file window: it opens on a click or a key, not on a gamepad's button
+    const pick = folder => {
+      if (navigator.userActivation && !navigator.userActivation.isActive) { axTo('pick', { msg: 'Use the mouse or the Enter key here: the browser does not open its file window for a gamepad.' }); return; }
+      const i = document.createElement('input'); i.type = 'file';
+      if (folder) i.webkitdirectory = true; else i.accept = '.zip,.rar,.7z,application/zip';
+      i.addEventListener('change', () => { const F = [...i.files]; if (F.length) axOpen(folder ? F.map(f => ({ path: f.webkitRelativePath || f.name, file: f })) : F[0]); });
+      i.click();
+    };
+    const cancel = to => () => { axStop(); AX.tok = null; axTo(to || 'pick'); };
+    if (no) { say('Import a track', no); row('Back to the circuits', '', () => go('track')); }
+    else if (AX.step === 'reading') { say('Reading the files', 'Looking for a track in them.'); row('Cancel', '', cancel()); }
+    else if (AX.step === 'layout' && AX.job) {
+      const T = AX.job.tracks, n = T.reduce((a, t) => a + t.layouts.length, 0);
+      say(n > 1 ? 'Choose a layout' : 'Ready to import', n > 1 ? `There are ${n} layouts in these files. Each one becomes a circuit of its own.` : 'The whole track is read and made ready for the game. This often takes less than a minute, and longer for a large track.');
+      const s = row('Scenery', '', null), show = () => { s.querySelector('small').textContent = AX.scenery ? 'The track’s own. Looks as its author made it, and needs more video memory.' : 'This game’s own trees, stands and barriers, round the same road. Lighter.'; s.querySelector('b').textContent = 'Scenery: ' + (AX.scenery ? 'original' : 'Slipstream'); };
+      const turn = () => { AX.scenery = !AX.scenery; show(); };
+      Object.assign(items[0], { activate: turn, left: turn, right: turn }); show();
+      T.forEach((t, i) => t.layouts.forEach((l, k) => row('Import ' + l.name, [l.ui && l.ui.country, mb(l.size) + ' to read'].filter(Boolean).join(', '), () => axTake(i, k))));
+      row('Cancel', '', cancel());
+    } else if (AX.step === 'working') {
+      say('Importing', 'Keep this page open. You can cancel at any time.');
+      const w = h('div', 'acx-p', '<div class="acx-bar"><i></i></div><div class="acx-n"><b></b><span></span></div>'); left.appendChild(w);
+      AX.tick = () => {
+        const s = (performance.now() - AX.t0) / 1000, p = Math.min(1, AX.p), rest = p > 0.04 && s > 4 ? s * (1 - p) / p : 0;
+        w.querySelector('i').style.transform = `scaleX(${p.toFixed(4)})`; w.querySelector('b').textContent = Math.floor(p * 100) + ' %';
+        w.querySelector('span').textContent = AX.words + (rest >= 1 ? `. About ${rest < 90 ? Math.max(5, Math.round(rest / 5) * 5) + ' s' : Math.round(rest / 60) + ' min'} left` : '');
+      };
+      AX.tick();
+      row('Cancel', 'Nothing is kept', cancel());
+    } else if (AX.step === 'done' && A.entry(AX.made)) {
+      const e = A.entry(AX.made), t = e.lite, lite = F1.Game.settings.gfx && F1.Game.settings.gfx.lite;
+      say('Imported', [`${e.def.name}, ${(t.L / 1000).toFixed(3)} km and ${t.apexes.length} corners. It is with the other circuits now, and takes ${mb(e.bytes)} on this computer.`,
+        'Before the first race the AI drivers learn the circuit. That can take a few minutes, and is done once.',
+        ...(e.hasScenery && lite ? ['Your graphics preset is one of the light ones: it draws this circuit with the game’s own scenery.'] : e.hasScenery && e.tris > 4e6 ? ['Its scenery is heavy. If the race runs slowly, change it to Slipstream’s in the list.'] : [])]);
+      row('Race on it', '', () => race(e.def.id)); row('Import another', '', cancel());
+    } else if (AX.step === 'error') {
+      say('That did not work', AX.msg); row('Try other files', '', cancel()); row('Back to the circuits', '', () => { AX.step = 'pick'; go('track'); });
+    } else {
+      AX.step = 'pick';
+      say('Import a track', ['Race on a track from your own copy of Assetto Corsa. Choose the ZIP it came in, or its folder in content\\tracks. The road, kerbs, pit lane and grid come with it, and the AI drivers learn it.',
+        'The files are read here and the track is saved on this computer only. Nothing is uploaded.']);
+      if (AX.msg) { const p = h('p', 'acx-w'); p.textContent = AX.msg; left.appendChild(p); }
+      row('Choose a ZIP file', 'Or drop it on this page', () => pick(false)); row('Choose a folder', 'For a track that is already unpacked. The browser may call this an upload', () => pick(true));
+    }
+    // what is here already
+    const r = h('h2', 'acx-h'); r.textContent = list.length ? 'Your imported tracks' : 'Nothing imported yet'; right.appendChild(r);
+    const busy = AX.step === 'reading' || AX.step === 'working', box = h('div', 'acx-list'); right.appendChild(box);
+    if (!busy) list.forEach(e => {
+      const d = e.def, best = F1.Game.bestLap(d.id, flow.mode), w = row(d.name, [(e.lite.L / 1000).toFixed(2) + ' km', e.lite.apexes.length + ' corners', mb(e.bytes), best ? U.fmtTime(best) : 'not raced'].join(', '), () => race(d.id), { to: box });
+      w.classList.add('acx-k'); const c = h('canvas'); w.prepend(c); const bar = h('div', 'acx-a'); w.appendChild(bar);
+      const b = (text, fn) => { const q = h('button', '', ''); q.type = 'button'; q.textContent = text; q.addEventListener('click', ev => { ev.stopPropagation(); fn(q); }); bar.appendChild(q); return q; };
+      if (e.hasScenery) { const word = () => 'Scenery: ' + (A.entry(d.id).own ? 'Slipstream' : 'original'); b(word(), q => { A.setOwn(d.id, !A.entry(d.id).own); q.textContent = word(); }); }
+      b('Rename', () => { const nm = w.querySelector('b'); if (!nm.querySelector('input')) genRename(nm, d.name, v => { A.rename(d.id, v); nm.textContent = d.name; }); });
+      b('Delete', q => sure(() => A.remove(d.id).then(() => { if (UI.cur && UI.cur.el === el) go('acImport'); }))(q));
+      requestAnimationFrame(() => { if (c.isConnected) drawTrackMap(c, peek(d.id), { mono: true, w: 2.4, pad: 8, bare: true }); });
+    });
+    body.appendChild(left); body.appendChild(right); el.appendChild(header('track')); el.appendChild(body);
+    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
+    // a file dropped anywhere on the page
+    el.addEventListener('dragover', ev => { ev.preventDefault(); if (!no && !busy) el.classList.add('acx-over'); });
+    el.addEventListener('dragleave', ev => { if (!ev.relatedTarget) el.classList.remove('acx-over'); });
+    el.addEventListener('drop', ev => {
+      ev.preventDefault(); el.classList.remove('acx-over'); if (no || busy) return;
+      const it = ev.dataTransfer.items && ev.dataTransfer.items[0], en = it && it.webkitGetAsEntry && it.webkitGetAsEntry();
+      if (en && en.isDirectory) { axTo('pick', { msg: 'That is a folder. Use Choose a folder for it.' }); return; }
+      axOpen(ev.dataTransfer.files[0]);
+    });
+    const naming = () => !!el.querySelector('.gx-name');
+    return { el, items, nav: 'v', focus: 0, pickable: false, onKey: () => naming(), back: () => { if (busy) { cancel()(); return; } axStop(); AX.tok = null; AX.step = 'pick'; go('track'); } };
   };
 
   // team performance as segmented meters, scaled across the grid (the slowest still shows some)
@@ -2030,7 +2145,7 @@
   S.loading = o => {
     const el = h('div');
     const def = o.def, tr = o.tr;
-    const num = o.round ? String(o.round).padStart(2, '0') : def.gen ? 'GEN' : String(F1.Tracks.DEFS.indexOf(def) + 1).padStart(2, '0');
+    const num = o.round ? String(o.round).padStart(2, '0') : def.gen ? 'GEN' : def.imported ? def.flag : String(F1.Tracks.DEFS.indexOf(def) + 1).padStart(2, '0');
     const rnd = o.round ? `ROUND ${o.round}  /  ` : '';
     const session = o.quali != null ? rnd + 'QUALIFYING  ' + ['Q1', 'Q2', 'Q3'][o.quali] : o.practice ? rnd + 'FREE PRACTICE' : o.mode === 'tt' ? 'TIME TRIAL' : o.round ? `ROUND ${o.round} OF ${o.total}` : o.weekend ? 'GRAND PRIX' : o.daily ? 'DAILY RACE' : 'QUICK RACE';
     const handling = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim') ? 'SIMULATION' : 'ARCADE';

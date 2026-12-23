@@ -2971,7 +2971,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the circuit's traced sky shade on the road, made once per built circuit (not on the
     // phone presets, which have no post-processing and little time to spare while loading)
     yield 'setTrack bake';
-    if (!built.roadSky && F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
+    if (!built.roadSky && !built.imported && F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
@@ -3091,7 +3091,30 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return (tr.und = { x0, z0, cell, nx, nz, h });
   }
 
+  // An imported track with its own scenery (js/r3-ac.js): that is the whole world round the lap; the game adds
+  // only its own working parts, the start lights, the pit crews and the TV cameras. Its ground, trees and
+  // buildings are the track's own meshes, so none of the game's (turf, forests, skyline, far hills) is built.
+  function* buildImportG(tr, W2, list) {
+    const root = new THREE.Group();
+    yield 'imported scenery';
+    for (const m of list) root.add(m);
+    yield 'crew';
+    if (F1.R3Crew) F1.R3Crew.build(tr, W2, root, { std, col });
+    const gantry = buildGantry(root, tr), tvCams = buildTvCams(tr);
+    tr.__spans = [(tr.L - 205 + tr.L) % tr.L, 4];
+    root.updateMatrixWorld(true);
+    yield* shadowProxiesG(root);
+    root.traverse(o => { o.matrixAutoUpdate = false; });
+    root.matrixWorldAutoUpdate = false;
+    ownInstanced(root);
+    root.traverse(o => { const g = o.geometry; if (g && g.isBufferGeometry && !Object.values(g.attributes).some(a => a.isInterleavedBufferAttribute || a.isGLBufferAttribute)) g.r3k = 1; });
+    root.userData.farList = root.children.filter(o => o.userData.far && o.geometry);
+    for (const o of root.userData.farList) if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    return { tr, root, gantry, water: null, tvCams, grass: null, turf: null, wheel: null, imported: true };
+  }
   function* buildTrackG(tr, W2) {
+    const own = tr.def.imported && F1.R3AC ? F1.R3AC.meshes(tr.id) : null;
+    if (own) return yield* buildImportG(tr, W2, own);
     const pitOuter = k => pitOuterOf(tr, k);
     const M = materials();
     const root = new THREE.Group();
@@ -11768,6 +11791,19 @@ void main() {
     _cs.set(x, y, z).applyQuaternion(om.userData.body.getWorldQuaternion(_csq));
     camera.position.add(_cs); C.look.add(_cs); camera.lookAt(C.look);
   }
+  // The camera behind the car stays on the track's side of the walls: it swings out behind the car in a corner,
+  // and beside a close wall that put it behind the rail and its fence, with the car seen through them. Where it
+  // would be nearer than 0.5 m to the barrier (the nearest over the next few metres), it is moved straight back in.
+  function camInside(car, dt, snap) {
+    const tr = F1.Game && F1.Game.race && F1.Game.race.track; if (!tr || !tr.barr || !car.loc) return;
+    const N = tr.N, p = camera.position; let i = car.loc.i;
+    for (let k = 0; k < 12 && (p.x - tr.x[i]) * tr.tx[i] + (p.z - tr.y[i]) * tr.ty[i] < 0; k++) i = (i - 1 + N) % N;
+    const d = (p.x - tr.x[i]) * tr.nx[i] + (p.z - tr.y[i]) * tr.ny[i], sg = d > 0 ? 1 : -1, b = tr.barr[d > 0 ? 1 : 0];
+    let lim = 1e9; for (let q = -1; q <= 3; q++) lim = Math.min(lim, b[(i + q + N) % N]);
+    const over = Math.max(0, Math.abs(d) - Math.max(lim - 0.5, Math.min(Math.abs(d), Math.abs(car.loc.d) - 0.5))) * sg;
+    C.wall = snap ? over : (C.wall || 0) + (over - (C.wall || 0)) * (1 - Math.exp(-(Math.abs(over) > Math.abs(C.wall || 0) ? 25 : 6) * dt));
+    if (Math.abs(C.wall) > 0.001) { p.x -= tr.nx[i] * C.wall; p.z -= tr.ny[i] * C.wall; }
+  }
   function updateCamera(o) {
     const car = o.focus, dt = o.dt || 0.016;
     let mode = o.mode;
@@ -11796,6 +11832,7 @@ void main() {
       const cx = Math.cos(C.yaw), cz = Math.sin(C.yaw);
       const g0 = carY(car);
       camera.position.set(car.x - cx * dist, ht + g0, car.y - cz * dist);
+      camInside(car, dt, snap);
       C.look.set(car.x + cx * 3.5, CV[5] - car.speed * (CV[6] || 0) + g0, car.y + cz * 3.5);
       camera.lookAt(C.look);
       setFov(CV[3] + Math.min(12, car.speed * CV[4]), dt, snap);

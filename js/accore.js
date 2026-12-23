@@ -1,0 +1,849 @@
+// Reads an Assetto Corsa track the player picks from their own computer and turns it into a circuit
+// this game can race on. Runs in a worker of its own (js/acimport.js makes it from this function's
+// text, so it also works where a worker cannot load script files), and in Node for the test tools.
+//
+// In:  the track's files (a zip, or an unpacked folder), read as streams: a track's model files can be
+//      over a gigabyte, so no file is ever held whole.
+// Out: the survey js/realtracks.js builds a circuit from (centreline at 2 m, the surface and the height
+//      of the ground across it, walls, pit lane, grid), and the track's own scenery (meshes merged per
+//      material and 260 m cell, textures as S3TC blocks with their mip levels), for js/r3-ac.js.
+// Nothing leaves the player's computer: the files are read here and saved in the browser's own storage.
+(function acCore(G) {
+  'use strict';
+  const AC = G.F1AC = G.F1AC || {};
+  AC.main = acCore;
+
+  // a problem the player can be told about in words, with a code the page can act on
+  class Trouble extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+  AC.Trouble = Trouble;
+  const later = () => new Promise(r => setTimeout(r, 0));
+  const text = u8 => new TextDecoder('utf-8').decode(u8).replace(/^\uFEFF/, '');
+
+  // ---------- the files ----------
+  // Either way in, the rest sees a list of { path, size, open() }, open() giving a stream of bytes.
+  async function bytesOf(blob, a, b) { return new Uint8Array(await blob.slice(a, b).arrayBuffer()); }
+
+  // A zip's own list of its files (the central directory at its end), zip64 included.
+  async function zipFiles(blob) {
+    const tailAt = Math.max(0, blob.size - 65557 - 20), tail = await bytesOf(blob, tailAt, blob.size);
+    const tv = new DataView(tail.buffer);
+    let e = -1;
+    for (let i = tail.length - 22; i >= 0; i--) if (tv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) {
+      const head = await bytesOf(blob, 0, 8), h4 = String.fromCharCode(...head.subarray(0, 4));
+      if (h4 === 'Rar!' || (head[0] === 0x37 && head[1] === 0x7a)) throw new Trouble('archive', 'This is a RAR or 7z file. Unpack it first, then choose the unpacked folder.');
+      throw new Trouble('notzip', 'This file is not a ZIP, or it is damaged.');
+    }
+    let count = tv.getUint16(e + 10, true), size = tv.getUint32(e + 12, true), at = tv.getUint32(e + 16, true);
+    if (count === 0xffff || size === 0xffffffff || at === 0xffffffff) {
+      const l = e - 20;
+      if (l < 0 || tv.getUint32(l, true) !== 0x07064b50) throw new Trouble('notzip', 'This ZIP is damaged: its list of files cannot be read.');
+      const z = new DataView((await bytesOf(blob, Number(tv.getBigUint64(l + 8, true)), Number(tv.getBigUint64(l + 8, true)) + 56)).buffer);
+      if (z.getUint32(0, true) !== 0x06064b50) throw new Trouble('notzip', 'This ZIP is damaged: its list of files cannot be read.');
+      count = Number(z.getBigUint64(32, true)); size = Number(z.getBigUint64(40, true)); at = Number(z.getBigUint64(48, true));
+    }
+    const cd = await bytesOf(blob, at, at + size), dv = new DataView(cd.buffer), out = [];
+    let p = 0;
+    for (let k = 0; k < count && p + 46 <= cd.length; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true);
+      let csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true), off = dv.getUint32(p + 42, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const path = text(cd.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');
+      // (zip64: the fields too large for 32 bits follow in the extra record 1, in this order)
+      for (let q = p + 46 + nl, end = q + xl; q + 4 <= end;) {
+        const id = dv.getUint16(q, true), len = dv.getUint16(q + 2, true);
+        if (id === 1) {
+          let r = q + 4;
+          if (usize === 0xffffffff) { usize = Number(dv.getBigUint64(r, true)); r += 8; }
+          if (csize === 0xffffffff) { csize = Number(dv.getBigUint64(r, true)); r += 8; }
+          if (off === 0xffffffff) off = Number(dv.getBigUint64(r, true));
+        }
+        q += 4 + len;
+      }
+      p += 46 + nl + xl + cl;
+      if (path.endsWith('/')) continue;
+      out.push({ path, size: usize, locked: !!(flags & 1), method, open: () => zipOpen(blob, { path, method, csize, off, locked: !!(flags & 1) }) });
+    }
+    return out;
+  }
+  async function zipOpen(blob, f) {
+    if (f.locked) throw new Trouble('password', 'This ZIP is locked with a password.');
+    const h = new DataView((await bytesOf(blob, f.off, f.off + 30)).buffer);
+    if (h.getUint32(0, true) !== 0x04034b50) throw new Trouble('notzip', 'This ZIP is damaged: ' + f.path + ' cannot be read.');
+    const at = f.off + 30 + h.getUint16(26, true) + h.getUint16(28, true), part = blob.slice(at, at + f.csize).stream();
+    if (f.method === 0) return part;
+    if (f.method === 8) return part.pipeThrough(new DecompressionStream('deflate-raw'));
+    throw new Trouble('method', 'This ZIP is packed in a way browsers cannot read. Unpack it first, then choose the unpacked folder.');
+  }
+  AC.zipFiles = zipFiles;
+  // an unpacked folder: [{ path, file }] from the folder picker
+  AC.folderFiles = list => list.map(({ path, file }) => ({ path: path.replace(/\\/g, '/'), size: file.size, open: async () => file.stream() }));
+
+  async function readAll(f) {
+    const r = (await f.open()).getReader(), parts = [];
+    let n = 0;
+    for (;;) { const { done, value } = await r.read(); if (done) break; parts.push(value); n += value.length; }
+    const out = new Uint8Array(n); n = 0;
+    for (const p of parts) { out.set(p, n); n += p.length; }
+    return out;
+  }
+
+  // ---------- which tracks and layouts are in there ----------
+  // An AC track is a folder with its models (.kn5) and, per layout, a list of them (models_<layout>.ini),
+  // an AI line (<layout>/ai/fast_lane.ai), the surfaces (<layout>/data/surfaces.ini) and a card
+  // (ui/<layout>/ui_track.json).
+  async function findTracks(files) {
+    const by = new Map(), low = s => s.toLowerCase();
+    for (const f of files) by.set(low(f.path), f);
+    const dirOf = p => p.slice(0, Math.max(0, p.lastIndexOf('/') + 1)), kn = new Map(), cars = new Set();
+    for (const f of files) {
+      const p = low(f.path);
+      if (/(^|\/)collider\.kn5$/.test(p)) cars.add(dirOf(p));
+      if (p.endsWith('.kn5')) { const d = dirOf(p); if (!kn.has(d)) kn.set(d, []); kn.get(d).push(f); }
+    }
+    const out = [];
+    for (const [root, models] of kn) {
+      if (cars.has(root) || /(^|\/)cars\//.test(root)) continue;
+      const inside = files.filter(f => low(f.path).startsWith(root)), rel = f => low(f.path).slice(root.length);
+      const folder = files.find(f => low(f.path).startsWith(root)).path.slice(0, root.length).split('/').filter(Boolean).pop() || 'track';
+      const lays = new Map();
+      for (const f of inside) {
+        const m = rel(f).match(/^(?:([^/]+)\/)?(ai|offline_ai)\/fast_lane\.ai$/);
+        if (!m) continue;
+        const lay = m[1] || '';
+        if (!lays.has(lay) || m[2] === 'ai') lays.set(lay, { ai: f, aiDir: root + (m[1] ? m[1] + '/' : '') + m[2] + '/' });
+      }
+      const track = { root, folder, layouts: [], models: models.length };
+      for (const [lay, L] of lays) {
+        const get = p => by.get(root + p);
+        const ini = (lay && get('models_' + lay + '.ini')) || get('models.ini');
+        let list = [];
+        if (ini) for (const line of text(await readAll(ini)).split(/\r?\n/)) { const m = line.match(/^\s*file\s*=\s*([^;]+)/i); if (m) { const f = get(low(m[1].trim()).replace(/\\/g, '/')); if (f && !list.includes(f)) list.push(f); } }
+        if (!list.length) { const own = get(low(folder) + '.kn5'); list = own ? [own] : models.slice(); }
+        const card = (lay && get('ui/' + lay + '/ui_track.json')) || (!lay && get('ui/ui_track.json')) || null;
+        const ui = card ? readCard(text(await readAll(card))) : {};
+        track.layouts.push({ id: lay, name: ui.name || (lay ? folder + ' ' + lay : folder), ui, ai: L.ai, pit: by.get(L.aiDir + 'pit_lane.ai') || null,
+          surfaces: (lay && get(lay + '/data/surfaces.ini')) || get('data/surfaces.ini') || null, models: list, size: list.reduce((a, f) => a + f.size, 0) });
+      }
+      if (track.layouts.length || models.length) out.push(track);
+    }
+    const good = out.filter(t => t.layouts.length);
+    if (good.length) return good;
+    if (files.some(f => /\.(rar|7z)$/i.test(f.path))) throw new Trouble('inner', 'There is a RAR or 7z file inside. Unpack that first, then choose the unpacked folder.');
+    if (out.length) throw new Trouble('noline', 'This track has no AI driving line (fast_lane.ai), so the game cannot tell where the lap goes.');
+    if (cars.size) throw new Trouble('car', 'This looks like a car, not a track.');
+    if (files.some(f => /(^|\/)(extension|skins)\//i.test(f.path))) throw new Trouble('addon', 'This is an add-on for a track (skins or lighting), without the track itself. Choose the track it belongs to.');
+    throw new Trouble('notrack', 'No Assetto Corsa track was found in there.');
+  }
+  // (the cards are often not valid JSON, line breaks inside their texts mostly: read field by field)
+  function readCard(s) {
+    const str = k => { const m = s.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"')); return m ? m[1].replace(/\\n|\s+/g, ' ').replace(/\\(.)/g, '$1').trim() : ''; };
+    const tags = (s.match(/"tags"\s*:\s*\[([\s\S]*?)\]/) || [, ''])[1].match(/"([^"]*)"/g) || [];
+    const geo = (s.match(/"geotags"\s*:\s*\[([\s\S]*?)\]/) || [, ''])[1].match(/-?\d+(?:\.\d+)?/g) || [];
+    return { name: str('name'), country: str('country'), city: str('city'), tags: tags.map(t => t.slice(1, -1).toLowerCase()), lat: geo.length ? +geo[0] : null };
+  }
+  AC.findTracks = findTracks;
+
+  // ---------- a stream read piece by piece ----------
+  class Reader {
+    constructor(stream, onBytes) { this.r = stream.getReader(); this.b = new Uint8Array(1 << 22); this.v = new DataView(this.b.buffer); this.p = 0; this.e = 0; this.rest = null; this.done = false; this.on = onBytes; }
+    async next() {
+      if (this.rest) { const c = this.rest; this.rest = null; return c; }
+      if (this.done) return null;
+      const { done, value } = await this.r.read();
+      if (done) { this.done = true; return null; }
+      if (this.on) this.on(value.length);
+      return value;
+    }
+    // n bytes in one piece at p
+    async need(n) {
+      if (this.e - this.p >= n) return;
+      const have = this.e - this.p;
+      if (n > this.b.length) { const nb = new Uint8Array(Math.max(n, this.b.length * 2)); nb.set(this.b.subarray(this.p, this.e)); this.b = nb; this.v = new DataView(nb.buffer); } else this.b.copyWithin(0, this.p, this.e);
+      this.p = 0; this.e = have;
+      while (this.e < n) {
+        const c = await this.next();
+        if (!c) throw new Trouble('short', 'A model file ends too early. It is damaged, or locked by its maker.');
+        const room = this.b.length - this.e, k = Math.min(room, c.length);
+        this.b.set(k === c.length ? c : c.subarray(0, k), this.e); this.e += k;
+        if (k < c.length) this.rest = c.subarray(k);
+      }
+    }
+    async skip(n) {
+      const k = Math.min(n, this.e - this.p); this.p += k; n -= k;
+      while (n > 0) {
+        const c = await this.next();
+        if (!c) throw new Trouble('short', 'A model file ends too early. It is damaged, or locked by its maker.');
+        if (c.length > n) { this.rest = c.subarray(n); n = 0; } else n -= c.length;
+      }
+    }
+    async copy(n) { await this.need(n); const o = this.b.slice(this.p, this.p + n); this.p += n; return o; }
+    async i32() { await this.need(4); const v = this.v.getInt32(this.p, true); this.p += 4; return v; }
+    async f32() { await this.need(4); const v = this.v.getFloat32(this.p, true); this.p += 4; return v; }
+    async u8() { await this.need(1); return this.b[this.p++]; }
+    async str() { const n = await this.i32(); if (n < 0 || n > 65536) throw new Trouble('locked', 'This track’s model file is locked by its maker, so the game cannot read it.'); return text(await this.copy(n)); }
+    stop() { try { this.r.cancel(); } catch (e) { /* already ended */ } }
+  }
+
+  // ---------- a model file (.kn5) ----------
+  // on.texture(name, bytes) with on.want(name) asked first; on.materials(list); on.mesh(mesh); on.dummy(name, matrix)
+  const mul = (a, b) => { // row vectors: a then b
+    const o = new Float64Array(16);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) o[i * 4 + j] = a[i * 4] * b[j] + a[i * 4 + 1] * b[4 + j] + a[i * 4 + 2] * b[8 + j] + a[i * 4 + 3] * b[12 + j];
+    return o;
+  };
+  async function readKn5(stream, on) {
+    const r = new Reader(stream, on.bytes);
+    await r.need(10);
+    if (String.fromCharCode(...r.b.subarray(r.p, r.p + 6)) !== 'sc6969') { r.stop(); throw new Trouble('locked', 'This track’s model file is locked by its maker, so the game cannot read it.'); }
+    r.p += 6;
+    const ver = await r.i32();
+    if (ver > 5) await r.i32();
+    const nt = await r.i32();
+    if (nt < 0 || nt > 20000) throw new Trouble('locked', 'This track’s model file is locked by its maker, so the game cannot read it.');
+    for (let k = 0; k < nt; k++) {
+      await r.i32();
+      const name = await r.str(), size = await r.i32();
+      if (size > 0 && on.want && on.want(name, size)) await on.texture(name, await r.copy(size)); else await r.skip(size);
+    }
+    const nm = await r.i32(), mats = [];
+    for (let k = 0; k < nm; k++) {
+      const name = await r.str(), shader = await r.str(), blend = await r.u8(), alphaTest = await r.u8();
+      await r.i32();
+      const props = {}, tex = {};
+      for (let n = await r.i32(); n > 0; n--) { const pn = await r.str(); props[pn] = await r.f32(); await r.skip(36); }
+      for (let n = await r.i32(); n > 0; n--) { const sn = await r.str(); await r.i32(); tex[sn] = await r.str(); }
+      mats.push({ name, shader, blend, alphaTest, props, tex });
+    }
+    await on.materials(mats);
+    const node = async M0 => {
+      const cls = await r.i32(), name = await r.str(), kids = await r.i32(), active = await r.u8();
+      let M = M0;
+      if (cls === 1) {
+        await r.need(64);
+        const m = new Float64Array(16); for (let k = 0; k < 16; k++) m[k] = r.v.getFloat32(r.p + k * 4, true);
+        r.p += 64; M = mul(m, M0);
+        on.dummy(name, M);
+      } else if (cls === 2) {
+        const cast = await r.u8(), vis = await r.u8(), transp = await r.u8(), nv = await r.i32();
+        const v = new Float32Array((await r.copy(nv * 44)).buffer), ni = await r.i32(), ix = new Uint16Array((await r.copy(ni * 2)).buffer);
+        const mat = await r.i32(); await r.i32(); await r.f32();
+        const lodOut = await r.f32(); await r.skip(16);
+        const rend = await r.u8();
+        await on.mesh({ name, active, cast, vis, transp, nv, v, ix, mat, lodOut, rend, M });
+      } else if (cls === 3) { // (an animated mesh, a flag or a tree in the wind: passed over)
+        await r.skip(3);
+        for (let n = await r.i32(); n > 0; n--) { await r.str(); await r.skip(64); }
+        const nv = await r.i32(); await r.skip(nv * 76);
+        const ni = await r.i32(); await r.skip(ni * 2 + 16);
+      } else throw new Trouble('locked', 'This track’s model file is locked by its maker, or in a form the game does not know.');
+      for (let k = 0; k < kids; k++) await node(M);
+    };
+    await node(Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+    r.stop();
+  }
+  AC.readKn5 = readKn5;
+
+  // ---------- the AI's line (fast_lane.ai, pit_lane.ai) ----------
+  function readLine(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = u8.length >= 16 ? dv.getInt32(4, true) : 0;
+    if (n < 10 || 16 + n * 20 > u8.length) return null;
+    const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n);
+    for (let k = 0; k < n; k++) { const p = 16 + k * 20; x[k] = dv.getFloat32(p, true); z[k] = dv.getFloat32(p + 4, true); y[k] = dv.getFloat32(p + 8, true); }
+    for (let k = 0; k < n; k++) if (!isFinite(x[k] + y[k] + z[k])) return null;
+    return { n, x, y, z };
+  }
+  AC.readLine = readLine;
+
+  // ---------- the surfaces (surfaces.ini) ----------
+  // The game's own codes: asphalt 0, kerb 1, tarmac run-off 2, grass 3, gravel 4, pit 5, wall 6.
+  function readSurfaces(s) {
+    const out = new Map(); let cur = null;
+    const all = [];
+    for (let line of (s || '').split(/\r?\n/)) {
+      line = line.split(';')[0].trim();
+      if (line[0] === '[') { cur = {}; all.push(cur); continue; }
+      const q = line.indexOf('='); if (q > 0 && cur) cur[line.slice(0, q).trim().toUpperCase()] = line.slice(q + 1).trim();
+    }
+    for (const p of all) {
+      if (!p.KEY) continue;
+      const K = p.KEY.toUpperCase(), fr = parseFloat(p.FRICTION) || 1, ok = (p.IS_VALID_TRACK || '1') === '1';
+      out.set(K, K.includes('WALL') ? 6 : /KERB|CURB/.test(K) ? 1 : K.includes('PIT') ? 5 : K.includes('GRASS') ? 3 : /SAND|GRAVEL/.test(K) ? 4
+        : /^(ROAD|ASPHALT|TARMAC|TRACK)$/.test(K) || (ok && fr >= 0.97 && !/CONCRETE|GRILL/.test(K)) || (ok && K.includes('GRILL')) ? 0 : fr >= 0.93 ? 2 : fr >= 0.85 ? 3 : 4);
+    }
+    for (const [k, c] of [['WALL', 6], ['ROAD', 0], ['KERB', 1], ['GRASS', 3], ['SAND', 4]]) if (!out.has(k)) out.set(k, c);
+    // (AC's own rule: digits first, then the longest key the name goes on with)
+    const keys = [...out.keys()].sort((a, b) => b.length - a.length);
+    return name => {
+      const m = name.match(/^\d+(.*)$/); if (!m) return -1;
+      const nm = m[1].toUpperCase(), k = keys.find(q => nm.startsWith(q));
+      return k ? out.get(k) : -1;
+    };
+  }
+  AC.readSurfaces = readSurfaces;
+
+  // ---------- loops of numbers ----------
+  function gauss(a, sig) {
+    const n = a.length, R = Math.min(n - 1, Math.ceil(sig * 4)), w = []; let ws = 0;
+    for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sig) ** 2); w.push(v); ws += v; }
+    const o = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[(i + k + n) % n] * w[k + R]; o[i] = s / ws; }
+    return o;
+  }
+  function median(a, r) {
+    const n = a.length, o = new Float64Array(n), w = new Float64Array(2 * r + 1);
+    for (let i = 0; i < n; i++) { for (let k = -r; k <= r; k++) w[k + r] = a[(i + k + n) % n]; w.sort(); o[i] = w[r]; }
+    return o;
+  }
+  // a closed (or open) line of points at an even spacing near ds
+  function even(P, ds, open) {
+    const n = P.x.length, m0 = open ? n - 1 : n, cum = new Float64Array(m0 + 1);
+    for (let i = 0; i < m0; i++) { const j = (i + 1) % n; cum[i + 1] = cum[i] + Math.hypot(P.x[j] - P.x[i], P.y[j] - P.y[i]); }
+    const L = cum[m0], m = Math.max(3, Math.round(L / ds)), o = { x: new Float64Array(m), y: new Float64Array(m), z: new Float64Array(m), L };
+    for (let k = 0, i = 0; k < m; k++) {
+      const s = open ? k * L / (m - 1) : k * L / m;
+      while (i < m0 - 1 && cum[i + 1] < s) i++;
+      const j = (i + 1) % n, t = (s - cum[i]) / Math.max(1e-9, cum[i + 1] - cum[i]);
+      for (const c of ['x', 'y', 'z']) o[c][k] = P[c][i] + (P[c][j] - P[c][i]) * t;
+    }
+    return o;
+  }
+  function normals(C) {
+    const n = C.x.length, tx = new Float64Array(n), ty = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const a = (i - 1 + n) % n, b = (i + 1) % n, dx = C.x[b] - C.x[a], dy = C.y[b] - C.y[a], l = Math.hypot(dx, dy) || 1; tx[i] = dx / l; ty[i] = dy / l; }
+    return { tx, ty }; // (the normal, to the driver's right, is (-ty, tx))
+  }
+  // the points of a line by place, for the nearest one to a spot
+  function near(P, cell) {
+    const m = new Map(), key = (i, j) => i * 100003 + j;
+    for (let k = 0; k < P.x.length; k++) { const q = key(Math.floor(P.x[k] / cell), Math.floor(P.y[k] / cell)); let a = m.get(q); if (!a) m.set(q, a = []); a.push(k); }
+    // fn(index, distance squared) for every point within reach
+    const each = (x, y, reach, fn) => {
+      const i0 = Math.floor((x - reach) / cell), i1 = Math.floor((x + reach) / cell), j0 = Math.floor((y - reach) / cell), j1 = Math.floor((y + reach) / cell), r2 = reach * reach;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = m.get(key(i, j)); if (a) for (const k of a) { const d = (P.x[k] - x) ** 2 + (P.y[k] - y) ** 2; if (d <= r2) fn(k, d); } }
+    };
+    const one = (x, y, reach) => { let b = -1, bd = Infinity; each(x, y, reach, (k, d) => { if (d < bd) { bd = d; b = k; } }); return b < 0 ? null : { k: b, d: Math.sqrt(bd) }; };
+    return { each, one };
+  }
+  Object.assign(AC, { gauss, median, even, normals, near });
+
+  // ---------- the lap from the AI's line ----------
+  // Game coordinates: x = AC X, y = AC Z, height = AC Y. (AC's Z turned over would mirror the circuit:
+  // left-handers became right-handers, and every sign read backwards.)
+  function guideOf(line) {
+    let n = line.n;
+    const seg = k => Math.hypot(line.x[k] - line.x[k - 1], line.y[k] - line.y[k - 1]);
+    let len = 0; for (let k = 1; k < n; k++) len += seg(k);
+    const d0 = k => Math.hypot(line.x[k] - line.x[0], line.y[k] - line.y[0]);
+    // (a recorded line often runs on past its own start: the lap ends where it comes back to it)
+    let s = 0, end = n - 1, best = d0(n - 1);
+    for (let k = 1; k < n; k++) { s += seg(k); if (s > len * 0.8 && d0(k) < best) { best = d0(k); end = k; } }
+    if (best > 80) throw new Trouble('open', 'This is not a closed lap: it starts and ends in different places. The game needs a full circuit.');
+    n = best < 1 ? end : end + 1;
+    const cut = a => a.slice(0, n), G0 = even({ x: cut(line.x), y: cut(line.y), z: cut(line.z) }, 2);
+    if (G0.L < 700) throw new Trouble('small', 'This track is too short for a race.');
+    if (G0.L > 12000) throw new Trouble('long', 'This track is longer than 12 km, which the game does not support yet.');
+    return { x: gauss(G0.x, 3), y: gauss(G0.y, 3), z: gauss(G0.z, 3), L: G0.L };
+  }
+  AC.guideOf = guideOf;
+
+  // ---------- the ground along the lap, seen from above ----------
+  // Surface and height on a 0.25 m grid, held only in 16 m tiles within reach of the lap and the pit
+  // lane (a whole circuit's grid would be some 400 MB). Where two parts of the lap pass over or under
+  // each other a tile keeps two layers, one for each road's height.
+  const CELL = 0.25, TN = 64, TM = TN * CELL, BLK = 8;
+  const RANK = [3, 3, 2, 1, 1, 3, 0];
+  function makeGround(guide, pit, reach) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const P of [guide, pit]) if (P) for (let k = 0; k < P.x.length; k++) { x0 = Math.min(x0, P.x[k]); x1 = Math.max(x1, P.x[k]); y0 = Math.min(y0, P.y[k]); y1 = Math.max(y1, P.y[k]); }
+    x0 -= reach + 20; y0 -= reach + 20; x1 += reach + 20; y1 += reach + 20;
+    const W = Math.ceil((x1 - x0) / TM), H = Math.ceil((y1 - y0) / TM), at = new Int32Array(W * H).fill(-1), tiles = [];
+    const mark = (P, R) => {
+      for (let k = 0; k < P.x.length; k += 3) for (let j = Math.max(0, Math.floor((P.y[k] - R - y0) / TM)); j <= Math.min(H - 1, Math.floor((P.y[k] + R - y0) / TM)); j++)
+        for (let i = Math.max(0, Math.floor((P.x[k] - R - x0) / TM)); i <= Math.min(W - 1, Math.floor((P.x[k] + R - x0) / TM)); i++) if (at[j * W + i] < 0) { at[j * W + i] = tiles.length; tiles.push({ i, j, z: null, z2: null, c: null, h: null, c2: null, h2: null }); }
+    };
+    mark(guide, reach); if (pit) mark(pit, 15);
+    // the road's height each spot belongs to (what lies more than 4 m from it is a bridge, a roof, a crown)
+    const all = pit ? { x: Float64Array.of(...guide.x, ...pit.x), y: Float64Array.of(...guide.y, ...pit.y), z: Float64Array.of(...guide.z, ...pit.z) } : guide;
+    const ng = guide.x.length, hash = near(all, 20), hg = near(guide, 20), far = Math.round(150 / 2);
+    for (const t of tiles) {
+      const n = TN / BLK; t.z = new Float32Array(n * n);
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+        const px = x0 + t.i * TM + (a + 0.5) * BLK * CELL, py = y0 + t.j * TM + (b + 0.5) * BLK * CELL, q = hash.one(px, py, reach + 30);
+        t.z[b * n + a] = q ? all.z[q.k] : NaN;
+        if (!q || q.k >= ng) continue;
+        let o = -1, od = Infinity;
+        hg.each(px, py, 50, (k, d) => { let s = Math.abs(k - q.k); s = Math.min(s, ng - s); if (s > far && Math.abs(guide.z[k] - guide.z[q.k]) > 3.5 && d < od) { od = d; o = k; } });
+        if (o >= 0) { if (!t.z2) t.z2 = new Float32Array(n * n).fill(NaN); t.z2[b * n + a] = guide.z[o]; }
+      }
+      t.c = new Uint8Array(TN * TN).fill(15); t.h = new Float32Array(TN * TN).fill(NaN);
+      if (t.z2) { t.c2 = new Uint8Array(TN * TN).fill(15); t.h2 = new Float32Array(TN * TN).fill(NaN); }
+    }
+    // (a cell: the surface in the low four bits, 15 none; a wall's foot in the fifth, over whatever is there)
+    const put = (C, Hh, q, c, z) => {
+      const cur = C[q] & 15, rn = RANK[c], rc = cur === 15 ? 0 : RANK[cur];
+      if (cur === 15 || rn > rc || (rn === rc && z > Hh[q])) { C[q] = (C[q] & 16) | c; Hh[q] = z; }
+    };
+    const n = TN / BLK, blk = q => (q >> 3 & 7) + (q >> 9) * n; // (q: a cell's index in its tile)
+    // one triangle of a driving surface, filled
+    function fill(c, ax, ay, az, bx, by, bz, cx, cy, cz) {
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(d) < 1e-9) return;
+      const gx0 = Math.floor((Math.min(ax, bx, cx) - x0) / CELL), gx1 = Math.floor((Math.max(ax, bx, cx) - x0) / CELL), gy0 = Math.floor((Math.min(ay, by, cy) - y0) / CELL), gy1 = Math.floor((Math.max(ay, by, cy) - y0) / CELL);
+      const k1x = (by - cy) / d, k1y = (cx - bx) / d, k2x = (cy - ay) / d, k2y = (ax - cx) / d;
+      for (let tj = Math.max(0, gy0 >> 6); tj <= Math.min(H - 1, gy1 >> 6); tj++) for (let ti = Math.max(0, gx0 >> 6); ti <= Math.min(W - 1, gx1 >> 6); ti++) {
+        const id = at[tj * W + ti]; if (id < 0) continue;
+        const t = tiles[id], ox = ti << 6, oy = tj << 6;
+        for (let gy = Math.max(gy0, oy); gy <= Math.min(gy1, oy + 63); gy++) for (let gx = Math.max(gx0, ox); gx <= Math.min(gx1, ox + 63); gx++) {
+          const px = x0 + (gx + 0.5) * CELL - cx, py = y0 + (gy + 0.5) * CELL - cy, w1 = k1x * px + k1y * py, w2 = k2x * px + k2y * py, w3 = 1 - w1 - w2;
+          if (w1 < -1e-6 || w2 < -1e-6 || w3 < -1e-6) continue;
+          const z = w1 * az + w2 * bz + w3 * cz, q = (gy - oy) * TN + gx - ox, b = blk(q);
+          if (Math.abs(z - t.z[b]) < 4) put(t.c, t.h, q, c, z);
+          if (t.z2 && Math.abs(z - t.z2[b]) < 4) put(t.c2, t.h2, q, c, z);
+        }
+      }
+    }
+    function mark1(gx, gy, z) {
+      const ti = gx >> 6, tj = gy >> 6; if (ti < 0 || tj < 0 || ti >= W || tj >= H) return;
+      const id = at[tj * W + ti]; if (id < 0) return;
+      const t = tiles[id], q = (gy & 63) * TN + (gx & 63), b = blk(q);
+      if (Math.abs(z - t.z[b]) < 3) t.c[q] |= 16;
+      if (t.z2 && Math.abs(z - t.z2[b]) < 3) t.c2[q] |= 16;
+    }
+    // (the edges of the walls' own triangles, by 8 m squares: the cells find a wall, these say to the millimetre where it is)
+    const edges = new Map(), ED = [], EC = 8, ek = (x, y) => Math.floor((x - x0) / EC) + Math.floor((y - y0) / EC) * 65536;
+    // the nearest of a wall's edges at a station of the lap: (px, py) the middle of the road, (tx, ty) its direction, sg
+    // the side (1 the driver's right), d where the cells found it, half: metres of the lap either way it stands for
+    function edge(px, py, z, tx, ty, sg, d, half) {
+      const nx = -ty * sg, ny = tx * sg; let best = Infinity; const wx = px + nx * d, wy = py + ny * d;
+      for (let gy = -1; gy <= 1; gy++) for (let gx = -1; gx <= 1; gx++) {
+        const l = edges.get(ek(wx + gx * EC, wy + gy * EC)); if (!l) continue;
+        for (const e of l) {
+          if (Math.abs(ED[e + 4] - z) > 3) continue;
+          const ax = ED[e] - px, ay = ED[e + 1] - py, bx = ED[e + 2] - px, by = ED[e + 3] - py;
+          const sa = ax * tx + ay * ty, sb = bx * tx + by * ty, la = ax * nx + ay * ny, lb = bx * nx + by * ny;
+          if (Math.max(sa, sb) < -half || Math.min(sa, sb) > half) continue;
+          const D = sb - sa, at0 = s => Math.abs(D) < 1e-6 ? Math.min(la, lb) : la + (lb - la) * Math.max(0, Math.min(1, (s - sa) / D));
+          for (const v of [at0(-half), at0(half)]) if (Math.abs(v - d) <= 0.6 && v < best) best = v;
+        }
+      }
+      return best < Infinity ? best : d;
+    }
+    // the foot of a wall: along an edge, at the lower end's height
+    function foot(ax, ay, az, bx, by, bz) {
+      const l = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.ceil(l / (CELL * 0.5))), z = Math.min(az, bz);
+      if (l > 400) return;
+      const e = ED.length; let last = -1, kept = false;
+      for (let k = 0, n = Math.max(1, Math.ceil(l / (EC / 2))); k <= n; k++) {
+        const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, ti = Math.floor((x - x0) / TM), tj = Math.floor((y - y0) / TM);
+        if (ti < 0 || tj < 0 || ti >= W || tj >= H || at[tj * W + ti] < 0) continue;
+        const key = ek(x, y); if (key === last) continue; last = key;
+        if (!kept) { ED.push(ax, ay, bx, by, z); kept = true; }
+        const g = edges.get(key); if (g) g.push(e); else edges.set(key, [e]);
+      }
+      let px = NaN, py = NaN;
+      for (let k = 0; k <= m; k++) {
+        const gx = Math.floor((ax + (bx - ax) * k / m - x0) / CELL), gy = Math.floor((ay + (by - ay) * k / m - y0) / CELL);
+        // (a step to a cell cornerwise marks the one beside it too: no gap a look across the wall slips through)
+        if (gx !== px && gy !== py && k) mark1(gx, py, z);
+        mark1(gx, gy, z); px = gx; py = gy;
+      }
+    }
+    // what is at a spot, on the road at height z: the surface (6 a wall, 255 nothing), its height in R.h
+    const R = { h: NaN };
+    function look(px, py, z) {
+      const gx = Math.floor((px - x0) / CELL), gy = Math.floor((py - y0) / CELL), ti = gx >> 6, tj = gy >> 6;
+      R.h = NaN;
+      if (ti < 0 || tj < 0 || ti >= W || tj >= H) return 255;
+      const id = at[tj * W + ti]; if (id < 0) return 255;
+      const t = tiles[id], q = (gy & 63) * TN + (gx & 63), b = blk(q), two = t.z2 && Math.abs(t.z2[b] - z) < Math.abs(t.z[b] - z);
+      const c = (two ? t.c2 : t.c)[q]; R.h = (two ? t.h2 : t.h)[q];
+      return c & 16 ? 6 : c === 15 ? 255 : c;
+    }
+    // is any of a box over ground that is kept?
+    function hits(ax, ay, bx, by) {
+      for (let j = Math.max(0, Math.floor((ay - y0) / TM)); j <= Math.min(H - 1, Math.floor((by - y0) / TM)); j++) for (let i = Math.max(0, Math.floor((ax - x0) / TM)); i <= Math.min(W - 1, Math.floor((bx - x0) / TM)); i++) if (at[j * W + i] >= 0) return true;
+      return false;
+    }
+    return { fill, foot, look, hits, edge, R, tiles: tiles.length };
+  }
+  AC.makeGround = makeGround;
+
+  // a mesh's points in the world, x y z(height) each, and their box
+  function worldOf(m) {
+    const M = m.M, v = m.v, n = m.nv, P = new Float64Array(n * 3), b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let k = 0, q = 0, o = 0; k < n; k++, q += 11, o += 3) {
+      const a = v[q], h = v[q + 1], c = v[q + 2], X = a * M[0] + h * M[4] + c * M[8] + M[12], Y = a * M[1] + h * M[5] + c * M[9] + M[13], Z = a * M[2] + h * M[6] + c * M[10] + M[14];
+      P[o] = X; P[o + 1] = Z; P[o + 2] = Y;
+      if (X < b[0]) b[0] = X; if (X > b[3]) b[3] = X; if (Z < b[1]) b[1] = Z; if (Z > b[4]) b[4] = Z; if (Y < b[2]) b[2] = Y; if (Y > b[5]) b[5] = Y;
+    }
+    return { P, b };
+  }
+  AC.worldOf = worldOf;
+
+  // Barriers are often only drawn, not part of the driving surfaces: known by their names, as makers
+  // name them, and only by their upright faces (a wall's top or a painted strip is no wall).
+  const WALLS = /armco|guard[-_ ]?rail|(^|[^a-z])grail|barrier|barriera|jersey|tec[-_ ]?pro|ty(re|er)[-_ ]?wall|tire[-_ ]?wall|pit[-_ ]?wall|conc(rete)?[-_ ]?(wall|block|barrier)|sponsor[-_ ]?(wall|rail|tecpro|ty)|railclone|debris[-_ ]?fence/i;
+  function addToGround(gr, surf, m, W) {
+    const c = surf(m.name), wall = c === 6 || (c < 0 && m.vis && m.rend && WALLS.test(m.name));
+    if (c < 0 && !wall) return false;
+    const P = W.P, ix = m.ix;
+    for (let k = 0; k + 2 < ix.length; k += 3) {
+      const a = ix[k] * 3, b = ix[k + 1] * 3, d = ix[k + 2] * 3;
+      if (!wall) { gr.fill(c, P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[d], P[d + 1], P[d + 2]); continue; }
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (Math.abs(nz) > 0.6 * Math.hypot(nx, ny, nz)) continue;
+      gr.foot(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2]); gr.foot(P[b], P[b + 1], P[b + 2], P[d], P[d + 1], P[d + 2]); gr.foot(P[d], P[d + 1], P[d + 2], P[a], P[a + 1], P[a + 2]);
+    }
+    return true;
+  }
+  AC.addToGround = addToGround;
+
+  // ---------- the survey ----------
+  const LAT = 40, STEP = 0.5;
+  // guide: the AI's lap; pit: its pit lane; gr: the ground; dummies: the track's marked places by name
+  function survey(guide, pit, gr, dummies) {
+    // the centreline: across from the AI's line to the asphalt's edges, their middle, smoothed; three times over
+    let C = even(guide, 2), wid = null, found = 0;
+    const nl0 = 321, lat = k => -40 + k * 0.25;
+    for (let it = 0; it < 3; it++) {
+      const n = C.x.length, { tx, ty } = normals(C), cen = new Float64Array(n), w = new Float64Array(n), row = new Uint8Array(nl0);
+      found = 0;
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < nl0; k++) row[k] = gr.look(C.x[i] - ty[i] * lat(k), C.y[i] + tx[i] * lat(k), C.z[i]) === 0 ? 1 : 0;
+        let j = -1; for (let q = 0; q <= 160 && j < 0; q++) if (row[160 - q]) j = 160 - q; else if (row[160 + q]) j = 160 + q;
+        if (j < 0 || Math.abs(j - 160) > 48) { cen[i] = 0; w[i] = 12; continue; }
+        found++;
+        const run = (from, dir) => { // (seams and decals of up to a metre do not end the road)
+          let a = from, gap = 0;
+          for (;;) {
+            const b = a + dir; if (b < 0 || b >= nl0) return a;
+            if (row[b]) { a = b; gap = 0; continue; }
+            let on = false; for (let q = 2; q <= 5 && !on; q++) { const c = a + dir * q; if (c >= 0 && c < nl0 && row[c]) on = true; }
+            if (!on || ++gap > 4) return a;
+            a = b;
+          }
+        };
+        const a = run(j, -1), b = run(j, 1);
+        cen[i] = (lat(a) + lat(b)) / 2; w[i] = lat(b) - lat(a) + 0.25;
+      }
+      const cs = gauss(median(cen, 4), 6); wid = median(w, 4);
+      const X = new Float64Array(n), Y = new Float64Array(n);
+      for (let i = 0; i < n; i++) { X[i] = C.x[i] - ty[i] * cs[i]; Y[i] = C.y[i] + tx[i] * cs[i]; }
+      C = even({ x: gauss(X, 4), y: gauss(Y, 4), z: gauss(C.z, 4) }, 2);
+    }
+    if (found < C.x.length * 0.7) throw new Trouble('noroad', 'The road surface could not be found along the lap. The track is built in a way the game does not know.');
+    // the start line: the timing line's middle, else the first grid slot, else where the AI's line begins
+    const D = n => dummies.get(n);
+    let sx = C.x[0], sy = C.y[0];
+    if (D('AC_TIME_0_L') && D('AC_TIME_0_R')) { sx = (D('AC_TIME_0_L').x + D('AC_TIME_0_R').x) / 2; sy = (D('AC_TIME_0_L').y + D('AC_TIME_0_R').y) / 2; } else if (D('AC_START_0')) { sx = D('AC_START_0').x; sy = D('AC_START_0').y; }
+    const N = C.x.length, L = C.L;
+    let i0 = 0, bd = Infinity; for (let i = 0; i < N; i++) { const d = (C.x[i] - sx) ** 2 + (C.y[i] - sy) ** 2; if (d < bd) { bd = d; i0 = i; } }
+    const roll = a => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = a[(i + i0) % N]; return o; };
+    C = { x: roll(C.x), y: roll(C.y), z: roll(C.z), L };
+    const { tx, ty } = normals(C), nl = Math.round(2 * LAT / STEP) + 1, mid = (nl - 1) / 2;
+    // the tables across the track, and the road's own height
+    const cls = new Uint8Array(N * nl), hh = new Float32Array(N * nl), zc = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      for (let k = 0; k < nl; k++) { const d = (k - mid) * STEP; cls[i * nl + k] = gr.look(C.x[i] - ty[i] * d, C.y[i] + tx[i] * d, C.z[i]); hh[i * nl + k] = gr.R.h; }
+      zc[i] = isFinite(hh[i * nl + mid]) ? hh[i * nl + mid] : NaN;
+    }
+    // (a hole in the surface: the height either side of it, along the lap for the middle, across for the rest)
+    if (!zc.some(isFinite)) throw new Trouble('noroad', 'The road surface could not be found along the lap. The track is built in a way the game does not know.');
+    for (let i = 0; i < N; i++) if (!isFinite(zc[i])) {
+      let a = 1, b = 1; while (!isFinite(zc[(i - a + N) % N])) a++; while (!isFinite(zc[(i + b) % N]) || (i + b) % N === i) b++;
+      zc[i] = (zc[(i - a + N) % N] * b + zc[(i + b) % N] * a) / (a + b);
+    }
+    const z = gauss(zc, 1.5), hrel = new Int16Array(N * nl);
+    for (let i = 0; i < N; i++) {
+      const o = i * nl; let last = -1;
+      for (let k = 0; k <= nl; k++) {
+        if (k < nl && !isFinite(hh[o + k])) continue;
+        const A = last < 0 ? (k < nl ? hh[o + k] : zc[i]) : hh[o + last], B = k < nl ? hh[o + k] : A;
+        for (let q = last + 1; q < Math.min(k, nl); q++) hh[o + q] = last < 0 ? B : A + (B - A) * (q - last) / (k - last);
+        last = k;
+      }
+      for (let k = 0; k < nl; k++) hrel[o + k] = Math.max(-32000, Math.min(32000, Math.round((hh[o + k] - z[i]) * 1000)));
+    }
+    // the walls: the first wall out from the middle, either side, looked for in steps of half a cell (a rail is one
+    // cell of 0.25 m thick, and the tables' own 0.5 m steps passed over every second one)
+    const ws = Float64Array.from(wid).sort(), hw = ws[ws.length >> 1] / 2, barr = [new Float64Array(N), new Float64Array(N)];
+    for (let i = 0; i < N; i++) for (let side = 0; side < 2; side++) {
+      let d = LAT; for (let q = 3; q < LAT; q += 0.125) { const e = side ? q : -q; if (gr.look(C.x[i] - ty[i] * e, C.y[i] + tx[i] * e, C.z[i]) === 6) { d = q; cls[i * nl + mid + Math.round(e / STEP)] = 6; break; } }
+      // (then to the wall's own triangles there, the nearest over this station's metre either way)
+      if (d < LAT) d = gr.edge(C.x[i], C.y[i], C.z[i], tx[i], ty[i], side ? 1 : -1, d, L / N / 2);
+      // (never inside the road there: its own width at that place, a town's narrow gate being half the usual one)
+      barr[side][i] = Math.max(d, wid[Math.floor(((i + i0) % N) / N * wid.length)] / 2);
+    }
+    // places on the lap: metres from the line, and metres to the driver's right
+    const hash = near(C, 20);
+    const proj = p => { const q = hash.one(p.x, p.y, 120); if (!q) return null; const i = q.k, dx = p.x - C.x[i], dy = p.y - C.y[i]; return [(((i * L / N + dx * tx[i] + dy * ty[i]) % L) + L) % L, -dx * ty[i] + dy * tx[i]]; };
+    const list = pre => [...dummies.keys()].filter(k => k.startsWith(pre) && /^\d+$/.test(k.slice(pre.length))).sort((a, b) => a.slice(pre.length) - b.slice(pre.length)).map(k => proj(dummies.get(k))).filter(Boolean);
+    const pits = list('AC_PIT_').sort((a, b) => a[0] - b[0]), grid = list('AC_START_');
+    // the pit lane, as its distance from the middle of the road at every sample
+    let pt = null;
+    if (pit) {
+      const hp = near(pit, 20), off = new Float64Array(N), nr = new Uint8Array(N), on = [];
+      for (let i = 0; i < N; i++) {
+        const q = hp.one(C.x[i], C.y[i], 45); if (!q) continue;
+        nr[i] = 1; off[i] = -(pit.x[q.k] - C.x[i]) * ty[i] + (pit.y[q.k] - C.y[i]) * tx[i]; on.push(off[i]);
+      }
+      if (on.length > 40) {
+        // (its side: the boxes', or where the lane runs clear of the road)
+        const vote = (pits.length ? pits.map(p => p[1]) : on.filter(v => Math.abs(v) > hw + 2)).sort((a, b) => a - b);
+        pt = { off, near: nr, side: vote.length && vote[vote.length >> 1] < 0 ? -1 : 1 };
+      }
+    }
+    // how it reads: width at the narrow, usual and wide places, and what share of the lap has walls close by
+    let close = 0; for (let i = 0; i < N; i++) for (const b of barr) if (b[i] < hw + 5) close++;
+    const at = q => ws[Math.min(ws.length - 1, Math.floor(ws.length * q))];
+    return { N, L, hw, x: C.x, y: C.y, z, lat0: -LAT, latStep: STEP, nl, clsA: cls, hA: hrel, barr, pits, grid, pit: pt,
+      info: { width: [at(0.1), at(0.5), at(0.9)], found: found / N, walls: close / (2 * N) } };
+  }
+  AC.survey = survey;
+
+  // ---------- textures: S3TC blocks with their mip levels ----------
+  // A graphics card reads these blocks as they are, at an eighth to a quarter of the memory of a plain
+  // picture. Most tracks carry them already; the rest (png, jpg, plain dds) are packed here.
+  const BLOCK = { DXT1: 8, DXT3: 16, DXT5: 16, BC7: 16 };
+  function ddsHead(b) {
+    if (b.length < 128 || b[0] !== 0x44 || b[1] !== 0x44 || b[2] !== 0x53 || b[3] !== 0x20) return null;
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), four = String.fromCharCode(b[84], b[85], b[86], b[87]);
+    const o = { h: v.getUint32(12, true), w: v.getUint32(16, true), mips: Math.max(1, v.getUint32(28, true)), flags: v.getUint32(80, true), bits: v.getUint32(88, true), mask: [92, 96, 100, 104].map(k => v.getUint32(k, true)), off: 128, fmt: null };
+    if (o.flags & 4) {
+      if (four === 'DX10') { const d = v.getUint32(128, true); o.off = 148; o.fmt = { 71: 'DXT1', 72: 'DXT1', 74: 'DXT3', 75: 'DXT3', 77: 'DXT5', 78: 'DXT5', 98: 'BC7', 99: 'BC7' }[d] || null; if (d === 28 || d === 29 || d === 87 || d === 91) { o.bits = 32; o.mask = d < 80 ? [0xff, 0xff00, 0xff0000, 0xff000000] : [0xff0000, 0xff00, 0xff, 0xff000000]; } } else if (BLOCK[four]) o.fmt = four;
+    }
+    return o;
+  }
+  const levelSize = (w, h, bs) => Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bs;
+
+  // the plain pixels of a DXT1, 3 or 5 level
+  function unpack(b, off, w, h, fmt) {
+    const out = new Uint8ClampedArray(w * h * 4), col = new Uint8Array(16), bs = BLOCK[fmt], al = new Uint8Array(8);
+    const c565 = (v, o) => { col[o] = (v >> 11 & 31) * 255 / 31; col[o + 1] = (v >> 5 & 63) * 255 / 63; col[o + 2] = (v & 31) * 255 / 31; col[o + 3] = 255; };
+    for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, off += bs) {
+      const o = fmt === 'DXT1' ? off : off + 8, a = b[o] | b[o + 1] << 8, c = b[o + 2] | b[o + 3] << 8;
+      c565(a, 0); c565(c, 4);
+      const four = fmt !== 'DXT1' || a > c;
+      for (let k = 0; k < 3; k++) { col[8 + k] = four ? (2 * col[k] + col[4 + k]) / 3 : (col[k] + col[4 + k]) / 2; col[12 + k] = four ? (col[k] + 2 * col[4 + k]) / 3 : 0; }
+      col[11] = 255; col[15] = four ? 255 : 0;
+      if (fmt === 'DXT5') { al[0] = b[off]; al[1] = b[off + 1]; if (al[0] > al[1]) for (let k = 1; k < 7; k++) al[k + 1] = ((7 - k) * al[0] + k * al[1]) / 7; else { for (let k = 1; k < 5; k++) al[k + 1] = ((5 - k) * al[0] + k * al[1]) / 5; al[6] = 0; al[7] = 255; } }
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+        if (by + y >= h || bx + x >= w) continue;
+        const i = y * 4 + x, s = (b[o + 4 + y] >> (x * 2) & 3) * 4, q = ((by + y) * w + bx + x) * 4;
+        out[q] = col[s]; out[q + 1] = col[s + 1]; out[q + 2] = col[s + 2];
+        if (fmt === 'DXT1') out[q + 3] = col[s + 3];
+        else if (fmt === 'DXT3') out[q + 3] = (b[off + (i >> 1)] >> ((i & 1) * 4) & 15) * 17;
+        else { const bit = i * 3, byte = off + 2 + (bit >> 3); out[q + 3] = al[(b[byte] | (byte + 1 < off + 8 ? b[byte + 1] << 8 : 0)) >> (bit & 7) & 7]; }
+      }
+    }
+    return out;
+  }
+  // an uncompressed dds (or a DX10 plain one)
+  function plainDds(b, D) {
+    const n = D.w * D.h, by = D.bits >> 3, out = new Uint8ClampedArray(n * 4);
+    if (by < 1 || by > 4 || D.off + n * by > b.length) return null;
+    const sh = D.mask.map(m => { if (!m) return null; let s = 0; while (!(m >>> s & 1)) s++; return [s, (m >>> s) >>> 0]; });
+    for (let k = 0, p = D.off; k < n; k++, p += by) {
+      let v = 0; for (let q = 0; q < by; q++) v |= b[p + q] << (8 * q);
+      for (let c = 0; c < 4; c++) out[k * 4 + c] = sh[c] ? ((v >>> sh[c][0]) & sh[c][1]) * 255 / sh[c][1] : c === 3 ? 255 : sh[0] ? out[k * 4] : 0;
+    }
+    return out;
+  }
+  // half the size: the mean of four pixels, colour weighted by how solid each is (a leaf's dark
+  // surround must not creep into its edge)
+  function half(px, w, h) {
+    const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), o = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let r = 0, g = 0, b = 0, a = 0, r1 = 0, g1 = 0, b1 = 0;
+      for (let k = 0; k < 4; k++) { const q = (Math.min(h - 1, y * 2 + (k >> 1)) * w + Math.min(w - 1, x * 2 + (k & 1))) * 4, al = px[q + 3]; r += px[q] * al; g += px[q + 1] * al; b += px[q + 2] * al; a += al; r1 += px[q]; g1 += px[q + 1]; b1 += px[q + 2]; }
+      const q = (y * W + x) * 4;
+      if (a) { o[q] = r / a; o[q + 1] = g / a; o[q + 2] = b / a; } else { o[q] = r1 / 4; o[q + 1] = g1 / 4; o[q + 2] = b1 / 4; }
+      o[q + 3] = a / 4;
+    }
+    return { px: o, w: W, h: H };
+  }
+  // pixels into DXT1 (solid) or DXT5 (see-through) blocks: each block's colours along the line between
+  // its two ends
+  function pack(px, w, h, alpha) {
+    const bs = alpha ? 16 : 8, out = new Uint8Array(levelSize(w, h, bs)), t = new Int32Array(64);
+    let o = 0;
+    for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, o += bs) {
+      let lr = 255, lg = 255, lb = 255, hr = 0, hg = 0, hb = 0, la = 255, ha = 0, mr = 0, mg = 0, mb = 0;
+      for (let k = 0; k < 16; k++) {
+        const q = (Math.min(h - 1, by + (k >> 2)) * w + Math.min(w - 1, bx + (k & 3))) * 4, r = px[q], g = px[q + 1], b = px[q + 2], a = px[q + 3];
+        t[k * 4] = r; t[k * 4 + 1] = g; t[k * 4 + 2] = b; t[k * 4 + 3] = a; mr += r; mg += g; mb += b;
+        if (r < lr) lr = r; if (r > hr) hr = r; if (g < lg) lg = g; if (g > hg) hg = g; if (b < lb) lb = b; if (b > hb) hb = b; if (a < la) la = a; if (a > ha) ha = a;
+      }
+      // (which corners of the block's colour box the line joins: by how red and blue go with green)
+      mr /= 16; mg /= 16; mb /= 16;
+      let rg = 0, bg = 0; for (let k = 0; k < 16; k++) { const g = t[k * 4 + 1] - mg; rg += (t[k * 4] - mr) * g; bg += (t[k * 4 + 2] - mb) * g; }
+      const ir = (hr - lr) >> 4, ig = (hg - lg) >> 4, ib = (hb - lb) >> 4;
+      lr += ir; hr -= ir; lg += ig; hg -= ig; lb += ib; hb -= ib;
+      if (rg < 0) { const s = lr; lr = hr; hr = s; } if (bg < 0) { const s = lb; lb = hb; hb = s; }
+      const p5 = (r, g, b) => (Math.round(r * 31 / 255) << 11) | (Math.round(g * 63 / 255) << 5) | Math.round(b * 31 / 255);
+      let c0 = p5(hr, hg, hb), c1 = p5(lr, lg, lb), c = alpha ? o + 8 : o;
+      if (c0 < c1) { const s = c0; c0 = c1; c1 = s; }
+      out[c] = c0; out[c + 1] = c0 >> 8; out[c + 2] = c1; out[c + 3] = c1 >> 8;
+      if (c0 !== c1) {
+        const R0 = (c0 >> 11 & 31) * 255 / 31, G0 = (c0 >> 5 & 63) * 255 / 63, B0 = (c0 & 31) * 255 / 31, dr = (c1 >> 11 & 31) * 255 / 31 - R0, dg = (c1 >> 5 & 63) * 255 / 63 - G0, db = (c1 & 31) * 255 / 31 - B0, dd = 3 / (dr * dr + dg * dg + db * db);
+        for (let k = 0; k < 16; k++) {
+          const s = Math.max(0, Math.min(3, Math.round(((t[k * 4] - R0) * dr + (t[k * 4 + 1] - G0) * dg + (t[k * 4 + 2] - B0) * db) * dd)));
+          out[c + 4 + (k >> 2)] |= (s === 0 ? 0 : s === 3 ? 1 : s + 1) << ((k & 3) * 2);
+        }
+      }
+      if (alpha) {
+        out[o] = ha; out[o + 1] = la;
+        if (ha > la) for (let k = 0; k < 16; k++) {
+          const s = Math.max(0, Math.min(7, Math.round((ha - t[k * 4 + 3]) * 7 / (ha - la)))), v = s === 0 ? 0 : s === 7 ? 1 : s + 1, bit = k * 3, q = o + 2 + (bit >> 3);
+          out[q] |= v << (bit & 7); if ((bit & 7) > 5) out[q + 1] |= v >> (8 - (bit & 7));
+        }
+      }
+    }
+    return out;
+  }
+  // a picture (png, jpg and what else the browser knows) as pixels, no larger than cap a side
+  async function picture(b, cap) {
+    if (typeof createImageBitmap === 'undefined') return null;
+    let im; try { im = await createImageBitmap(new Blob([b])); } catch (e) { return null; }
+    const k = Math.min(1, cap / Math.max(im.width, im.height)), w = Math.max(4, Math.round(im.width * k / 4) * 4), h = Math.max(4, Math.round(im.height * k / 4) * 4);
+    const g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); im.close();
+    return { px: g.getImageData(0, 0, w, h).data, w, h };
+  }
+  // a texture file into { fmt, w, h, levels: [bytes] }, or null where it cannot be read
+  async function texture(b, cap) {
+    const D = ddsHead(b);
+    let I = null;
+    if (D && D.fmt && !(D.w & 3) && !(D.h & 3)) {
+      const bs = BLOCK[D.fmt], lv = []; let p = D.off, w = D.w, h = D.h;
+      for (let m = 0; m < D.mips; m++) { const n = levelSize(w, h, bs); if (p + n > b.length) break; lv.push({ w, h, p, n }); p += n; if (w === 1 && h === 1) break; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); }
+      const keep = lv.filter(l => Math.max(l.w, l.h) <= cap);
+      // (as it is, where it has its smaller levels, down to 4 pixels)
+      if (keep.length && (keep.length > 2 || Math.max(keep[0].w, keep[0].h) <= 8 || D.fmt === 'BC7')) {
+        const k4 = keep.filter(l => l.w >= 4 && l.h >= 4); while (k4.length && ((k4[0].w & 3) || (k4[0].h & 3))) k4.shift(); const use = k4.length ? k4 : keep.slice(0, 1);
+        return { fmt: D.fmt, w: use[0].w, h: use[0].h, levels: use.map(l => b.slice(l.p, l.p + l.n)) };
+      }
+      if (D.fmt === 'BC7' || !lv.length) return null;
+      I = { px: unpack(b, lv[0].p, D.w, D.h, D.fmt), w: D.w, h: D.h };
+    } else if (D && D.bits && !D.fmt) { const px = plainDds(b, D); if (px) I = { px, w: D.w, h: D.h }; } else if (!D) I = await picture(b, cap);
+    if (!I) return null;
+    while (Math.max(I.w, I.h) > cap) I = half(I.px, I.w, I.h);
+    if ((I.w & 3) || (I.h & 3)) return null;
+    let alpha = false; for (let k = 3; k < I.px.length; k += 4) if (I.px[k] < 250) { alpha = true; break; }
+    const levels = [], w = I.w, h = I.h;
+    for (;;) { levels.push(pack(I.px, I.w, I.h, alpha)); if (I.w <= 4 || I.h <= 4) break; I = half(I.px, I.w, I.h); }
+    return { fmt: alpha ? 'DXT5' : 'DXT1', w, h, levels };
+  }
+  Object.assign(AC, { ddsHead, unpack, pack, half, texture });
+
+  // ---------- the scenery ----------
+  const GRID = 260, REACH = 1400;
+  const NOT = /^(AC_|groove|skidmarks)|_SHADOW$|sky[-_ ]?(dome|box|sphere)|^sky$/i;
+  const SLOTS = ['txDiffuse', 'txMask', 'txDetail', 'txDetailR', 'txDetailG', 'txDetailB', 'txDetailA'];
+  function makeScene(guide, sink) {
+    const mats = [], bySig = new Map(), groups = new Map(), texs = new Map(), lap = near(guide, 200);
+    let fileMats = [], tris = 0;
+    const S = {
+      // (maps of bumps and gloss are never drawn here: not kept)
+      want: (name, size) => !texs.has(name) && size < 200e6 && !/(_nm|_nrm|_norm|normal|_bump|_spec)[^/]*\.\w+$/i.test(name),
+      async texture(name, bytes) { texs.set(name, await texture(bytes, /road|asph|tarmac|track/i.test(name) ? 2048 : 1024)); },
+      materials(list) {
+        fileMats = list.map(m => {
+          const tex = {}; for (const s of SLOTS) if (m.tex[s] && texs.get(m.tex[s])) tex[s] = m.tex[s];
+          const props = {}; for (const k of ['ksDiffuse', 'ksAmbient', 'ksSpecular', 'ksSpecularEXP', 'ksEmissive', 'ksAlphaRef', 'multR', 'multG', 'multB', 'multA', 'detailUVMultiplier']) if (m.props[k] != null) props[k] = +m.props[k].toFixed(3);
+          const sig = JSON.stringify([m.shader, tex, m.blend, m.alphaTest, props]);
+          if (!bySig.has(sig)) { bySig.set(sig, mats.length); mats.push({ name: m.name, shader: m.shader, blend: m.blend, alphaTest: m.alphaTest, props, tex }); }
+          return bySig.get(sig);
+        });
+      },
+      mesh(m, W) {
+        if (!m.vis || !m.rend || !m.active || !m.nv || NOT.test(m.name)) return;
+        const mid = fileMats[m.mat]; if (mid == null) return;
+        const b = W.b, cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2, r = Math.hypot(b[3] - b[0], b[4] - b[1]) / 2;
+        const q = lap.one(cx, cy, REACH + Math.min(r, 6000)); if (!q || q.d - r > REACH) return;
+        const key = mid + ':' + Math.floor(cx / GRID) + ':' + Math.floor(cy / GRID);
+        let g = groups.get(key); if (!g) groups.set(key, g = { mid, i: Math.floor(cx / GRID), j: Math.floor(cy / GRID), parts: [], nv: 0, ni: 0, lod: 0, cast: 0 });
+        // (32 bytes a point: place, facing and picture place)
+        const P = W.P, v = m.v, M = m.M, n = m.nv, pos = new Float32Array(n * 3), nrm = new Int8Array(n * 4), uv = new Float32Array(n * 2);
+        for (let k = 0; k < n; k++) {
+          pos[k * 3] = P[k * 3]; pos[k * 3 + 1] = P[k * 3 + 2]; pos[k * 3 + 2] = P[k * 3 + 1];
+          const a = v[k * 11 + 3], h = v[k * 11 + 4], c = v[k * 11 + 5], x = a * M[0] + h * M[4] + c * M[8], y = a * M[1] + h * M[5] + c * M[9], z = a * M[2] + h * M[6] + c * M[10], l = 127 / (Math.hypot(x, y, z) || 1);
+          nrm[k * 4] = Math.round(x * l); nrm[k * 4 + 1] = Math.round(y * l); nrm[k * 4 + 2] = Math.round(z * l);
+          uv[k * 2] = v[k * 11 + 6]; uv[k * 2 + 1] = v[k * 11 + 7];
+        }
+        g.parts.push({ pos, nrm, uv, ix: m.ix, n }); g.nv += n; g.ni += m.ix.length; g.cast |= m.cast;
+        g.lod = Math.max(g.lod, m.lodOut > 0 ? m.lodOut : 1e9); tris += m.ix.length / 3;
+      },
+      // everything written out: textures first, then the groups; small groups of one material joined
+      // over three cells by three (a draw costs the same however small)
+      async write(progress) {
+        const used = new Set(); for (const m of mats) for (const s in m.tex) used.add(m.tex[s]);
+        const tex = {}; let to = 0, k = 0;
+        for (const name of used) {
+          const t = texs.get(name), lv = [];
+          for (const l of t.levels) { await sink.tex(l); lv.push([to, l.length]); to += l.length; }
+          tex[name] = { fmt: t.fmt, w: t.w, h: t.h, lv }; texs.set(name, null);
+          if (progress && !(++k & 15)) progress(0.4 * k / used.size);
+        }
+        const joined = new Map();
+        for (const [key, g] of groups) { const k2 = g.ni >= 9000 ? key : g.mid + ':s:' + Math.floor(g.i / 3) + ':' + Math.floor(g.j / 3), j = joined.get(k2); if (!j) joined.set(k2, Object.assign({}, g, { parts: g.parts.slice() })); else { j.parts.push(...g.parts); j.nv += g.nv; j.ni += g.ni; j.cast |= g.cast; j.lod = Math.max(j.lod, g.lod); } }
+        groups.clear();
+        const out = []; let off = 0, done = 0;
+        const put = async u8 => { await sink.geo(u8); off += u8.length; const pad = -off & 3; if (pad) { await sink.geo(new Uint8Array(pad)); off += pad; } };
+        for (const g of [...joined.values()].sort((a, b) => a.mid - b.mid)) {
+          const big = g.nv > 65535, pos = new Float32Array(g.nv * 3), nrm = new Int8Array(g.nv * 4), uv = new Float32Array(g.nv * 2), ix = big ? new Uint32Array(g.ni) : new Uint16Array(g.ni), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+          let v = 0, i = 0;
+          for (const p of g.parts) { pos.set(p.pos, v * 3); nrm.set(p.nrm, v * 4); uv.set(p.uv, v * 2); for (let q = 0; q < p.ix.length; q++) ix[i + q] = p.ix[q] + v; v += p.n; i += p.ix.length; }
+          g.parts = null;
+          for (let q = 0; q < pos.length; q++) { const a = q % 3; if (pos[q] < lo[a]) lo[a] = pos[q]; if (pos[q] > hi[a]) hi[a] = pos[q]; }
+          out.push({ m: g.mid, nv: g.nv, ni: g.ni, i32: big ? 1 : 0, off, lo: lo.map(q => +q.toFixed(2)), hi: hi.map(q => +q.toFixed(2)), lod: g.lod, cast: g.cast });
+          for (const a of [pos, nrm, uv, ix]) await put(new Uint8Array(a.buffer));
+          if (progress && !(++done & 15)) progress(0.4 + 0.6 * done / joined.size);
+        }
+        return { v: 1, mats, tex, groups: out, tris, geo: off, texBytes: to };
+      },
+    };
+    return S;
+  }
+  AC.makeScene = makeScene;
+
+  // ---------- the whole conversion ----------
+  // track, lay: from findTracks; sink: where the scenery's bytes go ({ tex(bytes), geo(bytes) }), null to
+  // leave the scenery out; say(share, words)
+  async function convert(track, lay, sink, say) {
+    const line = readLine(await readAll(lay.ai));
+    if (!line) throw new Trouble('badline', 'This track’s AI driving line cannot be read.');
+    const guide = guideOf(line), pl = lay.pit ? readLine(await readAll(lay.pit)) : null;
+    const pit = pl && pl.n > 10 ? even(pl, 1, true) : null;
+    const surf = readSurfaces(lay.surfaces ? text(await readAll(lay.surfaces)) : ''), gr = makeGround(guide, pit, 58), dummies = new Map();
+    const scene = sink ? makeScene(guide, sink) : null, total = Math.max(1, lay.size);
+    let got = 0, told = 0, phys = 0;
+    for (const f of lay.models) {
+      await readKn5(await f.open(), {
+        bytes: n => { got += n; const s = got / total; if (s - told > 0.01) { told = s; say(0.02 + 0.78 * Math.min(1, s), 'Reading the track'); } },
+        want: scene ? scene.want : null, texture: scene ? scene.texture : null,
+        materials: list => { if (scene) scene.materials(list); },
+        dummy: (name, M) => { const k = name.toUpperCase(); if (/^AC_(START|PIT|TIME)_/.test(k) && !dummies.has(k)) dummies.set(k, { x: M[12], y: M[14], z: M[13] }); },
+        mesh: m => {
+          if (!m.nv || !m.ix.length) return;
+          const W = worldOf(m);
+          if (gr.hits(W.b[0], W.b[1], W.b[3], W.b[4]) && addToGround(gr, surf, m, W)) phys++;
+          if (scene) scene.mesh(m, W);
+        },
+      });
+      await later();
+    }
+    if (!phys) throw new Trouble('noroad', 'No driving surface was found near the lap. The track is built in a way the game does not know.');
+    say(0.82, 'Measuring the road');
+    await later();
+    const D = survey(guide, pit, gr, dummies);
+    let S = null;
+    if (scene) { say(0.86, 'Saving the scenery'); S = await scene.write(p => say(0.86 + 0.13 * p, 'Saving the scenery')); }
+    return { survey: D, scene: S };
+  }
+  AC.convert = convert;
+  AC.readAll = readAll;
+})(typeof self !== 'undefined' ? self : globalThis);

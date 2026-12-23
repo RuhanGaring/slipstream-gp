@@ -345,7 +345,7 @@
     track(scr) {
       const el = scr.el, wrap = q(el, '.trk'), rail = q(el, '.rail'), note = panel(scr, 'trackinfo');
       const DEF = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
-      const col = words(scr, scr.items, (it, k) => (DEF[k] ? esc(short(DEF[k].name)) : 'New circuit'), 'long');
+      const col = words(scr, scr.items, (it, k) => (DEF[k] ? esc(short(DEF[k].name)) : it.imp ? 'Import a track' : 'New circuit'), 'long');
       rail.remove(); el.appendChild(col); wheel(scr, col);
       el.insertBefore(h('h1', 'pg-t', 'Choose a circuit'), col);
       const map = h('div', 'bigmap', '<canvas></canvas><canvas></canvas><div class="lg"><span class="g1">Start</span><span class="g2">Sector</span><span class="g3">Overtake zone</span></div>');
@@ -353,8 +353,8 @@
       const o = { w: 5, pad: 46, full: true, time: 3.2 };
       scr.items.forEach((it, k) => onFocus(it, () => {
         const id = DEF[k] ? DEF[k].id : 'gen-' + (F1.Game.flow.genSeed || 1);
-        map.classList.toggle('gen', !DEF[k]);
-        line(map.children[0], id, DEF[k] ? o : { w: 5, pad: 46 }); raf(() => { if (map.children[0]._draw) map.children[0]._draw(); light(map.children[1], id, o); });
+        map.classList.toggle('gen', !DEF[k]); map.style.visibility = it.imp ? 'hidden' : '';
+        if (!it.imp) line(map.children[0], id, DEF[k] ? o : { w: 5, pad: 46 }); raf(() => { if (map.children[0]._draw) map.children[0]._draw(); light(map.children[1], id, o); });
         const name = html(wrap, '.trk-name'), meta = html(wrap, '.trk-meta'), st = qa(wrap, '.trk-stats > div').map(x => [html(x, 'b').replace('KM', 'km').replace('NO TIME', 'No time'), text(x, 'span')]);
         note.innerHTML = `<h2>${name}</h2><p class="ct">${meta}</p><p>${html(wrap, '.trk-blurb')}</p>${st.length ? facts(st) : ''}`;
         for (const s of qa(note, '.ct > span:not(.flg):not(.dot)')) s.textContent = calm(s.textContent);

@@ -606,7 +606,7 @@
       let want = 0;
       every(scr, (it, k) => {
         const my = ++want;
-        requestAnimationFrame(() => { if (my !== want || !cv.isConnected) return; try { plan(cv, k < ALL.length ? peek(ALL[k].id) : F1.Race.getTrack('gen-' + (F1.Game.flow.genSeed || 1))); } catch (e) { cv.getContext('2d').clearRect(0, 0, 1e4, 1e4); } });
+        requestAnimationFrame(() => { if (my !== want || !cv.isConnected) return; if (it.imp) { cv.getContext('2d').clearRect(0, 0, 1e4, 1e4); return; } try { plan(cv, k < ALL.length ? peek(ALL[k].id) : F1.Race.getTrack('gen-' + (F1.Game.flow.genSeed || 1))); } catch (e) { cv.getContext('2d').clearRect(0, 0, 1e4, 1e4); } });
       });
     },
 
