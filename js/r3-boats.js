@@ -148,7 +148,7 @@
     const S3 = F1.R3S.U; if (bodyM) return;
     const base = (sh, S) => {
       if (!/uniform float uSelfK/.test(sh.fragmentShader)) { sh.uniforms.uSelfK = S3.uSelfK; sh.fragmentShader = 'uniform float uSelfK;\n' + sh.fragmentShader; }
-      sh.vertexShader = 'attribute vec4 aE; attribute vec4 iB; varying vec3 vBe;\n' + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= mix(vec3(1.0), iB.rgb, aE.w); vBe = aE.rgb * iB.w;'); void S;
+      sh.vertexShader = 'attribute vec4 aE; attribute vec4 iB; varying vec3 vBe;\n' + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= mix(vec3(1.0), iB.rgb, aE.w); vBe = aE.rgb * iB.w + vColor.rgb * vec3(0.036, 0.038, 0.044) + vec3(0.003, 0.0033, 0.004);'); void S; // (the glow of a lit town on both shores: without it a dark hull at anchor was a black slab)
       sh.fragmentShader = 'varying vec3 vBe;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vBe * ' + NIGHT + ';');
     };
     bodyM = std({ vertexColors: true, roughness: 0.3, metalness: 0 }); bodyM.userData = { patchKey: 'boat', patchExtra: sh => base(sh) };
