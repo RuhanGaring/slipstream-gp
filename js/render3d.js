@@ -6428,7 +6428,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
     // the sea: one sheet at sea level, the land above it
     const sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate(cx, 0.15, cz);
-    const water = add(sg, M.water);
+    const water = add(sg, M.water); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M);
     // the whole road system: the graph's mesh, with the barriers' openings at every side street
     W2.townGates = tr.townGates = yield* townRoadsG(tr, W2, add, M, inside);
     yield 'town gy';
@@ -6478,34 +6478,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (const pl of site.fingers || []) strip(dk, pl[0], pl[1], 1.1, 0.25, 0.65);
       add((yield* geoOf(dk)), M.concrete, { cast: true }); add((yield* geoOf(rock)), M.vcol, { cast: true });
     }
-    // yachts: white hulls, a deckhouse or two (the big ones three), the odd mast
+    // the boats in their berths (js/r3-boats.js): yachts from 17 m, below that open motorboats, small cruisers and the odd sailing boat
     yield 'town 4271';
     {
-      const hull = new Batch(true), cabin = new Batch(true), mast = new Batch(false), glass = new Batch(false);
-      const hs = new THREE.Shape(); [[-0.5, -0.5], [0.2, -0.5], [0.5, 0], [0.2, 0.5], [-0.5, 0.5]].forEach(([x, y], k) => (k ? hs.lineTo(x, y) : hs.moveTo(x, y)));
-      const hg = new THREE.ExtrudeGeometry(hs, { depth: 1, bevelEnabled: false }); hg.rotateX(-Math.PI / 2);
-      // (not a slab: the deck rises to the bow, the stem rakes back to the waterline and the sides
-      // flare out from a narrower bottom. The same vertices, moved.)
-      { const p = hg.attributes.position; for (let q = 0; q < p.count; q++) { const x = p.getX(q); if (p.getY(q) > 0.5) p.setY(q, 1 + Math.max(0, x + 0.1) * 0.45); else { p.setZ(q, p.getZ(q) * 0.6); if (x > 0.3) p.setX(q, 0.34); } } hg.computeVertexNormals(); }
-      const cb = new THREE.BoxGeometry(1, 1, 1), mg = new THREE.CylinderGeometry(0.06, 0.09, 1, 5); mg.translate(0, 0.5, 0);
-      // (a deckhouse is no brick: its top is shorter than its foot and sits aft, so the screen rakes
-      // back hard and the stern a little, each deck stepping back from the one below. The same box.)
-      { const p = cb.attributes.position; for (let q = 0; q < p.count; q++) if (p.getY(q) > 0) p.setX(q, p.getX(q) * 0.72 - 0.08); cb.computeVertexNormals(); }
+      const L = [], br = U.rng(5077 + (tr.def.seed || 1)), rgb = c => { const q = col(c); return [q.r, q.g, q.b]; };
       for (const it of W2.boats || []) {
-        const l = it.l, w = l * (it.big ? 0.19 : 0.3), ry = -it.h, f = (k, h0) => [it.x + Math.cos(it.h) * l * k, h0, it.y + Math.sin(it.h) * l * k];
-        const fb = l * 0.085 + 0.6;
-        hull.add(hg, mat(it.x, -0.5, it.y, ry, l, fb + 0.5, w), col(it.col));
-        const decks = it.big ? 2 + (l > 40 ? 1 : 0) : 1, dh = it.big ? 2.3 : 1.9;
-        for (let dI = 0; dI < decks; dI++) {
-          const k = 1 - dI * 0.2, [x, y, z] = f(-0.08 - dI * 0.035, fb + dh * 0.42 + dI * dh);
-          cabin.add(cb, mat(x, y, z, ry, l * 0.5 * k, dh - 0.2, w * 0.8 * k), col(dI % 2 ? '#e9ecef' : '#f7f8f6'));
-          const [gx, gy2, gz] = f(-0.08 - dI * 0.035 + 0.01, fb + dh * 0.5 + dI * dh);
-          glass.add(cb, mat(gx, gy2, gz, ry, l * 0.5 * k + 0.06, dh * 0.38, w * 0.8 * k + 0.06));
-        }
-        if (!it.big && rnd() < 0.3) { const [x, , z] = f(0.05, 0); mast.add(mg, mat(x, fb, z, 0, 1, l * 1.1, 1)); }
+        const mast = !it.big && rnd() < 0.3; // (this draw of rnd is kept in its place: what follows is laid out by the same row of numbers)
+        const c = rgb(it.col); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, kind: mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch', col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
-      add((yield* geoOf(hull)), M.vcol, { cast: true }); add((yield* geoOf(cabin)), M.vcol, { cast: true }); add((yield* geoOf(mast)), M.white);
-      add((yield* geoOf(glass)), M.dark);
+      if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
     }
     // the tunnel under the seafront hotel (js/r3-tunnel.js)
     yield 'town tunnel';
