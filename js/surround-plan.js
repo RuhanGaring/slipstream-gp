@@ -102,11 +102,11 @@
     };
     const fill = (r, poly, a0, share, kinds) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0; poly.forEach((p, k) => { const e = poly[(k + 1) % poly.length]; A += p[0] * e[1] - e[0] * p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); A = Math.abs(A) / 2; let want = Math.max(1, Math.round(A / 1000 * share)), n = 0; const aG = turn(r, a0, (x0 + x1) / 2, (y0 + y1) / 2); for (let t = 0, T = Math.max(46, Math.min(260, want * 5)); t < T && want > 0; t++) { const x = r.R(x0, x1), y = r.R(y0, y1); if (!inside(poly, x, y)) continue; const m = setGroup(r, r.pick(kinds), x, y, r.yes(0.55) ? aG + (r.yes(0.4) ? PI / 2 : 0) : turn(r, a0, x, y), poly); if (m) { n += m; want--; } } return n; };
 
-    for (const f of [paddock, stands, yards, buildings, outer, neighbours, widen, lanesOut, oldTrack, loose, furniture]) { const g = f(); if (g) yield* g; yield 'surroundings'; } yield* grow();
+    for (const f of [paddock, stands, yards, buildings, outer, neighbours, widen, lanesOut, waysIn, oldTrack, loose, furniture]) { const g = f(); if (g) yield* g; yield 'surroundings'; } yield* grow();
     // (the site plan's own lists now hold what is left of them: js/render.js reads those)
     // (how far off a tree is still a model and not its picture: 125 m, less where the lap runs through thick woods, so that
-    // some 170 trees at most are models at four places out of five)
-    { const n = []; for (let q = 0; q < 60; q++) { const i = Math.floor(q * N / 60), x = tr.x[i], y = tr.y[i]; let c = 0; for (const t of S.trees) if (!t.shrub && Math.abs(t.x - x) < 125 && Math.abs(t.y - y) < 125 && Math.hypot(t.x - x, t.y - y) < 125) c++; n.push(c); } n.sort((a, b) => a - b); S.treeR = Math.round(U.clamp(125 * Math.sqrt(170 / Math.max(1, n[48])), 85, 125)); }
+    // some 300 trees at most are models at four places out of five; js/r3-eztree.js draws those in front of the camera)
+    { const n = []; for (let q = 0; q < 60; q++) { const i = Math.floor(q * N / 60), x = tr.x[i], y = tr.y[i]; let c = 0; for (const t of S.trees) if (!t.shrub && Math.abs(t.x - x) < 125 && Math.abs(t.y - y) < 125 && Math.hypot(t.x - x, t.y - y) < 125) c++; n.push(c); } n.sort((a, b) => a - b); S.treeR = Math.round(U.clamp(125 * Math.sqrt(300 / Math.max(1, n[48])), 90, 125)); }
     P.stands = []; P.belt = 0; P.woods = P.woods; for (const o of S.pave) P.clear.push({ poly: o.poly, only: 'fields' });
     return S;
 
@@ -241,7 +241,7 @@
         // (its edges not square: laid along what was there)
         const c = corners(b), k1 = r.R(-0.14, 0.14), k2 = r.R(-0.14, 0.14), m = 6, L = (p2, q2) => Array.from({ length: m + 1 }, (_, e) => [p2[0] + (q2[0] - p2[0]) * e / m, p2[1] + (q2[1] - p2[1]) * e / m]), mv = (p2, q2, k) => [p2[0] + (q2[0] - p2[0]) * Math.max(0, k), p2[1] + (q2[1] - p2[1]) * Math.max(0, k)];
         const Y = pave(L(mv(c[0], c[3], k1), mv(c[1], c[2], k2)), L(mv(c[3], c[0], -k1), mv(c[2], c[1], -k2)), paveKind(r), a); done.push(p); got++;
-        fill(r, Y.poly, a, r.yes(0.25) ? 0.1 : r.R(0.2, 0.8), { lorries: 2, vans: 2.4, cabins: 1.4, stores: 1.6, tents: 0.7 }); const e = c[Math.floor(r.r() * 4)], q2 = [e[0] + (b.x - e[0]) * 0.2, e[1] + (b.y - e[1]) * 0.2]; wayOut(r, q2, a, Y.kind === 'gravel' ? 'gravel' : 'worn', 1);
+        fill(r, Y.poly, a, r.yes(0.12) ? 0.12 : r.R(0.35, 1.2), { lorries: 2, vans: 2.4, cabins: 1.4, stores: 1.6, tents: 0.7 }); const e = c[Math.floor(r.r() * 4)], q2 = [e[0] + (b.x - e[0]) * 0.2, e[1] + (b.y - e[1]) * 0.2]; wayOut(r, q2, a, Y.kind === 'gravel' ? 'gravel' : 'worn', 1);
       }
     }
 
@@ -263,7 +263,7 @@
         else { // a kart track: a small lap of its own, its paddock a hut and a few vans
           const m = 9, R = Array.from({ length: m }, (_, e) => { const an = e / m * 2 * PI, k2 = e % 2 ? r.R(0.42, 0.62) : r.R(0.78, 0.94); return [Math.cos(an) * w / 2 * k2, Math.sin(an) * h / 2 * k2]; }), Q = []; for (let e = 0; e < m; e++) { const g = [-1, 0, 1, 2].map(x => R[(e + x + m) % m]); for (let u = 0; u < 7; u++) { const t2 = u / 7, f2 = x => 0.5 * (2 * g[1][x] + (g[2][x] - g[0][x]) * t2 + (2 * g[0][x] - 5 * g[1][x] + 4 * g[2][x] - g[3][x]) * t2 * t2 + (3 * g[1][x] - g[0][x] - 3 * g[2][x] + g[3][x]) * t2 * t2 * t2); Q.push(P2(f2(0), f2(1))); } }
           const A = [], B = []; for (let e = 0; e <= Q.length; e++) { const x = Q[e % Q.length], a2 = Q[(e + Q.length - 1) % Q.length], b2 = Q[(e + 1) % Q.length], l = Math.hypot(b2[0] - a2[0], b2[1] - a2[1]) || 1, nx = -(b2[1] - a2[1]) / l, ny = (b2[0] - a2[0]) / l; A.push([x[0] - nx * 3.6, x[1] - ny * 3.6]); B.push([x[0] + nx * 3.6, x[1] + ny * 3.6]); if (e % 7 === 3 && r.yes(0.8)) { const o = 6 + r.r() * 2; const z = { x: x[0] + nx * o, y: x[1] + ny * o, w: r.R(5, 11), h: 0.7, a: Math.atan2(ny, nx) + PI / 2 }; if (!O.hit(z, 1, SOLID | PAVE)) S.houses.push({ kind: 'tyres', x: z.x, y: z.y, w: z.w, h: z.h, a: z.a, hgt: 1, seed: e }); } }
-          for (let e = 0; e + 7 <= Q.length; e += 7) pave(A.slice(e, e + 8), B.slice(e, e + 8), 'asphalt', a); add('block', -w / 2 + 6, -h / 2 + 5, 15, 7, 3.4); add('hut', w / 2 - 6, h / 2 - 5, 6, 3.5, 2.8);
+          for (let e = 0; e + 7 <= Q.length; e += 7) pave(A.slice(e, e + 8), B.slice(e, e + 8), 'asphalt', a).lane = 1; add('block', -w / 2 + 6, -h / 2 + 5, 15, 7, 3.4); add('hut', w / 2 - 6, h / 2 - 5, 6, 3.5, 2.8);
         }
         const e = cs[Math.floor(r.r() * 4)]; wayOut(r, [e[0] + (p[0] - e[0]) * 0.1, e[1] + (p[1] - e[1]) * 0.1], a, 'worn', 1); O.put(b, TREE);
       }
@@ -284,6 +284,23 @@
       const r = stream(tr.id, 'lanes');
       for (const o of S.openings) { const sg = o.side ? 1 : -1, h = head(o.i) + sg * PI / 2, p = at(o.side, o.i - Math.round(o.lead / 2), 1.1), off = sv.off[o.side][mod(o.i, N)], a = h + r.sign() * r.R(0, 42) * D2R - 0; if (!isNaN(off)) { const e = at(o.side, o.i + ms(r.R(3, 9)), off); lane([p, e], r.R(4.4, 5.6), 'worn', { from: 6 }); if (r.yes(0.55)) wayOut(r, e, a, 'worn', 1); } else { const l = r.R(26, 90); if (!lane([p, [p[0] + Math.cos(h) * 7, p[1] + Math.sin(h) * 7], [p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l]], r.R(4.6, 6.8), old ? 'gravel' : 'worn', { from: 7 })) lane([p, [p[0] + Math.cos(h) * 16, p[1] + Math.sin(h) * 16]], 5, 'gravel', { from: 7 }); } }
       for (const s of S.service) for (const e of [0, s.pts.length - 1]) if (r.yes(0.55)) { const p = s.pts[e]; wayOut(r, [p[0], p[1]], head(p[2]) + (s.side ? 1 : -1) * PI / 2 + (e ? -0.7 : 0.7) * (s.side ? 1 : -1), 'worn', 1); }
+    }
+
+    // No yard without a way to drive onto it: one that no lane, no road and no other yard touches gets its own, to the nearest
+    // place of the marshals' road, of another lane or of the public road that can be reached.
+    function* waysIn() {
+      const r = stream(tr.id, 'ways in'), near = (P2, x, y, d) => { for (let k = 0, f = P2.length - 1; k < P2.length; f = k++) { const a = P2[f], b = P2[k], ux = b[0] - a[0], uy = b[1] - a[1], t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy || 1e-9), 0, 1); if (Math.hypot(x - a[0] - ux * t, y - a[1] - uy * t) < d) return true; } return inside(P2, x, y); };
+      const yards2 = S.pave.filter(o => !o.lane); let got = 0, left = 0;
+      for (const Y of yards2) {
+        yield 'surroundings'; const Q = Y.poly; let A = 0; Q.forEach((p, k) => { const e = Q[(k + 1) % Q.length]; A += p[0] * e[1] - e[0] * p[1]; }); if (Math.abs(A) / 2 < 260) continue; let cx = 0, cy = 0; for (const p of Q) { cx += p[0] / Q.length; cy += p[1] / Q.length; }
+        const reach = Math.max(...Q.map(p => Math.hypot(p[0] - cx, p[1] - cy))) + 8;
+        if (S.service.some(s => s.pts.some(p => Math.hypot(p[0] - cx, p[1] - cy) < reach && near(Q, p[0], p[1], s.w / 2 + 1.5))) || S.lanes.some(l => [l.pts[0], l.pts[l.pts.length - 1], l.pts[l.pts.length >> 1]].some(p => near(Q, p[0], p[1], 2.5))) || publics.some(o => o.pts.some(p => near(Q, p[0], p[1], 5)))) continue;
+        const T2 = []; for (const s of S.service) for (let k = 0; k < s.pts.length; k += 4) T2.push(s.pts[k]); for (const l of S.lanes) for (let k = 0; k < l.pts.length; k += 3) T2.push(l.pts[k]); for (const o of publics) for (let k = 0; k < o.pts.length; k += 3) T2.push(o.pts[k]);
+        const c = T2.map(p => [Math.hypot(p[0] - cx, p[1] - cy) * (1 + 0.15 * r.r()), p]).filter(e => e[0] < reach + 190).sort((a, b) => a[0] - b[0]), w = r.R(4, 6.2), kd = Y.kind === 'gravel' ? 'gravel' : r.of(['worn', 'worn', 'gravel', 'asphalt']); let ok = null;
+        for (let k = 0; k < Math.min(c.length, 90) && !ok; k += 3) { const e = c[k][1], S2 = Q.map((p, q3) => { const b = Q[(q3 + 1) % Q.length]; return [(p[0] + b[0]) / 2, (p[1] + b[1]) / 2]; }).sort((a, b) => Math.hypot(a[0] - e[0], a[1] - e[1]) - Math.hypot(b[0] - e[0], b[1] - e[1])); for (const m of S2.slice(0, 2)) { const l = Math.hypot(cx - m[0], cy - m[1]) || 1, p = [m[0] + (cx - m[0]) / l * 2.2, m[1] + (cy - m[1]) / l * 2.2], bd = r.R(-0.14, 0.14), h = [(p[0] + e[0]) / 2 - (e[1] - p[1]) * bd, (p[1] + e[1]) / 2 + (e[0] - p[0]) * bd]; ok = lane([p, h, [e[0], e[1]]], w, kd); if (ok) break; } }
+        if (ok) got++; else left++;
+      }
+      S.ways = [got, left];
     }
 
     // ---------- where the lap once went ----------
@@ -373,6 +390,11 @@
         else for (let c = 0, m = Math.max(1, Math.round(z.len / 55 * some)); c < m; c++) { const e = at(sd, i0 + Math.floor(r.r() * n2), g + r.R(0, 60)); plant(e[0], e[1], H * r.R(0.8, 1.25), kd); if (!palm && r.yes(0.4)) plant(e[0] + r.R(-5, 5), e[1] + r.R(-5, 5), r.R(1.2, 2.8), r.of(bushes), { shrub: 1 }); }
         // (what seeds itself where nobody mows: along a fence, round the foot of a pole)
         if (!palm && (z.k === 'open' || z.k === 'trees') && r.yes(0.6)) { const b = r.of(bushes), c0 = Math.floor(r.r() * n2), e0 = r.R(5, 26); for (let q2 = 0, m = Math.round(r.R(3, 12)); q2 < m; q2++) { const e = at(sd, i0 + c0 + ms(r.R(-16, 16)), e0 + r.R(-3, 3)); plant(e[0], e[1], r.R(0.9, 2.6), b, { shrub: 1 }); } }
+      }
+      // (a few groves of date palms are left of the farm that was here: rows both ways, a palm missing here and there)
+      if (palm) {
+        const g2 = stream(tr.id, 'groves'); let want = 3 + Math.floor(g2.r() * 3);
+        for (let t = 0; t < 90 && want > 0; t++) { const sd = g2.yes(0.5) ? 1 : 0, i = Math.floor(g2.r() * N), w = g2.R(28, 86), h = g2.R(18, 54), c = at(sd, i, g2.R(12, 60) + h / 2), a = head(i) + g2.R(-0.5, 0.5); if (gap(c[0], c[1]) < h / 2 + 5 || O.on(c[0], c[1], h * 0.45, SOLID | ROAD | PAVE)) continue; const p = g2.R(6.6, 8.8), H = g2.R(7, 12), ca = Math.cos(a), sa = Math.sin(a), n0 = S.trees.length; for (let u = -w / 2; u <= w / 2; u += p) for (let v = -h / 2; v <= h / 2; v += p) { if (g2.yes(0.13) || (2 * u / w) ** 4 + (2 * v / h) ** 4 > 1.1) continue; const x = u + g2.R(-0.6, 0.6), y = v + g2.R(-0.6, 0.6); plant(c[0] + x * ca - y * sa, c[1] + x * sa + y * ca, H * g2.R(0.82, 1.12), 'palm'); } if (S.trees.length - n0 > 8) want--; }
       }
       // (in the desert nothing grows by itself: what palms there are were planted in rows, of one age and one spacing to a row,
       // along the ways in, behind the stands and round the paddock)

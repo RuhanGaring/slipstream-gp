@@ -78,45 +78,51 @@
   // kind's own edge from its distance, so asphalt meets gravel on a clean line whatever the grid, and lanes and yards join
   // without a seam. The lap's ground lies under it (X.gy: the height js/render3d.js draws there).
   const KINDS = { asphalt: 0, worn: 1, concrete: 2, old: 3, gravel: 4 }, CLIP = 7, SQ = 3, TILE = 480;
+  // (CUT: how far past its edge the surface is still drawn, for the worn strip of stones and thin grass along it)
+  const sandy = tr => tr.def.style === 'modern' && tr.def.look !== 'lonestar';
   function* pavedGeo(tr, X) {
-    const S = tr.s12, { THREE } = X, V = new Map(), at = (i, j) => { const k = (i + 4096) * 16384 + j + 4096; let v = V.get(k); if (!v) V.set(k, v = { i, j, s: [-CLIP, -CLIP, -CLIP, -CLIP, -CLIP], a: 0, m: -CLIP, lat: 99, y: NaN, n: 0 }); return v; };
+    const S = tr.s12, { THREE } = X, CUT = sandy(tr) ? 0 : -1.6, V = new Map(), at = (i, j) => { const k = (i + 4096) * 16384 + j + 4096; let v = V.get(k); if (!v) V.set(k, v = { i, j, s: [-CLIP, -CLIP, -CLIP, -CLIP, -CLIP], a: 0, m: -CLIP, lat: 99, y: NaN, n: 0 }); return v; };
     const seg = (x, y, a, b) => { const ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy || 1e-9, t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / l2, 0, 1), dx = x - a[0] - ux * t, dy = y - a[1] - uy * t; return [Math.hypot(dx, dy), ux * dy - uy * dx > 0 ? 1 : -1]; };
     const mark = (v, k, d, a, id) => { if (d > v.s[k]) v.s[k] = d; if (d > v.m) { v.m = d; v.a = a; v.n = id; } };
     let id = 0;
     for (const o of S.pave) {
       const Q = o.poly, k = KINDS[o.kind] || 0; id++; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       // (a corner cut into a very sharp point would run out of the grid: held to half its neighbours' depth by the clip)
-      for (let i = Math.floor((x0 - 4) / SQ); i <= (x1 + 4) / SQ; i++) for (let j = Math.floor((y0 - 4) / SQ); j <= (y1 + 4) / SQ; j++) {
+      for (let i = Math.floor((x0 - 6) / SQ); i <= (x1 + 6) / SQ; i++) for (let j = Math.floor((y0 - 6) / SQ); j <= (y1 + 6) / SQ; j++) {
         const x = i * SQ, y = j * SQ; let d = CLIP * CLIP * 4, c = false; for (let e = 0, f = Q.length - 1; e < Q.length; f = e++) { const a = Q[f], b = Q[e], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy; if (l2 > 1e-6) { const t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / l2, 0, 1), dx = x - a[0] - ux * t, dy = y - a[1] - uy * t; d = Math.min(d, dx * dx + dy * dy); } if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
-        d = Math.min(CLIP, Math.sqrt(d)); if (!c) d = -d; if (d > -4.4) mark(at(i, j), k, d, o.a, id);
+        d = Math.min(CLIP, Math.sqrt(d)); if (!c) d = -d; if (d > -6) { const v = at(i, j); mark(v, k, d, o.a, id); if (o.lane && d > -3 && v.lat > 8.9) v.lat = 8.9; }
       }
       if ((id & 7) === 0) yield 'paved ground';
     }
     for (const r of S.service) {
       const P = r.pts, hw = r.w / 2; id++;
       for (let q = 0; q + 1 < P.length; q++) {
-        const a = P[q], b = P[q + 1], R = hw + 4.4, an = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        const a = P[q], b = P[q + 1], R = hw + 6, an = Math.atan2(b[1] - a[1], b[0] - a[0]);
         for (let i = Math.floor((Math.min(a[0], b[0]) - R) / SQ); i <= (Math.max(a[0], b[0]) + R) / SQ; i++) for (let j = Math.floor((Math.min(a[1], b[1]) - R) / SQ); j <= (Math.max(a[1], b[1]) + R) / SQ; j++) { const [d, sg] = seg(i * SQ, j * SQ, a, b); if (d > R) continue; const v = at(i, j); mark(v, 1, hw - d, an, id); if (d < Math.abs(v.lat)) v.lat = d * sg; }
       }
       yield 'paved roads';
     }
+    // how deep each point lies in the whole of it (where a yard meets a road each has its edge, but the ground has none)
+    { const nb = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], L = [...V.values()].filter(v => v.m > 0), get = (i, j) => V.get((i + 4096) * 16384 + j + 4096);
+      for (const v of L) v.u = 9; for (const v of L) for (const [a, b] of nb) { const o = get(v.i + a, v.j + b); if (!o || o.m <= 0) { v.u = Math.min(v.m, 3); break; } }
+      for (let t = 0; t < 3; t++) { yield 'paved ground'; for (const v of L) for (const [a, b] of nb) { const o = get(v.i + a, v.j + b); if (o && o.m > 0) v.u = Math.min(v.u, o.u + SQ * (a && b ? 1.41 : 1)); } } }
     // the squares: cut along the outer edge (marching squares), every square its own copy of its corners, so a square has
     // one frame for its slabs and seams
     const T = new Map(), get = (i, j) => V.get((i + 4096) * 16384 + j + 4096), hgt = v => { if (v.y !== v.y) v.y = X.gy(v.i * SQ, v.j * SQ) + 0.055; return v.y; }; let nq = 0;
     for (const v of V.values()) {
       if ((++nq & 1023) === 0) yield 'paved squares';
-      const c = [v, get(v.i + 1, v.j), get(v.i + 1, v.j + 1), get(v.i, v.j + 1)]; if (!c[1] || !c[2] || !c[3] || c.every(o => o.m <= 0)) continue;
+      const c = [v, get(v.i + 1, v.j), get(v.i + 1, v.j + 1), get(v.i, v.j + 1)]; if (!c[1] || !c[2] || !c[3] || c.every(o => o.m <= CUT)) continue;
       const lead = c.reduce((a, b) => (b.m > a.m ? b : a)), ca = Math.cos(lead.a), sa = Math.sin(lead.a), road = c.every(o => Math.abs(o.lat) < 9) && Math.max(...c.map(o => o.lat)) - Math.min(...c.map(o => o.lat)) < 5 ? 1 : 0;
-      const poly = []; for (let e = 0; e < 4; e++) { const a = c[e], b = c[(e + 1) % 4]; if (a.m > 0) poly.push([a, a, 0]); if ((a.m > 0) !== (b.m > 0)) poly.push([a, b, a.m / (a.m - b.m)]); }
+      const poly = []; for (let e = 0; e < 4; e++) { const a = c[e], b = c[(e + 1) % 4]; if (a.m > CUT) poly.push([a, a, 0]); if ((a.m > CUT) !== (b.m > CUT)) poly.push([a, b, (a.m - CUT) / (a.m - b.m)]); }
       const key = Math.floor(v.i * SQ / TILE) + ',' + Math.floor(v.j * SQ / TILE); let t = T.get(key); if (!t) T.set(key, t = { p: [], s: [], g: [], f: [], ix: [], n: 0 });
       for (const [a, b, u] of poly) {
         const w = 1 - u, L = (p, q) => p * w + q * u; t.p.push(L(a.i, b.i) * SQ, L(hgt(a), hgt(b)), L(a.j, b.j) * SQ);
-        t.s.push(L(a.s[0], b.s[0]), L(a.s[1], b.s[1]), L(a.s[2], b.s[2]), L(a.s[3], b.s[3])); t.g.push(L(a.s[4], b.s[4]), road ? L(a.lat, b.lat) : 99, (lead.n * 0.61803) % 1); t.f.push(ca, sa);
+        t.s.push(L(a.s[0], b.s[0]), L(a.s[1], b.s[1]), L(a.s[2], b.s[2]), L(a.s[3], b.s[3])); t.g.push(L(a.s[4], b.s[4]), road ? L(a.lat, b.lat) : 99, (lead.n * 0.61803) % 1); t.f.push(ca, sa, L(a.m > 0 ? a.u : a.m, b.m > 0 ? b.u : b.m));
       }
       for (let e = 1; e + 1 < poly.length; e++) t.ix.push(t.n, t.n + e + 1, t.n + e); t.n += poly.length;
     }
     const out = [];
-    for (const t of T.values()) { const g = new THREE.BufferGeometry(), n = new Float32Array(t.n * 3), uv = new Float32Array(t.n * 2); for (let k = 0; k < t.n; k++) { n[k * 3 + 1] = 1; uv[k * 2] = t.p[k * 3] / 3.5; uv[k * 2 + 1] = t.p[k * 3 + 2] / 3.5; } g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aPvS', new THREE.Float32BufferAttribute(t.s, 4)); g.setAttribute('aPvG', new THREE.Float32BufferAttribute(t.g, 3)); g.setAttribute('aPvF', new THREE.Float32BufferAttribute(t.f, 2)); g.setIndex(t.ix); g.computeBoundingSphere(); out.push(g); }
+    for (const t of T.values()) { const g = new THREE.BufferGeometry(), n = new Float32Array(t.n * 3), uv = new Float32Array(t.n * 2); for (let k = 0; k < t.n; k++) { n[k * 3 + 1] = 1; uv[k * 2] = t.p[k * 3] / 3.5; uv[k * 2 + 1] = t.p[k * 3 + 2] / 3.5; } g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aPvS', new THREE.Float32BufferAttribute(t.s, 4)); g.setAttribute('aPvG', new THREE.Float32BufferAttribute(t.g, 3)); g.setAttribute('aPvF', new THREE.Float32BufferAttribute(t.f, 3)); g.setIndex(t.ix); g.computeBoundingSphere(); out.push(g); }
     return out;
   }
   const PNOISE = 'float pvH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat pvN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pvH(i), pvH(i + vec2(1.0, 0.0)), f.x), mix(pvH(i + vec2(0.0, 1.0)), pvH(i + vec2(1.0, 1.0)), f.x), f.y); }\n';
@@ -126,16 +132,18 @@
     if (pavedM[sand]) return pavedM[sand]; const ph = X.T.has('asphalt'), m = X.std({ color: '#ffffff', map: ph ? X.T.photo('asphalt', 1) : null, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.userData.wetK = [0.7, 0.6]; if (ph) { X.noTile(m); m.color.setRGB(2.1, 2.1, 2.0); }
     const prev = m.userData.patchExtra || null, far = (X.lite ? '#define PV_LITE\n' : '') + (sand ? '#define PV_SAND\n' : ''); m.userData.patchKey = (m.userData.patchKey || '') + '_paved' + (X.lite ? 'l' : '') + (sand ? 's' : '');
     m.userData.patchExtra = sh => {
-      sh.vertexShader = 'attribute vec4 aPvS; attribute vec3 aPvG; attribute vec2 aPvF; varying vec4 vPvS; varying vec3 vPvG; varying vec2 vPvF; varying vec2 vPvW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPvS = aPvS; vPvG = aPvG; vPvF = aPvF; vPvW = position.xz;');
-      sh.fragmentShader = far + 'varying vec4 vPvS; varying vec3 vPvG; varying vec2 vPvF; varying vec2 vPvW;\n' + PNOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  { vec2 W = vPvW, F = vec2(dot(W, vPvF), dot(W, vec2(-vPvF.y, vPvF.x))); float sd = vPvG.z * 91.0;
+      sh.vertexShader = 'attribute vec4 aPvS; attribute vec3 aPvG; attribute vec3 aPvF; varying vec4 vPvS; varying vec3 vPvG; varying vec3 vPvF; varying vec2 vPvW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPvS = aPvS; vPvG = aPvG; vPvF = aPvF; vPvW = position.xz;');
+      sh.fragmentShader = far + 'varying vec4 vPvS; varying vec3 vPvG; varying vec3 vPvF; varying vec2 vPvW;\n' + PNOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  { vec2 W = vPvW, F = vec2(dot(W, vPvF.xy), dot(W, vec2(-vPvF.y, vPvF.x))); float sd = vPvG.z * 91.0;
     // (big: tone over tens of metres; mid: over two; fine: gravel; rel: the photo's own light and dark about its mean)
     float big = pvN(W * 0.055 + sd), mid = pvN(W * 0.6), fine = pvN(W * 4.3), rel = clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.13, 0.4, 1.8), fw = length(fwidth(W)) * 0.7;
 #ifdef PV_SAND
     vec3 soil = vec3(0.4, 0.28, 0.205) * (0.85 + 0.25 * fine), c = vec3(0.0); float drift = (1.7 * smoothstep(0.38, 0.85, pvN(W * 0.085 + 4.0)) + 0.8 * smoothstep(0.3, 0.9, pvN(W * 0.31)) + 0.3 * mid) * (abs(vPvG.y) < 9.0 ? 0.35 : 1.0);
 #else
-    vec3 soil = vec3(0.125, 0.105, 0.075) * (0.75 + 0.5 * fine), c = vec3(0.0); const float drift = 0.0;
+    vec3 soil = vec3(0.125, 0.105, 0.075) * (0.75 + 0.5 * fine), c = vec3(0.0); float drift = (3.4 * smoothstep(0.25, 0.8, pvN(W * 0.075 + 4.0)) + 1.0 * pvN(W * 0.37) - 1.35) * (abs(vPvG.y) < 9.0 ? 0.3 : 1.0);
 #endif
+    // (none of it where two pieces meet: there the edge of each is only a seam)
+    float in0 = max(max(vPvS.x, vPvS.y), max(max(vPvS.z, vPvS.w), vPvG.x)), join = smoothstep(1.2, 3.2, vPvF.z - in0); drift *= 1.0 - join;
     float on = 0.0;
     // gravel: stones, two worn tracks of finer stuff, grass coming in from the edge
     float g = vPvG.x - drift + (mid - 0.5) * 1.5 + (fine - 0.5) * 0.5;
@@ -157,9 +165,15 @@
 #endif
       if (abs(vPvG.y) < 9.0) { float s = abs(abs(vPvG.y) - 0.95); n *= 1.0 - 0.15 * (1.0 - smoothstep(0.18, 0.5, s)) * (0.6 + 0.4 * mid); n = mix(n, n * vec3(1.18, 1.14, 1.04), (1.0 - smoothstep(0.1, 0.5, abs(vPvG.y))) * 0.5 * smoothstep(0.35, 0.7, big)); }
       n = mix(n, soil, smoothstep(mix(0.28, 0.75, wn), 0.03, a) * 0.8); c = mix(c, n, on > 0.5 ? smoothstep(0.03, 0.12, a) : 1.0); on = 1.0; }
+    float in1 = in0 - drift + 3.0 * join;
+#ifndef PV_SAND
+    // (past the edge: stones and bare soil trodden and driven out of it, thinning into the grass; inside it, grass in tongues)
+    if (on < 0.5) { float w = 1.0 + in1 / (abs(vPvG.y) < 9.0 ? 0.7 : 1.3); if (w < 0.0 || (fw > 0.7 ? 0.5 : mid * 0.55 + fine * 0.45) > w * 0.85 + 0.08) discard; c = mix(mix(soil, vec3(0.2, 0.185, 0.15), fine), vec3(0.08, 0.095, 0.045), 0.55 - 0.45 * w) * (0.8 + 0.4 * fine); on = 1.0; }
+    else c = mix(c, vec3(0.08, 0.097, 0.044) * (0.7 + 0.6 * fine), 0.75 * smoothstep(1.9, 0.1, in1) * smoothstep(0.46, 0.72, pvN(W * 0.95 + 3.0)));
+#endif
     if (on < 0.5) discard;
 #ifdef PV_SAND
-    { float in1 = max(max(vPvS.x, vPvS.y), max(max(vPvS.z, vPvS.w), vPvG.x)) - drift; c = mix(c, soil, clamp(0.75 * smoothstep(1.1, 0.0, in1) + 0.42 * smoothstep(0.52, 0.86, pvN(W * vec2(0.05, 0.13) + 9.0)) * (0.4 + 0.6 * mid) + 0.07, 0.0, 0.9)); }
+    { c = mix(c, soil, clamp(0.75 * smoothstep(1.1, 0.0, in1) + 0.42 * smoothstep(0.52, 0.86, pvN(W * vec2(0.05, 0.13) + 9.0)) * (0.4 + 0.6 * mid) + 0.07, 0.0, 0.9)); }
 #endif
     diffuseColor.rgb = c; }`);
       if (prev) prev(sh);
@@ -178,6 +192,12 @@
       const W = o.w, D = o.h, H = o.hgt, w = of(r, ['#a9aeae', '#8f9a94', '#b9b6aa', '#6f7f88', '#8b8f86', '#c2c3bd', '#7c8a78', '#97877a']), two = r() < 0.45 ? of(r, ['#7d7468', '#9a9890', '#6c6f70']) : null, rf = of(r, ['#7f8483', '#6e7475', '#8c8f8a', '#5f6866']), rh = Math.max(1.1, D * 0.085), pitch = d.lite ? 12 : 6;
       d.box(0, H / 2 - 0.6, 0, W, H + 1.2, D, w); if (two) d.box(0, 0.2, 0, W + 0.1, 2.8, D + 0.1, two); d.gab(0, H, 0, W + 0.5, rh, D + 0.7, rf);
       for (const s of [-1, 1]) { d.box(0, H - 0.08, s * (D / 2 + 0.28), W + 0.4, 0.2, 0.18, '#5b6162'); for (let u = -W / 2 + pitch; u < W / 2 - 1; u += pitch) d.box(u, H / 2 - 0.1, s * (D / 2 + 0.05), 0.22, H, 0.14, two || '#838987'); }
+      // (its roof from above, as the cameras in the air see it: the seams of the sheets, rooflights gone milky, a ridge cap, and
+      // here and there sheets that were put on later)
+      { const st = d.lite ? 14 : of(r, [6, 7.5, 9]), pale = of(r, ['#b9c3c0', '#aab6b4', '#c6cbc4']), seam = '#5c6263', sl = (u, w2, c, a, b) => { for (const s of [-1, 1]) d.bar([u, H + rh * a + 0.05, s * (D / 2 + 0.3) * (1 - a)], [u, H + rh * b + 0.05, s * (D / 2 + 0.3) * (1 - b)], 0.05, c, 4, 0.05, w2); };
+        if (r() < 0.75) for (let u = -W / 2 + st / 2; u < W / 2 - 1; u += st) if (r() < 0.93) sl(u, 1.05, pale, 0.12, 0.86); if (!d.lite) for (let u = -W / 2 + st; u < W / 2 - 1; u += st) sl(u, 0.1, seam, 0, 1);
+        for (let k = Math.floor(r() * 4); k > 0; k--) { const u = (r() - 0.5) * (W - 6), s = r() < 0.5 ? -1 : 1, a = r() * 0.5, b = a + 0.25 + r() * 0.25; d.bar([u, H + rh * a + 0.04, s * (D / 2 + 0.3) * (1 - a)], [u, H + rh * b + 0.04, s * (D / 2 + 0.3) * (1 - b)], 0.05, of(r, ['#8d8f8b', '#6a6f6f', '#7d6a58', '#9aa09d']), 4, 0.04, 1.8 + r() * 3.6); }
+        d.box(0, H + rh + 0.04, 0, W + 0.5, 0.14, 0.7, seam); if (W > 20 && r() < 0.6) d.box((r() - 0.5) * W * 0.6, H + rh * 0.55 + 0.6, D * 0.2, 2.2, 1.3, 1.6, '#a7abaa'); }
       // (its doors: as many as it needs, not in the middle)
       const n = Math.max(1, Math.min(6, Math.round(W / (9 + r() * 7)))), dw = 3.6 + r() * 1.4, dh = Math.min(H - 0.7, 3.8 + r() * 1.2), u0 = -W / 2 + dw * 0.5 + 1.5 + r() * 3, st = (W - dw - 5) / Math.max(1, n), dc = of(r, ['#d5d6d1', '#5d6b78', '#8b2b26', '#3f5d4a', '#c7c4b5']);
       for (let k = 0; k < n; k++) { const u = u0 + k * st; if (u > W / 2 - dw / 2 - 0.5) break; const open = r() < 0.18; d.box(u, dh / 2, D / 2 + 0.06, dw + 0.35, dh + 0.3, 0.1, '#4b5153'); d.box(u, dh / 2, D / 2 + 0.1, dw, dh, 0.1, open ? '#17191b' : dc); if (!open && !d.lite) for (let y = 0.6; y < dh; y += 0.75) d.box(u, y, D / 2 + 0.16, dw, 0.05, 0.03, '#8f9391'); }
@@ -250,7 +270,7 @@
   }
   function* ground(tr, X, add) {
     if (F1.R3Site && !F1.R3Site.THING.hall) Object.assign(F1.R3Site.THING, THINGS);
-    const L = yield* pavedGeo(tr, X), m = pavedMat(X, tr.def.style === 'modern' && tr.def.look !== 'lonestar' ? 1 : 0); for (const g of L) add(g, m, { receive: true, cast: false, far: 1500 });
+    const L = yield* pavedGeo(tr, X), m = pavedMat(X, sandy(tr) ? 1 : 0); for (const g of L) add(g, m, { receive: true, cast: false, far: 1500 });
     wires(tr, X, add);
   }
   // what js/r3-siteplan.js houses() draws for this layout: buildings, containers, stalls, poles
