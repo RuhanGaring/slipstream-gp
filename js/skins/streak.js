@@ -217,7 +217,8 @@
       el.insertBefore(h('div', 'cover'), el.firstChild);
       q(el, '.hub-brand').innerHTML = MARK;
       const career = Gm.champSaved('career'), champ = Gm.champSaved('champ'), last = Gm.lastRun && Gm.lastRun(), day = Gm.daily ? Gm.daily() : null;
-      const mapOf = { career: career && !career.offers ? F1.Tracks.DEFS[career.round].id : null, champ: champ ? F1.Tracks.DEFS[champ.round].id : null, last: last && last.track, daily: day && day.track };
+      const at = s => { const d = F1.Tracks.roundOf(s); return d ? d.id : null; };
+      const mapOf = { career: at(career), champ: at(champ), last: last && last.track, daily: day && day.track };
       const cd = q(el, '.bd-cd');
       // what each choice says of itself, taken from the tile the game made for it
       const data = scr.items.map(it => {
@@ -344,7 +345,7 @@
     },
     track(scr) {
       const el = scr.el, wrap = q(el, '.trk'), rail = q(el, '.rail'), note = panel(scr, 'trackinfo');
-      const DEF = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
+      const DEF = F1.Tracks.list();
       const col = words(scr, scr.items, (it, k) => (DEF[k] ? esc(short(DEF[k].name)) : it.imp ? 'Import a track' : 'New circuit'), 'long');
       rail.remove(); el.appendChild(col); wheel(scr, col);
       el.insertBefore(h('h1', 'pg-t', 'Choose a circuit'), col);

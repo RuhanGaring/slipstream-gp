@@ -144,7 +144,7 @@
   }
 
   // the hour a race on this circuit starts when the player has not chosen one (Race setup, "circuit default"), or null
-  function hourOf(id) { const p = T3() && T3().parseId(id), P = p && place(p.style); return P ? P.hour : null; }
+  function hourOf(id) { const d = F1.Tracks.isDefault(id) && F1.Tracks.byId(id); if (d) return d.hour; const p = T3() && T3().parseId(id), P = p && place(p.style); return P ? P.hour : null; }
 
   F1.GenMenu = { places, place, label, rows, pick, roll, begin, seed, set, lock, clear, ready, make, stop, read, hold, hourOf };
 })(typeof window !== 'undefined' ? window : globalThis);

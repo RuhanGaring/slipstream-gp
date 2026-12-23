@@ -602,7 +602,7 @@
       $(map, '.trk-legend').innerHTML = '<span class="k1">Start</span><span class="k2">Overtake zone</span><span class="k3">Sector</span><span>Ticks every 500 m</span>';
       $(el, '.rail').classList.add('strip');
       $$(el, '.tl-nm').forEach(short); $$(el, '.tl-sub').forEach(e => { e.textContent = proper(e.textContent); });
-      const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
+      const ALL = F1.Tracks.list();
       let want = 0;
       every(scr, (it, k) => {
         const my = ++want;

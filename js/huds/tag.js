@@ -9,7 +9,7 @@
   // capitals written plainly: drivers, teams and circuits keep theirs
   let PROPER = null;
   const plain = t => {
-    if (!PROPER) { PROPER = ['Q1', 'Q2', 'Q3', 'AI', 'P1', 'DNF']; for (const T of F1.Data.TEAMS) PROPER.push(T.name, ...T.drivers.flatMap(d => [d[0], d[1]])); for (const D of F1.Tracks.DEFS) PROPER.push(D.name); }
+    if (!PROPER) { PROPER = ['Q1', 'Q2', 'Q3', 'AI', 'P1', 'DNF']; for (const T of F1.Data.TEAMS) PROPER.push(T.name, ...T.drivers.flatMap(d => [d[0], d[1]])); for (const D of F1.Tracks.list().concat(F1.Tracks.DEFS)) PROPER.push(D.name); }
     let s = lower(t.replace(/\s+\/\s+/g, ', ').replace(/\s+/g, ' ').trim());
     for (const n of PROPER) { const k = s.toLowerCase().indexOf(n.toLowerCase()); if (k >= 0 && !/[a-z]/i.test(s[k - 1] || ' ') && !/[a-z]/i.test(s[k + n.length] || ' ')) s = s.slice(0, k) + n + s.slice(k + n.length); }
     return s;
