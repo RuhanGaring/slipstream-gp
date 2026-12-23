@@ -398,7 +398,7 @@
   // rest. On the real one a house stands within five metres of the wall over a quarter of the lap, always on the hill's
   // side: four to six storeys at the pavement, and behind them, up the slope, flats of ten to sixteen. The valley side of
   // the climb is left open to the harbour, for its trees and the view.
-  function houses(F, tr, T, sh, site, r) {
+  function houses(F, tr, T, sh, site, r, xf) {
     const N = tr.N, ds = tr.ds, L = (a, b) => a + (b - a) * r(), W = q => ((q % N) + N) % N, first = [], open = [new Uint8Array(N), new Uint8Array(N)], { fbm } = F1.TrackGen2.noise;
     const T0 = Math.round(F.tun[0] / ds), T1 = Math.round(F.tun[1] / ds), inT = (i, m) => W(i - T0 + m) <= T1 - T0 + 2 * m, ps = tr.pit.side > 0 ? 1 : 0;
     const at = (i, sd, d) => [tr.x[i] + tr.nx[i] * (sd ? d : -d), tr.y[i] + tr.ny[i] * (sd ? d : -d)], b = (i, sd) => (tr.barrG || tr.barr)[sd][i];
@@ -409,6 +409,22 @@
     for (const rd of site.roads) if (!rd.lap) for (let k = 0; k < rd.pts.length - 1; k++) { const p = rd.pts[k], q = rd.pts[k + 1], l = dist(p, q); for (let t = 0; t <= l; t += 2.5) { const x = lerp(p[0], q[0], t / (l || 1)), y = lerp(p[1], q[1], t / (l || 1)), c = key(x, y); if (!grid.has(c)) grid.set(c, []); grid.get(c).push([x, y, rd.w / 2 + 0.9]); } }
     const street = (x, y) => { const i = Math.floor(x / cell), j = Math.floor(y / cell); for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) for (const s of grid.get((i + p) + ',' + (j + q)) || []) if ((x - s[0]) ** 2 + (y - s[1]) ** 2 < s[2] * s[2]) return true; return false; };
     const lapGap = (x, y) => { let bi = -1, bd = 1e18; tr.hash.near(x, y, 40, i => { const q = (x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2; if (q < bd) { bd = q; bi = i; } }); if (bi < 0) return 40; const dl = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi], sd = dl > 0 ? 1 : 0; let w = b(bi, sd); if (sd === ps && !isNaN(tr.pit.off[bi])) w = Math.max(w, Math.abs(tr.pit.off[bi]) + tr.pit.lane / 2 + 14); return Math.abs(dl) - w; };
+    // What the race weekend brings, first, so that no house stands in its way: the main stand over the line, stands on the
+    // town's side of the quay corners, and the pool the esses go round, where they go round one on land.
+    const keep = [], kept = (x, y, m) => { for (const q of keep) if ((x - q[0]) ** 2 + (y - q[1]) ** 2 < (q[2] + m) ** 2) return true; return false; }, stands = [], pools = [];
+    for (const q of F.P.pool || []) {
+      const a = xf(q.a), c = xf(q.b), mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2; let bi = -1, bd = 1e18; tr.hash.near(mx, my, 60, i => { const d = (mx - tr.x[i]) ** 2 + (my - tr.y[i]) ** 2; if (d < bd) { bd = d; bi = i; } }); if (bi < 0) continue;
+      const sd = (mx - tr.x[bi]) * tr.nx[bi] + (my - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0, half = Math.min(27, dist(a, c) / 2 - 4); if (half < 13) continue;
+      for (const w of [15, 12, 9]) { const o = b(bi, sd) + 3.4 + w, p = at(bi, sd, o), ux = tr.tx[bi], uy = tr.ty[bi]; let bad = false; for (let u = -half; u <= half && !bad; u += 3) for (const v of [-w, 0, w]) { const x = p[0] + ux * u + tr.nx[bi] * v, y = p[1] + uy * u + tr.ny[bi] * v; if (T.inland(x, y) < 4 || street(x, y) || lapGap(x, y) < 1.6) { bad = true; break; } } if (bad) continue; pools.push({ x: p[0], y: p[1], a: Math.atan2(uy, ux), l: half * 2, w: w * 2, z: tr.z[bi] }); for (let u = -half; u <= half; u += 7) keep.push([p[0] + ux * u, p[1] + uy * u, w + 3]); break; }
+    }
+    { const L0 = tr.L, W1 = s => ((s % L0) + L0) % L0, okAt = (s, sd) => { const i = Math.floor(W1(s) / ds) % N, o = b(i, sd); if (inT(i, 10)) return false; for (const d of [3.5, 9, 15.5]) { const q = at(i, sd, o + d); if (street(q[0], q[1]) || T.inland(q[0], q[1]) < 9 || kept(q[0], q[1], 1) || lapGap(q[0], q[1]) < 2.5 || Math.abs(T.H(q[0], q[1]) - tr.z[i]) > 2.6) return false; } return !(sd === ps && !isNaN(tr.pit.off[i])); };
+      const grow = (s, sd, most) => { let a = s, c = s; if (!okAt(s, sd)) return null; while (c - a < most) { const u = okAt(a - 4, sd), v = okAt(c + 4, sd); if (!u && !v) break; if (u) a -= 4; if (v && c - a < most) c += 4; } return c - a >= 26 ? { s: (a + c) / 2, len: c - a, side: sd ? 1 : -1 } : null; };
+      const take = q => { stands.push(q); for (let s = q.s - q.len / 2; s <= q.s + q.len / 2; s += 5) { const i = Math.floor(W1(s) / ds) % N, p = at(i, q.side > 0 ? 1 : 0, b(i, q.side > 0 ? 1 : 0) + 9.5); keep.push([p[0], p[1], 9.5]); } };
+      for (const s of [L0 - 90, L0 - 40, L0 - 140, L0 - 190]) { const q = grow(s, 1 - ps, L(90, 150)); if (q) { take(q); break; } }
+      // (then the slowest stretches down by the water, the side a stand fits on)
+      const cand = []; for (let i = 0; i < N; i += 4) if (tr.z[i] < 9.5 && T.inland(tr.x[i], tr.y[i]) < 130) { let k = 0; for (let q = -8; q <= 8; q++) k = Math.max(k, Math.abs(tr.kap[W(i + q * 2)])); cand.push([k * (0.7 + 0.6 * r()), i]); } cand.sort((p, q) => q[0] - p[0]);
+      for (const [k, i] of cand) { if (stands.length >= 5 || k < 1 / 90) break; const s = i * ds; if (stands.some(q => { const d = Math.abs(W1(q.s) - s); return Math.min(d, L0 - d) < q.len / 2 + 85; })) continue; const A = grow(s, 0, L(44, 84)), B1 = grow(s, 1, L(44, 84)), q = A && B1 ? (A.len > B1.len ? A : B1) : A || B1; if (q) take(q); }
+    }
     const bg = new Map(), bk = (x, y) => Math.floor(x / 40) + ',' + Math.floor(y / 40);
     const cut = (p, q) => { for (const o of [p, q]) for (let k = 0; k < 4; k++) { const a = o[k], c = o[(k + 1) % 4], ax = c[1] - a[1], ay = a[0] - c[0], l = Math.hypot(ax, ay) || 1; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const v of p) { const d = (v[0] * ax + v[1] * ay) / l; a0 = Math.min(a0, d); a1 = Math.max(a1, d); } for (const v of q) { const d = (v[0] * ax + v[1] * ay) / l; b0 = Math.min(b0, d); b1 = Math.max(b1, d); } if (a1 <= b0 + 0.12 || b1 <= a0 + 0.12) return false; } return true; };
     const taken = (poly, c, rad) => { const i = Math.floor(c[0] / 40), j = Math.floor(c[1] / 40); for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) for (const o of bg.get((i + p) + ',' + (j + q)) || []) if (Math.hypot(o.c[0] - c[0], o.c[1] - c[1]) < o.rad + rad && cut(o.poly, poly)) return true; return false; };
@@ -425,7 +441,7 @@
           // (a straight front beside a bending wall: set back until its nearest point keeps the pavement)
           let need = 0; for (let t = 0; t <= 1.001; t += 0.125) need = Math.max(need, set - lapGap(p[0] + ux * l * t, p[1] + uy * l * t)); if (need > 6) break; p = [p[0] + ox * need, p[1] + oy * need]; q = [q[0] + ox * need, q[1] + oy * need];
           const P = sd ? [p, q, [q[0] + ox * dep, q[1] + oy * dep], [p[0] + ox * dep, p[1] + oy * dep]] : [q, p, [p[0] + ox * dep, p[1] + oy * dep], [q[0] + ox * dep, q[1] + oy * dep]], c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], rad = Math.hypot(l, dep) / 2; let bad = Math.hypot(c[0] - site.plaza[0], c[1] - site.plaza[1]) < 24 + rad;
-          const hs = []; for (let e = 0; e < 4 && !bad; e++) { const a = P[e], z = P[(e + 1) % 4], w = dist(a, z); hs.push(T.H(a[0], a[1])); for (let t = 0; t < w; t += 2.2) { const x = lerp(a[0], z[0], t / w), y = lerp(a[1], z[1], t / w); if (T.inland(x, y) < 12 || street(x, y) || lapGap(x, y) < 1.4 || (site.squares || []).some(s => Math.hypot(x - s[0], y - s[1]) < s[2])) { bad = true; break; } } }
+          const hs = []; for (let e = 0; e < 4 && !bad; e++) { const a = P[e], z = P[(e + 1) % 4], w = dist(a, z); hs.push(T.H(a[0], a[1])); for (let t = 0; t < w; t += 2.2) { const x = lerp(a[0], z[0], t / w), y = lerp(a[1], z[1], t / w); if (T.inland(x, y) < 12 || street(x, y) || lapGap(x, y) < 1.4 || kept(x, y, 0) || (site.squares || []).some(s => Math.hypot(x - s[0], y - s[1]) < s[2])) { bad = true; break; } } }
           if (bad || Math.max(...hs) - Math.min(...hs) > 15 || taken(P, c, rad)) continue;
           const high = r() < 0.2 && l > 13 && dep > 10, lv = high ? 9 + Math.floor(r() * 6) : 3 + Math.floor(r() * 4 + (tr.z[i] < 9 ? 0.8 : 0)); put = { poly: P, h: Math.round(lv * 3.1 + 1.5), tone: r(), c, rad, tower: false, levels: lv, whole: 1 }; break;
         }
@@ -434,9 +450,9 @@
     }
     const rk = sh.rock, onRock = (x, y) => { if (!rk) return false; const vx = rk.b[0] - rk.a[0], vy = rk.b[1] - rk.a[1], t = clamp(((x - rk.a[0]) * vx + (y - rk.a[1]) * vy) / (vx * vx + vy * vy), 0, 1); return Math.hypot(x - rk.a[0] - vx * t, y - rk.a[1] - vy * t) < rk.w * 0.62; };
     return {
-      first, open,
+      first, open, stands, pools,
       // (nothing on the open side within sight of the road, and nothing that would stand up into the view from further down)
-      shut: (poly, cx, cy) => { for (const p of poly.concat([[cx, cy]])) { let bi = -1, bd = 1e18; tr.hash.near(p[0], p[1], 34, i => { const q = (p[0] - tr.x[i]) ** 2 + (p[1] - tr.y[i]) ** 2; if (q < bd) { bd = q; bi = i; } }); if (bi < 0) continue; const sd = (p[0] - tr.x[bi]) * tr.nx[bi] + (p[1] - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0; if (open[sd][bi]) return true; } return (site.squares || []).some(s => poly.some(p => Math.hypot(p[0] - s[0], p[1] - s[1]) < s[2]) || Math.hypot(cx - s[0], cy - s[1]) < s[2] + 6); },
+      shut: (poly, cx, cy) => { for (const p of poly.concat([[cx, cy]])) { let bi = -1, bd = 1e18; tr.hash.near(p[0], p[1], 34, i => { const q = (p[0] - tr.x[i]) ** 2 + (p[1] - tr.y[i]) ** 2; if (q < bd) { bd = q; bi = i; } }); if (bi < 0) continue; const sd = (p[0] - tr.x[bi]) * tr.nx[bi] + (p[1] - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0; if (open[sd][bi]) return true; } if (kept(cx, cy, 0)) return true; for (let e = 0; e < poly.length; e++) { const p = poly[e], q = poly[(e + 1) % poly.length], w = dist(p, q); for (let t = 0; t < w; t += 3) if (kept(lerp(p[0], q[0], t / w), lerp(p[1], q[1], t / w), 0)) return true; } return (site.squares || []).some(s => poly.some(p => Math.hypot(p[0] - s[0], p[1] - s[1]) < s[2]) || Math.hypot(cx - s[0], cy - s[1]) < s[2] + 6); },
       levels: (poly, cx, cy, lv, r) => {
         if (onRock(cx, cy)) return Math.min(lv, 2 + Math.floor(r() * 3)); let mn = Infinity, bd = 1e18; poly.forEach((a, k) => { mn = Math.min(mn, dist(a, poly[(k + 1) % poly.length])); }); tr.hash.near(cx, cy, 120, i => { bd = Math.min(bd, (cx - tr.x[i]) ** 2 + (cy - tr.y[i]) ** 2); }); const dt = Math.sqrt(bd), z = T.H(cx, cy);
         // (up the hill and behind the front row, flats of ten to sixteen storeys, as many as have room; by the water lower)
@@ -494,6 +510,9 @@
     // ---------- the town ----------
     const hb = harbourOf(F, sh, T, r, xf), plaza = (() => { const c = F.nm(F.top), i = Math.round(c.apex * N) % N, sd = c.th > 0 ? 1 : -1; return [tr.x[i] + tr.nx[i] * sd * 34, tr.y[i] + tr.ny[i] * sd * 34]; })();
     const site = { H: T.H, inland: T.inland, roads: [], net: null, piers: hb.piers, pierW: R(12, 18), pontoons: hb.pontoons, fingers: hb.fingers, plaza, townEdge: 900, rail: [], squares: [], xf: { toWorld: p => p, toLocal: (x, y) => [x, y] }, park: (x, y) => F1.TrackGen2.noise.fbm(x / 230, y / 230, T.s + 21, 2) < -0.42 && T.inland(x, y) > 60, sea: (x, y) => T.inland(x, y) < 0, shore: sh.line, rock: sh.rock };
+    // The tunnel's own say (js/r3-tunnel.js of): the long one's low ceiling with beams; closed on both sides but for a gallery
+    // over the water, and now and then a second, shorter one; its walls tiled, or the cape's own rock.
+    { const n = tunnel.i1 - tunnel.i0, m = Math.round(R(90, 170) / ds), a = Math.round(n * R(0.3, 0.46)); tunnel.low = true; tunnel.style = r() < 0.55 ? 'promenade' : 'cape'; tunnel.open = [[a, Math.min(n - Math.round(40 / ds), a + m)]]; if (n * ds > 420 && r() < 0.6) { const b = a + m + Math.round(R(30, 60) / ds), c = b + Math.round(R(36, 60) / ds); if (c < n - 30 / ds) tunnel.open.push([b, c]); } }
     const role = new Array(N).fill('street'); for (let i = tunnel.i0; i <= tunnel.i1; i++) role[i % N] = 'tunnel';
     const res = { def, tr, site, style: 'city', st, city: { buildings: [], roads: [] }, role, tunnel, features: [], character: null, harbour: { S: P.S, coast: P.G, form: P.M, rev: want.rev, down: want.down, top: want.top, beta: P.beta, marks: C.filter(c => c.name).map(c => ({ n: c.name, s: c.apex * lap.L })) } };
     if (!F1.roadOnly) {
@@ -502,7 +521,7 @@
       site.roads = net.edges.map(e => ({ pts: e.pts, w: e.w, kind: kinds(e), lap: !!e.lap, cls: e.cls === 0 ? 'primary' : e.cls === 1 ? 'secondary' : 'tertiary' }));
       const ids = new Map(), eid = new Map(); net.nodes.forEach((q, i) => ids.set(q, i)); net.edges.forEach((e, i) => eid.set(e, i));
       site.net = { nodes: net.nodes.map(q => ({ x: q.x, y: q.y, through: q.through && eid.has(q.through[0]) && eid.has(q.through[1]) ? [eid.get(q.through[0]), eid.get(q.through[1])] : null })), edges: net.edges.map(e => ({ a: ids.get(e.a), b: ids.get(e.b), pts: e.pts, w: e.w, cls: e.cls, lap: !!e.lap, mark: e.mark, zeb: e.zeb })) };
-      site.own = houses(F, tr, T, sh, site, r); let B = G2._city.cityBuildings(r, tr, site); site.open = site.own.open; site.own = null; if (B.length > 1650) { const far = b => { let d = Infinity; for (let i = 0; i < N; i += 8) d = Math.min(d, (tr.x[i] - b.poly[0][0]) ** 2 + (tr.y[i] - b.poly[0][1]) ** 2); return d; }; B = B.map(b => [far(b), b]).sort((p, q) => p[0] - q[0]).slice(0, 1650).map(p => p[1]); }
+      site.own = houses(F, tr, T, sh, site, r, xf); let B = G2._city.cityBuildings(r, tr, site); site.open = site.own.open; site.stands = site.own.stands; site.pools = site.own.pools; site.own = null; if (B.length > 1650) { const far = b => { let d = Infinity; for (let i = 0; i < N; i += 8) d = Math.min(d, (tr.x[i] - b.poly[0][0]) ** 2 + (tr.y[i] - b.poly[0][1]) ** 2); return d; }; B = B.map(b => [far(b), b]).sort((p, q) => p[0] - q[0]).slice(0, 1650).map(p => p[1]); }
       res.city = { buildings: B, roads: site.roads };
     }
     tr.gen2 = res; res.info = { corners: tr.apexes.length, range: zmax - zmin, gMax: gm, t: sp.t, tries: F.tries, tunnel: F.tun[1] - F.tun[0], buildings: res.city.buildings.length };

@@ -409,7 +409,9 @@
     // (a circuit written by hand, js/circuits.js, names its stands: the first is the main one, each as long as given)
     const PL = tr.plan || null;
     if (PL && PL.stands.length) { stands.length = 0; for (const q of PL.stands) stands.push({ s: q.s, len: q.len, side: q.side, back: q.back, kind: q.kind, rows: q.rows, fix: 1 }); W.infield = []; }
-    const sel = PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
+    // (Harbour City from layout 13 on: the generator has kept ground free for its stands, js/trackharbour.js)
+    const own = town && town.site && town.site.stands; if (own) { stands.length = 0; for (const q of own) stands.push({ s: q.s, len: q.len, side: q.side, fix: 1 }); }
+    const sel = own || PL && PL.stands.length ? stands : town && town.big ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).slice(0, 8)) : W.town || tr.def.style2 === 'city' ? stands.slice(0, 1).concat(stands.slice(1).sort((a, b) => a.s - b.s).filter((_, k) => k % 2 === 0).slice(0, 3)) : stands.slice(0, nMax);
     const dryAt = (x, y) => !(town && town.big) || town.big.inland(x, y) > 11; // (none on a big city's quay)
     // (the scenery dice: the old boxes drew one number each, and the trees and the rest after them
     // keep their places only if as many are drawn here)
@@ -935,6 +937,13 @@
         else addDecor(W, { type: 'tree', x, y, r: 3.4 + rnd() * 2.4, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
       }
     }
+    // (Harbour City from layout 13 on: the climb's open side, where the ground falls away to the harbour, has its row of trees,
+    // set down the bank so that their crowns stand at the wall and the water shows between the trunks)
+    if (site.open) for (const sd of [0, 1]) for (let i = 0; i < tr.N; i += Math.max(1, Math.round((8 + rnd() * 9) / tr.ds))) {
+      if (!site.open[sd][i] || F1.R3Tunnel.inside(tr, i, 6)) continue; const o = (tr.barr[sd][i] + 3.4 + rnd() * rnd() * 9) * (sd ? 1 : -1), x = tr.x[i] + tr.nx[i] * o, y = tr.y[i] + tr.ny[i] * o;
+      if (site.inland(x, y) < 8 || inBuilding(x, y, 1.5) || onStreet(x, y) || inWall(x, y) || !clearance(tr, x, y, 3, W)) continue;
+      addDecor(W, { type: 'tree', x, y, r: 3.2 + rnd() * 2.6, c: W.theme.tree[Math.floor(rnd() * W.theme.tree.length)] });
+    }
     // gardens and scrub on the unbuilt ground (ravine walls, parks): umbrella pines and broadleaf
     // trees, kept off the streets and the buildings
     {
@@ -986,8 +995,11 @@
     if (T) {
       F1.R3Tunnel.seaView(W, tr, T);
       const N = tr.N, hr = U.rng(4211 + T.i0);
-      const seg = Math.max(4, Math.round(16 / tr.ds)), hgt = 15 + Math.floor(hr() * 4) * 3.3;
+      const seg = Math.max(4, Math.round(16 / tr.ds)); let hgt = 15 + Math.floor(hr() * 4) * 3.3, left = 0;
       for (let i = T.i0 - 2; i <= T.i1 + 2; i += seg) {
+        // (a long tunnel carries a row of houses, not one hotel half a kilometre long: two to five segments each, of five to
+        // nine storeys, a terrace open to the sky between some of them)
+        if (T.low) { if (left <= 0) { left = 2 + Math.floor(hr() * 4); hgt = 15 + Math.floor(hr() * 5) * 3.3; if (i > T.i0 && i + 3 * seg < T.i1 && hr() < 0.4) { left = 0; continue; } } left--; }
         const k = ((i % N) + N) % N, k2 = ((Math.min(i + seg, T.i1 + 2) % N) + N) % N;
         const xa = tr.x[k], ya = tr.y[k], xb = tr.x[k2], yb = tr.y[k2], len = Math.hypot(xb - xa, yb - ya) + 1.2;
         const wl = tr.barr[0][k] + 3.2, wr = tr.barr[1][k] + 3.2, mid = (wr - wl) / 2;

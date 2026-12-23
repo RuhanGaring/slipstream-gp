@@ -2361,7 +2361,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of G.__noGlare ? solid : solid.concat(glare)) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && tr.gen2.big && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite, { D: A.data, w: cw, h: ch, k, x0, z0 }) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && (tr.gen2.big || townNight(tr)) && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite, { D: A.data, w: cw, h: ch, k, x0, z0 }, townNight(tr)) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
@@ -3168,7 +3168,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const T = F1.R3Tunnel.of(tr), S3 = F1.R3S.U; F1.R3Tunnel.use(T);
       if (T) { if (!built.tunMask) built.tunMask = F1.R3Tunnel.mask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
       else { S3.uTunMap.value = null; S3.uTunBox.value.set(0, 0, 0, 0); }
-      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && tr.gen2.big)); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandC.value = tr.gen2 && tr.gen2.big ? 0.42 : 1; }
+      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && (tr.gen2.big || townNight(tr)))); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandC.value = tr.gen2 && tr.gen2.big ? 0.42 : 1; }
     state.tr = tr; state.root = built.root; rigScenery(built.root); state.gantry = built.gantry; state.water = built.water; state.tvCams = built.tvCams; state.grass = built.grass; state.wheel = built.wheel || null;
     circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
@@ -6478,9 +6478,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // A generated town's sea, streets, quay walls, breakwaters and marina, its yachts and the
   // tunnel the lap runs through (js/trackgen2.js; render.js townScenery places the buildings and
   // trees). Returns the sea's mesh.
+  // (the lamps of a harbour town that has them, js/r3-harbour.js: not on Low and below, which stay as light as they were)
+  const townNight = tr => (F1.R3Harbour && !GFX.lite ? F1.R3Harbour.night(tr) : null);
   function* buildTownG(root, tr, W2, add, M) {
     if (W2.town.big) return yield* F1.CityFloor.buildG({ tr, W2, root, add, M, GFX, Acc, geoOf, col, std, pbr, T, offLine, ribbon, stoneKerb: stoneKerbTex });
-    const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049);
+    const town = W2.town, site = town.site, b = W2.bounds, rnd = U.rng(4049), HB = F1.R3Harbour && F1.R3Harbour.of(tr) ? F1.R3Harbour : null;
     const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2, pad = 900;
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
@@ -6524,7 +6526,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     {
       const dk = new Batch(false), box = new THREE.BoxGeometry(1, 1, 1), rock = new Batch(true), rk = new THREE.DodecahedronGeometry(1, 0);
       const strip = (B, a, c, w, y0, y1) => { const l = Math.hypot(c[0] - a[0], c[1] - a[1]); B.add(box, mat((a[0] + c[0]) / 2, (y0 + y1) / 2, (a[1] + c[1]) / 2, -Math.atan2(c[1] - a[1], c[0] - a[0]), l + w * 0.5, y1 - y0, w)); };
-      for (const pl of site.piers) for (let k = 0; k < pl.length - 1; k++) {
+      if (!HB || !HB.piers(tr, dk, rock, mat, !!GFX.lite)) for (const pl of site.piers) for (let k = 0; k < pl.length - 1; k++) {
         strip(dk, pl[k], pl[k + 1], site.pierW, -6, 2.6);
         const a = pl[k], c = pl[k + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]), ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l;
         for (let t = 0; t < l; t += 2.2) for (const sd of [-1, 1]) {
@@ -6657,6 +6659,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
+      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
       add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       add((yield* geoOf(cap)), M.concrete, { cast: true });
       add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });
