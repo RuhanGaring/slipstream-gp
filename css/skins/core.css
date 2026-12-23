@@ -220,7 +220,7 @@ canvas#menubg { display: none; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 24px; }
 .split, .two { min-height: 0; }
 #scr-setup .two, #scr-carsetup .two { height: calc(100% - 68px); }
-#scr-setup .two { grid-template-rows: auto minmax(0, 1fr); row-gap: 0; } #scr-setup .weekend { grid-column: 2; grid-row: 1 / 3; }
+#scr-setup .two { grid-template-rows: auto minmax(0, 1fr); row-gap: 0; } #scr-setup .two > .weekend { grid-column: 2; grid-row: 1 / 3; }
 .opts { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 2px; }
 .two.adv .opts, .two.wh .opts, #scr-settings .opts, #scr-keys .opts { max-height: 68vh; }
 .opts-one { max-width: 860px; }
