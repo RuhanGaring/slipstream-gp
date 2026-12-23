@@ -2,7 +2,8 @@
 // by a made up network with delay, jitter and loss. Every machine draws frames; nothing is shared but the packets.
 //   node tools/nettest.js [name ...]     (no name: all of them; LIST=1 lists them)
 const path = require('path');
-const F1 = require('./load')(['util.js', 'tracks.js', 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'netsim.js'].concat([]));
+const MODS = (process.env.MODS || '').split(',').filter(Boolean); // (more of js/ for a test that needs it, after tracks.js)
+const F1 = require('./load')(['util.js', 'tracks.js', ...MODS, 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'netsim.js'].concat([]));
 const U = F1.U, DT = 1 / 240, NS = F1.NetSim;
 const TRACK = process.env.TRACK || F1.Tracks.DEFS.map(d => d.id).filter(id => { try { return F1.Lines[id]; } catch (e) { return false; } })[0] || F1.Tracks.DEFS[0].id;
 

@@ -415,7 +415,7 @@
       d.ondown = () => { if (this.link === d) this.end(this.state === 'joining' ? 'failed' : 'lost'); };
     }
     fromHost(text) {
-      if (text.length > MSG * 2) return; const m = JSON.parse(text); if (!Array.isArray(m)) return;
+      if (text.length > MSG * 3) return; const m = JSON.parse(text); if (!Array.isArray(m)) return;
       this.heard = now();
       switch (m[0]) {
         case 'q': if (num(m[1], 0, 1e12) && (m[2] === null || num(m[2], -2000, 1e9))) this.pong(m[1], m[2]); return;
