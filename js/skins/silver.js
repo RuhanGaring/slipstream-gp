@@ -298,8 +298,9 @@
       list.style.clipPath = cut ? `inset(0 0 ${Math.round(cut)}px 0)` : ''; more.style.transform = cut ? `translateY(${-Math.round(cut)}px)` : '';
       more.classList.toggle('on', n > 0); say.textContent = n ? n + ' more' : '';
     };
-    list.addEventListener('scroll', run, { passive: true });
-    new ResizeObserver(() => { pad = -1; now = ''; run(); }).observe(list);
+    const again = () => { pad = -1; now = ''; run(); };
+    list.addEventListener('scroll', run, { passive: true }); list.addEventListener('rows', again);
+    new ResizeObserver(again).observe(list);
     more.addEventListener('click', () => list.scrollBy({ top: list.clientHeight * 0.8, behavior: Skin.still() ? 'auto' : 'smooth' }));
   }
   const OVER = { results: 1, standings: 1, offers: 1, quali: 1, ttend: 1 };
@@ -644,7 +645,7 @@
 
     setup(scr) {
       const two = $(scr.el, '.two'), left = h('div', 'col');
-      two.insertBefore(left, two.firstChild); left.appendChild($(two, '.opts'));
+      two.insertBefore(left, two.firstChild); [...scr.bar.children].forEach(b => b.classList.add('tab')); left.append(scr.bar, $(two, '.opts'));
       noteFor(scr, left); fit($(left, '.opts'));
     },
     carsetup(scr) { fit($(scr.el, '.opts')); }, // (its own panel already says what the row does)
