@@ -104,6 +104,9 @@
 
     for (const f of [paddock, stands, yards, buildings, outer, neighbours, widen, lanesOut, oldTrack, loose, furniture]) { const g = f(); if (g) yield* g; yield 'surroundings'; } yield* grow();
     // (the site plan's own lists now hold what is left of them: js/render.js reads those)
+    // (how far off a tree is still a model and not its picture: 125 m, less where the lap runs through thick woods, so that
+    // some 170 trees at most are models at four places out of five)
+    { const n = []; for (let q = 0; q < 60; q++) { const i = Math.floor(q * N / 60), x = tr.x[i], y = tr.y[i]; let c = 0; for (const t of S.trees) if (!t.shrub && Math.abs(t.x - x) < 125 && Math.abs(t.y - y) < 125 && Math.hypot(t.x - x, t.y - y) < 125) c++; n.push(c); } n.sort((a, b) => a - b); S.treeR = Math.round(U.clamp(125 * Math.sqrt(170 / Math.max(1, n[48])), 85, 125)); }
     P.stands = []; P.belt = 0; P.woods = P.woods; for (const o of S.pave) P.clear.push({ poly: o.poly, only: 'fields' });
     return S;
 

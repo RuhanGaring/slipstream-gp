@@ -542,11 +542,13 @@
     U.uEzF.value = F1.R3Post && F1.R3Post.Q && F1.R3Post.Q.taa ? (U.uEzF.value + 1) % 64 : 0;
     { const R = F1.R3S && F1.R3S.U; if (R && R.uWet) LF.uLf2.value.w = R.uWet.value; }
     LF.uLf2.value.x = 1; // (the shade light scale holds the sky's light at its real level now, render3d.js lightLevels: nothing to undo)
+    // (a circuit of layout 12 in dense woods hands over to the pictures nearer, by how many trees stand along its lap)
+    const R2 = Math.min(E.R2, (root && root.userData.ezR2) || E.R2); U.uEzR.value.z = R2; U.uEzR.value.w = R2 < E.R2 ? E.B2 * R2 / E.R2 : E.B2;
     const S = root && root.userData.ezRings; if (!S || !cam) return; E.S = S;
     const p = cam.position; U.uEzCam.value.set(p.x, p.y, p.z, U.uEzCam.value.w);
     if (S.last && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;
     S.last = { x: p.x, z: p.z }; S.dens = dens;
-    const M = 6, r1 = E.lite ? 0 : E.R1 + M, r1i = Math.max(0, E.R1 - E.B1 - M), r2 = E.R2 + M, gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL), rc = Math.ceil(r2 / CELL);
+    const M = 6, r1 = E.lite ? 0 : E.R1 + M, r1i = Math.max(0, E.R1 - E.B1 - M), r2 = R2 + M, gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL), rc = Math.ceil(r2 / CELL);
     const nN = S.near.map(() => 0), nM = S.mid.map(() => 0), nC = S.cast.map(() => 0);
     const put = (list, n, cap, it) => { const m = list[it.vi], j = n[it.vi]; if (j >= cap) return; m.instanceMatrix.array.set(it.m, j * 16); if (m.instanceColor) m.instanceColor.array.set(it.c, j * 3); n[it.vi] = j + 1; };
     // (nearest first: every ring is drawn front to back, so the depth test turns away the leaf

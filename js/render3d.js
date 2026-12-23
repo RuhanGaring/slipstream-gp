@@ -6771,6 +6771,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the EZ-Tree models (js/r3-eztree.js) when their bake loaded: near ring + mid and far tile models
     const EZ = MT && F1.R3EzTree && F1.R3EzTree.ok ? F1.R3EzTree : null, S12 = tr.s12 && EZ ? new Set(tr.s12.trees.map(t => t.v)) : null, used = v => !S12 || S12.has(v.name), EZT = EZ ? (S12 ? EZ.variants('broad').concat(EZ.variants('fir')).filter(used) : EZ.variants(conifer ? 'fir' : 'broad')) : null, EZB = EZT ? EZ.variants('bush').length : 0, EZP = EZT && W2.decor.some(it => it.type === 'palm') || tr.def.look === 'rimal' ? (EZ ? EZ.variants('palm') : []) : [], EZV = EZT ? EZT.concat(EZ.variants('bush'), EZP) : null; // (the trees, then the bushes the shrubs are, then the palms, where there are any)
     const EZS = EZ && EZV.length ? EZ.ringSet(root, EZV, std) : null;
+    if (EZS && S12) root.userData.ezR2 = tr.s12.treeR; // (js/surround-plan.js: how far the modelled trees go in woods this thick)
     const tiles = new Map();
     let items = W2.decor.filter(it => it.type === 'tree' || it.type === 'palm');
     // (the Texan venue's trees are live oaks and cedar elms, never palms: 2026-12-12 judges against COTA)
