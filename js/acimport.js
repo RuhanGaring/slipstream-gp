@@ -342,5 +342,18 @@
   function rename(id, name) { const e = entry(id), n = String(name).replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!e || !n) return; e.def.name = n; save(); if (F1.Race.renameTrack) F1.Race.renameTrack(id, n); }
 
   for (const e of list) enlist(e);
-  F1.ACImport = { list: () => list.slice(), entry, open, load, remove, readScenery, scenery, setOwn, rename, checked, blocked };
+  // A fingerprint of the track as it is raced: its files as they are stored (the survey with its centre line, widths, pit lane
+  // and grid, the driving meshes, the white lines), how it is driven after the checks, and the importer's own version. Two
+  // players may race on it together when theirs are the same (js/net.js). Its scenery is not in it: that changes nothing.
+  async function print(id) {
+    await F1.RealTracks.load(id); // (put right and checked first, if it has not been: the files are then as they stay)
+    const e = entry(id); if (!e) throw new Error('not there');
+    const T = e.trial || {}, d = e.def, parts = [new TextEncoder().encode(JSON.stringify([VER, G.F1AC.EDGE, !!T.flat, !!T.plain, d.width || 0, d.pit || null]))];
+    for (const names of [['survey2.bin', 'survey.bin'], ['mesh.bin'], ['edge.bin']]) {
+      let b = null; for (const n of names) if (!b) b = await fileOf(id, n).then(f => f.arrayBuffer(), () => null);
+      parts.push(new Uint32Array([b ? b.byteLength : 0])); if (b) parts.push(new Uint8Array(b));
+    }
+    return F1.Net.Check.sha(parts);
+  }
+  F1.ACImport = { print, list: () => list.slice(), entry, open, load, remove, readScenery, scenery, setOwn, rename, checked, blocked };
 })(typeof window !== 'undefined' ? window : globalThis);

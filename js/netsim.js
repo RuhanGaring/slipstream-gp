@@ -220,13 +220,17 @@
       this.peers = [...new Set(Object.values(cfg.who || {}))].filter(m => m !== this.me); // (the machines this one may hear of)
       const names = cfg.names || {};
       for (const k in names) { const c = race.cars[k]; if (!c) continue; const t = cleanName(names[k]); if (t) { c.driver = Object.assign({}, c.driver, { first: '', last: t }); } }
+      for (const c of this.humans) {
+        const code = c.driver.last.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
+        if (code.length === 3 && !race.cars.some(o => o.driver.code === code)) c.driver.code = code;
+      }
       this.body = race.cars.map((c, i) => (this.who[i] === this.me ? null : new Body(c, race.track)));
       // what this machine measures on its own cars: speed, course and steering some steps back, and jumps
       const H = this.H = P.accN + 1; this.hv = new Float64Array(N * H); this.hw = new Float64Array(N * H); this.hs = new Float64Array(N * H); this.lastX = new Float64Array(N); this.lastY = new Float64Array(N); this.tp = new Uint8Array(N);
       this.q = { a: 0, w: 0, sd: 0, tp: 0, held: false };
       this.rec = new Array(N).fill(''); this.recT = 0;
       this.ev = []; // events to send: [to (-1 everybody), message]
-      this.out = null; this.seq = 0; this.lastOut = -99; this.turn = 0;
+      this.rn = cfg.rn & 255; this.lastOut = -99; this.turn = 0;
       this.raw = new Uint8Array(N * CAR_BYTES); // (players' states as they came, for the host to pass on)
       this.hit = { own: null, slack: 0, dt: DT, test: false };
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
@@ -401,12 +405,30 @@
     penalty(c, secs) { this.penHost[c.id] += secs; }
 
     // ----- what comes in -----
+    // from the page (js/net.js): m.s a packet of states, m.e an event (both m.from a machine), m.auto the AI at this
+    // machine's wheel or not, m.drop a machine that has gone
+    mail(m) {
+      if (m.s) this.states(m.from, m.s);
+      if (m.e) this.hear(m.from, m.e);
+      if (m.auto != null) this.wheel(m.auto);
+      if (m.drop != null) this.drop(m.drop);
+    }
+    // the AI takes this machine's car (a menu is open, the window is not in front), or gives it back
+    wheel(auto) {
+      if (this.auto === !!auto) return;
+      this.auto = !!auto;
+      const c = this.race.player, B = c && c.brain; if (!B) return;
+      this.gears = auto ? c.assist.autoGear : this.gears;
+      c.assist.autoGear = auto ? true : this.gears;
+      if (auto) { B.senseT = 0; B.stuckT = 0; const L = this.race.track.line; B.bias = L ? c.loc.d - L.off[c.loc.i] : 0; } else c.ctl.steerDirect = null;
+    }
     // a packet of states from machine `from` (buf: an ArrayBuffer or a view)
     states(from, buf) {
       const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf), L = u8.length;
       if (L < HEAD || L > 1400) { this.bad++; return false; }
       const dv = this.dvIn && this.dvBuf === u8.buffer && this.dvOff === u8.byteOffset && this.dvLen === L ? this.dvIn : (this.dvBuf = u8.buffer, this.dvOff = u8.byteOffset, this.dvLen = L, this.dvIn = new DataView(u8.buffer, u8.byteOffset, L));
       if (dv.getUint8(0) !== 0x53) { this.bad++; return false; }
+      if (dv.getUint8(1) !== this.rn) return false; // (a race before this one)
       const stamp0 = dv.getUint32(2), n = dv.getUint8(6), sc = dv.getUint8(7);
       if (L !== HEAD + n * CAR_BYTES + (sc ? 16 : 0) || stamp0 > this.n + 480) { this.bad++; return false; }
       let o = HEAD;
@@ -431,6 +453,12 @@
       if (!was) b.c.loc.i = _loc.i; 
       const k = b.take(this.n, stamp);
       if (!was || b.tpN !== tp) { b.snap(); b.apart = false; } else b.rebase(k);
+    }
+    // an event that has come in: taken in, and what a guest tells goes on from the host to the other guests
+    hear(from, m) {
+      const ok = this.event(from, m);
+      if (ok && this.host && from !== 0) for (const p of this.peers) if (p !== from) this.send(p, m);
+      return ok;
     }
     // an event from machine `from`: a list whose first item says what it is. Everything is checked; what does not fit is dropped
     event(from, m) {
@@ -630,7 +658,7 @@
           }
           if (sc) o = this.scOut(dv, o);
           dv.setUint8(at, to); dv.setUint16(at + 1, o - at - 3);
-          dv.setUint8(at + 3, 0x53); dv.setUint8(at + 4, this.seq = this.seq + 1 & 255); dv.setUint32(at + 5, n); dv.setUint8(at + 9, k); dv.setUint8(at + 10, sc);
+          dv.setUint8(at + 3, 0x53); dv.setUint8(at + 4, this.rn); dv.setUint32(at + 5, n); dv.setUint8(at + 9, k); dv.setUint8(at + 10, sc);
           this.sent++;
         }
         len = o;

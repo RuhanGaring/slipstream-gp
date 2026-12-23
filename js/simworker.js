@@ -465,8 +465,10 @@
       // (tests: the same answer as a tree beside it, to compare)
       if (chk) { out.cars = race.cars.map(c => K.encCar(race, c, X, K.memo(), true)); out.race = K.encRace(race, X, K.memo(), true); }
       T.soft = 0;
+      if (race.net) { out.net = race.net.flush(netSpare); if (out.net && out.net.buf) netSpare = null; } // (a multiplayer race: what goes out to the other machines)
       return out;
     }
+    let netSpare = null;
     self.onmessage = e => {
       const m = e.data;
       try {
@@ -507,7 +509,10 @@
             R.step(race, DT);
           }
           const a = snapshot(m.rid, performance.now() - t0, m.chk);
-          postMessage(a, [a.buf.buffer, a.pp.buffer]);
+          postMessage(a, a.net && a.net.buf ? [a.buf.buffer, a.pp.buffer, a.net.buf] : [a.buf.buffer, a.pp.buffer]);
+        } else if (m.k === 'net') { // (what has come from the other machines, js/netsim.js)
+          if (m.spare) netSpare = m.spare;
+          if (race && race.net) race.net.mail(m);
         } else if (m.k === 'physTune') {
           if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race, m.vals, m.defs, m.scope);
         } else if (m.k === 'stop') {
@@ -559,6 +564,7 @@
         if (m.N !== this.race.track.N || Math.abs(m.L - this.race.track.L) > 0.01) { this.fail('the circuit differs in the worker'); return; }
         this.ok = true; this.look = m.look; return;
       }
+      if (m.net && Link.onNet) Link.onNet(this, m.net);
       if (m.k === 'snap') { if (this.wait === m.rid) { this.wait = null; if (!this.held) this.inbox = m; } }
     }
     fail(why) {
@@ -589,6 +595,8 @@
     // the race stops running live: the page's copy is the race from now (an answer still on its way
     // is dropped: the page has drawn what it has)
     hold() { if (this.held) return; this.held = true; this.inbox = null; this.wait = null; this.acts.length = 0; }
+    // (multiplayer: post for the race's session, js/netsim.js mail)
+    net(m, move) { if (this.dead) return; m.k = 'net'; m.gen = this.gen; this.w.postMessage(m, move || []); }
     act(name, car, ...args) { if (this.held) return false; this.acts.push([name, this.race.cars.indexOf(car), ...args]); return true; }
     // this frame: take in the last answer (into the page's race), ask for the steps this frame owes
     frame(n, ctls) {

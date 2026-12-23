@@ -27,13 +27,14 @@ class World {
     const n = this.o.net || {}; let g = 0; for (let i = 0; i < 6; i++) g += this.rng(); g = (g - 3) / 0.707;
     let d = (n.D || 0) + (n.J || 0) * Math.abs(g);
     // (the reliable channel sends again what is lost: a round trip later)
-    if (rel) while (this.rng() < (n.loss || 0)) d += 2 * (n.D || 0) + 50;
+    if (rel) while (this.rng() < Math.min(0.5, n.loss || 0)) d += 2 * (n.D || 0) + 50;
     return d / 1000;
   }
   send(from, to, kind, data) {
     const A = this.M[from], B = this.M[to]; if (!B || A.gone || B.gone) return;
     const n = this.o.net || {};
     if (kind === 's') { A.bytes += data.length; A.pk++; if (this.rng() < (n.loss || 0) || this.dark && this.dark(this.t, from, to)) return; }
+    if (n.loss === 1) return;
     let at = this.t + this.delay(from, to, kind === 'e');
     if (kind === 'e') { const k = from + '>' + to; at = Math.max(at, (this.ord || (this.ord = {}))[k] || 0); this.ord[k] = at; } // (in order)
     this.q.push({ at, from, to, kind, data });
@@ -41,7 +42,7 @@ class World {
   // one machine's frame: take in what has come, step to its clock, send
   frame(A) {
     const r = A.race, net = A.net;
-    for (let i = 0; i < this.q.length; i++) { const m = this.q[i]; if (m.to !== A.m || m.at > this.t) continue; this.q.splice(i--, 1); if (m.kind === 's') net.states(m.from, m.data); else this.event(A, m.from, m.data); }
+    for (let i = 0; i < this.q.length; i++) { const m = this.q[i]; if (m.to !== A.m || m.at > this.t) continue; this.q.splice(i--, 1); if (m.kind === 's') net.states(m.from, m.data); else if (!net.hear(m.from, m.data)) { A.refused = (A.refused || 0) + 1; if (process.env.V) console.log('refused', A.m, JSON.stringify(m.data)); } }
     const want = Math.floor((this.t + A.off) * 240 * (this.o.rate || 1)) - A.step; // (its clock against the host's: off, s)
     const pre = {}; const t0 = process.hrtime.bigint();
     for (let s = 0; s < want; s++) { if (this.before) this.before(A, A.step); if (s === want - 1) A.pp = r.cars.map(c => [c.x, c.y, c.h]); F1.Race.step(r, DT); A.step++; if (this.after) this.after(A, A.step); this.note(A); r.fx.length = 0; }
@@ -51,8 +52,6 @@ class World {
       if (f.ev) for (const [to, m] of f.ev) { A.ev++; const s = JSON.stringify(m); A.bytes += s.length; for (const B of A.m === 0 ? this.M : [this.M[0]]) if (B !== A && (to < 0 || to === B.m)) this.send(A.m, B.m, 'e', JSON.parse(s)); }
     }
   }
-  // (the host passes a guest's events on, once it has taken them in: js/net.js does this on the page)
-  event(A, from, m) { const ok = A.net.event(from, m); if (!ok) { A.refused = (A.refused || 0) + 1; if (process.env.V) console.log('refused', A.m, JSON.stringify(m)); } if (ok && A.m === 0 && from !== 0) for (const B of this.M) if (B.m !== 0 && B.m !== from) this.send(0, B.m, 'e', m); }
   note(A) { for (const e of A.race.events) A.log.push([A.race.time, e.type, e.car ? e.car.id : -1, e.text]); A.race.events.length = 0; }
   drop(m) { this.M[m].gone = true; this.M[0].net.drop(m); }
   run(until, tick) {
@@ -89,7 +88,7 @@ T.race = () => {
 T.own = () => {
   const path = [];
   for (const noisy of [false, true]) {
-    const w = new World({ players: 2, field: 2, at: [1, 0], grid: [1, 0], laps: 2, auto: false, net: noisy ? { D: 60, J: 60, loss: 0.1 } : { D: 0, J: 0, loss: 1 } });
+    const w = new World({ players: 2, field: 2, at: [1, 0], grid: [0, 1], laps: 2, auto: false, net: noisy ? { D: 60, J: 60, loss: 0.1 } : { D: 0, J: 0, loss: 1 } });
     // the guest (car 0) is driven by a recorded hand: pedals and steering from the step number and its own place alone; the host's car stays on the grid behind
     const out = []; const A = w.M[1];
     w.before = (B, k) => { if (B !== A) { B.race.player.ctl.throttle = 0; B.race.player.ctl.brake = 1; return; } const c = B.race.player, tr = B.race.track, i = c.loc.i, look = Math.max(8, c.speed * 0.5), j = (i + Math.round(look / tr.ds)) % tr.N, dx = tr.x[j] + tr.nx[j] * tr.line.off[j] - c.x, dy = tr.y[j] + tr.ny[j] * tr.line.off[j] - c.y; c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 0.9, -0.3, 0.3); const v = c.brain.prof[(i + 6) % tr.N] * 0.8; c.ctl.throttle = c.speed < v ? 0.8 : 0; c.ctl.brake = c.speed > v + 2 ? 0.5 : 0; c.ctl.drs = false; };

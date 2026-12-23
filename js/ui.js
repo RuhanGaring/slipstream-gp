@@ -280,7 +280,7 @@
     const el = h('div');
     el.innerHTML = `<div class="stage"><div class="brand"><span class="w1">SLIPSTREAM</span><span class="w2">GRAND PRIX</span></div><div class="press">${F1.Game.mobile && F1.Game.mobile() ? 'TAP TO START' : [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(g => g) ? 'PRESS ENTER OR A' : 'PRESS ENTER'}</div></div>
       <div class="legal">A fictional championship: teams, drivers and circuits are original. 2026 car models by Dave Love SketchFab (@Tyler_Dave), CC BY 4.0, modified; safety car: "CarConcept" by Eric Chadwick, Darmstadt Graphics Group (Khronos glTF sample assets), CC BY 4.0, modified; liveries and logos belong to their owners, no affiliation. Textures and skies: Poly Haven, ambientCG (CC0). Spa terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; map data (c) OpenStreetMap contributors, ODbL. See CREDITS.md.</div>`;
-    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
+    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(F1.NetUI && F1.NetUI.linked() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
   };
 
   // The home hub: a few tabs along the top (Q and E, or LB and RB, switch them), each with a
@@ -325,7 +325,8 @@
 
     // the big tile on HOME: carry on with whatever is under way, else the quickest way into a race
     const hero = career ? T_CAREER : saved ? T_CHAMP : T_LAST || Object.assign({}, T_QUICK, { eye: 'START HERE' });
-    const home = [hero, ...[T_LAST, T_QUICK, T_WEEKEND, T_CAREER, T_TT, T_CHAMP].filter(x => x && x.id !== hero.id).slice(0, 4), T_PROFILE];
+    const T_NET = F1.NetUI && t('net', 'BETA', 'MULTIPLAYER', 'Race your friends, browser to browser. Up to 8 players, AI fills the grid.', () => go('net'), { meta: ['BETA', 'PRIVATE RACES'] });
+    const home = [hero, ...[T_LAST, T_QUICK, T_NET, T_WEEKEND, T_CAREER, T_TT, T_CHAMP].filter(x => x && x.id !== hero.id).slice(0, 4), T_PROFILE];
 
     // ---- the band above the tiles: one per tab ----
     const mode0 = lsGet('slip_mode', 'arcade') === 'sim' ? 'sim' : 'arcade';
@@ -394,7 +395,7 @@
       ['RACE', [
         Object.assign({}, T_QUICK, { id: 'quick-r' }),
         Object.assign({}, T_WEEKEND, { id: 'weekend-r', text: 'Practice, knockout qualifying, then the race from your grid slot.' }),
-        Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC,
+        Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC, ...(T_NET ? [Object.assign({}, T_NET, { id: 'net-r' })] : []),
         ...(T_LAST ? [Object.assign({}, T_LAST, { id: 'last-r', map: null })] : T_DAILY ? [Object.assign({}, T_DAILY, { id: 'daily-r', map: null })] : []),
         T_GEN,
       ], bandTracks],
@@ -2222,9 +2223,9 @@
   S.pause = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
-    wrap.innerHTML = `<div class="crumbs">${o.race.track.name.toUpperCase()}</div><div class="h1">PAUSED</div>`;
+    wrap.innerHTML = `<div class="crumbs">${o.race.track.name.toUpperCase()}</div><div class="h1">${o.race.net ? 'RACE MENU' : 'PAUSED'}</div>`;
     const menu = h('div', 'menu');
-    const entries = [['RESUME', () => F1.Game.resume()], ...(F1.Game.canReplay() ? [['REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToPause())], ['SAVE RACE DATA', e => { labelOf(e).textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; }]] : []), ['RESTART', sure(() => F1.Game.restart())], ['SETTINGS', () => go('settings', { back: 'pause' })], ['CONTROLS', () => go('controls', { back: 'pause' })], ...(o.race.quali != null || o.race.practice ? [['END SESSION', () => F1.Game.endQuali()], [F1.Game.flow.kind === 'champ' ? 'QUIT TO MENU' : 'QUIT WEEKEND', sure(() => F1.Game.quitToMenu())]] : [[o.race.mode === 'tt' ? 'END SESSION' : F1.Game.flow.kind === 'spectate' ? 'STOP WATCHING' : 'QUIT TO MENU', o.race.mode === 'tt' ? () => go('ttend', { race: o.race }) : F1.Game.flow.kind === 'spectate' ? () => F1.Game.quitToMenu() : sure(() => F1.Game.quitToMenu())]])];
+    const entries = o.race.net ? F1.NetUI.pauseMenu(sure) : [['RESUME', () => F1.Game.resume()], ...(F1.Game.canReplay() ? [['REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToPause())], ['SAVE RACE DATA', e => { labelOf(e).textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; }]] : []), ['RESTART', sure(() => F1.Game.restart())], ['SETTINGS', () => go('settings', { back: 'pause' })], ['CONTROLS', () => go('controls', { back: 'pause' })], ...(o.race.quali != null || o.race.practice ? [['END SESSION', () => F1.Game.endQuali()], [F1.Game.flow.kind === 'champ' ? 'QUIT TO MENU' : 'QUIT WEEKEND', sure(() => F1.Game.quitToMenu())]] : [[o.race.mode === 'tt' ? 'END SESSION' : F1.Game.flow.kind === 'spectate' ? 'STOP WATCHING' : 'QUIT TO MENU', o.race.mode === 'tt' ? () => go('ttend', { race: o.race }) : F1.Game.flow.kind === 'spectate' ? () => F1.Game.quitToMenu() : sure(() => F1.Game.quitToMenu())]])];
     const items = entries.map(([t, fn]) => { const e = h('div', 'mi', t); menu.appendChild(e); return { el: e, activate: () => fn(e) }; });
     wrap.appendChild(menu);
     el.appendChild(wrap);
@@ -2275,7 +2276,7 @@
     [1, 0, 2].forEach(k => {
       const c = res[k];
       if (!c) return;
-      const d = h('div', `pod p${k + 1}${c.isPlayer ? ' me' : ''}`);
+      const d = h('div', `pod p${k + 1}${(race.net ? c === race.player : c.isPlayer) ? ' me' : ''}`);
       d.style.setProperty('--tc', c.team.base === '#121417' ? c.team.accent : c.team.base);
       d.innerHTML = `<div class="pp">P${k + 1}</div><div class="pd">${c.driver.first} ${c.driver.last}</div><div class="pt">${c.team.name.toUpperCase()}</div>`;
       pod.appendChild(d);
@@ -2289,7 +2290,7 @@
       else if (c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
       else time = '+' + (c.total - leader.total).toFixed(3);
       const fl = race.fastest && race.fastest.car === c;
-      return `<tr class="${c.isPlayer ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
+      return `<tr class="${(race.net ? c === race.player : c.isPlayer) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
         <td>${c.team.name}</td><td>${time}${c.penalty ? ` <span class="pen">(+${c.penalty}s)</span>` : ''}</td><td class="${fl ? 'fl' : ''}">${U.fmtTime(c.bestLap)}</td><td>${race.sim ? c.pitStops : '-'}</td><td>${c.gridPos}</td><td class="pts">${c.points || ''}</td></tr>`;
     }).join('');
     const tbl = h('div');
@@ -2324,6 +2325,7 @@
     const items = [];
     const mk = (t, fn) => { const b = h('div', 'btn', `<span>${t}</span><span class="arrow">&#8594;</span>`); acts.appendChild(b); items.push({ el: b, activate: fn }); };
     if (champ) mk('CONTINUE', () => F1.Game.champContinue());
+    else if (race.net) for (const [t, fn] of F1.NetUI.resultMenu(sure)) mk(t, () => fn(items[acts.childElementCount - 1].el.querySelector('span')));
     else { mk(F1.Game.flow.kind === 'spectate' ? 'WATCH ANOTHER' : 'RACE AGAIN', () => F1.Game.restart()); mk('MAIN MENU', () => F1.Game.quitToMenu()); }
     if (F1.Game.canReplay()) mk('WATCH REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToResults(() => go('results', o))));
     if (F1.Game.canReplay()) mk('SAVE RACE DATA', () => { const b = items[items.length - 1].el.querySelector('span'); b.textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; });
@@ -2410,6 +2412,8 @@
   };
 
   function go(id, opts) { return show(id, S[id], opts); }
+
+  if (F1.NetUI) S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact }); // (js/netui.js)
 
   function init() {
     UI.root = document.getElementById('screens');
