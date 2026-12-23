@@ -31,7 +31,7 @@
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
   // what a lap of this kind measures (from the surveys and the maps of the real one; a drawn lap outside is thrown away)
-  const WANT = { len: [3080, 3680], range: [36, 47], climb: 0.098, down: 0.105, tunnel: [350, 700], sep: 25, corners: [14, 24], turns: [17, 23], slow: 13, free: 660 };
+  const WANT = { len: [3080, 3680], range: [36, 47], climb: 0.098, down: 0.105, tunnel: [350, 700], sep: 25, corners: [15, 24], longest: 700, turns: [17, 23], slow: 14, free: 680 };
 
   // ---------- the lap ----------
   // A turn of more than 130 degrees is drawn with two points, its size set by the distance between them.
@@ -46,32 +46,43 @@
     // the form: 0 slim, two roads close above each other; 1 broad, with blocks of the town inside the lap; 2 the climb goes
     // up by switchbacks; 3 short at the town's end, the lap turns back right behind the basin
     const M = o.form, broad = M === 1;
+    // (o.q and o.b: the laps before this one came out too long or too short, with too many corners or too few; the parts
+    // that can give way take their length and their number from that, js findLap)
+    const q0 = o.q || 0, few = o.b || 0, X = (a, b) => R(a, b) * (1 + 0.5 * q0), odds = p => r() < p * (1 - few);
     // the sea leg, from the basin's corner outward: the head quay, the chicane, the tunnel
     // (the shore's corner is a wide one or a sharp one, never the square one of the circuit everybody knows)
     const beta = G === 2 ? -(r() < 0.6 ? R(44, 66) : R(100, 112)) : G === 0 ? (r() < 0.5 ? R(46, 64) : R(106, 122)) : S === 1 ? R(66, 104) : R(56, 108), a1 = 180 + beta, nl = 90 + beta;
-    const Lb = S === 1 ? R(500, 560) : S === 3 || M === 3 ? R(290, 370) : R(S === 0 ? 210 : 160, 310);
-    const La = S === 0 ? R(390, 480) : S === 3 ? R(470, 530) : M === 3 ? R(104, 170) : R(250, 350);
+    const Lb = S === 1 ? R(490, 560) : S === 3 || M === 3 ? Math.max(284, X(290, 370)) : Math.max(150, X(S === 0 ? 210 : 170, 310));
+    const La = S === 0 ? Math.max(384, X(390, 480)) : S === 3 ? R(470, 530) : M === 3 ? Math.max(96, X(104, 190)) : Math.max(250, X(250, 350));
     const Lt = lerp(WANT.tunnel[0], S === 0 ? 660 : S === 2 ? 430 : 500, clamp(o.tunnel + R(-0.12, 0.12), 0.03, 1));
-    const sea = [];     // (outward from the basin's corner; turned round below)
+    const pool = [], sea = [];     // (outward from the basin's corner; turned round below)
     const add = (name, p, shape, ex) => { sea.push(Object.assign({ name, p, shape }, ex)); return p; };
     // esses round a pool: out of the quay's line and back, between two points of it
     const esses = (a, h, side, tag) => {
-      const n1 = R(34, 50), n2 = R(46, 64), d1 = R(12, 18), gap = R(62, 104), w1 = d1 / Math.tan(n1 * RAD), w2 = d1 / Math.tan(n2 * RAD), sd = h + 90 * side;
+      const n1 = R(38, 56), n2 = R(46, 64), d1 = R(17, 25), gap = R(58, 96), w1 = d1 / Math.tan(n1 * RAD), w2 = d1 / Math.tan(n2 * RAD), sd = h + 90 * side;
       const q = [a, go(go(a, h, w1), sd, d1), go(go(a, h, w1 + gap), sd, d1), go(a, h, w1 + gap + w2)], slow = r() < 0.5;
-      const rr = slow ? [R(26, 36), R(28, 40), R(40, 56), R(40, 60)] : [R(38, 54), R(40, 58), R(25, 35), R(27, 38)];
+      const rr = slow ? [R(24, 34), R(26, 38), R(36, 52), R(38, 56)] : [R(36, 50), R(38, 54), R(22, 32), R(24, 36)];
+      pool.push({ a: go(a, h, w1 * 0.5), b: go(a, h, w1 * 1.5 + gap), side, d: d1 });
       return { pts: q.map((p, i) => ({ name: tag + (i + 1), p, shape: rr[i] })), len: w1 + gap + w2 };
     };
-    const kink = R(34, 48), kd = R(9, 15), kw = kd / Math.tan(kink * RAD), kside = r() < 0.7 ? 1 : -1;
+    // a street along the slope from a to b: it follows the hill in one long bend (or two, the second the other way) instead
+    // of running straight from kink to kink; sg says to which side it swings, n is how many points draw it
+    const bow = (a, b, tag, n, sg, two) => {
+      const L = dist(a, b), h = head(a, b), l = two ? L / 2 : L, am = sg * Math.min(l * l / (8 * R(170, 360)), l * (n === 1 ? 0.15 : 0.17)), k = two && n > 1 ? n + 1 : n, u = R(-0.05, 0.05), out = [];
+      for (let i = 1; i <= k; i++) { const f = i / (k + 1) + u * (1 - Math.abs(2 * i / (k + 1) - 1)); out.push({ name: tag + i, p: go(go(a, h, L * f), h + 90, am * (two ? 0.8 * Math.sin(2 * Math.PI * f) : Math.sin(Math.PI * f)) + R(-2.5, 2.5)), shape: i === Math.ceil(k / 2) ? R(165, 235) : R(220, 400), flat: 1, long: 1 }); }
+      return out;
+    };
+    const kink = R(34, 48), kd = R(11.5, 17), kw = kd / Math.tan(kink * RAD), kside = r() < 0.7 ? 1 : -1;
     const Kb = [Lb, 0], Ka = [Lb + kw, kd * kside];
-    if (S === 3 || (M === 3 && S !== 1)) { const e = esses([R(70, 110), 0], 0, r() < 0.5 ? 1 : -1, 'p'); if (R(70, 110) + e.len > Lb - 60) return 'pool'; e.pts.forEach(q => add(q.name, q.p, q.shape)); }
+    if (S === 3 || (M === 3 && S !== 1)) { let e = null, a0 = 0; for (let k = 0; k < 6 && (!e || a0 + e.len > Lb - 60); k++) { pool.length = 0; a0 = R(66, 106); e = esses([a0, 0], 0, r() < 0.5 ? 1 : -1, 'p'); } if (a0 + e.len > Lb - 60) return 'pool'; e.pts.forEach(q => add(q.name, q.p, q.shape)); }
     if (S === 1) add('Sb', [Lb * R(0.42, 0.56), R(-1, 1) * 9], R(520, 900), { soft: 1 });
-    if (S !== 1 && S !== 3 && M !== 3 && Lb > 215) add('Kc', [Lb * R(0.44, 0.6), kside * -R(8, 15)], R(50, 105), { flat: 1 });
+    if (S !== 1 && S !== 3 && M !== 3 && Lb > 215 && odds(1)) add('Kc', [Lb * R(0.44, 0.6), kside * -R(8, 15)], R(50, 105), { flat: 1 });
     add('Kb', Kb, R(21, 40)); add('Ka', Ka, r() < 0.4 ? [R(20, 26), R(32, 44)] : R(27, 44));
     // (the coast bends one way round the headland, sometimes after a slight turn the other way)
     let h = wrap(head(Kb, Ka) - kink * kside * R(0.72, 1.1)), p = Ka;
-    const nT = Lt > 520 ? 3 : r() < 0.6 ? 2 : 3, total = Lt + R(96, 130), gam = (G === 0 ? R(18, 78) : G === 1 ? -R(34, 80) : R(-34, 46)) * (S === 2 ? 0.75 : 1), cuts = [], back = G === 0 && r() < 0.35;
+    const total = Lt + R(96, 130), gam = (G === 0 ? R(40, 88) : G === 1 ? -R(32, clamp(126 - beta, 36, 80)) : r() < 0.4 ? -R(28, 46) : R(30, 52)) * (S === 2 ? 0.8 : 1), cuts = [], back = G === 0 && r() < 0.35, nT = Lt > 520 || Math.abs(gam) > 50 || r() < 0.4 ? 3 : 2;
     for (let i = 0; i < nT; i++) cuts.push((i + R(0.62, 0.92)) / (nT + 0.35));
-    let s = 0; cuts.forEach((c, i) => { const l = c * total - s; p = go(p, h, l); s = c * total; const t = back && i === 0 ? -R(7, 14) : gam / nT * R(0.6, 1.4) + (back ? 5 : 0); add('t' + (i + 1), p, 1000, { turn: t, flat: 1 }); h += t; });
+    let s = 0; cuts.forEach((c, i) => { const l = c * total - s; p = go(p, h, l); s = c * total; const t = back && i === 0 ? -R(7, 14) : gam / nT * (i === 1 ? R(1.1, 1.4) : R(0.6, 1.1)) + (back ? 5 : 0); add('t' + (i + 1), p, i === 1 ? R(165, 235) : R(250, 420), { turn: t, flat: 1, long: 1 }); h += t; });
     if (S === 2) {
       // (beyond the tunnel the open seafront: an esse into the tunnel, and the start straight before it)
       p = go(p, h, total - s + R(4, 26)); const e = R(38, 58), d1 = R(16, 26), sd = r() < 0.65 ? 1 : -1;
@@ -85,83 +96,96 @@
     // the descent, forward: turns (right positive) with the way to the next one, worked back from where it meets the sea road
     // (all its turns together make the half turn from the high street, h0 off the sea road's direction, back on to it)
     const turns = [], th = (name, t, R0, len, ex) => turns.push({ name, t, R0, len, ex });
-    const kindD = o.down;
+    const kindD = o.down; let fits = false;
+    for (let go1 = 0; go1 < 8 && !fits; go1++) { turns.length = 0; fits = true;
     if (kindD === 0) { // round to the right, back along the slope, the hairpin, and two rights down to the sea
       const e = R(84, 112), f = R(62, 98), hp = R(164, 182), h0 = R(-66, -14), mm = 180 + h0 + hp - e - f;
-      if (mm < 95 || mm > 176) return 'descent0';
+      if (mm < 95 || mm > 176) { fits = false; continue; }
       th('M', mm, R(15, 22), R(62, 120)); th('H', -hp, R(9.5, 12.5), R(34, 84)); th('F', f, R(17, 34), R(46, 82)); th('E', e, R(17, 32), 0);
     } else if (kindD === 1) { // the hairpin at the far end of the high street, a long way back below it, left and right to the sea
-      const e = R(72, 102), n = R(70, 100), h0 = R(-22, 8), x = 180 + h0 + n - e; if (x < 150 || x > 200) return 'descent1';
+      const e = R(72, 102), n = R(70, 100), h0 = R(-22, 8), x = 180 + h0 + n - e; if (x < 150 || x > 200) { fits = false; continue; }
       th('H', x, R(10, 13.5), R(110, 190)); th('F', -n, R(17, 32), R(44, 76)); th('E', e, R(16, 30), 0);
     } else if (kindD === 2) { // straight down the slope and along it by turns, the hairpin low down, a quick left and right on to the sea road
-      const e2 = R(28, 44), e1 = R(26, 46), hp = R(160, 186), n = R(66, 92), h0 = R(-22, 14), x = 180 + h0 + n - hp + e1 - e2; if (x < 60 || x > 118) return 'descent2';
+      const e2 = R(28, 44), e1 = R(26, 46), hp = R(160, 186), n = R(66, 92), h0 = R(-22, 14), x = 180 + h0 + n - hp + e1 - e2; if (x < 60 || x > 118) { fits = false; continue; }
       th('M', x, R(17, 27), R(46, 72)); th('F', -n, R(17, 34), R(70, 120)); th('H', hp, R(9.5, 12.5), R(58, 104)); th('E1', -e1, R(28, 48), R(38, 62)); th('E', e2, R(30, 55), 0);
     } else { // a zigzag of long legs: two hairpins, the second the slower, and a wide right at the bottom
       const e = R(82, 104), f = R(74, 96), hp = R(170, 184), h0 = R(-12, 4), x = 180 + h0 + hp - e - f;
-      if (x < 160 || x > 194) return 'descent3';
+      if (x < 160 || x > 194) { fits = false; continue; }
       th('M', x, R(12.5, 16), R(92, 150)); th('H', -hp, R(9.5, 12), R(70, 120)); th('F', f, R(17, 26), R(44, 66)); th('E', e, R(20, 30), 0);
     }
+    }
+    if (!fits) return 'descent' + kindD;
     // (the hill between the two roads is not equally deep everywhere: what the lap has to spare is spent on the way down)
-    const deep = broad ? R(1.5, 2.5) : S === 2 ? R(0.9, 1.25) : R(1, 1.75); for (const t of turns) t.len *= deep;
+    const deep = Math.max(0.85, broad ? X(1.4, 2.5) : S === 2 ? X(0.95, 1.3) : X(1, 1.75)); for (const t of turns) t.len *= deep;
+    // (out of a hairpin the two roads lie side by side only for a car's braking distance: then the lower one bends away from
+    // the upper, with part of the next corner's turn, as a street on a slope does; the next corner always goes the other way)
+    for (let i = 0; i < turns.length - 1; i++) {
+      const t = turns[i], nx = turns[i + 1]; if (Math.abs(t.t) < 130) continue; const leg = t.len, s1 = Math.sign(nx.t), a = Math.min(R(26, 42), Math.abs(nx.t) - 26);
+      t.len = Math.min(leg, R(40, 66)); if (a > 14 && Math.sign(t.t) !== s1) { nx.t -= s1 * a; turns.splice(i + 1, 0, { name: t.name + 'x', t: s1 * a, R0: R(60, 110), len: clamp(leg - t.len, 42, 118), flat: 1 }); i++; }
+    }
     const down = []; let q = E, hd = phi + 180;
     for (let i = turns.length - 1; i >= 0; i--) {
       const t = turns[i], sg = Math.sign(t.t), a = Math.abs(t.t);
       if (a > 130) { // (its two points, the one it leaves by first)
         const cap = 2.32 * t.R0 * Math.tan(a / 4 * RAD), mid = hd + t.t / 2, p2 = q, p1 = go(p2, mid + 180, cap);
         down.push({ name: t.name + 'b', p: p2, second: 1 }, { name: t.name, p: p1, shape: r() < 0.5 ? [t.R0, t.R0 * R(1.05, 1.35)] : t.R0, pair: 1 }); q = p1;
-      } else down.push({ name: t.name, p: q, shape: r() < 0.45 ? [t.R0, t.R0 * R(1.15, 1.7)] : t.R0 });
+      } else down.push({ name: t.name, p: q, shape: t.flat ? t.R0 : r() < 0.45 ? [t.R0, t.R0 * R(1.15, 1.7)] : t.R0, flat: t.flat });
       hd += t.t;
       if (i > 0) q = go(q, hd + 180, turns[i - 1].len + (Math.abs(turns[i - 1].t) > 130 ? turns[i - 1].R0 * 0.6 : 0));
     }
     down.reverse();
     // the square at the top, before the high street that leads to the descent
-    const hs = hd, PM = down[0].p, lenT = S === 2 ? R(300, 420) : S === 3 ? R(170, 300) : R(120, 250), Qb = go(PM, hs + 180, lenT);
-    if (lenT > 150) down.unshift({ name: 'd1', p: go(go(PM, hs + 180, lenT * R(0.4, 0.6)), hs + 90, (r() < 0.5 ? 1 : -1) * R(9, 16)), shape: R(55, 120), flat: 1 });
+    const hs = hd, PM = down[0].p, lenT = Math.max(96, S === 2 ? X(290, 420) : S === 3 ? X(170, 300) : X(120, 250)), Qb = go(PM, hs + 180, lenT);
+    if (lenT > 150) down.unshift(...bow(Qb, PM, 'd', lenT > 230 ? 2 : 1, r() < 0.5 ? 1 : -1, false));
     const kindQ = o.top, top = [];
     // the town's end: the street behind the side quay, the end pair, and where the climb begins
-    const wb = broad ? (S === 0 && G === 0 ? R(145, 215) : R(108, 190)) : S === 0 ? R(66, 92) : R(52, 84), d1 = (G === 2 ? -1 : 1) * (broad ? R(120, 215) : G === 2 ? R(46, 120) : S === 1 ? R(118, 165) : R(74, 135)), lean = R(-4, 4);
+    const wb = broad ? (S === 0 && G === 0 ? R(145, 215) : R(108, 190)) : S === 0 ? R(66, 92) : R(52, 84), dl = R(-0.85, 0.3) * wb, d1 = S === 0 ? R(425, 560) - La - dl : (G === 2 ? -1 : 1) * (broad ? X(120, 215) : G === 2 ? X(46, 120) : S === 1 ? X(118, 165) : X(74, 135)), lean = R(-4, 4);
     const T1 = go(go([0, 0], a1 + 180, d1), nl, wb + d1 * Math.tan(lean * RAD));
-    if (kindQ === 0) { // the long bend one way, then the corner the other way
+    // (the one asked for if the way up to it allows, or another)
+    let kq = kindQ; for (let q = 0; q < 6 && !top.length; q++) { kq = (kindQ + (q >> 1)) % 3;
+    if (kq === 0) { // the long bend one way, then the corner the other way
       const tb = R(56, 84), Qa = go(Qb, hs + tb + 180, R(92, 124)), ta = wrap(head(Qa, Qb) - head(T1, Qa));
-      if (ta < 52 || ta > 122) return 'square0';
+      if (ta < 52 || ta > 122) continue;
       top.push({ name: 'Qa', p: Qa, shape: r() < 0.5 ? [R(44, 58), R(52, 70)] : [R(42, 52), R(70, 96), R(42, 52)] }, { name: 'Qb', p: Qb, shape: R(27, 46) });
-    } else if (kindQ === 1) { // one long right over the crest, and a kink after it
-      const tb = wrap(head(T1, Qb) - hs); if (tb < 28 || tb > 112) return 'square1';
+    } else if (kq === 1) { // one long right over the crest, and a kink after it
+      const tb = wrap(head(T1, Qb) - hs); if (tb < 28 || tb > 112) continue;
       top.push({ name: 'Qb', p: Qb, shape: tb > 60 ? [R(44, 56), R(62, 84), R(40, 50)] : R(60, 90) });
     } else { // three sides of a garden: right, left, and right again
       const g = R(58, 86), k1 = R(58, 80), k2 = R(56, 82), P2 = go(Qb, hs + 180, 0), P1 = go(P2, hs + k2 + 180, g), P0 = go(P1, hs + k2 - k1 + 180, g * R(1, 1.25)), t0 = wrap(head(T1, P0) - (hs + k2 - k1));
-      if (Math.abs(t0) < 16 || Math.abs(t0) > 96) return 'square2';
+      if (Math.abs(t0) < 16 || Math.abs(t0) > 96) continue;
       top.push({ name: 'Qc', p: P0, shape: R(24, 40) }, { name: 'Qa', p: P1, shape: R(24, 36) }, { name: 'Qb', p: P2, shape: R(28, 44) });
     }
+    }
+    if (!top.length) return 'square';
     // the climb: its kinks, a few metres off the straight way up
     const Q0 = top[0].p, lc = dist(T1, Q0), hc = head(T1, Q0), climb = [];
     if (lc < 230) return 'climb';
     if (M === 2) {
       // (up the first street, back above it, and on again a terrace higher: two hairpins, their streets a row of houses apart)
-      const w1 = R(36, 54), w2 = R(36, 54); if (lc < 300) return 'climb';
-      const up1 = hc - Math.asin((w1 + w2) / lc) / RAD, f1 = R(0.6, 0.8) * lc, f2 = f1 - R(0.34, 0.5) * lc, at = (f, w) => go(go(T1, up1, f), up1 + 90, w), k1 = R(9, 16) * (r() < 0.5 ? 1 : -1);
-      climb.push({ name: 'c1', p: at(f1 * R(0.42, 0.58), k1), shape: R(60, 130), flat: 1 });
-      climb.push({ name: 'Z1', p: at(f1, 0), shape: w1 * R(0.44, 0.5), pair: 1 }, { name: 'Z1b', p: at(f1 + R(-6, 6), w1), second: 1 }, { name: 'Z2', p: at(f2, w1 + R(-3, 3)), shape: w2 * R(0.44, 0.5), pair: 1 }, { name: 'Z2b', p: at(f2 + R(-6, 6), w1 + w2), second: 1 });
-      climb.push({ name: 'c3', p: go(at(lerp(f2, lc, R(0.42, 0.6)), w1 + w2), up1 + 90, R(9, 15) * (r() < 0.5 ? 1 : -1)), shape: R(60, 130), flat: 1 });
-    } else { const nk = lc > 430 ? (r() < 0.6 ? 3 : 2) : lc > 300 ? 2 : 1; let sg = r() < 0.5 ? 1 : -1;
-    for (let i = 0; i < nk; i++) { climb.push({ name: 'c' + (i + 1), p: go(go(T1, hc, lc * (i + 1 + R(-0.18, 0.18)) / (nk + 1)), hc + 90, sg * R(14, 27)), shape: R(60, 150), flat: 1 }); if (r() < 0.8) sg = -sg; } }
+      // (their legs short and at an angle to each other, the street between them a slanting one)
+      if (lc < 290) return 'climb'; const w1 = R(27, 36), w2 = R(27, 36), op = R(13, 26), leg = clamp(R(0.2, 0.34) * lc, 72, 132), wide = w1 + leg * Math.tan(op * RAD) + w2;
+      const up1 = hc - Math.asin(Math.min(0.9, wide / lc)) / RAD, f1 = R(0.52, 0.76) * lc, f2 = f1 - leg, at = (f, w) => go(go(T1, up1, f), up1 + 90, w), rz = w => w / (2.32 * Math.tan((180 - op) / 4 * RAD)) * R(0.98, 1.08);
+      climb.push(...bow(T1, at(f1, 0), 'c', 1, r() < 0.5 ? 1 : -1, false));
+      climb.push({ name: 'Z1', p: at(f1, 0), shape: rz(w1), pair: 1 }, { name: 'Z1b', p: at(f1, w1), second: 1 }, { name: 'Z2', p: at(f2, wide - w2), shape: rz(w2), pair: 1 }, { name: 'Z2b', p: at(f2, wide), second: 1 });
+      climb.push(...bow(at(f2, wide), Q0, 'e', lc - f2 > 260 ? 2 : 1, r() < 0.5 ? 1 : -1, false));
+    } else climb.push(...bow(T1, Q0, 'c', lc > 400 ? 3 : 2, r() < 0.65 ? 1 : -1, r() < 0.5));
     // the end pair, round its block
-    const dl = R(-0.85, 0.3) * wb, Ra = go([0, 0], a1, La), Rb = go(go([0, 0], a1, La + dl), nl, wb), arm = [];
+    const Ra = go([0, 0], a1, La), Rb = go(go([0, 0], a1, La + dl), nl, wb), arm = [];
     if (M === 3) { if (r() < 0.7) arm.push({ name: 'Rk', p: go(go([0, 0], a1, La * R(0.42, 0.55)), nl + 180, R(9, 14)), shape: R(50, 90), flat: 1 }); }
-    else if (S !== 3) { const a0 = R(66, 118), e = esses(go([0, 0], a1, a0), a1, S === 0 && r() < 0.5 ? -1 : 1, 'p'); if (a0 + e.len > La - 62) return 'esses'; arm.push(...e.pts); }
+    else if (S !== 3) { let e = null, a0 = 0; const sd = r() < (broad || S === 0 ? 0.5 : 0.25) ? -1 : 1; for (let k = 0; k < 8 && (!e || a0 + e.len > La - 58); k++) { pool.length = 0; a0 = R(50, 106 - k * 6); e = esses(go([0, 0], a1, a0), a1, sd, 'p'); } if (a0 + e.len > La - 58) return 'esses'; arm.push(...e.pts); }
     else arm.push({ name: 'Sb', p: go(go([0, 0], a1, La * R(0.42, 0.56)), nl, R(-1, 1) * 9), shape: R(520, 900), soft: 1 });
-    if (S !== 3 && M !== 3 && r() < 0.8) { const b = go(go([0, 0], a1, La - R(34, 48)), nl + 180, R(10, 16)); arm.push({ name: 'Rk', p: b, shape: R(50, 90), flat: 1 }); }
+    const pe = arm.length ? arm[arm.length - 1].p : [0, 0]; if (S !== 3 && M !== 3 && odds(0.8) && La - dist([0, 0], pe) > 96) { const b = go(go([0, 0], a1, La - R(34, 48)), nl + 180, R(10, 16)); arm.push({ name: 'Rk', p: b, shape: R(50, 90), flat: 1 }); }
     const end = [{ name: 'Ra', p: Ra, shape: r() < 0.6 ? R(12.5, 16) : [R(12.5, 15), R(17, 22)] }, { name: 'Rb', p: Rb, shape: R(18, 34) }];
     const inl = dist(Rb, T1), str = [];
     if (S === 0) str.push({ name: 'Sb', p: go(go(Rb, head(Rb, T1), inl * R(0.4, 0.55)), nl, R(-1, 1) * R(5, 9)), shape: R(520, 900), soft: 1 });
-    else if (inl > 200) { const n = inl > 420 ? 2 : 1; let g = r() < 0.5 ? 1 : -1; for (let i = 0; i < n; i++) { str.push({ name: 'i' + (i + 1), p: go(go(Rb, head(Rb, T1), inl * (i + 1 + R(-0.15, 0.15)) / (n + 1)), nl, g * R(8, 20)), shape: R(70, 160), flat: 1 }); g = -g; } }
+    else if (inl > 200) str.push(...bow(Rb, T1, 'i', inl > 380 ? 3 : 2, r() < 0.5 ? 1 : -1, r() < 0.5));
 
     // all of it in forward order, from the climb's first corner on
     const B = { name: 'B', p: [0, 0], shape: S === 1 ? R(20, 30) : r() < 0.6 ? R(34, 48) : [R(28, 38), R(44, 62)] };
     const all = [{ name: 'T1', p: T1, shape: r() < 0.5 ? R(20, 36) : [R(19, 26), R(27, 42)] }, ...climb, ...top, ...down, ...sea, B, ...arm, ...end, ...str];
     // (the wide bends of the tunnel and the kinks: as wide as the straights either side leave room for)
-    const n = all.length; for (let i = 0; i < n; i++) { const v = all[i]; if (!v.flat) continue; const a = all[(i - 1 + n) % n].p, b = all[(i + 1) % n].p, t = Math.abs(wrap(head(v.p, b) - head(a, v.p))); if (t > 44) return 'bends'; const most = 0.4 * Math.min(dist(a, v.p), dist(v.p, b)) / Math.tan(Math.max(t, 2) / 2 * RAD); v.shape = v.name[0] === 't' ? clamp(most, 60, 460) : Math.min(v.shape, most); if (v.name[0] === 't' && v.shape < 118) return 'x11'; }
-    return { all, S, G, M, beta, a1, nl, phi, E, La, Lb, Lt, wb, gam };
+    const n = all.length; for (let i = 0; i < n; i++) { const v = all[i]; if (!v.flat) continue; const a = all[(i - 1 + n) % n].p, b = all[(i + 1) % n].p, t = Math.abs(wrap(head(v.p, b) - head(a, v.p))); if (t > 44) return 'bends'; const most = (v.long ? 0.44 : 0.4) * Math.min(dist(a, v.p), dist(v.p, b)) / Math.tan(Math.max(t, 2) / 2 * RAD); v.shape = Math.max(60, Math.min(v.shape, most)); if (v.name[0] === 't' && v.shape < 118) return 'x11'; }
+    return { all, S, G, M, kq, beta, a1, nl, phi, E, La, Lb, Lt, wb, gam, pool };
   }
   // the design for js/circuitkit.js, from the first corner after the start line on, one way round or the other
   function designOf(P, xf, rev) {
@@ -180,26 +204,40 @@
 
   // ---------- one candidate ----------
   const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+  // corners a driver would count (more than 16 degrees where the road bends tighter than 200 m), and the longest way
+  // without one tighter than that
+  function count(pts, L) {
+    const n = pts.length, st = Math.max(1, Math.round(2.4 / (L / n))), m = Math.floor(n / st), ds = L / m, h = new Float64Array(m), k = new Float64Array(m), W = Math.round(5 / ds), s = new Float64Array(m); let c = 0, best = 0, run = 0;
+    for (let i = 0; i < m; i++) { const a = pts[i * st], b = pts[((i + 1) % m) * st]; h[i] = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+    for (let i = 0; i < m; i++) k[i] = wrap((h[(i + 1) % m] - h[i]) / RAD) * RAD / ds; for (let i = 0; i < m; i++) { let t = 0; for (let q = -W; q <= W; q++) t += k[(i + q + m) % m]; s[i] = t / (2 * W + 1); }
+    let i0 = 0; while (i0 < m && Math.abs(s[i0]) > 1 / 200) i0++; let was = 0, th = 0, gap = 99; const end = () => { if (Math.abs(th) > 16 * RAD) c++; th = 0; was = 0; };
+    for (let j = 0; j < m; j++) { const v = s[(i0 + j) % m], g = Math.abs(v) > 1 / 200 ? Math.sign(v) : 0; if (g) { if (was && (g !== was || gap > 16)) end(); was = g; th += v * ds; gap = 0; } else gap += ds; } end();
+    for (let j = 0; j < 2 * m; j++) { run = Math.abs(s[j % m]) < 1 / 200 ? run + ds : 0; best = Math.max(best, Math.min(run, L)); } return { n: c, st: best };
+  }
   // the laps drawn for a candidate until one fits: its measures (WANT) and its own room
-  function findLap(r, o, xf, why) {
+  function findLap(r, o, xf, why, most) {
     const no = k => { why[k] = (why[k] || 0) + 1; };
-    for (let t = 0; t < 420; t++) {
-      const P = layLap(r, o); if (typeof P === 'string') { no(P); if (P === 'square1' && why.square1 > 50) o.top = 0; continue; }   // (one long bend at the top fits few laps)
+    // (what was wrong with one lap steers the next: its length and its number of corners)
+    o = Object.assign({}, o, { q: 0, b: o.form === 2 ? 0.6 : 0 }); const longer = d => { o.q = clamp(o.q + d, -0.9, 0.9); }, fewer = d => { o.b = clamp(o.b + d, 0, 1); };
+    for (let t = 0; t < (most || 420); t++) {
+      const P = layLap(r, o); if (typeof P === 'string') { no(P); continue; }
       const A = P.all; let bad = 0; for (let i = 0; i < A.length && !bad; i++) if (dist(A[i].p, A[(i + 1) % A.length].p) < 15) bad = 1; if (bad) { no('close'); continue; }
       // (the points' own way round is a little longer than the lap through them: most misfits show before it is drawn)
-      { let p = 0; for (let i = 0; i < A.length; i++) p += dist(A[i].p, A[(i + 1) % A.length].p); if (p < WANT.len[0] || p * 0.93 > WANT.len[1]) { no(p < WANT.len[0] ? 'short' : 'long'); continue; } }
+      { let p = 0; for (let i = 0; i < A.length; i++) p += dist(A[i].p, A[(i + 1) % A.length].p); if (p < WANT.len[0] || p * 0.93 > WANT.len[1]) { no(p < WANT.len[0] ? 'short' : 'long'); longer(p < WANT.len[0] ? 0.05 : -0.05); continue; } }
       const D = designOf(P, xf, o.rev), lap = F1.CircuitKit.centreline(D);
       if (lap.warn.length) { no('fit'); continue; }
-      if (lap.L < WANT.len[0] || lap.L > WANT.len[1]) { no(lap.L < WANT.len[0] ? 'short' : 'long'); continue; }
+      if (lap.L < WANT.len[0] || lap.L > WANT.len[1]) { no(lap.L < WANT.len[0] ? 'short' : 'long'); longer(lap.L < WANT.len[0] ? 0.04 : -0.04); continue; }
       if (lap.corners.some(c => c.R < (/^H/.test(c.name || '') ? 8.6 : 11.5))) { no('radius'); continue; }
-      { let n = 0, sl = 0, hp = 0; for (const c of lap.corners) { const a = Math.abs(c.th) / RAD; if (a > 17) n++; if (a > 17 && c.R < 30) sl++; if (a > 140) hp++; } if (n < WANT.turns[0] || n > WANT.turns[1] || sl > WANT.slow || hp > 3) { no('corners'); continue; }
-        const B = lap.corners.filter(c => c.R < 185 && Math.abs(c.th) > 0.2); if (B.some((c, i) => ((B[(i + 1) % B.length].in - c.out + 1) % 1) * lap.L > WANT.free)) { no('straight'); continue; } }
+      { let n = 0, sl = 0, hp = 0, was = ''; for (const c of lap.corners) { const a = Math.abs(c.th) / RAD, one = /^[cdeit]\d/.test(c.name || '') ? c.name[0] + Math.sign(c.th) : ''; if (a > 17 && (!one || one !== was)) n++; was = a > 9 ? one : '';   // (a long bend drawn with several points is one corner)
+          if (a > 17 && c.R < 30) sl++; if (a > 140) hp++; } if (n < WANT.turns[0] || n > WANT.turns[1] + (P.M === 2 ? 3 : 0) || sl > WANT.slow + (P.M === 2 ? 1 : 0) || hp > (P.M === 2 ? 4 : 3)) { fewer(n < WANT.turns[0] ? -0.2 : n > WANT.turns[1] ? 0.1 : 0); no(n < WANT.turns[0] ? 'few' : n > WANT.turns[1] + (P.M === 2 ? 3 : 0) ? 'many' : hp > 3 ? 'hairpins' : 'slow'); continue; }
+        const B = lap.corners.filter(c => c.R < 240 && Math.abs(c.th) > 0.2); if (B.some((c, i) => ((B[(i + 1) % B.length].in - c.out + 1) % 1) * lap.L > WANT.free)) { no('straight'); continue; } }
       const C = lap.corners, first = C.find(c => c.name === D.v[0][3]), last = C.find(c => c.name === 'Sb'), kl = C.indexOf(last), prev = C[(kl - 1 + C.length) % C.length], fr = (a, b) => (((b - a) % 1) + 1) % 1 * lap.L;
       const free = fr(prev.out, first.in); if (free < 372 || free > 545) { no('grid'); continue; }
       // (no two parts of it nearer than a block; the legs of a hairpin may be)
       const pts = lap.pts, m = pts.length, st = 12, q = []; for (let i = 0; i < m; i += st) q.push(pts[i]); const ds = lap.L / q.length; let cross = 0;
       for (let i = 0; i < q.length && !cross; i++) for (let j = i + 1; j < q.length; j++) { let s = j - i; s = Math.min(s, q.length - s) * ds; if (s < 62) continue; const d = dist(q[i], q[j]); if (d < (s < 150 ? 19 : WANT.sep + (s > 400 ? 9 : 0))) { cross = 1; break; } }
       if (cross) { no('apart'); continue; }
+      { const q = count(lap.pts, lap.L); if (q.n < WANT.corners[0]) { fewer(-0.1); no('count'); continue; } if (q.st > WANT.longest) { no('fast'); continue; } }
       const at = f => ((f % 1) + 1) % 1, nm = k => C.find(c => c.name === k), way = (a, b) => (o.rev ? fr(nm(b).apex, nm(a).apex) : fr(nm(a).apex, nm(b).apex));
       // the heights: the sea road, the square, and even grades between
       const top = nm('Qa') ? 'Qa' : 'Qb', up = way('T1', top), dn = way('Qb', 'E'), zt = lerp(5, 8, r()), z1 = P.S === 0 ? 5 : clamp(3 + way('Rb', 'T1') * 0.02, 5, 9);
@@ -340,14 +378,25 @@
     return { piers, pontoons, fingers };
   }
 
+  // Start, coast and shape as this seed's laps are drawn. Some do not go together: a start behind or beside the harbour
+  // needs that quay long, so its lap is never the short one; and a slim lap round a harbour in the crook of the shore is
+  // what the best known street circuit is, and ours is never that. What the player chose stands; what was only dealt to
+  // the seed gives way, the shape first, then the coast, then the start. The menu asks here too (chosen, below), so it
+  // names what is built.
+  function planOf(seed, opt, k) {
+    const o = key => F1.TrackGen3.option('city', seed, opt, key), by = key => (opt && opt[key] != null ? 9 : 1), a = o('a'), start = a % 4, coast = o('c'), form = o('f');
+    const fits = (s, c, f) => !(f === 3 && (s === 0 || s === 3)) && !(f === 0 && (c === 0 || s === 0)) && !(f === 2 && (s === 0 && c === 2 || s === 2 && c === 1));
+    let best = null; for (let s = 0; s < 4; s++) for (let c = 0; c < 3; c++) for (let f = 0; f < 4; f++) {
+      if (!fits(s, c, f)) continue; const w = (s === start ? 0 : 1.7 * by('a')) + (c === coast ? 0 : 1.3 * by('c')) + (f === form ? 0 : by('f')) + 0.2 * (((seed * 7 + s * 5 + c * 11 + f * 3) % 13) / 13 + (f === 1 ? 0.5 : 0));
+      if (!best || w < best.w) best = { w, start: s, coast: c, form: f, rev: a >= 4 };
+    }
+    // (a last way out, which no seed tried so far needed)
+    if (k >= 60) best.form = best.start === 3 || best.start === 0 ? 1 : k % 2 ? 1 : 3; return best;
+  }
+
   function attempt(seed, k, opt, r, lv) {
     const T3 = F1.TrackGen3, G2 = F1.TrackGen2, KIT = F1.CircuitKit, R = (a, b) => a + (b - a) * r(), o = key => T3.option('city', seed, opt, key);
-    const order = o('a'), want = { start: order % 4, rev: order >= 4, coast: o('c'), form: o('f'), tunnel: [0.12, 0.5, 0.92][o('t')], hill: [0.1, 0.5, 0.92][o('h')], down: Math.floor(((seed * 0.41421356 + k * 0.27) % 1) * 4), top: Math.floor(((seed * 0.73205081 + k * 0.61) % 1) * 3) };
-    // (what does not go together: a start behind or on the side quay needs that quay long; and the slim form round a harbour in
-    // the crook of the shore is what the best known street circuit is: ours is never that)
-    const fit = f => (f === 3 && (want.start === 0 || want.start === 3) ? (seed & 1 ? 1 : 2) : f), slim = f => (want.coast === 0 && f === 0 ? 1 : want.start === 0 && want.coast === 0 && f !== 1 ? 1 : want.start === 0 && f === 0 ? 2 : f); want.form = slim(fit(want.form));
-    // (a wish nothing comes of is let go: after a few candidates the form, later the coast)
-    if (k >= 14) want.coast = [0, 2, 1][k % 3]; if (k >= 6) want.form = slim(want.start === 0 || want.start === 3 ? [1, 2][k & 1] : [1, 3][k & 1]);
+    const pl = planOf(seed, opt, k), want = { start: pl.start, rev: pl.rev, coast: pl.coast, form: pl.form, tunnel: [0.12, 0.5, 0.92][o('t')], hill: [0.1, 0.5, 0.92][o('h')], down: Math.floor(((seed * 0.41421356 + k * 0.27) % 1) * 4), top: Math.floor(((seed * 0.73205081 + k * 0.61) % 1) * 3) };
     const m = r() < 0.5 ? 1 : -1, ang = r() * 360, ca = Math.cos(ang * RAD), sa = Math.sin(ang * RAD), Q = v => Math.round(v * 100) / 100, xf = p => [Q(ca * m * p[0] - sa * p[1]), Q(sa * m * p[0] + ca * p[1])];
     const why = {}, F = findLap(r, want, xf, why); if (!F) return { fail: 'no lap', detail: JSON.stringify(why) };
     const P = F.P, start = clamp(F.free - 246, 122, 205); F.D.start = start;
@@ -440,10 +489,10 @@
   const OPT = [
     { key: 'a', name: 'Start', values: [{ id: 'back', name: 'Behind the harbour', weight: 1.2 }, { id: 'quay', name: 'On the quay' }, { id: 'front', name: 'On the seafront', weight: 0.8 }, { id: 'side', name: 'By the marina' }, { id: 'back2', name: 'Behind the harbour, the other way', weight: 0.5 }, { id: 'quay2', name: 'On the quay, the other way', weight: 0.4 }, { id: 'front2', name: 'On the seafront, the other way', weight: 0.3 }, { id: 'side2', name: 'By the marina, the other way', weight: 0.4 }] },
     { key: 'c', name: 'Coast', values: [{ id: 'crook', name: 'Harbour in the corner', weight: 1 }, { id: 'bay', name: 'Round the bay', weight: 0.9 }, { id: 'cape', name: 'Round a cape', weight: 0.9 }] },
-    { key: 'f', name: 'Shape', values: [{ id: 'slim', name: 'Slim', weight: 0.3 }, { id: 'broad', name: 'Broad', weight: 1.1 }, { id: 'switch', name: 'Switchbacks', weight: 1 }, { id: 'short', name: 'Short quay', weight: 0.9 }] },
+    { key: 'f', name: 'Shape', values: [{ id: 'slim', name: 'Slim', weight: 0.8 }, { id: 'broad', name: 'Broad', weight: 0.9 }, { id: 'switch', name: 'Switchbacks', weight: 1 }, { id: 'short', name: 'Short quay', weight: 0.9 }] },
     { key: 't', name: 'Tunnel', values: [{ id: 'short', name: 'Shorter' }, { id: 'medium', name: 'Long' }, { id: 'long', name: 'Longest' }] },
     { key: 'h', name: 'Hill', values: [{ id: 'low', name: 'Lower' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'Higher' }] },
   ];
-  F1.TrackGen3.register('city', { title: 'Harbour City', about: 'An old harbour town on a hillside: a climb, a hairpin, a long tunnel by the sea.', options: OPT, lv: 13, from: 13, attempt, names: { suf: ['Harbour Circuit', 'Street Circuit', 'Riviera Circuit', 'Marina Circuit'], regions: ['Riviera Coast', 'Harbour Coast', 'Corniche', 'Bay Province'], kind: 'Street circuit through a harbour town' } });
+  F1.TrackGen3.register('city', { title: 'Harbour City', about: 'An old harbour town on a hillside: a climb, a hairpin, a long tunnel by the sea.', options: OPT, lv: 13, from: 13, attempt, chosen: (seed, set, key) => { const p = planOf(seed, set, 0); return key === 'a' ? p.start + (p.rev ? 4 : 0) : key === 'c' ? p.coast : key === 'f' ? p.form : F1.TrackGen3.option('city', seed, set, key); }, names: { suf: ['Harbour Circuit', 'Street Circuit', 'Riviera Circuit', 'Marina Circuit'], regions: ['Riviera Coast', 'Harbour Coast', 'Corniche', 'Bay Province'], kind: 'Street circuit through a harbour town' } });
   F1.TrackHarbour = { WANT, layLap, designOf, findLap, attempt };
 })(typeof window !== 'undefined' ? window : globalThis);
