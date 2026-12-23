@@ -270,7 +270,7 @@
     return b;
   }
   // names that the game writes in capitals, as names
-  const LITTLE = /^(of|the|and|di|de|du|da|la)$/;
+  const LITTLE = /^(of|the|and|di|de|del|du|da|la)$/;
   const proper = t => t.toLowerCase().replace(/[^\s/(\u2019'-]+/g, (w, i) => (i && LITTLE.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
   // A list longer than its room ends on a whole row, and under it stands how many there are to come. (The rows snap to its
   // top, js only cuts the part of a row off at its end)

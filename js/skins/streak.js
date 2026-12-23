@@ -23,7 +23,7 @@
     const go = () => { const v = f(e.textContent); if (v !== e.textContent) e.textContent = v; };
     go(); new MutationObserver(go).observe(e, { childList: true, characterData: true, subtree: true });
   }
-  const SMALL = /^(of|di|de|da|do|la|the|and|in|at)$/;
+  const SMALL = /^(of|di|de|da|del|do|la|the|and|in|at)$/;
   const title = s => (/[a-z]/.test(s) ? s : s.toLowerCase().split(' ').map((w, k) => (k && SMALL.test(w) ? w : upper(w))).join(' '));
 
   // ================= 2. circuits as light =================
