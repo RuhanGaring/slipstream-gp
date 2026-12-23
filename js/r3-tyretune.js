@@ -72,6 +72,7 @@
     { group: 'Night: surfaces', key: 'nightGrassGrey', label: 'Grass under floodlights: greyer by (share; below 0 deeper green)', type: 'f', min: -1, max: 1, step: 0.01, def: -0.35, sun: true },
     { group: 'Night: surfaces', key: 'nightGravel', label: 'Gravel under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
     { group: 'Night: surfaces', key: 'nightBoards', label: 'Advertising boards glow (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
+    { group: 'Night: surfaces', key: 'nightSpill', label: 'Big cities: light of signs, shops and street lamps on the ground (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: surfaces', key: 'nightCockpit', label: 'Cockpit lifted (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, sun: true },
     { group: 'Night: picture', key: 'nightSat', label: 'Colour saturation lift', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
     { group: 'Night: picture', key: 'nightBloom', label: 'Bloom (x of the daytime value)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1.5, sun: true },

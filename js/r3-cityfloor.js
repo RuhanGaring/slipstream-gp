@@ -208,7 +208,9 @@
       const ap = new Acc(), pS = tr.pit.side > 0 ? 1 : 0, wd = (sd, k) => (sd === pS && !isNaN(tr.pit.off[k]) ? tr.hwA[k] + 0.3 : tr.barr[sd][k] + 0.6), eo = k => tr.hwA[k] + 0.4;
       ribbon(ap, tr, 0, N, k => -Math.max(wd(0, k), eo(k)), k => -eo(k), -0.02, 9); ribbon(ap, tr, 0, N, k => -eo(k), k => -tr.hwA[k] + 0.2, -0.02, 9);
       ribbon(ap, tr, 0, N, k => tr.hwA[k] - 0.2, k => eo(k), -0.02, 9); ribbon(ap, tr, 0, N, k => eo(k), k => Math.max(wd(1, k), eo(k)), -0.02, 9);
-      for (const a of [road, ap, lot]) { yield 'big city geo'; const g = yield* geoOf(a); if (g) { g.setAttribute('trk', offLine(g)); add(g, M.asphalt); } }
+      // (the city's own streets and car parks: the lap's asphalt, with the city's light read pixel by pixel)
+      if (!M.bigRoad) { M.bigRoad = M.asphalt.clone(); M.bigRoad.userData = Object.assign({}, M.asphalt.userData, { cityPx: true }); delete M.bigRoad.userData.r3s; delete M.bigRoad.userData.c0; }
+      for (const a of [road, ap, lot]) { yield 'big city geo'; const g = yield* geoOf(a); if (g) { g.setAttribute('trk', offLine(g)); add(g, a === ap ? M.asphalt : M.bigRoad); } }
     }
     // (the lap's own gutter, drawn after this by js/render3d.js, which leaves the material to whoever lays the streets)
     if (!M.gutter) M.gutter = std({ color: '#8f8c84', roughness: 0.95, side: THREE.DoubleSide, envMapIntensity: 0.3 });
@@ -217,6 +219,7 @@
     if (!M[pk]) M[pk] = T.has('city_tile') ? matte(pbr('city_tile', 1, { color: dry ? '#b3a48c' : '#8e8d88', envMapIntensity: 0.25 }), 0.92) : M.concrete;
     if (!M.bigGreen) M.bigGreen = T.has('grass') ? matte(pbr('grass', 1, { color: '#8fa860', envMapIntensity: 0.25 }), 0.95) : std({ color: '#4f6a34', roughness: 0.95 });
     if (!M.bigMed) M.bigMed = T.has('sand') ? matte(pbr('sand', 1, { color: '#c9b08c', envMapIntensity: 0.25 }), 0.96) : std({ color: '#a58c68', roughness: 0.96 });
+    M[pk].userData.cityPx = M.bigGreen.userData.cityPx = M.bigMed.userData.cityPx = true;
     yield 'big city geo'; add(yield* geoOf(pave), M[pk]); yield 'big city geo'; if (green.k) add(yield* geoOf(green), M.bigGreen); if (med.k) add(yield* geoOf(med), M.bigMed);
     add(yield* geoOf(kerb), M.kerbStone || (M.kerbStone = std({ map: stoneKerb(), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.4 })), { far: 480 });
     if (mark.k) add(yield* geoOf(mark), M.paint, { receive: true, order: 1, far: 320 });
@@ -239,7 +242,7 @@
     }
     yield* pieces(o, { Y, wall, dist, F, RANK, dry, big, nu, nv, nearI });
     yield* cars(o, { Y, wall, dist, F, RANK, dry, big, nu, nv });
-    yield* streetLight(o, { land, wall, dist, F, RANK, dry, big, nu, nv });
+    yield* traffic(o, { Y, land, wall, dist, F, RANK, dry, big, nu, nv });
     if (wet) { mirror(water, tr, big, M); yield* boats(o, { F, big, dist }); }
     glow(o, dry);
     C.stats = { ms: Math.round(performance.now() - t0), tris: Math.round([road, pave, lot, green, med, kerb, mark].reduce((s, a) => s + a.ix.length / 3, 0)) };
@@ -286,6 +289,8 @@
         else if (nG < 7 && room(i, 10) && (nG + nB) % 3 !== 1 | nB >= 3) { put('bc_gantry', x, z, headZ(-tr.tx[i], -tr.ty[i]), nG); last = i * ds; nG++; }
         else if ((nG + nB) % 3 === 1 && i * ds - last > 700) nB++;
       } }
+    big.lamps = L.bc_lamp_double.map(p => [p.x, p.z, 1.5]).concat(L.bc_lamp_single.map(p => { return [p.x + Math.sin(p.h) * 1.4, p.z + Math.cos(p.h) * 1.4, 1]; }));
+    big.over = L.bc_gantry.concat(L.bc_footbridge).map(p => [p.x, p.z]); // (the lamps' truss stops short of them, js/render3d.js lampTruss)
     // tall signs, bus stops and planters on the pavements
     for (let i = 0; i <= nu; i++) { const kk = RANK[F.colR[i]]; yield 'big city signs';
       for (let j = 0; j < nv; j++) for (const sd of [-1, 1]) for (let v = F.vs[j] + RANK[F.rowR[j]].hw + 24, k = 0; v < F.vs[j + 1] - RANK[F.rowR[j + 1]].hw - 20; v += 26 + r() * 14, k++) {
@@ -304,9 +309,10 @@
   }
 
   // ---------- parked cars: at the kerbs of the side streets and in rows on the open car parks ----------
-  let carG = null, carM = null;
-  function carGeo() {
-    if (carG) return carG;
+  const carGs = {}; let carM = null;
+  // (lit: the same car with its lamps on, for the traffic: aE, what each corner gives out)
+  function carGeo(lit) {
+    const key = lit ? 'lit' : 'dark'; if (carGs[key]) return carGs[key];
     const P = [], N = [], C = [], I = [], prof = (pts, w, c) => {   // a side view drawn out to its width
       const n = pts.length, k0 = P.length / 3, tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []);
       for (const s of [-1, 1]) for (const p of pts) { P.push(p[0], p[1], s * w / 2); N.push(0, 0, s); C.push(c, c, c); }
@@ -317,7 +323,14 @@
     prof([[-1.12, 0.92], [-0.58, 1.33], [0.68, 1.36], [1.2, 0.97]], 1.81, 0.03);
     prof([[-1.75, 0.02], [-1.75, 0.34], [-1.05, 0.34], [-1.05, 0.02]], 1.7, 0.02); prof([[1.05, 0.02], [1.05, 0.34], [1.75, 0.34], [1.75, 0.02]], 1.7, 0.02);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
-    return (carG = g);
+    if (lit) {
+      const E = new Float32Array(P.length); let k = P.length / 3;
+      // (a lamp: a small face proud of the body at either end; the headlamps point down the road, seen from behind there is none)
+      const face = (x, y, z, w, h, e) => { const s = Math.sign(x); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, y + b * h / 2, z + a * w / 2); N.push(s, 0, 0); C.push(0.4, 0.4, 0.4); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); k += 4; return e; };
+      const L = [[2.19, 0.66, -0.62, 0.36, 0.13, [3.2, 3.1, 2.8]], [2.19, 0.66, 0.62, 0.36, 0.13, [3.2, 3.1, 2.8]], [-2.21, 0.72, -0.62, 0.42, 0.12, [1.5, 0.05, 0.03]], [-2.21, 0.72, 0.62, 0.42, 0.12, [1.5, 0.05, 0.03]], [-2.2, 0.5, 0, 0.5, 0.1, [0.35, 0.35, 0.33]]], e2 = [...E]; for (const l of L) { face(...l); for (let i = 0; i < 4; i++) e2.push(...l[5]); }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.setAttribute('aE', new THREE.Float32BufferAttribute(e2, 3));
+    }
+    return (carGs[key] = g);
   }
   function* cars(o, q) {
     const { tr, root, col, std } = o, { Y, wall, dist, F, dry, big } = q, r = U.rng(5519 + (tr.def.seed || 1)), L = [], tones = ['#e6e6e2', '#e6e6e2', '#1e2124', '#8a8f96', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e', '#b9bcc0'].map(c => col(c)), cap = o.GFX && o.GFX.lite ? 420 : 1100;
@@ -338,37 +351,84 @@
     for (const l of cells.values()) { const im = new THREE.InstancedMesh(g, carM, l.length); l.forEach((c, i) => { im.setMatrixAt(i, m4.compose(P.set(c[0], c[1], c[2]), Q.setFromAxisAngle(up, c[3]), S.set(c[4], c[4], c[4]))); im.setColorAt(i, c[5]); }); im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = true; im.matrixAutoUpdate = false; im.name = 'bigCars'; root.add(im); }
   }
 
-  // ---------- the side streets by night: pools of lamp light on the ground, and the traffic as points of light ----------
-  // Pictures only, no lights: both drawn over the streets in the light of the picture, nothing of them by day.
+  // ---------- the side streets' traffic ----------
+  // Cars that drive (one draw a cell, moved along their lane in the vertex shader), and beyond them their lamps alone as points.
   const LOGV = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LOGF = '#include <common>\n#include <logdepthbuf_pars_fragment>\n', NIGHT = '(1.0 - smoothstep(0.03, 0.45, uSelfK))';
-  function* streetLight(o, q) {
-    const { tr, root } = o, { land, wall, F, dry, big } = q, S3 = F1.R3S.U; if (!S3 || !root.add) return; const r = U.rng(4177 + (tr.def.seed || 1));
-    const P = [], T = [], I = [], cp = [], cd = [], ck = [], tint = dry ? [1, 0.68, 0.36] : [1, 0.86, 0.66], st = 34, W = (vert, a, s) => (vert ? F.to(a, s) : F.to(s, a));
+  let liveM = null;
+  function* traffic(o, q) {
+    const { root, std, col, GFX } = o, { Y, land, wall, dist, F, dry, big } = q, S3 = F1.R3S.U; if (!S3 || !root.add) return; const r = U.rng(4177 + (o.tr.def.seed || 1)), lite = !!(GFX && GFX.lite);
+    const cp = [], cd = [], ck = [], near = [], st = 34, W = (vert, a, s) => (vert ? F.to(a, s) : F.to(s, a)), tones = ['#e6e6e2', '#e6e6e2', '#17191c', '#17191c', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e'].concat(dry ? ['#d9a520', '#e6e6e2'] : ['#c8372c', '#1f5fae']).map(c => col(c));
     for (const [vert, at, kk, s0, s1] of spans(q)) {
-      yield 'big city night'; const w = kk.hw + kk.pw * 0.7; let from = null; const open = [];
-      for (let s = s0 - 2; s < s1; s += st) {
-        const e = Math.min(s + st, s1 + 2), p = [[-1, s], [1, s], [1, e], [-1, e]].map(([a, b]) => W(vert, at + a * w, b)), m = W(vert, at, (s + e) / 2), ok = wall(m[0], m[1]) > w * 0.7 + 4 && (dry || big.inland(m[0], m[1]) > 3);
-        if (ok) { const k = P.length / 3; p.forEach((c, i) => { P.push(c[0], land(c[0], c[1]) + 0.34, c[1]); T.push(i === 1 || i === 2 ? w : -w, i > 1 ? (e - s) - 9 : -9, kk.hw, kk.med ? 1 : 0); }); I.push(k, k + 2, k + 1, k, k + 3, k + 2, k, k + 1, k + 2, k, k + 2, k + 3); }
+      yield 'big city night'; let from = null; const open = [], w = kk.hw + 1.5;
+      for (let s = s0 - 2; s < s1; s += st / 2) {
+        const e = Math.min(s + st / 2, s1 + 2), ok = [s, (s + e) / 2, e].every(t => [-1, 0, 1].every(k => { const m = W(vert, at + k * kk.hw, t); return wall(m[0], m[1]) > 2 && (dry || big.inland(m[0], m[1]) > w * 0.2 + 3) && !big.stand(m[0], m[1], 3); }));
         if (ok && from == null) from = s; if (!ok && from != null) { open.push([from, s]); from = null; }
       }
       if (from != null) open.push([from, s1]);
       for (const [a, b] of open) if (b - a > 40) for (const sd of [-1, 1]) for (let k = 0; k < kk.lanes; k++) {
-        const e = at + sd * ((kk.med ? kk.med / 2 : 0) + (k + 0.5) * (kk.hw - 0.5 - (kk.med ? kk.med / 2 : 0)) / kk.lanes), fw = vert ? -sd : sd, A = W(vert, e, fw > 0 ? a : b), B = W(vert, e, fw > 0 ? b : a), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, v = 7 + r() * 6;
-        for (let s = r() * 40; s < l; s += 22 + r() * 62) { const ya = land(A[0], A[1]) + 0.75, yb = land(B[0], B[1]) + 0.75; for (const h of [-0.7, 0.7]) { cp.push(A[0] - (B[1] - A[1]) / l * h, ya, A[1] + (B[0] - A[0]) / l * h); cd.push((B[0] - A[0]) / l, (yb - ya) / l, (B[1] - A[1]) / l); ck.push(s, v, l); } }
+        const e = at + sd * ((kk.med ? kk.med / 2 : 0) + (k + 0.5) * (kk.hw - 0.5 - (kk.med ? kk.med / 2 : 0)) / kk.lanes), fw = vert ? -sd : sd, A = W(vert, e, fw > 0 ? a : b), B = W(vert, e, fw > 0 ? b : a), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, v = 7 + r() * 6, dx = (B[0] - A[0]) / l, dz = (B[1] - A[1]) / l;
+        for (let s = r() * 40; s < l; s += 16 + r() * r() * 74) {
+          const ya = land(A[0], A[1]) + 0.75, yb = land(B[0], B[1]) + 0.75, d = dist(A[0] + dx * s, A[1] + dz * s);
+          // (its street has no end where it is cut off: it comes out of the dark over 6 m, and goes the same way)
+          if (d < 240) near.push([d, A[0], Y(A[0], A[1]), A[1], dx, dz, s, v, l, (Y(B[0], B[1]) - Y(A[0], A[1])) / l, 0.93 + r() * 0.14, Math.floor(r() * tones.length)]);
+          for (const h of [-0.66, 0.66]) { cp.push(A[0] - dz * h, ya, A[1] + dx * h); cd.push(dx, (yb - ya) / l, dz); ck.push(s, v, l); }
+        }
       }
     }
-    yield 'big city night'; C.pools = P.length / 12; C.traffic = cp.length / 6;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 4)); g.setIndex(I); g.computeBoundingSphere();
-    const m = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uC: { value: new THREE.Vector3(...tint) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: LOGV + 'attribute vec4 aT; varying vec4 vT; varying float vD; uniform float uSelfK;\nvoid main(){ vT = aT; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n}',
-      fragmentShader: LOGF + 'uniform float uSelfK; uniform vec3 uC; varying vec4 vT; varying float vD;\nfloat pool(vec2 p){ float d = dot(p, p); return 1.0 / ((1.0 + d) * sqrt(1.0 + d)); }\nvoid main(){\n#include <logdepthbuf_fragment>\n  float y = vT.y / 9.5, k = pool(vec2((vT.x - vT.z + 1.5) / 6.5, y)) + pool(vec2((vT.x + vT.z - 1.5) / 6.5, y)) + vT.w * pool(vec2(vT.x / 9.0, y));\n  float edge = 1.0 - smoothstep(0.86, 1.0, abs(vT.x) / (vT.z * 1.0 + 6.0));\n  float pave = mix(1.0, 1.9, step(vT.z, abs(vT.x)));\n  gl_FragColor = vec4(uC * (0.10 * k + 0.008) * pave * edge * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const pm = new THREE.Mesh(g, m); pm.name = 'bigPools'; pm.renderOrder = 3; pm.matrixAutoUpdate = false; pm.frustumCulled = false; root.add(pm);
+    yield 'big city night'; C.traffic = cp.length / 6; C.drivers = 0;
+    if (near.length) {
+      near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, lite ? 90 : 320);
+      if (!liveM) {
+        liveM = std({ vertexColors: true, roughness: 0.32, metalness: 0.3, side: THREE.DoubleSide }); liveM.userData = { patchKey: 'cityDrive', patchExtra: sh => {
+          sh.uniforms.uWvT = S3.uWindT; sh.uniforms.uSelfK = S3.uSelfK;
+          sh.vertexShader = 'attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; attribute vec3 aE; varying vec3 vE; uniform float uWvT;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = vec3(aA.w * normal.x - aB.x * normal.z, normal.y, aB.x * normal.x + aA.w * normal.z);')
+            .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= mix(vec3(1.0), aC.rgb, step(0.5, color.r));')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float s = mod(aB.y + aB.z * uWvT, aB.w), k = aC.w * smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aB.w - s); vec3 p = position * k; transformed = vec3(aA.x + aA.w * (s + p.x) - aB.x * p.z, aA.y + p.y, aA.z + aB.x * (s + p.x) + aA.w * p.z); vE = aE; }');
+          sh.fragmentShader = (/uniform float uSelfK/.test(sh.fragmentShader) ? '' : 'uniform float uSelfK;\n') + 'varying vec3 vE;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vE * ' + NIGHT + ';');
+        } };
+      }
+      const base = carGeo(true), cells = new Map(); for (const c of near) { const k = Math.floor((c[1] + c[4] * c[8] / 2) / 520) + ',' + Math.floor((c[3] + c[5] * c[8] / 2) / 520); (cells.get(k) || cells.set(k, []).get(k)).push(c); }
+      for (const l of cells.values()) {
+        const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const n of ['position', 'normal', 'color', 'aE']) g.setAttribute(n, base.attributes[n]);
+        const a = new Float32Array(l.length * 4), b = new Float32Array(l.length * 4), c4 = new Float32Array(l.length * 4), bb = new THREE.Box3();
+        l.forEach((c, i) => { a.set([c[1], c[2] + 0.02, c[3], c[4]], i * 4); b.set([c[5], c[6], c[7], c[8]], i * 4); const t = tones[c[11]]; c4.set([t[0] != null ? t[0] : t.r, t[1] != null ? t[1] : t.g, t[2] != null ? t[2] : t.b, c[10]], i * 4); bb.expandByPoint(new THREE.Vector3(c[1], c[2], c[3])); bb.expandByPoint(new THREE.Vector3(c[1] + c[4] * c[8], c[2] + 2, c[3] + c[5] * c[8])); });
+        g.setAttribute('aA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(b, 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(c4, 4)); g.instanceCount = l.length;
+        bb.expandByScalar(3); g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+        const m = new THREE.Mesh(g, liveM); m.name = 'bigDrive'; m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); C.drivers += l.length;
+      }
+    }
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); h.setAttribute('aD', new THREE.Float32BufferAttribute(cd, 3)); h.setAttribute('aK', new THREE.Float32BufferAttribute(ck, 3));
     const tm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK, uT: S3.uWindT }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: LOGV + 'attribute vec3 aD; attribute vec3 aK; varying vec3 vC; uniform float uT; uniform float uSelfK;\nvoid main(){ float s = mod(aK.x + aK.y * uT, aK.z); vec3 p = position + aD * s; vec4 mv = viewMatrix * vec4(p, 1.0); float d = max(1.0, -mv.z), to = dot(aD, normalize(cameraPosition - p)); vC = to > 0.0 ? vec3(1.0, 0.93, 0.8) * (0.35 + 1.5 * to * to) : vec3(0.9, 0.05, 0.03) * 0.75; float px = 420.0 / d; vC *= min(1.0, px / 1.6) * (1.0 - smoothstep(1500.0, 3200.0, d)) * smoothstep(0.0, 6.0, s) * smoothstep(0.0, 6.0, aK.z - s); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(px, 1.6, 7.0); }',
       fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 1.4 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
     const tp = new THREE.Points(h, tm); tp.name = 'bigTraffic'; tp.frustumCulled = false; tp.matrixAutoUpdate = false; tp.renderOrder = 4; root.add(tp);
   }
+
+  // ---------- what the city's own lights throw on the ground ----------
+  // Every sign, lit shop front, washed front (js/r3-bigcity.js: big.lights) and street lamp as the light source it is, summed
+  // over a map seen from above in the flood map's box: E = L A cos cos / d2, in the picture's own light (a white sign 1.5).
+  // Read by every lit thing in the scene (js/r3-shaders.js uCityMap), by the street pixel by pixel. rgb: the root of the light,
+  // alpha: how high its sources stand, over 45 m.
+  C.lightMap = (tr, box, lite) => {
+    const big = tr.gen2.big, t0 = performance.now(), dry = big.kind === 'boulevard', S = (lite ? 512 : 1024) / Math.max(box[2], box[3]), W = Math.max(1, Math.round(box[2] * S)), H = Math.max(1, Math.round(box[3] * S)), D = new Float32Array(W * H * 4), LF = lapField(tr);
+    const put = (x, z, h, R, f) => { // f(dx, dz) -> how much of the source reaches the ground there
+      const i0 = Math.max(0, Math.floor((x - R - box[0]) * S)), i1 = Math.min(W - 1, Math.ceil((x + R - box[0]) * S)), j0 = Math.max(0, Math.floor((z - R - box[1]) * S)), j1 = Math.min(H - 1, Math.ceil((z + R - box[1]) * S));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = box[0] + (i + 0.5) / S - x, dz = box[1] + (j + 0.5) / S - z, e = f(dx, dz) * U.clamp(3 - 3 * Math.hypot(dx, dz) / R, 0, 1); if (!(e > 1e-5)) continue; const o = (j * W + i) * 4; D[o] += e * h[0]; D[o + 1] += e * h[1]; D[o + 2] += e * h[2]; D[o + 3] += e * h[3]; }
+    };
+    // (street lamps: 9 m up, their light down and out, 27 m to the next)
+    const lc = dry ? [1, 0.72, 0.42] : [1, 0.89, 0.72];
+    for (const [x, z, k] of big.lamps || []) { const a = 0.14 * k; put(x, z, [lc[0], lc[1], lc[2], 6 * 0.85], 22, (dx, dz) => { const q = 1 + (dx * dx + dz * dz) / 64; return a / (q * Math.sqrt(q)); }); }
+    for (const s of big.lights || []) {
+      const gy = big.land(s.x, s.z), n = Math.max(1, Math.min(12, Math.round(s.w / Math.max(6, s.h)))), w = s.w / n, A = w * s.h, y = Math.max(1.2, s.y - gy), k = (s.k === 2 ? 0.25 : 1) * A / Math.PI, L = [s.r, s.g, s.b, (s.r + s.g + s.b) / 3 * y], mx = Math.max(s.r, s.g, s.b); if (!(mx > 0) || y > 60) continue;
+      const R = Math.min(60, 6 + Math.sqrt(k * mx / 0.004));
+      for (let q = 0; q < n; q++) { const o = (q + 0.5) * w - s.w / 2; put(s.x - s.nz * o, s.z + s.nx * o, L, R, (dx, dz) => { const c = dx * s.nx + dz * s.nz; if (c <= 0) return 0; const d2 = dx * dx + dz * dz + y * y, m = Math.max(d2, A * 0.5 + 4), d = Math.sqrt(d2); return k * (c / d) * (0.35 + 0.65 * y / d) / m; }); }
+    }
+    const B = new Uint8Array(W * H * 4); let hi = 0;
+    for (let i = 0; i < D.length; i += 4) { const m = (D[i] + D[i + 1] + D[i + 2]) / 3; hi = Math.max(hi, m); for (let q = 0; q < 3; q++) B[i + q] = Math.min(255, Math.round(255 * Math.sqrt(Math.max(0, D[i + q] / (1 + 0.5 * m))))); B[i + 3] = m > 1e-5 ? Math.min(255, Math.round(255 * D[i + 3] / m / 45)) : 0; }
+    const t = new THREE.DataTexture(B, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    C.light = { W, H, ms: Math.round(performance.now() - t0), hi: +hi.toFixed(3), lamps: (big.lamps || []).length, lights: (big.lights || []).length }; void LF;
+    return t;
+  };
 
   // ---------- the city's light in the air low over the horizon, by night ----------
   // A band round the city behind everything it holds, up to 15 degrees; a few levels of warm grey, more of it over the middle.

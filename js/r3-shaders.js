@@ -42,6 +42,9 @@
     // rectangle (x0, z0, 1/width, 1/depth). uFloodOn is the floodlights' share of the key light (the
     // directional light is the floodlights' key at night, the sun by day): that share of it only lights
     // where the map says. uFloodAmb is the floodlights' fill from many towers at once, as irradiance.
+    // (the big night cities: what their signs, shop fronts and street lamps throw on the ground round them, seen from above in
+    // the flood map's own box: js/r3-cityfloor.js lightMap. uCityK: that light in the picture)
+    uCityMap: { value: null }, uCityK: { value: 0 },
     uFloodMap: { value: null }, uFloodBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uFloodOn: { value: 0 }, uFloodAmb: { value: new THREE.Color(0, 0, 0) },
     // the floodlight towers as lights (js/render3d.js floodBuild towerGrid): uTowerTex holds, for each
     // cell of a grid over the circuit, its four nearest towers (two texels each: the lamp head, and the
@@ -297,7 +300,9 @@
     // the sun, two to three times what it does overhead)
     'float lawnSun(float k, float ndl, float thin) { float t = max(-k, 0.0), b = max(k, 0.0), low = 1.0 - smoothstep(0.1, 0.6, ndl); return 1.0 + uGrassHot * clamp(k, -1.0, 0.25) + low * (0.75 + 1.1 * b * b) + thin * 0.20 * t * t * t * t / max(ndl, 0.12); }'].join('\n');
 
-  const FOG_VERT_PARS = 'varying vec3 vFogWorld; varying float vTunK; varying float vRoofK;\n#ifdef R3_TUN\nvarying vec4 vTunX; uniform sampler2D uTunMap; uniform vec4 uTunBox; uniform vec2 uTunH;\n#endif\nuniform float uFloodOn; varying float vFloodM; varying float vFloodG;\n#ifdef R3_FLOOD\nuniform sampler2D uFloodMap; uniform vec4 uFloodBox; uniform vec3 uFloodH; uniform float uFloodGain;\n#endif\n';
+  const FOG_VERT_PARS = 'varying vec3 vFogWorld; varying float vTunK; varying float vRoofK;\n#ifdef R3_TUN\nvarying vec4 vTunX; uniform sampler2D uTunMap; uniform vec4 uTunBox; uniform vec2 uTunH;\n#endif\nuniform float uFloodOn; varying float vFloodM; varying float vFloodG;\n#ifdef R3_FLOOD\nuniform sampler2D uFloodMap; uniform vec4 uFloodBox; uniform vec3 uFloodH; uniform float uFloodGain;\n#endif\n#ifdef R3_CITYL\nuniform sampler2D uCityMap; varying vec3 vCityL;\n#endif\n';
+  // (the map holds the root of the light, and in its alpha how high up it reaches: 4 to 34 m)
+  const CITYL = 'vec3 r3CityL(vec4 c, float h) { return c.rgb * c.rgb * exp(-max(h - 1.5, 0.0) / (4.0 + 30.0 * c.a)); }\n';
   const FOG_VERT = [
     '#include <fog_vertex>',
     '#ifdef USE_INSTANCING',
@@ -308,10 +313,17 @@
     // (where the floodlights' light falls, read per vertex: the fragment stage has no texture unit to
     // spare on some materials, and the map is soft over tens of metres)
     '  vFloodM = 0.0; vFloodG = -1e4;',
+    '#ifdef R3_CITYL',
+    '  vCityL = vec3(0.0);',
+    '#endif',
     '#ifdef R3_FLOOD',
     '  if (uFloodOn > 0.0) { vec2 fq = (vFogWorld.xz - uFloodBox.xy) * uFloodBox.zw; if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x <= 1.0 && fq.y <= 1.0) { vec3 fm = texture2D(uFloodMap, fq).rgb; vFloodM = fm.r * uFloodGain;',
     // (fading out above the lamps: their beams are aimed down at the track)
-    '    vFloodG = uFloodH.x + fm.g * uFloodH.y - fm.b * 30.0; } }', // (a grandstand: lit up its rows)
+    '    vFloodG = uFloodH.x + fm.g * uFloodH.y - fm.b * 30.0;', // (a grandstand: lit up its rows)
+    '#ifdef R3_CITYL',
+    '    vCityL = r3CityL(texture2D(uCityMap, fq), vFogWorld.y - vFloodG);',
+    '#endif',
+    '    } }',
     '#endif',
     // (inside the tunnel: its footprint seen from above, and between its road and its roof)
     '  vTunK = 0.0; vRoofK = 0.0;',
@@ -805,6 +817,14 @@
     LITE.on = on;
     for (const m of PATCHED) m.needsUpdate = true;
   }
+  // (a circuit in one of the big night cities: the city's light map is read)
+  const CITYL_ON = { on: false };
+  function setCityL(on) {
+    on = !!on;
+    if (CITYL_ON.on === on) return;
+    CITYL_ON.on = on;
+    for (const m of PATCHED) m.needsUpdate = true;
+  }
   const TUN = { on: false };
   function setTun(on) {
     on = !!on;
@@ -827,9 +847,11 @@
       if (ak.includes('R')) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_pars_fragment>', '#define roughnessMap aoMap');
       if (ak.includes('M')) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_pars_fragment>', '#define metalnessMap aoMap');
       patchShader(sh, mac, ao, wk, opaque, m.alphaTest > 0); if (ao) sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += uFloodAmb', 'reflectedLight.indirectDiffuse += uFloodCar * uFloodAmb').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n  iblIrradiance *= mix(mix(0.1, 1.0, 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y), 1.0, uCarNight);\n#endif').replace('uniform float uAmbK;', 'uniform float uCarNight; uniform float uAmbK;'); if (FLOOD.on) { sh.vertexShader = '#define R3_FLOOD\n' + sh.vertexShader; sh.fragmentShader = '#define R3_FLOOD\n' + (TOWER.on ? '#define R3_TOWERS\n' : '') + sh.fragmentShader; } if (TUN.on) { sh.vertexShader = '#define R3_TUN\n' + sh.vertexShader; sh.fragmentShader = '#define R3_TUN\n' + sh.fragmentShader; } if (gr) F1.R3Grass.patchShader(sh, gr); if (ex) ex(sh); if (lf) patchLodFade(sh); if (sf) patchSoft(sh);
+      // (r3CityE: the map again per pixel, on the ground whose corners stand too far apart to hold a pool of light)
+      if (CITYL_ON.on && FLOOD.on && !ao && !m.userData.noCity) { sh.vertexShader = '#define R3_CITYL\n' + CITYL + sh.vertexShader; const px = m.userData.cityPx; sh.fragmentShader = (px ? CITYL + 'uniform sampler2D uCityMap; uniform vec4 uFloodBox;\n' : '') + 'varying vec3 vCityL; uniform float uCityK;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse += ' + (px ? 'r3CityL(texture2D(uCityMap, (vFogWorld.xz - uFloodBox.xy) * uFloodBox.zw), 0.0)' : 'vCityL') + ' * uCityK * BRDF_Lambert(diffuseColor.rgb);'); }
       deadLights(sh);
       if (LITE.on) { liteFog(sh); const d = '#define R3_LITE\n'; sh.vertexShader = d + sh.vertexShader; sh.fragmentShader = d + sh.fragmentShader; } };
-    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (LITE.on ? 'Z' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
+    m.customProgramCacheKey = () => 'r3s4' + armK() + (FLOOD.on ? 'F' + (TOWER.on ? 'W' : '') : '') + (TUN.on ? 'T' : '') + (CITYL_ON.on && FLOOD.on && !m.userData.noCity ? 'C' + (m.userData.cityPx ? 'p' : '') : '') + (LITE.on ? 'Z' : '') + (sf ? 's' : '') +(opaque ? 'o' : 't') + (mac ? '_m' + (mac.lawn ? 'L' : '') : '') + (gr ? '_grass' + (gr.uGBlade ? 'B' : '') + (gr.uGShell ? 'S' : '') : '') + (ao ? '_ao' : '') + (wk ? '_wet' + (wk[1] >= 1 && !(m.alphaTest > 0) ? 'R' : '') : '') + (ex ? '_x' + exKey : '') + (lf ? '_lf' : '');
     m.needsUpdate = true;
     return m;
   }
@@ -1719,5 +1741,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, setLite, lite: LITE, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, setCityL, setLite, lite: LITE, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);

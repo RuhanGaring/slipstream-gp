@@ -731,7 +731,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function fenceMat(M, W2) {
     if (!M.fence) return null;
     if (!M.fenceFar) {
-      const m = M.fenceFar = M.fence.clone();
+      // (its own material, one pass, no normal map: as a copy of the shared one, split into a back and a front pass, the kit's
+      // fences drew their posts and cables and no net at all)
+      const m = M.fenceFar = std({ map: M.fence.map, transparent: true, alphaTest: 0.03, depthWrite: false, side: THREE.DoubleSide, roughness: 0.8, metalness: 0.15, forceSinglePass: true });
       // (weathered zinc, lit as a dull grey: as bright metal the far mesh mirrored the sky at a glancing
       // angle and stood as a milky pane, or a black one where it mirrored the trees. Small on screen
       // the mesh is a veil, by the angle it is seen at; and it is
@@ -807,12 +809,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // Fictional sponsor hoardings for walls: the circuit's own branding and the teams'.
-  function adTexture(only) {
+  function adTexture(only, bright) {
     const c = document.createElement('canvas'); c.width = only != null ? 1024 : 4096; c.height = 256;
     const g = c.getContext('2d'); g.scale(2, 2); // (a wall passes a metre from the onboard camera: at half this the print was a smear)
     const ads = [['SLIPSTREAM', '#0b1f3a', '#ffffff'], ['VANTA', '#121417', '#d8b45a'], ['FERRO CORSA', '#c8102e', '#ffffff'], ['MERIDIAN', '#0e8f86', '#ffffff'],
       ['HALCYON', '#16224a', '#ff7a1a'], ['GRAND PRIX', '#f4f4f4', '#c8102e'], ['KODIAK', '#1a2f8f', '#f2c230'], ['AUREX', '#b7e000', '#121212']];
     // (one sponsor alone: its panel repeated down a whole run of wall, as the real ones are sold)
+    if (only != null && bright) {
+      // (the two big cities' boards, seen by floodlight: a night race's are mostly white, yellow, red and light blue, one
+      // sponsor for a few hundred metres. Name, mark and a band of the brand's second colour)
+      const [t, bg, fg, b2] = [['SLIPSTREAM', '#f1f3f4', '#0f2f66', '#e3222f'], ['VANTA', '#f2c417', '#15171b', '#15171b'], ['FERRO CORSA', '#cc1424', '#ffffff', '#ffffff'], ['MERIDIAN', '#eef2f1', '#0b7f78', '#0b7f78'],
+        ['HALCYON', '#3aa3e6', '#ffffff', '#0e2f5e'], ['GRAND PRIX', '#f4f4f3', '#c4101f', '#1b1d21'], ['KODIAK', '#1c3fae', '#f6cf2c', '#f6cf2c'], ['AUREX', '#0e7a43', '#ffffff', '#cfe84a']][only % 8];
+      g.fillStyle = bg; g.fillRect(0, 0, 512, 128); g.fillStyle = b2;
+      for (const x of [8, 470]) { g.beginPath(); g.moveTo(x + 12, 20); g.lineTo(x + 34, 20); g.lineTo(x + 18, 104); g.lineTo(x - 4, 104); g.fill(); }
+      g.fillStyle = fg; g.font = 'italic 900 70px Titillium Web, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, 67, 400);
+      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, 0, 2, 128); g.fillRect(0, 122, 512, 6);
+      const t1 = new THREE.CanvasTexture(c); t1.colorSpace = THREE.SRGBColorSpace; t1.wrapS = t1.wrapT = THREE.RepeatWrapping; t1.anisotropy = 16;
+      return t1;
+    }
     if (only != null) {
       let [t, bg, fg] = ads[only % ads.length];
       if (t === 'AUREX') { bg = '#1d5c37'; fg = '#f4f1e6'; }   // (a deep green, as the luxury brands' boards are)
@@ -1598,14 +1612,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       sierra: [0.134, 1, 1.02], // (Barcelona: old and sun-bleached; the palest measured but one)
     };
   function roadTone() {
-    const c = ROAD_TONE[state.lookId] || [ROAD_LAID, 1, 1], d = state.tr && state.tr.def, k = SV('roadVary', 1);
+    // (Marina City borrows the look of bahia, whose binder is dark and new. A big city's own streets are old and worn pale:
+    // Singapore's road reads 139 under its lamps where ours read 69)
+    const big = state.tr && state.tr.gen2 && state.tr.gen2.big, c = big && big.kind === 'bay' ? [0.155, 1, 1] : ROAD_TONE[state.lookId] || [ROAD_LAID, 1, 1], d = state.tr && state.tr.def, k = SV('roadVary', 1);
     const tr = state.tr, town = tr && ((d && d.style === 'street') || tr.walled || (tr.gen2 && tr.gen2.city));
     const y = c[0] / ROAD_LAID * (town && state.lookId !== 'lucerne' ? 0.88 : 1);
     return [y * c[1], y, y * c[2]].map(v => Math.pow(v, k));
   }
   function roadEnvK() {
     const w = roadTone();
-    for (const mk of ['asphalt', 'pitlane', 'verge']) {
+    for (const mk of ['asphalt', 'pitlane', 'verge', 'bigRoad']) {
       const m = MATS[mk]; if (!m || !m.isMeshStandardMaterial) continue;
       if (!m.userData.noSky) m.envMapIntensity = RIG.fill;
       if (!m.userData.c0) m.userData.c0 = m.color.clone();
@@ -1983,6 +1999,69 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   // the floodlights: towers along both sides of the track (street lamps on a harbour town's
   // streets), and the map of where their light falls
+  // The two big cities' lamps, hung as a night race hangs them: one lattice truss along one side of the lap (the one without the
+  // pit lane), 8.6 m up behind the wall on a mast every 27 m, a lamp head every 4.5 m under it. One mesh for the truss, one for
+  // the heads. (The single lamps of floodBuild's own list stay as what the light is reckoned from: they are not drawn there)
+  let trussM = null;
+  function lampTruss(tr, place) {
+    const N = tr.N, ds = tr.ds, side = tr.pit && tr.pit.side > 0 ? -1 : 1, b = tr.barr[side > 0 ? 1 : 0], q = Math.max(1, Math.round(12 / ds)), H = 8.6, W = 0.48, MOD = 4.5, over = (tr.gen2.big.over || []);
+    // (its line: the wall's, its jumps drawn out over 24 m, never inside it)
+    const hi = new Float32Array(N), off = new Float32Array(N);
+    for (let i = 0; i < N; i++) { let m = 0; for (let k = -q; k <= q; k++) m = Math.max(m, b[(i + k + N) % N]); hi[i] = m; }
+    for (let i = 0; i < N; i++) { let m = 0; for (let k = -q; k <= q; k++) m += hi[(i + k + N) % N]; off[i] = side * (m / (2 * q + 1) + 1.15); }
+    const runs = []; let run = null, last = null, len = 0;
+    for (let i = 0; i <= N; i++) {
+      const k = i % N, p = Tracks.pointAt(tr, k * ds, off[k]);
+      if (F1.R3Tunnel.inside(tr, k, 6) || !place(p, k, side, off[k]) || over.some(o => (o[0] - p[0]) ** 2 + (o[1] - p[1]) ** 2 < 15 * 15 && Math.hypot(o[0] - tr.x[k], o[1] - tr.y[k]) < 6.5)) { run = null; continue; }
+      if (!run) { runs.push(run = []); len = MOD; last = p; }
+      len += Math.hypot(p[0] - last[0], p[1] - last[1]); last = p;
+      if (len >= MOD) { len = run.length ? len - MOD : 0; run.push([p[0], p[1], tr.x[k], tr.y[k], Tracks.groundAt(tr, p[0], p[1])]); }
+    }
+    const P = [], Nn = [], UV = [], I = [], heads = [];
+    // (a square lattice tube from a to b: u, v its two cross directions, half as wide as w)
+    const tube = (a, b2, ua, ub, va, vb, w) => {
+      const l = Math.hypot(b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]) / (w * 2.3), at = (c, u, v, s, t) => [c[0] + (u[0] * s + v[0] * t) * w / 2, c[1] + (u[1] * s + v[1] * t) * w / 2, c[2] + (u[2] * s + v[2] * t) * w / 2];
+      for (const [s0, t0, s1, t1] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) {
+        const k = P.length / 3, nu = (s0 + s1) / 2, nv = (t0 + t1) / 2;
+        P.push(...at(a, ua, va, s0, t0), ...at(a, ua, va, s1, t1), ...at(b2, ub, vb, s0, t0), ...at(b2, ub, vb, s1, t1));
+        for (const [u, v] of [[ua, va], [ua, va], [ub, vb], [ub, vb]]) Nn.push(u[0] * nu + v[0] * nv, u[1] * nu + v[1] * nv, u[2] * nu + v[2] * nv);
+        UV.push(0, 0, 0, 1, l, 0, l, 1); I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+      }
+    };
+    const up = [0, 1, 0]; let masts = 0;
+    for (const r0 of runs) {
+      if (r0.length < 4) continue;
+      // (a truss is straight from mast to mast: the masts stand 27 m apart, closer where the wall bends away from the line between two)
+      const r = [], isMast = new Set();
+      for (let a = 0; a < r0.length - 1;) {
+        let e = Math.min(a + 6, r0.length - 1); if (r0.length - 1 - e < 2) e = r0.length - 1;
+        for (; e > a + 2; e--) { const A = r0[a], B = r0[e], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; let m = 0; for (let k = a + 1; k < e; k++) m = Math.max(m, Math.abs((r0[k][0] - A[0]) * (B[1] - A[1]) - (r0[k][1] - A[1]) * (B[0] - A[0])) / l); if (m < 0.7) break; }
+        isMast.add(r.length); for (let k = a; k < e; k++) r.push(r0[a].map((v, q) => v + (r0[e][q] - v) * (k - a) / (e - a)));
+        a = e; if (a === r0.length - 1) { isMast.add(r.length); r.push(r0[a]); }
+      }
+      const n = r.length;
+      const y = r.map((_, j) => { let m = 0, c = 0; for (let k = Math.max(0, j - 5); k <= Math.min(n - 1, j + 5); k++) { m += r[k][4]; c++; } return m / c + H; });
+      const lat = r.map((_, j) => { const a = r[Math.max(0, j - 1)], c = r[Math.min(n - 1, j + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / l, 0, (c[0] - a[0]) / l]; });
+      for (let j = 0; j < n; j++) {
+        const c = [r[j][0], y[j], r[j][1]];
+        if (isMast.has(j)) { const f = [lat[j][2], 0, -lat[j][0]]; tube([c[0], r[j][4] - 0.2, c[2]], [c[0], y[j] - W / 2, c[2]], lat[j], lat[j], f, f, 0.36); masts++; }
+        if (j === n - 1) break;
+        tube(c, [r[j + 1][0], y[j + 1], r[j + 1][1]], lat[j], lat[j + 1], up, up, W);
+        const mx = (c[0] + r[j + 1][0]) / 2, mz = (c[2] + r[j + 1][1]) / 2, tx = (r[j][2] + r[j + 1][2]) / 2, tz = (r[j][3] + r[j + 1][3]) / 2, l = Math.hypot(tx - mx, tz - mz) || 1;
+        heads.push([mx + (tx - mx) / l * (W / 2 + 0.2), (y[j] + y[j + 1]) / 2 - W / 2 - 0.12, mz + (tz - mz) / l * (W / 2 + 0.2), tx, y[j] - H, tz]);
+      }
+    }
+    if (!heads.length) return null;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
+    if (!trussM) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
+      x.strokeStyle = x.fillStyle = '#b9bdc0'; x.fillRect(0, 0, 128, 9); x.fillRect(0, 55, 128, 9); x.lineWidth = 6; x.beginPath(); x.moveTo(0, 6); x.lineTo(64, 58); x.lineTo(128, 6); x.stroke(); x.lineWidth = 4; x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 64); x.moveTo(1, 0); x.lineTo(1, 64); x.stroke();
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8;
+      trussM = F1.R3S.patch(std({ map: t, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.2 }));
+    }
+    const m = new THREE.Mesh(g, trussM); m.name = 'lampTruss';
+    return { mesh: m, heads, masts, tris: I.length / 3, runs: runs.length };
+  }
   function floodBuild() {
     const tr = state.tr, root = state.root;
     if (!tr || !root) return null;
@@ -2066,6 +2145,19 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       return true;
     };
+    // (may a lamp stand at p, beside sample i, off metres from the centreline?)
+    const place = (p, i, side, off) => {
+      if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) return false;
+      // (nor inside another part of the lap's barriers, as a hairpin's infield)
+      { let inB = false; const room = city ? 0.7 : 3; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + room) inB = true; }); if (inB) return false; }
+      // (not in a stand. A town's lamps stand at the kerb, right in front of its stands, so there it is the stand's own
+      // outline that counts: a circle as wide as the stand is long left Lucerne's whole pit straight without a lamp,
+      // lit at 3000 lux by nothing one could see, and no lamp in its wet road)
+      if ((tr.__standFoot || []).some(f => { const dx = p[0] - f[0], dz = p[1] - f[1]; if (!city) return Math.hypot(dx, dz) < Math.max(f[3], f[4]) / 2 + 4; const cs = Math.cos(f[2]), sn = Math.sin(f[2]); return Math.abs(dx * cs + dz * sn) < f[3] / 2 + 0.5 && Math.abs(dz * cs - dx * sn) < f[4] / 2 + 0.5; })) return false;
+      if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) return false; // (not in front of a TV camera)
+      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) return false;
+      return true;
+    };
     for (let i = 0, n = 0; i < tr.N; i += n % 2 ? step : 0, n++) {
       // (2026-12-18, owner: "they are placed on gravel, sand and so on": a circuit's towers stand behind its
       // barrier and catch fence, 6 to 10 m back, never in the run-off; where the barrier is over 90 m out,
@@ -2079,15 +2171,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (city && tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side) continue;
       const off = side * (city ? bk + 1.1 : Math.max(tr.hwA[i] + 13, bk + 6 + rnd() * 4));
       const p = Tracks.pointAt(tr, i * tr.ds + sj, off), c = Tracks.pointAt(tr, i * tr.ds + sj, 0); // (aimed straight across the track, so the lamps face the cars coming and going)
-      if (!clear(p[0], p[1], i, tr.hwA[i] + (city ? 2 : 9))) continue;
-      // (nor inside another part of the lap's barriers, as a hairpin's infield)
-      { let inB = false; const room = city ? 0.7 : 3; tr.hash.near(p[0], p[1], 90, j => { if (inB) return; const dx = p[0] - tr.x[j], dz = p[1] - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j]; if (Math.abs(dx * tr.tx[j] + dz * tr.ty[j]) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + room) inB = true; }); if (inB) continue; }
-      // (not in a stand. A town's lamps stand at the kerb, right in front of its stands, so there it is the stand's own
-      // outline that counts: a circle as wide as the stand is long left Lucerne's whole pit straight without a lamp,
-      // lit at 3000 lux by nothing one could see, and no lamp in its wet road)
-      if ((tr.__standFoot || []).some(f => { const dx = p[0] - f[0], dz = p[1] - f[1]; if (!city) return Math.hypot(dx, dz) < Math.max(f[3], f[4]) / 2 + 4; const cs = Math.cos(f[2]), sn = Math.sin(f[2]); return Math.abs(dx * cs + dz * sn) < f[3] / 2 + 0.5 && Math.abs(dz * cs - dx * sn) < f[4] / 2 + 0.5; })) continue;
-      if ((state.tvCams || []).some(c => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 14 * 14)) continue; // (not in front of a TV camera)
-      if (tr.pit && tr.pit.off && !isNaN(tr.pit.off[i]) && Math.sign(tr.pit.off[i]) === side && Math.abs(off) < Math.abs(tr.pit.off[i]) + 12) continue;
+      if (!place(p, i, side, off)) continue;
       pts.push([p[0], p[1], c[0], c[1], city ? 9 + rnd() : 32 + rnd() * 8]);
     }
     const n = pts.length, grp = new THREE.Group();
@@ -2106,7 +2190,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       li.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
     lampG.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lampG.setIndex(li);
-    const lamp = new THREE.InstancedMesh(lampG, lampMat, n);
+    let lamp = new THREE.InstancedMesh(lampG, lampMat, n);
     const o = new THREE.Object3D(), glow = [], aim = [], beacon = [], _gp = new THREE.Vector3(), _ga = new THREE.Vector3();
     pts.forEach(([x, z, tx, tz, h], j) => {
       const y = Tracks.groundAt(tr, x, z);
@@ -2201,11 +2285,22 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         standFit = { uRoom, uScale, n: L.n, tris: L.tris };
       }
     }
+    // (the big cities: the truss and its heads in the single lamps' place. A head under three pixels is left to its point of glare)
+    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null, solid = [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
+    if (TR) {
+      const fw = 0.54, fh = 0.28, L = TR.heads, hg = new THREE.PlaneGeometry(fw, fh).translate(0, 0, 0.09), hm = lampMat; gGlow = []; gAim = []; nLamp = L.length;
+      hm.onBeforeCompile = sh => { sh.uniforms.uHead = uHead; sh.vertexShader = 'uniform float uHead;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed *= smoothstep(1.6, 3.0, 0.6 * uHead / max(0.1, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition)));\n#endif'); };
+      const box = GFX.lite ? null : new THREE.InstancedMesh(new THREE.BoxGeometry(0.64, 0.38, 0.16), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
+      o.scale.set(1, 1, 1);
+      L.forEach((h, j) => { o.position.set(h[0], h[1], h[2]); o.lookAt(h[3], h[4], h[5]); o.updateMatrix(); lm.setMatrixAt(j, o.matrix); if (box) box.setMatrixAt(j, o.matrix); _ga.set(0, 0, 1).transformDirection(o.matrix); gAim.push(_ga.x, _ga.y, _ga.z); gGlow.push(h[0] + _ga.x * 0.15, h[1] + _ga.y * 0.15, h[2] + _ga.z * 0.15); });
+      lampR *= n * cols * rows * lw * lh / (nLamp * fw * fh); lamp = lm; solid.length = 0; solid.push(TR.mesh, lm); if (box) solid.push(box);
+      F1.R3.truss = { heads: nLamp, masts: TR.masts, tris: TR.tris, runs: TR.runs };
+    }
     // the glare: a point per head, a clipped white core and a tight halo (no rays, no haze), never
     // under 3 pixels so the towers down a straight still read as points of light
-    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glow, 3)); gg.setAttribute('aAim', new THREE.Float32BufferAttribute(aim, 3));
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gGlow, 3)); gg.setAttribute('aAim', new THREE.Float32BufferAttribute(gAim, 3));
     const glareMat = new THREE.ShaderMaterial({
-      uniforms: { uCol: { value: FLOOD_C.clone() }, uSize: { value: city ? 1.2 : 3.0 }, uScale: { value: 600 } },
+      uniforms: { uCol: { value: FLOOD_C.clone() }, uSize: { value: city ? 1.2 : 3.0 }, uScale: uHead },
       vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 aAim; uniform float uSize; uniform float uScale; varying float vK; varying float vS;\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  float s = uSize * uScale / max(0.1, -mv.z); gl_PointSize = clamp(s * 1.1, 4.0, 13.0); vS = gl_PointSize;\n  float f = dot(normalize(cameraPosition - position), aAim);\n  vK = smoothstep(-0.2, 0.3, f) * clamp(s / 3.0, 0.0, 1.0) * clamp(s / 3.0, 0.0, 1.0); }',
       fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
@@ -2253,10 +2348,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const far = new THREE.Points(fg, farMat); far.frustumCulled = false; far.matrixAutoUpdate = false; grp.add(far); grp.userData.farMat = farMat;
     }
-    for (const m of G.__noGlare ? [pole, frame, lamp] : [pole, frame, lamp, glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
+    for (const m of G.__noGlare ? solid : solid.concat(glare)) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && tr.gen2.big && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
@@ -2449,6 +2544,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (FB.standFit) FB.standFit.uRoom.value.copy(FLOOD_C).multiplyScalar(fl * Fh * 0.09 * SV('nightRooms', 1));
       if (FB.grp.userData.beaconMat) FB.grp.userData.beaconMat.uniforms.uK.value = 3 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
       if (FB.grp.userData.farMat) FB.grp.userData.farMat.uniforms.uK.value = 0.5 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
+      if (FB.cityTex) S3.uCityMap.value = FB.cityTex;
       S3.uFloodMap.value = FB.tex; S3.uFloodBox.value.copy(FB.box); S3.uFloodH.value.copy(FB.hgt); S3.uFloodGain.value = FB.ampK || 1;
       towerFill(ambI);
     }
@@ -3060,7 +3156,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     { const T = F1.R3Tunnel.of(tr), S3 = F1.R3S.U; F1.R3Tunnel.use(T);
       if (T) { if (!built.tunMask) built.tunMask = F1.R3Tunnel.mask(tr, T); S3.uTunMap.value = built.tunMask.tex; S3.uTunBox.value.copy(built.tunMask.box); S3.uTunH.value.set(built.tunMask.h0, built.tunMask.hr); }
       else { S3.uTunMap.value = null; S3.uTunBox.value.set(0, 0, 0, 0); }
-      F1.R3S.setTun(!!T); }
+      F1.R3S.setTun(!!T); F1.R3S.setCityL(!!(tr.gen2 && tr.gen2.big)); }
     state.tr = tr; state.root = built.root; rigScenery(built.root); state.gantry = built.gantry; state.water = built.water; state.tvCams = built.tvCams; state.grass = built.grass; state.wheel = built.wheel || null;
     circuitSurfaces(tr); state.mtnU = built.root.userData.mtnU || null; // (its own ranges' light, not those of the last circuit built)
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
@@ -4280,8 +4376,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         m.map = t; m.normalScale.copy(src.normalScale);
         return (M[key] = m);
       };
-      const adwallK = k => {
-        const m = M['adwall' + k] || (M['adwall' + k] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
+      const cityAd = !!(tr.gen2 && tr.gen2.big), adwallK = k => {
+        const key = (cityAd ? 'adwallN' : 'adwall') + k, m = M[key] || (M[key] = F1.R3S.wear.barrier(std({ map: adTexture(k, cityAd), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
         m.normalScale.copy(M.adwall.normalScale);
         return m;
       };
@@ -13130,7 +13226,7 @@ void main() {
       const x = Math.pow(Math.max(1, state.todExp || 1), 1 - tunE), S3 = F1.R3S.U;
       const Eg = U.lerp(state.lightE || 1, 0.34 * tunDim(), tunK); // (the light where the camera is: in a tunnel the lamps')
       S3.uLitK.value = Eg / (CAM.lux / LUX); state.litE = Eg; if (state.wx) state.wx.light = Eg;
-      S3.uSelfK.value = 1 / x; S3.uDispK.value = 1 / Math.pow(x, 0.85);
+      S3.uSelfK.value = 1 / x; S3.uCityK.value = state.todOn ? Math.PI * SV('nightSpill', 1) * U.clamp(state.nightK || 0, 0, 1) / x : 0; S3.uDispK.value = 1 / Math.pow(x, 0.85);
       if (fx.assist) fx.assist.material.color.setScalar(S3.uDispK.value);
       // (what the meter aims for falls with the light, as a picture of dusk is a dark one: the key value of Krawczyk,
       // Myszkowski and Seidel 2005, 1.03 - 2 / (2 + log10(L + 1)), L the mean luminance of the scene in cd/m2, here 18 per
