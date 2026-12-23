@@ -325,13 +325,63 @@
   // the road's edge at either end
   function laneEdges(tr) {
     const pit = tr.pit, W = pit.path, L2 = pit.lane / 2, ws = pit.workSide, k0 = pit.spots[9].u - 14, k1 = pit.spots[0].u + 14, out = pit.side;
+    // (its walls are measured metre by metre and jitter: the least within 4 m, eased over 4 m, a line that never passes one)
+    const fair = a => {
+      const n = W.n, m = new Float32Array(n), o = new Float32Array(n);
+      for (let k = 0; k < n; k++) { let v = L2; for (let q = Math.max(0, k - 4); q <= Math.min(n - 1, k + 4); q++) v = Math.min(v, a[q] - 0.1); m[k] = v; }
+      for (let k = 0; k < n; k++) { let s = 0, c = 0; for (let q = Math.max(0, k - 4); q <= Math.min(n - 1, k + 4); q++) { s += m[q]; c++; } o[k] = s / c; }
+      return o;
+    };
+    const wl = fair(W.wl), wr = fair(W.wr);
     const e = (k, sg) => {
       if (ws === sg && k >= k0 && k <= k1) return pit.eM + 4.4;
-      let w = Math.min(L2, (sg > 0 ? W.wr[k] : W.wl[k]) - 0.1);
+      let w = sg > 0 ? wr[k] : wl[k];
       if (sg === out) { const t = U.smooth(Math.min(1, Math.min(k, W.n - 1 - k) / 50)), r = tr.hwA[W.i[k]] - W.lat[k]; w = r + (w - r) * t; }
       return w;
     };
     return { l: k => -e(k, -1), r: k => e(k, 1) };
+  }
+
+  // The walls drawn along the lap against an imported circuit's lane. Round the inside of a tight corner the lane runs
+  // across the lap's samples (Monaco's last), and the barrier of its side, drawn sample by sample, stood across the lane.
+  // cut: by lap sample, where that barrier would stand in the lane and is left out; own: the lane's own walls wherever none
+  // of the lap's is drawn, as lines of points facing it (js/r3-kit.js runG)
+  function laneWalls(tr) {
+    const pit = tr.pit, W = pit.path, N = tr.N, ps = pit.side > 0 ? 1 : 0, E = laneEdges(tr), cut = new Uint8Array(N), own = [], n = W.n;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < n; k++) { x0 = Math.min(x0, W.x[k]); x1 = Math.max(x1, W.x[k]); z0 = Math.min(z0, W.y[k]); z1 = Math.max(z1, W.y[k]); }
+    const inside = (x, z) => {
+      if (x < x0 - 8 || x > x1 + 8 || z < z0 - 8 || z > z1 + 8) return false;
+      let k = -1, bd = 100; for (let q = 0; q < n; q++) { const d = (W.x[q] - x) ** 2 + (W.y[q] - z) ** 2; if (d < bd) { bd = d; k = q; } }
+      if (k < 0) return false;
+      const dx = x - W.x[k], dz = z - W.y[k], v = dz * W.tx[k] - dx * W.ty[k]; return Math.abs(dx * W.tx[k] + dz * W.ty[k]) < 1.5 && v > E.l(k) + 0.5 && v < E.r(k) - 0.5;
+    };
+    const at = (i, d) => [tr.x[i] + tr.nx[i] * d, tr.y[i] + tr.ny[i] * d], lines = [i => pit.side * (tr.barr[ps][i] + 0.45), i => pit.side * (pit.wall[i] + 0.1), i => -pit.side * (tr.barr[1 - ps][i] + 0.45)];
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, a = at(i, lines[0](i)), b = at(j, lines[0](j));
+      for (let q = 0; q < 4; q++) if (inside(a[0] + (b[0] - a[0]) * q / 4, a[1] + (b[1] - a[1]) * q / 4)) { cut[i] = cut[j] = 1; break; }
+    }
+    // (the points of every wall that is drawn along the lap, a metre apart, near the lane)
+    const P = []; for (let l = 0; l < 3; l++) for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, da = lines[l](i), db = lines[l](j); if (!(da === da) || !(db === db) || (!l && (cut[i] || cut[j]))) continue;
+      const a = at(i, da), b = at(j, db); if (a[0] < x0 - 16 || a[0] > x1 + 16 || a[1] < z0 - 16 || a[1] > z1 + 16) continue;
+      P.push(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    }
+    const k0 = pit.spots[9].u - 18, k1 = pit.spots[0].u + 18, q0 = {};
+    for (const sg of [-1, 1]) {
+      const w = sg > 0 ? W.wr : W.wl; let run = [];
+      const end = () => { if (run.length > 7) own.push(run); run = []; };
+      for (let k = 0; k < n; k++) {
+        let v = w[k]; for (const q of [k - 1, k + 1]) if (q >= 0 && q < n) v = Math.min(v, w[q]);
+        if (v > 11 || (pit.workSide === sg && k >= k0 && k <= k1)) { end(); continue; }
+        const x = W.x[k] - W.ty[k] * sg * v, z = W.y[k] + W.tx[k] * sg * v, i = W.i[k];
+        let hid = Math.abs((z - tr.y[i]) * tr.tx[i] - (x - tr.x[i]) * tr.ty[i]) < tr.hwA[i] + 0.2; // (none on the road, none where one is drawn already: a pit wall's two faces, up to 3 m apart, are one wall)
+        for (let p = 0; p < P.length && !hid; p += 2) if ((P[p] - x) ** 2 + (P[p + 1] - z) ** 2 < 10) hid = true;
+        if (hid) { end(); continue; }
+        run.push({ x, y: Tracks.roadUnder(tr, x, z, i, q0).z, z, fx: sg * W.ty[k], fz: -sg * W.tx[k] });
+      }
+      end();
+    }
+    return { cut, own };
   }
 
   // vertical faces along an offset path: inner face (and top + outer face when thick)
@@ -4284,11 +4334,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           posts.add(fpG, new THREE.Matrix4().compose(V(x + nx * 0.39, y + h + 0.39, z + nz * 0.39), q, V(0.8, 1.1, 0.8)));
         }
       };
+      const LW = pit.path ? laneWalls(tr) : null;
       const slowNear = new Uint8Array(N), scrim = new Acc(), beltP = new Map(); // (beltP: the belts painted by a circuit's plan, by colours)
       { const r = Math.round(25 / tr.ds); for (let k = 0; k < N; k++) { let m = 0; for (let q = -r; q <= r; q += 2) m = Math.max(m, Math.abs(tr.kap[mod(k + q, N)])); slowNear[k] = m > 1 / 110 ? 1 : 0; } }
       for (const side of [0, 1]) {
         const sg = side ? 1 : -1;
-        const skip = k => side === ps && garageZone(k);
+        const skip = k => side === ps && (garageZone(k) || (LW && LW.cut[k] === 1));
         const d = k => sg * (tr.barr[side][k] + 0.45);
         const fOn = FM.on[side], fSt = FM.stand[side], TZ = tyreZones(tr, W2)[side];
         // concrete (street, modern, every main straight) or armco
@@ -4450,6 +4501,14 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (the kit's pit wall, js/r3-kit.js, where it is loaded: its concrete pours, cap and the fence's leaning posts and
       // cables, the sponsors a thin board on its face, the drawn fence mesh kept between its posts)
       const KW = F1.Kit && F1.Kit.use(GFX, 'pit_wall', tr) ? F1.Kit : null;
+      if (LW) for (const pts of LW.own) {
+        if (KW) { yield* KW.runG(root, 'pit_wall', pts, { seed: 67 }); continue; }
+        let a = -1; for (const p of pts) { // (plain concrete, a metre high and 0.3 m thick)
+          const bx = p.x - p.fx * 0.3, bz = p.z - p.fz * 0.3, v = conc.v(p.x, p.y - 0.25, p.z, p.fx, 0, p.fz, 0, 0); conc.v(p.x, p.y + 1, p.z, p.fx, 0, p.fz, 0, 1); conc.v(p.x, p.y + 1, p.z, 0, 1, 0, 0, 1); conc.v(bx, p.y + 1, bz, 0, 1, 0, 0.3, 1);
+          if (a >= 0) { conc.t(a, a + 1, v); conc.t(a + 1, v + 1, v); conc.t(a + 2, a + 3, v + 2); conc.t(a + 3, v + 3, v + 2); }
+          a = v;
+        }
+      }
       for (const [i0, i1] of runs(N, k => !isNaN(pit.wall[k]))) {
         const d = k => pit.side * (pit.wall[k] + 0.1);
         if (KW) {
