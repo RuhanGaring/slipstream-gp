@@ -555,7 +555,7 @@
     "assets/kit/tecpro_2row_v1.glb",
     "assets/kit/tecpro_2row_v2.glb"
    ],
-   "len": 1.0
+   "len": 4.0
   },
   "tecpro": {
    "group": "barriers_tecpro",
@@ -566,7 +566,7 @@
     "assets/kit/tecpro_v1.glb",
     "assets/kit/tecpro_v2.glb"
    ],
-   "len": 1.0
+   "len": 4.0
   },
   "tyre_wall_belted_ad": {
    "group": "barriers_tyre",

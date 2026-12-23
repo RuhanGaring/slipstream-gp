@@ -277,7 +277,7 @@
   // of their light each vertex of a stand's piece gets is worked out here once a piece (aLamp, a byte; 1 = the lit
   // track's light), and the shader adds it where the clock has the floodlights on (K.standU). The fittings themselves are
   // one mesh for the whole circuit (K.standLights), in the floodlights' own group (js/render3d.js floodBuild).
-  K.standU = { uStandE: { value: new THREE.Color(0, 0, 0) } };
+  K.standU = { uStandE: { value: new THREE.Color(0, 0, 0) }, uStandC: { value: 1 } }; // (uStandC: the tone of the stands' bare concrete; the big cities' stands go up for the week, dark frames and dark cladding)
   const STAND_RE = /^stand_(main|concrete|bleacher|canopy)_r(\d+)_(bayv|bay|endL|endR)(seats)?$/, SDIM = {};
   // a type's sizes, from its seat rows (kit.json) and the model's own rules (stands/scripts/build_stand.py); u: metres
   // back from the front row's side of the piece (-z), y up
@@ -328,7 +328,8 @@
     if (ny < -0.4 && y > D.yl + 1.5) e += (D.type === 'canopy' ? 0.38 : 0.28) * (1 - 0.35 * Math.min(1, Math.max(0, u / D.back)));
     else if (D.type === 'canopy' && ny > 0.3 && y > D.yl + 2) return 0.1;
     else if (y > D.yl + 1.5) e += 0.06;
-    return e;
+    const bk = Math.min(1, Math.max(0, u / D.back)); // (aimed from the roof's front edge, and photographs show it: the front rows bright, the last ones a third of that)
+    return e * (1.15 - 0.8 * bk * bk * (3 - 2 * bk));
   };
   // how far back a stand piece reaches behind its front edge, metres (0: not a stand)
   K.standDepth = asset => { const m = STAND_RE.exec(asset), D = m && standDims(m[1], +m[2]); return D ? D.back + 1 : 0; };
@@ -456,7 +457,7 @@
     // concrete showed pink and green patches a hand wide. Texels that are nearly grey go to grey; seats and signs keep theirs.
     else if (/^stand_/.test(group)) {
       m.userData.patchKey = 'kitgrey_sl';
-      m.userData.patchExtra = sh => { K.standLit(sh, 'aLamp'); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965), diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
+      m.userData.patchExtra = sh => { K.standLit(sh, 'aLamp'); sh.fragmentShader = 'uniform float uStandC;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.965) * uStandC, diffuseColor.rgb, smoothstep(0.2, 0.42, (gHi - gLo) / max(gHi, 1e-4))); }'); };
     }
     // (the concrete walls' sheet the same way, kept at the concrete's own faint warmth)
     else if (group === 'barriers_concrete') {
@@ -808,6 +809,52 @@
     }
     return chunks;
   };
+  // Many short lines of one asset at once (a layout 12 circuit's barrier is some 300 pieces): runs: a list of pts as
+  // runG takes them. Every module goes to the square of the map it lies in (o.cell, 170 m) whatever line it belongs to, so a
+  // square costs one draw a part however many pieces cross it; bent on the GPU as runG's.
+  K.runsG = function* (root, asset, runs, o = {}) {
+    const a = K.assets[asset]; if (!a || !runs.length) return [];
+    const len = a.len, cell = o.cell || 170, cells = new Map(), base = root.userData.kitBase || (root.userData.kitBase = new Map()), chunks = [];
+    let rs = (o.seed || 1) * 9301 + 49297; const rnd = () => ((rs = (rs * 9301 + 49297) % 233280) / 233280);
+    for (let pts of runs) {
+      if (pts.length < 2) continue;
+      { const p0 = pts[0], p1 = pts[1]; if (-(p1.z - p0.z) * p0.fx + (p1.x - p0.x) * p0.fz < 0) pts = pts.slice().reverse(); }
+      // (square to its own line, not to the road it stands beside at an angle)
+      const n = pts.length; pts = pts.map((p, i) => { const u = pts[Math.max(0, i - 1)], v = pts[Math.min(n - 1, i + 1)], dx = v.x - u.x, dz = v.z - u.z, l = Math.hypot(dx, dz); return l < 1e-3 ? p : { x: p.x, y: p.y, z: p.z, fx: -dz / l, fz: dx / l }; });
+      const S = new Float64Array(n); for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      const total = S[n - 1], nm = Math.max(1, Math.round(total / len)), k = total / nm; if (total < len * 0.3) continue;
+      let seg = 0; const at = s => { while (seg < n - 2 && S[seg + 1] < s) seg++; const p = pts[seg], q = pts[seg + 1], l = S[seg + 1] - S[seg], t = l > 1e-6 ? Math.min(1, Math.max(0, (s - S[seg]) / l)) : 0, fx = p.fx + (q.fx - p.fx) * t, fz = p.fz + (q.fz - p.fz) * t, m = Math.hypot(fx, fz) || 1; return [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t, fx / m, fz / m]; };
+      let A = at(0); for (let i = 0; i < nm; i++) { const B = at((i + 1) * k), key = Math.floor((A[0] + B[0]) / 2 / cell) + ',' + Math.floor((A[2] + B[2]) / 2 / cell), vi = Math.floor(rnd() * a.variants.length); let c = cells.get(key); if (!c) cells.set(key, c = new Map()); (c.get(vi) || c.set(vi, []).get(vi)).push(A, B); A = B; }
+    }
+    const own = (vi, l, part) => {
+      const key = asset + '|' + vi + '|' + l + '|' + part;
+      if (!base.has(key)) {
+        const r = a.variants[vi].lods[l][part], g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(r.uv, 2)); if (r.kuv) g.setAttribute('kitUv', new THREE.BufferAttribute(r.kuv, 2));
+        g.setIndex(new THREE.BufferAttribute(r.pos.length / 3 > 65535 ? r.idx : (r.i16 || (r.i16 = Uint16Array.from(r.idx))), 1)); base.set(key, g);
+      }
+      return base.get(key);
+    };
+    for (const c of cells.values()) {
+      yield 'kit run';
+      const nl = Math.max(...[...c.keys()].map(vi => a.variants[vi].lods.length)), box = new THREE.Box3(), meshes = []; for (let l = 0; l < nl; l++) meshes.push([]);
+      for (const [vi, E] of c) {
+        const va = a.variants[vi], n = E.length / 2, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4);
+        for (let j = 0; j < n; j++) { const p = E[2 * j], q = E[2 * j + 1]; A.set([p[0], p[1], p[2], 0], j * 4); B.set([q[0], q[1], q[2], len], j * 4); C.set([p[3], p[4], q[3], q[4]], j * 4); box.expandByPoint(new THREE.Vector3(p[0], p[1] - 0.5, p[2])); box.expandByPoint(new THREE.Vector3(q[0], q[1] + va.h + 0.5, q[2])); }
+        const iA = new THREE.InstancedBufferAttribute(A, 4), iB = new THREE.InstancedBufferAttribute(B, 4), iC = new THREE.InstancedBufferAttribute(C, 4);
+        for (let l = 0; l < nl; l++) { const lv = Math.min(l, va.lods.length - 1); for (const part in va.lods[lv]) {
+          const mt = matOf(a, part, o, true); if (!mt) continue; const b = own(vi, lv, part), g = new THREE.InstancedBufferGeometry(); g.index = b.index;
+          for (const nm of ['position', 'normal', 'uv', 'kitUv']) if (b.attributes[nm]) g.setAttribute(nm, b.attributes[nm]); g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iC', iC); g.instanceCount = n; meshes[l].push([g, mt, part]); K.stats.tris += n * b.index.count / 3;
+        } }
+      }
+      box.expandByScalar(1.5); const sph = box.getBoundingSphere(new THREE.Sphere());
+      chunks.push(chunkOf(root, sph.center.x, sph.center.z, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2, meshes.map((list, l) => list.map(([g, mt, part]) => {
+        g.boundingBox = box.clone(); g.boundingSphere = sph.clone(); const m = new THREE.Mesh(g, mt), sh = o.cast !== false && !(part === 'ad' && o.adCast === false);
+        m.castShadow = l === 0 && sh; m.userData.cast1 = l === 1 && sh; m.receiveShadow = true; if (m.castShadow) m.customDepthMaterial = bendDepth(); else if (m.userData.cast1) m.userData.dm = bendDepth(); return m;
+      })), o));
+    }
+    return chunks;
+  };
   K.run = (root, asset, pts, o) => { const it = K.runG(root, asset, pts, o); for (;;) { const r = it.next(); if (r.done) return r.value; } };
 
   // a barrier line of the track: samples i0..i1 (may run past N), lateral offset df(k) (signed, the
@@ -861,9 +908,9 @@
           const cl = colr ? new Float32Array(nv * 3) : null, idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
           let v0 = 0, i0 = 0;
           for (const [rw, it] of parts) {
-            const c = Math.cos(it.h || 0), s = Math.sin(it.h || 0), k = it.s == null ? 1 : it.s, n = rw.pos.length / 3;
+            const c = Math.cos(it.h || 0), s = Math.sin(it.h || 0), sc = Array.isArray(it.s) ? it.s : null, k = sc ? 1 : it.s == null ? 1 : it.s, kx = sc ? sc[0] : k, ky = sc ? sc[1] : k, kz = sc ? sc[2] : k, n = rw.pos.length / 3;
             for (let q = 0; q < n; q++) {
-              const px = rw.pos[q * 3] * k, py = rw.pos[q * 3 + 1] * k, pz = rw.pos[q * 3 + 2] * k, w = (v0 + q) * 3;
+              const px = rw.pos[q * 3] * kx, py = rw.pos[q * 3 + 1] * ky, pz = rw.pos[q * 3 + 2] * kz, w = (v0 + q) * 3;
               pos[w] = it.x + c * px + s * pz; pos[w + 1] = it.y + py; pos[w + 2] = it.z - s * px + c * pz;
               const nx = rw.nrm[q * 3], nz = rw.nrm[q * 3 + 2];
               nrm[w] = c * nx + s * nz; nrm[w + 1] = rw.nrm[q * 3 + 1]; nrm[w + 2] = -s * nx + c * nz;

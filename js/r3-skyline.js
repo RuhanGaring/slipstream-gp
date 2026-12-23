@@ -188,6 +188,9 @@
     }
     if (top) S.quad(P(-hu, hv, y1), P(hu, hv, y1), P(hu, -hv, y1), P(-hu, -hv, y1), rc, [0, 0, 0, 0, 0, 0, 0, 0], seed, 0);
   }
+  // (a big city's walls carry their height with their seed, for the lights on their heads: the seed in steps, as a number that
+  // large loses its last places between two corners, and the windows' chance made noise of that)
+  const sdH = (seed, H, big) => big ? Math.floor(H) + (Math.floor(Math.min(0.999, seed) * 1024) + 0.5) / 1024 : seed;
   // a hipped roof over a box (its ridge along the longer side), from y to y + h, eaves out by e
   function hip(S, x, z, ang, hu, hv, y, h, rc, seed) {
     const ca = Math.cos(ang), sa = Math.sin(ang), P = (a, b, yy) => [x + ca * a - sa * b, yy, z + sa * a + ca * b];
@@ -231,6 +234,7 @@ void main() {
 varying vec3 vW, vN, vC; varying vec4 vA;
 ${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uTint; uniform float uHazeD, uHazeH, uBase, uFogD, uFogK, uFogSun, uNight, uDisp;
 uniform vec4 uSky;   // x brightness, y lit windows, z street glow, w shade fill
+uniform vec2 uBig;   // the two big night cities: x 1, y the share of warm windows
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 // the integral of a pulse [a, b) repeating every 1, and its box filter over w: a window row's coverage of a pixel
 float pint(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
@@ -238,7 +242,7 @@ float fpul(float x, float w, float a, float b) { w = max(w, 1e-4); return (pint(
 void main() {
   #include <logdepthbuf_fragment>
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-  float st = floor(vA.w + 0.5), seed = vA.z, up = vA.y;
+  float st = floor(vA.w + 0.5), seed = uBig.x > 0.5 ? floor(fract(vA.z) * 1024.0) / 1024.0 : fract(vA.z), top = floor(vA.z), up = vA.y;   // (top: the wall's height in metres, where it is a big city's)
   vec3 alb = vC, em = vec3(0.0);
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 amb = uAmb * mix(vec3(1.0), uAmbTint, (1.0 - smoothstep(0.0, 0.3, ndl)) * 0.6) * (0.82 + 0.18 * N.y) * uSky.w;
@@ -261,6 +265,8 @@ void main() {
     else if (st < 7.5) { bf = vec3(7.0, 9.0, 0.12); rc = vec4(0.1, 0.9, 0.72, 0.86); shop = 0.0; shut = 0.0; }
     else if (st < 8.5) { bf = vec3(3.6, 3.4, 0.4); rc = vec4(0.3, 0.7, 0.22, 0.8); shop = 4.0; shut = 0.0; }
     else { bf = vec3(6.0, 3.4, 0.0); rc = vec4(0.04, 0.96, 0.14, 0.96); shop = 0.0; shut = 0.0; }
+    // (by night a floor's edge stays a dark band between two lit rows, on a front all of glass too)
+    if (uBig.x > 0.5 && uNight > 0.5) { rc.z = max(rc.z, 0.24); rc.w = min(rc.w, 0.84); }
     float inShop = step(up, shop) * step(0.0, up);
     if (inShop > 0.5) { bf = vec3(5.0, shop, 0.7); rc = vec4(0.07, 0.93, 0.06, 0.76); shut = 0.0; }
     vec2 cu = vec2(vA.x / bf.x, (up - shop * (1.0 - inShop)) / bf.y), fw = fwidth(cu);
@@ -298,11 +304,34 @@ void main() {
     }
     // at night: a share of the windows lit, warm or cool, the shops brighter
     // (each building its own share: some nearly dark, some mostly lit, so far off the city is not one even glow)
+    if (uBig.x > 0.5) {
+      // A big night city's far towers, as one sees them over the water: a third nearly dark, most with thin rows of lit windows, some
+      // with their head in floodlight, a few with a crown in colour. Far off the rows keep a coarse pattern of four floors, so no
+      // tower fades into one even glowing stick. (up: from its foot, top: its whole height; no lift of anything dark)
+      float cl = fract(seed * 23.17), tall = step(34.0, top), wing = floor(cu.x / 5.0) + floor(N.x * 2.0) * 3.0;
+      float mood = h21(vec2(floor(cu.y / 4.0), wing) + seed * 57.0), row = h21(vec2(floor(cu.y), seed * 91.0)), sh = (cl < 0.35 ? 0.04 : 0.13) * (mood < 0.4 ? 0.3 : mood < 0.8 ? 0.9 : 1.6) * (row < 0.45 ? 0.3 : row < 0.8 ? 1.0 : 2.4) + 0.5 * step(0.93, row) * step(0.35, cl);
+      float on = mix(step(h21(vec2(floor(cu.x / (2.0 + floor(row * 4.0))), cell.y) + seed * 113.0), sh), sh, far);
+      vec3 wc = h21(vec2(seed * 31.0, row * 7.0)) < uBig.y ? vec3(1.0, 0.74, 0.46) : vec3(0.84, 0.94, 1.0);
+      // (a solid pier at every fifth bay)
+      float pier = mix(fpul(cu.x / 5.0, fw.x / 5.0, 0.14, 1.0), 1.0, inShop); m *= pier;
+      em = wc * on * m * (0.35 + 1.1 * h2 * h2) * (1.0 + 0.8 * inShop) * uSky.y;
+      // (the town's glow on the wall, as on the near ones, js/r3-bigcity.js bcBase: a shade less on every other side, so that a
+      // tower keeps its edges, and less on glass, so that it keeps its floors)
+      em += (0.45 * alb + 0.17) * vec3(0.03, 0.029, 0.029) * mix(vec3(0.78, 0.8, 0.86), vec3(1.4, 1.25, 1.05), exp(-max(up, 0.0) / 38.0)) * (1.0 - 0.65 * m) * (0.7 + 0.5 * step(0.5, fract(floor(N.x * 2.0 + N.z + 0.5) * 0.5 + 0.25)));
+      float hd = top - up;
+      if (cl > 0.8 && tall > 0.5) {
+        vec3 lc = cl < 0.95 ? mix(vec3(1.0, 0.84, 0.6), vec3(0.9, 0.96, 1.0), step(0.5, fract(seed * 5.3))) : fract(seed * 7.7) < 0.4 ? vec3(0.2, 0.4, 1.0) : fract(seed * 7.7) < 0.7 ? vec3(0.1, 0.8, 0.9) : vec3(0.8, 0.2, 0.9);
+        float ht = cl < 0.95 ? min(top * 0.3, 26.0) : 7.0, b = ht - hd; em += (0.12 + 0.5 * alb) * (1.0 - 0.75 * m) * lc * step(0.0, b) * exp(-max(b, 0.0) / (ht * 0.55)) * (cl < 0.95 ? 0.75 : 1.1);
+      }
+      em += vec3(1.0, 0.8, 0.58) * uSky.z * 0.45 * (1.0 - smoothstep(0.0, 12.0, up)) * step(0.0, up);
+      em *= uNight;
+    } else {
     float bz = bf.z * (0.35 + 1.3 * fract(seed * 17.31));
     float lit = mix(step(hc, bz), bz, far) * (1.0 - sh);
     vec3 lc = mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.86, 1.0), step(0.62 + 0.25 * gk, h2)) * (0.6 + 0.8 * fract(h2 * 7.3 + seed));
     em = lc * lit * m * uSky.y * (1.0 + inShop) * uNight;
     em += vec3(1.0, 0.62, 0.32) * uSky.z * uNight * (1.0 - smoothstep(0.0, 14.0, up)) * (1.0 - smoothstep(0.0, 3.0, -up)) * step(st, 8.5);
+    }
   } else {
     col = alb * light;
   }
@@ -318,14 +347,14 @@ void main() {
   #include <colorspace_fragment>
 }`;
   R.U = { uSky: { value: new THREE.Vector4(1, 1.0, 0.12, 1.25) } };
-  function material(hz) {
+  function material(hz, big) {
     const S3 = F1.R3S && F1.R3S.U;
     const u = {
       uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint,
       uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold,
       // (night: the floodlights' own measure of the dark, js/render3d.js todStep; lit things kept from blowing out under the night's exposure)
       uNight: S3 && S3.uFloodEnv ? S3.uFloodEnv : { value: 0 }, uDisp: S3 && S3.uDispK ? S3.uDispK : { value: 1 },
-      uSky: R.U.uSky,
+      uSky: R.U.uSky, uBig: { value: new THREE.Vector2(big ? 1 : 0, big === 'bay' ? 0.25 : 0.4) },
     };
     const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS });
     m.userData.skyline = 1;
@@ -700,7 +729,7 @@ void main() {
     for (let q = 0; q < nCrane && cand.length; q++) { const i = Math.floor(rn() * cand.length); cand[i].kind = 'site'; cand.splice(i, 1); }
 
     // ---- build ----
-    let nk = 0;
+    let nk = 0; const beac = []; // (a big city's red lights, drawn as points: F1.BigCity.beacons)
     for (const b of kept) {
       if ((++nk & 127) === 0) yield 'skyline build';
       const { x, z, ang, hu, hv } = b, S = chunkOf(x, z), seed = rn(), gy = b.ymin, y0 = b.lows - 4 - b.slope * 8;
@@ -750,7 +779,7 @@ void main() {
       let tu = hu, tv = hv;
       if (tower) {
         const s = Math.min(hu, hv, 16 + rn() * 8); tu = Math.max(9, Math.min(hu, s * (0.9 + rn() * 0.5))); tv = Math.max(9, Math.min(hv, s));
-        if (rn() < 0.6) box(S, x, z, ang, hu, hv, y0, gy + 7.5, gy, wc, rc, seed, style === 3 ? 2 : style, true);
+        if (rn() < 0.6) box(S, x, z, ang, hu, hv, y0, gy + 7.5, gy, wc, rc, sdH(seed, 7.5, BG), style === 3 ? 2 : style, true);
       }
       if (style === 10) {
         // a building site: the frame up so far, the crane beside it
@@ -765,13 +794,14 @@ void main() {
         cn.cranes++;
         continue;
       }
-      box(S, x, z, ang, tu, tv, y0, gy + H, gy, wc, rc, seed, style, !tile);
+      box(S, x, z, ang, tu, tv, y0, gy + H, gy, wc, rc, sdH(seed, H, BG), style, !tile);
       if (tile) hip(S, x, z, ang, tu, tv, gy + H, 1.4 + Math.min(tu, tv) * 0.3, rc, seed);
       // a tower's crown: set back upper floors, plant, a mast and its red light
       if (tower) {
-        if (floors > 22 && rn() < 0.6) { const k2 = 0.62 + rn() * 0.2, H2 = H + (4 + Math.floor(rn() * 8)) * fh; box(S, x, z, ang, tu * k2, tv * k2, gy + H - 1, gy + H2, gy, wc, rc, seed, style, true); H = H2; tu *= k2; tv *= k2; }
+        if (floors > 22 && rn() < 0.6) { const k2 = 0.62 + rn() * 0.2, H2 = H + (4 + Math.floor(rn() * 8)) * fh; box(S, x, z, ang, tu * k2, tv * k2, gy + H - 1, gy + H2, gy, wc, rc, sdH(seed, H2, BG), style, true); H = H2; tu *= k2; tv *= k2; }
         box(S, x, z, ang, tu * 0.45, tv * 0.4, gy + H, gy + H + 4.5, gy, rgb('#b9b6af'), rgb('#9a9792'), 0, 0, true);
         if (floors > 26) { box(S, x, z, 0, 0.3, 0.3, gy + H + 4.5, gy + H + 16, gy, dark, dark, 0, 0, false); box(S, x, z, 0, 0.45, 0.45, gy + H + 16, gy + H + 17, gy, rgb('#ff2a1a'), rgb('#ff2a1a'), 0, 9, true); }
+        if (BG && floors > 19) beac.push(x, gy + H + (floors > 26 ? 17.6 : 5.2), z);
       } else if (!tile && near && (hu * hv) > 60) {
         // what stands on a flat roof: plant, a tank on its frame, the stair head, an aerial (merged: no draws)
         const top = gy + H, rr = U.rng((seed * 1e6) | 0), nAC = 1 + Math.floor(rr() * 3), ac = rgb('#d4d2cc');
@@ -842,7 +872,7 @@ void main() {
     }
 
     // ---- the meshes ----
-    const mat = material(gd.mat.uniforms), grp = new THREE.Group();
+    const mat = material(gd.mat.uniforms, BG && BG.kind), grp = new THREE.Group();
     grp.name = 'skyline'; grp.userData.cat = 'skyline';
     let tris = 0, verts = 0;
     for (const S of chunks.values()) {
@@ -854,6 +884,7 @@ void main() {
     }
     grp.matrixAutoUpdate = false;
     root.add(grp);
+    if (BG && beac.length && F1.BigCity && F1.BigCity.beacons) { const n = beac.length / 3, st = Math.max(1, n / (lite ? 100 : 260)), P2 = []; for (let i = 0; i < n; i += st) { const k = Math.floor(i) * 3; P2.push(beac[k], beac[k + 1], beac[k + 2]); } F1.BigCity.beacons(P2, grp); }
     const res = { group: grp, mat, region: reg, draws: grp.children.length, tris: Math.round(tris), verts, kept: kept.length, lots: list.length, old: nOld, ms: Math.round(performance.now() - t0), lite, mode, counts: cn, downtown: DT };
     root.userData.skyline = res;
     tr.__skyline = Object.assign({}, res, { group: undefined, mat: undefined }); // (for the test tools)
