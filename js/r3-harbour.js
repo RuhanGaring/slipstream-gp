@@ -94,7 +94,7 @@
         for (let q = 0; q < PV.length; q++) { const f = In(i, PV[q]), d = drawn(f[0], f[1]); let h = q ? Math.max(y, d + 0.12) : y; if (q === PV.length - 2) h = Math.min(h, d + 0.17); if (q === PV.length - 1) h = Math.min(h, d - 0.25); if (LF(f[0], f[1]) < 0.35) h = Math.min(h, d - 0.6); g1.push(pave.v(f[0], h, f[1], 0, 1, 0, f[0] / 4.8, f[1] / 4.8)); }
         if (A && A.w) { const F2 = (B, a0, b0) => { if (flip) { B.t(a0[0], b0[0], a0[1]); B.t(b0[0], b0[1], a0[1]); } else { B.t(a0[0], a0[1], b0[0]); B.t(b0[0], a0[1], b0[1]); } }; for (let q = 0; q < 4; q++) F2(wall, [A.w[q], A.w[q + 1]], [w[q], w[q + 1]]); for (const q of [0, 2, 4]) F2(wall, [A.c[q], A.c[q + 1]], [c[q], c[q + 1]]); for (let q = 0; q < PV.length - 1; q++) F2(pave, [A.g[q], A.g[q + 1]], [g1[q], g1[q + 1]]); }
         A = { w, c, g: g1 };
-        if (near[i] < 170) { tick++; const ry = Math.atan2(dx, dz); if (tick % 4 === 1) { const q = In(i, 0.5); iron.push([0, q[0], y + 0.06, q[1], ry]); } if (tick % 3 === 0) iron.push([1, p[0] + dx * 0.07, y - 0.72, p[1] + dz * 0.07, ry]); if (tick % 17 === 9) iron.push([2, p[0] + dx * 0.16, y, p[1] + dz * 0.16, ry]); }
+        if (near[i] < 170) { tick++; const ry = Math.atan2(dx, dz); if (tick % 4 === 1) { const q = In(i, 0.5); iron.push([0, q[0], y + 0.06, q[1], ry]); } if (tick % 6 === 0) iron.push([1, p[0] + dx * 0.07, y - 0.72, p[1] + dz * 0.07, ry]); if (tick % 17 === 9) iron.push([2, p[0] + dx * 0.16, y, p[1] + dz * 0.16, ry]); }
       }
     }
     return true;

@@ -13,7 +13,7 @@
   const F1 = root.F1 = root.F1 || {}, THREE = root.THREE, U = F1.U, B = {};
   if (!THREE) { F1.Boats = B; return; }
   const NIGHT = '(1.0 - smoothstep(0.03, 0.45, uSelfK))';
-  const WHITE = [0.6, 0.6, 0.585], BRIGHT = [0.8, 0.8, 0.785], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5];
+  const WHITE = [0.6, 0.6, 0.585], BRIGHT = [0.8, 0.8, 0.785], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5], ALU = [0.86, 0.87, 0.88];
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
   // a mesh being written: x forward, y up from the water, z to starboard. E: light given out by night; its fourth number marks the hull's paint
@@ -111,7 +111,7 @@
     },
     sail(lite, white) {
       const p = new Pen(lite, white), r = U.rng(57); p.hull(14, 4, 1.25, { sheer: 0.3, sharp: 1.9, aft: 0.12 }); p.ports(0.35, 0.62, 0.55, 0.72, 3, 0.5, r); p.house(-1.8, 2.9, 2.2, 1.25, 0.85, { r, sill: 0.4, eave: 0.06, aft: 0.1, nose: 1, rake: 1.4, lit: 0.6, pane: 1.1 });
-      p.box(0.52, 0.72, 1.3, 19, -0.1, 0.1, [0.7, 0.71, 0.72]); p.box(-4.9, 0.5, 3.05, 3.2, -0.07, 0.07, [0.7, 0.71, 0.72]); p.box(-4.7, 0.4, 3.2, 3.62, -0.17, 0.17, [0.12, 0.17, 0.27]); p.box(0.5, 0.68, 11.5, 11.6, -1.2, 1.2, [0.7, 0.71, 0.72]);
+      p.box(0.565, 0.675, 1.3, 19, -0.05, 0.05, ALU); p.box(-4.9, 0.56, 3.09, 3.2, -0.04, 0.04, ALU); p.box(-4.7, 0.4, 3.2, 3.62, -0.17, 0.17, [0.12, 0.17, 0.27]); p.box(0.585, 0.655, 11.52, 11.58, -1.2, 1.2, ALU);
       const stay = (a, b) => { const d = 0.03; for (const [i, j] of [[d, 0], [0, d]]) p.face([[a[0] - i, a[1], a[2] - j], [a[0] + i, a[1], a[2] + j], [b[0] + i, b[1], b[2] + j], [b[0] - i, b[1], b[2] - j]], GREY, OFF, [0, 0, 9]); };
       stay([6.9, 1.7, 0], [0.7, 18.6, 0]); stay([-6.9, 1.4, 0], [0.5, 18.9, 0]); for (const s of [-1, 1]) { stay([0.5, 1.4, s * 1.8], [0.6, 11.5, s * 1.2]); stay([0.6, 11.6, s * 1.2], [0.6, 18.7, 0]); } p.rail(-6.6, 6.4, 0.6, 1.6);
       return { pen: p, len: 14, lamps: [[0.62, 19.2, 0, [1, 0.96, 0.9], 0.9], [-3.4, 1.9, 0, WARM, 0.55]] };
@@ -196,7 +196,7 @@
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { float day = smoothstep(0.03, 0.45, uSelfK), ao = 1.0; vec3 bn = normalize(vBn);' + (vol ? `
     vec3 p0 = vBp + bn * uBk * 1.5; ao = 1.0 - 0.68 * smoothstep(0.18, 0.62, texture(uBv, (p0 - uBo) * uBd).r); float sh = 0.0, t = uBk * 1.3; for (int i = 0; i < 7; i++) { sh = max(sh, texture(uBv, (vBp + bn * uBk * 1.6 + vBl * t - uBo) * uBd).g * (1.0 - 0.05 * float(i))); t *= 1.42; } float lit = mix(1.0, 1.0 - smoothstep(0.2, 0.46, sh), day);
     reflectedLight.directDiffuse *= lit; reflectedLight.directSpecular *= lit; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= mix(0.35, 1.0, ao);` : '') + `
-    reflectedLight.indirectDiffuse += uSunCol * max(uSunDir.y, 0.0) * diffuseColor.rgb * (0.028 * day * ao) * (0.5 - 0.5 * bn.y); }`); } }; F1.R3S.patch(m); return m; };
+    reflectedLight.indirectDiffuse += uSunCol * max(uSunDir.y, 0.0) * diffuseColor.rgb * (0.085 * day * ao) * (0.5 - 0.5 * bn.y); }`); } }; F1.R3S.patch(m); return m; };
     bodyM = skin(null); B.skin = skin;
     // (vol: with the boat's room to look into the image has no edge of its own. A wave that leans shows the boat higher up or lower
     // down, tan(e + 2 s) in place of tan(e); where there is boat at that height the image is there, where there is none it is water)

@@ -692,10 +692,15 @@ void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.
   // Out in the basin the water is a dark green-blue; over the last few metres to the shore the light comes back up off the bottom.
   const RIPPLES = `
   vec2 hbQ = vFogWorld.xz, hbA = vec2(dot(hbQ, vec2(0.83, 0.56)), dot(hbQ, vec2(-0.56, 0.83))), hbB = vec2(dot(hbQ, vec2(0.35, 0.937)), dot(hbQ, vec2(-0.937, 0.35))); float hbPx = max(length(dFdx(hbQ)), length(dFdy(hbQ)));
-  vec4 hb0 = texture2D(uRip, hbA / vec2(61.0, 97.0) + uWvT * vec2(0.012, 0.003)); vec2 hb1 = texture2D(uRip, hbA / vec2(12.7, 20.3) + uWvT * vec2(0.045, 0.006)).rg - 0.5, hb2 = texture2D(uRip, hbB / vec2(4.3, 6.1) + uWvT * vec2(-0.05, 0.085)).rg - 0.5; float hbG = 0.45 + 1.1 * smoothstep(0.3, 0.72, hb0.a);
-  vec2 hbS = (vec2(0.83, 0.56) * (hb0.r - 0.5) + vec2(-0.56, 0.83) * (hb0.g - 0.5)) * 0.05 + (vec2(0.83, 0.56) * hb1.x + vec2(-0.56, 0.83) * hb1.y * 0.6) * 0.17 * hbG + (vec2(0.35, 0.937) * hb2.x + vec2(-0.937, 0.35) * hb2.y * 0.7) * 0.15 * hbG;
+  vec4 hb0 = texture2D(uRip, hbA / vec2(61.0, 97.0) + uWvT * vec2(0.012, 0.003)); vec2 hb1 = texture2D(uRip, hbA / vec2(12.7, 20.3) + uWvT * vec2(0.045, 0.006)).rg - 0.5, hb2 = texture2D(uRip, hbB / vec2(4.3, 6.1) + uWvT * vec2(-0.05, 0.085)).rg - 0.5; 
+  // (outside, from the harbour's mouth on: bluer, a long low swell comes in off the open sea, and the wind lies on it in broad
+  // patches, so that towards the skyline smooth bright bands change with dull ones)
+  vec2 hbC = vec2(dot(uShX, vec3(hbQ, 1.0)), dot(uShZ, vec3(hbQ, 1.0))); float hbO = smoothstep(70.0, 280.0, length(hbC)); vec4 hb3 = texture2D(uRip, hbB / vec2(420.0, 230.0) + uWvT * vec2(0.0012, 0.0008));
+  float hbG = (0.45 + 1.1 * smoothstep(0.3, 0.72, hb0.a)) * mix(1.0, 0.5 + 0.95 * smoothstep(0.34, 0.66, hb3.a), hbO), hbP = dot(hbQ, vec2(0.83, 0.56)) * 0.131 + 5.0 * (hb3.r - 0.5) - 1.13 * uWvT, hbP2 = dot(hbQ, vec2(0.6, 0.8)) * 0.236 + 6.0 * (hb3.g - 0.5) - 1.52 * uWvT;
+  vec2 hbW = (vec2(0.83, 0.56) * cos(hbP) * 0.03 * (0.4 + 1.2 * hb3.b) + vec2(0.6, 0.8) * cos(hbP2) * 0.02 * (1.5 - hb3.b)) * mix(0.12, 1.0, hbO) * (1.0 - smoothstep(4.0, 16.0, hbPx));
+  vec2 hbS = (vec2(0.83, 0.56) * (hb0.r - 0.5) + vec2(-0.56, 0.83) * (hb0.g - 0.5)) * 0.05 + (vec2(0.83, 0.56) * hb1.x + vec2(-0.56, 0.83) * hb1.y * 0.6) * 0.17 * hbG + (vec2(0.35, 0.937) * hb2.x + vec2(-0.937, 0.35) * hb2.y * 0.7) * 0.15 * hbG + hbW;
   float hbR = 0.05 * hbG * (0.5 * smoothstep(0.03, 0.35, hbPx) + 0.5 * smoothstep(0.15, 1.4, hbPx)); vec3 hbV = normalize(cameraPosition - vFogWorld); vec2 hbE = normalize(hbV.xz + 1e-5); hbS -= hbE * hbR * 1.3 * (1.0 - smoothstep(0.0, 0.35, hbV.y));
-  roughnessFactor = clamp(0.055 + 2.2 * hbR, 0.055, 0.2); { vec2 e = vec2(dot(uShX, vec3(hbQ, 1.0)), dot(uShZ, vec3(hbQ, 1.0))); float d = max(bmR(e) - length(e), 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.062, 0.052), 0.75 * exp(-d / 7.0)); }
+  roughnessFactor = clamp(0.055 + 2.2 * hbR, 0.055, 0.2); { float d = max(bmR(hbC) - length(hbC), 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0065, 0.046, 0.074), hbO) * (1.0 + 5.0 * dot(hbW, hbE)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.062, 0.052), 0.75 * exp(-d / 7.0)); }
 `;
   function mirrorFS(sh, u, pano, rip) {
     Object.assign(sh.uniforms, u, { uWvT: F1.R3S.U.uWindT });

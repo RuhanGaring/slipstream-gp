@@ -6580,8 +6580,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         else if (e.length === 4) { seg(e[0][0], e[0][1], e[1][0], e[1][1]); seg(e[2][0], e[2][1], e[3][0], e[3][1]); }
       }
       if (q.k) add((yield* geoOf(q)), M.concrete, { cast: false });
-      // (Harbour City's quay is seen from close by and end on: its slabs without the mixing that hides a picture's repeats, which broke their joints)
-      if (cope.k) add((yield* geoOf(cope)), !st || !T.has('city_tile') ? M.townPave : M.quayPave || (M.quayPave = (() => { const m = pbr('city_tile', 1, { color: '#8f8b80', side: THREE.DoubleSide, envMapIntensity: 0.25 }); if (m.roughnessMap) { m.roughnessMap = null; m.metalnessMap = null; m.roughness = 0.96; m.metalness = 0; } return m; })()), { cast: false });
+      // (Harbour City's quay is seen from close by and end on: its slabs without the mixing that hides a picture's repeats, which broke their joints, and in the tone of the ground they run into)
+      if (cope.k) add((yield* geoOf(cope)), !st || !T.has('city_tile') ? M.townPave : M.quayPave || (M.quayPave = (() => { const m = pbr('city_tile', 1, { color: '#757269', side: THREE.DoubleSide, envMapIntensity: 0.25 }); if (m.roughnessMap) { m.roughnessMap = null; m.metalnessMap = null; m.roughness = 0.96; m.metalness = 0; } return m; })()), { cast: false });
     }
     // breakwaters (rubble-faced concrete), pontoons and their berths
     yield 'town 4255';
@@ -6602,10 +6602,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the boats in their berths (js/r3-boats.js): yachts from 17 m, below that open motorboats, small cruisers and the odd sailing boat
     yield 'town 4271';
     {
-      const L = [], br = U.rng(5077 + (tr.def.seed || 1)), rgb = c => { const q = col(c); return [q.r, q.g, q.b]; };
+      const L = [], br = U.rng(5077 + (tr.def.seed || 1)), rgb = c => { const q = col(c); return [q.r, q.g, q.b]; }, W = HB ? 'W' : ''; // (W: fresh white paint. In Harbour City the hulls were the greyest thing in the sun, darker than the walls behind them)
       for (const it of W2.boats || []) {
         const mast = !it.big && rnd() < 0.3; // (this draw of rnd is kept in its place: what follows is laid out by the same row of numbers)
-        const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch', col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
+        const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : (mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch') + W, col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
       // (the quay's edge stands four metres outside the line the berths were measured from: what lies stern to it is let out to keep clear)
       if (HB && !GFX.lite) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
