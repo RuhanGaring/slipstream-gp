@@ -606,7 +606,7 @@
       o.style.maxHeight = m + 'px'; count();
     };
     ln.addEventListener('click', () => o.scrollBy({ top: /above/.test(was) ? -o.scrollHeight : o.clientHeight * 0.8, behavior: Skin.still() ? 'auto' : 'smooth' }));
-    o.addEventListener('scroll', count, { passive: true }); new ResizeObserver(fit).observe(p); new MutationObserver(fit).observe(o, { childList: true });
+    o.addEventListener('scroll', count, { passive: true }); new ResizeObserver(fit).observe(p); new MutationObserver(fit).observe(o, { childList: true }); o.addEventListener('rows', fit);
   }
   const heads = el => { let was = ''; $$('.opt.sec', el).forEach(e => { if (!e.children.length) { const s = words(e.textContent); e.textContent = s === s.toUpperCase() ? low(s) : s; } if (e.textContent === was) e.classList.add('twice'); was = e.textContent; }); };
   // The page under the list: what the row in focus is for, and where its value stands. host gets .asks while a row
@@ -679,9 +679,10 @@
   S.setup = (scr, c) => {
     const el = scr.el, opts = $('.opts', el), side = $('.weekend', el), desk = h('div', 'desk sheet'), f = F1.Game.flow, d = f.kind === 'champ' ? null : T().byId(f.track);
     heads(opts); const ed = $('.cs-open', opts); if (ed) { ed.classList.add('in-list'); $('.cs-go', ed).innerHTML = icon('go'); }
-    desk.appendChild(opts); side.className = 'side weekend'; side.removeAttribute('style'); $('.wk-body', el).replaceWith(page('', desk, side));
+    scr.bar.classList.add('tabs', 'small'); [...scr.bar.children].forEach(b => b.classList.add('tab'));
+    desk.append(scr.bar, opts); side.className = 'side weekend'; side.removeAttribute('style'); $('.wk-body', el).replaceWith(page('', desk, side));
     notes(scr, side, it => (it.el.classList.contains('cs-open') ? 'Car setup' : d ? short(d.name) : 'Championship'));
-    if (c.compact) scr.focus = 0;
+    if (c.compact && !c.opts.from) scr.focus = 0; // (from: back from the car setup, to its row)
   };
   // what is about to be raced: the circuit in stripes, and the numbers of it
   parts.raceinfo = (el, { kind, track, team: t, driver, options }) => {
