@@ -3,11 +3,12 @@
 //
 //   1  small tools            4  the frame (header, prompts, option rows)      7  the way to a race
 //   2  circuits as light      5  the words and the bracket panel               8  settings and tables
-//   3  the room and the whip  6  title and home                                9  the HUD
+//   3  the room and the whip  6  title and home                                9  the viewer's keys
+// (the HUD is a file of its own: js/huds/streak.js)
 (function (G) {
   'use strict';
   const F1 = G.F1, Skin = F1.Skin, doc = document;
-  let U = null, D = null; // (F1.U and F1.Data: this file runs in the page's head, before they are there)
+  let D = null; // (F1.Data: this file runs in the page's head, before it is there)
   const { h, icon, esc } = Skin;
   const PIC = 'assets/ui/streak/';
   const q = (e, s) => (e ? e.querySelector(s) : null), qa = (e, s) => Array.from(e.querySelectorAll(s));
@@ -195,6 +196,13 @@
       if (c && c.classList.contains('crumbs')) {
         const L = c.textContent.split('/').map(x => x.trim()).filter(Boolean);
         c.innerHTML = `<b class="tag">${esc(L[0])}</b>${L.slice(1).map(x => `<span class="hd-n">${esc(title(x))}</span>`).join('')}`;
+      }
+      // (the way to the themes stands among the settings' rows, as one of them, with what is chosen now)
+      const th = q(el, '.th-open'), nm = k => (Skin.LIST.find(x => x.id === k) || { name: '' }).name;
+      if (th) {
+        const sec = th.nextElementSibling; if (sec && sec.classList.contains('sec')) sec.after(th);
+        th.className = 'opt th-open'; th._opt = { label: 'Themes', value: () => 0 };
+        th.innerHTML = `<div class="on">Themes<small>${text(th, 'small')}</small></div><div class="th-v"><span>${nm(Skin.id)}${Skin.hudPick && Skin.hudPick !== Skin.id ? `, HUD ${nm(Skin.hudPick)}` : ''}</span>${icon('right')}</div>`;
       }
       if (scr.items.some(it => it.el.classList.contains('opt'))) optRows(scr);
     },
@@ -468,7 +476,7 @@
     L.forEach(([t, d], k) => { const y = k * rh; sum += gap[k]; const on = k === 5; g.fillStyle = on ? '#d9183a' : 'rgba(42,29,34,.92)'; g.fillRect(x, y, W, rh - 3); const b = y + rh * 0.66, px = rh * 0.44; word(g, k + 1, x + 34, b, px, { at: 'center' }); g.fillStyle = Skin.team(t).ink; g.fillRect(x + 62, y + rh * 0.2, 6, rh * 0.55); word(g, d[2] && d[2].length === 3 ? d[2] : d[1].slice(0, 3).toUpperCase(), x + 86, b, px, { wide: true }); word(g, k ? '+' + (leader ? sum : gap[k]).toFixed(1) : 'Leader', x + W - 18, b, px, { at: 'right' }); });
   }
   function dialFig(g, w, hh, mph) {
-    const R = Math.min(w, hh) * 0.44, x = w / 2, y = hh / 2, a = A0 + (A1 - A0) * 0.74; g.lineWidth = R * 0.13; g.strokeStyle = '#3f3037'; g.beginPath(); g.arc(x, y, R * 0.9, A0, A1); g.stroke();
+    const A0 = Math.PI * 0.78, A1 = Math.PI * 2.22, R = Math.min(w, hh) * 0.44, x = w / 2, y = hh / 2, a = A0 + (A1 - A0) * 0.74; g.lineWidth = R * 0.13; g.strokeStyle = '#3f3037'; g.beginPath(); g.arc(x, y, R * 0.9, A0, A1); g.stroke();
     const q = g.createConicGradient(A0, x, y); q.addColorStop(0, 'rgba(255,255,255,.15)'); q.addColorStop((a - A0) / 6.2832, '#fff'); q.addColorStop(1, '#fff'); g.strokeStyle = q; g.beginPath(); g.arc(x, y, R * 0.9, A0, a); g.stroke();
     word(g, mph ? '182' : '293', x, y + R * 0.2, R * 0.62, { at: 'center', wide: true }); word(g, mph ? 'mph' : 'km/h', x, y + R * 0.5, R * 0.2, { at: 'center', w: 500, c: SOFT });
   }
@@ -594,7 +602,16 @@
   const AA = (g, w, hh) => { const x = ST().gfx; pixels(g, w, hh, 1, x.taa ? 8 : Math.max(x.msaa || 1, x.fxaa ? 2 : 1)); }, SHD = { off: 0, low: 0.6, medium: 1, high: 1.8, ultra: 3.4 };
   const aid = zone => (g, w, hh, v) => corner(g, w, hh, { zone, v: v === true ? 0.7 : v === false ? 0 : v / 10 }), help2 = zone => (g, w, hh, v) => corner(g, w, hh, { zone, v: v / 2 });
   const audio = on => (g, w, hh) => { const s = ST(), m = s.master == null ? 1 : s.master; waves(g, w, hh, [m, (s.sfx == null ? 1 : s.sfx) * m, (s.music == null ? 1 : s.music) * m], on); };
+  // the menus and the HUD chosen, one over the other: the pictures of the themes page
+  const shots = {};
+  function shot(src) { let i = shots[src]; if (!i) { i = shots[src] = new Image(); i.onload = () => { if (again) again(); }; i.src = src; } return i.complete && i.naturalWidth ? i : null; }
+  function look(g, w, hh) {
+    const W = Math.min(w, hh * 16 / 9 / 1.18), H = W * 9 / 16, k = W * 0.46, a = shot(`assets/ui/themes/ui-${Skin.id}.webp`), b = shot(`assets/ui/themes/hud-${Skin.hudPick || Skin.id}.webp`);
+    if (a) g.drawImage(a, 0, 0, W, H);
+    if (b) { const x = Math.min(w, W * 1.06) - k, y = H * 1.18 - k * 9 / 16; g.fillStyle = '#0c0508'; g.fillRect(x - 6, y - 6, k + 12, k * 9 / 16 + 12); g.drawImage(b, x, y, k, k * 9 / 16); }
+  }
   const FIGS = {
+    Themes: look,
     'Time of day': SKY, 'Time passes': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' }), 0), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' }), 0),
     'Grid position': GRID, 'Field size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
     ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering assist': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
@@ -744,6 +761,8 @@
       const wrap = q(scr.el, '.menu-wrap'); wrap.insertBefore(bar, q(wrap, '.opts'));
       foldButtons(scr); scr.fig = figure(scr, scr.el); ends(scr, q(wrap, '.opts'));
     },
+    // (what a card is stands in the panel the four corners hold; on a phone the bar at the foot is the way back)
+    themes(scr) { q(scr.el, '.th-say').classList.add('bk'); if (doc.body.classList.contains('compact')) scr.items.pop().el.remove(); else foldButtons(scr); },
     gfxadv(scr) {
       const [a, b] = qa(scr.el, '.two .opts'), pre = a.firstElementChild, P = q(pre, '.adv-pre');
       while (b.firstChild) a.appendChild(b.firstChild); b.remove();
@@ -854,168 +873,7 @@
     for (const b of qa(e, '.wk-grid b')) b.textContent = upper(b.textContent);
   };
 
-  // ================= 9. the HUD =================
-  // Low centre: a dial for the battery, the gear, a dial for the speed with the revs round it, the shift lights over
-  // them. Top left the order, top right the clock, low left the map, low right the car. (1 unit: 1 px at 1080p)
-  const FONT = '"Streak Sans", sans-serif', RED = '#ff5d50', GREEN = '#2fd07a', BLUE = '#4b9dff', YEL = '#ffd21f';
-  const DW = 560, DH = 152, LX = 76, RX = DW - 76, CY = 76, RB = 72, RA = 58, A0 = Math.PI * 0.78, A1 = Math.PI * 2.22;
-  const HEAT = [[84, 150, 255], [110, 205, 225], [47, 208, 122], [255, 190, 40], [255, 78, 64]];
-  let e = null, rows = [], dg = null, cg = null, body = null, scale = 1, red0 = 0, mapSize = 0;
-  const S = () => F1.HUD.set;
-  const pct = v => Math.round(v * 100);
-  function dialBody(red) {
-    const d = Math.min(2, G.devicePixelRatio || 1) * scale * zoom; body = doc.createElement('canvas'); body.width = Math.ceil(DW * d); body.height = Math.ceil(DH * d); red0 = red;
-    const g = body.getContext('2d'); g.scale(d, d);
-    g.fillStyle = '#0c0508'; g.beginPath(); g.arc(LX, CY, RB, 0, 7); g.moveTo(RX + RB, CY); g.arc(RX, CY, RB, 0, 7); g.roundRect(LX, 16, RX - LX, DH - 24, 14); g.fill();
-    g.lineWidth = 8; g.strokeStyle = '#3f3037';
-    for (const x of [LX, RX]) { g.beginPath(); g.arc(x, CY, RA, A0, A1); g.stroke(); }
-    const a = A0 + (A1 - A0) * red / 13000; g.strokeStyle = '#8c1f2c'; g.beginPath(); g.arc(RX, CY, RA, a, A1); g.stroke();
-    g.fillStyle = '#3f3037'; for (let k = 0; k < 15; k++) g.fillRect(DW / 2 + (k - 7) * 16.5 - 6.5, 29, 13, 7);
-    g.fillRect(200, 56, 9, 72); g.fillRect(DW - 209, 56, 9, 72);
-  }
-  // (a ring is a trail too: faint where it starts, full at its head)
-  function trail(g, x, span, c) {
-    if (!g.createConicGradient || span < 0.05) return `rgb(${c})`;
-    const q = g.createConicGradient(A0, x, CY), v = span / (Math.PI * 2); q.addColorStop(0, `rgba(${c},.3)`); q.addColorStop(v * 0.8, `rgba(${c},1)`); q.addColorStop(Math.min(1, v + 0.02), `rgba(${c},1)`);
-    return q;
-  }
-  function dials(m) {
-    const g = dg, s = A1 - A0; if (m.rpmRed !== red0) dialBody(m.rpmRed);
-    g.clearRect(0, 0, DW, DH); g.globalAlpha = 0.9; g.drawImage(body, 0, 0, DW, DH); g.globalAlpha = 1; g.lineWidth = 8; g.lineCap = 'butt';
-    const soc = m.soc == null ? 0 : m.soc;
-    if (soc > 0.005) { const a = A0 + s * soc; g.strokeStyle = trail(g, LX, s * soc, m.deploying ? '75,157,255' : m.harvesting ? '47,208,122' : '255,255,255'); g.beginPath(); g.arc(LX, CY, RA, A0, a); g.stroke(); }
-    const r = Math.min(1, m.rpm / m.rpmMax), a = A0 + s * r;
-    g.strokeStyle = trail(g, RX, s * r, m.rpm > m.rpmTop ? '75,157,255' : m.rpm > m.rpmRed ? '255,93,80' : '255,255,255'); g.beginPath(); g.arc(RX, CY, RA, A0, a); g.stroke();
-    if (r > 0.02) { g.lineWidth = 16; g.strokeStyle = '#fff'; g.beginPath(); g.arc(RX, CY, RA, a - 0.035, a + 0.012); g.stroke(); }
-    for (let k = 0; k < 15; k++) { if (!m.blink && k >= m.lit) break; g.fillStyle = m.blink ? BLUE : k < 5 ? GREEN : k < 10 ? RED : BLUE; g.fillRect(DW / 2 + (k - 7) * 16.5 - 6.5, 29, 13, 7); }
-    g.fillStyle = RED; g.fillRect(200, 128 - 72 * m.brk, 9, 72 * m.brk); g.fillStyle = GREEN; g.fillRect(DW - 209, 128 - 72 * m.thr, 9, 72 * m.thr);
-  }
-  // the car from above: each tyre in the colour of its heat, emptied from the top as it wears; what is broken in red
-  function plan(m) {
-    const g = cg, P = m.damage.parts, C = 46; g.clearRect(0, 0, 92, 150);
-    const part = (k, f) => { const v = Array.isArray(k) ? Math.max(...k.map(x => P[x] || 0)) : P[k] || 0; g.fillStyle = v > 0.08 ? `rgb(${Math.round(190 + 65 * v)},${Math.round(130 - 60 * v)},${Math.round(120 - 60 * v)})` : '#8d7b82'; f(); };
-    const poly = L => { g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); };
-    part('fwL', () => poly([[C - 2, 8], [C - 34, 14], [C - 34, 21], [C - 2, 17]])); part('fwR', () => poly([[C + 2, 8], [C + 34, 14], [C + 34, 21], [C + 2, 17]]));
-    part('nose', () => poly([[C - 4, 20], [C + 4, 20], [C + 7, 52], [C - 7, 52]]));
-    part('podL', () => poly([[C - 9, 56], [C - 19, 64], [C - 18, 92], [C - 9, 108]])); part('podR', () => poly([[C + 9, 56], [C + 19, 64], [C + 18, 92], [C + 9, 108]]));
-    part(['floor', 'gbox'], () => poly([[C - 7, 55], [C + 7, 55], [C + 6, 126], [C - 6, 126]])); part('rw', () => g.fillRect(C - 24, 133, 48, 9));
-    const at = [[5, 28, 17], [70, 28, 17], [2, 96, 21], [69, 96, 21]];
-    m.tyre.wheels.forEach((w, k) => {
-      const [x, y, W] = at[k], H = 34, c = HEAT[w.state + 2], wear = Math.max(0, Math.min(1, w.wear)) * H;
-      if (w.off) { g.strokeStyle = RED; g.lineWidth = 2; g.setLineDash([4, 3]); g.strokeRect(x + 1, y + 1, W - 2, H - 2); g.setLineDash([]); return; }
-      g.fillStyle = '#4a383f'; g.fillRect(x, y, W, H); g.fillStyle = `rgb(${c})`; g.fillRect(x, y + wear, W, H - wear);
-      if (w.puncture) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 2, y + 4); g.lineTo(x + W - 2, y + H - 4); g.moveTo(x + W - 2, y + 4); g.lineTo(x + 2, y + H - 4); g.stroke(); }
-    });
-  }
-  const ring = id => `<i class="ty c-${id}">${id}</i>`;
-  const session = m => { const r = m.race; return m.tt ? 'Time trial' : r.practice ? 'Practice' : r.quali != null ? 'Qualifying' : 'Race'; };
-  // the canvases, for the screen's own pixels: the window's size and the player's HUD size (a zoom on #hud) both count
-  let zoom = 1;
-  const zoomNow = () => parseFloat(doc.documentElement.style.getPropertyValue('--hud-k')) || 1;
-  function board(cv, w, hh) { const g = F1.HUD.canvas(cv, w * zoom, hh * zoom); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; return g; }
-  // on a phone the dials stand between the steering thumb and the pedals, in what is left there
-  const touchK = () => { const w = G.innerWidth, room = w > G.innerHeight ? w * 0.9 - 68 - 2 * Math.min(w * 0.17, 140) - 46 : w - 24; return Math.max(0.42, Math.min(0.62, room / 560)); };
-  function size(m) {
-    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? touchK() : 1; zoom = zoomNow(); scale = k * u;
-    e.dash.style.setProperty('--u', u);
-    dg = board(e.dial, DW * scale, DH * scale); dg.scale(scale * zoom, scale * zoom); dialBody(m.rpmRed);
-    cg = board(e.plan, 92 * k, 150 * k); cg.scale(k * zoom, k * zoom);
-    mapSize = Math.round(232 * k); board(e.map, mapSize, mapSize);
-  }
-  const HUD = {
-    build(box, m) {
-      box.innerHTML = `
-        <div class="h-tl"><div class="h-head"><span class="h-pos"><b data-k="pos"></b><small data-k="cars"></small></span><span class="h-lap"><small data-k="ses"></small><span><b data-k="lap"></b><small data-k="laps"></small></span></span></div><div class="h-tower"></div></div>
-        <div class="h-tr"><div class="h-sec"><i></i><i></i><i></i></div><b class="h-cur" data-k="cur"></b><div class="h-t"><span>Last</span><b data-k="last"></b></div><div class="h-t"><span>Best</span><b data-k="best"></b></div><div class="h-delta" data-k="delta"></div></div>
-        <div class="h-fines"><span class="chip warn" data-k="warn"></span><span class="chip red" data-k="pen"></span></div>
-        <div class="h-top"><div class="h-flag" data-k="flag"></div><div class="h-lights"><i></i><i></i><i></i><i></i><i></i></div><div class="h-msgs"></div></div>
-        <div class="h-big"><b data-k="big"></b></div>
-        <canvas class="h-map"></canvas>
-        <div class="h-br"><div class="h-win">${icon('wrench')}<span><b>Pit window open</b><span data-k="fit"></span></span></div>
-          <div class="h-car"><div><div class="h-ty" data-k="ty"></div><div class="h-t"><span>Wear</span><b data-k="wear"></b></div><div class="h-t"><span>Tyres</span><b data-k="temp"></b></div><div class="h-t"><span>Fuel</span><b data-k="fuel"></b></div></div><canvas></canvas><div class="h-dmg" data-k="dmg"></div></div></div>
-        <div class="h-pit"><div class="hp-a" data-k="advice"></div><div class="hp-r"></div><div class="hp-h" data-k="pithint"></div></div>
-        <div class="h-dash"><div class="h-tells"><span class="chip c-x">X-mode</span><span class="chip c-ov">Overtake</span><span class="chip c-lim">Pit limiter</span><span class="chip c-box">Box this lap</span><span class="chip c-man">Manual</span></div>
-          <div class="h-ms"><i class="dz"></i><i class="out"></i><i class="raw"></i><span data-k="ms"></span></div>
-          <div class="h-dial"><canvas></canvas><span class="h-bat"><b data-k="soc"></b><small>%</small></span><span class="h-mode" data-k="mode"></span><b class="h-gear" data-k="gear"></b><b class="h-spd" data-k="speed"></b><span class="h-unit" data-k="unit"></span></div></div>
-        <div class="h-spot l"></div><div class="h-spot r"></div><div class="h-hints"></div>`;
-      const g = s => box.querySelector(s);
-      e = { box, tl: g('.h-tl'), tower: g('.h-tower'), sec: qa(box, '.h-sec i'), tr: g('.h-tr'), lights: g('.h-lights'), lamp: qa(box, '.h-lights i'), msgs: g('.h-msgs'), big: g('.h-big'), map: g('.h-map'), win: g('.h-win'), car: g('.h-car'), plan: g('.h-car canvas'), pit: g('.h-pit'), pitRow: g('.hp-r'), dash: g('.h-dash'), dial: g('.h-dial canvas'), ms: g('.h-ms'), dz: g('.h-ms .dz'), out: g('.h-ms .out'), raw: g('.h-ms .raw'), x: g('.c-x'), ot: g('.c-ov'), lim: g('.c-lim'), bx: g('.c-box'), man: g('.c-man'), spotL: g('.h-spot.l'), spotR: g('.h-spot.r'), hints: g('.h-hints'), t: {} };
-      for (const x of box.querySelectorAll('[data-k]')) e.t[x.dataset.k] = x;
-      size(m); e.onsize = () => { if (e) size(F1.HUD.model); }; addEventListener('resize', e.onsize);
-    },
-    setup(m) {
-      const s = S(); e.tower.textContent = ''; rows = [];
-      for (let k = 0; k < (m.tt ? 0 : m.cars); k++) { const r = h('div', 'tw', '<b></b><i></i><span></span><em></em><u></u>'); e.tower.appendChild(r); rows.push({ el: r, c: r.children, key: '' }); }
-      e.box.className = (m.touch ? 'touch' : '') + (m.tt ? ' tt' : '') + (m.sim ? ' sim' : ' arcade');
-      s.text(e.t.cars, '/' + m.cars); s.text(e.t.laps, m.tt ? '' : '/' + m.laps); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
-      e.msgs.textContent = ''; e.big.classList.remove('on'); e.dark = false;
-      e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${k.split(' ').map(x => (x === '/' ? '/' : `<span class="key">${x}</span>`)).join('')}</span>${upper(w)}</div>`).join('');
-      size(m);
-    },
-    update(m) {
-      const { text: T, on, style, cls } = S(), t = e.t;
-      T(t.speed, m.speed); T(t.gear, m.gear); T(t.pos, 'P' + m.pos); T(t.lap, (m.tt ? 'Lap ' : 'Lap ') + m.lap);
-      T(t.cur, U.fmtTime(m.time.cur)); T(t.last, U.fmtTime(m.time.last)); T(t.best, U.fmtTime(m.time.best));
-      const dl = m.time.delta; T(t.delta, dl == null ? '' : U.fmtGap(dl)); on(t.delta, 'on', dl != null); on(t.delta, 'up', dl > 0);
-      for (let k = 0; k < 3; k++) cls(e.sec[k], m.sectors[k] || '');
-      // (two chips at the most, the pressing ones first; in the pit lane only the limiter, and no tip over the car)
-      let left = 2; const chip = (x, v) => { v = !!v && left > 0; if (v) left--; on(x, 'on', v); };
-      chip(e.lim, m.limiter); chip(e.bx, m.boxing && !m.inPit); chip(e.ot, m.overtake && !m.inPit); chip(e.x, m.xmode && !m.inPit); chip(e.man, m.manual && !m.inPit); on(e.ot, 'use', m.overtakeOn);
-      on(doc.body, 'sk-pits', m.inPit);
-      on(e.lights, 'on', m.lights.show); if (m.lights.show) e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
-      style(e.spotL, 'opacity', m.spot.l.toFixed(2)); style(e.spotR, 'opacity', m.spot.r.toFixed(2)); on(e.spotL, 'near', m.spot.l > 0.75); on(e.spotR, 'near', m.spot.r > 0.75);
-      if (m.lights.show) e.dark = m.lights.on > 2; on(e.hints, 'on', m.hintsOn && !m.touch && !e.dark); // (the keys leave the picture with the third light)
-      if (m.fast) dials(m);
-      if (m.slow) {
-        if (zoomNow() !== zoom) size(m);
-        T(t.soc, m.soc == null ? '' : pct(m.soc)); T(t.mode, m.harvLimit ? 'Limit' : m.ersMode === 1 ? 'Hotlap' : m.ersMode === 2 ? 'Charge' : 'Battery'); on(t.mode, 'set', m.harvLimit || m.ersMode);
-        T(t.flag, m.flag.text); cls(t.flag, 'h-flag ' + m.flag.kind);
-        on(e.win, 'on', m.pitOpen && !m.pitMenu); if (m.pitTyre) S().html(t.fit, 'Fit ' + ring(m.pitTyre) + F1.Car.COMPOUNDS[m.pitTyre].name.toLowerCase());
-        T(t.warn, m.warnings ? m.warnings + (m.warnings > 1 ? ' warnings' : ' warning') : ''); T(t.pen, m.penalty ? '+' + m.penalty + ' s penalty' : '');
-        if (m.sim) {
-          const y = m.tyre, d = m.damage, worst = pct(y.wear);
-          S().html(t.ty, ring(y.id) + `<span>${calm(y.name)}<small>${y.note ? calm(y.note) : y.laps + (y.laps === 1 ? ' lap' : ' laps')}</small></span>`);
-          T(t.wear, worst + '%'); on(t.wear, 'bad', worst > 70); T(t.temp, Math.round(y.temp) + ' °C'); on(t.temp, 'bad', y.temp > y.best + 25); T(t.fuel, m.fuel.toFixed(1) + ' kg');
-          T(t.dmg, d.any ? d.list.slice(0, 2).map(calm).join(', ') : ''); on(t.dmg, 'on', d.any);
-          plan(m);
-        }
-      }
-      if (m.tower.fresh) {
-        let gap = false;
-        for (let k = 0; k < m.tower.n; k++) {
-          const r = rows[k], c = m.tower.rows[k]; if (!r) break;
-          style(r.el, 'display', c.shown ? '' : 'none'); on(r.el, 'cut', c.shown && gap); gap = !c.shown;
-          if (r.key === c.key) continue; r.key = c.key;
-          r.c[0].textContent = c.pos; r.c[1].style.background = Skin.team(c.team).ink; r.c[2].textContent = c.code; r.c[3].textContent = c.out ? 'OUT' : c.kind === 'lead' ? calm(c.gap) : c.gap; r.c[4].textContent = m.sim ? c.tyre : ''; r.c[4].className = 'c-' + c.tyre;
-          for (const [n, v] of [['me', c.me], ['fl', c.fastest], ['out', c.out], ['pit', c.pit]]) r.el.classList.toggle(n, !!v);
-        }
-      }
-    },
-    message(o) {
-      const d = h('div', 'msg ' + (o.kind || ''), `<b>${o.text}</b>${o.sub ? `<span>${o.sub.includes('SETTINGS >') ? o.sub.replace('>', ',') : o.sub}</span>` : ''}`);
-      for (const x of qa(d, 'b,span')) x.textContent = calm(x.textContent);
-      e.msgs.insertBefore(d, e.msgs.firstChild); while (e.msgs.children.length > 3) e.msgs.lastChild.remove();
-      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 250); }, o.dur * 1000);
-    },
-    big(txt, color) {
-      const b = e.t.big; b.textContent = txt; b.style.color = color || '#fff'; e.big.classList.add('on'); clearTimeout(e.bigT); e.bigT = setTimeout(() => { if (e) e.big.classList.remove('on'); }, 1300);
-      if (!Skin.still() && b.animate) b.animate([{ transform: 'translateX(6%) scaleX(1.25)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16,.8,.3,1)' });
-    },
-    map(m, draw) { if (!m.touch) draw(e.map, mapSize, def.draw.minimap); },
-    pit(o) {
-      e.pit.classList.toggle('on', !!o); if (!o) return;
-      const s = S(); s.html(e.t.advice, o.advice); s.text(e.t.pithint, o.hint);
-      s.html(e.pitRow, o.tyres.map(c => `<div data-c="${c}" class="${c === o.sel ? 'sel' : ''}">${ring(c)}<b>${calm(F1.Car.COMPOUNDS[c].name)}</b></div>`).join(''));
-    },
-    mouse(o) {
-      e.ms.classList.toggle('on', !!o); if (!o) return;
-      const s = S(); s.style(e.dz, 'width', (o.dead * 100).toFixed(1) + '%'); s.style(e.raw, 'left', (50 + o.raw * 50).toFixed(1) + '%');
-      s.style(e.out, 'left', (o.out < 0 ? 50 + o.out * 50 : 50).toFixed(1) + '%'); s.style(e.out, 'width', (Math.abs(o.out) * 50).toFixed(1) + '%'); s.text(e.t.ms, o.locked ? 'Mouse steering' : 'Mouse steering, cursor free');
-    },
-    remove() { if (e) { removeEventListener('resize', e.onsize); clearTimeout(e.bigT); } e = null; rows = []; dg = cg = null; },
-  };
-
-  // ================= the viewer's keys =================
+  // ================= 9. the viewer's keys =================
   // The viewer writes its keys as one line of text, every frame. That line is hidden and read here: the same prompts
   // as in the menus stand in its place, written again only when the text is another one. What has a button in the
   // replay's bar is left out of the line.
@@ -1045,10 +903,10 @@
   const def = {
     id: 'streak', name: 'Streak', screens, parts,
     mount() {
-      U = F1.U; D = F1.Data;
+      D = F1.Data;
       whip = h('div'); whip.id = 'sk-whip'; const s = doc.getElementById('screens'); s.parentNode.insertBefore(whip, s); viewerOn(); rootSize(); small = new MutationObserver(rootSize); small.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
     },
-    unmount() { viewerOff(); if (small) small.disconnect(); small = null; doc.body.classList.remove('sk-pits'); doc.documentElement.classList.remove('sk-small'); if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
+    unmount() { viewerOff(); if (small) small.disconnect(); small = null; doc.documentElement.classList.remove('sk-small'); if (whip) whip.remove(); whip = room = hot = null; if (eyes) eyes.disconnect(); if (lap) { lap(); lap = null; } },
     bg: {
       mount(host) { room = h('div', 'sb-room'); hot = h('div', 'sb-hot'); host.appendChild(room); host.appendChild(hot); host.appendChild(h('div', 'sb-load')); },
       unmount() { room = hot = null; },
@@ -1060,9 +918,7 @@
     draw: {
       trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: 'rgba(255,255,255,.6)', start: '#fff', num: '#cbbec2', font: '600 13px "Streak Sans", sans-serif' },
       thumb: { line: '#fff', start: '#ff2d4a' },
-      minimap: { pad: 14, edge: 'rgba(12,5,8,.82)', edgeW: 11, line: '#fff', lineW: 3.5, start: '#fff', startL: 13, me: '#ff2d4a', meEdge: '#fff', meW: 2.5, meR: 6, carEdge: 'rgba(12,5,8,.9)', carW: 1.5, carR: 4 },
     },
-    hud: HUD,
   };
   Skin.streak = { def, screens, q, qa, html, text, calm, panel, words, onFocus, pickable, facts, circuit, line, light, peek, carPic, short, trackName, MARK };
   Skin.register(def);

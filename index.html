@@ -12,20 +12,38 @@
 <script src="js/skins.js?v=202612222340"></script>
 <!-- the boot screen: drawn on the first paint, before any of the (large) scripts below load -->
 <style>
-#boot { position: fixed; inset: 0; z-index: 100; background: #0b0b10; color: #f4f6f8; font-family: 'Titillium Web', 'Segoe UI', sans-serif;
+/* Streak's look, the default theme's, complete in here: it waits for no stylesheet. Another theme (html[data-ui], set by
+   js/skins.js above) dresses the same few elements in its own css/skins/<id>.css, over the first block. */
+@font-face { font-family: 'Boot'; src: url(assets/fonts/ui/encode-sans.woff2) format('woff2'); font-weight: 100 900; font-stretch: 75% 125%; font-display: fallback; }
+#boot { position: fixed; inset: 0; z-index: 100; background: #0c0508; color: #f4f6f8; font-family: Boot, 'Segoe UI', sans-serif;
   display: flex; flex-direction: column; justify-content: center; padding: 0 9vw; transition: opacity .6s ease; }
 #boot.out { opacity: 0; pointer-events: none; }
-#boot .bm { display: flex; align-items: center; gap: 16px; font-weight: 900; font-style: italic; font-size: clamp(40px, 6.4vw, 96px); line-height: .9; letter-spacing: -.01em; }
-#boot .bm i { width: clamp(44px, 5vw, 76px); height: clamp(18px, 2vw, 30px); background: #e10600; transform: skewX(-32deg); flex: none; }
-#boot .bs { margin: 14px 0 0 calc(clamp(44px, 5vw, 76px) + 16px); font-size: clamp(13px, 1.3vw, 18px); font-weight: 700; letter-spacing: .5em; color: #9a9aa8; }
+#boot .bm { display: flex; align-items: center; gap: 16px; font-weight: 900; font-size: clamp(40px, 6.4vw, 96px); line-height: .9; }
+#boot .bm i { flex: none; }
+#boot .bs { font-weight: 700; }
 #boot .bp { position: absolute; left: 9vw; right: 9vw; bottom: 12vh; }
-#boot .bt { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: #c9c9d3; margin-bottom: 10px; }
-#boot .bt b { color: #fff; font-variant-numeric: tabular-nums; }
-#boot .bb { position: relative; height: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
-#boot .bb i { position: absolute; inset: 0; background: #e10600; transform-origin: left; transform: scaleX(var(--p, 0.02)); transition: transform .35s ease; }
+#boot .bt { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+#boot .bt b { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+#boot .bb { position: relative; height: 4px; overflow: hidden; }
+#boot .bb i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0.02)); transition: transform .35s ease; }
 /* runs on the compositor, so it keeps moving while a script is being parsed */
 #boot .bb u { position: absolute; top: 0; bottom: 0; width: 18%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: bootSweep 1.1s linear infinite; }
 @keyframes bootSweep { from { transform: translateX(-100%); } to { transform: translateX(560%); } }
+/* --b: 16 px at 1920 x 1080, growing with the window; --m: the margin */
+html:is(:not([data-ui]), [data-ui=streak]) #boot { --b: clamp(13.6px, min(.83333vw, 1.48148vh), 32px); --m: calc(6 * var(--b)); padding: 0; background: #0c0508 url(assets/ui/streak/trails.webp) 66% 50% / cover no-repeat; color: #fff; line-height: 1.5; }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bm { position: absolute; left: var(--m); top: 40%; width: calc(43 * var(--b)); max-width: calc(100vw - 2 * var(--m)); aspect-ratio: 1094 / 100; font-size: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1094 100'%3E%3Cg fill='none' stroke='%23fff' stroke-width='19' stroke-miterlimit='6'%3E%3Cpath d='M102 9.5H23.5Q9.5 9.5 9.5 23.5V36Q9.5 50 23.5 50H80.5Q94.5 50 94.5 64V76.5Q94.5 90.5 80.5 90.5H2'/%3E%3Cpath transform='translate(119)' d='M9.5 0V90.5H88'/%3E%3Cpath transform='translate(222)' d='M9.5 0V100'/%3E%3Cpath transform='translate(256)' d='M9.5 100V9.5H80.5Q94.5 9.5 94.5 23.5V46Q94.5 60 80.5 60H9.5'/%3E%3Cpath transform='translate(375)' d='M102 9.5H23.5Q9.5 9.5 9.5 23.5V36Q9.5 50 23.5 50H80.5Q94.5 50 94.5 64V76.5Q94.5 90.5 80.5 90.5H2'/%3E%3Cpath transform='translate(494)' d='M0 9.5H100M50 9.5V100'/%3E%3Cpath transform='translate(609)' d='M9.5 100V9.5H82.5Q96.5 9.5 96.5 23.5V46Q96.5 60 82.5 60H9.5M58 60L97.5 100'/%3E%3Cpath transform='translate(730)' d='M94 9.5H9.5V90.5H94M9.5 50H88'/%3E%3Cpath transform='translate(839)' d='M9.5 100V31.5Q9.5 9.5 31.5 9.5H84.5Q106.5 9.5 106.5 31.5V100M9.5 62H106.5'/%3E%3Cpath transform='translate(970)' d='M9.5 100V9.5H100.5Q114.5 9.5 114.5 23.5V100M62 9.5V100'/%3E%3C/g%3E%3C/svg%3E") 0 50% / contain no-repeat; }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bs { position: absolute; left: var(--m); top: calc(40% + 5.4 * var(--b)); font-size: calc(1.75 * var(--b)); line-height: 1; font-weight: 600; font-stretch: 125%; }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bp { left: 0; right: 0; bottom: 0; }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bt { padding: 0 var(--m); margin-bottom: calc(2 * var(--b)); font-size: calc(1.125 * var(--b)); font-weight: 600; }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bb { height: calc(.625 * var(--b)); }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bb i { background: linear-gradient(90deg, rgba(217,24,58,0) 0, #d9183a 55%, #ff2d4a 88%, #fff 100%); }
+html:is(:not([data-ui]), [data-ui=streak]) #boot .bb u { width: 9%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35)); }
+@media (max-width: 920px), (max-height: 500px) {
+  html:is(:not([data-ui]), [data-ui=streak]) #boot { --b: 15px; --m: max(18px, env(safe-area-inset-left, 0px)); }
+  html:is(:not([data-ui]), [data-ui=streak]) #boot .bm { width: min(24 * var(--b), 100vw - 2 * var(--m)); }
+  html:is(:not([data-ui]), [data-ui=streak]) #boot .bs { top: calc(40% + 3.4 * var(--b)); font-size: calc(1.375 * var(--b)); }
+}
 </style>
 <script>
   // progress for the boot screen: p 0..1 and what is happening
