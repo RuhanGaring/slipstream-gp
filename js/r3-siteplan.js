@@ -490,7 +490,7 @@
       }
     }
     for (const [b2, g2] of cells.values()) { if (b2.parts.length) add((yield* X.geoOf(b2)), X.vcol, { cast: !X.lite, far: X.lite ? 650 : 1400 }); if (g2.parts.length) add((yield* X.geoOf(g2)), X.glass, { cast: false, far: X.lite ? 200 : 420 }); }
-    yield* yard(tr, add, X); yield* spans(tr, add, X); yield* names(tr, W2, add, X); yield* fields(tr, add, X); yield* lakes(tr, add, X); yield* dry(tr, add, X);
+    if (!tr.s12) yield* yard(tr, add, X); yield* spans(tr, add, X); yield* names(tr, W2, add, X); yield* fields(tr, add, X); yield* lakes(tr, add, X); yield* dry(tr, add, X);
   }
-  F1.R3Site = { road, roadMat, houses, open, fieldGeo: (tr, c, X) => { X0 = X; return fieldGeo(tr, c); } };
+  F1.R3Site = { THING, road, roadMat, houses, open, fieldGeo: (tr, c, X) => { X0 = X; return fieldGeo(tr, c); } };
 })(typeof window !== 'undefined' ? window : globalThis);

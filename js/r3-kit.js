@@ -905,9 +905,9 @@
           const cl = colr ? new Float32Array(nv * 3) : null, idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
           let v0 = 0, i0 = 0;
           for (const [rw, it] of parts) {
-            const c = Math.cos(it.h || 0), s = Math.sin(it.h || 0), k = it.s == null ? 1 : it.s, n = rw.pos.length / 3;
+            const c = Math.cos(it.h || 0), s = Math.sin(it.h || 0), sc = Array.isArray(it.s) ? it.s : null, k = sc ? 1 : it.s == null ? 1 : it.s, kx = sc ? sc[0] : k, ky = sc ? sc[1] : k, kz = sc ? sc[2] : k, n = rw.pos.length / 3;
             for (let q = 0; q < n; q++) {
-              const px = rw.pos[q * 3] * k, py = rw.pos[q * 3 + 1] * k, pz = rw.pos[q * 3 + 2] * k, w = (v0 + q) * 3;
+              const px = rw.pos[q * 3] * kx, py = rw.pos[q * 3 + 1] * ky, pz = rw.pos[q * 3 + 2] * kz, w = (v0 + q) * 3;
               pos[w] = it.x + c * px + s * pz; pos[w + 1] = it.y + py; pos[w + 2] = it.z - s * px + c * pz;
               const nx = rw.nrm[q * 3], nz = rw.nrm[q * 3 + 2];
               nrm[w] = c * nx + s * nz; nrm[w + 1] = rw.nrm[q * 3 + 1]; nrm[w + 2] = -s * nx + c * nz;
