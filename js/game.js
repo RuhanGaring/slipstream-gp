@@ -930,7 +930,7 @@
       cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo, dt: Game.paused ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
       assist: camMode === 'tv' ? null : assist, ghost: vw ? null : ghostPose(race),
       lightsOn: Game.state === 'replay' ? race.lightsOn : race.phase === 'lights' || race.phase === 'grid' ? race.lightsOn : 0,
-      weather: race, sc: race.sc, free: vw && vw.free, snap: vw && vw.snap,
+      weather: race, sc: race.sc, scAhead, free: vw && vw.free, snap: vw && vw.snap,
     });
     if (F1.Perf) F1.Perf.r3(tR3);
     // (shaders being built: the last picture stays for up to half a minute, and the screen says so)
@@ -2215,9 +2215,11 @@
     for (const c of race.cars) savePose(c._pp || (c._pp = {}), c);
   }
   // (max over 1: the poses carried on past the last step, while the sim's thread's answer is on its way)
+  let scAhead = 0; // (and the safety car, which keeps no earlier pose: that much of a step on from its last, js/render3d.js scMove)
   function blendPoses(race, a, max = 1) {
     if (window.__noInterp) return;
     a = Math.max(0, Math.min(max, a));
+    scAhead = (a - 1) * DT;
     // (each car keeps its one record of the real pose, marked on while the blend stands in for it; the
     // fields by name: made each frame, and read through a field name in a variable, it was a new object
     // and a new list per car a frame and a fresh number for every value)
@@ -2231,6 +2233,7 @@
     }
   }
   function restorePoses(race) {
+    scAhead = 0;
     for (const c of race.cars) { const r = c._real; if (r && r.on) { c.x = r.x; c.y = r.y; c.h = r.h; c.zh = r.zh; c.pitch = r.pitch; c.roll = r.roll; r.on = false; } }
   }
   function savePose(q, c) { q.x = c.x; q.y = c.y; q.h = c.h; q.zh = c.zh; q.pitch = c.pitch; q.roll = c.roll; }

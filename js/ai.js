@@ -56,6 +56,10 @@
     // its pace, to yellowDK under a double yellow (the car is on the road: be ready to stop), and does not pass
     // or defend; following another car there it holds a gap of yellowGap metres rather than closing on it
     yellowZK: 0.95, yellowDK: 0.8, yellowGap: 10,
+    // out of the pits: the share of the tyres' grip speed he takes the first bend at, and how hard he brakes for it (exitV)
+    // behind the safety car: the share of his racing speed a driver uses
+    scEase: 0.9,
+    outK: 0.93, outB: 13,
     // blue flags: braking for the next corner a little early while conceding its inside to the lapping car
     yieldBrk: 0.94,
     // racecraft over several corners (2026-12-13): stuck behind a car (exitStuck s) into a corner that opens onto
@@ -451,6 +455,39 @@
   // The way it will go is laid out over the next few seconds as `control` steers it, toward the line within the room it has, and
   // where that bends tighter than the line does, the plan's own grip says how fast it can be driven. A driver on the outside
   // of the first corner lifts; ours came at the racing line's speed and ran 13 m wide. Station q ahead of o.i has o.v[q / o.st]
+  // The crew let him go only when nobody is coming: a car on its way down the lane that would be beside him within the next
+  // second and a half, or is turning in to a place further on. Not one stopping short of him, nor his team mate waiting
+  // behind. (own: his place on an imported circuit's lane, null on the others)
+  function laneClear(race, tr, car, p, own) {
+    const pit = tr.pit, boxes = pit.boxS;
+    for (const o of race.cars) {
+      if (o === car || !o.inPit || o.retired || o.team === car.team || o.speed < 2) continue;
+      const q = o.brain && o.brain.pit, g = own && q && q.u != null ? p.u - q.u : -relS(tr, car, o);
+      if (g < -6 || g > 7 + o.speed * 1.5) continue;
+      const stops = q && !q.served && (!o.isPlayer || race.autoPlayer);
+      if (stops && (own ? own.u - pit.spots[o.team.idx].u : Tracks.fwd(tr, boxes[o.team.idx], boxes[car.team.idx])) > 3 && (own || Tracks.fwd(tr, boxes[o.team.idx], boxes[car.team.idx]) < tr.L / 2)) continue;
+      return false;
+    }
+    return true;
+  }
+  // Leaving the pits: the speed he may have now, left metres short of the lane's end, to get round what comes after it. He
+  // comes out at the edge of the road and stays there (see mergeLat), so a bend close behind the exit is driven on its own
+  // tight way, not on the line, and he has to brake for it while still in the lane. (Monaco's first corner is 25 m past the
+  // end: cars came out at 150 km/h, saw it there, and every one of them ended in the wall on the outside.)
+  function exitV(tr, b, left) {
+    const pit = tr.pit, W = pit.path;
+    if (!b.prof.mu || !(left < 260)) return 1e3;
+    if (!b.exit || b.exit.prof !== b.prof) {
+      let i = Math.round(pit.sOut / tr.ds) % tr.N, d = W ? W.lat[W.n - 1] * pit.side : NaN;
+      for (let q = 0; q < 12 && isNaN(d); q++) { const j = (i - q + tr.N) % tr.N; if (!isNaN(pit.off[j])) { d = pit.off[j]; i = j; } }
+      if (isNaN(d)) return 1e3;
+      const o = ownWay(tr, { prof: b.prof, lo: d - 0.6, hi: d + 0.6 }, { loc: { i, d }, h: Math.atan2(tr.ty[i], tr.tx[i]) }, 60);
+      b.exit = { prof: b.prof, v: o && o.v.slice(0, o.n), h: o && o.st * tr.ds };
+    }
+    const E = b.exit; let vt = 1e3; if (!E.v) return vt;
+    for (let q = 0; q < E.v.length; q++) { const v = E.v[q] * P.outK; vt = Math.min(vt, Math.sqrt(v * v + 2 * P.outB * Math.max(0, left + q * E.h - 4))); }
+    return vt;
+  }
   function ownWay(tr, b, car, v) {
     const i = car.loc.i, d0 = car.loc.d, line = tr.line.off, N = tr.N, lo = b.lo == null ? -99 : b.lo, hi = b.hi == null ? 99 : b.hi, gone = b.own ? (i - b.own.i + N) % N : 0;
     // (and, with a car beside him, the line stays in his lane over the next second: where it is about to cross to the other side of the car beside him he
@@ -1297,6 +1334,8 @@
       b.thrPrev = b.thrPrev == null ? thr : b.thrPrev;
       thr = Math.max(0, Math.min(thr, b.thrPrev + Math.max(0.8, P.thrRamp + 4 * (1 - latLoad)) * dt));
     }
+    // told to stand still: the foot stays on the brake (left to itself in first gear it creeps at a walking pace)
+    if (vt < 0.5 && u < 4) { thr = 0; brk = Math.max(brk, 0.35); }
     if (b) b.thrPrev = thr;
     car.ctl.throttle = thr; car.ctl.brake = brk;
   }
@@ -1367,7 +1406,8 @@
         // (a car retired in the lane is pushed into its garage, race.js incidentDrive: nobody queues behind it)
         if (o === car || !o.inPit || o.retired) continue;
         const oq = W && o.brain && o.brain.pit, ds = oq && oq.u != null ? oq.u - p.u : relS(tr, car, o);
-        if (ds > 0 && ds < 25 && (oq && oq.u != null ? Math.abs(oq.e - p.e) < 2.6 : Math.abs(rel(o) - rel(car)) < 3.2)) { vt = Math.min(vt, o.speed + Math.max(0, ds - 7) * 1.2); if (o.speed < 1) b.stuckT = 0; }
+        // (nor turns in to his own place while his team mate still stands in it)
+        if (ds > 0 && ds < 25 && (o.team === car.team && !p.served || (oq && oq.u != null ? Math.abs(oq.e - p.e) < 2.6 : Math.abs(rel(o) - rel(car)) < 3.2))) { vt = Math.min(vt, Math.max(0, o.speed * Math.min(1, ds / 7.5)) + Math.max(0, ds - 8) * 1.2); if (o.speed < 1) b.stuckT = 0; }
       }
       if (toBox < 60 && !p.served) {
         vt = Math.min(vt, Math.sqrt(2 * 4.5 * Math.max(0, toBox - 0.5)));
@@ -1385,7 +1425,7 @@
       car.ctl.throttle = 0; car.ctl.brake = 1; car.ctl.steerDirect = 0;
       car.vx *= 0.8; car.vy *= 0.8;
       p.serviceT -= dt;
-      if (p.serviceT <= 0) {
+      if (p.serviceT <= 0 && ((p.held = (p.held || 0) + dt) > 8 || laneClear(race, tr, car, p, own))) {
         race.servicePit(car);
         p.served = true; p.phase = 'in';
       }
@@ -1393,6 +1433,13 @@
       car.limiter = false;
       let vt = profAt(b, tr, s) * 0.9;
       if (W) vt = Math.min(vt, pitLaneV(tr)[car.loc.i]);
+      vt = Math.min(vt, exitV(tr, b, W ? W.n - 1 - p.u : Tracks.fwd(tr, s, pit.sOut)));
+      // (nor into the back of the car in front of him, in the lane or just out of it and still at the edge of the road)
+      for (const o of race.cars) {
+        if (o === car || o.retired || !o.inPit && !(o.brain && o.brain.mergeLat != null)) continue;
+        const oq = W && o.inPit && o.brain && o.brain.pit, ds = oq && oq.u != null ? oq.u - p.u : relS(tr, car, o);
+        if (ds > 0 && ds < 70 && Math.abs(o.loc.d - car.loc.d) < 2.8) vt = Math.min(vt, Math.sqrt(o.speed * o.speed * Math.min(1, ds / 8) + 2 * 9 * Math.max(0, ds - 9)));
+      }
       // do not drive into the path of a car already on the racing line
       const toEnd = Tracks.fwd(tr, s, pit.sOut);
       if (toEnd < 160 && toEnd > 5) {
@@ -1735,7 +1782,8 @@
       b.aReq = aReq; b.stopR = stopR;
     }
     // safety car queue: never faster than the cap that keeps us off the car in front
-    if (car.scCap != null && !car.inPit) vt = Math.min(vt, car.scCap);
+    // (and nowhere near the limit: slow laps leave the tyres cold, and a driver catching the queue has nothing to win)
+    if (car.scCap != null && !car.inPit) vt = Math.min(vt * P.scEase, car.scCap);
     // energy: no deployment past 260 km/h, where it buys little and flattens the battery into
     // super-clipping on every straight; the charge goes into the corner exits instead
     if (car.ersCut == null) car.ersCut = P.ersCut;

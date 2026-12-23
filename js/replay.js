@@ -73,7 +73,7 @@
     }
     const fl = race.fastest;
     if (fl && fl.car && (!this.fastest || fl.t < this.fastest)) { this.fastest = fl.t; this.event('fastest', fl.car, null, `FASTEST LAP  ${fl.car.driver.code}  ${U.fmtTime(fl.t)}`); }
-    const vis = !!(race.sc && race.sc.vis);
+    const vis = !!(race.sc && race.sc.vis && race.sc.state !== 'none'); // (it stands at the pit exit the whole race)
     if (vis && !this.scVis) this.event('sc', null, null, 'SAFETY CAR');
     this.scVis = vis;
   };
