@@ -990,7 +990,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     r.render = (sc, cam) => { set(!!cam.isPerspectiveCamera); render(sc, cam); };
     sm.render = (l, sc, cam) => { const w = rev; set(false); shadow(l, sc, cam); set(w); };
     r.clear = (c, d, st) => { clear(c, d, st); };
-    F1.R3Post.setReversed(NEAR);
+    F1.R3Post.setReversed(NEAR); if (F1.R3S) F1.R3S.reversed = NEAR; // (for the few materials that write a depth of their own)
   }
 
   function init(canvas) {
@@ -3470,6 +3470,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         for (let j = 0; j < nzv; j++) { yield 'grid rows'; for (let i = 0; i < nxv; i++) {
           const x = x0 + i * cell, z = z0 + j * cell, k = j * nxv + i;
           let y = fine ? Tracks.groundAt(tr, x, z) - 0.07 : tr.H(x, z) - 0.6;
+          // (where the lap runs along a quay the ground keeps the road's height, and a cell of it stood out over the water
+          // past the quay's wall: let down a cell short of the edge, under the pavement)
+          if (fine && W2.town && W2.town.big && W2.town.big.kind === 'bay' && W2.town.big.inland(x, z) < cell * 1.2) y = Math.min(y, -4);
           if (fine) Bv[k] = y; // the landform itself, before any sinking under the road (lights the turf)
           else if (Bo) Bo[k] = y;
           // the coarse outer ground lies under the detailed one: inside it (clear of its edge) it
@@ -13285,8 +13288,10 @@ void main() {
       V0.lensRain = LENS_RAIN.has(mode) ? (state.rainS || 0) * (1 - (state.carRoofE || 0)) : 0;
       V0.speed = o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0);
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
+      if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, false);
       F1.R3Post.render(scene, camera, V0);
     } else {
+      if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, true);
       // (post off: the same grade as with it, applied by each material as it draws, js/r3-post.js gradeFrame)
       renderer.toneMapping = THREE.CustomToneMapping;
       renderer.toneMappingExposure = exposure * F1.R3Post.gradeAe();

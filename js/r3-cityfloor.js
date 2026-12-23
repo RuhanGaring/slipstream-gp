@@ -265,6 +265,8 @@
           id.push(q.v(p[0], -4, p[1], nx, 0, nz, along / 4, 0), q.v(p[0], top, p[1], nx, 0, nz, along / 4, (top + 4) / 4), q.v(p[0], top, p[1], 0, 1, 0, along / 4, 0), q.v(ix, top, iz, 0, 1, 0, along / 4, 0.1), q.v(ix, top, iz, -nx, 0, -nz, along / 4, 0.4), q.v(ix, y - 0.2, iz, -nx, 0, -nz, along / 4, 0));
           if (prev) for (const e of [0, 2, 4]) { q.t(prev[e], id[e], prev[e + 1]); q.t(prev[e + 1], id[e], id[e + 1]); q.t(prev[e], prev[e + 1], id[e]); q.t(prev[e + 1], id[e + 1], id[e]); }
           prev = id;
+          // (the wall's open ends closed)
+          if (k === 0 || k === Q.pts.length - 1) { const e = [q.v(p[0], -4, p[1], nz, 0, -nx, 0, 0), q.v(p[0], top, p[1], nz, 0, -nx, 0, 1), q.v(ix, top, iz, nz, 0, -nx, 0.1, 1), q.v(ix, -4, iz, nz, 0, -nx, 0.1, 0)]; q.t(e[0], e[1], e[2]); q.t(e[0], e[2], e[3]); q.t(e[0], e[2], e[1]); q.t(e[0], e[3], e[2]); }
         }
       }
       add(yield* geoOf(q), M.concrete, { cast: true });
@@ -596,72 +598,114 @@
     const q = new THREE.Mesh(g, m); q.name = 'bigGlow'; q.renderOrder = 2; q.frustumCulled = false; q.matrixAutoUpdate = false; root.add(q);
   }
 
-  // ---------- the bay by night: the lit towers of both shores mirrored in the water ----------
-  // For each 8 m along the bay, how far the towers of either shore stand and how high they are, in a small texture; the
-  // water's shader follows the mirrored line of sight to them. (Not a second drawing of the city.)
+  // ---------- the bay: both shores mirrored in the water ----------
+  // Once the circuit stands, each shore is photographed straight on from the middle of the bay, sky left out, and the picture
+  // smeared upwards a little; again only when the light has changed. The water then follows the line of sight off a few of
+  // its ripples to the shore and reads the picture there: the windows, signs and lit trees that really stand there, drawn out
+  // towards the eye by the waves. (Not a second drawing of the city in every frame.) How far off the shore stands at each
+  // place along the bay is kept every 8 m.
+  const SHORE_H = 300, SHORE_Y = 0.15;
   function mirror(water, tr, big, M) {
     if (!water || !THREE.DataTexture || !M.water.clone || !F1.R3S.U) return;
-    const xf = tr.gen2.site.xf, F = big.field, H = 512, d = new Float32Array(H * 2 * 4), y0 = big.rect[1] - 200, y1 = big.rect[3] + 200, st = (y1 - y0) / H, r = U.rng(77);
-    const O = xf.toLocal(0, 0), X = xf.toLocal(1, 0), Z = xf.toLocal(0, 1);
-    for (let k = 0; k < H; k++) { const p = F.to(0, y0 + (k + 0.5) * st); void p; for (const w of [0, 1]) { d[(w * H + k) * 4] = w ? 60 : -900; d[(w * H + k) * 4 + 1] = 0; } }
+    const xf = tr.gen2.site.xf, F = big.field, H = 512, d = new Float32Array(H * 2 * 4), y0 = big.rect[1] - 200, y1 = big.rect[3] + 200, st = (y1 - y0) / H;
+    const O = xf.toLocal(0, 0), X = xf.toLocal(1, 0), Z = xf.toLocal(0, 1), quay = F.vs.map(v => { const p = F.to(F.us[0], v); return xf.toLocal(p[0], p[1])[0]; }), qx = Math.min(...quay);
+    for (let k = 0; k < H; k++) { d[k * 4] = -900; d[(H + k) * 4] = qx + 25; }
     for (const p of big.standing || big.plots) {
       const q = F.from(p.x, p.z), sh = big.inland(p.x, p.z); if (sh > 170) continue; const w = q[0] > F.us[0] - 60 ? 1 : 0; if (w && q[0] > F.us[0] + 230) continue;
-      const l = xf.toLocal(p.x, p.z), h = Math.max(p.w, p.d) / 2, warm = p.use === 'office' ? 0.25 + r() * 0.3 : 0.7 + r() * 0.3;
-      for (let k = Math.max(0, Math.floor((l[1] - h - y0) / st)); k <= Math.min(H - 1, Math.floor((l[1] + h - y0) / st)); k++) { const i = (w * H + k) * 4; if (p.h <= d[i + 1]) continue; d[i] = l[0]; d[i + 1] = p.h; d[i + 2] = warm; d[i + 3] = 0.5 + r() * 0.8; }
+      const l = xf.toLocal(p.x, p.z), h = Math.max(p.w, p.d) / 2;
+      for (let k = Math.max(0, Math.floor((l[1] - h - y0) / st)); k <= Math.min(H - 1, Math.floor((l[1] + h - y0) / st)); k++) { const i = (w * H + k) * 4; if (p.h <= d[i + 1]) continue; d[i] = l[0]; d[i + 1] = p.h; }
     }
-    // (open stretches of shore keep their neighbour's distance and a low row of lights)
-    for (const w of [0, 1]) { let last = w ? 60 : -900; for (let k = 0; k < H; k++) { const i = (w * H + k) * 4; if (d[i + 1] > 0) last = d[i]; else { d[i] = last; d[i + 1] = 7; d[i + 2] = 0.9; d[i + 3] = 0.35; } } }
-    // (how far they stand, evened out over 90 m, so that the streaks do not jump from one tower to the next)
-    for (const w of [0, 1]) { const a = Array.from({ length: H }, (_, k) => d[(w * H + k) * 4]); for (let k = 0; k < H; k++) { let q = 0, n = 0; for (let e = Math.max(0, k - 5); e <= Math.min(H - 1, k + 5); e++) { q += a[e]; n++; } d[(w * H + k) * 4] = q / n; } }
+    for (const w of [0, 1]) { let last = w ? qx + 25 : -900; for (let k = 0; k < H; k++) { const i = (w * H + k) * 4; if (d[i + 1] > 0) last = d[i]; else d[i] = last; } }
+    // (evened out over 90 m, so that the picture does not jump from one tower to the next)
+    for (const w of [0, 1]) { const a = Array.from({ length: H }, (_, k) => d[(w * H + k) * 4]); for (let k = 0; k < H; k++) { let q = 0, n = 0; for (let e = Math.max(0, k - 6); e <= Math.min(H - 1, k + 6); e++) { q += a[e]; n++; } d[(w * H + k) * 4] = q / n; } }
     const t = new THREE.DataTexture(d, H, 2, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
-    const m = M.water.clone(); m.userData = {}; const u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(y0, 1 / (y1 - y0)) }, uShX: { value: new THREE.Vector3(X[0] - O[0], Z[0] - O[0], O[0]) }, uShZ: { value: new THREE.Vector3(X[1] - O[1], Z[1] - O[1], O[1]) } };
+    const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true;
+    const m = M.water.clone(); m.userData = {}; const u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(y0, 1 / (y1 - y0)) }, uShX: { value: new THREE.Vector3(X[0] - O[0], Z[0] - O[0], O[0]) }, uShZ: { value: new THREE.Vector3(X[1] - O[1], Z[1] - O[1], O[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShK: { value: 0 } };
     m.userData.patchKey = 'bayMirror';
     m.userData.patchExtra = sh => {
       Object.assign(sh.uniforms, u, { uWvT: F1.R3S.U.uWindT });
-      if (!/uniform float uSelfK/.test(sh.fragmentShader)) { sh.uniforms.uSelfK = F1.R3S.U.uSelfK; sh.fragmentShader = 'uniform float uSelfK;\n' + sh.fragmentShader; }
-      sh.fragmentShader = 'uniform sampler2D uShT; uniform vec2 uShY; uniform vec3 uShX, uShZ; uniform float uWvT;\nfloat bmH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat bmN(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); i = mod(i, 289.0); return mix(mix(bmH(i), bmH(i + vec2(1.0, 0.0)), f.x), mix(bmH(i + vec2(0.0, 1.0)), bmH(i + 1.0), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  { float nk = ${NIGHT};
-    if (nk > 0.0) {
-      vec3 V = normalize(vFogWorld - cameraPosition), Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), n = normalize(mix(vec3(0.0, 1.0, 0.0), Nw, 0.3)), R = reflect(V, n); R.y = abs(R.y);
-      vec2 L = vec2(dot(uShX, vec3(vFogWorld.xz, 1.0)), dot(uShZ, vec3(vFogWorld.xz, 1.0))), h = vec2(dot(uShX.xy, R.xz), dot(uShZ.xy, R.xz)); float hl = max(length(h), 1e-4); h /= hl; float px = max(fwidth(L.x), fwidth(L.y)), w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec4 q = vec4(0.0);
-      if (abs(h.x) > 0.04) { for (int k = 0; k < 3; k++) { q = texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)); D = clamp((q.r - L.x) / h.x, 5.0, 4000.0); y = L.y + h.y * D; } q = texture2D(uShT, vec2((y - uShY.x) * uShY.y, w));
-        float F0 = min(0.6, 0.03 + 0.97 * pow(1.0 - clamp(-dot(V, n), 0.0, 1.0), 5.0)), e = R.y / hl * D * 0.6, ty = (y - uShY.x) * uShY.y, in1 = step(0.0, ty) * step(ty, 1.0);
-        // (every tower a soft standing streak: its neighbours run into it, a few brighter columns in it, broken by the swell)
-        vec4 q2 = texture2D(uShT, vec2(ty + (fract(ty * 512.0) < 0.5 ? -1.0 : 1.0) / 512.0, w)); float s = 0.5 - abs(fract(ty * 512.0) - 0.5); s = 0.5 * (1.0 - smoothstep(0.0, 0.5, s));
-        float la = exp(-e / max(4.0, q.g * 0.6)) * q.a, lb = exp(-e / max(4.0, q2.g * 0.6)) * q2.a, lit = mix(la, lb, s), warmK = mix(q.b, q2.b, s);
-        float cy = y / 11.0, c0 = floor(cy), cf = smoothstep(0.0, 1.0, cy - c0), col = mix(bmH(vec2(c0, w)), bmH(vec2(c0 + 1.0, w)), cf);
-        // (the swell and the ripple on it: each facet that tilts the right way shows a piece of a lit window, so the streaks
-        // break into bright dashes, evening out where a wave is less than a pixel)
-        float s1 = bmN(L * 0.42 + uWvT * vec2(0.22, 0.1)), s2 = bmN(L * 1.35 - uWvT * vec2(0.35, 0.5)), sw = s1 * 0.55 + s2 * 0.45, rip = mix(smoothstep(0.38, 0.72, sw) * 1.5 + 3.0 * pow(smoothstep(0.55, 0.9, sw), 2.0), 0.95, smoothstep(0.5, 2.4, px));
-        lit *= (0.3 + 1.1 * col * col) * (0.18 + 0.85 * rip) * smoothstep(0.0, 60.0, q.g + 25.0) * in1 * (1.0 - smoothstep(1200.0, 3000.0, D));
-        totalEmissiveRadiance += mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.7, 0.4), warmK * 0.7) * lit * F0 * nk * 0.95 * (1.0 - 0.85 * smoothstep(0.12, 0.45, -V.y)); } // (looked down on, water shows its own dark)
-    } }`);
+      sh.fragmentShader = `uniform sampler2D uShT, uShA, uShB, uShC; uniform vec2 uShY; uniform vec3 uShX, uShZ; uniform float uWvT, uShK;
+float bmH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float bmN(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); i = mod(i, 289.0); return mix(mix(bmH(i), bmH(i + vec2(1.0, 0.0)), f.x), mix(bmH(i + vec2(0.0, 1.0)), bmH(i + 1.0), f.x), f.y); }
+` + sh.fragmentShader.replace('vec3 totalDiffuse = ', `if (uShK > 0.0) {
+    vec3 V = normalize(vFogWorld - cameraPosition); vec2 L = vec2(dot(uShX, vec3(vFogWorld.xz, 1.0)), dot(uShZ, vec3(vFogWorld.xz, 1.0))), h = vec2(dot(uShX.xy, V.xz), dot(uShZ.xy, V.xz)); float px = max(fwidth(L.x), fwidth(L.y)), hl = max(length(h), 1e-4); h /= hl;
+    {
+      // (each shore goes on past the picture's ends, as the town does: the picture again, turned round, fainter with the haze)
+      float w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; for (int k = 0; k < 3; k++) { D = clamp((texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)).r - L.x) / (abs(h.x) < 1e-4 ? 1e-4 : h.x), 3.0, 4500.0); y = L.y + h.y * D; }
+      float ty = 1.0 - abs(1.0 - mod((y - uShY.x) * uShY.y, 2.0)), far = exp(-D / 5200.0), nt = 1.0 - smoothstep(0.03, 0.45, uSelfK);
+      // (the slope of the wave under this pixel, as far as the pixel can tell waves apart; the finer ones as a spread about it.
+      // A facet that leans away from the eye is hidden by the one before it: each counts by how much of it is seen. The crests
+      // lie across the wind, three times as long as they are wide)
+      vec2 q = vec2(dot(L, vec2(0.83, 0.56)), dot(L, vec2(-0.56, 0.83)) * 0.36); float a0 = 1.0 - smoothstep(4.0, 16.0, px), a1 = 1.0 - smoothstep(1.0, 5.0, px), a2 = 1.0 - smoothstep(0.35, 1.6, px), a3 = 1.0 - smoothstep(0.1, 0.5, px), S = 0.05, T0 = uWvT;
+      float s = S * 2.6 * ((bmN(q * 0.13 + T0 * vec2(0.09, 0.02)) - 0.5) * 0.55 * a0 + (bmN(q * 0.5 + 7.3 + T0 * vec2(0.24, 0.05)) - 0.5) * 0.9 * a1 + (bmN(q * 1.6 + 3.1 + T0 * vec2(0.55, -0.1)) - 0.5) * a2 + (bmN(q * 4.7 + T0 * vec2(1.1, 0.2)) - 0.5) * 0.9 * a3), r = S * sqrt(1.0 - 0.3 * a1 - 0.3 * a2 - 0.25 * a3), eA = asin(clamp(-V.y, 0.0, 1.0)), W = 1e-4, Fs = 1e-5; vec3 C = vec3(0.0); float A = 0.0;
+      for (int k = 0; k < 5; k++) {
+        float q = float(k) - 2.0, sl = s + r * 0.75 * q, gw = exp(-0.28 * q * q), c = sin(eA + sl); if (c <= 0.0) continue; float f = 0.02 + 0.98 * pow(1.0 - c, 5.0), wt = gw * c, th = min(abs(eA + 2.0 * sl), 1.5);
+        vec2 uv = vec2(ty, (D * tan(min(th, 1.3)) + 0.3) / ${SHORE_H.toFixed(1)}); vec4 T = uv.y > 1.0 ? vec4(0.0) : w < 0.5 ? texture2D(uShA, uv) : texture2D(uShB, uv); T *= far; C += (T.rgb + (1.0 - T.a) * nt * texture2D(uShC, vec2(0.5, 0.5 + 0.5 * tan(th - 0.7854))).rgb) * f * wt; A += T.a * f * wt; Fs += f * wt; W += wt;
+      }
+      // (by night the sky comes from its own picture too: the sky map the scene is lit by holds no town glow)
+      reflectedLight.indirectSpecular *= 1.0 - mix(A / Fs, 1.0, nt); totalEmissiveRadiance += C / W * uShK * (1.0 + 0.8 * nt * A / Fs); // (lamps and signs are drawn no brighter than white; in the water's dark their true strength shows)
+    }
+  }
+  vec3 totalDiffuse = `);
     };
     water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m);
+    water.userData.shore = { u, y0, y1, qx, xf, at: -1e9, n: 0, key: 0, big };
   }
+  // the two pictures; called before a frame is drawn, does nothing while they still fit the light
+  let shoreKit = null;
+  // (without the picture post, as on Low, a second view of the city would need every shader built twice: the shores are painted from
+  // the list of what stands there instead, a column of light for each tower and a spot for each sign)
+  function shorePainted(s) {
+    const W = 1024, H = 64, r = U.rng(77), D = [0, 1].map(() => new Float32Array(W * H * 4)), F = s.big.field, px = y => (y - s.y0) / (s.y1 - s.y0) * W, dot = (w, a, b, h0, h1, c, k) => { for (let i = Math.max(0, Math.floor(a)); i <= Math.min(W - 1, Math.ceil(b)); i++) for (let j = Math.max(0, Math.floor(h0 / SHORE_H * H)); j <= Math.min(H - 1, Math.floor(h1 / SHORE_H * H)); j++) { const o = (j * W + i) * 4; for (let q = 0; q < 3; q++) D[w][o + q] = Math.max(D[w][o + q], c[q] * k); D[w][o + 3] = 1; } };
+    const side = (x, z) => { const q = F.from(x, z), sh = s.big.inland(x, z); return sh > 260 ? -1 : q[0] > F.us[0] - 60 ? (q[0] > F.us[0] + 260 ? -1 : 1) : 0; };
+    for (const p of s.big.standing || s.big.plots) { const w = side(p.x, p.z); if (w < 0) continue; const l = s.xf.toLocal(p.x, p.z), h = Math.max(p.w, p.d) / 2, warm = p.use === 'office' ? r() * 0.4 : 0.5 + r() * 0.5; dot(w, px(l[1] - h), px(l[1] + h), 0, p.h, [0.75 + 0.25 * warm, 0.84 - 0.12 * warm, 1 - 0.55 * warm], 0.05 + 0.13 * r()); }
+    for (const q of s.big.lights || []) { const w = side(q.x, q.z), y = q.y - s.big.land(q.x, q.z); if (w < 0 || !(y < SHORE_H)) continue; const l = s.xf.toLocal(q.x, q.z), h = q.w / 2; dot(w, px(l[1] - h), px(l[1] + h), Math.max(0, y - q.h / 2), y + q.h / 2, [q.r, q.g, q.b], 0.8); }
+    D.forEach((d, w) => { const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; s.u[w ? 'uShB' : 'uShA'].value = t; }); s.painted = true;
+  }
+  C.shore = (renderer, scene, water, now, lite) => {
+    const s = water && water.userData.shore, S3 = F1.R3S.U; if (!s) return; const k = S3.uSelfK.value; if (lite) { if (!s.painted) shorePainted(s); s.u.uShK.value = k * (1 - U.clamp((k - 0.03) / 0.42, 0, 1)); return; } const stale = Math.abs(Math.log(k / (s.key || 1e-9))) > 0.1;
+    // (as light comes and goes the picture follows it by its strength, and is taken again once that is not enough; a second
+    // time soon after the start, when every texture has arrived)
+    if (s.key) s.u.uShK.value = k < 0.03 ? k / s.key : 1; if (!(s.n === 0 || (s.n === 1 && now - s.at > 3) || (stale && now - s.at > 2.5))) return; const t0 = performance.now();
+    const W = 2048, HH = 256; if (!shoreKit) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: 0 }, m: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; uniform float d, m; varying vec2 u; void main(){ vec4 c = vec4(0.0); float w = 0.0; for (int i = -10; i <= 10; i++) { float q = float(i), g = exp(-q * q / 32.0), y = u.y + q * d; if (y < 0.0) y = -y; c += min(texture2D(t, vec2(u.x, y)), vec4(m)) * g; w += g; } gl_FragColor = c / w; }' })); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); shoreKit = { q, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2600) }; }
+    const K = shoreKit, prev = renderer.getRenderTarget(), tm = renderer.toneMapping, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear, col = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha(), bg = scene.background, hid = [];
+    const raw = new THREE.WebGLRenderTarget(W * 2, HH, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    scene.traverse(o => { if (o.visible && (o === water || /^(boats|boatsMirrored|boatGlitter|bigGlow|bigBoat)/.test(o.name) || (o.material && (o.material.blending === THREE.AdditiveBlending || (o.material.side === THREE.BackSide && o.material.isShaderMaterial))))) { o.visible = false; hid.push(o); } });
+    try {
+      scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setClearColor(0x000000, 0);
+      const ex = new THREE.Vector3(s.u.uShX.value.x, 0, s.u.uShX.value.y).normalize(), ey = new THREE.Vector3(s.u.uShZ.value.x, 0, s.u.uShZ.value.y).normalize(), ym = (s.y0 + s.y1) / 2, at = s.xf.toWorld([s.qx - 45, ym]), half = (s.y1 - s.y0) / 2;
+      const pos = new THREE.Vector3(at[0], 0, at[1]);
+      for (const [far, U1] of [[1, 'uShA'], [0, 'uShB']]) {
+        const cam = K.eye, dir = ex.clone().multiplyScalar(far ? -1 : 1), right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)), sg = right.dot(ey) > 0 ? 1 : -1;
+        cam.left = -half; cam.right = half; cam.top = SHORE_H; cam.bottom = 0; cam.near = 1; cam.far = far ? 2600 : 900; cam.position.set(pos.x, SHORE_Y, pos.z); cam.up.set(0, 1, 0); cam.lookAt(pos.x + dir.x, SHORE_Y, pos.z + dir.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+        renderer.setRenderTarget(raw); renderer.clear(); renderer.render(scene, cam);
+        // (stored from y0 to y1, whichever way the camera saw it)
+        const rt = s[U1] || (s[U1] = new THREE.WebGLRenderTarget(W, HH / 2, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })); K.q.material.uniforms.t.value = raw.texture; K.q.material.uniforms.d.value = 1 / HH; K.q.material.uniforms.m.value = 5 * k; K.q.scale.x = 1; const uvA = K.q.geometry.attributes.uv; for (let i = 0; i < 4; i++) uvA.setX(i, (i % 2 ? 1 : 0) === (sg > 0 ? 1 : 0) ? 1 : 0); uvA.needsUpdate = true;
+        renderer.setRenderTarget(rt); renderer.render(K.sc, K.cam); s.u[U1].value = rt.texture;
+      }
+      // (the sky by itself, from the horizon up to the zenith)
+      for (const o of hid) if (o.material && o.material.side === THREE.BackSide) o.visible = true;
+      const rest = scene.children.filter(o => o.visible && !(o.material && o.material.side === THREE.BackSide)); for (const o of rest) { o.visible = false; hid.push(o); }
+      const up = K.up || (K.up = new THREE.PerspectiveCamera(90, 0.25, 1, 60000)); up.position.set(pos.x, 6, pos.z); up.lookAt(pos.x + ey.x, 7, pos.z + ey.z); up.rotateX(Math.PI / 4); up.updateMatrixWorld(true);
+      const sk = s.uShC || (s.uShC = new THREE.WebGLRenderTarget(8, 64, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); renderer.setRenderTarget(sk); scene.background = bg; renderer.render(scene, up); s.u.uShC.value = sk.texture;
+      s.key = k; s.u.uShK.value = 1; s.n++; s.at = now;
+    } catch (e) { s.n = 9; s.at = 1e9; console.warn('shore picture', e.message); } finally {
+      raw.dispose(); for (const o of hid) o.visible = true; scene.background = bg; renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; renderer.setClearColor(col, al); renderer.setRenderTarget(prev);
+    }
+    C.shoreMs = Math.round(performance.now() - t0);
+  };
 
   // ---------- boats on the bay ----------
+  // Along the quay motor yachts and tour boats, alongside; further out boats at anchor, all swung into the same wind.
   function* boats(o, q) {
-    const { tr, root, std } = o, { F, big, dist } = q, S3 = F1.R3S.U; if (!root.add || !S3) return; const r = U.rng(2903 + (tr.def.seed || 1)), L = [];
-    const P = [], N = [], C2 = [], I = [], box = (x0, x1, y0, y1, w0, w1, c, bow) => { // (a hull or a deck: narrower at its foot, drawn to a point at the bow)
-      const V = [[x0, y0, -w0], [x1 - bow, y0, -w0], [x1 - bow * 0.35, y0, 0], [x1 - bow, y0, w0], [x0, y0, w0], [x0, y1, -w1], [x1 - bow, y1, -w1], [x1, y1, 0], [x1 - bow, y1, w1], [x0, y1, w1]], tri = (a, b, d) => { const p = V[a], e = V[b], f = V[d], u = [e[0] - p[0], e[1] - p[1], e[2] - p[2]], v = [f[0] - p[0], f[1] - p[1], f[2] - p[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; for (const m of [p, e, f]) { P.push(...m); N.push(n[0] / l, n[1] / l, n[2] / l); C2.push(...c); } };
-      for (let k = 0; k < 5; k++) { const a = k, b = (k + 1) % 5; tri(a, a + 5, b); tri(b, a + 5, b + 5); } tri(5, 9, 6); tri(6, 9, 8); tri(6, 8, 7); };
-    box(-9, 11, -0.6, 1.9, 2, 2.6, [0.92, 0.92, 0.9], 6); box(-7, 4.5, 1.9, 2.75, 1.9, 1.8, [0.05, 0.06, 0.07], 2.5); box(-7.4, 4.9, 2.75, 2.95, 2.05, 2.05, [0.92, 0.92, 0.9], 2.6); box(-4.5, 1.6, 2.95, 3.7, 1.4, 1.3, [0.05, 0.06, 0.07], 1.2); box(-4.9, 2, 3.7, 3.85, 1.6, 1.6, [0.92, 0.92, 0.9], 1.4);
-    const f = big.field, v0 = f.vs[0] + 60, v1 = f.vs[f.vs.length - 1] - 60;
-    for (let k = 0; k < 900 && L.length < 64; k++) {
-      const v = v0 + r() * (v1 - v0), off = 16 + r() * r() * 330, u = f.us[0] - 15 - 12 - off, [x, z] = F.to(u, v), d = dist(x, z); if (big.inland(x, z) > -9 || d > 480 || L.some(b => Math.hypot(b[0] - x, b[1] - z) < 44)) continue;
-      const a = F.to(u, v + 4), h = Math.atan2(-(a[1] - z), a[0] - x) + (off < 40 ? (r() - 0.5) * 0.12 : r() * 6.28); L.push([x, z, h, off < 40 ? 1 + r() * 0.8 : 1.2 + r() * 1.6]);
+    const { tr, root, std, GFX } = o, { F, big, dist } = q; if (!root.add || !F1.Boats || !F1.Boats.build) return; const r = U.rng(2903 + (tr.def.seed || 1)), L = [], f = big.field, v0 = f.vs[0] + 60, v1 = f.vs[f.vs.length - 1] - 60, wind = r() * 6.28, lite = !!(GFX && GFX.lite);
+    const HULL = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [0.97, 0.95, 0.9], [0.13, 0.18, 0.3], [0.2, 0.21, 0.23], [0.4, 0.1, 0.09]];
+    for (let k = 0; k < 1200 && L.length < (lite ? 34 : 58); k++) {
+      const moored = L.length < (lite ? 12 : 18), v = v0 + r() * (v1 - v0), x0 = r(), kind = moored ? (x0 < 0.68 ? 'yacht' : 'tour') : x0 < 0.46 ? 'sail' : x0 < 0.9 ? 'yacht' : 'tour', len = kind === 'yacht' ? (moored ? 20 + r() * 18 : 22 + r() * r() * 34) : kind === 'sail' ? 11 + r() * 8 : 17 + r() * 7;
+      const off = moored ? 15.5 + len * 0.13 + r() * 2 : 46 + r() * 330, [x, z] = F.to(f.us[0] - 27 - (off - 15), v), d = dist(x, z); if (big.inland(x, z) > -7 || d > 480 || L.some(b => Math.hypot(b.x - x, b.z - z) < (b.len + len) * 0.5 + (moored ? 5 : 12))) continue;
+      const a = F.to(f.us[0] - 27 - (off - 15), v + 4); L.push({ x, z, h: moored ? Math.atan2(-(a[1] - z), a[0] - x) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.03 : wind + (r() - 0.5) * 0.35, kind, len, col: kind === 'tour' ? HULL[[0, 4, 6][Math.floor(r() * 3)]] : HULL[Math.floor(r() * HULL.length)], lit: kind === 'tour' ? 1 : moored ? 0.55 + r() * 0.6 : r() < 0.4 ? 0.12 : 0.3 + r() * 0.7 });
     }
-    yield 'big city boats'; C.boats = L.length; C.boatList = L; if (!L.length) return;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); g.computeBoundingSphere();
-    const im = new THREE.InstancedMesh(g, std({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide, emissive: '#aab4c0', emissiveIntensity: 0.045 }), L.length), m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pt = [], pc = [];
-    L.forEach((b, i) => { im.setMatrixAt(i, m4.compose(new THREE.Vector3(b[0], 0.2, b[1]), Q.setFromAxisAngle(up, b[2]), new THREE.Vector3(b[3], b[3], b[3]))); for (const [a, y, c] of [[-1.5, 4.9, [1, 0.95, 0.85]], [-5, 2.3, [1, 0.7, 0.36]], [1.5, 2.3, [1, 0.7, 0.36]], [-8.6, 2.2, [0.5, 0.75, 1]], [-3.2, 2.4, [1, 0.78, 0.46]], [0, 2.4, [1, 0.78, 0.46]], [3.2, 2.4, [1, 0.7, 0.36]], [-3, 3.4, [1, 0.86, 0.64]], [-0.6, 3.4, [1, 0.86, 0.64]], [8.8, 2.2, [1, 0.95, 0.85]]]) { pt.push(b[0] + Math.cos(b[2]) * a * b[3], 0.2 + y * b[3], b[1] - Math.sin(b[2]) * a * b[3]); pc.push(...c); } });
-    im.name = 'bigBoats'; im.computeBoundingSphere(); im.matrixAutoUpdate = false; root.add(im);
-    const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(pt, 3)); h.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
-    const lm = new THREE.ShaderMaterial({ uniforms: { uSelfK: S3.uSelfK }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: LOGV + 'attribute vec3 color; varying vec3 vC; uniform float uSelfK;\nvoid main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; if (uSelfK > 0.45) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#include <logdepthbuf_vertex>\n  gl_PointSize = clamp(620.0 / max(1.0, -mv.z), 2.0, 9.0); }',
-      fragmentShader: LOGF + 'uniform float uSelfK; varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - d) * 2.1 * uSelfK * ' + NIGHT + ', 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
-    const lp = new THREE.Points(h, lm); lp.name = 'bigBoatLights'; lp.frustumCulled = false; lp.matrixAutoUpdate = false; lp.renderOrder = 4; root.add(lp);
+    yield 'big city boats'; C.boats = L.length; C.boatN = yield* F1.Boats.build({ root, std, lite }, L, SHORE_Y);
   }
   F1.CityFloor = C;
 })(typeof window !== 'undefined' ? window : globalThis);
