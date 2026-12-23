@@ -288,6 +288,12 @@
     return true;
   }
 
+  // which way the pit lane itself runs at lap distance s (from its line 7 m either side, a garage's width); NaN off its ends
+  function laneHeading(tr, s) {
+    const at = q => { const f = (((q % tr.L) + tr.L) % tr.L) / tr.ds, i = Math.floor(f) % tr.N, j = (i + 1) % tr.N; return Tracks.pointAt(tr, q, tr.pit.off[i] + (tr.pit.off[j] - tr.pit.off[i]) * (f - Math.floor(f))); };
+    const a = at(s - 7), b = at(s + 7);
+    return Math.atan2(b[1] - a[1], b[0] - a[0]);
+  }
   function addDecor(W, item) {
     if (W.crownGuard && (item.type === 'tree' || item.type === 'palm') && !crownFits(W, item)) return;
     W.decor.push(item);
@@ -323,7 +329,7 @@
         const i = Math.floor(s / tr.ds) % tr.N;
         if (isNaN(pit.off[i])) continue;
         const off = pit.off[i] + pit.side * (pit.lane / 2 + 5.5);
-        const [x, y, h] = Tracks.pointAt(tr, s, off);
+        let [x, y, h] = Tracks.pointAt(tr, s, off);
         const team = F1.Data.TEAMS[b];
         // (an imported circuit's own place for the team; its garage, where ours is drawn, behind it)
         if (pit.spots) {
@@ -331,6 +337,14 @@
           addDecor(W, { type: 'garage', x: q.x - Math.sin(q.h) * g, y: q.y + Math.cos(q.h) * g, h: q.h, w: 14, d: 9, team, r: 10 });
           addDecor(W, { type: 'box', x: q.x, y: q.y, h: q.h, team, r: 4 });
           continue;
+        }
+        // (a garage and its crew stand square to the lane, not to the lap: where the lane is still swinging out from the
+        // track beside them, as along a whole short street lane, the row stood in steps, each garage turned 5 degrees to
+        // the cars in front of it)
+        const hl = laneHeading(tr, s);
+        if (hl === hl && Math.abs(F1.U.wrapAngle(hl - h)) > 0.006) {
+          const [qx, qy] = Tracks.pointAt(tr, s, pit.off[i]), g = pit.side * (pit.lane / 2 + 5.5);
+          h = hl; x = qx - Math.sin(h) * g; y = qy + Math.cos(h) * g;
         }
         addDecor(W, { type: 'garage', x, y, h, w: 14, d: 9, team, r: 10 });
         const [bx, by] = Tracks.pointAt(tr, s, pit.off[i] + pit.side * 2.6);

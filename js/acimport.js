@@ -148,6 +148,12 @@
       const x = new Error('The browser has cleared this imported track. Import it again to race on it.'); x.code = 'gone'; throw x;
     }
   }
+  // what the drivers learned of a circuit (js/learnjob.js): gone with it, and when it is brought in anew, its road measured again
+  function unlearn(id) {
+    if (F1.Lines) delete F1.Lines[id];
+    if (F1.Limits) delete F1.Limits[id];
+    for (let i = localStorage.length - 1; i >= 0; i--) { const q = localStorage.key(i); if (q && /^slipstream\.(learn|line)/.test(q) && (q + '.').includes('.' + id + '.')) localStorage.removeItem(q); }
+  }
   async function remove(id, gone) {
     const k = list.findIndex(e => e.def.id === id); if (k >= 0) list.splice(k, 1);
     save();
@@ -158,9 +164,7 @@
     if (F1.Game && F1.Game.flow && F1.Game.flow.track === id) F1.Game.flow.track = F1.Tracks.DEFS[0].id;
     if (F1.R3 && F1.R3.uncache) F1.R3.uncache(id);
     if (F1.R3AC) F1.R3AC.drop(id);
-    if (F1.Lines) delete F1.Lines[id];
-    if (F1.Limits) delete F1.Limits[id];
-    for (let i = localStorage.length - 1; i >= 0; i--) { const q = localStorage.key(i); if (q && q.startsWith('slipstream.learn') && q.endsWith('.' + id)) localStorage.removeItem(q); }
+    unlearn(id);
     if (!gone) try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle('ac')).removeEntry(id, { recursive: true }); } catch (e) { /* not there */ }
   }
 
@@ -189,7 +193,7 @@
           delete F1.RealData[d.id]; F1.Race.forgetTrack(d.id); // (read afresh for the race: building it has levelled this copy)
           const e = { v: VER, def, lite: liteOf(tr), at: Date.now(), bytes: d.bytes, tris: Math.round(d.tris), hasScenery: d.scenery, own: old ? !!old.own : false, info: d.info };
           const k = list.findIndex(q => q.def.id === d.id); if (k >= 0) list.splice(k, 1);
-          list.push(e); enlist(e);
+          unlearn(d.id); list.push(e); enlist(e);
           if (F1.R3 && F1.R3.uncache) F1.R3.uncache(d.id);
           if (F1.R3AC) F1.R3AC.drop(d.id);
           if (!save()) { await remove(d.id); throw new Error('The browser would not save the track’s entry. Its storage may be full.'); }
