@@ -18,7 +18,8 @@
     await document.fonts.ready;
     F1.Audio.ui = new Proxy({}, { get: () => () => {} });
     T.ready = true;
-    return F1.Skin ? F1.Skin.id : null;
+    // (a commit from before the HUD was a choice of its own: the skin's)
+    return F1.Skin ? [F1.Skin.id, 'hud' in F1.Skin ? F1.Skin.hud : F1.Skin.id] : [null, null];
   };
 
   // ---------- made-up data ----------
@@ -96,6 +97,14 @@
     localStorage.setItem('slip_maps', JSON.stringify(list));
   };
 
+  // the themes page: the ones not in use are still to be downloaded; one stops at `at`, or fails ('net')
+  function themes(at) {
+    const S = F1.Skin; if (!S.about) return;
+    S.about = k => Promise.resolve(k === S.id || k === S.DEFAULT ? { here: true, bytes: 0 } : { here: false, bytes: 512000 + 317000 * S.LIST.findIndex(t => t.id === k) });
+    S.fetchAnd = (k, onP) => { if (typeof at === 'number') { onP(at); return new Promise(r => { stop = r; }); } return Promise.resolve(at || 'late'); };
+  }
+  let stop = null;
+  const themeCard = () => { if (stop) { stop('late'); stop = null; } const U = F1.UI.UI, k = U.items.findIndex(i => i.el.parentElement.closest('.th-ui') && !i.el.classList.contains('use')); F1.UI.setFocus(k); return U.items[k]; };
   // ---------- the screens ----------
   const go = (id, o) => F1.UI.go(id, o);
   const main = k => { F1.UI.UI.mainTab = k; F1.UI.UI.lastMainName = null; go('main'); };
@@ -131,6 +140,9 @@
     'settings-aids': () => go('settings', { back: 'main', tab: 'aids' }),
     'settings-controls': () => go('settings', { back: 'main', tab: 'controls' }),
     'settings-graphics': () => go('settings', { back: 'main', tab: 'graphics' }),
+    themes: () => { themes(); go('themes', { back: 'main' }); },
+    'themes-busy': () => { themes(0.43); go('themes', { back: 'main' }); themeCard().activate(); },
+    'themes-fail': () => { themes('net'); go('themes', { back: 'main' }); themeCard().activate(); },
     gfxadv: () => go('gfxadv', { back: 'settings' }),
     controls: () => go('controls', { back: 'main' }),
     keys: () => go('keys', { back: 'controls' }),
@@ -189,6 +201,8 @@
   const press = c => { G.__game.press(c); G.__game.release(c); };
   T.huds = {
     race: r => { run(-0.183); },
+    // (later on: the list of keys is gone)
+    later: r => { run(-0.183, 4, 5); run(-0.183); },
     full: r => { F1.HUD.toggleTower(); run(0.412); F1.HUD.toggleTower(); },
     overtake: r => { Object.assign(r.player, { drsAvail: true, drsOpen: true, soc: 0.34, rpm: 11300, gear: 8, speed: 93.3 }); run(-0.02); },
     harvest: r => { Object.assign(r.player, { drsAvail: true, soc: 0.21, deploy: 0, harvest: true, ersMode: 2, speed: 31.2, gear: 3, rpm: 9100, throttleOut: 0, aeroX: false }); r.player.ctl.throttle = 0; r.player.ctl.brake = 0.82; run(0.95); },

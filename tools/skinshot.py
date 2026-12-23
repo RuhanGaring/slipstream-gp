@@ -2,7 +2,8 @@
 screen sizes, with a report of what is wrong on them: text cut off, text on text, contrast, drawn-with-letters icons.
 
   python tools/skinshot.py                      the game's own look
-  python tools/skinshot.py --skin tag           a skin
+  python tools/skinshot.py --skin tag           a theme, with its own HUD
+  python tools/skinshot.py --skin tag --hud neon --only hud:*      another HUD with it (tools/hudmix.py goes through all)
   python tools/skinshot.py --skin tag --only team,hud:race --sizes desktop
   python tools/skinshot.py --rev HEAD~3 --out D            the code of another commit (its js, css and index.html)
   python tools/skinshot.py --compare A B        differences between two folders of pictures
@@ -68,7 +69,7 @@ async def main(a):
     from playwright.async_api import async_playwright
     port = serve(a.rev)
     out = pathlib.Path(a.out or f'E:/f1/env/look/skins/{a.skin or "none"}'); out.mkdir(parents=True, exist_ok=True)
-    url = f'http://127.0.0.1:{port}/index.html' + (f'?ui={a.skin}' if a.skin else '')
+    url = f'http://127.0.0.1:{port}/index.html?ui={a.skin or "none"}' + (f'&hud={a.hud}' if a.hud else '')
     t0 = time.time(); found, errors = [], []
     async with async_playwright() as pw:
         br = [await pw.chromium.launch(args=['--disable-gpu', '--force-color-profile=srgb', '--font-render-hinting=none', '--hide-scrollbars']) for _ in range(min(3, a.jobs))]
@@ -82,7 +83,7 @@ async def main(a):
             await pg.goto(url, wait_until='load')
             try: on = await pg.evaluate('__T.boot()')
             except Exception as e: print('\n'.join(sorted(set(errors)))); raise
-            if a.skin and on != a.skin: raise SystemExit(f'the page runs skin {on}, not {a.skin}')
+            if a.skin and on != [a.skin, a.hud or a.skin]: raise SystemExit(f'the page runs {on}, not {[a.skin, a.hud or a.skin]}')
             return pg
         async def work(size, names, k):
             async with gate:
@@ -176,11 +177,17 @@ def report(found, errors, out):
     print('; '.join(f'{k} {c}' for k in ORDER if (c := sum(q[0] == k for q in rows))) or 'nothing found', f'- see {out / "report.txt"}')
 
 
-def compare(A, B):
+def aside():
+    """Behind whatever else the computer is doing (the browsers started from here take it over)."""
+    if os.name == 'nt': import ctypes; ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), 0x4000)   # (this process; below normal)
+
+
+def compare(A, B, few=None):
     import numpy as np
     from PIL import Image
     A, B = pathlib.Path(A), pathlib.Path(B); same = 0; bad = []
     fa, fb = {f.name for f in A.glob('*.png')}, {f.name for f in B.glob('*.png')}
+    if few: fa = {f'{z}_{n.replace(":", "-")}.png' for z in ('desktop', 'portrait') for n in few.split(',')}; fb &= fa   # (tools/hudmix.py: only these were taken)
     for n in sorted(fa & fb):
         x, y = (np.asarray(Image.open(d / n).convert('RGB'), np.int16) for d in (A, B))
         if x.shape != y.shape: bad.append((n, 'size')); continue
@@ -189,13 +196,14 @@ def compare(A, B):
         ys, xs = np.nonzero(d); bad.append((n, f'{(d > 0).sum()} pixels differ, most {d.max()}, inside {xs.min()},{ys.min()} to {xs.max()},{ys.max()}'))
     print(f'{same} pictures the same, {len(bad)} not'); [print(' ', *b) for b in bad]
     if fa ^ fb: print('only in one:', sorted(fa ^ fb))
+    return bool(fa & fb) and not bad and not fa ^ fb
 
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument('--skin'); ap.add_argument('--rev'); ap.add_argument('--out'); ap.add_argument('--only'); ap.add_argument('--sizes', default=','.join(SIZES)); ap.add_argument('--jobs', type=int, default=6)
+ap.add_argument('--skin'); ap.add_argument('--hud'); ap.add_argument('--rev'); ap.add_argument('--out'); ap.add_argument('--only'); ap.add_argument('--sizes', default=','.join(SIZES)); ap.add_argument('--jobs', type=int, default=6)
 ap.add_argument('--cost', action='store_true', help='also time the HUD'); ap.add_argument('--no-check', dest='check', action='store_false'); ap.add_argument('--compare', nargs=2)
 ap.add_argument('--dom', action='store_true', help='write the outline of every screen\'s elements to OUT/dom.txt, and nothing else')
 if __name__ == '__main__':
-    a = ap.parse_args()
+    a = ap.parse_args(); aside()
     if a.compare: compare(*a.compare)
     else: asyncio.run(main(a))

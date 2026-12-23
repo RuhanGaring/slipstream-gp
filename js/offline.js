@@ -24,9 +24,9 @@
   const isCode = p => /\.(html|js|css)$/.test(p) && !p.startsWith('js/assets/');
   // files a module will not load in this browser (an asset's other copy), registered by it
   const unusedBy = [];
-  // the files of the interface's skins (js/skins.js) name their skins in the manifest (u; * is all of them): only those
-  // of the skin in use are wanted
-  const wanted = f => { const k = F1.Skin && F1.Skin.wanted; return (!f.u || (!!k && (f.u === '*' || f.u.split(' ').includes(k)))) && !unusedBy.some(fn => fn(f.p)); };
+  // the files of the interface's themes (js/skins.js) name their themes in the manifest (u); every other file, the HUDs
+  // among them, is for everybody. Of the themes only the default and those the player has picked are wanted.
+  const wanted = f => (!f.u || (!!F1.Skin && f.u.split(' ').some(F1.Skin.keeps))) && !unusedBy.some(fn => fn(f.p));
 
   function registerWorker() {
     if (!('serviceWorker' in navigator) || !G.isSecureContext) return;
@@ -180,14 +180,23 @@
     return { cached: true, codeChanged, rest };
   }
 
-  // another skin was chosen while the game runs: its files, for the next start without a network
-  async function skin() {
-    if (!ok || !(F1.Skin && F1.Skin.wanted)) return;
+  // A theme of the interface: how many bytes of it are still to come, { left }; with onP (0 to 1) it is downloaded,
+  // and the answer is { failed }: 'net' (no connection), 'old' (the site has a newer build than this page, whose files
+  // do not go with this page's: the next start brings them), or null
+  async function theme(k, onP) {
+    const m = ok ? await manifest() : null;
+    if (!m) return { left: 0, failed: null };
+    const c = await cache(), todo = [], L = m.files.filter(f => f.u && f.u.split(' ').includes(k));
+    let done = 0, total = 0;
+    await Promise.all(L.map(async f => { total += f.s; if (await current(c, f)) done += f.s; else todo.push(f); }));
+    if (!onP) return { left: total - done };
+    if (!todo.length) return { failed: null };
     try {
-      const m = await manifest(), c = await cache(), todo = [];
-      if (m) for (const f of m.files) if (f.u && wanted(f) && !(await current(c, f))) todo.push(f);
-      if (todo.length) await fetchAll(c, m.v, todo, 2, () => {}, () => {}, true);
-    } catch (e) { /* the next start fetches them */ }
+      const r = await fetch('assets/manifest.json?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok && (await r.json()).v !== m.v) return { failed: 'old' };
+    } catch (e) { return { failed: 'net' }; }
+    onP(done / total);
+    return { failed: (await fetchAll(c, m.v, todo, 4, b => { done += b; onP(Math.min(1, done / total)); }, () => {}, false)) ? 'net' : null };
   }
 
   // A game file's current bytes as a Blob: from the cache when it holds this build's copy,
@@ -210,7 +219,7 @@
   }
 
   F1.Offline = {
-    sync, get, hold, skin,
+    sync, get, hold, theme,
     buffer: p => get(p).then(b => b.arrayBuffer()),
     blob: get,
     // a module's files that this browser will never load (fn(path) true): not downloaded

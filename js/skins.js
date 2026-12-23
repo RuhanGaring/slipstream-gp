@@ -1,68 +1,82 @@
-// The look of the interface. The game has its own (css/style.css and the markup js/ui.js and js/hud.js build); a
-// skin replaces all of it: with one active the game's own stylesheets do not apply at all, css/skins/core.css gives
-// the structure, and the skin's own css/skins/<id>.css and js/skins/<id>.js give the look, the screens' layout, the
-// menu background and the HUD. SKINS.md is the guide to writing one.
+// The look of the interface, in two halves the player chooses apart (Settings, Display, Themes): the menus' theme and
+// the race HUD. SKINS.md is the guide to writing either.
 //
-// Which skin: ?ui=<id> in the address, else the one last chosen (localStorage slip_ui), else DEFAULT below; with none,
-// nothing here does anything. If a file of the skin does not arrive, the game's own look stands instead. With ?ui= in the address (?ui=none is the game's own look) a small chooser stands in the
-// corner and the key left of 1 goes to the next skin, in the menus and in a race alike.
+// The menus: css/skins/core.css gives the structure, the theme's own css/skins/<id>.css and js/skins/<id>.js the look,
+// the screens' layout and the background. Only the default one comes with the game; the others are downloaded when
+// they are picked (js/offline.js) and kept from then on.
+// The HUD: css/huds/<id>.css and js/huds/<id>.js, complete by itself, so any of them goes with any theme. All of them
+// come with the game. With none picked the HUD is the theme's own partner.
 //
-// This runs in the page's head, before the first paint, so a skin's first picture is its own.
+// Which: the ones last chosen (localStorage slip_ui, slip_hud), else DEFAULT below. A theme whose files do not arrive
+// gives way to the default one, and that to the look the game had before (css/style.css and the plain markup js/ui.js
+// and js/hud.js build), which needs nothing from here. ?ui=<id>&hud=<id> in the address, for tests, stands over the
+// choice and leaves it as it is (?ui=none: the look before).
+//
+// This runs in the page's head, before the first paint, so a theme's first picture is its own.
 (function (G) {
   'use strict';
   const F1 = G.F1 = G.F1 || {};
-  const doc = document, root = doc.documentElement, KEY = 'slip_ui';
+  const doc = document, root = doc.documentElement;
   const ver = (() => { const s = doc.currentScript, m = s && /[?&]v=(\w+)/.exec(s.src); return m ? '?v=' + m[1] : ''; })();
-  // the skins there are, in the chooser's order. (bare: core.css with a plain example of each hook, js/skins/bare.js)
+  // the themes there are, in the order they are offered: what the menus look like, and what the HUD does
   const LIST = [
-    { id: 'streak', name: 'Streak' }, { id: 'neon', name: 'Neon' }, { id: 'tag', name: 'Tag' },
-    { id: 'silver', name: 'Silver' }, { id: 'studio', name: 'Studio' }, { id: 'bare', name: 'Bare' },
+    { id: 'streak', name: 'Streak', say: 'A dark room with red light trails, and the car in it', hud: 'Round battery and speed dials in the middle' },
+    { id: 'neon', name: 'Neon', say: 'A city at night from above, the circuit lit in pink and lime', hud: 'One wide panel in the middle, large gear' },
+    { id: 'tag', name: 'Tag', say: 'Black paper, contour lines and the circuit as a red ribbon', hud: 'Everything in one strip at the lower right' },
+    { id: 'silver', name: 'Silver', say: 'A white studio in daylight with a red panel', hud: 'Rev counter and speed at the lower right' },
+    { id: 'studio', name: 'Studio', say: 'A blue hall, its floor painted in your team\u2019s colours', hud: 'Wide panel at the lower right, short timing list' },
   ];
-  // the look of someone who has never chosen: null is the game's own
-  const DEFAULT = null;
-  const known = id => LIST.some(s => s.id === id);
-  const store = { get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set(v) { try { if (v || DEFAULT) localStorage.setItem(KEY, v || 'none'); else localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ } } };
-  const asked = new URLSearchParams(location.search).get('ui'), TEST = asked != null;
-  const defs = {};
-  let id = null, def = null, busy = null;
+  // the theme of someone who has never chosen; also the one that stands in when another's files are missing
+  const DEFAULT = 'streak';
+  // (bare: core.css with a plain example of each hook, for whoever writes a theme; not offered, and not on players' disks)
+  const known = id => id === 'bare' || LIST.some(s => s.id === id);
+  const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, write = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* storage unavailable */ } };
+  const Q = new URLSearchParams(location.search), asked = Q.get('ui'), askedHud = Q.get('hud'), TEST = asked != null || askedHud != null;
+  const defs = {}, hdefs = {};
+  let id = null, def = null, hid = null, hdef = null, busy = null;
+  // the HUD picked, null for the theme's own
+  let pick = TEST ? (known(askedHud) ? askedHud : null) : known(read('slip_hud')) ? read('slip_hud') : null;
+  // the themes this browser has downloaded: the offline copy keeps them, and keeps them current
+  const got = new Set((read('slip_themes') || '').split(' ').filter(known));
 
   // ---------- files ----------
-  // the game's own three stylesheets (marked in index.html): off while a skin is on
+  // the stylesheets of the look before (marked in index.html): off while a theme is on
   const own = () => doc.querySelectorAll('link[data-look="own"]');
-  const mine = () => doc.querySelectorAll('link[data-look="skin"]');
-  function sheet(href, first) {
+  const sheets = kind => doc.querySelectorAll(`link[data-look="${kind}"]`);
+  function sheet(href, kind, first) {
     return new Promise(res => {
       const l = doc.createElement('link');
-      l.rel = 'stylesheet'; l.href = href + ver; l.dataset.look = 'skin';
-      // (at the start of the page nothing is painted before it is here; later it waits, unseen, for the change)
+      l.rel = 'stylesheet'; l.href = href + ver; l.dataset.look = kind;
+      // (at the start of the page nothing is painted before the menus' are here; what comes later waits, unseen, for the change)
       if (first) l.setAttribute('blocking', 'render'); else l.media = 'not all';
-      l.onload = () => res(l); l.onerror = () => { console.warn('skin: no ' + href); l.remove(); res(null); };
+      l.onload = () => res(l); l.onerror = () => { console.warn('theme: no ' + href); l.remove(); res(null); };
       doc.head.appendChild(l);
     });
   }
-  function script(k) {
-    if (defs[k]) return Promise.resolve();
+  function script(src, there) {
+    if (there()) return Promise.resolve();
     return new Promise(res => {
-      const s = doc.createElement('script'); s.src = 'js/skins/' + k + '.js' + ver;
-      s.onload = res; s.onerror = () => { console.warn('skin: no js/skins/' + k + '.js'); s.remove(); res(); };
+      const s = doc.createElement('script'); s.src = src + ver;
+      s.onload = res; s.onerror = () => { console.warn('theme: no ' + src); s.remove(); res(); };
       doc.head.appendChild(s);
     });
   }
-  function load(k, first) {
-    const L = [sheet('css/skins/core.css', first), sheet('css/skins/' + k + '.css', first)];
-    // the stylesheets, or null when the skin is not all here (a file missing, or its script failed before register)
-    return Promise.all([Promise.all(L), script(k)]).then(([links]) => {
-      if (links.every(Boolean) && defs[k]) return links;
-      console.error(`skin ${k}: not complete, so the game keeps its own look`);
-      links.forEach(l => l && l.remove());
+  // the stylesheets, or null when it is not all here (a file missing, or its script failed before it registered)
+  function load(what, links, src, there) {
+    return Promise.all([Promise.all(links), script(src, there)]).then(([L]) => {
+      if (L.every(Boolean) && there()) return L;
+      console.error(`${what}: not complete`);
+      L.forEach(l => l && l.remove());
       return null;
     });
   }
+  const loadMenus = (k, first) => load('theme ' + k, [sheet('css/skins/core.css', 'skin', first), sheet('css/skins/' + k + '.css', 'skin', first)], 'js/skins/' + k + '.js', () => defs[k]);
+  const loadHud = k => load('HUD ' + k, [sheet('css/huds/' + k + '.css', 'hud', false)], 'js/huds/' + k + '.js', () => hdefs[k]);
 
   // ---------- on and off ----------
   function mark(k) { if (k) root.dataset.ui = k; else delete root.dataset.ui; }
-  // a skin's own code must not take the game down with it
-  const guard = (what, f) => { try { return f(); } catch (e) { console.error(`skin ${id}, ${what}:`, e); } };
+  // a theme's own code must not take the game down with it
+  const guard = (what, f) => { try { return f(); } catch (e) { console.error(`theme ${id}, ${what}:`, e); } };
   function mount() {
     def = id ? defs[id] || { id } : null;
     if (!def) return;
@@ -83,31 +97,69 @@
     if (BG.host) BG.host.remove(); BG.host = null; BG.kind = null;
     def = null;
   }
-  // change the look while the game runs: the files first, then everything at once, the screen and the HUD built again
-  // (keep: only for now, the choice stored stays as it is)
-  function use(k, keep) {
-    k = known(k) ? k : null;
-    if (busy) return busy.then(() => use(k, keep));
-    if (k === id) return Promise.resolve();
-    return busy = (k ? load(k, false) : Promise.resolve([])).then(links => {
-      if (!links) { busy = null; return; } // (the look on screen stays)
-      unmount();
-      const old = [...mine()].filter(l => !links.includes(l));
-      id = S.id = k; if (!keep) S.wanted = k; mark(k);
-      own().forEach(l => { l.disabled = !!k; });
-      links.forEach(l => { l.media = 'all'; }); old.forEach(l => l.remove());
-      if (!keep) store.set(k);
-      if (TEST) { const u = new URL(location.href); u.searchParams.set('ui', k || 'none'); history.replaceState(null, '', u); }
-      mount();
-      if (F1.HUD && F1.HUD.use) guard('hud', () => F1.HUD.use(def && def.hud));
-      if (F1.UI && F1.UI.rebuild) F1.UI.rebuild();
-      if (F1.MenuBg) F1.MenuBg.again();
-      chooser();
-      busy = null;
-      if (F1.Offline) F1.Offline.skin(); // (its files join the offline copy)
-    }, e => { busy = null; console.error(e); });
+  // the links of one half become the ones that apply, and those before them go
+  function swap(kind, links) { const old = [...sheets(kind)].filter(l => !links.includes(l)); links.forEach(l => { l.media = 'all'; }); old.forEach(l => l.remove()); }
+  // the HUD k, its stylesheet here already: false when it could not be built
+  function hudOn(k, links) {
+    if (F1.HUD) F1.HUD.use(null); // (its remove(), while its stylesheet still stands)
+    hloops.clear(); hid = S.hud = k; hdef = k ? hdefs[k] : null;
+    swap('hud', links);
+    if (k) root.dataset.hud = k; else delete root.dataset.hud;
+    const good = !(F1.HUD && hdef) || guard('HUD ' + k, () => F1.HUD.use(hdef.hud));
+    keysOf();
+    return good;
   }
-  const next = d => { const L = [null, ...LIST.map(s => s.id)]; return use(L[(L.indexOf(id) + d + L.length) % L.length]); };
+  const hudFor = k => (k ? pick || k : null);
+  // One change at a time. The files first, then everything at once, and the screen built again. true when it stands,
+  // false when a file did not come (what is on the screen stays).
+  function change(k, h) {
+    if (busy) return busy.then(() => change(k, h));
+    const menus = k !== id, hud = h !== hid;
+    if (!menus && !hud) return Promise.resolve(true);
+    return busy = Promise.all([menus && k ? loadMenus(k, false) : [], hud && h ? loadHud(h) : []]).then(([A, B]) => {
+      busy = null;
+      if (!A || !B) { for (const L of [A, B]) if (L) L.forEach(l => l.remove()); return false; }
+      if (menus) {
+        unmount();
+        id = S.id = k; mark(k);
+        own().forEach(l => { l.disabled = !!k; });
+        swap('skin', A);
+        mount();
+      }
+      if (hud) hudOn(h, B);
+      if (menus && F1.UI && F1.UI.rebuild) F1.UI.rebuild();
+      if (menus && F1.MenuBg) F1.MenuBg.again();
+      return true;
+    }, e => { busy = null; console.error(e); return false; });
+  }
+  // The player's two choices, kept for the next start. use: a theme already on this device; hudUse: a HUD, null for the
+  // theme's own.
+  const use = k => change(k = known(k) ? k : null, hudFor(k)).then(ok => { if (ok && !TEST) { write('slip_ui', k === DEFAULT ? null : k || 'none'); S.wanted = k; } return ok; });
+  function hudUse(k) {
+    const was = pick; pick = known(k) ? k : null;
+    return change(id, hudFor(id)).then(ok => { if (!ok) pick = was; else if (!TEST) write('slip_hud', pick); return ok; });
+  }
+
+  // ---------- downloading a theme ----------
+  // How a theme stands on this device: { here, bytes still to come }
+  const about = k => (k === DEFAULT || !F1.Offline ? Promise.resolve({ here: true, bytes: 0 }) : F1.Offline.theme(k).then(t => ({ here: !t.left, bytes: t.left || 0 })));
+  // Download a theme and put it on: onP(0 to 1) meanwhile. 'on', or why not: 'net' (no connection), 'old' (the game has
+  // been updated since this page was opened), 'late' (another was picked meanwhile)
+  let turn = 0;
+  async function fetchAnd(k, onP, when) {
+    const me = ++turn;
+    if (k !== DEFAULT && F1.Offline) {
+      // (named first: the offline copy's own tidying up must not take away what is just arriving)
+      const had = got.has(k); got.add(k);
+      const r = await F1.Offline.theme(k, onP);
+      if (r.failed) { if (!had) got.delete(k); return me === turn ? r.failed : 'late'; }
+      write('slip_themes', [...got].join(' '));
+    }
+    // (never in the middle of a load: js/ui.js says when)
+    while (me === turn && when && !when()) await new Promise(r => setTimeout(r, 300));
+    if (me !== turn) return 'late';
+    return (await use(k)) ? 'on' : 'net';
+  }
 
   // ---------- screens ----------
   const compact = () => doc.body.classList.contains('compact');
@@ -158,34 +210,42 @@
     calendar: '<path d="M4 5.5h16v15H4zM4 10h16M8.5 3v4M15.5 3v4"/>', track: '<path d="M6.5 19.5C2 17 3 9.5 7 6.5S16 3 18.5 6s-1 5 1 8-1 6-5 6-5.5 1.2-8-.5z"/>', settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     eye: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>', search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   };
-  function icon(name, cls) {
-    const d = (def && def.icons && def.icons[name]) || IC[name] || IC.right;
+  const draw = (own, name, cls) => {
+    const d = (own && own.icons && own.icons[name]) || IC[name] || IC.right;
     return `<svg class="ic ic-${name}${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  }
+  };
+  const icon = (name, cls) => draw(def, name, cls), hudIcon = (name, cls) => draw(hdef, name, cls);
   // The game's own markup has a few letters that stand for icons (arrows, ticks). With a skin on they are drawn:
   // wherever one shows up in a menu it is changed for the icon.
   const GLYPH = { '\u2190': 'back', '\u2192': 'go', '\u2191': 'aup', '\u2193': 'adown', '\u25c0': 'left', '\u25b6': 'right', '\u21ba': 'undo', '\u21bb': 'redo', '\u2713': 'check', '\u21e4': 'first', '\u21e5': 'last', '\u2759': 'pause' }, PAIR = { '\u25c0\u25c0': 'rewind', '\u25b6\u25b6': 'forward', '\u2759\u2759': 'pause' };
   const HAS = new RegExp('[' + Object.keys(GLYPH).join('') + ']'), ANY = new RegExp(Object.keys(PAIR).join('|') + '|[' + Object.keys(GLYPH).join('') + ']\ufe0e?', 'g');
-  function glyphs(el) {
+  function glyphs(el, ic = icon) {
     if (!el || !HAS.test(el.textContent)) return;
     const w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT), L = [];
     while (w.nextNode()) if (HAS.test(w.currentNode.data) && !w.currentNode.parentElement.closest('option,textarea,title')) L.push(w.currentNode);
     for (const t of L) {
       const x = doc.createElement('span');
       x.className = 'gl'; x.dataset.gl = t.data;
-      x.innerHTML = esc(t.data).replace(ANY, c => icon(PAIR[c] || GLYPH[c[0]]));
+      x.innerHTML = esc(t.data).replace(ANY, c => ic(PAIR[c] || GLYPH[c[0]]));
       t.replaceWith(x);
     }
   }
   // (what stays on the page after the skin goes gets its letters back)
   function letters(el) { if (el) for (const x of el.querySelectorAll('.gl')) x.replaceWith(doc.createTextNode(x.dataset.gl)); }
-  const eyes = typeof MutationObserver !== 'undefined' ? new MutationObserver(M => { for (const m of M) { if (m.type === 'characterData') { if (m.target.isConnected && HAS.test(m.target.data)) glyphs(m.target.parentElement); } else for (const n of m.addedNodes) { if (n.nodeType === 1) glyphs(n); else if (n.nodeType === 3 && n.isConnected && HAS.test(n.data)) glyphs(n.parentElement); } } }) : null;
+  const eye = ic => (typeof MutationObserver === 'undefined' ? null : new MutationObserver(M => { for (const m of M) { if (m.type === 'characterData') { if (m.target.isConnected && HAS.test(m.target.data)) glyphs(m.target.parentElement, ic); } else for (const n of m.addedNodes) { if (n.nodeType === 1) glyphs(n, ic); else if (n.nodeType === 3 && n.isConnected && HAS.test(n.data)) glyphs(n.parentElement, ic); } } }));
+  const eyes = eye(icon), hudEyes = eye(hudIcon), ALL = { childList: true, subtree: true, characterData: true };
   function watch(on) {
     if (!eyes) return;
     eyes.disconnect();
-    if (!on) { for (const k of ['touch', 'hint', 'viewer']) letters(doc.getElementById(k)); return; }
-    glyphs(doc.getElementById('touch')); glyphs(doc.getElementById('viewer'));
-    for (const k of ['screens', 'hint']) { const e = doc.getElementById(k); if (e) { glyphs(e); eyes.observe(e, { childList: true, subtree: true, characterData: true }); } }
+    if (!on) { letters(doc.getElementById('viewer')); return; }
+    glyphs(doc.getElementById('viewer'));
+    const e = doc.getElementById('screens'); if (e) { glyphs(e); eyes.observe(e, ALL); }
+  }
+  // the same for what belongs to the HUD: the hint and the touch controls, in the HUD's own drawings
+  function keysOf() {
+    if (!hudEyes) return;
+    hudEyes.disconnect();
+    for (const k of ['touch', 'hint']) { const e = doc.getElementById(k); letters(e); if (e && hdef) { glyphs(e, hudIcon); if (k === 'hint') hudEyes.observe(e, ALL); } }
   }
 
   // ---------- the menus' background ----------
@@ -219,68 +279,60 @@
   // ---------- drawing in time ----------
   // f(dt, t) at most `hz` times a second for as long as the skin is on, the page is seen and on() says so;
   // with reduced motion it is called once. Returns the way to stop it.
-  const loops = new Set();
-  function loop(f, hz = 30, on = null) {
-    const o = { f, gap: 1000 / hz - 2, last: 0, t: 0 }; loops.add(o);
+  // (hudLoop: for as long as the HUD is on)
+  const loops = new Set(), hloops = new Set();
+  function run(set, f, hz, on) {
+    const o = { f, gap: 1000 / hz - 2, last: 0, t: 0 }; set.add(o);
     let once = false;
     const tick = now => {
-      if (!loops.has(o)) return;
+      if (!set.has(o)) return;
       requestAnimationFrame(tick);
       if (doc.hidden || (on && !on()) || now - o.last < o.gap || (once && still())) return;
       const dt = Math.min(0.1, (now - o.last) / 1000); o.last = now; o.t += dt; once = true;
       guard('loop', () => f(dt, o.t));
     };
     requestAnimationFrame(tick);
-    return () => loops.delete(o);
+    return () => set.delete(o);
   }
-
-  // ---------- the chooser (test build) ----------
-  let box = null;
-  function chooser() {
-    if (!TEST || !doc.body) return;
-    if (!box) {
-      // (its own look, in a shadow, so no skin styles it and it styles none)
-      box = doc.createElement('div'); box.id = 'skin-pick'; doc.body.appendChild(box);
-      const s = box.attachShadow({ mode: 'open' });
-      s.innerHTML = `<style>:host{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:9999;font:600 12px/1 system-ui,sans-serif;opacity:.35;transition:opacity .15s}:host(:hover),:host(:focus-within){opacity:1}
-        div{display:flex;gap:2px;padding:3px;border-radius:6px;background:#111;box-shadow:0 0 0 1px #555}button{all:unset;cursor:pointer;padding:6px 9px;border-radius:4px;color:#ddd}button:hover{background:#333}button.on{background:#fff;color:#111}button:focus-visible{outline:2px solid #6af}</style><div role="group" aria-label="Interface look"></div>`;
-      const g = s.querySelector('div');
-      for (const x of [{ id: null, name: 'Current' }, ...LIST]) { const b = doc.createElement('button'); b.textContent = x.name; b.dataset.k = x.id || ''; b.onclick = e => { e.stopPropagation(); use(x.id); b.blur(); }; g.appendChild(b); }
-    }
-    box.shadowRoot.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === (id || '')));
-  }
-  if (TEST) G.addEventListener('keydown', e => {
-    if (e.code !== 'Backquote' || e.repeat || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    if (e.shiftKey && box) box.hidden = !box.hidden; else next(e.altKey ? -1 : 1);
-  }, true);
+  const loop = (f, hz = 30, on = null) => run(loops, f, hz, on), hudLoop = (f, hz = 30, on = null) => run(hloops, f, hz, on);
 
   const S = F1.Skin = {
-    // wanted: the skin chosen, also when its files did not come and the own look stands
-    id: null, wanted: null, LIST, TEST, get def() { return def; }, get active() { return !!def; },
-    register(d) { defs[d.id] = d; }, use, next, screen, part, showroom, icon, glyphs, car, loop, esc, h, still,
+    // id, hud: what is on. wanted: the theme chosen, also when its files did not come and another stands in for it
+    id: null, hud: null, wanted: null, LIST, DEFAULT, TEST, get def() { return def; }, get active() { return !!def; }, get hudPick() { return pick; },
+    register(d) { defs[d.id] = d; }, registerHud(d) { hdefs[d.id] = d; },
+    use, hudUse, about, fetchAnd, screen, part, showroom, icon, hudIcon, glyphs, car, loop, hudLoop, esc, h, still,
+    // the themes whose files belong in the offline copy
+    keeps: k => k === DEFAULT || k === S.wanted || got.has(k),
     bgSet, bgProgress, bgCovers: () => cover() && performance.now() - BG.at > 700, get bgOn() { return !!def && cover(); }, get bg() { return BG.host; },
-    // colours for the pictures the game draws itself (circuit maps, the minimap): the skin's `draw`, over the game's own
+    // colours for the pictures the game draws itself (circuit maps): the theme's `draw`, over the game's own
     draw: (name, base) => (def && def.draw && def.draw[name] ? Object.assign({}, base, def.draw[name]) : base),
-    // the skin's own copies of a team's colours: { base, accent, ink (reads on dark), onLight (reads on white) }
+    // copies of a team's colours to read by: { base, accent, ink (reads on dark), onLight (reads on white) }
     team: k => { const t = typeof k === 'number' ? F1.Data.TEAMS[k] : k; return Object.assign({ base: t.base, accent: t.accent }, F1.UI && F1.UI.teamInks ? F1.UI.teamInks(t) : {}); },
-    // before the first screen: the skin's files are in, and its background and HUD stand
+    // before the first screen: the files are in, and the background and the HUD stand
     ready: null, start() {
+      if (!id) return;
       mount();
-      const good = !(F1.HUD && def) || guard('hud', () => F1.HUD.use(def.hud));
-      chooser();
-      // (a skin whose HUD cannot be built is no use to a player; in the test build it stays, with its error in the console)
-      if (!good && !TEST) return use(null, true);
+      const k = hudFor(id);
+      // (a HUD that is not here, or cannot be built, gives way to the default one, and that to the plain one)
+      return HUD1.then(L => (L && hudOn(k, L)) || (k !== DEFAULT && loadHud(DEFAULT).then(M => M && hudOn(DEFAULT, M))) || hudOn(null, []));
     },
   };
 
-  const kept = store.get(), first = asked != null ? (known(asked) ? asked : null) : known(kept) ? kept : kept === 'none' ? null : DEFAULT;
-  if (first) { id = S.id = S.wanted = first; mark(first); own().forEach(l => { l.disabled = true; }); if (TEST) store.set(first); }
-  // (not all here: back to the game's own stylesheets, and the choice is kept for the next start)
-  S.ready = first ? load(first, true).then(links => links || new Promise(res => {
+  const kept = read('slip_ui'), first = asked != null ? (known(asked) ? asked : null) : kept === 'none' ? null : known(kept) ? kept : DEFAULT;
+  const begin = k => { id = S.id = k; mark(k); own().forEach(l => { l.disabled = !!k; }); };
+  S.wanted = first; if (first) begin(first);
+  // (the HUD's files come beside the menus', and hold nothing up: it is needed when a race starts)
+  let HUD1 = first ? loadHud(hudFor(first)) : Promise.resolve([]);
+  S.ready = !first ? Promise.resolve() : loadMenus(first, true).then(L => {
+    if (L || first === DEFAULT) return L;
+    begin(DEFAULT);
+    if (!pick) { const M1 = HUD1; HUD1 = M1.then(M => { if (M) M.forEach(l => l.remove()); return loadHud(DEFAULT); }); }
+    return loadMenus(DEFAULT, true);
+  }).then(L => L || new Promise(res => {
+    // (not even that: back to the stylesheets the page itself names; the choice is kept for the next start)
     id = S.id = null; mark(null);
     let n = 0; const back = () => { if (!--n) res(); };
     own().forEach(l => { n++; l.onload = l.onerror = back; l.disabled = false; if (l.sheet) back(); });
     setTimeout(res, 3000);
-  })) : Promise.resolve();
+  }));
 })(typeof window !== 'undefined' ? window : globalThis);

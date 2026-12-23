@@ -1401,6 +1401,12 @@
     // which engine sound this browser runs (the realistic worklet, or the basic stand-in and why)
     if (tab === 'audio') { const info = h('div', 'opt info', `<div class="on">Synthesised engine<small>${(F1.Audio && F1.Audio.A.engineInfo) || 'starts with the first key or tap'}</small></div><div></div>`); col.appendChild(info); }
     here = 'display';
+    if (tab === 'display' && Skin.LIST) {
+      const tb = h('div', 'btn', '<span>THEMES<small>The look of the menus and of the race HUD</small></span><span class="arrow">&#8594;</span>');
+      tb.classList.add('th-open');
+      col.appendChild(tb);
+      items.push({ el: tb, activate: () => go('themes', { back: o.back }) });
+    }
     add(optRow('Camera', '', F1.Game.CAMS, () => st.camera, v => { st.camera = v; touched(); }, v => F1.Game.CAM_NAMES[v] || v), 'DISPLAY');
     add(optRow('Camera zoom', '', [0.8, 0.9, 1, 1.1, 1.25], () => st.zoom, v => { st.zoom = v; touched(); }, v => Math.round(v * 100) + '%'));
     here = 'controls';
@@ -1505,6 +1511,75 @@
     el.appendChild(foot([['&#8593;&#8595;', 'select'], ['&#8592;&#8594;', 'change'], ['ESC', 'back']]));
     const doBack = () => { if (!ap.leave()) return; if (o.back === 'pause') F1.Game.showPause(); else go(o.back || 'main'); };
     return { el, items, back: doBack, sections: { names: TABS.map(k => TAB_NAMES[k]), ids: TABS, at: TABS.indexOf(tab), set: k => { Audio.ui.move(); go('settings', { back: o.back, keep: true, tab: TABS[(k + TABS.length) % TABS.length] }); } } };
+  };
+
+  // ---------- themes ----------
+  // The look of the menus and that of the race HUD (js/skins.js), chosen apart. A card in use, on this device, or
+  // still to be downloaded; a pick downloads it (its card shows how far) and puts it on, this screen with it.
+  const mbF = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+  // (the download under way: { id, p } and the last one that failed: { id, why }. They outlive the screen)
+  let thBusy = null, thBad = null, thShow = null;
+  const TH_WHY = { net: ['No connection', 'It could not be downloaded. Check the connection and try again'], old: ['Restart needed', 'The game has been updated. Reload the page, then pick it again'] };
+  S.themes = o => {
+    const el = h('div'), wrap = h('div', 'menu-wrap stage');
+    wrap.innerHTML = '<div class="crumbs">OPTIONS  /  DISPLAY</div><div class="h1">THEMES</div>';
+    const items = [], cards = [], say = h('div', 'th-say', '<b></b><span></span><small></small>');
+    const set = (cls, title) => { const s = h('div', 'th-set ' + cls, `<div class="th-h">${title}</div>`), r = h('div', 'th-row'); s.appendChild(r); wrap.appendChild(s); return r; };
+    const card = (row, k) => {
+      const e = h('div', 'th-card' + (k.id ? '' : ' match'), `<div class="th-pic"><img alt="" draggable="false"></div><div class="th-nm">${k.name}</div><div class="th-st"></div>`);
+      e.dataset.id = k.id || 'match';
+      const c = Object.assign(k, { el: e, img: e.querySelector('img'), st: e.querySelector('.th-st'), far: 0 });
+      row.appendChild(e); cards.push(c);
+      items.push({ el: e, activate: () => pickOne(c), onFocus: () => tell(c) });
+    };
+    const ui = set('th-ui', 'Menus'), hud = set('th-hud', 'Race HUD');
+    for (const t of Skin.LIST) card(ui, { kind: 'ui', id: t.id, name: t.name, say: t.say });
+    card(hud, { kind: 'hud', id: null, name: 'Same as menus', say: 'The HUD that belongs to the theme of the menus' });
+    for (const t of Skin.LIST) card(hud, { kind: 'hud', id: t.id, name: t.name, say: t.hud });
+    wrap.appendChild(say);
+    const back = h('div', 'btn', '<span>BACK</span><span class="arrow">&#8592;</span>');
+    wrap.appendChild(back);
+    items.push({ el: back, activate: () => doBack() });
+    const inUse = c => (c.kind === 'ui' ? Skin.id === c.id : Skin.hudPick === c.id);
+    const bad = c => (c.kind === 'ui' && thBad && thBad.id === c.id ? TH_WHY[thBad.why] : null);
+    function tell(c) {
+      const [b, t, s] = say.children, load = c.kind === 'ui' && thBusy && thBusy.id === c.id, w = bad(c);
+      b.textContent = c.name; t.textContent = c.say;
+      s.textContent = load ? 'Downloading. It switches over when it is ready' : w ? w[1] : inUse(c) ? 'In use' : c.far ? mbF(c.far) + ' to download, once' : 'Ready to use';
+    }
+    function render() {
+      for (const c of cards) {
+        const load = c.kind === 'ui' && thBusy && thBusy.id === c.id, w = !load && bad(c), use = inUse(c), far = !load && !w && !use && c.far;
+        for (const [k, on] of [['busy', load], ['fail', w], ['use', use], ['far', far]]) c.el.classList.toggle(k, !!on);
+        if (load) c.el.style.setProperty('--p', thBusy.p.toFixed(3));
+        const t = load ? Math.round(thBusy.p * 100) + ' %' : w ? w[0] : use ? 'In use' : far ? mbF(c.far) : '';
+        if (c.st.textContent !== t) c.st.textContent = t;
+        // (the partner's picture stands on the card that follows the menus)
+        const src = `assets/ui/themes/${c.kind}-${c.id || Skin.id || Skin.DEFAULT}.webp`;
+        if (c.img.getAttribute('src') !== src) c.img.setAttribute('src', src);
+      }
+      const at = UI.cur && UI.cur.el === el ? items[UI.focus] : null, c = at && cards.find(x => x.el === at.el);
+      if (c) tell(c);
+    }
+    async function pickOne(c) {
+      if (c.kind === 'hud') { await Skin.hudUse(c.id); if (thShow) thShow(); return; }
+      if (thBusy && thBusy.id === c.id) return;
+      const me = thBusy = { id: c.id, p: 0 }; thBad = null;
+      if (thShow) thShow();
+      // (never under a loading screen: the new look waits for the next menu, or for the race to be under way)
+      const r = await Skin.fetchAnd(c.id, p => { me.p = p; if (thBusy === me && thShow) thShow(); }, () => !UI.cur || UI.cur.id !== 'loading');
+      if (thBusy === me) thBusy = null;
+      if (TH_WHY[r]) thBad = { id: c.id, why: r };
+      if (thShow) thShow();
+    }
+    thShow = render;
+    for (const c of cards) if (c.kind === 'ui' && Skin.about) Skin.about(c.id).then(a => { c.far = a.here ? 0 : a.bytes; render(); }, () => {});
+    render();
+    tell(cards.find(inUse));
+    el.appendChild(wrap);
+    el.appendChild(foot([['&#8593;&#8595;&#8592;&#8594;', 'select'], ['ENTER', 'use'], ['ESC', 'back']]));
+    const doBack = () => { thBad = null; go('settings', { back: o.back, keep: true, tab: 'display' }); };
+    return { el, items, nav: 'spatial', focus: Math.max(0, cards.findIndex(inUse)), pickable: false, back: doBack };
   };
 
   // ---------- advanced graphics ----------

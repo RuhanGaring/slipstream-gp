@@ -1,22 +1,24 @@
-# Skins: a whole new look for the interface
+# Themes: the look of the menus, and the HUDs
 
-A skin replaces every menu screen's look and layout, the menu background and the HUD. The game's own look is what
-stands when no skin is active, and it is untouched by all of this. Written for the people who design the skins.
+The player chooses two things apart, in Settings, Display, Themes: the menus' theme (every menu screen's look and layout and
+the background) and the race HUD. Any HUD goes with any theme; with none picked the HUD is the theme's partner of the same
+name. Streak is the default for both. All HUDs come with the game; of the themes only the default does, the others are
+downloaded when they are picked. In the code a menu theme is called a skin. Written for the people who design them.
 
 ## 1. Files
 
-Yours, and only yours:
-
 | file | what |
 |---|---|
-| `css/skins/<id>.css` | all your styles, your `@font-face` rules |
-| `js/skins/<id>.js` | your `F1.Skin.register({...})` |
-| `assets/ui/<id>/` | your pictures (svg, webp). Everything together, fonts included, under 1.5 MB |
+| `css/skins/<id>.css`, `js/skins/<id>.js` | a theme's menus: all its styles and `@font-face` rules, its `F1.Skin.register({...})` |
+| `css/huds/<id>.css`, `js/huds/<id>.js` | a HUD, complete by itself: styles, fonts, `F1.Skin.registerHud({...})` |
+| `assets/ui/<id>/`, `assets/ui/huds/<id>/` | the pictures of the one and of the other (svg, webp). A theme all together, fonts included, under 1.5 MB |
+| `assets/ui/themes/ui-<id>.webp`, `hud-<id>.webp` | their pictures on the themes page (tools/themecards.py) |
 
-Read only: `css/skins/core.css`, `js/skins.js`, `js/skins/bare.js` (a working example of every hook), `js/ui.js`,
-`js/hud.js`, `index.html`. Need a change there? One exact request to main.
+Read only: `css/skins/core.css`, `js/skins.js`, `js/skins/bare.js` and `js/huds/bare.js` (a working example of every hook),
+`js/ui.js`, `js/hud.js`, `index.html`.
 
-Ids: `streak`, `neon`, `tag`, `silver` (the light one), `studio`. `bare` is core.css and the example.
+Ids: `streak`, `neon`, `tag`, `silver` (the light one), `studio`. `bare` is core.css and the example: not offered, not published.
+A new one: its files, and a line in `LIST` in js/skins.js (its name, and what is said about both halves on the themes page).
 
 Shared pictures: `assets/ui/cars/<team>_<angle>.webp`, cut to the car (`side` about 1480x300), transparent, with a soft
 floor shade; angles `side`, `front34`, `rear34`, `front`; `F1.Skin.car(team, angle)` gives the address. Fonts: `assets/fonts/ui/`.
@@ -25,14 +27,15 @@ in js, relative to the page: `assets/ui/<id>/x.svg`.
 
 ## 2. Looking at it
 
-Open the game with `?ui=<id>`. A chooser stands at the foot of the page (Shift + the key left of 1 hides it); the key
-left of 1 goes to the next skin at once, in a menu or in the middle of a race. `?ui=none` is the present look.
+Open the game with `?ui=<id>&hud=<id>`: for this one page, whatever has been chosen (`?ui=none`: the look before the themes, which
+stands when files are missing). Or pick them on the themes page, in a menu or in the middle of a race.
 
 Pictures without a GPU and without starting a race:
 
     python tools/skinshot.py --skin tag                                   every screen, every HUD state, four sizes
     python tools/skinshot.py --skin tag --only team,main-home,hud:race --sizes desktop --jobs 2
     python tools/skinshot.py --skin tag --only 'main*,hud:pit' --sizes laptop,portrait
+    python tools/hudmix.py tag                                            the HUD tag over every theme, and what reaches across
     python tools/skinshot.py --skin tag --dom                             the outline of every screen's elements (dom.txt)
 
 Sizes: `desktop` 1920x1080, `laptop` 1366x768, `landscape` 844x390 and `portrait` 390x844 at two pixels a point.
@@ -46,7 +49,7 @@ There is no 3D in the tester: no live car (`ctx.live3d` is false, so your photog
 
 ## 3. The stylesheets
 
-With a skin on, `style.css`, `viewer.css` and `mobile.css` do not apply at all. `core.css` gives structure: which screen
+(The menus' sheet; the HUD's: section 7.) With a skin on, `style.css`, `viewer.css` and `mobile.css` do not apply at all. `core.css` gives structure: which screen
 shows, what scrolls, what a thumb reaches, what a phone hides, and a plain readable default for everything.
 
 - **core.css is one cascade layer. Any plain rule of yours beats it**, however short its selector. Never `!important`, and
@@ -54,13 +57,14 @@ shows, what scrolls, what a thumb reaches, what a phone hides, and a plain reada
 - It takes nothing for granted about light or dark. Set the variables in your own `:root`:
   `--ground --panel --panel-2 --ink --ink-2 --ink-3 --line --accent --on-accent --focus --on-focus --good --warn --bad
   --best --info --ty-s --ty-m --ty-h --ty-i --ty-w --font --side --head --foot`. A light skin sets `--ink` dark and
-  `--ground` light and every default follows. (The race itself stays dark or bright as it is: a light skin's HUD needs
-  its own grounds.)
+  `--ground` light and every default follows.
+- Never reach into a HUD: class names are used twice across the designs. Begin a rule at `#screens`, `#skinbg`, `#viewer`, `.scr` or
+  a class only your menus have, bare elements (`b`, `svg`), `*` and `::before` too. tools/hudmix.py lists what gets through.
 - On the focused item core.css sets `--ink`, `--ink-2`, `--ink-3` to `--on-focus`, so children follow. If your focus does not
   turn the ground over, set them back on `.f`.
 - `body` classes you can use: `compact` (phone layout, or any window under 900 px wide or 520 px high), `mobile` (touch
   controls in a race), `three` (the 3D renderer runs), `simrace` (simulation handling), `rewinding`. `html[data-ui=<id>]`.
-- Do not hide `#touch`, `#hint`, `#fb`, `#viewer`: they stay the game's own elements and you style them (section 8).
+- Do not hide `#viewer`: it stays the game's own element and you style it (section 8).
 
 ## 4. The skin object
 
@@ -70,13 +74,12 @@ The skin's file can run before the game's own files. At its top take only `F1` a
 ```js
 F1.Skin.register({
   id: 'tag', name: 'Tag',
-  mount(ctx) {}, unmount() {},        // the skin goes on / off. Undo in unmount whatever you added outside #skinbg and #hud-skin
+  mount(ctx) {}, unmount() {},        // the skin goes on / off. Undo in unmount whatever you added outside #skinbg
   screens: { '*'(scr, ctx) {}, team(scr, ctx) {}, ... },   // section 5
   parts:   { opt(el, d, ctx) {}, foot(el, d, ctx) {}, ... },
   bg:      { mount(host) {}, set(kind) {}, screen(id) {}, progress(p) {}, unmount(host) {} },   // section 6
   showroom:{ team: {...}, main: {...} },                   // section 6
-  hud:     { build(box, m) {}, setup(m) {}, update(m) {}, ... },                                 // section 7
-  draw:    { trackmap: {...}, thumb: {...}, minimap: {...}, loadmap: {...} },                   // section 6
+  draw:    { trackmap: {...}, thumb: {...}, loadmap: {...} },                   // section 6
   icons:   { go: '<path .../>' },     // your drawing of any built-in icon
 });
 ```
@@ -198,12 +201,25 @@ metres, `tr.sectors [0, s1, s2]` and `tr.drs [{ act, end }]` in metres along the
 
 ## 7. The HUD
 
+```js
+F1.Skin.registerHud({ id: 'tag', name: 'Tag', hud: { build(box, m) {}, setup(m) {}, update(m) {}, ... }, icons: { /* its own drawings, if any */ } });
+```
+
 `js/hud.js` works out one model `m` a frame; your view shows it. You get `<div id="hud-skin">`, empty, over the whole screen;
-the present HUD's parts are put away. js/skins/bare.js is a complete, plain example: start by copying its shape.
+the plain HUD's parts are put away. js/huds/bare.js is a complete, plain example: start by copying its shape.
+
+It stands over any menu theme and must look the same over all of them:
+- Its script uses nothing of a theme's: `F1.Skin.hudIcon` and `F1.Skin.hudLoop` in place of `icon` and `loop` (`esc`, `h`, `still`, `team`, `car`
+  are for both). What it sets on `<html>` or `<body>` has a name of its own and goes in `remove()`.
+- Its stylesheet begins every selector at one of its four elements: `#hud-skin`, `#hint`, `#fb`, `#touch`. Nothing on `:root`, `html` or `body`.
+- It sets on those four whatever it reads: every custom property, font family, size, weight, stretch, line height, letter spacing, colour. The
+  theme's values, and core.css's, are only what would come through otherwise.
+- No `rem`: the root size is the theme's. Keep a size of your own on the four elements.
+- Font families and keyframes under names of their own: the theme's sheet may hold the same font under its name.
 
 | function | when |
 |---|---|
-| `build(box, m)` | once, when the skin goes on (before any race: `m.race` may be null) |
+| `build(box, m)` | once, when the HUD goes on (before any race: `m.race` may be null) |
 | `setup(m)` | each session start, and when switched on in a race. Rows for `m.cars`, `m.tt`, `m.sim`, `m.touch`, `m.units`, `m.hints` |
 | `update(m)` | every frame |
 | `message({ text, kind, sub, dur })` | `kind` '', `red`, `yellow`, `green`, `blue`, `purple` (fastest lap); `dur` seconds; at most 3 at a time; `text` may hold html |
@@ -211,7 +227,7 @@ the present HUD's parts are put away. js/skins/bare.js is a complete, plain exam
 | `map(m, draw)` | about 20 times a second: call `draw(canvas, cssSize, look)`; look: `{ pad, edge, edgeW, line, lineW, start, startL, me, meEdge, meR, meW, carR, carW, carEdge }` |
 | `pit(o)` | `o` null: shut. Else `{ advice (html), hint, sel, tyres: ['S','M','H','I','W'] }`; an element with `data-c="S"` is a tyre one can tap |
 | `mouse(o)` | null, or each frame `{ locked, raw, out (-1 to 1), dead (0 to 1) }` while steering by mouse |
-| `remove()` | the skin goes off: stop timers |
+| `remove()` | the HUD goes off: stop timers, take away what you put outside the box |
 
 **The model.** One object, reused: read it, never keep parts of it or change them.
 
@@ -263,9 +279,9 @@ messages (3), overtake ready and on, harvest limit, limiter, warnings and penalt
 
 ## 8. What stays the game's own elements
 
-Style these with css: `#hint` (`.on`: a tip in a race), `#fb` (`.on`: flashback; `b`, `.fb-bar i`, `small`), `#touch` (`.t-steer .t-knob
+The HUD's stylesheet has `#hint` (`.on`: a tip in a race), `#fb` (`.on`: flashback; `b`, `.fb-bar i`, `small`), `#touch` (`.t-steer .t-knob
 .t-btn.t-pause .t-cam .t-drs(.ready) .t-back .t-pit .t-gup .t-gdn .t-pedal.t-thr .t-brk`, `.on` pressed: keep their places, they are where
-thumbs reach), `#viewer` (replays and spectating: `.vw-top .vw-tower .vw-card .vw-cam .vw-bar .vw-list .vw-note`; events
+thumbs reach). The menus' has `#viewer` (replays and spectating: `.vw-top .vw-tower .vw-card .vw-cam .vw-bar .vw-list .vw-note`; events
 `.ev-pass .ev-contact .ev-pit .ev-fastest .ev-sc .ev-damage`), `#shade`, `#fade`, and the boot screen `#boot` (it has its own small style in
 index.html, before any script: `html[data-ui=<id>] #boot ...` in your css changes its colours and font; your css is loaded before
 the first paint, so keep it lean). The training lab (`.tl-*`) and the tuning panels (F7) keep their own look.
@@ -283,42 +299,25 @@ A skin below any of these is not finished.
 - Icons are drawn. No emoji, no letters or unicode arrows as icons.
 - No logo, name, font or picture of a real team, of Formula 1 or of EA. Fonts under the SIL Open Font License only, served from
   `assets/`. Nothing loaded from another host.
-- Works with keyboard, gamepad, mouse and touch, with `prefers-reduced-motion`, and after switching to it and away from it
+- Works with keyboard, gamepad, mouse and touch, with `prefers-reduced-motion`, and after changing to it and away from it
   in the middle of a race.
 
-## 10. Starting with a skin, without a network, and when a file is missing
+## 10. Choosing, downloading, and when a file is missing
 
-- Chosen skin: `?ui=` in the address, else what was chosen last (localStorage `slip_ui`), else `DEFAULT` in js/skins.js (null
-  now: the game's own look). The skin's two stylesheets hold the first paint, so nothing else flashes up before it.
-- `tools/stamp.py` lists the skins' files in assets/manifest.json with the skins that use them (`u`): what lies in
-  `css/skins/<id>.css`, `js/skins/<id>.js`, `assets/ui/<id>/`, and each font of `assets/fonts/ui/` whose file name stands in the
-  skin's css or js. `core.css` and the car photographs belong to every skin. The offline copy (js/offline.js) holds only the
-  chosen skin's; changing the skin in the game fetches the new one's, and the next start drops the old one's.
-  So: write a file's name in full in your css or js, do not put it together from parts.
-- If core.css, the skin's css or its js does not arrive, or the js fails before `register`, the game's own look stands
-  instead, whole, and the choice is kept for the next start. The same if the HUD's `build` or first `setup` throws (not with
-  `?ui=` in the address: there you see your error and what is left). In the middle of the game the look on screen stays.
-  A missing picture or font is no reason to fall back: give every picture a ground colour and every font a fallback.
+- What is on: `?ui=` and `?hud=` in the address, else what was chosen last (localStorage `slip_ui`, `slip_hud`), else `DEFAULT` in js/skins.js. The
+  theme's two stylesheets hold the first paint, so nothing else flashes up before it. The HUD's files come beside them and hold nothing up.
+- `tools/stamp.py` lists every file in assets/manifest.json; those only some themes use carry their ids (`u`): `css/skins/<id>.css`,
+  `js/skins/<id>.js`, `assets/ui/<id>/`, and each font of `assets/fonts/ui/` whose file name stands in a theme's css or js and in no HUD's. All else,
+  the HUDs and what they use among it, is for everybody. So: write a file's name in full, do not put it together from parts.
+- The offline copy (js/offline.js) holds what is for everybody, the default theme, and the themes the player has picked (`slip_themes`), which it
+  also keeps up to date. A pick downloads the theme first (`F1.Skin.fetchAnd`, the card counts up) and puts it on when all of it is there; without a
+  connection, or when the site has a newer build than the page, the card says so and nothing changes.
+- If a theme's css or js does not arrive, or the js fails before `register`, the default theme stands in for it, and the plain look of css/style.css
+  for that; the choice is kept for the next start. A HUD that is missing, or whose `build` or first `setup` throws, gives way to the default
+  HUD, and that to the plain one. A missing picture or font is no reason to fall back: give every picture a ground colour and every font a fallback.
+- `python tools/skinstart.py` tries all of this with a real service worker (two minutes).
 
-## 11. When one design is chosen
+## 11. What no theme reaches
 
-To make it the game's look, with the old one still there as the fallback (the safe first release):
-
-1. js/skins.js: `DEFAULT = '<id>'`, `LIST` with that one entry. Whoever tried another design falls to the default by itself.
-2. Delete the others: `js/skins/<other>.js`, `css/skins/<other>.css`, `assets/ui/<other>/`, the same for `bare`; the fonts of
-   `assets/fonts/ui/` the design does not name, with their licence files, and their names in CREDITS.md. If the design does
-   not show the car photographs, `assets/ui/cars/`.
-3. The chooser: `?ui=none` still shows the old look and the chooser with it. To take that from players, remove the
-   chooser block and the Backquote key from js/skins.js and let `asked` be null.
-4. The boot screen in index.html is drawn before anything loads, in the old red and black: give its few rules the design's
-   ground, ink, accent and mark, and `#boot`'s font the design's (then the skin's `#boot` rules can go).
-5. Not reached by a skin, to be looked at beside the new design: the training lab (js/trainlab.js), the F7 tuning panel
-   (js/r3-tyretune.js), the F8 readout (js/perf.js), the graphics report (`#gfx-report`, `#gfx-lost`).
-6. `python tools/stamp.py`, then the page tester without `--no-check`, `tools/hudcost.py` and `tools/skinstart.py <id>`.
-
-Later, once nobody misses the old look (it can be taken out in one commit):
-
-7. index.html: core.css and the design's css as plain stylesheet links in place of style.css, viewer.css and mobile.css, the
-   design's js as a plain script; delete the three old sheets, and the old HUD's markup inside `#hud` (keep `#hint`).
-8. js/hud.js: delete the view `own` and its elements; js/menubg.js: the slats and their canvas `#menubg`; the fallback in
-   js/skins.js goes with them. The Titillium font stays: the 3D's boards and the cars' displays are written in it.
+The training lab (js/trainlab.js), the F7 tuning panel (js/r3-tyretune.js), the F8 readout (js/perf.js), the graphics report (`#gfx-report`, `#gfx-lost`).
+The boot screen in index.html is drawn before anything loads, in the default theme's colours.
