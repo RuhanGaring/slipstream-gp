@@ -234,6 +234,8 @@
       W[j] = w; path[j] = tr.line.off[j] + (pitTarget(tr, j) - tr.line.off[j]) * w;
     }
     const kp = F1.Raceline.lineFromOffsets(tr, path).kap;
+    // (an imported circuit's lane bends as its own line does)
+    if (pit.path) { const W = pit.path; for (let k = 0; k <= span; k++) kp[(i0 + k) % N] = 0; for (let k = 0; k < W.n; k++) { const j = W.i[k]; if (Math.abs(W.kap[k]) > Math.abs(kp[j])) kp[j] = W.kap[k]; } }
     for (let k = -back; k <= span; k++) {
       const j = (i0 + k + N) % N;
       if (k >= 0) v[j] = Math.max(k <= spanL ? pit.limit : 7, Math.min(1e3, Math.sqrt(PIT_LAT / Math.max(Math.abs(kp[j]), 1e-5))));
@@ -869,7 +871,7 @@
     return Math.log((sc.A0 + sc.A1 * v * v) / (sc.A0 + sc.A1 * w * w)) / (2 * sc.k * sc.A1);
   }
   // Steering + pedals toward lateral offset `lat` and speed `vt`.
-  function control(race, car, latAt, vt, dt) {
+  function control(race, car, latAt, vt, dt, aim) {
     const tr = race.track, b = car.brain;
     const v = Math.max(0, car.u);
     const look = P.look0 + v * P.lookV;
@@ -890,7 +892,8 @@
     // back onto the road from the grass at a shallow angle, not straight for the line: on the
     // low grip out there a sharp turn back is a spin into the traffic
     if (b && !car.inPit && Math.abs(car.loc.d) >= tr.hwA[car.loc.i] + 1) lat = car.loc.d + U.clamp(lat - car.loc.d, -REJOIN * look, REJOIN * look);
-    const px = tr.x[j] + tr.nx[j] * lat, py = tr.y[j] + tr.ny[j] * lat;
+    let px = tr.x[j] + tr.nx[j] * lat, py = tr.y[j] + tr.ny[j] * lat;
+    if (aim) { const q = aim(look); px = q[0]; py = q[1]; }
     const dx = px - car.x, dy = py - car.y;
     const ch = Math.cos(car.h), sh = Math.sin(car.h);
     const bx = dx * ch + dy * sh, by = -dx * sh + dy * ch;
@@ -1011,32 +1014,54 @@
       b.stuckT = car.speed < 1.5 || wrongWay ? b.stuckT + dt : Math.max(0, b.stuckT - dt);
       if (b.stuckT > (inLimit ? 8 : 3)) { race.recover(car); b.stuckT = 0; return; }
     }
+    // On an imported circuit the lane is a line in the world (js/realtracks.js ownLane): u the metres along it, and the
+    // car's place on the lap taken from it, since behind a bend the nearest part of the lap is not the one it is by.
+    const W = pit.path, own = W && pit.spots[car.team.idx];
+    let aim = null, toOwn = 0;
+    if (W) {
+      const d2 = k => (W.x[k] - car.x) ** 2 + (W.y[k] - car.y) ** 2;
+      let k = p.u == null ? -1 : Math.floor(p.u);
+      if (k < 0) { k = 0; for (let q = 1; q < W.n; q++) if (d2(q) < d2(k)) k = q; }
+      else { let b = k; for (let q = Math.max(0, k - 6); q <= Math.min(W.n - 1, k + 12); q++) if (d2(q) < d2(b)) b = q; k = b; }
+      p.u = U.clamp(k + (car.x - W.x[k]) * W.tx[k] + (car.y - W.y[k]) * W.ty[k], 0, W.n - 1);
+      p.e = -(car.x - W.x[k]) * W.ty[k] + (car.y - W.y[k]) * W.tx[k];
+      const gap = Math.abs(W.i[k] - car.loc.i); if (Math.min(gap, tr.N - gap) * tr.ds > 10) Tracks.locate(tr, car.x, car.y, W.i[k], car.loc);
+      toOwn = own.u - p.u;
+      // across to the team's place and back over a length that goes with how far off the lane it is
+      const run = 10 + 2.6 * Math.abs(own.e), pt = [0, 0];
+      const across = u => { const g = own.u - u; return p.served ? (g > -run && g < 6 ? own.e * (1 - U.smooth(Math.max(0, -g - 2) / (run - 2))) : 0) : g < run && g > -8 ? own.e * (1 - U.smooth(Math.max(0, g - 5) / (run - 5))) : 0; };
+      aim = look => {
+        const u = p.u + look, q = Math.min(W.n - 1, Math.floor(u)), over = u - (W.n - 1), e = across(u);
+        if (over > 0) { const j = (W.i[W.n - 1] + Math.round(over / tr.ds)) % tr.N, o = p.phase === 'out' || over > 25 ? tr.line.off[j] : pit.side * (tr.hwA[j] - 1.8), w = Math.min(1, over / 40), l = W.lat[W.n - 1] * pit.side, d = l + (o - l) * w; pt[0] = tr.x[j] + tr.nx[j] * d; pt[1] = tr.y[j] + tr.ny[j] * d; return pt; }
+        pt[0] = W.x[q] + W.tx[q] * (u - q) - W.ty[q] * e; pt[1] = W.y[q] + W.ty[q] * (u - q) + W.tx[q] * e; return pt;
+      };
+    }
     let vt;
     if (p.phase === 'in') {
       vt = toLimit < 400 && !inLimit ? Math.sqrt(pit.limit ** 2 + 2 * 9 * toLimit) : pit.limit;
       if (!inLimit && toLimit > 400) vt = profAt(b, tr, s);
       vt = Math.min(vt, pitLaneV(tr)[car.loc.i]);
       car.limiter = inLimit;
-      const toBox = Tracks.fwd(tr, s, box);
+      const toBox = W ? (toOwn > -4 ? Math.max(0, toOwn) : 1e4) : Tracks.fwd(tr, s, box);
       // (across the lane measured from its line, so where a surveyed lane swings out and back a car
       // that has run a little wide of it is still the car in front)
       const rel = c2 => c2.loc.d - (isNaN(pit.off[c2.loc.i]) ? 0 : pit.off[c2.loc.i]);
       for (const o of race.cars) {
         // (a car retired in the lane is pushed into its garage, race.js incidentDrive: nobody queues behind it)
         if (o === car || !o.inPit || o.retired) continue;
-        const ds = relS(tr, car, o);
-        if (ds > 0 && ds < 25 && Math.abs(rel(o) - rel(car)) < 3.2) { vt = Math.min(vt, o.speed + Math.max(0, ds - 7) * 1.2); if (o.speed < 1) b.stuckT = 0; }
+        const oq = W && o.brain && o.brain.pit, ds = oq && oq.u != null ? oq.u - p.u : relS(tr, car, o);
+        if (ds > 0 && ds < 25 && (oq && oq.u != null ? Math.abs(oq.e - p.e) < 2.6 : Math.abs(rel(o) - rel(car)) < 3.2)) { vt = Math.min(vt, o.speed + Math.max(0, ds - 7) * 1.2); if (o.speed < 1) b.stuckT = 0; }
       }
       if (toBox < 60 && !p.served) {
         vt = Math.min(vt, Math.sqrt(2 * 4.5 * Math.max(0, toBox - 0.5)));
-        control(race, car, toBox < 20 ? workLat : laneLat, vt, dt);
+        control(race, car, toBox < 20 ? workLat : laneLat, vt, dt, aim);
         if (toBox < 1.6 || (toBox > tr.L - 3)) {
           p.phase = 'stop'; p.serviceT = p.service;
           car.vx = car.vy = 0; car.r = 0;
         }
         return;
       }
-      control(race, car, laneLat, vt, dt);
+      control(race, car, laneLat, vt, dt, aim);
       // (past the end of the limit, served or not: 'in' has no braking plan and cannot drive a lap)
       if (!inLimit && Tracks.fwd(tr, pit.limitOut, s) < 300) p.phase = 'out';
     } else if (p.phase === 'stop') {
@@ -1050,6 +1075,7 @@
     } else if (p.phase === 'out') {
       car.limiter = false;
       let vt = profAt(b, tr, s) * 0.9;
+      if (W) vt = Math.min(vt, pitLaneV(tr)[car.loc.i]);
       // do not drive into the path of a car already on the racing line
       const toEnd = Tracks.fwd(tr, s, pit.sOut);
       if (toEnd < 160 && toEnd > 5) {
@@ -1059,8 +1085,8 @@
           if (ds > -60 && ds < 8 && Math.abs(o.loc.d - car.loc.d) < 4.5 && o.speed > car.speed) vt = Math.min(vt, Math.max(12, o.speed - 25));
         }
       }
-      control(race, car, i => (isNaN(pit.off[i]) ? tr.line.off[i] : pit.off[i]), vt, dt);
-      if (isNaN(pit.off[car.loc.i])) { b.pit = null; car.inPit = false; b.bias = car.loc.d - tr.line.off[car.loc.i]; b.mergeLat = car.loc.d; }
+      control(race, car, i => (isNaN(pit.off[i]) ? tr.line.off[i] : pit.off[i]), vt, dt, aim);
+      if (W ? p.u > W.n - 3 : isNaN(pit.off[car.loc.i])) { b.pit = null; car.inPit = false; b.bias = car.loc.d - tr.line.off[car.loc.i]; b.mergeLat = car.loc.d; }
     }
   }
 

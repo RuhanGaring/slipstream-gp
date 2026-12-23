@@ -1023,7 +1023,21 @@
   // it passed from one to the next, by centimetres on a steep hairpin. Here the point is placed on the very
   // patch of road it is over: between which two samples' cross lines, and how far across from one to the other.
   // out: { z, dz, bank, tx, ty, d, i, t }; null where the point is off the lap's reach (the caller falls back).
+  // An imported circuit's pit lane where it is out of the lap's reach (js/realtracks.js ownLane): the height, the slope
+  // along the lane and the tilt across it at a point on it; null anywhere else.
+  function laneAt(tr, px, py, i, out) {
+    const F = tr.pit.farI; if (!F || !F[i]) return null;
+    const W = tr.pit.path; let k = -1, bd = 200;
+    for (let q = Math.max(0, F[i] - 9), z = Math.min(W.n, tr.pit.farE[i] + 8); q < z; q++) if (W.far[q]) { const d = (W.x[q] - px) ** 2 + (W.y[q] - py) ** 2; if (d < bd) { bd = d; k = q; } }
+    if (k < 0) return null;
+    const a = Math.max(0, k - 1), b = Math.min(W.n - 1, k + 1), u = (px - W.x[k]) * W.tx[k] + (py - W.y[k]) * W.ty[k], e = -(px - W.x[k]) * W.ty[k] + (py - W.y[k]) * W.tx[k];
+    out = out || {};
+    out.k = k; out.e = e;
+    out.dz = (W.z[b] - W.z[a]) / Math.max(1, b - a); out.bank = W.b[k]; out.z = W.z[k] + out.dz * u + out.bank * e; out.tx = W.tx[k]; out.ty = W.ty[k]; out.d = 0; out.i = i; out.t = 0;
+    return out;
+  }
   function roadUnder(tr, px, py, hint, out) {
+    if (tr.pit.farI) { const q = laneAt(tr, px, py, ((hint % tr.N) + tr.N) % tr.N, out); if (q) return q; }
     const N = tr.N, X = tr.x, Y = tr.y, TX = tr.tx, TY = tr.ty;
     // how far ahead of sample j's cross line the point is
     const g = j => (px - X[j]) * TX[j] + (py - Y[j]) * TY[j];
@@ -1228,5 +1242,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, REAL, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, roadZ, groundAt, crossZ, ROAD };
+  F1.Tracks = { DEFS, REAL, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, groundAt, crossZ, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);

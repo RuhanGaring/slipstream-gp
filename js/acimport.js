@@ -46,7 +46,7 @@
             const r = await AC.convert(t, l, m.scenery ? { tex: async b => T.write(b), geo: async b => Q.write(b) } : null, (p, s) => tell('say', { p, s }));
             let bytes = 0;
             if (T) { bytes += T.close() + Q.close(); const j = new TextEncoder().encode(JSON.stringify(r.scene)), w = await file('scene.json'); w.write(j); bytes += w.close(); }
-            const D = r.survey, near = v => Math.round(v * 1000) / 1000, head = Object.assign({}, D, { clsA: undefined, hA: undefined, x: Array.from(D.x, near), y: Array.from(D.y, near), z: Array.from(D.z, near), barr: D.barr.map(b => Array.from(b, near)), pit: D.pit && { off: Array.from(D.pit.off, near), near: Array.from(D.pit.near), side: D.pit.side } });
+            const D = r.survey, near = v => Math.round(v * 1000) / 1000, head = Object.assign({}, D, { clsA: undefined, hA: undefined, x: Array.from(D.x, near), y: Array.from(D.y, near), z: Array.from(D.z, near), barr: D.barr.map(b => Array.from(b, near)), pit: D.pit && Object.assign({}, D.pit, { near: Array.from(D.pit.near), spots: D.pit.spots.map(s => s.map(near)) }, Object.fromEntries(['off', 'wi', 'wo', 'x', 'y', 'z', 'b', 'wl', 'wr'].map(k => [k, Array.from(D.pit[k], near)]))) });
             const j = new TextEncoder().encode(JSON.stringify(head)), pad = -(8 + j.length) & 3, w = await file('survey.bin'), n = new Uint32Array([j.length + pad, D.clsA.length]);
             w.write(new Uint8Array(n.buffer)); w.write(j); w.write(new Uint8Array(pad).fill(32)); w.write(new Uint8Array(D.hA.buffer)); w.write(D.clsA); bytes += w.close();
             tell('done', { id, bytes, info: D.info, tris: r.scene ? r.scene.tris : 0, scenery: !!r.scene });

@@ -307,7 +307,7 @@
         c.set('#ffd400'); meshes.tyre.setColorAt(i, c);
       }
       const gy = Tracks.groundAt(tr, b.x, b.y);
-      return { k, team, box: b, gy, side: tr.pit.side, state: 'idle', t: 0, w: 0, dirty: true, car: null, cur: [], settling: false };
+      return { k, team, box: b, gy, side: tr.pit.workSide || tr.pit.side, state: 'idle', t: 0, w: 0, dirty: true, car: null, cur: [], settling: false };
     });
     for (const p of PARTS) { if (meshes[p].instanceColor) meshes[p].instanceColor.needsUpdate = true; }
     kit.needsUpdate = true;

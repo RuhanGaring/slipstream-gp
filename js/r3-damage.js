@@ -221,7 +221,7 @@
     const E1 = invI(d, d.L, _w).dot(d.L);
     if (E1 > E0) d.L.multiplyScalar(Math.sqrt(E0 / E1));
   }
-  const barrierFace = (tr, side, i) => tr.barr[side][i] + (tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4);
+  const barrierFace = (tr, side, i) => tr.barr[side][i] + (tr.def.imported ? 0 : tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4);
   const _c8 = Array.from({ length: 8 }, () => new THREE.Vector3());
   function stepDebris(dt, tr) {
     if (R3D.rewindT != null) { rewindDebris(R3D.rewindT); return; }

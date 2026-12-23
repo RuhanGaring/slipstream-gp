@@ -137,7 +137,7 @@
   // is this circuit to be drawn with its own scenery on this computer?
   function wants(id) { return !!(F1.ACImport && F1.ACImport.scenery(id)); }
   function preload(id) {
-    if (!wants(id)) return Promise.resolve(null);
+    if (!wants(id)) { drop(); return Promise.resolve(null); } // (what another circuit left in memory goes)
     const g = F1.Game && F1.Game.settings && F1.Game.settings.gfx, cap = g && g.preset === 'medium' ? 512 : 2048;
     if (held && held.id === id && held.cap === cap) return Promise.resolve(held);
     if (loading && loading.id === id) return loading.p;

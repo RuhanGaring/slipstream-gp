@@ -1203,7 +1203,9 @@
     // --- road plane under the car ---
     const i0 = c.loc.i;
     const tx = tr.tx[i0], ty = tr.ty[i0], nx = tr.nx[i0], ny = tr.ny[i0];
-    const grade = tr.dz[i0], bank = tr.bank[i0];
+    // (in an imported circuit's pit lane where the lap's tables do not reach: level asphalt at the lane's own height)
+    const far = c.inPit && tr.pit.farI && tr.pit.farI[i0] ? Tracks.laneAt(tr, c.x, c.y, i0) : null;
+    const grade = far ? 0 : tr.dz[i0], bank = far ? 0 : tr.bank[i0];
     const uT = c.vx * tx + c.vy * ty; // speed along the track
 
     // --- aero (ground effect on ride height, active aero mode, dirty air) ---
@@ -1241,21 +1243,21 @@
     const turnK = U.clamp((sp.turnV1 - speed) / (sp.turnV1 - sp.lowV0), 0, 1);
     const turnF = 1 + sp.lowTurn * (1 - sp.lowTurnThr * throttle) * (1 - 0.4 * a.stability) * turnK * turnK * (3 - 2 * turnK);
     let mask = 0, kerb = 0, off = 0;
-    const roadC = c.zRoad = Tracks.surfZ(tr, i0, c.loc.d);
+    const roadC = c.zRoad = far ? far.z : Tracks.surfZ(tr, i0, c.loc.d);
     for (let k = 0; k < 4; k++) {
       const w = W[k];
       const wxw = c.x + ch * w.x - sh * w.y, wyw = c.y + sh * w.x + ch * w.y;
       w.wx = wxw; w.wy = wyw;
       const along = (wxw - c.x) * tx + (wyw - c.y) * ty;
       const dW = c.loc.d + (wxw - c.x) * nx + (wyw - c.y) * ny;
-      w.surf = Tracks.surfaceAt(tr, i0, dW); w.dW = dW;
+      w.surf = far ? SURF.PIT : Tracks.surfaceAt(tr, i0, dW); w.dW = dW;
       const S = SURF_PROPS[w.surf];
       mask |= 1 << w.surf;
       if (S.bump) kerb++;
       if (w.surf >= SURF.TARMAC && w.surf !== SURF.PIT) off++;
       w.outside = Math.abs(dW) > tr.hwA[i0] + 0.1 && w.surf !== SURF.PIT ? 1 : 0;
       // road height relative to the plane through the car's contact point
-      const h = Tracks.roadZ(tr, i0, along, dW, w.surf, c.loc.s + along);
+      const h = far ? roadC : Tracks.roadZ(tr, i0, along, dW, w.surf, c.loc.s + along);
       const plane = roadC + grade * along + bank * (dW - c.loc.d);
       w.roadPrev = w.road; w.road = h - plane;
     }

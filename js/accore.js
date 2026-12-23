@@ -284,11 +284,12 @@
   AC.readSurfaces = readSurfaces;
 
   // ---------- loops of numbers ----------
-  function gauss(a, sig) {
+  // (round the lap, or with open the ends held)
+  function gauss(a, sig, open) {
     const n = a.length, R = Math.min(n - 1, Math.ceil(sig * 4)), w = []; let ws = 0;
     for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sig) ** 2); w.push(v); ws += v; }
     const o = new Float64Array(n);
-    for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[(i + k + n) % n] * w[k + R]; o[i] = s / ws; }
+    for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[open ? Math.max(0, Math.min(n - 1, i + k)) : (i + k + n) % n] * w[k + R]; o[i] = s / ws; }
     return o;
   }
   function median(a, r) {
@@ -593,7 +594,30 @@
       if (on.length > 40) {
         // (its side: the boxes', or where the lane runs clear of the road)
         const vote = (pits.length ? pits.map(p => p[1]) : on.filter(v => Math.abs(v) > hw + 2)).sort((a, b) => a - b);
-        pt = { off, near: nr, side: vote.length && vote[vote.length >> 1] < 0 ? -1 : 1 };
+        const sd = vote.length && vote[vote.length >> 1] < 0 ? -1 : 1, wi = new Float64Array(N), wo = new Float64Array(N);
+        // (the walls either side of the lane, straight across from the lap: metres from the lane's line, 0 where there is none within 14 m)
+        for (let i = 0; i < N; i++) if (nr[i] && off[i] * sd > 0) for (const [w, dir] of [[wi, -1], [wo, 1]]) for (let q = 0.75; q < 14; q += 0.125) {
+          const o = off[i] * sd + dir * q; if (o < 1) break;
+          if (gr.look(C.x[i] - ty[i] * o * sd, C.y[i] + tx[i] * o * sd, C.z[i]) === 6) { w[i] = q; break; }
+        }
+        // (the lane itself, and the marked pit spots: where each is, and by which of the lane's points)
+        const hs = near(pit, 20), spots = [...dummies.keys()].filter(k => /^AC_PIT_\d+$/.test(k)).map(k => { const p = dummies.get(k), q = hs.one(p.x, p.y, 25); return q && [p.x, p.y, q.k]; }).filter(Boolean);
+        // (and the ground along it, with its tilt to the right: where the lane is far from the lap the tables above do not reach)
+        const pn = pit.x.length, pz = new Float64Array(pn), pb = new Float64Array(pn), wl = new Float64Array(pn), wr = new Float64Array(pn);
+        for (let k = 0; k < pn; k++) {
+          const a = Math.max(0, k - 2), b = Math.min(pn - 1, k + 2), dx = pit.x[b] - pit.x[a], dy = pit.y[b] - pit.y[a], l = Math.hypot(dx, dy) || 1;
+          // (the line may be drawn well above the ground, nearer to a second level's: looked for lower down too)
+          let zk = pit.z[k]; const at = e => { const c = gr.look(pit.x[k] - dy / l * e, pit.y[k] + dx / l * e, zk); return c === 255 ? NaN : gr.R.h; };
+          for (const dz of [0, -0.6, -1.2, 0.6]) { zk = pit.z[k] + dz; if (Math.abs(at(0) - pit.z[k]) < 1.6) break; }
+          const h = at(0), r = at(1.5), q = at(-1.5);
+          // (and its walls, straight across from the lane itself: metres to its left and right, 0 where there is none within 14 m)
+          for (const [w, sg] of [[wl, -1], [wr, 1]]) for (let e = 0.75; e < 14; e += 0.125) if (gr.look(pit.x[k] - dy / l * e * sg, pit.y[k] + dx / l * e * sg, zk) === 6) { w[k] = e; break; }
+          pz[k] = isFinite(h) && Math.abs(h - pit.z[k]) < 2 ? h : NaN; pb[k] = isFinite(r) && isFinite(q) && Math.abs(r - q) < 0.5 ? (r - q) / 3 : 0;
+        }
+        // (no ground found, a hole in the driving surfaces: as far under the drawn line as it is along the rest)
+        const under = Array.from(pz, (v, k) => pit.z[k] - v).filter(isFinite).sort((a, b) => a - b), mid = under.length ? under[under.length >> 1] : 0;
+        for (let k = 0; k < pn; k++) if (!isFinite(pz[k])) pz[k] = pit.z[k] - mid;
+        pt = { off, near: nr, side: sd, wi, wo, x: pit.x, y: pit.y, z: gauss(pz, 2, true), b: gauss(pb, 3, true), wl, wr, spots };
       }
     }
     // how it reads: width at the narrow, usual and wide places, and what share of the lap has walls close by

@@ -325,6 +325,13 @@
         const off = pit.off[i] + pit.side * (pit.lane / 2 + 5.5);
         const [x, y, h] = Tracks.pointAt(tr, s, off);
         const team = F1.Data.TEAMS[b];
+        // (an imported circuit's own place for the team; its garage, where ours is drawn, behind it)
+        if (pit.spots) {
+          const q = pit.spots[b], g = pit.workSide * 8.7;
+          addDecor(W, { type: 'garage', x: q.x - Math.sin(q.h) * g, y: q.y + Math.cos(q.h) * g, h: q.h, w: 14, d: 9, team, r: 10 });
+          addDecor(W, { type: 'box', x: q.x, y: q.y, h: q.h, team, r: 4 });
+          continue;
+        }
         addDecor(W, { type: 'garage', x, y, h, w: 14, d: 9, team, r: 10 });
         const [bx, by] = Tracks.pointAt(tr, s, pit.off[i] + pit.side * 2.6);
         addDecor(W, { type: 'box', x: bx, y: by, h, team, r: 4 });
@@ -332,7 +339,7 @@
       // pit building roof spanning the garages
       const s0 = pit.boxS[9] - 12, s1 = pit.boxS[0] + 12 + (pit.boxS[0] < pit.boxS[9] ? tr.L : 0);
       const pts = [];
-      for (let s = s0; s <= s1; s += 6) {
+      if (!pit.path) for (let s = s0; s <= s1; s += 6) {
         const i = Math.floor(((s % tr.L) + tr.L) % tr.L / tr.ds) % tr.N;
         if (isNaN(pit.off[i])) continue;
         const o = pit.off[i] + pit.side * (pit.lane / 2 + 10);

@@ -68,7 +68,7 @@
       L[i] = under(tr.kerbL0 || tr.kerbL, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(0) ? 1.45 : 0.55);
       R[i] = under(tr.kerbR0 || tr.kerbR, i) ? tr.hwA[i] + over : tr.hwA[i] - (soft(1) ? 1.45 : 0.55);
       // (and never so near a street's barrier that the car brushes it: half its width and a hand)
-      if (tr.barr) { L[i] = Math.min(L[i], tr.barr[0][i] - 1.3); R[i] = Math.min(R[i], tr.barr[1][i] - 1.3); }
+      if (tr.barr) { const g = tr.def && tr.def.imported ? 1.7 : 1.3; L[i] = Math.min(L[i], tr.barr[0][i] - g); R[i] = Math.min(R[i], tr.barr[1][i] - g); } // (an imported wall stands at its line, ours 0.4 m beyond)
     }
     return { L, R, clamp: (i, o) => (o < -L[i] ? -L[i] : o > R[i] ? R[i] : o) };
   }
@@ -727,7 +727,7 @@
   function wallSafe(tr, off0) {
     if (!tr.barr || !tr.runT || !/^gen/.test(tr.id || '')) return off0;
     const N = tr.N, ds = tr.ds, w = i => ((i % N) + N) % N, E = lineLimits(tr);
-    const face = (side, i) => tr.barr[side][i] + (tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4); // (as race.js barrierFace)
+    const face = (side, i) => tr.barr[side][i] + (tr.def && tr.def.imported ? 0 : tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4); // (as race.js barrierFace)
     const v = speedProfile(tr, lineFromOffsets(tr, off0), Car.SPEC);
     const B = Math.max(1, Math.round(10 / ds));
     let off = off0, changed = false;

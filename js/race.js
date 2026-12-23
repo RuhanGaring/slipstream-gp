@@ -440,6 +440,7 @@
   // Where the barrier's face is, as drawn: a concrete or armco wall stands 0.45 m beyond the
   // track edge, a tyre wall at a gravel trap reaches 0.5 m inside it.
   function barrierFace(tr, side, i) {
+    if (tr.def.imported) return tr.barr[side][i]; // (its own wall, where it was measured)
     return tr.barr[side][i] + (tr.runT[side][i] === F1.SURF.GRAVEL ? -0.5 : 0.4);
   }
 
@@ -746,11 +747,14 @@
     c.ctl.throttle = a[0]; c.ctl.brake = 0;
   }
 
+  const LANE_Q = {};
   function wallCollide(race, c) {
     const tr = race.track;
     const i0 = c.loc.i;
+    // (an imported circuit's lane where it leaves the lap's samples behind: its own walls, not theirs)
+    const far = c.inPit && tr.pit.farI && tr.pit.farI[i0] ? Tracks.laneAt(tr, c.x, c.y, i0, LANE_Q) : null;
     // nothing of the car reaches further than 3.4 m from its centre: well inside the track, no walls to test
-    {
+    if (!far) {
       let f0 = barrierFace(tr, 0, i0), f1 = barrierFace(tr, 1, i0);
       const pw = tr.pit.wall[i0];
       if (!isNaN(pw)) { if (tr.pit.side > 0) f1 = Math.min(f1, pw); else f0 = Math.min(f0, pw); }
@@ -761,6 +765,12 @@
     for (let k = 0; k < NC; k++) {
       const px = _cx[k], py = _cy[k], rad = _cr[k];
       if (!rad) continue;
+      if (far) {
+        const W = tr.pit.path, q = U.clamp(far.k + Math.round((px - W.x[far.k]) * W.tx[far.k] + (py - W.y[far.k]) * W.ty[far.k]), 0, W.n - 1);
+        const e = -(px - W.x[q]) * W.ty[q] + (py - W.y[q]) * W.tx[q], s1 = e > 0 ? 1 : -1, over = Math.abs(e) + rad - (e > 0 ? W.wr[q] : W.wl[q]);
+        if (over > best) { best = over; bnx = W.ty[q] * s1; bny = -W.tx[q] * s1; bx = px - bnx * rad; by = py - bny * rad; bk = k; }
+        continue;
+      }
       const along = (px - c.x) * tr.tx[i0] + (py - c.y) * tr.ty[i0];
       const i = (i0 + Math.round(along / tr.ds) + tr.N) % tr.N;
       const d = (px - tr.x[i]) * tr.nx[i] + (py - tr.y[i]) * tr.ny[i];
@@ -772,8 +782,8 @@
       if (!isNaN(pw) && sg === tr.pit.side) {
         const carSideIn = Math.abs(c.loc.d) < pw; // car centre on the track side
         if (carSideIn && Math.abs(d) + rad > pw) { const p2 = Math.abs(d) + rad - pw; if (p2 > pen) { pen = p2; } }
-        else if (!carSideIn && Math.abs(d) - rad < pw + 0.6) {
-          const p2 = pw + 0.6 - (Math.abs(d) - rad);
+        else if (!carSideIn && Math.abs(d) - rad < (tr.pit.wallL ? tr.pit.wallL[i] : pw + 0.6)) {
+          const p2 = (tr.pit.wallL ? tr.pit.wallL[i] : pw + 0.6) - (Math.abs(d) - rad);
           if (p2 > pen) { pen = p2; nx = -nx; ny = -ny; }
         }
       }
@@ -781,7 +791,7 @@
     }
     if (best <= 0) return;
     c.x += bnx * best; c.y += bny * best;
-    for (let pass = 0; pass < 2 && wallPush(tr, c, i0); pass++);
+    for (let pass = 0; pass < 2 && !far && wallPush(tr, c, i0); pass++);
     const rx = bx - c.x, ry = by - c.y;
     const vcx = c.vx - c.r * ry, vcy = c.vy + c.r * rx;
     const vn = vcx * bnx + vcy * bny;
@@ -1092,13 +1102,15 @@
     const s = (c.loc.s - 20 + tr.L) % tr.L;
     const i = Math.floor(s / tr.ds);
     const lane = c.brain && c.brain.pit && c.brain.pit.phase !== 'approach' && !isNaN(tr.pit.off[i]);
-    const [x, y, h] = Tracks.pointAt(tr, s, lane ? tr.pit.off[i] - tr.pit.side * 1.8 : tr.line.off[i]);
+    let [x, y, h] = Tracks.pointAt(tr, s, lane ? tr.pit.off[i] - tr.pit.side * 1.8 : tr.line.off[i]);
+    // (an imported circuit's lane: on its own line, js/ai.js pitDrive)
+    const W = lane && c.brain.pit.u != null && tr.pit.path; if (W) { const k = c.brain.pit.u = Math.max(0, Math.floor(c.brain.pit.u) - 12); x = W.x[k]; y = W.y[k]; h = Math.atan2(W.ty[k], W.tx[k]); }
     const keepDist = c.dist - 20;
     // (three resets in a minute is a car that cannot go on)
     if ((!c.isPlayer || race.autoPlayer) && race.time - (c.recT || -1e9) < 25) { c.recN = (c.recN || 0) + 1; if (c.recN >= 2) c.incident = true; } else c.recN = 0;
     c.recT = race.time;
     Car.place(c, x, y, h);
-    Tracks.locate(tr, x, y, i, c.loc);
+    Tracks.locate(tr, x, y, W ? W.i[c.brain.pit.u] : i, c.loc);
     c.vx = Math.cos(h) * 12; c.vy = Math.sin(h) * 12;
     c.dist = keepDist; c.prevS = c.loc.s;
     c.ghostT = 3;
@@ -1547,7 +1559,8 @@
       // can go by (it stood in the lane for the rest of the race and the whole field queued behind it)
       if (car.inPit && tr.pit && tr.pit.boxS) {
         const P = tr.pit, bs = P.boxS[car.team.idx], bi = Math.floor(bs / tr.ds) % tr.N, o = isNaN(P.off[bi]) ? NaN : P.off[bi] + P.side * (P.lane / 2 - 0.8);
-        if (!isNaN(o)) { const pt = Tracks.pointAt(tr, bs - 6, o), h = Math.atan2(tr.ty[bi], tr.tx[bi]); Car.place(car, pt[0], pt[1], h); Tracks.locate(tr, pt[0], pt[1], bi, car.loc); }
+        if (P.spots) { const q = P.spots[car.team.idx]; Car.place(car, q.x, q.y, q.h); Tracks.locate(tr, q.x, q.y, bi, car.loc); }
+        else if (!isNaN(o)) { const pt = Tracks.pointAt(tr, bs - 6, o), h = Math.atan2(tr.ty[bi], tr.tx[bi]); Car.place(car, pt[0], pt[1], h); Tracks.locate(tr, pt[0], pt[1], bi, car.loc); }
         car.inPit = false; if (car.brain) car.brain.pit = null;
       } else if (Math.abs(car.loc.d) < tr.hwA[car.loc.i] + 1.5) { // stopped on the track: it is pushed to the verge
         const pt = Tracks.pointAt(tr, car.loc.s, sg * (tr.hwA[car.loc.i] + 2.6));

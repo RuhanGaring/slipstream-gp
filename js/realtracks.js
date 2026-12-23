@@ -35,6 +35,118 @@
     for (let i = 0; i < n; i++) { let s = 0; for (let k = -R; k <= R; k++) s += a[(i + k + n) % n] * w[k + R]; out[i] = s / ws; }
     return out;
   }
+  // An imported circuit's pit lane: the track's own, whatever its shape. Ours is a distance out from the lap at every
+  // sample, which cannot say all that a real lane does: Monaco's swings in round the inside of the last corner, Spa's
+  // cuts across behind La Source. So the lane is kept as a line in the world (pit.path: points a metre apart, with where
+  // each is on the lap), the cars steer along that (js/ai.js pitDrive), and the distance out is only read off it. The
+  // teams' places are the track's own marked pit spots, on whichever side of the lane its garages are (Monaco's stand
+  // between the lane and the track), and the walls either side of the lane are where they were measured.
+  function ownLane(D, g, pit, pitOff, pitWall) {
+    const { N, ds, L, x, y, tx, ty, nx, ny, hwA, barr, wall } = g, P = D.pit, side = P.side || 1, ps = side > 0 ? 1 : 0, n0 = P.x.length;
+    const mod = i => ((i % N) + N) % N, X = P.x, Y = P.y, at = new Int32Array(n0), lat = new Float64Array(n0);
+    // where on the lap a point is: the nearest sample, looked for ahead of the last one's only, 80 m, or 500 where the lane
+    // has left the lap behind it (Silverstone's cuts off three hundred metres of it)
+    const d2 = (i, k) => (x[i] - X[k]) ** 2 + (y[i] - Y[k]) ** 2, ahead = Math.round(80 / ds);
+    const onLap = (i0, a, b) => { let r = i0, rd = Infinity; const look = m => { for (let q = -2; q <= m; q++) { const i = mod(i0 + q), d = (x[i] - a) ** 2 + (y[i] - b) ** 2; if (d < rd) { rd = d; r = i; } } }; look(ahead); if (rd > 1200) look(Math.round(500 / ds)); return r; };
+    let i0 = 0; for (let i = 1; i < N; i++) if (d2(i, 0) < d2(i0, 0)) i0 = i;
+    for (let k = 0; k < n0; k++) {
+      const b = onLap(i0, X[k], Y[k]);
+      at[k] = i0 = b; lat[k] = ((X[k] - x[b]) * nx[b] + (Y[k] - y[b]) * ny[b]) * side;
+    }
+    // the lane proper: the run clear of the road with the most pit spots beside it, then the longest, across breaks of
+    // up to 30 m; and on from both its ends to where it meets the road's edge
+    const spots = P.spots || [], clear = k => lat[k] > hwA[at[k]] + 2, runs = [];
+    for (let k = 0; k < n0; k++) if (clear(k)) { const r = runs[runs.length - 1]; if (r && k - r.b <= 30) r.b = k; else runs.push({ a: k, b: k }); }
+    for (const r of runs) { r.m = spots.filter(s => s[2] >= r.a && s[2] <= r.b).length; r.v = r.m * 1e4 + r.b - r.a; }
+    const R = runs.sort((a, b) => b.v - a.v)[0];
+    if (!R || R.b - R.a < 60) return false;
+    let a = R.a, b = R.b;
+    while (a > 0 && R.a - a < 200 && lat[a - 1] > hwA[at[a - 1]] - 1) a--;
+    while (b < n0 - 1 && b - R.b < 200 && lat[b + 1] > hwA[at[b + 1]] - 1) b++;
+    // (40 m along the road's edge before and after, easing from the lane's own place there)
+    // (on the track's own line where that goes on over the road; where it ends short, eased to the road's edge)
+    const EASE = 40, a1 = a, b1 = b; while (a > 0 && a1 - a < EASE && lat[a - 1] > 0) a--; while (b < n0 - 1 && b - b1 < EASE && lat[b + 1] > 0) b++;
+    const eA = EASE - (a1 - a), eB = EASE - (b - b1), px = [], py = [], src = [], J = [], edge = (i, k, t) => { const e = hwA[i] - 1.8, o = (e + (lat[k] - e) * U.smooth(t)) * side; px.push(x[i] + nx[i] * o); py.push(y[i] + ny[i] * o); src.push(k); };
+    for (let q = Math.round(eA / ds); q > 0; q--) edge(mod(at[a] - q), a, 1 - q * ds / eA);
+    for (let k = a; k <= b; k++) { px.push(X[k]); py.push(Y[k]); src.push(k); }
+    for (let q = 1; q <= Math.round(eB / ds); q++) edge(mod(at[b] + q), b, 1 - q * ds / eB);
+    const cum = [0]; for (let k = 1; k < px.length; k++) cum.push(cum[k - 1] + Math.hypot(px[k] - px[k - 1], py[k] - py[k - 1]));
+    const n = Math.floor(cum[cum.length - 1]) + 1, wx = new Float64Array(n), wy = new Float64Array(n);
+    for (let k = 0, j = 0; k < n; k++) { while (j < cum.length - 2 && cum[j + 1] < k) j++; const t = Math.min(1, (k - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j])); wx[k] = px[j] + (px[j + 1] - px[j]) * t; wy[k] = py[j] + (py[j + 1] - py[j]) * t; J.push(src[j]); }
+    const ease = A => { const o = Float64Array.from(A); for (let k = 0; k < n; k++) { const r = Math.min(4, k, n - 1 - k); let s = 0; for (let q = -r; q <= r; q++) s += A[k + q]; o[k] = s / (2 * r + 1); } return o; };
+    const W = { n, x: ease(ease(wx)), y: ease(ease(wy)), tx: new Float64Array(n), ty: new Float64Array(n), kap: new Float64Array(n), i: new Int32Array(n), lat: new Float64Array(n) };
+    for (let k = 0; k < n; k++) { const p = Math.max(0, k - 1), q = Math.min(n - 1, k + 1), dx = W.x[q] - W.x[p], dy = W.y[q] - W.y[p], l = Math.hypot(dx, dy) || 1; W.tx[k] = dx / l; W.ty[k] = dy / l; }
+    for (let k = 0; k < n; k++) { const p = Math.max(0, k - 4), q = Math.min(n - 1, k + 4); W.kap[k] = U.wrapAngle(Math.atan2(W.ty[q], W.tx[q]) - Math.atan2(W.ty[p], W.tx[p])) / Math.max(1, q - p); }
+    let i1 = mod(at[a] - Math.round(eA / ds) - 2);
+    for (let k = 0; k < n; k++) {
+      const bi = onLap(i1, W.x[k], W.y[k]);
+      W.i[k] = i1 = bi; W.lat[k] = ((W.x[k] - x[bi]) * nx[bi] + (W.y[k] - y[bi]) * ny[bi]) * side;
+    }
+    // its ground: the lap's own tables carry it wherever they reach; past them, and where the lap has no sample beside it
+    // (behind a bend) or where the lane runs across the lap's samples more than along them (round the inside of Monaco's last
+    // corner), the heights and the walls measured along the lane itself (Tracks.laneAt)
+    W.z = new Float64Array(n); W.b = new Float64Array(n); W.far = new Uint8Array(n); W.wl = new Float64Array(n); W.wr = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const j = J[k], bd = (X[j] - W.x[k]) ** 2 + (Y[j] - W.y[k]) ** 2;
+      W.z[k] = P.z[j]; W.b[k] = P.b[j]; W.wl[k] = P.wl[j] || 12; W.wr[k] = P.wr[j] || 12;
+      const i = W.i[k], al = (W.x[k] - x[i]) * tx[i] + (W.y[k] - y[i]) * ty[i];
+      const c0 = Math.max(0, k - 5), c1 = Math.min(n - 1, k + 5);
+      // (or the tables' ground there is another level's: Silverstone's lane comes out 3 m under the ground beside the road)
+      const nl = D.nl, tb = D.z[i] + D.hA[i * nl + Math.max(0, Math.min(nl - 1, Math.round((W.lat[k] * side - D.lat0) / D.latStep)))] * 0.001;
+      if (bd < 9 && W.lat[k] > hwA[i] + 2 && (W.lat[k] > 34 || Math.abs(tb - W.z[k]) > 0.2 || Math.abs(al) > 3 || Math.abs(W.lat[c1] - W.lat[c0]) > 0.6 * (c1 - c0))) W.far[k] = 1;
+    }
+    { const F = W.far.slice(); for (let k = 0; k < n; k++) if (F[k]) for (let q = Math.max(0, k - 6); q <= Math.min(n - 1, k + 6); q++) if (W.lat[q] > hwA[W.i[q]] + 2) W.far[q] = 1; }
+    // (by lap sample: the first and last of the lane's far points there, one more than each, 0 for none)
+    if (W.far.some(v => v)) { const f = pit.farI = new Int32Array(N), g = pit.farE = new Int32Array(N); for (let k = 0; k < n; k++) if (W.far[k]) for (let q = -3; q <= 3; q++) { const i = mod(W.i[k] + q); if (!f[i]) f[i] = k + 1; g[i] = k + 1; } }
+    // the distance out, read off it (where the lane cuts across behind a bend, the samples of the bend stand between the two sides')
+    const sA = W.i[0], span = (W.i[n - 1] - sA + N) % N, sum = new Float64Array(span + 1), cnt = new Uint16Array(span + 1);
+    for (let k = 0; k < n; k++) { const q = (W.i[k] - sA + N) % N; if (q <= span) { sum[q] += W.lat[k]; cnt[q]++; } }
+    for (let q = 0, l = 0; q <= span; q++) { if (cnt[q]) { sum[q] /= cnt[q]; l = q; continue; } let m = q; while (!cnt[m]) m++; sum[q] = sum[l] + (sum[m] / cnt[m] - sum[l]) * (q - l) / (m - l); }
+    let far = 0; for (let q = 0; q <= span; q++) { pitOff[mod(sA + q)] = sum[q] * side; far = Math.max(far, sum[q]); }
+    // the teams' places
+    const T = Tracks(), hand = [], own = spots.map(s => { let b2 = -1, bd = 400; for (let k = 0; k < n; k++) { const d = (W.x[k] - s[0]) ** 2 + (W.y[k] - s[1]) ** 2; if (d < bd) { bd = d; b2 = k; } } return b2 < 0 ? null : { k: b2, e: -(s[0] - W.x[b2]) * W.ty[b2] + (s[1] - W.y[b2]) * W.tx[b2] }; })
+      .filter(s => s && s.k > EASE + 10 && s.k < n - EASE - 10 && Math.abs(s.e) > 1.8 && Math.abs(s.e) < 16);
+    const room = (k, sg) => { const v = (sg === side ? P.wo : P.wi)[W.i[k]]; return v > 0 ? v : 12; }; // (metres from the lane's line to the first wall on that hand)
+    let vote = 0; for (const s of own) vote += Math.sign(s.e);
+    // (no marked spots: the side with more room between the lane and its wall)
+    if (!own.length) for (let k = EASE; k < n - EASE; k++) vote += Math.sign(room(k, 1) - room(k, -1)) || side * 0.01;
+    const ws = vote >= 0 ? 1 : -1, mine = own.filter(s => Math.sign(s.e) === ws).sort((p, q) => p.k - q.k);
+    // (where the spots stand in two rows, the row at the garages; one to every 8 m)
+    const es = mine.map(s => Math.abs(s.e)).sort((p, q) => p - q), eT = es.length ? es[Math.floor(es.length * 0.9)] : Math.min(4.5, 0), row = [];
+    for (const s of mine) if (Math.abs(s.e) > eT - 1.2 && (!row.length || s.k - row[row.length - 1].k >= 8)) row.push(s);
+    if (row.length >= 10) for (let q = 0; q < 10; q++) hand.push(row[Math.round((row.length - 1) * (1 - q / 9))]);
+    else {
+      // (fewer: ten evenly along the row, made longer about its middle where they would stand closer than 8 m)
+      const lo = EASE + 12, hi = n - EASE - 12, m = mine.length ? (mine[0].k + mine[mine.length - 1].k) / 2 : (lo + hi) / 2, len = Math.min(hi - lo, Math.max(mine.length ? mine[mine.length - 1].k - mine[0].k : 126, 9 * 8.5)), c = U.clamp(m, lo + len / 2, hi - len / 2);
+      for (let q = 0; q < 10; q++) { const k = Math.round(c + len * (0.5 - q / 9)), e = eT || U.clamp(room(k, ws) - 3.6, 2.6, 4.5); hand.push({ k, e: e * ws }); }
+    }
+    pit.spots = hand.map(({ k, e }) => ({ u: k, e, x: W.x[k] - W.ty[k] * e, y: W.y[k] + W.tx[k] * e, h: Math.atan2(W.ty[k], W.tx[k]) }));
+    pit.boxS = hand.map(({ k }) => ((((W.i[k] * ds + (W.x[k] - x[W.i[k]]) * tx[W.i[k]] + (W.y[k] - y[W.i[k]]) * ty[W.i[k]]) % L) + L) % L));
+    pit.workSide = ws; pit.path = W; pit.side = side;
+    // the speed limit: the stretch clear of the road, the teams' places well inside it
+    let c0 = EASE, c1 = n - 1 - EASE; while (c0 < n && W.lat[c0] < hwA[W.i[c0]] + 3) c0++; while (c1 > 0 && W.lat[c1] < hwA[W.i[c1]] + 3) c1--;
+    c0 = Math.min(c0, hand[9].k - 20); c1 = Math.max(c1, hand[0].k + 20);
+    pit.sIn = W.i[0] * ds; pit.sOut = W.i[n - 1] * ds; pit.len = span * ds; pit.offset = far;
+    pit.limU = [Math.max(0, c0), Math.min(n - 1, c1)]; pit.limitIn = W.i[Math.max(0, c0)] * ds; pit.limitOut = W.i[Math.min(n - 1, c1)] * ds;
+    // the walls: between the road and the lane (its face on either side), and beyond the lane
+    const lane = pit.wallL = new Float64Array(N).fill(NaN), out = new Float64Array(N).fill(NaN), k0 = hand[9].k - 12, k1 = hand[0].k + 12, eM = Math.max(...hand.map(h => Math.abs(h.e))), box = new Uint8Array(N);
+    for (let k = Math.max(0, k0); k <= Math.min(n - 1, k1); k++) box[W.i[k]] = 1;
+    for (let q = 0; q <= span; q++) {
+      const i = mod(sA + q), o = sum[q], po = P.off[i] * side, true1 = P.near[i] && Math.abs(po - o) < 2.5; // (the walls stand where they were found, not eased as the barriers are: the wall's end is where cars turn in or out; measured from the survey's line)
+      const wi = true1 && P.wi[i] > 0 ? o - po + P.wi[i] : NaN, wo = true1 && P.wo[i] > 0 ? po - o + P.wo[i] : NaN;
+      const need = (sg, v) => Math.max(v, box[i] && ws === sg * side ? eM + 2.4 : 1.6);
+      out[i] = o + need(1, wo === wo ? wo : 6.5);
+      if (o < hwA[i] + 2.4) continue;
+      const w0 = D.barr[ps][i], t1 = w0 < o - 1.4 ? w0 : NaN, t2 = wi === wi ? o - need(-1, wi) : NaN;
+      if (t1 !== t1 && t2 !== t2) continue;
+      const w = Math.max(hwA[i] + 0.3, t1 === t1 ? t1 : t2 - 0.3); pitWall[i] = Math.min(w, o - 1.6); lane[i] = Math.max(pitWall[i], t2 === t2 ? t2 : t1 + 0.3);
+    }
+    for (let q = 0; q <= span; q++) { const i = mod(sA + q); let v = out[i]; for (let r = -2; r <= 2; r++) { const u = out[mod(i + r)]; if (u > v) v = Math.max(v, u - Math.abs(r) * 1.5); } barr[ps][i] = v; }
+    pit.eM = eM;
+    // (and as the lane itself has them, clear of the cars in it and at the teams' places)
+    for (let k = 0; k < n; k++) { const at = k >= k0 && k <= k1; W.wl[k] = Math.max(W.wl[k], at && ws < 0 ? eM + 2.4 : 1.6); W.wr[k] = Math.max(W.wr[k], at && ws > 0 ? eM + 2.4 : 1.6); }
+    return true;
+  }
   // running median round the lap, r samples either side
   function medLoop(a, r) {
     const n = a.length, out = new Float64Array(n), w = [];
@@ -136,9 +248,9 @@
       return m;
     });
     // (an imported circuit is drawn with its own walls, so the road is fitted between them: its drawn width eases in
-    // at 1 in 10 to leave 0.6 m to the nearer one. On ours the walls are drawn where we put them, and give way below)
+    // at 1 in 10 to leave a metre to the nearer one. On ours the walls are drawn where we put them, and give way below)
     if (def.imported) {
-      for (let i = 0; i < N; i++) hwA[i] = Math.min(hwA[i], Math.max(3, Math.min(wall[0][i], wall[1][i]) - 0.6));
+      for (let i = 0; i < N; i++) hwA[i] = Math.min(hwA[i], Math.max(3, Math.min(wall[0][i], wall[1][i]) - 1));
       for (let q = 1; q < 2 * N; q++) hwA[q % N] = Math.min(hwA[q % N], hwA[(q - 1) % N] + 0.1 * ds);
       for (let q = 2 * N - 1; q > 0; q--) hwA[(q - 1) % N] = Math.min(hwA[(q - 1) % N], hwA[q % N] + 0.1 * ds);
     }
@@ -180,7 +292,8 @@
     // ---- pit lane: the surveyed lane, as an offset from the centreline ----
     const pit = { side: 1, offset: 20, lane: def.pitLane || 11, entry: 0, exit: 0 };
     const pitOff = new Float64Array(N).fill(NaN), pitWall = new Float64Array(N).fill(NaN);
-    if (D.pit) {
+    const lane = !!(def.imported && D.pit && D.pit.wl && ownLane(D, { N, ds, L, x, y, tx, ty, nx, ny, hwA, barr, wall }, pit, pitOff, pitWall));
+    if (D.pit && !lane) {
       let off = D.pit.off, near = D.pit.near;
       const side = D.pit.side || 1;
       pit.side = side;
@@ -306,7 +419,7 @@
     pit.entry = pit.sIn - L; pit.exit = pit.sOut;
     pit.off = pitOff; pit.wall = pitWall; pit.limit = 80 / 3.6;
     // ten boxes: the surveyed pit boxes inside the speed limit, spread down the lane
-    {
+    if (!pit.boxS) {
       const T = Tracks(), inLim = s => T.inRange({ L }, s, pit.limitIn, pit.limitOut);
       // (one box to every 8 m at the most: some surveys list a garage twice)
       const cand = [];
@@ -337,7 +450,7 @@
         if (lat / 2 < lim) lim = def.imported ? Math.min(lim, Math.max(hwA[i] + 0.6, lat / 2)) : Math.max(hwA[i] + 1.2, lat / 2);
       });
       // (the pit lane keeps its room, whatever runs beyond it)
-      if (!isNaN(pitOff[i]) && sgn === pit.side) lim = Math.max(lim, Math.abs(pitOff[i]) + pit.lane / 2 + 1.0);
+      if (!isNaN(pitOff[i]) && sgn === pit.side) { if (lane) continue; lim = Math.max(lim, Math.abs(pitOff[i]) + pit.lane / 2 + 1.0); }
       let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, kap[(i + q + N) % N] * sgn);
       if (c > 1e-4) {
         const need = !isNaN(pitOff[i]) && sgn === pit.side ? Math.abs(pitOff[i]) + pit.lane / 2 + 0.3 : hwA[i] + 0.3;
@@ -387,6 +500,31 @@
     // between the road's edge and the barrier no raised pavement or gutter inside a wall (a town's
     // kerbstones stand beyond its barriers; a car that runs wide meets the barrier, not a 15 cm step
     // that throws it into a spin)
+    // (an imported circuit is drawn with the ground it has, so it is driven on as it is, slopes and all: only a step, a
+    // kerbstone's or a seam's, is made a ramp a car can roll over, 6 cm in half a metre, 2.5 cm right beside the road, or
+    // half as steep again as the ground is there over 2 m. A wall's top, or a ledge of over 25 cm, is no ground: what
+    // is before it goes on under it, and the car meets the wall)
+    if (def.imported && !D.flatDone) {
+      D.flatDone = D.laneDone = true;
+      const H = P.h, road = c => c === 0 || c === 1 || c === 5, sgnPit = sg => sg === pit.side;
+      const cell = d => Math.max(0, Math.min(nl - 1, mid + Math.round(d / st)));
+      const walk = (i, from, to) => {
+        const sg = to > from ? 1 : -1;
+        for (let k = from + sg; (to - k) * sg >= 0; k += sg) {
+          const q = i * nl + k, was = H[q - sg]; if (road(C[q]) && Math.abs(k - mid) * st < hwA[i] + 3) continue;
+          const q4 = i * nl + Math.max(0, Math.min(nl - 1, k + 3 * sg)), dh = Math.abs(H[q] - was);
+          if ((C[q] === 6 && dh > 60) || (dh > 250 && Math.abs(H[q4] - was) < 2 * dh)) { H[q] = was; continue; }
+          const r = Math.max(C[q] === 2 && Math.abs(k - mid) * st < hwA[i] + 3 ? 25 : 60, Math.abs(H[q4] - was) * 0.375);
+          H[q] = Math.max(was - r, Math.min(was + r, H[q]));
+        }
+      };
+      // (out from the road to its barriers; past a pit wall the lane has a height of its own, and it goes out from that)
+      for (let i = 0; i < N; i++) for (let side = 0; side < 2; side++) {
+        const sg = side ? 1 : -1, end = mid + sg * Math.ceil((barr[side][i] + 1) / st), o = pitOff[i], w = pitWall[i], c = cell(o);
+        if (sgnPit(sg) && o === o && w === w && Math.abs(c - mid) * st > w + 0.5) { const m = cell(sg * w); walk(i, mid, m); walk(i, c, m + sg); walk(i, c, Math.max(0, Math.min(nl - 1, end))); }
+        else walk(i, mid, Math.max(0, Math.min(nl - 1, end)));
+      }
+    }
     if (!D.flatDone) {
       D.flatDone = true;
       const H = P.h, road = c => c === 0 || c === 1 || c === 5;

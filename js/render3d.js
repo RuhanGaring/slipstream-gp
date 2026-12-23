@@ -306,6 +306,34 @@
     return Math.max(h, h + (full - h) * t);
   }
 
+  // a flat strip along an imported circuit's pit lane (js/realtracks.js ownLane), between two distances from the lane's
+  // own line (metres, + to its right) at each of its points k0 to k1; NaN leaves a gap. ln: the asphalt shader's coordinates
+  function laneStrip(acc, tr, k0, k1, fa, fb, lift, c, ln) {
+    const W = tr.pit.path, q = {}, sg = tr.pit.side; let prev = -1;
+    for (let k = k0; k <= k1; k++) {
+      const ea = fa(k), eb = fb(k); if (!(eb > ea)) { prev = -1; continue; }
+      let first = -1;
+      for (const e of [ea, eb]) {
+        const x = W.x[k] - W.ty[k] * e, z = W.y[k] + W.tx[k] * e, g = Tracks.roadUnder(tr, x, z, W.i[k], q), v = acc.v(x, g.z + lift, z, 0, 1, 0, e / 9, k / 9, c);
+        if (first < 0) first = v; if (ln) { const d = W.lat[k] * sg + e; ln.push(W.i[k] * tr.ds, d, d + 40, 0); }
+      }
+      if (prev >= 0) { acc.t(prev, prev + 1, first + 1); acc.t(prev, first + 1, first); }
+      prev = first;
+    }
+  }
+  // its paved edges: 11 m wide where there is room, up to the garages' doors along the teams' places, peeling away from
+  // the road's edge at either end
+  function laneEdges(tr) {
+    const pit = tr.pit, W = pit.path, L2 = pit.lane / 2, ws = pit.workSide, k0 = pit.spots[9].u - 14, k1 = pit.spots[0].u + 14, out = pit.side;
+    const e = (k, sg) => {
+      if (ws === sg && k >= k0 && k <= k1) return pit.eM + 4.4;
+      let w = Math.min(L2, (sg > 0 ? W.wr[k] : W.wl[k]) - 0.1);
+      if (sg === out) { const t = U.smooth(Math.min(1, Math.min(k, W.n - 1 - k) / 50)), r = tr.hwA[W.i[k]] - W.lat[k]; w = r + (w - r) * t; }
+      return w;
+    };
+    return { l: k => -e(k, -1), r: k => e(k, 1) };
+  }
+
   // vertical faces along an offset path: inner face (and top + outer face when thick)
   function wallRun(acc, tr, i0, i1, df, y0, y1, uLen, vLen, thick, c, plainBack) {
     const N = tr.N;
@@ -3754,7 +3782,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (along the garages the lane is paved up to their doors: a strip of turf lay between)
       const gz = k => !W2.town && Tracks.inRange(tr, k * tr.ds, tr.pit.boxS[9] - 16, tr.pit.boxS[0] + 16), apr = k => (gz(k) ? 2.2 : 0);
       const sdp = tr.pit.side > 0 ? 1 : -1, outA = k => pitOuter(k) + apr(k), innA = k => Math.abs(tr.pit.off[k]) - L2;
-      for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {
+      if (tr.pit.path) { const e = laneEdges(tr); laneStrip(p, tr, 0, tr.pit.path.n - 1, e.l, e.r, -0.006, null, ln); }
+      else for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {
         const fa = k => (sdp > 0 ? innA(k) : -outA(k)), fb = k => (sdp > 0 ? outA(k) : -innA(k));
         ribbon(p, tr, i0, i1 - 1, fa, fb, -0.006, 9);
         // (its coordinates for the asphalt's shader: along the lap, across, and a racing line 40 m off)
@@ -3906,7 +3935,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // the lane's two lines: the inner one only where the lane has left the track (it starts at the
       // track's edge, as the pit entry line does, never across the racing surface), the outer one along
       // the drawn edge once it stands clear of the track's own edge line
-      for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {
+      if (tr.pit.path) {
+        const W = tr.pit.path, e = laneEdges(tr), clear = (k, v) => (W.lat[k] + v * tr.pit.side > hwA[W.i[k]] + 0.35 ? v : NaN), n1 = W.n - 1;
+        laneStrip(pa, tr, 0, n1, k => clear(k, Math.max(e.l(k), -L2) + 0.05), k => clear(k, Math.max(e.l(k), -L2) + 0.3), 0.008, white);
+        laneStrip(pa, tr, 0, n1, k => clear(k, Math.min(e.r(k), L2) - 0.3), k => clear(k, Math.min(e.r(k), L2) - 0.05), 0.008, white);
+        for (const k of tr.pit.limU) laneStrip(pa, tr, k, Math.min(n1, k + 1), k => Math.max(e.l(k), -L2) + 0.05, k => Math.min(e.r(k), L2) - 0.05, 0.009, white);
+      } else for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {
         const sdp = tr.pit.side > 0 ? 1 : -1, inn = k => Math.abs(tr.pit.off[k]) - L2;
         const inL = (k, e) => (inn(k) < hwA[mod(k, N)] - 0.02 ? NaN : sdp * (inn(k) + e)), outL = (k, e) => (pitOuter(k) < hwA[mod(k, N)] + 0.35 ? NaN : sdp * (pitOuter(k) - e));
         ribbon(pa, tr, i0, i1 - 1, k => (sdp > 0 ? inL(k, 0.05) : inL(k, 0.3)), k => (sdp > 0 ? inL(k, 0.3) : inL(k, 0.05)), 0.008, 9, white);
@@ -3967,7 +4001,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       // the pit lane's speed limit, where it starts and ends: a white line across the lane (F1 Sporting
       // Regulations, art. 34), at the very places the race enforces it (tr.pit.limitIn, limitOut)
-      if (!W2.town) for (const s of [tr.pit.limitIn, tr.pit.limitOut]) {
+      if (!W2.town && !tr.pit.path) for (const s of [tr.pit.limitIn, tr.pit.limitOut]) {
         const k = mod(Math.round(s / tr.ds), N), o = tr.pit.off[k];
         if (!isNaN(o)) quad(s, s + 0.3, o - L2 + 0.05, o + L2 - 0.05, white, 0.009);
       }
@@ -4716,7 +4750,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const canopy = new Batch(false), kit = new Batch(true), boom = new Batch(false), lens = new Batch(true), stand = new Batch(true);
       const box = new THREE.BoxGeometry(1, 1, 1), pl = new THREE.PlaneGeometry(1, 1), tyre = new THREE.CylinderGeometry(0.33, 0.33, 1, 12);
       const G = W2.decor.filter(it => it.type === 'garage');
-      const H = 5.8, D = 9, OH = 4.6, RD = 6.2, f = pit.side > 0 ? -1 : 1; // f: local z of the face that looks onto the pit lane
+      const H = 5.8, D = 9, OH = 4.6, RD = 6.2, f = (pit.workSide || pit.side) > 0 ? -1 : 1; // f: local z of the face that looks onto the pit lane
       const dim = (c, k) => { const q = col(c); return q.multiplyScalar(k); };
       // The kit's modelled pit building (E:/f1/kit/pit, js/r3-kit.js) where it is loaded and the preset is not a low
       // one: a 14 m bay module (open for the teams, shutters down for the support series' garages), stretched to each
@@ -4736,7 +4770,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // (268 to 639 m at 12 permanent F1 circuits; the study, R3.2), the rest support series' garages,
       // the FIA's and the tyre supplier's, their shutters down, the same glass floor of suites above.
       // It runs on from both ends of the teams' row for as long as the pit lane runs straight beside it.
-      if (G.length > 1 && !W2.town) {
+      if (G.length > 1 && !W2.town && !pit.path) {
         const sOf = it => Tracks.locate(tr, it.x, it.y, -1).s, ss = G.map(sOf), L = tr.L;
         const sMid = ss[0], rel = s => ((s - sMid + L * 1.5) % L) - L / 2;
         const r0 = Math.min(...ss.map(rel)), r1 = Math.max(...ss.map(rel)), WS = 18;
@@ -11101,7 +11135,7 @@ void main() {
     const stand = (x, z, yaw) => { if (!offLap(x, z, 1.5)) return; still.put(fig(), x, Tracks.groundAt(tr, x, z) + 0.06, z, yaw, 0.94 + rn() * 0.12, rn() < 0.5, (Math.floor(rn() * 13) + rn() * 0.75) / 13.7); nS++; };
     // the paddock: the street between the garages' backs and the hospitality units (buildVenue), and the
     // alley behind the units; engineers at the team stands on the pit wall
-    const garages = W2.decor.filter(it => it.type === 'garage'), f = pit.side > 0 ? -1 : 1;
+    const garages = W2.decor.filter(it => it.type === 'garage'), f = (pit.workSide || pit.side) > 0 ? -1 : 1;
     for (const it of garages) {
       const ch = Math.cos(it.h), sh = Math.sin(it.h), P0 = (lx, lz) => [it.x + ch * lx - sh * lz, it.y + sh * lx + ch * lz];
       for (let q = 0, n = 6 + Math.floor(rn() * 5); q < n; q++) {
