@@ -1644,7 +1644,8 @@
     const ahead = !sc.gone && sc.leg !== 'wait' && sc.leg !== 'in';
     scDrive(race, dt, ahead && lead ? sc.dist - lead.dist : null);
     // (the laps behind it count from where the leader is up with it, just past the line: two, or one in a short race)
-    if (sc.state === 'deployed' && sc.leg === 'lead' && lead && sc.startLap == null) sc.startLap = lead.lap;
+    // (a leader still short of the line it has crossed starts them when he gets there)
+    if (sc.state === 'deployed' && sc.leg === 'lead' && lead && sc.startLap == null) sc.startLap = lead.lap + (lead.loc.s > ((sc.dist % tr.L) + tr.L) % tr.L ? 1 : 0);
     if (sc.state === 'deployed' && lead && (sc.startLap != null && lead.lap >= sc.startLap + (race.laps >= 15 ? 1 : 0) || lead.lap >= race.laps)) {
       sc.state = 'ending'; sc.endLap = lead.lap;
       event(race, 'scin', null, 'SAFETY CAR IN THIS LAP');
