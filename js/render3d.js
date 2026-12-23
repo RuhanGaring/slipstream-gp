@@ -3183,7 +3183,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const STREET = style === 'street';
     yield 'verge';
     const VG = W2.town ? null : yield* (function* () {
-      const E = [new Float32Array(N), new Float32Array(N)], out = [new Float32Array(N), new Float32Array(N)], m = new Float32Array(N), meet = [new Float32Array(N).fill(NaN), new Float32Array(N).fill(NaN)];
+      const E = [new Float32Array(N), new Float32Array(N)], out = [new Float32Array(N), new Float32Array(N)], isle = new Uint8Array(N), m = new Float32Array(N), meet = [new Float32Array(N).fill(NaN), new Float32Array(N).fill(NaN)];
       for (let k = 0; k < N; k++) {
         if ((k & 15) === 15) yield 'verge';
         // (how far under the verge the grid points stay: a 7 m chord across a dip or a banked edge)
@@ -3199,7 +3199,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             // standing over it)
             const e0 = hwA[k] + Math.max(kerbE[side][k], runE[side][k]), o0 = Math.abs(po) - L2 - 0.02;
             if (o0 - e0 < 0.15) { E[side][k] = NaN; continue; }
-            E[side][k] = e0; out[side][k] = o0; meet[side][k] = Tracks.surfZ(tr, k, sg * o0) - 0.006;
+            isle[k] = 1; E[side][k] = e0; out[side][k] = o0; meet[side][k] = Tracks.surfZ(tr, k, sg * o0) - 0.006;
             continue;
           }
           const e = STREET ? tr.barr[side][k] + 0.2 : Math.max(hwA[k] + Math.max(kerbE[side][k], runE[side][k]), po === po ? pitOuter(k) + 0.2 : 0); // (the lane as drawn: narrower where it peels off the track)
@@ -3247,7 +3247,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const w = U.smooth((ad - e - lz) / Math.max(0.3, o - e - lz));
         return road + ((mt ? my : Tracks.groundAt(tr, x, z)) - road) * w;
       };
-      return { E, out, m, meet, at };
+      return { E, out, isle, m, meet, at };
     })();
 
     // the garages' footprints: their floors are level at the ground under each one's centre, and on
@@ -3491,6 +3491,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (let i = 0; i <= N; i++) {
             const k = mod(i, N), e = VG.E[side][k];
             if (!(e === e)) { prev = -1; continue; }
+            // (from the strip outside the pit lane to the one between track and lane: joined, they laid a wedge of grass across the lane)
+            if (side === pS && VG.isle[k] !== VG.isle[mod(i - 1, N)]) prev = -1;
             const o = VG.out[side][k], base = va.k;
             // (rows in order of signed offset, as ribbon() lays them, so the faces look up on both sides)
             const rows = side ? F : F.slice().reverse();
@@ -3926,7 +3928,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           const gt = new Acc(), pS = tr.pit.side > 0 ? 1 : 0;
           for (const side of [0, 1]) {
             const sg = side ? 1 : -1, wall = k => tr.barr[side][k] + 0.45;
-            for (const [i0, i1] of runs(N, k => !Tg.side[side][k] && !(side === pS && !isNaN(tr.pit.off[k])))) {
+            // (beside the pit lane too, but for its garages: the ground showed there as a green strip along the wall's foot)
+            const gar = k => side === pS && !isNaN(tr.pit.off[k]) && Tracks.inRange(tr, k * tr.ds, tr.pit.boxS[9] - 12, tr.pit.boxS[0] + 12);
+            for (const [i0, i1] of runs(N, k => !Tg.side[side][k] && !gar(k))) {
               if (i1 - i0 < 3) continue;
               ribbon(gt, tr, i0, i1 - 1, k => (sg > 0 ? wall(k) - 0.42 : -wall(k)), k => (sg > 0 ? wall(k) : -wall(k) + 0.42), 0.006, 3);
             }

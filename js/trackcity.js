@@ -259,6 +259,13 @@
       }
       const lim = i => { let c = 0; for (let q = -3; q <= 3; q++) c = Math.max(c, tr.kap[W(i + q)] * sg); return c > 1e-4 ? Math.max(tr.hwA[i] + 0.5, 0.65 / c) : 1e9; };
       const L = new Float64Array(N); for (let i = 0; i < N; i++) { L[i] = lim(i); b[i] = Math.min(b[i], L[i]); }
+      // (the eleventh layout: before the pit lane and after it the wall comes in to the street's at 1 in 7. It stood 4 to 5 m
+      // further out along the lane and jumped back in a single step at its end, a blunt face on to the cars leaving the pits)
+      if (tr.pit.ease && side === (tr.pit.side > 0 ? 1 : 0)) for (let i = 0; i < N; i++) {
+        if (isNaN(tr.pit.off[i])) continue;
+        b[i] = Math.max(b[i], tr.barr[side][i]);
+        for (const dir of [-1, 1]) if (isNaN(tr.pit.off[W(i + dir)])) for (let q = 1; q * ds < 60; q++) { const j = W(i + dir * q); b[j] = Math.min(L[j], Math.max(b[j], tr.barr[side][i] - q * ds / 7)); }
+      }
       // (no nearer to another part of the lap than half way)
       for (let i = 0; i < N; i++) tr.hash.near(tr.x[i], tr.y[i], 60, j => { let s = Math.abs(i - j); s = Math.min(s, N - s) * ds; if (s < 130) return; const dx = tr.x[j] - tr.x[i], dy = tr.y[j] - tr.y[i], l = (dx * tr.nx[i] + dy * tr.ny[i]) * sg; if (l > 0) b[i] = Math.min(b[i], Math.max(tr.hwA[i] + 0.6, Math.hypot(dx, dy) / 2 - 2)); });
       // (on dry land: 2 m short of the quay)
@@ -376,7 +383,7 @@
   }
 
   // ---------- one candidate ----------
-  function attempt(kind, seed, k, opt, r) {
+  function attempt(kind, seed, k, opt, r, lv) {
     const K = KIND[kind], T3 = F1.TrackGen3, R = (a, b) => a + (b - a) * r(), bay = kind === 'bay', o = key => T3.option(kind, seed, opt, key);
     const g = Grid(kind, r), lk = [0.12, 0.5, 0.88][o('l')], ck = [-1.4, 0, 1.6][o('c')], sk = [0.15, 0.5, 0.9][o('s')];
     const want = {
@@ -403,6 +410,9 @@
       pts: lap.pts, smooth: 2, Hof: () => () => 0, terrain: { amp: 0, wl: 1000, bank: 0.015 }, widths, crowd: 'big',
       pit: bay ? { side: 1, entry: -Math.round(Math.min(behind - 6, 268)), exit: Math.round(clamp(ahead + 20, 120, 190)), offset: 16, lane: 10, bIn: 62, bOut: 62 } : { side: 1, entry: -Math.round(Math.min(behind - 8, 380)), exit: Math.round(clamp(ahead + 10, 170, 270)), offset: 20, lane: 12, bIn: 90, bOut: 90 },
     };
+    // (the eleventh layout: the lane is back on the street before the first corner, not 20 m into it where it had to turn
+    // on a 13 m radius beside the cars on the lap, and the wall eases in at both its ends, walls())
+    if (lv >= 11) { if (bay) def.pit.exit = Math.round(clamp(ahead - 4, 66, 190)); def.pit.ease = 1; }
     let tr = null, why = 'pit lane';
     for (const side of r() < 0.5 ? [1, -1] : [-1, 1]) { def.pit = Object.assign({}, def.pit, { side }); try { tr = F1.Tracks.build(def); } catch (e) { tr = null; why = 'build: ' + e.message; continue; } if (pitClear(tr, 34)) break; tr = null; why = 'pit lane'; }
     if (!tr) return { fail: why };
@@ -466,9 +476,9 @@
     boulevard: [725, 706, 835, 704, 876, 703, 882, 697, 906, 629, 943, 526, 978, 427, 993, 353, 999, 298, 995, 292, 988, 289, 889, 291, 778, 293, 668, 295, 557, 296, 446, 298, 336, 300, 225, 302, 127, 303, 29, 292, 14, 292, 8, 296, 2, 343, 0, 372, 15, 389, 33, 404, 91, 411, 96, 415, 106, 436, 97, 465, 91, 487, 96, 493, 104, 496, 188, 495, 216, 496, 230, 511, 235, 520, 227, 546, 223, 564, 227, 570, 254, 571, 365, 569, 442, 569, 461, 577, 472, 591, 474, 605, 453, 669, 445, 696, 449, 704, 456, 710, 503, 710, 614, 708],
     bay: [983, 513, 999, 664, 995, 675, 985, 682, 866, 697, 720, 710, 555, 702, 375, 692, 231, 689, 135, 698, 125, 692, 115, 619, 108, 584, 97, 578, 50, 582, 37, 577, 26, 563, 14, 468, 0, 335, 6, 317, 17, 309, 63, 303, 76, 308, 83, 318, 95, 429, 101, 441, 113, 448, 187, 442, 223, 441, 232, 448, 239, 481, 248, 552, 256, 559, 313, 565, 455, 573, 467, 568, 477, 554, 477, 511, 476, 482, 502, 456, 515, 453, 677, 462, 808, 453, 831, 443, 846, 422, 849, 382, 843, 307, 850, 297, 900, 289, 923, 289, 958, 317, 964, 335],
   };
-  F1.TrackGen3.register('boulevard', { art: ART.boulevard,  title: 'Boulevard City', about: 'A desert city at night: a six-lane boulevard, big hotels, long straights.', options: OPT, night: true, hour: 22, attempt: (seed, k, opt, r) => attempt('boulevard', seed, k, opt, r),
+  F1.TrackGen3.register('boulevard', { art: ART.boulevard,  title: 'Boulevard City', about: 'A desert city at night: a six-lane boulevard, big hotels, long straights.', options: OPT, night: true, hour: 22, lv: 11, attempt: (seed, k, opt, r, lv) => attempt('boulevard', seed, k, opt, r, lv),
     names: { suf: ['Boulevard Circuit', 'Strip Circuit', 'City Circuit'], regions: ['Silver Desert', 'Salt Basin', 'Red Mesa'], kind: 'Street circuit in a desert city' } });
-  F1.TrackGen3.register('bay', { art: ART.bay,  title: 'Marina City', about: 'A tropical downtown at night: towers round a bay, bridges, square corners.', options: OPT, night: true, hour: 22, attempt: (seed, k, opt, r) => attempt('bay', seed, k, opt, r),
+  F1.TrackGen3.register('bay', { art: ART.bay,  title: 'Marina City', about: 'A tropical downtown at night: towers round a bay, bridges, square corners.', options: OPT, night: true, hour: 22, lv: 11, attempt: (seed, k, opt, r, lv) => attempt('bay', seed, k, opt, r, lv),
     names: { suf: ['Marina Circuit', 'Bay Street Circuit', 'Downtown Circuit'], regions: ['Straits Bay', 'Coral Strait', 'Lion Harbour'], kind: 'Street circuit round a tropical bay' } });
   F1.TrackCity = { KIND, RANK, Grid, findLap, attempt };
 })(typeof window !== 'undefined' ? window : globalThis);

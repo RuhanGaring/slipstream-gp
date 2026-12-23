@@ -308,6 +308,17 @@
         for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (!zone[j]) want[j] = Math.min(b[j], Math.max(want[j], want[i] - mz)); }
         for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (!zone[i]) want[i] = Math.min(b[i], Math.max(want[i], want[j] - mz)); }
       }
+      // (a pit lane that leaves the road faster than a quarter metre a metre: the closing rule above drew the wall in
+      // across the lane, up to 6 m inside its edge. The wall clears the lane by a metre, easing to it from beyond its ends.
+      // Generated circuits only: the shipped ones stay as they are)
+      if (side === ps && def.gen2 && def.gen2.cand != null && !def.fixed) {
+        const need = Float64Array.from(tr.pit.off, o => (isNaN(o) ? -1e9 : Math.abs(o) + tr.pit.lane / 2 + 1.0));
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (isNaN(tr.pit.off[j])) need[j] = Math.max(need[j], need[i] - m); }
+          for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; if (isNaN(tr.pit.off[i])) need[i] = Math.max(need[i], need[j] - m); }
+        }
+        for (let i = 0; i < N; i++) if (T[i] === SURF.GRASS) want[i] = Math.max(want[i], Math.min(b[i], need[i]));
+      }
       for (let i = 0; i < N; i++) if (want[i] < b[i]) { b[i] = want[i]; W[i] = Math.min(W[i], b[i] - tr.hwA[i] - 0.4); }
     }
     // kerbs against a wall
