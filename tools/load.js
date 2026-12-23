@@ -8,7 +8,7 @@ module.exports = function load(files = CORE) {
   // (GEN2=1: the live generator as well, js/trackgen2.js, for runs on freshly generated gen2-* circuits)
   if (files.includes('tracks.js') && !files.includes('trackgen.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'trackgen.js'].concat(process.env.GEN2 ? ['trackgen2.js'] : [], ['trackgen2-fixed.js']) : [f]));
   // real circuits: the builder (each circuit's data is read when the circuit is first built, below)
-  if (files.includes('tracks.js') && !files.includes('realtracks.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'realtracks.js', 'circuitkit.js', 'circuits.js'].concat(process.env.GEN2 ? ['trackgen3.js', 'trackcity.js', 'trackopen.js'] : []) : [f]));
+  if (files.includes('tracks.js') && !files.includes('realtracks.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'realtracks.js', 'circuitkit.js', 'circuits.js'].concat(process.env.GEN2 ? ['trackgen3.js', 'trackcity.js', 'trackharbour.js', 'trackopen.js'] : []) : [f]));
   // (the second frozen generator, for the open premade circuits, wherever the first one goes)
   if (files.includes('trackgen2-fixed.js') && !files.includes('trackgen2-fixed2.js')) files = files.flatMap(f => (f === 'trackgen2-fixed.js' ? [f, 'trackgen2-fixed2.js'] : [f]));
   // the measured braking and acceleration table rides along with the racing line (js/ggv.js)

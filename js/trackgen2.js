@@ -2081,7 +2081,9 @@
   // climb across the slope as steeply as a road may, with smaller streets filling the blocks.
   // Each new street ends where it meets another, so the result is a graph of real junctions:
   // nodes { x, y, e: edges }, edges { a, b, pts, w, cls } (cls 0 arterial, 1 collector, 2 local).
-  function roadSystem(T, r, lv) {
+  // (own: a town whose lap is laid before its streets, js/trackharbour.js: it puts its own first roads in place of the
+  // shore road. An edge marked shut takes no side street, a node marked fix keeps its place)
+  function roadSystem(T, r, lv, own) {
     const L = (a, b) => a + (b - a) * r(), s = 1 + Math.floor(r() * 1e5);
     const cx = T.Wb * 0.5, cy = -T.D * 0.3, reach = 1250;
     const nodes = [], edges = [], CELL = 24, grid = new Map(), STEP = 8;
@@ -2109,7 +2111,8 @@
       if (i >= e.pts.length - 3) return e.b;
       const p = e.pts[i], n = addNode(p[0], p[1]);
       unlink(e);
-      addEdge(e.a, n, e.pts.slice(0, i + 1), e.w, e.cls, e.kind); addEdge(n, e.b, e.pts.slice(i), e.w, e.cls, e.kind);
+      const h0 = addEdge(e.a, n, e.pts.slice(0, i + 1), e.w, e.cls, e.kind), h1 = addEdge(n, e.b, e.pts.slice(i), e.w, e.cls, e.kind);
+      if (own && e.lap) { h0.lap = h1.lap = true; h0.shut = h1.shut = e.shut; n.fix = 1; }
       return n;
     };
     const land = (x, y, m) => T.inland(x, y) > m && Math.hypot(x - cx, y - cy) < reach && x > T.X0 + 60 && x < T.X1 - 60 && y > T.Y0 + 60 && y < T.Y1 - 60;
@@ -2165,11 +2168,12 @@
         if (Math.abs(T.H(nx, ny) - T.H(x, y)) / STEP > o.gmax) { why = 'steep'; break; }
         if (len > (o.clear || 20)) {
           const cr = crossing(x, y, nx, ny, null);
+          if (cr && cr.e.shut) { why = 'parallel'; break; }
           if (cr) { hit = cr; why = 'hit'; break; }
           const n = nearest(nx, ny, o.hit, null);
           if (n) {
             const pv = n.e.pts[Math.max(0, n.i - 1)], nv = n.e.pts[Math.min(n.e.pts.length - 1, n.i + 1)], tn = unit(nv[0] - pv[0], nv[1] - pv[1]);
-            if (Math.abs(d[0] * tn[1] - d[1] * tn[0]) > 0.26) { hit = n; why = 'hit'; } else why = 'parallel';
+            if (!n.e.shut && Math.abs(d[0] * tn[1] - d[1] * tn[0]) > 0.26) { hit = n; why = 'hit'; } else why = 'parallel';
             break;
           }
         }
@@ -2188,7 +2192,7 @@
 
     // the shore road: a steady distance inland all the way round the basin
     const off = L(34, 44);
-    {
+    if (own) own({ addNode, addEdge }); else {
       const follow = (x, y, d) => {
         const n = shoreN(x, y); let t = [-n[1], n[0]];
         if (t[0] * d[0] + t[1] * d[1] < 0) t = [-t[0], -t[1]];
@@ -2240,6 +2244,7 @@
     // long roads along the slope, in rows up the hill: every road offers a place for the next row
     // a street's distance to each side of it, so the town grows outward until the ground runs out
     const rows = (gap, budget, w0, w1, cls, kind, gmax) => {
+      if (own) gmax *= 1.6;   // (a town built up a hillside has steeper streets, or it stops at the first terrace)
       const ceiling = 240;
       let laid = 0;
       for (let q = 0; q < edges.length && laid < budget; q++) {
@@ -2265,8 +2270,9 @@
     };
     // streets off every road every so often, up and down the slope to the next one
     const links = (every, w0, w1, cls, gmax, hitAt, maxLen, keepDead, fromCls) => {
+      if (own) gmax *= 1.35;
       for (const e of edges.slice()) {
-        if (e.dead || e.cls > fromCls || e.pts.length < 6) continue;
+        if (e.dead || e.shut || e.cls > fromCls || e.pts.length < 6) continue;
         const pts = e.pts, cuts = [];
         for (let i = 3 + Math.floor(r() * (every / STEP)); i < pts.length - 3; i += Math.round(L(every * 0.8, every * 1.25) / STEP)) cuts.push(i);
         for (const i of cuts) for (const sd of [-1, 1]) {
@@ -2359,7 +2365,8 @@
     // two junctions a few metres apart are one junction
     for (const e of edges) {
       if (e.dead || e.a === e.b || e.a.e.length < 3 || e.b.e.length < 3 || polyLen(e.pts) > 24 || e.cls === 0) continue;
-      const m = { x: QP((e.a.x + e.b.x) / 2), y: QP((e.a.y + e.b.y) / 2) }, keep = e.a, gone = e.b;
+      if (e.a.fix && e.b.fix) continue;
+      const fx = e.a.fix ? e.a : e.b.fix ? e.b : null, m = fx ? { x: fx.x, y: fx.y } : { x: QP((e.a.x + e.b.x) / 2), y: QP((e.a.y + e.b.y) / 2) }, keep = fx || e.a, gone = keep === e.a ? e.b : e.a;
       unlink(e);
       keep.x = m.x; keep.y = m.y;
       for (const q of gone.e.slice()) { if (q.a === gone) q.a = keep; if (q.b === gone) q.b = keep; keep.e.push(q); }
@@ -3366,5 +3373,5 @@ for (const f of found) { const k = Math.round(f.lp.len); if (seen.has(k)) contin
     return rebuild(id).tr;
   }
 
-  F1.TrackGen2 = { noise: { fbm, ridged }, _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, raceMap, lapsOf, lapsOf3 }, _walk3: walkLayout3, _walk4: walkLayout4, _stream: stream, _openLayout: openLayout, LV, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
+  F1.TrackGen2 = { noise: { fbm, ridged }, _city: { cityTerrain, citySite, cityBuildings, routeVertices, roadSystem, roadMarks, raceMap, lapsOf, lapsOf3 }, _walk3: walkLayout3, _walk4: walkLayout4, _stream: stream, _openLayout: openLayout, LV, idOf, parseId, adopt, defById, trackById, present, layoutStats, make, attempt, styleOf, MAX_TRIES, verify, STYLES, STYLE_LIST, REAL: () => REAL, realStats, gradeLimit, smoothLoop, loads };
 })(typeof window !== 'undefined' ? window : globalThis);
