@@ -2250,7 +2250,7 @@
     const def = o.def, tr = o.tr;
     const num = o.round ? String(o.round).padStart(2, '0') : def.gen ? 'GEN' : def.imported ? def.flag : String((F1.Tracks.list().indexOf(def) + 1) || F1.Tracks.DEFS.indexOf(def) + 1).padStart(2, '0');
     const rnd = o.round ? `ROUND ${o.round}  /  ` : '';
-    const session = o.quali != null ? rnd + 'QUALIFYING  ' + ['Q1', 'Q2', 'Q3'][o.quali] : o.practice ? rnd + 'FREE PRACTICE' : o.mode === 'tt' ? 'TIME TRIAL' : o.round ? `ROUND ${o.round} OF ${o.total}` : o.weekend ? 'GRAND PRIX' : o.daily ? 'DAILY RACE' : 'QUICK RACE';
+    const session = o.quali != null ? rnd + 'QUALIFYING  ' + ['Q1', 'Q2', 'Q3'][o.quali] : o.practice ? rnd + 'FREE PRACTICE' : o.mode === 'tt' ? 'TIME TRIAL' : o.round ? `ROUND ${o.round} OF ${o.total}` : o.weekend ? 'GRAND PRIX' : o.daily ? 'DAILY RACE' : o.net ? 'MULTIPLAYER' : 'QUICK RACE';
     const handling = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim') ? 'SIMULATION' : 'ARCADE';
     const tc = o.team.base === '#121417' ? o.team.accent : o.team.base;
     el.innerHTML = `
@@ -2389,7 +2389,7 @@
       let time;
       if (!c.finished) time = 'DNF';
       else if (k === 0) time = U.fmtTime(c.total);
-      else if (c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
+      else if (!race.byLap && c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
       else time = '+' + (c.total - leader.total).toFixed(3);
       const fl = race.fastest && race.fastest.car === c;
       return `<tr class="${mine(c) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
@@ -2521,7 +2521,7 @@
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
     for (const n of ['netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
     S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact });
   })());
   S.net = () => {

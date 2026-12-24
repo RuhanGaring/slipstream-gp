@@ -1662,7 +1662,7 @@
       Game.paused = false;
       const R0 = Object.assign({}, Game.raceDefaults, o.over || {});
       UIm.go('loading', {
-        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily,
+        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily, net: !!o.net,
         laps: o.mode === 'tt' ? null : R0.laps, best: Game.bestLap(def.id, o.mode === 'arcade' || (o.mode === 'tt' && o.ttHandling !== 'sim') ? 'arcade' : 'sim'),
         team: F1.Data.TEAMS[Game.flow.team || 0], driver: F1.Data.TEAMS[Game.flow.team || 0].drivers[Game.flow.driver || 0],
       });
@@ -2168,7 +2168,7 @@
               const best = Game.bestLap(race.track.id, race.handling);
               if (!best || e.lapTime < best) { store.set(bestKey(race.track.id, race.handling), e.lapTime); }
             }
-            if (race.mode !== 'tt' && done === race.laps - 1) HUD.message('FINAL LAP', 'blue', 'LAP ' + race.laps + ' OF ' + race.laps);
+            if (race.mode !== 'tt' && !race.byLap && done === race.laps - 1) HUD.message('FINAL LAP', 'blue', 'LAP ' + race.laps + ' OF ' + race.laps);
             else HUD.message('LAP ' + (done), e.valid && p.bestLap === e.lapTime ? 'green' : '', U.fmtTime(e.lapTime) + (e.valid ? '' : '  DELETED'));
             if (e.valid && p.bestLap === e.lapTime) trace.best = trace.cur.slice();
             trace.cur = [];
@@ -2194,7 +2194,7 @@
         case 'incident': HUD.message('INCIDENT', 'yellow', e.text.replace('INCIDENT  ', 'CAR ' )); break;
         case 'rain': HUD.message('RAIN STARTING', 'blue', 'CONSIDER INTERMEDIATE TYRES'); Audio.chime(true); break;
         case 'rainstop': HUD.message('RAIN HAS STOPPED', 'blue', 'TRACK DRYING'); break;
-        case 'finish': if (mine) { HUD.message('FINISHED P' + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
+        case 'finish': if (mine) { HUD.message((Game.net && Game.net.word ? Game.net.word(race) : 'FINISHED P') + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
       }
     }
     // (read: Race.event drops the oldest of a full buffer, which an index into it would never see)

@@ -1303,7 +1303,7 @@
     for (const c of race.cars) {
       let drag = 1, df = 1;
       for (const o of race.cars) {
-        if (o === c || o.inPit) continue;
+        if (o === c || o.inPit || race.byLap) continue; // (byLap: a multiplayer time attack, js/netrules.js: the others are not there)
         const ds = AI.relS(tr, c, o);
         if (ds <= 1 || ds >= Wk.range) continue;
         const lat = o.loc.d - c.loc.d, l2 = lat * lat;

@@ -221,9 +221,11 @@
 
   // ---------- the settings of a race ----------
   const TRACK_ID = /^[\w.@:+-]{1,120}$/;
-  const SETS = { mode: ['arcade', 'sim'], laps: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], field: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], difficulty: F1.Data.DIFFICULTY.map((d, i) => i), front: ['front', 'middle', 'back'], weather: ['dry', 'sunny', 'cloudy', 'rain', 'mixed'], safetyCar: ['off', 'on'], damage: ['full', 'on', 'off'], tod: ['track', 7, 9, 12, 15, 18, 20, 22], champ: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10] };
-  const DEF = { mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track', champ: 0 };
-  function cleanSet(s) { const o = {}; for (const k in SETS) o[k] = s && SETS[k].includes(s[k]) ? s[k] : DEF[k]; if (o.mode === 'arcade' && (o.weather === 'rain' || o.weather === 'mixed')) o.weather = 'cloudy'; return o; }
+  const SETS = { mode: ['arcade', 'sim'], laps: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], field: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], difficulty: F1.Data.DIFFICULTY.map((d, i) => i), front: ['front', 'middle', 'back'], weather: ['dry', 'sunny', 'cloudy', 'rain', 'mixed'], safetyCar: ['off', 'on'], damage: ['full', 'on', 'off'], tod: ['track', 7, 9, 12, 15, 18, 20, 22], champ: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], help: ['off', 'on'], kind: ['race', 'teams', 'attack', 'knockout', 'coop'], mins: [3, 5, 8, 12, 20] };
+  const DEF = { mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track', champ: 0, help: 'off', kind: 'race', mins: 5 };
+  function cleanSet(s) { const o = {}; for (const k in SETS) o[k] = s && SETS[k].includes(s[k]) ? s[k] : DEF[k]; if (o.mode === 'arcade' && (o.weather === 'rain' || o.weather === 'mixed')) o.weather = 'cloudy';
+    // (what a kind of race needs, js/netplay.js: elimination has a lap for every car but one, teams have two cars at least, two against the AI drive a championship)
+    if (o.kind === 'attack' || o.kind === 'knockout') o.safetyCar = 'off'; if (o.kind === 'knockout' && o.field > 10) o.field = 10; if (o.kind === 'teams' && o.field < 4) o.field = 4; if (o.kind === 'coop' && !o.champ) o.champ = 3; return o; }
 
   // ---------- what a message may look like ----------
   // One table each way, checked before anything else happens with a message (js/netsim.js fits). What is not in it, or has
@@ -422,14 +424,14 @@
       if (!this.track || !this.track.print) return 'track'; if (L.some(p => p.away)) return 'away'; if (L.some(p => p.trk !== 'ok')) return L.some(p => p.trk === 'busy') ? 'checking' : 'circuit';
       // (after so long the host need not wait for the others any longer; but nobody races AI drivers that have not learned the circuit, as alone)
       if (L.some(p => (p.prep | 0) < 100) && (this.learning || now() - this.pickAt < 150000)) return 'loading';
-      if (L.length < 2) return 'alone'; if (L.some(p => p.d && !p.ready)) return 'ready';
+      if (L.length < 2) return 'alone'; if (Net.needs && Net.needs(this, L)) return 'pair'; if (L.some(p => p.d && !p.ready)) return 'ready';
       return '';
     }
     kick(id, why) { const p = this.players.get(id); if (!p || !p.d) return; p.d.event(['no', why || 'kick']); p.d.close(); this.lost(p, true); this.newRoom(); } // (the room's code is another one from now on)
     // ----- the race -----
     start() {
       if (!this.host || this.state !== 'lobby' || this.wait()) return false;
-      const T = F1.Data.TEAMS, L = this.list(), field = Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
+      const T = F1.Data.TEAMS, L = this.list(), field = Net.size ? Net.size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
       for (const p of L) { who[cars.length] = p.id; names[cars.length] = p.name; cars.push([p.team, p.driver]); }
       // (the AI's cars: one of each team, then the second ones)
       for (const d of [0, 1]) for (let t = 0; t < T.length && cars.length < field; t++) if (!cars.some(c => c[0] === t && c[1] === d)) cars.push([t, d]);

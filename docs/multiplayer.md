@@ -160,6 +160,33 @@ the race: B, then 1 to 8 or the arrows and Enter; on a gamepad left and right on
 Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
 and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
 
+## Rules of their own (js/netrules.js)
+
+Settings that change the race itself go to it as `cfg.net.rules`, the same on every machine; js/netplay.js `rules()` makes
+them out of the room's settings. A race without any has nothing of this file in it.
+
+- Catch-up help (`help: 'on'`, off by default): each machine gives its own player's car up to 6 % more engine power, by the
+  distance to the next *player* ahead: nothing up to 25 m, all of it from 300 m, coming and going over about two seconds.
+  None for the first of the players, AI drivers, a car the AI drives for a player, in the pit lane or behind the safety car.
+  Worth about 0.9 s a lap to a car eight seconds behind an equal one, less and less from five seconds on
+  (`node tools/modetest.js gain`).
+- Time attack (`kind: 'attack'`, `mins`): the players alone, for a fixed time. Every car counts as a ghost (no contact, no
+  slipstream), tyres do not wear, the fuel is the same all the time, and the extra power may be used on every lap. When the
+  time is up the flag falls; a lap that has begun still counts. The order is by best lap, in the race and at the end, and
+  the result carries the best lap as each car's time. Whoever leaves keeps the lap they had.
+- Elimination (`kind: 'knockout'`): as many laps as cars but one, ten cars at most. When all cars but one have finished lap
+  n, the host waits 0.7 s for news of the line from the others, then the car with the latest time there is out (event
+  `out`: car, step, place) and drives on as one that is home. A car that retires has gone out at that moment.
+
+Two kinds need nothing of the race itself and live in js/netplay.js alone:
+
+- Team race (`kind: 'teams'`): two teams of two cars or more. A player asks for a seat (`side`), the host gives it while the
+  team has not more than half of the players; AI drivers fill the empty seats when the race starts, and the host tells whose
+  team each car is in (`sides`). The points of a team's cars are added, over a championship too.
+- Two against the AI (`kind: 'coop'`): exactly two players, always in one team of the game (the host's), over a championship.
+
+A championship keeps the kind of race it began with.
+
 ## What is not in it
 
 Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.
@@ -168,3 +195,5 @@ Rewinds, pausing, moving the host to another player, driving in a race that is r
 
     node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet
     TRACK=montaurele V=1 node tools/nettest.js race
+    node tools/playtest.js         (the room: votes, championship, keys, messages)
+    node tools/modetest.js         (js/netrules.js, over whole races)
