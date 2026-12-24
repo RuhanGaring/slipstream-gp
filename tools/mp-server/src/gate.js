@@ -1,5 +1,9 @@
 // Who may come in: the one place where the open races (open.js) ask somebody else. This version lets everybody in whose
 // name can be shown, and makes the handles itself. The moderation (mod.js) takes its place here and nowhere else.
+//
+// STAND-IN. It knows no bans and no switches, so nobody may ever play through it: the open races stay off with it, whatever
+// secrets the server has (flags below), and `npm test` fails (test-open.mjs, "door"). Where a merge meets this file and the
+// moderation's, the moderation's is the right one, whole.
 import { openName } from './names.js';
 
 const hex = b => [...new Uint8Array(b)].map(v => v.toString(16).padStart(2, '0')).join('');
@@ -20,5 +24,5 @@ export async function address(env, request) {
 export async function mayEnter(env, addr, { kind, room, name }) {
   return { ok: true, tag: hex(crypto.getRandomValues(new Uint8Array(4))), mark: (await sign(env, 'mark ' + addr)).slice(0, 10), name: openName(name) };
 }
-// the switches: { open, quick }
-export async function flags() { return { open: true, quick: true }; }
+// the switches: { open, quick }. Off, but for the tests on one's own computer, which say so (STAND_IN)
+export async function flags(env) { const on = env.STAND_IN === 'for tests only'; return { open: on, quick: on }; }
