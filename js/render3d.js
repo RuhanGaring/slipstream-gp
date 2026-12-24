@@ -2779,11 +2779,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       glowMesh.renderOrder = -9.5; glowMesh.frustumCulled = false; scene.add(glowMesh);
     }
     const sd = glowDir(), k = glowK(oc);
-    glowMesh.visible = k > 0.01;
+    glowMesh.visible = k > 0.01; glowMesh.userData.on = glowMesh.visible; F1.R3Post.skyGlow.c.setRGB(0, 0, 0);
     if (!glowMesh.visible) return;
     glowMesh.quaternion.setFromUnitVectors(_yUp, sd); glowMesh.scale.copy(skyMesh.scale); glowMesh.position.copy(skyMesh.position);
     const c = _goldC.copy(state.todOn && state.tod0 && state.tod0.sunC ? state.tod0.sunC : sun.color); c.multiplyScalar(1 / Math.max(1e-6, lumC(c))).lerp(WX_WHITE, 0.6);
     glowMesh.material.uniforms.c.value.copy(c).multiplyScalar(state.skyS / Math.PI * state.skyShow * k);
+    F1.R3Post.skyGlow.d.copy(sd); F1.R3Post.skyGlow.c.copy(glowMesh.material.uniforms.c.value); // (without the last pass the photo's own shader adds it, js/r3-post.js gradeInit)
   }
   const _yUp = new THREE.Vector3(0, 1, 0);
 
@@ -4918,8 +4919,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
             // the two marshals at the front rail (the second's flag hanging from its pole at its side, still)
             for (const q of [-1, 1]) {
               let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk();
-              const l = e * q * 0.75, [mx, mz] = Pp(lc + l, oc - 0.45), hd = Math.atan2(-ox, -oz) + (rmk() - 0.5) * 0.8;
-              mk.add(tagM(body, ph), mat(mx, dy, mz, hd));
+              const l = e * q * 0.75, [mx, mz] = Pp(lc + l, oc - 0.45), turn = (rmk() - 0.5) * 0.8, hd = Math.atan2(-ox, -oz) + (q > 0 ? 0 : turn);
+              mk.add(tagM(marshalFig(q > 0 ? (e * (ox * az - oz * ax) > 0 ? 3 : 4) : Math.abs(turn) < 0.2 ? 2 : 1, Math.floor(ph * 997) % 12), ph), mat(mx, dy, mz, hd));
               if (q > 0) {
                 // (the flag out toward the post's end of the stand, facing the track: the nearer marshal's)
                 const [fx, fz] = Pp(lc + l + e * 0.3, oc - 0.6);
@@ -4932,7 +4933,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           for (const l of AL ? [lB] : [-1.7, 1.6]) { let ph = rmk(); while ((ph * 13.7) % 1 > 0.8) ph = rmk(); const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * l, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * l, my = Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz));
             if (PF) { mp.add(b, mat(mx, my + PF - 0.06, mz, ry, 1.3, 0.12, 1.2), col('#8d9196')); for (const [u, v] of [[-0.55, -0.5], [0.55, -0.5], [-0.55, 0.5], [0.55, 0.5]]) mp.add(b, mat(mx + tr.tx[i] * u + tr.nx[i] * sd * v, my + (PF - 0.12) / 2, mz + tr.ty[i] * u + tr.ny[i] * sd * v, ry, 0.08, PF - 0.12, 0.08), col('#5b6067'));
               mp.add(b, mat(mx + tr.nx[i] * sd * 0.6, my + PF + 0.5, mz + tr.ny[i] * sd * 0.6, ry, 1.3, 0.05, 0.05), col('#e2641c')); }
-            mk.add(tagM(body, ph), mat(mx, my + PF, mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd) + (rmk() - 0.5) * 0.8)); }
+            rmk(); mk.add(tagM(marshalFig(5, Math.floor(ph * 997) % 12), ph), mat(mx, my + PF, mz, Math.atan2(-tr.nx[i] * sd, -tr.ny[i] * sd))); }
           // the flag in the second marshal's hand, shown only while the post has one out (marshalFlagMat)
           { const mx = x - tr.nx[i] * sd * 0.4 + tr.tx[i] * lB, mz = z - tr.ny[i] * sd * 0.4 + tr.ty[i] * lB;
             marshalFlag(mfG, mfS.length, mx - tr.nx[i] * sd * 0.28, Math.max(tr.z[i], Tracks.groundAt(tr, mx, mz)) + 1.35 + PF, mz - tr.ny[i] * sd * 0.28, tr.tx[i], tr.ty[i], -tr.nx[i] * sd, -tr.ny[i] * sd);
@@ -6357,20 +6358,22 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const disc = new THREE.CircleGeometry(0.35, 12), discs = new Batch(true), red = col('#c8342c'), wh = col('#ece9e2'), or = col('#e8641c'), dk = col('#17181a'), helmet = col('#efeee8');
       const yb = (x, z) => yRoad(x, z) + 0.14, skin = ['#d9a982', '#b98a66', '#8a5f42', '#e2b896'], shirts = ['#e8e6e0', '#f2f0ea', '#26415f', '#9c3a33', '#2c2c30', '#6f8a6a', '#c9a64a', '#5d6d86', '#c9b8a2', '#8aa5c4', '#d7cfc0', '#3e5a48'];
       // a person: height and build vary, a spectator may be cheering with one arm or both raised,
-      // most have hair, trousers are dark, denim or pale (a marshal is orange all over, helmeted)
+      // most have hair, trousers are dark, denim or pale (a marshal: marshalFig)
       const hairs = ['#2a2018', '#3d2c1e', '#1a1a1a', '#6b5136', '#b39a72', '#4a4a48'], trs = ['#1d2230', '#2f3d55', '#3a3a3c', '#c9bfae', '#5a5048'];
       const person = (x, z, k, shirt, hat) => {
         const y = yb(x, z), sn = Math.sin(k), cs = Math.cos(k), marshal = shirt === or, pr = rnd();
-        const sc = 0.92 + rnd() * 0.14, wd = 0.9 + rnd() * 0.22, trou = marshal ? or : col(trs[Math.floor(rnd() * trs.length)]);
+        const sc = 0.92 + rnd() * 0.14, wd = 0.9 + rnd() * 0.22;
+        if (marshal) { people.add(marshalFig(Math.floor(pr * 2.5) % 2, Math.floor(pr * 997) % 12), mat(x, y, z, k, wd, sc, wd)); return; }
+        const trou = col(trs[Math.floor(rnd() * trs.length)]);
         for (const q of [-0.1, 0.1]) people.add(leg, mat(x + cs * q * wd, y + 0.42 * sc, z - sn * q * wd, k, wd, sc, 1), trou);
         people.add(body, mat(x, y + 1.08 * sc, z, k, wd, sc, 0.72), shirt);
         for (const q of [-0.25, 0.25]) {
           // (raised: the arm turned up over the shoulder, as when a car goes by)
-          const up = !marshal && (pr < 0.12 || (pr < 0.3 && q > 0));
+          const up = pr < 0.12 || (pr < 0.3 && q > 0);
           people.add(limb, up ? mat(x + cs * q * wd, y + 1.62 * sc, z - sn * q * wd, k, 1, sc, 1, 0, q > 0 ? -2.7 : 2.7) : mat(x + cs * q * wd, y + 1.1 * sc, z - sn * q * wd, k, 1, sc, 1), shirt);
         }
         people.add(head, mat(x, y + 1.58 * sc, z, 0, 1, 1.1, 1), hat);
-        if (!marshal && rnd() < 0.8) people.add(head, mat(x, y + 1.63 * sc, z, 0, 1.06, 0.62, 1.06), col(hairs[Math.floor(rnd() * hairs.length)]));
+        if (rnd() < 0.8) people.add(head, mat(x, y + 1.63 * sc, z, 0, 1.06, 0.62, 1.06), col(hairs[Math.floor(rnd() * hairs.length)]));
       };
       // a service truck: box, cab with its windscreen, wheels
       const vehicle = (x, z, ry, L, c, box = true) => {
@@ -9841,6 +9844,52 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     };
     apply(fp, true); apply(mf, false);
     if (fp && fp.mat) fp.mat.userData.flagU.uFlagK.value = 6 - 3.5 * (state.nightK || 0);
+  }
+  // A marshal, for the posts and the gates (2026-12-24; until then three orange boxes there and orange capsules here):
+  // jacket and dark trousers with their light stripes, boots, a face, hair, a cap or a helmet, as colours of the corners,
+  // in as many triangles as the capsules had. It stands at its feet and faces +Z. pose: 0 arms hanging, 1 hands on the hips,
+  // 2 hands on a rail in front, 3 and 4 one hand out to a pole (to +X, to -X), 5 both hands on a flag's stick in front.
+  const mFigs = {};
+  function marshalArr(pose, look) {
+    const P = [], N = [], C = [], V = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+    // a limb: rings of n corners round the points q [x, y, z, half width, half depth], one colour to each length between two
+    // (a function of the side's angle for the head); ref: the axis the rings keep their turn by
+    const tube = (q, n, cols, ref, end) => {
+      const R = q.map((a, i) => {
+        const d = unit(V(q[Math.min(i + 1, q.length - 1)], q[Math.max(i - 1, 0)], -1)), u = unit(cross(d, ref)), v = cross(u, d);
+        return Array.from({ length: n }, (_, k) => { const t = (k + 0.5) / n * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); return [V(V(a, u, c * a[3]), v, s * a[4]), unit(V([u[0] * c / a[3], u[1] * c / a[3], u[2] * c / a[3]], v, s / a[4]))]; });
+      });
+      const tri = (a, b, c, col) => {
+        const f = cross(V(b[0], a[0], -1), V(c[0], a[0], -1)), m = a[1][0] * f[0] + a[1][1] * f[1] + a[1][2] * f[2];
+        for (const w of m < 0 ? [a, c, b] : [a, b, c]) { P.push(...w[0]); N.push(...w[1]); C.push(...col); }
+      };
+      for (let i = 0; i + 1 < R.length; i++) for (let k = 0; k < n; k++) {
+        const k2 = (k + 1) % n, col = typeof cols[i] === 'function' ? cols[i]((k + 1) / n) : cols[i];
+        tri(R[i][k], R[i][k2], R[i + 1][k2], col); tri(R[i][k], R[i + 1][k2], R[i + 1][k], col);
+      }
+      if (end) { const L = R[R.length - 1], up = unit(V(q[q.length - 1], q[q.length - 2], -1)); for (let k = 1; k + 1 < n; k++) tri([L[0][0], up], [L[k][0], up], [L[k + 1][0], up], end); }
+    };
+    const c = h => { const o = col(h); return [o.r, o.g, o.b]; }, X = [1, 0, 0], Z = [0, 0, 1];
+    const or = c('#ea661d'), or2 = c('#d95a18'), st = c('#d9d8cc'), tr = c('#23262e'), bt = c('#121214'), sk = c(['#d9a982', '#b98a66', '#8a5f42', '#e2b896'][look % 4]), hair = c(['#2a2018', '#3d2c1e', '#1a1a1a', '#6b5136'][(look * 3 + 1) % 4]), hat = [null, c('#efeee8'), c('#ea661d')][look % 3];
+    for (const s of [-1, 1]) {
+      tube([[s * 0.11, 0, 0.03, 0.055, 0.13], [s * 0.11, 0.1, 0.01, 0.055, 0.075], [s * 0.105, 0.36, 0, 0.07, 0.075], [s * 0.105, 0.42, 0, 0.072, 0.077], [s * 0.085, 0.9, 0, 0.08, 0.09]], 4, [bt, tr, st, tr], Z);
+      const a = [s * 0.175, 1.44, 0], W = (pose === 3 && s > 0) || (pose === 4 && s < 0) ? [[s * 0.33, 1.2, 0.03], [s * 0.31, 1.33, 0.17]] : pose === 1 ? [[s * 0.37, 1.17, -0.05], [s * 0.2, 0.99, 0.09]] : pose === 2 ? [[s * 0.27, 1.17, 0.1], [s * 0.24, 1.07, 0.38]] : pose === 5 ? [[s * 0.25, 1.16, 0.1], [s * 0.04, 1.3 + s * 0.09, 0.28]] : [[s * 0.265, 1.15, -0.02], [s * 0.27, 0.9, 0.05]];
+      const [e, w] = W, up = V(a, V(e, a, -1), 0.5), lo = V(a, V(e, a, -1), 0.72), h = V(w, unit(V(w, e, -1)), 0.09);
+      tube([[...a, 0.05, 0.06], [...up, 0.062, 0.066], [...lo, 0.057, 0.06], [...e, 0.05, 0.054], [...w, 0.037, 0.04], [...h, 0.034, 0.03]], 4, [or, st, or, or2, sk], pose === 1 ? Z : X);
+    }
+    tube([[0, 0.82, 0, 0.188, 0.128], [0, 0.98, 0, 0.182, 0.124], [0, 1.04, 0, 0.18, 0.123], [0, 1.24, 0, 0.2, 0.128], [0, 1.3, 0, 0.205, 0.128], [0, 1.43, 0, 0.2, 0.11], [0, 1.51, 0, 0.07, 0.06]], 6, [or2, st, or, st, or, or], Z);
+    // (the face looks along +Z, the angle 0.25; hair at the back, over the ears and on top)
+    const face = t => Math.abs(t - 0.25) < 0.18 ? sk : hat && look % 3 === 1 ? hat : hair;
+    tube([[0, 1.48, 0, 0.055, 0.055], [0, 1.545, 0.01, 0.062, 0.075], [0, 1.6, 0.008, 0.078, 0.095], [0, 1.7, 0, 0.083, 0.1], [0, 1.775, -0.005, hat ? 0.07 : 0.055, hat ? 0.085 : 0.07]], 6, [sk, face, face, hat || hair], Z, hat || hair);
+    if (look % 3 === 2) tube([[0, 1.695, 0.08, 0.07, 0.012], [0, 1.68, 0.17, 0.055, 0.01]], 4, [hat], X); // (the cap's peak)
+    return { P, N, C };
+  }
+  function marshalFig(pose, look) {
+    const k = pose + '_' + look; if (mFigs[k]) return mFigs[k];
+    const { P, N, C } = marshalArr(pose, look), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    return mFigs[k] = g;
   }
   function fansMat() {
     if (!MATS.fans) {
@@ -13368,7 +13417,7 @@ void main() {
     applyWeather(G.__wx || o.weather, dt); applyCarSky(); // (G.__wx: a debug weather, { rain, wet }, for the light-card test)
     updateSC(o.sc, dt, o.scAhead);
     // sky follows the camera; shadows follow the point of interest
-    skyMesh.position.copy(camera.position); if (glowMesh) glowMesh.position.copy(camera.position);
+    skyMesh.position.copy(camera.position); if (glowMesh) { glowMesh.position.copy(camera.position); glowMesh.visible = GFX.post && !!glowMesh.userData.on; }
     skyMat.uniforms.time.value = clock;
     if (deckMesh) { deckMesh.position.copy(camera.position); deckMat.uniforms.time.value = clock; }
     if (state.grass && state.grass.visible) F1.R3Grass.update(state.grass, camera, clock);
