@@ -453,8 +453,11 @@
     // (light version, R3_LITE: the camera's curve and the grade are one read of a table that holds them, js/r3-post.js
     // gradeTable, already in display values; into a target, a mirror or a probe, nothing is graded, as before.
     // r3Vig: the lens's light falling off toward the corners, js/r3-post.js gradeInit)
+    // (the table is given to the full shader too, which does not read it: three keeps one set of values a material, that of the
+    // last shader made, and goes back to an earlier shader with it. Low, High and Low again in one sitting left the light shader
+    // without its table: the card refused those draws, and the cars' bodies and the stands' frames were gone)
+    if (F1.R3Post && F1.R3Post.LUT) sh.uniforms.r3Lut = F1.R3Post.LUT;
     if (LITE.on && F1.R3Post && F1.R3Post.LUT && sh.fragmentShader.includes('#include <tonemapping_fragment>')) {
-      sh.uniforms.r3Lut = F1.R3Post.LUT;
       sh.fragmentShader = 'uniform mediump sampler3D r3Lut;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', [
         '#if defined( TONE_MAPPING )',
         '  { vec3 lc = max(gl_FragColor.rgb * (toneMappingExposure * r3Vig()), vec3(0.0)); gl_FragColor.rgb = texture(r3Lut, sqrt(lc / (lc + ' + F1.R3Post.LUT.k.toFixed(3) + ')) * ' + ((F1.R3Post.LUT.n - 1) / F1.R3Post.LUT.n).toFixed(6) + ' + ' + (0.5 / F1.R3Post.LUT.n).toFixed(6) + ').rgb; }',
