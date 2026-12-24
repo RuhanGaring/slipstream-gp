@@ -1,0 +1,13 @@
+{
+  // Slipstream's room server. Nothing here has been uploaded: see README.md, and check the account first.
+  "name": "slipstream-rooms",
+  "main": "src/index.js",
+  "compatibility_date": "2026-07-02",
+  // Fill this in with the id of the account the server belongs to: wrangler then refuses to upload it anywhere else.
+  // "account_id": "",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // which pages may use it, separated by commas (the game's own address)
+  "vars": { "ORIGINS": "https://ruhangaring.github.io" },
+  "observability": { "enabled": false }
+}

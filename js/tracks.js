@@ -366,7 +366,7 @@
     const tr = build0(def);
     // (a default circuit, js/defaults.js: the generator's own map with a name of its own; its post-pass reads what the
     // generator knows of it, so it is the very circuit its id makes)
-    if (def.light && tr) { const d = tr.def; tr.name = d.name = def.name; d.country = def.country; d.blurb = def.blurb; return edges(tr, d); }
+    if (def.light && tr) { const d = tr.def; tr.name = d.name = def.name; d.country = def.country; d.blurb = def.blurb; if (def.far && tr.plan) tr.plan.far = def.far; return edges(tr, d); }
     return def.gen2 === true ? tr : edges(tr, def);
   }
   function build0(def) {

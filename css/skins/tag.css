@@ -69,6 +69,7 @@ body { font-size: calc(18 * var(--t)); line-height: 1.4; font-weight: 500; }
 .tg-w { position: relative; width: max-content; height: calc(66 * var(--u)); padding: 0 calc(46 * var(--u)) 0 var(--side); display: flex; align-items: center; cursor: pointer; }
 .tg-w b { position: relative; font-size: calc(42 * var(--u)); line-height: 1; white-space: nowrap; }
 .tg-w small { display: none; }
+body:not(.compact) .tg-words:has(.tg-w:nth-child(7)) .tg-w { height: calc(60 * var(--u)); }
 .tg-w::before { content: ''; position: absolute; inset: 0; background: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 66 * var(--u) * .287) 100%, 0 100%); transform: scaleX(0); transform-origin: left; }
 .tg-w.f { color: #131314; } .tg-w.f::before { transform: none; transition: transform .1s cubic-bezier(.2, 0, 0, 1); }
 .tg-say { position: absolute; left: var(--side); top: calc(446 * var(--u)); width: calc(500 * var(--u)); font-size: calc(18 * var(--t)); color: var(--ink-2); }

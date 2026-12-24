@@ -1,0 +1,75 @@
+/* Multiplayer (js/netui.js). One layout in every theme: colours, letters and margins are the theme's own variables, sizes
+   follow the window (--ax: a pixel of a 1920 x 1080 page). */
+#scr-net { --ax: max(.74px, min(100vw / 1920, 100vh / 1080)); --np: var(--panel, rgba(14, 16, 22, .88)); --ni: var(--ink, #fff); --ns: var(--ink-2, #c8c8d2); --nl: var(--line, rgba(255, 255, 255, .22)); }
+#scr-net .nx { position: absolute; left: var(--side, 5vw); right: var(--side, 5vw); top: calc(64 * var(--ax)); bottom: calc(var(--foot, 52px) + 28 * var(--ax)); display: grid; grid-template-columns: minmax(0, 960fr) minmax(0, 680fr); gap: calc(40 * var(--ax)); color: var(--ni); font-size: calc(20 * var(--ax)); line-height: 1.45; text-align: left; }
+#scr-net .nx-l, #scr-net .nx-r { min-width: 0; min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: thin; align-self: start; padding: calc(32 * var(--ax)); background: var(--np); }
+#scr-net .nx-h1 { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: calc(16 * var(--ax)); margin: 0 0 calc(18 * var(--ax)); font-size: calc(48 * var(--ax)); line-height: 1.08; white-space: normal; }
+#scr-net .nx-beta { padding: .28em .7em .24em; font-size: calc(18 * var(--ax)); line-height: 1.2; font-weight: 700; letter-spacing: 0; background: var(--accent, #e10600); color: var(--on-accent, #fff); }
+#scr-net .nx-h2 { margin: calc(26 * var(--ax)) 0 calc(12 * var(--ax)); font-size: calc(25 * var(--ax)); line-height: 1.2; font-weight: 700; }
+#scr-net .nx-h2:first-child, #scr-net .nx-h1 + .nx-h2 { margin-top: 0; }
+#scr-net .nx-t { margin: 0 0 calc(14 * var(--ax)); max-width: 64ch; color: var(--ns); }
+#scr-net .nx-s { margin: calc(18 * var(--ax)) 0 0; font-size: calc(17.5 * var(--ax)); }
+#scr-net .nx-w { margin: 0 0 calc(18 * var(--ax)); padding: calc(12 * var(--ax)) calc(16 * var(--ax)); max-width: 64ch; border: 1px solid var(--warn, #f2b81f); }
+#scr-net .nx-b { position: relative; display: block; margin-top: calc(10 * var(--ax)); padding: calc(14 * var(--ax)) calc(20 * var(--ax)); border: 1px solid var(--nl); cursor: pointer; }
+#scr-net .nx-b > b { display: block; font-size: calc(23 * var(--ax)); line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+#scr-net .nx-b > small { display: block; margin-top: calc(3 * var(--ax)); font-size: calc(17 * var(--ax)); line-height: 1.4; color: var(--ns); }
+#scr-net .nx-b > small:empty { display: none; }
+#scr-net .nx-still { cursor: default; }
+#scr-net .nx-go { border-width: 2px; border-color: var(--accent, #e10600); }
+#scr-net .nx-go.yes { border-color: #2bb673; }
+#scr-net .nx-go.off { border-color: var(--nl); }
+#scr-net .nx-go.off > b { opacity: .62; }
+#scr-net .nx-trk { min-height: calc(112 * var(--ax)); padding-left: calc(172 * var(--ax)); }
+#scr-net .nx-trk > canvas { position: absolute; left: calc(12 * var(--ax)); top: calc(11 * var(--ax)); width: calc(140 * var(--ax)); height: calc(90 * var(--ax)); background: #14161b; }
+#scr-net .nx-set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8 * var(--ax)) calc(12 * var(--ax)); margin-top: calc(14 * var(--ax)); }
+#scr-net .nx-o { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 calc(14 * var(--ax)); min-height: calc(50 * var(--ax)); padding: calc(6 * var(--ax)) calc(14 * var(--ax)); border: 1px solid var(--nl); font-size: calc(18 * var(--ax)); cursor: pointer; }
+#scr-net .nx-see .nx-o { min-height: 0; border: 0; border-bottom: 1px solid var(--nl); padding: calc(7 * var(--ax)) 0; cursor: default; }
+#scr-net .nx-on { color: var(--ns); }
+#scr-net .nx-ov { display: flex; align-items: center; gap: calc(12 * var(--ax)); }
+#scr-net .nx-o b { font-weight: 700; }
+#scr-net .nx-ov i { padding: calc(6 * var(--ax)) calc(4 * var(--ax)); font-style: normal; font-size: calc(13 * var(--ax)); opacity: .75; }
+#scr-net .nx-f { display: block; margin: calc(10 * var(--ax)) 0 0; padding: calc(10 * var(--ax)) calc(16 * var(--ax)) calc(12 * var(--ax)); border: 1px solid var(--nl); cursor: text; }
+#scr-net .nx-f > span { display: block; font-size: calc(17 * var(--ax)); color: var(--ns); }
+#scr-net .nx-f > input { display: block; width: 100%; box-sizing: border-box; margin: calc(2 * var(--ax)) 0 0; padding: calc(4 * var(--ax)) 0; border: 0; border-radius: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: calc(22 * var(--ax)); font-weight: 700; }
+#scr-net .nx-f > input::placeholder { color: currentColor; opacity: .62; font-weight: 400; }
+#scr-net .nx-code { margin: 0 0 calc(4 * var(--ax)); padding: calc(12 * var(--ax)) calc(16 * var(--ax)); max-height: calc(118 * var(--ax)); overflow-y: auto; background: rgba(0, 0, 0, .5); color: #f2f3f6; font: calc(16 * var(--ax))/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+#scr-net .nx-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8 * var(--ax)); }
+#scr-net .nx-c { margin: 0; padding: calc(10 * var(--ax)) calc(16 * var(--ax)); }
+#scr-net .nx-c > b { font-size: calc(19 * var(--ax)); }
+#scr-net .nx-c.on { border-color: var(--accent, #e10600); }
+#scr-net .nx-wait::before { content: ''; display: inline-block; width: .62em; height: .62em; margin-right: .6em; border-radius: 50%; background: var(--accent, #e10600); animation: nx-wait 1.2s ease-in-out infinite alternate; }
+@keyframes nx-wait { from { opacity: 1; } to { opacity: .25; } }
+/* a room's code, to be read out */
+#scr-net .nx-room { padding: calc(10 * var(--ax)) calc(22 * var(--ax)); width: max-content; max-width: 100%; box-sizing: border-box; background: #131418; color: #f2f3f6; font: 700 calc(56 * var(--ax))/1.15 ui-monospace, Consolas, monospace; letter-spacing: .12em; user-select: all; }
+#scr-net .nx-inv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 calc(12 * var(--ax)); align-items: stretch; margin-top: calc(18 * var(--ax)); }
+#scr-net .nx-inv > .nx-t { grid-column: 1 / -1; margin-bottom: calc(8 * var(--ax)); }
+#scr-net .nx-inv > .nx-room { display: flex; align-items: center; }
+#scr-net .nx-inv > div:last-child { display: grid; gap: calc(8 * var(--ax)); }
+#scr-net .nx-inv .nx-b { margin: 0; display: grid; align-content: center; padding: calc(8 * var(--ax)) calc(16 * var(--ax)); }
+#scr-net .nx-inv .nx-b > b { font-size: calc(19 * var(--ax)); }
+#scr-net .nx-f > input.nx-big { font-size: calc(34 * var(--ax)); letter-spacing: .06em; text-transform: uppercase; }
+#scr-net .nx-f > input.nx-big::placeholder { letter-spacing: 0; text-transform: none; font-size: calc(22 * var(--ax)); }
+/* the players */
+#scr-net .nx-pl { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 calc(16 * var(--ax)); align-items: baseline; margin-top: calc(8 * var(--ax)); padding: calc(10 * var(--ax)) calc(16 * var(--ax)) calc(10 * var(--ax)) calc(26 * var(--ax)); background: rgba(127, 132, 145, .16); }
+#scr-net .nx-pl > i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(8 * var(--ax)); background: var(--tc); }
+#scr-net .nx-pl > b { grid-column: 1; font-size: calc(22 * var(--ax)); font-weight: 700; overflow-wrap: anywhere; }
+#scr-net .nx-pl > small { grid-column: 1; font-size: calc(17 * var(--ax)); color: var(--ns); }
+#scr-net .nx-pl > em { grid-column: 2; grid-row: 1; font-style: normal; font-size: calc(18 * var(--ax)); font-weight: 700; }
+#scr-net .nx-pl.wait > em { color: var(--ns); font-weight: 400; }
+#scr-net .nx-pl.bad > em { padding: 0 .5em; border: 1px solid var(--warn, #f2b81f); }
+#scr-net .nx-x { grid-column: 2; grid-row: 2; justify-self: end; padding: calc(3 * var(--ax)) calc(10 * var(--ax)); font-size: calc(17 * var(--ax)); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+#scr-net .nx-car { height: calc(120 * var(--ax)); margin-top: calc(18 * var(--ax)); }
+#scr-net .nx-car img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* what the keys or the pointer are on */
+#scr-net :is(.nx-b, .nx-o, .nx-f, .nx-x).f { background: #fff; border-color: #fff; color: #14161b; }
+#scr-net :is(.nx-b, .nx-f).f > :is(small, span), #scr-net .nx-o.f > .nx-on { color: #4a4f59; }
+#scr-net .nx-go.f { box-shadow: inset 0 0 0 3px var(--accent, #e10600); }
+#scr-net .nx-go.yes.f { box-shadow: inset 0 0 0 3px #2bb673; }
+#scr-net .nx-go.off.f { box-shadow: none; }
+@media (max-width: 1000px) {
+  #scr-net .nx { display: block; top: 48px; overflow-y: auto; }
+  #scr-net .nx-l, #scr-net .nx-r { max-height: none; overflow: visible; } #scr-net .nx-r { margin-top: calc(20 * var(--ax)); }
+  #scr-net .nx-set, #scr-net .nx-list, #scr-net .nx-inv { grid-template-columns: minmax(0, 1fr); }
+  #scr-net :is(.nx-b, .nx-o, .nx-f) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { #scr-net .nx-wait::before { animation: none; } }
