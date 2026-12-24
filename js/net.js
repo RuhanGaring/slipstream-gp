@@ -596,16 +596,19 @@
       good = Infinity; for (const x of C.s) good = Math.min(good, x[1]); good = good * 1.5 + 50;
       // how much slower than time the host's race runs (0, or below -0.02): the slope over the last two seconds and over the
       // three before them, and only when both say much the same. Time the host has lost once is in one of them alone and is no slowness, and
-      // a host who is up to speed again is believed after a second: taken for slow for longer, the guest fell behind him
-      const slope = (from, to) => {
+      // a host who is up to speed again is believed after a second: taken for slow for longer, the guest fell behind him. Where he is slow by more than a fifth, the
+      // last second alone must say so too
+      const slope = (from, to, few = 6) => {
         let k = 0, mx = 0, my = 0, xx = 0, xy = 0; const L = C.s.filter(x => n - x[0] >= from && n - x[0] < to && x[1] < good);
-        for (const x of L) { k++; mx += x[0] - n; my += x[2]; } if (k < 6) return 0; mx /= k; my /= k;
+        for (const x of L) { k++; mx += x[0] - n; my += x[2]; } if (k < few) return 0; mx /= k; my /= k;
         for (const x of L) { const u = x[0] - n - mx; xx += u * u; xy += u * (x[2] - my); } return xx > 0 ? xy / xx / 0.24 : 0;
       };
-      { const a = slope(0, 2200), b = slope(2200, 5500); C.rate = Math.max(a, b) < Math.min(-0.02, a * 0.4, b * 0.4) ? Math.max(Math.min(slope(0, 5500), -0.02), -0.3) : 0; }
-      // (the last three seconds say where he stands: older answers know nothing of what he has lost since. Slow ones only
-      // when there is nothing else)
-      const L = C.s.filter(x => x[1] < good), L3 = L.filter(x => n - x[0] < 3000), q = (L3.length > 2 ? L3 : L.slice(-3)).sort((a, b) => a[1] - b[1]); q.length = Math.max(1, q.length >> 2); let o = 0; for (const x of q) o += (x[2] + C.rate * 0.24 * (n - x[0])) / q.length;
+      { const a = slope(0, 2200), b = slope(2200, 5500); C.rate = Math.max(a, b) < Math.min(-0.02, a * 0.4, b * 0.4) && (a > -0.2 || slope(0, 1100, 3) < b * 0.4) ? Math.max(Math.min(slope(0, 5500), -0.02), -0.3) : 0; }
+      // (the last three seconds say where he stands: older answers know nothing of what he has lost since. While he is seen to
+      // lose time, only the last 1.3 s: the guest waited by an old one, stood too long and was then put on by half a second at once.
+      // Slow ones only when there is nothing else)
+      const span = slope(0, 2200) < -0.05 ? 1300 : 3000;
+      const L = C.s.filter(x => x[1] < good), L3 = L.filter(x => n - x[0] < span), q = (L3.length > 2 ? L3 : L.slice(-3)).sort((a, b) => a[1] - b[1]); q.length = Math.max(1, q.length >> 2); let o = 0; for (const x of q) o += (x[2] + C.rate * 0.24 * (n - x[0])) / q.length;
       C.off = o; C.at = n;
     }
     // ----- every 50 ms or so, hidden or not -----
@@ -742,7 +745,7 @@
     // where this machine's race stands now, in steps (the host's: the session's clock)
     pos() { return this.t0 ? this.steps + this.acc * 240 + (now() - this.last) * 0.24 : null; }
     // the time to add this frame (s): the time gone by, and on a guest's machine a little more or less of it, so that its
-    // race stands where the host's does: 2 per cent at most, which nobody sees. Who stood still makes up for it alone: the
+    // race stands where the host's does: 2 per cent, and up to 5 when it is far off, which nobody sees. Who stood still makes up for it alone: the
     // time missed is run as fast as the machine can, the AI at the wheel, and those who drove on notice nothing. Only when
     // that takes too long is the rest given up, and the others wait once until the host is level
     due(acc) {
@@ -760,7 +763,9 @@
         if (err < (early ? -12 : -FAR) && !this.catchT && !this.waits) { this.waits = true; if (F1.HUD && R && R.green) F1.HUD.message('WAITING FOR THE HOST', 'yellow', 'THE HOST\u2019S COMPUTER WAS BUSY', 2.5); }
         if (this.waits) { if (err < -6) return 0; this.waits = false; }
         // (a host whose computer is too slow for the race: everybody's runs as slowly as his, C.rate)
-        if (err > (early ? 12 : FAR)) d += err / 240; else d *= 1 + C.rate + U.clamp(err * 0.002, -0.02, 0.02);
+        // (2 % up to a tenth of a second, growing evenly to 5 % at half a second)
+        const most = 0.02 + 0.03 * U.clamp((Math.abs(err) - 24) / 96, 0, 1);
+        if (err > (early ? 12 : FAR)) d += err / 240; else d *= 1 + C.rate + U.clamp(err * 0.002, -most, most);
       }
       // (acc: left over from the frames before. busy: the frame was long because of the race's own steps, and more of them
       // at once only make the next one longer)
