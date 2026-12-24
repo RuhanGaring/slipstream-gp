@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "wrangler dev --local --port 8970 --ip 127.0.0.1 --var ORIGINS:http://localhost:8961",
     "test": "node test.mjs",
+    "test:open": "node test-open.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
