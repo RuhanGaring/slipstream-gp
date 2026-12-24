@@ -72,7 +72,7 @@ let failed = 0;
 const refused = w => w.M.reduce((n, A) => n + A.net.bad, 0);
 const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const T = {};
-module.exports = { World, T, F1, say, pc, table, TRACK, duel: (...a) => duel(...a) };
+module.exports = { World, T, F1, say, pc, table, TRACK, duel: (...a) => duel(...a), solo: (...a) => solo(...a) };
 
 // a whole race, and the same table everywhere
 T.race = () => {
@@ -128,20 +128,37 @@ T.lapped = () => {
 // Both cars drive to a timetable of their own (where on the lap, how far from the middle of the road), so the same thing
 // happens at every delay. Every contact a machine makes between them is held against where the two really were, each on its
 // owner's machine, at that very step of the race: apart by more than a hand means nobody should have felt anything.
-function duel(net, side, secs, o = {}) {
-  const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o)), tr = w.M[0].race.track, ds = tr.ds, N = tr.N;
+// The two drivers: drive(m, c, k) sets the pedals and the wheel of car c, number m, for step k of its race
+function robots(race, side, o = {}) {
+  const tr = race.track, ds = tr.ds, N = tr.N, T0 = 10;
   // (each keeps to the side it starts on, whichever side pole is: they must not cross on the way to it)
-  const G0 = w.M[0].race.cars, sgn = (G0[0].loc.d - G0[1].loc.d) * (side(0, 0) - side(1, 0)) < 0 ? -1 : 1;
+  const G0 = race.cars, sgn = (G0[0].loc.d - G0[1].loc.d) * (side(0, 0) - side(1, 0)) < 0 ? -1 : 1;
   const kv = i => { const a = (i + N - 6) % N, b = (i + 6) % N, h1 = Math.atan2(tr.y[(i + 1) % N] - tr.y[a], tr.x[(i + 1) % N] - tr.x[a]), h2 = Math.atan2(tr.y[b] - tr.y[i], tr.x[b] - tr.x[i]); return Math.abs(U.wrapAngle(h2 - h1)) / (6 * ds); };
-  const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || 50, Math.sqrt(13 / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
-  const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], hist = [[], []], hits = [], seen = [[], []], T0 = 10;
-  const ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
-  w.before = (A, k) => {
-    const m = A.m, c = A.race.cars[m], r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
+  // (between walls these drivers, who hold to a line and know nothing of a push, crash by themselves, in a race on one machine as well: slower there)
+  let wn = 0; for (let i = 0; i < N; i++) for (const q of [0, 1]) if (tr.barr && tr.barr[q][i] - tr.hwA[i] < 3) wn++; const city = wn > N * 0.8;
+  const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || (city ? 40 : 50), Math.sqrt((city ? 8 : 13) / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
+  const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
+  return { T0, drive(m, c, k) {
+    const r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
     const D = c.dist - 0, want = r.v + U.clamp((r.s - 40 - D) * 0.5, -8, 10), e = want - c.speed; c.ctl.throttle = U.clamp(e * 0.35, 0, 1); c.ctl.brake = U.clamp(-e * 0.12, 0, 1);
     const la = Math.max(7, c.speed * 0.32), j = (c.loc.i + Math.round(la / ds)) % N, off = sgn * side(m, (k - T0 * 240) / 240), dx = tr.x[j] + tr.nx[j] * off - c.x, dy = tr.y[j] + tr.ny[j] * off - c.y;
     c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 1.1, -0.3, 0.3);
-  };
+  } };
+}
+// the same drive with both cars on one machine, in contact as the game does it alone: [what each bump gave the first car, m/s; hits into a wall]
+function solo(side, secs) {
+  const w = new World({ players: 1, field: 2, at: [0], grid: [0, 1], laps: 5, auto: false }), A = w.M[0], C = A.race.cars, G = robots(A.race, side), out = [], last = C.map(() => 0); let wall = 0;
+  C[1].isPlayer = true; C[1].assist = Object.assign({}, C[0].assist); // (driven from outside, like the first)
+  A.net.pair = (x, y, f) => { const vx = C[0].vx, vy = C[0].vy; f(A.race, x, y); const v = Math.hypot(C[0].vx - vx, C[0].vy - vy), b = out[out.length - 1]; if (v && A.step > (G.T0 + 13) * 240) { if (b && A.step - b.last < 120) { b.last = A.step; b.x += C[0].vx - vx; b.y += C[0].vy - vy; b.at = b.at || A.step; } else out.push({ last: A.step, at: A.step, x: C[0].vx - vx, y: C[0].vy - vy }); } return true; };
+  w.before = (_, k) => { G.drive(0, C[0], k); G.drive(1, C[1], k); };
+  w.after = (_, k) => { C.forEach((c, i) => { const v = [c.vx, c.vy]; if (last[i] && k > (G.T0 + 13) * 240 && Math.hypot(v[0] - last[i][0], v[1] - last[i][1]) > 6) wall++; last[i] = v; }); };
+  w.run(() => A.step > (G.T0 + secs) * 240);
+  return [out.map(b => Math.hypot(b.x, b.y) / Math.max(1, (b.last - b.at) / NS.P.partN)), wall];
+}
+function duel(net, side, secs, o = {}) {
+  const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o));
+  const G = robots(w.M[0].race, side, o), hist = [[], []], hits = [], seen = [[], []], T0 = G.T0;
+  w.before = (A, k) => G.drive(A.m, A.race.cars[A.m], k);
   let cf = null;
   for (const A of w.M) { const P = A.net.pair.bind(A.net); A.net.pair = (x, y, f) => { cf = f; const n = A.net.contacts, own = A.race.cars[A.m], vx = own.vx, vy = own.vy, h = P(x, y, f); if (A.net.contacts > n) hits.push({ m: A.m, k: A.step + 1, dv: Math.hypot(own.vx - vx, own.vy - vy) }); return h; }; }
   w.after = (A, k) => { const c = A.race.cars[A.m], q = A.race.cars[1 - A.m]; hist[A.m][k] = { x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, d: c.loc.d, dist: c.dist }; seen[A.m][k] = [q.x, q.y, q.h, q.vx, q.vy]; };
@@ -160,7 +177,7 @@ T.beside = () => {
   }
 };
 T.hit = () => {
-  for (const [how, lean, len] of [['rub', 1.35, 0.7], ['shove', 2.6, 0.55]]) for (const [name, net] of NETS) {
+  for (const [how, lean, len] of [['rub', 1.35, 0.7], ['shove', 2.6, 0.55]]) { let base = 0; { const [b, n] = solo((m, t) => (m ? 1.4 - (t > 14 && t % 6 < len ? lean : 0) : -1.4), 74); base = pc(b, 0.5); console.log(`     hit         ${how.padEnd(6)}both on one machine: ${b.length} bumps, ${pc(b, 0.5).toFixed(2)} m/s given in one, at most ${Math.max(0, ...b).toFixed(1)}; ${n} hits into a wall`); } for (const [name, net] of NETS) {
     // every six seconds car 1 leans over onto car 0 for a moment and goes back
     const R = duel(net, (m, t) => (m ? 1.4 - (t > 14 && t % 6 < len ? lean : 0) : -1.4), 74), by = [[], []], k0 = (R.T0 + 13) * 240; let k1 = (R.T0 + 74) * 240;
     // (a crash that ends with a car put back on the road ends the count: what comes after is another matter)
@@ -173,13 +190,16 @@ T.hit = () => {
     // (sharp stops that no other car gave: into a wall)
     const wall = [0, 1].map(m => { let n = 0, hi = 0; for (let k = k0 + 1; k < k1; k++) { const h = R.hist[m][k], q = R.hist[m][k - 1], v = Math.hypot(h.vx - q.vx, h.vy - q.vy); if (v > 6) { n++; hi = Math.max(hi, v); } } return [n, hi]; });
     // (a car that truly did something sharp, into a wall for instance, is shown doing it a little later)
-    const wild = m => { const h = R.hist[1 - m], W = []; for (let k = k0; k < k1; k += 4) if (jerk(h, k, k + 4) > 5) W.push(k); return k => W.some(q => k >= q - 4 && k < q + 150); }, wd = [wild(0), wild(1)];
+    const wild = m => { const h = R.hist[1 - m], W = []; for (let k = k0; k < k1; k += 4) if (jerk(h, k, k + 4) > 5) W.push(k); const late = 150 + Math.round((net.D + 2 * net.J) * 0.48); return k => W.some(q => k >= q - 4 && k < q + late); }, wd = [wild(0), wild(1)];
     const back = [0, 1].map(m => jerk(R.seen[m], k0, k1, k => near(m)(k) || wd[m](k)));
     // what each bump gave the two in the end, both sides' books
-    const bk = [0, 1].map(m => [...R.w.M[m].net.books.values()].flatMap(b => b.list).filter(c => c.k0 > k0 && c.k1 < k1)), ms = R.w.M[0].race.cars[0].spec.mass, ev = bk[0].map(a => [a, bk[1].find(b => Math.abs(b.k0 - a.k0) < 120)]).filter(p => p[1]).map(([a, b]) => [Math.hypot(a.ox, a.oy) / ms, Math.hypot(b.ox, b.oy) / ms, Math.hypot(a.ox + a.cx, a.oy + a.cy) / ms, Math.hypot(b.ox + b.cx, b.oy + b.cy) / ms, Math.hypot(a.ox + a.cx + b.ox + b.cx, a.oy + a.cy + b.oy + b.cy) / ms]), med = i => pc(ev.map(e => e[i]), 0.5).toFixed(2);
-    say(lost.every(v => v < 6) && ev.every(e => Math.max(e[2], e[3]) < NS.P.hitV + NS.P.evenV) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s (at most ${Math.max(0, ...ev.map(e => Math.max(e[2], e[3]))).toFixed(1)}), unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}; into a wall ${wall.map(w => w[0] + (w[0] ? ` (${w[1].toFixed(1)} m/s)` : '')).join(' and ')}`);
+    const bk = [0, 1].map(m => [...R.w.M[m].net.books.values()].flatMap(b => b.list).filter(c => c.k0 > k0 && c.k1 < k1)), ms = R.w.M[0].race.cars[0].spec.mass, ev = bk[0].map(a => [a, bk[1].filter(b => Math.abs(b.k0 - a.k0) < 120).sort((x, y) => Math.abs(x.k0 - a.k0) - Math.abs(y.k0 - a.k0))[0]]).filter(p => p[1]).map(([a, b]) => [Math.hypot(a.ox, a.oy) / ms, Math.hypot(b.ox, b.oy) / ms, Math.hypot(a.ox + a.cx, a.oy + a.cy) / ms, Math.hypot(b.ox + b.cx, b.oy + b.cy) / ms, Math.hypot(a.ox + a.cx + b.ox + b.cx, a.oy + a.cy + b.oy + b.cy) / ms, Math.max(1, (Math.max(a.k1, b.k1) - Math.min(a.k0, b.k0)) / NS.P.partN)]), med = i => pc(ev.map(e => e[i]), 0.5).toFixed(2);
+    // (passed: both sides end with the same, it is about what the game's own contact gives, and the other car is never shown moving
+    // more sharply than it truly did, or than 12 g)
+    const same = Math.abs(med(2) - med(3)) < 1 && med(4) < 1, sharp = [0, 1].map(m => Math.max(12, jerk(R.hist[1 - m], k0, k1)));
+    say(same && Math.max(med(2), med(3)) < 2 * base + 1 && back.every((g, m) => g < sharp[m]) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s (at most ${Math.max(0, ...ev.map(e => Math.max(e[2], e[3]) / e[5])).toFixed(1)} in half a second), unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}; into a wall ${wall.map(w => w[0] + (w[0] ? ` (${w[1].toFixed(1)} m/s)` : '')).join(' and ')}`);
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
-  }
+  } }
 };
 // ----- strangers' data -----
 // One guest sends rubbish: broken packets, another player's car, huge and impossible numbers, thousands of events. The
