@@ -12712,7 +12712,6 @@ void main() {
         });
         shaderJob.drawn++;
       }
-      if (hours.length) { try { applyTod(pendRace); } catch (e) { /* as it stands */ } probeWarm(); }
       // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
       // first tunnel of the race)
       probeKeepWarm();
