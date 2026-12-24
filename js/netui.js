@@ -463,6 +463,8 @@
       return ['lobby', lobby(s)];
     }
     function focusOn(id) { const k = UI.items.findIndex(i => i.id === id); if (k >= 0) X.setFocus(k, true); }
+    // a row that scrolls sideways fades at the side where there is more of it
+    const edges = w => { const l = w.scrollLeft; w.classList.toggle('more-l', l > 6); w.classList.toggle('more-r', w.scrollWidth - w.clientWidth - l > 6); };
     function draw() {
       if (!live()) return; if (draw.on) { draw.more = true; return; } draw.on = true;
       try { redraw(); } finally { draw.on = false; } if (draw.more) { draw.more = false; draw(); }
@@ -485,7 +487,8 @@
       if (at < 0) { const firsts = UI.items.filter(i => acts.get(i.id).first); at = UI.items.indexOf(firsts.find(i => i.id === 'go') || firsts[0]); } if (at < 0 && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (fresh && wasId && wasId.startsWith('tab-') && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (at < 0) at = 0;
       if (small && fresh) { const v = UI.items.findIndex(i => i.id === 'v0'); if (v >= 0) at = v; }
       if (UI.items.length) X.setFocus(at, true);
-      if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 16; }
+      if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 60; }
+      if (small) for (const w of root.querySelectorAll('.mp-tabs, .mp-filters')) { edges(w); w.onscroll = () => edges(w); }
       const f = [tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
       const b = el.querySelector('.m-bar .m-go'); if (b) { const g = act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }

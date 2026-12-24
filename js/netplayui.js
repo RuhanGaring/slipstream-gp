@@ -84,15 +84,15 @@
     for (const p of P) { const r = e('div', p.loaded ? 'ok' : ''), t = Skin.team(p.team); r.style.setProperty('--tc', t.main); r.append(e('i'), e('b', '', p.name), e('span', '', p.loaded ? 'Ready' : 'Loading')); L.wait.appendChild(r); }
   }
   // (while the card is up there are no frames of a race to draw with: the session's news do it)
-  Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); } else if (lay) waiting(s, lay); });
+  Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); document.body.classList.toggle('np-loads', g.state === 'loading'); } else if (lay) waiting(s, lay); });
   function paint(ses) {
     if (NP.of(ses).open && ses.pub && F1.NetMod && F1.NetMod.muted()) { NP.of(ses).open = 0; if (F1.HUD && !F1.Game.spectate) F1.HUD.message('MESSAGES OFF', '', 'IN OPEN RACES, AT THE MOMENT', 2); }
     const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob) return; make(ses); }
     if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
-    lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
+    lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); document.body.classList.toggle('np-loads', g.state === 'loading'); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   NP.view = {
-    paint, unlay() { if (lay) lay.el.remove(); lay = null; },
+    paint, unlay() { if (lay) lay.el.remove(); lay = null; document.body.classList.remove('np-loads'); },
     feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
