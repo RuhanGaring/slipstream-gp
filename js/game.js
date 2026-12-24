@@ -1934,6 +1934,7 @@
   };
 
   // (the race after a multiplayer qualifying comes straight from the session before it, as a restart does)
+  Game.eyes = on => { Game.spectate = on; }; // (a player of a room who has finished watches the others, js/netplay.js)
   Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); if (mouse.on) setMouseSteer(false, true); Audio.stopRace(); } launch(o); };
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
   Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };

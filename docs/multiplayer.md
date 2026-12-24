@@ -96,14 +96,14 @@ How these messages travel is separate from the rest: a "wire" is anything that c
 windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay for the race itself, for players
 whose routers allow no direct connection, would be a second class beside `Direct` and does not exist yet.
 
-## The same race for all (js/netprint.js)
+## The same race for all (js/netprint.js, js/netsame.js)
 
 Nothing that decides how a race drives may come from one player's own settings.
 
 * **One place builds the race.** `RaceNet.cfg` throws away what js/game.js has put together from the player's settings and
-  takes `NetPrint.cfg`: the session's settings (the start message) and fixed values. Of the player's own only what is on
+  takes `NetSame.cfg`: the session's settings (the start message) and fixed values. Of the player's own only what is on
   the lists `OWN` and `OWN_AIDS` / `OWN_HELP` comes in: car setup, the tyre at the start, driving aids. A new setting
-  of a race is therefore *not* in a room until it is put into the session's settings and into `NetPrint.cfg`.
+  of a race is therefore *not* in a room until it is put into the session's settings and into `NetSame.cfg`.
 * **A print of the finished race.** `NetPrint.of(race)` reads weather, clock, rules, grid, physics (every F7 value), fuel
   and tyres, the circuit, its line, kerbs and speed plan, the AI drivers, the changes of the weather and the safety car
   from the race where it runs (the race's own thread, which sends it with 'ready'). Words are compared exactly, numbers
@@ -133,7 +133,7 @@ one of them, and compares prints and results. `node tools/playtest.js odd` plays
   else that has to change is told in a sentence, shown in the lobby (`ses.said`).
 * `NetPlay.rules(ses)` gives the lobby its rows: `{ key, group, name, say, vals, words, value, word, usual, other }`, those
   that matter in this set, with the values that can be chosen now. `other`: a guest must see it before pressing Ready.
-* A new rule: a line in `RULES`, its place in `NetPrint.cfg`, and if it changes the race in a way no part of the print
+* A new rule: a line in `RULES`, its place in `NetSame.cfg`, and if it changes the race in a way no part of the print
   shows, a part of its own there. `node tools/settest.js` then tests each of its values, `random` 300 sets.
 * From single player: weather with cloud cover and rain intensity, time of day, safety car (also
   always), mandatory pit stop (simulation, 5 laps or more), damage, crash physics (full damage). Not here: match my pace

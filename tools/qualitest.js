@@ -2,12 +2,12 @@
 // of tools/nettest.js. What a room makes of the times is in tools/playtest.js quali.
 //   node tools/qualitest.js [name ...]     (no name: all of them)
 const fs = require('fs'), path = require('path'), vm = require('vm'), { World, F1, TRACK, table } = require('./nettest'), S = JSON.stringify;
-for (const f of ['netrules', 'netset', 'netprint']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), { filename: f + '.js' });
+for (const f of ['netrules', 'netset', 'netprint', 'netsame']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), { filename: f + '.js' });
 let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); }, RP = F1.NetRules.P, REF = F1.Race.getTrack(TRACK).refLap || 90;
 function world(players, q, o = {}) {
   const T = F1.Data.TEAMS, cars = [], who = {}, names = {}, codes = {}; for (let i = 0; i < players; i++) { cars.push([i, 0]); who[i] = i; names[i] = 'P' + i; codes[i] = 'PL' + 'ABCDEFGH'[i]; }
   const set = F1.NetSet.clean(Object.assign({ mode: 'sim', weather: 'rain', safetyCar: 'always', laps: 5, mandatory: 'on', quali: q }, o.set)), m0 = { rn: 1, cars, who, names, codes, grid: cars.map((_, i) => (i + 1) % players), hold: 1, seed: 9, track: TRACK, q, set: Object.assign({}, set, { laps: 50 }) };
-  const w = new World({ players, field: players, net: o.net || { D: 40, J: 15, loss: 0.02 }, netSeed: o.seed || 3, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetPrint.cfg(m0, m, { track: TRACK, compound: 'auto', assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); c.net.rules = { k: 'quali', n: q === 1 ? 1 : 0, t: o.t || q * 60 }; c.net.ghost = true; } });
+  const w = new World({ players, field: players, net: o.net || { D: 40, J: 15, loss: 0.02 }, netSeed: o.seed || 3, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(m0, m, { track: TRACK, compound: 'auto', assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); c.net.rules = { k: 'quali', n: q === 1 ? 1 : 0, t: o.t || q * 60 }; c.net.ghost = true; } });
   return w;
 }
 // (the AI drives for the players here; its laps count, but for the machines named)

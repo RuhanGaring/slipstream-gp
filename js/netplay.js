@@ -302,10 +302,10 @@
   // players still races, else on the leader. Before the results come the page is the driver's again.
   function watch(ses, q, race) {
     const g = F1.Game, me = race.player; if (R0(q).o.watch || g.net !== q.R || g.state !== 'race') return;
-    if (race.done) { if (q.own) { q.own = false; g.spectate = false; F1.Viewer.stop(); } return; }
+    if (race.done) { if (q.own) { q.own = false; g.eyes(false); F1.Viewer.stop(); } return; }
     if (q.own || !me || !(me.finished || me.retired)) { q.outT = 0; return; } if (!q.outT) q.outT = now(); if (now() - q.outT < P.after * 1000 || g.paused) return;
     const run = race.cars.filter(c => c !== me && !c.finished && !c.retired).sort((a, b) => a.pos - b.pos), c = run.find(c => q.R.o.who[c.id] != null) || run[0]; if (!c) return;
-    q.own = true; g.spectate = true; F1.Viewer.start('spectate', race, { director: false, mode: 'tv', focusId: c.id, onExit: () => g.pause() }); document.getElementById('hud').classList.add('off'); if (g.showTouch) g.showTouch(); if (F1.Hints) F1.Hints.hide(); if (!NP.view) lay(ses); feed('Your race is over. Watch the others until they are home.');
+    q.own = true; g.eyes(true); F1.Viewer.start('spectate', race, { director: false, mode: 'tv', focusId: c.id, onExit: () => g.pause() }); document.getElementById('hud').classList.add('off'); if (g.showTouch) g.showTouch(); if (F1.Hints) F1.Hints.hide(); if (!NP.view) lay(ses); feed('Your race is over. Watch the others until they are home.');
   }
   const R0 = q => q.R;
 
@@ -579,6 +579,6 @@
     const open = ses.pub && F1.NetOpen ? F1.NetOpen.allowed(r.key) : null, stuck = ui.fixed(ses, r.key), V = r.vals.filter(v => v === r.value || !stuck && (!open || open.includes(v)));
     return Object.assign(r, { vals: V, words: V.map(v => F1.NetSet.word(r.key, v)) });
   });
-  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetSame.oddOf(ses), kit: (p, mode) => F1.NetSame.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);

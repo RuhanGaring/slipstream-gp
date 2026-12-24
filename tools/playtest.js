@@ -37,8 +37,8 @@ const keep = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.g
 function machine(name) {
   const M = { name, ls: keep(), ss: keep(), runs: [], said: [], on: {}, F1: Object.create(F1) }, W = Object.create(G); W.F1 = M.F1; W.addEventListener = (k, f) => { M.on[k] = f; }; W.localStorage = M.ls; W.sessionStorage = M.ss;
   M.F1.SimWorker = { Link: {} }; M.F1.UI = { go() {} }; M.F1.HUD = { message: (...a) => M.said.push(a.join('|')) };
-  M.Game = M.F1.Game = { state: 'menu', settings: {}, netBeat() {}, launchStop() {}, netPrep: async () => true, netPrepStop() {}, launchNet: o => { M.runs.push(o); M.Game.net = o.net; M.Game.state = 'race'; }, quitToMenu() { const R = M.Game.net; M.Game.net = null; M.Game.state = 'menu'; if (R) R.left(); } };
-  M.load = () => { M.F1.Net = M.F1.NetPlay = undefined; for (const f of ['netset.js', 'netprint.js', 'net.js', 'netplay.js']) vm.runInThisContext('(function (window, localStorage, sessionStorage) {' + src(f) + '\n})', { filename: f })(W, M.ls, M.ss); { const Q = M.F1.NetPrint, of = Q.of; Q.of = r => (r.cfg ? of(r) : M.odd || {}); } M.Net = M.F1.Net; M.NP = M.F1.NetPlay; M.Net.Check.of = async id => ({ state: 'ok', print: 'p-' + id }); };
+  M.Game = M.F1.Game = { state: 'menu', settings: {}, netBeat() {}, launchStop() {}, netPrep: async () => true, netPrepStop() {}, launchNet: o => { M.runs.push(o); M.Game.net = o.net; M.Game.state = 'race'; }, eyes: on => { M.Game.spectate = on; }, quitToMenu() { const R = M.Game.net; M.Game.net = null; M.Game.state = 'menu'; if (R) R.left(); } };
+  M.load = () => { M.F1.Net = M.F1.NetPlay = undefined; for (const f of ['netset.js', 'netprint.js', 'netsame.js', 'net.js', 'netplay.js']) vm.runInThisContext('(function (window, localStorage, sessionStorage) {' + src(f) + '\n})', { filename: f })(W, M.ls, M.ss); { const Q = M.F1.NetPrint, of = Q.of; Q.of = r => (r.cfg ? of(r) : M.odd || {}); } M.Net = M.F1.Net; M.NP = M.F1.NetPlay; M.Net.Check.of = async id => ({ state: 'ok', print: 'p-' + id }); };
   M.in = f => f(); M.load(); return M;
 }
 // a connection between two machines: ms one way

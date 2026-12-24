@@ -4,7 +4,7 @@
 // print, and run to the same result.
 //   node tools/printtest.js [name ...]     (no name: all; LIST=1 lists them)
 const fs = require('fs'), path = require('path'), { F1, World, TRACK, table } = require('./nettest'), C = F1.Car, U = F1.U, src = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8').replace(/\r/g, '');
-for (const f of ['netset.js', 'netprint.js']) require('vm').runInThisContext(src(f), { filename: f }); const P = F1.NetPrint, S = JSON.stringify;
+for (const f of ['netset.js', 'netprint.js', 'netsame.js']) require('vm').runInThisContext(src(f), { filename: f }); const P = F1.NetPrint, S = JSON.stringify;
 let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 
 // ---------- a player's own settings, out of the game's own code ----------
@@ -20,8 +20,8 @@ function player(seed) {
 }
 // what the machine of player q makes of the start message o, as js/game.js does it
 const own = (q, o, set) => make(q.Game, F1.Tracks, F1, () => 'track')({ track: TRACK, mode: set.mode, over: {} });
-const put = q => { P.drop(); F1.Lines[TRACK] = q.line; if (q.limits) F1.Limits[TRACK] = q.limits; F1.Race.forgetTrack(TRACK); C.applyTuneAll(null, q.V, q.D, 'all'); };
-const HOME = { line: F1.Lines[TRACK], limits: F1.Limits[TRACK] }, reset = () => { P.drop(); if (HOME.line) F1.Lines[TRACK] = HOME.line; else delete F1.Lines[TRACK]; if (HOME.limits) F1.Limits[TRACK] = HOME.limits; F1.Race.forgetTrack(TRACK); const D = Object.fromEntries(C.TUNE.map(t => [t.id, t.def])); C.tuneState.net = false; C.applyTuneAll(null, D, D, 'player'); };
+const put = q => { F1.NetSame.drop(); F1.Lines[TRACK] = q.line; if (q.limits) F1.Limits[TRACK] = q.limits; F1.Race.forgetTrack(TRACK); C.applyTuneAll(null, q.V, q.D, 'all'); };
+const HOME = { line: F1.Lines[TRACK], limits: F1.Limits[TRACK] }, reset = () => { F1.NetSame.drop(); if (HOME.line) F1.Lines[TRACK] = HOME.line; else delete F1.Lines[TRACK]; if (HOME.limits) F1.Limits[TRACK] = HOME.limits; F1.Race.forgetTrack(TRACK); const D = Object.fromEntries(C.TUNE.map(t => [t.id, t.def])); C.tuneState.net = false; C.applyTuneAll(null, D, D, 'player'); };
 const SET = { mode: 'sim', laps: 2, field: 8, difficulty: 3, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track', champ: 0, help: 'off', kind: 'race', mins: 5, cloudLv: 0.75, rainLv: 0.6, mandatory: 'off', crash: 'std' };
 const start = (set, n = 3) => { const cars = []; F1.Data.TEAMS.forEach((t, i) => cars.push([i, 0], [i, 1])); cars.length = set.field; const who = {}, names = {}, codes = {}; for (let i = 0; i < n; i++) { who[i] = i; names[i] = 'Player ' + (i + 1); codes[i] = 'PL' + 'ABC'[i]; } return { rn: 1, cars, who, names, codes, grid: cars.map((_, i) => (i + 3) % cars.length), hold: 1, seed: 77, track: TRACK, set }; };
 // anything the race itself reads from the page's game or the browser's storage while it is made and runs
@@ -33,9 +33,9 @@ T.print = () => {
   for (const more of [{}, { weather: 'rain' }, { weather: 'mixed' }, { weather: 'rain', rainLv: 1, damage: 'full', crash: 'beam', laps: 5, mandatory: 'on', safetyCar: 'always' }, { weather: 'cloudy', cloudLv: 0.25, tod: 18.5, safetyCar: 'on', laps: 5 }, { mode: 'arcade', weather: 'sunny', damage: 'full' }, { mode: 'arcade', damage: 'off', difficulty: 0 }]) {
     const set = Object.assign({}, SET, more), o = start(set), Q = [1, 2, 3].map(k => player(k * 7 + n)), host = { line: Q[0].line, limits: Q[0].limits || null }; let first = null;
     Q.forEach((q, m) => {
-      const c = own(q, o, set); put(q); if (m) { P.hold(TRACK, host); } const race = F1.Race.create(P.cfg(o, m, c)); for (let i = 0; i < 480; i++) F1.Race.step(race, 1 / 240); const again = F1.Race.create(P.cfg(o, m, c)), p = P.of(again); n++;
+      const c = own(q, o, set); put(q); if (m) { F1.NetSame.hold(TRACK, host); } const race = F1.Race.create(F1.NetSame.cfg(o, m, c)); for (let i = 0; i < 480; i++) F1.Race.step(race, 1 / 240); const again = F1.Race.create(F1.NetSame.cfg(o, m, c)), p = P.of(again); n++;
       if (!P.fits(Object.assign({ build: 'x', set: 'x' }, p))) bad.push('the print does not fit its own table'); if (!first) first = p; else { const d = P.differs(first, p); if (d) bad.push(`${S(more)}, machine ${m}: ${d}: ${S(first[d])} / ${S(p[d])}`); if (S(first) !== S(p)) bad.push('not to the last digit: ' + Object.keys(p).filter(k => S(p[k]) !== S(first[k]))); }
-      if (m) { P.drop(); if (F1.Lines[TRACK] !== q.line) bad.push('the guest\'s own line is not back'); }
+      if (m) { F1.NetSame.drop(); if (F1.Lines[TRACK] !== q.line) bad.push('the guest\'s own line is not back'); }
     });
   }
   F1.Game = G0; Object.defineProperty(globalThis, 'localStorage', { value: L0, configurable: true, writable: true }); reset(); if (reads.size) bad.push('the race reads the page\'s own settings: ' + [...reads]);
@@ -43,11 +43,11 @@ T.print = () => {
 };
 // one thing changed: it is found, and called by its name
 T.finds = () => {
-  const o = start(SET), base = () => P.cfg(o, 1, {}), of = (f, g) => { const c = base(); if (f) f(c); const race = F1.Race.create(c); if (g) g(race); return P.of(race); }, a = of(), bad = [], seen = [];
+  const o = start(SET), base = () => F1.NetSame.cfg(o, 1, {}), of = (f, g) => { const c = base(); if (f) f(c); const race = F1.Race.create(c); if (g) g(race); return P.of(race); }, a = of(), bad = [], seen = [];
   const tries = [['rain', c => { c.rainLv = 0.9; }], ['weather', c => { c.weather = 'mixed'; }], ['cloud', c => { c.cloud = 0.2; }], ['clock', c => { c.tod = 12; }], ['rules', c => { c.laps = 3; }], ['rules', c => { c.seed = 5; }], ['rules', c => { c.difficulty = 1; }], ['safety', c => { c.safetyCar = 'on'; }], ['damage', c => { c.assists.crash = 'beam'; }], ['damage', c => { c.assists.damage = 'full'; }], ['phys', c => { c.phys = 'classic'; }],
     ['phys', null, r => { C.setGlobal('GRAV', 9.7); }], ['phys', null, r => { r.cars[5].spec.power *= 1.01; }], ['start', null, r => { r.cars[1].fuel += 1; }], ['start', null, r => { r.cars[4].wheels[0].temp = 90; }], ['start', null, r => { r.cars[4].wearRate = 2; }], ['grid', c => { c.net.grid = c.net.grid.slice().reverse(); }], ['ai', null, r => { r.cars[6].basePace *= 1.01; }], ['course', null, r => { r.wx.key = [[0, 0], [60, 0.5]]; }], ['air', null, r => { r.rain = 0.1; }], ['track', null, r => { r.track = Object.assign({}, r.track, { refLap: r.track.refLap + 1 }); }]];
   for (const [want, f, g] of tries) { const d = P.differs(a, of(f, g)); C.setGlobal('GRAV', 9.81); seen.push(d); if (d !== want) bad.push(`${want} was called ${d || 'the same'}`); }
-  { const v = JSON.parse(S(HOME)), c = base(); v.line = v.line.map(x => +(x * 0.9).toFixed(2)); P.hold(TRACK, v); const b = P.of(F1.Race.create(c)); P.drop(); if (P.differs(a, b) !== 'learned') bad.push('another line was called ' + P.differs(a, b)); if (P.differs(a, of())) bad.push('not back to its own'); }
+  { const v = JSON.parse(S(HOME)), c = base(); v.line = v.line.map(x => +(x * 0.9).toFixed(2)); F1.NetSame.hold(TRACK, v); const b = P.of(F1.Race.create(c)); F1.NetSame.drop(); if (P.differs(a, b) !== 'learned') bad.push('another line was called ' + P.differs(a, b)); if (P.differs(a, of())) bad.push('not back to its own'); }
   // the last digit of a sine is no difference
   { const b = JSON.parse(S(a)); for (const k in b) if (Array.isArray(b[k])) b[k] = b[k].map(v => v * (1 + 1e-9)); if (P.differs(a, b)) bad.push('a last digit was called ' + P.differs(a, b)); }
   say(!bad.length, 'finds', bad.length ? bad.join('; ') : `${tries.length + 1} single changes, each found and named`); reset();
@@ -63,7 +63,7 @@ T.line = () => {
 T.run = () => {
   for (const more of [{ weather: 'rain', laps: 1 }, { weather: 'mixed', laps: 2, safetyCar: 'on' }]) {
     const set = Object.assign({}, SET, more), o = start(set), Q = [11, 12, 13].map(player), host = { line: Q[0].line, limits: Q[0].limits || null }, track = [];
-    const w = new World({ players: 3, field: set.field, laps: set.laps, net: { D: 40, J: 15, loss: 0.02 }, cfg: (m, c) => { const mine = own(Q[m], o, set); put(Q[m]); if (m) P.hold(TRACK, host); for (const k of Object.keys(c)) delete c[k]; Object.assign(c, P.cfg(o, m, mine)); } });
+    const w = new World({ players: 3, field: set.field, laps: set.laps, net: { D: 40, J: 15, loss: 0.02 }, cfg: (m, c) => { const mine = own(Q[m], o, set); put(Q[m]); if (m) F1.NetSame.hold(TRACK, host); for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(o, m, mine)); } });
     const p = w.M.map(A => P.of(A.race)), d = p.map(q => P.differs(p[0], q)), wet = [new Map(), new Map(), new Map()], step = F1.Race.step;
     // (looked at after the same step of the race on each machine, once a second, to the last digit)
     F1.Race.step = (r, dt) => { step(r, dt); const n = Math.round(r.time * 240); if (n % 240 === 0) { const A = w.M.findIndex(M => M.race === r); if (A >= 0) wet[A].set(n, [r.rain, r.wet]); } };
