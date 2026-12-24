@@ -1,0 +1,9 @@
+{
+  // For test-mod/run.mjs on this computer only.
+  "name": "slipstream-rooms-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-07-02",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "OPEN", "class_name": "Open" }, { "name": "MOD", "class_name": "Mod" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Open", "Mod"] }],
+  "rules": [{ "type": "Text", "globs": ["**/*.css", "**/*.client.js"], "fallthrough": true }, { "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }]
+}

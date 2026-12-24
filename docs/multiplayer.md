@@ -277,8 +277,8 @@ The players are strangers to each other. So:
   generated ones, never an import.
 - **Showing somebody out** is for good: neither the name nor the browser's storage brings them back into that race. "Do not
   meet again" is kept in one's own browser (`slip_net_avoid`, by a mark the server gives, not by name): the race of such a host is not
-  shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark goes by the internet
-  connection until the moderation's own takes its place, so it holds for a whole home.
+  shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark belongs to
+  the browser's key (`docs/moderation.md`), so it holds for one browser and not for a whole home.
 - **Ghosts** among strangers are the room's own setting (`ghosts`), which an open race keeps on.
 
 The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next

@@ -2521,7 +2521,7 @@
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
     for (const n of ['netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netfair', () => F1.NetFair], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netfair', () => F1.NetFair], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netmod', () => F1.NetMod], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
     S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact });
   })());
   S.net = () => {
