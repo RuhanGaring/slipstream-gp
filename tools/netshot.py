@@ -47,7 +47,10 @@ async def main(a):
                     print(n, f'{time.time() - t0:.0f} s', flush=True)
                     if a.check:
                         r = await pg.evaluate('__T.look(false)')
-                        await pg.evaluate('__T.bare(true)'); png = await pg.screenshot(animations='disabled'); await pg.evaluate('__T.bare(false)')
+                        await pg.evaluate('__T.bare(true)')
+                        try: png = await pg.screenshot(animations='disabled', timeout=20000)
+                        except Exception: errs.append(f'{skin} {size} {n}: contrast not measured'); await pg.evaluate('__T.bare(false)'); continue
+                        await pg.evaluate('__T.bare(false)')
                         r['bad'] += await asyncio.to_thread(SS.contrast, r['texts'], png, d); found.append((f'{skin}/{size}', n, r['bad']))
                 await cx.close()
         await br.close()

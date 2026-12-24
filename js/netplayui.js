@@ -39,24 +39,23 @@
     if (!C.rows.length) return E('div', 'mp-table', { key: 'table' }, E('h2', 'mp-say', `${C.of} races, one champion`), rounds, E('dl', 'mp-pts', NPOINTS().map((p, k) => E('div', '', E('dt', '', String(k + 1)), E('dd', '', String(p))))), E('p', 'mp-small', 'Points for the first ten in every race. The AI drivers score as well.'));
     const line = C.over ? (my === 0 ? 'You are the champion' : `${lead.name} is the champion`) : my === 0 ? `You lead by ${lead.pts - (C.rows[1] ? C.rows[1].pts : 0)}` : my > 0 ? `You are ${nth(my + 1)}, ${lead.pts - C.rows[my].pts} behind ${lead.name}` : `${lead.name} leads`;
     const rows = E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), E('span', 'tm', 'Team'), E('span', 'n', 'Wins'), E('span', 'n', 'Last'), E('span', 'n', 'Points')),
-      C.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', String(k + 1)), C.done > 1 && r.was ? moved(K, r.was - k - 1) : E('span'), E('i'), E('b', '', r.name), E('span', 'tm', T[r.team].name), E('span', 'n', String(r.wins)), E('span', 'n', r.add ? '+' + r.add : '0'), E('strong', 'n', String(r.pts))])));
+      C.rows.map((r, k) => (C.over && (k < 3 || k > 9 && !r.man) ? null : rowOf(K, s, r, k, [E('span', 'pos', String(k + 1)), C.done > 1 && r.was ? moved(K, r.was - k - 1) : E('span'), E('i'), E('b', '', r.name), E('span', 'tm', T[r.team].name), E('span', 'n', String(r.wins)), E('span', 'n', r.add ? '+' + r.add : '0'), E('strong', 'n', String(r.pts))]))));
     const pod = C.over && E('div', 'mp-pod', { key: 'pod' }, [1, 0, 2].map(k => { const r = C.rows[k]; return r && E('div', 'mp-p p' + (k + 1) + (r.id === s.me ? ' me' : ''), { key: 'pod' + k, vars: team(r.team) }, E('b', '', r.name), E('small', '', `${T[r.team].name}, ${many(r.pts, 'point')}`), car(r.team, k ? 'side' : 'front34'), E('em', '', String(k + 1))); }));
-    return E('div', 'mp-table' + (C.over ? ' over' : ''), { key: 'table' }, E('h2', 'mp-say', line), pod || rounds, rows,
+    return E('div', 'mp-table' + (C.over ? ' over' : ''), { key: 'table' }, E('h2', 'mp-say', line, !C.over && C.of > 6 && E('small', '', `Race ${C.done + 1} of ${C.of} is next` + (s.track ? `: ${s.track.name}` : ''))), pod || rounds, rows,
       s.host && C.live && K.btn('endch', now() - (K.V.sureEnd || -9e9) < 3000 ? 'Press again, the points are lost' : 'End the championship', () => { if (now() - (K.V.sureEnd || -9e9) < 3000) { K.V.sureEnd = 0; NP.endChamp(s); return; } K.V.sureEnd = now(); K.draw(); setTimeout(K.draw, 3050); }));
   }
   const NPOINTS = () => F1.Data.POINTS.slice(0, 10), nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
   // ---------- the last race ----------
   function result(K, s, R) {
-    const { E, team } = K, A = R.after, T = F1.Data.TEAMS, me = A.rows.find(r => r.id === s.me), rec = s.list().filter(q => q.id !== s.me).map(q => [q, NP.wins(q.name)]).filter(x => x[1]);
+    const { E, team } = K, A = R.after, T = F1.Data.TEAMS, me = A.rows.find(r => r.id === s.me), rec = r => { const w = r.man && r.id !== s.me && NP.wins(r.name); return w ? `${w[0]} to ${w[1]}` : ''; }, any = A.rows.some(rec); // (your wins and theirs, from every race together)
     const gap = (r, k) => (r.out ? 'Out' : !k ? many(A.laps, 'lap') : r.down ? '+' + many(r.down, 'lap') : '+' + r.gap.toFixed(3));
     const line = me ? (me.out ? 'You did not finish' : me.place === 1 ? 'You won' : `You came ${nth(me.place)}`) : `${A.rows[0].name} won`;
     const aw = (k, w, v) => w && E('div', 'mp-aw' + (w.id === s.me ? ' me' : ''), { key: k, vars: team((A.rows.find(r => r.name === w.name) || A.rows[0]).team) }, E('i'), E('small', '', k), E('b', '', w.name), E('span', '', v));
     return E('div', 'mp-res', { key: 'res' }, E('h2', 'mp-say', line, E('small', '', A.track)),
       E('div', 'mp-aws', { key: 'aws' }, aw('Fastest lap', A.fast, A.fast && time(A.fast.time)), aw('Most places gained', A.gain, A.gain && many(A.gain.n, 'place')), aw('Cleanest driver', A.clean, A.clean && (A.clean.n ? many(A.clean.n, 'contact or warning', 'contacts and warnings') : 'No contact'))),
-      E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), E('span', 'tm', 'Team'), E('span', 'n', 'Best lap'), E('span', 'n', 'Gap'), E('span', 'n', 'Points')),
-        A.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', r.out ? '' : String(k + 1)), r.out ? E('span') : moved(K, r.grid - k - 1), E('i'), E('b', '', r.name), E('span', 'tm', T[r.team].name), E('span', 'n' + (A.fast && A.fast.name === r.name ? ' best' : ''), r.best ? time(r.best) : ''), E('span', 'n', gap(r, k)), E('strong', 'n', String(r.pts))], r.out ? ' out' : ''))),
-      rec.length > 0 && E('div', 'mp-h2h', { key: 'h2h' }, E('h3', '', 'You against them'), rec.map(([q, w]) => E('div', '', { key: 'w' + q.id, vars: Object.assign(team(q.team), { '--w': w[0] / (w[0] + w[1]) }) }, E('b', '', q.name), E('span', 'bar'), E('span', '', `${w[0]} to ${w[1]}`)))));
+      E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), any ? E('span', 'tm', 'You and them') : E('span', 'tm', 'Team'), E('span', 'n', 'Best lap'), E('span', 'n', 'Gap'), E('span', 'n', 'Points')),
+        A.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', r.out ? '' : String(k + 1)), r.out ? E('span') : moved(K, r.grid - k - 1), E('i'), E('b', '', r.name), E('span', 'tm', any ? rec(r) : T[r.team].name), E('span', 'n' + (A.fast && A.fast.name === r.name ? ' best' : ''), r.best ? time(r.best) : ''), E('span', 'n', gap(r, k)), E('strong', 'n', String(r.pts))], r.out ? ' out' : ''))));
   }
   F1.NetPlayUI = { vote, talk, table, result };
 

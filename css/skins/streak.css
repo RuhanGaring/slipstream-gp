@@ -49,6 +49,8 @@ body { font-size: 1rem; line-height: 1.5; font-weight: 500; font-stretch: 100%; 
 #shade.pause { opacity: .55; } #shade.full { opacity: .82; }
 /* the words' side of the room is darker */
 :where(#screens, #viewer) .scr::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(12, 5, 8, .9) 0, rgba(12, 5, 8, .74) 26%, rgba(12, 5, 8, 0) 56%), linear-gradient(0deg, rgba(12, 5, 8, .7) 0, rgba(12, 5, 8, 0) 22%); }
+/* the light the car stands in, on the wall behind it and on the ground: the black cars' outline is seen against it */
+body:not(.compact) :where(#screens, #viewer) .scr:has(> .carpic)::before { background: radial-gradient(33vw 7vw at 63vw calc(50vh + 17vw), rgba(240, 214, 222, .34), transparent), radial-gradient(34vw 15vw at 65vw calc(50vh + 6vw), rgba(224, 196, 206, .3), transparent), linear-gradient(90deg, rgba(12, 5, 8, .9) 0, rgba(12, 5, 8, .74) 26%, rgba(12, 5, 8, 0) 56%), linear-gradient(0deg, rgba(12, 5, 8, .7) 0, rgba(12, 5, 8, 0) 22%); }
 :where(#screens, #viewer) .cover { z-index: -2; opacity: 0; transition: opacity .16s; }
 body:not(.compact) :where(#screens, #viewer) .scr { overflow: hidden; } :where(#screens, #viewer) .carpic { position: absolute; z-index: -1; left: 17vw; top: calc(50vh - 3.5vw); width: 92.6vw; max-width: none; pointer-events: none; }
 

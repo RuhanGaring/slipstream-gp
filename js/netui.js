@@ -68,7 +68,7 @@
     const all = [[away, () => 'still in the last race'], [lacks, p => (p.trk === 'none' ? 'the circuit is missing there' : 'their circuit is a different one')], [busy, () => 'checking the circuit'], [load, p => `loading the circuit, ${p.prep | 0} %`], [not, () => '']].flatMap(([Q, f]) => Q.map(p => [p, f(p)])).filter(([p], k, A) => A.findIndex(x => x[0] === p) === k), mine = all.find(([p]) => you(p));
     if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit').replace('is still in the last race', 'is still in the last race');
     if (mine) return all.length > 1 ? `Waiting for you and ${many(all.length - 1)}.` : 'Everybody is waiting for you.';
-    if (not.length === all.length && all.length) return `Waiting for ${names(not)} to be ready.`;
+    if (all.length && all.every(x => !x[1])) return `Waiting for ${names(not)} to be ready.`;
     if (all.length) return `Waiting for ${all[0][0].name}: ${all[0][1]}.` + (all.length > 1 ? ` And for ${many(all.length - 1)}.` : '');
     return '';
   }
@@ -351,8 +351,8 @@
 
     // ----- the circuits, your car, the kinds of race: a page each -----
     function circuitsView(s) {
-      const L = circuits(), on = s.track && s.track.id, look = L.find(c => c.id === V.look) || L.find(c => c.id === on) || L[0], A = about(look.id); let kind = null; const H = [];
-      for (const c of L) { if (c.kind !== kind) { kind = c.kind; H.push(E('h3', '', { key: 'h-' + kind }, kind || 'Circuits')); } H.push(it(E('div', 'mp-tile' + (c.id === on ? ' on' : ''), map(c.id, 'small'), E('b', '', c.name)), 'c-' + c.id, () => { me.track = c.id; keep(); s.pick(c.id); go(''); }, { first: c.id === on, focus: () => { if (V.look !== c.id) { V.look = c.id; draw(); } } })); }
+      const L = circuits(), on = s.track && s.track.id, look = L.find(c => c.id === V.look) || L.find(c => c.id === on) || L[0], A = about(look.id); const H = [];
+      for (const c of L) H.push(it(E('div', 'mp-tile' + (c.id === on ? ' on' : ''), map(c.id, 'small'), E('b', '', c.name), E('small', '', c.kind)), 'c-' + c.id, () => { me.track = c.id; keep(); s.pick(c.id); go(''); }, { first: c.id === on, focus: () => { if (V.look !== c.id) { V.look = c.id; draw(); } } }));
       return [head('Choose the circuit'), E('main', 'mp-main mp-tiles', { key: 'tiles' }, H), E('aside', 'mp-side mp-look', { key: 'look' }, map(look.id, 'hero big'), E('div', 'mp-trk-t', E('h2', '', look.name), E('p', 'mp-trk-p', flag(A), E('span', '', [A && A.country, look.kind].filter(Boolean).join(', '))), A && A.blurb && p('mp-lead', A.blurb), A && A.km > 0 && E('dl', 'mp-big', E('div', '', E('dd', '', A.km.toFixed(3) + ' km'), E('dt', '', 'Length')), E('div', '', E('dd', '', String(A.corners)), E('dt', '', 'Corners')))))];
     }
     function carView() {

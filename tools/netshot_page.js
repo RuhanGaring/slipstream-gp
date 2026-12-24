@@ -29,7 +29,7 @@
   const champ = (of, done) => { const R = ROWS(), L = F1.Tracks.list(); return { of, done, rows: done ? ORDER.map((k, p) => [...R[k], Math.max(0, Math.round((16 - p) ** 1.55 * done / 2.4)), p < 2 ? Math.min(done, 3 - p) : 0, 1, done > 1 ? WAS.indexOf(k) + 1 : 0, D.POINTS[p] || 0]).map(r => { r[6 + 0] = r[6]; return [r[0], r[1], r[2], r[3], r[5], r[6], r[4], r[8], r[9]]; }) : [], rounds: Array.from({ length: done }, (_, k) => [L[k * 2 + 3].name, NAMES[[2, 0, 1, 2, 5, 0, 2, 3, 0, 2][k]]]) }; };
   const saved = v => { localStorage.removeItem('slip_net_room'); localStorage.removeItem('slip_net_last'); localStorage.removeItem('slip_net_wins'); if (v) for (const k in v) localStorage.setItem(k, JSON.stringify(v[k])); };
   T.V = null; // (js/netui.js: where one is, F1.NetUI.V)
-  const at = (v, o) => { const V = F1.NetUI.V; if (V) Object.assign(V, { at: '', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0 }, { at: v || '' }, o); };
+  const at = (v, o) => { const V = F1.NetUI.V; if (V) Object.assign(V, { at: '', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0 }, ['rules', 'talk', 'result', 'table'].includes(v) ? { at: '', tab: v } : { at: v || '', tab: 'grid' }, o); T.want = V && V.tab; };
   const wins = { slip_net_wins: { '@ana': [4, 6, 1], '@maximilian von d': [7, 2, 1], '@jo': [3, 3, 1] } };
   T.nets = {
     home: () => { saved(); room({ none: 1 }); at(''); },
@@ -71,6 +71,6 @@
   T.boot2 = async () => { F1.Game.state = 'menu'; F1.UI.go('net'); for (let k = 0; k < 200 && !(F1.NetUI && document.querySelector('.nx, .mp')); k++) await wait(50); await wait(500); };
   T.net = async name => {
     document.getElementById('shade').className = 'on'; const K = F1.NetPlay.KINDS; if (name !== 'teams' && name !== 'modes') K.length = 1; if (name === 'modes' && K.length < 2) K.push('teams', 'attack', 'knockout', 'coop');
-    T.nets[name](); F1.UI.go('net'); await frame(); await frame(); await wait(1400);
+    T.nets[name](); F1.UI.go('net'); await frame(); await frame(); if (F1.NetUI.V.tab !== T.want) { F1.NetUI.V.tab = T.want; F1.Net.changed(); } await wait(900);
   };
 })(window);
