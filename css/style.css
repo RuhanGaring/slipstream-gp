@@ -1066,3 +1066,5 @@ table.res .pen { color: var(--accent); }
 .btn.nar { max-width: 420px; }
 .btn.gap { margin-top: 14px; }
 .crumbs.c-first { margin-top: 6px; } .crumbs.c-next { margin-top: 22px; }
+/* Multiplayer until its files have arrived (js/ui.js netFiles): css/net.css is one of them, so this line stands here */
+#screens .net-wait { position: fixed; left: var(--side, 5vw); top: 46vh; max-width: min(34em, 80vw); margin: 0; font-size: clamp(16px, 2.2vh, 28px); line-height: 1.4; color: var(--ink, #fff); }
