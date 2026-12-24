@@ -669,7 +669,9 @@
       if (was == null) { this.behind = null; return 1; }
       const d = Math.max(0, v - was); // this frame's time, in steps
       // (a hitch does not move it: a frame over twice or under half the usual counts as that much)
-      this.behind = this.behind == null ? d : this.behind + (Math.max(this.behind * 0.5, Math.min(this.behind * 2, d)) - this.behind) * 0.05;
+      // (never held at nothing: a race whose second frame had no time in it stayed there for good, since it moves by shares of
+      // itself, and every car was drawn a whole frame past what was known, straight on. Seen in every multiplayer race)
+      this.behind = !(this.behind > 0.25) ? d : this.behind + (Math.max(this.behind * 0.5, Math.min(this.behind * 2, d)) - this.behind) * 0.05;
       return Math.max(0, Math.min(12, v - (this.behind - 0.5) - this.have));
     }
     take(m) {
