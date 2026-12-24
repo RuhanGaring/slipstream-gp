@@ -2500,13 +2500,19 @@
     tuneSpec(c, P, D);
     rederive(c, was);
   }
+  // (in a multiplayer race everybody drives the game's own physics: of a player's own values only how the wheel feels and
+  // how keys and stick turn it, never the cars or the world. The race built last says which: a value changed in the panel
+  // while a multiplayer race loads or runs waits for the next race of one's own)
+  const OWN_FEEL = /^px_g_(FFBK|SIN)_/;
   function applyTuneAll(race, vals, defs, scope) {
     if (vals && defs) { tuneState.vals = vals; tuneState.defs = defs; if (scope) tuneState.scope = scope; }
-    if (tuneState.vals && tuneState.defs) tuneGlobals(tuneState.vals, tuneState.defs);
+    else if (race) tuneState.net = !!(race.cfg && race.cfg.net);
+    const net = !!tuneState.net;
+    if (tuneState.vals && tuneState.defs) tuneGlobals(net ? Object.fromEntries(Object.entries(tuneState.vals).filter(([k]) => OWN_FEEL.test(k))) : tuneState.vals, tuneState.defs);
     if (!race || !race.cars || !tuneState.vals || !tuneState.defs) return;
-    const sc = scope || tuneState.scope || 'player';
+    const sc = net ? '' : scope || tuneState.scope || 'player';
     for (const c of race.cars) {
-      if (sc === 'all' || c === race.player) applyTune(c, tuneState.vals, tuneState.defs);
+      if (!net && (sc === 'all' || c === race.player)) applyTune(c, tuneState.vals, tuneState.defs);
       else if (c._baseSpec) { const was = geoSig(c); Object.assign(c.spec, cloneSpec(c._baseSpec)); rederive(c, was); }
     }
   }
