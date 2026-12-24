@@ -267,7 +267,7 @@
     if (F1.Premade) delete F1.Premade[id];
     delete F1.RealData[id];
     F1.Race.forgetTrack(id);
-    if (F1.Game && F1.Game.flow && F1.Game.flow.track === id) F1.Game.flow.track = F1.Tracks.DEFS[0].id;
+    if (F1.Game && F1.Game.flow && F1.Game.flow.track === id) F1.Game.flow.track = F1.Tracks.CIRCUITS[0].id;
     if (F1.R3 && F1.R3.uncache) F1.R3.uncache(id);
     if (F1.R3AC) F1.R3AC.drop(id);
     unlearn(id);

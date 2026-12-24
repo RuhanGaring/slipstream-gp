@@ -24,7 +24,7 @@
   };
 
   const Game = F1.Game = {
-    state: 'boot', race: null, world: null, flow: { kind: 'race', mode: 'arcade', track: 'kestrel', team: 0, driver: 0 },
+    state: 'boot', race: null, world: null, flow: { kind: 'race', mode: 'arcade', track: Tracks.list()[0].id, team: 0, driver: 0 },
     settings: Object.assign({ master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
       mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, store.get('slip_settings', {})),
     raceDefaults: Object.assign({ laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, store.get('slip_race', {})),
@@ -1202,7 +1202,9 @@
   // (the circuit first: a premade town circuit is built on a worker, js/gen2pool.js track)
   // (a real circuit's data, js/realtracks.js, is not loaded with the page: it comes first)
   // (and an imported one's own scenery, js/r3-ac.js, before its world is built; without it the game's own is drawn)
-  const realData = id => (F1.RealTracks ? F1.RealTracks.load(id) : Promise.resolve()).then(() => {
+  // (and before all, for a circuit no list offers any more: the old pack, js/defaults.js)
+  const oldData = id => (Tracks.fetchFor && Tracks.fetchFor(id)) || null;
+  const realData = id => Promise.resolve(oldData(id)).then(() => (F1.RealTracks ? F1.RealTracks.load(id) : null)).then(() => {
     const d = Tracks.REAL.find(q => q.id === id); if (!d || !d.imported) { if (F1.R3AC) F1.R3AC.drop(); return null; }
     if (F1.LearnJob && !(F1.Lines && F1.Lines[id])) F1.LearnJob.restore(id); // (what its drivers learned before, so the circuit is built once)
     return R3ok && F1.R3AC ? F1.R3AC.preload(id).catch(e => console.warn('imported scenery', e)) : null;
@@ -1223,20 +1225,20 @@
   // not after it. A generated one's look comes with the circuit, so it waits for it as before)
   const venueFor = id => {
     const ven = look => (R3ok && F1.R3T && F1.R3T.venue ? F1.R3T.venue(look) : null);
-    const def = Tracks.DEFS.find(d => d.id === id) || Tracks.REAL.find(d => d.id === id);
+    const def = Tracks.CIRCUITS.find(d => d.id === id) || Tracks.DEFS.find(d => d.id === id) || Tracks.REAL.find(d => d.id === id);
     if (def && !def.gen) return Promise.all([trackFor(id), Promise.resolve(ven(def.look || def.id)).catch(() => null)]).then(() => null);
     return trackFor(id).then(() => ven(lookOf(id)));
   };
   // The circuit the player most likely races next: the next round of the championship or career
-  // last played, else the last race's circuit, else Kestrel (the first race). The boot builds it
+  // last played, else the last race's circuit, else the first of the list (the first race). The boot builds it
   // behind its loading screen (prebuild), so a race there starts in seconds.
   function likelyNext() {
-    const premade = id => Tracks.DEFS.some(d => d.id === id);
+    const premade = id => Tracks.CIRCUITS.some(d => d.id === id);
     const n = store.get('slip_next', null);
-    if (n && n.champ) { const c = Game.champSaved(n.champ); if (c && Tracks.DEFS[c.round]) return Tracks.DEFS[c.round].id; }
+    if (n && n.champ) { const d = Tracks.roundOf(Game.champSaved(n.champ)); if (d) return d.id; } // (none while an old season's circuits are not to be had)
     if (n && premade(n.track)) return n.track;
     const l = Game.lastRun();
-    return l && premade(l.track) ? l.track : 'kestrel';
+    return l && premade(l.track) ? l.track : Tracks.CIRCUITS[0].id;
   }
   // Everything a race on that circuit makes on its loading screen, made at boot instead, while the
   // boot screen is still up (never under a menu: building a circuit holds the page for seconds).
@@ -1306,7 +1308,7 @@
     if (!kind) return;
     const w = WELCOME[kind];
     Object.assign(Game.raceDefaults, w.race);
-    Game.flow = { kind: 'race', mode: w.mode, track: 'kestrel', team: 0, driver: 0 };
+    Game.flow = { kind: 'race', mode: w.mode, track: Tracks.CIRCUITS[0].id, team: 0, driver: 0 };
     Game.startFromFlow();
   };
   // The daily race: the date picks the circuit, the weather and the grid, so it is a new problem
@@ -1316,7 +1318,7 @@
     let h = 2166136261;
     for (const ch of key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
     const r = n => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) % n; };
-    const def = Tracks.DEFS[r(Tracks.DEFS.length)], weather = ['dry', 'dry', 'dry', 'light', 'mixed'][r(5)], grid = [20, 16, 12][r(3)], laps = [3, 3, 5][r(3)];
+    const def = Tracks.CIRCUITS[r(Tracks.CIRCUITS.length)], weather = ['dry', 'dry', 'dry', 'light', 'mixed'][r(5)], grid = [20, 16, 12][r(3)], laps = [3, 3, 5][r(3)];
     const team = 2 + r(6);
     return { key, track: def.id, name: def.name, weather, grid, laps, team, teamName: F1.Data.TEAMS[team].name };
   };
@@ -1327,13 +1329,19 @@
   };
 
   // Race again from the main menu: the last race as it was set up, with nothing to pick
-  Game.lastRun = () => { const l = store.get('slip_last', null); return l && Tracks.byId(l.track) && F1.Data.TEAMS[l.team] ? l : null; };
+  // (one run on a circuit no list offers any more comes back on the same kind of place among today's)
+  Game.lastRun = () => { const l = store.get('slip_last', null); if (l && l.track) l.track = Tracks.offered(l.track); return l && Tracks.byId(l.track) && F1.Data.TEAMS[l.team] ? l : null; };
   Game.runLast = () => {
     const l = Game.lastRun();
     if (!l) return;
     Game.flow = Object.assign({}, Game.flow, l);
     Game.startFromFlow();
   };
+
+  // The calendar a new championship (season 0) or a career's season is run over: the two of js/defaults.js in turn, a
+  // championship by how many were begun before it. Kept with the save as its circuits' ids (Tracks.calendar reads it).
+  const nextCal = season => Tracks.CALS[(season ? season - 1 : store.get('slip_cals', 0) | 0) % Tracks.CALS.length].slice();
+  Game.nextCalendar = career => Tracks.calendar({ cal: nextCal(career ? 1 : 0) });
 
   Game.startFromFlow = () => {
     const f = Game.flow, R = Game.raceDefaults;
@@ -1346,8 +1354,8 @@
         const player = t === F1.Data.TEAMS[f.team] && i === f.driver;
         table[d[2]] = { name: `${d[0]} ${d[1]}`, team: t.name, color: t.base === '#121417' ? t.accent : t.base, pts: 0, wins: 0, pods: 0, player };
       });
-      Game.champ = { round: 0, table };
-      if (f.career) Game.champ.career = { season: 1, rep: 0, last: null };
+      Game.champ = { round: 0, table, cal: nextCal(f.career ? 1 : 0) };
+      if (f.career) Game.champ.career = { season: 1, rep: 0, last: null }; else store.set('slip_cals', (store.get('slip_cals', 0) | 0) + 1);
       saveChamp();
       launchRound();
       return;
@@ -1546,7 +1554,7 @@
 
   function launchRound() {
     const ch = Game.champ, f = Game.flow;
-    const def = Tracks.DEFS[ch.round], fmt = Game.raceDefaults.chFmt || 'race';
+    const def = Tracks.calendar(ch)[ch.round], fmt = Game.raceDefaults.chFmt || 'race';
     // a round with qualifying is a weekend of its own; race only starts from a random slot
     if (fmt !== 'race') { weekendStart({ track: def.id, round: ch.round + 1, fp: fmt === 'full' }); return; }
     launch({ track: def.id, mode: f.mode, round: ch.round + 1 });
@@ -1579,7 +1587,7 @@
     for (const t of F1.Data.TEAMS) t.drivers.forEach((d, i) => {
       table[d[2]] = { name: `${d[0]} ${d[1]}`, team: t.name, color: t.base === '#121417' ? t.accent : t.base, pts: 0, wins: 0, pods: 0, player: t === F1.Data.TEAMS[team] && i === 1 };
     });
-    ch.table = table; ch.round = 0; ch.career.season++; ch.career.rep = Math.round(ch.career.rep * 0.4); ch.career.last = null; ch.offers = false;
+    ch.table = table; ch.round = 0; ch.career.season++; ch.cal = nextCal(ch.career.season); ch.career.rep = Math.round(ch.career.rep * 0.4); ch.career.last = null; ch.offers = false;
     saveChamp();
     launchRound();
   };
@@ -1623,11 +1631,18 @@
     if (launching) return;
     const gone = () => !!(o.net && o.net.over); // (a multiplayer race given up while it loads, js/net.js: none of its later steps may touch the race started since)
     if (gone()) return;
+    // (a circuit no list offers any more, reached by its id: its code and data first, js/defaults.js)
+    const old = oldData(o.track);
+    if (old) {
+      launching = true;
+      old.then(() => { launching = false; launch(o); }, err => { launching = false; console.warn('circuit could not be loaded', err); if (Game.state === 'menu') UIm.go('main'); else Game.quitToMenu(); }); // (the menu's card says why, js/ui.js)
+      return;
+    }
     launching = true;
     if (F1.Offline) F1.Offline.hold(true); // (the background download waits for the race: js/offline.js)
     store.set('slip_next', { track: o.track, champ: o.round != null ? (Game.flow.career ? 'career' : 'champ') : null }); // (likelyNext)
     const def = Tracks.byId(o.track);
-    if (def.gen && F1.LearnJob) F1.LearnJob.restore(def.id);
+    if ((def.gen || def.light) && F1.LearnJob) F1.LearnJob.restore(def.id);
     Audio.ui.select();
     const fade = document.getElementById('fade');
     fade.classList.add('on');
@@ -1643,7 +1658,7 @@
       Game.paused = false;
       const R0 = Object.assign({}, Game.raceDefaults, o.over || {});
       UIm.go('loading', {
-        def, tr: null, round: o.round, total: Tracks.DEFS.length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily,
+        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily,
         laps: o.mode === 'tt' ? null : R0.laps, best: Game.bestLap(def.id, o.mode === 'arcade' || (o.mode === 'tt' && o.ttHandling !== 'sim') ? 'arcade' : 'sim'),
         team: F1.Data.TEAMS[Game.flow.team || 0], driver: F1.Data.TEAMS[Game.flow.team || 0].drivers[Game.flow.driver || 0],
       });
@@ -1746,7 +1761,7 @@
       const afterBuild = () => {
       if (gone()) return;
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
-      const st = (def.gen || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
+      const st = (def.gen || def.light || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
       if (st && st.state !== 'done' && !(o.net && !o.net.host)) { // (a guest's machine drives no AI)
         const el = document.querySelector('#scr-loading .ld-learn');
         const show = s => {
@@ -2092,31 +2107,31 @@
       if (k === 0) r.wins++;
       if (k < 3) r.pods++;
     });
-    const final = ch.round >= Tracks.DEFS.length - 1;
+    const final = ch.round >= Tracks.calendar(ch).length - 1;
     if (ch.career) careerScore(ch, race);
     // (a title is a title, in a career season too)
     if (final && F1.Profile) { const top = Object.values(ch.table).sort((a, b) => b.pts - a.pts)[0]; if (top && top.player) ch.titleWon = F1.Profile.champion(); }
-    if (ch.career && final) { ch.offers = true; store.set(SLOT.career, { v: 1, round: ch.round, table: ch.table, quali: !!ch.quali, flow: Game.flow, career: ch.career, offers: true }); UIm.go('standings', { final }); return; }
+    if (ch.career && final) { ch.offers = true; store.set(SLOT.career, { v: 1, cal: ch.cal, round: ch.round, table: ch.table, quali: !!ch.quali, flow: Game.flow, career: ch.career, offers: true }); UIm.go('standings', { final }); return; }
     // (saved as the round to come, once this one is scored)
     const slot = ch.career ? SLOT.career : SLOT.champ;
-    if (final) store.set(slot, null); else store.set(slot, { v: 1, round: ch.round + 1, table: ch.table, quali: !!ch.quali, flow: Game.flow, career: ch.career || null });
+    if (final) store.set(slot, null); else store.set(slot, { v: 1, cal: ch.cal, round: ch.round + 1, table: ch.table, quali: !!ch.quali, flow: Game.flow, career: ch.career || null });
     UIm.go('standings', { final });
   };
   // A career and a championship are saved apart: starting one never touches the other.
   // (Saves from before the split kept both in one slot; a career found there moves to its own.)
   const SLOT = { champ: 'slip_champ', career: 'slip_career' };
-  function saveChamp() { const ch = Game.champ; store.set(ch.career ? SLOT.career : SLOT.champ, { v: 1, round: ch.round, table: ch.table, quali: !!ch.quali, flow: Game.flow, career: ch.career || null, offers: !!ch.offers }); }
+  function saveChamp() { const ch = Game.champ; store.set(ch.career ? SLOT.career : SLOT.champ, { v: 1, cal: ch.cal, round: ch.round, table: ch.table, quali: !!ch.quali, flow: Game.flow, career: ch.career || null, offers: !!ch.offers }); }
   Game.champSaved = (kind = 'champ') => {
     const old = store.get(SLOT.champ, null);
     if (old && old.career) { if (!store.get(SLOT.career, null)) store.set(SLOT.career, old); store.set(SLOT.champ, null); }
     const c = store.get(SLOT[kind] || SLOT.champ, null);
-    return c && c.v === 1 && c.table && c.round < Tracks.DEFS.length ? c : null;
+    return c && c.v === 1 && c.table && c.round < Tracks.calendar(c).length ? c : null;
   };
   Game.champResume = (kind = 'champ') => {
     const c = Game.champSaved(kind);
     if (!c) return;
     Game.flow = Object.assign({}, c.flow, { kind: 'champ' });
-    Game.champ = { round: c.round, table: c.table, quali: c.quali, career: c.career || null, offers: !!c.offers };
+    Game.champ = { cal: c.cal, round: c.round, table: c.table, quali: c.quali, career: c.career || null, offers: !!c.offers };
     if (c.offers) { UIm.go('offers'); return; }
     launchRound();
   };
@@ -2656,6 +2671,6 @@
     tick: (n = 1, dt = 1 / 60) => { for (let k = 0; k < n; k++) tick(dt); },
     press: c => { keys.add(c); onKey(c, false); },
     release: c => keys.delete(c),
-    quick: (o = {}) => { Object.assign(Game.flow, { kind: 'race', mode: 'arcade', track: 'kestrel', team: 0, driver: 0 }, o.flow || {}); Object.assign(Game.raceDefaults, o.race || {}); Game.startFromFlow(); },
+    quick: (o = {}) => { Object.assign(Game.flow, { kind: 'race', mode: 'arcade', track: Tracks.CIRCUITS[0].id, team: 0, driver: 0 }, o.flow || {}); Object.assign(Game.raceDefaults, o.race || {}); Game.startFromFlow(); },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

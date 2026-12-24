@@ -739,7 +739,7 @@
     car: ['harvLap lapHarv harvCap lapsDown launch outT backT flagSlowT flagRetT scPos scPenT', 'ersCut offLimit secCls incident scCap rubT wallJ stuckT bogT startSt limpSaid wallLimp pitThisLap helped adSeen wxT otLap pSec inLane'],
     brain: ['paceF lineF turnD gripC hotRear kNow folF folN folH fcNow horN stopR under onT offT brkPrev brkNow manage gripPk gripWide stuckBehind knockT knockSteer cautionT yieldSide defSide defL defR',
       'think near nds yellow yZone noPass closeBehind turnB target wayD yield yieldLift hazard squeezed loS hiS sepIn lo hi gripK own folO closeFollow closeHard followBrake aReq dPrev brkHold thrPrev gripDirty owns onBrk defZone defLat dRate fcW fc launched helpOnly mergeLat exitZ thrCutT profK paceMem lineMem secBest paceBest lineBest secI secT0 secDirty thinkT thinkUntil thinkAt cutS wideA'],
-    wheel: ['flop dirtT dirtM', ''],
+    wheel: ['flop dirtT dirtM dl steerCam jack marb marbOn Fst dW outside kPk aPk x0 y0', ''],
   };
   // (each put there by its written-out name: through o[k] the browser gives up after a dozen and makes the object a table again)
   const LATE_ALL = new Set(), ADD = {}, isLate = k => LATE_ALL.has(k); // (isLate: for code that takes fields away: these are emptied instead)
@@ -748,7 +748,7 @@
     for (const q of num.concat(any)) LATE_ALL.add(q);
     ADD[k] = new Function('o', num.map(q => `if (o.${q} === undefined) o.${q} = NaN;`).join('') + any.map(q => `if (o.${q} === undefined) o.${q} = undefined;`).join(''));
   }
-  function lateFields(c) { ADD.car(c); if (c.brain) ADD.brain(c.brain); for (const w of c.wheels) ADD.wheel(w); }
+  function lateFields(c) { ADD.car(c); if (c.brain) ADD.brain(c.brain); for (const w of c.wheels) { ADD.wheel(w); w.x0 = w.x; w.y0 = w.y; } } // (x0, y0: the wheel's place before damage moves it, kept up by rederive)
 
   // the tyre's vertical rate (N/m) at its present pressure: a hotter, fuller tyre is stiffer
   function tyreRate(sp, w) {

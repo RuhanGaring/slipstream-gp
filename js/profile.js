@@ -100,7 +100,7 @@
       if (race.laps >= 12) award(got, 'long');
       if (race.laps >= 3 && extra && !extra.walls && !extra.hits && !used) award(got, 'clean');
     }
-    if (F1.Tracks.DEFS.every(d => p.tracks[d.id])) award(got, 'world');
+    if ((F1.Tracks.CIRCUITS.length ? F1.Tracks.CIRCUITS : F1.Tracks.DEFS).every(d => p.tracks[d.id])) award(got, 'world');
     let daily = null;
     if (extra && extra.daily) {
       const key = extra.daily, had = p.daily[key];

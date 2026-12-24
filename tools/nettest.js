@@ -130,6 +130,8 @@ T.lapped = () => {
 // owner's machine, at that very step of the race: apart by more than a hand means nobody should have felt anything.
 function duel(net, side, secs, o = {}) {
   const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o)), tr = w.M[0].race.track, ds = tr.ds, N = tr.N;
+  // (each keeps to the side it starts on, whichever side pole is: they must not cross on the way to it)
+  const G0 = w.M[0].race.cars, sgn = (G0[0].loc.d - G0[1].loc.d) * (side(0, 0) - side(1, 0)) < 0 ? -1 : 1;
   const kv = i => { const a = (i + N - 6) % N, b = (i + 6) % N, h1 = Math.atan2(tr.y[(i + 1) % N] - tr.y[a], tr.x[(i + 1) % N] - tr.x[a]), h2 = Math.atan2(tr.y[b] - tr.y[i], tr.x[b] - tr.x[i]); return Math.abs(U.wrapAngle(h2 - h1)) / (6 * ds); };
   const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || 50, Math.sqrt(13 / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
   const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], hist = [[], []], hits = [], seen = [[], []], T0 = 10;
@@ -137,7 +139,7 @@ function duel(net, side, secs, o = {}) {
   w.before = (A, k) => {
     const m = A.m, c = A.race.cars[m], r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
     const D = c.dist - 0, want = r.v + U.clamp((r.s - 40 - D) * 0.5, -8, 10), e = want - c.speed; c.ctl.throttle = U.clamp(e * 0.35, 0, 1); c.ctl.brake = U.clamp(-e * 0.12, 0, 1);
-    const la = Math.max(7, c.speed * 0.32), j = (c.loc.i + Math.round(la / ds)) % N, off = side(m, (k - T0 * 240) / 240), dx = tr.x[j] + tr.nx[j] * off - c.x, dy = tr.y[j] + tr.ny[j] * off - c.y;
+    const la = Math.max(7, c.speed * 0.32), j = (c.loc.i + Math.round(la / ds)) % N, off = sgn * side(m, (k - T0 * 240) / 240), dx = tr.x[j] + tr.nx[j] * off - c.x, dy = tr.y[j] + tr.ny[j] * off - c.y;
     c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 1.1, -0.3, 0.3);
   };
   let cf = null;
@@ -268,7 +270,7 @@ T.same = () => {
 // Two browsers whose sines differ in the last digit must agree; a road or a wall somewhere else must not
 T.alike = () => {
   const C = page().Check, tr = F1.Race.getTrack(process.env.IDS || TRACK), a = C.shape(tr), r = U.rng(4), copy = f => { const o = Object.assign({}, tr); for (const k of ['x', 'y', 'z', 'hwA', 'bank']) o[k] = Float64Array.from(tr[k], f); for (const k of ['runW', 'barr']) o[k] = tr[k].map(v => Float64Array.from(v, f)); return o; };
-  const tiny = copy(v => v * (1 + (r() - 0.5) * 1e-7)), edge = copy(v => v); for (const s of [0, 1]) for (let i = 1; i < tr.N; i++) if (tr.barr[s][i] !== tr.barr[s][i - 1] && r() < 0.03) edge.barr[s][i] = tr.barr[s][i - 1];
+  const tiny = copy(v => v * (1 + (r() - 0.5) * 1e-7)), edge = copy(v => v); for (const s of [0, 1]) for (let i = 1; i < tr.N; i++) if (Math.abs(tr.barr[s][i] - tr.barr[s][i - 1]) > 1 && r() < 0.03) edge.barr[s][i] = tr.barr[s][i - 1]; // (where a wall jumps; on the generated circuits it moves a little at every step)
   const road = copy(v => v); for (let i = 200; i < 260; i++) road.x[i] += 0.3; const wall = copy(v => v); for (let i = 200; i < 420; i++) wall.barr[0][i] += 1; const hill = copy(v => v); for (let i = 0; i < tr.N; i++) hill.z[i] *= 1.05;
   const res = [['a last digit off', tiny, true], ['some wall ends one step on', edge, true], ['30 cm of road moved', road, false], ['440 m of wall moved', wall, false], ['hills 5 % higher', hill, false]].map(([n, o, want]) => [n, C.alike(a, C.shape(o)) === want]);
   say(res.every(x => x[1]), 'alike', `${(a.byteLength / 1024).toFixed(1)} kB for ${(tr.L / 1000).toFixed(1)} km; ` + res.map(x => x[0] + (x[1] ? '' : ' WRONG')).join(', '));
@@ -356,7 +358,7 @@ T.quit = async () => {
   const code = cut('  function launch(o) {', '\n  }\n') + '\n' + cut('  Game.launchStop = ', '};\n') + '\nreturn launch;';
   for (const teach of [false, true]) for (let at = 0; at <= 880; at += 55) {
     const any = new Proxy(function () {}, { get: (t, k) => (k === 'then' || k === Symbol.toPrimitive ? undefined : any), apply: () => any, set: () => true }), later = (f, ms) => setTimeout(f, Math.min(ms || 0, 380) / 20), slow = { v: 60 }, wait = v => new Promise(r => setTimeout(() => r(v), slow.v)), learn = { fail: null }; let late = 0; const holds = [], closed = []; let net = null;
-    const env = { document: new Proxy({}, { get: (t, k) => (k === 'hidden' ? false : any) }), launching: false, simLink: null, prepP: null, netB: null, netLearn: false, netBusy: () => (env.netB ? Promise.all([env.netB]) : null), load: {}, went: false, heavyStep: 0, R3ok: false, inp: {}, cam: {}, H: 1080, Game: { flow: {}, settings: {}, raceDefaults: {}, bestLap: () => null, state: 'menu' }, F1: { Offline: { hold: v => holds.push(v) }, Data: { TEAMS: [{ drivers: [{}] }] }, LearnJob: { restore() {}, onChange: () => () => {}, status: id => ({ id, p: 0, state: id === 'A' ? 'new' : 'done' }), start: () => { if (net.over) late++; return new Promise((ok, no) => { learn.fail = no; setTimeout(() => no(new Error('failed')), 90); }); }, cancel: () => { if (learn.fail) learn.fail(new Error('cancelled')); } }, SimWorker: { Link: {}, link: race => ({ race, close() { closed.push(race); } }) } }, Tracks: { byId: id => ({ id, gen: teach && id === 'A' }), DEFS: [] }, U: { later, measure() {}, wait }, setTimeout: later, venueFor: () => wait(), buildWorldAsync: tr => (env.Game.world && env.Game.world.tr === tr ? Promise.resolve() : new Promise(r => setTimeout(r, tr === 'A' ? 400 : 4)).then(() => { env.Game.world = { tr }; })), Race: { getTrack: id => id }, afterPaint: later, cfgFromFlow: o => ({ track: o.track }), newRace: cfg => (env.Game.world = env.Game.world && env.Game.world.tr === cfg.track ? env.Game.world : { tr: cfg.track }) && env.simLink && env.simLink.close() || (env.simLink = null) || ({ cfg, mode: 'race', player: { assist: {}, h: 0 }, cars: [{ id: 0 }] }), simWanted: () => true, settle: () => wait(), firstFrames: () => wait(), Promise, Math, Object, performance, console, isNaN, undefined };
+    const env = { document: new Proxy({}, { get: (t, k) => (k === 'hidden' ? false : any) }), launching: false, simLink: null, prepP: null, netB: null, netLearn: false, netBusy: () => (env.netB ? Promise.all([env.netB]) : null), load: {}, went: false, heavyStep: 0, oldData: () => null, R3ok: false, inp: {}, cam: {}, H: 1080, Game: { flow: {}, settings: {}, raceDefaults: {}, bestLap: () => null, state: 'menu' }, F1: { Offline: { hold: v => holds.push(v) }, Data: { TEAMS: [{ drivers: [{}] }] }, LearnJob: { restore() {}, onChange: () => () => {}, status: id => ({ id, p: 0, state: id === 'A' ? 'new' : 'done' }), start: () => { if (net.over) late++; return new Promise((ok, no) => { learn.fail = no; setTimeout(() => no(new Error('failed')), 90); }); }, cancel: () => { if (learn.fail) learn.fail(new Error('cancelled')); } }, SimWorker: { Link: {}, link: race => ({ race, close() { closed.push(race); } }) } }, Tracks: { byId: id => ({ id, gen: teach && id === 'A' }), DEFS: [], calendar: () => [] }, U: { later, measure() {}, wait }, setTimeout: later, venueFor: () => wait(), buildWorldAsync: tr => (env.Game.world && env.Game.world.tr === tr ? Promise.resolve() : new Promise(r => setTimeout(r, tr === 'A' ? 400 : 4)).then(() => { env.Game.world = { tr }; })), Race: { getTrack: id => id }, afterPaint: later, cfgFromFlow: o => ({ track: o.track }), newRace: cfg => (env.Game.world = env.Game.world && env.Game.world.tr === cfg.track ? env.Game.world : { tr: cfg.track }) && env.simLink && env.simLink.close() || (env.simLink = null) || ({ cfg, mode: 'race', player: { assist: {}, h: 0 }, cars: [{ id: 0 }] }), simWanted: () => true, settle: () => wait(), firstFrames: () => wait(), Promise, Math, Object, performance, console, isNaN, undefined };
     const box = new Proxy(env, { has: (t, k) => typeof k === 'string', get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });
     const launch = new Function('env', 'with (env) {' + code + '}')(box); net = { over: false, host: true, cfg() {}, loaded: () => new Promise(() => {}) };
     launch({ track: 'A', mode: 'sim', net }); await rest(at); runs++; slow.v = 4;
@@ -365,6 +367,16 @@ T.quit = async () => {
     if (closed.some(r => r.cfg.track === 'B')) w.push('its thread was closed'); if (w.length) bad.push(`${at} ms: ${w.join(', ')}`);
   }
   say(!bad.length && runs > 6, 'quit', bad.length ? `${bad.length} of ${runs}: ${bad.slice(0, process.env.V ? 99 : 3).join('; ')}` : `a multiplayer race given up at ${runs} moments of its loading, another race at once: the new one runs with its own thread every time`);
+};
+// js/simworker.js with made up workers: single player gets its race thread, and one made after Multiplayer's files came has them
+T.thread = () => {
+  const G = globalThis, keep = { Blob: G.Blob, Worker: G.Worker, cou: URL.createObjectURL, mods: G.F1simMods, sw: F1.SimWorker, codec: F1.SimCodec }, made = [], urls = [];
+  try {
+    G.Blob = function (parts) { this.text = parts.join(''); }; URL.createObjectURL = b => { made.push(b.text); return 'blob:' + made.length; }; G.Worker = class { constructor(u) { if (!u) throw new Error('no address'); urls.push(u); } postMessage() {} terminate() {} };
+    require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/simworker.js'), 'utf8'), { filename: 'simworker.js' });
+    G.F1simMods = keep.mods.slice(0, -1); const race = F1.Race.create({ track: TRACK, mode: 'sim', laps: 1, difficulty: 3, seed: 5, assists: {} }), W = F1.SimWorker, ls = [W.link(race), W.link(race)]; G.F1simMods = keep.mods; ls.push(W.link(race));
+    say(ls.every(Boolean) && urls.join() === 'blob:1,blob:1,blob:2' && made[1].length > made[0].length, 'thread', `three races: ${ls.filter(Boolean).length} with a thread of their own, from ${urls.join(', ')} (the third after Multiplayer's files had come)`);
+  } finally { G.Blob = keep.Blob; G.Worker = keep.Worker; URL.createObjectURL = keep.cou; G.F1simMods = keep.mods; F1.SimWorker = keep.sw; F1.SimCodec = keep.codec; }
 };
 // both players and an AI car come into the pits on the first lap, the players' two cars of one team into one box
 T.pits = () => {
@@ -376,6 +388,16 @@ T.pits = () => {
   const S = w.M.map(A => A.race.cars.map(c => c.pitStops).join(' ')), tb = w.M.map(A => table(A.race));
   say(!w.timeout && !refused(w) && w.M[0].race.cars[1].lapTimes.length === 3 && S[0] === S[1] && tb[0] === tb[1] && [0, 1, 4].every(i => w.M[0].race.cars[i].pitStops >= 1), 'pits', `stops per car: host ${S[0]}, guest ${S[1]}, the guest's laps ${w.M[0].race.cars[1].lapTimes.map(l => l.t.toFixed(0)).join(' ')} s all taken, ${refused(w)} messages refused; the other's car never more than ${jump.map(j => (j * 100).toFixed(0)).join(' and ')} cm from where its speed led in a frame; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
   if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
+};
+// the host's AI drivers see every player's car near them, everywhere on the lap (js/ai.js sense)
+T.seen = () => {
+  const w = new World({ players: 3, at: [5, 1, 3], field: 6, laps: 2, net: { D: 40, J: 10, loss: 0.01 } }), H = w.M[0]; let looks = 0, blind = 0, at = []; const L = H.race.track.L;
+  w.after = (A, k) => {
+    if (A.m || !A.race.green || A.race.time - A.race.startTime < 0.5 || k % 12) return;
+    for (const c of A.race.cars) { if (H.net.who[c.id] !== 0 || c.finished || c.inPit) continue; for (const id of [1, 3]) { const g = A.race.cars[id]; let d = g.loc.s - c.loc.s; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; if (g.retired || g.ghostT > 0 || g.inPit || Math.abs(d) > 24) continue; looks++; if (!(c.brain.near || []).includes(g)) { blind++; at.push(Math.round(c.loc.s)); } } }
+  };
+  w.run(W => W.M.every(A => A.race.done));
+  say(looks > 500 && !blind, 'seen', `${looks} times an AI driver had a player's car within 24 m: ${blind ? `NOT SEEN ${blind} times, between ${Math.min(...at)} and ${Math.max(...at)} m of the lap` : 'seen every time'}`);
 };
 // the safety car, sent out by the host after a lap
 T.safety = () => {

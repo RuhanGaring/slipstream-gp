@@ -186,6 +186,7 @@
         const p = (async () => {
           if (imp) return { state: 'ok', print: await F1.ACImport.print(id) };
           let def = null; try { def = F1.Tracks.byId(id); } catch (e) { /* an id that builds nothing */ } if (!def || def.imported) return { state: 'none' };
+          if (F1.Tracks.fetchFor) await F1.Tracks.fetchFor(id); // (a circuit no list offers any more: its data first, js/defaults.js)
           await (F1.RealTracks ? F1.RealTracks.load(id) : null);
           const tr = await (F1.Gen2Pool && F1.Gen2Pool.track ? F1.Gen2Pool.track(id) : F1.Race.getTrack(id));
           return { state: 'ok', print: await Check.built(tr && tr.x ? tr : F1.Race.getTrack(id)) };

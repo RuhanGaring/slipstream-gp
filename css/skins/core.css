@@ -141,6 +141,8 @@ canvas#menubg { display: none; }
 .bd-trk { flex-direction: column; align-items: stretch; }
 .ctile { flex: 0 0 160px; min-width: 0; background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; overflow: hidden; }
 .ctile canvas { flex: 1; min-height: 0; width: 100%; }
+/* the kind of place before the first of its circuits: upright between the cards of a row, not in a grid (there each card says it) */
+.kd { flex: none; align-self: stretch; display: flex; align-items: center; writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 2px; font-size: 13px; font-weight: 600; line-height: 1; color: var(--ink-2); white-space: nowrap; }
 .c-nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; } .c-top { display: flex; align-items: center; gap: 8px; }
 .bd-cal { flex: 1; min-width: 0; } .bd-cal ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 16px; }
 .bd-cal li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; } .bd-cal li b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

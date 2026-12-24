@@ -305,20 +305,22 @@
     const last = F1.Game.lastRun && F1.Game.lastRun();
     const D = F1.Game.daily ? F1.Game.daily() : null;
     const P = F1.Profile.get(), T = F1.Profile.TROPHIES, won = T.filter(t => P.trophies[t[0]]).length;
-    const N = F1.Tracks.DEFS.length;
+    // (each season keeps its own calendar, js/defaults.js. One begun on circuits the game has dropped waits for them when
+    // they are not on this computer: a word of it on its card, no map)
+    const calC = F1.Tracks.calendar(career), calS = F1.Tracks.calendar(saved), N = F1.Game.nextCalendar().length, gone = d => F1.Tracks.missing(d.id), WAIT = 'Its circuits have to be downloaded once more. Connect to the internet and start it again.';
     const flowTo = kind => () => { F1.Game.flow = { kind }; go('mode'); };
     const tName = id => { const d = F1.Tracks.byId(id); return d ? d.name : ''; };
     // one tile: id, small label above, title, a line of text, what it does, chips along the foot, a circuit drawn on it
     const t = (id, eye, title, text, fn, o = {}) => ({ id, eye, title, text, fn, meta: o.meta || [], map: o.map || null, stats: o.stats || null });
 
     const T_CAREER = career
-      ? t('career', 'CONTINUE', 'CAREER', career.offers ? 'The season is over. Your contract offers are waiting.' : `Season ${career.career.season}, round ${career.round + 1} of ${N}: ${F1.Tracks.DEFS[career.round].name}.`, () => F1.Game.champResume('career'), { map: career.offers ? null : F1.Tracks.DEFS[career.round].id, meta: ['SEASON ' + career.career.season, 'ROUND ' + (career.round + 1)] })
+      ? t('career', 'CONTINUE', 'CAREER', career.offers ? 'The season is over. Your contract offers are waiting.' : gone(calC[career.round]) ? WAIT : `Season ${career.career.season}, round ${career.round + 1} of ${calC.length}: ${calC[career.round].name}.`, () => F1.Game.champResume('career'), { map: career.offers || gone(calC[career.round]) ? null : calC[career.round].id, meta: ['SEASON ' + career.career.season, 'ROUND ' + (career.round + 1)] })
       : t('career', 'NEW', 'CAREER', 'Start in the slowest car. Beat your team’s targets, earn a better seat, season after season.', () => F1.Game.careerStart(), { meta: ['MULTI-SEASON', 'CONTRACTS'] });
     const T_CHAMP = saved
-      ? t('champ', 'CONTINUE', 'CHAMPIONSHIP', `Round ${saved.round + 1} of ${N}: ${F1.Tracks.DEFS[saved.round].name}.`, () => F1.Game.champResume('champ'), { map: F1.Tracks.DEFS[saved.round].id, meta: ['ROUND ' + (saved.round + 1) + ' OF ' + N] })
+      ? t('champ', 'CONTINUE', 'CHAMPIONSHIP', gone(calS[saved.round]) ? WAIT : `Round ${saved.round + 1} of ${calS.length}: ${calS[saved.round].name}.`, () => F1.Game.champResume('champ'), { map: gone(calS[saved.round]) ? null : calS[saved.round].id, meta: ['ROUND ' + (saved.round + 1) + ' OF ' + calS.length] })
       : t('champ', 'NEW', 'CHAMPIONSHIP', `${N} rounds, points for the top ten, one title. Race days or full weekends.`, flowTo('champ'), { meta: [N + ' ROUNDS'] });
     const T_QUICK = t('quick', 'RACE', 'QUICK RACE', 'Pick a circuit and a team. Lights out in under a minute.', flowTo('race'), { meta: ['ANY CIRCUIT', 'ANY TEAM'] });
-    const T_LAST = last && t('last', 'JUMP BACK IN', 'RACE AGAIN', `${tName(last.track)}, ${F1.Data.TEAMS[last.team].name}. ${last.kind === 'tt' ? 'Time trial' : F1.Game.raceDefaults.laps + ' laps'}, straight to the grid.`, () => F1.Game.runLast(), { map: /^gen/.test(last.track) ? null : last.track, meta: [last.kind === 'tt' ? 'TIME TRIAL' : 'RACE', (last.mode || 'arcade').toUpperCase()] });
+    const T_LAST = last && t('last', 'JUMP BACK IN', 'RACE AGAIN', `${tName(last.track)}, ${F1.Data.TEAMS[last.team].name}. ${last.kind === 'tt' ? 'Time trial' : F1.Game.raceDefaults.laps + ' laps'}, straight to the grid.`, () => F1.Game.runLast(), { map: isGen(last.track) ? null : last.track, meta: [last.kind === 'tt' ? 'TIME TRIAL' : 'RACE', (last.mode || 'arcade').toUpperCase()] });
     const T_DAILY = D && t('daily', 'TODAY', 'DAILY RACE', `${D.name} in the ${D.teamName}, ${D.laps} laps from P${D.grid}.`, () => F1.Game.runDaily(),
       { map: D.track, meta: [P.daily[D.key] ? 'BEST TODAY P' + P.daily[D.key] : 'NOT RACED YET', ...(P.streak > 1 ? ['STREAK ' + P.streak] : [])] });
     const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
@@ -363,9 +365,9 @@
     const bandTracks = () => {
       const e = h('div', 'band bd-trk', `<div class="bd-h"><b>CIRCUITS</b><span>Straight to team select</span></div>`), grid = h('div', 'bd-rail');
       const out = { el: e, items: [], maps: [] };
-      // (ours, then the real circuits, js/realtracks.js, numbered on from ours)
-      F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).forEach((d, k) => {
-        const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${d.name}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : 'NO TIME'}</div>`);
+      F1.Tracks.list().forEach((d, k) => {
+        kindMark(grid, d, F1.Tracks.list()[k - 1]);
+        const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${d.name}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : F1.Tracks.kindName(d) || 'NO TIME'}</div>`);
         grid.appendChild(c);
         out.items.push({ el: c, id: 'trk-' + d.id, fn: () => { F1.Game.flow = { kind: 'race', mode: mode0, track: d.id, team: last ? last.team : 0, driver: last ? last.driver : 0 }; go('team'); } });
         out.maps.push({ cv: c.querySelector('canvas'), id: d.id, o: { mono: true, w: 2.2, pad: 5, bare: true } });
@@ -378,7 +380,8 @@
     const bandSeason = () => {
       const sv = career || saved, kind = career ? 'CAREER, SEASON ' + career.career.season : saved ? 'CHAMPIONSHIP' : 'THE CALENDAR';
       const at = sv ? sv.round : -1;
-      const cal = F1.Tracks.DEFS.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
+      const rounds = sv ? F1.Tracks.calendar(sv) : F1.Game.nextCalendar();
+      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Circuito di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
       let rows, head;
       if (sv) {
         const list = Object.values(sv.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), me = list.findIndex(r => r.player);
@@ -389,7 +392,7 @@
         head = 'THE FIELD';
         rows = F1.Data.TEAMS.slice(0, 5).map((x, k) => `<tr><td>${k + 1}</td><td><i style="background:${tcol(x)}"></i>${x.name}</td><td>${x.rating}</td></tr>`).join('');
       }
-      const e = h('div', 'band bd-sea', `<div class="bd-cal"><div class="bd-h"><b>${kind}</b><span>${sv ? (sv.offers ? 'Season complete' : `Round ${sv.round + 1} of ${N}`) : `${N} rounds`}</span></div><ol>${cal}</ol></div><div class="bd-tab"><div class="bd-h"><b>${head}</b><span>${sv ? 'Points' : 'Car rating'}</span></div><table>${rows}</table></div>`);
+      const e = h('div', 'band bd-sea', `<div class="bd-cal"><div class="bd-h"><b>${kind}</b><span>${sv ? (sv.offers ? 'Season complete' : `Round ${sv.round + 1} of ${rounds.length}`) : `${rounds.length} rounds`}</span></div><ol>${cal}</ol></div><div class="bd-tab"><div class="bd-h"><b>${head}</b><span>${sv ? 'Points' : 'Car rating'}</span></div><table>${rows}</table></div>`);
       return { el: e, items: [], maps: [] };
     };
     // OPTIONS: how the game is set up now
@@ -537,6 +540,17 @@
     AE: '<svg viewBox="0 0 12 6" preserveAspectRatio="none"><path fill="#00732f" d="M3 0h9v2H3z"/><path fill="#fff" d="M3 2h9v2H3z"/><path fill="#000" d="M3 4h9v2H3z"/><path fill="#ff0000" d="M0 0h3v6H0z"/></svg>',
     CA: '<svg viewBox="0 0 40 20" preserveAspectRatio="none"><path fill="#d52b1e" d="M0 0h10v20H0zM30 0h10v20H30z"/><path fill="#fff" d="M10 0h20v20H10z"/><path fill="#d52b1e" d="M20 3l1.6 3.2 1.8-.9-.6 4.4 2.6-2.4.5 1.6 2.3-.4-.8 2.6 1.1.6-4.7 3.6.5 1.7-4.1-.6V19h-.4v-2.6l-4.1.6.5-1.7-4.7-3.6 1.1-.6-.8-2.6 2.3.4.5-1.6 2.6 2.4-.6-4.4 1.8.9z"/></svg>',
     ES: '<svg viewBox="0 0 3 2" preserveAspectRatio="none"><path fill="#aa151b" d="M0 0h3v2H0z"/><path fill="#f1bf00" d="M0 .5h3v1H0z"/></svg>',
+    // (the default circuits' countries, invented like them, js/defaults.js; three letters, so that no imported track's
+    // country, two letters of its name, ever finds one of these)
+    ELD: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#14532d" d="M0 0h30v20H0z"/><path fill="#f4f1e6" d="M9 0h4v20H9zM0 8h30v4H0z"/><path fill="#d8a326" d="M10.3 0h1.4v20h-1.4zM0 9.3h30v1.4H0z"/></svg>',
+    VAL: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#0f766e" d="M0 0h30v20H0z"/><path fill="#f3ead7" d="M8 0h14v20H8z"/><path fill="#8f1d3f" d="M22 0h8v20h-8zM15 5.4l3.6 4.6-3.6 4.6-3.6-4.6z"/></svg>',
+    AMA: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#f7f5ef" d="M0 0h30v20H0z"/><path fill="#26366f" d="M0 20v-6c5 0 5-3 10-3s5 3 10 3 5-3 10-3v9z"/><circle cx="21.5" cy="5.6" r="3.4" fill="#e0523a"/></svg>',
+    COR: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#c8441b" d="M0 0h30v20H0z"/><path fill="#f5efe2" d="M3 17l8-11 4.4 6L19 7l8 10z"/><path fill="#2b2a33" d="M0 17h30v3H0z"/></svg>',
+    QAM: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#d9b679" d="M0 0h30v20H0z"/><path fill="#5b1230" d="M0 0h11l7 10-7 10H0z"/><path fill="#f6ecd6" d="M7 5.5l1.3 3.2L11.5 10l-3.2 1.3L7 14.5l-1.3-3.2L2.5 10l3.2-1.3z"/></svg>',
+    DAK: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#1f3b63" d="M0 0h30v11H0z"/><path fill="#b4541f" d="M0 11h30v9H0z"/><path fill="#f6efdf" d="M0 10h30v2H0zM15 1.6l1.1 2.9 3.1.1-2.4 1.9.9 3-2.7-1.7-2.7 1.7.9-3-2.4-1.9 3.1-.1z"/></svg>',
+    AUR: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#f8f6f0" d="M0 0h30v20H0z"/><path fill="#1b5fa8" d="M0 0h15v10H0zM15 10h15v10H15z"/><path fill="#e2b13c" d="M15 5.5l5 4.5-5 4.5-5-4.5z"/></svg>',
+    NEV: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#3b1d63" d="M0 0h30v20H0z"/><path fill="#efb42e" d="M0 20L30 5v4L8 20z"/><circle cx="8" cy="6.4" r="2.6" fill="#f7efe0"/></svg>',
+    TAN: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#0b8f98" d="M0 0h30v20H0z"/><path fill="#f8f4ea" d="M0 7h30v6H0z"/><path fill="#d23a36" d="M0 0l11 10L0 20z"/></svg>',
     // (the real circuits' countries, js/realtracks.js)
     BH: '<svg viewBox="0 0 30 18" preserveAspectRatio="none"><path fill="#ce1126" d="M0 0h30v18H0z"/><path fill="#fff" d="M0 0h8l4 1.8-4 1.8 4 1.8-4 1.8 4 1.8-4 1.8 4 1.8-4 1.8 4 1.8L8 18H0z"/></svg>',
     SA: '<svg viewBox="0 0 30 20" preserveAspectRatio="none"><path fill="#006c35" d="M0 0h30v20H0z"/><path fill="#fff" d="M8 7h14v1.4H8zM8 9.6h14v.8H8zM9 13.4h12v.8H9z"/></svg>',
@@ -549,8 +563,15 @@
     US: `<svg viewBox="0 0 38 20" preserveAspectRatio="none"><path fill="#b22234" d="M0 0h38v20H0z"/><path stroke="#fff" stroke-width="1.54" d="M0 2.3h38M0 5.4h38M0 8.5h38M0 11.5h38M0 14.6h38M0 17.7h38"/><path fill="#3c3b6e" d="M0 0h15.2v10.8H0z"/><g fill="#fff">${[2, 5, 8, 11].map(y => [2, 5, 8, 11, 13.5].map(x => `<circle cx="${x + (y % 2 ? 0 : 1.2) - 0.5}" cy="${y * 0.82 + 0.8}" r=".6"/>`).join('')).join('')}</g></svg>`,
   };
   const flag = code => `<span class="flg">${FLAGS[code] || `<em>${code}</em>`}</span>`;
-  // what the menus draw and list of a circuit (a premade generated one has a light copy, js/premade.js)
+  // what the menus draw and list of a circuit (one of the default circuits has a light copy, js/default-maps.js)
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
+  // the name of a kind of place before the first of its circuits in a row of them (a grid has none: .kd in the styles)
+  function kindMark(row, d, before) {
+    const k = F1.Tracks.kindName(d) || 'Your own';
+    if (!before || k !== (F1.Tracks.kindName(before) || 'Your own')) row.appendChild(h('div', 'kd', k));
+  }
+  // a circuit of the player's own from the generator: not one of the default ones, which are generated maps too
+  const isGen = id => /^gen2?-/.test(id || '') && !F1.Tracks.isDefault(id);
   const statCells = (tr, best) => `<div><b>${(tr.L / 1000).toFixed(3)}<small>KM</small></b><span>Circuit length</span></div><div><b>${tr.apexes.length}</b><span>Corners</span></div><div><b>${tr.drs.length}</b><span>Overtake zones</span></div><div><b>${best ? U.fmtTime(best) : 'NO TIME'}</b><span>Your best</span></div>`;
 
   // the first time only: what kind of driver is this? Each answer sets up the game and starts a race
@@ -588,7 +609,9 @@
     const top = h('div', 'pf-stats', stat(P.races, 'Races') + stat(P.wins, 'Wins') + stat(P.podiums, 'Podiums') + stat(P.fastest, 'Fastest laps') + stat(P.laps, 'Laps') + stat(Math.round(P.km).toLocaleString(), 'Km driven') + stat(won + ' / ' + T.length, 'Trophies'));
     wrap.appendChild(top);
     const two = h('div', 'pf-two');
-    const rows = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []).map(d => {
+    // (the circuits offered, then any the game has dropped where the player has a record)
+    const dropped = F1.Tracks.DEFS.concat(F1.Tracks.REAL).filter(d => F1.Tracks.isOld(d.id) && (P.tracks[d.id] || F1.Game.bestLap(d.id, 'arcade') || F1.Game.bestLap(d.id, 'sim')));
+    const rows = F1.Tracks.list().concat(dropped).map(d => {
       const r = P.tracks[d.id] || {}, a = F1.Game.bestLap(d.id, 'arcade'), s = F1.Game.bestLap(d.id, 'sim');
       return `<tr><td>${d.name}</td><td>${r.races || 0}</td><td>${r.best ? 'P' + r.best : '-'}</td><td>${a ? U.fmtTime(a) : '-'}</td><td>${s ? U.fmtTime(s) : '-'}</td></tr>`;
     }).join('');
@@ -657,16 +680,17 @@
       wrap.querySelector('.trk-stats').innerHTML = stats;
       Skin.part('trackinfo', wrap, { name, blurb });
     };
-    // (ours, then the real circuits, js/realtracks.js: drawn from their light copies, js/real/index.js,
-    // their data loads when one is raced)
-    const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []), nOurs = F1.Tracks.DEFS.length, nReal = ALL.filter(d => d.real && !d.imported).length;
+    // (the default circuits by kind of place, js/defaults.js, drawn from their light copies, js/default-maps.js; then the
+    // player's own imported ones)
+    const ALL = F1.Tracks.list(), nOurs = F1.Tracks.CIRCUITS.length;
     const items = ALL.map((d, k) => {
-      const e = tile(`${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span>`, d.name, d.country.toUpperCase());
+      kindMark(rail, d, ALL[k - 1]);
+      const e = tile(`${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span>`, d.name, (F1.Tracks.kindName(d) || d.country).toUpperCase());
       return {
         el: e,
         onFocus: () => {
           const tr = peek(d.id);
-          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : d.real ? `REAL CIRCUIT ${k - nOurs + 1} OF ${nReal}` : flow.kind === 'champ' ? `ROUND ${k + 1} OF ${nOurs}` : `CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
+          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot"></span><span>CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },
@@ -708,7 +732,7 @@
     el.appendChild(wrap);
     el.appendChild(rail);
     el.appendChild(foot([['&#8592;&#8594;', 'Circuit'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
-    const gi = /^gen2?-/.test(flow.track || '') ? ALL.length : -1;
+    const gi = isGen(flow.track) ? ALL.length : -1;
     const idx = gi >= 0 ? gi : Math.max(0, ALL.findIndex(d => d.id === flow.track));
     const onKey = c => {
       if (c === 'ArrowUp' || c === 'KeyW') { setFocus(UI.focus - 1); return true; }
@@ -1256,7 +1280,7 @@
     wrap.appendChild(list);
     el.appendChild(wrap);
     el.appendChild(foot([['&#8593;&#8595;', 'Team'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
-    return { el, items, focus: flow.team || 0, back: () => go(flow.kind === 'champ' ? 'mode' : /^gen2?-/.test(flow.track || '') ? 'gen' : 'track') };
+    return { el, items, focus: flow.team || 0, back: () => go(flow.kind === 'champ' ? 'mode' : isGen(flow.track) ? 'gen' : 'track') };
   };
 
   // Driver select: the two race numbers, large, in the team's colour
@@ -1423,11 +1447,11 @@
     sum.insertBefore(info, btn);
     function updSummary() {
       const t = Data.TEAMS[flow.team || 0], d = t.drivers[flow.driver || 0];
-      const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.DEFS[0];
+      const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.list()[0], rounds = def ? null : F1.Game.nextCalendar(flow.career);
       teamVars(sum, t);
       const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(RAIN_NAME[rainOf(R)]) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + CLOUD_NAME[cloudOf(R)].toLowerCase() : low(WX_NAME[wk]);
       info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${def.name}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${def.country.toUpperCase()}</span></div></div><canvas></canvas></div>`
-          : `<div class="wk-trk"><div><div class="wk-nm">${F1.Tracks.DEFS.length} rounds</div><div class="wk-ct"><span>${F1.Tracks.DEFS.map(q => q.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
+          : `<div class="wk-trk"><div><div class="wk-nm">${rounds.length} rounds</div><div class="wk-ct"><span>${rounds.map(x => x.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
         ${x.watch ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
         <div class="wk-grid">
           <div><span>Handling</span><b>${sim ? 'Simulation' : 'Arcade'}</b></div>
@@ -2224,7 +2248,7 @@
   S.loading = o => {
     const el = h('div');
     const def = o.def, tr = o.tr;
-    const num = o.round ? String(o.round).padStart(2, '0') : def.gen ? 'GEN' : def.imported ? def.flag : String(F1.Tracks.DEFS.indexOf(def) + 1).padStart(2, '0');
+    const num = o.round ? String(o.round).padStart(2, '0') : def.gen ? 'GEN' : def.imported ? def.flag : String((F1.Tracks.list().indexOf(def) + 1) || F1.Tracks.DEFS.indexOf(def) + 1).padStart(2, '0');
     const rnd = o.round ? `ROUND ${o.round}  /  ` : '';
     const session = o.quali != null ? rnd + 'QUALIFYING  ' + ['Q1', 'Q2', 'Q3'][o.quali] : o.practice ? rnd + 'FREE PRACTICE' : o.mode === 'tt' ? 'TIME TRIAL' : o.round ? `ROUND ${o.round} OF ${o.total}` : o.weekend ? 'GRAND PRIX' : o.daily ? 'DAILY RACE' : 'QUICK RACE';
     const handling = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim') ? 'SIMULATION' : 'ARCADE';
@@ -2349,7 +2373,7 @@
     const wrap = h('div', 'menu-wrap stage');
     const race = o.race, res = race.result;
     const champ = F1.Game.flow && F1.Game.flow.kind === 'champ' && F1.Game.champ;
-    wrap.innerHTML = `<div class="crumbs">${champ ? 'ROUND ' + (champ.round + 1) + ' OF ' + F1.Tracks.DEFS.length + '  /  ' : ''}${race.track.name.toUpperCase()}</div><div class="h1">RACE CLASSIFICATION</div>`;
+    wrap.innerHTML = `<div class="crumbs">${champ ? 'ROUND ' + (champ.round + 1) + ' OF ' + F1.Tracks.calendar(champ).length + '  /  ' : ''}${race.track.name.toUpperCase()}</div><div class="h1">RACE CLASSIFICATION</div>`;
     const pod = h('div', 'podium');
     [1, 0, 2].forEach(k => {
       const c = res[k];
@@ -2416,7 +2440,7 @@
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
     const ch = F1.Game.champ;
-    const done = ch.round >= F1.Tracks.DEFS.length - 1 && o.final;
+    const cal = F1.Tracks.calendar(ch), done = ch.round >= cal.length - 1 && o.final;
     wrap.innerHTML = `<div class="crumbs">${ch.career ? 'CAREER  /  SEASON ' + ch.career.season : 'CHAMPIONSHIP'}  /  AFTER ROUND ${ch.round + 1}</div><div class="h1">${done ? 'FINAL STANDINGS' : 'DRIVERS’ STANDINGS'}</div>`;
     const list = Object.values(ch.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
     if (ch.career && ch.career.last) {
@@ -2439,7 +2463,7 @@
     const mk = (t, fn) => { const b = h('div', 'btn', `<span>${t}</span><span class="arrow">&#8594;</span>`); acts.appendChild(b); items.push({ el: b, activate: fn }); };
     if (done && ch.career) { mk('CONTRACT OFFERS', () => go('offers')); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
     else if (done) mk('MAIN MENU', () => F1.Game.quitToMenu());
-    else { mk('NEXT ROUND  ' + F1.Tracks.DEFS[ch.round + 1].name.toUpperCase(), () => F1.Game.champNext()); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
+    else { mk('NEXT ROUND  ' + cal[ch.round + 1].name.toUpperCase(), () => F1.Game.champNext()); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
     wrap.appendChild(acts);
     el.appendChild(wrap);
     return tableKeys(tbl, { el, items, nav: 'h', top: true });
@@ -2466,7 +2490,7 @@
   S.quali = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
-    const ev = o.round ? `ROUND ${o.round} OF ${F1.Tracks.DEFS.length}` : 'GRAND PRIX WEEKEND';
+    const ev = o.round ? `ROUND ${o.round} OF ${F1.Tracks.calendar(F1.Game.champ).length}` : 'GRAND PRIX WEEKEND';
     wrap.innerHTML = `<div class="crumbs">${ev}  /  ${o.track.toUpperCase()}</div><div class="h1">${o.practice ? 'FREE PRACTICE' : 'QUALIFYING  ' + o.name}</div>`;
     const sw = c => (c.team.base === '#121417' ? c.team.accent : c.team.base);
     const rows = o.rows.map((r, k) => {
@@ -2513,5 +2537,5 @@
     UI.root = document.getElementById('screens');
   }
 
-  F1.UI = { UI, init, go, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
+  F1.UI = { UI, init, go, kindMark, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
 })(typeof window !== 'undefined' ? window : globalThis);

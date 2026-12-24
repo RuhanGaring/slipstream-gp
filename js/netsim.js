@@ -292,6 +292,9 @@
       } else F1.Car.follow(c, this.race.track, dt);
       if (c.dm && c.dm.soft && c.dm.soft.awake) { F1.Soft.step(c.dm.soft, dt); F1.Damage.update(this.race, c, false); }
       if (c.contactT > 0) c.contactT -= dt;
+      // (in the pit lane or on the road, as js/race.js has it for a car of one's own: without it the AI drivers do not see
+      // this car anywhere beside the pit wall)
+      { const tr = this.race.track, po = tr.pit.off[c.loc.i]; c.inLane = !isNaN(po) && Math.abs(c.loc.d - po) < tr.pit.lane / 2 + 0.3 && Math.abs(c.loc.d) > tr.hwA[c.loc.i] + 0.8; }
       return true;
     }
     show(c, b) {
