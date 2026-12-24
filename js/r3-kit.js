@@ -445,7 +445,7 @@
   // ---- the group's material: the scene's standard material with the atlas, patched by js/r3-shaders.js
   // (fog, night lights, wet) with the rest of the circuit ----
   K.CONC = { value: new THREE.Vector3(1.02, 1.0, 0.94) }; // (bare concrete's warmth, before the picture's saturation enlarges it by two thirds)
-  K.STEEL = { barriers_armco: [1.75, 1.82, 1.95, 0.66, 1.15], barriers_fence: [1.7, 1.77, 1.9, 0.7, 1.05] };
+  K.STEEL = { barriers_armco: [1.86, 1.82, 1.78, 0.8, 1.15], barriers_fence: [1.81, 1.77, 1.73, 0.84, 1.05] };
   K.material = group => {
     if (K.mats[group]) return K.mats[group];
     const T = F1.R3T, a = T.photo('kit_' + group + '_arm', 1, false);
@@ -454,7 +454,7 @@
     m.userData.wetK = [0.6, 0.75]; // (darkening and gloss when wet: between the road's and the paint's)
     // (galvanised steel, the rails and the fences' posts: the sheets hold it as 0.24 of the light at metalness 0.64 and
     // roughness 0.58, a dull half-metal whose broad sheen took one colour from the sun: at 17:36 the rails read as wooden
-    // planks. Zinc reflects about 0.6 of the light, dulled by weather here to 0.45, a touch blue, and mirrors sky and ground softly)
+    // planks. Zinc reflects about 0.6 of the light, dulled by weather here to 0.45, neutral (the sky it mirrors brings the blue: with a blue of its own it read as painted), and mirrors sky and ground softly)
     const st = K.STEEL[group]; if (st) { m.color.setRGB(st[0], st[1], st[2]); m.roughness = st[3]; m.metalness = st[4]; }
     m.userData.patchKey = 'kit';
     const gr = K.idx && K.idx.groups[group];
