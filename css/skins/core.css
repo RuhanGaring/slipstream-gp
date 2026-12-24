@@ -385,3 +385,6 @@ body.compact #scr-themes .menu-wrap { width: auto; } body.compact .th-row { grid
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
 }
+
+/* Multiplayer until its files have arrived (js/ui.js netFiles): css/net.css is one of them, so this line stands here */
+#screens .net-wait { position: fixed; left: var(--side, 5vw); top: 46vh; max-width: min(34em, 80vw); margin: 0; font-size: clamp(16px, 2.2vh, 28px); line-height: 1.4; color: var(--ink, #fff); }
