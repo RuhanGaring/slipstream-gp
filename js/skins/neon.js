@@ -601,7 +601,7 @@
       const band = q(pane, '.band'), mine = scr.items.filter(i => i.tab === k), strip = h('div', 'strip'), cd = band && q(band, '.bd-cd');
       let old = q(pane, '.tiles'), circuits = false;
       for (const it of mine) {
-        const e = it.el, trk = /^trk-(?!gen)/.test(it.id) ? it.id.slice(4) : null, base = it.id.replace(/-[rs]$/, ''), get = s => { const x = q(e, s); return x ? x.innerHTML : ''; };
+        const e = it.el, trk = /^trk-(?!gen$)/.test(it.id) ? it.id.slice(4) : null, base = it.id.replace(/-[rs]$/, ''), get = s => { const x = q(e, s); return x ? x.innerHTML : ''; };
         const n = { title: get('.t-title'), text: get('.t-text'), facts: [], track: null };
         if (trk) {
           const d = F1.Tracks.byId(trk), b = G2.bestLap(trk, mode0);
