@@ -1,7 +1,7 @@
 // The open races' server (src/open.js), on this computer alone: node test-open.mjs
 // It starts `wrangler dev --local` itself, three times over with other limits, and stands in for Cloudflare's relay with a
 // small server of its own. WRANGLER=path of wrangler.js if it is not installed here.
-import { spawn, execSync } from 'node:child_process';
+import { spawn, spawnSync, execSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,7 +24,7 @@ const turn = http.createServer((q, r) => {
 // ----- the server -----
 let dev = null, dir = '';
 async function start(vars) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:8973' }, vars);
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:8973', STAND_IN: 'for tests only' }, vars);
   dev = spawn(process.execPath, [WR, 'dev', '--local', '--port', PORT, '--ip', '127.0.0.1', '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(V).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: here, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; }); dev.log = () => log;
   for (let k = 0; k < 240; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');
@@ -101,6 +101,16 @@ const T = {
     const hs = []; for (let i = 0; i < 3; i++) hs.push(await host(await visit('1.0.4.5'), 'FLD23' + (i + 2))); ck(hs.filter(r => r.t === 'host').length === 2 && hs[2].why === 'many', 'two open races from one address'); const g = await visit('1.0.4.6'); let many = 0; for (let i = 0; i < 18; i++) { const r = await g.ask({ t: 'join', code: 'ZZZ234', name: 'x' }, 'no'); if (r.why === 'many') many++; } ck(many >= 2, 'fifteen tries to join, then one in 40 seconds'); await leave();
     relay.down = true; const d = await visit('1.0.4.7'); ck((await host(d, 'DWN234')).why === 'relay' && (await visit('1.0.4.8')).list.length === 0, 'the relay is out of order: no race, nothing in the list'); relay.down = false; await leave(); await stop();
   },
+  // The moderation is in its place: a ban and a closed switch, set as an admin sets them, hold at the door of the Worker that
+  // will be uploaded. Its own test does that (test-mod/door.mjs); here is only made sure that it is there, that it has run to
+  // the end, and that these checks were in it. With a stand-in in src/gate.js or src/live.js this fails, and is meant to
+  async door() {
+    const src = f => fs.readFileSync(path.join(here, 'src', f), 'utf8'), has = f => fs.existsSync(path.join(here, f));
+    ck(!/STAND-IN/.test(src('gate.js')) && /from '\.\/mod\.js'/.test(src('gate.js')), 'src/gate.js is the moderation\'s, not the stand-in'); ck(has('src/live.js') && /from '\.\/open\.js'/.test(src('live.js')), 'src/live.js knows the open races'); if (!ck(has('test-mod/door.mjs'), 'the moderation\'s test of the door is there')) return;
+    const r = spawnSync(process.execPath, [path.join(here, 'test-mod/door.mjs')], { cwd: path.join(here, 'test-mod'), encoding: 'utf8', timeout: 900e3, env: Object.assign({}, process.env, { WRANGLER: WR }) }), out = String(r.stdout), passed = w => out.split('\n').some(l => l.startsWith('ok ') && l.includes(w));
+    ck(r.status === 0, 'a real door: all of its checks' + (r.status === 0 ? '' : '\n' + out.split('\n').filter(l => !l.startsWith('ok ')).join('\n').slice(0, 2000)));
+    ck(passed('and holds at the door'), 'a banned player is refused'); ck(passed('a banned host\'s race closes') && passed('and no other opens'), 'a banned host too'); ck(passed('open races off: shut'), 'a closed switch shuts it'); ck(passed('the admin sees both'), 'the admin sees who is in a race');
+  },
   // other limits, so that they are reached: a silent host, the relay's account, the day
   async wall() {
     relay.given.length = relay.void.length = 0; await start({ TURN_KEY_ID: 'testkey', TURN_KEY_API_TOKEN: 'testsecret', STALE: 2500, SWEEP: 1000, RELAY_GB: 0.74, SLOW: 7, STOP: 11 });
@@ -113,4 +123,5 @@ const T = {
 };
 const visitRoom = () => new Promise(done => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/room/ABC234?host=${KEY}`, { headers: { Origin: 'http://localhost:8961' } }); ws.onmessage = e => { done({ ok: JSON.parse(e.data).t === 'ok' }); ws.close(); }; ws.onclose = () => done({}); });
 try { for (const k in T) if (!process.env.ONLY || process.env.ONLY.split(',').includes(k)) { console.log('--- ' + k); await T[k](); } } catch (e) { console.log('FAIL ' + (e.stack || e)); bad++; } finally { await leave(); await stop(); turn.close(); }
-console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);
+const door = !process.env.ONLY || process.env.ONLY.split(',').includes('door');
+console.log((bad ? bad + ' failed' : 'all good') + (door ? '' : '. NOT CHECKED: whether the moderation stands at the door (leave ONLY out before anything is uploaded)')); process.exit(bad ? 1 : 0);

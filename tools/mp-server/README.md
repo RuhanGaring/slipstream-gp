@@ -74,8 +74,12 @@ on browsers wait a minute before they try again.
 
     npm install
     npm run dev
-    npm test          (the private rooms, against npm run dev)
-    npm run test:open (the open races: starts servers of its own, with a stand-in for the relay)
+    npm run test:rooms   (the private rooms, against npm run dev)
+    npm test             (the open races: starts servers of its own, with a stand-in for the relay)
+
+`npm test` has to pass before anything here is pushed, because a push to main uploads it. Its part "door" fails for as long as
+`src/gate.js` or `src/live.js` is a stand-in: a banned player, a banned host and a closed switch must be refused by the Worker
+as it will be uploaded. The stand-in of `src/gate.js` also keeps the open races off by itself, whatever secrets are there.
 
 `--local` in the dev script needs no account and touches nothing outside this computer. The wrangler version is fixed in
 `package.json`.
