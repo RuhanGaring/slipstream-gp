@@ -814,7 +814,7 @@
     const rows = () => { if (!t || !t.isConnected || phone()) return; const u = parseFloat(getComputedStyle(doc.documentElement).fontSize), H = a.getBoundingClientRect().top - $(t, 'th').getBoundingClientRect().bottom - 2 * u; t.style.setProperty('--rh', Math.max(2.5, Math.min(3.4, H / n / u)).toFixed(3) + 'rem'); };
     requestAnimationFrame(rows); if (t) new ResizeObserver(rows).observe(scr.el);
     $$(a, '.btn > span:first-child').forEach(e => { e.textContent = e.textContent.replace(/ {2,}/, ': '); });
-    scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm']]));
+    scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm'], ['ESC', scr.back ? 'back' : 'leave']]));
   }
   function footer(p) { const f = h('div', 'foot'); parts.foot(f, { prompts: F1.Game.usingPad ? p.map(([k, t]) => [k === 'ENTER' ? 'A' : k === 'ESC' ? 'B' : 'D-PAD', t]) : p }); return f; }
   function setKeysFront(el, k, t) { const f = $(el, '.foot'); if (f) f.insertAdjacentHTML('afterbegin', `<span>${k.split(' / ').map(keycap).join('')}<em>${t[0].toUpperCase() + t.slice(1)}</em></span>`); }

@@ -195,6 +195,14 @@
     const f = h('div', 'foot');
     const pad = F1.Game.usingPad;
     if (pad) parts = parts.filter(p => p === '|' || PAD_FOOT[p[0]] !== null).map(p => (p === '|' ? p : [PAD_FOOT[p[0]] || p[0], p[1]])).filter((p, k, a) => !(p === '|' && (k === a.length - 1 || a[k + 1] === '|')));
+      // (the end of a race, a round or a session: the first press goes to the button that leaves, the next one leaves)
+      const k = scr.leave ? UI.items.indexOf(scr.leave) : -1;
+      if (k >= 0) {
+        const now = performance.now(), again = UI.focus === k && now - (scr.leaveAt || -1e9) < 6000;
+        scr.leaveAt = now;
+        if (again) { Audio.ui.select(); scr.leave.activate(); } else { setFocus(k); Audio.ui.back(); }
+        return true;
+      }
     f.innerHTML = parts.map(p => (p === '|' ? '<span class="sp"></span>' : `<span><span class="key">${p[0]}</span>${p[1]}</span>`)).join('');
     return Skin.part('foot', f, { prompts: parts, pad });
   }
@@ -2435,7 +2443,7 @@
     if (F1.Game.canReplay()) mk('SAVE RACE DATA', () => { const b = items[items.length - 1].el.querySelector('span'); b.textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; });
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return tableKeys(tbl, { el, items, nav: 'h', top: true });
+    return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[items.length - 1] });
   };
 
   S.standings = o => {
@@ -2468,7 +2476,7 @@
     else { mk('NEXT ROUND  ' + cal[ch.round + 1].name.toUpperCase(), () => F1.Game.champNext()); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return tableKeys(tbl, { el, items, nav: 'h', top: true });
+    return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[champ || race.net ? 0 : 1] });
   };
 
   // the end of a career season: who wants you, and what they expect
@@ -2512,7 +2520,7 @@
     { let armed = null; mk(o.round ? 'QUIT TO MENU' : 'QUIT WEEKEND', () => { const it = items[items.length - 1].el.querySelector('span'); if (!armed) { armed = it.textContent; it.textContent = 'PRESS AGAIN TO CONFIRM'; setTimeout(() => { it.textContent = armed; armed = null; }, 3000); return; } F1.Game.quitToMenu(); }); }
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return tableKeys(tbl, { el, items, nav: 'h', top: true });
+    return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[items.length - 1] });
   };
 
   function go(id, opts) { return show(id, S[id], opts); }

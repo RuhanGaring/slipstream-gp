@@ -1070,7 +1070,7 @@
   }
   const answers = (scr, LBL) => scr.items.map(it => { const s = $('span', it.el), t = words(s.textContent); const x = LBL && LBL(t); if (x) s.classList.add('keep'); s.textContent = x || t; s.dataset.label = ''; return it.el; });
   const lead = (scr, title, sub, list, q, a) => { const wrap = $('.menu-wrap', scr.el), side = h('div', 'side'); if (q) side.appendChild(q); side.appendChild(a); const p = page('flip', side, list);
-    const t = bar(scr, null, title, sub ? `<span>${sub}</span>` : ''); wrap.replaceWith(t, p, prompts([['all', 'Select'], ['Enter', 'Confirm']])); if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild); };
+    const t = bar(scr, null, title, sub ? `<span>${sub}</span>` : ''); wrap.replaceWith(t, p, prompts([['all', 'Select'], ['Enter', 'Confirm'], ['Esc', scr.back ? 'Back' : 'Leave']])); if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild); };
   S.results = (scr, c) => {
     const el = scr.el, race = c.opts.race, res = race.result, me = F1.Game.spectate ? null : race.player, tbl = table($('.res-scroll', el)), db = $('.debrief', el), k = me ? res.indexOf(me) : -1;
     const F0 = db ? $$('.db-l span', db).map(e => e.innerHTML) : [], tip = db && $('.db-tip', db) ? $('.db-tip', db).textContent.replace(/^Tip: /, '') : '', tro = db ? $$('.db-tro', db).map(e => `${icon('trophy')}<b>${esc(e.childNodes[1].textContent)}</b> ${$('span', e).textContent}`) : [];

@@ -1284,7 +1284,7 @@
   const debrief = d => { if (!d) return ''; const L = qa(d, '.db-l > span').map(x => `<li>${x.innerHTML}</li>`).join(''), pb = q(d, '.db-pb'), tip = q(d, '.db-tip'), tr = qa(d, '.db-tro'); return (L ? `<ul class="say-l">${L}</ul>` : '') + (pb ? '<p class="pb">Best result at this circuit</p>' : '') + tr.map(x => `<div class="won">${ic('trophy')}<div><b>${[...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')}</b><span>${q(x, 'span').innerHTML}</span></div></div>`).join('') + (tip ? `<p class="tip">${tip.innerHTML.replace(/^Tip: ([a-z])?/, (all, x) => (x || '').toUpperCase())}</p>` : ''); };
   function finish(scr, o) {
     const t = table(scr), its = scr.items; drop(scr); const e = say(scr.el, o); if (o.cls) e.classList.add(o.cls); scr.el.appendChild(t); actions(scr, its); scr.el.classList.add('over', 'fin'); scr.top = false;
-    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Scroll'], ['LR', 'Select'], ['ENTER', 'Confirm']]);
+    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Scroll'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Leave']]);
   }
   function resultsScreen(scr) {
     const el = scr.el, d = q(el, '.debrief'), me = q(el, 'tr.me'), pods = [1, 2, 3].map(k => q(el, '.pod.p' + k)).filter(Boolean);
