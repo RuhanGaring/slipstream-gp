@@ -1,7 +1,9 @@
-// The open rooms, as moderation needs them: who is in them, and what can be done to them. The directory of open races has
-// the real ones; until it is in this Worker there are none.
+// The open rooms, as moderation needs them: who is in them, and what can be done to them (src/open.js has them). One object,
+// so that a test can put made up rooms in its place. (Asked for late: the two files need one another.)
+import * as open from './open.js';
+import { badName } from './names.js';
 export const live = {
-  listRooms: async env => [], closeRoom: async (env, code, why) => {}, removePlayer: async (env, code, tag, why) => {}, noticeRoom: async (env, code, n) => {},
-  // the game's own list of words that no name may have in it: (name) -> true when it is fine
-  nameFine: name => true,
+  listRooms: env => open.listRooms(env), closeRoom: (env, code, why) => open.closeRoom(env, code, why), removePlayer: (env, code, tag, why) => open.removePlayer(env, code, tag, why), noticeRoom: (env, code, n) => open.noticeRoom(env, code, n), usage: env => open.openUsage(env),
+  // the game's own list of words that no name may have in it
+  nameFine: name => !badName(name),
 };

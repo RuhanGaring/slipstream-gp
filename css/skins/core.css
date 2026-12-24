@@ -343,6 +343,7 @@ body.mobile { touch-action: none; overscroll-behavior: none; }
 .m-bar { display: none; }
 body.compact .m-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; gap: 10px; padding: 10px max(12px, var(--safe-r)) calc(10px + var(--safe-b)) max(12px, var(--safe-l)); background: var(--ground); }
 .m-btn { min-height: 48px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; background: var(--panel-2); color: var(--ink); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+body.compact .m-bar .m-btn.f { outline: 3px solid currentColor; outline-offset: -7px; } /* the page's own button is hidden there: this one shows that it is in focus */
 .m-go { flex: 1; background: var(--accent); color: var(--on-accent); }
 /* (the bar carries the way on, and there are no keys to prompt for) */
 body.compact .foot, body.compact .scr .btn.go, body.compact .gx-go, body.compact .wl-skip, body.compact .keys-big, body.compact .hub-tabs .key, body.compact .vw-help, body.compact .vw-trk { display: none; }

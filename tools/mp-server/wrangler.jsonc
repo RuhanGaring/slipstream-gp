@@ -11,7 +11,7 @@
   // without them they are off, and OPEN_RACES "off" switches them off as well: README.md)
   // the admin site's files go into the Worker as they are (never as "assets": those would be served without the sign-in's check)
   "rules": [{ "type": "Text", "globs": ["**/*.css", "**/*.client.js"], "fallthrough": true }, { "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
-  // ACCESS_TEAM and ACCESS_AUD are entered in the dashboard (docs/moderation.md); without this line a deploy would delete them
+  // the admin site's sign-in (GITHUB_... or ACCESS_...) is entered in the dashboard (docs/moderation.md); without this line a deploy would delete them
   "keep_vars": true,
   "preview_urls": false,
   // which pages may use it, separated by commas (the game's own address)

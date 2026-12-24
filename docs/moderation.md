@@ -3,29 +3,51 @@
 Only open races are moderated. A private room sends nothing about anybody, cannot be reported from, and works on when all of this is down.
 
 - `js/netmod.js`: in the game. Who this browser is, the game's own record of a race, reports, what a warned or banned player is told. Data and actions; `js/netui.js` draws.
-- `tools/mp-server/src/mod.js`: the server. One Durable Object (`Mod`) with everything in SQLite. `modcheck.js` looks at what comes in, `modlogin.js` at who is at the admin site, `live.js` leads to the directory of open races.
+- `tools/mp-server/src/mod.js`: the server. One Durable Object (`Mod`) with everything in SQLite. `modcheck.js` looks at what comes in, `modlogin.js` and `modgithub.js` at who is at the admin site, `live.js` leads to the directory of open races.
 - `tools/mp-server/admin/`: the admin site, at `/admin` of the room server.
-- `tools/mp-server/test-mod/`: `node run.mjs` tests all of it on this computer; `node seed.mjs` runs it with made up data to look at.
+- `tools/mp-server/test-mod/`: `node run.mjs`, `github.mjs` and `door.mjs` test it on this computer; `node seed.mjs` runs it with made up data to look at.
 
 ## Setting up the login (once, by the owner)
 
-Until this is done `/admin` answers "Closed" to everybody. Nothing secret is entered anywhere, and no password is made.
+Until this is done `/admin` answers "Closed" to everybody. There are two ways; choose **one**. The one whose settings are there is the one that works. Settings of both, or none: closed. No password is made for either. Both lists can be done on a phone, in the browser.
 
-1. In the Cloudflare dashboard open **Zero Trust**. The first time it asks for a team name (any) and a plan: **Free**. Cloudflare asks for payment details here even though the plan costs nothing.
+### Way A: GitHub
+
+Cost: nothing, and no card. Risk: whoever gets into the GitHub account gets in here; that account can already change the game and the server, so switch on its two-factor login.
+
+1. Open `https://api.github.com/users/YOURNAME` (your GitHub name) and note the number after `"id"`.
+2. GitHub: your picture, **Settings, Developer settings, OAuth apps, New OAuth app** (the first time "Register a new application"). Name: `Slipstream admin`. Homepage: `https://slipstream-rooms.ruhanopogi.workers.dev`. Callback URL: `https://slipstream-rooms.ruhanopogi.workers.dev/admin/back`. Leave "Device Flow" off. **Register application**.
+3. On the app's page: note the **Client ID**, tap **Generate a new client secret** and copy it. It is shown once. It goes into step 4 and nowhere else, not into a chat and not into a file.
+4. Cloudflare: **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets, Add**: `GITHUB_ADMINS` (Text, the number), `GITHUB_ID` (Text, the client ID), `GITHUB_SECRET` (type **Secret**). **Deploy**.
+5. Open `https://slipstream-rooms.ruhanopogi.workers.dev/admin` and sign in.
+
+Somebody else as a moderator: add their number to `GITHUB_ADMINS` after a comma. The first number is always the owner. They sign in once and wait; let them in under Controls, Admins. (Whoever is not on the list is told their own number, which they can send you.)
+
+A phone is lost: More, **Sign out everywhere**, on another device. Or generate a new client secret and put it in `GITHUB_SECRET`: that signs everybody out.
+
+### Way B: Cloudflare Access
+
+Cost: nothing, but Cloudflare asks for a card or another way to pay before it gives the free plan. Risk: whoever can read the mailbox gets in, since the code to sign in is sent there; and the first to sign in becomes the owner, so do step 5 at once.
+
+1. Cloudflare: **Zero Trust**. The first time: a team name (any), the plan **Free**, payment details.
 2. **Access controls, Applications, Create new application, Self-hosted**. Public hostname: `slipstream-rooms.ruhanopogi.workers.dev`, path `admin`. Policy: Allow, Include, Emails, your own address. Save.
-3. Copy two things: the application's **Application Audience (AUD) tag**, and the team's address, `https://<team>.cloudflareaccess.com`.
-4. **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets**: add `ACCESS_TEAM` (the address) and `ACCESS_AUD` (the tag), type Text. Deploy.
+3. Note two things: the application's **Application Audience (AUD) tag**, and the team's address, `https://<team>.cloudflareaccess.com`.
+4. **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets, Add**: `ACCESS_TEAM` (Text, the address) and `ACCESS_AUD` (Text, the tag). **Deploy**.
 5. Open `/admin` at once and sign in. **The first person in becomes the owner.**
 
 Do not use the switch on the Worker's own Access tab: it locks the whole server, and nobody could play.
 
-Somebody else as a moderator: add their address to the policy (step 2); they sign in once and see "Waiting for the owner"; let them in under Controls, Admins.
+Somebody else as a moderator: add their address to the policy (step 2); they sign in once and wait; let them in under Controls, Admins.
 
-The names of menus in Cloudflare's dashboard change now and then. What matters: a self-hosted application for that host name and the path `admin`, and its two values on the Worker.
+The names of menus change now and then. To change from one way to the other, delete the old way's settings and enter the new ones; players, cases and bans stay.
 
 ### What protects it
 
-Access stands in front of `/admin` and signs a token. The Worker checks that token again by itself: signed by the one team's keys, issued by that team, for this one application, in its time. All of these are fixed values, since anybody can have a team of their own and sign tokens with it. Either value missing: closed. Any host name but the one: not there. A write must also come from the page itself (origin, same site, a header, JSON, a size, a rate). What players have written goes on the page as text only, and the page's policy allows no script but its own.
+**Both ways.** Any host name but the one: not there. A write must also come from the page itself (origin, same site, a header, JSON, a size, a rate). What players have written goes on the page as text only, and the page's policy allows no script but its own.
+
+**GitHub** (`modgithub.js`). The app asks for no rights at all, only who somebody is. What counts is the account's number: a name can be given up and taken by a stranger. The way there and back is bound to one browser (state, signed in a cookie, ten minutes) and to one code (PKCE). GitHub's token is thrown away and voided at once. After that a cookie counts that scripts cannot read and other sites cannot send (HttpOnly, Secure, SameSite Strict, this host only). The server keeps a hash of it, for a week, and can void it; the list is looked at again with every request.
+
+**Access** (`modlogin.js`). Access stands in front of `/admin` and signs a token. The Worker checks that token again by itself: signed by the one team's keys, issued by that team, for this one application, in its time. All of these are fixed values, since anybody can have a team of their own and sign tokens with it.
 
 ## Who somebody is, without accounts
 
@@ -45,6 +67,8 @@ Five reasons, no free text. One for each player and race, ten a day. The game ad
 
 After every race every player's game asks the server whether a record of it is wanted, reported or not, so being asked says nothing. So the host and the others are heard too, and the case shows for every line who has it and who has not. A record is somebody's word, not proof: a changed game can send what it likes. One that stands alone against the others is shown as that.
 
+For cheating the record holds what no car of the game can do (`js/netfair.js`): too much speed gained, too hard a corner, a jump, too short a lap. The host's game watches the guests' cars and the guests' games the host's. A row is only written after several separate cases. Nothing happens by itself because of it. No row means only that nothing was noticed: it speaks neither for the reported player nor against the reporter. Of a guest's car **only the host** has such rows, so the page says at such a line that it is one player's word, and a host's own report is never counted as borne out by it.
+
 A case weighs more by independent reporters (one person or one address counts once), by what is said, by whether the others bear it out, by earlier warnings and bans; less by reporters who have mostly been wrong. The weight is the order of the queue and nothing else: it is shown as a priority, beside a plain sentence that says whether others' records confirm the reports. A reporter who was in the contact is marked as such: that is a party, not a witness.
 
 What the game does by itself: more than twelve messages of one player in a minute and this browser stops showing them. Three independent reporters within a day hide a player from open races until somebody has looked, a day at most. Nothing automatic lasts longer, and nothing automatic is a ban.
@@ -58,6 +82,7 @@ The reported player is never told who reported them.
 | Evidence | 30 days |
 | Who was in which room | 2 days |
 | Address hashes | 2 weeks at most |
+| An admin's sign-in with GitHub | 1 week |
 | A closed case with names, reports, appeal | 30 days, or as long as its ban runs; then only the reason and how it ended |
 | A player with no case and no ban | 90 days after the last open race |
 | The log | 1 year, names taken out with the case |

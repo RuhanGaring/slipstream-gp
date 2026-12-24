@@ -1,7 +1,7 @@
 // The open races' server (src/open.js), on this computer alone: node test-open.mjs
 // It starts `wrangler dev --local` itself, three times over with other limits, and stands in for Cloudflare's relay with a
 // small server of its own. WRANGLER=path of wrangler.js if it is not installed here.
-import { spawn, execSync } from 'node:child_process';
+import { spawn, spawnSync, execSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { openName, badName, tidyName } from './src/names.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), wait = ms => new Promise(r => setTimeout(r, ms));
-const WR = [process.env.WRANGLER, path.join(here, 'node_modules/wrangler/bin/wrangler.js'), 'E:/f1/env/mpsrv/node_modules/wrangler/bin/wrangler.js'].find(p => p && fs.existsSync(p)), PORT = 8972;
+const WR = [process.env.WRANGLER, path.join(here, 'node_modules/wrangler/bin/wrangler.js'), 'E:/f1/env/mpsrv/node_modules/wrangler/bin/wrangler.js'].find(p => p && fs.existsSync(p)), PORT = +process.env.PORT || 8972, RELAY = PORT + 1; // (PORT=: somebody else's server has that one)
 let bad = 0; const ck = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) bad++; return ok; };
 
 // ----- the relay's stand-in: hands out logins, voids them, and remembers both -----
@@ -19,23 +19,26 @@ const turn = http.createServer((q, r) => {
     const m = /^\/v1\/turn\/keys\/testkey\/credentials\/(.+)$/.exec(q.url); if (!m || q.headers.authorization !== 'Bearer testsecret' || relay.down) { r.writeHead(500).end('no'); return; }
     if (m[1] === 'generate-ice-servers') { const u = 'user' + relay.given.length; relay.given.push({ u, ttl: JSON.parse(b).ttl }); r.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:5349?transport=tcp', 'turn:turn.cloudflare.com:443?transport=udp', 'turn:turn.cloudflare.com:80?transport=tcp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: u, credential: 'c' + u }] })); } else { relay.void.push(decodeURIComponent(m[1].replace(/\/revoke$/, ''))); r.writeHead(204).end(); }
   });
-}).listen(8973, '127.0.0.1');
+}).listen(RELAY, '127.0.0.1');
 
 // ----- the server -----
 let dev = null, dir = '';
 async function start(vars) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:8973' }, vars);
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:' + RELAY, STAND_IN: 'for tests only' }, vars);
   dev = spawn(process.execPath, [WR, 'dev', '--local', '--port', PORT, '--ip', '127.0.0.1', '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(V).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: here, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; }); dev.log = () => log;
-  for (let k = 0; k < 240; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');
+  for (let k = 0; k < 1200; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');
 }
 async function stop() { const p = dev; dev = null; if (!p) return; if (process.env.V || /uncaught|error/i.test(p.log())) console.log(p.log().split('\n').filter(l => /error|uncaught|relay/i.test(l)).slice(0, 12).join('\n')); try { process.platform === 'win32' ? execSync(`taskkill /pid ${p.pid} /T /F`, { stdio: 'ignore' }) : p.kill('SIGKILL'); } catch { /* gone */ } await wait(800); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still held */ } }
 
 // ----- visitors -----
 const all = [];
-function visit(ip, o = {}) {
+// (each address is one player here, whose browser has got its id from the moderation)
+const idOf = async (ip, key = '') => { const r = await fetch(`http://127.0.0.1:${PORT}/mod/hello`, { method: 'POST', headers: { Origin: 'http://localhost:8961', 'CF-Connecting-IP': ip }, body: JSON.stringify({ k: ('k' + key + ip.replace(/[^a-z0-9]/gi, 'x')).toLowerCase().padEnd(32, '0') }) }); return (await r.json().catch(() => ({}))).t || ''; };
+async function visit(ip, o = {}) {
+  const id = o.id != null ? o.id : await idOf(ip);
   return new Promise(done => {
-    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/open?v=${o.v || 'one'}`, { headers: { Origin: o.origin || 'http://localhost:8961', 'CF-Connecting-IP': ip } }), w = { ws, got: [], up: false, no: '', list: [] }; all.push(w);
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/open?v=${o.v || 'one'}&id=${id}`, { headers: { Origin: o.origin || 'http://localhost:8961', 'CF-Connecting-IP': ip } }), w = { ws, got: [], up: false, no: '', list: [] }; all.push(w);
     ws.onmessage = e => { if (e.data === 'pong') { w.pongs = (w.pongs || 0) + 1; return; } const m = JSON.parse(e.data); if (m.t === 'ok') { w.up = true; w.first = m; w.list = m.list; done(w); } else if (m.t === 'no' && !w.up) { w.no = m.why; w.first = m; done(w); } else { w.got.push(m); if (m.t === 'race') w.list = w.list.filter(r => r.code !== m.race.code).concat(m.race); if (m.t === 'gone') w.list = w.list.filter(r => r.code !== m.code); } };
     ws.onclose = e => { w.up = false; w.end = e.code; done(w); }; ws.onerror = () => {};
     w.say = m => { if (ws.readyState === 1) ws.send(typeof m === 'string' ? m : JSON.stringify(m)); };
@@ -80,7 +83,7 @@ const T = {
     const x = await visit('1.0.2.4'); x.say({ t: 'join', code: 'JNE234', name: 'Two' }); await h.until(() => h.got.filter(m => m.t === 'join').length > 1); h.say({ t: 'no', to: h.got.filter(m => m.t === 'join').at(-1).from, why: 'full' }); await x.until(() => x.got.some(m => m.t === 'no')); ck(x.got.some(m => m.t === 'no' && m.why === 'full'), 'the last place has gone to somebody else: told so');
     ck((await x.ask({ t: 'join', code: 'ZZZ234', name: 'a' }, 'no')).why === 'none', 'no such race'); h.say({ t: 'set', e: E({ n: 8 }) }); await wait(150); ck((await x.ask({ t: 'join', code: 'JNE234', name: 'a' }, 'no')).why === 'full', 'full: the host is not even asked'); h.say({ t: 'set', e: E({ n: 3, st: 'race', late: false }) }); await wait(150); ck((await x.ask({ t: 'join', code: 'JNE234', name: 'a' }, 'no')).why === 'racing', 'racing, and nobody can watch'); h.say({ t: 'set', e: E({ n: 2 }) }); await wait(150);
     // shown out, and back again
-    h.say({ t: 'out', tag: j.from }); await wait(300); ck(relay.void.includes(o.ice.username), 'who is shown out loses the login'); const g2 = await visit('1.0.2.2'); ck((await g2.ask({ t: 'join', code: 'JNE234', name: 'Other name' }, 'no')).why === 'removed', 'and cannot come back into that race');
+    h.say({ t: 'out', tag: j.from }); await wait(300); ck(relay.void.includes(o.ice.username), 'who is shown out loses the login'); const g2 = await visit('1.0.2.2'); ck((await g2.ask({ t: 'join', code: 'JNE234', name: 'Other name' }, 'no')).why === 'removed', 'and cannot come back into that race'); const g3 = await visit('1.0.2.2', { id: await idOf('1.0.2.2', 'new') }); ck((await g3.ask({ t: 'join', code: 'JNE234', name: 'Third name' }, 'no')).why === 'removed', 'nor with a browser that has forgotten everything');
     // the host's page is closed while somebody waits
     x.say({ t: 'join', code: 'JNE234', name: 'Late' }); await wait(200); h.ws.close(); await x.until(() => x.got.at(-1).t === 'no'); ck(x.got.some(m => m.t === 'no' && m.why === 'none') && x.got.some(m => m.t === 'gone'), 'the host leaves: the race is gone, and who was waiting is told'); await leave();
   },
@@ -98,6 +101,16 @@ const T = {
     const hs = []; for (let i = 0; i < 3; i++) hs.push(await host(await visit('1.0.4.5'), 'FLD23' + (i + 2))); ck(hs.filter(r => r.t === 'host').length === 2 && hs[2].why === 'many', 'two open races from one address'); const g = await visit('1.0.4.6'); let many = 0; for (let i = 0; i < 18; i++) { const r = await g.ask({ t: 'join', code: 'ZZZ234', name: 'x' }, 'no'); if (r.why === 'many') many++; } ck(many >= 2, 'fifteen tries to join, then one in 40 seconds'); await leave();
     relay.down = true; const d = await visit('1.0.4.7'); ck((await host(d, 'DWN234')).why === 'relay' && (await visit('1.0.4.8')).list.length === 0, 'the relay is out of order: no race, nothing in the list'); relay.down = false; await leave(); await stop();
   },
+  // The moderation is in its place: a ban and a closed switch, set as an admin sets them, hold at the door of the Worker that
+  // will be uploaded. Its own test does that (test-mod/door.mjs); here is only made sure that it is there, that it has run to
+  // the end, and that these checks were in it. With a stand-in in src/gate.js or src/live.js this fails, and is meant to
+  async door() {
+    const src = f => fs.readFileSync(path.join(here, 'src', f), 'utf8'), has = f => fs.existsSync(path.join(here, f));
+    ck(!/STAND-IN/.test(src('gate.js')) && /from '\.\/mod\.js'/.test(src('gate.js')), 'src/gate.js is the moderation\'s, not the stand-in'); ck(has('src/live.js') && /from '\.\/open\.js'/.test(src('live.js')), 'src/live.js knows the open races'); if (!ck(has('test-mod/door.mjs'), 'the moderation\'s test of the door is there')) return;
+    const r = spawnSync(process.execPath, [path.join(here, 'test-mod/door.mjs')], { cwd: path.join(here, 'test-mod'), encoding: 'utf8', timeout: 900e3, env: Object.assign({}, process.env, { WRANGLER: WR }) }), out = String(r.stdout), passed = w => out.split('\n').some(l => l.startsWith('ok ') && l.includes(w));
+    ck(r.status === 0, 'a real door: all of its checks' + (r.status === 0 ? '' : '\n' + out.split('\n').filter(l => !l.startsWith('ok ')).join('\n').slice(0, 2000)));
+    ck(passed('and holds at the door'), 'a banned player is refused'); ck(passed('a banned host\'s race closes') && passed('and no other opens'), 'a banned host too'); ck(passed('open races off: shut'), 'a closed switch shuts it'); ck(passed('the admin sees both'), 'the admin sees who is in a race');
+  },
   // other limits, so that they are reached: a silent host, the relay's account, the day
   async wall() {
     relay.given.length = relay.void.length = 0; await start({ TURN_KEY_ID: 'testkey', TURN_KEY_API_TOKEN: 'testsecret', STALE: 2500, SWEEP: 1000, RELAY_GB: 0.74, SLOW: 7, STOP: 11 });
@@ -110,4 +123,5 @@ const T = {
 };
 const visitRoom = () => new Promise(done => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/room/ABC234?host=${KEY}`, { headers: { Origin: 'http://localhost:8961' } }); ws.onmessage = e => { done({ ok: JSON.parse(e.data).t === 'ok' }); ws.close(); }; ws.onclose = () => done({}); });
 try { for (const k in T) if (!process.env.ONLY || process.env.ONLY.split(',').includes(k)) { console.log('--- ' + k); await T[k](); } } catch (e) { console.log('FAIL ' + (e.stack || e)); bad++; } finally { await leave(); await stop(); turn.close(); }
-console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);
+const door = !process.env.ONLY || process.env.ONLY.split(',').includes('door');
+console.log((bad ? bad + ' failed' : 'all good') + (door ? '' : '. NOT CHECKED: whether the moderation stands at the door (leave ONLY out before anything is uploaded)')); process.exit(bad ? 1 : 0);

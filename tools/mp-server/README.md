@@ -74,8 +74,12 @@ on browsers wait a minute before they try again.
 
     npm install
     npm run dev
-    npm test          (the private rooms, against npm run dev)
-    npm run test:open (the open races: starts servers of its own, with a stand-in for the relay)
+    npm run test:rooms   (the private rooms, against npm run dev)
+    npm test             (the open races: starts servers of its own, with a stand-in for the relay)
+
+`npm test` has to pass before anything here is pushed, because a push to main uploads it. Its part "door" fails for as long as
+`src/gate.js` or `src/live.js` is a stand-in: a banned player, a banned host and a closed switch must be refused by the Worker
+as it will be uploaded. The stand-in of `src/gate.js` also keeps the open races off by itself, whatever secrets are there.
 
 `--local` in the dev script needs no account and touches nothing outside this computer. The wrangler version is fixed in
 `package.json`.
@@ -106,8 +110,9 @@ command, deploy command `npx wrangler deploy`. Or from this computer:
 ## Moderation and the admin site
 
 `/mod/...` takes reports from the open races, `/admin` is the site for dealing with them. What it does, what it keeps and
-how the owner sets up the login (Cloudflare Access) stands in `docs/moderation.md`. Until that is set up `/admin` is closed.
-`node test-mod/run.mjs` tests it, `node test-mod/seed.mjs` runs it with made up data; both only on this computer.
+how the owner sets up the login (GitHub or Cloudflare Access) stands in `docs/moderation.md`. Until that is set up `/admin` is closed.
+`node test-mod/run.mjs` tests it, `node test-mod/github.mjs` the sign-in with GitHub, `node test-mod/door.mjs` tests it together with the open races, `node test-mod/game.mjs`
+the game's side of it, and `node test-mod/seed.mjs` runs it with made up data; all of them only on this computer.
 
 ## Limits
 

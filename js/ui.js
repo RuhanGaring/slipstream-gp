@@ -29,7 +29,7 @@
   // being laid out for a monitor, the keyboard hints give way to a bar of real buttons along
   // the bottom (back, and the screen's main action), and a tap on a circuit, team or driver
   // shows it first; SELECT, or a second tap, takes it.
-  const compact = () => !!((F1.Game && F1.Game.mobile && F1.Game.mobile()) || innerWidth < 900 || innerHeight < 520);
+  const compact = () => !!((F1.Game && F1.Game.mobile && F1.Game.mobile()) || innerWidth < 900 || innerHeight < 600);
   function applyCompact() { document.body.classList.toggle('compact', compact()); }
   addEventListener('resize', applyCompact);
   function actionBar(scr) {
@@ -109,7 +109,12 @@
     UI.items.forEach((it, i) => it.el.classList.toggle('f', i === k));
     if (UI.focus !== k && !silent) Audio.ui.move();
     UI.focus = k;
-    const it = UI.items[k];
+    const it = UI.items[k], bar = UI.cur && UI.cur.el.querySelector('.m-bar');
+    if (bar) {
+      // (small layout: the page's own button is hidden and the bar's one stands for it)
+      const off = !it.el.getClientRects().length, back = it.activate === UI.cur.back || /\b(back|skip)\b/i.test(it.el.className + ' ' + it.el.textContent.slice(0, 12));
+      for (const b of bar.children) b.classList.toggle('f', off && b.classList.contains(back ? 'm-back' : 'm-go'));
+    }
     if (it.el.scrollIntoView) it.el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: silent ? 'auto' : 'smooth' });
     if (it.onFocus) it.onFocus();
   }
@@ -152,6 +157,21 @@
     return best;
   }
 
+  // scr.page: a page to read. In a window it does not fit, up and down move it: down once the next button is not in sight,
+  // until the end is reached, up once up leads to no other button
+  function turn(scr, c) {
+    const el = scr.el;
+    const d = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0, k = UI.focus;
+    if (!d || el.scrollHeight <= el.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
+    if (d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0) return false;
+    if (UI.items[k]) {
+      const to = scr.nav === 'spatial' ? near(UI.items, k, 0, d) : scr.nav === 'h' ? -1 : beside(k, d), r = to >= 0 && to !== k ? UI.items[to].el.getBoundingClientRect() : null;
+      if (r && (d < 0 || r.height && r.top >= 0 && r.bottom <= innerHeight)) return false;
+    }
+    el.scrollBy({ top: d * 80, behavior: 'instant' }); // (a smooth one starts again with each press and hardly gets anywhere)
+    return true;
+  }
+
   // a name being typed (genRename): the keyboard's own keys stay in its box, so what comes here is a gamepad's
   let editing = null;
   function key(code) {
@@ -163,6 +183,7 @@
     // (a gamepad moves on from a box it had opened for typing)
     const box = document.activeElement;
     if (box && box.tagName === 'INPUT' && scr.el.contains(box)) box.blur();
+    if (scr.page && turn(scr, code)) return true;
     if (scr.onKey && scr.onKey(code)) return true;
     const it = UI.items[UI.focus];
     const nav = scr.nav || 'v';
@@ -659,7 +680,7 @@
       tbl.scrollBy(0, d); tro.scrollBy(0, d);
       return true;
     };
-    return { el, items: [{ el: back, activate: doBack }], back: doBack, top: true, onKey };
+    return { el, items: [{ el: back, activate: doBack }], back: doBack, top: true, page: true, onKey };
   };
 
   S.mode = () => {
@@ -1944,8 +1965,8 @@
     const k = s => s.split(' ').map(x => `<span class="key">${x}</span>`).join('');
     const rows = (arr) => arr.map(([a, b]) => `<div class="ctl"><span>${a}</span><span class="k">${k(b)}</span></div>`).join('');
     const g = h('div', 'ctl-grid');
-    const touchRows = compact() ? `<div class="crumbs c-first">TOUCH</div>${rows([['Steer', 'LEFT PAD'], ['Gas / brake', 'RIGHT PEDALS'], ['Overtake / pit', 'OVT PIT'], ['Camera / pause', 'CAM II']])}` : '';
-    g.innerHTML = `<div>${touchRows}<div class="crumbs ${compact() ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')], ['Quick message (multiplayer), then 1 to 8', K('msg')]]); })()}</div>
+    const touch = document.body.classList.contains('mobile'), touchRows = touch ? `<div class="crumbs c-first">TOUCH</div>${rows([['Steer', 'LEFT PAD'], ['Gas / brake', 'RIGHT PEDALS'], ['Overtake / pit', 'OVT PIT'], ['Camera / pause', 'CAM II']])}` : '';
+    g.innerHTML = `<div>${touchRows}<div class="crumbs ${touch ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')], ['Quick message (multiplayer), then 1 to 8', K('msg')]]); })()}</div>
       <div><div class="crumbs c-first">GENERAL</div>${rows([['Pause', 'ESC'], ['Camera mode', 'C'], ['Tilt camera', '- / +'], ['Turn camera', '[ / ]'], ['Reset camera angle', '\\'], ['Zoom near / standard / far', 'Z'], ['Mouse steering on / off', 'RMB'], ['Mute', 'M'], ['Hide HUD', 'H'], ['Menu select', 'ENTER'], ['Back', 'ESC']])}
       <div class="crumbs c-next">GAMEPAD</div>${rows([['Steer', 'LS'], ['Throttle / brake', 'RT LT'], ['Overtake / pit', 'A Y'], ['Gears', 'RB LB'], ['Flashback', 'VIEW'], ['Reset car', 'X'], ['Quick message (multiplayer)', 'D-PAD'], ['Pause', 'START']])}
       <div class="crumbs c-next">RACING WHEEL</div>${rows([['Calibrate, map buttons, force feedback', 'WHEEL SETTINGS']])}</div>`;
@@ -1958,7 +1979,7 @@
     wrap.appendChild(back);
     el.appendChild(wrap);
     const doBack = () => { if (o.back === 'pause') F1.Game.showPause(); else go(o.back || 'main'); };
-    return { el, items: [{ el: kb, activate: () => go('keys', { back: o.back }) }, { el: wb, activate: () => go('wheel', { back: o.back, from: 'controls' }) }, { el: back, activate: doBack }], back: doBack, top: true };
+    return { el, items: [{ el: kb, activate: () => go('keys', { back: o.back }) }, { el: wb, activate: () => go('wheel', { back: o.back, from: 'controls' }) }, { el: back, activate: doBack }], back: doBack, top: true, page: true };
   };
 
   // ---------- keyboard mapping ----------
@@ -1983,7 +2004,7 @@
       return it;
     });
     wrap.appendChild(list);
-    const rs = h('div', 'btn nar', '<span>RESET TO DEFAULTS</span><span class="arrow">&#8635;</span>');
+    const rs = h('div', 'btn nar km-reset', '<span>RESET TO DEFAULTS</span><span class="arrow">&#8635;</span>');
     wrap.appendChild(rs);
     items.push({ el: rs, activate: () => { G0.bindsReset(); rows.forEach(r => r.render()); } });
     const back = h('div', 'btn nar', '<span>BACK</span><span class="arrow">&#8592;</span>');
@@ -2556,7 +2577,7 @@
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
     for (const n of ['nethud', 'netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netset', () => F1.NetSet], ['netprint', () => F1.NetPrint], ['netsame', () => F1.NetSame], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netmod', () => F1.NetMod], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netfair', () => F1.NetFair], ['netset', () => F1.NetSet], ['netprint', () => F1.NetPrint], ['netsame', () => F1.NetSame], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netmod', () => F1.NetMod], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
     S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, key, UI, compact, FLAGS });
   })());
   S.net = () => {

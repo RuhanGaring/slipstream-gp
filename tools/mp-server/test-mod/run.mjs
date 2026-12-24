@@ -1,10 +1,10 @@
 // node run.mjs   Moderation and the admin site, on this computer only: a server of its own, a made up Access team, a clock
 // that is put forward. Nothing here signs in anywhere. WRANGLER: the path of wrangler.js, if it is not where lib.mjs looks.
-import { rmSync, readFileSync } from 'node:fs'; import path from 'node:path';
-import { HERE, BASE, TEAM, AUD, GAME, PORT, ours, theirs, teamServer, server, token, test, Player, Admin, record } from './lib.mjs';
+import { readFileSync } from 'node:fs'; import path from 'node:path';
+import { HERE, BASE, TEAM, AUD, GAME, PORT, ours, theirs, teamServer, server, token, test, Player, Admin, record, tidy } from './lib.mjs';
 let bad = 0, n = 0; const ck = (ok, what, more) => { n++; if (!ok) bad++; if (!ok || process.env.ALL) console.log((ok ? 'ok   ' : 'FAIL ') + what + (!ok && more !== undefined ? '  ' + JSON.stringify(more).slice(0, 400) : '')); }, part = t => console.log('-- ' + t);
 const H = 3600e3, D = 24 * H; let now = 0; const A = new Admin(); const clock = async ms => { now = ms; A.off = Math.round(ms / 1000); await test('clock', { off: ms }); };
-process.env.STATE = process.env.STATE || path.join(HERE, '.state'); rmSync(process.env.STATE, { recursive: true, force: true });
+process.env.STATE = process.env.STATE || path.join(HERE, '.state'); await tidy();
 const team = await teamServer(); let S;
 const page = (p, t, h) => fetch(BASE + p, { headers: Object.assign(t ? { 'Cf-Access-Jwt-Assertion': t } : {}, h) }).then(async r => ({ s: r.status, x: await r.text(), h: r.headers }));
 
@@ -86,4 +86,4 @@ try {
 
   part('the same words in the game and on the admin site'); const cut = f => { const t = readFileSync(path.join(HERE, f), 'utf8'), i = t.indexOf('// [read]'), j = t.indexOf('// [/read]'); return t.slice(t.indexOf('\n', i), j).replace(/\s+/g, ' '); }; ck(cut('../admin/app.client.js') === cut('../../../js/netmod.js') && cut('../admin/app.client.js').length > 500, 'what the admin sees is what the player reads'); const arr = (f, w) => (readFileSync(path.join(HERE, f), 'utf8').match(new RegExp('NOTICE = (\\[[^\\]]*\\])')) || [])[1]; ck(arr('../admin/app.client.js') && arr('../admin/app.client.js') === arr('../../../js/netmod.js'), 'and the notices to a room');
 } catch (e) { bad++; console.log('FAIL', e); if (S) console.log(S.log().slice(-3000)); }
-if (S) await S.stop(); team.close(); rmSync(process.env.STATE, { recursive: true, force: true }); console.log(`${n} checks, ${bad} wrong`); process.exit(bad ? 1 : 0);
+if (S) await S.stop(); team.close(); await tidy(); console.log(`${n} checks, ${bad} wrong`); process.exit(bad ? 1 : 0);

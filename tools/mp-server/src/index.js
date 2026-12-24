@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { openRoute } from './open.js';
 export { Open } from './open.js'; // (the open races: their list, and the way in)
 import { modRoute, Mod } from './mod.js';
-export { Mod };
+export { Mod }; // (moderation of the open races, and the admin site)
 
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/, FROM = /^[a-z0-9]{4,16}$/, KEY = /^[a-z0-9]{16,40}$/, LIFE = 3 * 3600 * 1000;
 const MAX_GUESTS = 24, MAX_LEN = 1500, MAX_GUEST = 6, MAX_HOST = 400;
@@ -20,7 +20,6 @@ function turnAway(why) {
 
 export default {
   async fetch(request, env, ctx) {
-    // (moderation of the open races and the admin site, src/mod.js)
     const its = await modRoute(request, env, ctx); if (its) return its;
     const url = new URL(request.url), open = url.pathname === '/open', m = /^\/room\/([^/]+)$/.exec(url.pathname);
     if (!m && !open) return new Response('Slipstream rooms', { status: url.pathname === '/' ? 200 : 404 });

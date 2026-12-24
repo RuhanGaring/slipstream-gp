@@ -42,7 +42,7 @@ section { margin-top: 1.9rem; } section > h2 { padding-bottom: .5rem; border-bot
 .rows .mid { flex: 1; min-width: 0; } .rows .end { text-align: right; white-space: nowrap; flex: none; } .rows b { display: block; }
 .q > li.on > a { background: var(--panel); }
 @media (hover: hover) { .rows > li > a:hover b { text-decoration: underline; text-decoration-color: var(--edge); } }
-.sep > * + *::before { content: '\00b7'; margin: 0 .4em; color: var(--ink-3); }
+.sep > span { display: inline-block; } .sep > * + *::before { content: '\00b7'; margin: 0 .4em; color: var(--ink-3); }
 
 /* the queue */
 .q { margin: 0 calc(-1 * var(--pad)); } .q > li { overflow: hidden; touch-action: pan-y; } .q > li > a { align-items: flex-start; background: var(--ground); position: relative; z-index: 1; padding: .8rem var(--pad); -webkit-user-drag: none; }
