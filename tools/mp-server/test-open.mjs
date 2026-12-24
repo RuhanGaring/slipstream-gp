@@ -27,7 +27,7 @@ async function start(vars) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:8973', STAND_IN: 'for tests only' }, vars);
   dev = spawn(process.execPath, [WR, 'dev', '--local', '--port', PORT, '--ip', '127.0.0.1', '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(V).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: here, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; }); dev.log = () => log;
-  for (let k = 0; k < 240; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');
+  for (let k = 0; k < 1200; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');
 }
 async function stop() { const p = dev; dev = null; if (!p) return; if (process.env.V || /uncaught|error/i.test(p.log())) console.log(p.log().split('\n').filter(l => /error|uncaught|relay/i.test(l)).slice(0, 12).join('\n')); try { process.platform === 'win32' ? execSync(`taskkill /pid ${p.pid} /T /F`, { stdio: 'ignore' }) : p.kill('SIGKILL'); } catch { /* gone */ } await wait(800); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still held */ } }
 

@@ -1,5 +1,5 @@
 // A made up Access team, players and admins, for run.mjs and seed.mjs
-import http from 'node:http'; import { spawn } from 'node:child_process'; import { generateKeyPairSync, createSign, createHmac, randomBytes } from 'node:crypto'; import { fileURLToPath } from 'node:url'; import path from 'node:path';
+import http from 'node:http'; import { rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { generateKeyPairSync, createSign, createHmac, randomBytes } from 'node:crypto'; import { fileURLToPath } from 'node:url'; import path from 'node:path';
 export const PORT = 8981, TEAMS = 8982, BASE = `http://127.0.0.1:${PORT}`, TEAM = `http://127.0.0.1:${TEAMS}`, AUD = 'a1'.repeat(32), GAME = 'http://localhost:8961', HERE = path.dirname(fileURLToPath(import.meta.url));
 const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 }), b64 = x => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url');
 export const ours = pair(), theirs = pair(), jwk = k => k.publicKey.export({ format: 'jwk' });
@@ -11,9 +11,11 @@ export function token(over = {}, how = {}) {
 export async function server(vars = {}, quiet = true, config = path.join(HERE, 'wrangler.jsonc')) {
   const W = process.env.WRANGLER || 'E:/f1/env/mpsrv/node_modules/wrangler/bin/wrangler.js', V = Object.assign({ ORIGINS: GAME, ADMIN_HOST: `127.0.0.1:${PORT}`, ACCESS_TEAM: TEAM, ACCESS_AUD: AUD }, vars), args = [W, 'dev', '--local', '-c', config, '--port', PORT, '--ip', '127.0.0.1', '--persist-to', process.env.STATE || path.join(HERE, '.state'), '--show-interactive-dev-session=false']; for (const k in V) if (V[k] != null) args.push('--var', `${k}:${V[k]}`);
   const p = spawn(process.execPath, args.map(String), { cwd: HERE, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }) }); let log = ''; for (const s of [p.stdout, p.stderr]) s.on('data', d => { log += d; if (!quiet) process.stdout.write(d); });
-  for (let i = 0; i < 240; i++) { await new Promise(r => setTimeout(r, 250)); try { const r = await fetch(BASE + '/'); if (r.ok) return { p, log: () => log, stop: () => new Promise(ok => { p.on('exit', ok); if (process.platform === 'win32') spawn('taskkill', ['/pid', p.pid, '/T', '/F']); else p.kill(); }) }; } catch (e) { /* not yet */ } if (p.exitCode != null) break; }
+  for (let i = 0; i < 2400; i++) { await new Promise(r => setTimeout(r, 250)); try { const r = await fetch(BASE + '/'); if (r.ok) return { p, log: () => log, stop: () => new Promise(ok => { p.on('exit', ok); if (process.platform === 'win32') spawn('taskkill', ['/pid', p.pid, '/T', '/F']); else p.kill(); }) }; } catch (e) { /* not yet */ } if (p.exitCode != null) break; }
   throw new Error('the server did not start\n' + log);
 }
+// the storage of the last run goes (Windows lets go of a stopped server's files only after a while)
+export async function tidy() { for (let k = 0; ; k++) try { rmSync(process.env.STATE, { recursive: true, force: true }); return; } catch (e) { if (k > 60) { console.log('not deleted: ' + process.env.STATE); return; } await new Promise(r => setTimeout(r, 500)); } }
 export const test = async (what, o) => (await fetch(`${BASE}/test/${what}`, { method: 'POST', body: JSON.stringify(o || {}), headers: o && o.ip ? { 'CF-Connecting-IP': o.ip } : {} })).json();
 // a player's game: a browser with a key, at an address
 let ips = 1; export class Player {

@@ -1,9 +1,9 @@
 // node github.mjs   The second way in (../src/modgithub.js), on this computer only: a made up GitHub, and everything somebody
 // could forge. Nothing here signs in anywhere.
-import http from 'node:http'; import path from 'node:path'; import { rmSync } from 'node:fs'; import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { HERE, PORT, BASE, TEAM, AUD, teamServer, server, token, test, Player } from './lib.mjs';
+import http from 'node:http'; import path from 'node:path'; import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { HERE, PORT, BASE, TEAM, AUD, teamServer, server, token, test, Player, tidy } from './lib.mjs';
 let bad = 0, n = 0; const ck = (ok, w, m) => { n++; if (ok) { if (process.env.ALL) console.log('ok   ' + w); } else { bad++; console.log('FAIL ' + w, m === undefined ? '' : JSON.stringify(m).slice(0, 400)); } }, part = t => console.log('-- ' + t);
-process.env.STATE = process.env.STATE || path.join(HERE, '.state'); rmSync(process.env.STATE, { recursive: true, force: true });
+process.env.STATE = process.env.STATE || path.join(HERE, '.state'); await tidy();
 const OWNER = 1001, SECOND = 1002, STRANGER = 9009, ID = 'Iv1testtesttest', SECRET = 'made-up-secret-for-tests-only-1', SET = { ACCESS_TEAM: null, ACCESS_AUD: null, GITHUB_ADMINS: `${OWNER}, ${SECOND}`, GITHUB_ID: ID, GITHUB_SECRET: SECRET, GITHUB_TEST: 'http://127.0.0.1:8984' };
 // ----- the made up GitHub -----
 const hub = { codes: new Map(), tokens: new Map(), asked: 0, void: 0, scopes: '', user: null, down: false, wild: null };
@@ -67,4 +67,4 @@ try {
   await S.stop(); S = await server(Object.assign({}, SET, { GITHUB_SECRET: SECRET + 'new' })); ck((await me(keep)).s === 403, 'a new secret signs everybody out'); await S.stop(); S = await server(Object.assign({}, SET, { GITHUB_ADMINS: String(SECOND) })); ck((await me(keep)).s === 403, 'a number taken off the list is out, cookie or not'); { const b = new Browser(); await b.signIn(SECOND); ck((await b.api('me')).role === 'owner', 'and the one now first is the owner'); }
   await S.stop(); S = await server({}); { const go = t => fetch(BASE + '/admin/api/me', { headers: { 'Cf-Access-Jwt-Assertion': t, Cookie: '__Host-slip-in=' + keep } }), r = await go(token()); ck((await r.json()).role === 'owner', 'changed over to Access: the first one in is the owner again'); ck((await go('')).status === 403, 'and a cookie of the old way counts for nothing'); }
 } catch (e) { bad++; console.log('FAIL', e, S && S.log().slice(-2500)); }
-await S.stop(); team.close(); site.close(); rmSync(process.env.STATE, { recursive: true, force: true }); console.log(`${n} checks, ${bad} wrong`); process.exit(bad ? 1 : 0);
+await S.stop(); team.close(); site.close(); await tidy(); console.log(`${n} checks, ${bad} wrong`); process.exit(bad ? 1 : 0);
