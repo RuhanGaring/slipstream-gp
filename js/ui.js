@@ -165,7 +165,7 @@
     if (!d || el.scrollHeight <= el.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
     if (d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0) return false;
     if (UI.items[k]) {
-      const to = scr.nav === 'spatial' ? near(UI.items, k, 0, d) : beside(k, d), r = to >= 0 && to !== k ? UI.items[to].el.getBoundingClientRect() : null;
+      const to = scr.nav === 'spatial' ? near(UI.items, k, 0, d) : scr.nav === 'h' ? -1 : beside(k, d), r = to >= 0 && to !== k ? UI.items[to].el.getBoundingClientRect() : null;
       if (r && (d < 0 || r.height && r.top >= 0 && r.bottom <= innerHeight)) return false;
     }
     el.scrollBy({ top: d * 80, behavior: 'instant' }); // (a smooth one starts again with each press and hardly gets anywhere)
