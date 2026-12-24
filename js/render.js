@@ -1363,16 +1363,8 @@
     ctx.restore();
   }
 
-  function drawGhost(ctx, ghost, t) {
-    if (!ghost) return;
-    const k = Math.floor(t * 20);
-    const n = ghost.pts.length / 3;
-    if (k >= n - 1) return;
-    const f = t * 20 - k;
-    const a = ghost.pts, i = k * 3, j = (k + 1) * 3;
-    const x = a[i] + (a[j] - a[i]) * f, y = a[i + 1] + (a[j + 1] - a[i + 1]) * f;
-    const h = a[i + 2] + U.wrapAngle(a[j + 2] - a[i + 2]) * f;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(h); ctx.globalAlpha = 0.38;
+  function drawGhost(ctx, g) {
+    ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.h); ctx.globalAlpha = 0.38;
     ctx.fillStyle = '#9fd3ff';
     ctx.fillRect(-2.6, -0.95, 5.5, 1.9);
     ctx.globalAlpha = 0.7; ctx.strokeStyle = '#d8eeff'; ctx.lineWidth = 0.12; ctx.strokeRect(-2.6, -0.95, 5.5, 1.9);
