@@ -274,11 +274,14 @@
       if (R.err != null && Math.abs(R.err) < P.near && R.steps > 0) { q.here = true; ses.toHost('play', ['here', R.o.rn]); if (F1.Hints) F1.Hints.busy(null); } else if (F1.Hints && !q.busy) { q.busy = true; F1.Hints.busy('Catching up with the race'); }
     }
   }
+  // what of the settings the race itself has to know (js/netrules.js); null: a race like any other
+  function rules(s) { const r = {}; if (s.help === 'on') r.help = 1; return Object.keys(r).length ? r : null; }
   function start(ses, o) {
     const q = of(ses), R = q.R = ses.race; q.here = q.busy = false; q.told = null; q.vote = null; q.auto.clear(); q.res = 0; q.after = q.last = null; q.tally = {}; q.open = 0; q.own = false; q.outT = 0; push(ses);
     R.key = code => onkey(ses, code); R.pad = (b, v) => onpad(ses, b, v); R.list = () => !!q.open; R.tag = (ctx, c, x, y) => tag(ses, o, ctx, c, x, y);
     if (ses.host) { entrants(ses, o); told(ses); const mail = R.mail, out = R.out; R.mail = m => { if (m.e) tally(q, o, m.e, m.from); mail.call(R, m); }; R.out = m => { if (m.ev) for (const [, e] of m.ev) tally(q, o, e, 0); out.call(R, m); }; }
     if (o.watch) R.wheel = () => {}; // (nobody's car to hand to the AI)
+    const cfg = R.cfg, ru = rules(o.set); if (ru) R.cfg = function (c) { cfg.call(R, c); c.net.rules = ru; };
     const asked = R.asked; R.asked = function (n) { asked.call(R, n); frame(ses, q); };
   }
   function back(ses) {
@@ -427,6 +430,6 @@
   function altered(ses) { const b = !ses.host && of(ses).base, out = {}; if (b) for (const k in ses.set) if (ses.set[k] !== b[k]) out[k] = b[k]; return out; }
   const KINDS = ['race']; // (the kinds of race this build can do)
   const rematch = ses => { of(ses).again = true; if (F1.Game.net) F1.Game.net.lobby(); };
-  const NP = F1.NetPlay = { view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, endChamp, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  const NP = F1.NetPlay = { view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, endChamp, standing, rules, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);

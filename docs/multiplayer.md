@@ -160,6 +160,15 @@ the race: B, then 1 to 8 or the arrows and Enter; on a gamepad left and right on
 Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
 and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
 
+## Rules of their own (js/netrules.js)
+
+Settings that change the race itself go to it as `cfg.net.rules`, the same on every machine; js/netplay.js `rules()` makes
+them out of the room's settings. A race without any has nothing of this file in it.
+
+- Catch-up help (`help: 'on'`, off by default): each machine gives its own player's car up to 6 % more engine power, by the
+  distance to the next *player* ahead: nothing up to 25 m, all of it from 300 m, coming and going over about two seconds.
+  None for the first of the players, AI drivers, a car the AI drives for a player, in the pit lane or behind the safety car.
+
 ## What is not in it
 
 Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.
@@ -168,3 +177,5 @@ Rewinds, pausing, moving the host to another player, driving in a race that is r
 
     node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet
     TRACK=montaurele V=1 node tools/nettest.js race
+    node tools/playtest.js         (the room: votes, championship, keys, messages)
+    node tools/modetest.js         (js/netrules.js, over whole races)
