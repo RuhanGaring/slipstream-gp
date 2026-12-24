@@ -69,7 +69,7 @@ T.behind = () => {
 };
 // what a guest may not say, and a first lap that cannot be
 T.false = () => {
-  const w = world(2, 1), n0 = w.M[0].net, bad = []; for (let i = 0; i < 480 * 5; i++) F1.Race.step(w.M[0].race, 1 / 240); const c = w.M[0].race.cars[1], ok = m => n0.driven(c, m), at = Math.round((w.M[0].race.time) * 240);
+  const w = world(2, 1), n0 = w.M[0].net, bad = []; for (let i = 0; i < 480 * 5; i++) F1.Race.step(w.M[0].race, 1 / 240); const c = w.M[0].race.cars[1], ok = m => n0.driven(c, m), at = +w.M[0].race.time.toFixed(4);
   for (const [what, m, want] of [['a lap longer than the race so far', ['lap', 1, 1, at, 60, 1], false], ['a lap of three seconds', ['lap', 1, 1, at, 3, 1], false], ['the second lap first', ['lap', 1, 2, at, REF, 1], false]]) if (!!ok(m) !== want) bad.push(what);
   if (n0.hear(1, ['kept', 0, 12])) bad.push('an order from a guest'); say(!bad.length, 'false', bad.length ? 'taken: ' + bad.join('; ') : 'laps that cannot be and orders from a guest are refused');
 };

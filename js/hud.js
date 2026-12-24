@@ -159,7 +159,7 @@
       else if (c.inPit) { gap = 'PIT'; kind = 'pit'; }
       else if (c.lapsDown >= 1) { gap = '+' + c.lapsDown + ' LAP'; kind = 'lap'; }
       else gap = race.green ? '+' + Math.max(0, settings.gapMode === 'leader' ? c.gapLeader : c.interval).toFixed(1) : '';
-      if (c.finished && k > 0 && race.chequered && !race.byLap) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (c.finishTime - race.order[0].finishTime || 0).toFixed(1); }
+      if (c.finished && k > 0 && race.chequered && !race.byLap) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (g => g.toFixed(g > 0 && g < 0.1 ? 3 : 1))(c.finishTime - race.order[0].finishTime || 0); }
       // (qualifying and the time attack in multiplayer: best laps, and nobody is out for having none)
       if (race.byLap && !c.inPit) { kind = 'gap'; gap = !(c.bestLap > 0) ? 'NO TIME' : k ? '+' + Math.max(0, settings.gapMode === 'leader' ? c.gapLeader : c.interval).toFixed(1) : U.fmtTime(c.bestLap); }
       r.car = c; r.pos = race.byLap ? at(c) : k + 1; r.code = c.driver.code; r.team = c.team; r.color = teamColor(c.team); r.gap = gap; r.kind = kind;

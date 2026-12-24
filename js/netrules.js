@@ -86,7 +86,7 @@
     // What a race with a standing start has differently: the first lap counts from the line, and is told so by its owner
     rolls() {
       const net = this.net, race = this.race, { driven, wheel } = net; race.qLap = true; if (this.one) this.t = (race.track.refLap || 90) * 1.6 + 20;
-      net.driven = (c, m) => { if (net.lapAt[c.id].length) return driven.call(net, c, m); const gap = m[3] / HZ - race.startTime; return !!race.green && m[2] === 1 && Math.abs(m[3] - net.n) < 30 * HZ && m[4] >= (race.track.refLap || 40) * 0.5 && m[4] <= gap + 0.01; };
+      net.driven = (c, m) => { if (net.lapAt[c.id].length) return driven.call(net, c, m); const gap = m[3] - race.startTime; return !!race.green && m[2] === 1 && Math.abs(m[3] * HZ - net.n) < 30 * HZ && m[4] >= (race.track.refLap || 40) * 0.5 && m[4] <= gap + 0.01; };
       // (the AI holds the wheel for the first moment; what the page wants of it meanwhile is done after that)
       this.want = net.auto; this.hold = true; net.wheel = a => { this.want = !!a; if (!this.hold) wheel.call(net, a); }; this.give = a => wheel.call(net, a);
     }
