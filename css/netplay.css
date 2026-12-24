@@ -45,3 +45,4 @@ html[data-ui=silver] body.mobile.np-loads #scr-loading .ld-3d { translate: 0 -30
 @media (orientation: landscape) { html[data-ui=studio] body.compact #scr-results .cross:has(> .btn:nth-of-type(3)) { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0; flex-wrap: nowrap; padding: 8px max(16px, var(--safe-r, 0px)) calc(8px + var(--safe-b, 0px)) max(16px, var(--safe-l, 0px)); background: var(--ground); } html[data-ui=studio] body.compact #scr-results:has(.cross > .btn:nth-of-type(3)) .page { padding-bottom: 80px; } }
 @media (orientation: portrait) { html[data-ui=studio] body.mobile.np-loads #scr-loading .ld-left { padding-bottom: 14px; } }
 @media (orientation: landscape) { body.mobile #np-race[data-ui=studio] .np-wait { top: 52px; } }
+@media (orientation: landscape) { html[data-ui=streak] body.mobile.np-loads #scr-loading .ld-lap { visibility: hidden; } }
