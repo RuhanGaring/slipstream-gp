@@ -18,7 +18,7 @@ Cost: nothing, and no card. Risk: whoever gets into the GitHub account gets in h
 1. Open `https://api.github.com/users/YOURNAME` (your GitHub name) and note the number after `"id"`.
 2. GitHub: your picture, **Settings, Developer settings, OAuth apps, New OAuth app** (the first time "Register a new application"). Name: `Slipstream admin`. Homepage: `https://slipstream-rooms.ruhanopogi.workers.dev`. Callback URL: `https://slipstream-rooms.ruhanopogi.workers.dev/admin/back`. Leave "Device Flow" off. **Register application**.
 3. On the app's page: note the **Client ID**, tap **Generate a new client secret** and copy it. It is shown once. It goes into step 4 and nowhere else, not into a chat and not into a file.
-4. Cloudflare: **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets, Add**: `GITHUB_ADMINS` (Text, the number), `GITHUB_ID` (Text, the client ID), `GITHUB_SECRET` (type **Secret**). **Deploy**.
+4. Cloudflare: **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets, Add**: each with the type **Secret**: `GITHUB_ADMINS` (the number), `GITHUB_ID` (the client ID), `GITHUB_SECRET` (the client secret). **Deploy**.
 5. Open `https://slipstream-rooms.ruhanopogi.workers.dev/admin` and sign in.
 
 Somebody else as a moderator: add their number to `GITHUB_ADMINS` after a comma. The first number is always the owner. They sign in once and wait; let them in under Controls, Admins. (Whoever is not on the list is told their own number, which they can send you.)
@@ -32,7 +32,7 @@ Cost: nothing, but Cloudflare asks for a card or another way to pay before it gi
 1. Cloudflare: **Zero Trust**. The first time: a team name (any), the plan **Free**, payment details.
 2. **Access controls, Applications, Create new application, Self-hosted**. Public hostname: `slipstream-rooms.ruhanopogi.workers.dev`, path `admin`. Policy: Allow, Include, Emails, your own address. Save.
 3. Note two things: the application's **Application Audience (AUD) tag**, and the team's address, `https://<team>.cloudflareaccess.com`.
-4. **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets, Add**: `ACCESS_TEAM` (Text, the address) and `ACCESS_AUD` (Text, the tag). **Deploy**.
+4. **Workers & Pages, slipstream-rooms, Settings, Variables and Secrets, Add**: both with the type **Secret**: `ACCESS_TEAM` (the address) and `ACCESS_AUD` (the tag). **Deploy**.
 5. Open `/admin` at once and sign in. **The first person in becomes the owner.**
 
 Do not use the switch on the Worker's own Access tab: it locks the whole server, and nobody could play.
