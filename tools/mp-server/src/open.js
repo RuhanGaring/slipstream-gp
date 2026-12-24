@@ -32,7 +32,9 @@ export const LIMIT = {
 export const RELAY = { LIFE: 50 * 60, GUEST: 0.1, HOST: 0.35, GB: 600, day: 1500 };
 
 const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi, day = t => new Date(t).toISOString().slice(0, 10);
-export const isOn = env => !!(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN) && env.OPEN_RACES !== 'off';
+// (entered by hand in the dashboard: a space or a line break that came along when they were pasted is no part of them)
+const plain = v => String(v || '').replace(/\s+/g, ''), keyId = env => plain(env.TURN_KEY_ID), keyToken = env => plain(env.TURN_KEY_API_TOKEN);
+export const isOn = env => !!(keyId(env) && keyToken(env)) && plain(env.OPEN_RACES).toLowerCase() !== 'off';
 
 // what a host says of its race, item by item: null if anything is not as it should be. There is no text of anybody's in it
 export function entry(e) {
@@ -178,7 +180,7 @@ export class Open extends DurableObject {
   // ----- the relay's logins -----
   relayWhy(tag) { const c = this.tally(); return c.gb + this.cost(tag) > (+this.env.RELAY_GB || RELAY.GB) ? 'spent' : c.c >= (+this.env.RELAY_DAY || RELAY.day) ? 'busy' : 'relay'; }
   cost(tag) { return RELAY.LIFE / 3600 * (tag === 'host' ? RELAY.HOST : RELAY.GUEST); }
-  turn(path, body) { return fetch(`${this.env.TURN_URL || 'https://rtc.live.cloudflare.com'}/v1/turn/keys/${this.env.TURN_KEY_ID}/credentials/${path}`, { method: 'POST', headers: { Authorization: 'Bearer ' + this.env.TURN_KEY_API_TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5000) }); }
+  turn(path, body) { return fetch(`${this.env.TURN_URL || 'https://rtc.live.cloudflare.com'}/v1/turn/keys/${keyId(this.env)}/credentials/${path}`, { method: 'POST', headers: { Authorization: 'Bearer ' + keyToken(this.env), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5000) }); }
   // a login for one person in race r: what their browser needs for it, or null. Booked before it is asked for
   async login(r, tag) {
     const c = this.tally(), gb = this.cost(tag); if (c.gb + gb > (+this.env.RELAY_GB || RELAY.GB) || c.c >= (+this.env.RELAY_DAY || RELAY.day)) return null;

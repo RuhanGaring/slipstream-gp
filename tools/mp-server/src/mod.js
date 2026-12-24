@@ -243,7 +243,7 @@ export class Mod extends DurableObject {
     }
     if (what === 'proof') {
       if (!this.wants(o.room, o.rn, id)) return { o: { ok: 0 } }; const d = proof(o.ev, this.tags(o.room)); if (!d) return { s: 400, o: { no: 'bad' } };
-      this.keepProof(o.room, o.rn, E, d); for (const c of this.q('SELECT DISTINCT no FROM reports WHERE room = ? AND rn = ?', o.room, o.rn)) this.weigh(c.no); return { o: { ok: 1 } };
+      this.keepProof(o.room, o.rn, E, d); for (const c of this.q('SELECT DISTINCT no FROM reports WHERE room = ? AND rn = ?', o.room, o.rn)) this.weigh(c.no, o); return { o: { ok: 1 } };
     }
     return this.report(o, id, E, addr.split(' ')[0] || '');
   }
@@ -259,7 +259,7 @@ export class Mod extends DurableObject {
     let c = this.one('SELECT * FROM cases WHERE open = 1 AND id = ?', X.id); if (!c) c = this.newCase(X.id, X.name, 1, o.why);
     this.q(`INSERT INTO reports (no, by, about, why, room, rn, t, trust, addr, agree, name, saw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`, c.no, id, X.id, o.why, o.room, o.rn, t, (R.good + 2) / (R.good + R.bad * 1.5 + 2), addr, X.name, plain(clean(o.saw)).startsWith(plain(X.name)) ? '' : clean(o.saw));
     this.q('UPDATE players SET made = made + 1, today = ? WHERE id = ?', td + 1, id); this.q('UPDATE players SET got = got + 1 WHERE id = ?', X.id); if (ev && !this.one('SELECT 1 FROM proofs WHERE room = ? AND rn = ? AND by = ?', o.room, o.rn, id)) this.keepProof(o.room, o.rn, E, ev);
-    this.count('r' + o.why); this.weigh(c.no);
+    this.count('r' + o.why); this.weigh(c.no, o);
     // several people who have nothing to do with one another, within a day: out of the open races until somebody has looked, a day at most
     const out = []; if (s.hold && !this.acts(X.id).some(a => a.kind === 'ban' || a.kind === 'hold')) {
       const L = this.q('SELECT by, addr, trust FROM reports WHERE no = ? AND t > ?', c.no, t - DAY), got = this.apart(L); if (got.length >= s.hold && got.reduce((n, r) => n + r.trust, 0) >= s.hold * 0.6) { this.q(`INSERT INTO acts (no, id, kind, why, t, until, say, admin) VALUES (?, ?, 'hold', ?, ?, ?, '', '')`, c.no, X.id, o.why, t, t + DAY); this.note('', 'hold', X.id, c.no, got.length + ' reporters within a day'); const w = this.where(X.id); if (w) out.push(Object.assign(w, { f: 'remove', why: 'held' })); }
@@ -269,13 +269,14 @@ export class Mod extends DurableObject {
   // one of each person, and one of each address: a reporter with five browsers is one
   apart(L) { const ids = new Set(), ad = new Set(); return L.filter(r => { if (ids.has(r.by) || r.addr && ad.has(r.addr)) return false; ids.add(r.by); if (r.addr) ad.add(r.addr); return true; }); }
   newCase(id, name, open, why) { let no; do no = some(5, NUMBER); while (this.one('SELECT 1 FROM cases WHERE no = ?', no)); const t = Date.now(), c = { no, id, name, open, t0: t, t1: open ? 0 : t, score: 0 }; this.q(`INSERT INTO cases VALUES (?, ?, ?, ?, ?, ?, 0, '', '', ?)`, no, id, name, open, t, c.t1, why); return c; }
-  races(no) { const M = new Map(); for (const r of this.q('SELECT DISTINCT room, rn FROM reports WHERE no = ?', no)) M.set(r.room + r.rn, { room: r.room, rn: r.rn, P: this.q('SELECT by, host, t, data FROM proofs WHERE room = ? AND rn = ?', r.room, r.rn).map(p => Object.assign(p, { data: JSON.parse(p.data) })) }); return M; }
+  races(no, one) { const M = new Map(); for (const r of one ? [one] : this.q('SELECT DISTINCT room, rn FROM reports WHERE no = ?', no)) M.set(r.room + r.rn, { room: r.room, rn: r.rn, P: this.q('SELECT by, host, t, data FROM proofs WHERE room = ? AND rn = ?', r.room, r.rn).map(p => Object.assign(p, { data: JSON.parse(p.data) })) }); return M; }
   // How much a case weighs: each independent reporter by how often they were right, by what they say, and by whether the
   // others' records bear it out; more for somebody who has been warned or banned before
-  weigh(no) {
-    const c = this.one('SELECT * FROM cases WHERE no = ?', no), L = this.q('SELECT * FROM reports WHERE no = ? ORDER BY t', no), M = this.races(no), seen = new Set(), ad = new Set(); let n = 0; if (!c) return;
+  // (one: { room, rn }, the race something new has come in about. What the records of the others say is known already)
+  weigh(no, one) {
+    const c = this.one('SELECT * FROM cases WHERE no = ?', no), L = this.q('SELECT * FROM reports WHERE no = ? ORDER BY t', no), M = this.races(no, one), seen = new Set(), ad = new Set(); let n = 0; if (!c) return;
     for (const r of L) {
-      r.now = r.why === 3 ? (blocked(r.name, this.set.block) ? 'yes' : '') : agree(M.get(r.room + r.rn).P, r.by, r.about, r.why); if (r.now !== r.agree) this.q('UPDATE reports SET agree = ? WHERE n = ?', r.now, r.n);
+      r.now = r.why === 3 ? (blocked(r.name, this.set.block) ? 'yes' : '') : M.has(r.room + r.rn) ? agree(M.get(r.room + r.rn).P, r.by, r.about, r.why) : r.agree; if (r.now !== r.agree) this.q('UPDATE reports SET agree = ? WHERE n = ?', r.now, r.n);
       n += r.trust * SEV[r.why] * (r.now === 'yes' ? 1.6 : r.now === 'no' ? 0.3 : 1) * (seen.has(r.by) || r.addr && ad.has(r.addr) ? 0.3 : 1); seen.add(r.by); if (r.addr) ad.add(r.addr);
     }
     const H = this.one(`SELECT coalesce(sum(CASE kind WHEN 'ban' THEN 0.5 WHEN 'warn' THEN 0.2 WHEN 'mute' THEN 0.2 ELSE 0 END), 0) h FROM acts WHERE id = ? AND t > ? AND ended >= 0`, c.id, Date.now() - 90 * DAY).h;
@@ -333,7 +334,7 @@ Mod.prototype.reads = {
       free: [['req', (T.req | 0) + u.req, FREE.req], ['rw', (T.rw | 0) + u.rw, FREE.rw], ['rr', (T.rr | 0) + u.rr, FREE.rr], ['bytes', this.sql.databaseSize, FREE.bytes], ...(o.usage ? [['relay', o.usage.gb || 0, o.usage.limit]] : [])], set: { open: s.open, quick: s.quick, maint: s.maint },
     } };
   },
-  reports(o) { return { o: { list: this.queue(page(o), SOME), all: this.one('SELECT count(*) n FROM cases WHERE open = 1').n } }; },
+  reports(o) { const n = +o.n; return { o: { list: this.queue(page(o), int(n, 1, 1e6) ? Math.min(400, Math.max(SOME, n)) : SOME), all: this.one('SELECT count(*) n FROM cases WHERE open = 1').n } }; },
   case(o) {
     need(CASE.test(o.no)); const c = this.one('SELECT * FROM cases WHERE no = ?', o.no); need(c, 'none', 404);
     const R = this.q('SELECT * FROM reports WHERE no = ? ORDER BY t', c.no), M = this.races(c.no), who = new Map(); R.forEach(r => { if (!who.has(r.by)) who.set(r.by, 'Reporter ' + (who.size + 1)); });
@@ -343,7 +344,7 @@ Mod.prototype.reads = {
       return { room: x.room, rn: x.rn, t: Math.max(...R.filter(r => r.room === x.room && r.rn === x.rn).map(r => r.t)), track: first ? first.tr : '', laps: first ? first.laps : 0, build: first ? first.b : '', car, src, who: [...O.who.values()].sort((a, b) => (a.place || 99) - (b.place || 99)),
         lines: O.lines.filter(l => l.k === 'say' ? l.id === c.id : l.a === car || l.b === car).map(l => Object.assign({}, l, l.k === 'say' ? {} : { a: nm(l.a), b: l.b == null ? null : nm(l.b) }, { hard: l.k === 'hit' && l.v >= HARD })) };
     }).sort((a, b) => b.t - a.t);
-    return { o: { no: c.no, id: c.id, name: c.name, open: c.open, t0: c.t0, t1: c.t1, score: c.score, outcome: c.outcome, admin: c.admin, now: this.where(c.id), reports: R.map(r => ({ as: who.get(r.by), by: r.by, why: r.why, t: r.t, room: r.room, rn: r.rn, agree: r.agree, trust: r.trust, name: r.name, saw: r.saw })), apart: this.apart(R).length, people, races, player: this.brief(c.id), acts: this.actsOf(c.id, 6), next: (this.q('SELECT no FROM cases WHERE open = 1 AND no <> ? ORDER BY score DESC, t0 LIMIT 1', c.no)[0] || {}).no || '' } };
+    return { o: { no: c.no, id: c.id, name: c.name, open: c.open, t0: c.t0, t1: c.t1, score: c.score, outcome: c.outcome, admin: c.admin, now: this.where(c.id), reports: R.map(r => ({ as: who.get(r.by), by: r.by, why: r.why, t: r.t, room: r.room, rn: r.rn, agree: r.agree, trust: r.trust, name: r.name, saw: r.saw })), apart: this.apart(R).length, people, races, player: this.brief(c.id), acts: this.actsOf(c.id, 6), next: (this.q('SELECT no FROM cases WHERE open = 1 AND no <> ? ORDER BY score DESC, t0, no LIMIT 1', c.no)[0] || {}).no || '' } };
   },
   players(o) {
     const s = words(o.q, 40); if (!s) return { o: { list: this.q('SELECT id, name, last, races, got FROM players ORDER BY last DESC LIMIT 30').map(p => this.row(p)), of: 'last' } };
@@ -374,7 +375,7 @@ Mod.prototype.reads = {
 };
 Object.assign(Mod.prototype, {
   queue(from, n) {
-    return this.q('SELECT * FROM cases WHERE open = 1 ORDER BY score DESC, t0 LIMIT ? OFFSET ?', n, from).map(c => {
+    return this.q('SELECT * FROM cases WHERE open = 1 ORDER BY score DESC, t0, no LIMIT ? OFFSET ?', n, from).map(c => {
       const R = this.q('SELECT by, addr, why, agree, t, trust FROM reports WHERE no = ?', c.no), k = [0, 0, 0, 0, 0, 0]; for (const r of R) k[r.why]++;
       return { no: c.no, id: c.id, name: c.name, score: c.score, t0: c.t0, t: Math.max(c.t0, ...R.map(r => r.t)), n: R.length, apart: this.apart(R).length, why: k, yes: R.filter(r => r.agree === 'yes').length, not: R.filter(r => r.agree === 'no').length, weak: R.length > 0 && R.every(r => r.trust < 0.5), before: this.one(`SELECT count(*) n FROM acts WHERE id = ? AND kind IN ('ban', 'warn', 'mute') AND ended >= 0 AND no <> ?`, c.id, c.no).n, held: this.acts(c.id).some(a => a.kind === 'hold') };
     });
@@ -406,7 +407,7 @@ Mod.prototype.writes = {
     if (c) { this.q('UPDATE cases SET open = 0, t1 = ?, outcome = ?, admin = ? WHERE no = ?', t, kind, A.name, c.no); if (undo.right != null) this.judged(c.no, undo.right); }
     for (const h of this.q(`SELECT n FROM acts WHERE id = ? AND kind = 'hold' AND ended = 0`, o.id)) { undo.held.push(h.n); this.q('UPDATE acts SET ended = ? WHERE n = ?', t, h.n); }
     const n = this.note(A.name, kind, o.id, c ? c.no : undo.made, [o.why ? WHY[o.why] : '', kind === 'ban' || kind === 'mute' ? o.len === 'ever' ? 'for good' : '1 ' + o.len : '', o.net ? 'address 1 ' + o.net : '', kind === 'dismiss' ? (o.fair === true ? 'cannot tell' : 'nothing wrong') : '', say].filter(Boolean).join(', '), undo);
-    return { o: { ok: 1, undo: n, next: (this.q('SELECT no FROM cases WHERE open = 1 ORDER BY score DESC, t0 LIMIT 1')[0] || {}).no || '' }, out };
+    return { o: { ok: 1, undo: n, next: (this.q('SELECT no FROM cases WHERE open = 1 ORDER BY score DESC, t0, no LIMIT 1')[0] || {}).no || '' }, out };
   },
   undo(o, A) {
     need(int(o.n, 1, 1e12)); const l = this.one('SELECT * FROM log WHERE n = ?', o.n), u = l && obj(l.undo); need(u, 'none', 404); need(A.role === 'owner' || l.admin === A.name, 'role', 403);
