@@ -54,6 +54,7 @@
   }
   function show(id, build, opts = {}) {
     applyCompact();
+    editing = null;
     const root = UI.root;
     const old = UI.cur;
     if (old) {
@@ -151,9 +152,17 @@
     return best;
   }
 
+  // a name being typed (genRename): the keyboard's own keys stay in its box, so what comes here is a gamepad's
+  let editing = null;
   function key(code) {
     const scr = UI.cur;
     if (!scr) return false;
+    if (editing) { if (code === 'Enter') editing(true); else if (code === 'Escape') editing(false); return true; }
+    // (a gamepad's buttons without a fixed meaning: what this screen gives them, as the key that does the same)
+    if (/^Pad/.test(code)) { code = scr.pad && scr.pad[code]; if (!code) return false; }
+    // (a gamepad moves on from a box it had opened for typing)
+    const box = document.activeElement;
+    if (box && box.tagName === 'INPUT' && scr.el.contains(box)) box.blur();
     if (scr.onKey && scr.onKey(code)) return true;
     const it = UI.items[UI.focus];
     const nav = scr.nav || 'v';
@@ -186,18 +195,40 @@
     }
     if (code === 'Escape' || code === 'Backspace') {
       if (scr.back) { Audio.ui.back(); scr.back(); return true; }
+      // (the end of a race, a round or a session: the first press goes to the button that leaves, the next one leaves)
+      const k = scr.leave ? UI.items.indexOf(scr.leave) : -1;
+      if (k >= 0) {
+        const now = performance.now(), again = UI.focus === k && now - (scr.leaveAt || -1e9) < 6000;
+        scr.leaveAt = now;
+        if (again) { Audio.ui.select(); scr.leave.activate(); } else { setFocus(k); Audio.ui.back(); }
+        return true;
+      }
     }
     return false;
   }
 
-  const PAD_FOOT = { ENTER: 'A', ESC: 'B', '&#8593;&#8595;': 'D-PAD', '&#8592;&#8594;': 'D-PAD', '&#8593;&#8595;&#8592;&#8594;': 'D-PAD', M: null, BKSP: null, TAB: null, N: null, X: null, R: null, F: null, '0-9': null };
-  function foot(parts) {
-    const f = h('div', 'foot');
+  const PAD_FOOT = { 'Q / E': 'LB / RB', T: null, E: null, C: null, L: null, V: null, ENTER: 'A', ESC: 'B', '&#8593;&#8595;': 'D-PAD', '&#8592;&#8594;': 'D-PAD', '&#8593;&#8595;&#8592;&#8594;': 'D-PAD', M: null, BKSP: null, TAB: null, N: null, X: null, R: null, F: null, '0-9': null };
+  // (names: what this screen's own keys are on a gamepad, { TAB: 'VIEW' }; a key with none is left out there)
+  function foot(all, names) {
+    const f = h('div', 'foot'), on = k => (names && names[k] ? names[k] : k in PAD_FOOT ? PAD_FOOT[k] : k);
     const pad = F1.Game.usingPad;
-    if (pad) parts = parts.filter(p => p === '|' || PAD_FOOT[p[0]] !== null).map(p => (p === '|' ? p : [PAD_FOOT[p[0]] || p[0], p[1]])).filter((p, k, a) => !(p === '|' && (k === a.length - 1 || a[k + 1] === '|')));
+    let parts = all;
+    if (pad) parts = parts.filter(p => p === '|' || on(p[0]) !== null).map(p => (p === '|' ? p : [on(p[0]), p[1]])).filter((p, k, a) => !(p === '|' && (k === a.length - 1 || a[k + 1] === '|')));
     f.innerHTML = parts.map(p => (p === '|' ? '<span class="sp"></span>' : `<span><span class="key">${p[0]}</span>${p[1]}</span>`)).join('');
+    f.again = () => { f.innerHTML = foot(all, names).innerHTML; };
     return Skin.part('foot', f, { prompts: parts, pad });
   }
+  // the player has gone from keys to a gamepad, or back: the prompts on the screen follow
+  // (again: how a prompt bar is written anew, for a theme that writes its own too. data-keys: a key named elsewhere, "Q LB")
+  function prompts() {
+    if (!UI.cur) return;
+    const pad = F1.Game.usingPad;
+    for (const e of UI.cur.el.querySelectorAll('.foot')) if (e.again) e.again();
+    for (const e of UI.cur.el.querySelectorAll('[data-keys]')) e.textContent = e.dataset.keys.split(' ')[pad ? 1 : 0];
+  }
+  // (a theme's own touch to a prompt bar, once now and again whenever the bar is written anew)
+  const dressFoot = (f, fn) => { if (!f) return; fn(); const was = f.again; if (was) f.again = () => { was(); fn(); }; };
+  const keyCap = (key, pad) => { const e = h('span', 'key', F1.Game.usingPad ? pad : key); e.dataset.keys = key + ' ' + pad; return e; };
 
   // evenly spaced values, rounded so they compare equal to what was saved
   // ABS and traction control levels (js/car.js AIDS): 0 off, 1 the least help to 10 the most; ON was 7, TC medium
@@ -292,7 +323,7 @@
     const el = h('div');
     el.innerHTML = `<div class="stage"><div class="brand"><span class="w1">SLIPSTREAM</span><span class="w2">GRAND PRIX</span></div><div class="press">${F1.Game.mobile && F1.Game.mobile() ? 'TAP TO START' : [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(g => g) ? 'PRESS ENTER OR A' : 'PRESS ENTER'}</div></div>
       <div class="legal">A fictional championship: teams, drivers and circuits are original. 2026 car models by Dave Love SketchFab (@Tyler_Dave), CC BY 4.0, modified; safety car: "CarConcept" by Eric Chadwick, Darmstadt Graphics Group (Khronos glTF sample assets), CC BY 4.0, modified; liveries and logos belong to their owners, no affiliation. Textures and skies: Poly Haven, ambientCG (CC0). Spa terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; map data (c) OpenStreetMap contributors, ODbL. See CREDITS.md.</div>`;
-    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(INVITED.test() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
+    return { el, items: [], pad: { PadStart: 'Enter' }, onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(INVITED.test() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
   };
 
   // The home hub: a few tabs along the top (Q and E, or LB and RB, switch them), each with a
@@ -431,13 +462,12 @@
       ], bandSetup],
     ];
 
-    const pad = F1.Game.usingPad;
     const top = h('div', 'hub-top');
     top.innerHTML = `<div class="hub-brand"><i></i><b>SLIPSTREAM</b><span>GRAND PRIX</span></div>`;
     const tabsEl = h('div', 'hub-tabs');
-    tabsEl.appendChild(h('span', 'key', pad ? 'LB' : 'Q'));
+    tabsEl.appendChild(keyCap('Q', 'LB'));
     const tabBtns = TABS.map(([name], k) => { const b = h('button', 'hub-tab', name); b.addEventListener('click', () => { if (UI.cur === scr) { Audio.ui.move(); setTab(k); } }); tabsEl.appendChild(b); return b; });
-    tabsEl.appendChild(h('span', 'key', pad ? 'RB' : 'E'));
+    tabsEl.appendChild(keyCap('E', 'RB'));
     top.appendChild(tabsEl);
     hub.appendChild(top);
 
@@ -467,7 +497,7 @@
     });
     hub.appendChild(panesEl);
     el.appendChild(hub);
-    el.appendChild(foot([[pad ? 'LB / RB' : 'Q / E', 'tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'select'], ['ENTER', 'confirm'], '|', ['M', 'mute']]));
+    el.appendChild(foot([['Q / E', 'tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'select'], ['ENTER', 'confirm'], '|', ['M', 'mute']]));
 
     // circuits are drawn once their tab is on screen (a hidden canvas has no size)
     const paint = k => requestAnimationFrame(() => paints.forEach(p => {
@@ -750,8 +780,9 @@
   const GEN_MAX = 48;
   const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
-  const genMaps = () => { const a = lsGet('slip_maps', []); return Array.isArray(a) ? a.filter(m => m && m.id && Array.isArray(m.pts)) : []; };
-  const genRecent = () => { const a = lsGet('slip_gen_recent', []); return Array.isArray(a) ? a : []; };
+  // (what a record lacks, or has damaged, is filled in, so that no list that shows it breaks. The themes read them here too)
+  const genKept = k => { const a = lsGet(k, []); return Array.isArray(a) ? a.filter(m => m && typeof m.id === 'string' && Array.isArray(m.pts) && m.pts.length > 5).map(m => Object.assign(m, { name: typeof m.name === 'string' && m.name ? m.name : 'Saved circuit', km: +m.km || 0, corners: m.corners | 0, seed: m.seed == null ? '' : m.seed })) : []; };
+  const genMaps = () => genKept('slip_maps'), genRecent = () => genKept('slip_gen_recent');
   const publishNames = () => { F1.MapNames = {}; for (const m of genMaps()) F1.MapNames[m.id] = m.name; };
   publishNames();
   function genOutline(tr) {
@@ -819,7 +850,7 @@
     host.textContent = ''; host.appendChild(inp);
     let over = false;
     const end = keep => {
-      if (over) return; over = true;
+      if (over) return; over = true; editing = null;
       const v = inp.value.replace(/\s+/g, ' ').trim();
       inp.remove();
       setTimeout(() => done(keep && v ? v : value), 0); // (after this key, or it reaches the menu too)
@@ -827,6 +858,7 @@
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); });
     inp.addEventListener('blur', () => { if (inp.isConnected) end(true); });
     inp.addEventListener('click', e => e.stopPropagation());
+    editing = end;
     setTimeout(() => { inp.focus(); inp.select(); }, 30); // (after this key, or it types itself into the box)
   }
   const genCount = () => genMaps().length;
@@ -836,6 +868,7 @@
     e.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (b.classList.contains('sel')) return; Audio.ui.select(); if (UI.cur && UI.cur.el) UI.cur.el.dispatchEvent(new Event('gx-tab')); go(b.dataset.to); }));
     return e;
   }
+  const PAD_GEN = details => ({ TAB: 'VIEW', [details ? 'L' : 'R']: 'X', F: 'Y', E: 'RB' }), PAD_KEPT = { TAB: 'VIEW', N: 'X', X: 'Y', T: 'START' };
   S.gen = ({ focus: focusAt } = {}) => {
     const el = h('div', 'wk gx');
     const wrap = h('div', 'wk-body stage');
@@ -916,10 +949,11 @@
     };
     const offAI = F1.LearnJob.onChange(() => { if (here()) aiStatus(); });
     const saved = () => shown && genMaps().find(m => m.id === shown);
+    let noRoom = false;
     const buttons = () => {
       const s = saved(), kept = M.rows(flow).filter(q => q.set).length;
       save.querySelector('.nm').textContent = s ? 'Rename Circuit' : 'Save Circuit';
-      save.querySelector('.sub').textContent = s ? 'IN YOUR SAVED CIRCUITS' : 'KEEP IT AND NAME IT';
+      save.querySelector('.sub').textContent = s ? 'IN YOUR SAVED CIRCUITS' : noRoom ? 'THE BROWSER HAS NO ROOM TO KEEP IT' : 'KEEP IT AND NAME IT';
       save.classList.toggle('off', !shown); race.classList.toggle('off', !shown); train.classList.toggle('off', !shown); idCopy.disabled = !shown;
       race.querySelector('.sub').textContent = shown ? 'CHOOSE A TEAM NEXT' : 'STILL BUILDING';
       roll.querySelector('.sub').textContent = kept ? `A NEW SEED, ${kept} ${kept === 1 ? 'CHOICE' : 'CHOICES'} HELD` : flow.genAny ? 'ANY PLACE, ANY SEED' : 'RANDOM SEED';
@@ -1017,7 +1051,8 @@
       if (!shown || naming) return;
       const def = F1.Tracks.byId(shown), tr = F1.Race.getTrack(shown);
       const rec = saved() || genSave(def, tr, flow.genStyle, flow.genSeed);
-      buttons(); genTabs(el);
+      noRoom = !saved(); buttons(); genTabs(el);
+      if (noRoom) return; // (storage full or closed to the page: nothing was kept, so there is nothing to name)
       naming = true;
       genRename(nameEl, rec.name, name => { naming = false; genSetName(rec.id, name); nameEl.textContent = name; });
     };
@@ -1025,7 +1060,7 @@
     split.appendChild(rail); split.appendChild(stage);
     wrap.appendChild(split);
     el.appendChild(wrap);
-    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details']].concat(details ? [['L', 'Hold']] : [], [['C', 'Copy id'], ['TAB', 'Saved circuits'], ['ENTER', 'Confirm'], ['ESC', 'Back']])));
+    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details']].concat(details ? [['L', 'Hold']] : [], [['C', 'Copy id'], ['TAB', 'Saved circuits'], ['ENTER', 'Confirm'], ['ESC', 'Back']]), PAD_GEN(details)));
     // (a map being made goes on while only the panel changes)
     const leave = () => { job++; offAI(); clearTimeout(settle); clearTimeout(soon); };
     el.addEventListener('gx-tab', leave);
@@ -1064,7 +1099,7 @@
       { el: race, activate: raceIt },
     ];
     show(); recentEls();
-    return { el, items, onKey, pickable: false, focus: focusAt === 'more' ? items.findIndex(i => i.el === more) : focusAt != null ? focusAt : items.length - 1, primary: { label: 'RACE', fn: raceIt }, back: () => { leave(); M.stop(); go('track'); } };
+    return { el, items, onKey, pad: { PadView: 'Tab', PadX: details ? 'KeyL' : 'KeyR', PadY: 'KeyF' }, padNames: PAD_GEN(details), pickable: false, focus: focusAt === 'more' ? items.findIndex(i => i.el === more) : focusAt != null ? focusAt : items.length - 1, primary: { label: 'RACE', fn: raceIt }, back: () => { leave(); M.stop(); go('track'); } };
   };
 
   // the player's kept circuits
@@ -1114,7 +1149,7 @@
       items.push({ el: b, activate: () => go('gen') });
     }
     el.appendChild(wrap);
-    el.appendChild(foot(maps.length ? [['&#8592;&#8594;', 'Select'], ['ENTER', 'Race'], ['T', 'Train AI'], ['N', 'Rename'], ['X', 'Delete'], ['TAB', 'Create'], ['ESC', 'Back']] : [['ENTER', 'Open'], ['TAB', 'Create'], ['ESC', 'Back']]));
+    el.appendChild(foot(maps.length ? [['&#8592;&#8594;', 'Select'], ['ENTER', 'Race'], ['T', 'Train AI'], ['N', 'Rename'], ['X', 'Delete'], ['TAB', 'Create'], ['ESC', 'Back']] : [['ENTER', 'Open'], ['TAB', 'Create'], ['ESC', 'Back']], PAD_KEPT));
     const onKey = code => {
       if (naming) return true;
       if (code === 'Tab') { go('gen'); return true; }
@@ -1123,7 +1158,7 @@
       if (code === 'KeyX' && maps.length) { sure(del)(act.querySelector('.gx-del')); return true; }
       return false;
     };
-    const scr = { el, items, onKey, nav: maps.length ? 'grid' : 'v', cols: compact() ? 2 : 4, focus: 0, back: () => go('track') };
+    const scr = { el, items, onKey, pad: { PadView: 'Tab', PadX: 'KeyN', PadY: 'KeyX', PadStart: 'KeyT' }, padNames: PAD_KEPT, nav: maps.length ? 'grid' : 'v', cols: compact() ? 2 : 4, focus: 0, back: () => go('track') };
     if (maps.length) scr.primary = { label: 'RACE', fn: () => { const m = cur(); if (m && !naming) open(m); } };
     return scr;
   };
@@ -1210,13 +1245,15 @@
       const d = e.def, best = F1.Game.bestLap(d.id, flow.mode), w = row(d.name, [(e.lite.L / 1000).toFixed(2) + ' km', e.lite.apexes.length + ' corners', mb(e.bytes), best ? U.fmtTime(best) : 'not raced'].join(', '), () => race(d.id), { to: box });
       w.classList.add('acx-k'); const c = h('canvas'); w.prepend(c); const bar = h('div', 'acx-a'); w.appendChild(bar);
       const b = (text, fn) => { const q = h('button', '', ''); q.type = 'button'; q.textContent = text; q.addEventListener('click', ev => { ev.stopPropagation(); fn(q); }); bar.appendChild(q); return q; };
-      if (e.hasScenery) { const word = () => 'Scenery: ' + (A.entry(d.id).own ? 'Slipstream' : 'original'); b(word(), q => { A.setOwn(d.id, !A.entry(d.id).own); q.textContent = word(); }); }
-      b('Rename', () => { const nm = w.querySelector('b'); if (!nm.querySelector('input')) genRename(nm, d.name, v => { A.rename(d.id, v); nm.textContent = d.name; }); });
-      b('Delete', q => sure(() => A.remove(d.id).then(() => { if (UI.cur && UI.cur.el === el) go('acImport'); }))(q));
+      const own = items[items.length - 1].keys = {};
+      if (e.hasScenery) { const word = () => 'Scenery: ' + (A.entry(d.id).own ? 'Slipstream' : 'original'); own.KeyV = b(word(), q => { A.setOwn(d.id, !A.entry(d.id).own); q.textContent = word(); }); }
+      own.KeyN = b('Rename', () => { const nm = w.querySelector('b'); if (!nm.querySelector('input')) genRename(nm, d.name, v => { A.rename(d.id, v); nm.textContent = d.name; }); });
+      own.KeyX = b('Delete', q => sure(() => A.remove(d.id).then(() => { if (UI.cur && UI.cur.el === el) go('acImport'); }))(q));
       requestAnimationFrame(() => { if (c.isConnected) drawTrackMap(c, peek(d.id), { mono: true, w: 2.4, pad: 8, bare: true }); });
     });
     body.appendChild(left); body.appendChild(right); el.appendChild(header('track')); el.appendChild(body);
-    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
+    const kept = !busy && list.length > 0;
+    el.appendChild(foot([['&#8593;&#8595;', 'Select'], ['ENTER', 'Confirm'], ...(kept ? [['N', 'Rename'], ['X', 'Delete'], ...(list.some(e => e.hasScenery) ? [['V', 'Scenery']] : [])] : []), ['ESC', 'Back']], { N: 'X', X: 'Y', V: 'VIEW' }));
     // a file dropped anywhere on the page
     el.addEventListener('dragover', ev => { ev.preventDefault(); if (!no && !busy) el.classList.add('acx-over'); });
     el.addEventListener('dragleave', ev => { if (!ev.relatedTarget) el.classList.remove('acx-over'); });
@@ -1227,7 +1264,8 @@
       axOpen(ev.dataTransfer.files[0]);
     });
     const naming = () => !!el.querySelector('.gx-name');
-    return { el, items, nav: 'v', focus: 0, pickable: false, onKey: () => naming(), back: () => { if (busy) { cancel()(); return; } axStop(); AX.tok = null; AX.step = 'pick'; go('track'); } };
+    const onKey = c => { if (naming()) return true; const it = UI.items[UI.focus], b = it && it.keys && it.keys[c]; if (b) b.click(); return !!b; };
+    return { el, items, nav: 'v', focus: 0, pickable: false, onKey, pad: { PadX: 'KeyN', PadY: 'KeyX', PadView: 'KeyV' }, back: () => { if (busy) { cancel()(); return; } axStop(); AX.tok = null; AX.step = 'pick'; go('track'); } };
   };
 
   // team performance as segmented meters, scaled across the grid (the slowest still shows some)
@@ -1436,7 +1474,7 @@
     el.appendChild(wrap);
     sum.appendChild(btn);
     items.push({ el: btn, activate: () => F1.Game.startFromFlow() });
-    el.appendChild(foot([[F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Group'], ['&#8593;&#8595;', 'Select'], ['&#8592;&#8594;', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
+    el.appendChild(foot([['Q / E', 'Group'], ['&#8593;&#8595;', 'Select'], ['&#8592;&#8594;', 'Change'], ['ENTER', 'Confirm'], ['ESC', 'Back']]));
     const info = h('div', 'wk-info');
     sum.insertBefore(info, btn);
     function updSummary() {
@@ -1936,6 +1974,7 @@
       render();
       list.appendChild(e);
       const it = { el: e, render, activate: () => {
+        if (G0.capture) G0.capture('Escape'); // (another row was waiting)
         k.textContent = 'PRESS A KEY';
         e.classList.add('wait');
         G0.capture = code => { e.classList.remove('wait'); if (code !== 'Escape') G0.bindKey(id, code); rows.forEach(r => r.render()); };
@@ -2427,7 +2466,7 @@
     if (F1.Game.canReplay()) mk('SAVE RACE DATA', () => { const b = items[items.length - 1].el.querySelector('span'); b.textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; });
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return tableKeys(tbl, { el, items, nav: 'h', top: true });
+    return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[champ || race.net ? 0 : 1] });
   };
 
   S.standings = o => {
@@ -2460,7 +2499,7 @@
     else { mk('NEXT ROUND  ' + cal[ch.round + 1].name.toUpperCase(), () => F1.Game.champNext()); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return tableKeys(tbl, { el, items, nav: 'h', top: true });
+    return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[items.length - 1] });
   };
 
   // the end of a career season: who wants you, and what they expect
@@ -2504,7 +2543,7 @@
     { let armed = null; mk(o.round ? 'QUIT TO MENU' : 'QUIT WEEKEND', () => { const it = items[items.length - 1].el.querySelector('span'); if (!armed) { armed = it.textContent; it.textContent = 'PRESS AGAIN TO CONFIRM'; setTimeout(() => { it.textContent = armed; armed = null; }, 3000); return; } F1.Game.quitToMenu(); }); }
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return tableKeys(tbl, { el, items, nav: 'h', top: true });
+    return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[items.length - 1] });
   };
 
   function go(id, opts) { return show(id, S[id], opts); }
@@ -2540,5 +2579,5 @@
     UI.root = document.getElementById('screens');
   }
 
-  F1.UI = { UI, init, go, kindMark, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
+  F1.UI = { UI, init, go, savedMaps: genMaps, prompts, dressFoot, keyCap, kindMark, hide, key, drawTrackMap, setFocus, rebuild, FLAGS, loadingTrack, teamInks, genRecord, screens: Object.keys(S) };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -11,7 +11,12 @@
     if (P) return P;
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage unavailable */ }
-    P = Object.assign(blank(), s || {});
+    // (a value of the wrong kind, from a damaged save, starts again; the rest is kept)
+    P = blank();
+    const obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+    if (obj(s)) for (const k in s) if (!(k in P) || (typeof s[k] === typeof P[k] && s[k] !== null && Array.isArray(s[k]) === Array.isArray(P[k]))) P[k] = s[k];
+    P.log = P.log.filter(obj);
+    for (const k in P.tracks) if (!obj(P.tracks[k])) delete P.tracks[k];
     return P;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* storage unavailable */ } }
