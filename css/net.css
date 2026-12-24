@@ -88,6 +88,7 @@
 #scr-net .mp-big { display: flex; gap: calc(34 * var(--x)); margin-top: calc(18 * var(--x)); } #scr-net .mp-big div { display: flex; flex-direction: column; } #scr-net .mp-big dd { font-size: calc(32 * var(--t)); line-height: 1.1; font-weight: 700; font-stretch: var(--wide); } #scr-net .mp-big dt { font-size: var(--xs); color: var(--ink-2); }
 #scr-net .mp-more { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: calc(6 * var(--x)); font-size: var(--xs); font-weight: 600; color: var(--ink-2); }
 #scr-net .mp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(14 * var(--x)) calc(20 * var(--x)); padding-top: calc(24 * var(--x)); border-top: 1px solid var(--line); } #scr-net .mp-facts dt { font-size: var(--xs); color: var(--ink-2); } #scr-net .mp-facts dd { font-weight: 700; } #scr-net .mp-facts dd.was { font-weight: 500; font-size: var(--xs); color: var(--ink-2); text-decoration: line-through; } #scr-net .mp-facts .new dd:not(.was) { color: var(--warn); }
+#scr-net .mp-load { flex: 1; display: grid; align-content: center; gap: calc(16 * var(--x)); } #scr-net .mp-load h2 { font-size: calc(40 * var(--t)); } #scr-net .mp-cut { font-size: calc(18 * var(--t)); font-weight: 600; margin-top: calc(-6 * var(--x)); }
 #scr-net .mp-do { display: grid; gap: calc(12 * var(--x)); } #scr-net .mp-why { font-size: calc(18 * var(--t)); font-weight: 600; } #scr-net .mp-why.ok { color: var(--ink); }
 
 /* ---------- the rules ---------- */

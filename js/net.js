@@ -17,6 +17,7 @@
     stun: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'],
     // The room server (tools/mp-server), for short room codes: '' is off. For example 'wss://rooms.example.com'
     cloud: 'wss://slipstream-rooms.ruhanopogi.workers.dev',
+    back: 180, // s a room waits for a host who is gone: so long the guests try its code again, and so long the host's page, loaded anew, opens it by itself (js/netplay.js)
   };
   const PROTO = 1, MSG = 16384, now = () => performance.now();
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi, str = (x, n) => typeof x === 'string' && x.length <= n;
@@ -545,7 +546,7 @@
       if (R) F1.Game.netBeat();
       // (this page stood still itself, loading or asleep: what the others sent meanwhile is still to be read)
       if (t - (this.beatT || t) > 1500) { this.heard = Math.max(this.heard || 0, t - 1000); for (const p of this.players.values()) p.heard = Math.max(p.heard || 0, t - 1000); }
-      this.beatT = t; const load = this.state === 'loading' || R && !R.t0;
+      this.beatT = t; const load = this.state === 'loading' || R && !R.t0 || !!(this.play && this.play.load); // (play.load: the host's page is still starting, js/netplay.js)
       if (!this.host) {
         const d = this.link; if (!d) return;
         if (d.up && t - (this.pinged || 0) > (R ? 240 : 1000)) { this.pinged = t; d.event(['p', t, Math.round(this.clock.rtt)]); }

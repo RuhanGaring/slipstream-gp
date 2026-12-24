@@ -218,11 +218,11 @@
     // ----- first pages -----
     function home() {
       const last = Net.last && ENDED[Net.last]; if (last) return ended(V.pub && O() ? [last[0], O().why(Net.last) || last[1], Net.last === 'version' || Net.last === 'broke' ? last[2] : ['open', 'host']] : last);
-      const c = rooms() && NP && NP.again(), R = NP && NP.saved();
+      const c = rooms() && NP && NP.again(), R = NP && NP.saved(), own = !R && rooms() && NP && NP.kept();
       const news = M() && M().news(), open = O() && rooms();
       return [hero(), head(open ? 'Race other people' : 'Race your friends'),
         E('section', 'mp-in', { key: 'in' }, error(), news && news.news && p('mp-news', news.news), p('mp-lead', 'Up to eight drivers in one race. AI drivers fill the grid.'),
-          E('div', 'mp-ws', R && say('resume', 'Continue the championship', `After ${R.champ.done} of ${R.champ.of} races` + (R.code ? `, room ${R.code}` : ''), resume), c && say('again', `Back to room ${c}`, 'The room you were in last', () => enter(c)),
+          E('div', 'mp-ws', R && say('resume', 'Continue the championship', `After ${R.champ.done} of ${R.champ.of} races` + (R.code ? `, room ${R.code}` : ''), resume), own && say('resume', 'Open your room again', `With the same code, ${own.code}`, resume), c && !(own && own.code === c) && say('again', `Back to room ${c}`, 'The room you were in last', () => enter(c)),
             say('host', 'Host a race', 'You choose the circuit and the rules, and get a code for your friends', host), say('join', 'Join a race', rooms() ? 'With the code or the link the host gives you' : 'With the link the host gives you', () => { forget(); go('join'); }),
             open && say('open', 'Open races', 'With whoever is here now, no code needed', openRaces))),
         person(), privacy()];
@@ -319,6 +319,7 @@
     // the right side: the circuit, the rules in short, what to do now
     function circuit(s) {
       const R = NP && NP.room(s), A = s.track && about(s.host ? s.track.id : s.local || s.track.id), ch = NP && !s.host ? NP.changed(s) : {}, set = s.set;
+      if (R && R.load && !s.host) return E('section', 'mp-what mp-load', { key: 'load', role: 'status' }, E('h2', 'mp-wait', 'The host is loading the game again'), p('mp-lead', 'Stay here. This can take up to three minutes. Everybody keeps their points.'));
       if (R && R.vote && PU) return PU.vote(K, s, R);
       const facts = [['mode', 'Handling'], ['difficulty', 'AI drivers'], ['field', 'Cars'], ['front', 'Players start'], ['damage', 'Damage'], ['safetyCar', 'Safety car']].filter(([k]) => shows(k, set)), more = ['laps', 'mins', 'weather', 'tod', 'champ', 'help'].filter(k => (k in ch || k === 'help' && set.help === 'on') && shows(k, set)).map(k => [k, NAMES[k][0]]);
       const box = E('div', 'mp-trk', { key: 'trk' }, map(A && A.id, 'hero'), E('div', 'mp-trk-t', E('h2', '', s.track ? s.track.name : 'No circuit yet'),
@@ -331,7 +332,7 @@
     function action(s) {
       const R = NP && NP.room(s), w = why(s), my = s.my.ready, st = s.trk, T1 = s.track;
       let label, small, off, fn, yes = false;
-      if (s.host) { off = !!s.wait(); label = 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.on && !s.list().every(q => !q.away)) { off = true; label = 'A race is on'; small = 'You watch it as soon as the circuit is ready here, and drive in the next one.'; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
+      if (s.host) { off = !!s.wait(); label = 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (R && R.on && !s.list().every(q => !q.away)) { off = true; label = 'A race is on'; small = 'You watch it as soon as the circuit is ready here, and drive in the next one.'; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
         off = true; label = 'Not possible here'; fn = () => snd('back'); const imp = T1 && T1.kind === 'import';
         small = st === 'none' ? (imp ? 'You do not have this imported track. Import the same mod file (Race, Circuits, Import), then come back.' : 'This circuit cannot be built here. Ask the host for another one.') : imp ? 'Your copy of this track is different. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently in your browser. Use the same browser as the host, or ask for another circuit.';
       } else { off = st !== 'ok'; yes = my; label = my ? 'You are ready' : 'Ready'; small = off ? w : my ? (w || 'Everybody is ready. The host starts the race.') : w; fn = () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else snd('back'); }; }
@@ -340,7 +341,7 @@
         if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me)) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null) small = o.why === 'time' ? 'It starts by itself, everybody has waited long enough.' : my || s.host ? 'It starts by itself in a moment.' : 'It starts by itself in a moment. Without you on the grid if you are not ready.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
       }
       act = { label, off, fn, yes };
-      return E('div', 'mp-do', { key: 'do' }, p('mp-why' + (off ? '' : ' ok'), { role: 'status', key: 'why' }, small), it(E('div', 'mp-go' + (off ? ' off' : '') + (yes ? ' yes' : ''), { key: 'go' }, yes && icon('check'), E('b', '', label), yes && E('small', '', 'Press again to undo')), 'go', fn, { first: !off }));
+      return E('div', 'mp-do', { key: 'do' }, small && p('mp-why' + (off ? '' : ' ok'), { role: 'status', key: 'why' }, small), it(E('div', 'mp-go' + (off ? ' off' : '') + (yes ? ' yes' : ''), { key: 'go' }, yes && icon('check'), E('b', '', label), yes && E('small', '', 'Press again to undo')), 'go', fn, { first: !off }));
     }
     let act = null;
     // seconds that run down by themselves (the timer below writes them)
