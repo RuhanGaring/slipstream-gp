@@ -103,6 +103,12 @@ command, deploy command `npx wrangler deploy`. Or from this computer:
 6. Put the address into `CFG.cloud` in `js/net.js`, with `wss://` in front, and publish the game.
 7. If this computer should go back to the other account, repeat step 2.
 
+## Moderation and the admin site
+
+`/mod/...` takes reports from the open races, `/admin` is the site for dealing with them. What it does, what it keeps and
+how the owner sets up the login (Cloudflare Access) stands in `docs/moderation.md`. Until that is set up `/admin` is closed.
+`node test-mod/run.mjs` tests it, `node test-mod/seed.mjs` runs it with made up data; both only on this computer.
+
 ## Limits
 
 One host and at most 24 connections in a room, 6 messages from each guest, 1500 letters a message. The host opens a room
