@@ -304,7 +304,6 @@
         nx[j] = tr.nx[i]; ny[j] = tr.ny[i]; o[j] = off[i]; lo[j] = -lim.L[i]; hi[j] = lim.R[i];
       }
       // the bend at j: r_j = c_j + n_{j-1} o_{j-1} - 2 n_j o_j + n_{j+1} o_{j+1}
-      const W = (j, k) => nx[(j + n) % n] * nx[(k + n) % n] + ny[(j + n) % n] * ny[(k + n) % n];
       const rx = new Float64Array(n), ry = new Float64Array(n);
       for (let j = 0; j < n; j++) {
         const a = (j - 1 + n) % n, b = (j + 1) % n;
