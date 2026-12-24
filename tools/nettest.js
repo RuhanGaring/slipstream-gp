@@ -861,7 +861,7 @@ T.finish = () => {
       const a = A.d0 - L, b = c.dist - L, va = A.v0 * DT, vb = c.speed * DT; let lo = 0, hi = 1; for (let i = 0; i < 50; i++) { const t = (lo + hi) / 2, t2 = t * t, t3 = t2 * t; if ((2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * va + (3 * t2 - 2 * t3) * b + (t3 - t2) * vb < 0) lo = t; else hi = t; }
       truth[A.m] = (k - 1 + lo) * DT * 1000; step[A.m] = k; 
     };
-    w.run(W => W.M.every(A => A.race.done)); const d = truth[q] - truth[p], own = m => w.M[m].race.cars[m], tie = Math.round(own(p).finishTime * 1e4) === Math.round(own(q).finishTime * 1e4), first = (ms ? d > 0 : F1.Race.ahead(own(p), own(q)) < 0) ? p : q, win = w.M.map(A => A.race.result ? A.race.result[0].id : -1), tb = w.M.map(A => table(A.race)), eq = tb.every(t => t === tb[0]);
+    w.run(W => W.M.every(A => A.race.done)); const d = truth[q] - truth[p], own = m => w.M[m].race.cars[m], tie = Math.round(own(p).finishTime * 1e4) === Math.round(own(q).finishTime * 1e4), first = (ms && !tie ? d > 0 : F1.Race.ahead(own(p), own(q)) < 0) ? p : q, win = w.M.map(A => A.race.result ? A.race.result[0].id : -1), tb = w.M.map(A => table(A.race)), eq = tb.every(t => t === tb[0]);
     if (tie) ties++; if (step[p] === step[q]) same++; else apart++; if (win[0] === 0) hostWins++;
     // (what the race says the gap was, on every machine, against the truth)
     for (const A of w.M) { const e = Math.abs((A.race.cars[q].finishTime - A.race.cars[p].finishTime) * 1000 - d); times = Math.max(times, e); }
