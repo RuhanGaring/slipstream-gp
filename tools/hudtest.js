@@ -11,5 +11,12 @@ for (const dir of ['huds', 'skins']) for (const f of fs.readdirSync(path.join(J,
   try { vm.runInNewContext(fs.readFileSync(path.join(J, dir, f), 'utf8'), { window: win, globalThis: win, document: any(), localStorage: any(), location: { search: '' }, setTimeout: () => 0, clearTimeout() {}, console, Path2D: any(), matchMedia: any(), addEventListener() {}, removeEventListener() {}, MutationObserver: any(), ResizeObserver: any(), requestAnimationFrame: () => 0 }, { filename: dir + '/' + f }); if (!got.length) throw new Error('it does not hand itself in'); }
   catch (e) { bad++; console.log(`FAIL ${dir}/${f}: ${e.message}`); }
 }
+// a person's name tag steps out from under the panels, by the shortest way, and is left out where there is none (js/hud.js aside)
+{
+  const F1 = new Proxy({}, { get: (t, k) => t[k] || any(), set: (t, k, v) => { t[k] = v; return true; } }), win = { F1 }; vm.runInNewContext(fs.readFileSync(path.join(J, 'hud.js'), 'utf8'), { window: win, document: any(), performance, console });
+  const B = [20, 20, 252, 324, 1049, 20, 1260, 117, 490, 93, 790, 144], over = (p, w, h) => { for (let i = 0; i < B.length; i += 4) if (p[0] < B[i + 2] && p[0] + w > B[i] && p[1] < B[i + 3] && p[1] + h > B[i + 1]) return true; return false; }, A = F1.HUD.aside, S = JSON.stringify; let out = 0, none = 0;
+  const is = (what, a, b) => { if (S(a) !== S(b)) { bad++; console.log(`FAIL a tag ${what}: ${S(a)}, not ${S(b)}`); } }; is('in the open', A(600, 300, 40, 15, 120, B), [600, 300]); is('at the foot of the board', A(182, 306, 40, 15, 120, B), [182, 328]); is('at its side', A(235, 150, 40, 15, 120, B), [256, 150]); is('behind the middle of it', A(110, 150, 40, 15, 120, B), null);
+  for (let x = -60; x < 1300; x += 7) for (let y = -20; y < 720; y += 7) { const p = A(x, y, 86, 22, 120, B); if (!p) none++; else if (over(p, 86, 22) || Math.hypot(p[0] - x, p[1] - y) > 120) out++; } if (out) { bad++; console.log(`FAIL ${out} tags lie under a panel or far from their car`); } else console.log(`ok   name tags clear of every panel, ${none} places without room`);
+}
 console.log(bad ? bad + ' FAILED' : `ok   ${n} HUD styles and menu themes start`);
 process.exitCode = bad ? 1 : 0;

@@ -125,6 +125,21 @@
       const laps = Math.abs((o.lapsDown || 0) - (p.lapsDown || 0)), g = Math.abs((o.gapLeader || 0) - (p.gapLeader || 0)); setT(L.n, o.driver.last); setT(L.g, o.inPit ? 'PIT' : laps ? laps + (laps > 1 ? ' LAPS' : ' LAP') : g.toFixed(1));
     });
   }
+  // Where the board, the lap time and the messages stand, whatever the style: a person's name tag is drawn beneath all of
+  // it and steps aside (js/game.js manTag). Looked up four times a second at most. [left, top, right, bottom, ...]
+  const TOPS = '.b-tl, .b-tr, .ht, .hc, .hd-tl, .hd-tr, .h-tl, .h-tr, .h-l, .h-r, :is(.b-msgs, .hm-m, .hd-msgs, .h-msgs) > *, .b-lights, .hd-lights, .h-lights, .h-lamps', OWN_TOPS = '#hud-top-left, #tower, #timing, #msgs > *, #lights';
+  let boxes = [], boxesT = -1e9;
+  function tops() {
+    const t = performance.now(); if (t - boxesT < 250) return boxes; boxesT = t; boxes = [];
+    for (const e of view === own ? $('hud').querySelectorAll(OWN_TOPS) : box ? box.querySelectorAll(TOPS) : []) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) boxes.push(r.left, r.top, r.right, r.bottom); }
+    return boxes;
+  }
+  // The shortest way out for a tag at x, y of the size w, h: [x, y], or null when it is further than `far`
+  function aside(x, y, w, h, far, B = tops()) {
+    const free = (x, y) => { for (let i = 0; i < B.length; i += 4) if (x < B[i + 2] + 3 && x + w > B[i] - 3 && y < B[i + 3] + 3 && y + h > B[i + 1] - 3) return false; return true; }; if (free(x, y)) return [x, y];
+    let best = null, d0 = far; const X = [x], Y = [y]; for (let i = 0; i < B.length; i += 4) { X.push(B[i] - w - 4, B[i + 2] + 4); Y.push(B[i + 1] - h - 4, B[i + 3] + 4); }
+    for (const u of X) for (const v of Y) { const d = Math.hypot(u - x, v - y); if (d < d0 && v >= 0 && free(u, v)) { d0 = d; best = [u, v]; } } return best;
+  }
   // the running order
   function readTower(race, p, settings) {
     const t = M.tower, order = race.order;
@@ -514,7 +529,7 @@
   }
 
   const HUD = F1.HUD = {
-    init, setup, update, map, use, model: M,
+    init, setup, update, map, use, aside, model: M,
     get view() { return view; },
     message: (text, kind = '', sub = '', dur = 2.6) => call('message', { text, kind, sub, dur }),
     big: (text, color) => call('big', text, color),

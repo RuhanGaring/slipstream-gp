@@ -979,7 +979,9 @@
   const close = (c, d) => { if (d < (NEAR.has(c) ? MAN_NEAR + 3 : MAN_NEAR)) { NEAR.add(c); return true; } NEAR.delete(c); return false; };
   function manTag(c, x, y, d, near) {
     // (no larger than an AI driver's tag there: the three letters)
+    // (never beneath the board, the lap time or a message; not at all when there is no room by its car)
     if (near) {
+      const p = HUD.aside(x - 20, y - 22, 40, 15, 120); if (!p) return; x = p[0] + 20; y = p[1] + 22;
       PLACED.push(x, y); ctx.globalAlpha = 0.96; ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x - 20, y - 22, 40, 15);
       ctx.fillStyle = manCol(c); ctx.fillRect(x - 20, y - 22, 4, 15); ctx.fillStyle = '#14161b'; ctx.fillText(c.driver.code, x + 2, y - 14.5);
       if (Game.net && Game.net.tag) Game.net.tag(ctx, c, x, y - 22);
@@ -987,11 +989,12 @@
     }
     const name = c.driver.last, w = Math.ceil(ctx.measureText(name).width) + 27;
     for (let k = 0, on = true; on && k < 8; k++) { on = false; for (let j = 0; j < PLACED.length; j += 2) if (Math.abs(PLACED[j] - x) < w / 2 + 21 && Math.abs(PLACED[j + 1] - y) < 19) { on = true; y = PLACED[j + 1] - 20; } }
+    const p = HUD.aside(x - w / 2, y - 22, w, 22, 120), by = p && p[0] !== x - w / 2; if (!p) return; x = p[0] + w / 2; y = p[1] + 22;
     for (let u = x - w / 2 + 20; ; u += 40) { PLACED.push(Math.min(u, x + w / 2 - 20), y); if (u >= x + w / 2 - 20) break; }
     const x0 = Math.round(x - w / 2), y0 = Math.round(y - 22);
     ctx.globalAlpha = U.clamp((MAN_FAR - d) / 100, 0, 1) * 0.96;
     ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, 19);
-    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill();
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); if (!by) { ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill(); }
     ctx.fillStyle = manCol(c); ctx.fillRect(x0, y0, 5, 17);
     ctx.fillStyle = '#14161b'; ctx.beginPath(); ctx.arc(x0 + 13, y0 + 6, 2.6, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x0 + 13, y0 + 14, 4.4, Math.PI, 0); ctx.fill();
     ctx.fillText(name, x0 + 20 + (w - 25) / 2, y0 + 9);
