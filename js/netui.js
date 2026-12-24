@@ -71,6 +71,7 @@
     if (!T.print && s.host) return 'Getting the circuit ready.';
     if (s.host && s.wait() === 'pair') return 'This needs exactly two players.';
     if (L.length < 2) return 'You need at least one more player.';
+    const other = (NP && NP.differs && NP.differs(s)) || []; if (other.length) return other[0].text + '.' + (other.length > 1 ? ` The same goes for ${many(other.length - 1)}.` : '');
     // (one player with what they are at; those after them are counted. What only a person can change comes first)
     const all = [[away, () => 'still in the last race'], [lacks, p => (p.trk === 'none' ? 'the circuit is missing there' : 'their circuit is a different one')], [busy, () => 'checking the circuit'], [load, p => `loading the circuit, ${p.prep | 0} %`], [not, () => '']].flatMap(([Q, f]) => Q.map(p => [p, f(p)])).filter(([p], k, A) => A.findIndex(x => x[0] === p) === k), mine = all.find(([p]) => you(p));
     if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit').replace('is still in the last race', 'is still in the last race');
@@ -284,13 +285,15 @@
     const canReport = (s, id) => M() && s.pub && !M().can(s, id);
     // the k-th box of a grid: which column, and the half row it begins on
     const place = k => ({ '--c': k % 2 + 1, '--r': (k >> 1) * 2 + 1 + k % 2 });
+    // what a player drives with (js/netplay.js: p.kit), and in what their game differs from the host's (NP.differs; hardly ever anything)
+    const kit = q => (q.kit ? [q.kit.setup ? 'Own setup' : 'Default setup', ...(q.kit.aids || [])].join(', ') : ''), differs = s => (NP && NP.differs && NP.differs(s)) || [];
     function slot(s, q, k) {
-      const t = T[q.team], d = t.drivers[q.driver], [w, c] = state(s, q), said = NP && NP.said(s, q.id), my = q.id === s.me, open = V.open === q.id, one = V.sureKick === q.id && now() - V.sureT < 3000;
+      const t = T[q.team], d = t.drivers[q.driver], [w, c] = differs(s).some(x => x.id === q.id) ? ['Game differs', 'bad'] : state(s, q), said = NP && NP.said(s, q.id), my = q.id === s.me, open = V.open === q.id, one = V.sureKick === q.id && now() - V.sureT < 3000;
       const e = E('div', `mp-slot ${c}${my ? ' me' : ''}${open ? ' open' : ''}`, { key: 'p' + q.id, vars: Object.assign(team(q.team), place(k), { '--p': (q.trk === 'ok' && !q.away ? (q.prep | 0) : q.away ? 100 : 0) / 100, '--k': k }), 'data-fly': 'p' + q.id },
-        E('i', 'mp-box'), E('b', 'mp-no', String(d[3])), E('div', 'mp-who' + (q.name.length > 11 ? ' long' : ''), E('b', '', q.name), E('small', '', t.name)),
+        E('i', 'mp-box'), E('b', 'mp-no', String(d[3])), E('div', 'mp-who' + (q.name.length > 11 ? ' long' : ''), E('b', '', q.name), E('small', '', t.name), kit(q) && E('small', 'mp-kit', kit(q))),
         E('div', 'mp-st', c === 'ok' && q.id !== 0 && icon('check'), E('span', '', w), my && q.id !== 0 && E('em', '', 'You')), E('div', 'mp-lit', { key: 'lit' + q.team }, car(q.team), E('div', 'mp-on2', car(q.team))),
         q.id !== 0 || s.me !== 0 ? (q.id === 0 ? null : signal(q.rtt || 0)) : null, said && E('div', 'mp-said', { key: 'said' }, said),
-        open && E('div', 'mp-acts', { key: 'acts' }, btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
+        open && E('div', 'mp-acts', { key: 'acts' }, kit(q) && E('small', 'mp-kit', kit(q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
       return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; draw(); if (!open) focusOn('mute'); } });
     }
     const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : s.code || '');

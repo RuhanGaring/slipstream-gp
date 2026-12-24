@@ -492,6 +492,8 @@ body.compact :where(#screens) .words.row .word:not(.f)::before { display: none; 
   body.compact :where(#screens) .winner.hero figcaption { width: 23rem; top: 2rem; } body.compact :where(#screens) .winner.hero .big { font-size: 8.4rem; } body.compact :where(#screens) .winner.hero figcaption > span { width: 18rem; }
   body.compact #scr-ttend .tt-best .big { margin: 0 0 1.4rem; } body.compact #scr-ttend .tt-best .big b { margin-top: .6rem; font-size: 7.2rem; } body.compact #scr-ttend .debrief { margin: 1.2rem 0 0; width: 62%; } body.compact #scr-ttend .res-actions { margin-top: 1.2rem; }
 }
+/* (a long page scrolls over its room, and three actions share the bar) */
+body.compact .sv-own { position: fixed; } @media (orientation: portrait) { body.compact #scr-results .res-actions:has(> :nth-child(3)) .btn { flex: 0 1 auto; min-width: 0; padding: 0 1.4rem; font-size: 1.6rem; line-height: 1.15; } body.compact #scr-results .res-actions:has(> :nth-child(3)) .btn:first-child { flex: 1 0 auto; padding: 0 3.6rem 0 1.8rem; } }
 @media (orientation: portrait) { body.compact :where(#screens) .res-actions .btn .arrow { display: none; } body.compact :where(#screens) .winner.hero figcaption > span i { display: none; } }
 @media (orientation: landscape) { body.compact #scr-ttend .menu-wrap > .res-actions { position: fixed; left: 16rem; right: 0; bottom: 0; margin: 0; z-index: 30; } body.compact #scr-ttend .menu-wrap { z-index: 8; } body.compact #scr-ttend .m-bar { z-index: 7; } }
 :where(#screens) .winner i { font-style: normal; }
