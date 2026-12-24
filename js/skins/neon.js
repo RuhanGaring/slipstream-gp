@@ -808,8 +808,10 @@
     const K = safe ? ['#3f8cff', '#ffd21f', '#ff8a1f'] : ['#2bd66b', '#ffd21f', '#ff3b57']; cut(0, 14, K[0]); cut(14, 22, K[1]); cut(22, 34, K[2]); cut(34, 40, K[1]); cut(40, 60, K[0]);
   };
   const coach = (g, W, H, v) => { corner(g, W, H, 'off'); const on = isOn(v); g.globalAlpha = on ? 1 : 0.3; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, 6); g.lineTo(252, 6); g.lineTo(252, 50); g.lineTo(240, 62); g.lineTo(0, 62); g.fill(); lettering(g, 'Brake before the turn', 18, 41, { s: 21, b: 600, c: C.ground }); };
+  // (the car seen from above, as the Neon HUD draws it for the tyres: js/huds/neon.js, which need not be loaded here)
+  const CAR = ['M4 6L27 3v9L4 16z', 'M56 6L33 3v9l23 4z', 'M28.5 3h3L35 40H25z', 'M23 50l-9 9v26l8 13h2z', 'M37 50l9 9v26l-8 13h-2z', 'M25 42h10l3 34-5 32h-6l-5-32z', 'M12 110h36v9H12z'];
   const spotter = (g, W, H, v) => {
-    const k = H / 260; g.scale(k, k); const w = W / k, on = isOn(v), car = (x, c) => { g.save(); g.translate(x - 46, 34); g.scale(1.54, 1.54); g.fillStyle = c; for (const d of CAR.match(/ d="[^"]+"/g)) g.fill(new Path2D(d.slice(4, -1))); g.fillRect(2, 22, 10, 22); g.fillRect(48, 22, 10, 22); g.fillRect(0, 82, 12, 26); g.fillRect(48, 82, 12, 26); g.restore(); };
+    const k = H / 260; g.scale(k, k); const w = W / k, on = isOn(v), car = (x, c) => { g.save(); g.translate(x - 46, 34); g.scale(1.54, 1.54); g.fillStyle = c; for (const d of CAR) g.fill(new Path2D(d)); g.fillRect(2, 22, 10, 22); g.fillRect(48, 22, 10, 22); g.fillRect(0, 82, 12, 26); g.fillRect(48, 82, 12, 26); g.restore(); };
     car(w * 0.42, '#fff'); car(w * 0.42 - 128, '#8d86a3'); if (on) { g.fillStyle = '#ffd21f'; g.beginPath(); g.moveTo(0, 20); g.lineTo(18, 20); g.lineTo(32, 130); g.lineTo(18, 240); g.lineTo(0, 240); g.fill(); }
   };
   // the picture's edges: the same line, on as many points as the setting gives it
