@@ -283,6 +283,8 @@ function watch([D, J, loss, fps, m = {}], secs) {
 const LIMITS = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'smooth.json'), 'utf8')), KINDS = ['straight', 'braking', 'corner', 'start', 'pits', 'spin', 'contact'];
 T.smooth = async () => {
   if (!F1.SimWorker) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/simworker.js'), 'utf8'));
+  // (where in time the page draws, js/simworker.js drawAt: about a frame behind its clock, also when a race's first frames had no time in them)
+  if (!process.env.WAY_ONE) for (const first of [[0, 4, 4], [0, 0, 4], [4, 0, 4], [0.1, 4, 4]]) { const v = { sent: 0, have: 0, vPrev: null, behind: null }; let at = 0; for (let k = 0; k < 400; k++) { v.have = v.sent; v.sent += first[k] == null ? 4 : first[k]; at = F1.SimWorker.Link.prototype.drawAt.call(v, 0.3); } if (!(at > 0 && at < 2)) say(false, 'smooth', `frames of ${first.join(', ')} steps first: drawn ${at.toFixed(1)} steps past the step before the last`); }
   const one = process.env.WAY_ONE, r2 = v => +v.toFixed(2), fig = B => B && [B.n, r2(pc(B.drift, .5) * 100), r2(pc(B.drift, .99) * 100), r2(pc(B.drift, 1) * 100), r2(pc(B.jolt, .99) * 100), r2(pc(B.jolt, 1) * 100), r2(pc(B.least, .99) * 100), r2(pc(B.turn, .99)), r2(pc(B.turn, 1)), B.back, r2(pc(B.off, .5) * 100), r2(pc(B.off, .99) * 100), r2(pc(B.off, 1) * 100), r2(pc(B.side, .99) * 100), r2(pc(B.side, 1) * 100)];
   if (one) { const R = watch(WAYS[one], +(process.env.SECS || 60)), o = {}; for (const k of KINDS) if (R[k] && R[k].n > 60) o[k] = fig(R[k]); console.log('SMOOTH ' + JSON.stringify(o)); return; }
   // (each way in a process of its own, some at a time)
