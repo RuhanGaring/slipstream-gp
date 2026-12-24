@@ -262,15 +262,15 @@
   const saying = (q, id) => { const m = q.said.get(id); return m && now() - m.t < P.shown * 1000 ? SAY[m.k] : ''; };
   // over a name tag in the race (js/game.js draws the tag)
   function tag(ses, o, ctx, c, x, y) {
-    const id = o.who[c.id], t = id == null || id === ses.me ? '' : saying(of(ses), id); if (!t) return; if (NP.view) NP.view.tag(ctx, t, x, y);
+    const id = o.who[c.id], t = id == null || id === ses.me ? '' : saying(of(ses), id); if (!t) return; if (NP.view && NP.view.tag) NP.view.tag(ctx, t, x, y);
   }
 
   // ---------- over the race's picture: the list of messages, and the bar of whoever watches ----------
   // (js/netplayui.js draws both, NP.view: the workings run without a page too)
-  const unlay = () => { if (NP.view) NP.view.unlay(); }, feed = t => { if (NP.view) NP.view.feed(t); };
+  const unlay = () => { if (NP.view && NP.view.unlay) NP.view.unlay(); }, feed = t => { if (NP.view && NP.view.feed) NP.view.feed(t); };
   function panel(ses, on) { const q = of(ses); q.open = on ? now() : 0; if (on && F1.Game.pitMenu) q.open = 0; if (on) q.pick = 0; paint(ses); }
   function choose(ses, k) { const q = of(ses); q.open = 0; if (!say(ses, k) && F1.HUD && !F1.Game.spectate) F1.HUD.message('WAIT A MOMENT', '', 'TOO MANY MESSAGES', 1.5); paint(ses); }
-  function paint(ses) { const q = of(ses); if (q.open && (now() - q.open > 6000 || F1.Game.pitMenu)) q.open = 0; if (NP.view) NP.view.paint(ses); }
+  function paint(ses) { const q = of(ses); if (q.open && (now() - q.open > 6000 || F1.Game.pitMenu)) q.open = 0; if (NP.view && NP.view.paint) NP.view.paint(ses); }
   // B (or the key chosen for it in Controls), then a number, or the arrows and Enter. On a gamepad the D-pad: left and right open it and choose, down sends
   function onkey(ses, code) {
     const q = of(ses), g = F1.Game; if (code === 'KeyB' || g.spectate && g.binds && code === g.binds.msg) { panel(ses, !q.open); return true; } if (!q.open || F1.Game.pitMenu) return false;
