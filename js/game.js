@@ -409,6 +409,7 @@
       F1.Viewer.key(code);
       return;
     }
+    if (Game.lost) { if (code === 'Enter' || code === 'Space') Game.lost(); return; } // (the notice that the graphics card reset)
     if (Game.state === 'race' && !Game.paused) {
       const race = Game.race, p = race.player;
       if (code === 'Escape' || code === 'KeyP' && !race.sim) { pause(); return; }
@@ -2515,8 +2516,8 @@
     el.id = 'gfx-lost';
     el.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.92);color:#e8e8ee;font:16px/1.5 "Titillium Web","Segoe UI",sans-serif;text-align:center';
     el.innerHTML = '<div style="max-width:520px;padding:32px"><div style="font-size:26px;font-weight:800;letter-spacing:.04em;margin-bottom:10px">THE GRAPHICS CARD RESET</div><div style="color:#aeb6bf;margin-bottom:22px">The graphics driver stopped the game, usually because its memory ran out. Reload to carry on. Shadows and edge smoothing start one step lower next time; you can raise them again in Settings.</div><button style="font:inherit;font-weight:800;padding:10px 28px;background:#e10600;color:#fff;border:0;cursor:pointer">RELOAD</button></div>';
-    el.querySelector('button').onclick = () => location.reload();
-    document.body.appendChild(el);
+    Game.lost = el.querySelector('button').onclick = () => location.reload();
+    document.body.appendChild(el); el.querySelector('button').focus();
   };
   // What a step changes is of two kinds. Some is a pass left out or the grass put away, and comes into
   // force at once. The rest (the shadow setup, the post stack, the edge smoothing, the ladder's own render
