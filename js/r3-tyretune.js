@@ -47,6 +47,8 @@
       try { if (keep.checked) localStorage.setItem(LKEY, b64(key)); else localStorage.removeItem(LKEY); } catch (err) {}
       askKey(); unlocked(); toggle();
     };
+    // (nobody can type and drive: a race of one's own waits in the pause menu. One with others goes on)
+    const g = G.__game && G.__game.Game; if (g && g.state === 'race' && !g.paused && !g.spectate && !g.net) g.pause();
     document.body.appendChild(me); pw.focus();
   }
   const T = () => F1.R3Tyre;
