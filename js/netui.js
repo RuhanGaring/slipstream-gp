@@ -21,12 +21,12 @@
   };
   const NAMES = {
     mode: ['Handling', { arcade: 'Arcade', sim: 'Simulation' }], laps: ['Laps', null], field: ['Cars on the grid', null], difficulty: ['AI drivers', null], front: ['Players start', { front: 'At the front', middle: 'In the middle', back: 'At the back' }],
-    damage: ['Damage', { full: 'Full', on: 'Reduced', off: 'Off' }], weather: ['Weather', { dry: 'Circuit\u2019s own', sunny: 'Sunny', cloudy: 'Cloudy', rain: 'Rain', mixed: 'Changing' }], tod: ['Time of day', { track: 'Circuit\u2019s own' }], safetyCar: ['Safety car', { off: 'Off', on: 'On' }],
+    damage: ['Damage', { full: 'Full', on: 'Reduced', off: 'Off' }], weather: ['Weather', { dry: 'Circuit\u2019s own', sunny: 'Sunny', cloudy: 'Cloudy', rain: 'Rain', mixed: 'Changing' }], tod: ['Time of day', { track: 'Circuit\u2019s own' }], safetyCar: ['Safety car', { off: 'Off', on: 'On' }], champ: ['Championship', null],
   };
-  const SHOWN = ['mode', 'laps', 'field', 'difficulty', 'front', 'damage', 'weather', 'tod', 'safetyCar'];
-  const word = (k, v) => (k === 'difficulty' ? cap(F1.Data.DIFFICULTY[v].name) : NAMES[k][1] && NAMES[k][1][v] || (k === 'tod' ? String(v).padStart(2, '0') + ':00' : String(v)));
+  const SHOWN = ['mode', 'laps', 'field', 'difficulty', 'front', 'damage', 'weather', 'tod', 'safetyCar', 'champ'];
+  const word = (k, v) => (k === 'difficulty' ? cap(F1.Data.DIFFICULTY[v].name) : NAMES[k][1] && NAMES[k][1][v] || (k === 'tod' ? String(v).padStart(2, '0') + ':00' : k === 'champ' ? (v ? v + ' races' : 'Off') : String(v)));
   const cap = s => s.charAt(0) + s.slice(1).toLowerCase();
-  const allowed = (k, set) => Net.SETS[k].filter(v => !(k === 'weather' && set.mode === 'arcade' && (v === 'rain' || v === 'mixed')));
+  const allowed = (k, set) => (NP && NP.ui.fixed(Net.session, k) ? [set[k]] : Net.SETS[k]).filter(v => !(k === 'weather' && set.mode === 'arcade' && (v === 'rain' || v === 'mixed')));
   // every circuit that can be raced here: the game's, the player's imports, and saved generated ones
   function circuits() {
     const T = F1.Tracks, L = (T.list ? T.list() : T.DEFS.concat(T.REAL || [])).map(d => ({ id: d.id, name: d.name, kind: d.imported ? 'Imported' : '' })), have = new Set(L.map(d => d.id));
@@ -111,6 +111,7 @@
       if (!s && V.at !== 'join') {
         head(left, 'Multiplayer', 'Beta'); wbox(left);
         para(left, 'A private race with up to seven friends. One of you hosts, the others join with a ' + (rooms() ? 'room code' : 'link') + ', and AI drivers fill the grid.');
+        if (NP) { const c = NP.again(); if (c && rooms()) row(Z, left, 'again', 'Join the same room again', `Room code ${c}`, () => enter(c)); NP.ui.home({ Z, left, row, resume: () => { V.at = ''; V.err = ''; const s = NP.resume(myself()); if (s) { if (!s.track) s.pick(lastTrack()); if (rooms()) s.openRoom(Net.cloudWire); } draw(true); } }); }
         row(Z, left, 'host', 'Host a race', 'You choose the circuit and the rules, and invite the others', host);
         row(Z, left, 'join', 'Join a race', rooms() ? 'With the room code or a link from the host' : 'With a link or a code from the host', () => { Net.last = ''; go('join'); });
         para(left, 'Players connect directly to each other, so everyone in the race can see each other\u2019s internet address. Only play with people you know. To find your own address, the browser asks a server of Cloudflare and one of Google when you invite or join, so those two companies see it as well.' + (rooms() ? ' Room codes go through a small server of this game at Cloudflare. The race does not.' : ''), 'nx-t nx-s');
@@ -178,6 +179,7 @@
         row(Z, left, 'ready', s.my.ready ? 'You are ready' : 'I am ready', s.my.ready ? 'Press again if you are not. The host starts the race' : st === 'ok' ? 'The race can start when everybody is' : 'You can be ready once the circuit is checked', () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else F1.Audio.ui.back(); }, { cls: 'nx-go' + (s.my.ready ? ' yes' : st === 'ok' ? '' : ' off') });
         const g = h('div', 'nx-set nx-see'); left.appendChild(g); for (const k of SHOWN) { const e = h('div', 'nx-o', '<span class="nx-on"></span><b></b>'); e.firstChild.textContent = NAMES[k][0]; e.lastChild.textContent = word(k, s.set[k]); g.appendChild(e); }
       }
+      if (NP) NP.ui.foot({ Z, left, s, row });
       const sure = now() - armed < 3000; row(Z, left, 'leave', sure ? 'Press again to leave' : s.host ? 'Close the lobby' : 'Leave the lobby', s.host && s.players.size > 1 ? 'Everybody goes back to the menu' : '', leave);
     }
     function thumb(e, id) { const c = h('canvas'); e.prepend(c); if (id) requestAnimationFrame(() => { if (c.isConnected) try { X.drawTrackMap(c, X.peek(id), { mono: true, w: 2.6, pad: 8, bare: true }); } catch (x) { /* no picture */ } }); }
@@ -190,13 +192,14 @@
         sub(right, `Players, ${s.players.size} of ${Net.CFG.MAX}`); const box = h('div', 'nx-p'); right.appendChild(box);
         for (const p of s.list()) {
           const t = T[p.team], d = t.drivers[p.driver], e = h('div', 'nx-pl' + (p.id === s.me ? ' me' : ''), '<i></i><b></b><small></small><em></em>'); e.style.setProperty('--tc', X.tcol(t));
-          e.children[1].textContent = p.name; e.children[2].textContent = `${t.name}, number ${d[3]}${p.id && p.rtt ? `, ${Math.round(p.rtt)} ms` : ''}`;
+          e.children[1].textContent = p.name; e.children[2].textContent = `${t.name}, number ${d[3]}${p.id && p.rtt ? `, ${Math.round(p.rtt)} ms` : ''}`; if (NP) { const w = NP.ui.about(s, p); if (w) { const b = h('span', 'np-w'); b.textContent = w; e.children[2].appendChild(b); } }
           const st = p.away ? 'In the race' : p.trk === 'busy' ? 'Checking circuit' : p.trk === 'none' ? 'Does not have it' : p.trk === 'diff' ? 'Has a different version' : p.prep < 100 ? `Loading ${p.prep} %` : p.id === 0 ? 'Host' : p.ready ? 'Ready' : 'Not ready';
           e.children[3].textContent = st; e.classList.add(p.away || p.trk === 'busy' || p.trk === 'ok' && p.prep < 100 ? 'wait' : p.trk !== 'ok' ? 'bad' : p.ready || p.id === 0 ? 'ok' : 'wait');
           if (s.host && p.id) { const b = h('div', 'nx-x'); b.textContent = 'Remove'; e.appendChild(b); let one = 0; Z.push({ id: 'x' + p.id, el: b, activate: () => { if (now() - one > 3000) { one = now(); b.textContent = 'Press again'; setTimeout(() => { if (b.isConnected) b.textContent = 'Remove'; }, 3000); } else s.kick(p.id); } }); }
           box.appendChild(e);
         }
         if (s.said) para(right, s.said === 'failed' ? WHY.failed.replace('Ask the host for', 'Make') : s.said + '.', 'nx-t nx-s');
+        if (NP) NP.ui.list({ s, h, sub, para, right, X });
       }
       sub(right, inside ? 'Your car' : 'You');
       field(Z, right, 'name', 'Name', me.name, { max: 16, hint: 'Player', done: v => mine({ name: F1.NetSim.cleanName(v) }) });
@@ -211,7 +214,7 @@
       if (s && s.host && V.at === 'invite' && V.offer && !s.invites.has(V.offer.id)) { V.at = ''; V.offer = null; } if (s && s.host && V.at === 'joining' && ![...s.invites.values()].some(q => q.state === 'joining')) V.at = '';
       if (s && !s.host && s.state === 'lobby' && V.at === 'answer') V.at = '';
       if (!s && (V.at === 'invite' || V.at === 'circuits' || V.at === 'answer' || V.at === 'joining')) V.at = '';
-      const now2 = [JSON.stringify([L, V, now() - armed < 3000, Net.last]), JSON.stringify([s && s.list().map(p => [p.id, p.name, p.team, p.driver, p.ready, p.trk, p.away, p.prep, Math.round((p.rtt || 0) / 10)]), s && s.said, me, s && s.state])];
+      const now2 = [JSON.stringify([L, V, now() - armed < 3000, Net.last]), JSON.stringify([s && s.list().map(p => [p.id, p.name, p.team, p.driver, p.ready, p.trk, p.away, p.prep, Math.round((p.rtt || 0) / 10)]), s && s.said, me, s && s.state, s && NP && NP.ui.side(s)])];
       [left, right].forEach((box, k) => {
         if (now2[k] === sig[k] && !(force && k === 0)) return; const f = document.activeElement; if (f && f.tagName === 'INPUT' && box.contains(f) && !(force && k === 0)) return;
         sig[k] = now2[k]; const top = box.scrollTop; box.textContent = ''; zones[k] = []; (k ? drawRight : drawLeft)(zones[k]); box.scrollTop = top;

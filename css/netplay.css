@@ -8,3 +8,25 @@
 #scr-net .np-v > b { font-size: calc(20 * var(--ax)); }
 #scr-net .np-v.on { border-color: var(--accent, #e10600); box-shadow: inset calc(5 * var(--ax)) 0 0 var(--accent, #e10600); }
 @media (max-width: 1000px) { #scr-net .np-of { grid-template-columns: minmax(0, 1fr); } }
+/* a player's own book of wins, in the list */
+#scr-net .np-w { display: block; }
+/* the last race's awards */
+#scr-net .np-aw > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 calc(16 * var(--ax)); padding: calc(7 * var(--ax)) 0; border-bottom: 1px solid var(--nl); font-size: calc(18 * var(--ax)); }
+#scr-net .np-aw span { color: var(--ns); }
+#scr-net .np-aw b { font-weight: 700; overflow-wrap: anywhere; }
+/* the standings: place, team colour, name, points; the people brighter than the AI drivers */
+#scr-net .np-tab > div { display: grid; grid-template-columns: calc(34 * var(--ax)) calc(6 * var(--ax)) minmax(0, 1fr) auto; gap: calc(12 * var(--ax)); align-items: center; padding: calc(6 * var(--ax)) calc(12 * var(--ax)) calc(6 * var(--ax)) 0; border-bottom: 1px solid var(--nl); font-size: calc(18 * var(--ax)); line-height: 1.3; color: var(--ns); font-variant-numeric: tabular-nums; }
+#scr-net .np-tab > .man { color: var(--ni); }
+#scr-net .np-tab > .man > b { font-weight: 700; }
+#scr-net .np-tab > .me { background: rgba(127, 134, 150, .28); }
+#scr-net .np-tab em { font-style: normal; text-align: right; }
+#scr-net .np-tab i { height: calc(20 * var(--ax)); background: var(--tc); }
+#scr-net .np-tab b { font-weight: 400; overflow-wrap: anywhere; }
+#scr-net .np-next { color: var(--ni); font-weight: 700; }
+/* the first three of a championship */
+#scr-net .np-pod { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--ax)); align-items: end; margin-bottom: calc(24 * var(--ax)); }
+#scr-net .np-pod > div { display: flex; flex-direction: column; padding: calc(12 * var(--ax)) calc(16 * var(--ax)); border: 1px solid var(--nl); border-top: calc(6 * var(--ax)) solid var(--tc); }
+#scr-net .np-pod b { font-size: calc(21 * var(--ax)); line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+#scr-net .np-pod span { font-size: calc(17 * var(--ax)); color: var(--ns); }
+#scr-net .np-pod em { margin-top: auto; font-style: normal; font-weight: 700; font-size: calc(34 * var(--ax)); line-height: 1.2; }
+#scr-net .np-p1 { min-height: calc(176 * var(--ax)); } #scr-net .np-p2 { min-height: calc(142 * var(--ax)); } #scr-net .np-p3 { min-height: calc(120 * var(--ax)); }

@@ -221,8 +221,8 @@
 
   // ---------- the settings of a race ----------
   const TRACK_ID = /^[\w.@:+-]{1,120}$/;
-  const SETS = { mode: ['arcade', 'sim'], laps: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], field: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], difficulty: F1.Data.DIFFICULTY.map((d, i) => i), front: ['front', 'middle', 'back'], weather: ['dry', 'sunny', 'cloudy', 'rain', 'mixed'], safetyCar: ['off', 'on'], damage: ['full', 'on', 'off'], tod: ['track', 7, 9, 12, 15, 18, 20, 22] };
-  const DEF = { mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track' };
+  const SETS = { mode: ['arcade', 'sim'], laps: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], field: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], difficulty: F1.Data.DIFFICULTY.map((d, i) => i), front: ['front', 'middle', 'back'], weather: ['dry', 'sunny', 'cloudy', 'rain', 'mixed'], safetyCar: ['off', 'on'], damage: ['full', 'on', 'off'], tod: ['track', 7, 9, 12, 15, 18, 20, 22], champ: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10] };
+  const DEF = { mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track', champ: 0 };
   function cleanSet(s) { const o = {}; for (const k in SETS) o[k] = s && SETS[k].includes(s[k]) ? s[k] : DEF[k]; if (o.mode === 'arcade' && (o.weather === 'rain' || o.weather === 'mixed')) o.weather = 'cloudy'; return o; }
 
   // ---------- what a message may look like ----------

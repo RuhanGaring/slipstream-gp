@@ -118,6 +118,49 @@ test('late', async ck => {
   return 'a guest comes in during a race, loads, catches up with it and is sent it from then on; goes back alone; drives in the next one; too late to watch: waits in the lobby';
 });
 
+// ---------- a championship ----------
+const row = (R, n) => { const C = R.M[0].NP.of(R.host).table; return C && C.rows.find(r => r[1] === n); };
+const sees = M => M.NP.of(M.s).table, same = (R) => R.M.filter(M => M.s && !M.s.over).every(M => JSON.stringify(sees(M)) === JSON.stringify(sees(R.M[0])));
+test('champ', async ck => {
+  const R = room(['Host', 'Ann', 'Bob']), [H, a, b] = R.M; await wait(200, null, beat(R)); H.in(() => R.host.setup({ champ: 4, field: 6 })); ck(await ready(R), 'not ready'); ck(await begin(R), 'no race'); ck(sees(a) && sees(a).of === 4 && !sees(a).done, 'the guests know nothing of it');
+  const who = R.host.race.o.who, car = id => +Object.keys(who).find(k => who[k] === id), ai = [0, 1, 2, 3, 4, 5].filter(k => who[k] == null);
+  // Ann, an AI driver, the host, Bob ... : contacts and warnings as their machines tell them, and false ones
+  const rn = R.host.rn; for (let i = 0; i < 3; i++) a.s.link.event(['r', rn, ['imp', car(1), car(0), 100, 120, 5, 5]]); for (let i = 0; i < 9; i++) b.s.link.event(['r', rn, ['imp', car(1), car(0), 100, 120, 5, 5]]); b.s.link.event(['r', rn, ['car', car(2), 'S', 0, 0, 1, 0, 0, 0, 0, [0, 0, 0, 0], 50, 'S', 0, 2]]); H.s.race.out({ ev: [[-1, ['imp', car(0), car(1), 1, 2, 3, 4]], [-1, ['imp', car(0), car(1), 1, 2, 3, 4]]] });
+  await wait(300, null, steps(R)); const o1 = [car(1), ai[0], car(0), car(2), ai[1], ai[2]];
+  for (const M of R.M) { M.race.fastest = { car: M.race.cars[car(1)], t: 80 }; M.race.cars[car(1)].bestLap = 80; M.race.cars.forEach((c, i) => { c.gridPos = i + 1; }); M.race.cars[ai[2]].retired = true; }
+  const ends = async order => { finish(R, order); if (R.first) R.first(); steps(R)(); await wait(300, null, steps(R)); };
+  R.first = () => { for (const M of R.M) if (M.race) { const c = M.race.cars[ai[2]]; c.finished = false; } }; await ends(o1); R.first = null;
+  ck(JSON.stringify(['Ann', 'Host', 'Bob'].map(n => (row(R, n) || [])[4])) === '[25,15,12]', 'points ' + JSON.stringify(sees(H))); ck(sees(H).rows.filter(r => !r[6]).map(r => r[4]).join() === '18,10,0', 'the AI drivers: ' + sees(H).rows.filter(r => !r[6]).map(r => r[4])); ck(same(R), 'not the same table for all');
+  const A = b.NP.of(b.s).after; ck(A && A.fast === 'Ann' && A.clean && A.clean[0] === 'Bob' && A.clean[1] === 1, 'awards: ' + JSON.stringify(A)); ck(H.race.result[0].points === 25 && a.race.result[0].points === 25, 'points on the results');
+  ck(JSON.stringify(JSON.parse(a.ls.getItem('slip_net_wins'))['@bob'].slice(0, 2)) === '[1,0]' && JSON.stringify(JSON.parse(b.ls.getItem('slip_net_wins'))['@ann'].slice(0, 2)) === '[0,1]', 'the book of wins');
+  await lobby(R); ck(H.NP.ui.fixed(R.host, 'champ') && H.NP.ui.about(R.host, R.host.players.get(1)) === 'They lead 1 to 0', 'about Ann: ' + H.NP.ui.about(R.host, R.host.players.get(1)));
+  // Bob's connection dies in the second race; the AI drives his car on and it scores for him; he comes back and has his points
+  H.in(() => H.NP.overrule(R.host, 'again')); ck(await ready(R, null), 'not ready 2: ' + R.host.wait()); ck(await begin(R), 'no race 2'); const w2 = R.host.race.o.who, c2 = id => +Object.keys(w2).find(k => w2[k] === id), bobs = c2(2);
+  b.dh.dark = b.d.dark = true; await wait(3000, null, steps(R)); const old = b.s; b.load(); b.Game.net = null; b.Game.state = 'menu'; R.join(b, 'Bobby'); await wait(3000, null, steps(R)); ck(R.host.players.size === 3 && b.s.state !== 'joining', 'the old connection is still in the way: ' + R.host.players.size); ck((row(R, 'Bobby') || [])[4] === 12, 'back, but without his points: ' + JSON.stringify(sees(H).rows.filter(r => r[6])));
+  if (b.s.race) { b.race = fakeRace(b, b.s.race); b.s.race.loaded(b.race, null).then(() => {}, () => {}); }
+  finish(R, [bobs, ...[0, 1, 2, 3, 4, 5].filter(k => k !== bobs)]); await wait(400, null, steps(R)); ck((row(R, 'Bobby') || row(R, 'Bob') || [])[4] === 37, 'the car the AI drove on: ' + JSON.stringify(sees(H).rows)); ck(sees(H).rows.filter(r => r[6]).length === 3, 'he is there twice'); await lobby(R); ck(same(R), 'not the same table for all (2)'); void old;
+  // somebody with a key that is not theirs, and one with no sense in it
+  const z = machine('Zoe'); R.M.push(z); R.join(z); await wait(500, null, beat(R)); for (const k of ['a'.repeat(16), 'x', 7, null, '<b>aaaaaaaaaaaaaa', {}]) z.s.toHost('play', ['claim', k]); await wait(5000, null, beat(R)); ck(!row(R, 'Zoe') && R.host.players.get(3).key, 'points from nowhere');
+  // the same key while its owner is here (a second window): ignored
+  const key = JSON.parse(a.ls.getItem('slip_net_keys')); z.s.toHost('play', ['claim', Object.values(key)[0][0]]); await wait(6000, null, beat(R)); ck(R.host.players.get(1) && !a.s.over && R.host.players.get(1).key === Object.values(key)[0][0], 'Ann was thrown out by a copy of her key'); z.in(() => z.s.leave()); await wait(300, null, beat(R));
+  // the host's page is reloaded: the same championship, the same room, everybody's points
+  const was = JSON.stringify(sees(H).rows.map(r => r.slice(2))), code = 'ABC234'; R.host.cloud = { code, key: 'k'.repeat(24), state: 'open', n: 0, asked: new Set(), tok: 10, tokT: 0 }; await wait(400, null, beat(R)); R.host.leave(); await wait(400, null, beat(R)); ck(a.s.over && a.s.why === 'host', 'the guests have not noticed'); H.load(); const S = H.NP.saved(); ck(S && S.champ.done === 2 && S.code === code, 'nothing kept');
+  if (S) { H.s = R.host = H.NP.resume({ name: 'Host', team: 0, driver: 0 }); ck(R.host.cloud.code === code && R.host.set.champ === 4 && R.host.set.field === 6, 'another room'); for (const M of [a, b]) { M.Game.net = null; M.Game.state = 'menu'; R.join(M); } await wait(800, null, beat(R)); ck(JSON.stringify(sees(H).rows.map(r => r.slice(2))) === was, 'not the same points: ' + JSON.stringify(sees(H).rows) + ' ' + was); ck(sees(H).rows.filter(r => r[0] >= 0).length === 3, 'who is who: ' + JSON.stringify(sees(H).rows.map(r => r[0]))); }
+  // the last two races, and the end of it
+  for (const k of [3, 4]) { ck(await ready(R, k === 3 ? TRACK : null), `not ready ${k}: ` + R.host.wait()); ck(await begin(R), 'no race ' + k); const w = R.host.race.o.who; finish(R, [0, 1, 2, 3, 4, 5].sort((x, y) => (w[y] === 0) - (w[x] === 0) || x - y)); await wait(400, null, steps(R)); await lobby(R); H.in(() => H.NP.overrule(R.host, 'again')); await wait(300, null, beat(R)); }
+  ck(sees(H).done === 4 && sees(a).done === 4 && row(R, 'Host')[4] >= 65, 'the end: ' + JSON.stringify(sees(H))); ck(!H.ls.getItem('slip_net_room') && !H.NP.ui.on(R.host), 'still going'); await wait(200, null, beat(R));
+  ck(await ready(R, null), 'not ready after it'); ck(await begin(R), 'no race after it'); ck(sees(b).done === 0 && !sees(b).rows.length, 'the next championship does not begin at nought'); H.in(() => R.host.leave());
+  return 'four races: people and AI drivers score by place; a lost guest is back with his points, the AI scored for him meanwhile; false and copied keys do nothing; the host reloads the page and goes on with the same room code; awards, wins against friends and the end agree on all machines';
+});
+test('false', async ck => {
+  // a host who sends nonsense in this file's messages: nothing of it is taken, nothing breaks
+  const R = room(['Host', 'Ann']), [H, a] = R.M; await wait(300, null, beat(R)); const J = [0, -1, 0.5, 1e9, null, undefined, true, '', 'x', '<b>x</b>', [], {}, [[]], 'a'.repeat(300), { of: 3 }, NaN], kinds = ['room', 'champ', 'after', 'key', 'vote', 'claim', '__proto__', 'constructor']; const r = U.rng(9), j = () => J[Math.floor(r() * J.length)]; let n = 0;
+  const good = JSON.stringify([a.NP.of(a.s).vote, sees(a)]); for (let i = 0; i < 4000; i++) { const k = kinds[Math.floor(r() * kinds.length)], m = [k, r() < 0.5 ? j() : { on: j(), vote: r() < 0.5 ? { n: j(), of: [[j(), j()]], ms: j(), got: [j()] } : j(), told: j(), of: 3, done: j(), rows: [[j(), j(), j(), j(), j(), j(), j()]], fast: j(), gain: [j(), j()], clean: j() }]; if (r() < 0.3) m.push(j()); n++; const d = a.s.dropped; a.d.onevent(JSON.stringify(['x', 'play', m])); if (a.s.dropped === d) R.taken = (R.taken || 0) + 1; }
+  a.d.onevent(JSON.stringify(['x', 'play', ['champ', { of: 3, done: 1, rows: [[1, '<img src=x>', 0, 0, 25, 1, 1], [-1, 'x', 98, 0, 1, 0, 0]] }]])); ck(sees(a).rows.length === 1 && !/[<>=]/.test(sees(a).rows[0][1]), 'markup or a team that is not there: ' + JSON.stringify(sees(a))); a.NP.ui.sig(a.s); a.NP.ui.side(a.s); void good;
+  for (let i = 0; i < 1500; i++) { R.host.fromGuest(R.host.players.get(1) || { tok: 0 }, JSON.stringify(['x', 'play', [kinds[Math.floor(r() * kinds.length)], j(), j()]])); await wait(20); } ck(!H.NP.of(R.host).vote && R.host.players.size === 2, 'the host took something'); H.in(() => R.host.leave());
+  return `${n} false messages from a host, ${n - (R.taken || 0)} dropped unread, the rest harmless; 1500 from a guest: the room is as it was`;
+});
+
 if (require.main === module) (async () => {
   if (process.env.LIST) { console.log(Object.keys(T).join(' ')); return; }
   const names = process.argv.slice(2).filter(a => T[a]); fakeTime();

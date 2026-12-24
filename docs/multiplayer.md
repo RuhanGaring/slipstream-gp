@@ -131,6 +131,24 @@ message with `watch` in it, build the same race without a car of their own, and 
 stands. Only then do they ask for the race itself (`here`), and the host's race adds them (`{ join }`, js/netsim.js). In
 the next race they drive. This is on only when `F1.NetSim.WATCH` is set.
 
+## A championship
+
+The setting `champ` makes the next 2 to 10 races one championship. The host's page keeps the table (`ses.play.champ`): a
+row for each player and one for each AI driver, 25 18 15 12 10 8 6 4 2 1 points by place, none for a car that is not
+home, no extra point for the fastest lap. Equal points are decided by the better places. When the first race is over the
+length stands; the host can end the championship early. All machines get the finished table (`champ`).
+
+- A player is known by a key, not by the name: the host makes a random one for each player of the room, the guest's
+  browser keeps it (`slip_net_keys`, the last twenty rooms) and shows it when it comes back (`claim`). Nobody else is
+  told it. If the old connection still talks after four seconds, the key counts as a copy and is ignored.
+- A car that the AI drives on for a player who has left still scores for that player.
+- The host's page reloads: guests are disconnected, and the race that was running is lost. The table, the settings, the
+  circuit and the room's code with its key are in the host's browser (`slip_net_room`, 12 hours), so that "Continue the
+  championship" opens the same room again. Guests who came in by a code have "Join the same room again" on their first page.
+- After each race the host names the fastest lap, the most places gained, and among the people the cleanest driver: the
+  fewest contacts, warnings and penalties, as each car's own machine tells them in the race (`after`).
+- Wins against each friend are counted in the player's own browser only (`slip_net_wins`), by the name the friend had.
+
 ## What is not in it
 
 Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice or text chat.
