@@ -447,6 +447,8 @@
       return true;
     }
     launch(o) {
+      // (what was measured of the race before says nothing about where this one stands: a guest began seconds ahead of it)
+      this.clock.s.length = 0; this.clock.off = null;
       this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };

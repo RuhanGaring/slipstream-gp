@@ -477,15 +477,27 @@ T.guard = async () => {
     say(s.over && s.why === 'broke' && !page && d === 0 && b.n('end') === 1, 'guard', `the race's thread ends: ${s.over ? 'the session ends (' + s.why + '), the others are told' : 'THE SESSION GOES ON'}, ${page} messages to the page's old copy, ${d ? 'the old copy runs on' : 'the race stands still'}`); if (!s.over) s.leave(); }
   F1.Game = G0; F1.SimWorker = L0;
 };
+// A made up clock for what runs by timers: a busy computer then makes a test slower, and changes nothing of what happens in it.
+// Time passes only in rest(ms), where the timers go off in their order
+const madeClock = () => {
+  const real = { st: setTimeout, ct: clearTimeout, dn: Date.now }, t0 = performance.now(), d0 = Date.now(), soon = () => new Promise(r => setImmediate(r)); let t = t0, q = [];
+  Object.defineProperty(performance, 'now', { value: () => t, configurable: true, writable: true }); Date.now = () => Math.floor(d0 + t - t0);
+  globalThis.setTimeout = (f, ms) => { const e = { at: t + (ms || 0), f }; q.push(e); return e; }; globalThis.clearTimeout = e => { const k = q.indexOf(e); if (k >= 0) q.splice(k, 1); else if (e && !e.f) real.ct(e); };
+  return { rest: async ms => { const to = t + ms; for (;;) { await soon(); let e = null; for (const x of q) if (x.at <= to && (!e || x.at < e.at)) e = x; if (!e) break; q.splice(q.indexOf(e), 1); t = Math.max(t, e.at); e.f(); } t = to; await soon(); },
+    nap: ms => new Promise(r => real.st(r, ms)), // (real time, for what is worked out elsewhere: a circuit's check sum)
+    end() { delete performance.now; Date.now = real.dn; globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct; q = []; } };
+};
 // two whole sessions talking to each other, all that they really send: join, circuit, settings, ready, start, race, back, again
+// (the races on a made up clock)
 T.meet = async () => {
   page(); document.querySelector = document.querySelector || (() => null);
   const N1 = page(); F1.Net = null; const N2 = page(), bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, G0 = F1.Game, L0 = F1.SimWorker, id = TRACK, runs = []; F1.SimWorker = { Link: {} };
   F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, netPrep: async () => true, launchNet: o => runs.push(o) }; ck(N1 !== N2, 'one session only');
   const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'G\u00e4st <1>', team: 0, driver: 0 }), a = { up: true }, b = { up: true }, kinds = new Set(), cp = (to, k) => m => { kinds.add(k + m[0]); const s = JSON.stringify(m); setTimeout(() => to.onevent && to.onevent(s), 4); };
   a.event = cp(b, 'h '); b.event = cp(a, 'g '); a.state = u => setTimeout(() => b.onstate && b.onstate(u.slice().buffer), 4); b.state = u => setTimeout(() => a.onstate && a.onstate(u.slice().buffer), 4); a.close = b.close = () => {};
-  g.join(b); H.enter(a); b.onup(); for (let k = 0; k < 500 && !(g.state === 'lobby' && H.players.size === 2); k++) await rest(10); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
-  H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
+  const C = madeClock(), rest = C.rest;
+  try { g.join(b); H.enter(a); b.onup(); for (let k = 0; k < 500 && !(g.state === 'lobby' && H.players.size === 2); k++) await rest(10); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
+  H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); await C.nap(1); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
   for (const lap of [1, 2]) {
     runs.length = 0; g.mine({ ready: true }); await rest(250); for (let k = 0; k < 500 && (H.wait() !== '' || !(g.players.get(1) || {}).ready); k++) { H.beat(); g.beat(); await rest(10); } ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); for (let k = 0; k < 500 && !(runs.length === 2 && g.race); k++) await rest(10); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
     const M = [H, g].map(s => { const c = { track: id, mode: 'sim', laps: 1, difficulty: 3, assists: {} }, R = s.race; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race }; });
@@ -494,7 +506,7 @@ T.meet = async () => {
     ck(M.every(q => q.R.t0 && q.R.steps > 400), 'the race does not run: ' + M.map(q => q.R.steps)); ck(M.every(q => q.race.net.got > 30 && !q.race.net.bad), 'states taken in ' + M.map(q => q.race.net.got + ', refused ' + q.race.net.bad)); ck(Math.abs(M[1].R.err || 0) < 60, 'clocks apart by ' + M[1].R.err);
     g.back(); await rest(30); H.back(); await rest(260); for (let k = 0; k < 500 && !(g.state === 'lobby' && H.wait() === 'ready'); k++) { H.beat(); g.beat(); await rest(10); } ck(H.state === 'lobby' && g.state === 'lobby' && H.wait() === 'ready', `not back in the lobby: ${H.state} ${g.state} ${H.wait()}`);
   }
-  ck(!H.dropped && !g.dropped, `messages of our own were dropped: ${H.dropped} by the host, ${g.dropped} by the guest`); H.leave(); await rest(30); ck(g.over && g.why === 'host', 'the guest was not told that the host has left'); g.leave(); F1.Game = G0; F1.SimWorker = L0; F1.Net = N1;
+  ck(!H.dropped && !g.dropped, `messages of our own were dropped: ${H.dropped} by the host, ${g.dropped} by the guest`); H.leave(); await rest(30); ck(g.over && g.why === 'host', 'the guest was not told that the host has left'); g.leave(); } finally { C.end(); } F1.Game = G0; F1.SimWorker = L0; F1.Net = N1;
   say(!bad.length, 'meet', bad.length ? bad.join('; ') : `two sessions joined, chose a circuit, raced twice and parted; ${kinds.size} kinds of message, none dropped: ${[...kinds].sort().join(', ')}`);
 };
 // How long a guest takes to notice that nothing comes any more, by its own clock, while its page runs evenly, while the page
