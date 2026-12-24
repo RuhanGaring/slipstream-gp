@@ -177,6 +177,7 @@
       K: Math.floor(tr.L / 25), firstPass: new Map(), order: [], diff, rng,
       ghost: null, ghostRec: null, rain: 0, wet: 0,
     };
+    if (Car.applyTuneAll) Car.applyTuneAll(race); // (whose physics values hold, a player's own or a room's: before a car is made with them)
     makeWeather(race, cfg);
     makeSafetyCar(race, cfg);
     if (cfg.adaptive && mode !== 'tt') race.adapt = { k: 1, laps: [], queue: [] };

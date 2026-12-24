@@ -37,8 +37,7 @@
   // A turn of more than 130 degrees is drawn with two points, its size set by the distance between them.
   // Forward means: from the town's end up the hill, down at the far end, back along the sea.
   function layLap(r, o) {
-    const R = (a, b) => a + (b - a) * r(), pick = a => a[Math.floor(r() * a.length)], V = [];
-    const put = (name, p, shape, ex) => { V.push(Object.assign({ name, p, shape }, ex)); return p; };
+    const R = (a, b) => a + (b - a) * r();
     const S = o.start;   // 0 behind the side quay, 1 on the head quay, 2 on the open seafront, 3 on the side quay
     // the coast: 0 a harbour in the crook of the shore and a headland beyond it, 1 the bay runs on round and the lap goes
     // round three sides of the water, 2 the town stands on a cape and the sea road goes round its point
@@ -203,7 +202,6 @@
   }
 
   // ---------- one candidate ----------
-  const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
   // corners a driver would count (more than 16 degrees where the road bends tighter than 200 m), and the longest way
   // without one tighter than that
   function count(pts, L) {

@@ -525,13 +525,16 @@
     if (Game.state === 'race' && !Game.paused ? out.active || down(gp) : down(gp) || Math.max(Math.abs(ax), Math.abs(gp.axes[1] || 0)) > 0.6) device(true);
     Game.padBack = b(8) > 0.5;
     const viewing = Game.state === 'replay' || (Game.state === 'race' && !Game.paused && Game.spectate);
+    const asks = document.getElementById('ttlock'); // (the F7 panel's password form, js/r3-tyretune.js: a pad cannot type, B or Start closes it and nothing reaches what is behind)
     // the left stick moves through menus too, with the usual repeat
-    if (!Game.capture && Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
+    if (!asks && !Game.capture && Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
       const ay = gp.axes[1] || 0, ax0 = gp.axes[0] || 0, dir = ay < -0.6 ? 'ArrowUp' : ay > 0.6 ? 'ArrowDown' : ax0 < -0.6 ? 'ArrowLeft' : ax0 > 0.6 ? 'ArrowRight' : null, now = performance.now();
       if (dir !== stick.dir) { stick.dir = dir; stick.t = now + 340; if (dir && !viewing) onKey(dir); }
       else if (dir && now > stick.t && !viewing) { stick.t = now + 120; onKey(dir); }
     }
-    if (viewing) {
+    if (asks) {
+      if (pressed(1) || pressed(9)) asks.querySelector('button[type=button]').click();
+    } else if (viewing) {
       // replays and spectating: play or pause, change car, skip, leave
       if (pressed(0)) onKey('Space'); if (pressed(1)) onKey('Escape');
       if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
