@@ -206,7 +206,8 @@
       g.clearRect(0, 0, N.mw, N.mh);
       const at = c => { const k = (((c.loc.s % tr.L) + tr.L) % tr.L) / tr.L * Q.n | 0; put(N.V, Q.x[k], Q.y[k], Q.z[k], p); };
       const dot = (r, f, o) => { g.fillStyle = o; g.beginPath(); g.arc(p[0], p[1], r + 1.6, 0, 7); g.fill(); g.fillStyle = f; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); };
-      const R = N.f / 16 * (N.touch ? 0.75 : 1); for (const c of m.race.cars) { if (c === m.car || c.retired || c.hidden) continue; at(c); dot(3.4 * R, F1.HUD.teamColor(c.team), C.ground); }
+      const R = N.f / 16 * (N.touch ? 0.75 : 1); const net = m.race.net, men = []; for (const c of m.race.cars) { if (c === m.car || c.retired || c.hidden) continue; if (net && net.man(c)) { men.push(c); continue; } at(c); dot(3.4 * R, F1.HUD.teamColor(c.team), C.ground); }
+      for (const c of men) { at(c); dot(6.6 * R, '#fff', C.ground); dot(3.4 * R, F1.HUD.teamColor(c.team), F1.HUD.teamColor(c.team)); } // (a person: larger, with a ring)
       if (m.car && m.car.loc) { at(m.car); dot(6 * R, C.you, '#fff'); }
     },
     pit(o) {

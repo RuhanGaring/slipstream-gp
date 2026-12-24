@@ -100,6 +100,31 @@
       if (d.any) d.list.push(`FRONT WING ${Math.round(p.wingDmg * 100)}%`);
     }
   }
+  // A multiplayer race: the short board has every person on it. As many rows as ever: the people, the own car, those
+  // either side of it, then from the front
+  function allPeople(t) {
+    const R = t.rows, n = t.n; let left = view.rows ? view.rows(M) : 0; if (!left) for (let k = 0; k < n; k++) left += R[k].shown ? 1 : 0;
+    for (let k = 0; k < n; k++) { R[k].shown = R[k].man || k === t.me; if (R[k].shown) left--; }
+    const add = k => { if (left > 0 && k >= 0 && k < n && !R[k].shown) { R[k].shown = true; left--; } };
+    add(t.me - 1); add(t.me + 1); for (let k = 0; k < n && left > 0; k++) add(k);
+  }
+  // The people on the board, whatever the style has built: a sign beside the code (data-man, css/nethud.css), and under
+  // the board the nearest person ahead and behind, by name
+  const BOARD = '.b-tower, .ht-r, .hd-tower, .h-tower, .h-tw';
+  function people(m) {
+    const race = m.race, t = m.tower, q = view === own ? $('tower') : box && box.querySelector(BOARD); if (!q) return;
+    for (let k = 0; k < t.n; k++) { const e = q.children[k], v = t.rows[k].man; if (!e) break; if (e._man !== v) { e._man = v; if (v) e.dataset.man = ''; else delete e.dataset.man; } }
+    let N = q._near;
+    if (!N || N.el.parentNode !== q) {
+      N = q._near = { el: document.createElement('div') }; N.el.className = 'near';
+      N.L = ['up', 'dn'].map(c => { const e = document.createElement('div'); e.className = c; e.innerHTML = '<i></i><b></b><em></em>'; N.el.appendChild(e); return { el: e, n: e.children[1], g: e.children[2] }; }); q.appendChild(N.el);
+    }
+    const p = m.car, at = d => { for (let k = t.me + d; k >= 0 && k < t.n; k += d) if (t.rows[k].man && !t.rows[k].out) return t.rows[k].car; return null; };
+    [-1, 1].forEach((d, i) => {
+      const o = race.green && !p.retired && t.me >= 0 ? at(d) : null, L = N.L[i]; setS(L.el, 'display', o ? '' : 'none'); if (!o) return;
+      const laps = Math.abs((o.lapsDown || 0) - (p.lapsDown || 0)), g = Math.abs((o.gapLeader || 0) - (p.gapLeader || 0)); setT(L.n, o.driver.last); setT(L.g, o.inPit ? 'PIT' : laps ? laps + (laps > 1 ? ' LAPS' : ' LAP') : g.toFixed(1));
+    });
+  }
   // the running order
   function readTower(race, p, settings) {
     const t = M.tower, order = race.order;
@@ -119,9 +144,10 @@
       if (c.finished && k > 0 && race.chequered) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (c.finishTime - race.order[0].finishTime || 0).toFixed(1); }
       r.car = c; r.pos = k + 1; r.code = c.driver.code; r.team = c.team; r.color = teamColor(c.team); r.gap = gap; r.kind = kind;
       r.tyre = c.compound.id; r.me = c === p; r.pit = !!c.inPit; r.out = !!c.retired; r.fastest = !!(race.fastest && race.fastest.car === c);
-      r.shown = !t.short || k < 5 || Math.abs(k - t.me) <= 1;
+      r.shown = !t.short || k < 5 || Math.abs(k - t.me) <= 1; r.man = !!race.net && race.net.man(c);
       r.key = c.id + gap + r.me + r.fastest + r.tyre + r.out; // (what it shows: a row whose key is the same needs no writing)
     });
+    if (race.net && (t.short || view.rows)) allPeople(t);
     t.ahead = t.me > 0 ? t.rows[t.me - 1] : null; t.behind = t.me >= 0 && t.me < t.n - 1 ? t.rows[t.me + 1] : null;
   }
 
@@ -478,6 +504,7 @@
     read(race, p, dt, settings, extra);
     if (M.touch) { const t = H.tDrs || (H.tDrs = document.querySelector('#touch .t-drs')); if (t) on(t, 'ready', M.overtake); }
     call('update', M);
+    if (race.net && M.tower.fresh) people(M);
   }
   // the minimap: every third frame. The view gets the way to draw it, draw(canvas, its size in css pixels, its colours)
   function map(world, race, now) {
