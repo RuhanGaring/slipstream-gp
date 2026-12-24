@@ -69,6 +69,8 @@ const CASES = [
   { name: 'ran into the back while braking', at: 'corner', ways: (half, vc) => [slow(-45, 0.5, 78, vc, 36, 0.8), slow(-45 - LEN, 0.6, 79, vc + 12, 36, 0.9)], fault: 1 },
   { name: 'did not brake for the corner at all', at: 'corner', ways: (half, vc) => [slow(-45, 0.5, 78, vc, 36, -0.3), go(-45 - LEN, 0.6, 78)], fault: 1 },
   { name: 'the one in front had to stop, no time to react', at: 'straight', ways: [slow(0, 1, 60, 10, 38, 0), slow(-LEN, 1.2, 60, 38, 36, 0), t => [9 + 9 * t, 1, 0]], fault: null, pair: [0, 1] },
+  { name: 'braked far too late behind a car on his line', at: 'corner', ways: (half, vc) => [slow(-30, t => -2.4 + 3.2 * ease(t, -1.2, 0.1), 74, vc * 0.8, 30, 0.1), t => [slow(-30 - LEN, 0, 74, vc * 0.8 + 14, 34, 0.3)(t)[0], 0.4, t > -0.7 ? 1 : 0]], fault: 1 },
+  { name: 'both braked at once, no brake test', at: 'straight', ways: [slow(0, 1, 60, 38, 26, 0.3), slow(-LEN, 1.2, 66, 47, 24, 0.3)], fault: 1 },
   // the car in front is hit from behind, and it is his doing
   { name: 'crossed in front of a faster car', at: 'straight', ways: [over(LEN + 0.8, -1.6, 0.9, -0.4, 0.05, V), go(0, 1, V + 8)], fault: 0 },
   { name: 'passed and cut across the nose', at: 'straight', ways: [over(LEN * 0.84, -1.6, 1, -0.4, 0.05, V + 5), go(0, 1, V)], fault: 0 },

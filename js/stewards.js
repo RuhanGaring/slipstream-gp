@@ -143,7 +143,7 @@
     const p = o.p, band = p.band + (o.far || 0), no = why => ({ fault: null, why });
     if (A.length < 20 || Z.length < 20) return no('too soon after the start to tell');
     const cars = [A, Z], a = A[0], z = Z[0];
-    const lost = X => { for (let j = 0; j < 14; j++) if (Math.abs(X[j][B]) > 0.35) return true; return false; };
+    const lost = X => { for (let j = 0; j < 14; j++) if (Math.abs(X[j][B]) > (X[j][V] < 12 ? 0.6 : 0.35)) return true; return false; }; // (round a hairpin a car stands across its way a little)
     if (o.pushedA || o.pushedB) return no('one of them had just been hit by a third car');
     // (put back on the road, or a jump in what another computer said of it)
     let n = Math.min(A.length, Z.length);
@@ -170,7 +170,7 @@
     if (lost(R)) return no('one of them was already out of control');
     // (not slow of himself, but braking like the other should have: from the same speed, in his sight. Then it is a matter of
     // whether that one had the time, or the later somebody braked the sooner he would be excused)
-    let from = -1; for (let j = 0; j < 60 && j < n && behind(j) < 90; j++) if (F[j][BRK] > 0.3) from = j; else if (from >= 0 && j > from + 3) break;
+    let from = -1; for (let j = 0; j < 60 && j < n && behind(j) < 90; j++) if (F[j][BRK] > 0.3) from = j; else if (from >= 0 && j > from + 8) break; // (on and off the brakes is one braking)
     const together = from >= 0 && !lost(F) && F[from][V] > 0.75 * R[from][V], crawl = F[Math.min(20, n - 1)][V] < 0.5 * R[Math.min(20, n - 1)][V];
     // (far below what the road there allows: he had to stop. Nobody is blamed who had kept his distance and yet could not)
     if (together && fromBack && F[0][V] < 0.6 * F[0][LV] && behind(from) - LEN > 0.4 * R[from][V] && spared(from, EASY) < 0.5) return no('the car in front had to stop, the other could just not');
@@ -199,7 +199,9 @@
       let j = 0; while (j < 10 && !odd(F[j])) j++;
       let test = j; while (test < n && odd(F[test])) test++;
       let began = test - 1; while (began >= 0 && began + 1 < n && F[began + 1][BRK] > 0.3) began++;
-      if (test - j >= 4 && odd(F[began])) {
+      // (the other one on the brakes sooner than he can have seen it: there was something for both to brake for)
+      let both = false; for (let q = began; q >= 0 && q > began - 7; q--) if (R[q][BRK] > 0.3) both = true;
+      if (test - j >= 4 && odd(F[began]) && !both) {
         if (spared(test - 1, HURRY) < 0) return { fault: lead, why: 'braked hard where nobody brakes, right in front of the other' };
         return spared(test - 1, EASY) > 1 ? hit : no('the car in front braked where there is no corner');
       }
@@ -216,6 +218,8 @@
       let turn = v; for (let q = v; q < n; q++) if (F[q][D] * g < F[turn][D] * g) turn = q; // (where the last move began)
       if (!wide) for (let q = turn; q < n; q++) if (own(q, turn) && behind(turn) < 45 && own(v, turn)) return { fault: lead, why: 'moved a second time to defend' };
       if (fair) return hit;
+      // (in a corner the one in front may take his line. Whoever was behind him when he braked for it, and had the time, must be able to follow)
+      if (bend && !own(v, u) && from >= 0 && behind(from) > LEN && spared(from, EASY) > 0.5) return { fault: rear, why: 'came too late and ran into the car in front in the corner' };
       if (!bend && spared(into, HURRY) < 0) return { fault: lead, why: 'crossed right in front of the other, who could not have braked in time' };
       return no(bend ? 'the car in front took his line into the corner' : 'the car in front moved across, the other could just have braked');
     }
