@@ -194,12 +194,12 @@
       for (let i = 0; i < S.q.n; i++) {
         const T = LENS[i], one = S.q.n === 1, l0 = S.lights[i], d0 = Math.max(camera.near, i ? T[3] : one ? T[0] : 0), d1 = i || one ? T[2] : ends[0];
         U.r3Casc.value[i].set(T[0], T[1], T[2]);
-        if (i) { S.cars[i - 1].shadow.needsUpdate = true; fit(S.cars[i - 1], i, d0, d1, camera, tx, ty, sunDir); }
+        if (i) { S.cars[i - 1].shadow.needsUpdate = true; fitLens(S.cars[i - 1], i, d0, d1, camera, tx, ty, sunDir); }
         // (each map a frame after the one before, so no frame pays for two; until then its last picture still covers the ground.
         // Again half a second after a cut: the scenery round the new camera is put in place over the first frames)
         const age = frame - lensAt, due = force || one || (i > 0 && (lastPos[i].distanceToSquared(camera.position) > (lens * 0.16) ** 2 || lastDir[i].dot(_d) < TURN[i] || age === i - 1 || age === 30 + i));
         l0.shadow.needsUpdate = due;
-        if (due) { lastPos[i].copy(camera.position); lastDir[i].copy(_d); fit(l0, i, d0, d1, camera, one ? tx : tx + PAD[i], ty, sunDir); }
+        if (due) { lastPos[i].copy(camera.position); lastDir[i].copy(_d); fitLens(l0, i, d0, d1, camera, one ? tx : tx + PAD[i], one ? ty : ty + 0.05, sunDir); }
       }
       U.r3ShadowEnd.value = LENS[S.q.n - 1][2];
       force = false;
@@ -228,6 +228,29 @@
   }
 
   // fit light l to slice i (view depth d0 to d1)
+  // A long lens sees a strip of ground, a few dozen metres wide and hundreds long, and sees it nearly edge on. A square map
+  // round it gave every texel 11 cm, twelve pixels of the picture under a car, and the cars' shadows were soft smears. Laid
+  // along the view the same map has its 11 cm where they are foreshortened to nothing, and 3 cm across the picture.
+  const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _p = new THREE.Vector3();
+  function fitLens(l, i, d0, d1, camera, tx, ty, sunDir) {
+    camera.getWorldDirection(_y); _y.addScaledVector(sunDir, -_y.dot(sunDir));
+    if (_y.lengthSq() < 0.02) return fit(l, i, d0, d1, camera, tx, ty, sunDir); // (looking along the sun: no long side)
+    _y.normalize(); _x.crossVectors(_y, sunDir);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let k = 0; k < 8; k++) {
+      const d = k & 1 ? d1 : d0; _p.set(k & 2 ? d * tx : -d * tx, k & 4 ? d * ty : -d * ty, -d).applyMatrix4(camera.matrixWorld);
+      const x = _p.dot(_x), y = _p.dot(_y), z = _p.dot(sunDir);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    const size = l.shadow.mapSize.x, hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, hz = (z1 - z0) / 2, ux = 2 * hx / size, uy = 2 * hy / size, texel = Math.max(ux, uy);
+    _c.set(0, 0, 0).addScaledVector(_x, Math.round((x0 + x1) / 2 / ux) * ux).addScaledVector(_y, Math.round((y0 + y1) / 2 / uy) * uy).addScaledVector(sunDir, (z0 + z1) / 2);
+    const cam = l.shadow.camera; cam.up.copy(_y);
+    cam.right = hx; cam.left = -hx; cam.top = hy; cam.bottom = -hy; cam.near = 0.5; cam.far = 2 * hz + BACK;
+    cam.updateProjectionMatrix();
+    l.target.position.copy(_c); l.position.copy(_c).addScaledVector(sunDir, hz + BACK);
+    l.updateMatrixWorld(); l.target.updateMatrixWorld();
+    l.shadow.bias = -Math.max(BIAS[i], texel * 0.4) / cam.far; l.shadow.normalBias = texel * 0.6;
+  }
   function fit(l, i, d0, d1, camera, tx, ty, sunDir) {
     // bounding sphere of the slice: centred on the view axis, radius to its far corners
     const cz = (d0 + d1) / 2;
@@ -239,7 +262,7 @@
     _c.applyMatrix4(_mi);
     _c.x = Math.round(_c.x / texel) * texel; _c.y = Math.round(_c.y / texel) * texel;
     _c.applyMatrix4(_m);
-    const cam = l.shadow.camera;
+    const cam = l.shadow.camera; cam.up.set(0, 1, 0);
     cam.left = cam.bottom = -r; cam.right = cam.top = r;
     cam.near = 0.5; cam.far = r + BACK + r;
     cam.updateProjectionMatrix();
