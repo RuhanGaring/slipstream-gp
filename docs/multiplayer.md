@@ -38,6 +38,11 @@ over, and a guest whose host is silent is told that the connection is lost and i
 time.) While a page itself stands still, only the first second of that counts as the other side's silence, so on a very busy
 computer both come later (`node tools/nettest.js weak`, on a made up clock).
 
+Where a car stands along the road is looked for on from its last place, downhill to the nearest point. After a silence of more
+than 0.6 s, or when it is put somewhere else, the whole circuit is looked at instead, or it could end on a road that runs
+beside its own, thousands of metres out in the order (`GEN2=1 IDS=a,b node tools/nettest.js road` for the circuits named,
+`place` in a race with silences of 3 to 12 s).
+
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
 wheels are drawn from the same pose as the car in the same frame.
@@ -206,5 +211,5 @@ Rewinds, pausing, moving the host to another player, joining a race that is runn
 
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak smooth
+    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak road place smooth
     TRACK=montaurele V=1 node tools/nettest.js race
