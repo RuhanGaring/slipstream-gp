@@ -9,7 +9,7 @@ import path from 'node:path';
 import { openName, badName, tidyName } from './src/names.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), wait = ms => new Promise(r => setTimeout(r, ms));
-const WR = [process.env.WRANGLER, path.join(here, 'node_modules/wrangler/bin/wrangler.js'), 'E:/f1/env/mpsrv/node_modules/wrangler/bin/wrangler.js'].find(p => p && fs.existsSync(p)), PORT = 8972;
+const WR = [process.env.WRANGLER, path.join(here, 'node_modules/wrangler/bin/wrangler.js'), 'E:/f1/env/mpsrv/node_modules/wrangler/bin/wrangler.js'].find(p => p && fs.existsSync(p)), PORT = +process.env.PORT || 8972, RELAY = PORT + 1; // (PORT=: somebody else's server has that one)
 let bad = 0; const ck = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) bad++; return ok; };
 
 // ----- the relay's stand-in: hands out logins, voids them, and remembers both -----
@@ -19,12 +19,12 @@ const turn = http.createServer((q, r) => {
     const m = /^\/v1\/turn\/keys\/testkey\/credentials\/(.+)$/.exec(q.url); if (!m || q.headers.authorization !== 'Bearer testsecret' || relay.down) { r.writeHead(500).end('no'); return; }
     if (m[1] === 'generate-ice-servers') { const u = 'user' + relay.given.length; relay.given.push({ u, ttl: JSON.parse(b).ttl }); r.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:5349?transport=tcp', 'turn:turn.cloudflare.com:443?transport=udp', 'turn:turn.cloudflare.com:80?transport=tcp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: u, credential: 'c' + u }] })); } else { relay.void.push(decodeURIComponent(m[1].replace(/\/revoke$/, ''))); r.writeHead(204).end(); }
   });
-}).listen(8973, '127.0.0.1');
+}).listen(RELAY, '127.0.0.1');
 
 // ----- the server -----
 let dev = null, dir = '';
 async function start(vars) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:8973', STAND_IN: 'for tests only' }, vars);
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:' + RELAY, STAND_IN: 'for tests only' }, vars);
   dev = spawn(process.execPath, [WR, 'dev', '--local', '--port', PORT, '--ip', '127.0.0.1', '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(V).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: here, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; }); dev.log = () => log;
   for (let k = 0; k < 1200; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');

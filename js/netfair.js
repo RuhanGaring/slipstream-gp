@@ -21,26 +21,29 @@
   const F1 = G.F1, U = F1.U, NS = F1.NetSim, Tracks = F1.Tracks; if (!NS) return;
   const HZ = NS.HZ, g = 9.81, RHO = 1.225;
   const P = {
+    late: 1.2, settle: 6,      // s a state may be older (or newer) than the race here; s after a stop until all counts again
     gap: 0.6, calm: 2.5,       // s without a state after which all begins anew; s left out after anything that may have moved the car
-    near: 8, wall: 1.2,        // m: another car this close (middle to middle), a barrier this close to its side
+    near: 8, wall: 1.2,        // m: another car this close (middle to middle), a barrier this close to its nose, tail or side
+    knock: 1.5, over: 1,       // x what the tyres hold, from one state to the next: something was hit; s left out after it
     drive: 0.93, k: 0.97, ice: 0.533, // the shares of its power that reach the road (js/car.js E2)
     help: 1.06,                // the catch-up help's most (js/netrules.js)
     quant: 32e3,               // J the battery's charge may be off by, as it is told in 255 steps
     aM: 0.3, aCase: 1.5,       // m/s2 to spare; m/s too much on one straight that make a case
-    cT: 0.15, cM: 0.03, cCase: 0.05, // s over which the pull is measured; share to spare; share x s that make a case
-    grip: 1,                   // the hardest an honest car was ever seen to pull, as a share of gripMax below (tools/cheattest.js)
+    cT: 0.15, cM: 0.1, cCase: 0.05, // s over which the pull is measured; share to spare (a person was seen at 1.06, the game's own drivers at 0.95); share x s that make a case
+    grip: 1,                   // what the tyres hold, as a share of gripMax below
     mM: 0.008, mCase: 4,       // share to spare, m
     lap: 0.9,                  // of the circuit's reference lap
+    jump: 10,                  // m further on than it could have driven, when a car was put elsewhere
     cut: 15, through: 3,       // m gained beside the road; m beyond a barrier
     apart: 4,                  // s between two cases of one kind
     need: { a: 3, c: 3, m: 3, l: 2, x: 3, j: 2 },
   };
   const PIT = 1, OT = 4, GHOST = 16, RET = 32, FIN = 64, INC = 128, HELD = 512; // (the flags of a state, js/netsim.js putCar)
-  const r1 = v => Math.round(v * 10) / 10;
+  const _loc = {}, r1 = v => Math.round(v * 10) / 10;
 
   class Fair {
     constructor(net, o) {
-      this.net = net; this.race = net.race; this.decl = new Map(); this.q = new Map(); this.rows = new Map(); this.fresh = false; this.told = 0; this.seen = 0;
+      this.net = net; this.race = net.race; this.decl = new Map(); this.q = new Map(); this.rows = new Map(); this.fresh = false; this.told = 0; this.seen = this.used = 0;
       const { take, event, mail, flush } = net, F = this, safe = (f, ...a) => { try { f.apply(F, a); } catch (e) { if (!F.broke) console.error('netfair:', e); F.broke = true; } };
       net.take = function (id, b, dv, at, stamp) { const tp = b.has ? b.tpN : -1; take.call(net, id, b, dv, at, stamp); if (b.t === stamp && F.mine(id)) safe(F.state, id, b, stamp, tp); };
       net.event = function (from, m) { const c = Array.isArray(m) && net.race.cars[m[1]], was = c ? [c.lapTimes.length, c.warnings] : null, ok = event.call(net, from, m); if (ok && c && F.mine(c.id)) safe(F.said, c, m, was); return ok; };
@@ -65,30 +68,44 @@
 
     // ----- a state has come in -----
     state(id, b, n, tp) {
-      const race = this.race, tr = race.track, c = race.cars[id], f = b.f, t = n / HZ, v = Math.hypot(b.pvx, b.pvy), i = Math.min(tr.N - 1, Math.max(0, Math.floor(b.ps / tr.ds))), q = this.q.get(id), now = { n, x: b.px, y: b.py, vx: b.pvx, vy: b.pvy, v, soc: b.soc, i, d: b.pd, dist: b.pdist };
+      const race = this.race, tr = race.track, c = race.cars[id], f = b.f, t = n / HZ, v = Math.hypot(b.pvx, b.pvy), q = this.q.get(id), now = { n, x: b.px, y: b.py, vx: b.pvx, vy: b.pvy, v, soc: b.soc, i: 0, d: 0, s: 0, dist: 0 };
       this.seen++;
+      // (where on the circuit, found here: searched for all round it after a gap, or when it seems to be nowhere near the road. From
+      // the last place on, the search can end on another stretch of road that runs beside)
+      const loc = Tracks.locate(tr, now.x, now.y, q ? q.last.i : -1, _loc); if (q && (n - q.last.n > P.gap * HZ || b.tpN !== tp || Math.abs(loc.d) > 25)) Tracks.locate(tr, now.x, now.y, -1, loc);
+      const i = now.i = loc.i; now.d = loc.d; now.s = loc.s; if (q) { const L = tr.L, ds = ((now.s - q.last.s + L / 2) % L + L) % L - L / 2; now.dist = q.last.dist + ds; }
       if (!q) { this.q.set(id, { last: now, till: n + P.calm * HZ, S: { a: 0, c: 0, m: 0 }, top: { a: 0, c: 0, m: 0 }, tow: 1, x: 0, credit: P.quant, ring: [], out: null }); return; }
       const p = q.last, dt = (n - p.n) / HZ; if (!(dt > 0)) return; q.last = now;
-      // (nothing explains this but a changed place: further on by more than the fastest car could have gone. Being set back on the road goes 20 m back)
-      const on = now.dist - p.dist, far = 115 * dt + 60; if (race.green && on > far && !(f & (PIT | HELD))) this.case(c, 'j', t, on, 115 * dt);
-      if (dt > P.gap || b.tpN !== tp || !race.green || f & (PIT | RET | FIN | INC | HELD) || f & GHOST && !race.byLap || race.sc && race.sc.state !== 'none' || c.contactT > 0) { this.calm(q, n); return; }
+      // (a page that stood still, here or there: its states come late, and in a heap. The race around them is not the one they
+      // were made in, and the car may be put right by a good way. Until some seconds after, how far it has come is therefore
+      // counted from before the stop, over all the time since; nothing else is counted)
+      const late = Math.abs(this.net.n - n) > P.late * HZ; if (dt > P.gap || late) { if (!q.from) q.from = p; q.fromTill = n + P.settle * HZ; } else if (q.from && n > q.fromTill) q.from = null;
+      // (nothing explains this but a changed place: further on by more than the fastest car could have gone. Being set back on the road goes 20 m back.
+      // A state says itself when its car was put somewhere else, js/netsim.js counts it: then less is enough)
+      const o0 = q.from || p, span = (n - o0.n) / HZ, on = now.dist - o0.dist, far = 115 * span + (b.tpN !== tp && !q.from ? P.jump : 60); if (race.green && on > far && Math.hypot(now.x - o0.x, now.y - o0.y) > far && 115 * span < tr.L / 3 && !(f & (PIT | HELD))) this.case(c, 'j', t, on, 115 * span);
+      if (dt > P.gap || late || q.from || b.tpN !== tp || !race.green || f & (PIT | RET | FIN | INC | HELD) || f & GHOST && !race.byLap || race.sc && race.sc.state !== 'none' || c.contactT > 0) { this.calm(q, n); return; }
       // the other cars, as they stand here
       if (!race.byLap) for (const o of race.cars) if (o !== c && !o.retired && (o.x - c.x) ** 2 + (o.y - c.y) ** 2 < P.near * P.near) { this.calm(q, n); return; }
       // the barriers: beside one, nothing counts; beyond one, that does
       const side = now.d > 0 ? 1 : 0, face = tr.barr && tr.barr[side] ? tr.barr[side][i] : 1e9, ad = Math.abs(now.d), pit = Math.abs(tr.pit && !isNaN(tr.pit.off[i]) ? tr.pit.off[i] : 0) + (tr.pit && tr.pit.lane || 0);
       if (ad > Math.max(face, pit) + P.through && face > 2) { if (n >= q.till && !q.beyond) this.case(c, 'x', t, ad - face, 0); q.beyond = true; this.calm(q, n); return; }
-      q.beyond = false; if (face - ad - 1 < P.wall) { this.calm(q, n); return; }
+      // (a car that comes at it nose first touches it with its middle still 3 m away)
+      q.beyond = false; const ang = b.ph == null ? 1 : Math.abs(Math.sin(b.ph - Math.atan2(tr.ty[i], tr.tx[i]))), to = Math.max(Math.abs(now.vx * tr.nx[i] + now.vy * tr.ny[i]), Math.abs(p.vx * tr.nx[i] + p.vy * tr.ny[i]));
+      if (face - ad < 1 + 2 * ang + P.wall + to * dt) { this.calm(q, n); return; }
+      // (tyres pull for a while, a hit is over at once: a post, a kerb's end, a car that was not seen to touch)
+      const G0 = this.gripMax(c, Math.max(v, p.v), this.decl.get(id) || { cl: 1, cd: 1 }, tr.bank ? tr.bank[i] : 0, tr.ddz ? tr.ddz[i] : 0);
+      if (Math.hypot(now.vx - p.vx, now.vy - p.vy) > (G0 * P.knock + 5) * dt + 0.3) { if (n - (q.hit || -1e9) > 0.5 * HZ) this.calm(q, n, P.over); q.hit = n; }
       const d = this.decl.get(id) || { cl: 1, cd: 1 }, vm = (v + p.v) / 2, dz = tr.dz ? tr.dz[i] : 0, sp = c.spec, m = sp.mass + c.fuel;
       // (the tow and the flaps: the best of the last second)
       q.tow = Math.min(q.tow + dt * 0.3, c.dragMul == null ? 1 : c.dragMul); q.x = tr.xzone && tr.xzone[i] ? 0.5 : Math.max(0, q.x - dt);
-      const steady = n >= q.till; if (!steady) { q.credit = P.quant; return; }
+      const steady = n >= q.till; if (!steady) { q.credit = P.quant; return; } this.used++;
 
       // m: the way against the speed. (Between two states the car may have been quicker than at either)
       const way = Math.hypot(now.x - p.x, now.y - p.y), told = vm * dt + 6 * dt * dt; this.add(c, q, 'm', t, way - told - P.mM * told, P.mCase, way, told, n);
 
       // a: speed gained against what the engine, the battery (as far as its charge went down) and the road down give
       q.credit = Math.min(120e3, q.credit + Math.max(0, p.soc - now.soc) * sp.battery); const kS = this.power(c) / F1.Car.SPEC.power, kJ = Math.min(q.credit, this.kMax(vm, f & OT) * kS * dt); q.credit -= kJ;
-      const G0 = this.gripMax(c, vm, d, tr.bank ? tr.bank[i] : 0, tr.ddz ? tr.ddz[i] : 0), W = P.drive * (this.power(c) * (sp.iceShare || P.ice) + P.k * kJ / dt) * (this.net.rules && this.net.rules.help ? P.help : 1);
+      const W = P.drive * (this.power(c) * (sp.iceShare || P.ice) + P.k * kJ / dt) * (this.net.rules && this.net.rules.help ? P.help : 1);
       const drag = 0.5 * RHO * sp.CdA * d.cd * (q.x > 0 ? sp.xModeCd || 0.68 : 1) * q.tow * 0.96 * vm * vm / m, most = Math.min(W / m / Math.max(8, vm), G0) - drag - g * dz;
       this.add(c, q, 'a', t, v - p.v - (most + P.aM) * dt, P.aCase, (v - p.v) / dt, most, n);
 
@@ -108,14 +125,17 @@
     }
     // the car's full power as its team has it (js/race.js gives the cars of others the AI's share of it)
     power(c) { const k = c !== this.race.player && this.race.diff && this.race.diff.power || 1; return c.spec.power / k; }
-    calm(q, n) { q.till = n + P.calm * HZ; q.S.a = q.S.c = q.S.m = 0; q.ring.length = 0; q.credit = P.quant; q.out = q.owe = null; }
+    calm(q, n, s = P.calm) { q.till = Math.max(q.till, n + s * HZ); q.S.a = q.S.c = q.S.m = 0; q.ring.length = 0; q.credit = P.quant; q.out = q.owe = null; }
     // too much of something adds up, less takes it away again; past the mark it is a case
     add(c, q, k, t, over, mark, got, most, n) {
+      // (nothing is ever made of a figure that is none)
+      if (!Number.isFinite(over + got + most)) { this.odd = (this.odd || 0) + 1; return; }
       const S = q.S; S[k] = Math.max(0, S[k] + over); if (!S[k]) q.top[k] = 0; else if (got - most > q.top[k]) { q.top[k] = got - most; q['w' + k] = [got, most]; }
       if (this.probe) this.probe('S' + k, c, S[k] / mark, Math.hypot(q.last.vx, q.last.vy), t);
       if (S[k] < mark) return; const w = q['w' + k] || [got, most]; if (k === 'a') this.case(c, k, t, S[k], 0); else if (k === 'm') this.case(c, k, t, S[k], 0); else this.case(c, k, t, w[0], w[1]); S[k] = 0; q.top[k] = 0;
     }
     case(c, k, t, got, most) {
+      if (!Number.isFinite(got + most + t)) return;
       const id = c.id + k; let r = this.rows.get(id); if (!r) this.rows.set(id, r = { c: c.id, k, n: 0, at: -1e9, t: 0, got: 0, most: 0, lap: 0 }); if (t - r.at < P.apart) return;
       r.at = t; r.n = Math.min(999, r.n + 1); if (got - most > r.got - r.most || r.n === 1) { r.t = t; r.got = got; r.most = most; r.lap = U.clamp(c.lap | 0, 0, 999); } if (this.probe) this.probe('case', c, k, got, most, t); if (r.n >= P.need[k]) this.fresh = true;
     }
