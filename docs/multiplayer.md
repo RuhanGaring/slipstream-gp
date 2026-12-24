@@ -138,8 +138,9 @@ direct connections; those players need a relay (TURN), which does not exist yet.
 With a room server (`CFG.cloud`) the host's lobby shows a code of six letters and digits, and a link with `?room=CODE`.
 The guest types the code or opens the link and presses Join; the offer and the answer then travel through the room
 (`Session.openRoom` for the host, `Session.enterRoom` for a guest) and the guest leaves the server as soon as the direct
-connection stands. Opening the link connects nothing. If the server does not answer within three seconds the lobby says
-so in one sentence and the links and answer codes remain. If the host's line to the server breaks, the room is opened
+connection stands. Opening the link connects nothing. If the server does not answer a host within three seconds, or a
+guest within eight seconds and then once more, the screen says so in one sentence; the links and answer codes remain. (A
+computer that is just building a circuit answers late.) If the host's line to the server breaks, the room is opened
 again by itself with the same code. During a race people come in only to watch (below). Showing somebody out changes the code. What the
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 

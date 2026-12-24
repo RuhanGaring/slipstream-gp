@@ -159,13 +159,14 @@
     return Promise.resolve(w);
   }
   // (key: the host's, which lets it back into its own room. The server's first word is ok, or no and why. What fails, fails
-  // with why: none, full, racing or taken as the server says, and server when there is none to be had within three seconds)
-  function cloudWire(room, key) {
+  // with why: none, full, racing or taken as the server says, and server when there is none to be had within ms, three
+  // seconds if nothing is said)
+  function cloudWire(room, key, ms) {
     return new Promise((ok, no) => {
       let ws, inside = false; const err = why => Object.assign(new Error('room server: ' + why), { why });
       try { ws = new WebSocket(CFG.cloud.replace(/\/$/, '') + '/room/' + room + (key ? '?host=' + key : '')); } catch (e) { no(err('server')); return; }
       const end = why => { clearTimeout(late); clearInterval(w.t); if (!inside) no(err(why)); else if (w.ondown) { const f = w.ondown; w.ondown = null; f(why); } };
-      const w = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => { w.ondown = w.onmsg = null; clearInterval(w.t); ws.close(); } }, late = setTimeout(() => { end('server'); ws.close(); }, 3000);
+      const w = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => { w.ondown = w.onmsg = null; clearInterval(w.t); ws.close(); } }, late = setTimeout(() => { end('server'); ws.close(); }, ms || 3000);
       ws.onmessage = e => {
         w.at = now(); if (typeof e.data !== 'string' || e.data.length > 1600 || e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
         if (!FROM_ROOM.some(f => f(m))) return;
@@ -678,8 +679,12 @@
       const send = code => { if (!this.over) W.send({ t: 'offer', to: m.from, code }); }, q = await this.invite(m.from, send).catch(() => null); if (q) send(q.code);
     }
     // A guest's: ask, answer the offer that comes, and hang up as soon as the direct connection stands
+    // (a computer that is building a circuit answers late, and so may the server: eight seconds, and once more by itself
+    // before it says that there is no server. What the server itself says counts at once)
     async enterRoom(code, wireOf) {
-      this.state = 'joining'; this.code = code; let W = null; try { W = await wireOf(code, ''); } catch (e) { this.end({ none: 'noroom', full: 'full', racing: 'racing' }[e.why] || 'noserver'); return; }
+      this.state = 'joining'; this.code = code; let W = null, no = null;
+      for (let k = 0; k < 2 && !W && !this.over; k++) try { W = await wireOf(code, '', 8000); } catch (e) { no = e.why || 'server'; if (no !== 'server') break; if (!k) await new Promise(f => setTimeout(f, 1000)); }
+      if (!W) { this.end({ none: 'noroom', full: 'full', racing: 'racing' }[no] || 'noserver'); return; }
       if (this.over) { W.close(); return; }
       this.wire = W; const my = someOf(12, 'abcdefghijklmnopqrstuvwxyz0123456789'); let had = false, id = 0, late = false;
       W.ondown = why => { this.wire = null; if (!had) this.end(why === 'none' ? 'noroom' : 'noserver'); };

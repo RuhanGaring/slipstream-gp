@@ -649,7 +649,7 @@ T.silent = async () => {
 T.room = async () => {
   if (!process.env.ROOMS) { say(true, 'room', 'not run: ROOMS=ws://127.0.0.1:8970 with the room server running'); return; }
   page(); document.querySelector = document.querySelector || (() => null);
-  const N = page(), G = globalThis, keep = { rtc: G.RTCPeerConnection, ws: G.WebSocket, gm: F1.Game }, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, sockets = [], peers = new Map(), url = process.env.ROOMS;
+  const N = page(), G = globalThis, keep = { rtc: G.RTCPeerConnection, ws: G.WebSocket, gm: F1.Game }, bad = [], slowIn = [], ck = (ok, what) => { if (!ok) bad.push(what); }, sockets = [], peers = new Map(), url = process.env.ROOMS;
   const two = [N]; for (let i = 0; i < 9; i++) { F1.Net = null; two.push(page()); } F1.Net = N; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {} };
   G.WebSocket = class extends keep.ws { constructor(u) { super(u, { headers: { Origin: 'http://localhost:8961' } }); sockets.push(this); } };
   G.RTCPeerConnection = class {
@@ -682,12 +682,19 @@ T.room = async () => {
   const n0 = H.players.size + H.invites.size; for (const m of ['{"t":"join","from":{}}', '{"t":"join","from":"UPPER"}', '[1]', 'null', '{"t":"answer","from":"abcd","code":5}', '{"t":"offer","to":"abcd","code":"slip-<b>"}', '{', '{"t":"join","__proto__":{"from":"abcd"}}', 'x'.repeat(9000)]) sockets.filter(q => q.readyState === 1).forEach(q => q.onmessage({ data: m })); await rest(80); ck(H.players.size + H.invites.size === n0, 'rubbish from the server was taken');
   // a flood at the door costs a few connections, not hundreds
   for (let i = 0; i < 300; i++) H.asked({ t: 'join', from: 'flood' + i }, H.wire); await rest(100); ck(H.invites.size <= 10, `a flood opened ${H.invites.size} connections`);
-  // the host leaves: the room is gone. No server, and one that never answers: said within three seconds or so
+  // a server that is slow to answer a guest: five seconds; and one that does not answer at all until it is asked again
+  { const net = require('net'), at = new URL(url), waits = [5000]; const slowly = net.createServer(q => { const ms = waits.length ? waits.shift() : 0, got = []; const keepIt = d => got.push(d); q.on('error', () => {}); q.on('data', keepIt); if (ms < 0) return; setTimeout(() => { const o = net.connect(+at.port, at.hostname, () => { q.off('data', keepIt); for (const d of got) o.write(d); q.pipe(o); o.pipe(q); }); o.on('error', () => q.destroy()); q.on('close', () => o.destroy()); }, ms); });
+    await new Promise(k => slowly.listen(0, '127.0.0.1', k)); const c0 = H.cloud.code; H.kick(H.players.get(more[2].me).id); ck(await until(() => H.cloud.state === 'open' && H.cloud.code !== c0), 'no new room');
+    N.CFG.cloud = 'ws://127.0.0.1:' + slowly.address().port; for (const p of two) p.CFG.cloud = N.CFG.cloud;
+    for (const [what, w, ms] of [['after 5 s', 5000, 9000], ['only the second time', -1, 14000]]) { waits.length = 0; waits.push(w); const t = Date.now(), q = join(8, H.cloud.code), ok = await until(() => q.state === 'lobby' || q.over, ms) && q.state === 'lobby'; ck(ok, `a server that answers ${what}: ${q.state} ${q.why}`); slowIn.push(((Date.now() - t) / 1000).toFixed(1)); q.leave(); await until(() => ![...H.players.values()].some(p => p.name === 'Guest 8')); await rest(200); }
+    N.CFG.cloud = url; for (const p of two) p.CFG.cloud = url; slowly.close(); }
+  // the host leaves: the room is gone. No server, and one that never answers: the host's side says so within three seconds or
+  // so, the guest's after it has asked twice
   const last = H.cloud.code; H.leave(); await rest(150); const e = join(8, last); ck(await until(() => e.over) && e.why === 'noroom', 'the host has left: ' + e.why);
   const mute = require('net').createServer(() => {}); await new Promise(k => mute.listen(0, '127.0.0.1', k)); const took = [];
-  for (const [what, to] of [['no server', 'ws://127.0.0.1:9'], ['a mute server', 'ws://127.0.0.1:' + mute.address().port]]) { N.CFG.cloud = to; const t = Date.now(), h2 = N.host({ name: 'Host', team: 0, driver: 0 }), g3 = join(1, code); h2.openRoom(N.cloudWire); ck(await until(() => h2.cloud.state === 'off' && g3.over, 5000) && g3.why === 'noserver', `${what}: ${h2.cloud.state} ${g3.why}`); took.push(((Date.now() - t) / 1000).toFixed(1)); ck((await h2.invite()).code.startsWith('slip-'), what + ': no link either'); h2.leave(); }
+  for (const [what, to] of [['no server', 'ws://127.0.0.1:9'], ['a mute server', 'ws://127.0.0.1:' + mute.address().port]]) { N.CFG.cloud = to; const t = Date.now(), h2 = N.host({ name: 'Host', team: 0, driver: 0 }), g3 = join(1, code); h2.openRoom(N.cloudWire); ck(await until(() => h2.cloud.state === 'off', 5000) && await until(() => g3.over, 19000) && g3.why === 'noserver', `${what}: ${h2.cloud.state} ${g3.why}`); took.push(((Date.now() - t) / 1000).toFixed(1)); ck((await h2.invite()).code.startsWith('slip-'), what + ': no link either'); h2.leave(); }
   mute.close(); for (const q of sockets) q.close(); N.CFG.cloud = ''; G.RTCPeerConnection = keep.rtc; G.WebSocket = keep.ws; F1.Game = keep.gm;
-  say(!bad.length, 'room', bad.length ? bad.join('; ') : `a code, a wrong one, two at once, a break, a race, a full room, somebody shown out, rubbish, a flood, the host gone; no server noticed after ${took[0]} s, a mute one after ${took[1]} s`);
+  say(!bad.length, 'room', bad.length ? bad.join('; ') : `a code, a wrong one, two at once, a break, a race, a full room, somebody shown out, rubbish, a flood, the host gone; in after ${slowIn[0]} s when the server took 5 s, after ${slowIn[1]} s when it answered only the second time; no server noticed after ${took[0]} s, a mute one after ${took[1]} s`);
 };
 // js/game.js launch with a made up page: a multiplayer race given up at any moment of its loading, another race started at once
 T.quit = async () => {
