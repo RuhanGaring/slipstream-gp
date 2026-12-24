@@ -310,7 +310,7 @@
     a.p = Math.max(-0.7, Math.min(0.7, a.p + tilt * 0.35 * dt)); a.y = Math.max(-1.2, Math.min(1.2, a.y + turn * 0.5 * dt));
     camSaved = true;
   }
-  window.addEventListener('blur', () => { keys.clear(); if (Game.state === 'race' && !Game.paused) pause(); });
+  window.addEventListener('blur', () => { keys.clear(); if (Game.state === 'race' && !Game.paused) { if (Game.net) Game.net.away(true); else pause(); } });
   // (a phone counts the end of a tap as the gesture that may start sound, not the start)
   window.addEventListener('pointerup', () => Audio.init());
   window.addEventListener('touchend', () => Audio.init());
@@ -927,7 +927,7 @@
     if (F1.R3D) { F1.R3D.clock = Game.state === 'race' || Game.state === 'rewind' ? race.time : null; F1.R3D.rewindT = Game.state === 'rewind' && fb.P ? fb.P.T : null; }
     const tR3 = F1.Perf ? F1.Perf.t0() : 0;
     R3.render({
-      cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo, dt: Game.paused ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
+      cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo, dt: Game.paused && !Game.net ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
       assist: camMode === 'tv' ? null : assist, ghost: vw ? null : ghostPose(race),
       lightsOn: Game.state === 'replay' ? race.lightsOn : race.phase === 'lights' || race.phase === 'grid' ? race.lightsOn : 0,
       weather: race, sc: race.sc, scAhead, free: vw && vw.free, snap: vw && vw.snap,
@@ -1281,6 +1281,20 @@
     },
   };
 
+  // Multiplayer: the lobby's circuit is loaded while the players are still in the lobby, its data, sky and world a few
+  // milliseconds at a time (js/net.js prepare). A race started meanwhile waits for the build under way (launch).
+  // (netB: the world a multiplayer race is building; given up meanwhile, it finishes, and whatever loads next waits for it,
+  // or it would put its circuit in the place of the next one's. netLearn: that race's AI is learning)
+  let prepP = null, prepWant = null, netB = null, netLearn = false;
+  const netBusy = () => (prepP || netB ? Promise.all([prepP, netB].map(p => p && p.catch(() => {}))) : null);
+  Game.netPrep = id => {
+    prepWant = id;
+    const go = async () => { if (prepWant !== id) return false; await venueFor(id); if (prepWant !== id || Game.state !== 'menu') return false; await buildWorldAsync(Race.getTrack(id)); return true; };
+    const p = prepP = (netBusy() || Promise.resolve()).then(go, go), end = () => { if (prepP === p) prepP = null; };
+    p.then(end, end); return p;
+  };
+  Game.netPrepStop = () => { prepWant = null; }; // (the session is over: what has not begun is not built)
+
   // the first time the game opens it asks what kind of driver this is, sets everything for that
   // and goes straight to a race. The welcome never returns once answered.
   const WELCOME = {
@@ -1615,6 +1629,8 @@
 
   function launch(o) {
     if (launching) return;
+    const gone = () => !!(o.net && o.net.over); // (a multiplayer race given up while it loads, js/net.js: none of its later steps may touch the race started since)
+    if (gone()) return;
     // (a circuit no list offers any more, reached by its id: its code and data first, js/defaults.js)
     const old = oldData(o.track);
     if (old) {
@@ -1635,6 +1651,7 @@
     // so behind the black of the fade. Now the card is on screen first, the circuit is built
     // behind it, and its numbers, map and scene follow.
     const showLoading = () => {
+      if (gone()) return;
       Game.state = 'loading';
       // a restart comes here straight from the race: its HUD must not show over the loading screen
       document.getElementById('hud').classList.add('off');
@@ -1649,10 +1666,12 @@
       fade.classList.remove('on');
     };
       const build = () => {
+        if (gone()) return;
         // a weekend times the AI's laps once, here behind the loading screen (and before the
         // session's own race resets the track's rubber)
         if ((o.quali != null || o.practice) && Game.weekend && !Game.weekend.ai) aiBaseTimes();
         const cfg = cfgFromFlow(o);
+        if (o.net) o.net.cfg(cfg); // (multiplayer: the settings the session has agreed on)
         // (the automatic quality's heavier changes, held back through the last race)
         { const was = heavyStep; autoHeavy(); if (heavyStep !== was && R3ok) R3.setQuality(autoGfx()); }
         const tB = performance.now();
@@ -1674,17 +1693,19 @@
         // hold the shot: continue on Enter once ready, or by itself after a few seconds
         let went = false;
         const goRace = () => {
-          if (went) return;
+          if (went || gone()) return;
           // (loaded in a hidden tab: the race starts when the game is looked at again, not unseen)
-          if (document.hidden) { const vis = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', vis); setTimeout(goRace, 300); }; document.addEventListener('visibilitychange', vis); return; }
+          if (document.hidden && !o.net) { const vis = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', vis); setTimeout(goRace, 300); }; document.addEventListener('visibilitychange', vis); return; }
           went = true;
           if (F1.Offline) F1.Offline.hold(false);
           fade.classList.add('on');
           setTimeout(() => {
+            if (gone()) { fade.classList.remove('on'); return; }
             load.on = false;
-            Game.race = race;
+            Game.race = race; Game.net = o.net || null;
             // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
-            if (!simLink && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
+            // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
+            if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
             Game.state = 'race'; Game.paused = false; Game.pitMenu = false;
             UIm.hide();
             document.getElementById('shade').className = '';
@@ -1728,19 +1749,20 @@
         const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
         const pc = Promise.resolve(R3ok ? R3.precompile(race.cars, race) : null).catch(() => {}).then(() => U.measure('race: shaders', t0));
         Promise.all([refl, pc])
-          .then(() => { tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
+          .then(() => { if (gone()) return null; tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
-          .then(() => { lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
-          .then(() => { lap('first pictures'); shown(1); loadAt(1); U.later(goRace, 300); });
+          .then(() => { if (gone()) return null; lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
+          .then(() => { if (gone()) return; lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,
       // so nobody ever races the unlearned AI
       const afterBuild = () => {
+      if (gone()) return;
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
       const st = (def.gen || def.light || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
-      if (st && st.state !== 'done') {
+      if (st && st.state !== 'done' && !(o.net && !o.net.host)) { // (a guest's machine drives no AI)
         const el = document.querySelector('#scr-loading .ld-learn');
         const show = s => {
           if (s.id === def.id) loadAt(0.3 + 0.12 * (s.p || 0));
@@ -1751,12 +1773,14 @@
         };
         const off = F1.LearnJob.onChange(show);
         show(F1.LearnJob.status(def.id));
-        const go = () => { off(); if (el) el.classList.remove('on'); U.later(build, 60); };
+        const go = () => { netLearn = false; off(); if (el) el.classList.remove('on'); U.later(build, 60); };
+        netLearn = !!o.net;
         // (a run that failed goes again; only after three does the race go ahead without it, as the
         // alternative is a loading screen that never ends)
         const learn = left => F1.LearnJob.start(def.id).then(() => {
+          if (gone()) { off(); return; }
           if (F1.LearnJob.status(def.id).state === 'done' || !left) go(); else learn(left - 1);
-        }, () => { if (left) learn(left - 1); else go(); });
+        }, () => { if (gone()) off(); else if (left) learn(left - 1); else go(); });
         learn(2);
       } else U.later(build, 60);
     };
@@ -1766,10 +1790,15 @@
       // part, once the venue's sky and light probe are in)
       // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
       // a few milliseconds at a time, so the map keeps moving)
-      venueFor(def.id).then(() => afterPaint(() => {
+      const busy = netBusy();
+      (busy ? busy.then(() => gone() ? null : venueFor(def.id)) : venueFor(def.id)).then(() => gone() ? null : afterPaint(() => {
+        if (gone()) return;
         const tL = performance.now();
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
-        buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e)).then(() => {
+        const built = buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e));
+        if (o.net) { netB = built; built.then(() => { if (netB === built) netB = null; }); }
+        built.then(() => {
+          if (gone()) return;
           startLoadScene(def.id, Game.flow.team || 0);
           U.measure('race: loading scene', tL);
           loadAt(0.3);
@@ -1778,6 +1807,7 @@
       }), err => {
         // (a real circuit whose data could not be fetched, offline before it was ever downloaded:
         // back to the menu, not a loading screen that never ends)
+        if (gone()) return;
         console.warn('circuit could not be loaded', err);
         launching = false;
         if (F1.Offline) F1.Offline.hold(false);
@@ -1856,7 +1886,11 @@
     else requestAnimationFrame(() => requestAnimationFrame(() => U.later(go, 480)));
   };
 
+  Game.launchNet = o => launch(o);
+  // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
+  Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
   Game.restart = () => {
+    if (Game.lastLaunch && Game.lastLaunch.net) return; // (a multiplayer race starts from its lobby only)
     setBlur(false);
     if (F1.Viewer) F1.Viewer.stop();
     if (mouse.on) setMouseSteer(false, true);
@@ -1867,7 +1901,8 @@
 
   Game.quitToMenu = () => {
     setBlur(false);
-    if (F1.Profile && Game.race && Game.race.player && !Game.spectate && !Game.race.autoPlayer && !Game.race.scored) F1.Profile.addSession(Game.race);
+    const net = Game.net; Game.net = null; if (net) net.left();
+    if (F1.Profile && Game.race && Game.race.player && !net && !Game.spectate && !Game.race.autoPlayer && !Game.race.scored) F1.Profile.addSession(Game.race);
     if (F1.Viewer) F1.Viewer.stop();
     Game.spectate = false; Game.replay = null;
     if (mouse.on) setMouseSteer(false, true);
@@ -1883,7 +1918,7 @@
       // for seconds and it stood behind the menus)
       if (R3ok) R3.wipe();
       document.getElementById('shade').className = 'on';
-      UIm.go('main');
+      if (net) net.home(); else UIm.go('main');
       Audio.musicStart();
       fade.classList.remove('on');
     }, 380);
@@ -1914,7 +1949,7 @@
     HUD.pit(null);
     document.getElementById('shade').className = 'pause';
     unlockMouse();
-    setBlur(true);
+    if (Game.net) Game.net.menu(true); else setBlur(true);
     if (F1.Viewer) F1.Viewer.hide(true);
     UIm.go('pause', { race: Game.race });
   }
@@ -1924,6 +1959,7 @@
   Game.backToResults = screen => { document.getElementById('shade').className = 'full'; screen(); };
   Game.resume = () => {
     setBlur(false);
+    if (Game.net) Game.net.menu(false);
     if (F1.Viewer) F1.Viewer.hide(false);
     Game.paused = false;
     if (mouse.on) { mouse.v = 0; lockMouse(); }
@@ -1942,7 +1978,7 @@
   const fbEl = () => document.getElementById('fb');
   function fbSetup(race) {
     const v = Game.raceDefaults.flashbacks == null ? 5 : Game.raceDefaults.flashbacks;
-    const can = F1.Flashback && !Game.spectate && race.mode !== 'tt' && race.quali == null && v !== 0;
+    const can = F1.Flashback && !race.net && !Game.spectate && race.mode !== 'tt' && race.quali == null && v !== 0;
     fb.ring = can ? new F1.Flashback.Ring(race, { step: 0.25, span: 30 }) : null;
     fb.left = v === 'inf' ? Infinity : +v; fb.used = 0; fb.slowT = 0; fb.P = null;
   }
@@ -2057,7 +2093,7 @@
     document.getElementById('shade').className = 'full';
     if (F1.Hints) F1.Hints.hide();
     const st = race.stats || {};
-    const scored = F1.Profile && !Game.spectate && !race.scored ? F1.Profile.addRace(race, { flashbacks: fb.used, walls: st.walls, hits: st.hits, daily: Game.lastLaunch && Game.lastLaunch.daily }) : null;
+    const scored = F1.Profile && !Game.spectate && !race.net && !race.scored ? F1.Profile.addRace(race, { flashbacks: fb.used, walls: st.walls, hits: st.hits, daily: Game.lastLaunch && Game.lastLaunch.daily }) : null;
     race.scored = race.scored || scored;
     UIm.go('results', { race, scored: race.scored, flashbacks: fb.used, stats: st });
   }
@@ -2203,6 +2239,8 @@
     }, 2000);
   }
   let frameFails = 0;
+  // (multiplayer: a hidden window gets no frames, and its race goes on: js/net.js calls this from a timer)
+  Game.netBeat = () => { const now = performance.now(); if (now - last < 90 || booted < 3) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; try { tick(dt); } catch (e) { console.error(e); } };
   function frame(now) {
     // frame rate limit (advanced graphics): skip display refreshes until the next frame is due
     const cap = Game.settings.gfx.fpsCap;
@@ -2262,23 +2300,24 @@
     const pad = pollPad();
     const wh = pollWheel(dt);
     tp = part('input', tp);
-    const race = Game.race;
+    // (N: a multiplayer race, js/net.js. It keeps its own time and never stands still, a menu over it or not)
+    const race = Game.race, N = Game.net, paused = Game.paused && !N;
     // the worker holds whenever the race does not run live: the page's copy is the race meanwhile
-    if (simLink && (simLink.race !== race || Game.state !== 'race' || Game.paused)) simLink.hold();
+    if (simLink && (simLink.race !== race || Game.state !== 'race' || paused)) simLink.hold();
     // behind the menus and the loading screen: the slats (js/menubg.js). Team and driver select show
     // the car instead, in the showroom (js/r3-showroom.js), where there is a 3D renderer.
     const showroom = Game.state === 'menu' && Game.show && R3ok && F1.R3Show;
     if (F1.MenuBg) F1.MenuBg.set(Game.state === 'loading' ? 'load' : Game.state === 'menu' && !showroom ? 'menu' : null, showroom);
-    if (race && Game.state === 'race' && !Game.paused) {
+    if (race && Game.state === 'race' && !paused) {
       // (just after a flashback the race eases back up to speed)
       let flow = 1;
       if (fb.slowT > 0) { fb.slowT -= dt; flow = U.lerp(1, 0.3, U.clamp(fb.slowT / FB_SLOW, 0, 1)); }
-      acc += dt * flow;
+      acc += N ? N.due(acc) : dt * flow;
       let n = 0;
       // after a slow frame the race catches up at most this many steps. On the potato and rock presets
       // (phones) it is low: catching up there spirals (more steps, a slower frame, more steps), a touch
       // of slow motion does not
-      const maxSteps = Game.settings.gfx.catchup || 40;
+      const maxSteps = N ? 240 : Game.settings.gfx.catchup || 40;
       const tSim = PF ? PF.t0() : 0;
       // on the sim's own thread: this frame's steps (and the player's controls for each) are asked
       // for, the answer to the last request is drawn (js/simworker.js)
@@ -2289,7 +2328,7 @@
         if (W.canSend) for (let s = 0; s < want; s++) { if (!Game.spectate) applyInput(race.player, DT, pad, wh); ctls.push(F1.SimWorker.input(race.player)); }
         const r = W.frame(W.canSend ? want : 0, ctls);
         if (r.sent > 0) { acc -= r.sent * DT; n = r.sent; if (PF) for (let s = 0; s < n; s++) PF.step(); }
-        if (acc > maxSteps * DT) acc = maxSteps * DT; // (a worker that falls behind: the race slows rather than piling up steps)
+        if (N) N.asked(n); else if (acc > maxSteps * DT) acc = maxSteps * DT; // (a worker that falls behind: the race slows rather than piling up steps)
       } else while (acc >= DT && n < maxSteps) {
         if (!Game.spectate) applyInput(race.player, DT, pad, wh);
         snapPoses(race);
@@ -2299,7 +2338,7 @@
       }
       if (PF) PF.add('sim', tSim);
       tp = PF ? PF.t0() : 0;
-      if (!W && n >= maxSteps) acc = 0;
+      if (N && !W) N.asked(n); else if (!W && n >= maxSteps) acc = 0;
       // the replay recorder: every car, twenty times a second
       if (race.rec) { race.rec.capture(); for (const f of race.fx) race.rec.contact(f); }
       if (fb.ring && race.green && !race.done) fb.ring.capture();
@@ -2325,12 +2364,12 @@
       // spectating: the viewer follows whoever it likes; the race ends with the last car home
       const focus = F1.Viewer.focus(race);
       race.lodFocus = focus;
-      if (!Game.paused) {
+      if (!paused) {
         F1.Viewer.update(race, dt);
         handleEvents(race);
         if (race.done) showResults();
       }
-      Audio.updateRace(race, focus, { mode: F1.Viewer.V.mode }, Game.paused);
+      Audio.updateRace(race, focus, { mode: F1.Viewer.V.mode }, paused);
     } else if (race && Game.state === 'rewind') {
       fbTick(dt);
     } else if (race && Game.state === 'replay' && Game.replay) {
@@ -2344,7 +2383,7 @@
       Audio.updateRace(race, F1.Viewer.focus(race), { mode: F1.Viewer.V.mode }, !P.playing || Math.abs(P.rate) < 0.2);
     } else if (race && Game.state === 'race') {
       const p = race.player;
-      if (!Game.paused) {
+      if (!paused) {
         handleEvents(race);
         if (R3ok && Game.settings.autoQ !== false && !document.hidden) { cpuStep(dt); drsStep(dt); autoStep(dt); }
         tp = part('events', tp);
@@ -2371,11 +2410,11 @@
         HUD.map(Game.world, race);
         tp = part('minimap', tp);
         // the flag, or a car that will not go on: a few seconds to take it in, then the results
-        if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
+        if (N) { if (race.done && race.result) showResults(); } else if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
           Race.classifyRest(race);
           showResults();
         } else if (race.done && Game.state === 'race' && (p.finished || p.retired)) showResults();
-        if (retireT > 0 && race.time - retireT > 4 && Game.state === 'race' && !race.qDone && (sessionOf(race) || race.mode === 'tt')) {
+        if (retireT > 0 && !N && race.time - retireT > 4 && Game.state === 'race' && !race.qDone && (sessionOf(race) || race.mode === 'tt')) {
           race.qDone = true;
           if (sessionOf(race)) endQuali(); else Game.quitToMenu();
         }
@@ -2387,15 +2426,15 @@
         }
       }
       tp = part('results', tp);
-      Audio.updateRace(race, p, cam, Game.paused);
+      Audio.updateRace(race, p, cam, paused);
       tp = part('audio', tp);
     }
     if (showroom) { clearOverlay(); F1.R3Show.render(dt, F1.Data.TEAMS[Game.show.team], Game.show.driver); }
     else if (Game.state === 'loading' && load.on) { if (!load.hold) { stepLoadScene(dt); drawLoadScene(dt); } }
-    else if (race && Game.state !== 'menu') {
+    else if (race && Game.state !== 'menu' && !(N && document.hidden)) {
       // draw the cars where they are between the last two fixed physics steps, not where the
       // last step left them: the number of steps per frame varies, and so would the motion
-      const live = Game.state === 'race' && !Game.paused;
+      const live = Game.state === 'race' && !paused;
       // (on the sim's own thread the copy drawn is the frame before's: js/simworker.js drawAt)
       const WD = live && simLink && simLink.race === race && simLink.usable && !simLink.held ? simLink : null;
       tp = part('other', tp);
