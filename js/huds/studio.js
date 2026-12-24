@@ -49,7 +49,7 @@
       e.hint.innerHTML = m.hints.map(([k, t]) => `<span class="k">${k.split(' ').map(x => (x === '/' ? '' : `<span class="key">${esc(x)}</span>`)).join(' ')}</span><span>${low(t)}</span>`).join('');
       S1.on(e.man, 'show', m.manual); size();
     },
-    rows: rowsOf,
+    rows: m => rowsOf(m),
     update(m) {
       const { text, on, style, cls } = HS(), U = F1.U;
       text(e.speed, m.speed); text(e.gear, m.gear); text(e.pos, m.pos);
