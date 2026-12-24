@@ -247,10 +247,10 @@
       this.peers = [...new Set(Object.values(cfg.who || {}))].filter(m => m !== this.me); // (the machines this one may hear of)
       const names = cfg.names || {};
       for (const k in names) { const c = race.cars[k]; if (!c) continue; const t = cleanName(names[k]); if (t) { c.driver = Object.assign({}, c.driver, { first: '', last: t }); } }
-      for (const c of this.humans) {
-        const code = c.driver.last.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
-        if (code.length === 3 && !race.cars.some(o => o.driver.code === code)) c.driver.code = code;
-      }
+      // (every player has a code of their own, never an AI driver's: the host has given them out, js/net.js)
+      const used = new Set(), given = cfg.codes || {};
+      for (const c of this.humans) { const g = given[c.id], code = isCode(g) && !used.has(g) ? g : codeFor(c.driver.last, used); used.add(code); c.driver = Object.assign({}, c.driver, { code }); }
+      this.seat = Object.values(cfg.who || {}).includes(this.me); // (false: this machine only watches)
       this.body = race.cars.map((c, i) => (this.who[i] === this.me ? null : new Body(c, race.track)));
       // what this machine measures on its own cars: speed, course and steering some steps back, and jumps
       const H = this.H = P.accN + 1; this.hv = new Float64Array(N * H); this.hw = new Float64Array(N * H); this.hs = new Float64Array(N * H); this.lastX = new Float64Array(N); this.lastY = new Float64Array(N); this.tp = new Uint8Array(N);
@@ -676,6 +676,9 @@
       this.say('done', null, '');
       return true;
     }
+    // for the screens. man: a person drives this car now; label: their name, or an AI driver's three letters
+    man(c) { return !!c.isPlayer && (this.seat || c !== this.race.player); }
+    label(c) { return this.man(c) ? c.driver.last.toUpperCase() : c.driver.code; }
     // a car changes hands: to this machine (the host takes a lost player's car, its AI drives on), or to another
     own(c, who) {
       const b = this.body[c.id], i = c.id;
@@ -823,6 +826,16 @@
   }
   function far(race, a, b) { const L = race.track.L; let d = Math.abs(a.loc.s - b.loc.s); if (d > L / 2) d = L - d; return d > 220; }
   // a player's name as it may be shown: letters, digits and a few signs, 16 at most (nothing that could be markup)
+  // A player's three letters on the timing board: the first of the name, else its first two and another one of it (that of
+  // the second word before the others), else a digit. Never one in use, never one of the game's own drivers
+  let ours = null;
+  const isCode = t => typeof t === 'string' && /^[A-Z0-9]{2,3}$/.test(t) && !(ours || (ours = new Set(F1.Data.TEAMS.flatMap(q => q.drivers.map(d => d[2]))))).has(t);
+  function codeFor(name, used) {
+    const w = name.normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().split(' ').filter(Boolean), t = w.join(''), a = t.slice(0, 2), ok = c => isCode(c) && !used.has(c);
+    if (ok(t.slice(0, 3))) return t.slice(0, 3);
+    if (t.length > 2) for (const x of w.slice(1).map(v => v[0]).join('') + t.slice(3)) if (ok(a + x)) return a + x;
+    for (let n = t ? 2 : 1; ; n++) { const c = (n < 10 ? a || 'P' : 'P') + n; if (ok(c)) return c; }
+  }
   function cleanName(t, n = 16) { return typeof t === 'string' ? t.slice(0, 200).normalize('NFC').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/'/g, '\u2019').replace(/\s+/g, ' ').trim().slice(0, n).trim() : ''; }
 
   // Where a car is drawn, for the page (js/game.js blendPoses): between its poses before (q) and after (c) the last step, a
@@ -842,5 +855,5 @@
     Object.defineProperty(race, 'net', { value: net, enumerable: false, configurable: true });
     return net;
   }
-  F1.NetSim = { WATCH: true, drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, air };
+  F1.NetSim = { WATCH: true, drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, isCode, codeFor, air };
 })(typeof window !== 'undefined' ? window : globalThis);

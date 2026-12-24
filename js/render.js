@@ -1363,16 +1363,8 @@
     ctx.restore();
   }
 
-  function drawGhost(ctx, ghost, t) {
-    if (!ghost) return;
-    const k = Math.floor(t * 20);
-    const n = ghost.pts.length / 3;
-    if (k >= n - 1) return;
-    const f = t * 20 - k;
-    const a = ghost.pts, i = k * 3, j = (k + 1) * 3;
-    const x = a[i] + (a[j] - a[i]) * f, y = a[i + 1] + (a[j + 1] - a[i + 1]) * f;
-    const h = a[i + 2] + U.wrapAngle(a[j + 2] - a[i + 2]) * f;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(h); ctx.globalAlpha = 0.38;
+  function drawGhost(ctx, g) {
+    ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.h); ctx.globalAlpha = 0.38;
     ctx.fillStyle = '#9fd3ff';
     ctx.fillRect(-2.6, -0.95, 5.5, 1.9);
     ctx.globalAlpha = 0.7; ctx.strokeStyle = '#d8eeff'; ctx.lineWidth = 0.12; ctx.strokeRect(-2.6, -0.95, 5.5, 1.9);
@@ -1413,10 +1405,10 @@
         const dA = ahead(m.apex);
         if (dA > 330 && ahead(m.exit) > 330) continue;
         // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
-        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car, performance.now() / 1000) : -1;
         if (bI >= 0 && ahead(bI) < 330 && ahead(bI) < ahead(m.apex)) {
-          const i = bI, p = P(i);
-          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(tr.ty[i], tr.tx[i]));
+          const p = F1.Raceline.linePoint(tr, bI, []);
+          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(p[3]);
           ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(-0.75, -2.75, 1.5, 5.5);
           ctx.fillStyle = '#ff3b30'; ctx.fillRect(-0.5, -2.5, 1.0, 5.0);
           ctx.restore();
@@ -1468,10 +1460,17 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(tr.ty[0], tr.tx[0]));
       ctx.fillStyle = L.start; ctx.fillRect(-1.5, -L.startL / 2, 3, L.startL); ctx.restore();
     }
-    const cars = race.order.slice().reverse();
+    const cars = race.order.slice().reverse(), net = race.net;
+    if (net) { const z = c => (!net.man(c) ? 0 : c === race.player ? 2 : 1); cars.sort((a, b) => z(a) - z(b)); }
     for (const c of cars) {
       const [x, y] = S(c.x, c.y);
-      const isP = c.isPlayer;
+      const isP = net ? c === race.player && net.man(c) : c.isPlayer;
+      // (another person in a multiplayer race: a larger dot in the team's colour with a ring)
+      if (net && !isP && net.man(c)) {
+        const r = Math.max(L.carR * 1.3, L.meR * 0.8), w = Math.max(1.6, r * 0.38);
+        ctx.beginPath(); ctx.arc(x, y, r + w * 0.5, 0, 6.283); ctx.fillStyle = c.team.base === '#121417' ? c.team.accent : c.team.base; ctx.fill();
+        ctx.strokeStyle = '#0b0d12'; ctx.lineWidth = w + 2; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = w; ctx.stroke(); continue;
+      }
       ctx.fillStyle = isP ? L.me : c.team.base;
       ctx.strokeStyle = isP ? L.meEdge : (c.team.base === '#121417' || c.team.base === '#eef2f7' ? c.team.accent : L.carEdge);
       ctx.lineWidth = isP ? L.meW : L.carW;

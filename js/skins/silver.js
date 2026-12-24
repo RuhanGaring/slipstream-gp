@@ -262,11 +262,11 @@
   };
   const keycap = t => `<span class="key">${t}</span>`;
   // the words of a section bar: names, which is on, what a click does
-  function tabBar(names, on, set, pad) {
+  function tabBar(names, on, set) {
     const b = h('nav', 'tabs');
-    b.appendChild(h('span', 'key', pad ? 'LB' : 'Q'));
+    b.appendChild(F1.UI.keyCap('Q', 'LB'));
     names.forEach((n, k) => { const e = h('button', 'tab' + (k === on ? ' on' : ''), `<span>${n}</span>`); e.addEventListener('click', () => set(k)); b.appendChild(e); });
-    b.appendChild(h('span', 'key', pad ? 'RB' : 'E'));
+    b.appendChild(F1.UI.keyCap('E', 'RB'));
     return b;
   }
   // names that the game writes in capitals, as names
@@ -537,7 +537,7 @@
   const WORD = `<svg class="wordmark" viewBox="0 0 916 100" role="img" aria-label="Slipstream"><path transform="translate(36.4) skewX(-20)" d="M74 10H22L10 22V40L20 50H62L72 60V78L60 90H4M103 0V78L115 90H159M186 0V100M221 100V10H271L283 22V48L271 60H221M378 10H326L314 22V40L324 50H366L376 60V78L364 90H308M397 10H475M436 10V100M500 100V10H550L562 22V46L550 58H500M532 58L565.5 110M653 10H607L595 22V78L607 90H653M595 50H645M682 100V28L700 10H726L744 28V100M682 64H744M779 100V10H853L867 24V100M823 10V100"/></svg>`;
   const MARK = '<svg class="mark" viewBox="0 0 150 100" aria-hidden="true"><path class="m1" d="M0 100L36.4 0H96L59.6 100z"/><path class="m2" d="M68 100l3.6-10h40l-3.6 10zM75.300 80l3.6-10h22l-3.6 10zM82.600 60l3.6-10h22l-3.6 10zM89.900 40l3.6-10h40l-3.6 10zM97.200 20l3.6-10h22l-3.6 10z"/></svg>';
   const LR = '&#8592;&#8594;';
-  const setKeys = (el, k, html) => { const s = $$(el, '.foot > span')[k]; if (s) s.innerHTML = `<span class="key">${html}</span>` + $(s, 'em').outerHTML; };
+  const setKeys = (el, k, html) => F1.UI.dressFoot($(el, '.foot'), () => { const s = $$(el, '.foot > span')[k]; if (s && !F1.Game.usingPad) s.innerHTML = `<span class="key">${html}</span>` + $(s, 'em').outerHTML; });
   const facts = L => `<dl class="facts">${L.map(([v, l]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
   const cells = e => (e ? $$(e, ':scope > div').map(d => [$(d, 'b').innerHTML, $(d, 'span').textContent]) : []);
   // a list of buttons as a list of words
@@ -655,9 +655,9 @@
       const r = scr.items.findIndex(i => i.tabrow);
       if (r >= 0) { scr.items[r].el.remove(); scr.items.splice(r, 1); }
       if (scr.focus) scr.focus = Math.max(0, scr.focus - 1);
-      $(el, '.mast').appendChild(tabBar(S.names, S.at, k => S.set(k), c.pad));
+      $(el, '.mast').appendChild(tabBar(S.names, S.at, k => S.set(k)));
       sectionKeys(scr, d => S.set(S.at + d));
-      setKeysFront(el, c.pad ? 'LB / RB' : 'Q / E', 'section');
+      setKeysFront(el, 'section');
       const o = $(wrap, '.opts'), th = $(o, '.th-open'); foldInfo(o);
       // (the way to the themes: a row like the others, the first of them, with what is on as its value)
       const own = $(o, '.opt.sec'), on = Skin.def ? Skin.def.name : '', hud = Skin.LIST.find(t => t.id === Skin.hudPick);
@@ -697,12 +697,12 @@
       // the parts of the long sheet, as tabs: the one the focus is in, and a jump to each
       const secs = $$(a, '.opt.sec').slice(1), last = secs[secs.length - 1];
       const jump = k => { const s = secs[Math.max(0, Math.min(secs.length - 1, k))], i = scr.items.findIndex(x => x.el === s.nextElementSibling); if (i >= 0) F1.UI.setFocus(i); };
-      const bar = tabBar(secs.map(s => s.textContent.split(/ AND /i)[0]), -1, jump, F1.Game.usingPad), tabs = $$(bar, '.tab');
+      const bar = tabBar(secs.map(s => s.textContent.split(/ AND /i)[0]), -1, jump), tabs = $$(bar, '.tab');
       $(el, '.mast').appendChild(bar);
       let on = 0; void last;
       every(scr, it => { let k = 0; secs.forEach((s, i) => { if (s.compareDocumentPosition(it.el) & 4) k = i; }); on = k; tabs.forEach((t, i) => t.classList.toggle('on', i === k)); });
       sectionKeys(scr, d => jump(on + d));
-      setKeysFront(el, F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'section');
+      setKeysFront(el, 'section');
     },
     controls(scr) {
       const el = scr.el, wrap = $(el, '.menu-wrap'), g = $(el, '.ctl-grid');
@@ -738,7 +738,7 @@
     },
 
     loading(scr, c) {
-      const el = scr.el, o = c.opts, d = o.def, k = F1.Data.TEAMS.indexOf(o.team), q = s => { const x = $(el, s); return x ? x.innerHTML : ''; };
+      const el = scr.el, o = c.opts, d = o.def, k = F1.Data.TEAMS.indexOf(o.team);
       const ses = $$(el, '.ld-session span').map(x => x.textContent.replace(/\s*\/\s*/g, ', '));
       mast(el, ses.join(', '), 'Loading');
       const st = cells($(el, '.ld-stats')), cls = ['ld-km', 'ld-cn', 'ld-ot'];
@@ -814,10 +814,10 @@
     const rows = () => { if (!t || !t.isConnected || phone()) return; const u = parseFloat(getComputedStyle(doc.documentElement).fontSize), H = a.getBoundingClientRect().top - $(t, 'th').getBoundingClientRect().bottom - 2 * u; t.style.setProperty('--rh', Math.max(2.5, Math.min(3.4, H / n / u)).toFixed(3) + 'rem'); };
     requestAnimationFrame(rows); if (t) new ResizeObserver(rows).observe(scr.el);
     $$(a, '.btn > span:first-child').forEach(e => { e.textContent = e.textContent.replace(/ {2,}/, ': '); });
-    scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm']]));
+    scr.el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm'], ['ESC', scr.back ? 'back' : 'leave']]));
   }
-  function footer(p) { const f = h('div', 'foot'); parts.foot(f, { prompts: F1.Game.usingPad ? p.map(([k, t]) => [k === 'ENTER' ? 'A' : k === 'ESC' ? 'B' : 'D-PAD', t]) : p }); return f; }
-  function setKeysFront(el, k, t) { const f = $(el, '.foot'); if (f) f.insertAdjacentHTML('afterbegin', `<span>${k.split(' / ').map(keycap).join('')}<em>${t[0].toUpperCase() + t.slice(1)}</em></span>`); }
+  function footer(p) { const f = h('div', 'foot'); f.again = () => parts.foot(f, { prompts: F1.Game.usingPad ? p.map(([k, t]) => [k === 'ENTER' ? 'A' : k === 'ESC' ? 'B' : 'D-PAD', t]) : p }); f.again(); return f; }
+  function setKeysFront(el, t) { const f = $(el, '.foot'); F1.UI.dressFoot(f, () => f.insertAdjacentHTML('afterbegin', `<span>${(F1.Game.usingPad ? ['LB', 'RB'] : ['Q', 'E']).map(keycap).join('')}<em>${t[0].toUpperCase() + t.slice(1)}</em></span>`)); }
   // the buttons that end a list stand side by side under it; up from them goes back into the list
   function btnRow(scr, wrap, list) {
     const r = h('div', 'row-btn'), n = scr.items.length, L = $$(list, ':scope > .btn'); L.forEach(x => r.appendChild(x)); wrap.appendChild(r);

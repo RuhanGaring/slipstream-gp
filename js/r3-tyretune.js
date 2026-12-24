@@ -1,4 +1,4 @@
-// Shader tuning panel. F7 shows or hides it. Tabs: Cars (each team's body shading, on top of the
+// Shader tuning panel. F7 shows or hides it, behind a password (LOCK below). Tabs: Cars (each team's body shading, on top of the
 // values for all cars, and the tunnel's reflections), Tyres (every value of js/r3-tyre.js SCHEMA, with
 // a wear and compound preview), Light, Picture, Grass and Tracks (the scene's own values). Each value
 // has a slider and a number box (colours a picker); changes show at once. Double-click a name, or
@@ -11,6 +11,46 @@
   'use strict';
   const F1 = G.F1, KEY = 'slip_tyretune';
   let panel = null;
+  // ---- the lock ----
+  // Only the password's scrambled form is in the game (PBKDF2 over a random salt, then SHA-256): it cannot be turned back.
+  // A new one: node tools/f7key.js. Until it is given, values kept in this browser do nothing, but for the wheel's feel.
+  // A browser that has it keeps the key in between, not the password. This computer's own copy of the game is not locked.
+  const LOCK = { salt: 'LQY2wIqm0I9GFQTNley3qg==', iter: 1000000, is: 'gBU8aBR/7CgibNsBT3JqVJPavMBsdw1V6/KPJsOXZxU=' };
+  const LKEY = 'slip_f7key', b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  let open = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:', ask = null;
+  const fits = async key => b64(await crypto.subtle.digest('SHA-256', key)) === LOCK.is;
+  const keyOf = async pw => crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(LOCK.salt), iterations: LOCK.iter },
+    await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveBits']), 256);
+  function unlocked() { open = true; restore(); applyPhys(); }
+  function askKey() {
+    if (ask) { ask.remove(); ask = null; return; }
+    ask = document.createElement('form'); ask.id = 'ttlock';
+    ask.style.cssText = 'position:fixed;z-index:100000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,calc(100vw - 32px));box-sizing:border-box;padding:18px;background:#15191e;color:#e8ecf0;border:1px solid #323a44;border-radius:8px;box-shadow:0 12px 40px #000a;font:14px/1.45 system-ui,sans-serif;pointer-events:auto';
+    const F = 'box-sizing:border-box;font:inherit;font-size:16px;min-height:44px;border-radius:6px;padding:0 12px;';
+    ask.innerHTML = '<label for="ttlockpw" style="display:block;font-weight:600;margin-bottom:10px">Tuning panel password</label>'
+      + `<input id="ttlockpw" type="password" autocomplete="off" spellcheck="false" style="${F}width:100%;background:#0d1014;color:inherit;border:1px solid #4a5563">`
+      + '<label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" checked style="width:18px;height:18px"> Stay unlocked on this device</label>'
+      + '<div role="status" style="min-height:1.45em;color:#ff9c8f"></div>'
+      + `<div style="display:flex;gap:8px;margin-top:8px"><button type="submit" style="${F}flex:1;background:#2f6fed;color:#fff;border:0">Unlock</button><button type="button" style="${F}flex:1;background:#2a313a;color:inherit;border:0">Close</button></div>`;
+    const [pw, keep] = ask.querySelectorAll('input'), [go, no] = ask.querySelectorAll('button'), say = ask.querySelector('[role=status]'), me = ask;
+    // (typing here must not drive the car)
+    for (const ev of ['keydown', 'keyup', 'keypress']) me.addEventListener(ev, e => { if (e.code === 'Escape' && ev === 'keydown') askKey(); if (e.code !== 'F7') e.stopPropagation(); });
+    no.onclick = askKey;
+    me.onsubmit = async e => {
+      e.preventDefault(); if (go.disabled || !pw.value) return;
+      if (!G.crypto || !crypto.subtle) { say.textContent = 'This browser can only check it on the https address.'; return; }
+      go.disabled = true; say.style.color = '#9aa7b4'; say.textContent = 'Checking...';
+      let key = null; try { key = await keyOf(pw.value); if (!(await fits(key))) key = null; } catch (err) { key = null; }
+      if (ask !== me) return;
+      go.disabled = false; pw.value = '';
+      if (!key) { say.style.color = '#ff9c8f'; say.textContent = 'Wrong password.'; pw.focus(); return; }
+      try { if (keep.checked) localStorage.setItem(LKEY, b64(key)); else localStorage.removeItem(LKEY); } catch (err) {}
+      askKey(); unlocked(); toggle();
+    };
+    // (nobody can type and drive: a race of one's own waits in the pause menu. One with others goes on)
+    const g = G.__game && G.__game.Game; if (g && g.state === 'race' && !g.paused && !g.spectate && !g.net) g.pause();
+    document.body.appendChild(me); pw.focus();
+  }
   const T = () => F1.R3Tyre;
   // The scene's own values (not the tyres'): the ambient (shade) light every lit surface takes, a
   // multiplier on the sky and bounce light, and a lift added by a share of the surface's colour.
@@ -69,7 +109,7 @@
     { group: 'Night: surfaces', key: 'nightGrass', label: 'Grass under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.45, sun: true },
     { group: 'Night: surfaces', key: 'nightTree', label: 'Tree leaves at night: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
     { group: 'Night: surfaces', key: 'nightTreeGrey', label: 'Tree leaves at night: greyer by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0, sun: true },
-    { group: 'Night: surfaces', key: 'nightGrassGrey', label: 'Grass under floodlights: greyer by (share; below 0 deeper green)', type: 'f', min: -1, max: 1, step: 0.01, def: -0.35, sun: true },
+    { group: 'Night: surfaces', key: 'nightGrassGrey', label: 'Grass under floodlights: greyer by (share; below 0 deeper green)', type: 'f', min: -1, max: 1, step: 0.01, def: -0.1, sun: true },
     { group: 'Night: surfaces', key: 'nightGravel', label: 'Gravel under floodlights: darker by (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.2, sun: true },
     { group: 'Night: surfaces', key: 'nightBoards', label: 'Advertising boards glow (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
     { group: 'Night: surfaces', key: 'nightSpill', label: 'Big cities: light of signs, shops and street lamps on the ground (x)', type: 'f', min: 0, max: 4, step: 0.01, def: 1, sun: true },
@@ -190,6 +230,7 @@
     { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'hazeLv', label: 'Distance haze (x the circuit\'s own)', type: 'f', min: 0, max: 8, step: 0.05, def: 2.6 },
     { group: 'Picture', key: 'hazeOc', label: 'Distance haze: more under cloud (x per full cover)', type: 'f', min: 0, max: 5, step: 0.05, def: 1.6 },
+    { group: 'Picture', key: 'hazeNear', label: 'Distance haze: metres to half its depth (0 from the first metre)', type: 'f', min: 0, max: 3000, step: 10, def: 1500 },
     { group: 'Picture', key: 'hazeRain', label: 'Distance haze: rain mist (x per full rain)', type: 'f', min: 0, max: 6, step: 0.05, def: 0.6 },
     { group: 'Picture', key: 'hazeCool', label: 'Distance haze colour: toward a clear sky\'s blue-grey (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5 },
     { group: 'Road: shading', key: 'roadGlare', label: 'Glare off the road into the sun: ceiling (lower rolls it off sooner)', type: 'f', min: 0.05, max: 100, step: 0.05, def: 0.3 },
@@ -208,14 +249,14 @@
     // the grass (ground and blades alike, js/r3-shaders.js LAWN): its colour, then the patterns that vary it.
     // (defaults: a less saturated, slightly warm green; the old one read as a painted lawn)
     { group: 'Grass colour', key: 'gHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: -2.5, u: 'uGHue', c: 0 },
-    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.35, u: 'uGHue', c: 1 },
+    { group: 'Grass colour', key: 'gSat', label: 'Saturation', type: 'f', min: 0, max: 2, step: 0.01, def: 0.43, u: 'uGHue', c: 1 },
     // (2026-12-20: 1.01 and 0.88 to 2.2 and 0.4. Measured against F1 25 at Albert Park in sun and F1 26 at Spa under
     // overcast, each against our circuits in the same weather: the turf's on-screen albedo was 0.031 against the photo's
     // 0.092 and real turf's 0.08 to 0.10, so overcast grass came out at 0.03 to 0.05 of the sky's brightness where F1 26
     // shows 0.13 to 0.25, and sunlit grass at 0.076 where F1 25 shows 0.10 to 0.23. Brighter, the low-light
     // desaturation let go and it read yellow-lime: 0.4 brings it to F1's rgb/Y of about 0.84, 1.10, 0.45.)
     { group: 'Grass colour', key: 'gBright', label: 'Brightness', type: 'f', min: 0.3, max: 3, step: 0.01, def: 2.3, u: 'uGHue', c: 2 },
-    { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.1, u: 'uGHue', c: 3 },
+    { group: 'Grass colour', key: 'gWarm', label: 'Warmth (dry, sun-bleached)', type: 'f', min: -1, max: 1.5, step: 0.01, def: 0.42, u: 'uGHue', c: 3 },
     { group: 'Tree colour', key: 'tHue', label: 'Hue turn (- yellower, + bluer)', type: 'f', min: -40, max: 40, step: 0.5, def: 29, u: 'uTHue', c: 0 },
     // (tSat 0.4 to 0.7 and tBright 2 to 1.2, 2026-12-21: 2 was set before the leaves' sky light was fixed the same day
     // (js/r3-eztree.js uLf2.x), and after it the crowns measured 2 to 3 times F1 25's at Monza and Albert Park on clear
@@ -788,7 +829,8 @@
         // strength 3 since 2026-12-18; one saturation for every circuit and neutral sunlight since 2026-12-22)
         const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1, satAll: 2, satGAll: 1, lookWarm: 0.5, sunWB: 5500 }, sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
-        T().set(o.values); SC.set(sc);
+        // (locked: only how the wheel feels in the hands, which is a player's own)
+        if (open) { T().set(o.values); SC.set(sc); } else SC.set(Object.fromEntries(SC_SCHEMA.filter(d => sc[d.key] != null && tabOf(SC, d) === 'ffb').map(d => [d.key, sc[d.key]])));
       }
     } catch (e) {}
   }
@@ -955,6 +997,7 @@
     // (the performance flight recorder, js/perf.js: the last ten minutes of frames, what the game was
     // doing each second, and every spike and its cause, as one file for tools/perflog.py)
     btn('Perf log', () => { if (F1.Perf && F1.Perf.logDownload) F1.Perf.logDownload(say); else say('The recorder is not loaded.'); }, null, 'Save the last ten minutes of performance (frame times, causes of spikes, what the game was doing) as a file');
+    btn('Lock', () => { try { localStorage.removeItem(LKEY); } catch (e) {} open = false; toggleOff(); T().set(T().DEFAULTS); SC.set(SC.DEFAULTS); restore(); applyPhys(); }, null, 'Ask for the password again on this device; your values stay saved behind it');
     btn('Reset all', () => { T().set(T().DEFAULTS); SC.set(SC.DEFAULTS); store(); refresh(); say('Everything is back to the defaults.'); });
     panel.appendChild(head);
     foldB.onclick = () => { ui.min = !ui.min; panel.classList.toggle('tt-min', ui.min); foldB.innerHTML = ui.min ? '&#43;' : '&#8722;'; uiStore(); };
@@ -1241,8 +1284,10 @@
     document.body.appendChild(panel);
   }
   function refresh() { if (panel) panel.refresh(); }
+  function toggleOff() { if (panel) panel.style.display = 'none'; }
   function toggle() {
     if (!T()) return;
+    if (!open) { askKey(); return; }
     if (!panel) build(); else panel.style.display = panel.style.display === 'none' ? '' : 'none';
     refresh();
   }
@@ -1256,5 +1301,6 @@
   SC.set(SC.DEFAULTS); // (defaults applied: the post stack's and the shade's values live outside this file)
   restore();
   applyPhys();
+  if (!open) (async () => { try { const k = localStorage.getItem(LKEY); if (k && await fits(unb64(k))) unlocked(); } catch (e) {} })();
   F1.TyreTune = { toggle, restore, applyBody, applyPhys, sc: SC.values, set: o => SC.set(o) }; // (set: as the F7 panel does, for scripts and tests)
 })(window);

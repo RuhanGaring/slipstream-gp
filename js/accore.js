@@ -114,6 +114,9 @@
         const lay = m[1] || '';
         if (!lays.has(lay) || m[2] === 'ai') lays.set(lay, { ai: f, aiDir: root + (m[1] ? m[1] + '/' : '') + m[2] + '/' });
       }
+      // (every line its maker left beside the one Assetto Corsa reads: older ones, those of its offline races. See better)
+      const beside = (lay, kind, not) => inside.filter(f => { const m = rel(f).match(/^(?:([^/]+)\/)?(?:ai|offline_ai)\/(fast_lane|pit_lane)[^/]*\.ai$/); return m && (m[1] || '') === lay && m[2] === kind && f !== not; })
+        .sort((a, b) => a.path.split('/').pop().length - b.path.split('/').pop().length);
       const track = { root, folder, layouts: [], models: models.length };
       for (const [lay, L] of lays) {
         const get = p => by.get(root + p);
@@ -124,6 +127,7 @@
         const card = (lay && get('ui/' + lay + '/ui_track.json')) || (!lay && get('ui/ui_track.json')) || null;
         const ui = card ? readCard(text(await readAll(card))) : {};
         track.layouts.push({ id: lay, name: ui.name || (lay ? folder + ' ' + lay : folder), ui, ai: L.ai, pit: by.get(L.aiDir + 'pit_lane.ai') || null,
+          lines: beside(lay, 'fast_lane', L.ai), pits: beside(lay, 'pit_lane', by.get(L.aiDir + 'pit_lane.ai')),
           surfaces: (lay && get(lay + '/data/surfaces.ini')) || get('data/surfaces.ini') || null, models: list, size: list.reduce((a, f) => a + f.size, 0) });
       }
       if (track.layouts.length || models.length) out.push(track);
@@ -1078,13 +1082,157 @@
   }
   AC.makeScene = makeScene;
 
+  // ---------- is the lap on the road? ----------
+  // Everything else is measured from the AI's line, so a line that leaves its road takes the lap with it: a 2019 Monaco's
+  // fast_lane.ai, half edited, runs straight over the harbour, and a car that kept to the road met the lap's edge there, an
+  // unseen wall. The finished lines lay beside it in the same map. So the line is held against the driving surface: where it is
+  // off it the best of the map's other lines is taken, and where they all are, the way along the road itself.
+  function makeRoad() {
+    const PAVED = [1, 1, 1, 0, 0, 1, 0], T = [], F = [], SQ = 8, at = new Map(), key = (i, j) => i * 100003 + j;
+    function add(m, W, c) {
+      const P = W.P, ix = m.ix; if (c !== 6 && !PAVED[c]) return;
+      for (let k = 0; k + 2 < ix.length; k += 3) {
+        const a = ix[k] * 3, b = ix[k + 1] * 3, d = ix[k + 2] * 3;
+        if (c === 6) { // (a wall: the edges it stands on, seen from above)
+          const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          if (Math.abs(nz) > 0.6 * Math.hypot(nx, ny, nz)) continue;
+          const lo = Math.min(P[a + 2], P[b + 2], P[d + 2]), hi = Math.max(P[a + 2], P[b + 2], P[d + 2]);
+          for (const [p, q] of [[a, b], [b, d], [d, a]]) F.push(P[p], P[p + 1], P[q], P[q + 1], lo, hi);
+          continue;
+        }
+        const o = T.length, x0 = Math.min(P[a], P[b], P[d]), x1 = Math.max(P[a], P[b], P[d]), y0 = Math.min(P[a + 1], P[b + 1], P[d + 1]), y1 = Math.max(P[a + 1], P[b + 1], P[d + 1]);
+        if ((x1 - x0) * (y1 - y0) > 1e6) continue; // (a plane under the whole map is no road)
+        T.push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[d], P[d + 1], P[d + 2], c);
+        for (let i = Math.floor(x0 / SQ); i <= Math.floor(x1 / SQ); i++) for (let j = Math.floor(y0 / SQ); j <= Math.floor(y1 / SQ); j++) { const q = key(i, j), l = at.get(q); if (l) l.push(o); else at.set(q, [o]); }
+      }
+    }
+    // the paved surface at a spot at about the height z, -1 none
+    function on(x, y, z) {
+      const l = at.get(key(Math.floor(x / SQ), Math.floor(y / SQ))); let best = -1; if (!l) return -1;
+      for (const o of l) {
+        const ax = T[o], ay = T[o + 1], bx = T[o + 3], by = T[o + 4], cx = T[o + 6], cy = T[o + 7], d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-9) continue;
+        const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d, w = 1 - u - v;
+        if (u < -1e-6 || v < -1e-6 || w < -1e-6 || Math.abs(u * T[o + 2] + v * T[o + 5] + w * T[o + 8] - z) > 4) continue;
+        const c = T[o + 9]; if (best < 0 || c < best) best = c;
+      }
+      return best;
+    }
+    // where a line is off the road (nothing paved within 1.5 m of it): [from, to] by its points, the short ones left out: a
+    // driving surface has seams and holes. all: their metres together, long: the longest
+    function off(P, open) {
+      const n = P.x.length, o = new Uint8Array(n), out = [], st = P.L / (open ? n - 1 : n); let all = 0, long = 0, s0 = 0;
+      for (let i = 0; i < n; i++) { let is = false; for (const [dx, dy] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) if (on(P.x[i] + dx, P.y[i] + dy, P.z[i]) >= 0) { is = true; break; } o[i] = is ? 0 : 1; }
+      if (!open) { while (s0 < n && o[s0]) s0++; if (s0 === n) return { all: P.L, long: P.L, out: [] }; }
+      for (let q = 0; q < n; q++) {
+        if (!o[(s0 + q) % n]) continue;
+        let m = 1; while (q + m < n && o[(s0 + q + m) % n]) m++;
+        if (m * st >= 8) { out.push([(s0 + q) % n, m]); all += m * st; long = Math.max(long, m * st); }
+        q += m;
+      }
+      return { all, long, out };
+    }
+    // The way along the road from one spot to another: the shortest over what is paved, round the walls, kept to the middle
+    // (1 m squares; far: how long it may be). Null where there is none
+    function way(ax, ay, bx, by, zlo, zhi, far) {
+      const R = 160, x0 = Math.floor(Math.min(ax, bx) - R), y0 = Math.floor(Math.min(ay, by) - R), W = Math.ceil(Math.max(ax, bx) + R) - x0, H = Math.ceil(Math.max(ay, by) + R) - y0;
+      if (W * H > 4e6) return null;
+      const c = new Uint8Array(W * H), wall = new Uint8Array(W * H), z = (zlo + zhi) / 2, dz = (zhi - zlo) / 2 + 6;
+      for (let o = 0; o < T.length; o += 10) {
+        const X = [T[o], T[o + 3], T[o + 6]], Y = [T[o + 1], T[o + 4], T[o + 7]], h = (T[o + 2] + T[o + 5] + T[o + 8]) / 3; if (Math.abs(h - z) > dz) continue;
+        const i0 = Math.max(0, Math.floor(Math.min(...X) - x0)), i1 = Math.min(W - 1, Math.floor(Math.max(...X) - x0)), j0 = Math.max(0, Math.floor(Math.min(...Y) - y0)), j1 = Math.min(H - 1, Math.floor(Math.max(...Y) - y0));
+        if (i0 > i1 || j0 > j1) continue;
+        const d = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); if (Math.abs(d) < 1e-9) continue;
+        const v = T[o + 9] === 5 ? 1 : T[o + 9] === 2 ? 2 : 3;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const px = x0 + i + 0.5 - X[2], py = y0 + j + 0.5 - Y[2], u = ((Y[1] - Y[2]) * px + (X[2] - X[1]) * py) / d, w = ((Y[2] - Y[0]) * px + (X[0] - X[2]) * py) / d;
+          if (u > -1e-6 && w > -1e-6 && u + w < 1 + 1e-6 && c[j * W + i] < v) c[j * W + i] = v;
+        }
+      }
+      for (let o = 0; o < F.length; o += 6) {
+        if (F[o + 4] > zhi + 3 || F[o + 5] < zlo - 1) continue;
+        const l = Math.hypot(F[o + 2] - F[o], F[o + 3] - F[o + 1]), m = Math.max(1, Math.ceil(l * 2)); if (l > 400) continue;
+        for (let k = 0; k <= m; k++) { const i = Math.floor(F[o] + (F[o + 2] - F[o]) * k / m - x0), j = Math.floor(F[o + 1] + (F[o + 3] - F[o + 1]) * k / m - y0); if (i >= 0 && j >= 0 && i < W && j < H) wall[j * W + i] = 1; }
+      }
+      // how far each square is from the road's edge or a wall, in squares, to 6
+      const edge = new Uint8Array(W * H); let ring = []; const N4 = [1, -1, W, -W];
+      for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const q = j * W + i; if (!c[q] || wall[q]) continue; let e = false; for (const d of N4) if (!c[q + d] || wall[q + d]) e = true; if (e) { edge[q] = 1; ring.push(q); } }
+      for (let k = 2; k <= 6; k++) { const nx = []; for (const q of ring) for (const d of N4) if (c[q + d] && !wall[q + d] && !edge[q + d]) { edge[q + d] = k; nx.push(q + d); } ring = nx; }
+      for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const q = j * W + i; if (c[q] && !wall[q] && !edge[q]) edge[q] = 6; }
+      // (well within the road, not on the strip of it that shows behind a wall)
+      const spot = (x, y) => at1(x, y, 3) >= 0 ? at1(x, y, 3) : at1(x, y, 1), at1 = (x, y, lo) => { let b = -1, bd = 1e9; const i0 = Math.floor(x - x0), j0 = Math.floor(y - y0); for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const a = i0 + i, e = j0 + j; if (a < 1 || e < 1 || a >= W - 1 || e >= H - 1) continue; const q = e * W + a; if (edge[q] < lo) continue; const d = i * i + j * j; if (d < bd) { bd = d; b = q; } } return b; };
+      const from = spot(ax, ay), to = spot(bx, by); if (from < 0 || to < 0) return null;
+      const cost = new Float64Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1), hq = [from], hc = [0]; cost[from] = 0;
+      const push = (q, v) => { let i = hq.length; hq.push(q); hc.push(v); while (i) { const p = (i - 1) >> 1; if (hc[p] <= v) break; hq[i] = hq[p]; hc[i] = hc[p]; i = p; } hq[i] = q; hc[i] = v; };
+      const pop = () => { const r = [hq[0], hc[0]], q = hq.pop(), v = hc.pop(), n = hq.length; if (n) { let i = 0; for (;;) { let k = 2 * i + 1; if (k >= n) break; if (k + 1 < n && hc[k + 1] < hc[k]) k++; if (hc[k] >= v) break; hq[i] = hq[k]; hc[i] = hc[k]; i = k; } hq[i] = q; hc[i] = v; } return r; };
+      const N8 = [[1, 1], [-1, 1], [W, 1], [-W, 1], [W + 1, 1.4142], [W - 1, 1.4142], [1 - W, 1.4142], [-1 - W, 1.4142]];
+      while (hq.length) {
+        const [q, v] = pop(); if (v > cost[q]) continue; if (q === to) break;
+        for (const [d, l] of N8) { const r = q + d; if (!edge[r]) continue; const w = v + l * (c[r] === 3 ? 1 : c[r] === 2 ? 3 : 8) * (1 + 2.5 / edge[r]); if (w < cost[r]) { cost[r] = w; prev[r] = q; push(r, w); } }
+      }
+      if (to !== from && prev[to] < 0) return null;
+      const px = [], py = []; for (let q = to; q >= 0; q = prev[q]) { px.push(x0 + q % W + 0.5); py.push(y0 + Math.floor(q / W) + 0.5); if (q === from) break; }
+      px.reverse(); py.reverse();
+      let len = 0; for (let k = 1; k < px.length; k++) len += Math.hypot(px[k] - px[k - 1], py[k] - py[k - 1]);
+      return len > far ? null : { x: px, y: py, len };
+    }
+    // a line brought back onto the road where it was off it by 24 m or more; null where the road does not go on
+    function mend(P) {
+      const n = P.x.length, st = P.L / n, back = Math.ceil(24 / st); let S = off(P).out.filter(s => s[1] * st >= 24); if (!S.length) return null;
+      const skip = new Uint8Array(n), put = new Map();
+      for (const [a, m] of S) {
+        const i = (a - back + n) % n, j = (a + m + back) % n, k = m + 2 * back; if (k > n / 2) return null;
+        let lo = Infinity, hi = -Infinity; for (let q = 0; q <= k; q++) { const h = P.z[(i + q) % n]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+        const r = way(P.x[i], P.y[i], P.x[j], P.y[j], lo, hi, k * st * 2.5 + 60); if (!r) return null;
+        // (steps between squares smoothed out, its ends left where the line is; its height along the way)
+        const x = gauss(r.x, 5, true), y = gauss(r.y, 5, true), e = x.length;
+        for (let q = 1; q <= k; q++) skip[(i + q) % n] = 1;
+        put.set(i, Array.from(x, (v, q) => [v, y[q], P.z[i] + (P.z[j] - P.z[i]) * q / Math.max(1, e - 1)]).filter((v, q) => q % 2 === 0));
+      }
+      let s0 = 0; while (skip[s0]) s0++;
+      const o = { x: [], y: [], z: [] }, one = (x, y, z) => { o.x.push(x); o.y.push(y); o.z.push(z); };
+      for (let q = 0; q < n; q++) { const i = (s0 + q) % n; if (skip[i]) continue; one(P.x[i], P.y[i], P.z[i]); const w = put.get(i); if (w) for (const v of w) one(...v); }
+      return { n: o.x.length, x: Float64Array.from(o.x), y: Float64Array.from(o.y), z: Float64Array.from(o.z) };
+    }
+    return { add, on, off, mend };
+  }
+  // The line to go by instead of the one the map was read with: { line, pit, how }, or null where that one keeps to its road (every
+  // map that is right stays as it was)
+  async function better(lay, guide, pit, road) {
+    const read = async f => { try { return readLine(await readAll(f)); } catch (e) { return null; } }, bad = o => o.all > 0.02 * guide.L || o.long >= 24;
+    const was = road.off(guide); let line = null, best = was, how = 'other', P = null;
+    if (bad(was)) {
+      const pts = near(guide, 20);
+      for (const f of lay.lines || []) {
+        const l = await read(f); let g = null; if (l) try { g = guideOf(l); } catch (e) { /* no lap */ } if (!g || g.L < 0.8 * guide.L || g.L > 1.25 * guide.L) continue;
+        // (the same lap, the same way round)
+        let same = 0, all = 0; const n = g.x.length, m = guide.x.length;
+        for (let i = 0; i < n; i += 5) { const q = pts.one(g.x[i], g.y[i], 30); all++; if (!q) continue; const a = (i + 1) % n, b = (q.k + 1) % m; if ((g.x[a] - g.x[i]) * (guide.x[b] - guide.x[q.k]) + (g.y[a] - g.y[i]) * (guide.y[b] - guide.y[q.k]) > 0) same++; }
+        if (same < 0.7 * all) continue;
+        const o = road.off(g); if (o.all < best.all * 0.5 && (!line || o.all < best.all)) { best = o; line = l; }
+      }
+      if (bad(best)) {
+        let g = guide; if (line) g = guideOf(line);
+        const l = road.mend(g); let h = null; if (l) try { h = road.off(guideOf(l)); } catch (e) { /* no lap */ }
+        if (h && h.all < best.all * 0.5) { line = l; best = h; how = 'road'; }
+      }
+    }
+    // (the pit lane's line the same way, by the others the map has)
+    if (pit) {
+      const o = road.off(pit, true); let b = o;
+      if (o.long >= 24) for (const f of lay.pits || []) { const l = await read(f); if (!l || l.n <= 10) continue; const e = even(l, 1, true), w = road.off(e, true); if (e.L > 0.6 * pit.L && e.L < 1.6 * pit.L && w.all < b.all * 0.5) { b = w; P = l; } }
+    }
+    return line || P ? { line, pit: P, how: line ? how : 'pit', was: Math.round(was.all), now: Math.round(best.all) } : null;
+  }
+  AC.makeRoad = makeRoad; AC.better = better;
+
   // ---------- the whole conversion ----------
   // track, lay: from findTracks; sink: where the scenery's bytes go ({ tex(bytes), geo(bytes) }), null to
-  // leave the scenery out; say(share, words)
-  async function convert(track, lay, sink, say) {
-    const line = readLine(await readAll(lay.ai));
+  // leave the scenery out; say(share, words); other: the line to go by instead of the map's own (better). Gives { again: that line }
+  // where the map's own turns out to leave its road: to be called once more with it, and with the sink emptied
+  async function convert(track, lay, sink, say, other) {
+    const line = (other && other.line) || readLine(await readAll(lay.ai));
     if (!line) throw new Trouble('badline', 'This track’s AI driving line cannot be read.');
-    const guide = guideOf(line), pl = lay.pit ? readLine(await readAll(lay.pit)) : null;
+    const guide = guideOf(line), pl = other && other.pit ? other.pit : lay.pit ? readLine(await readAll(lay.pit)) : null; let road = other ? null : makeRoad();
     const pit = pl && pl.n > 10 ? even(pl, 1, true) : null;
     const surf = readSurfaces(lay.surfaces ? text(await readAll(lay.surfaces)) : ''), gr = makeGround(guide, pit, 58), dummies = new Map(), body = makePhys(gr);
     const scene = sink ? makeScene(guide, sink) : null, total = Math.max(1, lay.size);
@@ -1098,19 +1246,22 @@
         mesh: m => {
           if (!m.nv || !m.ix.length) return;
           const W = worldOf(m);
+          if (road) { const c = surf(m.name); if (c >= 0) road.add(m, W, c); }
           if (gr.hits(W.b[0], W.b[1], W.b[3], W.b[4])) { if (addToGround(gr, surf, m, W)) phys++; const c = surf(m.name); if (c >= 0) body.add(m, W, c); }
           if (scene) scene.mesh(m, W);
         },
       });
       await later();
     }
+    if (road) { const o = await better(lay, guide, pit, road); if (o) return { again: o }; road = null; }
     if (!phys) throw new Trouble('noroad', 'No driving surface was found near the lap. The track is built in a way the game does not know.');
     say(0.82, 'Measuring the road');
     await later();
     let M = body.done(); const D = survey(guide, pit, gr, dummies, M);
     // (a map whose AI line leaves its road, an old Monaco's runs over the harbour: there is no road under the lap to drive
     // on there, so it is driven on the lap's tables alone, which carry on across)
-    if (D.info.found < 0.98) { M = null; D.line = null; }
+    if (D.info.found < 0.98) { M = null; D.line = null; D.info.lost = 1; } // (lost: looked for a better way, and none was found)
+    if (other) D.info.way = [other.how, other.was, other.now]; // (what was wrong with the map's own line, in metres off the road, before and after)
     let S = null;
     if (scene) { say(0.86, 'Saving the scenery'); S = await scene.write(p => say(0.86 + 0.13 * p, 'Saving the scenery')); }
     return { survey: D, scene: S, mesh: M || { p: new Float32Array(0), i: new Uint32Array(0), w: new Float32Array(0), s: new Uint8Array(0) } };

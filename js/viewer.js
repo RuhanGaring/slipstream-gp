@@ -179,7 +179,7 @@
       refs.tower.innerHTML = list.map((x, k) => {
         let gap = '';
         if (race.mode !== 'tt') gap = k === 0 ? 'LEADER' : x.retired ? 'OUT' : x.inPit ? 'PIT' : (lead.dist - x.dist > race.track.L ? '+' + Math.floor((lead.dist - x.dist) / race.track.L) + ' LAP' : '+' + ((lead.dist - x.dist) / Math.max(30, lead.speed || 60)).toFixed(1));
-        return `<div class="vw-row${x.id === V.focusId ? ' me' : ''}" data-id="${x.id}"><span class="p">${race.mode === 'tt' ? '' : k + 1}</span><span class="sw" style="background:${tcol(x.team)}"></span><span class="c">${x.driver.code}</span><span class="g">${gap}</span></div>`;
+        return `<div class="vw-row${x.id === V.focusId ? ' me' : ''}" data-id="${x.id}"${race.net && race.net.man(x) ? ' data-man' : ''}><span class="p">${race.mode === 'tt' ? '' : k + 1}</span><span class="sw" style="background:${tcol(x.team)}"></span><span class="c">${x.driver.code}</span><span class="g">${gap}</span></div>`;
       }).join('');
     }
     // the timeline
@@ -203,9 +203,9 @@
     }
     // gaps to the cars either side on the road
     {
-      const L = order(race).slice().sort((a, b) => (a.pos || 99) - (b.pos || 99)), k = L.indexOf(c);
+      const L = order(race).slice().sort((a, b) => (a.pos || 99) - (b.pos || 99)), k = L.indexOf(c), nm = o => (race.net ? race.net.label(o) : o.driver.code);
       const g = o => (Math.abs((o.dist || 0) - (c.dist || 0)) / Math.max(30, c.speed || 60)).toFixed(1);
-      refs.gaps.innerHTML = race.mode === 'tt' ? '' : `${k > 0 ? `<span>AHEAD ${L[k - 1].driver.code} <b>${g(L[k - 1])}</b></span>` : '<span>LEADING</span>'}${k >= 0 && k < L.length - 1 ? `<span>BEHIND ${L[k + 1].driver.code} <b>${g(L[k + 1])}</b></span>` : ''}`;
+      refs.gaps.innerHTML = race.mode === 'tt' ? '' : `${k > 0 ? `<span>AHEAD ${nm(L[k - 1])} <b>${g(L[k - 1])}</b></span>` : '<span>LEADING</span>'}${k >= 0 && k < L.length - 1 ? `<span>BEHIND ${nm(L[k + 1])} <b>${g(L[k + 1])}</b></span>` : ''}`;
     }
     refs.list.classList.toggle('on', !!V.list && !!P);
     // the highlights: each event from a little before, then on to the next

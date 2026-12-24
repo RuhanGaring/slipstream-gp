@@ -546,7 +546,7 @@
   };
   // (the row runs across, so up and down go along it as well)
   function steer(scr) { const was = scr.onKey; scr.onKey = c => { const U1 = F1.UI.UI; if (c === 'ArrowUp' || c === 'KeyW') { F1.UI.setFocus(U1.focus - 1); return true; } if (c === 'ArrowDown' || c === 'KeyS') { F1.UI.setFocus(U1.focus + 1); return true; } return was ? was(c) : false; }; }
-  function footKeys(el) { const k = $('.foot .key', el); if (k && !F1.Game.usingPad) k.innerHTML = `<span class="gl">${icon('back')}${icon('go')}</span>`; }
+  function footKeys(el) { F1.UI.dressFoot($('.foot', el), () => { const k = $('.foot .key', el); if (k && !F1.Game.usingPad) k.innerHTML = `<span class="gl">${icon('back')}${icon('go')}</span>`; }); }
   S.driver = scr => {
     const el = scr.el, t = teamAt(F1.Game.flow.team), list = h('div', 'dr-list'), wide = v => Math.round(100 * (v || 0));
     $('.wk-body', el).replaceWith(list);
@@ -574,8 +574,10 @@
   const words = s => String(s).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   // the prompts of a page that has none of its own
   function prompts(list) {
-    const pad = F1.Game.usingPad, P = { Enter: 'A', Esc: 'B', M: null }, X = { side: [icon('back'), icon('go')], up: [icon('aup'), icon('adown')], all: [icon('aup'), icon('adown'), icon('back'), icon('go')] };
-    return h('div', 'foot', list.map(([k, t]) => { const n = X[k] ? `<span class="gl">${X[k].join('')}</span>` : pad ? P[k] || k : k; return pad && P[k] === null ? '' : `<span><span class="key">${n}</span>${t}</span>`; }).join(''));
+    const P = { Enter: 'A', Esc: 'B', M: null }, X = { side: [icon('back'), icon('go')], up: [icon('aup'), icon('adown')], all: [icon('aup'), icon('adown'), icon('back'), icon('go')] };
+    const f = h('div', 'foot');
+    f.again = () => { const pad = F1.Game.usingPad; f.innerHTML = list.map(([k, t]) => { const n = X[k] ? `<span class="gl">${X[k].join('')}</span>` : pad ? P[k] || k : k; return pad && P[k] === null ? '' : `<span><span class="key">${n}</span>${t}</span>`; }).join(''); };
+    f.again(); return f;
   }
   // the top of a page below another: the way back to it, and this page's name
   function bar(scr, from, name, right) {
@@ -635,15 +637,14 @@
   const flip = (scr, set) => { const was = scr.onKey; scr.onKey = c => { const d = c === 'KeyQ' || c === 'PageUp' ? -1 : c === 'KeyE' || c === 'PageDown' ? 1 : 0; if (d) { set(d); return true; } return was ? was(c) : false; }; };
   // a text the game keeps writing in capitals, kept as a sentence
   function asWords(e, f) { const go1 = () => { const t = e.textContent; if (t && t === t.toUpperCase() && /[A-Z]{2}/.test(t)) { const n = f(t); if (n !== t) e.textContent = n; } }; go1(); new MutationObserver(go1).observe(e, { childList: true, characterData: true, subtree: true }); }
-  const keycap = s => `<span class="key">${s}</span>`;
 
   parts.opt = (el, d) => { el._opt = d; el.classList.add('val-row'); if (d.fine) el.classList.add('is-fine'); };
 
   S.settings = (scr, c) => {
-    const wrap = $('.menu-wrap', scr.el), opts = $('.opts', wrap), sec = scr.sections, first1 = scr.items[0], pad = F1.Game.usingPad;
+    const wrap = $('.menu-wrap', scr.el), opts = $('.opts', wrap), sec = scr.sections, first1 = scr.items[0];
     const tabs = h('div', 'tabs'); sec.names.forEach((n, k) => { const b = h('div', 'tab' + (k === sec.at ? ' on' : ''), low(n)); b.addEventListener('click', e => { e.stopPropagation(); if (k !== sec.at) sec.set(k); }); tabs.appendChild(b); });
     first1.el.remove(); first1.el = tabs;
-    const top = h('div', 'top'); top.appendChild(wordmark('')); const row = h('div', 'tabs-of', keycap(pad ? 'LB' : 'Q')); row.appendChild(tabs); row.insertAdjacentHTML('beforeend', keycap(pad ? 'RB' : 'E')); top.appendChild(row);
+    const top = h('div', 'top'); top.appendChild(wordmark('')); const row = h('div', 'tabs-of'); row.append(F1.UI.keyCap('Q', 'LB'), tabs, F1.UI.keyCap('E', 'RB')); top.appendChild(row);
     const ap = $('.btn.apply', opts), back = $$('.btn', opts).pop(), side = h('div', 'side');
     heads(opts); $$('.btn', opts).forEach(b => { if (b !== ap && b !== back) b.classList.add('in-list'); }); const th = $('.th-open > span', opts); if (th) th.firstChild.data = 'Themes';
     const desk = h('div', 'desk sheet'); desk.appendChild(opts);
@@ -1012,7 +1013,7 @@
     const el = scr.el, W = $('.wk-body', el), hd = $('.gx-head', W), grid = $('.gx-grid', W), act = $('.gx-act', W), desk = h('div', 'desk sheet gen-d saved'), side = h('div', 'side');
     desk.appendChild(hd); desk.appendChild(grid); W.replaceWith(page('gen-p', desk, side));
     if (act) { side.appendChild(act); $$('.m-btn', act).forEach(b => { b.className = b.className.replace('m-btn', 'btn'); b.innerHTML = `<span class="keep">${b.textContent}</span>`; }); }
-    let L = []; try { L = JSON.parse(localStorage.getItem('slip_maps') || '[]').filter(m => m && m.id && Array.isArray(m.pts)); } catch (e) { /* none */ }
+    const L = F1.UI.savedMaps();
     scr.items.forEach((it, k) => { if (!it.el.classList.contains('gx-card')) return; it.el.classList.add('pic'); const b = h('div', 'bar'), own = h('canvas', 'mine'); if (L[k]) { own._lap = { id: L[k].id, tr: outline(L[k]), w: 0.5 }; if (seen) seen.observe(own); } $('canvas', it.el).classList.add('not'); $('canvas', it.el).after(own); [...it.el.children].forEach(x => { if (x.tagName !== 'CANVAS') b.appendChild(x); }); it.el.appendChild(b);
       $$('small', b).forEach(s => { s.textContent = words(s.textContent).split(' / ').map(low).join(', ').replace(/\bai\b/i, 'AI').replace(/ km\b/i, ' km'); });
       it.onFocus = () => { st.lap = L[k] ? outline(L[k]) : null; draw(); }; });
@@ -1070,7 +1071,7 @@
   }
   const answers = (scr, LBL) => scr.items.map(it => { const s = $('span', it.el), t = words(s.textContent); const x = LBL && LBL(t); if (x) s.classList.add('keep'); s.textContent = x || t; s.dataset.label = ''; return it.el; });
   const lead = (scr, title, sub, list, q, a) => { const wrap = $('.menu-wrap', scr.el), side = h('div', 'side'); if (q) side.appendChild(q); side.appendChild(a); const p = page('flip', side, list);
-    const t = bar(scr, null, title, sub ? `<span>${sub}</span>` : ''); wrap.replaceWith(t, p, prompts([['all', 'Select'], ['Enter', 'Confirm']])); if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild); };
+    const t = bar(scr, null, title, sub ? `<span>${sub}</span>` : ''); wrap.replaceWith(t, p, prompts([['all', 'Select'], ['Enter', 'Confirm'], ['Esc', scr.back ? 'Back' : 'Leave']])); if (st.own) scr.el.insertBefore(st.own, scr.el.firstChild); };
   S.results = (scr, c) => {
     const el = scr.el, race = c.opts.race, res = race.result, me = F1.Game.spectate ? null : race.player, tbl = table($('.res-scroll', el)), db = $('.debrief', el), k = me ? res.indexOf(me) : -1;
     const F0 = db ? $$('.db-l span', db).map(e => e.innerHTML) : [], tip = db && $('.db-tip', db) ? $('.db-tip', db).textContent.replace(/^Tip: /, '') : '', tro = db ? $$('.db-tro', db).map(e => `${icon('trophy')}<b>${esc(e.childNodes[1].textContent)}</b> ${$('span', e).textContent}`) : [];

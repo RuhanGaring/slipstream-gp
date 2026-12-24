@@ -69,12 +69,20 @@
   function board(cv, w, hh) { const g = F1.HUD.canvas(cv, w * zoom, hh * zoom); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; return g; }
   // on a phone the dials stand between the steering thumb and the pedals, in what is left there
   const touchK = () => { const w = G.innerWidth, room = w > G.innerHeight ? w * 0.9 - 68 - 2 * Math.min(w * 0.17, 140) - 46 : w - 24; return Math.max(0.42, Math.min(0.62, room / 560)); };
+  // in a low window the whole field listed would stand on the map: the rows close up as far as they can be read, and where
+  // that is not enough the map steps aside while the list is whole
+  function fitRows(m) {
+    const em = parseFloat(getComputedStyle(e.box).fontSize), n = m.touch || m.tt ? 0 : m.cars, room = n ? (e.map.offsetTop - e.tl.offsetTop - e.tower.offsetTop - 0.8 * em - 5) / n - 1 : 1e3;
+    e.box.style.setProperty('--row', Math.min(1.65 * em, Math.max(1.2 * em, room)).toFixed(2) + 'px'); e.tight = room < 1.2 * em;
+    e.narrow = !m.touch && e.map.offsetLeft + 0.85 * mapSize > e.dash.offsetLeft; S().on(e.map, 'away', e.narrow); // (no room beside the dials)
+  }
   function size(m) {
     const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? touchK() : 1; zoom = zoomNow(); scale = k * u;
     e.dash.style.setProperty('--u', u);
     dg = board(e.dial, DW * scale, DH * scale); dg.scale(scale * zoom, scale * zoom); dialBody(m.rpmRed);
     cg = board(e.plan, 92 * k, 150 * k); cg.scale(k * zoom, k * zoom);
     mapSize = Math.round(232 * k); board(e.map, mapSize, mapSize);
+    fitRows(m);
   }
   // (what is still to happen when the HUD goes)
   const waits = new Set();
@@ -146,6 +154,7 @@
           r.c[0].textContent = c.pos; r.c[1].style.background = Skin.team(c.team).ink; r.c[2].textContent = c.code; r.c[3].textContent = c.out ? 'OUT' : c.kind === 'lead' ? calm(c.gap) : c.gap; r.c[4].textContent = m.sim ? c.tyre : ''; r.c[4].className = 'c-' + c.tyre;
           for (const [n, v] of [['me', c.me], ['fl', c.fastest], ['out', c.out], ['pit', c.pit]]) r.el.classList.toggle(n, !!v);
         }
+        on(e.map, 'away', e.narrow || e.tight && !m.tower.short);
       }
     },
     message(o) {

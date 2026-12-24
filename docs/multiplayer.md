@@ -33,8 +33,10 @@ stops, damage, retirements, penalties, contact, results.
 At the race time of now, not in the past, so that a car beside you is where it is. Its newest state is carried forward:
 speed, yaw rate, steering and pedals first, and from about a fifth of a second on it follows the road and the speed plan.
 What a newer state shows to have been wrong is taken out by a damped spring with limited speed and acceleration. A new
-state never moves a car; it only changes where the spring is heading. If nothing comes for 2.5 seconds, the host's AI
-takes the car over.
+state never moves a car; it only changes where the spring is heading. If nothing comes, the car
+goes on along the road. After 15 seconds of silence in a race the other side is given up: the host's AI takes a guest's car
+over, and a guest whose host is silent is told that the connection is lost and is back in the menu a few seconds later. From
+3 seconds on the guest reads that the connection to the host is weak. (`node tools/nettest.js silent`, in real time)
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
@@ -93,6 +95,14 @@ server says is checked by the table `FROM_ROOM`, like everything else from outsi
 How these messages travel is separate from the rest: a "wire" is anything that can pass small messages. `localWire` (two
 windows of one browser, for tests) and `cloudWire` (the room server) are there; open races have a wire of their own
 and a relay (below). Private rooms have none, so players whose routers allow no direct connection cannot join one.
+
+## The same physics for all
+
+What a player has changed in the F7 panel is kept in the browser and holds in races of their own. In a room every car and
+the world have the values the game comes with (`applyTuneAll` in js/car.js, before a car is made and again when all are):
+of a player's own only the feel of the wheel (FFBK) and how keys and stick turn it (SIN) stay. The race built last says
+which holds, so a value changed while a room's race loads or runs waits for the next race of one's own. The race thread
+does the same for itself. `node tools/fairtest.js` changes every value at once and compares the races as they are built.
 
 ## Strangers' data
 
@@ -252,6 +262,19 @@ The drift is mostly lengthwise. Under braking at 60 Hz and a ping of 80 it is 3.
 it, in the worst 1 of 100 frames.
 
 Not in this test: contact (`hit` measures that), and a real screen.
+
+## Telling people from AI drivers
+
+`Net.man(c)` says whether a person drives a car now, `Net.label(c)` gives their name (an AI driver's three letters otherwise).
+Every person has a code of their own for the timing board: the first three letters of the name, else its first two and
+another one of it, else a digit; never one of the game's own drivers. The host gives them out (`Session.code`) and sends
+them with the start, so they are the same on all machines and in every race of the room.
+
+- The tag over the car: the name on white, seen from 700 m (an AI driver's from 140 m) and drawn first. Within 15 m it is
+  the three letters, no larger than an AI driver's tag, right on top of the halo, so that it covers no corner.
+- The board, in every HUD style: `js/hud.js` marks the rows with `data-man` and puts the nearest person ahead and behind
+  under it, `css/nethud.css` draws the sign. A short board has all people on it and no more rows than before.
+- The map: a larger dot in the team's colour with a ring. Messages, replay marks and the viewer: the name.
 
 ## What is not in it
 

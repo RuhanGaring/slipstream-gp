@@ -49,6 +49,7 @@
       e.hint.innerHTML = m.hints.map(([k, t]) => `<span class="k">${k.split(' ').map(x => (x === '/' ? '' : `<span class="key">${esc(x)}</span>`)).join(' ')}</span><span>${low(t)}</span>`).join('');
       S1.on(e.man, 'show', m.manual); size();
     },
+    rows: m => rowsOf(m),
     update(m) {
       const { text, on, style, cls } = HS(), U = F1.U;
       text(e.speed, m.speed); text(e.gear, m.gear); text(e.pos, m.pos);
@@ -107,6 +108,8 @@
     const C = F1.HUD.canvas, W = (e.rev.parentNode.offsetWidth || 800 * R);
     gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); const M = model && model.touch ? (innerHeight > innerWidth ? 100 : 150) : 200; C(e.map, M * R, M * R);
   }
+  // (how many of the order there is room for: js/hud.js)
+  const rowsOf = m => (!m.tower.short && !m.touch ? 0 : m.touch ? 3 : 5);
   // the order: everyone when asked for or in the first moments of a lap, else the cars either side of the player
   function tower(m) {
     const { style, cls, on } = HS(), t = m.tower, full = !t.short && !m.touch, n = m.touch ? 1 : 2;
@@ -114,7 +117,7 @@
     on(box, 'full', full);
     for (let k = 0; k < t.n; k++) {
       const r = rows[k], c = t.rows[k]; if (!r) break;
-      style(r.el, 'display', full || Math.abs(k - mid) <= n ? '' : 'none');
+      style(r.el, 'display', full || (m.race.net ? c.shown : Math.abs(k - mid) <= n) ? '' : 'none'); // (a multiplayer race: js/hud.js allPeople, by the rows below)
       if (r.key === c.key) continue; r.key = c.key;
       r.c[0].textContent = c.pos; r.c[1].style.background = c.color; r.c[2].textContent = c.code; r.c[3].textContent = c.gap === 'LEADER' ? 'Leader' : c.gap === 'PIT' ? 'In pit' : c.gap; r.c[4].textContent = m.sim ? c.tyre : ''; r.c[4].className = 'c-' + c.tyre;
       cls(r.el, 'tw' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.pit ? ' pit' : '') + (c.out ? ' out' : ''));

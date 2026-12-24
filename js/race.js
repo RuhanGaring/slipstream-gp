@@ -177,6 +177,7 @@
       K: Math.floor(tr.L / 25), firstPass: new Map(), order: [], diff, rng,
       ghost: null, ghostRec: null, rain: 0, wet: 0,
     };
+    if (Car.applyTuneAll) Car.applyTuneAll(race); // (whose physics values hold, a player's own or a room's: before a car is made with them)
     makeWeather(race, cfg);
     makeSafetyCar(race, cfg);
     if (cfg.adaptive && mode !== 'tt') race.adapt = { k: 1, laps: [], queue: [] };
@@ -1103,10 +1104,42 @@
     }
   }
 
+  // A ghost lap: where the car was every twentieth of a second, x, y and heading, each worked out for its exact moment between
+  // two steps. (Taken at the step it fell in, some were a step late, 35 cm at top speed, and the ghost ran unevenly.)
+  function ghostPoint(r, c, T, on) {
+    const q = r.q, t = r.t0 + r.pts.length / 60, f = q && T > q.t ? (t - q.t) / (T - q.t) : 1; // (three numbers a point, twenty points a second)
+    if (!on && t > T + 1e-7) return false;
+    if (!q || (c.x - q.x) ** 2 + (c.y - q.y) ** 2 > 25) r.pts.push(+c.x.toFixed(3), +c.y.toFixed(3), +c.h.toFixed(4)); // (its first, or put back on the road)
+    else r.pts.push(+(q.x + (c.x - q.x) * f).toFixed(3), +(q.y + (c.y - q.y) * f).toFixed(3), +(q.h + U.wrapAngle(c.h - q.h) * f).toFixed(4));
+    return true;
+  }
+  // The ghost at a moment of its lap, null before and after it: on a smooth curve through its points, so that its speed does not
+  // change by jumps from one to the next.
+  const GP = { x: 0.5, y: 0.5, h: 0.5 };
+  function ghostAt(g, t) {
+    const n = g.pts.length / 3, u = Math.max(0, t) * 20, k = Math.floor(u), f = u - k;
+    if (k >= n - 1) return null;
+    const a = g.v === 2 ? g.pts : g.even || (g.even = evenOut(g.pts)), i = k * 3, j = i + 3, far = (p, q) => (a[p] - a[q]) ** 2 + (a[p + 1] - a[q + 1]) ** 2 > 64;
+    if (far(i, j)) { GP.x = a[i]; GP.y = a[i + 1]; GP.h = a[i + 2]; return GP; } // (put back on the road between the two)
+    const o = k > 0 && !far(i - 3, i) ? i - 3 : -1, e = k < n - 2 && !far(j, j + 3) ? j + 3 : -1, f2 = f * f, f3 = f2 * f;
+    const at = (d, w) => { // (from the first of the two, headings the short way round)
+      const D = w ? U.wrapAngle(a[j + d] - a[i + d]) : a[j + d] - a[i + d], P = o < 0 ? D : w ? U.wrapAngle(a[i + d] - a[o + d]) : a[i + d] - a[o + d], N = e < 0 ? D : w ? U.wrapAngle(a[e + d] - a[j + d]) : a[e + d] - a[j + d];
+      const m0 = (P + D) / 2, m1 = (D + N) / 2;
+      return a[i + d] + (f3 - 2 * f2 + f) * m0 + (3 * f2 - 2 * f3) * D + (f3 - f2) * m1;
+    };
+    GP.x = at(0); GP.y = at(1); GP.h = at(2, true); return GP;
+  }
+  // (a ghost saved before version 2 has those late points: evened out, its line kept)
+  function evenOut(p) {
+    const n = p.length / 3, W = [1, 4, 6, 4, 1];
+    const pass = s => { const r = s.slice(); for (let k = 2; k < n - 2; k++) { let ok = true; for (let q = -2; q < 2; q++) if ((s[(k + q) * 3] - s[(k + q + 1) * 3]) ** 2 + (s[(k + q) * 3 + 1] - s[(k + q + 1) * 3 + 1]) ** 2 > 64) ok = false; if (ok) for (let d = 0; d < 2; d++) { let v = 0; for (let q = 0; q < 5; q++) v += W[q] * s[(k + q - 2) * 3 + d]; r[k * 3 + d] = v / 16; } } return r; };
+    const a = pass(p), b = pass(a); return a.map((v, i) => i % 3 === 2 ? v : 2 * v - b[i]);
+  }
   function finishGhost(race, c, best) {
     if (race.ghostRec && race.ghostRec.pts.length > 10) {
       if (best) {
-        const g = { t: c.lastLap, pts: race.ghostRec.pts };
+        const g = { v: 2, t: c.lastLap, pts: race.ghostRec.pts };
+        for (let k = 0; k < 2; k++) ghostPoint(race.ghostRec, c, race.time, true); // (carried on over the line: it ends there, not a few metres before)
         const prev = race.ghost;
         if (!prev || g.t < prev.t) { race.ghost = g; saveGhost(race.track.id, race.cfg.ttArcade ? 'arcade' : 'sim', g); event(race, 'pb', c, 'NEW PERSONAL BEST'); }
       }
@@ -1627,7 +1660,7 @@
       const c = pool[Math.floor(race.rng() * pool.length)];
       c.incident = true; c.r += (race.rng() < 0.5 ? -1 : 1) * 3.2; // a spin
       sc.fired = true; sc.state = 'pending'; sc.t = race.time + 2.2; sc.car = c;
-      event(race, 'incident', c, 'INCIDENT  ' + c.driver.code);
+      event(race, 'incident', c, 'INCIDENT  ' + (race.net ? race.net.label(c) : c.driver.code));
       return;
     }
     if (sc.state === 'pending') {
@@ -1889,8 +1922,8 @@
       const p = race.player;
       if (!race.ghostRec) race.ghostRec = { pts: [], t0: race.time };
       const r = race.ghostRec;
-      const k = Math.floor((race.time - r.t0) * 20);
-      if (r.pts.length / 3 <= k) r.pts.push(+p.x.toFixed(2), +p.y.toFixed(2), +p.h.toFixed(3));
+      while (ghostPoint(r, p, race.time));
+      const q = r.q || (r.q = { t: 0.5, x: 0.5, y: 0.5, h: 0.5 }); q.t = race.time; q.x = p.x; q.y = p.y; q.h = p.h;
     }
     standings(race);
     if (net) net.post();
@@ -2102,7 +2135,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { ghostAt, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);
