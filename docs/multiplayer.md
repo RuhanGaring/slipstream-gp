@@ -34,6 +34,10 @@ What a newer state shows to have been wrong is taken out by a damped spring with
 state never moves a car; it only changes where the spring is heading. If nothing comes for 2.5 seconds, the host's AI
 takes the car over.
 
+Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
+lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
+wheels are drawn from the same pose as the car in the same frame.
+
 ## Contact between two players
 
 Each machine works out the hit for its own car only, against the other car as shown there. The other car gives way by its
@@ -111,6 +115,49 @@ session). A new kind of message has to be entered there or it is dropped. What f
 Names are cut to 16 letters and only ever shown as text. Nothing received is run. The host can remove a player. What a
 modified game can still do: drive its own car as it likes, faster than the car could go for instance. It is a game among
 friends, not a league.
+
+## How smooth it is
+
+    node tools/nettest.js smooth          (one minute; WAY="ping 80" for some of the links only)
+
+Every change to multiplayer has to pass this. Two machines with uneven frames race for a minute over each kind of link,
+each player with a pit stop and a spin on the way. Each frame is put together the way the page draws it (`blendPoses` in
+js/game.js, and `drawAt` in js/simworker.js where the race runs on its own thread and its answer sometimes comes a frame
+late). Each car owned by the other machine and within 60 m is held against where it truly was at the moment drawn.
+Two numbers count, both in centimetres from one drawn frame to the next, for a car beside you at your own speed:
+
+- **Drift**: how much the difference to the true place changes. The car creeps a little ahead or back.
+- **Jolt**: how much the drift itself changes. This is what the eye takes for a jerk. 2 cm is about 3 pixels at 10 m.
+
+No car may ever move backwards. The figures are the worst situation of each link (straight, corner, braking, start, pit
+stop, spin), all in `tools/smooth.json`. Pings are both ways; jitter is 20 ms and loss 2 % where nothing else is said.
+
+| Link | Limit: drift 99 %, jolt 99 %, jolt worst | Drift 99 % (least possible) | Jolt 99 % / worst | v=202612241313: drift | jolt |
+|---|---|---|---|---|---|
+| ping 40, 60 Hz | 4 / 2 / 2.5 | 1.5 (0.6) | 0.8 / 1.4 | 2.0 | 0.9 / 1.2 |
+| ping 80, 60 Hz | 4 / 2 / 2.5 | 3.6 (1.5) | 1.1 / 1.8 | 3.5 | 1.1 / 1.7 |
+| ping 80, 75 Hz | 4 / 2 / 2.5 | 3.2 (1.1) | 0.8 / 1.2 | 3.4 | 1.0 / 1.3 |
+| ping 80, 144 Hz | 2 / 0.5 / 1 | 1.5 (0.6) | 0.2 / 0.4 | 2.1 | 0.3 / 0.5 |
+| ping 80, own thread | 4 / 2 / 5 | 3.3 (1.6) | 1.3 / 3.5 | 4.0 | 3.3 / 9.1 |
+| ping 80, thread 144 | 2.2 / 0.6 / 2.5 | 1.6 (0.7) | 0.3 / 1.5 | 1.8 | 0.8 / 1.8 |
+| ping 160 | 8 / 3 / 11.5 | 5.9 (3.6) | 2.0 / 8.6 | 6.8 | 3.1 / 8.2 |
+| ping 300 | 13.5 / 3 / 10.5 | 10.3 (7.5) | 2.2 / 7.8 | 12.6 | 4.3 / 15.8 |
+| ping 500 | 21 / 3.5 / 12.5 | 15.8 (12.1) | 2.6 / 9.3 | 18.3 | 4.6 / 9.5 |
+| jitter 60 | 6.5 / 2.5 / 5.5 | 4.7 (1.5) | 1.8 / 4.0 | 6.8 | 3.5 / 8.7 |
+| loss 8 % | 4.5 / 2 / 8 | 3.3 (1.5) | 1.4 / 6.0 | 3.9 | 2.9 / 8.9 |
+| gaps of 0.5 s | 18 / 2.5 / 5 | 13.6 (1.4) | 1.6 / 3.5 | 26.6 | 4.0 / 12.0 |
+| gaps of 2 s | 40.5 / 2.5 / 11.5 | 30.9 (1.7) | 1.8 / 8.5 | 32.9 | 3.1 / 11.1 |
+| 30 frames a second | 9 / 7.5 / 17 | 6.7 (3.1) | 5.5 / 13.0 | 7.7 | 9.3 / 21.2 |
+| stalls of 0.3 s | 9 / 5.5 / 41 | 6.7 (1.4) | 4.1 / 31.5 | 12.2 | 19.9 / 221.0 |
+
+What cannot be reached, by any method: a drift of 2 cm at a ping of 80 while a car changes its speed. It has braked for
+40 ms before the other machine can know, which alone makes 1.5 cm a frame at 60 Hz (the number in brackets), and what was
+missed then has to be made up. Showing the car later would hide it, but then a car beside you would not be where it is.
+The jolt stays under 2 cm in 99 of 100 frames on every link up to a ping of 80. The worst single frame is 1.8 cm, and
+3.5 cm when the race's own thread answers late. The limits of the worse links are what is reached today and about a
+third: they are there so that no change makes them worse, not because they are good.
+
+Not in this test: contact (`hit` measures that), and a real screen.
 
 ## What is not in it
 

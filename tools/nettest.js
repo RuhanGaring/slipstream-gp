@@ -5,6 +5,8 @@ const path = require('path');
 const MODS = (process.env.MODS || '').split(',').filter(Boolean); // (more of js/ for a test that needs it, after tracks.js)
 const F1 = require('./load')(['util.js', 'tracks.js', ...MODS, 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'netsim.js'].concat([]));
 const U = F1.U, DT = 1 / 240, NS = F1.NetSim;
+// (the smoothness gate has a circuit of its own, so that its figures can be compared)
+if (process.argv[2] === 'smooth' && !process.env.TRACK) { process.env.GEN2 = '1'; process.env.TRACK = 'gen2-park-41-0-12-c2e0h1l1r1s1w1'; }
 const TRACK = process.env.TRACK || F1.Tracks.DEFS.map(d => d.id).filter(id => { try { return F1.Lines[id]; } catch (e) { return false; } })[0] || F1.Tracks.DEFS[0].id;
 
 function roster(n) { const out = []; F1.Data.TEAMS.forEach((t, ti) => t.drivers.forEach((d, di) => out.push([ti, di]))); return out.slice(0, n); }
@@ -234,7 +236,7 @@ function watch([D, J, loss, fps, m = {}], secs) {
     const o = H[1 - me], T = S.k - 1 + at, k0 = Math.floor(T), f = T - k0;
     for (let id = 0; id < 8; id++) {
       const a = o[k0 % 4800], b = o[(k0 + 1) % 4800]; if (!a || !b || a.k !== k0 || !a[id] || !b[id]) continue; const p = a[id], q = b[id], g = G[me * 8 + id] || (G[me * 8 + id] = {});
-      const s0 = S.a[id], s1 = S.b[id], O = process.env.OLD ? { x: s0[0] + (s1[0] - s0[0]) * at, y: s0[1] + (s1[1] - s0[1]) * at, h: s0[2] + U.wrapAngle(s1[2] - s0[2]) * at } : NS.drawn({}, { x: s0[0], y: s0[1], h: s0[2] }, { x: s1[0], y: s1[1], h: s1[2] }, g.m || (g.m = {}), at, S.k), x = O.x, y = O.y, h = O.h;
+      const s0 = S.a[id], s1 = S.b[id], O = !NS.drawn ? { x: s0[0] + (s1[0] - s0[0]) * at, y: s0[1] + (s1[1] - s0[1]) * at, h: s0[2] + U.wrapAngle(s1[2] - s0[2]) * at } : NS.drawn({}, { x: s0[0], y: s0[1], h: s0[2] }, { x: s1[0], y: s1[1], h: s1[2] }, g.m || (g.m = {}), at, S.k), x = O.x, y = O.y, h = O.h;
       const ex = x - p[0] - (q[0] - p[0]) * f, ey = y - p[1] - (q[1] - p[1]) * f, eh = U.wrapAngle(h - p[2] - U.wrapAngle(q[2] - p[2]) * f), sp = Math.hypot(p[3], p[4]);
       const since = t - w.M[0].race.startTime; if (p[8]) g.hit = t; if (p[7]) g.pit = t; if (spun[id] && t - spun[id] < 6 && t > spun[id]) g.spin = t;
       { const u = o && H[me][k0 % 4800], c = u && u.k === k0 && u[me]; if (!c || (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 > 3600) { g.t = 0; g.dx = null; continue; } } // (what is far off may be told of less often)
@@ -251,13 +253,31 @@ function watch([D, J, loss, fps, m = {}], secs) {
   }
   w.close(); return R;
 }
-T.smooth = () => {
+// The gate for every change to multiplayer. Limits in cm between two drawn frames, for cars within 60 m [drift 99 %, jolt 99 %, jolt worst]:
+//   what the eye takes for a jerk is the jolt: 2 cm are about 3 pixels on a car 10 m ahead. The drift has a floor: at a ping of 80 a car has
+//   braked for 40 ms before anybody else can know, which alone is 1.5 cm a frame (printed as 'least': a method that knew all else)
+// Links worse than a ping of 80, or with gaps, have the limits they reach today: they may not get worse. No car may ever go backwards.
+const LIMITS = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'smooth.json'), 'utf8')), KINDS = ['straight', 'braking', 'corner', 'start', 'pits', 'spin', 'contact'];
+T.smooth = async () => {
   if (!F1.SimWorker) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/simworker.js'), 'utf8'));
-  const only = process.env.WAY;
-  for (const name in WAYS) {
-    if (only && !name.includes(only)) continue; const R = watch(WAYS[name], +(process.env.SECS || 60)), c = v => (v * 100).toFixed(1).padStart(5);
-    for (const k of ['straight', 'braking', 'corner', 'start', 'pits', 'spin', 'contact']) if (R[k]) { const B = R[k]; console.log(`     ${name.padEnd(20)} ${k.padEnd(9)} ${String(B.n).padStart(6)} frames; cm a frame: drift ${c(pc(B.drift, .5))} ${c(pc(B.drift, .99))} ${c(pc(B.drift, 1))}, jolt ${c(pc(B.jolt, .5))} ${c(pc(B.jolt, .99))} ${c(pc(B.jolt, 1))}; least possible ${c(pc(B.least, .99))} ${c(pc(B.least, 1))}; heading ${pc(B.turn, .99).toFixed(2)} ${pc(B.turn, 1).toFixed(2)} deg; back ${B.back}; off by ${c(pc(B.off, .5))} ${c(pc(B.off, .99))} ${c(pc(B.off, 1))} cm`); }
+  const one = process.env.WAY_ONE, r2 = v => +v.toFixed(2), fig = B => B && [B.n, r2(pc(B.drift, .5) * 100), r2(pc(B.drift, .99) * 100), r2(pc(B.drift, 1) * 100), r2(pc(B.jolt, .99) * 100), r2(pc(B.jolt, 1) * 100), r2(pc(B.least, .99) * 100), r2(pc(B.turn, .99)), r2(pc(B.turn, 1)), B.back, r2(pc(B.off, .5) * 100), r2(pc(B.off, .99) * 100), r2(pc(B.off, 1) * 100)];
+  if (one) { const R = watch(WAYS[one], +(process.env.SECS || 60)), o = {}; for (const k of KINDS) if (R[k] && R[k].n > 60) o[k] = fig(R[k]); console.log('SMOOTH ' + JSON.stringify(o)); return; }
+  // (each way in a process of its own, some at a time)
+  const names = Object.keys(WAYS).filter(n => !process.env.WAY || n.includes(process.env.WAY)), cp = require('child_process'), todo = names.slice(), got = {};
+  const work = async () => { while (todo.length) { const n = todo.shift(); got[n] = await new Promise(ok => cp.execFile(process.execPath, [...process.execArgv, __filename, 'smooth'], { env: Object.assign({}, process.env, { WAY_ONE: n }), maxBuffer: 1e7 }, (e, out) => { const m = /SMOOTH (.*)/.exec(out || ''); ok(m ? JSON.parse(m[1]) : null); })); } };
+  await Promise.all(Array.from({ length: Math.max(2, Math.min(8, require('os').cpus().length >> 1)) }, work));
+  const bad = []; let keep = null; if (process.env.SAVE) keep = LIMITS[process.env.SAVE] = LIMITS[process.env.SAVE] || {};
+  console.log('     cm a frame, near cars  frames | drift 50 % 99 % worst (least) | jolt 99 % worst | heading deg 99 % worst | off by 50 % 99 % worst |' + (LIMITS.live ? ' live: drift 99 %, jolt 99 %, worst' : ''));
+  for (const n of names) {
+    if (!got[n]) { bad.push(n + ': no figures'); continue; } if (keep) keep[n] = got[n];
+    for (const k in got[n]) {
+      const g = got[n][k], lim = (LIMITS.limits[n] || {})[k] || (LIMITS.limits[n] || {})['*'] || LIMITS.limits['*'], live = LIMITS.live && LIMITS.live[n] && LIMITS.live[n][k], over = [[g[2], lim[0], 'drift'], [g[4], lim[1], 'jolt 99 %'], [g[5], lim[2], 'jolt']].filter(q => q[0] > q[1]).map(q => `${q[2]} ${q[0]} over ${q[1]}`); if (g[9]) over.push('backwards ' + g[9] + ' times');
+      if (over.length) bad.push(`${n}, ${k}: ${over.join(', ')}`); const f = (v, w = 6) => v.toFixed(1).padStart(w);
+      console.log(`${over.length ? 'FAIL ' : 'ok   '}${n.padEnd(20)} ${k.padEnd(9)}${String(g[0]).padStart(6)} |${f(g[1])}${f(g[2])}${f(g[3])} (${f(g[6], 4)}) |${f(g[4])}${f(g[5])} |${g[7].toFixed(2).padStart(6)}${g[8].toFixed(2).padStart(6)} |${f(g[10])}${f(g[11])}${f(g[12])} |${live ? f(live[2]) + f(live[4]) + f(live[5]) : ''}`);
+    }
   }
+  if (keep) require('fs').writeFileSync(path.join(__dirname, 'smooth.json'), JSON.stringify(LIMITS, null, 1).replace(/\[\s+([^\[\]]*?)\s+\]/g, (m, q) => '[' + q.replace(/\s+/g, ' ') + ']') + '\n');
+  say(!bad.length, 'smooth', bad.length ? bad.length + ' over their limits' : 'every way within its limits');
 };
 // ----- strangers' data -----
 // One guest sends rubbish: broken packets, another player's car, huge and impossible numbers, thousands of events. The

@@ -203,6 +203,7 @@
   const COMPS = 'SMHIW', FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const OLD = 960, CARRY = 360; // steps: a state older than this is of no use; and how far at most one is carried forward when it comes
   // What a message may look like, item by item: checked once, before anything is read from it (here and in js/net.js)
@@ -261,7 +262,7 @@
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
       this.penSent = new Float64Array(N); this.homeT = 0; this.lapAt = race.cars.map(() => []); this.replay = false; this.flagSig = ''; this.sent = 0; this.got = 0; this.bad = 0; this.contacts = 0;
       this.dents = new Float64Array(N).fill(6); this.dentN = new Float64Array(N); this.pkN = 0; this.pkOf = new Float64Array(N); this.threw = 0; this.thin = 0;
-      this.dead = false; this.finN = 0; this.books = new Map(); // (what each pair of cars has given each other: book)
+      this.dead = false; this.finN = 0; this.early = []; this.books = new Map(); // (what each pair of cars has given each other: book)
       race.physLod = false;
       if (cfg.grid && cfg.grid.length === N) this.grid(cfg.grid);
     }
@@ -279,7 +280,7 @@
     send(to, m) { if (this.ev.length < EV_CAP || KEEP.has(m[0])) this.ev.push([to, m]); }
 
     // ----- in the race's step -----
-    pre() { this.n++; if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } }
+    pre() { this.n++; if (this.early.length) this.due(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -495,6 +496,9 @@
       if (auto) { B.senseT = 0; B.stuckT = 0; const L = this.race.track.line; B.bias = L ? c.loc.d - L.off[c.loc.i] : 0; } else c.ctl.steerDirect = null;
     }
     // a packet of states from machine `from` (buf: an ArrayBuffer or a view)
+    due() {
+      for (let i = 0; i < this.early.length; i++) { const e = this.early[i]; if (e.at > this.n) continue; this.early.splice(i--, 1); try { this.states(e.from, e.u); } catch (x) { this.bad++; } }
+    }
     states(from, buf) {
       const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf), L = u8.length;
       if (L < HEAD || L > 1400) { this.bad++; return false; }
@@ -503,6 +507,9 @@
       if (dv.getUint8(1) !== this.rn) return false; // (a race before this one)
       const stamp0 = dv.getUint32(2), n = dv.getUint8(6), sc = dv.getUint8(7);
       if (L !== HEAD + n * CAR_BYTES + (sc ? 16 : 0) || stamp0 > this.n + 480) { this.bad++; return false; }
+      // (this machine stood still for a moment and is about to catch up: each state waits for the step it is of. Taken in at
+      // once, a car was put back over up to a third of a second in a straight line, and jumped by metres)
+      if (stamp0 > this.n + AHEAD) { if (this.early.length >= 64) this.early.shift(); this.early.push({ from, at: stamp0, u: u8.slice() }); return true; }
       let o = HEAD; this.pkN++;
       for (let k = 0; k < n; k++, o += CAR_BYTES) {
         const id = dv.getUint8(o), b = this.body[id], stamp = stamp0 - dv.getUint8(o + 37);
