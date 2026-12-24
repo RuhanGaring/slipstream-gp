@@ -13,7 +13,7 @@
     const { E, it, map, chip } = K, V = R.vote, who = new Map(s.list().map(q => [q.id, q])), top = Math.max(1, ...V.of.map(o => o.by.length)), left = Math.ceil(V.ms / 1000);
     return E('section', 'mp-what mp-vote', { key: 'vote' },
       E('div', 'mp-vh', { key: 'vh' }, E('h2', '', 'Vote for the next circuit'), E('b', 'mp-left' + (left <= 5 ? ' last' : ''), { 'data-left': 1, 'aria-label': 'Seconds left' }, String(left))),
-      V.of.map((o, k) => it(E('div', 'mp-v' + (V.mine === k ? ' on' : '') + (o.by.length === top ? ' top' : ''), { key: 'v' + k, 'aria-pressed': V.mine === k, vars: { '--n': o.by.length / Math.max(1, who.size) } }, map(o.id, 'small'),
+      V.of.map((o, k) => it(E('div', 'mp-v' + (V.mine === k ? ' on' : '') + (o.by.length === top ? ' first' : ''), { key: 'v' + k, 'aria-pressed': V.mine === k, vars: { '--n': o.by.length / Math.max(1, who.size) } }, map(o.id, 'small'),
         E('div', 'mp-vt', E('b', '', o.name), E('small', '', k ? '' : 'Same again')), E('div', 'mp-chips', o.by.map(id => who.get(id)).filter(Boolean).map(q => chip(q, 'c' + q.id)))), 'v' + k, () => NP.vote(s, k))),
       E('div', 'mp-row', { key: 'vr' }, s.host ? [K.btn('again', 'Rematch now', () => NP.overrule(s, 'again')), K.btn('pickown', 'Choose another', () => { K.V.at = 'circuits'; K.draw(); })] : K.p('mp-small', 'Your vote also makes you ready.')));
   }
