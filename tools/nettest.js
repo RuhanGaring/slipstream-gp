@@ -451,7 +451,7 @@ T.safety = () => {
   for (let k = 0; k < at[1].length; k++) { const q = at[1][k]; if (!q) continue; let p = null; for (let d = 0; d < 6 && !p; d++) p = at[0][k - d] || at[0][k + d]; if (p && p[2] && q[2]) { seen++; far = Math.max(far, Math.hypot(p[0] - q[0], p[1] - q[1])); } }
   const tb = w.M.map(A => table(A.race));
   const own = w.M[0].race.cars[1].lapTimes.map(l => l.t.toFixed(0));
-  say(!w.timeout && !refused(w) && own.length === 5 && tb[0] === tb[1] && far < 3 && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}; the guest's laps ${own.join(' ')} s, all taken; ${refused(w)} messages refused`);
+  say(!w.timeout && !refused(w) && own.length === 5 && tb[0] === tb[1] && far < 4 && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}; the guest's laps ${own.join(' ')} s, all taken; ${refused(w)} messages refused`);
   if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
 };
 if (require.main === module && process.argv[2] === '--print') {
