@@ -18,30 +18,34 @@
     fuel: 15,                                   // kg in every car of a time attack, all the time
     over: 30,                                   // s beyond twice a lap's time that the last laps of a time attack may take
   };
-  // (from the host to all: car, the step it went out, its place)
-  const TOLD = { out: is.row(is.any, is.int(0, 19), is.int(0, 1e8), is.int(1, 20)) };
+  // (from the host to all. out: car, the step it went out, its place; kept: car, the best lap of a player who has left, 0 none)
+  const TOLD = { out: is.row(is.any, is.int(0, 19), is.int(0, 1e8), is.int(1, 20)), kept: is.row(is.any, is.int(0, 19), is.num(0, 1e5)) };
 
   class Rules {
     constructor(net, r) {
       this.net = net; this.race = net.race; this.help = !!r.help; this.k = 0; // (k: the help the own car has now)
       this.kind = r.k === 'attack' || r.k === 'knockout' ? r.k : ''; this.t = U.clamp(+r.t || 300, 30, 3600); this.outs = []; this.lap = 1; this.at = 0; this.held = new Map();
-      const { pre, post, hear, end, results, drop } = net;
-      net.pre = () => { pre.call(net); this.pre(); };
-      if (!this.kind) return;
-      net.post = () => { post.call(net); this.post(); };
+      if (!this.kind) return; const { end, results, drop } = net;
       if (this.kind === 'attack') {
         // (byLap: for the screens, the times are of single laps)
         this.race.byLap = true;
         // the last laps are waited for, however long the circuit
         net.end = () => { const race = this.race; if (race.chequered && race.time - race.chequerT < (race.track.refLap || 90) * 2 + P.over && !net.humans.every(c => c.finished || c.retired)) return; end.call(net); };
         // whoever has left keeps the lap they had: what the AI drives after that is not theirs
-        net.drop = m => { for (const c of this.race.cars) if (net.who[c.id] === m && m !== 0) this.held.set(c.id, c.bestLap); drop.call(net, m); };
+        net.drop = m => { for (const c of this.race.cars) if (net.who[c.id] === m && m !== 0) this.keep(c); drop.call(net, m); };
       }
       net.results = () => { this.table(); results.call(net); };
-      net.hear = (from, m) => { if (!Array.isArray(m) || m[0] !== 'out') return hear.call(net, from, m); const ok = from === 0 && fits(TOLD, m) && !!this.race.cars[m[1]] && this.kind === 'knockout'; if (ok) this.gone(this.race.cars[m[1]], m[2] / HZ); else net.bad++; return ok; };
     }
+    // what the host says in the words above; false: not heard, or not from the host
+    hear(from, m) {
+      const c = fits(TOLD, m) && from === 0 ? this.race.cars[m[1]] : null; if (!c || m[0] !== (this.kind === 'attack' ? 'kept' : this.kind === 'knockout' ? 'out' : '')) return false;
+      if (m[0] === 'kept') this.held.set(c.id, m[2] || null); else this.gone(c, m[2] / HZ); return true;
+    }
+    // and all of it again, for a machine that comes to watch
+    past(machine) { for (const [id, t] of this.held) this.net.send(machine, ['kept', id, t || 0]); }
+    keep(c) { this.held.set(c.id, c.bestLap); this.net.send(-1, ['kept', c.id, c.bestLap || 0]); }
     pre() { if (this.help) this.aid(); if (this.kind === 'attack') this.free(); }
-    post() { if (this.kind === 'attack') this.clock(); else if (this.net.host) this.line(); }
+    post() { if (this.kind === 'attack') this.clock(); else if (this.kind && this.net.host) this.line(); }
 
     // ----- catch-up help -----
     // Every machine works this out for its own player's car alone. For people only, and only behind other people: the
@@ -108,7 +112,6 @@
       L.forEach((c, k) => { c.resultPos = c.pos = k + 1; c.points = c.finished && !c.retired ? F1.Data.POINTS[k] || 0 : 0; }); race.result = L; race.order = L.slice();
     }
   }
-  const attach = NS.attach;
-  NS.attach = (race, cfg) => { const net = attach(race, cfg); if (cfg.rules && typeof cfg.rules === 'object') net.rules = new Rules(net, cfg.rules); return net; };
-  F1.NetRules = { P, Rules };
+  // (called by js/netsim.js for a race that has cfg.net.rules)
+  F1.NetRules = { P, make: (net, r) => new Rules(net, r) };
 })(typeof window !== 'undefined' ? window : globalThis);
