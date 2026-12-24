@@ -329,7 +329,7 @@
     '#define ENVMAP_TYPE_CUBE_UV\n#define CUBEUV_TEXEL_WIDTH uEnvP.x\n#define CUBEUV_TEXEL_HEIGHT uEnvP.y\n#define CUBEUV_MAX_MIP uEnvP.z\n#include <common>\n#include <cube_uv_reflection_fragment>',
     'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-    'uniform vec2 uFog; uniform float uLampL; uniform sampler2D tTrk;', F1.R3S.WX_FIELD,
+    'uniform vec2 uFog; uniform vec2 uFogNear; uniform float uLampL; uniform sampler2D tTrk;', F1.R3S.WX_FIELD,
     // What the road mirrors where the screen does not show it: the surroundings, not a bare sky (owner, 2026-12-22: the
     // reflections were cut off where the thing itself left the picture). With live reflections on, the cube drawn round
     // the car from the circuit's low-detail copy (js/render3d.js probeStep), its buildings, stands, trees, lamps and sky;
@@ -423,13 +423,13 @@
     // (the spray, smoke and dust are a layer of their own, js/render3d.js fx.layer, not in the scene yet)
     '  if (fx.a > 0.0) { vec4 f = fx; float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * max(f.rgb, vec3(0.0)); }',
     // (and through the haze between the road and the eye, as the road's own light comes, js/r3-shaders.js FOG_FRAG)
-    '  { float fk = uFog.y * (wp.y - uInvView[3].y); d *= exp(-uFog.x * exp(-uFog.y * uInvView[3].y) * length(p) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0)); }',
+    '  { float fk = uFog.y * (wp.y - uInvView[3].y); d *= exp(-uFog.x * exp(-uFog.y * uInvView[3].y) * length(p) * (uFogNear.x * uFogNear.y + length(p)) / (uFogNear.y + length(p)) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0)); }',
     '  d *= cov * sky * uK;',
     '  if (!(d.r + d.g + d.b < 1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
     '}'].join('\n'), Object.assign(depthU(), { uTunMap: F1.R3S.U.uTunMap, uTunBox: F1.R3S.U.uTunBox, tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uLampL: { value: 0 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
-    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uFogNear: F1.R3S.U.uFogNear, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
   // across, then five by five that fill the gaps between those exactly, so a lamp comes out as one even streak and
   // not as rows of beads. Across, the lobe is narrower by the sine of the angle the road is seen at. Out of the
@@ -831,7 +831,7 @@
     'uniform mat4 uInvView;', F1.R3S.FOG_GOLD, 'uniform vec3 uFogCol; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uFogSun; uniform float uFogDensity; uniform float uFogFalloff;',
     'vec3 hazeAt(vec2 uv) {',
     '  vec3 r = (uInvView * vec4(viewPos(uv), 0.0)).xyz; float d = length(r), fk = uFogFalloff * r.y;',
-    '  float a = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * uInvView[3].y) * d * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0));',
+    '  float a = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * uInvView[3].y) * r3FogD(d) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0));',
     '  r /= max(d, 1e-3); float g = max(dot(r, uSunDir), 0.0); g *= g; g *= g * g;',
     '  return (r3Haze(uFogCol, r, uSunDir) + uSunCol * g * uFogSun) * clamp(a, 0.0, 1.0);',
     '}',
@@ -975,7 +975,7 @@
     // the sun's own image: clipped far past white on any sensor, a blown core wider than the disc,
     // and the lens's scatter round it (falling as about 1/r^2), then a veil over the whole frame
     '  float core = uFlK.y * (exp(-r / 0.014) + 0.06 / (1.0 + r * r / 0.0016));',
-    '  float veil = uStarK.w * (0.5 + 0.5 * exp(-r * 2.5));',
+    '  float veil = uStarK.w * (0.04 + 0.96 / (1.0 + r * r * 16.0));', // (scatter in glass falls with the square of the angle; until 2026-12-24 half of it lay over the whole picture)
     '  vec3 halo = uHalT * 0.5 * exp(-max(r - 0.02, 0.0) / 0.014) * smoothstep(0.012, 0.024, r);', // (halation: the sky's sun is under the bloom's threshold)
     '  vec3 col = uSunC * Ls * uFlK.w * (acc * uFlK.x + st + core + veil) + halo * I;',
     '  return vec4(col, Ls * uFlK.w * (0.06 + exp(-r * 3.0)));',
@@ -1107,7 +1107,10 @@
     // (the smoke and spray layer, over the shade: premultiplied, its alpha the share it covers)
     '  if (uFxOn > 0.5) { vec4 fv = texture2D(tFx, uvL); c = c * (1.0 - clamp(fv.a, 0.0, 1.0)) + max(fv.rgb, vec3(0.0)); }',
     '  c += texture2D(tBloom, uvL).rgb * uBloom;',
-    '  c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft;',
+    // (the shafts are light scattered by the air between the eye and what is seen: a long way to the trees and the sky, next to
+    // none to the halo or the road ahead. Added in full to every pixel they lay as a brown film over all of the near dark:
+    // into a sun 6 degrees up the shaded road stood at 0.155 linear, where photographs have 0.015 to 0.046, 2026-12-24)
+    '  if (uShaft > 0.0) c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft * (1.0 - exp(-viewW(uvL) / 400.0));',
     '  c += texture2D(tHal, uvL).rgb * uHalT;',
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
     '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
@@ -1167,7 +1170,7 @@
     ...(F1.R3Shadow ? { uOccCar: F1.R3Shadow.U.uOccCar, uOccN: F1.R3Shadow.U.uOccN, uOccSt: F1.R3Shadow.U.uOccSt, uOccBC: F1.R3Shadow.U.uOccBC, uOccBR: F1.R3Shadow.U.uOccBR } : {}),
     ...(F1.R3CarShade ? F1.R3CarShade.U : { uShadeOn: { value: 0 } }),
     uShadeAmt: { value: 0.7 }, uShadeFloor: { value: 0.03 }, uShadeK: { value: 1 },
-    ...Object.fromEntries(['uFogCol', 'uFogGold', 'uFogSun', 'uFogDensity', 'uFogFalloff', 'uSunDir', 'uSunCol'].map(k => [k, F1.R3S.U[k]])), // (shared: the scene's own haze)
+    ...Object.fromEntries(['uFogCol', 'uFogGold', 'uFogNear', 'uFogSun', 'uFogDensity', 'uFogFalloff', 'uSunDir', 'uSunCol'].map(k => [k, F1.R3S.U[k]])), // (shared: the scene's own haze)
     uWxWB: { value: new THREE.Vector3(1, 1, 1) }, tAE: { value: null }, uAE: { value: 0 }, uBlackLift: { value: 0.03 }, uToe: { value: 1 }, uContrast: { value: 1.03 }, uPivot: { value: 0.3 }, uExposure: { value: 1 }, uAO: { value: 0 }, uBloom: { value: 0 }, uShaft: { value: 0 }, uShaftCol: { value: new THREE.Color(1, 1, 1) },
     uLfA: { value: new THREE.Vector4() }, uLfS: { value: new THREE.Vector4() }, uTca: { value: new THREE.Vector4(1, 0, 1, 0) }, uVig: { value: new THREE.Vector4() }, tHal: { value: null }, uHalT: { value: new THREE.Vector3() },
     tSunV: { value: null }, uSunUV: { value: new THREE.Vector2() }, uSunOn: { value: 0 }, uSunC: { value: new THREE.Color(1, 1, 1) },
