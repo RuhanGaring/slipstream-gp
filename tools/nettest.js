@@ -574,6 +574,42 @@ T.clock = () => {
     }
   } finally { Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }); F1.HUD = H0; F1.Game = G0; F1.SimWorker = L0; }
 };
+// The race's own thread stands still while the page's frames go on, the host's or a guest's: is the time made up, or lost for good? Both on one
+// made up clock (js/net.js due, asked, pos and pong as they are; the thread is a delay: so many ms a step, and the standstills)
+T.halt = () => {
+  const N1 = page(); const n0 = F1.Net; F1.Net = null; const N2 = page(), H0 = F1.HUD, G0 = F1.Game, L0 = F1.SimWorker, real = performance.now.bind(performance), GREEN = 7600; let bad = 0; F1.HUD = { message() {} }; F1.SimWorker = { Link: {} };
+  const CASES = []; // [what, whose, [[s after the lights, ms]...], ms a step]
+  for (const who of [0, 1]) { for (const at of [0.15, 20]) for (const ms of [300, 600, 900]) CASES.push([`${ms / 1000} s ${at < 1 ? 'at the lights' : 'in the race'}`, who, [[at, ms]], () => 2.3]); CASES.push(['0.29 and 0.6 s at the lights', who, [[0.15, 292], [0.45, 608]], () => 2.3], ['twice 0.6 s in the race', who, [[20, 600], [21, 600]], () => 2.3]); }
+  // (a new player's empty cache, and a scan for viruses in mid race: slow for a while, then a halt. Not before what the slowness itself has
+  // cost is behind them: a guest has 7 s to make up after the first, and the host's guests 2 s to wait for after the second. 1.5 s: at ping 300
+  // the first still leaves 1.3 s of a little more than 0.1 s, with the halt or without)
+  for (const who of [0, 1]) CASES.push([`7 ms a step for the first 10 s, 0.6 s at ${who ? 25 : 15} s`, who, [[who ? 25 : 15, 600]], s => (s < 10 ? 7 : 1.7), 1500], ['7 ms a step from 20 to 24 s, 0.6 s at 40 s', who, [[40, 600]], s => (s > 20 && s < 24 ? 7 : 1.7)]);
+  CASES.push(['4.8 ms a step all the time', 0, [], () => 4.8], ['5.5 ms a step all the time', 0, [], () => 5.5]);
+  let t = 0; const at0 = v => Object.defineProperty(performance, 'now', { value: v, configurable: true, writable: true });
+  try {
+    for (const [link, D, J] of [['ping 40', 20, 3], ['ping 300, jitter 40', 150, 40]]) for (const [what, who, halts, cost, apart = 300] of CASES) {
+      let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, way = () => D + Math.abs(rnd() + rnd() + rnd() - 1.5) * J; t = 0; at0(() => t); F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, launchNet() {} };
+      const M = [N1, N2].map((N, m) => {
+        const s = N.guest({ name: 'P' + m, team: m, driver: 0 }); s.me = 1; s.launch({ rn: 1, cars: [[0, 0], [1, 0]], who: { 0: 0, 1: 1 }, names: {}, grid: [0, 1], hold: 1, seed: 1, track: 'kestrel', set: s.set });
+        const R = s.race; R.host = !m; R.race = { green: false, player: {}, net: { auto: false, wheel() {}, mail() {} } }; R.link = { usable: true, dead: false, ms: 0, net() {} }; R.t0 = 1; R.last = 0; return { s, R, acc: 0, next: 1 + m * 7, free: 0, out: 0, halts: m === who ? halts.map(h => [GREEN + h[0] * 1000, h[1]]) : [], cost: m === who ? cost : () => 2.3, ai: 0, waits: 0, before: 0, ms: 0 };
+      });
+      const [H, G] = M, q = [], first = halts.length ? GREEN + halts[0][0] * 1000 : 1e9, last = halts.length ? GREEN + halts[halts.length - 1].reduce((a, b) => a * 1000 + b) : GREEN; let ask = 0, base = null, off = 0, was = 0, level = 0, drop = 0, p0 = null, w1 = null, most = 0, g0 = null, gt = 0, jump = 0; const win = [], from = Math.max(GREEN, halts.length ? first - 1000 : GREEN + 8000); let slow = 1e9, fast = -1e9;
+      while (t < 60000) {
+        const A = H.next <= G.next ? H : G; while (q.length && q[0][0] <= A.next) { const m = q.shift(); t = m[0]; if (m.length > 2) G.s.pong(m[1], m[2]); else q.push([t + way(), m[1], H.R.pos()]), q.sort((x, y) => x[0] - y[0]); }
+        t = A.next; const dt = 14 + rnd() * 5; A.next = t + dt; const R = A.R; R.race.green = t > GREEN; const d = R.due(A.acc), a = A.acc + d, want = Math.min(R.most ? R.most() : 240, Math.floor(a * 240 + 1e-9)), n = t >= A.free ? want : 0;
+        if (t >= A.free) { A.out = 0; R.link.ms = A.ms; } if (n) { let h = 0; while (A.halts.length && A.halts[0][0] <= t) h += A.halts.shift()[1]; A.ms = n * A.cost((t - GREEN) / 1000) + h; A.free = t + A.ms; A.out = n; } A.acc = a - n / 240; R.asked(n);
+        if (t > GREEN && R.catching) A.ai += dt; if (R.waits) { if (t > from) A.waits += dt; else if (t > GREEN) A.before += dt; }
+        if (A === G && t - ask > 240) { ask = t; q.push([t + way(), t]); q.sort((x, y) => x[0] - y[0]); }
+        if (t < GREEN) { was = t; continue; } const ph = H.R.pos(), pg = G.R.pos(), pw = who ? pg : ph; if (base == null || t < first) base = pw - t * 0.24;
+        if (halts.length && t > first + 60 && t * 0.24 + base - (pw - M[who].acc * 240 - M[who].out) > 36) level = t; if (t > from && Math.abs(pg - ph) > 24) off += t - was; if (t > from) most = Math.max(most, Math.abs(pg - ph)); if (A === G) { if (g0 != null && t > from) jump = Math.max(jump, Math.abs(pg - g0 - (t - gt) * 0.24)); g0 = pg; gt = t; if (t > from) { win.push([t, pg]); while (win[0][0] < t - 1000) win.shift(); if (t - win[0][0] > 900) { const p = ((pg - win[0][1]) / (t - win[0][0]) / 0.24 - 1) * 100; slow = Math.min(slow, p); fast = Math.max(fast, p); } } }
+        if (p0 != null && t > from) drop = Math.max(drop, p0 - ph); p0 = ph; if (w1 == null && t > 30000) w1 = [t, ph, pg]; was = t;
+      }
+      const lost = halts.length ? base + t * 0.24 - (who ? G : H).R.pos() : 0, sum = halts.reduce((s, h) => s + h[1], 0), lv = Math.max(0, level - last) / 1000, lim = 0.5 + sum / 1000 * 2, pace = i => ((M[i].R.pos() - w1[i + 1]) / (t - w1[0]) / 0.24 - 1) * 100;
+      const ok = halts.length ? Math.abs(lost) < 6 && lv < lim && off < apart && !G.waits && jump < 8 : pace(0) > (4.1667 / cost(0) - 1) * 100 - 7 && pace(0) < (4.1667 / cost(0) - 1) * 100 + 1 && Math.abs(pace(0) - pace(1)) < 1.5 && !G.waits && jump < 8 && fast - slow < 8; if (!ok) bad++; for (const A of M) A.s.over = true;
+      say(ok, 'halt', `${link}, the ${who ? 'guest' : 'host'}'s thread, ${what}: ` + (halts.length ? `${(lost / 240).toFixed(2)} s lost for good (0.02), level ${lv.toFixed(2)} s after it (${lim.toFixed(2)})` : `pace ${pace(0).toFixed(1)} % (${((4.1667 / cost(0) - 1) * 100).toFixed(1)} by the steps alone, down to 7 less by waiting for the next frame), the guest's ${pace(1).toFixed(1)} %, second by second ${slow.toFixed(1)} to ${fast.toFixed(1)} (8 apart), at most ${drop.toFixed(0)} steps given up at once`) + `; the two more than 0.1 s apart for ${(off / 1000).toFixed(2)} s${halts.length ? ` (${(apart / 1000).toFixed(2)})` : ''}, at most ${(most / 240).toFixed(2)} s; the guest's clock ${jump.toFixed(1)} steps at once (8), stood waiting ${(G.waits / 1000).toFixed(2)} s (0)${G.before ? `, and ${(G.before / 1000).toFixed(2)} s before that` : ''}; the AI had the wheel ${(M[who].ai / 1000).toFixed(2)} s`);
+    }
+  } finally { at0(real); F1.HUD = H0; F1.Game = G0; F1.SimWorker = L0; F1.Net = n0; }
+};
 T.road = () => {
   const ids = process.env.IDS ? process.env.IDS.split(',') : [TRACK], out = []; let bad = 0, all = 0;
   for (const id of ids) {
@@ -612,8 +648,8 @@ T.silent = async () => {
   page(); document.querySelector = document.querySelector || (() => null); document.getElementById = document.getElementById || (() => ({}));
   const N1 = page(); F1.Net = null; const N2 = page(), G0 = F1.Game, L0 = F1.SimWorker, U0 = F1.HUD, I0 = F1.UI; F1.UI = { go() {} }; F1.SimWorker = { Link: {} };
   const real = { st: setTimeout, ct: clearTimeout, dn: Date.now, pn: performance.now.bind(performance) }, soon = () => new Promise(r => setImmediate(r));
-  for (const job of (process.env.SILENT || 'still,1 still,3 still,5 still,7 still,12 still,12,3 still,20 still,60 own,1 own,5 own,12 line,5 line,12 line,20 slow,60,4.6').split(' ')) {
-    const [how, secs, ms] = job.split(','), S = +secs * 1000, mine = how === 'own' ? 1 : 0, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, said = []; let asleep = false, cut = false, t0 = 0, quit = 0; const held = [], warn = console.warn; console.warn = (...a) => { if (/^net:/.test(a[0])) ck(false, 'an error on the way: ' + a[1]); warn(...a); }; // (js/net.js catches them)
+  for (const job of (process.env.SILENT || 'still,1 still,3 still,5 still,7 still,12 still,12,3 still,20 still,60 own,1 own,5 own,12 first,1 line,5 line,12 line,20 slow,60,4.6').split(' ')) {
+    const [how, secs, ms] = job.split(','), S = +secs * 1000, mine = how === 'own' || how === 'first' ? 1 : 0, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, said = []; let asleep = false, cut = false, t0 = 0, quit = 0; const held = [], warn = console.warn; console.warn = (...a) => { if (/^net:/.test(a[0])) ck(false, 'an error on the way: ' + a[1]); warn(...a); }; // (js/net.js catches them)
     F1.HUD = { message: (a, k, b) => said.push([performance.now() - t0, a, b]) }; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() { quit = quit || performance.now() - t0; }, showResults() { said.push([performance.now() - t0, 'THE RESULTS AS THEY STOOD']); }, netPrep: async () => true, launchNet() {} };
     const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'Guest', team: 1, driver: 0 }), a = { up: true }, b = { up: true };
     // (a page that stands still reads nothing: what comes meanwhile waits for it)
@@ -633,7 +669,7 @@ T.silent = async () => {
       if (e && e.at <= at) { V.q.splice(V.q.indexOf(e), 1); e.f(); continue; }
       let n = 0; const from = V.t; if (!q.s.over) q.s.beat(true); if (q.R.t0) { q.acc += q.R.due(q.acc); while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } V.t += n * q.cost; q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); if (n) q.was = V.t; q.still = Math.max(q.still, V.t - q.was); q.pace.push([V.t, q.R.steps, q.R.err || 0, q.acc]); }
       q.next = Math.max(from + 16.7, V.t); V.t = from; if (until && until()) return; } };
-    if (ms) M[mine].cost = +ms;
+    if (ms) M[mine].cost = +ms; if (how === 'first') M[1].next = V.t + 1600;
     try {
       await turn(60000, () => M.every(q => q.R.steps > 3600)); ck(M.every(q => q.R.steps > 3600), 'the race does not run'); if (how !== 'slow') ck(!said.length, 'said before anything happened: ' + JSON.stringify(said));
       const over = how !== 'slow' && S > 15000; let ended = 0; t0 = V.t; said.length = 0; for (const q of M) { q.pace.length = 0; q.still = 0; q.was = V.t; } if (how === 'line') cut = true; else if (how !== 'slow') asleep = true;
@@ -643,7 +679,7 @@ T.silent = async () => {
       const Z = M[mine].pace, sp = Z.length > 2 ? (Z[Z.length - 1][1] - Z[Z.length >> 1][1]) / 0.24 / (Z[Z.length - 1][0] - Z[Z.length >> 1][0]) : 0, lv = M[mine].pace.find(z => z[0] > back + 30 && z[3] < 0.1), level = lv ? ((lv[0] - back) / 1000).toFixed(2) + ' s' : 'NOT LEVEL', words = said.map(x => `${(x[0] / 1000).toFixed(1)} s ${x[1]}${x[2] ? ' / ' + x[2] : ''}`).join('; ');
       if (over) { ck(ended > 14900 && ended < 15300, `given up after ${ended / 1000} s`); ck(g.why === 'lost', 'why: ' + g.why); ck(said.some(x => /LOST/.test(x[1]) && /OVER/.test(x[2])), 'the end is not said'); ck(H.players.size === 1, `the host: ${H.players.size} players`); }
       else { ck(!g.over && !H.over && H.players.size === 2, `the race was given up: ${g.why}`); ck(!quit, 'sent to the menu'); if (S > 4500 && (how === 'still' || how === 'line')) { ck(said.some(x => /WEAK/.test(x[1]) && x[0] > 2900 && x[0] < 3300), 'nothing said of a weak connection'); ck(said.some(x => /AGAIN/.test(x[1])), 'not said that it is back'); } ck(Math.abs(end) < 24 || how === 'slow', `the clocks ${(end / 240).toFixed(2)} s apart at the end`); if (!ms) ck(lo > 0.975 && hi < 1.025, 'the one who drove on was slowed down or sped up'); if (how === 'slow') ck(lo > 4.1667 / ms - 0.05 && M[1].still < 100, 'the guest does not follow the slow host evenly'); }
-      console.warn = warn; say(!bad.length, 'silent', `${{ still: "the host's page stands still", own: "the guest's page stands still", line: 'nothing gets through', slow: `the host's computer needs ${ms} ms a step` }[how]} for ${secs} s${ms && how !== 'slow' ? `, ${ms} ms a step` : ''}: ${bad.length ? bad.join('; ') + '; ' : ''}${ended ? `the guest gives up after ${(ended / 1000).toFixed(1)} s` : `level again after ${level}; the one who drove on ran at ${lo.toFixed(3)} to ${hi.toFixed(3)}, stood still for ${(M[1 - mine].still / 1000).toFixed(2)} s at most, clocks ${(Math.abs(end) / 240).toFixed(2)} s apart at the end${how === 'slow' ? `, the host's race at ${sp.toFixed(3)}` : ''}`}; refused ${M.map(q => q.race.net.bad).join(' and ')}; said: ${words}`);
+      console.warn = warn; say(!bad.length, 'silent', `${{ still: "the host's page stands still", own: "the guest's page stands still", first: "the guest's first picture comes 1.6 s late, then its page stands still", line: 'nothing gets through', slow: `the host's computer needs ${ms} ms a step` }[how]} for ${secs} s${ms && how !== 'slow' ? `, ${ms} ms a step` : ''}: ${bad.length ? bad.join('; ') + '; ' : ''}${ended ? `the guest gives up after ${(ended / 1000).toFixed(1)} s` : `level again after ${level}; the one who drove on ran at ${lo.toFixed(3)} to ${hi.toFixed(3)}, stood still for ${(M[1 - mine].still / 1000).toFixed(2)} s at most, clocks ${(Math.abs(end) / 240).toFixed(2)} s apart at the end${how === 'slow' ? `, the host's race at ${sp.toFixed(3)}` : ''}`}; refused ${M.map(q => q.race.net.bad).join(' and ')}; said: ${words}`);
     } finally { delete performance.now; Date.now = real.dn; globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct; V = null; }
     F1.Game.net = null; F1.Game.state = 'menu'; H.leave(); await rest(60); if (!g.over) g.leave(); await rest(60);
   }

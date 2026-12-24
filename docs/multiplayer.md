@@ -91,6 +91,11 @@ for it, and nobody else sees a slower race (`RaceNet.due`):
 - From half a second on the AI drives that player's car until the race has run at its own pace for 0.4 s, and the screen
   says that the race is catching up. Then the player has the wheel, and the AI still helps for 1.5 s, less and less, so
   that nobody lands in a corner at 250 km/h with the wheel straight (`blend`).
+- The race's own thread can stand still alone, while the page's frames go on. The steps owed then pile up. More than 0.1 s of
+  them is a standstill as well, and is made up in the same way, about 60 ms of work at a time, so that the picture goes
+  on. A thread that needs more than 3.9 ms a step (4.17 is all there is) does not try: the race slows evenly for all. Who
+  gains nothing within 1.5 s gives up and tries again after 20 s, or as soon as the thread has had time to spare for a
+  second. (`node tools/nettest.js halt`)
 - A computer that has not made it after 12 s of trying gives up, and everybody waits for it once, with a message.
 - A computer that is always too slow for the race slows the race for all, evenly. The host's is the one that counts.
 
@@ -387,6 +392,13 @@ The drift is mostly lengthwise. Under braking at 60 Hz and a ping of 80 it is 3.
 it, in the worst 1 of 100 frames.
 
 Not in this test: contact (`hit` measures that), and a real screen.
+
+When the host loses 0.4 or 1 s just after the start (25 December, seven races on each of four lines, against version
+4c91364): bound not kept, 11 of 12, exception by the coordinator. The bound, set before the races of seeds 6 to 9: the
+median of the races' largest single jerks at most 3 cm above the old version's, no race above its worst, and the usual
+jerk under braking at most 0.5 cm above. One race at a ping of 80 had 12.5 cm in one frame, the old version's worst 11.6.
+The other cars are much nearer to their true places than before. What is left of it is a double step: after a frame in which
+the race's thread had not answered yet, the picture moves on by two frames at once.
 
 ## Telling people from AI drivers
 

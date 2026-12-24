@@ -710,12 +710,14 @@
 
   // ---------- one race of a session, for js/game.js (Game.net while it runs) ----------
   // steps: a guest's race that is so far from the host's is set right in one go. A machine that stood still: how much it
-  // makes up for (s), for how long it tries, and how long it leaves it when it was too slow for that (ms)
-  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400 };
+  // makes up for (s), for how long it tries, and how long it leaves it when it was too slow for that (ms). late: steps owed
+  // for so long (s) because the race's own thread has not answered are a standstill too; try: gaining nothing on them for so long (ms), it is
+  // too slow. slow: so many ms a step, three requests in a row, are too slow as well (4.17 is all there is); easy: with less than that for a second it rests no longer
+  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400, late: 0.1, try: 1500, slow: 3.9, easy: 3.1 };
   class RaceNet {
     constructor(ses, o) {
       this.ses = ses; this.host = ses.host; this.o = o; this.part = !!o.q; this.madeT = now(); this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
-      this.catchT = this.calmT = this.tired = this.work = this.dueT = 0; this.catching = this.waits = false;
+      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.tryT = this.owed = this.slowN = this.askN = this.easyT = this.easyN = this.easyMs = 0; this.cost = 2.5; this.catching = this.waits = this.untold = false;
       this.menuOn = false; this.isAway = false; this.auto = false; this.sentB = 0; this.gotB = 0;
       F1.SimWorker.Link.onNet = (link, m) => { if (link === this.link) this.out(m); };
       this.onfocus = () => this.away(false); addEventListener('focus', this.onfocus);
@@ -756,7 +758,7 @@
       // more is waited. Caught up first, the other cars were moved on by guesswork and stood up to 80 cm from their places)
       if (d > 0.15 && !this.still && this.steps && this.work < d * 600) { this.still = true; this.dueT = t; return 0; }
       this.still = false;
-      this.last = t; const R = this.race, C = this.ses.clock, busy = this.work > d * 600; this.dueT = t;
+      this.last = t; this.frameT = d; const R = this.race, C = this.ses.clock, busy = this.work > d * 600; this.dueT = t;
       if (!this.host && C.off != null) {
         const err = this.err = C.off + C.rate * 0.24 * (t - C.at) + t * 0.24 - (this.steps + (acc + d) * 240), early = !!R && !R.green;
         // (up to the lights nobody can move: there the clock is simply set, it stands still or is put on)
@@ -769,15 +771,36 @@
       }
       // (acc: left over from the frames before. busy: the frame was long because of the race's own steps, and more of them
       // at once only make the next one longer)
-      if (this.catchT) { if (acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) { this.catchT = 0; this.tired = t + CATCH.rest; } } else if (d > 0.1 && !busy && t > this.tired) this.catchT = t;
+      // (the race on its own thread: the page's frames go on while that stands still, and the steps owed pile up. asked says when it is level)
+      const L = this.link;
+      if (this.catchT) { if (!L && acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) this.giveUp(t); } else if ((d > 0.1 && !busy || L && acc > CATCH.late) && t > this.tired && this.slowN < 3) { this.catchT = t; this.tryT = 0; }
       if (this.catchT) d = Math.min(d, CATCH.most - acc); else { if (busy) d = Math.min(d, 0.1); if (acc > 0.1) d += 0.1 - acc; }
       // (the wheel goes back only once the picture has run at its own pace for a moment)
       if (this.catchT) this.calmT = t + CATCH.calm;
-      const c = this.catching ? t < this.calmT : this.catchT > 0 && d > 0.5; if (this.catching !== c) { this.catching = c; if (c && F1.HUD && R && R.green && !R.player.finished) F1.HUD.message('THE RACE IS CATCHING UP', 'yellow', 'THE AI DRIVES UNTIL IT HAS', 2); this.wheel(); }
+      const c = this.catching ? t < this.calmT : this.catchT > 0 && (d > 0.5 || acc > 0.5); if (this.catching !== c) { this.catching = c; if (c) { this.untold = !(F1.HUD && R && R.green && !R.player.finished); if (!this.untold) F1.HUD.message('THE RACE IS CATCHING UP', 'yellow', 'THE AI DRIVES UNTIL IT HAS', 2); } this.wheel(); if (!c) this.untold = false; }
       this.acc = acc + d;
       return d;
     }
-    asked(n) { this.work = this.link ? 0 : now() - this.dueT; this.steps += n; this.acc = Math.max(0, this.acc - n / 240); if (!this.link) { const f = this.race.net.flush(this.spare); if (f) { this.spare = f.buf; this.out(f); } } if (this.queue.length) { const q = this.queue; this.queue = []; for (const m of q) this.post(m); } }
+    // too slow to make up for it: the rest is given up, and it is left alone for a while
+    giveUp(t) { this.catchT = 0; this.tired = t + CATCH.rest; }
+    // how many steps the race's thread is asked for at once: about 60 ms of its work, so that the picture goes on while it catches up
+    most() { return Math.min(240, Math.max(30, Math.round(60 / this.cost), Math.ceil((this.frameT || 0) * 720))); }
+    // what the last request cost the race's thread, by its own clock (js/simworker.js, ms)
+    pace(n) {
+      const t = this.dueT, k = this.askN, q = k ? (this.link.ms || 0) / k : 0; this.askN = n; if (!(q > 0)) return;
+      this.slowN = q > CATCH.slow ? this.slowN + 1 : 0; this.cost += (Math.min(q, 12) - this.cost) * 0.2;
+      if (this.acc >= CATCH.late || !this.easyT) { this.easyT = t; this.easyN = this.easyMs = 0; return; }
+      this.easyN += k; this.easyMs += this.link.ms; if (t - this.easyT > 1000) { if (this.easyMs < CATCH.easy * this.easyN) this.tired = 0; this.easyT = 0; }
+    }
+    asked(n) {
+      // (a small request to the race's thread says that it is level again. One slow one may be the next standstill: what is gained is counted anew)
+      if (this.link && n > 0) this.pace(n);
+      if (this.link && n > 0 && this.catchT) {
+        const t = this.dueT, o = this.acc;
+        if (o < CATCH.late) this.catchT = 0; else if (this.slowN > 2) this.catchT = 0; else if (this.slowN) this.tryT = 0; else if (!this.tryT || t - this.tryT > CATCH.try) { if (this.tryT && o > this.owed - 0.05) this.giveUp(t); this.tryT = t; this.owed = o; }
+      }
+      this.work = this.link ? 0 : now() - this.dueT; this.steps += n; this.acc = Math.max(0, this.acc - n / 240); if (!this.link) { const f = this.race.net.flush(this.spare); if (f) { this.spare = f.buf; this.out(f); } } if (this.queue.length) { const q = this.queue; this.queue = []; for (const m of q) this.post(m); }
+    }
     // to the race, wherever it runs
     mail(m) { if (this.over) return; if (m.s) this.gotB += m.s.byteLength; if (this.steps) this.post(m); else if (!m.s && this.queue.length < 400) this.queue.push(m); }
     post(m) { if (this.link) { if (this.link.usable) this.link.net(m, m.s ? [m.s] : null); } else if (this.race && this.race.net) this.race.net.mail(m); }
@@ -799,7 +822,8 @@
     // (grid0, back: for whoever comes to watch. They build the race as the others did, and are told of this after it)
     behind(ids) { const o = this.o, g = [...o.grid.filter(c => !ids.includes(c)), ...o.grid.filter(c => ids.includes(c))]; if (this.t0 || g.every((c, k) => c === o.grid[k])) return false; this.grid0 = o.grid; this.back = ids; o.grid = g; if (this.race && this.race.net.grid) this.race.net.grid(g); this.post({ grid: g }); return true; }
     // the AI drives while a menu is open or another window is in front
-    wheel() { const a = this.menuOn || this.isAway || this.catching; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && !this.catching && this.t0 && !this.race.player.finished) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
+    // (that the player has it back is only news where it was said that the AI had it, and not before the lights)
+    wheel() { const a = this.menuOn || this.isAway || this.catching; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && !this.catching && this.t0 && !this.race.player.finished && (a || this.race.green && !this.untold)) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
     away(on) { this.isAway = !!on; this.wheel(); }
     menu(on) { this.menuOn = !!on; this.wheel(); }
     // (another race of the session takes over, on the same circuit)
