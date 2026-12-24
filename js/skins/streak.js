@@ -23,7 +23,7 @@
     const go = () => { const v = f(e.textContent); if (v !== e.textContent) e.textContent = v; };
     go(); new MutationObserver(go).observe(e, { childList: true, characterData: true, subtree: true });
   }
-  const SMALL = /^(of|di|de|da|do|la|the|and|in|at)$/;
+  const SMALL = /^(of|di|de|da|del|do|la|the|and|in|at)$/;
   const title = s => (/[a-z]/.test(s) ? s : s.toLowerCase().split(' ').map((w, k) => (k && SMALL.test(w) ? w : upper(w))).join(' '));
 
   // ================= 2. circuits as light =================
@@ -217,7 +217,8 @@
       el.insertBefore(h('div', 'cover'), el.firstChild);
       q(el, '.hub-brand').innerHTML = MARK;
       const career = Gm.champSaved('career'), champ = Gm.champSaved('champ'), last = Gm.lastRun && Gm.lastRun(), day = Gm.daily ? Gm.daily() : null;
-      const mapOf = { career: career && !career.offers ? F1.Tracks.DEFS[career.round].id : null, champ: champ ? F1.Tracks.DEFS[champ.round].id : null, last: last && last.track, daily: day && day.track };
+      const at = s => { const d = F1.Tracks.roundOf(s); return d ? d.id : null; };
+      const mapOf = { career: at(career), champ: at(champ), last: last && last.track, daily: day && day.track };
       const cd = q(el, '.bd-cd');
       // what each choice says of itself, taken from the tile the game made for it
       const data = scr.items.map(it => {
@@ -258,7 +259,7 @@
         note.classList.toggle('map', !!(d.map || d.ck && d.id !== 'gen'));
         if (d.ck) {
           const gen = d.id === 'gen', def = gen ? null : F1.Tracks.byId(d.id) || (F1.Tracks.REAL || []).find(x => x.id === d.id), tr = gen ? null : peek(d.id);
-          note.innerHTML = gen ? `<h2>New circuit</h2><p>${data.find(x => x.id === 'gen').text}</p>` : `<h2>${d.title}</h2><p class="ct">${d.flag ? `<span class="flg">${d.flag}</span>` : ''}${def ? def.country : ''}</p>${facts([[(tr.L / 1000).toFixed(3) + '<small>km</small>', 'Length'], [tr.apexes.length, 'Corners'], [d.best === 'NO TIME' ? 'No time' : d.best, 'Your best']])}`;
+          note.innerHTML = gen ? `<h2>New circuit</h2><p>${data.find(x => x.id === 'gen').text}</p>` : `<h2>${d.title}</h2><p class="ct">${d.flag ? `<span class="flg">${d.flag}</span>` : ''}${def ? [F1.Tracks.kindName(def), def.country].filter(Boolean).join(', ') : ''}</p>${facts([[(tr.L / 1000).toFixed(3) + '<small>km</small>', 'Length'], [tr.apexes.length, 'Corners'], [/\d:\d/.test(d.best) ? d.best : 'No time', 'Your best']])}`;
           if (!gen) { const cv = h('canvas', 'run'); it.el.appendChild(cv); qa(grid, '.run').forEach(x => { if (x !== cv) x.remove(); }); raf(() => light(cv, d.id, { w: 2.25, pad: 6, time: 1.8 })); }
           note.classList.remove('map');
           return;
@@ -272,7 +273,7 @@
     },
   };
   const lsMode = () => { try { return JSON.parse(localStorage.getItem('slip_mode')); } catch (e) { return 'arcade'; } };
-  const short = s => s.replace(/^(Autodromo di|Autodromo|Autódromo|Circuit de|Circuit) /, '').replace(/ (International Circuit|Motor Course|Street Circuit|Circuit)$/, '');
+  const short = s => s.replace(/^(Autodromo di|Circuito di|Autodromo|Autódromo|Circuit de|Circuit) /, '').replace(/ (International Circuit|Motor Course|Street Circuit|Circuit)$/, '');
   // what an option group is set to now
   function state(id) {
     const st = F1.Game.settings, R = F1.Game.raceDefaults;
@@ -344,8 +345,9 @@
     },
     track(scr) {
       const el = scr.el, wrap = q(el, '.trk'), rail = q(el, '.rail'), note = panel(scr, 'trackinfo');
-      const DEF = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
+      const DEF = F1.Tracks.list();
       const col = words(scr, scr.items, (it, k) => (DEF[k] ? esc(short(DEF[k].name)) : it.imp ? 'Import a track' : 'New circuit'), 'long');
+      DEF.forEach((d, k) => { const m = h('div'); F1.UI.kindMark(m, d, DEF[k - 1]); if (m.firstChild) col.insertBefore(m.firstChild, scr.items[k].el); });
       rail.remove(); el.appendChild(col); wheel(scr, col);
       el.insertBefore(h('h1', 'pg-t', 'Choose a circuit'), col);
       const map = h('div', 'bigmap', '<canvas></canvas><canvas></canvas><div class="lg"><span class="g1">Start</span><span class="g2">Sector</span><span class="g3">Overtake zone</span></div>');
@@ -613,8 +615,8 @@
   const FIGS = {
     Themes: look,
     'Time of day': SKY, 'Time passes': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' }), 0), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' }), 0),
-    'Grid position': GRID, 'Field size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
-    ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering assist': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
+    'Grid position': GRID, 'Grid size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
+    ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering limiter': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
     'Master volume': audio(-1), 'Effects volume': audio(1), 'Music volume': audio(2), 'Engine sound': (g, w, hh, v) => waves(g, w, hh, [1], 0, v === 'recorded'),
     Camera: (g, w, hh, v) => camera(g, w, hh, v, ST().zoom || 1), 'Camera zoom': (g, w, hh, v) => camera(g, w, hh, ST().camera || 'chase', v), 'T-cam forward / back': offs('tcam', 0), 'T-cam up / down': offs('tcam', 1), 'T-cam left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 200, 20]), 'Cockpit camera forward / back': offs('cockpit', 0), 'Cockpit camera up / down': offs('cockpit', 1), 'Cockpit camera left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 220, 92]),
     'Road feel': (g, w, hh, v) => tremble(g, w, hh, v / 1.5), 'Helmet vibration': (g, w, hh, v) => tremble(g, w, hh, v / 2.5), 'Cockpit head motion': (g, w, hh, v) => tremble(g, w, hh, v ? 0.5 : 0), 'Camera shake': (g, w, hh, v) => tremble(g, w, hh, v ? 1 : 0, true), Halo: (g, w, hh, v) => halo(g, w, hh, v === 'on'),
@@ -653,7 +655,7 @@
     const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
     const io = new IntersectionObserver(E => {
       if (!list.isConnected) { io.disconnect(); return; }
-      for (const e of E) { const cut = e.intersectionRatio < 0.97; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
+      for (const e of E) { const cut = e.intersectionRatio < 0.97 && e.boundingClientRect.height > 0; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
       for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
       let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
       u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
@@ -749,6 +751,7 @@
     setup(scr) {
       const btn = q(scr.el, '.btn.go'), side = q(scr.el, '.weekend'), info = q(side, '.wk-info');
       if (btn) btn.classList.add('start');
+      scr.bar.classList.add('sects');
       // (while a row is set its meaning stands where the summary is; at START RACE the summary is back)
       if (info) info.after(q(scr.el, '.help')); scr.fig = figure(scr, side); ends(scr, q(scr.el, '.opts'));
     },

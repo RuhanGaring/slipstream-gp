@@ -363,7 +363,7 @@
   const MARK = '<svg viewBox="0 0 44 36" aria-hidden="true" fill="none" stroke-width="6"><path class="a" d="M1 34L15 21L22 1"/><path class="b" d="M10 34L23.5 21L30.5 1"/><path class="c" d="M17.5 34L30.2 21L37.2 1" stroke-width="2.6"/></svg>';
   const wordmark = sub => h('div', 'mark', `${MARK}<span>SLIPSTREAM</span>${sub ? `<small>${sub}</small>` : ''}`);
   const flag = d => { const c = typeof d === 'string' ? d : d.flag; return `<span class="flg">${F1.UI.FLAGS[c] || `<em>${c}</em>`}</span>`; };
-  const short = n => n.replace(/^(Autodromo (di|Nazionale)|Aut\u00f3dromo|Circuit de|Circuit) /, '').replace(/( International| Corniche| City| Street| Motor)? (Circuit|Course)$/, '');
+  const short = n => n.replace(/^(Autodromo (di|Nazionale)|Circuito di|Aut\u00f3dromo|Circuit de|Circuit) /, '').replace(/( International| Corniche| City| Street| Motor)? (Circuit|Course)$/, '');
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
   const best = id => { const m = F1.Game.flow && F1.Game.flow.mode === 'sim' ? 'sim' : 'arcade', a = F1.Game.bestLap(id, m) || F1.Game.bestLap(id, m === 'sim' ? 'arcade' : 'sim'); return a ? F1.U.fmtTime(a) : ''; };
   const low = s => { s = String(s).toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -448,7 +448,9 @@
 
   S.main = (scr, c) => {
     const hub = $('.hub', scr.el), G1 = F1.Game, by = (id, tab) => scr.items.find(i => i.id === id && (tab == null || i.tab === tab));
-    const career = G1.champSaved('career'), champ = G1.champSaved('champ'), last = G1.lastRun && G1.lastRun(), day = G1.daily(), P = F1.Profile.get(), TR = F1.Profile.TROPHIES, DEFS = T().DEFS, N = DEFS.length;
+    const career = G1.champSaved('career'), champ = G1.champSaved('champ'), last = G1.lastRun && G1.lastRun(), day = G1.daily(), P = F1.Profile.get(), TR = F1.Profile.TROPHIES;
+    // (every season its own calendar: that of the career, of the championship, of whichever the page speaks of)
+    const CC = T().calendar(career), CS = T().calendar(champ), NEXT = G1.nextCalendar(), N = NEXT.length;
     const name = id => { const d = T().byId(id); return d ? d.name : ''; }, use = (it, el) => { if (it) it.el = el; return el; };
     const say = it => { const e = it.el; return { title: $('.t-title', e) ? $('.t-title', e).textContent : '', text: $('.t-text', e) ? $('.t-text', e).textContent.replace(/\.$/, '') : '' }; };
     // the top
@@ -463,15 +465,15 @@
     {
       const items = scr.items.filter(i => i.tab === 0), hero = items[0], sv = hero.id === 'career' ? career : hero.id === 'champ' ? champ : null, pane = panes[0];
       const info = say(hero), rest = items.slice(1).filter(i => i.id !== 'profile' && i.id !== 'daily'), text = new Map(rest.map(i => [i, say(i)]));
-      const cal = h('div', 'cal sheet'), cur = sv && DEFS[sv.round], trackId = sv ? (sv.offers ? null : cur.id) : last ? last.track : DEFS[0].id, d = trackId && T().byId(trackId);
+      const cal = h('div', 'cal sheet'), CAL = sv ? T().calendar(sv) : NEXT, cur = T().roundOf(sv), trackId = sv ? (cur ? cur.id : null) : last ? last.track : T().CIRCUITS[0].id, d = trackId && T().byId(trackId);
       const head = sv ? (sv.career ? `Career<span>Season ${sv.career.season}</span>` : 'Championship<span></span>') : 'Next race<span></span>';
       const nx = h('div', 'next pic', (sv && sv.offers
         ? `<div class="n1"><span>Season complete</span></div><h3>Contract offers</h3><p>${esc(info.text)}</p>`
-        : `<div class="n1">${d ? flag(d) : ''}<span>${sv ? `Round ${sv.round + 1} of ${N}` : last ? esc(D().TEAMS[last.team].name) : 'Any circuit, any team'}</span></div><h3>${esc(d ? short(d.name) : info.title)}</h3>${d ? `<canvas data-lap="${d.id}" data-w=".7"></canvas>` : ''}`)
+        : `<div class="n1">${d ? flag(d) : ''}<span>${sv ? `Round ${sv.round + 1} of ${CAL.length}` : last ? esc(D().TEAMS[last.team].name) : 'Any circuit, any team'}</span></div><h3>${esc(d ? short(d.name) : info.title)}</h3>${d ? `<canvas data-lap="${d.id}" data-w=".7"></canvas>` : ''}`)
         + `<div class="bar"><span>${sv ? (sv.offers ? 'See the offers' : 'Go racing') : last && hero.id === 'last' ? 'Race again' : 'Quick race'}</span>${icon('go')}</div>`);
       if (sv) { const hd = head.replace(/^([^<]+)/, '<h2>$1</h2>'); cal.appendChild(h('div', 'cal-h', hd)); }
       cal.appendChild(use(hero, nx));
-      const from = sv ? sv.round + 1 : 0, L = sv && sv.offers ? [] : DEFS.slice(from);
+      const from = sv ? sv.round + 1 : 0, L = sv && sv.offers ? [] : CAL.slice(from);
       if (!sv) { const ci = by('career', 0) || by('champ', 0); if (ci) { const r = h('div', 'row way', `<span><b>${low(text.get(ci) ? text.get(ci).title : 'Career')}</b><small>${ci.id === 'career' ? 'Start in the slowest car, earn a better seat' : N + ' rounds, one title'}</small></span>`); r.dataset.k = ci.id; use(ci, r); rest.splice(rest.indexOf(ci), 1); cal.appendChild(r); } }
       if (L.length) cal.appendChild(h('ol', 'rounds', L.map((x, k) => `<li><span>${from + k + 1}</span>${flag(x)}<b>${esc(short(x.name))}</b></li>`).join('')));
       const strip = h('div', 'strip');
@@ -480,7 +482,7 @@
       strip.appendChild(use(di, h('div', 'cell day', `<div><div class="when">Daily race, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</div><h4>${esc(short(dd.name))}</h4><p>${esc(day.teamName)}, ${day.laps} laps from P${day.grid}</p><div class="end">${done ? 'Your best today: P' + done : 'Not raced yet'}</div></div><canvas data-lap="${day.track}" data-w=".42"></canvas>`)));
       di.el.title = `New race in ${mins()}`;
       const SAY = { last: () => [`Race again`, `${name(last.track)}, ${D().TEAMS[last.team].name}`], quick: () => ['Quick race', 'Any circuit, any team'], weekend: () => ['Grand Prix weekend', 'Practice, qualifying, race'], tt: () => ['Time trial', 'Against your own ghost'],
-        champ: () => ['Championship', champ ? `Round ${champ.round + 1} of ${N}, ${short(DEFS[champ.round].name)}` : `${N} rounds, one title`], career: () => ['Career', career ? `Season ${career.career.season}, round ${career.round + 1} of ${N}` : 'Start in the slowest car'] };
+        champ: () => ['Championship', champ ? `Round ${champ.round + 1} of ${CS.length}, ${short(CS[champ.round].name)}` : `${N} rounds, one title`], career: () => ['Career', career ? `Season ${career.career.season}, round ${career.round + 1} of ${CC.length}` : 'Start in the slowest car'] };
       for (const i of rest) { const s = SAY[i.id] ? SAY[i.id]() : [text.get(i).title, text.get(i).text]; strip.appendChild(use(i, h('div', 'cell', `<h4>${esc(s[0])}</h4><p>${esc(s[1])}</p>`))); }
       const won = TR.filter(t => P.trophies[t[0]]).length;
       const stat = use(by('profile', 0), h('div', 'stat', `${icon('person')}<span><b>${P.races}</b>races</span><span><b>${P.wins}</b>wins</span><span><b>${P.podiums}</b>podiums</span><span><b>${won}/${TR.length}</b>trophies</span>`));
@@ -499,20 +501,20 @@
       return el;
     };
     const LINE = { 'quick-r': 'Pick a circuit and a team', 'weekend-r': 'Practice, knockout qualifying, race', 'tt-r': 'Hot laps against your own ghost', spectate: 'A full race from every camera', 'last-r': last ? `${name(last.track)}, ${D().TEAMS[last.team].name}` : '', 'profile-s': `${P.races} races, ${P.wins} wins, ${P.podiums} podiums`,
-      'career-s': career ? (career.offers ? 'Your contract offers are waiting' : `Season ${career.career.season}, round ${career.round + 1} of ${N}`) : 'Start in the slowest car, earn a better seat', 'champ-s': champ ? `Round ${champ.round + 1} of ${N}, ${short(DEFS[champ.round].name)}` : `${N} rounds, points for the top ten, one title`, 'career-new': 'Start again in the slowest car', 'champ-new': 'A fresh title fight', 'daily-r': `${day.name}, ${day.laps} laps from P${day.grid}` };
+      'career-s': career ? (career.offers ? 'Your contract offers are waiting' : `Season ${career.career.season}, round ${career.round + 1} of ${CC.length}`) : 'Start in the slowest car, earn a better seat', 'champ-s': champ ? `Round ${champ.round + 1} of ${CS.length}, ${short(CS[champ.round].name)}` : `${N} rounds, points for the top ten, one title`, 'career-new': 'Start again in the slowest car', 'champ-new': 'A fresh title fight', 'daily-r': `${day.name}, ${day.laps} laps from P${day.grid}` };
     {
       const left = list(1, i => !/^trk-/.test(i.id)), at = h('div', 'atlas sheet'), grid = h('div', 'grid');
       for (const i of scr.items.filter(x => /^trk-/.test(x.id))) {
         const id = i.id.slice(4), dd = T().byId(id);
         grid.appendChild(use(i, id === 'gen' ? h('div', 'plot pic gen', `<div class="more">${icon('plus')}</div><div class="bar"><b>New circuit</b><small>From any seed</small></div>`)
-          : h('div', 'plot pic', `<canvas data-lap="${id}" data-w=".26"></canvas><div class="bar"><b>${flag(dd)}<i>${esc(short(dd.name))}</i></b><small>${best(id) || 'No time yet'}</small></div>`)));
+          : h('div', 'plot pic', `<canvas data-lap="${id}" data-w=".26"></canvas><div class="bar"><b>${flag(dd)}<i>${esc(short(dd.name))}</i></b><small>${best(id) || T().kindName(dd) || 'No time yet'}</small></div>`)));
       }
       at.appendChild(grid); const pane = fresh(1); pane.appendChild(left); pane.appendChild(at);
     }
     // ---- seasons
     {
-      const left = list(2), sv = career || champ, pane = fresh(2), two = h('div', 'two-up'), at = sv ? sv.round : -1;
-      two.appendChild(h('div', 'sheet', `<div class="cal-h"><h2>Calendar</h2><span>${sv ? (sv.offers ? 'Season complete' : `Round ${sv.round + 1} of ${N}`) : N + ' rounds'}</span></div><table class="lines">${DEFS.map((x, k) => `<tr class="${sv && (k < at || sv.offers) ? 'done' : k === at ? 'now' : ''}"><td>${k + 1}</td><td>${flag(x)}</td><td class="nm">${esc(short(x.name))}</td><td>${sv && (k < at || sv.offers) ? icon('check') : `<canvas data-lap="${x.id}" data-w=".16"></canvas>`}</td></tr>`).join('')}</table>`));
+      const left = list(2), sv = career || champ, pane = fresh(2), two = h('div', 'two-up'), at = sv ? sv.round : -1, CAL = sv ? T().calendar(sv) : NEXT;
+      two.appendChild(h('div', 'sheet', `<div class="cal-h"><h2>Calendar</h2><span>${sv ? (sv.offers ? 'Season complete' : `Round ${sv.round + 1} of ${CAL.length}`) : N + ' rounds'}</span></div><table class="lines">${CAL.map((x, k) => `<tr class="${sv && (k < at || sv.offers) ? 'done' : k === at ? 'now' : ''}"><td>${k + 1}</td><td>${flag(x)}</td><td class="nm">${esc(short(x.name))}</td><td>${sv && (k < at || sv.offers) ? icon('check') : `<canvas data-lap="${x.id}" data-w=".16"></canvas>`}</td></tr>`).join('')}</table>`));
       let rows, head;
       if (sv) {
         const L = Object.values(sv.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), me = L.findIndex(r => r.player), show = L.slice(0, 11); if (me > 10) show[10] = L[me];
@@ -606,7 +608,7 @@
       o.style.maxHeight = m + 'px'; count();
     };
     ln.addEventListener('click', () => o.scrollBy({ top: /above/.test(was) ? -o.scrollHeight : o.clientHeight * 0.8, behavior: Skin.still() ? 'auto' : 'smooth' }));
-    o.addEventListener('scroll', count, { passive: true }); new ResizeObserver(fit).observe(p); new MutationObserver(fit).observe(o, { childList: true });
+    o.addEventListener('scroll', count, { passive: true }); new ResizeObserver(fit).observe(p); new MutationObserver(fit).observe(o, { childList: true }); o.addEventListener('rows', fit);
   }
   const heads = el => { let was = ''; $$('.opt.sec', el).forEach(e => { if (!e.children.length) { const s = words(e.textContent); e.textContent = s === s.toUpperCase() ? low(s) : s; } if (e.textContent === was) e.classList.add('twice'); was = e.textContent; }); };
   // The page under the list: what the row in focus is for, and where its value stands. host gets .asks while a row
@@ -679,15 +681,16 @@
   S.setup = (scr, c) => {
     const el = scr.el, opts = $('.opts', el), side = $('.weekend', el), desk = h('div', 'desk sheet'), f = F1.Game.flow, d = f.kind === 'champ' ? null : T().byId(f.track);
     heads(opts); const ed = $('.cs-open', opts); if (ed) { ed.classList.add('in-list'); $('.cs-go', ed).innerHTML = icon('go'); }
-    desk.appendChild(opts); side.className = 'side weekend'; side.removeAttribute('style'); $('.wk-body', el).replaceWith(page('', desk, side));
+    scr.bar.classList.add('tabs', 'small'); [...scr.bar.children].forEach(b => b.classList.add('tab'));
+    desk.append(scr.bar, opts); side.className = 'side weekend'; side.removeAttribute('style'); $('.wk-body', el).replaceWith(page('', desk, side));
     notes(scr, side, it => (it.el.classList.contains('cs-open') ? 'Car setup' : d ? short(d.name) : 'Championship'));
-    if (c.compact) scr.focus = 0;
+    if (c.compact && !c.opts.from) scr.focus = 0; // (from: back from the car setup, to its row)
   };
   // what is about to be raced: the circuit in stripes, and the numbers of it
   parts.raceinfo = (el, { kind, track, team: t, driver, options }) => {
     const L = $$('.wk-grid > div', el).map(x => [$('span', x).textContent, $('b', x).textContent]), D1 = t.drivers[driver];
     el.className = 'wk-info sheet';
-    el.innerHTML = `${track ? `<canvas data-lap="${track.id}" data-w=".55"></canvas>` : ''}<div class="wi-t"><h3>${track ? esc(short(track.name)) : `${T().DEFS.length} rounds`}</h3><p>${kind === 'spectate' ? 'Every car, every camera' : `${esc(D1[0])} ${esc(D1[1])}, ${esc(t.name)}`}</p></div><dl>${L.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b.charAt(0).toUpperCase() + b.slice(1))}</dd></div>`).join('')}</dl>`;
+    el.innerHTML = `${track ? `<canvas data-lap="${track.id}" data-w=".55"></canvas>` : ''}<div class="wi-t"><h3>${track ? esc(short(track.name)) : `${F1.Game.nextCalendar(F1.Game.flow.career).length} rounds`}</h3><p>${kind === 'spectate' ? 'Every car, every camera' : `${esc(D1[0])} ${esc(D1[1])}, ${esc(t.name)}`}</p></div><dl>${L.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b.charAt(0).toUpperCase() + b.slice(1))}</dd></div>`).join('')}</dl>`;
     lapsIn(el);
   };
   S.carsetup = scr => {
@@ -892,11 +895,11 @@
 
   // ---- the circuit, painted on the floor
   S.track = (scr, c) => {
-    const el = scr.el, info = $('.trk-info', el), ALL = T().DEFS.concat(T().REAL || []);
+    const el = scr.el, info = $('.trk-info', el), ALL = T().list();
     info.classList.add('sheet'); const show = c.compact && plan($('.trk-map', el));
     scr.items.forEach((it, k) => {
       const d = ALL[k], e = it.el, nm = $('.tl-nm', e), sb = $('.tl-sub', e), b = h('div', 'bar'), was = it.onFocus; e.classList.add('pic');
-      nm.textContent = d ? short(d.name) : it.imp ? 'Import a track' : 'New circuit'; sb.textContent = d ? d.country : it.imp ? 'From Assetto Corsa' : 'From any seed'; b.appendChild(nm); b.appendChild(sb); e.appendChild(b);
+      nm.textContent = d ? short(d.name) : it.imp ? 'Import a track' : 'New circuit'; sb.textContent = d ? T().kindName(d) || d.country : it.imp ? 'From Assetto Corsa' : 'From any seed'; b.appendChild(nm); b.appendChild(sb); e.appendChild(b);
       const f = $('.flg', e); if (d && f) { nm.prepend(f); } if (!d) { $('canvas', e).style.display = 'none'; e.insertBefore(h('div', 'more', icon('plus')), b); }
       const t1 = $('.tl-top', e); if (t1) t1.remove();
       it.onFocus = () => { st.lap = d ? d.id : null; was(); draw(); if (show) show(st.lap); };
@@ -905,7 +908,7 @@
   };
   parts.trackinfo = (w, { name }) => {
     const n = $('.trk-name', w); if (n) n.textContent = short(name);
-    const dd = T().DEFS.concat(T().REAL || []).find(x => x.name === name);
+    const dd = T().list().concat(T().DEFS, T().REAL).find(x => x.name === name);
     $$('.trk-meta span', w).forEach(s => { const t = s.textContent; if (dd && t === dd.country.toUpperCase()) { s.textContent = dd.country; return; } if (/[A-Z]{3}/.test(t) && !s.classList.contains('flg')) s.textContent = t.split(' ').map((x, k) => (/^(OF|A|ANY|IN)$/.test(x) ? x.toLowerCase() : low(x))).join(' ').replace(/^(\S+) (Generator|Circuit)/, (m, a, b) => a + ' ' + b.toLowerCase()); });
     $$('.trk-stats b small', w).forEach(s => { s.textContent = s.textContent.toLowerCase(); });
   };
@@ -1076,7 +1079,7 @@
     const ch = F1.Game.flow && F1.Game.flow.kind === 'champ' && F1.Game.champ;
     if (!me) setTeam(w.team);
     st.wall = me ? (me.finished ? 'P' + (k + 1) : 'OUT') : w.driver.last.toUpperCase();
-    lead(scr, 'Race result', `${flagOf(race.track.id)}${esc(short(race.track.name))}${ch ? `, round ${ch.round + 1} of ${T().DEFS.length}` : ''}`, tbl, q, cross(scr, answers(scr))); scr._long = tbl;
+    lead(scr, 'Race result', `${flagOf(race.track.id)}${esc(short(race.track.name))}${ch ? `, round ${ch.round + 1} of ${T().calendar(ch).length}` : ''}`, tbl, q, cross(scr, answers(scr))); scr._long = tbl;
   };
   const flagOf = id => { const d = T().byId(id); return d ? flag(d) : ''; };
   S.standings = (scr, c) => {
@@ -1084,7 +1087,7 @@
     const db = D1.find(d => $('.db-tip', d)), tro = D1.map(d => $('.db-tro', d)).filter(Boolean).map(e => `${icon('trophy')}<b>World Champion</b> ${$('span', e).textContent}`);
     const q = done ? told(`<b>${esc(w.name)}</b> is World Champion with ${esc(w.team)}, on ${w.pts} points`, tro) : db ? said(esc($('.db-tip', db).textContent), $$('.db-l span', db).map(e => e.innerHTML)) : k === 0 ? told(`You lead the championship with <b>${me.pts}</b> points`) : me ? told(`<b>${w.pts - me.pts}</b> points to the lead`) : null;
     st.wall = me ? 'P' + (k + 1) : '';
-    lead(scr, done ? 'Final standings' : 'Standings', `${ch.career ? (c.compact ? 'Season ' : 'Career, season ') + ch.career.season : 'Championship'}, ${c.compact ? 'round ' + (ch.round + 1) : `after round ${ch.round + 1} of ${T().DEFS.length}`}`, tbl, q, cross(scr, answers(scr, t => (/^NEXT ROUND/.test(t) ? 'Next: ' + short(T().DEFS[ch.round + 1].name) : '')))); scr._long = tbl;
+    lead(scr, done ? 'Final standings' : 'Standings', `${ch.career ? (c.compact ? 'Season ' : 'Career, season ') + ch.career.season : 'Championship'}, ${c.compact ? 'round ' + (ch.round + 1) : `after round ${ch.round + 1} of ${T().calendar(ch).length}`}`, tbl, q, cross(scr, answers(scr, t => (/^NEXT ROUND/.test(t) ? 'Next: ' + short(T().calendar(ch)[ch.round + 1].name) : '')))); scr._long = tbl;
   };
   S.quali = (scr, c) => {
     const el = scr.el, o = c.opts, tbl = table($('.res-scroll', el)), me = o.rows.find(r => r.me), cut = o.cut, ld = o.rows[0], out = me && me.out;
@@ -1092,7 +1095,7 @@
     const q = !me ? null : me.t == null ? told('No time set') : told(me === ld ? 'Fastest of all' : `<b>${gap}</b> s to the fastest lap`, [`Your lap <b>${F1.U.fmtTime(me.t)}</b>`].concat(cut != null ? [out ? '<b>Eliminated</b>' : '<b>Through</b> to the next session'] : []));
     st.wall = me ? 'P' + me.pos : o.name || '';
     const SAY = t => (/^QUIT/.test(t) ? low(t) : t.split(' ').map((x, i) => (/^(Q\d|P\d+)$/.test(x) ? x : i ? x.toLowerCase() : low(x))).join(' '));
-    lead(scr, o.practice ? 'Practice' : `Qualifying ${o.name}`, `${o.round ? `Round ${o.round} of ${T().DEFS.length}, ` : ''}${esc(short(o.track))}`, tbl, q, cross(scr, answers(scr, SAY))); scr._long = tbl;
+    lead(scr, o.practice ? 'Practice' : `Qualifying ${o.name}`, `${o.round ? `Round ${o.round} of ${T().calendar(F1.Game.champ).length}, ` : ''}${esc(short(o.track))}`, tbl, q, cross(scr, answers(scr, SAY))); scr._long = tbl;
   };
   S.ttend = (scr, c) => {
     const el = scr.el, N = $$('.pf-stats > div', el).map(e => [$('b', e).textContent, $('span', e).textContent]), tip = $('.db-tip', el), tr = c.opts.race.track;

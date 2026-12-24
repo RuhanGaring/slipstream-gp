@@ -667,18 +667,26 @@
     envs.set(prof, E); return E;
   }
   // Behind another car: the braking it takes, from step t on, not to be into the back of car q at any of the next moments,
-  // where the two will be in the same tracks by then (Y: where this one will be across the road, after T seconds). A driver
+  // where the two will be in the same tracks by then (bY: where this one will be across the road, after bT seconds). A driver
   // brakes for where the car ahead will be, not for its brake lights
-  function brakeFor(q, t, s, v, len, margin, Y, brk) {
+  // (Where this one will be is the same for every car ahead: ownTrack works it out once a step, before the first of them. i, s:
+  // where it is on the road, at least so many places on; e: its place beside the line, turn: how far it means to move from that)
+  const bT = new Float64Array(WQ.length), bY = new Float64Array(WQ.length); let bY0 = 0;
+  function ownTrack(t, off, N, ds, i, least, s, v, e, turn) {
+    const t0 = wT[t];
+    for (let k = 0; k < WQ.length; k++) { const u = t + WQ[k]; if (u > WN) break; const T = bT[k] = wT[u] - t0; bY[k] = off[(i + Math.max(least, Math.round((s + v * T) / ds))) % N] + e + U.clamp(turn, -3.5 * T, 3.5 * T); }
+    bY0 = off[(i + Math.max(least, Math.round(s / ds))) % N] + e + U.clamp(turn, 0, 0);
+  }
+  function brakeFor(q, t, s, v, len, margin, brk) {
     const x = q * (WN + 1), t0 = wT[t]; let a = 0;
     for (let k = 0; k < WQ.length; k++) {
       const u = t + WQ[k]; if (u > WN) break;
-      const T = wT[u] - t0; if (Math.abs(Y(T) - wY[x + u]) > 2.1) continue;
+      const T = bT[k]; if (Math.abs(bY[k] - wY[x + u]) > 2.1) continue;
       const D = Math.max(0.2, wS[x + u] - wLag[q] - s - len - Math.min(margin, 2 + 0.05 * wV[x + u])); let n = 2 * (v * T - D) / (T * T);
       if (n * T > v) n = v * v / (2 * D); if (n > a) a = n;
     }
     // (still in his tracks: whatever he means to do, he goes no nearer than he could brake for if the way past does not open)
-    if (Math.abs(Y(0) - wY[x + t]) < 2.1) {
+    if (Math.abs(bY0 - wY[x + t]) < 2.1) {
       const c = v - wV[x + t], D = wS[x + t] - wLag[q] - s - len - 0.5, n = c > 0 ? Math.max(0, wV[x + t] - wV[x + t + 2]) / (wT[t + 2] - t0) + c * c / (2 * Math.max(0.3, D)) : 0; if (n > P.wayOut * brk && n > a) a = n;
     }
     return a;
@@ -723,10 +731,11 @@
         let cp = stop ? v : Math.min(EV[(j + Math.round(P.wayLead * v / tr.ds)) % N], slow ? pr[j] * kO : 99), tow = 1, w = v;
         if (!stop) { if (lo > O) cp *= laneK(tr, T, 0, lo, j); if (hi < O) cp *= laneK(tr, T, 1, hi, j); }
         const eT = stop ? e : human ? e * Math.max(0, 1 - h / 2) : U.clamp(U.clamp(O, lo, hi), -E.LL[j], E.RL[j]) - O;
-        w = pull(v, cp, 1, h, aB);
+        w = pull(v, cp, 1, h, aB); let own = false;
         for (let p = 0; p < r; p++) {
           const x = p * R + t - 1, gp = wS[x] - s, dy = Math.abs(wY[x] - y); if (gp <= 0 || gp > 90) continue;
-          const a = brakeFor(p, t - 1, s, v, len, Math.max(0.3, 0.8 * (gp - len)), TT => { const jj = (i + Math.max(0, Math.round((s - g + v * TT) / tr.ds))) % N; return off[jj] + e + U.clamp(eT - e, -3.5 * TT, 3.5 * TT); }, aB);
+          if (!own) { own = true; ownTrack(t - 1, off, N, tr.ds, i, 0, s - g, v, e, eT - e); }
+          const a = brakeFor(p, t - 1, s, v, len, Math.max(0.3, 0.8 * (gp - len)), aB);
           if (a > P.wayBrk * aB) w = Math.min(w, Math.max(0, v - h * Math.min(aB, a))); else if (a > lift(v)) w = Math.min(w, Math.max(0, v - h * lift(v)));
           if (gp < 25 && dy < 2.2) { const vs = wV[x + 1] + (gp - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) w = Math.min(w, Math.max(vs, v - h * lift(v), 0)); }
         }
@@ -780,13 +789,14 @@
         let al = -1, ag = 7.5; for (let q = 0; q < n; q++) if (Math.abs(wGap[q]) < ag && Math.abs(wDy[q]) < 4.8 && (Math.abs(wDy[q]) > 1.6 || wGap[q] < 0)) { al = q; ag = Math.abs(wGap[q]); }
         if (al >= 0) { const g = wGap[al], onIn = wDy[al] * ins > 0; if (!(onIn ? g <= len / 2 : g < -len / 2) && (g > -len / 2 || LN.sq) && (!onIn || T.ti[p])) cap = Math.min(cap, Math.max(0, wV[al * R + t - 1] - 0.5)); }
       } }
-      const eT = want - O; let w = pull(v, cap, tow, h, aB);
+      const eT = want - O; let w = pull(v, cap, tow, h, aB), own = false;
       // behind a car: on the brakes in time for where it will be, and easing off to open a gap that is tighter than he likes.
       // (The risk is there until it is: with the square of the speed, and with every car stacked up ahead in the same tracks,
       // whose braking comes down the row)
       for (let q = 0; q < n; q++) {
         const g = wGap[q], a0 = Math.abs(wDy[q]); if (g <= 0 || g > 90 || g < WL && a0 > 1.6) continue;
-        const a = brakeFor(q, t - 1, s, v, len, Math.max(0.3, 0.8 * (g - len)), TT => off[(i + Math.round((s + v * TT) / tr.ds)) % N] + e + U.clamp(eT - e, -3.5 * TT, 3.5 * TT), aB);
+        if (!own) { own = true; ownTrack(t - 1, off, N, tr.ds, i, -Infinity, s, v, e, eT - e); }
+        const a = brakeFor(q, t - 1, s, v, len, Math.max(0.3, 0.8 * (g - len)), aB);
         if (a > P.wayBrk * aB) { const u = Math.max(0, v - h * Math.min(aB, a)); if (u < w) { w = u; ask = Math.min(aB, a); } } else if (a > lift(v)) { const u = Math.max(0, v - h * lift(v)); if (u < w) { w = u; ask = Math.max(ask, 0.01); } }
         if (g < 25 && a0 < 2.2) { const vs = wV[q * R + t] + (g - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) { w = Math.min(w, Math.max(vs, v - h * lift(v), 0)); ask = Math.max(ask, 0.01); } }
       }
@@ -854,12 +864,14 @@
   const PED = { v: 0, a: 0 };
   function pedalsOf(race, car, v) {
     const W = ways.get(car), age = W ? race.time - W.t : 9; if (!(age >= 0 && age < 1.5 * P.wayT)) return null;
-    const M = W.p, A = W.T, R = WN + 1, at = (row, f) => { let q = 0; while (q < WN - 1 && A[q + 1] < f) q++; const w = Math.min(1, (f - A[q]) / (A[q + 1] - A[q])), x = row * R + q; return M[x] + (M[x + 1] - M[x]) * w; };
+    const M = W.p, A = W.T, R = WN + 1;
     let k = 1; while (k < WN - 1 && A[k] < age) k++;
     const ask = Math.max(M[3 * R + k], M[3 * R + k + 1]); PED.v = 1e3; PED.a = 0;
-    if (ask > 0) { PED.v = at(2, age + 0.15); if (ask > 0.01) PED.a = Math.max(0, ask + 3 * (v - at(2, age))); }
+    if (ask > 0) { PED.v = wayV(M, A, k - 1, age + 0.15); if (ask > 0.01) PED.a = Math.max(0, ask + 3 * (v - wayV(M, A, k - 1, age))); }
     return PED;
   }
+  // (the way's own speed at f seconds on, looked for from its step q)
+  function wayV(M, A, q, f) { while (q < WN - 1 && A[q + 1] < f) q++; const w = Math.min(1, (f - A[q]) / (A[q + 1] - A[q])), x = 2 * (WN + 1) + q; return M[x] + (M[x + 1] - M[x]) * w; }
 
   // Between two looks he still has his eyes on the cars within reach, as they are at this moment: the braking it takes now not to
   // be into the back of one of them, which is what that car is braking with itself (or has to, for the one ahead of it: it
@@ -1168,16 +1180,22 @@
   // With P.ggvStop the decel is also held to what the car was measured to make (js/ggv.js), so the
   // distance is summed from a table: D[u] = metres from u m/s down to a stop, for this grip, downforce
   // and physics (cached; most cars share one)
-  const STOPD = new Map();
+  // (in front of it: the table last found at each of 256 places by the same three parts of the key, so the key's text is made
+  // only for one not found there; both are emptied together. And the measured braking at the half metres, once for each physics)
+  const STOPD = new Map(), STOPQ = Array.from({ length: 256 }, () => ({ phys: '', a: NaN, b: NaN, D: null })), STOPB = { of: null, phys: null, a: new Float64Array(102) };
   function stopTable(sc, phys) {
-    const key = phys + '|' + Math.round(sc.A0 * 100) + '|' + Math.round(sc.A1 * 1e6);
+    const a0 = Math.round(sc.A0 * 100), a1 = Math.round(sc.A1 * 1e6), Q = STOPQ[(a0 * 7 + a1) & 255];
+    if (Q.a === a0 && Q.b === a1 && Q.phys === phys) return Q.D;
+    const key = phys + '|' + a0 + '|' + a1;
     let D = STOPD.get(key);
     if (!D) {
-      if (STOPD.size > 64) STOPD.clear();
+      if (STOPD.size > 64) { STOPD.clear(); for (const q of STOPQ) q.a = NaN; }
+      const B = STOPB.a; if (STOPB.of !== F1.GGV || STOPB.phys !== phys) { STOPB.of = F1.GGV; STOPB.phys = phys; for (let u = 1; u <= 101; u++) B[u] = F1.GGV.brk(phys, u - 0.5); }
       D = new Float64Array(102); const g = sc.A0 / (sc.mu0 * 9.81);
-      for (let u = 1; u <= 101; u++) { const um = u - 0.5, a = Math.min(sc.A0 + sc.A1 * um * um, F1.GGV.brk(phys, um) * g); D[u] = D[u - 1] + um / Math.max(1, a); }
+      for (let u = 1; u <= 101; u++) { const um = u - 0.5, a = Math.min(sc.A0 + sc.A1 * um * um, B[u] * g); D[u] = D[u - 1] + um / Math.max(1, a); }
       STOPD.set(key, D);
     }
+    Q.a = a0; Q.b = a1; Q.phys = phys; Q.D = D;
     return D;
   }
   const dAt = (D, v) => { const f = Math.max(0, Math.min(100.999, v)), i = Math.floor(f); return D[i] + (D[i + 1] - D[i]) * (f - i); };

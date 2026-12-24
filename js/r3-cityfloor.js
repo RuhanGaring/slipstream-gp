@@ -272,7 +272,7 @@
     // ---- the bay: one sheet of water, the quays and the bridges' sides with their parapet ----
     let water = null;
     if (wet) {
-      const b = W2.bounds, sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water);
+      const b = W2.bounds, sg = C.sea(9000, 9000, !!(GFX && GFX.lite)); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water);
       const q = new Acc(), rl = new Acc(), rail = (a, b, y0, y1) => { const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, id = [rl.v(a[0], a[1] + y0, a[2], -dz / l, 0, dx / l, 0, 0), rl.v(b[0], b[1] + y0, b[2], -dz / l, 0, dx / l, 1, 0), rl.v(b[0], b[1] + y1, b[2], -dz / l, 0, dx / l, 1, 1), rl.v(a[0], a[1] + y1, a[2], -dz / l, 0, dx / l, 0, 1)]; rl.t(id[0], id[1], id[2]); rl.t(id[0], id[2], id[3]); };
       for (const Q of big.quays) {
         yield 'big city quay'; let prev = null, along = 0, lastT = null;
@@ -686,10 +686,32 @@ void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.
   // towards the eye by the waves. (Not a second drawing of the city in every frame.) How far off the shore stands at each
   // place along the bay is kept every 8 m.
   const SHORE_H = 300, SHORE_Y = 0.15;
-  function mirrorFS(sh, u, pano) {
+  // rip: the harbour's water by its own ripples (js/r3-harbour.js ripples), read at three sizes, each turned a little against the
+  // others and drifting its own way. They lean the surface, for the sky, the sun and the shore alike; what is too far off to be told
+  // apart comes in as roughness, and as a lean towards the eye, because of a wave seen along the water only its near side shows.
+  // Out in the basin the water is a dark green-blue; over the last few metres to the shore the light comes back up off the bottom.
+  const RIPPLES = `
+  vec2 hbQ = vFogWorld.xz, hbA = vec2(dot(hbQ, vec2(0.83, 0.56)), dot(hbQ, vec2(-0.56, 0.83))), hbB = vec2(dot(hbQ, vec2(0.35, 0.937)), dot(hbQ, vec2(-0.937, 0.35))); float hbPx = max(length(dFdx(hbQ)), length(dFdy(hbQ)));
+  vec4 hb0 = texture2D(uRip, hbA / vec2(61.0, 97.0) + uWvT * vec2(0.012, 0.003)); vec2 hb1 = texture2D(uRip, hbA / vec2(12.7, 20.3) + uWvT * vec2(0.045, 0.006)).rg - 0.5, hb2 = texture2D(uRip, hbB / vec2(4.3, 6.1) + uWvT * vec2(-0.05, 0.085)).rg - 0.5; 
+  // (outside, from the harbour's mouth on: bluer, a long low swell comes in off the open sea, and the wind lies on it in broad
+  // patches, so that towards the skyline smooth bright bands change with dull ones)
+  vec2 hbC = vec2(dot(uShX, vec3(hbQ, 1.0)), dot(uShZ, vec3(hbQ, 1.0))); float hbO = smoothstep(110.0, 330.0, length(hbC)); vec4 hb3 = texture2D(uRip, hbB / vec2(420.0, 230.0) + uWvT * vec2(0.0012, 0.0008));
+  float hbG = (0.45 + 1.1 * smoothstep(0.3, 0.72, hb0.a)) * mix(1.0, 0.5 + 0.95 * smoothstep(0.34, 0.66, hb3.a), hbO), hbP = dot(hbQ, vec2(0.83, 0.56)) * 0.131 + 5.0 * (hb3.r - 0.5) - 1.13 * uWvT, hbP2 = dot(hbQ, vec2(0.6, 0.8)) * 0.236 + 6.0 * (hb3.g - 0.5) - 1.52 * uWvT;
+  vec2 hbW = (vec2(0.83, 0.56) * cos(hbP) * 0.03 * (0.4 + 1.2 * hb3.b) + vec2(0.6, 0.8) * cos(hbP2) * 0.02 * (1.5 - hb3.b)) * mix(0.12, 1.0, hbO) * (1.0 - smoothstep(4.0, 16.0, hbPx));
+  vec2 hbS = (vec2(0.83, 0.56) * (hb0.r - 0.5) + vec2(-0.56, 0.83) * (hb0.g - 0.5)) * 0.05 + (vec2(0.83, 0.56) * hb1.x + vec2(-0.56, 0.83) * hb1.y * 0.6) * 0.17 * hbG + (vec2(0.35, 0.937) * hb2.x + vec2(-0.937, 0.35) * hb2.y * 0.7) * 0.15 * hbG + hbW;
+  float hbR = 0.05 * hbG * (0.5 * smoothstep(0.03, 0.35, hbPx) + 0.5 * smoothstep(0.15, 1.4, hbPx)); vec3 hbV = normalize(cameraPosition - vFogWorld); vec2 hbE = normalize(hbV.xz + 1e-5); hbS -= hbE * hbR * 1.3 * (1.0 - smoothstep(0.0, 0.35, hbV.y));
+  roughnessFactor = clamp(0.055 + 2.2 * hbR, 0.055, 0.2); { float d = max(bmR(hbC) - length(hbC), 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0065, 0.046, 0.074), hbO) * (1.0 + 5.0 * dot(hbW, hbE)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.062, 0.052), 0.75 * exp(-d / 7.0)); }
+`;
+  function mirrorFS(sh, u, pano, rip) {
     Object.assign(sh.uniforms, u, { uWvT: F1.R3S.U.uWindT });
+    if (rip) {
+      sh.uniforms.uRip = { value: rip }; sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + RIPPLES).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(normalize(vec3(-hbS.x, 1.0, -hbS.y)), 0.0)).xyz);');
+    }
     sh.fragmentShader = `#define SH_PANO ${pano ? 1 : 0}
-uniform sampler2D uShT, uShA, uShB, uShC; uniform vec2 uShY; uniform vec3 uShX, uShZ;
+#define SH_RIP ${rip ? 1 : 0}
+#define SKY_U ${pano ? '((atan(h.y, h.x) - uShS) * 0.1591549 + 0.125)' : '0.5'}
+${rip ? 'uniform sampler2D uRip;' : ''}
+uniform sampler2D uShT, uShA, uShB, uShC; uniform vec2 uShY; uniform vec3 uShX, uShZ; uniform float uShS;
 float bmR(vec2 p) { return texture2D(uShT, vec2(atan(p.y, p.x) * 0.1591549 + 0.5, 0.5)).r; }
  uniform float uWvT, uShK;
 float bmH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -708,12 +730,19 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
       float w = h.x < 0.0 ? 0.25 : 0.75, y = L.y, D = 400.0; vec2 y0 = vec2(0.5, w); y = L.y + h.y * clamp((texture2D(uShT, y0).r - L.x) / (abs(h.x) < 1e-4 ? 1e-4 : h.x), 3.0, 4500.0); for (int k = 0; k < 7; k++) { D = clamp((texture2D(uShT, vec2((y - uShY.x) * uShY.y, w)).r - L.x) / (abs(h.x) < 1e-4 ? 1e-4 : h.x), 3.0, 4500.0); y = mix(y, L.y + h.y * D, 0.65); }
       float ty = 1.0 - abs(1.0 - mod((y - uShY.x) * uShY.y, 2.0));
 #endif
-      float far = exp(-D / 5200.0), nt = 1.0 - smoothstep(0.03, 0.45, uSelfK);
+      float far = exp(-D / 5200.0), nt = 1.0 - smoothstep(0.03, 0.45, uSelfK), ns = nt;
+#if SH_RIP
+      // (all of it out of the pictures, by day too: where the shore's picture ended the sky map took over, darker, along a hard line)
+      far = 0.92; ns = 1.0;
+#endif
       // (the slope of the wave under this pixel, as far as the pixel can tell waves apart; the finer ones as a spread about it.
       // A facet that leans away from the eye is hidden by the one before it: each counts by how much of it is seen. The crests
       // lie across the wind, three times as long as they are wide)
       vec2 q = vec2(dot(L, vec2(0.83, 0.56)), dot(L, vec2(-0.56, 0.83)) * 0.55); float a0 = 1.0 - smoothstep(4.0, 16.0, px), a1 = 1.0 - smoothstep(1.0, 5.0, px), a2 = 1.0 - smoothstep(0.35, 1.6, px), a3 = 1.0 - smoothstep(0.1, 0.5, px), eA = asin(clamp(-V.y, 0.0, 1.0)), S = 0.05 + 0.055 * smoothstep(0.05, 0.35, eA), T0 = uWvT; // (seen along the water the steeper faces hide each other; looking down one sees them all)
       float s = S * 2.6 * (bmS(q * 0.13 + T0 * vec2(0.09, 0.02)) * 0.4 * a0 + bmS(q * 0.5 + 7.3 + T0 * vec2(0.24, 0.05)) * 0.6 * a1 + bmS(q * 1.6 + 3.1 + T0 * vec2(0.55, -0.1)) * 0.75 * a2 + bmS(q * 4.7 + T0 * vec2(1.1, 0.2)) * 0.7 * a3), r = S * sqrt(1.0 - 0.32 * a1 - 0.35 * a2 - 0.3 * a3), sx = (bmN(q * 1.1 + 31.0 - T0 * vec2(0.4, 0.3)) - 0.5) * a2 * 0.3, W = 1e-4, Fs = 1e-5; vec3 C = vec3(0.0); float A = 0.0;
+#if SH_RIP
+      s = dot(hbS, h); sx = dot(hbS, vec2(-h.y, h.x)) * 2.0; r = 0.012 + 1.6 * hbR;
+#endif
       for (int k = 0; k < 5; k++) {
         float q = float(k) - 2.0, sl = s + r * 0.75 * q, gw = exp(-0.28 * q * q), c = sin(eA + sl); if (c <= 0.0) continue; float f = 0.02 + 0.98 * pow(1.0 - c, 5.0), wt = gw * c, th = min(abs(eA + 2.0 * sl), 1.5);
         vec2 uv = vec2(ty + sx * (eA + 0.02) * D * YS, (D * tan(min(th, 1.3)) + 0.3) / HT);
@@ -722,10 +751,10 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
 #else
         vec4 T = uv.y > 1.0 ? vec4(0.0) : w < 0.5 ? texture2D(uShA, uv) : texture2D(uShB, uv);
 #endif
-        T *= far; C += (T.rgb + (1.0 - T.a) * nt * texture2D(uShC, vec2(0.5, 0.5 + 0.5 * tan(th - 0.7854))).rgb) * f * wt; A += T.a * f * wt; Fs += f * wt; W += wt;
+        T *= far; C += (T.rgb + (1.0 - T.a) * ns * texture2D(uShC, vec2(SKY_U, 0.5 + 0.5 * tan(th - 0.7854))).rgb) * f * wt; A += T.a * f * wt; Fs += f * wt; W += wt;
       }
       // (by night the sky comes from its own picture too: the sky map the scene is lit by holds no town glow)
-      reflectedLight.indirectSpecular *= 1.0 - mix(A / Fs, 1.0, nt); totalEmissiveRadiance += C / W * uShK * (1.0 + 0.8 * nt * A / Fs) + vec3(0.0028, 0.0046, 0.0064) * nt * uSelfK * clamp(1.0 + s * 5.0, 0.6, 1.7); // (lamps and signs are drawn no brighter than white; in the water's dark their true strength shows)
+      reflectedLight.indirectSpecular *= 1.0 - mix(A / Fs, 1.0, ns); totalEmissiveRadiance += C / W * uShK * (1.0 + 0.8 * nt * A / Fs) + vec3(0.0028, 0.0046, 0.0064) * nt * uSelfK * clamp(1.0 + s * 5.0, 0.6, 1.7); // (lamps and signs are drawn no brighter than white; in the water's dark their true strength shows)
     }
   }
   vec3 totalDiffuse = `);
@@ -751,17 +780,25 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     water.userData.shore = { u, y0, y1, qx, xf, at: -1e9, n: 0, key: 0, big };
   }
   // A harbour in a bay of any shape (Harbour City): the same, seen all the way round from its middle.
-  C.harbour = (water, tr, site, M) => {
+  C.harbour = (water, tr, site, M, lite) => {
     if (!water || !THREE.DataTexture || !M.water.clone || !F1.R3S.U || !site.inland) return; let n = 0, mx = 0, mz = 0; for (let i = 0; i < tr.N; i += 8) if (site.inland(tr.x[i], tr.y[i]) < 70) { mx += tr.x[i]; mz += tr.y[i]; n++; } if (!n) return; mx /= n; mz /= n;
     let c = null, best = 1e9; for (let z = -600; z <= 600; z += 25) for (let x = -600; x <= 600; x += 25) { const d = Math.hypot(x, z), q = site.inland(mx + x, mz + z); if (q > -30) continue; const e = d + Math.max(0, 90 + q) * 3; if (e < best) { best = e; c = [mx + x, mz + z]; } } if (!c) return;
     const H = 1024, a = new Float32Array(H), d = new Float32Array(H * 4); for (let k = 0; k < H; k++) { const p = ((k + 0.5) / H - 0.5) * 2 * Math.PI, X = Math.cos(p), Z = Math.sin(p); let s = 15; while (s < 2400 && site.inland(c[0] + X * s, c[1] + Z * s) < 6) s += s < 600 ? 6 : 25; a[k] = s; }
-    for (let k = 0; k < H; k++) { let q = 0; for (let e = -4; e <= 4; e++) q += a[(k + e + H) % H]; d[k * 4] = q / 9; }
+    for (let k = 0; k < H; k++) { let q = 0, w = 0; for (let e = -14; e <= 14; e++) { const v = 15 - Math.abs(e); q += v * Math.log(a[(k + e + H) % H]); w += v; } d[k * 4] = Math.exp(q / w); } // (over five degrees to each side: where a headland ends the shore jumps from near to far, and the water showed that as a line)
     const t = new THREE.DataTexture(d, H, 1, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true;
-    const m = M.water.clone(), u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(0, 1) }, uShX: { value: new THREE.Vector3(1, 0, -c[0]) }, uShZ: { value: new THREE.Vector3(0, 1, -c[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShK: { value: 0 } };
-    m.userData = { patchKey: 'harbourMirror', patchExtra: sh => mirrorFS(sh, u, true) }; water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m); water.userData.shore = { u, pano: c, at: -1e9, n: 0, key: 0 };
+    const m = M.water.clone(), u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(0, 1) }, uShX: { value: new THREE.Vector3(1, 0, -c[0]) }, uShZ: { value: new THREE.Vector3(0, 1, -c[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShS: { value: 0 }, uShK: { value: 0 } };
+    const rip = !lite && F1.R3Harbour && F1.R3Harbour.ripples ? F1.R3Harbour.ripples() : null; m.color.set('#13302f'); if (rip) m.normalMap = null; // (deep, clear harbour water, dark green-blue: it had the flat blue of the open sea)
+    m.userData = { patchKey: rip ? 'harbourMirrorR' : 'harbourMirror', patchExtra: sh => mirrorFS(sh, u, true, rip) }; water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m); C.blue = rip ? new THREE.Vector3(c[0], c[1], 1) : null; water.userData.shore = { u, pano: c, at: -1e9, n: 0, key: 0 };
   };
   // the two pictures; called before a frame is drawn, does nothing while they still fit the light
-  let shoreKit = null;
+  // The sea's sheet, lying flat. Low and below work the haze out at the corners of the triangles and blend it across (js/r3-shaders.js
+  // liteFog), and with a corner nine kilometres off all of the harbour's water was the haze's flat pale grey: there the sheet is a net,
+  // its cells thirty metres wide in the middle and wider and wider outwards.
+  C.sea = (w, d, lite, z0 = 0) => {
+    const n = lite ? 20 : 1, g = new THREE.PlaneGeometry(w, d, n, n); g.rotateX(-Math.PI / 2); if (!lite) return g; const p = g.attributes.position, k = (v, h, c) => { const t = v / h; return c + Math.sign(t) * Math.pow(Math.abs(t), 2.2) * (h - c * Math.sign(t)); };
+    for (let i = 0; i < p.count; i++) { p.setX(i, k(p.getX(i), w / 2, 0)); p.setZ(i, k(p.getZ(i), d / 2, z0)); } return g;
+  };
+  let shoreKit = null; const NOTHING = THREE ? new THREE.Color().setRGB(-1, -1, -1) : null;
   // (without the picture post, as on Low, a second view of the city would need every shader built twice: the shores are painted from
   // the list of what stands there instead, a column of light for each tower and a spot for each sign)
   function shorePainted(s) {
@@ -776,12 +813,16 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     // (as light comes and goes the picture follows it by its strength, and is taken again once that is not enough; a second
     // time soon after the start, when every texture has arrived)
     if (s.key) s.u.uShK.value = k < 0.03 ? k / s.key : 1; if (!(s.n === 0 || (s.n === 1 && now - s.at > 3) || (stale && now - s.at > 2.5))) return; const t0 = performance.now();
-    const W = 2048, HH = 256; if (!shoreKit) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: 0 }, m: { value: 1 }, pn: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; uniform float d, m, pn; varying vec2 u; void main(){ vec4 c = vec4(0.0); float w = 0.0, a = (u.x - 0.5) * 1.5707963, X = mix(u.x, 0.5 + 0.5 * tan(a), pn), Y = mix(1.0, 0.7 / cos(a), pn); for (int i = -10; i <= 10; i++) { float q = float(i), g = exp(-q * q / 24.0), y = u.y + q * d; if (y < 0.0) y = -y; vec4 x = texture2D(t, vec2(X, y * Y)); float l = max(x.r, max(x.g, x.b)); x.rgb *= 1.0 + 9.0 * smoothstep(0.3, 1.1, l / m); l *= 1.0 + 9.0 * smoothstep(0.3, 1.1, l / m); x.rgb *= min(1.0, 24.0 * m / max(l, 1e-9)); c += x * g; w += g; } gl_FragColor = c / w; }' })); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); shoreKit = { q, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2600) }; }
+    const W = 2048, HH = 256; if (!shoreKit) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: 0 }, m: { value: 1 }, pn: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; uniform float d, m, pn; varying vec2 u; void main(){ vec4 c = vec4(0.0); float w = 0.0, a = (u.x - 0.5) * 1.5707963, X = mix(u.x, 0.5 + 0.5 * tan(a), pn), Y = mix(1.0, 0.7 / cos(a), pn); for (int i = -10; i <= 10; i++) { float q = float(i), g = exp(-q * q / 24.0), y = u.y + q * d; if (y < 0.0) y = -y; vec4 x = texture2D(t, vec2(X, y * Y)); x = min(x.r, min(x.g, x.b)) < -0.001 ? vec4(0.0) : vec4(x.rgb, 1.0); float l = max(x.r, max(x.g, x.b)); x.rgb *= 1.0 + 9.0 * smoothstep(0.3, 1.1, l / m); l *= 1.0 + 9.0 * smoothstep(0.3, 1.1, l / m); x.rgb *= min(1.0, 24.0 * m / max(l, 1e-9)); c += x * g; w += g; } gl_FragColor = c / w; }' })); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); shoreKit = { q, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2600) }; }
     const K = shoreKit, prev = renderer.getRenderTarget(), tm = renderer.toneMapping, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear, col = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha(), bg = scene.background, hid = [];
     const raw = new THREE.WebGLRenderTarget(s.pano ? 1024 : W * 2, s.pano ? 512 : HH, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     scene.traverse(o => { if (o.visible && (o === water || /^(boats|boatsMirrored|boatGlitter|bigGlow|bigDots|bigBoat)/.test(o.name) || (o.material && (o.material.blending === THREE.AdditiveBlending || (o.material.side === THREE.BackSide && o.material.isShaderMaterial))))) { o.visible = false; hid.push(o); } });
     try {
-      scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setClearColor(0x000000, 0);
+      scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
+      // (where nothing stands the picture is cleared to less than black, and that is how the sky is told from the land. Its alpha does
+      // not say so: by day it holds the sun's share of the light, on a wet track the mark for the reflections, js/r3-shaders.js. The
+      // shaded side of the town let the sky through, and in rain the land lay in the water pitch black)
+      renderer.setClearColor(NOTHING, 1);
       const pos = new THREE.Vector3(), Qu = K.q.material.uniforms; Qu.m.value = k < 0.4 ? k : 1e3; Qu.pn.value = s.pano ? 1 : 0;
       if (s.pano) {
         // (four quarters of the way round, each laid into its quarter of the picture)
@@ -809,7 +850,9 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
       for (const o of hid) if (o.material && o.material.side === THREE.BackSide) o.visible = true;
       const rest = scene.children.filter(o => o.visible && !(o.material && o.material.side === THREE.BackSide)); for (const o of rest) { o.visible = false; hid.push(o); }
       const up = K.up || (K.up = new THREE.PerspectiveCamera(90, 0.25, 1, 60000)); up.position.set(pos.x, 6, pos.z); { const e = s.pano ? [1, 0] : [s.u.uShZ.value.x, s.u.uShZ.value.y]; up.lookAt(pos.x + e[0], 6, pos.z + e[1]); } up.rotateX(Math.PI / 4); up.updateMatrixWorld(true);
-      const sk = s.uShC || (s.uShC = new THREE.WebGLRenderTarget(8, 64, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); renderer.setRenderTarget(sk); scene.background = bg; renderer.render(scene, up); s.u.uShC.value = sk.texture;
+      const nq = s.pano ? 4 : 1, sk = s.uShC || (s.uShC = new THREE.WebGLRenderTarget(8 * nq, 64, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: s.pano ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping })); scene.background = bg; renderer.setClearColor(0x000000, 0);
+      // (round a harbour four of them, halfway between the sun's side and its left and right, so that none holds the sun itself: its glint is the sun lamp's work)
+      const az = Math.atan2(S3.uSunDir.value.z, S3.uSunDir.value.x) + Math.PI / 4; for (let q = 0; q < nq; q++) { if (s.pano) { const a = az + q * Math.PI / 2; up.up.set(0, 1, 0); up.lookAt(pos.x + Math.cos(a), 6, pos.z + Math.sin(a)); up.rotateX(Math.PI / 4); up.updateMatrixWorld(true); sk.viewport.set(q * 8, 0, 8, 64); sk.scissor.set(q * 8, 0, 8, 64); sk.scissorTest = true; s.u.uShS.value = az; } renderer.setRenderTarget(sk); renderer.render(scene, up); } s.u.uShC.value = sk.texture;
       s.key = k; s.u.uShK.value = 1; s.n++; s.at = now;
     } catch (e) { s.n = 9; s.at = 1e9; console.warn('shore picture', e.message); } finally {
       raw.dispose(); for (const o of hid) o.visible = true; scene.background = bg; renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; renderer.setClearColor(col, al); renderer.setRenderTarget(prev);

@@ -2085,6 +2085,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // pit lane), 8.6 m up behind the wall on a mast every 27 m, a lamp head every 4.5 m under it. One mesh for the truss, one for
   // the heads. (The single lamps of floodBuild's own list stay as what the light is reckoned from: they are not drawn there)
   let trussM = null;
+  // (a head's housing and, behind it, the bracket that holds it to the truss's lower chord, 0.2 m away: one geometry, so no draw more)
+  const headBox = () => {
+    const a = new THREE.BoxGeometry(0.64, 0.38, 0.16), b = new THREE.BoxGeometry(0.09, 0.09, 0.3).translate(0, -0.03, -0.22), g = new THREE.BufferGeometry(), n = a.attributes.position.count;
+    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, new THREE.Float32BufferAttribute([...a.attributes[k].array, ...b.attributes[k].array], a.attributes[k].itemSize));
+    g.setIndex([...a.index.array, ...Array.from(b.index.array, i => i + n)]); a.dispose(); b.dispose(); return g;
+  };
   function lampTruss(tr, place) {
     const N = tr.N, ds = tr.ds, side = tr.pit && tr.pit.side > 0 ? -1 : 1, b = tr.barr[side > 0 ? 1 : 0], q = Math.max(1, Math.round(12 / ds)), H = 8.6, W = 0.48, MOD = 4.5, over = (tr.gen2.big.over || []);
     // (its line: the wall's, its jumps drawn out over 24 m, never inside it)
@@ -2260,9 +2266,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const poleMat = F1.R3S.patch(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 })); // (galvanised steel gone dull: a light grey, brighter than the night sky behind it)
     const frameMat = F1.R3S.patch(std({ color: 0x2a2d31, roughness: 0.6, metalness: 0.4 }));
     const lampMat = new THREE.MeshBasicMaterial({ color: FLOOD_C.clone().multiplyScalar(30), fog: false });
-    // (Harbour City from layout 13 on: the lamp hangs from an arm, and pole and arm catch some of its light, so that by night the head is
-    // seen to hang from something. Elsewhere in the towns it still floats a third of the way over the road, as it always has)
-    const armed = city && F1.R3Harbour && F1.R3Harbour.of(tr), litBy = (m, key, k) => { m.userData.patchKey = key; m.userData.patchExtra = sh => { sh.vertexShader = 'varying float vPh;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPh = position.y;'); sh.fragmentShader = 'varying float vPh;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.93, 0.82) * (' + k + ' * uFloodOn / uSelfK);'); }; return m; };
+    // (the big cities: a truss and its heads in the single lamps' place)
+    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null;
+    // (a town's lamp hangs a third of the way over the road from an arm, one more instanced mesh, and pole and arm catch some of its
+    // light: without them the head was a bright spot in a black sky with nothing that carried it)
+    const armed = city && !TR, litBy = (m, key, k) => { m.userData.patchKey = key; m.userData.patchExtra = sh => { sh.vertexShader = 'varying float vPh;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPh = position.y;'); sh.fragmentShader = 'varying float vPh;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.93, 0.82) * (' + k + ' * uFloodOn / uSelfK);'); }; return m; };
     const poleM = armed ? F1.R3S.patch(litBy(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 }), 'hbPole', '(0.0012 + 0.006 * vPh * vPh * vPh * vPh)')) : poleMat;
     const arm = armed ? new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.09, 1).translate(0, 0, 0.5), F1.R3S.patch(litBy(std({ color: 0xa2a5a7, roughness: 0.65, metalness: 0 }), 'hbArm', '0.007')), n) : null;
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(city ? 0.09 : 0.2, city ? 0.13 : 0.34, 1, 10).translate(0, 0.5, 0), poleM, n);
@@ -2373,12 +2381,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         standFit = { uRoom, uScale, n: L.n, tris: L.tris };
       }
     }
-    // (the big cities: the truss and its heads in the single lamps' place. A head under three pixels is left to its point of glare)
-    const TR = tr.gen2 && tr.gen2.big ? lampTruss(tr, place) : null, solid = arm ? [pole, arm, frame, lamp] : [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
+    // (TR: a head under three pixels is left to its point of glare)
+    const solid = arm ? [pole, arm, frame, lamp] : [pole, frame, lamp], uHead = { value: 600 }; let gGlow = glow, gAim = aim, nLamp = n;
     if (TR) {
       const fw = 0.54, fh = 0.28, L = TR.heads, hg = new THREE.PlaneGeometry(fw, fh).translate(0, 0, 0.09), hm = lampMat; gGlow = []; gAim = []; nLamp = L.length;
       hm.onBeforeCompile = sh => { sh.uniforms.uHead = uHead; sh.vertexShader = 'uniform float uHead;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed *= smoothstep(1.6, 3.0, 0.6 * uHead / max(0.1, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition)));\n#endif'); };
-      const box = GFX.lite ? null : new THREE.InstancedMesh(new THREE.BoxGeometry(0.64, 0.38, 0.16), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
+      const box = GFX.lite ? null : new THREE.InstancedMesh(headBox(), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
       o.scale.set(1, 1, 1);
       L.forEach((h, j) => { o.position.set(h[0], h[1], h[2]); o.lookAt(h[3], h[4], h[5]); o.updateMatrix(); lm.setMatrixAt(j, o.matrix); if (box) box.setMatrixAt(j, o.matrix); _ga.set(0, 0, 1).transformDirection(o.matrix); gAim.push(_ga.x, _ga.y, _ga.z); gGlow.push(h[0] + _ga.x * 0.15, h[1] + _ga.y * 0.15, h[2] + _ga.z * 0.15); });
       lampR *= n * cols * rows * lw * lh / (nLamp * fw * fh); lamp = lm; solid.length = 0; solid.push(TR.mesh, lm); if (box) solid.push(box);
@@ -3799,8 +3807,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let water = null;
     if (W2.water) {
       const wy = W2.water.y;
-      const g = new THREE.PlaneGeometry(span + 9000, 6000);
-      g.rotateX(-Math.PI / 2); g.translate(cx, SEA, wy - 3000);
+      const g = F1.CityFloor ? F1.CityFloor.sea(span + 9000, 6000, !!GFX.lite, 2990) : new THREE.PlaneGeometry(span + 9000, 6000).rotateX(-Math.PI / 2); // (its near edge is the quay: the net's narrow cells lie there)
+      g.translate(cx, SEA, wy - 3000);
       water = add(g, M.water);
       const qh = Math.max(3, tr.H(cx, wy) + 1.5);
       const q = new THREE.BoxGeometry(span + 9000, qh + 3, 4); q.translate(cx, SEA - 3 + (qh + 3) / 2, wy - 1);
@@ -6577,8 +6585,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
     // the sea: one sheet at sea level, the land above it
-    const sg = new THREE.PlaneGeometry(9000, 9000); sg.rotateX(-Math.PI / 2); sg.translate(cx, 0.15, cz);
-    const water = add(sg, M.water); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M);
+    const sg = F1.CityFloor.sea(9000, 9000, !!GFX.lite); sg.translate(cx, 0.15, cz);
+    const water = add(sg, M.water); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M, !!GFX.lite);
     // the whole road system: the graph's mesh, with the barriers' openings at every side street
     W2.townGates = tr.townGates = yield* townRoadsG(tr, W2, add, M, inside);
     yield 'town gy';
@@ -6594,12 +6602,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const ya = Math.max(1.8, gy(ax, az)), yb = Math.max(1.8, gy(bx, bz)), nxx = (bz - az) / l, nzz = -(bx - ax) / l;
         const k0 = q.v(ax, -3, az, nxx, 0, nzz, 0, 0), k1 = q.v(bx, -3, bz, nxx, 0, nzz, l / 3, 0), k2 = q.v(bx, yb, bz, nxx, 0, nzz, l / 3, (yb + 3) / 3), k3 = q.v(ax, ya, az, nxx, 0, nzz, 0, (ya + 3) / 3);
         q.t(k0, k1, k2); q.t(k0, k2, k3); q.t(k0, k2, k1); q.t(k0, k3, k2);
+        // (its triangles always wound to face up: the paving is drawn from both sides, and seen from its back it took its light from below and lay there as a black band)
         const mx = (ax + bx) / 2, mz = (az + bz) / 2, sn = site.inland(mx + nxx * 3, mz + nzz * 3) > site.inland(mx - nxx * 3, mz - nzz * 3) ? 1 : -1, ix = nxx * sn * 11, iz = nzz * sn * 11;
         const c0 = cope.v(ax, ya + 0.03, az, 0, 1, 0, ax / 4.8, az / 4.8), c1 = cope.v(bx, yb + 0.03, bz, 0, 1, 0, bx / 4.8, bz / 4.8), c2 = cope.v(bx + ix, yb + 0.03, bz + iz, 0, 1, 0, (bx + ix) / 4.8, (bz + iz) / 4.8), c3 = cope.v(ax + ix, ya + 0.03, az + iz, 0, 1, 0, (ax + ix) / 4.8, (az + iz) / 4.8);
-        cope.t(c0, c1, c2); cope.t(c0, c2, c3);
+        if ((bz - az) * ix - (bx - ax) * iz > 0) { cope.t(c0, c1, c2); cope.t(c0, c2, c3); } else { cope.t(c0, c2, c1); cope.t(c0, c3, c2); }
       };
       const at = (i0, j0, i1, j1) => { const a = u[j0 * (nx + 1) + i0], c = u[j1 * (nx + 1) + i1], t = a / (a - c); return [X0 + (i0 + (i1 - i0) * t) * C, Z0 + (j0 + (j1 - j0) * t) * C]; };
-      for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
+      const st = HB && !GFX.lite ? new Acc(true) : null;
+      if (st) { yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope }); if (st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std({ map: ashlar(), vertexColors: true, roughness: 0.86, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: false }); }
+      else for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
         const e = [], L0 = u[j * (nx + 1) + i] > 0, L1 = u[j * (nx + 1) + i + 1] > 0, L2 = u[(j + 1) * (nx + 1) + i + 1] > 0, L3 = u[(j + 1) * (nx + 1) + i] > 0;
         if (L0 !== L1) e.push(at(i, j, i + 1, j));
         if (L1 !== L2) e.push(at(i + 1, j, i + 1, j + 1));
@@ -6608,8 +6619,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         if (e.length === 2) seg(e[0][0], e[0][1], e[1][0], e[1][1]);
         else if (e.length === 4) { seg(e[0][0], e[0][1], e[1][0], e[1][1]); seg(e[2][0], e[2][1], e[3][0], e[3][1]); }
       }
-      add((yield* geoOf(q)), M.concrete, { cast: false });
-      if (cope.k) add((yield* geoOf(cope)), M.townPave, { cast: false });
+      if (q.k) add((yield* geoOf(q)), M.concrete, { cast: false });
+      // (Harbour City's quay is seen from close by and end on: its slabs without the mixing that hides a picture's repeats, which broke their joints, and in the tone of the ground they run into)
+      if (cope.k) add((yield* geoOf(cope)), !st || !T.has('city_tile') ? M.townPave : M.quayPave || (M.quayPave = (() => { const m = pbr('city_tile', 1, { color: '#757269', side: THREE.DoubleSide, envMapIntensity: 0.25 }); if (m.roughnessMap) { m.roughnessMap = null; m.metalnessMap = null; m.roughness = 0.96; m.metalness = 0; } return m; })()), { cast: false });
     }
     // breakwaters (rubble-faced concrete), pontoons and their berths
     yield 'town 4255';
@@ -6630,11 +6642,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the boats in their berths (js/r3-boats.js): yachts from 17 m, below that open motorboats, small cruisers and the odd sailing boat
     yield 'town 4271';
     {
-      const L = [], br = U.rng(5077 + (tr.def.seed || 1)), rgb = c => { const q = col(c); return [q.r, q.g, q.b]; };
+      const L = [], br = U.rng(5077 + (tr.def.seed || 1)), rgb = c => { const q = col(c); return [q.r, q.g, q.b]; }, W = HB ? 'W' : ''; // (W: fresh white paint. In Harbour City the hulls were the greyest thing in the sun, darker than the walls behind them)
       for (const it of W2.boats || []) {
         const mast = !it.big && rnd() < 0.3; // (this draw of rnd is kept in its place: what follows is laid out by the same row of numbers)
-        const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch', col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
+        const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : (mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch') + W, col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
+      // (the quay's edge stands four metres outside the line the berths were measured from: what lies stern to it is let out to keep clear)
+      if (HB && !GFX.lite) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
       if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
     }
     // the tunnel under the seafront hotel (js/r3-tunnel.js)
@@ -6750,7 +6764,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
+      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
       add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       add((yield* geoOf(cap)), M.concrete, { cast: true });
       add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });
@@ -10786,7 +10800,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (one mesh for all posts and one per number: a post and a board a draw each were 66 draws down one straight)
     const at = new Map(), O = new THREE.Object3D();
     for (const b of W2.boards || []) {
-      O.position.set(b.x, Tracks.groundAt(tr, b.x, b.y), b.y); O.rotation.set(0, -b.h, 0); O.updateMatrix();
+      // (Their place is reckoned from the road's edge, 2.2 m past the kerb. Between close walls that is behind the wall, the plate over its
+      // top; where the wall stands back it was out on the asphalt, a lone post 6 m in front of it on Boulevard. There the board goes
+      // behind the wall like the others. Not across the pit lane, and not where the wall is more than 20 m off, too far to be read)
+      const s = b.side > 0 ? 1 : 0, w = Math.max(tr.barr[s][mod(b.i - 1, tr.N)], tr.barr[s][b.i], tr.barr[s][mod(b.i + 1, tr.N)]) + 1.4;
+      let x = b.x, z = b.y, y = Tracks.groundAt(tr, x, z);
+      if (w > tr.hwA[b.i] + tr.kerbW + 2.2 && w < tr.hwA[b.i] + 21.4 && (isNaN(tr.pit.off[b.i]) || b.side !== tr.pit.side)) {
+        x = tr.x[b.i] + tr.nx[b.i] * b.side * w; z = tr.y[b.i] + tr.ny[b.i] * b.side * w;
+        y = Math.max(Tracks.groundAt(tr, x, z), Tracks.surfZ(tr, b.i, b.side * (w - 1.4))); // (a quay's wall has the water behind it: no lower than the wall's foot)
+      }
+      O.position.set(x, y, z); O.rotation.set(0, -b.h, 0); O.updateMatrix();
       for (const k of ['post', b.n]) (at.get(k) || at.set(k, []).get(k)).push(O.matrix.clone());
     }
     plane.translate(0, 1.8, 0);

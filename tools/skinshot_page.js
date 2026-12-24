@@ -134,6 +134,8 @@
     setup: () => { flow({ kind: 'race', mode: 'sim', team: 1 }); go('setup'); },
     'setup-weekend': () => { flow({ kind: 'weekend', mode: 'sim' }); go('setup'); },
     'setup-arcade': () => { flow({ kind: 'race', mode: 'arcade' }); go('setup'); },
+    'setup-tt': () => { flow({ kind: 'tt', mode: 'sim' }); go('setup'); },
+    'setup-spectate': () => { flow({ kind: 'spectate', mode: 'sim' }); go('setup'); },
     carsetup: () => { flow({ kind: 'race', mode: 'sim' }); F1.Game.raceDefaults.setupOn = true; go('carsetup'); },
     'settings-audio': () => go('settings', { back: 'main', tab: 'audio' }),
     'settings-display': () => go('settings', { back: 'main', tab: 'display' }),
@@ -331,6 +333,7 @@
         const b = it.el.getBoundingClientRect(), s = document.contains(it.el) ? state(it.el) : null;
         const hidden = !s || !s.on || !b.width || !b.height;
         // (a phone's bar carries the main action in place of its button)
+        if (hidden && it.gone) return; // (an option of the race setup that does not apply now)
         if (hidden) { if (!(document.body.classList.contains('compact') && it.el.matches('.go,.gx-go,.wl-skip'))) say('item gone', it.el, it.el.textContent || k); return; }
         const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
         if ((cx < 0 || cx > W || cy < 0 || cy > H) && !s.scr.length) say('item off the screen', it.el, it.el.textContent);

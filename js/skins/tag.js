@@ -167,7 +167,7 @@
       const W = innerWidth, H = innerHeight, d = Math.min(1.5, G.devicePixelRatio || 1), key = [this.id, W, H, d].join();
       if (key === this.key) return; this.key = key;
       cv.width = Math.round(W * d); cv.height = Math.round(H * d);
-      const g = cv.getContext('2d'), u = unit(), tr = peek(this.id || 'kestrel'); g.setTransform(d, 0, 0, d, 0, 0);
+      const g = cv.getContext('2d'), u = unit(), tr = peek(this.id || F1.Tracks.CIRCUITS[0].id); g.setTransform(d, 0, 0, d, 0, 0);
       g.fillStyle = PAPER; g.fillRect(0, 0, W, H); if (!tr) return;
       const wide = W > H;
       land(g, W, H, tr, plan(tr, wide ? [W * 0.3, H * 0.1, W * 0.66, H * 0.8] : [W * 0.06, H * 0.2, W * 0.88, H * 0.6]), { step: Math.max(9, 15 * u), line: '#222225', index: '#2d2d31' });
@@ -177,8 +177,8 @@
   // the circuit the menus are about: the one picked, else the next race
   function current() {
     const f = F1.Game.flow || {}; if (f.track && peek(f.track)) return f.track;
-    const c = F1.Game.champSaved && (F1.Game.champSaved('career') || F1.Game.champSaved('champ')); if (c && F1.Tracks.DEFS[c.round]) return F1.Tracks.DEFS[c.round].id;
-    const D = F1.Game.daily && F1.Game.daily(); return D ? D.track : F1.Tracks.DEFS[0].id;
+    const c = F1.Game.champSaved && (F1.Game.champSaved('career') || F1.Game.champSaved('champ')); const at = F1.Tracks.roundOf(c); if (at) return at.id;
+    const D = F1.Game.daily && F1.Game.daily(); return D ? D.track : F1.Tracks.CIRCUITS[0].id;
   }
 
   // ================= pieces =================
@@ -235,7 +235,7 @@
       }
       see();
     };
-    list.addEventListener('scroll', see, { passive: true }); fits.add(fit); requestAnimationFrame(fit); fit.list = list;
+    list.addEventListener('scroll', see, { passive: true }); list.addEventListener('rows', fit); fits.add(fit); requestAnimationFrame(fit); fit.list = list;
   }
   const fits = new Set();
 
@@ -262,18 +262,18 @@
 
   S.main = (scr, ctx) => {
     const el = scr.el, g = F1.Game, hub = $(el, '.hub'), D = g.daily && g.daily(), career = g.champSaved('career'), champ = g.champSaved('champ'), last = g.lastRun && g.lastRun();
-    const team0 = last ? last.team : g.flow.team || 1, round = c => c && !c.offers && F1.Tracks.DEFS[c.round] ? F1.Tracks.DEFS[c.round].id : null;
+    const team0 = last ? last.team : g.flow.team || 1, round = c => { const d = F1.Tracks.roundOf(c); return d ? d.id : null; };
     // what the picture shows for each choice: its circuit and its car
     const about = id => {
       id = id.replace(/-(r|s|new)$/, '');
       if (/^trk-/.test(id)) return [id.slice(4) === 'gen' ? null : id.slice(4), team0];
-      if (id === 'career') return [round(career) || F1.Tracks.DEFS[0].id, career ? career.flow.team : F1.Data.TEAMS.length - 1];
-      if (id === 'champ') return [round(champ) || F1.Tracks.DEFS[0].id, champ ? champ.flow.team : team0];
+      if (id === 'career') return [round(career) || F1.Game.nextCalendar(true)[0].id, career ? career.flow.team : F1.Data.TEAMS.length - 1];
+      if (id === 'champ') return [round(champ) || F1.Game.nextCalendar()[0].id, champ ? champ.flow.team : team0];
       if (id === 'last' && last) return [last.track, last.team];
       if (id === 'daily' && D) return [D.track, D.team];
       return [null, team0];
     };
-    const base = round(career) || round(champ) || (last && !/^gen/.test(last.track) && last.track) || (D && D.track) || F1.Tracks.DEFS[0].id;
+    const base = round(career) || round(champ) || (last && (F1.Tracks.isDefault(last.track) || !/^gen/.test(last.track)) && last.track) || (D && D.track) || F1.Tracks.CIRCUITS[0].id;
     hub.classList.remove('stage');
     const top = $(el, '.hub-top'); $(top, '.hub-brand').outerHTML = `<div class="tg-tag brand"><span>${mark}</span></div>`;
     const pic = picture(); hub.prepend(pic); const cap = h('div', 'tg-cap'); pic.append(cap);
@@ -438,7 +438,7 @@
 
   // ---------- circuits ----------
   S.track = (scr, ctx) => {
-    const el = scr.el, wrap = $(el, '.trk'), rail = $(el, '.rail'), ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
+    const el = scr.el, wrap = $(el, '.trk'), rail = $(el, '.rail'), ALL = F1.Tracks.list();
     const map = chart({ cut: small() ? 0 : 0.385, box: (w, hh, u) => (small() ? [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76] : [w * 0.5, hh * 0.15, w * 0.42, hh * 0.49]) });
     const pic = h('div', 'tg-pic map'); pic.append(map); pic.insertAdjacentHTML('beforeend', KEY); el.prepend(pic);
     const head = h('h1', 'pg-t', 'Choose your circuit'); wrap.before(head);
@@ -459,7 +459,7 @@
   // capitals written plainly: drivers, teams and circuits keep theirs
   let PROPER = null;
   const plain = t => {
-    if (!PROPER) { PROPER = ['Q1', 'Q2', 'Q3', 'AI', 'P1', 'DNF']; for (const T of F1.Data.TEAMS) PROPER.push(T.name, ...T.drivers.flatMap(d => [d[0], d[1]])); for (const D of F1.Tracks.DEFS) PROPER.push(D.name); }
+    if (!PROPER) { PROPER = ['Q1', 'Q2', 'Q3', 'AI', 'P1', 'DNF']; for (const T of F1.Data.TEAMS) PROPER.push(T.name, ...T.drivers.flatMap(d => [d[0], d[1]])); for (const D of F1.Tracks.list().concat(F1.Tracks.DEFS)) PROPER.push(D.name); }
     let s = lower(t.replace(/\s+\/\s+/g, ', ').replace(/\s+/g, ' ').trim());
     for (const n of PROPER) { const k = s.toLowerCase().indexOf(n.toLowerCase()); if (k >= 0 && !/[a-z]/i.test(s[k - 1] || ' ') && !/[a-z]/i.test(s[k + n.length] || ' ')) s = s.slice(0, k) + n + s.slice(k + n.length); }
     return s;
@@ -673,7 +673,7 @@
     Sensitivity: mouseCurve, Deadzone: mouseCurve, 'Steering curve': mouseCurve, 'Stick sensitivity': stickCurve, 'Stick deadzone': stickCurve, 'Stick curve': stickCurve,
     'Master volume': wedge, 'Effects volume': wedge, 'Music volume': wedge, 'Quality preset': steps, Scenery: steps, Shadows: steps,
     Themes: (g, w, hh, u, d, fig) => { const im = photo(`assets/ui/themes/ui-${Skin.id}.webp`, fig); if (!im) return; const k = Math.max(w / im.width, hh / im.height); g.drawImage(im, (w - im.width * k) / 2, (hh - im.height * k) / 2, im.width * k, im.height * k); },
-    'Grid position': grid, 'Field size': grid, 'Starting tyre': tyre, 'Racing line': guide,
+    'Grid position': grid, 'Grid size': grid, 'Starting tyre': tyre, 'Racing line': guide,
   };
   const FULL = /^(Themes|Camera zoom|HUD size|Timing tower gaps|Name tags|Speed units|Spotter|Race coach)$/;
   const figure = d => FIG[d.label] || (/^(T-cam|Cockpit camera) (forward|up|left)/.test(d.label) ? offset : null);
@@ -763,7 +763,7 @@
   // ---------- race setup, car setup ----------
   S.setup = (scr, ctx) => {
     const el = scr.el, side = $(el, '.weekend'); beside(scr, 0.6); el.classList.add('tg-setup');
-    side.prepend(explain(scr, side)); $$(el, '.two > .opts').forEach(whole);
+    scr.bar.classList.add('tg-tabs'); $(el, '.two').before(scr.bar); side.prepend(explain(scr, side)); $$(el, '.two > .opts').forEach(whole);
   };
   S.carsetup = (scr, ctx) => { beside(scr, 0.6); scr.el.classList.add('tg-setup'); const o = $(scr.el, '.two > .opts'); if (o) whole(o); };
 
@@ -840,7 +840,7 @@
       const im = h('img'); im.src = Skin.car(c.team, 'side'); im.alt = ''; p.append(im); if (c.team.name) $(p, '.pt').textContent = c.team.name;
     });
   };
-  const raced = ctx => { const o = ctx.opts || {}, r = o.race || F1.Game.race, id = r && r.track && r.track.id, c = F1.Game.champ, D = c && F1.Tracks.DEFS[c.round]; return id && peek(id) ? id : D ? D.id : current(); };
+  const raced = ctx => { const o = ctx.opts || {}, r = o.race || F1.Game.race, id = r && r.track && r.track.id, c = F1.Game.champ, D = F1.Tracks.roundOf(c); return id && peek(id) ? id : D ? D.id : current(); };
   S.quali = (scr, ctx) => {
     const side = report(scr, ctx), id = raced(ctx), map = chart({ box: (w, hh, u) => [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76], k: 0.8, bare: small() }), d = byId(id);
     if (!peek(id) || !d) return; const b = h('div', 'tg-mapbox'); b.append(map, h('div', 'nm', `${flag(d.flag)}<b>${d.name}</b>`)); side.append(b); map.show(id);
