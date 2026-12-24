@@ -31,7 +31,7 @@
     kickTau: 0.35,           // s, how long the speed of a hit lasts in a car whose owner has not answered yet
     yieldV: 3, yieldK: 14, yieldA: 70, // m/s, 1/s, m/s2: how fast a car owned elsewhere gives way to one it overlaps (at most, per metre, how soon)
     airMax: 0.15,            // m of air as shown on this machine beyond which nobody is hit, whatever is said elsewhere
-    hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here, and the most it is put right by afterwards, over so many steps
+    hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here (forgotten over partN steps, so that several in a row count as one), and the most it is put right by afterwards, over so many steps
     joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
     accN: 6,                 // steps the measured acceleration and course rate are taken over
   };
@@ -371,9 +371,9 @@
       if (dv > 1e-6 || rem.r !== r) {
         q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++;
         const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0 });
-        let ax = own.vx - ox, ay = own.vy - oy; const all = Math.hypot(O.x / m + ax, O.y / m + ay);
+        let ax = own.vx - ox, ay = own.vy - oy; const f0 = Math.exp((B1.ut - this.n) / P.partN); B1.ux *= f0; B1.uy *= f0; B1.ut = this.n; const all = Math.hypot(B1.ux + ax, B1.uy + ay);
         if (all > P.hitV) { const f = Math.max(0, 1 - (all - P.hitV) / Math.max(1e-6, Math.hypot(ax, ay))); ax *= f; ay *= f; own.vx = ox + ax; own.vy = oy + ay; own.r = or + (own.r - or) * f; }
-        O.k1 = this.n; O.x += ax * m; O.y += ay * m;
+        O.k1 = this.n; O.x += ax * m; O.y += ay * m; B1.ux += ax; B1.uy += ay;
       }
       return true;
     }
@@ -384,7 +384,7 @@
     // own car, as a push spread over evenN steps. A bump only the other side felt is taken over whole, but only if the two
     // were within airMax of each other as shown here: from further off nobody is hit. Which bumps are one is told by their
     // times on the race's clock, which come out the same on both sides in whatever order they are heard of.
-    book(own, rem) { const k = own.id * 32 + rem.id; let b = this.books.get(k); if (!b) this.books.set(k, b = { own, rem, open: null, list: [], near: [], push: [] }); return b; }
+    book(own, rem) { const k = own.id * 32 + rem.id; let b = this.books.get(k); if (!b) this.books.set(k, b = { own, rem, open: null, list: [], near: [], push: [], ux: 0, uy: 0, ut: this.n }); return b; }
     even() {
       for (const b of this.books.values()) {
         const O = b.open;
