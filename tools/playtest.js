@@ -103,6 +103,20 @@ test('vote', async ck => {
   a.in(() => a.s.leave()); b.in(() => b.s.leave()); await wait(600, null, beat(R)); ck(!q(H).vote, 'a vote for one alone'); H.in(() => R.host.leave());
   return 'five races in one room: votes counted once each, false ones dropped, late ones waited for; the winner is the next circuit and who voted is ready; rematch and the host\'s own choice end it; results leave by themselves';
 });
+// every person has a code of their own on the timing board, the same on all machines and in every race of a room
+test('codes', async ck => {
+  const NS = F1.NetSim, ai = new Set(F1.Data.TEAMS.flatMap(t => t.drivers.map(d => d[2]))), names = ['Player One', 'Player Two', 'Player Three', 'Al', 'Ruiz', '\u674e', 'Zo\u00eb'], R = room(names), [H, a] = R.M; await wait(400, null, beat(R));
+  const read = (M, net) => { const o = { net }; if (!net) M.s.race.cfg(o); const race = F1.Race.create({ track: TRACK, mode: 'sim', laps: 3, difficulty: 3, seed: 3, net: o.net }), out = {}; for (const k in o.net.who) { const c = race.cars[k]; out[c.driver.last] = c.driver.code; ck(race.net.man(c) && race.net.label(c) === c.driver.last.toUpperCase(), 'not a person: ' + c.driver.last); } race.cars.forEach((c, i) => { if (!(i in o.net.who)) ck(!race.net.man(c) && ai.has(c.driver.code), 'an AI driver with ' + c.driver.code); }); ck(new Set(race.cars.map(c => c.driver.code)).size === race.cars.length, 'two cars with one code: ' + race.cars.map(c => c.driver.code)); return out; };
+  const S = JSON.stringify; ck(await ready(R), 'not ready: ' + R.host.wait()); ck(await begin(R), 'no race'); const one = read(H); for (const M of R.M) ck(S(read(M)) === S(one), M.name + ' sees ' + S(read(M)));
+  ck(one['Player One'] === 'PLA' && one['Player Two'] === 'PLT' && Object.values(one).every(c => NS.isCode(c) && !ai.has(c)), 'codes ' + S(one)); finish(R); await lobby(R); H.in(() => H.NP.overrule(R.host, 'again')); await wait(300, null, beat(R));
+  // one goes, one comes back, somebody new: nobody's code changes, and none is given a second time
+  a.in(() => a.s.leave()); await wait(600, null, beat(R)); R.M.splice(1, 1); const n = machine('Player Tom'); R.M.push(n); R.join(n); await wait(400, null, beat(R)); R.M.push(a); R.join(a); await wait(400, null, beat(R));
+  ck(await ready(R, null), 'not ready again: ' + R.host.wait()); ck(await begin(R), 'no second race'); const two = read(H); ck(S(read(a)) === S(two) && S(read(n)) === S(two), 'another table'); for (const k in one) ck(two[k] === one[k], k + ' was ' + one[k] + ', is ' + two[k]); ck(!Object.values(one).includes(two['Player Tom']), 'a code twice: ' + S(two));
+  // false codes from a host: never shown, a code is worked out instead
+  const q = {}; H.s.race.cfg(q); const o = Object.assign({}, q.net), bad = ['RUI', '<b>', 'PLA', 'PLA', 7, 'pla', 'ABCD']; o.codes = {}; Object.keys(o.who).forEach((k, i) => { o.codes[k] = bad[i % bad.length]; }); read(a, o);
+  const used = new Set(); for (let i = 0; i < 40; i++) { const c = NS.codeFor('Player', used); ck(!used.has(c) && NS.isCode(c), 'code ' + c); used.add(c); } H.in(() => R.host.leave());
+  return S(one).replace(/"/g, '') + ', the same on ' + names.length + ' machines and after leaving and coming back; false ones replaced';
+});
 test('late', async ck => {
   const R = room(['Host', 'Ann']), [H, a] = R.M; await wait(200, null, beat(R)); ck(await ready(R), 'not ready'); ck(await begin(R), 'no race'); await wait(20000, null, steps(R));
   // Cat comes in while they race

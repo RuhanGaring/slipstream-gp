@@ -1,0 +1,25 @@
+/* The people in a multiplayer race, on the timing board of every HUD style and in the viewer (loaded with multiplayer
+   only, js/ui.js netFiles). js/hud.js marks a person's row with data-man and puts .near under the board: the nearest
+   person ahead and behind. Everything else about a row stays the style's own. */
+
+/* a small head and shoulders beside the three letters, in the row's own ink */
+.vw-row[data-man] > :nth-child(3), :is(#hud-skin, #tower) [data-man] > :nth-child(3) { display: flex; align-items: center; white-space: nowrap; }
+.vw-row[data-man] > :nth-child(3)::before, :is(#hud-skin, #tower) [data-man] > :nth-child(3)::before {
+  content: ''; order: 1; flex: none; width: .64em; height: .78em; margin-left: .28em;
+  background: radial-gradient(circle at 50% 27%, currentColor 0 26%, transparent 29%), radial-gradient(ellipse 50% 48% at 50% 102%, currentColor 0 96%, transparent 100%);
+}
+#tower [data-man] > :nth-child(3)::after { order: 2; }
+
+/* the nearest people: an arrow, the name, the seconds between */
+:is(#hud-skin, #tower) .near { font-size: 12px; line-height: 1.25; font-weight: 600; letter-spacing: 0; color: #fff; }
+#hud-skin .ht-r .near { font-size: max(12px, .9em); }
+#hud-skin .h-tower .near { font-size: max(12px, .85em); }
+#hud-skin .hd-tower .near { font-size: max(12px, 1.6 * var(--hr, 7.5px)); }
+#hud-skin .h-tw .near { font-size: max(12px, 1.55 * var(--hr, 9.7 * var(--e, 1px))); }
+:is(#hud-skin, #tower) .near > div { display: grid; grid-template-columns: .7em 1fr auto; align-items: center; column-gap: .5em; margin-top: 1px; padding: .28em .7em; background: rgba(12, 14, 20, .82); }
+:is(#hud-skin, #tower) .near > div > i { width: 0; height: 0; margin: 0; transform: none; outline: 0; background: none; border: .34em solid transparent; }
+:is(#hud-skin, #tower) .near > .up > i { border-top-width: 0; border-bottom: .52em solid #fff; }
+:is(#hud-skin, #tower) .near > .dn > i { border-bottom-width: 0; border-top: .52em solid #fff; }
+:is(#hud-skin, #tower) .near > div > b { min-width: 0; padding: 0; background: none; font: inherit; font-weight: 700; color: inherit; text-align: left; overflow-wrap: anywhere; }
+:is(#hud-skin, #tower) .near > div > em { padding: 0; background: none; font: inherit; font-style: normal; font-variant-numeric: tabular-nums; color: inherit; text-align: right; white-space: nowrap; }
+#hud-skin.tt .near { display: none; }
