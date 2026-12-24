@@ -68,9 +68,19 @@
     podium: () => { room({ me: 2, set: { champ: 5 }, play: (s, q) => { q.table = champ(5, 5); q.after = after(); } }); at('table'); },
     teams: () => { const K = F1.NetPlay.KINDS; if (!K.includes('teams')) K.push('teams', 'attack', 'knockout', 'coop'); const s = room({ n: 5, wait: '' }), f = F1.NetPlay.room; s.set.kind = 'teams'; F1.NetPlay.room = S => Object.assign(f(S), { sides: [[0, 2, 4], [1, 3]] }); setTimeout(() => { F1.NetPlay.room = f; }, 2500); at(''); F1.Net.changed(); },
   };
+  // over the race, and the screens around it (T.screens of the other file has the made-up race)
+  const shade = c => { document.getElementById('shade').className = c; };
+  Object.assign(T.nets, {
+    'x-say': () => { const s = room({ me: 2 }), q = F1.NetPlay.of(s); over(s); q.open = performance.now(); q.pick = 3; F1.NetPlay.view.paint(s); },
+    'x-watch': () => { const s = room({ me: 2 }); over(s); F1.Game.spectate = true; F1.NetPlay.view.paint(s); F1.NetPlay.view.feed('Maximilian Von D: Nice move'); },
+    'x-load': () => { const s = room({ n: 8, state: 'loading' }); s.list().forEach((p, k) => { p.loaded = k % 3 !== 2; p.racing = true; }); T.screens.loading(); F1.Game.state = 'loading'; F1.Net.changed(); },
+    'x-results': async () => { saved(wins); const s = room({ n: 8, play: (s, q) => { q.after = after(); q.table = champ(5, 2); } }); T.screens.results(); const R = F1.Game.race || {}; void R; const o = T.last; void o; F1.Game.net = s.race = { ses: s, o: {}, lobby() {}, leave() {}, host: true }; F1.Game.state = 'results'; F1.UI.UI.cur && F1.UI.go('results', Object.assign({}, T.res, { race: Object.assign(T.res.race, { net: {} }) })); await wait(300); F1.NetPlay.ui.results(s); F1.NetPlay.ui.leaving(48); },
+  });
+  const over = s => { F1.UI.hide(); shade(''); document.body.style.background = '#51604a'; F1.Game.state = 'race'; F1.Game.paused = false; s.race = { over: false }; };
+  const go0 = F1.UI.go; F1.UI.go = (id, o) => { if (id === 'results') T.res = o; return go0(id, o); };
   T.boot2 = async () => { F1.Game.state = 'menu'; F1.UI.go('net'); for (let k = 0; k < 200 && !(F1.NetUI && document.querySelector('.nx, .mp')); k++) await wait(50); await wait(500); };
   T.net = async name => {
     document.getElementById('shade').className = 'on'; const K = F1.NetPlay.KINDS; if (name !== 'teams' && name !== 'modes') K.length = 1; if (name === 'modes' && K.length < 2) K.push('teams', 'attack', 'knockout', 'coop');
-    T.nets[name](); F1.UI.go('net'); await frame(); await frame(); if (F1.NetUI.V.tab !== T.want) { F1.NetUI.V.tab = T.want; F1.Net.changed(); } await wait(900);
+    F1.Game.spectate = false; F1.Game.net = null; F1.Game.state = 'menu'; if (F1.NetPlay.view) F1.NetPlay.view.unlay(); T.want = null; await T.nets[name](); if (name.startsWith('x-')) { await wait(700); return; } F1.UI.go('net'); await frame(); await frame(); if (F1.NetUI.V.tab !== T.want) { F1.NetUI.V.tab = T.want; F1.Net.changed(); } await wait(900);
   };
 })(window);

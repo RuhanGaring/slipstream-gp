@@ -37,25 +37,31 @@
     const { E, car, team } = K, C = R.champ, T = F1.Data.TEAMS, my = C.rows.findIndex(r => r.id === s.me), lead = C.rows[0], NX = Array.from({ length: C.of }, (_, k) => C.rounds[k]);
     const rounds = E('ol', 'mp-rounds', { key: 'rounds' }, NX.map((r, k) => E('li', r ? 'done' : k === C.done ? 'next' : '', { key: 'rd' + k }, E('b', '', String(k + 1)), C.of <= 6 && E('span', '', r ? r.track : k === C.done ? (s.track ? s.track.name : 'Next') : 'To come'), C.of <= 6 && r && E('small', '', r.winner), C.of <= 6 && !r && k === C.done && E('small', '', 'Next race'))));
     if (!C.rows.length) return E('div', 'mp-table', { key: 'table' }, E('h2', 'mp-say', `${C.of} races, one champion`), rounds, E('dl', 'mp-pts', NPOINTS().map((p, k) => E('div', '', E('dt', '', String(k + 1)), E('dd', '', String(p))))), E('p', 'mp-small', 'Points for the first ten in every race. The AI drivers score as well.'));
-    const line = C.over ? (my === 0 ? 'You are the champion' : `${lead.name} is the champion`) : my === 0 ? `You lead by ${lead.pts - (C.rows[1] ? C.rows[1].pts : 0)}` : my > 0 ? `You are ${nth(my + 1)}, ${lead.pts - C.rows[my].pts} behind ${lead.name}` : `${lead.name} leads`;
+    // (two against the AI: the teams' table is the one that counts)
+    const teams = R.mode === 'coop' && C.teams && C.teams.length ? C.teams : null, mt = teams ? teams.findIndex(t => t.man) : -1;
+    const tt = teams && E('div', 'mp-tb teams', { key: 'tt', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Team'), E('span', 'n', 'Points')), teams.map((t, k) => E('div', 'mp-tr' + (t.man ? ' me man' : ''), { key: 't' + t.team, role: 'row', vars: team(t.team) }, E('span', 'pos', String(k + 1)), E('span'), E('i'), E('b', '', T[t.team].name), E('strong', 'n', String(t.pts)))));
+    const line = teams ? (C.over ? (mt === 0 ? 'Your team is the champion' : `${T[teams[0].team].name} is the champion`) : mt === 0 ? `Your team leads by ${teams[0].pts - (teams[1] ? teams[1].pts : 0)}` : `Your team is ${nth(mt + 1)}, ${teams[0].pts - teams[mt].pts} behind`) : C.over ? (my === 0 ? 'You are the champion' : `${lead.name} is the champion`) : my === 0 ? `You lead by ${lead.pts - (C.rows[1] ? C.rows[1].pts : 0)}` : my > 0 ? `You are ${nth(my + 1)}, ${lead.pts - C.rows[my].pts} behind ${lead.name}` : `${lead.name} leads`;
     const rows = E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), E('span', 'tm', 'Team'), E('span', 'n', 'Wins'), E('span', 'n', 'Last'), E('span', 'n', 'Points')),
       C.rows.map((r, k) => (C.over && (k < 3 || k > 9 && !r.man) ? null : rowOf(K, s, r, k, [E('span', 'pos', String(k + 1)), C.done > 1 && r.was ? moved(K, r.was - k - 1) : E('span'), E('i'), E('b', '', r.name), E('span', 'tm', T[r.team].name), E('span', 'n', String(r.wins)), E('span', 'n', r.add ? '+' + r.add : '0'), E('strong', 'n', String(r.pts))]))));
     const pod = C.over && E('div', 'mp-pod', { key: 'pod' }, [1, 0, 2].map(k => { const r = C.rows[k]; return r && E('div', 'mp-p p' + (k + 1) + (r.id === s.me ? ' me' : ''), { key: 'pod' + k, vars: team(r.team) }, E('b', '', r.name), E('small', '', `${T[r.team].name}, ${many(r.pts, 'point')}`), car(r.team, k ? 'side' : 'front34'), E('em', '', String(k + 1))); }));
-    return E('div', 'mp-table' + (C.over ? ' over' : ''), { key: 'table' }, E('h2', 'mp-say', line, !C.over && C.of > 6 && E('small', '', `Race ${C.done + 1} of ${C.of} is next` + (s.track ? `: ${s.track.name}` : ''))), pod || rounds, rows,
+    return E('div', 'mp-table' + (C.over ? ' over' : ''), { key: 'table' }, E('h2', 'mp-say', line, !C.over && C.of > 6 && E('small', '', `Race ${C.done + 1} of ${C.of} is next` + (s.track ? `: ${s.track.name}` : ''))), score(K, C.sides, 'so far'), tt ? [rounds, tt] : [pod || rounds, rows],
       s.host && C.live && K.btn('endch', now() - (K.V.sureEnd || -9e9) < 3000 ? 'Press again, the points are lost' : 'End the championship', () => { if (now() - (K.V.sureEnd || -9e9) < 3000) { K.V.sureEnd = 0; NP.endChamp(s); return; } K.V.sureEnd = now(); K.draw(); setTimeout(K.draw, 3050); }));
   }
   const NPOINTS = () => F1.Data.POINTS.slice(0, 10), nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
+  // two sides' points against each other
+  const score = (K, S, w) => S && K.E('div', 'mp-score', { key: 'score', vars: { '--w': S[0] / Math.max(1, S[0] + S[1]) } }, K.E('b', S[0] >= S[1] ? 'on' : '', String(S[0])), K.E('span', '', 'Team A'), K.E('small', '', 'Points ' + w), K.E('span', '', 'Team B'), K.E('b', S[1] >= S[0] ? 'on' : '', String(S[1])), K.E('i'));
+
   // ---------- the last race ----------
   function result(K, s, R) {
     const { E, team } = K, A = R.after, T = F1.Data.TEAMS, me = A.rows.find(r => r.id === s.me), rec = r => { const w = r.man && r.id !== s.me && NP.wins(r.name); return w ? `${w[0]} to ${w[1]}` : ''; }, any = A.rows.some(rec); // (your wins and theirs, from every race together)
-    const gap = (r, k) => (r.out ? 'Out' : !k ? many(A.laps, 'lap') : r.down ? '+' + many(r.down, 'lap') : '+' + r.gap.toFixed(3));
+    const gap = (r, k) => (r.out ? 'Out' : !k ? (A.mode === 'attack' ? '' : many(A.laps, 'lap')) : r.down ? '+' + many(r.down, 'lap') : '+' + r.gap.toFixed(3));
     const line = me ? (me.out ? 'You did not finish' : me.place === 1 ? 'You won' : `You came ${nth(me.place)}`) : `${A.rows[0].name} won`;
     const aw = (k, w, v) => w && E('div', 'mp-aw' + (w.id === s.me ? ' me' : ''), { key: k, vars: team((A.rows.find(r => r.name === w.name) || A.rows[0]).team) }, E('i'), E('small', '', k), E('b', '', w.name), E('span', '', v));
-    return E('div', 'mp-res', { key: 'res' }, E('h2', 'mp-say', line, E('small', '', A.track)),
+    return E('div', 'mp-res', { key: 'res' }, E('h2', 'mp-say', line, E('small', '', A.track)), score(K, A.sides, 'in this race'),
       E('div', 'mp-aws', { key: 'aws' }, aw('Fastest lap', A.fast, A.fast && time(A.fast.time)), aw('Most places gained', A.gain, A.gain && many(A.gain.n, 'place')), aw('Cleanest driver', A.clean, A.clean && (A.clean.n ? many(A.clean.n, 'contact or warning', 'contacts and warnings') : 'No contact'))),
-      E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), any ? E('span', 'tm', 'You and them') : E('span', 'tm', 'Team'), E('span', 'n', 'Best lap'), E('span', 'n', 'Gap'), E('span', 'n', 'Points')),
-        A.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', r.out ? '' : String(k + 1)), r.out ? E('span') : moved(K, r.grid - k - 1), E('i'), E('b', '', r.name), E('span', 'tm', any ? rec(r) : T[r.team].name), E('span', 'n' + (A.fast && A.fast.name === r.name ? ' best' : ''), r.best ? time(r.best) : ''), E('span', 'n', gap(r, k)), E('strong', 'n', String(r.pts))], r.out ? ' out' : ''))));
+      E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), A.sides ? E('span', 'tm', 'Side') : any ? E('span', 'tm', 'You and them') : E('span', 'tm', 'Team'), E('span', 'n', 'Best lap'), E('span', 'n', 'Gap'), E('span', 'n', 'Points')),
+        A.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', r.out ? '' : String(k + 1)), r.out ? E('span') : moved(K, r.grid - k - 1), E('i'), E('b', '', r.name), E('span', 'tm', A.sides ? (r.side < 0 ? '' : r.side ? 'Team B' : 'Team A') : any ? rec(r) : T[r.team].name), E('span', 'n' + (A.fast && A.fast.name === r.name ? ' best' : ''), r.best ? time(r.best) : ''), E('span', 'n', gap(r, k)), E('strong', 'n', String(r.pts))], r.out ? ' out' : ''))));
   }
   F1.NetPlayUI = { vote, talk, table, result };
 
@@ -70,14 +76,18 @@
     for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.append(e('span', '', t)); L.bar.appendChild(b); }
     L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg', 'Message'), open); L.feed.setAttribute('role', 'log'); L.el.append(L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); return L;
   }
-  // whom the race waits for: everybody's circuit, one line each, until all are there
+  // whom the race waits for, over the loading screen and the empty grid: one line for each player until all are there
+  // (loaded: the host tells it. Where nobody has told, there is no list)
   function waiting(ses, L) {
-    const on = ses.state === 'loading', P = on ? ses.list() : [], s = P.map(p => [p.id, p.prep | 0, p.away, p.name].join()).join('|'); if (s === L.wasW) return; L.wasW = s; L.wait.textContent = ''; if (!on || P.length < 2) return;
-    for (const p of P) { const r = e('div', p.prep >= 100 ? 'ok' : ''), t = Skin.team(p.team); r.style.setProperty('--tc', t.main); r.style.setProperty('--p', (p.prep | 0) / 100); r.append(e('b', '', p.name), e('i'), e('span', '', p.prep >= 100 ? 'Here' : (p.prep | 0) + ' %')); L.wait.appendChild(r); }
+    const P = ses.state === 'loading' && !ses.over ? ses.list().filter(p => p.loaded != null && (!ses.host || p.racing)) : [], s = P.map(p => [p.id, !!p.loaded, p.name].join()).join('|'); if (s === L.wasW) return; L.wasW = s; L.wait.textContent = ''; if (P.length < 2) return;
+    L.wait.append(e('h3', '', 'Players on the grid'));
+    for (const p of P) { const r = e('div', p.loaded ? 'ok' : ''), t = Skin.team(p.team); r.style.setProperty('--tc', t.main); r.append(e('i'), e('b', '', p.name), e('span', '', p.loaded ? 'Ready' : 'Loading')); L.wait.appendChild(r); }
   }
+  // (while the card is up there are no frames of a race to draw with: the session's news do it)
+  Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); } else if (lay) waiting(s, lay); });
   function paint(ses) {
-    const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob && ses.state !== 'loading') return; make(ses); }
-    waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
+    const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob) return; make(ses); }
+    if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
     lay.el.className = (live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   NP.view = {

@@ -20,7 +20,7 @@ async def main(a):
     # (the page side: both files, one after the other)
     import http.server
     real = pathlib.Path.read_bytes
-    def both(p): b = real(p); return b + b'\n' + real(p.with_name('netshot_page.js')) if p.name == 'skinshot_page.js' else b
+    def both(p): b = real(p); return b.replace(b"'kestrel'", b"F1.Tracks.list()[3].id") + b'\n' + real(p.with_name('netshot_page.js')) if p.name == 'skinshot_page.js' else b
     pathlib.Path.read_bytes = both
     port = SS.serve(None); out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); files, found, errs, t0 = [], [], [], time.time()
     async with async_playwright() as pw:
