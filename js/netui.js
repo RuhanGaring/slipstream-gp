@@ -294,7 +294,7 @@
         E('div', 'mp-st', c === 'ok' && q.id !== 0 && icon('check'), E('span', '', w), my && q.id !== 0 && E('em', '', 'You')), E('div', 'mp-lit', { key: 'lit' + q.team }, car(q.team), E('div', 'mp-on2', car(q.team))),
         q.id !== 0 || s.me !== 0 ? (q.id === 0 ? null : signal(q.rtt || 0)) : null, said && E('div', 'mp-said', { key: 'said' }, said),
         open && E('div', 'mp-acts', { key: 'acts' }, kit(q) && E('small', 'mp-kit', kit(q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
-      return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; draw(); if (!open) focusOn('mute'); } });
+      return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; draw(); if (!open) focusOn('mute'); } }, open ? { right: () => focusOn('mute') } : undefined);
     }
     const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : s.code || '');
     function grid(s) {
