@@ -22,14 +22,26 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
+  // What is kept can be damaged, or come from another version: a value of the wrong kind falls back to the default (d),
+  // and the rest of the save is still used. ok: what a value may be instead, where more than one kind is right
+  const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  function kept(k, d, ok) {
+    const s = store.get(k, null), o = Object.assign({}, d);
+    if (isObj(s)) for (const q in s) if (ok && ok[q] ? ok[q](s[q]) : !(q in d) || typeof s[q] === typeof d[q]) o[q] = s[q];
+    return o;
+  }
+  const oneOf = (...L) => v => L.includes(v), num = (a, b) => v => typeof v === 'number' && v >= a && v <= b;
 
   const Game = F1.Game = {
     state: 'boot', race: null, world: null, flow: { kind: 'race', mode: 'arcade', track: Tracks.list()[0].id, team: 0, driver: 0 },
-    settings: Object.assign({ master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
-      mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, store.get('slip_settings', {})),
-    raceDefaults: Object.assign({ laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, store.get('slip_race', {})),
+    settings: kept('slip_settings', { master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
+      mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, { gfx: isObj, wheel: isObj, camAdj: isObj }),
+    raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
+      laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'auto' || !!F1.Car.COMPOUNDS[v],
+      damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true,
   };
+  if (Game.settings.wheel) for (const k of ['profiles', 'force', 'seen']) if (!isObj(Game.settings.wheel[k])) Game.settings.wheel[k] = {};
   // graphics presets for the 3D renderer (see Settings > Graphics)
   // (a computer starts the low presets at the screen's own resolution and the dynamic resolution below takes off only what
   // its graphics cannot hold; a phone starts them lower: owner 2026-12-22)
@@ -116,7 +128,8 @@
       const base = GFX_PRESETS[sv.preset] || (sv.potato ? GFX_PRESETS.potato : sv.lite ? GFX_PRESETS.low : GFX_PRESETS.high);
       // (a named preset saved before temporal AA existed moves to that preset's new MSAA level, which TAA was paired with)
       if (sv.taa === undefined && GFX_PRESETS[sv.preset]) sv.msaa = GFX_PRESETS[sv.preset].msaa;
-      for (const k in base) if (sv[k] === undefined) sv[k] = base[k];
+      for (const k in base) if (typeof sv[k] !== typeof base[k] || (typeof sv[k] === 'string' && !Object.values(GFX_PRESETS).some(p => p[k] === sv[k]) && (k === 'shadows' || k === 'scenery'))) sv[k] = base[k];
+      if (!(sv.scale >= 0.1 && sv.scale <= 4)) sv.scale = base.scale;
       if (sv.boot === undefined) sv.boot = sv.preset === 'rock' || sv.preset === 'potato' ? sv.preset : '';
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
@@ -178,7 +191,7 @@
   const ACTIONS = Game.ACTIONS = [['thr', 'Accelerate', 'KeyW'], ['brk', 'Brake and reverse', 'KeyS'], ['left', 'Steer left', 'KeyA'], ['right', 'Steer right', 'KeyD'],
     ['drs', 'Overtake mode', 'Space'], ['pit', 'Pit strategy', 'KeyP'], ['flash', 'Flashback', 'Backspace'], ['reset', 'Reset car', 'KeyR'], ['cam', 'Camera', 'KeyC'],
     ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX']];
-  const binds = Game.binds = Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] })), store.get('slip_keys', {}));
+  const binds = Game.binds = kept('slip_keys', Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] }))));
   let remap = {};
   function buildRemap() {
     remap = {};
@@ -1179,7 +1192,7 @@
   const trace = { cur: [], best: null };
 
   function bestKey(id, mode) { return 'slip_best_' + F1.Tracks.saveId(id) + '_' + (mode === 'arcade' ? 'arcade' : 'sim'); }
-  Game.bestLap = (id, mode) => store.get(bestKey(id, mode), null);
+  Game.bestLap = (id, mode) => { const t = store.get(bestKey(id, mode), null); return typeof t === 'number' && t > 0 ? t : null; };
 
   function buildWorld(tr) {
     if (Game.world && Game.world.tr === tr) return;
@@ -1352,7 +1365,7 @@
 
   // Race again from the main menu: the last race as it was set up, with nothing to pick
   // (one run on a circuit no list offers any more comes back on the same kind of place among today's)
-  Game.lastRun = () => { const l = store.get('slip_last', null); if (l && l.track) l.track = Tracks.offered(l.track); return l && Tracks.byId(l.track) && F1.Data.TEAMS[l.team] ? l : null; };
+  Game.lastRun = () => { const l = store.get('slip_last', null); if (!isObj(l) || typeof l.track !== 'string') return null; l.track = Tracks.offered(l.track); const t = F1.Data.TEAMS[l.team]; if (!t || !Tracks.byId(l.track)) return null; if (!t.drivers[l.driver]) l.driver = 0; return l; };
   Game.runLast = () => {
     const l = Game.lastRun();
     if (!l) return;
@@ -2147,7 +2160,14 @@
     const old = store.get(SLOT.champ, null);
     if (old && old.career) { if (!store.get(SLOT.career, null)) store.set(SLOT.career, old); store.set(SLOT.champ, null); }
     const c = store.get(SLOT[kind] || SLOT.champ, null);
-    return c && c.v === 1 && c.table && c.round < Tracks.calendar(c).length ? c : null;
+    if (!isObj(c) || c.v !== 1 || !isObj(c.table) || !(c.round >= 0 && c.round < Tracks.calendar(c).length)) return null;
+    // (a save that is damaged past racing on is not offered)
+    const L = Object.values(c.table), t = isObj(c.flow) && F1.Data.TEAMS[c.flow.team];
+    if (!L.length || !L.every(isObj) || !t || (c.career && !isObj(c.career))) return null;
+    for (const r of L) for (const k of ['pts', 'wins', 'pods']) r[k] = +r[k] || 0;
+    if (c.career) { c.career.rep = +c.career.rep || 0; c.career.season = c.career.season | 0 || 1; }
+    if (!t.drivers[c.flow.driver]) c.flow.driver = 0;
+    return c;
   };
   Game.champResume = (kind = 'champ') => {
     const c = Game.champSaved(kind);

@@ -1014,7 +1014,7 @@
     const el = scr.el, W = $('.wk-body', el), hd = $('.gx-head', W), grid = $('.gx-grid', W), act = $('.gx-act', W), desk = h('div', 'desk sheet gen-d saved'), side = h('div', 'side');
     desk.appendChild(hd); desk.appendChild(grid); W.replaceWith(page('gen-p', desk, side));
     if (act) { side.appendChild(act); $$('.m-btn', act).forEach(b => { b.className = b.className.replace('m-btn', 'btn'); b.innerHTML = `<span class="keep">${b.textContent}</span>`; }); }
-    let L = []; try { L = JSON.parse(localStorage.getItem('slip_maps') || '[]').filter(m => m && m.id && Array.isArray(m.pts)); } catch (e) { /* none */ }
+    const L = F1.UI.savedMaps();
     scr.items.forEach((it, k) => { if (!it.el.classList.contains('gx-card')) return; it.el.classList.add('pic'); const b = h('div', 'bar'), own = h('canvas', 'mine'); if (L[k]) { own._lap = { id: L[k].id, tr: outline(L[k]), w: 0.5 }; if (seen) seen.observe(own); } $('canvas', it.el).classList.add('not'); $('canvas', it.el).after(own); [...it.el.children].forEach(x => { if (x.tagName !== 'CANVAS') b.appendChild(x); }); it.el.appendChild(b);
       $$('small', b).forEach(s => { s.textContent = words(s.textContent).split(' / ').map(low).join(', ').replace(/\bai\b/i, 'AI').replace(/ km\b/i, ' km'); });
       it.onFocus = () => { st.lap = L[k] ? outline(L[k]) : null; draw(); }; });

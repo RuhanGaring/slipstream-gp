@@ -1219,7 +1219,7 @@
     if (OWN[m.id]) return; const P = Array.isArray(m.pts[0]) ? [].concat(...m.pts) : m.pts, n = P.length / 2, tr = { N: n, x: [], y: [], z: [], ds: m.km * 1000 / n, L: m.km * 1000, sectors: null, drs: [], apexes: [], plain: true };
     for (let i = 0; i < n; i++) { tr.x.push(P[i * 2]); tr.y.push(P[i * 2 + 1]); tr.z.push(0); } OWN[m.id] = tr;
   }
-  const savedMaps = () => { try { const L = JSON.parse(localStorage.getItem('slip_maps') || '[]'); return Array.isArray(L) ? L.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
+  const savedMaps = () => F1.UI.savedMaps();
   function genSavedScreen(scr) {
     const el = scr.el, act = q(el, '.gx-act'), empty = q(el, '.gx-empty'), F = F1.Profile, tabs = q(el, '.gx-tabs'); void F;
     if (empty) {

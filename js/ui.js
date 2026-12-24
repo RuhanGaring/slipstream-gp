@@ -780,8 +780,9 @@
   const GEN_MAX = 48;
   const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
-  const genMaps = () => { const a = lsGet('slip_maps', []); return Array.isArray(a) ? a.filter(m => m && m.id && Array.isArray(m.pts)) : []; };
-  const genRecent = () => { const a = lsGet('slip_gen_recent', []); return Array.isArray(a) ? a : []; };
+  // (what a record lacks, or has damaged, is filled in, so that no list that shows it breaks. The themes read them here too)
+  const genKept = k => { const a = lsGet(k, []); return Array.isArray(a) ? a.filter(m => m && typeof m.id === 'string' && Array.isArray(m.pts) && m.pts.length > 5).map(m => Object.assign(m, { name: typeof m.name === 'string' && m.name ? m.name : 'Saved circuit', km: +m.km || 0, corners: m.corners | 0, seed: m.seed == null ? '' : m.seed })) : []; };
+  const genMaps = () => genKept('slip_maps'), genRecent = () => genKept('slip_gen_recent');
   const publishNames = () => { F1.MapNames = {}; for (const m of genMaps()) F1.MapNames[m.id] = m.name; };
   publishNames();
   function genOutline(tr) {
