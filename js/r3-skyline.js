@@ -234,6 +234,7 @@ void main() {
 varying vec3 vW, vN, vC; varying vec4 vA;
 ${F1.R3S.FOG_GOLD}uniform vec3 uHaze, uSunDir, uSunCol, uAmb, uAmbTint, uTint; uniform float uHazeD, uHazeH, uBase, uFogD, uFogK, uFogSun, uNight, uDisp;
 uniform vec4 uSky;   // x brightness, y lit windows, z street glow, w shade fill
+uniform vec3 uForA, uForB; uniform float uSkyGrey;   // the hills' woods, and how grey the sky is
 uniform vec2 uBig;   // the two big night cities: x 1, y the share of warm windows; Harbour City from layout 13 on: x -1
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 // the integral of a pulse [a, b) repeating every 1, and its box filter over w: a window row's coverage of a pixel
@@ -348,13 +349,30 @@ void main() {
   } else {
     col = alb * light;
   }
-  col = col * uSky.x + em * uDisp;
+  // (Harbour City's hill by day: from a kilometre off a house is its shaded side, its windows and the trees in front of it as much as
+  // its bright wall, so its colour comes down toward the hillside's as it gets smaller, and its foot stands in the green)
+  if (uBig.x < -0.5) {
+    float q = smoothstep(280.0, 1000.0, length(vW - cameraPosition)), g = dot(col, vec3(0.3, 0.59, 0.11));
+    col = mix(col, mix(vec3(g), col, 0.8) * vec3(0.56, 0.53, 0.47), q) * (st > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 9.0, up)) : 1.0);
+    // (farther still it is a touch of warm wall or tile in the slope's green, no more: the shade's blue goes out of it, and more than
+    // half of it is the wood it stands in)
+    float q2 = smoothstep(650.0, 1700.0, length(vW - cameraPosition)); vec3 L0 = vec3(dot(light, vec3(0.3, 0.59, 0.11)));
+    col = mix(col, mix(alb * vec3(0.52, 0.47, 0.4) * L0, mix(uForA, uForB, 0.4) * light, 0.58), q2);
+  }
+  vec3 col0 = col; col = col * uSky.x + em * uDisp;
   // the air, as on the hills: blue scattered first, thinner higher up, then the valley fog
   float d = length(vW - cameraPosition), hk = pow(d / uHazeD, 1.45) * mix(1.1, 0.7, clamp((vW.y - uBase) / uHazeH, 0.0, 1.0));
   vec3 T = exp(-hk * vec3(0.62, 0.86, 1.34));
   col = col * T + uHaze * mix(vec3(1.0), uTint, smoothstep(2000.0, 8000.0, d) * 0.5) * (1.0 - T);
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
+  // (Harbour City's houses and its road stand on the hill, so they lie in the hill's own air, js/render3d.js: it thins the valley's fog
+  // by half up there. With the plain's fog on them they were paler than the slope behind them, in blue-white dashes.)
+  if (uBig.x < -0.5) {
+    float vH = vW.y - uBase, fHi = smoothstep(20.0, 260.0, vH), blue = 1.0 - uSkyGrey;
+    vec3 c = (col0 * uSky.x + em * uDisp) * T + uHaze * mix(vec3(1.0), uTint, blue * smoothstep(2000.0, 8000.0, d) * smoothstep(40.0, 420.0, vH)) * (1.0 - T);
+    gl_FragColor = vec4(mix(c, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), blue * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+  } else
   gl_FragColor = vec4(mix(col, r3Haze(uHaze, vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -363,7 +381,7 @@ void main() {
   function material(hz, big) {
     const S3 = F1.R3S && F1.R3S.U;
     const u = {
-      uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint,
+      uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint, uSkyGrey: hz.uSkyGrey || { value: 0 }, uForA: hz.uForA || { value: new THREE.Color(0.05, 0.06, 0.03) }, uForB: hz.uForB || { value: new THREE.Color(0.05, 0.06, 0.03) },
       uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold,
       // (night: the floodlights' own measure of the dark, js/render3d.js todStep; lit things kept from blowing out under the night's exposure)
       uNight: S3 && S3.uFloodEnv ? S3.uFloodEnv : { value: 0 }, uDisp: S3 && S3.uDispK ? S3.uDispK : { value: 1 },
@@ -615,7 +633,11 @@ void main() {
             void h;
           }
         }
-        if (line.length > 30) {
+        if (hill && line.length > 30) {
+          // (Harbour City from layout 13 on: no motorway on stilts, and no road cut into the slope either: from the harbour it was one straight
+          // pale line across the woods, like a wire. Its place is kept free, so that every house stands where it stood)
+          for (let k = 0; k < line.length - 1; k++) occ.rect((line[k][0] + line[k + 1][0]) / 2, (line[k][1] + line[k + 1][1]) / 2, Math.atan2(line[k + 1][1] - line[k][1], line[k + 1][0] - line[k][0]), 9, 9, 6);
+        } else if (line.length > 30) {
           const deckY = want + 2;
           for (let k = 0; k < line.length - 1; k++) {
             const [x0, z0] = line[k], [x1, z1] = line[k + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, ang = Math.atan2(z1 - z0, x1 - x0), l = Math.hypot(x1 - x0, z1 - z0), g = L.top(mx, mz);
@@ -703,7 +725,7 @@ void main() {
         // the block: one to four buildings along its length (a terrace of party walls on the hills)
         // (an old town's block is a row of narrow buildings back to back, each its own height; a newer city's a few big ones)
         const narrow = reg === 'riviera' || reg === 'caspian';
-        const nb = narrow ? Math.max(2, Math.round(bu / (12 + rn() * 10))) : steep ? 2 + Math.floor(rn() * 3) : 1 + Math.floor(rn() * 3), pl = bu / nb, rows = narrow && !steep && bv > 26 ? 2 : 1;
+        const nb = narrow ? Math.max(2, Math.round(bu / (cliff ? 19 + rn() * 14 : 12 + rn() * 10))) : steep ? 2 + Math.floor(rn() * 3) : 1 + Math.floor(rn() * 3), pl = bu / nb, rows = narrow && !steep && bv > 26 ? 2 : 1;
         for (let q = 0; q < nb * rows; q++) {
           const qq = q % nb, row = Math.floor(q / nb), ul = -bu / 2 + pl * (qq + 0.5), vl = rows > 1 ? (row ? 1 : -1) * bv / 4 : 0, x = bx + ca * ul - sa * vl, z = bz + sa * ul + ca * vl;
           const hu = pl / 2 - (steep ? 0.2 : narrow ? 0.15 : 1 + rn() * 2), hv = bv / 2 / rows - (steep ? 0.5 + rn() * 3 : narrow ? 0.3 + rn() * 1.5 : 1 + rn() * 4);
@@ -790,7 +812,7 @@ void main() {
         cn.blocks++;
       }
       // (on the hill no block stands out over the ridge, and one cut into a slope is as much higher as its back wall is buried)
-      if (hill && b.kind !== 'site') { floors = Math.min(floors, up > 170 ? 5 : up > 70 ? 12 : 24) + Math.round((b.ymax - b.ymin) * 0.2); if (tower && floors < 12) tower = false; }
+      if (hill && b.kind !== 'site') { floors = Math.min(floors, up > 150 ? 2 : up > 95 ? 3 : up > 55 ? 5 : up > 30 ? 9 : 24) + Math.round((b.ymax - b.ymin) * 0.2); if (tower && floors < 12) tower = false; }
       const fh = style === 3 || style === 2 ? 3.75 : style === 5 ? 2.9 : 3.1;
       let H = floors * fh + (style === 1 || style === 8 ? 1.2 : 0.6);
       // a tower: narrower than its block, on a podium of two or three floors
