@@ -34,3 +34,5 @@ body.mobile #np-race .np-grid { padding: 10px 12px 12px; } body.mobile #np-race 
 @media (prefers-reduced-motion: reduce) { #np-race * { animation: none !important; } }
 /* Streak draws the circuit where the list of players stands: it moves over for them */
 html[data-ui=streak] body.np-loads:not(.compact) #scr-loading .ld-lap { translate: -7vw 0; }
+/* Neon has its circuit across the whole right half: the players stand under it, in two columns */
+body:not(.mobile) #np-race[data-ui=neon].load .np-wait { top: auto; bottom: calc(160 * var(--npx)); width: calc(900 * var(--npx)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(12 * var(--npx)); } body:not(.mobile) #np-race[data-ui=neon].load .np-wait h3 { grid-column: 1 / -1; }
