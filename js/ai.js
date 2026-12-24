@@ -724,7 +724,9 @@
   const laneNew = () => { LN.a = LN.c = -1e9; LN.b = LN.d = 1e9; };
   // (another car at y, g metres ahead, on the driver's left or right, closing at cl; room: what it is left)
   function laneCar(g, y, right, cl, len, room) {
-    if (Math.abs(g) > 7.5 + P.sepLook * cl) return;
+    // (cl: how fast the two come together. One going away is not arriving beside him: a leader still flat out at 275 km/h had his lane closed by a car 15 m
+    // behind that was braking already, turned back across the road, slid and missed the corner)
+    if (Math.abs(g) > 7.5 + P.sepLook * Math.max(0, cl)) return;
     if (Math.abs(g) < len + 0.6) { if (right) LN.b = Math.min(LN.b, y - room); else LN.a = Math.max(LN.a, y + room); }
     else if (right) LN.d = Math.min(LN.d, y - room); else LN.c = Math.max(LN.c, y + room);
   }
@@ -917,9 +919,9 @@
       const put = way === 2 && (lo > -99 || hi < 99); let beside = 1; // (put: out of the tracks of the car he is going by)
       laneNew();
       for (let q = 0; q < n; q++) {
-        const g = wGap[q], dy = wDy[q], a = Math.abs(dy), cl = Math.abs(v - wV[q * R + t - 1]);
+        const g = wGap[q], dy = wDy[q], a = Math.abs(dy), cl = g > 0 ? v - wV[q * R + t - 1] : wV[q * R + t - 1] - v;
         if (a < 4.8 && (Math.abs(g) < len + 0.4 || a > 1.6)) laneCar(g, y - dy, dy < 0, cl, len, SEP);
-        if (a < 4.8 && a > 1.6 && Math.abs(g) <= 7.5 + P.sepLook * cl || q === r && put) beside = Math.min(beside, shK[(q * 2 + (a > 1.6 ? dy < 0 : sg < 0)) * R + t]);
+        if (a < 4.8 && a > 1.6 && Math.abs(g) <= 7.5 + P.sepLook * Math.max(0, cl) || q === r && put) beside = Math.min(beside, shK[(q * 2 + (a > 1.6 ? dy < 0 : sg < 0)) * R + t]);
         if (g > 0 && g < 40 && a < 2.2) { tow = Math.min(tow, towOf(g, a)); stack++; first = q; if (slow) cap *= 1 - 0.045 * Math.exp(-g / 15); }
       }
       laneSet(lo, hi); lo = LN.lo; hi = LN.hi;
@@ -1285,7 +1287,7 @@
       // (that extra stops the two coming together, it does not send him off: with a car's width between them already he stays where he is. One crossing
       // the road ahead of him at 24 m/s asked for fourteen metres, and he turned for the far edge)
       room = Math.min(room, Math.max(SEP, Math.abs(dd)));
-      laneCar(ds, o.loc.d, dd > 0, Math.abs(ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds)), car.spec.len, room);
+      laneCar(ds, o.loc.d, dd > 0, ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds), car.spec.len, room);
     }
     laneSet(lo, hi); lo = LN.lo; hi = LN.hi; b.squeezed = LN.sq; const sepLo = LN.a, sepHi = LN.b;
     // never past the edge of the road here, whoever is alongside: a squeezed car lifts (below) rather than being pushed onto the
