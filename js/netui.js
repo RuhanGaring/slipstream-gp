@@ -363,7 +363,7 @@
       const T0 = { host: ((s.list()[0] || {}).name || 'The host') + (s.pub ? '\u2019s open race' : '\u2019s lobby') };
       return [head(T0.host, room(s)),
         E('nav', 'mp-tabs', { key: 'tabs', role: 'tablist' }, E('span', 'key', F1.Game.usingPad ? 'LB' : 'Q'), L.map(([k, n]) => it(E('div', 'mp-tab' + (V.tab === k ? ' on' : ''), { role: 'tab', 'aria-selected': V.tab === k }, E('span', '', n), k === 'grid' && E('small', '', `${s.players.size} of ${Net.CFG.MAX}`), k === 'talk' && fresh && V.tab !== 'talk' && E('em', 'mp-dot', 'New')), 'tab-' + k, () => { V.tab = k; V.open = -1; draw(); })), E('span', 'key', F1.Game.usingPad ? 'RB' : 'E'),
-          it(E('div', 'mp-tab mp-leave', E('span', '', sure() ? 'Press again' : s.host ? (s.pub ? 'Close the race' : 'Close the lobby') : 'Leave')), 'leave', leave)),
+          it(E('div', 'mp-tab mp-leave' + (sure() ? ' sure' : ''), E('span', '', sure() ? 'Press again' : s.host ? (s.pub ? 'Close the race' : 'Close the lobby') : 'Leave')), 'leave', leave)),
         E('main', 'mp-main', { key: 'main', 'data-tab': V.tab }, (V.err || s.said || R.told || s.pub && M() && M().notice(s)) && news(s, R), main), E('aside', 'mp-side', { key: 'side' }, circuit(s), action(s))];
     }
     // what has just happened, in one line over the grid
@@ -427,11 +427,18 @@
       if (!q) { const L = m.people(s); return [head('Report a driver'), E('section', 'mp-in', { key: 'whom' }, p('mp-lead', L.length ? 'Who was it?' : 'There is nobody to report in this race.'), E('div', 'mp-ws small', L.map(x => (x.can ? E('div', 'mp-w none', { key: 'x' + x.id }, E('b', '', x.name), E('small', '', NO[x.can] || NO.unknown)) : say('w-' + x.id, x.name, '', () => { V.rep = { id: x.id, name: x.name }; draw(); })))), E('div', 'mp-row', end))]; }
       return [head(`Report ${q.name}`), E('section', 'mp-in', { key: 'why' }, p('mp-lead', 'What did they do? The game adds its own record of the race.'), E('div', 'mp-ws small', m.REASONS.map(x => say('n-' + x.n, x.t, '', async () => { if (V.sending) return; V.sending = true; try { V.repDone = await m.report(s, q.id, x.n); } finally { V.sending = false; } draw(); }))), E('div', 'mp-row', end))];
     }
-    // how a kind of race sets up its lobby, as a small drawing: eight places, how they stand and whose they are
-    const drawing = k => E('div', 'mp-draw d-' + k, { 'data-same': k, 'aria-hidden': 'true' }, Array.from({ length: 8 }, () => E('i')));
+    // what a kind of race is, on its own grid: eight places with cars, and what becomes of them; two or three of its rules
+    const GRID = {
+      race: { cars: [1, 3, 0, 2, 5, 7, 4, 8], rules: [['Winner', 'First over the line'], ['Points', '25 down to 1, for the first ten'], ['Length', 'The laps you set']] },
+      teams: { cars: [1, 3, 0, 2, 5, 7, 4, 8], heads: ['Team A', 'Team B'], rules: [['Winner', 'The team with more points'], ['Sides', 'Everybody chooses their own'], ['Empty seats', 'AI drivers']] },
+      attack: { cars: [1, 3, 0, 2, 5, 7], rules: [['Winner', 'The best lap when time is up'], ['On track', 'Only players, as ghosts. No contact, no wear'], ['Length', 'The minutes you set']] },
+      knockout: { cars: [1, 3, 0, 2, 5, 7, 4, 8], rules: [['Winner', 'The last car left'], ['Every lap', 'The last car over the line is out'], ['Length', 'One lap fewer than cars']] },
+      coop: { cars: [1, 1, 0, 2, 5, 7, 4, 8], rules: [['Players', 'Exactly two, in one team'], ['Against', 'AI drivers in every other team'], ['Decided by', 'The points of both cars together']] },
+    };
+    const drawing = k => { const G = GRID[k]; return E('div', 'mp-draw d-' + k, { key: 'd-' + k, 'aria-hidden': 'true' }, (G.heads || []).map(t => E('b', 'hd', t)), G.cars.map((t, i) => E('i', 'g' + (i + 1), { vars: team(t) }, car(t, 'side'), k === 'attack' ? E('b', 't', F1.U.fmtTime(82.114 + i * 0.31 + i * i * 0.04)) : k === 'knockout' && i === 7 ? E('b', 't', 'Out') : k === 'coop' && i < 2 ? E('b', 't', i ? 'Your friend' : 'You') : null))); };
     function modesView(s) {
-      const N = kinds(s), on = s.set.kind || 'race', look = N.includes(V.look) ? V.look : on, LOBBY = { race: 'Eight places on one grid.', teams: 'Two columns, one for each team. Players choose their side.', attack: 'One grid, and a clock instead of laps.', knockout: 'One grid. The number of cars sets the number of laps.', coop: 'Two places, one team. The standings of the teams decide.' };
-      return [head('Kind of race'), E('main', 'mp-main mp-modes', { key: 'modes' }, E('div', 'mp-ws', N.map(k => say('m-' + k, KIND[k][0], KIND[k][1], () => { s.setup({ kind: k }); me.set = s.set; keep(); go(''); V.tab = 'grid'; draw(); }, { first: k === on, focus: () => { if (V.look !== k) { V.look = k; draw(); } } })))), E('aside', 'mp-side mp-look', { key: 'mlook' }, drawing(look), E('div', 'mp-trk-t', E('h2', '', KIND[look][0]), p('mp-lead', LOBBY[look])))];
+      const N = kinds(s), on = s.set.kind || 'race', look = N.includes(V.look) ? V.look : on;
+      return [head('Kind of race'), E('main', 'mp-main mp-modes', { key: 'modes' }, E('div', 'mp-ws', N.map(k => say('m-' + k, KIND[k][0], KIND[k][1], () => { s.setup({ kind: k }); me.set = s.set; keep(); go(''); V.tab = 'grid'; draw(); }, { first: k === on, focus: () => { if (V.look !== k) { V.look = k; draw(); } } })))), E('aside', 'mp-side mp-look', { key: 'mlook' }, drawing(look), E('dl', 'mp-kr', { key: 'kr-' + look }, GRID[look].rules.map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b)))))];
     }
 
     // ----- drawing -----
@@ -472,10 +479,13 @@
       for (const i of root.querySelectorAll('input, textarea')) if (i !== typing && i.value !== (i.dataset.value || '')) i.value = i.dataset.value || '';
       // (what has moved goes there, it does not jump: a vote to another circuit, a player to another place)
       if (F.size) for (const e of root.querySelectorAll('[data-fly]')) { const a = F.get(e.dataset.fly); if (!a) continue; const b = e.getBoundingClientRect(), x = a.left - b.left, y = a.top - b.top; if (Math.abs(x) + Math.abs(y) > 6) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); }
-      UI.items = [...root.querySelectorAll('[data-id]')].map(e => { const id = e.dataset.id, a = acts.get(id); return a && { id, el: e, activate: ev => a.fn(ev), left: a.left, right: a.right, onFocus: a.focus }; }).filter(Boolean);
+      const small = root.isConnected && document.body.classList.contains('compact'); // (a phone's bar has some of the buttons)
+      UI.items = [...root.querySelectorAll('[data-id]')].map(e => { const id = e.dataset.id, a = acts.get(id); return a && (!small || e.getClientRects().length) && { id, el: e, activate: ev => a.fn(ev), left: a.left, right: a.right, onFocus: a.focus }; }).filter(Boolean);
       let at = fresh ? -1 : UI.items.findIndex(i => i.id === wasId); if (at < 0 && !fresh && wasId) at = UI.items.findIndex(i => i.id === 'go' || i.id === 'tab-' + V.tab);
       if (at < 0) { const firsts = UI.items.filter(i => acts.get(i.id).first); at = UI.items.indexOf(firsts.find(i => i.id === 'go') || firsts[0]); } if (at < 0 && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (fresh && wasId && wasId.startsWith('tab-') && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (at < 0) at = 0;
+      if (small && fresh) { const v = UI.items.findIndex(i => i.id === 'v0'); if (v >= 0) at = v; }
       if (UI.items.length) X.setFocus(at, true);
+      if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 16; }
       const f = [tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
       const b = el.querySelector('.m-bar .m-go'); if (b) { const g = act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }

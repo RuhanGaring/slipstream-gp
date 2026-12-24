@@ -73,7 +73,7 @@
   function make(ses) {
     const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), was: '', wasW: '' }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
     NP.SAY.forEach((t, k) => { const b = press(e('button'), () => NP.choose(ses, k)); b.append(e('i', '', k + 1), e('span', '', t)); L.list.appendChild(b); });
-    for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.append(e('span', '', t)); L.bar.appendChild(b); }
+    for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.setAttribute('aria-label', t); b.append(e('span', '', t)); L.bar.appendChild(b); }
     L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg', 'Message'), open); L.feed.setAttribute('role', 'log'); L.el.append(L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); return L;
   }
   // whom the race waits for, over the loading screen and the empty grid: one line for each player until all are there
@@ -89,7 +89,7 @@
     if (NP.of(ses).open && ses.pub && F1.NetMod && F1.NetMod.muted()) { NP.of(ses).open = 0; if (F1.HUD && !F1.Game.spectate) F1.HUD.message('MESSAGES OFF', '', 'IN OPEN RACES, AT THE MOMENT', 2); }
     const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob) return; make(ses); }
     if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
-    lay.el.className = (live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
+    lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   NP.view = {
     paint, unlay() { if (lay) lay.el.remove(); lay = null; },
