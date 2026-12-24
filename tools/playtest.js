@@ -78,7 +78,7 @@ const lobby = async (R, stay = []) => { for (const M of R.M) if (!stay.includes(
 
 let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const T = {}, test = (name, f) => { T[name] = async () => { const bad = [], ck = (ok, what) => { if (!ok) bad.push(what); return ok; }; let text = ''; try { text = await f(ck); } catch (e) { bad.push(e.stack || String(e)); } say(!bad.length, name, bad.length ? bad.join('; ') : text); Q.length = 0; }; };
-module.exports = { T, test, machine, wire, room, wait, ready, begin, finish, lobby, steps, beat, all, say, F1, U };
+module.exports = { T, test, fakeTime, clear: () => { Q.length = 0; }, machine, wire, room, wait, ready, begin, finish, lobby, steps, beat, all, say, F1, U };
 
 // ---------- stay together ----------
 test('vote', async ck => {

@@ -5,8 +5,10 @@
   "compatibility_date": "2026-07-02",
   // Fill this in with the id of the account the server belongs to: wrangler then refuses to upload it anywhere else.
   // "account_id": "",
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "OPEN", "class_name": "Open" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Open"] }],
+  // (the open races also need two secrets, TURN_KEY_ID and TURN_KEY_API_TOKEN, set in the dashboard and never written here;
+  // without them they are off, and OPEN_RACES "off" switches them off as well: README.md)
   // which pages may use it, separated by commas (the game's own address)
   "vars": { "ORIGINS": "https://ruhangaring.github.io" },
   "observability": { "enabled": false }

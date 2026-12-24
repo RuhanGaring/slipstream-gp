@@ -93,8 +93,8 @@ again by itself with the same code. During a race people come in only to watch (
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 
 How these messages travel is separate from the rest: a "wire" is anything that can pass small messages. `localWire` (two
-windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay for the race itself, for players
-whose routers allow no direct connection, would be a second class beside `Direct` and does not exist yet.
+windows of one browser, for tests) and `cloudWire` (the room server) are there; open races have a wire of their own
+and a relay (below). Private rooms have none, so players whose routers allow no direct connection cannot join one.
 
 ## Strangers' data
 
@@ -258,9 +258,38 @@ Not in this test: contact (`hit` measures that), and a real screen.
 
 Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.
 
+## Open races
+
+`js/netopen.js` (`F1.NetOpen`) and `tools/mp-server/src/open.js`. A host makes a race open, it stands in a list, and
+anybody with the same version of the game can join it without a code. "Quick join" picks a race: in the lobby, with a free
+place, near, with people in it. When there is none it opens one, and two who did so at the same moment find each other: the
+younger race gives way. A private room is still what a host gets, and knows nothing of all this: what is different in an open
+race hangs on that one session (`ses.pub`, `hostWrap`, `guestWrap`).
+
+The players are strangers to each other. So:
+
+- **Addresses.** All connections go through a relay (`iceTransportPolicy: 'relay'`), with a login that the server hands out
+  for 50 minutes. `Session.way()` throws rather than connect without one. No relay, no open races; the server decides that.
+  The connection is changed over to new logins while it stands (`Direct.renew`), in the lobby and before a race the old ones
+  would not last for. A friend who was in a private lobby when it was made open keeps their direct connection to the host.
+- **Names** pass one filter on the server, on the host's machine and in every guest's browser. The word list stands in both
+  files, letter for letter (`names:begin`); a test compares them. A bad name becomes "Driver 27".
+- **No text of anybody's.** Circuits and settings are ids and numbers, checked at each end. Only the default circuits and
+  generated ones, never an import.
+- **Showing somebody out** is for good: neither the name nor the browser's storage brings them back into that race. "Do not
+  meet again" is kept in one's own browser (`slip_net_avoid`, by a mark the server gives, not by name): the race of such a host is not
+  shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark goes by the internet
+  connection until the moderation's own takes its place, so it holds for a whole home.
+- **Ghosts** among strangers are the room's own setting (`ghosts`), which an open race keeps on.
+
+The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next
+circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
+are short (10 laps or 12 minutes at most), so that a login lasts for them. An open race takes no new start after 2 hours 40.
+
 ## Tests
 
     node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch smooth
     TRACK=montaurele V=1 node tools/nettest.js race
     node tools/playtest.js         (the room: votes, championship, keys, messages)
+    node tools/opentest.js         (open races, against the server's own code)
     node tools/modetest.js         (js/netrules.js, over whole races)
