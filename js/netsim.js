@@ -68,7 +68,7 @@
   }
 
   // ---------- a car owned by another machine ----------
-  const VT_K = Math.exp(-DT / P.vTau), US_K = Math.exp(-DT / P.usT), KICKS = 24, _loc = { i: 0, s: 0, d: 0, along: 0 };
+  const VT_K = Math.exp(-DT / P.vTau), US_K = Math.exp(-DT / P.usT), KICKS = 24, NEAR = 5, _loc = { i: 0, s: 0, d: 0, along: 0 };
   class Body {
     constructor(c, tr) {
       this.c = c; this.tr = tr;
@@ -85,6 +85,7 @@
       // the hits it took here, by when (step), each until its owner's states show what came of it
       this.kt = new Int32Array(KICKS).fill(-1); this.kv = new Float64Array(KICKS * 3); this.kn = 0;
       this.kx = 0; this.ky = 0; this.kvx = 0; this.kvy = 0; this.kr = 0; this.kh = 0;
+      this.back0 = 0; // the race step it was heard of again at, after its last silence
       this.apart = true; // (free of overlap since its states last ran dry: contact is on)
     }
     // the kick's place and speed at step n
@@ -341,7 +342,11 @@
     // its laps and its times at the timing points (js/race.js timing does this for a car of one's own)
     times(c, b) {
       const race = this.race, L = race.track.L, prev = c.dist;
-      let d = c.loc.s - b.ps; if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
+      const on = s => { const d = s - b.ps; return d > L / 2 ? d - L : d < -L / 2 ? d + L : d; };
+      let d = on(c.loc.s);
+      // (after a silence it is drawn far from where its owner has it and comes back in a straight line, past other stretches of
+      // road. How far it has come, and with that the order, is its owner's word carried on, and the picture's to a few metres)
+      if (b.ex * b.ex + b.ey * b.ey > NEAR * NEAR) { Tracks.locate(race.track, b.x + b.kx, b.y + b.ky, b.i, _loc); const e = on(_loc.s); d = e + U.clamp(d - e, -NEAR, NEAR); }
       c.dist = b.pdist + d; c.prevS = c.loc.s;
       if (!race.green) return;
       const k0 = Math.floor(prev / 25), k1 = Math.floor(c.dist / 25);
@@ -490,6 +495,9 @@
       if (this.host) for (const c of this.humans) if (this.penHost[c.id] !== this.penSent[c.id]) { this.penSent[c.id] = this.penHost[c.id]; this.send(-1, ['pen', c.id, this.penHost[c.id]]); }
     }
     // the host's penalties on a player's car
+    // is it known where this car has been in the last second? Not if its owner was silent: then it was carried on by guesswork,
+    // and may have been put before or behind another car without anybody having passed
+    known(c) { const b = this.body[c.id]; return !b || b.has && b.age < P.stale && this.n - b.back0 > HZ; }
     penalty(c, secs) { this.penHost[c.id] += secs; }
 
     // ----- what comes in -----
@@ -570,7 +578,8 @@
       { const N = this.race.track.N, j = Math.abs(_loc.i - b.c.loc.i), off = Math.hypot(c.x - b.px, c.y - b.py) + b.v * Math.max(0, this.n - stamp) * DT; if (!was || b.tpN !== tp || Math.min(j, N - j) * this.race.track.ds > off + 60) b.c.loc.i = _loc.i; }
       b.i = _loc.i;
       // (and where the road turns back on itself, whichever of the two ways of looking for the car as shown ends nearer to it)
-      { const T = this.race.track, L = b.c.loc, gap = i => (T.x[i] - c.x) ** 2 + (T.y[i] - c.y) ** 2; Tracks.locate(T, c.x, c.y, b.i, _loc); if (gap(_loc.i) < gap(L.i) - 1) L.i = _loc.i; }
+      { const T = this.race.track, L = b.c.loc, gap = i => (T.x[i] - c.x) ** 2 + (T.y[i] - c.y) ** 2; Tracks.locate(T, c.x, c.y, b.i, _loc); if (gap(_loc.i) < gap(L.i) - 1) L.i = _loc.i; if (b.ex * b.ex + b.ey * b.ey > 625) { Tracks.locate(T, c.x, c.y, -1, _loc); if (gap(_loc.i) < gap(L.i) - 1) L.i = _loc.i; } }
+      if (!was || stamp - b.t > P.stale * HZ) b.back0 = this.n; // (not heard of for a while: see known)
       const k = b.take(this.n, stamp);
       if (!was || b.tpN !== tp) { b.snap(); b.apart = false; } else b.rebase(k);
     }
@@ -722,7 +731,7 @@
         this.body[i] = null;
         if (b.has) {
           F1.Car.place(c, x, y, h); Tracks.locate(this.race.track, x, y, b.i, c.loc);
-          c.vx = vx; c.vy = vy; c.r = r; c.dist = d; c.prevS = c.loc.s; c.gear = Math.max(1, gear); c.rpm = rpm; c.steer = steer; c.speed = Math.hypot(vx, vy); c.ssLock = c.speed > 15 ? 0 : 1;
+          c.vx = vx; c.vy = vy; c.r = r; { const L = this.race.track.L; c.dist = d + (((c.loc.s - d) % L + 1.5 * L) % L - L / 2); } c.prevS = c.loc.s; c.gear = Math.max(1, gear); c.rpm = rpm; c.steer = steer; c.speed = Math.hypot(vx, vy); c.ssLock = c.speed > 15 ? 0 : 1;
           F1.Car.syncWheels(c);
         }
         c.assist = Object.assign({}, c.assist, { abs: true, tc: 1, autoGear: true }); c.startSt = 'gone'; c.ctl.steerDirect = null; c.isPlayer = false; c.stuckT = 0;

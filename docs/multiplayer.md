@@ -45,7 +45,15 @@ computer both come later (`node tools/nettest.js weak`, on a made up clock).
 Where a car stands along the road is looked for on from its last place, downhill to the nearest point. After a silence of more
 than 0.6 s, or when it is put somewhere else, the whole circuit is looked at instead, or it could end on a road that runs
 beside its own, thousands of metres out in the order (`GEN2=1 IDS=a,b node tools/nettest.js road` for the circuits named,
-`place` in a race with silences of 3 to 12 s).
+`place` in a race with silences of 3 to 12 s). While a car is drawn more than 25 m from its place, the whole circuit is
+looked at with every state that comes in.
+
+How far a car has come, and with that the order, is its owner's word carried on; where it is drawn counts within 5 m of that.
+After a long silence a car is drawn far from its place and comes back in a straight line, and its place in the order must not
+follow it across the infield. The finish goes by the owners' line times and never by the place. A penalty for passing under
+the safety car needs both cars to have been heard of for the last second: when a car is heard of again it may be put before
+or behind another one that nobody has passed. Whoever really passes during a silence is therefore not punished
+(`node tools/lasting.js sc` and `end`: what a silence can leave behind).
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
@@ -64,8 +72,12 @@ are in a hard shove. The hit is then felt a little late or softer, and sometimes
 
 ## The clock
 
-The guest asks the host for the time and takes the quickest answers. The difference is taken out slowly, by running at
-most 2 % faster or slower, never by a jump. Answers that had to wait in a page that stood still are left out.
+The guest asks the host for the time and takes the quickest answers of the last three seconds. Up to the lights nobody can
+move, so there the guest's clock is simply set: it stands still for a moment or is put on. After them the difference is
+taken out slowly, by running at most 2 % faster or slower. Only from half a second on the clock is set during a race too:
+who is behind makes up for it, who is ahead waits once. Answers that had to wait in a page that stood still are left out.
+When the host's race itself runs slower than time, for two seconds and for the three before them alike, the guest's runs
+that much slower as well. (`node tools/nettest.js clock`, 27 cases on a made up clock.)
 
 ## When somebody's game stands still
 
@@ -126,8 +138,9 @@ direct connections; those players need a relay (TURN), which does not exist yet.
 With a room server (`CFG.cloud`) the host's lobby shows a code of six letters and digits, and a link with `?room=CODE`.
 The guest types the code or opens the link and presses Join; the offer and the answer then travel through the room
 (`Session.openRoom` for the host, `Session.enterRoom` for a guest) and the guest leaves the server as soon as the direct
-connection stands. Opening the link connects nothing. If the server does not answer within three seconds the lobby says
-so in one sentence and the links and answer codes remain. If the host's line to the server breaks, the room is opened
+connection stands. Opening the link connects nothing. If the server does not answer a host within three seconds, or a
+guest within eight seconds and then once more, the screen says so in one sentence; the links and answer codes remain. (A
+computer that is just building a circuit answers late.) If the host's line to the server breaks, the room is opened
 again by itself with the same code. During a race people come in only to watch (below). Showing somebody out changes the code. What the
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 

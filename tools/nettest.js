@@ -540,6 +540,35 @@ T.weak = async () => {
 };
 // One state after a silence of 3 to 12 s, from every place of a circuit to where a car at 60 m/s is by then: is it put on the right
 // stretch of road? (IDS=a,b names circuits, GEN2=1 for the generated ones)
+T.clock = () => {
+  // How a guest's race follows the host's clock, on a made up one, a minute each. Up to the lights it is simply set. After
+  // them a difference of less than half a second goes at 2 % at most, never past the true place; where the host's race
+  // itself runs slower than time, the guest's runs that much slower too
+  const N = page(), H0 = F1.HUD, G0 = F1.Game, L0 = F1.SimWorker, real = performance.now.bind(performance), GREEN = 7600, k = U.clamp; let bad = 0; F1.HUD = { message() {} }; F1.SimWorker = { Link: {} };
+  const CASES = [ // what, the host's race (steps) at t ms, the guest's lead when he comes in (steps); how far off at most and from when on (s), pace at least and at most (%)
+    ['nothing special', t => t * 0.24, 0, 6, 1, -2, 2], ['93 steps ahead before the lights', t => t * 0.24, 93, 6, 4, -2, 2], ['93 steps behind before the lights', t => t * 0.24, -93, 6, 4, -2, 2],
+    ['the host loses 93 steps before the lights', t => t * 0.24 - 93 * k((t - 1000) / 4000, 0, 1), 0, 6, 12, -2.1, 2], ['the host loses 93 steps after the lights', t => t * 0.24 - 93 * k((t - 8000) / 4000, 0, 1), 0, 6, 26, -12, 2],
+    ['the host loses 40 steps at once', t => t * 0.24 - (t > 15000 ? 40 : 0), 0, 6, 27, -4.5, 2], ['the host loses 100 steps at once', t => t * 0.24 - (t > 15000 ? 100 : 0), 0, 6, 40, -4.5, 2],
+    ['the host at 0.87 for 10 s', t => (t - 0.13 * k(t - 15000, 0, 10000)) * 0.24, 0, 8, 42, -17, 2], ['the host at 0.87 all the time', t => t * 0.2088, 0, 16, 12, -17, -8],
+  ];
+  try {
+    for (const [link, D, J] of [['ping 40', 20, 3], ['ping 300, jitter 40', 150, 40], ['ping 300, jitter 150', 150, 150]]) for (const [what, host, lead, off, from, lo, hi] of CASES) {
+      let seed = 7, t = 0; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, way = () => D + Math.abs(rnd() + rnd() + rnd() - 1.5) * J;
+      Object.defineProperty(performance, 'now', { value: () => t, configurable: true, writable: true }); F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, launchNet() {} };
+      const s = N.guest({ name: 'Guest', team: 0, driver: 0 }); s.me = 1; s.launch({ rn: 1, cars: [[0, 0], [1, 0]], who: { 0: 0, 1: 1 }, names: {}, grid: [0, 1], hold: 1, seed: 1, track: 'kestrel', set: s.set });
+      const R = s.race, q = [], win = []; R.race = { green: false, player: {} }; R.t0 = 1; R.last = 0; R.steps = lead; let ask = 0, acc = 0, worst = 0, past = 0, slow = 9, fast = -9;
+      while (t < 60000) {
+        const T1 = t + 14 + rnd() * 5; while (q.length && q[0][0] <= T1) { const m = q.shift(); t = m[0]; s.pong(m[1], m[2]); } t = T1;
+        R.race.green = t > GREEN; const a = acc + R.due(acc), n = Math.floor(a * 240 + 1e-9), at = R.steps + a * 240; R.steps += n; R.acc = acc = a - n / 240;
+        if (t - ask > 240) { ask = t; const u = t + way(); q.push([u + way(), t, host(u)]); q.sort((x, y) => x[0] - y[0]); }
+        const d = at - host(t); if (t > from * 1000) worst = Math.max(worst, Math.abs(d)); if (t > GREEN + 1000) past = Math.max(past, -d);
+        if (t > GREEN + 200) { win.push([t, at]); while (win[0][0] < t - 1000) win.shift(); if (t - win[0][0] > 900) { const p = ((at - win[0][1]) / (t - win[0][0]) / 0.24 - 1) * 100; slow = Math.min(slow, p); fast = Math.max(fast, p); } }
+      }
+      s.over = true; const ok = worst < off && slow > lo - 0.1 && fast < hi + 0.1 && past < 8; if (!ok) bad++;
+      say(ok, 'clock', `${link}, ${what}: ${worst.toFixed(1)} steps off at most from ${from} s on (limit ${off}), at most ${Math.max(0, past).toFixed(1)} behind while racing (8), pace ${slow.toFixed(1)} to ${fast.toFixed(1)} % (${lo} to ${hi})`);
+    }
+  } finally { Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }); F1.HUD = H0; F1.Game = G0; F1.SimWorker = L0; }
+};
 T.road = () => {
   const ids = process.env.IDS ? process.env.IDS.split(',') : [TRACK], out = []; let bad = 0, all = 0;
   for (const id of ids) {
@@ -564,7 +593,7 @@ T.place = () => {
   w.run(W => W.t > 100 || W.M.every(A => A.race.done), (W, A) => {
     if (still(W.t)) return; const L = A.race.track.L, h = truth[1 - A.m];
     for (const c of A.race.cars) { const b = A.net.body[c.id], q = b && b.has && b.t > 0 && h[b.t % 4800]; if (!q || q.k == null || h[b.t % 4800].k !== b.t || !q[c.id]) continue; // (where it is drawn may still be coming back to where it belongs: its place on the road must be the one of where it is drawn)
-      F1.Tracks.locate(A.race.track, c.x, c.y, q[c.id][2], at); const d = Math.abs(b.pdist - q[c.id][0]), l = Math.abs(((c.loc.s - at.s) % L + 1.5 * L) % L - L / 2); looked++; const k = A.m * 100 + c.id; run[k] = d > 30 || l > 30 ? (run[k] || 0) + 1 : 0; if (run[k] > 15) bad.push([W.t.toFixed(1), c.id, d.toFixed(0), l.toFixed(0)]); }
+      { const T = A.race.track, i = c.loc.i; F1.Tracks.locate(T, c.x, c.y, -1, at); if (Math.hypot(T.x[i] - c.x, T.y[i] - c.y) < Math.hypot(T.x[at.i] - c.x, T.y[at.i] - c.y) + 1) at.s = c.loc.s; } const d = Math.abs(b.pdist - q[c.id][0]), l = Math.abs(((c.loc.s - at.s) % L + 1.5 * L) % L - L / 2); looked++; const k = A.m * 100 + c.id; run[k] = d > 30 || l > 30 ? (run[k] || 0) + 1 : 0; if (run[k] > 15) bad.push([W.t.toFixed(1), c.id, d.toFixed(0), l.toFixed(0)]); }
   });
   say(!bad.length && looked > 1000, 'place', `${quiet.length} times silent for 3 to 12 s on ${TRACK}: ${looked} places looked at, ${bad.length} wrong${bad.length ? `, the first at ${bad[0][0]} s, car ${bad[0][1]}, distance ${bad[0][2]} m out, on the road ${bad[0][3]} m from where it is drawn; cars ${[...new Set(bad.map(x => x[1]))].join(', ')}, until ${bad[bad.length - 1][0]} s` : ''}`);
 };
@@ -620,7 +649,7 @@ T.silent = async () => {
 T.room = async () => {
   if (!process.env.ROOMS) { say(true, 'room', 'not run: ROOMS=ws://127.0.0.1:8970 with the room server running'); return; }
   page(); document.querySelector = document.querySelector || (() => null);
-  const N = page(), G = globalThis, keep = { rtc: G.RTCPeerConnection, ws: G.WebSocket, gm: F1.Game }, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, sockets = [], peers = new Map(), url = process.env.ROOMS;
+  const N = page(), G = globalThis, keep = { rtc: G.RTCPeerConnection, ws: G.WebSocket, gm: F1.Game }, bad = [], slowIn = [], ck = (ok, what) => { if (!ok) bad.push(what); }, sockets = [], peers = new Map(), url = process.env.ROOMS;
   const two = [N]; for (let i = 0; i < 9; i++) { F1.Net = null; two.push(page()); } F1.Net = N; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {} };
   G.WebSocket = class extends keep.ws { constructor(u) { super(u, { headers: { Origin: 'http://localhost:8961' } }); sockets.push(this); } };
   G.RTCPeerConnection = class {
@@ -653,12 +682,19 @@ T.room = async () => {
   const n0 = H.players.size + H.invites.size; for (const m of ['{"t":"join","from":{}}', '{"t":"join","from":"UPPER"}', '[1]', 'null', '{"t":"answer","from":"abcd","code":5}', '{"t":"offer","to":"abcd","code":"slip-<b>"}', '{', '{"t":"join","__proto__":{"from":"abcd"}}', 'x'.repeat(9000)]) sockets.filter(q => q.readyState === 1).forEach(q => q.onmessage({ data: m })); await rest(80); ck(H.players.size + H.invites.size === n0, 'rubbish from the server was taken');
   // a flood at the door costs a few connections, not hundreds
   for (let i = 0; i < 300; i++) H.asked({ t: 'join', from: 'flood' + i }, H.wire); await rest(100); ck(H.invites.size <= 10, `a flood opened ${H.invites.size} connections`);
-  // the host leaves: the room is gone. No server, and one that never answers: said within three seconds or so
+  // a server that is slow to answer a guest: five seconds; and one that does not answer at all until it is asked again
+  { const net = require('net'), at = new URL(url), waits = [5000]; const slowly = net.createServer(q => { const ms = waits.length ? waits.shift() : 0, got = []; const keepIt = d => got.push(d); q.on('error', () => {}); q.on('data', keepIt); if (ms < 0) return; setTimeout(() => { const o = net.connect(+at.port, at.hostname, () => { q.off('data', keepIt); for (const d of got) o.write(d); q.pipe(o); o.pipe(q); }); o.on('error', () => q.destroy()); q.on('close', () => o.destroy()); }, ms); });
+    await new Promise(k => slowly.listen(0, '127.0.0.1', k)); const c0 = H.cloud.code; H.kick(H.players.get(more[2].me).id); ck(await until(() => H.cloud.state === 'open' && H.cloud.code !== c0), 'no new room');
+    N.CFG.cloud = 'ws://127.0.0.1:' + slowly.address().port; for (const p of two) p.CFG.cloud = N.CFG.cloud;
+    for (const [what, w, ms] of [['after 5 s', 5000, 9000], ['only the second time', -1, 14000]]) { waits.length = 0; waits.push(w); const t = Date.now(), q = join(8, H.cloud.code), ok = await until(() => q.state === 'lobby' || q.over, ms) && q.state === 'lobby'; ck(ok, `a server that answers ${what}: ${q.state} ${q.why}`); slowIn.push(((Date.now() - t) / 1000).toFixed(1)); q.leave(); await until(() => ![...H.players.values()].some(p => p.name === 'Guest 8')); await rest(200); }
+    N.CFG.cloud = url; for (const p of two) p.CFG.cloud = url; slowly.close(); }
+  // the host leaves: the room is gone. No server, and one that never answers: the host's side says so within three seconds or
+  // so, the guest's after it has asked twice
   const last = H.cloud.code; H.leave(); await rest(150); const e = join(8, last); ck(await until(() => e.over) && e.why === 'noroom', 'the host has left: ' + e.why);
   const mute = require('net').createServer(() => {}); await new Promise(k => mute.listen(0, '127.0.0.1', k)); const took = [];
-  for (const [what, to] of [['no server', 'ws://127.0.0.1:9'], ['a mute server', 'ws://127.0.0.1:' + mute.address().port]]) { N.CFG.cloud = to; const t = Date.now(), h2 = N.host({ name: 'Host', team: 0, driver: 0 }), g3 = join(1, code); h2.openRoom(N.cloudWire); ck(await until(() => h2.cloud.state === 'off' && g3.over, 5000) && g3.why === 'noserver', `${what}: ${h2.cloud.state} ${g3.why}`); took.push(((Date.now() - t) / 1000).toFixed(1)); ck((await h2.invite()).code.startsWith('slip-'), what + ': no link either'); h2.leave(); }
+  for (const [what, to] of [['no server', 'ws://127.0.0.1:9'], ['a mute server', 'ws://127.0.0.1:' + mute.address().port]]) { N.CFG.cloud = to; const t = Date.now(), h2 = N.host({ name: 'Host', team: 0, driver: 0 }), g3 = join(1, code); h2.openRoom(N.cloudWire); ck(await until(() => h2.cloud.state === 'off', 5000) && await until(() => g3.over, 19000) && g3.why === 'noserver', `${what}: ${h2.cloud.state} ${g3.why}`); took.push(((Date.now() - t) / 1000).toFixed(1)); ck((await h2.invite()).code.startsWith('slip-'), what + ': no link either'); h2.leave(); }
   mute.close(); for (const q of sockets) q.close(); N.CFG.cloud = ''; G.RTCPeerConnection = keep.rtc; G.WebSocket = keep.ws; F1.Game = keep.gm;
-  say(!bad.length, 'room', bad.length ? bad.join('; ') : `a code, a wrong one, two at once, a break, a race, a full room, somebody shown out, rubbish, a flood, the host gone; no server noticed after ${took[0]} s, a mute one after ${took[1]} s`);
+  say(!bad.length, 'room', bad.length ? bad.join('; ') : `a code, a wrong one, two at once, a break, a race, a full room, somebody shown out, rubbish, a flood, the host gone; in after ${slowIn[0]} s when the server took 5 s, after ${slowIn[1]} s when it answered only the second time; no server noticed after ${took[0]} s, a mute one after ${took[1]} s`);
 };
 // js/game.js launch with a made up page: a multiplayer race given up at any moment of its loading, another race started at once
 T.quit = async () => {

@@ -1729,7 +1729,7 @@
     // the player: a time penalty for passing under the safety car (sim), a speed cap (arcade)
     for (const p of race.net ? race.net.humans : [race.player]) if (p && !p.retired && !p.finished) {
       // (a car that dived into the pits, broke down or crashed has not been overtaken)
-      const passed = race.sim && race.green && p.pos < p.scPos && race.time > p.scPenT && !p.inPit && race.cars.some(o => o !== p && o.scPos < p.scPos && o.pos > p.pos && !o.inPit && !o.retired && !o.incident && !(o.brain && o.brain.pit));
+      const passed = race.sim && race.green && p.pos < p.scPos && race.time > p.scPenT && !p.inPit && race.cars.some(o => o !== p && o.scPos < p.scPos && o.pos > p.pos && !o.inPit && !o.retired && !o.incident && !(o.brain && o.brain.pit) && (!race.net || race.net.known(p) && race.net.known(o)));
       if (passed) { p.penalty += 5; p.scPenT = race.time + 6; if (race.net) race.net.penalty(p, 5); event(race, 'penalty', p, 'OVERTAKING UNDER SAFETY CAR  +5 SEC'); }
       if (!race.net) race.cars.forEach(o => { o.scPos = o.pos; });
     }
