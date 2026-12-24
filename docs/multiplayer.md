@@ -312,6 +312,8 @@ The players are strangers to each other. So:
   shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark belongs to
   the browser's key (`docs/moderation.md`), so it holds for one browser and not for a whole home.
 - **Ghosts** among strangers are the room's own setting (`ghosts`), which an open race keeps on.
+- **Collision penalties** (js/stewards.js) are always on normal (`collisions`): the host cannot change them, and a guest's
+  game takes nothing else from a host.
 
 The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next
 circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
