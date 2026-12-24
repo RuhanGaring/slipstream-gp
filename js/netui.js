@@ -83,6 +83,9 @@
     return '';
   }
 
+  // what js/ui.js hands over with the screen: its own parts, the flags, the way to another screen
+  let page = null;
+
   // ---------- circuits ----------
   // every circuit that can be raced here: the game's, the player's imports, and saved generated ones
   function circuits() {
@@ -96,7 +99,7 @@
   function about(id) {
     if (!id) return null; const had = known.get(id); if (had) return had;
     const c = circuits().find(c => c.id === id), tr = (F1.Premade && F1.Premade[id]) || (F1.Race.hasTrack && F1.Race.hasTrack(id) ? F1.Race.getTrack(id) : null); if (!c && !tr) return null;
-    const d = c && c.def, a = { id, name: c ? c.name : tr.name, kind: c ? c.kind : '', flag: d && F1.UI.FLAGS[d.flag] || '', country: d && d.country || '', blurb: d && d.blurb || '', km: tr ? tr.L / 1000 : c && c.km || 0, corners: tr ? tr.apexes.length : c && c.corners || 0, svg: '' };
+    const d = c && c.def, a = { id, name: c ? c.name : tr.name, kind: c ? c.kind : '', flag: d && page.FLAGS[d.flag] || '', country: d && d.country || '', blurb: d && d.blurb || '', km: tr ? tr.L / 1000 : c && c.km || 0, corners: tr ? tr.apexes.length : c && c.corners || 0, svg: '' };
     const P = []; if (tr) { const n = Math.min(320, tr.N); for (let k = 0; k < n; k++) { const i = Math.floor(k / n * tr.N); P.push([tr.x[i], tr.y[i]]); } } else if (c.pts) for (let i = 0; i < c.pts.length; i += 2) P.push([c.pts[i], c.pts[i + 1]]);
     if (P.length > 2) {
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -139,16 +142,13 @@
     while (at) { const c = at; at = at.nextSibling; c.remove(); }
   }
 
-  const screen = X => (opts = {}) => {
-    const over = opts && opts.back === 'pause'; // (out of the race's menu, to report somebody)
-    const { UI } = X, el = X.h('div', 'wk'), root = E('div', 'mp'); el.appendChild(root); let feet = X.foot([['ESC', 'back']]), footSig = ''; el.appendChild(feet);
-    let acts = new Map(), scr = null, view = null, armed = 0, took = '', tookT = 0, late = 0, ready = null, was = null, tabs = [];
-    const S = () => Net.session, live = () => UI.cur && UI.cur.el === el, T = F1.Data.TEAMS;
-    const rooms = () => !!Net.CFG.cloud, snd = n => { const a = F1.Audio.ui; if (a && a[n]) a[n](); };
-
-    // ----- parts -----
+  // The screen in five parts. P is what they share: what the player may choose now (acts), the pages (home, lobby, ...), and what
+  // is drawn and by whom. Each part puts in P what the others take from it. First: the pieces all pages are made of, and what
+  // the player does
+  function parts(P) {
+    const { X, T, snd, rooms, S, root } = P;
     // something one can choose: its name, what it does; o: left, right (a value), focus (looked at), first (where the focus begins)
-    function it(e, id, fn, o = {}) { e.setAttribute('data-id', id); if (!e.hasAttribute('data-key')) e.setAttribute('data-key', id); e.setAttribute('role', 'button'); acts.set(id, Object.assign({ fn }, o)); return e; }
+    function it(e, id, fn, o = {}) { e.setAttribute('data-id', id); if (!e.hasAttribute('data-key')) e.setAttribute('data-key', id); e.setAttribute('role', 'button'); P.acts.set(id, Object.assign({ fn }, o)); return e; }
     const btn = (id, text, fn, cls, more) => it(E('div', 'mp-btn' + (cls ? ' ' + cls : ''), E('span', '', text), more && E('small', '', more)), id, fn);
     // a choice in large words, with one line about it
     const say = (id, text, small, fn, o) => it(E('div', 'mp-w', E('b', '', text), E('small', '', small)), id, fn, o);
@@ -160,46 +160,46 @@
     const map = (id, cls) => { const a = about(id); return E('div', 'mp-map ' + (cls || ''), a && a.svg ? { html: a.svg, 'data-same': id, key: 'map' + id } : { key: 'map-' }); };
     const flag = a => a && a.flag && E('span', 'mp-flag', { html: a.flag, 'data-same': a.id });
     const chip = (q, fly) => E('span', 'mp-chip', { vars: team(q.team), 'data-fly': fly }, String(T[q.team].drivers[q.driver][3]));
-    const K = { report: s => M() && s.pub && M().people(s).some(x => !x.can) && btn('repo', 'Report a driver', () => { V.rep = V.repDone = null; go('report'); }), muted: s => !!(M() && s.pub && M().muted()), E, it, btn, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => draw(), X, word };
+    const K = { report: s => M() && s.pub && M().people(s).some(x => !x.can) && btn('repo', 'Report a driver', () => { V.rep = V.repDone = null; go('report'); }), muted: s => !!(M() && s.pub && M().muted()), E, it, btn, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => P.draw(), X, word };
     async function copy(text, tag) {
       let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const i = document.createElement('input'); i.value = text; i.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(i); i.select(); try { ok = document.execCommand('copy'); } catch (x) { /* neither way */ } i.remove(); }
-      V.copied = ok ? tag : ''; V.err = ok ? '' : ERR.copy; draw(); clearTimeout(copy.t); copy.t = setTimeout(() => { V.copied = ''; draw(); }, 4000);
+      V.copied = ok ? tag : ''; V.err = ok ? '' : ERR.copy; P.draw(); clearTimeout(copy.t); copy.t = setTimeout(() => { V.copied = ''; P.draw(); }, 4000);
     }
     // (the browser may ask whether the page may read what was copied; Ctrl V anywhere on the page always works)
-    const paste = async then => { let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { V.err = ERR.paste; draw(); return; } then(t); };
-    const go = at => { V.at = at; V.err = ''; V.copied = ''; V.open = -1; V.look = ''; draw(); };
+    const paste = async then => { let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { V.err = ERR.paste; P.draw(); return; } then(t); };
+    const go = at => { V.at = at; V.err = ''; V.copied = ''; V.open = -1; V.look = ''; P.draw(); };
 
     // ----- what the player does -----
     const myself = () => ({ name: me.name, team: me.team, driver: me.driver, set: me.set });
-    const host = () => { const s = Net.host(myself()); go(''); s.pick(lastTrack()); if (rooms()) s.openRoom(Net.cloudWire); draw(); };
-    const resume = () => { V.at = ''; V.err = ''; const s = NP.resume(myself()); if (s) { if (!s.track) s.pick(lastTrack()); if (rooms()) s.openRoom(Net.cloudWire); } draw(); };
-    async function invite() { V.offer = null; go('invite'); const s = S(); try { const q = await s.invite(); if (S() === s) { V.offer = q; draw(); } } catch (e) { if (S() === s) { V.err = 'The browser could not make a link: ' + (e.message || e); draw(); } } }
+    const host = () => { const s = Net.host(myself()); go(''); s.pick(lastTrack()); if (rooms()) s.openRoom(Net.cloudWire); P.draw(); };
+    const resume = () => { V.at = ''; V.err = ''; const s = NP.resume(myself()); if (s) { if (!s.track) s.pick(lastTrack()); if (rooms()) s.openRoom(Net.cloudWire); } P.draw(); };
+    async function invite() { V.offer = null; go('invite'); const s = S(); try { const q = await s.invite(); if (S() === s) { V.offer = q; P.draw(); } } catch (e) { if (S() === s) { V.err = 'The browser could not make a link: ' + (e.message || e); P.draw(); } } }
     async function take(text) {
-      const s = S(); if (!s || !text.trim() || text === took && now() - tookT < 4000) return; took = text; tookT = now(); // (a box tells of a paste twice)
-      const e = await s.take(text); V.err = e ? ERR[e === 'own' ? 'ownHost' : e] || ERR.cut : ''; if (!e) V.at = 'joining'; draw();
+      const s = S(); if (!s || !text.trim() || text === P.took && now() - P.tookT < 4000) return; P.took = text; P.tookT = now(); // (a box tells of a paste twice)
+      const e = await s.take(text); V.err = e ? ERR[e === 'own' ? 'ownHost' : e] || ERR.cut : ''; if (!e) V.at = 'joining'; P.draw();
     }
     async function join(text) {
       if (S()) return;
-      const c = Net.Codes.read(text); if (c.err || c.kind !== 0 || !c.same) { V.err = c.err ? ERR[c.err] : c.kind !== 0 ? ERR.ownGuest : ERR.version; V.link = ''; draw(); return; }
-      V.err = ''; V.link = ''; V.code = ''; V.at = 'answer'; const s = Net.guest(myself()); draw();
+      const c = Net.Codes.read(text); if (c.err || c.kind !== 0 || !c.same) { V.err = c.err ? ERR[c.err] : c.kind !== 0 ? ERR.ownGuest : ERR.version; V.link = ''; P.draw(); return; }
+      V.err = ''; V.link = ''; V.code = ''; V.at = 'answer'; const s = Net.guest(myself()); P.draw();
       const a = await s.answer(text); if (S() !== s) return;
-      if (a.err) { s.end('left'); V.at = 'join'; V.err = ERR[a.err === 'own' ? 'ownGuest' : a.err] || ERR.cut; draw(); return; }
+      if (a.err) { s.end('left'); V.at = 'join'; V.err = ERR[a.err === 'own' ? 'ownGuest' : a.err] || ERR.cut; P.draw(); return; }
       V.code = a.code; copy(a.code, 'code');
     }
     // into a room by its code
     const enter = text => {
-      if (S()) return; const c = Net.roomOf(text); if (!c) { V.err = ERR.room; V.at = 'join'; draw(); return; }
-      V.err = ''; V.link = ''; V.room = c; V.at = 'join'; Net.guest(myself()).enterRoom(c, Net.cloudWire); draw();
+      if (S()) return; const c = Net.roomOf(text); if (!c) { V.err = ERR.room; V.at = 'join'; P.draw(); return; }
+      V.err = ''; V.link = ''; V.room = c; V.at = 'join'; Net.guest(myself()).enterRoom(c, Net.cloudWire); P.draw();
     };
     const pasted = t => (Net.Codes.read(t).err === 'none' ? enter(t) : join(t));
     const quit = () => { const s = S(); if (s) s.leave(); V.offer = null; V.code = ''; V.tab = 'grid'; go(''); };
     // leaving a lobby with people in it takes two presses
-    const sure = () => now() - armed < 3000;
-    const leave = () => { const s = S(); if (s && s.players.size > 1 && !sure()) { armed = now(); draw(); setTimeout(draw, 3050); return; } armed = 0; quit(); };
-    const mine = o => { Object.assign(me, o); keep(); const s = S(); if (s && s.state === 'lobby') s.mine(o); else draw(); };
+    const sure = () => now() - P.armed < 3000;
+    const leave = () => { const s = S(); if (s && s.players.size > 1 && !sure()) { P.armed = now(); P.draw(); setTimeout(P.draw, 3050); return; } P.armed = 0; quit(); };
+    const mine = o => { Object.assign(me, o); keep(); const s = S(); if (s && s.state === 'lobby') s.mine(o); else P.draw(); };
     const forget = () => { Net.last = ''; };
     // ----- open races: what the player does -----
-    const openRaces = () => { forget(); go('open'); if (M()) M().look(); }, told = p => Promise.resolve(p).then(w => { if (typeof w === 'string' && w && S()) V.err = w; draw(); });
+    const openRaces = () => { forget(); go('open'); if (M()) M().look(); }, told = p => Promise.resolve(p).then(w => { if (typeof w === 'string' && w && S()) V.err = w; P.draw(); });
     const hostOpen = () => { const o = O(), id = lastTrack(); go('open'); told(o.host({ track: o.may(id) ? id : '', set: me.set || {} })); };
     const lastRoom = () => V.room || (NP && NP.again()) || '';
 
@@ -220,8 +220,14 @@
       return E('section', 'mp-me', { key: 'me', vars: team(c.team) }, myName(), it(E('div', 'mp-f mp-pick', E('span', '', 'Your car'), E('div', '', E('i', 'mp-no', String(d[3])), E('b', '', t.name), icon('right'))), 'mycar', () => go('car')));
     }
     const privacy = () => p('mp-note', { key: 'note' }, 'Players connect directly to each other, so everybody in a room can see each other\u2019s internet address. Only play with people you know. To find your own address the browser asks a server of Cloudflare and one of Google, so they see it too.' + (rooms() ? ' Room codes go through a small server of this game at Cloudflare; the race does not.' : ''));
+    Object.assign(P, { hero, head, error, p, say, resume, enter, host, forget, go, openRaces, person, privacy, lastRoom, join, field, it, btn, paste,
+      pasted, quit, copy, take, team, car, invite, told, K, map, flag, sure, leave, myCar, mine, myName, hostOpen });
+  }
 
-    // ----- first pages -----
+  // hosting, joining, an invitation, and the end of a session
+  function firstPages(P) {
+    const { rooms, hero, head, error, p, say, resume, enter, host, forget, go, openRaces, person, privacy, lastRoom, join, field, it, snd, root, btn,
+      paste, pasted, quit, copy, take } = P;
     function home() {
       const last = Net.last && ENDED[Net.last]; if (last) return ended(V.pub && O() ? [last[0], O().why(Net.last) || last[1], Net.last === 'version' || Net.last === 'broke' ? last[2] : ['open', 'host']] : last);
       const c = rooms() && NP && NP.again(), R = NP && NP.saved(), own = !R && rooms() && NP && NP.kept();
@@ -254,11 +260,11 @@
       if (V.link) return [hero(), head('You have an invitation'), E('section', 'mp-in', { key: 'inv' }, error(), p('mp-lead', 'Joining connects you directly to the host.'), E('div', 'mp-ws', say('go', 'Join the race', 'Nothing is connected until you press this', () => join(V.link), { first: 1 }), say('back', 'Not now', '', () => { V.link = ''; go(''); }))), person(), privacy()];
       if (V.room && V.asked) return [hero(), head('You are invited'), E('section', 'mp-in', { key: 'asked' }, error(), p('mp-lead', 'to this room:'), cells(V.room, 'show'), E('div', 'mp-ws', say('go', 'Join the room', 'Nothing is connected until you press this', () => enter(V.room), { first: 1 }), say('back', 'Not now', '', () => { V.room = ''; V.asked = 0; go(''); }))), person(), privacy()];
       const full = Net.roomOf(V.room), pad = F1.Game.usingPad, code = rooms();
-      const box = code && field('code', 'Room code', V.room, { max: 5000, cls: 'mp-code-in', input: (v, i) => { if (Net.Codes.read(v).err !== 'none') { V.room = ''; i.value = ''; join(v); return; } typed(v); if (i.value !== V.room) i.value = V.room; draw(); if (Net.roomOf(V.room)) { i.blur(); focusOn('go'); } }, after: cells(V.room) });
+      const box = code && field('code', 'Room code', V.room, { max: 5000, cls: 'mp-code-in', input: (v, i) => { if (Net.Codes.read(v).err !== 'none') { V.room = ''; i.value = ''; join(v); return; } typed(v); if (i.value !== V.room) i.value = V.room; P.draw(); if (Net.roomOf(V.room)) { i.blur(); P.focusOn('go'); } }, after: cells(V.room) });
       return [hero(), head('Join a race'),
         E('section', 'mp-in', { key: 'join' }, p('mp-lead', code ? 'Type the code the host has told you.' : 'Paste the link the host sent you.'), error(), box,
           !code && field('link', 'Link or code from the host', '', { max: 5000, hint: 'Paste it here', input: v => { if (v.length > 40) join(v); }, done: v => { if (v.trim()) join(v); } }),
-          code && pad && E('div', 'mp-keys', { key: 'keys' }, [...LETTERS].map(c => it(E('span', 'mp-k', c), 'k' + c, () => { if (V.room.length < 6) V.room += c; if (V.room.length === 6) { draw(); focusOn('go'); } else draw(); })), it(E('span', 'mp-k wide', 'Delete'), 'kdel', () => { V.room = V.room.slice(0, -1); draw(); })),
+          code && pad && E('div', 'mp-keys', { key: 'keys' }, [...LETTERS].map(c => it(E('span', 'mp-k', c), 'k' + c, () => { if (V.room.length < 6) V.room += c; if (V.room.length === 6) { P.draw(); P.focusOn('go'); } else P.draw(); })), it(E('span', 'mp-k wide', 'Delete'), 'kdel', () => { V.room = V.room.slice(0, -1); P.draw(); })),
           E('div', 'mp-row', code && it(E('div', 'mp-go' + (full ? '' : ' off'), { key: 'go' }, E('b', '', 'Join')), 'go', () => (full ? enter(V.room) : (snd('back'), root.querySelector('[data-id=code] input').focus()))), btn('paste', 'Paste and join', () => paste(pasted)), btn('back', 'Back', () => { V.room = ''; V.asked = 0; go(''); })),
           code && p('mp-small', 'A link from the host works here too: copy it, then press Paste and join.')),
         person(), privacy()];
@@ -276,8 +282,12 @@
           E('li', '', E('b', '', 'Paste the code they send back'), E('div', 'mp-row', field('ans', 'Your friend\u2019s answer', '', { max: 5000, hint: 'Paste it here', input: v => { if (v.length > 40) take(v); }, done: v => take(v) }), btn('paste', 'Paste', () => paste(take))))),
         E('div', 'mp-row', btn('lob', 'Back to the lobby', () => go('')))), privacy()];
     }
+    Object.assign(P, { cells, joinView, home, joining, inviteView, typed });
+  }
 
-    // ----- the lobby -----
+  // the lobby: the grid, the rules, the circuit, the one main action
+  function lobbyPages(P) {
+    const { T, team, car, btn, go, it, copy, invite, rooms, told, p, K, map, flag, snd, cells, head, sure, leave } = P;
     // a player's state in words, and whether it is good (ok), on its way (wait) or stops the race (bad)
     function state(s, q) {
       if (q.away) return ['In the race', 'wait']; if (q.trk === 'busy') return ['Checking the circuit', 'wait']; if (q.trk === 'none') return ['Circuit missing', 'bad']; if (q.trk === 'diff') return ['Circuit differs', 'bad'];
@@ -295,8 +305,8 @@
         E('i', 'mp-box'), E('b', 'mp-no', String(d[3])), E('div', 'mp-who' + (q.name.length > 11 ? ' long' : ''), E('b', '', q.name), E('small', '', t.name), kit(s, q) && E('small', 'mp-kit', kit(s, q))),
         E('div', 'mp-st', c === 'ok' && q.id !== 0 && icon('check'), E('span', '', w), my && q.id !== 0 && E('em', '', 'You')), E('div', 'mp-lit', { key: 'lit' + q.team }, car(q.team), E('div', 'mp-on2', car(q.team))),
         q.id !== 0 || s.me !== 0 ? (q.id === 0 ? null : signal(q.rtt || 0)) : null, said && E('div', 'mp-said', { key: 'said' }, said),
-        open && E('div', 'mp-acts', { key: 'acts' }, kit(s, q) && E('small', 'mp-kit', kit(s, q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
-      return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; draw(); if (!open) focusOn('mute'); } }, open ? { right: () => focusOn('mute') } : undefined);
+        open && E('div', 'mp-acts', { key: 'acts' }, kit(s, q) && E('small', 'mp-kit', kit(s, q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; P.draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); P.draw(); setTimeout(P.draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; P.draw(); P.focusOn('p' + q.id); })));
+      return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; P.draw(); if (!open) P.focusOn('mute'); } }, open ? { right: () => P.focusOn('mute') } : undefined);
     }
     const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : s.code || '');
     function grid(s) {
@@ -319,18 +329,18 @@
         const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: k }, E('span', 'mp-on', E('span', 'mp-nm', other(k) && mark(), NAMES[k][0]), E('small', '', fixed && k === 'champ' ? 'It has begun. End it on the Standings page' : typeof NOTE[k] === 'object' ? NOTE[k][s.set[k]] : NOTE[k])), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', word(k, s.set[k])), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
         return s.host ? it(e, 's-' + k, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
       };
-      const sureOpen = now() - (V.sureOpen || -9e9) < 3000, open = s.host && !s.pub && O() && rooms() && it(E('div', 'mp-opt mp-kind', { key: 'who' }, E('span', 'mp-on', 'Who can join', E('small', '', sureOpen ? 'Strangers can come in then, and it cannot be undone.' : 'Friends with the code or the link. Press to let everybody in.')), E('span', 'mp-ov', E('b', '', sureOpen ? 'Press again' : 'Friends'), icon('right'))), 'who', () => { if (!sureOpen) { V.sureOpen = now(); draw(); setTimeout(draw, 3050); return; } V.sureOpen = 0; told(O().make(s)); });
+      const sureOpen = now() - (V.sureOpen || -9e9) < 3000, open = s.host && !s.pub && O() && rooms() && it(E('div', 'mp-opt mp-kind', { key: 'who' }, E('span', 'mp-on', 'Who can join', E('small', '', sureOpen ? 'Strangers can come in then, and it cannot be undone.' : 'Friends with the code or the link. Press to let everybody in.')), E('span', 'mp-ov', E('b', '', sureOpen ? 'Press again' : 'Friends'), icon('right'))), 'who', () => { if (!sureOpen) { V.sureOpen = now(); P.draw(); setTimeout(P.draw, 3050); return; } V.sureOpen = 0; told(O().make(s)); });
       const ch = NP && !s.host ? NP.changed(s) : {}, seen = k => E('div', 'mp-opt see', { key: k }, E('span', 'mp-on', NAMES[k][0]), E('span', 'mp-ov', k in ch && E('s', '', word(k, ch[k])), E('b', k in ch ? 'new' : '', word(k, s.set[k]))));
       const base = usual(s.set), other = k => s.set[k] !== base[k], G = GROUPS.map(([id, h, L]) => [id, h, L.filter(k => shows(k, s.set) && !(s.pub && O() && O().fixed(k)))]).filter(g => g[2].length), mark = () => E('i', 'mp-mod', { role: 'img', 'aria-label': 'Not the default' }), odd = G.flatMap(g => g[2].filter(other)), many = odd.length === 1 ? 'One rule is not the default.' : `${odd.length} rules are not the default.`;
       if (!s.host) {
         // a guest reads what is different here, and everything when they ask for it
         const L = G.map(([id, h, A]) => [id, h, A.filter(k => V.allRules || other(k) || k in ch)]).filter(g => g[2].length);
-        return E('div', 'mp-rules', { key: 'rules' }, E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', (V.allRules ? 'All rules.' : odd.length ? many : 'All rules are the default ones.') + ' The host sets them.'), btn('allr', V.allRules ? 'Only what differs' : 'Show all rules', () => { V.allRules = !V.allRules; draw(); })),
+        return E('div', 'mp-rules', { key: 'rules' }, E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', (V.allRules ? 'All rules.' : odd.length ? many : 'All rules are the default ones.') + ' The host sets them.'), btn('allr', V.allRules ? 'Only what differs' : 'Show all rules', () => { V.allRules = !V.allRules; P.draw(); })),
           L.map(([id, h, A]) => E('section', '', { key: id }, E('h3', '', h), A.map(seen))));
       }
       const at = G.find(g => g[0] === V.grp) || G[0], back = odd.filter(k => allowed(k, s.set).length > 1), put = o => { s.setup(o); me.set = s.set; keep(); }, undo = V.undo && !back.length;
       return E('div', 'mp-rules host', { key: 'rules' }, E('div', 'mp-kinds', { key: 'kinds' }, N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open),
-        E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; draw(); }); }),
+        E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; P.draw(); }); }),
           (back.length > 0 || undo) && E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', undo ? 'All rules are the default ones.' : many), undo ? btn('undo', 'Undo', () => { const o = V.undo; V.undo = null; put(o); }) : btn('usual', 'Back to the defaults', () => { V.undo = Object.fromEntries(back.map(k => [k, s.set[k]])); put(Object.fromEntries(back.map(k => [k, base[k]]))); }))),
         E('section', '', { key: at[0], 'aria-label': at[1] }, at[2].map(row)));
     }
@@ -358,10 +368,10 @@
       const o = s.pub && O() && O().room(s); if (o && !(R && R.on)) {
         if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me)) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null) small = o.why === 'time' ? 'It starts by itself, everybody has waited long enough.' : my || s.host ? 'It starts by itself in a moment.' : 'It starts by itself in a moment. Without you on the grid if you are not ready.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
       }
-      act = { label, off, fn, yes };
+      P.act = { label, off, fn, yes };
       return E('div', 'mp-do', { key: 'do' }, small && p('mp-why' + (off ? '' : ' ok'), { role: 'status', key: 'why' }, small), it(E('div', 'mp-go' + (off ? ' off' : '') + (yes ? ' yes' : ''), { key: 'go' }, yes && icon('check'), E('b', '', label), yes && E('small', '', 'Press again to undo')), 'go', fn, { first: !off }));
     }
-    let act = null;
+    
     // seconds that run down by themselves (the timer below writes them)
     const secs = (ms, cls) => E('b', cls + (ms <= 5000 ? ' last' : ''), { 'data-till': Math.round(now() + ms) }, String(Math.ceil(ms / 1000)));
     // the room's code, to be told, copied or sent
@@ -375,12 +385,12 @@
     function lobby(s) {
       const R = NP ? NP.room(s) : {}, log = NP ? NP.saidLog(s) : [], C = R.champ, last = R.after, L = [['grid', 'Grid'], ['rules', 'Rules']];
       if (s.players.size > 1) L.push(['talk', 'Messages']); if (C) L.push(['table', C.over ? 'Final standings' : 'Standings']); if (last) L.push(['result', 'Last race']);
-      if (!L.some(t => t[0] === V.tab)) V.tab = 'grid'; tabs = L.map(t => t[0]);
+      if (!L.some(t => t[0] === V.tab)) V.tab = 'grid'; P.tabs = L.map(t => t[0]);
       const fresh = log.length > 0 && log[log.length - 1].t > (V.read || 0) && log[log.length - 1].id !== s.me; if (V.tab === 'talk') V.read = now();
       const main = V.tab === 'rules' ? rules(s) : V.tab === 'talk' ? PU.talk(K, s) : V.tab === 'table' ? PU.table(K, s, R) : V.tab === 'result' ? PU.result(K, s, R) : grid(s);
       const T0 = { host: ((s.list()[0] || {}).name || 'The host') + (s.pub ? '\u2019s open race' : '\u2019s lobby') };
       return [head(T0.host, room(s)),
-        E('nav', 'mp-tabs', { key: 'tabs', role: 'tablist' }, E('span', 'key', F1.Game.usingPad ? 'LB' : 'Q'), L.map(([k, n]) => it(E('div', 'mp-tab' + (V.tab === k ? ' on' : ''), { role: 'tab', 'aria-selected': V.tab === k }, E('span', '', n), k === 'grid' && E('small', '', `${s.players.size} of ${Net.CFG.MAX}`), k === 'talk' && fresh && V.tab !== 'talk' && E('em', 'mp-dot', 'New')), 'tab-' + k, () => { V.tab = k; V.open = -1; draw(); })), E('span', 'key', F1.Game.usingPad ? 'RB' : 'E'),
+        E('nav', 'mp-tabs', { key: 'tabs', role: 'tablist' }, E('span', 'key', F1.Game.usingPad ? 'LB' : 'Q'), L.map(([k, n]) => it(E('div', 'mp-tab' + (V.tab === k ? ' on' : ''), { role: 'tab', 'aria-selected': V.tab === k }, E('span', '', n), k === 'grid' && E('small', '', `${s.players.size} of ${Net.CFG.MAX}`), k === 'talk' && fresh && V.tab !== 'talk' && E('em', 'mp-dot', 'New')), 'tab-' + k, () => { V.tab = k; V.open = -1; P.draw(); })), E('span', 'key', F1.Game.usingPad ? 'RB' : 'E'),
           it(E('div', 'mp-tab mp-leave' + (sure() ? ' sure' : ''), E('span', '', sure() ? 'Press again' : s.host ? (s.pub ? 'Close the race' : 'Close the lobby') : 'Leave')), 'leave', leave)),
         E('main', 'mp-main', { key: 'main', 'data-tab': V.tab }, (V.err || s.said || R.told || s.pub && M() && M().notice(s)) && news(s, R), main), E('aside', 'mp-side', { key: 'side' }, circuit(s), action(s))];
     }
@@ -389,16 +399,21 @@
       const t = R.told, n = s.pub && M() && M().notice(s), w = V.err || n && n.text || (s.said === 'failed' ? 'A player could not be connected. Try once more, or invite them by link.' : s.said ? s.said + '.' : t ? { vote: `The vote went to ${t[1]}.`, host: `The host has chosen ${t[1]}.`, again: `A rematch on ${t[1]}.` }[t[0]] : '');
       return p('mp-news' + (V.err ? ' mp-err' : ''), { key: 'news', role: 'status' }, w);
     }
+    Object.assign(P, { secs, signal, kinds, lobby });
+  }
 
-    // ----- the circuits, your car, the kinds of race: a page each -----
+  // circuits, car, kinds of race, open races, decisions and reports
+  function otherPages(P) {
+    const { it, map, go, head, flag, p, S, myCar, T, team, snd, mine, car, myName, btn, secs, signal, told, host, hostOpen, error, root, over, say,
+      kinds } = P;
     function circuitsView(s) {
       const L = circuits().filter(c => !s.pub || !O() || O().may(c.id)), on = s.track && s.track.id, look = L.find(c => c.id === V.look) || L.find(c => c.id === on) || L[0], A = about(look.id); const H = [];
-      for (const c of L) H.push(it(E('div', 'mp-tile' + (c.id === on ? ' on' : ''), map(c.id, 'small'), E('b', '', c.name), E('small', '', c.kind)), 'c-' + c.id, () => { me.track = c.id; keep(); s.pick(c.id); go(''); }, { first: c.id === on, focus: () => { if (V.look !== c.id) { V.look = c.id; draw(); } } }));
+      for (const c of L) H.push(it(E('div', 'mp-tile' + (c.id === on ? ' on' : ''), map(c.id, 'small'), E('b', '', c.name), E('small', '', c.kind)), 'c-' + c.id, () => { me.track = c.id; keep(); s.pick(c.id); go(''); }, { first: c.id === on, focus: () => { if (V.look !== c.id) { V.look = c.id; P.draw(); } } }));
       return [head('Choose the circuit'), E('main', 'mp-main mp-tiles', { key: 'tiles' }, H), E('aside', 'mp-side mp-look', { key: 'look' }, map(look.id, 'hero big'), E('div', 'mp-trk-t', E('h2', '', look.name), E('p', 'mp-trk-p', flag(A), E('span', '', [A && A.country, look.kind].filter(Boolean).join(', '))), A && A.blurb && p('mp-lead', A.blurb), A && A.km > 0 && E('dl', 'mp-big', E('div', '', E('dd', '', A.km.toFixed(3) + ' km'), E('dt', '', 'Length')), E('div', '', E('dd', '', String(A.corners)), E('dt', '', 'Corners')))))];
     }
     function carView() {
       const s = S(), c = myCar(), used = new Map(s ? s.list().filter(q => q.id !== s.me).map(q => [q.team * 2 + q.driver, q.name]) : []), look = V.look !== '' && +V.look >= 0 ? +V.look : c.team * 2 + c.driver, t = T[look >> 1];
-      return [head('Your car'), E('main', 'mp-main mp-cars', { key: 'cars' }, T.map((x, k) => E('div', 'mp-team', { key: x.id, vars: team(k) }, E('i'), E('b', '', x.name), x.drivers.map((d, j) => { const n = k * 2 + j, by = used.get(n), my = c.team === k && c.driver === j; return it(E('div', 'mp-num' + (my ? ' on' : '') + (by ? ' off' : ''), E('b', '', String(d[3])), E('small', '', by || (my ? 'Yours' : ''))), 'n' + n, () => { if (by) { snd('back'); return; } mine({ team: k, driver: j }); if (s) go(''); else { V.look = n; draw(); } }, { first: my, focus: () => { if (V.look !== n) { V.look = n; draw(); } } }); })))),
+      return [head('Your car'), E('main', 'mp-main mp-cars', { key: 'cars' }, T.map((x, k) => E('div', 'mp-team', { key: x.id, vars: team(k) }, E('i'), E('b', '', x.name), x.drivers.map((d, j) => { const n = k * 2 + j, by = used.get(n), my = c.team === k && c.driver === j; return it(E('div', 'mp-num' + (my ? ' on' : '') + (by ? ' off' : ''), E('b', '', String(d[3])), E('small', '', by || (my ? 'Yours' : ''))), 'n' + n, () => { if (by) { snd('back'); return; } mine({ team: k, driver: j }); if (s) go(''); else { V.look = n; P.draw(); } }, { first: my, focus: () => { if (V.look !== n) { V.look = n; P.draw(); } } }); })))),
         E('aside', 'mp-side mp-me mp-me-big', { key: 'me', vars: team(look >> 1) }, car(look >> 1, 'front34'), E('div', 'mp-trk-t', E('h2', '', t.name), p('mp-trk-p', used.has(look) ? `Number ${t.drivers[look & 1][3]} is taken by ${used.get(look)}.` : `Number ${t.drivers[look & 1][3]}, ${t.engine}. Rating ${t.rating}.`)), myName(), E('div', 'mp-row', btn('back', s ? 'Back to the lobby' : 'Done', () => go(''))))];
     }
     // ----- open races: a board of what is on, and what to do -----
@@ -411,9 +426,9 @@
       const o = O(), st = o.state(), all = st.list, f = st.filters, F = [['mode', 'Handling', ['arcade', 'sim'], v => NAMES.mode[1][v]], ['kind', 'Kind', o.allowed('kind'), v => KIND[v] && KIND[v][0]], ['laps', 'Length', ['short', 'medium', 'long'], v => LAPS[v]], ['track', 'Circuit', [...new Set(all.map(r => r.track.id).concat(f.track || []))], v => (o.tracks().find(t => t.id === v) || {}).name], ['free', 'Places', [true], () => 'With a free place']], any = F.some(([k]) => f[k]);
       const pick = all.find(r => 'r-' + r.code === V.look) || all.find(r => r.can) || all[0], news = M() && M().news(), row = r => it(E('div', 'mp-race' + (r.can ? '' : ' off'), { key: 'r-' + r.code, 'data-fly': 'r-' + r.code, 'aria-disabled': !r.can }, map(r.track.id, 'small'),
         E('div', 'mp-rn', E('b', '', r.track.name), E('small', '', r.by + '\u2019s race')), E('div', 'mp-rw', E('b', '', what(r)), E('small', '', (NAMES.mode[1][r.mode] || '') + (r.quali > 0 ? ', with qualifying' : ''))), E('div', 'mp-rp', seats(r), E('small', '', `${r.people} of ${r.max} drivers`)), E('div', 'mp-rt', E('b', '', r.can ? ago(r) : cannot(r)), (r.can ? r.racing : r.why === 'racing') && E('small', '', r.can ? 'You watch until it ends' : 'Closed until it ends')), r.ms == null ? E('span', 'mp-sig none', E('em', '', 'about 60 ms')) : signal(r.ms)),
-        'r-' + r.code, () => { if (!r.can) { snd('back'); return; } told(o.join(r.code)); }, { first: r === pick, focus: () => { if (V.look !== 'r-' + r.code) { V.look = 'r-' + r.code; draw(); } } });
+        'r-' + r.code, () => { if (!r.can) { snd('back'); return; } told(o.join(r.code)); }, { first: r === pick, focus: () => { if (V.look !== 'r-' + r.code) { V.look = 'r-' + r.code; P.draw(); } } });
       const none = (t, small, ...more) => E('div', 'mp-none', { key: 'none' }, E('h2', '', t), p('mp-lead', small), more.length > 0 && E('div', 'mp-row', more)), off = st.at === 'off', busy = st.busy, ready = !off && st.at !== 'opening' && st.at !== 'idle';
-      act = busy || off ? null : { label: 'Quick join', off: st.quickOn === false, fn: () => told(o.quick()) };
+      P.act = busy || off ? null : { label: 'Quick join', off: st.quickOn === false, fn: () => told(o.quick()) };
       return [head('Open races'),
         E('main', 'mp-main mp-open', { key: 'open' }, news && (news.maint || news.news) && p('mp-news', { key: 'news' }, news.maint || news.news), st.at === 'down' && p('mp-news', { key: 'down' }, st.text), st.error && p('mp-err', { key: 'err', role: 'alert' }, st.error),
           standing(), busy ? E('div', 'mp-none', { key: 'busy' }, E('h2', 'mp-wait', busy.text), p('mp-lead', busy.what === 'host' ? 'Your race is on the list in a moment.' : 'This takes a few seconds.'), E('div', 'mp-row', it(E('div', 'mp-btn', E('span', '', 'Cancel')), 'cancel', () => o.cancel(), { first: 1 })))
@@ -425,25 +440,25 @@
     }
     // what stands against this player and does not keep them out: a line each, opened for the whole of it
     const kept = () => (M() ? M().mine() : []), shut = d => (d.kind === 'ban' || d.kind === 'hold') && (!d.until || d.until > Date.now());
-    const standing = () => { const L = kept().filter(d => !shut(d) && d.kind !== 'warn' && d.kind !== 'lifted'); return L.length > 0 && E('div', 'mp-stand', { key: 'stand' }, L.slice(0, 2).map(d => it(E('div', 'mp-opt mp-kind', E('span', 'mp-on', d.title, E('small', '', d.text)), E('span', 'mp-ov', E('b', '', 'Details'), icon('right'))), 'd-' + d.act, () => { V.look = 'act' + d.act; draw(); }))); };
+    const standing = () => { const L = kept().filter(d => !shut(d) && d.kind !== 'warn' && d.kind !== 'lifted'); return L.length > 0 && E('div', 'mp-stand', { key: 'stand' }, L.slice(0, 2).map(d => it(E('div', 'mp-opt mp-kind', E('span', 'mp-on', d.title, E('small', '', d.text)), E('span', 'mp-ov', E('b', '', 'Details'), icon('right'))), 'd-' + d.act, () => { V.look = 'act' + d.act; P.draw(); }))); };
     const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     // one decision: what it says, until when, what the admin wrote, and the way to appeal
     function notice(d) {
       const m = M(), out = shut(d), max = m.APPEAL || 300, done = V.repDone;
-      const send = async () => { const t = V.words.trim(); if (!t) { V.err = 'Write a few words first.'; draw(); return; } const q = await m.appeal(d.act, t); V.err = q.ok ? '' : q.text; V.repDone = q.ok ? { text: q.text } : null; if (q.ok) V.words = ''; draw(); };
+      const send = async () => { const t = V.words.trim(); if (!t) { V.err = 'Write a few words first.'; P.draw(); return; } const q = await m.appeal(d.act, t); V.err = q.ok ? '' : q.text; V.repDone = q.ok ? { text: q.text } : null; if (q.ok) V.words = ''; P.draw(); };
       return [head(d.title), E('section', 'mp-in mp-notice', { key: 'act' + d.act }, p('mp-lead', d.text), d.say && E('div', 'mp-quote', E('small', '', 'From the admin'), E('p', '', d.say)),
         E('dl', 'mp-facts', d.until > 0 && E('div', '', E('dt', '', 'Until'), E('dd', '', when(d.until))), E('div', '', E('dt', '', 'Case'), E('dd', '', d.no)), out && E('div', '', E('dt', '', 'Private rooms'), E('dd', '', 'Work as always'))), error(),
         done ? p('mp-lead', { key: 'sent', role: 'status' }, done.text) : d.appeal === 'open' ? p('mp-lead', 'Your appeal is waiting for an answer.') : d.appeal === 'answered' ? E('div', 'mp-quote', E('small', '', 'Answer to your appeal'), E('p', '', d.answer)) : d.appeal === 'may' && E('div', 'mp-ap', { key: 'ap' },
           it(E('label', 'mp-f', E('span', '', `If you think this is wrong, say why. One appeal, ${max} characters at most.`), E('textarea', '', { maxlength: max, rows: 3, 'aria-label': 'Your appeal', 'data-value': V.words })), 'words', () => { const x = root.querySelector('textarea'); if (x) x.focus(); }, { input: v => { V.words = v; } }), btn('send', 'Send the appeal', send)),
-        E('div', 'mp-row', { key: 'acts' }, d.kind === 'warn' || d.kind === 'lifted' ? it(E('div', 'mp-go', E('b', '', 'Understood')), 'go', () => { m.seen(d.act); V.repDone = null; draw(); }, { first: 1 }) : out ? [it(E('div', 'mp-go', E('b', '', 'Host a private race')), 'go', host, { first: 1 }), btn('back', 'Back', () => go(''))] : btn('back', 'Back', () => { V.look = ''; V.err = ''; V.repDone = null; draw(); }, '')))];
+        E('div', 'mp-row', { key: 'acts' }, d.kind === 'warn' || d.kind === 'lifted' ? it(E('div', 'mp-go', E('b', '', 'Understood')), 'go', () => { m.seen(d.act); V.repDone = null; P.draw(); }, { first: 1 }) : out ? [it(E('div', 'mp-go', E('b', '', 'Host a private race')), 'go', host, { first: 1 }), btn('back', 'Back', () => go(''))] : btn('back', 'Back', () => { V.look = ''; V.err = ''; V.repDone = null; P.draw(); }, '')))];
     }
     // a report: who, then what, then what else can be done. Nobody is told who sent it
     const leaveReport = () => { V.rep = V.repDone = null; if (over) { V.at = ''; F1.Game.showPause(); } else go(''); };
     function reportView(s) {
       const m = M(), q = V.rep, NO = { done: 'You have already reported this driver in this race', many: 'You have sent all your reports for today', unknown: 'Cannot be reported now' }, end = btn('back', over ? 'Back to the race menu' : 'Back', leaveReport);
-      if (V.repDone) return [head(V.repDone.ok ? 'Thank you' : 'Not sent'), E('section', 'mp-in', { key: 'sent' }, p('mp-lead', { role: 'status' }, V.repDone.text), E('div', 'mp-ws', V.repDone.ok && q && s.players.has(q.id) && [!NP.muted(s, q.id) && say('mute', `Mute ${q.name}`, 'Their messages no longer reach you', () => { NP.mute(s, q.id, true); draw(); }), O() && !over && say('block', 'Leave and do not meet again', `You are never put into a race with ${q.name}`, () => { const id = q.id; V.rep = V.repDone = null; V.at = ''; O().block(id); draw(); })], say('done', over ? 'Back to the race menu' : 'Done', '', leaveReport, { first: 1 })))];
-      if (!q) { const L = m.people(s); return [head('Report a driver'), E('section', 'mp-in', { key: 'whom' }, p('mp-lead', L.length ? 'Who was it?' : 'There is nobody to report in this race.'), E('div', 'mp-ws small', L.map(x => (x.can ? E('div', 'mp-w none', { key: 'x' + x.id }, E('b', '', x.name), E('small', '', NO[x.can] || NO.unknown)) : say('w-' + x.id, x.name, '', () => { V.rep = { id: x.id, name: x.name }; draw(); })))), E('div', 'mp-row', end))]; }
-      return [head(`Report ${q.name}`), E('section', 'mp-in', { key: 'why' }, p('mp-lead', 'What did they do? The game adds its own record of the race.'), E('div', 'mp-ws small', m.REASONS.map(x => say('n-' + x.n, x.t, '', async () => { if (V.sending) return; V.sending = true; try { V.repDone = await m.report(s, q.id, x.n); } finally { V.sending = false; } draw(); }))), E('div', 'mp-row', end))];
+      if (V.repDone) return [head(V.repDone.ok ? 'Thank you' : 'Not sent'), E('section', 'mp-in', { key: 'sent' }, p('mp-lead', { role: 'status' }, V.repDone.text), E('div', 'mp-ws', V.repDone.ok && q && s.players.has(q.id) && [!NP.muted(s, q.id) && say('mute', `Mute ${q.name}`, 'Their messages no longer reach you', () => { NP.mute(s, q.id, true); P.draw(); }), O() && !over && say('block', 'Leave and do not meet again', `You are never put into a race with ${q.name}`, () => { const id = q.id; V.rep = V.repDone = null; V.at = ''; O().block(id); P.draw(); })], say('done', over ? 'Back to the race menu' : 'Done', '', leaveReport, { first: 1 })))];
+      if (!q) { const L = m.people(s); return [head('Report a driver'), E('section', 'mp-in', { key: 'whom' }, p('mp-lead', L.length ? 'Who was it?' : 'There is nobody to report in this race.'), E('div', 'mp-ws small', L.map(x => (x.can ? E('div', 'mp-w none', { key: 'x' + x.id }, E('b', '', x.name), E('small', '', NO[x.can] || NO.unknown)) : say('w-' + x.id, x.name, '', () => { V.rep = { id: x.id, name: x.name }; P.draw(); })))), E('div', 'mp-row', end))]; }
+      return [head(`Report ${q.name}`), E('section', 'mp-in', { key: 'why' }, p('mp-lead', 'What did they do? The game adds its own record of the race.'), E('div', 'mp-ws small', m.REASONS.map(x => say('n-' + x.n, x.t, '', async () => { if (V.sending) return; V.sending = true; try { V.repDone = await m.report(s, q.id, x.n); } finally { V.sending = false; } P.draw(); }))), E('div', 'mp-row', end))];
     }
     // what a kind of race is, on its own grid: eight places with cars, and what becomes of them; two or three of its rules
     const GRID = {
@@ -456,12 +471,25 @@
     const drawing = k => { const G = GRID[k]; return E('div', 'mp-draw d-' + k, { key: 'd-' + k, 'aria-hidden': 'true' }, (G.heads || []).map(t => E('b', 'hd', t)), G.cars.map((t, i) => E('i', 'g' + (i + 1), { vars: team(t) }, car(t, 'side'), k === 'attack' ? E('b', 't', F1.U.fmtTime(82.114 + i * 0.31 + i * i * 0.04)) : k === 'knockout' && i === 7 ? E('b', 't', 'Out') : k === 'coop' && i < 2 ? E('b', 't', i ? 'Your friend' : 'You') : null))); };
     function modesView(s) {
       const N = kinds(s), on = s.set.kind || 'race', look = N.includes(V.look) ? V.look : on;
-      return [head('Kind of race'), E('main', 'mp-main mp-modes', { key: 'modes' }, E('div', 'mp-ws', N.map(k => say('m-' + k, KIND[k][0], KIND[k][1], () => { s.setup({ kind: k }); me.set = s.set; keep(); go(''); V.tab = 'grid'; draw(); }, { first: k === on, focus: () => { if (V.look !== k) { V.look = k; draw(); } } })))), E('aside', 'mp-side mp-look', { key: 'mlook' }, drawing(look), E('dl', 'mp-kr', { key: 'kr-' + look }, GRID[look].rules.map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b)))))];
+      return [head('Kind of race'), E('main', 'mp-main mp-modes', { key: 'modes' }, E('div', 'mp-ws', N.map(k => say('m-' + k, KIND[k][0], KIND[k][1], () => { s.setup({ kind: k }); me.set = s.set; keep(); go(''); V.tab = 'grid'; P.draw(); }, { first: k === on, focus: () => { if (V.look !== k) { V.look = k; P.draw(); } } })))), E('aside', 'mp-side mp-look', { key: 'mlook' }, drawing(look), E('dl', 'mp-kr', { key: 'kr-' + look }, GRID[look].rules.map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b)))))];
     }
+    Object.assign(P, { reportView, kept, shut, notice, openView, carView, circuitsView, modesView, leaveReport });
+  }
 
+  const screen = X => { page = X; return (opts = {}) => {
+    const over = opts && opts.back === 'pause'; // (out of the race's menu, to report somebody)
+    const { UI } = X, el = X.h('div', 'wk'), root = E('div', 'mp'); el.appendChild(root); let feet = X.foot([['ESC', 'back']]), footSig = ''; el.appendChild(feet);
+    let scr = null, view = null, late = 0, ready = null, was = null;
+    const S = () => Net.session, live = () => UI.cur && UI.cur.el === el, T = F1.Data.TEAMS;
+    const rooms = () => !!Net.CFG.cloud, snd = n => { const a = F1.Audio.ui; if (a && a[n]) a[n](); };
+
+    const P = { acts: new Map(), armed: 0, took: '', tookT: 0, tabs: [], act: null, X, T, snd, draw, rooms, S, root, focusOn, over };
+    parts(P); firstPages(P); lobbyPages(P); otherPages(P);
+    const { head, p, say, reportView, kept, shut, notice, openView, carView, joinView, home, joining, inviteView, circuitsView, modesView, lobby,
+      enter, take, join, leaveReport, go, forget, quit, leave, typed } = P;
     // ----- drawing -----
     function build() {
-      const s = S(), no = Net.can(); act = null; tabs = [];
+      const s = S(), no = Net.can(); P.act = null; P.tabs = [];
       if (no) return ['no', [head('Multiplayer'), E('section', 'mp-in', { key: 'no' }, p('mp-lead', no), E('div', 'mp-ws', say('main', 'Back to the menu', '', () => X.go('main'))))]];
       if (s && (over || V.at === 'report') && M()) { V.at = 'report'; return ['report' + (V.repDone ? 3 : V.rep ? 2 : 1), reportView(s)]; }
       if (V.at === 'report') V.at = ''; if (s) V.pub = !!s.pub;
@@ -488,7 +516,7 @@
       try { redraw(); } finally { draw.on = false; } if (draw.more) { draw.more = false; draw(); }
     }
     function redraw() {
-      const s = S(), cur = UI.items[UI.focus], wasId = cur && cur.id; acts = new Map();
+      const s = S(), cur = UI.items[UI.focus], wasId = cur && cur.id; P.acts = new Map();
       // (after a race the lobby opens on its result)
       const R = s && s.state === 'lobby' && NP && NP.room(s), done = R && R.after ? R.after : null; if (done && done !== was && V.seen !== key(done)) { V.seen = key(done); V.tab = R.champ && R.champ.over ? 'table' : 'result'; } was = done;
       const [name, kids] = build(), next = E('div', 'mp', kids), F = new Map(); next.dataset.view = name; if (s) { next.dataset.n = s.players.size; if (s.set.kind) next.dataset.kind = s.set.kind; }
@@ -500,16 +528,16 @@
       // (what has moved goes there, it does not jump: a vote to another circuit, a player to another place)
       if (F.size) for (const e of root.querySelectorAll('[data-fly]')) { const a = F.get(e.dataset.fly); if (!a) continue; const b = e.getBoundingClientRect(), x = a.left - b.left, y = a.top - b.top; if (Math.abs(x) + Math.abs(y) > 6) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); }
       const small = root.isConnected && document.body.classList.contains('compact'); // (a phone's bar has some of the buttons)
-      UI.items = [...root.querySelectorAll('[data-id]')].map(e => { const id = e.dataset.id, a = acts.get(id); return a && (!small || e.getClientRects().length) && { id, el: e, activate: ev => a.fn(ev), left: a.left, right: a.right, onFocus: a.focus }; }).filter(Boolean);
+      UI.items = [...root.querySelectorAll('[data-id]')].map(e => { const id = e.dataset.id, a = P.acts.get(id); return a && (!small || e.getClientRects().length) && { id, el: e, activate: ev => a.fn(ev), left: a.left, right: a.right, onFocus: a.focus }; }).filter(Boolean);
       let at = fresh ? -1 : UI.items.findIndex(i => i.id === wasId); if (at < 0 && !fresh && wasId) at = UI.items.findIndex(i => i.id === 'go' || i.id === 'tab-' + V.tab);
-      if (at < 0) { const firsts = UI.items.filter(i => acts.get(i.id).first); at = UI.items.indexOf(firsts.find(i => i.id === 'go') || firsts[0]); } if (at < 0 && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (fresh && wasId && wasId.startsWith('tab-') && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (at < 0) at = 0;
+      if (at < 0) { const firsts = UI.items.filter(i => P.acts.get(i.id).first); at = UI.items.indexOf(firsts.find(i => i.id === 'go') || firsts[0]); } if (at < 0 && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (fresh && wasId && wasId.startsWith('tab-') && name === 'lobby') at = UI.items.findIndex(i => i.id === 'tab-' + V.tab); if (at < 0) at = 0;
       if (small && fresh) { const v = UI.items.findIndex(i => i.id === 'v0'); if (v >= 0) at = v; }
       if (UI.items.length) X.setFocus(at, true);
       if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 60; }
       if (small) for (const w of root.querySelectorAll('.mp-tabs, .mp-filters')) { edges(w); w.onscroll = () => edges(w); }
-      const f = [tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
+      const f = [P.tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
-      const b = el.querySelector('.m-bar .m-go'); if (b) { const g = act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
+      const b = el.querySelector('.m-bar .m-go'); if (b) { const g = P.act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
       if (fresh) { root.classList.remove('still'); clearTimeout(late); late = setTimeout(() => root.classList.add('still'), 700); if (name !== 'lobby' || !wasId || !wasId.startsWith('tab-')) for (const e of [root, ...root.children]) e.scrollTop = 0; if (name === 'join' && rooms() && !F1.Game.usingPad && !document.body.classList.contains('compact')) { const i = root.querySelector('[data-id=code] input'); if (i) { focusOn('code'); i.focus(); } } }
       if (s && s.state === 'lobby') { const n = s.players.size; if (ready != null && n > ready) snd('select'); ready = n; } else ready = null;
     }
@@ -524,13 +552,13 @@
     const hit = ev => { const e = ev.target.closest && ev.target.closest('[data-id]'); return e && root.contains(e) ? UI.items.findIndex(i => i.el === e) : -1; };
     root.addEventListener('mouseover', ev => { if (!live() || document.body.classList.contains('compact')) return; const k = hit(ev); if (k >= 0 && k !== UI.focus) X.setFocus(k); });
     root.addEventListener('click', ev => { if (!live()) return; const k = hit(ev); if (k < 0) return; X.setFocus(k, true); if (isBox(ev.target)) return; if (ev.target.closest('label')) ev.preventDefault(); snd('select'); UI.items[k].activate(ev); });
-    root.addEventListener('input', ev => { const e = ev.target.closest('[data-id]'), a = e && acts.get(e.dataset.id); if (a && a.input) a.input(ev.target.value, ev.target); });
-    root.addEventListener('change', ev => { const e = ev.target.closest('[data-id]'), a = e && acts.get(e.dataset.id); if (a && a.done) a.done(ev.target.value, ev.target); });
+    root.addEventListener('input', ev => { const e = ev.target.closest('[data-id]'), a = e && P.acts.get(e.dataset.id); if (a && a.input) a.input(ev.target.value, ev.target); });
+    root.addEventListener('change', ev => { const e = ev.target.closest('[data-id]'), a = e && P.acts.get(e.dataset.id); if (a && a.done) a.done(ev.target.value, ev.target); });
     root.addEventListener('focusout', ev => { if (isBox(ev.target)) setTimeout(draw, 0); });
     root.addEventListener('focusin', ev => { if (isBox(ev.target)) { const k = hit(ev); if (k >= 0) X.setFocus(k, true); } });
     root.addEventListener('keydown', ev => {
       const i = ev.target; if (i.tagName === 'TEXTAREA') { ev.stopPropagation(); if (ev.key === 'Escape' || ev.key === 'Tab') { ev.preventDefault(); i.blur(); focusOn(ev.key === 'Tab' ? 'send' : 'words'); } return; } if (i.tagName !== 'INPUT') return; const id = i.closest('[data-id]').dataset.id;
-      if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); if (id === 'code' && V.room) enter(V.room); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); i.blur(); if (id === 'code' && !V.room) back(); } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); i.blur(); UI.focus = UI.items.findIndex(x => x.id === id); F1.UI.key(ev.key === 'ArrowUp' || ev.shiftKey ? 'ArrowUp' : 'ArrowDown'); }
+      if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); if (id === 'code' && V.room) enter(V.room); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); i.blur(); if (id === 'code' && !V.room) back(); } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); i.blur(); UI.focus = UI.items.findIndex(x => x.id === id); page.key(ev.key === 'ArrowUp' || ev.shiftKey ? 'ArrowUp' : 'ArrowDown'); }
     });
     // a code pasted anywhere on the page is taken where one is waited for
     const onpaste = ev => { if (!el.isConnected) { removeEventListener('paste', onpaste); return; } if (!live() || isBox(ev.target)) return; const t = (ev.clipboardData && ev.clipboardData.getData('text')) || ''; if (!t) return; const s = S(); if (s && s.host && (V.at === 'invite' || Net.Codes.read(t).kind === 1)) take(t); else if (!s && rooms() && Net.roomOf(t)) enter(t); else if (!s) { V.at = 'join'; join(t); } };
@@ -539,7 +567,7 @@
     const asked = Net.fromRoom(); if (asked && !S()) { V.link = ''; V.at = 'join'; V.room = asked; V.asked = rooms() ? 1 : 0; V.err = rooms() ? '' : 'Room codes do not work in this version of the game. Ask the host for a link instead.'; }
     if (M()) { const un = M().on(() => { if (live()) later(); else if (!el.isConnected && scr) un(); }); }
     function back() { const s = S(); if (V.at === 'report') { if (V.rep && !V.repDone && over) { V.rep = null; draw(); } else leaveReport(); } else if (V.at === 'open' && O() && O().state().busy) O().cancel(); else if (V.at === 'open' && V.look.startsWith('act')) { V.look = ''; V.err = ''; V.repDone = null; draw(); } else if (V.open >= 0) { V.open = -1; draw(); } else if (V.at === 'car') go(''); else if (!s) { if (V.at) { V.link = V.room = ''; V.asked = 0; forget(); go(''); } else if (Net.last && ENDED[Net.last]) { forget(); go(''); } else { forget(); X.go('main'); } } else if (s.host && V.at) go(''); else if (s.state === 'joining') quit(); else leave(); }
-    const tab = d => { if (tabs.length < 2) return false; V.tab = tabs[(tabs.indexOf(V.tab) + d + tabs.length) % tabs.length]; V.open = -1; snd('move'); draw(); focusOn('tab-' + V.tab); return true; };
+    const tab = d => { if (P.tabs.length < 2) return false; V.tab = P.tabs[(P.tabs.indexOf(V.tab) + d + P.tabs.length) % P.tabs.length]; V.open = -1; snd('move'); draw(); focusOn('tab-' + V.tab); return true; };
     const onKey = c => {
       // (a table longer than its page: up and down on its tab move it)
       const d = c === 'ArrowDown' || c === 'KeyS' ? 1 : c === 'ArrowUp' || c === 'KeyW' ? -1 : 0, at = UI.items[UI.focus], m = d && at && at.id === 'tab-' + V.tab && root.querySelector('.mp-main');
@@ -552,7 +580,7 @@
     setTimeout(draw, 0);
     scr = { el, items: [], nav: 'spatial', pickable: false, back, onKey, primary: { label: '\u00a0', fn: () => { if (bar) bar.fn(); } } };
     return scr;
-  };
+  }; };
 
   // The race's results get the awards and the championship as soon as the host has told them (js/netplay.js results draws
   // the page anew then). The words are put in as text once the theme has built its page: other players' names are in them
@@ -568,7 +596,7 @@
   F1.NetUI = {
     resultLines,
     screen, V, E, about,
-    pauseMenu: sure => { const N = F1.Game.net, host = N && N.host, s = Net.session, rep = M() && s && s.pub ? [['REPORT A DRIVER', () => { V.rep = V.repDone = null; V.at = 'report'; F1.UI.go('net', { back: 'pause' }); }]] : []; if (N && N.o.watch) return [['WATCH ON', () => F1.Game.resume()], ...rep, ['BACK TO THE LOBBY', () => N.lobby()], ['LEAVE', sure(() => N.leave())]]; return [['RESUME', () => F1.Game.resume()], ...rep, [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
+    pauseMenu: sure => { const N = F1.Game.net, host = N && N.host, s = Net.session, rep = M() && s && s.pub ? [['REPORT A DRIVER', () => { V.rep = V.repDone = null; V.at = 'report'; page.go('net', { back: 'pause' }); }]] : []; if (N && N.o.watch) return [['WATCH ON', () => F1.Game.resume()], ...rep, ['BACK TO THE LOBBY', () => N.lobby()], ['LEAVE', sure(() => N.leave())]]; return [['RESUME', () => F1.Game.resume()], ...rep, [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
     resultMenu: sure => { const s = Net.session; return s && !s.over ? [...(s.host && NP && s.players.size > 1 ? [['REMATCH', () => NP.rematch(s)]] : []), ['BACK TO THE LOBBY', () => F1.Game.net && F1.Game.net.lobby()], ['LEAVE', sure(() => F1.Game.net && F1.Game.net.leave())]] : [['MAIN MENU', () => F1.Game.net && F1.Game.net.leave()]]; },
   };
   void U;
