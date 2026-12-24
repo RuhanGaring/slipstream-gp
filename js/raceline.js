@@ -198,9 +198,7 @@
   // acceleration model that runs past the real car (350 km/h at the end of Kestrel's main straight, where the car
   // makes about 305, the power unit clipping), so a bar fixed where the plan starts braking stood up to 50 m
   // early. brakeDist: metres to slow from v to vt as the car really brakes in a braking zone (js/ggv.js
-  // brkZone; the AI's table where there is none). liveBar: the red bar for corner mark m, where the braking
-  // curve ahead meets the speed the car will have by then (its speed now, plus what full throttle still adds
-  // on the way, while it is on the throttle).
+  // brkZone; the AI's table where there is none).
   function brakeDist(phys, v, vt) {
     if (!(v > vt)) return 0;
     const G2 = F1.GGV, f = G2 && (G2.brkZone || G2.brk);
@@ -208,20 +206,49 @@
     for (let k = 0; k < 8; k++) { const a = v - (v - vt) * k / 8, b = v - (v - vt) * (k + 1) / 8, m = (a + b) / 2, acc = f ? f(phys, m) : 38; d += (a * a - b * b) / (2 * Math.max(5, acc)); }
     return d;
   }
-  function liveBar(tr, prof, m, car) {
-    if (m.brake < 0) return -1;
-    const N = tr.N, span = ((m.minI - m.brake) % N + N) % N;
-    const G2 = F1.GGV, phys = car.spec && car.spec.phys, on = car.ctl && car.ctl.throttle > 0.5;
-    let bar = m.brake;
-    for (let it = 0; it < 2; it++) {
-      const d = ((bar - car.loc.i) % N + N) % N * tr.ds, acc = on && G2 && G2.acc ? Math.max(0, G2.acc(phys, car.speed)) : 0;
-      // (the first point from the braking point on where the plan is down to the speed the car will have)
-      const vE = Math.sqrt(car.speed * car.speed + 2 * acc * Math.min(d, 600));
-      let at = m.minI;
-      for (let q = 0; q <= span; q++) { const i = (m.brake + q) % N; if (prof[i] <= vE) { at = i; break; } }
-      bar = at;
+  // The red bar for corner mark m, as a place along the lap in samples, with its fraction (-1: none). It stands where the
+  // braking curve ahead meets the speed the car will have by then: its speed now and what the throttle still adds on
+  // the way, worked out metre by metre, so that at full throttle the bar hardly moves. What does change (a lift, a tow)
+  // moves it smoothly: the throttle counts as its mean over a moment and the bar runs on a critically damped spring.
+  // While the car brakes the bar stays where it is, and once reached it is done with. now: s, any clock that runs on.
+  const BAR = { throttle: 0.4, spring: 9, gap: 0.3, again: 25 }; // s; 1/s; s without a call after which it starts anew; m ahead at which a bar already passed is worth showing again
+  function barAt(tr, prof, m, car, here, share) { // samples from m.brake
+    const N = tr.N, ds = tr.ds, span = ((m.minI - m.brake) % N + N) % N, G2 = F1.GGV, phys = car.spec && car.spec.phys;
+    const acc = share > 0.02 && G2 && G2.acc ? G2.acc : null, v0 = car.speed;
+    let w = v0 * v0, x = 0, last = 0; // (w: the car's speed squared, x samples ahead of it)
+    const to = here > 0 ? here : 0; // (up to the braking point nothing can meet; from a place behind the car nothing is asked)
+    if (acc) for (; x < -here; x += 4) w += 8 * ds * share * Math.max(0, acc(phys, Math.sqrt(w)));
+    for (let q = Math.floor(to); q <= span; q++) {
+      const v = prof[(m.brake + q) % N], f = v * v - w;
+      if (f <= 0) return q === Math.floor(to) || last <= 0 ? Math.max(to, q) : q - 1 + last / (last - f);
+      last = f; if (acc) w += 2 * ds * share * Math.max(0, acc(phys, Math.sqrt(w)));
     }
-    return bar;
+    return span;
+  }
+  function liveBar(tr, prof, m, car, now) {
+    if (m.brake < 0) return -1;
+    const N = tr.N, ds = tr.ds, pedal = car.ctl || {}, th = U.clamp(pedal.throttle || 0, 0, 1);
+    const here = (((car.loc.s / ds - m.brake) % N) + N * 1.5) % N - N / 2; // the car, in samples from m.brake
+    let g = m.bar; const dt = g ? now - g.t : -1;
+    if (!g || g.car !== car || !(dt >= 0 && dt < BAR.gap) || Math.abs(here - g.here) * ds > 5 + 150 * dt) {
+      g = m.bar = { car, t: now, here, share: th, q: 0, v: 0, done: false }; g.q = barAt(tr, prof, m, car, here, th); g.done = g.q <= here;
+    } else {
+      g.t = now; g.here = here; g.share += (th - g.share) * (1 - Math.exp(-dt / BAR.throttle));
+      if (!(pedal.brake > 0.1)) {
+        const to = barAt(tr, prof, m, car, here, g.share);
+        if (!g.done) { const k = BAR.spring, e = Math.exp(-k * dt), d = g.q - to, c = g.v + k * d; g.q = to + (d + c * dt) * e; g.v = (g.v - k * c * dt) * e; }
+        else if (th > 0.5 && (to - here) * ds > BAR.again) { g.q = to; g.v = 0; g.done = false; }
+      } else g.v = 0;
+      if (g.q <= here) g.done = true;
+    }
+    return (((m.brake + g.q) % N) + N) % N;
+  }
+  // a place on the racing line between two samples: [x, y, its offset from the middle, heading]
+  function linePoint(tr, f, out) {
+    const N = tr.N, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f), a = tr.line.off[i], b = tr.line.off[j];
+    out[0] = U.lerp(tr.x[i] + tr.nx[i] * a, tr.x[j] + tr.nx[j] * b, t); out[1] = U.lerp(tr.y[i] + tr.ny[i] * a, tr.y[j] + tr.ny[j] * b, t);
+    out[2] = U.lerp(a, b, t); out[3] = Math.atan2(U.lerp(tr.ty[i], tr.ty[j], t), U.lerp(tr.tx[i], tr.tx[j], t));
+    return out;
   }
   function cornerMarks(tr, line, prof) {
     const N = tr.N, ds = tr.ds, out = [];
@@ -873,5 +900,5 @@
     return tr;
   }
 
-  F1.Raceline = { mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, linePoint, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);

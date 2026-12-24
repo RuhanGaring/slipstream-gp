@@ -1405,10 +1405,10 @@
         const dA = ahead(m.apex);
         if (dA > 330 && ahead(m.exit) > 330) continue;
         // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
-        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car, performance.now() / 1000) : -1;
         if (bI >= 0 && ahead(bI) < 330 && ahead(bI) < ahead(m.apex)) {
-          const i = bI, p = P(i);
-          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(tr.ty[i], tr.tx[i]));
+          const p = F1.Raceline.linePoint(tr, bI, []);
+          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(p[3]);
           ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(-0.75, -2.75, 1.5, 5.5);
           ctx.fillStyle = '#ff3b30'; ctx.fillRect(-0.5, -2.5, 1.0, 5.0);
           ctx.restore();

@@ -11987,7 +11987,7 @@ void main() {
     red: [1, 0.23, 0.19, 0.85], amber: [1, 0.77, 0, 0.75], green: [0.25, 0.86, 0.47, 0.55],
   };
   // (scratch, not a new array per point each frame)
-  const NO_COL = [0, 0, 0, 0];
+  const NO_COL = [ACOL.amber[0], ACOL.amber[1], ACOL.amber[2], 0], _onLine = [0, 0, 0, 0];
   function updateAssist(a) {
     const show = a && a.mode !== 'off' && a.car;
     fx.assist.visible = !!show;
@@ -11996,38 +11996,38 @@ void main() {
     const tr = a.tr, car = a.car, prof = a.prof || tr.prof, mode = a.mode;
     const i0 = car.loc.i, v = car.speed, n = fx.assistN;
     const pos = fx.assist.geometry.attributes.position, cc = fx.assist.geometry.attributes.color;
-    const w = 0.45;
+    // (the colours fade into each other over a few metres and km/h, measured from where the car is between two points:
+    // switched point by point, the red end of the line hopped two metres at a time)
+    const w = 0.45, part = U.clamp(car.loc.s / tr.ds - i0, -1, 1);
     for (let k = 0; k < n; k++) {
       const i = (i0 + 3 + k) % tr.N;
       const brk = prof[(i + 1) % tr.N] < prof[i] - 0.05;
-      const slower = prof[i] < v - 3;
-      let c = null;
-      if (brk || slower) {
-        const dist = (k + 3) * tr.ds, need = F1.Raceline.brakeDist(car.spec && car.spec.phys, v, prof[i]);
-        c = need > dist - 10 ? ACOL.red : ACOL.amber;
-      } else if (mode !== 'brake') c = ACOL.green;
+      const slow = brk ? 1 : U.clamp((v - 2 - prof[i]) / 2, 0, 1), base = mode !== 'brake' ? ACOL.green : NO_COL;
+      let red = 0;
+      if (slow > 0) red = U.clamp((F1.Raceline.brakeDist(car.spec && car.spec.phys, v, prof[i]) - (k + 3 - part) * tr.ds + 14) / 8, 0, 1);
       const off = tr.line.off[i];
       const x = tr.x[i] + tr.nx[i] * off, z = tr.y[i] + tr.ny[i] * off;
       const hy = 0.03 + Tracks.surfZ(tr, i, off);
       pos.setXYZ(k * 2, x - tr.nx[i] * w, hy, z - tr.ny[i] * w);
       pos.setXYZ(k * 2 + 1, x + tr.nx[i] * w, hy, z + tr.ny[i] * w);
-      const fade = Math.min(1, k / 6) * (1 - Math.max(0, (k - n + 25) / 25));
-      const col4 = c || NO_COL;
-      for (let q = 0; q < 2; q++) cc.setXYZW(k * 2 + q, col4[0], col4[1], col4[2], col4[3] * fade);
+      const at = k - part, fade = U.clamp(at / 6, 0, 1) * (1 - U.clamp((at - n + 25) / 25, 0, 1)), A = ACOL.amber, R = ACOL.red;
+      const c0 = U.lerp(base[0], U.lerp(A[0], R[0], red), slow), c1 = U.lerp(base[1], U.lerp(A[1], R[1], red), slow), c2 = U.lerp(base[2], U.lerp(A[2], R[2], red), slow), c3 = U.lerp(base[3], U.lerp(A[3], R[3], red), slow) * fade;
+      cc.setXYZW(k * 2, c0, c1, c2, c3); cc.setXYZW(k * 2 + 1, c0, c1, c2, c3);
     }
     pos.needsUpdate = true; cc.needsUpdate = true;
     if (!a.marks) return;
     // (no closures made a frame: the helpers below take what they need)
-    const N = tr.N, ds = tr.ds, ML = fx.marks.length;
+    const N = tr.N, ds = tr.ds, ML = fx.marks.length, now = performance.now() / 1000;
     let nb = 0, nd = 6;
     for (const m of a.marks) {
       const dA = aheadOf(m.apex, i0, N, ds);
       if (dA > 330 && aheadOf(m.exit, i0, N, ds) > 330) continue;
       // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
-      const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+      const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car, now) : -1;
       if (bI >= 0 && aheadOf(bI, i0, N, ds) < 330 && aheadOf(bI, i0, N, ds) < dA && nb < 6) {
         const mk = fx.marks[nb++];
-        markOnLine(mk, tr, bI); mk.rotation.y = -Math.atan2(tr.ty[bI], tr.tx[bI]); mk.material.color.set(LINE.brake);
+        const P = F1.Raceline.linePoint(tr, bI, _onLine);
+        mk.visible = true; mk.position.set(P[0], 0.04 + Tracks.surfS(tr, bI * ds, P[2]), P[1]); mk.rotation.y = -P[3]; mk.material.color.set(LINE.brake);
       }
       if (mode !== 'full') continue;
       if (aheadOf(m.turnIn, i0, N, ds) < 330 && Math.abs(m.turnIn - m.apex) * ds > 14 && nd < ML) dotOnLine(fx.marks[nd++], tr, m.turnIn, LINE.turn, 0.9);
