@@ -51,3 +51,5 @@ html[data-ui=silver] body.mobile.np-loads #scr-loading .ld-3d { translate: 0 -30
 /* Silver: always clear of the bar at the foot, which does not shrink as fast as the window */
 body:not(.mobile) #np-race[data-ui=silver].load .np-wait { bottom: calc(14.4rem + 16 * var(--npx)); }
 @media (max-width: 1500px) { html[data-ui=silver] body.np-loads:not(.compact) #scr-loading .ld-blurb { display: none; } }
+/* the starting grid while the card still stands: the circuit's name, its numbers and the players make room for it */
+body.np-loads.np-grids #scr-loading > * { visibility: hidden !important; } #np-race.load.gridded .np-wait { display: none !important; }

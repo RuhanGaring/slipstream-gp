@@ -85,8 +85,13 @@
   }
   // qualifying: the place, the own best, the way to the first place and what is left, four times a second at most
   const SAY = { out: 'Out lap', lap: 'Timed lap', in: 'In lap', done: 'Finished', gone: 'Not here' }, clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  // (the display's middle column, flags, lights and messages, begins under the strip, in every style; js/huds has the columns)
+  function under(D) {
+    const b = D ? D.getBoundingClientRect().bottom : 0;
+    for (const n of document.querySelectorAll('#hud-skin :is(.b-mid, .hm, .hd-tc, .h-top, .h-c, .h-mid), #msgs')) { const was = parseFloat(n.dataset.np) || 0, y = b > 0 ? Math.max(0, Math.ceil(b + 8 - n.getBoundingClientRect().top + was)) : 0; if (Math.abs(y - was) > 1 || !y && was) { n.dataset.np = y; n.style.translate = y ? `0 ${y}px` : ''; } }
+  }
   function session(ses, L) {
-    const t = now(); if (t - L.atQ < 250) return; L.atQ = t; const Q = NP.quali && NP.quali(ses), m = Q && Q.rows && Q.rows[Q.me], pole = Q && Q.rows && Q.rows[0] && Q.rows[0].best;
+    const t = now(); if (t - L.atQ < 250) return; L.atQ = t; under(L.quali); const Q = NP.quali && NP.quali(ses), m = Q && Q.rows && Q.rows[Q.me], pole = Q && Q.rows && Q.rows[0] && Q.rows[0].best;
     const cells = !m ? [] : [[m.best > 0 ? 'P' + (Q.me + 1) : '-', `of ${Q.rows.length}`], [time(m.best), 'Your best'], [!(m.best > 0) || !(pole > 0) ? '-' : Q.me ? '+' + (m.best - pole).toFixed(3) : 'Fastest', 'To first place'], m.state === 'done' && Q.waiting > 0 ? [many(Q.waiting, 'driver', 'drivers'), 'Still driving'] : Q.left != null ? [clock(Q.left), 'Time left'] : [SAY[m.state] || '', 'One lap']];
     const s = JSON.stringify(cells); if (s === L.wasQ) return; L.wasQ = s; const D = L.quali; D.classList.toggle('low', !!(Q && Q.left != null && Q.left < 30));
     if (D.children.length !== cells.length) { D.textContent = ''; for (let k = 0; k < cells.length; k++) { const c = e('div'); c.append(e('b'), e('small')); D.appendChild(c); } }
@@ -95,10 +100,10 @@
   // the grid that qualifying made, in two staggered rows as the cars stand, until the lights begin
   let gridT = 0;
   function gridded(ses, G) {
-    clearInterval(gridT); if (!G) { if (lay) { lay.grid.textContent = ''; lay.el.classList.remove('gridded'); } return; } const L = lay || make(ses), D = L.grid, end = now() + (G.left || 6) * 1000, h = e('header'), left = e('b'); D.textContent = '';
+    clearInterval(gridT); if (!G) { document.body.classList.remove('np-grids'); if (lay) { lay.grid.textContent = ''; lay.el.classList.remove('gridded'); } return; } const L = lay || make(ses), D = L.grid, end = now() + (G.left || 6) * 1000, h = e('header'), left = e('b'); D.textContent = '';
     const tick = () => { const n = Math.max(0, Math.ceil((end - now()) / 1000)), t = n ? `Lights in ${n}` : 'Lights'; if (left.textContent !== t) left.textContent = t; if (!n) clearInterval(gridT); }; h.append(e('h2', '', 'Starting grid'), left); tick(); gridT = setInterval(tick, 250);
     const O = e('ol'); G.rows.forEach((r, k) => { const li = e('li', (k === G.me ? 'me' : '') + (r.id != null ? ' man' : '')), t = Skin.team(r.team), nm = e('b', '', r.name); li.style.setProperty('--tc', t.main); li.style.setProperty('--k', k); li.append(e('em', '', String(k + 1)), e('i'), nm, e('span', '', time(r.best))); if (r.id != null) li.setAttribute('aria-label', `${k + 1}, ${r.name}, player`); O.appendChild(li); });
-    D.append(h, O); L.el.classList.add('gridded');
+    D.append(h, O); L.el.classList.add('gridded'); document.body.classList.add('np-grids');
   }
   // (while the card is up there are no frames of a race to draw with: the session's news do it)
   Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); document.body.classList.toggle('np-loads', g.state === 'loading'); } else if (lay) waiting(s, lay); });
@@ -110,7 +115,7 @@
     lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (lay.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', g.state === 'loading'); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   NP.show({
-    paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) lay.el.remove(); lay = null; document.body.classList.remove('np-loads'); },
+    paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) { under(null); lay.el.remove(); } lay = null; document.body.classList.remove('np-loads', 'np-grids'); },
     feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
