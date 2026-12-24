@@ -29,7 +29,7 @@
     help: 1.06,                // the catch-up help's most (js/netrules.js)
     quant: 32e3,               // J the battery's charge may be off by, as it is told in 255 steps
     aM: 0.3, aCase: 1.5,       // m/s2 to spare; m/s too much on one straight that make a case
-    cT: 0.15, cM: 0.1, cCase: 0.05, // s over which the pull is measured; share to spare (a person was seen at 1.06, the game's own drivers at 0.95); share x s that make a case
+    cT: 0.15, cM: 0.15, cCase: 0.05, // s over which the pull is measured; share to spare (a person was seen at 1.08, the game's own drivers at 0.95); share x s that make a case
     grip: 1,                   // what the tyres hold, as a share of gripMax below
     mM: 0.008, mCase: 4,       // share to spare, m
     lap: 0.9,                  // of the circuit's reference lap

@@ -332,7 +332,7 @@ is slowed, shown out or banned by it. What it finds goes with a report, as `fast
 | what | is it | got and most |
 | --- | --- | --- |
 | a | speed gained that engine and battery cannot give, added up over a straight | m/s too much, 0 |
-| c | cornered or braked harder than the tyres hold | m/s2 |
+| c | cornered or braked harder than the tyres hold, by more than 15 % | m/s2 |
 | m | moved further than its own speed says | m too much, 0 |
 | l | a lap quicker than the circuit allows | s: the lap, the least there can be |
 | x | through a barrier, or a corner cut that its own game said nothing of | m gained, 0 |
@@ -349,6 +349,10 @@ less downforce.
 
 `tools/cheattest.js` shows both sides: races of honest cars that must give no case at all, and cars that are changed in one way
 each. Its output says which of those are found and which are not.
+
+The 15 % are wide on purpose. In eight recorded sessions of a person the hardest corner came to 108 % of what the check
+counts, and a missed cheat does less harm than an honest player who is written down. So a car with a little more grip or power
+stays unseen; a faster clock, a jump and a battery that never empties do not.
 
 ## Tests
 
