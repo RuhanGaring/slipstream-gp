@@ -2,11 +2,12 @@
 // by a made up network with delay, jitter and loss. Every machine draws frames; nothing is shared but the packets.
 //   node tools/nettest.js [name ...]     (no name: all of them; LIST=1 lists them)
 const path = require('path');
+// (the smoothness gate has a circuit of its own, so that its figures can be compared: before anything is loaded, as the circuit's
+// generator and its ready-made lines come only with GEN2)
+if (process.argv[2] === 'smooth' && !process.env.TRACK) { if (!process.env.BARE) process.env.GEN2 = '1'; process.env.TRACK = 'gen2-park-41-0-12-c2e0h1l1r1s1w1'; }
 const MODS = (process.env.MODS || '').split(',').filter(Boolean); // (more of js/ for a test that needs it, after tracks.js)
 const F1 = require('./load')(['util.js', 'tracks.js', ...MODS, 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'netsim.js'].concat([]));
 const U = F1.U, DT = 1 / 240, NS = F1.NetSim;
-// (the smoothness gate has a circuit of its own, so that its figures can be compared)
-if (process.argv[2] === 'smooth' && !process.env.TRACK) { process.env.GEN2 = '1'; process.env.TRACK = 'gen2-park-41-0-12-c2e0h1l1r1s1w1'; }
 const TRACK = process.env.TRACK || F1.Tracks.DEFS.map(d => d.id).filter(id => { try { return F1.Lines[id]; } catch (e) { return false; } })[0] || F1.Tracks.DEFS[0].id;
 
 function roster(n) { const out = []; F1.Data.TEAMS.forEach((t, ti) => t.drivers.forEach((d, di) => out.push([ti, di]))); return out.slice(0, n); }
@@ -237,12 +238,14 @@ const WAYS = { // [ms one way, jitter, loss, frames a second, more]
   'gaps of 0.5 s': [40, 20, 0.02, 60, { thread: 1, gap: 0.5 }], 'gaps of 2 s': [40, 20, 0.02, 60, { thread: 1, gap: 2 }], '30 frames a second': [40, 20, 0.02, 30, { thread: 1 }], 'stalls of 0.3 s': [40, 20, 0.02, 60, { thread: 1, stall: 0.3 }],
 };
 function watch([D, J, loss, fps, m = {}], secs) {
-  const w = new World({ players: 2, field: 8, laps: 3, grid: [2, 3, 0, 1, 4, 5, 6, 7], fps: [fps, fps], net: { D, J, loss } }), rng = U.rng(9), H = [[], []], L = F1.SimWorker.Link.prototype.drawAt, G = [], R = {}, spun = {};
-  w.slow = (A, t) => 1 + (rng() - 0.5) * 0.06 + (m.stall && t > 12 && rng() < 1 / (fps * 5) ? m.stall * fps : 0);
+  const w = new World({ players: 2, field: 8, laps: 3, grid: [2, 3, 0, 1, 4, 5, 6, 7], fps: [fps, fps], net: { D, J, loss }, netSeed: +(process.env.SEED || 3) }), rng = U.rng(+(process.env.SEED || 9)), H = [[], []], L = F1.SimWorker.Link.prototype.drawAt, G = [], R = {}, spun = {};
+  const stood = [-9, -9]; // (when each machine last stood still)
+  w.slow = (A, t) => { const q = 1 + (rng() - 0.5) * 0.06; if (!(m.stall && t > 12 && rng() < 1 / (fps * 5))) return q; stood[A.m] = t + m.stall; return q + m.stall * fps; };
   if (m.gap) w.dark = t => t > 12 && (t % 8) < m.gap;
   // a stop for the guest and one AI car, a spin for each player, the wheel to the AI and back
   w.before = (A, k) => { const r = A.race, t = r.time - r.startTime; if (!r.green) return; for (const id of A.m ? [1] : [0, 4]) { const c = r.cars[id]; if (id && c.lap === 1 && !c.pitStops && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; } if (id === A.m && !spun[id] && t > 30 + id * 8 && c.speed > 25 && !c.inPit) { spun[id] = r.time; c.r += 2.6; } } };
   w.after = (A, k) => { const h = H[A.m][k % 4800] = []; for (const c of A.race.cars) if (!A.net.body[c.id]) h[c.id] = [c.x, c.y, c.h, c.vx, c.vy, c.r, c.zh, c.inPit ? 1 : 0, c.contactT > 0 ? 1 : 0, c.ax || 0, c.ay || 0, c.incident ? 1 : 0]; h.k = k; };
+  let waited = 0; for (const { net } of w.M) { const due = net.due; net.due = function () { waited++; due.call(this); }; } // (steps at which states lay waiting for a later one: js/netsim.js, early)
   const V = w.M.map(() => ({ sent: 0, vPrev: null, behind: null, have: 0, now: null, was: [], late: 0 })), Q = [];
   w.run(W => W.M[0].race.green && W.M[0].race.time - W.M[0].race.startTime > secs, (W, A) => {
     const v = V[A.m], cars = A.race.cars, left = (W.t + A.off) * 240 - A.step; if (!A.pp || !A.race.green) return;
@@ -263,7 +266,14 @@ function watch([D, J, loss, fps, m = {}], secs) {
       const since = t - w.M[0].race.startTime; if (p[8]) g.hit = t; if (p[7]) g.pit = t; if (spun[id] && t - spun[id] < 6 && t > spun[id]) g.spin = t;
       { const u = o && H[me][k0 % 4800], c = u && u.k === k0 && u[me]; if (!c || (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 > 3600) { g.t = 0; g.dx = null; continue; } } // (what is far off may be told of less often)
       const what = t - g.hit < 1.5 ? 'contact' : t - g.spin < 1 ? 'spin' : t - g.pit < 1 ? 'pits' : since < 8 ? 'start' : p[9] < -15 ? 'braking' : Math.abs(p[10]) > 12 ? 'corner' : 'straight';
-      if (g.t && sp > 1) {
+      // (where it lands is held against where the same cars are shown while nobody stands still. Not when the car's owner stood
+      // still in the last second and a half as well: what the owner did meanwhile nobody could know)
+      const st = stood[1 - me], land = (k, a, b, p) => { const B = R[k] || (R[k] = { drift: [], jolt: [], turn: [], off: [], least: [], side: [], back: 0, n: 0 }), v = Math.max(1, sp); B.n++; B.off.push(Math.hypot(a, b)); B.side.push(Math.abs(-a * p[4] + b * p[3]) / v); };
+      if (m.stall && t > 12 && t - st > 1.5 && t - stood[me] > 1.5) land('even', ex, ey, p);
+      // (the frame after this machine's own picture has stood still for more than a sixth of a second: all of it jumps on by metres. It
+      // has a figure of its own; from the next frame on the limits count)
+      if (g.t && sp > 1 && S.k + at - g.k > 40) { const B = R.jumps || (R.jumps = { drift: [], jolt: [], turn: [], off: [], least: [], side: [], back: 0, n: 0 }); B.n++; B.drift.push(Math.hypot(ex - g.ex, ey - g.ey)); g.dx = null; if (t - st > 1.5) land('landed', ex, ey, p); }
+      else if (g.t && sp > 1) {
         const dx = ex - g.ex, dy = ey - g.ey, B = R[what] || (R[what] = { drift: [], jolt: [], turn: [], off: [], least: [], side: [], back: 0, n: 0 }), d = Math.hypot(dx, dy);
         // (the least any method can do: the owner's speed and acceleration as they were one trip earlier, known without an error, and held)
         { const k = k0 - Math.round(D * 0.24), u = o[k % 4800], z = o[(k - 6) % 4800]; if (u && z && u.k === k && z.k === k - 6 && u[id] && z[id]) { const tau = D / 1000 / 0.025; B.least.push(Math.hypot(p[3] - u[id][3] - (u[id][3] - z[id][3]) * tau, p[4] - u[id][4] - (u[id][4] - z[id][4]) * tau) / fps); } }
@@ -271,10 +281,10 @@ function watch([D, J, loss, fps, m = {}], secs) {
         B.n++; B.drift.push(d); B.off.push(Math.hypot(ex, ey)); B.turn.push(Math.abs(U.wrapAngle(eh - g.eh)) * 57.3); if (g.dx != null) B.jolt.push(Math.hypot(dx - g.dx, dy - g.dy));
         if ((x - g.x) * p[3] + (y - g.y) * p[4] < -1e-3 * sp) B.back++; g.dx = dx; g.dy = dy;
       }
-      g.t = t; g.ex = ex; g.ey = ey; g.eh = eh; g.x = x; g.y = y;
+      g.t = t; g.k = S.k + at; g.ex = ex; g.ey = ey; g.eh = eh; g.x = x; g.y = y;
     }
   }
-  w.close(); return R;
+  w.close(); R.waited = waited; return R;
 }
 // The gate for every change to multiplayer. Limits in cm between two drawn frames, for cars within 60 m [drift 99 %, jolt 99 %, jolt worst]:
 //   what the eye takes for a jerk is the jolt: 2 cm are about 3 pixels on a car 10 m ahead. The drift has a floor: at a ping of 80 a car has
@@ -286,16 +296,24 @@ T.smooth = async () => {
   // (where in time the page draws, js/simworker.js drawAt: about a frame behind its clock, also when a race's first frames had no time in them)
   if (!process.env.WAY_ONE) for (const first of [[0, 4, 4], [0, 0, 4], [4, 0, 4], [0.1, 4, 4]]) { const v = { sent: 0, have: 0, vPrev: null, behind: null }; let at = 0; for (let k = 0; k < 400; k++) { v.have = v.sent; v.sent += first[k] == null ? 4 : first[k]; at = F1.SimWorker.Link.prototype.drawAt.call(v, 0.3); } if (!(at > 0 && at < 2)) say(false, 'smooth', `frames of ${first.join(', ')} steps first: drawn ${at.toFixed(1)} steps past the step before the last`); }
   const one = process.env.WAY_ONE, r2 = v => +v.toFixed(2), fig = B => B && [B.n, r2(pc(B.drift, .5) * 100), r2(pc(B.drift, .99) * 100), r2(pc(B.drift, 1) * 100), r2(pc(B.jolt, .99) * 100), r2(pc(B.jolt, 1) * 100), r2(pc(B.least, .99) * 100), r2(pc(B.turn, .99)), r2(pc(B.turn, 1)), B.back, r2(pc(B.off, .5) * 100), r2(pc(B.off, .99) * 100), r2(pc(B.off, 1) * 100), r2(pc(B.side, .99) * 100), r2(pc(B.side, 1) * 100)];
-  if (one) { const R = watch(WAYS[one], +(process.env.SECS || 60)), o = {}; for (const k of KINDS) if (R[k] && R[k].n > 60) o[k] = fig(R[k]); console.log('SMOOTH ' + JSON.stringify(o)); return; }
-  // (each way in a process of its own, some at a time)
-  const names = Object.keys(WAYS).filter(n => !process.env.WAY || n.includes(process.env.WAY)), cp = require('child_process'), todo = names.slice(), got = {};
-  const work = async () => { while (todo.length) { const n = todo.shift(); got[n] = await new Promise(ok => cp.execFile(process.execPath, [...process.execArgv, __filename, 'smooth'], { env: Object.assign({}, process.env, { WAY_ONE: n }), maxBuffer: 1e7 }, (e, out) => { const m = /SMOOTH (.*)/.exec(out || ''); ok(m ? JSON.parse(m[1]) : null); })); } };
-  await Promise.all(Array.from({ length: Math.max(2, Math.min(8, require('os').cpus().length >> 1)) }, work));
+  if (one) { const R = watch(WAYS[one], +(process.env.SECS || 60)), o = {}; for (const k of KINDS) if (R[k] && R[k].n > 60) o[k] = fig(R[k]); for (const k of ['jumps', 'landed', 'even']) if (R[k]) o[k] = fig(R[k]); o.waited = [R.waited]; console.log('SMOOTH ' + JSON.stringify(o)); return; }
+  // (each way in a process of its own, some at a time: JOBS)
+  // (five races for each link, with other gaps between frames and packets: the worst counts. SEEDS=3 for one only.
+  // bare: the circuit without the generator's files and lines, so other cars on another line)
+  const names = Object.keys(WAYS).filter(n => !process.env.WAY || n.includes(process.env.WAY)), cp = require('child_process'), seeds = (process.env.SEEDS || '3,4,5,6,7,bare').split(','), todo = names.flatMap(n => seeds.map(q => [n, q])), got = {}, no = new Set();
+  const work = async () => { while (todo.length) { const [n, seed] = todo.shift(), one = await new Promise(ok => cp.execFile(process.execPath, [...process.execArgv, __filename, 'smooth'], { env: Object.assign({}, process.env, { WAY_ONE: n }, seed === 'bare' ? { BARE: '1', SEED: '', GEN2: '', TRACK: '' } : { SEED: seed }), maxBuffer: 1e7 }, (e, out) => { const m = /SMOOTH (.*)/.exec(out || ''); ok(m ? JSON.parse(m[1]) : null); })); if (!one) { no.add(n); continue; } const G = got[n] || (got[n] = {}); for (const k in one) G[k] = G[k] ? G[k].map((v, i) => (i === 0 || i === 9 ? v + one[k][i] : Math.max(v, one[k][i]))) : one[k]; } };
+  await Promise.all(Array.from({ length: +process.env.JOBS || Math.max(2, Math.min(8, require('os').cpus().length >> 1)) }, work)); // (JOBS=1: one after the other)
   const bad = []; let keep = null; if (process.env.SAVE) keep = LIMITS[process.env.SAVE] = LIMITS[process.env.SAVE] || {};
   console.log('     cm a frame, near cars  frames | drift 50 % 99 % worst (least) | jolt 99 % worst | heading deg 99 % worst | off by 50 % 99 % worst | drift sideways 99 % worst |' + (LIMITS.live ? ' live: drift 99 %, jolt 99 %, worst' : ''));
   for (const n of names) {
-    if (!got[n]) { bad.push(n + ': no figures'); continue; } if (keep) keep[n] = got[n];
+    if (no.has(n) || !got[n]) bad.push(n + ': a race without figures'); if (!got[n]) continue; if (keep) keep[n] = got[n];
     for (const k in got[n]) {
+      if (k === 'waited') { if (got[n][k][0]) console.log(`     ${n.padEnd(20)} states waited for their step in ${got[n][k][0]} steps`); continue; }
+      if (k === 'even') continue;
+      if (k === 'jumps') { const g = got[n][k]; console.log(`     ${n.padEnd(20)} the picture itself had stood still: ${g[0]} cars in such frames, moved on by up to ${g[3].toFixed(1)} cm more or less than the true ones, 1 of 2 ${g[1].toFixed(1)}`); continue; }
+      if (k === 'landed') { // (a car has to land where it would be shown on a machine that had not stood still)
+        const g = got[n][k], e = got[n].even, wrong = !e || g[10] > e[10] + 3 || g[11] > e[11] * 1.25 + 3; if (wrong) bad.push(`${n}: cars land in the wrong place`);
+        console.log(`${wrong ? 'FAIL ' : 'ok   '}${n.padEnd(20)} landed: ${g[0]} cars, off their true place by 50 % 99 % worst ${g.slice(10, 13).map(v => v.toFixed(1)).join(' ')} cm; with nobody standing still ${e ? e.slice(10, 13).map(v => v.toFixed(1)).join(' ') : 'not known'}`); continue; }
       const g = got[n][k], lim = (LIMITS.limits[n] || {})[k] || (LIMITS.limits[n] || {})['*'] || LIMITS.limits['*'], live = LIMITS.live && LIMITS.live[n] && LIMITS.live[n][k], over = [[g[2], lim[0], 'drift'], [g[4], lim[1], 'jolt 99 %'], [g[5], lim[2], 'jolt']].filter(q => q[0] > q[1]).map(q => `${q[2]} ${q[0]} over ${q[1]}`); if (g[9]) over.push('backwards ' + g[9] + ' times');
       if (over.length) bad.push(`${n}, ${k}: ${over.join(', ')}`); const f = (v, w = 6) => v.toFixed(1).padStart(w);
       console.log(`${over.length ? 'FAIL ' : 'ok   '}${n.padEnd(20)} ${k.padEnd(9)}${String(g[0]).padStart(6)} |${f(g[1])}${f(g[2])}${f(g[3])} (${f(g[6], 4)}) |${f(g[4])}${f(g[5])} |${g[7].toFixed(2).padStart(6)}${g[8].toFixed(2).padStart(6)} |${f(g[10])}${f(g[11])}${f(g[12])} |${f(g[13])}${f(g[14])} |${live ? f(live[2]) + f(live[4]) + f(live[5]) : ''}`);
@@ -469,15 +487,32 @@ T.meet = async () => {
   g.join(b); H.enter(a); b.onup(); for (let k = 0; k < 500 && !(g.state === 'lobby' && H.players.size === 2); k++) await rest(10); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
   H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
   for (const lap of [1, 2]) {
-    runs.length = 0; g.mine({ ready: true }); await rest(250); ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); await rest(60); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
+    runs.length = 0; g.mine({ ready: true }); await rest(250); for (let k = 0; k < 500 && (H.wait() !== '' || !(g.players.get(1) || {}).ready); k++) { H.beat(); g.beat(); await rest(10); } ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); for (let k = 0; k < 500 && !(runs.length === 2 && g.race); k++) await rest(10); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
     const M = [H, g].map(s => { const c = { track: id, mode: 'sim', laps: 1, difficulty: 3, assists: {} }, R = s.race; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race }; });
-    const t1 = Date.now(); while (Date.now() - t1 < 4500 || Date.now() - t1 < 60000 && M.some(q => !q.R.t0 || q.R.steps < 900 || q.race.net.got < 60)) { // (longer on a busy computer)
+    const t1 = Date.now(); while (Date.now() - t1 < 4500 || Date.now() - t1 < 300000 && M.some(q => !q.R.t0 || q.R.steps < 900 || q.race.net.got < 60 || Math.abs(q.R.err || 0) > 50)) { // (longer on a busy computer)
       H.beat(); g.beat(); for (const q of M) if (q.R.t0) { q.acc = (q.acc || 0) + q.R.due(q.acc || 0); let n = 0; while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); } await rest(8); }
     ck(M.every(q => q.R.t0 && q.R.steps > 400), 'the race does not run: ' + M.map(q => q.R.steps)); ck(M.every(q => q.race.net.got > 30 && !q.race.net.bad), 'states taken in ' + M.map(q => q.race.net.got + ', refused ' + q.race.net.bad)); ck(Math.abs(M[1].R.err || 0) < 60, 'clocks apart by ' + M[1].R.err);
-    g.back(); await rest(30); H.back(); await rest(260); ck(H.state === 'lobby' && g.state === 'lobby' && H.wait() === 'ready', `not back in the lobby: ${H.state} ${g.state} ${H.wait()}`);
+    g.back(); await rest(30); H.back(); await rest(260); for (let k = 0; k < 500 && !(g.state === 'lobby' && H.wait() === 'ready'); k++) { H.beat(); g.beat(); await rest(10); } ck(H.state === 'lobby' && g.state === 'lobby' && H.wait() === 'ready', `not back in the lobby: ${H.state} ${g.state} ${H.wait()}`);
   }
   ck(!H.dropped && !g.dropped, `messages of our own were dropped: ${H.dropped} by the host, ${g.dropped} by the guest`); H.leave(); await rest(30); ck(g.over && g.why === 'host', 'the guest was not told that the host has left'); g.leave(); F1.Game = G0; F1.SimWorker = L0; F1.Net = N1;
   say(!bad.length, 'meet', bad.length ? bad.join('; ') : `two sessions joined, chose a circuit, raced twice and parted; ${kinds.size} kinds of message, none dropped: ${[...kinds].sort().join(', ')}`);
+};
+// How long a guest takes to notice that nothing comes any more, by its own clock, while its page runs evenly, while the page
+// itself stands still again and again (a busy computer), and when it slept while the host went on. On a made up clock.
+T.weak = async () => {
+  const N = page(), H0 = F1.HUD, G0 = F1.Game, real = performance.now.bind(performance), bad = [], out = [];
+  for (const [what, gap, sleep] of [['an even page', 50], ['a page that stands still for 1.6 s again and again', 1600], ['a page that beats once a second', 1000], ['a page that slept for 12 s', 50, 12000]]) {
+    let t = 1000, weak = 0, lost = 0; Object.defineProperty(performance, 'now', { value: () => t, configurable: true, writable: true });
+    F1.HUD = { message: s => { if (/WEAK/.test(s)) weak = weak || t; } }; F1.Game = { state: 'race', netBeat() {} };
+    const g = N.guest({ name: 'Guest', team: 1, driver: 0 }), d = { up: true, event() {}, state() {}, close() {} }; g.join(d); d.onup(); g.end = () => { lost = lost || t; }; g.race = { alive: () => true, t0: 1 }; g.state = 'racing';
+    for (let k = 0; k < 20; k++) { t += 50; g.heard = t; g.beat(true); }
+    const from = t; if (sleep) t += sleep;
+    while (t - from < 40000 && !lost) { t += gap; if (sleep) g.heard = t; g.beat(true); }
+    const w = weak && (weak - from) / 1000, l = lost && (lost - from) / 1000; out.push(`${what}: ${w ? `said after ${w.toFixed(1)} s` : 'nothing said'}${l ? `, given up after ${l.toFixed(1)} s` : ''}`);
+    if (sleep ? w || l : !(w >= 3 && w < 6.6 && l >= 15 && l < 27)) bad.push(what); g.over = true;
+  }
+  Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }); F1.HUD = H0; F1.Game = G0;
+  say(!bad.length, 'weak', out.join('; '));
 };
 // The host is silent in a race: its page stands still (SILENT=still,5), or nothing gets through either way (SILENT=line,5).
 // In real time; seconds of silence: 5 and 12 must be survived, 20 and 60 end the race for the guest after 15, in words

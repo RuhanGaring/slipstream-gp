@@ -284,7 +284,9 @@
     send(to, m) { if (this.ev.length < EV_CAP || KEEP.has(m[0])) this.ev.push([to, m]); }
 
     // ----- in the race's step -----
-    pre() { this.n++; if (this.early.length) this.due(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
+    // (states that waited are taken in before the step is counted, as if they had come between two steps: every car is moved on in
+    // this step too, and counted first, it was a step too far on: 28 cm at 250 km/h)
+    pre() { if (this.early.length) this.due(); this.n++; if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
