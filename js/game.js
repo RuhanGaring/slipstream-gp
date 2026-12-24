@@ -1991,6 +1991,7 @@
     if (F1.Viewer) F1.Viewer.hide(true);
     UIm.go('pause', { race: Game.race });
   }
+  Game.pause = pause;
   Game.showPause = () => UIm.go('pause', { race: Game.race });
   // the pause screen again, after a replay watched from it
   Game.backToPause = () => { if (F1.Viewer) F1.Viewer.hide(true); Game.paused = true; document.getElementById('shade').className = 'pause'; setBlur(true); UIm.go('pause', { race: Game.race }); };
