@@ -32,6 +32,11 @@ def used_by(rel):
         n = rel.rsplit('/', 1)[1]
         return '' if n in huds else ' '.join(k for k, s in skins.items() if n in s) or None
     return ''
+# The circuits the menus no longer offer (js/defaults.js), o: a browser keeps the old eleven ('old') only while a saved
+# season needs them, and the real ones ('real') not at all.
+defaults = (root / 'js' / 'defaults.js').read_text(encoding='utf-8')
+old = set(re.findall(r"'(js/[\w/-]+\.js)'", re.search(r'const OLD = \[(.*?)\]', defaults)[1]))
+dropped = lambda rel: 'real' if rel.startswith('js/real/') else 'old' if rel in old else None
 out = []
 for f in files:
     if f in skip or f.suffix in ('.md', '.py', '.map') or f.name.startswith('.'):
@@ -42,6 +47,6 @@ for f in files:
     rel = f.relative_to(root).as_posix(); u = used_by(rel)
     if u is None: continue # (a font nobody names, or its licence)
     b = f.read_bytes()
-    out.append({'p': rel, 's': len(b), 'h': hashlib.sha1(b).hexdigest()[:12], **({'u': u} if u else {})})
+    out.append({'p': rel, 's': len(b), 'h': hashlib.sha1(b).hexdigest()[:12], **({'u': u} if u else {}), **({'o': dropped(rel)} if dropped(rel) else {})})
 (root / 'assets' / 'manifest.json').write_text(json.dumps({'v': v, 'files': out}, separators=(',', ':')), encoding='utf-8')
 print(f'manifest: {len(out)} files, {sum(f["s"] for f in out) / 1048576:.1f} MB')

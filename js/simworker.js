@@ -551,10 +551,12 @@
         }
       } catch (err) { postMessage({ k: 'err', gen, err: String((err && err.stack) || err) }); }
     };`;
-  let url = null, broken = false;
+  let url = null, broken = false, count = 0;
   function blobUrl() {
-    if (url || broken) return url;
+    // (made again when modules came later than the page: the old circuits' own, js/defaults.js)
+    if ((url && count === (G.F1simMods || []).length) || broken) return url;
     try {
+      count = (G.F1simMods || []).length;
       const mods = G.F1simMods || [], extra = G.F1workerMods || [];
       // (the sim modules again as a list, so the look-ahead pool inside can build its own workers)
       const src = 'self.F1simMods = [' + mods.map(m => m.toString()).join(',\n') + '];\nself.F1simMods.forEach(m => m(self));\n'

@@ -363,7 +363,11 @@
     // surveyed ones are, so it skips the post-pass above (the line is measured against those kerbs, as
     // built). One known only by its centreline comes back null and is built below like ours.
     if (def.real && F1.RealTracks) { const tr = F1.RealTracks.build(def); if (tr) { tr.kerbL0 = tr.kerbL; tr.kerbR0 = tr.kerbR; return tr; } }
-    const tr = build0(def); return def.gen2 === true ? tr : edges(tr, def);
+    const tr = build0(def);
+    // (a default circuit, js/defaults.js: the generator's own map with a name of its own; its post-pass reads what the
+    // generator knows of it, so it is the very circuit its id makes)
+    if (def.light && tr) { const d = tr.def; tr.name = d.name = def.name; d.country = def.country; d.blurb = def.blurb; return edges(tr, d); }
+    return def.gen2 === true ? tr : edges(tr, def);
   }
   function build0(def) {
     // a premade generated circuit comes from the frozen generator its AI data was learned on
@@ -1244,17 +1248,18 @@
   const fwd = (tr, s1, s2) => ((s2 - s1) % tr.L + tr.L) % tr.L;
   const inRange = (tr, s, a, b) => fwd(tr, a, s) <= fwd(tr, a, b);
 
-  // hand-made circuits first, then the real ones (js/realtracks.js adds them here; kept apart from
-  // DEFS, which is also the championship's calendar), then generated ones (made on demand from the seed in the id)
+  // the default circuits first (js/defaults.js: what the menus and the calendars show), then the eleven before them
+  // (DEFS: in no list any more, kept for what was saved on them), the real ones (js/realtracks.js adds them here, not
+  // listed either, but for a track the player imported), then generated ones (made on demand from the seed in the id)
   const REAL = [];
   const GEN = new Map();
   function byId(id) {
-    const d = findDef(id), n = d && F1.MapNames && F1.MapNames[d.id]; // the player's own name for a saved circuit
+    const d = findDef(id), n = d && !d.light && F1.MapNames && F1.MapNames[d.id]; // the player's own name for a saved circuit
     if (n) d.name = n;
     return d;
   }
   function findDef(id) {
-    const d = DEFS.find(x => x.id === id) || REAL.find(x => x.id === id) || GEN.get(id);
+    const d = F1.Tracks.CIRCUITS.find(x => x.id === id) || DEFS.find(x => x.id === id) || REAL.find(x => x.id === id) || GEN.get(id);
     if (d) return d;
     const m = /^gen-(\d+)$/.exec(id || '');
     if (m && F1.TrackGen) { const g = F1.TrackGen.make(+m[1]); GEN.set(g.id, g); return g; }
@@ -1271,5 +1276,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, REAL, byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD };
+  F1.Tracks = { DEFS, REAL, CIRCUITS: [], list: () => DEFS.concat(REAL), byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);

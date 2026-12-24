@@ -270,7 +270,7 @@
     return b;
   }
   // names that the game writes in capitals, as names
-  const LITTLE = /^(of|the|and|di|de|du|da|la)$/;
+  const LITTLE = /^(of|the|and|di|de|del|du|da|la)$/;
   const proper = t => t.toLowerCase().replace(/[^\s/(\u2019'-]+/g, (w, i) => (i && LITTLE.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
   // A list longer than its room ends on a whole row, and under it stands how many there are to come. (The rows snap to its
   // top, js only cuts the part of a row off at its end)
@@ -543,7 +543,7 @@
   // a list of buttons as a list of words
   function wordList(els, cls) { const w = h('div', 'words' + (cls ? ' ' + cls : '')); els.forEach(e => { const s = $(e, 'span') || e; e.className = 'word'; e.innerHTML = `<span data-label>${s.innerHTML}</span>`; w.appendChild(e); }); return w; }
   // (a circuit's name on a small plate: without the word for circuit; the whole name stands large beside it)
-  const short = e => { e.textContent = e.textContent.replace(/^(Autodromo di|Aut\u00f3dromo|Circuit de|Circuit) /, ''); };
+  const short = e => { e.textContent = e.textContent.replace(/^(Autodromo di|Circuito di|Aut\u00f3dromo|Circuit de|Circuit) /, ''); };
   const teamByName = n => F1.Data.TEAMS.findIndex(t => t.name === n);
   // the winner's car before the panel, beside a table
   const TOP = L => `<ol>${L.map((q, i) => `<li class="${q.me ? 'me' : ''}"><b>${i + 1}</b><span>${q.name}</span><i>${q.v}</i></li>`).join('')}</ol>`;
@@ -579,7 +579,7 @@
           info.set(it, (q('.t-text') ? `<p>${eye === 'CONTINUE' ? '<b>Continue.</b> ' : ''}${q('.t-text')}</p>` : '') + (st ? facts(cells(st)) : '') + (log ? log.outerHTML : '') + (nx ? `<p>${$(nx, 'span').textContent}: <b>${$(nx, 'b').textContent}</b>. ${nx.lastChild.textContent}</p>` : ''));
           e.className = 'word'; e.innerHTML = `<span>${q('.t-title')}</span>`;
         } else if (e.classList.contains('bd-day')) info.set(it, `<p>${q('.bd-text')}</p>` + facts(cells($(e, '.bd-stats'))));
-        else if (e.classList.contains('ctile')) info.set(it, `<p><b>${q('.c-nm')}.</b> ${/NO TIME/.test(q('.c-sub')) ? 'No lap time yet.' : /\d:\d/.test(q('.c-sub')) ? 'Your best lap ' + q('.c-sub') + '.' : 'A new layout from any seed.'} Straight to team select.</p>`);
+        else if (e.classList.contains('ctile')) info.set(it, `<p><b>${q('.c-nm')}.</b> ${it.id === 'trk-gen' ? 'A new layout from any seed.' : /\d:\d/.test(q('.c-sub')) ? 'Your best lap ' + q('.c-sub') + '.' : 'No lap time yet.'} Straight to team select.</p>`);
       });
       $$(el, '.c-nm').forEach(short);
       every(scr, it => { const d = $(T.panes[it.tab], '.desc'); if (d) d.innerHTML = info.get(it) || ''; });
@@ -603,7 +603,7 @@
       $(map, '.trk-legend').innerHTML = '<span class="k1">Start</span><span class="k2">Overtake zone</span><span class="k3">Sector</span><span>Ticks every 500 m</span>';
       $(el, '.rail').classList.add('strip');
       $$(el, '.tl-nm').forEach(short); $$(el, '.tl-sub').forEach(e => { e.textContent = proper(e.textContent); });
-      const ALL = F1.Tracks.DEFS.concat(F1.Tracks.REAL || []);
+      const ALL = F1.Tracks.list();
       let want = 0;
       every(scr, (it, k) => {
         const my = ++want;
