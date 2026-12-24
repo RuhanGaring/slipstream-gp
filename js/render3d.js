@@ -11844,7 +11844,14 @@ void main() {
       scene.add(ghostModel);
     }
     ghostModel.visible = true;
-    ghostModel.position.set(g.x, state.tr ? Tracks.groundAt(state.tr, g.x, g.y) : 0, g.y); ghostModel.rotation.y = -g.h;
+    // (on the road as the cars are, tilted with it: at the height of the lap's nearest sample it went up and down in steps)
+    const tr = state.tr, P = ghostModel.position, near = ghostModel.userData.gi != null && (P.x - g.x) ** 2 + (P.z - g.y) ** 2 < 64;
+    const L = tr ? Tracks.locate(tr, g.x, g.y, near ? ghostModel.userData.gi : null) : null; let ru = L ? Tracks.roadUnder(tr, g.x, g.y, L.i, ROAD_U) : null, pr = 0, rr = 0;
+    ghostModel.userData.gi = L ? L.i : null;
+    if (ru && tr.mesh) ru = F1.ACMesh.level(tr.mesh, g.x, g.y, ru) || ru;
+    if (ru) { const psi = g.h - Math.atan2(ru.ty, ru.tx), c = Math.cos(psi), s = Math.sin(psi); pr = Math.atan(ru.dz * c + ru.bank * s); rr = -Math.atan(-ru.dz * s + ru.bank * c); }
+    ghostModel.position.set(g.x, ru ? ru.z : tr ? Tracks.groundAt(tr, g.x, g.y) : 0, g.y); ghostModel.rotation.y = -g.h;
+    const body = ghostModel.userData.body; if (body) { body.rotation.z = pr; body.rotation.x = rr; }
   }
 
   // ---------- effects: smoke, dust, sparks (marks and stones: js/r3-dirt.js) ----------

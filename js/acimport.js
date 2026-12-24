@@ -77,8 +77,13 @@
           const base = await root(), dn = id + '.' + m.tag, dir = await base.getDirectoryHandle(dn, { create: true });
           try {
             const file = async (name, o) => { const w = await writer(dir, name); open.push(w); return w; };
-            const T = m.scenery ? await file('tex.bin') : null, Q = m.scenery ? await file('geo.bin') : null;
-            const r = await AC.convert(t, l, m.scenery ? { tex: async b => T.write(b), geo: async b => Q.write(b) } : null, (p, s) => tell('say', { p, s }));
+            // (again: the map's own line leaves its road, and another way round was found: read once more by that one)
+            let T, Q, r, other; for (;;) {
+              T = m.scenery ? await file('tex.bin') : null; Q = m.scenery ? await file('geo.bin') : null;
+              r = await AC.convert(t, l, m.scenery ? { tex: async b => T.write(b), geo: async b => Q.write(b) } : null, (p, s) => tell('say', { p, s }), other);
+              if (!r.again || other) break;
+              other = r.again; if (T) { T.drop(); Q.drop(); } tell('say', { p: 0.02, s: 'Finding the way along the road' });
+            }
             let bytes = 0;
             if (T) { bytes += T.close() + Q.close(); const j = new TextEncoder().encode(JSON.stringify(r.scene)), w = await file('scene.json'); w.write(j); bytes += w.close(); }
             { const M = r.mesh, w = await file('mesh.bin'), u8 = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength); w.write(u8(new Uint32Array([M.p.length, M.i.length, M.w.length]))); for (const a of [M.p, M.i, M.w, M.s]) w.write(u8(a)); bytes += w.close(); }
@@ -334,6 +339,9 @@
   function checked(e) {
     const c = e.info && e.info.check, t = e.trial, fixed = [], n = (k, one, many) => { if (k) fixed.push(k === 1 ? 'one ' + one : k + ' ' + many); }, out = [];
     if (c) { n(c.gates, 'wall across the road', 'walls across the road'); n(c.holes, 'hole in it', 'holes in it'); n(c.ledges, 'step in it', 'steps in it'); n(c.grid, 'blocked grid place', 'blocked grid places'); }
+    const w = e.info && e.info.way;
+    if (w && w[0] !== 'pit') out.push(`Its own driving line left the road for ${w[1]} m, so the game ${w[0] === 'road' ? 'worked out the way along the road there' : 'follows another line from the same files'}.`);
+    else if (e.info && e.info.found < 0.98) out.push(e.info.lost ? 'Its driving line leaves the road in places, and no better one was found. Expect walls you cannot see there.' : 'Its driving line leaves the road, so you can meet walls you cannot see. Import it again and the game puts this right.');
     if (fixed.length && !(c.flat || (t && t.flat))) out.push('Put right on it: ' + fixed.join(', ') + '.');
     if (t && t.ok) out.push(`An AI driver has tried it out and got round without trouble, in ${Math.floor(t.t / 60)}:${(t.t % 60).toFixed(1).padStart(4, '0')}.`);
     else if (t && t.ok === false) out.push(t.t < 400 && t.at.length ? `An AI driver had trouble on it, at ${t.at.slice(0, 4).map(m => (m / 1000).toFixed(1)).join(', ')} km into the lap. It can be raced, but expect mistakes there.` : 'An AI driver could not get round it. You can drive it, but a race against others will not go well.');

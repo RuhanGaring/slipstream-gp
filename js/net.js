@@ -16,7 +16,7 @@
     // The server asked sees the player's address and nothing else. Empty: only players on the same network can connect.
     stun: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'],
     // The room server (tools/mp-server), for short room codes: '' is off. For example 'wss://rooms.example.com'
-    cloud: '',
+    cloud: 'wss://slipstream-rooms.ruhanopogi.workers.dev',
   };
   const PROTO = 1, MSG = 16384, now = () => performance.now();
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi, str = (x, n) => typeof x === 'string' && x.length <= n;
