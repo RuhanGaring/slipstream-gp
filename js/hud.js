@@ -141,7 +141,7 @@
       else if (c.inPit) { gap = 'PIT'; kind = 'pit'; }
       else if (c.lapsDown >= 1) { gap = '+' + c.lapsDown + ' LAP'; kind = 'lap'; }
       else gap = race.green ? '+' + Math.max(0, settings.gapMode === 'leader' ? c.gapLeader : c.interval).toFixed(1) : '';
-      if (c.finished && k > 0 && race.chequered) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (c.finishTime - race.order[0].finishTime || 0).toFixed(1); }
+      if (c.finished && k > 0 && race.chequered) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (g => g.toFixed(g > 0 && g < 0.1 ? 3 : 1))(c.finishTime - race.order[0].finishTime || 0); }
       r.car = c; r.pos = k + 1; r.code = c.driver.code; r.team = c.team; r.color = teamColor(c.team); r.gap = gap; r.kind = kind;
       r.tyre = c.compound.id; r.me = c === p; r.pit = !!c.inPit; r.out = !!c.retired; r.fastest = !!(race.fastest && race.fastest.car === c);
       r.shown = !t.short || k < 5 || Math.abs(k - t.me) <= 1; r.man = !!race.net && race.net.man(c);

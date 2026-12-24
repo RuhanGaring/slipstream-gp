@@ -2449,7 +2449,7 @@
       if (!c.finished) time = 'DNF';
       else if (k === 0) time = U.fmtTime(c.total);
       else if (c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
-      else time = '+' + (c.total - leader.total).toFixed(3);
+      else { const g = c.total - leader.total; time = '+' + g.toFixed(g > 0 && g < 0.001 ? 4 : 3); } // (a photo finish)
       const fl = race.fastest && race.fastest.car === c;
       return `<tr class="${(race.net ? c === race.player : c.isPlayer) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
         <td>${c.team.name}</td><td>${time}${c.penalty ? ` <span class="pen">(+${c.penalty}s)</span>` : ''}</td><td class="${fl ? 'fl' : ''}">${U.fmtTime(c.bestLap)}</td><td>${race.sim ? c.pitStops : '-'}</td><td>${c.gridPos}</td><td class="pts">${c.points || ''}</td></tr>`;

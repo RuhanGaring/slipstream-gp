@@ -85,6 +85,14 @@ racing, 67 m when a pit stop fell into 7 s of silence, and 218 m when the safety
 then brought back without a jump, by less than 1 m a frame, which took up to 18 s in that last case and more than 20 s for
 one car. Letting the guess slow down after 3 s would make the ordinary case worse, as the field mostly does race on.
 
+## Who was first
+
+Every crossing of the line is timed inside the step (`passedAt` in js/race.js), from where the car was before and after, to
+a tenth of a millisecond, by the machine that owns the car. That number is sent and kept as it is, so it is the same
+everywhere. A step is 4.2 ms, or 35 cm at 300 km/h. At the same tenth, the car that was further on at the step after the line is
+first, then the one with the better place on the grid. Who hosts and whose message came first does not matter. The same
+timing counts in a race alone; the field's pace still adapts to whole steps, so the driving is what it was.
+
 ## The same circuit for all
 
 The lobby checks as soon as the host picks a circuit: does this machine have it, and does it come out the same?

@@ -338,7 +338,7 @@ T.strangers = () => {
       for (let k = 0; k < 6; k++) {
         const kind = kinds[Math.floor(r() * kinds.length)]; sent++;
         // (a third of them right in form, about a car that is not his)
-        const m = r() < 0.35 ? { lap: ['lap', his, 1, 2400, 1, 1, 0.3, 0.3, 0.4], car: ['car', his, 'S', 3, 90, 9, 1023, 15, 2, 1, [100, 100, 100, 100], 0, 'SSS', 1, 2], hit: ['hit', his, 1, 1, 1, 0, 90, 1, 1, 1], ret: ['ret', his], pen: ['pen', his, 60], chq: ['chq', 5], flags: ['flags', [[0, 100, 1]], [], 0], own: ['own', his, 1], res: ['res', C.map(c => [c.id, 1, 1, 0, 1, 0, 0, 0])], xx: 7 }[kind] : [kind, ...Array.from({ length: Math.floor(r() * 14) }, () => junk(r))];
+        const m = r() < 0.35 ? { lap: ['lap', his, 1, 10, 1, 1, 0.3, 0.3, 0.4, 0], car: ['car', his, 'S', 3, 90, 9, 1023, 15, 2, 1, [100, 100, 100, 100], 0, 'SSS', 1, 2], hit: ['hit', his, 1, 1, 1, 0, 90, 1, 1, 1], ret: ['ret', his], pen: ['pen', his, 60], chq: ['chq', 5], flags: ['flags', [[0, 100, 1]], [], 0], own: ['own', his, 1], res: ['res', C.map(c => [c.id, 1, 1, 0, 1, 0, 0, 0])], xx: 7 }[kind] : [kind, ...Array.from({ length: Math.floor(r() * 14) }, () => junk(r))];
         if (Array.isArray(m) && m[1] === mine) continue; // (about his own car he may say what he likes: tested below)
         if (hear(mine, JSON.parse(JSON.stringify(m)))) { taken++; if (m[1] === his) forged++; }
       }
@@ -355,7 +355,7 @@ T.strangers = () => {
   v.run(W => K.race.time > 40, (W, A) => {
     if (A !== K || !K.race.green || bad) return;
     try {
-      for (let k = 0; k < 4; k++) { const kind = ['lap', 'car', 'hit', 'ret'][Math.floor(r() * 3)], m = [kind, 1, ...Array.from({ length: { lap: 7, car: 13, hit: 8, ret: 0 }[kind] }, () => (r() < 0.8 ? Math.floor(r() * 90) : junk(r)))]; K.net.hear(1, m); n2++; }
+      for (let k = 0; k < 4; k++) { const kind = ['lap', 'car', 'hit', 'ret'][Math.floor(r() * 3)], m = [kind, 1, ...Array.from({ length: { lap: 8, car: 13, hit: 8, ret: 0 }[kind] }, () => (r() < 0.8 ? Math.floor(r() * 90) : junk(r)))]; K.net.hear(1, m); n2++; }
       const b = new Uint8Array(46), dv = new DataView(b.buffer), q = K.race.cars[1]; for (let i = 8; i < 46; i++) b[i] = r() * 256; b[0] = 0x53; b[1] = K.net.rn; dv.setUint32(2, K.net.n - 5); b[6] = 1; b[8] = 1; dv.setInt32(12, (q.x + (r() - 0.5) * 60) * 1000); dv.setInt32(16, (q.y + (r() - 0.5) * 60) * 1000); b[45] = 0; K.net.states(1, b);
       if (!sound(K.race)) bad = 'a number is broken';
     } catch (e) { bad = String(e.stack || e); }
@@ -365,10 +365,10 @@ T.strangers = () => {
 // one hostile guest, right in form and still out to break the race: each of these once ended or stalled the host's
 T.wreck = () => {
   const start = (o = {}) => { const w = new World(Object.assign({ players: 3, field: 6, laps: 3, net: { D: 20, J: 0, loss: 0 } }, o)); w.run(W => W.M[0].race.green && W.M[0].race.time - W.M[0].race.startTime > (o.till || 6)); return w; };
-  const car = (id, comp) => ['car', id, comp, 0, 0, 0, 0, 0, 0, 0, [2, 2, 2, 2], 40, 'S', 0, 2.6], lap = (n, step, t) => ['lap', 1, n, step, t, 1, t / 3, t / 3, t / 3];
+  const car = (id, comp) => ['car', id, comp, 0, 0, 0, 0, 0, 0, 0, [2, 2, 2, 2], 40, 'S', 0, 2.6], lap = (n, at, t) => ['lap', 1, n, at, t, 1, t / 3, t / 3, t / 3, 0]; // (at: the race's time at the line, in seconds)
   // tyres that are no tyres
   { const w = start(), A = w.M[0], bad = []; let threw = '';
-    for (const c of ['', 'SM', 'MH', 'SMHIW', 'x', ['S'], null, 0]) { if (A.net.hear(1, car(1, c))) bad.push(JSON.stringify(c)); try { A.net.hear(1, lap(1, A.step, 90)); F1.Race.step(A.race, DT); if (!A.race.cars[1].compound || !A.race.cars[1].compound.id) threw = 'a car without tyres'; } catch (e) { threw = threw || String(e.message); } }
+    for (const c of ['', 'SM', 'MH', 'SMHIW', 'x', ['S'], null, 0]) { if (A.net.hear(1, car(1, c))) bad.push(JSON.stringify(c)); try { A.net.hear(1, lap(1, A.race.time, 90)); F1.Race.step(A.race, DT); if (!A.race.cars[1].compound || !A.race.cars[1].compound.id) threw = 'a car without tyres'; } catch (e) { threw = threw || String(e.message); } }
     say(!bad.length && !threw && A.net.hear(1, car(1, 'M')) && A.race.cars[1].compound.id === 'M', 'wreck', 'tyres: ' + (bad.length || threw ? `taken ${bad.join(' ')} ${threw}` : 'only the five there are')); }
   // a burst of hits, with full damage
   { const ms = []; let taken = 0, on = 0, planes = 0;
@@ -381,10 +381,13 @@ T.wreck = () => {
       A.net.body[1].t = 1; const t0 = process.hrtime.bigint(); A.net.states(1, b); ms += Number(process.hrtime.bigint() - t0) / 1e6; }
     say(ms / K < 1, 'wreck', `a packet with ${n} old states of one car costs ${(ms / K).toFixed(2)} ms`); }
   // laps nobody drove
-  { const w = start({ till: 30 }), A = w.M[0], c = A.race.cars[1], ref = A.race.track.refLap, g = A.race.startTime * 240, was = c.lapTimes.length; let took = 0;
-    for (let k = 1; k <= 3; k++) if (A.net.hear(1, lap(was + k, A.step, 0.001))) took++;
-    const early = A.net.hear(1, lap(was + 1, Math.round(g + ref * 0.4 * 240), ref * 0.4)), wrong = A.net.hear(1, lap(was + 1, A.step, 5));
-    say(!took && !early && !wrong && !A.race.chequered && !c.finished && !(A.race.fastest && A.race.fastest.t < 10), 'wreck', `laps: three in one step ${took ? took + ' taken' : 'refused'}, one after 0.4 of a lap's time ${early ? 'taken' : 'refused'}, one whose time does not fit ${wrong ? 'taken' : 'refused'}; ${A.race.chequered ? 'the flag is out' : 'no flag'}`); }
+  { const w = start({ till: 30 }), A = w.M[0], c = A.race.cars[1], ref = A.race.track.refLap, g = A.race.startTime, was = c.lapTimes.length; let took = 0;
+    for (let k = 1; k <= 3; k++) if (A.net.hear(1, lap(was + k, A.race.time, 0.001))) took++;
+    const early = A.net.hear(1, lap(was + 1, g + ref * 0.4, ref * 0.4)), wrong = A.net.hear(1, lap(was + 1, g + ref * 0.6, 5)), none = c.lapTimes.length === was;
+    const flag = A.race.chequered, best = A.race.fastest && A.race.fastest.t < 10;
+    // (and one that is right is taken: else all of them may be refused for their shape alone)
+    const right = A.net.hear(1, lap(was + 1, g + ref * 0.6, ref * 0.6)) && c.lapTimes.length === was + 1;
+    say(!took && !early && !wrong && none && right && !flag && !c.finished && !best, 'wreck', `laps: three in one step ${took ? took + ' taken' : 'refused'}, one after 0.4 of a lap's time ${early ? 'taken' : 'refused'}, one whose time does not fit ${wrong ? 'taken' : 'refused'}, a right one ${right ? 'taken' : 'REFUSED'}; ${flag ? 'the flag is out' : 'no flag'}`); }
   // what is passed on fills the queue: the host's own word still goes out
   { const w = start(), A = w.M[0]; let k = 0; for (; k < 1200; k++) A.net.hear(1, car(1, 'SMH'[k % 3])); const full = A.net.ev.length; A.net.send(-1, ['res', []]); const last = A.net.ev[A.net.ev.length - 1];
     say(full <= 200 && last && last[1][0] === 'res', 'wreck', `${k} messages in one step: ${full} waiting to be passed on, the results ${last && last[1][0] === 'res' ? 'still go out' : 'DROPPED'}`); }
@@ -392,8 +395,11 @@ T.wreck = () => {
   { const w = start(), A = w.M[0], was = A.net.event; let threw = false; A.net.event = () => { throw new Error('test'); }; const warn = console.warn; console.warn = () => {}; try { A.net.mail({ from: 1, e: ['ret', 1] }); } catch (e) { threw = true; } console.warn = warn; A.net.event = was; F1.Race.step(A.race, DT);
     say(!threw, 'wreck', `an error while reading a message ${threw ? 'ENDS THE RACE THREAD' : 'costs that message only'}`); }
   // every kind of message with one element of the wrong type, each in turn
-  { const w = start(), A = w.M[0], B = w.M[1], good = { lap: lap(1, A.step, 90), car: car(1, 'S'), hit: ['hit', 1, 1, 1, 1, 0, 9, 1, 0, 0], imp: ['imp', 1, 0, A.step - 9, A.step, 5, 5], ret: ['ret', 1], pen: ['pen', 1, 5], chq: ['chq', 99], flags: ['flags', [[1, 100, 0]], [2], 0], own: ['own', 1, 0], res: ['res', [0, 1, 2, 3, 4, 5].map(i => [i, 1, 9, 0, 9, 0, 0, 0])] }, bad = [];
+  { const w = start(), A = w.M[0], B = w.M[1], good = { lap: lap(1, A.race.time, 90), car: car(1, 'S'), hit: ['hit', 1, 1, 1, 1, 0, 9, 1, 0, 0], imp: ['imp', 1, 0, A.step - 9, A.step, 5, 5], ret: ['ret', 1], pen: ['pen', 1, 5], chq: ['chq', 99], flags: ['flags', [[1, 100, 0]], [2], 0], own: ['own', 1, 0], res: ['res', [0, 1, 2, 3, 4, 5].map(i => [i, 1, 9, 0, 9, 0, 0, 0])] }, bad = [];
     for (const kd in good) for (let i = 1; i < good[kd].length; i++) for (const v of ['7', null, {}, [], NaN, 1e300, true, [[1]], 'constructor']) { const m = good[kd].slice(); if (kd === 'lap' && i === 5 && v === true || JSON.stringify(m[i]) === JSON.stringify(v)) continue; if ((kd === 'flags' && i < 3) && Array.isArray(v) && !v.length) continue; m[i] = v; for (const [M, from] of [[A, 1], [B, 0]]) { const C = M.race.cars.map(c => [c.penalty, c.lapTimes.length, c.retired].join()).join(); let r; try { r = M.net.hear(from, m); } catch (e) { r = 'threw ' + e.message; } if (r || C !== M.race.cars.map(c => [c.penalty, c.lapTimes.length, c.retired].join()).join()) bad.push(`${kd}[${i}]=${JSON.stringify(v)} ${r}`); } }
+    const his = good.lap.slice(); his[1] = 0; // (a lap nobody has driven yet is taken from the host only, for a car of its own)
+    const odd = Object.keys(good).filter(kd => !A.net.hear(1, good[kd]) && !B.net.hear(0, kd === 'lap' ? his : good[kd])); // (as they are, they have to be taken)
+    say(!odd.length, 'wreck', odd.length ? 'refused although right: ' + odd.join(', ') : 'and each of them as it should be was taken');
     say(!bad.length, 'wreck', bad.length ? `${bad.length} with a wrong type were taken: ${bad.slice(0, 4).join('; ')}` : 'every message with one element of the wrong type was refused'); }
 };
 // (js/net.js with a made up page around it)
@@ -759,7 +765,64 @@ T.wheel = () => {
   const f = q => `${q[1]} of ${q[0]} times off the road, ${q[2]} touched a wall, at most ${q[3].toFixed(1)} m beyond the edge`;
   say(res[1][0] > 20 && res[1][1] <= res[0][1] && res[1][2] <= res[0][2], 'wheel', `the wheel given back at speed: with the AI's help ${f(res[1])}; without ${f(res[0])}`);
 };
+// two players over the line within hundredths of a second: the same winner on both machines, and the right one
+T.photo = () => {
+  const res = [];
+  for (const lead of [-0.01, -0.004, 0.004, 0.01]) {
+    const w = new World({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 1, auto: false, net: { D: 60, J: 20, loss: 0.02 } }), G = robots(w.M[0].race, m => (m ? -2 : 2)), cross = [0, 0], L = w.M[0].race.track.L;
+    // (brought level on the last straight: each car on its owner's machine is moved to its place 60 m before the line)
+    w.before = (A, k) => { const c = A.race.cars[A.m]; G.drive(A.m, c, k); if (!A.set && c.dist > L - 60 && k % 1 === 0) { A.set = k; } };
+    w.after = (A, k) => { const c = A.race.cars[A.m]; if (!cross[A.m] && c.lapTimes.length) cross[A.m] = c.finishTime || c.lapTimes[0].t; };
+    if (lead) { const D = G.drive; G.drive = (m, c, k) => D(m, m === 1 ? Object.create(c, { dist: { value: c.dist - lead * 50 }, ctl: { value: c.ctl } }) : c, k); }
+    w.run(W => W.M.every(A => A.race.done)); const tb = w.M.map(A => table(A.race)), f = w.M.map(A => A.race.cars[A.m].finishTime), d = f[1] - f[0], win = w.M.map(A => A.race.result[0].id);
+    res.push([!w.timeout && tb[0] === tb[1] && win[0] === win[1] && (Math.abs(d) < 1e-6 || win[0] === (d < 0 ? 1 : 0)) && !refused(w), d]); if (process.env.V) tb.forEach(x => console.log('      ' + x));
+  }
+  say(res.every(r => r[0]), 'photo', `apart at the line by ${res.map(r => (r[1] * 1000).toFixed(1) + ' ms' + (r[0] ? '' : ' WRONG')).join(', ')}; the same order on both machines, by the time each owner measured`);
+};
 // the safety car, sent out by the host after a lap
+// Finishes 0.2 to 6 ms apart, made up: three players, two of them brought to the line side by side at 70 to 90 m/s, the host's car or not,
+// at pings of 0 to 300 with loss. Who was first is worked out here from both cars' own steps, the crossing inside the step from
+// the distance and the speed on both sides of the line. Every fifth is a dead heat: then the rule of js/race.js decides (ahead), from
+// what the two owners measured. RUNS=200, FROM=0
+T.finish = () => {
+  // (the flag may be heard of before the lap that brought it out: a car's laps from before it do not take it home)
+  { const w = new World({ players: 2, field: 4, laps: 3, net: { D: 40, J: 0, loss: 0 } }); w.run(W => W.M.every(A => A.race.green)); for (let i = 0; i < 120; i++) for (const A of w.M) { F1.Race.step(A.race, DT); A.step++; }
+    const B = w.M[1], r = B.race, c = r.cars[0], t = r.startTime + 200.1234; B.net.lapAt[0].push([1, r.startTime + 70], [2, r.startTime + 140]); const took = B.net.hear(0, ['chq', t]), at = r.chequerT, early = c.finished; B.net.cross(c, 3, t + 1.5);
+    say(took && Math.abs(at - t) < 1e-3 && !early && c.finished && Math.abs(c.finishTime - 201.6234) < 1e-3, 'finish', `the flag heard of first, after two laps: at ${(at - r.startTime).toFixed(4)} s (200.1234), the car ${early ? 'WAS HOME AT ONCE' : 'still racing'}, then home at ${c.finished ? c.finishTime.toFixed(4) : 'never'} (201.6234)`); }
+  const N = +(process.env.RUNS || 200), rng = U.rng(77 + +(process.env.FROM || 0)), bad = [], off = []; let ties = 0, same = 0, apart = 0, hostWins = 0, times = 0;
+  // (somebody who comes to watch when the flag has fallen already: whoever is home there is home here, with the same times, before the results come)
+  { const w = new World({ players: 3, field: 6, laps: 2, net: { D: 60, J: 20, loss: 0.02 } }), H = w.M[0].race; let W = null, wrong = 0, seen = 0, t0 = 0, most = 0;
+    w.run(X => X.M.every(A => A.race.done), (X, A) => {
+      if (!W && H.chequered) { if (!t0) t0 = H.time; if (H.time > t0 + 1.5) { most = H.cars.filter(c => c.finished).length; W = w.watcher(3); w.M[0].net.mail({ join: 3 }); } }
+      if (!W || A !== W || W.race.done || !W.race.chequered) return; seen++;
+      if (Math.abs(W.race.chequerT - H.chequerT) > 2e-4) wrong++;
+      for (const c of W.race.cars) if (c.finished && !(H.cars[c.id].finished && Math.abs(H.cars[c.id].finishTime - c.finishTime) < 2e-4)) wrong++;
+    });
+    say(!w.timeout && W && seen > 100 && !wrong && most > 0 && most < 6 && table(W.race) === table(H), 'finish', `watching from 1.5 s after the flag, ${most} of 6 home by then: ${wrong} wrong places or times in ${seen} pictures before the results, results ${W && table(W.race) === table(H) ? 'the same' : 'DIFFER'}`); }
+  for (let run = 0; run < N; run++) {
+    const [p, q] = [[0, 1], [1, 0], [1, 2], [2, 0]][run % 4], ms = run % 5 === 4 ? 0 * rng() : 0.2 + 5.8 * rng(), v = 70 + 20 * rng(), d0 = 24 + rng() * 0.4, D = [0, 20, 60, 100, 150][Math.floor(rng() * 5)];
+    const w = new World({ players: 3, field: 3, grid: [0, 1, 2], laps: 1, netSeed: run + 1, net: { D, J: D / 5, loss: D ? 0.03 : 0 } }), truth = [], step = [];
+    for (const A of w.M) A.race.track.refLap = 4; // (a lap has to take half of that at least)
+    w.before = (A, k) => {
+      const r = A.race, c = r.cars[A.m], tr = r.track; A.d0 = c.dist; A.v0 = c.speed; if (A.set || !r.green || r.time - r.startTime < 2.5) return;
+      const back = A.m === p ? d0 : A.m === q ? d0 + v * ms / 1000 : d0 + 90, s = tr.L - back, [x, y, h] = F1.Tracks.pointAt(tr, s, A.m === p ? 2.2 : A.m === q ? -2.2 : 0);
+      F1.Car.place(c, x, y, h); F1.Tracks.locate(tr, x, y, Math.floor(s / tr.ds), c.loc); c.vx = Math.cos(h) * v; c.vy = Math.sin(h) * v; c.speed = c.u = v; c.gear = 7; for (const W of c.wheels) if (W.omega != null) W.omega = v / c.spec.R;
+      c.dist = tr.L + (c.loc.s > tr.L / 2 ? c.loc.s - tr.L : c.loc.s); c.prevS = c.loc.s; c.startSt = 'gone'; A.set = 1; A.d0 = c.dist; A.v0 = v;
+    };
+    w.after = (A, k) => {
+      const c = A.race.cars[A.m], L = A.race.track.L; if (truth[A.m] != null || !A.set || !(A.d0 < L && c.dist >= L)) return;
+      // (cubic through both ends with both speeds)
+      const a = A.d0 - L, b = c.dist - L, va = A.v0 * DT, vb = c.speed * DT; let lo = 0, hi = 1; for (let i = 0; i < 50; i++) { const t = (lo + hi) / 2, t2 = t * t, t3 = t2 * t; if ((2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * va + (3 * t2 - 2 * t3) * b + (t3 - t2) * vb < 0) lo = t; else hi = t; }
+      truth[A.m] = (k - 1 + lo) * DT * 1000; step[A.m] = k; 
+    };
+    w.run(W => W.M.every(A => A.race.done)); const d = truth[q] - truth[p], own = m => w.M[m].race.cars[m], tie = Math.round(own(p).finishTime * 1e4) === Math.round(own(q).finishTime * 1e4), first = (ms ? d > 0 : F1.Race.ahead(own(p), own(q)) < 0) ? p : q, win = w.M.map(A => A.race.result ? A.race.result[0].id : -1), tb = w.M.map(A => table(A.race)), eq = tb.every(t => t === tb[0]);
+    if (tie) ties++; if (step[p] === step[q]) same++; else apart++; if (win[0] === 0) hostWins++;
+    // (what the race says the gap was, on every machine, against the truth)
+    for (const A of w.M) { const e = Math.abs((A.race.cars[q].finishTime - A.race.cars[p].finishTime) * 1000 - d); times = Math.max(times, e); }
+    if (w.timeout || !eq || refused(w) || win.some(x => x !== first)) bad.push(`players ${p + 1} and ${q + 1}, ${Math.abs(d).toFixed(2)} ms, ping ${2 * D}, ${step[p] === step[q] ? 'the same step' : 'two steps'}: ${w.timeout ? 'timed out' : !eq ? 'the results differ' : refused(w) ? refused(w) + ' refused' : `player ${first + 1} was first, won by ${win.map(x => x + 1).join(' ')}`}`);
+  }
+  say(!bad.length, 'finish', `${N} finishes, dead heats and 0.2 to 6 ms apart, ${same} within one step of the race, ${apart} in different ones, ${ties} the same to 0.1 ms: ${N - bad.length} right on all three machines, ${bad.length} wrong; the gap in the results at most ${times.toFixed(3)} ms from the true one${bad.length ? '; ' + bad.slice(0, process.env.V ? 999 : 4).join('; ') : ''}`);
+};
 T.safety = () => {
   const w = new World({ players: 2, field: 8, laps: 5, sc: 'on', net: { D: 60, J: 20, loss: 0.02 } }), H = w.M[0].race, Q = w.M[1].race; let out = 0, seen = 0, far = 0, back = 0, over = 0, called = false; const st = [new Set(), new Set()], at = [[], []];
   w.run(W => W.M.every(A => A.race.done), (W, A) => {

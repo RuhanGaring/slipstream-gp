@@ -254,7 +254,7 @@
         skill: (isPlayer && !cfg.spectate) || mode === 'tt' || cfg.noStyle ? null : U.clamp((diff.pace - 0.62) / 0.38 * 0.7 + (r.d[4] - 0.9) * 3, 0, 1),
       });
       Object.assign(car, {
-        dist: 0, prevS: 0, lap: 0, lapStart: 0, secStart: 0, sector: 0, curSec: [null, null, null],
+        dist: 0, prevS: 0, lap: 0, lapStart: 0, secStart: 0, secStep: 0, sector: 0, curSec: [null, null, null], curStep: [null, null, null], lineOver: 0,
         lastLap: null, bestLap: null, bestSecs: [Infinity, Infinity, Infinity], lapValid: true, lapTimes: [],
         finished: false, finishTime: null, penalty: 0, warnings: 0, limitsT: 0, pitStops: 0, inPit: false,
         drsElig: [false, false], drsAvail: false, ghostT: 0, pos: 0, gapLeader: 0, interval: 0,
@@ -964,7 +964,19 @@
     return Math.floor((cur - mark) / L) > Math.floor((prev - mark) / L);
   }
 
-  function timing(race, c, prevDist) {
+  // When within this step a car passed a point, to a tenth of a millisecond: from where it was before and after (its speed
+  // changes by less than 0.3 m/s in a step, which moves the result by a microsecond). A step is 4.2 ms, 35 cm at 300 km/h.
+  // Each car is measured at the same place on it, and all are of one length, so the first over the line is the first nose too.
+  const tenth = t => Math.round(t * 1e4) / 1e4; // (every time is kept as it is sent, so that it is the same number on every machine)
+  function passedAt(race, prev, cur, mark, L, dt) {
+    const over = (((cur - mark) % L) + L) % L, d = cur - prev;
+    return tenth(race.time - (d > 1e-9 ? U.clamp(over / d, 0, 1) : 0) * dt);
+  }
+  // Who was home first: the time, then who was further on at the step after the line, then the better place on the grid
+  const ms10 = t => Math.round(t * 1e4);
+  function ahead(a, b) { return ms10(a.finishTime) - ms10(b.finishTime) || (b.lineOver || 0) - (a.lineOver || 0) || a.gridPos - b.gridPos; }
+
+  function timing(race, c, prevDist, dt) {
     const tr = race.track, L = tr.L, t = race.time;
     // timing points (gaps)
     const step = 25;
@@ -983,22 +995,24 @@
     const marks = [tr.sectors[1], tr.sectors[2]];
     for (let si = 0; si < 2; si++) {
       if (c.dist > 0 && crossed(prevDist, c.dist, marks[si], L)) {
-        const st = t - c.secStart;
-        c.curSec[si] = st; c.secStart = t;
-        sectorDone(race, c, si, st);
+        const at = passedAt(race, prevDist, c.dist, marks[si], L, dt), st = tenth(at - c.secStart);
+        c.curSec[si] = st; c.secStart = at;
+        const n = t - c.secStep; c.curStep[si] = n; c.secStep = t;
+        sectorDone(race, c, si, st, n);
       }
     }
     // line
     if (crossed(prevDist, c.dist, 0, L) && c.dist > 0) {
-      const lapNo = Math.floor(c.dist / L); // laps completed
+      const lapNo = Math.floor(c.dist / L), at = passedAt(race, prevDist, c.dist, 0, L, dt); // laps completed, and when
+      c.lineOver = Math.round((c.dist - lapNo * L) * 1e3) / 1e3;
       if (lapNo >= 1 && !(race.net && c.finished)) { // (in multiplayer the table stands once a car is home: a lap driven after the flag is none)
-        const lt = t - c.lapStart;
-        const s3 = t - c.secStart;
-        c.curSec[2] = s3;
-        sectorDone(race, c, 2, s3);
+        const lt = tenth(at - c.lapStart);
+        const s3 = tenth(at - c.secStart), n = t - c.secStep;
+        c.curSec[2] = s3; c.curStep[2] = n;
+        sectorDone(race, c, 2, s3, n);
         c.lastLap = lt;
         const valid = c.lapValid && !(race.mode === 'tt' && lapNo === 1 && false);
-        c.lapTimes.push({ t: lt, valid, secs: c.curSec.slice(), comp: c.compound.id });
+        c.lapTimes.push({ t: lt, valid, secs: c.curSec.slice(), step: c.curStep.slice(), comp: c.compound.id });
         if (valid && (c.bestLap == null || lt < c.bestLap)) {
           c.bestLap = lt;
           if (c.isPlayer && race.mode === 'tt') finishGhost(race, c, true);
@@ -1011,16 +1025,17 @@
         event(race, 'lap', c, '', { lapTime: lt, valid });
         c.pitThisLap = false;
       } else if (race.mode === 'tt' && c.isPlayer) finishGhost(race, c, false);
-      c.lapStart = t; c.secStart = t; c.curSec = [null, null, null]; c.lapValid = true;
-      if (lapNo === 0) { c.lapStart = race.mode === 'tt' ? t : race.startTime; }
+      c.lapStart = at; c.secStart = at; c.secStep = t; c.curSec = [null, null, null]; c.curStep = [null, null, null]; c.lapValid = true;
+      if (lapNo === 0) { c.lapStart = race.mode === 'tt' ? at : race.startTime; }
       c.lap = lapNo + 1;
       // the chequered flag
       if (!c.finished && race.mode !== 'tt') {
-        if (lapNo >= race.laps || race.chequered && lapNo >= 1) {
-          if (!race.chequered) { race.chequered = true; race.chequerT = t; event(race, 'chequered', c, 'CHEQUERED FLAG'); }
-          c.finished = true; c.finishTime = t - race.startTime;
+        // (in multiplayer to the instant, as js/netsim.js flag has it: a lapped car over the line a moment before the winner drives on)
+        if (lapNo >= race.laps || race.chequered && lapNo >= 1 && !(race.net && at < race.chequerT)) {
+          if (!race.chequered) { race.chequered = true; race.chequerT = at; event(race, 'chequered', c, 'CHEQUERED FLAG'); } else if (at < race.chequerT && lapNo >= race.laps) race.chequerT = at;
+          c.finished = true; c.finishTime = tenth(at - race.startTime);
           if (race.mandatory && !race.wetRace && new Set(c.tyreHist).size < 2) { c.penalty += 30; event(race, 'penalty', c, 'MANDATORY STOP NOT SERVED  +30 SEC'); }
-          race.finishOrder.push(c);
+          race.finishOrder.push(c); race.finishOrder.sort(ahead);
           c.ghostT = 9999;
           event(race, 'finish', c, '');
         }
@@ -1032,12 +1047,13 @@
     }
   }
 
-  function sectorDone(race, c, si, st) {
+  // (n: the sector's time in whole steps. The field's pace is adapted by that one, so that nothing about the driving hangs on the finer times)
+  function sectorDone(race, c, si, st, n) {
     // (and for a lap and a bit after a safety car: the queue's slow sectors, and last laps run
     // behind it, swung the field's pace by a third around a restart)
     const scQuiet = !(race.sc && race.sc.state !== 'none') && !(race.scClearT != null && race.time - race.scClearT < (race.track.refLap || 60) * 1.25);
     if (race.adapt && c.lapTimes.length >= 1 && !c.pitThisLap && !c.inPit && !c.brain.pit && scQuiet) {
-      if (c.isPlayer) adaptField(race, si, st); else if (!c.retired && !c.incident) adaptSample(race, c, si, st, c.lapTimes.length * 3 + si);
+      if (c.isPlayer) adaptField(race, si, n); else if (!c.retired && !c.incident) adaptSample(race, c, si, n, c.lapTimes.length * 3 + si);
     }
     let cls = 'none';
     if (st < race.bestSec[si]) { race.bestSec[si] = st; cls = 'purple'; }
@@ -1263,8 +1279,8 @@
     for (const o of race.cars) {
       if (o.isPlayer || o.retired || o.incident || o.inPit || o.finished) continue;
       const n = o.lapTimes.length;
-      if (o.curSec[si] != null && n >= 1) adaptSample(race, o, si, o.curSec[si], n * 3 + si);
-      else if (n >= 2 && o.lapTimes[n - 1].secs[si] > 0) adaptSample(race, o, si, o.lapTimes[n - 1].secs[si], (n - 1) * 3 + si);
+      if (o.curStep[si] != null && n >= 1) adaptSample(race, o, si, o.curStep[si], n * 3 + si);
+      else if (n >= 2 && o.lapTimes[n - 1].step && o.lapTimes[n - 1].step[si] > 0) adaptSample(race, o, si, o.lapTimes[n - 1].step[si], (n - 1) * 3 + si);
     }
     const smp = a.samples || [];
     if (smp.length < 4) return;
@@ -1898,7 +1914,7 @@
       }
       if (c.contactT > 0) c.contactT -= dt;
       if (race.green) {
-        timing(race, c, prevDist);
+        timing(race, c, prevDist, dt);
         drsLogic(race, c, prevDist);
         limits(race, c, dt);
         if (c.speed > c.topSpeed) c.topSpeed = c.speed;
@@ -1964,7 +1980,7 @@
     }
     race.phase = 'race'; race.green = true; race.startTime = race.time; race.lightsOn = 0;
     for (const c of race.cars) {
-      c.lapStart = race.time; c.secStart = race.time;
+      c.lapStart = race.time; c.secStart = c.secStep = race.time;
       // launch: revs held at the right point give a clean getaway, none gives a bog-down
       c.launch = c.isPlayer ? U.clamp(c.ctl.throttle, 0.25, 1) : 1;
       if (c.isPlayer && !race.autoPlayer && race.mode !== 'tt' && !(race.net && (race.net.auto || c !== race.player))) {
@@ -2111,7 +2127,7 @@
     est.sort((a, b) => a.at - b.at);
     for (const { c, lapsDone, at, lt } of est) {
       while (c.lapTimes.length < lapsDone) c.lapTimes.push({ t: lt, valid: false, secs: [null, null, null], comp: c.compound.id });
-      c.finished = true; c.finishTime = at; race.finishOrder.push(c);
+      c.finished = true; c.finishTime = tenth(at); race.finishOrder.push(c);
     }
     finish(race);
   }
@@ -2124,7 +2140,7 @@
     fin.forEach(c => { c.total = c.finishTime + c.penalty; });
     const sameLap = fin.filter(c => Math.floor(c.dist / race.track.L) >= Math.floor(ref.dist / race.track.L) - 0.5);
     // cars on the lead lap re-ordered by time with penalties; lapped cars keep order
-    const lead = fin.filter(c => c.lapTimes.length >= race.laps).sort((a, b) => a.total - b.total);
+    const lead = fin.filter(c => c.lapTimes.length >= race.laps).sort((a, b) => ms10(a.total) - ms10(b.total) || ahead(a, b));
     const lapped = fin.filter(c => c.lapTimes.length < race.laps);
     const rest = race.cars.filter(c => !c.finished).sort((a, b) => b.dist - a.dist);
     race.result = lead.concat(lapped, rest);
@@ -2136,7 +2152,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { ghostAt, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { ghostAt, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);
