@@ -5,7 +5,8 @@
 // address), by players' games (/mod/...) and by the admin site (/admin/api/...). Private rooms never touch it. If it cannot
 // be reached, mayEnter says no: open races close, private ones go on.
 import { DurableObject } from 'cloudflare:workers';
-import { who } from './modlogin.js';
+import { who, way } from './modlogin.js';
+import * as github from './modgithub.js';
 import { live } from './live.js';
 import { WHY, HARD, clean, words, plain, blocked, proof, overlay, agree } from './modcheck.js';
 import PAGE from '../admin/index.html';
@@ -71,7 +72,10 @@ const FILES = { '': [PAGE, 'text/html; charset=utf-8'], 'app.css': [CSS, 'text/c
 async function admin(request, env, url, path) {
   // (one address only: a preview of the Worker has another, and Access may not stand before that one)
   if (url.host !== env.ADMIN_HOST) return text('not here', 404);
-  const me = await who(request, env, url.host); if (!me) return text('Closed. This page opens only after signing in through Cloudflare Access.', 403);
+  if (url.protocol !== 'https:' && !/^127\.0\.0\.1(:\d+)?$/.test(url.host)) return request.method === 'GET' ? new Response(null, { status: 308, headers: { Location: `https://${url.host}/admin` } }) : text('https is expected here', 403);
+  const W = way(env, url.host), its = W && W.by === 'github' ? await github.route(request, W.S, url, path, (row, mail, name, until) => mod(env).letIn(row, mail, name, until)) : null; if (its) return its;
+  let me; try { me = await who(request, W, row => mod(env).known(row)); } catch (e) { console.error('mod.known', e && e.message); return reply({ no: 'down' }, 503); }
+  if (!me) return W && W.by === 'github' && !path.startsWith('api/') ? github.closed() : text('Closed. This page opens only after signing in.', 403);
   const write = request.method === 'POST';
   if (!write && request.method !== 'GET') return text('GET or POST', 405);
   if (!path.startsWith('api/')) {
@@ -85,9 +89,16 @@ async function admin(request, env, url, path) {
     o = await read(request, BODY); if (!o) return reply({ no: 'bad' }, 400);
   } else if (!['same-origin', 'none'].includes(request.headers.get('Sec-Fetch-Site') || 'none')) return reply({ no: 'origin' }, 403);
   const what = path.slice(4); let r;
+  // signing out (with Access that is done at Access: /cdn-cgi/access/logout)
+  if (what === 'out' && write) {
+    if (me.by !== 'github') return reply({ no: 'none' }, 404);
+    try { await mod(env).letOut(me.row, me.mail, o.all === true); } catch (e) { return reply({ no: 'down' }, 503); }
+    return reply({ ok: 1 }, 200, Object.assign({}, SAFE, { 'Set-Cookie': github.OUT }));
+  }
   try {
     // (the rooms as they are now, for whoever asks about them)
     if (!write && (what === 'today' || what === 'rooms' || what === 'player') || write && (what === 'close' || what === 'notice' || what === 'remove')) o.rooms = await live.listRooms(env).catch(() => null);
+    if (!write && what === 'today') o.usage = await live.usage(env).catch(() => null);
     r = await mod(env).desk(me, write, what, o);
   } catch (e) { console.error('mod.desk', what, e && e.message); return reply({ no: 'down' }, 503); }
   if (r.out && !await carryOut(env, r.out)) r.o.late = true;
@@ -136,6 +147,7 @@ export class Mod extends DurableObject {
           CREATE INDEX notes_id ON notes (id);
           CREATE TABLE log (n INTEGER PRIMARY KEY, t INT, admin TEXT, what TEXT, id TEXT, no TEXT, say TEXT, undo TEXT);
           CREATE TABLE admins (mail TEXT PRIMARY KEY, name TEXT, role TEXT, first INT, last INT) WITHOUT ROWID;
+          CREATE TABLE sessions (h TEXT PRIMARY KEY, mail TEXT, name TEXT, t INT, until INT) WITHOUT ROWID;
           CREATE TABLE days (day TEXT PRIMARY KEY, races INT DEFAULT 0, joins INT DEFAULT 0, players INT DEFAULT 0, r1 INT DEFAULT 0, r2 INT DEFAULT 0, r3 INT DEFAULT 0, r4 INT DEFAULT 0, r5 INT DEFAULT 0, req INT DEFAULT 0, rr INT DEFAULT 0, rw INT DEFAULT 0) WITHOUT ROWID;
         `);
         const hex = () => { const a = new Uint8Array(32); crypto.getRandomValues(a); return [...a].map(v => v.toString(16).padStart(2, '0')).join(''); };
@@ -282,13 +294,23 @@ export class Mod extends DurableObject {
 
   // ----- the admin site -----
   note(admin, what, id, no, say, undo) { return this.one('INSERT INTO log (t, admin, what, id, no, say, undo) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING n', Date.now(), admin, what, id || '', no || '', say || '', undo ? JSON.stringify(undo) : null).n; }
+  // sign-ins with GitHub (modgithub.js): the hash of what is in the browser's cookie, whose it is, until when
+  letIn(h, mail, name, until) {
+    const t = Date.now(); this.q('DELETE FROM sessions WHERE until < ?', t); this.q('INSERT INTO sessions VALUES (?, ?, ?, ?, ?)', h, mail, name, t, until);
+    this.q('DELETE FROM sessions WHERE mail = ?1 AND h NOT IN (SELECT h FROM sessions WHERE mail = ?1 ORDER BY t DESC LIMIT 10)', mail); const A = this.one('SELECT name FROM admins WHERE mail = ?', mail); this.note(A ? A.name : name, 'sign in');
+  }
+  known(h) { this.use.req++; return this.one('SELECT mail, name FROM sessions WHERE h = ? AND until > ?', h, Date.now()); }
+  letOut(h, mail, all) { if (all) this.q('DELETE FROM sessions WHERE mail = ?', mail); else this.q('DELETE FROM sessions WHERE h = ?', h); }
   async desk(me, write, what, o) {
     this.use.req++; const no = (s, w) => ({ s, o: { no: w } }), t = Date.now();
     let A = this.one('SELECT * FROM admins WHERE mail = ?', me.mail);
-    // The first person through the door is the owner; whoever comes after them waits until the owner lets them in
-    if (!A) { const first = !this.one('SELECT 1 FROM admins LIMIT 1'); if (!first && this.one('SELECT count(*) n FROM admins').n >= 50) return no(403, 'role'); let nm = words(me.mail.split('@')[0], 24) || 'admin'; for (let k = 2; this.one('SELECT 1 FROM admins WHERE name = ?', nm); k++) nm = nm.replace(/ \d+$/, '') + ' ' + k; A = { mail: me.mail, name: nm, role: first ? 'owner' : 'waiting', first: t, last: t }; this.q('INSERT INTO admins VALUES (?, ?, ?, ?, ?)', A.mail, A.name, A.role, t, t); this.note(A.name, first ? 'owner' : 'waiting', '', '', ''); }
+    // Access: the first person through the door is the owner; whoever comes after them waits until the owner lets them in.
+    // GitHub: the owner is whose number stands first in the settings (me.owner), whoever came first. The two ways do not
+    // count each other's people, so that a change from one to the other locks nobody out
+    if (!A) { const first = me.by === 'github' ? me.owner : !this.one(`SELECT 1 FROM admins WHERE mail NOT LIKE 'github %' LIMIT 1`); if (!first && this.one('SELECT count(*) n FROM admins').n >= 50) return no(403, 'role'); let nm = words(me.name || me.mail.split('@')[0], 24) || 'admin'; for (let k = 2; this.one('SELECT 1 FROM admins WHERE name = ?', nm); k++) nm = nm.replace(/ \d+$/, '') + ' ' + k; A = { mail: me.mail, name: nm, role: first ? 'owner' : 'waiting', first: t, last: t }; this.q('INSERT INTO admins VALUES (?, ?, ?, ?, ?)', A.mail, A.name, A.role, t, t); this.note(A.name, first ? 'owner' : 'waiting', '', '', ''); }
+    else if (me.owner && A.role !== 'owner') { A.role = 'owner'; this.q(`UPDATE admins SET role = 'owner', last = ? WHERE mail = ?`, t, A.mail); this.note(A.name, 'owner'); }
     else if (t - A.last > HOUR) this.q('UPDATE admins SET last = ? WHERE mail = ?', t, A.mail);
-    if (what === 'me' && !write) return { o: { name: A.name, role: A.role, why: WHY } };
+    if (what === 'me' && !write) return { o: { name: A.name, role: A.role, mail: A.mail, by: me.by, why: WHY } };
     const can = A.role === 'owner' ? OWNER : A.role === 'moderator' ? MOD : []; if (!can.includes(what)) return no(403, 'role');
     if (!this.may('w' + A.mail, write ? 60 : 240, write ? 1 : 4)) return no(429, 'busy');
     const f = (write ? this.writes : this.reads)[what]; if (!f) return no(404, 'none');
@@ -308,7 +330,7 @@ Mod.prototype.reads = {
       open: n('cases WHERE open = 1'), high: n('cases WHERE open = 1 AND score >= 3'), old: (this.one('SELECT min(t0) t FROM cases WHERE open = 1') || {}).t || 0, appeals: n('appeals WHERE open = 1'), held: n(`acts WHERE kind = 'hold' AND ended = 0 AND until > ${Date.now()}`), waiting: n(`admins WHERE role = 'waiting'`),
       top: this.queue(0, 3), rooms: L ? L.length : null, people: L ? L.reduce((k, r) => k + r.people.length, 0) : null,
       today: { races: T.races | 0, joins: T.joins | 0, players: T.players | 0 }, month: { races: M.races, joins: M.joins }, why: [M.r1, M.r2, M.r3, M.r4, M.r5],
-      free: [['req', (T.req | 0) + u.req, FREE.req], ['rw', (T.rw | 0) + u.rw, FREE.rw], ['rr', (T.rr | 0) + u.rr, FREE.rr], ['bytes', this.sql.databaseSize, FREE.bytes]], set: { open: s.open, quick: s.quick, maint: s.maint },
+      free: [['req', (T.req | 0) + u.req, FREE.req], ['rw', (T.rw | 0) + u.rw, FREE.rw], ['rr', (T.rr | 0) + u.rr, FREE.rr], ['bytes', this.sql.databaseSize, FREE.bytes], ...(o.usage ? [['relay', o.usage.gb || 0, o.usage.limit]] : [])], set: { open: s.open, quick: s.quick, maint: s.maint },
     } };
   },
   reports(o) { return { o: { list: this.queue(page(o), SOME), all: this.one('SELECT count(*) n FROM cases WHERE open = 1').n } }; },
@@ -422,7 +444,7 @@ Mod.prototype.writes = {
   try(o) { const n = clean(o.name), b = blocked(n, this.set.block); return { o: { name: n, ok: !!n && !b && live.nameFine(n), by: b } }; },
   admins(o, A) {
     need(typeof o.mail === 'string' && ['owner', 'moderator', 'waiting', 'gone'].includes(o.role)); const a = this.one('SELECT * FROM admins WHERE mail = ?', o.mail); need(a, 'none', 404); need(a.mail !== A.mail, 'self');
-    if (o.role === 'gone') this.q('DELETE FROM admins WHERE mail = ?', a.mail); else this.q('UPDATE admins SET role = ? WHERE mail = ?', o.role, a.mail); this.note(A.name, 'admin', '', '', a.name + ': ' + (o.role === 'gone' ? 'removed' : o.role)); return { o: { ok: 1 } };
+    if (o.role === 'gone') { this.q('DELETE FROM admins WHERE mail = ?', a.mail); this.q('DELETE FROM sessions WHERE mail = ?', a.mail); } else this.q('UPDATE admins SET role = ? WHERE mail = ?', o.role, a.mail); this.note(A.name, 'admin', '', '', a.name + ': ' + (o.role === 'gone' ? 'removed' : o.role)); return { o: { ok: 1 } };
   },
   // Everything about one person, their bans too. Where others' records name them, name and number go
   erase(o, A) {
@@ -438,6 +460,7 @@ Object.assign(Mod.prototype, {
   },
   // Once a day: what has been kept long enough goes
   clear(t) {
+    this.q('DELETE FROM sessions WHERE until < ?', t);
     this.q('DELETE FROM entries WHERE t < ?', t - KEEP.entry * DAY); this.q('DELETE FROM links WHERE last < ?', t - 2 * SALT); this.q('UPDATE acts SET addr = NULL WHERE addr IS NOT NULL AND addrUntil < ?', t); this.q('DELETE FROM proofs WHERE t < ?', t - KEEP.proof * DAY);
     // a closed case keeps what it was about and how it ended, and nobody's name or number
     for (const c of this.q(`SELECT no FROM cases WHERE open = 0 AND id <> '' AND t1 < ?1 AND NOT EXISTS (SELECT 1 FROM acts a WHERE a.no = cases.no AND a.ended = 0 AND a.kind <> 'warn' AND (a.until = 0 OR a.until > ?2))`, t - KEEP.closed * DAY, t)) { this.q('DELETE FROM reports WHERE no = ?', c.no); this.q('DELETE FROM appeals WHERE no = ?', c.no); this.q('DELETE FROM acts WHERE no = ?', c.no); this.q(`UPDATE cases SET id = '', name = '', admin = '' WHERE no = ?`, c.no); this.q(`UPDATE log SET id = '', say = '', undo = NULL WHERE no = ?`, c.no); }

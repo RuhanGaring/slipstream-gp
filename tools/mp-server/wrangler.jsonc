@@ -5,11 +5,13 @@
   "compatibility_date": "2026-07-02",
   // Fill this in with the id of the account the server belongs to: wrangler then refuses to upload it anywhere else.
   // "account_id": "",
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "MOD", "class_name": "Mod" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v3", "new_sqlite_classes": ["Mod"] }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "OPEN", "class_name": "Open" }, { "name": "MOD", "class_name": "Mod" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Open"] }, { "tag": "v3", "new_sqlite_classes": ["Mod"] }],
+  // (the open races also need two secrets, TURN_KEY_ID and TURN_KEY_API_TOKEN, set in the dashboard and never written here;
+  // without them they are off, and OPEN_RACES "off" switches them off as well: README.md)
   // the admin site's files go into the Worker as they are (never as "assets": those would be served without the sign-in's check)
   "rules": [{ "type": "Text", "globs": ["**/*.css", "**/*.client.js"], "fallthrough": true }, { "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
-  // ACCESS_TEAM and ACCESS_AUD are entered in the dashboard (docs/moderation.md); without this line a deploy would delete them
+  // the admin site's sign-in (GITHUB_... or ACCESS_...) is entered in the dashboard (docs/moderation.md); without this line a deploy would delete them
   "keep_vars": true,
   "preview_urls": false,
   // which pages may use it, separated by commas (the game's own address)

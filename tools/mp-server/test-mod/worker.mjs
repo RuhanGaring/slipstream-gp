@@ -1,11 +1,11 @@
 // The room server as it is, with what only a test needs around it: a clock that can be put forward, made up rooms, and a
 // way to knock at the door of the open races. Never uploaded: tools/mp-server/wrangler.jsonc does not know it.
-import worker, { Room } from '../src/index.js';
+import worker, { Room, Open } from '../src/index.js';
 import { Mod, mayEnter, nameOk, flags, address } from '../src/mod.js';
 import { live } from '../src/live.js';
-export { Room, Mod };
+export { Room, Open, Mod };
 const real = Date.now.bind(Date); let off = 0, rooms = [], did = [], broken = false; Date.now = () => real() + off;
-live.listRooms = async () => { if (broken) throw new Error('broken'); return rooms; };
+live.usage = async () => ({ gb: 38.2, limit: 600 }); live.listRooms = async () => { if (broken) throw new Error('broken'); return rooms; };
 live.removePlayer = async (env, code, tag, why) => { did.push(['remove', code, tag, why]); for (const r of rooms) if (r.code === code) r.people = r.people.filter(p => p.tag !== tag); };
 live.closeRoom = async (env, code, why) => { did.push(['close', code, why]); rooms = rooms.filter(r => r.code !== code); }; live.noticeRoom = async (env, code, n) => { did.push(['notice', code, n]); };
 export default {
