@@ -690,7 +690,7 @@
         el: e,
         onFocus: () => {
           const tr = peek(d.id);
-          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot"></span><span>CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
+          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot nof"></span><span class="nof">CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },

@@ -45,9 +45,12 @@
     ['gen2-bay-935-0-11-c2l2s2w1', 'bay', 'Lantern Quays', 'Tanjara', 'TAN', 'bahia', 22, 'The long way round the bay after dark, over the bridges and through eighteen corners without a rest.'],
   ];
   const STYLE = { modern: 'modern', city: 'street', boulevard: 'street', bay: 'street' };
+  // the open grass away from the road (red, green, blue and how much of it covers the turf; js/render3d.js uFarLawn), where
+  // the look's own is not right for the place: on dry upland it is pale straw, not yellow
+  const FAR = { 'Sierra Vendaval': [0.6, 0.51, 0.45, 0.92], 'Pinar del Cuervo': [0.6, 0.51, 0.45, 0.92] };
   const CIRCUITS = L.map(([id, kind, name, country, flag, look, hour, blurb]) => {
     const p = F1.TrackGen3 && F1.TrackGen3.parseId(id), o = p || {};
-    return { id, name, country, flag, blurb, kind, style: STYLE[kind] || 'park', look, hour, light: true, gen2: { style: kind, seed: o.seed, cand: o.cand, lv: o.lv, opt: o.opt } };
+    return { id, name, country, flag, blurb, kind, style: STYLE[kind] || 'park', look, hour, far: FAR[name] || null, light: true, gen2: { style: kind, seed: o.seed, cand: o.cand, lv: o.lv, opt: o.opt } };
   });
   const of = id => CIRCUITS.find(d => d.id === id) || null;
   const pick = names => names.map(n => CIRCUITS.find(d => d.name === n)).filter(Boolean).map(d => d.id);
