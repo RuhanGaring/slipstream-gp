@@ -1363,16 +1363,8 @@
     ctx.restore();
   }
 
-  function drawGhost(ctx, ghost, t) {
-    if (!ghost) return;
-    const k = Math.floor(t * 20);
-    const n = ghost.pts.length / 3;
-    if (k >= n - 1) return;
-    const f = t * 20 - k;
-    const a = ghost.pts, i = k * 3, j = (k + 1) * 3;
-    const x = a[i] + (a[j] - a[i]) * f, y = a[i + 1] + (a[j + 1] - a[i + 1]) * f;
-    const h = a[i + 2] + U.wrapAngle(a[j + 2] - a[i + 2]) * f;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(h); ctx.globalAlpha = 0.38;
+  function drawGhost(ctx, g) {
+    ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.h); ctx.globalAlpha = 0.38;
     ctx.fillStyle = '#9fd3ff';
     ctx.fillRect(-2.6, -0.95, 5.5, 1.9);
     ctx.globalAlpha = 0.7; ctx.strokeStyle = '#d8eeff'; ctx.lineWidth = 0.12; ctx.strokeRect(-2.6, -0.95, 5.5, 1.9);
@@ -1413,10 +1405,10 @@
         const dA = ahead(m.apex);
         if (dA > 330 && ahead(m.exit) > 330) continue;
         // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
-        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+        const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car, performance.now() / 1000) : -1;
         if (bI >= 0 && ahead(bI) < 330 && ahead(bI) < ahead(m.apex)) {
-          const i = bI, p = P(i);
-          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(tr.ty[i], tr.tx[i]));
+          const p = F1.Raceline.linePoint(tr, bI, []);
+          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(p[3]);
           ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(-0.75, -2.75, 1.5, 5.5);
           ctx.fillStyle = '#ff3b30'; ctx.fillRect(-0.5, -2.5, 1.0, 5.0);
           ctx.restore();

@@ -890,11 +890,8 @@
 
   function ghostPose(race) {
     if (!(race.mode === 'tt' && race.ghost && race.green && race.ghostRec)) return null;
-    const ghost = race.ghost, t = race.time - race.ghostRec.t0;
-    const k = Math.floor(t * 20), n = ghost.pts.length / 3;
-    if (k >= n - 1 || k < 0) return null;
-    const f = t * 20 - k, a = ghost.pts, i = k * 3, j = (k + 1) * 3;
-    return { x: a[i] + (a[j] - a[i]) * f, y: a[i + 1] + (a[j + 1] - a[i + 1]) * f, h: a[i + 2] + U.wrapAngle(a[j + 2] - a[i + 2]) * f };
+    // (at the moment the cars are drawn at, between two steps: at the last step's own time it jerked to and fro beside the player's)
+    return Race.ghostAt(race.ghost, race.time + scAhead - race.ghostRec.t0);
   }
 
   // (the overlay is cleared only when something was drawn on it: clearing a full-screen canvas
@@ -1033,7 +1030,7 @@
     }
     const vis = race.cars.filter(c => c.x > view.x0 - 5 && c.x < view.x1 + 5 && c.y > view.y0 - 5 && c.y < view.y1 + 5);
     for (const c of vis) Render.drawCarShadow(ctx, c);
-    if (race.mode === 'tt' && race.ghost && race.green && race.ghostRec) Render.drawGhost(ctx, race.ghost, race.time - race.ghostRec.t0);
+    { const g = ghostPose(race); if (g) Render.drawGhost(ctx, g); }
     for (const c of vis) if (c !== p) Render.drawCar(ctx, c, c.ghostT > 0 && c.ghostT < 1000 ? 0.45 : 1);
     if (p && vis.includes(p)) Render.drawCar(ctx, p, p.ghostT > 0 && p.ghostT < 1000 ? 0.5 : 1);
     drawParticles();

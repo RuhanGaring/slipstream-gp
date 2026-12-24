@@ -576,15 +576,21 @@
       // (this page stood still itself, loading or asleep: what the others sent meanwhile is still to be read)
       if (t - (this.beatT || t) > 1500) { this.heard = Math.max(this.heard || 0, t - 1000); for (const p of this.players.values()) p.heard = Math.max(p.heard || 0, t - 1000); }
       if (this.state === 'lobby' && this.my.kit !== NetPrint.kit() && (this.host || this.link && this.link.up && this.me)) this.mine({});
-      this.beatT = t; const load = this.state === 'loading' || R && !R.t0 || !!(this.play && this.play.load); // (play.load: the host's page is still starting, js/netplay.js)
+      this.beatT = t; const load = (R ? !R.t0 : this.state === 'loading') || !!(this.play && this.play.load); // (play.load: the host's page is still starting, js/netplay.js. A guest's state stays 'loading' while it races)
       if (!this.host) {
         const d = this.link; if (!d) return;
         if (d.up && t - (this.pinged || 0) > (R ? 240 : 1000)) { this.pinged = t; d.event(['p', t, Math.round(this.clock.rtt)]); }
-        if (d.up && t - this.heard > (load ? 90000 : R ? 8000 : 15000)) { d.close(); this.end('lost'); }
+        const quiet = d.up && !load ? t - this.heard : 0;
+        // (said during a race, before it is given up, and when the host is there again)
+        if (R && F1.HUD && F1.Game.state === 'race') {
+          if (quiet > 3000 && t - (this.weakT || 0) > 4000) { this.weakT = t; F1.HUD.message('CONNECTION TO THE HOST IS WEAK', 'yellow', 'WAITING FOR THE HOST', 3.5); }
+          else if (quiet < 1000 && this.weakT) { this.weakT = 0; F1.HUD.message('CONNECTED AGAIN', 'green', '', 2); }
+        }
+        if (d.up && t - this.heard > (load ? 90000 : 15000)) { d.close(); this.end('lost'); }
         return;
       }
       // (somebody who is still building the circuit, or running the race to where it stands, may be silent for long)
-      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load || this.state === 'racing' && !p.racing || p.watching && !p.loaded ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
+      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load || this.state === 'racing' && !p.racing || p.watching && !p.loaded ? 90000 : this.state === 'racing' ? 15000 : 25000)) { p.d.close(); this.lost(p); }
       for (const q of [...this.invites.values()]) if (q.from && q.state === 'open' && t - q.at > 30000) { q.d.ondown = null; q.d.down(); this.invites.delete(q.id); } // (asked for in the room, and never answered)
       for (const q of [...this.invites.values()]) if (q.state === 'joining' && t - q.t > 25000) { q.state = 'failed'; q.d.ondown = null; q.d.down(); this.invites.delete(q.id); this.said = 'failed'; changed(); }
       if (R && R.ready && !R.t0 && t - Math.max(R.ready, R.redoAt || 0) > 120000) this.go(true);
@@ -732,7 +738,7 @@
     stop(why) {
       if (this.over) return; const G0 = F1.Game;
       const racing = G0.net === this && !!this.t0; if (why === 'late' || why === 'odd') this.go = 'lobby'; else this.shut();
-      if (racing) { if (F1.HUD && G0.state === 'race') F1.HUD.message(why === 'host' ? 'THE HOST HAS LEFT' : why === 'left' ? 'YOU HAVE LEFT' : why === 'broke' ? 'THE GAME HAD AN ERROR' : 'CONNECTION LOST', 'red', 'THE RACE IS OVER', 3); if (G0.state === 'results') return; setTimeout(() => { if (G0.net === this) G0.quitToMenu(); }, why === 'left' ? 0 : 2500); return; }
+      if (racing) { if (F1.HUD && G0.state === 'race') F1.HUD.message(why === 'host' ? 'THE HOST HAS LEFT' : why === 'left' ? 'YOU HAVE LEFT' : why === 'broke' ? 'THE GAME HAD AN ERROR' : 'THE CONNECTION TO THE HOST IS LOST', 'red', 'THE RACE IS OVER', 3); if (G0.state === 'results') return; setTimeout(() => { if (G0.net === this) G0.quitToMenu(); }, why === 'left' ? 0 : 2500); return; }
       // (still loading: the loading screen goes)
       if (why === 'late' || why === 'odd') this.ses.back(); G0.launchStop(); G0.pendingRace = null; G0.state = 'menu'; document.getElementById('shade').className = 'on'; F1.UI.go('net');
     }

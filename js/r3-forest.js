@@ -84,7 +84,7 @@
         // (and its fog: half as thick over the high ground, as the range's own (backdropFor fHi); without it a tree on a
         // slope two kilometres off stood pale against the slope behind it. The woods' own extra fade (uEzFog) is left out
         // when the air is matched: it was a second haze over the first)
-        .replace('float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine);', 'float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine * mix(1.0, mix(1.0, 0.5, smoothstep(20.0, 260.0, vFogWorld.y - uFoAir.z)), uFoAir.w));')
+        .replace('float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * r3FogD(fDist) * fLine);', 'float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * r3FogD(fDist) * fLine * mix(1.0, mix(1.0, 0.5, smoothstep(20.0, 260.0, vFogWorld.y - uFoAir.z)), uFoAir.w));')
         .replace('* uEzFog.y *', '* uEzFog.y * (1.0 - uFoAir.w) *')
         .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vFoC;');
     };

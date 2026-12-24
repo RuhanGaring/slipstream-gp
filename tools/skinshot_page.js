@@ -27,7 +27,7 @@
   let R = null;
   function race() {
     if (R) return R;
-    R = F1.Race.create({ track: 'kestrel', mode: 'sim', laps: 12, field: 20, grid: 6, difficulty: 2, team: 1, driver: 0, compound: 'M', weather: 'dry', safetyCar: 'on',
+    R = F1.Race.create({ track: TK.list()[0].id, mode: 'sim', laps: 12, field: 20, grid: 6, difficulty: 2, team: 1, driver: 0, compound: 'M', weather: 'dry', safetyCar: 'on',
       assists: { abs: true, absL: 7, tc: 6, tcL: 6, autoGear: true, steerAssist: 0, stability: 0, damage: 'full', gripMul: 1 } });
     const L = R.track.L, N = R.track.N;
     // mid-race: the field strung out over the lap, the player sixth, three laps done
@@ -72,11 +72,11 @@
   function saves(on) {
     localStorage.clear();
     for (const k of Object.keys(F1.Game.flow)) delete F1.Game.flow[k];
-    Object.assign(F1.Game.flow, { kind: 'race', mode: 'sim', track: 'kestrel', team: 1, driver: 0, genSeed: 1, genStyle: 'classic' });
+    Object.assign(F1.Game.flow, { kind: 'race', mode: 'sim', track: TK.list()[0].id, team: 1, driver: 0, genSeed: 1, genStyle: 'classic' });
     const P = F1.Profile.get();
     Object.assign(P, { races: 0, wins: 0, podiums: 0, poles: 0, fastest: 0, dnf: 0, laps: 0, km: 0, gained: 0, flashbacks: 0, tracks: {}, trophies: {}, log: [], daily: {}, streak: 0 });
     if (!on) return;
-    const set = (k, v) => localStorage.setItem(k, JSON.stringify(v)), ids = TK.DEFS.map(d => d.id);
+    const set = (k, v) => localStorage.setItem(k, JSON.stringify(v)), ids = TK.list().map(d => d.id);
     set('slip_last', { kind: 'race', mode: 'sim', track: ids[2], team: 1, driver: 0 });
     ids.slice(0, 6).forEach((id, k) => { set('slip_best_' + TK.saveId(id) + '_sim', 81.204 + k * 3.71); if (k % 2) set('slip_best_' + TK.saveId(id) + '_arcade', 79.118 + k * 3.2); });
     Object.assign(P, { races: 47, wins: 9, podiums: 21, poles: 6, fastest: 11, dnf: 4, laps: 412, km: 1846.2, gained: 133, flashbacks: 28, streak: 2,
@@ -122,14 +122,14 @@
     'main-options': () => { saves(true); main(3); },
     profile: () => { saves(true); go('profile', { back: 'main' }); },
     mode: () => { flow({ kind: 'race' }); go('mode'); },
-    track: () => { saves(true); flow({ kind: 'race', track: TK.DEFS[3].id }); go('track'); },
+    track: () => { saves(true); flow({ kind: 'race', track: TK.list()[3].id }); go('track'); },
     gen: () => { flow(Object.assign({ kind: 'race' }, made(false))); go('gen'); },
     'gen-details': () => { flow(Object.assign({ kind: 'race' }, made(true), { genSets: { bay: { l: 1 } } })); go('gen', { focus: 1 }); },
     'gen-any': () => { flow(Object.assign({ kind: 'race' }, made(false), { genAny: true })); go('gen', { focus: 0 }); },
     'gen-build': () => { flow(Object.assign({ kind: 'race' }, made(false), { genSeed: 9000 + Math.floor(Math.random() * 900) })); go('gen'); },
     'gen-saved': () => { maps(); go('genSaved'); },
     'gen-empty': () => { localStorage.removeItem('slip_maps'); go('genSaved'); },
-    team: () => { flow({ kind: 'race', track: 'kestrel', team: 1 }); go('team'); },
+    team: () => { flow({ kind: 'race', track: TK.list()[0].id, team: 1 }); go('team'); },
     driver: () => { flow({ team: 3, driver: 0 }); go('driver'); },
     setup: () => { flow({ kind: 'race', mode: 'sim', team: 1 }); go('setup'); },
     'setup-weekend': () => { flow({ kind: 'weekend', mode: 'sim' }); go('setup'); },
@@ -158,13 +158,13 @@
     results: () => { shade('full'); flow({ kind: 'race' }); go('results', { race: result(), flashbacks: 2, stats: { walls: 1, hits: 2 }, scored: { got: [{ id: 'podium', name: 'Champagne', text: 'Finish on the podium' }], best: true } }); },
     standings: () => { shade('full'); flow({ kind: 'champ', team: 1, driver: 0, career: false }); champ(false, 2); go('standings', { final: false }); },
     'standings-career': () => { shade('full'); flow({ kind: 'champ', team: 7, driver: 1, career: true }); champ(true, 4); go('standings', { final: false }); },
-    'standings-final': () => { shade('full'); flow({ kind: 'champ', team: 1, driver: 0, career: false }); champ(false, TK.DEFS.length - 1); go('standings', { final: true }); },
+    'standings-final': () => { shade('full'); flow({ kind: 'champ', team: 1, driver: 0, career: false }); champ(false, F1.Game.nextCalendar().length - 1); go('standings', { final: true }); },
     offers: () => { shade('full'); flow({ kind: 'champ', team: 7, driver: 1, career: true }); champ(true, 4); go('offers'); },
     quali: () => { shade('full'); go('quali', { track: 'Kestrel Park', name: 'Q1', rows: qrows(15), cut: 15, pole: 81.402, round: 3, next: { label: 'CONTINUE TO Q2', fn() {} } }); },
     practice: () => { shade('full'); go('quali', { track: 'Kestrel Park', name: 'FP', practice: true, rows: qrows(0), cut: null, pole: 81.402, next: { label: 'CONTINUE TO Q1', fn() {} } }); },
   };
   const shade = c => { $('shade').className = c; };
-  const load = full => ({ def: TK.DEFS[0], tr: full ? F1.Race.getTrack(TK.DEFS[0].id) : null, round: 3, total: TK.DEFS.length, mode: 'sim', laps: 12, best: 82.618, team: D.TEAMS[1], driver: D.TEAMS[1].drivers[0] });
+  const load = full => ({ def: TK.list()[0], tr: full ? F1.Race.getTrack(TK.list()[0].id) : null, round: 3, total: F1.Game.nextCalendar().length, mode: 'sim', laps: 12, best: 82.618, team: D.TEAMS[1], driver: D.TEAMS[1].drivers[0] });
   T.open = async name => {
     settle(); F1.Game.race = null; F1.Game.state = 'menu'; shade('on');
     F1.UI.UI.setTab = null;
