@@ -1012,7 +1012,7 @@
         c.pitThisLap = false;
       } else if (race.mode === 'tt' && c.isPlayer) finishGhost(race, c, false);
       c.lapStart = t; c.secStart = t; c.curSec = [null, null, null]; c.lapValid = true;
-      if (lapNo === 0) { c.lapStart = race.mode === 'tt' ? t : race.startTime; }
+      if (lapNo === 0) { c.lapStart = race.mode === 'tt' || race.qLap ? t : race.startTime; }
       c.lap = lapNo + 1;
       // the chequered flag
       if (!c.finished && race.mode !== 'tt') {
@@ -1294,7 +1294,7 @@
     c.aeroX = !!xz && c.ctl.brake < 0.05 && Math.abs(c.steer) < 0.05 && (race.green || race.mode === 'tt');
     // the session, for the power unit's recharge allowance and Overtake's curve (js/car.js harvestCap): 0 a race,
     // 1 qualifying or a time trial, 2 practice
-    c.ersSess = race.mode !== 'tt' ? 0 : race.practice ? 2 : 1;
+    c.ersSess = race.mode !== 'tt' && !race.qLap ? 0 : race.practice ? 2 : 1; // (qLap: qualifying in multiplayer, js/netrules.js)
     if (!race.sim && race.mode !== 'arcade') return;
     c.drsAvail = false;
     if (race.sc && race.sc.state !== 'none') { c.drsOpen = false; c.overtake = false; return; }

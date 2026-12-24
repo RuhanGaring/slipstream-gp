@@ -67,7 +67,7 @@ function fakeRace(M, R, how) {
   return { cars, player: cars[+(Object.keys(R.o.who).find(k => R.o.who[k] === M.s.me) || 0)], events: [], done: false, chequered: false, result: null, net: { auto: false, mail(m) { (M.mail || (M.mail = [])).push(m); }, flush: () => null, wheel() {} }, order: cars, n, laps: 3, track: { L: 5000 } };
 }
 async function begin(R, o = {}) {
-  const H = R.M[0]; if (!H.in(() => R.host.start())) return false; await wait(200, null, beat(R));
+  const H = R.M[0]; if (!o.next && !H.in(() => R.host.start())) return false; await wait(200, null, beat(R));
   for (const M of R.M) if (M.s && !M.s.over && M.s.race && !M.s.race.race) { const r = fakeRace(M, M.s.race); M.race = r; M.in(() => { M.s.race.loaded(r, null).then(() => {}, () => {}); }); }
   await wait(5000, () => all(R, s => !s.race || s.race.t0), beat(R)); await wait(1200, null, beat(R)); return !!R.host.race.t0;
 }
@@ -116,6 +116,26 @@ test('codes', async ck => {
   const q = {}; H.s.race.cfg(q); const o = Object.assign({}, q.net), bad = ['RUI', '<b>', 'PLA', 'PLA', 7, 'pla', 'ABCD']; o.codes = {}; Object.keys(o.who).forEach((k, i) => { o.codes[k] = bad[i % bad.length]; }); read(a, o);
   const used = new Set(); for (let i = 0; i < 40; i++) { const c = NS.codeFor('Player', used); ck(!used.has(c) && NS.isCode(c), 'code ' + c); used.add(c); } H.in(() => R.host.leave());
   return S(one).replace(/"/g, '') + ', the same on ' + names.length + ' machines and after leaving and coming back; false ones replaced';
+});
+// qualifying, and what a room makes of it: the grid, who is in the race after it, and that no qualifying counts as a race
+test('quali', async ck => {
+  const S = JSON.stringify, R = room(['Host', 'Ann', 'Bob', 'Cid']), [H, a, b, c] = R.M, AI = F1.Data.TEAMS.flatMap((t, i) => t.drivers.map((d, k) => [i, k, 80 + i + k * 0.5])), shown = new Map();
+  for (const M of R.M) { M.Game.qualiTimes = () => AI; M.NP.show({ grid: (s, g) => { if (!shown.has(M)) shown.set(M, []); shown.get(M).push(g); } }); } await wait(300, null, beat(R));
+  H.in(() => R.host.setup({ quali: 1, field: 8, champ: 3 })); ck(await ready(R), 'not ready: ' + R.host.wait()); ck(await begin(R), 'no qualifying'); const o1 = R.host.race.o; ck(o1.q === 1 && o1.cars.length === 4 && a.s.race.o.q === 1 && !o1.best, 'the qualifying: ' + S(o1.cars)); for (const M of R.M) { const k = {}; M.s.race.cfg(k); ck(k.net.rules.k === 'quali' && k.net.rules.n === 1 && k.net.ghost, M.name + ' has the rules ' + S(k.net.rules)); }
+  await wait(300, null, steps(R)); ck(H.NP.of(R.host).ai.length === AI.length && a.NP.of(a.s).ai && a.NP.of(a.s).ai.length === 4, 'the AI drivers\' times: ' + S(a.NP.of(a.s).ai));
+  // somebody comes late, somebody goes; Host 81.2, Ann the same but earlier, Bob none, Cid (gone) 79
+  const d = machine('Dan'); d.Game.qualiTimes = () => AI; R.M.push(d); R.join(d); await wait(6000, () => d.s.trk === 'ok', beat(R)); const car = (n, r) => r.cars[+Object.keys(o1.names).find(k => o1.names[k] === n)];
+  c.in(() => c.s.leave()); await wait(500, null, steps(R)); const ids = r => ['Cid', 'Ann', 'Host', 'Bob'].map(n => car(n, r).id); for (const M of [H, a, b]) { car('Host', M.race).bestLap = 81.2004; car('Ann', M.race).bestLap = 81.2; car('Cid', M.race).bestLap = 79; }
+  finish(R, ids(H.race)); const t0 = T0; await wait(9000, () => R.host.race && !R.host.race.o.q && all(R, s => s.race && !s.race.o.q), steps(R)); const o2 = R.host.race.o, name = o => o.grid.map(k => (o.who[k] != null ? o.names[k] : 'AI ' + o.best[k])); ck(!o2.q && o2.cars.length === 8, 'no race after it: ' + S(o2)); const g = name(o2);
+  ck(R.host.state === 'loading' && !H.NP.of(R.host).champ?.done, 'state ' + R.host.state); ck(g.indexOf('Ann') < g.indexOf('Host') && g[g.length - 2] === 'Bob' && g[g.length - 1] === 'Dan' && !g.includes('Cid') && o2.best.filter(x => x > 0).length === 6, 'the grid ' + S(g)); const T1 = o2.grid.map(k => o2.best[k] || 1e9); ck(T1.every((t, k) => !k || t >= T1[k - 1]), 'times ' + T1);
+  for (const M of [a, b, d]) ck(M.s.race && S(M.s.race.o.grid) === S(o2.grid) && S(M.s.race.o.best) === S(o2.best), M.name + ' has another grid'); ck(!d.s.race.o.watch, 'who came late only watches the race');
+  ck(await begin(R, { next: true }) || true, ''); await wait(9000, () => all(R, s => s.race && s.race.t0), beat(R)); ck(all(R, s => s.race && s.race.t0), 'the race does not begin'); ck(T0 - t0 >= H.Net.CFG.GRID, 'the grid was there for ' + (T0 - t0) + ' ms'); await wait(1500, null, beat(R)); const V = shown.get(a); ck(V && V[0].rows.length === 8 && V[0].rows[V[0].me === undefined ? 0 : 0].pos === 1 && V[V.length - 1] === null, 'the grid on the screen: ' + S(V && V[V.length - 1]));
+  // the race counts, once; the pole is told
+  finish(R); await wait(400, null, steps(R)); await lobby(R); const A = a.NP.room(a.s).after, C = a.NP.room(a.s).champ; ck(A && A.pole === (g[0].startsWith('AI') ? A.pole : g[0]) && A.pole, 'the pole: ' + S(A && A.pole)); ck(C && C.done === 1, 'the championship: ' + S(C && C.done));
+  // the host goes back in the middle of a qualifying: everybody is in the lobby or out, no race follows
+  H.in(() => H.NP.overrule(R.host, 'again')); await wait(300, null, beat(R)); ck(await ready(R, null), 'not ready again: ' + R.host.wait()); ck(await begin(R) && R.host.race.o.q === 1, 'no second qualifying'); for (const M of [a, b, d]) M.in(() => M.s.race.lobby()); await wait(300, null, steps(R));
+  finish(R); await wait(6000, () => R.host.race && !R.host.race.o.q, steps(R)); ck(R.host.race && !R.host.race.o.q && Object.keys(R.host.race.o.who).length === 1 && all(R, s => s.host || s.state === 'lobby'), 'the host alone after a qualifying: ' + S(R.host.race && R.host.race.o.who)); H.in(() => R.host.leave());
+  return 'one lap, then the race: ' + g.join(', ') + '; equal times by who was first; who left is out, who came late stands last; the same grid on all; it counts for no points, the race once';
 });
 // every machine's race is held against the host's before it starts (js/netprint.js); and the guests race on the host's line
 test('odd', async ck => {

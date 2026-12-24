@@ -237,6 +237,21 @@ them out of the room's settings. A race without any has nothing of this file in 
   n, the host waits 0.7 s for news of the line from the others, then the car with the latest time there is out (event
   `out`: car, step, place) and drives on as one that is home. A car that retires has gone out at that moment.
 
+- Qualifying (`quali`: 0, 1 for one lap, 5 for five minutes; off by default; for every kind but the time attack, and for
+  each race of a championship). It is a race of its own before the race (`o.q` in the `start` message, `k: 'quali'` here),
+  with the players' cars alone: a rolling start 320 m before the line with the AI at the wheel for two seconds, no contact,
+  and what qualifying alone has: 10 kg of fuel, soft tyres unless others were chosen, the extra power of a qualifying lap,
+  a dry road, no safety car. A lap that leaves the road is deleted as in a race, and one with the AI at the wheel for more
+  than two seconds too. One lap ends when all are home, at the latest after 1.6 laps' time and 20 s; five minutes end like
+  a time attack.
+  The host then makes the grid (js/netplay.js `race2`): times first, to the thousandth, equal ones by who set theirs first
+  on the race's clock, a player before an AI driver; then those without one in the order they would have had, then who came
+  late. Who has left is not in it. The AI drivers' times are those of a race weekend alone (`Game.qualiTimes`, the code of
+  `aiBaseTimes` and `runSegment`), worked out by the host once and sent (`qai`). The race follows through a second `start`
+  with each car's time (`best`): the circuit stands already, only the cars are built again, with full race fuel and the
+  tyres each player chose. The lights wait until the grid was on screen for 6.5 s (`Net.CFG.GRID`). The result names the
+  pole (`after.pole`); there are no points for it. Tests: `node tools/qualitest.js`, `node tools/playtest.js quali`.
+
 Two kinds need nothing of the race itself and live in js/netplay.js alone:
 
 - Team race (`kind: 'teams'`): two teams of two cars or more. A player asks for a seat (`side`), the host gives it while the
@@ -318,7 +333,7 @@ them with the start, so they are the same on all machines and in every race of t
 
 ## What is not in it
 
-Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.
+Rewinds, pausing, moving the host to another player, driving in a race that is running already, voice chat, messages in one's own words.
 
 ## Tests
 

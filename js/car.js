@@ -2506,7 +2506,7 @@
   const OWN_FEEL = /^px_g_(FFBK|SIN)_/;
   function applyTuneAll(race, vals, defs, scope) {
     if (vals && defs) { tuneState.vals = vals; tuneState.defs = defs; if (scope) tuneState.scope = scope; }
-    else if (race) tuneState.net = !!(race.cfg && race.cfg.net);
+    else if (race) tuneState.net = !!(race.cfg && (race.cfg.net || race.cfg.std));
     const net = !!tuneState.net;
     if (tuneState.vals && tuneState.defs) tuneGlobals(net ? Object.fromEntries(Object.entries(tuneState.vals).filter(([k]) => OWN_FEEL.test(k))) : tuneState.vals, tuneState.defs);
     if (!race || !race.cars || !tuneState.vals || !tuneState.defs) return;
