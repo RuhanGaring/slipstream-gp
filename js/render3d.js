@@ -5789,7 +5789,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const i0 = Math.max(0, Math.floor((x - R - x0) / C)), i1 = Math.min(nx - 1, Math.ceil((x + R - x0) / C)), j0 = Math.max(0, Math.floor((z - R - z0) / C)), j1 = Math.min(nz - 1, Math.ceil((z + R - z0) / C));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if ((x0 + i * C - x) ** 2 + (z0 + j * C - z) ** 2 < R * R) m[j * nx + i] = 1;
     };
-    for (const rd of site.roads) {
+    for (const rd of (F1.R3Harbour && F1.R3Harbour.roads(tr)) || site.roads) {
       if (rd.kind === 'rail' || rd.kind === 'steps') continue;
       const R = rd.w / 2 + 7;
       for (let k = 0; k < rd.pts.length - 1; k++) {
@@ -5849,10 +5849,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function* townRoadsG(tr, W2, add, M, inside) {
     const site = W2.town.site, N = tr.N, rnd = U.rng(5503);
     if (!site.net) return { side: [new Uint8Array(N), new Uint8Array(N)], list: [] };
-    const { nodes, edges } = site.net;
+    let { nodes, edges } = site.net;
     // (the tracer's polyline bends at each 8 m step: cut the corners twice over, ends kept)
     const round2 = P => { let q = P; for (let it = 0; it < 2; it++) { const o = [q[0]]; for (let k = 0; k < q.length - 1; k++) { const a = q[k], b = q[k + 1]; if (k > 0) o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]); if (k < q.length - 2) o.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(q[q.length - 1]); q = o; } return q; };
     if (!site.net.rounded) { for (const e of edges) e.pts = round2(e.pts); site.net.rounded = true; }
+    { const q = F1.R3Harbour && F1.R3Harbour.net(tr); if (q) { nodes = q.nodes; edges = q.edges; } } // (Harbour City: a street's end on the bare hill is left out)
     const road = new Acc(), kerb = new Acc(), pave = new Acc(), gut = new Acc(), mark = new Acc(true), white = col('#f4f4f0');
     const gy = (x, z) => Tracks.groundAt(tr, x, z);
     const lap = (x, z) => {   // where a point lies against the circuit
@@ -6724,7 +6725,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
+      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); } else if (HB) { const q = yield* HB.face(tr, gy, b); if (q) add(q, M.vcol, { cast: false }); }
       add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       add((yield* geoOf(cap)), M.concrete, { cast: true });
       add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });
@@ -11843,7 +11844,14 @@ void main() {
       scene.add(ghostModel);
     }
     ghostModel.visible = true;
-    ghostModel.position.set(g.x, state.tr ? Tracks.groundAt(state.tr, g.x, g.y) : 0, g.y); ghostModel.rotation.y = -g.h;
+    // (on the road as the cars are, tilted with it: at the height of the lap's nearest sample it went up and down in steps)
+    const tr = state.tr, P = ghostModel.position, near = ghostModel.userData.gi != null && (P.x - g.x) ** 2 + (P.z - g.y) ** 2 < 64;
+    const L = tr ? Tracks.locate(tr, g.x, g.y, near ? ghostModel.userData.gi : null) : null; let ru = L ? Tracks.roadUnder(tr, g.x, g.y, L.i, ROAD_U) : null, pr = 0, rr = 0;
+    ghostModel.userData.gi = L ? L.i : null;
+    if (ru && tr.mesh) ru = F1.ACMesh.level(tr.mesh, g.x, g.y, ru) || ru;
+    if (ru) { const psi = g.h - Math.atan2(ru.ty, ru.tx), c = Math.cos(psi), s = Math.sin(psi); pr = Math.atan(ru.dz * c + ru.bank * s); rr = -Math.atan(-ru.dz * s + ru.bank * c); }
+    ghostModel.position.set(g.x, ru ? ru.z : tr ? Tracks.groundAt(tr, g.x, g.y) : 0, g.y); ghostModel.rotation.y = -g.h;
+    const body = ghostModel.userData.body; if (body) { body.rotation.z = pr; body.rotation.x = rr; }
   }
 
   // ---------- effects: smoke, dust, sparks (marks and stones: js/r3-dirt.js) ----------
