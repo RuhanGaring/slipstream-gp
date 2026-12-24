@@ -94,6 +94,33 @@ How these messages travel is separate from the rest: a "wire" is anything that c
 windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay for the race itself, for players
 whose routers allow no direct connection, would be a second class beside `Direct` and does not exist yet.
 
+## The same race for all (js/netprint.js)
+
+Nothing that decides how a race drives may come from one player's own settings.
+
+* **One place builds the race.** `RaceNet.cfg` throws away what js/game.js has put together from the player's settings and
+  takes `NetPrint.cfg`: the session's settings (the start message) and fixed values. Of the player's own only what is on
+  the lists `OWN` and `OWN_AIDS` / `OWN_HELP` comes in: car setup, the tyre at the start, driving aids. A new setting
+  of a race is therefore *not* in a room until it is put into the session's settings and into `NetPrint.cfg`.
+* **A print of the finished race.** `NetPrint.of(race)` reads weather, clock, rules, grid, physics (every F7 value), fuel
+  and tyres, the circuit, its line, kerbs and speed plan, the AI drivers, the changes of the weather and the safety car
+  from the race where it runs (the race's own thread, which sends it with 'ready'). Words are compared exactly, numbers
+  within a small margin, because browsers may differ in the last digit of a sine. `PARTS` has the order, the margins and
+  the words a player reads.
+* **Before the start.** A guest sends its print with 'loaded'. If a part differs from the host's, that machine is told to
+  build the race again from the host's start message ('again'). If it still differs, the race does not start: all go back to
+  the lobby, which says "Ana's game has different rain." (`NetPlay.differs`). The host may start all the same; then it is
+  shown to all as the race begins. Somebody who only watches is never a reason to stop.
+* **The host's racing line.** The AI drivers learn a generated or imported circuit on the host's machine only. Line and
+  grip decide where the road rubbers in and dries, how high the kerbs are, the expected lap time and with it when the rain
+  comes. So the lobby carries a sum of them, and a guest whose own differ asks for them ('line', in pieces of 12 kB). They
+  are checked like everything from others (length, on the road, range), stand in the place of the player's own while the
+  circuit is in the room, and are never stored.
+* **What stays each player's own** is shown in the lobby: `NetPlay.kit(player, mode)`: own car setup, aids.
+
+`node tools/printtest.js` reads all settings out of js/game.js and js/ui.js, gives three players different values for every
+one of them, and compares prints and results. `node tools/playtest.js odd` plays the start of a race that differs.
+
 ## The same physics for all
 
 What a player has changed in the F7 panel is kept in the browser and holds in races of their own. In a room every car and

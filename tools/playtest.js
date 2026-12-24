@@ -36,9 +36,9 @@ const keep = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.g
 // circuits is js/net.js's own matter, tools/nettest.js)
 function machine(name) {
   const M = { name, ls: keep(), ss: keep(), runs: [], said: [], on: {}, F1: Object.create(F1) }, W = Object.create(G); W.F1 = M.F1; W.addEventListener = (k, f) => { M.on[k] = f; }; W.localStorage = M.ls; W.sessionStorage = M.ss;
-  M.F1.SimWorker = { Link: {} }; M.F1.HUD = { message: (...a) => M.said.push(a.join('|')) };
+  M.F1.SimWorker = { Link: {} }; M.F1.UI = { go() {} }; M.F1.HUD = { message: (...a) => M.said.push(a.join('|')) };
   M.Game = M.F1.Game = { state: 'menu', settings: {}, netBeat() {}, launchStop() {}, netPrep: async () => true, netPrepStop() {}, launchNet: o => { M.runs.push(o); M.Game.net = o.net; M.Game.state = 'race'; }, quitToMenu() { const R = M.Game.net; M.Game.net = null; M.Game.state = 'menu'; if (R) R.left(); } };
-  M.load = () => { M.F1.Net = M.F1.NetPlay = undefined; for (const f of ['net.js', 'netplay.js']) vm.runInThisContext('(function (window, localStorage, sessionStorage) {' + src(f) + '\n})', { filename: f })(W, M.ls, M.ss); M.Net = M.F1.Net; M.NP = M.F1.NetPlay; M.Net.Check.of = async id => ({ state: 'ok', print: 'p-' + id }); };
+  M.load = () => { M.F1.Net = M.F1.NetPlay = undefined; for (const f of ['netprint.js', 'net.js', 'netplay.js']) vm.runInThisContext('(function (window, localStorage, sessionStorage) {' + src(f) + '\n})', { filename: f })(W, M.ls, M.ss); { const Q = M.F1.NetPrint, of = Q.of; Q.of = r => (r.cfg ? of(r) : M.odd || {}); } M.Net = M.F1.Net; M.NP = M.F1.NetPlay; M.Net.Check.of = async id => ({ state: 'ok', print: 'p-' + id }); };
   M.in = f => f(); M.load(); return M;
 }
 // a connection between two machines: ms one way
@@ -116,6 +116,26 @@ test('codes', async ck => {
   const q = {}; H.s.race.cfg(q); const o = Object.assign({}, q.net), bad = ['RUI', '<b>', 'PLA', 'PLA', 7, 'pla', 'ABCD']; o.codes = {}; Object.keys(o.who).forEach((k, i) => { o.codes[k] = bad[i % bad.length]; }); read(a, o);
   const used = new Set(); for (let i = 0; i < 40; i++) { const c = NS.codeFor('Player', used); ck(!used.has(c) && NS.isCode(c), 'code ' + c); used.add(c); } H.in(() => R.host.leave());
   return S(one).replace(/"/g, '') + ', the same on ' + names.length + ' machines and after leaving and coming back; false ones replaced';
+});
+// every machine's race is held against the host's before it starts (js/netprint.js); and the guests race on the host's line
+test('odd', async ck => {
+  const S = JSON.stringify, tr = F1.Race.getTrack(TRACK), real = F1.Lines[TRACK], bent = k => real.map(v => +(v * k).toFixed(2)), R = room(['Host', 'Ana', 'Bob']), [H, a, b] = R.M, asked = (M, k) => M.dh.log.filter(m => m[0] === k).length; // (what the host has sent to them)
+  R.M.forEach((M, i) => { M.F1.Lines = Object.assign({}, F1.Lines, { [TRACK]: bent(1 - i * 0.05) }); M.F1.Limits = Object.assign({}, F1.Limits); M.Game.raceDefaults = { setupOn: i === 1, absL: i, tcL: 0, brakeHelp: i }; }); const mine = R.M.map(M => M.F1.Lines[TRACK]);
+  await wait(300, null, beat(R)); ck(await ready(R), 'not ready: ' + R.host.wait()); for (const M of [a, b]) ck(S(M.F1.Lines[TRACK]) === S(mine[0]) && M.d.log.filter(m => m[0] === 'line').length === 1, M.name + ' does not race on the host\'s line');
+  ck(S(b.NP.kit(b.s.players.get(1), 'sim')) === S({ setup: 1, aids: ['ABS', 'Brake help'] }) && S(b.NP.kit(b.s.players.get(1), 'arcade')) === S({ setup: 0, aids: ['Brake help'] }), 'setup and aids: ' + S(b.NP.kit(b.s.players.get(1), 'sim')));
+  // once different: that machine builds its race again, nobody else notices
+  a.odd = { rain: '0.9' }; H.odd = b.odd = { rain: '0.6' }; const runs = a.runs.length; H.in(() => R.host.start()); await wait(200, null, beat(R)); const load = M => { if (M.s.race && !M.s.race.race) { const r = fakeRace(M, M.s.race); M.race = r; M.in(() => { M.s.race.loaded(r, null).then(() => {}, () => {}); }); } };
+  for (const M of R.M) load(M); await wait(400, null, beat(R)); ck(!R.host.race.t0 && asked(a, 'again') === 1 && asked(b, 'again') === 0, 'not built again'); a.odd = { rain: '0.6' }; await wait(1500, () => a.s.race && !a.s.race.race, beat(R)); ck(a.runs.length === runs + 2 && S(a.F1.Lines[TRACK]) === S(mine[0]), 'the second build'); load(a); await wait(3000, () => all(R, s => s.race && s.race.t0), beat(R)); ck(all(R, s => s.race && s.race.t0), 'the race does not start after that'); ck(!R.host.odd.size, 'still called different');
+  finish(R); await lobby(R); H.in(() => H.NP.overrule(R.host, 'again')); await ready(R, null);
+  // twice different: no race, everybody is back in the lobby and reads why
+  a.odd = { rain: '0.9' }; H.in(() => R.host.start()); await wait(200, null, beat(R)); for (const M of R.M) load(M); await wait(1500, () => a.s.race && !a.s.race.race, beat(R)); load(a); await wait(1500, null, beat(R));
+  ck(all(R, s => s.state === 'lobby' && !s.race && !s.over), 'not back in the lobby: ' + R.S.map(s => s.state)); for (const M of R.M) ck(S(M.NP.differs(M.s)) === S([{ id: 1, name: 'Ana', text: 'Ana\u2019s game has different rain.' }]), M.name + ' reads ' + S(M.NP.differs(M.s)));
+  // the host starts all the same: everybody is told as the race begins
+  await ready(R, null); ck(R.host.wait() === '', 'the host cannot start all the same: ' + R.host.wait()); H.in(() => R.host.start()); await wait(200, null, beat(R)); for (const M of R.M) load(M); await wait(1500, () => a.s.race && !a.s.race.race, beat(R)); load(a); await wait(4000, () => all(R, s => s.race && s.race.t0), beat(R)); await wait(2500, null, beat(R)); ck(R.M.every(M => M.said.some(t => /ANA.S GAME HAS DIFFERENT RAIN/.test(t))), 'a race with a silent difference'); finish(R); await lobby(R); H.in(() => R.host.setup({ laps: 5 })); await wait(400, null, beat(R)); ck(!a.NP.differs(a.s).length && !a.s.odd.size, 'still said after the settings have changed');
+  // a false line from a host, and a host who never sends one: one's own stays, and the lobby does not hang
+  H.F1.Lines[TRACK] = Object.assign(real.slice(), { 5: 39 }); H.in(() => R.host.pick(R.host.track.id)); await wait(30000, () => R.host.wait() === 'ready', beat(R)); ck(R.host.wait() === 'ready', 'the lobby hangs: ' + R.host.wait()); ck(!a.F1.Lines[TRACK].includes(39), 'a line beyond the road was taken');
+  a.in(() => a.s.leave()); ck(a.F1.Lines[TRACK] === mine[1], 'Ana\'s own line is not back'); H.in(() => R.host.leave()); await wait(300, null, beat(R)); ck(b.F1.Lines[TRACK] === mine[2] && !a.ls.m.has('slipstream.learn/line') && [...a.ls.m.keys(), ...b.ls.m.keys()].every(k => !/learn/.test(k)), 'Bob\'s own line is not back, or the host\'s was kept');
+  return 'the guests race on the host\'s line and have their own back after it; a race that differs is built once more, then stopped with "Ana\u2019s game has different rain." in every lobby; started all the same it is said to all; a false line is not taken';
 });
 test('late', async ck => {
   const R = room(['Host', 'Ann']), [H, a] = R.M; await wait(200, null, beat(R)); ck(await ready(R), 'not ready'); ck(await begin(R), 'no race'); await wait(20000, null, steps(R));
