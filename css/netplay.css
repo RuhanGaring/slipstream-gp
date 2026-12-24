@@ -37,3 +37,4 @@ html[data-ui=streak] body.np-loads:not(.compact) #scr-loading .ld-lap { translat
 /* Neon and Silver have their circuit across the whole right half: the players stand under it, in two columns */
 body:not(.mobile) #np-race:is([data-ui=neon], [data-ui=silver]).load .np-wait { top: auto; bottom: calc(160 * var(--npx)); width: calc(900 * var(--npx)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(12 * var(--npx)); } body:not(.mobile) #np-race:is([data-ui=neon], [data-ui=silver]).load .np-wait h3 { grid-column: 1 / -1; }
 html[data-ui=silver] body.np-loads:not(.compact) #scr-loading .ld-3d { scale: .76; transform-origin: 74.5% 9%; }
+body.mobile.np-loads #scr-loading .tg-pic .car { display: none; } /* (Tag: the players' list stands where the car is) */
