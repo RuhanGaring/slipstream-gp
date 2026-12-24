@@ -168,6 +168,8 @@ body { font: 500 2rem/1.4 var(--font); color: var(--ink); background: #e2e7eb; f
 #scr-main .hub-panes { position: absolute; inset: 0; padding: 0; }
 #scr-main .pane { position: absolute; inset: 0; height: auto; padding: 19.2rem 9.6rem 0; }
 #scr-main .pane .words { height: auto; }
+/* seven entries on a low window: lower rows, so that they and the line under them stay above the plate */
+body:not(.compact) #scr-main .pane:has(.word:nth-child(7)) .word { --p: min(6.4rem, (100vh - 57.8rem) / 7); height: var(--p); font-size: calc(.625 * var(--p)); }
 #scr-main .desc { margin-top: 2.4rem; width: 62rem; font-size: 2.4rem; line-height: 1.4; color: var(--ink); }
 #scr-main .desc p { margin: 0 0 2rem; }
 #scr-main .t-log { list-style: none; }

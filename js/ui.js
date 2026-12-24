@@ -286,13 +286,13 @@
 
   // ---------- screens ----------
   const S = {};
-  const INVITED = /[#&]join=/, VER = (/\?v=\w+/.exec((document.currentScript && document.currentScript.src) || '') || [''])[0]; // (js/net.js: an invitation's link; this build's stamp)
+  const INVITED = { test: () => /[#&]join=/.test(location.hash) || /[?&]room=/i.test(location.search) }, VER = (/\?v=\w+/.exec((document.currentScript && document.currentScript.src) || '') || [''])[0]; // (js/net.js: an invitation's link or a room's; this build's stamp)
 
   S.title = () => {
     const el = h('div');
     el.innerHTML = `<div class="stage"><div class="brand"><span class="w1">SLIPSTREAM</span><span class="w2">GRAND PRIX</span></div><div class="press">${F1.Game.mobile && F1.Game.mobile() ? 'TAP TO START' : [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(g => g) ? 'PRESS ENTER OR A' : 'PRESS ENTER'}</div></div>
       <div class="legal">A fictional championship: teams, drivers and circuits are original. 2026 car models by Dave Love SketchFab (@Tyler_Dave), CC BY 4.0, modified; safety car: "CarConcept" by Eric Chadwick, Darmstadt Graphics Group (Khronos glTF sample assets), CC BY 4.0, modified; liveries and logos belong to their owners, no affiliation. Textures and skies: Poly Haven, ambientCG (CC0). Spa terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; map data (c) OpenStreetMap contributors, ODbL. See CREDITS.md.</div>`;
-    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(INVITED.test(location.hash) ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
+    return { el, items: [], onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(INVITED.test() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
   };
 
   // The home hub: a few tabs along the top (Q and E, or LB and RB, switch them), each with a
@@ -2531,7 +2531,7 @@
     return scr;
   };
   // (an invitation opened in a page that has the game already)
-  addEventListener('hashchange', () => { if (INVITED.test(location.hash) && !(F1.Net && F1.Net.session) && F1.Game && F1.Game.state === 'menu' && UI.cur && UI.cur.id !== 'title') go('net'); });
+  addEventListener('hashchange', () => { if (INVITED.test() && !(F1.Net && F1.Net.session) && F1.Game && F1.Game.state === 'menu' && UI.cur && UI.cur.id !== 'title') go('net'); });
 
   function init() {
     UI.root = document.getElementById('screens');

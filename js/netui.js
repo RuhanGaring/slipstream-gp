@@ -9,13 +9,14 @@
   const me = Object.assign({ name: '', team: 0, driver: 0, set: null, track: '' }, get('slip_net', {}));
   const keep = () => put('slip_net', me);
   // where the player is on this screen: '' the choice, 'join', 'answer', 'invite', 'circuits', and else the lobby
-  const V = { at: '', err: '', code: '', offer: null, link: '', copied: '', text: '' };
+  const V = { at: '', err: '', code: '', offer: null, link: '', copied: '', text: '', room: '' };
   const WHY = {
     host: 'The host has left, so the race is over.', broke: 'The game had an error, so your race ended. Reload the page before the next one.', lost: 'The connection to the host was lost.', failed: 'No connection could be made. Ask the host for a new link and try once more. If it fails again, a router or firewall in between does not allow direct connections.',
-    version: 'The host has a different version of the game. Both of you reload the page, then use a new link.', full: 'That race is full.', racing: 'That race has already started. Ask the host for a link when they are back in the lobby.', kick: 'The host has removed you from the race.', flood: 'The connection was closed.', bad: 'The connection was closed.', left: '',
+    version: 'The host has a different version of the game. Both of you reload the page, then use a new link.', full: 'That race is full.', racing: 'That race has already started. Ask the host for a link when they are back in the lobby.', kick: 'The host has removed you from the race.', noroom: 'There is no room with that code. Check the code, or ask the host whether the lobby is still open.', noserver: 'The room server cannot be reached. Ask the host for a link instead.', flood: 'The connection was closed.', bad: 'The connection was closed.', left: '',
   };
   const ERR = {
     none: 'There is no code in that text. Copy the whole message and try again.', cut: 'That code is not complete. Copy all of it and try again.', version: 'That code was made by a different version of the game. Both of you reload the page, then start with a new link.', used: 'That code has been used already or has run out. Make a new link for this player.',
+    room: 'A room code has six letters and digits. The letters I and O and the digits 0 and 1 are never in it.',
     ownHost: 'That is your own invitation. Paste the code your friend sends back.', ownGuest: 'That is an answer, not an invitation. Paste the link or the code the host sent you.',
   };
   const NAMES = {
@@ -69,8 +70,9 @@
     const go = at => { V.at = at; V.err = ''; V.copied = ''; draw(true); };
 
     // ----- what the player does -----
+    const rooms = () => !!Net.CFG.cloud;
     const myself = () => ({ name: me.name, team: me.team, driver: me.driver, set: me.set });
-    const host = () => { const s = Net.host(myself()); V.at = ''; V.err = ''; s.pick(lastTrack()); draw(true); };
+    const host = () => { const s = Net.host(myself()); V.at = ''; V.err = ''; s.pick(lastTrack()); if (rooms()) s.openRoom(Net.cloudWire); draw(true); };
     async function invite() { V.offer = null; go('invite'); const s = S(); try { const q = await s.invite(); if (S() === s) { V.offer = q; draw(true); } } catch (e) { if (S() === s) { V.err = 'The browser could not make a link: ' + (e.message || e); draw(true); } } }
     async function take(text) {
       const s = S(); if (!s || !text.trim() || text === took && now() - tookT < 4000) return; took = text; tookT = now(); // (a box tells of a paste twice)
@@ -84,6 +86,11 @@
       if (a.err) { s.end('left'); V.at = 'join'; V.err = ERR[a.err === 'own' ? 'ownGuest' : a.err] || ERR.cut; draw(true); return; }
       V.code = a.code; copy(a.code, 'code');
     }
+    // into a room by its code
+    const enter = text => {
+      if (S()) return; const c = Net.roomOf(text); if (!c) { V.err = ERR.room; draw(true); return; }
+      V.err = ''; V.link = ''; V.room = c; V.at = 'join'; Net.guest(myself()).enterRoom(c, Net.cloudWire); draw(true);
+    };
     const quit = () => { const s = S(); if (s) s.leave(); V.at = ''; V.offer = null; V.code = ''; draw(true); };
     // leaving a lobby with people in it takes two presses
     const leave = () => { const s = S(); if (s && s.players.size > 1 && now() - armed > 3000) { armed = now(); draw(true); setTimeout(() => { if (live()) draw(true); }, 3050); return; } armed = 0; quit(); };
@@ -103,22 +110,29 @@
       if (no) { head(left, 'Multiplayer', 'Beta'); para(left, no); row(Z, left, 'main', 'Back to the menu', '', () => X.go('main')); return; }
       if (!s && V.at !== 'join') {
         head(left, 'Multiplayer', 'Beta'); wbox(left);
-        para(left, 'A private race with up to seven friends. One of you hosts, the others join with a link, and AI drivers fill the grid.');
+        para(left, 'A private race with up to seven friends. One of you hosts, the others join with a ' + (rooms() ? 'room code' : 'link') + ', and AI drivers fill the grid.');
         row(Z, left, 'host', 'Host a race', 'You choose the circuit and the rules, and invite the others', host);
-        row(Z, left, 'join', 'Join a race', 'With a link or a code from the host', () => { Net.last = ''; go('join'); });
-        para(left, 'Players connect directly to each other, so everyone in the race can see each other\u2019s internet address. Only play with people you know. To find your own address, the browser asks a server of Cloudflare and one of Google when you invite or join, so those two companies see it as well.', 'nx-t nx-s');
+        row(Z, left, 'join', 'Join a race', rooms() ? 'With the room code or a link from the host' : 'With a link or a code from the host', () => { Net.last = ''; go('join'); });
+        para(left, 'Players connect directly to each other, so everyone in the race can see each other\u2019s internet address. Only play with people you know. To find your own address, the browser asks a server of Cloudflare and one of Google when you invite or join, so those two companies see it as well.' + (rooms() ? ' Room codes go through a small server of this game at Cloudflare. The race does not.' : ''), 'nx-t nx-s');
         para(left, 'Known limits: some routers do not allow direct connections. If the host leaves, the race ends. The menu does not stop the race, and there are no rewinds.', 'nx-t nx-s');
         return;
       }
       if (!s) {
         head(left, 'Join a race', 'Beta'); wbox(left);
-        if (V.link) { para(left, 'You have opened an invitation. Joining connects you directly to the host, and you can see each other\u2019s internet address.'); row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => join(V.link)); } else {
+        if (V.room && V.asked) { para(left, 'You have opened the link of a room. Joining connects you directly to the host, and you can see each other\u2019s internet address.'); const c = h('div', 'nx-room'); c.textContent = V.room; left.appendChild(c); row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => enter(V.room)); } else if (rooms()) {
+          para(left, 'Type the room code the host has told you. A link from the host works here as well.');
+          const i = field(Z, left, 'code', 'Room code or link', V.room, { max: 5000, hint: 'Six letters and digits', input: v => { V.room = v; if (Net.Codes.read(v).err !== 'none') { V.room = ''; join(v); } } }); i.classList.add('nx-big'); i.addEventListener('keydown', ev => { if (ev.key === 'Enter' && i.value.trim()) enter(i.value); });
+          row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => enter(V.room)); row(Z, left, 'paste', 'Paste and join', 'Takes what you copied', () => paste(t => (Net.Codes.read(t).err === 'none' ? enter(t) : join(t))));
+        } else if (V.link) { para(left, 'You have opened an invitation. Joining connects you directly to the host, and you can see each other\u2019s internet address.'); row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => join(V.link)); } else {
           para(left, 'Open the link the host sent you, or paste it here. The code in it is enough.');
           field(Z, left, 'code', 'Link or code from the host', '', { max: 5000, hint: 'Paste it here', input: v => { if (v.length > 40) join(v); }, done: v => { if (v.trim()) join(v); } });
           row(Z, left, 'paste', 'Paste and join', 'Takes what you copied', () => paste(join));
         }
         para(left, 'Players connect directly to each other, so you and the host will see each other\u2019s internet address. When you join, the browser asks a server of Cloudflare and one of Google for your own, so they see it too.', 'nx-t nx-s');
-        row(Z, left, 'back', 'Back', '', () => { V.link = ''; go(''); }); return;
+        row(Z, left, 'back', 'Back', '', () => { V.link = V.room = ''; V.asked = 0; go(''); }); return;
+      }
+      if (!s.host && s.state === 'joining' && s.code) {
+        head(left, 'Joining the room', 'Beta'); const c = h('div', 'nx-room'); c.textContent = s.code; left.appendChild(c); para(left, 'Asking the host. This takes a few seconds.', 'nx-t nx-wait'); row(Z, left, 'stop', 'Cancel', '', () => { quit(); go('join'); }); return;
       }
       if (!s.host && s.state === 'joining') {
         head(left, 'Send this back', 'Beta'); wbox(left);
@@ -148,7 +162,12 @@
       const say = { track: 'Choose a circuit first.', away: 'Waiting for everybody to come back from the last race.', checking: 'Checking that everybody has the same circuit.', circuit: 'Not everybody has this circuit. The list on the right says who.', alone: 'Invite at least one player.', loading: s.host && s.list()[0].prep < 100 ? `Loading the circuit here, ${s.list()[0].prep} %.` : 'A player is still loading the circuit. The list says who.', ready: 'Waiting until everybody is ready.' };
       if (s.host) {
         row(Z, left, 'start', 'Start the race', why ? say[why] : 'Everybody is ready', () => { if (!s.wait()) s.start(); else F1.Audio.ui.back(); }, { cls: 'nx-go' + (why ? ' off' : '') });
-        row(Z, left, 'inv', 'Invite a player', s.players.size >= Net.CFG.MAX ? 'The lobby is full' : 'Makes a link for one friend', () => { if (s.players.size < Net.CFG.MAX) invite(); });
+        const R = rooms() && s.cloud, up = R && R.state === 'open';
+        if (up) {
+          const b = h('div', 'nx-inv'), c = h('div', 'nx-room'), q = h('div'); para(b, 'Room code. Tell it to your friends.', 'nx-t'); c.textContent = R.code; b.append(c, q); left.appendChild(b); const link = Net.roomLink(R.code);
+          row(Z, q, 'copyc', V.copied === 'room' ? 'Copied' : 'Copy the code', '', () => copy(R.code, 'room')); row(Z, q, 'copyl', V.copied === 'rlink' ? 'Copied' : 'Copy a link', '', () => copy(link, 'rlink'));
+        } else if (R) para(left, R.state === 'opening' ? 'Getting a room code. This takes a moment.' : R.state === 'down' ? 'The connection to the room server is gone, so the room code does not work right now. It comes back by itself. Until then, invite with a link.' : 'The room server cannot be reached, so there is no room code. Invite your friends with a link instead.', R.state === 'opening' ? 'nx-t nx-wait' : 'nx-w');
+        row(Z, left, 'inv', up ? 'Invite with a link and an answer code' : 'Invite a player', s.players.size >= Net.CFG.MAX ? 'The lobby is full' : up ? 'If the room code does not work for a friend' : 'Makes a link for one friend', () => { if (s.players.size < Net.CFG.MAX) invite(); });
         const c = row(Z, left, 'trk', T ? T.name : 'Choose a circuit', T && !T.print ? 'Getting it ready' : 'Circuit. Press to change', () => go('circuits'), { cls: 'nx-trk' }); thumb(c, T && T.print ? T.id : null);
         const g = h('div', 'nx-set'); left.appendChild(g);
         for (const k of SHOWN) opt(Z, g, 's-' + k, NAMES[k][0], word(k, s.set[k]), d => { const A = allowed(k, s.set), v = A[(A.indexOf(s.set[k]) + d + A.length) % A.length]; s.setup({ [k]: v }); me.set = s.set; keep(); });
@@ -187,7 +206,7 @@
     // ----- drawing: a panel is made anew when what it shows has changed, but not under a box somebody types in -----
     function draw(force) {
       if (!live()) return;
-      const s = S(), was = UI.items[UI.focus], wasId = was && was.id, L = s && [s.host, s.state, s.track, s.trk, s.set, s.my, s.note, s.wait && s.host && s.wait(), s.host && s.list()[0].prep, s.players.size];
+      const s = S(), was = UI.items[UI.focus], wasId = was && was.id, L = s && [s.host, s.state, s.track, s.trk, s.set, s.my, s.note, s.code, s.cloud && [s.cloud.state, s.cloud.code], s.wait && s.host && s.wait(), s.host && s.list()[0].prep, s.players.size];
       if (s && s.host && V.at === 'invite' && V.offer && !s.invites.has(V.offer.id)) { V.at = ''; V.offer = null; } if (s && s.host && V.at === 'joining' && ![...s.invites.values()].some(q => q.state === 'joining')) V.at = '';
       if (s && !s.host && s.state === 'lobby' && V.at === 'answer') V.at = '';
       if (!s && (V.at === 'invite' || V.at === 'circuits' || V.at === 'answer' || V.at === 'joining')) V.at = '';
@@ -203,10 +222,11 @@
     }
     const off = Net.on(() => { if (live()) draw(); else if (!el.isConnected && scr) off(); });
     // a code pasted anywhere on the page is taken where one is waited for
-    const onpaste = ev => { if (!el.isConnected) { removeEventListener('paste', onpaste); return; } if (!live() || ev.target.tagName === 'INPUT') return; const t = (ev.clipboardData && ev.clipboardData.getData('text')) || ''; if (!t) return; const s = S(); if (s && s.host && (V.at === 'invite' || Net.Codes.read(t).kind === 1)) take(t); else if (!s) { V.at = 'join'; join(t); } };
+    const onpaste = ev => { if (!el.isConnected) { removeEventListener('paste', onpaste); return; } if (!live() || ev.target.tagName === 'INPUT') return; const t = (ev.clipboardData && ev.clipboardData.getData('text')) || ''; if (!t) return; const s = S(); if (s && s.host && (V.at === 'invite' || Net.Codes.read(t).kind === 1)) take(t); else if (!s && rooms() && Net.roomOf(t)) enter(t); else if (!s) { V.at = 'join'; join(t); } };
     addEventListener('paste', onpaste);
     const linked = Net.fromLink(); if (linked) { V.link = linked; V.at = 'join'; V.err = ''; const c = Net.Codes.read(linked); if (c.err || !c.same || c.kind !== 0) { V.link = ''; V.err = c.err ? ERR[c.err] : c.kind !== 0 ? ERR.ownGuest : ERR.version; } }
-    const back = () => { const s = S(); if (!s) { if (V.at) { V.link = ''; go(''); } else { Net.last = ''; X.go('main'); } } else if (s.host && V.at) go(''); else leave(); };
+    const asked = Net.fromRoom(); if (asked && !S()) { V.link = ''; V.at = 'join'; V.room = asked; V.asked = rooms() ? 1 : 0; V.err = rooms() ? '' : 'Room codes do not work in this version of the game. Ask the host for a link instead.'; }
+    const back = () => { const s = S(); if (!s) { if (V.at) { V.link = V.room = ''; V.asked = 0; go(''); } else { Net.last = ''; X.go('main'); } } else if (s.host && V.at) go(''); else leave(); };
     setTimeout(() => draw(true), 0);
     scr = { el, items: [], nav: 'spatial', pickable: false, back };
     return scr;

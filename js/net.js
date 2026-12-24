@@ -136,15 +136,28 @@
     ch.onmessage = e => { if (w.onmsg) w.onmsg(e.data); };
     return Promise.resolve(w);
   }
-  function cloudWire(room, host) {
+  // (key: the host's, which lets it back into its own room. The server's first word is ok, or no and why. What fails, fails
+  // with why: none, full, racing or taken as the server says, and server when there is none to be had within three seconds)
+  function cloudWire(room, key) {
     return new Promise((ok, no) => {
-      const ws = new WebSocket(CFG.cloud.replace(/\/$/, '') + '/room/' + encodeURIComponent(room) + (host ? '?host=1' : '')), w = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => { clearInterval(w.t); ws.close(); } };
-      ws.onopen = () => { w.t = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 25000); ok(w); };
-      ws.onmessage = e => { if (typeof e.data !== 'string' || e.data.length > 4000 || e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (w.onmsg) w.onmsg(m); };
-      ws.onerror = () => no(new Error('The room server does not answer.'));
-      ws.onclose = e => { clearInterval(w.t); no(new Error(e.reason || 'The room server does not answer.')); if (w.ondown) w.ondown(e.reason); };
+      let ws, inside = false; const err = why => Object.assign(new Error('room server: ' + why), { why });
+      try { ws = new WebSocket(CFG.cloud.replace(/\/$/, '') + '/room/' + room + (key ? '?host=' + key : '')); } catch (e) { no(err('server')); return; }
+      const end = why => { clearTimeout(late); clearInterval(w.t); if (!inside) no(err(why)); else if (w.ondown) { const f = w.ondown; w.ondown = null; f(why); } };
+      const w = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => { w.ondown = w.onmsg = null; clearInterval(w.t); ws.close(); } }, late = setTimeout(() => { end('server'); ws.close(); }, 3000);
+      ws.onmessage = e => {
+        w.at = now(); if (typeof e.data !== 'string' || e.data.length > 1600 || e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+        if (!FROM_ROOM.some(f => f(m))) return;
+        if (inside) { if (m.t !== 'ok' && w.onmsg) w.onmsg(m); return; }
+        if (m.t === 'no') { end(m.why); ws.close(); } else if (m.t === 'ok') { inside = true; clearTimeout(late); w.t = setInterval(() => { if (now() - w.at > 60000) { end('server'); ws.close(); } else if (ws.readyState === 1) ws.send('ping'); }, 25000); ok(w); }
+      };
+      ws.onclose = e => end(e.code === 4000 && ROOM_NO.includes(e.reason) ? e.reason : 'server');
     });
   }
+  // a room's code: six letters and digits, without those that are easily taken for one another (I, O, 0, 1)
+  const ROOM = /^[A-HJ-NP-Z2-9]{6}$/, ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', ROOM_NO = ['none', 'full', 'racing', 'taken'];
+  const someOf = (n, L) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(v => L[v % L.length]).join(''); };
+  // the code in what somebody typed or pasted, as such or in a room's link: '' if there is none
+  const roomOf = text => { const t = String(text || '').slice(0, 5000), m = /[?&]room=([a-z0-9]{6})(?![a-z0-9])/i.exec(t), c = (m ? m[1] : t.replace(/[\s-]/g, '')).toUpperCase(); return ROOM.test(c) ? c : ''; };
 
   // ---------- circuits ----------
   // The same circuit on every machine: a fingerprint of all that a race on it depends on.
@@ -220,6 +233,10 @@
     shape: is.row(is.any, NUM, is.text(MSG * 3)), r: is.row(is.any, RN, is.list(1, 20, is.any)),
   };
 
+  // (what the room server may say, and what others may say through it: as little trusted as the rest)
+  const WHOM = is.text(16, /^[a-z0-9]{4,16}$/), CODE1 = is.text(900, /^slip-[\w-]+$/);
+  const FROM_ROOM = [{ t: is.one('ok') }, { t: is.one('no'), why: is.one(...ROOM_NO) }, { t: is.one('join'), from: WHOM }, { t: is.one('answer'), from: WHOM, code: CODE1 }, { t: is.one('offer'), to: WHOM, code: CODE1 }].map(f => is.obj(f));
+
   // ---------- a session ----------
   // host: its players (Map: number, player), itself number 0. A guest: one connection, and the lobby as the host tells it
   let S = null, beat = null;
@@ -236,8 +253,9 @@
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
     // ----- host: letting players in -----
     // an invitation for one player: { id, code }. It holds until it is used, or the session ends
-    async invite() {
-      const id = 1 + Math.floor(Math.random() * 65534), d = new Direct(), q = { id, d, code: '', state: 'open', at: now() };
+    // (from: who in the room it is for)
+    async invite(from) {
+      const id = 1 + Math.floor(Math.random() * 65534), d = new Direct(), q = { id, d, code: '', state: 'open', at: now(), from: from || '' };
       this.invites.set(id, q);
       q.code = await d.offer(id); if (this.over) { d.down(); throw new Error('over'); }
       this.await(q);
@@ -382,7 +400,7 @@
       if (L.length < 2) return 'alone'; if (L.some(p => p.d && !p.ready)) return 'ready';
       return '';
     }
-    kick(id, why) { const p = this.players.get(id); if (!p || !p.d) return; p.d.event(['no', why || 'kick']); p.d.close(); this.lost(p, true); }
+    kick(id, why) { const p = this.players.get(id); if (!p || !p.d) return; p.d.event(['no', why || 'kick']); p.d.close(); this.lost(p, true); this.newRoom(); } // (the room's code is another one from now on)
     // ----- the race -----
     start() {
       if (!this.host || this.state !== 'lobby' || this.wait()) return false;
@@ -394,7 +412,7 @@
       const ai = cars.map((c, i) => i).slice(L.length).sort((a, b) => T[cars[b][0]].rating - T[cars[a][0]].rating || a - b), hum = L.map((p, i) => i);
       for (const a of [ai, hum]) for (let i = 1; i < a.length; i++) if (a === hum || rnd() < 0.4) { const j = a === hum ? Math.floor(rnd() * (i + 1)) : i - 1; [a[i], a[j]] = [a[j], a[i]]; }
       const at = this.set.front === 'front' ? 0 : this.set.front === 'back' ? ai.length : ai.length >> 1, grid = [...ai.slice(0, at), ...hum, ...ai.slice(at)];
-      this.rn = this.rn % 200 + 1; this.state = 'loading';
+      this.rn = this.rn % 200 + 1; this.state = 'loading'; this.doors();
       const o = { rn: this.rn, cars, who, names, grid, hold: +(0.4 + rnd() * 2.4).toFixed(3), seed: 1 + Math.floor(rnd() * 65000), track: this.track.id, set: this.set };
       for (const p of L) { p.ready = false; p.loaded = false; p.racing = true; p.away = true; }
       this.tell(); for (const p of L) if (p.d) p.d.event(['start', o]);
@@ -429,7 +447,7 @@
     // the race is behind this player: back in the lobby
     back() {
       const R = this.race; this.race = null; if (R) R.shut();
-      if (this.host) { this.state = 'lobby'; const p = this.players.get(0); if (p) p.away = false; this.tell(); } else { this.state = 'lobby'; if (this.link) this.link.event(['back', this.rn]); changed(); }
+      if (this.host) { this.state = 'lobby'; this.doors(); const p = this.players.get(0); if (p) p.away = false; this.tell(); } else { this.state = 'lobby'; if (this.link) this.link.event(['back', this.rn]); changed(); }
     }
     // ----- a guest -----
     // an invitation, answered: the code to send back
@@ -450,7 +468,7 @@
       this.heard = now();
       switch (m[0]) {
         case 'q': this.pong(m[1], m[2]); return;
-        case 'hi': if (m[1] < CFG.MAX) { this.me = m[1]; this.state = 'lobby'; } return;
+        case 'hi': if (m[1] < CFG.MAX) { this.me = m[1]; this.state = 'lobby'; if (this.wire) { this.wire.close(); this.wire = null; } } return;
         case 'lobby': return this.lobby(m[1]);
         case 'start': return this.started(m[1]);
         case 'go': if (this.race && m[1] === this.rn) this.race.begin(now() + 900); return;
@@ -506,6 +524,7 @@
         return;
       }
       for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
+      for (const q of [...this.invites.values()]) if (q.from && q.state === 'open' && t - q.at > 30000) { q.d.ondown = null; q.d.down(); this.invites.delete(q.id); } // (asked for in the room, and never answered)
       for (const q of [...this.invites.values()]) if (q.state === 'joining' && t - q.t > 25000) { q.state = 'failed'; q.d.ondown = null; q.d.down(); this.invites.delete(q.id); this.said = 'failed'; changed(); }
       if (R && R.ready && !R.t0 && t - R.ready > 120000) this.go(true);
     }
@@ -519,22 +538,50 @@
     bye() { if (this.host) for (const p of this.players.values()) { if (p.d) p.d.event(['end']); } else if (this.link) this.link.event(['bye']); }
     leave() { if (this.over) return; this.bye(); this.end('left'); }
     shut() {
-      removeEventListener('pagehide', this.onhide); clearTimeout(this.pickT); clearTimeout(this.tellT); clearTimeout(this.lookT); this.tellT = 0; if (F1.Game && F1.Game.netPrepStop) F1.Game.netPrepStop(); if (this.wire) this.wire.close();
+      removeEventListener('pagehide', this.onhide); clearTimeout(this.pickT); clearTimeout(this.tellT); clearTimeout(this.lookT); this.tellT = 0; if (F1.Game && F1.Game.netPrepStop) F1.Game.netPrepStop(); if (this.wire) this.wire.close(); if (this.cloud) clearTimeout(this.cloud.t);
       for (const p of this.players.values()) if (p.d) p.d.close(); for (const q of this.invites.values()) { q.d.ondown = null; q.d.down(); }
       if (this.link) { const d = this.link; d.ondown = null; d.close(); } stopBeat();
     }
-    // ----- a room: the same exchange over a wire (one browser's windows, or the room server) -----
-    async room(code, wireOf) {
-      const W = this.wire = await wireOf(code, this.host), my = Math.random().toString(36).slice(2, 12);
+    // ----- a room: the same exchange over a wire (the room server, or one browser's windows) -----
+    // The host's: this.cloud = { code, state }: 'opening', 'open', 'down' (it was open, and is being opened again) or 'off'
+    // (the server was not to be had; tried again now and then). It opens again by itself with the same code and key.
+    async openRoom(wireOf) {
+      const R = this.cloud || (this.cloud = { code: someOf(6, ROOM_LETTERS), key: someOf(24, 'abcdefghijklmnopqrstuvwxyz0123456789'), state: 'opening', n: 0, asked: new Set(), tok: 10, tokT: now() });
+      R.wireOf = wireOf || R.wireOf; clearTimeout(R.t); if (this.over || R.busy || this.wire) return; R.busy = true; let W = null;
+      for (let k = 0; k < 3 && !W && !this.over; k++) try { W = await R.wireOf(R.code, R.key); } catch (e) { if (e.why !== 'taken') break; R.code = someOf(6, ROOM_LETTERS); }
+      R.busy = false; if (this.over) { if (W) W.close(); return; }
+      if (!W) { if (R.state !== 'down') R.state = 'off'; this.againRoom(); changed(); return; }
+      this.wire = W; R.state = 'open'; R.n = 0;
+      W.ondown = () => { if (this.wire !== W) return; this.wire = null; R.state = 'down'; this.againRoom(); changed(); };
+      W.onmsg = m => this.asked(m, W); if (this.state !== 'lobby') W.send({ t: 'open', v: false }); changed();
+    }
+    // (sooner at first, then every half minute; not during a race)
+    againRoom() { const R = this.cloud; clearTimeout(R.t); if (this.over || this.state !== 'lobby') return; R.t = setTimeout(() => this.openRoom(), Math.min(30000, 1000 * 2 ** R.n++)); }
+    // nobody comes into the room while a race is on
+    doors() { const R = this.cloud; if (!R) return; const v = this.state === 'lobby'; if (this.wire) this.wire.send({ t: 'open', v }); else if (v) { R.n = 0; this.againRoom(); } else clearTimeout(R.t); }
+    // another code, for a room somebody has been shown out of
+    newRoom() { const R = this.cloud; if (!R) return; if (this.wire) { this.wire.close(); this.wire = null; } R.code = someOf(6, ROOM_LETTERS); R.asked.clear(); R.state = 'opening'; changed(); this.openRoom(); }
+    // somebody at the door of the host's room: one connection each, so many at a time, so many a minute
+    async asked(m, W) {
+      const R = this.cloud, t = now(); if (this.over || !WHOM(m.from)) return;
+      if (m.t === 'answer') { const c = Codes.read(m.code), q = c.err ? null : this.invites.get(c.id); if (q && q.from === m.from) this.take(m.code); return; }
+      if (m.t !== 'join' || R.asked.has(m.from)) return;
+      R.tok = Math.min(10, R.tok + (t - R.tokT) / 3000); R.tokT = t; if (R.tok < 1) return; R.tok--; if (R.asked.size > 500) R.asked.clear(); R.asked.add(m.from);
+      const no = why => W.send({ t: 'no', to: m.from, why }), wait = [...this.invites.values()].filter(q => q.from).length;
+      if (this.state !== 'lobby') return no('racing'); if (this.players.size + wait >= CFG.MAX) return no('full');
+      const q = await this.invite(m.from).catch(() => null); if (q && !this.over) W.send({ t: 'offer', to: m.from, code: q.code });
+    }
+    // A guest's: ask, answer the offer that comes, and hang up as soon as the direct connection stands
+    async enterRoom(code, wireOf) {
+      this.state = 'joining'; this.code = code; let W = null; try { W = await wireOf(code, ''); } catch (e) { this.end({ none: 'noroom', full: 'full', racing: 'racing' }[e.why] || 'noserver'); return; }
       if (this.over) { W.close(); return; }
-      const asked = new Map();
+      this.wire = W; const my = someOf(12, 'abcdefghijklmnopqrstuvwxyz0123456789'); let had = false;
+      W.ondown = why => { this.wire = null; if (!had) this.end(why === 'none' ? 'noroom' : 'noserver'); };
       W.onmsg = async m => {
-        if (!m || typeof m !== 'object' || this.over) return;
-        if (this.host) {
-          if (m.t === 'join' && str(m.from, 40) && asked.size < 200 && !asked.has(m.from)) { asked.set(m.from, 1); if (this.players.size + this.invites.size >= CFG.MAX) { W.send({ t: 'no', to: m.from, why: 'full' }); return; } const q = await this.invite().catch(() => null); if (q) W.send({ t: 'offer', to: m.from, code: q.code }); } else if (m.t === 'answer' && str(m.code, 800)) this.take(m.code);
-        } else if (m.to === my && m.t === 'offer' && str(m.code, 800) && !this.link) { const a = await this.answer(m.code); if (a.code) W.send({ t: 'answer', from: my, code: a.code }); else this.end(a.err === 'version' ? 'version' : 'failed'); } else if (m.to === my && m.t === 'no') this.end('full');
+        if (this.over || m.to !== my && !(m.t === 'no' && m.to == null)) return;
+        if (m.t === 'no') { if (!had) this.end(m.why === 'racing' ? 'racing' : 'full'); } else if (m.t === 'offer' && !had) { had = true; const a = await this.answer(m.code); if (this.over) return; if (a.code) W.send({ t: 'answer', from: my, code: a.code }); else this.end(a.err === 'version' ? 'version' : 'failed'); }
       };
-      if (!this.host) { this.state = 'joining'; W.send({ t: 'join', from: my }); setTimeout(() => { if (this.state === 'joining' && !this.over) this.end('failed'); }, 20000); }
+      W.send({ t: 'join', from: my }); setTimeout(() => { if (this.state === 'joining' && !this.over) this.end('failed'); }, 25000);
     }
   }
 
@@ -641,6 +688,9 @@
     // an invitation in the page's address (#join=...): its code, once. Nothing is opened for it before the player clicks
     fromLink() { const m = /[#&]join=([\w-]+)/.exec(location.hash); if (!m) return ''; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* a file */ } return m[1]; },
     linkOf: code => location.href.split('#')[0] + '#join=' + code,
+    // a room's code in the page's address (?room=...), once, in the same way
+    fromRoom() { const c = roomOf(location.search); if (!c || !/[?&]room=/i.test(location.search)) return ''; try { const q = new URLSearchParams(location.search); for (const k of [...q.keys()]) if (/^room$/i.test(k)) q.delete(k); history.replaceState(null, '', location.pathname + (q + '' ? '?' + q : '') + location.hash); } catch (e) { /* a file */ } return c; },
+    roomLink: code => location.origin + location.pathname + '?room=' + code, roomOf,
   };
   F1.Net = Net;
 })(typeof window !== 'undefined' ? window : globalThis);

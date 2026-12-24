@@ -9,7 +9,7 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | `js/net.js` | Connections, codes, the lobby, the shared clock, the circuit check, and one race of a session on the page's side (`RaceNet`). |
 | `js/netui.js`, `css/net.css` | The Multiplayer screen. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
-| `tools/mp-server` | A room server for short room codes. Written and tested locally, not uploaded, switched off (`CFG.cloud`). |
+| `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |
 
 A race without a session has no `race.net`, and none of this runs in it.
 
@@ -76,9 +76,17 @@ reached from outside, a browser asks a STUN server (`CFG.stun`, Cloudflare's and
 the player's address and nothing of the race. Some routers, mostly in offices and on some mobile networks, do not allow
 direct connections; those players need a relay (TURN), which does not exist yet.
 
-How the first messages travel is separate from the rest: `Session.room(code, wireOf)` takes anything that can pass small
-messages. `localWire` (two windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay would
-be a third.
+With a room server (`CFG.cloud`) the host's lobby shows a code of six letters and digits, and a link with `?room=CODE`.
+The guest types the code or opens the link and presses Join; the offer and the answer then travel through the room
+(`Session.openRoom` for the host, `Session.enterRoom` for a guest) and the guest leaves the server as soon as the direct
+connection stands. Opening the link connects nothing. If the server does not answer within three seconds the lobby says
+so in one sentence and the links and answer codes remain. If the host's line to the server breaks, the room is opened
+again by itself with the same code. Nobody comes in during a race, and showing somebody out changes the code. What the
+server says is checked by the table `FROM_ROOM`, like everything else from outside.
+
+How these messages travel is separate from the rest: a "wire" is anything that can pass small messages. `localWire` (two
+windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay for the race itself, for players
+whose routers allow no direct connection, would be a second class beside `Direct` and does not exist yet.
 
 ## Strangers' data
 

@@ -352,6 +352,46 @@ T.meet = async () => {
   ck(!H.dropped && !g.dropped, `messages of our own were dropped: ${H.dropped} by the host, ${g.dropped} by the guest`); H.leave(); await rest(30); ck(g.over && g.why === 'host', 'the guest was not told that the host has left'); g.leave(); F1.Game = G0; F1.SimWorker = L0; F1.Net = N1;
   say(!bad.length, 'meet', bad.length ? bad.join('; ') : `two sessions joined, chose a circuit, raced twice and parted; ${kinds.size} kinds of message, none dropped: ${[...kinds].sort().join(', ')}`);
 };
+// Rooms by a code, against the room server itself: ROOMS=ws://127.0.0.1:8970 node tools/nettest.js room
+// (tools/mp-server/README.md says how to run it here). The connections between the browsers are made up, all else is real.
+T.room = async () => {
+  if (!process.env.ROOMS) { say(true, 'room', 'not run: ROOMS=ws://127.0.0.1:8970 with the room server running'); return; }
+  page(); document.querySelector = document.querySelector || (() => null);
+  const N = page(), G = globalThis, keep = { rtc: G.RTCPeerConnection, ws: G.WebSocket, gm: F1.Game }, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, sockets = [], peers = new Map(), url = process.env.ROOMS;
+  const two = [N]; for (let i = 0; i < 9; i++) { F1.Net = null; two.push(page()); } F1.Net = N; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {} };
+  G.WebSocket = class extends keep.ws { constructor(u) { super(u, { headers: { Origin: 'http://localhost:8961' } }); sockets.push(this); } };
+  G.RTCPeerConnection = class {
+    constructor() { this.ch = {}; this.iceGatheringState = 'complete'; this.connectionState = 'new'; this.uf = Math.random().toString(36).slice(2, 10).padEnd(8, 'x'); peers.set(this.uf, this); }
+    createDataChannel(l) { const pc = this, c = { readyState: 'connecting', bufferedAmount: 0, send(d) { const o = pc.other && pc.other.ch[l]; setTimeout(() => { if (o && o.readyState === 'open' && o.onmessage) o.onmessage({ data: typeof d === 'string' ? d : d.slice().buffer }); }, 2); } }; return this.ch[l] = c; }
+    sdp() { return `a=ice-ufrag:${this.uf}\r\na=ice-pwd:${'p'.repeat(24)}\r\na=fingerprint:sha-256 ${Array(32).fill('AB').join(':')}\r\na=candidate:1 1 udp 1 192.168.0.9 5000 typ host\r\n`; }
+    async createOffer() { return {}; } async createAnswer() { return {}; } async setLocalDescription() { this.localDescription = { sdp: this.sdp() }; } async addIceCandidate() {} addEventListener() {}
+    async setRemoteDescription(d) { const o = peers.get(/ice-ufrag:(\S+)/.exec(d.sdp)[1]); if (!o) throw new Error('nobody'); this.other = o; if (d.type === 'answer') { o.other = this; setTimeout(() => { for (const p of [this, o]) for (const k in p.ch) { p.ch[k].readyState = 'open'; p.ch[k].onopen(); } }, 5); } }
+    close() { if (this.connectionState === 'closed') return; this.connectionState = 'closed'; for (const p of [this, this.other]) if (p) for (const k in p.ch) if (p.ch[k].readyState !== 'closed') { p.ch[k].readyState = 'closed'; if (p.ch[k].onclose) setTimeout(p.ch[k].onclose, 2); } }
+  };
+  const until = async (f, ms) => { const t = Date.now(); while (!f() && Date.now() - t < (ms || 4000)) await rest(10); return !!f(); }, who = (i, n) => two[i].guest({ name: n || 'Guest ' + i, team: 0, driver: 0 }), join = (i, code) => { const g = who(i); g.enterRoom(code, N.cloudWire); return g; };
+  N.CFG.cloud = url; const H = N.host({ name: 'Host', team: 0, driver: 0 }); H.openRoom(N.cloudWire); ck(await until(() => H.cloud.state === 'open'), 'the host has no room: ' + H.cloud.state); const code = H.cloud.code; ck(/^[A-HJ-NP-Z2-9]{6}$/.test(code), 'an odd code: ' + code);
+  ck(N.roomOf(' ' + code.slice(0, 3).toLowerCase() + ' ' + code.slice(3)) === code && N.roomOf('Race me! ' + N.roomLink(code) + ' now') === code && N.roomOf('hello you') === '' && N.roomOf('') === '', 'a typed code or a link is read wrongly');
+  // a wrong code; then two at once
+  const w = join(1, code === 'AAAAAA' ? 'BBBBBB' : 'AAAAAA'); ck(await until(() => w.over) && w.why === 'noroom', 'a wrong code: ' + w.why);
+  let g = join(1, code), g2 = join(2, code); ck(await until(() => g.state === 'lobby' && g2.state === 'lobby' && H.players.size === 3), `two at once: ${g.state} ${g2.state} ${H.players.size}`); await rest(50); ck(!g.wire && !g2.wire, 'a guest who is in still hangs on the server');
+  // the host's line to the server breaks: it comes back by itself, with the same code; nobody in the lobby notices
+  sockets[0].close(); ck(await until(() => H.cloud.state === 'down'), 'the break is not noticed'); ck(await until(() => H.cloud.state === 'open', 6000) && H.cloud.code === code && H.players.size === 3 && !g.over, `after a break: ${H.cloud.state}, ${H.players.size} players`);
+  // shut while racing
+  H.state = 'racing'; H.doors(); await rest(80); let r = join(3, code); ck(await until(() => r.over) && r.why === 'racing', 'during a race: ' + r.why); H.state = 'lobby'; H.doors(); await rest(80); r = join(3, code); ck(await until(() => r.state === 'lobby'), 'after the race: ' + r.state + ' ' + r.why);
+  // full; then somebody is shown out: the old code is worth nothing any more
+  const more = [4, 5, 6, 7].map(i => join(i, code)); ck(await until(() => H.players.size === N.CFG.MAX, 6000), 'not full: ' + H.players.size); const f = join(8, code); ck(await until(() => f.over) && f.why === 'full', 'a full room: ' + f.why);
+  H.kick(H.players.get(more[3].me).id); ck(await until(() => more[3].over) && more[3].why === 'kick', 'shown out: ' + more[3].why); ck(await until(() => H.cloud.state === 'open' && H.cloud.code !== code), 'the same code after showing somebody out'); const o = join(7, code); ck(await until(() => o.over) && o.why === 'noroom', 'the old code: ' + o.why);
+  // rubbish from the server is not listened to
+  const n0 = H.players.size + H.invites.size; for (const m of ['{"t":"join","from":{}}', '{"t":"join","from":"UPPER"}', '[1]', 'null', '{"t":"answer","from":"abcd","code":5}', '{"t":"offer","to":"abcd","code":"slip-<b>"}', '{', '{"t":"join","__proto__":{"from":"abcd"}}', 'x'.repeat(9000)]) sockets.filter(q => q.readyState === 1).forEach(q => q.onmessage({ data: m })); await rest(80); ck(H.players.size + H.invites.size === n0, 'rubbish from the server was taken');
+  // a flood at the door costs a few connections, not hundreds
+  for (let i = 0; i < 300; i++) H.asked({ t: 'join', from: 'flood' + i }, H.wire); await rest(100); ck(H.invites.size <= 10, `a flood opened ${H.invites.size} connections`);
+  // the host leaves: the room is gone. No server, and one that never answers: said within three seconds or so
+  const last = H.cloud.code; H.leave(); await rest(150); const e = join(8, last); ck(await until(() => e.over) && e.why === 'noroom', 'the host has left: ' + e.why);
+  const mute = require('net').createServer(() => {}); await new Promise(k => mute.listen(0, '127.0.0.1', k)); const took = [];
+  for (const [what, to] of [['no server', 'ws://127.0.0.1:9'], ['a mute server', 'ws://127.0.0.1:' + mute.address().port]]) { N.CFG.cloud = to; const t = Date.now(), h2 = N.host({ name: 'Host', team: 0, driver: 0 }), g3 = join(1, code); h2.openRoom(N.cloudWire); ck(await until(() => h2.cloud.state === 'off' && g3.over, 5000) && g3.why === 'noserver', `${what}: ${h2.cloud.state} ${g3.why}`); took.push(((Date.now() - t) / 1000).toFixed(1)); ck((await h2.invite()).code.startsWith('slip-'), what + ': no link either'); h2.leave(); }
+  mute.close(); for (const q of sockets) q.close(); N.CFG.cloud = ''; G.RTCPeerConnection = keep.rtc; G.WebSocket = keep.ws; F1.Game = keep.gm;
+  say(!bad.length, 'room', bad.length ? bad.join('; ') : `a code, a wrong one, two at once, a break, a race, a full room, somebody shown out, rubbish, a flood, the host gone; no server noticed after ${took[0]} s, a mute one after ${took[1]} s`);
+};
 // js/game.js launch with a made up page: a multiplayer race given up at any moment of its loading, another race started at once
 T.quit = async () => {
   const src = require('fs').readFileSync(process.env.GAMEJS || path.join(__dirname, '../js/game.js'), 'utf8').replace(/\r/g, ''), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); return src.slice(i, j + b.length); }, bad = []; let runs = 0;

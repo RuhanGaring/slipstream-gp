@@ -111,6 +111,8 @@ body { font-size: 1.7rem; font-weight: 500; line-height: 1.4; }
 #screens .cell h4 { font-size: 2rem; font-weight: 600; line-height: 1.15; text-wrap: balance; } #screens .cell p { margin-top: .6rem; font-size: max(1.6rem, 12px); line-height: 1.35; color: var(--ink-2); }
 #screens .cell .end { margin-top: auto; padding-top: 1rem; font-size: max(1.6rem, 12px); font-weight: 600; }
 #screens .cell.day { flex: 0 0 42%; display: grid; grid-template-columns: minmax(0, 1fr) 18rem; gap: 1.6rem; padding-right: 1.2rem; } #screens .cell.day > div { display: flex; flex-direction: column; min-width: 0; } #screens .cell.day canvas { width: 18rem; height: 13.6rem; align-self: center; }
+/* four races beside the day's: room for the longest word */
+html body:not(.compact) #screens .strip:has(.cell:nth-child(5)) .cell { padding-inline: 1.2rem; } html body:not(.compact) #screens .strip:has(.cell:nth-child(5)) .cell:not(.day) h4 { font-size: 1.8rem; } html body:not(.compact) #screens .strip:has(.cell:nth-child(5)) .cell.day { flex-basis: 36%; grid-template-columns: minmax(0, 1fr) 15rem; } html body:not(.compact) #screens .strip:has(.cell:nth-child(5)) .cell.day canvas { width: 15rem; }
 #screens .cell.day h4 { font-size: 2.6rem; font-weight: 700; } #screens .cell.day .when { font-size: max(1.6rem, 12px); font-weight: 600; margin-bottom: .4rem; }
 
 /* race: the kinds of race down the left, every circuit on the right */
