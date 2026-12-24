@@ -342,7 +342,7 @@
       return E('div', 'mp-rules host', { key: 'rules' }, readySets(s), E('div', 'mp-kinds', { key: 'kinds' }, N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open),
         E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(r => r.other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; P.draw(); }); }),
           (back.length > 0 || undo) && E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', undo ? 'All rules are the default ones.' : many), undo ? btn('undo', 'Undo', () => { const o = V.undo; V.undo = null; put(o); }) : btn('usual', 'Back to the defaults', () => { const { kind: _, ...o } = s.set; V.undo = o; put(Object.fromEntries(back.map(r => [r.key, r.usual]))); }))),
-        E('section', at[2].length > 8 ? 'long' : '', { key: at[0], 'aria-label': at[1] }, at[2].map(row)));
+        E('section', 'mp-rows' + (at[2].length > 8 ? ' long' : ''), { key: at[0], 'aria-label': at[1] }, at[2].map(row)));
     }
     // the right side: the circuit, the rules in short, what to do now
     function circuit(s) {
@@ -511,8 +511,8 @@
       return ['lobby', lobby(s)];
     }
     function focusOn(id) { const k = UI.items.findIndex(i => i.id === id); if (k >= 0) X.setFocus(k, true); }
-    // a row that scrolls sideways fades at the side where there is more of it
-    const edges = w => { const l = w.scrollLeft; w.classList.toggle('more-l', l > 6); w.classList.toggle('more-r', w.scrollWidth - w.clientWidth - l > 6); };
+    // what scrolls fades at the side where there is more of it
+    const edges = w => { const l = w.scrollLeft; w.classList.toggle('more-l', l > 6); w.classList.toggle('more-r', w.scrollWidth - w.clientWidth - l > 6); w.classList.toggle('more-t', w.scrollTop > 6); w.classList.toggle('more-b', w.scrollHeight - w.clientHeight - w.scrollTop > 6); };
     function draw() {
       if (!live()) return; if (draw.on) { draw.more = true; return; } draw.on = true;
       try { redraw(); } finally { draw.on = false; } if (draw.more) { draw.more = false; draw(); }
@@ -536,7 +536,7 @@
       if (small && fresh) { const v = UI.items.findIndex(i => i.id === 'v0'); if (v >= 0) at = v; }
       if (UI.items.length) X.setFocus(at, true);
       if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 60; }
-      if (small) for (const w of root.querySelectorAll('.mp-tabs, .mp-filters, .mp-sets')) { edges(w); w.onscroll = () => edges(w); }
+      for (const w of root.querySelectorAll(small ? '.mp-tabs, .mp-filters, .mp-sets' : '.mp-rows')) { edges(w); w.onscroll = () => edges(w); }
       const f = [P.tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
       const b = el.querySelector('.m-bar .m-go'); if (b) { const g = P.act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
