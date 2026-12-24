@@ -48,3 +48,6 @@ html[data-ui=silver] body.mobile.np-loads #scr-loading .ld-3d { translate: 0 -30
 @media (orientation: landscape) { html[data-ui=streak] body.mobile.np-loads #scr-loading .ld-lap { visibility: hidden; } }
 /* Streak in a small window: the circuit smaller and higher, the players under it in two columns */
 @media (max-width: 1500px) { html[data-ui=streak] body.np-loads:not(.compact) #scr-loading .ld-lap { translate: 0 0; scale: .62; transform-origin: 100% 0; } body:not(.mobile) #np-race[data-ui=streak].load .np-wait { top: auto; bottom: calc(190 * var(--npx)); width: calc(840 * var(--npx)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(12 * var(--npx)); } body:not(.mobile) #np-race[data-ui=streak].load .np-wait h3 { grid-column: 1 / -1; } }
+/* Silver: always clear of the bar at the foot, which does not shrink as fast as the window */
+body:not(.mobile) #np-race[data-ui=silver].load .np-wait { bottom: calc(14.4rem + 16 * var(--npx)); }
+@media (max-width: 1500px) { html[data-ui=silver] body.np-loads:not(.compact) #scr-loading .ld-blurb { display: none; } }
