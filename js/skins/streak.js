@@ -495,13 +495,12 @@
   }
 
   // the sky over the race: the sun on its way, and the light it leaves while the clock runs
-  function sky(g, w, hh, R, rate) {
+  function sky(g, w, hh, R) {
     const t0 = R.tod == null || R.tod === 'track' ? (F1.GenMenu ? F1.GenMenu.hourOf(F1.Game.flow.track) : null) : +R.tod, t = t0 == null ? 13.5 : t0, y = hh * 0.8, day = clamp(Math.sin((t - 5.6) / 12.6 * Math.PI), 0, 1), dusk = clamp(1 - Math.abs(t - 18) / 1.8, 0, 1) + clamp(1 - Math.abs(t - 5.6) / 1.6, 0, 1);
     const c = (a, b, v) => `rgb(${a.map((x, k) => Math.round(mix(x, b[k], v)))})`, q = g.createLinearGradient(0, 0, 0, y); q.addColorStop(0, c([12, 5, 8], [44, 18, 28], day)); q.addColorStop(1, c(dusk > 0 ? [Math.round(40 + 170 * Math.min(1, dusk)), 24 + 30 * Math.min(1, dusk), 40 + 20 * Math.min(1, dusk)] : [40, 20, 30], [166, 70, 88], day)); g.fillStyle = q; g.fillRect(0, 0, w, y);
     const pos = v => { const night = v < 5.6 || v > 18.2, u = night ? ((v < 5.6 ? v + 24 : v) - 18.2) / 11.4 : (v - 5.6) / 12.6, a = Math.PI * u; return [w * 0.5 - Math.cos(a) * w * 0.4, y - Math.sin(a) * hh * 0.62, night]; };
     const kind = R.weather || 'dry', lv = kind === 'sunny' ? 0 : kind === 'dry' ? 0.2 : kind === 'cloudy' ? (R.cloudLv == null ? 0.75 : R.cloudLv) : 1, rain = /rain|light|heavy|mixed/.test(kind) ? (R.rainLv == null ? (kind === 'heavy' ? 0.8 : kind === 'light' ? 0.4 : 0.6) : R.rainLv) : 0;
     const L = []; for (let v = 5.7; v <= 18.1; v += 0.4) L.push(pos(v)); path(g, L, 'rgba(255,255,255,.3)', 2, [2, 8]);
-    if (rate) { const T = []; for (let k = 0; k <= 30; k++) { const v = (t + rate / 6 * k / 30) % 24; T.push(pos(v)); } for (let k = 0; k < 30; k++) if (T[k][2] === T[k + 1][2]) { const v = 1 - k / 30; path(g, [T[k], T[k + 1]], `rgba(255,${Math.round(90 + 150 * v)},${Math.round(100 + 130 * v)},${(0.25 + 0.75 * v).toFixed(2)})`, 7); } }
     const p = pos(t); g.beginPath(); g.arc(p[0], p[1], p[2] ? 15 : 24, 0, 7); if (t0 == null) { g.lineWidth = 3; g.strokeStyle = '#fff'; g.setLineDash([5, 5]); g.stroke(); g.setLineDash([]); } else { g.fillStyle = p[2] ? '#cbbec2' : '#fff'; g.fill(); }
     const rnd = noise(7), half = kind === 'mixed'; g.lineCap = 'round';
     for (let k = 0; k < lv * 90; k++) { const a = rnd() * w * (half ? 0.55 : 1), v = rnd(), b = hh * (0.05 + 0.4 * v), l = w * (0.08 + 0.24 * rnd()), q2 = g.createLinearGradient(a - l / 2, 0, a + l / 2, 0), c2 = rain ? '96,72,82' : '228,206,212', o2 = (0.22 + 0.5 * rnd()).toFixed(2); q2.addColorStop(0, `rgba(${c2},0)`); q2.addColorStop(0.5, `rgba(${c2},${o2})`); q2.addColorStop(1, `rgba(${c2},0)`); path(g, [[a - l / 2, b], [a + l / 2, b]], q2, 3 + 13 * rnd()); }
@@ -600,7 +599,7 @@
   const DEFH = R => (R.grid === 'pole' ? 1 : R.grid === 'back' ? R.field : R.grid === 'random' ? 0 : Math.min(R.grid, R.field));
   const offs = (cam, k) => (g, w, hh, v) => camera(g, w, hh, cam, 1, k ? [0, v] : [v, 0]);
   const span = max => (g, w, hh, v) => reach(g, w, hh, v ? Math.sqrt(clamp(v / max, 0, 1)) : 1), share = max => (g, w, hh, v) => many(g, w, hh, clamp(v / max, 0, 1));
-  const SKY = (g, w, hh) => sky(g, w, hh, RS(), +RS().todRate || 0), GRID = (g, w, hh) => gridFig(g, w, hh, RS().field, DEFH(RS()));
+  const SKY = (g, w, hh) => sky(g, w, hh, RS()), GRID = (g, w, hh) => gridFig(g, w, hh, RS().field, DEFH(RS()));
   const AA = (g, w, hh) => { const x = ST().gfx; pixels(g, w, hh, 1, x.taa ? 8 : Math.max(x.msaa || 1, x.fxaa ? 2 : 1)); }, SHD = { off: 0, low: 0.6, medium: 1, high: 1.8, ultra: 3.4 };
   const aid = zone => (g, w, hh, v) => corner(g, w, hh, { zone, v: v === true ? 0.7 : v === false ? 0 : v / 10 }), help2 = zone => (g, w, hh, v) => corner(g, w, hh, { zone, v: v / 2 });
   const audio = on => (g, w, hh) => { const s = ST(), m = s.master == null ? 1 : s.master; waves(g, w, hh, [m, (s.sfx == null ? 1 : s.sfx) * m, (s.music == null ? 1 : s.music) * m], on); };
@@ -614,7 +613,7 @@
   }
   const FIGS = {
     Themes: look,
-    'Time of day': SKY, 'Time passes': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' }), 0), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' }), 0),
+    'Time of day': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' })), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' })),
     'Grid position': GRID, 'Grid size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
     ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering limiter': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
     'Master volume': audio(-1), 'Effects volume': audio(1), 'Music volume': audio(2), 'Engine sound': (g, w, hh, v) => waves(g, w, hh, [1], 0, v === 'recorded'),

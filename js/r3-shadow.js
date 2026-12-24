@@ -540,6 +540,9 @@
   }
 
   // shadow-casting lights in use; their count is baked into every lit shader
-  function casters() { return S.on ? S.q.n + (S.q.n > 1 ? S.q.n - 1 : 0) : 0; }
+  // how many shadow lights the quality level has, by day: what render3d.js setQuality tells one level's shaders from another's by.
+  // (not none of them in a race held at night, setNightOnly: any setting touched there, the volume, the automatic quality's step,
+  // read as a change of level, and every shader of the circuit was gone through again with no picture drawn meanwhile)
+  function casters() { return S.lastQ && Q[S.lastQ[0]] ? S.q.n + (S.q.n > 1 ? S.q.n - 1 : 0) : 0; }
   F1.R3Shadow = { SHADOW_ONLY, CAR_SH, CAR_FN, setSoften, setOff, setNightOnly, casters, init, setQuality, update, lightsChunk, PARS, U, S, OCC_PARS, setCars };
 })(typeof window !== 'undefined' ? window : globalThis);
