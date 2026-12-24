@@ -55,6 +55,15 @@ function stage(c, side) {
   return { n: ways.length, hit, pen, log, ev, cars, seen, race };
 }
 
+// brings car c up behind car a, dv faster than he is, and into him at the time t1 (from 1.5 s before: whoever was put there
+// a moment ago is not ruled on; on the way he passes through the others)
+function ram(c, a, dv, t, t1) {
+  if (t < t1 - 1.5 || t > t1) return;
+  const s = a.loc.s - LEN - 0.3 - dv * (t1 - t), [x, y, h] = T.pointAt(tr, (s + tr.L) % tr.L, a.loc.d), v = a.speed + dv;
+  F1.Car.place(c, x, y, h); c.vx = Math.cos(h) * v; c.vy = Math.sin(h) * v; c.u = c.speed = v; c.wheels.forEach(o => { o.omega = v / 0.36; });
+  T.locate(tr, x, y, a.loc.i, c.loc); c.dist = a.dist - LEN - 0.3 - dv * (t1 - t); c.prevS = c.loc.s; c.ghostT = t1 - t > 0.1 ? 0.2 : 0;
+}
+
 // ---------- paths ----------
 const go = (s, d, v) => t => [s + v * t, d, 0];
 const ease = (t, a, b) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
@@ -80,6 +89,7 @@ const CASES = [
   { name: 'brake test from far behind', at: 'straight', ways: [slow(0, 1, V + 10, 12, 30, -1.2), go(-5.6, 1, V + 5)], fault: 1 },
   { name: 'unsafe return right in front of another', at: 'straight', ways: half => [over(LEN + 1, half + 3.4, half - 3, -0.9, -0.1, 40), go(0, half - 3.1, V)], fault: 0 },
   { name: 'moved a second time to defend', at: 'straight', ways: [t => [LEN + 0.9 + V * t, 1.6 - 3.8 * ease(t, -3, -2.2) + 3.2 * ease(t, -1, -0.4), 0], go(0, 1, V + 6)], fault: 0 },
+  { name: 'went wide for the corner and turned in', at: 'corner', ways: [slow(-20, t => 0.4 - 3 * ease(t, -3.4, -2.2) + 4.6 * ease(t, -1, 0.1), 60, W, 30, -0.4), slow(-20 - LEN, 1.6, 60, W + 6, 30, 0)], not: 0 },
   { name: 'moved over while braking', at: 'corner', ways: [slow(-22, t => 1.8 - 2.8 * ease(t, -0.35, 0.2), 74, W, 34, 1), t => [-22 - LEN - 1.8 + slow(0, 0, 74, W, 34, 1)(t)[0] + 6 * t, -1, t > -0.4 ? 0.9 : 0]], fault: 0 },
   // the honest opposite: the one behind is at fault, or nobody
   { name: 'one clean defensive move, then hit', at: 'straight', ways: [over(LEN, -1.6, 1, -4, -3.2, V), go(0, 1, V + 5)], fault: 1 },
@@ -133,7 +143,7 @@ for (const c of CASES) {
 }
 // ---------- a flashback, a second heavy one, the end of the race ----------
 const check = (name, ok, what) => { if (only && !name.includes(only)) return; n++; if (!ok) bad++; say(`${ok ? 'ok  ' : 'FAIL'}  ${name}: ${what}`); };
-if (!only || ['flashback', 'second', 'end'].some(w => only.includes(w))) {
+if (!only || ['flashback', 'second', 'end', 'third'].some(w => only.includes(w))) {
   const HIT = { at: 'straight', ways: [go(0, 1, V), go(-LEN, 1.2, V + 9)] };
   {
     let ring = null, given = 0, after = null, left = 0, asked = 0;
@@ -168,6 +178,11 @@ if (!only || ['flashback', 'second', 'end'].some(w => only.includes(w))) {
     F1.Stewards.contact = (race, a, b, p) => { if (once) return; once = true; const C = race.cars; race.net = { host: true, who: C.map((c, i) => (i ? 1 : 0)), humans: [] }; try { tell((x, y, by, w) => F1.Stewards.report(race, x, y, by, w), C[0], C[1], p, C[2]); } finally { race.net = null; } };
     try { r = stage({ ...HIT, last: 11 }, 1); } finally { F1.Stewards.contact = own; }
     const x = r.log[0], sec = r.cars[1].penalty; check('end of the line: ' + what, (want ? sec > 0 : !sec && !r.ev.length) && (power == null || x.power === power), sec ? `+${sec} s, ${x.power.toFixed(1)} m/s` : 'no penalty, no message');
+  }
+  {
+    // (a light touch, and two and a half seconds later a third car hits the same one hard: that is not the first one's doing)
+    const r = stage({ at: 'straight', ways: [go(0, 1, V), go(-LEN, 1.2, V + 3.6)], last: 15, each: (race, t) => { ram(race.cars[2], race.cars[0], 16, t, 2.8); } }, 1), [x, y] = r.log, C = r.cars, dmg = q => Math.max(0, ...(q.harm || []).map(h => h.dmg));
+    check('a third car hits the same one later', r.log.length >= 2 && x.fault === C[1] && !x.sec && y.fault === C[2] && y.sec >= 10 && dmg(x) < 0.03 && dmg(y) > 0.12, r.log.map(q => `${q.power.toFixed(1)} m/s, damage ${dmg(q).toFixed(2)}, car ${C.indexOf(q.fault)} +${q.sec} s, ${q.why}`).join('; '));
   }
   {
     const r = stage({ ...HIT, last: 9, each: (race, t) => { if (t > 2 && !race.chequered) { race.chequered = true; race.chequerT = race.time; race.finishOrder = race.cars.slice(); race.cars.forEach((c, i) => { c.finished = true; c.finishTime = 100 + i; }); } } }, 1), c = r.cars[1];
