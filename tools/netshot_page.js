@@ -27,6 +27,7 @@
   const ORDER = [2, 0, 9, 1, 5, 8, 3, 10, 6, 4, 11, 12, 7, 13, 14, 15], WAS = [0, 2, 1, 5, 3, 4, 7, 6, 8, 12, 9, 10, 11, 13, 14, 15];
   const after = n => { const R = ROWS(); return { track: F1.Tracks.list()[3].name, laps: 8, rows: ORDER.slice(0, n || 16).map((k, p) => [...R[k], [4, 1, 2, 9, 3, 5, 7, 6, 12, 8, 10, 11, 16, 14, 15, 13][p], p ? 1.2 * p + p * p * 0.31 : 0, p > 13 ? 1 : 0, p === 12 ? 1 : 0, p === 12 ? 0 : D.POINTS[p] || 0, p === 12 ? 0 : 82.114 + (p * 7 % 5) * 0.31 + p * 0.1]), fast: 0, gain: [3, 5], clean: [1, 0], kind: 'race', sides: null, of: ORDER.map(() => null) }; };
   const champ = (of, done) => { const R = ROWS(), L = F1.Tracks.list(); return { of, done, rows: done ? ORDER.map((k, p) => [...R[k], Math.max(0, Math.round((16 - p) ** 1.55 * done / 2.4)), p < 2 ? Math.min(done, 3 - p) : 0, 1, done > 1 ? WAS.indexOf(k) + 1 : 0, D.POINTS[p] || 0]).map(r => { r[6 + 0] = r[6]; return [r[0], r[1], r[2], r[3], r[5], r[6], r[4], r[8], r[9]]; }) : [], rounds: Array.from({ length: done }, (_, k) => [L[k * 2 + 3].name, NAMES[[2, 0, 1, 2, 5, 0, 2, 3, 0, 2][k]]]) }; };
+  const qrows = n => ROWS(20).sort((a, b) => (a[0] * 7 + a[2] * 3 + 20) % 11 - (b[0] * 7 + b[2] * 3 + 20) % 11).slice(0, n).map((r, k) => ({ id: r[0] < 0 ? null : r[0], code: r[1].slice(0, 3).toUpperCase(), name: r[1], num: 1, team: r[2], best: 82.118 + k * 0.137 + k * k * 0.004, pos: k + 1, state: k % 3 ? 'done' : 'lap' }));
   const saved = v => { localStorage.removeItem('slip_net_room'); localStorage.removeItem('slip_net_last'); localStorage.removeItem('slip_net_wins'); if (v) for (const k in v) localStorage.setItem(k, JSON.stringify(v[k])); };
   T.V = null; // (js/netui.js: where one is, F1.NetUI.V)
   const at = (v, o) => { const V = F1.NetUI.V; if (V) Object.assign(V, { at: '', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, rep: null, repDone: null }, ['rules', 'talk', 'result', 'table'].includes(v) ? { at: '', tab: v } : { at: v || '', tab: 'grid' }, o); T.want = V && V.tab; };
@@ -54,7 +55,10 @@
     'lobby-down': () => { room({ n: 3, cloud: 'down', wait: '' }); at(''); },
     'lobby-watch': () => { room({ me: 2, n: 4, who: { 0: { away: true, ready: false }, 1: { away: true, ready: false }, 3: { away: true, ready: false }, 2: { ready: false, prep: 40 } }, play: (s, q) => { q.on = 1; } }); at(''); },
     circuits: () => { room({ wait: '' }); at('circuits'); },
-    rules: () => { room({ wait: '' }); at('rules'); },
+    'rules-usual': () => { room({ wait: '', set: { mode: 'arcade', laps: 3, field: 10, difficulty: 2, weather: 'dry', safetyCar: 'off', tod: 'track', damage: 'on' } }); at('rules', { grp: 'race' }); },
+    'rules-rules': () => { room({ wait: '' }); at('rules', { grp: 'rules' }); },
+    rules: () => { room({ wait: '' }); at('rules', { grp: 'race' }); },
+    'rules-guest': () => { room({ me: 2, play: (s, q) => { q.base = Object.assign({}, s.set, { laps: 5, weather: 'dry' }); } }); at('rules', { allRules: false }); },
     modes: () => { room({ wait: '' }); at('modes'); },
     'modes-teams': () => { (() => { room({ wait: '' }); at('modes'); })(); setTimeout(() => F1.UI.setFocus(F1.UI.UI.items.findIndex(i => i.id === 'm-teams'), true), 60); },
     'modes-attack': () => { (() => { room({ wait: '' }); at('modes'); })(); setTimeout(() => F1.UI.setFocus(F1.UI.UI.items.findIndex(i => i.id === 'm-attack'), true), 60); },
@@ -96,6 +100,11 @@
   Object.assign(T.nets, {
     'x-say': () => { const s = room({ me: 2 }), q = F1.NetPlay.of(s); over(s); q.open = performance.now(); q.pick = 3; F1.NetPlay.view.paint(s); },
     'x-watch': () => { const s = room({ me: 2 }); over(s); F1.Game.spectate = true; F1.NetPlay.view.paint(s); F1.NetPlay.view.feed('Maximilian Von D: Nice move'); },
+    // qualifying: js/netplay.js quali(ses) and view.grid
+    'x-quali': () => { const s = room({ me: 2 }), R = qrows(20); F1.NetPlay.quali = () => ({ mode: 5, left: 134, rows: R, me: 4, waiting: 3 }); over(s); F1.NetPlay.view.paint(s); },
+    'x-quali-1': () => { const s = room({ me: 2 }), R = qrows(10); R[4].best = null; R[4].state = 'lap'; R.sort((a, b) => (a.best || 1e9) - (b.best || 1e9)); F1.NetPlay.quali = () => ({ mode: 1, left: null, rows: R, me: 9, waiting: 3 }); over(s); F1.NetPlay.view.paint(s); },
+    'x-grid': () => { const s = room({ me: 2 }), R = qrows(20); R[19].best = null; F1.NetPlay.quali = () => null; over(s); F1.NetPlay.view.paint(s); F1.NetPlay.view.grid(s, { rows: R, me: 4, left: 6 }); F1.NetPlay.view.paint(s); },
+    'x-grid-2': () => { const s = room({ me: 1, n: 2 }), R = qrows(6); F1.NetPlay.quali = () => null; over(s); F1.NetPlay.view.paint(s); F1.NetPlay.view.grid(s, { rows: R, me: 1, left: 6 }); F1.NetPlay.view.paint(s); },
     'x-load': () => { const s = room({ n: 8, state: 'loading' }); s.list().forEach((p, k) => { p.loaded = k % 3 !== 2; p.racing = true; }); T.screens.loading(); F1.Game.state = 'loading'; F1.Net.changed(); },
     'x-results': async () => { saved(wins); const s = room({ n: 8, play: (s, q) => { q.res = 0; q.after = after(); q.table = champ(5, 2); } }); T.screens.results(); const R = F1.Game.race || {}; void R; const o = T.last; void o; F1.Game.net = s.race = { ses: s, alive: () => true, o: {}, lobby() {}, leave() {}, host: true }; F1.Game.state = 'results'; F1.UI.UI.cur && F1.UI.go('results', Object.assign({}, T.res, { race: Object.assign(T.res.race, { net: {} }) })); await wait(300); F1.UI.UI.last.opts.race.net.told || F1.NetPlay.ui.results(s); await wait(200); F1.NetPlay.ui.leaving(48); },
   });

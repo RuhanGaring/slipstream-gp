@@ -71,10 +71,10 @@
   // (the race keeps the keyboard: a press here never takes the focus)
   const press = (b, f) => { b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); f(); }); return b; };
   function make(ses) {
-    const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), was: '', wasW: '' }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
+    const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), quali: e('div', 'np-q'), grid: e('div', 'np-grid'), was: '', wasW: '', wasQ: '', atQ: 0 }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
     NP.SAY.forEach((t, k) => { const b = press(e('button'), () => NP.choose(ses, k)); b.append(e('i', '', k + 1), e('span', '', t)); L.list.appendChild(b); });
     for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.setAttribute('aria-label', t); b.append(e('span', '', t)); L.bar.appendChild(b); }
-    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg', 'Message'), open); L.feed.setAttribute('role', 'log'); L.el.append(L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); return L;
+    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg', 'Message'), open); L.feed.setAttribute('role', 'log'); L.el.append(L.quali, L.grid, L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); return L;
   }
   // whom the race waits for, over the loading screen and the empty grid: one line for each player until all are there
   // (loaded: the host tells it. Where nobody has told, there is no list)
@@ -83,16 +83,34 @@
     L.wait.append(e('h3', '', 'Players on the grid'));
     for (const p of P) { const r = e('div', p.loaded ? 'ok' : ''), t = Skin.team(p.team); r.style.setProperty('--tc', t.main); r.append(e('i'), e('b', '', p.name), e('span', '', p.loaded ? 'Ready' : 'Loading')); L.wait.appendChild(r); }
   }
+  // qualifying: the place, the own best, the way to the first place and what is left, four times a second at most
+  const SAY = { out: 'Out lap', lap: 'Timed lap', in: 'In lap', done: 'Finished', gone: 'Not here' }, clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function session(ses, L) {
+    const t = now(); if (t - L.atQ < 250) return; L.atQ = t; const Q = NP.quali && NP.quali(ses), m = Q && Q.rows && Q.rows[Q.me], pole = Q && Q.rows && Q.rows[0] && Q.rows[0].best;
+    const cells = !m ? [] : [[m.best > 0 ? 'P' + (Q.me + 1) : '-', `of ${Q.rows.length}`], [time(m.best), 'Your best'], [!(m.best > 0) || !(pole > 0) ? '-' : Q.me ? '+' + (m.best - pole).toFixed(3) : 'Fastest', 'To first place'], m.state === 'done' && Q.waiting > 0 ? [many(Q.waiting, 'driver', 'drivers'), 'Still driving'] : Q.left != null ? [clock(Q.left), 'Time left'] : [SAY[m.state] || '', 'One lap']];
+    const s = JSON.stringify(cells); if (s === L.wasQ) return; L.wasQ = s; const D = L.quali; D.classList.toggle('low', !!(Q && Q.left != null && Q.left < 30));
+    if (D.children.length !== cells.length) { D.textContent = ''; for (let k = 0; k < cells.length; k++) { const c = e('div'); c.append(e('b'), e('small')); D.appendChild(c); } }
+    cells.forEach((c, k) => [...D.children[k].children].forEach((n, j) => { if (n.textContent !== c[j]) n.textContent = c[j]; }));
+  }
+  // the grid that qualifying made, in two staggered rows as the cars stand, until the lights begin
+  let gridT = 0;
+  function gridded(ses, G) {
+    clearInterval(gridT); if (!G) { if (lay) { lay.grid.textContent = ''; lay.el.classList.remove('gridded'); } return; } const L = lay || make(ses), D = L.grid, end = now() + (G.left || 6) * 1000, h = e('header'), left = e('b'); D.textContent = '';
+    const tick = () => { const n = Math.max(0, Math.ceil((end - now()) / 1000)), t = n ? `Lights in ${n}` : 'Lights'; if (left.textContent !== t) left.textContent = t; if (!n) clearInterval(gridT); }; h.append(e('h2', '', 'Starting grid'), left); tick(); gridT = setInterval(tick, 250);
+    const O = e('ol'); G.rows.forEach((r, k) => { const li = e('li', (k === G.me ? 'me' : '') + (r.id != null ? ' man' : '')), t = Skin.team(r.team), nm = e('b', '', r.name); li.style.setProperty('--tc', t.main); li.style.setProperty('--k', k); li.append(e('em', '', String(k + 1)), e('i'), nm, e('span', '', time(r.best))); if (r.id != null) li.setAttribute('aria-label', `${k + 1}, ${r.name}, player`); O.appendChild(li); });
+    D.append(h, O); L.el.classList.add('gridded');
+  }
   // (while the card is up there are no frames of a race to draw with: the session's news do it)
   Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); document.body.classList.toggle('np-loads', g.state === 'loading'); } else if (lay) waiting(s, lay); });
   function paint(ses) {
     if (NP.of(ses).open && ses.pub && F1.NetMod && F1.NetMod.muted()) { NP.of(ses).open = 0; if (F1.HUD && !F1.Game.spectate) F1.HUD.message('MESSAGES OFF', '', 'IN OPEN RACES, AT THE MOMENT', 2); }
-    const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob) return; make(ses); }
+    const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob && !(NP.quali && NP.quali(ses))) return; make(ses); }
+    if (lay.wasQ && lay.wasQ !== '[]' || NP.quali) session(ses, lay);
     if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
-    lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); document.body.classList.toggle('np-loads', g.state === 'loading'); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
+    lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (lay.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', g.state === 'loading'); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   NP.view = {
-    paint, unlay() { if (lay) lay.el.remove(); lay = null; document.body.classList.remove('np-loads'); },
+    paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) lay.el.remove(); lay = null; document.body.classList.remove('np-loads'); },
     feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
