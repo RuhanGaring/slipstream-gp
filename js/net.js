@@ -743,7 +743,7 @@
       if (m.ev) for (const [id, e] of m.ev) { const w = ['r', this.o.rn, e]; if (!this.host) ses.link && ses.link.event(w); else if (id > 0) { const d = to(id); if (d) d.event(w); } else for (const p of ses.players.values()) if (p.d && p.racing) p.d.event(w); }
     }
     // a machine that has gone: the host's AI takes its car
-    gone(id, name) { if (this.host) this.mail({ drop: id }); if (this.t0 && name && F1.HUD) F1.HUD.message(name.toUpperCase() + ' HAS LEFT', 'yellow', 'AN AI DRIVER TAKES THE CAR', 3); }
+    gone(id, name) { if (this.host) this.mail({ drop: id }); if (this.t0 && name && F1.HUD) F1.HUD.message(name.toUpperCase() + ' HAS LEFT', 'yellow', 'AN AI DRIVER TAKES THE CAR', 3, name); }
     // before the start: these cars go behind all others, in the race and in the page's copy. True when that moves anybody.
     // (grid0, back: for whoever comes to watch. They build the race as the others did, and are told of this after it)
     behind(ids) { const o = this.o, g = [...o.grid.filter(c => !ids.includes(c)), ...o.grid.filter(c => ids.includes(c))]; if (this.t0 || g.every((c, k) => c === o.grid[k])) return false; this.grid0 = o.grid; this.back = ids; o.grid = g; if (this.race && this.race.net.grid) this.race.net.grid(g); this.post({ grid: g }); return true; }

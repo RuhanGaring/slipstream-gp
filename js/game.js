@@ -1018,7 +1018,7 @@
 
   const TAGS = [], PLACED = [];
   // how a car's driver is called in a message: a person by name, an AI driver by the three letters
-  const nameOf = (race, c) => (race.net ? race.net.label(c) : c.driver.code);
+  const nameOf = (race, c) => (race.net ? race.net.label(c) : c.driver.code), whoOf = (race, c) => (race.net && race.net.man(c) ? c.driver.last : '');
   // The tag of a person (multiplayer): the name on white, a small head and shoulders before it, the team's colour at the
   // edge. Two of them never cover each other, the further one moves up
   const manCol = c => (c.team.base === '#eef2f7' ? c.team.accent : c.team.base);
@@ -1749,7 +1749,7 @@
       Game.paused = false;
       const R0 = Object.assign({}, Game.raceDefaults, o.over || {});
       UIm.go('loading', {
-        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily, net: !!o.net,
+        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily, net: !!o.net, span: o.net && o.net.span,
         laps: o.mode === 'tt' ? null : R0.laps, best: Game.bestLap(def.id, o.mode === 'arcade' || (o.mode === 'tt' && o.ttHandling !== 'sim') ? 'arcade' : 'sim'),
         team: F1.Data.TEAMS[Game.flow.team || 0], driver: F1.Data.TEAMS[Game.flow.team || 0].drivers[Game.flow.driver || 0],
       });
@@ -2282,8 +2282,8 @@
         case 'recover': if (mine) HUD.message('CAR RESET', ''); break;
         case 'chequered': HUD.big('CHEQUERED FLAG'); Audio.crowdRoar(1); break;
         case 'part': if (mine) { HUD.message('DAMAGE', 'red', e.text + ' LOST'); Audio.chime(false); } break;
-        case 'failure': if (mine) { HUD.message(e.text, 'red', 'PULL OVER'); Audio.chime(false); } else HUD.message(nameOf(race, e.car) + '  ' + e.text, 'yellow', '', 2.5); break;
-        case 'retire': if (mine) { HUD.message('RETIRED', 'red', '', 4); retireT = race.time; } else if (e.car) HUD.message(nameOf(race, e.car) + '  RETIRED', 'yellow', '', 2); break;
+        case 'failure': if (mine) { HUD.message(e.text, 'red', 'PULL OVER'); Audio.chime(false); } else HUD.message(nameOf(race, e.car) + '  ' + e.text, 'yellow', '', 2.5, whoOf(race, e.car)); break;
+        case 'retire': if (mine) { HUD.message('RETIRED', 'red', '', 4); retireT = race.time; } else if (e.car) HUD.message(nameOf(race, e.car) + '  RETIRED', 'yellow', '', 2, whoOf(race, e.car)); break;
         case 'sc': HUD.big('SAFETY CAR', '#ffc400'); HUD.message('SAFETY CAR DEPLOYED', 'yellow', 'NO OVERTAKING  /  HOLD POSITION'); Audio.chime(false); break;
         case 'scin': HUD.message('SAFETY CAR IN THIS LAP', 'yellow', 'RESTART AT THE LINE'); break;
         case 'green': HUD.big('GREEN FLAG', '#2bd66b'); break;

@@ -60,8 +60,8 @@
       const { text, on, style, cls } = F1.HUD.set, k = E.k, t = m.time;
       // place, lap, clock
       if (!m.tt) {
-        text(k.pos, m.pos); text(k.of, '/' + m.cars);
-        if (E.pos && E.pos !== m.pos && !Skin.still()) { k.pos.classList.remove('up', 'dn'); void k.pos.offsetWidth; k.pos.classList.add(m.pos < E.pos ? 'up' : 'dn'); }
+        text(k.pos, m.pos); text(k.of, '/' + m.total);
+        if (+E.pos && +m.pos && E.pos !== m.pos && !Skin.still()) { k.pos.classList.remove('up', 'dn'); void k.pos.offsetWidth; k.pos.classList.add(m.pos < E.pos ? 'up' : 'dn'); }
         E.pos = m.pos;
       }
       text(k.lap, m.lap); text(k.laps, m.of);
@@ -122,7 +122,7 @@
       run(0, Math.min(lit, red), '#fff', 0.085); run(red, lit, '#ff4b55', 0.085);
     },
     message(o) {
-      const d = h('div', 'ms ' + (o.kind || 'plain'), `<b>${o.text}</b>${o.sub ? `<span>${o.sub}</span>` : ''}`);
+      const d = h('div', 'ms ' + (o.kind || 'plain'), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${o.sub}</span>` : ''}`);
       E.msgs.appendChild(d); while (E.msgs.children.length > 3) E.msgs.firstChild.remove();
       later(() => { d.classList.add('gone'); later(() => d.remove(), 180); }, o.dur * 1000);
     },

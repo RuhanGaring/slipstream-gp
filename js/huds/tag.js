@@ -56,7 +56,7 @@
       this.size();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'r', '<b></b><i></i><strong></strong><span></span><em></em>'); e.tw.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
-      S.text(t.laps, m.of); S.text(t.cars, '/' + m.cars); S.text(t.unit, m.units.toLowerCase());
+      S.text(t.laps, m.of); S.text(t.unit, m.units.toLowerCase());
       e.msgs.textContent = ''; S.on(e.man, 'on', m.manual); S.on(e.bigBox, 'on', false);
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${w}</span><span class="key">${k}</span></div>`).join('');
       S.on(e.bat, 'none', m.soc == null && !m.sim);
@@ -64,7 +64,7 @@
     update(m) {
       const { text, on, style, cls } = F1.HUD.set, t = e.t;
       text(t.speed, m.speed); text(t.gear, m.gear); on(e.gear, 'hot', m.blink);
-      text(t.lap, m.lap); text(t.pos, m.pos); text(t.cur, F1.U.fmtTime(m.time.cur));
+      text(t.lap, m.lap); text(t.pos, m.pos); text(t.cars, '/' + m.total); text(t.cur, F1.U.fmtTime(m.time.cur));
       style(e.thr, 'transform', `scaleY(${m.thr.toFixed(2)})`); style(e.brk, 'transform', `scaleY(${m.brk.toFixed(2)})`);
       on(e.lights, 'on', m.lights.show); if (m.lights.show) e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.sl, 'opacity', m.spot.l.toFixed(1)); style(e.sr, 'opacity', m.spot.r.toFixed(1)); on(e.sl, 'near', m.spot.l > 0.75); on(e.sr, 'near', m.spot.r > 0.75);
@@ -125,7 +125,7 @@
       g.restore();
     },
     message(o) {
-      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.text}</b>${o.sub ? `<span>${plain(o.sub)}</span>` : ''}`);
+      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${plain(o.sub)}</span>` : ''}`);
       e.msgs.append(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove();
       after(o.dur * 1000, () => { d.classList.add('out'); after(200, () => d.remove()); });
     },

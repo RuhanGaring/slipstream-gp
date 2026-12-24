@@ -2320,7 +2320,7 @@
           <div><b class="ld-km">${tr ? (tr.L / 1000).toFixed(3) : '-.---'}</b><span>KM</span></div>
           <div><b class="ld-cn">${tr ? tr.apexes.length : '-'}</b><span>CORNERS</span></div>
           <div><b class="ld-ot">${tr ? tr.drs.length : '-'}</b><span>OVERTAKE ZONES</span></div>
-          ${o.laps ? `<div><b>${o.laps}</b><span>LAPS</span></div>` : ''}
+          ${o.span ? `<div><b>${o.span[0]}</b><span>${o.span[1]}</span></div>` : o.laps ? `<div><b>${o.laps}</b><span>LAPS</span></div>` : ''}
           <div><b>${o.best ? U.fmtTime(o.best) : '--:--.---'}</b><span>YOUR BEST</span></div>
         </div>
         <div class="ld-driver" style="--tc:${tc}"><i></i><span><b>${o.driver[0]} ${o.driver[1].toUpperCase()}</b><small>${o.team.name.toUpperCase()}  /  #${o.driver[3]}</small></span></div>

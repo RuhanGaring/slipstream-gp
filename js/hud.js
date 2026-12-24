@@ -149,6 +149,9 @@
     if (p.lap !== T.lap) { T.lap = p.lap; T.open = 7; }
     t.short = M.touch || (!t.full && T.open <= 0);
     t.me = order.indexOf(p); t.n = order.length; t.fresh = true;
+    // (best laps in multiplayer: the place among all who will be on the grid, and none without a lap)
+    const Q = race.byLap && F1.Game.net && F1.Game.net.places ? F1.Game.net.places() : null, at = c => (!(c.bestLap > 0) ? '-' : Q && Q.at.get(c.id) || order.indexOf(c) + 1);
+    if (race.byLap) { M.pos = at(p); M.total = Q ? Q.n : race.cars.length; }
     order.forEach((c, k) => {
       const r = t.rows[k] || (t.rows[k] = {});
       let gap, kind = 'gap';
@@ -159,10 +162,10 @@
       if (c.finished && k > 0 && race.chequered && !race.byLap) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (c.finishTime - race.order[0].finishTime || 0).toFixed(1); }
       // (qualifying and the time attack in multiplayer: best laps, and nobody is out for having none)
       if (race.byLap && !c.inPit) { kind = 'gap'; gap = !(c.bestLap > 0) ? 'NO TIME' : k ? '+' + Math.max(0, settings.gapMode === 'leader' ? c.gapLeader : c.interval).toFixed(1) : U.fmtTime(c.bestLap); }
-      r.car = c; r.pos = k + 1; r.code = c.driver.code; r.team = c.team; r.color = teamColor(c.team); r.gap = gap; r.kind = kind;
+      r.car = c; r.pos = race.byLap ? at(c) : k + 1; r.code = c.driver.code; r.team = c.team; r.color = teamColor(c.team); r.gap = gap; r.kind = kind;
       r.tyre = c.compound.id; r.me = c === p; r.pit = !!c.inPit; r.out = !!c.retired && !race.byLap; r.fastest = !!(race.fastest && race.fastest.car === c);
       r.shown = !t.short || k < 5 || Math.abs(k - t.me) <= 1; r.man = !!race.net && race.net.man(c);
-      r.key = c.id + gap + r.me + r.fastest + r.tyre + r.out; // (what it shows: a row whose key is the same needs no writing)
+      r.key = c.id + gap + r.pos + r.me + r.fastest + r.tyre + r.out; // (what it shows: a row whose key is the same needs no writing)
     });
     if (race.net && (t.short || view.rows)) allPeople(t);
     t.ahead = t.me > 0 ? t.rows[t.me - 1] : null; t.behind = t.me >= 0 && t.me < t.n - 1 ? t.rows[t.me + 1] : null;
@@ -203,7 +206,7 @@
       m.pitTyre = T.next; m.pitOpen = !!T.next && !m.boxing && !p.inPit;
     }
     // position, lap and times
-    m.pos = p.pos; m.lap = race.mode === 'tt' ? Math.max(1, p.lap) : U.clamp(p.lap, 1, race.laps);
+    if (!race.byLap) m.pos = p.pos; m.lap = race.mode === 'tt' ? Math.max(1, p.lap) : U.clamp(p.lap, 1, race.laps);
     m.time.cur = race.green ? race.time - p.lapStart : 0; m.time.last = p.lastLap; m.time.best = p.bestLap;
     m.time.delta = extra && extra.delta != null && isFinite(extra.delta) ? extra.delta : null;
     m.sector = p.dist < 0 ? 0 : (p.loc.s < tr.sectors[1] ? 0 : p.loc.s < tr.sectors[2] ? 1 : 2);
@@ -363,7 +366,7 @@
         e.tower.appendChild(r);
         H.rows.push({ el: r, p: r.children[0], c: r.children[1], n: r.children[2], g: r.children[3], t: r.children[4], key: '' });
       }
-      e.posOf.textContent = '/' + m.cars;
+      e.posOf.textContent = '/' + m.total;
       e.posBox.style.display = m.tt ? 'none' : '';
       e.lapOf.textContent = m.of;
       on(e.tyres, 'show', m.sim);
@@ -420,7 +423,7 @@
         setT(e.wing, d.any ? d.list.slice(0, 2).join('  /  ') : d.full ? 'NO DAMAGE' : 'FRONT WING OK');
         on(e.wing, 'bad', d.any);
       }
-      setT(e.pos, m.pos);
+      setT(e.pos, m.pos); setT(e.posOf, '/' + m.total);
       setT(e.lap, m.lap);
       setT(e.cur, U.fmtTime(m.time.cur));
       setT(e.last, U.fmtTime(m.time.last));
@@ -448,7 +451,7 @@
     message(o) {
       const e = H.el, d = document.createElement('div');
       d.className = 'msg ' + o.kind;
-      d.innerHTML = o.text + (o.sub ? `<small>${o.sub}</small>` : '');
+      d.innerHTML = o.own(o.text) + (o.sub ? `<small>${o.sub}</small>` : '');
       e.msgs.appendChild(d);
       while (e.msgs.children.length > 3) e.msgs.removeChild(e.msgs.firstChild);
       setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, o.dur * 1000);
@@ -509,7 +512,7 @@
     m.race = race; m.car = p; m.settings = settings;
     m.tt = race.mode === 'tt'; m.sim = !!race.sim; m.touch = document.body.classList.contains('mobile'); m.pad = !!F1.Game.usingPad;
     m.units = settings.units === 'mph' ? 'MPH' : 'KM/H'; m.track = race.track.name.toUpperCase();
-    m.cars = race.cars.length; m.laps = race.laps; m.of = m.tt || race.byLap ? '' : '/' + race.laps; m.manual = !!(race.sim && p.assist.autoGear === false);
+    m.cars = m.total = race.cars.length; if (race.byLap) m.pos = '-'; m.laps = race.laps; m.of = m.tt || race.byLap ? '' : '/' + race.laps; m.manual = !!(race.sim && p.assist.autoGear === false);
     m.tower.rows.length = 0; m.tower.n = m.tt ? 0 : race.cars.length; m.tower.full = false; m.tower.ahead = m.tower.behind = null;
     m.flag.kind = m.flag.text = ''; m.pitTyre = null; m.pitOpen = false; m.pitMenu = null; m.damage.parts = {};
     m.hints = readHints(race); m.hintsOn = true;
@@ -533,7 +536,8 @@
   const HUD = F1.HUD = {
     init, setup, update, map, use, aside, model: M,
     get view() { return view; },
-    message: (text, kind = '', sub = '', dur = 2.6) => call('message', { text, kind, sub, dur }),
+    // who: a player's name in the text. A style that turns the capitals into a sentence puts it back as the player wrote it: o.own(sentence)
+    message: (text, kind = '', sub = '', dur = 2.6, who = '') => call('message', { text, kind, sub, dur, who, own: s => { const k = who ? s.toLowerCase().indexOf(who.toLowerCase()) : -1; return k < 0 ? s : s.slice(0, k) + who + s.slice(k + who.length); } }),
     big: (text, color) => call('big', text, color),
     toggleTower: () => { M.tower.full = !M.tower.full; T.open = 0; T.tower = 0; },
     // o: { advice (html), hint, sel (the compound chosen), tyres } while the pit panel is open, else null
