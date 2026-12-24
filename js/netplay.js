@@ -23,7 +23,7 @@
   };
 
   // All that can be said. It goes out as its number: nobody can send words of their own, and there is no one to watch over them
-  const SAY = ['Good race', 'Sorry', 'My fault', 'Nice move', 'Go ahead', 'Box this lap', 'Thanks', 'One more?'], INLOBBY = [0, 1, 2, 3, 6, 7];
+  const SAY = ['Good race', 'Sorry', 'My fault', 'Nice move', 'Go ahead', 'Box this lap', 'Thanks', 'One more?'];
 
   // ---------- what the messages look like ----------
   const KEY = is.text(24, /^[a-z0-9]{12,24}$/), ROW = is.row(is.int(-1, 99), NAME_(), is.int(0, 99), is.int(0, 1), is.int(0, 9999), is.int(0, 99), is.bit, is.int(0, 99), is.int(0, 25));
@@ -222,28 +222,15 @@
   const saying = (q, id) => { const m = q.said.get(id); return m && now() - m.t < P.shown * 1000 ? SAY[m.k] : ''; };
   // over a name tag in the race (js/game.js draws the tag)
   function tag(ses, o, ctx, c, x, y) {
-    const id = o.who[c.id], t = id == null || id === ses.me ? '' : saying(of(ses), id); if (!t) return; if (NP.view && NP.view.tag) { NP.view.tag(ctx, t, x, y); return; } const w = Math.ceil(ctx.measureText(t).width) + 14; ctx.globalAlpha = 1; ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x - w / 2, y - 21, w, 18); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 11.5);
+    const id = o.who[c.id], t = id == null || id === ses.me ? '' : saying(of(ses), id); if (!t) return; if (NP.view) NP.view.tag(ctx, t, x, y);
   }
 
   // ---------- over the race's picture: the list of messages, and the bar of whoever watches ----------
-  let layer = null;
-  function lay(ses) {
-    if (layer) return layer; const d = document, h = (t, c, x) => { const e = d.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, L = layer = { el: h('div'), q: of(ses), feed: h('div', 'np-feed'), list: h('div', 'np-says'), bar: h('div', 'np-bar'), btn: h('button', 'np-msg', 'MSG'), was: '' }; L.el.id = 'np-race';
-    const press = (e, f) => { e.type = 'button'; e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); f(); }); e.addEventListener('keydown', ev => ev.preventDefault()); e.tabIndex = -1; return e; };
-    SAY.forEach((t, k) => { const b = press(h('button'), () => { choose(ses, k); }); b.append(h('i', '', k + 1), h('span', '', t)); L.list.appendChild(b); });
-    for (const [t, c] of [['Previous car', 'ArrowLeft'], ['Next car', 'ArrowRight'], ['Camera', 'KeyC']]) L.bar.appendChild(press(h('button', '', t), () => F1.Viewer.key(c))); L.bar.appendChild(press(h('button', 'np-bm', 'Message'), () => panel(ses, !of(ses).open)));
-    press(L.btn, () => panel(ses, !of(ses).open)); L.el.append(L.feed, L.list, L.bar, L.btn); d.body.appendChild(L.el); return L;
-  }
-  function unlay() { if (NP.view && NP.view.unlay) NP.view.unlay(); if (layer) layer.el.remove(); layer = null; }
-  function feed(t) { if (NP.view) { if (NP.view.feed) NP.view.feed(t); return; } if (!layer) return; const e = document.createElement('div'); e.textContent = t; layer.feed.appendChild(e); while (layer.feed.children.length > 4) layer.feed.firstChild.remove(); setTimeout(() => e.remove(), 6000); }
+  // (js/netplayui.js draws both, NP.view: the workings run without a page too)
+  const unlay = () => { if (NP.view) NP.view.unlay(); }, feed = t => { if (NP.view) NP.view.feed(t); };
   function panel(ses, on) { const q = of(ses); q.open = on ? now() : 0; if (on && F1.Game.pitMenu) q.open = 0; if (on) q.pick = 0; paint(ses); }
   function choose(ses, k) { const q = of(ses); q.open = 0; if (!say(ses, k) && F1.HUD && !F1.Game.spectate) F1.HUD.message('WAIT A MOMENT', '', 'TOO MANY MESSAGES', 1.5); paint(ses); }
-  // (written only when something of it changes)
-  function paint(ses) {
-    const q = of(ses), g = F1.Game; if (NP.view) { if (q.open && (now() - q.open > 6000 || g.pitMenu)) q.open = 0; if (NP.view.paint) NP.view.paint(ses); return; } if (!layer) { if (!q.open && !g.spectate && !(g.mobile && g.mobile())) return; lay(ses); }
-    if (q.open && (now() - q.open > 6000 || g.pitMenu)) q.open = 0; const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, !!(g.mobile && g.mobile())].join(); if (s === layer.was) return; layer.was = s;
-    layer.el.className = (live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); [...layer.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
-  }
+  function paint(ses) { const q = of(ses); if (q.open && (now() - q.open > 6000 || F1.Game.pitMenu)) q.open = 0; if (NP.view) NP.view.paint(ses); }
   // B (or the key chosen for it in Controls), then a number, or the arrows and Enter. On a gamepad the D-pad: left and right open it and choose, down sends
   function onkey(ses, code) {
     const q = of(ses), g = F1.Game; if (code === 'KeyB' || g.spectate && g.binds && code === g.binds.msg) { panel(ses, !q.open); return true; } if (!q.open || F1.Game.pitMenu) return false;
@@ -265,7 +252,7 @@
     if (race.done) { if (q.own) { q.own = false; g.spectate = false; F1.Viewer.stop(); } return; }
     if (q.own || !me || !(me.finished || me.retired)) { q.outT = 0; return; } if (!q.outT) q.outT = now(); if (now() - q.outT < P.after * 1000 || g.paused) return;
     const run = race.cars.filter(c => c !== me && !c.finished && !c.retired).sort((a, b) => a.pos - b.pos), c = run.find(c => q.R.o.who[c.id] != null) || run[0]; if (!c) return;
-    q.own = true; g.spectate = true; F1.Viewer.start('spectate', race, { director: false, mode: 'tv', focusId: c.id, onExit: () => g.pause() }); document.getElementById('hud').classList.add('off'); if (g.showTouch) g.showTouch(); if (F1.Hints) F1.Hints.hide(); if (!NP.view) lay(ses); feed('Your race is over. Watch the others until they are home.');
+    q.own = true; g.spectate = true; F1.Viewer.start('spectate', race, { director: false, mode: 'tv', focusId: c.id, onExit: () => g.pause() }); document.getElementById('hud').classList.add('off'); if (g.showTouch) g.showTouch(); if (F1.Hints) F1.Hints.hide(); paint(ses); feed('Your race is over. Watch the others until they are home.');
   }
   const R0 = q => q.R;
 
@@ -334,9 +321,9 @@
     const ses = Net.session; if (!ses) { clearInterval(timer); timer = 0; return; }
     const q = of(ses), g = F1.Game, t = now();
     // (the results stay a minute, a replay as long as one likes; the others are waiting in the lobby)
-    if (g && g.state === 'results' && g.net && g.net === ses.race && !g.net.go) { q.res += t - (q.resT || t); const left = Math.ceil(P.stay - q.res / 1000); if (left <= 0) g.net.lobby(); else if (NP.view) { if (NP.view.leaving) NP.view.leaving(left); } else NP.ui.leaving(left); }
+    if (g && g.state === 'results' && g.net && g.net === ses.race && !g.net.go) { q.res += t - (q.resT || t); const left = Math.ceil(P.stay - q.res / 1000); if (left <= 0) g.net.lobby(); else ui.leaving(left); }
     q.resT = t;
-    if (!NP.view) ui.results(ses);
+    ui.results(ses);
     if (!ses.host) return; if (q.champ) save(ses);
     if (ses.state === 'lobby') {
       const A = ses.list(); if (ses.set.kind === 'teams') { const s = [...q.side].join(); seats(ses, A); if ([...q.side].join() !== s) push(ses); }
@@ -382,15 +369,11 @@
     if (!ses.host && ses.code && ses.state === 'lobby' && !of(ses).noted) { of(ses).noted = true; put('slip_net_last', { code: ses.code, at: Date.now() }); }
   });
 
-  // ---------- the lobby's part of it (js/netui.js draws the rest) ----------
+  // ---------- for the lobby and the results ----------
   const q0 = of, redraw = ses => { if (ses === Net.session) Net.changed(); };
-  const sum = count, left = V => Math.max(0, Math.ceil((V.end - now()) / 1000));
   let bookOf = null;
   const wins = name => { if (!bookOf) { const B = get('slip_net_wins'); bookOf = B && typeof B === 'object' && !Array.isArray(B) ? B : {}; } const w = bookOf['@' + String(name).toLowerCase()]; return Array.isArray(w) && w[0] >= 0 && w[1] >= 0 ? w : [0, 0]; };
   const ui = {
-    // what of the room's state the left panel shows, to tell whether it must be drawn anew
-    sig: ses => { const q = of(ses), V = q.vote, C = q.table; return [q.on, q.told, V && [V.n, sum(V), ui.mine(ses)], C && [C.of, C.done, C.rows.slice(0, 3)], now() - q.sureT < 3000]; },
-    side: ses => { const q = of(ses); return [q.table, q.after, ses.list().map(p => [saying(q, p.id), q.said.has(p.id), q.mute.has(p.id)])]; },
     // (once a championship has begun its length and its kind of race stand; and what a kind of race leaves no choice in)
     fixed: (ses, k) => !!ses && ((k === 'champ' || k === 'kind') && ui.on(ses) || k === 'laps' && (ses.set.kind === 'attack' || ses.set.kind === 'knockout') || (k === 'field' || k === 'help' || k === 'front') && ses.set.kind === 'attack' || k === 'safetyCar' && (ses.set.kind === 'attack' || ses.set.kind === 'knockout')),
     on: ses => { const C = of(ses).table; return !!C && C.done > 0 && C.done < C.of; },
@@ -398,23 +381,6 @@
     about(ses, p) {
       const w = wins(p.name); if (p.id === ses.me || !(w[0] + w[1] > 0)) return '';
       return w[0] > w[1] ? `You lead ${w[0]} to ${w[1]}` : w[1] > w[0] ? `They lead ${w[1]} to ${w[0]}` : `Level at ${w[0]} each`;
-    },
-    // a player's line in the list: the wins, what they have just said, and Mute for whoever has said something
-    line(c) {
-      const { Z, e, s, p, h } = c, q = of(s), w = ui.about(s, p), t = saying(q, p.id); if (w) { const b = h('span', 'np-w'); b.textContent = w; e.children[2].appendChild(b); } if (t) { const b = h('span', 'np-t'); b.textContent = t; e.children[1].appendChild(b); }
-      if (p.id !== s.me && (q.said.has(p.id) || q.mute.has(p.id))) { const b = h('div', 'nx-x np-mute'); b.textContent = q.mute.has(p.id) ? 'Unmute' : 'Mute'; e.appendChild(b); Z.push({ id: 'm' + p.id, el: b, activate: () => mute(s, p.id) }); }
-    },
-    talk(c) { if (c.s.players.size < 2) return; c.sub(c.right, 'Say something'); const g = c.h('div', 'np-talk'); c.right.appendChild(g); for (const k of INLOBBY) c.row(c.Z, g, 'say' + k, SAY[k], '', () => { say(c.s, k); }, { cls: 'np-q' }); c.para(c.right, 'In the race: press B, then a number. On a gamepad: left and right on the D-pad to choose, down to send.', 'nx-t nx-s np-hint'); },
-    // on the first page: a championship cut short, a room to go back to
-    home(c) { const S = saved(); if (S) c.row(c.Z, c.left, 'resume', 'Continue the championship', `After ${S.champ.done} of ${S.champ.of} races` + (S.code ? `, room code ${S.code}` : '. Invite the others again'), c.resume); },
-    // the host may end a championship before its last race: two presses
-    foot(c) { const { s } = c, q = of(s); if (!s.host || !ui.on(s)) return; const sure = now() - q.sureT < 3000; c.row(c.Z, c.left, 'endch', sure ? 'Press again to end it' : 'End the championship', 'The points are gone, the room stays', () => { if (now() - q.sureT < 3000) { q.sureT = 0; endChamp(s); return; } q.sureT = now(); redraw(s); setTimeout(() => redraw(s), 3050); }); },
-    // the points, and the last race's awards: under the players
-    list(c) {
-      const { s, h, sub, para, right } = c, q = of(s), C = q.table, A = q.after;
-      if (A && ui.awards(A).length) { sub(right, 'The last race'); const g = h('div', 'np-aw'); right.appendChild(g); for (const [k, v] of ui.awards(A)) { const e = h('div', '', '<span></span><b></b>'); e.firstChild.textContent = k; e.lastChild.textContent = v; g.appendChild(e); } }
-      if (!C) return; sub(right, C.done >= C.of ? 'Championship, final standings' : C.done ? `Championship after ${C.done} of ${C.of} races` : `Championship over ${C.of} races`); if (!C.rows.length) { para(right, 'Points for the first ten: 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1. The AI drivers score as well.'); return; }
-      const t = h('div', 'np-tab'); right.appendChild(t); C.rows.forEach((r, k) => { if (k > 9 && !r[6]) return; const T = F1.Data.TEAMS[r[2]], e = h('div', r[0] === s.me ? 'me' : '', '<em></em><i></i><b></b><span></span>'); e.style.setProperty('--tc', c.X.tcol(T)); e.children[0].textContent = k + 1; e.children[2].textContent = r[1]; e.children[3].textContent = r[4]; if (r[6]) e.classList.add('man'); t.appendChild(e); });
     },
     awards: A => [A.fast >= 0 && A.rows[A.fast] && ['Fastest lap', A.rows[A.fast][1]], A.gain[0] >= 0 && A.rows[A.gain[0]] && ['Most places gained', `${A.rows[A.gain[0]][1]}, ${A.gain[1]}`], A.clean[0] >= 0 && A.rows[A.clean[0]] && ['Cleanest driver', `${A.rows[A.clean[0]][1]}, ${A.clean[1] ? A.clean[1] + (A.clean[1] === 1 ? ' contact or warning' : ' contacts and warnings') : 'no contact'}`]].filter(Boolean),
     // the same on the race's results, as soon as the host has said it
@@ -424,26 +390,6 @@
       const C = q.table, at = C ? C.rows.findIndex(r => r[0] === ses.me) : -1; if (at >= 0) add(C.done >= C.of ? 'Championship over:' : `Championship after ${C.done} of ${C.of}:`, `P${at + 1}, ${C.rows[at][4]} points`);
     },
     mine: ses => { const V = of(ses).vote; return !V ? null : ses.host ? (V.got.has(0) ? V.got.get(0) : null) : V.mine; },
-    // c: { Z, left, s, h, para, sub, row, thumb, X } as js/netui.js has them
-    top(c) {
-      const { Z, s, h, para } = c, q = of(s), V = q.vote, to = c.left, C = q.table;
-      if (C && C.done && C.done >= C.of) {
-        const b = h('div', 'np-pod'), hd = h('h2', 'nx-h2'); hd.textContent = C.rows[0][0] === s.me ? 'You are the champion' : C.rows[0][1] + ' is the champion'; to.append(hd, b);
-        for (const k of [1, 0, 2]) { const r = C.rows[k]; if (!r) continue; const e = h('div', 'np-p' + (k + 1) + (r[0] === s.me ? ' me' : ''), '<b></b><span></span><em></em>'); e.style.setProperty('--tc', c.X.tcol(F1.Data.TEAMS[r[2]])); e.children[0].textContent = r[1]; e.children[1].textContent = r[4] + ' points'; e.children[2].textContent = k + 1; b.appendChild(e); }
-      } else if (ui.on(s)) para(to, `Championship: race ${C.done + 1} of ${C.of} is next.`, 'nx-t np-next');
-      if (!s.host && q.on) { para(to, 'A race is on. You watch it as soon as the circuit is ready here, and you drive in the next one.', 'nx-t nx-wait'); return; }
-      if (q.told) para(to, { vote: `The vote went to ${q.told[1]}.`, host: `The host has chosen ${q.told[1]}.`, again: `A rematch on ${q.told[1]}.` }[q.told[0]], 'nx-t');
-      if (!V) return;
-      const box = h('div', 'np-vote'), t = h('h2', 'nx-h2 np-h', '<span></span><b class="np-left"></b>'); t.firstChild.textContent = 'Vote for the next circuit'; t.lastChild.textContent = left(V) + ' s'; box.appendChild(t);
-      para(box, s.host ? 'You can also choose a circuit yourself below. That ends the vote.' : 'Your vote also says that you are ready. The host can still choose another circuit.');
-      const grid = h('div', 'np-of'), mine = ui.mine(s), n = sum(V); box.appendChild(grid); to.appendChild(box);
-      V.of.forEach((o, k) => {
-        const e = c.row(Z, grid, 'v' + k, k ? o[1] : 'Same again', (k ? '' : o[1] + '. ') + (n[k] ? n[k] + (n[k] === 1 ? ' vote' : ' votes') : 'No votes yet'), () => vote(s, k), { cls: 'np-v' + (mine === k ? ' on' : '') });
-        e.setAttribute('aria-pressed', mine === k); const m = F1.Premade && F1.Premade[o[0]], cv = h('canvas'); e.prepend(cv); if (m) requestAnimationFrame(() => { if (cv.isConnected) try { c.X.drawTrackMap(cv, m, { mono: true, w: 2.4, pad: 7, bare: true }); } catch (x) { /* no picture */ } });
-      });
-      if (s.host) c.row(Z, box, 'again', 'Rematch', 'The same circuit and rules, without waiting for the vote', () => overrule(s, 'again'));
-      if (!ui.t) ui.t = setInterval(() => { const e = document.querySelector('.np-left'), w = Net.session && of(Net.session).vote; if (!e || !w) { clearInterval(ui.t); ui.t = 0; return; } const x = left(w) + ' s'; if (e.textContent !== x) e.textContent = x; }, 200);
-    },
     // (on the results: how long until the lobby comes by itself)
     leaving(sec) { for (const e of document.querySelectorAll('#scr-results .res-actions *')) if (!e.firstElementChild && /^BACK TO THE LOBBY/.test(e.textContent)) { const t = `BACK TO THE LOBBY (${sec})`; if (e.textContent !== t) e.textContent = t; return; } },
   };

@@ -24,7 +24,7 @@
     const { E, it, team } = K, L = NP.saidLog(s), who = new Map(s.list().map(q => [q.id, q])), ago = t => { const m = Math.floor((now() - t) / 60000); return m < 1 ? 'Now' : m + ' min'; }, others = s.list().filter(q => q.id !== s.me);
     return E('div', 'mp-talk', { key: 'talk' },
       E('div', 'mp-log', { key: 'log', role: 'log' }, L.length ? L.slice(-9).map(m => { const q = who.get(m.id); return E('div', 'mp-m' + (m.id === s.me ? ' me' : ''), { key: 'm' + m.t, vars: q ? team(q.team) : {} }, E('b', '', q ? q.name : 'Somebody'), E('span', '', NP.SAY[m.k]), E('small', '', ago(m.t))); }) : E('p', 'mp-lead', { key: 'none' }, 'Nobody has said anything yet.')),
-      E('div', 'mp-phr', { key: 'phr' }, E('h3', '', 'Say something'), LOBBY.map(k => it(E('div', 'mp-ph'), 'say' + k, () => { if (!NP.say(s, k)) { K.V.wait = now(); K.draw(); setTimeout(K.draw, 2500); } })).map((e, j) => { e.appendChild(E('b', '', NP.SAY[LOBBY[j]])); return e; }),
+      K.muted(s) ? E('div', 'mp-phr', { key: 'phr' }, E('h3', '', 'Say something'), E('p', '', 'Your quick messages are off in open races at the moment. The page Open races says why.')) : E('div', 'mp-phr', { key: 'phr' }, E('h3', '', 'Say something'), LOBBY.map(k => it(E('div', 'mp-ph'), 'say' + k, () => { if (!NP.say(s, k)) { K.V.wait = now(); K.draw(); setTimeout(K.draw, 2500); } })).map((e, j) => { e.appendChild(E('b', '', NP.SAY[LOBBY[j]])); return e; }),
         now() - (K.V.wait || -9e9) < 2400 && E('p', 'mp-small mp-err', { key: 'slow', role: 'status' }, 'Wait a moment: that is a lot of messages.')),
       E('div', 'mp-mutes', { key: 'mutes' }, E('h3', '', 'Who you hear'), others.map(q => { const off = NP.muted(s, q.id); return it(E('div', 'mp-mu' + (off ? ' off' : ''), { vars: team(q.team), 'aria-pressed': off }, E('i'), E('b', '', q.name), E('span', '', off ? 'Muted' : 'On')), 'mu' + q.id, () => { NP.mute(s, q.id); K.draw(); }); })));
   }
@@ -61,7 +61,7 @@
     return E('div', 'mp-res', { key: 'res' }, E('h2', 'mp-say', line, E('small', '', A.track)), score(K, A.sides, 'in this race'),
       E('div', 'mp-aws', { key: 'aws' }, aw('Fastest lap', A.fast, A.fast && time(A.fast.time)), aw('Most places gained', A.gain, A.gain && many(A.gain.n, 'place')), aw('Cleanest driver', A.clean, A.clean && (A.clean.n ? many(A.clean.n, 'contact or warning', 'contacts and warnings') : 'No contact'))),
       E('div', 'mp-tb', { key: 'tb', role: 'table' }, E('div', 'mp-tr mp-th', { key: 'th', role: 'row' }, E('span', '', 'Pos'), E('span'), E('span'), E('span', '', 'Driver'), A.sides ? E('span', 'tm', 'Side') : any ? E('span', 'tm', 'You and them') : E('span', 'tm', 'Team'), E('span', 'n', 'Best lap'), E('span', 'n', 'Gap'), E('span', 'n', 'Points')),
-        A.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', r.out ? '' : String(k + 1)), r.out ? E('span') : moved(K, r.grid - k - 1), E('i'), E('b', '', r.name), E('span', 'tm', A.sides ? (r.side < 0 ? '' : r.side ? 'Team B' : 'Team A') : any ? rec(r) : T[r.team].name), E('span', 'n' + (A.fast && A.fast.name === r.name ? ' best' : ''), r.best ? time(r.best) : ''), E('span', 'n', gap(r, k)), E('strong', 'n', String(r.pts))], r.out ? ' out' : ''))));
+        A.rows.map((r, k) => rowOf(K, s, r, k, [E('span', 'pos', r.out ? '' : String(k + 1)), r.out ? E('span') : moved(K, r.grid - k - 1), E('i'), E('b', '', r.name), E('span', 'tm', A.sides ? (r.side < 0 ? '' : r.side ? 'Team B' : 'Team A') : any ? rec(r) : T[r.team].name), E('span', 'n' + (A.fast && A.fast.name === r.name ? ' best' : ''), r.best ? time(r.best) : ''), E('span', 'n', gap(r, k)), E('strong', 'n', String(r.pts))], r.out ? ' out' : ''))), K.report(s));
   }
   F1.NetPlayUI = { vote, talk, table, result };
 
@@ -86,6 +86,7 @@
   // (while the card is up there are no frames of a race to draw with: the session's news do it)
   Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); } else if (lay) waiting(s, lay); });
   function paint(ses) {
+    if (NP.of(ses).open && ses.pub && F1.NetMod && F1.NetMod.muted()) { NP.of(ses).open = 0; if (F1.HUD && !F1.Game.spectate) F1.HUD.message('MESSAGES OFF', '', 'IN OPEN RACES, AT THE MOMENT', 2); }
     const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob) return; make(ses); }
     if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
     lay.el.className = (live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : ''); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
@@ -93,7 +94,6 @@
   NP.view = {
     paint, unlay() { if (lay) lay.el.remove(); lay = null; },
     feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
-    leaving: n => NP.ui.leaving(n),
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
   };

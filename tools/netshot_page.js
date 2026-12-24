@@ -29,7 +29,7 @@
   const champ = (of, done) => { const R = ROWS(), L = F1.Tracks.list(); return { of, done, rows: done ? ORDER.map((k, p) => [...R[k], Math.max(0, Math.round((16 - p) ** 1.55 * done / 2.4)), p < 2 ? Math.min(done, 3 - p) : 0, 1, done > 1 ? WAS.indexOf(k) + 1 : 0, D.POINTS[p] || 0]).map(r => { r[6 + 0] = r[6]; return [r[0], r[1], r[2], r[3], r[5], r[6], r[4], r[8], r[9]]; }) : [], rounds: Array.from({ length: done }, (_, k) => [L[k * 2 + 3].name, NAMES[[2, 0, 1, 2, 5, 0, 2, 3, 0, 2][k]]]) }; };
   const saved = v => { localStorage.removeItem('slip_net_room'); localStorage.removeItem('slip_net_last'); localStorage.removeItem('slip_net_wins'); if (v) for (const k in v) localStorage.setItem(k, JSON.stringify(v[k])); };
   T.V = null; // (js/netui.js: where one is, F1.NetUI.V)
-  const at = (v, o) => { const V = F1.NetUI.V; if (V) Object.assign(V, { at: '', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0 }, ['rules', 'talk', 'result', 'table'].includes(v) ? { at: '', tab: v } : { at: v || '', tab: 'grid' }, o); T.want = V && V.tab; };
+  const at = (v, o) => { const V = F1.NetUI.V; if (V) Object.assign(V, { at: '', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, rep: null, repDone: null }, ['rules', 'talk', 'result', 'table'].includes(v) ? { at: '', tab: v } : { at: v || '', tab: 'grid' }, o); T.want = V && V.tab; };
   const wins = { slip_net_wins: { '@ana': [4, 6, 1], '@maximilian von d': [7, 2, 1], '@jo': [3, 3, 1] } };
   T.nets = {
     home: () => { saved(); room({ none: 1 }); at(''); },
@@ -66,8 +66,24 @@
     'table-10': () => { room({ set: { champ: 10 }, play: (s, q) => { q.table = champ(10, 9); q.after = after(); } }); at('table'); },
     'table-start': () => { room({ n: 3, set: { champ: 4 }, play: (s, q) => { q.table = champ(4, 0); } }); at('table'); },
     podium: () => { room({ me: 2, set: { champ: 5 }, play: (s, q) => { q.table = champ(5, 5); q.after = after(); } }); at('table'); },
-    teams: () => { const K = F1.NetPlay.KINDS; if (!K.includes('teams')) K.push('teams', 'attack', 'knockout', 'coop'); const s = room({ n: 5, wait: '' }), f = F1.NetPlay.room; s.set.kind = 'teams'; F1.NetPlay.room = S => Object.assign(f(S), { sides: [[0, 2, 4], [1, 3]] }); setTimeout(() => { F1.NetPlay.room = f; }, 2500); at(''); F1.Net.changed(); },
+    teams: () => { const s = room({ n: 5, wait: '' }), f = F1.NetPlay.room; s.set.kind = 'teams'; F1.NetPlay.room = S => Object.assign(f(S), { sides: [[0, 2, 4], [1, 3]] }); setTimeout(() => { F1.NetPlay.room = f; }, 2500); at(''); F1.Net.changed(); },
   };
+  // open races and what stands against a player: stand-ins for js/netopen.js and js/netmod.js, in the shape they promise
+  const LINES = [[3, 'Ana', 'sim', 'race', 8, 5, 16, 5, 0, 22, 31], [8, 'Maximilian Von D', 'arcade', 'knockout', 9, 5, 10, 3, 0, null, 58], [19, 'Teo Marchetti', 'sim', 'race', 3, 5, 20, 1, 0, null, null], [12, 'Jo', 'arcade', 'attack', 0, 5, 6, 6, 0, 4, 142], [5, 'WWWWWWWWWWWWWWWW', 'sim', 'race', 10, 5, 12, 4, 1, null, 77], [21, 'Bea', 'arcade', 'race', 5, 5, 8, 8, 0, 11, 45], [15, 'Kestrel_91', 'sim', 'teams', 5, 5, 8, 7, 1, null, 210]];
+  const races = () => LINES.map(([t, by, mode, kind, laps, mins, field, people, racing, left, ms], k) => { const d = F1.Tracks.list()[t], why = people > 7 ? 'full' : k === 6 ? 'racing' : ''; return { code: 'ABCDE' + k, track: { id: d.id, name: d.name }, by, mode, kind, laps, mins, field, people, max: 8, free: 8 - people, racing: !!racing, left, ms, can: !why, why }; });
+  const board = o => { T.open = Object.assign({ at: 'open', text: '', list: races(), total: 7, filters: { mode: null, kind: null, laps: null, track: null, free: null }, busy: null, error: '', quickOn: true }, o); saved(); room({ none: 1 }); at('open', { look: '' }); };
+  const act = o => Object.assign({ act: 'a1', no: 'KM3XR', kind: 'ban', title: 'You cannot use open races', text: 'You are out of open races for 3 days, for ramming.', until: Date.now() + 2.6 * 864e5, say: 'You drove into three cars on purpose in the race at 18:20.', appeal: 'may', answer: '' }, o);
+  const pub = o => (s, q) => { s.pub = { host: s.host }; T.pub = Object.assign({ people: s.players.size, ready: s.players.size - 1, start: 12400, why: 'ready', closes: 2e6, late: [] }, o); void q; };
+  const stand = () => {
+  F1.NetOpen = Object.assign(F1.NetOpen || {}, { state: () => T.open || { at: 'open', text: '', list: [], total: 0, filters: {}, busy: null, error: '', quickOn: true }, look() {}, leave() {}, filter() {}, join: () => '', quick: () => '', cancel() {}, host: () => '', make: () => '', may: () => true, tracks: () => F1.Tracks.list().map(d => ({ id: d.id, name: d.name })), allowed: k => { const A = F1.Net.SETS[k] || []; return k === 'laps' ? A.filter(v => v <= 10) : k === 'champ' ? [0] : k === 'kind' ? A.filter(v => v !== 'coop') : A; }, fixed: k => k === 'champ', block() {}, blocked: () => 0, unblockAll() {}, room: s => s.pub && T.pub, why: () => 'You were removed from that race, so you cannot join it again.' });
+  F1.NetMod = Object.assign(F1.NetMod || {}, { APPEAL: 300, REASONS: ['Ramming', 'Wrong way or blocking', 'Name', 'Message spam', 'Cheating'].map((t, k) => ({ n: k + 1, t })), on: () => () => {}, can: (s, id) => (!s.pub ? 'private' : id === s.me ? 'self' : ''), report: async () => ({ ok: true, text: 'Your report was sent. An admin looks at it.' }), people: s => s.list().filter(p => p.id !== s.me).map((p, k) => ({ id: p.id, name: p.name, can: k === 1 ? 'done' : '' })), mine: () => T.acts || [], appeal: async () => ({ ok: true, text: 'Your appeal was sent.' }), seen() {}, news: () => ({ news: '', maint: '' }), notice: () => null, muted: () => false, look: async () => {} });
+  };
+  Object.assign(T.nets, {
+    open: () => board(), 'open-none': () => board({ list: [], total: 0 }), 'open-filter': () => board({ list: [], filters: { mode: 'sim', kind: null, laps: 'long', track: null, free: true } }), 'open-busy': () => board({ busy: { what: 'join', text: 'Asking the host.' } }), 'open-off': () => board({ at: 'off', text: 'Open races are switched off at the moment. Private rooms work as always.' }), 'open-full': () => board({ error: 'That race has just filled up. Pick another one.' }),
+    'open-ban': () => { board(); T.acts = [act()]; }, 'open-warn': () => { board(); T.acts = [act({ kind: 'warn', title: 'A warning', text: 'An admin has warned you for blocking in an open race.', until: 0, appeal: '', say: '' })]; },
+    'pub-lobby': () => { room({ me: 2, n: 5, code: '', who: { 2: { ready: false } }, play: pub() }); at(''); }, 'pub-host': () => { room({ n: 1, code: '', wait: 'alone', play: pub({ start: null }) }); at(''); }, 'pub-open': () => { room({ me: 2, n: 5, code: '', play: pub() }); at('', { open: 1 }); },
+    report: () => { room({ me: 2, n: 5, code: '', play: pub() }); at('report', { rep: { id: 1, name: NAMES[1] }, repDone: null }); }, 'report-who': () => { room({ me: 2, n: 5, code: '', play: pub() }); at('report', { rep: null, repDone: null }); }, 'report-sent': () => { room({ me: 2, n: 5, code: '', play: pub() }); at('report', { rep: { id: 1, name: NAMES[1] }, repDone: { ok: true, text: 'Your report was sent. An admin looks at it.' } }); },
+  });
   // over the race, and the screens around it (T.screens of the other file has the made-up race)
   const shade = c => { document.getElementById('shade').className = c; };
   Object.assign(T.nets, {
@@ -78,9 +94,9 @@
   });
   const over = s => { F1.UI.hide(); shade(''); document.body.style.background = '#51604a'; F1.Game.state = 'race'; F1.Game.paused = false; s.race = { over: false }; };
   const go0 = F1.UI.go; F1.UI.go = (id, o) => { if (id === 'results') T.res = o; return go0(id, o); };
-  T.boot2 = async () => { F1.Game.state = 'menu'; F1.UI.go('net'); for (let k = 0; k < 200 && !(F1.NetUI && document.querySelector('.nx, .mp')); k++) await wait(50); await wait(500); };
+  T.boot2 = async () => { F1.Game.state = 'menu'; F1.UI.go('net'); for (let k = 0; k < 200 && !(F1.NetUI && document.querySelector('.nx, .mp')); k++) await wait(50); stand(); await wait(500); };
   T.net = async name => {
-    document.getElementById('shade').className = 'on'; const K = F1.NetPlay.KINDS; if (name !== 'teams' && name !== 'modes') K.length = 1; if (name === 'modes' && K.length < 2) K.push('teams', 'attack', 'knockout', 'coop');
+    document.getElementById('shade').className = 'on'; T.open = null; T.acts = [];
     F1.Game.spectate = false; F1.Game.net = null; F1.Game.state = 'menu'; if (F1.NetPlay.view) F1.NetPlay.view.unlay(); T.want = null; await T.nets[name](); if (name.startsWith('x-')) { await wait(700); return; } F1.UI.go('net'); await frame(); await frame(); if (F1.NetUI.V.tab !== T.want) { F1.NetUI.V.tab = T.want; F1.Net.changed(); } await wait(900);
   };
 })(window);

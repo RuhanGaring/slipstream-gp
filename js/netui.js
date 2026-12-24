@@ -2,7 +2,8 @@
 // connections, js/netplay.js what a room does between its races, css/net.css the look). One screen, 'net': what it
 // shows is worked out anew from the session each time something changes (draw), and the page is then changed only where it
 // differs (patch), so that focus, typing and movement go on. js/netplayui.js draws the vote, messages, championship and
-// results. Whatever another player has sent goes on the page as text only (E, never as HTML).
+// results. Open races: js/netopen.js has the list and joins, js/netmod.js reports and what stands against this player.
+// Whatever another player has sent goes on the page as text only (E, never as HTML).
 (function (G) {
   'use strict';
   const F1 = G.F1, U = F1.U, Net = F1.Net, NP = F1.NetPlay, PU = F1.NetPlayUI, Skin = F1.Skin;
@@ -11,8 +12,9 @@
   const me = Object.assign({ name: '', team: 0, driver: 0, set: null, track: '' }, get('slip_net', {}));
   const keep = () => put('slip_net', me), now = () => performance.now();
   // where the player is on this screen: '' the first page or the lobby, 'join', 'answer', 'invite', 'joining', 'circuits', 'car',
-  // 'modes'. tab: the lobby's; open: the player whose line is opened; look: the circuit looked at; asked: came by a room's link
-  const V = { at: '', tab: 'grid', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, look: '', seen: '' };
+  // 'modes', 'open' (the open races), 'report'. tab: the lobby's; open: the player whose line is opened; look: the circuit looked at; asked: came by a room's link
+  const V = { at: '', tab: 'grid', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, look: '', seen: '', rep: null, repDone: null, pub: false, words: '' };
+  const O = () => F1.NetOpen, M = () => F1.NetMod;
 
   // ---------- words ----------
   // Why it ended, and what to do next: title, text, and what can be done, the first being the best
@@ -30,6 +32,8 @@
     flood: ['Connection closed', 'The connection to the room was closed. Try to join again.', ['again', 'join']],
   };
   ENDED.bad = ENDED.late = ENDED.flood;
+  // (of open races: js/netopen.js has the sentence)
+  for (const [k, t] of [['removed', 'Removed from the race'], ['closed', 'The race was closed'], ['spent', 'Open races have to stop'], ['met', 'You have left this race'], ['old', 'The race has closed']]) ENDED[k] = [t, 'You can join another race.', ['open', 'host']];
   const ERR = {
     none: 'There is no code in that text. Copy the whole message and try again.', cut: 'That code is not complete. Copy all of it and try again.', version: 'That code was made by a different version of the game. Both of you reload the page, then start with a new link.', used: 'That code has been used already or has run out. Make a new link for this player.',
     room: 'A room code has six letters and digits. The letters I and O and the digits 0 and 1 are never in it.',
@@ -54,7 +58,7 @@
   const word = (k, v) => (k === 'difficulty' ? cap(F1.Data.DIFFICULTY[v].name) : NAMES[k][1] && NAMES[k][1][v] || (k === 'tod' ? String(v).padStart(2, '0') + ':00' : k === 'mins' ? v + ' minutes' : k === 'champ' ? (v ? v + ' races' : 'Off') : String(v)));
   // what does not matter in a kind of race is not shown
   const HIDE = { attack: ['laps', 'field', 'help', 'front', 'difficulty', 'safetyCar'], knockout: ['laps', 'safetyCar'] }, shows = (k, set) => k in set && k in Net.SETS && !!NAMES[k] && (k !== 'mins' || set.kind === 'attack') && !(HIDE[set.kind] || []).includes(k);
-  const allowed = (k, set) => (NP && Net.session && NP.fixed(Net.session, k) ? [set[k]] : Net.SETS[k]).filter(v => !(k === 'weather' && set.mode === 'arcade' && (v === 'rain' || v === 'mixed')));
+  const allowed = (k, set) => (NP && Net.session && NP.fixed(Net.session, k) ? [set[k]] : Net.session && Net.session.pub && O() ? O().allowed(k) : Net.SETS[k]).filter(v => !(k === 'weather' && set.mode === 'arcade' && (v === 'rain' || v === 'mixed')));
   const names = L => { const N = L.map(p => p.name); return N.length < 3 ? N.join(' and ') : N.length === 3 ? `${N[0]}, ${N[1]} and ${N[2]}` : `${N[0]}, ${N[1]} and ${N.length - 2} more`; };
   const many = n => (n === 1 ? 'one more player' : `${n} more players`);
   // why the race cannot start yet, for host and guest alike: '' when it can
@@ -115,7 +119,7 @@
     for (const n of [...a.attributes]) if (!b.hasAttribute(n.name)) a.removeAttribute(n.name);
     const same = a.getAttribute('data-same'), keepIn = same != null && same === b.getAttribute('data-same');
     for (const n of b.attributes) if (a.getAttribute(n.name) !== n.value) a.setAttribute(n.name, n.value);
-    if (keepIn || a.tagName === 'INPUT') return;
+    if (keepIn || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') return;
     const old = new Map(); for (const c of a.childNodes) { const k = c.nodeType === 1 && c.getAttribute('data-key'); if (k) old.set(k, c); }
     let at = a.firstChild;
     for (const n of [...b.childNodes]) {
@@ -129,7 +133,8 @@
     while (at) { const c = at; at = at.nextSibling; c.remove(); }
   }
 
-  const screen = X => () => {
+  const screen = X => (opts = {}) => {
+    const over = opts && opts.back === 'pause'; // (out of the race's menu, to report somebody)
     const { UI } = X, el = X.h('div', 'wk'), root = E('div', 'mp'); el.appendChild(root); let feet = X.foot([['ESC', 'back']]), footSig = ''; el.appendChild(feet);
     let acts = new Map(), scr = null, view = null, armed = 0, took = '', tookT = 0, late = 0, ready = null, was = null, tabs = [];
     const S = () => Net.session, live = () => UI.cur && UI.cur.el === el, T = F1.Data.TEAMS;
@@ -149,7 +154,7 @@
     const map = (id, cls) => { const a = about(id); return E('div', 'mp-map ' + (cls || ''), a && a.svg ? { html: a.svg, 'data-same': id, key: 'map' + id } : { key: 'map-' }); };
     const flag = a => a && a.flag && E('span', 'mp-flag', { html: a.flag, 'data-same': a.id });
     const chip = (q, fly) => E('span', 'mp-chip', { vars: team(q.team), 'data-fly': fly }, String(T[q.team].drivers[q.driver][3]));
-    const K = { E, it, btn, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => draw(), X, word };
+    const K = { report: s => M() && s.pub && M().people(s).some(x => !x.can) && btn('repo', 'Report a driver', () => { V.rep = V.repDone = null; go('report'); }), muted: s => !!(M() && s.pub && M().muted()), E, it, btn, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => draw(), X, word };
     async function copy(text, tag) {
       let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const i = document.createElement('input'); i.value = text; i.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(i); i.select(); try { ok = document.execCommand('copy'); } catch (x) { /* neither way */ } i.remove(); }
       V.copied = ok ? tag : ''; V.err = ok ? '' : ERR.copy; draw(); clearTimeout(copy.t); copy.t = setTimeout(() => { V.copied = ''; draw(); }, 4000);
@@ -187,6 +192,9 @@
     const leave = () => { const s = S(); if (s && s.players.size > 1 && !sure()) { armed = now(); draw(); setTimeout(draw, 3050); return; } armed = 0; quit(); };
     const mine = o => { Object.assign(me, o); keep(); const s = S(); if (s && s.state === 'lobby') s.mine(o); else draw(); };
     const forget = () => { Net.last = ''; };
+    // ----- open races: what the player does -----
+    const openRaces = () => { forget(); go('open'); if (M()) M().look(); }, told = p => Promise.resolve(p).then(w => { if (typeof w === 'string' && w && S()) V.err = w; draw(); });
+    const hostOpen = () => { const o = O(), id = lastTrack(); go('open'); told(o.host({ track: o.may(id) ? id : '', set: me.set || {} })); };
     const lastRoom = () => V.room || (NP && NP.again()) || '';
 
     // ----- the frame: where one is, the title, what stands beside it -----
@@ -209,18 +217,21 @@
 
     // ----- first pages -----
     function home() {
-      const last = Net.last && ENDED[Net.last]; if (last) return ended(last);
+      const last = Net.last && ENDED[Net.last]; if (last) return ended(V.pub && O() ? [last[0], O().why(Net.last) || last[1], Net.last === 'version' || Net.last === 'broke' ? last[2] : ['open', 'host']] : last);
       const c = rooms() && NP && NP.again(), R = NP && NP.saved();
-      return [hero(), head('Race your friends'),
-        E('section', 'mp-in', { key: 'in' }, error(), p('mp-lead', 'Up to eight drivers in one race. AI drivers fill the grid.'),
+      const news = M() && M().news(), open = O() && rooms();
+      return [hero(), head(open ? 'Race other people' : 'Race your friends'),
+        E('section', 'mp-in', { key: 'in' }, error(), news && news.news && p('mp-news', news.news), p('mp-lead', 'Up to eight drivers in one race. AI drivers fill the grid.'),
           E('div', 'mp-ws', R && say('resume', 'Continue the championship', `After ${R.champ.done} of ${R.champ.of} races` + (R.code ? `, room ${R.code}` : ''), resume), c && say('again', `Back to room ${c}`, 'The room you were in last', () => enter(c)),
-            say('host', 'Host a race', 'You choose the circuit and the rules, and get a code for your friends', host), say('join', 'Join a race', rooms() ? 'With the code or the link the host gives you' : 'With the link the host gives you', () => { forget(); go('join'); }))),
+            say('host', 'Host a race', 'You choose the circuit and the rules, and get a code for your friends', host), say('join', 'Join a race', rooms() ? 'With the code or the link the host gives you' : 'With the link the host gives you', () => { forget(); go('join'); }),
+            open && say('open', 'Open races', 'With whoever is here now, no code needed', openRaces))),
         person(), privacy()];
     }
     // the session is over: what happened and what can be done now
     function ended([title, text, what]) {
       const code = lastRoom(), DO = {
         host: () => say('host', 'Host a race', 'A new room, with your circuit and rules', host), join: () => say('join', 'Join another room', 'With a code or a link', () => { forget(); V.room = ''; go('join'); }), code: () => say('code', 'Correct the code', `You typed ${V.room || 'a code'}`, () => { forget(); go('join'); }),
+        open: () => O() && rooms() && say('open', 'Open races', 'With whoever is here now, no code needed', openRaces),
         again: () => code && say('again', 'Try again', `Room ${code}`, () => { forget(); enter(code); }), reload: () => say('reload', 'Reload the game', code ? `Then back to room ${code}` : 'Takes a few seconds', () => { if (code) location.href = Net.roomLink(code); else location.reload(); }),
       };
       const L = what.map(k => DO[k]()).filter(Boolean);
@@ -267,6 +278,7 @@
       if ((q.prep | 0) < 100) return [`Loading ${q.prep | 0} %`, 'wait']; return q.id === 0 ? ['Host', 'ok'] : q.ready ? ['Ready', 'ok'] : ['Not ready', 'no'];
     }
     const signal = ms => { const n = !ms ? 4 : ms < 60 ? 4 : ms < 110 ? 3 : ms < 200 ? 2 : 1; return E('span', 'mp-sig', { 'data-n': n, title: ['', 'A slow connection: expect cars to jump', 'A fair connection', 'A good connection', 'A very good connection'][n] }, E('i'), E('i'), E('i'), E('i'), E('em', '', `${Math.round(ms)} ms`)); };
+    const canReport = (s, id) => M() && s.pub && !M().can(s, id);
     // the k-th box of a grid: which column, and the half row it begins on
     const place = k => ({ '--c': k % 2 + 1, '--r': (k >> 1) * 2 + 1 + k % 2 });
     function slot(s, q, k) {
@@ -275,13 +287,14 @@
         E('i', 'mp-box'), E('b', 'mp-no', String(d[3])), E('div', 'mp-who' + (q.name.length > 11 ? ' long' : ''), E('b', '', q.name), E('small', '', t.name)),
         E('div', 'mp-st', c === 'ok' && q.id !== 0 && icon('check'), E('span', '', w), my && q.id !== 0 && E('em', '', 'You')), E('div', 'mp-lit', { key: 'lit' + q.team }, car(q.team), E('div', 'mp-on2', car(q.team))),
         q.id !== 0 || s.me !== 0 ? (q.id === 0 ? null : signal(q.rtt || 0)) : null, said && E('div', 'mp-said', { key: 'said' }, said),
-        open && E('div', 'mp-acts', { key: 'acts' }, btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
+        open && E('div', 'mp-acts', { key: 'acts' }, btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
       return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; draw(); if (!open) focusOn('mute'); } });
     }
     const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : s.code || '');
     function grid(s) {
-      const L = s.list(), c = code(s), MAX = Net.CFG.MAX, R = NP && NP.room(s), kind = R ? R.mode : 'race', H = [], call = () => (c ? copy(Net.roomLink(c), 'slot') : s.host ? invite() : 0);
-      const free = (k, first) => { const done = V.copied === 'slot', e = E('div', 'mp-slot free' + (first ? ' next' : ''), { key: 'f' + k, vars: place(+k || 0) }, E('i', 'mp-box'), first && E('div', 'mp-lit ghost', { key: 'ghost' }, car(1)), first ? E('div', 'mp-inv', E('div', 'mp-btn', icon(done ? 'check' : 'plus'), E('span', '', done ? 'Link copied' : 'Invite a player')), E('small', '', done ? 'Send it to your friends' : c ? 'Copies a link to this room' : 'Makes a link for one friend')) : E('div', 'mp-who', E('b', '', 'Free place'))); return first && (c || s.host) ? it(e, 'free', call, { first: 1 }) : e; };
+      const pub = !!s.pub;
+      const L = s.list(), c = s.pub ? '' : code(s), mayAsk = !s.pub && (c || s.host), MAX = Net.CFG.MAX, R = NP && NP.room(s), kind = R ? R.mode : 'race', H = [], call = () => (c ? copy(Net.roomLink(c), 'slot') : s.host ? invite() : 0);
+      const free = (k, first) => { const done = V.copied === 'slot', e = E('div', 'mp-slot free' + (first ? ' next' : ''), { key: 'f' + k, vars: place(+k || 0) }, E('i', 'mp-box'), first && E('div', 'mp-lit ghost', { key: 'ghost' }, car(1)), first && !pub ? E('div', 'mp-inv', E('div', 'mp-btn', icon(done ? 'check' : 'plus'), E('span', '', done ? 'Link copied' : 'Invite a player')), E('small', '', done ? 'Send it to your friends' : c ? 'Copies a link to this room' : 'Makes a link for one friend')) : E('div', 'mp-who', E('b', '', 'Free place'), pub && first && E('small', '', 'Anybody can take it'))); return first && mayAsk ? it(e, 'free', call, { first: 1 }) : e; };
       if (kind === 'teams') {
         // two teams side by side: each player on the side the room's state says (side, 0 or 1)
         const two = R.sides || [[], []], one = n => L.filter(q => two[n].includes(q.id)), at = one(1).some(q => q.id === s.me) ? 1 : 0;
@@ -291,15 +304,17 @@
       for (let k = L.length; k < shown; k++) H.push(free(k, k === L.length));
       return E('div', 'mp-grid', { key: 'grid', 'data-shown': shown, vars: { '--rows': shown + 1 } }, H);
     }
+    const kinds = s => (NP ? NP.KINDS.filter(k => KIND[k] && !(s.pub && O() && !O().allowed('kind').includes(k))) : ['race']);
     function rules(s) {
-      const N = NP ? NP.KINDS : ['race'], kind = s.set.kind || 'race', row = k => {
+      const N = kinds(s), kind = s.set.kind || 'race', row = k => {
         const A = allowed(k, s.set), at = A.indexOf(s.set[k]), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; s.setup({ [k]: v }); me.set = s.set; keep(); };
         const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: k }, E('span', 'mp-on', NAMES[k][0], E('small', '', fixed && k === 'champ' ? 'It has begun. End it on the Standings page' : NOTE[k])), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', word(k, s.set[k])), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
         return s.host ? it(e, 's-' + k, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
       };
+      const sureOpen = now() - (V.sureOpen || -9e9) < 3000, open = s.host && !s.pub && O() && rooms() && it(E('div', 'mp-opt mp-kind', { key: 'who' }, E('span', 'mp-on', 'Who can join', E('small', '', sureOpen ? 'Strangers can come in then, and it cannot be undone.' : 'Friends with the code or the link. Press to let everybody in.')), E('span', 'mp-ov', E('b', '', sureOpen ? 'Press again' : 'Friends'), icon('right'))), 'who', () => { if (!sureOpen) { V.sureOpen = now(); draw(); setTimeout(draw, 3050); return; } V.sureOpen = 0; told(O().make(s)); });
       const ch = NP && !s.host ? NP.changed(s) : {}, seen = k => E('div', 'mp-opt see', { key: k }, E('span', 'mp-on', NAMES[k][0]), E('span', 'mp-ov', k in ch && E('s', '', word(k, ch[k])), E('b', k in ch ? 'new' : '', word(k, s.set[k]))));
-      return E('div', 'mp-rules', { key: 'rules' }, s.host && N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')),
-        !s.host && p('mp-small', 'The host sets the rules. What has changed since you were last ready is marked.'), GROUPS.map(([h, L]) => E('section', '', { key: h }, E('h3', '', h), L.filter(k => shows(k, s.set)).map(s.host ? row : seen))));
+      return E('div', 'mp-rules', { key: 'rules' }, s.host && N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open,
+        !s.host && p('mp-small', 'The host sets the rules. What has changed since you were last ready is marked.'), GROUPS.map(([h, L]) => E('section', '', { key: h }, E('h3', '', h), L.filter(k => shows(k, s.set) && !(s.pub && O() && O().fixed(k))).map(s.host ? row : seen))));
     }
     // the right side: the circuit, the rules in short, what to do now
     function circuit(s) {
@@ -320,13 +335,20 @@
         off = true; label = 'Not possible here'; fn = () => snd('back'); const imp = T1 && T1.kind === 'import';
         small = st === 'none' ? (imp ? 'You do not have this imported track. Import the same mod file (Race, Circuits, Import), then come back.' : 'This circuit cannot be built here. Ask the host for another one.') : imp ? 'Your copy of this track is different. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently in your browser. Use the same browser as the host, or ask for another circuit.';
       } else { off = st !== 'ok'; yes = my; label = my ? 'You are ready' : 'Ready'; small = off ? w : my ? (w || 'Everybody is ready. The host starts the race.') : w; fn = () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else snd('back'); }; }
+      // (an open race starts by itself: when, and who only watches it)
+      const o = s.pub && O() && O().room(s); if (o && !(R && R.on)) {
+        if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me)) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null) small = o.why === 'time' ? 'It starts by itself, everybody has waited long enough.' : my || s.host ? 'It starts by itself in a moment.' : 'It starts by itself in a moment. Without you on the grid if you are not ready.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
+      }
       act = { label, off, fn, yes };
       return E('div', 'mp-do', { key: 'do' }, p('mp-why' + (off ? '' : ' ok'), { role: 'status', key: 'why' }, small), it(E('div', 'mp-go' + (off ? ' off' : '') + (yes ? ' yes' : ''), { key: 'go' }, yes && icon('check'), E('b', '', label), yes && E('small', '', 'Press again to undo')), 'go', fn, { first: !off }));
     }
     let act = null;
+    // seconds that run down by themselves (the timer below writes them)
+    const secs = (ms, cls) => E('b', cls + (ms <= 5000 ? ' last' : ''), { 'data-till': Math.round(now() + ms) }, String(Math.ceil(ms / 1000)));
     // the room's code, to be told, copied or sent
     function room(s) {
-      const R = s.cloud, c = code(s), alone = s.players.size < 2;
+      const R = s.cloud, c = code(s), alone = s.players.size < 2, o = s.pub && O() && O().room(s);
+      if (o) { const soon = o.closes != null && o.closes < 15 * 6e4; return E('div', 'mp-room pub', { key: 'room' }, o.start != null ? [E('span', 'mp-room-l', 'Starts in'), secs(o.start, 'mp-left')] : E('span', 'mp-room-l', soon ? `This race closes in ${Math.max(1, Math.round(o.closes / 6e4))} min` : `Open to everybody. ${o.ready} of ${o.people} ready`)); }
       if (c) return E('div', 'mp-room' + (alone && s.host ? ' big' : ''), { key: 'room' }, E('span', 'mp-room-l', alone && s.host ? 'Tell your friends this code' : 'Room code'), cells(c, 'show'), E('div', 'mp-row', btn('copyc', V.copied === 'room' ? 'Copied' : 'Copy code', () => copy(c, 'room')), btn('copyl', V.copied === 'rlink' ? 'Copied' : 'Copy link', () => copy(Net.roomLink(c), 'rlink')), s.host && alone && btn('inv', 'No code? Use a link', invite)));
       if (!s.host) return null; if (!R) return E('div', 'mp-room none', { key: 'room' }, E('div', 'mp-row', btn('inv', 'Invite a player', invite)));
       return E('div', 'mp-room none', { key: 'room' }, p('mp-small' + (R.state === 'opening' ? ' mp-wait' : ''), R.state === 'opening' ? 'Getting a room code.' : R.state === 'down' ? 'The room code is out of order for the moment. It comes back by itself.' : 'The room server does not answer, so there is no code.'), R.state !== 'opening' && E('div', 'mp-row', btn('inv', 'Invite by link', invite)));
@@ -337,21 +359,21 @@
       if (!L.some(t => t[0] === V.tab)) V.tab = 'grid'; tabs = L.map(t => t[0]);
       const fresh = log.length > 0 && log[log.length - 1].t > (V.read || 0) && log[log.length - 1].id !== s.me; if (V.tab === 'talk') V.read = now();
       const main = V.tab === 'rules' ? rules(s) : V.tab === 'talk' ? PU.talk(K, s) : V.tab === 'table' ? PU.table(K, s, R) : V.tab === 'result' ? PU.result(K, s, R) : grid(s);
-      const T0 = { host: ((s.list()[0] || {}).name || 'The host') + '\u2019s lobby' };
+      const T0 = { host: ((s.list()[0] || {}).name || 'The host') + (s.pub ? '\u2019s open race' : '\u2019s lobby') };
       return [head(T0.host, room(s)),
         E('nav', 'mp-tabs', { key: 'tabs', role: 'tablist' }, E('span', 'key', F1.Game.usingPad ? 'LB' : 'Q'), L.map(([k, n]) => it(E('div', 'mp-tab' + (V.tab === k ? ' on' : ''), { role: 'tab', 'aria-selected': V.tab === k }, E('span', '', n), k === 'grid' && E('small', '', `${s.players.size} of ${Net.CFG.MAX}`), k === 'talk' && fresh && V.tab !== 'talk' && E('em', 'mp-dot', 'New')), 'tab-' + k, () => { V.tab = k; V.open = -1; draw(); })), E('span', 'key', F1.Game.usingPad ? 'RB' : 'E'),
-          it(E('div', 'mp-tab mp-leave', E('span', '', sure() ? 'Press again' : s.host ? 'Close the lobby' : 'Leave')), 'leave', leave)),
-        E('main', 'mp-main', { key: 'main', 'data-tab': V.tab }, (V.err || s.said || R.told) && news(s, R), main), E('aside', 'mp-side', { key: 'side' }, circuit(s), action(s))];
+          it(E('div', 'mp-tab mp-leave', E('span', '', sure() ? 'Press again' : s.host ? (s.pub ? 'Close the race' : 'Close the lobby') : 'Leave')), 'leave', leave)),
+        E('main', 'mp-main', { key: 'main', 'data-tab': V.tab }, (V.err || s.said || R.told || s.pub && M() && M().notice(s)) && news(s, R), main), E('aside', 'mp-side', { key: 'side' }, circuit(s), action(s))];
     }
     // what has just happened, in one line over the grid
     function news(s, R) {
-      const t = R.told, w = V.err || (s.said === 'failed' ? 'A player could not be connected. Try once more, or invite them by link.' : s.said ? s.said + '.' : t ? { vote: `The vote went to ${t[1]}.`, host: `The host has chosen ${t[1]}.`, again: `A rematch on ${t[1]}.` }[t[0]] : '');
+      const t = R.told, n = s.pub && M() && M().notice(s), w = V.err || n && n.text || (s.said === 'failed' ? 'A player could not be connected. Try once more, or invite them by link.' : s.said ? s.said + '.' : t ? { vote: `The vote went to ${t[1]}.`, host: `The host has chosen ${t[1]}.`, again: `A rematch on ${t[1]}.` }[t[0]] : '');
       return p('mp-news' + (V.err ? ' mp-err' : ''), { key: 'news', role: 'status' }, w);
     }
 
     // ----- the circuits, your car, the kinds of race: a page each -----
     function circuitsView(s) {
-      const L = circuits(), on = s.track && s.track.id, look = L.find(c => c.id === V.look) || L.find(c => c.id === on) || L[0], A = about(look.id); const H = [];
+      const L = circuits().filter(c => !s.pub || !O() || O().may(c.id)), on = s.track && s.track.id, look = L.find(c => c.id === V.look) || L.find(c => c.id === on) || L[0], A = about(look.id); const H = [];
       for (const c of L) H.push(it(E('div', 'mp-tile' + (c.id === on ? ' on' : ''), map(c.id, 'small'), E('b', '', c.name), E('small', '', c.kind)), 'c-' + c.id, () => { me.track = c.id; keep(); s.pick(c.id); go(''); }, { first: c.id === on, focus: () => { if (V.look !== c.id) { V.look = c.id; draw(); } } }));
       return [head('Choose the circuit'), E('main', 'mp-main mp-tiles', { key: 'tiles' }, H), E('aside', 'mp-side mp-look', { key: 'look' }, map(look.id, 'hero big'), E('div', 'mp-trk-t', E('h2', '', look.name), E('p', 'mp-trk-p', flag(A), E('span', '', [A && A.country, look.kind].filter(Boolean).join(', '))), A && A.blurb && p('mp-lead', A.blurb), A && A.km > 0 && E('dl', 'mp-big', E('div', '', E('dd', '', A.km.toFixed(3) + ' km'), E('dt', '', 'Length')), E('div', '', E('dd', '', String(A.corners)), E('dt', '', 'Corners')))))];
     }
@@ -360,17 +382,67 @@
       return [head('Your car'), E('main', 'mp-main mp-cars', { key: 'cars' }, T.map((x, k) => E('div', 'mp-team', { key: x.id, vars: team(k) }, E('i'), E('b', '', x.name), x.drivers.map((d, j) => { const n = k * 2 + j, by = used.get(n), my = c.team === k && c.driver === j; return it(E('div', 'mp-num' + (my ? ' on' : '') + (by ? ' off' : ''), E('b', '', String(d[3])), E('small', '', by || (my ? 'Yours' : ''))), 'n' + n, () => { if (by) { snd('back'); return; } mine({ team: k, driver: j }); if (s) go(''); else { V.look = n; draw(); } }, { first: my, focus: () => { if (V.look !== n) { V.look = n; draw(); } } }); })))),
         E('aside', 'mp-side mp-me mp-me-big', { key: 'me', vars: team(look >> 1) }, car(look >> 1, 'front34'), E('div', 'mp-trk-t', E('h2', '', t.name), p('mp-trk-p', used.has(look) ? `Number ${t.drivers[look & 1][3]} is taken by ${used.get(look)}.` : `Number ${t.drivers[look & 1][3]}, ${t.engine}. Rating ${t.rating}.`)), myName(), E('div', 'mp-row', btn('back', s ? 'Back to the lobby' : 'Done', () => go(''))))];
     }
+    // ----- open races: a board of what is on, and what to do -----
+    const LAPS = { short: 'Up to 3 laps', medium: '4 to 8 laps', long: '9 laps or more' };
+    const seats = r => E('span', 'mp-seats', { role: 'img', 'aria-label': `${r.people} of ${r.max} places taken` }, Array.from({ length: r.max }, (_, k) => E('i', k < r.people ? 'on' : '')));
+    const ago = r => (r.racing ? 'Racing now' : r.left != null ? ['Starts in ', secs(r.left * 1000, 'mp-in-s'), ' s'] : r.people < 2 ? 'Waiting for one more' : 'In the lobby');
+    const what = r => (KIND[r.kind] ? KIND[r.kind][0] : 'Race') + (r.kind === 'attack' ? `, ${r.mins} minutes` : r.kind === 'knockout' ? `, ${r.field} cars` : `, ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`);
+    const cannot = r => (r.why === 'full' ? 'Full' : r.why === 'racing' ? 'Closed until they are back' : r.why ? 'You were removed' : '');
+    function openView() {
+      const o = O(), st = o.state(), all = st.list, f = st.filters, F = [['mode', 'Handling', ['arcade', 'sim'], v => NAMES.mode[1][v]], ['kind', 'Kind', o.allowed('kind'), v => KIND[v] && KIND[v][0]], ['laps', 'Length', ['short', 'medium', 'long'], v => LAPS[v]], ['track', 'Circuit', [...new Set(all.map(r => r.track.id).concat(f.track || []))], v => (o.tracks().find(t => t.id === v) || {}).name], ['free', 'Places', [true], () => 'With a free place']], any = F.some(([k]) => f[k]);
+      const pick = all.find(r => 'r-' + r.code === V.look) || all.find(r => r.can) || all[0], news = M() && M().news(), row = r => it(E('div', 'mp-race' + (r.can ? '' : ' off'), { key: 'r-' + r.code, 'data-fly': 'r-' + r.code, 'aria-disabled': !r.can }, map(r.track.id, 'small'),
+        E('div', 'mp-rn', E('b', '', r.track.name), E('small', '', r.by + '\u2019s race')), E('div', 'mp-rw', E('b', '', what(r)), E('small', '', NAMES.mode[1][r.mode] || '')), E('div', 'mp-rp', seats(r), E('small', '', `${r.people} of ${r.max} drivers`)), E('div', 'mp-rt', E('b', '', r.can ? ago(r) : cannot(r)), r.can && r.racing && E('small', '', 'You watch until it ends')), r.ms == null ? E('span', 'mp-sig none', E('em', '', 'about 60 ms')) : signal(r.ms)),
+        'r-' + r.code, () => { if (!r.can) { snd('back'); return; } told(o.join(r.code)); }, { first: r === pick, focus: () => { if (V.look !== 'r-' + r.code) { V.look = 'r-' + r.code; draw(); } } });
+      const none = (t, small, ...more) => E('div', 'mp-none', { key: 'none' }, E('h2', '', t), p('mp-lead', small), more.length > 0 && E('div', 'mp-row', more)), off = st.at === 'off', busy = st.busy, ready = !off && st.at !== 'opening' && st.at !== 'idle';
+      act = busy || off ? null : { label: 'Quick join', off: st.quickOn === false, fn: () => told(o.quick()) };
+      return [head('Open races'),
+        E('main', 'mp-main mp-open', { key: 'open' }, news && (news.maint || news.news) && p('mp-news', { key: 'news' }, news.maint || news.news), st.at === 'down' && p('mp-news', { key: 'down' }, st.text), st.error && p('mp-err', { key: 'err', role: 'alert' }, st.error),
+          standing(), busy ? E('div', 'mp-none', { key: 'busy' }, E('h2', 'mp-wait', busy.text), p('mp-lead', busy.what === 'host' ? 'Your race is on the list in a moment.' : 'This takes a few seconds.'), E('div', 'mp-row', it(E('div', 'mp-btn', E('span', '', 'Cancel')), 'cancel', () => o.cancel(), { first: 1 })))
+            : off ? none('Not available right now', st.text, btn('retry', 'Try again', () => o.look()), btn('priv', 'Host a private race', host), btn('back', 'Back', () => go('')))
+              : [(st.total > 0 || any) && E('div', 'mp-filters', { key: 'filters' }, F.map(([k, n, A, w]) => A.length > 0 && it(E('div', 'mp-fl' + (f[k] ? ' on' : ''), E('small', '', n), E('b', '', f[k] ? w(f[k]) || 'Any' : 'Any')), 'f-' + k, () => { const i = A.indexOf(f[k]); o.filter({ [k]: i + 1 < A.length ? A[i + 1] : null }); }))),
+                !ready ? p('mp-lead mp-wait', { key: 'wait' }, 'Fetching the list.') : all.length ? E('div', 'mp-races', { key: 'races' }, all.map(row)) : st.total ? none('None of them fits', `There ${st.total === 1 ? 'is one open race' : `are ${st.total} open races`} with other settings.`, btn('all', 'Show all', () => o.filter({ mode: null, kind: null, laps: null, track: null, free: null }))) : none('Nobody has a race open', 'Open one yourself. It is on this list at once, and it starts by itself as soon as two players are ready.')]),
+        !off && E('aside', 'mp-side', { key: 'side' }, pick && !busy ? E('section', 'mp-what', { key: 'what' }, E('div', 'mp-trk', map(pick.track.id, 'hero'), E('div', 'mp-trk-t', E('h2', '', pick.track.name), (a => a && E('p', 'mp-trk-p', flag(a), E('span', '', [a.country, a.km ? a.km.toFixed(3) + ' km' : ''].filter(Boolean).join(', '))))(about(pick.track.id)))), E('dl', 'mp-facts', { key: 'facts' }, [['Host', pick.by], ['Handling', NAMES.mode[1][pick.mode] || ''], ['Cars', String(pick.field)]].map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b))))) : E('section', 'mp-what', { key: 'what' }),
+          E('div', 'mp-do', { key: 'do' }, p('mp-small', 'Strangers can be in these races. Everything runs over a relay, so nobody sees your internet address.'), !busy && [st.quickOn !== false && it(E('div', 'mp-go', { key: 'go' }, E('b', '', 'Quick join'), E('small', '', 'Finds a race for you')), 'go', () => told(o.quick()), { first: !all.length }), E('div', 'mp-row', { key: 'own' }, btn('own', 'Open your own race', hostOpen), btn('back', 'Back', () => go('')))]))];
+    }
+    // what stands against this player and does not keep them out: a line each, opened for the whole of it
+    const kept = () => (M() ? M().mine() : []), shut = d => (d.kind === 'ban' || d.kind === 'hold') && (!d.until || d.until > Date.now());
+    const standing = () => { const L = kept().filter(d => !shut(d) && d.kind !== 'warn' && d.kind !== 'lifted'); return L.length > 0 && E('div', 'mp-stand', { key: 'stand' }, L.slice(0, 2).map(d => it(E('div', 'mp-opt mp-kind', E('span', 'mp-on', d.title, E('small', '', d.text)), E('span', 'mp-ov', E('b', '', 'Details'), icon('right'))), 'd-' + d.act, () => { V.look = 'act' + d.act; draw(); }))); };
+    const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    // one decision: what it says, until when, what the admin wrote, and the way to appeal
+    function notice(d) {
+      const m = M(), out = shut(d), max = m.APPEAL || 300, done = V.repDone;
+      const send = async () => { const t = V.words.trim(); if (!t) { V.err = 'Write a few words first.'; draw(); return; } const q = await m.appeal(d.act, t); V.err = q.ok ? '' : q.text; V.repDone = q.ok ? { text: q.text } : null; if (q.ok) V.words = ''; draw(); };
+      return [head(d.title), E('section', 'mp-in mp-notice', { key: 'act' + d.act }, p('mp-lead', d.text), d.say && E('div', 'mp-quote', E('small', '', 'From the admin'), E('p', '', d.say)),
+        E('dl', 'mp-facts', d.until > 0 && E('div', '', E('dt', '', 'Until'), E('dd', '', when(d.until))), E('div', '', E('dt', '', 'Case'), E('dd', '', d.no)), out && E('div', '', E('dt', '', 'Private rooms'), E('dd', '', 'Work as always'))), error(),
+        done ? p('mp-lead', { key: 'sent', role: 'status' }, done.text) : d.appeal === 'open' ? p('mp-lead', 'Your appeal is waiting for an answer.') : d.appeal === 'answered' ? E('div', 'mp-quote', E('small', '', 'Answer to your appeal'), E('p', '', d.answer)) : d.appeal === 'may' && E('div', 'mp-ap', { key: 'ap' },
+          it(E('label', 'mp-f', E('span', '', `If you think this is wrong, say why. One appeal, ${max} characters at most.`), E('textarea', '', { maxlength: max, rows: 3, 'aria-label': 'Your appeal', 'data-value': V.words })), 'words', () => { const x = root.querySelector('textarea'); if (x) x.focus(); }, { input: v => { V.words = v; } }), btn('send', 'Send the appeal', send)),
+        E('div', 'mp-row', { key: 'acts' }, d.kind === 'warn' || d.kind === 'lifted' ? it(E('div', 'mp-go', E('b', '', 'Understood')), 'go', () => { m.seen(d.act); V.repDone = null; draw(); }, { first: 1 }) : out ? [it(E('div', 'mp-go', E('b', '', 'Host a private race')), 'go', host, { first: 1 }), btn('back', 'Back', () => go(''))] : btn('back', 'Back', () => { V.look = ''; V.err = ''; V.repDone = null; draw(); }, '')))];
+    }
+    // a report: who, then what, then what else can be done. Nobody is told who sent it
+    const leaveReport = () => { V.rep = V.repDone = null; if (over) { V.at = ''; F1.Game.showPause(); } else go(''); };
+    function reportView(s) {
+      const m = M(), q = V.rep, NO = { done: 'You have already reported this driver in this race', many: 'You have sent all your reports for today', unknown: 'Cannot be reported now' }, end = btn('back', over ? 'Back to the race menu' : 'Back', leaveReport);
+      if (V.repDone) return [head(V.repDone.ok ? 'Thank you' : 'Not sent'), E('section', 'mp-in', { key: 'sent' }, p('mp-lead', { role: 'status' }, V.repDone.text), E('div', 'mp-ws', V.repDone.ok && q && s.players.has(q.id) && [!NP.muted(s, q.id) && say('mute', `Mute ${q.name}`, 'Their messages no longer reach you', () => { NP.mute(s, q.id, true); draw(); }), O() && !over && say('block', 'Leave and do not meet again', `You are never put into a race with ${q.name}`, () => { const id = q.id; V.rep = V.repDone = null; V.at = ''; O().block(id); draw(); })], say('done', over ? 'Back to the race menu' : 'Done', '', leaveReport, { first: 1 })))];
+      if (!q) { const L = m.people(s); return [head('Report a driver'), E('section', 'mp-in', { key: 'whom' }, p('mp-lead', L.length ? 'Who was it?' : 'There is nobody to report in this race.'), E('div', 'mp-ws small', L.map(x => (x.can ? E('div', 'mp-w none', { key: 'x' + x.id }, E('b', '', x.name), E('small', '', NO[x.can] || NO.unknown)) : say('w-' + x.id, x.name, '', () => { V.rep = { id: x.id, name: x.name }; draw(); })))), E('div', 'mp-row', end))]; }
+      return [head(`Report ${q.name}`), E('section', 'mp-in', { key: 'why' }, p('mp-lead', 'What did they do? The game adds its own record of the race.'), E('div', 'mp-ws small', m.REASONS.map(x => say('n-' + x.n, x.t, '', async () => { if (V.sending) return; V.sending = true; try { V.repDone = await m.report(s, q.id, x.n); } finally { V.sending = false; } draw(); }))), E('div', 'mp-row', end))];
+    }
     // how a kind of race sets up its lobby, as a small drawing: eight places, how they stand and whose they are
     const drawing = k => E('div', 'mp-draw d-' + k, { 'data-same': k, 'aria-hidden': 'true' }, Array.from({ length: 8 }, () => E('i')));
     function modesView(s) {
-      const N = NP.KINDS, on = s.set.kind || 'race', look = N.includes(V.look) ? V.look : on, LOBBY = { race: 'Eight places on one grid.', teams: 'Two columns, one for each team. Players choose their side.', attack: 'One grid, and a clock instead of laps.', knockout: 'One grid. The number of cars sets the number of laps.', coop: 'Two places, one team. The standings of the teams decide.' };
-      return [head('Kind of race'), E('main', 'mp-main mp-modes', { key: 'modes' }, E('div', 'mp-ws', N.filter(k => KIND[k]).map(k => say('m-' + k, KIND[k][0], KIND[k][1], () => { s.setup({ kind: k }); me.set = s.set; keep(); go(''); V.tab = 'grid'; draw(); }, { first: k === on, focus: () => { if (V.look !== k) { V.look = k; draw(); } } })))), E('aside', 'mp-side mp-look', { key: 'mlook' }, drawing(look), E('div', 'mp-trk-t', E('h2', '', KIND[look][0]), p('mp-lead', LOBBY[look])))];
+      const N = kinds(s), on = s.set.kind || 'race', look = N.includes(V.look) ? V.look : on, LOBBY = { race: 'Eight places on one grid.', teams: 'Two columns, one for each team. Players choose their side.', attack: 'One grid, and a clock instead of laps.', knockout: 'One grid. The number of cars sets the number of laps.', coop: 'Two places, one team. The standings of the teams decide.' };
+      return [head('Kind of race'), E('main', 'mp-main mp-modes', { key: 'modes' }, E('div', 'mp-ws', N.map(k => say('m-' + k, KIND[k][0], KIND[k][1], () => { s.setup({ kind: k }); me.set = s.set; keep(); go(''); V.tab = 'grid'; draw(); }, { first: k === on, focus: () => { if (V.look !== k) { V.look = k; draw(); } } })))), E('aside', 'mp-side mp-look', { key: 'mlook' }, drawing(look), E('div', 'mp-trk-t', E('h2', '', KIND[look][0]), p('mp-lead', LOBBY[look])))];
     }
 
     // ----- drawing -----
     function build() {
       const s = S(), no = Net.can(); act = null; tabs = [];
       if (no) return ['no', [head('Multiplayer'), E('section', 'mp-in', { key: 'no' }, p('mp-lead', no), E('div', 'mp-ws', say('main', 'Back to the menu', '', () => X.go('main'))))]];
+      if (s && (over || V.at === 'report') && M()) { V.at = 'report'; return ['report' + (V.repDone ? 3 : V.rep ? 2 : 1), reportView(s)]; }
+      if (V.at === 'report') V.at = ''; if (s) V.pub = !!s.pub;
+      if (V.at === 'open' && O()) {
+        const L = kept(), d = L.find(d => d.kind === 'warn' || d.kind === 'lifted') || L.find(shut) || L.find(d => V.look === 'act' + d.act); if (d && !s) return ['notice', notice(d)];
+        if (!s || O().state().busy || s.state === 'joining') return ['open', openView()]; V.at = '';
+      }
       if (s && s.host && V.at === 'invite' && V.offer && !s.invites.has(V.offer.id)) { V.at = ''; V.offer = null; } if (s && s.host && V.at === 'joining' && ![...s.invites.values()].some(q => q.state === 'joining')) V.at = '';
       if (s && !s.host && s.state === 'lobby' && (V.at === 'answer' || V.at === 'join')) V.at = '';
       if (!s && !['', 'join', 'car'].includes(V.at) || s && !s.host && !['', 'car', 'answer', 'join'].includes(V.at)) V.at = '';
@@ -392,8 +464,8 @@
       const fresh = name + V.tab !== view; view = name + V.tab; if (!fresh && root.classList.contains('still')) next.classList.add('still');
       if (!fresh && !Skin.still()) for (const e of root.querySelectorAll('[data-fly]')) F.set(e.dataset.fly, e.getBoundingClientRect());
       const typing = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null;
-      patch(root, next);
-      for (const i of root.querySelectorAll('input')) if (i !== typing && i.value !== (i.dataset.value || '')) i.value = i.dataset.value || '';
+      patch(root, next); const list = name === 'open'; if (list !== looking && O()) { looking = list; setTimeout(() => (list ? O().look() : O().leave()), 0); }
+      for (const i of root.querySelectorAll('input, textarea')) if (i !== typing && i.value !== (i.dataset.value || '')) i.value = i.dataset.value || '';
       // (what has moved goes there, it does not jump: a vote to another circuit, a player to another place)
       if (F.size) for (const e of root.querySelectorAll('[data-fly]')) { const a = F.get(e.dataset.fly); if (!a) continue; const b = e.getBoundingClientRect(), x = a.left - b.left, y = a.top - b.top; if (Math.abs(x) + Math.abs(y) > 6) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); }
       UI.items = [...root.querySelectorAll('[data-id]')].map(e => { const id = e.dataset.id, a = acts.get(id); return a && { id, el: e, activate: ev => a.fn(ev), left: a.left, right: a.right, onFocus: a.focus }; }).filter(Boolean);
@@ -402,35 +474,37 @@
       if (UI.items.length) X.setFocus(at, true);
       const f = [tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
-      const b = el.querySelector('.m-bar .m-go'); if (b) { const g = act || (acts.has('go') ? { label: name === 'joined' || name === 'join' ? 'Join' : '', fn: acts.get('go').fn } : null); b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
+      const b = el.querySelector('.m-bar .m-go'); if (b) { const g = act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
       if (fresh) { root.classList.remove('still'); clearTimeout(late); late = setTimeout(() => root.classList.add('still'), 700); if (name !== 'lobby' || !wasId || !wasId.startsWith('tab-')) for (const e of [root, ...root.children]) e.scrollTop = 0; if (name === 'join' && rooms() && !F1.Game.usingPad && !document.body.classList.contains('compact')) { const i = root.querySelector('[data-id=code] input'); if (i) { focusOn('code'); i.focus(); } } }
       if (s && s.state === 'lobby') { const n = s.players.size; if (ready != null && n > ready) snd('select'); ready = n; } else ready = null;
       draw.on = false; if (draw.more) { draw.more = false; draw(); }
     }
-    let bar = null; const key = a => a.track + a.rows.map(r => r.name + r.gap).join();
+    let looking = false, bar = null; const key = a => a.track + a.rows.map(r => r.name + r.gap).join();
     let soon = 0; const later = () => { if (!soon) soon = requestAnimationFrame(() => { soon = 0; draw(); }); };
     const off = Net.on(() => { if (live()) later(); else if (!el.isConnected && scr) off(); });
     // (the vote's seconds run between two messages too)
-    let padWas = false; const tick = setInterval(() => { if (live() && padWas !== !!F1.Game.usingPad) { padWas = !!F1.Game.usingPad; draw(); } if (!el.isConnected) { if (scr && scr.el !== (UI.cur && UI.cur.el)) clearInterval(tick); return; } const s = live() && S(), R = s && NP && s.play && s.play.vote ? NP.room(s) : null, e = R && R.vote && root.querySelector('[data-left]'); if (e) { const t = String(Math.ceil(R.vote.ms / 1000)); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', t <= 5); } } }, 200);
+    let padWas = false; const tick = setInterval(() => { if (looking && !live()) { looking = false; O().leave(); } if (live()) for (const e of root.querySelectorAll('[data-till]')) { const n = Math.max(0, Math.ceil((e.dataset.till - now()) / 1000)), t = String(n); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', n <= 5); } } if (live() && padWas !== !!F1.Game.usingPad) { padWas = !!F1.Game.usingPad; draw(); } if (!el.isConnected) { if (scr && scr.el !== (UI.cur && UI.cur.el)) clearInterval(tick); return; } const s = live() && S(), R = s && NP && s.play && s.play.vote ? NP.room(s) : null, e = R && R.vote && root.querySelector('[data-left]'); if (e) { const t = String(Math.ceil(R.vote.ms / 1000)); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', t <= 5); } } }, 200);
 
+    const isBox = e => e.tagName === 'INPUT' || e.tagName === 'TEXTAREA';
     // mouse and touch: one listener for all that can be chosen
     const hit = ev => { const e = ev.target.closest && ev.target.closest('[data-id]'); return e && root.contains(e) ? UI.items.findIndex(i => i.el === e) : -1; };
     root.addEventListener('mouseover', ev => { if (!live() || document.body.classList.contains('compact')) return; const k = hit(ev); if (k >= 0 && k !== UI.focus) X.setFocus(k); });
-    root.addEventListener('click', ev => { if (!live()) return; const k = hit(ev); if (k < 0) return; X.setFocus(k, true); if (ev.target.tagName === 'INPUT') return; if (ev.target.closest('label')) ev.preventDefault(); snd('select'); UI.items[k].activate(ev); });
+    root.addEventListener('click', ev => { if (!live()) return; const k = hit(ev); if (k < 0) return; X.setFocus(k, true); if (isBox(ev.target)) return; if (ev.target.closest('label')) ev.preventDefault(); snd('select'); UI.items[k].activate(ev); });
     root.addEventListener('input', ev => { const e = ev.target.closest('[data-id]'), a = e && acts.get(e.dataset.id); if (a && a.input) a.input(ev.target.value, ev.target); });
     root.addEventListener('change', ev => { const e = ev.target.closest('[data-id]'), a = e && acts.get(e.dataset.id); if (a && a.done) a.done(ev.target.value, ev.target); });
-    root.addEventListener('focusout', ev => { if (ev.target.tagName === 'INPUT') setTimeout(draw, 0); });
-    root.addEventListener('focusin', ev => { if (ev.target.tagName === 'INPUT') { const k = hit(ev); if (k >= 0) X.setFocus(k, true); } });
+    root.addEventListener('focusout', ev => { if (isBox(ev.target)) setTimeout(draw, 0); });
+    root.addEventListener('focusin', ev => { if (isBox(ev.target)) { const k = hit(ev); if (k >= 0) X.setFocus(k, true); } });
     root.addEventListener('keydown', ev => {
-      const i = ev.target; if (i.tagName !== 'INPUT') return; const id = i.closest('[data-id]').dataset.id;
+      const i = ev.target; if (i.tagName === 'TEXTAREA') { ev.stopPropagation(); if (ev.key === 'Escape' || ev.key === 'Tab') { ev.preventDefault(); i.blur(); focusOn(ev.key === 'Tab' ? 'send' : 'words'); } return; } if (i.tagName !== 'INPUT') return; const id = i.closest('[data-id]').dataset.id;
       if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); if (id === 'code' && V.room) enter(V.room); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); i.blur(); if (id === 'code' && !V.room) back(); } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); i.blur(); UI.focus = UI.items.findIndex(x => x.id === id); F1.UI.key(ev.key === 'ArrowUp' || ev.shiftKey ? 'ArrowUp' : 'ArrowDown'); }
     });
     // a code pasted anywhere on the page is taken where one is waited for
-    const onpaste = ev => { if (!el.isConnected) { removeEventListener('paste', onpaste); return; } if (!live() || ev.target.tagName === 'INPUT') return; const t = (ev.clipboardData && ev.clipboardData.getData('text')) || ''; if (!t) return; const s = S(); if (s && s.host && (V.at === 'invite' || Net.Codes.read(t).kind === 1)) take(t); else if (!s && rooms() && Net.roomOf(t)) enter(t); else if (!s) { V.at = 'join'; join(t); } };
+    const onpaste = ev => { if (!el.isConnected) { removeEventListener('paste', onpaste); return; } if (!live() || isBox(ev.target)) return; const t = (ev.clipboardData && ev.clipboardData.getData('text')) || ''; if (!t) return; const s = S(); if (s && s.host && (V.at === 'invite' || Net.Codes.read(t).kind === 1)) take(t); else if (!s && rooms() && Net.roomOf(t)) enter(t); else if (!s) { V.at = 'join'; join(t); } };
     addEventListener('paste', onpaste);
     const linked = Net.fromLink(); if (linked) { V.link = linked; V.at = 'join'; V.err = ''; const c = Net.Codes.read(linked); if (c.err || !c.same || c.kind !== 0) { V.link = ''; V.err = c.err ? ERR[c.err] : c.kind !== 0 ? ERR.ownGuest : ERR.version; } }
     const asked = Net.fromRoom(); if (asked && !S()) { V.link = ''; V.at = 'join'; V.room = asked; V.asked = rooms() ? 1 : 0; V.err = rooms() ? '' : 'Room codes do not work in this version of the game. Ask the host for a link instead.'; }
-    function back() { const s = S(); if (V.open >= 0) { V.open = -1; draw(); } else if (V.at === 'car') go(''); else if (!s) { if (V.at) { V.link = V.room = ''; V.asked = 0; forget(); go(''); } else if (Net.last && ENDED[Net.last]) { forget(); go(''); } else { forget(); X.go('main'); } } else if (s.host && V.at) go(''); else if (s.state === 'joining') quit(); else leave(); }
+    if (M()) { const un = M().on(() => { if (live()) later(); else if (!el.isConnected && scr) un(); }); }
+    function back() { const s = S(); if (V.at === 'report') { if (V.rep && !V.repDone && over) { V.rep = null; draw(); } else leaveReport(); } else if (V.at === 'open' && O() && O().state().busy) O().cancel(); else if (V.at === 'open' && V.look.startsWith('act')) { V.look = ''; V.err = ''; V.repDone = null; draw(); } else if (V.open >= 0) { V.open = -1; draw(); } else if (V.at === 'car') go(''); else if (!s) { if (V.at) { V.link = V.room = ''; V.asked = 0; forget(); go(''); } else if (Net.last && ENDED[Net.last]) { forget(); go(''); } else { forget(); X.go('main'); } } else if (s.host && V.at) go(''); else if (s.state === 'joining') quit(); else leave(); }
     const tab = d => { if (tabs.length < 2) return false; V.tab = tabs[(tabs.indexOf(V.tab) + d + tabs.length) % tabs.length]; V.open = -1; snd('move'); draw(); focusOn('tab-' + V.tab); return true; };
     const onKey = c => {
       if (c === 'KeyQ' || c === 'PageUp') return tab(-1); if (c === 'KeyE' || c === 'PageDown') return tab(1);
@@ -445,7 +519,7 @@
 
   F1.NetUI = {
     screen, V, E, about,
-    pauseMenu: sure => { const N = F1.Game.net, host = N && N.host; if (N && N.o.watch) return [['WATCH ON', () => F1.Game.resume()], ['BACK TO THE LOBBY', () => N.lobby()], ['LEAVE', sure(() => N.leave())]]; return [['RESUME', () => F1.Game.resume()], [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
+    pauseMenu: sure => { const N = F1.Game.net, host = N && N.host, s = Net.session, rep = M() && s && s.pub ? [['REPORT A DRIVER', () => { V.rep = V.repDone = null; V.at = 'report'; F1.UI.go('net', { back: 'pause' }); }]] : []; if (N && N.o.watch) return [['WATCH ON', () => F1.Game.resume()], ...rep, ['BACK TO THE LOBBY', () => N.lobby()], ['LEAVE', sure(() => N.leave())]]; return [['RESUME', () => F1.Game.resume()], ...rep, [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
     resultMenu: sure => { const s = Net.session; return s && !s.over ? [...(s.host && NP && s.players.size > 1 ? [['REMATCH', () => NP.rematch(s)]] : []), ['BACK TO THE LOBBY', () => F1.Game.net && F1.Game.net.lobby()], ['LEAVE', sure(() => F1.Game.net && F1.Game.net.leave())]] : [['MAIN MENU', () => F1.Game.net && F1.Game.net.leave()]]; },
   };
   void U;
