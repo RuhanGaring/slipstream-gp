@@ -314,7 +314,7 @@
   // AI drivers' make. The AI drivers' times come from where a race weekend alone has them (Game.qualiTimes), from the host
   const seat = (t, d) => t * 2 + d;
   function times(ses, q, o) {
-    let L = []; try { L = F1.Game.qualiTimes ? F1.Game.qualiTimes(ses.local || o.track, o.set.mode === 'sim', o.set.difficulty) : []; } catch (e) { console.warn('net: no times for the AI drivers', e); }
+    let L = []; try { L = F1.Game.qualiTimes ? F1.Game.qualiTimes(ses.local || o.track, o.set.mode === 'sim', o.set.difficulty, o.set.same === 'on') : []; } catch (e) { console.warn('net: no times for the AI drivers', e); }
     const taken = new Set(o.cars.map(c => seat(c[0], c[1]))), all = ses.entry(ses.list()).cars.filter(c => !taken.has(seat(c[0], c[1]))).map(c => seat(c[0], c[1]));
     // (shown one after the other, as if they were out there: after their own lap in one lap, spread over the time else)
     const own = L.filter(r => r[2] > 5 && r[2] < 5000).map(r => [r[0], r[1], r[2], +(o.q === 1 ? 4 + Math.random() * 8 + r[2] : Math.max(r[2] + 5, (0.25 + Math.random() * 0.7) * o.q * 60)).toFixed(1)]); q.ai = own; q.aiRn = o.rn; q.aiOn = new Set(all);
@@ -383,8 +383,15 @@
   // (the host puts a player in a team: as asked, when there is room)
   function sit(ses, id, s) { const q = of(ses), L = ses.list(); if (ses.set.kind !== 'teams' || ses.state !== 'lobby' || !ses.players.has(id) || q.side.get(id) === s || inSide(q, L, s) >= most(L.length)) return; q.side.set(id, s); push(ses); }
   function side(ses, s) { if (ses.host) sit(ses, 0, s ? 1 : 0); else ses.toHost('play', ['side', s ? 1 : 0]); }
-  Net.size = (ses, L) => (ses.set.kind === 'attack' ? L.length : Math.max(ses.set.field, ses.set.kind === 'teams' ? 2 * seats(ses, L) : 0, L.length));
-  Net.needs = (ses, L) => ses.set.kind === 'coop' && (L.length !== 2 || L[0].team !== L[1].team);
+  const size = (ses, L) => (ses.set.kind === 'attack' ? L.length : Math.max(ses.set.field, ses.set.kind === 'teams' ? 2 * seats(ses, L) : 0, L.length));
+  const needs = (ses, L) => ses.set.kind === 'coop' && (L.length !== 2 || L[0].team !== L[1].team);
+  // The grid by the rule 'order', without a qualifying: drawn, or the last race or the championship from the back. cars and
+  // grid as js/net.js entry has them. Whoever was not in it stands behind the others; null: as usual
+  function ranks(ses, L, cars, grid) {
+    const how = ses.set.kind === 'attack' ? 'usual' : ses.set.order, q = of(ses), at = new Map(); if (how === 'random') { const g = grid.slice(), rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return Math.floor(a[0] / 4294967296 * n); }; for (let i = g.length - 1; i > 0; i--) { const j = rnd(i + 1); [g[i], g[j]] = [g[j], g[i]]; } return g; }
+    if (how === 'last' && q.last) q.last.rows.forEach((x, k) => at.set(x.r[3] ? x.key : seat(x.r[1], x.r[2]), k)); else if (how === 'champ' && q.champ && q.champ.done && q.champ.done < q.champ.of) order(q.champ.rows).forEach((r, k) => at.set(r.ai ? seat(r.team, r.driver) : r.key, k)); if (!at.size) return null;
+    const was = c => { const k = L[c] ? L[c].key || (L[c].d ? '' : 'host') : seat(cars[c][0], cars[c][1]); return at.has(k) ? at.get(k) : -1; }; return grid.slice().sort((a, b) => was(b) - was(a) || grid.indexOf(a) - grid.indexOf(b));
+  }
   // whose team each car is in: the players' own, then AI drivers in turn until both are full
   function teams(ses, o) {
     const q = of(ses), n = seats(ses, ses.list()), out = o.cars.map((_, i) => (o.who[i] != null ? q.side.get(o.who[i]) || 0 : -1)), have = s => out.filter(v => v === s).length;
@@ -461,12 +468,13 @@
     }
   }
   Net.plug('play', {
+    size, needs, order: ranks,
+    late: !!NS.WATCH, // (a room stays open while a race is on, js/net.js opened, once js/netsim.js can run a race for somebody who only watches)
     guest: m => fits(FROM_GUEST, m), host: m => fits(FROM_HOST, m), take, start, back,
     enter(ses, p) { issue(ses, p); ses.tellOne(p.id, 'play', ['room', view(ses)]); if (q0(ses).last) tellAfter(ses, p.id); told(ses); push(ses); },
     lost(ses, p) { const q = of(ses); q.auto.delete(p.id); q.said.delete(p.id); q.mute.delete(p.id); q.side.delete(p.id); if (q.vote) q.vote.got.delete(p.id); push(ses); if (q.last) tellAfter(ses); if (q.champ) told(ses); },
     end(ses, why) { const q = of(ses), race = q.R && q.R.race; if (ses.cut && race && race.result) done(ses, q, race); if (ses.host && why === 'left') { save(ses); forget(q); } clearTimeout(q.wait); clearTimeout(q.nextT); q.wait = 0; q.vote = null; unlay(); if (F1.Hints && q.busy && !q.here) F1.Hints.busy(null); },
   });
-  Net.late = !!NS.WATCH; // (a room stays open while a race is on, js/net.js opened, once js/netsim.js can run a race for somebody who only watches)
   Net.on(ses => {
     if (ses && !ses.over && !ses.host) { const q = of(ses); if (!q.base || ses.my.ready) q.base = ses.set; } // (the rules this player last said yes to)
     if (!ses || ses.over) { if (Net.last === 'left' || Net.last === 'kick') put('slip_net_last', null); return; } if (!timer) timer = setInterval(tick, 250);
@@ -571,6 +579,6 @@
     const open = ses.pub && F1.NetOpen ? F1.NetOpen.allowed(r.key) : null, stuck = ui.fixed(ses, r.key), V = r.vals.filter(v => v === r.value || !stuck && (!open || open.includes(v)));
     return Object.assign(r, { vals: V, words: V.map(v => F1.NetSet.word(r.key, v)) });
   });
-  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, rules, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);

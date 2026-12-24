@@ -252,6 +252,12 @@ them out of the room's settings. A race without any has nothing of this file in 
   tyres each player chose. The lights wait until the grid was on screen for 6.5 s (`Net.CFG.GRID`). The result names the
   pole (`after.pole`); there are no points for it. Tests: `node tools/qualitest.js`, `node tools/playtest.js quali`.
 
+The grid without a qualifying (`order`, js/netplay.js `ranks`): as usual (AI drivers by strength, the players together at the
+front, in the middle or at the back), every car by lot, the last race from the back, or the championship from the back. Who
+was not in the last race or has no points row yet stands behind the others, and the first race starts as usual. Equal cars
+(`same`, `cfg.oneCar`): the power, wing and weight of one team's car for all, js/race.js `teamSpec`; the AI drivers' times in
+qualifying follow. `field: 0`: the players alone, whatever places are free.
+
 Two kinds need nothing of the race itself and live in js/netplay.js alone:
 
 - Team race (`kind: 'teams'`): two teams of two cars or more. A player asks for a seat (`side`), the host gives it while the

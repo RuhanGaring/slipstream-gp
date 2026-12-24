@@ -17,9 +17,13 @@
     quali: { group: 'race', name: 'Qualifying', say: x => (x.set.quali ? (x.set.quali === 1 ? 'Everybody has one timed lap.' : 'Everybody has five minutes for a best lap.') + ' The times make the grid. The road is always dry' : 'Nobody drives for the grid. Players start decides where you stand'), def: 0, vals: [0, 1, 5], text: { 0: 'Off', 1: 'One lap', 5: '5 minutes' }, on: s => s.kind !== 'attack' },
     laps: { group: 'race', name: 'Laps', say: 'The length of the race', def: 3, vals: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], on: plain },
     mins: { group: 'race', name: 'Time', say: 'The best lap in this time wins', def: 5, vals: [3, 5, 8, 12, 20], on: s => s.kind === 'attack', text: v => v + ' minutes' },
-    field: { group: 'race', name: 'Cars on the grid', say: 'AI drivers fill the places the players leave free', def: 10, vals: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], can: s => (s.kind === 'knockout' ? v => v <= 10 : s.kind === 'teams' ? v => v >= 4 : null), on: s => s.kind !== 'attack' },
-    difficulty: { group: 'race', name: 'AI drivers', say: 'How quick the AI drivers are', def: 2, vals: D.ORDER, text: v => low(D.DIFFICULTY[v].name), on: s => s.kind !== 'attack' },
-    front: { group: 'race', name: 'Players start', say: 'Where the players stand among the AI drivers', def: 'middle', vals: ['front', 'middle', 'back'], text: { front: 'At the front', middle: 'In the middle', back: 'At the back' }, on: s => s.kind !== 'attack' && !s.quali },
+    field: { group: 'race', name: 'Cars on the grid', say: x => (x.set.field ? 'AI drivers fill the places the players leave free' : 'No AI drivers, whatever places are free'), text: v => (v ? String(v) : 'Players only'), def: 10, vals: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20], can: s => (s.kind === 'knockout' ? v => v <= 10 : s.kind === 'teams' || s.kind === 'coop' ? v => v >= 4 : null), on: s => s.kind !== 'attack' },
+    difficulty: { group: 'race', name: 'AI drivers', say: 'How quick the AI drivers are', def: 2, vals: D.ORDER, text: v => low(D.DIFFICULTY[v].name), on: s => s.kind !== 'attack' && s.field > 0 },
+    // (js/netplay.js ranks: the first race of a room has no last one, and starts as usual)
+    order: { group: 'race', name: 'Starting order', say: x => ({ usual: 'The AI drivers stand by their strength', random: 'Every car draws its place', last: 'The winner of the last race starts at the back', champ: 'Whoever leads the championship starts at the back' })[x.set.order], def: 'usual', vals: ['usual', 'random', 'last', 'champ'], text: { usual: 'Usual', random: 'Random', last: 'Last race reversed', champ: 'Championship reversed' }, can: s => (s.champ > 0 ? null : v => v !== 'champ'), on: s => s.kind !== 'attack' && !s.quali },
+    front: { group: 'race', name: 'Players start', say: 'Where the players stand among the AI drivers', def: 'middle', vals: ['front', 'middle', 'back'], text: { front: 'At the front', middle: 'In the middle', back: 'At the back' }, on: s => s.kind !== 'attack' && !s.quali && s.order === 'usual' && s.field > 0 },
+    // (js/race.js teamSpec: power, wing and weight of the same car for all; looks stay as they are)
+    same: { group: 'race', name: 'Cars', say: x => (x.set.same === 'on' ? 'Every car is equally quick. Only looks differ, and car setups count' : 'Some teams have a quicker car than others'), def: 'off', vals: ['off', 'on'], text: { off: 'As rated', on: 'All equal' } },
     champ: { group: 'race', name: 'Championship', say: 'Points count over this many races', def: 0, vals: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], can: s => (s.kind === 'coop' ? v => v > 0 : null), text: v => (v ? v + ' races' : 'Off') },
     help: { group: 'race', name: 'Catch-up help', say: 'A little more power for a player who is behind the other players', def: 'off', vals: ['off', 'on'], text: { off: 'Off', on: 'On' }, on: s => s.kind !== 'attack' },
     weather: { group: 'weather', of: 'weather', def: 'dry', vals: ['dry', 'sunny', 'cloudy', 'rain', 'mixed'], can: s => (rains(s) ? null : v => v !== 'rain' && v !== 'mixed') },
@@ -39,8 +43,9 @@
   // What the kind of race or the handling changes in a set, and the sentence that says so in the lobby
   const FIX = [
     ['weather', 'cloudy', 'Rain needs simulation handling. The weather is now cloudy.'], ['damage', 'off', 'Damage to the front wing alone needs simulation handling. Damage is now off.'],
-    ['field', s => (s.kind === 'knockout' ? 10 : 4), s => (s.kind === 'knockout' ? 'Elimination is for 10 cars at most. There are now 10.' : 'A team race needs 4 cars at least. There are now 4.')],
+    ['field', s => (s.kind === 'knockout' ? 10 : 4), s => (s.kind === 'knockout' ? 'Elimination is for 10 cars at most. There are now 10.' : s.kind === 'coop' ? 'Two against the AI needs AI drivers. There are now 4 cars.' : 'A team race needs 4 cars at least. There are now 4.')],
     ['champ', 3, 'Two against the AI is a championship. It is now over 3 races.'], ['safetyCar', 'off', s => (s.kind === 'attack' ? 'There is no safety car in a time attack.' : 'There is no safety car in an elimination.')],
+    ['order', 'usual', 'The championship makes the starting order only when there is one. The order is now the usual one.'],
   ];
   // A set as it can be raced, out of whatever is given. notes: takes a sentence for everything that had to be changed
   function clean(s, notes) {

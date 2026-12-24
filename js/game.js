@@ -1448,7 +1448,7 @@
   // About a second of work, so it runs once a weekend, behind the loading screen.
   function timeAiLap(trackId, sim, code, o) {
     const R = o || Game.raceDefaults, f = o || Game.flow;
-    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false }, std: !!o });
+    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false }, std: !!o, oneCar: !!(o && o.oneCar) });
     const c = race.cars.find(x => x.driver.code === code);
     if (!c) return null;
     race.cars = [c]; race.order = [c]; race.player = c; race.autoPlayer = true;
@@ -1472,12 +1472,13 @@
     const tr = Race.getTrack(W.track), R = o || Game.raceDefaults, sim = o ? o.sim : Game.flow.mode === 'sim';
     const diff = F1.Data.DIFFICULTY[R.difficulty == null ? 2 : R.difficulty];
     const gripK = sim ? 1 : 1.12;
+    const specFor = I => Race.teamSpec(o && o.oneCar ? F1.Data.TEAMS[0] : I.team);
     W.ai = {};
     for (const code in W.info) {
       if (code === W.me) continue;
       const I = W.info[code];
       const pace = U.clamp(diff.pace * (0.97 + (I.skill - 0.95) * 0.75) / 0.9875, 0.5, 1) * gripK;
-      const spec = Object.assign({}, F1.Car.SPEC, Race.teamSpec(I.team));
+      const spec = Object.assign({}, F1.Car.SPEC, specFor(I));
       if (diff.power) spec.power *= diff.power;
       W.ai[code] = F1.Raceline.lapTime(tr, tr.line, spec, Object.assign(Race.planOpts(tr, sim, pace), { real: true }));
     }
@@ -1491,7 +1492,7 @@
       // qualifying spreads (the plan put one car 5 per cent off at Varenna), eased in rather than
       // cut off, so the slowest are not tied at the limit either.
       const m0 = W.ai[codes[codes.length >> 1]];
-      const powerOf = code => Race.teamSpec(W.info[code].team).power;
+      const powerOf = code => specFor(W.info[code]).power;
       const r = {};
       for (const code of codes) r[code] = W.ai[code] / m0;
       for (let a = 0; a < codes.length;) {
@@ -1522,8 +1523,8 @@
   // a session's best of a few runs: driver error shrinks the more consistent they are
   const qTime = (W, code, seg) => { const err = Math.abs(gauss()) * 0.0035 * (1.6 - W.info[code].skill); return W.ai[code] * W.aiK * (1 - 0.0025 * seg + err); };
   // every AI driver's time for the grid of a multiplayer race: [[team, driver, s]]. (About a second of work, behind the loading screen)
-  Game.qualiTimes = (track, sim, difficulty) => {
-    const W = { track, sim, difficulty, me: null, info: {}, ai: null, team: 0, driver: 0, field: 20 }, at = {};
+  Game.qualiTimes = (track, sim, difficulty, oneCar) => {
+    const W = { track, sim, difficulty, oneCar, me: null, info: {}, ai: null, team: 0, driver: 0, field: 20 }, at = {};
     F1.Data.TEAMS.forEach((t, i) => t.drivers.forEach((d, k) => { W.info[d[2]] = { code: d[2], team: t, skill: d[4] }; at[d[2]] = [i, k]; }));
     aiBaseTimes(W);
     return Object.keys(W.info).map(c => [...at[c], +qTime(W, c, 0).toFixed(3)]);
