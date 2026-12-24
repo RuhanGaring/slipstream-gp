@@ -29,7 +29,7 @@
   // being laid out for a monitor, the keyboard hints give way to a bar of real buttons along
   // the bottom (back, and the screen's main action), and a tap on a circuit, team or driver
   // shows it first; SELECT, or a second tap, takes it.
-  const compact = () => !!((F1.Game && F1.Game.mobile && F1.Game.mobile()) || innerWidth < 900 || innerHeight < 520);
+  const compact = () => !!((F1.Game && F1.Game.mobile && F1.Game.mobile()) || innerWidth < 900 || innerHeight < 600);
   function applyCompact() { document.body.classList.toggle('compact', compact()); }
   addEventListener('resize', applyCompact);
   function actionBar(scr) {
@@ -152,6 +152,18 @@
     return best;
   }
 
+  // scr.page: a page to read with its buttons at the foot. In a window it does not fit, up and down move it: down until its
+  // end is reached, up once no button lies above the one in focus
+  function turn(el, c) {
+    const d = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0, at = UI.items[UI.focus];
+    if (!d || el.scrollHeight <= el.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
+    if (d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0) return false;
+    const y = it => it.el.getBoundingClientRect().top;
+    if (d < 0 && at && UI.items.some(it => it !== at && it.el.offsetParent && y(it) < y(at) - 4)) return false;
+    el.scrollBy(0, d * 80);
+    return true;
+  }
+
   // a name being typed (genRename): the keyboard's own keys stay in its box, so what comes here is a gamepad's
   let editing = null;
   function key(code) {
@@ -163,6 +175,7 @@
     // (a gamepad moves on from a box it had opened for typing)
     const box = document.activeElement;
     if (box && box.tagName === 'INPUT' && scr.el.contains(box)) box.blur();
+    if (scr.page && turn(scr.el, code)) return true;
     if (scr.onKey && scr.onKey(code)) return true;
     const it = UI.items[UI.focus];
     const nav = scr.nav || 'v';
@@ -659,7 +672,7 @@
       tbl.scrollBy(0, d); tro.scrollBy(0, d);
       return true;
     };
-    return { el, items: [{ el: back, activate: doBack }], back: doBack, top: true, onKey };
+    return { el, items: [{ el: back, activate: doBack }], back: doBack, top: true, page: true, onKey };
   };
 
   S.mode = () => {
@@ -1950,8 +1963,8 @@
     const k = s => s.split(' ').map(x => `<span class="key">${x}</span>`).join('');
     const rows = (arr) => arr.map(([a, b]) => `<div class="ctl"><span>${a}</span><span class="k">${k(b)}</span></div>`).join('');
     const g = h('div', 'ctl-grid');
-    const touchRows = compact() ? `<div class="crumbs c-first">TOUCH</div>${rows([['Steer', 'LEFT PAD'], ['Gas / brake', 'RIGHT PEDALS'], ['Overtake / pit', 'OVT PIT'], ['Camera / pause', 'CAM II']])}` : '';
-    g.innerHTML = `<div>${touchRows}<div class="crumbs ${compact() ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')]]); })()}</div>
+    const touch = document.body.classList.contains('mobile'), touchRows = touch ? `<div class="crumbs c-first">TOUCH</div>${rows([['Steer', 'LEFT PAD'], ['Gas / brake', 'RIGHT PEDALS'], ['Overtake / pit', 'OVT PIT'], ['Camera / pause', 'CAM II']])}` : '';
+    g.innerHTML = `<div>${touchRows}<div class="crumbs ${touch ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')]]); })()}</div>
       <div><div class="crumbs c-first">GENERAL</div>${rows([['Pause', 'ESC'], ['Camera mode', 'C'], ['Tilt camera', '- / +'], ['Turn camera', '[ / ]'], ['Reset camera angle', '\\'], ['Zoom near / standard / far', 'Z'], ['Mouse steering on / off', 'RMB'], ['Mute', 'M'], ['Hide HUD', 'H'], ['Menu select', 'ENTER'], ['Back', 'ESC']])}
       <div class="crumbs c-next">GAMEPAD</div>${rows([['Steer', 'LS'], ['Throttle / brake', 'RT LT'], ['Overtake / pit', 'A Y'], ['Gears', 'RB LB'], ['Flashback', 'VIEW'], ['Reset car', 'X'], ['Pause', 'START']])}
       <div class="crumbs c-next">RACING WHEEL</div>${rows([['Calibrate, map buttons, force feedback', 'WHEEL SETTINGS']])}</div>`;
@@ -1964,7 +1977,7 @@
     wrap.appendChild(back);
     el.appendChild(wrap);
     const doBack = () => { if (o.back === 'pause') F1.Game.showPause(); else go(o.back || 'main'); };
-    return { el, items: [{ el: kb, activate: () => go('keys', { back: o.back }) }, { el: wb, activate: () => go('wheel', { back: o.back, from: 'controls' }) }, { el: back, activate: doBack }], back: doBack, top: true };
+    return { el, items: [{ el: kb, activate: () => go('keys', { back: o.back }) }, { el: wb, activate: () => go('wheel', { back: o.back, from: 'controls' }) }, { el: back, activate: doBack }], back: doBack, top: true, page: true };
   };
 
   // ---------- keyboard mapping ----------
