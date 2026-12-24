@@ -11907,33 +11907,6 @@ void main() {
     // thousand times white, and the motion blur and bloom turned them into a one-frame flash.
     '  float ps = size * scale / -mv.z, pd = max(2.0, ps); vC.a *= min(1.0, ps * ps / (pd * pd));',
     '  gl_PointSize = pd; gl_Position = projectionMatrix * mv; vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;', '#include <logdepthbuf_vertex>', '}'].join('\n');
-  // A puff of smoke, dust or spray (sparks keep the plain dot above). Each is a ragged billow of its own, cut from one
-  // tiling noise (puffTex) by its seed (aS.x), turning slowly as it ages (aS.y), round enough for the light: brighter
-  // where it faces the sun and the sky. The sun reaches it only where the sun's shadow maps say so (read at the corner,
-  // three places across the puff): in the shade of a stand or a tunnel's mouth it hangs in the sky's light alone.
-  // (Until 2026-12-24 every puff was the same soft round dot in full sun everywhere: a plume read as a string of balls.)
-  const PUFF_VS = PT_VS
-    .replace('attribute float size;', 'attribute float size; attribute vec2 aS; varying vec4 vP; varying float vVis; uniform sampler2D uSh[3]; uniform mat4 uShM[3]; uniform int uShOn;')
-    .replace('#include <common>', ['#include <common>\n#include <packing>',
-      'float shIn(sampler2D m, mat4 M, vec3 p, out bool ok) { vec4 c = M * vec4(p, 1.0); c.xyz /= c.w; ok = all(greaterThan(c.xy, vec2(0.0))) && all(lessThan(c.xy, vec2(1.0))) && c.z < 1.0; return ok ? step(c.z - 0.003, unpackRGBAToDepth(textureLod(m, c.xy, 0.0))) : 1.0; }',
-      'float shAll(vec3 p) { bool ok; float v = shIn(uSh[0], uShM[0], p, ok); if (!ok) v = shIn(uSh[1], uShM[1], p, ok); if (!ok) v = shIn(uSh[2], uShM[2], p, ok); return v; }'].join('\n'))
-    .replace('gl_PointSize = pd;', 'float an = 6.2832 * fract(aS.x * 7.13) + (fract(aS.x * 3.7) - 0.5) * 1.6 * aS.y; vP = vec4(cos(an), sin(an), fract(aS.x * vec2(13.31, 5.77)));\n'
-      + '  vVis = 1.0; if (uShOn > 0) { vec3 sR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * size * 0.3; vVis = (shAll(position + vec3(0.0, size * 0.2, 0.0)) + shAll(position + sR) + shAll(position - sR)) / 3.0; }\n  gl_PointSize = pd;');
-  let _puffT = null;
-  function puffTex() { // r: the billows, g and b: their slope (0.5 flat); a 128 px tile
-    if (_puffT) return _puffT;
-    const n = 128, h = new Float32Array(n * n), d = new Uint8Array(n * n * 4), R = U.rng(4241), cell = {};
-    const rnd = (q, seed) => cell[q + '_' + seed] || (cell[q + '_' + seed] = Float32Array.from({ length: q * q * 2 }, () => R()));
-    const val = (x, y, q, sd) => { const A = rnd(q, sd), fx = x * q, fy = y * q, i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), at = (p, r) => A[(((r % q) + q) % q * q + ((p % q) + q) % q) * 2]; return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; };
-    const wor = (x, y, q, sd) => { const A = rnd(q, sd), fx = x * q, fy = y * q, i = Math.floor(fx), j = Math.floor(fy); let m = 9; for (let r = -1; r < 2; r++) for (let p = -1; p < 2; p++) { const k = ((((j + r) % q) + q) % q * q + (((i + p) % q) + q) % q) * 2, dx = i + p + A[k] - fx, dy = j + r + A[k + 1] - fy; m = Math.min(m, dx * dx + dy * dy); } return 1 - Math.min(1, Math.sqrt(m)); };
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = x / n, b = y / n, wx = a + 0.05 * (val(a, b, 5, 9) - 0.5), wy = b + 0.05 * (val(a, b, 5, 8) - 0.5);
-      h[y * n + x] = 0.34 * wor(wx, wy, 4, 1) + 0.2 * wor(wx, wy, 9, 2) + 0.1 * wor(wx, wy, 19, 3) + 0.24 * val(wx, wy, 6, 4) + 0.12 * val(wx, wy, 14, 5); }
-    let lo = 9, hi = -9; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const k = y * n + x, at = (p, q) => h[((q + n) % n) * n + (p + n) % n], s = 5 / (hi - lo);
-      d[k * 4] = Math.round(255 * (h[k] - lo) / (hi - lo)); d[k * 4 + 1] = U.clamp(Math.round(127.5 + 127.5 * s * (at(x - 1, y) - at(x + 1, y))), 0, 255); d[k * 4 + 2] = U.clamp(Math.round(127.5 + 127.5 * s * (at(x, y - 1) - at(x, y + 1))), 0, 255); d[k * 4 + 3] = 255; }
-    const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-    return (_puffT = t);
-  }
   const PT_FS = [
     'uniform sampler2D map; uniform float gain; varying vec4 vC; varying float vW; varying vec3 vRay; uniform vec3 uSunDir; uniform float uSunF;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
     // (drawn in the post stack's smoke layer, js/r3-post.js FXU, with no depth buffer: hidden by the
@@ -11951,25 +11924,14 @@ void main() {
     '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
     // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
     '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
-  // (q: the place on the puff, up is up; th: how thick a ball is there; nz: the noise's height and slope. The coverage
-  // adds up to what the plain dot's did, a third of its disc, so plumes keep their density)
-  const PUFF_FS = PT_FS
-    .replace('uniform sampler2D map;', 'uniform sampler2D map; varying vec4 vP; varying float vVis;')
-    .replace('  float a = texture2D(map, gl_PointCoord).a;', [
-      '  vec2 q = vec2(gl_PointCoord.x * 2.0 - 1.0, 1.0 - gl_PointCoord.y * 2.0); float r2 = dot(q, q); if (r2 >= 1.0) discard; float th = 1.0 - r2;',
-      '  vec2 qr = vec2(vP.x * q.x - vP.y * q.y, vP.y * q.x + vP.x * q.y); vec3 nz = texture2D(map, qr * 0.21 + vP.zw).rgb; vec2 sl = nz.gb * 2.0 - 1.0; sl = vec2(vP.x * sl.x + vP.y * sl.y, vP.x * sl.y - vP.y * sl.x);',
-      '  float a = smoothstep(0.0, 1.0, th * 1.15) * smoothstep(0.18, 0.92, nz.r * 0.75 + th * 0.42);',
-      '  vec3 pn = normalize(vec3(q * 0.8 + sl * 0.75, sqrt(th) + 0.25)), sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz, uv3 = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;',
-      '  float wr = 0.5 + 0.5 * dot(pn, sv); ph = (1.0 - uSunF) * (0.9 + 0.3 * dot(pn, uv3)) + uSunF * vVis * mix(0.45 + 1.1 * wr * wr, 1.0, 0.35) * (ph - 1.0 + uSunF) / max(uSunF, 1e-4);'].join('\n'));
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
   function pointsLayer(n, additive) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('rgba', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    if (!additive) g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
-      uniforms: Object.assign({ map: { value: additive ? T.soft() : puffTex() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, additive ? {} : { uSh: { value: [null, null, null] }, uShM: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] }, uShOn: { value: 0 } }, FXU0()), vertexShader: additive ? PT_VS : PUFF_VS, fragmentShader: additive ? PT_FS : PUFF_FS,
+      uniforms: Object.assign({ map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
@@ -12004,7 +11966,6 @@ void main() {
   function wipe() { if (!renderer || ctxLost) return; const t = renderer.getRenderTarget(); renderer.setRenderTarget(null); renderer.clear(); renderer.setRenderTarget(t); }
   function clearFx() { F1.R3Dirt.clear(); }
 
-  let puffSd = 0;
   let SPRAY_K = 1; const SMOKE_K = 0.76; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
   // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
   // open sky, with sky behind it too, is as bright as that light allows; the floodlights hang overhead and little of
@@ -12032,7 +11993,7 @@ void main() {
         const dirt = !!p.dirt, wet = p.up != null;
         // (dust off gravel or dry turf, js/game.js carEffects, hangs low behind the wheels)
         sm.position.setXYZ(ns, p.x, (p.z || 0) + (dirt ? 0.1 + r * 0.38 + f * 0.2 : 0.25 + r * 0.45 + f * (p.up || 1.4)), p.y);
-        sm.size.setX(ns, r * (dirt ? 1.2 : 1.5)); sm.aS.setXY(ns, p.sd || (p.sd = (puffSd = (puffSd + 0.6180339887) % 1) + 1e-4), f);
+        sm.size.setX(ns, r * (dirt ? 1.2 : 1.5));
         const rgb = p.rgb || (p.rgb = p.col.split(',').map(Number)), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
         sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 * U.smooth(Math.min(1, p.t / 0.16)) : wet ? 0.8 : 0.55)); // (dust thickens as it is left behind: thick from the first it veiled the tyre's foot, which is darkest, and paled it)
         ns++;
@@ -12044,12 +12005,7 @@ void main() {
       }
     }
     fx.smokeN = ns; fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
-    if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = sm.aS.needsUpdate = true; }
-    { // the sun's shadow maps, for the puffs in the shade of something (none by night, nor where one is missing)
-      const u = fx.smoke.material.uniforms, SH = F1.R3Shadow && F1.R3Shadow.S; let on = 0;
-      if (ns && SH && renderer.shadowMap.enabled) for (let k = 0; k < 3; k++) { const l = SH.lights[Math.min(k, (SH.q.n || 3) - 1)]; if (!l || !l.castShadow || !l.shadow.map) { on = 0; break; } u.uSh.value[k] = l.shadow.map.texture; u.uShM.value[k].copy(l.shadow.matrix); on = 1; }
-      u.uShOn.value = on;
-    }
+    if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = true; }
     if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = true; }
     const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(_dbSize).y) * camera.projectionMatrix.elements[5] / 2;
     fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
