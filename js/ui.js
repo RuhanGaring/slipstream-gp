@@ -157,14 +157,17 @@
     return best;
   }
 
-  // scr.page: a page to read with its buttons at the foot. In a window it does not fit, up and down move it: down until its
-  // end is reached, up once up leads to no other button
+  // scr.page: a page to read. In a window it does not fit, up and down move it: down once the next button is not in sight,
+  // until the end is reached, up once up leads to no other button
   function turn(scr, c) {
     const el = scr.el;
     const d = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0, k = UI.focus;
     if (!d || el.scrollHeight <= el.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
     if (d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0) return false;
-    if (d < 0 && UI.items[k]) { const to = scr.nav === 'spatial' ? near(UI.items, k, 0, -1) : beside(k, -1); if (to >= 0 && to !== k) return false; }
+    if (UI.items[k]) {
+      const to = scr.nav === 'spatial' ? near(UI.items, k, 0, d) : beside(k, d), r = to >= 0 && to !== k ? UI.items[to].el.getBoundingClientRect() : null;
+      if (r && (d < 0 || r.height && r.top >= 0 && r.bottom <= innerHeight)) return false;
+    }
     el.scrollBy({ top: d * 80, behavior: 'instant' }); // (a smooth one starts again with each press and hardly gets anywhere)
     return true;
   }
