@@ -54,7 +54,7 @@
   const odd = s => (NP && NP.differs && NP.differs(s)) || [];
   // why the race cannot start yet, for host and guest alike: '' when it can
   function why(s) {
-    const L = s.list(), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && !p.away), you = p => p.id === s.me;
+    const o = s.pub && O() && O().room(s), far = (o && o.far) || [], L = s.list().filter(p => !far.includes(p.id)), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && !p.away), you = p => p.id === s.me;
     if (!T) return s.host ? 'Choose a circuit first.' : 'The host is choosing a circuit.';
     if (!T.print && s.host) return 'Getting the circuit ready.';
     if (s.host && s.wait() === 'pair') return 'This needs exactly two players.';
