@@ -151,7 +151,8 @@ length stands; the host can end the championship early. All machines get the fin
   for the championship and for the wins against friends. Below that it does not, and the round is driven again. `after.cut` tells everybody.
 - The host's page reloads: the room (settings, circuit, code with its key, players' keys, the table, and every five seconds
   how the race stands) is in the host's browser (`slip_net_room`). The same tab opens it again by itself when the page
-  went less than a minute ago (`comeback`, `slip_net_tab`); the race that was on is treated like one cut short, as it stood
+  went less than `CFG.back` ago (`comeback`, `slip_net_tab`), as soon as the menus are there. The game itself loads for a
+  minute or more after that: the guests come in meanwhile and are told so (`room.load`); the race that was on is treated like one cut short, as it stood
   up to five seconds before. Otherwise a championship can be continued from the first page for 12 hours, any other room
   for a quarter of an hour (`saved`, `kept`). Leaving on purpose forgets the room, but not a championship under way.
 - Wins against each friend are counted in the player's own browser only (`slip_net_wins`), by the name the friend had.

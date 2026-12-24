@@ -2533,7 +2533,10 @@
   // (a page loaded anew by the host of a room: back into the room without asking, js/netplay.js comeback)
   try {
     if (sessionStorage.getItem('slip_net_tab')) {
-      const w = setInterval(() => { if (!(window.__game && window.__game.ready)) return; clearInterval(w); const here = () => F1.Game.state === 'menu' && UI.cur && UI.cur.id !== 'net'; if (here()) netFiles().then(() => { if (here() && F1.NetPlay.comeback()) go('net'); }, () => { netP = null; }); }, 200);
+      const when = (f, then) => { const w = setInterval(() => { if (f()) { clearInterval(w); then(); } }, 100); };
+      when(() => F1.Game && F1.Game.state === 'menu', () => netFiles().then(() => {
+        const s = F1.NetPlay.comeback(); if (s) when(() => window.__game && window.__game.ready, () => { F1.NetPlay.loaded(s); if (F1.Game.state === 'menu' && UI.cur && UI.cur.id === 'title') go('net'); });
+      }, () => { netP = null; }));
     }
   } catch (e) { /* no storage */ }
   // (an invitation opened in a page that has the game already)
