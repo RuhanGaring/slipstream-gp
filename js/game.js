@@ -2277,6 +2277,7 @@
   }
   // (max over 1: the poses carried on past the last step, while the sim's thread's answer is on its way)
   let scAhead = 0; // (and the safety car, which keeps no earlier pose: that much of a step on from its last, js/render3d.js scMove)
+  const _drawn = { x: 0.5, y: 0.5, h: 0.5 };
   function blendPoses(race, a, max = 1) {
     if (window.__noInterp) return;
     a = Math.max(0, Math.min(max, a));
@@ -2288,8 +2289,10 @@
       const q = c._pp; if (!q || (c.x - q.x) ** 2 + (c.y - q.y) ** 2 > 25) { if (c._real) c._real.on = false; continue; } // teleported: no blend
       const r = c._real || (c._real = { on: false, x: 0.5, y: 0.5, h: 0.5, zh: 0.5, pitch: 0.5, roll: 0.5 });
       savePose(r, c); r.on = true;
+      // (multiplayer: past the last step with the speed it was gaining, js/netsim.js drawn: straight on, a car beside one's own moved to and fro by centimetres whenever an answer was late)
+      if (Game.net) { const o = F1.NetSim.drawn(_drawn, q, r, c._dm || (c._dm = {}), a, Game.net.steps0()); c.x = o.x; c.y = o.y; c.h = o.h; } else {
       c.x = q.x + (c.x - q.x) * a; c.y = q.y + (c.y - q.y) * a;
-      c.h = q.h + U.wrapAngle(c.h - q.h) * a;
+      c.h = q.h + U.wrapAngle(c.h - q.h) * a; }
       c.zh = q.zh + (c.zh - q.zh) * a; c.pitch = q.pitch + (c.pitch - q.pitch) * a; c.roll = q.roll + (c.roll - q.roll) * a;
     }
   }
