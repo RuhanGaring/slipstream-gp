@@ -134,9 +134,12 @@
   const nameOf = id => { let d = null; try { d = F1.Tracks.byId(id); } catch (e) { /* none */ } return d ? NS.cleanName(d.name, 40) || 'Circuit' : 'Circuit'; };
   function tracks() { const T = F1.Tracks, out = (T.CIRCUITS && T.CIRCUITS.length ? T.CIRCUITS : []).map(d => ({ id: d.id, name: d.name })), have = new Set(out.map(d => d.id)), M = get('slip_maps', []); for (const m of Array.isArray(M) ? M : []) if (m && typeof m.id === 'string' && !have.has(m.id) && TRACK.test(m.id)) out.push({ id: m.id, name: NS.cleanName(m.name || m.id, 40) }); return out; }
   // what a setting may be in an open race: short enough for people who do not know each other and for the relay's login
-  const allowed = k => { const A = Net.SETS[k] || []; return k === 'laps' ? A.filter(v => v <= P.laps) : k === 'mins' ? A.filter(v => v <= P.mins) : k === 'champ' ? [0] : k === 'kind' ? A.filter(v => KINDS.includes(v)) : k === 'ghosts' && A.includes('on') ? ['on'] : A; };
+  // (what is the same in every open race: a ghost for whoever stands still, and penalties for causing a collision on normal.
+  // The host cannot change them, and a guest's game takes nothing else from a host)
+  const FIX = { ghosts: 'on', collisions: 'normal' }, same = s => { for (const k in FIX) if ((Net.SETS[k] || []).includes(FIX[k])) s[k] = FIX[k]; return s; };
+  const allowed = k => { const A = Net.SETS[k] || []; return k === 'laps' ? A.filter(v => v <= P.laps) : k === 'mins' ? A.filter(v => v <= P.mins) : k === 'champ' ? [0] : k === 'kind' ? A.filter(v => KINDS.includes(v)) : A.includes(FIX[k]) ? [FIX[k]] : A; };
   const fixed = k => allowed(k).length < 2;
-  function limit(s) { const o = Object.assign({}, s); for (const k in Net.SETS) { const A = allowed(k); if (!A.includes(o[k])) { if (typeof o[k] === 'number' && o[k] > A[A.length - 1]) o[k] = A[A.length - 1]; else if (o[k] != null || k === 'ghosts') o[k] = A[0]; } } return o; }
+  function limit(s) { const o = Object.assign({}, s); for (const k in Net.SETS) { const A = allowed(k); if (!A.includes(o[k])) { if (typeof o[k] === 'number' && o[k] > A[A.length - 1]) o[k] = A[A.length - 1]; else if (o[k] != null || FIX[k]) o[k] = A[0]; } } return o; }
   const luck = () => { const T = tracks().filter(t => F1.Tracks.isDefault ? F1.Tracks.isDefault(t.id) : true); return T.length ? T[some(1)[0] % T.length].id : ''; };
 
   // ---------- people one does not want to meet again: in this browser only ----------
@@ -342,7 +345,7 @@
       } changed();
     },
     enter(ses, p) { const q = ses.pub; if (!q) return; ses.tellOne(p.id, 'open', ['open', Math.max(0, Math.round((q.closeAt - now()) / 1000))]); if (q.startAt) ses.tellOne(p.id, 'open', ['count', Math.max(0, Math.round(q.startAt - now())), q.startWhy]); if (q.far && q.far.length) ses.tellOne(p.id, 'open', ['far', q.far]); tellWho(ses); },
-    start(ses, o) { if (ses.pub) fairStart(ses, o); },
+    start(ses, o) { if (ses.pub) { same(o.set); fairStart(ses, o); } },
     lost(ses) { if (ses.pub) { settled(ses); tellWho(ses); } },
     end(ses, w) { if (!ses.pub) return; if (!busy && w && w !== 'left') error = why(w); setTimeout(rest, 0); },
   });
