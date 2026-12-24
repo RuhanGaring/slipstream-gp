@@ -54,7 +54,7 @@
       this.size();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'r', '<b></b><i></i><strong></strong><span></span><em></em>'); e.tw.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
-      S.text(t.laps, m.tt ? '' : '/' + m.laps); S.text(t.cars, '/' + m.cars); S.text(t.unit, m.units.toLowerCase());
+      S.text(t.laps, m.of); S.text(t.cars, '/' + m.cars); S.text(t.unit, m.units.toLowerCase());
       e.msgs.textContent = ''; S.on(e.man, 'on', m.manual); S.on(e.bigBox, 'on', false);
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${w}</span><span class="key">${k}</span></div>`).join('');
       S.on(e.bat, 'none', m.soc == null && !m.sim);

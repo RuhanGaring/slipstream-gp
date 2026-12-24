@@ -250,7 +250,12 @@ them out of the room's settings. A race without any has nothing of this file in 
   a time attack.
   The host then makes the grid (js/netplay.js `race2`): times first, to the thousandth, equal ones by who set theirs first
   on the race's clock, a player before an AI driver; then those without one in the order they would have had, then who came
-  late. Who has left is not in it. The AI drivers' times are those of a race weekend alone (`Game.qualiTimes`, the code of
+  late. Who lost the connection and is back keeps the lap the host had seen and gets no other: in a qualifying they can
+  only watch, and what the AI drives in their car counts for nobody. Who has no lap then, or came in on the way (`tail`),
+  stands behind everybody, the AI drivers too. The race does not wait for either longer than the grid is shown, nor for a
+  machine that has said nothing for 15 s: who is not ready goes to the lobby, and the car to the back on every machine
+  (`RaceNet.behind`, the third item of `go`; `node tools/playtest.js tail`, `node tools/qualitest.js behind`).
+  Who has left is not in it. The AI drivers' times are those of a race weekend alone (`Game.qualiTimes`, the code of
   `aiBaseTimes` and `runSegment`), worked out by the host once and sent (`qai`). The race follows through a second `start`
   with each car's time (`best`): the circuit stands already, only the cars are built again, with full race fuel and the
   tyres each player chose. The lights wait until the grid was on screen for 6.5 s (`Net.CFG.GRID`). The result names the

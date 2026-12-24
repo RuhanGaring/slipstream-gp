@@ -6,7 +6,7 @@ for (const f of ['netrules', 'netset', 'netprint', 'netsame']) vm.runInThisConte
 let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); }, RP = F1.NetRules.P, REF = F1.Race.getTrack(TRACK).refLap || 90;
 function world(players, q, o = {}) {
   const T = F1.Data.TEAMS, cars = [], who = {}, names = {}, codes = {}; for (let i = 0; i < players; i++) { cars.push([i, 0]); who[i] = i; names[i] = 'P' + i; codes[i] = 'PL' + 'ABCDEFGH'[i]; }
-  const set = F1.NetSet.clean(Object.assign({ mode: 'sim', weather: 'rain', safetyCar: 'always', laps: 5, mandatory: 'on', quali: q }, o.set)), m0 = { rn: 1, cars, who, names, codes, grid: cars.map((_, i) => (i + 1) % players), hold: 1, seed: 9, track: TRACK, q, set: Object.assign({}, set, { laps: 50 }) };
+  const set = F1.NetSet.clean(Object.assign({ mode: 'sim', weather: 'rain', safetyCar: 'always', laps: 5, mandatory: 'on', quali: q }, o.set)), m0 = { rn: 1, cars, who, names, codes, grid: o.grid || cars.map((_, i) => (i + 1) % players), hold: 1, seed: 9, track: TRACK, q, set: Object.assign({}, set, { laps: 50 }) };
   const w = new World({ players, field: players, net: o.net || { D: 40, J: 15, loss: 0.02 }, netSeed: o.seed || 3, fps: o.fps || Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(m0, m, { track: TRACK, compound: 'auto', assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); c.net.rules = { k: 'quali', n: q === 1 ? 1 : 0, t: o.t || q * 60 }; c.net.ghost = true; } });
   return w;
 }
@@ -29,7 +29,7 @@ T.one = () => hands(() => {
 // eight players on a bad connection, two minutes for the best lap; one goes in the middle and keeps the lap they had
 T.minutes = () => hands(() => {
   const w = world(8, 5, { t: 190, net: { D: 150, J: 40, loss: 0.05 } }), bad = []; let kept = null;
-  w.run(W => W.M.every(A => A.gone || A.race.done), (W, A) => { if (A.m === 0 && !kept && A.race.time > 165) { const c = A.race.cars[5]; kept = [c.bestLap]; W.M[5].gone = true; A.net.mail({ drop: 5 }); } });
+  w.run(W => W.M.every(A => A.gone || A.race.done), (W, A) => { if (A.m === 0 && !kept && A.race.time > 95 + REF * 0.3 && A.race.cars[5].bestLap > 0) { const c = A.race.cars[5]; kept = [c.bestLap, c.lapTimes.length]; W.M[5].gone = true; A.net.mail({ drop: 5 }); } });
   const [same, res, all] = alike(w), r = w.M[0].race, n = r.cars.map(c => c.lapTimes.length); if (w.timeout) bad.push('it does not end'); if (!same) bad.push('results differ: ' + all.join(' | ')); if (!kept || (r.cars[5].bestLap || 0).toFixed(3) !== (kept[0] || 0).toFixed(3)) bad.push(`who has left had ${kept}, and has ${r.cars[5].bestLap}`); if (r.result.filter(c => c.bestLap > 0).length < 7) bad.push('too few times: ' + res); if (r.time > 190 + REF * 2 + 40) bad.push('too long: ' + r.time);
   say(!bad.length, 'minutes', bad.length ? bad.join('; ') : `8 machines, 300 ms there and back, 5 % lost, 190 s: laps ${n.join(' ')}; ${res}; the one who left kept ${kept[0] ? kept[0].toFixed(3) : 'nothing'}; over after ${r.time.toFixed(0)} s`);
 });
@@ -60,6 +60,13 @@ T.equal = () => hands(() => {
   const sort = L => L.slice().sort((a, b) => rules.first(a, b)).map(c => c.id).join(); rules.when.clear(); C.forEach((c, i) => { c.bestLap = 80.1231 + i * 0.0001; rules.when.set(c.id, [80.123, 100 - i * 10]); }); if (sort(C) !== '2,1,0') bad.push('the order is ' + sort(C)); C[0].bestLap = 80.1224; if (sort(C) !== '0,2,1') bad.push('a thousandth: ' + sort(C));
   say(!bad.length, 'equal', bad.length ? bad.join('; ') : 'the same time to the thousandth: the one set first is ahead, the host has no advantage');
 });
+// the grid is changed after the cars are built (somebody is not ready in time): on every machine as if it had been that from the start
+T.behind = () => {
+  const w = world(3, 0), v = world(3, 0, { grid: [2, 0, 1] }), at = W => W.M.map(A => S(A.race.cars.map(c => [c.gridPos, c.pos, c.x, c.y, c.h, c.dist, c.gridD, c.loc.i]))), bad = [], was = at(w);
+  for (const A of w.M) A.net.mail({ grid: [2, 0, 1] }); const now = at(w), want = at(v); if (was[0] === now[0]) bad.push('nothing has moved'); if (now.some((x, k) => x !== want[k])) bad.push('it stands otherwise: ' + now[0] + ' for ' + want[0]);
+  for (const A of w.M) F1.Race.step(A.race, 1 / 240); const on = at(w); for (const A of w.M) A.net.mail({ grid: [0, 1, 2] }); if (at(w).some((x, k) => x !== on[k])) bad.push('it can still be changed when the race runs');
+  say(!bad.length, 'behind', bad.length ? bad.join('; ') : 'three cars set out in another order: the same as built that way, on all machines; not once the race runs');
+};
 // what a guest may not say, and a first lap that cannot be
 T.false = () => {
   const w = world(2, 1), n0 = w.M[0].net, bad = []; for (let i = 0; i < 480 * 5; i++) F1.Race.step(w.M[0].race, 1 / 240); const c = w.M[0].race.cars[1], ok = m => n0.driven(c, m), at = Math.round((w.M[0].race.time) * 240);

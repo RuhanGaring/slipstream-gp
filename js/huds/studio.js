@@ -53,7 +53,7 @@
     update(m) {
       const { text, on, style, cls } = HS(), U = F1.U;
       text(e.speed, m.speed); text(e.gear, m.gear); text(e.pos, m.pos);
-      text(e.lap, m.tt ? m.lap : m.lap + '/' + m.laps);
+      text(e.lap, m.lap + m.of);
       text(e.cur, U.fmtTime(m.time.cur));
       text(e.last, m.time.last ? U.fmtTime(m.time.last) : 'No time'); text(e.best, m.time.best ? U.fmtTime(m.time.best) : 'No time');
       text(e.delta, m.time.delta == null ? '' : U.fmtGap(m.time.delta)); if (m.time.delta != null) cls(e.delta, m.time.delta > 0 ? 'up' : 'down');

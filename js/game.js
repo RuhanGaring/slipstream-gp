@@ -2276,7 +2276,7 @@
         case 'hardhit': if (mine) HUD.message('HARD HIT', 'yellow', 'THE ENGINE CUTS FOR A MOMENT', 1.4); break;
         case 'pitentry': if (mine) HUD.message('PIT LANE', 'blue', 'AUTOPILOT ENGAGED'); break;
         case 'pitdone': if (mine) { HUD.message('PIT STOP COMPLETE', 'green', p.compound.name + ' TYRES FITTED'); Audio.pitGuns(); } break;
-        case 'engineer': if (mine) { HUD.message('ENGINEER: BOX THIS LAP', 'red', Game.mobile() ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PIT, THEN PICK THEM` : Game.usingPad ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS Y, THEN PICK THEM` : `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS ${Game.keyName('pit')} THEN ${['S', 'M', 'H', 'I', 'W'].indexOf(e.compound) + 1}`, 4); Audio.chime(true); } break;
+        case 'engineer': if (mine && !race.byLap) { HUD.message('ENGINEER: BOX THIS LAP', 'red', Game.mobile() ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PIT, THEN PICK THEM` : Game.usingPad ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS Y, THEN PICK THEM` : `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS ${Game.keyName('pit')} THEN ${['S', 'M', 'H', 'I', 'W'].indexOf(e.compound) + 1}`, 4); Audio.chime(true); } break;
         case 'strategy': if (mine) HUD.message('STRATEGY', 'blue', planText(e.plan), 5); break;
         case 'pb': HUD.message('NEW PERSONAL BEST', 'purple', U.fmtTime(p.bestLap)); Audio.chime(true); break;
         case 'recover': if (mine) HUD.message('CAR RESET', ''); break;
@@ -2290,7 +2290,7 @@
         case 'incident': HUD.message('INCIDENT', 'yellow', e.text.replace('INCIDENT  ', race.net && e.car && race.net.man(e.car) ? '' : 'CAR ' )); break;
         case 'rain': HUD.message('RAIN STARTING', 'blue', 'CONSIDER INTERMEDIATE TYRES'); Audio.chime(true); break;
         case 'rainstop': HUD.message('RAIN HAS STOPPED', 'blue', 'TRACK DRYING'); break;
-        case 'finish': if (mine) { HUD.message((Game.net && Game.net.word ? Game.net.word(race) : 'FINISHED P') + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
+        case 'finish': if (mine) { HUD.message(Game.net && Game.net.word ? Game.net.word(race) : 'FINISHED P' + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
       }
     }
     // (read: Race.event drops the oldest of a full buffer, which an index into it would never see)

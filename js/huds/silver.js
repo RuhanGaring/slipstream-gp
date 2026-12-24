@@ -64,7 +64,7 @@
         if (E.pos && E.pos !== m.pos && !Skin.still()) { k.pos.classList.remove('up', 'dn'); void k.pos.offsetWidth; k.pos.classList.add(m.pos < E.pos ? 'up' : 'dn'); }
         E.pos = m.pos;
       }
-      text(k.lap, m.lap); text(k.laps, m.tt ? '' : '/' + m.laps);
+      text(k.lap, m.lap); text(k.laps, m.of);
       text(k.cur, U().fmtTime(t.cur)); text(k.last, U().fmtTime(t.last)); text(k.best, U().fmtTime(t.best));
       const d = t.delta; text(k.delta, d == null ? '' : U().fmtGap(d)); cls(k.delta, 'hd-delta' + (d == null ? ' none' : d > 0 ? ' slow' : ' quick'));
       for (let i = 0; i < 3; i++) cls(E.sec[i], m.sectors[i]);

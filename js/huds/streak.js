@@ -62,7 +62,7 @@
     });
   }
   const ring = id => `<i class="ty c-${id}">${id}</i>`;
-  const session = m => { const r = m.race; return m.tt ? 'Time trial' : r.practice ? 'Practice' : r.quali != null ? 'Qualifying' : 'Race'; };
+  const session = m => { const r = m.race; return m.tt ? 'Time trial' : r.practice ? 'Practice' : r.quali != null || r.qLap ? 'Qualifying' : r.byLap ? 'Time attack' : 'Race'; };
   // the canvases, for the screen's own pixels: the window's size and the player's HUD size (a zoom on #hud) both count
   let zoom = 1;
   const zoomNow = () => parseFloat(doc.documentElement.style.getPropertyValue('--hud-k')) || 1;
@@ -112,7 +112,7 @@
       const s = S(); e.tower.textContent = ''; rows = [];
       for (let k = 0; k < (m.tt ? 0 : m.cars); k++) { const r = h('div', 'tw', '<b></b><i></i><span></span><em></em><u></u>'); e.tower.appendChild(r); rows.push({ el: r, c: r.children, key: '' }); }
       e.box.className = (m.touch ? 'touch' : '') + (m.tt ? ' tt' : '') + (m.sim ? ' sim' : ' arcade');
-      s.text(e.t.cars, '/' + m.cars); s.text(e.t.laps, m.tt ? '' : '/' + m.laps); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
+      s.text(e.t.cars, '/' + m.cars); s.text(e.t.laps, m.of); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
       e.msgs.textContent = ''; e.big.classList.remove('on'); e.dark = false;
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${k.split(' ').map(x => (x === '/' ? '/' : `<span class="key">${x}</span>`)).join('')}</span>${upper(w)}</div>`).join('');
       size(m);
