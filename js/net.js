@@ -270,6 +270,8 @@
       startBeat();
     }
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
+    // may somebody come in now? During a race too, if there is a place to watch from until the next one (js/netplay.js)
+    get opened() { return this.state === 'lobby' || !!Net.late; }
     tellAll(kind, data) { if (this.host) for (const p of this.players.values()) if (p.d) p.d.event(['x', kind, data]); }
     tellOne(id, kind, data) { const p = this.host && this.players.get(id); if (p && p.d) p.d.event(['x', kind, data]); }
     toHost(kind, data) { if (this.link) this.link.event(['x', kind, data]); }
@@ -547,7 +549,8 @@
         if (d.up && t - this.heard > (load ? 90000 : R ? 8000 : 15000)) { d.close(); this.end('lost'); }
         return;
       }
-      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
+      // (somebody who is still building the circuit, or running the race to where it stands, may be silent for long)
+      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load || this.state === 'racing' && !p.racing || p.watching && !p.loaded ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
       for (const q of [...this.invites.values()]) if (q.from && q.state === 'open' && t - q.at > 30000) { q.d.ondown = null; q.d.down(); this.invites.delete(q.id); } // (asked for in the room, and never answered)
       for (const q of [...this.invites.values()]) if (q.state === 'joining' && t - q.t > 25000) { q.state = 'failed'; q.d.ondown = null; q.d.down(); this.invites.delete(q.id); this.said = 'failed'; changed(); }
       if (R && R.ready && !R.t0 && t - R.ready > 120000) this.go(true);
@@ -577,10 +580,10 @@
       if (!W) { if (R.state !== 'down') R.state = 'off'; this.againRoom(); changed(); return; }
       this.wire = W; R.state = 'open'; R.n = 0;
       W.ondown = () => { if (this.wire !== W) return; this.wire = null; R.state = 'down'; this.againRoom(); changed(); };
-      W.onmsg = m => this.asked(m, W); if (this.state !== 'lobby') W.send({ t: 'open', v: false }); changed();
+      W.onmsg = m => this.asked(m, W); if (!this.opened) W.send({ t: 'open', v: false }); changed();
     }
     // (sooner at first, then every half minute; not during a race)
-    againRoom() { const R = this.cloud; clearTimeout(R.t); if (this.over || this.state !== 'lobby') return; R.t = setTimeout(() => this.openRoom(), Math.min(30000, 1000 * 2 ** R.n++)); }
+    againRoom() { const R = this.cloud; clearTimeout(R.t); if (this.over || !this.opened) return; R.t = setTimeout(() => this.openRoom(), Math.min(30000, 1000 * 2 ** R.n++)); }
     // nobody comes into the room while a race is on
     doors() { const R = this.cloud; if (!R) return; const v = this.state === 'lobby'; if (this.wire) this.wire.send({ t: 'open', v }); else if (v) { R.n = 0; this.againRoom(); } else clearTimeout(R.t); }
     // another code, for a room somebody has been shown out of
@@ -592,7 +595,7 @@
       if (m.t !== 'join' || R.asked.has(m.from)) return;
       R.tok = Math.min(10, R.tok + (t - R.tokT) / 3000); R.tokT = t; if (R.tok < 1) return; R.tok--; if (R.asked.size > 500) R.asked.clear(); R.asked.add(m.from);
       const no = why => W.send({ t: 'no', to: m.from, why }), wait = [...this.invites.values()].filter(q => q.from).length;
-      if (this.state !== 'lobby') return no('racing'); if (this.players.size + wait >= CFG.MAX) return no('full');
+      if (!this.opened) return no('racing'); if (this.players.size + wait >= CFG.MAX) return no('full');
       const send = code => { if (!this.over) W.send({ t: 'offer', to: m.from, code }); }, q = await this.invite(m.from, send).catch(() => null); if (q) send(q.code);
     }
     // A guest's: ask, answer the offer that comes, and hang up as soon as the direct connection stands

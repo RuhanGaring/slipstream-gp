@@ -116,6 +116,17 @@ Names are cut to 16 letters and only ever shown as text. Nothing received is run
 modified game can still do: drive its own car as it likes, faster than the car could go for instance. It is a game among
 friends, not a league.
 
+## Watching without a car
+
+`race.net.mail({ join: id })` on the host adds a machine that has no car in the race (`F1.NetSim.WATCH`); `{ drop: id }`
+lets it go, and it may come again. That machine builds the same race, runs it by itself to where the host's stands (300 s
+of race in under a second) and is then sent what went before: who drives each car, laps, best times, penalties, tyres and
+damage, flags. Dents in the bodywork from before are not sent. From then on it gets every car 30 times a second and sends
+nothing of a car. The host answers for all it hears; what a watcher says about a car is refused.
+
+Points in a multiplayer race are 25 18 15 12 10 8 6 4 2 1 by place, for those who came home. There is none for the
+fastest lap.
+
 ## How smooth it is
 
     node tools/nettest.js smooth          (one minute; WAY="ping 80" for some of the links only)
@@ -157,6 +168,9 @@ The jolt stays under 2 cm in 99 of 100 frames on every link up to a ping of 80. 
 3.5 cm when the race's own thread answers late. The limits of the worse links are what is reached today and about a
 third: they are there so that no change makes them worse, not because they are good.
 
+The drift is mostly lengthwise. Under braking at 60 Hz and a ping of 80 it is 3.6 cm a frame along the road and 1.0 cm across
+it, in the worst 1 of 100 frames.
+
 Not in this test: contact (`hit` measures that), and a real screen.
 
 ## What is not in it
@@ -165,5 +179,5 @@ Rewinds, pausing, moving the host to another player, joining a race that is runn
 
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet
+    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch smooth
     TRACK=montaurele V=1 node tools/nettest.js race

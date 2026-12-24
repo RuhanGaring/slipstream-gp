@@ -202,7 +202,7 @@
   const PARTS = ['fwL', 'fwR', 'nose', 'sFL', 'sFR', 'sRL', 'sRR', 'podL', 'podR', 'floor', 'rw', 'gbox', 'wheel0', 'wheel1', 'wheel2', 'wheel3'];
   const COMPS = 'SMHIW', FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
-  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const OLD = 960, CARRY = 360; // steps: a state older than this is of no use; and how far at most one is carried forward when it comes
@@ -222,6 +222,7 @@
     car: is.row(is.any, CAR, is.text(1, /^[SMHIW]$/), is.int(0, 99), is.num(0, 999), is.int(0, 999), is.int(0, 65535), is.int(0, 15), is.int(0, 3), is.num(0, 1), is.list(4, 4, is.num(0, 300)), is.num(0, 300), is.text(24, /^[SMHIW]+$/), is.int(-9, 999), is.num(0, 60)),
     hit: is.row(is.any, CAR, DENT, DENT, DENT, DENT, DENT, DENT, DENT, DENT),
     imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4)),
+    was: is.row(is.any, CAR, is.int(0, 999), STEP, is.num(0, 1e6), is.num(-1, 1e6), is.list(3, 3, is.num(-1, 1e4)), is.int(0, 99), is.bit, STEP), best: is.row(is.any, CAR, is.num(0, 1e6), is.int(0, 999)),
     ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), chq: is.row(is.any, STEP), own: is.row(is.any, CAR, is.int(0, 15)),
     flags: is.row(is.any, is.list(0, 20, is.row(CAR, is.num(0, 1e5), is.bit)), is.list(0, 20, CAR), is.int(0, 999)),
     res: is.row(is.any, is.list(1, 20, is.row(CAR, is.int(0, 999), is.num(-1, 1e6), is.num(0, 9999), is.num(-1, 1e6), is.int(0, 99), is.bit, is.int(0, 99)))),
@@ -262,9 +263,12 @@
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
       this.penSent = new Float64Array(N); this.homeT = 0; this.lapAt = race.cars.map(() => []); this.replay = false; this.flagSig = ''; this.sent = 0; this.got = 0; this.bad = 0; this.contacts = 0;
       this.dents = new Float64Array(N).fill(6); this.dentN = new Float64Array(N); this.pkN = 0; this.pkOf = new Float64Array(N); this.threw = 0; this.thin = 0;
-      this.dead = false; this.finN = 0; this.early = []; this.books = new Map(); // (what each pair of cars has given each other: book)
+      this.dead = false; this.finN = 0; this.early = []; this.taken = new Set(); this.books = new Map(); // (what each pair of cars has given each other: book)
       race.physLod = false;
+      // (somebody who only watches: no car here is theirs, and nothing of a car goes out)
+      this.eyes = !this.host && !Object.values(cfg.who || {}).includes(this.me);
       if (cfg.grid && cfg.grid.length === N) this.grid(cfg.grid);
+      this.rules = cfg.rules && F1.NetRules ? F1.NetRules.make(this, cfg.rules) : null; // (games within the race, js/netrules.js)
     }
     mine(c) { return this.who[c.id] === this.me; }
     grid(g) {
@@ -280,7 +284,7 @@
     send(to, m) { if (this.ev.length < EV_CAP || KEEP.has(m[0])) this.ev.push([to, m]); }
 
     // ----- in the race's step -----
-    pre() { this.n++; if (this.early.length) this.due(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } }
+    pre() { this.n++; if (this.early.length) this.due(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -428,11 +432,12 @@
         this.hv[k] = c.speed; this.hw[k] = c.speed > 3 ? Math.atan2(c.vy, c.vx) : NaN; this.hs[k] = c.steer;
       }
       this.recT -= DT; if (this.recT <= 0) { this.recT = 0.25; this.records(); }
+      if (this.rules) this.rules.post();
       if (race.events.length) this.watch();
       if (race.finishOrder.length !== this.finN) { race.finishOrder.sort((a, b) => a.finishTime - b.finishTime); this.finN = race.finishOrder.length; }
       if (!this.host) return;
       const F = race.flags;
-      if (F) { const sig = F.yellow.map(y => y.car + ':' + (y.dbl ? 1 : 0) + ':' + Math.round(y.s / 5)).join() + '|' + F.blue.join() + '|' + F.restartLap; if (sig !== this.flagSig) { this.flagSig = sig; this.send(-1, ['flags', F.yellow.slice(0, 20).map(y => [y.car, +y.s.toFixed(1), y.dbl ? 1 : 0]), F.blue.slice(0, 20), F.restartLap | 0]); } }
+      if (F) { const sig = F.yellow.map(y => y.car + ':' + (y.dbl ? 1 : 0) + ':' + Math.round(y.s / 5)).join() + '|' + F.blue.join() + '|' + F.restartLap; if (sig !== this.flagSig) { this.flagSig = sig; this.send(-1, this.flagMsg()); } }
       if (race.chequered && !race.done) {
         // over when everybody is home; the last players get a minute and a half after the winner, and once the
         // players are done the AI's places are worked out as in a race alone
@@ -442,10 +447,15 @@
       } else if (!race.done && race.green && race.cars.every(c => c.finished || c.retired)) this.end();
     }
     // (the race's own finish is not used in a session: js/race.js step)
-    end() { const race = this.race; if (race.done) return; F1.Race.classifyRest(race); this.results(); }
+    flagMsg() { const F = this.race.flags; return ['flags', F.yellow.slice(0, 20).map(y => [y.car, +y.s.toFixed(1), y.dbl ? 1 : 0]), F.blue.slice(0, 20), F.restartLap | 0]; }
+    end() { const race = this.race; if (race.done) return; F1.Race.classifyRest(race); this.score(); this.results(); }
+    // points by place, for those who came home (one more for the fastest lap is not given here)
+    score() { this.race.result.forEach((c, k) => { c.points = c.finished && !c.retired ? F1.Data.POINTS[k] || 0 : 0; }); }
     results() {
-      const race = this.race;
-      this.send(-1, ['res', race.result.map(c => [c.id, c.lapTimes.length, c.finished ? +c.finishTime.toFixed(3) : -1, c.penalty, c.bestLap == null ? -1 : +c.bestLap.toFixed(3), c.pitStops, c.retired ? 1 : 0, c.points || 0])]);
+      this.send(-1, this.resMsg());
+    }
+    resMsg() {
+      return ['res', this.race.result.map(c => [c.id, c.lapTimes.length, c.finished ? +c.finishTime.toFixed(3) : -1, c.penalty, c.bestLap == null ? -1 : +c.bestLap.toFixed(3), c.pitStops, c.retired ? 1 : 0, c.points || 0])];
     }
     // the race's own messages about this machine's cars: what the others need of them goes out
     watch() {
@@ -472,7 +482,7 @@
         const m = this.record(c), s = JSON.stringify(m);
         if (s !== this.rec[c.id]) { this.rec[c.id] = s; this.send(-1, m); }
       }
-      if (this.host) for (const c of this.humans) if (this.body[c.id] && this.penHost[c.id] !== this.penSent[c.id]) { this.penSent[c.id] = this.penHost[c.id]; this.send(-1, ['pen', c.id, this.penHost[c.id]]); }
+      if (this.host) for (const c of this.humans) if (this.penHost[c.id] !== this.penSent[c.id]) { this.penSent[c.id] = this.penHost[c.id]; this.send(-1, ['pen', c.id, this.penHost[c.id]]); }
     }
     // the host's penalties on a player's car
     penalty(c, secs) { this.penHost[c.id] += secs; }
@@ -485,12 +495,13 @@
       try { if (m.s) this.states(m.from, m.s); if (m.e) this.hear(m.from, m.e); } catch (e) { this.bad++; if (++this.threw < 6) console.warn('net: a message could not be used', e); }
       if (m.auto != null) this.wheel(m.auto);
       if (m.drop != null) this.drop(m.drop);
+      if (m.join != null) this.join(m.join);
     }
     // the AI takes this machine's car (a menu is open, the window is not in front), or gives it back
     wheel(auto) {
       if (this.auto === !!auto) return;
       this.auto = !!auto;
-      const c = this.race.player, B = c && c.brain; if (!B) return;
+      const c = this.race.player, B = c && c.brain; if (!B || this.body[c.id]) return;
       this.gears = auto ? c.assist.autoGear : this.gears;
       c.assist.autoGear = auto ? true : this.gears;
       if (auto) { B.senseT = 0; B.stuckT = 0; const L = this.race.track.line; B.bias = L ? c.loc.d - L.off[c.loc.i] : 0; } else c.ctl.steerDirect = null;
@@ -543,6 +554,8 @@
     }
     // an event from machine `from`: a list whose first item says what it is. Everything is checked; what does not fit is dropped
     event(from, m) {
+      // (kinds of its own: the rules measure and judge those themselves, js/netrules.js)
+      if (this.rules && Array.isArray(m) && typeof m[0] === 'string' && !Object.prototype.hasOwnProperty.call(EVENTS, m[0])) { const ok = !!this.rules.hear(from, m); if (!ok) this.bad++; return ok; }
       if (!fits(EVENTS, m)) { this.bad++; return false; }
       const race = this.race, k = m[0], c = race.cars[m[1]] || null, theirs = c && this.body[c.id] && (from === 0 || this.who[c.id] === from);
       let ok = false;
@@ -558,6 +571,8 @@
         case 'flags': if (from === 0) ok = this.flags(m); break;
         case 'own': if (from === 0 && c) { ok = true; this.own(c, m[2]); } break;
         case 'res': if (from === 0) ok = this.table(m[1]); break;
+        case 'was': if (from === 0 && c && this.eyes) ok = this.was(c, m); break;
+        case 'best': if (from === 0 && c && this.eyes) { ok = true; race.fastest = { car: c, t: m[2], lap: m[3] }; } break;
       }
       if (!ok) this.bad++;
       return ok;
@@ -664,7 +679,7 @@
     own(c, who) {
       const b = this.body[c.id], i = c.id;
       if (this.who[i] === who) return;
-      this.who[i] = who;
+      this.who[i] = who; this.taken.add(i);
       if (this.humans.includes(c)) { this.humans = this.humans.filter(o => o !== c); if (c !== this.race.player) c.isPlayer = false; }
       if (who === this.me && b) {
         const x = c.x, y = c.y, h = c.h, vx = c.vx, vy = c.vy, r = c.r, d = c.dist, gear = c.gear, rpm = c.rpm, B = c.brain, ph = B.pit ? B.pit.phase : null, served = !!(B.pit && B.pit.served), steer = c.steer;
@@ -683,6 +698,37 @@
       if (this.host) this.send(-1, ['own', i, who]);
     }
     // the host has lost a machine: its cars go on with AI drivers
+    // somebody comes to watch a race that is on: from now they get what every guest gets, and once what went before
+    join(machine) {
+      if (!this.host || this.dead || !is.int(1, 126)(machine) || this.who.includes(machine)) return;
+      if (!this.peers.includes(machine)) { if (this.peers.length >= 8) return; this.peers.push(machine); }
+      const race = this.race, to = m => this.send(machine, m), st = t => Math.round(t * HZ);
+      for (const c of race.cars) {
+        const i = c.id, L = c.lapTimes, l = L[L.length - 1], sec = v => (v > 0 && v < 1e4 ? +v.toFixed(3) : -1);
+        if (c.isPlayer || this.who[i] || this.taken.has(i)) to(['own', i, this.who[i]]);
+        if (this.penHost[i]) to(['pen', i, this.penHost[i]]);
+        to(['was', i, L.length, L.length ? st(c.lapStart) : 0, l ? +l.t.toFixed(4) : 0, c.bestLap == null ? -1 : +c.bestLap.toFixed(4), c.bestSecs.map(sec), c.pitStops, c.retired ? 1 : 0, c.finished ? st(c.finishTime + race.startTime) : 0]);
+        to(this.record(c));
+      }
+      if (race.fastest) to(['best', race.fastest.car.id, +race.fastest.t.toFixed(4), race.fastest.lap]);
+      if (race.chequered) to(['chq', st(race.chequerT)]);
+      if (this.flagSig) to(this.flagMsg());
+      if (race.done) to(this.resMsg());
+      if (this.rules) this.rules.past(machine);
+    }
+    // (on the watcher's machine: how far each car had come)
+    was(c, m) {
+      const race = this.race, laps = m[2], at = m[3] / HZ;
+      if (laps > race.laps + 1) return false;
+      const more = laps > c.lapTimes.length; if (c.finished) return true; // (known already: it was here before)
+      while (c.lapTimes.length < laps) c.lapTimes.push({ t: m[4], valid: false, secs: [null, null, null], comp: c.compound.id });
+      if (more) { c.lastLap = m[4]; c.lapStart = at; c.lap = Math.max(c.lap, laps + 1); this.lapAt[c.id].push([laps, at]); }
+      if (m[5] >= 0) c.bestLap = m[5];
+      m[6].forEach((v, i) => { if (v > 0) { c.bestSecs[i] = v; if (v < race.bestSec[i]) race.bestSec[i] = v; } });
+      c.pitStops = m[7]; c.retired = !!m[8];
+      if (m[9]) { c.finished = true; c.finishTime = m[9] / HZ - race.startTime; c.ghostT = 9999; race.finishOrder.push(c); }
+      return true;
+    }
     drop(machine) { for (const c of this.race.cars) if (this.who[c.id] === machine && machine !== 0) this.own(c, 0); this.peers = this.peers.filter(m => m !== machine); }
 
     // ----- the safety car on a guest's machine: moved from the host's word, the queue's speeds worked out here -----
@@ -722,7 +768,7 @@
     flush(spare) {
       const race = this.race, n = this.n, due = n - this.lastOut >= 4;
       let buf = null, len = 0;
-      if (due && this.peers.length && !this.dead) {
+      if (due && this.peers.length && !this.dead && !this.eyes) {
         this.lastOut = n; this.turn++;
         buf = spare && spare.byteLength >= 9000 ? spare : new ArrayBuffer(9216);
         if (this.outB !== buf) { this.outB = buf; this.outV = new DataView(buf); this.outU = new Uint8Array(buf); }
@@ -732,8 +778,9 @@
         for (let i = 0; i < race.cars.length; i++) if (!this.body[i]) this.put(ed, i * CAR_BYTES, race.cars[i]);
         const sc = this.host && race.sc && (race.sc.state !== 'none' || race.sc.leg === 'in' || this.scWas) ? 1 : 0; this.scWas = sc && race.sc.state !== 'none' || race.sc && race.sc.leg === 'in' ? 1 : 0;
         for (const to of this.host ? this.peers : ZERO) {
-          const at = o; let k = 0; o += 3 + HEAD;
           let his = -1; if (this.host) for (let i = 0; i < race.cars.length; i++) if (this.who[i] === to) his = i;
+          if (this.host && his < 0 && this.turn & 1) continue; // (somebody who only watches: thirty times a second)
+          const at = o; let k = 0; o += 3 + HEAD;
           for (let i = 0; i < race.cars.length; i++) {
             if (this.who[i] === to) continue;
             const b = this.body[i]; if (b && (!this.host || !b.has)) continue;
@@ -794,5 +841,5 @@
     Object.defineProperty(race, 'net', { value: net, enumerable: false, configurable: true });
     return net;
   }
-  F1.NetSim = { drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, air };
+  F1.NetSim = { WATCH: true, drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, air };
 })(typeof window !== 'undefined' ? window : globalThis);
