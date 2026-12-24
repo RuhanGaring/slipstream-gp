@@ -423,7 +423,7 @@
     // (the spray, smoke and dust are a layer of their own, js/render3d.js fx.layer, not in the scene yet)
     '  if (fx.a > 0.0) { vec4 f = fx; float fa = clamp(f.a, 0.0, 1.0), fe = smoothstep(0.0, 0.06, last.x) * smoothstep(0.0, 0.06, 1.0 - last.x) * smoothstep(0.0, 0.1, 1.0 - last.y); d = d * (1.0 - fa * fe) + fe * max(f.rgb, vec3(0.0)); }',
     // (and through the haze between the road and the eye, as the road's own light comes, js/r3-shaders.js FOG_FRAG)
-    '  { float fk = uFog.y * (wp.y - uInvView[3].y); d *= exp(-uFog.x * exp(-uFog.y * uInvView[3].y) * length(p) * (uFogNear.x * uFogNear.y + length(p)) / (uFogNear.y + length(p)) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0)); }',
+    '  { float fk = uFog.y * (wp.y - uInvView[3].y); d *= exp(-uFog.x * exp(-uFog.y * uInvView[3].y) * length(p) * (uFogNear.x + length(p)) / (uFogNear.y + length(p)) * (abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0)); }',
     '  d *= cov * sky * uK;',
     '  if (!(d.r + d.g + d.b < 1e4)) d = vec3(0.0);',
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
@@ -844,11 +844,10 @@
     F1.R3CarShade ? F1.R3CarShade.GLSL : 'float r3CarShade(vec3 p, vec3 n) { return 1.0; }',
     'uniform float uShadeOn; uniform float uShadeAmt; uniform float uShadeFloor; uniform float uShadeK;',
     // (the traced or baked shade of js/r3-carshade.js; the boxes of js/r3-shadow.js where there is none)
-    'float carSky(vec2 uv, vec2 tx) {',
+    'float carSky(vec2 uv, vec2 tx, float w) {', // (w: the depth there, read once for the whole of the last pass)
     '  if (uOccN == 0) return 1.0;',
-    '  float w = viewW(uv);',
     '  if (w > 150.0) return 1.0;',
-    '  vec3 p = viewPos(uv), wp = (uInvView * vec4(p, 1.0)).xyz;',
+    '  vec2 n0 = uv * 2.0 - 1.0; vec3 p = vec3(n0.x * w / uProj.x, n0.y * w / uProj.y, -w), wp = (uInvView * vec4(p, 1.0)).xyz;',
     '  bool near = false;',
     '  for (int i = 0; i < 8; i++) { if (i < uOccN) { vec2 d = wp.xz - uOccCar[i].xz; if (dot(d, d) < 36.0) near = true; } }',
     '  if (!near) return 1.0;',
@@ -1052,8 +1051,8 @@
     '  }',
     '  return acc;',
     '}',
-    'vec2 aoUp(vec2 uv) {',
-    '  vec2 g = uv * uAOSize - 0.5, b = floor(g), f = g - b; float w0 = viewW(uv), ws = 0.0; vec2 s = vec2(0.0);',
+    'vec2 aoUp(vec2 uv, float w0) {',
+    '  vec2 g = uv * uAOSize - 0.5, b = floor(g), f = g - b; float ws = 0.0; vec2 s = vec2(0.0);',
     '  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {',
     '    vec2 t = (b + vec2(float(i), float(j)) + 0.5) / uAOSize;',
     '    float bw = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);',
@@ -1098,7 +1097,8 @@
     // faint in bright sun
     // (never more than 80% of the sky light: a crease still sees some bounce light)
     // only the light that is not direct sun is occluded: the screen-space term (r, limited) and the cars' sky occlusion (g, full depth)
-    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL); float cs = carSky(uvL, uSrcTexel), fsh = 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); float occ = dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs); c = c * occ + (occ < 0.995 && uDbg != 5 ? min(c, hazeAt(uvL)) * (1.0 - occ) : vec3(0.0));', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
+    '  float wL = viewW(uvL);',
+    '  { float dirS = clamp(texture2D(tSun, uvL).a, 0.0, 1.0) * uSunK; vec2 o = aoUp(uvL, wL); float cs = carSky(uvL, uSrcTexel, wL), fsh = 0.25 + 0.75 * smoothstep(0.02, 0.22, cs); float occ = dirS * fsh + (1.0 - dirS) * min(mix(1.0, max(o.r, 0.2), uAO), cs); c = c * occ + (occ < 0.995 && uDbg != 5 ? min(c, hazeAt(uvL)) * (1.0 - occ) : vec3(0.0));', // (the darker of the two, not both: beside a car the screen's guess and the traced shade are the same car hiding the same sky, and multiplied they took it twice)
     // (within a hand's width of a tyre's contact, cs under 0.2, the sun's own light goes too: the wedge there is closed)
     // (uLook.x: the sun's warmth, on the direct sun's share of each pixel's light only, never the sky's.
     // EA's F1 25 at Albert Park: sunlit asphalt b* +8, the car's shadow on it b* -6 to -9. A white balance
@@ -1110,7 +1110,7 @@
     // (the shafts are light scattered by the air between the eye and what is seen: a long way to the trees and the sky, next to
     // none to the halo or the road ahead. Added in full to every pixel they lay as a brown film over all of the near dark:
     // into a sun 6 degrees up the shaded road stood at 0.155 linear, where photographs have 0.015 to 0.046, 2026-12-24)
-    '  if (uShaft > 0.0) c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft * (1.0 - exp(-viewW(uvL) / 400.0));',
+    '  if (uShaft > 0.0) c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft * (1.0 - exp(wL * -0.0025));',
     '  c += texture2D(tHal, uvL).rgb * uHalT;',
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
     '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
@@ -1161,7 +1161,7 @@
     '  float g = hash(vUv * uRes + fract(uTime) * 61.0) - 0.5;',
     // (with the sensor noise on, the grain is only the dither: the noise is the camera's own now)
     '  c += g * (uNz.x > 0.0 ? 1.0 / 255.0 : (uLens > 0.5 ? 0.016 : 0.006)) * uGrain;',
-    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel)); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg; 5: the haze darkened with the shade, as it was)
+    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel, viewW(vUv))); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg; 5: the haze darkened with the shade, as it was)
     '  gl_FragColor = vec4(c, 1.0);',
     '}'].join('\n'), {
     tFx: { value: null }, uFxOn: { value: 0 },
