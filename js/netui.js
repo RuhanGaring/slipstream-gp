@@ -386,7 +386,7 @@
     // ----- open races: a board of what is on, and what to do -----
     const LAPS = { short: 'Up to 3 laps', medium: '4 to 8 laps', long: '9 laps or more' };
     const seats = r => E('span', 'mp-seats', { role: 'img', 'aria-label': `${r.people} of ${r.max} places taken` }, Array.from({ length: r.max }, (_, k) => E('i', k < r.people ? 'on' : '')));
-    const ago = r => (r.racing ? 'Racing now' : r.left != null ? ['Starts in ', secs(r.left * 1000, 'mp-in-s'), ' s'] : r.people < 2 ? 'Waiting for one more' : 'In the lobby');
+    const ago = r => (r.racing ? 'Racing now' : r.left != null ? ['Starts in ', secs(r.left * 1000, 'mp-in-s'), '\u00a0s'] : r.people < 2 ? 'Waiting for one more' : 'In the lobby');
     const what = r => (KIND[r.kind] ? KIND[r.kind][0] : 'Race') + (r.kind === 'attack' ? `, ${r.mins} minutes` : r.kind === 'knockout' ? `, ${r.field} cars` : `, ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`);
     const cannot = r => (r.why === 'full' ? 'Full' : r.why === 'racing' ? 'Closed until they are back' : r.why ? 'You were removed' : '');
     function openView() {
