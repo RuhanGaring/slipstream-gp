@@ -203,8 +203,10 @@
       team.drivers.forEach((d, di) => roster.push({ team, d, di }));
     });
     const playerTeam = Data.TEAMS[cfg.team || 0];
-    const pIdx = roster.findIndex(r => r.team === playerTeam && r.di === (cfg.driver || 0));
-    let field = mode === 'tt' ? [roster[pIdx]] : roster.slice(0, cfg.field || 20);
+    // (a multiplayer race: the field and this machine's own car in it as the session has them, js/netsim.js)
+    const net = cfg.net && F1.NetSim ? F1.NetSim.field(cfg.net, roster) : null;
+    const pIdx = net ? roster.indexOf(net.mine) : roster.findIndex(r => r.team === playerTeam && r.di === (cfg.driver || 0));
+    let field = net ? net.list : mode === 'tt' ? [roster[pIdx]] : roster.slice(0, cfg.field || 20);
     if (mode !== 'tt' && !field.includes(roster[pIdx])) { field[field.length - 1] = roster[pIdx]; }
 
     const wearRate = sim ? Math.max(1, 22 / Math.max(3, race.laps)) : 1;
@@ -298,6 +300,7 @@
     race.servicePit = c => servicePit(race, c);
     race.recover = c => recover(race, c);
     if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race);
+    if (net) F1.NetSim.attach(race, cfg.net);
     return race;
   }
 
@@ -857,7 +860,10 @@
     }
   }
 
-  function carCollide(race, A, B) {
+  // N: multiplayer (js/netsim.js pair), one of the two is another machine's car. Then the overlap must pass N.slack, that
+  // car gives way rather than this machine's own (N.own), which only a closing speed moves, and only N.own takes damage;
+  // N.test: nothing is done, the overlap is only measured. Returns the overlap (m).
+  function carCollide(race, A, B, N) {
     circles(A, _cx, _cy, _cr); circles(B, _cx2, _cy2, _cr2);
     let pen = 0, ix = 0, jx = 0;
     for (let i = 0; i < NC; i++) {
@@ -873,7 +879,8 @@
         if (p > pen) { pen = p; ix = i; jx = j; }
       }
     }
-    if (pen <= 0) return;
+    if (N) pen -= N.slack;
+    if (pen <= 0) return 0;
     // normal from A toward B between the deepest pair; contact halfway between their surfaces
     let nx = _cx2[jx] - _cx[ix], ny = _cy2[jx] - _cy[ix];
     const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
@@ -882,17 +889,23 @@
     // other meets it on a slope, and the contact leans like a ramp (dzS: its slope, from their
     // centres); the rest of the car meets with near-upright faces
     const zA = bodyZ(A, _cx[ix], _cy[ix]), zB = bodyZ(B, _cx2[jx], _cy2[jx]), PA = PART_Z[ix], PB = PART_Z[jx];
-    if (Math.min(PA[1] + zA, PB[1] + zB) - Math.max(PA[0] + zA, PB[0] + zB) <= 0) return;
+    if (Math.min(PA[1] + zA, PB[1] + zB) - Math.max(PA[0] + zA, PB[0] + zB) <= 0) return 0;
+    if (N && N.test) return pen;
     const dzS = TYRE_OF[ix] >= 0 && TYRE_OF[jx] >= 0 ? (zA - zB) / 0.72 : 0;
     const a = A, b = B;
     const ma = a.spec.mass + a.fuel, mb = b.spec.mass + b.fuel;
-    a.x -= nx * best.pen * 0.5; a.y -= ny * best.pen * 0.5;
-    b.x += nx * best.pen * 0.5; b.y += ny * best.pen * 0.5;
+    let pa = best.pen * 0.5, pb = pa;
+    if (N) {
+      const give = Math.min(pa, Math.max(0, (a.vx - b.vx) * nx + (a.vy - b.vy) * ny) * N.dt), yields = Math.min(best.pen - give, F1.NetSim.P.yieldV * N.dt + give);
+      pa = N.own === a ? give : yields; pb = N.own === a ? yields : give;
+    }
+    a.x -= nx * pa; a.y -= ny * pa;
+    b.x += nx * pb; b.y += ny * pb;
     const rax = best.x - a.x, ray = best.y - a.y, rbx = best.x - b.x, rby = best.y - b.y;
     const vax = a.vx - a.r * ray, vay = a.vy + a.r * rax;
     const vbx = b.vx - b.r * rby, vby = b.vy + b.r * rbx;
     const vn = (vbx - vax) * nx + (vby - vay) * ny;
-    if (vn >= 0) return;
+    if (vn >= 0) return best.pen;
     const ran = rax * ny - ray * nx, rbn = rbx * ny - rby * nx;
     const j = -(1 + 0.15) * vn / (1 / ma + 1 / mb + ran * ran / a.spec.Iz + rbn * rbn / b.spec.Iz);
     applyImpulse(a, -nx * j, -ny * j, rax, ray);
@@ -928,8 +941,8 @@
     // each car takes the hit on its own side of the contact (normal into it)
     // the crush is shared: each car's structure takes about half the energy of the closing speed
     const rvx = vbx - vax, rvy = vby - vay; // B's surface relative to A's at the contact
-    if (a.dm && F1.Damage.impact(race, a, best.x, best.y, -nx, -ny, power * F1.AI.P.hitK, 0.55, rvx, rvy)) race.fx.push({ type: 'break', x: best.x, y: best.y, power, car: a });
-    if (b.dm && F1.Damage.impact(race, b, best.x, best.y, nx, ny, power * F1.AI.P.hitK, 0.55, -rvx, -rvy)) race.fx.push({ type: 'break', x: best.x, y: best.y, power, car: b });
+    if (a.dm && (!N || N.own === a) && F1.Damage.impact(race, a, best.x, best.y, -nx, -ny, power * F1.AI.P.hitK, 0.55, rvx, rvy)) race.fx.push({ type: 'break', x: best.x, y: best.y, power, car: a });
+    if (b.dm && (!N || N.own === b) && F1.Damage.impact(race, b, best.x, best.y, nx, ny, power * F1.AI.P.hitK, 0.55, -rvx, -rvy)) race.fx.push({ type: 'break', x: best.x, y: best.y, power, car: b });
     if (power > 1.5) {
       race.fx.push({ type: 'car', x: best.x, y: best.y, power, car: a, other: b });
       if (F1.AI && F1.AI.onContact) F1.AI.onContact(race, a, b, power);
@@ -941,6 +954,7 @@
         }
       }
     }
+    return best.pen;
   }
 
   // ---------------- timing ----------------
@@ -1365,7 +1379,8 @@
   const MARB_FULL = 100, MARB_START = 0.08;
   function marbStep(race, dt) {
     if (race.marbK == null) race.marbK = MARB_START;
-    let v = 0; if (race.green) for (const c of race.cars) if (!c.retired && !c.inPit && c.loc) v += c.speed || 0;
+    // (multiplayer: the field's usual speed, so the grip off the line is the same on every machine)
+    let v = 0; if (race.net) v = race.green ? race.cars.length * 55 : 0; else if (race.green) for (const c of race.cars) if (!c.retired && !c.inPit && c.loc) v += c.speed || 0;
     const wet = race.wet || 0, k = race.marbK + v * dt / (race.track.L * MARB_FULL) * Math.max(0, 1 - 8 * wet);
     race.track.marbK = race.marbK = Math.min(1, k * (wet > 0.05 ? Math.exp(-dt * wet / 300) : 1));
   }
@@ -1394,7 +1409,7 @@
     }
     // AI: check the tyres every few seconds, so a change in the weather is answered mid-lap
     if (race.sim && race.green && (race.wet > 0.05 || race.rainOn)) for (const c of race.cars) {
-      if ((c.isPlayer && !race.autoPlayer) || c.retired || c.finished || c.inPit || c.brain.pit || c.incident) continue;
+      if ((c.isPlayer && !race.autoPlayer) || c.retired || c.finished || c.inPit || c.brain.pit || c.incident || race.net && !race.net.mine(c)) continue;
       c.wxT = (c.wxT == null ? 2 + race.rng() * 5 : c.wxT) - dt;
       if (c.wxT > 0) continue;
       c.wxT = 3 + race.rng() * 4;
@@ -1660,9 +1675,23 @@
       event(race, 'green', null, 'GREEN FLAG');
       return;
     }
+    scCaps(race, ahead);
+    // the player: a time penalty for passing under the safety car (sim), a speed cap (arcade)
+    for (const p of race.net ? race.net.humans : [race.player]) if (p && !p.retired && !p.finished) {
+      // (a car that dived into the pits, broke down or crashed has not been overtaken)
+      const passed = race.sim && race.green && p.pos < p.scPos && race.time > p.scPenT && !p.inPit && race.cars.some(o => o !== p && o.scPos < p.scPos && o.pos > p.pos && !o.inPit && !o.retired && !o.incident && !(o.brain && o.brain.pit));
+      if (passed) { p.penalty += 5; p.scPenT = race.time + 6; if (race.net) race.net.penalty(p, 5); event(race, 'penalty', p, 'OVERTAKING UNDER SAFETY CAR  +5 SEC'); }
+      if (!race.net) race.cars.forEach(o => { o.scPos = o.pos; });
+    }
+    if (race.net) race.cars.forEach(o => { o.scPos = o.pos; });
+  }
+  // the speed each car behind the safety car may do (ahead: it is out in front of the leader)
+  function scCaps(race, ahead) {
+    const sc = race.sc, tr = race.track;
+    if (ahead == null) ahead = !sc.gone && sc.leg !== 'wait' && sc.leg !== 'in';
     // speed caps down the queue
     race.cars.forEach(c => { c.scCap = null; });
-    const q = live();
+    const q = race.order.filter(c => !c.retired && !c.finished && !c.inPit && !c.incident);
     for (let k = 0; k < q.length; k++) {
       const c = q[k];
       let v0, gap, D;
@@ -1681,14 +1710,15 @@
       const cap = gap < D ? v0 - Math.min(0.3 * v0, 7, 0.6 * (D - gap)) : Math.max(v0, Math.sqrt(SC_QB * SC_QB * SC_QT * SC_QT + v0 * v0 + 2 * SC_QB * (gap - D)) - SC_QB * SC_QT);
       c.scCap = Math.min(cap, race.wet > 0.3 ? 73 : 94);
     }
-    // the player: a time penalty for passing under the safety car (sim), a speed cap (arcade)
-    const p = race.player;
-    if (p && !p.retired && !p.finished) {
-      // (a car that dived into the pits, broke down or crashed has not been overtaken)
-      const passed = race.sim && race.green && p.pos < p.scPos && race.time > p.scPenT && !p.inPit && race.cars.some(o => o !== p && o.scPos < p.scPos && o.pos > p.pos && !o.inPit && !o.retired && !o.incident && !(o.brain && o.brain.pit));
-      if (passed) { p.penalty += 5; p.scPenT = race.time + 6; event(race, 'penalty', p, 'OVERTAKING UNDER SAFETY CAR  +5 SEC'); }
-      race.cars.forEach(o => { o.scPos = o.pos; });
-    }
+  }
+  // where it is drawn, from its leg, its distance or its way along the lane (a guest in a multiplayer race moves it from the host's word)
+  function scShow(race) {
+    const tr = race.track, sc = race.sc, W = scWay(tr), Q = W.lane, L = tr.L;
+    if (sc.leg === 'lead') {
+      const f = (((sc.dist % L) + L) % L) / tr.ds, i = Math.floor(f) % tr.N, j = (i + 1) % tr.N, t = f - Math.floor(f), G = W.lap[0];
+      sc.x = W.lx[i] + (W.lx[j] - W.lx[i]) * t; sc.y = W.ly[i] + (W.ly[j] - W.ly[i]) * t; sc.h = G.h[i] + U.wrapAngle(G.h[j] - G.h[i]) * t;
+    } else if (Q && sc.leg === 'wait') scOnLane(sc, W, Q.stand, 1);
+    else if (Q) { const to = Q.stand - sc.u, w = sc.leg === 'in' ? 1 - U.clamp(to / 45, 0, 1) : 1 - U.clamp(-to / 45, 0, 1); scOnLane(sc, W, sc.u, w * w * (3 - 2 * w)); }
   }
   // an AI car that has crashed: brakes, runs off the road and stops there for good
   function incidentDrive(race, car, dt, control) {
@@ -1716,12 +1746,12 @@
   }
 
   function step(race, dt) {
-    const tr = race.track;
+    const tr = race.track, net = race.net; // (net: a multiplayer race, js/netsim.js; there is none in any other)
     race.time += dt;
+    if (net) net.pre();
     weatherStep(race, dt);
     if (race.sim) marbStep(race, dt);
-    if (race.green) scStep(race, dt);
-    flagStep(race, dt);
+    if (net && !net.host) { if (race.green) net.scStep(dt); } else { if (race.green) scStep(race, dt); flagStep(race, dt); }
     // start sequence
     if (race.phase === 'grid') {
       race.lightsT += dt;
@@ -1730,7 +1760,7 @@
       race.lightsT += dt;
       if (race.mode === 'tt') { goGreen(race); }
       else if (race.lightsOn < 5) {
-        if (race.lightsT >= 1) { race.lightsT = 0; race.lightsOn++; event(race, 'light', null, '', { n: race.lightsOn }); if (race.lightsOn === 5) race.holdT = 0.4 + race.rng() * 2.4; }
+        if (race.lightsT >= 1) { race.lightsT = 0; race.lightsOn++; event(race, 'light', null, '', { n: race.lightsOn }); if (race.lightsOn === 5) race.holdT = net ? net.hold : 0.4 + race.rng() * 2.4; }
       } else if (race.lightsT >= race.holdT) goGreen(race);
     }
 
@@ -1748,6 +1778,7 @@
     // (round the car being watched when spectating or in a replay, not the player's own)
     const dt1 = dt, dt2 = dt * 2, P = race.lodFocus || race.player, L = tr.L;
     for (const c of race.cars) {
+      if (net && net.move(c, dt1)) continue; // (another machine's car: only moved)
       if (c.retired) continue;
       let half = false;
       if (race.physLod && race.green && P && c !== P && !c.inPit && !c.brain.pit && !c.finished) {
@@ -1772,7 +1803,7 @@
       // (in Spectate the player's car is driven by the AI too, and pulls off like any other)
       if ((!c.isPlayer || race.autoPlayer) && c.dm && !c.incident && !c.retired && !c.finished && c.dm.paceK < 0.62) c.incident = true;
       const pitAuto = c.brain.pit && (c.brain.pit.phase !== 'approach' || Tracks.fwd(tr, c.loc.s, tr.pit.sIn) < 300 || Tracks.fwd(tr, tr.pit.sIn, c.loc.s) < (AI.pitOpen ? AI.pitOpen(tr) : 60));
-      const auto = !c.isPlayer || pitAuto || c.finished || race.autoPlayer;
+      const auto = !c.isPlayer || pitAuto || c.finished || race.autoPlayer || net && net.auto;
       if (auto) {
         if (!race._thinking) { race._thinking = true; think(race, c); race._thinking = false; }
         AI.drive(race, c, dt);
@@ -1802,7 +1833,7 @@
       }
       // the player cannot out-run the safety car queue, and can see why (js/hud.js)
       if (c.isPlayer && c.scCap != null && !c.inPit && c.u > c.scCap) { c.ctl.throttle = 0; c.ctl.brake = Math.max(c.ctl.brake, Math.min(0.6, (c.u - c.scCap) * 0.06)); }
-      if (c.isPlayer && !race.autoPlayer && race.mode !== 'tt' && c.startSt !== 'gone') startClutch(race, c);
+      if (c.isPlayer && !race.autoPlayer && !(net && net.auto) && race.mode !== 'tt' && c.startSt !== 'gone') startClutch(race, c);
       if ((!race.green || c.startSt === 'held') && race.mode !== 'tt') { c.ctl.brake = Math.max(c.ctl.brake, 1); if (!c.isPlayer) c.ctl.throttle = race.lightsOn > 0 ? AI.P.launchRev : 0; }
       // (throttle held through lights out without the clutch: the anti-stall bogs the engine down)
       if (c.bogT > 0) { c.bogT -= dt; c.ctl.throttle = Math.min(c.ctl.throttle, 0.1); }
@@ -1849,6 +1880,7 @@
         if (B.ghostT > 0 || B.retired) continue;
         const dx = A.x - B.x, dy = A.y - B.y;
         if (dx * dx + dy * dy > 49) continue;
+        if (net && net.pair(A, B, carCollide)) continue;
         carCollide(race, A, B);
       }
     }
@@ -1861,7 +1893,8 @@
       if (r.pts.length / 3 <= k) r.pts.push(+p.x.toFixed(2), +p.y.toFixed(2), +p.h.toFixed(3));
     }
     standings(race);
-    if (race.chequered && !race.done) {
+    if (net) net.post();
+    else if (race.chequered && !race.done) {
       const allDone = race.cars.every(c => c.finished || c.retired);
       const pDone = !race.player || race.player.finished || race.player.retired;
       // (a player long finished does not wait for the last car: the rest are classified where
@@ -1900,7 +1933,7 @@
       c.lapStart = race.time; c.secStart = race.time;
       // launch: revs held at the right point give a clean getaway, none gives a bog-down
       c.launch = c.isPlayer ? U.clamp(c.ctl.throttle, 0.25, 1) : 1;
-      if (c.isPlayer && !race.autoPlayer && race.mode !== 'tt') {
+      if (c.isPlayer && !race.autoPlayer && race.mode !== 'tt' && !(race.net && (race.net.auto || c !== race.player))) {
         if (c.startSt === 'armed') c.startSt = 'held';
         else {
           if (c.startSt !== 'jump' && c.ctl.throttle > 0.3) { c.bogT = 1.2; event(race, 'start', c, '', { bog: true }); }
@@ -2069,7 +2102,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { scWay, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

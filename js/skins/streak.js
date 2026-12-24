@@ -659,7 +659,8 @@
       for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
       let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
       u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
-    }, { root: list, rootMargin: `-${top}px 0px -${bottom}px 0px`, threshold: [0, 0.5, 0.97, 1] });
+    // (as far to the sides as may be: a table wider than a small window had every row of it count as cut)
+    }, { root: list, rootMargin: `-${top}px 5000px -${bottom}px 5000px`, threshold: [0, 0.5, 0.97, 1] });
     for (const x of rows) io.observe(x);
   }
 
