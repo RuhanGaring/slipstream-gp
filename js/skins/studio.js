@@ -246,7 +246,8 @@
     else if (name === 'profile') { s.car = false; s.sign = ''; }
     else if (TABLE.test(name) && !p) { s.view = camera(w, hh, 0.245, 0.40, 0.60); s.sign = 'wall'; s.at = [0.05, 0.5, 0.335, 0.2]; s.run = { u: 1.1, wall: 0.55, floor: -0.62 }; s.lu = 0; }
     else if (FLOOR_MAP.test(name) && !(p && name !== 'loading' && (up || name !== 'track'))) { s.car = false; s.sign = 'wall'; s.lap = true; s.level = 1.12; s.even = true; s.at = up ? [0.05, 0.95, 0.12, 0.05] : [0.325, 0.95, 0.205, 0.075]; s.free = true;
-      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: name === 'track' ? 52 : 40, shift: name === 'track' ? [0.17, -0.125] : [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : name === 'gen' && F1.GenMenu ? 0.17 : 0.135, name === 'loading' ? 0 : -0.075] }; }
+      s.view = up ? { pos: [9.4, 14.6, 10.3], at: [0, 0, 0], fov: 60, shift: [0, 0.1] } : p ? { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: name === 'track' ? 52 : 40, shift: name === 'track' ? [0.17, -0.125] : [0.2, -0.05] } : { pos: [7.4, 11.6, 8.1], at: [0, 0, 0], fov: 37, shift: [name === 'genSaved' ? 0.245 : name === 'gen' && F1.GenMenu ? 0.17 : 0.135, name === 'loading' ? 0 : -0.075] };
+      if (p && name === 'loading' && doc.body.classList.contains('np-loads')) s.view = up ? { ...s.view, shift: [0, -0.13] } : { ...s.view, fov: 56, shift: [0.05, 0] }; } // (between the circuit's name and the players, js/netplayui.js)
     return s;
   }
   const st = { cv: null, g: null, own: null, kind: null, screen: '', team: null, was: null, turn: false, t: 1, at: 0, driver: 0, img: new Map(), raf: 0, p: 0, wall: '', lap: null, flat: null };
