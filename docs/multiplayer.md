@@ -60,8 +60,30 @@ are in a hard shove. The hit is then felt a little late or softer, and sometimes
 
 ## The clock
 
-The guest asks the host for the time and takes the quickest answers. The difference is taken out slowly, by running a
-little faster or slower, never by a jump.
+The guest asks the host for the time and takes the quickest answers. The difference is taken out slowly, by running at
+most 2 % faster or slower, never by a jump. Answers that had to wait in a page that stood still are left out.
+
+## When somebody's game stands still
+
+A window dragged, a texture loaded, a laptop waking: a page can stand still for seconds. The one who stood still makes up
+for it, and nobody else sees a slower race (`RaceNet.due`):
+
+- The missed time is run as fast as the computer can, at most 240 steps a frame. States that came meanwhile wait for the
+  step they belong to (`early` in js/netsim.js).
+- From half a second on the AI drives that player's car until the race has run at its own pace for 0.4 s, and the screen
+  says that the race is catching up. Then the player has the wheel, and the AI still helps for 1.5 s, less and less, so
+  that nobody lands in a corner at 250 km/h with the wheel straight (`blend`).
+- A computer that has not made it after 12 s of trying gives up, and everybody waits for it once, with a message.
+- A computer that is always too slow for the race slows the race for all, evenly. The host's is the one that counts.
+
+After 15 seconds without a word from the host the race is over for a guest, and a guest not heard for so long loses the
+car to the AI. From 3 seconds on the guest reads that the connection is weak.
+
+Known limits. While a machine is silent the others show its cars going on along the road at racing speed, which is wrong
+when they really slow down. Measured with three players (`node tools/nettest.js stood`): 2 to 31 m out after 1 to 7 s of
+racing, 67 m when a pit stop fell into 7 s of silence, and 218 m when the safety car came out just before them. The cars are
+then brought back without a jump, by less than 1 m a frame, which took up to 18 s in that last case and more than 20 s for
+one car. Letting the guess slow down after 3 s would make the ordinary case worse, as the field mostly does race on.
 
 ## The same circuit for all
 

@@ -51,7 +51,8 @@ class World {
   frame(A) {
     const r = A.race, net = A.net;
     for (let i = 0; i < this.q.length; i++) { const m = this.q[i]; if (m.to !== A.m || m.at > this.t) continue; this.q.splice(i--, 1); if (m.kind === 's') net.states(m.from, m.data); else if (!net.hear(m.from, m.data)) { A.refused = (A.refused || 0) + 1; if (process.env.V) console.log('refused', A.m, JSON.stringify(m.data)); } }
-    const want = Math.floor((this.t + A.off) * 240 * (this.o.rate || 1)) - A.step; // (its clock against the host's: off, s)
+    const want = Math.min(this.o.most || 1e9, Math.floor((this.t + A.off) * 240 * (this.o.rate || 1)) - A.step); // (most: steps a frame, as js/game.js)
+    // (its clock against the host's: off, s)
     const pre = {}; const t0 = process.hrtime.bigint();
     for (let s = 0; s < want; s++) { if (this.before) this.before(A, A.step); if (s === want - 1) A.pp = r.cars.map(c => [c.x, c.y, c.h]); F1.Race.step(r, DT); A.step++; if (this.after) this.after(A, A.step); this.note(A); r.fx.length = 0; }
     const f = net.flush(A.spare); A.ms += Number(process.hrtime.bigint() - t0) / 1e6;
@@ -556,34 +557,49 @@ T.place = () => {
   });
   say(!bad.length && looked > 1000, 'place', `${quiet.length} times silent for 3 to 12 s on ${TRACK}: ${looked} places looked at, ${bad.length} wrong${bad.length ? `, the first at ${bad[0][0]} s, car ${bad[0][1]}, distance ${bad[0][2]} m out, on the road ${bad[0][3]} m from where it is drawn; cars ${[...new Set(bad.map(x => x[1]))].join(', ')}, until ${bad[bad.length - 1][0]} s` : ''}`);
 };
-// The host is silent in a race: its page stands still (SILENT=still,5), or nothing gets through either way (SILENT=line,5).
-// In real time; seconds of silence: 5 and 12 must be survived, 20 and 60 end the race for the guest after 15, in words
+// Somebody stands still in a race: SILENT=HOW,SECONDS[,MS] ... with still: the host's page, own: the guest's, line: nothing
+// gets through either way, slow: the host's computer needs MS for each step all the time (4.17 is just enough). MS is also
+// what a step costs the one who has stood still (0.4). From 15 s on the race ends for the guest, in words.
+// The race runs on a made up clock, so the figures do not depend on how busy this computer is. Measured: how fast the race of
+// the one who drove on ran, second by second, against time (1 = as it should), how long he waited, and how long it took the
+// other one to make up for what he had missed.
 T.silent = async () => {
   page(); document.querySelector = document.querySelector || (() => null); document.getElementById = document.getElementById || (() => ({}));
   const N1 = page(); F1.Net = null; const N2 = page(), G0 = F1.Game, L0 = F1.SimWorker, U0 = F1.HUD, I0 = F1.UI; F1.UI = { go() {} }; F1.SimWorker = { Link: {} };
-  for (const job of (process.env.SILENT || 'still,5 still,12 still,20 still,60 line,12 line,20').split(' ')) {
-    const [how, secs] = job.split(','), S = +secs * 1000, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, said = []; let asleep = false, cut = false, t0 = 0, quit = 0; const held = [];
-    F1.HUD = { message: (a, k, b) => said.push([Date.now() - t0, a, b]) }; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() { quit = quit || Date.now() - t0; }, netPrep: async () => true, launchNet() {} };
+  const real = { st: setTimeout, ct: clearTimeout, dn: Date.now, pn: performance.now.bind(performance) }, soon = () => new Promise(r => setImmediate(r));
+  for (const job of (process.env.SILENT || 'still,1 still,3 still,5 still,7 still,12 still,12,3 still,20 still,60 own,1 own,5 own,12 line,5 line,12 line,20 slow,60,4.6').split(' ')) {
+    const [how, secs, ms] = job.split(','), S = +secs * 1000, mine = how === 'own' ? 1 : 0, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, said = []; let asleep = false, cut = false, t0 = 0, quit = 0; const held = [];
+    F1.HUD = { message: (a, k, b) => said.push([performance.now() - t0, a, b]) }; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() { quit = quit || performance.now() - t0; }, showResults() { said.push([performance.now() - t0, 'THE RESULTS AS THEY STOOD']); }, netPrep: async () => true, launchNet() {} };
     const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'Guest', team: 1, driver: 0 }), a = { up: true }, b = { up: true };
-    const beat = H.beat.bind(H); H.beat = () => { if (!asleep) beat(); };
     // (a page that stands still reads nothing: what comes meanwhile waits for it)
-    const send = (toHost, f) => { if (cut) return; setTimeout(() => (toHost && asleep ? held.push(f) : f()), 20); };
+    const send = (toHost, f) => { if (cut) return; setTimeout(() => (toHost === !mine && asleep ? held.push(f) : f()), 20); };
+    for (const [k, s] of [H, g].entries()) { const beat = s.beat.bind(s); s.beat = own => { if (own || !V) beat(); }; s.k = k; }
     a.event = m => { if (!a.up) return; const s = JSON.stringify(m); send(false, () => b.onevent(s)); }; b.event = m => { if (!b.up) return; const s = JSON.stringify(m); send(true, () => a.onevent(s)); }; a.state = u => { const s = u.slice().buffer; send(false, () => b.onstate(s)); }; b.state = u => { const s = u.slice().buffer; send(true, () => a.onstate(s)); };
     a.close = () => { a.up = false; send(false, () => { if (b.up) { b.up = false; b.ondown(); } }); }; b.close = () => { b.up = false; send(true, () => { if (a.up) { a.up = false; a.ondown(); } }); };
-    g.join(b); H.enter(a); b.onup(); await rest(80); H.pick(TRACK); H.setup({ laps: 5, field: 6 }); const t1 = Date.now(); while (Date.now() - t1 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); }
-    g.mine({ ready: true }); await rest(260); ck(H.start(), 'no start'); await rest(80);
-    const M = [H, g].map(s => { const R = s.race, c = { track: TRACK, mode: 'sim', laps: 5, difficulty: 3, assists: {} }; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race, acc: 0, still: 0, was: Date.now(), n: 0 }; });
-    F1.Game.net = g.race; F1.Game.state = 'race';
-    const turn = async until => { while (!until()) { for (const q of M) { if (q === M[0] && asleep) continue; if (!q.s.over) q.s.beat(); if (!q.R.t0) continue; q.acc += q.R.due(q.acc); let n = 0; while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } q.n += n; q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); const t = Date.now(); if (n) q.was = t; q.still = Math.max(q.still, t - q.was); } await rest(8); } };
-    const T1 = Date.now(); await turn(() => Date.now() - T1 > 60000 || M.every(q => q.R.t0 && q.R.steps > 2400)); ck(M.every(q => q.R.steps > 2400), 'the race does not run'); ck(!said.length, 'said before anything happened: ' + JSON.stringify(said));
-    const over = S > 15000; t0 = Date.now(); let ended = 0; M[1].still = 0; M[1].was = t0; if (how === 'still') asleep = true; else cut = true;
-    await turn(() => { if (g.over && !ended) ended = Date.now() - t0; return Date.now() - t0 > S; });
-    asleep = cut = false; for (const f of held.splice(0)) f(); const T2 = Date.now(), e0 = M[1].R.err; await turn(() => Date.now() - T2 > (over ? 3500 : 12000));
-    const words = said.map(x => `${(x[0] / 1000).toFixed(1)} s ${x[1]}${x[2] ? ' / ' + x[2] : ''}`).join('; ');
-    if (over) { ck(ended > 13900 && ended < 16500, `given up after ${ended / 1000} s`); ck(g.why === 'lost' && N2.last === 'lost', 'why: ' + g.why); ck(said.some(x => /LOST/.test(x[1]) && /OVER/.test(x[2])), 'the end is not said'); ck(quit > ended + 2000 && quit < ended + 3500, `back in the menu ${(quit - ended) / 1000} s later`); ck(H.players.size === 1 && !H.over && !M[0].race.done, `the host: ${H.players.size} players`); }
-    else { ck(!g.over && !H.over && H.players.size === 2, `the race was given up: ${g.why}`); ck(said.some(x => /WEAK/.test(x[1]) && x[0] > 2500 && x[0] < 4500), 'nothing said of a weak connection'); ck(/AGAIN/.test((said[said.length - 1] || [])[1]), 'not said that it is back'); ck(!quit, 'sent to the menu'); }
-    ck(M[1].still < 1200, `the guest's race stood still for ${M[1].still} ms`);
-    say(!bad.length, 'silent', `${how === 'still' ? 'the host\'s page stands still' : 'nothing gets through'} for ${secs} s: ${bad.length ? bad.join('; ') + '; ' : ''}${ended ? `the guest gives up after ${(ended / 1000).toFixed(1)} s` : `the race goes on, the guest's clock ${(Math.abs(e0 || 0) / 240).toFixed(1)} s off at the return and ${(Math.abs(M[1].R.err || 0) / 240).toFixed(1)} s twelve seconds later`}; refused by the host ${M[0].race.net.bad}, by the guest ${M[1].race.net.bad}; said: ${words}`);
+    let V = null; g.join(b); H.enter(a); b.onup(); await rest(80); H.pick(TRACK); H.setup({ laps: 8, field: 6 }); const t1 = Date.now(); while (Date.now() - t1 < 120000 && (H.wait() !== 'ready' || g.trk !== 'ok')) await rest(30);
+    g.mine({ ready: true }); await rest(400); ck(H.start(), 'no start'); await rest(120);
+    const M = [H, g].map(s => { const R = s.race, c = { track: TRACK, mode: 'sim', laps: 8, difficulty: 3, assists: {} }; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; race.net.auto = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race, acc: 0, next: 0, was: 0, still: 0, cost: 0.4, pace: [] }; });
+    F1.Game.net = M[1 - mine].R; F1.Game.state = 'race'; await rest(60);
+    // from here on the made up clock
+    V = { t: real.pn(), q: [] }; Object.defineProperty(performance, 'now', { value: () => V.t, configurable: true, writable: true }); Date.now = () => V.t; globalThis.setTimeout = (f, d) => { const e = { at: V.t + (d || 0), f }; V.q.push(e); return e; }; globalThis.clearTimeout = e => { const k = V.q.indexOf(e); if (k >= 0) V.q.splice(k, 1); else if (e && !e.f) real.ct(e); };
+    const turn = async (span, until) => { const end = V.t + span; let c = 0; for (;;) {
+      let e = null, q = null; for (const x of V.q) if (!e || x.at < e.at) e = x; for (const [k, x] of M.entries()) if (!(k === mine && asleep) && (!q || x.next < q.next)) q = x;
+      const at = Math.min(e ? e.at : Infinity, q ? q.next : Infinity); if (at > end) { V.t = end; return; } V.t = Math.max(V.t, at); if (++c % 20 === 0) await soon();
+      if (e && e.at <= at) { V.q.splice(V.q.indexOf(e), 1); e.f(); continue; }
+      let n = 0; const from = V.t; if (!q.s.over) q.s.beat(true); if (q.R.t0) { q.acc += q.R.due(q.acc); while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } V.t += n * q.cost; q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); if (n) q.was = V.t; q.still = Math.max(q.still, V.t - q.was); q.pace.push([V.t, q.R.steps, q.R.err || 0, q.acc]); }
+      q.next = Math.max(from + 16.7, V.t); V.t = from; if (until && until()) return; } };
+    if (ms) M[mine].cost = +ms;
+    try {
+      await turn(60000, () => M.every(q => q.R.steps > 3600)); ck(M.every(q => q.R.steps > 3600), 'the race does not run'); if (how !== 'slow') ck(!said.length, 'said before anything happened: ' + JSON.stringify(said));
+      const over = how !== 'slow' && S > 15000; let ended = 0; t0 = V.t; said.length = 0; for (const q of M) { q.pace.length = 0; q.still = 0; q.was = V.t; } if (how === 'line') cut = true; else if (how !== 'slow') asleep = true;
+      await turn(S, () => { if (g.over && !ended) ended = V.t - t0; return false; });
+      asleep = cut = false; const back = V.t; for (const f of held.splice(0)) f(); M[mine].next = V.t; await turn(over ? 3500 : +ms > 1 ? 30000 : 12000);
+      const O = M[1 - mine].pace, end = M[1].R.err || 0; let lo = 9, hi = 0; for (let i = 0, j = 0; i < O.length; i++) { while (O[i][0] - O[j][0] > 1000) j++; if (j) { const v = (O[i][1] - O[j - 1][1]) / 0.24 / (O[i][0] - O[j - 1][0]); lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+      const Z = M[mine].pace, sp = Z.length > 2 ? (Z[Z.length - 1][1] - Z[Z.length >> 1][1]) / 0.24 / (Z[Z.length - 1][0] - Z[Z.length >> 1][0]) : 0, lv = M[mine].pace.find(z => z[0] > back + 30 && z[3] < 0.1), level = lv ? ((lv[0] - back) / 1000).toFixed(2) + ' s' : 'NOT LEVEL', words = said.map(x => `${(x[0] / 1000).toFixed(1)} s ${x[1]}${x[2] ? ' / ' + x[2] : ''}`).join('; ');
+      if (over) { ck(ended > 14900 && ended < 15300, `given up after ${ended / 1000} s`); ck(g.why === 'lost', 'why: ' + g.why); ck(said.some(x => /LOST/.test(x[1]) && /OVER/.test(x[2])), 'the end is not said'); ck(H.players.size === 1, `the host: ${H.players.size} players`); }
+      else { ck(!g.over && !H.over && H.players.size === 2, `the race was given up: ${g.why}`); ck(!quit, 'sent to the menu'); if (S > 4500 && (how === 'still' || how === 'line')) { ck(said.some(x => /WEAK/.test(x[1]) && x[0] > 2900 && x[0] < 3300), 'nothing said of a weak connection'); ck(said.some(x => /AGAIN/.test(x[1])), 'not said that it is back'); } ck(Math.abs(end) < 24 || how === 'slow', `the clocks ${(end / 240).toFixed(2)} s apart at the end`); if (!ms) ck(lo > 0.975 && hi < 1.025, 'the one who drove on was slowed down or sped up'); if (how === 'slow') ck(lo > 4.1667 / ms - 0.05 && M[1].still < 100, 'the guest does not follow the slow host evenly'); }
+      say(!bad.length, 'silent', `${{ still: "the host's page stands still", own: "the guest's page stands still", line: 'nothing gets through', slow: `the host's computer needs ${ms} ms a step` }[how]} for ${secs} s${ms && how !== 'slow' ? `, ${ms} ms a step` : ''}: ${bad.length ? bad.join('; ') + '; ' : ''}${ended ? `the guest gives up after ${(ended / 1000).toFixed(1)} s` : `level again after ${level}; the one who drove on ran at ${lo.toFixed(3)} to ${hi.toFixed(3)}, stood still for ${(M[1 - mine].still / 1000).toFixed(2)} s at most, clocks ${(Math.abs(end) / 240).toFixed(2)} s apart at the end${how === 'slow' ? `, the host's race at ${sp.toFixed(3)}` : ''}`}; refused ${M.map(q => q.race.net.bad).join(' and ')}; said: ${words}`);
+    } finally { delete performance.now; Date.now = real.dn; globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct; V = null; }
     F1.Game.net = null; F1.Game.state = 'menu'; H.leave(); await rest(60); if (!g.over) g.leave(); await rest(60);
   }
   F1.Game = G0; F1.SimWorker = L0; F1.HUD = U0; F1.UI = I0; F1.Net = N1;
@@ -680,6 +696,68 @@ T.seen = () => {
   };
   w.run(W => W.M.every(A => A.race.done));
   say(looks > 500 && !blind, 'seen', `${looks} times an AI driver had a player's car within 24 m: ${blind ? `NOT SEEN ${blind} times, between ${Math.min(...at)} and ${Math.max(...at)} m of the lap` : 'seen every time'}`);
+};
+// The host's page stands still at an awkward moment and makes up for it, 240 steps a frame as in the game: what the guest sees of
+// the host's car and of the AI cars (their places are held against where they truly were, once that is known), whether a car is
+// shown inside the guest's own, and whether the results agree. STOOD=pit,3 : one of them
+T.stood = () => {
+  const when = {
+    'racing': H => H.time - H.startTime > 40, 'the last lap': H => H.cars[0].lap >= H.laps && H.cars[0].loc.s > H.track.L * 0.3,
+    'a pit stop': H => H.cars[0].brain.pit && H.cars[0].brain.pit.phase === 'service' || H.cars[0].inPit && H.cars[0].speed < 1, 'the safety car': H => H.sc && H.sc.state === 'deployed' && H.sc.vis };
+  const only = (process.env.STOOD || '').split(','), C6 = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(F1.Race.NC));
+  // (how far two cars are inside each other, m)
+  const depth = (a, b) => { const [ax, ay, ar, bx, by, br] = C6; F1.Race.circles(a, ax, ay, ar); F1.Race.circles(b, bx, by, br); let g = 9; for (let i = 0; i < ar.length; i++) if (ar[i]) for (let j = 0; j < br.length; j++) if (br[j]) g = Math.min(g, Math.hypot(ax[i] - bx[j], ay[i] - by[j]) - ar[i] - br[j]); return -g; };
+  for (const what in when) for (const secs of [1, 3, 7]) {
+    if (only[0] && !what.includes(only[0]) || only[1] && +only[1] !== secs) continue;
+    const sc = what === 'the safety car', w = new World({ players: 3, field: 8, laps: sc ? 5 : 3, sc: sc ? 'on' : 'off', most: 240, netSeed: +(process.env.SEED || 3), net: { D: 40, J: 15, loss: 0.02 } }), H = w.M[0].race, truth = [], seen = [], tp = []; let from = 0, to = 0, inside = 0, ghost = 0, called = false;
+    w.before = (A, k) => { const r = A.race; if (what === 'a pit stop' && r.green && !A.m) { const c = r.cars[0]; if (c.lap === 1 && !c.pitStops && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; } } };
+    const sig = () => { if (sc && !called && H.green && H.cars.some(c => c.lap >= 2 && c.dist > 900)) { called = true; Object.assign(H.sc, { fired: true, state: 'pending', t: H.time + 2.5, car: H.cars[5] }); } };
+    w.slow = (A, t) => { sig(); if (A.m || from || !H.green || !when[what](H)) return 1; from = A.step; to = from + secs * 240; return secs * 60; };
+    w.after = (A, k) => {
+      if (!A.m && (!from || k < to + 6000)) truth[k] = A.race.cars.map(c => [c.x, c.y, c.speed, c.netTp || 0]);
+      if (A.m !== 1 || !from || k > to + 4800) return; const r = A.race, me = r.cars[1];
+      seen[k] = r.cars.map(c => A.net.body[c.id] ? [c.x, c.y] : null);
+      if (!me.inPit && !me.retired && k % 4 === 0) for (const c of r.cars) { const b = A.net.body[c.id]; if (!b || c.retired || c.inPit || (c.x - me.x) ** 2 + (c.y - me.y) ** 2 > 81 || depth(c, me) < 0.15) continue; if (b.dimT > 0 || c.ghostT > 0 || b.age > NS.P.stale) ghost++; else inside++; }
+    };
+    w.run(W => W.M.every(A => A.race.done));
+    const tb = w.M.map(A => table(A.race)), eq = tb.every(t => t === tb[0]), out = [[0, 0, 0, 0], [0, 0, 0, 0]];
+    for (let id = 0; id < 8; id++) {
+      if (!seen[from + 1] || !seen[from + 1][id]) continue; const O = out[id ? 1 : 0]; let last = null, big = 0, step = 0, n = 0, calm = 0, back = 0;
+      for (let k = from + 1; k < to + 4800; k += 4) {
+        const a = seen[k], b = truth[k]; if (!a || !b || !a[id]) { last = null; continue; } const ex = a[id][0] - b[id][0], ey = a[id][1] - b[id][1], e = Math.hypot(ex, ey);
+        if (k < to + 24) big = Math.max(big, e); else if (!calm) { n++; if (e < 0.2) calm = 1; }
+        if (last && k > to - 24) { const d = Math.hypot(ex - last[0], ey - last[1]); if (d > step) step = d; } last = [ex, ey];
+      }
+      O[0] = Math.max(O[0], big); O[1] = Math.max(O[1], step); O[2] = Math.max(O[2], n); O[3] += calm ? 0 : 1;
+    }
+    const no = refused(w), txt = O => `${O[0].toFixed(1)} m out at most, put right by ${(O[1] * 100).toFixed(0)} cm a frame at most over ${O[2]} frames${O[3] ? `, ${O[3]} NOT WITHIN 20 s` : ''}`;
+    say(from && !w.timeout && eq && !no && !inside, 'stood', `the host stands still for ${secs} s, ${what}: ${from ? '' : 'IT NEVER CAME TO THAT; '}${w.timeout ? 'TIMED OUT; ' : ''}his car ${txt(out[0])}; AI cars ${txt(out[1])}; frames with a car inside the guest's own: ${inside} solid, ${ghost} as a ghost; results ${eq ? 'the same on all 3' : 'DIFFER'}, ${no} refused`);
+    if (!eq) tb.forEach(x => console.log('      ' + x));
+  }
+};
+// The wheel goes back to a player at many places of a lap at full speed. He needs half a second to see what is going on (until then
+// he holds the wheel straight and the throttle where it was), then he drives like the AI. Counted: how often he ends up off the road or in a wall,
+// with the AI still helping for a moment (js/netsim.js blend) and without.
+T.wheel = () => {
+  const res = [];
+  for (const help of [0, 1]) {
+    let off = 0, hit = 0, n = 0, far = 0;
+    const w = new World({ players: 1, field: 1, laps: 4, sc: 'off' }), A = w.M[0], r = A.race, c = r.cars[0], net = A.net, back = NS.P.back; let t0 = 0, bad = 0, wall = 0; NS.P.back = help ? back : 0; if (r.player !== c) throw new Error('not his car');
+    w.before = () => {
+      if (!r.green || c.lap < 1 || c.dist < 600) return;
+      if (!t0) { t0 = r.time; bad = wall = 0; r.stats = null; c.contactT = 0; net.wheel(false); }
+      const t = r.time - t0;
+      if (t < 6 && !net.auto) {
+        const u = c.ctl; if (t < 0.5) { u.wheelSteer = 0; u.throttle = t < DT * 2 ? 1 : u.throttle; u.brake = 0; if (t < 0.5) { u.throttle = 0.6; } }
+        else { c.brain.helpOnly = true; F1.AI.drive(r, c, DT); c.brain.helpOnly = false; u.wheelSteer = u.steerDirect; }
+      } else if (!net.auto) { c.ctl.wheelSteer = null; net.wheel(true); n++; if (bad) off++; if (wall) hit++; }
+      if (t > 9.3) t0 = 0;
+    };
+    w.after = () => { if (net.auto || !t0) return; const o = Math.abs(c.loc.d) - r.track.hwA[c.loc.i]; far = Math.max(far, o); if (o > 1.5) bad = 1; if (r.time - (c.wallT || -9) < DT * 1.5 || c.contactT > 0) wall = 1; };
+    w.run(() => r.done || c.retired); NS.P.back = back; res.push([n, off, hit, far]);
+  }
+  const f = q => `${q[1]} of ${q[0]} times off the road, ${q[2]} touched a wall, at most ${q[3].toFixed(1)} m beyond the edge`;
+  say(res[1][0] > 20 && res[1][1] <= res[0][1] && res[1][2] <= res[0][2], 'wheel', `the wheel given back at speed: with the AI's help ${f(res[1])}; without ${f(res[0])}`);
 };
 // the safety car, sent out by the host after a lap
 T.safety = () => {

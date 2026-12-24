@@ -1846,6 +1846,7 @@
         // a racing wheel sets the front-wheel angle itself (js/game.js); anything else steers by ctl.steer
         c.ctl.steerDirect = c.ctl.wheelSteer != null ? c.ctl.wheelSteer : null;
         if (c.assist.brakeHelp || c.assist.steerHelp) drivingHelp(race, c, dt);
+        if (net && net.backT > 0) net.blend(c, dt); // (multiplayer: the AI has just given the wheel back)
         if (c.brain.pit && c.brain.pit.phase === 'approach') {
           const i = c.loc.i;
           if (!isNaN(tr.pit.off[i]) && Tracks.fwd(tr, tr.pit.sIn, c.loc.s) < 150 && Math.abs(c.loc.d - tr.pit.off[i]) < tr.pit.lane / 2 + 1 && Math.abs(c.loc.d) > tr.hwA[i] - 1 && (!AI.canJoinLane || AI.canJoinLane(tr, c))) {

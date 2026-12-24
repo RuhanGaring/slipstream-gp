@@ -264,7 +264,7 @@
     constructor(host, me) {
       this.host = host; this.me = 0; this.state = 'lobby'; this.players = new Map(); this.invites = new Map(); this.link = null; this.note = ''; this.rn = 0; this.race = null; this.over = false;
       this.my = { name: NS.cleanName(me.name) || 'Player', team: me.team | 0, driver: me.driver | 0, ready: false };
-      this.track = null; this.check = {}; this.set = cleanSet(me.set); this.dropped = 0; this.clock = { s: [], off: null, rtt: 0 }; this.pings = new Map();
+      this.track = null; this.check = {}; this.set = cleanSet(me.set); this.dropped = 0; this.clock = { s: [], off: null, rtt: 0, at: 0, rate: 0, fell: 0, from: 0, prev: null }; this.pings = new Map();
       if (host) { this.players.set(0, Object.assign({ id: 0, rtt: 0, trk: 'ok' }, this.my)); }
       this.onhide = () => this.bye(); addEventListener('pagehide', this.onhide);
       startBeat();
@@ -448,7 +448,7 @@
     }
     launch(o) {
       // (what was measured of the race before says nothing about where this one stands: a guest began seconds ahead of it)
-      this.clock.s.length = 0; this.clock.off = null;
+      { const C = this.clock; C.s.length = 0; C.off = C.prev = null; C.rate = C.fell = 0; }
       this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
@@ -533,11 +533,23 @@
     // half a round trip old when it comes; the quickest round trips say it best.
     pong(t, pos) {
       const n = now(), rtt = n - t, C = this.clock; if (rtt < 0 || rtt > 10000) return;
+      if (rtt > 1500 && C.s.length) return; // (asked while one of the two pages stood still)
       C.rtt = C.rtt ? C.rtt + (rtt - C.rtt) * 0.2 : rtt;
-      if (pos == null) { C.s.length = 0; C.off = null; return; }
-      C.s.push([n, rtt, pos + rtt * 0.12 - n * 0.24]); while (C.s.length > 40 || C.s.length && n - C.s[0][0] > 10000) C.s.shift();
-      const q = C.s.slice().sort((a, b) => a[1] - b[1]).slice(0, Math.max(1, C.s.length >> 2)); let o = 0; for (const x of q) o += x[2] / q.length;
-      C.off = o;
+      if (pos == null) { C.s.length = 0; C.off = C.prev = null; C.rate = C.fell = 0; return; }
+      const at = pos + rtt * 0.12 - n * 0.24;
+      // (the host has given up time that it could not make up: what was measured before no longer counts)
+      let good = rtt; for (const x of C.s) good = Math.min(good, x[1]); good = good * 1.5 + 50; // (slower ones say little: they waited somewhere on one of the two ways)
+      if (rtt < good) {
+        const L = C.fell ? C.from : C.prev; if (L != null && at < L - 60) { C.fell++; C.from = L; } else C.fell = 0; C.prev = at;
+        if (C.fell > 2) { C.s.splice(0, C.s.length - 2); C.fell = C.rate = 0; }
+      }
+      C.s.push([n, rtt, at]); while (C.s.length > 40 || C.s.length && n - C.s[0][0] > 10000) C.s.shift();
+      // how much slower than time the host's race runs (0, or below -0.02): the slope over the last eight seconds
+      let k = 0, mx = 0, my = 0, xx = 0, xy = 0; for (const x of C.s) if (n - x[0] < 8000 && x[1] < good) { k++; mx += x[0] - n; my += x[2]; }
+      if (k > 11) { mx /= k; my /= k; for (const x of C.s) if (n - x[0] < 8000 && x[1] < good) { const u = x[0] - n - mx; xx += u * u; xy += u * (x[2] - my); } }
+      if (xx > 0) { const r = xy / xx / 0.24; C.rate = r < -0.02 ? Math.max(r, -0.3) : 0; }
+      const q = C.s.slice().sort((a, b) => a[1] - b[1]).slice(0, Math.max(1, C.s.length >> 2)); let o = 0; for (const x of q) o += (x[2] + C.rate * 0.24 * (n - x[0])) / q.length;
+      C.off = o; C.at = n;
     }
     // ----- every 50 ms or so, hidden or not -----
     beat() {
@@ -632,9 +644,13 @@
   function stopBeat() { if (beat) beat.stop(); beat = null; }
 
   // ---------- one race of a session, for js/game.js (Game.net while it runs) ----------
+  // steps: a guest's race that is so far from the host's is set right in one go. A machine that stood still: how much it
+  // makes up for (s), for how long it tries, and how long it leaves it when it was too slow for that (ms)
+  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400 };
   class RaceNet {
     constructor(ses, o) {
       this.ses = ses; this.host = ses.host; this.o = o; this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
+      this.catchT = this.calmT = this.tired = this.work = this.dueT = 0; this.catching = this.waits = false;
       this.menuOn = false; this.isAway = false; this.auto = false; this.sentB = 0; this.gotB = 0;
       F1.SimWorker.Link.onNet = (link, m) => { if (link === this.link) this.out(m); };
       this.onfocus = () => this.away(false); addEventListener('focus', this.onfocus);
@@ -668,21 +684,36 @@
     // where this machine's race stands now, in steps (the host's: the session's clock)
     pos() { return this.t0 ? this.steps + this.acc * 240 + (now() - this.last) * 0.24 : null; }
     // the time to add this frame (s): the time gone by, and on a guest's machine a little more or less of it, so that its
-    // race stands where the host's does. Half a per cent at most, unless it is far off
+    // race stands where the host's does: 2 per cent at most, which nobody sees. Who stood still makes up for it alone: the
+    // time missed is run as fast as the machine can, the AI at the wheel, and those who drove on notice nothing. Only when
+    // that takes too long is the rest given up, and the others wait once until the host is level
     due(acc) {
       if (this.link && this.link.dead) return 0; // (see alive)
       const t = now(); let d = Math.max(0, t - this.last) / 1000;
       if (t < this.last) return 0;
-      this.last = t;
-      if (!this.host && this.ses.clock.off != null) {
-        const err = this.ses.clock.off + t * 0.24 - (this.steps + (acc + d) * 240), a = Math.abs(err); this.err = err;
-        if (err > 480) d += err / 240; else d *= 1 + (a < 24 ? U.clamp(err * 0.004, -0.005, 0.005) : U.clamp(err * 0.002, -0.3, 0.3));
+      // (this page stood still for a moment: what the others sent meanwhile is read before the race catches up, so one frame
+      // more is waited. Caught up first, the other cars were moved on by guesswork and stood up to 80 cm from their places)
+      if (d > 0.15 && !this.still && this.steps && this.work < d * 600) { this.still = true; this.dueT = t; return 0; }
+      this.still = false;
+      this.last = t; const R = this.race, C = this.ses.clock, busy = this.work > d * 600; this.dueT = t;
+      if (!this.host && C.off != null) {
+        const err = this.err = C.off + C.rate * 0.24 * (t - C.at) + t * 0.24 - (this.steps + (acc + d) * 240), a = Math.abs(err), most = R && !R.green ? 0.1 : 0.02;
+        if (err < -FAR && !this.catchT && !this.waits) { this.waits = true; if (F1.HUD && R && R.green) F1.HUD.message('WAITING FOR THE HOST', 'yellow', 'THE HOST\u2019S COMPUTER WAS BUSY', 2.5); }
+        if (this.waits) { if (err < -6) return 0; this.waits = false; }
+        // (a host whose computer is too slow for the race: everybody's runs as slowly as his, C.rate)
+        if (err > FAR) d += err / 240; else d *= 1 + C.rate + (a < 24 ? U.clamp(err * 0.004, -0.005, 0.005) : U.clamp(err * 0.002, -most, most));
       }
-      if (acc + d > 4) d = Math.max(0, 4 - acc); // (a machine that stood still for longer, or is too slow, is behind: the host's race with it)
+      // (acc: left over from the frames before. busy: the frame was long because of the race's own steps, and more of them
+      // at once only make the next one longer)
+      if (this.catchT) { if (acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) { this.catchT = 0; this.tired = t + CATCH.rest; } } else if (d > 0.1 && !busy && t > this.tired) this.catchT = t;
+      if (this.catchT) d = Math.min(d, CATCH.most - acc); else { if (busy) d = Math.min(d, 0.1); if (acc > 0.1) d += 0.1 - acc; }
+      // (the wheel goes back only once the picture has run at its own pace for a moment)
+      if (this.catchT) this.calmT = t + CATCH.calm;
+      const c = this.catching ? t < this.calmT : this.catchT > 0 && d > 0.5; if (this.catching !== c) { this.catching = c; if (c && F1.HUD && R && R.green && !R.player.finished) F1.HUD.message('THE RACE IS CATCHING UP', 'yellow', 'THE AI DRIVES UNTIL IT HAS', 2); this.wheel(); }
       this.acc = acc + d;
       return d;
     }
-    asked(n) { this.steps += n; this.acc = Math.max(0, this.acc - n / 240); if (!this.link) { const f = this.race.net.flush(this.spare); if (f) { this.spare = f.buf; this.out(f); } } if (this.queue.length) { const q = this.queue; this.queue = []; for (const m of q) this.post(m); } }
+    asked(n) { this.work = this.link ? 0 : now() - this.dueT; this.steps += n; this.acc = Math.max(0, this.acc - n / 240); if (!this.link) { const f = this.race.net.flush(this.spare); if (f) { this.spare = f.buf; this.out(f); } } if (this.queue.length) { const q = this.queue; this.queue = []; for (const m of q) this.post(m); } }
     // to the race, wherever it runs
     mail(m) { if (this.over) return; if (m.s) this.gotB += m.s.byteLength; if (this.steps) this.post(m); else if (!m.s && this.queue.length < 400) this.queue.push(m); }
     post(m) { if (this.link) { if (this.link.usable) this.link.net(m, m.s ? [m.s] : null); } else if (this.race && this.race.net) this.race.net.mail(m); }
@@ -701,7 +732,7 @@
     // a machine that has gone: the host's AI takes its car
     gone(id, name) { if (this.host) this.mail({ drop: id }); if (this.t0 && name && F1.HUD) F1.HUD.message(name.toUpperCase() + ' HAS LEFT', 'yellow', 'AN AI DRIVER TAKES THE CAR', 3); }
     // the AI drives while a menu is open or another window is in front
-    wheel() { const a = this.menuOn || this.isAway; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && this.t0 && !this.race.player.finished) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
+    wheel() { const a = this.menuOn || this.isAway || this.catching; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && !this.catching && this.t0 && !this.race.player.finished) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
     away(on) { this.isAway = !!on; this.wheel(); }
     menu(on) { this.menuOn = !!on; this.wheel(); }
     shut() { this.over = true; removeEventListener('focus', this.onfocus); if (F1.SimWorker.Link.onNet) F1.SimWorker.Link.onNet = null; }

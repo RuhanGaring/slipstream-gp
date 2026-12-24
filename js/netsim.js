@@ -27,6 +27,7 @@
     usL: 3.3, usK: 0.00048, usG: 0.5, usT: 0.2, usD: 0.05, // the yaw rate the steering leads to: v steer / (usL + usK v2), usG of the way there in usT s, the steering taken usD s on
     gLat: 46,                // m/s2, the most it is carried round a bend with
     stale: 0.35,             // s without a state: no contact with this car
+    back: 1.5,               // s, how long the AI helps on after a player has the wheel back (see blend)
     lost: 2.5,               // s without a state: its owner is taken for gone (the host's AI takes the car over)
     kickTau: 0.35,           // s, how long the speed of a hit lasts in a car whose owner has not answered yet
     yieldV: 3, yieldK: 14, yieldA: 70, // m/s, 1/s, m/s2: how fast a car owned elsewhere gives way to one it overlaps (at most, per metre, how soon)
@@ -205,6 +206,7 @@
   const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
+  const WAIT = 6000; // steps: so far ahead of this race a state may be and waits for its step (this machine stood still, and makes up for it)
   const OLD = 960, CARRY = 360; // steps: a state older than this is of no use; and how far at most one is carried forward when it comes
   // What a message may look like, item by item: checked once, before anything is read from it (here and in js/net.js)
   const is = {
@@ -240,7 +242,7 @@
     constructor(race, cfg) {
       const N = race.cars.length;
       this.race = race; this.me = cfg.me | 0; this.host = this.me === 0; this.n = 0;
-      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.auto = false;
+      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.auto = false; this.backT = 0;
       this.who = new Int8Array(N); // which machine owns each car
       this.humans = [];
       for (const k in cfg.who || {}) { const i = +k; if (race.cars[i]) { this.who[i] = cfg.who[k]; this.humans.push(race.cars[i]); race.cars[i].isPlayer = true; } }
@@ -263,7 +265,7 @@
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
       this.penSent = new Float64Array(N); this.homeT = 0; this.lapAt = race.cars.map(() => []); this.replay = false; this.flagSig = ''; this.sent = 0; this.got = 0; this.bad = 0; this.contacts = 0;
       this.dents = new Float64Array(N).fill(6); this.dentN = new Float64Array(N); this.pkN = 0; this.pkOf = new Float64Array(N); this.threw = 0; this.thin = 0;
-      this.dead = false; this.finN = 0; this.early = []; this.taken = new Set(); this.books = new Map(); // (what each pair of cars has given each other: book)
+      this.dead = false; this.finN = 0; this.early = []; this.earlyAt = 0; this.taken = new Set(); this.books = new Map(); // (what each pair of cars has given each other: book)
       race.physLod = false;
       // (somebody who only watches: no car here is theirs, and nothing of a car goes out)
       this.eyes = !this.host && !Object.values(cfg.who || {}).includes(this.me);
@@ -506,11 +508,26 @@
       const c = this.race.player, B = c && c.brain; if (!B || this.body[c.id]) return;
       this.gears = auto ? c.assist.autoGear : this.gears;
       c.assist.autoGear = auto ? true : this.gears;
-      if (auto) { B.senseT = 0; B.stuckT = 0; const L = this.race.track.line; B.bias = L ? c.loc.d - L.off[c.loc.i] : 0; } else c.ctl.steerDirect = null;
+      this.backT = 0;
+      if (auto) { B.senseT = 0; B.stuckT = 0; const L = this.race.track.line; B.bias = L ? c.loc.d - L.off[c.loc.i] : 0; } else { c.ctl.steerDirect = null; this.backT = P.back; }
+    }
+    // The player has the wheel back, perhaps in the middle of a corner at speed: for a moment the AI still steers and works the
+    // pedals too, less and less (js/race.js calls this while backT runs, after the player's controls are read)
+    blend(c, dt) {
+      this.backT -= dt;
+      const race = this.race, u = c.ctl, thr = u.throttle, brk = u.brake, st = u.steer, drs = u.drs, k0 = U.clamp(this.backT / P.back, 0, 1), k = k0 * k0 * (3 - 2 * k0);
+      if (!race.green || c.startSt === 'held' || c.inPit || c.finished || c.retired || !(k > 0)) { this.backT = 0; return; }
+      const mine = u.steerDirect != null ? u.steerDirect : st * F1.Car.steerLimit(c);
+      c.brain.helpOnly = true; F1.AI.drive(race, c, dt); c.brain.helpOnly = false;
+      const ai = u.steerDirect, at = u.throttle, ab = u.brake;
+      u.steer = st; u.drs = drs; u.throttle = thr + (at - thr) * k; u.brake = brk + (ab - brk) * k;
+      u.steerDirect = ai == null ? mine : mine + (ai - mine) * k;
     }
     // a packet of states from machine `from` (buf: an ArrayBuffer or a view)
     due() {
-      for (let i = 0; i < this.early.length; i++) { const e = this.early[i]; if (e.at > this.n) continue; this.early.splice(i--, 1); try { this.states(e.from, e.u); } catch (x) { this.bad++; } }
+      if (this.n < this.earlyAt) return; const L = this.early; let k = 0, at = Infinity;
+      for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.at > this.n) { L[k++] = e; if (e.at < at) at = e.at; continue; } try { this.states(e.from, e.u); } catch (x) { this.bad++; } }
+      L.length = k; this.earlyAt = at;
     }
     states(from, buf) {
       const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf), L = u8.length;
@@ -519,10 +536,10 @@
       if (dv.getUint8(0) !== 0x53) { this.bad++; return false; }
       if (dv.getUint8(1) !== this.rn) return false; // (a race before this one)
       const stamp0 = dv.getUint32(2), n = dv.getUint8(6), sc = dv.getUint8(7);
-      if (L !== HEAD + n * CAR_BYTES + (sc ? 16 : 0) || stamp0 > this.n + 480) { this.bad++; return false; }
+      if (L !== HEAD + n * CAR_BYTES + (sc ? 16 : 0) || stamp0 > this.n + WAIT) { this.bad++; return false; }
       // (this machine stood still for a moment and is about to catch up: each state waits for the step it is of. Taken in at
       // once, a car was put back over up to a third of a second in a straight line, and jumped by metres)
-      if (stamp0 > this.n + AHEAD) { if (this.early.length >= 64) this.early.shift(); this.early.push({ from, at: stamp0, u: u8.slice() }); return true; }
+      if (stamp0 > this.n + AHEAD) { const E = this.early; if (E.length >= 1600 * Math.max(1, this.peers.length)) E.shift(); if (!E.length || stamp0 < this.earlyAt) this.earlyAt = stamp0; E.push({ from, at: stamp0, u: u8.slice() }); return true; }
       let o = HEAD; this.pkN++;
       for (let k = 0; k < n; k++, o += CAR_BYTES) {
         const id = dv.getUint8(o), b = this.body[id], stamp = stamp0 - dv.getUint8(o + 37);
