@@ -880,7 +880,7 @@
   // The viewer writes its keys as one line of text, every frame. That line is hidden and read here: the same prompts
   // as in the menus stand in its place, written again only when the text is another one. What has a button in the
   // replay's bar is left out of the line.
-  const CAPS = /^(.|WASD|SPACE|ESC|TAB|SHIFT|WHEEL|LEFT|RIGHT|DRAG|OR|ARROWS|1-0)$/, BAR = ['PLAY', 'SKIP', 'SPEED', 'EVENTS'];
+  const CAPS = /^(.|WASD|SPACE|ESC|TAB|SHIFT|WHEEL|LEFT|RIGHT|DRAG|OR|ARROWS|1-0|LB|RB|D-PAD)$/, BAR = ['PLAY', 'SKIP', 'SPEED', 'EVENTS'];
   let vwEye = null, vwBody = null, vwLine = null;
   function viewerKeys() {
     const v = doc.getElementById('viewer'); if (!v || vwEye) return;
@@ -889,7 +889,7 @@
       const s = from.textContent; if (s === was) return; was = s;
       vwLine.innerHTML = s.split(/ {2,}/).filter(x => x && !BAR.some(b => s.startsWith('SPACE') && x.endsWith(' ' + b))).map(x => {
         const w = x.split(' '); let n = 0; while (n < w.length - 1 && CAPS.test(w[n])) n++;
-        return `<span>${w.slice(0, n).map(k => (k === 'OR' ? 'or' : `<kbd class="key">${k === 'LEFT' ? icon('back') : k === 'RIGHT' ? icon('go') : esc(k.replace('-', ' to '))}</kbd>`)).join('')} ${calm(w.slice(n).join(' '))}</span>`;
+        return `<span>${w.slice(0, n).map(k => (k === 'OR' ? 'or' : `<kbd class="key">${k === 'LEFT' ? icon('back') : k === 'RIGHT' ? icon('go') : esc(k.replace('1-0', '1 to 0'))}</kbd>`)).join('')} ${calm(w.slice(n).join(' '))}</span>`;
       }).join('');
     };
     vwEye = new MutationObserver(read); vwEye.observe(from, { childList: true, characterData: true, subtree: true }); read();
