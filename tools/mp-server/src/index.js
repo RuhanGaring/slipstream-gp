@@ -79,7 +79,9 @@ export class Room extends DurableObject {
     }
     ws.serializeAttachment(a);
   }
-  async webSocketClose(ws) {
+  async webSocketClose(ws, code) {
+    // (the other side waits for this word before it believes that the line is closed)
+    try { if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code); else ws.close(); } catch { /* closed */ }
     const a = ws.deserializeAttachment();
     if (!a.host || a.old || this.host(ws)) return;
     for (const g of this.ctx.getWebSockets('guest')) g.close(4000, 'none');
