@@ -7,8 +7,10 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | --- | --- |
 | `js/netsim.js` | Everything inside the race: who owns which car, how other people's cars move here, contact, events. Runs on the race's thread. |
 | `js/net.js` | Connections, codes, the lobby, the shared clock, the circuit check, and one race of a session on the page's side (`RaceNet`). |
-| `js/netui.js`, `css/net.css` | The Multiplayer screen. |
-| `js/netplay.js`, `css/netplay.css` | What a room does between and beside its races: the vote, the rematch, watching. |
+| `js/netui.js`, `css/net.css` | The Multiplayer screen: every page of it, drawn from what the session and `NP.room()` say, in all five themes and on phones. |
+| `js/netplayui.js`, `css/netplay.css` | The lobby's vote, messages, standings and last race; and what lies over the race: messages, the watcher's bar, who is still loading. |
+| `tools/netshot.py`, `tools/netshot_page.js` | Pictures of all these pages with stand-in rooms, without a connection or a graphics card. |
+| `js/netplay.js` | What a room does between and beside its races: the vote, the rematch, watching. |
 | `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
 | `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |

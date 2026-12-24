@@ -2408,7 +2408,8 @@
       if (st.walls || st.hits) lines.push(`<b>${st.walls || 0}</b> wall hit${st.walls === 1 ? '' : 's'}, <b>${st.hits || 0}</b> contact${st.hits === 1 ? '' : 's'}`);
       else if (p.finished) lines.push('<b>Clean race</b>: no contact at all');
       if (o.flashbacks) lines.push(`<b>${o.flashbacks}</b> flashback${o.flashbacks > 1 ? 's' : ''} used`);
-      // what to try next
+      if (race.net) lines.push(...F1.NetUI.resultLines(race));
+      // what to try next (with other players the host has set the race: no tips)
       let tip = '';
       const a = p.assist, dn = race.cfg.difficulty == null ? 2 : race.cfg.difficulty, rank = Data.ORDER.indexOf(dn);
       if (!p.finished) tip = 'Tip: turn on Brake help, or lower the damage setting, to reach the flag.';
@@ -2417,6 +2418,7 @@
       else if (pos === 1 && rank < Data.ORDER.length - 1 && !race.adapt) tip = `You won. Try ${Data.DIFFICULTY[Data.ORDER[rank + 1]].name} next.`;
       else if (pos > race.cars.length * 0.7 && rank > 0 && !race.adapt) tip = `Tip: ${Data.DIFFICULTY[Data.ORDER[rank - 1]].name} or Match my pace would give you a closer race.`;
       else if (a.brakeHelp === 2 && pos <= 3) tip = 'You are ready to try Brake help on Low.';
+      if (race.net) tip = '';
       const sc = o.scored || {};
       if (sc.daily) lines.push(`Daily race: best <b>P${sc.daily.best || '-'}</b>, streak <b>${sc.daily.streak}</b>`);
       const tro = (sc.got || []).map(t => `<div class="db-tro"><b>TROPHY</b>${t.name}<span>${t.text}</span></div>`).join('');

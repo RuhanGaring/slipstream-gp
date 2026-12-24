@@ -507,6 +507,9 @@
     function back() { const s = S(); if (V.at === 'report') { if (V.rep && !V.repDone && over) { V.rep = null; draw(); } else leaveReport(); } else if (V.at === 'open' && O() && O().state().busy) O().cancel(); else if (V.at === 'open' && V.look.startsWith('act')) { V.look = ''; V.err = ''; V.repDone = null; draw(); } else if (V.open >= 0) { V.open = -1; draw(); } else if (V.at === 'car') go(''); else if (!s) { if (V.at) { V.link = V.room = ''; V.asked = 0; forget(); go(''); } else if (Net.last && ENDED[Net.last]) { forget(); go(''); } else { forget(); X.go('main'); } } else if (s.host && V.at) go(''); else if (s.state === 'joining') quit(); else leave(); }
     const tab = d => { if (tabs.length < 2) return false; V.tab = tabs[(tabs.indexOf(V.tab) + d + tabs.length) % tabs.length]; V.open = -1; snd('move'); draw(); focusOn('tab-' + V.tab); return true; };
     const onKey = c => {
+      // (a table longer than its page: up and down on its tab move it)
+      const d = c === 'ArrowDown' || c === 'KeyS' ? 1 : c === 'ArrowUp' || c === 'KeyW' ? -1 : 0, at = UI.items[UI.focus], m = d && at && at.id === 'tab-' + V.tab && root.querySelector('.mp-main');
+      if (m && !m.querySelector('[data-id]') && (d > 0 ? m.scrollTop + m.clientHeight < m.scrollHeight - 3 : m.scrollTop > 0)) { m.scrollBy(0, d * m.clientHeight * .5); return true; }
       if (c === 'KeyQ' || c === 'PageUp') return tab(-1); if (c === 'KeyE' || c === 'PageDown') return tab(1);
       // (letters typed while the code's box is not open go into it all the same)
       if (V.at === 'join' && !S() && rooms() && !V.asked && !F1.Game.usingPad) { const m = /^(?:Key|Digit|Numpad)([A-Z0-9])$/.exec(c); if (m) { typed(V.room + m[1]); draw(); if (Net.roomOf(V.room)) focusOn('go'); return true; } if (c === 'Backspace' && V.room) { V.room = V.room.slice(0, -1); draw(); return true; } }
@@ -517,7 +520,19 @@
     return scr;
   };
 
+  // The race's results get the awards and the championship as soon as the host has told them (js/netplay.js results draws
+  // the page anew then). The words are put in as text once the theme has built its page: other players' names are in them
+  let words = [];
+  function resultLines(race) {
+    const s = Net.session, R = s && NP && NP.room(s), A = R && R.after; words = []; if (!A) return []; race.net.told = true; const C = R.champ, at = C ? C.rows.findIndex(r => r.id === s.me) : -1;
+    if (A.fast) words.push(['Fastest lap', A.fast.name]); if (A.gain) words.push(['Most places gained', `${A.gain.name}, ${A.gain.n}`]); if (A.clean) words.push(['Cleanest driver', A.clean.name]); if (A.sides) words.push(['Team A against Team B', A.sides.join(' to ')]);
+    if (at >= 0) words.push([C.over ? 'Championship over' : `Championship after ${C.done} of ${C.of}`, `P${at + 1}, ${C.rows[at].pts} points`]);
+    setTimeout(() => { for (const e of document.querySelectorAll('#scr-results [data-np]')) if (words[e.dataset.np]) e.textContent = words[e.dataset.np][1]; }, 0);
+    return words.map(([k], i) => `${k} <b data-np="${i}"></b>`);
+  }
+
   F1.NetUI = {
+    resultLines,
     screen, V, E, about,
     pauseMenu: sure => { const N = F1.Game.net, host = N && N.host, s = Net.session, rep = M() && s && s.pub ? [['REPORT A DRIVER', () => { V.rep = V.repDone = null; V.at = 'report'; F1.UI.go('net', { back: 'pause' }); }]] : []; if (N && N.o.watch) return [['WATCH ON', () => F1.Game.resume()], ...rep, ['BACK TO THE LOBBY', () => N.lobby()], ['LEAVE', sure(() => N.leave())]]; return [['RESUME', () => F1.Game.resume()], ...rep, [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
     resultMenu: sure => { const s = Net.session; return s && !s.over ? [...(s.host && NP && s.players.size > 1 ? [['REMATCH', () => NP.rematch(s)]] : []), ['BACK TO THE LOBBY', () => F1.Game.net && F1.Game.net.lobby()], ['LEAVE', sure(() => F1.Game.net && F1.Game.net.leave())]] : [['MAIN MENU', () => F1.Game.net && F1.Game.net.leave()]]; },

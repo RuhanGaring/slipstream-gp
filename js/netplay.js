@@ -382,13 +382,8 @@
       const w = wins(p.name); if (p.id === ses.me || !(w[0] + w[1] > 0)) return '';
       return w[0] > w[1] ? `You lead ${w[0]} to ${w[1]}` : w[1] > w[0] ? `They lead ${w[1]} to ${w[0]}` : `Level at ${w[0]} each`;
     },
-    awards: A => [A.fast >= 0 && A.rows[A.fast] && ['Fastest lap', A.rows[A.fast][1]], A.gain[0] >= 0 && A.rows[A.gain[0]] && ['Most places gained', `${A.rows[A.gain[0]][1]}, ${A.gain[1]}`], A.clean[0] >= 0 && A.rows[A.clean[0]] && ['Cleanest driver', `${A.rows[A.clean[0]][1]}, ${A.clean[1] ? A.clean[1] + (A.clean[1] === 1 ? ' contact or warning' : ' contacts and warnings') : 'no contact'}`]].filter(Boolean),
-    // the same on the race's results, as soon as the host has said it
-    results(ses) {
-      const g = F1.Game, q = of(ses), box = g && g.state === 'results' && g.net === ses.race && q.after && document.querySelector('#scr-results .debrief .db-l'); if (!box || box.dataset.np) return; box.dataset.np = 1;
-      const add = (k, v) => { const e = document.createElement('span'), b = document.createElement('b'); b.textContent = v; e.append(k + ' ', b); box.appendChild(e); }; for (const [k, v] of ui.awards(q.after)) add(k, v);
-      const C = q.table, at = C ? C.rows.findIndex(r => r[0] === ses.me) : -1; if (at >= 0) add(C.done >= C.of ? 'Championship over:' : `Championship after ${C.done} of ${C.of}:`, `P${at + 1}, ${C.rows[at][4]} points`);
-    },
+    // the awards and the points on the race's results, as soon as the host has said them: js/netui.js puts them in
+    results(ses) { const g = F1.Game, u = F1.UI, L = u && u.UI && u.UI.last, n = L && L.opts && L.opts.race && L.opts.race.net; if (n && !n.told && g.state === 'results' && g.net === ses.race && of(ses).after && L.id === 'results') u.go('results', L.opts); },
     mine: ses => { const V = of(ses).vote; return !V ? null : ses.host ? (V.got.has(0) ? V.got.get(0) : null) : V.mine; },
     // (on the results: how long until the lobby comes by itself)
     leaving(sec) { for (const e of document.querySelectorAll('#scr-results .res-actions *')) if (!e.firstElementChild && /^BACK TO THE LOBBY/.test(e.textContent)) { const t = `BACK TO THE LOBBY (${sec})`; if (e.textContent !== t) e.textContent = t; return; } },
