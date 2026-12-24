@@ -35,5 +35,5 @@ export class Admin {
 }
 // what each game would have recorded of a race. P: players; hits: [time, a, b, m/s, lap, share]; sees: does this one have it?
 export function record(P, me, o, sees = () => true) {
-  return { b: '202612241256', tr: o.track || 'Kestrel Park', laps: o.laps || 5, who: P.map((p, i) => [i, p.tag, p.name, (o.place || P.map((_, i) => i + 1))[i], o.laps || 5, 0 + 1, 83.4 + i]), hits: (o.hits || []).filter(h => sees(h, me)).map(h => [+(h[0] + (P.indexOf(me) % 3) * 0.1).toFixed(1), h[1], h[2], +(h[3] * (1 + (P.indexOf(me) % 3 - 1) * 0.06)).toFixed(1), h[4], h[5]]), slow: (o.slow || []).filter(h => sees(h, me)), says: (o.says || []).filter(h => sees(h, me)).map(s => [s[0], P[s[1]].tag, s[2]]) };
+  return { b: '202612241256', tr: o.track || 'Kestrel Park', laps: o.laps || 5, who: P.map((p, i) => [i, p.tag, p.name, (o.place || P.map((_, i) => i + 1))[i], o.laps || 5, 0 + 1, 83.4 + i]), hits: (o.hits || []).filter(h => sees(h, me)).map(h => [+(h[0] + (P.indexOf(me) % 3) * 0.1).toFixed(1), h[1], h[2], +(h[3] * (1 + (P.indexOf(me) % 3 - 1) * 0.06)).toFixed(1), h[4], h[5]]), slow: (o.slow || []).filter(h => sees(h, me)), fast: me === P[0] ? o.fast || [] : [], says: (o.says || []).filter(h => sees(h, me)).map(s => [s[0], P[s[1]].tag, s[2]]) };
 }

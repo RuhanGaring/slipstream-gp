@@ -275,7 +275,7 @@ export class Mod extends DurableObject {
   weigh(no) {
     const c = this.one('SELECT * FROM cases WHERE no = ?', no), L = this.q('SELECT * FROM reports WHERE no = ? ORDER BY t', no), M = this.races(no), seen = new Set(), ad = new Set(); let n = 0; if (!c) return;
     for (const r of L) {
-      r.now = r.why === 3 ? (blocked(r.name, this.set.block) ? 'yes' : '') : r.why === 5 ? '' : agree(M.get(r.room + r.rn).P, r.by, r.about, r.why); if (r.now !== r.agree) this.q('UPDATE reports SET agree = ? WHERE n = ?', r.now, r.n);
+      r.now = r.why === 3 ? (blocked(r.name, this.set.block) ? 'yes' : '') : agree(M.get(r.room + r.rn).P, r.by, r.about, r.why); if (r.now !== r.agree) this.q('UPDATE reports SET agree = ? WHERE n = ?', r.now, r.n);
       n += r.trust * SEV[r.why] * (r.now === 'yes' ? 1.6 : r.now === 'no' ? 0.3 : 1) * (seen.has(r.by) || r.addr && ad.has(r.addr) ? 0.3 : 1); seen.add(r.by); if (r.addr) ad.add(r.addr);
     }
     const H = this.one(`SELECT coalesce(sum(CASE kind WHEN 'ban' THEN 0.5 WHEN 'warn' THEN 0.2 WHEN 'mute' THEN 0.2 ELSE 0 END), 0) h FROM acts WHERE id = ? AND t > ? AND ended >= 0`, c.id, Date.now() - 90 * DAY).h;

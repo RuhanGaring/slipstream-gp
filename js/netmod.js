@@ -68,7 +68,7 @@
   // Bumps: every machine hears of each one from the two whose cars it was (js/netsim.js imp). Who drove into whom is read
   // here, from how the two stood on the road and moved just before. Then the wrong way, standing on the road, messages.
   class Rec {
-    constructor(ses, o) { const n = o.cars.length; this.o = o; this.n = n; this.at = -1e9; this.k = 0; this.t = new Float64Array(P.ring); this.s = new Float64Array(P.ring * n); this.d = new Float32Array(P.ring * n); this.hits = []; this.slow = []; this.says = []; this.way = new Float64Array(n); this.halt = new Float64Array(n); this.names = Object.assign({}, o.names); this.tags = {}; const q = of(ses); for (const c in o.who) this.tags[c] = q.tags.get(o.who[c]) || ''; }
+    constructor(ses, o) { const n = o.cars.length; this.o = o; this.ses = ses; this.n = n; this.at = -1e9; this.k = 0; this.t = new Float64Array(P.ring); this.s = new Float64Array(P.ring * n); this.d = new Float32Array(P.ring * n); this.hits = []; this.slow = []; this.says = []; this.way = new Float64Array(n); this.halt = new Float64Array(n); this.names = Object.assign({}, o.names); this.tags = {}; const q = of(ses); for (const c in o.who) this.tags[c] = q.tags.get(o.who[c]) || ''; }
     look(race) {
       const t = now(); if (t - this.at < P.every || !race || race.cars.length !== this.n) return; this.at = t; const k = this.k++ % P.ring, T1 = race.time; this.t[k] = T1;
       const last = this.k > 1 ? (k + P.ring - 1) % P.ring : k, dt = T1 - this.t[last];
@@ -94,10 +94,12 @@
       const wS = Math.min(1, Math.max(0, (Math.abs(ds) - 2.5) / 2)), come = (Math.abs(ds0) - Math.abs(ds)) / dt, rear = ds > 0 ? a : b, side = Math.sign(dd) || 1, va = (at(this.d, k1, a) - at(this.d, k0, a)) / dt * side, vb = -(at(this.d, k1, b) - at(this.d, k0, b)) / dt * side, pa = Math.max(0, va), pb = Math.max(0, vb);
       const byRear = (rear === a ? 1 : -1) * Math.min(1, Math.max(0, come) / 4), bySide = pa + pb > 0.4 ? (pa - pb) / (pa + pb) : 0, x = byRear * wS + bySide * (1 - wS); return [x >= 0 ? a : b, 50 + Math.round(Math.min(1, Math.abs(x)) * 50)];
     }
+    // what no car of the game can do, as js/netopen.js has noticed it (nothing, if it has no such check)
+    fast() { try { const L = F1.NetOpen && F1.NetOpen.fair ? F1.NetOpen.fair(this.ses) : []; return Array.isArray(L) ? L.slice(0, 20) : []; } catch (e) { console.error('netmod:', e); return []; } }
     out(race) {
       const r1 = x => Math.round(x * 10) / 10, tr = race.track, name = i => (this.o.who[i] != null ? NS.cleanName(this.names[i]) || 'Player' : (race.cars[i].driver && race.cars[i].driver.last || '').slice(0, 24));
       return { b: Net.BUILD, tr: String(tr.name || '').slice(0, 40), laps: Math.min(999, race.laps | 0), who: race.cars.map((c, i) => [i, this.tags[i] || '', name(i), Math.max(0, Math.min(20, c.pos | 0)), Math.min(999, c.lapTimes ? c.lapTimes.length : 0), c.retired ? 2 : c.finished ? 1 : 0, r1(Math.min(9999, c.bestLap || 0))]),
-        hits: this.hits.map(h => [r1(h[0]), h[6], h[6] === h[1] ? h[2] : h[1], r1(h[3]), h[4], h[5]]), slow: this.slow.map(s => [r1(s[0]), s[1], r1(s[2]), s[3]]) };
+        hits: this.hits.map(h => [r1(h[0]), h[6], h[6] === h[1] ? h[2] : h[1], r1(h[3]), h[4], h[5]]), slow: this.slow.map(s => [r1(s[0]), s[1], r1(s[2]), s[3]]), fast: this.fast() };
     }
   }
   function start(ses, o) {
