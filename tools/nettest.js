@@ -526,6 +526,36 @@ T.weak = async () => {
   Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }); F1.HUD = H0; F1.Game = G0;
   say(!bad.length, 'weak', out.join('; '));
 };
+// One state after a silence of 3 to 12 s, from every place of a circuit to where a car at 60 m/s is by then: is it put on the right
+// stretch of road? (IDS=a,b names circuits, GEN2=1 for the generated ones)
+T.road = () => {
+  const ids = process.env.IDS ? process.env.IDS.split(',') : [TRACK], out = []; let bad = 0, all = 0;
+  for (const id of ids) {
+    const cfg = m => ({ track: id, mode: 'sim', laps: 3, difficulty: 3, seed: 11, assists: {}, safetyCar: 'off', weather: 'dry', team: 0, driver: 0, net: { me: m, cars: roster(4), who: { 0: 0, 1: 1 }, names: { 0: 'a', 1: 'b' }, grid: [0, 1, 2, 3], hold: 1.1 } });
+    const A = F1.Race.create(cfg(0)), B = F1.Race.create(cfg(1)), tr = A.track, N = tr.N, c = B.cars[1], b = A.net.body[1], dv = new DataView(new ArrayBuffer(64)); let wrong = 0, far = 0, n = 1000;
+    const put = (i, d, lap) => { const h = tr.ds / 2; F1.Car.place(c, tr.x[i] + tr.nx[i] * d + tr.tx[i] * h, tr.y[i] + tr.ny[i] * d + tr.ty[i] * h, Math.atan2(tr.ty[i], tr.tx[i])); c.vx = tr.tx[i] * 60; c.vy = tr.ty[i] * 60; F1.Tracks.locate(tr, c.x, c.y, i, c.loc); c.dist = lap * tr.L + c.loc.s; B.net.put(dv, 0, c); };
+    for (let i = 0; i < N; i += Math.max(1, Math.round(25 / tr.ds))) for (const T of [3, 5, 8, 12]) for (const d of [-4, 4]) {
+      const j0 = i + Math.round(T * 60 / tr.ds), j = j0 % N, lap = 1 + Math.floor(j0 / N); n += 3000; A.net.n = n; b.has = false; b.t = 0; put(i, d, 1); A.net.take(1, b, dv, 0, n);
+      const n1 = n + T * 240; A.net.n = n1; put(j, d, lap); A.net.take(1, b, dv, 0, n1); n = n1; all++;
+      const e = Math.abs(b.pdist - c.dist); if (e > 10) { wrong++; far = Math.max(far, e); }
+    }
+    bad += wrong; out.push(`${id} ${wrong}${wrong ? ` (up to ${far.toFixed(0)} m out)` : ''}`);
+  }
+  say(!bad, 'road', `${all} states after a silence, on the wrong stretch of road: ${out.join(', ')}`);
+};
+// Nothing comes for 3 to 12 s, again and again: is every car of the other machine then on the right stretch of road, and has it
+// the right distance? (a road that runs beside its own is the trap: GEN2=1 TRACK=gen2-airfield-647-0-12-c0e0h1l0r1s1w1)
+T.place = () => {
+  const w = new World({ players: 2, field: 6, laps: 3, net: { D: 40, J: 10, loss: 0.02 } }), truth = [[], []], bad = [], at = { i: 0, s: 0, d: 0, along: 0 }; let looked = 0; const run = {}; // (wrong for more than a quarter of a second counts)
+  const quiet = [[12, 15], [24, 29], [38, 45], [54, 66], [76, 88]], still = t => quiet.some(q => t > q[0] && t < q[1] + 1.5); w.dark = t => quiet.some(q => t > q[0] && t < q[1]);
+  w.after = (A, k) => { const h = truth[A.m][k % 4800] = []; for (const c of A.race.cars) if (!A.net.body[c.id]) h[c.id] = [c.dist, c.loc.s, c.loc.i]; h.k = k; };
+  w.run(W => W.t > 100 || W.M.every(A => A.race.done), (W, A) => {
+    if (still(W.t)) return; const L = A.race.track.L, h = truth[1 - A.m];
+    for (const c of A.race.cars) { const b = A.net.body[c.id], q = b && b.has && b.t > 0 && h[b.t % 4800]; if (!q || q.k == null || h[b.t % 4800].k !== b.t || !q[c.id]) continue; // (where it is drawn may still be coming back to where it belongs: its place on the road must be the one of where it is drawn)
+      F1.Tracks.locate(A.race.track, c.x, c.y, q[c.id][2], at); const d = Math.abs(b.pdist - q[c.id][0]), l = Math.abs(((c.loc.s - at.s) % L + 1.5 * L) % L - L / 2); looked++; const k = A.m * 100 + c.id; run[k] = d > 30 || l > 30 ? (run[k] || 0) + 1 : 0; if (run[k] > 15) bad.push([W.t.toFixed(1), c.id, d.toFixed(0), l.toFixed(0)]); }
+  });
+  say(!bad.length && looked > 1000, 'place', `${quiet.length} times silent for 3 to 12 s on ${TRACK}: ${looked} places looked at, ${bad.length} wrong${bad.length ? `, the first at ${bad[0][0]} s, car ${bad[0][1]}, distance ${bad[0][2]} m out, on the road ${bad[0][3]} m from where it is drawn; cars ${[...new Set(bad.map(x => x[1]))].join(', ')}, until ${bad[bad.length - 1][0]} s` : ''}`);
+};
 // The host is silent in a race: its page stands still (SILENT=still,5), or nothing gets through either way (SILENT=line,5).
 // In real time; seconds of silence: 5 and 12 must be survived, 20 and 60 end the race for the guest after 15, in words
 T.silent = async () => {
