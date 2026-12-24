@@ -2006,7 +2006,7 @@
       return it;
     });
     wrap.appendChild(list);
-    const rs = h('div', 'btn nar', '<span>RESET TO DEFAULTS</span><span class="arrow">&#8635;</span>');
+    const rs = h('div', 'btn nar km-reset', '<span>RESET TO DEFAULTS</span><span class="arrow">&#8635;</span>');
     wrap.appendChild(rs);
     items.push({ el: rs, activate: () => { G0.bindsReset(); rows.forEach(r => r.render()); } });
     const back = h('div', 'btn nar', '<span>BACK</span><span class="arrow">&#8592;</span>');
