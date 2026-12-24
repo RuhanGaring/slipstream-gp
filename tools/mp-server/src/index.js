@@ -3,13 +3,10 @@
 // that waits costs nothing; what must outlive a sleep hangs on the sockets themselves (serializeAttachment). No timers:
 // one alarm closes a room that was forgotten.
 import { DurableObject } from 'cloudflare:workers';
-<<<<<<< HEAD
 import { openRoute } from './open.js';
 export { Open } from './open.js'; // (the open races: their list, and the way in)
-=======
 import { modRoute, Mod } from './mod.js';
 export { Mod };
->>>>>>> feature/mp-admin
 
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/, FROM = /^[a-z0-9]{4,16}$/, KEY = /^[a-z0-9]{16,40}$/, LIFE = 3 * 3600 * 1000;
 const MAX_GUESTS = 24, MAX_LEN = 1500, MAX_GUEST = 6, MAX_HOST = 400;
@@ -22,21 +19,13 @@ function turnAway(why) {
 }
 
 export default {
-<<<<<<< HEAD
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    // (moderation of the open races and the admin site, src/mod.js)
+    const its = await modRoute(request, env, ctx); if (its) return its;
     const url = new URL(request.url), open = url.pathname === '/open', m = /^\/room\/([^/]+)$/.exec(url.pathname);
     if (!m && !open) return new Response('Slipstream rooms', { status: url.pathname === '/' ? 200 : 404 });
     const code = open ? '' : m[1].toUpperCase();
     if (!open && !CODE.test(code)) return new Response('no such room', { status: 404 });
-=======
-  async fetch(request, env, ctx) {
-    // (moderation of the open races and the admin site, src/mod.js)
-    const its = await modRoute(request, env, ctx); if (its) return its;
-    const url = new URL(request.url), m = /^\/room\/([^/]+)$/.exec(url.pathname);
-    if (!m) return new Response('Slipstream rooms', { status: url.pathname === '/' ? 200 : 404 });
-    const code = m[1].toUpperCase();
-    if (!CODE.test(code)) return new Response('no such room', { status: 404 });
->>>>>>> feature/mp-admin
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('a WebSocket is expected here', { status: 426 });
     // (a browser says which page is asking and cannot be made to lie about it by that page)
     if (!String(env.ORIGINS || '').split(',').map(s => s.trim()).includes(request.headers.get('Origin') || '')) return new Response('not from here', { status: 403 });
