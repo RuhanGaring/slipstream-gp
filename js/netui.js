@@ -3,7 +3,7 @@
 // page with textContent only.
 (function (G) {
   'use strict';
-  const F1 = G.F1, U = F1.U, Net = F1.Net;
+  const F1 = G.F1, U = F1.U, Net = F1.Net, NP = F1.NetPlay;
   if (!Net) return;
   const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private window */ } };
   const me = Object.assign({ name: '', team: 0, driver: 0, set: null, track: '' }, get('slip_net', {}));
@@ -159,6 +159,7 @@
       }
       // the lobby
       const T = s.track, why = s.host ? s.wait() : ''; head(left, s.host ? 'Your lobby' : 'Lobby', 'Beta'); wbox(left);
+      if (NP) NP.ui.top({ Z, left, s, h, para, sub, row, opt, thumb, X });
       const say = { track: 'Choose a circuit first.', away: 'Waiting for everybody to come back from the last race.', checking: 'Checking that everybody has the same circuit.', circuit: 'Not everybody has this circuit. The list on the right says who.', alone: 'Invite at least one player.', loading: s.host && s.list()[0].prep < 100 ? `Loading the circuit here, ${s.list()[0].prep} %.` : 'A player is still loading the circuit. The list says who.', ready: 'Waiting until everybody is ready.' };
       if (s.host) {
         row(Z, left, 'start', 'Start the race', why ? say[why] : 'Everybody is ready', () => { if (!s.wait()) s.start(); else F1.Audio.ui.back(); }, { cls: 'nx-go' + (why ? ' off' : '') });
@@ -206,7 +207,7 @@
     // ----- drawing: a panel is made anew when what it shows has changed, but not under a box somebody types in -----
     function draw(force) {
       if (!live()) return;
-      const s = S(), was = UI.items[UI.focus], wasId = was && was.id, L = s && [s.host, s.state, s.track, s.trk, s.set, s.my, s.note, s.code, s.cloud && [s.cloud.state, s.cloud.code], s.wait && s.host && s.wait(), s.host && s.list()[0].prep, s.players.size];
+      const s = S(), was = UI.items[UI.focus], wasId = was && was.id, L = s && [s.host, s.state, s.track, s.trk, s.set, s.my, s.note, s.code, s.cloud && [s.cloud.state, s.cloud.code], s.wait && s.host && s.wait(), s.host && s.list()[0].prep, s.players.size, NP && NP.ui.sig(s)];
       if (s && s.host && V.at === 'invite' && V.offer && !s.invites.has(V.offer.id)) { V.at = ''; V.offer = null; } if (s && s.host && V.at === 'joining' && ![...s.invites.values()].some(q => q.state === 'joining')) V.at = '';
       if (s && !s.host && s.state === 'lobby' && V.at === 'answer') V.at = '';
       if (!s && (V.at === 'invite' || V.at === 'circuits' || V.at === 'answer' || V.at === 'joining')) V.at = '';
@@ -234,7 +235,7 @@
 
   F1.NetUI = {
     screen,
-    pauseMenu: sure => { const N = F1.Game.net, host = N && N.host; return [['RESUME', () => F1.Game.resume()], [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
-    resultMenu: sure => { const s = Net.session; return s && !s.over ? [['BACK TO THE LOBBY', () => F1.Game.net && F1.Game.net.lobby()], ['LEAVE', sure(() => F1.Game.net && F1.Game.net.leave())]] : [['MAIN MENU', () => F1.Game.net && F1.Game.net.leave()]]; },
+    pauseMenu: sure => { const N = F1.Game.net, host = N && N.host; if (N && N.o.watch) return [['WATCH ON', () => F1.Game.resume()], ['BACK TO THE LOBBY', () => N.lobby()], ['LEAVE', sure(() => N.leave())]]; return [['RESUME', () => F1.Game.resume()], [host ? 'END THE RACE FOR ALL' : 'LEAVE THE RACE', sure(() => F1.Game.net && F1.Game.net.leave())]]; },
+    resultMenu: sure => { const s = Net.session; return s && !s.over ? [...(s.host && NP && s.players.size > 1 ? [['REMATCH', () => NP.rematch(s)]] : []), ['BACK TO THE LOBBY', () => F1.Game.net && F1.Game.net.lobby()], ['LEAVE', sure(() => F1.Game.net && F1.Game.net.leave())]] : [['MAIN MENU', () => F1.Game.net && F1.Game.net.leave()]]; },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

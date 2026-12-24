@@ -270,6 +270,8 @@
       startBeat();
     }
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
+    // may somebody come in now? During a race too, if there is a place to watch from until the next one (js/netplay.js)
+    get opened() { return this.state === 'lobby' || !!Net.late; }
     tellAll(kind, data) { if (this.host) for (const p of this.players.values()) if (p.d) p.d.event(['x', kind, data]); }
     tellOne(id, kind, data) { const p = this.host && this.players.get(id); if (p && p.d) p.d.event(['x', kind, data]); }
     toHost(kind, data) { if (this.link) this.link.event(['x', kind, data]); }
@@ -324,7 +326,7 @@
       }
     }
     hello(p, h) {
-      if (this.state !== 'lobby') return this.refuse(p, 'racing');
+      if (!this.opened) return this.refuse(p, 'racing');
       let id = 1; while (this.players.has(id)) id++;
       if (id >= CFG.MAX) return this.refuse(p, 'full');
       p.id = id; this.players.set(id, p); this.seat(p, h);
@@ -444,9 +446,10 @@
     }
     launch(o) {
       this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
-      const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
+      // (o.watch: a race that was on already when this player came: no car of their own in it)
+      const t = o.cars[+(Object.keys(o.who).find(k => o.who[k] === this.me) || 0)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
-      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
+      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
     }
     // everybody has loaded (or has taken too long): the race's time begins
     go(late) {
@@ -464,7 +467,7 @@
     }
     lost(p, quiet) {
       if (p.id < 0 || this.players.get(p.id) !== p) return;
-      this.players.delete(p.id); if (!quiet) this.said = p.name + ' has left'; if (this.race) { this.race.gone(p.id, p.name); this.go(); } fire('lost', this, p);
+      this.players.delete(p.id); if (!quiet) this.said = p.name + ' has left'; if (this.race) { this.race.gone(p.id, p.racing && !p.watching ? p.name : ''); this.go(); } fire('lost', this, p);
       this.tell();
     }
     // the race is behind this player: back in the lobby
@@ -520,8 +523,8 @@
       if (!Array.isArray(o.grid) || o.grid.length !== N || new Set(o.grid).size !== N || !o.grid.every(i => int(i, 0, N - 1)) || !num(o.hold, 0.2, 5) || !int(o.seed, 1, 65535)) return;
       const who = {}, names = {}; let mine = false;
       for (const k in o.who || {}) if (int(+k, 0, N - 1) && int(o.who[k], 0, CFG.MAX - 1)) { who[+k] = o.who[k]; names[+k] = NS.cleanName(o.names && o.names[k]) || 'Player'; if (o.who[k] === this.me) mine = true; }
-      if (!mine || new Set(Object.values(who)).size !== Object.keys(who).length) return;
-      this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set) });
+      const watch = o.watch === 1; if (mine === watch || new Set(Object.values(who)).size !== Object.keys(who).length) return;
+      this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set), watch });
     }
     // The clock: where the host's race stands now, in steps, from questions and answers four times a second. An answer is
     // half a round trip old when it comes; the quickest round trips say it best.
@@ -581,8 +584,8 @@
     }
     // (sooner at first, then every half minute; not during a race)
     againRoom() { const R = this.cloud; clearTimeout(R.t); if (this.over || this.state !== 'lobby') return; R.t = setTimeout(() => this.openRoom(), Math.min(30000, 1000 * 2 ** R.n++)); }
-    // nobody comes into the room while a race is on
-    doors() { const R = this.cloud; if (!R) return; const v = this.state === 'lobby'; if (this.wire) this.wire.send({ t: 'open', v }); else if (v) { R.n = 0; this.againRoom(); } else clearTimeout(R.t); }
+    // nobody comes into the room while a race is on, unless they can watch it (opened)
+    doors() { const R = this.cloud; if (!R) return; const v = this.opened; if (this.wire) this.wire.send({ t: 'open', v }); else if (v) { R.n = 0; this.againRoom(); } else clearTimeout(R.t); }
     // another code, for a room somebody has been shown out of
     newRoom() { const R = this.cloud; if (!R) return; if (this.wire) { this.wire.close(); this.wire = null; } R.code = someOf(6, ROOM_LETTERS); R.asked.clear(); R.state = 'opening'; changed(); this.openRoom(); }
     // somebody at the door of the host's room: one connection each, so many at a time, so many a minute
@@ -708,7 +711,7 @@
     can: () => (typeof RTCPeerConnection === 'undefined' ? 'This browser cannot connect players (it has no WebRTC).' : !(G.crypto && crypto.subtle) ? 'Multiplayer only works in the online version of the game.' : ''),
     host(me) { if (S) S.leave(); Net.last = ''; S = new Session(true, me); return S; },
     guest(me) { if (S) S.leave(); Net.last = ''; S = new Session(false, me); return S; },
-    plug(kind, g) { PLUGS.set(kind, g); },
+    plug(kind, g) { PLUGS.set(kind, g); }, changed,
     on(f) { listeners.add(f); return () => listeners.delete(f); },
     // an invitation in the page's address (#join=...): its code, once. Nothing is opened for it before the player clicks
     fromLink() { const m = /[#&]join=([\w-]+)/.exec(location.hash); if (!m) return ''; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* a file */ } return m[1]; },

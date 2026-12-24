@@ -1,0 +1,10 @@
+/* What a multiplayer room does between races (js/netplay.js), inside the lobby of css/net.css and with its measures. */
+#scr-net .np-vote { margin: calc(6 * var(--ax)) 0 calc(26 * var(--ax)); }
+#scr-net .np-h { display: flex; justify-content: space-between; align-items: baseline; gap: calc(16 * var(--ax)); }
+#scr-net .np-left { flex: none; font-variant-numeric: tabular-nums; }
+#scr-net .np-of { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8 * var(--ax)); }
+#scr-net .np-v { margin: 0; min-height: calc(84 * var(--ax)); padding: calc(12 * var(--ax)) calc(16 * var(--ax)) calc(12 * var(--ax)) calc(128 * var(--ax)); }
+#scr-net .np-v > canvas { position: absolute; left: calc(10 * var(--ax)); top: calc(10 * var(--ax)); width: calc(102 * var(--ax)); height: calc(64 * var(--ax)); background: #14161b; }
+#scr-net .np-v > b { font-size: calc(20 * var(--ax)); }
+#scr-net .np-v.on { border-color: var(--accent, #e10600); box-shadow: inset calc(5 * var(--ax)) 0 0 var(--accent, #e10600); }
+@media (max-width: 1000px) { #scr-net .np-of { grid-template-columns: minmax(0, 1fr); } }

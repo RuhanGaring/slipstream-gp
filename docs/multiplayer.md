@@ -8,6 +8,8 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | `js/netsim.js` | Everything inside the race: who owns which car, how other people's cars move here, contact, events. Runs on the race's thread. |
 | `js/net.js` | Connections, codes, the lobby, the shared clock, the circuit check, and one race of a session on the page's side (`RaceNet`). |
 | `js/netui.js`, `css/net.css` | The Multiplayer screen. |
+| `js/netplay.js`, `css/netplay.css` | What a room does between and beside its races: the vote, the rematch, watching. |
+| `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
 | `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |
 
@@ -81,7 +83,7 @@ The guest types the code or opens the link and presses Join; the offer and the a
 (`Session.openRoom` for the host, `Session.enterRoom` for a guest) and the guest leaves the server as soon as the direct
 connection stands. Opening the link connects nothing. If the server does not answer within three seconds the lobby says
 so in one sentence and the links and answer codes remain. If the host's line to the server breaks, the room is opened
-again by itself with the same code. Nobody comes in during a race, and showing somebody out changes the code. What the
+again by itself with the same code. During a race people come in only to watch (below). Showing somebody out changes the code. What the
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 
 How these messages travel is separate from the rest: a "wire" is anything that can pass small messages. `localWire` (two
@@ -112,9 +114,26 @@ Names are cut to 16 letters and only ever shown as text. Nothing received is run
 modified game can still do: drive its own car as it likes, faster than the car could go for instance. It is a game among
 friends, not a league.
 
+## Between the races
+
+`js/netplay.js` keeps the state of a room on the session (`ses.play`) and adds one kind of message to it, `play`, through
+`Net.plug` (js/net.js). The host has the truth and sends it to all, at most five times a second; guests ask. None of it
+uses the channel the cars travel on.
+
+After a race that was run to its end the host opens a vote: the same circuit again, or one of three others that every
+copy of the game has. It lasts 25 seconds, a little longer for whoever comes back from the results late, and ends as soon
+as everybody has voted. Most votes win, a draw is decided by lot, no votes at all means the same again. A vote also counts
+as "ready". The host can end it at any time with a rematch or by choosing a circuit. The results screen goes back to the
+lobby by itself after a minute, so that nobody is waited for without end.
+
+Whoever comes in during a race waits in the lobby until their circuit is ready. Then they get the race's own `start`
+message with `watch` in it, build the same race without a car of their own, and run it at full speed to where the host's
+stands. Only then do they ask for the race itself (`here`), and the host's race adds them (`{ join }`, js/netsim.js). In
+the next race they drive. This is on only when `F1.NetSim.WATCH` is set.
+
 ## What is not in it
 
-Rewinds, pausing, moving the host to another player, joining a race that is running, qualifying, voice or text chat.
+Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice or text chat.
 
 ## Tests
 

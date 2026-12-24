@@ -2371,14 +2371,14 @@
   S.results = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
-    const race = o.race, res = race.result;
+    const race = o.race, res = race.result, mine = c => (race.net ? c === race.player && !(F1.Game.net && F1.Game.net.o.watch) : c.isPlayer); // (whoever only watched a multiplayer race has no car in it)
     const champ = F1.Game.flow && F1.Game.flow.kind === 'champ' && F1.Game.champ;
     wrap.innerHTML = `<div class="crumbs">${champ ? 'ROUND ' + (champ.round + 1) + ' OF ' + F1.Tracks.calendar(champ).length + '  /  ' : ''}${race.track.name.toUpperCase()}</div><div class="h1">RACE CLASSIFICATION</div>`;
     const pod = h('div', 'podium');
     [1, 0, 2].forEach(k => {
       const c = res[k];
       if (!c) return;
-      const d = h('div', `pod p${k + 1}${(race.net ? c === race.player : c.isPlayer) ? ' me' : ''}`);
+      const d = h('div', `pod p${k + 1}${mine(c) ? ' me' : ''}`);
       d.style.setProperty('--tc', c.team.base === '#121417' ? c.team.accent : c.team.base);
       d.innerHTML = `<div class="pp">P${k + 1}</div><div class="pd">${c.driver.first} ${c.driver.last}</div><div class="pt">${c.team.name.toUpperCase()}</div>`;
       pod.appendChild(d);
@@ -2392,7 +2392,7 @@
       else if (c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
       else time = '+' + (c.total - leader.total).toFixed(3);
       const fl = race.fastest && race.fastest.car === c;
-      return `<tr class="${(race.net ? c === race.player : c.isPlayer) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
+      return `<tr class="${mine(c) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
         <td>${c.team.name}</td><td>${time}${c.penalty ? ` <span class="pen">(+${c.penalty}s)</span>` : ''}</td><td class="${fl ? 'fl' : ''}">${U.fmtTime(c.bestLap)}</td><td>${race.sim ? c.pitStops : '-'}</td><td>${c.gridPos}</td><td class="pts">${c.points || ''}</td></tr>`;
     }).join('');
     const tbl = h('div');
@@ -2520,8 +2520,8 @@
   let netP = null;
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
-    if (!document.head.querySelector('link[href*="css/net.css"]')) await put('link', { rel: 'stylesheet', href: 'css/net.css' + VER }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['net', () => F1.Net], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    for (const n of ['netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
     S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact });
   })());
   S.net = () => {
