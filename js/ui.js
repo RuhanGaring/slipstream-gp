@@ -109,7 +109,12 @@
     UI.items.forEach((it, i) => it.el.classList.toggle('f', i === k));
     if (UI.focus !== k && !silent) Audio.ui.move();
     UI.focus = k;
-    const it = UI.items[k];
+    const it = UI.items[k], bar = UI.cur && UI.cur.el.querySelector('.m-bar');
+    if (bar) {
+      // (small layout: the page's own button is hidden and the bar's one stands for it)
+      const off = !it.el.getClientRects().length, back = it.activate === UI.cur.back || /\b(back|skip)\b/i.test(it.el.className + ' ' + it.el.textContent.slice(0, 12));
+      for (const b of bar.children) b.classList.toggle('f', off && b.classList.contains(back ? 'm-back' : 'm-go'));
+    }
     if (it.el.scrollIntoView) it.el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: silent ? 'auto' : 'smooth' });
     if (it.onFocus) it.onFocus();
   }
