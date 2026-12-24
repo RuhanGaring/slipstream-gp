@@ -287,6 +287,9 @@ T.lobby = () => {
   hello({}); hello({}); const n = s.players.size; ck(n === 8, 'eight players: ' + n); ck((hello({}).last('no') || [])[1] === 'full', 'a ninth player was let in');
   // what only the host may say changes nothing when a guest says it
   const was = JSON.stringify([s.set, s.track, s.state]); for (const m of [['lobby', { players: [] }], ['start', { rn: 1 }], ['no', 'kick'], ['end'], ['setup', { laps: 50 }], ['kick', 0], ['go', 1], ['trk', 1, 'ok'], ['me', { name: 'A', id: 0, trk: 'ok', ready: true, away: false }], ['loaded', 1], ['r', 1, ['pen', 0, 60]]]) a.say(m); ck(JSON.stringify([s.set, s.track, s.state]) === was, 'a guest changed the lobby'); ck(!s.players.get(1).ready, 'ready without the circuit');
+  // a message another file adds (Net.plug): taken in its own shape only, from the side that may send it, and handed on with who said it
+  { const got = [], { is } = NS; N.plug('test', { guest: is.int(0, 7), take: (q, v, p) => got.push([v, p && p.id]), enter: () => got.push('in'), lost: () => got.push('out') });
+    for (const m of [['x', 'test', 3], ['x', 'test', 8], ['x', 'test', '3'], ['x', 'nobody', 1], ['x', 'test'], ['x', 'constructor', 1], ['x', 'test', 1, 2]]) a.say(m); ck(JSON.stringify(got) === '[[3,1]]', 'added messages: ' + JSON.stringify(got)); s.tellAll('test', 5); s.tellOne(2, 'test', 6); ck(JSON.stringify(a.last('x')) === '["x","test",5]', 'the host does not reach all'); }
   // a flood: most of it falls away, and who does not stop is shown out
   let k = 0; const t0 = Date.now(); while (a.open && k < 20000) { a.say(['p', k, 1]); k++; } ck(!a.open, 'a flood went on'); ck(Date.now() - t0 < 2000, 'a flood cost ' + (Date.now() - t0) + ' ms');
   ck(s.players.size === n - 1, 'the flooder is still in');
