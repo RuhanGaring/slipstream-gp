@@ -496,7 +496,7 @@
   let padPrev = [], padAt = null, padWas = false;
   const stick = { dir: null, t: 0 };
   // which device the prompts are for; those on the screen change with it
-  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (UIm.prompts) UIm.prompts(); }
+  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (F1.Viewer) F1.Viewer.V.pad = pad; if (UIm.prompts) UIm.prompts(); }
   // the pad or wheel being driven with is unplugged: the race waits (a multiplayer race cannot), and the prompts are the keyboard's
   window.addEventListener('gamepaddisconnected', e => {
     const i = e.gamepad ? e.gamepad.index : -1, wheel = Game.inputSrc === 'wheel' && Game.wheelDev && Game.wheelDev.gp && Game.wheelDev.gp.index === i, pad = Game.usingPad && padAt === i;
@@ -626,6 +626,8 @@
       }
     } else {
       Wh.ffbStop();
+      const asks = document.getElementById('ttlock'); // (the F7 panel's password form, as for a pad: back or pause closes it and nothing reaches what is behind)
+      if (asks) { if (Wh.pressed(dev, 'menuBack') || Wh.pressed(dev, 'pause')) asks.querySelector('button[type=button]').click(); return r; }
       for (const [a, k] of [['menuUp', 'ArrowUp'], ['menuDown', 'ArrowDown'], ['menuLeft', 'ArrowLeft'], ['menuRight', 'ArrowRight'], ['menuOk', 'Enter'], ['menuBack', 'Escape']]) if (Wh.pressed(dev, a)) onKey(k);
       if (Wh.pressed(dev, 'pause') && Game.paused) onKey('Escape');
     }
@@ -1687,6 +1689,8 @@
     if (!o.spectate) Object.assign(assists, help);
     return {
       mandatory: R.mandatory !== false, safetyCar: R.safetyCar || 'on',
+      // (penalties for causing a collision, js/stewards.js. Several players: what the session says, not one player's own menu)
+      collisions: o.net ? (o.over && o.over.collisions) || 'off' : R.collisions || 'normal',
       // the weather (Race setup > Weather): the sky (the circuit's own, sunny, or cloudy with its cover)
       // in every mode; rain, set or changeable, in simulation races only (as before)
       ...wxCfg(R, sim && o.mode !== 'tt'),
@@ -2257,7 +2261,9 @@
           }
           break;
         case 'warn': case 'deleted': if (mine) { HUD.message(e.text, 'yellow'); Audio.chime(false); } break;
-        case 'penalty': if (mine) { HUD.message(e.text, 'red'); Audio.chime(false); } break;
+        case 'penalty': if (mine) { HUD.message(e.text, 'red', e.other ? 'CONTACT WITH ' + nameOf(race, e.other) : ''); Audio.chime(false); } else if (e.other) HUD.message(nameOf(race, e.car) + '  +' + e.sec + ' SEC', 'yellow', 'CAUSING A COLLISION WITH ' + nameOf(race, e.other), 2.5); break;
+        // (the stewards, js/stewards.js: the player's own contacts; of the others only a penalty is told)
+        case 'steward': if (mine || e.other === p) HUD.message(e.text, 'yellow', e.names, 2.5); break;
         case 'damage': if (mine) HUD.message('FRONT WING DAMAGE', 'red', 'BOX FOR A NEW NOSE'); break;
         case 'hardhit': if (mine) HUD.message('HARD HIT', 'yellow', 'THE ENGINE CUTS FOR A MOMENT', 1.4); break;
         case 'pitentry': if (mine) HUD.message('PIT LANE', 'blue', 'AUTOPILOT ENGAGED'); break;

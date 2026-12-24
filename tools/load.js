@@ -13,6 +13,8 @@ module.exports = function load(files = CORE) {
   if (process.env.GEN2 && files.includes('limits.js') && !files.includes('default-lines.js')) files = files.flatMap(f => (f === 'limits.js' ? [f, 'default-lines.js'] : [f]));
   // (the second frozen generator, for the open premade circuits, wherever the first one goes)
   if (files.includes('trackgen2-fixed.js') && !files.includes('trackgen2-fixed2.js')) files = files.flatMap(f => (f === 'trackgen2-fixed.js' ? [f, 'trackgen2-fixed2.js'] : [f]));
+  // (the stewards ride along with the race: js/race.js calls them)
+  if (files.includes('race.js') && !files.includes('stewards.js')) files = files.flatMap(f => (f === 'race.js' ? ['stewards.js', f] : [f]));
   // the measured braking and acceleration table rides along with the racing line (js/ggv.js)
   if (files.includes('raceline.js') && !files.includes('ggv.js')) files = files.flatMap(f => (f === 'raceline.js' ? ['ggv.js', f] : [f]));
   // (js/util.js yields through a MessageChannel when one exists; in Node its open port keeps the process
