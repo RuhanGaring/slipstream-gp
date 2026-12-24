@@ -91,13 +91,18 @@ for it, and nobody else sees a slower race (`RaceNet.due`):
 - From half a second on the AI drives that player's car until the race has run at its own pace for 0.4 s, and the screen
   says that the race is catching up. Then the player has the wheel, and the AI still helps for 1.5 s, less and less, so
   that nobody lands in a corner at 250 km/h with the wheel straight (`blend`).
-- The race's own thread can stand still alone, while the page's frames go on. The steps owed then pile up. More than 0.1 s of
-  them is a standstill as well, and is made up in the same way, about 60 ms of work at a time, so that the picture goes
-  on. A thread that needs more than 3.9 ms a step (4.17 is all there is) does not try: the race slows evenly for all. Who
-  gains nothing within 1.5 s gives up and tries again after 20 s, or as soon as the thread has had time to spare for a
-  second. (`node tools/nettest.js halt`)
-- A computer that has not made it after 12 s of trying gives up, and everybody waits for it once, with a message.
+- The race's own thread can stand still alone, or be slow for a moment, while the page's frames go on. The steps owed then
+  pile up, and all of them stay owed, up to 4 s. They are made up as fast as the thread goes, about 60 ms of work at a time, so
+  that the picture goes on. Until 25 December three slow requests in a row (more than 3.9 ms a step, 4.17 is all there is) made
+  it give up what it owed, and a third of a second was lost for good right after the lights.
+- The AI takes the wheel for that only while the thread is quick, that is while the race really rushes. Within 20 s after it last had the
+  wheel it takes it again only when more than 1.5 s are to be made up. Below that the player drives through it: a computer that
+  is slow every few seconds had the AI take the wheel 15 times a minute. (`node tools/nettest.js halt`)
+- Where the race runs in the page itself, a computer that has not made it after 12 s of trying gives up, and everybody waits for
+  it once, with a message.
 - A computer that is always too slow for the race slows the race for all, evenly. The host's is the one that counts.
+  Known, for later: when its 4 s are used up, the guests stand once, for up to 1.1 s; after 10 s of slowness at the lights for
+  up to 2.4 s. And such a host stays up to 4 s behind the place he tells, so the others see his car and the AI cars by guesswork.
 
 After 15 seconds without a word from the host the race is over for a guest, and a guest not heard for so long loses the
 car to the AI. From 3 seconds on the guest reads that the connection is weak.

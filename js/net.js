@@ -710,14 +710,14 @@
 
   // ---------- one race of a session, for js/game.js (Game.net while it runs) ----------
   // steps: a guest's race that is so far from the host's is set right in one go. A machine that stood still: how much it
-  // makes up for (s), for how long it tries, and how long it leaves it when it was too slow for that (ms). late: steps owed
-  // for so long (s) because the race's own thread has not answered are a standstill too; try: gaining nothing on them for so long (ms), it is
-  // too slow. slow: so many ms a step, three requests in a row, are too slow as well (4.17 is all there is); easy: with less than that for a second it rests no longer
-  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400, late: 0.1, try: 1500, slow: 3.9, easy: 3.1 };
+  // makes up for (s), and where the race runs in the page itself, for how long it tries and how long it leaves it when that was too slow (ms).
+  // The race on its own thread: late: steps owed for so long (s) are being made up; owed: as much as that stays owed (s), however long it takes; slow: so many ms
+  // a step (4.17 is all there is), three requests in a row: it gains nothing now, and the player keeps the wheel
+  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400, late: 0.1, owed: 4, slow: 3.9 };
   class RaceNet {
     constructor(ses, o) {
       this.ses = ses; this.host = ses.host; this.o = o; this.part = !!o.q; this.madeT = now(); this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
-      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.tryT = this.owed = this.slowN = this.askN = this.easyT = this.easyN = this.easyMs = 0; this.cost = 2.5; this.catching = this.waits = this.untold = false;
+      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.top = this.slowN = this.askN = this.aiT = 0; this.cost = 2.5; this.catching = this.waits = this.untold = false;
       this.menuOn = false; this.isAway = false; this.auto = false; this.sentB = 0; this.gotB = 0;
       F1.SimWorker.Link.onNet = (link, m) => { if (link === this.link) this.out(m); };
       this.onfocus = () => this.away(false); addEventListener('focus', this.onfocus);
@@ -771,34 +771,33 @@
       }
       // (acc: left over from the frames before. busy: the frame was long because of the race's own steps, and more of them
       // at once only make the next one longer)
-      // (the race on its own thread: the page's frames go on while that stands still, and the steps owed pile up. asked says when it is level)
-      const L = this.link;
-      if (this.catchT) { if (!L && acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) this.giveUp(t); } else if ((d > 0.1 && !busy || L && acc > CATCH.late) && t > this.tired && this.slowN < 3) { this.catchT = t; this.tryT = 0; }
-      if (this.catchT) d = Math.min(d, CATCH.most - acc); else { if (busy) d = Math.min(d, 0.1); if (acc > 0.1) d += 0.1 - acc; }
+      // (the race on its own thread: the page's frames go on while that stands still or is slow, and the steps owed pile up. All of it stays owed,
+      // up to four seconds, and is made up as fast as it goes: thrown away after three slow requests, a third of a second was lost at the lights.
+      // Where this page stood still itself, that comes on top)
+      const L = this.link, quick = this.slowN < 3;
+      if (L) {
+        this.top = d > 0.5 ? Math.min(CATCH.most, acc + d) : Math.max(CATCH.owed, Math.min(this.top, acc + d));
+        if (acc + d > this.top) d = Math.max(0, this.top - acc); this.catchT = acc > CATCH.late || d > CATCH.late ? t : 0;
+      } else {
+        if (this.catchT) { if (acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) { this.catchT = 0; this.tired = t + CATCH.rest; } } else if (d > 0.1 && !busy && t > this.tired) this.catchT = t;
+        if (this.catchT) d = Math.min(d, CATCH.most - acc); else { if (busy) d = Math.min(d, 0.1); if (acc > 0.1) d += 0.1 - acc; }
+      }
       // (the wheel goes back only once the picture has run at its own pace for a moment)
-      if (this.catchT) this.calmT = t + CATCH.calm;
-      const c = this.catching ? t < this.calmT : this.catchT > 0 && (d > 0.5 || acc > 0.5); if (this.catching !== c) { this.catching = c; if (c) { this.untold = !(F1.HUD && R && R.green && !R.player.finished); if (!this.untold) F1.HUD.message('THE RACE IS CATCHING UP', 'yellow', 'THE AI DRIVES UNTIL IT HAS', 2); } this.wheel(); if (!c) this.untold = false; }
+      if (this.catchT && quick) this.calmT = t + CATCH.calm;
+      // (the AI from half a second on. Within 20 s after it last had the wheel only from 1.5 s on: a thread that is slow every few seconds had it take the wheel 15 times a minute)
+      const c = this.catching ? t < this.calmT : this.catchT > 0 && quick && Math.max(d, acc) > (this.aiT && t - this.aiT < CATCH.rest ? 1.5 : 0.5); if (c && R && R.green) this.aiT = t; if (this.catching !== c) { this.catching = c; if (c) { this.untold = !(F1.HUD && R && R.green && !R.player.finished); if (!this.untold) F1.HUD.message('THE RACE IS CATCHING UP', 'yellow', 'THE AI DRIVES UNTIL IT HAS', 2); } this.wheel(); if (!c) this.untold = false; }
       this.acc = acc + d;
       return d;
     }
-    // too slow to make up for it: the rest is given up, and it is left alone for a while
-    giveUp(t) { this.catchT = 0; this.tired = t + CATCH.rest; }
     // how many steps the race's thread is asked for at once: about 60 ms of its work, so that the picture goes on while it catches up
     most() { return Math.min(240, Math.max(30, Math.round(60 / this.cost), Math.ceil((this.frameT || 0) * 720))); }
     // what the last request cost the race's thread, by its own clock (js/simworker.js, ms)
     pace(n) {
-      const t = this.dueT, k = this.askN, q = k ? (this.link.ms || 0) / k : 0; this.askN = n; if (!(q > 0)) return;
+      const k = this.askN, q = k ? (this.link.ms || 0) / k : 0; this.askN = n; if (!(q > 0)) return;
       this.slowN = q > CATCH.slow ? this.slowN + 1 : 0; this.cost += (Math.min(q, 12) - this.cost) * 0.2;
-      if (this.acc >= CATCH.late || !this.easyT) { this.easyT = t; this.easyN = this.easyMs = 0; return; }
-      this.easyN += k; this.easyMs += this.link.ms; if (t - this.easyT > 1000) { if (this.easyMs < CATCH.easy * this.easyN) this.tired = 0; this.easyT = 0; }
     }
     asked(n) {
-      // (a small request to the race's thread says that it is level again. One slow one may be the next standstill: what is gained is counted anew)
       if (this.link && n > 0) this.pace(n);
-      if (this.link && n > 0 && this.catchT) {
-        const t = this.dueT, o = this.acc;
-        if (o < CATCH.late) this.catchT = 0; else if (this.slowN > 2) this.catchT = 0; else if (this.slowN) this.tryT = 0; else if (!this.tryT || t - this.tryT > CATCH.try) { if (this.tryT && o > this.owed - 0.05) this.giveUp(t); this.tryT = t; this.owed = o; }
-      }
       this.work = this.link ? 0 : now() - this.dueT; this.steps += n; this.acc = Math.max(0, this.acc - n / 240); if (!this.link) { const f = this.race.net.flush(this.spare); if (f) { this.spare = f.buf; this.out(f); } } if (this.queue.length) { const q = this.queue; this.queue = []; for (const m of q) this.post(m); }
     }
     // to the race, wherever it runs
