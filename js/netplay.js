@@ -402,7 +402,7 @@
     if (o.q && ses.host) { const f = R.cfg; R.cfg = function (c) { times(ses, q, o); f.call(R, c); }; }
     if (o.best) grids(ses, R, o);
     if (o.set.kind === 'attack' || o.q) { const f = R.cfg; R.cfg = function (c) { f.call(R, c); c.net.ghost = true; }; }
-    if (o.q) R.word = race => { const p = race.player; return !(p.bestLap > 0) ? 'NO LAP THAT COUNTS' : (race.chequered ? 'QUALIFYING IS OVER, P' : 'YOUR LAP IS IN, P') + (R.places() || { at: new Map() }).at.get(p.id) || p.pos; }; else if (o.set.kind === 'knockout') R.word = race => (race.chequered ? 'FINISHED P' : 'YOU ARE OUT, P') + race.player.pos;
+    if (o.q) R.word = race => { const p = race.player; return !(p.bestLap > 0) ? 'NO LAP THAT COUNTS' : (race.chequered ? 'QUALIFYING IS OVER, P' : 'YOUR LAP IS IN, P') + ((R.places() || { at: new Map() }).at.get(p.id) || p.pos); }; else if (o.set.kind === 'knockout') R.word = race => (race.chequered ? 'FINISHED P' : 'YOU ARE OUT, P') + race.player.pos;
     // (the length on the loading page, and the place of everybody by best laps, for the boards)
     if (o.q) R.span = o.q === 1 ? ['1', 'LAP OF QUALIFYING'] : [String(o.q), 'MINUTES OF QUALIFYING']; else if (o.set.kind === 'attack') R.span = [String(o.set.mins), 'MINUTES'];
     if (o.q) R.places = () => { const Q = quali(ses); if (!Q) return null; const at = new Map(); for (const c of R.race.cars) { const k = o.who[c.id] == null ? -1 : Q.rows.findIndex(x => x.id === o.who[c.id]); if (k >= 0) at.set(c.id, k + 1); } return { n: Q.rows.length, at }; };

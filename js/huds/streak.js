@@ -9,9 +9,10 @@
   // the ways the game shouts are turned down to plain words where a sentence stands
   const calm = s => (/[a-z]/.test(s) ? s : upper(s.toLowerCase().replace(/\b(ai|abs|hud|fov|f1|drs|hdr|agx|fxaa|gp|q[123])\b/g, x => (x === 'agx' ? 'AgX' : x.toUpperCase())).replace(/ [lr](?= |$)/g, x => x.toUpperCase())));
 
-  // (in a message a driver's three letters stay capitals)
+  // (in a message a driver's three letters stay capitals, and so does the P of a place; a circuit's name alone stands as it is written)
   let codes = null;
-  const told = s => { codes = codes || new Set(F1.Data.TEAMS.flatMap(t => t.drivers.map(d => d[2]))); return (s.match(/\b[A-Z]{3}\b/g) || []).filter(x => codes.has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), calm(s)); };
+  const named = s => { const D = s && [...Object.values(F1.MapNames || {}).map(name => ({ name })), ...F1.Tracks.list(), ...F1.Tracks.DEFS].find(d => d.name && d.name.toUpperCase() === s); return D && D.name; };
+  const told = s => { const n = named(s); if (n) return n; codes = codes || new Set(F1.Data.TEAMS.flatMap(t => t.drivers.map(d => d[2]))); return (s.match(/\b[A-Z]{3}\b/g) || []).filter(x => codes.has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), calm(s).replace(/\bp(?=\d+\b)/g, 'P')); };
 
   // (1 unit: 1 px at 1080p)
   const MINIMAP = { pad: 14, edge: 'rgba(12,5,8,.82)', edgeW: 11, line: '#fff', lineW: 3.5, start: '#fff', startL: 13, me: '#ff2d4a', meEdge: '#fff', meW: 2.5, meR: 6, carEdge: 'rgba(12,5,8,.9)', carW: 1.5, carR: 4 };

@@ -24,5 +24,12 @@ for (const dir of ['huds', 'skins']) for (const f of fs.readdirSync(path.join(J,
   const is = (who, text, want) => { F1.HUD.message(text.toUpperCase(), 'blue', '', 3, who); const s = got && got.own(text.charAt(0).toUpperCase() + text.slice(1).toLowerCase()); if (s !== want) { bad++; console.log(`FAIL a name in a message: ${s}, not ${want}`); } };
   is('Player Two', 'Player Two', 'Player Two'); is('McLane', 'mclane has left', 'McLane has left'); is('BOB', 'BOB retired', 'BOB retired'); is('', 'Wait a moment', 'Wait a moment'); is('a.b(c', 'a.b(c has left', 'a.b(c has left'); if (!bad) console.log('ok   a name in a message stays as it was written');
 }
+// Streak turns the capitals of a message into a sentence: places, driver codes and circuit names keep theirs
+{
+  const src = fs.readFileSync(path.join(J, 'huds/streak.js'), 'utf8'), a = src.indexOf('  const upper ='), b = src.indexOf('\n', src.indexOf('  const told =')); if (a < 0 || b < a) throw new Error('js/huds/streak.js has no told() any more');
+  const told = new Function('F1', src.slice(a, b) + '; return told;')({ MapNames: { x: 'My own Ring' }, Tracks: { list: () => [{ name: 'Vieux Mole' }], DEFS: [{ name: 'Tanjara Bay' }] }, Data: { TEAMS: [{ drivers: [['Lukas', 'Brandt', 'BRA']] }] } }); let wrong = 0;
+  for (const [from, want] of [['YOUR LAP IS IN, P2', 'Your lap is in, P2'], ['FINISHED P11', 'Finished P11'], ['VIEUX MOLE', 'Vieux Mole'], ['TANJARA BAY', 'Tanjara Bay'], ['MY OWN RING', 'My own Ring'], ['BRA LEADS', 'BRA leads'], ['UP THE HILL', 'Up the hill'], ['', '']]) if (told(from) !== want) { wrong++; console.log(`FAIL Streak says: ${told(from)}, not ${want}`); }
+  if (wrong) bad++; else console.log('ok   Streak keeps the capitals of places, drivers and circuits');
+}
 console.log(bad ? bad + ' FAILED' : `ok   ${n} HUD styles and menu themes start`);
 process.exitCode = bad ? 1 : 0;
