@@ -447,6 +447,8 @@
       return true;
     }
     launch(o) {
+      // (what was measured of the race before says nothing about where this one stands: a guest began seconds ahead of it)
+      this.clock.s.length = 0; this.clock.off = null;
       this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
@@ -542,8 +544,10 @@
       const t = now(), R = this.race;
       if (R && !R.alive()) return;
       if (R) F1.Game.netBeat();
-      // (this page stood still itself, loading or asleep: what the others sent meanwhile is still to be read)
-      if (t - (this.beatT || t) > 1500) { this.heard = Math.max(this.heard || 0, t - 1000); for (const p of this.players.values()) p.heard = Math.max(p.heard || 0, t - 1000); }
+      // (this page stood still itself, loading or asleep: what the others sent meanwhile is still to be read, so all but a second
+      // of that does not count as their silence. What went before does: begun anew each time, a dead line was noticed late on a busy computer)
+      const over = t - (this.beatT || t) - 1000;
+      if (over > 0) { const w = h => Math.min(t, (h || t) + over); this.heard = w(this.heard); for (const p of this.players.values()) p.heard = w(p.heard); }
       this.beatT = t; const load = R ? !R.t0 : this.state === 'loading'; // (a guest's state stays 'loading' while it races)
       if (!this.host) {
         const d = this.link; if (!d) return;
