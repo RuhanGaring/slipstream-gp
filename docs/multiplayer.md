@@ -34,7 +34,9 @@ What a newer state shows to have been wrong is taken out by a damped spring with
 state never moves a car; it only changes where the spring is heading. If nothing comes, the car
 goes on along the road. After 15 seconds of silence in a race the other side is given up: the host's AI takes a guest's car
 over, and a guest whose host is silent is told that the connection is lost and is back in the menu a few seconds later. From
-3 seconds on the guest reads that the connection to the host is weak. (`node tools/nettest.js silent`, in real time)
+3 seconds on the guest reads that the connection to the host is weak. (`node tools/nettest.js silent`, in real
+time.) While a page itself stands still, only the first second of that counts as the other side's silence, so on a very busy
+computer both come later (`node tools/nettest.js weak`, on a made up clock).
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
@@ -139,10 +141,12 @@ fastest lap.
 
 ## How smooth it is
 
-    node tools/nettest.js smooth          (one minute; WAY="ping 80" for some of the links only)
+    node tools/nettest.js smooth          (WAY="ping 80" for some of the links only, SEEDS=3 for one race of each)
 
 Every change to multiplayer has to pass this. Two machines with uneven frames race for a minute over each kind of link,
-each player with a pit stop and a spin on the way. Each frame is put together the way the page draws it (`blendPoses` in
+each player with a pit stop and a spin on the way. That is done six times, with other gaps between frames and packets (once
+without the generator's files), and the worst counts. The one frame in which this machine's own picture jumps on after
+standing still is counted apart, with a limit for where the cars land. Each frame is put together the way the page draws it (`blendPoses` in
 js/game.js, and `drawAt` in js/simworker.js where the race runs on its own thread and its answer sometimes comes a frame
 late). Each car owned by the other machine and within 60 m is held against where it truly was at the moment drawn.
 Two numbers count, both in centimetres from one drawn frame to the next, for a car beside you at your own speed:
@@ -202,5 +206,5 @@ Rewinds, pausing, moving the host to another player, joining a race that is runn
 
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch smooth
+    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak smooth
     TRACK=montaurele V=1 node tools/nettest.js race
