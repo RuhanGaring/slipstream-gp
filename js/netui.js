@@ -119,7 +119,7 @@
       }
       if (!s) {
         head(left, 'Join a race', 'Beta'); wbox(left);
-        if (V.room && V.asked) { para(left, 'You have opened the link of a room. Joining connects you directly to the host, and you can see each other\u2019s internet address.'); const c = h('div', 'nx-room'); c.textContent = V.room; left.appendChild(c); row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => enter(V.room)); } else if (rooms()) {
+        if (V.room && V.asked) { para(left, 'You have opened the link of a room.'); const c = h('div', 'nx-room'); c.textContent = V.room; left.appendChild(c); row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => enter(V.room)); } else if (rooms()) {
           para(left, 'Type the room code the host has told you. A link from the host works here as well.');
           const i = field(Z, left, 'code', 'Room code or link', V.room, { max: 5000, hint: 'Six letters and digits', input: v => { V.room = v; if (Net.Codes.read(v).err !== 'none') { V.room = ''; join(v); } } }); i.classList.add('nx-big'); i.addEventListener('keydown', ev => { if (ev.key === 'Enter' && i.value.trim()) enter(i.value); });
           row(Z, left, 'go', 'Join', 'Nothing is connected until you press this', () => enter(V.room)); row(Z, left, 'paste', 'Paste and join', 'Takes what you copied', () => paste(t => (Net.Codes.read(t).err === 'none' ? enter(t) : join(t))));
@@ -128,7 +128,7 @@
           field(Z, left, 'code', 'Link or code from the host', '', { max: 5000, hint: 'Paste it here', input: v => { if (v.length > 40) join(v); }, done: v => { if (v.trim()) join(v); } });
           row(Z, left, 'paste', 'Paste and join', 'Takes what you copied', () => paste(join));
         }
-        para(left, 'Players connect directly to each other, so you and the host will see each other\u2019s internet address. When you join, the browser asks a server of Cloudflare and one of Google for your own, so they see it too.', 'nx-t nx-s');
+        para(left, 'Players connect directly to each other, so you and the host will see each other\u2019s internet address. When you join, the browser asks a server of Cloudflare and one of Google for your own, so they see it too.' + (rooms() ? ' Room codes go through a small server of this game at Cloudflare. The race does not.' : ''), 'nx-t nx-s');
         row(Z, left, 'back', 'Back', '', () => { V.link = V.room = ''; V.asked = 0; go(''); }); return;
       }
       if (!s.host && s.state === 'joining' && s.code) {

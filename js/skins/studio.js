@@ -500,7 +500,7 @@
       scr.items.filter(i => i.tab === k && (!ids || ids(i))).forEach(i => { const s = say(i); el.appendChild(use(i, h('div', 'row', `<b>${esc(TITLES[s.title] || low(s.title))}</b><small>${esc(LINE[i.id] || s.text)}</small>`))); });
       return el;
     };
-    const LINE = { 'quick-r': 'Pick a circuit and a team', 'net-r': 'Race your friends online', 'weekend-r': 'Practice, knockout qualifying, race', 'tt-r': 'Hot laps against your own ghost', spectate: 'A full race from every camera', 'last-r': last ? `${name(last.track)}, ${D().TEAMS[last.team].name}` : '', 'profile-s': `${P.races} races, ${P.wins} wins, ${P.podiums} podiums`,
+    const LINE = { 'quick-r': 'Pick a circuit and a team', 'weekend-r': 'Practice, knockout qualifying, race', 'tt-r': 'Hot laps against your own ghost', spectate: 'A full race from every camera', 'last-r': last ? `${name(last.track)}, ${D().TEAMS[last.team].name}` : '', 'profile-s': `${P.races} races, ${P.wins} wins, ${P.podiums} podiums`,
       'career-s': career ? (career.offers ? 'Your contract offers are waiting' : `Season ${career.career.season}, round ${career.round + 1} of ${CC.length}`) : 'Start in the slowest car, earn a better seat', 'champ-s': champ ? `Round ${champ.round + 1} of ${CS.length}, ${short(CS[champ.round].name)}` : `${N} rounds, points for the top ten, one title`, 'career-new': 'Start again in the slowest car', 'champ-new': 'A fresh title fight', 'daily-r': `${day.name}, ${day.laps} laps from P${day.grid}` };
     {
       const left = list(1, i => !/^trk-/.test(i.id)), at = h('div', 'atlas sheet'), grid = h('div', 'grid');

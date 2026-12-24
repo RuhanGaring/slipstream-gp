@@ -410,7 +410,7 @@
       ['RACE', [
         Object.assign({}, T_QUICK, { id: 'quick-r' }),
         Object.assign({}, T_WEEKEND, { id: 'weekend-r', text: 'Practice, knockout qualifying, then the race from your grid slot.' }),
-        Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC, Object.assign({}, T_NET, { id: 'net-r' }),
+        Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC,
         ...(T_LAST ? [Object.assign({}, T_LAST, { id: 'last-r', map: null })] : T_DAILY ? [Object.assign({}, T_DAILY, { id: 'daily-r', map: null })] : []),
         T_GEN,
       ], bandTracks],
