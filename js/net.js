@@ -12,6 +12,7 @@
   const BUILD = (/[?&]v=([\w.-]+)/.exec((document.currentScript && document.currentScript.src) || '') || [])[1] || 'dev';
   const CFG = {
     MAX: 8, // players, the host among them
+    GRID: 6500, // ms the grid is shown for after a qualifying, at least
     // Who is asked "what is my address as seen from outside?". Needed to connect across the internet, not on one network.
     // The server asked sees the player's address and nothing else. Empty: only players on the same network can connect.
     stun: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'],
@@ -244,7 +245,7 @@
     shape: is.row(is.any, NUM), prep: is.row(is.any, NUM, is.int(0, 100)), trk: is.row(is.any, NUM, TRK), loaded: is.row(is.any, RN, NetPrint.fits), line: is.row(is.any, NUM), back: is.row(is.any, RN), r: is.row(is.any, RN, is.list(1, 20, is.any)), bye: is.row(is.any),
   };
   const PLAYER = is.row(is.int(0, 99), NAME, is.int(0, 99), is.int(0, 1), is.bit, TRK, is.num(0, 60000), is.bit, is.int(0, 100), is.int(0, 1023)), CARNO = is.int(0, 19), BYCAR = f => x => is.obj({})(x) && Object.keys(x).length <= 20 && Object.keys(x).every(k => /^1?\d$/.test(k) && f(x[k]));
-  const START = is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), codes: OPT(BYCAR(is.text(3))), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}) });
+  const START = is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), codes: OPT(BYCAR(is.text(3))), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}), q: OPT(is.one(0, 1, 5)), best: OPT(is.list(2, 20, is.num(0, 1e5))) }); // (q: this is the qualifying before the race; best: the race after it, and each car's time, 0 none)
   const FROM_HOST = {
     q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9))), hi: is.row(is.any, is.int(1, 99)), go: is.row(is.any, RN), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
     lobby: is.row(is.any, is.obj({ players: is.list(1, 99, PLAYER), track: OPT(is.obj({ n: NUM, id: IDENT, name: NAME, kind: is.one('import', 'made', 'game'), print: is.text(64), line: is.text(40, /^[a-z0-9-]*$/) })), set: is.obj({}), state: is.text(20), odd: is.list(0, CFG.MAX, is.row(is.int(0, 99), is.one(...Object.keys(NetPrint.PARTS)))) })),
@@ -449,7 +450,12 @@
     start() {
       if (!this.host || this.state !== 'lobby' || this.wait()) return false;
       this.anyway = this.odd.size > 0; // (the host has read what is different, and starts all the same)
-      const T = F1.Data.TEAMS, L = this.list(), field = Net.size ? Net.size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, codes = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
+      const L = this.list(), q = F1.NetSet.shows('quali', this.set) ? this.set.quali : 0, e = this.entry(L, q);
+      return this.off(L, e, q ? { q } : {});
+    }
+    // who drives what, and the grid without any qualifying. alone: the players' cars only
+    entry(L, alone) {
+      const T = F1.Data.TEAMS, field = alone ? L.length : Net.size ? Net.size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, codes = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
       for (const p of L) { who[cars.length] = p.id; names[cars.length] = p.name; codes[cars.length] = this.code(p); cars.push([p.team, p.driver]); }
       // (the AI's cars: one of each team, then the second ones)
       for (const d of [0, 1]) for (let t = 0; t < T.length && cars.length < field; t++) if (!cars.some(c => c[0] === t && c[1] === d)) cars.push([t, d]);
@@ -457,9 +463,17 @@
       const ai = cars.map((c, i) => i).slice(L.length).sort((a, b) => T[cars[b][0]].rating - T[cars[a][0]].rating || a - b), hum = L.map((p, i) => i);
       for (const a of [ai, hum]) for (let i = 1; i < a.length; i++) if (a === hum || rnd() < 0.4) { const j = a === hum ? Math.floor(rnd() * (i + 1)) : i - 1; [a[i], a[j]] = [a[j], a[i]]; }
       const at = this.set.front === 'front' ? 0 : this.set.front === 'back' ? ai.length : ai.length >> 1, grid = [...ai.slice(0, at), ...hum, ...ai.slice(at)];
+      return { cars, who, names, codes, grid };
+    }
+    // the race itself, once qualifying is over: for all who drove it or came to watch it, in the order its times make (js/netplay.js).
+    // The circuit stands already, so only the cars are built again
+    follow(L, e, best) { if (!this.host || !this.race || !this.race.o.q) return false; this.race.yield(); this.race = null; return this.off(L, e, { best }); }
+    off(L, e, more) {
+      const { cars, who, names, codes, grid } = e, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
       this.rn = this.rn % 200 + 1; this.state = 'loading'; this.doors();
-      const o = { rn: this.rn, cars, who, names, codes, grid, hold: +(0.4 + rnd() * 2.4).toFixed(3), seed: 1 + Math.floor(rnd() * 65000), track: this.track.id, set: this.set };
-      for (const p of L) { p.ready = false; p.loaded = false; p.print = null; p.racing = true; p.away = true; }
+      const o = Object.assign({ rn: this.rn, cars, who, names, codes, grid, hold: +(0.4 + rnd() * 2.4).toFixed(3), seed: 1 + Math.floor(rnd() * 65000), track: this.track.id, set: this.set }, more);
+      for (const p of this.players.values()) if (!L.includes(p)) p.racing = false;
+      for (const p of L) { p.ready = false; p.loaded = p.sent = false; p.print = null; p.racing = true; p.away = true; p.watching = 0; }
       this.tell(); for (const p of L) if (p.d) p.d.event(['start', o]);
       this.launch(o);
       return true;
@@ -469,13 +483,15 @@
       // (o.watch: a race that was on already when this player came: no car of their own in it)
       const t = o.cars[+(Object.keys(o.who).find(k => o.who[k] === this.me) || 0)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
-      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: s.cloudLv, rainLv: s.rainLv, safetyCar: s.safetyCar, tod: s.tod, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
+      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: s.cloudLv, rainLv: s.rainLv, safetyCar: s.safetyCar, tod: s.tod, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: s.crash, mandatory: false } });
     }
     // everybody has loaded (or has taken too long): the race's time begins
     go(late) {
       const R = this.race; if (!this.host || !R || R.t0 || !R.ready) return;
       const L = [...this.players.values()].filter(p => p.racing && p.d && !p.loaded);
       if (L.length && !late) return;
+      // (the grid after a qualifying is there to be read)
+      { const left = this.race.o.best ? CFG.GRID - (now() - this.race.madeT) : 0; if (left > 0) { clearTimeout(this.gridT); this.gridT = setTimeout(() => this.go(late), left + 5); return; } }
       for (const p of L) { p.racing = false; R.gone(p.id); p.d.event(['late', this.rn]); }
       this.state = 'racing'; const t = now() + 900; R.begin(t);
       for (const p of this.players.values()) if (p.d && p.racing) p.d.event(['go', this.rn]);
@@ -541,13 +557,15 @@
     }
     started(o) {
       const T = F1.Data.TEAMS.length, N = o && Array.isArray(o.cars) ? o.cars.length : 0;
-      if (this.race || this.trk !== 'ok' || !this.local || !this.track || o.track !== this.track.id || !int(o.rn, 1, 255) || N < 2 || N > 20) return;
+      // (the race after the qualifying takes its place, whether this player drove, watched or was still loading)
+      const next = !!this.race && !!this.race.o.q && o && !o.q && o.rn !== this.rn; if (this.race && !next || this.trk !== 'ok' || !this.local || !this.track || o.track !== this.track.id || !int(o.rn, 1, 255) || N < 2 || N > 20) return;
       if (!o.cars.every(c => Array.isArray(c) && int(c[0], 0, T - 1) && int(c[1], 0, 1)) || new Set(o.cars.map(c => c[0] * 2 + c[1])).size !== N) return;
       if (!Array.isArray(o.grid) || o.grid.length !== N || new Set(o.grid).size !== N || !o.grid.every(i => int(i, 0, N - 1)) || !num(o.hold, 0.2, 5) || !int(o.seed, 1, 65535)) return;
       const who = {}, names = {}, codes = {}; let mine = false;
       for (const k in o.who || {}) if (int(+k, 0, N - 1) && int(o.who[k], 0, CFG.MAX - 1)) { who[+k] = o.who[k]; names[+k] = NS.cleanName(o.names && o.names[k]) || 'Player'; codes[+k] = o.codes && NS.isCode(o.codes[k]) ? o.codes[k] : ''; if (o.who[k] === this.me) mine = true; }
       const watch = o.watch === 1; if (mine === watch || new Set(Object.values(who)).size !== Object.keys(who).length) return;
-      this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, codes, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set), watch });
+      if (next) { this.race.yield(); this.race = null; }
+      this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, codes, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set), watch, q: o.q | 0, best: Array.isArray(o.best) && o.best.length === N ? o.best.slice() : null });
     }
     // The clock: where the host's race stands now, in steps, from questions and answers four times a second. An answer is
     // half a round trip old when it comes; the quickest round trips say it best.
@@ -647,7 +665,7 @@
   // ---------- one race of a session, for js/game.js (Game.net while it runs) ----------
   class RaceNet {
     constructor(ses, o) {
-      this.ses = ses; this.host = ses.host; this.o = o; this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
+      this.ses = ses; this.host = ses.host; this.o = o; this.part = !!o.q; this.madeT = now(); this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
       this.menuOn = false; this.isAway = false; this.auto = false; this.sentB = 0; this.gotB = 0;
       F1.SimWorker.Link.onNet = (link, m) => { if (link === this.link) this.out(m); };
       this.onfocus = () => this.away(false); addEventListener('focus', this.onfocus);
@@ -713,6 +731,8 @@
     wheel() { const a = this.menuOn || this.isAway; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && this.t0 && !this.race.player.finished) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
     away(on) { this.isAway = !!on; this.wheel(); }
     menu(on) { this.menuOn = !!on; this.wheel(); }
+    // (another race of the session takes over, on the same circuit)
+    yield() { this.shut(); F1.Game.launchStop(); }
     shut() { this.over = true; removeEventListener('focus', this.onfocus); if (F1.SimWorker.Link.onNet) F1.SimWorker.Link.onNet = null; }
     // the player has left the race's screen (Game.quitToMenu); then where to go
     left() { if (this.over) return; if (this.go === 'lobby') this.ses.back(); else { this.shut(); if (!this.ses.over) this.ses.leave(); } }

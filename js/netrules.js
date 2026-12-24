@@ -3,6 +3,8 @@
 //  help: more engine power for a player who is behind the other players
 //  k 'attack': a fixed time (t, s) for the best lap, nobody can touch anybody
 //  k 'knockout': the last car of every lap is out
+//  k 'quali': qualifying before the race, on the players' cars alone. One lap (n 1) or a fixed time (t, s) for the best
+//     lap, out of a rolling start, nobody can touch anybody; the fuel, tyres and extra power of qualifying alone
 // The host decides, as everywhere: who is out, when the time is up, and the order at the end. Nothing of this file is
 // used in a race without a session.
 (function simModule(G) {
@@ -16,6 +18,10 @@
     helpTau: 2,                                 // s, how slowly it comes and goes
     outWait: 0.7,                               // s the host waits for news of the line from the other machines before a car is out
     fuel: 15,                                   // kg in every car of a time attack, all the time
+    qFuel: 10,                                  // kg at the start of qualifying, as alone (js/race.js), and never less than a third of it
+    from: 320, apart: 70,                       // m before the line where the first car starts to roll, and between two cars
+    roll: 0.85, rollT: 2,                       // of the speed that place allows; s before the wheel is the player's
+    hands: 2,                                   // s the AI may be at the wheel in a lap of qualifying that counts
     over: 30,                                   // s beyond twice a lap's time that the last laps of a time attack may take
   };
   // (from the host to all. out: car, the step it went out, its place; kept: car, the best lap of a player who has left, 0 none)
@@ -24,13 +30,14 @@
   class Rules {
     constructor(net, r) {
       this.net = net; this.race = net.race; this.help = !!r.help; this.k = 0; // (k: the help the own car has now)
-      this.kind = r.k === 'attack' || r.k === 'knockout' ? r.k : ''; this.t = U.clamp(+r.t || 300, 30, 3600); this.outs = []; this.lap = 1; this.at = 0; this.held = new Map();
+      this.kind = r.k === 'attack' || r.k === 'knockout' || r.k === 'quali' ? r.k : ''; this.one = this.kind === 'quali' && r.n === 1; this.free0 = this.kind === 'attack' || this.kind === 'quali'; this.when = new Map(); this.idle = 0; this.t = U.clamp(+r.t || 300, 30, 3600); this.outs = []; this.lap = 1; this.at = 0; this.held = new Map();
       if (!this.kind) return; const { end, results, drop } = net;
-      if (this.kind === 'attack') {
+      if (this.kind === 'quali') this.rolls();
+      if (this.free0) {
         // (byLap: for the screens, the times are of single laps)
         this.race.byLap = true;
         // the last laps are waited for, however long the circuit
-        net.end = () => { const race = this.race; if (race.chequered && race.time - race.chequerT < (race.track.refLap || 90) * 2 + P.over && !net.humans.every(c => c.finished || c.retired)) return; end.call(net); };
+        net.end = () => { const race = this.race; if (race.chequered && race.time - race.chequerT < (this.one ? 0 : (race.track.refLap || 90) * 2 + P.over) && !net.humans.every(c => c.finished || c.retired)) return; end.call(net); };
         // whoever has left keeps the lap they had: what the AI drives after that is not theirs
         net.drop = m => { for (const c of this.race.cars) if (net.who[c.id] === m && m !== 0) this.keep(c); drop.call(net, m); };
       }
@@ -38,14 +45,14 @@
     }
     // what the host says in the words above; false: not heard, or not from the host
     hear(from, m) {
-      const c = fits(TOLD, m) && from === 0 ? this.race.cars[m[1]] : null; if (!c || m[0] !== (this.kind === 'attack' ? 'kept' : this.kind === 'knockout' ? 'out' : '')) return false;
+      const c = fits(TOLD, m) && from === 0 ? this.race.cars[m[1]] : null; if (!c || m[0] !== (this.free0 ? 'kept' : this.kind === 'knockout' ? 'out' : '')) return false;
       if (m[0] === 'kept') this.held.set(c.id, m[2] || null); else this.gone(c, m[2] / HZ); return true;
     }
     // and all of it again, for a machine that comes to watch
     past(machine) { for (const [id, t] of this.held) this.net.send(machine, ['kept', id, t || 0]); }
     keep(c) { this.held.set(c.id, c.bestLap); this.net.send(-1, ['kept', c.id, c.bestLap || 0]); }
-    pre() { if (this.help) this.aid(); if (this.kind === 'attack') this.free(); }
-    post() { if (this.kind === 'attack') this.clock(); else if (this.kind && this.net.host) this.line(); }
+    pre() { if (this.help) this.aid(); if (this.kind === 'quali') this.run(); else if (this.kind === 'attack') this.free(); }
+    post() { if (this.kind === 'quali') this.laps(); if (this.free0) this.clock(); else if (this.kind && this.net.host) this.line(); }
 
     // ----- catch-up help -----
     // Every machine works this out for its own player's car alone. For people only, and only behind other people: the
@@ -71,13 +78,49 @@
         if (wear) { c.fuel = P.fuel; for (const w of c.wheels) { w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; } }
       }
     }
-    best(c) { const t = this.held.has(c.id) ? this.held.get(c.id) : c.bestLap; return t > 0 ? t : 1e9; }
+    // (to the thousandth, as it is shown. Two equal ones: whoever set it first, by the race's clock)
+    best(c) { const t = this.held.has(c.id) ? this.held.get(c.id) : c.bestLap; return t > 0 ? Math.round(t * 1000) / 1000 : 1e9; }
+    first(a, b) { const w = c => (this.when.get(c.id) || [0, 1e9])[1]; return this.best(a) - this.best(b) || w(a) - w(b) || a.gridPos - b.gridPos || a.id - b.id; }
+
+    // ----- qualifying -----
+    // What a race with a standing start has differently: the first lap counts from the line, and is told so by its owner
+    rolls() {
+      const net = this.net, race = this.race, { driven, wheel } = net; race.qLap = true; if (this.one) this.t = (race.track.refLap || 90) * 1.6 + 20;
+      net.driven = (c, m) => { if (net.lapAt[c.id].length) return driven.call(net, c, m); const gap = m[3] / HZ - race.startTime; return !!race.green && m[2] === 1 && Math.abs(m[3] - net.n) < 30 * HZ && m[4] >= (race.track.refLap || 40) * 0.5 && m[4] <= gap + 0.01; };
+      // (the AI holds the wheel for the first moment; what the page wants of it meanwhile is done after that)
+      this.want = net.auto; this.hold = true; net.wheel = a => { this.want = !!a; if (!this.hold) wheel.call(net, a); }; this.give = a => wheel.call(net, a);
+    }
+    // every car on the road before the line, one behind the other, and off they go
+    roll() {
+      const net = this.net, race = this.race, tr = race.track, T = F1.Tracks, line = tr.line && tr.line.off, L = race.cars.slice().sort((a, b) => a.gridPos - b.gridPos);
+      L.forEach((c, k) => {
+        const s = (tr.L * 20 - P.from - P.apart * k) % tr.L, i = Math.floor(s / tr.L * tr.N) % tr.N, [x, y, h] = T.pointAt(tr, s, line ? line[i] : 0);
+        F1.Car.place(c, x, y, h); T.locate(tr, x, y, -1, c.loc); c.prevS = c.loc.s; c.dist = -(tr.L - c.loc.s); c.brain.desired = c.loc.d; if (race.sim) c.fuel = P.qFuel;
+        if (!net.mine(c)) return; const prof = race.profFor(c.team, 1), v = U.clamp(prof[i] * P.roll, 12, 70), G0 = c.spec.gears; let g = 1; while (g < G0.length && v / c.spec.R * G0[g - 1] * 9.549 > (c.spec.rpmShift || 11500) * 0.92) g++;
+        c.vx = Math.cos(h) * v; c.vy = Math.sin(h) * v; c.u = c.speed = v; c.gear = g; c.rpm = v / c.spec.R * G0[g - 1] * 9.549; c.startSt = 'gone'; c.ssLock = 0; F1.Car.syncWheels(c);
+      });
+      race.phase = 'lights'; race.lightsOn = 5; race.lightsT = 1; race.holdT = 0; this.want = this.want || net.auto; this.give(true);
+    }
+    run() {
+      const net = this.net, race = this.race; if (net.n === 1) this.roll();
+      if (this.hold && race.time > P.rollT) { this.hold = false; this.give(this.want); }
+      for (const c of race.cars) { c.ghostT = 9999; if (!net.mine(c)) continue; c.drsElig[0] = c.drsElig[1] = true; if (race.sim && c.fuel < P.qFuel / 3) c.fuel = P.qFuel / 3; }
+    }
+    laps() {
+      const net = this.net, race = this.race, me = race.player; if (!race.green) return;
+      // a lap the AI has driven for a player is not theirs
+      if (me && net.mine(me)) { if (this.at !== me.lap) { this.at = me.lap; this.idle = 0; } if (net.auto && !this.hold && !me.finished) this.idle += DT; if (this.idle > P.hands) me.lapValid = false; }
+      for (const c of race.cars) if (this.one && !c.finished && !c.retired && c.lapTimes.length) net.home(c, c.lapStart);
+      if (!net.host || race.done || !net.humans.every(c => c.finished || c.retired)) { this.homeT = 0; return; }
+      this.homeT = (this.homeT || 0) + DT; if (this.homeT > 1.5) { if (!race.chequered) net.flag(race.time); net.end(); }
+    }
     // the order and the gaps are of the best laps; when the time is up the flag falls, and a lap that has begun still counts
     clock() {
-      const race = this.race, L = race.order.slice().sort((a, b) => this.best(a) - this.best(b) || a.id - b.id);
+      const race = this.race; for (const c of race.cars) { const t = this.best(c), w = this.when.get(c.id); if (t < 1e9 && (!w || w[0] !== t)) this.when.set(c.id, [t, c.lapStart]); }
+      const L = race.order.slice().sort((a, b) => this.first(a, b));
       L.forEach((c, k) => { const t = this.best(c), d = o => (t < 1e9 ? t - this.best(o) : 0); c.pos = k + 1; c.lapsDown = 0; c.gapLeader = d(L[0]); c.interval = k ? d(L[k - 1]) : 0; });
       race.order = L;
-      if (this.net.host && race.green && !race.chequered && race.time - race.startTime >= this.t) this.net.flag(race.time);
+      if (this.net.host && race.green && !race.chequered && race.time - race.startTime >= this.t) { this.net.flag(race.time); if (this.one) this.net.end(); }
     }
 
     // ----- elimination -----
@@ -103,13 +146,13 @@
     // ----- the order at the end, on the host -----
     table() {
       const race = this.race; let L = race.result; if (!L) return;
-      if (this.kind === 'attack') {
-        L = L.slice().sort((a, b) => this.best(a) - this.best(b) || b.lapTimes.length - a.lapTimes.length || a.id - b.id);
+      if (this.free0) {
+        L = L.slice().sort((a, b) => this.first(a, b));
         for (const c of L) { const t = this.best(c), has = t < 1e9; c.bestLap = has ? t : null; c.finished = has; c.retired = !has; c.penalty = 0; c.finishTime = c.total = has ? t : 0; }
       } else {
         const out = this.outs.map(i => race.cars[i]); L = L.filter(c => !out.includes(c)).concat(out.reverse());
       }
-      L.forEach((c, k) => { c.resultPos = c.pos = k + 1; c.points = c.finished && !c.retired ? F1.Data.POINTS[k] || 0 : 0; }); race.result = L; race.order = L.slice();
+      L.forEach((c, k) => { c.resultPos = c.pos = k + 1; c.points = this.kind !== 'quali' && c.finished && !c.retired ? F1.Data.POINTS[k] || 0 : 0; }); race.result = L; race.order = L.slice();
     }
   }
   // (called by js/netsim.js for a race that has cfg.net.rules)

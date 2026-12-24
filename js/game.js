@@ -1443,9 +1443,9 @@
   // One AI car alone on the circuit, exactly as it races (same car, difficulty, driving and
   // tyre the session uses), for an out lap and two flying laps: its best flying lap, or null.
   // About a second of work, so it runs once a weekend, behind the loading screen.
-  function timeAiLap(trackId, sim, code) {
-    const R = Game.raceDefaults, f = Game.flow;
-    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false } });
+  function timeAiLap(trackId, sim, code, o) {
+    const R = o || Game.raceDefaults, f = o || Game.flow;
+    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false }, std: !!o });
     const c = race.cars.find(x => x.driver.code === code);
     if (!c) return null;
     race.cars = [c]; race.order = [c]; race.player = c; race.autoPlayer = true;
@@ -1462,10 +1462,11 @@
   // time scaled by how their own car and pace compare to theirs on the plan they race to. (The
   // plan's ideal lap alone, scaled by a fixed factor, was out by up to 18 per cent on some
   // circuits: a whole field 9 s quicker than any car could lap at Varenna.)
-  function aiBaseTimes() {
-    const W = Game.weekend;
+  // (o: for a multiplayer room, js/netplay.js: { track, info, sim, difficulty }, with the game's own physics and not the F7 panel's)
+  function aiBaseTimes(o) {
+    const W = o || Game.weekend;
     if (W.ai) return W.ai;
-    const tr = Race.getTrack(W.track), R = Game.raceDefaults, sim = Game.flow.mode === 'sim';
+    const tr = Race.getTrack(W.track), R = o || Game.raceDefaults, sim = o ? o.sim : Game.flow.mode === 'sim';
     const diff = F1.Data.DIFFICULTY[R.difficulty == null ? 2 : R.difficulty];
     const gripK = sim ? 1 : 1.12;
     W.ai = {};
@@ -1505,7 +1506,7 @@
     }
     const mid = codes[codes.length >> 1];
     let real = null;
-    try { real = mid ? timeAiLap(W.track, sim, mid) : null; } catch (e) { real = null; }
+    try { real = mid ? timeAiLap(W.track, sim, mid, o) : null; } catch (e) { real = null; }
     if (real && isFinite(real) && real > 0) W.aiK = real / W.ai[mid];
     else {
       // (the old estimate, if the timed lap failed: the plan set against a lone car's lap on it)
@@ -1515,14 +1516,21 @@
     return W.ai;
   }
   const gauss = () => { let u = 0; for (let k = 0; k < 6; k++) u += Math.random(); return (u - 3) / 1.22; };
+  // a session's best of a few runs: driver error shrinks the more consistent they are
+  const qTime = (W, code, seg) => { const err = Math.abs(gauss()) * 0.0035 * (1.6 - W.info[code].skill); return W.ai[code] * W.aiK * (1 - 0.0025 * seg + err); };
+  // every AI driver's time for the grid of a multiplayer race: [[team, driver, s]]. (About a second of work, behind the loading screen)
+  Game.qualiTimes = (track, sim, difficulty) => {
+    const W = { track, sim, difficulty, me: null, info: {}, ai: null, team: 0, driver: 0, field: 20 }, at = {};
+    F1.Data.TEAMS.forEach((t, i) => t.drivers.forEach((d, k) => { W.info[d[2]] = { code: d[2], team: t, skill: d[4] }; at[d[2]] = [i, k]; }));
+    aiBaseTimes(W);
+    return Object.keys(W.info).map(c => [...at[c], +qTime(W, c, 0).toFixed(3)]);
+  };
   // run session `seg` for the given drivers; the player's time is passed in (null: no time)
   function runSegment(seg, codes, playerTime) {
-    const W = Game.weekend, base = aiBaseTimes();
+    const W = Game.weekend; aiBaseTimes();
     const rows = codes.map(code => {
       if (code === W.me) return { code, t: playerTime };
-      // a session's best of a few runs: driver error shrinks the more consistent they are
-      const err = Math.abs(gauss()) * 0.0035 * (1.6 - W.info[code].skill);
-      return { code, t: base[code] * W.aiK * (1 - 0.0025 * seg + err) };
+      return { code, t: qTime(W, code, seg) };
     });
     rows.sort((a, b) => (a.t == null ? 1e9 : a.t) - (b.t == null ? 1e9 : b.t));
     W.res[seg] = rows;
@@ -1924,7 +1932,8 @@
     else requestAnimationFrame(() => requestAnimationFrame(() => U.later(go, 480)));
   };
 
-  Game.launchNet = o => launch(o);
+  // (the race after a multiplayer qualifying comes straight from the session before it, as a restart does)
+  Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); if (mouse.on) setMouseSteer(false, true); Audio.stopRace(); } launch(o); };
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
   Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
   Game.restart = () => {
@@ -2452,7 +2461,7 @@
         HUD.map(Game.world, race);
         tp = part('minimap', tp);
         // the flag, or a car that will not go on: a few seconds to take it in, then the results
-        if (N) { if (race.done && race.result) showResults(); } else if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
+        if (N) { if (race.done && race.result && !N.part) showResults(); } else if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
           Race.classifyRest(race);
           showResults();
         } else if (race.done && Game.state === 'race' && (p.finished || p.retired)) showResults();

@@ -17,8 +17,9 @@
   // ---------- the race out of the session ----------
   const OWN_AIDS = ['abs', 'tc', 'absL', 'tcL', 'autoGear', 'steerAssist'], OWN_HELP = ['brakeHelp', 'steerHelp'], OWN = ['compound', 'setup'];
   // o: the start message; my: the settings as this player's own race would have them (js/game.js cfgFromFlow)
+  // (o.q: the qualifying before the race. On a dry road, as alone, and on soft tyres unless one was chosen; no safety car)
   P.cfg = (o, me, my) => {
-    const s = o.set, sim = s.mode === 'sim', mine = my.assists || {}, seat = +(Object.keys(o.who).find(k => o.who[k] === me) || 0), hour = s.tod === 'track' && F1.GenMenu ? F1.GenMenu.hourOf(my.track) : null;
+    const s = o.q ? Object.assign({}, o.set, { safetyCar: 'off', mandatory: 'off' }, o.set.weather === 'rain' || o.set.weather === 'mixed' ? { weather: 'cloudy', cloudLv: 0.75 } : {}) : o.set, sim = s.mode === 'sim', mine = my.assists || {}, seat = +(Object.keys(o.who).find(k => o.who[k] === me) || 0), hour = s.tod === 'track' && F1.GenMenu ? F1.GenMenu.hourOf(my.track) : null;
     const assists = sim ? { stability: 0, gripMul: 1, damage: s.damage === 'full' ? 'full' : s.damage !== 'off' } : { abs: true, tc: 2, autoGear: true, steerAssist: 1, stability: 1, gripMul: 1.12, damage: s.damage === 'full' ? 'full' : false };
     assists.crash = s.damage === 'full' ? s.crash : 'std'; for (const k of sim ? [...OWN_AIDS, ...OWN_HELP] : OWN_HELP) if (mine[k] != null) assists[k] = mine[k];
     const c = {
@@ -27,7 +28,7 @@
       safetyCar: s.safetyCar, mandatory: s.mandatory === 'on' && F1.NetSet.shows('mandatory', s), phys: 'v2', assists, grid: 1, gridOrder: null, adaptive: false, spectate: false, noGhost: true, ttArcade: false,
       net: { rn: o.rn, me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold },
     };
-    for (const k of OWN) c[k] = my[k] == null || k === 'setup' && !sim ? null : my[k];
+    for (const k of OWN) c[k] = my[k] == null || k === 'setup' && !sim ? null : my[k]; if (o.q && sim && (!c.compound || c.compound === 'auto')) c.compound = 'S';
     return c;
   };
 

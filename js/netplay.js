@@ -14,6 +14,7 @@
     voteMax: 70,  // s, never longer than this in all
     stay: 60,     // s on the race's results before the lobby comes by itself
     after: 5,     // s after the own flag, or after retiring, before one watches the others
+    read: 3500,   // ms the times of a qualifying stand before the race is made ready
     say: 3, sayEvery: 2.5, // quick messages at once, and s until there is one more
     shown: 7,     // s a message stands at a name
     held: 4,      // s that somebody who comes back waits for their old connection to be given up
@@ -51,11 +52,13 @@
   FROM_HOST.sides = is.row(is.any, is.int(0, 255), is.list(2, 20, is.int(-1, 1))); // race rn: the team of each car, -1 none
   FROM_HOST.say = is.row(is.any, PLAYER, is.int(0, SAY.length - 1)); // (who, what)
   // The last race, for whoever is back in the lobby. kind of race; of: each row's team, sides: their points. rows, by place: player number (-1: an AI driver, or not here), name, team,
-  // driver, a person?, grid place, s behind the winner, laps down, out?, points, best lap (0: none). Then by the row's
+  // driver, a person?, grid place, s behind the winner, laps down, out?, points, best lap (0: none). pole: who was quickest in the qualifying. Then by the row's
   // number: the fastest lap, the most places gained and how many, the fewest contacts and warnings and how many.
   // cut: the race ended early because the host was gone; 1: it counts as it stood, 2: too short, it does not
   const SEC = is.num(0, 1e5);
-  FROM_HOST.after = is.row(is.any, OPT(is.obj({ kind: is.one(...Net.SETS.kind), of: is.list(0, 20, is.int(-1, 1)), sides: SIDES, cut: OPT(is.int(0, 2)), track: NAME, laps: is.int(0, 999), rows: is.list(1, 20, is.row(is.int(-1, 99), NAME, is.int(0, 99), is.int(0, 1), is.bit, is.int(0, 20), SEC, is.int(0, 999), is.bit, is.int(0, 25), SEC)), fast: is.int(-1, 19), gain: is.row(is.int(-1, 19), is.int(0, 19)), clean: is.row(is.int(-1, 19), is.int(0, 9999)) })));
+  // the AI drivers' times in the qualifying of race rn, and when each is shown (s after the start): the host works them out once
+  FROM_HOST.qai = is.row(is.any, is.int(0, 255), is.list(0, 20, is.row(is.int(0, 99), is.int(0, 1), is.num(5, 5000), is.num(0, 5000))));
+  FROM_HOST.after = is.row(is.any, OPT(is.obj({ kind: is.one(...Net.SETS.kind), of: is.list(0, 20, is.int(-1, 1)), sides: SIDES, cut: OPT(is.int(0, 2)), pole: OPT(NAME), track: NAME, laps: is.int(0, 999), rows: is.list(1, 20, is.row(is.int(-1, 99), NAME, is.int(0, 99), is.int(0, 1), is.bit, is.int(0, 20), SEC, is.int(0, 999), is.bit, is.int(0, 25), SEC)), fast: is.int(-1, 19), gain: is.row(is.int(-1, 19), is.int(0, 19)), clean: is.row(is.int(-1, 19), is.int(0, 9999)) })));
 
   // ---------- a room's state ----------
   // (made when a session is first seen, on the host's machine and on a guest's)
@@ -169,7 +172,7 @@
   // Of a race that is on, how it stands. gone: when the page went; none while it is there
   function save(ses, gone) {
     const q = of(ses), C = q.champ && q.champ.done < q.champ.of ? q.champ : null, R = ses.cloud; q.savedT = now(); if (!R && !(C && C.done)) { if (q.saved) { q.saved = ''; put('slip_net_room', null); } return; }
-    const X = q.R && q.R.race, o = X && q.R.o, race = X && !X.done && q.R.t0 ? { share: share(X, o.set), kind: o.set.kind, by: X.byLap ? 1 : 0, laps: X.laps | 0, cars: o.cars.map(c => [c[0], c[1]]), keys: o.cars.map((_, i) => q.cars[i] || ''), names: o.cars.map((_, i) => clean(o.names[i] || '', 16)), order: X.order.map(c => [c.id, c.retired ? 1 : 0, U.clamp(c.gridPos | 0, 0, 20), c.bestLap > 0 && c.bestLap < 1e5 ? c.bestLap : 0]), sides: q.sides ? q.sides.slice(0, o.cars.length) : null } : null;
+    const X = q.R && q.R.race, o = X && q.R.o, race = X && !X.done && q.R.t0 && !o.q ? { share: share(X, o.set), kind: o.set.kind, by: X.byLap ? 1 : 0, laps: X.laps | 0, cars: o.cars.map(c => [c[0], c[1]]), keys: o.cars.map((_, i) => q.cars[i] || ''), names: o.cars.map((_, i) => clean(o.names[i] || '', 16)), order: X.order.map(c => [c.id, c.retired ? 1 : 0, U.clamp(c.gridPos | 0, 0, 20), c.bestLap > 0 && c.bestLap < 1e5 ? c.bestLap : 0]), sides: q.sides ? q.sides.slice(0, o.cars.length) : null } : null;
     const S = { v: 2, sid: q.sid, me: { name: ses.my.name, team: ses.my.team, driver: ses.my.driver }, keys: [...q.keys].slice(-200), codes: [...(ses.codes || [])].slice(-60), champ: C, set: ses.set, track: ses.track ? ses.track.id : q.want ? q.want[0] : '', name: clean(ses.track ? ses.track.name : q.want && q.want[1]), code: R ? R.code : '', key: R ? R.key : '', race }, s = JSON.stringify(S);
     if (s === q.saved && !gone && now() - q.savedAt < 30000) return; q.saved = s; q.savedAt = now(); put('slip_net_room', Object.assign({ at: Date.now() }, gone ? { gone: Date.now() } : null, S));
   }
@@ -221,7 +224,7 @@
   }
   // the race as the host's page has it: by keys here, by the players' present numbers when it is told
   function summary(ses, o, race, res, far) {
-    const q = of(ses), man = c => o.who[c.id] != null, W = res[0], sec0 = c => (c.finished && W.finished ? c.finishTime + (c.penalty || 0) - W.finishTime - (W.penalty || 0) : 0), F = race.fastest && race.fastest.car, S = { kind: o.set.kind, of: res.map(c => (q.sides ? q.sides[c.id] : -1)), sides: q.sides ? [0, 1].map(s => res.reduce((n, c, k) => n + (q.sides[c.id] === s ? points(ses, c, k) : 0), 0)) : null, cut: ses.cut ? (far >= P.share ? 1 : 2) : 0, track: clean(o.track || ses.track && ses.track.name), laps: race.laps | 0, rows: [], fast: F && F.bestLap ? res.indexOf(F) : -1, gain: [-1, 0], clean: [-1, 0] }, sec = v => (v > 0 && v < 1e5 ? +v.toFixed(3) : 0);
+    const q = of(ses), man = c => o.who[c.id] != null, W = res[0], sec0 = c => (c.finished && W.finished ? c.finishTime + (c.penalty || 0) - W.finishTime - (W.penalty || 0) : 0), F = race.fastest && race.fastest.car, S = { kind: o.set.kind, of: res.map(c => (q.sides ? q.sides[c.id] : -1)), sides: q.sides ? [0, 1].map(s => res.reduce((n, c, k) => n + (q.sides[c.id] === s ? points(ses, c, k) : 0), 0)) : null, cut: ses.cut ? (far >= P.share ? 1 : 2) : 0, pole: o.best && q.pole || null, track: clean(o.track || ses.track && ses.track.name), laps: race.laps | 0, rows: [], fast: F && F.bestLap ? res.indexOf(F) : -1, gain: [-1, 0], clean: [-1, 0] }, sec = v => (v > 0 && v < 1e5 ? +v.toFixed(3) : 0);
     res.forEach((c, k) => {
       const [t, d] = o.cars[c.id], n = (c.gridPos || 0) - k - 1; S.rows.push({ key: man(c) ? q.cars[c.id] : '', r: [man(c) ? clean(o.names[c.id], 16) : driver(t, d), t, d, man(c) ? 1 : 0, U.clamp(c.gridPos | 0, 0, 20), home(ses, c) ? sec(sec0(c)) : 0, race.byLap ? 0 : U.clamp(W.lapTimes.length - c.lapTimes.length, 0, 999), home(ses, c) ? 0 : 1, points(ses, c, k), sec(c.bestLap)] });
       if (!race.byLap && home(ses, c) && n > S.gain[1]) S.gain = [k, n];
@@ -241,6 +244,7 @@
     const L = Object.keys(B).sort((a, b) => (B[b][2] || 0) - (B[a][2] || 0)); for (const k of L.slice(P.friends)) delete B[k]; put('slip_net_wins', B); bookOf = null;
   }
   function done(ses, q, race) {
+    if (q.R.o.q) { over(ses, q, race); return; }
     const o = q.R.o, res = race.result, far = ses.cut ? share(race, o.set) : 1; res.forEach((c, k) => { c.points = points(ses, c, k); }); if (q.done === o.rn) return; q.done = o.rn; if (far >= P.share) book(ses, o, res);
     if (!ses.host) return; q.last = summary(ses, o, race, res, far); tellAfter(ses); if (far >= P.share) score(ses, o, res); redraw(ses);
   }
@@ -292,11 +296,54 @@
   }
   const R0 = q => q.R;
 
+  // ---------- qualifying ----------
+  // Before the race, the players alone on the road (js/netrules.js 'quali'); then the race on the grid their times and the
+  // AI drivers' make. The AI drivers' times come from where a race weekend alone has them (Game.qualiTimes), from the host
+  const seat = (t, d) => t * 2 + d;
+  function times(ses, q, o) {
+    let L = []; try { L = F1.Game.qualiTimes ? F1.Game.qualiTimes(ses.local || o.track, o.set.mode === 'sim', o.set.difficulty) : []; } catch (e) { console.warn('net: no times for the AI drivers', e); }
+    const taken = new Set(o.cars.map(c => seat(c[0], c[1]))), all = ses.entry(ses.list()).cars.filter(c => !taken.has(seat(c[0], c[1]))).map(c => seat(c[0], c[1]));
+    // (shown one after the other, as if they were out there: after their own lap in one lap, spread over the time else)
+    const own = L.filter(r => r[2] > 5 && r[2] < 5000).map(r => [r[0], r[1], r[2], +(o.q === 1 ? 4 + Math.random() * 8 + r[2] : Math.max(r[2] + 5, (0.25 + Math.random() * 0.7) * o.q * 60)).toFixed(1)]); q.ai = own; q.aiRn = o.rn; q.aiOn = new Set(all);
+    ses.tellAll('play', ['qai', o.rn, own.filter(r => q.aiOn.has(seat(r[0], r[1])))]);
+  }
+  // every machine: qualifying has ended. On the host, after a moment to read the times, the race
+  function over(ses, q, race) {
+    if (q.done === q.R.o.rn) return; q.done = q.R.o.rn; redraw(ses); if (!ses.host) return; const R = q.R;
+    q.best = new Map(); race.result.forEach((c, k) => { if (R.o.who[c.id] != null && c.bestLap > 0) q.best.set(q.cars[c.id], [Math.round(c.bestLap * 1000) / 1000, k]); });
+    clearTimeout(q.nextT); q.nextT = setTimeout(() => race2(ses, q, R), P.read);
+  }
+  // The grid: valid times first; equal ones by who set theirs first, a player before an AI driver; then those without one, in
+  // the order they would have had. Whoever has left is not in it, whoever has come in since stands at the back of the players
+  function race2(ses, q, R) {
+    if (ses.over || !ses.host || ses.race !== R || q.R !== R || R.over || R.go) return; const L = ses.list().filter(p => !p.d || p.away && p.trk === 'ok'), e = ses.entry(L); if (e.cars.length < 2) { R.lobby(); return; } // (all the others have gone, and no AI drivers)
+    const ai = new Map((q.ai || []).map(r => [seat(r[0], r[1]), r[2]])), was = new Map(e.grid.map((c, k) => [c, k]));
+    const got = e.cars.map((c, i) => { const p = e.who[i] != null ? ses.players.get(e.who[i]) : null, b = p ? q.best.get(p.key) : null; return p ? (b ? [b[0], b[1]] : [Object.values(R.o.who).includes(p.id) ? 1e9 : 2e9, 0]) : [ai.has(seat(c[0], c[1])) ? Math.round(ai.get(seat(c[0], c[1])) * 1000) / 1000 : 1e9, 99]; });
+    e.grid.sort((a, b) => got[a][0] - got[b][0] || got[a][1] - got[b][1] || was.get(a) - was.get(b));
+    const best = got.map(g => (g[0] < 1e9 ? g[0] : 0)); q.pole = best[e.grid[0]] ? (e.who[e.grid[0]] != null ? clean(e.names[e.grid[0]], 16) : driver(...e.cars[e.grid[0]])) : null; ses.follow(L, e, best);
+  }
+  // what the screen shows of a race's grid, first place first
+  const gridOf = (ses, o) => ({ me: ses.me, left: Math.max(0, Math.ceil((Net.CFG.GRID - (now() - ses.race.madeT)) / 1000)), rows: o.grid.map((c, k) => Object.assign(rowOf(o, c), { best: o.best[c] || null, pos: k + 1 })) });
+  function rowOf(o, c) { const [t, d] = o.cars[c], T = F1.Data.TEAMS[t], D = T.drivers[d], man = o.who[c] != null; return { id: man ? o.who[c] : null, code: man && o.codes && o.codes[c] || D[2], name: man ? clean(o.names[c], 16) : driver(t, d), num: D[3], team: t, colour: T.base === '#121417' ? T.accent : T.base }; }
+  // qualifying as it stands: null when there is none. state: 'out' on the way to the line, 'lap' on a lap that counts, 'in' back
+  // with a time or without one, 'done' the AI drivers' and everybody's when it is over, 'gone' has left
+  function quali(ses) {
+    const q = of(ses), R = q.R, r = R && R.race; if (!r || !R.o.q || !r.green) return null; const o = R.o, t = r.time - r.startTime, end = r.done;
+    const rows = r.cars.filter(c => o.who[c.id] != null).map(c => Object.assign(rowOf(o, c.id), { best: c.bestLap > 0 ? c.bestLap : null, state: !ses.players.has(o.who[c.id]) ? 'gone' : end ? 'done' : c.finished || c.retired ? 'in' : c.dist < 0 ? 'out' : 'lap' }));
+    if (q.aiRn === o.rn) for (const a of q.ai) if (!q.aiOn || q.aiOn.has(seat(a[0], a[1]))) { const T = F1.Data.TEAMS[a[0]], D = T.drivers[a[1]], on = end || t >= a[3]; rows.push({ id: null, code: D[2], name: driver(a[0], a[1]), num: D[3], team: a[0], colour: T.base === '#121417' ? T.accent : T.base, best: on ? a[2] : null, state: on ? 'done' : 'lap' }); }
+    const k = x => x.best || 1e9; rows.sort((a, b) => k(a) - k(b) || (b.id != null) - (a.id != null)); const me = rows.findIndex(x => x.id === ses.me), out = rows.filter(x => x.id != null && (x.state === 'out' || x.state === 'lap')).length;
+    return { mode: o.q, left: end ? 0 : Math.max(0, clock(ses)), rows, me, waiting: me >= 0 && (rows[me].state === 'in' || rows[me].state === 'done') ? out : 0 };
+  }
+
   // ---------- one race of the session, on this machine ----------
   // what the race's own messages do not say: the time that is left, and who is out
-  function clock(ses) { const q = of(ses), R = q.R, r = R && R.race; return r && r.green && R.o.set.kind === 'attack' ? Math.max(0, R.o.set.mins * 60 - (r.time - r.startTime)) : null; }
+  function clock(ses) { const q = of(ses), R = q.R, r = R && R.race; if (!r || !r.green) return null; const t = r.time - r.startTime; return R.o.q ? Math.max(0, (R.o.q === 1 ? (r.track.refLap || 90) * 1.6 + 20 : R.o.q * 60) - t) : R.o.set.kind === 'attack' ? Math.max(0, R.o.set.mins * 60 - t) : null; }
   function call(ses, q, race) {
     const s = q.R.o.set, H = F1.HUD, say = (a, c, b, t) => { if (F1.Game.spectate) feed(b ? a + ': ' + b : a); else if (H) H.message(a.toUpperCase(), c, b.toUpperCase(), t); }; if (!race.green || race.done) return;
+    if (q.R.o.q) {
+      const one = q.R.o.q === 1, t = clock(ses), k = race.chequered ? 4 : !one && t < 60 ? 3 : race.time - race.startTime > 2 ? 2 : 1; if (k > q.warn) { q.warn = k; if (k === 1) say(one ? 'Qualifying: one lap' : 'Qualifying: 5 minutes', 'blue', one ? 'It counts from the line' : 'The best lap counts, from the line on', 3); else if (k === 2 && !q.R.o.watch && !q.R.auto) say('You drive', 'blue', 'Off the road the lap does not count', 2.5); else if (k === 3) say('One minute left', 'yellow', 'A lap that has begun still counts', 3); }
+      return;
+    }
     if (s.kind === 'attack') { const t = clock(ses), k = race.chequered ? 3 : t < 60 ? 2 : 1; if (k > q.warn) { q.warn = k; if (k === 1) say(s.mins + ' minutes', 'blue', 'The best lap wins', 3); else if (k === 2) say('One minute left', 'yellow', 'A lap that has begun still counts', 3); } return; }
     if (s.kind !== 'knockout') return; if (!q.outs) q.outs = new Set(race.cars.filter(c => c.finished).map(c => c.id));
     for (const c of race.cars) if (c.finished && !q.outs.has(c.id)) { q.outs.add(c.id); if (!race.chequered && c !== race.player && race.cars.some(o => !o.finished && !o.retired)) say(c.driver.last + ' is out', '', `${race.cars.filter(o => !o.finished && !o.retired).length} cars left`, 2.5); }
@@ -312,7 +359,7 @@
     }
   }
   // what of the settings the race itself has to know (js/netrules.js); null: a race like any other
-  function rules(s) { const r = {}; if (s.kind === 'attack') { r.k = 'attack'; r.t = s.mins * 60; } else if (s.kind === 'knockout') r.k = 'knockout'; if (s.help === 'on' && s.kind !== 'attack') r.help = 1; return Object.keys(r).length ? r : null; }
+  function rules(s, q) { const r = {}; if (q) return { k: 'quali', n: q === 1 ? 1 : 0, t: q * 60 }; if (s.kind === 'attack') { r.k = 'attack'; r.t = s.mins * 60; } else if (s.kind === 'knockout') r.k = 'knockout'; if (s.help === 'on' && s.kind !== 'attack') r.help = 1; return Object.keys(r).length ? r : null; }
   // ---------- the kinds of race ----------
   // teams: two teams of two cars or more, AI drivers in the empty seats, their points added; attack: a fixed time for the
   // best lap, the players alone and as ghosts; knockout: the last car of each lap is out (both js/netrules.js); coop: the
@@ -332,18 +379,27 @@
   }
   function start(ses, o) {
     // (elimination: a lap for every car but one; a time attack ends by the clock. On every machine out of the same message)
-    if (o.set.kind === 'knockout') o.set = Object.assign({}, o.set, { laps: o.cars.length - 1 }); else if (o.set.kind === 'attack') o.set = Object.assign({}, o.set, { laps: 50 });
+    if (o.set.kind === 'knockout') o.set = Object.assign({}, o.set, { laps: o.cars.length - 1 }); else if (o.set.kind === 'attack') o.set = Object.assign({}, o.set, { laps: 50 }); if (o.q) o.set = Object.assign({}, o.set, { laps: 50 });
     const q = of(ses), R = q.R = ses.race; lastSet = o.set; ses.cut = null; q.warn = 0; q.outs = null; if (ses.host) { q.sides = o.set.kind === 'teams' ? teams(ses, o) : null; if (q.sides) ses.tellAll('play', ['sides', o.rn, q.sides]); } else if (!q.sides || q.sides.rn !== o.rn) q.sides = null; q.here = q.busy = false; q.told = null; q.vote = null; q.auto.clear(); q.res = 0; q.after = q.last = null; q.tally = {}; q.open = 0; q.own = false; q.outT = 0; push(ses);
     R.key = code => onkey(ses, code); R.pad = (b, v) => onpad(ses, b, v); R.list = () => !!q.open; R.tag = (ctx, c, x, y) => tag(ses, o, ctx, c, x, y);
     if (ses.host) { entrants(ses, o); told(ses); const mail = R.mail, out = R.out; R.mail = m => { if (m.e) tally(q, o, m.e, m.from); mail.call(R, m); }; R.out = m => { if (m.ev) for (const [, e] of m.ev) tally(q, o, e, 0); out.call(R, m); }; }
-    if (o.set.kind === 'attack') { const f = R.cfg; R.cfg = function (c) { f.call(R, c); c.net.ghost = true; }; }
-    if (o.set.kind === 'knockout') R.word = race => (race.chequered ? 'FINISHED P' : 'YOU ARE OUT, P');
+    clearTimeout(q.nextT); if (!o.best) q.pole = null; if (o.q && !ses.host && q.aiRn !== o.rn) q.ai = null;
+    if (o.q && ses.host) { const f = R.cfg; R.cfg = function (c) { times(ses, q, o); f.call(R, c); }; }
+    if (o.best) grids(ses, R, o);
+    if (o.set.kind === 'attack' || o.q) { const f = R.cfg; R.cfg = function (c) { f.call(R, c); c.net.ghost = true; }; }
+    if (o.q) R.word = race => (race.chequered ? 'QUALIFYING IS OVER, P' : 'YOUR LAP IS IN, P'); else if (o.set.kind === 'knockout') R.word = race => (race.chequered ? 'FINISHED P' : 'YOU ARE OUT, P');
     if (o.watch) R.wheel = () => {}; // (nobody's car to hand to the AI)
-    const cfg = R.cfg, ru = rules(o.set); if (ru) R.cfg = function (c) { cfg.call(R, c); c.net.rules = ru; };
+    const cfg = R.cfg, ru = rules(o.set, o.q); if (ru) R.cfg = function (c) { cfg.call(R, c); c.net.rules = ru; };
     const asked = R.asked; R.asked = function (n) { asked.call(R, n); frame(ses, q); };
   }
+  // the grid over the loading screen, until the lights begin
+  function grids(ses, R, o) {
+    const V = () => NP.view && NP.view.grid, draw = () => { if (ses.race !== R || R.over || R.t0) { clearInterval(T); return; } if (V()) NP.view.grid(ses, gridOf(ses, o)); }, T = setInterval(draw, 500), b = R.begin, s = R.shut; let off = false;
+    const gone = () => { if (off) return; off = true; clearInterval(T); if (V()) NP.view.grid(ses, null); };
+    R.begin = t => { b.call(R, t); setTimeout(gone, 700); }; R.shut = () => { gone(); s.call(R); }; draw();
+  }
   function back(ses) {
-    const q = of(ses), R = q.R, race = R && R.race, over = race && race.done; if (ses.cut && race && race.result) done(ses, q, race); q.R = null; unlay(); if (F1.Hints && q.busy && !q.here) F1.Hints.busy(null);
+    const q = of(ses), R = q.R, race = R && R.race, over = race && race.done && !R.o.q; if (ses.cut && race && race.result) done(ses, q, race); q.R = null; unlay(); if (F1.Hints && q.busy && !q.here) F1.Hints.busy(null);
     if (!ses.host) return;
     // (still loading to watch a race that is over by now)
     for (const p of ses.players.values()) if (p.d && p.watching && !p.racing) { p.d.event(['late', ses.rn]); p.watching = 0; }
@@ -383,8 +439,8 @@
       if (m[0] === 'vote') cast(ses, p.id, m[1], m[2]); else if (m[0] === 'here') here(ses, p, m[1]); else if (m[0] === 'claim') claim(ses, p, m[1]); else if (m[0] === 'say' && may(p.say || (p.say = { n: P.say + 1, t: 0 }))) spread(ses, p.id, m[1]); else if (m[0] === 'side') sit(ses, p.id, m[1]);
       return;
     }
-    if (m[0] === 'sides') { q.sides = m[2].slice(); q.sides.rn = m[1]; redraw(ses); } else if (m[0] === 'key') given(ses, m[1], m[2]); else if (m[0] === 'say') heard(ses, m[1], m[2]);
-    else if (m[0] === 'champ') { const C = m[1]; q.table = C ? { of: C.of, done: C.done, rows: C.rows.filter(r => r[2] < F1.Data.TEAMS.length).map(r => [r[0], r[6] ? clean(r[1], 16) : driver(r[2], r[3]), ...r.slice(2)]), rounds: C.rounds.map(r => [clean(r[0]), clean(r[1])]), sides: C.sides || null } : null; redraw(ses); } else if (m[0] === 'after') { const a = m[1]; q.after = a && a.rows.every(r => r[2] < F1.Data.TEAMS.length) ? Object.assign({}, a, { track: clean(a.track), rows: a.rows.map(r => [r[0], r[4] ? clean(r[1], 16) : driver(r[2], r[3]), ...r.slice(2)]) }) : null; redraw(ses); }
+    if (m[0] === 'qai') { q.ai = m[2].filter(r => r[0] < F1.Data.TEAMS.length); q.aiRn = m[1]; q.aiOn = null; } else if (m[0] === 'sides') { q.sides = m[2].slice(); q.sides.rn = m[1]; redraw(ses); } else if (m[0] === 'key') given(ses, m[1], m[2]); else if (m[0] === 'say') heard(ses, m[1], m[2]);
+    else if (m[0] === 'champ') { const C = m[1]; q.table = C ? { of: C.of, done: C.done, rows: C.rows.filter(r => r[2] < F1.Data.TEAMS.length).map(r => [r[0], r[6] ? clean(r[1], 16) : driver(r[2], r[3]), ...r.slice(2)]), rounds: C.rounds.map(r => [clean(r[0]), clean(r[1])]), sides: C.sides || null } : null; redraw(ses); } else if (m[0] === 'after') { const a = m[1]; q.after = a && a.rows.every(r => r[2] < F1.Data.TEAMS.length) ? Object.assign({}, a, { pole: a.pole ? clean(a.pole, 40) : null, track: clean(a.track), rows: a.rows.map(r => [r[0], r[4] ? clean(r[1], 16) : driver(r[2], r[3]), ...r.slice(2)]) }) : null; redraw(ses); }
     else if (m[0] === 'room') {
       const r = m[1], V = r.vote, was = q.vote; q.on = r.on; q.load = r.load | 0; q.side = new Map(r.sides); q.told = r.told ? [r.told[0], clean(r.told[1])] : null;
       q.vote = V && V.got.length === V.of.length ? { n: V.n, of: V.of.map(o => [o[0], clean(o[1])]), end: now() + V.ms, by: V.got.map(a => a.slice()), mine: was && was.n === V.n ? was.mine : null } : null;
@@ -395,7 +451,7 @@
     guest: m => fits(FROM_GUEST, m), host: m => fits(FROM_HOST, m), take, start, back,
     enter(ses, p) { issue(ses, p); ses.tellOne(p.id, 'play', ['room', view(ses)]); if (q0(ses).last) tellAfter(ses, p.id); told(ses); push(ses); },
     lost(ses, p) { const q = of(ses); q.auto.delete(p.id); q.said.delete(p.id); q.mute.delete(p.id); q.side.delete(p.id); if (q.vote) q.vote.got.delete(p.id); push(ses); if (q.last) tellAfter(ses); if (q.champ) told(ses); },
-    end(ses, why) { const q = of(ses), race = q.R && q.R.race; if (ses.cut && race && race.result) done(ses, q, race); if (ses.host && why === 'left') { save(ses); forget(q); } clearTimeout(q.wait); q.wait = 0; q.vote = null; unlay(); if (F1.Hints && q.busy && !q.here) F1.Hints.busy(null); },
+    end(ses, why) { const q = of(ses), race = q.R && q.R.race; if (ses.cut && race && race.result) done(ses, q, race); if (ses.host && why === 'left') { save(ses); forget(q); } clearTimeout(q.wait); clearTimeout(q.nextT); q.wait = 0; q.vote = null; unlay(); if (F1.Hints && q.busy && !q.here) F1.Hints.busy(null); },
   });
   Net.late = !!NS.WATCH; // (a room stays open while a race is on, js/net.js opened, once js/netsim.js can run a race for somebody who only watches)
   Net.on(ses => {
@@ -438,7 +494,7 @@
       sides: ses.set.kind === 'teams' ? [0, 1].map(s => ses.list().filter(p => (q.side.get(p.id) || 0) === s).map(p => p.id)) : null,
       vote: V ? { n: V.n, ms: Math.max(0, V.end - now()), mine: mine == null ? null : mine, of: V.of.map((o, k) => ({ id: o[0], name: o[1], by: B[k] })) } : null,
       champ: C ? { of: C.of, done: C.done, live: ui.on(ses), over: C.done >= C.of, rows: C.rows.map(r => ({ id: r[0], name: r[1], team: r[2], driver: r[3], pts: r[4], wins: r[5], man: !!r[6], was: r[7], add: r[8] })), rounds: C.rounds.map(r => ({ track: r[0], winner: r[1] })), sides: C.sides, teams: teamsOf(C) } : null,
-      after: A ? { mode: A.kind, sides: A.sides, cut: A.cut | 0, track: A.track, laps: A.laps, rows: A.rows.map((r, k) => ({ id: r[0], name: r[1], team: r[2], driver: r[3], man: !!r[4], place: k + 1, grid: r[5], gap: r[6], down: r[7], out: !!r[8], pts: r[9], best: r[10], side: A.of[k] == null ? -1 : A.of[k] })), fast: who(A.fast, A.rows[A.fast] && { time: A.rows[A.fast][10] }), gain: who(A.gain[0], { n: A.gain[1] }), clean: who(A.clean[0], { n: A.clean[1] }) } : null,
+      after: A ? { mode: A.kind, sides: A.sides, cut: A.cut | 0, pole: A.pole || null, track: A.track, laps: A.laps, rows: A.rows.map((r, k) => ({ id: r[0], name: r[1], team: r[2], driver: r[3], man: !!r[4], place: k + 1, grid: r[5], gap: r[6], down: r[7], out: !!r[8], pts: r[9], best: r[10], side: A.of[k] == null ? -1 : A.of[k] })), fast: who(A.fast, A.rows[A.fast] && { time: A.rows[A.fast][10] }), gain: who(A.gain[0], { n: A.gain[1] }), clean: who(A.clean[0], { n: A.clean[1] }) } : null,
     };
   }
   const said = (ses, id) => saying(of(ses), id), saidLog = ses => of(ses).log.slice(), muted = (ses, id) => of(ses).mute.has(id);
@@ -454,6 +510,6 @@
     const open = ses.pub && F1.NetOpen ? F1.NetOpen.allowed(r.key) : null, stuck = ui.fixed(ses, r.key), V = r.vals.filter(v => v === r.value || !stuck && (!open || open.includes(v)));
     return Object.assign(r, { vals: V, words: V.map(v => F1.NetSet.word(r.key, v)) });
   });
-  const NP = F1.NetPlay = { rules: rulesOf, differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, rules, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, rules, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);
