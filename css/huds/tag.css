@@ -96,7 +96,7 @@ body.mobile #hint { bottom: 46vh; font-size: 15px; padding: 8px 16px; } body.mob
 #hud-skin.tight .h-hints > div:nth-child(n+7) { display: none; } #hud-skin.pits .h-hints { visibility: hidden; }
 #hud-skin.seat .h-dash :is(.bat, .ped, .mid) { display: none; } #hud-skin.seat :is(.h-tells, .cells) { justify-content: flex-end; }
 /* (with the whole strip the mouse bar stands just left of it, a hand's breadth off the middle) */
-#hud-skin.sim:not(.seat):not(.touch) .h-mouse { left: auto; right: calc(852 * var(--e)); margin: 0; }
+#hud-skin.sim:not(.seat):not(.touch) .h-mouse { left: auto; right: max(calc(852 * var(--e)), 580px); margin: 0; } /* (the dials' text stops shrinking, so they need 570 px at least) */
 #hud-skin.touch .h-mouse { display: none; }
 /* a phone: the bars for a car beside you stand clear of the numbers, the flashback band under the buttons */
 body.mobile #fb { top: calc(64px + var(--safe-t)); z-index: 60; }
