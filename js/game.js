@@ -621,6 +621,8 @@
       }
     } else {
       Wh.ffbStop();
+      const asks = document.getElementById('ttlock'); // (the F7 panel's password form, as for a pad: back or pause closes it and nothing reaches what is behind)
+      if (asks) { if (Wh.pressed(dev, 'menuBack') || Wh.pressed(dev, 'pause')) asks.querySelector('button[type=button]').click(); return r; }
       for (const [a, k] of [['menuUp', 'ArrowUp'], ['menuDown', 'ArrowDown'], ['menuLeft', 'ArrowLeft'], ['menuRight', 'ArrowRight'], ['menuOk', 'Enter'], ['menuBack', 'Escape']]) if (Wh.pressed(dev, a)) onKey(k);
       if (Wh.pressed(dev, 'pause') && Game.paused) onKey('Escape');
     }
