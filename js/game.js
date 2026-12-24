@@ -492,7 +492,7 @@
   let padPrev = [], padAt = null, padWas = false;
   const stick = { dir: null, t: 0 };
   // which device the prompts are for; those on the screen change with it
-  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (UIm.prompts) UIm.prompts(); }
+  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (F1.Viewer) F1.Viewer.V.pad = pad; if (UIm.prompts) UIm.prompts(); }
   // the pad or wheel being driven with is unplugged: the race waits (a multiplayer race cannot), and the prompts are the keyboard's
   window.addEventListener('gamepaddisconnected', e => {
     const i = e.gamepad ? e.gamepad.index : -1, wheel = Game.inputSrc === 'wheel' && Game.wheelDev && Game.wheelDev.gp && Game.wheelDev.gp.index === i, pad = Game.usingPad && padAt === i;

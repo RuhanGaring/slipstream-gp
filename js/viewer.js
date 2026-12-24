@@ -215,8 +215,8 @@
     }
     noteT = Math.max(0, noteT - dt);
     refs.note.classList.toggle('on', noteT > 0);
-    // (a pad's buttons: js/game.js pollPad)
-    refs.help.textContent = F1.Game.usingPad
+    // (a pad's buttons: js/game.js pollPad, which sets V.pad)
+    refs.help.textContent = V.pad
       ? (V.kind === 'replay' ? 'A PLAY   LB RB SKIP   ' : '') + 'D-PAD CAR   Y CAMERA   B ' + (V.kind === 'replay' ? 'EXIT' : 'PAUSE')
       : V.mode === 'free'
       ? 'WASD MOVE   Q E DOWN UP   DRAG OR ARROWS LOOK   SHIFT FAST   WHEEL ZOOM   C NEXT CAMERA   ESC EXIT'
