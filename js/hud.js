@@ -155,7 +155,7 @@
         T.plan = p.lap;
         const left = race.laps - Math.max(1, p.lap) + 1;
         T.next = null;
-        if (left > 1) { const pl = F1.Race.planFor(race, p, left); if (pl && pl.stops.length && pl.stops[0] <= 1) T.next = pl.seq[1]; }
+        if (left > 1 && !race.byLap) { const pl = F1.Race.planFor(race, p, left); if (pl && pl.stops.length && pl.stops[0] <= 1) T.next = pl.seq[1]; }
       }
       m.pitTyre = T.next; m.pitOpen = !!T.next && !m.boxing && !p.inPit;
     }
@@ -322,7 +322,7 @@
       }
       e.posOf.textContent = '/' + m.cars;
       e.posBox.style.display = m.tt ? 'none' : '';
-      e.lapOf.textContent = m.tt ? '' : '/' + m.laps;
+      e.lapOf.textContent = m.tt || m.race.byLap ? '' : '/' + m.laps;
       on(e.tyres, 'show', m.sim);
       e.unit.textContent = m.units;
       on(e.man, 'show', m.manual);

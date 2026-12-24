@@ -2389,7 +2389,7 @@
       let time;
       if (!c.finished) time = 'DNF';
       else if (k === 0) time = U.fmtTime(c.total);
-      else if (c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
+      else if (!race.byLap && c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
       else time = '+' + (c.total - leader.total).toFixed(3);
       const fl = race.fastest && race.fastest.car === c;
       return `<tr class="${mine(c) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
