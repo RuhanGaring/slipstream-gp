@@ -647,6 +647,8 @@
       });
     }
     begin(t) { if (this.t0 || !this.starts) return; this.t0 = this.last = t; this.starts(); if (!document.hasFocus()) this.away(true); }
+    // the step the page's copy of the race stands at (js/game.js blendPoses)
+    steps0() { return this.link && this.link.usable && !this.link.held ? this.link.have : this.steps; }
     // where this machine's race stands now, in steps (the host's: the session's clock)
     pos() { return this.t0 ? this.steps + this.acc * 240 + (now() - this.last) * 0.24 : null; }
     // the time to add this frame (s): the time gone by, and on a guest's machine a little more or less of it, so that its

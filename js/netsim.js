@@ -203,6 +203,7 @@
   const COMPS = 'SMHIW', FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const OLD = 960, CARRY = 360; // steps: a state older than this is of no use; and how far at most one is carried forward when it comes
   // What a message may look like, item by item: checked once, before anything is read from it (here and in js/net.js)
   const is = {
@@ -712,7 +713,7 @@
     // Everything due since the last call, as one block of bytes for the page to send: [machine, length (2 bytes), packet]...
     // (and events beside it). Called once after a batch of steps, so a packet is as fresh as it can be.
     flush(spare) {
-      const race = this.race, n = this.n, due = n - this.lastOut >= (this.host ? 8 : 4);
+      const race = this.race, n = this.n, due = n - this.lastOut >= 4;
       let buf = null, len = 0;
       if (due && this.peers.length && !this.dead) {
         this.lastOut = n; this.turn++;
@@ -729,8 +730,8 @@
           for (let i = 0; i < race.cars.length; i++) {
             if (this.who[i] === to) continue;
             const b = this.body[i]; if (b && (!this.host || !b.has)) continue;
-            // (cars a long way from his own go in one packet of three)
-            if (his >= 0 && (this.turn + i) % 3 && far(race, race.cars[his], race.cars[i])) continue;
+            // (sixty times a second what is near his own car, half as often the rest, one time in six what is a long way off)
+            if (his >= 0) { const q = race.cars[his], e = race.cars[i], dx = q.x - e.x, dy = q.y - e.y; if (dx * dx + dy * dy > NEAR2 && (this.turn + i) % (far(race, q, e) ? 6 : 2)) continue; }
             this.outU.set(b ? this.raw.subarray(i * CAR_BYTES, (i + 1) * CAR_BYTES) : own.subarray(i * CAR_BYTES, (i + 1) * CAR_BYTES), o);
             const late = b ? n - b.t : 0; if (late > 250) continue;
             dv.setUint8(o + 37, Math.max(0, late)); o += CAR_BYTES; k++;
@@ -769,11 +770,22 @@
   // a player's name as it may be shown: letters, digits and a few signs, 16 at most (nothing that could be markup)
   function cleanName(t, n = 16) { return typeof t === 'string' ? t.slice(0, 200).normalize('NFC').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/'/g, '\u2019').replace(/\s+/g, ' ').trim().slice(0, n).trim() : ''; }
 
+  // Where a car is drawn, for the page (js/game.js blendPoses): between its poses before (q) and after (c) the last step, a
+  // from 0 to 1; and past the last step (a over 1: the race thread's answer is on its way) not straight on but as it was
+  // speeding up, braking or turning. k: the step c stands at; m: this car's own memory. Into out: x, y, h
+  function drawn(out, q, c, m, a, k) {
+    const vx = c.x - q.x, vy = c.y - q.y, vh = U.wrapAngle(c.h - q.h);
+    if (m.k !== k) { const n = k - m.k, f = n > 0 && n < 40 && Math.hypot(vx - m.vx, vy - m.vy) < 0.004 * n ? 1 / n : 0; m.ax = (vx - m.vx) * f || 0; m.ay = (vy - m.vy) * f || 0; m.ah = U.clamp((vh - m.vh) * f || 0, -2e-4, 2e-4); m.vx = vx; m.vy = vy; m.vh = vh; m.k = k; }
+    const e = a > 1 ? (a - 1) * a / 2 : 0; // (so many steps' worth of speed gained by then)
+    out.x = q.x + vx * a + m.ax * e; out.y = q.y + vy * a + m.ay * e; out.h = q.h + vh * a + m.ah * e;
+    return out;
+  }
+
   function attach(race, cfg) {
     const net = new Net(race, cfg);
     // (not listed among the race's own fields: the race thread's copies to the page leave it out, js/simworker.js)
     Object.defineProperty(race, 'net', { value: net, enumerable: false, configurable: true });
     return net;
   }
-  F1.NetSim = { is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, air };
+  F1.NetSim = { drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, air };
 })(typeof window !== 'undefined' ? window : globalThis);

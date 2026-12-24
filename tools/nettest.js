@@ -201,6 +201,64 @@ T.hit = () => {
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
   } }
 };
+// ----- how smooth the other cars look -----
+// Two machines with uneven frames race a full lap or so; every frame is put together as the page draws it (js/game.js
+// blendPoses, and with the race on its own thread js/simworker.js drawAt), and the place of each car owned elsewhere is held
+// against where it truly was, on its owner's machine, at the very moment drawn. What counts is how that difference changes
+// from one drawn frame to the next, because a car beside you that keeps its distance does not move on the screen at all:
+//   drift: the change itself (the car creeping along, or late on the brakes), jolt: the change of the drift (a jerk to the eye)
+const WAYS = { // [ms one way, jitter, loss, frames a second, more]
+  'ping 40, 60 Hz': [20, 5, 0, 60], 'ping 80, 60 Hz': [40, 20, 0.02, 60], 'ping 80, 75 Hz': [40, 20, 0.02, 75], 'ping 80, 144 Hz': [40, 20, 0.02, 144], 'ping 80, own thread': [40, 20, 0.02, 60, { thread: 1 }], 'ping 80, thread 144': [40, 20, 0.02, 144, { thread: 1 }],
+  'ping 160': [80, 20, 0.02, 60, { thread: 1 }], 'ping 300': [150, 20, 0.02, 60, { thread: 1 }], 'ping 500': [250, 20, 0.02, 60, { thread: 1 }], 'jitter 60': [40, 60, 0.02, 60, { thread: 1 }], 'loss 8 %': [40, 20, 0.08, 60, { thread: 1 }],
+  'gaps of 0.5 s': [40, 20, 0.02, 60, { thread: 1, gap: 0.5 }], 'gaps of 2 s': [40, 20, 0.02, 60, { thread: 1, gap: 2 }], '30 frames a second': [40, 20, 0.02, 30, { thread: 1 }], 'stalls of 0.3 s': [40, 20, 0.02, 60, { thread: 1, stall: 0.3 }],
+};
+function watch([D, J, loss, fps, m = {}], secs) {
+  const w = new World({ players: 2, field: 8, laps: 3, grid: [2, 3, 0, 1, 4, 5, 6, 7], fps: [fps, fps], net: { D, J, loss } }), rng = U.rng(9), H = [[], []], L = F1.SimWorker.Link.prototype.drawAt, G = [], R = {}, spun = {};
+  w.slow = (A, t) => 1 + (rng() - 0.5) * 0.06 + (m.stall && t > 12 && rng() < 1 / (fps * 5) ? m.stall * fps : 0);
+  if (m.gap) w.dark = t => t > 12 && (t % 8) < m.gap;
+  // a stop for the guest and one AI car, a spin for each player, the wheel to the AI and back
+  w.before = (A, k) => { const r = A.race, t = r.time - r.startTime; if (!r.green) return; for (const id of A.m ? [1] : [0, 4]) { const c = r.cars[id]; if (id && c.lap === 1 && !c.pitStops && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; } if (id === A.m && !spun[id] && t > 30 + id * 8 && c.speed > 25 && !c.inPit) { spun[id] = r.time; c.r += 2.6; } } };
+  w.after = (A, k) => { const h = H[A.m][k % 4800] = []; for (const c of A.race.cars) if (!A.net.body[c.id]) h[c.id] = [c.x, c.y, c.h, c.vx, c.vy, c.r, c.zh, c.inPit ? 1 : 0, c.contactT > 0 ? 1 : 0, c.ax || 0, c.ay || 0, c.incident ? 1 : 0]; h.k = k; };
+  const V = w.M.map(() => ({ sent: 0, vPrev: null, behind: null, have: 0, now: null, was: [], late: 0 })), Q = [];
+  w.run(W => W.M[0].race.green && W.M[0].race.time - W.M[0].race.startTime > secs, (W, A) => {
+    const v = V[A.m], cars = A.race.cars, left = (W.t + A.off) * 240 - A.step; if (!A.pp || !A.race.green) return;
+    const fresh = { k: A.step, a: A.pp.map(p => p.slice()), b: cars.map(c => [c.x, c.y, c.h, c.zh]) }; let at = left, S = fresh;
+    if (m.thread) { // (the page has the answer of the frame before, now and then not yet)
+      v.was.push(fresh); if (v.was.length > 1 && rng() > 0.1) { v.now = v.was[v.was.length - 2]; v.was.splice(0, v.was.length - 1); } S = v.now; if (!S) return; v.sent = A.step; v.have = S.k; at = L.call(v, left);
+    }
+    Q.push([A.m, W.t, S, at]);
+    // (held against the truth once that is known)
+    while (Q.length && W.M.every(B => B.step > Q[0][2].k + 14)) { const [me, t, S, at] = Q.shift(); look(me, t, S, at); }
+  });
+  function look(me, t, S, at) {
+    const o = H[1 - me], T = S.k - 1 + at, k0 = Math.floor(T), f = T - k0;
+    for (let id = 0; id < 8; id++) {
+      const a = o[k0 % 4800], b = o[(k0 + 1) % 4800]; if (!a || !b || a.k !== k0 || !a[id] || !b[id]) continue; const p = a[id], q = b[id], g = G[me * 8 + id] || (G[me * 8 + id] = {});
+      const s0 = S.a[id], s1 = S.b[id], O = process.env.OLD ? { x: s0[0] + (s1[0] - s0[0]) * at, y: s0[1] + (s1[1] - s0[1]) * at, h: s0[2] + U.wrapAngle(s1[2] - s0[2]) * at } : NS.drawn({}, { x: s0[0], y: s0[1], h: s0[2] }, { x: s1[0], y: s1[1], h: s1[2] }, g.m || (g.m = {}), at, S.k), x = O.x, y = O.y, h = O.h;
+      const ex = x - p[0] - (q[0] - p[0]) * f, ey = y - p[1] - (q[1] - p[1]) * f, eh = U.wrapAngle(h - p[2] - U.wrapAngle(q[2] - p[2]) * f), sp = Math.hypot(p[3], p[4]);
+      const since = t - w.M[0].race.startTime; if (p[8]) g.hit = t; if (p[7]) g.pit = t; if (spun[id] && t - spun[id] < 6 && t > spun[id]) g.spin = t;
+      { const u = o && H[me][k0 % 4800], c = u && u.k === k0 && u[me]; if (!c || (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 > 3600) { g.t = 0; g.dx = null; continue; } } // (what is far off may be told of less often)
+      const what = t - g.hit < 1.5 ? 'contact' : t - g.spin < 1 ? 'spin' : t - g.pit < 1 ? 'pits' : since < 8 ? 'start' : p[9] < -15 ? 'braking' : Math.abs(p[10]) > 12 ? 'corner' : 'straight';
+      if (g.t && sp > 1) {
+        const dx = ex - g.ex, dy = ey - g.ey, B = R[what] || (R[what] = { drift: [], jolt: [], turn: [], off: [], least: [], back: 0, n: 0 }), d = Math.hypot(dx, dy);
+        // (the least any method can do: the owner's speed and acceleration as they were one trip earlier, known without an error, and held)
+        { const k = k0 - Math.round(D * 0.24), u = o[k % 4800], z = o[(k - 6) % 4800]; if (u && z && u.k === k && z.k === k - 6 && u[id] && z[id]) { const tau = D / 1000 / 0.025; B.least.push(Math.hypot(p[3] - u[id][3] - (u[id][3] - z[id][3]) * tau, p[4] - u[id][4] - (u[id][4] - z[id][4]) * tau) / fps); } }
+        B.n++; B.drift.push(d); B.off.push(Math.hypot(ex, ey)); B.turn.push(Math.abs(U.wrapAngle(eh - g.eh)) * 57.3); if (g.dx != null) B.jolt.push(Math.hypot(dx - g.dx, dy - g.dy));
+        if ((x - g.x) * p[3] + (y - g.y) * p[4] < -1e-3 * sp) B.back++; g.dx = dx; g.dy = dy;
+      }
+      g.t = t; g.ex = ex; g.ey = ey; g.eh = eh; g.x = x; g.y = y;
+    }
+  }
+  w.close(); return R;
+}
+T.smooth = () => {
+  if (!F1.SimWorker) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/simworker.js'), 'utf8'));
+  const only = process.env.WAY;
+  for (const name in WAYS) {
+    if (only && !name.includes(only)) continue; const R = watch(WAYS[name], +(process.env.SECS || 60)), c = v => (v * 100).toFixed(1).padStart(5);
+    for (const k of ['straight', 'braking', 'corner', 'start', 'pits', 'spin', 'contact']) if (R[k]) { const B = R[k]; console.log(`     ${name.padEnd(20)} ${k.padEnd(9)} ${String(B.n).padStart(6)} frames; cm a frame: drift ${c(pc(B.drift, .5))} ${c(pc(B.drift, .99))} ${c(pc(B.drift, 1))}, jolt ${c(pc(B.jolt, .5))} ${c(pc(B.jolt, .99))} ${c(pc(B.jolt, 1))}; least possible ${c(pc(B.least, .99))} ${c(pc(B.least, 1))}; heading ${pc(B.turn, .99).toFixed(2)} ${pc(B.turn, 1).toFixed(2)} deg; back ${B.back}; off by ${c(pc(B.off, .5))} ${c(pc(B.off, .99))} ${c(pc(B.off, 1))} cm`); }
+  }
+};
 // ----- strangers' data -----
 // One guest sends rubbish: broken packets, another player's car, huge and impossible numbers, thousands of events. The
 // race must go on as it would, with nobody's car but the liar's own touched.
