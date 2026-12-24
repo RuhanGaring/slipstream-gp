@@ -900,5 +900,5 @@
     return tr;
   }
 
-  F1.Raceline = { mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, linePoint, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { feltKap, mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, linePoint, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);
