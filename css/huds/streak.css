@@ -7,7 +7,7 @@
 @font-face { font-family: 'H Streak'; src: url(../../assets/fonts/ui/encode-sans.woff2) format('woff2'); font-weight: 100 900; font-stretch: 75% 125%; font-display: block; }
 
 #hud-skin, #hint, #fb, #touch {
-  --hr: clamp(13.6px, min(.83333vw, 1.48148vh), 32px);
+  --hr: clamp(max(10.4px, min(13.6px, 1.0625vw, 1.8889vh)), min(.83333vw, 1.48148vh), 32px);
   --bg: rgba(12, 5, 8, .84); --ground: #0c0508; --ink: #fff; --ink-2: #cbbec2; --ink-3: #a5969b; --line: #4a383f; --accent: #ff2d4a; --tag: #d9183a;
   --good: #2fd07a; --warn: #ffd21f; --bad: #ff5d50; --best: #b57aff; --info: #4b9dff;
   --ty-s: #ff4b41; --ty-m: #ffcc1f; --ty-h: #e9edf2; --ty-i: #2bd66b; --ty-w: #3aa0ff;
@@ -16,7 +16,7 @@
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
   font: 500 var(--hr)/1.5 var(--font); font-stretch: 100%; font-style: normal; letter-spacing: 0; word-spacing: 0; text-transform: none; color: #fff;
 }
-body.compact #hud-skin, body.compact #hint, body.compact #fb, body.compact #touch { --hr: 15px; --s: 12px; }
+body.mobile #hud-skin, body.mobile #hint, body.mobile #fb, body.mobile #touch { --hr: 15px; --s: 12px; }
 #hud-skin, #hint { font-variant-numeric: tabular-nums; } #fb, #touch { font-variant-numeric: normal; }
 /* what every page of a theme has set for it, set here for the HUD */
 #hud-skin *, #hint *, #fb *, #touch * { box-sizing: border-box; }
