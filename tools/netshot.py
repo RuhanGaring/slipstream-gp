@@ -20,7 +20,7 @@ async def main(a):
     # (the page side: both files, one after the other)
     import http.server
     real = pathlib.Path.read_bytes
-    def both(p): b = real(p); return b.replace(b"'kestrel'", b"F1.Tracks.list()[3].id") + b'\n' + real(p.with_name('netshot_page.js')) if p.name == 'skinshot_page.js' else b
+    def both(p): b = real(p); return b.replace(b"'kestrel'", b"F1.Tracks.list()[3].id").replace(b'TK.DEFS[0]', b'F1.Tracks.list()[3]').replace(b'round: 3, total: TK.DEFS.length, mode', b'net: true, mode') + b'\n' + real(p.with_name('netshot_page.js')) if p.name == 'skinshot_page.js' else b
     pathlib.Path.read_bytes = both
     port = SS.serve(None); out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); files, found, errs, t0 = [], [], [], time.time()
     async with async_playwright() as pw:
@@ -30,7 +30,7 @@ async def main(a):
                 w, h, d, touch = SS.SIZES[size]
                 cx = await br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=d, has_touch=touch, is_mobile=touch, service_workers='block', reduced_motion='reduce' if a.reduced else 'no-preference')
                 pg = await cx.new_page(); pg.set_default_timeout(90000)
-                pg.on('pageerror', lambda e, s=size, k=skin: errs.append(f'{k} {s}: {e}'))
+                pg.on('pageerror', lambda e, s=size, k=skin: (errs.append(f'{k} {s}: {e}'), print('PAGE ERROR', e, (e.stack or '')[:400], flush=True)))
                 pg.on('console', lambda m, s=size, k=skin: errs.append(f'{k} {s}: {m.text}') if m.type == 'error' and '404' not in m.text and 'WebGL' not in m.text else None)
                 await pg.add_init_script(SS.INIT.replace("const raf", "const pn = performance.now.bind(performance); void pn; const raf"))
                 await pg.goto(f'http://127.0.0.1:{port}/index.html?ui={skin}', wait_until='load'); await pg.evaluate('__T.boot()'); await pg.evaluate('__T.boot2()')
@@ -38,14 +38,14 @@ async def main(a):
                 if a.only: names = [n for n in names if any(n == o or o.endswith('*') and n.startswith(o[:-1]) for o in a.only.split(','))]
                 for n in names:
                     try: await pg.evaluate('n => __T.net(n)', n)
-                    except Exception as e: errs.append(f'{skin} {size} {n}: {str(e)[:300]}'); continue
+                    except Exception as e: errs.append(f'{skin} {size} {n}: {str(e)[:140]}'); continue
                     if a.focus is not None: await pg.evaluate('k => F1.UI.setFocus(k, true)', a.focus); await pg.wait_for_timeout(250)
                     if a.js: print(n, await pg.evaluate(a.js)); await pg.wait_for_timeout(350)
                     f = out / f'{skin}_{size}_{n}.png'
                     try: await pg.screenshot(path=str(f), animations='disabled', timeout=20000); files.append(f)
                     except Exception as e: errs.append(f'{skin} {size} {n}: no picture, {str(e)[:120]}'); continue
                     print(n, f'{time.time() - t0:.0f} s', flush=True)
-                    if a.check:
+                    if a.check and await pg.evaluate('!!F1.UI.UI.cur'):
                         r = await pg.evaluate('__T.look(false)')
                         await pg.evaluate('__T.bare(true)')
                         try: png = await pg.screenshot(animations='disabled', timeout=20000)

@@ -264,7 +264,7 @@
     // an invitation without the room server: a link there, a code back
     function inviteView() {
       const link = V.offer ? Net.linkOf(V.offer.code) : '';
-      return [hero(), head('Invite by link'), E('section', 'mp-in mp-two', { key: 'invite' }, error(),
+      return [head('Invite by link'), E('section', 'mp-in mp-two', { key: 'invite' }, error(),
         V.at === 'joining' ? p('mp-lead mp-wait', 'Connecting to your friend. This takes a few seconds.') : !link ? p('mp-lead mp-wait', 'Making a link. This takes a few seconds.') : E('ol', 'mp-steps',
           E('li', '', E('b', '', 'Send this link to one friend'), E('div', 'mp-long', link), E('div', 'mp-row', it(E('div', 'mp-go', E('b', '', V.copied === 'link' ? 'Copied' : 'Copy the link')), 'copy', () => copy(link, 'link'), { first: 1 }), p('mp-small', 'It works once, for one player.'))),
           E('li', '', E('b', '', 'Paste the code they send back'), E('div', 'mp-row', field('ans', 'Your friend\u2019s answer', '', { max: 5000, hint: 'Paste it here', input: v => { if (v.length > 40) take(v); }, done: v => take(v) }), btn('paste', 'Paste', () => paste(take))))),
@@ -457,6 +457,9 @@
     function focusOn(id) { const k = UI.items.findIndex(i => i.id === id); if (k >= 0) X.setFocus(k, true); }
     function draw() {
       if (!live()) return; if (draw.on) { draw.more = true; return; } draw.on = true;
+      try { redraw(); } finally { draw.on = false; } if (draw.more) { draw.more = false; draw(); }
+    }
+    function redraw() {
       const s = S(), cur = UI.items[UI.focus], wasId = cur && cur.id; acts = new Map();
       // (after a race the lobby opens on its result)
       const R = s && s.state === 'lobby' && NP && NP.room(s), done = R && R.after ? R.after : null; if (done && done !== was && V.seen !== key(done)) { V.seen = key(done); V.tab = R.champ && R.champ.over ? 'table' : 'result'; } was = done;
@@ -477,7 +480,6 @@
       const b = el.querySelector('.m-bar .m-go'); if (b) { const g = act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
       if (fresh) { root.classList.remove('still'); clearTimeout(late); late = setTimeout(() => root.classList.add('still'), 700); if (name !== 'lobby' || !wasId || !wasId.startsWith('tab-')) for (const e of [root, ...root.children]) e.scrollTop = 0; if (name === 'join' && rooms() && !F1.Game.usingPad && !document.body.classList.contains('compact')) { const i = root.querySelector('[data-id=code] input'); if (i) { focusOn('code'); i.focus(); } } }
       if (s && s.state === 'lobby') { const n = s.players.size; if (ready != null && n > ready) snd('select'); ready = n; } else ready = null;
-      draw.on = false; if (draw.more) { draw.more = false; draw(); }
     }
     let looking = false, bar = null; const key = a => a.track + a.rows.map(r => r.name + r.gap).join();
     let soon = 0; const later = () => { if (!soon) soon = requestAnimationFrame(() => { soon = 0; draw(); }); };
