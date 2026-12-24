@@ -45,7 +45,15 @@ computer both come later (`node tools/nettest.js weak`, on a made up clock).
 Where a car stands along the road is looked for on from its last place, downhill to the nearest point. After a silence of more
 than 0.6 s, or when it is put somewhere else, the whole circuit is looked at instead, or it could end on a road that runs
 beside its own, thousands of metres out in the order (`GEN2=1 IDS=a,b node tools/nettest.js road` for the circuits named,
-`place` in a race with silences of 3 to 12 s).
+`place` in a race with silences of 3 to 12 s). While a car is drawn more than 25 m from its place, the whole circuit is
+looked at with every state that comes in.
+
+How far a car has come, and with that the order, is its owner's word carried on; where it is drawn counts within 5 m of that.
+After a long silence a car is drawn far from its place and comes back in a straight line, and its place in the order must not
+follow it across the infield. The finish goes by the owners' line times and never by the place. A penalty for passing under
+the safety car needs both cars to have been heard of for the last second: when a car is heard of again it may be put before
+or behind another one that nobody has passed. Whoever really passes during a silence is therefore not punished
+(`node tools/lasting.js sc` and `end`: what a silence can leave behind).
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and

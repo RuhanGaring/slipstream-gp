@@ -564,7 +564,7 @@ T.place = () => {
   w.run(W => W.t > 100 || W.M.every(A => A.race.done), (W, A) => {
     if (still(W.t)) return; const L = A.race.track.L, h = truth[1 - A.m];
     for (const c of A.race.cars) { const b = A.net.body[c.id], q = b && b.has && b.t > 0 && h[b.t % 4800]; if (!q || q.k == null || h[b.t % 4800].k !== b.t || !q[c.id]) continue; // (where it is drawn may still be coming back to where it belongs: its place on the road must be the one of where it is drawn)
-      F1.Tracks.locate(A.race.track, c.x, c.y, q[c.id][2], at); const d = Math.abs(b.pdist - q[c.id][0]), l = Math.abs(((c.loc.s - at.s) % L + 1.5 * L) % L - L / 2); looked++; const k = A.m * 100 + c.id; run[k] = d > 30 || l > 30 ? (run[k] || 0) + 1 : 0; if (run[k] > 15) bad.push([W.t.toFixed(1), c.id, d.toFixed(0), l.toFixed(0)]); }
+      { const T = A.race.track, i = c.loc.i; F1.Tracks.locate(T, c.x, c.y, -1, at); if (Math.hypot(T.x[i] - c.x, T.y[i] - c.y) < Math.hypot(T.x[at.i] - c.x, T.y[at.i] - c.y) + 1) at.s = c.loc.s; } const d = Math.abs(b.pdist - q[c.id][0]), l = Math.abs(((c.loc.s - at.s) % L + 1.5 * L) % L - L / 2); looked++; const k = A.m * 100 + c.id; run[k] = d > 30 || l > 30 ? (run[k] || 0) + 1 : 0; if (run[k] > 15) bad.push([W.t.toFixed(1), c.id, d.toFixed(0), l.toFixed(0)]); }
   });
   say(!bad.length && looked > 1000, 'place', `${quiet.length} times silent for 3 to 12 s on ${TRACK}: ${looked} places looked at, ${bad.length} wrong${bad.length ? `, the first at ${bad[0][0]} s, car ${bad[0][1]}, distance ${bad[0][2]} m out, on the road ${bad[0][3]} m from where it is drawn; cars ${[...new Set(bad.map(x => x[1]))].join(', ')}, until ${bad[bad.length - 1][0]} s` : ''}`);
 };
