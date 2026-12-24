@@ -71,10 +71,16 @@
   // (the race keeps the keyboard: a press here never takes the focus)
   const press = (b, f) => { b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); f(); }); return b; };
   function make(ses) {
-    const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), quali: e('div', 'np-q'), grid: e('div', 'np-grid'), was: '', wasW: '', wasQ: '', atQ: 0 }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
+    const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), quali: e('div', 'np-q'), grid: e('div', 'np-grid'), was: '', wasW: '', wasQ: '', wasG: '', atQ: 0 }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
     NP.SAY.forEach((t, k) => { const b = press(e('button'), () => NP.choose(ses, k)); b.append(e('i', '', k + 1), e('span', '', t)); L.list.appendChild(b); });
     for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.setAttribute('aria-label', t); b.append(e('span', '', t)); L.bar.appendChild(b); }
-    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg', 'Message'), open); L.feed.setAttribute('role', 'log'); L.el.append(L.quali, L.grid, L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); return L;
+    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg'), open); L.btn.setAttribute('aria-label', 'Message'); L.btn.append(e('span', '', 'Message'), e('span', 'sh', 'MSG')); L.feed.setAttribute('role', 'log'); L.el.append(L.quali, L.grid, L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); L.tick = setInterval(() => { dress(ses, L); aside(); }, 200); return L;
+  }
+  // which part of all this is on show. The game's state changes without any news of the room and without a picture of the
+  // race (qualifying ends, the next race loads, the results come), so a slow clock of its own asks too
+  function dress(ses, L) {
+    const g = F1.Game, q = NP.of(ses), load = g.state === 'loading', live = g.state === 'race' && !g.paused, s = [load, live, !!q.open, q.pick, !!g.spectate, !!(g.mobile && g.mobile()), !!L.grid.firstChild].join(); if (s === L.was) return; L.was = s;
+    L.el.className = (load ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (L.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', load); document.body.classList.toggle('np-grids', !!L.grid.firstChild); document.body.classList.toggle('np-open', live && !!q.open); [...L.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   // whom the race waits for, over the loading screen and the empty grid: one line for each player until all are there
   // (loaded: the host tells it. Where nobody has told, there is no list)
@@ -85,10 +91,24 @@
   }
   // qualifying: the place, the own best, the way to the first place and what is left, four times a second at most
   const SAY = { out: 'Out lap', lap: 'Timed lap', in: 'In lap', done: 'Finished', gone: 'Not here' }, clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  // (the display's middle column, flags, lights and messages, begins under the strip, in every style; js/huds has the columns)
+  const MID = '#hud-skin :is(.b-mid, .hm, .hd-tc, .h-top, .h-c, .h-mid), #msgs';
+  // (there is not always room for both: the line of advice steps aside as long as a message reaches it)
+  function aside() {
+    const h = document.getElementById('hint'); if (!h) return; let hit = false;
+    if (h.classList.contains('on')) {
+      const a = h.getBoundingClientRect(); for (const n of document.querySelectorAll(MID)) for (const x of n.querySelectorAll('*')) { if (hit || x.childElementCount || !x.textContent.trim() || x.checkVisibility && !x.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const b = x.getBoundingClientRect(); hit = b.bottom > a.top && b.top < a.bottom && b.right > a.left && b.left < a.right; }
+    }
+    const v = hit ? 'hidden' : ''; if (h.style.visibility !== v) h.style.visibility = v;
+  }
+  // (the display's middle column, flags, lights and messages, begins under the strip, in every style; js/huds has the columns.
+  // On a phone held upright the strip takes the column's own place, below the order and the times, and the line of advice
+  // moves down with the column where it stands close under it)
   function under(D) {
-    const b = D ? D.getBoundingClientRect().bottom : 0;
-    for (const n of document.querySelectorAll('#hud-skin :is(.b-mid, .hm, .hd-tc, .h-top, .h-c, .h-mid), #msgs')) { const was = parseFloat(n.dataset.np) || 0, y = b > 0 ? Math.max(0, Math.ceil(b + 8 - n.getBoundingClientRect().top + was)) : 0; if (Math.abs(y - was) > 1 || !y && was) { n.dataset.np = y; n.style.translate = y ? `0 ${y}px` : ''; } }
+    const up = !!D && document.body.classList.contains('mobile') && innerHeight > innerWidth, C = [...document.querySelectorAll(MID)].filter(n => n.getClientRects().length), of = n => parseFloat(n.dataset.np) || 0, own = n => n.getBoundingClientRect().top - of(n), at = up && C.length ? Math.min(...C.map(own)) : up ? 290 : 0;
+    if (D) { const t = up ? Math.round(at) + 'px' : ''; if (D.style.top !== t) D.style.top = t; }
+    const b = D ? D.getBoundingClientRect().bottom : 0, move = (n, y) => { if (Math.abs(y - of(n)) > 1 || !y && of(n)) { n.dataset.np = y; n.style.translate = y ? `0 ${y}px` : ''; } };
+    for (const n of C) move(n, b > 0 ? Math.max(0, Math.ceil(b + 8 - own(n))) : 0);
+    const h = document.getElementById('hint'); if (h && h.getClientRects().length) { const d = own(h) - at; move(h, up && b > 0 && d > -10 && d < 70 ? Math.ceil(b + 8 - at) : 0); }
   }
   function session(ses, L) {
     const t = now(); if (t - L.atQ < 250) return; L.atQ = t; under(L.quali); const Q = NP.quali && NP.quali(ses), m = Q && Q.rows && Q.rows[Q.me], pole = Q && Q.rows && Q.rows[0] && Q.rows[0].best;
@@ -100,22 +120,23 @@
   // the grid that qualifying made, in two staggered rows as the cars stand, until the lights begin
   let gridT = 0;
   function gridded(ses, G) {
-    clearInterval(gridT); if (!G) { document.body.classList.remove('np-grids'); if (lay) { lay.grid.textContent = ''; lay.el.classList.remove('gridded'); } return; } const L = lay || make(ses), D = L.grid, end = now() + (G.left || 6) * 1000, h = e('header'), left = e('b'); D.textContent = '';
+    if (!G) { clearInterval(gridT); if (lay) { lay.grid.textContent = lay.wasG = ''; dress(ses, lay); } return; }
+    // (js/netplay.js calls twice a second: the rows are made anew only when they have changed)
+    const L = lay || make(ses), D = L.grid, sig = JSON.stringify([G.rows, G.me]), end = now() + (G.left == null ? 6 : G.left) * 1000; if (sig === L.wasG && Math.abs(end - L.end) < 1500) return; L.wasG = sig; L.end = end; clearInterval(gridT); const h = e('header'), left = e('b'); D.textContent = '';
     const tick = () => { const n = Math.max(0, Math.ceil((end - now()) / 1000)), t = n ? `Lights in ${n}` : 'Lights'; if (left.textContent !== t) left.textContent = t; if (!n) clearInterval(gridT); }; h.append(e('h2', '', 'Starting grid'), left); tick(); gridT = setInterval(tick, 250);
-    const O = e('ol'); G.rows.forEach((r, k) => { const li = e('li', (k === G.me ? 'me' : '') + (r.id != null ? ' man' : '')), t = Skin.team(r.team), nm = e('b', '', r.name); li.style.setProperty('--tc', t.main); li.style.setProperty('--k', k); li.append(e('em', '', String(k + 1)), e('i'), nm, e('span', '', time(r.best))); if (r.id != null) li.setAttribute('aria-label', `${k + 1}, ${r.name}, player`); O.appendChild(li); });
-    D.append(h, O); L.el.classList.add('gridded'); document.body.classList.add('np-grids');
+    const O = e('ol'); G.rows.forEach((r, k) => { const li = e('li', (r.id != null && r.id === G.me ? 'me' : '') + (r.id != null ? ' man' : '')), t = Skin.team(r.team), nm = e('b', '', r.name); li.style.setProperty('--tc', t.main); li.style.setProperty('--k', k); li.append(e('em', '', String(k + 1)), e('i'), nm, e('span', '', time(r.best))); if (r.id != null) li.setAttribute('aria-label', `${k + 1}, ${r.name}, player`); O.appendChild(li); });
+    D.append(h, O); dress(ses, L);
   }
   // (while the card is up there are no frames of a race to draw with: the session's news do it)
-  Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); L.el.classList.toggle('load', g.state === 'loading'); document.body.classList.toggle('np-loads', g.state === 'loading'); } else if (lay) waiting(s, lay); });
+  Net.on(() => { const s = Net.session, g = F1.Game; if (!s || s.over) { if (lay && !(g && g.net)) NP.view.unlay(); return; } if (s.state === 'loading' && g && (g.state === 'loading' || g.state === 'race')) { const L = lay || make(s); waiting(s, L); dress(s, L); } else if (lay) waiting(s, lay); });
   function paint(ses) {
     if (NP.of(ses).open && ses.pub && F1.NetMod && F1.NetMod.muted()) { NP.of(ses).open = 0; if (F1.HUD && !F1.Game.spectate) F1.HUD.message('MESSAGES OFF', '', 'IN OPEN RACES, AT THE MOMENT', 2); }
     const q = NP.of(ses), g = F1.Game, mob = !!(g.mobile && g.mobile()); if (!lay) { if (!q.open && !g.spectate && !mob && !(NP.quali && NP.quali(ses))) return; make(ses); }
     if (lay.wasQ && lay.wasQ !== '[]' || NP.quali) session(ses, lay);
-    if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
-    lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (lay.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', g.state === 'loading'); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
+    if (lay.wasW) waiting(ses, lay); dress(ses, lay);
   }
   NP.show({
-    paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) { under(null); lay.el.remove(); } lay = null; document.body.classList.remove('np-loads', 'np-grids'); },
+    paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) { clearInterval(lay.tick); under(null); lay.el.remove(); const h = document.getElementById('hint'); if (h) h.style.visibility = ''; } lay = null; document.body.classList.remove('np-loads', 'np-grids', 'np-open'); },
     feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
