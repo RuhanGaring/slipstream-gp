@@ -96,6 +96,14 @@ How these messages travel is separate from the rest: a "wire" is anything that c
 windows of one browser, for tests) and `cloudWire` (the room server) are there; open races have a wire of their own
 and a relay (below). Private rooms have none, so players whose routers allow no direct connection cannot join one.
 
+## The same physics for all
+
+What a player has changed in the F7 panel is kept in the browser and holds in races of their own. In a room every car and
+the world have the values the game comes with (`applyTuneAll` in js/car.js, before a car is made and again when all are):
+of a player's own only the feel of the wheel (FFBK) and how keys and stick turn it (SIN) stay. The race built last says
+which holds, so a value changed while a room's race loads or runs waits for the next race of one's own. The race thread
+does the same for itself. `node tools/fairtest.js` changes every value at once and compares the races as they are built.
+
 ## Strangers' data
 
 Everything another player sends is held against a table of what that kind of message looks like, item by item, before
