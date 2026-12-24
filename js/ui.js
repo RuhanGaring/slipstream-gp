@@ -1393,7 +1393,6 @@
       { name: 'Cloud cover', say: 'How much of the sky is cloud', needs: (R, x) => wxOf(R, x) === 'cloudy', of: [0.25, 0.5, 0.75, 1], get: cloudOf, set: (R, v) => { R.cloudLv = v; }, text: v => CLOUD_NAME[v] },
       { name: 'Rain intensity', say: 'How hard it rains', on: x => wxKinds(x).includes('rain'), needs: (R, x) => wxOf(R, x) === 'rain', of: [0.2, 0.4, 0.6, 0.8, 1], get: rainOf, set: (R, v) => { R.rainLv = v; }, text: v => RAIN_NAME[v] },
       { name: 'Time of day', say: 'When the session starts. At dusk and at night the floodlights are on', of: TOD_H, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; }, text: v => (v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + (TOD_WORD[v] ? '  ' + TOD_WORD[v] : '')) },
-      { name: 'Time passes', say: 'How fast the clock runs. At 60x a long race can go from sunset into the night', of: [0, 1, 10, 30, 60], get: R => +R.todRate || 0, set: (R, v) => { R.todRate = v; }, text: v => (v ? (v === 1 ? 'REAL TIME' : v + 'x') : 'STOPPED') },
     ] },
     { id: 'car', name: 'Car', on: x => x.sim, rows: [
       { name: 'Starting tyre', say: x => (x.watch ? `For the car of ${x.driver} only. The other teams choose for themselves` : x.tt ? 'Auto is the medium tyre' : 'Auto is the choice of your engineer, with rain tyres on a wet grid'), of: ['auto', 'S', 'M', 'H'], get: R => R.compound, set: (R, v) => { R.compound = v; }, text: v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name) },

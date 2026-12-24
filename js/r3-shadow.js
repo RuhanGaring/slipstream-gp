@@ -150,7 +150,27 @@
   // night under the floodlights (js/render3d.js applyTod): no sun to cast a shadow, so the maps are not
   // drawn at all and every point reads as lit (r3ShadowEnd ~0: past the shadows' reach everywhere)
   function setOff(b) { if (S.off === !!b) return; S.off = !!b; force = true; }
-  function update(camera, sunDir) {
+  // Long lenses. The slices are counted from the camera, which is right for one in or behind a car. A trackside camera films
+  // a car from as far as 420 m through a lens a few degrees wide, and the sun's shadows ended at 260 m (fading from 221):
+  // cars further off than that, and the ground, fences and trees round them, had none (found 2026-12-24). So for a camera
+  // that films from far off (focus, m) the two outer slices are laid over what it sees instead: the middle one from the
+  // nearest ground in the picture (low, m: where the lower edge of the view meets the ground) to well behind the car, the
+  // wide one behind that. The near one has nothing to do there (drawn once at the cut). Such a camera stands still, so the scenery is drawn into
+  // them again only when the car has come a seventh nearer or the camera has turned past what they hold, not on a count of frames.
+  const LENS = [[-1, 0, 0], [0, 0, 0], [0, 0, 0]], TURN = [0.997, 0.997, 0.9925], PAD = [0.08, 0.08, 0.12]; // (each slice's r3Casc: where it starts, where it is in full, where it ends; how far the view may turn (cosine), and the room its maps have for that (tangent))
+  let lens = 0, lensAt = 0; // (the distance they are laid for, 0 the usual way, and the frame that was set on)
+  function longLens(D, low, moved) {
+    const e = S.q.ends, n = S.q.n;
+    if (!(D > e[n - 1] * (n === 1 ? 0.75 : 0.4) * (lens ? 0.9 : 1)) || D > 520) return 0; // (further off, the map view: a shadow is less than a pixel)
+    const q = Math.pow(1.15, Math.round(Math.log(D) / Math.log(1.15)));
+    if (q === lens && !moved) return q;
+    const a = Math.min(q * 0.55, low > 0 ? low * 0.85 : 1e9), b = q + Math.min(q * 0.45 + 20, 110);
+    if (n === 1) { LENS[0][0] = Math.max(a, q - 60); LENS[0][2] = q + Math.min(q * 0.3, 45); return q; }
+    LENS[1][0] = -1; LENS[1][1] = 0; LENS[1][2] = b; LENS[1][3] = a;
+    LENS[2][0] = LENS[2][3] = b - (b - a) * 0.35; LENS[2][1] = b; LENS[2][2] = b + e[n - 1];
+    return q;
+  }
+  function update(camera, sunDir, focus, low) {
     if (S.off || S.nightOnly) {
       for (const l of S.all) if (l.shadow) l.shadow.needsUpdate = false;
       U.r3ShadowEnd.value = 0.001;
@@ -167,6 +187,24 @@
     let start = camera.near;
     frame++;
     if (lastSun.distanceToSquared(sunDir) > 1e-6) { force = true; lastSun.copy(sunDir); }
+    { const far = lens > 0 && lastPos[S.q.n > 1 ? 1 : 0].distanceToSquared(camera.position) > (lens * 0.08) ** 2, q = longLens(G.__noLens ? 0 : focus || 0, low || 0, far);
+      if (q !== lens || (far && q)) { if (!q || !lens) force = true; lens = q; lensAt = frame; } }
+    if (lens) {
+      camera.getWorldDirection(_d);
+      for (let i = 0; i < S.q.n; i++) {
+        const T = LENS[i], one = S.q.n === 1, l0 = S.lights[i], d0 = Math.max(camera.near, i ? T[3] : one ? T[0] : 0), d1 = i || one ? T[2] : ends[0];
+        U.r3Casc.value[i].set(T[0], T[1], T[2]);
+        if (i) { S.cars[i - 1].shadow.needsUpdate = true; fitLens(S.cars[i - 1], i, d0, d1, camera, tx, ty, sunDir); }
+        // (each map a frame after the one before, so no frame pays for two; until then its last picture still covers the ground.
+        // Again half a second after a cut: the scenery round the new camera is put in place over the first frames)
+        const age = frame - lensAt, due = force || one || (i > 0 && (lastPos[i].distanceToSquared(camera.position) > (lens * 0.16) ** 2 || lastDir[i].dot(_d) < TURN[i] || age === i - 1 || age === 30 + i));
+        l0.shadow.needsUpdate = due;
+        if (due) { lastPos[i].copy(camera.position); lastDir[i].copy(_d); fitLens(l0, i, d0, d1, camera, one ? tx : tx + PAD[i], one ? ty : ty + 0.05, sunDir); }
+      }
+      U.r3ShadowEnd.value = LENS[S.q.n - 1][2];
+      force = false;
+      return;
+    }
     for (let i = 0; i < S.q.n; i++) {
       const end = ends[i];
       // the slice reaches back over the last third of the previous one, where they cross-fade: a wide
@@ -190,6 +228,29 @@
   }
 
   // fit light l to slice i (view depth d0 to d1)
+  // A long lens sees a strip of ground, a few dozen metres wide and hundreds long, and sees it nearly edge on. A square map
+  // round it gave every texel 11 cm, twelve pixels of the picture under a car, and the cars' shadows were soft smears. Laid
+  // along the view the same map has its 11 cm where they are foreshortened to nothing, and 3 cm across the picture.
+  const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _p = new THREE.Vector3();
+  function fitLens(l, i, d0, d1, camera, tx, ty, sunDir) {
+    camera.getWorldDirection(_y); _y.addScaledVector(sunDir, -_y.dot(sunDir));
+    if (_y.lengthSq() < 0.02) return fit(l, i, d0, d1, camera, tx, ty, sunDir); // (looking along the sun: no long side)
+    _y.normalize(); _x.crossVectors(_y, sunDir);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let k = 0; k < 8; k++) {
+      const d = k & 1 ? d1 : d0; _p.set(k & 2 ? d * tx : -d * tx, k & 4 ? d * ty : -d * ty, -d).applyMatrix4(camera.matrixWorld);
+      const x = _p.dot(_x), y = _p.dot(_y), z = _p.dot(sunDir);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    const size = l.shadow.mapSize.x, hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, hz = (z1 - z0) / 2, ux = 2 * hx / size, uy = 2 * hy / size, texel = Math.max(ux, uy);
+    _c.set(0, 0, 0).addScaledVector(_x, Math.round((x0 + x1) / 2 / ux) * ux).addScaledVector(_y, Math.round((y0 + y1) / 2 / uy) * uy).addScaledVector(sunDir, (z0 + z1) / 2);
+    const cam = l.shadow.camera; cam.up.copy(_y);
+    cam.right = hx; cam.left = -hx; cam.top = hy; cam.bottom = -hy; cam.near = 0.5; cam.far = 2 * hz + BACK;
+    cam.updateProjectionMatrix();
+    l.target.position.copy(_c); l.position.copy(_c).addScaledVector(sunDir, hz + BACK);
+    l.updateMatrixWorld(); l.target.updateMatrixWorld();
+    l.shadow.bias = -Math.max(BIAS[i], texel * 0.4) / cam.far; l.shadow.normalBias = texel * 0.6;
+  }
   function fit(l, i, d0, d1, camera, tx, ty, sunDir) {
     // bounding sphere of the slice: centred on the view axis, radius to its far corners
     const cz = (d0 + d1) / 2;
@@ -201,7 +262,7 @@
     _c.applyMatrix4(_mi);
     _c.x = Math.round(_c.x / texel) * texel; _c.y = Math.round(_c.y / texel) * texel;
     _c.applyMatrix4(_m);
-    const cam = l.shadow.camera;
+    const cam = l.shadow.camera; cam.up.set(0, 1, 0);
     cam.left = cam.bottom = -r; cam.right = cam.top = r;
     cam.near = 0.5; cam.far = r + BACK + r;
     cam.updateProjectionMatrix();
@@ -209,7 +270,7 @@
     l.position.copy(_c).addScaledVector(sunDir, r + BACK);
     l.updateMatrixWorld(); l.target.updateMatrixWorld();
     // bias in metres, converted to the depth range; normal offset about half a texel
-    l.shadow.bias = -BIAS[i] / cam.far;
+    l.shadow.bias = -(lens ? Math.max(BIAS[i], texel * 0.4) : BIAS[i]) / cam.far;
     l.shadow.normalBias = texel * 0.6;
   }
 
@@ -479,6 +540,9 @@
   }
 
   // shadow-casting lights in use; their count is baked into every lit shader
-  function casters() { return S.on ? S.q.n + (S.q.n > 1 ? S.q.n - 1 : 0) : 0; }
+  // how many shadow lights the quality level has, by day: what render3d.js setQuality tells one level's shaders from another's by.
+  // (not none of them in a race held at night, setNightOnly: any setting touched there, the volume, the automatic quality's step,
+  // read as a change of level, and every shader of the circuit was gone through again with no picture drawn meanwhile)
+  function casters() { return S.lastQ && Q[S.lastQ[0]] ? S.q.n + (S.q.n > 1 ? S.q.n - 1 : 0) : 0; }
   F1.R3Shadow = { SHADOW_ONLY, CAR_SH, CAR_FN, setSoften, setOff, setNightOnly, casters, init, setQuality, update, lightsChunk, PARS, U, S, OCC_PARS, setCars };
 })(typeof window !== 'undefined' ? window : globalThis);

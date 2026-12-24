@@ -444,12 +444,18 @@
 
   // ---- the group's material: the scene's standard material with the atlas, patched by js/r3-shaders.js
   // (fog, night lights, wet) with the rest of the circuit ----
+  K.CONC = { value: new THREE.Vector3(1.02, 1.0, 0.94) }; // (bare concrete's warmth, before the picture's saturation enlarges it by two thirds)
+  K.STEEL = { barriers_armco: [1.86, 1.82, 1.78, 0.8, 1.15], barriers_fence: [1.81, 1.77, 1.73, 0.84, 1.05] };
   K.material = group => {
     if (K.mats[group]) return K.mats[group];
     const T = F1.R3T, a = T.photo('kit_' + group + '_arm', 1, false);
     const m = new THREE.MeshStandardMaterial({ map: T.photo('kit_' + group + '_c', 1, true), normalMap: T.photo('kit_' + group + '_n', 1, false),
       aoMap: a, roughnessMap: a, metalnessMap: a, roughness: 1, metalness: 1, aoMapIntensity: 1 });
     m.userData.wetK = [0.6, 0.75]; // (darkening and gloss when wet: between the road's and the paint's)
+    // (galvanised steel, the rails and the fences' posts: the sheets hold it as 0.24 of the light at metalness 0.64 and
+    // roughness 0.58, a dull half-metal whose broad sheen took one colour from the sun: at 17:36 the rails read as wooden
+    // planks. Zinc reflects about 0.6 of the light, dulled by weather here to 0.45, neutral (the sky it mirrors brings the blue: with a blue of its own it read as painted), and mirrors sky and ground softly)
+    const st = K.STEEL[group]; if (st) { m.color.setRGB(st[0], st[1], st[2]); m.roughness = st[3]; m.metalness = st[4]; }
     m.userData.patchKey = 'kit';
     const gr = K.idx && K.idx.groups[group];
     if (gr && gr.layers === 2 && K.det) { m.userData.patchKey = 'kit2'; m.userData.patchExtra = twoLayer; m.userData.twoLayer = true; }
@@ -462,7 +468,7 @@
     // (the concrete walls' sheet the same way, kept at the concrete's own faint warmth)
     else if (group === 'barriers_concrete') {
       m.userData.patchKey = 'kitgrey_c';
-      m.userData.patchExtra = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.048, 0.999, 0.865), diffuseColor.rgb, smoothstep(0.24, 0.45, (gHi - gLo) / max(gHi, 1e-4))); }'); };
+      m.userData.patchExtra = sh => { sh.uniforms.uConcW = K.CONC; sh.fragmentShader = 'uniform vec3 uConcW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { float gHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * uConcW, diffuseColor.rgb, smoothstep(0.24, 0.45, (gHi - gLo) / max(gHi, 1e-4))); }'); };
     }
     return (K.mats[group] = m);
   };

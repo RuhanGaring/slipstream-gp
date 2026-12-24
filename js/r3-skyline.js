@@ -371,9 +371,9 @@ void main() {
   if (uBig.x < -0.5) {
     float vH = vW.y - uBase, fHi = smoothstep(20.0, 260.0, vH), blue = 1.0 - uSkyGrey;
     vec3 c = (col0 * uSky.x + em * uDisp) * T + uHaze * mix(vec3(1.0), uTint, blue * smoothstep(2000.0, 8000.0, d) * smoothstep(40.0, 420.0, vH)) * (1.0 - T);
-    gl_FragColor = vec4(mix(c, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), blue * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+    gl_FragColor = vec4(mix(c, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), blue * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * r3FogD(d) * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
   } else
-  gl_FragColor = vec4(mix(col, r3Haze(uHaze, vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine), 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(mix(col, r3Haze(uHaze, vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * r3FogD(d) * fLine), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -382,7 +382,7 @@ void main() {
     const S3 = F1.R3S && F1.R3S.U;
     const u = {
       uHaze: hz.uHaze, uSunDir: hz.uSunDir, uSunCol: hz.uSunCol, uAmb: hz.uAmb, uAmbTint: hz.uAmbTint, uTint: hz.uTint, uSkyGrey: hz.uSkyGrey || { value: 0 }, uForA: hz.uForA || { value: new THREE.Color(0.05, 0.06, 0.03) }, uForB: hz.uForB || { value: new THREE.Color(0.05, 0.06, 0.03) },
-      uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold,
+      uHazeD: hz.uHazeD, uHazeH: hz.uHazeH, uBase: hz.uBase, uFogD: hz.uFogD, uFogK: hz.uFogK, uFogSun: hz.uFogSun, uFogGold: F1.R3S.U.uFogGold, uFogNear: F1.R3S.U.uFogNear,
       // (night: the floodlights' own measure of the dark, js/render3d.js todStep; lit things kept from blowing out under the night's exposure)
       uNight: S3 && S3.uFloodEnv ? S3.uFloodEnv : { value: 0 }, uDisp: S3 && S3.uDispK ? S3.uDispK : { value: 1 },
       uSky: R.U.uSky, uBig: { value: new THREE.Vector2(big === 'hill' ? -1 : big ? 1 : 0, big === 'bay' ? 0.25 : 0.4) },
