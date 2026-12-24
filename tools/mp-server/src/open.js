@@ -150,7 +150,7 @@ export class Open extends DurableObject {
     const a = ws.deserializeAttachment(); if (!CODE.test(m.code) || typeof m.name !== 'string') return no('bad'); if (a.race) return no('twice'); if (!this.may('j', a.addr, LIMIT.joins)) return no('many', { again: 40 });
     const h = this.races.get(m.code), b = h && h.deserializeAttachment(), r = b && b.race; if (!r || b.v !== a.v) return no('none'); if (r.e.n >= LIMIT.max) return no('full'); if (r.e.st === 'race' && !r.e.late) return no('racing');
     const g = await mayEnter(this.env, a.addr, { token: a.id, kind: 'join', room: m.code, name: m.name, v: a.v }); if (!g.ok) return no(g.why, { until: g.until, no: g.no, reason: g.reason });
-    const c = h.deserializeAttachment(); if (!c || !c.race || h.readyState !== 1) return no('none'); if (c.race.out.includes(g.mark) || c.race.out.includes(g.tag)) return no('removed');
+    const c = h.deserializeAttachment(); if (!c || !c.race || h.readyState !== 1) return no('none'); if (c.race.out.includes(g.mark) || c.race.out.includes(g.tag) || a.addr.split(' ').some(x => x && c.race.out.includes(x))) return no('removed');
     if (ws.readyState !== 1) return; const d = ws.deserializeAttachment(); d.join = { code: m.code, tag: g.tag, mark: g.mark, name: g.name }; ws.serializeAttachment(d);
     h.send(JSON.stringify({ t: 'join', from: g.tag, mark: g.mark, name: g.name }));
   }
@@ -164,7 +164,7 @@ export class Open extends DurableObject {
       const L = {}; const box = { logins: L }; ice = await this.login(box, j.tag); if (!ice) return this.done(g, { t: 'no', of: 'join', why: this.relayWhy() });
       // (the host may be gone by now, or have said more meanwhile)
       const c = ws.deserializeAttachment(); if (!c || !c.race) return this.revoke(box); if (c.race.logins[j.tag]) await this.revoke(c.race, j.tag); const d = ws.deserializeAttachment(); if (!d || !d.race) return this.revoke(box);
-      Object.assign(d.race.logins, L); d.race.people = d.race.people.filter(p => p.tag !== j.tag).concat({ tag: j.tag, mark: j.mark, name: j.name, at: Date.now() }).slice(-LIMIT.max * 2); ws.serializeAttachment(d);
+      Object.assign(d.race.logins, L); d.race.people = d.race.people.filter(p => p.tag !== j.tag).concat({ tag: j.tag, mark: j.mark, name: j.name, home: g.deserializeAttachment().addr.split(' ')[0], at: Date.now() }).slice(-LIMIT.max * 2); ws.serializeAttachment(d);
     }
     if (g.readyState === 1) g.send(JSON.stringify({ t: 'offer', to: j.tag, mark: j.mark, code: m.code, ice, life: ice ? RELAY.LIFE : 0 }));
   }
@@ -172,7 +172,8 @@ export class Open extends DurableObject {
   // who is still in the race, as its host says; the others' logins end
   prune(r, tags) { if (!Array.isArray(tags) || tags.length > 24) return; const t = Date.now(); for (const p of r.people.slice()) if (t - p.at > 20e3 && !tags.includes(p.tag)) this.forget(r, p.tag); }
   forget(r, tag) { r.people = r.people.filter(p => p.tag !== tag); if (r.logins[tag]) { const box = { logins: { [tag]: r.logins[tag] } }; delete r.logins[tag]; this.ctx.waitUntil(this.revoke(box)); } }
-  out(r, tag) { const p = r.people.find(p => p.tag === tag); for (const x of [tag, p && p.mark]) if (x && !r.out.includes(x)) r.out.push(x); r.out = r.out.slice(-60); this.forget(r, tag); }
+  // (by browser and, for this one race, by address: a browser's key is quickly made new)
+  out(r, tag) { const p = r.people.find(p => p.tag === tag); for (const x of [tag, p && p.mark, p && p.home]) if (x && !r.out.includes(x)) r.out.push(x); r.out = r.out.slice(-90); this.forget(r, tag); }
 
   // ----- the relay's logins -----
   relayWhy(tag) { const c = this.tally(); return c.gb + this.cost(tag) > (+this.env.RELAY_GB || RELAY.GB) ? 'spent' : c.c >= (+this.env.RELAY_DAY || RELAY.day) ? 'busy' : 'relay'; }

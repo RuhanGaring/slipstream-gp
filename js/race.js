@@ -990,7 +990,7 @@
     // line
     if (crossed(prevDist, c.dist, 0, L) && c.dist > 0) {
       const lapNo = Math.floor(c.dist / L); // laps completed
-      if (lapNo >= 1) {
+      if (lapNo >= 1 && !(race.net && c.finished)) { // (in multiplayer the table stands once a car is home: a lap driven after the flag is none)
         const lt = t - c.lapStart;
         const s3 = t - c.secStart;
         c.curSec[2] = s3;

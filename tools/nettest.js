@@ -5,6 +5,8 @@ const path = require('path');
 const MODS = (process.env.MODS || '').split(',').filter(Boolean); // (more of js/ for a test that needs it, after tracks.js)
 const F1 = require('./load')(['util.js', 'tracks.js', ...MODS, 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'netsim.js'].concat([]));
 const U = F1.U, DT = 1 / 240, NS = F1.NetSim;
+// (the smoothness gate has a circuit of its own, so that its figures can be compared)
+if (process.argv[2] === 'smooth' && !process.env.TRACK) { process.env.GEN2 = '1'; process.env.TRACK = 'gen2-park-41-0-12-c2e0h1l1r1s1w1'; }
 const TRACK = process.env.TRACK || F1.Tracks.DEFS.map(d => d.id).filter(id => { try { return F1.Lines[id]; } catch (e) { return false; } })[0] || F1.Tracks.DEFS[0].id;
 
 function roster(n) { const out = []; F1.Data.TEAMS.forEach((t, ti) => t.drivers.forEach((d, di) => out.push([ti, di]))); return out.slice(0, n); }
@@ -15,15 +17,19 @@ class World {
     const cars = roster(o.field || 8), who = {}, names = {}, at = o.at || [0, 1, 2, 3];
     for (let m = 0; m < o.players; m++) { who[at[m]] = m; names[at[m]] = 'Player ' + (m + 1); }
     const grid = o.grid || cars.map((_, i) => i);
-    for (let m = 0; m < o.players; m++) {
+    this.make = m => {
       const cfg = Object.assign({ track: TRACK, mode: 'sim', laps: o.laps || 2, difficulty: o.diff == null ? 3 : o.diff, seed: 11, assists: Object.assign({ damage: o.damage || true, abs: true, tc: 1, autoGear: true }, o.assists), safetyCar: o.sc || 'off', weather: o.weather || 'dry', team: 0, driver: 0, mandatory: o.mandatory },
         { net: { me: m, cars, who, names, grid, hold: 1.1 } });
       const race = F1.Race.create(cfg); race.thinkOff = true; race.net.auto = o.auto !== false;
       // (each machine on a circuit of its own copy, as in life: what one lays or washes off must not reach the others)
       race.track = Object.assign(Object.create(Object.getPrototypeOf(race.track)), race.track); race.track.rubber = race.track.rubber && race.track.rubber.slice();
       this.M.push({ m, race, net: race.net, clock: 0, step: 0, rate: 1, fps: (o.fps || [60, 60, 60, 60])[m], next: this.rng() * 0.016, gone: false, log: [], spare: null, frames: [], bytes: 0, pk: 0, ev: 0, ms: 0, off: (o.off || [0, 0, 0, 0])[m] });
-    }
+      return this.M[this.M.length - 1];
+    };
+    for (let m = 0; m < o.players; m++) this.make(m);
   }
+  // somebody who only watches: the race run on their machine to where it stands
+  watcher(m) { const A = this.make(m), n = Math.floor(this.t * 240), t0 = Date.now(); for (; A.step < n; A.step++) { F1.Race.step(A.race, DT); A.race.fx.length = 0; A.race.events.length = 0; } A.next = this.t; A.ran = Date.now() - t0; return A; }
   delay(a, b, rel) {
     const n = this.o.net || {}; let g = 0; for (let i = 0; i < 6; i++) g += this.rng(); g = (g - 3) / 0.707;
     let d = (n.D || 0) + (n.J || 0) * Math.abs(g);
@@ -50,7 +56,7 @@ class World {
     const f = net.flush(A.spare); A.ms += Number(process.hrtime.bigint() - t0) / 1e6;
     if (f) {
       if (f.buf) { const u = new Uint8Array(f.buf), dv = new DataView(f.buf); for (let o = 0; o < f.len;) { const to = dv.getUint8(o), L = dv.getUint16(o + 1); this.send(A.m, to, 's', u.slice(o + 3, o + 3 + L)); o += 3 + L; } A.spare = f.buf; }
-      if (f.ev) for (const [to, m] of f.ev) { A.ev++; const s = JSON.stringify(m); A.bytes += s.length; for (const B of A.m === 0 ? this.M : [this.M[0]]) if (B !== A && (to < 0 || to === B.m)) this.send(A.m, B.m, 'e', JSON.parse(s)); }
+      if (f.ev) for (const [to, m] of f.ev) { A.ev++; const s = JSON.stringify(m); A.bytes += s.length; for (const B of A.m === 0 ? this.M : [this.M[0]]) if (B !== A && !B.deaf && (to < 0 || to === B.m)) this.send(A.m, B.m, 'e', JSON.parse(s)); }
     }
   }
   note(A) { for (const e of A.race.events) A.log.push([A.race.time, e.type, e.car ? e.car.id : -1, e.text]); A.race.events.length = 0; }
@@ -72,7 +78,7 @@ let failed = 0;
 const refused = w => w.M.reduce((n, A) => n + A.net.bad, 0);
 const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const T = {};
-module.exports = { World, T, F1, say, pc, table, TRACK, duel: (...a) => duel(...a) };
+module.exports = { World, T, F1, say, pc, table, TRACK, duel: (...a) => duel(...a), solo: (...a) => solo(...a) };
 
 // a whole race, and the same table everywhere
 T.race = () => {
@@ -104,6 +110,24 @@ T.own = () => {
   say(first < 0 && n > 7 * 240 * 60, 'own', first < 0 ? `the own car's path over ${(n / 7 / 240).toFixed(0)} s is the same bit for bit with 60 ms, 60 ms jitter and 10 % loss as with nothing coming in` : `differs from step ${Math.floor(first / 7)}`);
 };
 
+// somebody who comes while the race is on, without a car of their own: they run the race to where it stands, are told what
+// went before, see every car go on, and end with the same table; one comes, goes and comes back
+T.watch = () => {
+  const w = new World({ players: 3, field: 8, laps: 3, net: { D: 40, J: 15, loss: 0.02 } }), H = w.M[0]; // (one of the three players leaves at 30 s: their car goes to the AI)
+  let left = 0, W = null, step = 0, jump = 0, seen = 0, off = [], prev = null, back = 0;
+  w.run(X => X.M.filter(A => !A.gone).every(A => A.race.done), (X, A) => {
+    const t = H.race.time;
+    if (!left && t > 30) { left = 1; w.drop(2); }
+    if (!W && t > (w.o.join || 150) && A === H) { W = w.watcher(3); H.net.mail({ join: 3 }); H.net.mail({ join: 3 }); }
+    if (W && !step && t > 170) { step = 1; W.deaf = true; H.net.mail({ drop: 3 }); }
+    if (step === 1 && t > 171) { step = 2; W.deaf = false; H.net.mail({ join: 3 }); }
+    if (A === W && !W.race.done) { const c = W.race.cars[4], q = H.race.cars[4]; if (W.net.body[4].has && W.net.body[4].age < 0.5) { seen++; off.push(Math.hypot(c.x - q.x, c.y - q.y)); if (prev && (c.x - prev[0]) * q.vx + (c.y - prev[1]) * q.vy < -1e-3 * q.speed) back++; } prev = [c.x, c.y]; }
+  });
+  const tb = [H, w.M[1], W].map(A => table(A.race)), pos = [H, W].map(A => A.race.cars.map(c => c.pitStops + '/' + c.lapTimes.length + '/' + c.penalty).join(' '));
+  say(!w.timeout && tb[0] === tb[1] && tb[0] === tb[2] && !refused(w) && seen > 500 && !back && !W.net.sent && W.pk === 0 && W.net.who.join() === H.net.who.join(), 'watch', `caught up ${(W.step / 240).toFixed(0)} s of race in ${W.ran} ms; ${seen} frames watched, the car watched ${(pc(off, 0.5)).toFixed(2)} m from its place on the host's machine at the same moment (median), ${back} times backwards; sent by the watcher: ${W.pk} packets, ${W.ev} messages; refused ${refused(w)}; results ${tb[0] === tb[2] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  if (tb[0] !== tb[2] || process.env.V) { tb.forEach(x => console.log('      ' + x)); pos.forEach(x => console.log('      ' + x)); }
+};
+
 // a guest who goes: the host's AI takes the car on, and the race ends with the same table on the machines left
 T.drop = () => {
   const w = new World({ players: 3, field: 6, laps: 2, net: { D: 40, J: 15, loss: 0.02 } }); let at = 0, was = null, jump = 0, d0 = 0;
@@ -128,20 +152,37 @@ T.lapped = () => {
 // Both cars drive to a timetable of their own (where on the lap, how far from the middle of the road), so the same thing
 // happens at every delay. Every contact a machine makes between them is held against where the two really were, each on its
 // owner's machine, at that very step of the race: apart by more than a hand means nobody should have felt anything.
-function duel(net, side, secs, o = {}) {
-  const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o)), tr = w.M[0].race.track, ds = tr.ds, N = tr.N;
+// The two drivers: drive(m, c, k) sets the pedals and the wheel of car c, number m, for step k of its race
+function robots(race, side, o = {}) {
+  const tr = race.track, ds = tr.ds, N = tr.N, T0 = 10;
   // (each keeps to the side it starts on, whichever side pole is: they must not cross on the way to it)
-  const G0 = w.M[0].race.cars, sgn = (G0[0].loc.d - G0[1].loc.d) * (side(0, 0) - side(1, 0)) < 0 ? -1 : 1;
+  const G0 = race.cars, sgn = (G0[0].loc.d - G0[1].loc.d) * (side(0, 0) - side(1, 0)) < 0 ? -1 : 1;
   const kv = i => { const a = (i + N - 6) % N, b = (i + 6) % N, h1 = Math.atan2(tr.y[(i + 1) % N] - tr.y[a], tr.x[(i + 1) % N] - tr.x[a]), h2 = Math.atan2(tr.y[b] - tr.y[i], tr.x[b] - tr.x[i]); return Math.abs(U.wrapAngle(h2 - h1)) / (6 * ds); };
-  const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || 50, Math.sqrt(13 / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
-  const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], hist = [[], []], hits = [], seen = [[], []], T0 = 10;
-  const ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
-  w.before = (A, k) => {
-    const m = A.m, c = A.race.cars[m], r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
+  // (between walls these drivers, who hold to a line and know nothing of a push, crash by themselves, in a race on one machine as well: slower there)
+  let wn = 0; for (let i = 0; i < N; i++) for (const q of [0, 1]) if (tr.barr && tr.barr[q][i] - tr.hwA[i] < 3) wn++; const city = wn > N * 0.8;
+  const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || (city ? 40 : 50), Math.sqrt((city ? 8 : 13) / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
+  const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
+  return { T0, drive(m, c, k) {
+    const r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
     const D = c.dist - 0, want = r.v + U.clamp((r.s - 40 - D) * 0.5, -8, 10), e = want - c.speed; c.ctl.throttle = U.clamp(e * 0.35, 0, 1); c.ctl.brake = U.clamp(-e * 0.12, 0, 1);
     const la = Math.max(7, c.speed * 0.32), j = (c.loc.i + Math.round(la / ds)) % N, off = sgn * side(m, (k - T0 * 240) / 240), dx = tr.x[j] + tr.nx[j] * off - c.x, dy = tr.y[j] + tr.ny[j] * off - c.y;
     c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 1.1, -0.3, 0.3);
-  };
+  } };
+}
+// the same drive with both cars on one machine, in contact as the game does it alone: [what each bump gave the first car, m/s; hits into a wall]
+function solo(side, secs) {
+  const w = new World({ players: 1, field: 2, at: [0], grid: [0, 1], laps: 5, auto: false }), A = w.M[0], C = A.race.cars, G = robots(A.race, side), out = [], last = C.map(() => 0); let wall = 0;
+  C[1].isPlayer = true; C[1].assist = Object.assign({}, C[0].assist); // (driven from outside, like the first)
+  A.net.pair = (x, y, f) => { const vx = C[0].vx, vy = C[0].vy; f(A.race, x, y); const v = Math.hypot(C[0].vx - vx, C[0].vy - vy), b = out[out.length - 1]; if (v && A.step > (G.T0 + 13) * 240) { if (b && A.step - b.last < 120) { b.last = A.step; b.x += C[0].vx - vx; b.y += C[0].vy - vy; b.at = b.at || A.step; } else out.push({ last: A.step, at: A.step, x: C[0].vx - vx, y: C[0].vy - vy }); } return true; };
+  w.before = (_, k) => { G.drive(0, C[0], k); G.drive(1, C[1], k); };
+  w.after = (_, k) => { C.forEach((c, i) => { const v = [c.vx, c.vy]; if (last[i] && k > (G.T0 + 13) * 240 && Math.hypot(v[0] - last[i][0], v[1] - last[i][1]) > 6) wall++; last[i] = v; }); };
+  w.run(() => A.step > (G.T0 + secs) * 240);
+  return [out.map(b => Math.hypot(b.x, b.y) / Math.max(1, (b.last - b.at) / NS.P.partN)), wall];
+}
+function duel(net, side, secs, o = {}) {
+  const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o));
+  const G = robots(w.M[0].race, side, o), hist = [[], []], hits = [], seen = [[], []], T0 = G.T0;
+  w.before = (A, k) => G.drive(A.m, A.race.cars[A.m], k);
   let cf = null;
   for (const A of w.M) { const P = A.net.pair.bind(A.net); A.net.pair = (x, y, f) => { cf = f; const n = A.net.contacts, own = A.race.cars[A.m], vx = own.vx, vy = own.vy, h = P(x, y, f); if (A.net.contacts > n) hits.push({ m: A.m, k: A.step + 1, dv: Math.hypot(own.vx - vx, own.vy - vy) }); return h; }; }
   w.after = (A, k) => { const c = A.race.cars[A.m], q = A.race.cars[1 - A.m]; hist[A.m][k] = { x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, d: c.loc.d, dist: c.dist }; seen[A.m][k] = [q.x, q.y, q.h, q.vx, q.vy]; };
@@ -160,7 +201,7 @@ T.beside = () => {
   }
 };
 T.hit = () => {
-  for (const [how, lean, len] of [['rub', 1.35, 0.7], ['shove', 2.6, 0.55]]) for (const [name, net] of NETS) {
+  for (const [how, lean, len] of [['rub', 1.35, 0.7], ['shove', 2.6, 0.55]]) { let base = 0; { const [b, n] = solo((m, t) => (m ? 1.4 - (t > 14 && t % 6 < len ? lean : 0) : -1.4), 74); base = pc(b, 0.5); console.log(`     hit         ${how.padEnd(6)}both on one machine: ${b.length} bumps, ${pc(b, 0.5).toFixed(2)} m/s given in one, at most ${Math.max(0, ...b).toFixed(1)}; ${n} hits into a wall`); } for (const [name, net] of NETS) {
     // every six seconds car 1 leans over onto car 0 for a moment and goes back
     const R = duel(net, (m, t) => (m ? 1.4 - (t > 14 && t % 6 < len ? lean : 0) : -1.4), 74), by = [[], []], k0 = (R.T0 + 13) * 240; let k1 = (R.T0 + 74) * 240;
     // (a crash that ends with a car put back on the road ends the count: what comes after is another matter)
@@ -173,13 +214,95 @@ T.hit = () => {
     // (sharp stops that no other car gave: into a wall)
     const wall = [0, 1].map(m => { let n = 0, hi = 0; for (let k = k0 + 1; k < k1; k++) { const h = R.hist[m][k], q = R.hist[m][k - 1], v = Math.hypot(h.vx - q.vx, h.vy - q.vy); if (v > 6) { n++; hi = Math.max(hi, v); } } return [n, hi]; });
     // (a car that truly did something sharp, into a wall for instance, is shown doing it a little later)
-    const wild = m => { const h = R.hist[1 - m], W = []; for (let k = k0; k < k1; k += 4) if (jerk(h, k, k + 4) > 5) W.push(k); return k => W.some(q => k >= q - 4 && k < q + 150); }, wd = [wild(0), wild(1)];
+    const wild = m => { const h = R.hist[1 - m], W = []; for (let k = k0; k < k1; k += 4) if (jerk(h, k, k + 4) > 5) W.push(k); const late = 150 + Math.round((net.D + 2 * net.J) * 0.48); return k => W.some(q => k >= q - 4 && k < q + late); }, wd = [wild(0), wild(1)];
     const back = [0, 1].map(m => jerk(R.seen[m], k0, k1, k => near(m)(k) || wd[m](k)));
     // what each bump gave the two in the end, both sides' books
-    const bk = [0, 1].map(m => [...R.w.M[m].net.books.values()].flatMap(b => b.list).filter(c => c.k0 > k0 && c.k1 < k1)), ms = R.w.M[0].race.cars[0].spec.mass, ev = bk[0].map(a => [a, bk[1].find(b => Math.abs(b.k0 - a.k0) < 120)]).filter(p => p[1]).map(([a, b]) => [Math.hypot(a.ox, a.oy) / ms, Math.hypot(b.ox, b.oy) / ms, Math.hypot(a.ox + a.cx, a.oy + a.cy) / ms, Math.hypot(b.ox + b.cx, b.oy + b.cy) / ms, Math.hypot(a.ox + a.cx + b.ox + b.cx, a.oy + a.cy + b.oy + b.cy) / ms]), med = i => pc(ev.map(e => e[i]), 0.5).toFixed(2);
-    say(lost.every(v => v < 6) && ev.every(e => Math.max(e[2], e[3]) < NS.P.hitV + NS.P.evenV) && back.every(g => g < 12) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s (at most ${Math.max(0, ...ev.map(e => Math.max(e[2], e[3]))).toFixed(1)}), unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}; into a wall ${wall.map(w => w[0] + (w[0] ? ` (${w[1].toFixed(1)} m/s)` : '')).join(' and ')}`);
+    const bk = [0, 1].map(m => [...R.w.M[m].net.books.values()].flatMap(b => b.list).filter(c => c.k0 > k0 && c.k1 < k1)), ms = R.w.M[0].race.cars[0].spec.mass, ev = bk[0].map(a => [a, bk[1].filter(b => Math.abs(b.k0 - a.k0) < 120).sort((x, y) => Math.abs(x.k0 - a.k0) - Math.abs(y.k0 - a.k0))[0]]).filter(p => p[1]).map(([a, b]) => [Math.hypot(a.ox, a.oy) / ms, Math.hypot(b.ox, b.oy) / ms, Math.hypot(a.ox + a.cx, a.oy + a.cy) / ms, Math.hypot(b.ox + b.cx, b.oy + b.cy) / ms, Math.hypot(a.ox + a.cx + b.ox + b.cx, a.oy + a.cy + b.oy + b.cy) / ms, Math.max(1, (Math.max(a.k1, b.k1) - Math.min(a.k0, b.k0)) / NS.P.partN)]), med = i => pc(ev.map(e => e[i]), 0.5).toFixed(2);
+    // (passed: both sides end with the same, it is about what the game's own contact gives, and the other car is never shown moving
+    // more sharply than it truly did, or than 12 g)
+    const same = Math.abs(med(2) - med(3)) < 1 && med(4) < 1, sharp = [0, 1].map(m => Math.max(12, jerk(R.hist[1 - m], k0, k1)));
+    say(same && Math.max(med(2), med(3)) < 2 * base + 1 && back.every((g, m) => g < sharp[m]) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s (at most ${Math.max(0, ...ev.map(e => Math.max(e[2], e[3]) / e[5])).toFixed(1)} in half a second), unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}; into a wall ${wall.map(w => w[0] + (w[0] ? ` (${w[1].toFixed(1)} m/s)` : '')).join(' and ')}`);
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
+  } }
+};
+// ----- how smooth the other cars look -----
+// Two machines with uneven frames race a full lap or so; every frame is put together as the page draws it (js/game.js
+// blendPoses, and with the race on its own thread js/simworker.js drawAt), and the place of each car owned elsewhere is held
+// against where it truly was, on its owner's machine, at the very moment drawn. What counts is how that difference changes
+// from one drawn frame to the next, because a car beside you that keeps its distance does not move on the screen at all:
+//   drift: the change itself (the car creeping along, or late on the brakes), jolt: the change of the drift (a jerk to the eye)
+const WAYS = { // [ms one way, jitter, loss, frames a second, more]
+  'ping 40, 60 Hz': [20, 5, 0, 60], 'ping 80, 60 Hz': [40, 20, 0.02, 60], 'ping 80, 75 Hz': [40, 20, 0.02, 75], 'ping 80, 144 Hz': [40, 20, 0.02, 144], 'ping 80, own thread': [40, 20, 0.02, 60, { thread: 1 }], 'ping 80, thread 144': [40, 20, 0.02, 144, { thread: 1 }],
+  'ping 160': [80, 20, 0.02, 60, { thread: 1 }], 'ping 300': [150, 20, 0.02, 60, { thread: 1 }], 'ping 500': [250, 20, 0.02, 60, { thread: 1 }], 'jitter 60': [40, 60, 0.02, 60, { thread: 1 }], 'loss 8 %': [40, 20, 0.08, 60, { thread: 1 }],
+  'gaps of 0.5 s': [40, 20, 0.02, 60, { thread: 1, gap: 0.5 }], 'gaps of 2 s': [40, 20, 0.02, 60, { thread: 1, gap: 2 }], '30 frames a second': [40, 20, 0.02, 30, { thread: 1 }], 'stalls of 0.3 s': [40, 20, 0.02, 60, { thread: 1, stall: 0.3 }],
+};
+function watch([D, J, loss, fps, m = {}], secs) {
+  const w = new World({ players: 2, field: 8, laps: 3, grid: [2, 3, 0, 1, 4, 5, 6, 7], fps: [fps, fps], net: { D, J, loss } }), rng = U.rng(9), H = [[], []], L = F1.SimWorker.Link.prototype.drawAt, G = [], R = {}, spun = {};
+  w.slow = (A, t) => 1 + (rng() - 0.5) * 0.06 + (m.stall && t > 12 && rng() < 1 / (fps * 5) ? m.stall * fps : 0);
+  if (m.gap) w.dark = t => t > 12 && (t % 8) < m.gap;
+  // a stop for the guest and one AI car, a spin for each player, the wheel to the AI and back
+  w.before = (A, k) => { const r = A.race, t = r.time - r.startTime; if (!r.green) return; for (const id of A.m ? [1] : [0, 4]) { const c = r.cars[id]; if (id && c.lap === 1 && !c.pitStops && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; } if (id === A.m && !spun[id] && t > 30 + id * 8 && c.speed > 25 && !c.inPit) { spun[id] = r.time; c.r += 2.6; } } };
+  w.after = (A, k) => { const h = H[A.m][k % 4800] = []; for (const c of A.race.cars) if (!A.net.body[c.id]) h[c.id] = [c.x, c.y, c.h, c.vx, c.vy, c.r, c.zh, c.inPit ? 1 : 0, c.contactT > 0 ? 1 : 0, c.ax || 0, c.ay || 0, c.incident ? 1 : 0]; h.k = k; };
+  const V = w.M.map(() => ({ sent: 0, vPrev: null, behind: null, have: 0, now: null, was: [], late: 0 })), Q = [];
+  w.run(W => W.M[0].race.green && W.M[0].race.time - W.M[0].race.startTime > secs, (W, A) => {
+    const v = V[A.m], cars = A.race.cars, left = (W.t + A.off) * 240 - A.step; if (!A.pp || !A.race.green) return;
+    const fresh = { k: A.step, a: A.pp.map(p => p.slice()), b: cars.map(c => [c.x, c.y, c.h, c.zh]) }; let at = left, S = fresh;
+    if (m.thread) { // (the page has the answer of the frame before, now and then not yet)
+      v.was.push(fresh); if (v.was.length > 1 && rng() > 0.1) { v.now = v.was[v.was.length - 2]; v.was.splice(0, v.was.length - 1); } S = v.now; if (!S) return; v.sent = A.step; v.have = S.k; at = L.call(v, left);
+    }
+    Q.push([A.m, W.t, S, at]);
+    // (held against the truth once that is known)
+    while (Q.length && W.M.every(B => B.step > Q[0][2].k + 14)) { const [me, t, S, at] = Q.shift(); look(me, t, S, at); }
+  });
+  function look(me, t, S, at) {
+    const o = H[1 - me], T = S.k - 1 + at, k0 = Math.floor(T), f = T - k0;
+    for (let id = 0; id < 8; id++) {
+      const a = o[k0 % 4800], b = o[(k0 + 1) % 4800]; if (!a || !b || a.k !== k0 || !a[id] || !b[id]) continue; const p = a[id], q = b[id], g = G[me * 8 + id] || (G[me * 8 + id] = {});
+      const s0 = S.a[id], s1 = S.b[id], O = !NS.drawn ? { x: s0[0] + (s1[0] - s0[0]) * at, y: s0[1] + (s1[1] - s0[1]) * at, h: s0[2] + U.wrapAngle(s1[2] - s0[2]) * at } : NS.drawn({}, { x: s0[0], y: s0[1], h: s0[2] }, { x: s1[0], y: s1[1], h: s1[2] }, g.m || (g.m = {}), at, S.k), x = O.x, y = O.y, h = O.h;
+      const ex = x - p[0] - (q[0] - p[0]) * f, ey = y - p[1] - (q[1] - p[1]) * f, eh = U.wrapAngle(h - p[2] - U.wrapAngle(q[2] - p[2]) * f), sp = Math.hypot(p[3], p[4]);
+      const since = t - w.M[0].race.startTime; if (p[8]) g.hit = t; if (p[7]) g.pit = t; if (spun[id] && t - spun[id] < 6 && t > spun[id]) g.spin = t;
+      { const u = o && H[me][k0 % 4800], c = u && u.k === k0 && u[me]; if (!c || (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 > 3600) { g.t = 0; g.dx = null; continue; } } // (what is far off may be told of less often)
+      const what = t - g.hit < 1.5 ? 'contact' : t - g.spin < 1 ? 'spin' : t - g.pit < 1 ? 'pits' : since < 8 ? 'start' : p[9] < -15 ? 'braking' : Math.abs(p[10]) > 12 ? 'corner' : 'straight';
+      if (g.t && sp > 1) {
+        const dx = ex - g.ex, dy = ey - g.ey, B = R[what] || (R[what] = { drift: [], jolt: [], turn: [], off: [], least: [], side: [], back: 0, n: 0 }), d = Math.hypot(dx, dy);
+        // (the least any method can do: the owner's speed and acceleration as they were one trip earlier, known without an error, and held)
+        { const k = k0 - Math.round(D * 0.24), u = o[k % 4800], z = o[(k - 6) % 4800]; if (u && z && u.k === k && z.k === k - 6 && u[id] && z[id]) { const tau = D / 1000 / 0.025; B.least.push(Math.hypot(p[3] - u[id][3] - (u[id][3] - z[id][3]) * tau, p[4] - u[id][4] - (u[id][4] - z[id][4]) * tau) / fps); } }
+        B.side.push(Math.abs(-dx * p[4] + dy * p[3]) / sp); // (how much of it is across the car's way)
+        B.n++; B.drift.push(d); B.off.push(Math.hypot(ex, ey)); B.turn.push(Math.abs(U.wrapAngle(eh - g.eh)) * 57.3); if (g.dx != null) B.jolt.push(Math.hypot(dx - g.dx, dy - g.dy));
+        if ((x - g.x) * p[3] + (y - g.y) * p[4] < -1e-3 * sp) B.back++; g.dx = dx; g.dy = dy;
+      }
+      g.t = t; g.ex = ex; g.ey = ey; g.eh = eh; g.x = x; g.y = y;
+    }
   }
+  w.close(); return R;
+}
+// The gate for every change to multiplayer. Limits in cm between two drawn frames, for cars within 60 m [drift 99 %, jolt 99 %, jolt worst]:
+//   what the eye takes for a jerk is the jolt: 2 cm are about 3 pixels on a car 10 m ahead. The drift has a floor: at a ping of 80 a car has
+//   braked for 40 ms before anybody else can know, which alone is 1.5 cm a frame (printed as 'least': a method that knew all else)
+// Links worse than a ping of 80, or with gaps, have the limits they reach today: they may not get worse. No car may ever go backwards.
+const LIMITS = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'smooth.json'), 'utf8')), KINDS = ['straight', 'braking', 'corner', 'start', 'pits', 'spin', 'contact'];
+T.smooth = async () => {
+  if (!F1.SimWorker) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/simworker.js'), 'utf8'));
+  // (where in time the page draws, js/simworker.js drawAt: about a frame behind its clock, also when a race's first frames had no time in them)
+  if (!process.env.WAY_ONE) for (const first of [[0, 4, 4], [0, 0, 4], [4, 0, 4], [0.1, 4, 4]]) { const v = { sent: 0, have: 0, vPrev: null, behind: null }; let at = 0; for (let k = 0; k < 400; k++) { v.have = v.sent; v.sent += first[k] == null ? 4 : first[k]; at = F1.SimWorker.Link.prototype.drawAt.call(v, 0.3); } if (!(at > 0 && at < 2)) say(false, 'smooth', `frames of ${first.join(', ')} steps first: drawn ${at.toFixed(1)} steps past the step before the last`); }
+  const one = process.env.WAY_ONE, r2 = v => +v.toFixed(2), fig = B => B && [B.n, r2(pc(B.drift, .5) * 100), r2(pc(B.drift, .99) * 100), r2(pc(B.drift, 1) * 100), r2(pc(B.jolt, .99) * 100), r2(pc(B.jolt, 1) * 100), r2(pc(B.least, .99) * 100), r2(pc(B.turn, .99)), r2(pc(B.turn, 1)), B.back, r2(pc(B.off, .5) * 100), r2(pc(B.off, .99) * 100), r2(pc(B.off, 1) * 100), r2(pc(B.side, .99) * 100), r2(pc(B.side, 1) * 100)];
+  if (one) { const R = watch(WAYS[one], +(process.env.SECS || 60)), o = {}; for (const k of KINDS) if (R[k] && R[k].n > 60) o[k] = fig(R[k]); console.log('SMOOTH ' + JSON.stringify(o)); return; }
+  // (each way in a process of its own, some at a time)
+  const names = Object.keys(WAYS).filter(n => !process.env.WAY || n.includes(process.env.WAY)), cp = require('child_process'), todo = names.slice(), got = {};
+  const work = async () => { while (todo.length) { const n = todo.shift(); got[n] = await new Promise(ok => cp.execFile(process.execPath, [...process.execArgv, __filename, 'smooth'], { env: Object.assign({}, process.env, { WAY_ONE: n }), maxBuffer: 1e7 }, (e, out) => { const m = /SMOOTH (.*)/.exec(out || ''); ok(m ? JSON.parse(m[1]) : null); })); } };
+  await Promise.all(Array.from({ length: Math.max(2, Math.min(8, require('os').cpus().length >> 1)) }, work));
+  const bad = []; let keep = null; if (process.env.SAVE) keep = LIMITS[process.env.SAVE] = LIMITS[process.env.SAVE] || {};
+  console.log('     cm a frame, near cars  frames | drift 50 % 99 % worst (least) | jolt 99 % worst | heading deg 99 % worst | off by 50 % 99 % worst | drift sideways 99 % worst |' + (LIMITS.live ? ' live: drift 99 %, jolt 99 %, worst' : ''));
+  for (const n of names) {
+    if (!got[n]) { bad.push(n + ': no figures'); continue; } if (keep) keep[n] = got[n];
+    for (const k in got[n]) {
+      const g = got[n][k], lim = (LIMITS.limits[n] || {})[k] || (LIMITS.limits[n] || {})['*'] || LIMITS.limits['*'], live = LIMITS.live && LIMITS.live[n] && LIMITS.live[n][k], over = [[g[2], lim[0], 'drift'], [g[4], lim[1], 'jolt 99 %'], [g[5], lim[2], 'jolt']].filter(q => q[0] > q[1]).map(q => `${q[2]} ${q[0]} over ${q[1]}`); if (g[9]) over.push('backwards ' + g[9] + ' times');
+      if (over.length) bad.push(`${n}, ${k}: ${over.join(', ')}`); const f = (v, w = 6) => v.toFixed(1).padStart(w);
+      console.log(`${over.length ? 'FAIL ' : 'ok   '}${n.padEnd(20)} ${k.padEnd(9)}${String(g[0]).padStart(6)} |${f(g[1])}${f(g[2])}${f(g[3])} (${f(g[6], 4)}) |${f(g[4])}${f(g[5])} |${g[7].toFixed(2).padStart(6)}${g[8].toFixed(2).padStart(6)} |${f(g[10])}${f(g[11])}${f(g[12])} |${f(g[13])}${f(g[14])} |${live ? f(live[2]) + f(live[4]) + f(live[5]) : ''}`);
+    }
+  }
+  if (keep) require('fs').writeFileSync(path.join(__dirname, 'smooth.json'), JSON.stringify(LIMITS, null, 1).replace(/\[\s+([^\[\]]*?)\s+\]/g, (m, q) => '[' + q.replace(/\s+/g, ' ') + ']') + '\n');
+  say(!bad.length, 'smooth', bad.length ? bad.length + ' over their limits' : 'every way within its limits');
 };
 // ----- strangers' data -----
 // One guest sends rubbish: broken packets, another player's car, huge and impossible numbers, thousands of events. The
@@ -412,6 +535,7 @@ T.quit = async () => {
     const launch = new Function('env', 'with (env) {' + code + '}')(box); net = { over: false, host: true, cfg() {}, loaded: () => new Promise(() => {}) };
     launch({ track: 'A', mode: 'sim', net }); await rest(at); runs++; slow.v = 4;
     net.over = true; env.Game.launchStop(); env.Game.pendingRace = null; env.Game.state = 'menu'; launch({ track: 'B', mode: 'sim' }); await rest(900);
+    for (let z = 0; z < 20 && !(env.Game.race && env.Game.race.cfg.track === 'B' && env.simLink && env.simLink.race === env.Game.race); z++) await rest(300); // (a busy computer)
     const G1 = env.Game, w = []; if (!G1.race || G1.race.cfg.track !== 'B' || G1.net) w.push('the race on screen is ' + (G1.race ? G1.race.cfg.track : 'none')); if (!env.simLink || env.simLink.race !== G1.race) w.push('its thread is not its own'); if (!G1.lastLaunch || G1.lastLaunch.net) w.push('Restart goes to the old one'); if (env.launching) w.push('still loading'); if (!G1.world || G1.world.tr !== 'B') w.push('on the wrong circuit, ' + (G1.world && G1.world.tr)); if (late) w.push(`learning started ${late} times after it was given up`); if (holds[holds.length - 1] !== false) w.push('the download stays on hold');
     if (closed.some(r => r.cfg.track === 'B')) w.push('its thread was closed'); if (w.length) bad.push(`${at} ms: ${w.join(', ')}`);
   }

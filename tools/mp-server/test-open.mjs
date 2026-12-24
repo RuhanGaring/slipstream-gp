@@ -34,7 +34,7 @@ async function stop() { const p = dev; dev = null; if (!p) return; if (process.e
 // ----- visitors -----
 const all = [];
 // (each address is one player here, whose browser has got its id from the moderation)
-const idOf = async ip => { const r = await fetch(`http://127.0.0.1:${PORT}/mod/hello`, { method: 'POST', headers: { Origin: 'http://localhost:8961', 'CF-Connecting-IP': ip }, body: JSON.stringify({ k: ('k' + ip.replace(/[^a-z0-9]/gi, 'x')).toLowerCase().padEnd(32, '0') }) }); return (await r.json().catch(() => ({}))).t || ''; };
+const idOf = async (ip, key = '') => { const r = await fetch(`http://127.0.0.1:${PORT}/mod/hello`, { method: 'POST', headers: { Origin: 'http://localhost:8961', 'CF-Connecting-IP': ip }, body: JSON.stringify({ k: ('k' + key + ip.replace(/[^a-z0-9]/gi, 'x')).toLowerCase().padEnd(32, '0') }) }); return (await r.json().catch(() => ({}))).t || ''; };
 async function visit(ip, o = {}) {
   const id = o.id != null ? o.id : await idOf(ip);
   return new Promise(done => {
@@ -83,7 +83,7 @@ const T = {
     const x = await visit('1.0.2.4'); x.say({ t: 'join', code: 'JNE234', name: 'Two' }); await h.until(() => h.got.filter(m => m.t === 'join').length > 1); h.say({ t: 'no', to: h.got.filter(m => m.t === 'join').at(-1).from, why: 'full' }); await x.until(() => x.got.some(m => m.t === 'no')); ck(x.got.some(m => m.t === 'no' && m.why === 'full'), 'the last place has gone to somebody else: told so');
     ck((await x.ask({ t: 'join', code: 'ZZZ234', name: 'a' }, 'no')).why === 'none', 'no such race'); h.say({ t: 'set', e: E({ n: 8 }) }); await wait(150); ck((await x.ask({ t: 'join', code: 'JNE234', name: 'a' }, 'no')).why === 'full', 'full: the host is not even asked'); h.say({ t: 'set', e: E({ n: 3, st: 'race', late: false }) }); await wait(150); ck((await x.ask({ t: 'join', code: 'JNE234', name: 'a' }, 'no')).why === 'racing', 'racing, and nobody can watch'); h.say({ t: 'set', e: E({ n: 2 }) }); await wait(150);
     // shown out, and back again
-    h.say({ t: 'out', tag: j.from }); await wait(300); ck(relay.void.includes(o.ice.username), 'who is shown out loses the login'); const g2 = await visit('1.0.2.2'); ck((await g2.ask({ t: 'join', code: 'JNE234', name: 'Other name' }, 'no')).why === 'removed', 'and cannot come back into that race');
+    h.say({ t: 'out', tag: j.from }); await wait(300); ck(relay.void.includes(o.ice.username), 'who is shown out loses the login'); const g2 = await visit('1.0.2.2'); ck((await g2.ask({ t: 'join', code: 'JNE234', name: 'Other name' }, 'no')).why === 'removed', 'and cannot come back into that race'); const g3 = await visit('1.0.2.2', { id: await idOf('1.0.2.2', 'new') }); ck((await g3.ask({ t: 'join', code: 'JNE234', name: 'Third name' }, 'no')).why === 'removed', 'nor with a browser that has forgotten everything');
     // the host's page is closed while somebody waits
     x.say({ t: 'join', code: 'JNE234', name: 'Late' }); await wait(200); h.ws.close(); await x.until(() => x.got.at(-1).t === 'no'); ck(x.got.some(m => m.t === 'no' && m.why === 'none') && x.got.some(m => m.t === 'gone'), 'the host leaves: the race is gone, and who was waiting is told'); await leave();
   },

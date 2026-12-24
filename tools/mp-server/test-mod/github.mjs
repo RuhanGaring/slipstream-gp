@@ -10,6 +10,7 @@ const hub = { codes: new Map(), tokens: new Map(), asked: 0, void: 0, scopes: ''
 const site = http.createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => {
   const J = (o, s = 200) => r.writeHead(s, { 'Content-Type': 'application/json' }).end(JSON.stringify(o)); hub.asked++; if (hub.down) return J({}, 500);
   if (q.url === '/login/oauth/access_token') { const p = new URLSearchParams(b), c = hub.codes.get(p.get('code')); if (hub.wild) return J(hub.wild); if (q.method !== 'POST' || p.get('client_id') !== ID || p.get('client_secret') !== SECRET || !c || p.get('redirect_uri') !== c.back || createHash('sha256').update(p.get('code_verifier') || '').digest('base64url') !== c.challenge) return J({ error: 'bad_verification_code' }); hub.codes.delete(p.get('code')); const t = 'gho_' + randomBytes(12).toString('hex'); hub.tokens.set(t, c.user); return J({ access_token: t, scope: hub.scopes, token_type: 'bearer' }); }
+  if (q.url.startsWith('/login/oauth/authorize?')) { const p = new URL(q.url, 'http://x').searchParams, c = randomBytes(10).toString('hex'); hub.codes.set(c, { user: OWNER, back: p.get('redirect_uri'), challenge: p.get('code_challenge') }); return r.writeHead(302, { Location: `${p.get('redirect_uri')}?code=${c}&state=${p.get('state')}` }).end(); }
   if (q.url === '/user') { const u = hub.tokens.get((q.headers.authorization || '').replace('Bearer ', '')); return u && q.headers['user-agent'] ? J(hub.user || { id: u, login: 'hub-' + u }) : J({}, 401); }
   if (q.url === `/applications/${ID}/token` && q.method === 'DELETE') { const t = JSON.parse(b).access_token; if (q.headers.authorization !== 'Basic ' + Buffer.from(ID + ':' + SECRET).toString('base64') || !hub.tokens.delete(t)) return J({}, 404); hub.void++; return r.writeHead(204).end(); }
   J({}, 404);
@@ -27,6 +28,8 @@ let ips = 1; class Browser {
   async signIn(user) { await this.begin(); return this.back(this.code(user)); }
   in() { return !!this.c['__Host-slip-in']; }
 }
+// (SERVE=1: to try it in a browser. The made up GitHub says yes to everything and is not asked twice)
+if (process.env.SERVE) { await server(SET); console.log(`READY ${BASE}/admin`); await new Promise(() => {}); }
 const team = await teamServer(); let S; const flip = s => (s[0] === 'A' ? 'B' : 'A') + s.slice(1);
 try {
   part('which way counts');

@@ -36,6 +36,10 @@ What a newer state shows to have been wrong is taken out by a damped spring with
 state never moves a car; it only changes where the spring is heading. If nothing comes for 2.5 seconds, the host's AI
 takes the car over.
 
+Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
+lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
+wheels are drawn from the same pose as the car in the same frame.
+
 ## Contact between two players
 
 Each machine works out the hit for its own car only, against the other car as shown there. The other car gives way by its
@@ -87,8 +91,8 @@ again by itself with the same code. During a race people come in only to watch (
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 
 How these messages travel is separate from the rest: a "wire" is anything that can pass small messages. `localWire` (two
-windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay for the race itself, for players
-whose routers allow no direct connection, would be a second class beside `Direct` and does not exist yet.
+windows of one browser, for tests) and `cloudWire` (the room server) are there; open races have a wire of their own
+and a relay (below). Private rooms have none, so players whose routers allow no direct connection cannot join one.
 
 ## Strangers' data
 
@@ -142,11 +146,15 @@ length stands; the host can end the championship early. All machines get the fin
   browser keeps it (`slip_net_keys`, the last twenty rooms) and shows it when it comes back (`claim`). Nobody else is
   told it. If the old connection still talks after four seconds, the key counts as a copy and is ignored.
 - A car that the AI drives on for a player who has left still scores for that player.
-- The host's page reloads: guests are disconnected, and the race that was running is lost. The table, the settings, the
-  circuit and the room's code with its key are in the host's browser (`slip_net_room`, 12 hours), so that "Continue the
-  championship" opens the same room again. Guests who came in by a code have "Join the same room again" on their first page.
-- After each race the host names the fastest lap, the most places gained, and among the people the cleanest driver: the
-  fewest contacts, warnings and penalties, as each car's own machine tells them in the race (`after`).
+- The host is gone in the middle of a race (`ses.cut`, set by js/net.js before the race is closed): the race ends as it
+  stood. From three quarters of it on (`P.share`, the leader's distance, or the time gone of a time attack) it counts,
+  for the championship and for the wins against friends. Below that it does not, and the round is driven again. `after.cut` tells everybody.
+- The host's page reloads: the room (settings, circuit, code with its key, players' keys, the table, and every five seconds
+  how the race stands) is in the host's browser (`slip_net_room`). The same tab opens it again by itself when the page
+  went less than `CFG.back` ago (`comeback`, `slip_net_tab`), as soon as the menus are there. The game itself loads for a
+  minute or more after that: the guests come in meanwhile and are told so (`room.load`); the race that was on is treated like one cut short, as it stood
+  up to five seconds before. Otherwise a championship can be continued from the first page for 12 hours, any other room
+  for a quarter of an hour (`saved`, `kept`). Leaving on purpose forgets the room, but not a championship under way.
 - Wins against each friend are counted in the player's own browser only (`slip_net_wins`), by the name the friend had.
 
 ## Quick messages and watching
@@ -187,13 +195,99 @@ Two kinds need nothing of the race itself and live in js/netplay.js alone:
 
 A championship keeps the kind of race it began with.
 
+## Watching without a car
+
+`race.net.mail({ join: id })` on the host adds a machine that has no car in the race (`F1.NetSim.WATCH`); `{ drop: id }`
+lets it go, and it may come again. That machine builds the same race, runs it by itself to where the host's stands (300 s
+of race in under a second) and is then sent what went before: who drives each car, laps, best times, penalties, tyres and
+damage, flags. Dents in the bodywork from before are not sent. From then on it gets every car 30 times a second and sends
+nothing of a car. The host answers for all it hears; what a watcher says about a car is refused.
+
+Points in a multiplayer race are 25 18 15 12 10 8 6 4 2 1 by place, for those who came home. There is none for the
+fastest lap.
+
+## How smooth it is
+
+    node tools/nettest.js smooth          (one minute; WAY="ping 80" for some of the links only)
+
+Every change to multiplayer has to pass this. Two machines with uneven frames race for a minute over each kind of link,
+each player with a pit stop and a spin on the way. Each frame is put together the way the page draws it (`blendPoses` in
+js/game.js, and `drawAt` in js/simworker.js where the race runs on its own thread and its answer sometimes comes a frame
+late). Each car owned by the other machine and within 60 m is held against where it truly was at the moment drawn.
+Two numbers count, both in centimetres from one drawn frame to the next, for a car beside you at your own speed:
+
+- **Drift**: how much the difference to the true place changes. The car creeps a little ahead or back.
+- **Jolt**: how much the drift itself changes. This is what the eye takes for a jerk. 2 cm is about 3 pixels at 10 m.
+
+No car may ever move backwards. The figures are the worst situation of each link (straight, corner, braking, start, pit
+stop, spin), all in `tools/smooth.json`. Pings are both ways; jitter is 20 ms and loss 2 % where nothing else is said.
+
+| Link | Limit: drift 99 %, jolt 99 %, jolt worst | Drift 99 % (least possible) | Jolt 99 % / worst | v=202612241313: drift | jolt |
+|---|---|---|---|---|---|
+| ping 40, 60 Hz | 4 / 2 / 2.5 | 1.5 (0.6) | 0.8 / 1.4 | 2.0 | 0.9 / 1.2 |
+| ping 80, 60 Hz | 4 / 2 / 2.5 | 3.6 (1.5) | 1.1 / 1.8 | 3.5 | 1.1 / 1.7 |
+| ping 80, 75 Hz | 4 / 2 / 2.5 | 3.2 (1.1) | 0.8 / 1.2 | 3.4 | 1.0 / 1.3 |
+| ping 80, 144 Hz | 2 / 0.5 / 1 | 1.5 (0.6) | 0.2 / 0.4 | 2.1 | 0.3 / 0.5 |
+| ping 80, own thread | 4 / 2 / 5 | 3.3 (1.6) | 1.3 / 3.5 | 4.0 | 3.3 / 9.1 |
+| ping 80, thread 144 | 2.2 / 0.6 / 2.5 | 1.6 (0.7) | 0.3 / 1.5 | 1.8 | 0.8 / 1.8 |
+| ping 160 | 8 / 3 / 11.5 | 5.9 (3.6) | 2.0 / 8.6 | 6.8 | 3.1 / 8.2 |
+| ping 300 | 13.5 / 3 / 10.5 | 10.3 (7.5) | 2.2 / 7.8 | 12.6 | 4.3 / 15.8 |
+| ping 500 | 21 / 3.5 / 12.5 | 15.8 (12.1) | 2.6 / 9.3 | 18.3 | 4.6 / 9.5 |
+| jitter 60 | 6.5 / 2.5 / 5.5 | 4.7 (1.5) | 1.8 / 4.0 | 6.8 | 3.5 / 8.7 |
+| loss 8 % | 4.5 / 2 / 8 | 3.3 (1.5) | 1.4 / 6.0 | 3.9 | 2.9 / 8.9 |
+| gaps of 0.5 s | 18 / 2.5 / 5 | 13.6 (1.4) | 1.6 / 3.5 | 26.6 | 4.0 / 12.0 |
+| gaps of 2 s | 40.5 / 2.5 / 11.5 | 30.9 (1.7) | 1.8 / 8.5 | 32.9 | 3.1 / 11.1 |
+| 30 frames a second | 9 / 7.5 / 17 | 6.7 (3.1) | 5.5 / 13.0 | 7.7 | 9.3 / 21.2 |
+| stalls of 0.3 s | 9 / 5.5 / 41 | 6.7 (1.4) | 4.1 / 31.5 | 12.2 | 19.9 / 221.0 |
+
+What cannot be reached, by any method: a drift of 2 cm at a ping of 80 while a car changes its speed. It has braked for
+40 ms before the other machine can know, which alone makes 1.5 cm a frame at 60 Hz (the number in brackets), and what was
+missed then has to be made up. Showing the car later would hide it, but then a car beside you would not be where it is.
+The jolt stays under 2 cm in 99 of 100 frames on every link up to a ping of 80. The worst single frame is 1.8 cm, and
+3.5 cm when the race's own thread answers late. The limits of the worse links are what is reached today and about a
+third: they are there so that no change makes them worse, not because they are good.
+
+The drift is mostly lengthwise. Under braking at 60 Hz and a ping of 80 it is 3.6 cm a frame along the road and 1.0 cm across
+it, in the worst 1 of 100 frames.
+
+Not in this test: contact (`hit` measures that), and a real screen.
+
 ## What is not in it
 
 Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.
 
+## Open races
+
+`js/netopen.js` (`F1.NetOpen`) and `tools/mp-server/src/open.js`. A host makes a race open, it stands in a list, and
+anybody with the same version of the game can join it without a code. "Quick join" picks a race: in the lobby, with a free
+place, near, with people in it. When there is none it opens one, and two who did so at the same moment find each other: the
+younger race gives way. A private room is still what a host gets, and knows nothing of all this: what is different in an open
+race hangs on that one session (`ses.pub`, `hostWrap`, `guestWrap`).
+
+The players are strangers to each other. So:
+
+- **Addresses.** All connections go through a relay (`iceTransportPolicy: 'relay'`), with a login that the server hands out
+  for 50 minutes. `Session.way()` throws rather than connect without one. No relay, no open races; the server decides that.
+  The connection is changed over to new logins while it stands (`Direct.renew`), in the lobby and before a race the old ones
+  would not last for. A friend who was in a private lobby when it was made open keeps their direct connection to the host.
+- **Names** pass one filter on the server, on the host's machine and in every guest's browser. The word list stands in both
+  files, letter for letter (`names:begin`); a test compares them. A bad name becomes "Driver 27".
+- **No text of anybody's.** Circuits and settings are ids and numbers, checked at each end. Only the default circuits and
+  generated ones, never an import.
+- **Showing somebody out** is for good: neither the name nor the browser's storage brings them back into that race. "Do not
+  meet again" is kept in one's own browser (`slip_net_avoid`, by a mark the server gives, not by name): the race of such a host is not
+  shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark belongs to
+  the browser's key (`docs/moderation.md`), so it holds for one browser and not for a whole home.
+- **Ghosts** among strangers are the room's own setting (`ghosts`), which an open race keeps on.
+
+The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next
+circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
+are short (10 laps or 12 minutes at most), so that a login lasts for them. An open race takes no new start after 2 hours 40.
+
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet
+    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch smooth
     TRACK=montaurele V=1 node tools/nettest.js race
     node tools/playtest.js         (the room: votes, championship, keys, messages)
+    node tools/opentest.js         (open races, against the server's own code)
     node tools/modetest.js         (js/netrules.js, over whole races)

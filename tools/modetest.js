@@ -67,6 +67,23 @@ T.attack = () => {
   say(!bad.size && same && !w.timeout && Math.abs(up - secs) < 0.1 && lap.every((t, k) => !k || t >= lap[k - 1]) && R.every(c => c.finishTime === c.bestLap) && (!kept || Math.abs(R.find(c => c.id === 2).bestLap - kept) < 0.002) && !refused(w), 'attack', `3 players, ${secs} s: flag at ${up.toFixed(1)} s, best laps ${lap.map(t => t && t.toFixed(3)).join(', ')}${kept ? ', the one who left keeps ' + kept.toFixed(3) : ''}; nearest two cars ${near.toFixed(1)} m; ${bad.size ? 'WRONG: ' + [...bad].join(', ') : 'no contact, no wear, no slipstream'}; results ${same ? 'the same on all' : 'DIFFER ' + tb.join(' // ')}; refused ${refused(w)}`);
 };
 
+// somebody comes to watch in the middle: they see who is out already, and the lap that somebody who left has kept
+T.watch = () => {
+  const NETW = { D: 40, J: 10, loss: 0.01 }, make = F1.Race.create;
+  for (const [kind, ru, o, at] of [['knockout', { k: 'knockout' }, { players: 2, field: 5, laps: 4, at: [0, 2] }, 150], ['attack', { k: 'attack', t: 260 }, { players: 3, field: 3, laps: 50, at: [0, 1, 2] }, 210]]) {
+    const w = world(Object.assign({ net: NETW }, o), ru), H = w.M[0]; let W = null, bad = 0, gone = false;
+    F1.Race.create = c => { if (c.net) c.net.rules = ru; return make(c); };
+    try {
+      w.run(X => X.M.filter(A => !A.gone).every(A => A.race.done), (X, A) => {
+        const t = H.race.time; if (kind === 'attack' && !gone && t > 190) { gone = true; w.drop(2); }
+        if (!W && t > at && A === H) { W = w.watcher(o.players); H.net.mail({ join: o.players }); W.t0 = t; }
+        if (W && A === W && !W.race.done && !H.race.done && t > W.t0 + 3 && Math.abs(W.step - H.step) < 5) { const f = r => (kind === 'knockout' ? r.cars.map(c => +c.finished).join('') : r.order.map(c => c.id).join('')); W.not = f(W.race) === f(H.race) ? 0 : (W.not || 0) + 1; if (W.not > 60) bad++; }
+      });
+    } finally { F1.Race.create = make; }
+    const tb = w.M.filter(A => !A.gone).map(A => table(A.race)), same = tb.every(t => t === tb[0]); say(same && !bad && !w.timeout && !refused(w), 'watch', `${kind}: joined at ${W.t0.toFixed(0)} s, ${bad ? 'saw something else for ' + bad + ' frames' : 'sees the same order and the same cars out'}; results ${same ? 'the same on all' : 'DIFFER ' + tb.join(' // ')}; refused ${refused(w)}`);
+  }
+};
+
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T);
 for (const n of names) { try { T[n](); } catch (e) { say(false, n, e.stack.slice(0, 500)); } }
 process.exit(failed ? 1 : 0);
