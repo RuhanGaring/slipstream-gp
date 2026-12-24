@@ -182,6 +182,9 @@
         g.fillStyle = '#b9a23c'; g.fillRect(ax, y + 7, 24, 1.5); g.fillRect(ax, y + 19, 24, 1.5);
       }
     }
+    // (each row stands in the shade of the one in front: heads and shoulders catch the light, laps and the steps under
+    // them get next to none. Without it a full stand was one flat sheet of figures)
+    for (let y = 0; y < 512; y += 24) { const gr = g.createLinearGradient(0, y + 7, 0, y + 24); gr.addColorStop(0, 'rgba(4,5,8,0)'); gr.addColorStop(0.45, 'rgba(4,5,8,0.3)'); gr.addColorStop(1, 'rgba(4,5,8,0.72)'); g.fillStyle = gr; g.fillRect(0, y + 7, 1024, 17); }
     // a little dirt over everything, so no two patches of one colour are the same
     speckle(g, 1024, 512, 5000, ['rgba(0,0,0,0.16)', 'rgba(255,255,255,0.05)', 'rgba(0,0,0,0.1)'], 1, 3, r);
     // the roof's shade: all but the front quarter of the rows, cooler and far darker than the open

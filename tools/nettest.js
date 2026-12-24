@@ -383,7 +383,7 @@ function page() {
   const g = globalThis; if (F1.Net) return F1.Net;
   g.document = g.document || { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true }; g.addEventListener = g.addEventListener || (() => {}); g.removeEventListener = g.removeEventListener || (() => {}); g.location = g.location || { origin: 'http://x', pathname: '/', search: '', hash: '' };
   if (!F1.NetSet) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/netset.js'), 'utf8'), { filename: 'netset.js' });
-  if (!F1.NetPrint) { require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/netprint.js'), 'utf8'), { filename: 'netprint.js' }); const of = F1.NetPrint.of; F1.NetPrint.of = r => (r.cfg ? of(r) : {}); } // (a made up race has nothing to print)
+  if (!F1.NetPrint) { for (const f of ['netrules.js', 'netprint.js', 'netsame.js']) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js', f), 'utf8'), { filename: f }); const of = F1.NetPrint.of; F1.NetPrint.of = r => (r.cfg ? of(r) : {}); } // (a made up race has nothing to print)
   require('vm').runInThisContext(require('fs').readFileSync(process.env.NETJS || path.join(__dirname, '../js/net.js'), 'utf8'), { filename: 'net.js' }); return F1.Net;
 }
 // A circuit comes out the same on every machine: one process has built others before it, the next has never seen it.
@@ -471,7 +471,7 @@ T.meet = async () => {
   F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, netPrep: async () => true, launchNet: o => runs.push(o) }; ck(N1 !== N2, 'one session only');
   const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'G\u00e4st <1>', team: 0, driver: 0 }), a = { up: true }, b = { up: true }, kinds = new Set(), cp = (to, k) => m => { kinds.add(k + m[0]); const s = JSON.stringify(m); setTimeout(() => to.onevent && to.onevent(s), 4); };
   a.event = cp(b, 'h '); b.event = cp(a, 'g '); a.state = u => setTimeout(() => b.onstate && b.onstate(u.slice().buffer), 4); b.state = u => setTimeout(() => a.onstate && a.onstate(u.slice().buffer), 4); a.close = b.close = () => {};
-  g.join(b); H.enter(a); b.onup(); await rest(60); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
+  g.join(b); H.enter(a); b.onup(); for (let k = 0; k < 500 && !(g.state === 'lobby' && H.players.size === 2); k++) await rest(10); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
   H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
   for (const lap of [1, 2]) {
     runs.length = 0; g.mine({ ready: true }); await rest(250); ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); await rest(60); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
@@ -483,6 +483,38 @@ T.meet = async () => {
   }
   ck(!H.dropped && !g.dropped, `messages of our own were dropped: ${H.dropped} by the host, ${g.dropped} by the guest`); H.leave(); await rest(30); ck(g.over && g.why === 'host', 'the guest was not told that the host has left'); g.leave(); F1.Game = G0; F1.SimWorker = L0; F1.Net = N1;
   say(!bad.length, 'meet', bad.length ? bad.join('; ') : `two sessions joined, chose a circuit, raced twice and parted; ${kinds.size} kinds of message, none dropped: ${[...kinds].sort().join(', ')}`);
+};
+// The host is silent in a race: its page stands still (SILENT=still,5), or nothing gets through either way (SILENT=line,5).
+// In real time; seconds of silence: 5 and 12 must be survived, 20 and 60 end the race for the guest after 15, in words
+T.silent = async () => {
+  page(); document.querySelector = document.querySelector || (() => null); document.getElementById = document.getElementById || (() => ({}));
+  const N1 = page(); F1.Net = null; const N2 = page(), G0 = F1.Game, L0 = F1.SimWorker, U0 = F1.HUD, I0 = F1.UI; F1.UI = { go() {} }; F1.SimWorker = { Link: {} };
+  for (const job of (process.env.SILENT || 'still,5 still,12 still,20 still,60 line,12 line,20').split(' ')) {
+    const [how, secs] = job.split(','), S = +secs * 1000, bad = [], ck = (ok, what) => { if (!ok) bad.push(what); }, said = []; let asleep = false, cut = false, t0 = 0, quit = 0; const held = [];
+    F1.HUD = { message: (a, k, b) => said.push([Date.now() - t0, a, b]) }; F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() { quit = quit || Date.now() - t0; }, netPrep: async () => true, launchNet() {} };
+    const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'Guest', team: 1, driver: 0 }), a = { up: true }, b = { up: true };
+    const beat = H.beat.bind(H); H.beat = () => { if (!asleep) beat(); };
+    // (a page that stands still reads nothing: what comes meanwhile waits for it)
+    const send = (toHost, f) => { if (cut) return; setTimeout(() => (toHost && asleep ? held.push(f) : f()), 20); };
+    a.event = m => { if (!a.up) return; const s = JSON.stringify(m); send(false, () => b.onevent(s)); }; b.event = m => { if (!b.up) return; const s = JSON.stringify(m); send(true, () => a.onevent(s)); }; a.state = u => { const s = u.slice().buffer; send(false, () => b.onstate(s)); }; b.state = u => { const s = u.slice().buffer; send(true, () => a.onstate(s)); };
+    a.close = () => { a.up = false; send(false, () => { if (b.up) { b.up = false; b.ondown(); } }); }; b.close = () => { b.up = false; send(true, () => { if (a.up) { a.up = false; a.ondown(); } }); };
+    g.join(b); H.enter(a); b.onup(); await rest(80); H.pick(TRACK); H.setup({ laps: 5, field: 6 }); const t1 = Date.now(); while (Date.now() - t1 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); }
+    g.mine({ ready: true }); await rest(260); ck(H.start(), 'no start'); await rest(80);
+    const M = [H, g].map(s => { const R = s.race, c = { track: TRACK, mode: 'sim', laps: 5, difficulty: 3, assists: {} }; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race, acc: 0, still: 0, was: Date.now(), n: 0 }; });
+    F1.Game.net = g.race; F1.Game.state = 'race';
+    const turn = async until => { while (!until()) { for (const q of M) { if (q === M[0] && asleep) continue; if (!q.s.over) q.s.beat(); if (!q.R.t0) continue; q.acc += q.R.due(q.acc); let n = 0; while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } q.n += n; q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); const t = Date.now(); if (n) q.was = t; q.still = Math.max(q.still, t - q.was); } await rest(8); } };
+    const T1 = Date.now(); await turn(() => Date.now() - T1 > 60000 || M.every(q => q.R.t0 && q.R.steps > 2400)); ck(M.every(q => q.R.steps > 2400), 'the race does not run'); ck(!said.length, 'said before anything happened: ' + JSON.stringify(said));
+    const over = S > 15000; t0 = Date.now(); let ended = 0; M[1].still = 0; M[1].was = t0; if (how === 'still') asleep = true; else cut = true;
+    await turn(() => { if (g.over && !ended) ended = Date.now() - t0; return Date.now() - t0 > S; });
+    asleep = cut = false; for (const f of held.splice(0)) f(); const T2 = Date.now(), e0 = M[1].R.err; await turn(() => Date.now() - T2 > (over ? 3500 : 12000));
+    const words = said.map(x => `${(x[0] / 1000).toFixed(1)} s ${x[1]}${x[2] ? ' / ' + x[2] : ''}`).join('; ');
+    if (over) { ck(ended > 13900 && ended < 16500, `given up after ${ended / 1000} s`); ck(g.why === 'lost' && N2.last === 'lost', 'why: ' + g.why); ck(said.some(x => /LOST/.test(x[1]) && /OVER/.test(x[2])), 'the end is not said'); ck(quit > ended + 2000 && quit < ended + 3500, `back in the menu ${(quit - ended) / 1000} s later`); ck(H.players.size === 1 && !H.over && !M[0].race.done, `the host: ${H.players.size} players`); }
+    else { ck(!g.over && !H.over && H.players.size === 2, `the race was given up: ${g.why}`); ck(said.some(x => /WEAK/.test(x[1]) && x[0] > 2500 && x[0] < 4500), 'nothing said of a weak connection'); ck(/AGAIN/.test((said[said.length - 1] || [])[1]), 'not said that it is back'); ck(!quit, 'sent to the menu'); }
+    ck(M[1].still < 1200, `the guest's race stood still for ${M[1].still} ms`);
+    say(!bad.length, 'silent', `${how === 'still' ? 'the host\'s page stands still' : 'nothing gets through'} for ${secs} s: ${bad.length ? bad.join('; ') + '; ' : ''}${ended ? `the guest gives up after ${(ended / 1000).toFixed(1)} s` : `the race goes on, the guest's clock ${(Math.abs(e0 || 0) / 240).toFixed(1)} s off at the return and ${(Math.abs(M[1].R.err || 0) / 240).toFixed(1)} s twelve seconds later`}; refused by the host ${M[0].race.net.bad}, by the guest ${M[1].race.net.bad}; said: ${words}`);
+    F1.Game.net = null; F1.Game.state = 'menu'; H.leave(); await rest(60); if (!g.over) g.leave(); await rest(60);
+  }
+  F1.Game = G0; F1.SimWorker = L0; F1.HUD = U0; F1.UI = I0; F1.Net = N1;
 };
 // Rooms by a code, against the room server itself: ROOMS=ws://127.0.0.1:8970 node tools/nettest.js room
 // (tools/mp-server/README.md says how to run it here). The connections between the browsers are made up, all else is real.

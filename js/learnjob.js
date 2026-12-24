@@ -90,8 +90,9 @@
   }
 
   // ---------- storage ----------
+  let held = null; const hold = id => { held = id; };
   function restore(id) {
-    if (F1.NetPrint && F1.NetPrint.held === id) return !!(F1.Limits && F1.Limits[id]); // (a multiplayer room races on the host's, js/netprint.js)
+    if (held === id) return !!(F1.Limits && F1.Limits[id]); // (a multiplayer room races on the host's, js/netsame.js)
     if (F1.Limits && F1.Limits[id]) return true;
     if (restoreDeep(id)) return true;
     try {
@@ -366,5 +367,5 @@
   }
   const onDeep = fn => { dlisteners.add(fn); return () => dlisteners.delete(fn); };
 
-  F1.LearnJob = { trial, lineFrom, start, status, restore, cancel, onChange, startDeep, stopDeep, onDeep, deepInfo, deepOf, forgetDeep, resetDeep, PRESETS };
+  F1.LearnJob = { trial, lineFrom, start, status, restore, hold, cancel, onChange, startDeep, stopDeep, onDeep, deepInfo, deepOf, forgetDeep, resetDeep, PRESETS };
 })(typeof window !== 'undefined' ? window : globalThis);

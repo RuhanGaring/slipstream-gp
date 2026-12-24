@@ -459,6 +459,7 @@
   }
 
   // ---------- materials ----------
+  const GHOST_COL = 0x8fd0ff;
   const MATS = {};
   function std(o) { return new THREE.MeshStandardMaterial(o); }
   function repTex(t, rx, ry) { const c = t.clone(); c.repeat.set(rx, ry); c.needsUpdate = true; return c; }
@@ -627,7 +628,7 @@
     MATS.water = new THREE.MeshPhysicalMaterial({ color: '#0f3343', roughness: 0.03, metalness: 0, ior: 1.33, normalMap: waterNormal() });
     MATS.water.normalScale.set(0.3, 0.3);
     MATS.shadowBlob = new THREE.MeshBasicMaterial({ alphaMap: T.softA(), color: '#000000', transparent: true, opacity: 0.55, depthWrite: false });
-    MATS.ghost = new THREE.MeshBasicMaterial({ color: '#8fd0ff', transparent: true, opacity: 0.32, depthWrite: false });
+    MATS.ghost = new THREE.MeshBasicMaterial({ color: GHOST_COL, transparent: true, opacity: 0.32, depthWrite: false });
     return MATS;
   }
 
@@ -1415,11 +1416,44 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
   // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
   const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
+  // The ground as a light. What faces sideways or down is lit by the ground as much as by the sky: a level patch in the
+  // open gives back its reflectance (road and turf 0.13, pale paving 0.2, sand 0.3) of all it receives, sun and sky. Under
+  // a high sun that is two thirds of what the sky gives, under cloud an eighth, with the sun near the horizon a fifth.
+  // Until 2026-12-24 the lower half of the sky photo stood for it at one level for every hour and every weather, whatever
+  // the photographer stood on (from 0.06 of the sky at Nordwald to 3 at Rimal), with the hemisphere light's flat colour:
+  // shaded sides were too dark at midday, and too light under cloud and at sunset. GND.sun: the share of the ground in view that lies in the sun.
+  // Two parts carry it: the probe's lower half, which the car's paint mirrors too (rebuilt with the hour, and when cloud
+  // takes or gives back the sun), and the hemisphere light's ground, set each frame to what is still missing.
+  // (oc, wet, built: the cloud and the wet the probe's lower half was made for, and what it gives. By night the sun's part is
+  // nothing, and the floodlights' light off the ground stays where it was: todEnv's lit floor and uFloodAmb)
+  const GND = { sun: 0.75, sand: { rimal: 0.3, sierra: 0.2 }, oc: 0, wet: 0, built: 0.4 };
+  const groundAlb = () => state.tr && state.tr.gen2 && state.tr.gen2.city ? 0.2 : GND.sand[T.skyOf(state.lookId)] || 0.13; // (times wetK: water between the stones swallows a good third of what they would give back)
+  const wetK = w => 1 - 0.38 * U.clamp(w || 0, 0, 1);
+  const groundR = oc => { const e = state.sunEl != null ? state.sunEl : 45; return GND.sun * sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) / Math.max(1e-9, skyUnits(e, oc, 0)); }; // (the sun's light on it against the sky's)
+  // the photographed ground's colour, at a luminance of 1
+  function groundPhoto(H) {
+    if (H.gnd) return H.gnd;
+    const bin = atob(H.rgbe), c = [0, 0, 0]; let W = 0;
+    for (let y = 0; y < H.h / 2; y++) { const el = ((y + 0.5) / H.h - 0.5) * Math.PI, w = -Math.sin(el) * Math.cos(el); for (let x = 0; x < H.w; x++) { const i = (y * H.w + x) * 4, ex = bin.charCodeAt(i + 3), f = ex ? w * Math.pow(2, ex - 136) : 0; for (let q = 0; q < 3; q++) c[q] += f * bin.charCodeAt(i + q); W += w; } }
+    const l = Math.max(1e-6, c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722);
+    return (H.gnd = { L: l / W, c: c.map(v => v / l) });
+  }
+  // what it gives back under cloud oc: k its light against the sky's, c its colour (luminance 1): grey road and a quarter of
+  // the photo's own ground, in the light that falls on it
+  const _gnd = { k: 0, c: [1, 1, 1], L: 0, sky: 0 }; // (one object, filled again: it is asked for every frame)
+  function groundOf(oc, wet) {
+    const R = groundR(oc), p = state.hdr && state.hdr.gnd, s = sun.color, sl = Math.max(1e-4, lumC(s)), w = R / (1 + R), c = _gnd.c;
+    c[0] = (s.r / sl * w + 1 - w) * (p ? 0.75 + 0.25 * p.c[0] : 1); c[1] = (s.g / sl * w + 1 - w) * (p ? 0.75 + 0.25 * p.c[1] : 1); c[2] = (s.b / sl * w + 1 - w) * (p ? 0.75 + 0.25 * p.c[2] : 1);
+    const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722; c[0] /= l; c[1] /= l; c[2] /= l;
+    _gnd.k = groundAlb() * wetK(wet) * (1 + R); _gnd.L = p ? p.L : 0; _gnd.sky = state.hdr ? 0.957 * Math.max(1e-4, probeMeanL(state.hdr)) : 0;
+    return _gnd;
+  }
   // the sky photo as light and reflection, scaled so its sky and the haze's share put the table's clear sky on level ground
   function buildProbe(H) {
     state.sunEl = Math.asin(U.clamp(state.sunDir.y, -1, 1)) * 180 / Math.PI;
     state.envE = skyUnits(state.sunEl, 0, 0);
-    const probe = F1.R3S.hdrTexture(H, state.envE / (probeE(H) * RIG.fill));
+    groundPhoto(H);
+    const probe = F1.R3S.hdrTexture(H, state.envE / (probeE(H) * RIG.fill), groundOf(0, 0)); GND.built = _gnd.k;
     if (envRT) envRT.dispose();
     envRT = pmrem.fromEquirectangular(probe); probe.dispose();
   }
@@ -1760,6 +1794,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // paving, warm from below: with the haze's blue-grey and the lake venue's ground it stood blue-black)
     if (B.hemiC) { hemi.color.copy(B.hemiC); hemi.groundColor.copy(B.hemiG); } else { hemi.color.copy(B.fog); hemi.groundColor.set(L.bot || '#777777'); }
     hemi.intensity = state.hemiE / Math.max(0.05, lumC(hemi.color)) / Math.max(1e-6, S3.uAmbK.value / SV('ambT', 1)); // (the shaders scale it by uAmbK with the rest)
+    // (the ground's light, all of it less what the probe's lower half already gives: groundOf)
+    { const gd = groundOf(oc, state.wetS), h = state.hemiE / Math.max(1e-9, state.skyS), v = Math.max(0, gd.k - (1 - h) * GND.built) / Math.max(1e-6, h) * lumC(hemi.color);
+      hemi.groundColor.setRGB(gd.c[0] * v, gd.c[1] * v, gd.c[2] * v); S3.uGnd.value.set(gd.c[0], gd.c[1], gd.c[2], gd.k); }
     // in the tunnel the sky light gives way to its lamps: warm light from above, on the road and the
     // cars under them (tunnelLight; the lamps themselves are emissive and light nothing)
     if (state.mtnU) state.mtnU.uAmb.value.copy(B.fog).multiplyScalar(1.2 * S / Math.PI);
@@ -1780,7 +1817,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // F7 hazeRain trims it, at 0.6 the measured rate.
     const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc);
     const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
-    S3.uFogDensity.value = B.fogD * hz + rainExt;
+    S3.uFogDensity.value = B.fogD * hz + rainExt; { const hn = Math.max(0.001, SV('hazeNear', 1500)); S3.uFogNear.value.set((B.fogD + rainExt) / Math.max(1e-9, B.fogD * hz + rainExt) * hn, hn); } // (js/r3-shaders.js r3FogD)
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
     const hzL = S / Math.PI * (2.5 - 1.5 * oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
@@ -1851,7 +1888,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
   // ---------- time of day ----------
   // The race's clock (Race setup > Time of day: race.cfg.tod is 'track' for the circuit's own light or
-  // an hour 0..24, and todRate how many times real time the clock runs, 0 standing still). A circuit's
+  // an hour 0..24, the same for the whole race: the clock does not run). A circuit's
   // light is a photograph taken at one hour (its HDR probe and sky); the other hours are made from it.
   // The sun follows a day arc through the probe's own sun, its light dimmed and reddened by the air it
   // crosses (Kasten-Young air mass, a stronger extinction for blue than for red). The sky's light falls
@@ -1971,12 +2008,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (G.__tod != null && state.hdr && state.base) return ((+G.__tod % 24) + 24) % 24; // (an hour pinned: the F7 panel's Sun preview, or a debug run; only where the circuit has its light probe)
     const cfg = race && race.cfg;
     if (!cfg || !state.hdr || !state.base) return null;
-    const tod = cfg.tod, rate = +cfg.todRate || 0, def = tod == null || tod === 'track';
-    if (def && !rate) return null;
-    const T0 = todBase();
-    const h0 = def ? T0.hDef : +tod;
-    const run = race.startTime != null ? Math.max(0, (race.time || 0) - race.startTime) : race.time || 0;
-    return (((h0 + run * rate / 3600) % 24) + 24) % 24;
+    if (cfg.tod == null || cfg.tod === 'track') return null;
+    todBase();
+    return ((+cfg.tod % 24) + 24) % 24;
   }
   // the circuit's own light, kept when the time of day first changes it (applyLook clears it)
   function todBase() {
@@ -2000,13 +2034,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   // a light probe for the hour: by day the photographed one, dimmed with the sky; at twilight and at
   // night the painted sky, with the floodlights' lamps in it for the cars' paint and a wet road to show
+  const _gb = new THREE.Color();
   function todEnv(T0, e, keyI) {
     if (envRT) envRT.dispose();
     state.envE = skyUnits(e, 0, 0);
     const skyR = state.envE / (probeE(state.hdr) * RIG.fill);
     if (e >= 10) {
       const n = T0.w * T0.h, data = new Uint16Array(n * 4), toHalf = THREE.DataUtils.toHalfFloat, one = toHalf(1);
-      for (let i = 0; i < n; i++) { data[i * 4] = toHalf(T0.F[i * 3] * skyR); data[i * 4 + 1] = toHalf(T0.F[i * 3 + 1] * skyR); data[i * 4 + 2] = toHalf(T0.F[i * 3 + 2] * skyR); data[i * 4 + 3] = one; }
+      const gd = groundOf(GND.oc, GND.wet), half = T0.w * (T0.h >> 1);
+      for (let i = 0; i < half; i++) { const j = i * 3, v = gd.k * gd.sky * skyR * U.clamp((T0.F[j] * 0.2126 + T0.F[j + 1] * 0.7152 + T0.F[j + 2] * 0.0722) / Math.max(1e-6, gd.L), 0.4, 1.8); for (let q = 0; q < 3; q++) data[i * 4 + q] = toHalf(v * gd.c[q]); data[i * 4 + 3] = one; }
+      for (let i = half; i < n; i++) { data[i * 4] = toHalf(T0.F[i * 3] * skyR); data[i * 4 + 1] = toHalf(T0.F[i * 3 + 1] * skyR); data[i * 4 + 2] = toHalf(T0.F[i * 3 + 2] * skyR); data[i * 4 + 3] = one; }
       const t = new THREE.DataTexture(data, T0.w, T0.h, THREE.RGBAFormat, THREE.HalfFloatType);
       t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
       envRT = pmrem.fromEquirectangular(t);
@@ -2034,9 +2071,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         V[0].material.color.copy(FLOOD_C).multiplyScalar(Fh * 0.14 / Math.PI); // (lit tarmac, albedo about 0.14)
         V[1].material.color.copy(FLOOD_C).multiplyScalar(Fh * 0.22 / Math.PI); // (barriers, boards, stands)
         V[2].material.color.copy(FLOOD_C).multiplyScalar(keyI * 7 * rl); V[3].material.color.copy(FLOOD_C).multiplyScalar(keyI * 10 * rl); V[4].material.color.copy(FLOOD_C).multiplyScalar(keyI * 8 * rl); V[5].material.color.copy(FLOOD_C).multiplyScalar(keyI * 6 * rl); }
-      const su = skyMat.uniforms, a = su.alpha.value, gn = su.gain.value; su.alpha.value = 1; su.gain.value = state.envE / (Math.PI * RIG.fill * Math.max(1e-6, paintMeanL()));
+      const su = skyMat.uniforms, a = su.alpha.value, gn = su.gain.value, bt = _gb.copy(su.bot.value), gd = groundOf(GND.oc, GND.wet), pm = paintMeanL(); su.bot.value.setRGB(gd.c[0], gd.c[1], gd.c[2]).multiplyScalar(gd.k * pm); su.alpha.value = 1; su.gain.value = state.envE / (Math.PI * RIG.fill * Math.max(1e-6, paintMeanL()));
       envRT = pmrem.fromScene(envScene, 0.02);
-      su.alpha.value = a; su.gain.value = gn;
+      su.alpha.value = a; su.gain.value = gn; su.bot.value.copy(bt);
     }
     scene.environment = envRT.texture;
   }
@@ -2502,7 +2539,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // The floodlights' light on the track, from the table. They are brought up as the daylight goes, not switched on
     // at sunset: just after it the sky still gives more light than they do, and F1 25 at Abu Dhabi has a dark road under
     // a bright sky then (sky 20 times the road). F7 duskFlood: their share with the sun a degree up, all of it by 7 under,
-    // by even steps of the camera's in between, so on a running clock they take over as the sky fades and neither jumps.
+    // by even steps of the camera's in between, so from one hour to a later one they take over as the sky fades and neither jumps.
     // Their key comes from high up (60 degrees), their fill from many towers at once.
     const town = !!(state.tr && state.tr.gen2 && state.tr.gen2.city);
     const Fh = FLOOD_LUX[town ? 'town' : 'track'] / LUX * SV('calFlood', 1) * Math.pow(U.clamp(SV('duskFlood', 0.02), 1e-3, 1), 1 - U.smooth((1 - e) / 8));
@@ -2528,7 +2565,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // the grass and the gravel under floodlights: darker than the tarmac and a deeper olive green, as
     // photographed (2026-12-12, Bahrain 2014 and Losail night photos on Commons: grass about 0.4 to 0.6 of
     // pale tarmac, green/red 1.2, green/blue 2.4; it was brighter than the tarmac and nearly beige)
-    S3.uGNight.value.set(1 - SV('nightGrass', 0.45) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.35) * fl * (1 - U.smooth(e / 8)));
+    S3.uGNight.value.set(1 - SV('nightGrass', 0.45) * fl * (1 - U.smooth(e / 8)), SV('nightGrassGrey', -0.1) * fl * (1 - U.smooth(e / 8)));
     // (a street circuit's trees stand between lit fronts and lamps: they keep the day's leaf, not the dark olive of a wood beyond the lights)
     S3.uTNight.value.set((1 - SV('nightTree', 0.35) * fl * (1 - U.smooth(e / 8))) * (state.tr && state.tr.gen2 && state.tr.gen2.big ? 1 + 0.35 * fl * (1 - U.smooth(e / 8)) : 1), SV('nightTreeGrey', 0) * fl * (1 - U.smooth(e / 8)));
     if (MATS.gravel) { if (MATS.gravel.userData.col0 == null) MATS.gravel.userData.col0 = MATS.gravel.color.clone(); MATS.gravel.color.copy(MATS.gravel.userData.col0).multiplyScalar(1 - SV('nightGravel', 0.2) * fl * (1 - U.smooth(e / 8))); }
@@ -2608,8 +2645,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       towerFill(ambI);
     }
     // the light probe, when the hour has moved it far enough
-    const ek = e >= 10 ? 'h' + Math.round(e / (e > 24 ? 4 : 1.5)) : 'p' + Math.round(e * 2) + '_' + Math.round(fl * 10);
-    if (ek !== T0.envKey) { T0.envKey = ek; todEnv(T0, e, keyI); }
+    GND.oc = Math.round((state.ambOc || 0) * 2) / 2; GND.wet = (state.wetS || 0) > 0.4 ? 1 : 0;
+    const ek = (e >= 10 ? 'h' + Math.round(e / (e > 24 ? 4 : 1.5)) : 'p' + Math.round(e * 2) + '_' + Math.round(fl * 10)) + (e > 0 ? '_' + GND.oc + GND.wet : '');
+    if (ek !== T0.envKey) { T0.envKey = ek; todEnv(T0, e, keyI); GND.built = groundOf(GND.oc, GND.wet).k; }
   }
 
   // A harbour town's sky, made from the venue's sky photo once it has arrived. Monaco's race-day
@@ -9872,7 +9910,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '#ifdef USE_MAP',
           '    vMapUv = vImpUv;',
           '#endif',
-          '    vImpR = R; vImpF = objectNormal; vImpM = mr;',
+          // (how open a figure is to the light, by height: full at head and shoulders, little at the feet, where its neighbours,
+          // the ground and in a stand the row in front close it in. Kept in vImpM beside the mirror's sign)
+          '#ifdef IMP_STAND',
+          '    vImpR = R; vImpF = objectNormal; vImpM = mr * (impA.y > 0.5 ? 1.25 : 0.12);',
+          '#else',
+          '    vImpR = R; vImpF = objectNormal; vImpM = mr * (impA.y > 0.5 ? 1.3 : 0.4);',
+          '#endif',
           '    float ph = uv.x * 6.2832, fh = min(uv.y, 1.0), beh = fract(uv.x * 13.7);',
           '    transformed.xz += vec2(sin(uFanT * 1.2 + ph), cos(uFanT * 0.9 + ph * 1.7)) * 0.035 * fh;',
           '    transformed.y += beh > 0.8 ? max(0.0, sin(uFanT * 6.5 + ph * 3.0)) * 0.11 : 0.0;',
@@ -9886,10 +9930,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           '  { vec2 tp = vImpUv * 2048.0, dx = dFdx(tp), dy = dFdy(tp); float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));',
           '    if (impNs.b * (1.0 + max(lod, 0.0) * 0.25) < 0.5) discard; }',
           '#include <map_fragment>',
-          CROWD_TONE].join('\n'))
+          CROWD_TONE, '  diffuseColor.rgb *= min(1.0, abs(vImpM));'].join('\n'))
         .replace('#include <normal_fragment_maps>', [
           '#include <normal_fragment_maps>',
-          '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= vImpM;',
+          '  { vec2 nq = impNs.rg * 2.0 - 1.0; nq.x *= sign(vImpM);',
           '    vec3 wn = normalize(vImpR * nq.x + vec3(0.0, nq.y, 0.0) + vImpF * sqrt(max(0.0, 1.0 - dot(nq, nq))));',
           '    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }'].join('\n'));
     };
@@ -10319,7 +10363,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         let top = -1e9; for (let d = dl; d <= dr; d += 1) top = Math.max(top, Tracks.surfZ(tr, i, d));
         const deckY = top + 6.6, mid = (dl + dr) / 2;
         // two finishes: galvanised, or painted white (Monza's span over the start is white)
-        const steel = n % 2 ? '#e4e5e2' : '#7d858c', dark = n % 2 ? '#b9bcbd' : '#4d545b';
+        // (weathered white paint gives back about 0.6 of the light, not fresh paint's 0.78: facing a low sun the span was one flat, burnt-out shape)
+        const steel = n % 2 ? '#cbcdca' : '#7d858c', dark = n % 2 ? '#b9bcbd' : '#4d545b';
         const P = d => [tr.x[i] + tr.nx[i] * d, tr.y[i] + tr.ny[i] * d];
         // (the bridge's own frame: x along the track, z across it; mat() turns x to the track's heading)
         const [cx, cz] = P(mid), S = span + 3.2, H = 2.3;
@@ -11181,7 +11226,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.foot = { x: bd.cx, z: bd.cz, r: Ri, on: S3Low.value > 0 ? (C.woods ? 1 : 0.5) : 0, t: C.footT || [1.02, 1, 0.92] };
     const hz = {
       uHaze: S3.uFogCol, uSunDir: S3.uSunDir, uSunCol: S3.uSunOnly, uAmb: { value: new THREE.Color() },
-      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uSkyGrey: S3.uSkyGrey, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
+      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uFogNear: S3.uFogNear, uSkyGrey: S3.uSkyGrey, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
       uHazeD: { value: 7800 }, uHazeH: { value: Math.max(300, peak * 0.9) },
       uBump: { value: C.bump || (desert ? 0.42 : arid ? 1.15 : 1) }, uGully: { value: desert ? 0.3 : 0.62 },
       uRock: { value: C.rk ? new THREE.Vector3(...C.rk) : new THREE.Vector3(arid ? 0.12 : 0.3, arid ? 0.32 : 0.56, desert ? 0.5 : arid ? 0.85 : 0.7) },
@@ -11274,7 +11319,7 @@ void main() {
   // and the same valley fog as the plain in front, so no land is ever clearer than what is nearer
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fHi = smoothstep(20.0, 260.0, vH), fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
-  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), (1.0 - uSkyGrey) * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), (1.0 - uSkyGrey) * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * r3FogD(d) * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -11987,7 +12032,7 @@ void main() {
     red: [1, 0.23, 0.19, 0.85], amber: [1, 0.77, 0, 0.75], green: [0.25, 0.86, 0.47, 0.55],
   };
   // (scratch, not a new array per point each frame)
-  const NO_COL = [0, 0, 0, 0];
+  const NO_COL = [ACOL.amber[0], ACOL.amber[1], ACOL.amber[2], 0], _onLine = [0, 0, 0, 0];
   function updateAssist(a) {
     const show = a && a.mode !== 'off' && a.car;
     fx.assist.visible = !!show;
@@ -11996,38 +12041,38 @@ void main() {
     const tr = a.tr, car = a.car, prof = a.prof || tr.prof, mode = a.mode;
     const i0 = car.loc.i, v = car.speed, n = fx.assistN;
     const pos = fx.assist.geometry.attributes.position, cc = fx.assist.geometry.attributes.color;
-    const w = 0.45;
+    // (the colours fade into each other over a few metres and km/h, measured from where the car is between two points:
+    // switched point by point, the red end of the line hopped two metres at a time)
+    const w = 0.45, part = U.clamp(car.loc.s / tr.ds - i0, -1, 1);
     for (let k = 0; k < n; k++) {
       const i = (i0 + 3 + k) % tr.N;
       const brk = prof[(i + 1) % tr.N] < prof[i] - 0.05;
-      const slower = prof[i] < v - 3;
-      let c = null;
-      if (brk || slower) {
-        const dist = (k + 3) * tr.ds, need = F1.Raceline.brakeDist(car.spec && car.spec.phys, v, prof[i]);
-        c = need > dist - 10 ? ACOL.red : ACOL.amber;
-      } else if (mode !== 'brake') c = ACOL.green;
+      const slow = brk ? 1 : U.clamp((v - 2 - prof[i]) / 2, 0, 1), base = mode !== 'brake' ? ACOL.green : NO_COL;
+      let red = 0;
+      if (slow > 0) red = U.clamp((F1.Raceline.brakeDist(car.spec && car.spec.phys, v, prof[i]) - (k + 3 - part) * tr.ds + 14) / 8, 0, 1);
       const off = tr.line.off[i];
       const x = tr.x[i] + tr.nx[i] * off, z = tr.y[i] + tr.ny[i] * off;
       const hy = 0.03 + Tracks.surfZ(tr, i, off);
       pos.setXYZ(k * 2, x - tr.nx[i] * w, hy, z - tr.ny[i] * w);
       pos.setXYZ(k * 2 + 1, x + tr.nx[i] * w, hy, z + tr.ny[i] * w);
-      const fade = Math.min(1, k / 6) * (1 - Math.max(0, (k - n + 25) / 25));
-      const col4 = c || NO_COL;
-      for (let q = 0; q < 2; q++) cc.setXYZW(k * 2 + q, col4[0], col4[1], col4[2], col4[3] * fade);
+      const at = k - part, fade = U.clamp(at / 6, 0, 1) * (1 - U.clamp((at - n + 25) / 25, 0, 1)), A = ACOL.amber, R = ACOL.red;
+      const c0 = U.lerp(base[0], U.lerp(A[0], R[0], red), slow), c1 = U.lerp(base[1], U.lerp(A[1], R[1], red), slow), c2 = U.lerp(base[2], U.lerp(A[2], R[2], red), slow), c3 = U.lerp(base[3], U.lerp(A[3], R[3], red), slow) * fade;
+      cc.setXYZW(k * 2, c0, c1, c2, c3); cc.setXYZW(k * 2 + 1, c0, c1, c2, c3);
     }
     pos.needsUpdate = true; cc.needsUpdate = true;
     if (!a.marks) return;
     // (no closures made a frame: the helpers below take what they need)
-    const N = tr.N, ds = tr.ds, ML = fx.marks.length;
+    const N = tr.N, ds = tr.ds, ML = fx.marks.length, now = performance.now() / 1000;
     let nb = 0, nd = 6;
     for (const m of a.marks) {
       const dA = aheadOf(m.apex, i0, N, ds);
       if (dA > 330 && aheadOf(m.exit, i0, N, ds) > 330) continue;
       // (the bar where the braking curve meets the speed this car will really have there: js/raceline.js liveBar)
-      const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car) : -1;
+      const bI = m.brake >= 0 ? F1.Raceline.liveBar(tr, prof, m, car, now) : -1;
       if (bI >= 0 && aheadOf(bI, i0, N, ds) < 330 && aheadOf(bI, i0, N, ds) < dA && nb < 6) {
         const mk = fx.marks[nb++];
-        markOnLine(mk, tr, bI); mk.rotation.y = -Math.atan2(tr.ty[bI], tr.tx[bI]); mk.material.color.set(LINE.brake);
+        const P = F1.Raceline.linePoint(tr, bI, _onLine);
+        mk.visible = true; mk.position.set(P[0], 0.04 + Tracks.surfS(tr, bI * ds, P[2]), P[1]); mk.rotation.y = -P[3]; mk.material.color.set(LINE.brake);
       }
       if (mode !== 'full') continue;
       if (aheadOf(m.turnIn, i0, N, ds) < 330 && Math.abs(m.turnIn - m.apex) * ds > 14 && nd < ML) dotOnLine(fx.marks[nd++], tr, m.turnIn, LINE.turn, 0.9);
@@ -12445,11 +12490,10 @@ void main() {
     const tIn = performance.now();
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) {
-      const cfg = race && race.cfg, nf = !!(cfg && ((cfg.tod != null && cfg.tod !== 'track') || +cfg.todRate > 0));
-      // (a race held at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; one
-      // that runs on into the night keeps the sun's, and its towers light without shadows, as both
+      const cfg = race && race.cfg, nf = !!(cfg && cfg.tod != null && cfg.tod !== 'track');
+      // (a race at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; both
       // would need more texture units than a shader has)
-      const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && !(+cfg.todRate > 0) && (h >= 20 || h < 5);
+      const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && (h >= 20 || h < 5);
       F1.R3S.setFlood(nf);
       // (the towers' own fill needs a texture unit only the night-hour race has free: js/r3-shaders.js setTowerFill)
       state.towers0 = nf; state.nightCfg = null;
@@ -12501,9 +12545,7 @@ void main() {
     // (-1 and -2: a damaged car's own parts at each level. It goes back from the merged wheels and the mid level to
     // its separate wheels and the low-detail model, whose shaders nothing else draws with: left out
     // here, the first contact of a race built them on the spot, half a second and more for each.)
-    // (a clock that runs through the race: the other side of the day as well, at the near level)
-    const hours = pendRace && +pendRace.cfg.todRate > 0 ? [12, 0] : [];
-    const steps = (bodies.length ? [2, 1, 0, -1, -2] : [0]).concat(hours.flatMap(h => (bodies.length ? [2, 1, 0, -1, -2] : [0]).map(L => [L, h])));
+    const steps = bodies.length ? [2, 1, 0, -1, -2] : [0];
     // the scene as one step shows it (a detail level, an hour), every hidden object shown, for fn
     const pose = (step, fn) => {
       const L = Array.isArray(step) ? step[0] : step;
@@ -12717,7 +12759,6 @@ void main() {
         });
         shaderJob.drawn++;
       }
-      if (hours.length) { try { applyTod(pendRace); } catch (e) { /* as it stands */ } probeWarm(); }
       // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the
       // first tunnel of the race)
       probeKeepWarm();
@@ -13238,6 +13279,7 @@ void main() {
   const _postView = {}, _grade = [0.1, 0, 0.012];
   const _nearS = Array.from({ length: 8 }, () => [0, null, null]), _nearSel = [], _occList = [];
   const _occCars = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, h: 0, steer: 0 }));
+  const AFAR = new Set(['tv', 'heli', 'blimp', 'map']);
   const MOTION_FAR = new Set(['tv', 'load', 'orbit', 'free', 'top', 'map', 'heli', 'blimp']);
   const LENS_RAIN = new Set(['chase', 'tcam', 'nose', 'side', 'cockpit', 'helmet', 'far']);
   let ctxLost = false;
@@ -13335,7 +13377,10 @@ void main() {
     sun.target.position.set(0, 0, 0);
     sun.position.copy(state.sunDir).multiplyScalar(400);
     camera.updateMatrixWorld();
-    F1.R3Shadow.update(camera, state.sunDir);
+    // (a camera that films its car from afar has the sun's shadows laid round the car: js/r3-shadow.js longLens)
+    { let D = 0, low = 0; // (low: how far off the lower edge of the picture meets the ground the car stands on)
+      if (focusCar && AFAR.has(camMode)) { _camB.set(focusCar.x, carY(focusCar), focusCar.y); D = camera.position.distanceTo(_camB); const h = camera.position.y - _camB.y, a = Math.asin(U.clamp(h / Math.max(1, D), -1, 1)) + camera.fov * D2R / 2; low = h > 0 && a > 0.01 ? h / Math.sin(Math.min(a, 1.5)) : 0; }
+      F1.R3Shadow.update(camera, state.sunDir, D, low); }
     // the cars nearest the camera hide the sky from the road under them
     {
       // (the eight nearest kept in order in fixed slots as they are found, a tie keeping the car met
@@ -13383,6 +13428,7 @@ void main() {
       S3.uLitK.value = Eg / (CAM.lux / LUX); state.litE = Eg; if (state.wx) state.wx.light = Eg;
       S3.uSelfK.value = 1 / x; S3.uCityK.value = state.todOn ? Math.PI * SV('nightSpill', 1) * U.clamp(state.nightK || 0, 0, 1) / x : 0; S3.uDispK.value = 1 / Math.pow(x, 0.85);
       if (fx.assist) fx.assist.material.color.setScalar(S3.uDispK.value);
+      if (MATS.ghost) MATS.ghost.color.set(GHOST_COL).multiplyScalar(S3.uSelfK.value); // (the ghost car too: at a night race's setting its own colour burnt out to a white glow)
       // (what the meter aims for falls with the light, as a picture of dusk is a dark one: the key value of Krawczyk,
       // Myszkowski and Seidel 2005, 1.03 - 2 / (2 + log10(L + 1)), L the mean luminance of the scene in cd/m2, here 18 per
       // cent of the light on the ground over pi. Against clear midday it is 0.95 under cloud, 0.75 under floodlights and
@@ -13602,11 +13648,9 @@ void main() {
   // wash: the track, the stands and the cars' tyres at about a third of a race loaded at night, which
   // reads as the tyres missing the floodlights. Now a race on a fixed hour follows the sun (applyTod):
   // the night set once the sun is 2 degrees under the horizon (its light has gone at 1.2), the day's
-  // again above 1 degree under. Each change compiles the lit shaders once, as loading did; a race whose
-  // clock runs keeps the set it was loaded with (no rebuild mid-race), as before.
-  // (which set the hour wants: null where the race's clock runs, or nothing has to change)
+  // again above 1 degree under. Each change compiles the lit shaders once, as loading did.
+  // (which set the hour wants: null where nothing has to change)
   function nightWant(race) {
-    if (race && race.cfg && +race.cfg.todRate > 0) return null;
     const h = todHour(race);
     if (h == null) return state.nightCfg ? false : null;
     const T0 = todBase(), e = T0.emax * Math.sin(Math.PI * (h - 6) / 12);

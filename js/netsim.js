@@ -268,7 +268,7 @@
       // (somebody who only watches: no car here is theirs, and nothing of a car goes out)
       this.eyes = !this.host && !Object.values(cfg.who || {}).includes(this.me);
       if (cfg.grid && cfg.grid.length === N) this.grid(cfg.grid);
-      this.rules = cfg.rules && F1.NetRules ? F1.NetRules.make(this, cfg.rules) : null; // (games within the race, js/netrules.js)
+      this.rules = cfg.rules && games ? games(this, cfg.rules) : null; // (games within the race, js/netrules.js)
     }
     mine(c) { return this.who[c.id] === this.me; }
     grid(g) {
@@ -854,5 +854,6 @@
     Object.defineProperty(race, 'net', { value: net, enumerable: false, configurable: true });
     return net;
   }
-  F1.NetSim = { WATCH: true, drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, isCode, codeFor, air };
+  let games = null; // (js/netrules.js, when it is there: makes what `rules` is made of)
+  F1.NetSim = { games: f => { games = f; }, WATCH: true, drawn, is, fits, P, HZ, CAR_BYTES, HEAD, putCar, getCar, Body, Net, attach, field, cleanName, isCode, codeFor, air };
 })(typeof window !== 'undefined' ? window : globalThis);

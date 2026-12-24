@@ -35,8 +35,10 @@ stops, damage, retirements, penalties, contact, results.
 At the race time of now, not in the past, so that a car beside you is where it is. Its newest state is carried forward:
 speed, yaw rate, steering and pedals first, and from about a fifth of a second on it follows the road and the speed plan.
 What a newer state shows to have been wrong is taken out by a damped spring with limited speed and acceleration. A new
-state never moves a car; it only changes where the spring is heading. If nothing comes for 2.5 seconds, the host's AI
-takes the car over.
+state never moves a car; it only changes where the spring is heading. If nothing comes, the car
+goes on along the road. After 15 seconds of silence in a race the other side is given up: the host's AI takes a guest's car
+over, and a guest whose host is silent is told that the connection is lost and is back in the menu a few seconds later. From
+3 seconds on the guest reads that the connection to the host is weak. (`node tools/nettest.js silent`, in real time)
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
@@ -96,14 +98,14 @@ How these messages travel is separate from the rest: a "wire" is anything that c
 windows of one browser, for tests) and `cloudWire` (the room server) are there; open races have a wire of their own
 and a relay (below). Private rooms have none, so players whose routers allow no direct connection cannot join one.
 
-## The same race for all (js/netprint.js)
+## The same race for all (js/netprint.js, js/netsame.js)
 
 Nothing that decides how a race drives may come from one player's own settings.
 
 * **One place builds the race.** `RaceNet.cfg` throws away what js/game.js has put together from the player's settings and
-  takes `NetPrint.cfg`: the session's settings (the start message) and fixed values. Of the player's own only what is on
+  takes `NetSame.cfg`: the session's settings (the start message) and fixed values. Of the player's own only what is on
   the lists `OWN` and `OWN_AIDS` / `OWN_HELP` comes in: car setup, the tyre at the start, driving aids. A new setting
-  of a race is therefore *not* in a room until it is put into the session's settings and into `NetPrint.cfg`.
+  of a race is therefore *not* in a room until it is put into the session's settings and into `NetSame.cfg`.
 * **A print of the finished race.** `NetPrint.of(race)` reads weather, clock, rules, grid, physics (every F7 value), fuel
   and tyres, the circuit, its line, kerbs and speed plan, the AI drivers, the changes of the weather and the safety car
   from the race where it runs (the race's own thread, which sends it with 'ready'). Words are compared exactly, numbers
@@ -133,7 +135,7 @@ one of them, and compares prints and results. `node tools/playtest.js odd` plays
   else that has to change is told in a sentence, shown in the lobby (`ses.said`).
 * `NetPlay.rules(ses)` gives the lobby its rows: `{ key, group, name, say, vals, words, value, word, usual, other }`, those
   that matter in this set, with the values that can be chosen now. `other`: a guest must see it before pressing Ready.
-* A new rule: a line in `RULES`, its place in `NetPrint.cfg`, and if it changes the race in a way no part of the print
+* A new rule: a line in `RULES`, its place in `NetSame.cfg`, and if it changes the race in a way no part of the print
   shows, a part of its own there. `node tools/settest.js` then tests each of its values, `random` 300 sets.
 * From single player: weather with cloud cover and rain intensity, time of day, safety car (also
   always), mandatory pit stop (simulation, 5 laps or more), damage, crash physics (full damage). Not here: match my pace

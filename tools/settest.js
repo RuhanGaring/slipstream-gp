@@ -3,7 +3,7 @@
 //   node tools/settest.js [name ...]            (no name: clean, words, each)
 //   node tools/settest.js random [from] [to]    (random sets by number, 0 to 299: a set that fails can be run again alone)
 const fs = require('fs'), path = require('path'), vm = require('vm'), { F1, World, TRACK, table } = require('./nettest'), U = F1.U, S = JSON.stringify;
-for (const f of ['netrules', 'netset', 'netprint']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), { filename: f + '.js' });
+for (const f of ['netrules', 'netset', 'netprint', 'netsame']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), { filename: f + '.js' });
 const NS = F1.NetSet, P = F1.NetPrint, R = NS.RULES; let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const src = fs.readFileSync(path.join(__dirname, '../js/netplay.js'), 'utf8'), one = (r, a) => a[Math.floor(r() * a.length)];
 // (a kind's own rules in the race, the same lines js/netplay.js has)
@@ -37,7 +37,7 @@ function race(set, players, seed) {
   for (let i = 0; i < players; i++) { who[i] = i; names[i] = 'P' + i; codes[i] = 'PL' + 'ABCDEFGH'[i]; } if (s.kind === 'knockout') s.laps = Math.min(2, n - 1) || 1; else if (s.kind === 'attack') s.laps = 50; else if (s.laps > 2 && !(s.mandatory === 'on' && s.laps === 5)) s.laps = s.safetyCar === 'always' ? 3 : 2;
   const o = { rn: 1, cars, who, names, codes, grid: cars.map((_, i) => (i * 7 + seed) % n).filter((v, i, L) => L.indexOf(v) === i), hold: 1, seed: 1 + seed, track: TRACK, set: s }; for (let i = 0; i < n; i++) if (!o.grid.includes(i)) o.grid.push(i);
   const ru = raceRules(s); if (ru && ru.t) ru.t = 40;
-  const w = new World({ players, field: n, net: { D: 40, J: 12, loss: 0.02 }, netSeed: seed + 2, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, P.cfg(o, m, { track: TRACK, assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); if (ru) c.net.rules = ru; if (s.kind === 'attack') c.net.ghost = true; } });
+  const w = new World({ players, field: n, net: { D: 40, J: 12, loss: 0.02 }, netSeed: seed + 2, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(o, m, { track: TRACK, assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); if (ru) c.net.rules = ru; if (s.kind === 'attack') c.net.ghost = true; } });
   const p = w.M.map(A => P.of(A.race)), d = p.map(q => P.differs(p[0], q)).filter(Boolean), bad = []; if (d.length) bad.push('prints differ: ' + d);
   w.run(W => W.M.every(A => A.race.done)); const tb = w.M.map(A => table(A.race)); if (w.timeout) bad.push('it does not end'); if (tb.some(t => t !== tb[0])) bad.push('results differ: ' + tb.join(' | ').slice(0, 400)); const no = w.M.reduce((k, A) => k + A.net.bad, 0); if (no) bad.push(no + ' messages refused');
   return { bad, w, s };

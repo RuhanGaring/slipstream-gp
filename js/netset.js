@@ -1,7 +1,7 @@
 // Multiplayer: the rules of a race (docs/multiplayer.md). Every rule a host can set stands here once: its values, the one it
 // has by itself, when it matters, and what a player reads about it. Those single player has too take their values and words
 // from the same list as its race setup (js/data.js OPTIONS). A new rule needs a line in RULES and its place in
-// js/netprint.js cfg; the lobby, the message table and the tests (tools/settest.js) take it from here.
+// js/netsame.js cfg; the lobby, the message table and the tests (tools/settest.js) take it from here.
 // Loaded with the other files of multiplayer; nothing of it is used without a session.
 (function (G) {
   'use strict';

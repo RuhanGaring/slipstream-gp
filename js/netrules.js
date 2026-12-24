@@ -156,5 +156,5 @@
     }
   }
   // (called by js/netsim.js for a race that has cfg.net.rules)
-  F1.NetRules = { P, make: (net, r) => new Rules(net, r) };
+  NS.games((net, r) => new Rules(net, r)); F1.NetRules = { P };
 })(typeof window !== 'undefined' ? window : globalThis);
