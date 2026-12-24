@@ -472,6 +472,12 @@
     }
     return true;
   }
+  // where across the road the pit lane ends (NaN: it has no marked end)
+  function laneEnd(tr) {
+    const pit = tr.pit, i = Math.round(pit.sOut / tr.ds) % tr.N;
+    for (let q = 0; q < 12; q++) { const d = pit.off[(i - q + tr.N) % tr.N]; if (!isNaN(d)) return d; }
+    return NaN;
+  }
   // Leaving the pits: the speed he may have now, left metres short of the lane's end, to get round what comes after it. He
   // comes out at the edge of the road and stays there (see mergeLat), so a bend close behind the exit is driven on its own
   // tight way, not on the line, and he has to brake for it while still in the lane. (Monaco's first corner is 25 m past the
@@ -1473,7 +1479,11 @@
           if (ds > -60 && ds < 8 && Math.abs(o.loc.d - car.loc.d) < 4.5 && o.speed > car.speed) vt = Math.min(vt, Math.max(12, o.speed - 25));
         }
       }
-      control(race, car, i => (isNaN(pit.off[i]) ? tr.line.off[i] : pit.off[i]), vt, dt, aim);
+      // (looking past the end of the lane he aims at the place where it ends, and moves over to the line once he is on the road, see
+      // mergeLat. He used to aim at the line at once: with the line on the far side there, 9 m across, he swung out of the lane
+      // and had to turn back for the first bend, and on Tanjara Bay every second car leaving the pits spun)
+      const end = laneEnd(tr);
+      control(race, car, i => (isNaN(pit.off[i]) ? (isNaN(end) ? tr.line.off[i] : end) : pit.off[i]), vt, dt, aim);
       if (W ? p.u > W.n - 3 : isNaN(pit.off[car.loc.i])) { b.pit = null; car.inPit = false; b.bias = car.loc.d - tr.line.off[car.loc.i]; b.mergeLat = car.loc.d; }
     }
   }
