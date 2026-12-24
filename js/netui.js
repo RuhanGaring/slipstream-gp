@@ -13,7 +13,7 @@
   const keep = () => put('slip_net', me), now = () => performance.now();
   // where the player is on this screen: '' the first page or the lobby, 'join', 'answer', 'invite', 'joining', 'circuits', 'car',
   // 'modes', 'open' (the open races), 'report'. tab: the lobby's; open: the player whose line is opened; look: the circuit looked at; asked: came by a room's link
-  const V = { at: '', tab: 'grid', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, look: '', seen: '', rep: null, repDone: null, pub: false, words: '' };
+  const V = { at: '', tab: 'grid', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, look: '', keep: '', keepT: 0, seen: '', rep: null, repDone: null, pub: false, words: '' };
   const O = () => F1.NetOpen, M = () => F1.NetMod;
 
   // ---------- words ----------
@@ -153,7 +153,7 @@
     }
     // (the browser may ask whether the page may read what was copied; Ctrl V anywhere on the page always works)
     const paste = async then => { let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { V.err = ERR.paste; P.draw(); return; } then(t); };
-    const go = at => { V.at = at; V.err = ''; V.copied = ''; V.open = -1; V.look = ''; P.draw(); };
+    const go = at => { V.at = at; V.err = ''; V.copied = ''; V.open = -1; V.look = V.keep = ''; P.draw(); };
 
     // ----- what the player does -----
     const myself = () => ({ name: me.name, team: me.team, driver: me.driver, set: me.set });
@@ -309,6 +309,20 @@
       return E('div', 'mp-grid', { key: 'grid', 'data-shown': shown, vars: { '--rows': shown + 1 } }, H);
     }
     const kinds = s => (NP ? NP.KINDS.filter(k => KIND[k] && !(s.pub && O() && !O().allowed('kind').includes(k))) : ['race']);
+    // whole sets of rules, the first thing to choose: the game's own, and three places for one's own. To keep the present rules one
+    // says so first and then picks a place; a place with rules in it is asked for twice
+    function readySets(s) {
+      const L = NP && NP.sets && !s.pub ? NP.sets(s) : []; if (!L.length) return null;
+      const keeps = !!V.keep, sure = z => V.keep === z.id && now() - V.keepT < 3000, own = L.filter(z => z.own), on = L.find(z => z.on), z0 = L.find(z => z.id === V.look) || on, done = () => { V.keep = ''; me.set = s.set; keep(); P.draw(); };
+      const press = z => {
+        if (!keeps) { if (z.empty) { V.keep = 'any'; P.draw(); P.focusOn('set-' + z.id); return; } V.undo = null; NP.useSet(s, z.id); done(); return; }
+        if (!z.empty && !sure(z)) { V.keep = z.id; V.keepT = now(); P.draw(); setTimeout(P.draw, 3050); return; }
+        NP.keepSet(s, own.indexOf(z) + 1); done();
+      };
+      return E('section', 'mp-ready' + (keeps ? ' keeps' : ''), { key: 'ready', 'aria-label': 'Ready-made rules' }, E('div', 'mp-sets', { key: 'sets' }, L.map(z => { const e = E('div', 'mp-set' + (z.on ? ' on' : '') + (z.own ? ' own' : '') + (z.empty ? ' empty' : ''), { key: z.id, 'aria-pressed': !!z.on }, E('b', '', z.name), z.own && E('small', '', keeps ? (z.empty ? 'Keep here' : sure(z) ? 'Press again' : 'Replace') : z.empty ? 'Empty' : 'Yours'));
+        return keeps && !z.own ? e : it(e, 'set-' + z.id, () => press(z), { focus: () => { if (V.look !== z.id) { V.look = z.id; P.draw(); } } }); })),
+        E('div', 'mp-dfl', { key: 'say' }, p('mp-small', { role: 'status' }, keeps ? 'Pick a place for the present rules.' : z0 ? (z0.empty ? 'Nothing is kept here yet. Press to keep the present rules.' : z0.say.replace(/\.?$/, '.')) : 'Pick a set of rules, then change what you like.'), btn('keepset', keeps ? 'Cancel' : 'Keep these rules', () => { V.keep = keeps ? '' : 'any'; P.draw(); if (!keeps) P.focusOn('set-' + (own.find(z => z.empty) || own[0]).id); })));
+    }
     function rules(s) {
       const N = kinds(s), kind = s.set.kind || 'race', R = rulesOf(s).filter(r => r.group && !(s.pub && O() && O().fixed(r.key))), row = r => {
         const A = r.vals, at = A.indexOf(r.value), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; V.undo = null; s.setup({ [r.key]: v }); me.set = s.set; keep(); };
@@ -325,10 +339,10 @@
           L.map(([id, h, A]) => E('section', '', { key: id }, E('h3', '', h), A.map(seen))));
       }
       const at = G.find(g => g[0] === V.grp) || G[0], back = odd.filter(r => r.vals.length > 1), put = o => { s.setup(o); me.set = s.set; keep(); }, undo = V.undo && !back.length;
-      return E('div', 'mp-rules host', { key: 'rules' }, E('div', 'mp-kinds', { key: 'kinds' }, N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open),
+      return E('div', 'mp-rules host', { key: 'rules' }, readySets(s), E('div', 'mp-kinds', { key: 'kinds' }, N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open),
         E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(r => r.other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; P.draw(); }); }),
           (back.length > 0 || undo) && E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', undo ? 'All rules are the default ones.' : many), undo ? btn('undo', 'Undo', () => { const o = V.undo; V.undo = null; put(o); }) : btn('usual', 'Back to the defaults', () => { const { kind: _, ...o } = s.set; V.undo = o; put(Object.fromEntries(back.map(r => [r.key, r.usual]))); }))),
-        E('section', '', { key: at[0], 'aria-label': at[1] }, at[2].map(row)));
+        E('section', at[2].length > 8 ? 'long' : '', { key: at[0], 'aria-label': at[1] }, at[2].map(row)));
     }
     // the right side: the circuit, the rules in short, what to do now
     function circuit(s) {
@@ -522,7 +536,7 @@
       if (small && fresh) { const v = UI.items.findIndex(i => i.id === 'v0'); if (v >= 0) at = v; }
       if (UI.items.length) X.setFocus(at, true);
       if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 60; }
-      if (small) for (const w of root.querySelectorAll('.mp-tabs, .mp-filters')) { edges(w); w.onscroll = () => edges(w); }
+      if (small) for (const w of root.querySelectorAll('.mp-tabs, .mp-filters, .mp-sets')) { edges(w); w.onscroll = () => edges(w); }
       const f = [P.tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
       const b = el.querySelector('.m-bar .m-go'); if (b) { const g = P.act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
