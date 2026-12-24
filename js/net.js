@@ -448,7 +448,7 @@
       this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
-      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: 0.75, rainLv: 0.6, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
+      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: 0.75, rainLv: 0.6, safetyCar: s.safetyCar, tod: s.tod, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
     }
     // everybody has loaded (or has taken too long): the race's time begins
     go(late) {

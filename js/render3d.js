@@ -1852,7 +1852,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 
   // ---------- time of day ----------
   // The race's clock (Race setup > Time of day: race.cfg.tod is 'track' for the circuit's own light or
-  // an hour 0..24, and todRate how many times real time the clock runs, 0 standing still). A circuit's
+  // an hour 0..24, the same for the whole race: the clock does not run). A circuit's
   // light is a photograph taken at one hour (its HDR probe and sky); the other hours are made from it.
   // The sun follows a day arc through the probe's own sun, its light dimmed and reddened by the air it
   // crosses (Kasten-Young air mass, a stronger extinction for blue than for red). The sky's light falls
@@ -1972,12 +1972,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (G.__tod != null && state.hdr && state.base) return ((+G.__tod % 24) + 24) % 24; // (an hour pinned: the F7 panel's Sun preview, or a debug run; only where the circuit has its light probe)
     const cfg = race && race.cfg;
     if (!cfg || !state.hdr || !state.base) return null;
-    const tod = cfg.tod, rate = +cfg.todRate || 0, def = tod == null || tod === 'track';
-    if (def && !rate) return null;
-    const T0 = todBase();
-    const h0 = def ? T0.hDef : +tod;
-    const run = race.startTime != null ? Math.max(0, (race.time || 0) - race.startTime) : race.time || 0;
-    return (((h0 + run * rate / 3600) % 24) + 24) % 24;
+    if (cfg.tod == null || cfg.tod === 'track') return null;
+    todBase();
+    return ((+cfg.tod % 24) + 24) % 24;
   }
   // the circuit's own light, kept when the time of day first changes it (applyLook clears it)
   function todBase() {
@@ -2503,7 +2500,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // The floodlights' light on the track, from the table. They are brought up as the daylight goes, not switched on
     // at sunset: just after it the sky still gives more light than they do, and F1 25 at Abu Dhabi has a dark road under
     // a bright sky then (sky 20 times the road). F7 duskFlood: their share with the sun a degree up, all of it by 7 under,
-    // by even steps of the camera's in between, so on a running clock they take over as the sky fades and neither jumps.
+    // by even steps of the camera's in between, so from one hour to a later one they take over as the sky fades and neither jumps.
     // Their key comes from high up (60 degrees), their fill from many towers at once.
     const town = !!(state.tr && state.tr.gen2 && state.tr.gen2.city);
     const Fh = FLOOD_LUX[town ? 'town' : 'track'] / LUX * SV('calFlood', 1) * Math.pow(U.clamp(SV('duskFlood', 0.02), 1e-3, 1), 1 - U.smooth((1 - e) / 8));
@@ -12446,11 +12443,10 @@ void main() {
     const tIn = performance.now();
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) {
-      const cfg = race && race.cfg, nf = !!(cfg && ((cfg.tod != null && cfg.tod !== 'track') || +cfg.todRate > 0));
-      // (a race held at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; one
-      // that runs on into the night keeps the sun's, and its towers light without shadows, as both
+      const cfg = race && race.cfg, nf = !!(cfg && cfg.tod != null && cfg.tod !== 'track');
+      // (a race at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; both
       // would need more texture units than a shader has)
-      const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && !(+cfg.todRate > 0) && (h >= 20 || h < 5);
+      const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && (h >= 20 || h < 5);
       F1.R3S.setFlood(nf);
       // (the towers' own fill needs a texture unit only the night-hour race has free: js/r3-shaders.js setTowerFill)
       state.towers0 = nf; state.nightCfg = null;
@@ -12502,9 +12498,7 @@ void main() {
     // (-1 and -2: a damaged car's own parts at each level. It goes back from the merged wheels and the mid level to
     // its separate wheels and the low-detail model, whose shaders nothing else draws with: left out
     // here, the first contact of a race built them on the spot, half a second and more for each.)
-    // (a clock that runs through the race: the other side of the day as well, at the near level)
-    const hours = pendRace && +pendRace.cfg.todRate > 0 ? [12, 0] : [];
-    const steps = (bodies.length ? [2, 1, 0, -1, -2] : [0]).concat(hours.flatMap(h => (bodies.length ? [2, 1, 0, -1, -2] : [0]).map(L => [L, h])));
+    const steps = bodies.length ? [2, 1, 0, -1, -2] : [0];
     // the scene as one step shows it (a detail level, an hour), every hidden object shown, for fn
     const pose = (step, fn) => {
       const L = Array.isArray(step) ? step[0] : step;
@@ -13604,11 +13598,9 @@ void main() {
   // wash: the track, the stands and the cars' tyres at about a third of a race loaded at night, which
   // reads as the tyres missing the floodlights. Now a race on a fixed hour follows the sun (applyTod):
   // the night set once the sun is 2 degrees under the horizon (its light has gone at 1.2), the day's
-  // again above 1 degree under. Each change compiles the lit shaders once, as loading did; a race whose
-  // clock runs keeps the set it was loaded with (no rebuild mid-race), as before.
-  // (which set the hour wants: null where the race's clock runs, or nothing has to change)
+  // again above 1 degree under. Each change compiles the lit shaders once, as loading did.
+  // (which set the hour wants: null where nothing has to change)
   function nightWant(race) {
-    if (race && race.cfg && +race.cfg.todRate > 0) return null;
     const h = todHour(race);
     if (h == null) return state.nightCfg ? false : null;
     const T0 = todBase(), e = T0.emax * Math.sin(Math.PI * (h - 6) / 12);
