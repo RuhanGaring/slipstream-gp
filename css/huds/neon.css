@@ -6,7 +6,7 @@
 @font-face { font-family: 'H Neon'; src: url(../../assets/fonts/ui/saira.woff2) format('woff2'); font-weight: 100 900; font-stretch: 50% 125%; font-style: normal; font-display: swap; }
 
 #hud-skin, #hint, #fb, #touch {
-  --hr: calc(16 * max(.8px, min(100vw / 1920, 100vh / 1080)));
+  --hr: calc(16 * max(.64px, min(.8px, 100vw / 1600, 100vh / 900), min(100vw / 1920, 100vh / 1080)));
   --ground: #0a0712; --bk: rgba(10, 7, 18, .88);
   --ink: #fff; --ink-2: #c9c3d8; --ink-3: #a79fbb; --line: rgba(255, 255, 255, .16);
   --go: #c8ff2e; --you: #5b1fc4; --loss: #d81e3c; --best: #b04dff; --warn: #ffd21f; --info: #3f8cff;
@@ -16,7 +16,7 @@
   font: normal 450 calc(1.25 * var(--hr)) / 1.4 'H Neon', 'Segoe UI', sans-serif; font-stretch: 100%;
   letter-spacing: normal; word-spacing: normal; text-transform: none; text-align: start; text-shadow: none; white-space: normal; color: var(--ink);
 }
-body.compact #hud-skin, body.compact #hint, body.compact #fb, body.compact #touch { --hr: 16px; --cut: 14px; }
+body.mobile #hud-skin, body.mobile #hint, body.mobile #fb, body.mobile #touch { --hr: 16px; --cut: 14px; }
 body.compact #fb, body.compact #touch { font-size: 16px; }
 
 #hud-skin, #hint { font-variant-numeric: tabular-nums; } #hint { text-align: center; }

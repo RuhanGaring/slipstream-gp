@@ -672,7 +672,7 @@
   const drivers = (t, sel) => `<div class="drv">${t.drivers.map((d, i) => `<div class="${sel === i ? 'on' : ''}"><b>${d[3]}</b><span>${d[0]}<br><strong>${d[1]}</strong></span></div>`).join('')}</div>`;
   // where the car stands, live or as a photograph: its middle and its width in shares of the screen
   function standAt() {
-    const W = innerWidth, H = innerHeight, small = compact(), up = small && H > W, rem = 16 * Math.max(0.8, Math.min(W / 1920, H / 1080));
+    const W = innerWidth, H = innerHeight, small = compact(), up = small && H > W, rem = parseFloat(getComputedStyle(doc.documentElement).fontSize) || 16;
     const s = up ? 1 : small ? 0.58 : Math.min(0.67, 82 * rem / W), tall = s * W / 2.158 / H;
     return { s, x: up ? 0.5 : small ? 1 - s / 2 : 0.99 - s / 2, y: up ? 0.13 + tall / 2 : small ? 0.15 + tall / 2 : 1 - 18.25 * rem / H - tall / 2, a: W / H };
   }
