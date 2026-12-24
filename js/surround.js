@@ -365,7 +365,7 @@
       const u = dx * tr.nx[i] + dy * tr.ny[i] > 0 ? 1 : 0, v = -dx * tr.nx[j] - dy * tr.ny[j] > 0 ? 1 : 0, m = Math.max(3.6, (d - own(u, i) - own(v, j) - (Math.abs(tr.z[i] - tr.z[j]) + 0.2) / q.slope) / 2 - 0.4);
       for (const e of [-1, 0, 1]) { const p = mod(i + e, N), w = mod(j + e, N); if (shelf[u][p] > m) shelf[u][p] = m; if (shelf[v][w] > m) shelf[v][w] = m; }
     });
-    const sd0 = stream(tr.id, 'bumps'), p1 = sd0.R(0, 9), p2 = sd0.R(0, 9), amp = 0.42 * Math.min(1.1, 0.35 + K * 0.6), half = ds * 0.5 + 0.01, paved = (x, y) => (tr.s12.flat ? tr.s12.flat(x, y) : 0);
+    const sd0 = stream(tr.id, 'bumps'), p1 = sd0.R(0, 9), p2 = sd0.R(0, 9), amp = 0.42 * Math.min(1.1, 0.35 + K * 0.6), half = ds * 0.5 + 0.01;
     // height added to the graded ground at a point: nothing on the circuit's side of the barrier or on its first metre
     const relief = (x, y) => {
       let bi = -1, bd = 1e9, fr = 95; tr.hash.near(x, y, 120, i => {

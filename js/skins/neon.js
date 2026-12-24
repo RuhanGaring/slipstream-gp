@@ -549,10 +549,6 @@
   const q = (e, s) => e.querySelector(s), qa = (e, s) => [...e.querySelectorAll(s)];
   const time = t => (t ? U().fmtTime(t) : null);
   const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
-  // the game writes its race messages like a display: 'A > B  /  C' is read here as a sentence
-  // (a driver's three letters stay capitals)
-  const codes = () => { let c = codes.c; if (!c) { c = codes.c = new Set(); for (const t of F1.Data.TEAMS) for (const d of t.drivers) c.add(d[2]); } return c; };
-  const tidy = s => (plain(s).match(/\b[A-Z]{3}\b/g) || []).filter(x => codes().has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), nice(s)).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
   const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // figures: [value, unit, what it is, class]
   const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
@@ -641,9 +637,6 @@
   }
   // the items of a screen, in one strip
   function toStrip(scr, dress) { const s = h('div', 'strip'); scr.items.forEach((it, k) => { dress(it, k); s.appendChild(it.el); }); const b = q(scr.el, '.wk-body'); if (b) b.remove(); scr.el.appendChild(s); scr.nav = 'h'; return s; }
-  // the car's parts by name, as the damage list has them short
-  const PART = [[/^SUSP (F|R)(L|R)/, (m, a, b) => `Suspension ${a === 'F' ? 'front' : 'rear'} ${b === 'L' ? 'left' : 'right'}`], [/^(FRONT WING|SIDEPOD) (L|R)\b/, (m, a, b) => `${b === 'L' ? 'Left' : 'Right'} ${a.toLowerCase()}`]];
-  const part = s => { for (const [r, f] of PART) if (r.test(s)) return s.replace(r, f).replace(' LOST', ' lost'); return nice(s); };
   const after = (it, f) => { const o = it.onFocus; it.onFocus = () => { if (o) o(); f(); }; };
 
   function trackScreen(scr) {
@@ -808,8 +801,10 @@
     const K = safe ? ['#3f8cff', '#ffd21f', '#ff8a1f'] : ['#2bd66b', '#ffd21f', '#ff3b57']; cut(0, 14, K[0]); cut(14, 22, K[1]); cut(22, 34, K[2]); cut(34, 40, K[1]); cut(40, 60, K[0]);
   };
   const coach = (g, W, H, v) => { corner(g, W, H, 'off'); const on = isOn(v); g.globalAlpha = on ? 1 : 0.3; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, 6); g.lineTo(252, 6); g.lineTo(252, 50); g.lineTo(240, 62); g.lineTo(0, 62); g.fill(); lettering(g, 'Brake before the turn', 18, 41, { s: 21, b: 600, c: C.ground }); };
+  // (the car seen from above, as the Neon HUD draws it for the tyres: js/huds/neon.js, which need not be loaded here)
+  const CAR = ['M4 6L27 3v9L4 16z', 'M56 6L33 3v9l23 4z', 'M28.5 3h3L35 40H25z', 'M23 50l-9 9v26l8 13h2z', 'M37 50l9 9v26l-8 13h-2z', 'M25 42h10l3 34-5 32h-6l-5-32z', 'M12 110h36v9H12z'];
   const spotter = (g, W, H, v) => {
-    const k = H / 260; g.scale(k, k); const w = W / k, on = isOn(v), car = (x, c) => { g.save(); g.translate(x - 46, 34); g.scale(1.54, 1.54); g.fillStyle = c; for (const d of CAR.match(/ d="[^"]+"/g)) g.fill(new Path2D(d.slice(4, -1))); g.fillRect(2, 22, 10, 22); g.fillRect(48, 22, 10, 22); g.fillRect(0, 82, 12, 26); g.fillRect(48, 82, 12, 26); g.restore(); };
+    const k = H / 260; g.scale(k, k); const w = W / k, on = isOn(v), car = (x, c) => { g.save(); g.translate(x - 46, 34); g.scale(1.54, 1.54); g.fillStyle = c; for (const d of CAR) g.fill(new Path2D(d)); g.fillRect(2, 22, 10, 22); g.fillRect(48, 22, 10, 22); g.fillRect(0, 82, 12, 26); g.fillRect(48, 82, 12, 26); g.restore(); };
     car(w * 0.42, '#fff'); car(w * 0.42 - 128, '#8d86a3'); if (on) { g.fillStyle = '#ffd21f'; g.beginPath(); g.moveTo(0, 20); g.lineTo(18, 20); g.lineTo(32, 130); g.lineTo(18, 240); g.lineTo(0, 240); g.fill(); }
   };
   // the picture's edges: the same line, on as many points as the setting gives it

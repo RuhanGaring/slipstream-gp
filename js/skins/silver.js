@@ -738,7 +738,7 @@
     },
 
     loading(scr, c) {
-      const el = scr.el, o = c.opts, d = o.def, k = F1.Data.TEAMS.indexOf(o.team), q = s => { const x = $(el, s); return x ? x.innerHTML : ''; };
+      const el = scr.el, o = c.opts, d = o.def, k = F1.Data.TEAMS.indexOf(o.team);
       const ses = $$(el, '.ld-session span').map(x => x.textContent.replace(/\s*\/\s*/g, ', '));
       mast(el, ses.join(', '), 'Loading');
       const st = cells($(el, '.ld-stats')), cls = ['ld-km', 'ld-cn', 'ld-ot'];

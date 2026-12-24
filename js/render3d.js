@@ -5829,7 +5829,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const i0 = Math.max(0, Math.floor((x - R - x0) / C)), i1 = Math.min(nx - 1, Math.ceil((x + R - x0) / C)), j0 = Math.max(0, Math.floor((z - R - z0) / C)), j1 = Math.min(nz - 1, Math.ceil((z + R - z0) / C));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if ((x0 + i * C - x) ** 2 + (z0 + j * C - z) ** 2 < R * R) m[j * nx + i] = 1;
     };
-    for (const rd of site.roads) {
+    for (const rd of (F1.R3Harbour && F1.R3Harbour.roads(tr)) || site.roads) {
       if (rd.kind === 'rail' || rd.kind === 'steps') continue;
       const R = rd.w / 2 + 7;
       for (let k = 0; k < rd.pts.length - 1; k++) {
@@ -5889,10 +5889,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function* townRoadsG(tr, W2, add, M, inside) {
     const site = W2.town.site, N = tr.N, rnd = U.rng(5503);
     if (!site.net) return { side: [new Uint8Array(N), new Uint8Array(N)], list: [] };
-    const { nodes, edges } = site.net;
+    let { nodes, edges } = site.net;
     // (the tracer's polyline bends at each 8 m step: cut the corners twice over, ends kept)
     const round2 = P => { let q = P; for (let it = 0; it < 2; it++) { const o = [q[0]]; for (let k = 0; k < q.length - 1; k++) { const a = q[k], b = q[k + 1]; if (k > 0) o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]); if (k < q.length - 2) o.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(q[q.length - 1]); q = o; } return q; };
     if (!site.net.rounded) { for (const e of edges) e.pts = round2(e.pts); site.net.rounded = true; }
+    { const q = F1.R3Harbour && F1.R3Harbour.net(tr); if (q) { nodes = q.nodes; edges = q.edges; } } // (Harbour City: a street's end on the bare hill is left out)
     const road = new Acc(), kerb = new Acc(), pave = new Acc(), gut = new Acc(), mark = new Acc(true), white = col('#f4f4f0');
     const gy = (x, z) => Tracks.groundAt(tr, x, z);
     const lap = (x, z) => {   // where a point lies against the circuit
@@ -6764,7 +6765,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           }
         }
       }
-      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); }
+      if (HB && !GFX.lite) { yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b); yield* HB.pool(tr, add, hedge, mat, std, M); HB.points(tr, root, gy); } else if (HB) { const q = yield* HB.face(tr, gy, b); if (q) add(q, M.vcol, { cast: false }); }
       add((yield* geoOf(wl)), M.retWall || (M.retWall = std({ map: ashlar(), roughness: 0.9, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: true });
       add((yield* geoOf(cap)), M.concrete, { cast: true });
       add((yield* geoOf(hedge)), M.vcol, { cast: true }); add((yield* geoOf(doors)), M.vcol, { cast: true });
