@@ -146,11 +146,14 @@ length stands; the host can end the championship early. All machines get the fin
   browser keeps it (`slip_net_keys`, the last twenty rooms) and shows it when it comes back (`claim`). Nobody else is
   told it. If the old connection still talks after four seconds, the key counts as a copy and is ignored.
 - A car that the AI drives on for a player who has left still scores for that player.
-- The host's page reloads: guests are disconnected, and the race that was running is lost. The table, the settings, the
-  circuit and the room's code with its key are in the host's browser (`slip_net_room`, 12 hours), so that "Continue the
-  championship" opens the same room again. Guests who came in by a code have "Join the same room again" on their first page.
-- After each race the host names the fastest lap, the most places gained, and among the people the cleanest driver: the
-  fewest contacts, warnings and penalties, as each car's own machine tells them in the race (`after`).
+- The host is gone in the middle of a race (`ses.cut`, set by js/net.js before the race is closed): the race ends as it
+  stood. From three quarters of it on (`P.share`, the leader's distance, or the time gone of a time attack) it counts,
+  for the championship and for the wins against friends. Below that it does not, and the round is driven again. `after.cut` tells everybody.
+- The host's page reloads: the room (settings, circuit, code with its key, players' keys, the table, and every five seconds
+  how the race stands) is in the host's browser (`slip_net_room`). The same tab opens it again by itself when the page
+  went less than a minute ago (`comeback`, `slip_net_tab`); the race that was on is treated like one cut short, as it stood
+  up to five seconds before. Otherwise a championship can be continued from the first page for 12 hours, any other room
+  for a quarter of an hour (`saved`, `kept`). Leaving on purpose forgets the room, but not a championship under way.
 - Wins against each friend are counted in the player's own browser only (`slip_net_wins`), by the name the friend had.
 
 ## Quick messages and watching
