@@ -246,6 +246,16 @@
   const WHOM = is.text(16, /^[a-z0-9]{4,16}$/), CODE1 = is.text(900, /^slip-[\w-]+$/);
   const FROM_ROOM = [{ t: is.one('ok') }, { t: is.one('no'), why: is.one(...ROOM_NO) }, { t: is.one('join'), from: WHOM }, { t: is.one('answer'), from: WHOM, code: CODE1 }, { t: is.one('offer'), to: WHOM, code: CODE1 }].map(f => is.obj(f));
 
+  // ---------- what other files add to a room (js/netplay.js) ----------
+  // Net.plug(kind, { guest, host, take, enter, lost, start, back, end }): a message of its own and the moments of a session.
+  //   guest, host: the shape of what a guest, the host may send (netsim.js is, fits); without it that side may send nothing
+  //   take(ses, data, p): it has come and has that shape; p: the player it is from (on the host's machine), else null
+  //   enter(ses, p), lost(ses, p): on the host's; start(ses, o), back(ses), end(ses, why): on everybody's
+  // ses.tellAll(kind, data), ses.tellOne(id, kind, data) from the host, ses.toHost(kind, data) from a guest
+  const PLUGS = new Map(), fire = (what, ...a) => { for (const g of PLUGS.values()) if (g[what]) try { g[what](...a); } catch (e) { console.error('net:', e); } };
+  FROM_GUEST.x = FROM_HOST.x = is.row(is.any, is.text(12), is.any);
+  const plugged = (ses, side, m, p) => { const g = PLUGS.get(m[1]); if (!g || !g[side] || !g[side](m[2])) { ses.dropped++; return; } if (g.take) g.take(ses, m[2], p); };
+
   // ---------- a session ----------
   // host: its players (Map: number, player), itself number 0. A guest: one connection, and the lobby as the host tells it
   let S = null, beat = null;
@@ -260,6 +270,9 @@
       startBeat();
     }
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
+    tellAll(kind, data) { if (this.host) for (const p of this.players.values()) if (p.d) p.d.event(['x', kind, data]); }
+    tellOne(id, kind, data) { const p = this.host && this.players.get(id); if (p && p.d) p.d.event(['x', kind, data]); }
+    toHost(kind, data) { if (this.link) this.link.event(['x', kind, data]); }
     // ----- host: letting players in -----
     // an invitation for one player: { id, code }. It holds until it is used, or the session ends
     // (from: who in the room it is for; more: see Direct.gather)
@@ -306,6 +319,7 @@
         case 'loaded': if (this.race && m[1] === this.rn) { p.loaded = true; this.go(); this.tell(); } return;
         case 'back': if (m[1] === this.rn) { p.away = false; this.tell(); } return;
         case 'r': if (this.race && m[1] === this.rn && p.racing) this.race.mail({ e: m[2], from: p.id }); return;
+        case 'x': plugged(this, 'guest', m, p); return;
         case 'bye': p.d.close(); this.lost(p); return;
       }
     }
@@ -314,7 +328,7 @@
       let id = 1; while (this.players.has(id)) id++;
       if (id >= CFG.MAX) return this.refuse(p, 'full');
       p.id = id; this.players.set(id, p); this.seat(p, h);
-      p.d.event(['hi', id]); this.tell(); this.said = p.name + ' has joined'; changed();
+      p.d.event(['hi', id]); this.tell(); fire('enter', this, p); this.said = p.name + ' has joined'; changed();
     }
     // a player's name and car as they ask for it: a name nobody has, a car nobody has
     seat(p, m) {
@@ -429,7 +443,7 @@
       return true;
     }
     launch(o) {
-      this.race = new RaceNet(this, o); this.state = 'loading'; changed();
+      this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
       G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
@@ -450,12 +464,12 @@
     }
     lost(p, quiet) {
       if (p.id < 0 || this.players.get(p.id) !== p) return;
-      this.players.delete(p.id); if (!quiet) this.said = p.name + ' has left'; if (this.race) { this.race.gone(p.id, p.name); this.go(); }
+      this.players.delete(p.id); if (!quiet) this.said = p.name + ' has left'; if (this.race) { this.race.gone(p.id, p.name); this.go(); } fire('lost', this, p);
       this.tell();
     }
     // the race is behind this player: back in the lobby
     back() {
-      const R = this.race; this.race = null; if (R) R.shut();
+      const R = this.race; this.race = null; if (R) R.shut(); fire('back', this);
       if (this.host) { this.state = 'lobby'; this.doors(); const p = this.players.get(0); if (p) p.away = false; this.tell(); } else { this.state = 'lobby'; if (this.link) this.link.event(['back', this.rn]); changed(); }
     }
     // ----- a guest -----
@@ -485,6 +499,7 @@
         case 'late': if (this.race && m[1] === this.rn) { this.note = 'late'; this.race.stop('late'); } return;
         case 'r': if (this.race && m[1] === this.rn) this.race.mail({ e: m[2], from: 0 }); return;
         case 'no': this.end(['version', 'full', 'racing', 'kick', 'flood', 'bad'].includes(m[1]) ? m[1] : 'lost'); return;
+        case 'x': plugged(this, 'host', m, null); return;
         case 'end': this.end('host'); return;
       }
     }
@@ -542,7 +557,7 @@
       if (this.over) return;
       const R = this.race; this.over = true; this.why = why; this.shut(); if (S === this) S = null;
       if (this.learning) { this.learning = ''; F1.LearnJob.cancel(); }
-      Net.last = why; changed(); if (R) R.stop(why);
+      Net.last = why; fire('end', this, why); changed(); if (R) R.stop(why);
     }
     bye() { if (this.host) for (const p of this.players.values()) { if (p.d) p.d.event(['end']); } else if (this.link) this.link.event(['bye']); }
     leave() { if (this.over) return; this.bye(); this.end('left'); }
@@ -693,6 +708,7 @@
     can: () => (typeof RTCPeerConnection === 'undefined' ? 'This browser cannot connect players (it has no WebRTC).' : !(G.crypto && crypto.subtle) ? 'Multiplayer only works in the online version of the game.' : ''),
     host(me) { if (S) S.leave(); Net.last = ''; S = new Session(true, me); return S; },
     guest(me) { if (S) S.leave(); Net.last = ''; S = new Session(false, me); return S; },
+    plug(kind, g) { PLUGS.set(kind, g); },
     on(f) { listeners.add(f); return () => listeners.delete(f); },
     // an invitation in the page's address (#join=...): its code, once. Nothing is opened for it before the player clicks
     fromLink() { const m = /[#&]join=([\w-]+)/.exec(location.hash); if (!m) return ''; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* a file */ } return m[1]; },
