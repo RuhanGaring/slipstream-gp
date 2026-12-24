@@ -79,7 +79,7 @@ body { font: 500 max(2rem, 12px)/1.4 var(--font); color: var(--ink); background:
 :where(#screens) .card.f, :where(#screens) .gx-stage { --ink: #15181c; --ink-2: #414951; --ink-3: #4b545d; }
 
 /* the chosen thing: a graphite slab, a red head at its left, its right end cut */
-:where(#screens) .f { outline: none; }
+:where(#screens) .f { outline: none; } body.compact .m-bar .m-btn.f { outline: 3px solid currentColor; outline-offset: -7px; }
 :where(#screens) .words { display: flex; flex-direction: column; align-items: flex-start; }
 :where(#screens) .word { position: relative; display: flex; align-items: center; height: 6.4rem; margin: 0 0 0 -9.6rem; padding: 0 6.4rem 0 9.6rem; background: none; border: 0; color: var(--ink); font: 800 4rem/1 var(--font); text-transform: uppercase; white-space: nowrap; cursor: pointer; clip-path: polygon(0 0, 100% 0, calc(100% - 6.4rem * var(--t)) 100%, 0 100%); }
 :where(#screens) .word::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 7.2rem; background: var(--red); clip-path: polygon(0 0, 100% 0, calc(100% - 6.4rem * var(--t)) 100%, 0 100%); transform: translateX(-100%); }
