@@ -6,7 +6,7 @@
   'use strict';
   const F1 = G.F1;
   const store = {
-    get() { try { return JSON.parse(localStorage.getItem('slip_hints')) || {}; } catch (e) { return {}; } },
+    get() { try { const s = JSON.parse(localStorage.getItem('slip_hints')); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('slip_hints', JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
   const S = { seen: store.get(), t: 0, wait: 0, cur: null, el: null, offs: 0, wasOff: false, walls: 0, wallAt: -9, wasSpeed: 0, flash: false, askedHelp: false };

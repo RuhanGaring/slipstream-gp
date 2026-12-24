@@ -1460,10 +1460,17 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(tr.ty[0], tr.tx[0]));
       ctx.fillStyle = L.start; ctx.fillRect(-1.5, -L.startL / 2, 3, L.startL); ctx.restore();
     }
-    const cars = race.order.slice().reverse();
+    const cars = race.order.slice().reverse(), net = race.net;
+    if (net) { const z = c => (!net.man(c) ? 0 : c === race.player ? 2 : 1); cars.sort((a, b) => z(a) - z(b)); }
     for (const c of cars) {
       const [x, y] = S(c.x, c.y);
-      const isP = c.isPlayer;
+      const isP = net ? c === race.player && net.man(c) : c.isPlayer;
+      // (another person in a multiplayer race: a larger dot in the team's colour with a ring)
+      if (net && !isP && net.man(c)) {
+        const r = Math.max(L.carR * 1.3, L.meR * 0.8), w = Math.max(1.6, r * 0.38);
+        ctx.beginPath(); ctx.arc(x, y, r + w * 0.5, 0, 6.283); ctx.fillStyle = c.team.base === '#121417' ? c.team.accent : c.team.base; ctx.fill();
+        ctx.strokeStyle = '#0b0d12'; ctx.lineWidth = w + 2; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = w; ctx.stroke(); continue;
+      }
       ctx.fillStyle = isP ? L.me : c.team.base;
       ctx.strokeStyle = isP ? L.meEdge : (c.team.base === '#121417' || c.team.base === '#eef2f7' ? c.team.accent : L.carEdge);
       ctx.lineWidth = isP ? L.meW : L.carW;

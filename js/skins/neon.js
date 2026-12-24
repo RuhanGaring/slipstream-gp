@@ -582,8 +582,10 @@
   const night = v => { if (!B.host) return; if (v) { B.host.dataset.far = ''; B.host.style.setProperty('--night', v); } else { delete B.host.dataset.far; B.host.style.setProperty('--night', 0); } };
   // the prompts, for the way this skin's screens are driven
   const PAD = { ENTER: 'A', ESC: 'B', UD: 'D-PAD', LR: 'D-PAD', UDLR: 'D-PAD', QE: 'LB RB' }, KEYS = { UD: () => ic('up') + ic('down'), LR: () => ic('left') + ic('right'), UDLR: () => KEYS.UD() + KEYS.LR(), QE: () => 'Q E' };
-  const prompt = (k, t) => { const pad = F1.Game.usingPad; return `<span><span class="key">${pad ? PAD[k] || k : KEYS[k] ? KEYS[k]() : k}</span>${t}</span>`; };
-  function prompts(scr, L) { const f = q(scr.el, '.foot'); if (f) f.innerHTML = L.map(p => prompt(p[0], p[1])).join(''); }
+  // (names: what a screen's own keys are on a gamepad, js/ui.js padNames; a key with none is left out there)
+  const NOPAD = /^(0-9|[A-Z]|TAB|BKSP)$/;
+  const prompt = (k, t, names) => { const pad = F1.Game.usingPad; if (pad && names && names[k]) k = names[k]; else if (pad && NOPAD.test(k)) return ''; return `<span><span class="key">${pad ? PAD[k] || k : KEYS[k] ? KEYS[k]() : k}</span>${t}</span>`; };
+  function prompts(scr, L) { const f = q(scr.el, '.foot'); if (f) (f.again = () => { f.innerHTML = L.map(p => prompt(p[0], p[1], scr.padNames)).join(''); })(); }
 
   // ---------- home ----------
   const NAME = { net: 'Multiplayer Beta', career: 'Career', champ: 'Championship', quick: 'Quick race', last: 'Race again', daily: 'Daily race', weekend: 'Grand Prix weekend', tt: 'Time trial', gen: 'Circuit generator', spectate: 'Spectate', profile: 'Driver profile', 'career-new': 'New career', 'champ-new': 'New championship', settings: 'All settings', 'o-gfx': 'Graphics', 'o-snd': 'Sound', 'o-dsp': 'Display', 'o-aid': 'Race aids', controls: 'Controls' };
@@ -625,7 +627,7 @@
       if (k > 1 && band) { band.classList.remove('band'); band.classList.add('beside'); pane.appendChild(band); }
       pane.appendChild(strip);
     });
-    prompts(scr, [['QE', 'Tabs'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['M', 'Sound']].slice(0, F1.Game.usingPad ? 3 : 4));
+    prompts(scr, [['QE', 'Tabs'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['M', 'Sound']]);
   }
 
   // ---------- the way to a race: each choice in the strip ----------
@@ -663,7 +665,7 @@
   const drivers = (t, sel) => `<div class="drv">${t.drivers.map((d, i) => `<div class="${sel === i ? 'on' : ''}"><b>${d[3]}</b><span>${d[0]}<br><strong>${d[1]}</strong></span></div>`).join('')}</div>`;
   // where the car stands, live or as a photograph: its middle and its width in shares of the screen
   function standAt() {
-    const W = innerWidth, H = innerHeight, small = compact(), up = small && H > W, rem = 16 * Math.max(0.8, Math.min(W / 1920, H / 1080));
+    const W = innerWidth, H = innerHeight, small = compact(), up = small && H > W, rem = parseFloat(getComputedStyle(doc.documentElement).fontSize) || 16;
     const s = up ? 1 : small ? 0.58 : Math.min(0.67, 82 * rem / W), tall = s * W / 2.158 / H;
     return { s, x: up ? 0.5 : small ? 1 - s / 2 : 0.99 - s / 2, y: up ? 0.13 + tall / 2 : small ? 0.15 + tall / 2 : 1 - 18.25 * rem / H - tall / 2, a: W / H };
   }
@@ -993,7 +995,8 @@
       if (cats && (c === 'KeyQ' || c === 'PageUp')) { if (S) { if (S.at > 0) S.set(S.at - 1); } else { cats.go(at - 1, it.g != null); F1.Audio.ui.move(); } return true; }
       if (cats && (c === 'KeyE' || c === 'PageDown' || c === 'Tab')) { if (S) { if (S.at < n - 1) S.set(S.at + 1); } else { cats.go(at + 1, it.g != null); F1.Audio.ui.move(); } return true; }
       const t = tail.indexOf(it);
-      if (it === cats) { if (up) { enter(); return true; } return down; }
+      // (small layout: the strip is above the rows and the buttons below them, not both below)
+      if (it === cats) { if (small ? down : up) { enter(); return true; } return up || down; }
       if (t >= 0) {
         if (up) { inRows = true; step(memo || rows[0]); return true; } if (down) return true;
         if (lt) { step(t ? tail[t - 1] : cats || null); return true; } if (rt) { step(tail[t + 1]); return true; }
@@ -1001,8 +1004,8 @@
       }
       // (an option that does not apply now is not there: js/ui.js, S.setup)
       const L = rows.filter(x => !x.gone || x === it), r = L.indexOf(it);
-      if (r === 0 && up) return true;
-      if (r === L.length - 1 && down) { inRows = false; step(cats || tail[0]); return true; }
+      if (r === 0 && up) { if (small && cats) { inRows = false; step(cats); } return true; }
+      if (r === L.length - 1 && down) { inRows = false; step(small && tail[0] || cats || tail[0]); return true; }
       if (r >= 0 && up) { step(L[r - 1]); return true; } if (r >= 0 && down) { step(L[r + 1]); return true; }
       return false;
     };
@@ -1205,14 +1208,14 @@
     scr.nav = 'spatial';
     const old = scr.onKey, seed = by('gx-seed');
     scr.onKey = c => { if (old && old(c)) return true; if (items[UI2().UI.focus] === seed) { const d = c === 'ArrowUp' || c === 'KeyW' ? 1 : c === 'ArrowDown' || c === 'KeyS' ? -1 : 0; if (d) { seed.step(d); return true; } } return false; };
-    prompts(scr, [['LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(p => !F1.Game.usingPad || !/^(0-9|R|F|TAB)$/.test(p[0])));
+    prompts(scr, [['LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
   }
   // a saved circuit's outline as a circuit the stage can draw
   function outline(m) {
     if (OWN[m.id]) return; const P = Array.isArray(m.pts[0]) ? [].concat(...m.pts) : m.pts, n = P.length / 2, tr = { N: n, x: [], y: [], z: [], ds: m.km * 1000 / n, L: m.km * 1000, sectors: null, drs: [], apexes: [], plain: true };
     for (let i = 0; i < n; i++) { tr.x.push(P[i * 2]); tr.y.push(P[i * 2 + 1]); tr.z.push(0); } OWN[m.id] = tr;
   }
-  const savedMaps = () => { try { const L = JSON.parse(localStorage.getItem('slip_maps') || '[]'); return Array.isArray(L) ? L.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
+  const savedMaps = () => F1.UI.savedMaps();
   function genSavedScreen(scr) {
     const el = scr.el, act = q(el, '.gx-act'), empty = q(el, '.gx-empty'), F = F1.Profile, tabs = q(el, '.gx-tabs'); void F;
     if (empty) {
@@ -1220,7 +1223,7 @@
       const L = say(el, { title: 'No saved circuits', text: q(empty, 'p').textContent }); L.prepend(tabs); tabs.classList.add('gt'); el.appendChild(s); scr.nav = 'h'; prompts(scr, [['ENTER', 'Open'], ['TAB', 'Create'], ['ESC', 'Back']]); return;
     }
     const maps = savedMaps(), s = h('div', 'strip'); act.classList.add('ga');
-    qa(act, '.m-btn').forEach((b, k) => { const t = b.textContent; b.className = b.className.replace('m-btn', 'gb'); b.innerHTML = `<span class="key">${['T', 'N', 'X'][k]}</span><span data-label>${t}</span>`; });
+    qa(act, '.m-btn').forEach((b, k) => { const t = b.textContent; b.className = b.className.replace('m-btn', 'gb'); b.innerHTML = `<span data-label>${t}</span>`; b.prepend(F1.UI.keyCap(['T', 'N', 'X'][k], ['START', 'X', 'Y'][k])); });
     scr.items.forEach((it, k) => {
       const e = it.el, m = maps[k] || {}, b = q(e, 'b'), sm = qa(e, 'small').map(x => x.textContent), c = q(e, 'canvas'), n = h('div', 'tn'), t = h('div', 'tf', m.pts ? miniPts(m.pts) : ic('gen'));
       n.appendChild(b); t.appendChild(n); if (m.pts) outline(m); e.className = 'nt ctr'; e.textContent = ''; e.appendChild(t); c.hidden = true; e.appendChild(c);
@@ -1279,7 +1282,7 @@
   const debrief = d => { if (!d) return ''; const L = qa(d, '.db-l > span').map(x => `<li>${x.innerHTML}</li>`).join(''), pb = q(d, '.db-pb'), tip = q(d, '.db-tip'), tr = qa(d, '.db-tro'); return (L ? `<ul class="say-l">${L}</ul>` : '') + (pb ? '<p class="pb">Best result at this circuit</p>' : '') + tr.map(x => `<div class="won">${ic('trophy')}<div><b>${[...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')}</b><span>${q(x, 'span').innerHTML}</span></div></div>`).join('') + (tip ? `<p class="tip">${tip.innerHTML.replace(/^Tip: ([a-z])?/, (all, x) => (x || '').toUpperCase())}</p>` : ''); };
   function finish(scr, o) {
     const t = table(scr), its = scr.items; drop(scr); const e = say(scr.el, o); if (o.cls) e.classList.add(o.cls); scr.el.appendChild(t); actions(scr, its); scr.el.classList.add('over', 'fin'); scr.top = false;
-    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Scroll'], ['LR', 'Select'], ['ENTER', 'Confirm']]);
+    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['UD', 'Scroll'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Leave']]);
   }
   function resultsScreen(scr) {
     const el = scr.el, d = q(el, '.debrief'), me = q(el, 'tr.me'), pods = [1, 2, 3].map(k => q(el, '.pod.p' + k)).filter(Boolean);
@@ -1410,7 +1413,7 @@
     const old = scr.onKey, seed = items.find(i => i.step);
     // (the seed closes as soon as one goes up or down from it)
     scr.onKey = c => { if (seed.left && !/^(ArrowLeft|ArrowRight|KeyA|KeyD|Enter|Space)$/.test(c)) { seed.open(false); if (c === 'Escape' || c === 'Backspace') return true; } return old ? old(c) : false; };
-    prompts(scr, [[details ? 'UD' : 'LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details'], ...(details ? [['L', 'Hold']] : []), ['C', 'Copy id'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(p => !F1.Game.usingPad || !/^(0-9|R|F|E|L|C|TAB)$/.test(p[0])));
+    prompts(scr, [[details ? 'UD' : 'LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details'], ...(details ? [['L', 'Hold']] : []), ['C', 'Copy id'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
   }
 
   // ================= the skin =================
