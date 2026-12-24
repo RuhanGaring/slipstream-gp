@@ -243,7 +243,7 @@
       for (let d = 0; d < len; d += st) { const p = at(d + st / 2), t = gy(p[0], p[1]) + 0.22, v = 0.33 + 0.05 * r(); y = t; hedge.add(box, mat(p[0], t - 0.35, p[1], ry, st + 0.02, 0.7, 2.3), new THREE.Color(v, v * 0.95, v * 0.86)); if (Math.round(d / st) % 4 === 0) for (const e of [-1.35, 1.35]) hedge.add(box, mat(p[0] - tr.ny[i] * e, t + 0.15, p[1] + tr.nx[i] * e, ry, st * 4, 1.1, 0.28), rgb('#cfc5b1')); } void y; stairs++; next = s + 60 + 50 * r();
     }
     C.made = { terrace: Math.round(made), stairs };
-    yield* headland(tr, g, gy, b);
+    yield* headland(tr, g, gy, b); if (kept(g).rubble && !kept(g).tex) kept(g).tex = yield* rockMap(); // (a harbour without a headland has its breakwater's blocks all the same)
   };
 
   // The same for Low and below: the headland's face alone, as one geometry.
@@ -376,7 +376,7 @@
   // (one blob of leaves: a ball of eighty sides with its corners pushed about, light above and dark below)
   function blob(r, d, hx, hy, y, G0) { const g = new THREE.IcosahedronGeometry(1, d), p = g.attributes.position, at = new Map(); for (let e = 0; e < p.count; e++) { const key = [p.getX(e), p.getY(e), p.getZ(e)].map(v => v.toFixed(3)).join(); let s = at.get(key); if (!s) at.set(key, s = 0.78 + 0.44 * r()); G0.push([p.getX(e) * s * hx + G0.dx, y + p.getY(e) * s * hy, p.getZ(e) * s * hx + G0.dz, 0.42 + 0.58 * U.smooth((p.getY(e) * s + 0.8) / 1.5), p.getX(e), p.getY(e) + 0.35, p.getZ(e)]); } g.dispose(); }
   function drawRock(tr, root) {
-    const g = C.of(tr), D = g && kept(g).rock, RB = g && kept(g).rubble; if (!D || !root.add) return; kept(g).rock = kept(g).rubble = null; const S = F1.R3S, grp = new THREE.Group(); grp.name = 'harbourRock'; C.nRock = { face: D.P.length / 9, pines: D.pines.length, scrub: D.scrub.length };
+    const g = C.of(tr), D = g && kept(g).rock, RB = g && kept(g).rubble; if (!(D || RB) || !root.add) return; kept(g).rock = kept(g).rubble = null; const S = F1.R3S, grp = new THREE.Group(); grp.name = 'harbourRock'; C.nRock = D ? { face: D.P.length / 9, pines: D.pines.length, scrub: D.scrub.length } : { face: 0, pines: 0, scrub: 0 };
     const geo = (P, N, Q) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); return o; };
     // (what is smaller than the mesh: the rock picture laid on from the side it is seen from and from above, at nine metres, at two
     // and a half and, for what is far off, at forty; streaks drawn out downwards; grass where it is flat enough to hold earth)
@@ -399,18 +399,18 @@
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.52, roughnessFactor, smoothstep(0.45, 1.0, rkY));')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(rkM, 0.0)).xyz);');
     }; return S && S.patch ? S.patch(mR) : mR; };
-    const mesh = new THREE.Mesh(geo(D.P, D.N, D.Q), stoneM(0)); mesh.receiveShadow = true; grp.add(mesh); if (RB) { const m = new THREE.Mesh(geo(RB.P, RB.N, RB.Q), stoneM(1)); m.receiveShadow = true; grp.add(m); C.nRock.rubble = RB.P.length / 9; }
+    if (D) { const mesh = new THREE.Mesh(geo(D.P, D.N, D.Q), stoneM(0)); mesh.receiveShadow = true; grp.add(mesh); } if (RB) { const m = new THREE.Mesh(geo(RB.P, RB.N, RB.Q), stoneM(1)); m.receiveShadow = true; grp.add(m); C.nRock.rubble = RB.P.length / 9; }
     const r = U.rng(77), mL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }); if (S && S.patch) S.patch(mL);
     const inst = (list, make, tones) => {
       if (!list.length) return; const G0 = []; G0.dx = G0.dz = 0; make(G0); const P = [], N = [], Q = []; for (const v of G0) { P.push(v[0], v[1], v[2]); const l = Math.hypot(v[4], v[5], v[6]) || 1; N.push(v[4] / l, v[5] / l, v[6] / l); if (v[7]) Q.push(v[7] * 1.15, v[7] * 0.85, v[7] * 0.62); else Q.push(v[3], v[3], v[3]); }
       const m = new THREE.InstancedMesh(geo(P, N, Q), mL, list.length), o = new THREE.Object3D(), c = new THREE.Color(); list.forEach(([x, y, z, s, e, a, t], i) => { o.position.set(x, y, z); o.rotation.set(0.06 * Math.sin(a * 3), a, 0.06 * Math.cos(a * 5)); o.scale.set(s * e, s, s * e); o.updateMatrix(); m.setMatrixAt(i, o.matrix); c.set(tones[Math.floor(t * tones.length)]).multiplyScalar(0.8 + 0.4 * (t * 7 % 1)); m.setColorAt(i, c); });
       m.computeBoundingSphere(); m.receiveShadow = false; grp.add(m);
     };
-    inst(D.pines, G0 => {
+    if (D) inst(D.pines, G0 => {
       for (let q = 0; q < 5; q++) { const a = q / 5 * 6.283, b = (q + 1) / 5 * 6.283, T = [[a, 0.045, 0], [b, 0.045, 0], [b, 0.028, 0.72], [a, 0.045, 0], [b, 0.028, 0.72], [a, 0.028, 0.72]]; for (const [w, w1, y] of [T[0], T[2], T[1], T[3], T[5], T[4]]) G0.push([Math.cos(w) * w1 + 0.05 * y, y, Math.sin(w) * w1, 1, Math.cos(w), 0, Math.sin(w), 0.9]); }
       G0.dx = 0.05; blob(r, 1, 0.38, 0.17, 0.8, G0); G0.dx = 0.24; G0.dz = 0.1; blob(r, 0, 0.22, 0.12, 0.68, G0); G0.dx = -0.18; G0.dz = -0.14; blob(r, 0, 0.23, 0.12, 0.7, G0);
     }, ['#3f5230', '#4a5a33', '#38492c', '#55613a']);
-    inst(D.scrub, G0 => { blob(r, 0, 1, 0.62, 0.3, G0); }, ['#5d6640', '#6d6f48', '#4d5a36', '#77704e', '#566238']);
+    if (D) inst(D.scrub, G0 => { blob(r, 0, 1, 0.62, 0.3, G0); }, ['#5d6640', '#6d6f48', '#4d5a36', '#77704e', '#566238']);
     grp.traverse(q => { if (q.isMesh) { q.castShadow = false; q.matrixAutoUpdate = false; q.updateMatrix(); q.userData.noSplit = true; } }); root.add(grp);
   }
 
