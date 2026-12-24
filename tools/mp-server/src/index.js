@@ -3,6 +3,8 @@
 // that waits costs nothing; what must outlive a sleep hangs on the sockets themselves (serializeAttachment). No timers:
 // one alarm closes a room that was forgotten.
 import { DurableObject } from 'cloudflare:workers';
+import { modRoute, Mod } from './mod.js';
+export { Mod };
 
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/, FROM = /^[a-z0-9]{4,16}$/, KEY = /^[a-z0-9]{16,40}$/, LIFE = 3 * 3600 * 1000;
 const MAX_GUESTS = 24, MAX_LEN = 1500, MAX_GUEST = 6, MAX_HOST = 400;
@@ -15,7 +17,9 @@ function turnAway(why) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    // (moderation of the open races and the admin site, src/mod.js)
+    const its = await modRoute(request, env, ctx); if (its) return its;
     const url = new URL(request.url), m = /^\/room\/([^/]+)$/.exec(url.pathname);
     if (!m) return new Response('Slipstream rooms', { status: url.pathname === '/' ? 200 : 404 });
     const code = m[1].toUpperCase();
