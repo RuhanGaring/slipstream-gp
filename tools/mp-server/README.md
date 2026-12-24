@@ -29,13 +29,16 @@ the two secrets below is missing.
 Never put either of them into the repository or into a chat. To switch the open races off again, delete one of the two, or
 add a variable `OPEN_RACES` with the value `off`.
 
-Whether Cloudflare asks for a payment card before step 1 is not known here. If there is one on the account, set a budget
-alert under Billing: Cloudflare only sends a mail then, it does not stop the relay.
-
 ### What the relay costs
 
-It is free up to 1,000 GB a month for the whole account. After that a GB costs $0.05. Only what goes from Cloudflare to the
-players counts. Measured on the game's own messages, with an estimate for what the connection adds around them:
+It is free up to 1,000 GB a month for the whole account. Past that:
+
+- With a payment method on the account, each further GB costs $0.05 and goes on its bill. Cloudflare has no limit that stops
+  the relay by itself. A budget alert under Billing sends a mail and stops nothing.
+- Without one, Cloudflare's pages do not say what happens: not whether the relay stops, nor whether a payment method is
+  needed to create the key at all (looked up in December 2026).
+
+Only what goes from Cloudflare to the players counts. Measured on the game's own messages, with an estimate for what the connection adds around them:
 
 | Race | GB per hour of racing | GB per 1,000 hours of one player |
 | --- | --- | --- |
@@ -43,7 +46,7 @@ players counts. Measured on the game's own messages, with an estimate for what t
 | 4 players, 10 cars | 0.27 | 68 |
 | 8 players, 10 cars | 0.65 | 81 |
 
-Cloudflare has no limit that stops the relay there. So this server keeps an account (`RELAY` in `src/open.js`): each login
+So that it does not come to that, this server keeps an account (`RELAY` in `src/open.js`): each login
 it hands out is booked with its whole life of 50 minutes at the most a player uses, 0.29 GB for a host and 0.08 GB for a
 guest. At 600 GB booked in a month, or 1,500 logins in a day, it hands out no more. Races that are on go on, new ones are
 refused in plain words until the next month or day. Logins are renewed only for whoever is still in the race, and made void
