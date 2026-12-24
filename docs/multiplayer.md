@@ -31,8 +31,10 @@ stops, damage, retirements, penalties, contact, results.
 At the race time of now, not in the past, so that a car beside you is where it is. Its newest state is carried forward:
 speed, yaw rate, steering and pedals first, and from about a fifth of a second on it follows the road and the speed plan.
 What a newer state shows to have been wrong is taken out by a damped spring with limited speed and acceleration. A new
-state never moves a car; it only changes where the spring is heading. If nothing comes for 2.5 seconds, the host's AI
-takes the car over.
+state never moves a car; it only changes where the spring is heading. If nothing comes, the car
+goes on along the road. After 15 seconds of silence in a race the other side is given up: the host's AI takes a guest's car
+over, and a guest whose host is silent is told that the connection is lost and is back in the menu a few seconds later. From
+3 seconds on the guest reads that the connection to the host is weak. (`node tools/nettest.js silent`, in real time)
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
