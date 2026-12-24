@@ -2779,11 +2779,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       glowMesh.renderOrder = -9.5; glowMesh.frustumCulled = false; scene.add(glowMesh);
     }
     const sd = glowDir(), k = glowK(oc);
-    glowMesh.visible = k > 0.01;
+    glowMesh.visible = k > 0.01; glowMesh.userData.on = glowMesh.visible; F1.R3Post.skyGlow.c.setRGB(0, 0, 0);
     if (!glowMesh.visible) return;
     glowMesh.quaternion.setFromUnitVectors(_yUp, sd); glowMesh.scale.copy(skyMesh.scale); glowMesh.position.copy(skyMesh.position);
     const c = _goldC.copy(state.todOn && state.tod0 && state.tod0.sunC ? state.tod0.sunC : sun.color); c.multiplyScalar(1 / Math.max(1e-6, lumC(c))).lerp(WX_WHITE, 0.6);
     glowMesh.material.uniforms.c.value.copy(c).multiplyScalar(state.skyS / Math.PI * state.skyShow * k);
+    F1.R3Post.skyGlow.d.copy(sd); F1.R3Post.skyGlow.c.copy(glowMesh.material.uniforms.c.value); // (without the last pass the photo's own shader adds it, js/r3-post.js gradeInit)
   }
   const _yUp = new THREE.Vector3(0, 1, 0);
 
@@ -13366,7 +13367,7 @@ void main() {
     applyWeather(G.__wx || o.weather, dt); applyCarSky(); // (G.__wx: a debug weather, { rain, wet }, for the light-card test)
     updateSC(o.sc, dt, o.scAhead);
     // sky follows the camera; shadows follow the point of interest
-    skyMesh.position.copy(camera.position); if (glowMesh) glowMesh.position.copy(camera.position);
+    skyMesh.position.copy(camera.position); if (glowMesh) { glowMesh.position.copy(camera.position); glowMesh.visible = GFX.post && !!glowMesh.userData.on; }
     skyMat.uniforms.time.value = clock;
     if (deckMesh) { deckMesh.position.copy(camera.position); deckMat.uniforms.time.value = clock; }
     if (state.grass && state.grass.visible) F1.R3Grass.update(state.grass, camera, clock);
