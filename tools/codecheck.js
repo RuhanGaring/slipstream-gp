@@ -8,7 +8,8 @@
 //   node tools/codecheck.js --root DIR another folder (its own baseline)
 //
 // What it looks for (the word in front is the first part of the fault's name in the baseline):
-//   syntax       a file that does not parse
+//   conflict     what a merge leaves behind in any text file (<<<<<<<, |||||||, =======, >>>>>>>)
+//   syntax       a file that does not parse, the room server's (tools/mp-server) and sw.js included
 //   undefined    a name that is read and declared nowhere: a crash as soon as that line runs
 //   global       a name written without a declaration: a crash too, all files are strict
 //   module       F1.X read, and no file defines it: the branch behind it never runs
@@ -226,6 +227,16 @@ function analyse(ROOT) {
                     // name -> { text, size }
   const put = (kind, key, text, size) => { const id = kind + ' ' + key; if (ALLOW[id] || faults.has(id)) return; faults.set(id, { text, size }); };
 
+  // ----- what a merge left behind, in every text file git knows, also those a sparse checkout leaves out -----
+  const TEXT = ['js', 'mjs', 'cjs', 'css', 'html', 'json', 'jsonc', 'md', 'py', 'sh', 'txt', 'svg', 'webmanifest'].map(x => '*.' + x).concat('tools/mp-server');
+  const grep = how => { try { return git(['grep', '-nIE', ...how, '-e', '^(<{7}|>{7}|[|]{7})([^<>|]|$)', '-e', '^={7}[[:space:]]*$', '--', ...TEXT]).split('\n').filter(Boolean); } catch (e) { if (e.status === 1) return []; throw e; } };
+  const marks = new Map(), note = l => { const [, r, n, t] = /^(.+?):(\d+):([^]*)$/.exec(l); if (!marks.has(r)) marks.set(r, []); marks.get(r).push([+n, t]); };
+  if (tracked) { grep(['--untracked']).forEach(note); grep(['--cached']).filter(l => !onDisk(l.slice(0, l.search(/:\d+:/)))).forEach(note); } else grep(['--no-index']).forEach(note);
+  // (a line of seven = alone may underline a heading in a text)
+  for (const [r, at] of marks) if (at.some(m => m[1][0] !== '=') || !/\.(md|txt)$/.test(r)) put('conflict', r, `${r}:${at[0][0]} still holds the marks of a merge: "${at[0][1].slice(0, 30).trim()}"`);
+
+  // (the server is put online from here by itself, so it is read too)
+  for (const r of have) if (/^(tools\/mp-server\/.*\.m?js|sw\.js)$/.test(r) && !/node_modules/.test(r) && onDisk(r)) try { acorn.parse(read(r), { ecmaVersion: 'latest', allowHashBang: true, sourceType: r === 'sw.js' ? 'script' : 'module' }); } catch (e) { broken.push([r, e.message]); }
   for (const [r, why] of broken) put('syntax', r, `${r} is not valid JavaScript: ${why}`);
 
   // ----- plain names -----
