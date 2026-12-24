@@ -1,7 +1,12 @@
 {
   "name": "slipstream-rooms",
   "private": true,
-  "type": "module",
-  "scripts": { "deploy": "wrangler deploy", "check": "wrangler deploy --dry-run" },
-  "devDependencies": { "wrangler": "4.177.0" }
+  "scripts": {
+    "dev": "wrangler dev --local --port 8970 --ip 127.0.0.1 --var ORIGINS:http://localhost:8961",
+    "test": "node test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
 }

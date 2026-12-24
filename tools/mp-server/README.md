@@ -4,26 +4,22 @@ A small Cloudflare Worker with one Durable Object per room. It lets friends join
 link and an answer code. It only passes the messages with which two browsers find each other. The race never goes through
 it, so it cannot make a race slower, and it does not help players whose router blocks direct connections.
 
-**It has not been uploaded, and the game does not use it** (`CFG.cloud` in `js/net.js` is empty).
+The game uses it only when `CFG.cloud` in `js/net.js` holds its address. Without it, or when it cannot be reached, players
+join with a link and an answer code.
 
 ## Try it on this computer
 
-    npx wrangler dev --local --port 8970 --ip 127.0.0.1 --var ORIGINS:http://localhost:8961
-    node test.mjs
+    npm install
+    npm run dev
+    npm test
 
-`--local` needs no account and touches nothing outside this computer. Versions before 4.105 may refuse the
-`compatibility_date`.
+`--local` in the dev script needs no account and touches nothing outside this computer. The wrangler version is fixed in
+`package.json`.
 
-## Upload it from the browser, a phone will do (the owner does this)
+## Upload it (the owner does this)
 
-1. dash.cloudflare.com, signed in to the account the server belongs to: Workers & Pages, Create application, GitHub, and
-   pick this repository.
-2. Project name `slipstream-rooms` (it must match `name` in `wrangler.jsonc`), no build command, deploy command
-   `npx wrangler deploy`, root directory `tools/mp-server`. Save and deploy.
-3. Settings, Build, Build watch paths: include `tools/mp-server/*`, so that a push of the game does not build it again.
-4. The address goes into `CFG.cloud` in `js/net.js`, with `wss://` in front.
-
-## Or from this computer
+Either from the Cloudflare dashboard, connected to the GitHub repository: root directory `tools/mp-server`, no build
+command, deploy command `npx wrangler deploy`. Or from this computer:
 
 1. See which account this computer is signed in to. It may be the one of another project:
 
@@ -40,12 +36,12 @@ it, so it cannot make a race slower, and it does not help players whose router b
 
        npx wrangler deploy
 
-6. Put the address into `CFG.cloud` in `js/net.js`, with `wss://` in front, and publish the game. The part of the screen
-   that shows and takes a room code has still to be built.
+6. Put the address into `CFG.cloud` in `js/net.js`, with `wss://` in front, and publish the game.
 7. If this computer should go back to the other account, repeat step 2.
 
 ## Limits
 
-One host and at most 24 connections in a room, 6 messages from each guest, 1500 letters a message. A room closes when its
+One host and at most 24 connections in a room, 6 messages from each guest, 1500 letters a message. The host opens a room
+with a key of its own and can come back with it when its connection breaks. During a race the room lets nobody in. A room closes when its
 host leaves or after three hours. The sockets hibernate, and the sign of life is answered without waking the object, so
 an open lobby uses next to nothing of the free plan. The free plan's daily limits apply to the whole account.
