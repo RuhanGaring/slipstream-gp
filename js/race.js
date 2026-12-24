@@ -947,6 +947,7 @@
     if (power > 1.5) {
       race.fx.push({ type: 'car', x: best.x, y: best.y, power, car: a, other: b });
       if (F1.AI && F1.AI.onContact) F1.AI.onContact(race, a, b, power);
+      if (!N) F1.Stewards.contact(race, a, b, power); // (js/stewards.js: who caused it. A hit with another player's car is told by both machines)
       for (const c of [a, b]) {
         c.contactT = 1;
         if (!c.dm && race.sim && power > 9) {
@@ -1920,6 +1921,7 @@
         if (c.speed > c.topSpeed) c.topSpeed = c.speed;
       }
     }
+    F1.Stewards.step(race, yellowAt); // (where everybody is just before they touch)
     // car to car
     const cars = race.cars;
     for (let a = 0; a < cars.length; a++) {
@@ -2133,6 +2135,7 @@
   }
 
   function finish(race) {
+    F1.Stewards.close(race); // (contacts of the last seconds are ruled on before the times are added up)
     race.done = true;
     // classify: finished by time incl. penalties, then the rest by distance
     const fin = race.finishOrder.slice();

@@ -15,7 +15,7 @@ or a few names on the shared object `F1` (`F1.Race`, `F1.R3`, `F1.UI` ...). thre
 | Circuits | `tracks.js` (builder), `trackgen3.js` (front door of the generator), `trackgen2.js`, `trackopen.js`, `trackcity.js`, `trackharbour.js`, `circuitkit.js`, `surround*.js`, `realtracks.js`, `defaults.js` | the track object `tr`: centre line, widths, barriers, kerbs, heights, pit lane |
 | Car | `car.js`, `setup.js`, `damage.js`, `softbody.js` | one car's physics and its state `c` |
 | Drivers | `raceline.js`, `ai.js`, `gripmodel.js`, `learncore.js`, `bonn.js`, `aimem.js` | the racing line, the plan and the decisions `c.brain` |
-| Race | `race.js`, `netsim.js` | the race object: cars, clock, flags, pit stops, contact, result |
+| Race | `race.js`, `stewards.js`, `netsim.js` | the race object: cars, clock, flags, pit stops, contact, who caused a collision, result |
 | Threads | `simworker.js`, `thinkpool.js`, `softworker.js`, `gen2pool.js`, `learnjob.js` | nothing: they carry the parts above to other threads |
 | Game control | `game.js` | the frame loop, input, settings, saves, which state the game is in |
 | 3D picture | `render3d.js` and `r3-*.js` | the scene, the cars' models, light, weather, cameras, post-processing |
@@ -104,6 +104,7 @@ it to `tools/load.js` if the Node tools need it too.
 | Did the car's handling change? | `node tools/physsuite.js` |
 | Flashback, race thread | `node tools/fbtest.js`, `node tools/rewindtest.js` |
 | Damage, soft body, setup, weather | `node tools/dmgtest.js`, `softtest.js`, `setuptest.js`, `wxtest.js` |
+| Who caused a collision | `node tools/stewardtest.js` (staged contacts), `node tools/stewardraces.js OUTDIR` (whole races) |
 | Multiplayer | `node tools/nettest.js` (`LIST=1` lists the parts) |
 | Tunnels after a generator change | `node tools/tunneltest.js` |
 | Real circuits | `node tools/realcheck.js` |

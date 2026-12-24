@@ -9,6 +9,10 @@
   // the ways the game shouts are turned down to plain words where a sentence stands
   const calm = s => (/[a-z]/.test(s) ? s : upper(s.toLowerCase().replace(/\b(ai|abs|hud|fov|f1|drs|hdr|agx|fxaa|gp|q[123])\b/g, x => (x === 'agx' ? 'AgX' : x.toUpperCase())).replace(/ [lr](?= |$)/g, x => x.toUpperCase())));
 
+  // (in a message a driver's three letters stay capitals)
+  let codes = null;
+  const told = s => { codes = codes || new Set(F1.Data.TEAMS.flatMap(t => t.drivers.map(d => d[2]))); return (s.match(/\b[A-Z]{3}\b/g) || []).filter(x => codes.has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), calm(s)); };
+
   // (1 unit: 1 px at 1080p)
   const MINIMAP = { pad: 14, edge: 'rgba(12,5,8,.82)', edgeW: 11, line: '#fff', lineW: 3.5, start: '#fff', startL: 13, me: '#ff2d4a', meEdge: '#fff', meW: 2.5, meR: 6, carEdge: 'rgba(12,5,8,.9)', carW: 1.5, carR: 4 };
   const RED = '#ff5d50', GREEN = '#2fd07a', BLUE = '#4b9dff', YEL = '#ffd21f';
@@ -159,7 +163,7 @@
     },
     message(o) {
       const d = h('div', 'msg ' + (o.kind || '') + (o.who ? ' own' : ''), `<b>${o.text}</b>${o.sub ? `<span>${o.sub.includes('SETTINGS >') ? o.sub.replace('>', ',') : o.sub}</span>` : ''}`);
-      for (const x of qa(d, 'b,span')) x.textContent = o.own(calm(x.textContent));
+      for (const x of qa(d, 'b,span')) x.textContent = o.own(told(x.textContent));
       e.msgs.insertBefore(d, e.msgs.firstChild); while (e.msgs.children.length > 3) e.msgs.lastChild.remove();
       later(() => { d.classList.add('out'); later(() => d.remove(), 250); }, o.dur * 1000);
     },

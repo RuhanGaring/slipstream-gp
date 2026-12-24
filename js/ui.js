@@ -1415,6 +1415,7 @@
       { name: 'Flashbacks', say: 'Rewind after a mistake and drive it again. Not in qualifying', on: x => !x.tt && !x.watch, of: [0, 1, 3, 5, 10, 'inf'], get: R => (R.flashbacks == null ? 5 : R.flashbacks), set: (R, v) => { R.flashbacks = v; }, text: v => (v === 'inf' ? 'UNLIMITED' : v ? v + ' PER RACE' : 'OFF') },
       { ...OPT.safetyCar, on: x => !x.tt, get: R => R.safetyCar || 'on', set: (R, v) => { R.safetyCar = v; } },
       { ...OPT.mandatory, on: x => x.sim && !x.tt, needs: R => R.laps >= 5, apart: true, get: R => R.mandatory !== false, set: (R, v) => { R.mandatory = v; } },
+      { name: 'Collision penalties', say: 'Time penalties for causing a collision, for you and the AI drivers alike. Normal: a clear mistake that cost the other driver something. Strict: light contact and the first lap count in full', on: x => x.sim && !x.tt, of: ['off', 'normal', 'strict'], get: R => R.collisions || 'normal', set: (R, v) => { R.collisions = v; }, text: v => v.toUpperCase() },
       { ...OPT.damage, get: damageOf, set: (R, v, x) => { R[x.sim ? 'damage' : 'damageArcade'] = v; } },
       { ...OPT.crash, needs: (R, x) => damageOf(R, x) === 'full', get: R => (R.crash === 'beam' ? 'beam' : 'std'), set: (R, v) => { R.crash = v; } },
     ] },
