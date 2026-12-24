@@ -43,7 +43,9 @@
     },
     // the canvases in the size the HUD has now (the HUD size setting, the window)
     size() {
-      px = parseFloat(getComputedStyle(e.box).fontSize) / 16; e.px = px;
+      // (measured on a length: text stops shrinking at 12 px)
+      const probe = document.createElement('i'); probe.style.cssText = 'position:absolute;width:calc(1000 * var(--e))'; e.box.appendChild(probe);
+      px = (parseFloat(getComputedStyle(probe).width) || 1000) / 1000; probe.remove(); e.px = px;
       const touch = e.box.classList.contains('touch'); e.lw = Math.round((touch ? 195 : 316) * px); e.lg = F1.HUD.canvas(e.lamps, e.lw, Math.round(12 * px)); e.cg = F1.HUD.canvas(e.car, Math.round(56 * px), Math.round(88 * px));
       F1.HUD.canvas(e.map, Math.round((touch ? 120 : 216) * px), Math.round((touch ? 120 : 216) * px)); e.lit = e.heat = null;
       e.box.classList.toggle('tight', innerHeight / (F1.Game.settings.hudSize || 1) < 890 * px);
