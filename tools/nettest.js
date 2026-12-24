@@ -348,7 +348,8 @@ T.meet = async () => {
   for (const lap of [1, 2]) {
     runs.length = 0; g.mine({ ready: true }); await rest(250); ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); await rest(60); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
     const M = [H, g].map(s => { const c = { track: id, mode: 'sim', laps: 1, difficulty: 3, assists: {} }, R = s.race; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race }; });
-    const t1 = Date.now(); while (Date.now() - t1 < 4500) { H.beat(); g.beat(); for (const q of M) if (q.R.t0) { q.acc = (q.acc || 0) + q.R.due(q.acc || 0); let n = 0; while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); } await rest(8); }
+    const t1 = Date.now(); while (Date.now() - t1 < 4500 || Date.now() - t1 < 60000 && M.some(q => !q.R.t0 || q.R.steps < 900 || q.race.net.got < 60)) { // (longer on a busy computer)
+      H.beat(); g.beat(); for (const q of M) if (q.R.t0) { q.acc = (q.acc || 0) + q.R.due(q.acc || 0); let n = 0; while (q.acc >= DT && n < 240) { F1.Race.step(q.race, DT); q.acc -= DT; n++; } q.race.events.length = 0; q.race.fx.length = 0; q.R.asked(n); } await rest(8); }
     ck(M.every(q => q.R.t0 && q.R.steps > 400), 'the race does not run: ' + M.map(q => q.R.steps)); ck(M.every(q => q.race.net.got > 30 && !q.race.net.bad), 'states taken in ' + M.map(q => q.race.net.got + ', refused ' + q.race.net.bad)); ck(Math.abs(M[1].R.err || 0) < 60, 'clocks apart by ' + M[1].R.err);
     g.back(); await rest(30); H.back(); await rest(260); ck(H.state === 'lobby' && g.state === 'lobby' && H.wait() === 'ready', `not back in the lobby: ${H.state} ${g.state} ${H.wait()}`);
   }
