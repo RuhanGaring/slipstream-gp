@@ -20,6 +20,9 @@
     last: 20 * 60,             // s before the server closes it (three hours) in which no new race begins
     say: 1500,                 // ms between two words to the list
     tries: 4,                  // races quick join tries before it opens one
+    good: 150, most: 250,      // ms of ping to the host (there and back): up to where quick join looks first; beyond which nobody races
+    slow: 20, fine: 5,         // s in the lobby beyond P.most after which somebody only watches; s below it until they race again
+    relay: 20,                 // ms the way over the relay is taken to add to the list's figure, which is from the distance alone. In the lobby the ping is measured, over the relay as it is
     hidden: 300,               // s after which a hidden page lets go of the list
   };
 
@@ -62,8 +65,9 @@
     renew: is.obj({ tag: MARK, ice: ICE, life: LIFE }), closed: is.obj({ why: TXT }), remove: is.obj({ tag: MARK }), notice: is.obj({ n: is.int(0, 999) }),
   };
   // what the host and a guest of an open race say to each other beyond a private room's
-  const FROM_HOST = { who: is.row(is.any, is.list(0, 8, is.row(is.int(0, 7), MARK))), count: is.row(is.any, is.int(-1, 100000), is.one('', 'ready', 'time')), turn: is.row(is.any, ICE, LIFE, is.int(1, 65535), SDP), open: is.row(is.any, is.int(0, 2e4)) };
-  const FROM_GUEST = { turn: is.row(is.any, SDP) };
+  const CAR = is.row(is.any, is.int(1, 255), is.num(0.1, 10), is.num(0.1, 10)); // (race, downforce, drag: of a player's own setup, as shares of the car's)
+  const FROM_HOST = { car: CAR, far: is.row(is.any, is.list(0, 8, is.int(0, 7))), who: is.row(is.any, is.list(0, 8, is.row(is.int(0, 7), MARK))), count: is.row(is.any, is.int(-1, 100000), is.one('', 'ready', 'time')), turn: is.row(is.any, ICE, LIFE, is.int(1, 65535), SDP), open: is.row(is.any, is.int(0, 2e4)) };
+  const FROM_GUEST = { car: CAR, turn: is.row(is.any, SDP) };
 
   // ---------- why something did not work, and what to do next ----------
   const WHY = {
@@ -71,7 +75,7 @@
     server: 'The list of open races cannot be reached. Check your internet connection, or open a private room.', relay: 'The relay for open races is out of order at the moment. Try again later, or open a private room.', spent: 'Open races have used up their share of the relay for this month. Private rooms work as always.',
     full: 'That race has just filled up. Pick another one.', racing: 'That race has already started. Pick another one.', none: 'That race has just closed. Pick another one.', closed: 'That race does not let you in. Pick another one.', removed: 'You were removed from that race, so you cannot join it again.', failed: 'No connection to that race could be made. Pick another one.', met: 'Somebody you do not want to meet is in that race. Pick another one.',
     banned: 'You cannot use open races at the moment.', held: 'You cannot use open races for a while.', name: 'That name cannot be used in open races. Choose another one.', maintenance: 'Open races are closed for a short while. Try again later.', version: 'Your version of the game is out of date. Reload the page.', id: 'Open races do not work in this browser window. Try a normal one, not a private one.',
-    track: 'Open races use only the game\u2019s own circuits and generated ones. Choose another circuit.', old: 'An open race closes after three hours. You can open a new one.', shut: 'This open race was closed.', bad: 'Something in that race did not fit this version of the game. Pick another one.', wait: 'One moment, the last request is still under way.', lost: 'The connection to the host was lost.', host: 'The host has left, so the race is over.',
+    far: 'That host is too far away for a fair race. Pick another one.', track: 'Open races use only the game\u2019s own circuits and generated ones. Choose another circuit.', old: 'An open race closes after three hours. You can open a new one.', shut: 'This open race was closed.', bad: 'Something in that race did not fit this version of the game. Pick another one.', wait: 'One moment, the last request is still under way.', lost: 'The connection to the host was lost.', host: 'The host has left, so the race is over.',
   };
   WHY.taken = WHY.twice = WHY.server; WHY.kick = WHY.removed; WHY.noserver = WHY.server; WHY.noroom = WHY.none;
   const why = k => WHY[k] || (k && k !== 'left' ? WHY.failed : '');
@@ -143,7 +147,7 @@
 
   // ---------- hosting ----------
   const own = (ses, k, f) => { ses[k] = f; ses.pub.wraps.push(k); };
-  const inside = ses => ses.list().filter(p => !p.away), fit = ses => inside(ses).filter(p => p.trk === 'ok' && (p.prep | 0) >= 100), life = q => (q.till - now()) / 1000, lasts = q => life(q) >= (q.renewNo ? P.least : P.need);
+  const inside = ses => ses.list().filter(p => !p.away), near = ses => inside(ses).filter(p => !p.far), fit = ses => near(ses).filter(p => p.trk === 'ok' && (p.prep | 0) >= 100), life = q => (q.till - now()) / 1000, lasts = q => life(q) >= (q.renewNo ? P.least : P.need);
   function say(ses) {
     const q = ses.pub, s = ses.set; if (!ses.track) return null;
     return { track: ses.track.id, mode: s.mode, kind: s.kind, laps: s.kind === 'attack' ? 0 : s.kind === 'knockout' ? Math.max(s.field, ses.players.size) - 1 : s.laps, mins: s.kind === 'attack' ? s.mins : 0, field: Math.max(s.field, ses.players.size), n: Math.min(8, ses.players.size), st: ses.state === 'lobby' ? 'lobby' : 'race', left: q.startAt ? Math.max(0, Math.min(100, Math.round((q.startAt - now()) / 1000))) : -1, late: !!Net.late };
@@ -190,16 +194,24 @@
     const q = ses.pub, t = now(); if (ses.over || t - (q.tick || -1e9) < 240) return; q.tick = t;
     if (!ses.wire && !q.dead && ses.cloud && !ses.cloud.busy && t > (q.tryAt || 0)) { q.tryAt = t + Math.min(30000, 2000 * 2 ** (q.trys = Math.min(5, (q.trys | 0) + 1))); ses.openRoom(); } else if (ses.wire) q.trys = 0;
     if (ses.state === 'lobby' && q.closeAt && t > q.closeAt) { finish(ses, 'old'); return; }
-    count(ses, q, t); if (q.renewing && t - q.renewing > 20000) { q.renewing = 0; q.renewNo = t; }
+    pings(ses, q, t); count(ses, q, t); if (q.renewing && t - q.renewing > 20000) { q.renewing = 0; q.renewNo = t; }
     if (q.ice && !q.renewing && (life(q) < P.soon || q.two && life(q) < P.need)) renew(ses);
     if (q.renewNo && ses.state === 'lobby' && !q.renewing && life(q) < P.least) { finish(ses, 'spent'); return; }
     tellList(ses); if (q.quick) elsewhere(ses, q, t);
+  }
+  // Who is too far away to race: told to all, and only in the lobby. Whoever is in a race stays in it whatever the ping does
+  function pings(ses, q, t) {
+    for (const p of ses.players.values()) {
+      if (!p.d || ses.state !== 'lobby') { p.slowAt = p.fineAt = 0; continue; } const slow = p.rtt > P.most;
+      p.slowAt = slow ? p.slowAt || t : 0; p.fineAt = slow ? 0 : p.fineAt || t; if (!p.far && slow && t - p.slowAt > P.slow * 1000) p.far = true; else if (p.far && !slow && t - p.fineAt > P.fine * 1000) p.far = false;
+    }
+    const L = ses.list().filter(p => p.far).map(p => p.id), s = L.join(); if (s !== (q.farS || '')) { q.farS = s; q.far = L; ses.tellAll('open', ['far', L]); changed(); }
   }
   // When the race starts by itself
   function count(ses, q, t) {
     const set = (at, w) => { if (Math.abs((at || 0) - (q.startAt || 0)) < 400 && w === q.startWhy) return; q.startAt = at; q.startWhy = w; ses.tellAll('open', ['count', at ? Math.max(0, Math.round(at - t)) : -1, w]); changed(); };
     if (ses.state !== 'lobby') { q.two = 0; set(0, ''); return; }
-    const here = inside(ses), host = here.some(p => p.id === 0); if (here.length < 2 || !host || NP.of(ses).vote || !ses.track || !ses.track.print) { q.two = 0; set(0, ''); return; }
+    const here = near(ses), host = here.some(p => p.id === 0); if (here.length < 2 || !host || NP.of(ses).vote || !ses.track || !ses.track.print) { q.two = 0; set(0, ''); return; }
     if (!q.two) q.two = t; if (q.trackN !== ses.track.n) { q.trackN = ses.track.n; q.two = Math.max(q.two, t - (P.idle - 20) * 1000); } const F = fit(ses), ready = here.filter(p => p.d && p.ready).length;
     let at = q.two + P.idle * 1000, w = 'time'; if (ready) { const k = ready === here.length - 1 && F.length === here.length ? 'all' : 'two'; if (q.sure !== k) { q.sureAt = Math.min(k === 'all' && q.sure === 'two' ? q.sureAt : Infinity, t + P[k] * 1000); q.sure = k; } if (q.sureAt < at) { at = q.sureAt; w = 'ready'; } } else q.sure = '';
     // (it waits for a second one whose circuit has loaded, and for logins that last)
@@ -223,7 +235,7 @@
       }
       return O0.asked.call(ses, m, W);
     });
-    own(ses, 'wait', () => { if (!ses.track || !ses.track.print) return 'track'; const h = inside(ses), F = fit(ses); if (!h.some(p => p.id === 0)) return 'away'; if (h.length < 2) return ses.players.size > 1 ? 'away' : 'alone'; return F.length < 2 || !F.some(p => p.id === 0) || !lasts(q) ? 'loading' : ''; });
+    own(ses, 'wait', () => { if (!ses.track || !ses.track.print) return 'track'; const h = near(ses), F = fit(ses); if (!h.some(p => p.id === 0)) return 'away'; if (h.length < 2 && inside(ses).length > 1) return 'far'; if (h.length < 2) return ses.players.size > 1 ? 'away' : 'alone'; return F.length < 2 || !F.some(p => p.id === 0) || !lasts(q) ? 'loading' : ''; });
     // (only whoever is there and has the circuit; the others watch as soon as they can. Whoever has not said "ready" by then drives all the same)
     own(ses, 'start', () => {
       if (ses.state !== 'lobby') return false; if (ses.wait()) return false; const F = new Set(fit(ses).map(p => p.id)); ses.list = () => O0.list.call(ses).filter(p => F.has(p.id)); let ok = false; for (const p of ses.players.values()) if (!F.has(p.id)) p.racing = p.ready = false;
@@ -276,15 +288,21 @@
     return ses.over ? ses.why || 'failed' : ''; // (in, and out again at once: somebody they do not want to meet)
   }
   async function join(code) {
-    if (busy || Net.session && !Net.session.over) return WHY.wait; const n = ++turn; error = ''; busy = { what: 'join', text: 'Asking the host.' }; changed(); const w = await enter(String(code || '').toUpperCase()); if (n !== turn) return ''; busy = null; error = why(w); changed(); setTimeout(rest, 0); return error;
+    if (busy || Net.session && !Net.session.over) return WHY.wait; const to = all().find(r => r.code === String(code || '').toUpperCase()); if (to && to.why === 'far') return (error = WHY.far); const n = ++turn; error = ''; busy = { what: 'join', text: 'Asking the host.' }; changed(); const w = await enter(String(code || '').toUpperCase()); if (n !== turn) return ''; busy = null; error = why(w); changed(); setTimeout(rest, 0); return error;
   }
   // The best race to get into: in the lobby, with a place, near, and with people in it. None to be had: one of one's own
-  const worth = r => (r.ms == null ? 120 : r.ms) + (r.ms > 250 ? 400 : 0) - 25 * Math.min(6, r.people);
+  const worth = r => (r.ms == null ? 120 : r.ms) + (r.ms == null ? 200 : r.ms >= P.good ? 1000 : 0) - 25 * Math.min(6, r.people);
+  // The ping to the host whose lobby this is, as measured over the relay: a handful of questions, one after the other
+  async function measure(ses) {
+    const C = ses.clock, pong = ses.pong; let best = Infinity, n = 0; own(ses, 'pong', (t, pos) => { const r = now() - t; if (r >= 0 && r < 10000) { best = Math.min(best, r); n++; } pong.call(ses, t, pos); });
+    for (let k = 0; k < 40 && n < 5 && !ses.over; k++) { if (k < 5 && ses.link && ses.link.up) ses.link.event(['p', now(), Math.round(C.rtt)]); await new Promise(r => setTimeout(r, 100)); }
+    delete ses.pong; return best;
+  }
   const choice = not => { return all().filter(r => r.can && !r.racing && !not.has(r.code) && matches(r)).sort((a, b) => worth(a) - worth(b)); };
   async function quick(not) {
     if (busy || Net.session && !Net.session.over) return WHY.wait; const n = ++turn, tried = not instanceof Set ? not : new Set(); error = ''; busy = { what: 'quick', text: 'Looking for a race.' }; changed(); const out = w => { busy = null; error = why(w); changed(); setTimeout(rest, 0); return error; };
     try { await connect(); } catch (e) { return n === turn ? out(e.why || 'server') : ''; } if (n !== turn) return ''; if (!L.quick) return out('off');
-    for (let k = 0; k < P.tries; k++) { const r = choice(tried)[0]; if (!r) break; tried.add(r.code); busy = { what: 'quick', text: 'Joining a race on ' + r.track.name + '.' }; changed(); const w = await enter(r.code); if (n !== turn) return ''; if (!w) return out(''); if (FATAL.includes(w) && w !== 'bad' || w === 'many') return out(w); }
+    for (let k = 0; k < P.tries; k++) { const r = choice(tried)[0]; if (!r) break; tried.add(r.code); busy = { what: 'quick', text: 'Joining a race on ' + r.track.name + '.' }; changed(); let w = await enter(r.code); if (n !== turn) return ''; if (!w) { const s = Net.session, ms = s ? await measure(s) : 0; if (n !== turn) return ''; if (!s || s.over) w = s && s.why || 'failed'; else if (ms > P.most && ms < Infinity) { s.leave(); w = 'far'; } } if (!w) return out(''); if (FATAL.includes(w) && w !== 'bad' || w === 'many') return out(w); }
     busy = null; const f = view.filters, w = await host({ track: f.track && may(f.track) ? f.track : '', set: Object.assign({ laps: f.laps === 'long' ? 10 : f.laps === 'medium' ? 5 : 3 }, f.mode ? { mode: f.mode } : {}, f.kind && allowed('kind').includes(f.kind) ? { kind: f.kind } : {}) }), s = Net.session; if (!w && s && s.pub && s.host) { s.pub.quick = true; s.pub.tried = tried; } return w;
   }
   // Two who pressed the button at the same moment would each wait in a race of their own. Whoever is alone in one goes
@@ -295,27 +313,45 @@
   }
   function cancel() { if (!busy) return; turn++; busy = null; error = ''; const s = Net.session; if (s && s.pub && !s.over) s.leave(); changed(); setTimeout(rest, 0); }
 
+  // ---------- is every car within what a car can do? (js/netfair.js) ----------
+  // The physics are the same for everybody in every room (js/net.js, js/car.js). A setup is a player's own affair, but the
+  // others are told what it does to downforce and drag, for their machines to go by. q.fair: what this machine has found
+  function fairStart(ses, o) {
+    const q = ses.pub, R = ses.race; q.fair = []; const cfg = R.cfg, out = R.out;
+    R.cfg = c => {
+      cfg.call(R, c); if (o.watch) return; c.net.fair = 1; const S = F1.Car.SPEC, a = c.setup && F1.Setup ? F1.Setup.apply(Object.assign({}, S), c.setup) : S, m = ['car', o.rn, +(a.ClA / S.ClA).toFixed(3), +(a.CdA / S.CdA).toFixed(3)];
+      if (ses.host) ses.tellAll('open', m); else ses.toHost('open', m);
+    };
+    R.out = m => { if (m.fair && Array.isArray(m.fair)) q.fair = m.fair; out.call(R, m); };
+  }
+  function carOf(ses, id, m) { const R = ses.race; if (!R || R.o.rn !== m[1]) return; const k = Object.keys(R.o.who).find(k => R.o.who[k] === id); if (k != null) R.mail({ fair: [+k, m[2], m[3]] }); }
+  // Cars that went faster than they can, as this machine saw it: [time, car, what, got, most, lap, how many cases]. A new list each time
+  const fair = ses => (ses && ses.pub && ses.pub.fair || []).map(r => r.slice());
+
   // ---------- messages between the players of an open race ----------
   Net.plug('open', {
     host: m => fits(FROM_HOST, m), guest: m => fits(FROM_GUEST, m),
     take(ses, m, p) {
       const q = ses.pub;
+      if (ses.host && q && m[0] === 'car') { carOf(ses, p.id, m); return; }
       if (ses.host) { if (!q || m[0] !== 'turn' || !p.renewId) return; const c = Net.Codes.read(m[1]); if (c.err || c.kind !== 1 || c.id !== p.renewId) return; p.renewId = 0; Promise.resolve(p.d.accept(c)).then(() => { if (q.todo) q.todo.delete(p.id); settled(ses); }, () => {}); return; }
       // (a friend who was in the lobby when its host made it an open race: from now on what comes in is a stranger's)
       if (!q) { if (m[0] !== 'open') return; ses.pub = fresh({ friend: true }); ses.pub.closeAt = now() + m[1] * 1000; guestWrap(ses); changed(); return; }
-      if (m[0] === 'open') q.closeAt = now() + m[1] * 1000; else if (m[0] === 'count') { q.startAt = m[1] < 0 ? 0 : now() + m[1]; q.startWhy = m[2]; } else if (m[0] === 'who') { q.marks = new Map(m[1]); if (m[1].some(([id, k]) => id !== ses.me && avoided(k))) { ses.bye(); ses.end('met'); return; } } else if (m[0] === 'turn') {
+      if (m[0] === 'open') q.closeAt = now() + m[1] * 1000; else if (m[0] === 'far') q.far = m[1]; else if (m[0] === 'car') carOf(ses, 0, m); else if (m[0] === 'count') { q.startAt = m[1] < 0 ? 0 : now() + m[1]; q.startWhy = m[2]; } else if (m[0] === 'who') { q.marks = new Map(m[1]); if (m[1].some(([id, k]) => id !== ses.me && avoided(k))) { ses.bye(); ses.end('met'); return; } } else if (m[0] === 'turn') {
         const c = Net.Codes.read(m[4]), d = ses.link; if (!d || !d.relay || c.err || c.kind !== 0 || c.id !== m[3]) return; q.ice = m[1]; q.till = now() + m[2] * 1000; d.renew(m[1], m[3], c).then(code => ses.toHost('open', ['turn', code]), e => console.warn('net: the relay login could not be renewed', e));
       } changed();
     },
-    enter(ses, p) { const q = ses.pub; if (!q) return; ses.tellOne(p.id, 'open', ['open', Math.max(0, Math.round((q.closeAt - now()) / 1000))]); if (q.startAt) ses.tellOne(p.id, 'open', ['count', Math.max(0, Math.round(q.startAt - now())), q.startWhy]); tellWho(ses); },
+    enter(ses, p) { const q = ses.pub; if (!q) return; ses.tellOne(p.id, 'open', ['open', Math.max(0, Math.round((q.closeAt - now()) / 1000))]); if (q.startAt) ses.tellOne(p.id, 'open', ['count', Math.max(0, Math.round(q.startAt - now())), q.startWhy]); if (q.far && q.far.length) ses.tellOne(p.id, 'open', ['far', q.far]); tellWho(ses); },
+    start(ses, o) { if (ses.pub) fairStart(ses, o); },
     lost(ses) { if (ses.pub) { settled(ses); tellWho(ses); } },
     end(ses, w) { if (!ses.pub) return; if (!busy && w && w !== 'left') error = why(w); setTimeout(rest, 0); },
   });
 
   // ---------- for the screen ----------
+  const NOTE = 'You are far from this host. Close fights will be less exact.';
   const view = { filters: { mode: null, kind: null, laps: null, track: null, free: null } };
   function all() {
-    const out = []; for (const r of L.races.values()) { if (avoided(r.mark) || Net.session && Net.session.pub && Net.session.pub.code === r.code && Net.session.host) continue; const free = Math.max(0, 8 - r.n), racing = r.st === 'race', w = free < 1 ? 'full' : racing && !r.late ? 'racing' : ''; out.push({ code: r.code, track: { id: r.track, name: nameOf(r.track) }, by: r.by, mode: r.mode, kind: r.kind, laps: r.laps, mins: r.mins, field: r.field, people: r.n, max: 8, free, racing, left: r.left < 0 ? null : Math.max(0, Math.round(r.left - (now() - r.got) / 1000)), ms: r.ms == null ? null : r.ms, can: !w, why: w }); }
+    const out = []; for (const r of L.races.values()) { if (avoided(r.mark) || Net.session && Net.session.pub && Net.session.pub.code === r.code && Net.session.host) continue; const free = Math.max(0, 8 - r.n), racing = r.st === 'race', ms = r.ms == null ? null : r.ms + P.relay, w = free < 1 ? 'full' : racing && !r.late ? 'racing' : ms > P.most ? 'far' : ''; out.push({ code: r.code, track: { id: r.track, name: nameOf(r.track) }, by: r.by, mode: r.mode, kind: r.kind, laps: r.laps, mins: r.mins, field: r.field, people: r.n, max: 8, free, racing, left: r.left < 0 ? null : Math.max(0, Math.round(r.left - (now() - r.got) / 1000)), ms, note: !w && ms >= P.good ? NOTE : '', can: !w, why: w }); }
     return out.sort((a, b) => b.can - a.can || a.racing - b.racing || worth(a) - worth(b) || (a.code < b.code ? -1 : 1));
   }
   const size = r => (r.kind === 'attack' ? r.mins > 8 ? 'long' : r.mins > 4 ? 'medium' : 'short' : r.laps > 8 ? 'long' : r.laps > 3 ? 'medium' : 'short');
@@ -324,7 +360,8 @@
   function look() { L.looking = true; if (Net.CFG.cloud && L.at !== 'open') { L.n = 0; connect().catch(() => {}); } }
   function leave() { L.looking = false; clearTimeout(L.t); if (L.at === 'down' || L.at === 'off') L.at = 'idle'; rest(); }
   function filter(o) { const f = view.filters; for (const k in o) if (k in f) f[k] = o[k] || null; changed(); }
-  function room(ses) { const q = ses && ses.pub; if (!q) return null; const L0 = ses.list(); return { people: L0.length, ready: L0.filter(p => p.id === 0 || p.ready).length, start: q.startAt ? Math.max(0, q.startAt - now()) : null, why: q.startWhy, closes: q.closeAt ? Math.max(0, q.closeAt - now()) : null, late: ses.state === 'lobby' ? L0.filter(p => !p.away && (p.trk !== 'ok' || (p.prep | 0) < 100)).map(p => p.id) : [] }; }
+  function room(ses) { const q = ses && ses.pub; if (!q) return null; const L0 = ses.list(), ping = ses.host ? null : Math.round(ses.clock.rtt) || null, far = q.far || [];
+    return { ping, far, note: far.includes(ses.me) ? `Your ping to the host is too high to race${ping ? ` (${ping} ms)` : ''}. You can watch.` : ses.host ? (far.length && far.length === L0.length - 1 ? 'The other players are too far away to race with you. Waiting for somebody closer.' : '') : ping >= P.good ? NOTE : '', people: L0.length, ready: L0.filter(p => p.id === 0 || p.ready).length, start: q.startAt ? Math.max(0, q.startAt - now()) : null, why: q.startWhy, closes: q.closeAt ? Math.max(0, q.closeAt - now()) : null, late: ses.state === 'lobby' ? L0.filter(p => !p.away && (p.trk !== 'ok' || (p.prep | 0) < 100)).map(p => p.id) : [] }; }
   let hid = 0; if (G.document && document.addEventListener) document.addEventListener('visibilitychange', () => { clearTimeout(hid); if (document.hidden) hid = setTimeout(() => { if (L.looking && !L.host && !L.join && !busy) { leave(); L.slept = true; } }, P.hidden * 1000); else if (L.slept) { L.slept = false; look(); } });
-  const O = F1.NetOpen = NP.open = { P, identity: null, notice: null, state, look, leave, filter, join, quick, cancel, host, make, may, tracks, allowed, fixed, limit, block, blocked: () => Object.keys(avoid()).length, unblockAll() { put('slip_net_avoid', {}); changed(); }, room, why, tagOf, markOf, names: { tidyName, badName, openName }, line: L };
+  const O = F1.NetOpen = NP.open = { P, fair, identity: null, notice: null, state, look, leave, filter, join, quick, cancel, host, make, may, tracks, allowed, fixed, limit, block, blocked: () => Object.keys(avoid()).length, unblockAll() { put('slip_net_avoid', {}); changed(); }, room, why, tagOf, markOf, names: { tidyName, badName, openName }, line: L };
 })(typeof window !== 'undefined' ? window : globalThis);

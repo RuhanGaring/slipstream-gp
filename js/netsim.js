@@ -269,6 +269,7 @@
       this.eyes = !this.host && !Object.values(cfg.who || {}).includes(this.me);
       if (cfg.grid && cfg.grid.length === N) this.grid(cfg.grid);
       this.rules = cfg.rules && F1.NetRules ? F1.NetRules.make(this, cfg.rules) : null; // (games within the race, js/netrules.js)
+      this.fair = cfg.fair && F1.NetFair && !this.eyes ? F1.NetFair.make(this, cfg.fair) : null; // (an open race among strangers: is what the others' cars do possible? js/netfair.js)
     }
     mine(c) { return this.who[c.id] === this.me; }
     grid(g) {

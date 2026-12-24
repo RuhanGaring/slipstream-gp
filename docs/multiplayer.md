@@ -115,8 +115,9 @@ session). A new kind of message has to be entered there or it is dropped. What f
   says so.
 
 Names are cut to 16 letters and only ever shown as text. Nothing received is run. The host can remove a player. What a
-modified game can still do: drive its own car as it likes, faster than the car could go for instance. It is a game among
-friends, not a league.
+modified game can still do: drive its own car as it likes, faster than the car could go for instance. In a private room
+nobody looks at that: it is a game among friends, not a league. In an open race the others' machines do ("A changed game",
+below).
 
 ## Between the races
 
@@ -260,7 +261,7 @@ Rewinds, pausing, moving the host to another player, driving in a race that is r
 
 `js/netopen.js` (`F1.NetOpen`) and `tools/mp-server/src/open.js`. A host makes a race open, it stands in a list, and
 anybody with the same version of the game can join it without a code. "Quick join" picks a race: in the lobby, with a free
-place, near, with people in it. When there is none it opens one, and two who did so at the same moment find each other: the
+place, near ("The ping", below), with people in it. When there is none it opens one, and two who did so at the same moment find each other: the
 younger race gives way. A private room is still what a host gets, and knows nothing of all this: what is different in an open
 race hangs on that one session (`ses.pub`, `hostWrap`, `guestWrap`).
 
@@ -284,10 +285,53 @@ The race starts by itself: 60 seconds after there are two, 15 when two are ready
 circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
 are short (10 laps or 12 minutes at most), so that a login lasts for them. An open race takes no new start after 2 hours 40.
 
+### The ping
+
+The list only knows about how far away a host is, so its figure is an estimate: the distance, plus `P.relay` for the way over
+the relay. In the lobby the ping is measured, and that goes over the relay as the race will.
+
+- Quick join takes races under 150 ms first, then those whose distance is not known, then those up to 250, never one beyond.
+  Once in the lobby it measures five times, and goes on to the next race when the best of them is over 250.
+- By hand anybody can join up to 250 ms. From 150 on they are told that close fights will be less exact.
+- Over 250 ms for more than 20 seconds in the lobby: not on the grid, they watch, and may race again after 5 seconds below it.
+- Nobody is thrown out of a running race for their ping.
+
+The ping is told by the guest's own game, as all of its clock is. A changed game can say too little; it then races with a car
+that the others see worse, which is its own loss as much as theirs.
+
+### A changed game
+
+`js/netfair.js` holds each car against what a car can do with these rules on this circuit. The host does so for the guests'
+cars, every guest for the host's. AI drivers are never looked at, nor a car the AI has taken over. It only writes down: nobody
+is slowed, shown out or banned by it. What it finds goes with a report, as `fast` in the race's evidence
+(`F1.NetOpen.fair(ses)`): `[time, car, what, got, most, lap, how many cases]`.
+
+| what | is it | got and most |
+| --- | --- | --- |
+| a | speed gained that engine and battery cannot give, added up over a straight | m/s too much, 0 |
+| c | cornered or braked harder than the tyres hold | m/s2 |
+| m | moved further than its own speed says | m too much, 0 |
+| l | a lap quicker than the circuit allows | s: the lap, the least there can be |
+| x | through a barrier, or a corner cut that its own game said nothing of | m gained, 0 |
+| j | from one place to another further on | m moved, the most |
+
+Several cases, at least 4 seconds apart, make a row (`P.need`); one never does. All of it counts in the owner's own race steps,
+which every state carries, so late, lost and disordered packets and a clock that is put right change nothing. Left out, with
+the 2.5 seconds after: a gap of more than 0.6 seconds, another car within 8 metres, a hit, a barrier at arm's length, the pit
+lane and its exit, being set back on the road, the safety car, before the start and after the finish.
+
+One bound fits all because everybody drives the same physics in every room. A setup is allowed, and each game tells the others what it does to
+downforce and drag. A changed game could lie there too, but only within what a setup can do, and less drag also counts as
+less downforce.
+
+`tools/cheattest.js` shows both sides: races of honest cars that must give no case at all, and cars that are changed in one way
+each. Its output says which of those are found and which are not.
+
 ## Tests
 
     node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch smooth
     TRACK=montaurele V=1 node tools/nettest.js race
     node tools/playtest.js         (the room: votes, championship, keys, messages)
     node tools/opentest.js         (open races, against the server's own code)
+    node tools/cheattest.js         (js/netfair.js: 20 clean races, then changed games; about an hour)
     node tools/modetest.js         (js/netrules.js, over whole races)

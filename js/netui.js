@@ -161,7 +161,7 @@
       // the lobby
       const T = s.track, why = s.host ? s.wait() : ''; head(left, s.host ? 'Your lobby' : 'Lobby', 'Beta'); wbox(left);
       if (NP) NP.ui.top({ Z, left, s, h, para, sub, row, opt, thumb, X });
-      const say = { track: 'Choose a circuit first.', away: 'Waiting for everybody to come back from the last race.', checking: 'Checking that everybody has the same circuit.', circuit: 'Not everybody has this circuit. The list on the right says who.', alone: 'Invite at least one player.', loading: s.host && s.list()[0].prep < 100 ? `Loading the circuit here, ${s.list()[0].prep} %.` : 'A player is still loading the circuit. The list says who.', ready: 'Waiting until everybody is ready.' };
+      const say = { track: 'Choose a circuit first.', away: 'Waiting for everybody to come back from the last race.', checking: 'Checking that everybody has the same circuit.', circuit: 'Not everybody has this circuit. The list on the right says who.', alone: 'Invite at least one player.', far: 'The other players are too far away to race with you.', loading: s.host && s.list()[0].prep < 100 ? `Loading the circuit here, ${s.list()[0].prep} %.` : 'A player is still loading the circuit. The list says who.', ready: 'Waiting until everybody is ready.' };
       if (s.host) {
         row(Z, left, 'start', 'Start the race', why ? say[why] : 'Everybody is ready', () => { if (!s.wait()) s.start(); else F1.Audio.ui.back(); }, { cls: 'nx-go' + (why ? ' off' : '') });
         const R = rooms() && s.cloud, up = R && R.state === 'open';
