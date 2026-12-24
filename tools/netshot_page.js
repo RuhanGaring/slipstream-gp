@@ -58,7 +58,7 @@
     'lobby-watch': () => { room({ me: 2, n: 4, who: { 0: { away: true, ready: false }, 1: { away: true, ready: false }, 3: { away: true, ready: false }, 2: { ready: false, prep: 40 } }, play: (s, q) => { q.on = 1; } }); at(''); },
     circuits: () => { room({ wait: '' }); at('circuits'); },
     'rules-usual': () => { room({ wait: '', set: { mode: 'arcade', laps: 3, field: 10, difficulty: 2, weather: 'dry', safetyCar: 'off', tod: 'track', damage: 'off' } }); at('rules', { grp: 'race' }); },
-    'rules-weather': () => { room({ wait: '', set: { weather: 'rain', rainLv: 1, todRate: 10 } }); at('rules', { grp: 'weather' }); },
+    'rules-weather': () => { room({ wait: '', set: { weather: 'rain', rainLv: 1 } }); at('rules', { grp: 'weather' }); },
     'rules-rules': () => { room({ wait: '' }); at('rules', { grp: 'rules' }); },
     rules: () => { room({ wait: '' }); at('rules', { grp: 'race' }); },
     'rules-guest': () => { room({ me: 2, play: (s, q) => { q.base = Object.assign({}, s.set, { laps: 5, weather: 'dry' }); } }); at('rules', { allRules: false }); },

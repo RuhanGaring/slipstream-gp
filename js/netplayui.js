@@ -109,10 +109,10 @@
     if (lay.wasW) waiting(ses, lay); const live = g.state === 'race' && !g.paused, s = [live, !!q.open, q.pick, !!g.spectate, mob].join(); if (s === lay.was) return; lay.was = s;
     lay.el.className = (g.state === 'loading' ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (lay.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', g.state === 'loading'); [...lay.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
-  NP.view = {
+  NP.show({
     paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) lay.el.remove(); lay = null; document.body.classList.remove('np-loads'); },
     feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
-  };
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
