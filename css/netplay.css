@@ -30,3 +30,28 @@
 #scr-net .np-pod span { font-size: calc(17 * var(--ax)); color: var(--ns); }
 #scr-net .np-pod em { margin-top: auto; font-style: normal; font-weight: 700; font-size: calc(34 * var(--ax)); line-height: 1.2; }
 #scr-net .np-p1 { min-height: calc(176 * var(--ax)); } #scr-net .np-p2 { min-height: calc(142 * var(--ax)); } #scr-net .np-p3 { min-height: calc(120 * var(--ax)); }
+/* quick messages in the lobby */
+#scr-net .np-talk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--ax)); }
+#scr-net .np-q { margin: 0; padding: calc(9 * var(--ax)) calc(12 * var(--ax)); }
+#scr-net .np-q > b { font-size: calc(18 * var(--ax)); }
+#scr-net .np-hint { margin-top: calc(10 * var(--ax)); }
+#scr-net .np-t { display: inline-block; margin-left: .6em; padding: .1em .55em; background: #f4f6f8; color: #14161b; font-size: .82em; }
+#scr-net .np-mute { grid-row: 3; }
+/* over the race: the list of messages, the watcher's bar */
+#np-race { position: fixed; inset: 0; z-index: 45; display: none; pointer-events: none; color: var(--ink, #fff); font: 600 15px/1.25 var(--font, 'Titillium Web', 'Segoe UI', sans-serif); }
+#np-race.show { display: block; }
+#np-race button { margin: 0; padding: 8px 14px; border: 0; border-radius: 0; background: var(--panel, rgba(14, 16, 22, .88)); color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+#np-race .np-says { position: absolute; left: 50%; bottom: 23%; transform: translateX(-50%); display: none; grid-template-columns: repeat(4, max-content); gap: 4px; }
+#np-race.open .np-says { display: grid; }
+#np-race .np-says > button { display: flex; align-items: center; gap: 10px; min-height: 40px; text-align: left; white-space: nowrap; }
+#np-race .np-says i { font-style: normal; opacity: .72; }
+#np-race .np-says > .on { background: #f4f6f8; color: #14161b; }
+#np-race .np-bar { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: none; gap: 4px; white-space: nowrap; }
+#np-race.watch .np-bar { display: flex; }
+#np-race .np-feed { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; }
+#np-race .np-feed > div { padding: 8px 16px; background: var(--panel, rgba(14, 16, 22, .88)); }
+#np-race .np-msg { display: none; position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(324px + env(safe-area-inset-right)); width: 54px; height: 40px; padding: 0; font-size: 13px; border: 1px solid rgba(255, 255, 255, .4); }
+body.mobile #np-race:not(.watch) .np-msg { display: block; }
+body.mobile #np-race .np-says { grid-template-columns: repeat(2, minmax(130px, max-content)); bottom: auto; top: 58px; }
+body.mobile #np-race .np-bar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+body.mobile #np-race .np-bar > button { min-height: 44px; }

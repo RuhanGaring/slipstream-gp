@@ -149,9 +149,20 @@ length stands; the host can end the championship early. All machines get the fin
   fewest contacts, warnings and penalties, as each car's own machine tells them in the race (`after`).
 - Wins against each friend are counted in the player's own browser only (`slip_net_wins`), by the name the friend had.
 
+## Quick messages and watching
+
+There is no free text anywhere: somebody in the room may be a stranger with the code, and nobody watches over what is
+said. A message is a number, 0 to 7, from the list `SAY` in js/netplay.js; the host checks it, limits each player to three
+at once and one more every 2.5 seconds, and hands it on with the number of the player who sent it. It stands at the
+player's name in the lobby and over the car's name tag in the race. A player can be muted, on one's own page only. Keys in
+the race: B, then 1 to 8 or the arrows and Enter; on a gamepad left and right on the D-pad, then down.
+
+Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
+and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
+
 ## What is not in it
 
-Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice or text chat.
+Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.
 
 ## Tests
 

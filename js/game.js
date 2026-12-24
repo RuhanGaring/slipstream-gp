@@ -403,6 +403,8 @@
       F1.Viewer.key(code);
       return;
     }
+    // (a multiplayer race's own keys first: js/netplay.js)
+    if (Game.net && Game.net.key && Game.state === 'race' && !Game.paused && Game.net.key(code)) return;
     // spectating: the viewer has the keys; Esc pauses as in a race
     if (Game.state === 'race' && !Game.paused && Game.spectate) {
       if (code === 'Escape') { pause(); return; }
@@ -498,7 +500,7 @@
       if (dir !== stick.dir) { stick.dir = dir; stick.t = now + 340; if (dir && !viewing) onKey(dir); }
       else if (dir && now > stick.t && !viewing) { stick.t = now + 120; onKey(dir); }
     }
-    if (viewing) {
+    if (Game.net && Game.net.pad && Game.state === 'race' && !Game.paused && Game.net.pad(pressed, viewing)) { /* js/netplay.js has used it */ } else if (viewing) {
       // replays and spectating: play or pause, change car, skip, leave
       if (pressed(0)) onKey('Space'); if (pressed(1)) onKey('Escape');
       if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
@@ -963,6 +965,7 @@
         ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(q.x - 20, q.y - 22, 40, 15);
         ctx.fillStyle = c.team.base === '#121417' ? c.team.accent : c.team.base; ctx.fillRect(q.x - 20, q.y - 22, 3, 15);
         ctx.fillStyle = '#f4f6f8'; ctx.fillText(c.driver.code, q.x + 1.5, q.y - 14.5);
+        if (Game.net && Game.net.tag) Game.net.tag(ctx, c, q.x, q.y - 22);
         ctx.globalAlpha = 1;
       }
     }
@@ -1015,6 +1018,7 @@
         ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(sx - 20, sy - 34, 40, 15);
         ctx.fillStyle = c.team.base === '#121417' ? c.team.accent : c.team.base; ctx.fillRect(sx - 20, sy - 34, 3, 15);
         ctx.fillStyle = '#f4f6f8'; ctx.fillText(c.driver.code, sx + 1.5, sy - 26.5);
+        if (Game.net && Game.net.tag) Game.net.tag(ctx, c, sx, sy - 34);
         ctx.globalAlpha = 1;
       }
     }
@@ -1953,6 +1957,7 @@
     if (F1.Viewer) F1.Viewer.hide(true);
     UIm.go('pause', { race: Game.race });
   }
+  Game.pause = pause;
   Game.showPause = () => UIm.go('pause', { race: Game.race });
   // the pause screen again, after a replay watched from it
   Game.backToPause = () => { if (F1.Viewer) F1.Viewer.hide(true); Game.paused = true; document.getElementById('shade').className = 'pause'; setBlur(true); UIm.go('pause', { race: Game.race }); };

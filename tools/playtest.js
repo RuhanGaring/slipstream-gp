@@ -28,7 +28,8 @@ async function wait(ms, until, tick) {
 
 // ---------- machines ----------
 const src = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
-G.document = { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true, querySelector: () => null, querySelectorAll: () => [], getElementById: () => ({}) };
+const el = () => { const e = { style: {}, dataset: {}, children: [], className: '', textContent: '', kids: 0, appendChild: c => { e.children.push(c); c.up = e; return c; }, append: (...a) => a.forEach(c => e.children.push(c)), remove: () => { if (e.up) e.up.children = e.up.children.filter(c => c !== e); }, addEventListener: (k, f) => { e['on' + k] = f; }, classList: { add() {}, remove() {}, toggle() {} } }; Object.defineProperty(e, 'firstChild', { get: () => e.children[0] }); return e; };
+G.document = { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true, querySelector: () => null, querySelectorAll: () => [], getElementById: () => el(), createElement: () => el(), body: null }; document.body = el();
 G.addEventListener = G.addEventListener || (() => {}); G.removeEventListener = G.removeEventListener || (() => {}); G.location = { origin: 'http://x', pathname: '/', search: '', hash: '' };
 const keep = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => m.delete(k), m }; };
 // one browser: its own net.js and netplay.js, storage and game. (Every circuit counts as had by all: the check of the
@@ -159,6 +160,24 @@ test('false', async ck => {
   a.d.onevent(JSON.stringify(['x', 'play', ['champ', { of: 3, done: 1, rows: [[1, '<img src=x>', 0, 0, 25, 1, 1], [-1, 'x', 98, 0, 1, 0, 0]] }]])); ck(sees(a).rows.length === 1 && !/[<>=]/.test(sees(a).rows[0][1]), 'markup or a team that is not there: ' + JSON.stringify(sees(a))); a.NP.ui.sig(a.s); a.NP.ui.side(a.s); void good;
   for (let i = 0; i < 1500; i++) { R.host.fromGuest(R.host.players.get(1) || { tok: 0 }, JSON.stringify(['x', 'play', [kinds[Math.floor(r() * kinds.length)], j(), j()]])); await wait(20); } ck(!H.NP.of(R.host).vote && R.host.players.size === 2, 'the host took something'); H.in(() => R.host.leave());
   return `${n} false messages from a host, ${n - (R.taken || 0)} dropped unread, the rest harmless; 1500 from a guest: the room is as it was`;
+});
+
+// ---------- quick messages, and watching when the own race is over ----------
+test('say', async ck => {
+  const R = room(['Host', 'Ann', 'Bob']), [H, a, b] = R.M, d = M => M.NP.data(M.s), said = (M, id) => d(M).players.find(p => p.id === id).said; await wait(300, null, beat(R));
+  a.NP.act.say(a.s, 3); await wait(200, null, beat(R)); ck(said(H, 1) === 'Nice move' && said(b, 1) === 'Nice move' && said(a, 1) === 'Nice move', 'not heard'); await wait(8000, null, beat(R)); ck(!said(b, 1), 'it stands for ever');
+  // no words of one's own, no other's name, and not without end
+  const n0 = R.host.dropped; for (const m of [['say', 'hello'], ['say', 8], ['say', -1], ['say', 1.5], ['say', 1, 'text'], ['say', 2, 3], ['say']]) a.s.toHost('play', m); await wait(200, null, beat(R)); ck(R.host.dropped === n0 + 7 && !said(b, 1), 'words of one\'s own'); let got = 0; const f = b.d.onevent; b.d.onevent = t => { if (/"say"/.test(t)) got++; f(t); }; for (let i = 0; i < 100; i++) a.s.toHost('play', ['say', i % 8]); await wait(300, null, beat(R)); ck(got > 0 && got <= 4, 'a hundred at once: ' + got); got = 0; for (let i = 0; i < 100; i++) { a.s.toHost('play', ['say', 1]); await wait(100, null, beat(R)); } ck(got >= 3 && got <= 6, 'ten seconds of it: ' + got); ck(a.s.over === false, 'thrown out');
+  let k = 0; await wait(9000, null, beat(R)); for (let i = 0; i < 9; i++) if (b.NP.act.say(b.s, 0)) k++; ck(k === 3, 'the own page lets through ' + k);
+  await wait(9000, null, beat(R)); b.NP.act.mute(b.s, 1); a.NP.act.say(a.s, 6); await wait(300, null, beat(R)); ck(!said(b, 1) && said(H, 1) === 'Thanks' && d(b).players.find(p => p.id === 1).muted, 'muted, and heard all the same'); b.NP.act.mute(b.s, 1);
+  // in the race: B and a number; the arrows and Enter; over the tag of the one who said it; a gamepad
+  await wait(9000, null, beat(R)); ck(await ready(R), 'not ready'); ck(await begin(R), 'no race'); await wait(1000, null, steps(R)); const N = a.s.race; ck(!N.key('Digit2') && !N.key('KeyW') && N.key('KeyB') && N.key('Digit2') && !N.key('Digit3'), 'the keys'); await wait(200, null, steps(R)); ck(b.said.includes('ANN|blue|SORRY|3') && H.said.includes('ANN|blue|SORRY|3'), 'not told in the race: ' + b.said);
+  let drawn = []; const ctx = { measureText: t => ({ width: t.length * 6 }), fillRect() {}, fillText: t => drawn.push(t) }, who = b.s.race.o.who, car = id => b.race.cars[+Object.keys(who).find(q => who[q] === id)]; b.s.race.tag(ctx, car(1), 100, 100); b.s.race.tag(ctx, car(2), 100, 100); b.s.race.tag(ctx, b.race.cars[7], 100, 100); ck(drawn.join() === 'Sorry', 'at the tags: ' + drawn);
+  const press = (...v) => i => v.includes(i); await wait(9000, null, steps(R)); b.s.race.pad(press(15), false); b.s.race.pad(press(15), false); b.s.race.pad(press(15), false); ck(!b.s.race.pad(press(13), false), 'the pad'); await wait(300, null, steps(R)); ck(said(H, 2) === 'My fault', 'from the pad: ' + said(H, 2)); ck(!b.s.race.pad(press(14), true) && b.s.race.pad(press(2), true) && b.s.race.pad(press(1), true), 'the pad while watching');
+  // home: five seconds, then the others can be watched; the results give the page back
+  const V = { on: 0, stop: () => { V.on = 0; }, start: (k, r, o) => { V.on = 1; V.o = o; }, key() {} }; a.F1.Viewer = V; const me = a.race.player; me.finished = true; await wait(4000, null, steps(R)); ck(!a.Game.spectate, 'too soon'); await wait(1500, null, steps(R)); ck(a.Game.spectate && V.on && a.s.race.o.who[V.o.focusId] != null && V.o.focusId !== me.id, 'not watching: ' + JSON.stringify(V)); ck(!b.Game.spectate, 'the others as well');
+  finish(R); for (const M of R.M) M.Game.state = 'race'; steps(R)(); ck(!a.Game.spectate && !V.on, 'still watching at the results'); await wait(300, null, steps(R)); H.in(() => R.host.leave());
+  return 'messages go out as numbers from a list of 8; anything else is dropped, a hundred at once come through as 4 at most; muting; keys, gamepad and name tag in the race; watching 5 s after the own finish, and the driver\'s page again for the results';
 });
 
 if (require.main === module) (async () => {

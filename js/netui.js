@@ -192,13 +192,14 @@
         sub(right, `Players, ${s.players.size} of ${Net.CFG.MAX}`); const box = h('div', 'nx-p'); right.appendChild(box);
         for (const p of s.list()) {
           const t = T[p.team], d = t.drivers[p.driver], e = h('div', 'nx-pl' + (p.id === s.me ? ' me' : ''), '<i></i><b></b><small></small><em></em>'); e.style.setProperty('--tc', X.tcol(t));
-          e.children[1].textContent = p.name; e.children[2].textContent = `${t.name}, number ${d[3]}${p.id && p.rtt ? `, ${Math.round(p.rtt)} ms` : ''}`; if (NP) { const w = NP.ui.about(s, p); if (w) { const b = h('span', 'np-w'); b.textContent = w; e.children[2].appendChild(b); } }
+          e.children[1].textContent = p.name; e.children[2].textContent = `${t.name}, number ${d[3]}${p.id && p.rtt ? `, ${Math.round(p.rtt)} ms` : ''}`; if (NP) NP.ui.line({ Z, e, s, p, h });
           const st = p.away ? 'In the race' : p.trk === 'busy' ? 'Checking circuit' : p.trk === 'none' ? 'Does not have it' : p.trk === 'diff' ? 'Has a different version' : p.prep < 100 ? `Loading ${p.prep} %` : p.id === 0 ? 'Host' : p.ready ? 'Ready' : 'Not ready';
           e.children[3].textContent = st; e.classList.add(p.away || p.trk === 'busy' || p.trk === 'ok' && p.prep < 100 ? 'wait' : p.trk !== 'ok' ? 'bad' : p.ready || p.id === 0 ? 'ok' : 'wait');
           if (s.host && p.id) { const b = h('div', 'nx-x'); b.textContent = 'Remove'; e.appendChild(b); let one = 0; Z.push({ id: 'x' + p.id, el: b, activate: () => { if (now() - one > 3000) { one = now(); b.textContent = 'Press again'; setTimeout(() => { if (b.isConnected) b.textContent = 'Remove'; }, 3000); } else s.kick(p.id); } }); }
           box.appendChild(e);
         }
         if (s.said) para(right, s.said === 'failed' ? WHY.failed.replace('Ask the host for', 'Make') : s.said + '.', 'nx-t nx-s');
+        if (NP) NP.ui.talk({ Z, right, s, h, sub, row, para });
         if (NP) NP.ui.list({ s, h, sub, para, right, X });
       }
       sub(right, inside ? 'Your car' : 'You');
