@@ -260,12 +260,15 @@
 
   // ---------- what other files add to a room (js/netplay.js) ----------
   // Net.plug(kind, { guest, host, take, enter, lost, start, back, end }): a message of its own and the moments of a session.
+  // Also size, needs, order, late: answers to questions of the session's (rule below).
   //   guest, host: the shape of what a guest, the host may send (netsim.js is, fits); without it that side may send nothing
   //   take(ses, data, p): it has come and has that shape; p: the player it is from (on the host's machine), else null
   //   enter(ses, p), lost(ses, p): on the host's; start(ses, o), back(ses), end(ses, why): on everybody's
   // ses.tellAll(kind, data), ses.tellOne(id, kind, data) from the host, ses.toHost(kind, data) from a guest
   const PLUGS = new Map(), fire = (what, ...a) => { for (const g of PLUGS.values()) if (g[what]) try { g[what](...a); } catch (e) { console.error('net:', e); } };
   FROM_GUEST.x = FROM_HOST.x = is.row(is.any, is.text(12), is.any);
+  // what the room's rules say on a question of the session's (the first that has an answer; js/netplay.js)
+  const rule = what => { for (const g of PLUGS.values()) if (g[what] !== undefined) return g[what]; return null; };
   const plugged = (ses, side, m, p) => { const g = PLUGS.get(m[1]); if (!g || !g[side] || !g[side](m[2])) { ses.dropped++; return; } if (g.take) g.take(ses, m[2], p); };
 
   // ---------- a session ----------
@@ -286,7 +289,7 @@
     way() { if (this.pub && !this.pub.ice) throw new Error('no relay'); return this.pub ? this.pub.ice : null; }
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
     // may somebody come in now? During a race too, if there is a place to watch from until the next one (js/netplay.js)
-    get opened() { return this.state === 'lobby' || !!Net.late; }
+    get opened() { return this.state === 'lobby' || !!rule('late'); }
     tellAll(kind, data) { if (this.host) for (const p of this.players.values()) if (p.d) p.d.event(['x', kind, data]); }
     tellOne(id, kind, data) { const p = this.host && this.players.get(id); if (p && p.d) p.d.event(['x', kind, data]); }
     toHost(kind, data) { if (this.link) this.link.event(['x', kind, data]); }
@@ -440,7 +443,7 @@
       if (!this.track || !this.track.print) return 'track'; if (L.some(p => p.away)) return 'away'; if (L.some(p => p.trk !== 'ok')) return L.some(p => p.trk === 'busy') ? 'checking' : 'circuit';
       // (after so long the host need not wait for the others any longer; but nobody races AI drivers that have not learned the circuit, as alone)
       if (L.some(p => (p.prep | 0) < 100) && (this.learning || now() - this.pickAt < 150000)) return 'loading';
-      if (L.length < 2) return 'alone'; if (Net.needs && Net.needs(this, L)) return 'pair'; if (L.some(p => p.d && !p.ready)) return 'ready';
+      if (L.length < 2) return 'alone'; { const f = rule('needs'); if (f && f(this, L)) return 'pair'; } if (L.some(p => p.d && !p.ready)) return 'ready';
       return '';
     }
     kick(id, why) { const p = this.players.get(id); if (!p || !p.d) return; p.d.event(['no', why || 'kick']); p.d.close(); this.lost(p, true); this.newRoom(); } // (the room's code is another one from now on)
@@ -455,7 +458,7 @@
     }
     // who drives what, and the grid without any qualifying. alone: the players' cars only
     entry(L, alone) {
-      const T = F1.Data.TEAMS, field = alone ? L.length : Net.size ? Net.size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, codes = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
+      const T = F1.Data.TEAMS, size = rule('size'), order = rule('order'), field = alone ? L.length : size ? size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, codes = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
       for (const p of L) { who[cars.length] = p.id; names[cars.length] = p.name; codes[cars.length] = this.code(p); cars.push([p.team, p.driver]); }
       // (the AI's cars: one of each team, then the second ones)
       for (const d of [0, 1]) for (let t = 0; t < T.length && cars.length < field; t++) if (!cars.some(c => c[0] === t && c[1] === d)) cars.push([t, d]);
@@ -463,7 +466,7 @@
       const ai = cars.map((c, i) => i).slice(L.length).sort((a, b) => T[cars[b][0]].rating - T[cars[a][0]].rating || a - b), hum = L.map((p, i) => i);
       for (const a of [ai, hum]) for (let i = 1; i < a.length; i++) if (a === hum || rnd() < 0.4) { const j = a === hum ? Math.floor(rnd() * (i + 1)) : i - 1; [a[i], a[j]] = [a[j], a[i]]; }
       const at = this.set.front === 'front' ? 0 : this.set.front === 'back' ? ai.length : ai.length >> 1, grid = [...ai.slice(0, at), ...hum, ...ai.slice(at)];
-      return { cars, who, names, codes, grid };
+      return { cars, who, names, codes, grid: !alone && order && order(this, L, cars, grid) || grid };
     }
     // the race itself, once qualifying is over: for all who drove it or came to watch it, in the order its times make (js/netplay.js).
     // The circuit stands already, so only the cars are built again

@@ -137,6 +137,15 @@ test('quali', async ck => {
   finish(R); await wait(6000, () => R.host.race && !R.host.race.o.q, steps(R)); ck(R.host.race && !R.host.race.o.q && Object.keys(R.host.race.o.who).length === 1 && all(R, s => s.host || s.state === 'lobby'), 'the host alone after a qualifying: ' + S(R.host.race && R.host.race.o.who)); H.in(() => R.host.leave());
   return 'one lap, then the race: ' + g.join(', ') + '; equal times by who was first; who left is out, who came late stands last; the same grid on all; it counts for no points, the race once';
 });
+// the starting order by rule: the last race and the championship from the back, by lot; and nobody but the players
+test('order', async ck => {
+  const S = JSON.stringify, R = room(['Host', 'Ann', 'Bob']), [H, a] = R.M, names = o => o.grid.map(k => (o.who[k] != null ? o.names[k] : o.cars[k].join('.'))); await wait(200, null, beat(R));
+  const race = async set => { H.in(() => R.host.setup(set)); ck(await ready(R, R.host.track ? null : TRACK), 'not ready: ' + R.host.wait()); ck(await begin(R), 'no race'); return R.host.race.o; }, end = async o => { const L = names(o); finish(R, L.map(n => names(o).indexOf(n)).map(k => o.grid[k])); await wait(400, null, steps(R)); await lobby(R); H.in(() => H.NP.overrule(R.host, 'again')); await wait(300, null, beat(R)); return L; };
+  let o = await race({ order: 'last', field: 6 }); ck(o.cars.length === 6, 'cars ' + o.cars.length); { const L = a.NP.rules(a.s), r = L && L.find(x => x.key === 'order'); ck(r && r.other && r.word === 'Last race reversed' && L.find(x => x.key === 'field').value === 6 && !L.some(x => x.key === 'front'), 'the lobby\'s list: ' + S(r)); } const one = await end(o); o = await race({}); const two = names(o); ck(S(two) === S(one.slice().reverse()), 'the last race reversed: ' + one + ' then ' + two); ck(S(a.s.race.o.grid) === S(o.grid), 'a guest has another grid'); await end(o);
+  o = await race({ order: 'random', field: 20 }); const lot = names(o); ck(new Set(lot).size === 20, 'drawn: ' + lot); await end(o); o = await race({}); ck(S(names(o)) !== S(lot), 'the same draw twice'); await end(o);
+  o = await race({ order: 'champ', champ: 3, field: 0 }); ck(o.cars.length === 3 && names(o).length === 3, 'nobody but the players: ' + names(o)); const c1 = await end(o); o = await race({}); ck(S(names(o)) === S(c1.slice().reverse()), 'the championship reversed: ' + c1 + ' then ' + names(o)); H.in(() => R.host.leave());
+  return 'a race of ' + one.join(', ') + ', the next one of ' + two.join(', ') + '; twenty cars drawn twice, two orders; the championship from the back; three players and no AI driver';
+});
 // every machine's race is held against the host's before it starts (js/netprint.js); and the guests race on the host's line
 test('odd', async ck => {
   const S = JSON.stringify, tr = F1.Race.getTrack(TRACK), real = F1.Lines[TRACK], bent = k => real.map(v => +(v * k).toFixed(2)), R = room(['Host', 'Ana', 'Bob']), [H, a, b] = R.M, asked = (M, k) => M.dh.log.filter(m => m[0] === k).length; // (what the host has sent to them)

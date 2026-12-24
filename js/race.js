@@ -186,11 +186,11 @@
     // a speed plan per team and pace; k scales the learned grip (a wet track: the plan is
     // made for the grip there really is, so braking points and corner speeds both move,
     // and the downforce speed gain shrinks with the grip as it does on the car)
-    const profCache = new Map();
+    const profCache = new Map(), specFor = team => teamSpec(cfg.oneCar ? Data.TEAMS[0] : team); // (oneCar: a room where every car is equally quick)
     const profFor = (team, pace, k = 1) => {
       const key = team.id + ':' + pace.toFixed(4) + ':' + k.toFixed(2);
       if (!profCache.has(key)) {
-        const spec = Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, teamSpec(team));
+        const spec = Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, specFor(team));
         profCache.set(key, Raceline.speedProfile(tr, tr.line, spec, planOpts(tr, sim, pace, k)));
       }
       return profCache.get(key);
@@ -213,7 +213,7 @@
     const wearRate = sim ? Math.max(1, 22 / Math.max(3, race.laps)) : 1;
     for (const r of field) {
       const isPlayer = r === roster[pIdx];
-      const spec = teamSpec(r.team);
+      const spec = specFor(r.team);
       if (!isPlayer && diff.power) spec.power *= diff.power;
       // the player's own setup, in simulation mode, when they asked for one
       if (isPlayer && sim && cfg.setup && F1.Setup) Object.assign(spec, F1.Setup.apply(Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, spec), cfg.setup));
