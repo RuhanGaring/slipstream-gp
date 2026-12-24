@@ -458,13 +458,13 @@
     }
     // the race itself, once qualifying is over: for all who drove it or came to watch it, in the order its times make (js/netplay.js).
     // The circuit stands already, so only the cars are built again
-    follow(L, e, best) { if (!this.host || !this.race || !this.race.o.q) return false; this.race.yield(); this.race = null; return this.off(L, e, { best }); }
-    off(L, e, more) {
+    follow(L, e, best, tail) { if (!this.host || !this.race || !this.race.o.q) return false; this.race.yield(); this.race = null; return this.off(L, e, { best }, tail); }
+    off(L, e, more, tail) {
       const { cars, who, names, codes, grid } = e, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
       this.rn = this.rn % 200 + 1; this.state = 'loading'; this.doors();
       const o = Object.assign({ rn: this.rn, cars, who, names, codes, grid, hold: +(0.4 + rnd() * 2.4).toFixed(3), seed: 1 + Math.floor(rnd() * 65000), track: this.track.id, set: this.set }, more);
       for (const p of this.players.values()) if (!L.includes(p)) p.racing = false;
-      for (const p of L) { p.ready = false; p.loaded = p.sent = false; p.print = null; p.racing = true; p.away = true; p.watching = 0; }
+      for (const p of L) { p.ready = false; p.loaded = p.sent = false; p.print = null; p.racing = true; p.away = true; p.watching = 0; p.tail = !!tail && tail.has(p.id); }
       this.tell(); for (const p of L) if (p.d) p.d.event(['start', o]);
       this.launch(o);
       return true;
@@ -480,8 +480,8 @@
     go(late) {
       const R = this.race; if (!this.host || !R || R.t0 || !R.ready) return;
       const L = [...this.players.values()].filter(p => p.racing && p.d && !p.loaded);
-      if (L.length && !late) return;
-      // (the grid after a qualifying is there to be read)
+      if (!late && L.some(p => !p.tail)) return;
+      // (the grid after a qualifying is there to be read. That long whoever starts from the back has to be ready, and no longer)
       { const left = this.race.o.best ? CFG.GRID - (now() - this.race.madeT) : 0; if (left > 0) { clearTimeout(this.gridT); this.gridT = setTimeout(() => this.go(late), left + 5); return; } }
       for (const p of L) { p.racing = false; R.gone(p.id); p.d.event(['late', this.rn]); }
       this.state = 'racing'; const t = now() + 900; R.begin(t);

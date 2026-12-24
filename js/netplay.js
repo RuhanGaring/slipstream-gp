@@ -327,13 +327,15 @@
     clearTimeout(q.nextT); q.nextT = setTimeout(() => race2(ses, q, R), P.read);
   }
   // The grid: valid times first; equal ones by who set theirs first, a player before an AI driver; then those without one, in
-  // the order they would have had. Whoever has left is not in it, whoever has come in since stands at the back of the players
+  // the order they would have had. Whoever has left is not in it. Whoever came in on the way, or lost the connection and is
+  // back, starts from the very back, whatever time they had, and the race does not wait for them (js/net.js go)
   function race2(ses, q, R) {
-    if (ses.over || !ses.host || ses.race !== R || q.R !== R || R.over || R.go) return; const L = ses.list().filter(p => !p.d || p.away && p.trk === 'ok'), e = ses.entry(L); if (e.cars.length < 2) { R.lobby(); return; } // (all the others have gone, and no AI drivers)
+    if (ses.over || !ses.host || ses.race !== R || q.R !== R || R.over || R.go) return; // (in the lobby: whoever went back there on their own stays, whoever has only just come in drives)
+    const L = ses.list().filter(p => !p.d || p.trk === 'ok' && (p.away || !p.racing && p.watched !== ses.rn)), e = ses.entry(L), tail = new Set(L.filter(p => p.d && (!p.racing || p.watching)).map(p => p.id)); if (e.cars.length < 2) { R.lobby(); return; } // (all the others have gone, and no AI drivers)
     const ai = new Map((q.ai || []).map(r => [seat(r[0], r[1]), r[2]])), was = new Map(e.grid.map((c, k) => [c, k]));
-    const got = e.cars.map((c, i) => { const p = e.who[i] != null ? ses.players.get(e.who[i]) : null, b = p ? q.best.get(p.key) : null; return p ? (b ? [b[0], b[1]] : [Object.values(R.o.who).includes(p.id) ? 1e9 : 2e9, 0]) : [ai.has(seat(c[0], c[1])) ? Math.round(ai.get(seat(c[0], c[1])) * 1000) / 1000 : 1e9, 99]; });
+    const got = e.cars.map((c, i) => { const p = e.who[i] != null ? ses.players.get(e.who[i]) : null, b = p ? q.best.get(p.key) : null; return p ? (tail.has(p.id) ? [2e9, 0] : b ? [b[0], b[1]] : [1e9, 0]) : [ai.has(seat(c[0], c[1])) ? Math.round(ai.get(seat(c[0], c[1])) * 1000) / 1000 : 1e9, 99]; });
     e.grid.sort((a, b) => got[a][0] - got[b][0] || got[a][1] - got[b][1] || was.get(a) - was.get(b));
-    const best = got.map(g => (g[0] < 1e9 ? g[0] : 0)); q.pole = best[e.grid[0]] ? (e.who[e.grid[0]] != null ? clean(e.names[e.grid[0]], 16) : driver(...e.cars[e.grid[0]])) : null; ses.follow(L, e, best);
+    const best = got.map(g => (g[0] < 1e9 ? g[0] : 0)); q.pole = best[e.grid[0]] ? (e.who[e.grid[0]] != null ? clean(e.names[e.grid[0]], 16) : driver(...e.cars[e.grid[0]])) : null; ses.follow(L, e, best, tail);
   }
   // what the screen shows of a race's grid, first place first
   const gridOf = (ses, o) => ({ me: ses.me, left: Math.max(0, Math.ceil((Net.CFG.GRID - (now() - ses.race.madeT)) / 1000)), rows: o.grid.map((c, k) => Object.assign(rowOf(o, c), { best: o.best[c] || null, pos: k + 1 })) });
