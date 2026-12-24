@@ -454,7 +454,7 @@
       // (o.watch: a race that was on already when this player came: no car of their own in it)
       const t = o.cars[+(Object.keys(o.who).find(k => o.who[k] === this.me) || 0)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
-      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
+      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: 0.75, rainLv: 0.6, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
     }
     // everybody has loaded (or has taken too long): the race's time begins
     go(late) {
@@ -636,6 +636,7 @@
     cfg(c) {
       const o = this.o;
       c.seed = o.seed; c.spectate = false; c.adaptive = false; c.gridOrder = null; c.noGhost = true;
+      c.phys = 'v2'; // (one physics model for all, whatever a player has chosen for their own races)
       c.net = { rn: o.rn, me: this.ses.me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold };
     }
     // the circuit and the cars are ready here: resolves when everybody's are
