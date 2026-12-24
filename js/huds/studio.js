@@ -102,9 +102,11 @@
   function busy() { if (!box.classList.contains('touch')) return; if (!hintEl || !hintEl.isConnected) hintEl = $('#hint'); const told = !!(e.msgs.firstChild || e.lamps.classList.contains('on') || e.big.classList.contains('show') || hintEl && hintEl.classList.contains('on')); HS().on(box, 'told', told); HS().on(box, 'busy', told || e.flag.classList.contains('on')); }   // (a flag can stay for laps: it hides the map, never the pit and damage chips)
   function size() {
     if (!e) return;
-    R = (parseFloat(getComputedStyle(box).fontSize) || 17) / 17; lastRev = '';   // (its text is 1.7 of the sheet's --hr, which is 10 at 1080p)
+    // (R is 1 where the sheet's --hr is 10 px, at 1080p. Measured on a length, for text stops shrinking at 12 px)
+    const probe = doc.createElement('i'); probe.style.cssText = 'position:absolute;width:calc(100 * var(--hr))'; box.appendChild(probe);
+    R = (parseFloat(getComputedStyle(probe).width) || 1000) / 1000; probe.remove(); lastRev = '';
     // (the whole field, down to the map's edge and no further)
-    if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 38.6) / model.cars, 1.9, 2.8).toFixed(2));
+    if (model && model.cars) box.style.setProperty('--rh', clamp((innerHeight / R / 10 / (parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--hud-k')) || 1) - 40) / model.cars, 1.9, 2.8).toFixed(2));
     const C = F1.HUD.canvas, W = (e.rev.parentNode.offsetWidth || 800 * R);
     gr = C(e.rev, W, 14 * R); gr.w = W; gt = C(e.tyr, 96 * R, 92 * R); const M = model && model.touch ? (innerHeight > innerWidth ? 100 : 150) : 200; C(e.map, M * R, M * R);
   }

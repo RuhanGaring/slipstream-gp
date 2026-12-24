@@ -469,7 +469,7 @@
       const head = sv ? (sv.career ? `Career<span>Season ${sv.career.season}</span>` : 'Championship<span></span>') : 'Next race<span></span>';
       const nx = h('div', 'next pic', (sv && sv.offers
         ? `<div class="n1"><span>Season complete</span></div><h3>Contract offers</h3><p>${esc(info.text)}</p>`
-        : `<div class="n1">${d ? flag(d) : ''}<span>${sv ? `Round ${sv.round + 1} of ${CAL.length}` : last ? esc(D().TEAMS[last.team].name) : 'Any circuit, any team'}</span></div><h3>${esc(d ? short(d.name) : info.title)}</h3>${d ? `<canvas data-lap="${d.id}" data-w=".7"></canvas>` : ''}`)
+        : `<div class="n1">${d ? flag(d) : ''}<span>${sv ? `Round ${sv.round + 1} of ${CAL.length}` : last ? esc(D().TEAMS[last.team].name) : 'Any circuit, any team'}</span></div><h3>${esc(d ? short(d.name) : info.title)}</h3>${d ? `<canvas data-lap="${d.id}" data-w=".7"></canvas>` : sv ? `<p>${esc(info.text)}</p>` : ''}`)
         + `<div class="bar"><span>${sv ? (sv.offers ? 'See the offers' : 'Go racing') : last && hero.id === 'last' ? 'Race again' : 'Quick race'}</span>${icon('go')}</div>`);
       if (sv) { const hd = head.replace(/^([^<]+)/, '<h2>$1</h2>'); cal.appendChild(h('div', 'cal-h', hd)); }
       cal.appendChild(use(hero, nx));
