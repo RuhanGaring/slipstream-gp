@@ -459,6 +459,7 @@
   }
 
   // ---------- materials ----------
+  const GHOST_COL = 0x8fd0ff;
   const MATS = {};
   function std(o) { return new THREE.MeshStandardMaterial(o); }
   function repTex(t, rx, ry) { const c = t.clone(); c.repeat.set(rx, ry); c.needsUpdate = true; return c; }
@@ -627,7 +628,7 @@
     MATS.water = new THREE.MeshPhysicalMaterial({ color: '#0f3343', roughness: 0.03, metalness: 0, ior: 1.33, normalMap: waterNormal() });
     MATS.water.normalScale.set(0.3, 0.3);
     MATS.shadowBlob = new THREE.MeshBasicMaterial({ alphaMap: T.softA(), color: '#000000', transparent: true, opacity: 0.55, depthWrite: false });
-    MATS.ghost = new THREE.MeshBasicMaterial({ color: '#8fd0ff', transparent: true, opacity: 0.32, depthWrite: false });
+    MATS.ghost = new THREE.MeshBasicMaterial({ color: GHOST_COL, transparent: true, opacity: 0.32, depthWrite: false });
     return MATS;
   }
 
@@ -13383,6 +13384,7 @@ void main() {
       S3.uLitK.value = Eg / (CAM.lux / LUX); state.litE = Eg; if (state.wx) state.wx.light = Eg;
       S3.uSelfK.value = 1 / x; S3.uCityK.value = state.todOn ? Math.PI * SV('nightSpill', 1) * U.clamp(state.nightK || 0, 0, 1) / x : 0; S3.uDispK.value = 1 / Math.pow(x, 0.85);
       if (fx.assist) fx.assist.material.color.setScalar(S3.uDispK.value);
+      if (MATS.ghost) MATS.ghost.color.set(GHOST_COL).multiplyScalar(S3.uSelfK.value); // (the ghost car too: at a night race's setting its own colour burnt out to a white glow)
       // (what the meter aims for falls with the light, as a picture of dusk is a dark one: the key value of Krawczyk,
       // Myszkowski and Seidel 2005, 1.03 - 2 / (2 + log10(L + 1)), L the mean luminance of the scene in cd/m2, here 18 per
       // cent of the light on the ground over pi. Against clear midday it is 0.95 under cloud, 0.75 under floodlights and
