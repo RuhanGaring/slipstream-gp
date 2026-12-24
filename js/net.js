@@ -104,18 +104,27 @@
       this.s.onclose = this.e.onclose = () => this.down();
       pc.onconnectionstatechange = () => { if (pc.connectionState === 'closed' || this.up && pc.connectionState === 'failed') this.down(); };
     }
-    async gather() {
-      const pc = this.pc;
-      if (pc.iceGatheringState !== 'complete') await new Promise(r => { const t = setTimeout(r, 3000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); });
-      return pc.localDescription.sdp;
+    // (more: given when the other side can still be told of addresses that are found later. Then it is enough to have waited
+    // for the first one from outside, or a second, and more(sdp) follows if others turn up. Without it three seconds)
+    async gather(more) {
+      const pc = this.pc, done = () => pc.iceGatheringState === 'complete', at = () => pc.localDescription.sdp, n = t => (t.match(/a=candidate:/g) || []).length;
+      const until = ms => new Promise(r => { if (done()) return r(); const t = setTimeout(r, ms); pc.addEventListener('icegatheringstatechange', () => { if (done()) { clearTimeout(t); r(); } }); if (more) pc.addEventListener('icecandidate', e => { if (e.candidate && e.candidate.type === 'srflx') setTimeout(r, 60); }); });
+      await until(more ? 1000 : 3000); const sdp = at();
+      if (more && !done()) {
+        let told = false; const tell = () => { if (told) return; told = true; clearTimeout(t); if (!this.gone && !this.up && n(at()) > n(sdp)) more(at()); }, t = setTimeout(tell, 6000);
+        pc.addEventListener('icegatheringstatechange', () => { if (done()) tell(); });
+      }
+      return sdp;
     }
-    async offer(id) { await this.pc.setLocalDescription(await this.pc.createOffer()); return Codes.pack(0, id, await this.gather()); }
-    async answer(code) {
+    // addresses of the other side's that came later
+    add(code) { for (const c of code.cand) this.pc.addIceCandidate({ candidate: c.slice(2), sdpMid: '0', sdpMLineIndex: 0 }).catch(() => {}); }
+    async offer(id, more) { await this.pc.setLocalDescription(await this.pc.createOffer()); return Codes.pack(0, id, await this.gather(more && (t => more(Codes.pack(0, id, t))))); }
+    async answer(code, more) {
       await this.pc.setRemoteDescription({ type: 'offer', sdp: code.sdp });
       await this.pc.setLocalDescription(await this.pc.createAnswer());
-      const out = Codes.pack(1, code.id, await this.gather());
+      const out = Codes.pack(1, code.id, await this.gather(more && (t => more(Codes.pack(1, code.id, t)))));
       // (the answer may take the host minutes to paste: the addresses are offered again meanwhile, or the browser gives up)
-      this.keep = setInterval(() => { if (this.gone) return; for (const c of code.cand) this.pc.addIceCandidate({ candidate: c.slice(2), sdpMid: '0', sdpMLineIndex: 0 }).catch(() => {}); }, 8000);
+      this.keep = setInterval(() => { if (!this.gone) this.add(code); }, 8000);
       return out;
     }
     accept(code) { return this.pc.setRemoteDescription({ type: 'answer', sdp: code.sdp }); }
@@ -237,6 +246,16 @@
   const WHOM = is.text(16, /^[a-z0-9]{4,16}$/), CODE1 = is.text(900, /^slip-[\w-]+$/);
   const FROM_ROOM = [{ t: is.one('ok') }, { t: is.one('no'), why: is.one(...ROOM_NO) }, { t: is.one('join'), from: WHOM }, { t: is.one('answer'), from: WHOM, code: CODE1 }, { t: is.one('offer'), to: WHOM, code: CODE1 }].map(f => is.obj(f));
 
+  // ---------- what other files add to a room (js/netplay.js) ----------
+  // Net.plug(kind, { guest, host, take, enter, lost, start, back, end }): a message of its own and the moments of a session.
+  //   guest, host: the shape of what a guest, the host may send (netsim.js is, fits); without it that side may send nothing
+  //   take(ses, data, p): it has come and has that shape; p: the player it is from (on the host's machine), else null
+  //   enter(ses, p), lost(ses, p): on the host's; start(ses, o), back(ses), end(ses, why): on everybody's
+  // ses.tellAll(kind, data), ses.tellOne(id, kind, data) from the host, ses.toHost(kind, data) from a guest
+  const PLUGS = new Map(), fire = (what, ...a) => { for (const g of PLUGS.values()) if (g[what]) try { g[what](...a); } catch (e) { console.error('net:', e); } };
+  FROM_GUEST.x = FROM_HOST.x = is.row(is.any, is.text(12), is.any);
+  const plugged = (ses, side, m, p) => { const g = PLUGS.get(m[1]); if (!g || !g[side] || !g[side](m[2])) { ses.dropped++; return; } if (g.take) g.take(ses, m[2], p); };
+
   // ---------- a session ----------
   // host: its players (Map: number, player), itself number 0. A guest: one connection, and the lobby as the host tells it
   let S = null, beat = null;
@@ -251,13 +270,18 @@
       startBeat();
     }
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
+    // may somebody come in now? During a race too, if there is a place to watch from until the next one (js/netplay.js)
+    get opened() { return this.state === 'lobby' || !!Net.late; }
+    tellAll(kind, data) { if (this.host) for (const p of this.players.values()) if (p.d) p.d.event(['x', kind, data]); }
+    tellOne(id, kind, data) { const p = this.host && this.players.get(id); if (p && p.d) p.d.event(['x', kind, data]); }
+    toHost(kind, data) { if (this.link) this.link.event(['x', kind, data]); }
     // ----- host: letting players in -----
     // an invitation for one player: { id, code }. It holds until it is used, or the session ends
-    // (from: who in the room it is for)
-    async invite(from) {
+    // (from: who in the room it is for; more: see Direct.gather)
+    async invite(from, more) {
       const id = 1 + Math.floor(Math.random() * 65534), d = new Direct(), q = { id, d, code: '', state: 'open', at: now(), from: from || '' };
       this.invites.set(id, q);
-      q.code = await d.offer(id); if (this.over) { d.down(); throw new Error('over'); }
+      q.code = await d.offer(id, more); if (this.over) { d.down(); throw new Error('over'); }
       this.await(q);
       return q;
     }
@@ -297,6 +321,7 @@
         case 'loaded': if (this.race && m[1] === this.rn) { p.loaded = true; this.go(); this.tell(); } return;
         case 'back': if (m[1] === this.rn) { p.away = false; this.tell(); } return;
         case 'r': if (this.race && m[1] === this.rn && p.racing) this.race.mail({ e: m[2], from: p.id }); return;
+        case 'x': plugged(this, 'guest', m, p); return;
         case 'bye': p.d.close(); this.lost(p); return;
       }
     }
@@ -305,7 +330,7 @@
       let id = 1; while (this.players.has(id)) id++;
       if (id >= CFG.MAX) return this.refuse(p, 'full');
       p.id = id; this.players.set(id, p); this.seat(p, h);
-      p.d.event(['hi', id]); this.tell(); this.said = p.name + ' has joined'; changed();
+      p.d.event(['hi', id]); this.tell(); fire('enter', this, p); this.said = p.name + ' has joined'; changed();
     }
     // a player's name and car as they ask for it: a name nobody has, a car nobody has
     seat(p, m) {
@@ -420,7 +445,7 @@
       return true;
     }
     launch(o) {
-      this.race = new RaceNet(this, o); this.state = 'loading'; changed();
+      this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       const t = o.cars[+Object.keys(o.who).find(k => o.who[k] === this.me)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
       G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
@@ -441,20 +466,20 @@
     }
     lost(p, quiet) {
       if (p.id < 0 || this.players.get(p.id) !== p) return;
-      this.players.delete(p.id); if (!quiet) this.said = p.name + ' has left'; if (this.race) { this.race.gone(p.id, p.name); this.go(); }
+      this.players.delete(p.id); if (!quiet) this.said = p.name + ' has left'; if (this.race) { this.race.gone(p.id, p.name); this.go(); } fire('lost', this, p);
       this.tell();
     }
     // the race is behind this player: back in the lobby
     back() {
-      const R = this.race; this.race = null; if (R) R.shut();
+      const R = this.race; this.race = null; if (R) R.shut(); fire('back', this);
       if (this.host) { this.state = 'lobby'; this.doors(); const p = this.players.get(0); if (p) p.away = false; this.tell(); } else { this.state = 'lobby'; if (this.link) this.link.event(['back', this.rn]); changed(); }
     }
     // ----- a guest -----
     // an invitation, answered: the code to send back
-    async answer(text) {
+    async answer(text, more) {
       const c = Codes.read(text); if (c.err) return { err: c.err }; if (c.kind !== 0) return { err: 'own' }; if (!c.same) return { err: 'version' };
       const d = new Direct(); if (this.link) this.link.close(); this.join(d);
-      try { return { code: await d.answer(c) }; } catch (e) { d.ondown = null; d.down(); this.link = null; return { err: 'cut' }; }
+      try { return { code: await d.answer(c, more) }; } catch (e) { d.ondown = null; d.down(); this.link = null; return { err: 'cut' }; }
     }
     join(d) {
       this.link = d; this.state = 'joining';
@@ -476,6 +501,7 @@
         case 'late': if (this.race && m[1] === this.rn) { this.note = 'late'; this.race.stop('late'); } return;
         case 'r': if (this.race && m[1] === this.rn) this.race.mail({ e: m[2], from: 0 }); return;
         case 'no': this.end(['version', 'full', 'racing', 'kick', 'flood', 'bad'].includes(m[1]) ? m[1] : 'lost'); return;
+        case 'x': plugged(this, 'host', m, null); return;
         case 'end': this.end('host'); return;
       }
     }
@@ -523,7 +549,8 @@
         if (d.up && t - this.heard > (load ? 90000 : R ? 8000 : 15000)) { d.close(); this.end('lost'); }
         return;
       }
-      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
+      // (somebody who is still building the circuit, or running the race to where it stands, may be silent for long)
+      for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load || this.state === 'racing' && !p.racing || p.watching && !p.loaded ? 90000 : this.state === 'racing' ? 8000 : 25000)) { p.d.close(); this.lost(p); }
       for (const q of [...this.invites.values()]) if (q.from && q.state === 'open' && t - q.at > 30000) { q.d.ondown = null; q.d.down(); this.invites.delete(q.id); } // (asked for in the room, and never answered)
       for (const q of [...this.invites.values()]) if (q.state === 'joining' && t - q.t > 25000) { q.state = 'failed'; q.d.ondown = null; q.d.down(); this.invites.delete(q.id); this.said = 'failed'; changed(); }
       if (R && R.ready && !R.t0 && t - R.ready > 120000) this.go(true);
@@ -533,7 +560,7 @@
       if (this.over) return;
       const R = this.race; this.over = true; this.why = why; this.shut(); if (S === this) S = null;
       if (this.learning) { this.learning = ''; F1.LearnJob.cancel(); }
-      Net.last = why; changed(); if (R) R.stop(why);
+      Net.last = why; fire('end', this, why); changed(); if (R) R.stop(why);
     }
     bye() { if (this.host) for (const p of this.players.values()) { if (p.d) p.d.event(['end']); } else if (this.link) this.link.event(['bye']); }
     leave() { if (this.over) return; this.bye(); this.end('left'); }
@@ -553,10 +580,10 @@
       if (!W) { if (R.state !== 'down') R.state = 'off'; this.againRoom(); changed(); return; }
       this.wire = W; R.state = 'open'; R.n = 0;
       W.ondown = () => { if (this.wire !== W) return; this.wire = null; R.state = 'down'; this.againRoom(); changed(); };
-      W.onmsg = m => this.asked(m, W); if (this.state !== 'lobby') W.send({ t: 'open', v: false }); changed();
+      W.onmsg = m => this.asked(m, W); if (!this.opened) W.send({ t: 'open', v: false }); changed();
     }
     // (sooner at first, then every half minute; not during a race)
-    againRoom() { const R = this.cloud; clearTimeout(R.t); if (this.over || this.state !== 'lobby') return; R.t = setTimeout(() => this.openRoom(), Math.min(30000, 1000 * 2 ** R.n++)); }
+    againRoom() { const R = this.cloud; clearTimeout(R.t); if (this.over || !this.opened) return; R.t = setTimeout(() => this.openRoom(), Math.min(30000, 1000 * 2 ** R.n++)); }
     // nobody comes into the room while a race is on
     doors() { const R = this.cloud; if (!R) return; const v = this.state === 'lobby'; if (this.wire) this.wire.send({ t: 'open', v }); else if (v) { R.n = 0; this.againRoom(); } else clearTimeout(R.t); }
     // another code, for a room somebody has been shown out of
@@ -564,22 +591,22 @@
     // somebody at the door of the host's room: one connection each, so many at a time, so many a minute
     async asked(m, W) {
       const R = this.cloud, t = now(); if (this.over || !WHOM(m.from)) return;
-      if (m.t === 'answer') { const c = Codes.read(m.code), q = c.err ? null : this.invites.get(c.id); if (q && q.from === m.from) this.take(m.code); return; }
+      if (m.t === 'answer') { const c = Codes.read(m.code), q = c.err ? null : this.invites.get(c.id); if (q && q.from === m.from) { if (q.state === 'open') this.take(m.code); else if (!q.late && q.state === 'joining') { q.late = true; q.d.add(c); } } return; }
       if (m.t !== 'join' || R.asked.has(m.from)) return;
       R.tok = Math.min(10, R.tok + (t - R.tokT) / 3000); R.tokT = t; if (R.tok < 1) return; R.tok--; if (R.asked.size > 500) R.asked.clear(); R.asked.add(m.from);
       const no = why => W.send({ t: 'no', to: m.from, why }), wait = [...this.invites.values()].filter(q => q.from).length;
-      if (this.state !== 'lobby') return no('racing'); if (this.players.size + wait >= CFG.MAX) return no('full');
-      const q = await this.invite(m.from).catch(() => null); if (q && !this.over) W.send({ t: 'offer', to: m.from, code: q.code });
+      if (!this.opened) return no('racing'); if (this.players.size + wait >= CFG.MAX) return no('full');
+      const send = code => { if (!this.over) W.send({ t: 'offer', to: m.from, code }); }, q = await this.invite(m.from, send).catch(() => null); if (q) send(q.code);
     }
     // A guest's: ask, answer the offer that comes, and hang up as soon as the direct connection stands
     async enterRoom(code, wireOf) {
       this.state = 'joining'; this.code = code; let W = null; try { W = await wireOf(code, ''); } catch (e) { this.end({ none: 'noroom', full: 'full', racing: 'racing' }[e.why] || 'noserver'); return; }
       if (this.over) { W.close(); return; }
-      this.wire = W; const my = someOf(12, 'abcdefghijklmnopqrstuvwxyz0123456789'); let had = false;
+      this.wire = W; const my = someOf(12, 'abcdefghijklmnopqrstuvwxyz0123456789'); let had = false, id = 0, late = false;
       W.ondown = why => { this.wire = null; if (!had) this.end(why === 'none' ? 'noroom' : 'noserver'); };
       W.onmsg = async m => {
         if (this.over || m.to !== my && !(m.t === 'no' && m.to == null)) return;
-        if (m.t === 'no') { if (!had) this.end(m.why === 'racing' ? 'racing' : 'full'); } else if (m.t === 'offer' && !had) { had = true; const a = await this.answer(m.code); if (this.over) return; if (a.code) W.send({ t: 'answer', from: my, code: a.code }); else this.end(a.err === 'version' ? 'version' : 'failed'); }
+        if (m.t === 'no') { if (!had) this.end(m.why === 'racing' ? 'racing' : 'full'); } else if (m.t === 'offer' && had) { const c = Codes.read(m.code); if (!late && !c.err && c.kind === 0 && c.id === id && this.link && !this.link.up) { late = true; this.link.add(c); } } else if (m.t === 'offer') { had = true; id = Codes.read(m.code).id || 0; const say = code => W.send({ t: 'answer', from: my, code }), a = await this.answer(m.code, say); if (this.over) return; if (a.code) say(a.code); else this.end(a.err === 'version' ? 'version' : 'failed'); }
       };
       W.send({ t: 'join', from: my }); setTimeout(() => { if (this.state === 'joining' && !this.over) this.end('failed'); }, 25000);
     }
@@ -623,6 +650,8 @@
       });
     }
     begin(t) { if (this.t0 || !this.starts) return; this.t0 = this.last = t; this.starts(); if (!document.hasFocus()) this.away(true); }
+    // the step the page's copy of the race stands at (js/game.js blendPoses)
+    steps0() { return this.link && this.link.usable && !this.link.held ? this.link.have : this.steps; }
     // where this machine's race stands now, in steps (the host's: the session's clock)
     pos() { return this.t0 ? this.steps + this.acc * 240 + (now() - this.last) * 0.24 : null; }
     // the time to add this frame (s): the time gone by, and on a guest's machine a little more or less of it, so that its
@@ -684,6 +713,7 @@
     can: () => (typeof RTCPeerConnection === 'undefined' ? 'This browser cannot connect players (it has no WebRTC).' : !(G.crypto && crypto.subtle) ? 'Multiplayer only works in the online version of the game.' : ''),
     host(me) { if (S) S.leave(); Net.last = ''; S = new Session(true, me); return S; },
     guest(me) { if (S) S.leave(); Net.last = ''; S = new Session(false, me); return S; },
+    plug(kind, g) { PLUGS.set(kind, g); },
     on(f) { listeners.add(f); return () => listeners.delete(f); },
     // an invitation in the page's address (#join=...): its code, once. Nothing is opened for it before the player clicks
     fromLink() { const m = /[#&]join=([\w-]+)/.exec(location.hash); if (!m) return ''; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* a file */ } return m[1]; },
