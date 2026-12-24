@@ -215,6 +215,7 @@
   //    no longer darkens the sun's share as well);
   //  - past the cascades (and on every impostor) the crown's own shade is estimated from the same occlusion;
   //  - rain: darker, glossier leaves.
+  // (light through a leaf is gold more than green: at 1.25, 1.3, 0.55 of the leaf's own colour, the sun of the last hours, orange itself, came out lime)
   // uLf: x wrap, y light through the leaves (a leaf passes a little over half of what it reflects; at 0.85 every wood
   // against a low sun stood lime yellow), z its focus, w the hot spot. uLf2: x sky gain, y sun on the
   // occluded leaves (estimate), z direct occlusion share, w wet.
@@ -269,7 +270,7 @@
     '  float dirAO = mix( 1.0, lfAO, mix( uLf2.z, 1.0, uFloodOn ) );',
     '  float th = pow( max( -vl, 0.0 ), uLf.z ) * uLf.y * smoothstep( 0.2, 0.8, lfAO ) * ( 0.35 + 0.65 * smoothstep( -0.6, 0.2, -ndl ) ) * lfTh * 1.3;',
     '  vec3 irr = directLight.color * self;',
-    '  reflectedLight.directDiffuse += irr * ( wrap * hot * dirAO * BRDF_Lambert( material.diffuseColor ) + th * BRDF_Lambert( material.diffuseColor * vec3( 1.25, 1.3, 0.55 ) ) );',
+    '  reflectedLight.directDiffuse += irr * ( wrap * hot * dirAO * BRDF_Lambert( material.diffuseColor ) + th * BRDF_Lambert( material.diffuseColor * vec3( 1.32, 1.18, 0.6 ) ) );',
     // (rain: a thin water film's glint, broad on the crown's rounded normal)
     '  if ( uLf2.w > 0.0 ) { vec3 hv = normalize( directLight.direction + geometryViewDir );',
     '    reflectedLight.directSpecular += irr * uLf2.w * 0.12 * pow( max( dot( geometryNormal, hv ), 0.0 ), 24.0 ) * wrap; }',
