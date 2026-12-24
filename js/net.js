@@ -333,7 +333,9 @@
     compare() {
       const T = this.track; if (!T || !T.print || this.seen === T.n) return;
       // (a host stepping through a list, or sending one after the other on purpose: only the one it stays at is built)
-      this.seen = T.n; clearTimeout(this.lookT); this.lookT = setTimeout(() => { if (this.track && this.track.n === T.n && !this.over) this.look(T); }, 500);
+      this.seen = T.n; clearTimeout(this.lookT);
+      // (after the third one there are five seconds between two of them)
+      const t = now(); this.lookT = setTimeout(() => { if (!this.track || this.track.n !== T.n || this.over) return; this.looks = (this.looks | 0) + 1; this.lookAt = now(); this.look(T); }, Math.max(500, this.looks >= 3 ? this.lookAt + 5000 - t : 0));
     }
     look(T) {
       const say = s => { if (this.track && this.track.n === T.n) { this.trk = s; this.link && this.link.event(['trk', T.n, s]); changed(); if (s === 'ok') this.prepare(T.n, this.local); } };
@@ -564,7 +566,8 @@
           if (this.over) return;
           // (the race's own thread first: the race must not change hands once it runs)
           if (this.link && !this.link.usable && !this.link.dead && now() - t0 < 30000) { setTimeout(look, 50); return; }
-          if (this.link && !this.link.usable) { this.link.fail('not ready in time'); this.link = null; }
+          // (it did not come up: this machine cannot race, and the others are told)
+          if (this.link && !this.link.usable) { this.link.fail('not ready in time'); this.ses.bye(); this.ses.end('broke'); return; }
           this.ready = now(); const el = document.querySelector('#scr-loading .ld-state'); if (el) el.textContent = 'WAITING FOR THE OTHER PLAYERS';
           if (this.host) { this.ses.players.get(0).loaded = true; this.ses.go(); } else this.ses.link.event(['loaded', this.o.rn]);
         };

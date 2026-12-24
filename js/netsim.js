@@ -259,7 +259,7 @@
       this.hit = { own: null, slack: 0, dt: DT, test: false };
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
       this.penSent = new Float64Array(N); this.homeT = 0; this.lapAt = race.cars.map(() => []); this.replay = false; this.flagSig = ''; this.sent = 0; this.got = 0; this.bad = 0; this.contacts = 0;
-      this.dents = new Float64Array(N).fill(6); this.dentN = new Float64Array(N); this.pkN = 0; this.pkOf = new Float64Array(N); this.threw = 0;
+      this.dents = new Float64Array(N).fill(6); this.dentN = new Float64Array(N); this.pkN = 0; this.pkOf = new Float64Array(N); this.threw = 0; this.thin = 0;
       this.dead = false; this.finN = 0; this.books = new Map(); // (what each pair of cars has given each other: book)
       race.physLod = false;
       if (cfg.grid && cfg.grid.length === N) this.grid(cfg.grid);
@@ -538,7 +538,7 @@
       switch (k) {
         case 'lap': if (theirs && (from === 0 || this.driven(c, m))) { ok = true; this.lap(c, m); } break;
         case 'car': if (theirs) { ok = true; this.car(c, m); } break;
-        case 'hit': if (theirs) ok = this.dent(c, m); break;
+        case 'hit': if (theirs) { if (!this.dent(c, m)) { this.thin++; return false; } ok = true; } break; // (one too many, not a wrong one)
         case 'imp': if (theirs && race.cars[m[2]] && m[4] >= m[3] && m[4] <= m[3] + 2 * P.partN && Math.abs(m[4] - this.n) < 4 * HZ) { ok = true; this.told(m); } break;
         case 'ret': if (theirs) { ok = true; if (!c.retired) { c.retired = true; this.say('retire', c, 'RETIRED'); } } break;
         // from the host only

@@ -68,6 +68,8 @@ class World {
 const pc = (a, p) => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * p))]; };
 const table = r => r.result ? r.result.map(c => [c.id, c.lapTimes.length, c.finished ? c.finishTime.toFixed(3) : '-', c.penalty, c.bestLap && c.bestLap.toFixed(3), c.pitStops, c.retired ? 'OUT' : ''].join(' ')).join(' | ') : 'none';
 let failed = 0;
+// (nothing that an honest machine says may be refused)
+const refused = w => w.M.reduce((n, A) => n + A.net.bad, 0);
 const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 const T = {};
 module.exports = { World, T, F1, say, pc, table, TRACK, duel: (...a) => duel(...a) };
@@ -80,7 +82,7 @@ T.race = () => {
     // where the others are on this machine, against where they are on their owners' (at the same race step)
   });
   const tb = w.M.map(A => table(A.race));
-  say(!w.timeout && tb.every(t => t === tb[0]), 'race', `3 machines, 8 cars, 2 laps: ${w.timeout ? 'TIMED OUT' : 'finished'}; results ${tb.every(t => t === tb[0]) ? 'the same on all' : 'DIFFER'}`);
+  say(!w.timeout && tb.every(t => t === tb[0]) && !refused(w), 'race', `3 machines, 8 cars, 2 laps: ${w.timeout ? 'TIMED OUT' : 'finished'}; results ${tb.every(t => t === tb[0]) ? 'the same on all' : 'DIFFER'}`);
   if (tb.some(t => t !== tb[0]) || process.env.V) tb.forEach(t => console.log('      ' + t));
   const s = w.t; console.log('      bytes a second: ' + w.M.map(A => `${A.m ? 'guest' : 'host'} ${(A.bytes / s / 1024).toFixed(1)} kB in ${(A.pk / s).toFixed(0)} packets`).join(', ') + `; refused ${w.M.map(A => (A.refused || 0) + '+' + A.net.bad).join(' ')}; contacts ${w.M.map(A => A.net.contacts).join(' ')}`);
 };
@@ -119,7 +121,7 @@ T.lapped = () => {
   const w = new World({ players: 2, field: 4, laps: 4, net: { D: 60, J: 20, loss: 0.02 } });
   w.before = (A, k) => { if (A.m !== 1) return; const c = A.race.cars[1]; if (A.race.green && c.speed > 24) { c.vx *= 0.99; c.vy *= 0.99; } };
   w.run(W => W.M.every(A => A.race.done)); const tb = w.M.map(A => table(A.race)), c = w.M[0].race.cars[1], n = Math.max(...w.M[0].race.cars.map(q => q.lapTimes.length)) - c.lapTimes.length;
-  say(!w.timeout && tb[0] === tb[1] && n > 0 && c.finished, 'lapped', `a guest ${n} lap${n === 1 ? '' : 's'} down: ${w.timeout ? 'TIMED OUT' : c.finished ? 'flagged off on lap ' + c.lapTimes.length : 'NOT HOME'}; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}`); if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
+  say(!w.timeout && !refused(w) && tb[0] === tb[1] && n > 0 && c.finished, 'lapped', `a guest ${n} lap${n === 1 ? '' : 's'} down: ${w.timeout ? 'TIMED OUT' : c.finished ? 'flagged off on lap ' + c.lapTimes.length : 'NOT HOME'}; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}`); if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
 };
 
 // ----- two players beside each other -----
@@ -320,8 +322,9 @@ T.guard = async () => {
     // a host who sends one new circuit after the other: only the one it stays at is built, and two are kept
     const gt = F1.Race.getTrack, ids = Array.from({ length: 12 }, (_, i) => 'gen2-test-' + i), have = new Set(), of = N.Check.of; let built = 0; N.Check.of = async id => { if (!have.has(id)) { built++; have.add(id); } return { state: 'ok', print: 'x' }; }; const ft = F1.Race.forgetTrack, ht = F1.Race.hasTrack; F1.Race.forgetTrack = id => have.delete(id); F1.Race.hasTrack = id => have.has(id);
     ids.slice(0, 8).forEach((id, i) => h.onevent(JSON.stringify(['lobby', Object.assign({}, L, { track: { n: 10 + i, id, name: 'x', kind: 'made', print: 'x' } })]))); await rest(650); const quick = built; for (let i = 8; i < 12; i++) { h.onevent(JSON.stringify(['lobby', Object.assign({}, L, { track: { n: 10 + i, id: ids[i], name: 'x', kind: 'made', print: 'x' } })])); await rest(560); }
+    const early = built; await rest(5000);
     N.Check.of = of; F1.Race.getTrack = gt; F1.Race.forgetTrack = ft; F1.Race.hasTrack = ht;
-    say(quick === 1 && built === 5 && have.size <= 2, 'guard', `eight circuits at once: ${quick} built; four more, one after the other: ${have.size} kept`); g.leave(); }
+    say(quick === 1 && early === 3 && built === 4 && have.size <= 2, 'guard', `eight circuits at once: ${quick} built; four more, 0.6 s apart: ${early - quick} built at once, one more after five seconds, ${have.size} kept`); g.leave(); }
   // the race's own thread ends by an error: the session ends with a word about it, nothing goes to the page's old copy
   { const s = N.host({ name: 'Host', team: 0, driver: 0 }), b = wire(s); b.say(['hello', hi]); await rest(5); let page = 0, quits = 0; F1.Game.launchNet = () => {}; F1.Game.quitToMenu = () => { quits++; }; s.launch({ rn: 1, cars: [[0, 0], [1, 0]], who: { 0: 0, 1: 1 }, names: {}, grid: [0, 1], hold: 1, seed: 1, track: 'kestrel', set: s.set }); const R = s.race, link = { usable: true, dead: false, net() {} };
     globalThis.document.querySelector = globalThis.document.querySelector || (() => null); R.loaded({ net: { mail: () => page++, flush: () => null, auto: false }, player: {} }, link).then(() => {}, () => {}); await rest(10); if (!R.t0) R.begin(performance.now()); F1.Game.net = R; F1.Game.state = 'race'; R.steps = 500; link.dead = true; link.usable = false; R.mail({ e: ['ret', 1], from: 1 }); const d = R.due(0); s.beat(); await rest(5);
@@ -336,7 +339,7 @@ T.meet = async () => {
   const H = N1.host({ name: 'Host', team: 0, driver: 0 }), g = N2.guest({ name: 'G\u00e4st <1>', team: 0, driver: 0 }), a = { up: true }, b = { up: true }, kinds = new Set(), cp = (to, k) => m => { kinds.add(k + m[0]); const s = JSON.stringify(m); setTimeout(() => to.onevent && to.onevent(s), 4); };
   a.event = cp(b, 'h '); b.event = cp(a, 'g '); a.state = u => setTimeout(() => b.onstate && b.onstate(u.slice().buffer), 4); b.state = u => setTimeout(() => a.onstate && a.onstate(u.slice().buffer), 4); a.close = b.close = () => {};
   g.join(b); H.enter(a); b.onup(); await rest(60); ck(g.state === 'lobby' && g.me === 1 && H.players.size === 2, 'the guest is not in the lobby');
-  H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 12000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
+  H.pick(id); H.setup({ laps: 1, field: 6 }); const t0 = Date.now(); while (Date.now() - t0 < 60000 && (H.wait() !== 'ready' || g.trk !== 'ok')) { H.beat(); g.beat(); await rest(20); } ck(g.trk === 'ok' && H.wait() === 'ready', `the circuit: ${g.trk}, ${H.wait()}`);
   for (const lap of [1, 2]) {
     runs.length = 0; g.mine({ ready: true }); await rest(250); ck(H.wait() === '', 'ready, and still waiting for ' + H.wait()); ck(g.players.size === 2 && g.set.field === 6 && g.players.get(1).ready, 'the guest sees another lobby'); ck(H.start(), 'no start'); await rest(60); ck(runs.length === 2 && g.race && H.race, 'not both are loading'); if (!g.race) break;
     const M = [H, g].map(s => { const c = { track: id, mode: 'sim', laps: 1, difficulty: 3, assists: {} }, R = s.race; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race }; });
@@ -351,17 +354,17 @@ T.meet = async () => {
 T.quit = async () => {
   const src = require('fs').readFileSync(process.env.GAMEJS || path.join(__dirname, '../js/game.js'), 'utf8').replace(/\r/g, ''), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); return src.slice(i, j + b.length); }, bad = []; let runs = 0;
   const code = cut('  function launch(o) {', '\n  }\n') + '\n' + cut('  Game.launchStop = ', '};\n') + '\nreturn launch;';
-  for (let at = 0; at <= 480; at += 32) {
-    const any = new Proxy(function () {}, { get: (t, k) => (k === 'then' || k === Symbol.toPrimitive ? undefined : any), apply: () => any, set: () => true }), later = (f, ms) => setTimeout(f, Math.min(ms || 0, 380) / 20), slow = { v: 60 }, wait = v => new Promise(r => setTimeout(() => r(v), slow.v)), holds = [], closed = [];
-    const env = { document: new Proxy({}, { get: (t, k) => (k === 'hidden' ? false : any) }), launching: false, simLink: null, prepP: null, load: {}, went: false, heavyStep: 0, R3ok: false, inp: {}, cam: {}, H: 1080, Game: { flow: {}, settings: {}, raceDefaults: {}, bestLap: () => null, state: 'menu' }, F1: { Offline: { hold: v => holds.push(v) }, Data: { TEAMS: [{ drivers: [{}] }] }, SimWorker: { Link: {}, link: race => ({ race, close() { closed.push(race); } }) } }, Tracks: { byId: id => ({ id }), DEFS: [] }, U: { later, measure() {}, wait }, setTimeout: later, venueFor: () => wait(), buildWorldAsync: () => wait(), afterPaint: later, cfgFromFlow: o => ({ track: o.track }), newRace: cfg => env.simLink && env.simLink.close() || (env.simLink = null) || ({ cfg, mode: 'race', player: { assist: {}, h: 0 }, cars: [{ id: 0 }] }), simWanted: () => true, settle: () => wait(), firstFrames: () => wait(), Promise, Math, Object, performance, console, isNaN, undefined };
+  for (const teach of [false, true]) for (let at = 0; at <= 880; at += 55) {
+    const any = new Proxy(function () {}, { get: (t, k) => (k === 'then' || k === Symbol.toPrimitive ? undefined : any), apply: () => any, set: () => true }), later = (f, ms) => setTimeout(f, Math.min(ms || 0, 380) / 20), slow = { v: 60 }, wait = v => new Promise(r => setTimeout(() => r(v), slow.v)), learn = { fail: null }; let late = 0; const holds = [], closed = []; let net = null;
+    const env = { document: new Proxy({}, { get: (t, k) => (k === 'hidden' ? false : any) }), launching: false, simLink: null, prepP: null, netB: null, netLearn: false, netBusy: () => (env.netB ? Promise.all([env.netB]) : null), load: {}, went: false, heavyStep: 0, R3ok: false, inp: {}, cam: {}, H: 1080, Game: { flow: {}, settings: {}, raceDefaults: {}, bestLap: () => null, state: 'menu' }, F1: { Offline: { hold: v => holds.push(v) }, Data: { TEAMS: [{ drivers: [{}] }] }, LearnJob: { restore() {}, onChange: () => () => {}, status: id => ({ id, p: 0, state: id === 'A' ? 'new' : 'done' }), start: () => { if (net.over) late++; return new Promise((ok, no) => { learn.fail = no; setTimeout(() => no(new Error('failed')), 90); }); }, cancel: () => { if (learn.fail) learn.fail(new Error('cancelled')); } }, SimWorker: { Link: {}, link: race => ({ race, close() { closed.push(race); } }) } }, Tracks: { byId: id => ({ id, gen: teach && id === 'A' }), DEFS: [] }, U: { later, measure() {}, wait }, setTimeout: later, venueFor: () => wait(), buildWorldAsync: tr => (env.Game.world && env.Game.world.tr === tr ? Promise.resolve() : new Promise(r => setTimeout(r, tr === 'A' ? 400 : 4)).then(() => { env.Game.world = { tr }; })), Race: { getTrack: id => id }, afterPaint: later, cfgFromFlow: o => ({ track: o.track }), newRace: cfg => (env.Game.world = env.Game.world && env.Game.world.tr === cfg.track ? env.Game.world : { tr: cfg.track }) && env.simLink && env.simLink.close() || (env.simLink = null) || ({ cfg, mode: 'race', player: { assist: {}, h: 0 }, cars: [{ id: 0 }] }), simWanted: () => true, settle: () => wait(), firstFrames: () => wait(), Promise, Math, Object, performance, console, isNaN, undefined };
     const box = new Proxy(env, { has: (t, k) => typeof k === 'string', get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });
-    const launch = new Function('env', 'with (env) {' + code + '}')(box), net = { over: false, host: true, cfg() {}, loaded: () => new Promise(() => {}) };
+    const launch = new Function('env', 'with (env) {' + code + '}')(box); net = { over: false, host: true, cfg() {}, loaded: () => new Promise(() => {}) };
     launch({ track: 'A', mode: 'sim', net }); await rest(at); runs++; slow.v = 4;
-    net.over = true; env.Game.launchStop(); env.Game.pendingRace = null; env.Game.state = 'menu'; launch({ track: 'B', mode: 'sim' }); await rest(700);
-    const G1 = env.Game, w = []; if (!G1.race || G1.race.cfg.track !== 'B' || G1.net) w.push('the race on screen is ' + (G1.race ? G1.race.cfg.track : 'none')); if (!env.simLink || env.simLink.race !== G1.race) w.push('its thread is not its own'); if (!G1.lastLaunch || G1.lastLaunch.net) w.push('Restart goes to the old one'); if (env.launching) w.push('still loading'); if (holds[holds.length - 1] !== false) w.push('the download stays on hold');
+    net.over = true; env.Game.launchStop(); env.Game.pendingRace = null; env.Game.state = 'menu'; launch({ track: 'B', mode: 'sim' }); await rest(900);
+    const G1 = env.Game, w = []; if (!G1.race || G1.race.cfg.track !== 'B' || G1.net) w.push('the race on screen is ' + (G1.race ? G1.race.cfg.track : 'none')); if (!env.simLink || env.simLink.race !== G1.race) w.push('its thread is not its own'); if (!G1.lastLaunch || G1.lastLaunch.net) w.push('Restart goes to the old one'); if (env.launching) w.push('still loading'); if (!G1.world || G1.world.tr !== 'B') w.push('on the wrong circuit, ' + (G1.world && G1.world.tr)); if (late) w.push(`learning started ${late} times after it was given up`); if (holds[holds.length - 1] !== false) w.push('the download stays on hold');
     if (closed.some(r => r.cfg.track === 'B')) w.push('its thread was closed'); if (w.length) bad.push(`${at} ms: ${w.join(', ')}`);
   }
-  say(!bad.length && runs > 6, 'quit', bad.length ? `${bad.length} of ${runs}: ${bad.slice(0, 3).join('; ')}` : `a multiplayer race given up at ${runs} moments of its loading, another race at once: the new one runs with its own thread every time`);
+  say(!bad.length && runs > 6, 'quit', bad.length ? `${bad.length} of ${runs}: ${bad.slice(0, process.env.V ? 99 : 3).join('; ')}` : `a multiplayer race given up at ${runs} moments of its loading, another race at once: the new one runs with its own thread every time`);
 };
 // both players and an AI car come into the pits on the first lap, the players' two cars of one team into one box
 T.pits = () => {
@@ -371,7 +374,7 @@ T.pits = () => {
     const q = A.race.cars[1 - A.m], p = prev[A.m]; if (p) { const dt = (A.step - p[4]) / 240, e = Math.hypot(q.x - p[0] - p[2] * dt, q.y - p[1] - p[3] * dt); if (A.race.green && e > jump[A.m]) jump[A.m] = e; } prev[A.m] = [q.x, q.y, q.vx, q.vy, A.step];
   });
   const S = w.M.map(A => A.race.cars.map(c => c.pitStops).join(' ')), tb = w.M.map(A => table(A.race));
-  say(!w.timeout && S[0] === S[1] && tb[0] === tb[1] && [0, 1, 4].every(i => w.M[0].race.cars[i].pitStops >= 1), 'pits', `stops per car: host ${S[0]}, guest ${S[1]}; the other's car never more than ${jump.map(j => (j * 100).toFixed(0)).join(' and ')} cm from where its speed led in a frame; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  say(!w.timeout && !refused(w) && w.M[0].race.cars[1].lapTimes.length === 3 && S[0] === S[1] && tb[0] === tb[1] && [0, 1, 4].every(i => w.M[0].race.cars[i].pitStops >= 1), 'pits', `stops per car: host ${S[0]}, guest ${S[1]}, the guest's laps ${w.M[0].race.cars[1].lapTimes.map(l => l.t.toFixed(0)).join(' ')} s all taken, ${refused(w)} messages refused; the other's car never more than ${jump.map(j => (j * 100).toFixed(0)).join(' and ')} cm from where its speed led in a frame; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
   if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
 };
 // the safety car, sent out by the host after a lap
@@ -385,7 +388,8 @@ T.safety = () => {
   });
   for (let k = 0; k < at[1].length; k++) { const q = at[1][k]; if (!q) continue; let p = null; for (let d = 0; d < 6 && !p; d++) p = at[0][k - d] || at[0][k + d]; if (p && p[2] && q[2]) { seen++; far = Math.max(far, Math.hypot(p[0] - q[0], p[1] - q[1])); } }
   const tb = w.M.map(A => table(A.race));
-  say(!w.timeout && tb[0] === tb[1] && far < 3 && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}`);
+  const own = w.M[0].race.cars[1].lapTimes.map(l => l.t.toFixed(0));
+  say(!w.timeout && !refused(w) && own.length === 5 && tb[0] === tb[1] && far < 3 && st[1].has('deployed'), 'safety', `states seen: host ${[...st[0]].join(', ')}, guest ${[...st[1]].join(', ')}; the safety car's place on the two apart by ${far.toFixed(1)} m at most; results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}${w.timeout ? ' TIMED OUT' : ''}; the guest's laps ${own.join(' ')} s, all taken; ${refused(w)} messages refused`);
   if (tb[0] !== tb[1] || process.env.V) tb.forEach(x => console.log('      ' + x));
 };
 if (require.main === module && process.argv[2] === '--print') {

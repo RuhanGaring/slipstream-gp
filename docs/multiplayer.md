@@ -94,7 +94,9 @@ session). A new kind of message has to be entered there or it is dropped. What f
 - Messages are counted before they are read, long ones several times. Who goes far beyond the limit is shown out.
 - What the host passes on for guests has a smaller queue than the host's own word; results are never dropped.
 - The lobby goes out five times a second at most. A guest's machine builds a circuit only when the host has stopped at it
-  for half a second, and keeps the last two.
+  for half a second, after the third one every five seconds at most, and keeps the last two.
+- A race given up while it loads: its world is built to the end, and the next race waits for that, so it can never get the
+  wrong circuit.
 - An error while using a message costs that message only. If the race's thread ends all the same, the session ends and
   says so.
 

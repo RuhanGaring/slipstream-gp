@@ -653,11 +653,12 @@
     const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
     const io = new IntersectionObserver(E => {
       if (!list.isConnected) { io.disconnect(); return; }
-      for (const e of E) { const cut = e.intersectionRect.height < e.boundingClientRect.height * 0.97; /* (its height alone: a table wider than a small window is no reason to hide every row) */ e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
+      for (const e of E) { const cut = e.intersectionRatio < 0.97 && e.boundingClientRect.height > 0; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
       for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
       let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
       u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
-    }, { root: list, rootMargin: `-${top}px 0px -${bottom}px 0px`, threshold: [0, 0.25, 0.5, 0.6, 0.7, 0.8, 0.9, 0.97, 1] });
+    // (as far to the sides as may be: a table wider than a small window had every row of it count as cut)
+    }, { root: list, rootMargin: `-${top}px 5000px -${bottom}px 5000px`, threshold: [0, 0.5, 0.97, 1] });
     for (const x of rows) io.observe(x);
   }
 

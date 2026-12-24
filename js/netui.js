@@ -11,7 +11,7 @@
   // where the player is on this screen: '' the choice, 'join', 'answer', 'invite', 'circuits', and else the lobby
   const V = { at: '', err: '', code: '', offer: null, link: '', copied: '', text: '' };
   const WHY = {
-    host: 'The host has left, so the race is over.', broke: 'The game had an error during the race, so your race ended. Reload the page before the next one.', lost: 'The connection to the host was lost.', failed: 'No connection could be made. Ask the host for a new link and try once more. If it fails again, a router or firewall in between does not allow direct connections.',
+    host: 'The host has left, so the race is over.', broke: 'The game had an error, so your race ended. Reload the page before the next one.', lost: 'The connection to the host was lost.', failed: 'No connection could be made. Ask the host for a new link and try once more. If it fails again, a router or firewall in between does not allow direct connections.',
     version: 'The host has a different version of the game. Both of you reload the page, then use a new link.', full: 'That race is full.', racing: 'That race has already started. Ask the host for a link when they are back in the lobby.', kick: 'The host has removed you from the race.', flood: 'The connection was closed.', bad: 'The connection was closed.', left: '',
   };
   const ERR = {

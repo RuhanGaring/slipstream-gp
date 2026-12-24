@@ -1281,11 +1281,14 @@
 
   // Multiplayer: the lobby's circuit is loaded while the players are still in the lobby, its data, sky and world a few
   // milliseconds at a time (js/net.js prepare). A race started meanwhile waits for the build under way (launch).
-  let prepP = null, prepWant = null;
+  // (netB: the world a multiplayer race is building; given up meanwhile, it finishes, and whatever loads next waits for it,
+  // or it would put its circuit in the place of the next one's. netLearn: that race's AI is learning)
+  let prepP = null, prepWant = null, netB = null, netLearn = false;
+  const netBusy = () => (prepP || netB ? Promise.all([prepP, netB].map(p => p && p.catch(() => {}))) : null);
   Game.netPrep = id => {
     prepWant = id;
     const go = async () => { if (prepWant !== id) return false; await venueFor(id); if (prepWant !== id || Game.state !== 'menu') return false; await buildWorldAsync(Race.getTrack(id)); return true; };
-    const p = prepP = (prepP || Promise.resolve()).then(go, go), end = () => { if (prepP === p) prepP = null; };
+    const p = prepP = (netBusy() || Promise.resolve()).then(go, go), end = () => { if (prepP === p) prepP = null; };
     p.then(end, end); return p;
   };
   Game.netPrepStop = () => { prepWant = null; }; // (the session is over: what has not begun is not built)
@@ -1686,7 +1689,8 @@
             load.on = false;
             Game.race = race; Game.net = o.net || null;
             // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
-            if (!simLink && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
+            // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
+            if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
             Game.state = 'race'; Game.paused = false; Game.pitMenu = false;
             UIm.hide();
             document.getElementById('shade').className = '';
@@ -1754,12 +1758,14 @@
         };
         const off = F1.LearnJob.onChange(show);
         show(F1.LearnJob.status(def.id));
-        const go = () => { off(); if (el) el.classList.remove('on'); U.later(build, 60); };
+        const go = () => { netLearn = false; off(); if (el) el.classList.remove('on'); U.later(build, 60); };
+        netLearn = !!o.net;
         // (a run that failed goes again; only after three does the race go ahead without it, as the
         // alternative is a loading screen that never ends)
         const learn = left => F1.LearnJob.start(def.id).then(() => {
+          if (gone()) { off(); return; }
           if (F1.LearnJob.status(def.id).state === 'done' || !left) go(); else learn(left - 1);
-        }, () => { if (left) learn(left - 1); else go(); });
+        }, () => { if (gone()) off(); else if (left) learn(left - 1); else go(); });
         learn(2);
       } else U.later(build, 60);
     };
@@ -1769,11 +1775,14 @@
       // part, once the venue's sky and light probe are in)
       // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
       // a few milliseconds at a time, so the map keeps moving)
-      (prepP ? prepP.then(() => venueFor(def.id), () => venueFor(def.id)) : venueFor(def.id)).then(() => gone() ? null : afterPaint(() => {
+      const busy = netBusy();
+      (busy ? busy.then(() => gone() ? null : venueFor(def.id)) : venueFor(def.id)).then(() => gone() ? null : afterPaint(() => {
         if (gone()) return;
         const tL = performance.now();
         if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
-        buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e)).then(() => {
+        const built = buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e));
+        if (o.net) { netB = built; built.then(() => { if (netB === built) netB = null; }); }
+        built.then(() => {
           if (gone()) return;
           startLoadScene(def.id, Game.flow.team || 0);
           U.measure('race: loading scene', tL);
@@ -1864,7 +1873,7 @@
 
   Game.launchNet = o => launch(o);
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
-  Game.launchStop = () => { launching = false; load.on = false; if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
+  Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
   Game.restart = () => {
     if (Game.lastLaunch && Game.lastLaunch.net) return; // (a multiplayer race starts from its lobby only)
     setBlur(false);
