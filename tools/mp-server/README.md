@@ -107,6 +107,21 @@ command, deploy command `npx wrangler deploy`. Or from this computer:
 6. Put the address into `CFG.cloud` in `js/net.js`, with `wss://` in front, and publish the game.
 7. If this computer should go back to the other account, repeat step 2.
 
+## Going back
+
+The open races and the moderation brought two new Durable Object classes, `Open` and `Mod` (migrations `v2` and `v3`).
+Cloudflare does not let a Worker go back to a version from before a migration, neither with the dashboard's rollback nor
+with `wrangler rollback`. Never take `v2` or `v3` out of `wrangler.jsonc`, and never revert this folder as a whole. From
+the smallest step to the largest:
+
+1. Only the open races are the trouble: switch them off on the admin site, or set `OPEN_RACES` to `off` in the dashboard.
+   Private rooms go on.
+2. The game is the trouble: revert the game and leave `tools/mp-server` as it is. Older pages work with this server, their
+   rooms are the same as before.
+3. The server itself is the trouble: put back only the old `src/index.js`, and add `export { Open } from './open.js';`
+   and `export { Mod } from './mod.js';` to it. `wrangler.jsonc` and everything stored stay as they are, and the same way
+   leads forward again.
+
 ## Moderation and the admin site
 
 `/mod/...` takes reports from the open races, `/admin` is the site for dealing with them. What it does, what it keeps and
