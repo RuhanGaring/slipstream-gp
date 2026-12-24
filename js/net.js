@@ -591,11 +591,18 @@
         if (C.fell > 2) { C.s.splice(0, C.s.length - 2); C.fell = C.rate = 0; }
       }
       C.s.push([n, rtt, at]); while (C.s.length > 40 || C.s.length && n - C.s[0][0] > 10000) C.s.shift();
-      // how much slower than time the host's race runs (0, or below -0.02): the slope over the last eight seconds
-      let k = 0, mx = 0, my = 0, xx = 0, xy = 0; for (const x of C.s) if (n - x[0] < 8000 && x[1] < good) { k++; mx += x[0] - n; my += x[2]; }
-      if (k > 11) { mx /= k; my /= k; for (const x of C.s) if (n - x[0] < 8000 && x[1] < good) { const u = x[0] - n - mx; xx += u * u; xy += u * (x[2] - my); } }
-      if (xx > 0) { const r = xy / xx / 0.24; C.rate = r < -0.02 ? Math.max(r, -0.3) : 0; }
-      const q = C.s.slice().sort((a, b) => a[1] - b[1]).slice(0, Math.max(1, C.s.length >> 2)); let o = 0; for (const x of q) o += (x[2] + C.rate * 0.24 * (n - x[0])) / q.length;
+      // how much slower than time the host's race runs (0, or below -0.02): the slope over the last two seconds and over the
+      // three before them, and only when both say much the same. Time the host has lost once is in one of them alone and is no slowness, and
+      // a host who is up to speed again is believed after a second: taken for slow for longer, the guest fell behind him
+      const slope = (from, to) => {
+        let k = 0, mx = 0, my = 0, xx = 0, xy = 0; const L = C.s.filter(x => n - x[0] >= from && n - x[0] < to && x[1] < good);
+        for (const x of L) { k++; mx += x[0] - n; my += x[2]; } if (k < 6) return 0; mx /= k; my /= k;
+        for (const x of L) { const u = x[0] - n - mx; xx += u * u; xy += u * (x[2] - my); } return xx > 0 ? xy / xx / 0.24 : 0;
+      };
+      { const a = slope(0, 2200), b = slope(2200, 5500); C.rate = Math.max(a, b) < Math.min(-0.02, a * 0.4, b * 0.4) ? Math.max(Math.min(slope(0, 5500), -0.02), -0.3) : 0; }
+      // (the last three seconds say where he stands: older answers know nothing of what he has lost since. Slow ones only
+      // when there is nothing else)
+      const L = C.s.filter(x => x[1] < good), L3 = L.filter(x => n - x[0] < 3000), q = (L3.length > 2 ? L3 : L.slice(-3)).sort((a, b) => a[1] - b[1]); q.length = Math.max(1, q.length >> 2); let o = 0; for (const x of q) o += (x[2] + C.rate * 0.24 * (n - x[0])) / q.length;
       C.off = o; C.at = n;
     }
     // ----- every 50 ms or so, hidden or not -----
@@ -741,11 +748,12 @@
       this.still = false;
       this.last = t; const R = this.race, C = this.ses.clock, busy = this.work > d * 600; this.dueT = t;
       if (!this.host && C.off != null) {
-        const err = this.err = C.off + C.rate * 0.24 * (t - C.at) + t * 0.24 - (this.steps + (acc + d) * 240), a = Math.abs(err), most = R && !R.green ? 0.1 : 0.02;
-        if (err < -FAR && !this.catchT && !this.waits) { this.waits = true; if (F1.HUD && R && R.green) F1.HUD.message('WAITING FOR THE HOST', 'yellow', 'THE HOST\u2019S COMPUTER WAS BUSY', 2.5); }
+        const err = this.err = C.off + C.rate * 0.24 * (t - C.at) + t * 0.24 - (this.steps + (acc + d) * 240), early = !!R && !R.green;
+        // (up to the lights nobody can move: there the clock is simply set, it stands still or is put on)
+        if (err < (early ? -12 : -FAR) && !this.catchT && !this.waits) { this.waits = true; if (F1.HUD && R && R.green) F1.HUD.message('WAITING FOR THE HOST', 'yellow', 'THE HOST\u2019S COMPUTER WAS BUSY', 2.5); }
         if (this.waits) { if (err < -6) return 0; this.waits = false; }
         // (a host whose computer is too slow for the race: everybody's runs as slowly as his, C.rate)
-        if (err > FAR) d += err / 240; else d *= 1 + C.rate + (a < 24 ? U.clamp(err * 0.004, -0.005, 0.005) : U.clamp(err * 0.002, -most, most));
+        if (err > (early ? 12 : FAR)) d += err / 240; else d *= 1 + C.rate + U.clamp(err * 0.002, -0.02, 0.02);
       }
       // (acc: left over from the frames before. busy: the frame was long because of the race's own steps, and more of them
       // at once only make the next one longer)

@@ -72,8 +72,12 @@ are in a hard shove. The hit is then felt a little late or softer, and sometimes
 
 ## The clock
 
-The guest asks the host for the time and takes the quickest answers. The difference is taken out slowly, by running at
-most 2 % faster or slower, never by a jump. Answers that had to wait in a page that stood still are left out.
+The guest asks the host for the time and takes the quickest answers of the last three seconds. Up to the lights nobody can
+move, so there the guest's clock is simply set: it stands still for a moment or is put on. After them the difference is
+taken out slowly, by running at most 2 % faster or slower. Only from half a second on the clock is set during a race too:
+who is behind makes up for it, who is ahead waits once. Answers that had to wait in a page that stood still are left out.
+When the host's race itself runs slower than time, for two seconds and for the three before them alike, the guest's runs
+that much slower as well. (`node tools/nettest.js clock`, 27 cases on a made up clock.)
 
 ## When somebody's game stands still
 

@@ -540,6 +540,35 @@ T.weak = async () => {
 };
 // One state after a silence of 3 to 12 s, from every place of a circuit to where a car at 60 m/s is by then: is it put on the right
 // stretch of road? (IDS=a,b names circuits, GEN2=1 for the generated ones)
+T.clock = () => {
+  // How a guest's race follows the host's clock, on a made up one, a minute each. Up to the lights it is simply set. After
+  // them a difference of less than half a second goes at 2 % at most, never past the true place; where the host's race
+  // itself runs slower than time, the guest's runs that much slower too
+  const N = page(), H0 = F1.HUD, G0 = F1.Game, L0 = F1.SimWorker, real = performance.now.bind(performance), GREEN = 7600, k = U.clamp; let bad = 0; F1.HUD = { message() {} }; F1.SimWorker = { Link: {} };
+  const CASES = [ // what, the host's race (steps) at t ms, the guest's lead when he comes in (steps); how far off at most and from when on (s), pace at least and at most (%)
+    ['nothing special', t => t * 0.24, 0, 6, 1, -2, 2], ['93 steps ahead before the lights', t => t * 0.24, 93, 6, 4, -2, 2], ['93 steps behind before the lights', t => t * 0.24, -93, 6, 4, -2, 2],
+    ['the host loses 93 steps before the lights', t => t * 0.24 - 93 * k((t - 1000) / 4000, 0, 1), 0, 6, 12, -2.1, 2], ['the host loses 93 steps after the lights', t => t * 0.24 - 93 * k((t - 8000) / 4000, 0, 1), 0, 6, 26, -12, 2],
+    ['the host loses 40 steps at once', t => t * 0.24 - (t > 15000 ? 40 : 0), 0, 6, 27, -4.5, 2], ['the host loses 100 steps at once', t => t * 0.24 - (t > 15000 ? 100 : 0), 0, 6, 40, -4.5, 2],
+    ['the host at 0.87 for 10 s', t => (t - 0.13 * k(t - 15000, 0, 10000)) * 0.24, 0, 8, 42, -17, 2], ['the host at 0.87 all the time', t => t * 0.2088, 0, 16, 12, -17, -8],
+  ];
+  try {
+    for (const [link, D, J] of [['ping 40', 20, 3], ['ping 300, jitter 40', 150, 40], ['ping 300, jitter 150', 150, 150]]) for (const [what, host, lead, off, from, lo, hi] of CASES) {
+      let seed = 7, t = 0; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, way = () => D + Math.abs(rnd() + rnd() + rnd() - 1.5) * J;
+      Object.defineProperty(performance, 'now', { value: () => t, configurable: true, writable: true }); F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, launchNet() {} };
+      const s = N.guest({ name: 'Guest', team: 0, driver: 0 }); s.me = 1; s.launch({ rn: 1, cars: [[0, 0], [1, 0]], who: { 0: 0, 1: 1 }, names: {}, grid: [0, 1], hold: 1, seed: 1, track: 'kestrel', set: s.set });
+      const R = s.race, q = [], win = []; R.race = { green: false, player: {} }; R.t0 = 1; R.last = 0; R.steps = lead; let ask = 0, acc = 0, worst = 0, past = 0, slow = 9, fast = -9;
+      while (t < 60000) {
+        const T1 = t + 14 + rnd() * 5; while (q.length && q[0][0] <= T1) { const m = q.shift(); t = m[0]; s.pong(m[1], m[2]); } t = T1;
+        R.race.green = t > GREEN; const a = acc + R.due(acc), n = Math.floor(a * 240 + 1e-9), at = R.steps + a * 240; R.steps += n; R.acc = acc = a - n / 240;
+        if (t - ask > 240) { ask = t; const u = t + way(); q.push([u + way(), t, host(u)]); q.sort((x, y) => x[0] - y[0]); }
+        const d = at - host(t); if (t > from * 1000) worst = Math.max(worst, Math.abs(d)); if (t > GREEN + 1000) past = Math.max(past, -d);
+        if (t > GREEN + 200) { win.push([t, at]); while (win[0][0] < t - 1000) win.shift(); if (t - win[0][0] > 900) { const p = ((at - win[0][1]) / (t - win[0][0]) / 0.24 - 1) * 100; slow = Math.min(slow, p); fast = Math.max(fast, p); } }
+      }
+      s.over = true; const ok = worst < off && slow > lo - 0.1 && fast < hi + 0.1 && past < 8; if (!ok) bad++;
+      say(ok, 'clock', `${link}, ${what}: ${worst.toFixed(1)} steps off at most from ${from} s on (limit ${off}), at most ${Math.max(0, past).toFixed(1)} behind while racing (8), pace ${slow.toFixed(1)} to ${fast.toFixed(1)} % (${lo} to ${hi})`);
+    }
+  } finally { Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }); F1.HUD = H0; F1.Game = G0; F1.SimWorker = L0; }
+};
 T.road = () => {
   const ids = process.env.IDS ? process.env.IDS.split(',') : [TRACK], out = []; let bad = 0, all = 0;
   for (const id of ids) {
