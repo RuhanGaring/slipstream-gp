@@ -85,7 +85,7 @@
     // A clear probe's blue then no longer reaches the road under 'Cloudy', and the camera need not balance it out)
     uSkyGrey: { value: 0 },
     uFogCol: { value: new THREE.Color(0.5, 0.5, 0.5) },
-    uFogDensity: { value: 0.0003 },
+    uFogDensity: { value: 0.0003 }, uFogNear: { value: new THREE.Vector2(1, 600) },
     uFogFalloff: { value: 0.004 },
     // how much of the sun's colour the haze scatters toward the eye when looking at the sun (a venue
     // under a low sun in thick haze sets it lower: at 0.12 the whole frame went white there)
@@ -339,7 +339,11 @@
   // The haze's own colour in a direction. It is the sky low down, so at golden hour it is gold where the sky is, by the sky's
   // rule (js/render3d.js SKY_FS gold): full toward the sun, a quarter across, a tenth behind. Grey haze over a gold sky
   // made far towers white. (The mountains and the skyline have shaders of their own and take it from here too)
-  const FOG_GOLD = 'uniform vec4 uFogGold;\nvec3 r3Haze(vec3 hz, vec3 d, vec3 sd){ if (uFogGold.a <= 0.0) return hz; float gz = dot(normalize(d.xz + vec2(1e-5)), normalize(sd.xz + vec2(1e-5))), g2 = 0.5 + 0.5 * gz, g4 = max(gz, 0.0); g4 *= g4; return mix(hz, uFogGold.rgb * (0.95 + 0.75 * g4 * g4), uFogGold.a * mix(0.1, 1.0, g2 * g2)); }\n';
+  // (r3FogD: how far the haze counts. The air in front of the near things is the circuit's own, uFogNear.x of the density; what is
+  // laid on top of it to give the distance its depth, two to six times that, comes in with the distance itself, half of it at
+  // uFogNear.y metres. In full from the first metre it was a film over the whole picture through a long lens: black tyres 200 m
+  // off stood at 0.05 of white at midday, where photographs have 0.01)
+  const FOG_GOLD = 'uniform vec2 uFogNear;\nfloat r3FogD(float d){ return d * (uFogNear.x * uFogNear.y + d) / (uFogNear.y + d); }\nuniform vec4 uFogGold;\nvec3 r3Haze(vec3 hz, vec3 d, vec3 sd){ if (uFogGold.a <= 0.0) return hz; float gz = dot(normalize(d.xz + vec2(1e-5)), normalize(sd.xz + vec2(1e-5))), g2 = 0.5 + 0.5 * gz, g4 = max(gz, 0.0); g4 *= g4; return mix(hz, uFogGold.rgb * (0.95 + 0.75 * g4 * g4), uFogGold.a * mix(0.1, 1.0, g2 * g2)); }\n';
   // The tunnel's own light (js/r3-tunnel.js): two rows of lamps, one along the top of each wall, taken as endless lines
   // in the cross-section, each fitting aimed in and down. n: the surface's normal in that section (across, up), p its
   // place there. Bright on the wall just under a row, even on the road between them, and nothing direct on the slab,
@@ -359,7 +363,7 @@
     '  float fDist = length(fRay);',
     '  float fk = uFogFalloff * fRay.y;',
     '  float fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;',
-    '  float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * fDist * fLine);',
+    '  float fAmt = 1.0 - exp(-uFogDensity * exp(-uFogFalloff * cameraPosition.y) * r3FogD(fDist) * fLine);',
     '  vec3 fDir = fRay / max(fDist, 1e-3);',
     '  float fSun = max(dot(fDir, uSunDir), 0.0); fSun *= fSun; fSun *= fSun * fSun;',
     '  vec3 fCol = r3Haze(uFogCol, fDir, uSunDir) + uSunCol * fSun * uFogSun;',

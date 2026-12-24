@@ -190,6 +190,7 @@
     { group: 'Picture', key: 'lookHi', label: 'Highlights toward white (0 off)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 1, post: 'lk' },
     { group: 'Picture', key: 'hazeLv', label: 'Distance haze (x the circuit\'s own)', type: 'f', min: 0, max: 8, step: 0.05, def: 2.6 },
     { group: 'Picture', key: 'hazeOc', label: 'Distance haze: more under cloud (x per full cover)', type: 'f', min: 0, max: 5, step: 0.05, def: 1.6 },
+    { group: 'Picture', key: 'hazeNear', label: 'Distance haze: metres to half its depth (0 from the first metre)', type: 'f', min: 0, max: 3000, step: 10, def: 600 },
     { group: 'Picture', key: 'hazeRain', label: 'Distance haze: rain mist (x per full rain)', type: 'f', min: 0, max: 6, step: 0.05, def: 0.6 },
     { group: 'Picture', key: 'hazeCool', label: 'Distance haze colour: toward a clear sky\'s blue-grey (share)', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5 },
     { group: 'Road: shading', key: 'roadGlare', label: 'Glare off the road into the sun: ceiling (lower rolls it off sooner)', type: 'f', min: 0.05, max: 100, step: 0.05, def: 0.3 },

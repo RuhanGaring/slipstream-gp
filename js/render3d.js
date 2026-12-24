@@ -1816,7 +1816,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // F7 hazeRain trims it, at 0.6 the measured rate.
     const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc);
     const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
-    S3.uFogDensity.value = B.fogD * hz + rainExt;
+    S3.uFogDensity.value = B.fogD * hz + rainExt; S3.uFogNear.value.set((B.fogD + rainExt) / Math.max(1e-9, B.fogD * hz + rainExt), SV('hazeNear', 600)); // (js/r3-shaders.js r3FogD)
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
     const hzL = S / Math.PI * (2.5 - 1.5 * oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
@@ -11227,7 +11227,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.foot = { x: bd.cx, z: bd.cz, r: Ri, on: S3Low.value > 0 ? (C.woods ? 1 : 0.5) : 0, t: C.footT || [1.02, 1, 0.92] };
     const hz = {
       uHaze: S3.uFogCol, uSunDir: S3.uSunDir, uSunCol: S3.uSunOnly, uAmb: { value: new THREE.Color() },
-      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uSkyGrey: S3.uSkyGrey, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
+      uFootHaze: S3Low, uFootT: S3.uFootT, uForM: { value: DEM ? 1 : 0 }, uScrub: { value: C.scrub || 0 }, uCrest: { value: C.crest || 0 }, uWarm: { value: C.warm || 0 }, uAmbK: { value: C.amb || 1 }, uAmbTint: S3.uAmbTint, uFogD: S3.uFogDensity, uFogK: S3.uFogFalloff, uFogSun: S3.uFogSun, uFogGold: S3.uFogGold, uFogNear: S3.uFogNear, uSkyGrey: S3.uSkyGrey, uBase: { value: gC }, uSoft: { value: new THREE.Vector2(C.soft || 0.03, C.gully == null ? 0.1 : C.gully) }, uCrown: { value: crownTex() },
       uHazeD: { value: 7800 }, uHazeH: { value: Math.max(300, peak * 0.9) },
       uBump: { value: C.bump || (desert ? 0.42 : arid ? 1.15 : 1) }, uGully: { value: desert ? 0.3 : 0.62 },
       uRock: { value: C.rk ? new THREE.Vector3(...C.rk) : new THREE.Vector3(arid ? 0.12 : 0.3, arid ? 0.32 : 0.56, desert ? 0.5 : arid ? 0.85 : 0.7) },
@@ -11320,7 +11320,7 @@ void main() {
   // and the same valley fog as the plain in front, so no land is ever clearer than what is nearer
   float fk = uFogK * (vW.y - cameraPosition.y), fLine = abs(fk) > 1e-4 ? (1.0 - exp(-fk)) / fk : 1.0;
   float fHi = smoothstep(20.0, 260.0, vH), fSun = pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.0), 6.0);
-  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), (1.0 - uSkyGrey) * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * d * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
+  gl_FragColor = vec4(mix(col, r3Haze(uHaze * mix(vec3(1.0), vec3(0.86, 0.94, 1.06), (1.0 - uSkyGrey) * fHi * smoothstep(1500.0, 6000.0, d)), vW - cameraPosition, uSunDir) + uSunCol * fSun * uFogSun, clamp(1.0 - exp(-uFogD * exp(-uFogK * cameraPosition.y) * r3FogD(d) * fLine * mix(1.0, 0.5, fHi)), 0.0, 1.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
