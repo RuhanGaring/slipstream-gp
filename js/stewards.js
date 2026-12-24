@@ -286,8 +286,8 @@
     if (sec) {
       x.fault.penalty += sec;
       if (race.net && race.net.humans.includes(x.fault)) race.net.penalty(x.fault, sec); // (a player's car keeps the host's share apart)
-      say(race, 'penalty', x.fault, 'CAUSING A COLLISION  +' + sec + ' SEC', { other: x.fault === x.a ? x.b : x.a, sec });
-    } else say(race, 'steward', x.a, 'RACING INCIDENT  NO ACTION', { other: x.b, names: names(race, x) });
+      say(race, 'penalty', x.fault, 'CAUSING A COLLISION, +' + sec + ' SEC', { other: x.fault === x.a ? x.b : x.a, sec });
+    } else say(race, 'steward', x.a, 'RACING INCIDENT, NO ACTION', { other: x.b, names: names(race, x) });
     if (race.net && race.net.ruling) race.net.ruling(x);
   }
   // the race is over: what is still open is ruled on before the result is made
