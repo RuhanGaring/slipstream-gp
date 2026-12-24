@@ -91,6 +91,7 @@
 
   // ---------- storage ----------
   function restore(id) {
+    if (F1.NetPrint && F1.NetPrint.held === id) return !!(F1.Limits && F1.Limits[id]); // (a multiplayer room races on the host's, js/netprint.js)
     if (F1.Limits && F1.Limits[id]) return true;
     if (restoreDeep(id)) return true;
     try {

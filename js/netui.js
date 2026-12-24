@@ -64,6 +64,8 @@
   const allowed = (k, set) => (NP && Net.session && NP.fixed(Net.session, k) ? [set[k]] : Net.session && Net.session.pub && O() ? O().allowed(k) : Net.SETS[k]).filter(v => !(k === 'weather' && set.mode === 'arcade' && (v === 'rain' || v === 'mixed')));
   const names = L => { const N = L.map(p => p.name); return N.length < 3 ? N.join(' and ') : N.length === 3 ? `${N[0]}, ${N[1]} and ${N[2]}` : `${N[0]}, ${N[1]} and ${N.length - 2} more`; };
   const many = n => (n === 1 ? 'one more player' : `${n} more players`);
+  // players whose game would race differently (js/netprint.js); hardly ever anybody
+  const odd = s => (NP && NP.differs && NP.differs(s)) || [];
   // why the race cannot start yet, for host and guest alike: '' when it can
   function why(s) {
     const L = s.list(), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && !p.away), you = p => p.id === s.me;
@@ -71,9 +73,9 @@
     if (!T.print && s.host) return 'Getting the circuit ready.';
     if (s.host && s.wait() === 'pair') return 'This needs exactly two players.';
     if (L.length < 2) return 'You need at least one more player.';
-    const other = (NP && NP.differs && NP.differs(s)) || []; if (other.length) return other[0].text + '.' + (other.length > 1 ? ` The same goes for ${many(other.length - 1)}.` : '');
     // (one player with what they are at; those after them are counted. What only a person can change comes first)
     const all = [[away, () => 'still in the last race'], [lacks, p => (p.trk === 'none' ? 'the circuit is missing there' : 'their circuit is a different one')], [busy, () => 'checking the circuit'], [load, p => `loading the circuit, ${p.prep | 0} %`], [not, () => '']].flatMap(([Q, f]) => Q.map(p => [p, f(p)])).filter(([p], k, A) => A.findIndex(x => x[0] === p) === k), mine = all.find(([p]) => you(p));
+    const other = odd(s); if (other.length && !mine) return other[0].text + (other.length > 1 ? ` The same goes for ${many(other.length - 1)}.` : '');
     if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit').replace('is still in the last race', 'is still in the last race');
     if (mine) return all.length > 1 ? `Waiting for you and ${many(all.length - 1)}.` : 'Everybody is waiting for you.';
     if (all.length && all.every(x => !x[1])) return `Waiting for ${names(not)} to be ready.`;
@@ -285,15 +287,15 @@
     const canReport = (s, id) => M() && s.pub && !M().can(s, id);
     // the k-th box of a grid: which column, and the half row it begins on
     const place = k => ({ '--c': k % 2 + 1, '--r': (k >> 1) * 2 + 1 + k % 2 });
-    // what a player drives with (js/netplay.js: p.kit), and in what their game differs from the host's (NP.differs; hardly ever anything)
-    const kit = q => (q.kit ? [q.kit.setup ? 'Own setup' : 'Default setup', ...(q.kit.aids || [])].join(', ') : ''), differs = s => (NP && NP.differs && NP.differs(s)) || [];
+    // what a player drives with (NP.kit)
+    const kit = (s, q) => { const K = q.kit != null && NP && NP.kit && NP.kit(q, s.set.mode); return K ? [s.set.mode !== 'arcade' && (K.setup ? 'Own setup' : 'Default setup'), ...K.aids].filter(Boolean).join(', ') || 'No driving aids' : ''; };
     function slot(s, q, k) {
-      const t = T[q.team], d = t.drivers[q.driver], [w, c] = differs(s).some(x => x.id === q.id) ? ['Game differs', 'bad'] : state(s, q), said = NP && NP.said(s, q.id), my = q.id === s.me, open = V.open === q.id, one = V.sureKick === q.id && now() - V.sureT < 3000;
+      const t = T[q.team], d = t.drivers[q.driver], [w, c] = odd(s).some(x => x.id === q.id) ? ['Game differs', 'bad'] : state(s, q), said = NP && NP.said(s, q.id), my = q.id === s.me, open = V.open === q.id, one = V.sureKick === q.id && now() - V.sureT < 3000;
       const e = E('div', `mp-slot ${c}${my ? ' me' : ''}${open ? ' open' : ''}`, { key: 'p' + q.id, vars: Object.assign(team(q.team), place(k), { '--p': (q.trk === 'ok' && !q.away ? (q.prep | 0) : q.away ? 100 : 0) / 100, '--k': k }), 'data-fly': 'p' + q.id },
-        E('i', 'mp-box'), E('b', 'mp-no', String(d[3])), E('div', 'mp-who' + (q.name.length > 11 ? ' long' : ''), E('b', '', q.name), E('small', '', t.name), kit(q) && E('small', 'mp-kit', kit(q))),
+        E('i', 'mp-box'), E('b', 'mp-no', String(d[3])), E('div', 'mp-who' + (q.name.length > 11 ? ' long' : ''), E('b', '', q.name), E('small', '', t.name), kit(s, q) && E('small', 'mp-kit', kit(s, q))),
         E('div', 'mp-st', c === 'ok' && q.id !== 0 && icon('check'), E('span', '', w), my && q.id !== 0 && E('em', '', 'You')), E('div', 'mp-lit', { key: 'lit' + q.team }, car(q.team), E('div', 'mp-on2', car(q.team))),
         q.id !== 0 || s.me !== 0 ? (q.id === 0 ? null : signal(q.rtt || 0)) : null, said && E('div', 'mp-said', { key: 'said' }, said),
-        open && E('div', 'mp-acts', { key: 'acts' }, kit(q) && E('small', 'mp-kit', kit(q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
+        open && E('div', 'mp-acts', { key: 'acts' }, kit(s, q) && E('small', 'mp-kit', kit(s, q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); draw(); setTimeout(draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; draw(); focusOn('p' + q.id); })));
       return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; draw(); if (!open) focusOn('mute'); } }, open ? { right: () => focusOn('mute') } : undefined);
     }
     const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : s.code || '');
@@ -348,7 +350,7 @@
     function action(s) {
       const R = NP && NP.room(s), w = why(s), my = s.my.ready, st = s.trk, T1 = s.track;
       let label, small, off, fn, yes = false;
-      if (s.host) { off = !!s.wait(); label = 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (R && R.on && !s.list().every(q => !q.away)) { off = true; label = 'A race is on'; small = 'You watch it as soon as the circuit is ready here, and drive in the next one.'; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
+      if (s.host) { off = !!s.wait(); label = odd(s).length && !off ? 'Start all the same' : 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (R && R.on && !s.list().every(q => !q.away)) { off = true; label = 'A race is on'; small = 'You watch it as soon as the circuit is ready here, and drive in the next one.'; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
         off = true; label = 'Not possible here'; fn = () => snd('back'); const imp = T1 && T1.kind === 'import';
         small = st === 'none' ? (imp ? 'You do not have this imported track. Import the same mod file (Race, Circuits, Import), then come back.' : 'This circuit cannot be built here. Ask the host for another one.') : imp ? 'Your copy of this track is different. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently in your browser. Use the same browser as the host, or ask for another circuit.';
       } else { off = st !== 'ok'; yes = my; label = my ? 'You are ready' : 'Ready'; small = off ? w : my ? (w || 'Everybody is ready. The host starts the race.') : w; fn = () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else snd('back'); }; }

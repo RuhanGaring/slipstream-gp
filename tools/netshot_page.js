@@ -49,7 +49,7 @@
     'lobby-1': () => { room({ n: 1, wait: 'alone' }); at(''); },
     'lobby-2': () => { room({ n: 2, who: { 1: { ready: false } }, wait: 'ready' }); at(''); },
     lobby: () => { saved(wins); room({ who: { 3: { ready: false }, 5: { prep: 60, ready: false }, 7: { trk: 'busy', ready: false } }, wait: 'checking', play: (s, q) => { q.said.set(2, { k: 0, t: performance.now() }); q.log = [{ id: 2, k: 0, t: performance.now() }]; } }); at(''); },
-    'lobby-kit': () => { const K = [{ setup: 1, aids: [] }, { setup: 0, aids: ['ABS', 'Traction control'] }, { setup: 1, aids: ['Racing line'] }, { setup: 0, aids: ['ABS', 'Traction control', 'Automatic gearbox', 'Brake help'] }], s = room({ who: { 5: { trk: 'ok' } }, wait: 'differs' }); s.list().forEach((p, k) => { p.kit = K[k % 4]; }); F1.NetPlay.differs = x => [{ id: 5, name: 'Teo Marchetti', text: 'Teo Marchetti\u2019s game has different rain' }]; at('', { open: 3 }); setTimeout(() => { delete F1.NetPlay.differs; }, 900); },
+    'lobby-kit': () => { const K = [1, 0b10110, 0b1000001, 0b1111110], s = room({ who: { 5: { trk: 'ok' } }, wait: '' }), was = F1.NetPlay.differs; s.list().forEach((p, k) => { p.kit = K[k % 4]; }); F1.NetPlay.differs = () => [{ id: 5, name: 'Teo Marchetti', text: 'Teo Marchetti\u2019s game has different rain.' }]; at('', { open: 3 }); setTimeout(() => { F1.NetPlay.differs = was; }, 900); },
     'lobby-go': () => { room({ n: 6, wait: '' }); at(''); },
     'lobby-guest': () => { room({ me: 2, who: { 2: { ready: false }, 3: { ready: false } }, play: (s, q) => { q.base = Object.assign({}, s.set, { laps: 5, weather: 'dry' }); } }); at(''); },
     'lobby-ready': () => { room({ me: 2, n: 5, who: { 2: { ready: true } } }); at(''); },
