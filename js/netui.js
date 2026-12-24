@@ -40,28 +40,14 @@
     ownHost: 'That is your own invitation. Paste the code your friend sends back.', ownGuest: 'That is an answer, not an invitation. Paste the link or the code the host sent you.',
     copy: 'The browser did not allow copying. Select the text and copy it by hand.', paste: 'The browser did not allow reading what you copied. Click into the box and press Ctrl and V.',
   };
-  const NAMES = {
-    mode: ['Handling', { arcade: 'Arcade', sim: 'Simulation' }], laps: ['Laps', null], field: ['Cars on the grid', null], difficulty: ['AI drivers', null], front: ['Players start', { front: 'At the front', middle: 'In the middle', back: 'At the back' }],
-    damage: ['Damage', { full: 'Full', on: 'Reduced', off: 'Off' }], weather: ['Weather', { dry: 'Circuit sky', sunny: 'Sunny', cloudy: 'Cloudy', rain: 'Rain', mixed: 'Changeable' }], tod: ['Time of day', { track: 'Circuit default' }], safetyCar: ['Safety car', { off: 'Off', on: 'On' }], champ: ['Championship', null],
-    help: ['Catch-up help', { off: 'Off', on: 'On' }], mins: ['Time', null], quali: ['Qualifying', { 0: 'Off', 1: 'One lap', 5: '5 minutes' }],
-  };
-  const NOTE = {
-    mode: 'Arcade is forgiving. Simulation has tyre wear, pit stops and penalties.', field: 'AI drivers fill the places the players leave free.', front: 'Where the players stand among the AI drivers.', weather: 'Rain and changeable weather need simulation handling.', champ: 'Points count over this many races. They are lost if you end it early.', damage: 'What a hit does to a car.', safetyCar: 'Comes out after a heavy crash.', difficulty: 'How quick the AI drivers are.', laps: 'The length of the race.', tod: 'The hour the race starts at.', help: 'A little more power for a player who is behind the other players.', mins: 'The best lap in this time wins.', quali: { 0: 'Nobody drives for the grid. Players start decides where you stand.', 1: 'Everybody has one timed lap. The times make the grid.', 5: 'Everybody has five minutes for a best lap. The times make the grid.' },
-  };
-  // the groups and their order are race setup's own (js/ui.js SETUP): one group at a time, so that many rules stay a page and not a wall
-  const GROUPS = [['race', 'Race', ['mode', 'quali', 'laps', 'mins', 'field', 'difficulty', 'front', 'champ', 'help']], ['weather', 'Weather and time', ['weather', 'tod']], ['rules', 'Rules and damage', ['safetyCar', 'damage']]];
-  // the rules a kind of race starts with
-  const usual = set => Net.cleanSet({ kind: set.kind });
+  // the rules come from js/netset.js, in groups under race setup's own headings (js/ui.js SETUP): one group at a time, so that
+  // many rules stay a page and not a wall
+  const GROUPS = [['race', 'Race'], ['weather', 'Weather and time'], ['rules', 'Rules and damage']], word = (k, v) => F1.NetSet.word(k, v), rulesOf = s => (NP && NP.rules ? NP.rules(s) : F1.NetSet.rows(s.set));
   // the kinds of race: name, one line about it (js/netplay.js KINDS says which of them this build can do)
   const KIND = {
     race: ['Race', 'Everybody for themselves.'], teams: ['Team race', 'Two teams, points added. AI drivers fill the empty seats.'], attack: ['Time attack', 'The best lap in a fixed time wins. The others are ghosts.'],
     knockout: ['Elimination', 'The last car of every lap is out.'], coop: ['Two against the AI', 'You two share a team and drive a championship against the AI. Exactly two players.'],
   };
-  const cap = s => s.charAt(0) + s.slice(1).toLowerCase();
-  const word = (k, v) => (k === 'difficulty' ? cap(F1.Data.DIFFICULTY[v].name) : NAMES[k][1] && NAMES[k][1][v] || (k === 'tod' ? String(v).padStart(2, '0') + ':00' : k === 'mins' ? v + ' minutes' : k === 'champ' ? (v ? v + ' races' : 'Off') : String(v)));
-  // what does not matter in a kind of race is not shown
-  const HIDE = { attack: ['quali', 'laps', 'field', 'help', 'front', 'difficulty', 'safetyCar'], knockout: ['laps', 'safetyCar'] }, shows = (k, set) => k in set && k in Net.SETS && !!NAMES[k] && (k !== 'mins' || set.kind === 'attack') && !(HIDE[set.kind] || []).includes(k);
-  const allowed = (k, set) => (NP && Net.session && NP.fixed(Net.session, k) ? [set[k]] : Net.session && Net.session.pub && O() ? O().allowed(k) : Net.SETS[k]).filter(v => !(k === 'weather' && set.mode === 'arcade' && (v === 'rain' || v === 'mixed')));
   const names = L => { const N = L.map(p => p.name); return N.length < 3 ? N.join(' and ') : N.length === 3 ? `${N[0]}, ${N[1]} and ${N[2]}` : `${N[0]}, ${N[1]} and ${N.length - 2} more`; };
   const many = n => (n === 1 ? 'one more player' : `${n} more players`);
   // players whose game would race differently (js/netprint.js); hardly ever anybody
@@ -324,24 +310,24 @@
     }
     const kinds = s => (NP ? NP.KINDS.filter(k => KIND[k] && !(s.pub && O() && !O().allowed('kind').includes(k))) : ['race']);
     function rules(s) {
-      const N = kinds(s), kind = s.set.kind || 'race', row = k => {
-        const A = allowed(k, s.set), at = A.indexOf(s.set[k]), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; V.undo = null; s.setup({ [k]: v }); me.set = s.set; keep(); };
-        const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: k }, E('span', 'mp-on', E('span', 'mp-nm', other(k) && mark(), NAMES[k][0]), E('small', '', fixed && k === 'champ' ? 'It has begun. End it on the Standings page' : typeof NOTE[k] === 'object' ? NOTE[k][s.set[k]] : NOTE[k])), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', word(k, s.set[k])), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
-        return s.host ? it(e, 's-' + k, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
+      const N = kinds(s), kind = s.set.kind || 'race', R = rulesOf(s).filter(r => r.group && !(s.pub && O() && O().fixed(r.key))), row = r => {
+        const A = r.vals, at = A.indexOf(r.value), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; V.undo = null; s.setup({ [r.key]: v }); me.set = s.set; keep(); };
+        const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: r.key }, E('span', 'mp-on', E('span', 'mp-nm', r.other && mark(), r.name), E('small', '', fixed && r.key === 'champ' && kind !== 'coop' ? 'It has begun. End it on the Standings page' : r.say)), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', r.word), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
+        return s.host ? it(e, 's-' + r.key, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
       };
       const sureOpen = now() - (V.sureOpen || -9e9) < 3000, open = s.host && !s.pub && O() && rooms() && it(E('div', 'mp-opt mp-kind', { key: 'who' }, E('span', 'mp-on', 'Who can join', E('small', '', sureOpen ? 'Strangers can come in then, and it cannot be undone.' : 'Friends with the code or the link. Press to let everybody in.')), E('span', 'mp-ov', E('b', '', sureOpen ? 'Press again' : 'Friends'), icon('right'))), 'who', () => { if (!sureOpen) { V.sureOpen = now(); P.draw(); setTimeout(P.draw, 3050); return; } V.sureOpen = 0; told(O().make(s)); });
-      const ch = NP && !s.host ? NP.changed(s) : {}, seen = k => E('div', 'mp-opt see', { key: k }, E('span', 'mp-on', NAMES[k][0]), E('span', 'mp-ov', k in ch && E('s', '', word(k, ch[k])), E('b', k in ch ? 'new' : '', word(k, s.set[k]))));
-      const base = usual(s.set), other = k => s.set[k] !== base[k], G = GROUPS.map(([id, h, L]) => [id, h, L.filter(k => shows(k, s.set) && !(s.pub && O() && O().fixed(k)))]).filter(g => g[2].length), mark = () => E('i', 'mp-mod', { role: 'img', 'aria-label': 'Not the default' }), odd = G.flatMap(g => g[2].filter(other)), many = odd.length === 1 ? 'One rule is not the default.' : `${odd.length} rules are not the default.`;
+      const ch = NP && !s.host ? NP.changed(s) : {}, seen = r => E('div', 'mp-opt see', { key: r.key }, E('span', 'mp-on', r.name), E('span', 'mp-ov', r.key in ch && E('s', '', word(r.key, ch[r.key])), E('b', r.key in ch ? 'new' : '', r.word)));
+      const G = GROUPS.map(([id, h]) => [id, h, R.filter(r => r.group === id)]).filter(g => g[2].length), mark = () => E('i', 'mp-mod', { role: 'img', 'aria-label': 'Not the default' }), odd = R.filter(r => r.other), many = odd.length === 1 ? 'One rule is not the default.' : `${odd.length} rules are not the default.`;
       if (!s.host) {
         // a guest reads what is different here, and everything when they ask for it
-        const L = G.map(([id, h, A]) => [id, h, A.filter(k => V.allRules || other(k) || k in ch)]).filter(g => g[2].length);
+        const L = G.map(([id, h, A]) => [id, h, A.filter(r => V.allRules || r.other || r.key in ch)]).filter(g => g[2].length);
         return E('div', 'mp-rules', { key: 'rules' }, E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', (V.allRules ? 'All rules.' : odd.length ? many : 'All rules are the default ones.') + ' The host sets them.'), btn('allr', V.allRules ? 'Only what differs' : 'Show all rules', () => { V.allRules = !V.allRules; P.draw(); })),
           L.map(([id, h, A]) => E('section', '', { key: id }, E('h3', '', h), A.map(seen))));
       }
-      const at = G.find(g => g[0] === V.grp) || G[0], back = odd.filter(k => allowed(k, s.set).length > 1), put = o => { s.setup(o); me.set = s.set; keep(); }, undo = V.undo && !back.length;
+      const at = G.find(g => g[0] === V.grp) || G[0], back = odd.filter(r => r.vals.length > 1), put = o => { s.setup(o); me.set = s.set; keep(); }, undo = V.undo && !back.length;
       return E('div', 'mp-rules host', { key: 'rules' }, E('div', 'mp-kinds', { key: 'kinds' }, N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open),
-        E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; P.draw(); }); }),
-          (back.length > 0 || undo) && E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', undo ? 'All rules are the default ones.' : many), undo ? btn('undo', 'Undo', () => { const o = V.undo; V.undo = null; put(o); }) : btn('usual', 'Back to the defaults', () => { V.undo = Object.fromEntries(back.map(k => [k, s.set[k]])); put(Object.fromEntries(back.map(k => [k, base[k]]))); }))),
+        E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(r => r.other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; P.draw(); }); }),
+          (back.length > 0 || undo) && E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', undo ? 'All rules are the default ones.' : many), undo ? btn('undo', 'Undo', () => { const o = V.undo; V.undo = null; put(o); }) : btn('usual', 'Back to the defaults', () => { const { kind: _, ...o } = s.set; V.undo = o; put(Object.fromEntries(back.map(r => [r.key, r.usual]))); }))),
         E('section', '', { key: at[0], 'aria-label': at[1] }, at[2].map(row)));
     }
     // the right side: the circuit, the rules in short, what to do now
@@ -349,13 +335,15 @@
       const R = NP && NP.room(s), A = s.track && about(s.host ? s.track.id : s.local || s.track.id), ch = NP && !s.host ? NP.changed(s) : {}, set = s.set;
       if (R && R.load && !s.host) return E('section', 'mp-what mp-load', { key: 'load', role: 'status' }, E('h2', 'mp-wait', 'The host is loading the game again'), p('mp-lead', 'Stay here. This can take up to three minutes. Everybody keeps their points.'));
       if (R && R.vote && PU) return PU.vote(K, s, R);
-      const facts = [['mode', 'Handling'], ['difficulty', 'AI drivers'], ['field', 'Cars'], ['front', 'Players start'], ['damage', 'Damage'], ['safetyCar', 'Safety car']].filter(([k]) => shows(k, set)), more = ['quali', 'laps', 'mins', 'weather', 'tod', 'champ', 'help'].filter(k => (k in ch || k === 'quali' && set.quali > 0 || k === 'help' && set.help === 'on') && shows(k, set)).map(k => [k, NAMES[k][0]]);
+      // (some rules always, by their short names; of the others those that are not as usual, or that the host has just changed)
+      const all = rulesOf(s), SHORT = { mode: 'Handling', difficulty: 'AI drivers', field: 'Cars', front: 'Players start', damage: 'Damage', safetyCar: 'Safety car' }, ELSE = ['kind', 'laps', 'mins', 'weather', 'tod', 'champ'];
+      const facts = [...all.filter(r => !SHORT[r.key] && (r.key in ch && r.key !== 'kind' || r.other && !ELSE.includes(r.key))), ...Object.keys(SHORT).map(k => all.find(r => r.key === k)).filter(Boolean)];
       const box = E('div', 'mp-trk', { key: 'trk' }, map(A && A.id, 'hero'), E('div', 'mp-trk-t', E('h2', '', s.track ? s.track.name : 'No circuit yet'),
         E('p', 'mp-trk-p', flag(A), E('span', '', [A && A.country, A && A.km ? A.km.toFixed(3) + ' km' : '', A && A.corners ? A.corners + ' corners' : ''].filter(Boolean).join(', '))),
         E('dl', 'mp-big', set.kind === 'attack' ? E('div', '', E('dd', '', String(set.mins)), E('dt', '', 'Minutes')) : (n => E('div', '', E('dd', '', String(n)), E('dt', '', n === 1 ? 'Lap' : 'Laps')))(R && R.laps || set.laps), E('div', '', E('dd', '', word('weather', set.weather)), E('dt', '', set.tod === 'track' ? 'Weather' : 'Weather, ' + word('tod', set.tod))))),
         s.host && E('span', 'mp-more', 'Change circuit', icon('right')));
       return E('section', 'mp-what', { key: 'what' }, s.host ? it(box, 'trk', () => go('circuits')) : box,
-        E('dl', 'mp-facts', { key: 'facts' }, more.concat(facts).map(([k, n]) => E('div', k in ch ? 'new' : '', { key: k }, E('dt', '', n), E('dd', '', word(k, set[k])), k in ch && E('dd', 'was', 'was ' + word(k, ch[k]))))));
+        E('dl', 'mp-facts', { key: 'facts' }, facts.map(r => E('div', r.key in ch ? 'new' : '', { key: r.key }, E('dt', '', SHORT[r.key] || r.name), E('dd', '', r.word), r.key in ch && E('dd', 'was', 'was ' + word(r.key, ch[r.key]))))));
     }
     function action(s) {
       const R = NP && NP.room(s), w = why(s), my = s.my.ready, st = s.trk, T1 = s.track;
@@ -396,7 +384,7 @@
     }
     // what has just happened, in one line over the grid
     function news(s, R) {
-      const t = R.told, n = s.pub && M() && M().notice(s), w = V.err || n && n.text || (s.said === 'failed' ? 'A player could not be connected. Try once more, or invite them by link.' : s.said ? s.said + '.' : t ? { vote: `The vote went to ${t[1]}.`, host: `The host has chosen ${t[1]}.`, again: `A rematch on ${t[1]}.` }[t[0]] : '');
+      const t = R.told, n = s.pub && M() && M().notice(s), w = V.err || n && n.text || (s.said === 'failed' ? 'A player could not be connected. Try once more, or invite them by link.' : s.said ? s.said.replace(/\.?$/, '.') : t ? { vote: `The vote went to ${t[1]}.`, host: `The host has chosen ${t[1]}.`, again: `A rematch on ${t[1]}.` }[t[0]] : '');
       return p('mp-news' + (V.err ? ' mp-err' : ''), { key: 'news', role: 'status' }, w);
     }
     Object.assign(P, { secs, signal, kinds, lobby });
@@ -423,9 +411,9 @@
     const what = r => (KIND[r.kind] ? KIND[r.kind][0] : 'Race') + (r.kind === 'attack' ? `, ${r.mins} min` : r.kind === 'knockout' ? `, ${r.field} cars` : `, ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`);
     const cannot = r => (r.why === 'full' ? 'Full' : r.why === 'racing' ? 'Racing now' : r.why ? 'You were removed' : '');
     function openView() {
-      const o = O(), st = o.state(), all = st.list, f = st.filters, F = [['mode', 'Handling', ['arcade', 'sim'], v => NAMES.mode[1][v]], ['kind', 'Kind', o.allowed('kind'), v => KIND[v] && KIND[v][0]], ['laps', 'Length', ['short', 'medium', 'long'], v => LAPS[v]], ['track', 'Circuit', [...new Set(all.map(r => r.track.id).concat(f.track || []))], v => (o.tracks().find(t => t.id === v) || {}).name], ['free', 'Places', [true], () => 'With a free place']], any = F.some(([k]) => f[k]);
+      const o = O(), st = o.state(), all = st.list, f = st.filters, F = [['mode', 'Handling', ['arcade', 'sim'], v => word('mode', v)], ['kind', 'Kind', o.allowed('kind'), v => KIND[v] && KIND[v][0]], ['laps', 'Length', ['short', 'medium', 'long'], v => LAPS[v]], ['track', 'Circuit', [...new Set(all.map(r => r.track.id).concat(f.track || []))], v => (o.tracks().find(t => t.id === v) || {}).name], ['free', 'Places', [true], () => 'With a free place']], any = F.some(([k]) => f[k]);
       const pick = all.find(r => 'r-' + r.code === V.look) || all.find(r => r.can) || all[0], news = M() && M().news(), row = r => it(E('div', 'mp-race' + (r.can ? '' : ' off'), { key: 'r-' + r.code, 'data-fly': 'r-' + r.code, 'aria-disabled': !r.can }, map(r.track.id, 'small'),
-        E('div', 'mp-rn', E('b', '', r.track.name), E('small', '', r.by + '\u2019s race')), E('div', 'mp-rw', E('b', '', what(r)), E('small', '', (NAMES.mode[1][r.mode] || '') + (r.quali > 0 ? ', with qualifying' : ''))), E('div', 'mp-rp', seats(r), E('small', '', `${r.people} of ${r.max} drivers`)), E('div', 'mp-rt', E('b', '', r.can ? ago(r) : cannot(r)), (r.can ? r.racing : r.why === 'racing') && E('small', '', r.can ? 'You watch until it ends' : 'Closed until it ends')), r.ms == null ? E('span', 'mp-sig none', E('em', '', 'about 60 ms')) : signal(r.ms)),
+        E('div', 'mp-rn', E('b', '', r.track.name), E('small', '', r.by + '\u2019s race')), E('div', 'mp-rw', E('b', '', what(r)), E('small', '', word('mode', r.mode) + (r.quali > 0 ? ', with qualifying' : ''))), E('div', 'mp-rp', seats(r), E('small', '', `${r.people} of ${r.max} drivers`)), E('div', 'mp-rt', E('b', '', r.can ? ago(r) : cannot(r)), (r.can ? r.racing : r.why === 'racing') && E('small', '', r.can ? 'You watch until it ends' : 'Closed until it ends')), r.ms == null ? E('span', 'mp-sig none', E('em', '', 'about 60 ms')) : signal(r.ms)),
         'r-' + r.code, () => { if (!r.can) { snd('back'); return; } told(o.join(r.code)); }, { first: r === pick, focus: () => { if (V.look !== 'r-' + r.code) { V.look = 'r-' + r.code; P.draw(); } } });
       const none = (t, small, ...more) => E('div', 'mp-none', { key: 'none' }, E('h2', '', t), p('mp-lead', small), more.length > 0 && E('div', 'mp-row', more)), off = st.at === 'off', busy = st.busy, ready = !off && st.at !== 'opening' && st.at !== 'idle';
       P.act = busy || off ? null : { label: 'Quick join', off: st.quickOn === false, fn: () => told(o.quick()) };
@@ -435,7 +423,7 @@
             : off ? none('Not available right now', st.text, btn('retry', 'Try again', () => o.look()), btn('priv', 'Host a private race', host), btn('back', 'Back', () => go('')))
               : [(st.total > 0 || any) && E('div', 'mp-filters', { key: 'filters' }, F.map(([k, n, A, w]) => A.length > 0 && it(E('div', 'mp-fl' + (f[k] ? ' on' : ''), E('small', '', n), E('b', '', f[k] ? w(f[k]) || 'Any' : 'Any')), 'f-' + k, () => { const i = A.indexOf(f[k]); o.filter({ [k]: i + 1 < A.length ? A[i + 1] : null }); }))),
                 !ready ? p('mp-lead mp-wait', { key: 'wait' }, 'Fetching the list.') : all.length ? E('div', 'mp-races', { key: 'races' }, all.map(row)) : st.total ? none('None of them fits', `There ${st.total === 1 ? 'is one open race' : `are ${st.total} open races`} with other settings.`, btn('all', 'Show all', () => o.filter({ mode: null, kind: null, laps: null, track: null, free: null }))) : none('Nobody has a race open', 'Open one yourself. It is on this list at once, and it starts by itself as soon as two players are ready.')]),
-        !off && E('aside', 'mp-side', { key: 'side' }, pick && !busy ? E('section', 'mp-what', { key: 'what' }, E('div', 'mp-trk', map(pick.track.id, 'hero'), E('div', 'mp-trk-t', E('h2', '', pick.track.name), (a => a && E('p', 'mp-trk-p', flag(a), E('span', '', [a.country, a.km ? a.km.toFixed(3) + ' km' : ''].filter(Boolean).join(', '))))(about(pick.track.id)))), E('dl', 'mp-facts', { key: 'facts' }, [['Host', pick.by], ['Handling', NAMES.mode[1][pick.mode] || ''], ['Cars', String(pick.field)]].map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b))))) : E('section', 'mp-what', { key: 'what' }),
+        !off && E('aside', 'mp-side', { key: 'side' }, pick && !busy ? E('section', 'mp-what', { key: 'what' }, E('div', 'mp-trk', map(pick.track.id, 'hero'), E('div', 'mp-trk-t', E('h2', '', pick.track.name), (a => a && E('p', 'mp-trk-p', flag(a), E('span', '', [a.country, a.km ? a.km.toFixed(3) + ' km' : ''].filter(Boolean).join(', '))))(about(pick.track.id)))), E('dl', 'mp-facts', { key: 'facts' }, [['Host', pick.by], ['Handling', word('mode', pick.mode)], ['Cars', String(pick.field)]].map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b))))) : E('section', 'mp-what', { key: 'what' }),
           E('div', 'mp-do', { key: 'do' }, p('mp-small', 'Strangers can be in these races. Everything runs over a relay, so nobody sees your internet address.'), !busy && [st.quickOn !== false && it(E('div', 'mp-go', { key: 'go' }, E('b', '', 'Quick join'), E('small', '', 'Finds a race for you')), 'go', () => told(o.quick()), { first: !all.length }), E('div', 'mp-row', { key: 'own' }, btn('own', 'Open your own race', hostOpen), btn('back', 'Back', () => go('')))]))];
     }
     // what stands against this player and does not keep them out: a line each, opened for the whole of it
