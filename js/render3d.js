@@ -1816,7 +1816,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // F7 hazeRain trims it, at 0.6 the measured rate.
     const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc);
     const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
-    S3.uFogDensity.value = B.fogD * hz + rainExt; S3.uFogNear.value.set((B.fogD + rainExt) / Math.max(1e-9, B.fogD * hz + rainExt), SV('hazeNear', 1500)); // (js/r3-shaders.js r3FogD)
+    S3.uFogDensity.value = B.fogD * hz + rainExt; { const hn = Math.max(0.001, SV('hazeNear', 1500)); S3.uFogNear.value.set((B.fogD + rainExt) / Math.max(1e-9, B.fogD * hz + rainExt) * hn, hn); } // (js/r3-shaders.js r3FogD)
     // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
     const hzL = S / Math.PI * (2.5 - 1.5 * oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
