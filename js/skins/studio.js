@@ -546,7 +546,7 @@
   };
   // (the row runs across, so up and down go along it as well)
   function steer(scr) { const was = scr.onKey; scr.onKey = c => { const U1 = F1.UI.UI; if (c === 'ArrowUp' || c === 'KeyW') { F1.UI.setFocus(U1.focus - 1); return true; } if (c === 'ArrowDown' || c === 'KeyS') { F1.UI.setFocus(U1.focus + 1); return true; } return was ? was(c) : false; }; }
-  function footKeys(el) { const k = $('.foot .key', el); if (k && !F1.Game.usingPad) k.innerHTML = `<span class="gl">${icon('back')}${icon('go')}</span>`; }
+  function footKeys(el) { F1.UI.dressFoot($('.foot', el), () => { const k = $('.foot .key', el); if (k && !F1.Game.usingPad) k.innerHTML = `<span class="gl">${icon('back')}${icon('go')}</span>`; }); }
   S.driver = scr => {
     const el = scr.el, t = teamAt(F1.Game.flow.team), list = h('div', 'dr-list'), wide = v => Math.round(100 * (v || 0));
     $('.wk-body', el).replaceWith(list);
@@ -574,8 +574,10 @@
   const words = s => String(s).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   // the prompts of a page that has none of its own
   function prompts(list) {
-    const pad = F1.Game.usingPad, P = { Enter: 'A', Esc: 'B', M: null }, X = { side: [icon('back'), icon('go')], up: [icon('aup'), icon('adown')], all: [icon('aup'), icon('adown'), icon('back'), icon('go')] };
-    return h('div', 'foot', list.map(([k, t]) => { const n = X[k] ? `<span class="gl">${X[k].join('')}</span>` : pad ? P[k] || k : k; return pad && P[k] === null ? '' : `<span><span class="key">${n}</span>${t}</span>`; }).join(''));
+    const P = { Enter: 'A', Esc: 'B', M: null }, X = { side: [icon('back'), icon('go')], up: [icon('aup'), icon('adown')], all: [icon('aup'), icon('adown'), icon('back'), icon('go')] };
+    const f = h('div', 'foot');
+    f.again = () => { const pad = F1.Game.usingPad; f.innerHTML = list.map(([k, t]) => { const n = X[k] ? `<span class="gl">${X[k].join('')}</span>` : pad ? P[k] || k : k; return pad && P[k] === null ? '' : `<span><span class="key">${n}</span>${t}</span>`; }).join(''); };
+    f.again(); return f;
   }
   // the top of a page below another: the way back to it, and this page's name
   function bar(scr, from, name, right) {
@@ -640,10 +642,10 @@
   parts.opt = (el, d) => { el._opt = d; el.classList.add('val-row'); if (d.fine) el.classList.add('is-fine'); };
 
   S.settings = (scr, c) => {
-    const wrap = $('.menu-wrap', scr.el), opts = $('.opts', wrap), sec = scr.sections, first1 = scr.items[0], pad = F1.Game.usingPad;
+    const wrap = $('.menu-wrap', scr.el), opts = $('.opts', wrap), sec = scr.sections, first1 = scr.items[0];
     const tabs = h('div', 'tabs'); sec.names.forEach((n, k) => { const b = h('div', 'tab' + (k === sec.at ? ' on' : ''), low(n)); b.addEventListener('click', e => { e.stopPropagation(); if (k !== sec.at) sec.set(k); }); tabs.appendChild(b); });
     first1.el.remove(); first1.el = tabs;
-    const top = h('div', 'top'); top.appendChild(wordmark('')); const row = h('div', 'tabs-of', keycap(pad ? 'LB' : 'Q')); row.appendChild(tabs); row.insertAdjacentHTML('beforeend', keycap(pad ? 'RB' : 'E')); top.appendChild(row);
+    const top = h('div', 'top'); top.appendChild(wordmark('')); const row = h('div', 'tabs-of'); row.append(F1.UI.keyCap('Q', 'LB'), tabs, F1.UI.keyCap('E', 'RB')); top.appendChild(row);
     const ap = $('.btn.apply', opts), back = $$('.btn', opts).pop(), side = h('div', 'side');
     heads(opts); $$('.btn', opts).forEach(b => { if (b !== ap && b !== back) b.classList.add('in-list'); }); const th = $('.th-open > span', opts); if (th) th.firstChild.data = 'Themes';
     const desk = h('div', 'desk sheet'); desk.appendChild(opts);

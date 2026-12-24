@@ -586,8 +586,10 @@
   const night = v => { if (!B.host) return; if (v) { B.host.dataset.far = ''; B.host.style.setProperty('--night', v); } else { delete B.host.dataset.far; B.host.style.setProperty('--night', 0); } };
   // the prompts, for the way this skin's screens are driven
   const PAD = { ENTER: 'A', ESC: 'B', UD: 'D-PAD', LR: 'D-PAD', UDLR: 'D-PAD', QE: 'LB RB' }, KEYS = { UD: () => ic('up') + ic('down'), LR: () => ic('left') + ic('right'), UDLR: () => KEYS.UD() + KEYS.LR(), QE: () => 'Q E' };
-  const prompt = (k, t) => { const pad = F1.Game.usingPad; return `<span><span class="key">${pad ? PAD[k] || k : KEYS[k] ? KEYS[k]() : k}</span>${t}</span>`; };
-  function prompts(scr, L) { const f = q(scr.el, '.foot'); if (f) f.innerHTML = L.map(p => prompt(p[0], p[1])).join(''); }
+  // (names: what a screen's own keys are on a gamepad, js/ui.js padNames; a key with none is left out there)
+  const NOPAD = /^(0-9|[A-Z]|TAB|BKSP)$/;
+  const prompt = (k, t, names) => { const pad = F1.Game.usingPad; if (pad && names && names[k]) k = names[k]; else if (pad && NOPAD.test(k)) return ''; return `<span><span class="key">${pad ? PAD[k] || k : KEYS[k] ? KEYS[k]() : k}</span>${t}</span>`; };
+  function prompts(scr, L) { const f = q(scr.el, '.foot'); if (f) (f.again = () => { f.innerHTML = L.map(p => prompt(p[0], p[1], scr.padNames)).join(''); })(); }
 
   // ---------- home ----------
   const NAME = { net: 'Multiplayer Beta', career: 'Career', champ: 'Championship', quick: 'Quick race', last: 'Race again', daily: 'Daily race', weekend: 'Grand Prix weekend', tt: 'Time trial', gen: 'Circuit generator', spectate: 'Spectate', profile: 'Driver profile', 'career-new': 'New career', 'champ-new': 'New championship', settings: 'All settings', 'o-gfx': 'Graphics', 'o-snd': 'Sound', 'o-dsp': 'Display', 'o-aid': 'Race aids', controls: 'Controls' };
@@ -629,7 +631,7 @@
       if (k > 1 && band) { band.classList.remove('band'); band.classList.add('beside'); pane.appendChild(band); }
       pane.appendChild(strip);
     });
-    prompts(scr, [['QE', 'Tabs'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['M', 'Sound']].slice(0, F1.Game.usingPad ? 3 : 4));
+    prompts(scr, [['QE', 'Tabs'], ['LR', 'Select'], ['ENTER', 'Confirm'], ['M', 'Sound']]);
   }
 
   // ---------- the way to a race: each choice in the strip ----------
@@ -1210,7 +1212,7 @@
     scr.nav = 'spatial';
     const old = scr.onKey, seed = by('gx-seed');
     scr.onKey = c => { if (old && old(c)) return true; if (items[UI2().UI.focus] === seed) { const d = c === 'ArrowUp' || c === 'KeyW' ? 1 : c === 'ArrowDown' || c === 'KeyS' ? -1 : 0; if (d) { seed.step(d); return true; } } return false; };
-    prompts(scr, [['LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(p => !F1.Game.usingPad || !/^(0-9|R|F|TAB)$/.test(p[0])));
+    prompts(scr, [['LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
   }
   // a saved circuit's outline as a circuit the stage can draw
   function outline(m) {
@@ -1225,7 +1227,7 @@
       const L = say(el, { title: 'No saved circuits', text: q(empty, 'p').textContent }); L.prepend(tabs); tabs.classList.add('gt'); el.appendChild(s); scr.nav = 'h'; prompts(scr, [['ENTER', 'Open'], ['TAB', 'Create'], ['ESC', 'Back']]); return;
     }
     const maps = savedMaps(), s = h('div', 'strip'); act.classList.add('ga');
-    qa(act, '.m-btn').forEach((b, k) => { const t = b.textContent; b.className = b.className.replace('m-btn', 'gb'); b.innerHTML = `<span class="key">${['T', 'N', 'X'][k]}</span><span data-label>${t}</span>`; });
+    qa(act, '.m-btn').forEach((b, k) => { const t = b.textContent; b.className = b.className.replace('m-btn', 'gb'); b.innerHTML = `<span data-label>${t}</span>`; b.prepend(F1.UI.keyCap(['T', 'N', 'X'][k], ['START', 'X', 'Y'][k])); });
     scr.items.forEach((it, k) => {
       const e = it.el, m = maps[k] || {}, b = q(e, 'b'), sm = qa(e, 'small').map(x => x.textContent), c = q(e, 'canvas'), n = h('div', 'tn'), t = h('div', 'tf', m.pts ? miniPts(m.pts) : ic('gen'));
       n.appendChild(b); t.appendChild(n); if (m.pts) outline(m); e.className = 'nt ctr'; e.textContent = ''; e.appendChild(t); c.hidden = true; e.appendChild(c);
@@ -1415,7 +1417,7 @@
     const old = scr.onKey, seed = items.find(i => i.step);
     // (the seed closes as soon as one goes up or down from it)
     scr.onKey = c => { if (seed.left && !/^(ArrowLeft|ArrowRight|KeyA|KeyD|Enter|Space)$/.test(c)) { seed.open(false); if (c === 'Escape' || c === 'Backspace') return true; } return old ? old(c) : false; };
-    prompts(scr, [[details ? 'UD' : 'LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details'], ...(details ? [['L', 'Hold']] : []), ['C', 'Copy id'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']].filter(p => !F1.Game.usingPad || !/^(0-9|R|F|E|L|C|TAB)$/.test(p[0])));
+    prompts(scr, [[details ? 'UD' : 'LR', 'Select'], ['0-9', 'Seed'], ['R', 'New'], ['F', 'Save'], ['E', details ? 'Places' : 'Details'], ...(details ? [['L', 'Hold']] : []), ['C', 'Copy id'], ['TAB', 'Saved'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
   }
 
   // ================= the skin =================

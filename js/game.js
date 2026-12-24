@@ -288,7 +288,9 @@
     if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; // typing a name or a seed
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'].includes(e.code)) e.preventDefault();
     if (Game.capture) { e.preventDefault(); if (!e.repeat) { const f = Game.capture; Game.capture = null; f(e.code); } return; }
-    Game.usingPad = false;
+    // (Enter belongs to the item in focus, not also to a button the mouse pressed last)
+    if (/^(Enter|NumpadEnter)$/.test(e.code) && e.target && e.target.tagName === 'BUTTON' && UIm.UI.cur && e.target.closest('#screens')) e.preventDefault();
+    device(false);
     if (e.repeat && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(e.code)) return;
     // (the mapping applies while driving: not in menus, replays or the flashback's own keys)
     const code = (Game.state === 'race' && !Game.paused && !Game.spectate) || (Game.state === 'rewind' && e.code === binds.flash) ? (Object.prototype.hasOwnProperty.call(remap, e.code) ? remap[e.code] : e.code) : e.code;
@@ -394,6 +396,7 @@
     document.body.appendChild(el);
   }
   function onKey(code, repeat) {
+    if (Game.lost) { if (code === 'Enter' || code === 'Space') Game.lost(); return; } // (the notice that the graphics card reset)
     if (code === 'F9') { graphicsReport(); return; }
     if (code === 'Backslash' && Game.state === 'race' && Game.settings.camAdj) { delete Game.settings.camAdj[camNow]; Game.saveSettings(); return; }
     if (code === 'KeyM') { Game.muted = !Game.muted; Audio.setVolumes({ master: Game.muted ? 0 : Game.settings.master }); return; }
@@ -409,7 +412,6 @@
       F1.Viewer.key(code);
       return;
     }
-    if (Game.lost) { if (code === 'Enter' || code === 'Space') Game.lost(); return; } // (the notice that the graphics card reset)
     if (Game.state === 'race' && !Game.paused) {
       const race = Game.race, p = race.player;
       if (code === 'Escape' || code === 'KeyP' && !race.sim) { pause(); return; }
@@ -474,27 +476,44 @@
   }
 
   // gamepad (a racing wheel is read separately, in pollWheel)
-  let padPrev = [];
+  let padPrev = [], padAt = null, padWas = false;
   const stick = { dir: null, t: 0 };
+  // which device the prompts are for; those on the screen change with it
+  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (UIm.prompts) UIm.prompts(); }
+  // the pad or wheel being driven with is unplugged: the race waits (a multiplayer race cannot), and the prompts are the keyboard's
+  window.addEventListener('gamepaddisconnected', e => {
+    const i = e.gamepad ? e.gamepad.index : -1, wheel = Game.inputSrc === 'wheel' && Game.wheelDev && Game.wheelDev.gp && Game.wheelDev.gp.index === i, pad = Game.usingPad && padAt === i;
+    if (padAt === i) { padAt = null; padPrev = []; stick.dir = null; }
+    if (pad) device(false);
+    if ((pad || wheel) && Game.state === 'race' && !Game.paused && !Game.spectate && !Game.net) pause();
+  });
   function pollPad() {
     const pads = F1.Wheel ? F1.Wheel.pads() : Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
     const wheel = F1.Wheel ? F1.Wheel.find(pads) : null;
     Game.wheelDev = wheel;
     // with a wheel connected, only a real gamepad counts as one (not separate pedals, a shifter or
     // a second interface of the wheel base)
-    const gp = wheel ? pads.find(x => x !== wheel.gp && x.mapping === 'standard' && !F1.Wheel.isWheel(x, F1.Wheel.cfgOf())) : pads[0];
-    if (!gp) return null;
+    const all = wheel ? pads.filter(x => x !== wheel.gp && x.mapping === 'standard' && !F1.Wheel.isWheel(x, F1.Wheel.cfgOf())) : pads;
+    // (of several, the one in use: the one whose button went down last. Some headsets and drivers show up as a pad too)
+    const down = x => x.buttons.some(q => q.value > 0.5), was = all.find(x => x.index === padAt), gp = (was && (down(was) || !all.some(down)) ? was : all.find(down)) || was || all.find(x => x.mapping === 'standard') || all[0];
+    if (!gp) { padAt = null; padPrev = []; stick.dir = null; return null; }
+    if (gp.index !== padAt) {
+      // (one plugged in again wakes with a press that is meant for nothing else)
+      padPrev = padWas && padAt == null ? gp.buttons.map(x => x.value) : [];
+      padAt = gp.index; padWas = true;
+    }
     const b = i => (gp.buttons[i] ? gp.buttons[i].value : 0);
     const pressed = i => b(i) > 0.5 && !(padPrev[i] > 0.5);
     // Settings > Gamepad: deadzone, curve (above 1 is gentler round the centre) and sensitivity
     const S0 = Game.settings, ax = gp.axes[0] || 0, dz = S0.padDead == null ? 0.08 : S0.padDead, mag = Math.abs(ax) > dz ? (Math.abs(ax) - dz) / (1 - dz) : 0;
     const out = { steer: Math.sign(ax) * Math.min(1, Math.pow(mag, S0.padCurve || 1) * (S0.padSens || 1)), thr: b(7), brk: b(6), active: false };
     out.active = Math.abs(out.steer) > 0 || out.thr > 0.05 || out.brk > 0.05;
-    if (out.active || gp.buttons.some(x => x.pressed)) Game.usingPad = true;
+    // (in the menus a stick that does not quite come to rest is no sign of use)
+    if (Game.state === 'race' && !Game.paused ? out.active || down(gp) : down(gp) || Math.max(Math.abs(ax), Math.abs(gp.axes[1] || 0)) > 0.6) device(true);
     Game.padBack = b(8) > 0.5;
     const viewing = Game.state === 'replay' || (Game.state === 'race' && !Game.paused && Game.spectate);
     // the left stick moves through menus too, with the usual repeat
-    if (Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
+    if (!Game.capture && Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
       const ay = gp.axes[1] || 0, ax0 = gp.axes[0] || 0, dir = ay < -0.6 ? 'ArrowUp' : ay > 0.6 ? 'ArrowDown' : ax0 < -0.6 ? 'ArrowLeft' : ax0 > 0.6 ? 'ArrowRight' : null, now = performance.now();
       if (dir !== stick.dir) { stick.dir = dir; stick.t = now + 340; if (dir && !viewing) onKey(dir); }
       else if (dir && now > stick.t && !viewing) { stick.t = now + 120; onKey(dir); }
@@ -521,11 +540,16 @@
     } else if (Game.state === 'rewind') {
       if (pressed(0) || pressed(8)) onKey('Enter');
       if (pressed(1)) onKey('Escape');
+    } else if (Game.capture) {
+      // (Controls > Keyboard waits for a key: a pad has none to give, B or Start calls it off)
+      if (pressed(1) || pressed(9)) { const f = Game.capture; Game.capture = null; f('Escape'); }
     } else {
       if (pressed(12)) onKey('ArrowUp'); if (pressed(13)) onKey('ArrowDown');
       if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
       if (pressed(0)) onKey('Enter'); if (pressed(1) || pressed(9) && Game.paused) onKey('Escape');
       if (pressed(4)) onKey('KeyQ'); if (pressed(5)) onKey('KeyE'); // bumpers: menu tabs
+      // the rest are what the screen says they are (js/ui.js, a screen's pad)
+      if (pressed(2)) onKey('PadX'); if (pressed(3)) onKey('PadY'); if (pressed(8)) onKey('PadView'); if (pressed(9) && !Game.paused) onKey('PadStart');
     }
     padPrev = gp.buttons.map(x => x.value);
     return out;
