@@ -35,6 +35,7 @@
     this.dmgT = new Map(); // car id: the race time it was first damaged
     this.events = []; this.prevPos = new Map(); this.prevPit = new Map(); this.fastest = null; this.scVis = false; this.lastHit = new Map();
   }
+  Recorder.prototype.nm = function (c) { return this.race.net ? this.race.net.label(c) : c.driver.code; }; // (a person by name, js/netsim.js)
   Recorder.prototype.event = function (type, car, other, label) {
     this.events.push({ f: this.frames, t: this.race.time, type, car: car ? car.id : null, other: other ? other.id : null, label });
   };
@@ -44,7 +45,7 @@
     const key = Math.min(f.car.id, f.other.id) + ':' + Math.max(f.car.id, f.other.id), t = this.race.time;
     if (this.lastHit.get(key) > t - 4) return;
     this.lastHit.set(key, t);
-    this.event('contact', f.car, f.other, `CONTACT  ${f.car.driver.code} / ${f.other.driver.code}`);
+    this.event('contact', f.car, f.other, `CONTACT  ${this.nm(f.car)} / ${this.nm(f.other)}`);
   };
   // overtakes, pit stops, fastest laps, the safety car: found by comparing with the last sample
   Recorder.prototype.scan = function () {
@@ -52,7 +53,7 @@
     if (!race.green) return;
     for (const c of race.cars) {
       const pit = !!c.inPit, wasPit = this.prevPit.get(c.id);
-      if (pit && wasPit === false) this.event('pit', c, null, `PIT STOP  ${c.driver.code}`);
+      if (pit && wasPit === false) this.event('pit', c, null, `PIT STOP  ${this.nm(c)}`);
       this.prevPit.set(c.id, pit);
     }
     if (race.mode !== 'tt' && race.time - race.startTime > 6) {
@@ -61,7 +62,7 @@
         if (was != null && c.pos && c.pos < was && !c.inPit && !c.retired) {
           // passed on track: the car now behind it was ahead before, and is not in the pits either
           const o = race.cars.find(x => x.pos === c.pos + 1);
-          if (o && !o.inPit && !o.retired && this.prevPos.get(o.id) === c.pos) this.event('pass', c, o, `${c.driver.code} PASSES ${o.driver.code} FOR P${c.pos}`);
+          if (o && !o.inPit && !o.retired && this.prevPos.get(o.id) === c.pos) this.event('pass', c, o, `${this.nm(c)} PASSES ${this.nm(o)} FOR P${c.pos}`);
         }
       }
     }
@@ -69,10 +70,10 @@
     for (const c of race.cars) {
       const dm = c.dm;
       if (!dm || this.dmgT.has(c.id)) continue;
-      if (dm.hits.length || Object.keys(dm.off).length || (dm.soft && dm.soft.ver > 0)) { this.dmgT.set(c.id, race.time); this.event('damage', c, null, 'DAMAGE  ' + c.driver.code); }
+      if (dm.hits.length || Object.keys(dm.off).length || (dm.soft && dm.soft.ver > 0)) { this.dmgT.set(c.id, race.time); this.event('damage', c, null, 'DAMAGE  ' + this.nm(c)); }
     }
     const fl = race.fastest;
-    if (fl && fl.car && (!this.fastest || fl.t < this.fastest)) { this.fastest = fl.t; this.event('fastest', fl.car, null, `FASTEST LAP  ${fl.car.driver.code}  ${U.fmtTime(fl.t)}`); }
+    if (fl && fl.car && (!this.fastest || fl.t < this.fastest)) { this.fastest = fl.t; this.event('fastest', fl.car, null, `FASTEST LAP  ${this.nm(fl.car)}  ${U.fmtTime(fl.t)}`); }
     const vis = !!(race.sc && race.sc.vis && race.sc.state !== 'none'); // (it stands at the pit exit the whole race)
     if (vis && !this.scVis) this.event('sc', null, null, 'SAFETY CAR');
     this.scVis = vis;

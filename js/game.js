@@ -943,17 +943,21 @@
       const me = vw ? vw.focus : p;
       // nearest first, and no tag on top of another: at a start they would stack into a bar
       TAGS.length = 0;
-      for (const c of race.cars) { if (c === me) continue; const d = Math.hypot(c.x - me.x, c.y - me.y); if (d <= 140) TAGS.push({ c, d }); }
-      TAGS.sort((u, v) => u.d - v.d);
-      PLACED.length = 0;
-      for (const { c, d } of TAGS) {
-        if (PLACED.length >= 10) break;
-        const q = R3.project(c.x, c.y, 1.7, c.zRoad);
+      // (a person in a multiplayer race is seen from much further away, and an AI driver's tag gives way)
+      const net = race.net;
+      for (const c of race.cars) { if (c === me) continue; const d = Math.hypot(c.x - me.x, c.y - me.y), man = !!net && net.man(c); if (d <= (man ? MAN_FAR : 140)) TAGS.push({ c, d, man }); }
+      TAGS.sort((u, v) => v.man - u.man || u.d - v.d);
+      PLACED.length = 0; let ai = 0;
+      for (const { c, d, man } of TAGS) {
+        if (!man && ai >= 5) break;
+        // (close behind a person: the tag right on top of the car's halo, not in the road ahead)
+        const near = man && close(c, d), q = R3.project(c.x, c.y, near ? 1.05 : 1.7, c.zRoad);
         if (!q) continue;
+        if (man) { overlayInk = true; manTag(c, q.x, near ? q.y + 6 : q.y, d, near); continue; }
         let clash = false;
         for (let k = 0; k < PLACED.length && !clash; k += 2) clash = Math.abs(PLACED[k] - q.x) < 42 && Math.abs(PLACED[k + 1] - q.y) < 16;
         if (clash) continue;
-        PLACED.push(q.x, q.y);
+        PLACED.push(q.x, q.y); ai++;
         overlayInk = true;
         const a = U.clamp((140 - d) / 40, 0, 1) * 0.9;
         ctx.globalAlpha = a;
@@ -966,6 +970,34 @@
   }
 
   const TAGS = [], PLACED = [];
+  // how a car's driver is called in a message: a person by name, an AI driver by the three letters
+  const nameOf = (race, c) => (race.net ? race.net.label(c) : c.driver.code);
+  // The tag of a person (multiplayer): the name on white, a small head and shoulders before it, the team's colour at the
+  // edge. Two of them never cover each other, the further one moves up
+  const manCol = c => (c.team.base === '#eef2f7' ? c.team.accent : c.team.base);
+  const MAN_FAR = 700, MAN_NEAR = 15, NEAR = new WeakSet();
+  const close = (c, d) => { if (d < (NEAR.has(c) ? MAN_NEAR + 3 : MAN_NEAR)) { NEAR.add(c); return true; } NEAR.delete(c); return false; };
+  function manTag(c, x, y, d, near) {
+    // (no larger than an AI driver's tag there: the three letters)
+    if (near) {
+      PLACED.push(x, y); ctx.globalAlpha = 0.96; ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x - 20, y - 22, 40, 15);
+      ctx.fillStyle = manCol(c); ctx.fillRect(x - 20, y - 22, 4, 15); ctx.fillStyle = '#14161b'; ctx.fillText(c.driver.code, x + 2, y - 14.5);
+      if (Game.net && Game.net.tag) Game.net.tag(ctx, c, x, y - 22);
+      ctx.globalAlpha = 1; return;
+    }
+    const name = c.driver.last, w = Math.ceil(ctx.measureText(name).width) + 27;
+    for (let k = 0, on = true; on && k < 8; k++) { on = false; for (let j = 0; j < PLACED.length; j += 2) if (Math.abs(PLACED[j] - x) < w / 2 + 21 && Math.abs(PLACED[j + 1] - y) < 19) { on = true; y = PLACED[j + 1] - 20; } }
+    for (let u = x - w / 2 + 20; ; u += 40) { PLACED.push(Math.min(u, x + w / 2 - 20), y); if (u >= x + w / 2 - 20) break; }
+    const x0 = Math.round(x - w / 2), y0 = Math.round(y - 22);
+    ctx.globalAlpha = U.clamp((MAN_FAR - d) / 100, 0, 1) * 0.96;
+    ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, 19);
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill();
+    ctx.fillStyle = manCol(c); ctx.fillRect(x0, y0, 5, 17);
+    ctx.fillStyle = '#14161b'; ctx.beginPath(); ctx.arc(x0 + 13, y0 + 6, 2.6, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x0 + 13, y0 + 14, 4.4, Math.PI, 0); ctx.fill();
+    ctx.fillText(name, x0 + 20 + (w - 25) / 2, y0 + 9);
+    if (Game.net && Game.net.tag) Game.net.tag(ctx, c, x, y0);
+    ctx.globalAlpha = 1;
+  }
   function render(race, dt, mode) {
     if (R3ok) { render3d(race, dt, mode); return; }
     const W2 = Game.world;
@@ -1002,11 +1034,13 @@
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.font = '700 11px Titillium Web, Segoe UI, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const net = race.net; PLACED.length = 0;
       for (const c of vis) {
         if (c === p) continue;
         const d = Math.hypot(c.x - p.x, c.y - p.y);
-        if (d > 140) continue;
         const sx = m.a * c.x + m.c * c.y + m.e, sy = m.b * c.x + m.d * c.y + m.f;
+        if (net && net.man(c)) { if (d < MAN_FAR) manTag(c, sx, sy - 12, d); continue; }
+        if (d > 140) continue;
         const a = U.clamp((140 - d) / 40, 0, 1) * 0.9;
         ctx.globalAlpha = a;
         ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(sx - 20, sy - 34, 40, 15);
@@ -2178,12 +2212,12 @@
         case 'recover': if (mine) HUD.message('CAR RESET', ''); break;
         case 'chequered': HUD.big('CHEQUERED FLAG'); Audio.crowdRoar(1); break;
         case 'part': if (mine) { HUD.message('DAMAGE', 'red', e.text + ' LOST'); Audio.chime(false); } break;
-        case 'failure': if (mine) { HUD.message(e.text, 'red', 'PULL OVER'); Audio.chime(false); } else HUD.message(e.car.driver.code + '  ' + e.text, 'yellow', '', 2.5); break;
-        case 'retire': if (mine) { HUD.message('RETIRED', 'red', '', 4); retireT = race.time; } else if (e.car) HUD.message(e.car.driver.code + '  RETIRED', 'yellow', '', 2); break;
+        case 'failure': if (mine) { HUD.message(e.text, 'red', 'PULL OVER'); Audio.chime(false); } else HUD.message(nameOf(race, e.car) + '  ' + e.text, 'yellow', '', 2.5); break;
+        case 'retire': if (mine) { HUD.message('RETIRED', 'red', '', 4); retireT = race.time; } else if (e.car) HUD.message(nameOf(race, e.car) + '  RETIRED', 'yellow', '', 2); break;
         case 'sc': HUD.big('SAFETY CAR', '#ffc400'); HUD.message('SAFETY CAR DEPLOYED', 'yellow', 'NO OVERTAKING  /  HOLD POSITION'); Audio.chime(false); break;
         case 'scin': HUD.message('SAFETY CAR IN THIS LAP', 'yellow', 'RESTART AT THE LINE'); break;
         case 'green': HUD.big('GREEN FLAG', '#2bd66b'); break;
-        case 'incident': HUD.message('INCIDENT', 'yellow', e.text.replace('INCIDENT  ', 'CAR ' )); break;
+        case 'incident': HUD.message('INCIDENT', 'yellow', e.text.replace('INCIDENT  ', race.net && e.car && race.net.man(e.car) ? '' : 'CAR ' )); break;
         case 'rain': HUD.message('RAIN STARTING', 'blue', 'CONSIDER INTERMEDIATE TYRES'); Audio.chime(true); break;
         case 'rainstop': HUD.message('RAIN HAS STOPPED', 'blue', 'TRACK DRYING'); break;
         case 'finish': if (mine) { HUD.message('FINISHED P' + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
