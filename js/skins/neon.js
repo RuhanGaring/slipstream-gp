@@ -549,10 +549,6 @@
   const q = (e, s) => e.querySelector(s), qa = (e, s) => [...e.querySelectorAll(s)];
   const time = t => (t ? U().fmtTime(t) : null);
   const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
-  // the game writes its race messages like a display: 'A > B  /  C' is read here as a sentence
-  // (a driver's three letters stay capitals)
-  const codes = () => { let c = codes.c; if (!c) { c = codes.c = new Set(); for (const t of F1.Data.TEAMS) for (const d of t.drivers) c.add(d[2]); } return c; };
-  const tidy = s => (plain(s).match(/\b[A-Z]{3}\b/g) || []).filter(x => codes().has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), nice(s)).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
   const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // figures: [value, unit, what it is, class]
   const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
@@ -641,9 +637,6 @@
   }
   // the items of a screen, in one strip
   function toStrip(scr, dress) { const s = h('div', 'strip'); scr.items.forEach((it, k) => { dress(it, k); s.appendChild(it.el); }); const b = q(scr.el, '.wk-body'); if (b) b.remove(); scr.el.appendChild(s); scr.nav = 'h'; return s; }
-  // the car's parts by name, as the damage list has them short
-  const PART = [[/^SUSP (F|R)(L|R)/, (m, a, b) => `Suspension ${a === 'F' ? 'front' : 'rear'} ${b === 'L' ? 'left' : 'right'}`], [/^(FRONT WING|SIDEPOD) (L|R)\b/, (m, a, b) => `${b === 'L' ? 'Left' : 'Right'} ${a.toLowerCase()}`]];
-  const part = s => { for (const [r, f] of PART) if (r.test(s)) return s.replace(r, f).replace(' LOST', ' lost'); return nice(s); };
   const after = (it, f) => { const o = it.onFocus; it.onFocus = () => { if (o) o(); f(); }; };
 
   function trackScreen(scr) {
