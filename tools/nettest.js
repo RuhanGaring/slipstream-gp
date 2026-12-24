@@ -494,7 +494,7 @@ T.guard = async () => {
 const madeClock = () => {
   const real = { st: setTimeout, ct: clearTimeout, dn: Date.now }, t0 = performance.now(), d0 = Date.now(), soon = () => new Promise(r => setImmediate(r)); let t = t0, q = [];
   Object.defineProperty(performance, 'now', { value: () => t, configurable: true, writable: true }); Date.now = () => Math.floor(d0 + t - t0);
-  globalThis.setTimeout = (f, ms) => { const e = { at: t + (ms || 0), f }; q.push(e); return e; }; globalThis.clearTimeout = e => { const k = q.indexOf(e); if (k >= 0) q.splice(k, 1); else if (e && !e.f) real.ct(e); };
+  globalThis.setTimeout = (f, ms) => { const e = { at: t + Math.max(1, ms || 0), f }; q.push(e); return e; }; /* (as a real one: with a wait of 1e-13 ms, left over by rounding, the time would never pass) */ globalThis.clearTimeout = e => { const k = q.indexOf(e); if (k >= 0) q.splice(k, 1); else if (e && !e.f) real.ct(e); };
   return { rest: async ms => { const to = t + ms; for (;;) { await soon(); let e = null; for (const x of q) if (x.at <= to && (!e || x.at < e.at)) e = x; if (!e) break; q.splice(q.indexOf(e), 1); t = Math.max(t, e.at); e.f(); } t = to; await soon(); },
     nap: ms => new Promise(r => real.st(r, ms)), // (real time, for what is worked out elsewhere: a circuit's check sum)
     end() { delete performance.now; Date.now = real.dn; globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct; q = []; } };
@@ -691,7 +691,7 @@ T.silent = async () => {
     const M = [H, g].map(s => { const R = s.race, c = { track: TRACK, mode: 'sim', laps: 8, difficulty: 3, assists: {} }; R.cfg(c); const race = F1.Race.create(c); race.thinkOff = true; race.net.auto = true; R.loaded(race, null).then(() => {}, () => {}); return { s, R, race, acc: 0, next: 0, was: 0, still: 0, cost: 0.4, pace: [] }; });
     F1.Game.net = M[1 - mine].R; F1.Game.state = 'race'; await rest(60);
     // from here on the made up clock
-    V = { t: real.pn(), q: [] }; Object.defineProperty(performance, 'now', { value: () => V.t, configurable: true, writable: true }); Date.now = () => V.t; globalThis.setTimeout = (f, d) => { const e = { at: V.t + (d || 0), f }; V.q.push(e); return e; }; globalThis.clearTimeout = e => { const k = V.q.indexOf(e); if (k >= 0) V.q.splice(k, 1); else if (e && !e.f) real.ct(e); };
+    V = { t: real.pn(), q: [] }; Object.defineProperty(performance, 'now', { value: () => V.t, configurable: true, writable: true }); Date.now = () => V.t; globalThis.setTimeout = (f, d) => { const e = { at: V.t + Math.max(1, d || 0), f }; V.q.push(e); return e; }; globalThis.clearTimeout = e => { const k = V.q.indexOf(e); if (k >= 0) V.q.splice(k, 1); else if (e && !e.f) real.ct(e); };
     const turn = async (span, until) => { const end = V.t + span; let c = 0; for (;;) {
       let e = null, q = null; for (const x of V.q) if (!e || x.at < e.at) e = x; for (const [k, x] of M.entries()) if (!(k === mine && asleep) && (!q || x.next < q.next)) q = x;
       const at = Math.min(e ? e.at : Infinity, q ? q.next : Infinity); if (at > end) { V.t = end; return; } V.t = Math.max(V.t, at); if (++c % 20 === 0) await soon();
