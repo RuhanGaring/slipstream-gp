@@ -592,6 +592,8 @@
         if (C.fell > 2) { C.s.splice(0, C.s.length - 2); C.fell = C.rate = 0; }
       }
       C.s.push([n, rtt, at]); while (C.s.length > 40 || C.s.length && n - C.s[0][0] > 10000) C.s.shift();
+      // (measured again: after a long silence the quick ones are gone, and what is left has to do)
+      good = Infinity; for (const x of C.s) good = Math.min(good, x[1]); good = good * 1.5 + 50;
       // how much slower than time the host's race runs (0, or below -0.02): the slope over the last two seconds and over the
       // three before them, and only when both say much the same. Time the host has lost once is in one of them alone and is no slowness, and
       // a host who is up to speed again is believed after a second: taken for slow for longer, the guest fell behind him
