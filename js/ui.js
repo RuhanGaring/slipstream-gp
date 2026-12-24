@@ -1913,9 +1913,9 @@
     const rows = (arr) => arr.map(([a, b]) => `<div class="ctl"><span>${a}</span><span class="k">${k(b)}</span></div>`).join('');
     const g = h('div', 'ctl-grid');
     const touchRows = compact() ? `<div class="crumbs c-first">TOUCH</div>${rows([['Steer', 'LEFT PAD'], ['Gas / brake', 'RIGHT PEDALS'], ['Overtake / pit', 'OVT PIT'], ['Camera / pause', 'CAM II']])}` : '';
-    g.innerHTML = `<div>${touchRows}<div class="crumbs ${compact() ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')]]); })()}</div>
+    g.innerHTML = `<div>${touchRows}<div class="crumbs ${compact() ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')], ['Quick message (multiplayer), then 1 to 8', K('msg')]]); })()}</div>
       <div><div class="crumbs c-first">GENERAL</div>${rows([['Pause', 'ESC'], ['Camera mode', 'C'], ['Tilt camera', '- / +'], ['Turn camera', '[ / ]'], ['Reset camera angle', '\\'], ['Zoom near / standard / far', 'Z'], ['Mouse steering on / off', 'RMB'], ['Mute', 'M'], ['Hide HUD', 'H'], ['Menu select', 'ENTER'], ['Back', 'ESC']])}
-      <div class="crumbs c-next">GAMEPAD</div>${rows([['Steer', 'LS'], ['Throttle / brake', 'RT LT'], ['Overtake / pit', 'A Y'], ['Gears', 'RB LB'], ['Flashback', 'VIEW'], ['Reset car', 'X'], ['Pause', 'START']])}
+      <div class="crumbs c-next">GAMEPAD</div>${rows([['Steer', 'LS'], ['Throttle / brake', 'RT LT'], ['Overtake / pit', 'A Y'], ['Gears', 'RB LB'], ['Flashback', 'VIEW'], ['Reset car', 'X'], ['Quick message (multiplayer)', 'D-PAD'], ['Pause', 'START']])}
       <div class="crumbs c-next">RACING WHEEL</div>${rows([['Calibrate, map buttons, force feedback', 'WHEEL SETTINGS']])}</div>`;
     wrap.appendChild(g);
     const kb = h('div', 'btn nar', '<span>CHANGE KEYS</span><span class="arrow">&#8594;</span>');
@@ -2191,7 +2191,7 @@
     const scr = { el, items, wheelOwn: false };
     const rows = W.ACTIONS.map(([a, label], i) => {
       const r = h('div', 'opt', `<div class="on">${label}</div><div class="wm-b"></div>`);
-      (i < 7 ? c1 : c2).appendChild(r);
+      (i < 8 ? c1 : c2).appendChild(r);
       const it = { el: r, act: a, activate: () => start(a, label) };
       items.push(it);
       return it;

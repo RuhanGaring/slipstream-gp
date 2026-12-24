@@ -177,8 +177,10 @@
   // a race only (menus always use the keys they show). The arrow keys stay as extra driving keys.
   const ACTIONS = Game.ACTIONS = [['thr', 'Accelerate', 'KeyW'], ['brk', 'Brake and reverse', 'KeyS'], ['left', 'Steer left', 'KeyA'], ['right', 'Steer right', 'KeyD'],
     ['drs', 'Overtake mode', 'Space'], ['pit', 'Pit strategy', 'KeyP'], ['flash', 'Flashback', 'Backspace'], ['reset', 'Reset car', 'KeyR'], ['cam', 'Camera', 'KeyC'],
-    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX']];
+    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX'], ['msg', 'Quick message (multiplayer)', 'KeyB']];
   const binds = Game.binds = Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] })), store.get('slip_keys', {}));
+  // (the message key came later than the others: whoever has its default on something else gets the next free one)
+  { const o = ACTIONS.filter(a => a[0] !== 'msg').map(a => binds[a[0]]); if (o.includes(binds.msg)) binds.msg = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'].find(k => !o.includes(k)) || binds.msg; }
   let remap = {};
   function buildRemap() {
     remap = {};
@@ -191,7 +193,7 @@
   Game.keyName = id => keyLabel(binds[id] || '');
   Game.keyLabel = keyLabel;
   // what a prompt in the race should name: the buttons of the device in use
-  const PAD_LABEL = { thr: 'RT', brk: 'LT', left: 'LS', right: 'LS', drs: 'A', pit: 'Y', flash: 'VIEW', reset: 'X', cam: 'B', up: 'RB', down: 'LB', ers: 'D-UP' };
+  const PAD_LABEL = { thr: 'RT', brk: 'LT', left: 'LS', right: 'LS', drs: 'A', pit: 'Y', flash: 'VIEW', reset: 'X', cam: 'B', up: 'RB', down: 'LB', ers: 'D-UP', msg: 'D-LEFT' };
   Game.hintKey = id => (Game.usingPad ? PAD_LABEL[id] : Game.keyName(id));
   // moving an action onto a key another action holds swaps the two
   Game.bindKey = (id, code) => {
@@ -571,7 +573,8 @@
       if (Wh.pressed(dev, 'gearDown')) onKey('KeyQ');
       if (Wh.pressed(dev, 'pit')) onKey('KeyP');
       if (Wh.pressed(dev, 'ersMode')) onKey('KeyX');
-      if (Game.pitMenu) { if (Wh.pressed(dev, 'menuLeft')) onKey('ArrowLeft'); if (Wh.pressed(dev, 'menuRight')) onKey('ArrowRight'); if (Wh.pressed(dev, 'menuOk')) onKey('Enter'); }
+      if (Wh.pressed(dev, 'message')) onKey('KeyB');
+      if (Game.pitMenu || Game.net && (Game.spectate || Game.net.list && Game.net.list())) { if (Wh.pressed(dev, 'menuLeft')) onKey('ArrowLeft'); if (Wh.pressed(dev, 'menuRight')) onKey('ArrowRight'); if (Wh.pressed(dev, 'menuOk')) onKey('Enter'); }
       if (Wh.pressed(dev, 'camera')) onKey('KeyC');
       if (Wh.pressed(dev, 'reset')) onKey('KeyR');
       r.drs = Wh.held(dev, 'overtake');
