@@ -1315,14 +1315,9 @@
   //   R: the choices (Game.raceDefaults, saved as slip_race). x: { sim, kind, tt, watch, driver }, watch for spectate
   const FMT = { race: 'RACE ONLY', quali: 'QUALIFYING + RACE', full: 'PRACTICE + QUALIFYING + RACE' };
   const onOffT = v => (v ? 'ON' : 'OFF'), HELP_T = v => ['OFF', 'LOW', 'HIGH'][v];
-  // the hour the race starts at
-  const TOD_H = ['track', 5.5, 7, 9, 12, 15, 17.5, 18.5, 19.5, 21, 23, 0], TOD_WORD = { 5.5: 'DAWN', 7: 'MORNING', 9: 'MORNING', 12: 'MIDDAY', 15: 'AFTERNOON', 17.5: 'SUNSET', 18.5: 'DUSK', 19.5: 'NIGHT', 21: 'NIGHT', 23: 'NIGHT', 0: 'MIDNIGHT' };
-  const hhmm = v => String(Math.floor(v)).padStart(2, '0') + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
-  // The weather: the sky (the circuit's own, sunny, or cloudy at a cover) and, in simulation races, rain at a strength
-  // or a changeable day. (The older 'light' and 'heavy' read as rain at 0.4 and 0.8; where it cannot rain, rain is cloud:
-  // wxCfg in js/game.js)
-  const WX_NAME = { dry: 'CIRCUIT SKY', sunny: 'SUNNY', cloudy: 'CLOUDY', rain: 'RAIN', mixed: 'CHANGEABLE' }, CLOUD_NAME = { 0.25: 'LIGHT', 0.5: 'HALF', 0.75: 'MOSTLY CLOUDY', 1: 'OVERCAST' }, RAIN_NAME = { 0.2: 'DRIZZLE', 0.4: 'LIGHT', 0.6: 'MODERATE', 0.8: 'HEAVY', 1: 'STORM' };
-  const wxKinds = x => (x.sim && !x.tt ? ['dry', 'sunny', 'cloudy', 'rain', 'mixed'] : ['dry', 'sunny', 'cloudy']);
+  // (the options a room has too have their values and words in js/data.js)
+  const OPT = Data.OPTIONS, wxKinds = OPT.weather.of;
+  // (The older 'light' and 'heavy' read as rain at 0.4 and 0.8)
   const wxOf = (R, x) => { const k = R.weather === 'light' || R.weather === 'heavy' ? 'rain' : R.weather || 'dry'; return wxKinds(x).includes(k) ? k : 'cloudy'; };
   const cloudOf = R => (R.cloudLv == null ? 0.75 : R.cloudLv), rainOf = R => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv);
   // (arcade and simulation keep their own damage setting and racing line)
@@ -1338,11 +1333,10 @@
       { name: 'Grid size', of: [10, 16, 20], get: R => R.field, set: (R, v) => { R.field = v; }, text: v => v + ' CARS' },
     ] },
     { id: 'weather', name: 'Weather and time', short: 'Weather', rows: [
-      { name: 'Weather', say: x => 'Circuit sky is the usual sky of the circuit. ' + (wxKinds(x).includes('rain') ? 'On a changeable day rain comes or goes during the race' : 'Rain is for simulation races only'), of: wxKinds, get: wxOf, set: (R, v) => { if (v === 'rain' && R.rainLv == null) R.rainLv = rainOf(R); R.weather = v; }, text: v => WX_NAME[v] },
-      { name: 'Cloud cover', say: 'How much of the sky is cloud', needs: (R, x) => wxOf(R, x) === 'cloudy', of: [0.25, 0.5, 0.75, 1], get: cloudOf, set: (R, v) => { R.cloudLv = v; }, text: v => CLOUD_NAME[v] },
-      { name: 'Rain intensity', say: 'How hard it rains', on: x => wxKinds(x).includes('rain'), needs: (R, x) => wxOf(R, x) === 'rain', of: [0.2, 0.4, 0.6, 0.8, 1], get: rainOf, set: (R, v) => { R.rainLv = v; }, text: v => RAIN_NAME[v] },
-      { name: 'Time of day', say: 'When the session starts. At dusk and at night the floodlights are on', of: TOD_H, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; }, text: v => (v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + (TOD_WORD[v] ? '  ' + TOD_WORD[v] : '')) },
-      { name: 'Time passes', say: 'How fast the clock runs. At 60x a long race can go from sunset into the night', of: [0, 1, 10, 30, 60], get: R => +R.todRate || 0, set: (R, v) => { R.todRate = v; }, text: v => (v ? (v === 1 ? 'REAL TIME' : v + 'x') : 'STOPPED') },
+      { ...OPT.weather, get: wxOf, set: (R, v) => { if (v === 'rain' && R.rainLv == null) R.rainLv = rainOf(R); R.weather = v; } },
+      { ...OPT.cloudLv, needs: (R, x) => wxOf(R, x) === 'cloudy', get: cloudOf, set: (R, v) => { R.cloudLv = v; } },
+      { ...OPT.rainLv, on: x => wxKinds(x).includes('rain'), needs: (R, x) => wxOf(R, x) === 'rain', get: rainOf, set: (R, v) => { R.rainLv = v; } },
+      { ...OPT.tod, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; } },
     ] },
     { id: 'car', name: 'Car', on: x => x.sim, rows: [
       { name: 'Starting tyre', say: x => (x.watch ? `For the car of ${x.driver} only. The other teams choose for themselves` : x.tt ? 'Auto is the medium tyre' : 'Auto is the choice of your engineer, with rain tyres on a wet grid'), of: ['auto', 'S', 'M', 'H'], get: R => R.compound, set: (R, v) => { R.compound = v; }, text: v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name) },
@@ -1360,10 +1354,10 @@
     ] },
     { id: 'rules', name: x => (x.tt ? 'Damage' : 'Rules and damage'), short: x => (x.tt ? 'Damage' : 'Rules'), rows: [
       { name: 'Flashbacks', say: 'Rewind after a mistake and drive it again. Not in qualifying', on: x => !x.tt && !x.watch, of: [0, 1, 3, 5, 10, 'inf'], get: R => (R.flashbacks == null ? 5 : R.flashbacks), set: (R, v) => { R.flashbacks = v; }, text: v => (v === 'inf' ? 'UNLIMITED' : v ? v + ' PER RACE' : 'OFF') },
-      { name: 'Safety car', say: 'On: it can come out, for example after a crash. Always: it comes out in every race of 3 laps or more', on: x => !x.tt, of: ['on', 'off', 'always'], get: R => R.safetyCar || 'on', set: (R, v) => { R.safetyCar = v; }, text: v => v.toUpperCase() },
-      { name: 'Mandatory pit stop', say: 'Every car must use two different tyres. Not in a wet race', on: x => x.sim && !x.tt, needs: R => R.laps >= 5, apart: true, of: [true, false], get: R => R.mandatory !== false, set: (R, v) => { R.mandatory = v; }, text: onOffT },
-      { name: 'Damage', say: x => 'Full: parts break off, tyres puncture, the engine and the gearbox can fail' + (x.sim ? '. Front wing only: nothing else breaks' : ''), of: x => (x.sim ? ['full', 'limited', 'off'] : ['off', 'full']), get: damageOf, set: (R, v, x) => { R[x.sim ? 'damage' : 'damageArcade'] = v; }, text: v => ({ full: 'FULL', limited: 'FRONT WING ONLY', off: 'OFF' })[v] },
-      { name: 'Crash physics', say: 'How the car crumples. Original: in a few large pieces. Soft-body: every part bends and folds by itself', needs: (R, x) => damageOf(R, x) === 'full', of: ['std', 'beam'], get: R => (R.crash === 'beam' ? 'beam' : 'std'), set: (R, v) => { R.crash = v; }, text: v => ({ std: 'ORIGINAL', beam: 'SOFT-BODY' })[v] },
+      { ...OPT.safetyCar, on: x => !x.tt, get: R => R.safetyCar || 'on', set: (R, v) => { R.safetyCar = v; } },
+      { ...OPT.mandatory, on: x => x.sim && !x.tt, needs: R => R.laps >= 5, apart: true, get: R => R.mandatory !== false, set: (R, v) => { R.mandatory = v; } },
+      { ...OPT.damage, get: damageOf, set: (R, v, x) => { R[x.sim ? 'damage' : 'damageArcade'] = v; } },
+      { ...OPT.crash, needs: (R, x) => damageOf(R, x) === 'full', get: R => (R.crash === 'beam' ? 'beam' : 'std'), set: (R, v) => { R.crash = v; } },
     ] },
   ];
   S.setup = (o = {}) => {
@@ -1449,7 +1443,7 @@
       const t = Data.TEAMS[flow.team || 0], d = t.drivers[flow.driver || 0];
       const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.list()[0], rounds = def ? null : F1.Game.nextCalendar(flow.career);
       teamVars(sum, t);
-      const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(RAIN_NAME[rainOf(R)]) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + CLOUD_NAME[cloudOf(R)].toLowerCase() : low(WX_NAME[wk]);
+      const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(OPT.rainLv.text(rainOf(R))) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + OPT.cloudLv.text(cloudOf(R)).toLowerCase() : low(OPT.weather.text(wk));
       info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${def.name}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${def.country.toUpperCase()}</span></div></div><canvas></canvas></div>`
           : `<div class="wk-trk"><div><div class="wk-nm">${rounds.length} rounds</div><div class="wk-ct"><span>${rounds.map(x => x.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
         ${x.watch ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
@@ -2521,7 +2515,7 @@
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
     for (const n of ['nethud', 'netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netprint', () => F1.NetPrint], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netset', () => F1.NetSet], ['netprint', () => F1.NetPrint], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
     S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact });
   })());
   S.net = () => {

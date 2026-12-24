@@ -510,6 +510,11 @@
   // the points of each team of the game, its two cars added; man: a player drives for it
   function teamsOf(C) { const T = new Map(); for (const r of C.rows) { const t = T.get(r[2]) || { team: r[2], pts: 0, man: false }; t.pts += r[4]; if (r[6]) t.man = true; T.set(r[2], t); } return [...T.values()].sort((a, b) => b.pts - a.pts); }
   const rematch = ses => { of(ses).again = true; if (F1.Game.net) F1.Game.net.lobby(); };
-  const NP = F1.NetPlay = { differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, rules, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  // the rules for the screen (js/netset.js rows), without the values that cannot be chosen now: fixed by a championship, or not in an open race
+  const rulesOf = ses => F1.NetSet.rows(ses.set).map(r => {
+    const open = ses.pub && F1.NetOpen ? F1.NetOpen.allowed(r.key) : null, stuck = ui.fixed(ses, r.key), V = r.vals.filter(v => v === r.value || !stuck && (!open || open.includes(v)));
+    return Object.assign(r, { vals: V, words: V.map(v => F1.NetSet.word(r.key, v)) });
+  });
+  const NP = F1.NetPlay = { rules: rulesOf, differs: ses => F1.NetPrint.oddOf(ses), kit: (p, mode) => F1.NetPrint.kitOf(p.kit | 0, mode), view: null, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, rules, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);

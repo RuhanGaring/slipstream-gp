@@ -121,6 +121,22 @@ Nothing that decides how a race drives may come from one player's own settings.
 `node tools/printtest.js` reads all settings out of js/game.js and js/ui.js, gives three players different values for every
 one of them, and compares prints and results. `node tools/playtest.js odd` plays the start of a race that differs.
 
+## The rules of a race (js/netset.js)
+
+* `RULES` has every rule a host can set, once: its values, the one it has by itself, which values go with the rest of the
+  set (`can`), when it matters (`on`), its name and the words of its values. What single player's race setup offers too
+  comes from the list both use, `Data.OPTIONS` in js/data.js, so values and wording cannot drift apart.
+* `clean(set)` makes a set that can be raced out of anything, old saved sets included. `change(set, choice, notes)` is what
+  the host's choice goes through: a rule that stood at its usual value follows the kind of race and the handling, anything
+  else that has to change is told in a sentence, shown in the lobby (`ses.said`).
+* `NetPlay.rules(ses)` gives the lobby its rows: `{ key, group, name, say, vals, words, value, word, usual, other }`, those
+  that matter in this set, with the values that can be chosen now. `other`: a guest must see it before pressing Ready.
+* A new rule: a line in `RULES`, its place in `NetPrint.cfg`, and if it changes the race in a way no part of the print
+  shows, a part of its own there. `node tools/settest.js` then tests each of its values, `random` 300 sets.
+* From single player: weather with cloud cover and rain intensity, time of day, safety car (also
+  always), mandatory pit stop (simulation, 5 laps or more), damage, crash physics (full damage). Not here: match my pace
+  (it follows one player), flashbacks (they turn back the time of all).
+
 ## The same physics for all
 
 What a player has changed in the F7 panel is kept in the browser and holds in races of their own. In a room every car and

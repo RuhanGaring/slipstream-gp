@@ -382,6 +382,7 @@ T.wreck = () => {
 function page() {
   const g = globalThis; if (F1.Net) return F1.Net;
   g.document = g.document || { currentScript: { src: 'x/js/net.js?v=test' }, addEventListener() {}, hidden: false, hasFocus: () => true }; g.addEventListener = g.addEventListener || (() => {}); g.removeEventListener = g.removeEventListener || (() => {}); g.location = g.location || { origin: 'http://x', pathname: '/', search: '', hash: '' };
+  if (!F1.NetSet) require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/netset.js'), 'utf8'), { filename: 'netset.js' });
   if (!F1.NetPrint) { require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname, '../js/netprint.js'), 'utf8'), { filename: 'netprint.js' }); const of = F1.NetPrint.of; F1.NetPrint.of = r => (r.cfg ? of(r) : {}); } // (a made up race has nothing to print)
   require('vm').runInThisContext(require('fs').readFileSync(process.env.NETJS || path.join(__dirname, '../js/net.js'), 'utf8'), { filename: 'net.js' }); return F1.Net;
 }

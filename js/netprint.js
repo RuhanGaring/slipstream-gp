@@ -20,11 +20,11 @@
   P.cfg = (o, me, my) => {
     const s = o.set, sim = s.mode === 'sim', mine = my.assists || {}, seat = +(Object.keys(o.who).find(k => o.who[k] === me) || 0), hour = s.tod === 'track' && F1.GenMenu ? F1.GenMenu.hourOf(my.track) : null;
     const assists = sim ? { stability: 0, gripMul: 1, damage: s.damage === 'full' ? 'full' : s.damage !== 'off' } : { abs: true, tc: 2, autoGear: true, steerAssist: 1, stability: 1, gripMul: 1.12, damage: s.damage === 'full' ? 'full' : false };
-    assists.crash = 'std'; for (const k of sim ? [...OWN_AIDS, ...OWN_HELP] : OWN_HELP) if (mine[k] != null) assists[k] = mine[k];
+    assists.crash = s.damage === 'full' ? s.crash : 'std'; for (const k of sim ? [...OWN_AIDS, ...OWN_HELP] : OWN_HELP) if (mine[k] != null) assists[k] = mine[k];
     const c = {
       track: my.track, mode: s.mode, laps: s.laps, difficulty: s.difficulty, field: o.cars.length, team: o.cars[seat][0], driver: o.cars[seat][1], seed: o.seed,
-      weather: s.weather, cloud: s.weather === 'sunny' ? 0 : s.weather === 'cloudy' ? 0.75 : null, rainLv: 0.6, tod: s.tod !== 'track' ? s.tod : hour == null ? 'track' : hour, todRate: 0,
-      safetyCar: s.safetyCar, mandatory: false, phys: 'v2', assists, grid: 1, gridOrder: null, adaptive: false, spectate: false, noGhost: true, ttArcade: false,
+      weather: s.weather, cloud: s.weather === 'sunny' ? 0 : s.weather === 'cloudy' ? s.cloudLv : null, rainLv: s.weather === 'rain' ? s.rainLv : 0.6, tod: s.tod !== 'track' ? s.tod : hour == null ? 'track' : hour,
+      safetyCar: s.safetyCar, mandatory: s.mandatory === 'on' && F1.NetSet.shows('mandatory', s), phys: 'v2', assists, grid: 1, gridOrder: null, adaptive: false, spectate: false, noGhost: true, ttArcade: false,
       net: { rn: o.rn, me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold },
     };
     for (const k of OWN) c[k] = my[k] == null || k === 'setup' && !sim ? null : my[k];
@@ -50,7 +50,7 @@
     const c = race.cfg, tr = race.track, C = F1.Car, A = c.assists || {}, man = x => !!c.net && c.net.who[x.id] != null, ai = race.cars.filter(x => !man(x)), plan = race.profFor(F1.Data.TEAMS[0], 1);
     const G0 = {}; for (const t of C.TUNE) if (t.kind === 'g' && !/^px_g_(FFBK|SIN)_/.test(t.id)) G0[t.f] = C.getGlobal(t.f);
     return {
-      weather: String(c.weather) + ' ' + race.wx.kind, rain: String(c.rainLv), cloud: String(c.cloud), clock: c.tod + ' ' + (c.todRate || 0), rules: [race.mode, race.sim ? 1 : 0, race.laps, race.cars.length, c.seed, c.difficulty, race.adapt ? 1 : 0, race.mandatory ? 1 : 0, all(race.diff), all((c.net || {}).rules || 0), c.net && c.net.ghost ? 1 : 0].join(' '),
+      weather: String(c.weather) + ' ' + race.wx.kind, rain: String(c.rainLv), cloud: String(c.cloud), clock: String(c.tod), rules: [race.mode, race.sim ? 1 : 0, race.laps, race.cars.length, c.seed, c.difficulty, race.adapt ? 1 : 0, race.mandatory ? 1 : 0, all(race.diff), all((c.net || {}).rules || 0), c.net && c.net.ghost ? 1 : 0].join(' '),
       safety: String(c.safetyCar), damage: String(A.damage) + ' ' + A.crash, grid: all(race.cars.map(x => [x.id, x.gridPos, x.team.idx, x.driver.num, man(x) ? 1 : 0])),
       // (every value the F7 panel can change is in here, and the AI drivers' cars as they stand; a player's own car differs by its setup)
       phys: all([c.phys, C.SPEC, G0, ai.map(x => x.spec), F1.Data.TEAMS.map(t => t.car || t.rating)]), start: all(race.cars.map(x => [x.fuel, x.fuelRate, x.wearRate, x.wheels.map(w => [w.temp, w.wear])])),

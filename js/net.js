@@ -222,11 +222,8 @@
 
   // ---------- the settings of a race ----------
   const TRACK_ID = /^[\w.@:+-]{1,120}$/;
-  const SETS = { mode: ['arcade', 'sim'], laps: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], field: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], difficulty: F1.Data.DIFFICULTY.map((d, i) => i), front: ['front', 'middle', 'back'], weather: ['dry', 'sunny', 'cloudy', 'rain', 'mixed'], safetyCar: ['off', 'on'], damage: ['full', 'on', 'off'], tod: ['track', 7, 9, 12, 15, 18, 20, 22], champ: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], help: ['off', 'on'], kind: ['race', 'teams', 'attack', 'knockout', 'coop'], mins: [3, 5, 8, 12, 20] };
-  const DEF = { mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'on', tod: 'track', champ: 0, help: 'off', kind: 'race', mins: 5 };
-  function cleanSet(s) { const o = {}; for (const k in SETS) o[k] = s && SETS[k].includes(s[k]) ? s[k] : DEF[k]; if (o.mode === 'arcade' && (o.weather === 'rain' || o.weather === 'mixed')) o.weather = 'cloudy';
-    // (what a kind of race needs, js/netplay.js: elimination has a lap for every car but one, teams have two cars at least, two against the AI drive a championship)
-    if (o.kind === 'attack' || o.kind === 'knockout') o.safetyCar = 'off'; if (o.kind === 'knockout' && o.field > 10) o.field = 10; if (o.kind === 'teams' && o.field < 4) o.field = 4; if (o.kind === 'coop' && !o.champ) o.champ = 3; return o; }
+  // (js/netset.js: every rule, its values, what goes together)
+  const { SETS, clean: cleanSet } = F1.NetSet;
 
   // ---------- what a message may look like ----------
   // One table each way, checked before anything else happens with a message (js/netsim.js fits). What is not in it, or has
@@ -363,7 +360,8 @@
       if (this.host) { const p = this.players.get(0); this.seat(p, this.my); Object.assign(this.my, { team: p.team, driver: p.driver }); this.tell(); } else if (this.link) this.link.event(['me', this.my]);
       changed();
     }
-    setup(o) { this.odd.clear(); this.set = cleanSet(Object.assign({}, this.set, o)); for (const p of this.players.values()) if (p.d) p.ready = false; this.tell(); changed(); }
+    // (what the host has chosen, and what had to be changed with it, said in the lobby)
+    setup(o) { const notes = []; this.odd.clear(); this.set = F1.NetSet.change(this.set, o, notes); if (notes.length) this.said = notes.join(' '); for (const p of this.players.values()) if (p.d) p.ready = false; this.tell(); changed(); }
     // the host picks a circuit: every machine looks at once whether it has the same one
     pick(id) {
       const def = F1.Tracks.byId(id); if (!def || !this.host) return;
@@ -459,7 +457,7 @@
       // (o.watch: a race that was on already when this player came: no car of their own in it)
       const t = o.cars[+(Object.keys(o.who).find(k => o.who[k] === this.me) || 0)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
-      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: 0.75, rainLv: 0.6, safetyCar: s.safetyCar, tod: s.tod, todRate: 0, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
+      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: s.cloudLv, rainLv: s.rainLv, safetyCar: s.safetyCar, tod: s.tod, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: 'std', mandatory: false } });
     }
     // everybody has loaded (or has taken too long): the race's time begins
     go(late) {

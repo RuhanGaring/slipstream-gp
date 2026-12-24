@@ -75,5 +75,24 @@
 
   const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
-  F1.Data = { TEAMS, DIFFICULTY, ORDER, POINTS, F125, teamPhys };
+  // What race setup offers and what a room offers too: the values and the words, once (js/ui.js SETUP, js/netset.js).
+  // say and of may ask what is being set up: { sim, tt }
+  const TOD_WORD = { 5.5: 'DAWN', 7: 'MORNING', 9: 'MORNING', 12: 'MIDDAY', 15: 'AFTERNOON', 17.5: 'SUNSET', 18.5: 'DUSK', 19.5: 'NIGHT', 21: 'NIGHT', 23: 'NIGHT', 0: 'MIDNIGHT' };
+  const hhmm = v => String(Math.floor(v)).padStart(2, '0') + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
+  // The weather: the sky (the circuit's own, sunny, or cloudy at a cover) and, in simulation races, rain at a strength
+  // or a changeable day. (Where it cannot rain, rain is cloud: wxCfg in js/game.js)
+  const wxKinds = x => (x.sim && !x.tt ? ['dry', 'sunny', 'cloudy', 'rain', 'mixed'] : ['dry', 'sunny', 'cloudy']);
+  const OPTIONS = {
+    weather: { name: 'Weather', say: x => 'Circuit sky is the usual sky of the circuit. ' + (wxKinds(x).includes('rain') ? 'On a changeable day rain comes or goes during the race' : 'Rain is for simulation races only'), of: wxKinds, text: v => ({ dry: 'CIRCUIT SKY', sunny: 'SUNNY', cloudy: 'CLOUDY', rain: 'RAIN', mixed: 'CHANGEABLE' })[v] },
+    cloudLv: { name: 'Cloud cover', say: 'How much of the sky is cloud', of: [0.25, 0.5, 0.75, 1], text: v => ({ 0.25: 'LIGHT', 0.5: 'HALF', 0.75: 'MOSTLY CLOUDY', 1: 'OVERCAST' })[v] },
+    rainLv: { name: 'Rain intensity', say: 'How hard it rains', of: [0.2, 0.4, 0.6, 0.8, 1], text: v => ({ 0.2: 'DRIZZLE', 0.4: 'LIGHT', 0.6: 'MODERATE', 0.8: 'HEAVY', 1: 'STORM' })[v] },
+    // (the hour the race starts at)
+    tod: { name: 'Time of day', say: 'When the session starts. At dusk and at night the floodlights are on', of: ['track', 5.5, 7, 9, 12, 15, 17.5, 18.5, 19.5, 21, 23, 0], text: v => (v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + (TOD_WORD[v] ? '  ' + TOD_WORD[v] : '')) },
+    safetyCar: { name: 'Safety car', say: 'On: it can come out, for example after a crash. Always: it comes out in every race of 3 laps or more', of: ['on', 'off', 'always'], text: v => v.toUpperCase() },
+    mandatory: { name: 'Mandatory pit stop', say: 'Every car must use two different tyres. Not in a wet race', of: [true, false], text: v => (v ? 'ON' : 'OFF') },
+    damage: { name: 'Damage', say: x => 'Full: parts break off, tyres puncture, the engine and the gearbox can fail' + (x.sim ? '. Front wing only: nothing else breaks' : ''), of: x => (x.sim ? ['full', 'limited', 'off'] : ['off', 'full']), text: v => ({ full: 'FULL', limited: 'FRONT WING ONLY', off: 'OFF' })[v] },
+    crash: { name: 'Crash physics', say: 'How the car crumples. Original: in a few large pieces. Soft-body: every part bends and folds by itself', of: ['std', 'beam'], text: v => ({ std: 'ORIGINAL', beam: 'SOFT-BODY' })[v] },
+  };
+
+  F1.Data = { TEAMS, DIFFICULTY, ORDER, POINTS, F125, teamPhys, OPTIONS };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1655,9 +1655,9 @@
       // the physics model (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2): the overhaul by
       // default since 2026-12-02, the earlier tuned physics only when chosen
       phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? 'classic' : 'v2',
-      // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour; todRate x real time
+      // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour, the same from the start to the flag
       // (a generated place can have an hour of its own, the big cities 22:00: the circuit's default then)
-      tod: R.tod != null && R.tod !== 'track' ? R.tod : trackHour(o.track), todRate: +R.todRate || 0,
+      tod: R.tod != null && R.tod !== 'track' ? R.tod : trackHour(o.track),
       track: o.track, mode: o.mode === 'tt' ? 'tt' : o.mode, laps: R.laps, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0,
       grid: f.kind === 'champ' ? 'random' : (R.grid === 'pole' ? 1 : R.grid), field: R.field, assists,
       // qualifying is run on softs, as the AI's timed laps are, unless a tyre was chosen
