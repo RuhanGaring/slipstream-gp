@@ -29,6 +29,8 @@ function stage(c, side) {
   if (i0 < 0) throw Error('no such place on ' + track);
   const ways = typeof c.ways === 'function' ? c.ways(halfAt(c, side), tr.prof[wr(i0)]) : c.ways, seen = [], ev = [], drive = F1.AI.drive; let led = true, hit = null;
   if (!c.lap1) cars.forEach(q => { q.lap = 2; });
+  // (line: where the racing line runs there, for this case alone)
+  const off = tr.line.off; if (c.line) { tr.line.off = off.slice(); for (let x = -200; x < 100; x += ds) tr.line.off[wr(i0 + Math.round(x / ds))] = c.line(x) * side; }
   const put = (q, w, t) => {
     const p = w(t), n = w(t + 1e-3), s = (((s0 + p[0]) % tr.L) + tr.L) % tr.L, i = Math.floor(s / ds) % N, d = p[1] * side;
     const [x, y, h] = T.pointAt(tr, s, d), vs = (n[0] - p[0]) / 1e-3 * (1 - tr.kap[i] * d), vd = (n[1] - p[1]) / 1e-3 * side;
@@ -48,7 +50,7 @@ function stage(c, side) {
       if (t > (c.until || 0.6)) led = false;
       if (c.each) c.each(race, t, seen);
     }
-  } finally { F1.AI.drive = drive; }
+  } finally { F1.AI.drive = drive; tr.line.off = off; }
   const log = F1.Stewards.log(race), pen = cars.map((q, n) => (q.collisionPen || log.filter(x => x.fault === q).reduce((a, x) => a + x.sec, 0)));
   return { n: ways.length, hit, pen, log, ev, cars, seen, race };
 }
@@ -69,12 +71,12 @@ const CASES = [
   { name: 'ran into the back while braking', at: 'corner', ways: (half, vc) => [slow(-45, 0.5, 78, vc, 36, 0.8), slow(-45 - LEN, 0.6, 79, vc + 12, 36, 0.9)], fault: 1 },
   { name: 'did not brake for the corner at all', at: 'corner', ways: (half, vc) => [slow(-45, 0.5, 78, vc, 36, -0.3), go(-45 - LEN, 0.6, 78)], fault: 1 },
   { name: 'the one in front had to stop, no time to react', at: 'straight', ways: [slow(0, 1, 60, 10, 38, 0), slow(-LEN, 1.2, 60, 38, 36, 0), t => [9 + 9 * t, 1, 0]], fault: null, pair: [0, 1] },
-  { name: 'braked far too late behind a car on his line', at: 'corner', ways: (half, vc) => [slow(-30, t => -2.4 + 3.2 * ease(t, -1.2, 0.1), 74, vc * 0.8, 30, 0.1), t => [slow(-30 - LEN, 0, 74, vc * 0.8 + 14, 34, 0.3)(t)[0], 0.4, t > -0.7 ? 1 : 0]], fault: 1 },
+  { name: 'braked far too late behind a car on his line', at: 'corner', line: x => -2.4 + 3.2 * ease(x, -75, -28), ways: (half, vc) => [t => { const q = slow(-30, 0, 74, vc * 0.8, 18, 0.1)(t); return [q[0], -2.4 + 3.2 * ease(q[0], -75, -28), q[2]]; }, slow(-30 - LEN, 0.4, 74, 50, 34, 0.3)], fault: 1, why: 'came too late' },
   { name: 'both braked at once, no brake test', at: 'straight', ways: [slow(0, 1, 60, 38, 26, 0.3), slow(-LEN, 1.2, 66, 47, 24, 0.3)], fault: 1 },
   // the car in front is hit from behind, and it is his doing
   { name: 'crossed in front of a faster car', at: 'straight', ways: [over(LEN + 0.8, -1.6, 0.9, -0.4, 0.05, V), go(0, 1, V + 8)], fault: 0 },
   { name: 'passed and cut across the nose', at: 'straight', ways: [over(LEN * 0.84, -1.6, 1, -0.4, 0.05, V + 5), go(0, 1, V)], fault: 0 },
-  { name: 'brake test', at: 'straight', ways: [slow(0, 1, V + 10, 25, 35, 0.6), go(-19, 1, V - 2)], fault: 0 },
+  { name: 'brake test', at: 'straight', ways: [slow(0, 1, V, 25, 35, 0.6), go(-6.3 - LEN, 1, V)], fault: 0, why: 'braked hard' },
   { name: 'brake test from far behind', at: 'straight', ways: [slow(0, 1, V + 10, 12, 30, -1.2), go(-5.6, 1, V + 5)], fault: 1 },
   { name: 'unsafe return right in front of another', at: 'straight', ways: half => [over(LEN + 1, half + 3.4, half - 3, -0.9, -0.1, 40), go(0, half - 3.1, V)], fault: 0 },
   { name: 'moved a second time to defend', at: 'straight', ways: [t => [LEN + 0.9 + V * t, 1.6 - 3.8 * ease(t, -3, -2.2) + 3.2 * ease(t, -1, -0.4), 0], go(0, 1, V + 6)], fault: 0 },
@@ -123,6 +125,7 @@ for (const c of CASES) {
     else if (!r.hit) ok = false;
     else if (c.fault != null) ok = faults.includes(c.fault) && !faults.some(x => x != null && x !== c.fault);
     else ok = c.not != null ? !faults.includes(c.not) && !blamed.includes(c.not) : faults.every(x => x == null) && !blamed.length;
+    if (c.why && !r.log.some(x => x.why.startsWith(c.why))) ok = false; // (the right car for the wrong reason is no proof)
     if (!ok) bad++;
     say(`${ok ? 'ok  ' : 'FAIL'}  ${c.name}, ${side > 0 ? 'right' : 'left'}: ${c.none ? 'nothing' : r.hit ? `${r.hit.power.toFixed(1)} m/s, ` + r.log.slice(0, 3).map(x => `${r.cars.indexOf(x.a)} and ${r.cars.indexOf(x.b)}: ${x.fault ? 'car ' + r.cars.indexOf(x.fault) : 'nobody'} (${x.why}), ${x.sec} s`).join('; ') : 'they never touched'}`);
     if (loud || !ok) say('        ' + r.ev.join(' | '));
