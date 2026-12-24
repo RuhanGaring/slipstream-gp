@@ -76,7 +76,7 @@
     let raf = 0, dead = false, W = 0, H = 0, dpr = 1;
     const sz = () => { dpr = Math.min(2, G.devicePixelRatio || 1); W = canvas.clientWidth || 800; H = canvas.clientHeight || 450; if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); } };
     const px = new Float32Array((M + 1) * 3);
-    const compact = () => W < 900 || H < 520;
+    const compact = () => W < 900 || H < 600;
     const K = F1.Skin ? F1.Skin.draw('loadmap', LOOK) : LOOK, SEC = K.sectors, DRS = K.overtake, PIT = K.pit, FONT = K.font;
 
     const frame = now => {

@@ -104,7 +104,7 @@
     }
     // a state has come in (the p.. fields hold it): carry it forward to step n; the car as shown stays where it is
     take(n, stamp) {
-      const c = this.c, tr = this.tr, first = !this.has;
+      const tr = this.tr;
       this.kicks(n);
       const X = this.x + this.kx + this.ex, Y = this.y + this.ky + this.ey, VX = this.v * Math.cos(this.th) + this.kvx + this.evx, VY = this.v * Math.sin(this.th) + this.kvy + this.evy;
       const H = this.h + this.kh + this.eh, R = this.r + this.kr + this.ehv;
@@ -116,7 +116,7 @@
       this.th = this.v > 2 ? Math.atan2(this.pvy, this.pvx) : this.ph + (rev ? Math.PI : 0);
       this.dw = this.v > 4 ? this.pw - this.pr : 0; this.age = 0;
       this.dr = this.v > 8 ? P.usG * (this.v * (this.steer + P.usD * this.sd) / (P.usL + P.usK * this.v * this.v) - this.pr) : 0;
-      Tracks.locate(tr, this.px, this.py, first ? -1 : c.loc.i, _loc);
+      Tracks.locate(tr, this.px, this.py, this.i, _loc);
       this.i = _loc.i; this.ps = _loc.s; this.pdist = this.pk * tr.L + _loc.s;
       for (let k = Math.min(n - stamp, CARRY); k > 0; k--) this.adv(tr);
       // (from a machine whose clock is a little ahead: a few steps back instead)
@@ -285,7 +285,9 @@
     send(to, m) { if (this.ev.length < EV_CAP || KEEP.has(m[0])) this.ev.push([to, m]); }
 
     // ----- in the race's step -----
-    pre() { this.n++; if (this.early.length) this.due(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
+    // (states that waited are taken in before the step is counted, as if they had come between two steps: every car is moved on in
+    // this step too, and counted first, it was a step too far on: 28 cm at 250 km/h)
+    pre() { if (this.early.length) this.due(); this.n++; if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -540,10 +542,17 @@
       const c = this.race.cars[id], was = b.has, tp = b.tpN;
       getCar(dv, o, b);
       // (far off the circuit is no place for a car: the state is not used)
-      Tracks.locate(this.race.track, b.px, b.py, was ? b.i : -1, _loc);
+      // (its place on the road is looked for on from the last one, downhill to the nearest point. After a long silence, or put
+      // somewhere else, that can end on a stretch of road beside its own, and stay there: then all of the circuit is looked at)
+      const far = !was || b.tpN !== tp || stamp - b.t > 144; Tracks.locate(this.race.track, b.px, b.py, far ? -1 : b.i, _loc);
+      if (!far && Math.abs(_loc.d) > 25) Tracks.locate(this.race.track, b.px, b.py, -1, _loc);
       if (Math.abs(_loc.d) > 400) { this.bad++; b.tpN = tp; return; }
       b.pd = _loc.d;
-      if (!was) b.c.loc.i = _loc.i; 
+      // (the car as shown goes along with it when it has lost its own way: it is within a few metres, and never that far along the road)
+      { const N = this.race.track.N, j = Math.abs(_loc.i - b.c.loc.i), off = Math.hypot(c.x - b.px, c.y - b.py) + b.v * Math.max(0, this.n - stamp) * DT; if (!was || b.tpN !== tp || Math.min(j, N - j) * this.race.track.ds > off + 60) b.c.loc.i = _loc.i; }
+      b.i = _loc.i;
+      // (and where the road turns back on itself, whichever of the two ways of looking for the car as shown ends nearer to it)
+      { const T = this.race.track, L = b.c.loc, gap = i => (T.x[i] - c.x) ** 2 + (T.y[i] - c.y) ** 2; Tracks.locate(T, c.x, c.y, b.i, _loc); if (gap(_loc.i) < gap(L.i) - 1) L.i = _loc.i; }
       const k = b.take(this.n, stamp);
       if (!was || b.tpN !== tp) { b.snap(); b.apart = false; } else b.rebase(k);
     }

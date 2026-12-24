@@ -665,7 +665,7 @@
   const drivers = (t, sel) => `<div class="drv">${t.drivers.map((d, i) => `<div class="${sel === i ? 'on' : ''}"><b>${d[3]}</b><span>${d[0]}<br><strong>${d[1]}</strong></span></div>`).join('')}</div>`;
   // where the car stands, live or as a photograph: its middle and its width in shares of the screen
   function standAt() {
-    const W = innerWidth, H = innerHeight, small = compact(), up = small && H > W, rem = 16 * Math.max(0.8, Math.min(W / 1920, H / 1080));
+    const W = innerWidth, H = innerHeight, small = compact(), up = small && H > W, rem = parseFloat(getComputedStyle(doc.documentElement).fontSize) || 16;
     const s = up ? 1 : small ? 0.58 : Math.min(0.67, 82 * rem / W), tall = s * W / 2.158 / H;
     return { s, x: up ? 0.5 : small ? 1 - s / 2 : 0.99 - s / 2, y: up ? 0.13 + tall / 2 : small ? 0.15 + tall / 2 : 1 - 18.25 * rem / H - tall / 2, a: W / H };
   }
@@ -995,7 +995,8 @@
       if (cats && (c === 'KeyQ' || c === 'PageUp')) { if (S) { if (S.at > 0) S.set(S.at - 1); } else { cats.go(at - 1, it.g != null); F1.Audio.ui.move(); } return true; }
       if (cats && (c === 'KeyE' || c === 'PageDown' || c === 'Tab')) { if (S) { if (S.at < n - 1) S.set(S.at + 1); } else { cats.go(at + 1, it.g != null); F1.Audio.ui.move(); } return true; }
       const t = tail.indexOf(it);
-      if (it === cats) { if (up) { enter(); return true; } return down; }
+      // (small layout: the strip is above the rows and the buttons below them, not both below)
+      if (it === cats) { if (small ? down : up) { enter(); return true; } return up || down; }
       if (t >= 0) {
         if (up) { inRows = true; step(memo || rows[0]); return true; } if (down) return true;
         if (lt) { step(t ? tail[t - 1] : cats || null); return true; } if (rt) { step(tail[t + 1]); return true; }
@@ -1003,8 +1004,8 @@
       }
       // (an option that does not apply now is not there: js/ui.js, S.setup)
       const L = rows.filter(x => !x.gone || x === it), r = L.indexOf(it);
-      if (r === 0 && up) return true;
-      if (r === L.length - 1 && down) { inRows = false; step(cats || tail[0]); return true; }
+      if (r === 0 && up) { if (small && cats) { inRows = false; step(cats); } return true; }
+      if (r === L.length - 1 && down) { inRows = false; step(small && tail[0] || cats || tail[0]); return true; }
       if (r >= 0 && up) { step(L[r - 1]); return true; } if (r >= 0 && down) { step(L[r + 1]); return true; }
       return false;
     };

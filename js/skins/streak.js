@@ -845,7 +845,7 @@
       for (const x of qa(el, '.li > .sub:last-child')) if (x.textContent) x.className = 'key';
       // (RACE THIS CIRCUIT stays in its place under the choices, however many there are)
       const rail = q(el, '.gx-rail'), race = q(rail, '.gx-go'); for (const o of qa(rail, '.opt')) if (o.children[2]) { o.classList.add('haslk'); o.children[2].classList.add('lk'); }
-      if (q(rail, '.gx-pic,.gx-lock') || rail.classList.contains('gx-more')) { genPlaces(rail); if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race && !x.classList.contains('gx-about')), 0, Math.round(race.getBoundingClientRect().height), 'gn')); return; }
+      if (q(rail, '.gx-pic,.gx-lock') || rail.classList.contains('gx-more')) { genPlaces(rail); if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race && !x.classList.contains('gx-about')), 0, Math.round(race.getBoundingClientRect().height * 1.42), 'gn')); return; }
       if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race), 0, Math.round(race.getBoundingClientRect().height * 1.52), 'gn'));
     },
     genSaved(scr) {
