@@ -919,7 +919,7 @@
     const buttons = () => {
       const s = saved(), kept = M.rows(flow).filter(q => q.set).length;
       save.querySelector('.nm').textContent = s ? 'Rename Circuit' : 'Save Circuit';
-      save.querySelector('.sub').textContent = s ? 'IN YOUR SAVED CIRCUITS' : 'KEEP IT AND NAME IT';
+      save.querySelector('.sub').textContent = s ? 'IN YOUR SAVED CIRCUITS' : noRoom ? 'THE BROWSER HAS NO ROOM TO KEEP IT' : 'KEEP IT AND NAME IT';
       save.classList.toggle('off', !shown); race.classList.toggle('off', !shown); train.classList.toggle('off', !shown); idCopy.disabled = !shown;
       race.querySelector('.sub').textContent = shown ? 'CHOOSE A TEAM NEXT' : 'STILL BUILDING';
       roll.querySelector('.sub').textContent = kept ? `A NEW SEED, ${kept} ${kept === 1 ? 'CHOICE' : 'CHOICES'} HELD` : flow.genAny ? 'ANY PLACE, ANY SEED' : 'RANDOM SEED';
@@ -949,6 +949,7 @@
       // start learning and remember it once the player stops flicking through seeds
       settle = setTimeout(() => { if (!here()) return; F1.LearnJob.start(def.id); genRemember(def, tr, flow.genStyle, flow.genSeed); recentEls(); }, 700);
       flow.track = def.id;
+    let noRoom = false;
       map.classList.remove('busy');
       nameEl.textContent = def.name;
       subEl.textContent = `${def.country}  /  ${M.label(flow.genStyle, def.id)}  /  SEED ${flow.genSeed}${hour != null && (hour >= 20 || hour < 5) ? '  /  NIGHT RACE' : ''}`.toUpperCase();
@@ -1017,7 +1018,8 @@
       if (!shown || naming) return;
       const def = F1.Tracks.byId(shown), tr = F1.Race.getTrack(shown);
       const rec = saved() || genSave(def, tr, flow.genStyle, flow.genSeed);
-      buttons(); genTabs(el);
+      noRoom = !saved(); buttons(); genTabs(el);
+      if (noRoom) return; // (storage full or closed to the page: nothing was kept, so there is nothing to name)
       naming = true;
       genRename(nameEl, rec.name, name => { naming = false; genSetName(rec.id, name); nameEl.textContent = name; });
     };
