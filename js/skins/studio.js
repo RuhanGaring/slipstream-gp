@@ -637,7 +637,6 @@
   const flip = (scr, set) => { const was = scr.onKey; scr.onKey = c => { const d = c === 'KeyQ' || c === 'PageUp' ? -1 : c === 'KeyE' || c === 'PageDown' ? 1 : 0; if (d) { set(d); return true; } return was ? was(c) : false; }; };
   // a text the game keeps writing in capitals, kept as a sentence
   function asWords(e, f) { const go1 = () => { const t = e.textContent; if (t && t === t.toUpperCase() && /[A-Z]{2}/.test(t)) { const n = f(t); if (n !== t) e.textContent = n; } }; go1(); new MutationObserver(go1).observe(e, { childList: true, characterData: true, subtree: true }); }
-  const keycap = s => `<span class="key">${s}</span>`;
 
   parts.opt = (el, d) => { el._opt = d; el.classList.add('val-row'); if (d.fine) el.classList.add('is-fine'); };
 
