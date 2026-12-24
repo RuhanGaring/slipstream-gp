@@ -9,7 +9,7 @@
   const trackCache = {};
   function getTrack(id) {
     if (!trackCache[id]) {
-      const def = Tracks.byId(id) || Tracks.DEFS[0];
+      const def = Tracks.byId(id) || Tracks.list()[0];
       trackCache[id] = Raceline.prepare(Tracks.build(def));
     }
     if (F1.MapNames && F1.MapNames[id]) trackCache[id].name = F1.MapNames[id]; // the player's own name for a saved circuit

@@ -121,7 +121,7 @@
         F1.Lines = F1.Lines || {};
         if (m.line) { F1.Lines.stride = m.stride; F1.Lines[m.id] = m.line; }
         if (m.roadOnly) F1.roadOnly = true;
-        const tr = F1.Raceline.prepare(F1.Tracks.build(F1.Tracks.byId(m.id) || F1.Tracks.DEFS[0]));
+        const tr = F1.Raceline.prepare(F1.Tracks.build(F1.Tracks.byId(m.id) || F1.Tracks.list()[0]));
         const fns = [], seen = new Set();
         (function strip(v, p) {
           if (!v || typeof v !== 'object' || seen.has(v) || ArrayBuffer.isView(v)) return;

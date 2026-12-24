@@ -26,7 +26,9 @@
   const unusedBy = [];
   // the files of the interface's themes (js/skins.js) name their themes in the manifest (u); every other file, the HUDs
   // among them, is for everybody. Of the themes only the default and those the player has picked are wanted.
-  const wanted = f => (!f.u || (!!F1.Skin && f.u.split(' ').some(F1.Skin.keeps))) && !unusedBy.some(fn => fn(f.p));
+  // The circuits no list offers any more (o, js/defaults.js): the eleven old ones while a saved championship or career
+  // still runs over them ('old'), the real ones never (they load when one is asked for by its id).
+  const wanted = f => (!f.o || (f.o === 'old' && !!F1.Tracks && !!F1.Tracks.oldWanted && F1.Tracks.oldWanted())) && (!f.u || (!!F1.Skin && f.u.split(' ').some(F1.Skin.keeps))) && !unusedBy.some(fn => fn(f.p));
 
   function registerWorker() {
     if (!('serviceWorker' in navigator) || !G.isSecureContext) return;
