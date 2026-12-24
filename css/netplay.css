@@ -53,3 +53,4 @@ body:not(.mobile) #np-race[data-ui=silver].load .np-wait { bottom: calc(14.4rem 
 @media (max-width: 1500px) { html[data-ui=silver] body.np-loads:not(.compact) #scr-loading .ld-blurb { display: none; } }
 /* the starting grid while the card still stands: the circuit's name, its numbers and the players make room for it */
 body.np-loads.np-grids #scr-loading > * { visibility: hidden !important; } #np-race.load.gridded .np-wait { display: none !important; }
+#np-race.load.gridded .np-grid { background-image: linear-gradient(var(--npb), var(--npb)); background-color: #0b0c10; } #np-race[data-ui=silver].load.gridded .np-grid { background: #ecf0f3; } #np-race[data-ui=neon].load.gridded { background: rgba(11, 7, 20, .82); } #np-race[data-ui=silver].load.gridded { background: rgba(236, 240, 243, .6); }
