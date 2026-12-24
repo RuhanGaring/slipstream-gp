@@ -153,14 +153,14 @@
   }
 
   // scr.page: a page to read with its buttons at the foot. In a window it does not fit, up and down move it: down until its
-  // end is reached, up once no button lies above the one in focus
-  function turn(el, c) {
-    const d = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0, at = UI.items[UI.focus];
+  // end is reached, up once up leads to no other button
+  function turn(scr, c) {
+    const el = scr.el;
+    const d = c === 'ArrowUp' || c === 'KeyW' ? -1 : c === 'ArrowDown' || c === 'KeyS' ? 1 : 0, k = UI.focus;
     if (!d || el.scrollHeight <= el.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
     if (d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0) return false;
-    const y = it => it.el.getBoundingClientRect().top;
-    if (d < 0 && at && UI.items.some(it => it !== at && it.el.offsetParent && y(it) < y(at) - 4)) return false;
-    el.scrollBy(0, d * 80);
+    if (d < 0 && UI.items[k]) { const to = scr.nav === 'spatial' ? near(UI.items, k, 0, -1) : beside(k, -1); if (to >= 0 && to !== k) return false; }
+    el.scrollBy({ top: d * 80, behavior: 'instant' }); // (a smooth one starts again with each press and hardly gets anywhere)
     return true;
   }
 
@@ -175,7 +175,7 @@
     // (a gamepad moves on from a box it had opened for typing)
     const box = document.activeElement;
     if (box && box.tagName === 'INPUT' && scr.el.contains(box)) box.blur();
-    if (scr.page && turn(scr.el, code)) return true;
+    if (scr.page && turn(scr, code)) return true;
     if (scr.onKey && scr.onKey(code)) return true;
     const it = UI.items[UI.focus];
     const nav = scr.nav || 'v';
