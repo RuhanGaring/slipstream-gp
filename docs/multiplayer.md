@@ -252,6 +252,19 @@ it, in the worst 1 of 100 frames.
 
 Not in this test: contact (`hit` measures that), and a real screen.
 
+## Telling people from AI drivers
+
+`Net.man(c)` says whether a person drives a car now, `Net.label(c)` gives their name (an AI driver's three letters otherwise).
+Every person has a code of their own for the timing board: the first three letters of the name, else its first two and
+another one of it, else a digit; never one of the game's own drivers. The host gives them out (`Session.code`) and sends
+them with the start, so they are the same on all machines and in every race of the room.
+
+- The tag over the car: the name on white, seen from 700 m (an AI driver's from 140 m) and drawn first. Within 15 m it is
+  the three letters, no larger than an AI driver's tag, right on top of the halo, so that it covers no corner.
+- The board, in every HUD style: `js/hud.js` marks the rows with `data-man` and puts the nearest person ahead and behind
+  under it, `css/nethud.css` draws the sign. A short board has all people on it and no more rows than before.
+- The map: a larger dot in the team's colour with a ring. Messages, replay marks and the viewer: the name.
+
 ## What is not in it
 
 Rewinds, pausing, moving the host to another player, driving in a race that is running already, qualifying, voice chat, messages in one's own words.

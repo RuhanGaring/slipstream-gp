@@ -170,7 +170,7 @@
   function save(ses, gone) {
     const q = of(ses), C = q.champ && q.champ.done < q.champ.of ? q.champ : null, R = ses.cloud; q.savedT = now(); if (!R && !(C && C.done)) { if (q.saved) { q.saved = ''; put('slip_net_room', null); } return; }
     const X = q.R && q.R.race, o = X && q.R.o, race = X && !X.done && q.R.t0 ? { share: share(X, o.set), kind: o.set.kind, by: X.byLap ? 1 : 0, laps: X.laps | 0, cars: o.cars.map(c => [c[0], c[1]]), keys: o.cars.map((_, i) => q.cars[i] || ''), names: o.cars.map((_, i) => clean(o.names[i] || '', 16)), order: X.order.map(c => [c.id, c.retired ? 1 : 0, U.clamp(c.gridPos | 0, 0, 20), c.bestLap > 0 && c.bestLap < 1e5 ? c.bestLap : 0]), sides: q.sides ? q.sides.slice(0, o.cars.length) : null } : null;
-    const S = { v: 2, sid: q.sid, me: { name: ses.my.name, team: ses.my.team, driver: ses.my.driver }, keys: [...q.keys].slice(-200), champ: C, set: ses.set, track: ses.track ? ses.track.id : q.want ? q.want[0] : '', name: clean(ses.track ? ses.track.name : q.want && q.want[1]), code: R ? R.code : '', key: R ? R.key : '', race }, s = JSON.stringify(S);
+    const S = { v: 2, sid: q.sid, me: { name: ses.my.name, team: ses.my.team, driver: ses.my.driver }, keys: [...q.keys].slice(-200), codes: [...(ses.codes || [])].slice(-60), champ: C, set: ses.set, track: ses.track ? ses.track.id : q.want ? q.want[0] : '', name: clean(ses.track ? ses.track.name : q.want && q.want[1]), code: R ? R.code : '', key: R ? R.key : '', race }, s = JSON.stringify(S);
     if (s === q.saved && !gone && now() - q.savedAt < 30000) return; q.saved = s; q.savedAt = now(); put('slip_net_room', Object.assign({ at: Date.now() }, gone ? { gone: Date.now() } : null, S));
   }
   const tab = v => { try { if (v === undefined) return sessionStorage.getItem('slip_net_tab'); if (v) sessionStorage.setItem('slip_net_tab', v); else sessionStorage.removeItem('slip_net_tab'); } catch (e) { /* private window */ } return null; };
@@ -182,7 +182,7 @@
     const row = is.obj({ key: is.text(24), ai: is.bool, name: NAME, team: is.int(0, nT - 1), driver: is.int(0, 1), pts: is.int(0, 9999), pos: is.list(0, 10, is.int(0, 20)), n: is.int(0, 99), was: OPT(is.int(0, 64)), add: OPT(is.int(0, 25)) });
     const champ = is.obj({ of: is.int(2, 10), done: is.int(0, 9), rows: is.list(0, 64, row), rounds: OPT(is.list(0, 9, is.row(NAME, NAME))), sides: SIDES });
     const race = is.obj({ share: is.num(0, 1), kind: is.one(...Net.SETS.kind), by: is.bit, laps: is.int(0, 999), cars: is.list(1, 20, is.row(is.int(0, nT - 1), is.int(0, 1))), keys: is.list(n, n, is.text(24)), names: is.list(n, n, NAME), order: is.list(n, n, is.row(car, is.bit, is.int(0, 20), is.num(0, 1e5))), sides: OPT(is.list(n, n, is.int(-1, 1))) });
-    if (!is.obj({ v: is.int(2, 2), at: is.num(0, 1e14), gone: OPT(is.num(0, 1e14)), sid: KEY, me: is.obj({ name: NAME, team: is.int(0, nT - 1), driver: is.int(0, 1) }), keys: is.list(0, 200, is.row(KEY, NAME)), champ: OPT(champ), track: is.text(200), name: NAME, code: is.text(12), key: is.text(64), race: OPT(race) })(S)) return null;
+    if (!is.obj({ v: is.int(2, 2), at: is.num(0, 1e14), gone: OPT(is.num(0, 1e14)), sid: KEY, me: is.obj({ name: NAME, team: is.int(0, nT - 1), driver: is.int(0, 1) }), keys: is.list(0, 200, is.row(KEY, NAME)), codes: OPT(is.list(0, 60, is.row(NAME, is.text(3)))), champ: OPT(champ), track: is.text(200), name: NAME, code: is.text(12), key: is.text(64), race: OPT(race) })(S)) return null;
     const c = S.champ; if (S.race && new Set(S.race.order.map(r => r[0])).size !== n) S.race = null; if (c && c.done >= c.of) S.champ = null;
     return Date.now() - S.at < (S.champ && S.champ.done ? P.old : P.empty) * 36e5 && (S.code && S.key || S.champ && S.champ.done) ? S : null;
   }
@@ -191,7 +191,7 @@
   function kept() { const S = stored(); return S && S.code ? { code: S.code, done: S.champ ? S.champ.done : 0, of: S.champ ? S.champ.of : 0 } : null; }
   // the host's page is back: the same room (same code and key) with its championship, the players come in again
   function resume(me, early) {
-    const S = stored(); if (!S) return null; const ses = Net.host(Object.assign({}, me, { set: S.set })), q = of(ses); tab(''); q.sid = S.sid; q.keys = new Map(S.keys); q.champ = S.champ; ses.players.get(0).key = 'host';
+    const S = stored(); if (!S) return null; const ses = Net.host(Object.assign({}, me, { set: S.set })), q = of(ses); tab(''); q.sid = S.sid; q.keys = new Map(S.keys); ses.codes = new Map((S.codes || []).filter(c => NS.isCode(c[1]))); q.champ = S.champ; ses.players.get(0).key = 'host';
     if (S.code && S.key) ses.cloud = { code: S.code, key: S.key, state: 'opening', n: 0, asked: new Set(), tok: 10, tokT: now() };
     if (early) { q.load = 1; q.want = [S.track, S.name]; } else if (F1.Tracks.byId(S.track)) ses.pick(S.track); if (S.race) stood(ses, S); told(ses); save(ses); return ses;
   }

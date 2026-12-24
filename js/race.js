@@ -1627,7 +1627,7 @@
       const c = pool[Math.floor(race.rng() * pool.length)];
       c.incident = true; c.r += (race.rng() < 0.5 ? -1 : 1) * 3.2; // a spin
       sc.fired = true; sc.state = 'pending'; sc.t = race.time + 2.2; sc.car = c;
-      event(race, 'incident', c, 'INCIDENT  ' + c.driver.code);
+      event(race, 'incident', c, 'INCIDENT  ' + (race.net ? race.net.label(c) : c.driver.code));
       return;
     }
     if (sc.state === 'pending') {

@@ -241,7 +241,7 @@
   const FROM_HOST = {
     q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9))), hi: is.row(is.any, is.int(1, 99)), go: is.row(is.any, RN), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
     lobby: is.row(is.any, is.obj({ players: is.list(1, 99, PLAYER), track: OPT(is.obj({ n: NUM, id: IDENT, name: NAME, kind: is.one('import', 'made', 'game'), print: is.text(64) })), set: is.obj({}), state: is.text(20) })),
-    start: is.row(is.any, is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}) })),
+    start: is.row(is.any, is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), codes: OPT(BYCAR(is.text(3))), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}) })),
     shape: is.row(is.any, NUM, is.text(MSG * 3)), r: is.row(is.any, RN, is.list(1, 20, is.any)),
   };
 
@@ -429,11 +429,13 @@
       return '';
     }
     kick(id, why) { const p = this.players.get(id); if (!p || !p.d) return; p.d.event(['no', why || 'kick']); p.d.close(); this.lost(p, true); this.newRoom(); } // (the room's code is another one from now on)
+    // a player's three letters for the timing board: the same ones for as long as the room is there
+    code(p) { const C = this.codes || (this.codes = new Map()), k = p.name.toLowerCase(); if (!C.has(k)) { if (C.size > 60) for (const n of C.keys()) if (!this.list().some(q => q.name.toLowerCase() === n)) C.delete(n); C.set(k, NS.codeFor(p.name, new Set(C.values()))); } return C.get(k); }
     // ----- the race -----
     start() {
       if (!this.host || this.state !== 'lobby' || this.wait()) return false;
-      const T = F1.Data.TEAMS, L = this.list(), field = Net.size ? Net.size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
-      for (const p of L) { who[cars.length] = p.id; names[cars.length] = p.name; cars.push([p.team, p.driver]); }
+      const T = F1.Data.TEAMS, L = this.list(), field = Net.size ? Net.size(this, L) : Math.max(this.set.field, L.length), cars = [], who = {}, names = {}, codes = {}, rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
+      for (const p of L) { who[cars.length] = p.id; names[cars.length] = p.name; codes[cars.length] = this.code(p); cars.push([p.team, p.driver]); }
       // (the AI's cars: one of each team, then the second ones)
       for (const d of [0, 1]) for (let t = 0; t < T.length && cars.length < field; t++) if (!cars.some(c => c[0] === t && c[1] === d)) cars.push([t, d]);
       // the grid: the AI by strength with a little luck, the players together at the front, in the middle or at the back
@@ -441,7 +443,7 @@
       for (const a of [ai, hum]) for (let i = 1; i < a.length; i++) if (a === hum || rnd() < 0.4) { const j = a === hum ? Math.floor(rnd() * (i + 1)) : i - 1; [a[i], a[j]] = [a[j], a[i]]; }
       const at = this.set.front === 'front' ? 0 : this.set.front === 'back' ? ai.length : ai.length >> 1, grid = [...ai.slice(0, at), ...hum, ...ai.slice(at)];
       this.rn = this.rn % 200 + 1; this.state = 'loading'; this.doors();
-      const o = { rn: this.rn, cars, who, names, grid, hold: +(0.4 + rnd() * 2.4).toFixed(3), seed: 1 + Math.floor(rnd() * 65000), track: this.track.id, set: this.set };
+      const o = { rn: this.rn, cars, who, names, codes, grid, hold: +(0.4 + rnd() * 2.4).toFixed(3), seed: 1 + Math.floor(rnd() * 65000), track: this.track.id, set: this.set };
       for (const p of L) { p.ready = false; p.loaded = false; p.racing = true; p.away = true; }
       this.tell(); for (const p of L) if (p.d) p.d.event(['start', o]);
       this.launch(o);
@@ -524,10 +526,10 @@
       if (this.race || this.trk !== 'ok' || !this.local || !this.track || o.track !== this.track.id || !int(o.rn, 1, 255) || N < 2 || N > 20) return;
       if (!o.cars.every(c => Array.isArray(c) && int(c[0], 0, T - 1) && int(c[1], 0, 1)) || new Set(o.cars.map(c => c[0] * 2 + c[1])).size !== N) return;
       if (!Array.isArray(o.grid) || o.grid.length !== N || new Set(o.grid).size !== N || !o.grid.every(i => int(i, 0, N - 1)) || !num(o.hold, 0.2, 5) || !int(o.seed, 1, 65535)) return;
-      const who = {}, names = {}; let mine = false;
-      for (const k in o.who || {}) if (int(+k, 0, N - 1) && int(o.who[k], 0, CFG.MAX - 1)) { who[+k] = o.who[k]; names[+k] = NS.cleanName(o.names && o.names[k]) || 'Player'; if (o.who[k] === this.me) mine = true; }
+      const who = {}, names = {}, codes = {}; let mine = false;
+      for (const k in o.who || {}) if (int(+k, 0, N - 1) && int(o.who[k], 0, CFG.MAX - 1)) { who[+k] = o.who[k]; names[+k] = NS.cleanName(o.names && o.names[k]) || 'Player'; codes[+k] = o.codes && NS.isCode(o.codes[k]) ? o.codes[k] : ''; if (o.who[k] === this.me) mine = true; }
       const watch = o.watch === 1; if (mine === watch || new Set(Object.values(who)).size !== Object.keys(who).length) return;
-      this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set), watch });
+      this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, codes, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set), watch });
     }
     // The clock: where the host's race stands now, in steps, from questions and answers four times a second. An answer is
     // half a round trip old when it comes; the quickest round trips say it best.
@@ -634,7 +636,7 @@
     cfg(c) {
       const o = this.o;
       c.seed = o.seed; c.spectate = false; c.adaptive = false; c.gridOrder = null; c.noGhost = true;
-      c.net = { rn: o.rn, me: this.ses.me, cars: o.cars, who: o.who, names: o.names, grid: o.grid, hold: o.hold };
+      c.net = { rn: o.rn, me: this.ses.me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold };
     }
     // the circuit and the cars are ready here: resolves when everybody's are
     loaded(race, link) {
